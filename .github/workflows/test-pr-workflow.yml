@@ -1,0 +1,39 @@
+name: Test PR workflows
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  # Local reusable workflows come from this PR's revision, even before merging to main.
+  # Yukon dispatches its own submission PRs; test ordinary same-repository PRs here.
+  adapter:
+    name: Yukon adapter tests
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'submissions/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          # Source contract tests inspect the immutable executor and harness commits.
+          fetch-depth: 0
+      - run: python3 -m unittest discover -s tests/yukon
+  final:
+    name: Final track
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'submissions/')
+    uses: ./.github/workflows/benchmark-final.yml
+    with:
+      yukon_evaluation: '{"policies":{"scoring":null,"validity":null},"fields":{"scores":true,"validity":true}}'
+  every:
+    name: Every track
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'submissions/')
+    uses: ./.github/workflows/benchmark-every.yml

@@ -1,0 +1,127 @@
+# recursion.fast, season 1: every shape and cap of an evaluation (AGENTS.md §6, §7, §9). The runner
+# reads nothing else; `smoke.toml` is the CI smoke's copy at a small shape.
+# Job limits are in .github/workflows/evaluate.yml (AGENTS.md §9): the certificate job 50 minutes, the benchmark
+# job 70 minutes, every other job at most 30. The caps below are nested inside those limits, so no
+# job is killed: a request, build or setup over its cap is the entry's REJECT with the reason, and
+# so is a benchmark that reaches stream_s (a slow or hung check included).
+name = "season-1-recursion-r7a"
+
+[score]           # AGENTS.md §7: seconds · bytes, lower is better, each track pricing its own
+                  # proofs: P_total = Σ_i P_i, the timed run's total;
+                  # S = P_total · |π_M| (`final`), S_every = P_total · max_i |π_i| (`every`), |π| in
+                  # bytes. No parameter: the score has no size scale (the size caps are in [caps]);
+                  # no verifier time is scored
+
+[certificate]     # the certificate job's Lean steps, on the evaluation VM; a breach is the
+                  # entry's REJECT, except the kernel's, which leaves the certificate unchecked
+build_s = 1200    # the entry's `lake build` of the challenge and Solution's import closure
+kernel_s = 600    # the comparator: the exports and the Lean kernel's replay
+gate_s = 120      # the gate
+badge_s = 180     # the badge build
+render_s = 30     # the challenge rendered from claim.json (≤ claim_bytes)
+source_rule_s = 120   # the source rule on lean/ (≤ lean_bytes; 8.9 MB took 10 s on an organiser
+                      # workstation)
+
+[entry]           # the entry root as data, checked before the source rule (so a huge unused file
+                  # cannot force a timeout); a breach is the entry's REJECT. A large recursive
+                  # entry measured: lean/ 263 files, 8.9 MB, largest 145 kB; prover/ 44 files,
+                  # 58.6 MB, prover.s 35.1 MB; the whole root 67.5 MB
+files = 2048              # every regular file of the root
+bytes = 536870912         # 512 MiB, the whole root
+file_bytes = 134217728    # 128 MiB, any one file
+lean_files = 1024         # lean/ (all files, any depth)
+lean_bytes = 33554432     # 32 MiB: the source rule's input (8.9 MB took 10 s on an organiser
+                          # workstation)
+prover_files = 256        # prover/
+prover_bytes = 268435456  # 256 MiB
+claim_bytes = 65536       # claim.json, the renderer's input
+
+[stream]          # the one IVC stream (AGENTS.md §6): PROVER first, then PROVER step, a fresh
+                  # process each, run once on the clock with the key (the timed run, scored), then
+                  # once against the service's replay without it (the secure run, untimed), each
+                  # output byte-identical to the timed run's; then the outputs' checks
+M = 16            # steps per stream: one published constant, the same for every entry
+n = 131072        # 2^17 blocks of 32 bytes per step (leafCap = 2^20): every step proves one leaf
+                  # over its data xs_i (leaf.bin, 4 MiB), L_i = leafStmt (dataRoot xs_i) n, dataRoot a
+                  # Keccak-256 Merkle root (2^17 block hashes and 2^17 − 1 tree nodes, about 2^18
+                  # permutations); c_1 = L_1, c_i = nodeStmt c_{i-1} L_i. The data is the SHAKE-256
+                  # expansion of a fresh secret seed s_i per step and evaluation, published after it
+ready_s = 10      # seconds from a request's process start to its `ready` line
+step_s = 20       # seconds per request from its inputs to the death of its last process
+stream_s = 2000   # seconds of the entry's time for the whole benchmark from its first calibration
+                  # sample (rfh.bench.Bench.deadline): every request's start-up and timed part and
+                  # every badge run (the timed and the secure run, the checks and canaries; no
+                  # check has a cap of its own); reaching it is the entry's REJECT. The runner's own
+                  # work (copies, scrubs, samples, views, staging, the untimed delays) is off this
+                  # clock, recorded as stream.clock, budgeted by runner_budget_s and bounded by the
+                  # job's PART_S (AGENTS.md §9).
+                  # 32 requests (16 timed + 16 secure) × (ready_s + step_s) = 960 s, plus the 50
+                  # badge runs (48 judged, 2 canary runs; each bounded, AGENTS.md §6): the
+                  # per-request caps bind first. Kept at 2,000 s, which PART_S is sized around; a
+                  # later season may lower it. The timed and secure runs each do the stream's
+                  # proving once (the secure run with every hash a round trip to the service).
+scrub_batches = 4096   # AGENTS.md §12: before every secure request the scrub (harness/tools/scrub.c)
+                  # takes a uniform random number in [0, scrub_batches) of fresh machine-wide inode
+                  # batches of each kind, 12 bits of noise on the batch counters a timed request (which
+                  # knows k) may have moved; off the clock, about 10 s per secure request (AGENTS.md
+                  # §9); a power of two up to 65536
+runner_budget_s = 900   # AGENTS.md §9: the runner's own time inside the stream (stream.clock's
+                  # runner_overhead_s) that PART_S is sized for: 8–11 min measured on the 32-CPU
+                  # development host under the earlier order (three timed passes); this order's
+                  # estimate from measured parts, with a setup at both caps, is about 10 min, about 13
+                  # with every scrub draw at its maximum, on this host, leaving out the drop waits and
+                  # /work walks the entry drives (AGENTS.md §9); the VM's figure is measured before
+                  # the pin moves.
+                  # A benchmark part killed at PART_S is the entry's REJECT (`stream-cap`) only if its
+                  # last recorded overhead is within this budget and the entry's own clock is past
+                  # stream_s; otherwise the organiser's ERROR `overhead` (harness/evaluate.py)
+
+[calibration]     # AGENTS.md §6: interleaved samples with no entry process alive, medians used
+every = 8         # samples: one before the timed run (none between its steps), before the secure
+                  # run's steps 1 and 9, and a closing one if 30 s of stream_s remain: 4 samples
+idle_s = 2.0      # the idle gap before a sample (1 s left residual load)
+rounds = 32       # the work of one `calib` run (harness/tools/calib.c)
+runs_per_sample = 3     # a sample is the median of this many short runs
+ref_ns = 316200000      # Historical upstream timing, retained only for diagnostic c_P ratios.
+ref_provisional = true # Yukon does not enforce drift against that different machine.
+                       # This affects timing diagnostics only: the Lean certificate must be fully checked.
+c_P_drift = 0.065       # Inactive while ref_provisional=true; never used to normalize the score.
+service_s = 2           # seconds per service throughput measurement (published, not scored)
+
+[caps]            # AGENTS.md §6, §7: the size and verifier caps (acc itself only requires |π| to fit a
+                  # word); a breach of a final cap, and of pi_cap at any step, is the entry's REJECT,
+                  # of an intermediate output's v_cap its exclusion from the track `every`
+pi_cap = 1048576        # 1 MiB: every output, its |π| if it parses as a signed proof that acc accepts,
+                        # else its file size (a breach is the entry's REJECT, whichever step)
+final_pi_cap = 524288   # 512 KiB: the final output's |π| (both tracks)
+badge_start_s = 16      # a warmed badge process, from its release to the answer to the organiser's warm-up
+                        # input (start-up included: an entry's top-level constants are evaluated then,
+                        # untimed); measured about 0.08 s; a breach is a failed check (the final
+                        # output's: REJECT; an intermediate one's: the track `every`)
+v_cap_ms = 64           # one acc check of a checked proof (file read and parse included), one pinned
+                        # core, timed by the runner around the request and by the badge, the larger
+                        # counts; a checked proof is judged in three separate fresh badge runs (each
+                        # warmed on an organiser input, checking it alone) and the median of its three
+                        # times counts (every judged run, the final output's too, is bounded by
+                        # 60 s + 4 v_cap, a canary run of c canaries by 60 s + 2 (c + 1) v_cap)
+file_cap = 67108864     # a signed-proof file the runner reads: ≤ 64 MiB
+setup_s = 240           # `prover setup` (untimed)
+setup_cap = 4294967296  # the setup directory with the prover binary after `prover setup`: ≤ 4 GiB (and
+                        # ≤ 2^16 entries); copied to the runner's tmpfs
+                        # afresh for every request (one copy at a time, 32 per stream), resident
+                        # while its request runs, charged to the runner ([memory])
+work_cap = 4294967296   # a request's /work when its prover is dead: ≤ 4 GiB, sparse files at their size
+build_s = 120           # the prover's build
+
+[memory]          # cgroup caps (10 GiB for prover and service together; the VM has 16 GB). Resident at
+                  # once while a prover runs: its 8 GiB, the setup's copy on the runner's tmpfs (up to
+                  # setup_cap = 4 GiB, charged to the runner, not reclaimable without swap) and the
+                  # service's 2 GiB: 14 GiB of caps, about 1.5 GiB left for the kernel and the runner
+                  # on 16 GiB (AGENTS.md §9); the badge's 4 GiB is never used while a prover runs
+prover = "8G"
+service = "2G"
+badge = "4G"
+
+[machine]         # Yukon uses recursion-r7a-01, checked by .yukon/benchmark.py.
+                  # Record the EPYC 9R14 topology and memory; no image hash or manual calibration.
+fingerprint = "any"

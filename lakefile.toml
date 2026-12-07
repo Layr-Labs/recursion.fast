@@ -1,0 +1,42 @@
+# recursion.fast (the signed random oracle): the default target `RecursionFast` builds the trusted contract
+# (RecursionFast/Contract), the organiser's library and the controls (RecursionFast.lean imports
+# all three); AGENTS.md states the rules.
+name = "RecursionFast"
+defaultTargets = ["RecursionFast"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# These dependencies use the Lean v4.36.0 release series. Update the lockfile in a private
+# package tree, since Lake writes package checkouts when resolving dependencies.
+# CompPoly, VCVio, and PolyFun match the selected ArkLib revision's dependency manifest.
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+[[require]]
+name = "CompPoly"
+git = "https://github.com/Verified-zkEVM/CompPoly"
+rev = "46a6c395945ff6db6b6cb4879d501cc3b7f7f5b3"
+
+[[require]]
+name = "Arklib"
+git = "https://github.com/Verified-zkEVM/ArkLib"
+rev = "c2a741be009877b7dc2e5b0783731a2b28c70c94"
+
+[[require]]
+name = "VCVio"
+git = "https://github.com/Verified-zkEVM/VCVio"
+rev = "e67ca152d12e319fbb1d733c5b4d5431f06ea2e8"
+
+[[require]]
+name = "PolyFun"
+git = "https://github.com/Verified-zkEVM/PolyFun"
+rev = "0e115dce980124b319ab1c08fd4eb37bb3b3292e"
+
+[[lean_lib]]
+name = "RecursionFast"
+roots = ["RecursionFast"]

@@ -1,0 +1,503 @@
+//! `docs/lvm6/wp/PARAM/params6.json` (frozen 2026-11-22) and FORMAT6's `Shape` as constants: the prover reads
+//! every WHIR parameter from here, never from leanVM's `f64` search (FORMAT6 §9, P1 §5). `tests::matches_json`
+//! checks these literals against the JSON file when it is present.
+
+/// One WHIR level (FORMAT6 §5 table, `params6.json` `levels[i]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Level {
+    /// `log2` of the positions (= leaves): `log_msg_cols + log_inv_rate`.
+    pub ht: u32,
+    /// `log2` of the cap.
+    pub lv: u32,
+    /// Bytes of one leaf: 368 at level 0 (46 `K` words), 256 at levels 1–4 (16 `E` values).
+    pub leaf_bytes: usize,
+    /// Openings `t`.
+    pub queries: usize,
+    /// Fold rounds `ℓ` (initial fold at level 0).
+    pub fold: usize,
+    pub log_msg_cols: u32,
+    pub log_inv_rate: u32,
+    pub agreement_end: u64,
+    pub grind_fold: u32,
+    pub grind_ood: u32,
+    pub grind_query: u32,
+}
+
+impl Level {
+    /// Path queries of one opening: `ht − lv` node queries.
+    pub const fn path(&self) -> usize {
+        (self.ht - self.lv) as usize
+    }
+    /// Positions one draw gives: `⌊128/ht⌋`.
+    pub const fn per_draw(&self) -> usize {
+        128 / self.ht as usize
+    }
+    /// Draws for the positions: `⌈t / ⌊128/ht⌋⌉`.
+    pub const fn position_draws(&self) -> usize {
+        self.queries.div_ceil(self.per_draw())
+    }
+    /// Bytes of one opening in `BODY`: the leaf and `ht − lv` siblings.
+    pub const fn opening_bytes(&self) -> usize {
+        self.leaf_bytes + 32 * self.path()
+    }
+    /// Cap bytes `32·2^lv`.
+    pub const fn cap_bytes(&self) -> usize {
+        32 << self.lv
+    }
+}
+
+/// FORMAT6's `Shape` (the constants V_S, R1 and the prover share). Sub-schedules of §T are not frozen: their
+/// counts are not here (see `schedule.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    /// `log2 N★` (blocks of a leaf): 18 (`P18`), 17 (`P17`).
+    pub log_blocks: u32,
+    /// Stack variables `M`: 25 (`P18`), 24 (`P17`).
+    pub stack_log: u32,
+    /// Tree batch `κ` and sponge batch `κ_s`.
+    pub kappa: u32,
+    pub kappa_s: u32,
+    /// Occupied stack lanes (slots): 46.
+    pub lanes: usize,
+    /// `v = phiVars` of the accumulator point in `HDR` (≤ 56). NOT FROZEN (§T, CD): provisional value.
+    pub phi_vars: usize,
+    /// The WHIR levels (FORMAT6 v2.2: generic in their number; `P18` has 5, refv's `T15` 3).
+    pub levels: &'static [Level],
+    /// `λ₀` batch grind (§6.5).
+    pub grind_batch: u32,
+    /// Final polynomial coefficients sent at level 4 (`2^3 + 4`).
+    pub final_coeffs: usize,
+    /// Tail sumcheck rounds after `OPEN(4)` and their grind.
+    pub tail_rounds: usize,
+    pub grind_tail: u32,
+    /// `J₀`: `V_S` rejects more stacked claims.
+    pub j0: usize,
+    /// `qV` of `claim.json`.
+    pub qv: usize,
+    /// R9 (FORMAT6 v2.6): §6.4a's relayout rounds (`C_rec`'s window is `2^relayout` words: one stack slot).
+    pub relayout: usize,
+    /// R9: §6.3's `B = ⌊L/136⌋ + 1`, the sponge rows of the child's trace digest (`L = hashedLen6 (planOf sh)`).
+    pub trace_rows: usize,
+    /// R9: §7's `qS` and `|π|` (literals; `kat.rs` checks them against the schedule).
+    pub qs: usize,
+    pub pi_len: usize,
+}
+
+const fn level(
+    ht: u32,
+    lv: u32,
+    leaf_bytes: usize,
+    queries: usize,
+    fold: usize,
+    log_msg_cols: u32,
+    log_inv_rate: u32,
+    agreement_end: u64,
+    grind_query: u32,
+) -> Level {
+    Level { ht, lv, leaf_bytes, queries, fold, log_msg_cols, log_inv_rate, agreement_end, grind_fold: 10, grind_ood: 18, grind_query }
+}
+
+const P18_LEVELS: [Level; 5] = [
+    level(21, 7, 368, 110, 6, 19, 2, 1_053_300, 19),
+    level(20, 6, 256, 45, 4, 15, 5, 188_173, 17),
+    level(19, 5, 256, 28, 4, 11, 8, 34_227, 18),
+    level(18, 5, 256, 21, 4, 7, 11, 6_525, 17),
+    level(17, 5, 256, 18, 4, 3, 14, 1_548, 13),
+];
+
+/// `P18`, the season-6 shape before the port (rate ¼, `M = 25`).
+pub const P18: Shape = Shape {
+    log_blocks: 18,
+    stack_log: 25,
+    kappa: 19,
+    kappa_s: 13,
+    lanes: 46,
+    phi_vars: PHI_VARS_PROVISIONAL,
+    levels: &P18_LEVELS,
+    grind_batch: 17,
+    final_coeffs: 12,
+    tail_rounds: 3,
+    grind_tail: 2,
+    j0: 1024,
+    qv: 16384,
+    relayout: 19,
+    trace_rows: 4002,
+    qs: 4349,
+    pi_len: 238_152,
+};
+
+/// R9 (P17-freeze §1.1, FORMAT6 v2.6): the levels of `P17` (`M = 24`, `n = 2^17`). Queries, caps and folds as `P18`;
+/// heights one lower; level 4's query grind 18 (no bind, v2.6 §4).
+const P17_LEVELS: [Level; 5] = [
+    level(20, 7, 368, 110, 6, 18, 2, 526_656, 19),
+    level(19, 6, 256, 45, 4, 14, 5, 94_049, 17),
+    level(18, 5, 256, 28, 4, 10, 8, 17_103, 18),
+    level(17, 5, 256, 21, 4, 6, 11, 3_282, 17),
+    level(16, 5, 256, 18, 4, 2, 14, 933, 18),
+];
+
+/// R9: `P17`, the shape at `n = 2^17` blocks a step (P17-freeze §1.1): `κ = 18`, `M = 24`, `tail = 2`,
+/// `finalLen = 8`, 18 relayout rounds, `B = 3,816`; `qS = 4,106`, `|π| = 230,424`.
+pub const P17: Shape = Shape {
+    log_blocks: 17,
+    stack_log: 24,
+    kappa: 18,
+    kappa_s: 13,
+    lanes: 46,
+    phi_vars: PHI_VARS_PROVISIONAL,
+    levels: &P17_LEVELS,
+    grind_batch: 17,
+    final_coeffs: 8,
+    tail_rounds: 2,
+    grind_tail: 2,
+    j0: 1024,
+    qv: 16384,
+    relayout: 18,
+    trace_rows: 3816,
+    qs: 4106,
+    pi_len: 230_424,
+};
+
+/// P17F: one WHIR level of a final-step shape (its own fold, OOD and query grinds).
+#[allow(clippy::too_many_arguments)]
+const fn level_f(
+    ht: u32,
+    lv: u32,
+    leaf_bytes: usize,
+    queries: usize,
+    fold: usize,
+    log_msg_cols: u32,
+    log_inv_rate: u32,
+    agreement_end: u64,
+    grind_fold: u32,
+    grind_ood: u32,
+    grind_query: u32,
+) -> Level {
+    Level { ht, lv, leaf_bytes, queries, fold, log_msg_cols, log_inv_rate, agreement_end, grind_fold, grind_ood, grind_query }
+}
+
+/// H7 (`h7-work/SPEC-S.md` v2; frozen 2026-11-27 07:35 as "C4″", `H7-LOG.md` FREEZE): the levels of `P17S`, the speed
+/// shape of every `P17`-class proof (node steps 1–15 and step 16's leaf child). Level 0 as `P17` (height 20, fold 6,
+/// rate ¼, cap `2^7`), 117 queries; later rates `1/16, 2^-8, 2^-9, 2^-10` (heights 18, 18, 15, 12: levels 1 and 2 share
+/// height 18 and cap `2^6`); caps `2^[7,6,6,6,6]`; queries `[117, 56, 28, 28, 29]`; fold grind 10, OOD grinds
+/// `[16, 16, 16, 16, 13]`, query grinds `[14, 18, 20, 12, 10]`; batch grind 17. `|π| = 247,528`, `qS = 4,270`.
+const P17S_LEVELS: [Level; 5] = [
+    level_f(20, 7, 368, 117, 6, 18, 2, 528_103, 10, 16, 14),
+    level_f(18, 6, 256, 56, 4, 14, 4, 66_791, 10, 16, 18),
+    level_f(18, 6, 256, 28, 4, 10, 8, 17_812, 10, 16, 20),
+    level_f(15, 6, 256, 28, 4, 6, 9, 1_640, 10, 16, 12),
+    level_f(12, 6, 256, 29, 4, 2, 10, 235, 10, 13, 10),
+];
+
+/// H7: `P17S`, the shape of a `p17` build (it replaces `P17`, which no build produces any more): `P17` with the levels
+/// [`P17S_LEVELS`] (batch grind 17, `P17`'s). Every part from §6.2 to §6.4b is `P17`'s item for item (the same layout,
+/// `κ`, `κ_s`, sub-schedules; §6.1's OOD grind is level 0's 16), except that a node step's sponge reads a `P17S` child's
+/// trace digest: `B = 4,020` rows (`schedule::trace_len`). `qS = 4,270`, `|π| = 247,528` (`kat.rs` checks all three).
+pub const P17S: Shape = Shape { levels: &P17S_LEVELS, grind_batch: 17, trace_rows: P17S_TRACE_ROWS, qs: 4270, pi_len: 247_528, ..P17 };
+/// `P17S`'s `B = ⌊L/136⌋ + 1` (the test `kat::p17s_counts` checks it against `schedule::trace_len`).
+const P17S_TRACE_ROWS: usize = 4020;
+
+/// P17F (dev alternative, superseded by [`P17G`]): `P17` with the level-0 rate `1/16` (heights 22…18), five levels, so that its read
+/// widths are `P17`'s item for item; caps `2^[6,5,5,6,5]` (level 3's and 4's caps are `P17`'s at the same
+/// `(height, row width)`, the scheme's cap rule `capOfL`); queries `[53, 31, 22, 17, 15]`; fold grind 12, OOD grinds
+/// `[19, 20, 20, 20, 19]`, query grinds `[23, 21, 20, 21, 22]`; batch grind 18 (`ℓ₀ = 166`). `p17f-work/model`
+/// (`p17f4.json`): every ledger row passes the transcribed `Lvm6Params17` checks; `|π| = 176,840`, `qS = 3,273`.
+const P17F_LEVELS: [Level; 5] = [
+    level_f(22, 6, 368, 53, 6, 18, 4, 1_058_082, 12, 19, 23),
+    level_f(21, 5, 256, 31, 4, 14, 7, 188_492, 12, 20, 21),
+    level_f(20, 5, 256, 22, 4, 10, 10, 34_253, 12, 20, 20),
+    level_f(19, 6, 256, 17, 4, 6, 13, 6_567, 12, 20, 21),
+    level_f(18, 5, 256, 15, 4, 2, 16, 1_866, 12, 19, 22),
+];
+
+/// P17F (dev alternative): a final step's shape (`HDR` magic [`crate::schedule::MAGIC_F`], `b = 1`); every part before
+/// the opening is `P17`'s, so the same layout, circuit `Q` and sub-schedules serve both.
+pub const P17F: Shape = Shape { levels: &P17F_LEVELS, grind_batch: 18, qs: 3273, pi_len: 176_840, ..P17 };
+
+/// P17G (the shipped final-step shape; lead decision 2026-11-26, LEAN's CONTRACT CHANGE REQUEST, Lean commit 611317c):
+/// `P17F` with `P17`'s grinds where the WHIR layer freezes them, fold grind 10 and OOD grind 18 at every level, so that
+/// `Whir.RowsOK` holds as is (`lean/Lvm6Params17G.lean`, `rowsOK_P17G`). Heights 22…18, caps `2^[6,5,5,6,5]`, read
+/// widths and magic as `P17F`; queries `[54, 31, 22, 18, 15]`, query grinds `[22, 22, 21, 18, 22]`, batch grind 18
+/// (`ℓ₀ = 136`); agreement ends from `p17f-work/lean-model/p17g.json`. `|π| = 178,392`, `qS = 3,304`.
+const P17G_LEVELS: [Level; 5] = [
+    level_f(22, 6, 368, 54, 6, 18, 4, 1_060_198, 10, 18, 22),
+    level_f(21, 5, 256, 31, 4, 14, 7, 191_450, 10, 18, 22),
+    level_f(20, 5, 256, 22, 4, 10, 10, 35_745, 10, 18, 21),
+    level_f(19, 6, 256, 18, 4, 6, 13, 7_261, 10, 18, 18),
+    level_f(18, 5, 256, 15, 4, 2, 16, 1_908, 10, 18, 22),
+];
+pub const P17G: Shape = Shape { levels: &P17G_LEVELS, grind_batch: 18, qs: 3304, pi_len: 178_392, ..P17 };
+
+/// H3 (P17H, the shipped final-step shape): `P17G` without its level 4. Levels 0–3 are `P17G`'s (heights 22…19, caps
+/// `2^[6,5,5,6]`, queries `[54,31,22,18]`, fold grind 10, OOD grind 18, query grinds `[22,22,21,18]`, batch 18); level 3
+/// is the final level: its residual polynomial (6 variables) is sent in the clear, `2^6 + 4 = 68` coefficients, then
+/// 6 tail rounds. Level 3's query row now has no next list (`ℓ' = 0`): 18 queries at grind 18 still pass.
+/// `h3-work/model/price_h3.py`: every ledger row passes the transcribed checks; `|π| = 168,024`, `qS = 3,079`.
+/// Read widths: `P17`'s up to level 3's fold rounds, then the final level's own (the union scheme's read rule needs the
+/// statement-dependent `rw`).
+const P17H_LEVELS: [Level; 4] = [P17G_LEVELS[0], P17G_LEVELS[1], P17G_LEVELS[2], P17G_LEVELS[3]];
+pub const P17H: Shape =
+    Shape { levels: &P17H_LEVELS, grind_batch: 18, final_coeffs: 68, tail_rounds: 6, qs: 3079, pi_len: 168_024, ..P17 };
+
+/// H6 shape B (the pure-node final proof, `h6-work/SPEC-B.md`): stack `2^23` (slots of `2^18`, 18 committed lanes, a
+/// 144-B level-0 leaf), level 0 at `k = 18` with fold 5, rate `1/32` (height 23; the 131,784 B rate-1/16 variant
+/// `b-rate16` is height 22, 54 queries, agreement end 1,060,195, `qS` 2,726), cap `2^6`, 43 queries at grind 22,
+/// agreement end 1,507,529, fold grind 10, OOD grind 18; levels 1–3 are `P17H`'s (level 3 final: 68 coefficients,
+/// 6 tail rounds); batch grind 18; the sponge batch at `κ_s = 14`. `|π| = 125,944`, `qS = 2,580` (rate 1/32)
+/// (`schedule::fixed_parts_b`; `kat.rs` checks both).
+const PB_LEVELS: [Level; 4] =
+    [level_f(23, 6, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22), P17G_LEVELS[1], P17G_LEVELS[2], P17G_LEVELS[3]];
+pub const PB: Shape = Shape {
+    // H7: built on `P17S`: `trace_rows` is the children's `B` (both children are `P17S` proofs); `P17S` and `P17`
+    // agree on every other field shape B inherits (`log_blocks`, `κ`, `phiVars`, `relayout`, `J₀`, `qV`)
+    stack_log: 23,
+    kappa_s: 14,
+    lanes: 18,
+    levels: &PB_LEVELS,
+    grind_batch: 18,
+    final_coeffs: 68,
+    tail_rounds: 6,
+    qs: 2580,
+    pi_len: 125_944,
+    ..P17S
+};
+
+/// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
+/// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.
+const P17F3_LEVELS: [Level; 5] = [
+    level_f(21, 7, 368, 71, 6, 18, 3, 745_551, 10, 19, 23),
+    level_f(20, 6, 256, 36, 4, 14, 6, 132_637, 10, 20, 21),
+    level_f(19, 6, 256, 24, 4, 10, 9, 24_069, 10, 20, 22),
+    level_f(18, 5, 256, 19, 4, 6, 12, 4_662, 10, 19, 18),
+    level_f(17, 5, 256, 17, 4, 2, 15, 1_319, 10, 18, 16),
+];
+pub const P17F3: Shape = Shape { levels: &P17F3_LEVELS, grind_batch: 18, qs: 3474, pi_len: 194_824, ..P17 };
+
+/// The final step's single-proof shape (dev only since H6: the shipped final step is shape B, [`final_is_b`]): [`P17H`]
+/// in a `p17` build (H7: whose `SHAPE` is `P17S`; `P17H`'s levels are unchanged, its children `P17S` proofs), none at
+/// any other build shape. The shipped binary reads no environment variable here. Dev only,
+/// with the cargo feature `dev-final` (never in `build-asm.sh`): `LVM6_FINAL=off` (no final shape: step 16 at `P17`),
+/// `=p17f` ([`P17F`]), `=p17f3` ([`P17F3`]) or `=p17g` ([`P17G`], the shape of submission 47cf7854).
+pub fn final_shape() -> Option<Shape> {
+    if SHAPE != P17S {
+        return None;
+    }
+    #[cfg(feature = "dev-final")]
+    match std::env::var("LVM6_FINAL").ok().as_deref() {
+        Some("off") => return None,
+        Some("p17f") => return Some(P17F),
+        Some("p17f3") => return Some(P17F3),
+        Some("p17g") => return Some(P17G),
+        Some("p17h") => return Some(P17H),
+        _ => {}
+    }
+    match FINAL_STEP {
+        FinalStep::P17S => None,
+        FinalStep::B | FinalStep::P17H => Some(P17H),
+    }
+}
+
+/// `final-step`: the shipped final step's shape. [`FinalStep::B`] (H6/H7: the leaf proof plus shape B's pure-node
+/// proof, |π| 131,784 B at rate 1/16 or 125,944 B at rate 1/32), [`FinalStep::P17H`] (one proof at [`P17H`], 168,024 B) or [`FinalStep::P17S`] (one proof at
+/// the build's shape `P17S`, 247,528 B: every step the same shape, the fastest stream). The verifier and its Lean
+/// certificate accept all three (the `every` track checks every step's `P17S` proof with the same verifier).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FinalStep {
+    B,
+    P17H,
+    P17S,
+}
+
+/// `final-step`: this entry's choice (`b32-prefetch-436`: shape B with level 0 at rate 1/32, 125,944 B).
+pub const FINAL_STEP: FinalStep = FinalStep::B;
+
+/// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],
+/// `h6-work/SPEC-B.md`) instead of [`final_shape`]'s: yes in a `P17` build. Dev only, with `dev-final`:
+/// `LVM6_FINAL=off|p17h|p17g|p17f|p17f3` keeps the single-proof final step.
+pub fn final_is_b() -> bool {
+    if SHAPE != P17S {
+        return false;
+    }
+    #[cfg(feature = "dev-final")]
+    if let Ok(v) = std::env::var("LVM6_FINAL") {
+        return v == "b";
+    }
+    FINAL_STEP == FinalStep::B
+}
+
+/// R9: the shape this build proves and verifies: `P18` by default, `P17S` (H7; before H7 `P17`) with the cargo feature
+/// `p17` (of `fs6`;
+/// `lvm6-prover/p17`, `refv/p17` and `r3v/p17` forward it). Every crate reads the shape (and `r3core::layout` the
+/// slot map) from here, so one build is one shape: the circuit `Q` it embeds is one shape's too.
+#[cfg(not(feature = "p17"))]
+pub const SHAPE: Shape = P18;
+#[cfg(feature = "p17")]
+pub const SHAPE: Shape = P17S;
+
+/// `phiVars` (FORMAT6 v2.3: `κ ∈ E^2`, `r_x ∈ E^20`, `r_y ∈ E^21`, so 43; `|HDR| = 824`). PARAM's bound is 56.
+/// The name is kept from v2.2, when the value was provisional.
+pub const PHI_VARS_PROVISIONAL: usize = 2 + TY_X + TY_Y;
+
+/// §6.4a's zerocheck variables (`r_x`) and wiring variables (`r_y`).
+pub const TY_X: usize = 20;
+pub const TY_Y: usize = 21;
+/// §6.4a's relayout rounds (19 at `P18`, 18 at `P17`: one stack slot, `2^κ` words).
+pub const TY_RELAYOUT: usize = SHAPE.relayout;
+/// §6.4b's mini-bus steps (depth).
+pub const MB_STEPS: usize = 6;
+
+/// The WHIR prover configuration of a shape, in leanVM's `ProverConfig` terms: per-level `log_inv_rate`, the
+/// initial fold, the later folds, the per-level query counts.
+pub struct WhirFrozen {
+    pub log_inv_rates: Vec<usize>,
+    pub initial_k: usize,
+    pub level_ks: Vec<usize>,
+    pub queries: Vec<usize>,
+}
+
+impl Shape {
+    pub fn whir(&self) -> WhirFrozen {
+        let l = self.levels;
+        WhirFrozen {
+            log_inv_rates: l.iter().map(|x| x.log_inv_rate as usize).collect(),
+            initial_k: l[0].fold,
+            level_ks: l[1..].iter().map(|x| x.fold).collect(),
+            queries: l.iter().map(|x| x.queries).collect(),
+        }
+    }
+
+    /// The lengths no chain query of this shape may have: the node class (64) and every level's leaf (§3).
+    pub fn forbidden_lengths(&self) -> Vec<usize> {
+        let mut v = vec![64];
+        for l in self.levels {
+            if !v.contains(&l.leaf_bytes) {
+                v.push(l.leaf_bytes);
+            }
+        }
+        v
+    }
+
+    /// `|HDR| = 136 + 16v` (v2.2: `vk` is a header field).
+    pub const fn hdr_len(&self) -> usize {
+        136 + 16 * self.phi_vars
+    }
+
+    /// The first level whose tree has `2^ht` leaves, if any (in `P18` the heights 21…17 are distinct; in `P17S` levels 1
+    /// and 3 both have height 17, and the same cap `2^5`).
+    pub fn level_of_height(&self, ht: u32) -> Option<usize> {
+        self.levels.iter().position(|l| l.ht == ht)
+    }
+}
+
+/// PARAM's admission rule as a grind: the least `g ≥ 1` with `8c ≤ 7·2^g` for a group of error `c/|E|`
+/// (`params6.json` `target.admit`; `⌈log₂(8c/7)⌉`, at least 1: every challenge follows a nonce, FORMAT6 §4).
+/// Every group outside WHIR takes it (1 for `c = 1`; 2 for 2–3; 3 for 4–6; 5 for `ρ`'s 18; 6 for `s`'s 46). WHIR's
+/// grinds are `Level`'s constants (fold 10, OOD 18, query per level, batch 17): admissible, chosen by PARAM's cost
+/// search, not least.
+pub const fn grind_for(c: u128) -> u32 {
+    let mut g = 1;
+    while g < 64 && 8 * c > 7 * (1u128 << g) {
+        g += 1;
+    }
+    g
+}
+
+/// The frozen WHIR configuration for a stack of `2^log_n` words at L0 rate `2^-log_inv_rate`, if it is the
+/// build's shape's ([`SHAPE`]).
+pub fn frozen_whir(log_n: usize, log_inv_rate: usize) -> Option<WhirFrozen> {
+    (log_n == SHAPE.stack_log as usize && log_inv_rate == SHAPE.levels[0].log_inv_rate as usize).then(|| SHAPE.whir())
+}
+
+/// R9: `params6.json` of the build's shape: `$LVM6_PARAMS6_JSON`, else the repository's file (`P18`) or P0's
+/// (`P17`). A missing file fails the JSON tests (r8 skipped them silently: P17-freeze §5); `LVM6_PARAMS6_JSON=skip`
+/// skips them, loudly.
+#[cfg(test)]
+fn params6_json() -> (String, Option<String>) {
+    let default = if SHAPE.log_blocks == 17 {
+        "/home/devops/scratch-lvm6/P17/PARAM17/params6.json".to_string()
+    } else {
+        let rel = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/lvm6/wp/PARAM/params6.json");
+        let abs = "/home/devops/Verified-zkEVM/lvm6/docs/lvm6/wp/PARAM/params6.json";
+        if std::path::Path::new(rel).exists() { rel.to_string() } else { abs.to_string() }
+    };
+    let path = std::env::var("LVM6_PARAMS6_JSON").unwrap_or(default);
+    if path == "skip" {
+        eprintln!("params6.json: skipped (LVM6_PARAMS6_JSON=skip)");
+        return (path, None);
+    }
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("params6.json at {path}: {e} (set LVM6_PARAMS6_JSON, or =skip)"));
+    (path, Some(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `grind_for` on every group of `params6.json`: equal to the group's grind outside WHIR, admissible everywhere.
+    #[test]
+    fn grind_rule_matches_groups() {
+        assert_eq!([1u128, 2, 3, 4, 6, 8, 18, 17, 46, 45, 32768].map(grind_for), [1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 16]);
+        let (_, Some(text)) = params6_json() else { return };
+        let j: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        let mut n = 0;
+        for chunk in j.split("{\"phase\":\"").skip(1) {
+            let phase = &chunk[..chunk.find('"').unwrap()];
+            let num = |k: &str| -> u128 {
+                let at = chunk.find(k).unwrap() + k.len();
+                chunk[at..].split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+            };
+            let (c, g) = (num("\"numerator_ceil\":"), num("\"grind\":") as u32);
+            assert!(8 * c <= 7 * (1u128 << g), "{phase}: c {c} not admitted at g {g}");
+            if phase != "whir" {
+                assert_eq!(grind_for(c), g, "{phase}: c {c}");
+            } else if !chunk.contains("fold") {
+                assert!(grind_for(c) <= g);
+            }
+            n += 1;
+        }
+        assert_eq!(n, 51, "51 groups");
+    }
+
+    /// The literals against `params6.json` (skipped when the file is not beside the workspace).
+    #[test]
+    fn matches_json() {
+        let (_, Some(text)) = params6_json() else { return };
+        let j: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        let list = |xs: &[u64]| xs.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let sh = SHAPE;
+        let l = sh.levels;
+        let has = |s: String| assert!(j.contains(&s), "params6.json lacks {s}");
+        has(format!("\"stack_log_M\":{}", sh.stack_log));
+        has(format!("\"log_inv_rate_0\":{}", l[0].log_inv_rate));
+        has(format!("\"initial_fold\":{}", l[0].fold));
+        has(format!("\"subsequent_fold\":{}", l[1].fold));
+        has(format!("\"final_coefficients\":{}", sh.final_coeffs));
+        has(format!("\"leaf0_lanes\":{}", sh.lanes));
+        has(format!("\"stacked_claims_bound_J0\":{}", sh.j0));
+        has(format!("\"grind_batch\":{}", sh.grind_batch));
+        has(format!("\"qV\":{}", sh.qv));
+        has(format!("\"qS\":{}", sh.qs));
+        has(format!("\"queries\":[{}]", list(&l.iter().map(|x| x.queries as u64).collect::<Vec<_>>())));
+        has(format!("\"log_caps\":[{}]", list(&l.iter().map(|x| x.lv as u64).collect::<Vec<_>>())));
+        has(format!("\"fold\":[{}]", list(&l.iter().map(|x| x.grind_fold as u64).collect::<Vec<_>>())));
+        has(format!("\"ood\":[{}]", list(&l.iter().map(|x| x.grind_ood as u64).collect::<Vec<_>>())));
+        has(format!("\"query\":[{}]", list(&l.iter().map(|x| x.grind_query as u64).collect::<Vec<_>>())));
+        has(format!("\"tail_round\":{}", sh.grind_tail));
+        for x in l {
+            has(format!(
+                "\"log_msg_cols\":{},\"log_inv_rate\":{},\"fold\":{},\"log_block\":{},\"agreement_end\":{}",
+                x.log_msg_cols, x.log_inv_rate, x.fold, x.ht, x.agreement_end
+            ));
+            has(format!("\"queries\":{},\"log_cap\":{},\"grind_fold\":{},\"grind_ood\":{},\"grind_query\":{}",
+                x.queries, x.lv, x.grind_fold, x.grind_ood, x.grind_query));
+            assert_eq!(x.ht, x.log_msg_cols + x.log_inv_rate);
+        }
+        // the ladder: each level's columns are the previous level's after its fold (stack M = κ + 6)
+        assert_eq!(l[0].log_msg_cols as usize + l[0].fold, sh.stack_log as usize);
+        for i in 1..5 {
+            assert_eq!(l[i].log_msg_cols as usize + l[i].fold, l[i - 1].log_msg_cols as usize);
+        }
+        // the final polynomial: 2^residual + 4 coefficients, residual = level 4's columns
+        assert_eq!(sh.final_coeffs, (1 << l[4].log_msg_cols) + 4);
+    }
+}

@@ -1,0 +1,157 @@
+-- New for H6 (shape B, the pure-node final proof): the shape `P17B` and its schedule `sched6B`, the kernel checks
+-- `Lvm6FormatP17H` has for `P17H`, in the same form. The item list is SPEC-B's (`h6-work/SPEC-B.md`, owned by the
+-- prover helper); transcribed from SPEC-B v1 (2026-11-26).
+import Lvm6FormatP17H
+import Lvm6Params17B
+
+/-!
+# The shape `P17B` (stack `2^23`, 18 lanes, no tree batch, κ_s = 14, typed over Q2)
+
+`P17B`: `M = 23`, 18 lanes (144-B level-0 leaf; slot 17 is a committed zero lane, SPEC-B v1 change 1), level 0 `⟨ht 22, cap 6, 136 B, 54 openings, fold 5⟩`, levels 1–3
+`P17H`'s; the final polynomial `2^6 + 4 = 68` scalars and 6 tail rounds; batch grind 18, `L₀ = 136`;
+`κ_s = 14`; `phiVars = 43` (the header's accumulator is a `Φ_Q` claim; the typed phases run over `Q2`, 45
+variables, `Lvm6Q2Factor`).
+
+The schedule `sched6B` differs from `sched6` structurally: no §6.2 (the final proof has no data tree), and the
+body starts with child B's accumulator point `p_B ∈ E^43`. `shapeOK` (`Lvm6Format`) pins level 0's fold at 6;
+`shapeOKB` is it with level 0's fold 5 (the soundness rows are `Params17B.whir_ok`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6
+
+open RecursionFast LeanVM.Parameters
+
+/-- **The sub-schedules of shape B** (SPEC-B v1 §2 rows 3, 5, 6, 7). Sponge caller and link at `h = 14` (`14 × G(1)`,
+`E(25)`; `19 × G(1)`, `14 × R(2,2)`, `E(4)`). The typed phases over `Q2`: `21 × G(1)` (τ), 21 eq rounds, `E(3)`,
+`G(2)` (γ), 22 wiring rounds, `E(4)`, `E(4)`, 18 relayout rounds, `E(2)` (`S_A(r)`, `S_B(r)`: the relayout is batched
+by the copy bit `t_y`, no draw), `κ` (`2 × G(1)`), fold 1 (`E(44)` h₁, `G(6)` t₁), fold 2 (`E(44)` h₂, `G(6)` t₂). The
+mini-bus at depth 13: `G(17), D(4)`, `E(2)`, the binary root layer (`G(2)`, `E(6)`, `G(2)`), then six two-level
+steps with `2j + 1` rounds (`j = 0 … 5`). -/
+def subTB : SubT where
+  spCaller := rep 14 [.G 1] ++ [.E 25]
+  spLink := rep 19 [.G 1] ++ rep 14 (rnd 2 2) ++ [.E 4]
+  typed := rep 21 [.G 1] ++ rep 21 (rnd 2 2) ++ rnd 3 2 ++ rep 22 (rnd 2 2) ++ [.E 4, .E 4] ++
+    rep 18 (rnd 2 2) ++ [.E 2] ++ rep 2 [.G 1] ++ rnd 44 6 ++ rnd 44 6
+  bus := [.G 17, .D 4, .E 2] ++ [.G 2, .E 6, .G 2] ++ (List.range 6).flatMap fun j =>
+    [.G 2] ++ rep (2 * j + 1) (rnd 4 3) ++ [.E 4, .E 4, .E 4, .G (if j = 5 then 3 else 2), .D 1]
+
+/-- **The pure-node final shape** `P17B`. `logN`, `κ` are `P17`'s (unused: no tree batch). -/
+def P17B : Shape :=
+  { P17H with
+    κs := 14
+    M := 23
+    lanes := 18
+    levels := [⟨23, 6, 144, 43, 5, 10, 18, 22⟩, ⟨21, 5, 256, 31, 4, 10, 18, 22⟩,
+      ⟨20, 5, 256, 22, 4, 10, 18, 21⟩, ⟨19, 6, 256, 18, 4, 10, 18, 18⟩]
+    subT := subTB
+    qS := 2580
+    L₀ := 141
+    piLen := 125944 }
+
+/-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14), the typed phases
+over `Q2`, the mini-bus, §6.5, §6.6. No §6.2. -/
+def sched6B (sh : Shape) : List Item :=
+  [.E sh.phiVars] ++ sh.commitPart ++ sh.spongePart ++ sh.subT.typed ++ sh.subT.bus ++ sh.ringPart ++
+    sh.openPart
+
+/-- **Level `i` of shape B as V1's `Lev`**: level 0's committed row is **64 words** (`P17`'s level-0 row width, the
+occupied 18 lanes at its end: `replicate 46 0 ++ row`, so `Lvm6.Whir.laneVal true row s = row.getD (63 − s)` reads
+slot `s`), not `2^fold = 32`; later levels are `Shape.lev`'s. The leaf bytes (144) and every count are unchanged. -/
+def levB (sh : Shape) (i : ℕ) : V.Lev :=
+  if i = 0 then ⟨(sh.lvl 0).ht, (sh.lvl 0).lv, 64, sh.lanes, (sh.lvl 0).nOpen⟩ else sh.lev i
+
+/-- The levels of shape B as V1's `Lev`s. -/
+def levsB (sh : Shape) : List V.Lev := (List.range sh.levels.length).map (levB sh)
+
+/-- **The shape V1's scheme walks at shape B**. -/
+def toVB (sh : Shape) : V.VShape := ⟨2 ^ sh.logN, sh.phiVars, levsB sh, sched6B sh⟩
+
+/-- The number of queries of an accepted shape-B proof (`q₀`, the seed, the schedule's). -/
+def qSOfB (sh : Shape) : ℕ := 2 + V.queriesOf (levsB sh) (sched6B sh)
+
+/-- The length of a shape-B `BODY`. -/
+def bodyLenB (sh : Shape) : ℕ := V.bytesOf (levsB sh) (sched6B sh)
+
+/-- The length of a shape-B proof. -/
+def piLenOfB (sh : Shape) : ℕ := hdrLen sh + bodyLenB sh
+
+/-- The length rule for shape B's schedule. -/
+def fsLenOKB (sh : Shape) : Bool := V.fsLenOK (levsB sh) (sched6B sh)
+
+/-- `shapeOK` with level 0's fold 5 (shape B folds `M = 23` as `5 + 4·3 + 6`). -/
+def shapeOKB (sh : Shape) : Bool :=
+  decide (sh.lanes ≤ 2 ^ (sh.lvl 0).fold) && !sh.levels.isEmpty && decide ((sh.lvl 0).fold = 5) &&
+    decide ((sh.lvl 0).leafB = 8 * sh.lanes) &&
+    (sh.levels.drop 1).all (fun lv => decide (lv.leafB = 16 * 2 ^ lv.fold)) &&
+    sh.levels.all (fun lv => decide (lv.lv ≤ lv.ht) && decide (lv.ht ≤ 128) && decide (0 < lv.ht)) &&
+    decide ((sh.levels.map (·.fold)).sum + sh.tail = sh.M) &&
+    decide (sh.finalLen = 2 ^ sh.tail + (sh.lvl (sh.levels.length - 1)).fold) &&
+    V.levsOK (levsB sh)
+
+/-! ## The counts of `P17B` (kernel-checked against `Lvm6.Params17B`) -/
+
+/-- **`qS` is the schedule's query count** (2,726). -/
+theorem qS_P17B : qSOfB P17B = P17B.qS := by decide +kernel
+
+/-- **`|π|` is the header and the schedule's bytes** (131,784 = 824 + 130,960, SPEC-B v1 §0). -/
+theorem piLen_P17B : piLenOfB P17B = P17B.piLen := by decide +kernel
+
+/-- **The length rule holds** for shape B's schedule. -/
+theorem fsLenOK_P17B : fsLenOKB P17B = true := by decide +kernel
+
+theorem shapeOKB_P17B : shapeOKB P17B = true := by decide +kernel
+
+/-- The seed and header of `P17B` are `P17`'s (the header keeps `phiVars = 43`). -/
+theorem seedLen_P17B : seedLen P17B = 856 ∧ hdrLen P17B = 824 := by decide
+
+/-- **`Params17B.qS` is the schedule's count.** -/
+theorem qS_eq_params17B : qSOfB P17B = Params17B.qS := by decide +kernel
+
+/-- `qV` is within `2^16` and covers `qS · 3/2`. -/
+theorem qV_ok_P17B : Params17B.qV ≤ 2 ^ 16 ∧ qSOfB P17B * 3 / 2 ≤ Params17B.qV := by decide +kernel
+
+/-- **The caps and occupied words agree with `P17`'s at every colliding `(height, row width)`** (level 3
+`(19, 32)` is `P17`'s level 1; level 0 `(22, 64)` collides with none). -/
+theorem caps_agree_P17B :
+    (levsB P17B).all (fun l => (V.levOf P17.levs l.ht l.wd).all fun m => m.lv == l.lv && m.oc == l.oc) = true := by
+  decide +kernel
+
+/-- **`P17B` is the ledger's row** (`Lvm6.Params17B`). -/
+theorem P17B_params :
+    P17B.M = Params17B.stackLog ∧ P17B.lanes = Params17B.leaf0Lanes ∧ P17B.tail = Params17B.residualLog ∧
+    P17B.gRing = Params17B.batchGrind ∧ P17B.J₀ = Params17B.stackedClaims ∧
+    P17B.L₀ = Params17B.listOf (Params17B.levels.getD 0 (0, 0, 0, 0, [])) ∧
+    P17B.levels.map (fun l => (l.ht, l.fold)) =
+      Params17B.levels.map (fun l => (l.1 + l.2.1, l.2.2.1)) ∧
+    P17B.levels.map (·.nOpen) = Params17B.queries ∧ P17B.levels.map (·.lv) = Params17B.logCaps ∧
+    P17B.levels.map (·.gFold) = Params17B.foldGrind ∧ P17B.levels.map (·.gOod) = Params17B.oodGrind ∧
+    P17B.levels.map (·.gQuery) = Params17B.queryGrind ∧
+    P17B.gr.tail = (Params17B.groups.getD 25 (0, 0)).2 := by
+  decide +kernel
+
+/-- **The WHIR rounds check at `P17B`** (fold grind 10). -/
+theorem roundsCheck_P17B : Whir.roundsCheckOf Params17B.levels = true := by decide +kernel
+
+/-- Levels 1–3 of `P17B`'s ledger are `P17H`'s. -/
+theorem levels_P17B_tail : Params17B.levels.drop 1 = Params17H.levels.drop 1 := rfl
+
+/-- **Section bytes and queries of SPEC-B v1 §2** (rows 1–8; the opening is rows 9–12). -/
+theorem sections_P17B :
+    V.bytesOf (levsB P17B) P17B.spongePart = 512 + 24168 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 4264 ∧
+      V.bytesOf (levsB P17B) subTB.bus = 3992 ∧ V.queriesOf (levsB P17B) subTB.typed = 87 ∧
+      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 31080 + 25216 + 18624 + 13720 ∧
+      V.queriesOf (levsB P17B) P17B.openPart = 813 + 557 + 376 + 269 := by
+  decide +kernel
+
+/-- The read widths of shape B (SPEC-B v1 §2.1): 2,592 reads, 2,070 of 16 bytes and 522 of 8. -/
+theorem widths_P17B :
+    (V.widths (sched6B P17B)).length = 2592 ∧ (V.widths (sched6B P17B)).count 16 = 2070 ∧
+      (V.widths (sched6B P17B)).count 8 = 522 := by
+  decide +kernel
+
+/-- Shape B's levels: level 0 `⟨ht 22, cap 6, row 64, 18 occupied, 54 openings⟩`, then `P17H`'s levels 1–3. -/
+theorem levsB_P17B : levsB P17B = ⟨23, 6, 64, 18, 43⟩ :: P17H.levs.drop 1 := by decide +kernel
+
+end Lvm6

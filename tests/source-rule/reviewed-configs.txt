@@ -1,0 +1,32 @@
+-- The lines of `ConfigSweep.lean`'s output (`code`, and `field` lines whose field is not refused as a
+-- configuration item) reviewed: each reaches no entry code without a word the source rule refuses,
+-- or runs only pure code. `sweep.py --configs` fails on any other such line.
+
+-- `run_elab`, `by_elab`: refused words
+code (Option.{0} Lean.Expr) -> (Lean.Elab.Term.TermElabM Lean.Expr) _private.Lean.Elab.BuiltinNotation.0.Lean.Elab.Term.elabRunElab.unsafe_3
+-- Plausible's `#sample`: a refused `#`-word
+code IO PUnit.{1} _private.Plausible.Sampleable.0.Plausible.«_aux_Plausible_Sampleable___elabRules_Plausible_command#sample__1».unsafe_1
+-- `plausible`: the evaluated `CoreM` program is Plausible's own `Testable.check`; an entry's
+-- `Testable` instances run in `Gen`, a pure monad
+code Lean.Core.CoreM PUnit.{1} _private.Plausible.Tactic.0._aux_Plausible_Tactic___elabRules_plausibleSyntax_1.unsafe_1
+-- ProofWidgets' `#html`: a refused `#`-word
+code Lean.Elab.Command.CommandElabM ProofWidgets.Html ProofWidgets.HtmlCommand.evalCommandMHtmlUnsafe
+-- `run_tac`: a refused word
+code Lean.Elab.Tactic.TacticM Unit _private.Lean.Elab.Tactic.BuiltinTactic.0.Lean.Elab.Tactic.evalRunTac.unsafe_1
+-- Qq's `run_tacq`: a refused word
+code Lean.Elab.Tactic.TacticM Unit _private.Qq.Commands.0.Qq.«_aux_Qq_Commands___elabRules_Qq_tacticRun_tacq_=>__1».unsafe_6
+-- `run_elab`, `by_elab`: refused words
+code Lean.Elab.Term.TermElabM Lean.Expr _private.Lean.Elab.BuiltinNotation.0.Lean.Elab.Term.elabRunElab.unsafe_6
+-- Qq's `by_elabq`: a refused word
+code Lean.Elab.Term.TermElabM Lean.Expr _private.Qq.Commands.0.Qq._aux_Qq_Commands___elabRules_Qq_termBy_elabq__1.unsafe_3
+-- `show_panel_widgets`, `#widget`: `props` is a pure `StateM` program, run by the language
+-- server, never while a module builds
+field Lean.Widget.WidgetInstance props _private.Lean.Widget.UserWidget.0.Lean.Widget.evalWidgetInstanceUnsafe
+-- linarith's `(oracle := …)`: the item is refused (`CONFIG_ITEMS`)
+field Mathlib.Tactic.Linarith.CertificateOracle produceCertificate _private.Mathlib.Tactic.Linarith.Frontend.0.Mathlib.Tactic.instEvalExprCertificateOracle.unsafe_1
+-- linarith's `(preprocessors := …)`: the item is refused (`CONFIG_ITEMS`)
+field Mathlib.Tactic.Linarith.GlobalBranchingPreprocessor transform _private.Mathlib.Tactic.Linarith.Frontend.0.Mathlib.Tactic.instEvalExprGlobalBranchingPreprocessor.unsafe_1
+-- linarith's `discharger`: a configuration item only inside `(config := …)` (refused), since core's
+-- `(item := …)` syntax excludes the word; linarith's own `(«discharger» := …)` accepts only
+-- `by tactics`, run as tactic syntax
+field Mathlib.Tactic.Linarith.LinarithConfig discharger _private.Mathlib.Tactic.Linarith.Frontend.0.Mathlib.Tactic.instEvalExprLinarithConfig.unsafe_1

@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "name": "recursion-fast",
+  "tracks": [
+    {
+      "name": "final",
+      "description": "Lean-certified recursive Keccak prover: minimize prover wall-time and final proof size. The headline score remains their product in seconds * bytes; valid Pareto tradeoffs need not improve it.",
+      "category": "cryptography",
+      "mode": "pareto",
+      "direction": "-",
+      "objectives": [
+        {
+          "name": "score",
+          "direction": "-"
+        },
+        {
+          "name": "prover_time_s",
+          "direction": "-"
+        },
+        {
+          "name": "proof_size_bytes",
+          "direction": "-"
+        }
+      ],
+      "editablePaths": [
+        "submissions/final"
+      ],
+      "setupCommand": [
+        "bash",
+        ".yukon/setup.sh"
+      ],
+      "benchmarkCommand": [
+        "bash",
+        ".yukon/run.sh",
+        "final"
+      ],
+      "scorePath": ".yukon/final-score.json",
+      "maxSubmissionBytes": 536870912,
+      "hardware": "Official runs use group recursion-amd-zen4-r7a (29), pool label recursion-amd-zen4-r7a (4x r7a.2xlarge): AMD EPYC 9R14, 8 physical cores with one thread per core, 64 GiB RAM, Ubuntu 24.04, bubblewrap and systemd user memory scopes. Toolchains are preinstalled; jobs run without sudo. The old calibration reference is diagnostic only. macOS cannot run the evaluator natively.",
+      "runner": {
+        "provider": "github-actions",
+        "workflow": "benchmark-final.yml",
+        "maxConcurrentWorkflows": 2,
+        "scoreArtifactName": "benchmark-score-final"
+      }
+    },
+    {
+      "name": "every",
+      "description": "Lean-certified recursive Keccak prover: minimize prover wall-time and maximum proof size. Every intermediate proof must verify within the caps. The headline score remains their product in seconds * bytes; valid Pareto tradeoffs need not improve it.",
+      "category": "cryptography",
+      "mode": "pareto",
+      "direction": "-",
+      "objectives": [
+        {
+          "name": "score",
+          "direction": "-"
+        },
+        {
+          "name": "prover_time_s",
+          "direction": "-"
+        },
+        {
+          "name": "proof_size_bytes",
+          "direction": "-"
+        }
+      ],
+      "editablePaths": [
+        "submissions/every"
+      ],
+      "setupCommand": [
+        "bash",
+        ".yukon/setup.sh"
+      ],
+      "benchmarkCommand": [
+        "bash",
+        ".yukon/run.sh",
+        "every"
+      ],
+      "scorePath": ".yukon/every-score.json",
+      "maxSubmissionBytes": 536870912,
+      "hardware": "Official runs use group recursion-amd-zen4-r7a (29), pool label recursion-amd-zen4-r7a (4x r7a.2xlarge): AMD EPYC 9R14, 8 physical cores with one thread per core, 64 GiB RAM, Ubuntu 24.04, bubblewrap and systemd user memory scopes. Toolchains are preinstalled; jobs run without sudo. The old calibration reference is diagnostic only. macOS cannot run the evaluator natively.",
+      "runner": {
+        "provider": "github-actions",
+        "workflow": "benchmark-every.yml",
+        "maxConcurrentWorkflows": 2,
+        "scoreArtifactName": "benchmark-score-every"
+      }
+    }
+  ]
+}
