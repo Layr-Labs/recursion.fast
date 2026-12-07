@@ -1,0 +1,6 @@
+.lake/
+logs/
+__pycache__/
+/.yukon/kernels/
+/.yukon/results/
+/.yukon/*-score.json

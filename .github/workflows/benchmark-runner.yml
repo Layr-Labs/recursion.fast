@@ -1,0 +1,122 @@
+name: Trusted Recursion benchmark
+on:
+  workflow_call:
+    inputs:
+      yukon_evaluation:
+        description: Yukon Pareto evaluation policies and requested fields
+        required: false
+        type: string
+        default: ""
+      track:
+        type: string
+        required: true
+      solution_repository:
+        type: string
+        required: true
+      solution_sha:
+        type: string
+        required: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  benchmark:
+    runs-on:
+      group: recursion-amd-zen4-r7a
+      labels: recursion-amd-zen4-r7a
+    timeout-minutes: 180
+    env:
+      RF_RUNNER_LABELS: recursion-amd-zen4-r7a
+      RF_HARNESS_COMMIT: feafc754e1eba8881033dcedf76191232607431b
+      TRACK: ${{ inputs.track }}
+      SOLUTION_REPOSITORY: ${{ inputs.solution_repository }}
+      SOLUTION_SHA: ${{ inputs.solution_sha }}
+    steps:
+      - name: Validate immutable caller inputs
+        id: caller
+        run: |
+          [[ "$TRACK" == final || "$TRACK" == every ]]
+          [[ "$SOLUTION_REPOSITORY" == "$GITHUB_REPOSITORY" ]]
+          [[ "$SOLUTION_SHA" =~ ^[0-9a-f]{40}$ && "$SOLUTION_SHA" == "$GITHUB_SHA" ]]
+      - name: Checkout trusted harness
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Layr-Labs/recursion.fast
+          ref: feafc754e1eba8881033dcedf76191232607431b
+          path: trusted
+          persist-credentials: false
+          clean: true
+          submodules: false
+          lfs: false
+      - name: Verify trusted checkout
+        run: |
+          [[ "$(git -C trusted rev-parse HEAD)" == "$RF_HARNESS_COMMIT" ]]
+          echo "trusted harness: $RF_HARNESS_COMMIT"
+      - name: Validate preinstalled tools and sandbox
+        working-directory: trusted
+        run: timeout 180 bash .yukon/ci-setup.sh
+      - name: Check dedicated runner hardware
+        working-directory: trusted
+        run: timeout 30 python3 -I .yukon/benchmark.py machine
+      - name: Prepare private organiser and pinned proof checkers
+        working-directory: trusted
+        run: timeout 2400 bash .yukon/setup.sh
+      - name: Checkout solution as data
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ inputs.solution_repository }}
+          ref: ${{ inputs.solution_sha }}
+          path: solution
+          persist-credentials: false
+          clean: true
+          submodules: false
+          lfs: false
+      - name: Certify, verify proofs and measure
+        env:
+          RF_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          YUKON_EVALUATION: ${{ inputs.yukon_evaluation }}
+        working-directory: trusted
+        run: |
+          echo "solution: $SOLUTION_REPOSITORY@$SOLUTION_SHA"
+          bash .yukon/run.sh "$TRACK" --solution "$GITHUB_WORKSPACE/solution" \
+            --solution-sha "$SOLUTION_SHA" --solution-repository "$SOLUTION_REPOSITORY"
+      - name: Require a valid final score for PR checks
+        if: github.event_name == 'pull_request' && inputs.track == 'final'
+        working-directory: trusted
+        run: jq -e '.valid == true and (.scores | type == "array" and length == 3)' .yukon/final-score.json
+      - name: Package score for Yukon
+        run: |
+          stage="$RUNNER_TEMP/yukon-score-$TRACK"
+          rm -rf -- "$stage"
+          mkdir -p "$stage/.yukon"
+          cp "trusted/.yukon/$TRACK-score.json" "$stage/.yukon/$TRACK-score.json"
+      - name: Upload score
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: benchmark-score-${{ inputs.track }}
+          path: ${{ runner.temp }}/yukon-score-${{ inputs.track }}/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload evaluation diagnostics
+        if: ${{ always() && steps.caller.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: benchmark-diagnostics-${{ inputs.track }}
+          path: |
+            trusted/.yukon/results/${{ inputs.track }}/
+            trusted/logs/org-setup/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove private job state
+        if: always()
+        run: |
+          case "$HOME" in
+            "$RUNNER_TEMP"/recursion-home.*) rm -rf -- "$HOME" ;;
+          esac
+          rm -rf -- "$GITHUB_WORKSPACE/solution" "$GITHUB_WORKSPACE/trusted"
+          if [[ "$TRACK" == final || "$TRACK" == every ]]; then
+            rm -rf -- "$RUNNER_TEMP/yukon-score-$TRACK"
+          fi

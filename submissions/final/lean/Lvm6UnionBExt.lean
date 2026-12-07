@@ -1,0 +1,364 @@
+-- New for H6 (L2, shape B): the three-shape union extractor. The two-shape program `extIRU` (`Lvm6FXUnion`: `P17` at
+-- `|π| = pz6`, `P17H` at `pzG`) gets a third parse at `pzB` (shape B's proof length, SPEC-B §0) in place of its empty
+-- fallback, with the shape-B branch `decB`. Off `pzB` the output is `extIRU`'s, so every two-shape fact transfers
+-- (`EXU3_eq`).
+import Lvm6FXUnion
+import Lvm6XBOut
+
+/-!
+# The three-shape union extractor `extXU3`
+
+* **`extIRU3 DD decG decB`** `= parse pz6 ; if K then (if |π| = pz6 then dec6 DD else (parse pzG ; if |π| = pzG then
+  decG else (parse pzB ; if |π| = pzB then decB))) else W`; **`extXU3`** `= toProg mem6 mpwX extIRU3`.
+* **`EXU3`**: the denotation on the domain, the key search outside it, the decoder on a `W` proof.
+* **`DecOkB decB`**: the shape-B branch is well formed, safe on tapes of `pzB`-byte proofs, within
+  `2^47 − 2^32 + 8000 t` and outputs at most `outCap` words (`DecOkG`'s form at `pzB`).
+* **`o_extIRU3`**, **`EXU3_eq`**: off `pzB` (or on non-`S` bytes) the output and the denotation are `extIRU`'s.
+* **`computesU3`**: `Computes (extXU3 DD decG decB) (EXU3 A DD decG decB) fuel6`; **`sizeU3`**.
+* **`decBOf`**, **`preOutB`**, **`extEqB_tape`**: on a `pzB`-byte `S` proof on the domain whose header words are on
+  the tape, when the state before the output holds the stack's slots 0–15, `EXU3` is `witOfB x q`.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.XB
+
+open RecursionFast Lvm.X Lvm.Nb
+open Lvm Lvm.T Lvm.FS
+open RecursionFast.WitnessSending (decode)
+open Lvm6.X
+
+/-! ## The program -/
+
+/-- The `S` proof size of shape B (SPEC-B §0: `|π| = 131,784`). -/
+def pzB : ℕ := 125944
+
+/-- The fallback after the `P17H` parse: a parse at `pzB` and the shape-B branch. -/
+def elseB (decB : XIR) : XIR := .seq (parseIR pzB) (.ite rIsSz decB (.blk []))
+
+/-- **The three-shape `S` dispatch.** -/
+def decUIR3 (DD decG decB : XIR) : XIR :=
+  .ite rIsSz (dec6 DD) (.seq (parseIR pzG) (.ite rIsSz decG (elseB decB)))
+
+/-- **The three-shape union extractor's IR.** -/
+def extIRU3 (DD decG decB : XIR) : XIR := .seq (parseIR pz6) (.ite rIsK (decUIR3 DD decG decB) wIR)
+
+/-- **The three-shape union extractor program** (`2^31 + 3t` words). -/
+def extXU3 (DD decG decB : XIR) : XProg := toProg mem6 mpwX (extIRU3 DD decG decB)
+
+/-- **The three-shape union extractor's specification.** -/
+def EXU3 (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) :
+    Option Wit :=
+  if isS π = true then
+    (if W.InDomW c π L then Eden mem6 mpwX (extIRU3 DD decG decB) c π L else search A (hdrKey6 π) c)
+  else decode π
+
+/-- **The shape-B branch's obligations** (`DecOkG`'s at `pzB`). -/
+structure DecOkB (decB : XIR) : Prop where
+  wf : WF decB
+  safe : ∀ c (π : Proof) (L : Log), π.size = pzB → (∀ e ∈ L, e.1.size < 2 ^ 64) →
+    (extractorInput c π L).length ≤ 2 ^ 64 →
+    Safe (extractorInput c π L).toArray (extractorInput c π L).length decB
+  cost : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t
+  outs : ∀ t, outs decB t ≤ outCap
+
+/-! ## Structure, cost, size -/
+
+theorem wf_extIRU3 {DD decG decB : XIR} (h6 : WF (dec6 DD)) (hG : WF decG) (hB : WF decB) :
+    WF (extIRU3 DD decG decB) :=
+  ⟨wf_parseIR _, ⟨h6, wf_parseIR _, hG, wf_parseIR _, hB, by simp [WF]⟩, wf_wIR⟩
+
+theorem cost_extIRU3 (DD decG decB : XIR) (t : ℕ) :
+    cost (extIRU3 DD decG decB) t =
+      19 + (max (max (cost (dec6 DD) t) (19 + (max (cost decG t)
+        (19 + (max (cost decB t) (blkSteps 0) + 1) + 1) + 1) + 1) + 1) (23 + 8 * t) + 1) + 1 := by
+  simp only [extIRU3, decUIR3, elseB, cost, cost_parseIR, cost_wIR, List.length_nil]
+
+/-- **The fuel covers the three-shape program** when every branch is within `cost_dec6_le`'s bound. -/
+theorem fuel_coversU3 {DD decG decB : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
+    (hG : ∀ t, cost decG t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (hB : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
+    (t : ℕ) : mem6 + mpwX * t + cost (extIRU3 DD decG decB) t + 8 ≤ fuel6 t := by
+  have a := h6 t
+  have b := hG t
+  have b' := hB t
+  have e : blkSteps 0 ≤ 8 := by simp [blkSteps]
+  rw [cost_extIRU3]
+  simp only [mem6, mpwX, fuel6] at *
+  generalize blkSteps 0 = z at e
+  (clear * - a b b' e; omega)
+
+/-- **The three-shape program's size.** -/
+theorem sizeU3 {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + sizeIR decB ≤ 2 ^ 20 - 512) :
+    (extXU3 DD decG decB).body.size ≤ progCap := by
+  rw [extXU3, body_size_toProg]
+  have e : sizeIR (extIRU3 DD decG decB) = 3 * sizeIR (parseIR 0) + sizeIR (dec6 DD) + sizeIR decG +
+      sizeIR decB + sizeIR (.blk []) + sizeIR wIR + 7 := by
+    simp only [extIRU3, decUIR3, elseB, sizeIR_seq, sizeIR, sizeIR_parseIR pzG, sizeIR_parseIR pz6,
+      sizeIR_parseIR pzB]
+    omega
+  have hw : sizeIR wIR + sizeIR (parseIR 0) + 3 + sizeIR (.blk []) = 53 := by
+    have := sizeIR_extIRWith 0 (.blk [])
+    simp only [extIRWith, sizeIR_seq, sizeIR] at this ⊢
+    omega
+  have hp : sizeIR (parseIR 0) ≤ 53 := by omega
+  rw [e]
+  simp only [progCap]
+  omega
+
+/-! ## Off `pzB` the program is the two-shape one -/
+
+/-- The fallback writes no output off `pzB`. -/
+theorem o_elseB (decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
+    (h : I.getD 4 0 ≠ BitVec.ofNat 64 pzB) : (semXIR I (elseB decB) s).o = s.o := by
+  rw [elseB, semXIR_seq, semXIR_ite, parse_regs pzB I s hM, if_neg h, if_pos rfl]
+  simp only [semXIR, runPrims_nil, parse_o]
+
+/-- **Off size `pzB`, or on a non-`S` first byte, the three-shape program outputs what `extIRU DD decG` does.** -/
+theorem o_extIRU3 (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
+    (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzB) :
+    (semXIR I (extIRU3 DD decG decB) s).o = (semXIR I (extIRU DD decG) s).o := by
+  have hk5 := Lvm6.W.parse_isK pz6 I s hM
+  have h1 : Inv (semXIR I (parseIR pz6) s).M := inv_sem I (wf_parseIR _) hM
+  rw [extIRU3, extIRU, semXIR_seq, semXIR_seq, semXIR_ite, semXIR_ite]
+  generalize semXIR I (parseIR pz6) s = s1 at hk5 h1
+  by_cases hk : rd s1.M rIsK = 0
+  · rw [if_pos hk, if_pos hk]
+  · rw [if_neg hk, if_neg hk, decUIR3, decUIR, semXIR_ite, semXIR_ite]
+    by_cases hz : rd s1.M rIsSz = 0
+    · rw [if_pos hz, if_pos hz, semXIR_seq, semXIR_seq, semXIR_ite, semXIR_ite]
+      have hK : I.getD 5 0 &&& 0xFF = kindS := by
+        by_contra hn; rw [if_neg hn] at hk5; exact hk hk5
+      have h2 : Inv (semXIR I (parseIR pzG) s1).M := inv_sem I (wf_parseIR _) h1
+      generalize semXIR I (parseIR pzG) s1 = s2 at h2
+      by_cases hz2 : rd s2.M rIsSz = 0
+      · rw [if_pos hz2, if_pos hz2, o_elseB decB I s2 h2 (h hK)]
+        simp only [semXIR, runPrims_nil]
+      · rw [if_neg hz2, if_neg hz2]
+    · rw [if_neg hz, if_neg hz]
+
+/-- **`EXU3` is `EXU` off size `pzB`.** -/
+theorem EXU3_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) {c : Digest} {π : Proof} {L : Log}
+    (hπ : π.size < 2 ^ 64) (hs : π.size ≠ pzB) : EXU3 A DD decG decB c π L = EXU A DD decG c π L := by
+  unfold EXU3 EXU
+  by_cases hS : isS π = true
+  · rw [if_pos hS, if_pos hS]
+    by_cases hD : W.InDomW c π L
+    · rw [if_pos hD, if_pos hD, Eden, Eden, den, den]
+      have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
+      rw [o_extIRU3 DD decG decB _ _ (inv_initSt (Nat.le_add_right_of_le hreg)) fun _ => by
+        rw [getD_toArray, tape_getD4]
+        intro he
+        exact hs (toWord_inj_lt hπ (by simp only [pzB]; norm_num) he)]
+    · rw [if_neg hD, if_neg hD]
+  · rw [if_neg hS, if_neg hS]
+
+/-- **The `W` branch.** -/
+theorem wBranchU3 (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log)
+    (hW : isS π = false) : EXU3 A DD decG decB c π L = decode π := by
+  rw [EXU3, if_neg (by simp [hW])]
+
+/-- **On a `W` proof the three-shape program's denotation is the decoder's.** -/
+theorem edenU3_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64)
+    (hW : isS π = false) : Eden mem6 mpwX (extIRU3 DD decG decB) c π L = decode π := by
+  rw [← edenU_W DD decG c π L hπ hW, Eden, Eden, den, den]
+  have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
+  rw [o_extIRU3 DD decG decB _ _ (inv_initSt (Nat.le_add_right_of_le hreg)) fun hK he => ?_]
+  rw [getD_toArray, tape_getD4] at he
+  have hsz := toWord_inj_lt hπ (by simp only [pzB]; norm_num) he
+  have hpos : 0 < π.data.size := by
+    have : π.size = π.data.size := rfl
+    rw [← this, hsz]; simp only [pzB]; norm_num
+  have h0 : π.data[0]? = some (π.data[0]) := Array.getElem?_eq_getElem hpos
+  have h2 := congrArg BitVec.toNat hK
+  rw [Lvm6.W.lowByte, getD_toArray, Lvm6.W.tape_byte0 c π L h0] at h2
+  have hb : π.data[0] = sByte := UInt8.toNat_inj.mp h2
+  have hg : π.data.getD 0 0 = sByte := by
+    rw [Array.getD_eq_getD_getElem?, h0]; exact hb
+  simp [isS, hg] at hW
+
+/-! ## Halting -/
+
+/-- **The three-shape program halts within `fuel6` with at most `outCap` words** on the domain. -/
+theorem haltsU3 {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB : DecOkB decB) (c : Digest)
+    (π : Proof) (L : Log) (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
+    ∃ o, (extXU3 DD decG decB).run (extractorInput c π L) (fuel6 (extractorInput c π L).length) = some o ∧
+      o.length ≤ outCap := by
+  set inp := extractorInput c π L
+  have ha : π.size ≤ 8 * outCap := hπ
+  rw [outCap] at ha
+  have h4 : inp.toArray.getD 4 0 = toWord π.size := by rw [getD_toArray, tape_getD4]
+  have hlen : (π.size + 7) / 8 + 6 ≤ inp.length := tape_length c π L
+  have hwf := wf_extIRU3 (wf_dec6 hD) hG.wf hB.wf
+  have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
+  have h0 : Inv (initSt (mem6 + mpwX * inp.length)).M := inv_initSt (Nat.le_add_right_of_le hreg)
+  generalize hs0 : initSt (mem6 + mpwX * inp.length) = s0 at h0
+  generalize hI : inp.toArray = I at h4
+  have hsz : ∀ (pz : ℕ) (s : St), Inv s.M → pz < 2 ^ 64 → rd (semXIR I (parseIR pz) s).M rIsSz ≠ 0 →
+      π.size = pz := by
+    intro pz s hs hpz h
+    rw [parse_regs pz I s hs, h4] at h
+    by_contra hne
+    refine h (if_neg fun he => hne (toWord_inj_lt (by (clear * - ha; omega)) hpz he))
+  have h1 : Inv (semXIR I (parseIR pz6) s0).M := inv_sem I (wf_parseIR _) h0
+  have hpo : (semXIR I (parseIR pz6) s0).o = #[] := by rw [parse_o, ← hs0, initSt_o]
+  have hpi := hsz pz6 s0 h0 (by simp only [pz6]; norm_num)
+  generalize hs1 : semXIR I (parseIR pz6) s0 = s1 at h1 hpi hpo
+  have h2 : Inv (semXIR I (parseIR pzG) s1).M := inv_sem I (wf_parseIR _) h1
+  have hpG := hsz pzG s1 h1 (by simp only [pzG]; norm_num)
+  have hpo2 : (semXIR I (parseIR pzG) s1).o = #[] := by rw [parse_o, hpo]
+  generalize hs2 : semXIR I (parseIR pzG) s1 = s2 at h2 hpG hpo2
+  have h3 : Inv (semXIR I (parseIR pzB) s2).M := inv_sem I (wf_parseIR _) h2
+  have hpB := hsz pzB s2 h2 (by simp only [pzB]; norm_num)
+  have hpo3 : (semXIR I (parseIR pzB) s2).o = #[] := by rw [parse_o, hpo2]
+  generalize hs3 : semXIR I (parseIR pzB) s2 = s3 at h3 hpB hpo3
+  have hB' : BoundsOk I inp.length (extIRU3 DD decG decB) s0 := by
+    rw [extIRU3, boundsOk_seq]
+    refine ⟨boundsOk_of_safe (safe_parseIR pz6 _ _) (wf_parseIR _) _ h0, ?_⟩
+    rw [hs1, boundsOk_ite]
+    by_cases hk : rd s1.M rIsK = 0
+    · rw [if_pos hk]
+      exact boundsOk_of_safe (safe_wIR (by (clear * - ha; omega)) h4 (by (clear * - hlen; omega))) wf_wIR _ h1
+    · rw [if_neg hk, decUIR3, boundsOk_ite]
+      by_cases hz : rd s1.M rIsSz = 0
+      · rw [if_pos hz, boundsOk_seq]
+        refine ⟨boundsOk_of_safe (safe_parseIR pzG _ _) (wf_parseIR _) _ h1, ?_⟩
+        rw [hs2, boundsOk_ite]
+        by_cases hz2 : rd s2.M rIsSz = 0
+        · rw [if_pos hz2, elseB, boundsOk_seq]
+          refine ⟨boundsOk_of_safe (safe_parseIR pzB _ _) (wf_parseIR _) _ h2, ?_⟩
+          rw [hs3, boundsOk_ite]
+          by_cases hz3 : rd s3.M rIsSz = 0
+          · rw [if_pos hz3]; trivial
+          · rw [if_neg hz3, ← hI]
+            exact boundsOk_of_safe (hB.safe c π L (hpB hz3) hq ht) hB.wf _ h3
+        · rw [if_neg hz2, ← hI]
+          exact boundsOk_of_safe (hG.safe c π L (hpG hz2) hq ht) hG.wf _ h2
+      · rw [if_neg hz, ← hI]
+        exact boundsOk_of_safe (safe_dec6 hD c π L (hpi hz) hq ht) (wf_dec6 hD) _ h1
+  have hrun := run_toProg (P := extIRU3 DD decG decB) (input := inp) (f := fuel6 inp.length) hreg hwf
+    (by rw [hs0, hI]; exact hB') (fuel_coversU3 (cost_dec6_le hD) hG.cost hB.cost _)
+  rw [hs0, hI] at hrun
+  refine ⟨_, hrun, ?_⟩
+  by_cases hk : rd s1.M rIsK = 0
+  · have e : semXIR I (extIRU3 DD decG decB) s0 = semXIR I wIR s1 := by
+      rw [extIRU3, semXIR_seq, hs1, semXIR_ite, if_pos hk]
+    have hw : (ceil8 (I.getD 4 0)).toNat = (π.size + 7) / 8 := by rw [h4, toNat_ceil8 (by (clear * - ha; omega))]
+    have := congrArg List.length ((congrArg (fun s' : St => s'.o.toList) e).trans
+      (wIR_sem I _ h1 (by (clear * - ha hw; omega))))
+    simp only [hpo, hw, Array.toList_empty, List.nil_append, List.length_map, List.length_range] at this
+    rw [this, outCap]
+    (clear * - ha hw this; omega)
+  · by_cases hz : rd s1.M rIsSz = 0
+    · by_cases hz2 : rd s2.M rIsSz = 0
+      · by_cases hz3 : rd s3.M rIsSz = 0
+        · have e : semXIR I (extIRU3 DD decG decB) s0 = semXIR I (.blk []) s3 := by
+            rw [extIRU3, semXIR_seq, hs1, semXIR_ite, if_neg hk, decUIR3, semXIR_ite, if_pos hz, semXIR_seq, hs2,
+              semXIR_ite, if_pos hz2, elseB, semXIR_seq, hs3, semXIR_ite, if_pos hz3]
+          have hl : (semXIR I (extIRU3 DD decG decB) s0).o.toList.length = 0 := by
+            rw [e]; simp [semXIR, hpo3]
+          rw [hl]; exact Nat.zero_le _
+        · have e : semXIR I (extIRU3 DD decG decB) s0 = semXIR I decB s3 := by
+            rw [extIRU3, semXIR_seq, hs1, semXIR_ite, if_neg hk, decUIR3, semXIR_ite, if_pos hz, semXIR_seq, hs2,
+              semXIR_ite, if_pos hz2, elseB, semXIR_seq, hs3, semXIR_ite, if_neg hz3]
+          have := outs_le (I := I) inp.length decB _ hB.wf h3
+            (boundsOk_of_safe (hI ▸ hB.safe c π L (hpB hz3) hq ht) hB.wf _ h3)
+          rw [hpo3, ← e] at this
+          have h3' := hB.outs inp.length
+          simp only [Array.size_empty, Nat.zero_add] at this
+          rw [Array.length_toList]; exact this.trans h3'
+      · have e : semXIR I (extIRU3 DD decG decB) s0 = semXIR I decG s2 := by
+          rw [extIRU3, semXIR_seq, hs1, semXIR_ite, if_neg hk, decUIR3, semXIR_ite, if_pos hz, semXIR_seq, hs2,
+            semXIR_ite, if_neg hz2]
+        have := outs_le (I := I) inp.length decG _ hG.wf h2
+          (boundsOk_of_safe (hI ▸ hG.safe c π L (hpG hz2) hq ht) hG.wf _ h2)
+        rw [hpo2, ← e] at this
+        have h3' := hG.outs inp.length
+        simp only [Array.size_empty, Nat.zero_add] at this
+        rw [Array.length_toList]; exact this.trans h3'
+    · have e : semXIR I (extIRU3 DD decG decB) s0 = semXIR I (dec6 DD) s1 := by
+        rw [extIRU3, semXIR_seq, hs1, semXIR_ite, if_neg hk, decUIR3, semXIR_ite, if_neg hz]
+      have := outs_le (I := I) inp.length (dec6 DD) _ (wf_dec6 hD) h1
+        (boundsOk_of_safe (hI ▸ safe_dec6 hD c π L (hpi hz) hq ht) (wf_dec6 hD) _ h1)
+      rw [hpo, ← e] at this
+      have h3' := outs_dec6 hD inp.length
+      simp only [Array.size_empty, Nat.zero_add] at this
+      rw [Array.length_toList]; exact this.trans h3'
+
+/-- **`computesU3`**: the three-shape extractor halts within `fuel6` with at most `outCap` words on the contract's
+domain, and its output denotes `EXU3`. -/
+theorem computesU3 (A : Digest → Digest → Signed → Bool) {DD decG decB : XIR} (hD : DescOk6 DD)
+    (hG : DecOkG decG) (hB : DecOkB decB) : Computes (extXU3 DD decG decB) (EXU3 A DD decG decB) fuel6 := by
+  intro c π L h1 h2 h3
+  obtain ⟨o, ho, hl⟩ := haltsU3 hD hG hB c π L h1 h2 h3
+  have hwf := wf_extIRU3 (wf_dec6 hD) hG.wf hB.wf
+  refine ⟨o, ho, hl, ?_⟩
+  have hd := den_of_run (by simp only [regs, mem6]; norm_num) hwf ho
+  by_cases hS : isS π = true
+  · rw [EXU3, if_pos hS, if_pos ⟨h1, h2, h3⟩, Eden, ← hd]
+  · rw [EXU3, if_neg hS, ← edenU3_W DD decG decB c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
+      (by simpa using hS), Eden, ← hd]
+
+/-! ## The shape-B side -/
+
+/-- The shape-B branch with front `frontB` and descent `descB`: the output is the two-child node witness. -/
+def decBOf (frontB descB : XIR) : XIR := .seq frontB (.seq descB nodeOutIRB)
+
+/-- **The state before the output on the shape-B branch**: the three parses, the front, the descent. -/
+def preOutB (frontB descB : XIR) (inp : List Word) : St :=
+  semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzB)
+    (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
+
+/-- **The shape-B output from the tape's header words**: on a `pzB`-byte `S` proof on the domain whose header fields
+`x` are on the tape (`b, n, h, c'` at words 6–15), when the state before the output holds the stack `q`'s slots 0–15,
+the three-shape extractor returns `witOfB x q`. -/
+theorem extEqB_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR) {frontB descB : XIR} (q : Stack)
+    {c : Digest} {π : Proof} {L : Log} (x : Hdr)
+    (hT : HdrTape (extractorInput c π L).toArray x) (hS : isS π = true)
+    (hlen : π.size = pzB) (hD : W.InDomW c π L)
+    (hI : Inv (preOutB frontB descB (extractorInput c π L)).M)
+    (hO : (preOutB frontB descB (extractorInput c π L)).o = #[])
+    (hH : HeapHoldsB (preOutB frontB descB (extractorInput c π L)).M q) :
+    EXU3 A DD decG (decBOf frontB descB) c π L = some (witOfB x q) := by
+  obtain ⟨-, t7, t8, t12⟩ := hT
+  rw [EXU3, if_pos hS, if_pos hD, Eden, den]
+  set inp := extractorInput c π L
+  have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
+  have h0 : Inv (initSt (mem6 + mpwX * inp.length)).M := inv_initSt (Nat.le_add_right_of_le hreg)
+  have hk5 := Lvm6.W.parse_isK pz6 inp.toArray _ h0
+  have hz5 := parse_regs pz6 inp.toArray _ h0
+  have h1 := inv_sem inp.toArray (wf_parseIR pz6) h0
+  have hzG := parse_regs pzG inp.toArray _ h1
+  have h2 := inv_sem inp.toArray (wf_parseIR pzG) h1
+  have hzB := parse_regs pzB inp.toArray _ h2
+  have hpos : 0 < π.data.size := by
+    have : π.size = π.data.size := rfl
+    rw [← this, hlen]; simp only [pzB]; norm_num
+  have hb0 : π.data[0]? = some sByte := by
+    have hg : π.data.getD 0 0 = sByte := by simpa [isS] using hS
+    rw [Array.getElem?_eq_getElem hpos]
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hpos] at hg
+    simpa using hg
+  have hK5 : inp.toArray.getD 5 0 &&& 0xFF = kindS := by
+    apply BitVec.eq_of_toNat_eq
+    rw [Lvm6.W.lowByte, getD_toArray, Lvm6.W.tape_byte0 c π L hb0]
+    rfl
+  have hZ : inp.toArray.getD 4 0 = BitVec.ofNat 64 pzB := by
+    rw [getD_toArray, tape_getD4, hlen]; rfl
+  have hZ6 : ¬ inp.toArray.getD 4 0 = BitVec.ofNat 64 pz6 := by rw [hZ]; decide
+  have hZG : ¬ inp.toArray.getD 4 0 = BitVec.ofNat 64 pzG := by rw [hZ]; decide
+  rw [if_pos hK5] at hk5
+  rw [if_neg hZ6] at hz5
+  rw [if_neg hZG] at hzG
+  rw [if_pos hZ] at hzB
+  rw [extIRU3, semXIR_seq, semXIR_ite, if_neg (by rw [hk5]; decide), decUIR3, semXIR_ite, if_pos hz5, semXIR_seq,
+    semXIR_ite, if_pos hzG, elseB, semXIR_seq, semXIR_ite, if_neg (by rw [hzB]; decide), decBOf, semXIR_seq,
+    semXIR_seq]
+  rw [show semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzB)
+    (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
+      = preOutB frontB descB inp from rfl]
+  rw [(nodeOutIRB_sem inp.toArray _ hI x.c' x.h x.n.toNat t12 t8 t7 (UInt64.toNat_lt _)).1, hO, Array.toList_empty,
+    List.nil_append, out_witOfB hH]
+  exact decodeWit_witOfB x q
+
+end Lvm6.XB

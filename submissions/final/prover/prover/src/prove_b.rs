@@ -1,0 +1,213 @@
+//! H6 shape B, the pure-node final proof (`h6-work/SPEC-B.md`): step 16 proves `c_16 = nodeStmt(c_15, L_16)` from two
+//! SNARK children, child A = step 15's P17 node proof (`prev.bin`), child B = a P17 leaf-mode proof of `L_16` made in
+//! this step. The proof has no data tree: its stack (`2^23` words, `r3core::layout::b`) holds both children's node
+//! blocks (`com`, `STREAM`, the sponge rows of two halves, `X`, the mini-bus counts), and `Q2 = Q ⊕ Q` checks both.
+//!
+//! Each copy's blocks are made exactly as a P17 node step makes them, on a P17-shaped scratch stack (the same code:
+//! `write_stream`, the sponge rows at `κ_s = 13`, the typed witness with its `X` writes, the mini-bus witness), then
+//! moved to shape B's words (`layout::b::reloc`). The sponge rows are then generated again at `κ_s = 14` over both
+//! halves (the same rows, so `Y` is unchanged).
+
+use std::time::Instant;
+
+use primitives::field::F64;
+use primitives::transcript::ProverState;
+use r3core::claim::{PClaim, check_all};
+use r3core::layout::{self, b};
+use r3core::open6;
+
+use crate::format::Signed;
+use crate::keccak::{leaf_stmt, node_stmt};
+use crate::prove6::{Child, Proved, trace_stream, write_stream};
+use fs6::Digest;
+
+/// One copy's P17 node-step blocks: the scratch stack (P17 words) and the typed words `z`, and its mini-bus witness.
+struct CopyBlocks {
+    stack: Vec<F64>,
+    z: Vec<F64>,
+    mb: r3mb::MbWitness,
+    /// The copy's sponge rows (`Y` is in `stack`).
+    chain: r3sponge::SpongeChain,
+}
+
+/// A P17 node step's witness of `child` with `Q`'s public words `hdr_q` (P17's `HDR` with version 1's magic), up to
+/// (not including) the commitment: `prove6`'s node-mode witness code, on a zeroed scratch stack.
+fn copy_blocks(child: &Child, hdr_q: &[u8], mut stack: Vec<F64>) -> CopyBlocks {
+    let circ = r3typed::circuit();
+    assert_eq!(stack.len(), 1 << layout::STACK_LOG);
+    let blocks = trace_stream(&child.signed.tr).len() / 136;
+    assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
+    write_stream(&mut stack, child);
+    let rows = r3sponge::cont_rows();
+    // sponge-once: only `Y` of the copies is kept (`moved_words`), so leanVM's `SP` witness is never generated here
+    let mut chain = r3sponge::SpongeChain::run(&layout::SP17, &mut stack, &rows);
+    let pubw = r3typed::pub_lanes(hdr_q);
+    let link = r3typed::witness::sponge_link_kept(circ, &rows);
+    let w = r3typed::witness::witness_linked(circ, &mut stack, &pubw, link.as_deref()).unwrap_or_else(|e| panic!("shape B copy: typed witness: {e:?}"));
+    if !w.x_writes.is_empty() {
+        w.x_writes.iter().for_each(|&(i, v)| stack[i] = v);
+        chain.rerun(&mut stack);
+        for r in circ.regs_of(r3typed::circuit::Src::Ks) {
+            for k in 0..r.len() {
+                assert_eq!(stack[r.stack_idx(k)], w.z[r.base + k], "ks word {} after the sponge rows", r.base + k);
+            }
+        }
+    }
+    let mb = r3mb::export::witness_in_use(crate::prove6::MB_SEED, &stack);
+    mb.write(&mut stack);
+    CopyBlocks { stack, z: w.z, mb, chain }
+}
+
+/// `zero-early`: a zeroed P17 stack made while the leaf proof of `L_16` is signed (the pool is idle then).
+static SPARE: std::sync::Mutex<Option<Vec<F64>>> = std::sync::Mutex::new(None);
+
+/// `zero-early`: zero a second copy stack now (the first is the leaf proof's `overlap` scratch, zero after its swap).
+pub fn prezero() {
+    let s = open6::zeroed_f64_par(1 << layout::STACK_LOG);
+    *SPARE.lock().unwrap() = Some(s);
+}
+
+/// A zeroed P17 stack for a copy: the leaf proof's scratch, the spare, or a new one.
+fn copy_stack(first: bool) -> Vec<F64> {
+    let got = if first { crate::prove6::kept_scratch() } else { SPARE.lock().unwrap().take() };
+    got.unwrap_or_else(|| open6::zeroed_f64_par(1 << layout::STACK_LOG))
+}
+
+/// The P17 words of a node step's blocks that shape B keeps (`T`/`com`, `STREAM`, `Y`, `X`, the counts), in order.
+fn moved_words() -> Vec<usize> {
+    let p = layout::P17_PLACE;
+    let mut v: Vec<usize> = (p.stub_com..p.stub_com + (1 << 20)).collect();
+    v.extend(layout::idx(p.slot_stream, 0)..layout::idx(p.slot_stream + 1, 0));
+    for l in 0..25 {
+        v.extend((0..layout::SP_ROWS).map(|x| layout::y_idx(x, l)));
+    }
+    v.extend(p.x_base..p.x_base + layout::X_WORDS);
+    v.extend(p.mb_lo..p.mb_lo + 8192);
+    v
+}
+
+/// Shape B's proof of the step (`n·32` data bytes `xs`, data root `h`): child A (`prev`), child B (the leaf proof of
+/// `L_16`, signed), one `σ_leaf` for both copies.
+pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf: &Digest, acc_b: &r3typed::Acc, sigma_leaf: &crate::prove6::SigmaLeaf) -> Proved {
+    let sh = fs6::params::PB;
+    assert_eq!(n, 1 << fs6::params::SHAPE.log_blocks);
+    fs6::set_v6(true);
+    let o = crate::oracle::get();
+    let circ = r3typed::circuit();
+    let mut times: Vec<(&'static str, f64)> = Vec::new();
+    let t = Instant::now();
+
+    // HDR (SPEC-B §1) and the copies' public words
+    let hdr = fs6::schedule::header_magic(&fs6::schedule::MAGIC_B, &fs6::params::SHAPE, 1, n, h, &a.c_prev, vk, Some(&a.acc_out.to_hdr()));
+    let c = node_stmt(&a.c_prev, &leaf_stmt(h, n));
+    let hdr_qa = fs6::schedule::hdr_pub(&hdr);
+    let hdr_qb = fs6::schedule::header(&fs6::params::SHAPE, 1, n, h, c_leaf, vk, Some(&acc_b.to_hdr()));
+    let child_b = Child { c_prev: *c_leaf, signed: leaf, sigma_leaf, acc_out: acc_b.clone() };
+
+    // the copies' blocks, moved to shape B's stack
+    // `overlap`: the two copies are independent; A's on a second thread while this one makes B's
+    // `zero-early`: the copies' stacks were zeroed before (the scratch) or while the leaf proof was signed
+    let (sa, sb) = (copy_stack(true), copy_stack(false));
+    // `par-solve`: the copies' typed witnesses by dependency level, each level's rows on the pool (idle otherwise)
+    r3typed::witness::set_par_solve(true);
+    // `zero-beside`: shape B's stack zeroed on a third thread meanwhile (the copies' threads are its only other users)
+    let (ca, cb, mut stack) = std::thread::scope(|sc| {
+        let jz = sc.spawn(|| {
+            // `zeroed-z`: the copies' typed word tables first (each solve takes one if it is ready)
+            (0..2).for_each(|_| r3typed::witness::give_zeroed_z(r3typed::witness::zeroed_z()));
+            vec![F64(0); 1 << b::STACK_LOG]
+        });
+        let ja = sc.spawn(|| copy_blocks(a, &hdr_qa, sa));
+        let cb = copy_blocks(&child_b, &hdr_qb, sb);
+        let ca = ja.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+        (ca, cb, jz.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+    });
+    r3typed::witness::set_par_solve(false);
+    times.push(("witness.copies", t.elapsed().as_secs_f64()));
+    let t = Instant::now();
+    let words = moved_words();
+    // `overlap`: the moves on the pool (`reloc` is one-to-one over both copies: every target is written once)
+    {
+        struct Dst(*mut F64);
+        unsafe impl Sync for Dst {}
+        let (dst, len) = (Dst(stack.as_mut_ptr()), stack.len());
+        const CH: usize = 1 << 14;
+        let srcs = [&ca.stack, &cb.stack];
+        parallel::for_each(words.len().div_ceil(CH), |k| {
+            let dst = &dst;
+            for &i in &words[k * CH..((k + 1) * CH).min(words.len())] {
+                for (c, src) in srcs.iter().enumerate() {
+                    let j = b::reloc(c, i);
+                    assert!(j < len);
+                    // SAFETY: in bounds; `j` is this task's alone (`reloc` is injective, `words` has no repeats)
+                    unsafe { *dst.0.add(j) = src[i] };
+                }
+            }
+        });
+    }
+    // dev: `LVM6_RELOC_CHECK=1` checks that claim
+    if std::env::var_os("LVM6_RELOC_CHECK").is_some() {
+        let mut seen = std::collections::HashSet::new();
+        assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
+    }
+    let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
+    // sponge-once: the halves' rows are the copies' P17 rows; `rerun` checks each against the stack (permuting any
+    // that differs), so this is `generate_on` without its permutations
+    let mut chain = r3sponge::SpongeChain::joined(&b::SP, vec![ca.chain, cb.chain], &r3sponge::cont_rows_b());
+    chain.rerun(&mut stack);
+    let sp_w = chain.finish(&mut stack);
+    let y_after: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
+    assert!(y_before == y_after, "the κ_s = 14 rows are the two halves' P17 rows");
+    let mb_w = r3mb::export::combine_b([ca.mb, cb.mb]);
+    let (za, zb) = (ca.z, cb.z);
+    drop((ca.stack, cb.stack));
+    times.push(("witness.b", t.elapsed().as_secs_f64()));
+
+    // §6.1 (after p_B)
+    let t = Instant::now();
+    let c0 = open6::commit0(o, &sh, &stack);
+    times.push(("commit", t.elapsed().as_secs_f64()));
+    let mut ps = ProverState::v6(fs6::Transcript::start(o, &hdr).forbid(sh.forbidden_lengths()));
+    ps.add_scalars(&acc_b.pt);
+    let mut claims: Vec<PClaim> = vec![open6::commitment(ps.chain().unwrap(), &sh, &c0, &stack)];
+
+    // §6.3, §6.4a, §6.4b
+    let t = Instant::now();
+    claims.extend(r3sponge::prove_sponge_on(&b::SP, &mut ps, &sp_w, &stack).claims);
+    drop(sp_w);
+    times.push(("6.3 sponge", t.elapsed().as_secs_f64()));
+    let t = Instant::now();
+    let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &stack, &a.acc_out, &acc_b);
+    claims.extend(ty.claims);
+    drop((za, zb));
+    times.push(("6.4a typed", t.elapsed().as_secs_f64()));
+    let t = Instant::now();
+    claims.extend(r3mb::prove_minibus(&mut ps, &mb_w, &stack).claims);
+    drop(mb_w);
+    times.push(("6.4b mb", t.elapsed().as_secs_f64()));
+    assert_eq!(claims.len(), 40, "SPEC-B §4: 40 stack claims");
+    // `drop-q` (mem.rs): `Q`'s tables are dead in step 16 from here on
+    crate::mem::release_q();
+
+    let check = std::env::var_os("LVM6_B_CHECK").is_some();
+    if check {
+        let t = Instant::now();
+        let bad = check_all(&claims, &stack);
+        assert!(bad.is_empty(), "shape B's stack claims fail natively: {bad:?}");
+        times.push(("check", t.elapsed().as_secs_f64()));
+    }
+
+    // §6.5, §6.6
+    let t = Instant::now();
+    let n_claims = claims.len();
+    let ot = open6::open(ps.chain().unwrap(), &sh, stack, c0, &claims, check);
+    times.push(("6.5 batch", ot.batch));
+    for (i, s) in ot.levels.iter().enumerate() {
+        times.push((["6.6 L0", "6.6 L1", "6.6 L2", "6.6 L3+tail"][i.min(3)], *s));
+    }
+    times.push(("open", t.elapsed().as_secs_f64()));
+    let (body, trace) = ps.into_v6();
+    let pi = [hdr, body].concat();
+    assert_eq!((pi.len(), trace.len()), (sh.pi_len, sh.qs), "shape B: |π| = 131,784, qS = 2,726 (SPEC-B §0)");
+    Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
+}

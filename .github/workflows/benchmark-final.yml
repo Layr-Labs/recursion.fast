@@ -1,0 +1,26 @@
+name: Benchmark final
+on:
+  workflow_dispatch:
+    inputs:
+      yukon_evaluation:
+        description: Yukon Pareto evaluation policies and requested fields
+        required: false
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      yukon_evaluation:
+        description: Yukon Pareto evaluation policies and requested fields
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    uses: Layr-Labs/recursion.fast/.github/workflows/benchmark-runner.yml@af21d0b0c87afdc0611f5c319b0c722370f1d1cd
+    with:
+      track: final
+      solution_repository: ${{ github.repository }}
+      solution_sha: ${{ github.sha }}
+      yukon_evaluation: ${{ inputs.yukon_evaluation }}
