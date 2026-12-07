@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   benchmark:
-    uses: Layr-Labs/recursion.fast/.github/workflows/benchmark-runner.yml@af21d0b0c87afdc0611f5c319b0c722370f1d1cd
+    uses: Layr-Labs/recursion.fast/.github/workflows/benchmark-runner.yml@17ab026a361bf09476cfcda63357f72dbb43c9c4
     with:
       track: final
       solution_repository: ${{ github.repository }}
