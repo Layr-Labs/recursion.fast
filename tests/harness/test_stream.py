@@ -24,7 +24,7 @@
    beside it: output `i + 1` contains `π_i`), `V_i` the median of its three times (`V_runs_ns` in run
    order), so one slow run is not a breach and one fast run is no pass; a verifier that memoises its
    children's acceptance across the checks of one process gains nothing. The final
-   output: rejected by acc (in its first run, or in a later one), |π_M| above final_pi_cap, V_M above
+   output: rejected by acc (in its first run, or in a later one), V_M above
    v_cap, a statement canary accepted, any output above pi_cap, where an output `acc` did not accept
    (rejected in any run, or its check crashed in any run) is sized by its whole file: each the
    entry's REJECT. An intermediate output rejected by acc, or with V above v_cap, or an accepted
@@ -53,8 +53,8 @@
     directory, named by 16 random hex characters (never its tag), into which the service's socket is
     linked only at `go`.
 11.-12. The reject stage: every REJECT path above names where it was rejected (`Fail.stage`, the result's
-    `reject_stage`): `request` (a timed-run request's failure or a cap of its output, `final_pi_cap`
-    included), `check` (a check by the badge failed, rejected or broke `v_cap`, an output not accepted
+    `reject_stage`): `request` (a timed-run request's failure or a cap of its output, the final
+    output's `pi_cap` included), `check` (a check by the badge failed, rejected or broke `v_cap`, an output not accepted
     and sized by its file above `pi_cap`, a canary accepted), `secure-run` (a byte or replay mismatch,
     a failed secure request), `stream-cap`; a failure with no stage of its own takes its phase's; the
     real `Bench.verify` names a failed badge run `check`; the service failing at its stop never
@@ -328,8 +328,13 @@ def main():
     check(b.calls[-1] == "secure3" and "badge" not in b.calls,
           f"a secure output one bit off: REJECT before the next secure step and before any badge run: {b.calls[-3:]}")
     fails_with("the final output rejected", "the final output (step 4) is rejected by acc", "check", reject={4})
-    big = signed.Signed(b"x" * (p.final_pi_cap + 1)).encode()
-    fails_with("|π_M| above final_pi_cap", f"above final_pi_cap = {p.final_pi_cap}", "request", out_bytes={4: big})
+    big = signed.Signed(b"x" * (p.pi_cap + 1)).encode()
+    fails_with("|π_M| above pi_cap", f"timed run, step 4: the output's |π| is {p.pi_cap + 1} bytes, above pi_cap",
+               "request", out_bytes={4: big})
+    for size in ((512 << 10) + 1, p.pi_cap):      # above the old 512 KiB final cap; exactly pi_cap
+        rec = make(out_bytes={4: signed.Signed(b"x" * size).encode()}).stream_run()
+        check(rec["steps"][3]["pi_bytes"] == size and rec["steps"][3]["accepted"],
+              f"a final |π| of {size} bytes (within pi_cap) passes: no separate final size cap: {rec['steps'][3]['pi_bytes']}")
     huge = b"z" * (p.pi_cap + 1)
     fails_with("an intermediate output above pi_cap (not a signed proof: its file size)",
                f"timed run, step 2: the output's file size is {p.pi_cap + 1} bytes, above pi_cap", "request", out_bytes={2: huge})

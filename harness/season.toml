@@ -90,11 +90,12 @@ c_P_drift = 0.065       # Inactive while ref_provisional=true; never used to nor
 service_s = 2           # seconds per service throughput measurement (published, not scored)
 
 [caps]            # AGENTS.md §6, §7: the size and verifier caps (acc itself only requires |π| to fit a
-                  # word); a breach of a final cap, and of pi_cap at any step, is the entry's REJECT,
+                  # word); a breach of pi_cap at any step, and of the final output's v_cap or
+                  # badge_start_s, is the entry's REJECT,
                   # of an intermediate output's v_cap its exclusion from the track `every`
 pi_cap = 1048576        # 1 MiB: every output, its |π| if it parses as a signed proof that acc accepts,
-                        # else its file size (a breach is the entry's REJECT, whichever step)
-final_pi_cap = 524288   # 512 KiB: the final output's |π| (both tracks)
+                        # else its file size (a breach is the entry's REJECT, whichever step); the
+                        # one size cap, the final output's too (both tracks)
 badge_start_s = 16      # a warmed badge process, from its release to the answer to the organiser's warm-up
                         # input (start-up included: an entry's top-level constants are evaluated then,
                         # untimed); measured about 0.08 s; a breach is a failed check (the final

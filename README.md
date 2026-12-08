@@ -58,13 +58,17 @@ pull requests and their acceptance.
   byte.
 - **The benchmark** is 16 steps, each proving the Merkle root of 4 MiB of fresh secret data
   (`2^17` blocks, about `2^18` Keccak permutations) and folding it into the previous step's proof.
-  The prover has 8 GiB. Every output is at most 1 MiB, the final proof at most 512 KiB, and every
+  The prover has 8 GiB. Every output, the final proof included, is at most 1 MiB, and every
   checked proof's verifier at most 64 ms (the median of three fresh runs). `P_total` is the total
   wall time of the one timed run; the headline score is `P_total` times a proof size
   in bytes: `S = P_total · |π_final|` in the track `final`, `S_every = P_total · max_i |π_i|` in the
   track `every` (seconds · bytes, no exponent or scale).
 - **Tracks.** `every` requires every proof of the stream to be accepted; `final` only the last.
-  One entry directory per track.
+  One entry directory per track. In the space–time score `final` means the **final proof size**
+  (`|π_final|`) and `every` the **max proof size** (`max_i |π_i|`, the largest proof of the
+  stream); `final` and `every` stay the identifiers (tracks, directories, workflows, result
+  fields); the results page (`.yukon/results-page.jq`) labels the size readout "Final proof
+  size" and "Maximum proof size".
 
 ## Pareto results on Yukon
 

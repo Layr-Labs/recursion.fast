@@ -79,7 +79,6 @@ class Params:
     calib_ref_provisional: bool
     service_calib_s: float
     pi_cap: int
-    final_pi_cap: int
     v_cap_ms: float
     badge_start_s: float
     file_cap: int
@@ -109,7 +108,7 @@ class Params:
             calib_rounds=g("calibration", "rounds"), calib_ref_ns=float(g("calibration", "ref_ns")),
             calib_drift=float(g("calibration", "c_P_drift")), calib_runs=g("calibration", "runs_per_sample"),
             calib_ref_provisional=bool(g("calibration", "ref_provisional")), service_calib_s=g("calibration", "service_s"),
-            pi_cap=g("caps", "pi_cap"), final_pi_cap=g("caps", "final_pi_cap"), v_cap_ms=float(g("caps", "v_cap_ms")),
+            pi_cap=g("caps", "pi_cap"), v_cap_ms=float(g("caps", "v_cap_ms")),
             badge_start_s=float(g("caps", "badge_start_s")),
             file_cap=g("caps", "file_cap"), setup_s=g("caps", "setup_s"),
             setup_cap=g("caps", "setup_cap"), work_cap=g("caps", "work_cap"), build_s=g("caps", "build_s"),
@@ -910,8 +909,8 @@ class Bench:
         `recheck_rejected`. Every output's size is at most `pi_cap`: its `|π|` if `acc` accepts it,
         else its file size (a rejected file's trace is no place to keep state uncounted); a breach is
         the entry's REJECT. Then the **final** output on its own, in three runs of its own: it must
-        be accepted against `c_M` in all three, with `|π_M| ≤ final_pi_cap`, `V_M ≤ v_cap` (the
-        median of its three times) and its statement canaries (`stmt-bit`, `first-child`) rejected;
+        be accepted against `c_M` in all three, with `V_M ≤ v_cap` (the median of its three times)
+        and its statement canaries (`stmt-bit`, `first-child`) rejected;
         any breach, and any failure of its checks, is the entry's REJECT. Last the track `every`:
         the canaries of outputs 1 and 2, checked even once the track is lost (so that the number of
         badge runs never depends on the entry's outputs, review LR5 L1; likewise every judged run is
@@ -953,10 +952,6 @@ class Bench:
             final["recheck_rejected"] = True
             raise Fail(f"the final output (step {M}), accepted by acc in its first judged run, is rejected when "
                        "checked again in another", stage="check")
-        if final["pi_bytes"] > p.final_pi_cap:
-            # |π| is parsed by the runner, not judged by the badge: a cap of the request's output
-            raise Fail(f"the final output (step {M}) has |π| = {final['pi_bytes']} bytes, above final_pi_cap = "
-                       f"{p.final_pi_cap}", stage="request")
         if final["V_ns"] > v_cap:
             raise Fail(f"the final output (step {M}) takes V = {final['V_ns'] / 1e6:.3f} ms (the median of its three "
                        f"judged runs, {[round(x / 1e6, 3) for x in runs]} ms), above v_cap = {p.v_cap_ms:g} ms",
@@ -1154,8 +1149,8 @@ def check_record(p: Params, stream):
         if not isinstance(secure, dict) or not _number(secure.get("seconds")):
             raise MalformedStream(f"step {i}: missing or invalid secure-run time")
     final = steps[-1]
-    if not (final["signed_proof"] and final["pi_bytes"] <= p.final_pi_cap and final["V_ns"] <= p.v_cap_ms * 1e6):
-        raise MalformedStream(f"the final step (step {p.M}) of a passed run is not accepted within final_pi_cap and v_cap")
+    if not (final["signed_proof"] and final["V_ns"] <= p.v_cap_ms * 1e6):    # its size: pi_cap, above
+        raise MalformedStream(f"the final step (step {p.M}) of a passed run is not accepted within v_cap")
     _check_canary_record(stream, steps)
     # the secure run's replays and mismatches: with a secure machine its replay-only service's (`rfh.remote`),
     # and none of the stream service's, which serves nothing after its `export`

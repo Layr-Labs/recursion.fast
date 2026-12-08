@@ -127,6 +127,10 @@ def main():
           and sc.get("size_factor") == 256 << 10 and sc.get("size_factor_every") == 384 << 10,
           f"the aggregation recomputes S and S_every exactly from the tampered times: S {sc.get('S')} = {want}, "
           f"S_every {sc.get('S_every')} = {want_e}")
+    r = run(tmp, [part("calibrate,stream", pi=(100, (512 << 10) + 1))])
+    check(r, "ACCEPT", "a final |π| of 512 KiB + 1 byte, within pi_cap (no separate final cap)")
+    holds(r.get("score", {}).get("final_pi_bytes") == (512 << 10) + 1,
+          f"... scored at its |π_M|: {r.get('score', {}).get('final_pi_bytes')}")
     bad = part("calibrate,stream")
     bad["stream"]["steps"][1]["P_timed_s"] = [1.0, 1.0]
     r = run(tmp, [bad])
@@ -150,7 +154,7 @@ def main():
                        ("a final output not accepted", lambda r: r["stream"]["steps"][-1].update(accepted=False)),
                        ("a final output rejected when checked again", lambda r: r["stream"]["steps"][-1].update(recheck_rejected=True)),
                        ("a final V above v_cap", lambda r: r["stream"]["steps"][-1].update(V_runs_ns=[2e8] * 3, V_ns=2e8)),
-                       ("a final |π| above final_pi_cap", lambda r: r["stream"]["steps"][-1].update(pi_bytes=(512 << 10) + 1)),
+                       ("a final |π| above pi_cap", lambda r: r["stream"]["steps"][-1].update(pi_bytes=(1 << 20) + 1)),
                        ("a |π| that is not a size", lambda r: r["stream"]["steps"][1].update(pi_bytes=-1))):
         bad = copy.deepcopy(part("calibrate,stream"))
         edit(bad)
