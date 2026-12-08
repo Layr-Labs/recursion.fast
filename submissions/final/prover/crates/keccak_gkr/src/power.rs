@@ -322,20 +322,6 @@ mod x86 {
         std::array::from_fn(|k| a[k].xor(b[k]))
     }
 
-    /// The products of the entries, as partial sums by word offset: `out[half][s]` holds the
-    /// 128-bit sum of `a[i] * b[k]` over `i + k = s`, for the even or the odd entries. Karatsuba's
-    /// three products where the schoolbook takes four.
-    #[inline(always)]
-    fn partial(a: &[V; 2], b: &[V; 2]) -> [[V; 3]; 2] {
-        let product = |x: V, y: V| [x.clmul::<0x00>(y), x.clmul::<0x11>(y)];
-        let (p0, p1, m) = (
-            product(a[0], b[0]),
-            product(a[1], b[1]),
-            product(a[0].xor(a[1]), b[0].xor(b[1])),
-        );
-        std::array::from_fn(|h| [p0[h], m[h].xor(p0[h]).xor(p1[h]), p1[h]])
-    }
-
     /// Word `w` of a product from its partial sums by offset, in the low word of each lane.
     #[inline(always)]
     fn word(sums: &[V; 3], w: usize) -> V {
@@ -388,6 +374,7 @@ mod x86 {
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
+        // Accumulate (p0, m, p1) separately and reconstruct mid = m ^ p0 ^ p1 once at the end.
         let mut acc = [[V::zero(); 3]; 8];
         for (r, &(s1, s2)) in (0..width).step_by(run).zip(sources) {
             for o in (0..run).step_by(STEP) {
@@ -402,16 +389,20 @@ mod x86 {
                 };
                 let b = x.map(|x| mul_split(field, &x, &w));
                 for (acc, (b, y)) in acc.iter_mut().zip(quad_terms(b, y, c, |a, b| xor2(&a, &b))) {
-                    let p = partial(&b, &y);
-                    for s in 0..3 {
-                        acc[s] = acc[s].xor(p[0][s].xor(p[1][s]));
-                    }
+                    let b01 = b[0].xor(b[1]);
+                    let y01 = y[0].xor(y[1]);
+                    acc[0] = acc[0].xor3(b[0].clmul::<0x00>(y[0]), b[0].clmul::<0x11>(y[0]));
+                    acc[1] = acc[1].xor3(b01.clmul::<0x00>(y01), b01.clmul::<0x11>(y01));
+                    acc[2] = acc[2].xor3(b[1].clmul::<0x00>(y[1]), b[1].clmul::<0x11>(y[1]));
                 }
             }
         }
         let finish = |acc: [V; 3]| {
+            let p0 = acc[0];
+            let p1 = acc[2];
+            let mid = acc[1].xor3(p0, p1);
             let mut out = [0u64; 4];
-            for (s, sum) in acc.iter().enumerate() {
+            for (s, sum) in [p0, mid, p1].iter().enumerate() {
                 let sum = sum.sum();
                 out[s] ^= sum as u64;
                 out[s + 1] ^= (sum >> 64) as u64;

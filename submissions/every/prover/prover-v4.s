@@ -1,3 +1,7 @@
+	.globl	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECsc9sbX505ujl_3fs6_lvm_v4
+	.globl	_RNvNtCsc9sbX505ujl_3fs66oracle12batch_nonces_lvm_v4
+	.globl	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript10chain_step_lvm_v4
+	.globl	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript6ground_lvm_v4
 	.att_syntax
 	.file	"lvm6_prover.5ef494ac745ac166-cgu.0"
 
@@ -16683,12 +16687,12 @@ _RNCNvNtCs89rBR3JFsBm_11lvm6_prover6stream3runs5_0B5__lvm_v4:
 	movq	144(%rsp), %r12
 	cmpq	$331736, %r12
 	je	.LBB62_14
-	cmpq	$174400, %r12
+	cmpq	$171600, %r12
 	jne	.LBB62_16
 	cmpb	$83, (%r13)
 	jne	.LBB62_15
 	leaq	240(%rsp), %rdi
-	movl	$174400, %edx
+	movl	$171600, %edx
 	movq	%r13, %rsi
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4
 	cmpq	$-1, 240(%rsp)
@@ -30203,7 +30207,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4:
 	.cfi_offset %r14, -32
 	.cfi_offset %r15, -24
 	.cfi_offset %rbp, -16
-	cmpq	$174400, %rdx
+	cmpq	$171600, %rdx
 	jne	.LBB114_2
 	cmpb	$83, (%rsi)
 	jne	.LBB114_2
@@ -30276,7 +30280,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4:
 	leaq	(%r14,%r13), %r15
 	cmpq	%r14, %r15
 	jb	.LBB114_22
-	cmpq	$174400, %r15
+	cmpq	$171600, %r15
 	ja	.LBB114_22
 	movq	8(%rsp), %rax
 	subq	%rbx, %rax
@@ -30888,11 +30892,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4:
 	movq	%rdx, %r14
 	movq	%rsi, %r13
 	movq	%rdi, %rbx
-	movl	$174400, %edi
+	movl	$171600, %edi
 	callq	*rf_malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
 	je	.LBB117_244
-	movq	$174400, 40(%rsp)
+	movq	$171600, 40(%rsp)
 	movq	%rax, 48(%rsp)
 	movq	$0, 56(%rsp)
 	cmpq	$208984, %r14
@@ -31230,7 +31234,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4:
 	jmp	.LBB117_56
 .LBB117_244:
 	movl	$1, %edi
-	movl	$174400, %esi
+	movl	$171600, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB117_58:
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.333(%rip), %rax
@@ -32283,11 +32287,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4:
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB117_131:
 	movq	56(%rsp), %r14
-	cmpq	$174400, %r14
+	cmpq	$171600, %r14
 	ja	.LBB117_219
-	movl	$174400, %ebx
+	movl	$171600, %ebx
 	je	.LBB117_138
-	movl	$174400, %edx
+	movl	$171600, %edx
 	subq	%r14, %rdx
 	movq	40(%rsp), %rax
 	subq	%r14, %rax
@@ -32296,10 +32300,10 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4:
 	ja	.LBB117_134
 	movq	48(%rsp), %r12
 	leaq	(%r12,%rbx), %rdi
-	cmpq	$174398, %r14
+	cmpq	$171598, %r14
 	ja	.LBB117_137
 .LBB117_136:
-	movl	$174399, %r15d
+	movl	$171599, %r15d
 	subq	%r14, %r15
 	xorl	%esi, %esi
 	movq	%r15, %rdx
@@ -32363,7 +32367,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4:
 	movq	56(%rsp), %rbx
 	movq	48(%rsp), %r12
 	leaq	(%r12,%rbx), %rdi
-	cmpq	$174398, %r14
+	cmpq	$171598, %r14
 	jbe	.LBB117_136
 	jmp	.LBB117_137
 .LBB117_249:
@@ -316333,7 +316337,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open614draw_positions_lvm_v4:
 	movl	56(%r15), %edx
 	movq	%rax, %rdi
 	movq	%r12, %rsi
-	callq	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript6ground_lvm_v4
+	movq	%r15, %rcx
+	callq	rf_adaptive_ground_v4
 	movq	$1, 8(%rsp)
 	movq	%r14, 16(%rsp)
 	movq	$1, 24(%rsp)

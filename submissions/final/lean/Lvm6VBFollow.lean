@@ -46,26 +46,19 @@ theorem progB_follows (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → Lis
       Follows.bind' (follows_require _) fun _ ↦ Follows.bind' (ringPhaseB_follows P17B _ _ _) fun cl ↦
         Whir.whirPB_follows cl
 
-theorem midB0_t : (Whir.midEOf 18 Lvm6.Params17B.levels 0 17 5 23 14 4 21 8 43 5 22 (191450 - 4) true
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num)).L.t = tPB (Whir.midEOf 18 Lvm6.Params17B.levels 0 17 5 23 14 4 21 8 43 5 22 (191450 - 4) true
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num)).i := by
-  decide +kernel
-
-theorem ladB_tG : Whir.midG1.L.t = tPB Whir.midG1.i ∧ Whir.midG2.L.t = tPB Whir.midG2.i ∧
-    Whir.finG.Fv.t = tPB 3 := by
-  rw [Whir.midG1_eq, Whir.midG2_eq, Whir.finG_eq]
+theorem ladB_tB : Lvm6.midB0L.L.t = tPB Lvm6.midB0L.i ∧ Lvm6.midB1.L.t = tPB Lvm6.midB1.i ∧
+    Lvm6.midB2.L.t = tPB Lvm6.midB2.i ∧ Lvm6.finB.Fv.t = tPB 3 := by
+  rw [Lvm6.midB0L_eq, Lvm6.midB1_eq, Lvm6.midB2_eq, Lvm6.finB_eq]
   decide +kernel
 
 /-- **The shape-B opening opens `tPB i` positions.** -/
 theorem qlen_whirPB (cl : (List E2 → E2) × E2) : QLen tPB (Whir.whirPB cl) := by
   unfold Whir.whirPB
   rw [V.ladB_lit]
-  exact Whir.qlen_ladP_mid _ _ midB0_t (fun _ _ ↦ Whir.qlen_ladP_mid Whir.midG1 _ ladB_tG.1 (fun _ _ ↦
-    Whir.qlen_ladP_mid Whir.midG2 _ ladB_tG.2.1 (fun w σ ↦ by
-      have h3 := ladB_tG.2.2
-      rw [Whir.finG_eq] at h3 ⊢
+  exact Whir.qlen_ladP_mid Lvm6.midB0L _ ladB_tB.1 (fun _ _ ↦ Whir.qlen_ladP_mid Lvm6.midB1 _ ladB_tB.2.1 (fun _ _ ↦
+    Whir.qlen_ladP_mid Lvm6.midB2 _ ladB_tB.2.2.1 (fun w σ ↦ by
+      have h3 := ladB_tB.2.2.2
+      rw [Lvm6.finB_eq] at h3 ⊢
       exact Whir.qlen_ladP_finEI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h3 w σ) _ _) _ _) _ _
 
 theorem noOpn_partsB : noOpnB (opsOf (levsB P17B) [.E P17B.phiVars]) = true ∧

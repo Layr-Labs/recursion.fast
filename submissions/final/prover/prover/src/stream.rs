@@ -125,24 +125,10 @@ pub const FINAL_CHILD_IDX: u64 = 2 * (16 - 2);
 /// `SIGN` the trace (one request, waited for); its answers must be the ones recorded while proving, and the
 /// signature must verify under `vk` (cheap: ≈ 450 permutations).
 fn sign_checked(svc: &Service, vk: &Digest, tr: &Trace) -> Sig {
-    sign_checked_last(svc, vk, tr, false)
-}
-
-/// [`sign_checked`]; with `last` (the step's final `SIGN`), `trim-in-sign`: once the request is written, a thread
-/// returns the heap's free pages to the kernel (`mem::trim_heap`) while the service hashes and signs, instead of the
-/// timed exit tearing them down.
-fn sign_checked_last(svc: &Service, vk: &Digest, tr: &Trace, last: bool) -> Sig {
     let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
-    // `digest-while-signing`: the trace digest the signature is checked against (≈ 1 ms of one thread's Keccak at
-    // P17S) is computed while the service answers the `SIGN` (≈ 4 ms), not after
     let ((answers, sig), digest) = std::thread::scope(|sc| {
         let d = sc.spawn(|| format::trace_digest(tr));
-        let sent = || {
-            if last {
-                crate::mem::trim_heap();
-            }
-        };
-        (svc.sign_then(&qs, sent), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        (svc.sign_then(&qs, || {}), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
     });
     if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
         service::fatal("SIGN answers differ from the QUERY answers");
@@ -151,6 +137,38 @@ fn sign_checked_last(svc: &Service, vk: &Digest, tr: &Trace, last: bool) -> Sig 
         service::fatal("SIGN: the signature does not verify under vk.hex");
     }
     sig
+}
+
+/// Final step `SIGN` with overlapped serialization of `(pi, tr)`, input tmpfs truncation, ELF RO-PTE drop, and
+/// parallel heap teardown while the service hashes and signs.
+fn sign_and_encode_last(svc: &Service, vk: &Digest, pi: &[u8], tr: &Trace, dir: &str) -> Vec<u8> {
+    let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
+    let ((answers, sig), digest, mut file) = std::thread::scope(|sc| {
+        let d = sc.spawn(|| format::trace_digest(tr));
+        let enc = sc.spawn(|| format::to_file_prefix(pi, tr));
+        let dir_trim = dir.to_string();
+        let sent = || {
+            crate::mem::trim_heap();
+            let _ = std::thread::Builder::new().name("trim-ro".into()).stack_size(64 << 10).spawn(move || {
+                crate::mem::trim_inputs(&dir_trim);
+                crate::mem::drop_ro_ptes();
+            });
+        };
+        let res = svc.sign_then(&qs, sent);
+        (
+            res,
+            d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            enc.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+        )
+    });
+    if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
+        service::fatal("SIGN answers differ from the QUERY answers");
+    }
+    if !format::sig_ok(vk, &digest, &sig) {
+        service::fatal("SIGN: the signature does not verify under vk.hex");
+    }
+    format::put_sig(&mut file, &sig);
+    file
 }
 
 /// `signedWords p`: the signed-proof file with `π` and every query zero-padded to whole words (FORMAT.md).
@@ -239,6 +257,8 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     // `mem-reuse` (mem.rs): the step's heap, grown and faulted in here, before `ready`. `thp-heap`: first, so that
     // `preload`'s long-lived tables land in the huge pages too (mem.rs: the exit's teardown, on the clock)
     let prefault_s = crate::mem::prefault(crate::mem::STEP_BYTES + crate::mem::PRELOAD_BYTES);
+    crate::mem::warm_stacks();
+    let pre_out = crate::mem::prefault_output(dir);
     // `early-release` (mem.rs); `drop-q`: one proof's `Q` per process
     crate::mem::early_release();
     crate::mem::set_release_q();
@@ -406,8 +426,7 @@ pub fn run(mode: &str, dir: &str) -> i32 {
             // a fresh connection for the last SIGN: the proof takes longer than the service's I/O timeout
             // (`rf-oracle --io-timeout`, default 60 s), which would close the idle connection of step 3
             let svc_last = Service::connect(&path).unwrap_or_else(|e| service::fatal(&e));
-            let sig = sign_checked_last(&svc_last, &vk, &pr.trace, true);
-            format::to_file(&Signed { pi: pr.pi, tr: pr.trace, sig })
+            sign_and_encode_last(&svc_last, &vk, &pr.pi, &pr.trace, dir)
         }
         Kind::Auto => unreachable!(),
         Kind::Skel => {
@@ -443,7 +462,12 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     for j in prev_sig.into_iter().chain(kat_job) {
         j.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     }
-    std::fs::write(format!("{dir}/proof.bin"), &file).unwrap_or_else(|e| service::fatal(&format!("proof.bin: {e}")));
+    if let Some(mut f) = pre_out {
+        use std::io::Write;
+        f.write_all(&file).unwrap_or_else(|e| service::fatal(&format!("proof.bin: {e}")));
+    } else {
+        std::fs::write(format!("{dir}/proof.bin"), &file).unwrap_or_else(|e| service::fatal(&format!("proof.bin: {e}")));
+    }
     let t_done = t0.elapsed().as_secs_f64();
     let faults = crate::mem::minor_faults().saturating_sub(faults0);
     eprintln!(
@@ -459,5 +483,5 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     );
     // the log first: the runner kills the sandbox at `done`
     say("done");
-    0
+    crate::mem::fast_exit()
 }

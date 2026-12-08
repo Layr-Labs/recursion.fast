@@ -313,7 +313,7 @@ pub fn tally_from(sh: &Shape, items: &[Item], mut pending: usize, mut in_group: 
                 pending += sh.levels[i].cap_bytes();
             }
             G(g) => {
-                if !(1..=23).contains(&g) {
+                if !(1..=32).contains(&g) {
                     return Err(format!("item {k}: G({g})"));
                 }
                 t.body += 8;

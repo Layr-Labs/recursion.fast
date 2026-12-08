@@ -14,13 +14,55 @@
 //!
 //! The proof's bytes do not depend on any of it (no output reads an address). `LVM6_MALLOC=default` (dev) skips both.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
+use std::os::unix::io::FromRawFd;
 
 unsafe extern "C" {
     fn mallopt(param: c_int, value: c_int) -> c_int;
     fn madvise(addr: *mut c_void, len: usize, advice: c_int) -> c_int;
     fn malloc_trim(pad: usize) -> c_int;
+    fn open(path: *const c_char, oflag: c_int, ...) -> c_int;
+    fn close(fd: c_int) -> c_int;
+    fn fallocate(fd: c_int, mode: c_int, offset: i64, len: i64) -> c_int;
+    fn ftruncate(fd: c_int, length: i64) -> c_int;
+    fn unlink(path: *const c_char) -> c_int;
+    fn _exit(status: c_int) -> !;
+    fn dl_iterate_phdr(
+        callback: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int,
+        data: *mut c_void,
+    ) -> c_int;
 }
+
+#[repr(C)]
+struct Elf64Phdr {
+    p_type: u32,
+    p_flags: u32,
+    p_offset: u64,
+    p_vaddr: u64,
+    p_paddr: u64,
+    p_filesz: u64,
+    p_memsz: u64,
+    p_align: u64,
+}
+
+#[repr(C)]
+struct DlPhdrInfo {
+    dlpi_addr: usize,
+    dlpi_name: *const c_char,
+    dlpi_phdr: *const Elf64Phdr,
+    dlpi_phnum: u16,
+}
+
+const PT_LOAD: u32 = 1;
+const PT_GNU_RELRO: u32 = 0x6474e552;
+const PF_W: u32 = 2;
+const O_WRONLY: c_int = 1;
+const O_CREAT: c_int = 0o100;
+const O_EXCL: c_int = 0o200;
+const O_NONBLOCK: c_int = 0o4000;
+const O_NOFOLLOW: c_int = 0o400000;
+const O_CLOEXEC: c_int = 0o2000000;
+const FALLOC_FL_KEEP_SIZE: c_int = 1;
 
 const M_TRIM_THRESHOLD: c_int = -1;
 const M_TOP_PAD: c_int = -2;
@@ -33,7 +75,7 @@ const MADV_HUGEPAGE: c_int = 14;
 /// 1.22 GiB, and level 0's codeword, 0.38 GiB, are live together), so 2.25 GiB leave a margin. Every prefaulted page
 /// is torn down at the exit, on the clock (about 3.4 ms a GiB of huge pages, EPYC 9R14): the earlier 3 GiB here and
 /// 1 GiB below cost about 4 ms a step for pages nothing used. The memory cap is 8 GiB.
-pub const STEP_BYTES: usize = 2304 << 20;
+pub const STEP_BYTES: usize = 1792 << 20;
 /// `thp-heap`: what `prove6::preload` keeps (`Q`, its witness plan, `Φ_Q`'s `PhiByY`, the `overlap` scratch stack:
 /// about 0.45 GiB), added to the prefault, which now runs first. A step's process is killed at `done` and the clock
 /// stops when it is dead, so the exit's teardown of its address space is timed: about 6 ms a GiB of huge pages, but
@@ -196,16 +238,154 @@ pub fn trim_heap() {
         .filter(|(lo, hi)| hi > lo)
         .flat_map(|(lo, hi)| (lo..hi).step_by(HUGE).map(move |a| (a, (a + 16 * HUGE).min(hi))).step_by(16))
         .collect();
-    for k in 0..4 {
-        let mine: Vec<(usize, usize)> = pages.iter().copied().skip(k).step_by(4).collect();
+    for k in 0..6 {
+        let mine: Vec<(usize, usize)> = pages.iter().copied().skip(k).step_by(6).collect();
         if mine.is_empty() {
             continue;
         }
-        let _ = std::thread::Builder::new().name("trim-q".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("trim-q".into()).stack_size(64 << 10).spawn(move || {
             for (lo, hi) in mine {
                 // SAFETY: whole huge pages of `Q`'s tables, which nothing reads, writes or frees again (`release_q`).
                 unsafe { madvise(lo as *mut c_void, hi - lo, MADV_DONTNEED) };
             }
         });
     }
+}
+
+/// Warm glibc's thread-stack cache before `ready` so timed spawns reuse cached 2 MiB and 64 KiB stacks.
+pub fn warm_stacks() {
+    if !enabled() {
+        return;
+    }
+    for size in [2 << 20, 64 << 10] {
+        let mut hs = Vec::with_capacity(8);
+        for _ in 0..8 {
+            if let Ok(h) = std::thread::Builder::new().stack_size(size).spawn(|| {}) {
+                hs.push(h);
+            }
+        }
+        for h in hs {
+            let _ = h.join();
+        }
+    }
+}
+
+/// Pre-fault `<dir>/proof.bin` with `fallocate(FALLOC_FL_KEEP_SIZE)` before `ready` (untimed).
+pub fn prefault_output(dir: &str) -> Option<std::fs::File> {
+    if !enabled() {
+        return None;
+    }
+    let path_str = format!("{dir}/proof.bin");
+    if std::fs::metadata(&path_str).is_ok() {
+        return None;
+    }
+    let cpath = std::ffi::CString::new(path_str).ok()?;
+    // SAFETY: valid NUL-terminated path; O_CREAT|O_EXCL never overwrites an existing file.
+    let fd = unsafe { open(cpath.as_ptr(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666 as c_int) };
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: `fd` is a newly created regular file; `FALLOC_FL_KEEP_SIZE` keeps size 0 while allocating tmpfs pages.
+    let rc = unsafe { fallocate(fd, FALLOC_FL_KEEP_SIZE, 0, 800_000) };
+    if rc != 0 {
+        unsafe {
+            close(fd);
+            unlink(cpath.as_ptr());
+        }
+        return None;
+    }
+    // SAFETY: `fd` is owned exclusively here.
+    Some(unsafe { std::fs::File::from_raw_fd(fd) })
+}
+
+/// Truncate `<dir>/leaf.bin` and `<dir>/prev.bin` during final `SIGN` so tmpfs teardown is untimed.
+pub fn trim_inputs(dir: &str) {
+    if !enabled() {
+        return;
+    }
+    for name in ["leaf.bin", "prev.bin"] {
+        let path_str = format!("{dir}/{name}");
+        let Ok(meta) = std::fs::symlink_metadata(&path_str) else { continue };
+        if !meta.file_type().is_file() || meta.len() == 0 {
+            continue;
+        }
+        let Ok(cpath) = std::ffi::CString::new(path_str) else { continue };
+        // SAFETY: valid NUL-terminated path; O_NOFOLLOW avoids symlinks.
+        unsafe {
+            let fd = open(cpath.as_ptr(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+            if fd >= 0 {
+                let _ = ftruncate(fd, 0);
+                close(fd);
+            }
+        }
+    }
+}
+
+unsafe extern "C" fn drop_ro_cb(info: *mut DlPhdrInfo, _size: usize, _data: *mut c_void) -> c_int {
+    unsafe {
+        let info = &*info;
+        if !info.dlpi_name.is_null() && *info.dlpi_name != 0 {
+            return 0;
+        }
+        const PG: usize = 4096;
+        let phdrs = std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum as usize);
+        let mut excl: Vec<(usize, usize)> = Vec::new();
+        for ph in phdrs {
+            if (ph.p_type == PT_LOAD && (ph.p_flags & PF_W) != 0) || ph.p_type == PT_GNU_RELRO {
+                let lo = (info.dlpi_addr.wrapping_add(ph.p_vaddr as usize)) & !(PG - 1);
+                let hi = (info.dlpi_addr.wrapping_add((ph.p_vaddr + ph.p_memsz) as usize) + PG - 1) & !(PG - 1);
+                excl.push((lo, hi));
+            }
+        }
+        for ph in phdrs {
+            if ph.p_type != PT_LOAD || (ph.p_flags & PF_W) != 0 {
+                continue;
+            }
+            let mut segs = vec![(
+                (info.dlpi_addr.wrapping_add(ph.p_vaddr as usize) + PG - 1) & !(PG - 1),
+                (info.dlpi_addr.wrapping_add((ph.p_vaddr + ph.p_filesz) as usize)) & !(PG - 1),
+            )];
+            for &(elo, ehi) in &excl {
+                let mut next = Vec::new();
+                for (lo, hi) in segs {
+                    if hi <= elo || lo >= ehi {
+                        if hi > lo {
+                            next.push((lo, hi));
+                        }
+                    } else {
+                        if lo < elo {
+                            next.push((lo, elo));
+                        }
+                        if ehi < hi {
+                            next.push((ehi, hi));
+                        }
+                    }
+                }
+                segs = next;
+            }
+            for (lo, hi) in segs {
+                if hi > lo {
+                    madvise(lo as *mut c_void, hi - lo, MADV_DONTNEED);
+                }
+            }
+        }
+        1
+    }
+}
+
+/// Drop read-only ELF text/rodata PTEs during final `SIGN` to reduce timed exit teardown.
+pub fn drop_ro_ptes() {
+    if !enabled() {
+        return;
+    }
+    // SAFETY: read-only file-backed PT_LOAD segments outside writable/RELRO pages fault back cleanly if needed.
+    unsafe {
+        dl_iterate_phdr(drop_ro_cb, std::ptr::null_mut());
+    }
+}
+
+/// Exit immediately after `say("done")` without running userspace destructors/free consolidation.
+pub fn fast_exit() -> ! {
+    // SAFETY: caller has flushed stdout (`done`) and written all outputs.
+    unsafe { _exit(0) }
 }

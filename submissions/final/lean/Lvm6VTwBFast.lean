@@ -168,9 +168,9 @@ theorem fRingPhaseBB_eq : fRingPhaseBB = fRingPhaseB := by
   simp only [fRingPhaseBB, fRingPhaseB, claimOfBFB, claimOfBF, ringOfFB_eq]
 
 def fWhirPBB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 18 0 17 5 23 21 8 43 5 22 true
-    (fMidB 18 1 13 4 21 20 5 31 6 22 false
-      (fMidB 18 2 9 4 20 19 3 22 6 21 false (fFinH 10 18 3 19 6 18 2 6)))
+  fMidB 18 0 17 5 23 22 8 43 5 22 true
+    (fMidB 18 1 13 4 22 21 5 28 5 19 false
+      (fMidB 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6)))
     (fun y => f ((padFB y).drop 5 ++ (padFB y).take 5)) v
 
 theorem fWhirPBB_eq : fWhirPBB = fWhirPB := by

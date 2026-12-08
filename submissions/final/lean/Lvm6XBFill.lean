@@ -26,11 +26,11 @@ open Lvm6.X
 
 /-! ## The fill block -/
 
-/-- **The tails at shape B**: level 0's `(nh, ht, ko, kq)` is `(5, 21, 17, 8)`, levels 1–2 `P17H`'s. -/
+/-- **The tails at shape B**. -/
 def tailsB : ℕ → List Op
-  | 0 => tailOps 5 21 32 17 8 0
-  | 1 => tailOps 4 20 32 13 5 1
-  | _ => tailOps 4 19 32 9 3 2
+  | 0 => tailOps 5 22 32 17 8 0
+  | 1 => tailOps 4 21 32 13 5 1
+  | _ => tailOps 4 20 32 9 3 2
 
 /-- **The opening's operations at shape B.** -/
 def opsB : List Op := XG.openOpsOf4 rndB tailsB 68 2 6
@@ -230,17 +230,17 @@ end Values
 /-- **The front's cells on every decomposition of the opening's log** `h.drop NDB` into the levels' runs. -/
 def FrontSegB (M : Mem) (h : List Ev) : Prop :=
   ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-    RunMidE midB0 (h.drop NDB) rs0 o0 l1 → RunMidE midG1 l1 rs1 o1 l2 → RunMidE midG2 l2 rs2 o2 l3 →
-    RunFinE finG l3 rs3 sc →
+    RunMidE midB0 (h.drop NDB) rs0 o0 l1 → RunMidE Lvm6.midB1 l1 rs1 o1 l2 → RunMidE Lvm6.midB2 l2 rs2 o2 l3 →
+    RunFinE Lvm6.finB l3 rs3 sc →
     ChFB M 0 rs0 ∧ ChFB M 1 rs1 ∧ ChFB M 2 rs2 ∧ ChFB M 3 rs3 ∧
       HiFB M 0 o0.hi ∧ HiFB M 1 o1.hi ∧ HiFB M 2 o2.hi ∧ XG.SFH M sc
 
-/-- **The committed rows** at `wBG i` (`front6_heap`'s). -/
+/-- **The committed rows** at `wBB i` (`front6_heap`'s). -/
 def RowsDB (M : Mem) (h : List Ev) : Prop :=
   (commits h).length = 4 ∧
     ∀ i < 4, ((commits h).getD i default).1 = htB i ∧ ((commits h).getD i default).2.1 = zpB i + occB i ∧
       (∀ p, ∀ t < zpB i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
-      ∀ p < 2 ^ htB i, ∀ t < occB i, rdK M (wBG i + occB i * p + t) =
+      ∀ p < 2 ^ htB i, ∀ t < occB i, rdK M (wBB i + occB i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zpB i + t) 0
 
 /-- `mem_chB` (twin at `shape B`). -/
@@ -304,11 +304,36 @@ theorem mid_levelB {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : 
   refine ⟨?_, chF_ofB hS (by omega) e2 e3, hiF_ofB hR hi fun k hk => e4 k (by omega)⟩
   rw [e1, hT, show baseDB (i + 1) = baseDB i + 7 * rndB i + tlDB i from rfl, ← Nat.add_assoc, ← Nat.add_assoc]
 
+omit hS in
+theorem fin_segB {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2}
+    (hR : RunFinE Lvm6.finB (h.drop N) rs sc) :
+    rs.length = 4 ∧
+    (∀ k < 4, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
+      (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') ∧
+    (∀ k < 68, ∃ x, h[N + 7 * 4 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
+  obtain ⟨l₁, l₃, l₄, hl, h1, h3⟩ := hR
+  have a1 : l₁.length = 28 := (after_length _ (follows_roundsP Lvm6.finB.g 4) h1).trans length_rounds4
+  obtain ⟨hlen, hr⟩ := roundsP_run 4 h1
+  have hnf : Lvm6.finB.Fv.nf = 68 := by rw [Lvm6.finB_eq]; rfl
+  rw [hnf] at h3
+  obtain ⟨a3, hv⟩ := readFs_run 68 h3
+  have hg : ∀ j, h[N + j]? = (l₁ ++ (l₃ ++ l₄))[j]? := fun j => by rw [← hl, List.getElem?_drop]
+  refine ⟨hlen, fun k hk => ?_, fun k hk => ?_⟩
+  · obtain ⟨c, c', b1, b2, b3, b4⟩ := hr k hk
+    refine ⟨c, c', ?_, ?_, b3, b4⟩
+    · rw [show N + 7 * k + 5 = N + (7 * k + 5) by ring, hg, List.getElem?_append_left (by omega)]; exact b1
+    · rw [show N + 7 * k + 6 = N + (7 * k + 6) by ring, hg, List.getElem?_append_left (by omega)]; exact b2
+  · obtain ⟨x, b1, b2⟩ := hv k hk
+    refine ⟨x, ?_, b2⟩
+    rw [show N + 7 * 4 + k = N + (28 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
+      show 28 + k - 28 = k by omega, List.getElem?_append_left (by omega)]
+    exact b1
+
 include hR in
 /-- `fin_levelB` (twin at `shape B`). -/
-theorem fin_levelB {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finG (h.drop (NDB + baseDB 3)) rs sc) :
+theorem fin_levelB {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE Lvm6.finB (h.drop (NDB + baseDB 3)) rs sc) :
     ChFB M 3 rs ∧ XG.SFH M sc := by
-  obtain ⟨e1, e2, e3⟩ := XG.fin_seg hRun
+  obtain ⟨e1, e2, e3⟩ := fin_segB hRun
   refine ⟨chF_ofB hS (by norm_num) e1 e2, fun k hk => ?_⟩
   obtain ⟨x, b1, b2⟩ := e3 k hk
   rw [hR _ _ (mem_sB hk) x b1, b2]
@@ -319,18 +344,18 @@ theorem frontSeg_ofB : FrontSegB M h := by
   intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   have r0' : RunMidE midB0 (h.drop (NDB + baseDB 0)) rs0 o0 l1 := by simpa only [baseDB, Nat.add_zero] using r0
   have n0 : midB0.L.nh = rndB 0 := rfl
-  have n1 : midG1.L.nh = rndB 1 := rfl
-  have n2 : midG2.L.nh = rndB 2 := rfl
+  have n1 : Lvm6.midB1.L.nh = rndB 1 := rfl
+  have n2 : Lvm6.midB2.L.nh = rndB 2 := rfl
   have t0 : (tailOps midB0.L.nh midB0.ht midB0.wd midB0.L.ko midB0.L.kq midB0.i).length = tlDB 0 := rfl
-  have t1 : (tailOps midG1.L.nh midG1.ht midG1.wd midG1.L.ko midG1.L.kq midG1.i).length = tlDB 1 := rfl
-  have t2 : (tailOps midG2.L.nh midG2.ht midG2.wd midG2.L.ko midG2.L.kq midG2.i).length = tlDB 2 := rfl
+  have t1 : (tailOps Lvm6.midB1.L.nh Lvm6.midB1.ht Lvm6.midB1.wd Lvm6.midB1.L.ko Lvm6.midB1.L.kq Lvm6.midB1.i).length = tlDB 1 := rfl
+  have t2 : (tailOps Lvm6.midB2.L.nh Lvm6.midB2.ht Lvm6.midB2.wd Lvm6.midB2.L.ko Lvm6.midB2.L.kq Lvm6.midB2.i).length = tlDB 2 := rfl
   obtain ⟨q1, c0, h0⟩ := mid_levelB hS hR midB0 (i := 0) (by norm_num) rfl n0 t0 r0'
   rw [show (0 + 1 : ℕ) = 1 from rfl] at q1
   rw [q1] at r1
-  obtain ⟨q2, c1, h1⟩ := mid_levelB hS hR midG1 (i := 1) (by norm_num) rfl n1 t1 r1
+  obtain ⟨q2, c1, h1⟩ := mid_levelB hS hR Lvm6.midB1 (i := 1) (by norm_num) rfl n1 t1 r1
   rw [show (1 + 1 : ℕ) = 2 from rfl] at q2
   rw [q2] at r2
-  obtain ⟨q3, c2, h2⟩ := mid_levelB hS hR midG2 (i := 2) (by norm_num) rfl n2 t2 r2
+  obtain ⟨q3, c2, h2⟩ := mid_levelB hS hR Lvm6.midB2 (i := 2) (by norm_num) rfl n2 t2 r2
   rw [show (2 + 1 : ℕ) = 3 from rfl] at q3
   rw [q3] at r3
   obtain ⟨c3, s3⟩ := fin_levelB hS hR r3
@@ -385,7 +410,7 @@ theorem fill_frontB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierP
     refine ⟨a1, a2, a3, fun p hp t htt => ?_⟩
     rw [← a4 p hp t htt]
     unfold rdK
-    have hw : 134217728 ≤ wBG i := by
+    have hw : 134217728 ≤ wBB i := by
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> decide
     rw [hfr _ (by simp only [regs]; omega) (Or.inr (by omega))]
   · exact frontSeg_ofB (fun n dst hr cc he => req_smpB rfl hfor f1 m4 hr he)

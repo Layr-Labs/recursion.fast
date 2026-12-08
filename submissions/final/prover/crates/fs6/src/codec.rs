@@ -34,9 +34,9 @@ pub fn pow_lane(a: &Digest) -> u64 {
     le64(&a[16..24])
 }
 
-/// `G(g)` passes iff the PoW lane is `< 2^(64−g)` (its top `g` bits are zero), `1 ≤ g ≤ 23`.
+/// `G(g)` passes iff the PoW lane is `< 2^(64−g)` (its top `g` bits are zero), `1 ≤ g ≤ 32`.
 pub fn pow_ok(a: &Digest, g: u32) -> bool {
-    assert!((1..=23).contains(&g), "a group's grind is 1..=23 bits (FORMAT6 §4)");
+    assert!((1..=32).contains(&g), "a group's grind is 1..=32 bits");
     pow_lane(a) >> (64 - g) == 0
 }
 

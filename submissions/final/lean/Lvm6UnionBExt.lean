@@ -31,7 +31,7 @@ open Lvm6.X
 /-! ## The program -/
 
 /-- The `S` proof size of shape B (SPEC-B §0: `|π| = 131,784`). -/
-def pzB : ℕ := 125944
+def pzB : ℕ := 135896
 
 /-- The fallback after the `P17H` parse: a parse at `pzB` and the shape-B branch. -/
 def elseB (decB : XIR) : XIR := .seq (parseIR pzB) (.ite rIsSz decB (.blk []))

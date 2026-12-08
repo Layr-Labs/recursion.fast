@@ -111,6 +111,33 @@ impl Deferred {
         Self { ntt, codeword }
     }
 
+    /// Encode `data` in place with deferred deep pass, keeping `BeforeDeep` in `data`.
+    pub fn encode_in_place(
+        data: Vec<F64>,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        on_rows: &(dyn Fn(usize, &[F64]) + Sync),
+    ) -> Self {
+        let log_d = primitives::log2_strict_usize(data.len() / num_ntts);
+        let ntt = crate::ntt::AdditiveNttF64::standard(log_d);
+        let codeword = ntt.encode_interleaved_in_place_deferred(data, num_ntts, log_inv_rate, on_rows);
+        Self { ntt, codeword }
+    }
+
+    /// Encode `msg` `held` cosets at a time with deferred deep pass, keeping only `msg`.
+    pub fn encode_coset(
+        msg: Vec<F64>,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        held: usize,
+        on_rows: &(dyn Fn(usize, &[F64]) + Sync),
+    ) -> Self {
+        let log_d = primitives::log2_strict_usize(msg.len() / num_ntts) + log_inv_rate;
+        let ntt = crate::ntt::AdditiveNttF64::standard(log_d);
+        let codeword = ntt.encode_rows_coset(msg, num_ntts, log_inv_rate, held, on_rows);
+        Self { ntt, codeword }
+    }
+
     /// The rows at the sorted, distinct `positions`, `num_ntts` words each, back to back.
     pub fn rows(&self, positions: &[usize]) -> Vec<F64> {
         self.ntt.rows(&self.codeword, &[], positions)
@@ -119,7 +146,9 @@ impl Deferred {
     /// The buffer it keeps (the gathered passes' result, or a copy of the message), to be dropped or released.
     pub fn into_words(self) -> Vec<F64> {
         match self.codeword {
-            crate::ntt::Codeword::Whole(w, _) | crate::ntt::Codeword::BeforeDeep(w, _) => w,
+            crate::ntt::Codeword::Whole(w, _)
+            | crate::ntt::Codeword::BeforeDeep(w, _)
+            | crate::ntt::Codeword::RowsNothing(w, _) => w,
             crate::ntt::Codeword::Nothing(..) => Vec::new(),
         }
     }

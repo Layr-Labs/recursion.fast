@@ -35,6 +35,10 @@ pub trait Vector: Copy {
     fn zero() -> Self;
     fn splat(x: u64) -> Self;
     fn xor(self, other: Self) -> Self;
+    #[inline(always)]
+    fn xor3(self, b: Self, c: Self) -> Self {
+        self.xor(b).xor(c)
+    }
     /// In each lane, the product of the words `IMM` picks, as `_mm_clmulepi64_si128` does.
     fn clmul<const IMM: i32>(self, other: Self) -> Self;
     /// In each lane, the high word moved to the low one.
@@ -161,6 +165,10 @@ impl Vector for __m512i {
     #[inline(always)]
     fn xor(self, other: Self) -> Self {
         unsafe { _mm512_xor_si512(self, other) }
+    }
+    #[inline(always)]
+    fn xor3(self, b: Self, c: Self) -> Self {
+        unsafe { _mm512_ternarylogic_epi64::<0x96>(self, b, c) }
     }
     #[inline(always)]
     fn clmul<const IMM: i32>(self, other: Self) -> Self {

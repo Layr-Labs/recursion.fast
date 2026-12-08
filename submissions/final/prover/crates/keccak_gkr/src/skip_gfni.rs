@@ -366,12 +366,12 @@ pub struct SkipBlock {
     /// The [`FACTORS`]' residues on the group's packs, a register each.
     values: [[V; GROUP]; FACTORS],
     /// The weights' residues, eight consecutive positions to an entry.
-    weights: Vec<[V; RESIDUES]>,
+    weights: std::sync::Arc<Vec<[V; RESIDUES]>>,
 }
 
 impl SkipBlock {
-    /// For blocks summed at the position weights `weights`, as polynomials.
-    pub fn new(weights: &[[u64; 2]]) -> Box<Self> {
+    /// Precompute the position weights' residues once per layer for sharing across worker threads.
+    pub fn prep_weights(weights: &[[u64; 2]]) -> std::sync::Arc<Vec<[V; RESIDUES]>> {
         let mut residues = vec![[splat(0); RESIDUES]; BITS / 8];
         for (residues, weights) in residues.iter_mut().zip(weights[..BITS].as_chunks::<8>().0) {
             let bytes = transpose_bytes(weights.map(|w| [w[0], w[1], 0, 0]));
@@ -379,18 +379,29 @@ impl SkipBlock {
                 add_mapped(residues, bytes, maps);
             }
         }
+        std::sync::Arc::new(residues)
+    }
+
+    /// Build a thread's `SkipBlock` reusing precomputed weight residues.
+    pub fn with_weights(weights: std::sync::Arc<Vec<[V; RESIDUES]>>) -> Box<Self> {
         Box::new(Self {
             acc: [[splat(0); SLOTS]; RESIDUES],
             sums: [[0; WORDS]; SLOTS],
             values: [[splat(0); GROUP]; FACTORS],
-            weights: residues,
+            weights,
         })
+    }
+
+    /// For blocks summed at the position weights `weights`, as polynomials.
+    #[allow(dead_code)]
+    pub fn new(weights: &[[u64; 2]]) -> Box<Self> {
+        Self::with_weights(Self::prep_weights(weights))
     }
 
     /// Sum a block.
     pub fn run(&mut self, block: &[u64]) {
         self.acc = [[splat(0); SLOTS]; RESIDUES];
-        // A group over the whole block, then the other: one group's sums stay in cache.
+        // A group over the whole block, then the other: one group's sums stay in L1D cache.
         for half in 0..2 {
             for r in 0..5 {
                 for z in (0..64).step_by(8) {

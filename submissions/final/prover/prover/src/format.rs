@@ -50,18 +50,24 @@ pub fn from_sig_bytes(b: &[u8]) -> Sig {
     }
 }
 
-/// The signed-proof file (`harness/FORMAT.md`).
-pub fn to_file(p: &Signed) -> Vec<u8> {
-    let tb: usize = p.tr.iter().map(|(q, _)| 40 + q.len()).sum();
-    let mut v = Vec::with_capacity(8 + p.pi.len() + 8 + tb + 8 + 32 * (WOTS_LEN + SIG_HEIGHT));
-    v.extend_from_slice(&(p.pi.len() as u64).to_le_bytes());
-    v.extend_from_slice(&p.pi);
-    v.extend_from_slice(&(p.tr.len() as u64).to_le_bytes());
-    for (q, a) in &p.tr {
+/// The signed-proof file prefix (`pi` and `tr`, with capacity for `sig` appended via [`put_sig`]).
+pub fn to_file_prefix(pi: &[u8], tr: &Trace) -> Vec<u8> {
+    let tb: usize = tr.iter().map(|(q, _)| 40 + q.len()).sum();
+    let mut v = Vec::with_capacity(8 + pi.len() + 8 + tb + 8 + 32 * (WOTS_LEN + SIG_HEIGHT));
+    v.extend_from_slice(&(pi.len() as u64).to_le_bytes());
+    v.extend_from_slice(pi);
+    v.extend_from_slice(&(tr.len() as u64).to_le_bytes());
+    for (q, a) in tr {
         v.extend_from_slice(&(q.len() as u64).to_le_bytes());
         v.extend_from_slice(q);
         v.extend_from_slice(a);
     }
+    v
+}
+
+/// The signed-proof file (`harness/FORMAT.md`).
+pub fn to_file(p: &Signed) -> Vec<u8> {
+    let mut v = to_file_prefix(&p.pi, &p.tr);
     put_sig(&mut v, &p.sig);
     v
 }

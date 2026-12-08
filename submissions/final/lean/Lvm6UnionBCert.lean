@@ -92,7 +92,7 @@ theorem hEA_U3 (VSB : SProg) (decG decB : XIR) :
 /-- **The three-shape submission over the deployed descents is certified** given a shape-B descent with `DescOkG`,
 at most `300,000` statements, and shape B's obligations for the resulting extractor. -/
 theorem certifiedU3X (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
-    (hqB : ∀ H vk c π, ((VSB vk c π).queries H).length ≤ qVlvm) {descB : XIR} (hDB : DescOkG descB)
+    (hqB : ∀ H vk c π, ((VSB vk c π).queries H).length ≤ qVlvm) {descB : XIR} (hDB : XB.DescOkGB descB)
     (hszB : sizeIR descB ≤ 300000)
     (hO : ∀ (hB : V.staticOk6 V.base6 = true) vk, ObligB hB VSB
       (EXU3 (accV (VScU3 VSB)) DD (decGOf frontIRG XG.descG) (decBOf frontIRB descB)) vk) :

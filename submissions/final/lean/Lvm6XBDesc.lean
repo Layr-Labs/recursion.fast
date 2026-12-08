@@ -165,12 +165,19 @@ theorem cost_descB_le (F : FrontA) (t : ℕ) : cost (descB F) t ≤
   rw [descB, XGB.cost_descX6]
   omega
 
-/-- **The shape-B level budget** is within `P17H`'s (`XGB.budgetD`). -/
+/-- **The shape-B descent's structural obligations** (within `2^47 − 2^42`, leaving room for `frontIRB`). -/
+structure DescOkGB (descB : XIR) : Prop where
+  wf : WF descB
+  noLoopT : NoLoopT descB
+  outs : ∀ t, outs descB t = 0
+  cost : ∀ t, cost descB t ≤ 2 ^ 47 - 2 ^ 42
+
+/-- **The shape-B level budget** is within `2^47 − 2^42 − 2^41`. -/
 theorem budgetDB :
     XGB.lvB 0 5 92 5 + XGB.lvB 1 4 128 1 + XGB.lvB 2 4 128 1 + XGB.lvB 3 4 128 1 + XGB.finCap + 4 ≤
-      descCostAt htG + 2 ^ 44 - 2 ^ 41 := by
-  simp only [XGB.lvB, descCostAt, descLvlAt, htG, rds, lns, XGB.ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC,
-    fwdC, wtabC, XGB.trCap, XGB.ldCap, XGB.finCap]
+      2 ^ 47 - 2 ^ 42 - 2 ^ 41 := by
+  simp only [XGB.lvB, XGB.ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
+    XGB.trCap, XGB.ldCap, XGB.finCap]
   norm_num
 
 /-- **`DescOk6` of the shape-B descent.** -/
@@ -184,31 +191,28 @@ theorem descOkB (F : FrontA) : XGB.DescOk6 (descB F) := by
   refine ⟨⟨w3, w2, w1, w0, hf.wf⟩, ⟨n3, n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
   · have of : outs finXB t = 0 := hf.outs t
     simp only [descB, XGB.descX6, outs, o3, o2, o1, o0, of]
-  · have hb : descCostAt htG + 2 ^ 44 - 2 ^ 41 ≤ XGB.descCost6 + 2 ^ 45 := by
-      simp only [descCostAt, descLvlAt, XGB.descCost6, XGB.descLvl, htG, XGB.ht6, rds, lns, lamCost, laneCost, treeC,
+  · have hb : 2 ^ 47 - 2 ^ 42 - 2 ^ 41 ≤ XGB.descCost6 + 2 ^ 46 := by
+      simp only [XGB.descCost6, XGB.descLvl, XGB.ht6, rds, lns, lamCost, laneCost, treeC,
         levelC, parentC, bflyC, fwdC, wtabC]
       norm_num
     exact ((cost_descB_le F t).trans budgetDB).trans hb
 
-/-- **`DescOkG` of a fill followed by the shape-B descent**, for any fill part below `2^41` steps. -/
+/-- **`DescOkGB` of a fill followed by the shape-B descent**, for any fill part below `2^41` steps. -/
 theorem descOkGB (F : FrontA) {fill : XIR} {c : ℕ} (hp : PartOk fill c) (hc : c < 2 ^ 41) :
-    DescOkG (.seq fill (descB F)) := by
+    DescOkGB (.seq fill (descB F)) := by
   have hD := descOkB F
   refine ⟨⟨hp.wf, hD.wf⟩, ⟨hp.noLoopT, hD.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
   · show outs fill t + outs (descB F) t = 0
     rw [hp.outs t, hD.outs t]
   · show cost fill t + cost (descB F) t + 1 ≤ _
     have h3 := hp.cost t
-    obtain ⟨b, hb1, hb2⟩ : ∃ b, cost (descB F) t ≤ b ∧ b ≤ descCostAt htG + 2 ^ 44 - 2 ^ 41 :=
+    obtain ⟨b, hb1, hb2⟩ : ∃ b, cost (descB F) t ≤ b ∧ b ≤ 2 ^ 47 - 2 ^ 42 - 2 ^ 41 :=
       ⟨_, cost_descB_le F t, budgetDB⟩
-    generalize descCostAt htG = dA at hb2 ⊢
     generalize cost (descB F) t = C at hb1 ⊢
     generalize cost fill t = f at h3 ⊢
     have e41 : (2 : ℕ) ^ 41 = 2199023255552 := by norm_num
-    have e44 : (2 : ℕ) ^ 44 = 17592186044416 := by norm_num
-    rw [e41, e44] at hb2
-    rw [e41] at hc
-    rw [e44]
+    have e42 : (2 : ℕ) ^ 42 = 4398046511104 := by norm_num
+    have e47 : (2 : ℕ) ^ 47 = 140737488355328 := by norm_num
     omega
 
 /-! ## Level 0's layout at shape B -/

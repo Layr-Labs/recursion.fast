@@ -27,19 +27,19 @@ open Lvm6.X
 
 /-! ## From `Lvm6XRead` -/
 
-/-- Level `i`'s tree height at `P17H`: `2^ht` positions. -/
+/-- Level `i`'s tree height at shape B: `2^ht` positions. -/
 def ht6 : ℕ → ℕ
   | 0 => 23
-  | 1 => 21
-  | 2 => 20
-  | _ => 19
+  | 1 => 22
+  | 2 => 21
+  | _ => 20
 
-/-- Level `i`'s cap level at `P17H`: `2^lv` cap nodes. -/
+/-- Level `i`'s cap level at shape B: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
   | 0 => 6
   | 1 => 5
   | 2 => 5
-  | _ => 6
+  | _ => 5
 
 /-- **The row the log holds at position `p` of level `i`** under the cap `cap` (`occ6 i` words, hashed order;
 the zero row for an erasure). -/
@@ -88,7 +88,7 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
 
 /-- The four levels' reads together at `P17H`: `864,236,339,256` steps (≈ `2^39.65`), on every tape. -/
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 4).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 1389774241848 := by
+    (List.range 4).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 1838061453368 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   norm_num [ht6, lv6, occ6]
@@ -154,23 +154,23 @@ theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 60000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 1's decoder cost at `P17H`. -/
-theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 19000000000000 := by
+/-- Level 1's decoder cost at shape B. -/
+theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 90000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 2's decoder cost at `P17H`. -/
-theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 8300000000000 := by
+/-- Level 2's decoder cost at shape B. -/
+theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 20000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 3's decoder cost at `P17H`. -/
-theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 3800000000000 := by
+/-- Level 3's decoder cost at shape B. -/
+theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 9000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- **The descent fits `2^46`** at `P17H` (`≈ 2^45.74`). -/
-theorem descCost6_le : descCost6 ≤ 2 ^ 47 := by
+/-- **The descent fits `2^48`** at shape B. -/
+theorem descCost6_le : descCost6 ≤ 2 ^ 48 := by
   have := descLvl_0; have := descLvl_1; have := descLvl_2; have := descLvl_3
   simp only [descCost6]; omega
 
@@ -180,7 +180,7 @@ structure DescOk6 (descX : XIR) : Prop where
   wf : WF descX
   noLoopT : NoLoopT descX
   outs : ∀ t, outs descX t = 0
-  cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 45
+  cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 46
 
 /-! ## From `Lvm6XDescIR` -/
 
@@ -316,8 +316,8 @@ theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
   simp only [descLvl, exL]
   nlinarith
 
-/-- **The parts outside the decoder fit `2^44`** at `P17H`. -/
-theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + finCap + 4 ≤ 2 ^ 45 := by
+/-- **The parts outside the decoder fit `2^46`** at shape B. -/
+theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + finCap + 4 ≤ 2 ^ 46 := by
   simp only [exL, rds, lns, ht6, trCap, ldCap, finCap]
   norm_num
 
@@ -346,9 +346,9 @@ theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk
 12,789 at `P17`; at `P17H` 16,719 … 14,099 (kernel evaluation). -/
 theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 17374 := by
   have e0 : sizeIR (lamIR 24 23 0 0) = 17374 := by decide +kernel
-  have e1 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
-  have e2 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
-  have e3 : sizeIR (lamIR 20 19 0 0) = 14754 := by decide +kernel
+  have e1 : sizeIR (lamIR 23 22 0 0) = 16719 := by decide +kernel
+  have e2 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
+  have e3 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
   rw [sizeIR_lamIR_free]
   rcases i with _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
@@ -359,9 +359,9 @@ theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) �
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
   have e0 : sizeIR (laneIR 24 23 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
-  have e3 : sizeIR (laneIR 20 19 0 0) = 1617 := by decide +kernel
+  have e1 : sizeIR (laneIR 23 22 0 0) = 1617 := by decide +kernel
+  have e2 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
+  have e3 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
   rcases i with _ | _ | _ | i
   · exact e0.le

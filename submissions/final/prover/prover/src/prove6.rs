@@ -203,10 +203,17 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
         let scr = &mut scratch;
         let up = sc.spawn(move || witness_upper(scr, child, circ, hdr_rx, opts));
         // The tree (slots 0–32 of the stack).
-        let blocks: Vec<[u64; 4]> = xs
-            .chunks_exact(32)
-            .map(|b| std::array::from_fn(|m| u64::from_le_bytes(b[8 * m..8 * m + 8].try_into().unwrap())))
-            .collect();
+        let n_blocks = xs.len() / 32;
+        let mut blocks: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(n_blocks) };
+        #[cfg(target_endian = "little")]
+        // SAFETY: `[u64; 4]` is 32 little-endian bytes with no invalid bit patterns; lengths match.
+        unsafe {
+            std::ptr::copy_nonoverlapping(xs.as_ptr(), blocks.as_mut_ptr().cast::<u8>(), xs.len());
+        }
+        #[cfg(not(target_endian = "little"))]
+        for (dst, b) in blocks.iter_mut().zip(xs.chunks_exact(32)) {
+            *dst = std::array::from_fn(|m| u64::from_le_bytes(b[8 * m..8 * m + 8].try_into().unwrap()));
+        }
         let tr = Tree::new(blocks);
         let h = tr.root();
         debug_assert_eq!(h, data_root(xs), "D(1) is the contract's dataRoot");
@@ -253,6 +260,11 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
     let t = Instant::now();
     let op = tree::prove_tree(&mut ps, &tr, &witness, &stack);
     drop(witness);
+    // `early-release`: `Tree`'s 117 MiB buffers (`inputs`, `outputs`, `digests`, `blocks`) are dead from here on
+    primitives::release::give(tr.inputs);
+    primitives::release::give(tr.outputs);
+    primitives::release::give(tr.digests);
+    primitives::release::give(tr.blocks);
     claims.push(PClaim::ring("1 tree ring", 0, op.inputs.point.clone(), op.inputs.slices.clone(), 0));
     claims.push(PClaim::point("2 tree c_out", 0, op.outputs.point.clone(), op.outputs.value));
     let hw: [u64; 4] = std::array::from_fn(|m| u64::from_le_bytes(h[8 * m..8 * m + 8].try_into().unwrap()));
@@ -285,7 +297,10 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
         claims.extend(r3mb::prove_minibus(&mut ps, w, &stack).claims);
         times.push(("6.4b mb", t.elapsed().as_secs_f64()));
     }
-    drop((ty_w, mb_w));
+    if let Some(w) = ty_w {
+        primitives::release::give(w.z);
+    }
+    drop(mb_w);
     // `drop-q` (mem.rs): `Q`'s tables are dead in a stream step from here on
     crate::mem::release_q();
     stop_after("rest");

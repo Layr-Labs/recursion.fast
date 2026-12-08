@@ -31,7 +31,7 @@ theorem restored_slot_bits (c : Digest) (p : Proof) (L : Log) (size : p.size = p
   let off := pos % 8
   have hFit : 8 * index + 16 ≤ p.size := by
     change pos + width ≤ 63616 at fit
-    change p.size = 174400 at size
+    change p.size = 171600 at size
     dsimp only [index]
     omega
   have low : index < (p.size + 7) / 8 := by omega

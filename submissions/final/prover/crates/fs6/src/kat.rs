@@ -499,7 +499,7 @@ fn shape_b_counts() {
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
     assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2580, 125_944));
+    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
     assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
     assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));

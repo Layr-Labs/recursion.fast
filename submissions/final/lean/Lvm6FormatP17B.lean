@@ -43,12 +43,12 @@ def P17B : Shape :=
     κs := 14
     M := 23
     lanes := 18
-    levels := [⟨23, 6, 144, 43, 5, 10, 18, 22⟩, ⟨21, 5, 256, 31, 4, 10, 18, 22⟩,
-      ⟨20, 5, 256, 22, 4, 10, 18, 21⟩, ⟨19, 6, 256, 18, 4, 10, 18, 18⟩]
+    levels := [⟨23, 0, 144, 43, 5, 10, 18, 22⟩, ⟨22, 1, 256, 28, 4, 10, 18, 19⟩,
+      ⟨21, 0, 256, 20, 4, 10, 18, 22⟩, ⟨20, 0, 256, 17, 4, 10, 18, 17⟩]
     subT := subTB
-    qS := 2580
+    qS := 3120
     L₀ := 141
-    piLen := 125944 }
+    piLen := 135896 }
 
 /-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14), the typed phases
 over `Q2`, the mini-bus, §6.5, §6.6. No §6.2. -/
@@ -134,15 +134,12 @@ theorem P17B_params :
 /-- **The WHIR rounds check at `P17B`** (fold grind 10). -/
 theorem roundsCheck_P17B : Whir.roundsCheckOf Params17B.levels = true := by decide +kernel
 
-/-- Levels 1–3 of `P17B`'s ledger are `P17H`'s. -/
-theorem levels_P17B_tail : Params17B.levels.drop 1 = Params17H.levels.drop 1 := rfl
-
 /-- **Section bytes and queries of SPEC-B v1 §2** (rows 1–8; the opening is rows 9–12). -/
 theorem sections_P17B :
     V.bytesOf (levsB P17B) P17B.spongePart = 512 + 24168 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 4264 ∧
       V.bytesOf (levsB P17B) subTB.bus = 3992 ∧ V.queriesOf (levsB P17B) subTB.typed = 87 ∧
-      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 31080 + 25216 + 18624 + 13720 ∧
-      V.queriesOf (levsB P17B) P17B.openPart = 813 + 557 + 376 + 269 := by
+      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 38376 + 26400 + 18976 + 16856 ∧
+      V.queriesOf (levsB P17B) P17B.openPart = 1071 + 646 + 464 + 374 := by
   decide +kernel
 
 /-- The read widths of shape B (SPEC-B v1 §2.1): 2,592 reads, 2,070 of 16 bytes and 522 of 8. -/
@@ -151,7 +148,8 @@ theorem widths_P17B :
       (V.widths (sched6B P17B)).count 8 = 522 := by
   decide +kernel
 
-/-- Shape B's levels: level 0 `⟨ht 22, cap 6, row 64, 18 occupied, 54 openings⟩`, then `P17H`'s levels 1–3. -/
-theorem levsB_P17B : levsB P17B = ⟨23, 6, 64, 18, 43⟩ :: P17H.levs.drop 1 := by decide +kernel
+/-- Shape B's levels. -/
+theorem levsB_P17B : levsB P17B =
+    [⟨23, 0, 64, 18, 43⟩, ⟨22, 1, 32, 32, 28⟩, ⟨21, 0, 32, 32, 20⟩, ⟨20, 0, 32, 32, 17⟩] := by decide +kernel
 
 end Lvm6

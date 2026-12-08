@@ -156,7 +156,7 @@ impl<'o> Transcript<'o> {
     /// `G(g)` where the prover also needs the challenge to be `usable` (e.g. leanVM's layer point `s ∉ K`): the
     /// least nonce whose draw passes the PoW and is usable. V checks only the PoW (it accepts any passing nonce).
     pub fn ground_with(&mut self, g: u32, usable: impl Fn(E) -> bool) -> E {
-        assert!((1..=23).contains(&g), "a group's grind is 1..=23 bits");
+        assert!((1..=32).contains(&g), "a group's grind is 1..=32 bits");
         let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
         prefix.extend_from_slice(&self.st);
         prefix.extend_from_slice(&self.buf);
@@ -222,9 +222,100 @@ impl<'o> Transcript<'o> {
         }
     }
 
+    /// Compact `OPEN(i)` of `tree` at `positions` (`CompactBCodec.openCompressed`): writes deduplicated leaf rows
+    /// and pruned sibling digests to `payload` (NOT `self.body`), and appends the level-major queries to `self.trace`.
+    pub fn open_compact(
+        &mut self,
+        tree: &Tree6,
+        positions: &[usize],
+        leaf: &dyn Fn(usize, &mut Vec<u8>),
+        payload: &mut Vec<u8>,
+    ) {
+        tree.open_compact(positions, leaf, payload, &mut self.trace);
+    }
+
+    /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
+    /// order up to `max_tries`, stopping at the first nonce whose pruned batch size is `<= target_bytes` (or keeping
+    /// the smallest batch among `max_tries`), then commits that nonce and its `position_draws() - 1` draws.
+    pub fn draw_positions_adaptive(
+        &mut self,
+        l: &crate::params::Level,
+        target_bytes: usize,
+        max_tries: usize,
+    ) -> (Vec<usize>, usize) {
+        assert!((1..=32).contains(&l.grind_query), "a group's grind is 1..=32 bits");
+        assert!(max_tries >= 1);
+        let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
+        prefix.extend_from_slice(&self.st);
+        prefix.extend_from_slice(&self.buf);
+        let n_draws = l.position_draws();
+        let path = l.path();
+        let mut from = 0u64;
+        let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
+        for _ in 0..max_tries {
+            let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
+            self.candidates += asked;
+            from = nonce + 1;
+            let mut cur_st = a0;
+            let mut draws = Vec::with_capacity(n_draws);
+            let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
+            draws.push(codec::chi(&a0));
+            for _ in 1..n_draws {
+                cur_st = oracle::ask(self.o, &cur_st);
+                extra.push(cur_st);
+                draws.push(codec::chi(&cur_st));
+            }
+            let pos = merkle::positions(&draws, l.ht, l.queries);
+            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
+            let take = best.as_ref().is_none_or(|b| sz < b.4);
+            if take {
+                best = Some((nonce, a0, extra, pos, sz));
+            }
+            if sz <= target_bytes {
+                break;
+            }
+        }
+        let (nonce, a0, extra, pos, sz) = best.unwrap();
+        self.absorb(&nonce.to_le_bytes());
+        prefix.extend_from_slice(&nonce.to_le_bytes());
+        self.nonces += 1;
+        self.in_group = true;
+        self.chain_step(prefix, a0);
+        for a in extra {
+            let q = self.st.to_vec();
+            self.chain_step(q, a);
+        }
+        (pos, sz)
+    }
+
     /// `BODY` and the trace (V's queries in order, `q₀` and the seed first).
     pub fn finish(self) -> (Vec<u8>, Trace) {
         (self.body, self.trace)
+    }
+}
+
+/// The least `ν ≥ from` with `pow_ok(O(prefix ‖ LE64 ν), g)`: the nonce, its answer, and candidates hashed.
+fn next_pow_nonce(o: &dyn Oracle, prefix: &[u8], from: u64, g: u32) -> (u64, Digest, u64) {
+    if let Some((v, a, n)) = o.least_pow_nonce(prefix, from, g) {
+        return (v, a, n);
+    }
+    let w = window(g);
+    let mut answers = vec![[0u8; 32]; w as usize];
+    let mut first = from;
+    let mut asked = 0u64;
+    loop {
+        let least = std::sync::atomic::AtomicUsize::new(usize::MAX);
+        oracle::batch_nonces_then(o, prefix, first, &mut answers, &|off, sub| {
+            if let Some(i) = sub.iter().position(|a| codec::pow_ok(a, g)) {
+                least.fetch_min(off + i, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        asked += w;
+        let idx = least.into_inner();
+        if idx < answers.len() {
+            return (first + idx as u64, answers[idx], asked);
+        }
+        first += w;
     }
 }
 
