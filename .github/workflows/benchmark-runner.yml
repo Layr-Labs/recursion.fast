@@ -26,10 +26,10 @@ jobs:
     runs-on:
       group: recursion-amd-zen4-r7a
       labels: recursion-amd-zen4-r7a
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       RF_RUNNER_LABELS: recursion-amd-zen4-r7a
-      RF_HARNESS_COMMIT: 4428de9b2ef02b2dd19215f0d696310169c38a0d
+      RF_HARNESS_COMMIT: 9f88e7e6524027d39f94956cdd2e01cf67b62db1
       TRACK: ${{ inputs.track }}
       SOLUTION_REPOSITORY: ${{ inputs.solution_repository }}
       SOLUTION_SHA: ${{ inputs.solution_sha }}
@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Layr-Labs/recursion.fast
-          ref: 4428de9b2ef02b2dd19215f0d696310169c38a0d
+          ref: 9f88e7e6524027d39f94956cdd2e01cf67b62db1
           path: trusted
           persist-credentials: false
           clean: true
@@ -59,7 +59,7 @@ jobs:
         run: timeout 180 bash .yukon/ci-setup.sh
       - name: Check dedicated runner hardware
         working-directory: trusted
-        run: timeout 30 python3 -I .yukon/benchmark.py machine
+        run: timeout 120 python3 -I .yukon/benchmark.py machine
       - name: Prepare private organiser and pinned proof checkers
         working-directory: trusted
         run: timeout 2400 bash .yukon/setup.sh
