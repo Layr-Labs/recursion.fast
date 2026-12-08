@@ -143,28 +143,98 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
     // NTT's columns are independent, so every leaf's words are the same.
     let rw = sh.lanes;
     let z = rw - sh.lanes;
-    // H4: only the message block is written here (its `z` leading zero lanes too); the encode writes the rest.
-    let mut cw = codeword_buffer((1usize << (m + r)) * rw, (1usize << m) * rw);
-    // `tile-fill`: a task fills `TILE` rows lane by lane, each lane's words read as one run of `q` (was row by row,
-    // a word from each of the `rw` slots); the same words land in the same places.
+    let msg_len = (1usize << m) * rw;
     const TILE: usize = 64;
-    parallel::chunks_mut(&mut cw[..(1usize << m) * rw], TILE * rw, |t, rows| {
-        let c0 = t * TILE;
-        let k = rows.len() / rw;
-        for j in 0..rw {
-            if j < z {
-                for i in 0..k {
-                    rows[i * rw + j] = F64(0);
-                }
-            } else {
-                let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
-                for (i, &v) in src.iter().enumerate() {
-                    rows[i * rw + j] = v;
+    let fill_msg = |dst: &mut [F64]| {
+        parallel::chunks_mut(dst, TILE * rw, |t, rows| {
+            let c0 = t * TILE;
+            let k = rows.len() / rw;
+            for j in 0..rw {
+                if j < z {
+                    for i in 0..k {
+                        rows[i * rw + j] = F64(0);
+                    }
+                } else {
+                    let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
+                    for (i, &v) in src.iter().enumerate() {
+                        rows[i * rw + j] = v;
+                    }
                 }
             }
-        }
-    });
-    encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
+        });
+    };
+    if r <= 2 {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
+    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "inplace") {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
+    } else {
+        let mut msg = codeword_buffer(msg_len, msg_len);
+        fill_msg(&mut msg);
+        let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
+        encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_commit_in_place_deferred(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    cw: Vec<F64>,
+    rw: usize,
+    off: usize,
+    n: usize,
+    log_d: usize,
+    r: usize,
+) -> Committed {
+    let rows = 1usize << log_d;
+    assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
+    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
+    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let sink = |first: usize, block: &[F64]| {
+        let k = block.len() / rw;
+        assert!(block.len() == k * rw && first + k <= rows);
+        let (bytes, out) = unsafe {
+            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
+        };
+        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+    };
+    let d = pcs::open6::Deferred::encode_in_place(cw, rw, r, &sink);
+    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    Committed { cw: Store::Deferred(d), rw, off, n, tree }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_commit_coset(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    msg: Vec<F64>,
+    rw: usize,
+    off: usize,
+    n: usize,
+    log_d: usize,
+    r: usize,
+    held: usize,
+) -> Committed {
+    let rows = 1usize << log_d;
+    assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
+    // SAFETY: every element is written before it is read.
+    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
+    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let sink = |first: usize, block: &[F64]| {
+        let k = block.len() / rw;
+        assert!(block.len() == k * rw && first + k <= rows);
+        let (bytes, out) = unsafe {
+            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
+        };
+        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+    };
+    let d = pcs::open6::Deferred::encode_coset(msg, rw, r, held, &sink);
+    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
 
@@ -509,6 +579,15 @@ fn open_level(tr: &mut Transcript, cur: &Committed, pos: &[usize]) {
     }
 }
 
+fn open_level_compact(tr: &mut Transcript, cur: &Committed, pos: &[usize], payload: &mut Vec<u8>) {
+    let mut sorted = pos.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let rows = cur.opened_rows(&sorted);
+    let read = rows.as_deref().map(|r| (&sorted[..], r));
+    tr.open_compact(&cur.tree, pos, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload);
+}
+
 // ------------------------------------------------------------------------- R5: leanVM's opening machinery
 
 /// §6.5's list as leanVM's opening terms (`pcs::open6`), claim `k` scaled by `λ₀^k`, and the batched target.
@@ -740,7 +819,7 @@ fn dot_e(a: &[F128], b: &[F128]) -> F128 {
 pub fn open(
     tr: &mut Transcript,
     sh: &fs6::params::Shape,
-    mut q: Vec<F64>,
+    q: Vec<F64>,
     c0: Committed,
     claims: &[PClaim],
     check: bool,
@@ -748,6 +827,55 @@ pub fn open(
     if std::env::var("LVM6_OPEN").is_ok_and(|v| v == "naive") {
         return open_naive(tr, sh, q, c0, claims, check);
     }
+    open_impl(tr, sh, q, c0, claims, check, None)
+}
+
+/// Compact Shape-B opening (`CompactBCodec.openCompressed`): draws positions with budget-cascading adaptive PoW
+/// across the 4 WHIR levels so the pruned 32-byte multiproof payload fits `payload_cap`, and zero-pads the
+/// returned payload buffer to `payload_cap`.
+pub fn open_compact(
+    tr: &mut Transcript,
+    sh: &fs6::params::Shape,
+    q: Vec<F64>,
+    c0: Committed,
+    claims: &[PClaim],
+    check: bool,
+    payload_cap: usize,
+) -> (OpenTimes, Vec<u8>) {
+    let mut payload = Vec::with_capacity(payload_cap);
+    let times = open_impl(tr, sh, q, c0, claims, check, Some((&mut payload, payload_cap)));
+    assert!(
+        payload.len() <= payload_cap,
+        "compact payload {} exceeds capacity {payload_cap}",
+        payload.len()
+    );
+    payload.resize(payload_cap, 0);
+    (times, payload)
+}
+
+/// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
+fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
+    if i + 1 == n_levels {
+        (rem, 100_000)
+    } else {
+        let (reserve, max_tries) = match i {
+            0 => (49_000, 2),
+            1 => (27_600, 16),
+            _ => (12_250, 3),
+        };
+        (rem.saturating_sub(reserve), max_tries)
+    }
+}
+
+fn open_impl(
+    tr: &mut Transcript,
+    sh: &fs6::params::Shape,
+    mut q: Vec<F64>,
+    c0: Committed,
+    claims: &[PClaim],
+    check: bool,
+    mut compact: Option<(&mut Vec<u8>, usize)>,
+) -> OpenTimes {
     let o = tr.oracle();
     let mut times = OpenTimes::default();
     let t = std::time::Instant::now();
@@ -812,8 +940,15 @@ pub fn open(
         }
         if i + 1 == n_levels {
             tr.absorb_e(&f.iter().copied().map(fs_f).collect::<Vec<_>>());
-            let pos = draw_positions(tr, l);
-            open_level(tr, &cur, &pos);
+            if let Some((ref mut payload, cap)) = compact {
+                let rem = cap.saturating_sub(payload.len());
+                let (target, max_tries) = compact_level_budget(i, n_levels, rem);
+                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+                open_level_compact(tr, &cur, &pos, payload);
+            } else {
+                let pos = draw_positions(tr, l);
+                open_level(tr, &cur, &pos);
+            }
             f.truncate(1 << mu);
             let (mut fv, mut wv) = (f, w);
             for _ in 0..sh.tail_rounds {
@@ -847,9 +982,19 @@ pub fn open(
         let y = dot_e(&f, &eqz);
         tr.absorb_e(&[fs_f(y)]);
         lap("ood", &mut laps);
-        let pos = draw_positions(tr, l);
-        let lambda = f_of(tr.draw());
-        open_level(tr, &cur, &pos);
+        let (pos, lambda) = if let Some((ref mut payload, cap)) = compact {
+            let rem = cap.saturating_sub(payload.len());
+            let (target, max_tries) = compact_level_budget(i, n_levels, rem);
+            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+            let lambda = f_of(tr.draw());
+            open_level_compact(tr, &cur, &pos, payload);
+            (pos, lambda)
+        } else {
+            let pos = draw_positions(tr, l);
+            let lambda = f_of(tr.draw());
+            open_level(tr, &cur, &pos);
+            (pos, lambda)
+        };
         lap("open", &mut laps);
         // Glue (`pcs::whir::glue`): `λ`·(eq(z), y), `λ²`·(Σ_q λ^q X_·(x_q), Σ_q λ^q P_low(x_q)).
         let log_rate = l.ht as usize - mu;
@@ -877,11 +1022,20 @@ pub fn open(
         }
         carried = Some((f, w));
         let done = std::mem::replace(&mut cur, next);
-        if i == 0 {
-            // `early-release`: level 0's codeword (384 MiB at P17S) is dead from here on
-            primitives::release::give(done.cw.into_words());
+        // `early-release`: level `i`'s codeword and large Merkle tree levels are dead from here on
+        primitives::release::give(done.cw.into_words());
+        for lvl in done.tree.into_levels() {
+            if lvl.capacity() * 32 >= (1 << 20) {
+                primitives::release::give(lvl);
+            }
         }
         times.levels.push(t.elapsed().as_secs_f64());
+    }
+    primitives::release::give(cur.cw.into_words());
+    for lvl in cur.tree.into_levels() {
+        if lvl.capacity() * 32 >= (1 << 20) {
+            primitives::release::give(lvl);
+        }
     }
     times
 }

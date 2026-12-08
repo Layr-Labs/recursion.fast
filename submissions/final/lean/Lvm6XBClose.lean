@@ -56,11 +56,33 @@ theorem rows0_bridgeB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compil
   simp only [wordE, List.getElem?_cons_zero, e, laneVal, ↓reduceIte, hc1]
   rw [key _ _ (by omega)]
 
+/-- **A level-`i ≥ 1` word from its committed rows** at shape B: 32 words a position, lane `s` = words `2s, 2s + 1`. -/
+theorem holdsW_rowsB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
+    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zpB i = 0) (ho : occB i = 32)
+    (hrow : ∀ p < 2 ^ h, ∀ t < occB i, rdK M (XGB.wB6 i + occB i * p + t) =
+      ((cs.getD i default).2.2 p).getD (zpB i + t) 0) :
+    HoldsW M (XGB.wB6 i) h (0 + 4) (wordE false i (0 + 4) h (cs.take (i + 1))) := by
+  intro p u
+  have hu : bitsToNat u < 16 := bitsToNat_lt u
+  have e : (cs.take (i + 1))[i]? = some (cs.getD i default) := by
+    rw [List.getElem?_take, if_pos (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+  have hp := p.isLt
+  have a0 := hrow p hp (2 * bitsToNat u) (by rw [ho]; omega)
+  have a1 := hrow p hp (2 * bitsToNat u + 1) (by rw [ho]; omega)
+  rw [ho, hz] at a0 a1
+  rw [Nat.zero_add (2 * bitsToNat u)] at a0
+  rw [Nat.zero_add (2 * bitsToNat u + 1)] at a1
+  have e16 : (2 : ℕ) ^ (0 + 4) = 16 := by norm_num
+  simp only [wordE, e, laneVal, Bool.false_eq_true, ↓reduceIte, hc1, Nat.mod_eq_of_lt hp]
+  rw [show XGB.wB6 i + 2 * (↑p * 2 ^ (0 + 4) + bitsToNat u) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u by rw [e16]; ring,
+    ← a0, ← a1, show XGB.wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
+  rfl
+
 /-- **The B front's rows and cells are the descent's `FrontHeapB`** on every decomposition of the opening's log. -/
 theorem frontHeapB {M : Mem} {h : List Ev} (hR : RowsDB M h) (hS : FrontSegB M h) :
     ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-      RunMid midB0 (h.drop NDB) rs0 o0 l1 → RunMid midG1 l1 rs1 o1 l2 → RunMid midG2 l2 rs2 o2 l3 →
-      RunFin finG l3 rs3 sc →
+      RunMid midB0 (h.drop NDB) rs0 o0 l1 → RunMid Lvm6.midB1 l1 rs1 o1 l2 → RunMid Lvm6.midB2 l2 rs2 o2 l3 →
+      RunFin Lvm6.finB l3 rs3 sc →
       FrontHeapB FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 o2 rs3 sc := by
   intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   obtain ⟨c0, c1, c2, c3, i0, i1, i2, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
@@ -70,9 +92,9 @@ theorem frontHeapB {M : Mem} {h : List Ev} (hR : RowsDB M h) (hS : FrontSegB M h
   obtain ⟨d1, -, -, d4⟩ := hrows 2 (by norm_num)
   obtain ⟨f1, -, -, f4⟩ := hrows 3 (by norm_num)
   exact ⟨rows0_bridgeB (by omega) a1 a3 a4,
-    XG.holdsW_rows (i := 1) (h := 21) (by omega) b1 rfl rfl b4,
-    XG.holdsW_rows (i := 2) (h := 20) (by omega) d1 rfl rfl d4,
-    XG.holdsW_rows (i := 3) (h := 19) (by omega) f1 rfl rfl f4,
+    holdsW_rowsB (i := 1) (h := 22) (by omega) b1 rfl rfl b4,
+    holdsW_rowsB (i := 2) (h := 21) (by omega) d1 rfl rfl d4,
+    holdsW_rowsB (i := 3) (h := 20) (by omega) f1 rfl rfl f4,
     c0, c1, c2, c3, i0, i1, i2, s0⟩
 
 /-! ## The pinned candidate at shape B -/
@@ -106,8 +128,8 @@ theorem pick6_eq_decDB {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 5)} (hp
 /-- **The shape-B descent**: the fill block, the four levels, the level-0 map (16 slots). -/
 def descBc : XIR := .seq fillIRB (descB FDep)
 
-/-- **The shape-B descent meets `DescOkG`.** -/
-theorem descOkGBc : DescOkG descBc := by
+/-- **The shape-B descent meets `DescOkGB`.** -/
+theorem descOkGBc : DescOkGB descBc := by
   have hp : PartOk fillIRB 4834 := by
     have hl := fill_okB.2.2.2.2.2.2
     unfold fillIRB

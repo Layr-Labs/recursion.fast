@@ -188,25 +188,28 @@ impl Tree {
     /// `OutputClaim::of_inputs(self.shape(), &self.inputs, instance)` without permuting again (R6): every row is
     /// an instance, so there is no padding one, and the sums are the same field elements. Per block of `2^10` rows,
     /// each lane's words go through leanVM's MLE kernel (`packed_eq` of the low 10 variables, `dot_base`), scaled
-    /// by `eq` of the high ones.
-    pub fn output_claim(&self, instance: Vec<F128>) -> OutputClaim {
+    /// by `eq` of the high ones. When `lanes0_3` is `Some`, lanes 0–3 are filled from it instead of recomputed.
+    pub fn output_claim_with_low(&self, instance: Vec<F128>, lanes0_3: Option<[F128; 4]>) -> OutputClaim {
         const LOW: usize = 10;
         assert_eq!(instance.len(), self.shape().n_log());
         assert!(instance.len() >= LOW);
         let low = packed_eq(&instance[..LOW]);
         let high = eq_table(&instance[LOW..]);
-        let lanes = parallel::fold_reduce(
+        let start_lane = if lanes0_3.is_some() { 4 } else { 0 };
+        let active = STATE_LANES - start_lane;
+        let mut lanes = parallel::map_reduce_with_state(
             self.rows() >> LOW,
+            || vec![F64(0); active << LOW],
             || [F128::ZERO; STATE_LANES],
-            |acc, b| {
-                let mut cols = vec![F64(0); STATE_LANES << LOW];
+            |cols, acc, b| {
                 for (r, out) in self.outputs[b << LOW..][..1 << LOW].iter().enumerate() {
-                    for (l, &w) in out.iter().enumerate() {
-                        cols[(l << LOW) + r] = F64(w);
+                    for l in start_lane..STATE_LANES {
+                        cols[((l - start_lane) << LOW) + r] = F64(out[l]);
                     }
                 }
-                for (acc, col) in acc.iter_mut().zip(cols.chunks_exact(1 << LOW)) {
-                    *acc += high[b] * dot_base(&low, col).reduce();
+                let hb = high[b];
+                for (l, col) in (start_lane..STATE_LANES).zip(cols.chunks_exact(1 << LOW)) {
+                    acc[l] += hb * dot_base(&low, col).reduce();
                 }
             },
             |mut a, b| {
@@ -216,7 +219,14 @@ impl Tree {
                 a
             },
         );
+        if let Some(d) = lanes0_3 {
+            lanes[..4].copy_from_slice(&d);
+        }
         OutputClaim { instance, lanes }
+    }
+
+    pub fn output_claim(&self, instance: Vec<F128>) -> OutputClaim {
+        self.output_claim_with_low(instance, None)
     }
 
     /// The batch's [`Shape`]: `2N` permutations, depth 12.
@@ -359,41 +369,49 @@ pub fn prove_tree_with(ps: &mut ProverState, tree: &Tree, witness: &Witness, sta
     // 2. ρ ∈ E^(k): G(5), D(k−1).
     ps.grind(GRIND_RHO);
     let rho = ps.sample_vec(shape.n_log() - 1);
-    // 3. D^b_m = Σ_j eq(ρ, j)·D_m(b + 2j).
-    let eq = eq_table(&rho);
-    let sums = parallel::fold_reduce(
-        half,
-        || [F128Unreduced::ZERO; 8],
-        |acc, j| {
-            for b in 0..2 {
+    // 3. D^b_m = Σ_j eq(ρ, j)·D_m(b + 2j) via packed_eq + dot_base (8-way AVX-512 VPCLMULQDQ).
+    const D_LOW: usize = 10;
+    let low_d = packed_eq(&rho[..D_LOW]);
+    let high_d = eq_table(&rho[D_LOW..]);
+    let sums = parallel::map_reduce_with_state(
+        half >> D_LOW,
+        || vec![F64(0); 8 << D_LOW],
+        || [F128::ZERO; 8],
+        |cols, acc, blk| {
+            let base = blk << (D_LOW + 1);
+            for r in 0..(1 << D_LOW) {
+                let d0 = tree.digests[base + 2 * r];
+                let d1 = tree.digests[base + 2 * r + 1];
                 for m in 0..4 {
-                    acc[4 * b + m] ^= eq[j].mul_base_unreduced(F64(tree.digests[b + 2 * j][m]));
+                    cols[(m << D_LOW) + r] = F64(d0[m]);
+                    cols[((4 + m) << D_LOW) + r] = F64(d1[m]);
                 }
+            }
+            let hb = high_d[blk];
+            for (a, col) in acc.iter_mut().zip(cols.chunks_exact(1 << D_LOW)) {
+                *a += hb * dot_base(&low_d, col).reduce();
             }
         },
         |mut a, b| {
             for (a, b) in a.iter_mut().zip(b) {
-                *a ^= b;
+                *a += b;
             }
             a
         },
     );
-    let mut d: [[F128; 4]; 2] = std::array::from_fn(|b| std::array::from_fn(|m| sums[4 * b + m].reduce()));
+    let mut d: [[F128; 4]; 2] = std::array::from_fn(|b| std::array::from_fn(|m| sums[4 * b + m]));
     let honest_d = d;
     d[0][0] = flip(d[0][0], tamper == Tamper::D0);
     ps.add_scalars(&d[0]);
     ps.add_scalars(&d[1]);
-    drop(eq);
     // 4. u: G(1).
     ps.grind(GRIND_U);
     let u = ps.sample();
     let instance = [&[u][..], &rho].concat();
     // 5. o₄ … o₂₄ (o₀ … o₃ are V's own, from D⁰, D¹).
     // leanVM's `OutputClaim::of_inputs` (every row written: no padding instance), on the outputs `Tree::new` kept.
-    let mut output = tree.output_claim(instance.clone());
-    for m in 0..4 {
-        assert_eq!(output.lanes[m], (F128::ONE + u) * honest_d[0][m] + u * honest_d[1][m], "o_m from D^b");
-    }
+    let low4: [F128; 4] = std::array::from_fn(|m| (F128::ONE + u) * honest_d[0][m] + u * honest_d[1][m]);
+    let mut output = tree.output_claim_with_low(instance.clone(), Some(low4));
     output.lanes[7] = flip(output.lanes[7], tamper == Tamper::O7);
     ps.add_scalars(&output.lanes[4..]);
     // 6–10. leanVM's reduction with the tree's ends.
@@ -416,8 +434,9 @@ fn reduce(
     let mut first = crate::first(shape, output, segment, &r_lane);
     let instance = &output.instance;
     // lvm6 `zero-map`: each slot's word, and which of its `ZCHUNK`-word chunks are zero, for row 10's slices.
+    let low_slot = packed_eq(&instance[..10]);
     let (words, zero): (Vec<F128>, Vec<Vec<bool>>) =
-        parallel::map_collect(SLOTS, |slot| mle_eval_zero_map(&stack[slot * n..][..n], instance)).into_iter().unzip();
+        parallel::map_collect(SLOTS, |slot| mle_eval_zero_map(&stack[slot * n..][..n], instance, &low_slot)).into_iter().unzip();
     let zero: Vec<bool> = zero.concat();
     let word_weights = mid_word_weights(shape, &first);
     let committed_value = flip(dot(&words, &word_weights), tamper == Tamper::Cst);
@@ -545,17 +564,16 @@ const ZCHUNK_LOG: usize = 12;
 /// `primitives::multilinear::mle_eval` of a slot (the same rows, each one `dot_base` against the packed low `eq`
 /// table, then the same ladder over the rest of the point, so the same element), and per `2^ZCHUNK_LOG`-word chunk
 /// whether it is zero. A zero chunk's rows are zero without their products: `dot_base` of zero words is zero.
-fn mle_eval_zero_map(table: &[F64], point: &[F128]) -> (F128, Vec<bool>) {
+fn mle_eval_zero_map(table: &[F64], point: &[F128], low: &[primitives::field::Weights8]) -> (F128, Vec<bool>) {
     const LOW_VARS: usize = 10;
     assert!(table.len() == 1 << point.len() && point.len() >= ZCHUNK_LOG, "whole chunks of whole rows");
-    let low = packed_eq(&point[..LOW_VARS]);
     let mut rows = Vec::with_capacity(table.len() >> LOW_VARS);
     let zero: Vec<bool> = table
         .chunks_exact(1 << ZCHUNK_LOG)
         .map(|chunk| {
             let z = chunk.chunks_exact(64).all(|b| b.iter().fold(0, |a, w| a | w.0) == 0);
             for row in chunk.chunks_exact(1 << LOW_VARS) {
-                rows.push(if z { F128::ZERO } else { dot_base(&low, row).reduce() });
+                rows.push(if z { F128::ZERO } else { dot_base(low, row).reduce() });
             }
             z
         })

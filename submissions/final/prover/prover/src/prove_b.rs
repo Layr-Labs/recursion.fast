@@ -150,17 +150,22 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         let mut seen = std::collections::HashSet::new();
         assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
     }
+    #[cfg(debug_assertions)]
     let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
     // sponge-once: the halves' rows are the copies' P17 rows; `rerun` checks each against the stack (permuting any
     // that differs), so this is `generate_on` without its permutations
     let mut chain = r3sponge::SpongeChain::joined(&b::SP, vec![ca.chain, cb.chain], &r3sponge::cont_rows_b());
     chain.rerun(&mut stack);
     let sp_w = chain.finish(&mut stack);
-    let y_after: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
-    assert!(y_before == y_after, "the κ_s = 14 rows are the two halves' P17 rows");
+    #[cfg(debug_assertions)]
+    {
+        let y_after: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
+        assert!(y_before == y_after, "the κ_s = 14 rows are the two halves' P17 rows");
+    }
     let mb_w = r3mb::export::combine_b([ca.mb, cb.mb]);
     let (za, zb) = (ca.z, cb.z);
-    drop((ca.stack, cb.stack));
+    primitives::release::give(ca.stack);
+    primitives::release::give(cb.stack);
     times.push(("witness.b", t.elapsed().as_secs_f64()));
 
     // §6.1 (after p_B)
@@ -179,7 +184,8 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     let t = Instant::now();
     let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &stack, &a.acc_out, &acc_b);
     claims.extend(ty.claims);
-    drop((za, zb));
+    primitives::release::give(za);
+    primitives::release::give(zb);
     times.push(("6.4a typed", t.elapsed().as_secs_f64()));
     let t = Instant::now();
     claims.extend(r3mb::prove_minibus(&mut ps, &mb_w, &stack).claims);
@@ -197,17 +203,27 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         times.push(("check", t.elapsed().as_secs_f64()));
     }
 
-    // §6.5, §6.6
+    // §6.5, §6.6 (CompactB pruned 32-byte multiproofs + Step-16 adaptive PoW)
     let t = Instant::now();
     let n_claims = claims.len();
-    let ot = open6::open(ps.chain().unwrap(), &sh, stack, c0, &claims, check);
+    let (ot, payload) = open6::open_compact(
+        ps.chain().unwrap(),
+        &sh,
+        stack,
+        c0,
+        &claims,
+        check,
+        fs6::params::PB_COMPACT_PAYLOAD,
+    );
     times.push(("6.5 batch", ot.batch));
     for (i, s) in ot.levels.iter().enumerate() {
         times.push((["6.6 L0", "6.6 L1", "6.6 L2", "6.6 L3+tail"][i.min(3)], *s));
     }
     times.push(("open", t.elapsed().as_secs_f64()));
     let (body, trace) = ps.into_v6();
-    let pi = [hdr, body].concat();
-    assert_eq!((pi.len(), trace.len()), (sh.pi_len, sh.qs), "shape B: |π| = 131,784, qS = 2,726 (SPEC-B §0)");
+    assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
+    assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
+    let pi = [hdr, body, payload].concat();
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }

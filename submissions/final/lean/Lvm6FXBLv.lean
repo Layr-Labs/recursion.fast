@@ -4,6 +4,7 @@
 -- budgets, `DescOk6`, the layout facts and the levels' starts at `ladG`.
 import Lvm6FXBDesc
 import Lvm6FXBParts
+import Lvm6VBWhir
 
 /-!
 # The descent at `P17H`
@@ -26,43 +27,43 @@ open Lvm6.X
 
 /-! ## Rows and layout at `P17H` -/
 
-/-- Level `i`'s committed rows at `P17H`: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
+/-- Level `i`'s committed rows at shape B: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
 def wB6 : ℕ → ℕ
   | 0 => 134217728
   | 1 => 327155712
-  | 2 => 394264576
-  | _ => 427819008
+  | 2 => 595591168
+  | _ => 662700032
 
-/-- Buffer `k` of level `i` at `P17H` (`bsz (ht6 i) 0 (rndD i) k` words; levels 1–4 buffer `0` is the rows). -/
+/-- Buffer `k` of level `i` at shape B (`bsz (ht6 i) 0 (rndD i) k` words; levels 1–3 buffer `0` is the rows). -/
 def bfD : ℕ → ℕ → ℕ
   | 0, k => [327155712, 864026624, 1132462080, 1266679808, 1333788672, 1367343104, 1384120320].getD k 0
-  | 1, k => [327155712, 452984832, 486539264, 503316480, 511705088].getD k 0
-  | 2, k => [394264576, 606081088, 622858304, 631246912, 635441216].getD k 0
-  | _, k => [427819008, 682631296, 691019904, 695214208, 697311360].getD k 0
+  | 1, k => [327155712, 704643072, 838860800, 905969664, 939524096].getD k 0
+  | 2, k => [595591168, 1317015616, 1350570048, 1367347264, 1375735872].getD k 0
+  | _, k => [662700032, 1470111872, 1486889088, 1495277696, 1499472000].getD k 0
 
-/-- The loaders' table at `P17H`. -/
+/-- The loaders' table at shape B. -/
 def tbD : ℕ → ℕ
   | 0 => 1392508928
-  | 1 => 515899392
-  | 2 => 637538368
-  | _ => 698359936
+  | 1 => 956301312
+  | 2 => 1379930176
+  | _ => 1501569152
 
-/-- The builder's table at `P17H`. -/
+/-- The builder's table at shape B. -/
 def tSD (i : ℕ) : ℕ := tbD i + 16
 
-/-- The decoder's scratch at `P17H`. -/
+/-- The decoder's scratch at shape B. -/
 def BD : ℕ → ℕ
   | 0 => 1392508992
-  | 1 => 515899456
-  | 2 => 637538432
-  | _ => 698360000
+  | 1 => 956301376
+  | 2 => 1379930240
+  | _ => 1501569216
 
-/-- The columns at `P17H`. -/
+/-- The columns at shape B. -/
 def colBD : ℕ → ℕ
   | 0 => 1493172224
-  | 1 => 538972224
-  | 2 => 649076864
-  | _ => 704131264
+  | 1 => 1048580160
+  | 2 => 1403003008
+  | _ => 1513107648
 
 /-- The column stride. -/
 def strD (i : ℕ) : ℕ := 2 ^ ht6 i
@@ -282,24 +283,24 @@ theorem rep_start_0 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : Re
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
-/-- Level 1 starts from `midG1`'s candidate. -/
+/-- Level 1 starts from `midB1`'s candidate. -/
 theorem rep_start_1 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 10 - 1 + 4) Tc U)
-    (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.Whir.midG1.L.cand hi U) :=
-  rep_cand (ko := 13) (ℓ := 4) (h := 21) (κ' := 10) (ℓ' := 4) (h' := 20) (kq := 5) (t := 31) (c := 6)
+    (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.midB1.L.cand hi U) :=
+  rep_cand (ko := 13) (ℓ := 4) (h := 22) (κ' := 10) (ℓ' := 4) (h' := 21) (kq := 5) (t := 28) (c := 5)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
-/-- Level 2 starts from `midG2`'s candidate. -/
+/-- Level 2 starts from `midB2`'s candidate. -/
 theorem rep_start_2 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 6 - 1 + 4) Tc U)
-    (hi : List E2) : RepT (dD 2) (candC (kapD 2) Tc hi) (Lvm6.Whir.midG2.L.cand hi U) :=
-  rep_cand (ko := 9) (ℓ := 4) (h := 20) (κ' := 6) (ℓ' := 4) (h' := 19) (kq := 3) (t := 22) (c := 6)
+    (hi : List E2) : RepT (dD 2) (candC (kapD 2) Tc hi) (Lvm6.midB2.L.cand hi U) :=
+  rep_cand (ko := 9) (ℓ := 4) (h := 21) (κ' := 6) (ℓ' := 4) (h' := 20) (kq := 3) (t := 20) (c := 6)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
-/-- **Level 3 starts from `finG`'s final polynomial** (residual 6): its coefficients are `s`. -/
-theorem rep_start_3 (s : List E2) : RepT (dD 3) (fun _ x ↦ s.getD x 0) (Lvm6.Whir.finG.Fv.fpoly s) := by
+/-- **Level 3 starts from `finB`'s final polynomial** (residual 6): its coefficients are `s`. -/
+theorem rep_start_3 (s : List E2) : RepT (dD 3) (fun _ x ↦ s.getD x 0) (Lvm6.finB.Fv.fpoly s) := by
   have e : dD 3 = 2 ^ 6 - 1 + 4 := by decide
-  rw [e, Lvm6.Whir.finG_eq]
+  rw [e, Lvm6.finB_eq]
   exact rep_fpoly (κ := 6) (ℓ := 4) (by norm_num) (by norm_num) s
 
 end W1

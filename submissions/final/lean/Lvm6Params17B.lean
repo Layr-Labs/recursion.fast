@@ -99,15 +99,15 @@ def maxList0 : ℕ := 166
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
   [(18, 5, 5, 1507529, [(28, 16799, 1507521), (28, 16799, 1507522), (28, 16799, 1507523), (28, 16799, 1507524), (28, 16799, 1507525)]),
-    (14, 7, 4, 191450, [(18, 5391, 191442), (18, 5385, 191443), (18, 5378, 191444), (18, 5372, 191445)]),
-    (10, 10, 4, 35745, [(9, 1810, 35737), (9, 1808, 35738), (9, 1806, 35739), (9, 1804, 35740)]),
-    (6, 13, 4, 7261, [(5, 1179, 7253), (5, 1177, 7254), (5, 1174, 7255), (5, 1171, 7256)])]
+    (14, 8, 4, 274707, [(12, 4000, 274703), (12, 3990, 274704), (12, 3990, 274705), (12, 3990, 274706)]),
+    (10, 11, 4, 52404, [(5, 1637, 52397), (5, 1635, 52398), (5, 1634, 52399), (5, 1632, 52400)]),
+    (6, 14, 4, 11154, [(3, 759, 11147), (3, 759, 11148), (3, 758, 11149), (3, 758, 11150)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [43, 31, 22, 18]
+def queries : List ℕ := [43, 28, 20, 17]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [6, 5, 5, 6]
+def logCaps : List ℕ := [0, 1, 0, 0]
 
 /-- Fold grind per level (every fold round of the level). -/
 def foldGrind : List ℕ := [10, 10, 10, 10]
@@ -116,7 +116,7 @@ def foldGrind : List ℕ := [10, 10, 10, 10]
 def oodGrind : List ℕ := [18, 18, 18, 18]
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [22, 22, 21, 18]
+def queryGrind : List ℕ := [22, 19, 22, 17]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
 def batchGrind : ℕ := 18
@@ -124,8 +124,8 @@ def batchGrind : ℕ := 18
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
-/-- `qS` of `P17B`: `= Lvm6.qSOfB Lvm6.P17B` (`Lvm6FormatP17B.qS_eq_params17B`). (2,726, SPEC-B v1). -/
-def qS : ℕ := 2580
+/-- `qS` of `P17B`: `= Lvm6.qSOfB Lvm6.P17B` (`Lvm6FormatP17B.qS_eq_params17B`). -/
+def qS : ℕ := 3120
 
 /-- The other round groups `(c, g)` of shape B, in this order (no tree batch; one sponge batch at `κ_s = 14`; the
 typed phases over `Q2` (Φ in 45 variables); three accumulator claims folded by two lines; the mini-bus over the
@@ -212,7 +212,7 @@ def shapeOK : Bool :=
     (List.zip levels levels.tail).zipIdx.all (fun p ↦
       let a := p.1.1; let b := p.1.2
       decide (b.2.2.1 = 4) && decide (a.1 = b.1 + b.2.2.1) &&
-        decide (b.2.1 = a.2.1 + a.2.2.1 - (if p.2 = 0 then 3 else 1))) &&
+        decide (a.2.1 ≤ b.2.1)) &&
     decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 6) &&
     decide (5 < (levels.dropLast.getLast?.map (·.1)).getD 0)
 

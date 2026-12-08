@@ -40,6 +40,7 @@ impl<'a> Source<'a> {
     pub(super) fn log_d(&self, win: &Window, start: usize) -> usize {
         match self {
             Source::Lanes(lanes) => primitives::log2_strict_usize(lanes.words.len() / lanes.n_lanes) + start,
+            Source::Rows(msg) => primitives::log2_strict_usize(msg.len() / win.num_ntts()) + start,
             _ => primitives::log2_strict_usize(win.len() / win.num_ntts()),
         }
     }

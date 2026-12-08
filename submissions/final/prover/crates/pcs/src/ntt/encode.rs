@@ -41,13 +41,15 @@ pub(crate) enum Codeword {
     BeforeDeep(Vec<F64>, Plan),
     /// No buffer: each row is recomputed from the message of this many lane-major lanes.
     Nothing(Plan, usize),
+    /// Row-major message only: queried deep sub-blocks are rebuilt on demand from the message.
+    RowsNothing(Vec<F64>, Plan),
 }
 
 impl Codeword {
     /// The plan of the encode.
     pub(crate) fn plan(&self) -> &Plan {
         match self {
-            Self::Whole(_, plan) | Self::BeforeDeep(_, plan) | Self::Nothing(plan, _) => plan,
+            Self::Whole(_, plan) | Self::BeforeDeep(_, plan) | Self::Nothing(plan, _) | Self::RowsNothing(_, plan) => plan,
         }
     }
 }
@@ -183,6 +185,54 @@ impl AdditiveNttF64 {
         assert!(plan.fuses_rows(), "a deep-only plan from layer r ≥ 1 hands its rows over");
         DeepPass::new(&plan, Some(on_rows), true).with_message(self, None, msg);
         Codeword::BeforeDeep(msg.to_vec(), plan)
+    }
+
+    /// `encode_interleaved_in_place_with`, deferring the deep pass so its rows go only to `on_rows`.
+    pub(crate) fn encode_interleaved_in_place_deferred(
+        &self,
+        mut data: Vec<F64>,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        on_rows: &RowSink<'_>,
+    ) -> Codeword {
+        let (plan, defer) = self.transform(
+            &mut Window::new(&mut data, num_ntts, 0),
+            log_inv_rate,
+            Source::InPlace,
+            Some(on_rows),
+            true,
+        );
+        if defer {
+            Codeword::BeforeDeep(data, plan)
+        } else {
+            Codeword::Whole(data, plan)
+        }
+    }
+
+    /// Encode a row-major message `held` cosets at a time with deferred deep pass, keeping only `msg`.
+    pub(crate) fn encode_rows_coset(
+        &self,
+        msg: Vec<F64>,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        held: usize,
+        on_rows: &RowSink<'_>,
+    ) -> Codeword {
+        let msg_rows = msg.len() / num_ntts;
+        let cosets = 1usize << log_inv_rate;
+        let held = held.min(cosets).max(1);
+        assert!(cosets.is_multiple_of(held), "held divides coset count");
+        let mut done = None;
+        // SAFETY: the transform writes every word of `buf` before reading it.
+        let mut buf: Vec<F64> = unsafe { primitives::uninit_vec(held * msg.len()) };
+        for first in (0..cosets).step_by(held) {
+            let mut win = Window::new(&mut buf, num_ntts, first * msg_rows);
+            done = Some(self.transform(&mut win, log_inv_rate, Source::Rows(&msg), Some(on_rows), true));
+        }
+        drop(buf);
+        let (plan, defer) = done.expect("the encode runs");
+        assert!(defer && plan.single_gathered_pass(), "coset encode requires single gathered pass and deferred deep");
+        Codeword::RowsNothing(msg, plan)
     }
 
     /// Run layers `start..log_d` of a `2^log_d`-row transform in as few sweeps of the buffer as possible.

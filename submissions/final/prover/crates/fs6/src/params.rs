@@ -245,8 +245,12 @@ pub const P17H: Shape =
 /// agreement end 1,507,529, fold grind 10, OOD grind 18; levels 1–3 are `P17H`'s (level 3 final: 68 coefficients,
 /// 6 tail rounds); batch grind 18; the sponge batch at `κ_s = 14`. `|π| = 125,944`, `qS = 2,580` (rate 1/32)
 /// (`schedule::fixed_parts_b`; `kat.rs` checks both).
-const PB_LEVELS: [Level; 4] =
-    [level_f(23, 6, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22), P17G_LEVELS[1], P17G_LEVELS[2], P17G_LEVELS[3]];
+const PB_LEVELS: [Level; 4] = [
+    level_f(23, 0, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
+    level_f(22, 1, 256, 28, 4, 14, 8, 274_707, 10, 18, 19),
+    level_f(21, 0, 256, 20, 4, 10, 11, 52_404, 10, 18, 22),
+    level_f(20, 0, 256, 17, 4, 6, 14, 11_154, 10, 18, 17),
+];
 pub const PB: Shape = Shape {
     // H7: built on `P17S`: `trace_rows` is the children's `B` (both children are `P17S` proofs); `P17S` and `P17`
     // agree on every other field shape B inherits (`log_blocks`, `κ`, `phiVars`, `relayout`, `J₀`, `qV`)
@@ -257,10 +261,15 @@ pub const PB: Shape = Shape {
     grind_batch: 18,
     final_coeffs: 68,
     tail_rounds: 6,
-    qs: 2580,
-    pi_len: 125_944,
+    qs: 3120,
+    pi_len: 135_896,
     ..P17S
 };
+
+/// Compact Shape-B wire format (`CompactBVerify.lean`): non-opening `front` + pruned 32-byte multiproof `payload`.
+pub const PB_COMPACT_FRONT: usize = 38_280;
+pub const PB_COMPACT_PAYLOAD: usize = 78_472;
+pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
 /// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.
@@ -308,7 +317,8 @@ pub enum FinalStep {
     P17S,
 }
 
-/// `final-step`: this entry's choice (`b32-prefetch-436`: shape B with level 0 at rate 1/32, 125,944 B).
+/// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
+/// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
 pub const FINAL_STEP: FinalStep = FinalStep::B;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],

@@ -26,14 +26,14 @@ open Lvm6.Cert (schemeBU schemeU1)
 /-! ## The commitments -/
 
 /-- Level `i`'s cap as π carries it at shape B. -/
-def capB (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capWB i - 5)) (lvG i)
+def capB (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capWB i - 5)) (lvB i)
 
 /-- Level `i`'s rows at shape B under the cap `cap`. -/
 def rowsB (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List LeanVM.Parameters.K :=
-  readRowG (htB i) (lvG i) 0 (occB i) L cap p
+  readRowG (htB i) (lvB i) 0 (occB i) L cap p
 
-/-- Level `i`'s shape at shape B: cap level `lvG i`, `occB i` occupied words. -/
-theorem levDB {i : ℕ} (hi : i < 4) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvG i ∧
+/-- Level `i`'s shape at shape B: cap level `lvB i`, `occB i` occupied words. -/
+theorem levDB {i : ℕ} (hi : i < 4) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
     V.occL (levsB P17B) (htB i) (zpB i + occB i) = occB i ∧ 5 ≤ capWB i := by
   have h := List.all_eq_true.1 frontDB.2.2.2 i (List.mem_range.2 hi)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -48,10 +48,10 @@ theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
     capEnt ((schemeBU Φ vk P₂ ok₂).atS x) L π (htB i, zpB i + occB i, 8 * (capWB i - 5)) =
       (htB i, zpB i + occB i, fun p => List.replicate (zpB i) 0 ++ rowsB i L (capB π i) p) := by
   obtain ⟨hcO, hoc, -⟩ := levDB hi
-  have hcO' : ((schemeBU Φ vk P₂ ok₂).atS x).capOf (htB i) (zpB i + occB i) = lvG i := hcO
+  have hcO' : ((schemeBU Φ vk P₂ ok₂).atS x).capOf (htB i) (zpB i + occB i) = lvB i := hcO
   have hoc' : ((schemeBU Φ vk P₂ ok₂).atS x).occ (htB i) (zpB i + occB i) = occB i := hoc
   have hci : ((schemeBU Φ vk P₂ ok₂).atS x).capI (htB i) (zpB i + occB i)
-      (π.data.toList.drop (8 * (capWB i - 5))) = ⟨htB i, zpB i + occB i, lvG i, capB π i⟩ := by
+      (π.data.toList.drop (8 * (capWB i - 5))) = ⟨htB i, zpB i + occB i, lvB i, capB π i⟩ := by
     simp only [Scheme.capI, Scheme.capBytes, hcO']
     rw [digestsOf_capOf6]
     rfl

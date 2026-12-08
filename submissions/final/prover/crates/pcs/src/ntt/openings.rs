@@ -81,6 +81,14 @@ impl AdditiveNttF64 {
                 let sub_len = plan.sub_len();
                 self.finished_rows(&plan, positions, |i, _| &built[i * sub_len..][..sub_len])
             }
+            Codeword::RowsNothing(ref msg, plan) => {
+                let log_sub = plan.log_sub();
+                let mut subs: Vec<usize> = positions.iter().map(|q| q >> log_sub).collect();
+                subs.dedup();
+                let built = rebuild_rows(self, &plan, msg, &subs);
+                let sub_len = plan.sub_len();
+                self.finished_rows(&plan, positions, |i, _| &built[i * sub_len..][..sub_len])
+            }
         }
     }
 
@@ -219,4 +227,66 @@ impl<'a> Rebuild<'a> {
         });
         built
     }
+}
+
+/// Rebuild only the queried deep sub-blocks `subs` (sorted, distinct) from a row-major message `msg`.
+fn rebuild_rows(ntt: &AdditiveNttF64, plan: &Plan, msg: &[F64], subs: &[usize]) -> Vec<F64> {
+    let Plan {
+        num_ntts,
+        start,
+        deep_start,
+        ..
+    } = *plan;
+    let g = deep_start - start;
+    let (rows, log_step) = (1usize << g, plan.log_sub());
+    let step = 1usize << log_step;
+    let sub_len = plan.sub_len();
+    let mut next = 0;
+    let cosets: Vec<(usize, std::ops::Range<usize>, Vec<usize>)> = subs
+        .chunk_by(|a, b| a >> g == b >> g)
+        .map(|run| {
+            next += run.len();
+            (
+                run[0] >> g,
+                next - run.len()..next,
+                run.iter().map(|sub| sub & (rows - 1)).collect(),
+            )
+        })
+        .collect();
+    // SAFETY: every element of `built` is written before it is read.
+    let mut built = unsafe { primitives::uninit_vec(subs.len() * sub_len) };
+    let out = parallel::SendPtr(built.as_mut_ptr());
+    let wide = 4usize.min(step);
+    let width = wide * num_ntts;
+    parallel::for_each_chunk(step / wide, |lo, hi| {
+        let group_len = rows * width;
+        with_scratch(2 * group_len, |all| {
+            let (stage, scratch) = all.split_at_mut(group_len);
+            for t in lo..hi {
+                let r0 = t * wide;
+                for i in 0..rows {
+                    let src = (r0 + i * step) * num_ntts;
+                    stage[i * width..][..width].copy_from_slice(&msg[src..][..width]);
+                }
+                for (coset, run, live) in &cosets {
+                    ntt.run_layers(
+                        scratch,
+                        Some(&*stage),
+                        deep_start,
+                        width,
+                        start,
+                        start,
+                        *coset,
+                        Some(&live[..]),
+                    );
+                    for (pos, &i) in run.clone().zip(live) {
+                        // SAFETY: this task alone owns rows `r0..r0 + wide` of every sub-block.
+                        let dst = unsafe { out.slice(pos * sub_len + r0 * num_ntts, width) };
+                        dst.copy_from_slice(&scratch[i * width..][..width]);
+                    }
+                }
+            }
+        });
+    });
+    built
 }

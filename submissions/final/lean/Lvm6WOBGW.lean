@@ -43,18 +43,24 @@ theorem openGood_B (cl : StackClaim6) : Nonempty (Spec (whirPB cl) (fun h ↦ (c
       (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
         (fun b h hp hb ↦ ⟨N, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
 
-/-- **The opening's operations at shape B**: level 0's five rounds and tail, then levels 1–3 as at `P17H`. -/
+/-- **The opening's operations at shape B**. -/
 def opsDB : List Op :=
-  (List.replicate 5 roundOps).flatten ++ (tailOps 5 21 32 17 8 0 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 20 32 13 5 1 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 19 32 9 3 2 ++
+  (List.replicate 5 roundOps).flatten ++ (tailOps 5 22 32 17 8 0 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 21 32 13 5 1 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 20 32 9 3 2 ++
   ((List.replicate 4 roundOps).flatten ++ (List.replicate 68 .rd ++
     ((.rd :: List.replicate (2 + 1) .smp) ++ ([.opn 3] ++ sumOps 6)))))))))
 
+theorem follows_ladP_finB (w : WtE.Wt (0 + 4)) (σ : E2) :
+    Follows (ladP chalE2 (.fin Lvm6.finB) w σ) ((List.replicate 4 roundOps).flatten ++
+      (List.replicate 68 .rd ++ ((.rd :: List.replicate (2 + 1) .smp) ++ ([.opn 3] ++ sumOps 6)))) := by
+  rw [Lvm6.finB_eq]
+  exact follows_ladP_finEI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ w σ
+
 /-- `whirPB cl` follows `opsDB`. -/
 theorem whirPB_follows_opsDB (cl : (List E2 → E2) × E2) : Follows (whirPB cl) opsDB :=
-  follows_ladP_mid (midAt P17B Params17B.levels 0 rowsOK4_P17B.h0) _ _ (fun _ _ ↦ follows_ladP_mid midG1 _ _ (fun _ _ ↦
-    follows_ladP_mid midG2 _ _ (fun _ _ ↦ follows_ladP_finG _ _) _ _) _ _) _ _
+  follows_ladP_mid Lvm6.midB0L _ _ (fun _ _ ↦ follows_ladP_mid Lvm6.midB1 _ _ (fun _ _ ↦
+    follows_ladP_mid Lvm6.midB2 _ _ (fun _ _ ↦ follows_ladP_finB _ _) _ _) _ _) _ _
 
 /-- The schedule's opening part at shape B is `opsDB`. -/
 theorem opsDB_eq : opsOf (levsB P17B) P17B.openPart = opsDB := by decide +kernel

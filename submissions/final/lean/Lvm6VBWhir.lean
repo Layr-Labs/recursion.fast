@@ -24,14 +24,41 @@ theorem rowsOK4_P17B : Whir.RowsOK4 P17B Params17B.levels :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel⟩
 
-/-- **The rows of `P17B`**: level 0 is new (`κ = 18`, fold 5, height 22, 54 openings at grind 22); levels 1–2
-are `P17H`'s rows. -/
+/-- **The rows of `P17B`**: heights `23, 22, 21, 20`, caps `6, 5, 5, 5`, queries `43, 28, 20, 17`. -/
 theorem midRow_P17B : (List.range 3).map (Whir.midRow P17B Params17B.levels) =
-    [⟨0, 17, 5, 23, 14, 4, 21, 8, 43, 5, 22, 191450 - 4, 18⟩, ⟨1, 13, 4, 21, 10, 4, 20, 5, 31, 6, 22, 35745 - 4, 18⟩,
-      ⟨2, 9, 4, 20, 6, 4, 19, 3, 22, 6, 21, 7261 - 4, 18⟩] := by
+    [⟨0, 17, 5, 23, 14, 4, 22, 8, 43, 5, 22, 274707 - 4, 18⟩, ⟨1, 13, 4, 22, 10, 4, 21, 5, 28, 5, 19, 52404 - 4, 18⟩,
+      ⟨2, 9, 4, 21, 6, 4, 20, 3, 20, 6, 22, 11154 - 4, 18⟩] := by
   decide +kernel
 
-theorem finRow_P17B : Whir.finRow P17B 3 = ⟨6, 4, 19, 2, 18, 6, 18⟩ := by decide +kernel
+theorem finRow_P17B : Whir.finRow P17B 3 = ⟨6, 4, 20, 2, 17, 6, 17⟩ := by decide +kernel
+
+/-- Level 3 (final) at `P17B`. -/
+noncomputable def finB : Whir.FinLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 20) 4 :=
+  Whir.finAt4 P17B Params17B.levels rowsOK4_P17B.hf
+
+/-- Level 2 at `P17B`. -/
+noncomputable def midB2 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 21) 4 (2 ^ 20) 4 :=
+  Whir.midAt P17B Params17B.levels 2 rowsOK4_P17B.h2
+
+/-- Level 1 at `P17B`. -/
+noncomputable def midB1 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 22) 4 (2 ^ 21) 4 :=
+  Whir.midAt P17B Params17B.levels 1 rowsOK4_P17B.h1
+
+/-- Level 0 at `P17B`. -/
+noncomputable def midB0L : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 23) 5 (2 ^ 22) 4 :=
+  Whir.midAt P17B Params17B.levels 0 rowsOK4_P17B.h0
+
+theorem midB0L_eq : midB0L = Whir.midEOf 18 Params17B.levels 0 17 5 23 14 4 22 8 43 5 22 (274707 - 4) true
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) := rfl
+theorem midB1_eq : midB1 = Whir.midEOf 18 Params17B.levels 1 13 4 22 10 4 21 5 28 5 19 (52404 - 4) false
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) := rfl
+theorem midB2_eq : midB2 = Whir.midEOf 18 Params17B.levels 2 9 4 21 6 4 20 3 20 6 22 (11154 - 4) false
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) := rfl
+theorem finB_eq : finB = Whir.finEOfI Params17B.levels 3 6 4 20 2 17 6 17 (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
 /-- The ladder at `P17B`. -/
 noncomputable def ladB : Whir.Lad LeanVM.Parameters.E2 Whir.WtE (2 ^ (P17B.lvl 0).ht) (P17B.lvl 0).fold :=

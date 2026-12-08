@@ -402,7 +402,6 @@ impl Drop for Scratch {
 pub struct Scratch {
     /// The staged registers of a block, laid out by [`staged_index`].
     staged: Vec<V>,
-    acc: Box<[[V; WEIGHT_BYTES]; STAGED]>,
     /// Per payload bit, its weighted sum's two words.
     pub out: Box<[[u64; 2]; PAYLOAD_BITS]>,
 }
@@ -439,7 +438,6 @@ impl ProductSums {
         let staged = STAGED_POOL.lock().unwrap().pop().filter(|v| v.len() >= need).unwrap_or_else(|| vec![zero; need]);
         Scratch {
             staged,
-            acc: Box::new([[zero; WEIGHT_BYTES]; STAGED]),
             out: Box::new([[0; 2]; PAYLOAD_BITS]),
         }
     }
@@ -449,8 +447,13 @@ impl ProductSums {
     pub fn block_sums(&self, s: &mut Scratch, block: &[u64]) {
         let n_active = self.matrices.len();
         self.stage(block, &mut s.staged, n_active);
-        self.accumulate(&s.staged, n_active, &mut s.acc);
-        Self::to_field_elements(&s.acc, &mut s.out);
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+        self.accumulate_and_store(&s.staged, n_active, &mut s.out);
+        #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+        {
+            self.accumulate(&s.staged, n_active, &mut s.acc);
+            Self::to_field_elements(&s.acc, &mut s.out);
+        }
     }
 
     /// Phase 1: every active lane byte's column bytes into `staged[staged_index(r, a, n_active)]`.
@@ -624,9 +627,10 @@ impl ProductSums {
     }
 
     /// Phase 2 with AVX-512: per pair of staged registers (one 512-bit load), every active lane byte
-    /// through its 16 matrices, all 16 accumulators in registers, two lane bytes per three-way XOR.
+    /// through its 16 matrices, all 16 accumulators in registers, two lane bytes per three-way XOR,
+    /// then transposed in-register via `transpose_bytes16x16_per_lane512` straight into `out`.
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
-    fn accumulate(&self, staged: &[V], n_active: usize, acc: &mut [[V; WEIGHT_BYTES]; STAGED]) {
+    fn accumulate_and_store(&self, staged: &[V], n_active: usize, out: &mut [[u64; 2]; PAYLOAD_BITS]) {
         assert!(staged.len() >= STAGED * n_active);
         let matrices = &self.matrices;
         for pair in 0..STAGED / 2 {
@@ -654,10 +658,12 @@ impl ProductSums {
                         *ab = _mm512_xor_si512(*ab, _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0));
                     }
                 }
-                // The low half is staged register `r0`, the high one `r0 + 8`.
-                for (b, ab) in sums.iter().enumerate() {
-                    acc[r0][b] = _mm512_castsi512_si256(*ab);
-                    acc[r0 + 8][b] = _mm512_extracti64x4_epi64::<1>(*ab);
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums);
+                for (k, &sum) in sums.iter().enumerate() {
+                    _mm_storeu_si128(out[32 * r0 + k].as_mut_ptr().cast(), _mm512_castsi512_si128(sum));
+                    _mm_storeu_si128(out[32 * r0 + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<1>(sum));
+                    _mm_storeu_si128(out[32 * (r0 + 8) + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<2>(sum));
+                    _mm_storeu_si128(out[32 * (r0 + 8) + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<3>(sum));
                 }
             }
         }
@@ -665,6 +671,7 @@ impl ProductSums {
 
     /// The accumulators as field elements: register `r`'s accumulator `b` byte `n` is byte `b` of
     /// payload bit `32 r + n`'s sum.
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
     fn to_field_elements(acc: &[[V; WEIGHT_BYTES]; STAGED], out: &mut [[u64; 2]; PAYLOAD_BITS]) {
         for (r, acc) in acc.iter().enumerate() {
             // SAFETY: AVX2 is enabled at compile time; each store writes one 16-byte `[u64; 2]` entry.

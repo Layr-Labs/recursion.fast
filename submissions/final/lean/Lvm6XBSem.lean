@@ -1,5 +1,5 @@
 -- New for H6 (L2, shape B): the shape-B front on the machine: the chain scan over `msgsB` realises the first-match
--- chain (`chainB_sem`), and after the three parses and `frontIRB` the four commitments' rows sit at `wBG i` and the
+-- chain (`chainB_sem`), and after the three parses and `frontIRB` the four commitments' rows sit at `wBB i` and the
 -- chain's answers at `ansB + 4p` (`front_semB`); with the replayed history (`front_histB`), the rows are the history's
 -- commitments and the answer cells its samples (`front_heapB`). Twins of `Lvm6XChain`/`Lvm6FXFront`/`Lvm6FXGFront`.
 import Lvm6XBHist
@@ -143,26 +143,26 @@ theorem readGB_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (h
     (s₂ : St) (hM₂ : Inv s₂.M) (hsz₂ : bX ≤ s₂.M.size)
     (hX₂ : ∀ a < L.length, rd s₂.M (bX + a) =
       rd (semXIR (extractorInput c π L).toArray (idxIR4 bX pL) s).M (bX + a))
-    {capW wB : ℕ} {cap : List Digest} (hcl : cap.length = 2 ^ lvG i)
-    (hcw : capW + 4 * 2 ^ lvG i < 2 ^ 62)
+    {capW wB : ℕ} {cap : List Digest} (hcl : cap.length = 2 ^ lvB i)
+    (hcw : capW + 4 * 2 ^ lvB i < 2 ^ 62)
     (hcap : ∀ e (he : e < cap.length), ∀ m < 4,
       (extractorInput c π L).toArray.getD (capW + 4 * e + m) 0 = (packBytes cap[e].toList).getD m 0)
     (hwB : regs ≤ wB) (hwB2 : wB + occB i * 2 ^ htB i ≤ bX) :
     (∀ p < 2 ^ htB i, ∀ t < occB i,
       rdK (semXIR (extractorInput c π L).toArray (readGB i bX pL capW wB) s₂).M (wB + occB i * p + t) =
-        (readRowG (htB i) (lvG i) 0 (occB i) L cap p).getD t 0) ∧
+        (readRowG (htB i) (lvB i) 0 (occB i) L cap p).getD t 0) ∧
     (∀ y, regs ≤ y → (y < wB ∨ wB + occB i * 2 ^ htB i ≤ y) →
       rd (semXIR (extractorInput c π L).toArray (readGB i bX pL capW wB) s₂).M y = rd s₂.M y) ∧
     (∀ a < L.length,
       rd (semXIR (extractorInput c π L).toArray (readGB i bX pL capW wB) s₂).M (bX + a) = rd s₂.M (bX + a)) ∧
     Inv (semXIR (extractorInput c π L).toArray (readGB i bX pL capW wB) s₂).M := by
-  have hlh := lvG_le_htB i
+  have hlh := lvB_le_htB i
   have hh := htB_le i
   have hh2 : 2 ^ htB i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) hh
-  have hcl' : ∀ q < 2 ^ htB i, q / 2 ^ (htB i - lvG i) < cap.length := fun q hq => by
+  have hcl' : ∀ q < 2 ^ htB i, q / 2 ^ (htB i - lvB i) < cap.length := fun q hq => by
     rw [hcl, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.add_sub_cancel' hlh]
     exact hq
-  have r := readGIR_sem hbX hbX2 hpL c π L hs hq ht s hM hsz s₂ hM₂ hsz₂ hX₂ (ht' := htB i) (lv := lvG i) (z := 0)
+  have r := readGIR_sem hbX hbX2 hpL c π L hs hq ht s hM hsz s₂ hM₂ hsz₂ hX₂ (ht' := htB i) (lv := lvB i) (z := 0)
     (occ := occB i) (capW := capW) (wB := wB) hcl' (by rw [hcl]; exact hcw) (by omega) (by omega)
     (by have := occB_le i; omega) hcap hwB (by simpa using hwB2)
   simp only [Nat.zero_add] at r
@@ -189,43 +189,43 @@ variable {c : Digest} {π : Proof} {L : Log}
 /-- One level's reads at shape B from a state that holds the index. -/
 theorem read_stepB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (s : St) (hM : Inv s.M)
-    (hsz : bX6 + L.length + L.length ≤ s.M.size) {i : ℕ} (hi : i < 4) (s₂ : St) (hM₂ : Inv s₂.M)
+    (hsz : bXB + L.length + L.length ≤ s.M.size) {i : ℕ} (hi : i < 4) (s₂ : St) (hM₂ : Inv s₂.M)
     (hsz₂ : s₂.M.size = s.M.size)
-    (hX₂ : ∀ a < L.length, rd s₂.M (bX6 + a) =
-      rd (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s).M (bX6 + a)) :
+    (hX₂ : ∀ a < L.length, rd s₂.M (bXB + a) =
+      rd (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s).M (bXB + a)) :
     (∀ p < 2 ^ htB i, ∀ t < occB i,
-      rdK (semXIR (extractorInput c π L).toArray (readGB i bX6 pLB (capWB i) (wBG i)) s₂).M
-        (wBG i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
-    (∀ y, regs ≤ y → (y < wBG i ∨ wBG i + occB i * 2 ^ htB i ≤ y) →
-      rd (semXIR (extractorInput c π L).toArray (readGB i bX6 pLB (capWB i) (wBG i)) s₂).M y = rd s₂.M y) ∧
-    (∀ a < L.length, rd (semXIR (extractorInput c π L).toArray (readGB i bX6 pLB (capWB i) (wBG i)) s₂).M
-      (bX6 + a) = rd (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s).M (bX6 + a)) ∧
-    Inv (semXIR (extractorInput c π L).toArray (readGB i bX6 pLB (capWB i) (wBG i)) s₂).M ∧
-    (semXIR (extractorInput c π L).toArray (readGB i bX6 pLB (capWB i) (wBG i)) s₂).M.size = s.M.size := by
+      rdK (semXIR (extractorInput c π L).toArray (readGB i bXB pLB (capWB i) (wBB i)) s₂).M
+        (wBB i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
+    (∀ y, regs ≤ y → (y < wBB i ∨ wBB i + occB i * 2 ^ htB i ≤ y) →
+      rd (semXIR (extractorInput c π L).toArray (readGB i bXB pLB (capWB i) (wBB i)) s₂).M y = rd s₂.M y) ∧
+    (∀ a < L.length, rd (semXIR (extractorInput c π L).toArray (readGB i bXB pLB (capWB i) (wBB i)) s₂).M
+      (bXB + a) = rd (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s).M (bXB + a)) ∧
+    Inv (semXIR (extractorInput c π L).toArray (readGB i bXB pLB (capWB i) (wBB i)) s₂).M ∧
+    (semXIR (extractorInput c π L).toArray (readGB i bXB pLB (capWB i) (wBB i)) s₂).M.size = s.M.size := by
   have h5 := (levDB hi).2.2
-  have hnum : 8 * (capWB i - 5) + 32 * 2 ^ lvG i ≤ pzB ∧ capWB i + 4 * 2 ^ lvG i < 2 ^ 62 ∧ regs ≤ wBG i ∧
-      wBG i + occB i * 2 ^ htB i ≤ bX6 := by
+  have hnum : 8 * (capWB i - 5) + 32 * 2 ^ lvB i ≤ pzB ∧ capWB i + 4 * 2 ^ lvB i < 2 ^ 62 ∧ regs ≤ wBB i ∧
+      wBB i + occB i * 2 ^ htB i ≤ bXB := by
     rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
-      simp only [capWB, lvG, htB, occB, wBG, bX6, pzB, regs] <;> norm_num
+      simp only [capWB, lvB, htB, occB, wBB, bXB, pzB, regs] <;> norm_num
   obtain ⟨n1, n2, n3, n4⟩ := hnum
   have hcap : ∀ e (he : e < (capB π i).length), ∀ m < 4,
       (extractorInput c π L).toArray.getD (capWB i + 4 * e + m) 0 = (packBytes (capB π i)[e].toList).getD m 0 := by
     intro e he m hm
-    have := capOf6_tape c π L (a := capWB i - 5) (lv := lvG i) (by rw [hs]; exact n1) e he m hm
+    have := capOf6_tape c π L (a := capWB i - 5) (lv := lvB i) (by rw [hs]; exact n1) e he m hm
     rw [show capWB i = 5 + (capWB i - 5) by omega]
     exact this
-  obtain ⟨r1, r2, r3, r4⟩ := readGB_sem (i := i) (bX := bX6) (pL := pLB) (by simp [regs, bX6])
-    (by simp [bX6]) (by simp [pLB]) c π L (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
+  obtain ⟨r1, r2, r3, r4⟩ := readGB_sem (i := i) (bX := bXB) (pL := pLB) (by simp [regs, bXB])
+    (by simp [bXB]) (by simp [pLB]) c π L (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
     (capOf6_length _ _ _) n2 hcap n3 n4
   exact ⟨r1, r2, fun a ha => (r3 a ha).trans (hX₂ a ha), r4, by rw [size_sem, hsz₂]⟩
 
 /-- **The front's machine facts at shape B**: after both parses and the front, `Inv`, no output, the five levels'
-rows at `wBG i`, the chain's answers at `ansB + 4p`. -/
+rows at `wBB i`, the chain's answers at `ansB + 4p`. -/
 theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) :
     Inv (frontStB (extractorInput c π L)).M ∧ (frontStB (extractorInput c π L)).o = #[] ∧
     (∀ i < 4, ∀ p < 2 ^ htB i, ∀ t < occB i,
-      rdK (frontStB (extractorInput c π L)).M (wBG i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
+      rdK (frontStB (extractorInput c π L)).M (wBB i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
     (∀ p < nChB, ∀ a, fmAns (fsQB π) zeroDL L p = some a → ∀ m < 4,
       rd (frontStB (extractorInput c π L)).M (ansB + 4 * p + m) = (packBytes a.toList).getD m 0) := by
   have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
@@ -235,7 +235,7 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     rw [frontStB, sem_o _ _ _ hasOut_frontIRB, parse_o, parse_o, parse_o, initSt_o]
   suffices H : Inv (frontStB (extractorInput c π L)).M ∧
       (∀ i < 4, ∀ p < 2 ^ htB i, ∀ t < occB i,
-        rdK (frontStB (extractorInput c π L)).M (wBG i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
+        rdK (frontStB (extractorInput c π L)).M (wBB i + occB i * p + t) = (rowsB i L (capB π i) p).getD t 0) ∧
       (∀ p < nChB, ∀ a, fmAns (fsQB π) zeroDL L p = some a → ∀ m < 4,
         rd (frontStB (extractorInput c π L)).M (ansB + 4 * p + m) = (packBytes a.toList).getD m 0) from
     ⟨H.1, hO, H.2.1, H.2.2⟩
@@ -253,45 +253,45 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (parseIR pzG) (semXIR (extractorInput c π L).toArray (parseIR pz6)
     (initSt (mem6 + mpwX * (extractorInput c π L).length)))) = s₀ at hM₀ hz₀ ⊢
   have hlog := log_le_input c π L
-  have hsz : bX6 + L.length + L.length ≤ s₀.M.size := by
-    rw [hz₀]; simp only [mem6, bX6, mpwX]; omega
+  have hsz : bXB + L.length + L.length ≤ s₀.M.size := by
+    rw [hz₀]; simp only [mem6, bXB, mpwX]; omega
   -- the index, the chain
-  have hM₁ := inv_sem (extractorInput c π L).toArray (wf_idxIR4 bX6 pLB) hM₀
-  have hz₁ := size_sem (extractorInput c π L).toArray (idxIR4 bX6 pLB) s₀
+  have hM₁ := inv_sem (extractorInput c π L).toArray (wf_idxIR4 bXB pLB) hM₀
+  have hz₁ := size_sem (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀
   obtain ⟨cA, cK⟩ := chainB_sem chainOKB c π L hs hq ht hS _ hM₁
     (by rw [hz₁, hz₀]; simp only [chEnd, mem6]; omega)
   have hM₂ := inv_sem (extractorInput c π L).toArray wf_chainB hM₁
   have hz₂ : (semXIR (extractorInput c π L).toArray (chainB)
-      (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s₀)).M.size = s₀.M.size := by
+      (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀)).M.size = s₀.M.size := by
     rw [size_sem, size_sem]
   have hX₂ : ∀ a < L.length, rd (semXIR (extractorInput c π L).toArray (chainB)
-      (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s₀)).M (bX6 + a) =
-      rd (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s₀).M (bX6 + a) := fun a _ =>
-    cK _ (by simp only [regs, bX6]; omega) (Or.inr (by simp only [chEnd, bX6]; omega))
+      (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀)).M (bXB + a) =
+      rd (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀).M (bXB + a) := fun a _ =>
+    cK _ (by simp only [regs, bXB]; omega) (Or.inr (by simp only [chEnd, bXB]; omega))
   generalize semXIR (extractorInput c π L).toArray (chainB)
-    (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pLB) s₀) = s₂ at cA cK hM₂ hz₂ hX₂ ⊢
+    (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀) = s₂ at cA cK hM₂ hz₂ hX₂ ⊢
   -- the four reads
   obtain ⟨a0, f0, x0, m0, z0⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 0) (by norm_num) s₂ hM₂ hz₂ hX₂
-  generalize semXIR (extractorInput c π L).toArray (readGB 0 bX6 pLB (capWB 0) (wBG 0)) s₂ = t0
+  generalize semXIR (extractorInput c π L).toArray (readGB 0 bXB pLB (capWB 0) (wBB 0)) s₂ = t0
     at a0 f0 x0 m0 z0 ⊢
   obtain ⟨a1, f1, x1, m1, z1⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 1) (by norm_num) t0 m0 z0 x0
-  generalize semXIR (extractorInput c π L).toArray (readGB 1 bX6 pLB (capWB 1) (wBG 1)) t0 = t1
+  generalize semXIR (extractorInput c π L).toArray (readGB 1 bXB pLB (capWB 1) (wBB 1)) t0 = t1
     at a1 f1 x1 m1 z1 ⊢
   obtain ⟨a2, f2, x2, m2, z2⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 2) (by norm_num) t1 m1 z1 x1
-  generalize semXIR (extractorInput c π L).toArray (readGB 2 bX6 pLB (capWB 2) (wBG 2)) t1 = t2
+  generalize semXIR (extractorInput c π L).toArray (readGB 2 bXB pLB (capWB 2) (wBB 2)) t1 = t2
     at a2 f2 x2 m2 z2 ⊢
   obtain ⟨a3, f3, -, m3, -⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 3) (by norm_num) t2 m2 z2 x2
-  generalize semXIR (extractorInput c π L).toArray (readGB 3 bX6 pLB (capWB 3) (wBG 3)) t2 = t3
+  generalize semXIR (extractorInput c π L).toArray (readGB 3 bXB pLB (capWB 3) (wBB 3)) t2 = t3
     at a3 f3 m3 ⊢
-  -- below `wBG k`, the later reads keep the heap
-  have k1 : ∀ y, regs ≤ y → y < wBG 1 → rd t3.M y = rd t0.M y := fun y hy hy' => by
-    rw [f3 y hy (Or.inl (by simp only [wBG] at hy' ⊢; omega)),
-      f2 y hy (Or.inl (by simp only [wBG] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
-  have k2 : ∀ y, regs ≤ y → y < wBG 2 → rd t3.M y = rd t1.M y := fun y hy hy' => by
-    rw [f3 y hy (Or.inl (by simp only [wBG] at hy' ⊢; omega)), f2 y hy (Or.inl hy')]
-  have k3 : ∀ y, regs ≤ y → y < wBG 3 → rd t3.M y = rd t2.M y := fun y hy hy' => f3 y hy (Or.inl hy')
+  -- below `wBB k`, the later reads keep the heap
+  have k1 : ∀ y, regs ≤ y → y < wBB 1 → rd t3.M y = rd t0.M y := fun y hy hy' => by
+    rw [f3 y hy (Or.inl (by simp only [wBB] at hy' ⊢; omega)),
+      f2 y hy (Or.inl (by simp only [wBB] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
+  have k2 : ∀ y, regs ≤ y → y < wBB 2 → rd t3.M y = rd t1.M y := fun y hy hy' => by
+    rw [f3 y hy (Or.inl (by simp only [wBB] at hy' ⊢; omega)), f2 y hy (Or.inl hy')]
+  have k3 : ∀ y, regs ≤ y → y < wBB 3 → rd t3.M y = rd t2.M y := fun y hy hy' => f3 y hy (Or.inl hy')
   refine ⟨m3, fun i hi p hp t htt => ?_, fun p hp a ha m hm => ?_⟩
-  · have hy : ∀ k, i < k → k < 4 → wBG i + occB i * p + t < wBG k := by
+  · have hy : ∀ k, i < k → k < 4 → wBB i + occB i * p + t < wBB k := by
       intro k hik hk
       have hpt : occB i * p + t < occB i * 2 ^ htB i := by
         calc occB i * p + t < occB i * p + occB i := by omega
@@ -299,10 +299,10 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
           _ ≤ occB i * 2 ^ htB i := Nat.mul_le_mul_left _ hp
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
       rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl <;>
-        simp only [wBG, occB, htB] at hpt ⊢ <;> omega
-    have hr : regs ≤ wBG i + occB i * p + t := by
+        simp only [wBB, occB, htB] at hpt ⊢ <;> omega
+    have hr : regs ≤ wBB i + occB i * p + t := by
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
-        simp only [wBG, regs] <;> omega
+        simp only [wBB, regs] <;> omega
     unfold rdK
     rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl
     · rw [k1 _ hr (hy 1 (by norm_num) (by norm_num))]; exact a0 p hp t htt
@@ -311,16 +311,16 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     · exact a3 p hp t htt
   · have hn := chainOKB.2.1
     norm_num at hn
-    have hy : ansB + 4 * p + m < wBG 0 := by simp only [ansB, wBG]; omega
+    have hy : ansB + 4 * p + m < wBB 0 := by simp only [ansB, wBB]; omega
     have hr : regs ≤ ansB + 4 * p + m := by simp only [ansB, regs]; omega
-    rw [k1 _ hr (by simp only [wBG] at hy ⊢; omega), f0 _ hr (Or.inl hy)]
+    rw [k1 _ hr (by simp only [wBB] at hy ⊢; omega), f0 _ hr (Or.inl hy)]
     exact cA p hp a ha m hm
 
 
 end Machine
 
 /-- **The shape-B front on the history** (`front6_heap`'s twin): on a `pzB`-byte proof whose `schemeBU` replay
-returns `(x, h)` for a program following B's operations: `Inv`, no output, the four commitments' rows at `wBG i`, the
+returns `(x, h)` for a program following B's operations: `Inv`, no output, the four commitments' rows at `wBB i`, the
 history's samples at the chain's answer cells. -/
 theorem front_heapB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
@@ -331,7 +331,7 @@ theorem front_heapB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierP
     (commits h).length = 4 ∧
     (∀ i < 4, ((commits h).getD i default).1 = htB i ∧ ((commits h).getD i default).2.1 = zpB i + occB i ∧
       (∀ p, ∀ t < zpB i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
-      ∀ p < 2 ^ htB i, ∀ t < occB i, rdK (frontStB (extractorInput c π L)).M (wBG i + occB i * p + t) =
+      ∀ p < 2 ^ htB i, ∀ t < occB i, rdK (frontStB (extractorInput c π L)).M (wBB i + occB i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zpB i + t) 0) ∧
     (∀ j (hj : j < (samples h).length), j + 2 < nChB ∧
       Lvm6.X.rdE2 (frontStB (extractorInput c π L)).M (ansB + 4 * (j + 2)) = e2OfE (samples h)[j]) := by

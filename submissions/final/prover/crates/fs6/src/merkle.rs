@@ -68,7 +68,8 @@ impl Tree6 {
     fn by_subtrees(o: &dyn Oracle, ht: u32, lv: u32, level0: Vec<Digest>) -> Self {
         let t0 = std::time::Instant::now();
         let (ht_, h) = (ht as usize, (ht - lv) as usize);
-        let s = (lv as usize).min(6);
+        let s = 6.min(ht_);
+        let h_sub = (ht_ - s).min(h);
         let mut levels = vec![level0];
         for t in 1..=h {
             let mut next: Vec<Digest> = Vec::with_capacity(1 << (ht_ - t));
@@ -78,7 +79,7 @@ impl Tree6 {
         }
         let ptrs: Vec<parallel::SendPtr<Digest>> = levels.iter_mut().map(|v| parallel::SendPtr(v.as_mut_ptr())).collect();
         parallel::for_each(1 << s, |k| {
-            for t in 1..=h {
+            for t in 1..=h_sub {
                 let w = 1usize << (ht_ - t - s);
                 // SAFETY: nodes `k·w .. (k+1)·w` of height `t` are subtree `k`'s alone, and their children, nodes
                 // `2k·w .. 2(k+1)·w` of height `t − 1`, are its leaves or nodes this task wrote at the height before.
@@ -88,9 +89,19 @@ impl Tree6 {
                 o.ask_rows_here(out, prev.as_flattened(), 64, 0, 64);
             }
         });
+        for t in (h_sub + 1)..=h {
+            let (prev_slice, out_slice) = levels.split_at_mut(t);
+            let prev = &prev_slice[t - 1];
+            let out = &mut out_slice[0];
+            o.ask_rows_here(out, prev.as_flattened(), 64, 0, 64);
+        }
         let n = (1u64 << ht) - (1u64 << lv);
         oracle::note_counts(n, 64 * n, oracle::perms(64) * n, t0);
         Self { ht, lv, levels }
+    }
+
+    pub fn into_levels(self) -> Vec<Vec<Digest>> {
+        self.levels
     }
 
     pub fn cap(&self) -> &[Digest] {
@@ -114,6 +125,76 @@ impl Tree6 {
             tr.push((node_query(&d, &s, (p >> t) & 1 == 1).to_vec(), self.levels[t + 1][p >> (t + 1)]));
         }
     }
+
+    /// Compact pruned multiproof (`CompactBCodec.openCompressed`): emits deduplicated leaf rows then level-by-level
+    /// pruned sibling digests into `payload`, and pushes the verifier's exact level-major leaf and parent queries
+    /// into `tr`.
+    pub fn open_compact(
+        &self,
+        positions: &[usize],
+        leaf: &dyn Fn(usize, &mut Vec<u8>),
+        payload: &mut Vec<u8>,
+        tr: &mut Trace,
+    ) {
+        use std::collections::{HashMap, HashSet};
+        let mut row_map: HashMap<usize, Vec<u8>> = HashMap::with_capacity(positions.len());
+        for &p in positions {
+            row_map.entry(p).or_insert_with(|| {
+                let mut b = Vec::new();
+                leaf(p, &mut b);
+                payload.extend_from_slice(&b);
+                b
+            });
+        }
+        // `mapO hashLeaf rows`: one leaf query per drawn position, repeats included.
+        for &p in positions {
+            tr.push((row_map[&p].clone(), self.levels[0][p]));
+        }
+        // `climb path 0 heads next`: level-major siblings + parent queries.
+        let path = (self.ht - self.lv) as usize;
+        for lvl in 0..path {
+            let mut known: HashSet<usize> = HashSet::with_capacity(positions.len() * 2);
+            for &p in positions {
+                known.insert(p >> lvl);
+            }
+            for &p in positions {
+                let sib_key = (p >> lvl) ^ 1;
+                if known.insert(sib_key) {
+                    payload.extend_from_slice(&self.levels[lvl][sib_key]);
+                }
+            }
+            for &p in positions {
+                let d = &self.levels[lvl][p >> lvl];
+                let s = &self.levels[lvl][(p >> lvl) ^ 1];
+                let q = node_query(d, s, (p >> lvl) & 1 == 1);
+                tr.push((q.to_vec(), self.levels[lvl + 1][p >> (lvl + 1)]));
+            }
+        }
+    }
+}
+
+/// Exact byte length emitted by [`Tree6::open_compact`] (`CompactBCodec.openCompressed`) for `positions`.
+pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) -> usize {
+    let mut cur: Vec<usize> = positions.to_vec();
+    cur.sort_unstable();
+    cur.dedup();
+    let unique_leaves = cur.len();
+    let mut sibs = 0usize;
+    let mut parents = Vec::with_capacity(cur.len());
+    for _ in 0..path {
+        parents.clear();
+        let mut last = usize::MAX;
+        for &x in &cur {
+            let p = x >> 1;
+            if p != last {
+                parents.push(p);
+                last = p;
+            }
+        }
+        sibs += 2 * parents.len() - cur.len();
+        std::mem::swap(&mut cur, &mut parents);
+    }
+    unique_leaves * leaf_bytes + 32 * sibs
 }
 
 /// The node query at a path step: `d ‖ s` if the bit is 0, `s ‖ d` if it is 1.

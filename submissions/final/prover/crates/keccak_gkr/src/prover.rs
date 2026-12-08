@@ -205,7 +205,7 @@ struct Layer<'a> {
 /// A row of a table in the power basis: two words per position, laid out by word.
 const ROW: usize = 2 * BITS;
 
-impl Layer<'_> {
+impl<'a> Layer<'a> {
     /// The blocks a segment's tasks walk: those written, then the padding block once, standing
     /// for every block after them.
     fn held(&self) -> usize {
@@ -214,7 +214,7 @@ impl Layer<'_> {
     }
 
     /// Task `held * segment + g`, as `(segment, g, block)`.
-    fn block<'a>(&'a self, task: usize, layers: &'a mut LayerScratch) -> (usize, usize, &'a [u64]) {
+    fn block<'b>(&'b self, task: usize, layers: &'b mut LayerScratch) -> (usize, usize, &'b [u64]) {
         let (segment, g) = (task / self.held(), task % self.held());
         (segment, g, self.witness.layer_in(self.rounds[segment], g, layers))
     }
@@ -255,7 +255,7 @@ impl Layer<'_> {
             all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni") => {
                 self.pack_products_gfni(claim)
             }
-            _ => { self.pack_products_buckets(claim) }
+            _ => self.pack_products_buckets(claim),
         }
     }
 
@@ -371,9 +371,17 @@ impl Layer<'_> {
             .map(|&e| field.to_poly(e))
             .collect();
         let (nb, written) = (self.witness.shape.n_blocks(), self.witness.written());
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+        let skip_weights = SkipBlock::prep_weights(weights);
         let mixed = parallel::map_reduce_with_state(
             self.rounds.len() * written,
-            || (SkipBlock::new(weights), LayerScratch::default()),
+            || {
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+                let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
+                let sb = SkipBlock::new(weights);
+                (sb, LayerScratch::default())
+            },
             || vec![[0u64; 5]; MIXED],
             |(skip, layers), total, task| {
                 let (segment, g) = (task / written, task % written);
@@ -741,11 +749,8 @@ pub fn prove_layer(
     let shape = witness.shape;
     let layer = Layer {
         witness,
-        rounds: (0..shape.segments())
-            .map(|segment| shape.round(segment, step))
-            .collect(),
+        rounds: (0..shape.segments()).map(|segment| shape.round(segment, step)).collect(),
     };
-
     let per_pack = tracing::info_span!("Product").in_scope(|| layer.pack_products(claim));
     let pack_weights = eq_table(&claim.point[..SKIP + 1]);
     let product: [F128; PRODUCT_BITS] =

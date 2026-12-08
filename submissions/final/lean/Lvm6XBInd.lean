@@ -25,12 +25,11 @@ open Lvm6.X
 
 /-! ## The ladder -/
 
-/-- **Shape B's level 0** of the ladder `ladB` (fold 5 at height 22, next `κ' = 14`). -/
-noncomputable def midB0 : MidLv E2 WtE (2 ^ 23) 5 (2 ^ 21) 4 :=
-  midAt P17B Params17B.levels 0 rowsOK4_P17B.h0
+/-- **Shape B's level 0** of the ladder `ladB`. -/
+noncomputable def midB0 : MidLv E2 WtE (2 ^ 23) 5 (2 ^ 22) 4 := Lvm6.midB0L
 
-/-- **`ladB` is `P17H`'s ladder below level 0.** -/
-theorem ladB_eq : Lvm6.ladB = .mid midB0 (.mid midG1 (.mid midG2 (.fin finG))) := rfl
+/-- **`ladB` in terms of `midB0`, `midB1`, `midB2`, `finB`.** -/
+theorem ladB_eq : Lvm6.ladB = .mid midB0 (.mid Lvm6.midB1 (.mid Lvm6.midB2 (.fin Lvm6.finB))) := rfl
 
 theorem midB0_word : midB0.word = wordE true 0 (0 + 5) 23 := rfl
 
@@ -104,9 +103,9 @@ theorem glueDB0 (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s : St) (hM 
   have hk1 : kapD 1 = 14 := rfl
   have hk0 : kapD 0 = 18 := rfl
   have hc0 : XGB.colBD 0 = 1493172224 := rfl
-  have hc1 : XGB.colBD 1 = 538972224 := rfl
+  have hc1 : XGB.colBD 1 = 1048580160 := rfl
   have hs0 : XGB.strD 0 = 8388608 := by norm_num [XGB.strD, XGB.ht6]
-  have hs1 : XGB.strD 1 = 2097152 := by norm_num [XGB.strD, XGB.ht6]
+  have hs1 : XGB.strD 1 = 4194304 := by norm_num [XGB.strD, XGB.ht6]
   rw [hk1, hc0, hc1, hs0, hs1] at *
   have hsz' : 1493172224 + 2 * 8388608 ≤ s.M.size := by omega
   obtain ⟨a1, a2, a3, a4⟩ := glueIR_cols I s hM (κ' := kapD 1) (ℓ' := 4) (ℓ := 5)
@@ -124,7 +123,7 @@ theorem glueDB0 (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s : St) (hM 
 /-- **Level 0 starts from `midB0`'s candidate.** -/
 theorem rep_start_0B {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 14 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dB 0) (candC (kapD 0) Tc hi) (midB0.L.cand hi U) :=
-  rep_cand (ko := 17) (ℓ := 5) (h := 23) (κ' := 14) (ℓ' := 4) (h' := 21) (kq := 8) (t := 43) (c := 5)
+  rep_cand (ko := 17) (ℓ := 5) (h := 23) (κ' := 14) (ℓ' := 4) (h' := 22) (kq := 8) (t := 43) (c := 5)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
@@ -278,15 +277,16 @@ padded rows), levels 1–3's words at `wB6 i`, the challenge pairs (five at leve
 scalars. -/
 structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs0 : List (Rnd E2)) (o0 : TailOut E2 midB0.L.ko midB0.L.t (2 ^ 23)) (rs1 : List (Rnd E2))
-    (o1 : TailOut E2 midG1.L.ko midG1.L.t (2 ^ 21)) (rs2 : List (Rnd E2)) (o2 : TailOut E2 midG2.L.ko midG2.L.t (2 ^ 20))
+    (o1 : TailOut E2 Lvm6.midB1.L.ko Lvm6.midB1.L.t (2 ^ 22)) (rs2 : List (Rnd E2))
+    (o2 : TailOut E2 Lvm6.midB2.L.ko Lvm6.midB2.L.t (2 ^ 21))
     (rs3 : List (Rnd E2)) (sc : List E2) : Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
     (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
     wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
     ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0
-  w1 : HoldsW M (XGB.wB6 1) 21 (0 + 4) (midG1.word (cs.take (midG1.i + 1)))
-  w2 : HoldsW M (XGB.wB6 2) 20 (0 + 4) (midG2.word (cs.take (midG2.i + 1)))
-  w3 : HoldsW M (XGB.wB6 3) 19 (0 + 4) (finG.word (cs.take (finG.i + 1)))
+  w1 : HoldsW M (XGB.wB6 1) 22 (0 + 4) (Lvm6.midB1.word (cs.take (Lvm6.midB1.i + 1)))
+  w2 : HoldsW M (XGB.wB6 2) 21 (0 + 4) (Lvm6.midB2.word (cs.take (Lvm6.midB2.i + 1)))
+  w3 : HoldsW M (XGB.wB6 3) 20 (0 + 4) (Lvm6.finB.word (cs.take (Lvm6.finB.i + 1)))
   ch0 : XGB.ChOK M (F.ch 0) 5 rs0
   ch1 : XGB.ChOK M (F.ch 1) 4 rs1
   ch2 : XGB.ChOK M (F.ch 2) 4 rs2
@@ -300,16 +300,16 @@ structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Pro
 def MachB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
     (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
   ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-    RunMid midB0 l rs0 o0 l1 → RunMid midG1 l1 rs1 o1 l2 → RunMid midG2 l2 rs2 o2 l3 →
-    RunFin finG l3 rs3 sc →
-    XGB.FinIn I 3 (Lv 3) b (XGB.lvRun I Lv s₀ 0) finG (2 * 2 ^ 4) cs rs3 sc ∧
-    XGB.GlueIn I 2 (Lv 2) (Lv 3) s₀ b b (XGB.lvRun I Lv s₀ 1) midG2 finG.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs2 o2 ∧
-    XGB.GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (XGB.lvRun I Lv s₀ 2) midG1 midG2.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
-    XGB.GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (XGB.lvRun I Lv s₀ 3) midB0 midG1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
+    RunMid midB0 l rs0 o0 l1 → RunMid Lvm6.midB1 l1 rs1 o1 l2 → RunMid Lvm6.midB2 l2 rs2 o2 l3 →
+    RunFin Lvm6.finB l3 rs3 sc →
+    XGB.FinIn I 3 (Lv 3) b (XGB.lvRun I Lv s₀ 0) Lvm6.finB (2 * 2 ^ 4) cs rs3 sc ∧
+    XGB.GlueIn I 2 (Lv 2) (Lv 3) s₀ b b (XGB.lvRun I Lv s₀ 1) Lvm6.midB2 Lvm6.finB.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs2 o2 ∧
+    XGB.GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (XGB.lvRun I Lv s₀ 2) Lvm6.midB1 Lvm6.midB2.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
+    XGB.GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (XGB.lvRun I Lv s₀ 3) midB0 Lvm6.midB1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
 
 /-- **The four levels chained at shape B** (the ladder `ladB`): from the opening's facts for a claim multiaffine in
 its 23 variables and the machine's inputs, after level 0 the first `n₀` columns represent a level-0 tuple of degree
-`≤ 2^18 + 4` agreeing with commitment 0's word on `1,060,190` columns and satisfying the claim. -/
+`≤ 2^18 + 4` agreeing with commitment 0's word on `1,507,524` columns and satisfying the claim. -/
 theorem chainDB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
     (hma : cl.Multiaffine 23) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
     (hs : OpenSem WtE chalE2 Lvm6.ladB (w₀B cl) cl.2 (1507529 - 5) cs l) (hM : MachB I Lv n₀ b s₀ cs l) :
@@ -332,14 +332,14 @@ theorem chainDB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St
   have hw2 := k1.hglue _ hw1 rs1 o1
   have hw3 := k2.hglue _ hw2 rs2 o2
   have g0 : Agree s₀ (XGB.lvRun I Lv s₀ 0) b := fun _ _ _ ↦ rfl
-  obtain ⟨U3, hU3, hA3', hW3, hR3, hI3, hO3, hF3⟩ := XGB.fin_step I 3 (Lv 3) (XGB.lvRun I Lv s₀ 0) finG k3
+  obtain ⟨U3, hU3, hA3', hW3, hR3, hI3, hO3, hF3⟩ := XGB.fin_step I 3 (Lv 3) (XGB.lvRun I Lv s₀ 0) Lvm6.finB k3
     (fun _ ↦ rfl) (by show 1 ≤ 2 ^ 6 - 1 + 4; norm_num) _ _ cs hw3 rs3 sc hG3 hA3 hC3 m3
   have g1 : Agree s₀ (XGB.lvRun I Lv s₀ 1) b := g0.step hF3
-  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := XGB.mid_step I 2 (Lv 2) (XGB.lvRun I Lv s₀ 1) midG2 _ k2
+  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := XGB.mid_step I 2 (Lv 2) (XGB.lvRun I Lv s₀ 1) Lvm6.midB2 _ k2
     (fun _ ↦ rfl) (by show 1 ≤ 2 ^ (9 + 1) - 1 + 4; norm_num) _ _ cs hw2 rs2 o2 hG2 htf2 U3 hU3 hA3' hW3
     (m2 U3 hR3 g1 hI3)
   have g2 : Agree s₀ (XGB.lvRun I Lv s₀ 2) b := g1.step hF2
-  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := XGB.mid_step I 1 (Lv 1) (XGB.lvRun I Lv s₀ 2) midG1 _ k1
+  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := XGB.mid_step I 1 (Lv 1) (XGB.lvRun I Lv s₀ 2) Lvm6.midB1 _ k1
     (fun _ ↦ rfl) (by show 1 ≤ 2 ^ (13 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2
     (m1 U2 hR2 g2 hI2)
   have g3 : Agree s₀ (XGB.lvRun I Lv s₀ 3) b := g2.step hF1
@@ -355,22 +355,22 @@ theorem chainDB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St
 theorem mach_ofB (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s₀ : St) (hM : Inv s₀.M)
     (hsz : 2 ^ 31 ≤ s₀.M.size) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
     (hH : ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-      RunMid midB0 l rs0 o0 l1 → RunMid midG1 l1 rs1 o1 l2 → RunMid midG2 l2 rs2 o2 l3 →
-      RunFin finG l3 rs3 sc → FrontHeapB F s₀.M cs rs0 o0 rs1 o1 rs2 o2 rs3 sc) :
+      RunMid midB0 l rs0 o0 l1 → RunMid Lvm6.midB1 l1 rs1 o1 l2 → RunMid Lvm6.midB2 l2 rs2 o2 l3 →
+      RunFin Lvm6.finB l3 rs3 sc → FrontHeapB F s₀.M cs rs0 o0 rs1 o1 rs2 o2 rs3 sc) :
     MachB I (LvB F) 32 XGB.bDep s₀ cs l := by
   intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   have H := hH rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   have hw0 : XGB.wB6 0 = 134217728 := rfl
   have hreg : regs = 256 := rfl
-  have hb18 : XGB.bDep = 452984832 := rfl
+  have hb18 : XGB.bDep = 704643072 := rfl
   have e30 : (2 : ℕ) ^ 31 = 2147483648 := by norm_num
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
   have hS : ∀ j, 2 ^ 31 ≤ (XGB.lvRun I (LvB F) s₀ j).M.size := fun j ↦ by rw [XGB.lvRun_size]; exact hsz
   refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, n15, n16⟩ := XGB.num (i := 3) (by norm_num) (by norm_num)
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, l12⟩ := XGB.layoutD (i := 3) (by norm_num)
-    have hc3 : XGB.colBD 3 = 704131264 := rfl
-    have hs3 : XGB.strD 3 = 524288 := by norm_num [XGB.strD, XGB.ht6]
+    have hc3 : XGB.colBD 3 = 1513107648 := rfl
+    have hs3 : XGB.strD 3 = 1048576 := by norm_num [XGB.strD, XGB.ht6]
     obtain ⟨hs1, hs2⟩ := hF.2.2
     obtain ⟨a1, a2, a3, a4⟩ := startIR_cols I s₀ hM (κ := 6) (ℓ := 4) (sA := F.s) (colB := XGB.colBD 3)
       (str := XGB.strD 3) (by omega) hs1 (by norm_num [hs3]) (by omega) (by omega) (by omega) (Or.inr (by omega))

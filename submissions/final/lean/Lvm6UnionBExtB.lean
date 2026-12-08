@@ -70,9 +70,9 @@ theorem lenB (hFB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B
         try simp only [Option.some.injEq, Prod.mk.injEq] at hx'
         obtain ⟨-, rfl⟩ := hx'
         rw [List.length_drop, Array.length_toList] at hB
-        have hp : piLenOfB P17B = 125944 := piLen_P17B
+        have hp : piLenOfB P17B = 135896 := piLen_P17B
         have hsz : π.size = π.data.size := rfl
-        show π.size = 125944
+        show π.size = 135896
         unfold piLenOfB at hp
         have h1 : V.hdrLen (toV P17) = 824 := rfl
         have h2 : hdrLen P17B = 824 := rfl
