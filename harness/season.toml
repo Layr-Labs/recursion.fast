@@ -12,8 +12,9 @@ name = "season-1-recursion-r7a"
                   # bytes. No parameter: the score has no size scale (the size caps are in [caps]);
                   # no verifier time is scored
 
-[certificate]     # the certificate job's Lean steps, on the evaluation VM; a breach is the
-                  # entry's REJECT, except the kernel's, which leaves the certificate unchecked
+[certificate]     # the certificate job's Lean steps, on the evaluation VM (on Yukon the secure
+                  # machine, AGENTS.md §6); a breach is the entry's REJECT, except the kernel's,
+                  # which leaves the certificate unchecked
 build_s = 1200    # the entry's `lake build` of the challenge and Solution's import closure
 kernel_s = 600    # the comparator: the exports and the Lean kernel's replay
 gate_s = 120      # the gate

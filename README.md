@@ -147,7 +147,7 @@ executed. The score payload's `commit` remains the caller commit; `harness_commi
 record the separate harness and entry provenance. `test-pr-workflow.yml` runs the adapter tests
 (`tests/yukon`) and both tracks for ordinary same-repository pull requests.
 
-Official jobs use group `recursion-amd-zen4-r7a` (29), pool label `recursion-amd-zen4-r7a` (4x `r7a.2xlarge`):
+Official jobs use group `recursion-amd-zen4-r7a` (29), pool label `recursion-amd-zen4-r7a` (3x `r7a.2xlarge` paired 1:1 with `r7a.4xlarge` secure machines):
 Ubuntu 24.04, AMD EPYC 9R14, eight physical cores with one thread per core, 64 GiB RAM.
 The administrator installs read-only Lean 4.36.0 and Rust 1.99.0 binaries in
 `/opt/recursion/lean-4.36.0/bin` (or `/opt/recursion/toolchains/lean/bin`) and `/opt/recursion/toolchains/rust/bin`, plus
@@ -160,6 +160,72 @@ cache is reused. The executor checks the baseline hardware before setup and scor
 The workload, proof checks, caps and scoring are unchanged from the rules in `AGENTS.md`. The old
 calibration reference is diagnostic only. Scores require a new baseline on this
 runner and must not be compared directly to earlier Blacksmith measurements.
+
+### The secure machine
+
+The untimed work, the certificate job (the entry's Lean build within `build_s`, the kernels, the
+gate and the badge build) and the secure run's requests and their oracle service, runs on a second
+machine, the secure machine (`AGENTS.md` §5, §6), so that nothing the timed run leaves on the
+runner, where its requests hold the oracle's key, reaches them, and so that the Lean build has a
+larger machine. The secure run's service there is the runner's build of `rf-oracle`, copied there
+and started replay-only (`--replay`): it is loaded over SSH with the oracle's key, the public key
+and the timed run's signatures, and has no signing seed, which never leaves the runner's service.
+The runner drives it over SSH; it is not a GitHub runner. The administrator provisions:
+
+1. **The secure machine**: a separate instance, dedicated to this runner (which runs one job at a
+   time) and running nothing else (each job's first step there stops every `rf-*` unit of `rf`'s
+   user manager, what a cut-off session left running, and removes the working directories). Its
+   CPU is the runner's: AMD EPYC 9R14 (Zen 4) with the same `/proc/cpuinfo` vendor, family, model
+   and flags (the same instance family, `r7a`), one thread per core; at least the runner's 8 cores
+   and 64 GiB, recommended `r7a.4xlarge` (16 cores, 128 GiB): secure requests start with 8 CPUs as
+   their affinity and have the same memory caps (`AGENTS.md` §6 has what still shows the larger
+   machine), the rest is for the certificate job. Do not go larger before measuring: the entry's
+   Lean build uses every core within the same 12 GiB cap, and its memory grows with the core
+   count. Its image is the runner's: Ubuntu 24.04 with the same kernel, KSM off,
+   the same transparent-huge-page settings, the same read-only toolchains (`/opt/recursion`: Lean
+   4.36.0, Rust 1.99.0; GCC 13.3, binutils 2.42, static glibc 2.39, GMP development files, which
+   each job checks there as `.yukon/ci-setup.sh` does here), Python 3.11+, git, GNU tar,
+   util-linux (`choom`, `prlimit`), bubblewrap with unprivileged user namespaces allowed, systemd
+   (`systemd-run`, `systemctl`, `loginctl`) with delegated memory scopes, and its own
+   `/etc/machine-id` (regenerate it if the disk was cloned from the runner's: the check refuses a
+   machine with the runner's boot or machine id; whether the two share a physical host is the
+   provider's). An unprivileged user (say `rf`) that lingers (`loginctl enable-linger rf`, which
+   the check requires): its systemd user manager then runs without a login, so
+   `systemd-run --user --scope` works in an SSH session, and logind keeps its files between
+   sessions. **Disk**: at least 50 GiB free in `rf`'s home for each job's directory
+   (`~/rf-cert.*`: the checkout, its package tree with Mathlib's cache, the organiser and entry
+   builds, the proof checkers), and `/dev/shm` a tmpfs, not `noexec`, with room for twice the
+   setup (8 GiB) beside the prover's 8 GiB; both are removed after each job.
+2. **Its SSH server**: key authentication for `rf` (no forwarding is used: `DisableForwarding`
+   may be set); `rf`'s login shell is a POSIX shell (`/bin/sh` or bash: the runner's commands use
+   `$(…)`, `&&`, `2>/dev/null` and globs) and prints nothing for a non-interactive command. In
+   `~rf/.ssh/authorized_keys`: `from="<runner address>",restrict ssh-ed25519 AAAA… recursion-secure`.
+3. **The network**: the runner reaches the secure machine's SSH port 22, and nothing else reaches
+   it. The secure machine reaches out, as the runner does for its own setup, to Mathlib's cache
+   (`lake exe cache get`), GitHub (the proof checkers' sources, `harness/ci/build-kernels.sh`) and
+   crates.io (the service's build in `.yukon/setup.sh`).
+4. **On the runner**, the OpenSSH client (`ssh`) and a root-owned directory
+   `/etc/recursion/secure-machine/` (mode 0755) with: `destination` (0644), one line
+   `rf@<secure machine address>`; `key` (the private key of the pair above, owned by the runner's
+   user, mode 0400); `known_hosts` (0644), the secure machine's host key as
+   `<secure machine address> ssh-ed25519 AAAA…`, checked out of band. While the directory exists
+   every evaluation on the runner uses the secure machine and is an ERROR if it cannot; without
+   it, official jobs fail before setup (local runs keep their work on one machine, recorded as
+   `machine.secure_machine: null`). The secure machine's address is no secret: a failure's
+   message, ssh's included, can name it in the job's log and result.
+5. **Check the pair** from a trusted checkout on the runner, as the runner's user, only while the
+   runner runs no job (the check removes the secure machine's working directories):
+   `RF_RUNNER_LABELS=recursion-amd-zen4-r7a python3 -I .yukon/benchmark.py machine`. It prints the
+   runner's record and `Secure machine: {…}` after connecting with that key and host key, copying
+   the harness there, trying a sandbox there, and comparing the two machines
+   (CPU and flags, image, cores and memory, boot and machine ids, `rf`'s linger); any failure
+   names its cause. It does not try the secure machine's toolchains, disk or network: a smoke run
+   (`bash .yukon/run.sh final --smoke`, after `.yukon/setup.sh`, in the environment
+   `.yukon/ci-setup.sh` gives) runs a whole certificate job and secure run there. The check (the
+   CPU flags must be equal, not a superset) and then that smoke run, of the bundled 819-module
+   `final` entry, are the acceptance test of the chosen size. Keep the two machines on the same
+   kernel release (it is compared): hold unattended kernel upgrades on both, and upgrade and
+   reboot them together, else every official job is an ERROR until they match.
 
 ## Assurance
 

@@ -46,7 +46,14 @@
 17. the control line `key` prints exactly `key <hex k>` and leaves the mode as it is: the `SIGN`s
    after it sign anew (`signatures`, no `replays`); the runner's `Service.key`;
 18. the refusal log: at most 32 refusals are logged, and `replay` resets that count (a refusal after
-   it is logged again) while `stats` keeps the lifetime total.
+   it is logged again) while `stats` keeps the lifetime total;
+19. `export` (the runner's `Service.export`): `export N`, `key <hex k>`, `vk <hex>` and each
+   signature made, in index order; the service is in replay mode after it (a new trace is
+   refused); a replay-only service (`--replay`) loaded with it on stdin serves `VK` and `QUERY`
+   with them and re-issues exactly those signatures, byte for byte, in order, refusing any other
+   trace at an index with `MISMATCH`, and reports `signatures` = N; an export with one signature
+   byte changed, or cut short, is refused (exit 1, no socket, no `ready`); `--replay` with test keys
+   or `--data-roots` is a usage error.
 """
 import os
 import random
@@ -232,6 +239,64 @@ def test_key_and_refusal_log(tmp):
           f"({len(svc.refusals(100))} lines); `stats` keeps the lifetime total ({s2['refusals']})")
     c.close()
     svc.stop()
+
+
+def test_export(tmp):
+    """19. with the runner's `Service` (random keys) and a replay-only service."""
+    a = Service(BIN, os.path.join(tmp, "x-signer"), stderr_path=os.path.join(tmp, "x-signer.stderr")).start()
+    traces = [[b"abc", bytes(200)], [], [pattern(n) for n in (0, 103, 104, 300)]]
+    c = Client(a.socket_path)
+    first = [c.call(OP_SIGN, t) for t in traces]
+    q = b"export query"
+    ans = c.query([q])
+    k = a.key()
+    n, export = a.export()
+    lines = export.decode().splitlines()
+    check(n == 3 and lines[:3] == ["export 3", f"key {k}", f"vk {a.vk.hex()}"] and len(lines) == 6
+          and [l.split(" ")[1] for l in lines[3:]] == [r[2][32 * len(t):].hex() for r, t in zip(first, traces)],
+          "19. export: `export 3`, `key <k>`, `vk <vk>` and the three signatures made, in index order")
+    st, _, _ = c.call(OP_SIGN, [b"after export"])
+    check(st == 4 and a.stats()["signatures"] == 3, f"19. after `export` the service signs nothing new (status {st})")
+    d = os.path.join(tmp, "x-replay")
+    os.makedirs(d)
+    b = subprocess.Popen([BIN, "--socket", "oracle.sock", "--replay"], cwd=d, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE)
+    b.stdin.write(export)
+    b.stdin.flush()
+    out = [b.stdout.readline().decode().rstrip("\n") for _ in range(4)]
+    c2 = Client(os.path.join(d, "oracle.sock"))
+    check(out[0] == f"vk {a.vk.hex()}" and out[3] == "ready" and c2.vk() == a.vk and c2.query([q]) == ans,
+          f"19. the replay-only service loads it: the same vk, QUERY answers with the same k ({out[0][:12]})")
+    check([c2.call(OP_SIGN, t) for t in traces] == first,
+          "19. replay-only: SIGN of the three traces in order returns the signing service's responses, byte for byte")
+    st, _, msg = c2.call(OP_SIGN, traces[0])
+    check(st == 4 and b"index 3" in msg and b"no trace" in msg, f"19. replay-only: index 3, never signed, is refused "
+          f"(status {st}): it signs nothing new")
+    replay(b)
+    st, _, msg = Client(os.path.join(d, "oracle.sock")).call(OP_SIGN, [b"another"])
+    b.stdin.write(b"stats\n")
+    b.stdin.flush()
+    stats = dict(kv.split("=") for kv in b.stdout.readline().decode().split()[1:])
+    check(st == 4 and b"index 0" in msg and b"differs" in msg
+          and (stats["signatures"], stats["replays"], stats["mismatches"]) == ("3", "3", "2"),
+          f"19. after `replay` another trace at index 0 is refused; signatures = the 3 loaded: {stats}")
+    code, _ = stop(b)
+    check(code == 0, f"19. the replay-only service exits 0 at end of file ({code})")
+    flipped = export[:-3] + (b"0" if export[-3:-2] != b"0" else b"1") + export[-2:]
+    for what, bad in (("a signature byte changed", flipped), ("cut short", export[:-100])):
+        e = os.path.join(tmp, f"x-bad-{len(bad)}")
+        os.makedirs(e)
+        r = subprocess.run([BIN, "--socket", "oracle.sock", "--replay"], cwd=e, input=bad, capture_output=True,
+                           timeout=60)
+        check(r.returncode == 1 and b"ready" not in r.stdout and not os.path.exists(os.path.join(e, "oracle.sock")),
+              f"19. an export {what} is refused (exit {r.returncode})")
+    for args in (["--socket", "y.sock", "--replay", "--insecure-test-keys", PRF_KEY.hex(), SEED.hex()],
+                 ["--data-roots", "--replay", os.path.join(tmp, "none")]):
+        r = subprocess.run([BIN, *args], cwd=tmp, input=export, capture_output=True, timeout=60)
+        check(r.returncode == 2, f"19. `--replay` with {args[3] if args[0] == '--socket' else '--data-roots'}: "
+              f"a usage error (exit {r.returncode})")
+    c.close()
+    a.stop()
 
 
 def raw_conn(path):
@@ -720,6 +785,7 @@ def main():
     # 10.-16. hardening
     test_hardening(tmp)
     test_key_and_refusal_log(tmp)
+    test_export(tmp)
 
     print(f"\n{len(FAILS)} failure(s)")
     return 1 if FAILS else 0

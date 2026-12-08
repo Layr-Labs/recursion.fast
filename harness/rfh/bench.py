@@ -272,9 +272,10 @@ def build_scrub(out_dir):
 
 class Bench:
     def __init__(self, p: Params, run, badge_dir, service_bin, bench_bin, work, calib_bin=None, log=print,
-                 scrub_bin=None):
+                 scrub_bin=None, remote=None):
         self.p, self.run, self.service_bin, self.bench_bin = p, run, service_bin, bench_bin
         self.work, self.log, self.calib_bin, self.scrub_bin = work, log, calib_bin, scrub_bin
+        self.remote = remote                 # the secure run's machine (`rfh.remote.Secure`), or None: this one
         self.phase = "prover"                # the reject stage of a Fail without one (`Fail.stage`)
         self.store = os.path.join(work, "store")
         os.makedirs(self.store, exist_ok=True)
@@ -376,6 +377,9 @@ class Bench:
     def stop(self, svc, rec):
         rec["service_refusals"] = svc.refusals()
         rec["service_mismatches"] = svc.mismatches()[:8]
+        sec = getattr(svc, "secure", None)              # the secure run's, on the secure machine (`secure`)
+        if sec is not None:
+            rec["secure_service_refusals"], rec["secure_service_mismatches"] = sec.refusals(), sec.mismatches()[:8]
         try:
             rec["service_stats"] = svc.stop()
         except ServiceError as e:
@@ -383,6 +387,8 @@ class Bench:
 
     def alive(self, svc):
         if svc.proc is None or svc.proc.poll() is not None:
+            if getattr(svc, "remote", False):         # the secure machine's, or the link to it (`rfh.remote`)
+                raise RuntimeError("the secure machine's replay service ended during the secure run")
             raise Fail("the service died during the run (a restart is a new key; the run is aborted)")
 
     # -- storage and checks ----------------------------------------------------------------------
@@ -605,8 +611,10 @@ class Bench:
         is a private tmpfs of its own (`request` with no host directory), which holds `vk.hex` when
         the prover starts and is gone with the request: no file, inode number or free-space count of
         it reaches a later request. The service's socket appears in the request's `/run/rf` only at
-        `go`. `tag` (`timed{i}`, `secure{i}`) names the request in the runner's log, its
-        `Fail` messages and the records, never in the sandbox: the socket directory, whose path
+        `go`. With `svc` on the secure machine (`svc.remote`, its `rfh.remote.Secure`,
+        `Secure.replay`) the request runs so there, with no scrub on this one; its charge and its
+        output's checks stay here. `tag` (`timed{i}`, `secure{i}`) names the request in the runner's log, its `Fail`
+        messages and the records, never in the sandbox: the socket directory, whose path
         `/proc/self/mountinfo` shows, has 16 random hex characters from the CSPRNG for a name, and is
         removed after the request. Every request stages the same number of unnamed inodes on its
         /work, `STAGED`'s five, an input's placeholder (never linked, of the input's fixed size where
@@ -616,8 +624,10 @@ class Bench:
         # the request's own socket directory, on the service socket's filesystem (a hard link cannot
         # cross filesystems), runner-owned and empty until `go` (`request`, `sock_at_go`)
         sock = os.path.join(os.path.dirname(svc.sock_dir), "requests", secrets.token_hex(8))
-        fresh_dir(sock)
-        scrub_s = self.scrub(batches)
+        remote = getattr(svc, "remote", None)
+        if remote is None:                  # on the secure machine, its own there (`Secure.request`)
+            fresh_dir(sock)
+        scrub_s = None if remote else self.scrub(batches)
         dl = self.deadline[0] if self.deadline else None       # after the runner's own work (off the clock)
         pads = [bytes(n) for name, n in STAGED.items() if name not in inputs]
         # the clock to the checkpoint (`tick`) at the prover's spawn, `ready`, the timed part's start
@@ -634,9 +644,10 @@ class Bench:
             caps = self.p.ready_s + self.p.step_s - spent_s
             bound = max(0.0, caps if left is None else min(caps, left - spent_s)) + REQUEST_GRACE_S
             self.tick(running, bound_s=bound if running else None, spent_s=spent_s)
-        r = request(self.run, kind, None, sock, inputs, self.p.step_s, self.p.file_cap, deadline=dl,
-                    ready_s=self.p.ready_s, work_cap=self.p.work_cap, sock_at_go=svc.socket_path,
-                    preset={"vk.hex": (svc.vk.hex() + "\n").encode()}, pads=pads, clock=clock)
+        req = remote.request if remote else request
+        r = req(self.run, kind, None, sock, inputs, self.p.step_s, self.p.file_cap, deadline=dl,
+                ready_s=self.p.ready_s, work_cap=self.p.work_cap, sock_at_go=svc.socket_path,
+                preset={"vk.hex": (svc.vk.hex() + "\n").encode()}, pads=pads, clock=clock)
         r.scrub_s = scrub_s
         self.charge((r.startup_s or 0.0) + (r.seconds or 0.0))      # the entry's time: start-up and the timed part
         self.tick(False)
@@ -774,7 +785,7 @@ class Bench:
         rec["calibration"] = self.calibration()
         return rec
 
-    def fresh_copy(self, rec, what):
+    def fresh_copy(self, rec, what, made=None):
         """A fresh copy of the prover binary and the setup on the runner's tmpfs for one request
         (`Run.publish`, the previous copy removed first), recorded in `rec["copies"]`. No two
         requests share a copy: a tmpfs file keeps state a request holding it read-only can set and
@@ -782,8 +793,9 @@ class Bench:
         carry work or `k` from one request into the next request's untimed start-up. The copy is
         made inside the stream but off the entry's clock: it is the runner's overhead
         (`runner_overhead_s`, counted against `runner_budget_s`), with no bound of its own though its
-        size is the entry's (up to `setup_cap`; AGENTS.md §9 has the overhead measured)."""
-        n, dt = self.run.publish()
+        size is the entry's (up to `setup_cap`; AGENTS.md §9 has the overhead measured). `made`: the
+        (bytes, seconds) of a copy the secure machine made for its request (`rfh.remote`)."""
+        n, dt = made or self.run.publish()
         rec.setdefault("copies", []).append({"for": what, "bytes": n, "seconds": dt})
 
     def timed(self, svc, rec, data, stmts, key):
@@ -820,10 +832,21 @@ class Bench:
         timed run's signatures. Each output must be byte-identical to the timed run's output of
         that step, compared before the next step starts, else the entry's REJECT naming the step and
         the first differing byte. Then the replay audit (`audit_replays`). Calibration samples are
-        taken before its steps 1, 1 + `calib_every`, … and a closing one."""
-        p, steps = self.p, rec["steps"]
+        taken before its steps 1, 1 + `calib_every`, … and a closing one. With a secure machine
+        (`remote`, AGENTS.md §6) the service enters replay mode by its `export`, which loads a
+        replay-only service there (`Secure.replay`), and every request runs there against it, its
+        copy made there and no scrub (no timed request ran there); its `drop`s and the audit are of
+        that service, whose counters the record keeps (`secure_service_stats`) before it stops, and
+        its refusals with the stream service's (`stop`, a failed run too); the delay and the
+        comparison stay here."""
+        p, steps, remote = self.p, rec["steps"], getattr(self, "remote", None)
         try:
-            svc.replay()
+            if remote is None:
+                svc.replay()
+            else:
+                svc.secure = remote.replay(svc, p.mem_service, max(1, math.ceil(p.step_s)),
+                                           os.path.join(self.work, "svc", "secure.stderr"))
+                svc = svc.secure
         except ServiceError as e:
             raise Fail(f"secure run: the service did not enter replay mode ({e})", stage="secure-run")
         for i in range(1, p.M + 1):
@@ -831,11 +854,14 @@ class Bench:
                 self.sample(f"secure run, step {i}")
             if self.left() <= 0:
                 raise Fail(f"secure run, step {i}: {self.deadline[1]}", stage="stream-cap")
-            self.fresh_copy(rec, f"secure run, step {i}")
+            if remote is None:
+                self.fresh_copy(rec, f"secure run, step {i}")
             delay = secrets.randbelow(int(SECURE_DELAY_S * 1e6)) / 1e6
             time.sleep(delay)
             kind, ins = self.inputs(i, data, stmts, self.stored(steps[i - 2]) if i > 1 else None)
             r = self.one(svc, f"secure{i}", kind, ins, batches=p.scrub_batches)
+            if remote is not None:
+                self.fresh_copy(rec, f"secure run, step {i}", r.copy)
             ref = self.stored(steps[i - 1])
             if r.proof != ref:
                 rel = self.keep(f"stream/secure-step{i}.bin", r.proof)
@@ -849,6 +875,8 @@ class Bench:
                                       "scrub_s": getattr(r, "scrub_s", None), "delay_s": delay}
             self.log(f"[secure run] step {i}: P={r.seconds:.4f} s (identical output)")
         self.audit_replays(svc)
+        if remote is not None:
+            rec["secure_service_stats"] = svc.stop()
         if self.left() > 30:              # a closing sample, only with 30 s of the cap to spare
             self.sample("closing")
 
@@ -1129,10 +1157,16 @@ def check_record(p: Params, stream):
     if not (final["signed_proof"] and final["pi_bytes"] <= p.final_pi_cap and final["V_ns"] <= p.v_cap_ms * 1e6):
         raise MalformedStream(f"the final step (step {p.M}) of a passed run is not accepted within final_pi_cap and v_cap")
     _check_canary_record(stream, steps)
+    # the secure run's replays and mismatches: with a secure machine its replay-only service's (`rfh.remote`),
+    # and none of the stream service's, which serves nothing after its `export`
     stats = stream.get("service_stats")
-    if not isinstance(stats, dict) or any(type(stats.get(k)) is not int for k in ("signatures", "replays", "mismatches")):
+    rep = stream.get("secure_service_stats", stats)
+    if not all(isinstance(s, dict) and all(type(s.get(k)) is int for k in ("signatures", "replays", "mismatches"))
+               for s in (stats, rep)):
         raise MalformedStream("missing or invalid service replay counters")
-    if not 1 <= stats["signatures"] <= 1 << 16 or stats["replays"] != stats["signatures"] or stats["mismatches"] != 0:
+    if (not 1 <= stats["signatures"] <= 1 << 16 or rep["signatures"] != stats["signatures"]
+            or rep["replays"] != stats["signatures"] or rep["mismatches"] != 0
+            or rep is not stats and (stats["replays"], stats["mismatches"]) != (0, 0)):
         raise MalformedStream("service replay counters disagree with a successful replay")
 
 

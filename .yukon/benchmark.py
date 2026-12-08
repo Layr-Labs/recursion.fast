@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "harness"))
 import aggregate
 from rfh.bench import machine
 from rfh.evidence import badge_digest, solution_identity
+from rfh.remote import CONFIG, configured, differs
 from rfh.sandbox import tree_entries
 from evaluate import Reject, entry_caps
 
@@ -62,11 +63,17 @@ def check_runner(record):
             or not 60 * 1024**2 <= record["mem_total_kb"] <= 64 * 1024**2
             or record.get("memcap") != "systemd"):
         raise ValueError(f"Official scoring requires {RUNNER_LABEL} with 8 physical EPYC 9R14 cores, one thread per core, 64 GiB and systemd memory scopes.")
+    secure = record.get("secure_machine")
+    if not isinstance(secure, dict) or differs(record, secure):
+        raise ValueError(f"Official scoring requires the untimed work on a second machine of the same CPU and image, "
+                         f"configured in {CONFIG} (README.md): {secure}")
 
 
 def machine_check(smoke=False):
+    """The secure machine the evaluation uses (AGENTS.md §6), or None: required and checked unless
+    `smoke`, where one is used if provisioned."""
     if smoke:
-        return
+        return configured()
     if platform.system() != "Linux":
         raise ValueError(f"Official scoring requires the Linux runner {RUNNER_LABEL}.")
     record = machine()
@@ -75,7 +82,13 @@ def machine_check(smoke=False):
         "cpu_model", "mem_total_kb", "kernel", "os_id", "os_version",
         "system", "architecture", "nproc", "memcap",
     )}), flush=True)
+    secure = configured()
+    if secure is None:
+        raise ValueError(f"Official scoring requires the secure machine configured in {CONFIG} (README.md).")
+    record["secure_machine"], _ = secure.machine(record)
+    print("Secure machine: " + json.dumps(record["secure_machine"]), flush=True)
     check_runner(record)
+    return secure
 
 
 def preinstalled_check():
@@ -254,7 +267,7 @@ def run(track, smoke, solution=None, solution_sha=None, solution_repository=None
         score_path(track, is_smoke).unlink(missing_ok=True)
     check_evaluation()
     runtime_check(prepared=True)
-    machine_check(smoke)
+    secure = machine_check(smoke)
     entry = ROOT / "submissions" / track
     if solution is None and not entry.is_dir():
         raise ValueError(f"Missing entry directory: {entry}")
@@ -299,11 +312,15 @@ def run(track, smoke, solution=None, solution_sha=None, solution_repository=None
         # The core's `all` mode also benchmarks provisional certificates. Yukon requires a
         # complete certificate first, so use the same cert and bench commands with a gate.
         print("Verify submission: entry caps, source rules, Lean kernel and verifier build", flush=True)
-        completed = subprocess.run(
-            evaluator + ["cert", *options, "--work", str(Path(scratch) / "cert"), "--out", str(cert_path)],
-            cwd=ROOT, env=env, timeout=3000,
-        )
-        if completed.returncode == 1 and cert_path.is_file():
+        if secure is None:
+            returncode = subprocess.run(
+                evaluator + ["cert", *options, "--work", str(Path(scratch) / "cert"), "--out", str(cert_path)],
+                cwd=ROOT, env=env, timeout=3000,
+            ).returncode
+        else:
+            returncode = secure.cert(ROOT, solution or entry, entry, season, identity and identity["repository"],
+                                     Path(scratch) / "cert", cert_path)
+        if returncode == 1 and cert_path.is_file():
             certificate = json.loads(cert_path.read_text())
             check_selection(certificate, season_sha, identity)
             observed_commit = (certificate.get("environment") or {}).get("core_commit")
@@ -314,8 +331,8 @@ def run(track, smoke, solution=None, solution_sha=None, solution_repository=None
                 write_json(score_path(track, smoke), invalid_judgment(reason))
                 print("Certificate rejected. See the score artifact for details.")
                 return
-        if completed.returncode:
-            raise ValueError(f"Certificate validation failed (exit {completed.returncode}); see {cert_path}.")
+        if returncode:
+            raise ValueError(f"Certificate validation failed (exit {returncode}); see {cert_path}.")
         certificate = json.loads(cert_path.read_text())
         check_selection(certificate, season_sha, identity)
         check_certificate(certificate, commit)
@@ -372,7 +389,7 @@ def main():
             machine_check(args.smoke)
         else:
             run(args.track, args.smoke, args.solution, args.solution_sha, args.solution_repository)
-    except (ValueError, Reject, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, RuntimeError, Reject, OSError, subprocess.SubprocessError) as error:
         print(f"Yukon: {error}", file=sys.stderr)
         return 1
     return 0

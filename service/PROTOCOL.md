@@ -4,8 +4,9 @@ This is the interface between a prover and `rf-oracle`, the oracle and signing s
 recursion.fast (the signed random oracle; the rules are in [`AGENTS.md`](../AGENTS.md)). One service process lives for
 one evaluation of the stream: the timed run, which it signs for, and then the secure run, which it serves in replay
 mode (§5); the calibration has its own. It holds a fresh secret PRF key `k` and a fresh signing key pair `(sk, vk)`.
-The signing seed never leaves the process; `k` leaves it only after the runner's `key` or `replay` line (§6), and the
-runner gives it to the timed run's requests at `go`, never to the secure run's.
+The signing seed never leaves the process; `k` leaves it only after the runner's `key`, `replay` or `export` line
+(§6), and the runner gives it to the timed run's requests at `go` and, with a secure machine, to the replay-only
+service the secure run uses there (`--replay`, §5, §6), never to a secure-run request.
 
 ## 1. Transport
 
@@ -187,7 +188,11 @@ kills the prover first.
 
 An evaluation runs the stream against one service process: first the **timed run**, in the normal
 mode described above, to completion; then the **secure run**, in replay mode. The runner switches the
-service to replay mode with the control line `replay` (§6), once, after the timed run.
+service to replay mode with the control line `replay` (§6), once, after the timed run. With a secure
+machine (AGENTS.md §6) the runner sends `export` instead, which switches it to replay mode as well,
+and the secure run is served by a **replay-only** service on that machine (`rf-oracle --replay`,
+§6) loaded with what `export` printed: the same `k`, `vk` and timed-run signatures, and no signing
+seed. A prover sees no difference: everything below holds of either.
 
 - **The key.** Before the timed run the runner reads `k` (the control line `key`, §6) and stages it
   with each timed step's inputs as the file `oracle.key` in `/work` (64 lowercase hex characters,
@@ -211,7 +216,7 @@ in the timed run, so no one-time key signs a second message, and every output th
 reproduces is one a prover produced without `k`, every hash it needed answered by the service.
 
 The service keeps, in memory, the trace digest it signed at each one-time key index (at most `2^16`
-of them, 2.25 MiB), and nothing else of what it was asked. It never writes the queries it evaluates:
+of them, 2.25 MiB; a replay-only service keeps the signature too), and nothing else of what it was asked. It never writes the queries it evaluates:
 nothing in an evaluation checks an extractor against a log of queries, since the extractor's
 correctness is the kernel-checked `Computes`. Apart from the two serving modes there is only the
 leaf hasher of §7, which holds no secret.
@@ -242,6 +247,31 @@ replay ready
 
 The runner sends `replay` once, before the secure run, and reads up to `replay ready`.
 
+With a secure machine the runner writes the line `export` instead. The service waits for in-flight
+requests to finish, enters replay mode as with `replay` (it signs nothing after it; the count of
+logged refusals is not reset), and prints, flushed, `N + 3` lines: the `N` signatures it made, at
+indices `0 … N − 1` in order, each with the trace digest it signed:
+
+```
+export <N: decimal, at most 65536>
+key <k: 64 lowercase hex>
+vk <vk: 64 lowercase hex>
+<digest signed at 0: 64 lowercase hex> <the SIGN response's idx ‖ ots ‖ path at 0: 9,544 lowercase hex>
+…
+```
+
+The runner writes those lines, and nothing else, on the stdin of `rf-oracle --socket PATH
+[--io-timeout SECS] --replay` on the secure machine, the same release binary. A replay-only service
+draws no key and has no signing seed: before it binds its socket it reads them, requires the format
+above exactly (`N` with no sign or leading zero, lowercase hex, every signature's `idx` its index
+and every signature valid under `vk` for its digest), else exits 1 with nothing on stdout; then it
+binds the socket and prints `vk`, `keygen_ms` (the time the import took), `simd` and `ready` as
+above, and serves in replay mode from replay index 0. Its `SIGN` re-issues only the loaded
+signatures, at their indices, for their digests, and refuses everything else with `MISMATCH`, so it
+can sign nothing new. The rest of its stdin is its control pipe as below (`drop`, `stats`; `replay`
+resets its index, as does `export`, which prints its state again); its `signatures` count is the
+number it loaded.
+
 The line `drop` closes every connection still waiting in the listen backlog (connected but never
 accepted, so neither counted nor served: without this it would be served once the request that
 opened it is dead), shuts every open connection down (both directions), which also frees its receive
@@ -263,13 +293,13 @@ Any other line on the pipe is ignored, with a note on stderr.
 
 When the runner closes the pipe, the service waits for in-flight requests, overwrites its keys,
 prints `stats requests=… queries=… query_bytes=… signatures=… refusals=… replays=… mismatches=… live=…`
-(`signatures` made before replay mode, `replays` re-issued in replay mode, `mismatches` the status-4
+(`signatures` made before replay mode, or loaded by a replay-only service, `replays` re-issued in replay mode, `mismatches` the status-4
 refusals, which `refusals` also counts over the lifetime, `live` the open connections), removes the socket and exits
 0. The first 32 refusals since the start, and again the first 32 since each `replay`, are written to its stderr
 (`rf-oracle: refused (status S): MESSAGE`); the runner copies them into the result, so that a prover that fails on a
 cap can see which one. (The count restarts at `replay` so that no secure-run request can tell, by timing whether its
 own refusals are still logged, how many the timed run made.) Keys are never written to disk. The signing seed never
-leaves the process; `k` leaves it only on stdout after `key` or `replay`. The process is non-dumpable (`PR_SET_DUMPABLE = 0`).
+leaves the process; `k` leaves it only on stdout after `key`, `replay` or `export`. The process is non-dumpable (`PR_SET_DUMPABLE = 0`).
 
 ## 7. The leaf hasher (`--data-roots`; the runner's, not for provers)
 

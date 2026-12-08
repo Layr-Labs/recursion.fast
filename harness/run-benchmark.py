@@ -27,7 +27,10 @@ user manager (the sandboxes' memory caps would fall back to prlimit and share th
 the host's /usr) unless `RF_TEST_OVERRIDES=1` is set too (recorded as `machine.badge_host_root`;
 `aggregate.py` makes a result with either record, or `machine.memcap = prlimit`, an organiser ERROR);
 the binary and the setup are copied afresh for every request
-(`rfh.bench.Bench.fresh_copy`, recorded in `stream.copies`); a `c_P` that
+(`rfh.bench.Bench.fresh_copy`, recorded in `stream.copies`); with a secure machine provisioned
+(`rfh.remote`) the secure run's requests and its replay-only service run there, recorded as
+`machine.secure_machine` (its record; null: on this machine), and one that does not pair with this machine
+(`rfh.remote.differs`) is `benchmark: error` (`fingerprint`); a `c_P` that
 drifted beyond the season's `c_P_drift` (AGENTS.md §6) ends the run with `benchmark: error`: the
 machine was not in its calibrated state, the organiser's failure, never a score change. A stream
 record the score cannot be computed from (`rfh.bench.MalformedStream`: a step without one
@@ -57,6 +60,7 @@ from rfh.bench import (Bench, Fail, MalformedStream, Params, build_calib, build_
                        fingerprint_problem, fs_free, machine, printable, score)
 from rfh.evidence import file_sha256, solution_identity  # noqa: E402
 from rfh.prover import Run, build, tree_sha256  # noqa: E402
+from rfh.remote import configured  # noqa: E402
 from rfh.sandbox import copy_tree, memcap_method  # noqa: E402
 
 ALL_PARTS = ["calibrate", "stream"]
@@ -170,6 +174,14 @@ def main():
             raise Drift(f"organiser ERROR: the machine fingerprint is {why}"
                         + (f" ({m['fingerprint_reason']})" if why != "mismatched" else
                            f" (fingerprint {m['fingerprint']}, the season expects {p.fingerprint})"), "fingerprint")
+        # the secure run's own machine (AGENTS.md §6) if one is provisioned: this machine's CPU and
+        # image, at least its size, or an organiser ERROR; an unusable one is a harness error, never a fall-back
+        secure = configured()
+        m["secure_machine"] = None
+        if secure is not None:
+            m["secure_machine"], diff = secure.machine(m)
+            if diff:
+                raise Drift(f"organiser ERROR: the secure machine differs from this one in {diff}", "fingerprint")
         if memcap_method() != "systemd":
             # under the prlimit fallback every sandbox shares the runner's cgroup, so a request can
             # read what an earlier one did to the group's per-CPU run queues (`/proc/self/sched`,
@@ -217,8 +229,11 @@ def main():
                        stage="prover")
         if "stream" in parts and "calibrate" not in parts:
             raise RuntimeError("the stream needs the part `calibrate` in the same job (its samples are interleaved)")
+        if secure is not None and "stream" in parts:
+            save("secure machine")      # a PART_S kill during the shipment is the organiser's (`overhead`)
+            secure.ship(run, os.path.abspath(a.service))   # the binaries and the setup, hashed, before any service exists
         bench = Bench(p, run, badge, os.path.abspath(a.service), os.path.abspath(a.bench), work,
-                      calib_bin=calib_bin, log=log, scrub_bin=scrub_bin)
+                      calib_bin=calib_bin, log=log, scrub_bin=scrub_bin, remote=secure)
         if "calibrate" in parts:
             save("calibration")
             res["calibration"] = bench.calibrate()

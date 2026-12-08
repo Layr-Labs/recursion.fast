@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("yukon_benchmark", ROOT / ".yukon/benchmark.py")
 adapter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adapter)
+from rfh.remote import MORE, SAME, ids
 from rfh.signed import FRAMING_BYTES, Signed
 
 COMMIT = "a" * 40
@@ -32,6 +34,17 @@ EVALUATION_FIELDS = (
 
 def evaluation_input(fields):
     return {"policies": {"scoring": None, "validity": None}, "fields": fields}
+
+
+# another machine of the runner's CPU and image, as `rfh.remote.Secure.machine` records it
+SECURE = SimpleNamespace(machine=lambda here: (dict({k: here.get(k) for k in SAME + MORE}, cpu=ids()["cpu"],
+                                                    boot_id="another boot", machine_id="another", linger="yes"), []))
+
+
+def paired(machine):
+    """`machine` with a secure machine of its own CPU and image (`SECURE`)."""
+    machine["secure_machine"] = SECURE.machine(machine)[0]
+    return machine
 
 
 def fixture(smoke=False):
@@ -63,6 +76,7 @@ def fixture(smoke=False):
                    "calibration": {"c_P": 1.0, "c_P_ok": True,
                                    "c_P_provisional": params.calib_ref_provisional}},
     }
+    paired(raw["machine"])
     cert = {"status": "ok", "kernels": ["lean"], "provisional_reasons": [],
             "kernel_runs": {"lean": {"outcome": "ok", "exit": 0}},
             "season_sha256": season_sha, "badge_sha256": dict(BADGE_DIGEST),
@@ -211,6 +225,30 @@ class ScoreBoundaryTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "ERROR:.*malformed.*trace size"):
                         adapter.make_score(raw, cert, season, COMMIT, "final")
 
+    def test_secure_machine_replay_counters(self):
+        """With a secure machine the secure run's counters are its replay-only service's
+        (`secure_service_stats`): it held and re-issued exactly the stream service's signatures,
+        with no MISMATCH, and the stream service, which serves nothing after its `export`, replayed
+        and refused nothing."""
+        def remote(here=None, there=None):
+            raw, cert, season, _ = fixture()
+            stream, m = raw["stream"], raw["stream"]["service_stats"]["signatures"]
+            stream["service_stats"].update({"replays": 0, **(here or {})})
+            stream["secure_service_stats"] = dict(signatures=m, replays=m, mismatches=0)
+            if there:
+                there(stream["secure_service_stats"], m)
+            return raw, cert, season
+        adapter.make_score(*remote(), COMMIT, "final")
+        for name, here, there in (
+                ("replays short there", None, lambda s, m: s.update(replays=m - 1)),
+                ("held fewer there", None, lambda s, m: s.update(signatures=m - 1)),
+                ("mismatch there", None, lambda s, m: s.update(mismatches=1)),
+                ("not counters there", None, lambda s, m: s.pop("replays")),
+                ("replays here", {"replays": 1}, None), ("mismatch here", {"mismatches": 1}, None)):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, "replay counters"):
+                    adapter.make_score(*remote(here, there), COMMIT, "final")
+
     def test_rejects_invalid_or_untrusted_records(self):
         changes = {
             "wrong season": lambda r: r.update(season_sha256="f" * 64),
@@ -322,6 +360,7 @@ class ScoreBoundaryTests(unittest.TestCase):
             with self.subTest(track=track):
                 raw, cert, season, _ = fixture()
                 raw["machine"]["mem_total_kb"] = 64428160
+                paired(raw["machine"])
                 adapter.check_runner(raw["machine"])
                 payload, result = adapter.make_score(raw, cert, season, COMMIT, track)
                 self.assertGreater(payload["score"], 0)
@@ -331,11 +370,11 @@ class ScoreBoundaryTests(unittest.TestCase):
         raw, _, _, _ = fixture()
         for memory in (60 * 1024**2, 64 * 1024**2):
             with self.subTest(accepted=memory):
-                adapter.check_runner(dict(raw["machine"], mem_total_kb=memory))
+                adapter.check_runner(paired(dict(raw["machine"], mem_total_kb=memory)))
         for memory in (32 * 1024**2, 60 * 1024**2 - 1, 64 * 1024**2 + 1):
             with self.subTest(rejected=memory):
                 with self.assertRaises(ValueError):
-                    adapter.check_runner(dict(raw["machine"], mem_total_kb=memory))
+                    adapter.check_runner(paired(dict(raw["machine"], mem_total_kb=memory)))
 
     def test_failed_machine_check_reports_measured_guard_fields(self):
         raw, _, _, _ = fixture()
@@ -343,15 +382,53 @@ class ScoreBoundaryTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(adapter.platform, "system", return_value="Linux"), \
              patch.object(adapter, "machine", return_value=raw["machine"]), \
+             patch.object(adapter, "configured", return_value=SECURE), \
              contextlib.redirect_stdout(output):
             with self.assertRaises(ValueError):
                 adapter.machine_check()
         self.assertTrue(output.getvalue().startswith("Runner: "))
-        reported = json.loads(output.getvalue().removeprefix("Runner: "))
+        reported = json.loads(output.getvalue().splitlines()[0].removeprefix("Runner: "))
         for key in ("runner_labels", "available_cpus", "system", "architecture",
                     "os_id", "os_version", "cpu_model", "nproc", "physical_cores",
                     "threads_per_core", "mem_total_kb", "memcap"):
             self.assertEqual(reported[key], raw["machine"][key])
+
+    def test_official_scoring_requires_a_matching_secure_machine(self):
+        raw, cert, season, _ = fixture()
+        def fails(error):
+            return lambda *_: (_ for _ in ()).throw(RuntimeError(error))
+        for secure, error in ((lambda: None, "secure machine configured in /etc/recursion/secure-machine"),
+                              (lambda: SimpleNamespace(machine=fails("Host key verification failed")),
+                               "Host key verification failed"),
+                              (fails("destination is not one `user@host`"), "not one `user@host`")):
+            with patch.object(adapter.platform, "system", return_value="Linux"), \
+                 patch.object(adapter, "machine", return_value=copy.deepcopy(raw["machine"])), \
+                 patch.object(adapter, "configured", side_effect=secure), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex((ValueError, RuntimeError), error):
+                    adapter.machine_check()
+                if error.startswith("secure machine"):      # a smoke run without one keeps its work here
+                    self.assertIsNone(adapter.machine_check(smoke=True))
+        with patch.object(adapter.platform, "system", return_value="Linux"), \
+             patch.object(adapter, "machine", return_value=copy.deepcopy(raw["machine"])), \
+             patch.object(adapter, "configured", return_value=SECURE), contextlib.redirect_stdout(io.StringIO()):
+            self.assertIs(adapter.machine_check(), SECURE)
+            self.assertIs(adapter.machine_check(smoke=True), SECURE)
+        paired_with = raw["machine"]["secure_machine"]
+        for secure in (None, dict(paired_with, cpu_model="AMD EPYC 9R15"), dict(paired_with, cpu="another CPU"),
+                       dict(paired_with, available_cpus=7), dict(paired_with, boot_id=ids()["boot_id"]),
+                       dict(paired_with, machine_id=ids()["machine_id"]), dict(paired_with, linger="no")):
+            with self.subTest(secure=secure):
+                record = dict(raw["machine"], secure_machine=secure)
+                with self.assertRaisesRegex(ValueError, "second machine of the same CPU"):
+                    adapter.check_runner(record)
+                with self.assertRaisesRegex(ValueError, "second machine of the same CPU"):
+                    adapter.make_score(dict(raw, machine=record), cert, season, COMMIT, "final")
+        bigger = dict(paired_with, nproc=32, available_cpus=32, physical_cores=32, mem_total_kb=256 << 20)
+        adapter.check_runner(dict(raw["machine"], secure_machine=bigger))
+        smoke, smoke_cert, smoke_season, _ = fixture(smoke=True)
+        smoke["machine"]["secure_machine"] = None
+        adapter.make_score(smoke, smoke_cert, smoke_season, COMMIT, "final", smoke=True)
 
     def test_smoke_is_separate_and_cannot_be_used_for_official_scoring(self):
         raw, cert, season, _ = fixture(smoke=True)
@@ -364,6 +441,7 @@ class ScoreBoundaryTests(unittest.TestCase):
         raw, _, _, _ = fixture()
         with patch.object(adapter.platform, "system", return_value="Linux"), \
              patch.object(adapter, "machine", return_value=raw["machine"]), \
+             patch.object(adapter, "configured", return_value=SECURE), \
              contextlib.redirect_stdout(io.StringIO()):
             adapter.machine_check()
             raw["machine"]["available_cpus"] = 16
@@ -379,6 +457,7 @@ class ScoreBoundaryTests(unittest.TestCase):
             raw, cert, season, params = fixture()
             raw["machine"].update(fingerprint=fingerprint,
                                   fingerprint_status="ok" if fingerprint else "missing")
+            paired(raw["machine"])
             raw["stream"]["calibration"].update(c_P=3.0, c_P_provisional=True)
             for track in ("final", "every"):
                 payload, result = adapter.make_score(copy.deepcopy(raw), cert, season, COMMIT, track)
@@ -466,9 +545,10 @@ class ScoreBoundaryTests(unittest.TestCase):
         ]
         for track in ("final", "every"):
             for smoke in (False, True):
-                for (failed_stage, cert_change), fields in itertools.product(cases, (*EVALUATION_FIELDS, None)):
+                for (failed_stage, cert_change), fields, remote in itertools.product(cases, (*EVALUATION_FIELDS, None),
+                                                                                     (False, True)):
                     with self.subTest(track=track, smoke=smoke, failed_stage=failed_stage,
-                                      cert_change=cert_change, fields=fields):
+                                      cert_change=cert_change, fields=fields, remote=remote):
                         raw, cert, original_season, _ = fixture(smoke)
                         identity = {"repository": "owner/repo", "commit": SOLUTION_COMMIT,
                                     "tree": "c" * 40, "path": f"submissions/{track}"}
@@ -509,9 +589,22 @@ class ScoreBoundaryTests(unittest.TestCase):
                                     self.assertEqual(stages, ["cert", "bench"])
                                     self.assertEqual(json.loads(Path(cmd[cmd.index("--cert") + 1]).read_text()), cert)
                                     adapter.write_json(out, raw)
+                                self.assertFalse(remote and stage == "cert")
                                 return subprocess.CompletedProcess(cmd, 1 if stage == failed_stage or (stage == "bench" and failed_stage == "rejected-bench") else 0)
 
-                            with patch.object(adapter, "runtime_check"), patch.object(adapter, "machine_check"), \
+                            def remote_cert(org, top, entry, season, repository, work, out):
+                                # the certificate job on the secure machine: its result, as a local one's
+                                self.assertEqual((org, top, entry, season, repository),
+                                                 (root, root / "solution", root / "submissions" / track,
+                                                  adapter.season_path(smoke), identity["repository"]))
+                                self.assertFalse(Path(work).exists())
+                                stages.append("cert")
+                                adapter.write_json(Path(out), cert)
+                                return 1 if failed_stage == "cert" else 0
+
+                            secure = SimpleNamespace(cert=remote_cert) if remote else None
+                            with patch.object(adapter, "runtime_check"), \
+                                 patch.object(adapter, "machine_check", return_value=secure), \
                                  patch.dict(adapter.os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_SHA": SOLUTION_COMMIT,
                                                                 "RF_HARNESS_COMMIT": COMMIT,
                                                                 "YUKON_EVALUATION": json.dumps(evaluation_input(fields)) if fields else ""}), \

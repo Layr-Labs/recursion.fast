@@ -1,7 +1,7 @@
 //! `rf-oracle`: the oracle and signing service of one evaluation (TRUSTED RUNTIME; the wire format
 //! and the control lines are `service/PROTOCOL.md`, normative).
 //!
-//!   rf-oracle --socket PATH [--threads N] [--io-timeout SECS]
+//!   rf-oracle --socket PATH [--threads N] [--io-timeout SECS] [--replay]
 //!   rf-oracle --data-roots [--threads N] FILE…
 //!
 //! `--threads N` (default: the CPUs this process may use) must be a decimal count from 1 to 1024,
@@ -9,7 +9,7 @@
 //! usage error (exit 2).
 //!
 //! At start it fixes glibc's mmap threshold and limits glibc to one malloc arena (so that no
-//! request's allocation cost depends on an earlier connection's frees or threads), draws a fresh 32-byte PRF key `k` and a fresh 32-byte signing seed
+//! request's allocation cost depends on an earlier connection's frees or threads), draws (except with `--replay`, below) a fresh 32-byte PRF key `k` and a fresh 32-byte signing seed
 //! from `getrandom`, generates the `2^16` one-time keys and the Merkle tree (`vk` its root), binds
 //! the Unix socket PATH (mode 0600), and prints `vk <hex>`, `keygen_ms <ms>`, `simd scalar` and
 //! `ready` on stdout. It serves each connection on one of `MAX_CONNS` = 32 worker threads started
@@ -27,14 +27,24 @@
 //! it resets the replay index to 0, and the count of logged refusals, and prints `key <hex k>` and
 //! `replay ready`. In replay mode `SIGN` takes the next replay index `j` and re-issues the signature
 //! made at `j` before replay mode if the trace digest is the one signed there, else refuses with
-//! `MISMATCH`; it never signs a new digest. `replay` may come again: each resets the index to 0. The line `drop`
+//! `MISMATCH`; it never signs a new digest. `replay` may come again: each resets the index to 0. The
+//! line `export` enters replay mode as `replay` does (so it signs nothing after it) and prints the
+//! state a replay-only service loads: `export N`, `key <hex k>`, `vk <hex>` and, for each index
+//! `j < N` in order, `<hex digest signed at j> <hex signature>` (`write_export`). The line `drop`
 //! closes every connection still waiting in the listen backlog (never accepted, so in no count),
 //! shuts every open connection down (which also frees anything queued on it), waits up to 5 s for
 //! their workers to finish them and prints `dropped live=N`; the line `stats` prints the `stats …` line. At
 //! end of file (the runner closes the pipe) it takes the key lock, overwrites the keys, prints
 //! `stats …`, removes the socket and exits 0. The signing seed is never written anywhere, and `k`
-//! only to stdout after `key` or `replay`; the process is made non-dumpable, so a process of the same uid
-//! cannot ptrace it or read its memory through /proc.
+//! only to stdout after `key`, `replay` or `export`; the process is made non-dumpable, so a process of
+//! the same uid cannot ptrace it or read its memory through /proc.
+//!
+//! `--replay` starts a **replay-only** service: it draws no key and has no signing seed or signer.
+//! Before it binds the socket it reads from stdin, never argv or a file, the lines another
+//! service's `export` printed (`import`), checks every signature against `vk` at its index, and
+//! starts in replay mode with that `k`, `vk` and log: `SIGN` re-issues only those signatures, at
+//! their indices, for their digests (`signatures` in `stats` is how many it loaded), and nothing
+//! else; the control lines follow on stdin. A malformed or unverified import exits 1.
 //!
 //! `--insecure-test-keys PRFKEY_HEX SEED_HEX` replaces the random keys by given ones and prints
 //! `INSECURE` on stdout. It exists for the known-answer tests only (`tests/service/`) and is
@@ -49,9 +59,9 @@
 //! is above `leafCap = 2^20`, or that cannot be read is reported on stderr, nothing is written to
 //! stdout, and the exit code is 2.
 
-use rf_oracle::keccak::{self, Keyed};
+use rf_oracle::keccak::{self, Digest, Keyed};
 use rf_oracle::proto::*;
-use rf_oracle::wots::{NotSigned, Signer, NKEYS};
+use rf_oracle::wots::{verify, Exhausted, NotSigned, Sig, Signer, NKEYS};
 use rf_oracle::{data_roots, leaf_stmt, trace_digest, BLOCK, LEAF_CAP};
 use std::collections::HashMap;
 use std::fs::File;
@@ -124,13 +134,124 @@ fn random32(b: &mut [u8; 32]) {
     }
 }
 
-/// The secret state: the PRF, the signer and the mode. `None` once wiped at shutdown.
+/// The secret state: the PRF, the signatures and the mode. `None` once wiped at shutdown.
 struct Keys {
     prf: Keyed,
-    signer: Signer,
+    signs: Signs,
     /// `None` before replay mode (the signing run); in replay mode, the next replay index (set to 0
     /// by each `replay` line, under the write lock).
     replay: Option<AtomicU32>,
+}
+
+/// What answers `SIGN`: the signer (its seed and tree; `Signer::resign` re-derives a signature it
+/// made), or, in a replay-only service (`--replay`), another signer's `vk` and its log
+/// (`Signer::log`, loaded by `import`), with no seed: it re-issues those signatures and signs nothing.
+enum Signs {
+    Seed(Signer),
+    Log(Digest, Vec<(Digest, Sig)>),
+}
+
+impl Signs {
+    fn vk(&self) -> Digest {
+        match self {
+            Signs::Seed(s) => s.vk(),
+            Signs::Log(vk, _) => *vk,
+        }
+    }
+
+    /// `Signer::sign`; never for a log (a replay-only service starts, and stays, in replay mode).
+    fn sign(&self, m: &Digest) -> Result<Sig, Exhausted> {
+        match self {
+            Signs::Seed(s) => s.sign(m),
+            Signs::Log(..) => Err(Exhausted),
+        }
+    }
+
+    /// `Signer::resign`: the signature made at `j` if `m` is the digest signed there.
+    fn resign(&self, j: u32, m: &Digest) -> Result<Sig, NotSigned> {
+        match self {
+            Signs::Seed(s) => s.resign(j, m),
+            Signs::Log(_, log) => match log.get(j as usize) {
+                None => Err(NotSigned::Nothing),
+                Some((d, _)) if d != m => Err(NotSigned::Differs),
+                Some((_, sig)) => Ok(sig.clone()),
+            },
+        }
+    }
+
+    fn log(&self) -> Vec<(Digest, Sig)> {
+        match self {
+            Signs::Seed(s) => s.log(),
+            Signs::Log(_, log) => log.clone(),
+        }
+    }
+}
+
+/// `s`, exactly `2 · out.len()` lowercase hex digits, into `out`; whether it was.
+fn unhex(s: &[u8], out: &mut [u8]) -> bool {
+    let d = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    };
+    s.len() == 2 * out.len()
+        && out.iter_mut().zip(s.chunks(2)).all(|(o, p)| match (d(p[0]), d(p[1])) {
+            (Some(h), Some(l)) => {
+                *o = h << 4 | l;
+                true
+            }
+            _ => false,
+        })
+}
+
+/// The `export` lines: `export N`, `key <hex k>`, `vk <hex>`, then for each `j < N` in order
+/// `<hex m_j> <hex σ_j>` (`σ_j` in §2.2's encoding, its index `j`).
+fn write_export(w: &mut impl Write, k: &[u8; 32], vk: &Digest, log: &[(Digest, Sig)]) -> io::Result<()> {
+    writeln!(w, "export {}\nkey {}\nvk {}", log.len(), hex(k), hex(vk))?;
+    let mut b = Vec::with_capacity(Sig::BYTES);
+    for (m, s) in log {
+        b.clear();
+        s.encode(&mut b);
+        writeln!(w, "{} {}", hex(m), hex(&b))?;
+    }
+    Ok(())
+}
+
+/// A replay-only service's state from `write_export`'s lines on `r` (its stdin): the PRF of `k` and
+/// the log, if the lines are exactly that, `N ≤ 2^16`, and each `σ_j` is at index `j` and verifies
+/// on `m_j` under `vk` (`wots::verify`, the contract's `SigOk`); else None. The key's line is wiped.
+fn import(r: &mut impl BufRead) -> Option<(Keyed, Signs)> {
+    let mut line = Vec::new();
+    let mut next = |line: &mut Vec<u8>| {
+        line.clear();
+        matches!(r.read_until(b'\n', line), Ok(n) if n > 0) && line.pop() == Some(b'\n')
+    };
+    let n = next(&mut line).then(|| line.strip_prefix(b"export ")).flatten()?;
+    let s = std::str::from_utf8(n).ok()?;
+    let n: usize = s.parse().ok().filter(|&n: &usize| n <= NKEYS && n.to_string() == s)?;
+    let mut k = [0u8; 32];
+    let ok = next(&mut line) && line.strip_prefix(b"key ").is_some_and(|h| unhex(h, &mut k));
+    let prf = Keyed::new(&k);
+    keccak::wipe(&mut k);
+    keccak::wipe(&mut line);
+    let mut vk = [0u8; 32];
+    if !ok || !(next(&mut line) && line.strip_prefix(b"vk ").is_some_and(|h| unhex(h, &mut vk))) {
+        return None;
+    }
+    let (mut m, mut b) = ([0u8; 32], vec![0u8; Sig::BYTES]);
+    let mut log = Vec::with_capacity(n);
+    for j in 0..n as u32 {
+        if !next(&mut line) {
+            return None;
+        }
+        let (h, s) = line.split_at(line.len().min(64));
+        let sig = (unhex(h, &mut m) && s.strip_prefix(b" ").is_some_and(|s| unhex(s, &mut b))).then(|| Sig::decode(&b)).flatten()?;
+        if sig.idx != j || !verify(&vk, &m, &sig) {
+            return None;
+        }
+        log.push((m, sig));
+    }
+    Some((prf, Signs::Log(vk, log)))
 }
 
 struct State {
@@ -351,7 +472,7 @@ fn serve(mut w: UnixStream, st: &State) -> io::Result<()> {
             resp.clear();
             if op == OP_VK {
                 resp.extend_from_slice(&header(ST_OK, 0, 32));
-                resp.extend_from_slice(&keys.signer.vk());
+                resp.extend_from_slice(&keys.signs.vk());
                 break 'locked None;
             }
             // the answers are computed in place, after room for the header
@@ -361,14 +482,14 @@ fn serve(mut w: UnixStream, st: &State) -> io::Result<()> {
             let sig = if op == OP_SIGN {
                 let td = trace_digest(&qs, ans);
                 match &keys.replay {
-                    None => match keys.signer.sign(&td) {
+                    None => match keys.signs.sign(&td) {
                         Ok(s) => Some(s),
                         Err(_) => break 'locked Some((ST_EXHAUSTED, "all 2^16 one-time keys are used".into())),
                     },
                     Some(next) => {
                         // one atomic step, saturating at 2^16 (no digest is recorded there)
                         let j = next.try_update(Ordering::SeqCst, Ordering::SeqCst, |x| Some((x + 1).min(NKEYS as u32))).unwrap();
-                        match keys.signer.resign(j, &td) {
+                        match keys.signs.resign(j, &td) {
                             Ok(s) => Some(s),
                             Err(e) => {
                                 st.mismatches.fetch_add(1, Ordering::Relaxed);
@@ -572,12 +693,27 @@ fn reveal_key(st: &State, replay: bool) {
     keccak::wipe(&mut k);
 }
 
+/// The `export` control line, once in-flight requests finish (the write lock): replay mode as
+/// `replay` enters it (so no signature is made after it, and the log printed is every one), then
+/// `write_export`'s lines, flushed.
+fn export(st: &State) {
+    let mut g = st.keys.write().unwrap_or_else(|e| e.into_inner());
+    let Some(keys) = g.as_mut() else { return };
+    keys.replay = Some(AtomicU32::new(0));
+    let mut k = keys.prf.key();
+    let mut so = io::stdout().lock();
+    let _ = write_export(&mut so, &k, &keys.signs.vk(), &keys.signs.log()).and_then(|_| so.flush());
+    keccak::wipe(&mut k);
+}
+
 /// Wipe the keys (after in-flight requests finish), report, remove the socket, exit.
 fn shutdown(st: &State) -> ! {
     let mut g = st.keys.write().unwrap_or_else(|e| e.into_inner());
     if let Some(mut k) = g.take() {
         k.prf.wipe();
-        k.signer.wipe();
+        if let Signs::Seed(s) = &mut k.signs {
+            s.wipe();
+        }
     }
     let _ = std::fs::remove_file(&st.socket);
     say(&stats_line(st));
@@ -585,7 +721,7 @@ fn shutdown(st: &State) -> ! {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: rf-oracle --socket PATH [--threads N] [--io-timeout SECS] [--insecure-test-keys PRFKEY_HEX SEED_HEX (test builds only)]");
+    eprintln!("usage: rf-oracle --socket PATH [--threads N] [--io-timeout SECS] [--replay] [--insecure-test-keys PRFKEY_HEX SEED_HEX (test builds only)]");
     eprintln!("       rf-oracle --data-roots [--threads N] FILE…");
     eprintln!("       (N a decimal count from 1 to {MAX_THREADS}, SECS from 1 to {MAX_IO_TIMEOUT})");
     std::process::exit(2)
@@ -642,6 +778,7 @@ fn data_roots_mode(files: &[String], threads: usize) -> ! {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (mut socket, mut threads, mut data_roots, mut files) = (None, None, false, Vec::new());
+    let mut replay_only = false;
     let mut io_timeout: Option<u64> = None;
     #[allow(unused_mut)]
     let mut test: Option<([u8; 32], [u8; 32])> = None;
@@ -661,6 +798,11 @@ fn main() {
             },
             "--data-roots" => {
                 data_roots = true;
+                i += 1;
+                continue;
+            }
+            "--replay" => {
+                replay_only = true;
                 i += 1;
                 continue;
             }
@@ -686,35 +828,49 @@ fn main() {
         std::process::exit(1);
     }
     if data_roots {
-        if socket.is_some() || test.is_some() || io_timeout.is_some() {
+        if socket.is_some() || test.is_some() || io_timeout.is_some() || replay_only {
             usage()
         }
         data_roots_mode(&files, threads)
     }
     let Some(socket) = socket else { usage() };
+    if replay_only && test.is_some() {
+        usage()
+    }
     // PR_SET_DUMPABLE = 4: no ptrace attach and no /proc/PID/mem for processes of the same uid.
     if unsafe { prctl(4, 0u64, 0u64, 0u64, 0u64) } != 0 {
         eprintln!("rf-oracle: prctl(PR_SET_DUMPABLE, 0) failed");
         std::process::exit(1);
     }
-    let (mut prf_key, mut seed) = match test {
-        Some((k, s)) => {
-            println!("INSECURE fixed test keys");
-            (k, s)
-        }
-        None => {
-            let (mut k, mut s) = ([0u8; 32], [0u8; 32]);
-            random32(&mut k);
-            random32(&mut s);
-            (k, s)
-        }
+    let (prf, signs, keygen_ms) = if replay_only {
+        // its state from stdin, before the socket exists: no key drawn, no seed, no signer
+        let t0 = Instant::now();
+        let (prf, signs) = import(&mut io::stdin().lock()).unwrap_or_else(|| {
+            eprintln!("rf-oracle --replay: stdin holds no `export` whose every signature verifies");
+            std::process::exit(1)
+        });
+        (prf, signs, t0.elapsed().as_secs_f64() * 1e3)
+    } else {
+        let (mut prf_key, mut seed) = match test {
+            Some((k, s)) => {
+                println!("INSECURE fixed test keys");
+                (k, s)
+            }
+            None => {
+                let (mut k, mut s) = ([0u8; 32], [0u8; 32]);
+                random32(&mut k);
+                random32(&mut s);
+                (k, s)
+            }
+        };
+        let t0 = Instant::now();
+        let signer = Signer::keygen(&seed, threads);
+        let keygen_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let prf = Keyed::new(&prf_key);
+        keccak::wipe(&mut prf_key);
+        keccak::wipe(&mut seed);
+        (prf, Signs::Seed(signer), keygen_ms)
     };
-    let t0 = Instant::now();
-    let signer = Signer::keygen(&seed, threads);
-    let keygen_ms = t0.elapsed().as_secs_f64() * 1e3;
-    let prf = Keyed::new(&prf_key);
-    keccak::wipe(&mut prf_key);
-    keccak::wipe(&mut seed);
     let listener = UnixListener::bind(&socket).unwrap_or_else(|e| {
         eprintln!("rf-oracle: cannot bind {socket}: {e}");
         std::process::exit(1)
@@ -726,19 +882,22 @@ fn main() {
         let _ = std::fs::remove_file(&socket);
         std::process::exit(1)
     }
-    let vk = signer.vk();
+    let vk = signs.vk();
+    let loaded = if let Signs::Log(_, log) = &signs { log.len() as u64 } else { 0 };
     let io_timeout = Duration::from_secs(io_timeout.unwrap_or(DEFAULT_IO_TIMEOUT));
-    let st = new_state(Some(Keys { prf, signer, replay: None }), listener, io_timeout, socket.clone()).unwrap_or_else(|e| {
+    let keys = Keys { prf, signs, replay: replay_only.then(|| AtomicU32::new(0)) };
+    let st = new_state(Some(keys), listener, io_timeout, socket.clone()).unwrap_or_else(|e| {
         eprintln!("rf-oracle: cannot listen on {socket}: {e}");
         let _ = std::fs::remove_file(&socket);
         std::process::exit(1)
     });
+    st.signatures.store(loaded, Ordering::SeqCst);      // a replay-only service's: the signatures it holds
     println!("vk {}", hex(&vk));
     println!("keygen_ms {keygen_ms:.1}");
     println!("simd scalar");
     println!("ready");
     let _ = io::stdout().flush();
-    // the control pipe: `key`, `replay`, `drop` and `stats` lines until end of file (or a read error),
+    // the control pipe: `key`, `replay`, `export`, `drop` and `stats` lines until end of file (or a read error),
     // then shut down
     std::thread::spawn(move || {
         let mut stdin = io::stdin().lock();
@@ -751,6 +910,7 @@ fn main() {
             match line.as_slice() {
                 b"key\n" => reveal_key(st, false),
                 b"replay\n" => reveal_key(st, true),
+                b"export\n" => export(st),
                 b"drop\n" => {
                     drop_conns(st);
                 }
@@ -930,6 +1090,81 @@ mod tests {
             std::mem::forget(c);              // kept open until the test ends
         }
         assert!(ok <= BACKLOG as usize + 1 && ok >= MAX_CONNS, "{ok} connections queued");
+    }
+
+    #[test]
+    fn export_import_round_trip() {
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let s = Signer::keygen(&[7u8; 32], threads);
+        let ms = [[1u8; 32], [2u8; 32], [1u8; 32]];
+        let made: Vec<Vec<u8>> = ms.iter().map(|m| {
+            let mut b = Vec::new();
+            s.sign(m).unwrap().encode(&mut b);
+            b
+        }).collect();
+        let k = [0xabu8; 32];
+        let mut out = Vec::new();
+        write_export(&mut out, &k, &s.vk(), &s.log()).unwrap();
+        // the lines the export wrote, and the control lines after them left on the reader
+        let mut more = out.clone();
+        more.extend_from_slice(b"stats\n");
+        let mut r = &more[..];
+        let (prf, signs) = import(&mut r).expect("the export imports");
+        assert_eq!((prf.key(), r), (k, &b"stats\n"[..]));
+        // no seed and no signer: only the log of another signer's signatures, under its vk
+        let Signs::Log(vk, log) = &signs else { panic!("a replay-only service holds a signer") };
+        assert_eq!((*vk, log.len()), (s.vk(), 3));
+        for (j, m) in ms.iter().enumerate() {
+            let mut b = Vec::new();
+            signs.resign(j as u32, m).unwrap().encode(&mut b);
+            assert_eq!(b, made[j], "index {j}: the signature made there, byte for byte");
+        }
+        // it re-issues nothing else and signs nothing
+        assert_eq!(signs.resign(0, &[9u8; 32]).err(), Some(NotSigned::Differs));
+        assert_eq!(signs.resign(1, &ms[0]).err(), Some(NotSigned::Differs));
+        assert_eq!(signs.resign(3, &ms[0]).err(), Some(NotSigned::Nothing));
+        assert!(signs.sign(&[9u8; 32]).is_err() && signs.sign(&ms[0]).is_err());
+        // its own export is the same lines
+        let mut again = Vec::new();
+        write_export(&mut again, &prf.key(), &signs.vk(), &signs.log()).unwrap();
+        assert_eq!(again, out);
+        // anything but an exact, verified export is refused
+        let text = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let all = |ls: &[&str]| ls.iter().map(|l| format!("{l}\n")).collect::<String>();
+        let with = |i: usize, l: &str| {
+            let mut ls: Vec<&str> = lines.to_vec();
+            ls[i] = l;
+            all(&ls)
+        };
+        let flip = |l: &str, at: usize| {
+            let mut b = l.as_bytes().to_vec();
+            b[at] = if b[at] == b'0' { b'1' } else { b'0' };
+            String::from_utf8(b).unwrap()
+        };
+        let bad = [
+            ("empty", String::new()),
+            ("a line short", all(&lines[..5])),
+            ("no final newline", text.trim_end().to_string()),
+            ("count above the lines", with(0, "export 4")),
+            ("count above 2^16", with(0, "export 65537")),
+            ("a signed count", with(0, "export +3")),
+            ("a leading zero", with(0, "export 03")),
+            ("uppercase key", with(1, &lines[1].to_uppercase().replace("KEY", "key"))),
+            ("short key", with(1, &lines[1][..60])),
+            ("another vk", with(2, &flip(lines[2], 5))),
+            ("a digest flipped", with(4, &flip(lines[4], 0))),
+            ("a signature flipped", with(4, &flip(lines[4], 200))),
+            ("an index flipped", with(4, &flip(lines[4], 65 + 1))),
+            ("two signatures swapped", all(&[lines[0], lines[1], lines[2], lines[4], lines[3], lines[5]])),
+        ];
+        for (what, t) in bad {
+            assert!(import(&mut t.as_bytes()).is_none(), "{what} is imported");
+        }
+        // no signature: an empty log
+        let mut none = Vec::new();
+        write_export(&mut none, &k, &s.vk(), &[]).unwrap();
+        assert!(matches!(import(&mut &none[..]), Some((_, Signs::Log(_, l))) if l.is_empty()));
     }
 
     #[test]

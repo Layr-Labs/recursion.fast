@@ -193,7 +193,12 @@ anyone can regenerate the data and recompute every statement.
    `prev.stmt`, the **timed run's** output of step `i − 1` as `prev.bin`, and **no `oracle.key`**:
    every oracle answer, Merkle and Fiat–Shamir hashes included, must come from the service. Its
    times are recorded (`secure.seconds`), never scored, but each request is held to the same
-   `ready_s` and `step_s` as a timed one.
+   `ready_s` and `step_s` as a timed one. On Yukon its requests run on a second machine of the same
+   CPU (AGENTS.md §6), where `/run/rf/oracle.sock` is the socket of a replay-only service on that
+   machine, loaded with the timed run's signatures, which answers and replays as above, and no
+   round trip to it crosses the network. That machine is larger: a request there
+   has the runner's number of CPUs as its affinity and the same memory cap, but `sysconf`'s
+   online count and `/sys/devices/system/cpu` show its own.
 
 **Determinism is required.** Each secure output must be **byte-identical** to the timed run's
 output of that step (compared before the next secure step starts); otherwise the entry is
@@ -234,7 +239,8 @@ included (test it on 0-, 103-, 104- and 239-byte queries).
 counters (§2) and makes the request's fresh copy of `/setup` and the binary, resident on its tmpfs
 (no warming is needed; off the entry's clock: AGENTS.md §9); before every secure request it also
 takes the random machine-wide batches (§2) and waits an untimed random delay (uniform in `[0, 2)`
-s). The inputs are staged as five unnamed inodes in every request (a placeholder for each input
+s); on the secure machine (above) the copy and the delay remain and no scrub runs. The inputs are
+staged as five unnamed inodes in every request (a placeholder for each input
 the request does not get), so a prover counting `/work`'s inode numbers before `go` learns nothing
 of whether it is in the timed or the secure run.
 

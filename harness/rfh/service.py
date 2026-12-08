@@ -6,7 +6,8 @@ secure run, which it serves in replay mode) and one for the calibration. `start`
 given), and waits for `ready`. The control lines on its stdin (`service/PROTOCOL.md` §6): `key`
 prints `key <hex k>`, its PRF key, and changes nothing else; `replay` puts it in replay mode for the
 secure run (it resets its replay index to 0 and then re-issues only the signatures it made, at the
-same indices, for the same trace digests); `drop` closes every
+same indices, for the same trace digests); `export` does the same and returns what a replay-only
+service on the secure machine loads instead (`k`, `vk` and the signatures; `rfh.remote`); `drop` closes every
 connection still queued in the listen backlog, shuts every open connection down and returns how
 many are still open after its wait (`dropped live=N`; the runner
 requires 0 after every request); `stats` returns its counters without stopping it; `stop` closes
@@ -160,6 +161,31 @@ class Service:
         unchanged."""
         self._control("replay")
         self._lines_until("replay ready", time.monotonic() + timeout)
+
+    def export(self, timeout=600):
+        """Replay mode, as `replay`, and the state of it a replay-only service loads (the control
+        line `export`, PROTOCOL.md §6): (N, its lines `export N`, `key <hex k>`, `vk <hex>` and the N
+        signatures made, as bytes). `k` is among them: they go only to that service's stdin."""
+        deadline = time.monotonic() + timeout
+        self._control("export")
+        _, head = self._until(lambda l: l.startswith("export "), "`export N`", deadline)
+        n = head[len("export "):]
+        if not (n.isascii() and n.isdigit() and int(n) <= 1 << 16):
+            raise ServiceError(f"malformed `export` line from the service: {head[:40]!r}")
+        chunks, lines = [self._rest], self._rest.count(b"\n")
+        while lines < int(n) + 2:               # `key`, `vk` and a line per signature; nothing after them
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
+                raise ServiceError("the service printed no whole `export` in time")
+            chunk = os.read(self.proc.stdout.fileno(), 1 << 20)
+            if not chunk:
+                raise ServiceError(f"the service exited during its `export` (code {self.proc.wait()})")
+            chunks.append(chunk)
+            lines += chunk.count(b"\n")
+        rest, self._rest = b"".join(chunks), b""
+        if lines != int(n) + 2 or not rest.endswith(b"\n"):
+            raise ServiceError("the service printed more than its `export`")
+        return int(n), (head + "\n").encode() + rest
 
     def stop(self, timeout=120):
         """Close stdin (the service wipes its keys and exits); its final `stats` line (the last one

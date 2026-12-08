@@ -37,9 +37,10 @@ evaluate through the twin, and prove properties symbolically.
   change to one is a change to all three and to their tests.
 - **Signing seed stays in the service; PRF key stays isolated from the secure run**: the PRF key
   and the signing seed are independent draws, never logged, destroyed at exit. The runner receives
-  the PRF key only for the timed run's requests (never for any secure-run request); the signing
-  seed never leaves the service. Untrusted code, an entry's Lean build included, runs only inside
-  the sandbox.
+  the PRF key only for the timed run's requests and, on Yukon, for the secure machine's
+  replay-only service (`export`, `rf-oracle --replay`, on its stdin); never for any secure-run
+  request. The signing seed never leaves the service on the runner. Untrusted code, an entry's Lean
+  build included, runs only inside the sandbox.
 - A change to the contract, the harness or the service is a rules change: keep it apart from
   entry changes under `submissions/`, in its own commit. Official runs use the trusted harness
   commit pinned as `RF_HARNESS_COMMIT` in `.github/workflows/benchmark-runner.yml`, so a rules
