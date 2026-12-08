@@ -22,8 +22,8 @@ synthetic steps.
    the canaries of outputs 1 and 2 are rejected, else `tracks_reason` says why; a step without one
    finite, non-negative timed time is `MalformedStream`.
 3. The season's constants (AGENTS.md §6, the v6 rules): `M = 16` steps of one leaf of `n = 2^17`
-   blocks of 32 bytes, `step_s` 20 s, `stream_s` 2,000 s, the caps 1 MiB, 512 KiB and
-   64 ms, no `size_ref`, `scrub_batches` 4096, the prover's 8 GiB; the smoke's exceptions (its `v_cap_ms` 128
+   blocks of 32 bytes, `step_s` 20 s, `stream_s` 2,000 s, the caps 1 MiB (every output, the final one's
+   too: no separate final cap) and 64 ms, no `size_ref`, `scrub_batches` 4096, the prover's 8 GiB; the smoke's exceptions (its `v_cap_ms` 128
    and `scrub_batches` 256, its size caps the season's); `Params.load` refuses a malformed shape (`n` above
    `leafCap = 2^20` among them, `n = 2^20` accepted, a `scrub_batches` the scrub refuses); the seeds are fresh OS CSPRNG draws,
    with no seeded generator, expanded by SHAKE-256 under the published domain; the runner's leaf statements through
@@ -251,15 +251,15 @@ def main():
     # the season's constants (the v6 rules)
     check((p.M, p.n, p.step_s, p.stream_s, p.ready_s) == (16, 1 << 17, 20, 2000, 10)
           and not hasattr(p, "chains") and not hasattr(p, "timed_runs") and not hasattr(p, "check_every")
-          and (p.pi_cap, p.final_pi_cap, p.v_cap_ms) == (1 << 20, 512 << 10, 64.0)
+          and (p.pi_cap, p.v_cap_ms) == (1 << 20, 64.0) and not hasattr(p, "final_pi_cap")
           and not hasattr(p, "size_ref") and p.mem_prover == "8G" and p.calib_every == 8
           and p.scrub_batches == 4096 and p.runner_budget_s == 900
           and p.badge_start_s == 16 and not hasattr(p, "n_ref") and not hasattr(draws, "draw_M"),
           f"season 1: M = 16 steps of one leaf of 2^17 blocks, one timed run, step_s 20 s, stream_s 2000 s, caps 1 MiB "
-          f"/ 512 KiB / 64 ms, no size_ref, scrub_batches 4096, runner_budget_s 900 s, calibration every 8, badge_start_s 16 s, prover 8G")
+          f"(the final output's too) / 64 ms, no size_ref, scrub_batches 4096, runner_budget_s 900 s, calibration every 8, badge_start_s 16 s, prover 8G")
     sp = Params.load(os.path.join(ROOT, "harness", "smoke.toml"))
-    check((sp.M, sp.n) == (4, 6) and (sp.pi_cap, sp.final_pi_cap, sp.file_cap)
-          == (p.pi_cap, p.final_pi_cap, p.file_cap)
+    check((sp.M, sp.n) == (4, 6) and (sp.pi_cap, sp.file_cap)
+          == (p.pi_cap, p.file_cap)
           and sp.v_cap_ms == 128.0 and p.v_cap_ms == 64.0 and (sp.step_s, sp.stream_s) == (60, 300)
           and sp.scrub_batches == 256 and sp.runner_budget_s == 300,
           f"the smoke: M = 4, n = 6, the season's size caps, scrub_batches 256 (CI's limits); the one documented exception, "

@@ -268,8 +268,7 @@ never while an entry process is alive:
 - the intermediate outputs are checked with `acc` under the run's `vk` against the runner's
   statements `c_i`;
 - the **final** output (step `M`) is then judged on its own, in three runs of its own: it must be
-  accepted, with `|π_M| ≤ final_pi_cap` (512 KiB) and `V_M ≤ v_cap` (64 ms, the median of its three
-  times), and its statement canaries rejected (`c_M` with its first bit flipped, and its first
+  accepted, with `V_M ≤ v_cap` (64 ms, the median of its three times), and its statement canaries rejected (`c_M` with its first bit flipped, and its first
   child `c_{M-1}`; each canary checked once): the track **`final`**. A crash or timeout of these
   checks is the entry's REJECT;
 - the track **`every`** additionally needs every intermediate output accepted with `V_i ≤ v_cap`
@@ -330,8 +329,8 @@ runner has it close every connection after each request (`drop`): open your conn
 A prover build or setup that fails or exceeds `build_s`, `setup_s` or `setup_cap`; a request (of the
 timed or the secure run) with no `ready` line within `ready_s`, a non-zero exit, a timeout of
 `step_s`, or a missing, non-regular or over-cap (`file_cap`, 64 MiB) `proof.bin`; any output above
-`pi_cap`; a final output that `acc` rejects (in any of its three judged runs), above
-`final_pi_cap`, with `V_M` above `v_cap` (the median of its three judged runs), or whose statement
+`pi_cap` (the final output's included); a final output that `acc` rejects (in any of its three
+judged runs), with `V_M` above `v_cap` (the median of its three judged runs), or whose statement
 canary `acc` accepts; a secure output that is not
 byte-identical to the timed run's output of its step; a replay `MISMATCH`, or a secure run that
 does not make exactly the timed run's signatures; a crash or timeout of the final output's checks; a
@@ -347,8 +346,8 @@ evaluation ends within 30 minutes, the certificate job within 50 and the benchma
 and these caps are nested inside them. The first failure ends the
 evaluation (`harness/run-benchmark.py`). The result names the stage (`reject_stage`,
 `rfh.bench.REJECT_STAGES`): `prover` (the build, the setup, the setup's hash, anything before the
-stream), `request` (a timed-run request failed, or its output broke `pi_cap` as it arrived, or
-`final_pi_cap`), `check` (a badge run failed, the final output rejected or above `v_cap`, a
+stream), `request` (a timed-run request failed, or its output broke `pi_cap` as it arrived),
+`check` (a badge run failed, the final output rejected or above `v_cap`, a
 canary accepted, an output above `pi_cap` only because a rejection sized it by its file),
 `secure-run` (a byte or replay mismatch, a failed secure request), `stream-cap` (`stream_s`
 reached), `certificate` for a rejected certificate, first. The reason names the cause: the prover's

@@ -243,7 +243,7 @@ the kernel and the gate by the host/eval ratio 2.0–2.6.
 | `V` per check, median / max | 85.6 / 207.8 ms on the host: the first check after the warm-up in 24 fresh badge `verify --serve` processes (12 node, 12 leaf, paired in random order; node 82.8, leaf 90.6 ms; load 15–17); ≈ 49 ms at evaluation [estimate]. In the season run: not measured locally (host contention); CI measures it | `v_cap_ms` 64 |
 | badge start-up | not measured locally (host contention); CI measures it (the start-up guard alone: 6.08 s CPU median, 11 processes) | `badge_start_s` 16 s |
 | prover peak RSS | not measured locally (host contention); CI measures it (one node step alone: 2.15 GiB, R2) | 8 GiB |
-| `|π|`, every step | 230,424 B | `pi_cap` 1 MiB, `final_pi_cap` 512 KiB |
+| `|π|`, every step | 230,424 B | `pi_cap` 1 MiB (the final output's too) |
 | certificate `build_s` | ≈ 1,090 s (run `c1`'s fresh build, from its log mtimes; not the harness's `build_s`; load 17–24) | 1,200 s |
 | certificate `kernel_s` | 675.9 s (the comparator run on its own, accepted, load 7.8 → 8.9); ≈ 260–340 s at evaluation [estimate] | 600 s (1,200 s in the local run) |
 | certificate `gate_s` | 150.0–163.9 s (the sandboxed gate on its own on `c1`'s built tree, 2 runs, PASS, load 15.9–16.6); ≈ 58–82 s at evaluation [estimate] | 120 s (240 s in the local run) |

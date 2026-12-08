@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 240
     env:
       RF_RUNNER_LABELS: recursion-amd-zen4-r7a
-      RF_HARNESS_COMMIT: 9f88e7e6524027d39f94956cdd2e01cf67b62db1
+      RF_HARNESS_COMMIT: 7a8c1291ac2913f5dc7989bbbe9a3ff95e6cf374
       TRACK: ${{ inputs.track }}
       SOLUTION_REPOSITORY: ${{ inputs.solution_repository }}
       SOLUTION_SHA: ${{ inputs.solution_sha }}
@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Layr-Labs/recursion.fast
-          ref: 9f88e7e6524027d39f94956cdd2e01cf67b62db1
+          ref: 7a8c1291ac2913f5dc7989bbbe9a3ff95e6cf374
           path: trusted
           persist-credentials: false
           clean: true

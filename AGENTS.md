@@ -382,8 +382,9 @@ service.
 - **3. The checks.** After the secure run, with no entry process alive, the runner checks outputs
   with the compiled `acc` against its own statements: the final output (step `M`) always, every
   intermediate output for the track `every`. **Caps:** every output's size is at most `pi_cap` =
-  1 MiB (`|π|` if it parses as a signed proof that `acc` accepts, else its file size); the final
-  `|π|` is at most `final_pi_cap` = 512 KiB; a checked output's `V` is at most `v_cap` = 64 ms.
+  1 MiB (`|π|` if it parses as a signed proof that `acc` accepts, else its file size), the final
+  output's included (there is no separate final size cap); a checked output's `V` is at most `v_cap` =
+  64 ms.
 - **The verifier check.** Every checked proof is judged in three separate badge runs, each a fresh
   process, and `V_i` is the median of its three times, one from each run (published as
   `V_runs_ns`, in run order, and `V_ns`). One time is one check, the file's read and parse
@@ -495,6 +496,12 @@ S_every  = P_total · max_i |π_i|                           the track `every`
 output's `π` alone (not the trace or signature), `max_i |π_i|` the bytes of the largest output's `π`
 (every output of an entry in `every` is accepted, so each is its `π`).
 
+**The track names.** In the space–time score, `final` means the **final proof size** (`S` prices
+`|π_M|`) and `every` means the **max proof size** (`S_every` prices `max_i |π_i|`, the largest
+proof of the stream). `final` and `every` stay the identifiers (Yukon's tracks, `submissions/`,
+the workflows, the result fields); the results page (`.yukon/results-page.jq`) labels the size
+readout "Final proof size" and "Maximum proof size".
+
 - **Wall time, nothing else.** How the work is spread over the steps is the entry's choice, within
   `step_s` (which applies to the secure run too, where every oracle answer is a round trip to the
   service) and
@@ -504,8 +511,9 @@ output's `π` alone (not the trace or signature), `max_i |π_i|` the bytes of th
   it, and a final compression wrap of the last proof pays there.
 - **Size and time weigh alike.** The score is a product, so only ratios count: a proof 1 %
   smaller is worth exactly a prover 1 % faster, halving the proof halves `S`, and a 10 % faster
-  prover is worth a proof 10 % smaller, whatever its size. The caps bound the factor:
-  `|π_M| ≤ final_pi_cap` (512 KiB) in both tracks, `max_i |π_i| ≤ pi_cap` (1 MiB) in `every`.
+  prover is worth a proof 10 % smaller, whatever its size. One cap bounds the factor:
+  `pi_cap` (1 MiB) bounds every output in both tracks, so `|π_M| ≤ pi_cap` and `max_i |π_i| ≤
+  pi_cap`.
 - **Size and time are also reported apart.** Yukon's Pareto mode (§8) keeps `prover_time_s`
   (`P_total`) and `proof_size_bytes` (`|π_M|` in `final`, `max_i |π_i|` in `every`) as separate
   objectives beside the product, so a smaller proof at a slower time can be a valid tradeoff
@@ -541,7 +549,7 @@ runner fault, an organiser ERROR named `malformed` (§8).
 |---|---|---|
 | `M` | 16 | stream steps, the same for every entry |
 | `n` | `2^17` | blocks of 32 bytes per step (one leaf, 4 MiB) |
-| size of `π` | bytes; at most `final_pi_cap` = 512 KiB (the final output), `pi_cap` = 1 MiB (any output) | the score's size factor, unscaled: `S` in seconds · bytes |
+| size of `π` | bytes; at most `pi_cap` = 1 MiB (any output, the final one's included) | the score's size factor, unscaled: `S` in seconds · bytes |
 | `ref_ns` | 316.2 ms, historical | `calib`'s time (32 rounds, 8 threads) on an earlier dedicated machine; `c_P` against it is a diagnostic (§6), never a factor, and its drift is not enforced on Yukon |
 
 ## 8. Verdicts and scores
@@ -550,7 +558,7 @@ runner fault, an organiser ERROR named `malformed` (§8).
 |---|---|
 | ACCEPT | certificate checked (`certificate: ok`) and every benchmark check passed |
 | PROVISIONAL | the Lean build succeeds and the only failures are of the certificate: the kernel rejects it (including a theorem that is not the rendered one), its closure uses `sorryAx`, or the kernel exceeds its time or memory cap; the Yukon adapter stops after the certificate, so it is never benchmarked or scored |
-| REJECT | the entry failed a rule or a cap; the result names the reason and the stage, `reject_stage`: `certificate` (a rejected certificate; it takes precedence), `prover` (the prover's build, its setup or the setup's hash, anything before the stream, or the benchmark job's `PART_S` reached during them), `request` (a timed-run request failed: an exit, a timeout, no `ready` line, memory, `/work`; or its output's size broke `pi_cap` as it arrived, or `final_pi_cap`), `check` (a badge run failed: a crash, a timeout, a slow start-up; the final output rejected in any judged run, or its `V` above `v_cap`; a statement canary accepted; an output above `pi_cap` only because a rejection sized it by its file), `secure-run` (a byte mismatch, a failed secure request, the service not entering replay mode, a replay `MISMATCH` or the replay audit) or `stream-cap` (`stream_s` reached before a request or a badge run, or ending a request; `PART_S` reached from the calibration on with the entry's clock past `stream_s` and the runner's overhead within `runner_budget_s`, §9). A failure with no stage of its own (the service dying) takes the phase's: `request` in the timed run, `secure-run` after |
+| REJECT | the entry failed a rule or a cap; the result names the reason and the stage, `reject_stage`: `certificate` (a rejected certificate; it takes precedence), `prover` (the prover's build, its setup or the setup's hash, anything before the stream, or the benchmark job's `PART_S` reached during them), `request` (a timed-run request failed: an exit, a timeout, no `ready` line, memory, `/work`; or its output's size broke `pi_cap` as it arrived), `check` (a badge run failed: a crash, a timeout, a slow start-up; the final output rejected in any judged run, or its `V` above `v_cap`; a statement canary accepted; an output above `pi_cap` only because a rejection sized it by its file), `secure-run` (a byte mismatch, a failed secure request, the service not entering replay mode, a replay `MISMATCH` or the replay audit) or `stream-cap` (`stream_s` reached before a request or a badge run, or ending a request; `PART_S` reached from the calibration on with the entry's clock past `stream_s` and the runner's overhead within `runner_budget_s`, §9). A failure with no stage of its own (the service dying) takes the phase's: `request` in the timed run, `secure-run` after |
 | ERROR | the organiser's side failed: the toolchain, a missing or mismatched benchmark part, a machine with no systemd user manager for the sandboxes' memory scopes, a benchmark run under a test-only override (`machine.memcap_override`, `machine.badge_host_root`, `machine.memcap = prlimit`; all named `fingerprint`), a secure machine that does not pair with the runner (`fingerprint`) or cannot be used, its preparation for the certificate job and the connection to it included (a harness error, bounded by the step's timeouts; an official run without one fails before setup; a stall of the link shorter than ssh's keep-alive window is not one, §9), a stream whose shape is not the season's, a stream record no score can be computed from (`malformed`), or a benchmark part killed at `PART_S` that the entry's own time does not explain (`overhead`, §9: the runner's overhead past `runner_budget_s`, or the entry's clock within `stream_s`; an entry can lengthen the runner's work, so it is a kind an entry might provoke). A failure of the timed run, a byte mismatch of the secure run, or a service refusal during the entry's requests is the entry's REJECT, never ERROR. A benchmark part counts as passed only with its runner's final record (`stage: done`); a runner that died after a checkpoint is an unnamed ERROR, never a pass. Like every verdict but ACCEPT, an ERROR emits no score |
 
 A result is **comparable** iff it is ACCEPT and the job plan matched (an ACCEPT always has the
@@ -612,7 +620,7 @@ From [`harness/season.toml`](harness/season.toml) (a `--smoke` run uses
 | prover build; `prover setup` (untimed); setup directory | 120 s; 240 s; 4 GiB with the prover binary, `2^16` entries, paths of at most 2,048 bytes |
 | start-up to `ready`; one request (`step_s`) | 10 s; 20 s |
 | the timed run, the secure run, and the checks and canaries (`stream_s`) | 2,000 s of the entry's time: its requests' start-ups and timed parts and its badge runs (reached: REJECT); the runner's own work is off this clock, budgeted by `runner_budget_s` = 900 s inside `PART_S` |
-| an output's size (`pi_cap`); the final `|π|` (`final_pi_cap`); a checked proof's `V` (`v_cap`) | 1 MiB; 512 KiB; 64 ms (the median of three fresh judged runs) |
+| an output's size, the final output's included (`pi_cap`); a checked proof's `V` (`v_cap`) | 1 MiB; 64 ms (the median of three fresh judged runs) |
 | a badge process's start-up to its warm-up answer (`badge_start_s`) | 16 s |
 | timed runs; a secure-run output | 1; byte-identical to the timed run's output of its step |
 | signed-proof file (`file_cap`); a request's `/work` after the step | 64 MiB; 4 GiB, 65,536 entries |
