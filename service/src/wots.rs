@@ -54,6 +54,19 @@ impl Sig {
             out.extend_from_slice(d);
         }
     }
+
+    /// The signature `encode` wrote as `b` (exactly `BYTES` bytes), else None.
+    pub fn decode(b: &[u8]) -> Option<Sig> {
+        if b.len() != Self::BYTES {
+            return None;
+        }
+        let d = |k: usize| -> Digest { b[4 + 32 * k..36 + 32 * k].try_into().unwrap() };
+        Some(Sig {
+            idx: u32::from_le_bytes(b[..4].try_into().unwrap()),
+            ots: core::array::from_fn(d),
+            path: core::array::from_fn(|t| d(LEN + t)),
+        })
+    }
 }
 
 /// The 133 base-4 digits of a message, checksum included.
@@ -251,6 +264,13 @@ impl Signer {
             Some(s) if s != *m => Err(NotSigned::Differs),
             Some(_) => Ok(self.sig_at(j, m)),
         }
+    }
+
+    /// Every signature made, in index order, each with the message signed at its index: what
+    /// `resign` re-issues, for a service that replays them without the seed (`rf-oracle
+    /// --replay`). Its length is `used()` while no `sign` is in flight.
+    pub fn log(&self) -> Vec<(Digest, Sig)> {
+        (0..self.used()).filter_map(|j| self.signed(j).map(|m| (m, self.sig_at(j, &m)))).collect()
     }
 
     /// The WOTS signature of `m` with key `j` and its authentication path. Callers make sure `m`

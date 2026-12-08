@@ -232,7 +232,13 @@ key.
   timed run's `SIGN`s are signed as usual. After the timed run the runner switches the service to
   **replay mode** for the secure run: a `SIGN` succeeds only if its trace digest is the one signed
   at the same index in the timed run, and then returns that same signature (otherwise status 4,
-  `MISMATCH`). Replay mode never signs anything new.
+  `MISMATCH`). Replay mode never signs anything new. On Yukon the secure run's service is on the
+  secure machine (§6): the runner's control line `export` switches the stream's service to replay
+  mode and hands over `k`, `vk` and the timed run's signatures (each with its trace digest), which
+  go only to the stdin of a fresh **replay-only** service there (`rf-oracle --replay`). That service
+  checks every signature against `vk`, holds no signing seed and can only replay. The signing seed
+  never leaves the runner's service; `k` leaves it only for the timed run's requests and that
+  replay-only service, never for a secure request.
 - **The prover may:** use any algorithm; precompute in an untimed `setup` (no instance, no service;
   its `/setup` a private tmpfs charged to its memory cap, at most `setup_cap` together with the
   binary, `2^16` entries, paths of at most 2,048 bytes);
@@ -329,7 +335,31 @@ service.
   run made (the service's `replays` must equal `signatures`, read after the secure run and before
   any check), is the entry's REJECT, so a refused `SIGN` cannot be used as a probe. A secure run
   that does not finish (a request's failure, `stream_s` reached) is the entry's REJECT. Its times
-  are recorded, not scored; its requests have the timed run's caps.
+  are recorded, not scored; its requests have the timed run's caps. On Yukon the untimed work, the
+  certificate job (§4) and the secure run's requests and service, runs on a **second machine** (the
+  secure machine, [`harness/rfh/remote.py`](harness/rfh/remote.py)) of the runner's CPU and image
+  with at least its cores and memory, which runs no timed request and never receives the signing
+  seed: the runner's machine keeps the stream's service and its signing seed, the timed run, the
+  byte comparison, the checks (the badge runs measure `V`) and the calibration. It runs the
+  certificate job there from the trusted commit, with its own organiser build and package tree,
+  and takes back the certificate and the badge's `verify`, whose digest it checks against the
+  certificate's before the badge runs. After the timed run it starts the secure run's service
+  there (§5): the stream's service's `export` (`k`, `vk`, the timed run's signatures; from then on
+  that service is in replay mode and signs nothing more) is written on the stdin of one SSH
+  session that runs the shipped `rf-oracle --replay` under the service's memory cap. That service
+  verifies every signature against `vk`, must hold exactly the timed run's `vk` and signatures, and
+  takes its control lines (`drop`, `stats`) on that session; its failure, or the session's, is the
+  runner's ERROR. It runs each secure request there over SSH, one session per request, with the
+  request's fresh copy of the binary and the setup made there, the same memory caps, its CPU
+  affinity set to as many CPUs as the runner's job has, and that service's local socket (still in
+  `/run/rf` only from `go` on), so no oracle answer of the secure run crosses the network. After
+  the secure run the runner audits the replay service's counters (its `replays` equal to the timed
+  run's `signatures`, no `MISMATCH`) and stops it; the record keeps them
+  (`stream.secure_service_stats`), and its logged refusals, a failed run's too
+  (`stream.secure_service_refusals`, `secure_service_mismatches`). The result records the secure
+  machine (`machine.secure_machine`, and `certificate.environment.machine` for the certificate
+  job; null or absent where the work stayed on the runner's machine, as in local runs without
+  one); an official score requires it.
 - **Isolation between requests.** Nothing of one request survives into the next: each request's
   `/work` is a private tmpfs of its own, gone with the request, so no file, inode number or
   free-space count of it reaches a later request; `/setup` and `/prover` are read-only copies on the
@@ -337,13 +367,15 @@ service.
   dentry there, and their page-cache folios keep the runner's shape), **a fresh copy for every
   request**, the previous one removed (a tmpfs file keeps state a process holding it read-only can
   set, its shared memory policy among them, which would otherwise hand the next request's untimed
-  start-up work or `k`); before every request every CPU's inode counters are moved to a fresh
-  batch at a random offset; before every secure request (the first is the boundary between the
-  runs) the runner also takes a uniform random number in `[0, 4096)` (`[stream] scrub_batches`) of
-  fresh batches of each kind machine-wide and waits an untimed random delay, uniform in `[0, 2)` s
-  from the CSPRNG (§5, §12); after every request the service closes every connection still open
-  (`drop`) and the runner requires none left (else a harness ERROR); the one directory a request
-  sees by a name the runner chose, its socket directory (bound at `/run/rf`;
+  start-up work or `k`); before every request on the runner's machine every CPU's inode counters
+  are moved to a fresh batch at a random offset; before every secure request (the first is the
+  boundary between the runs) the runner waits an untimed random delay, uniform in `[0, 2)` s from
+  the CSPRNG, and, if the request runs on the runner's machine, also takes a uniform random number
+  in `[0, 4096)` (`[stream] scrub_batches`) of fresh batches of each kind machine-wide (§5, §12; on
+  the secure machine, where no timed request ran, neither scrub runs); after every request the
+  service closes every connection still open (`drop`) and the runner requires none left (else a
+  harness ERROR); the one directory a request sees by a name the runner chose, its socket
+  directory (bound at `/run/rf`;
   `/proc/self/mountinfo` shows its path), has 16 random hex characters for a name, fresh for every
   request, so no name a prover can read tells its run or its step (counters that advance with
   every sandbox, and the clock, still roughly do: §12).
@@ -426,13 +458,27 @@ service.
   checked. The machine may change: detect features at run time (`cpuid`) and keep a portable
   fallback. The prover's memory cgroup is 8 GiB and the service's 2 GiB. The result records the
   CPU model and topology, the memory, the OS and kernel and the two memory settings the sandbox
-  relies on (`ksm_run`, KSM off; `thp_shmem_enabled`).
+  relies on (`ksm_run`, KSM off; `thp_shmem_enabled`). The secure machine (above), reached from the
+  runner over SSH alone, must pair with it: the runner, the certificate job and
+  `.yukon/benchmark.py machine` compare its record with the runner's and refuse it unless it has
+  the same CPU model, `/proc/cpuinfo` vendor, family, model and flags (the features a prover may
+  detect), threads per core, OS, kernel, memory scopes and memory settings; at
+  least the runner's CPUs, cores and memory (memory within 1/64); another boot id and
+  `/etc/machine-id` (compared and recorded as sha256 digests; it is never the runner itself); and
+  a lingering user. An official score needs a result whose
+  `machine.secure_machine` pairs so ([README.md](README.md) has the provisioning). A secure
+  request there sees the runner's number of CPUs through its affinity (`sched_getaffinity`,
+  `nproc`, `Cpus_allowed_list`) and has the same memory cgroup, but the CPU tree copied into its
+  sandbox (`/sys/devices/system/cpu`: `online`, the topology masks), `sysconf`'s online count and
+  `sysinfo`'s total memory are the secure machine's: an output that depends on them is not a
+  function of the prover's inputs, and fails the byte comparison.
 - **Throughput.** One run per track at a time. The benchmark's capped entry steps sum to 2,420 s
   (`build_s` 120 + `setup_s` 240 + the setup tree's hash 60 + `stream_s` 2,000 of the entry's
   time), inside the benchmark part's 64 minutes (`PART_S`), which also hold the runner's own
-  overhead (§9). The Yukon adapter gives the certificate step at most 50 minutes and the benchmark
-  step at most 70; the executor gives the organiser's private build 40 minutes and the job at most
-  180 minutes.
+  overhead (§9). The Yukon adapter gives the certificate step at most 50 minutes (on the secure
+  machine, after its own organiser build's 40 and the toolchain check's 3) and the benchmark step
+  at most 70; the executor gives the organiser's private build 40 minutes and the job at most
+  240 minutes.
 
 ## 7. The score
 
@@ -450,7 +496,8 @@ output's `π` alone (not the trace or signature), `max_i |π_i|` the bytes of th
 (every output of an entry in `every` is accepted, so each is its `π`).
 
 - **Wall time, nothing else.** How the work is spread over the steps is the entry's choice, within
-  `step_s` (which applies to the secure run too, where every oracle answer is a round trip) and
+  `step_s` (which applies to the secure run too, where every oracle answer is a round trip to the
+  service) and
   the memory cap. Hashing cannot be deferred: a step's data (4 MiB) exceeds `pi_cap`, so it
   cannot be carried to a later step, and its hashing is proved in the step that receives it.
   Recursion can: in `final`, where intermediate outputs need not be proofs, an entry may defer
@@ -504,7 +551,7 @@ runner fault, an organiser ERROR named `malformed` (§8).
 | ACCEPT | certificate checked (`certificate: ok`) and every benchmark check passed |
 | PROVISIONAL | the Lean build succeeds and the only failures are of the certificate: the kernel rejects it (including a theorem that is not the rendered one), its closure uses `sorryAx`, or the kernel exceeds its time or memory cap; the Yukon adapter stops after the certificate, so it is never benchmarked or scored |
 | REJECT | the entry failed a rule or a cap; the result names the reason and the stage, `reject_stage`: `certificate` (a rejected certificate; it takes precedence), `prover` (the prover's build, its setup or the setup's hash, anything before the stream, or the benchmark job's `PART_S` reached during them), `request` (a timed-run request failed: an exit, a timeout, no `ready` line, memory, `/work`; or its output's size broke `pi_cap` as it arrived, or `final_pi_cap`), `check` (a badge run failed: a crash, a timeout, a slow start-up; the final output rejected in any judged run, or its `V` above `v_cap`; a statement canary accepted; an output above `pi_cap` only because a rejection sized it by its file), `secure-run` (a byte mismatch, a failed secure request, the service not entering replay mode, a replay `MISMATCH` or the replay audit) or `stream-cap` (`stream_s` reached before a request or a badge run, or ending a request; `PART_S` reached from the calibration on with the entry's clock past `stream_s` and the runner's overhead within `runner_budget_s`, §9). A failure with no stage of its own (the service dying) takes the phase's: `request` in the timed run, `secure-run` after |
-| ERROR | the organiser's side failed: the toolchain, a missing or mismatched benchmark part, a machine with no systemd user manager for the sandboxes' memory scopes, a benchmark run under a test-only override (`machine.memcap_override`, `machine.badge_host_root`, `machine.memcap = prlimit`; all named `fingerprint`), a stream whose shape is not the season's, a stream record no score can be computed from (`malformed`), or a benchmark part killed at `PART_S` that the entry's own time does not explain (`overhead`, §9: the runner's overhead past `runner_budget_s`, or the entry's clock within `stream_s`; an entry can lengthen the runner's work, so it is a kind an entry might provoke). A failure of the timed run, a byte mismatch of the secure run, or a service refusal during the entry's requests is the entry's REJECT, never ERROR. A benchmark part counts as passed only with its runner's final record (`stage: done`); a runner that died after a checkpoint is an unnamed ERROR, never a pass. Like every verdict but ACCEPT, an ERROR emits no score |
+| ERROR | the organiser's side failed: the toolchain, a missing or mismatched benchmark part, a machine with no systemd user manager for the sandboxes' memory scopes, a benchmark run under a test-only override (`machine.memcap_override`, `machine.badge_host_root`, `machine.memcap = prlimit`; all named `fingerprint`), a secure machine that does not pair with the runner (`fingerprint`) or cannot be used, its preparation for the certificate job and the connection to it included (a harness error, bounded by the step's timeouts; an official run without one fails before setup; a stall of the link shorter than ssh's keep-alive window is not one, §9), a stream whose shape is not the season's, a stream record no score can be computed from (`malformed`), or a benchmark part killed at `PART_S` that the entry's own time does not explain (`overhead`, §9: the runner's overhead past `runner_budget_s`, or the entry's clock within `stream_s`; an entry can lengthen the runner's work, so it is a kind an entry might provoke). A failure of the timed run, a byte mismatch of the secure run, or a service refusal during the entry's requests is the entry's REJECT, never ERROR. A benchmark part counts as passed only with its runner's final record (`stage: done`); a runner that died after a checkpoint is an unnamed ERROR, never a pass. Like every verdict but ACCEPT, an ERROR emits no score |
 
 A result is **comparable** iff it is ACCEPT and the job plan matched (an ACCEPT always has the
 season's shape: anything else is ERROR). A stream that reaches `stream_s` is the entry's REJECT: the
@@ -559,7 +606,7 @@ From [`harness/season.toml`](harness/season.toml) (a `--smoke` run uses
 | entry root: files; bytes; any one file | 2,048; 512 MiB; 128 MiB |
 | `lean/`: files, bytes; `prover/`: files, bytes; `claim.json` | 1,024, 32 MiB; 256, 256 MiB; 64 KiB |
 | rendering the challenge; the source rule | 30 s; 120 s |
-| entry's `lake build` (challenge and `Solution`'s import closure) | 1,200 s |
+| entry's `lake build` (challenge and `Solution`'s import closure), memory | 1,200 s, 12 GiB |
 | kernel replay (comparator, Lean kernel), memory | 600 s (a breach: PROVISIONAL), 14 GiB |
 | gate; badge build | 120 s; 180 s |
 | prover build; `prover setup` (untimed); setup directory | 120 s; 240 s; 4 GiB with the prover binary, `2^16` entries, paths of at most 2,048 bytes |
@@ -571,8 +618,8 @@ From [`harness/season.toml`](harness/season.toml) (a `--smoke` run uses
 | signed-proof file (`file_cap`); a request's `/work` after the step | 64 MiB; 4 GiB, 65,536 entries |
 | memory: prover (incl. `/tmp`, `/work` tmpfs); service; badge | 8 GiB; 2 GiB; 4 GiB |
 | service: query; request body; items per `QUERY` / `SIGN`; connections; signatures per stream | `2^20` B; 16 MiB; `2^18` / `2^16`; 32, each closed after `step_s` idle or unread and all after each request; `2^16` |
-| executor steps: organiser build; certificate; benchmark; the whole job | 40 min; 50 min; 70 min; 180 min |
-| the runner; runs at a time | `recursion-r7a-01`: EPYC 9R14, 8 physical cores, one thread each, 64 GiB; 1 per track |
+| executor steps: organiser build; certificate (on Yukon after the secure machine's toolchain check and organiser build); benchmark; the whole job | 40 min; 50 min (after 3 + 40 min); 70 min; 240 min |
+| the runner; runs at a time | `recursion-r7a-01`: EPYC 9R14, 8 physical cores, one thread each, 64 GiB, and a secure machine of its CPU and image with at least its cores and memory, for the certificate job and the secure run (§6); 1 per track |
 
 The prover's 8 GiB is its memory cgroup's charge. During `setup` the setup directory is a private
 tmpfs of the setup's sandbox, charged to that cap (the setup's files and its memory together: an
@@ -655,10 +702,11 @@ not yet measured, nor is the Yukon runner's own figure (8 physical cores; the sc
 serial, so fewer CPUs do not shorten it). Besides the copies, which `setup_cap` bounds, some of the
 runner's work scales with what the entry does and has no bound of its own beyond `PART_S` (off both
 clocks): the walk of each request's `/work` (up to 65,536 entries, 32 requests), the service's
-`drop` waits (up to `step_s` each) after a request that left the service work. So the Yukon runner's
-overhead is still to be measured twice with a stream at the season's caps: for an honest entry, and
-for an adversarial one (the maximum setup, a `/work` of 65,536 entries in every request, the maximum
-service work at every request's end); `runner_budget_s` (with `PART_S`) is set from the adversarial
+`drop` waits (up to `step_s` each) after a request that left the service work, and on Yukon the
+secure run's service's handover (below), which grows with the signatures the timed run made. So the
+Yukon runner's overhead is still to be measured twice with a stream at the season's caps: for an
+honest entry, and for an adversarial one (the maximum setup, a `/work` of 65,536 entries in every
+request, the maximum service work at every request's end, `2^16` signatures); `runner_budget_s` (with `PART_S`) is set from the adversarial
 figure with margin. (Until review R3, `stream_s` was wall time and these copies left an entry at
 every cap about 3–19 s for its badge start-ups; until the setup was copied to the runner's tmpfs,
 the runner re-read it before every request.) A toy setup's copy (the smoke's) takes about 5 ms. The
@@ -666,6 +714,39 @@ smoke's honest stream (`M` = 4, 8 requests, 4 of them secure, its `scrub_batches
 development host: 5.3 s of the entry's time, 17.2 s wall, 11.9 s of runner overhead, of which the
 secure requests' scrubs took 2.2 s (0.30–0.77 s each at 32 CPUs) and the four delays 3.2 s. (Under
 the earlier order, with 16 requests: 20.0 s of overhead.)
+
+With a secure machine (§6) the certificate job's limits above (from the rendering to the badge
+build, and the kernel's memory) apply there: the same numbers, on a machine with more cores and
+memory than the runner. The entry's `lake build` there uses all its CPUs within the same 12 GiB,
+and Lake runs about one `lean` per CPU, so the build's memory grows with the core count (not yet
+measured there for the bundled entries; README.md bounds the machine's size). Its organiser build
+and toolchain check there come first, and a failure of them, of the connection or of the shipment
+(the checkout, the solution's git directory and the entry, within 600 s beyond the steps'
+timeouts: a solution repository whose git directory takes longer to send is an ERROR) is the
+organiser's (an ERROR, within the step's timeouts summed), never the entry's. Each job's first
+step there stops every unit `rf-*` of its user's manager (the certificate job runs in one,
+`rf-job-*`, and every sandbox in its own) and removes the working directories: a session cut off
+before its end (a timeout, a lost connection, a cancelled job) leaves what it ran there running
+until then, as no terminal ends it. No scrub runs before a secure request; its overhead is
+instead an SSH session (the connection, the inputs and the output across the network, and the copy
+of the binary and the setup made there). The binary and the setup (up to 4 GiB) go to the secure
+machine once, before the stream: outside the stream's overhead, inside `PART_S` (a part killed
+during it is the organiser's `overhead`). The secure machine's tmpfs holds that shipment and the
+request's copy (up to 8 GiB together) beside the prover's 8 GiB. The checkpoint does not see a
+remote request in flight: a part killed during one counts all of the session as the runner's
+(`overhead`), never the entry's, and the entry's start-up and timed part are charged as measured
+there once it returns. The secure run's service runs there too (§5, §6), so a secure request's
+`QUERY` and `SIGN` are answered on that machine, as on the runner's: no oracle answer crosses the
+network. Its handover is the runner's work after the timed run, off the entry's clock (the runner's
+`overhead`, inside `PART_S`): the stream's service prints its `export` (`k`, `vk` and one line per
+signature, about 9.6 KB each in hex: 630 MB at the `2^16` cap; within 600 s, else, as when it dies
+then, the entry's REJECT at `secure-run`, as for `replay` without a secure machine), the runner
+writes it through SSH to the replay-only service, which checks every signature against `vk`
+before it answers `ready` (within 600 s, else the runner's ERROR). Neither the handover nor a
+request's session overhead is measured on the Yukon pair yet. A link silent for about 10 s (ssh's
+keep-alive, two missed probes 5 s apart) ends a session: a request's, or the replay service's,
+whose end during the secure run is the runner's ERROR; a request is timed there, so a shorter
+stall delays only the runner's work around it.
 
 ## 10. Hard rules for the Lean side
 
@@ -780,9 +861,14 @@ the earlier order, with 16 requests: 20.0 s of overhead.)
   and specialise attributes and match shapes steer how the code is compiled, not what it
   computes. And the harness tools (gate, source rule, manifest, renderer, sandbox).
 - **The runner and the service**, tested, not proved (the service's replay mode included: it
-  re-issues only signatures it already made at the same index) ([`tests/`](tests/)).
-- **The runner**: the trust anchor is GitHub Actions, the persistent runner `recursion-r7a-01`
-  and its administrator, who installs the toolchains read-only and keeps the host's namespaces and
+  re-issues only signatures it already made at the same index; and its `export` and the
+  replay-only start mode `--replay` that loads it on the secure machine, which checks every loaded
+  signature against `vk` and has no signer, so it re-issues only the signatures it was loaded
+  with) ([`tests/`](tests/)).
+- **The runner**: the trust anchor is GitHub Actions, the persistent runner `recursion-r7a-01`,
+  its secure machine (§6, reached with an SSH key and a pinned host key provisioned on the runner;
+  the runner takes the certificate it reports as it would its own, checking only the commit,
+  season and solution it names and the badge's digest) and their administrator, who installs the toolchains read-only and keeps the host's namespaces and
   memory scopes. The executor [`benchmark-runner.yml`](.github/workflows/benchmark-runner.yml), pinned
   by commit in each caller, checks out the trusted harness at `RF_HARNESS_COMMIT` and the entry's
   commit as data, never runs the entry's setup, workflows or build scripts, gives each job a fresh
@@ -862,9 +948,41 @@ the earlier order, with 16 requests: 20.0 s of overhead.)
   of `k` passes (the proof supplies `e` and `V` checks `Keccak(e ‖ q) = O(q)` at fixed points, sound
   in the model, the class of `Controls/Backdoor.lean`), which a leaked `k` turns into accept-all
   with a tiny proof; reading `V`'s public Lean source for such a pattern is part of the defence.
-  The runner itself holds `k` (a Python string it cannot wipe) until it exits. Running the two
-  runs on separate machines would make both guarantees structural, at the cost of a second
-  runner; it is not adopted. The per-request sandbox (a private tmpfs `/work` and a fresh `/tmp`,
+  The runner itself holds `k` (a Python string it cannot wipe) until it exits. **On Yukon the two
+  runs are on separate machines** (§6), which makes the isolation of `k` structural for the state
+  of the machine where timed requests held `k`: none of its files, counters, caches, tmpfs,
+  scheduler or micro-architectural state is visible to a secure request, so the channels in the
+  tables below reach from a timed request to a secure one only where the secure run stays on the
+  runner's machine (a run without a secure machine, where the per-request copies and the scrub
+  carry this guarantee as before); between requests of one run, and within the timed run, they
+  stand as stated (on the secure machine they join secure requests, and the certificate job's
+  build before them, none of which holds `k`). That the two are separate machines is checked (their
+  boot and machine ids); whether they share a physical host is the provider's, not checked. The
+  secure run's service is a fresh process on the secure machine (`rf-oracle --replay`, §5), started
+  after the timed run, which never served a timed request: its heap, allocator and caches, and the
+  timing of its answers, owe nothing to the timed requests' traffic. What it is loaded with, the
+  stream's service's `export`, is `k`, `vk` and the timed run's signatures with their digests:
+  `vk` is public, and the signatures and digests are what the runner's service held in replay mode
+  before: a secure request reaches them only through the `SIGN`s it makes, each audited (§6). It
+  holds no signing seed (it can only replay: a signature it was not loaded with it cannot make), and
+  it reads `k` from its stdin, never from a file, argv or the environment. Still
+  open with two machines: **the clocks** (a timed request still stretches its own duration and the
+  runner's work after it, which a secure request can read against a timestamp kept in `/setup`;
+  the random delay is the only noise; the handover's duration grows with the timed run's
+  signatures); **what reaches the secure machine from the runner's**: the inputs, the timed run's
+  outputs once reproduced, `vk`, the seconds left of `stream_s` (a function of the timed requests'
+  durations, read by the runner there, not by the request), the timing of the SSH sessions, and
+  the replay service's state, never to a secure request as `k`; **`k` is on both machines**: on
+  the runner's in its service (in replay mode from the `export` on, and stopped at the stream's
+  end) and in the runner itself (a Python string, and the `export` it writes, which it cannot
+  wipe), which drives the SSH sessions; on the secure machine in the replay service's memory (its
+  copy of the key line is wiped after parsing, but its standard input's read buffer is not), a
+  process outside every sandbox, under its own memory scope, that a sandboxed request reaches only
+  through its socket. A secure request's CPU affinity is the runner's count, but the
+  sandbox does not refuse `sched_setaffinity`, so a request may run on more of the secure
+  machine's CPUs: it gains speed in a run that is not scored, but whose time is charged to
+  `stream_s`, so also room under that cap. A stall of the link between the two machines no longer
+  reaches a secure request's answers, which come from the secure machine's own service (§9). The per-request sandbox (a private tmpfs `/work` and a fresh `/tmp`,
   read-only `/setup`) is the same isolation that keeps state between steps inside `π`. The
   channels the runner and the sandbox close (the filter's refusals are one table,
   [`harness/PROVER.md`](harness/PROVER.md) §2; the tests are `tests/harness/test_sandbox.py`'s
@@ -947,7 +1065,8 @@ the earlier order, with 16 requests: 20.0 s of overhead.)
   `qV · 2^20` bytes `acc` admits: an entry whose honest traces are larger can be complete in the
   model and still unable to sign them.
 - **`k` is revealed to the timed run.** No signature can be made with it alone: the signing seed
-  never leaves the service, and replay mode re-issues only the timed run's own signatures (signing
+  never leaves the service (on Yukon, the runner's: the replay-only service on the secure machine
+  has `k` but no seed), and replay mode re-issues only the timed run's own signatures (signing
   the same digest at the same index twice gives the same signature). What `k` must not reach is the
   secure run (above).
 - **Not adopted this season** (from the review of these rules): a paired, interleaved confirmation
@@ -1038,14 +1157,17 @@ are indicative only.
   issue your `SIGN`s in an order fixed by the inputs (not from racing threads: indices follow the
   order in which concurrent `SIGN`s complete). Run your prover twice locally and compare the bytes.
 - **The certificate build is tight**: a 199-module entry used 968–984 s of the 1,200 s cap on a
-  4-vCPU runner. The gate compiles the code `submission` reaches inside its 120 s and the badge
+  4-vCPU runner (on Yukon the build runs on the secure machine, §6, larger than the runner). The gate compiles the code `submission` reaches inside its 120 s and the badge
   build compiles that C as one file inside its 180 s (an 819-module entry, 3,636 definitions in that
   code, 45 MB of C: the gate about 96 s in all, 66 s of it before rule 4, and the badge build about
   120 s, on an organiser workstation), with the
   objects of the organiser modules the entry imports beyond the precompiled closure
   (`RecursionFast`, the CompPoly roots, `Mathlib.Tactic`); `import Mathlib` does not fit.
 - **Every step is a `2^17`-block leaf** (about `2^18` permutations, 4 MiB of data to commit to)
-  within `step_s = 20 s`, in the secure run too (where every answer is a round trip), and more if
+  within `step_s = 20 s`, in the secure run too (where every answer is a round trip to the
+  service, on Yukon on a second machine: batch your queries; size thread pools from the
+  affinity, as `nproc` does, not from `sysconf` or `/sys`, which show that machine's larger count),
+  and more if
   you defer recursion. Test the secure run's time, not only the timed one.
 - **`queryCap` is per query**: a transcript that absorbs a long message in one query (a Ligero row
   of 1.57 MB at the earlier `n = 2^18`) is refused by the service and the proof fails. Absorb in

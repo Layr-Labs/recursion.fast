@@ -520,9 +520,10 @@ def part_timeout(res, stream_s, runner_budget_s, now, now_monotonic=None):
     bound (`entry_bound_s`: its caps and the kill's grace) and the runner's beyond it; else all of
     it is the runner's. The part is the entry's REJECT (`stream-cap`) only when the entry's own time
     is what overran: its clock past `stream_s` with the runner's overhead within `runner_budget_s`.
-    Otherwise (no clock: the calibration, or the stream before its first reading; the runner's
-    overhead past its budget; the entry's clock within `stream_s`) the organiser's ERROR named
-    `overhead`, which never counts against the author (AGENTS.md §8, §9)."""
+    Otherwise (no clock: the shipment to the secure machine, `rfh.remote`, the calibration, or the
+    stream before its first reading; the runner's overhead past its budget; the entry's clock
+    within `stream_s`) the organiser's ERROR named `overhead`, which never counts against the
+    author (AGENTS.md §8, §9)."""
     stage = str((res or {}).get("stage") or "organiser setup")[:40]
     head = f"the benchmark part exceeded PART_S = {PART_S} s during `{stage}`"
     if stage == "organiser setup":
