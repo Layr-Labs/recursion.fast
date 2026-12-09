@@ -10,25 +10,33 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / '.github/workflows'
+TRACK_KEYS = {
+    'final-proof-size': 'final',
+    'max-proof-size': 'every',
+}
 
 
 class WorkflowBoundaryTests(unittest.TestCase):
     def test_callers_preserve_yukon_identity_and_pin_one_executor(self):
         pins = set()
         metadata = json.loads((ROOT / 'benchmark.json').read_text())
+        self.assertCountEqual([track['name'] for track in metadata['tracks']], TRACK_KEYS)
         for track in metadata['tracks']:
-            name = track['name']
+            key = TRACK_KEYS[track['name']]
+            self.assertEqual(track['editablePaths'], [f'submissions/{key}'])
+            self.assertEqual(track['benchmarkCommand'], ['bash', '.yukon/run.sh', key])
+            self.assertEqual(track['runner']['workflow'], f'benchmark-{key}.yml')
             caller = (WORKFLOWS / track['runner']['workflow']).read_text()
             pins.add(re.search(r'uses: Layr-Labs/recursion.fast/.github/workflows/benchmark-runner.yml@([0-9a-f]{40})\n', caller)[1])
             self.assertIn('workflow_dispatch:', caller)
             self.assertIn('workflow_call:', caller)
-            self.assertIn(f'track: {name}\n', caller)
+            self.assertIn(f'track: {key}\n', caller)
             self.assertIn('solution_sha: ${{ github.sha }}', caller)
             self.assertIn('solution_repository: ${{ github.repository }}', caller)
             self.assertNotIn('runs-on:', caller)
             self.assertNotIn('run:', caller)
-            self.assertEqual(track['scorePath'], f'.yukon/{name}-score.json')
-            self.assertEqual(track['runner']['scoreArtifactName'], f'benchmark-score-{name}')
+            self.assertEqual(track['scorePath'], f'.yukon/{key}-score.json')
+            self.assertEqual(track['runner']['scoreArtifactName'], f'benchmark-score-{key}')
         self.assertEqual(len(pins), 1)
         pin = pins.pop()
         pinned = subprocess.check_output(['git', 'show', f'{pin}:.github/workflows/benchmark-runner.yml'], cwd=ROOT, text=True)

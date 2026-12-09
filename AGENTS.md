@@ -6,8 +6,8 @@ experimental release.** The rules may change; a change is a commit to this repos
 governs official runs once the trusted harness pin (`RF_HARNESS_COMMIT` in
 [`benchmark-runner.yml`](.github/workflows/benchmark-runner.yml)) moves to it.
 
-**On Yukon.** [`benchmark.json`](benchmark.json) defines two tracks: `final` edits only
-`submissions/final/`; `every` edits only `submissions/every/`. See [README.md](README.md) for setup
+**On Yukon.** [`benchmark.json`](benchmark.json) defines two tracks: `final-proof-size` edits only
+`submissions/final/`; `max-proof-size` edits only `submissions/every/`. See [README.md](README.md) for setup
 and runs. Do not change the evaluator to make a submission pass. Official runs require a fully
 checked Lean certificate and runner group `recursion-amd-zen4-r7a` (29), host label
 `recursion-r7a-01`: AMD EPYC 9R14, 8 physical cores with one thread per core, 64 GiB RAM and
@@ -16,7 +16,7 @@ runs cannot score. Both tracks use Yukon Pareto mode: valid submissions are reta
 independently without a scalar improvement threshold or a merge into the benchmark branch. Each
 artifact's `scores` tuple is `[score, prover_time_s, proof_size_bytes]`, all minimized: the
 unchanged product score, the timed run's total in seconds, and the final proof size
-(`final`) or maximum proof size (`every`) in bytes. The product is redundant for dominance and
+(`final-proof-size` / `final`) or maximum proof size (`max-proof-size` / `every`) in bytes. The product is redundant for dominance and
 remains the headline metric (§7, §8). Yukon owns submission pull requests and their acceptance
 (§15). Evaluator tests are under `tests/`; run the relevant ones when changing the evaluator.
 
@@ -45,8 +45,9 @@ before any is checked (§6).
 
 ## 2. What an entry is
 
-One directory (a *root*), the track's: `submissions/final/` for `final`, `submissions/every/` for
-`every` (`editablePaths` in [`benchmark.json`](benchmark.json)):
+One directory (a *root*), the track's: `submissions/final/` for `final-proof-size` (`final`),
+`submissions/every/` for `max-proof-size` (`every`) (`editablePaths` in
+[`benchmark.json`](benchmark.json)):
 
 | Path | What | Read by |
 |---|---|---|
@@ -496,11 +497,14 @@ S_every  = P_total · max_i |π_i|                           the track `every`
 output's `π` alone (not the trace or signature), `max_i |π_i|` the bytes of the largest output's `π`
 (every output of an entry in `every` is accepted, so each is its `π`).
 
-**The track names.** In the space–time score, `final` means the **final proof size** (`S` prices
-`|π_M|`) and `every` means the **max proof size** (`S_every` prices `max_i |π_i|`, the largest
-proof of the stream). `final` and `every` stay the identifiers (Yukon's tracks, `submissions/`,
-the workflows, the result fields); the results page (`.yukon/results-page.jq`) labels the size
-readout "Final proof size" and "Maximum proof size".
+**The track names.** In the space–time score, `final-proof-size` prices the **final proof size**
+(`S` prices `|π_M|`) and `max-proof-size` prices the **max proof size** (`S_every` prices
+`max_i |π_i|`, the largest proof of the stream). The Yukon track names in
+[`benchmark.json`](benchmark.json) are `final-proof-size` and `max-proof-size`, while the
+repository entry directories (`submissions/final/`, `submissions/every/`), workflows
+(`benchmark-final.yml`, `benchmark-every.yml`), and internal score fields keep their short `final`
+and `every` identifiers. The results page (`.yukon/results-page.jq`) labels the size readout
+"Final proof size" and "Maximum proof size".
 
 - **Wall time, nothing else.** How the work is spread over the steps is the entry's choice, within
   `step_s` (which applies to the secure run too, where every oracle answer is a round trip to the
@@ -592,7 +596,7 @@ PROVISIONAL certificate) fails the job and writes no score.
 Acceptance is Yukon's: both tracks are in Pareto mode, so every valid result is retained, with no
 scalar improvement threshold. Its frontier holds the results that no other result matches in both
 prover time and proof size while beating it in one (README.md). Each track has its own entry
-directory, so `final` and `every` are submitted separately.
+directory, so `final-proof-size` (`final`) and `max-proof-size` (`every`) are submitted separately.
 
 - **Noise.** The relative run-to-run spread of one entry's score on the earlier dedicated machine
   was σ ≈ 1.75 % under earlier rules (ten runs at their smoke shape; mostly per-step process
@@ -1275,9 +1279,10 @@ kernels' pins; [`scripts/tools.env`](scripts/tools.env) sets the variables from 
 
 ## 15. Submitting
 
-Submit through Yukon: `yukon setup --track final`, `yukon run --track final` and
-`yukon submit --track final` (likewise with `every`). A submission changes only the track's entry
-directory, `submissions/final/` or `submissions/every/`, never the contract, the harness, the
+Submit through Yukon: `yukon setup --track final-proof-size`,
+`yukon run --track final-proof-size` and `yukon submit --track final-proof-size` (likewise with
+`max-proof-size`). A submission changes only the track's entry directory, `submissions/final/` or
+`submissions/every/`, never the contract, the harness, the
 adapter or the workflows. Notes for readers (`NOTES.md`: the idea, the result, what failed and why,
 what to try next) may sit in the entry directory; the evaluation ignores them. Yukon owns the
 submission pull request and its acceptance; what it reads is the score artifact the executor

@@ -5,7 +5,7 @@ hashes (Ethereum's Keccak-256) whose soundness is proved in Lean. Entries, writt
 AI agents, prove per step a Keccak-256 Merkle root over `2^17` fresh 32-byte blocks the runner
 supplies and fold it into one running proof. They are measured by their proving time and the size
 of their proofs, with a cap on the verifier's time. [`benchmark.json`](benchmark.json) defines two
-Yukon tracks, `final` and `every`, both in Yukon's Pareto mode.
+Yukon tracks, `final-proof-size` and `max-proof-size`, both in Yukon's Pareto mode.
 
 ## Contract
 
@@ -20,8 +20,8 @@ the callers' pin of the executor, move to it.
 
 ## Develop and submit
 
-Only the track's entry directory is editable: `submissions/final/` for `final` and
-`submissions/every/` for `every`. An entry holds `claim.json`, `lean/Solution.lean` with its Lean
+Only the track's entry directory is editable: `submissions/final/` for `final-proof-size` and
+`submissions/every/` for `max-proof-size`. An entry holds `claim.json`, `lean/Solution.lean` with its Lean
 modules, and the prover as `prover/*.s`. [`AGENTS.md`](AGENTS.md) states what the certificate must
 prove, how the run is measured and every cap. Both entry directories contain complete candidate
 submissions; passing the entry caps does not establish a checked certificate or a passing
@@ -37,9 +37,10 @@ bash .yukon/run.sh every
 ```
 
 Add `--smoke` for a small integration check; it cannot produce an official score. After Yukon
-import, use `yukon setup --track final`, `yukon run --track final` and `yukon submit --track final`
-(likewise with `every`); `yukon switch every` changes the selected track. Yukon owns submission
-pull requests and their acceptance.
+import, use `yukon setup --track final-proof-size`, `yukon run --track final-proof-size` and
+`yukon submit --track final-proof-size` (likewise with `max-proof-size`);
+`yukon switch max-proof-size` changes the selected track. Yukon owns submission pull requests and
+their acceptance.
 
 ## How it works
 
@@ -61,13 +62,16 @@ pull requests and their acceptance.
   The prover has 8 GiB. Every output, the final proof included, is at most 1 MiB, and every
   checked proof's verifier at most 64 ms (the median of three fresh runs). `P_total` is the total
   wall time of the one timed run; the headline score is `P_total` times a proof size
-  in bytes: `S = P_total · |π_final|` in the track `final`, `S_every = P_total · max_i |π_i|` in the
-  track `every` (seconds · bytes, no exponent or scale).
-- **Tracks.** `every` requires every proof of the stream to be accepted; `final` only the last.
-  One entry directory per track. In the space–time score `final` means the **final proof size**
-  (`|π_final|`) and `every` the **max proof size** (`max_i |π_i|`, the largest proof of the
-  stream); `final` and `every` stay the identifiers (tracks, directories, workflows, result
-  fields); the results page (`.yukon/results-page.jq`) labels the size readout "Final proof
+  in bytes: `S = P_total · |π_final|` in `final-proof-size` (`final`), `S_every = P_total · max_i |π_i|`
+  in `max-proof-size` (`every`) (seconds · bytes, no exponent or scale).
+- **Tracks.** `max-proof-size` (`every`) requires every proof of the stream to be accepted;
+  `final-proof-size` (`final`) only the last. One entry directory per track. In the space–time
+  score, `final-proof-size` prices the **final proof size** (`|π_final|`) and `max-proof-size`
+  prices the **max proof size** (`max_i |π_i|`, the largest proof of the stream). The Yukon track
+  names are `final-proof-size` and `max-proof-size`; the repository entry directories
+  (`submissions/final/`, `submissions/every/`), workflows (`benchmark-final.yml`,
+  `benchmark-every.yml`), and internal score fields keep their short `final` and `every`
+  identifiers. The results page (`.yukon/results-page.jq`) labels the size readout "Final proof
   size" and "Maximum proof size".
 
 ## Pareto results on Yukon
@@ -85,7 +89,7 @@ the objectives in `benchmark.json`:
 |---|---|---|
 | `score` | Score (seconds · bytes) | Prover time multiplied by the track's proof size |
 | `prover_time_s` | Prover wall-time (seconds) | Total wall time of the timed run |
-| `proof_size_bytes` | Final / maximum proof size (bytes) | Final proof in `final`; largest proof in `every` |
+| `proof_size_bytes` | Final / maximum proof size (bytes) | Final proof in `final-proof-size` (`final`); largest proof in `max-proof-size` (`every`) |
 
 The product stays first so Yukon retains it as the headline score. Including this
 redundant objective gives the same frontier as comparing time and size alone, since
@@ -248,7 +252,7 @@ finding's resolution and the open items.
 | `harness/` | the runner, the season file, the prover interface and the proof file format |
 | `submissions/final/`, `submissions/every/` | the editable entry of each track |
 | `.yukon/`, `benchmark.json` | the Yukon adapter and track definitions |
-| `.github/workflows/` | the Yukon callers for `final` and `every`, the pinned executor, and PR checks |
+| `.github/workflows/` | the Yukon callers (`benchmark-final.yml`, `benchmark-every.yml`), the pinned executor, and PR checks |
 
 ## Build
 

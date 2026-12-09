@@ -3,7 +3,7 @@
   "name": "recursion-fast",
   "tracks": [
     {
-      "name": "final",
+      "name": "final-proof-size",
       "description": "Lean-certified recursive Keccak prover: minimize prover wall-time and final proof size. The headline score remains their product in seconds * bytes; valid Pareto tradeoffs need not improve it.",
       "category": "cryptography",
       "mode": "pareto",
@@ -45,7 +45,7 @@
       }
     },
     {
-      "name": "every",
+      "name": "max-proof-size",
       "description": "Lean-certified recursive Keccak prover: minimize prover wall-time and maximum proof size. Every intermediate proof must verify within the caps. The headline score remains their product in seconds * bytes; valid Pareto tradeoffs need not improve it.",
       "category": "cryptography",
       "mode": "pareto",
