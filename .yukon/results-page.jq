@@ -1,8 +1,9 @@
 # Apply to a Yukon Studio page import document, including additional tracks.
 def track_name:
   (.participation.benchmarkRef // "") | split("/") |
-  if length == 3 and .[1] == "recursion-fast" and (last == "final" or last == "every")
-  then last else null end;
+  if length == 3 and .[1] == "recursion-fast" then
+    {"final-proof-size": "final", "final": "final", "max-proof-size": "every", "every": "every"}[last]
+  else null end;
 
 def configure_results:
   track_name as $track |
@@ -28,4 +29,4 @@ def configure_results:
 if any((.presentation, .tracks[]?.presentation); track_name != null) then
   (if has("presentation") then .presentation |= configure_results else . end) |
   if (.tracks | type) == "array" then .tracks |= map(.presentation |= configure_results) else . end
-else error("Expected a Studio page document for recursion-fast/final or recursion-fast/every") end
+else error("Expected a Studio page document for recursion-fast/final-proof-size or recursion-fast/max-proof-size (or legacy final/every)") end

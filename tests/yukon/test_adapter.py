@@ -149,10 +149,12 @@ class ScoreBoundaryTests(unittest.TestCase):
                 self.assertGreater(candidate["scores"][2], incumbent["scores"][2])
 
     def test_manifest_objectives_match_each_tracks_artifact(self):
+        track_keys = {"final-proof-size": "final", "max-proof-size": "every"}
         manifest = json.loads((ROOT / "benchmark.json").read_text())
-        self.assertEqual({track["name"] for track in manifest["tracks"]}, {"final", "every"})
+        self.assertCountEqual([track["name"] for track in manifest["tracks"]], track_keys)
         for track in manifest["tracks"]:
             with self.subTest(track=track["name"]):
+                key = track_keys[track["name"]]
                 self.assertEqual(track["mode"], "pareto")
                 self.assertNotIn("minScoreImprovementBips", track)
                 self.assertEqual(track["objectives"], [
@@ -161,11 +163,11 @@ class ScoreBoundaryTests(unittest.TestCase):
                     {"name": "proof_size_bytes", "direction": "-"},
                 ])
                 raw, cert, season, _ = fixture()
-                payload, _ = adapter.make_score(raw, cert, season, COMMIT, track["name"])
+                payload, _ = adapter.make_score(raw, cert, season, COMMIT, key)
                 values = {"score": payload["score"], **payload["metrics"]}
                 self.assertEqual(payload["scores"],
                                  [values[objective["name"]] for objective in track["objectives"]])
-                self.assertEqual(ROOT / track["scorePath"], adapter.score_path(track["name"], False))
+                self.assertEqual(ROOT / track["scorePath"], adapter.score_path(key, False))
 
     def test_final_accepts_intermediate_rejection_but_every_does_not(self):
         for outcome in ("rejected", "recheck_rejected", "check_error"):
