@@ -46,11 +46,41 @@ pub trait Oracle: Sync + Send {
     fn ask_rows_here(&self, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
         self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
     }
+    /// Hash `out.len()` consecutive 32-byte digest pairs `prev[2j] ‖ prev[2j+1]` with bytes 24..27 of each
+    /// child zeroed (`trimDigest`). [`Local`] masks in-register with zero staging copy.
+    fn ask_pairs_trimmed_here(&self, out: &mut [Digest], prev: &[Digest]) {
+        self.ask_many_here(out, &|i, b: &mut Vec<u8>| {
+            let mut l = prev[2 * i];
+            let mut r = prev[2 * i + 1];
+            l[24] = 0;
+            l[25] = 0;
+            l[26] = 0;
+            r[24] = 0;
+            r[25] = 0;
+            r[26] = 0;
+            b.extend_from_slice(&l);
+            b.extend_from_slice(&r);
+        });
+    }
     fn name(&self) -> &'static str;
     /// lvm6 (`grind-once`): the least `ν ≥ from` whose answer to `prefix ‖ LE64(ν)` passes the `g`-bit PoW
     /// (`codec::pow_ok`), its answer and the candidates hashed, in one parallel search; `None` where the oracle has
     /// no such search (the caller then scans windows of [`Oracle::ask_nonces_here`], which gives the same nonce).
     fn least_pow_nonce(&self, _prefix: &[u8], _from: u64, _g: u32) -> Option<(u64, Digest, u64)> {
+        None
+    }
+    /// Single-dispatch predicate-filtered PoW search matching sequential scanning of the first `max_tries`
+    /// PoW-passing nonces `>= from`: returns the least passing nonce with `score <= target` among those first
+    /// `max_tries`, or else the minimum-score (tie-broken by least nonce) among those first `max_tries`.
+    fn find_pow_matching(
+        &self,
+        _prefix: &[u8],
+        _from: u64,
+        _g: u32,
+        _max_tries: usize,
+        _target: usize,
+        _eval: &(dyn Fn(&dyn Oracle, Digest) -> usize + Sync),
+    ) -> Option<(u64, Digest, u64)> {
         None
     }
 }
@@ -150,6 +180,76 @@ impl Oracle for Local {
         note(asked, (q as u64) * asked, perms(q) * asked, t);
         Some((v, d, asked))
     }
+    fn find_pow_matching(
+        &self,
+        prefix: &[u8],
+        from: u64,
+        g: u32,
+        max_tries: usize,
+        target: usize,
+        eval: &(dyn Fn(&dyn Oracle, Digest) -> usize + Sync),
+    ) -> Option<(u64, Digest, u64)> {
+        const GRIND_ONCE_MIN: u32 = 8;
+        if !multiway() || g < GRIND_ONCE_MIN || max_tries <= 1 || parallel::num_threads() <= 1 || parallel::in_task() {
+            return None;
+        }
+        let common = [&self.key[..], prefix].concat();
+        let (st, done) = absorb_blocks(&common);
+        let rest = &common[done..];
+        if rest.len() + 8 >= keccak256::RATE {
+            return None;
+        }
+        let t = Instant::now();
+        let mask = !0u64 << (64 - g);
+        let chunk: u64 = (1u64 << g.saturating_sub(6)).clamp(64, 8192);
+        let next = AtomicU64::new(0);
+        let stop = AtomicU64::new(u64::MAX);
+        let hits: std::sync::Mutex<Vec<(u64, Digest, usize)>> = std::sync::Mutex::new(Vec::new());
+        let asked = AtomicU64::new(0);
+        parallel::for_each(parallel::num_threads(), |_| loop {
+            let c = next.fetch_add(1, Ordering::SeqCst);
+            let lo = from.saturating_add(c.saturating_mul(chunk));
+            if lo >= stop.load(Ordering::SeqCst) || lo == u64::MAX {
+                return;
+            }
+            let hi = lo.saturating_add(chunk);
+            asked.fetch_add(hi - lo, Ordering::Relaxed);
+            keccak256::for_each_pow_nonce(&st, rest, lo..hi, mask, |v, d| {
+                if v >= stop.load(Ordering::SeqCst) {
+                    return true;
+                }
+                let sz = eval(self, d);
+                let mut guard = hits.lock().unwrap();
+                guard.push((v, d, sz));
+                if sz <= target {
+                    stop.fetch_min(v, Ordering::SeqCst);
+                    return true;
+                }
+                if guard.len() >= max_tries {
+                    guard.sort_unstable_by_key(|h| h.0);
+                    let kth = guard[max_tries - 1].0;
+                    stop.fetch_min(kth, Ordering::SeqCst);
+                    if v >= kth {
+                        return true;
+                    }
+                }
+                false
+            });
+        });
+        let mut hits = hits.into_inner().unwrap();
+        hits.sort_unstable_by_key(|h| h.0);
+        let limit = hits.len().min(max_tries);
+        let chosen = hits[..limit]
+            .iter()
+            .find(|h| h.2 <= target)
+            .or_else(|| hits[..limit].iter().min_by_key(|h| (h.2, h.0)))
+            .copied()
+            .expect("at least one passing nonce below 2^64");
+        let asked = asked.into_inner();
+        let q = prefix.len() + 8;
+        note(asked, (q as u64) * asked, perms(q) * asked, t);
+        Some((chosen.0, chosen.1, asked))
+    }
     fn ask_many_here(&self, out: &mut [Digest], build: &Builder) {
         if !multiway() {
             let mut buf = Vec::new();
@@ -223,6 +323,25 @@ impl Oracle for Local {
             keccak256::hash_many_keyed(&self.key, data, stride, off, len, out);
         } else {
             self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
+        }
+    }
+    fn ask_pairs_trimmed_here(&self, out: &mut [Digest], prev: &[Digest]) {
+        static KEYED: OnceLock<bool> = OnceLock::new();
+        if *KEYED.get_or_init(|| std::env::var("LVM6_KECCAK").map_or(true, |v| v != "scalar")) {
+            keccak256::hash_pairs_keyed_trimmed(&self.key, prev, out);
+        } else {
+            self.ask_many_here(out, &|i, b: &mut Vec<u8>| {
+                let mut l = prev[2 * i];
+                let mut r = prev[2 * i + 1];
+                l[24] = 0;
+                l[25] = 0;
+                l[26] = 0;
+                r[24] = 0;
+                r[25] = 0;
+                r[26] = 0;
+                b.extend_from_slice(&l);
+                b.extend_from_slice(&r);
+            });
         }
     }
     fn name(&self) -> &'static str {
