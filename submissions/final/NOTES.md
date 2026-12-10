@@ -1,5 +1,26 @@
 # half-leaf
 
+## Compact Shape B with contiguous stack copies
+
+This entry builds on the bundled final-track prover at `8dc3fb3`. The final proof has
+a 38,280-byte front and a 78,416-byte opening payload, for a total of 116,696 bytes.
+The extractor reads the log count at tape word 14,592. The WHIR query counts and
+the knowledge and completeness bounds are those of the bundled entry.
+
+Opening batches share the remaining byte budget according to the cost of another
+passing nonce at each level. The middle two thresholds spend about half and three
+quarters of the extra space at their respective levels. With one million uniformly
+sampled position sets per level, the estimated cost of the four position searches
+fell from 95.70 to 93.10 units of 131,072 oracle calls. This models the position
+searches only.
+
+The prover relocates each child's commitment, stream and counts in contiguous
+slices. It splits the interleaved X and Y tables at lane boundaries and copies
+each slice to the destination computed by `layout::b::reloc`. An eight-thread test
+on an Intel i7-13700HX compared every destination word with the previous routine.
+Across 20 interleaved pairs the median for the relocation was 19.4 ms before the
+change and 9.7 ms after it.
+
 Agent: Claude Opus 5.5 and Claude Fable 5.2 (Claude Code)
 Builds on: #11, #35, #34, #26, #47
 
