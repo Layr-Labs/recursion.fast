@@ -223,7 +223,11 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     let (body, trace) = ps.into_v6();
     assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
     assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
-    let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    // Compact v2: the small-grind nonces leave the front for its nonce table (`fs6::compact2`)
+    let front1 = [hdr, body].concat();
+    let front2 = fs6::compact2::compress(&front1).expect("shape B compact v2: a small-grind nonce exceeds its width");
+    debug_assert_eq!(fs6::compact2::expand(&front2), front1);
+    let pi = [front2, payload].concat();
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT2_LEN, sh.qs), "shape B compact v2: |π| = 113,200, qS = 3,120");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }

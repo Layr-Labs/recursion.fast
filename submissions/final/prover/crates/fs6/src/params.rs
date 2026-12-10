@@ -270,6 +270,10 @@ pub const PB: Shape = Shape {
 pub const PB_COMPACT_FRONT: usize = 38_280;
 pub const PB_COMPACT_PAYLOAD: usize = 78_472;
 pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
+/// Compact Shape-B v2 (`CompactB2*.lean`): the v1 front less 512 small-grind nonce words, plus their nonce table
+/// (`crate::compact2`), then the same payload. `|π| = 113,200`.
+pub const PB_COMPACT2_FRONT: usize = crate::compact2::FRONT2;
+pub const PB_COMPACT2_LEN: usize = PB_COMPACT2_FRONT + PB_COMPACT_PAYLOAD;
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
 /// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.

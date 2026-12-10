@@ -1,5 +1,12 @@
 # half-leaf
 
+> **`nonce-table` (2026-12-10).** The compact Shape-B final proof drops the 8-byte nonce words of its 512 grinds
+> of at most 10 bits from the front and keeps only their low bytes (1 byte for `g ≤ 3`, 2 for `g ∈ {6, 10}`) in a
+> 543-byte table at the front's end: **|π_final| 116,752 → 113,200 B (−3,552 B, −3.0 %)**, same queries (`qS` 3,120),
+> same prover work. `V` is the proved compact verifier on the expansion (`VSBcompact2 π = VSBcompact (expandPi π)`);
+> the extractor's chain scan reads a message's last word from the table (`LvmXChainN`). Steps 1–15 are unchanged.
+> See `NOTES.md` § `nonce-table`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
