@@ -129,6 +129,47 @@ fn codeword_buffer(n: usize, msg: usize) -> Vec<F64> {
     cw
 }
 
+/// Interleave the reversed stack columns in 4-by-4 blocks. Keeping four columns in
+/// registers lets each destination store publish four adjacent words.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+fn transpose_stack_tile(stack: &[F64], first: usize, stride: usize, rows: &mut [F64], width: usize) {
+    use std::arch::x86_64::*;
+
+    let count = rows.len() / width;
+    assert!(first <= stride && count <= stride - first && width <= stack.len() / stride);
+    let columns = width / 4 * 4;
+    let full_rows = count / 4 * 4;
+    for col in (0..columns).step_by(4) {
+        let base = (width - 1 - col) * stride + first;
+        for r in (0..full_rows).step_by(4) {
+            // SAFETY: the four source columns and rows were bounded above. All loads
+            // and stores are unaligned; each output lies within this task's tile.
+            unsafe {
+                let source = stack.as_ptr().add(base + r);
+                let a = _mm256_loadu_si256(source.cast());
+                let b = _mm256_loadu_si256(source.sub(stride).cast());
+                let c = _mm256_loadu_si256(source.sub(2 * stride).cast());
+                let d = _mm256_loadu_si256(source.sub(3 * stride).cast());
+                let ab0 = _mm256_unpacklo_epi64(a, b);
+                let ab1 = _mm256_unpackhi_epi64(a, b);
+                let cd0 = _mm256_unpacklo_epi64(c, d);
+                let cd1 = _mm256_unpackhi_epi64(c, d);
+                let dst = rows.as_mut_ptr().add(r * width + col);
+                _mm256_storeu_si256(dst.cast(), _mm256_permute2x128_si256::<0x20>(ab0, cd0));
+                _mm256_storeu_si256(dst.add(width).cast(), _mm256_permute2x128_si256::<0x20>(ab1, cd1));
+                _mm256_storeu_si256(dst.add(2 * width).cast(), _mm256_permute2x128_si256::<0x31>(ab0, cd0));
+                _mm256_storeu_si256(dst.add(3 * width).cast(), _mm256_permute2x128_si256::<0x31>(ab1, cd1));
+            }
+        }
+    }
+    for r in 0..count {
+        let start = if r < full_rows { columns } else { 0 };
+        for col in start..width {
+            rows[r * width + col] = stack[(width - 1 - col) * stride + first + r];
+        }
+    }
+}
+
 /// Level 0 of the stack `q` (`2^25` words, slot `s` of row `r` at `r + 2^19·s`): lane `t` of the codeword is slot
 /// `LANES−1−t`, after `rw − LANES` zero lanes (`pcs::whir::commit`), so a leaf is slot 45 first, slot 0 last
 /// (FORMAT6 §5). R1's `commit0`.
@@ -148,17 +189,17 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
     let fill_msg = |dst: &mut [F64]| {
         parallel::chunks_mut(dst, TILE * rw, |t, rows| {
             let c0 = t * TILE;
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
             let k = rows.len() / rw;
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+            {
+                transpose_stack_tile(q, c0, 1 << m, rows, rw);
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
             for j in 0..rw {
-                if j < z {
-                    for i in 0..k {
-                        rows[i * rw + j] = F64(0);
-                    }
-                } else {
-                    let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
-                    for (i, &v) in src.iter().enumerate() {
-                        rows[i * rw + j] = v;
-                    }
+                let src = &q[c0 + ((rw - 1 - j) << m)..][..k];
+                for (i, &v) in src.iter().enumerate() {
+                    rows[i * rw + j] = v;
                 }
             }
         });
@@ -856,14 +897,22 @@ pub fn open_compact(
 /// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
 fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
     if i + 1 == n_levels {
-        (rem, 100_000)
-    } else {
-        let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
-        };
-        (rem.saturating_sub(reserve), max_tries)
+        return (rem, 100_000);
+    }
+    // For a tight frame, accepting a larger batch now makes all subsequent
+    // searches more expensive. These targets approximate the minimum expected
+    // hashing cost under uniform query positions at the four configured levels.
+    // The cheap second and last grinds can search more candidates for a small batch.
+    match i {
+        0 => (28_912, 64),
+        1 => {
+            let target = 20_928 + rem.saturating_sub(47_200) * 3 / 8;
+            (target.min(rem), 512)
+        }
+        _ => {
+            let target = 14_720 + rem.saturating_sub(26_400) * 5 / 8;
+            (target.min(rem), 64)
+        }
     }
 }
 

@@ -29269,7 +29269,7 @@ _RNCNvNtCs89rBR3JFsBm_11lvm6_prover5full63runs_0B5__lvm_v4:
 	movq	%rsi, %r15
 	cmpq	$3, %rsi
 	jne	.LBB109_3
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161(%rip), %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156(%rip), %rsi
 	movl	$3, %edx
 	movq	%rdi, %r12
 	callq	*bcmp@GOTPCREL(%rip)
@@ -50226,7 +50226,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover5full63run_lvm_v4:
 .LBB194_6:
 	movq	%r13, 88(%rsp)
 	movl	$3, %r13d
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161(%rip), %rbp
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156(%rip), %rbp
 	cmpq	$3, %r14
 	jne	.LBB194_8
 	movl	$1, %eax
@@ -50501,7 +50501,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover5full63run_lvm_v4:
 	je	.LBB194_68
 	cmpq	$3, %r13
 	jne	.LBB194_66
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161(%rip), %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156(%rip), %rsi
 	movl	$3, %edx
 	movq	%r15, %rdi
 	callq	*bcmp@GOTPCREL(%rip)
@@ -67391,7 +67391,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover6prove66prove6_lvm_v4:
 .LBB212_522:
 	cmpq	$5, %r14
 	jne	.LBB212_696
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88(%rip), %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83(%rip), %rsi
 	movl	$5, %edx
 	movq	%r13, %rdi
 	callq	*bcmp@GOTPCREL(%rip)
@@ -86098,8 +86098,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_def_cfa_offset 48
 	pushq	%rbx
 	.cfi_def_cfa_offset 56
-	subq	$3384, %rsp
-	.cfi_def_cfa_offset 3440
+	subq	$3256, %rsp
+	.cfi_def_cfa_offset 3312
 	.cfi_offset %rbx, -56
 	.cfi_offset %r12, -48
 	.cfi_offset %r13, -40
@@ -86107,15 +86107,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_offset %r15, -24
 	.cfi_offset %rbp, -16
 	movq	%rdx, 344(%rsp)
-	vmovups	.Lanon.baa642b0be7cfd5425019f26f79a1487.171+88(%rip), %ymm0
-	vmovups	%ymm0, 3144(%rsp)
-	vmovups	.Lanon.baa642b0be7cfd5425019f26f79a1487.171+64(%rip), %ymm0
-	vmovups	%ymm0, 3120(%rsp)
-	vmovups	.Lanon.baa642b0be7cfd5425019f26f79a1487.171+32(%rip), %ymm0
-	vmovups	%ymm0, 3088(%rsp)
 	movq	%rsi, 1624(%rsp)
-	vmovups	.Lanon.baa642b0be7cfd5425019f26f79a1487.171(%rip), %ymm0
-	vmovups	%ymm0, 3056(%rsp)
 	cmpq	$131072, %rsi
 	jne	.LBB227_217
 	movb	$1, _RNvCsc9sbX505ujl_3fs62V6.0_lvm_v4(%rip)
@@ -86137,7 +86129,6 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	$8, 32(%rsp)
 	movq	$0, 40(%rsp)
 	.cfi_escape 0x2e, 0x00
-	vzeroupper
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 96(%rsp)
 	movl	%edx, 48(%rsp)
@@ -86151,7 +86142,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_escape 0x2e, 0x20
 	subq	$8, %rsp
 	.cfi_adjust_cfa_offset 8
-	leaq	1960(%rsp), %rdi
+	leaq	1672(%rsp), %rdi
 	movl	$43, %esi
 	movl	$1, %edx
 	movl	$131072, %ecx
@@ -86166,13 +86157,13 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvNtCsc9sbX505ujl_3fs68schedule6header_lvm_v4
 	addq	$32, %rsp
 	.cfi_adjust_cfa_offset -32
-	movq	1968(%rsp), %rax
+	movq	1680(%rsp), %rax
 	movq	%rax, 296(%rsp)
 	cmpq	$7, %rax
 	jbe	.LBB227_220
 	movq	%rbp, 1608(%rsp)
-	movq	3440(%rsp), %r12
-	movq	1960(%rsp), %rcx
+	movq	3312(%rsp), %r12
+	movq	1672(%rsp), %rcx
 	movabsq	$216173015878495315, %rax
 	movq	%rcx, 288(%rsp)
 	movq	%rax, (%rcx)
@@ -86199,7 +86190,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	(%r14), %ymm0
 	vmovups	%ymm0, 801(%rsp)
 	.cfi_escape 0x2e, 0x00
-	leaq	3176(%rsp), %rdi
+	leaq	3048(%rsp), %rdi
 	leaq	800(%rsp), %rsi
 	movl	$65, %edx
 	movq	%r13, %rcx
@@ -86213,7 +86204,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvNtCsc9sbX505ujl_3fs68schedule7hdr_pub_lvm_v4
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
-	movq	3448(%rsp), %rsi
+	movq	3320(%rsp), %rsi
 	callq	_RNvMs1_NtCsjEYoCh6Zz6z_7r3typed5proveNtB5_3Acc6to_hdr_lvm_v4
 	movq	808(%rsp), %r13
 	.cfi_escape 0x2e, 0x20
@@ -86240,7 +86231,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r13, %rdi
 	callq	*free@GOTPCREL(%rip)
 .LBB227_8:
-	movq	3448(%rsp), %rax
+	movq	3320(%rsp), %rax
 	movq	8(%rax), %rcx
 	movq	%rcx, 792(%rsp)
 	movq	16(%rax), %r13
@@ -86253,7 +86244,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rbp, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_663
+	je	.LBB227_660
 	movq	%rax, %r15
 	.cfi_escape 0x2e, 0x00
 	movq	%rax, %rdi
@@ -86262,7 +86253,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*memcpy@GOTPCREL(%rip)
 .LBB227_11:
 	vmovups	(%r12), %ymm0
-	movq	3456(%rsp), %rax
+	movq	3328(%rsp), %rax
 	vmovups	%ymm0, 2496(%rsp)
 	movq	%rbx, 2480(%rsp)
 	movq	%rax, 2488(%rsp)
@@ -86270,11 +86261,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r15, 2448(%rsp)
 	movq	%r13, 1600(%rsp)
 	movq	%r13, 2456(%rsp)
-	movq	3448(%rsp), %rax
+	movq	3320(%rsp), %rax
 	vmovups	24(%rax), %xmm0
 	vmovups	%xmm0, 2464(%rsp)
 	.cfi_escape 0x2e, 0x00
-	leaq	2552(%rsp), %rdi
+	leaq	2544(%rsp), %rdi
 	movl	$1, %esi
 	vzeroupper
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b10copy_stack_lvm_v4
@@ -86283,8 +86274,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	xorl	%esi, %esi
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b10copy_stack_lvm_v4
 	movb	$1, _RNvNtCsjEYoCh6Zz6z_7r3typed7witness9PAR_SOLVE.0_lvm_v4(%rip)
-	movq	2552(%rsp), %r15
-	vmovdqu	2560(%rsp), %xmm0
+	movq	2544(%rsp), %r15
+	vmovdqu	2552(%rsp), %xmm0
 	movq	%fs:_RNvNtNtCsgHYyB3hU8Ec_3std6thread7current7CURRENT_lvm_v4@TPOFF, %rbx
 	cmpq	$2, %rbx
 	vmovdqa	%xmm0, (%rsp)
@@ -86309,21 +86300,21 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	224(%rsp), %xmm0
 	movq	240(%rsp), %rax
 	vmovaps	%xmm0, 128(%rsp)
-	movq	%r15, 2576(%rsp)
+	movq	%r15, 2568(%rsp)
 	vmovaps	(%rsp), %xmm1
-	vmovups	%xmm1, 2584(%rsp)
+	vmovups	%xmm1, 2576(%rsp)
 	movq	%rax, 144(%rsp)
-	vmovups	%xmm0, 2600(%rsp)
-	movq	%rax, 2616(%rsp)
+	vmovups	%xmm0, 2592(%rsp)
+	movq	%rax, 2608(%rsp)
 	movq	72(%rsp), %rax
-	movq	%rax, 2624(%rsp)
-	movq	%r14, 2632(%rsp)
+	movq	%rax, 2616(%rsp)
+	movq	%r14, 2624(%rsp)
 	leaq	2440(%rsp), %rax
-	movq	%rax, 2640(%rsp)
+	movq	%rax, 2632(%rsp)
 	leaq	1632(%rsp), %rax
-	movq	%rax, 2648(%rsp)
+	movq	%rax, 2640(%rsp)
 	leaq	304(%rsp), %rax
-	movq	%rax, 2656(%rsp)
+	movq	%rax, 2648(%rsp)
 	movq	$-1, 2040(%rsp)
 	movq	$0, 2024(%rsp)
 	movb	$0, 2064(%rsp)
@@ -86415,7 +86406,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	je	.LBB227_23
 	jmp	.LBB227_188
 .LBB227_24:
-	jne	.LBB227_614
+	jne	.LBB227_611
 	movq	%fs:_RNvNtNtNtCsgHYyB3hU8Ec_3std6thread7current2id2ID_lvm_v4@TPOFF, %rdi
 	testq	%rdi, %rdi
 	jne	.LBB227_30
@@ -86483,11 +86474,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testb	%bpl, %bpl
 	je	.LBB227_45
 	vmovdqa	.LCPI227_0(%rip), %ymm0
-	vmovdqu	%ymm0, 1664(%rsp)
+	vmovdqu	%ymm0, 1712(%rsp)
 	jmp	.LBB227_46
 .LBB227_45:
 	.cfi_escape 0x2e, 0x00
-	leaq	1664(%rsp), %rdi
+	leaq	1712(%rsp), %rdi
 	leaq	800(%rsp), %rsi
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std6thread9spawnhook15run_spawn_hooks_lvm_v4
 .LBB227_46:
@@ -86513,7 +86504,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testq	%rax, %rax
 	je	.LBB227_215
 	movq	%rax, %rbx
-	vmovdqu	1664(%rsp), %ymm0
+	vmovdqu	1712(%rsp), %ymm0
 	vmovdqu	%ymm0, (%rax)
 	movq	%r14, 32(%rax)
 	lock		incq	(%rbp)
@@ -86534,7 +86525,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvMs0_NtNtNtCsgHYyB3hU8Ec_3std3sys6thread4unixNtB5_6Thread3new_lvm_v4
 	movq	%rdx, (%rsp)
 	testb	$1, %al
-	jne	.LBB227_651
+	jne	.LBB227_648
 	lock		incq	(%r12)
 	jle	.LBB227_230
 	movq	_RNvNCNvNtNtCsgHYyB3hU8Ec_3std6thread9lifecycle15spawn_unchecked03MIN.0_lvm_v4(%rip), %rbp
@@ -86656,9 +86647,9 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testq	%rax, %rax
 	je	.LBB227_222
 	movq	%rax, %r12
-	movq	2592(%rsp), %rax
+	movq	2584(%rsp), %rax
 	movq	%rax, 16(%r12)
-	vmovups	2576(%rsp), %xmm0
+	vmovups	2568(%rsp), %xmm0
 	vmovups	%xmm0, (%r12)
 	movq	72(%rsp), %rax
 	movq	%rax, 24(%r12)
@@ -86685,14 +86676,14 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvMs0_NtNtNtCsgHYyB3hU8Ec_3std3sys6thread4unixNtB5_6Thread3new_lvm_v4
 	movq	%rdx, %r12
 	testb	$1, %al
-	jne	.LBB227_656
+	jne	.LBB227_653
 	movq	1640(%rsp), %rcx
 	movq	1648(%rsp), %r8
 	movq	2480(%rsp), %rsi
 	movq	2488(%rsp), %rdx
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
-	leaq	2600(%rsp), %r9
+	leaq	2592(%rsp), %r9
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b11copy_blocks_lvm_v4
 	.cfi_escape 0x2e, 0x00
 	movq	%r12, %rdi
@@ -86754,14 +86745,14 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	832(%rsp), %ymm1
 	vmovups	864(%rsp), %ymm2
 	vmovups	896(%rsp), %ymm3
-	vmovups	%ymm0, 1664(%rsp)
-	vmovups	%ymm1, 1696(%rsp)
-	vmovups	%ymm2, 1728(%rsp)
-	vmovups	%ymm3, 1760(%rsp)
+	vmovups	%ymm0, 1712(%rsp)
+	vmovups	%ymm1, 1744(%rsp)
+	vmovups	%ymm2, 1776(%rsp)
+	vmovups	%ymm3, 1808(%rsp)
 	vmovups	928(%rsp), %ymm0
-	vmovups	%ymm0, 1792(%rsp)
+	vmovups	%ymm0, 1840(%rsp)
 	vmovdqu	944(%rsp), %ymm0
-	vmovdqu	%ymm0, 1808(%rsp)
+	vmovdqu	%ymm0, 1856(%rsp)
 	.cfi_escape 0x2e, 0x00
 	movq	(%rsp), %rdi
 	xorl	%esi, %esi
@@ -86800,18 +86791,18 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	176(%rsp), %rax
 	vmovaps	160(%rsp), %xmm0
 	vmovaps	%xmm0, 128(%rsp)
-	vmovups	1664(%rsp), %ymm0
-	vmovups	1696(%rsp), %ymm1
-	vmovups	1728(%rsp), %ymm2
-	vmovups	1760(%rsp), %ymm3
+	vmovups	1712(%rsp), %ymm0
+	vmovups	1744(%rsp), %ymm1
+	vmovups	1776(%rsp), %ymm2
+	vmovups	1808(%rsp), %ymm3
 	vmovups	%ymm0, 800(%rsp)
 	vmovups	%ymm1, 832(%rsp)
 	vmovups	%ymm2, 864(%rsp)
 	vmovups	%ymm3, 896(%rsp)
-	vmovups	1792(%rsp), %ymm0
+	vmovups	1840(%rsp), %ymm0
 	vmovups	%ymm0, 928(%rsp)
 	movq	%rax, 144(%rsp)
-	vmovups	1808(%rsp), %ymm0
+	vmovups	1856(%rsp), %ymm0
 	vmovups	%ymm0, 944(%rsp)
 	leaq	976(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
@@ -86820,9 +86811,9 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vzeroupper
 	callq	*memcpy@GOTPCREL(%rip)
 	vmovaps	128(%rsp), %xmm0
-	vmovaps	%xmm0, 1664(%rsp)
+	vmovaps	%xmm0, 1712(%rsp)
 	movq	144(%rsp), %rax
-	movq	%rax, 1680(%rsp)
+	movq	%rax, 1728(%rsp)
 	movq	304(%rsp), %rax
 	movq	24(%rax), %rax
 	testq	%rax, %rax
@@ -86832,9 +86823,9 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movzbl	32(%rbx), %eax
 	testb	%al, %al
 	jne	.LBB227_233
-	movq	1680(%rsp), %rax
+	movq	1728(%rsp), %rax
 	movq	%rax, 2304(%rsp)
-	vmovaps	1664(%rsp), %xmm0
+	vmovaps	1712(%rsp), %xmm0
 	vmovaps	%xmm0, 2288(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
@@ -86874,26 +86865,26 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	%ymm0, 2256(%rsp)
 	leaq	528(%rsp), %rsi
 	.cfi_escape 0x2e, 0x00
-	leaq	2576(%rsp), %r14
+	leaq	2568(%rsp), %r14
 	movl	$264, %edx
 	movq	%r14, %rdi
 	vzeroupper
 	callq	*memcpy@GOTPCREL(%rip)
-	movq	%r15, 1976(%rsp)
+	movq	%r15, 1688(%rsp)
 	vmovapd	(%rsp), %xmm0
-	vmovupd	%xmm0, 1984(%rsp)
+	vmovupd	%xmm0, 1696(%rsp)
 	movb	$0, _RNvNtCsjEYoCh6Zz6z_7r3typed7witness9PAR_SOLVE.0_lvm_v4(%rip)
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
-	movq	%rax, 1664(%rsp)
-	movl	%edx, 1672(%rsp)
+	movq	%rax, 1712(%rsp)
+	movl	%edx, 1720(%rsp)
 	movq	96(%rsp), %rax
 	movq	%rax, 352(%rsp)
 	movl	48(%rsp), %eax
 	movl	%eax, 360(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %r12
+	leaq	1712(%rsp), %r12
 	leaq	352(%rsp), %rdx
 	movq	%r12, %rsi
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec12sub_timespec_lvm_v4
@@ -86930,7 +86921,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$8388608, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_662
+	je	.LBB227_659
 	vmovdqa	.LCPI227_2(%rip), %ymm0
 	movl	$60, %ecx
 	.p2align	4
@@ -87262,15 +87253,15 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovdqu	800(%rsp), %xmm0
 	vmovdqa	%xmm0, 304(%rsp)
 	movq	%rsi, 320(%rsp)
-	movq	1984(%rsp), %rax
-	movq	1992(%rsp), %rcx
+	movq	1696(%rsp), %rax
+	movq	1704(%rsp), %rcx
 	movq	%rax, 1472(%rsp)
 	movq	%rax, 160(%rsp)
 	movq	%rcx, 200(%rsp)
 	movq	%rcx, 1520(%rsp)
 	leaq	2024(%rsp), %rax
-	movq	%rax, 1664(%rsp)
-	movq	%r14, 1672(%rsp)
+	movq	%rax, 1712(%rsp)
+	movq	%r14, 1720(%rsp)
 	leaq	160(%rsp), %rax
 	movq	%rax, 800(%rsp)
 	movq	%r13, 808(%rsp)
@@ -87295,23 +87286,23 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	jb	.LBB227_238
 	movl	_RNvNvCs8USXdm0yMQS_21experimental_parallel4pool4POOL_lvm_v4+8(%rip), %eax
 	testl	%eax, %eax
-	jne	.LBB227_627
+	jne	.LBB227_624
 .LBB227_121:
 	movq	_RNvNvCs8USXdm0yMQS_21experimental_parallel4pool4POOL_lvm_v4(%rip), %r14
 	leaq	536(%r14), %r15
 	movl	$1, %ecx
 	xorl	%eax, %eax
 	lock		cmpxchgl	%ecx, 536(%r14)
-	jne	.LBB227_628
+	jne	.LBB227_625
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB227_629
+	jne	.LBB227_626
 .LBB227_123:
 	xorl	%ebp, %ebp
 	movzbl	540(%r14), %eax
 	testb	%al, %al
-	jne	.LBB227_630
+	jne	.LBB227_627
 .LBB227_124:
 	leaq	2288(%rsp), %rax
 	movq	%rax, 512(%r14)
@@ -87324,7 +87315,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	lock		incq	(%r14)
 	movq	584(%r14), %rax
 	testq	%rax, %rax
-	je	.LBB227_631
+	je	.LBB227_628
 	shlq	$3, %rax
 	leaq	(%rax,%rax,2), %rbx
 	cmpq	$24, %rbx
@@ -87359,17 +87350,17 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$1, %ecx
 	xorl	%eax, %eax
 	lock		cmpxchgl	%ecx, 544(%r14)
-	jne	.LBB227_632
+	jne	.LBB227_629
 .LBB227_131:
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
 	leaq	536(%r14), %r13
-	jne	.LBB227_633
+	jne	.LBB227_630
 	xorl	%eax, %eax
 	movzbl	548(%r14), %ecx
 	testb	%cl, %cl
-	jne	.LBB227_634
+	jne	.LBB227_631
 .LBB227_133:
 	movq	552(%r14), %r15
 	movq	560(%r14), %r12
@@ -87379,24 +87370,24 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB227_642
+	jne	.LBB227_639
 .LBB227_135:
 	xorl	%eax, %eax
 	xchgl	%eax, (%rbx)
 	cmpl	$2, %eax
-	je	.LBB227_635
+	je	.LBB227_632
 	testb	%bpl, %bpl
 	jne	.LBB227_138
 .LBB227_137:
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB227_644
+	jne	.LBB227_641
 .LBB227_138:
 	xorl	%eax, %eax
 	xchgl	%eax, (%r13)
 	cmpl	$2, %eax
-	je	.LBB227_636
+	je	.LBB227_633
 	testq	%r15, %r15
 	je	.LBB227_240
 .LBB227_140:
@@ -87679,18 +87670,15 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.733(%rip), %rcx
 	leaq	1624(%rsp), %rdi
 	xorl	%edx, %edx
-	vzeroupper
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedyyEB4__lvm_v4
 .LBB227_218:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.118(%rip), %rdi
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.119(%rip), %rdx
 	movl	$19, %esi
-	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13expect_failed_lvm_v4
 .LBB227_219:
 	.cfi_escape 0x2e, 0x00
-	vzeroupper
 	callq	_RINvMNtNtCsgHYyB3hU8Ec_3std4sync9once_lockINtB3_8OnceLockTNtNtCsjEYoCh6Zz6z_7r3typed7circuit7CircuitINtNtCs1C1lLj4PWSY_5alloc3vec3VecNtBW_7PowBitsEIB1B_NtBW_7AuxBitsEIB1B_NtBW_4BOutEEE10initializeNCINvB2_11get_or_initNvBW_4loadE0zEBY__lvm_v4
 	jmp	.LBB227_3
 .LBB227_220:
@@ -87719,12 +87707,12 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	_RNvNtNtNtCsevLNFiNqfJP_4core2io5error12os_functions12OS_FUNCTIONS_lvm_v4(%rip), %rdx
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.74(%rip), %rcx
 	cmpq	%rcx, %rdx
-	jne	.LBB227_673
+	jne	.LBB227_670
 .LBB227_225:
 	shlq	$32, %rax
 	orq	$2, %rax
-	movq	%rax, 1664(%rsp)
-	leaq	1664(%rsp), %rax
+	movq	%rax, 1712(%rsp)
+	leaq	1712(%rsp), %rax
 	movq	%rax, 800(%rsp)
 	leaq	_RNvXs3_NtNtCsevLNFiNqfJP_4core2io5errorNtB5_5ErrorNtNtB9_3fmt7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 808(%rsp)
@@ -87750,7 +87738,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	_RNvNtNtNtCsevLNFiNqfJP_4core2io5error12os_functions12OS_FUNCTIONS_lvm_v4(%rip), %rdx
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.74(%rip), %rcx
 	cmpq	%rcx, %rdx
-	jne	.LBB227_674
+	jne	.LBB227_671
 .LBB227_229:
 	shlq	$32, %rax
 	orq	$2, %rax
@@ -87881,7 +87869,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*free@GOTPCREL(%rip)
 .LBB227_243:
 	cmpb	$1, %fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+16
-	jne	.LBB227_615
+	jne	.LBB227_612
 	movq	%fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF, %rax
 	movq	%fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+8, %rdx
 .LBB227_245:
@@ -87918,11 +87906,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	%xmm0, (%rax)
 	movq	$0, 16(%rax)
 	movq	%rcx, (%rsp)
-	movq	%rcx, 1664(%rsp)
+	movq	%rcx, 1712(%rsp)
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edx
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	vzeroupper
 	callq	_RNvXs2_NtNtCsgHYyB3hU8Ec_3std4hash6randomNtB5_13DefaultHasherNtNtCsevLNFiNqfJP_4core4hash6Hasher5write_lvm_v4
 	movq	816(%rsp), %rbp
@@ -88106,7 +88094,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vzeroupper
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_611
+	je	.LBB227_608
 	movq	%rax, %r15
 	movq	2280(%rsp), %rax
 	movq	%rax, 160(%r15)
@@ -88120,17 +88108,17 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	%ymm2, 64(%r15)
 	vmovups	%ymm1, 32(%r15)
 	vmovups	%ymm0, (%r15)
-	vmovups	2672(%rsp), %ymm0
-	vmovdqu	2704(%rsp), %ymm1
-	vmovdqu	2736(%rsp), %ymm2
-	vmovdqu	2768(%rsp), %ymm3
+	vmovups	2664(%rsp), %ymm0
+	vmovdqu	2696(%rsp), %ymm1
+	vmovdqu	2728(%rsp), %ymm2
+	vmovdqu	2760(%rsp), %ymm3
 	vmovups	%ymm0, 168(%r15)
 	vmovdqu	%ymm1, 200(%r15)
 	vmovdqu	%ymm2, 232(%r15)
 	vmovdqu	%ymm3, 264(%r15)
-	vmovdqu	2800(%rsp), %ymm0
+	vmovdqu	2792(%rsp), %ymm0
 	vmovdqu	%ymm0, 296(%r15)
-	movq	2832(%rsp), %rax
+	movq	2824(%rsp), %rax
 	movq	%rax, 328(%r15)
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
@@ -88139,7 +88127,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	360(%rsp), %rdi
 	movq	368(%rsp), %rbx
 	testq	%rbx, %rbx
-	jne	.LBB227_500
+	jne	.LBB227_421
 	movb	$1, %bpl
 	movl	$8, %r12d
 	xorl	%r13d, %r13d
@@ -88194,7 +88182,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vzeroupper
 	callq	*calloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_667
+	je	.LBB227_664
 	movq	%rax, %r14
 	testq	%r13, %r13
 	je	.LBB227_286
@@ -88203,7 +88191,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 .LBB227_284:
 	movq	(%r12,%rax), %rdi
 	cmpq	$16384, %rdi
-	jae	.LBB227_664
+	jae	.LBB227_661
 	movb	$1, (%r14,%rdi)
 	addq	$8, %rax
 	cmpq	%rax, %rbx
@@ -88213,14 +88201,14 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$3276800, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_668
+	je	.LBB227_665
 	movq	%rax, %rbp
 	movq	%r13, 96(%rsp)
 	.cfi_escape 0x2e, 0x00
 	movl	$3276800, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_669
+	je	.LBB227_666
 	movq	$16384, 352(%rsp)
 	movq	%rbp, 360(%rsp)
 	movq	$0, 368(%rsp)
@@ -88249,7 +88237,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	64(%r15), %rdx
 	cmpq	352(%rsp), %rdx
 	movq	%rax, (%rsp)
-	ja	.LBB227_637
+	ja	.LBB227_634
 	xorl	%ebp, %ebp
 	testq	%rdx, %rdx
 	je	.LBB227_292
@@ -88276,7 +88264,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	(%rsp), %rax
 .LBB227_294:
 	cmpq	800(%rsp), %rax
-	ja	.LBB227_638
+	ja	.LBB227_635
 	xorl	%r13d, %r13d
 	testq	%rax, %rax
 	je	.LBB227_297
@@ -88333,7 +88321,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rbp, %rsi
 	subq	%rbp, %rax
 	cmpq	%rax, %r13
-	ja	.LBB227_646
+	ja	.LBB227_643
 	testq	%r13, %r13
 	movq	%rsi, %rbp
 	je	.LBB227_307
@@ -88362,7 +88350,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	subq	%r13, %rax
 	movq	(%rsp), %rdx
 	cmpq	%rax, %rdx
-	ja	.LBB227_647
+	ja	.LBB227_644
 	testq	%rdx, %rdx
 	je	.LBB227_312
 .LBB227_311:
@@ -88445,16 +88433,16 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_escape 0x2e, 0x00
 	movq	%r15, %rdi
 	callq	*free@GOTPCREL(%rip)
-	movq	%rbp, 1664(%rsp)
+	movq	%rbp, 1712(%rsp)
 	cmpq	$16384, %rbp
-	jne	.LBB227_616
+	jne	.LBB227_613
 	testq	%r13, %r13
 	je	.LBB227_335
 	.cfi_escape 0x2e, 0x00
 	movq	%rbx, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_672
+	je	.LBB227_669
 	movq	%rax, %r15
 	.cfi_escape 0x2e, 0x00
 	movq	%rax, %rdi
@@ -88466,24 +88454,24 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$8, %r15d
 .LBB227_336:
 	movq	368(%rsp), %rax
-	movq	%rax, 2952(%rsp)
+	movq	%rax, 2944(%rsp)
 	vmovups	352(%rsp), %xmm0
-	vmovups	%xmm0, 2936(%rsp)
+	vmovups	%xmm0, 2928(%rsp)
 	vmovups	800(%rsp), %xmm0
-	vmovups	%xmm0, 2960(%rsp)
+	vmovups	%xmm0, 2952(%rsp)
 	movq	816(%rsp), %rax
-	movq	%rax, 2976(%rsp)
+	movq	%rax, 2968(%rsp)
 	vmovups	.Lanon.fad58de7366495db4650cfefac2fcd61.714(%rip), %ymm0
-	vmovups	%ymm0, 2984(%rsp)
+	vmovups	%ymm0, 2976(%rsp)
 	vmovupd	.Lanon.fad58de7366495db4650cfefac2fcd61.714+32(%rip), %ymm0
-	vmovupd	%ymm0, 3016(%rsp)
-	movq	$11, 3048(%rsp)
-	movq	%r13, 2888(%rsp)
-	movq	%r15, 2896(%rsp)
-	movq	%r13, 2904(%rsp)
-	movq	$16384, 2912(%rsp)
-	movq	%r14, 2920(%rsp)
-	movq	$16384, 2928(%rsp)
+	vmovupd	%ymm0, 3008(%rsp)
+	movq	$11, 3040(%rsp)
+	movq	%r13, 2880(%rsp)
+	movq	%r15, 2888(%rsp)
+	movq	%r13, 2896(%rsp)
+	movq	$16384, 2904(%rsp)
+	movq	%r14, 2912(%rsp)
+	movq	$16384, 2920(%rsp)
 	cmpb	$0, 48(%rsp)
 	jne	.LBB227_338
 	.cfi_escape 0x2e, 0x00
@@ -88492,7 +88480,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*free@GOTPCREL(%rip)
 .LBB227_338:
 	.cfi_escape 0x2e, 0x00
-	leaq	2888(%rsp), %rbx
+	leaq	2880(%rsp), %rbx
 	movq	%rbx, %rdi
 	movq	1472(%rsp), %r14
 	movq	%r14, %rsi
@@ -88512,15 +88500,15 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	2096(%rsp), %rsi
 	movq	2104(%rsp), %rdx
 	movq	2112(%rsp), %r13
-	movq	2624(%rsp), %rax
+	movq	2616(%rsp), %rax
 	movq	%rax, 120(%rsp)
-	movq	2632(%rsp), %rax
+	movq	2624(%rsp), %rax
 	movq	%rax, (%rsp)
-	movq	2640(%rsp), %rcx
-	movq	2648(%rsp), %r14
-	movq	2656(%rsp), %rax
+	movq	2632(%rsp), %rcx
+	movq	2640(%rsp), %r14
+	movq	2648(%rsp), %rax
 	movq	%rax, 96(%rsp)
-	movq	2664(%rsp), %rax
+	movq	2656(%rsp), %rax
 	movq	%rax, 80(%rsp)
 	movq	$0, 352(%rsp)
 	movq	$8, 360(%rsp)
@@ -88543,7 +88531,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$8, %eax
 	movq	%rax, 216(%rsp)
 	testq	%rbx, %rbx
-	jne	.LBB227_639
+	jne	.LBB227_636
 	addq	%rbx, %rbp
 	movq	%rbp, 368(%rsp)
 	testq	%r12, %r12
@@ -88555,7 +88543,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 .LBB227_342:
 	movq	%r13, %rax
 	testq	%r13, %r13
-	jne	.LBB227_640
+	jne	.LBB227_637
 	movl	$8, %r12d
 	xorl	%ebx, %ebx
 .LBB227_344:
@@ -88581,7 +88569,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	352(%rsp), %rax
 	subq	%rbp, %rax
 	cmpq	%rax, %r13
-	ja	.LBB227_648
+	ja	.LBB227_645
 	testq	%r13, %r13
 	je	.LBB227_350
 .LBB227_349:
@@ -88609,7 +88597,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	subq	%rbx, %rax
 	movq	80(%rsp), %r15
 	cmpq	%rax, %r15
-	ja	.LBB227_649
+	ja	.LBB227_646
 	testq	%r15, %r15
 	je	.LBB227_355
 .LBB227_354:
@@ -88647,11 +88635,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, 96(%rsp)
 	movq	2064(%rsp), %rax
 	movq	%rax, 120(%rsp)
-	movq	2600(%rsp), %rax
+	movq	2592(%rsp), %rax
 	movq	%rax, 80(%rsp)
-	movq	2608(%rsp), %rax
+	movq	2600(%rsp), %rax
 	movq	%rax, (%rsp)
-	movq	2616(%rsp), %rax
+	movq	2608(%rsp), %rax
 	movq	%rax, 152(%rsp)
 	movq	2024(%rsp), %rsi
 	movq	2032(%rsp), %rdi
@@ -88773,8 +88761,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
 .LBB227_386:
-	movq	2576(%rsp), %rsi
-	movq	2584(%rsp), %rdi
+	movq	2568(%rsp), %rsi
+	movq	2576(%rsp), %rdi
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
 	je	.LBB227_401
@@ -88792,7 +88780,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*free@GOTPCREL(%rip)
 .LBB227_391:
 	cmpq	$0, 80(%rsp)
-	je	.LBB227_468
+	je	.LBB227_420
 	xorl	%r14d, %r14d
 	movq	free@GOTPCREL(%rip), %r15
 	jmp	.LBB227_394
@@ -88800,7 +88788,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 .LBB227_393:
 	incq	%r14
 	cmpq	80(%rsp), %r14
-	je	.LBB227_468
+	je	.LBB227_420
 .LBB227_394:
 	leaq	(%r14,%r14,2), %r12
 	movq	96(%rsp), %rax
@@ -88840,13 +88828,13 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 .LBB227_403:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
-	movq	%rax, 1664(%rsp)
-	movl	%edx, 1672(%rsp)
+	movq	%rax, 1712(%rsp)
+	movl	%edx, 1720(%rsp)
 	movq	%rbx, 352(%rsp)
 	movl	%r14d, 360(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	leaq	352(%rsp), %rdx
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec12sub_timespec_lvm_v4
 	kmovb	800(%rsp), %k1
@@ -88859,7 +88847,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	24(%rsp), %rax
 	movq	40(%rsp), %r14
 	cmpq	%rax, %r14
-	je	.LBB227_503
+	je	.LBB227_424
 .LBB227_404:
 	movq	%rax, 48(%rsp)
 	movq	32(%rsp), %r15
@@ -88875,8 +88863,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, %rbx
 	movl	%edx, %ebp
 	.cfi_escape 0x2e, 0x00
-	leaq	3208(%rsp), %rdi
-	leaq	3056(%rsp), %rcx
+	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.171(%rip), %rcx
+	leaq	3080(%rsp), %rdi
 	movq	1608(%rsp), %r13
 	movq	%r13, %rsi
 	movq	1616(%rsp), %r12
@@ -88886,14 +88874,14 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
-	movq	%rax, 1664(%rsp)
-	movl	%edx, 1672(%rsp)
+	movq	%rax, 1712(%rsp)
+	movl	%edx, 1720(%rsp)
 	movq	%rbx, 352(%rsp)
 	leaq	1(%r14), %rbx
 	movl	%ebp, 360(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	leaq	352(%rsp), %rdx
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec12sub_timespec_lvm_v4
 	kmovb	800(%rsp), %k1
@@ -88904,7 +88892,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vxorpd	%xmm0, %xmm0, %xmm0
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	cmpq	48(%rsp), %rbx
-	je	.LBB227_504
+	je	.LBB227_425
 .LBB227_405:
 	leaq	(%rbx,%rbx,2), %rax
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.224(%rip), %rcx
@@ -88920,119 +88908,175 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	288(%rsp), %rcx
 	movq	296(%rsp), %r8
 	callq	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript5start_lvm_v4
-	movq	3056(%rsp), %r14
-	movq	3064(%rsp), %r15
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	movq	1584(%rsp), %rbp
-	je	.LBB227_617
+	movq	1584(%rsp), %r15
+	je	.LBB227_614
 	movq	$64, (%rax)
 	movq	$1, 800(%rsp)
 	movq	%rax, 808(%rsp)
 	movq	$1, 816(%rsp)
-	testq	%r15, %r15
-	movabsq	$1152921504606846976, %rsi
-	je	.LBB227_430
-	shlq	$6, %r15
-	addq	%r14, %r15
-	movl	$1, %r12d
-	addq	$-8, %rsi
-	leaq	800(%rsp), %rbx
-	jmp	.LBB227_411
-	.p2align	4
+	xorl	%ecx, %ecx
+	testb	%cl, %cl
+	je	.LBB227_426
+	movq	$144, 8(%rax)
+	movq	$2, 816(%rsp)
+	cmpq	$256, (%rax)
+	je	.LBB227_435
 .LBB227_408:
-	cmpq	800(%rsp), %r12
-	je	.LBB227_429
-.LBB227_409:
-	movq	%r13, (%rax,%r12,8)
-	incq	%r12
-	movq	%r12, 816(%rsp)
-.LBB227_410:
-	cmpq	%r15, %r14
-	je	.LBB227_430
+	cmpq	$256, 8(%rax)
+	je	.LBB227_435
+	cmpq	$2, 800(%rsp)
+	je	.LBB227_434
+	movq	$256, 16(%rax)
+	movq	$3, 816(%rsp)
+	cmpq	$256, (%rax)
+	je	.LBB227_435
 .LBB227_411:
-	movq	(%r14), %r13
-	addq	$64, %r14
-	movq	%r12, %rcx
-	andq	%rsi, %rcx
-	vpbroadcastq	%r13, %zmm0
-	xorl	%edx, %edx
-	.p2align	4
-.LBB227_412:
-	cmpq	%rdx, %rcx
-	je	.LBB227_414
-	vpcmpeqq	(%rax,%rdx,8), %zmm0, %k0
-	addq	$8, %rdx
-	kortestb	%k0, %k0
-	je	.LBB227_412
-	jmp	.LBB227_410
-	.p2align	4
+	movl	$3, %ebx
+	cmpq	$256, 8(%rax)
+	je	.LBB227_415
+	cmpq	$256, 16(%rax)
+	je	.LBB227_415
+	cmpq	$3, 800(%rsp)
+	je	.LBB227_605
 .LBB227_414:
-	leal	(,%r12,8), %edx
-	andl	$56, %edx
-	je	.LBB227_408
-	cmpq	%r13, (%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$8, %edx
-	je	.LBB227_408
-	cmpq	%r13, 8(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$16, %edx
-	je	.LBB227_408
-	cmpq	%r13, 16(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$24, %edx
-	je	.LBB227_408
-	cmpq	%r13, 24(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$32, %edx
-	je	.LBB227_408
-	cmpq	%r13, 32(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$40, %edx
-	je	.LBB227_408
-	cmpq	%r13, 40(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$48, %edx
-	je	.LBB227_408
-	cmpq	%r13, 48(%rax,%rcx,8)
-	je	.LBB227_410
-	cmpl	$56, %edx
-	je	.LBB227_408
-	jmp	.LBB227_410
-.LBB227_429:
+	movq	$256, 24(%rax)
+	movl	$4, %ebx
+	movq	$4, 816(%rsp)
+.LBB227_415:
+	cmpq	$256, (%rax)
+	je	.LBB227_435
+	cmpq	$256, 8(%rax)
+	je	.LBB227_435
+	leal	(,%rbx,8), %ecx
+	cmpl	$16, %ecx
+	jne	.LBB227_429
+.LBB227_418:
+	cmpq	800(%rsp), %rbx
+	je	.LBB227_606
+.LBB227_419:
+	movq	$256, (%rax,%rbx,8)
+	incq	%rbx
+	movq	%rbx, 816(%rsp)
+	jmp	.LBB227_435
+.LBB227_420:
+	cmpq	$0, 152(%rsp)
+	movl	272(%rsp), %r14d
+	jne	.LBB227_356
+	jmp	.LBB227_357
+.LBB227_421:
+	movq	%rdi, %r14
+	leaq	(,%rbx,8), %r12
 	.cfi_escape 0x2e, 0x00
-	movq	%rbx, %rdi
-	movq	%rsi, 48(%rsp)
-	vzeroupper
+	movq	%r12, %rdi
+	callq	*malloc@GOTPCREL(%rip)
+	testq	%rax, %rax
+	je	.LBB227_668
+	movq	%rbx, 800(%rsp)
+	movq	%rax, 808(%rsp)
+	.cfi_escape 0x2e, 0x00
+	movq	%rax, %rdi
+	movq	%r14, %rsi
+	movq	%r12, %rdx
+	callq	*memcpy@GOTPCREL(%rip)
+	movq	%rbx, 816(%rsp)
+	.cfi_escape 0x2e, 0x00
+	leaq	800(%rsp), %rdi
+	movl	$8, %ecx
+	movq	%rbx, %rsi
+	movq	%rbx, %rdx
+	callq	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECsdLl6OHDt6H0_8r3sponge_lvm_v4
+	movq	808(%rsp), %r12
+	movq	816(%rsp), %r13
+	cmpq	$4, %rbx
+	jae	.LBB227_427
+	xorl	%ecx, %ecx
+	movq	%r13, %rax
+	movq	%r14, %rdi
+	jmp	.LBB227_595
+.LBB227_424:
+	.cfi_escape 0x2e, 0x00
+	leaq	24(%rsp), %rdi
+	vmovapd	%xmm1, 48(%rsp)
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
+	vmovapd	48(%rsp), %xmm1
+	movq	24(%rsp), %rax
+	jmp	.LBB227_404
+.LBB227_425:
+	.cfi_escape 0x2e, 0x00
+	leaq	24(%rsp), %rdi
+	vmovapd	%xmm1, 48(%rsp)
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
+	vmovapd	48(%rsp), %xmm1
+	movq	32(%rsp), %r15
+	jmp	.LBB227_405
+.LBB227_426:
+	.cfi_escape 0x2e, 0x00
+	leaq	800(%rsp), %rdi
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCsc9sbX505ujl_3fs6_lvm_v4
-	movq	48(%rsp), %rsi
 	movq	808(%rsp), %rax
-	jmp	.LBB227_409
-.LBB227_430:
+	movq	$144, 8(%rax)
+	movq	$2, 816(%rsp)
+	cmpq	$256, (%rax)
+	jne	.LBB227_408
+	jmp	.LBB227_435
+.LBB227_427:
+	leaq	(%r12,%r13,8), %rdx
+	movq	%r14, %rdi
+	movq	%r14, %rax
+	subq	%rdx, %rax
+	cmpq	$-128, %rax
+	jbe	.LBB227_432
+	xorl	%ecx, %ecx
+	movq	%r13, %rax
+	jmp	.LBB227_595
+.LBB227_429:
+	cmpq	$256, 16(%rax)
+	je	.LBB227_435
+	cmpl	$24, %ecx
+	je	.LBB227_418
+	cmpq	$256, 24(%rax)
+	setne	%dl
+	cmpq	$32, %rcx
+	sete	%cl
+	andb	%dl, %cl
+	cmpb	$1, %cl
+	je	.LBB227_418
+	jmp	.LBB227_435
+.LBB227_432:
+	cmpq	$16, %rbx
+	jae	.LBB227_588
+	xorl	%ecx, %ecx
+	jmp	.LBB227_592
+.LBB227_434:
+	.cfi_escape 0x2e, 0x00
+	leaq	800(%rsp), %rdi
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCsc9sbX505ujl_3fs6_lvm_v4
+	movq	808(%rsp), %rax
+	movq	$256, 16(%rax)
+	movq	$3, 816(%rsp)
+	cmpq	$256, (%rax)
+	jne	.LBB227_411
+.LBB227_435:
 	movq	816(%rsp), %rax
-	movq	%rax, 1680(%rsp)
-	movq	800(%rsp), %rax
-	movq	%rax, 1664(%rsp)
-	movq	808(%rsp), %rax
-	movq	%rax, 1672(%rsp)
+	movq	%rax, 1728(%rsp)
+	vmovups	800(%rsp), %xmm0
+	vmovaps	%xmm0, 1712(%rsp)
 	leaq	816(%rsp), %rbx
 	leaq	424(%rsp), %r14
 	cmpq	$0, 424(%rsp)
-	je	.LBB227_432
+	je	.LBB227_437
 	movq	432(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
-	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_432:
-	movq	1680(%rsp), %rax
+.LBB227_437:
+	movq	1728(%rsp), %rax
 	movq	%rax, 16(%r14)
-	movq	1664(%rsp), %rax
-	movq	%rax, (%r14)
-	movq	1672(%rsp), %rax
-	movq	%rax, 8(%r14)
+	vmovaps	1712(%rsp), %xmm0
+	vmovups	%xmm0, (%r14)
 	vmovups	504(%rsp), %ymm0
 	vmovups	%ymm0, 152(%rbx)
 	vmovups	480(%rsp), %ymm0
@@ -89051,7 +89095,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vzeroupper
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_612
+	je	.LBB227_609
 	movq	$0, (%rax)
 	movq	992(%rsp), %rcx
 	movq	%rcx, 200(%rax)
@@ -89067,21 +89111,21 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	%ymm2, 72(%rax)
 	vmovups	%ymm1, 40(%rax)
 	vmovups	%ymm0, 8(%rax)
-	movq	$2, 1664(%rsp)
-	movq	%rax, 1672(%rsp)
-	movq	$0, 1896(%rsp)
-	movq	$8, 1904(%rsp)
+	movq	$2, 1712(%rsp)
+	movq	%rax, 1720(%rsp)
+	movq	$0, 1944(%rsp)
+	movq	$8, 1952(%rsp)
 	vxorps	%xmm0, %xmm0, %xmm0
-	vmovups	%xmm0, 1912(%rsp)
-	movq	$8, 1928(%rsp)
-	movq	$0, 1936(%rsp)
+	vmovups	%xmm0, 1960(%rsp)
+	movq	$8, 1976(%rsp)
+	movq	$0, 1984(%rsp)
 	cmpq	$0, 1600(%rsp)
 	movq	792(%rsp), %rax
-	je	.LBB227_436
-	addq	%rax, %rbp
-	leaq	1664(%rsp), %rbx
+	je	.LBB227_441
+	addq	%rax, %r15
+	leaq	1712(%rsp), %rbx
 	.p2align	4
-.LBB227_435:
+.LBB227_440:
 	leaq	16(%rax), %r14
 	movq	(%rax), %rsi
 	movq	8(%rax), %rdx
@@ -89090,27 +89134,27 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vzeroupper
 	callq	_RNvMs_NtCsehPSctPz5Um_18fiat_shamir_prover10transcriptINtB4_11ProverStateNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128NtNtB1f_10transcript4PoolE10add_scalarCs47hn4EmuhXk_16experimental_pcs_lvm_v4
 	movq	%r14, %rax
-	cmpq	%rbp, %r14
-	jne	.LBB227_435
-.LBB227_436:
+	cmpq	%r15, %r14
+	jne	.LBB227_440
+.LBB227_441:
 	.cfi_escape 0x2e, 0x00
 	movl	$104, %edi
 	vzeroupper
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_613
-	cmpl	$2, 1664(%rsp)
-	jne	.LBB227_618
+	je	.LBB227_610
+	cmpl	$2, 1712(%rsp)
+	jne	.LBB227_615
 	movq	%rax, %rbx
-	movq	1672(%rsp), %rsi
+	movq	1720(%rsp), %rsi
 	addq	$24, %rsi
-	movq	3336(%rsp), %rcx
-	movq	3344(%rsp), %r8
+	movq	3208(%rsp), %rcx
+	movq	3216(%rsp), %r8
 	.cfi_escape 0x2e, 0x10
 	subq	$8, %rsp
 	.cfi_adjust_cfa_offset 8
+	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.171(%rip), %rdx
 	leaq	808(%rsp), %rdi
-	leaq	3064(%rsp), %rdx
 	movq	1480(%rsp), %r14
 	movq	%r14, %r9
 	movq	208(%rsp), %r15
@@ -89138,7 +89182,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.714(%rip), %rsi
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %rdx
+	leaq	1712(%rsp), %rdx
 	leaq	2288(%rsp), %rcx
 	movq	%r14, %r8
 	movq	%r15, %r9
@@ -89148,57 +89192,57 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	1000(%rsp), %r15
 	movl	$1, %r14d
 	testq	%r15, %r15
-	jne	.LBB227_619
+	jne	.LBB227_616
 	addq	%r15, %r14
 	movq	%r14, 240(%rsp)
 	testq	%r12, %r12
-	je	.LBB227_441
-.LBB227_440:
+	je	.LBB227_446
+.LBB227_445:
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_441:
+.LBB227_446:
 	cmpq	$0, 800(%rsp)
-	je	.LBB227_443
+	je	.LBB227_448
 	movq	808(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_443:
+.LBB227_448:
 	cmpq	$0, 824(%rsp)
-	je	.LBB227_445
+	je	.LBB227_450
 	movq	832(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_445:
+.LBB227_450:
 	cmpq	$0, 864(%rsp)
-	je	.LBB227_447
+	je	.LBB227_452
 	movq	872(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_447:
+.LBB227_452:
 	cmpq	$0, 888(%rsp)
-	je	.LBB227_449
+	je	.LBB227_454
 	movq	896(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_449:
+.LBB227_454:
 	cmpq	$0, 912(%rsp)
-	je	.LBB227_451
+	je	.LBB227_456
 	movq	920(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_451:
+.LBB227_456:
 	cmpq	$0, 936(%rsp)
-	je	.LBB227_453
+	je	.LBB227_458
 	movq	944(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_453:
+.LBB227_458:
 	cmpq	$0, 960(%rsp)
-	je	.LBB227_455
+	je	.LBB227_460
 	movq	968(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_455:
+.LBB227_460:
 	vmovups	2288(%rsp), %ymm0
 	vmovups	2320(%rsp), %ymm1
 	vmovups	2352(%rsp), %ymm2
@@ -89210,19 +89254,19 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	%ymm2, 864(%rsp)
 	vmovups	%ymm1, 832(%rsp)
 	cmpq	$0, 800(%rsp)
-	je	.LBB227_457
+	je	.LBB227_462
 	movq	808(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_457:
+.LBB227_462:
 	cmpq	$0, 824(%rsp)
-	je	.LBB227_459
+	je	.LBB227_464
 	movq	832(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_459:
+.LBB227_464:
 	leaq	848(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
@@ -89247,8 +89291,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	movq	40(%rsp), %r15
 	cmpq	24(%rsp), %r15
-	je	.LBB227_505
-.LBB227_460:
+	je	.LBB227_504
+.LBB227_465:
 	movq	32(%rsp), %rax
 	leaq	(%r15,%r15,2), %rcx
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.617(%rip), %rdx
@@ -89263,12 +89307,12 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	%edx, %ebp
 	.cfi_escape 0x2e, 0x20
 	leaq	800(%rsp), %rdi
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	movq	96(%rsp), %rdx
 	movq	120(%rsp), %rcx
 	movq	(%rsp), %r8
 	movq	152(%rsp), %r9
-	pushq	3448(%rsp)
+	pushq	3320(%rsp)
 	.cfi_adjust_cfa_offset 8
 	pushq	80(%rsp)
 	.cfi_adjust_cfa_offset 8
@@ -89280,71 +89324,66 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$32, %rsp
 	.cfi_adjust_cfa_offset -32
 	movq	800(%rsp), %r13
-	movq	808(%rsp), %r15
-	movq	816(%rsp), %r12
+	movq	808(%rsp), %r12
+	movq	816(%rsp), %r15
 	movq	224(%rsp), %rax
 	subq	%r14, %rax
-	cmpq	%rax, %r12
-	ja	.LBB227_620
-	testq	%r12, %r12
-	je	.LBB227_463
-.LBB227_462:
-	imulq	$104, %r12, %rdx
+	cmpq	%rax, %r15
+	ja	.LBB227_617
+	testq	%r15, %r15
+	je	.LBB227_468
+.LBB227_467:
+	imulq	$104, %r15, %rdx
 	imulq	$104, %r14, %rdi
 	addq	%rbx, %rdi
 	.cfi_escape 0x2e, 0x00
-	movq	%r15, %rsi
+	movq	%r12, %rsi
 	callq	*memcpy@GOTPCREL(%rip)
-.LBB227_463:
-	addq	%r12, %r14
+.LBB227_468:
+	addq	%r15, %r14
 	movq	%r14, 240(%rsp)
 	testq	%r13, %r13
-	je	.LBB227_465
+	je	.LBB227_470
 	.cfi_escape 0x2e, 0x00
-	movq	%r15, %rdi
+	movq	%r12, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB227_465:
+.LBB227_470:
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
-	je	.LBB227_469
+	je	.LBB227_473
 	movq	272(%rsp), %rsi
 	testq	%rsi, %rsi
-	je	.LBB227_471
+	je	.LBB227_475
 	shlq	$3, %rsi
 	.cfi_escape 0x2e, 0x00
 	movq	96(%rsp), %rdi
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-	jmp	.LBB227_471
-.LBB227_468:
-	cmpq	$0, 152(%rsp)
-	movl	272(%rsp), %r14d
-	jne	.LBB227_356
-	jmp	.LBB227_357
-.LBB227_469:
+	jmp	.LBB227_475
+.LBB227_473:
 	cmpq	$0, 272(%rsp)
-	je	.LBB227_471
+	je	.LBB227_475
 	.cfi_escape 0x2e, 0x00
 	movq	96(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB227_471:
+.LBB227_475:
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
-	je	.LBB227_474
+	je	.LBB227_478
 	movq	80(%rsp), %rsi
 	testq	%rsi, %rsi
-	je	.LBB227_476
+	je	.LBB227_480
 	shlq	$3, %rsi
 	.cfi_escape 0x2e, 0x00
 	movq	(%rsp), %rdi
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-	jmp	.LBB227_476
-.LBB227_474:
+	jmp	.LBB227_480
+.LBB227_478:
 	cmpq	$0, 80(%rsp)
-	je	.LBB227_476
+	je	.LBB227_480
 	.cfi_escape 0x2e, 0x00
 	movq	(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB227_476:
+.LBB227_480:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 128(%rsp)
@@ -89366,8 +89405,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	movq	40(%rsp), %r14
 	cmpq	24(%rsp), %r14
-	je	.LBB227_506
-.LBB227_477:
+	je	.LBB227_505
+.LBB227_481:
 	movq	32(%rsp), %rbx
 	leaq	(%r14,%r14,2), %rax
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.618(%rip), %rcx
@@ -89384,7 +89423,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	%edx, 48(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	leaq	1520(%rsp), %rdx
 	movq	1472(%rsp), %rcx
 	movq	200(%rsp), %r8
@@ -89396,38 +89435,38 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	240(%rsp), %r14
 	subq	%r14, %rax
 	cmpq	%rax, %r12
-	ja	.LBB227_621
+	ja	.LBB227_618
 	testq	%r12, %r12
-	je	.LBB227_480
-.LBB227_479:
+	je	.LBB227_484
+.LBB227_483:
 	imulq	$104, %r12, %rdx
 	imulq	$104, %r14, %rdi
 	addq	232(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	movq	%r15, %rsi
 	callq	*memcpy@GOTPCREL(%rip)
-.LBB227_480:
+.LBB227_484:
 	addq	%r12, %r14
 	movq	%r14, 240(%rsp)
 	testq	%r13, %r13
-	je	.LBB227_482
+	je	.LBB227_486
 	.cfi_escape 0x2e, 0x00
 	movq	%r15, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB227_482:
+.LBB227_486:
 	cmpq	$0, 376(%rsp)
-	je	.LBB227_484
+	je	.LBB227_488
 	movq	384(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_484:
+.LBB227_488:
 	cmpq	$0, 400(%rsp)
 	movq	(%rsp), %r15
-	je	.LBB227_486
+	je	.LBB227_490
 	movq	408(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_486:
+.LBB227_490:
 	.cfi_escape 0x2e, 0x00
 	leaq	1520(%rsp), %rdi
 	callq	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueNtNtCsky9RZrx6SlN_4r3mb5prove9MbWitnessECs89rBR3JFsBm_11lvm6_prover_lvm_v4
@@ -89453,8 +89492,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vxorpd	%xmm0, %xmm0, %xmm0
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	cmpq	24(%rsp), %rbp
-	je	.LBB227_507
-.LBB227_487:
+	je	.LBB227_506
+.LBB227_491:
 	leaq	(,%rbp,2), %rax
 	addq	%rbp, %rax
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.619(%rip), %rcx
@@ -89465,11 +89504,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rbp, 40(%rsp)
 	movq	%r14, 352(%rsp)
 	cmpq	$40, %r14
-	jne	.LBB227_622
+	jne	.LBB227_619
 	xorl	%eax, %eax
 	xchgb	%al, _RNvNtCs89rBR3JFsBm_11lvm6_prover3mem9RELEASE_Q_lvm_v4(%rip)
 	testb	%al, %al
-	je	.LBB227_513
+	je	.LBB227_512
 	movabsq	$5863481463739337797, %rax
 	movq	%rax, 358(%rsp)
 	movabsq	$5495889489161967180, %rax
@@ -89491,12 +89530,12 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	setb	%cl
 	andb	%al, %cl
 	cmpb	$1, %cl
-	jne	.LBB227_496
+	jne	.LBB227_500
 	cmpb	$0, 365(%rsp)
-	je	.LBB227_496
+	je	.LBB227_500
 	movb	$1, %al
 	testb	%al, %al
-	je	.LBB227_496
+	je	.LBB227_500
 	.cfi_escape 0x2e, 0x00
 	leaq	160(%rsp), %rdi
 	leaq	352(%rsp), %rsi
@@ -89504,111 +89543,65 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	160(%rsp), %rcx
 	movq	168(%rsp), %rax
 	cmpq	$-2, %rcx
-	je	.LBB227_497
+	je	.LBB227_501
 	cmpq	$-1, %rcx
-	je	.LBB227_512
+	je	.LBB227_511
 	cmpq	$1, 176(%rsp)
-	jne	.LBB227_508
+	jne	.LBB227_507
 	cmpb	$48, (%rax)
 	sete	%r14b
-	jmp	.LBB227_509
-.LBB227_496:
+	jmp	.LBB227_508
+.LBB227_500:
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.77(%rip), %rax
-.LBB227_497:
+.LBB227_501:
 	movl	%eax, %ecx
 	andl	$3, %ecx
 	leal	-2(%rcx), %edx
 	cmpl	$2, %edx
-	jb	.LBB227_512
+	jb	.LBB227_511
 	testq	%rcx, %rcx
-	je	.LBB227_512
+	je	.LBB227_511
 	leaq	-1(%rax), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*23(%rax)
-	jmp	.LBB227_512
-.LBB227_500:
-	movq	%rdi, %r14
-	leaq	(,%rbx,8), %r12
-	.cfi_escape 0x2e, 0x00
-	movq	%r12, %rdi
-	callq	*malloc@GOTPCREL(%rip)
-	testq	%rax, %rax
-	je	.LBB227_671
-	movq	%rbx, 800(%rsp)
-	movq	%rax, 808(%rsp)
-	.cfi_escape 0x2e, 0x00
-	movq	%rax, %rdi
-	movq	%r14, %rsi
-	movq	%r12, %rdx
-	callq	*memcpy@GOTPCREL(%rip)
-	movq	%rbx, 816(%rsp)
-	.cfi_escape 0x2e, 0x00
-	leaq	800(%rsp), %rdi
-	movl	$8, %ecx
-	movq	%rbx, %rsi
-	movq	%rbx, %rdx
-	callq	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECsdLl6OHDt6H0_8r3sponge_lvm_v4
-	movq	808(%rsp), %r12
-	movq	816(%rsp), %r13
-	cmpq	$4, %rbx
-	jae	.LBB227_586
-	xorl	%ecx, %ecx
-	movq	%r13, %rax
-	movq	%r14, %rdi
-	jmp	.LBB227_600
-.LBB227_503:
-	.cfi_escape 0x2e, 0x00
-	leaq	24(%rsp), %rdi
-	vmovapd	%xmm1, 48(%rsp)
-	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
-	vmovapd	48(%rsp), %xmm1
-	movq	24(%rsp), %rax
-	jmp	.LBB227_404
+	jmp	.LBB227_511
 .LBB227_504:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovapd	%xmm1, 48(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	48(%rsp), %xmm1
-	movq	32(%rsp), %r15
-	jmp	.LBB227_405
+	jmp	.LBB227_465
 .LBB227_505:
-	.cfi_escape 0x2e, 0x00
-	leaq	24(%rsp), %rdi
-	vmovapd	%xmm1, 48(%rsp)
-	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
-	vmovapd	48(%rsp), %xmm1
-	jmp	.LBB227_460
-.LBB227_506:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovapd	%xmm1, (%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	(%rsp), %xmm1
-	jmp	.LBB227_477
-.LBB227_507:
+	jmp	.LBB227_481
+.LBB227_506:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovapd	%xmm1, 96(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	96(%rsp), %xmm1
 	movq	32(%rsp), %rbx
-	jmp	.LBB227_487
-.LBB227_508:
+	jmp	.LBB227_491
+.LBB227_507:
 	xorl	%r14d, %r14d
-.LBB227_509:
+.LBB227_508:
 	testq	%rcx, %rcx
-	je	.LBB227_511
+	je	.LBB227_510
 	.cfi_escape 0x2e, 0x00
 	movq	%rax, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB227_511:
+.LBB227_510:
 	testb	%r14b, %r14b
-	jne	.LBB227_513
-.LBB227_512:
+	jne	.LBB227_512
+.LBB227_511:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtCsjEYoCh6Zz6z_7r3typed7circuit14release_tables_lvm_v4
-.LBB227_513:
+.LBB227_512:
 	movabsq	$4854671900029048396, %rax
 	movq	%rax, 352(%rsp)
 	movl	$1262699848, 360(%rsp)
@@ -89624,10 +89617,10 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	kshiftlb	$4, %k0, %k0
 	korb	%k1, %k0, %k0
 	kortestb	%k0, %k0
-	jae	.LBB227_518
+	jae	.LBB227_517
 	movb	$1, %al
 	testb	%al, %al
-	je	.LBB227_518
+	je	.LBB227_517
 	.cfi_escape 0x2e, 0x00
 	leaq	160(%rsp), %rdi
 	leaq	352(%rsp), %rsi
@@ -89635,59 +89628,59 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	160(%rsp), %rcx
 	movq	168(%rsp), %rax
 	cmpq	$-2, %rcx
-	je	.LBB227_519
+	je	.LBB227_518
 	movq	%r12, %r14
 	cmpq	$-1, %rcx
 	setne	%r13b
 	testq	%rcx, %rcx
-	jle	.LBB227_543
+	jle	.LBB227_542
 	.cfi_escape 0x2e, 0x00
 	movq	%rax, %rdi
 	callq	*free@GOTPCREL(%rip)
-	jmp	.LBB227_544
-.LBB227_518:
+	jmp	.LBB227_543
+.LBB227_517:
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.77(%rip), %rax
-.LBB227_519:
+.LBB227_518:
 	movq	%r12, %r14
 	movl	%eax, %ecx
 	andl	$3, %ecx
 	leal	-2(%rcx), %edx
 	cmpl	$2, %edx
-	jb	.LBB227_522
+	jb	.LBB227_521
 	testq	%rcx, %rcx
-	je	.LBB227_522
+	je	.LBB227_521
 	leaq	-1(%rax), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*23(%rax)
-.LBB227_522:
+.LBB227_521:
 	xorl	%r13d, %r13d
-.LBB227_523:
+.LBB227_522:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
-	cmpl	$2, 1664(%rsp)
-	jne	.LBB227_623
+	cmpl	$2, 1712(%rsp)
+	jne	.LBB227_620
 	movl	%edx, 96(%rsp)
 	movq	%rax, (%rsp)
-	movq	1672(%rsp), %r12
+	movq	1720(%rsp), %r12
 	movq	232(%rsp), %r15
-	movq	$78472, 1656(%rsp)
+	movq	$77200, 1656(%rsp)
 	.cfi_escape 0x2e, 0x00
-	movl	$78472, %edi
+	movl	$77200, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB227_670
+	je	.LBB227_667
 	addq	$24, %r12
-	movq	$78472, 128(%rsp)
+	movq	$77200, 128(%rsp)
 	movq	%rax, 136(%rsp)
 	movq	$0, 144(%rsp)
 	.cfi_escape 0x2e, 0x20
 	subq	$8, %rsp
 	.cfi_adjust_cfa_offset 8
 	movzbl	%r13b, %eax
+	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.171(%rip), %rdx
 	leaq	168(%rsp), %rdi
-	leaq	3064(%rsp), %rdx
-	leaq	1984(%rsp), %rcx
-	leaq	3216(%rsp), %r8
+	leaq	1696(%rsp), %rcx
+	leaq	3088(%rsp), %r8
 	movq	%r12, %rsi
 	movq	%r15, %r9
 	pushq	%r14
@@ -89700,24 +89693,24 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$32, %rsp
 	.cfi_adjust_cfa_offset -32
 	movq	144(%rsp), %rbx
-	cmpq	$78473, %rbx
-	jae	.LBB227_624
-	movl	$78472, %r12d
-	cmpq	$78472, %rbx
-	je	.LBB227_531
-	movl	$78472, %edx
+	cmpq	$77201, %rbx
+	jae	.LBB227_621
+	movl	$77200, %r12d
+	cmpq	$77200, %rbx
+	je	.LBB227_530
+	movl	$77200, %edx
 	subq	%rbx, %rdx
 	movq	128(%rsp), %rax
 	subq	%rbx, %rax
 	movq	%rbx, %r12
 	cmpq	%rax, %rdx
-	ja	.LBB227_641
+	ja	.LBB227_638
 	movq	136(%rsp), %r14
 	leaq	(%r14,%r12), %rdi
-	cmpq	$78470, %rbx
-	ja	.LBB227_530
-.LBB227_529:
-	movl	$78471, %r15d
+	cmpq	$77198, %rbx
+	ja	.LBB227_529
+.LBB227_528:
+	movl	$77199, %r15d
 	subq	%rbx, %r15
 	.cfi_escape 0x2e, 0x00
 	xorl	%esi, %esi
@@ -89726,10 +89719,10 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	%r15, %r12
 	addq	%r12, %r14
 	movq	%r14, %rdi
-.LBB227_530:
+.LBB227_529:
 	movb	$0, (%rdi)
 	incq	%r12
-.LBB227_531:
+.LBB227_530:
 	movq	%r12, 48(%rsp)
 	vmovups	128(%rsp), %xmm0
 	vmovaps	%xmm0, 2528(%rsp)
@@ -89740,8 +89733,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	24(%rsp), %r15
 	cmpq	%r15, %rbp
 	movq	%rsi, 80(%rsp)
-	je	.LBB227_583
-.LBB227_532:
+	je	.LBB227_582
+.LBB227_531:
 	movq	32(%rsp), %rax
 	leaq	(,%rbp,2), %rcx
 	addq	%rbp, %rcx
@@ -89752,11 +89745,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	1(%rbp), %r13
 	movq	%r13, 40(%rsp)
 	testq	%r14, %r14
-	je	.LBB227_549
+	je	.LBB227_548
 	vmovsd	(%rsi), %xmm0
 	cmpq	%r15, %r13
-	je	.LBB227_585
-.LBB227_534:
+	je	.LBB227_584
+.LBB227_533:
 	leaq	(,%r13,2), %rcx
 	addq	%r13, %rcx
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.625(%rip), %rdx
@@ -89766,11 +89759,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	2(%rbp), %r13
 	movq	%r13, 40(%rsp)
 	cmpq	$1, %r14
-	je	.LBB227_549
+	je	.LBB227_548
 	vmovsd	8(%rsi), %xmm0
 	cmpq	%r15, %r13
-	je	.LBB227_588
-.LBB227_536:
+	je	.LBB227_585
+.LBB227_535:
 	leaq	(,%r13,2), %rcx
 	addq	%r13, %rcx
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.626(%rip), %rdx
@@ -89781,11 +89774,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r13, 40(%rsp)
 	movq	24(%rsp), %r15
 	cmpq	$2, %r14
-	je	.LBB227_549
+	je	.LBB227_548
 	vmovsd	16(%rsi), %xmm0
 	cmpq	%r15, %r13
-	je	.LBB227_592
-.LBB227_538:
+	je	.LBB227_587
+.LBB227_537:
 	movq	32(%rsp), %rax
 	leaq	(,%r13,2), %rcx
 	addq	%r13, %rcx
@@ -89796,7 +89789,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	4(%rbp), %r13
 	movq	%r13, 40(%rsp)
 	cmpq	$3, %r14
-	je	.LBB227_549
+	je	.LBB227_548
 	movq	%r12, 1472(%rsp)
 	shlq	$3, %r14
 	leaq	14(,%rbp,2), %rbx
@@ -89804,9 +89797,9 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$5, %rbp
 	movl	$24, %r12d
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.730(%rip), %rdx
-	jmp	.LBB227_541
+	jmp	.LBB227_540
 	.p2align	4
-.LBB227_540:
+.LBB227_539:
 	movq	%rdx, -16(%rax,%rbx,8)
 	movq	$11, -8(%rax,%rbx,8)
 	vmovsd	%xmm0, (%rax,%rbx,8)
@@ -89815,13 +89808,13 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$3, %rbx
 	addq	$8, %r12
 	cmpq	%r12, %r14
-	je	.LBB227_548
-.LBB227_541:
+	je	.LBB227_547
+.LBB227_540:
 	movq	%rbp, %r13
 	leaq	-1(%rbp), %rcx
 	vmovsd	(%rsi,%r12), %xmm0
 	cmpq	%r15, %rcx
-	jne	.LBB227_540
+	jne	.LBB227_539
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	movq	%rdx, %r15
@@ -89832,12 +89825,12 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	80(%rsp), %rsi
 	movq	24(%rsp), %r15
 	movq	32(%rsp), %rax
-	jmp	.LBB227_540
-.LBB227_543:
+	jmp	.LBB227_539
+.LBB227_542:
 	movb	$1, %r13b
 	cmpq	$-1, %rcx
-	je	.LBB227_522
-.LBB227_544:
+	je	.LBB227_521
+.LBB227_543:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, %r15
@@ -89850,7 +89843,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	200(%rsp), %r8
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5claim9check_all_lvm_v4
 	cmpq	$0, 176(%rsp)
-	jne	.LBB227_650
+	jne	.LBB227_647
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 1504(%rsp)
@@ -89870,8 +89863,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vxorpd	%xmm0, %xmm0, %xmm0
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	cmpq	24(%rsp), %rbp
-	je	.LBB227_591
-.LBB227_546:
+	je	.LBB227_586
+.LBB227_545:
 	leaq	(,%rbp,2), %rax
 	addq	%rbp, %rax
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.471(%rip), %rcx
@@ -89882,15 +89875,15 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$3, %rbp
 	movq	%rbp, 40(%rsp)
 	cmpq	$0, 160(%rsp)
-	je	.LBB227_523
+	je	.LBB227_522
 	movq	168(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-	jmp	.LBB227_523
-.LBB227_548:
+	jmp	.LBB227_522
+.LBB227_547:
 	movq	24(%rsp), %r15
 	movq	1472(%rsp), %r12
-.LBB227_549:
+.LBB227_548:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 128(%rsp)
@@ -89913,8 +89906,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	cmpq	%r15, %r13
 	movq	1592(%rsp), %rbx
-	je	.LBB227_584
-.LBB227_550:
+	je	.LBB227_583
+.LBB227_549:
 	movq	32(%rsp), %rax
 	leaq	(,%r13,2), %rcx
 	addq	%r13, %rcx
@@ -89926,68 +89919,68 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r13, 40(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %r14
-	leaq	1664(%rsp), %rsi
+	leaq	1712(%rsp), %rsi
 	movl	$280, %edx
 	movq	%r14, %rdi
 	callq	*memcpy@GOTPCREL(%rip)
 	.cfi_escape 0x2e, 0x00
-	leaq	2840(%rsp), %rdi
+	leaq	2832(%rsp), %rdi
 	movq	%r14, %rsi
 	callq	_RNvMs_NtCsehPSctPz5Um_18fiat_shamir_prover10transcriptINtB4_11ProverStateNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128NtNtB1f_10transcript4PoolE7into_v6Cs89rBR3JFsBm_11lvm6_prover_lvm_v4
-	movq	2856(%rsp), %rax
-	movq	2880(%rsp), %r14
+	movq	2848(%rsp), %rax
+	movq	2872(%rsp), %r14
 	movq	296(%rsp), %rcx
 	addq	%rax, %rcx
 	movq	%rcx, 352(%rsp)
 	cmpq	$38280, %rcx
-	jne	.LBB227_625
+	jne	.LBB227_622
 	movq	48(%rsp), %rcx
 	movq	%rcx, 352(%rsp)
-	cmpq	$78472, %rcx
-	jne	.LBB227_626
-	movq	1968(%rsp), %rcx
+	cmpq	$77200, %rcx
+	jne	.LBB227_623
+	movq	1680(%rsp), %rcx
 	movq	%rcx, 368(%rsp)
-	vmovups	1952(%rsp), %xmm0
+	vmovups	1664(%rsp), %xmm0
 	vmovaps	%xmm0, 352(%rsp)
-	vmovups	2840(%rsp), %xmm0
+	vmovups	2832(%rsp), %xmm0
 	vmovups	%xmm0, 376(%rsp)
 	movq	%rax, 392(%rsp)
 	vmovaps	2528(%rsp), %xmm0
 	vmovaps	%xmm0, 400(%rsp)
-	movq	$78472, 416(%rsp)
+	movq	$77200, 416(%rsp)
 	.cfi_escape 0x2e, 0x00
 	leaq	160(%rsp), %rdi
 	leaq	352(%rsp), %rsi
 	movl	$3, %edx
 	callq	_RNvXs0_NtCs1C1lLj4PWSY_5alloc5sliceSINtNtB7_3vec3VechEINtB5_6ConcathE6concatCs89rBR3JFsBm_11lvm6_prover_lvm_v4
 	cmpq	$0, 352(%rsp)
-	je	.LBB227_554
+	je	.LBB227_553
 	movq	360(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_554:
+.LBB227_553:
 	cmpq	$0, 376(%rsp)
-	leaq	2864(%rsp), %r15
-	je	.LBB227_556
+	leaq	2856(%rsp), %r15
+	je	.LBB227_555
 	movq	384(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_556:
+.LBB227_555:
 	cmpq	$0, 400(%rsp)
-	je	.LBB227_558
+	je	.LBB227_557
 	movq	408(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_558:
+.LBB227_557:
 	movq	176(%rsp), %rax
 	movq	%rax, 128(%rsp)
 	movq	%r14, 136(%rsp)
-	movq	$116752, 352(%rsp)
+	movq	$115480, 352(%rsp)
 	movq	$3120, 360(%rsp)
 	cmpq	$3120, %r14
-	jne	.LBB227_610
-	cmpq	$116752, %rax
-	jne	.LBB227_610
+	jne	.LBB227_607
+	cmpq	$115480, %rax
+	jne	.LBB227_607
 	movq	856(%rsp), %rax
 	movq	%rax, 104(%rbx)
 	vmovups	824(%rsp), %ymm0
@@ -90003,90 +89996,90 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovups	(%r15), %xmm0
 	vmovups	%xmm0, 24(%rbx)
 	movq	$3120, 40(%rbx)
-	vmovups	3176(%rsp), %ymm0
+	vmovups	3048(%rsp), %ymm0
 	vmovups	%ymm0, 112(%rbx)
 	movq	344(%rsp), %rax
 	vmovups	(%rax), %ymm0
 	vmovups	%ymm0, 144(%rbx)
 	movq	$40, 176(%rbx)
 	testq	%r12, %r12
-	je	.LBB227_562
+	je	.LBB227_561
 	.cfi_escape 0x2e, 0x00
 	movq	80(%rsp), %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_562:
+.LBB227_561:
 	cmpq	$0, 864(%rsp)
-	je	.LBB227_564
+	je	.LBB227_563
 	movq	872(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_564:
+.LBB227_563:
 	cmpq	$0, 888(%rsp)
-	je	.LBB227_566
+	je	.LBB227_565
 	movq	896(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_566:
+.LBB227_565:
 	cmpq	$0, 912(%rsp)
-	je	.LBB227_568
+	je	.LBB227_567
 	movq	920(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_568:
+.LBB227_567:
 	cmpq	$0, 936(%rsp)
-	je	.LBB227_570
+	je	.LBB227_569
 	movq	944(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_570:
+.LBB227_569:
 	cmpq	$0, 960(%rsp)
-	je	.LBB227_572
+	je	.LBB227_571
 	movq	968(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_572:
+.LBB227_571:
 	cmpq	$0, 984(%rsp)
-	je	.LBB227_574
+	je	.LBB227_573
 	movq	992(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB227_574:
+.LBB227_573:
 	.cfi_escape 0x2e, 0x00
 	leaq	224(%rsp), %rdi
 	vzeroupper
 	callq	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueINtNtCs1C1lLj4PWSY_5alloc3vec3VecNtNtCsHW3I1ucDpv_6r3core5claim6PClaimEECs89rBR3JFsBm_11lvm6_prover_lvm_v4
 	cmpq	$0, 304(%rsp)
-	je	.LBB227_576
+	je	.LBB227_575
 	movq	312(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_576:
+.LBB227_575:
 	cmpq	$0, 2440(%rsp)
-	je	.LBB227_578
+	je	.LBB227_577
 	movq	2448(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_578:
+.LBB227_577:
 	cmpq	$0, 1632(%rsp)
-	je	.LBB227_580
+	je	.LBB227_579
 	movq	1640(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_580:
+.LBB227_579:
 	cmpq	$0, 2000(%rsp)
-	je	.LBB227_582
+	je	.LBB227_581
 	movq	2008(%rsp), %rdi
 	.cfi_escape 0x2e, 0x00
 	callq	*free@GOTPCREL(%rip)
-.LBB227_582:
-	addq	$3384, %rsp
+.LBB227_581:
+	addq	$3256, %rsp
 	.cfi_def_cfa_offset 56
 	popq	%rbx
 	.cfi_def_cfa_offset 48
@@ -90101,8 +90094,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	popq	%rbp
 	.cfi_def_cfa_offset 8
 	retq
-.LBB227_583:
-	.cfi_def_cfa_offset 3440
+.LBB227_582:
+	.cfi_def_cfa_offset 3312
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovsd	%xmm0, 72(%rsp)
@@ -90110,14 +90103,24 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovsd	72(%rsp), %xmm0
 	movq	80(%rsp), %rsi
 	movq	24(%rsp), %r15
-	jmp	.LBB227_532
-.LBB227_584:
+	jmp	.LBB227_531
+.LBB227_583:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovapd	%xmm1, (%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	(%rsp), %xmm1
-	jmp	.LBB227_550
+	jmp	.LBB227_549
+.LBB227_584:
+	.cfi_escape 0x2e, 0x00
+	leaq	24(%rsp), %rdi
+	vmovsd	%xmm0, 72(%rsp)
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
+	vmovsd	72(%rsp), %xmm0
+	movq	80(%rsp), %rsi
+	movq	24(%rsp), %r15
+	movq	32(%rsp), %rax
+	jmp	.LBB227_533
 .LBB227_585:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
@@ -90125,42 +90128,17 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovsd	72(%rsp), %xmm0
 	movq	80(%rsp), %rsi
-	movq	24(%rsp), %r15
 	movq	32(%rsp), %rax
-	jmp	.LBB227_534
+	jmp	.LBB227_535
 .LBB227_586:
-	leaq	(%r12,%r13,8), %rdx
-	movq	%r14, %rdi
-	movq	%r14, %rax
-	subq	%rdx, %rax
-	cmpq	$-128, %rax
-	jbe	.LBB227_589
-	xorl	%ecx, %ecx
-	movq	%r13, %rax
-	jmp	.LBB227_600
-.LBB227_588:
-	.cfi_escape 0x2e, 0x00
-	leaq	24(%rsp), %rdi
-	vmovsd	%xmm0, 72(%rsp)
-	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
-	vmovsd	72(%rsp), %xmm0
-	movq	80(%rsp), %rsi
-	movq	32(%rsp), %rax
-	jmp	.LBB227_536
-.LBB227_589:
-	cmpq	$16, %rbx
-	jae	.LBB227_593
-	xorl	%ecx, %ecx
-	jmp	.LBB227_597
-.LBB227_591:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovapd	%xmm1, 96(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	96(%rsp), %xmm1
 	movq	32(%rsp), %rbx
-	jmp	.LBB227_546
-.LBB227_592:
+	jmp	.LBB227_545
+.LBB227_587:
 	.cfi_escape 0x2e, 0x00
 	leaq	24(%rsp), %rdi
 	vmovsd	%xmm0, 72(%rsp)
@@ -90168,8 +90146,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovsd	72(%rsp), %xmm0
 	movq	80(%rsp), %rsi
 	movq	24(%rsp), %r15
-	jmp	.LBB227_538
-.LBB227_593:
+	jmp	.LBB227_537
+.LBB227_588:
 	leaq	(,%r13,8), %rsi
 	movq	%rbx, %rcx
 	andq	$-16, %rcx
@@ -90178,7 +90156,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	$96, %rsi
 	xorl	%r8d, %r8d
 	vpbroadcastq	.LCPI227_25(%rip), %ymm0
-.LBB227_594:
+.LBB227_589:
 	vpaddq	(%rdi,%r8,8), %ymm0, %ymm1
 	vpaddq	32(%rdi,%r8,8), %ymm0, %ymm2
 	vpaddq	64(%rdi,%r8,8), %ymm0, %ymm3
@@ -90189,50 +90167,50 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	vmovdqu	%ymm4, (%rsi,%r8,8)
 	addq	$16, %r8
 	cmpq	%r8, %rcx
-	jne	.LBB227_594
+	jne	.LBB227_589
 	cmpq	%rcx, %rbx
-	je	.LBB227_608
+	je	.LBB227_603
 	testb	$12, %bl
-	je	.LBB227_600
-.LBB227_597:
+	je	.LBB227_595
+.LBB227_592:
 	movq	%rcx, %rax
 	movq	%rbx, %rcx
 	andq	$-4, %rcx
 	addq	%rcx, %r13
 	vpbroadcastq	.LCPI227_25(%rip), %ymm0
-.LBB227_598:
+.LBB227_593:
 	vpaddq	(%rdi,%rax,8), %ymm0, %ymm1
 	vmovdqu	%ymm1, (%rdx,%rax,8)
 	addq	$4, %rax
 	cmpq	%rax, %rcx
-	jne	.LBB227_598
+	jne	.LBB227_593
 	movq	%r13, %rax
 	cmpq	%rcx, %rbx
-	je	.LBB227_609
-.LBB227_600:
+	je	.LBB227_604
+.LBB227_595:
 	movl	%ebx, %esi
 	subl	%ecx, %esi
 	andl	$7, %esi
-	je	.LBB227_603
+	je	.LBB227_598
 	movl	$8192, %r8d
 	movq	%rcx, %rdx
 	.p2align	4
-.LBB227_602:
+.LBB227_597:
 	movq	(%rdi,%rdx,8), %r9
 	addq	%r8, %r9
 	movq	%r9, (%r12,%rax,8)
 	incq	%rax
 	incq	%rdx
 	decq	%rsi
-	jne	.LBB227_602
-	jmp	.LBB227_604
-.LBB227_603:
+	jne	.LBB227_597
+	jmp	.LBB227_599
+.LBB227_598:
 	movq	%rcx, %rdx
-.LBB227_604:
+.LBB227_599:
 	subq	%rbx, %rcx
 	movq	%rax, %r13
 	cmpq	$-8, %rcx
-	ja	.LBB227_609
+	ja	.LBB227_604
 	leaq	(%r12,%rax,8), %rcx
 	addq	$56, %rcx
 	subq	%rdx, %rbx
@@ -90241,7 +90219,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	xorl	%edx, %edx
 	movl	$8192, %r8d
 	.p2align	4
-.LBB227_606:
+.LBB227_601:
 	movq	-56(%rsi,%rdx,8), %r9
 	addq	%r8, %r9
 	movq	%r9, -56(%rcx,%rdx,8)
@@ -90268,17 +90246,29 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r9, (%rcx,%rdx,8)
 	addq	$8, %rdx
 	cmpq	%rdx, %rbx
-	jne	.LBB227_606
+	jne	.LBB227_601
 	addq	%rdx, %rax
-.LBB227_608:
+.LBB227_603:
 	movq	%rax, %r13
-.LBB227_609:
+.LBB227_604:
 	cmpq	$0, 800(%rsp)
 	sete	%bpl
 	cmpq	$0, 352(%rsp)
 	jne	.LBB227_272
 	jmp	.LBB227_273
-.LBB227_610:
+.LBB227_605:
+	.cfi_escape 0x2e, 0x00
+	leaq	800(%rsp), %rdi
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCsc9sbX505ujl_3fs6_lvm_v4
+	movq	808(%rsp), %rax
+	jmp	.LBB227_414
+.LBB227_606:
+	.cfi_escape 0x2e, 0x00
+	leaq	800(%rsp), %rdi
+	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCsc9sbX505ujl_3fs6_lvm_v4
+	movq	808(%rsp), %rax
+	jmp	.LBB227_419
+.LBB227_607:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.724(%rip), %rdx
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.725(%rip), %r8
@@ -90286,50 +90276,50 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	352(%rsp), %rsi
 	movl	$87, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
-.LBB227_611:
+.LBB227_608:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$336, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB227_612:
+.LBB227_609:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$208, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB227_613:
+.LBB227_610:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$104, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB227_614:
+.LBB227_611:
 	.cfi_escape 0x2e, 0x00
 	movq	%rbx, %rdi
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std6thread7current12init_current_lvm_v4
 	jmp	.LBB227_31
-.LBB227_615:
+.LBB227_612:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtNtNtCsgHYyB3hU8Ec_3std3sys6random5linux19hashmap_random_keys_lvm_v4
 	movq	%rdx, %fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+8
 	movb	$1, %fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+16
 	jmp	.LBB227_245
-.LBB227_616:
+.LBB227_613:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.435e815e889679516bfaaeb258ec9f89.90(%rip), %rdx
 	leaq	.Lanon.435e815e889679516bfaaeb258ec9f89.91(%rip), %r8
-	leaq	1664(%rsp), %rdi
+	leaq	1712(%rsp), %rdi
 	leaq	2288(%rsp), %rsi
 	movl	$61, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
-.LBB227_617:
+.LBB227_614:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$8, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB227_618:
+.LBB227_615:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.716(%rip), %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13unwrap_failed_lvm_v4
-.LBB227_619:
+.LBB227_616:
 	imulq	$104, %r15, %rax
 	movq	%rax, 288(%rsp)
 	.cfi_escape 0x2e, 0x00
@@ -90353,20 +90343,20 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	addq	%r15, %r14
 	movq	%r14, 240(%rsp)
 	testq	%r12, %r12
-	jne	.LBB227_440
-	jmp	.LBB227_441
-.LBB227_620:
+	jne	.LBB227_445
+	jmp	.LBB227_446
+.LBB227_617:
 	.cfi_escape 0x2e, 0x00
 	leaq	224(%rsp), %rdi
 	movl	$8, %ecx
 	movl	$104, %r8d
 	movq	%r14, %rsi
-	movq	%r12, %rdx
+	movq	%r15, %rdx
 	callq	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECs89rBR3JFsBm_11lvm6_prover_lvm_v4
 	movq	232(%rsp), %rbx
 	movq	240(%rsp), %r14
-	jmp	.LBB227_462
-.LBB227_621:
+	jmp	.LBB227_467
+.LBB227_618:
 	.cfi_escape 0x2e, 0x00
 	leaq	224(%rsp), %rdi
 	movl	$8, %ecx
@@ -90375,8 +90365,8 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%r12, %rdx
 	callq	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECs89rBR3JFsBm_11lvm6_prover_lvm_v4
 	movq	240(%rsp), %r14
-	jmp	.LBB227_479
-.LBB227_622:
+	jmp	.LBB227_483
+.LBB227_619:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.717(%rip), %rsi
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.731(%rip), %rdx
@@ -90384,11 +90374,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	352(%rsp), %rdi
 	movl	$55, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
-.LBB227_623:
+.LBB227_620:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.721(%rip), %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13unwrap_failed_lvm_v4
-.LBB227_624:
+.LBB227_621:
 	movq	%rbx, 1504(%rsp)
 	leaq	1504(%rsp), %rax
 	movq	%rax, 352(%rsp)
@@ -90398,11 +90388,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rcx, 368(%rsp)
 	movq	%rax, 376(%rsp)
 	.cfi_escape 0x2e, 0x00
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164(%rip), %rdx
 	leaq	352(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB227_625:
+.LBB227_622:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.722(%rip), %rsi
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.728(%rip), %rdx
@@ -90410,7 +90400,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	352(%rsp), %rdi
 	movl	$43, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
-.LBB227_626:
+.LBB227_623:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.723(%rip), %rsi
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.726(%rip), %rdx
@@ -90418,14 +90408,14 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	352(%rsp), %rdi
 	movl	$47, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
-.LBB227_627:
+.LBB227_624:
 	.cfi_escape 0x2e, 0x00
 	movq	%rdx, %rbx
 	vzeroupper
 	callq	_RINvMNtNtCsgHYyB3hU8Ec_3std4sync9once_lockINtB3_8OnceLockRNtCs8USXdm0yMQS_21experimental_parallel4PoolE10initializeNCINvB2_11get_or_initNCNvBW_4pool0E0zEBW__lvm_v4
 	movq	%rbx, %rdx
 	jmp	.LBB227_121
-.LBB227_628:
+.LBB227_625:
 	.cfi_escape 0x2e, 0x00
 	movq	%r15, %rdi
 	movq	%rdx, %rbx
@@ -90436,7 +90426,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	shlq	%rax
 	testq	%rax, %rax
 	je	.LBB227_123
-.LBB227_629:
+.LBB227_626:
 	.cfi_escape 0x2e, 0x00
 	movq	%rdx, %rbx
 	vzeroupper
@@ -90447,7 +90437,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movzbl	540(%r14), %eax
 	testb	%al, %al
 	je	.LBB227_124
-.LBB227_630:
+.LBB227_627:
 	movq	%r15, 352(%rsp)
 	movb	%bpl, 360(%rsp)
 	.cfi_escape 0x2e, 0x00
@@ -90458,7 +90448,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movl	$43, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB227_631:
+.LBB227_628:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.4(%rip), %rcx
 	movl	$1, %edi
@@ -90466,19 +90456,19 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	xorl	%edx, %edx
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB227_632:
+.LBB227_629:
 	.cfi_escape 0x2e, 0x00
 	movq	%rbx, %rdi
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys4sync5mutex5futexNtB2_5Mutex14lock_contended_lvm_v4
 	jmp	.LBB227_131
-.LBB227_633:
+.LBB227_630:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	xorb	$1, %al
 	movzbl	548(%r14), %ecx
 	testb	%cl, %cl
 	je	.LBB227_133
-.LBB227_634:
+.LBB227_631:
 	movq	%rbx, 352(%rsp)
 	movb	%al, 360(%rsp)
 	.cfi_escape 0x2e, 0x00
@@ -90488,7 +90478,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	352(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB227_635:
+.LBB227_632:
 	.cfi_escape 0x2e, 0x00
 	movl	$202, %edi
 	movq	%rbx, %rsi
@@ -90499,7 +90489,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testb	%bpl, %bpl
 	je	.LBB227_137
 	jmp	.LBB227_138
-.LBB227_636:
+.LBB227_633:
 	.cfi_escape 0x2e, 0x00
 	movl	$202, %edi
 	movq	%r13, %rsi
@@ -90510,7 +90500,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testq	%r15, %r15
 	je	.LBB227_240
 	jmp	.LBB227_140
-.LBB227_637:
+.LBB227_634:
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
 	movq	%rcx, 208(%rsp)
@@ -90524,7 +90514,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, 152(%rsp)
 	movq	368(%rsp), %rbp
 	jmp	.LBB227_291
-.LBB227_638:
+.LBB227_635:
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
 	movl	$200, %ecx
@@ -90535,7 +90525,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, 120(%rsp)
 	movq	816(%rsp), %r13
 	jmp	.LBB227_296
-.LBB227_639:
+.LBB227_636:
 	movq	%rbx, %rax
 	shlq	$4, %rax
 	leaq	(%rax,%rax,4), %rax
@@ -90562,7 +90552,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	testq	%r12, %r12
 	jne	.LBB227_341
 	jmp	.LBB227_342
-.LBB227_640:
+.LBB227_637:
 	leaq	(,%rax,8), %rax
 	leaq	(%rax,%rax,2), %r15
 	.cfi_escape 0x2e, 0x00
@@ -90581,7 +90571,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*memcpy@GOTPCREL(%rip)
 	movq	%r13, %rax
 	jmp	.LBB227_344
-.LBB227_641:
+.LBB227_638:
 	.cfi_escape 0x2e, 0x00
 	leaq	128(%rsp), %rdi
 	movl	$1, %ecx
@@ -90591,24 +90581,24 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	144(%rsp), %r12
 	movq	136(%rsp), %r14
 	leaq	(%r14,%r12), %rdi
-	cmpq	$78470, %rbx
-	jbe	.LBB227_529
-	jmp	.LBB227_530
-.LBB227_642:
+	cmpq	$77198, %rbx
+	jbe	.LBB227_528
+	jmp	.LBB227_529
+.LBB227_639:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	testb	%al, %al
 	jne	.LBB227_135
 	movb	$1, 548(%r14)
 	jmp	.LBB227_135
-.LBB227_644:
+.LBB227_641:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	testb	%al, %al
 	jne	.LBB227_138
 	movb	$1, 540(%r14)
 	jmp	.LBB227_138
-.LBB227_646:
+.LBB227_643:
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
 	movq	%rcx, 208(%rsp)
@@ -90622,7 +90612,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, 152(%rsp)
 	movq	368(%rsp), %rbp
 	jmp	.LBB227_306
-.LBB227_647:
+.LBB227_644:
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
 	movl	$200, %ecx
@@ -90633,7 +90623,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	(%rsp), %rdx
 	movq	816(%rsp), %r13
 	jmp	.LBB227_311
-.LBB227_648:
+.LBB227_645:
 	.cfi_escape 0x2e, 0x00
 	leaq	352(%rsp), %rdi
 	movl	$80, %ecx
@@ -90644,7 +90634,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	%rax, 216(%rsp)
 	movq	368(%rsp), %rbp
 	jmp	.LBB227_349
-.LBB227_649:
+.LBB227_646:
 	.cfi_escape 0x2e, 0x00
 	leaq	800(%rsp), %rdi
 	movl	$24, %ecx
@@ -90654,7 +90644,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	movq	808(%rsp), %r12
 	movq	816(%rsp), %rbx
 	jmp	.LBB227_354
-.LBB227_650:
+.LBB227_647:
 	leaq	160(%rsp), %rax
 	movq	%rax, 352(%rsp)
 	leaq	_RNvXsr_NtCs1C1lLj4PWSY_5alloc3vecINtB5_3VecNtNtB7_6string6StringENtNtCsevLNFiNqfJP_4core3fmt5Debug3fmtCs89rBR3JFsBm_11lvm6_prover_lvm_v4(%rip), %rax
@@ -90664,110 +90654,110 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.720(%rip), %rdx
 	leaq	352(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB227_651:
+.LBB227_648:
 	lock		decq	(%r14)
-	jne	.LBB227_653
+	jne	.LBB227_650
 	#MEMBARRIER
 	.cfi_escape 0x2e, 0x00
 	movq	%r14, %rdi
 	callq	_RNvMsn_NtCs1C1lLj4PWSY_5alloc4syncINtB5_3ArcINtNtNtCsgHYyB3hU8Ec_3std6thread9lifecycle6PacketINtNtB7_3vec3VecNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EEE9drop_slowCs89rBR3JFsBm_11lvm6_prover_lvm_v4
-.LBB227_653:
+.LBB227_650:
 	lock		decq	(%r13)
-	jne	.LBB227_655
+	jne	.LBB227_652
 	#MEMBARRIER
 	.cfi_escape 0x2e, 0x00
 	movq	%r13, %rdi
 	callq	_RNvMsn_NtCs1C1lLj4PWSY_5alloc4syncINtB5_3ArcNtNtNtCsgHYyB3hU8Ec_3std6thread6thread5InnerNtNtBM_5alloc6SystemE9drop_slowBM__lvm_v4
-.LBB227_655:
+.LBB227_652:
 	movq	(%rsp), %rax
 	movq	%rax, 800(%rsp)
 	.cfi_escape 0x2e, 0x00
-	jmp	.LBB227_661
-.LBB227_656:
+	jmp	.LBB227_658
+.LBB227_653:
 	lock		decq	(%rbx)
-	jne	.LBB227_658
+	jne	.LBB227_655
 	#MEMBARRIER
 	.cfi_escape 0x2e, 0x00
 	movq	%rbx, %rdi
 	callq	_RNvMsn_NtCs1C1lLj4PWSY_5alloc4syncINtB5_3ArcINtNtNtCsgHYyB3hU8Ec_3std6thread9lifecycle6PacketNtNtCs89rBR3JFsBm_11lvm6_prover7prove_b10CopyBlocksEE9drop_slowB1x__lvm_v4
-.LBB227_658:
+.LBB227_655:
 	lock		decq	(%r15)
-	jne	.LBB227_660
+	jne	.LBB227_657
 	#MEMBARRIER
 	.cfi_escape 0x2e, 0x00
 	movq	%r15, %rdi
 	callq	_RNvMsn_NtCs1C1lLj4PWSY_5alloc4syncINtB5_3ArcNtNtNtCsgHYyB3hU8Ec_3std6thread6thread5InnerNtNtBM_5alloc6SystemE9drop_slowBM__lvm_v4
-.LBB227_660:
+.LBB227_657:
 	movq	%r12, 800(%rsp)
 	.cfi_escape 0x2e, 0x00
-.LBB227_661:
+.LBB227_658:
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.39(%rip), %rdi
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.343(%rip), %rcx
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.41(%rip), %r8
 	leaq	800(%rsp), %rdx
 	movl	$22, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB227_662:
+.LBB227_659:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$8388608, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_663:
+.LBB227_660:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movq	%rbp, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_664:
+.LBB227_661:
 	.cfi_escape 0x2e, 0x00
 	leaq	.Lanon.435e815e889679516bfaaeb258ec9f89.34(%rip), %rdx
 	movl	$16384, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB227_667:
+.LBB227_664:
 	.cfi_escape 0x2e, 0x00
 	movl	$1, %edi
 	movl	$16384, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_668:
+.LBB227_665:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$3276800, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_669:
+.LBB227_666:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movl	$3276800, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_670:
+.LBB227_667:
 	.cfi_escape 0x2e, 0x00
 	movl	$1, %edi
-	movl	$78472, %esi
+	movl	$77200, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_671:
+.LBB227_668:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movq	%r12, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_672:
+.LBB227_669:
 	.cfi_escape 0x2e, 0x00
 	movl	$8, %edi
 	movq	%rbx, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB227_673:
+.LBB227_670:
 	movq	%rcx, _RNvNtNtNtCsevLNFiNqfJP_4core2io5error12os_functions12OS_FUNCTIONS_lvm_v4(%rip)
 	jmp	.LBB227_225
-.LBB227_674:
+.LBB227_671:
 	movq	%rcx, _RNvNtNtNtCsevLNFiNqfJP_4core2io5error12os_functions12OS_FUNCTIONS_lvm_v4(%rip)
 	jmp	.LBB227_229
-.LBB227_675:
+.LBB227_672:
 .Ltmp127:
 	movq	1520(%rsp), %rcx
 	movl	%ecx, %edx
 	andl	$3, %edx
 	leal	-2(%rdx), %esi
 	cmpl	$2, %esi
-	jb	.LBB227_682
+	jb	.LBB227_679
 	testq	%rdx, %rdx
-	je	.LBB227_682
+	je	.LBB227_679
 	movq	%rax, %rbx
 	leaq	-1(%rcx), %rdi
 .Ltmp128:
@@ -90775,21 +90765,21 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*23(%rcx)
 .Ltmp129:
 	movq	%rbx, %rax
-	jmp	.LBB227_682
-.LBB227_678:
+	jmp	.LBB227_679
+.LBB227_675:
 .Ltmp130:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking16panic_in_cleanup_lvm_v4
-.LBB227_679:
+.LBB227_676:
 .Ltmp121:
-	movq	1664(%rsp), %rcx
+	movq	1712(%rsp), %rcx
 	movl	%ecx, %edx
 	andl	$3, %edx
 	leal	-2(%rdx), %esi
 	cmpl	$2, %esi
-	jb	.LBB227_682
+	jb	.LBB227_679
 	testq	%rdx, %rdx
-	je	.LBB227_682
+	je	.LBB227_679
 	leaq	-1(%rcx), %rdi
 .Ltmp122:
 	.cfi_escape 0x2e, 0x00
@@ -90797,11 +90787,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b7prove_b_lvm_v4:
 	callq	*23(%rcx)
 	movq	%rbx, %rax
 .Ltmp123:
-.LBB227_682:
+.LBB227_679:
 	.cfi_escape 0x2e, 0x00
 	movq	%rax, %rdi
 	callq	_Unwind_Resume@PLT
-.LBB227_683:
+.LBB227_680:
 .Ltmp124:
 	.cfi_escape 0x2e, 0x00
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking16panic_in_cleanup_lvm_v4
@@ -269870,11 +269860,11 @@ _RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript23draw_positions_adaptive_
 	movq	%r15, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB752_166:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91(%rip), %rdi
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB752_167:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92(%rip), %rdi
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB752_168:
@@ -278489,10 +278479,10 @@ _RNvNtCsc9sbX505ujl_3fs68schedule13opening_level_lvm_v4:
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB808_27:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB808_28:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end808:
 	.size	_RNvNtCsc9sbX505ujl_3fs68schedule13opening_level_lvm_v4, .Lfunc_end808-_RNvNtCsc9sbX505ujl_3fs68schedule13opening_level_lvm_v4
@@ -296760,7 +296750,7 @@ _RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjjEBM_ECsHW3I1ucDpv_6r3core
 	movq	%rdi, (%rax)
 	leaq	16(%rsp), %rdx
 	movq	%rsi, (%rdx)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.133(%rip), %rcx
 	movq	%rcx, (%rsp)
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.34(%rip), %rcx
 	movq	%rax, %rdi
@@ -298530,12 +298520,12 @@ _RNvMs_NtCsHW3I1ucDpv_6r3core5claimNtB4_6PClaim5check_lvm_v4:
 	retq
 .LBB876_66:
 	.cfi_def_cfa_offset 96
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.105(%rip), %rcx
 	movq	%rbp, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB876_67:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58(%rip), %rdx
 	movq	%rdi, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -298804,7 +298794,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5claim8dot_base_lvm_v4:
 	callq	*syscall@GOTPCREL(%rip)
 	jmp	.LBB877_26
 .LBB877_86:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.122(%rip), %r8
 	leaq	64(%rsp), %rdi
 	leaq	88(%rsp), %rsi
 	xorl	%edx, %edx
@@ -299114,7 +299104,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5claim8dot_base_lvm_v4:
 	movq	%r15, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -299142,7 +299132,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5claim8dot_base_lvm_v4:
 	movq	%rbp, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -300041,7 +300031,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610commitment_lvm_v4:
 	jne	.LBB882_13
 	jmp	.LBB882_14
 .LBB882_18:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.128(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.123(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -300239,7 +300229,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vzeroupper
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	cmpq	48(%r13), %r12
-	ja	.LBB883_459
+	ja	.LBB883_457
 	movq	%r14, 32(%rsp)
 	movl	%edx, 192(%rsp)
 	movq	%rax, 96(%rsp)
@@ -300248,7 +300238,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	$16, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_454
+	je	.LBB883_452
 	movq	%rax, %r14
 	movq	%rbx, 1544(%rsp)
 	movl	112(%r13), %edx
@@ -300263,7 +300253,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	$512, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_476
+	je	.LBB883_474
 	movq	%rax, %r14
 	leaq	2048(%rsp), %r12
 	movq	%r12, %rdi
@@ -300478,7 +300468,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovups	480(%r12), %ymm0
 	vmovups	%ymm0, 2528(%rsp)
 	testq	%rbx, %rbx
-	je	.LBB883_486
+	je	.LBB883_484
 	movq	%rcx, 1536(%rsp)
 	movq	%r12, 1528(%rsp)
 	vmovdqu	512(%r12), %xmm1
@@ -300539,7 +300529,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	$3, %r12
 	jne	.LBB883_113
 	movq	%rbp, 360(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.94(%rip), %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89(%rip), %rsi
 	movl	$3, %edx
 	movq	%r14, %rdi
 	callq	*bcmp@GOTPCREL(%rip)
@@ -300562,29 +300552,29 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	$0, 1056(%rsp)
 	movq	$4, 1064(%rsp)
 	leaq	1072(%rsp), %rsi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150(%rip), %rax
 	movq	%rax, 1072(%rsp)
 	movq	$5, 1080(%rsp)
 	movq	$1, 1088(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149(%rip), %rax
 	movq	%rax, 1096(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152(%rip), %rax
 	movq	%rax, 1104(%rsp)
 	movq	$4, 1112(%rsp)
 	movq	$1, 1120(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.151(%rip), %rax
 	movq	%rax, 1128(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154(%rip), %rax
 	movq	%rax, 1136(%rsp)
 	movq	$5, 1144(%rsp)
 	movq	$1, 1152(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153(%rip), %rax
 	movq	%rax, 1160(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156(%rip), %rax
 	movq	%rax, 1168(%rsp)
 	movq	$3, 1176(%rsp)
 	movq	$1, 1184(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155(%rip), %rax
 	movq	%rax, 1192(%rsp)
 	imulq	$104, 3072(%rsp), %rax
 	addq	128(%rsp), %rax
@@ -300624,7 +300614,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	$1, %esi
 	callq	*calloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_488
+	je	.LBB883_486
 	movq	%rax, %r14
 	cmpq	$0, 3072(%rsp)
 	je	.LBB883_39
@@ -300718,7 +300708,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	shrq	$18, %rax
 	addq	%r8, %rax
 	cmpq	$16777216, %rax
-	jae	.LBB883_471
+	jae	.LBB883_469
 	shlq	$4, %rax
 	vmovdqu	(%r14,%rax), %xmm0
 	vpxor	(%rdi,%rsi), %xmm0, %xmm0
@@ -300739,7 +300729,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	$1, %esi
 	callq	*calloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_488
+	je	.LBB883_486
 	movq	%rax, %rbx
 	movq	$16777216, 1000(%rsp)
 	movq	%rax, 1008(%rsp)
@@ -300764,7 +300754,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	leaq	648(%rsp), %rax
 	movq	%rax, 448(%rsp)
 	cmpb	$0, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
-	jne	.LBB883_460
+	jne	.LBB883_458
 	movb	$1, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	movl	_RNvNtCs8USXdm0yMQS_21experimental_parallel8topology8TOPOLOGY_lvm_v4+16(%rip), %eax
 	testl	%eax, %eax
@@ -300788,7 +300778,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 .LBB883_45:
 	movq	8(%r9), %rsi
 	testq	%rsi, %rsi
-	je	.LBB883_481
+	je	.LBB883_479
 	movq	16(%r9), %rcx
 	movq	%rcx, %rax
 	orq	%rsi, %rax
@@ -300838,7 +300828,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	je	.LBB883_44
 	leaq	-262144(%r12), %rdi
 	cmpq	%rsi, %rdi
-	jae	.LBB883_473
+	jae	.LBB883_471
 	leaq	16(%rax), %rdi
 	movq	-2097152(%rdx,%r12,8), %r13
 	movq	%r13, (%rax)
@@ -300846,7 +300836,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	%rbx, %rdi
 	je	.LBB883_44
 	cmpq	%rsi, %r12
-	jae	.LBB883_472
+	jae	.LBB883_470
 	movq	(%rdx,%r12,8), %rdi
 	movq	%rdi, 16(%rax)
 	movq	$0, 24(%rax)
@@ -300875,7 +300865,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	xorl	%eax, %eax
 	movzbl	540(%r12), %ecx
 	testb	%cl, %cl
-	jne	.LBB883_469
+	jne	.LBB883_467
 .LBB883_61:
 	movl	%eax, 400(%rsp)
 	leaq	448(%rsp), %rax
@@ -300889,7 +300879,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	lock		incq	(%r12)
 	movq	584(%r12), %rax
 	testq	%rax, %rax
-	je	.LBB883_463
+	je	.LBB883_461
 	shlq	$3, %rax
 	leaq	(%rax,%rax,2), %rbx
 	cmpq	$24, %rbx
@@ -300932,7 +300922,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	xorl	%eax, %eax
 	movzbl	548(%r12), %ecx
 	testb	%cl, %cl
-	jne	.LBB883_470
+	jne	.LBB883_468
 .LBB883_70:
 	movq	552(%r12), %r13
 	movq	560(%r12), %rsi
@@ -300961,7 +300951,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpl	$2, %eax
 	je	.LBB883_108
 	testq	%r13, %r13
-	jne	.LBB883_491
+	jne	.LBB883_489
 .LBB883_77:
 	movb	$0, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	leaq	1584(%rsp), %rdi
@@ -301019,11 +301009,11 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	$12058623, 232(%rsp)
 	movq	392(%rsp), %r13
 	movq	360(%rsp), %rbp
-	jbe	.LBB883_468
+	jbe	.LBB883_466
 	movl	$96468992, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_490
+	je	.LBB883_488
 	movq	$12058624, 648(%rsp)
 	movq	%rax, 656(%rsp)
 	movl	$96468992, %edx
@@ -301081,7 +301071,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
 	movq	112(%rsp), %r14
-	je	.LBB883_494
+	je	.LBB883_492
 	movb	$76, 4(%rax)
 	movl	$1096110405, (%rax)
 	movq	$5, 416(%rsp)
@@ -301100,7 +301090,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rax, 664(%rsp)
 	movq	%rcx, 672(%rsp)
 	leaq	592(%rsp), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164(%rip), %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159(%rip), %rsi
 	leaq	648(%rsp), %rbx
 	movq	%rbx, %rdx
 	callq	_RNvNvNtCs1C1lLj4PWSY_5alloc3fmt6format12format_inner_lvm_v4
@@ -301129,7 +301119,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rax, 712(%rsp)
 	leaq	_RNvXsq_NtCs1C1lLj4PWSY_5alloc6stringNtB5_6StringNtNtCsevLNFiNqfJP_4core3fmt7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 720(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161(%rip), %rdi
 	movq	%rbx, %rsi
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std2io5stdio7__eprint_lvm_v4
 	cmpq	$0, 416(%rsp)
@@ -301185,7 +301175,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movzbl	540(%r12), %ecx
 	testb	%cl, %cl
 	je	.LBB883_61
-	jmp	.LBB883_469
+	jmp	.LBB883_467
 .LBB883_105:
 	movq	%rdx, %rdi
 	movq	%rdx, %r13
@@ -301200,7 +301190,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movzbl	548(%r12), %ecx
 	testb	%cl, %cl
 	je	.LBB883_70
-	jmp	.LBB883_470
+	jmp	.LBB883_468
 .LBB883_107:
 	movl	$202, %edi
 	movq	%rsi, 2016(%rsp)
@@ -301224,7 +301214,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%r12, %rsi
 	testq	%r13, %r13
 	je	.LBB883_77
-	jmp	.LBB883_491
+	jmp	.LBB883_489
 .LBB883_109:
 	movq	%rsi, 2016(%rsp)
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
@@ -301338,10 +301328,10 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	kshiftlb	$4, %k0, %k0
 	korb	%k1, %k0, %k0
 	kortestb	%k0, %k0
-	jae	.LBB883_337
+	jae	.LBB883_336
 	movb	$1, %al
 	testb	%al, %al
-	je	.LBB883_337
+	je	.LBB883_336
 	leaq	1056(%rsp), %rdi
 	leaq	1584(%rsp), %rsi
 	vzeroupper
@@ -301349,7 +301339,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	1056(%rsp), %rcx
 	movq	1064(%rsp), %rax
 	cmpq	$-2, %rcx
-	je	.LBB883_338
+	je	.LBB883_337
 	cmpq	$-1, %rcx
 	sete	15(%rsp)
 	testq	%rcx, %rcx
@@ -301359,7 +301349,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 .LBB883_122:
 	movabsq	$576460752303423488, %rbp
 	testq	%rbx, %rbx
-	je	.LBB883_342
+	je	.LBB883_341
 .LBB883_123:
 	movq	(%r13), %rax
 	movq	%rbx, 336(%rsp)
@@ -301572,7 +301562,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	.p2align	4
 .LBB883_130:
 	cmpq	$-1, %r12
-	je	.LBB883_462
+	je	.LBB883_460
 	movq	%rbx, %r13
 	movq	192(%rsp), %rax
 	movq	16(%rax), %rbx
@@ -301767,9 +301757,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rax, 1584(%rsp)
 	movq	%rcx, 1592(%rsp)
 	cmpq	%rcx, %rdi
-	jne	.LBB883_453
+	jne	.LBB883_451
 	cmpq	%rax, %rdx
-	jne	.LBB883_453
+	jne	.LBB883_451
 	movq	%rdx, 208(%rsp)
 	movq	%rdi, 16(%rsp)
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
@@ -301813,7 +301803,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	16(%rsp), %rsi
 	movq	208(%rsp), %rdx
 	cmpq	%rsi, %rdx
-	jb	.LBB883_455
+	jb	.LBB883_453
 	movq	48(%rsp), %rdi
 	movq	144(%rsp), %rdx
 	movq	%rsi, %rcx
@@ -301826,9 +301816,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	%rdx, %rcx
 	sete	%cl
 	cmpq	%rax, %rsi
-	jne	.LBB883_257
+	jne	.LBB883_256
 	testb	%cl, %cl
-	je	.LBB883_456
+	je	.LBB883_454
 .LBB883_142:
 	movq	352(%rsp), %r14
 	incq	%r14
@@ -301836,10 +301826,10 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	16(%rsp), %rcx
 	movq	208(%rsp), %rsi
 	movq	%r12, 64(%rsp)
-	je	.LBB883_381
+	je	.LBB883_380
 	movq	%rsi, %rbx
 	subq	%rcx, %rbx
-	jb	.LBB883_457
+	jb	.LBB883_455
 	movq	%rbp, 96(%rsp)
 	shlq	$4, %rbx
 	movl	$8, %eax
@@ -301850,7 +301840,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	callq	*malloc@GOTPCREL(%rip)
 	movq	16(%rsp), %rcx
 	testq	%rax, %rax
-	je	.LBB883_483
+	je	.LBB883_481
 .LBB883_146:
 	movq	%rcx, %rsi
 	shlq	$4, %rsi
@@ -301914,7 +301904,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rbx, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_483
+	je	.LBB883_481
 	movq	%rax, %rbp
 	movq	112(%rsp), %rdx
 	cmpq	$8, %rdx
@@ -301964,7 +301954,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 .LBB883_157:
 	movq	1720(%rsp), %rcx
 	testq	%rcx, %rcx
-	je	.LBB883_458
+	je	.LBB883_456
 	movl	%r13d, 112(%rsp)
 	movq	%r12, 96(%rsp)
 	movq	1712(%rsp), %rax
@@ -302028,11 +302018,11 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vzeroupper
 	callq	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript4bind_lvm_v4
 	cmpq	336(%rsp), %r14
-	jae	.LBB883_484
+	jae	.LBB883_482
 	movl	$16, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_454
+	je	.LBB883_452
 	movq	%rax, %r12
 	shlq	$6, %r14
 	movq	232(%rsp), %rax
@@ -302056,7 +302046,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	1072(%rsp), %rdx
 	movl	$1, %r14d
 	testq	%rdx, %rdx
-	jne	.LBB883_258
+	jne	.LBB883_257
 .LBB883_168:
 	testq	%r13, %r13
 	je	.LBB883_170
@@ -302076,12 +302066,12 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	%rcx, %rbp
 	setbe	%cl
 	testb	%cl, %al
-	je	.LBB883_336
+	je	.LBB883_335
 	movq	%rbp, %rdi
 	vzeroupper
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_485
+	je	.LBB883_483
 	movq	%rax, %rbx
 	movl	$1, %eax
 	shlxq	%r13, %rax, %rbp
@@ -302123,7 +302113,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	1072(%rsp), %ebp
 	movq	88(%rsp), %rbx
 	cmpq	72(%rsp), %rbx
-	je	.LBB883_255
+	je	.LBB883_254
 .LBB883_173:
 	vcvtsi2sd	%ebp, %xmm15, %xmm0
 	vdivsd	.LCPI883_3(%rip), %xmm0, %xmm0
@@ -302146,7 +302136,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	testq	%r12, %r12
 	movq	%r13, 1512(%rsp)
 	je	.LBB883_178
-	movl	$78472, %eax
+	movl	$77200, %eax
 	subq	16(%r12), %rax
 	movl	$0, %ecx
 	cmovaeq	%rax, %rcx
@@ -302154,13 +302144,22 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	leaq	1(%rax), %rdx
 	movl	$100000, %r8d
 	cmpq	336(%rsp), %rdx
-	je	.LBB883_184
-	cmpq	$1, %rax
-	je	.LBB883_181
+	je	.LBB883_183
+	movl	$64, %r8d
 	testq	%rax, %rax
+	je	.LBB883_181
+	cmpq	$1, %rax
 	jne	.LBB883_182
-	movl	$49000, %eax
-	movl	$2, %r8d
+	movq	%rcx, %rax
+	subq	$47200, %rax
+	movl	$0, %edx
+	cmovaeq	%rax, %rdx
+	leaq	(%rdx,%rdx,2), %rax
+	shrq	$3, %rax
+	addq	$20928, %rax
+	cmpq	%rax, %rcx
+	cmovaeq	%rax, %rcx
+	movl	$512, %r8d
 	jmp	.LBB883_183
 .LBB883_178:
 	leaq	768(%rsp), %rdi
@@ -302180,7 +302179,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rdx, 96(%rsp)
 	movq	%rbx, %rcx
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open610open_level_lvm_v4
-	jmp	.LBB883_185
+	jmp	.LBB883_184
 .LBB883_179:
 	leaq	72(%rsp), %rdi
 	kmovd	%k1, 96(%rsp)
@@ -302194,17 +302193,20 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	kmovd	96(%rsp), %k1
 	jmp	.LBB883_147
 .LBB883_181:
-	movl	$27600, %eax
-	movl	$16, %r8d
+	movl	$28912, %ecx
 	jmp	.LBB883_183
 .LBB883_182:
-	movl	$12250, %eax
-	movl	$3, %r8d
+	movq	%rcx, %rax
+	subq	$26400, %rax
+	movl	$0, %edx
+	cmovaeq	%rax, %rdx
+	leaq	(%rdx,%rdx,4), %rax
+	shrq	$3, %rax
+	addq	$14720, %rax
+	cmpq	%rax, %rcx
+	cmovaeq	%rax, %rcx
+	.p2align	4
 .LBB883_183:
-	subq	%rax, %rcx
-	movl	$0, %eax
-	cmovbq	%rax, %rcx
-.LBB883_184:
 	leaq	1056(%rsp), %r13
 	movq	%r13, %rdi
 	movq	%r15, %rsi
@@ -302227,7 +302229,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rbx, %rcx
 	movq	%r12, %r8
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open618open_level_compact_lvm_v4
-.LBB883_185:
+.LBB883_184:
 	movq	768(%rsp), %rax
 	movq	%rax, 1496(%rsp)
 	vmovapd	112(%rsp), %xmm0
@@ -302246,8 +302248,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	1072(%rsp), %ebp
 	movq	88(%rsp), %r14
 	cmpq	72(%rsp), %r14
-	je	.LBB883_256
-.LBB883_186:
+	je	.LBB883_255
+.LBB883_185:
 	vcvtsi2sd	%ebp, %xmm15, %xmm0
 	vdivsd	.LCPI883_3(%rip), %xmm0, %xmm0
 	vcvtusi2sd	%r12, %xmm15, %xmm1
@@ -302289,10 +302291,10 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	$16, %rsp
 	.cfi_adjust_cfa_offset -16
 	cmpq	$0, 1056(%rsp)
-	je	.LBB883_188
+	je	.LBB883_187
 	movq	%r12, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_188:
+.LBB883_187:
 	vmovdqa	368(%rsp), %xmm0
 	vpxorq	376(%rsp){1to2}, %xmm0, %xmm1
 	vpclmulqdq	$0, %xmm0, %xmm0, %xmm2
@@ -302318,9 +302320,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpb	$0, 3080(%rsp)
 	leaq	240(%rsp), %r13
 	movq	552(%rsp), %rbp
-	je	.LBB883_223
+	je	.LBB883_222
 	testq	%rbx, %rbx
-	je	.LBB883_464
+	je	.LBB883_462
 	subq	$8, %rsp
 	.cfi_adjust_cfa_offset 8
 	movl	$1, %r8d
@@ -302349,7 +302351,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	$8, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_465
+	je	.LBB883_463
 	movq	%rax, %rbp
 	movq	$1, (%rax)
 	movq	$1, 240(%rsp)
@@ -302357,31 +302359,31 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	$1, 256(%rsp)
 	testq	%rbx, %rbx
 	movq	16(%rsp), %rax
-	je	.LBB883_254
+	je	.LBB883_253
 	leaq	(,%rbx,8), %rcx
 	addq	%r13, %rcx
 	movq	%rcx, 32(%rsp)
 	movl	$1, %ebx
 	movq	%r13, 1488(%rsp)
-	jmp	.LBB883_194
+	jmp	.LBB883_193
 	.p2align	4
-.LBB883_193:
+.LBB883_192:
 	movq	$0, 256(%rsp)
 	xorl	%ebx, %ebx
 	addq	$8, %r13
 	cmpq	32(%rsp), %r13
-	je	.LBB883_208
-.LBB883_194:
+	je	.LBB883_207
+.LBB883_193:
 	cmpq	%rax, %rbx
-	jae	.LBB883_208
+	jae	.LBB883_207
 	testq	%rbx, %rbx
-	je	.LBB883_193
+	je	.LBB883_192
 	movq	(%r13), %r14
 	leaq	(,%rbx,8), %rdi
 	movq	%rdi, 112(%rsp)
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_482
+	je	.LBB883_480
 	movq	%rax, %r12
 	vpbroadcastq	%r14, %ymm4
 	vmovdqa	.LCPI883_4(%rip), %xmm3
@@ -302402,12 +302404,12 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vpbroadcastq	.LCPI883_10(%rip), %ymm31
 	movabsq	$-8608480567731124088, %r8
 	movabsq	$4919131752989213764, %r9
-	jb	.LBB883_202
+	jb	.LBB883_201
 	movq	%rbp, %rcx
 	subq	%r12, %rcx
 	movl	$0, %eax
 	cmpq	$-32, %rcx
-	ja	.LBB883_203
+	ja	.LBB883_202
 	movq	%rbx, %rax
 	andq	$-4, %rax
 	vpbroadcastq	%xmm0, %ymm6
@@ -302424,7 +302426,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vbroadcasti128	.LCPI883_17(%rip), %ymm2
 	vpbroadcastq	.LCPI883_13(%rip), %ymm3
 	.p2align	4
-.LBB883_200:
+.LBB883_199:
 	vmovdqu	(%rbp,%rcx,8), %ymm15
 	vpandq	%ymm29, %ymm15, %ymm16
 	vpandq	%ymm30, %ymm15, %ymm17
@@ -302504,15 +302506,15 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovdqu	%ymm14, (%r12,%rcx,8)
 	addq	$4, %rcx
 	cmpq	%rcx, %rax
-	jne	.LBB883_200
+	jne	.LBB883_199
 	cmpq	%rax, %rbx
 	vmovdqu	2016(%rsp), %ymm2
 	vmovdqu	2560(%rsp), %ymm3
-	jne	.LBB883_203
-	jmp	.LBB883_205
-.LBB883_202:
+	jne	.LBB883_202
+	jmp	.LBB883_204
+.LBB883_201:
 	xorl	%eax, %eax
-.LBB883_203:
+.LBB883_202:
 	vpermq	$80, %ymm0, %ymm6
 	vmovdqa	.LCPI883_5(%rip), %ymm10
 	vpand	%ymm4, %ymm10, %ymm4
@@ -302524,7 +302526,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vpermt2q	%ymm2, %ymm10, %ymm0
 	vpermt2q	%ymm3, %ymm10, %ymm1
 	.p2align	4
-.LBB883_204:
+.LBB883_203:
 	movq	(%rbp,%rax,8), %rcx
 	vpbroadcastq	%rcx, %xmm2
 	vpandq	%xmm27, %xmm2, %xmm3
@@ -302589,14 +302591,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rdi, (%r12,%rax,8)
 	incq	%rax
 	cmpq	%rax, %rbx
-	jne	.LBB883_204
-.LBB883_205:
+	jne	.LBB883_203
+.LBB883_204:
 	movq	240(%rsp), %rax
 	subq	%rbx, %rax
 	movq	%rbx, %r14
 	cmpq	%rax, %rbx
-	ja	.LBB883_207
-.LBB883_206:
+	ja	.LBB883_206
+.LBB883_205:
 	leaq	(,%r14,8), %rdi
 	addq	%rbp, %rdi
 	movq	%r12, %rsi
@@ -302610,9 +302612,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	16(%rsp), %rax
 	addq	$8, %r13
 	cmpq	32(%rsp), %r13
-	jne	.LBB883_194
-	jmp	.LBB883_208
-.LBB883_207:
+	jne	.LBB883_193
+	jmp	.LBB883_207
+.LBB883_206:
 	movl	$8, %ecx
 	movl	$8, %r8d
 	leaq	240(%rsp), %rdi
@@ -302622,8 +302624,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	callq	_RINvNvMs2_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECsHW3I1ucDpv_6r3core_lvm_v4
 	movq	248(%rsp), %rbp
 	movq	256(%rsp), %r14
-	jmp	.LBB883_206
-.LBB883_208:
+	jmp	.LBB883_205
+.LBB883_207:
 	cmpq	%rbx, %rax
 	cmovbq	%rax, %rbx
 	movq	248(%rsp), %rbp
@@ -302631,55 +302633,55 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	sete	%r12b
 	movq	1488(%rsp), %r13
 	cmpq	$0, 448(%rsp)
-	je	.LBB883_210
-.LBB883_209:
+	je	.LBB883_209
+.LBB883_208:
 	movq	%r13, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_210:
+.LBB883_209:
 	cmpq	$0, 1056(%rsp)
-	je	.LBB883_212
+	je	.LBB883_211
 	movq	1064(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_212:
+.LBB883_211:
 	cmpq	$0, 1080(%rsp)
-	je	.LBB883_214
+	je	.LBB883_213
 	movq	1088(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_214:
+.LBB883_213:
 	movq	1008(%rsp), %r14
 	movq	1016(%rsp), %rax
 	cmpq	%rax, %rbx
 	cmovbq	%rbx, %rax
 	xorl	%ecx, %ecx
 	.p2align	4
-.LBB883_215:
+.LBB883_214:
 	subq	$1, %rax
-	jb	.LBB883_218
+	jb	.LBB883_217
 	movq	(%r14,%rcx,2), %rdx
 	cmpq	(%rbp,%rcx), %rdx
-	jne	.LBB883_480
+	jne	.LBB883_478
 	cmpq	$0, 8(%r14,%rcx,2)
 	leaq	8(%rcx), %rcx
-	je	.LBB883_215
-	jmp	.LBB883_480
+	je	.LBB883_214
+	jmp	.LBB883_478
 	.p2align	4
-.LBB883_218:
+.LBB883_217:
 	testb	%r12b, %r12b
-	jne	.LBB883_220
+	jne	.LBB883_219
 	movq	%rbp, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_220:
+.LBB883_219:
 	cmpq	$0, 1000(%rsp)
-	je	.LBB883_222
+	je	.LBB883_221
 	movq	%r14, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_222:
+.LBB883_221:
 	vmovdqa	368(%rsp), %xmm0
 	vpxorq	376(%rsp){1to2}, %xmm0, %xmm1
 	vmovdqa	.LCPI883_2(%rip), %xmm5
 	leaq	240(%rsp), %r13
 	movq	552(%rsp), %rbp
-.LBB883_223:
+.LBB883_222:
 	movq	1504(%rsp), %rcx
 	vpbroadcastq	%rcx, %xmm2
 	movq	1512(%rsp), %rax
@@ -302760,41 +302762,41 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	leaq	1000(%rsp), %rax
 	movq	%rax, 760(%rsp)
 	cmpb	$0, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
-	jne	.LBB883_460
+	jne	.LBB883_458
 	movb	$1, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	movl	_RNvNtCs8USXdm0yMQS_21experimental_parallel8topology8TOPOLOGY_lvm_v4+16(%rip), %eax
 	testl	%eax, %eax
 	vmovdqa	%xmm0, 160(%rsp)
-	jne	.LBB883_262
+	jne	.LBB883_261
 	leaq	4095(%rcx), %rdx
 	shrq	$12, %rdx
 	cmpq	$4097, %rcx
-	jb	.LBB883_263
-.LBB883_226:
+	jb	.LBB883_262
+.LBB883_225:
 	movq	_RNvNtCs8USXdm0yMQS_21experimental_parallel8topology8TOPOLOGY_lvm_v4(%rip), %rax
 	addq	_RNvNtCs8USXdm0yMQS_21experimental_parallel8topology8TOPOLOGY_lvm_v4+8(%rip), %rax
 	cmpq	$2, %rax
-	jb	.LBB883_263
+	jb	.LBB883_262
 	movl	_RNvNvCs8USXdm0yMQS_21experimental_parallel4pool4POOL_lvm_v4+8(%rip), %eax
 	testl	%eax, %eax
-	jne	.LBB883_325
-.LBB883_228:
+	jne	.LBB883_324
+.LBB883_227:
 	movq	_RNvNvCs8USXdm0yMQS_21experimental_parallel4pool4POOL_lvm_v4(%rip), %r14
 	leaq	536(%r14), %rdi
 	xorl	%eax, %eax
 	movl	$1, %ecx
 	lock		cmpxchgl	%ecx, 536(%r14)
-	jne	.LBB883_326
+	jne	.LBB883_325
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB883_327
-.LBB883_230:
+	jne	.LBB883_326
+.LBB883_229:
 	xorl	%ebp, %ebp
 	movzbl	540(%r14), %eax
 	testb	%al, %al
-	jne	.LBB883_466
-.LBB883_231:
+	jne	.LBB883_464
+.LBB883_230:
 	leaq	760(%rsp), %rax
 	movq	%rax, 512(%r14)
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.25(%rip), %rax
@@ -302806,143 +302808,143 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	lock		incq	(%r14)
 	movq	584(%r14), %rax
 	testq	%rax, %rax
-	je	.LBB883_463
+	je	.LBB883_461
 	movq	%rdi, 32(%rsp)
 	shlq	$3, %rax
 	leaq	(%rax,%rax,2), %rbx
 	cmpq	$24, %rbx
-	jne	.LBB883_248
-.LBB883_233:
+	jne	.LBB883_247
+.LBB883_232:
 	movq	%r14, %rdi
 	callq	_RNvCs8USXdm0yMQS_21experimental_parallel5drain_lvm_v4
 	movq	256(%r14), %rax
 	movabsq	$-9223372036854775808, %rdx
 	.p2align	4
-.LBB883_234:
+.LBB883_233:
 	movq	%rax, %rcx
 	orq	%rdx, %rcx
 	lock		cmpxchgq	%rcx, 256(%r14)
-	jne	.LBB883_234
+	jne	.LBB883_233
 	movb	$63, %cl
 	bzhiq	%rcx, %rax, %rax
 	movq	384(%r14), %rcx
 	cmpq	%rax, %rcx
-	je	.LBB883_237
+	je	.LBB883_236
 	.p2align	4
-.LBB883_236:
+.LBB883_235:
 	pause
 	movq	384(%r14), %rcx
 	cmpq	%rax, %rcx
-	jne	.LBB883_236
-.LBB883_237:
+	jne	.LBB883_235
+.LBB883_236:
 	leaq	544(%r14), %rbx
 	xorl	%eax, %eax
 	movl	$1, %ecx
 	lock		cmpxchgl	%ecx, 544(%r14)
 	movq	16(%rsp), %rcx
-	jne	.LBB883_328
+	jne	.LBB883_327
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB883_329
-.LBB883_239:
+	jne	.LBB883_328
+.LBB883_238:
 	xorl	%eax, %eax
 	movzbl	548(%r14), %edx
 	testb	%dl, %dl
-	jne	.LBB883_467
-.LBB883_240:
+	jne	.LBB883_465
+.LBB883_239:
 	movq	552(%r14), %r12
 	movq	560(%r14), %rdx
 	movq	$0, 552(%r14)
 	testb	%al, %al
-	jne	.LBB883_242
+	jne	.LBB883_241
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB883_332
-.LBB883_242:
+	jne	.LBB883_331
+.LBB883_241:
 	xorl	%eax, %eax
 	xchgl	%eax, (%rbx)
 	cmpl	$2, %eax
-	je	.LBB883_330
+	je	.LBB883_329
 	testb	%bpl, %bpl
-	jne	.LBB883_245
-.LBB883_244:
+	jne	.LBB883_244
+.LBB883_243:
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	jne	.LBB883_334
-.LBB883_245:
+	jne	.LBB883_333
+.LBB883_244:
 	xorl	%eax, %eax
 	movq	32(%rsp), %rsi
 	xchgl	%eax, (%rsi)
 	cmpl	$2, %eax
 	leaq	240(%rsp), %r13
 	movq	552(%rsp), %rbp
-	je	.LBB883_331
+	je	.LBB883_330
 	testq	%r12, %r12
 	movq	144(%rsp), %rbx
 	leaq	1056(%rsp), %r14
-	jne	.LBB883_489
-.LBB883_247:
+	jne	.LBB883_487
+.LBB883_246:
 	movb	$0, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	cmpb	$0, 3080(%rsp)
 	movq	64(%rsp), %r12
-	jne	.LBB883_264
-	jmp	.LBB883_266
-.LBB883_248:
+	jne	.LBB883_263
+	jmp	.LBB883_265
+.LBB883_247:
 	movq	576(%r14), %r12
 	addq	$-24, %rbx
 	xorl	%r13d, %r13d
-	jmp	.LBB883_250
+	jmp	.LBB883_249
 	.p2align	4
-.LBB883_249:
+.LBB883_248:
 	addq	$24, %r13
 	cmpq	%r13, %rbx
-	je	.LBB883_233
-.LBB883_250:
+	je	.LBB883_232
+.LBB883_249:
 	movzbl	40(%r12,%r13), %eax
 	testb	%al, %al
-	je	.LBB883_249
+	je	.LBB883_248
 	movl	32(%r12,%r13), %eax
 	testl	%eax, %eax
-	jne	.LBB883_249
+	jne	.LBB883_248
 	movq	24(%r12,%r13), %rsi
 	movl	$1, %eax
 	xchgl	%eax, 40(%rsi)
 	cmpl	$-1, %eax
-	jne	.LBB883_249
+	jne	.LBB883_248
 	addq	$40, %rsi
 	movl	$202, %edi
 	movl	$129, %edx
 	movl	$1, %ecx
 	xorl	%eax, %eax
 	callq	*syscall@GOTPCREL(%rip)
-	jmp	.LBB883_249
-.LBB883_254:
+	jmp	.LBB883_248
+.LBB883_253:
 	movl	$1, %ebx
 	xorl	%r12d, %r12d
 	cmpq	$0, 448(%rsp)
-	jne	.LBB883_209
-	jmp	.LBB883_210
-.LBB883_255:
+	jne	.LBB883_208
+	jmp	.LBB883_209
+.LBB883_254:
 	leaq	72(%rsp), %rdi
 	kmovd	%k1, 96(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	kmovd	96(%rsp), %k1
 	jmp	.LBB883_173
-.LBB883_256:
+.LBB883_255:
 	leaq	72(%rsp), %rdi
 	kmovd	%k1, 112(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	kmovd	112(%rsp), %k1
-	jmp	.LBB883_186
-.LBB883_257:
+	jmp	.LBB883_185
+.LBB883_256:
 	xorl	%ecx, %ecx
 	testb	%cl, %cl
 	jne	.LBB883_142
-	jmp	.LBB883_456
-.LBB883_258:
+	jmp	.LBB883_454
+.LBB883_257:
 	movq	%rdx, %r14
 	shlq	$4, %r14
 	leaq	(%rbx,%r14), %rbp
@@ -302956,7 +302958,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	576(%rsp), %r14
 	leaq	-16(%rsi), %rcx
 	cmpq	$112, %rcx
-	jb	.LBB883_259
+	jb	.LBB883_258
 	movq	%r14, %rdx
 	shlq	$4, %rdx
 	addq	%r12, %rdx
@@ -302966,31 +302968,31 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	%rsi, %rbx
 	setb	%sil
 	testb	%sil, %al
-	je	.LBB883_320
-.LBB883_259:
+	je	.LBB883_319
+.LBB883_258:
 	movq	%rbx, %rax
-.LBB883_323:
+.LBB883_322:
 	movq	%r14, %rcx
 	shlq	$4, %rcx
 	addq	%r12, %rcx
-.LBB883_324:
+.LBB883_323:
 	vmovupd	(%rax), %xmm0
 	addq	$16, %rax
 	vmovupd	%xmm0, (%rcx)
 	incq	%r14
 	addq	$16, %rcx
 	cmpq	%rbp, %rax
-	jne	.LBB883_324
+	jne	.LBB883_323
 	jmp	.LBB883_168
-.LBB883_262:
+.LBB883_261:
 	callq	_RINvMNtNtCsgHYyB3hU8Ec_3std4sync9once_lockINtB3_8OnceLockNtNtCs8USXdm0yMQS_21experimental_parallel8topology8TopologyE10initializeNCINvB2_11get_or_initNvBV_16default_topologyE0zEBX__lvm_v4
 	movq	16(%rsp), %rcx
 	leaq	4095(%rcx), %rdx
 	shrq	$12, %rdx
 	cmpq	$4097, %rcx
-	jae	.LBB883_226
+	jae	.LBB883_225
 	.p2align	4
-.LBB883_263:
+.LBB883_262:
 	leaq	760(%rsp), %rdi
 	xorl	%esi, %esi
 	callq	_RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128Kj1_NCINvB4_10chunks_mutB1h_NCNvNtCsHW3I1ucDpv_6r3core5open69open_impls3_0E0E0E0B2S__lvm_v4
@@ -302998,8 +303000,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movb	$0, %fs:_RNvNCNKNvCs8USXdm0yMQS_21experimental_parallel7IN_TASK0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	cmpb	$0, 3080(%rsp)
 	movq	64(%rsp), %r12
-	je	.LBB883_266
-.LBB883_264:
+	je	.LBB883_265
+.LBB883_263:
 	movq	48(%rsp), %rdi
 	movq	%rcx, %rsi
 	movq	%rbx, %rdx
@@ -303012,10 +303014,10 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	%rdx, %rcx
 	sete	%cl
 	cmpq	%rax, %rsi
-	jne	.LBB883_319
+	jne	.LBB883_318
 	testb	%cl, %cl
-	je	.LBB883_461
-.LBB883_266:
+	je	.LBB883_459
+.LBB883_265:
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 448(%rsp)
 	movl	%edx, 456(%rsp)
@@ -303031,8 +303033,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movl	1072(%rsp), %ebp
 	movq	88(%rsp), %rbx
 	cmpq	72(%rsp), %rbx
-	je	.LBB883_317
-.LBB883_267:
+	je	.LBB883_316
+.LBB883_266:
 	vcvtsi2sd	%ebp, %xmm15, %xmm0
 	vdivsd	.LCPI883_3(%rip), %xmm0, %xmm0
 	vcvtusi2sd	%r14, %xmm15, %xmm1
@@ -303050,7 +303052,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	cmpb	$0, 15(%rsp)
 	leaq	1056(%rsp), %rsi
-	jne	.LBB883_269
+	jne	.LBB883_268
 	leaq	352(%rsp), %rax
 	movq	%rax, 1056(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
@@ -303061,19 +303063,19 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rax, 1080(%rsp)
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.234(%rip), %rdi
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std2io5stdio7__eprint_lvm_v4
-.LBB883_269:
+.LBB883_268:
 	cmpq	$-1, %r12
-	je	.LBB883_274
+	je	.LBB883_273
 	testq	%r12, %r12
-	je	.LBB883_272
+	je	.LBB883_271
 	movq	528(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_272:
+.LBB883_271:
 	cmpq	$0, 544(%rsp)
-	je	.LBB883_274
+	je	.LBB883_273
 	movq	536(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_274:
+.LBB883_273:
 	movq	816(%rsp), %rdx
 	movq	824(%rsp), %rsi
 	movq	832(%rsp), %rdi
@@ -303105,40 +303107,40 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movslq	(%r8,%rdx,4), %rdx
 	addq	%r8, %rdx
 	jmpq	*%rdx
-.LBB883_275:
+.LBB883_274:
 	testq	%rcx, %rcx
-	je	.LBB883_277
-.LBB883_276:
+	je	.LBB883_276
+.LBB883_275:
 	movq	%rax, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_277:
+.LBB883_276:
 	testq	%rbx, %rbx
-	je	.LBB883_279
+	je	.LBB883_278
 	movq	%r14, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_279:
+.LBB883_278:
 	movq	%r13, %rdi
 	movq	%r12, %rsi
-.LBB883_280:
+.LBB883_279:
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
-	je	.LBB883_283
+	je	.LBB883_282
 	testq	%rsi, %rsi
 	movq	128(%rsp), %r12
-	je	.LBB883_285
+	je	.LBB883_284
 	shlq	$3, %rsi
 	vzeroupper
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-	jmp	.LBB883_285
-.LBB883_283:
+	jmp	.LBB883_284
+.LBB883_282:
 	testq	%rsi, %rsi
 	movq	128(%rsp), %r12
-	je	.LBB883_285
+	je	.LBB883_284
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_285:
+.LBB883_284:
 	leaq	(,%rbp,2), %rax
 	addq	%rbp, %rax
 	movq	32(%rsp), %r13
@@ -303146,71 +303148,71 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	%r13, %r14
 	testq	%rbp, %rbp
 	movabsq	$576460752303423488, %rbp
-	je	.LBB883_295
+	je	.LBB883_294
 	movq	32(%rsp), %rax
 	leaq	24(%rax), %r13
-	jmp	.LBB883_289
+	jmp	.LBB883_288
 	.p2align	4
-.LBB883_287:
+.LBB883_286:
 	shlq	$5, %rsi
 	vzeroupper
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-.LBB883_288:
+.LBB883_287:
 	leaq	-24(%r13), %rax
 	addq	$24, %r13
 	addq	$24, %rax
 	cmpq	%r14, %rax
-	je	.LBB883_300
-.LBB883_289:
+	je	.LBB883_299
+.LBB883_288:
 	movq	-24(%r13), %rsi
 	cmpq	$-1, %rsi
-	je	.LBB883_295
+	je	.LBB883_294
 	movq	-16(%r13), %rdi
 	leaq	-32768(%rbp), %rax
 	testq	%rax, %rsi
-	je	.LBB883_293
+	je	.LBB883_292
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
-	jne	.LBB883_287
-	jmp	.LBB883_294
+	jne	.LBB883_286
+	jmp	.LBB883_293
 	.p2align	4
-.LBB883_293:
+.LBB883_292:
 	testq	%rsi, %rsi
-	je	.LBB883_288
-.LBB883_294:
+	je	.LBB883_287
+.LBB883_293:
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-	jmp	.LBB883_288
+	jmp	.LBB883_287
 	.p2align	4
-.LBB883_295:
+.LBB883_294:
 	subq	%r13, %r14
 	movq	%r14, %rdx
 	movabsq	$-6148914691236517205, %rax
 	mulxq	%rax, %rbx, %rbx
-	je	.LBB883_300
+	je	.LBB883_299
 	shrq	$4, %rbx
 	addq	$8, %r13
-	jmp	.LBB883_298
+	jmp	.LBB883_297
 	.p2align	4
-.LBB883_297:
+.LBB883_296:
 	addq	$24, %r13
 	decq	%rbx
-	je	.LBB883_300
-.LBB883_298:
+	je	.LBB883_299
+.LBB883_297:
 	cmpq	$0, -8(%r13)
-	je	.LBB883_297
+	je	.LBB883_296
 	movq	(%r13), %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-	jmp	.LBB883_297
+	jmp	.LBB883_296
 	.p2align	4
-.LBB883_300:
+.LBB883_299:
 	cmpq	$0, 64(%rsp)
-	je	.LBB883_302
+	je	.LBB883_301
 	movq	32(%rsp), %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_302:
+.LBB883_301:
 	vzeroupper
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 448(%rsp)
@@ -303231,8 +303233,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	616(%rsp), %rbx
 	movq	144(%rsp), %r14
 	movq	48(%rsp), %r13
-	je	.LBB883_318
-.LBB883_303:
+	je	.LBB883_317
+.LBB883_302:
 	vaddsd	%xmm1, %xmm0, %xmm0
 	vxorpd	%xmm1, %xmm1, %xmm1
 	vmovsd	%xmm1, %xmm0, %xmm0 {%k1}
@@ -303241,37 +303243,37 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	incq	%rbx
 	movq	%rbx, 632(%rsp)
 	cmpq	$0, 592(%rsp)
-	je	.LBB883_305
+	je	.LBB883_304
 	movq	600(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_305:
+.LBB883_304:
 	cmpq	$0, 1496(%rsp)
 	leaq	1584(%rsp), %rbx
-	je	.LBB883_307
+	je	.LBB883_306
 	movq	96(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_307:
+.LBB883_306:
 	cmpq	$0, 416(%rsp)
-	je	.LBB883_309
+	je	.LBB883_308
 	movq	424(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_309:
+.LBB883_308:
 	cmpq	$0, 560(%rsp)
-	je	.LBB883_311
+	je	.LBB883_310
 	movq	568(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_311:
+.LBB883_310:
 	movq	208(%rsp), %rax
 	cmpq	16(%rsp), %rax
-	je	.LBB883_313
+	je	.LBB883_312
 	movq	184(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_313:
+.LBB883_312:
 	cmpq	$0, 72(%rsp)
-	je	.LBB883_315
+	je	.LBB883_314
 	movq	80(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_315:
+.LBB883_314:
 	movq	192(%rsp), %rdx
 	addq	$64, %rdx
 	movq	1552(%rsp), %rsi
@@ -303284,20 +303286,20 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rdx, 192(%rsp)
 	cmpq	1520(%rsp), %rdx
 	jne	.LBB883_124
-	jmp	.LBB883_343
-.LBB883_316:
+	jmp	.LBB883_342
+.LBB883_315:
 	movl	$8, %r13d
 	xorl	%r12d, %r12d
 	testq	%rcx, %rcx
-	jne	.LBB883_276
-	jmp	.LBB883_277
-.LBB883_317:
+	jne	.LBB883_275
+	jmp	.LBB883_276
+.LBB883_316:
 	leaq	72(%rsp), %rdi
 	kmovd	%k1, 32(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecTRedEE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	kmovd	32(%rsp), %k1
-	jmp	.LBB883_267
-.LBB883_318:
+	jmp	.LBB883_266
+.LBB883_317:
 	leaq	616(%rsp), %rdi
 	kmovd	%k1, 128(%rsp)
 	vmovsd	%xmm1, 32(%rsp)
@@ -303306,13 +303308,13 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovsd	64(%rsp), %xmm0
 	vmovsd	32(%rsp), %xmm1
 	kmovd	128(%rsp), %k1
-	jmp	.LBB883_303
-.LBB883_319:
+	jmp	.LBB883_302
+.LBB883_318:
 	xorl	%ecx, %ecx
 	testb	%cl, %cl
-	jne	.LBB883_266
-	jmp	.LBB883_461
-.LBB883_320:
+	jne	.LBB883_265
+	jmp	.LBB883_459
+.LBB883_319:
 	shrq	$4, %rcx
 	incq	%rcx
 	movq	%rcx, %rsi
@@ -303323,23 +303325,23 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	%rbx, %rax
 	movl	$64, %edi
 	movq	%rsi, %r8
-.LBB883_321:
+.LBB883_320:
 	vmovupd	-64(%rbx,%rdi), %zmm0
 	vmovupd	(%rbx,%rdi), %zmm1
 	vmovupd	%zmm0, -64(%rdx,%rdi)
 	vmovupd	%zmm1, (%rdx,%rdi)
 	subq	$-128, %rdi
 	addq	$-8, %r8
-	jne	.LBB883_321
+	jne	.LBB883_320
 	cmpq	%rsi, %rcx
 	je	.LBB883_168
-	jmp	.LBB883_323
-.LBB883_325:
+	jmp	.LBB883_322
+.LBB883_324:
 	movq	%rdx, %rbx
 	callq	_RINvMNtNtCsgHYyB3hU8Ec_3std4sync9once_lockINtB3_8OnceLockRNtCs8USXdm0yMQS_21experimental_parallel4PoolE10initializeNCINvB2_11get_or_initNCNvBW_4pool0E0zEBW__lvm_v4
 	movq	%rbx, %rdx
-	jmp	.LBB883_228
-.LBB883_326:
+	jmp	.LBB883_227
+.LBB883_325:
 	movq	%rdi, %r12
 	movq	%rdx, %rbx
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys4sync5mutex5futexNtB2_5Mutex14lock_contended_lvm_v4
@@ -303348,8 +303350,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	je	.LBB883_230
-.LBB883_327:
+	je	.LBB883_229
+.LBB883_326:
 	movq	%rdi, %r12
 	movq	%rdx, %rbx
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
@@ -303359,25 +303361,25 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	xorb	$1, %bpl
 	movzbl	540(%r14), %eax
 	testb	%al, %al
-	je	.LBB883_231
-	jmp	.LBB883_466
-.LBB883_328:
+	je	.LBB883_230
+	jmp	.LBB883_464
+.LBB883_327:
 	movq	%rbx, %rdi
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys4sync5mutex5futexNtB2_5Mutex14lock_contended_lvm_v4
 	movq	16(%rsp), %rcx
 	movq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count18GLOBAL_PANIC_COUNT_lvm_v4(%rip), %rax
 	shlq	%rax
 	testq	%rax, %rax
-	je	.LBB883_239
-.LBB883_329:
+	je	.LBB883_238
+.LBB883_328:
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	movq	16(%rsp), %rcx
 	xorb	$1, %al
 	movzbl	548(%r14), %edx
 	testb	%dl, %dl
-	je	.LBB883_240
-	jmp	.LBB883_467
-.LBB883_330:
+	je	.LBB883_239
+	jmp	.LBB883_465
+.LBB883_329:
 	movl	$202, %edi
 	movq	%rbx, %rsi
 	movq	%rdx, %rbx
@@ -303388,9 +303390,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rbx, %rdx
 	movq	16(%rsp), %rcx
 	testb	%bpl, %bpl
-	je	.LBB883_244
-	jmp	.LBB883_245
-.LBB883_331:
+	je	.LBB883_243
+	jmp	.LBB883_244
+.LBB883_330:
 	movl	$202, %edi
 	movq	%rdx, %rbx
 	movl	$129, %edx
@@ -303402,55 +303404,55 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	testq	%r12, %r12
 	movq	144(%rsp), %rbx
 	leaq	1056(%rsp), %r14
-	je	.LBB883_247
-	jmp	.LBB883_489
-.LBB883_332:
+	je	.LBB883_246
+	jmp	.LBB883_487
+.LBB883_331:
 	movq	%rdx, %r13
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	movq	%r13, %rdx
 	movq	16(%rsp), %rcx
 	testb	%al, %al
-	jne	.LBB883_242
+	jne	.LBB883_241
 	movb	$1, 548(%r14)
-	jmp	.LBB883_242
-.LBB883_334:
+	jmp	.LBB883_241
+.LBB883_333:
 	movq	%rdx, %rbx
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std9panicking11panic_count17is_zero_slow_path_lvm_v4
 	movq	%rbx, %rdx
 	movq	16(%rsp), %rcx
 	testb	%al, %al
-	jne	.LBB883_245
+	jne	.LBB883_244
 	movb	$1, 540(%r14)
-	jmp	.LBB883_245
-.LBB883_336:
+	jmp	.LBB883_244
+.LBB883_335:
 	vzeroupper
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec17capacity_overflow_lvm_v4
-.LBB883_337:
+.LBB883_336:
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.77(%rip), %rax
-.LBB883_338:
+.LBB883_337:
 	movl	%eax, %ecx
 	andl	$3, %ecx
 	leal	-2(%rcx), %edx
 	cmpl	$2, %edx
-	jb	.LBB883_341
+	jb	.LBB883_340
 	testq	%rcx, %rcx
-	je	.LBB883_341
+	je	.LBB883_340
 	leaq	-1(%rax), %rdi
 	vzeroupper
 	callq	*23(%rax)
-.LBB883_341:
+.LBB883_340:
 	movb	$1, 15(%rsp)
 	movabsq	$576460752303423488, %rbp
 	testq	%rbx, %rbx
 	jne	.LBB883_123
-.LBB883_342:
+.LBB883_341:
 	movq	$-1, %rcx
-.LBB883_343:
+.LBB883_342:
 	movq	%rcx, 128(%rsp)
 	movq	%r14, 144(%rsp)
 	movq	816(%rsp), %rax
 	cmpq	$-1, %rax
-	je	.LBB883_351
+	je	.LBB883_350
 	movq	912(%rsp), %r12
 	movq	920(%rsp), %r15
 	xorl	%r14d, %r14d
@@ -303459,44 +303461,44 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmovneq	872(%rsp), %rbx
 	cmovneq	864(%rsp), %r14
 	cmpq	$0, 888(%rsp)
-	je	.LBB883_346
+	je	.LBB883_345
 	movq	896(%rsp), %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_346:
+.LBB883_345:
 	testq	%r12, %r12
-	je	.LBB883_348
+	je	.LBB883_347
 	movq	%r15, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_348:
+.LBB883_347:
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
 	movq	%r13, 48(%rsp)
-	je	.LBB883_352
-.LBB883_349:
+	je	.LBB883_351
+.LBB883_348:
 	testq	%r14, %r14
-	je	.LBB883_354
+	je	.LBB883_353
 	shlq	$3, %r14
 	movq	%rbx, %rdi
 	movq	%r14, %rsi
 	vzeroupper
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-	jmp	.LBB883_354
-.LBB883_351:
+	jmp	.LBB883_353
+.LBB883_350:
 	movq	824(%rsp), %r14
 	movq	832(%rsp), %rbx
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
 	movq	%r13, 48(%rsp)
-	jne	.LBB883_349
-.LBB883_352:
+	jne	.LBB883_348
+.LBB883_351:
 	testq	%r14, %r14
-	je	.LBB883_354
+	je	.LBB883_353
 	movq	%rbx, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_354:
+.LBB883_353:
 	movq	936(%rsp), %r15
 	movq	944(%rsp), %rbx
 	movq	952(%rsp), %rax
@@ -303504,67 +303506,67 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	leaq	(%rbx,%rcx,8), %r14
 	movq	%rbx, %r12
 	testq	%rax, %rax
-	je	.LBB883_364
+	je	.LBB883_363
 	leaq	24(%rbx), %r12
 	addq	$-32768, %rbp
 	movq	free@GOTPCREL(%rip), %r13
-	jmp	.LBB883_358
+	jmp	.LBB883_357
 	.p2align	4
-.LBB883_362:
+.LBB883_361:
 	testq	%rsi, %rsi
-	je	.LBB883_357
-.LBB883_363:
+	je	.LBB883_356
+.LBB883_362:
 	vzeroupper
 	callq	*%r13
-.LBB883_357:
+.LBB883_356:
 	leaq	-24(%r12), %rax
 	addq	$24, %r12
 	addq	$24, %rax
 	cmpq	%r14, %rax
-	je	.LBB883_369
-.LBB883_358:
+	je	.LBB883_368
+.LBB883_357:
 	movq	-24(%r12), %rsi
 	cmpq	$-1, %rsi
-	je	.LBB883_364
+	je	.LBB883_363
 	movq	-16(%r12), %rdi
 	testq	%rbp, %rsi
-	je	.LBB883_362
+	je	.LBB883_361
 	movq	_RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4(%rip), %rax
 	testq	%rax, %rax
-	je	.LBB883_363
+	je	.LBB883_362
 	shlq	$5, %rsi
 	vzeroupper
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover3mem7release_lvm_v4
-	jmp	.LBB883_357
-.LBB883_364:
+	jmp	.LBB883_356
+.LBB883_363:
 	subq	%r12, %r14
 	movabsq	$-6148914691236517205, %rax
 	movq	%r14, %rdx
 	mulxq	%rax, %r14, %r14
-	je	.LBB883_369
+	je	.LBB883_368
 	shrq	$4, %r14
 	addq	$8, %r12
 	movq	free@GOTPCREL(%rip), %r13
-	jmp	.LBB883_367
+	jmp	.LBB883_366
 	.p2align	4
-.LBB883_366:
+.LBB883_365:
 	addq	$24, %r12
 	decq	%r14
-	je	.LBB883_369
-.LBB883_367:
+	je	.LBB883_368
+.LBB883_366:
 	cmpq	$0, -8(%r12)
-	je	.LBB883_366
+	je	.LBB883_365
 	movq	(%r12), %rdi
 	vzeroupper
 	callq	*%r13
-	jmp	.LBB883_366
-.LBB883_369:
+	jmp	.LBB883_365
+.LBB883_368:
 	testq	%r15, %r15
-	je	.LBB883_371
+	je	.LBB883_370
 	movq	%rbx, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_371:
+.LBB883_370:
 	vmovups	616(%rsp), %ymm0
 	movq	1544(%rsp), %rax
 	vmovups	%ymm0, (%rax)
@@ -303572,32 +303574,32 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	$-1, %rax
 	movq	144(%rsp), %rbx
 	movq	48(%rsp), %rdi
-	je	.LBB883_376
+	je	.LBB883_375
 	testq	%rax, %rax
-	je	.LBB883_374
+	je	.LBB883_373
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_374:
+.LBB883_373:
 	cmpq	$0, 320(%rsp)
-	je	.LBB883_376
+	je	.LBB883_375
 	movq	%rbx, %rdi
 	vzeroupper
 	callq	*free@GOTPCREL(%rip)
-.LBB883_376:
+.LBB883_375:
 	cmpq	$-1, 2592(%rsp)
-	je	.LBB883_378
+	je	.LBB883_377
 	leaq	2592(%rsp), %rdi
 	vzeroupper
 	callq	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueNtNtCs47hn4EmuhXk_16experimental_pcs5open66Level0ECsHW3I1ucDpv_6r3core_lvm_v4
-.LBB883_378:
+.LBB883_377:
 	leaq	648(%rsp), %rdi
 	vzeroupper
 	callq	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueNtNtCsHW3I1ucDpv_6r3core5open66Terms6EBF__lvm_v4
 	cmpq	$0, 1536(%rsp)
-	je	.LBB883_380
+	je	.LBB883_379
 	movq	1528(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_380:
+.LBB883_379:
 	addq	$3016, %rsp
 	.cfi_def_cfa_offset 56
 	popq	%rbx
@@ -303613,37 +303615,37 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	popq	%rbp
 	.cfi_def_cfa_offset 8
 	retq
-.LBB883_381:
+.LBB883_380:
 	.cfi_def_cfa_offset 3072
 	testq	%rsi, %rsi
 	movq	392(%rsp), %r12
 	movabsq	$576460752303423488, %r13
-	je	.LBB883_399
+	je	.LBB883_398
 	movq	%rsi, %r14
 	shlq	$4, %r14
 	movq	%r14, %rdi
 	movq	%rsi, %rbp
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB883_487
+	je	.LBB883_485
 	movq	%rax, %rbx
 	cmpq	$8, %rbp
 	movq	%rbp, %rdx
-	jb	.LBB883_384
+	jb	.LBB883_383
 	movq	48(%rsp), %rsi
 	leaq	(%rsi,%r14), %rax
 	cmpq	%rax, %rbx
-	jae	.LBB883_388
+	jae	.LBB883_387
 	leaq	(%rbx,%r14), %rax
 	cmpq	%rax, %rsi
-	jae	.LBB883_388
-.LBB883_384:
+	jae	.LBB883_387
+.LBB883_383:
 	xorl	%eax, %eax
-.LBB883_391:
+.LBB883_390:
 	movq	%rdx, %r9
 	movq	%rax, %rcx
 	andq	$3, %r9
-	je	.LBB883_395
+	je	.LBB883_394
 	movq	%rax, %rcx
 	shlq	$4, %rcx
 	movq	%rbx, %rsi
@@ -303654,24 +303656,24 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	%rax, %r9
 	xorl	%r8d, %r8d
 	.p2align	4
-.LBB883_393:
+.LBB883_392:
 	vmovupd	(%rcx,%r8), %xmm0
 	vmovupd	%xmm0, (%rsi,%r8)
 	addq	$16, %r8
 	cmpq	%r8, %rdi
-	jne	.LBB883_393
+	jne	.LBB883_392
 	movq	%r9, %rcx
-.LBB883_395:
+.LBB883_394:
 	subq	%rdx, %rax
 	cmpq	$-4, %rax
 	movq	48(%rsp), %rsi
-	ja	.LBB883_398
+	ja	.LBB883_397
 	movq	%rdx, %rax
 	subq	%rcx, %rax
 	shlq	$4, %rcx
 	addq	$48, %rcx
 	.p2align	4
-.LBB883_397:
+.LBB883_396:
 	vmovups	-48(%rsi,%rcx), %xmm0
 	vmovups	%xmm0, -48(%rbx,%rcx)
 	vmovups	-32(%rsi,%rcx), %xmm0
@@ -303682,52 +303684,61 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovupd	%xmm0, (%rbx,%rcx)
 	addq	$64, %rcx
 	addq	$-4, %rax
-	jne	.LBB883_397
-	jmp	.LBB883_398
-.LBB883_388:
+	jne	.LBB883_396
+	jmp	.LBB883_397
+.LBB883_387:
 	leaq	-8(%r13), %rax
 	andq	%rdx, %rax
 	andq	$-128, %r14
 	xorl	%ecx, %ecx
-.LBB883_389:
+.LBB883_388:
 	vmovupd	(%rsi,%rcx), %zmm0
 	vmovdqu64	64(%rsi,%rcx), %zmm1
 	vmovupd	%zmm0, (%rbx,%rcx)
 	vmovdqu64	%zmm1, 64(%rbx,%rcx)
 	subq	$-128, %rcx
 	cmpq	%rcx, %r14
-	jne	.LBB883_389
+	jne	.LBB883_388
 	cmpq	%rax, %rdx
-	jne	.LBB883_391
-.LBB883_398:
+	jne	.LBB883_390
+.LBB883_397:
 	movq	%r15, %rdi
 	movq	%rbx, %rsi
 	vzeroupper
 	callq	_RNvMNtCsc9sbX505ujl_3fs610transcriptNtB2_10Transcript8absorb_e_lvm_v4
 	movq	%rbx, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_399:
+.LBB883_398:
 	movq	3088(%rsp), %rdx
 	testq	%rdx, %rdx
 	movq	144(%rsp), %r14
-	je	.LBB883_404
+	je	.LBB883_403
 	xorl	%ecx, %ecx
-	movl	$78472, %eax
+	movl	$77200, %eax
 	subq	16(%rdx), %rax
 	cmovaeq	%rax, %rcx
 	movq	352(%rsp), %rax
 	leaq	1(%rax), %rdx
 	movl	$100000, %r8d
 	cmpq	336(%rsp), %rdx
-	je	.LBB883_408
-	cmpq	$1, %rax
-	je	.LBB883_405
+	je	.LBB883_406
+	movl	$64, %r8d
 	testq	%rax, %rax
-	jne	.LBB883_406
-	movl	$49000, %eax
-	movl	$2, %r8d
-	jmp	.LBB883_407
-.LBB883_404:
+	je	.LBB883_404
+	cmpq	$1, %rax
+	jne	.LBB883_405
+	xorl	%eax, %eax
+	movq	%rcx, %rdx
+	subq	$47200, %rdx
+	cmovaeq	%rdx, %rax
+	leaq	(%rax,%rax,2), %rax
+	shrq	$3, %rax
+	addq	$20928, %rax
+	cmpq	%rax, %rcx
+	cmovaeq	%rax, %rcx
+	movl	$512, %r8d
+	jmp	.LBB883_406
+.LBB883_403:
 	leaq	1584(%rsp), %rdi
 	movq	%r15, %rsi
 	movq	192(%rsp), %rdx
@@ -303739,20 +303750,22 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rbx, %rdx
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open610open_level_lvm_v4
 	cmpq	$0, 1584(%rsp)
-	jne	.LBB883_409
-	jmp	.LBB883_410
+	jne	.LBB883_407
+	jmp	.LBB883_408
+.LBB883_404:
+	movl	$28912, %ecx
+	jmp	.LBB883_406
 .LBB883_405:
-	movl	$27600, %eax
-	movl	$16, %r8d
-	jmp	.LBB883_407
+	xorl	%eax, %eax
+	movq	%rcx, %rdx
+	subq	$26400, %rdx
+	cmovaeq	%rdx, %rax
+	leaq	(%rax,%rax,4), %rax
+	shrq	$3, %rax
+	addq	$14720, %rax
+	cmpq	%rax, %rcx
+	cmovaeq	%rax, %rcx
 .LBB883_406:
-	movl	$12250, %eax
-	movl	$3, %r8d
-.LBB883_407:
-	xorl	%edx, %edx
-	subq	%rax, %rcx
-	cmovbq	%rdx, %rcx
-.LBB883_408:
 	leaq	1584(%rsp), %rdi
 	movq	%r15, %rsi
 	movq	192(%rsp), %rdx
@@ -303767,11 +303780,11 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open618open_level_compact_lvm_v4
 	testq	%r14, %r14
 	movq	144(%rsp), %r14
-	je	.LBB883_410
-.LBB883_409:
+	je	.LBB883_408
+.LBB883_407:
 	movq	%rbx, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_410:
+.LBB883_408:
 	movq	16(%rsp), %rsi
 	movq	208(%rsp), %r10
 	cmpq	%r10, %rsi
@@ -303779,7 +303792,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	40(%r12), %rax
 	movq	%rax, 184(%rsp)
 	testq	%rax, %rax
-	je	.LBB883_438
+	je	.LBB883_436
 	movl	116(%r12), %eax
 	movl	%eax, 112(%rsp)
 	xorl	%ebx, %ebx
@@ -303787,9 +303800,9 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rax, 408(%rsp)
 	vmovdqa	.LCPI883_2(%rip), %xmm8
 	movq	48(%rsp), %r13
-	jmp	.LBB883_413
+	jmp	.LBB883_411
 	.p2align	4
-.LBB883_412:
+.LBB883_410:
 	incq	%rbx
 	movq	%rbp, %r14
 	movq	192(%rsp), %rcx
@@ -303800,12 +303813,12 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	cmpq	184(%rsp), %rbx
 	vmovdqa	.LCPI883_2(%rip), %xmm8
 	movq	208(%rsp), %r10
-	je	.LBB883_439
-.LBB883_413:
+	je	.LBB883_437
+.LBB883_411:
 	movq	%rbx, 96(%rsp)
 	movq	%r10, %rbp
 	shrq	%rbp
-	je	.LBB883_419
+	je	.LBB883_417
 	leaq	1(%r10), %rdi
 	movq	%rdi, %rdx
 	shrq	%rdx
@@ -303815,14 +303828,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	xorl	%r8d, %r8d
 	vpxor	%xmm0, %xmm0, %xmm0
 	.p2align	4
-.LBB883_415:
+.LBB883_413:
 	cmpq	%r8, %rdx
-	je	.LBB883_478
+	je	.LBB883_476
 	cmpq	%rsi, %rax
-	jae	.LBB883_479
+	jae	.LBB883_477
 	leaq	1(%rax), %rcx
 	cmpq	%rsi, %rcx
-	jae	.LBB883_477
+	jae	.LBB883_475
 	vmovdqu	-16(%r13,%r9), %xmm2
 	vpxorq	-8(%r13,%r9){1to2}, %xmm2, %xmm3
 	vpxor	(%r13,%r9), %xmm2, %xmm4
@@ -303875,13 +303888,13 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovdqa	%xmm7, %xmm1
 	vmovdqa	%xmm4, %xmm0
 	cmpq	%r8, %rbp
-	jne	.LBB883_415
-	jmp	.LBB883_420
+	jne	.LBB883_413
+	jmp	.LBB883_418
 	.p2align	4
-.LBB883_419:
+.LBB883_417:
 	vpxor	%xmm7, %xmm7, %xmm7
 	vpxor	%xmm4, %xmm4, %xmm4
-.LBB883_420:
+.LBB883_418:
 	vmovdqa	%xmm4, 336(%rsp)
 	vmovdqa	%xmm7, 192(%rsp)
 	movq	%r10, 208(%rsp)
@@ -303968,7 +303981,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%rbp, 232(%rsp)
 	vmovdqa	%xmm7, 144(%rsp)
 	vmovdqa	%xmm8, 32(%rsp)
-	je	.LBB883_422
+	je	.LBB883_420
 	shlq	$4, %rbp
 	movq	%rbp, %rdi
 	callq	*malloc@GOTPCREL(%rip)
@@ -303977,21 +303990,21 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovdqa	.LCPI883_2(%rip), %xmm6
 	movq	%rax, %r12
 	testq	%rax, %rax
-	jne	.LBB883_423
-	jmp	.LBB883_485
+	jne	.LBB883_421
+	jmp	.LBB883_483
 	.p2align	4
-.LBB883_422:
+.LBB883_420:
 	movl	$8, %r12d
-.LBB883_423:
+.LBB883_421:
 	movq	208(%rsp), %rdi
 	cmpq	$2, %rdi
 	movq	16(%rsp), %rsi
 	movq	%r13, 48(%rsp)
-	jae	.LBB883_425
+	jae	.LBB883_423
 	xorl	%eax, %eax
-	jmp	.LBB883_427
+	jmp	.LBB883_425
 	.p2align	4
-.LBB883_425:
+.LBB883_423:
 	andq	408(%rsp), %rdi
 	leaq	-2(%rdi), %rax
 	shrq	%rax
@@ -303999,7 +304012,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	xorl	%ecx, %ecx
 	movq	%r13, %rdx
 	.p2align	4
-.LBB883_426:
+.LBB883_424:
 	vmovdqu	(%rdx), %xmm0
 	vpxor	16(%rdx), %xmm0, %xmm1
 	vpshufd	$238, %xmm1, %xmm2
@@ -304026,14 +304039,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	$2, %rcx
 	addq	$32, %rdx
 	cmpq	%rcx, %rdi
-	jne	.LBB883_426
-.LBB883_427:
+	jne	.LBB883_424
+.LBB883_425:
 	movq	%rax, 208(%rsp)
 	movq	%r14, %r13
 	movq	%rsi, %r14
 	shrq	%r14
 	movq	%r14, 192(%rsp)
-	je	.LBB883_431
+	je	.LBB883_429
 	shlq	$4, %r14
 	movq	%r14, %rdi
 	callq	*malloc@GOTPCREL(%rip)
@@ -304043,22 +304056,22 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovdqa	.LCPI883_2(%rip), %xmm6
 	movq	%rax, %rbp
 	testq	%rax, %rax
-	je	.LBB883_487
+	je	.LBB883_485
 	cmpq	$2, %rsi
-	jae	.LBB883_432
-.LBB883_430:
+	jae	.LBB883_430
+.LBB883_428:
 	xorl	%esi, %esi
 	movq	%r13, %r14
 	movq	48(%rsp), %rdi
 	cmpq	$0, 128(%rsp)
-	jne	.LBB883_435
-	jmp	.LBB883_436
+	jne	.LBB883_433
+	jmp	.LBB883_434
 	.p2align	4
-.LBB883_431:
+.LBB883_429:
 	movl	$8, %ebp
 	cmpq	$2, %rsi
-	jb	.LBB883_430
-.LBB883_432:
+	jb	.LBB883_428
+.LBB883_430:
 	andq	408(%rsp), %rsi
 	leaq	-2(%rsi), %rax
 	shrq	%rax
@@ -304067,7 +304080,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	movq	%r13, %r14
 	movq	%r13, %rdx
 	.p2align	4
-.LBB883_433:
+.LBB883_431:
 	vmovdqu	(%rdx), %xmm0
 	vpxor	16(%rdx), %xmm0, %xmm1
 	vpshufd	$238, %xmm1, %xmm2
@@ -304094,39 +304107,39 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	addq	$2, %rcx
 	addq	$32, %rdx
 	cmpq	%rcx, %rsi
-	jne	.LBB883_433
+	jne	.LBB883_431
 	movq	%rax, %rsi
 	movq	48(%rsp), %rdi
 	cmpq	$0, 128(%rsp)
-	je	.LBB883_436
-.LBB883_435:
+	je	.LBB883_434
+.LBB883_433:
 	movq	%rsi, %r13
 	callq	*free@GOTPCREL(%rip)
 	movq	%r13, %rsi
-.LBB883_436:
+.LBB883_434:
 	cmpq	$0, 320(%rsp)
 	movq	96(%rsp), %rbx
-	je	.LBB883_412
+	je	.LBB883_410
 	movq	%r14, %rdi
 	movq	%rsi, %r14
 	callq	*free@GOTPCREL(%rip)
 	movq	%r14, %rsi
-	jmp	.LBB883_412
-.LBB883_438:
+	jmp	.LBB883_410
+.LBB883_436:
 	movq	128(%rsp), %rax
 	movq	48(%rsp), %r12
 	movq	320(%rsp), %rcx
 	movq	%r14, %rbp
 	vmovdqa	.LCPI883_2(%rip), %xmm8
-.LBB883_439:
+.LBB883_437:
 	movq	%rcx, %r15
 	movq	%rax, %rbx
 	cmpb	$0, 3080(%rsp)
-	je	.LBB883_444
+	je	.LBB883_442
 	testq	%r10, %r10
-	je	.LBB883_492
+	je	.LBB883_490
 	testq	%rsi, %rsi
-	je	.LBB883_493
+	je	.LBB883_491
 	vmovdqu	(%r12), %xmm0
 	vmovdqu	(%rbp), %xmm1
 	vpxorq	8(%r12){1to2}, %xmm0, %xmm2
@@ -304153,12 +304166,12 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vpcmpeqq	160(%rsp), %xmm2, %k0
 	kmovd	%k0, %eax
 	testb	$1, %al
-	je	.LBB883_474
+	je	.LBB883_472
 	kshiftrb	$1, %k0, %k0
 	kmovd	%k0, %eax
 	testb	$1, %al
-	je	.LBB883_475
-.LBB883_444:
+	je	.LBB883_473
+.LBB883_442:
 	callq	_RNvMNtNtNtNtCsgHYyB3hU8Ec_3std3sys3pal4unix4timeNtB2_8Timespec3now_lvm_v4
 	movq	%rax, 240(%rsp)
 	movl	%edx, 248(%rsp)
@@ -304179,195 +304192,195 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	vmovsd	%xmm0, %xmm1, %xmm1 {%k1}
 	movq	632(%rsp), %r14
 	cmpq	616(%rsp), %r14
-	je	.LBB883_452
-.LBB883_445:
+	je	.LBB883_450
+.LBB883_443:
 	movq	624(%rsp), %rax
 	vmovsd	%xmm1, (%rax,%r14,8)
 	incq	%r14
 	movq	%r14, 632(%rsp)
 	testq	%r15, %r15
-	je	.LBB883_447
+	je	.LBB883_445
 	movq	%rbp, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_447:
+.LBB883_445:
 	testq	%rbx, %rbx
-	je	.LBB883_449
+	je	.LBB883_447
 	movq	%r12, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_449:
+.LBB883_447:
 	cmpq	$0, 72(%rsp)
 	movabsq	$576460752303423488, %rbp
-	je	.LBB883_451
+	je	.LBB883_449
 	movq	80(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB883_451:
+.LBB883_449:
 	movq	528(%rsp), %r13
 	movq	544(%rsp), %rax
 	movq	%rax, 320(%rsp)
 	movq	536(%rsp), %r14
 	movq	64(%rsp), %rcx
-	jmp	.LBB883_343
-.LBB883_452:
+	jmp	.LBB883_342
+.LBB883_450:
 	leaq	616(%rsp), %rdi
 	vmovapd	%xmm1, 160(%rsp)
 	callq	_RNvMs4_NtCs1C1lLj4PWSY_5alloc7raw_vecINtB5_6RawVecdE8grow_oneCsHW3I1ucDpv_6r3core_lvm_v4
 	vmovapd	160(%rsp), %xmm1
-	jmp	.LBB883_445
-.LBB883_453:
+	jmp	.LBB883_443
+.LBB883_451:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.220(%rip), %r8
 	leaq	1056(%rsp), %rdi
 	leaq	1584(%rsp), %rsi
 	xorl	%edx, %edx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
-.LBB883_454:
+.LBB883_452:
 	movl	$8, %edi
 	movl	$16, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB883_455:
+.LBB883_453:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.242(%rip), %rcx
 	xorl	%edi, %edi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB883_456:
+.LBB883_454:
 	leaq	352(%rsp), %rax
 	movq	%rax, 1584(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 1592(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.134(%rip), %rdx
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.222(%rip), %r8
 	leaq	512(%rsp), %rdi
 	leaq	1056(%rsp), %rsi
 	leaq	1584(%rsp), %rcx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
-.LBB883_457:
+.LBB883_455:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.223(%rip), %rdx
 	movq	%rcx, %rdi
 	callq	_RNvNvMs_NtCs1C1lLj4PWSY_5alloc3vecINtB6_3VecppE9split_off13assert_failed_lvm_v4
-.LBB883_458:
+.LBB883_456:
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.88(%rip), %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13unwrap_failed_lvm_v4
-.LBB883_459:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131(%rip), %rdi
+.LBB883_457:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126(%rip), %rdi
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.213(%rip), %rdx
 	movl	$55, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB883_460:
+.LBB883_458:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.5(%rip), %rdi
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.6(%rip), %rdx
 	movl	$97, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB883_461:
+.LBB883_459:
 	leaq	352(%rsp), %rax
 	movq	%rax, 1056(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 1064(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138(%rip), %rdx
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.232(%rip), %r8
 	leaq	512(%rsp), %rdi
 	leaq	240(%rsp), %rsi
 	leaq	1056(%rsp), %rcx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
-.LBB883_462:
+.LBB883_460:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.218(%rip), %rdi
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.219(%rip), %rdx
 	movl	$14, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13expect_failed_lvm_v4
-.LBB883_463:
+.LBB883_461:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.4(%rip), %rcx
 	movl	$1, %edi
 	xorl	%esi, %esi
 	xorl	%edx, %edx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB883_464:
+.LBB883_462:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.228(%rip), %rcx
 	movl	$1, %esi
 	xorl	%edi, %edi
 	xorl	%edx, %edx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB883_465:
+.LBB883_463:
 	movl	$8, %edi
 	movl	$8, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc5alloc18handle_alloc_error_lvm_v4
-.LBB883_466:
+.LBB883_464:
 	movq	%rdi, 448(%rsp)
 	movb	%bpl, 456(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	448(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB883_467:
+.LBB883_465:
 	movq	%rbx, 448(%rsp)
 	movb	%al, 456(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	448(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB883_468:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163(%rip), %rcx
+.LBB883_466:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158(%rip), %rcx
 	movl	$12058624, %esi
 	xorl	%edi, %edi
 	movq	232(%rsp), %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB883_469:
+.LBB883_467:
 	movq	%r13, 816(%rsp)
 	movb	%al, 824(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	816(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB883_470:
+.LBB883_468:
 	movq	%rdx, 816(%rsp)
 	movb	%al, 824(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	816(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
-.LBB883_471:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162(%rip), %rdx
+.LBB883_469:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157(%rip), %rdx
 	movl	$16777216, %esi
 	movq	%rax, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_472:
+.LBB883_470:
 	movq	%r12, %rdi
-.LBB883_473:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67(%rip), %rdx
+.LBB883_471:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_474:
+.LBB883_472:
 	xorl	%eax, %eax
 	testb	$1, %al
-	jne	.LBB883_444
-.LBB883_475:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147(%rip), %rdx
+	jne	.LBB883_442
+.LBB883_473:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142(%rip), %rdx
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.237(%rip), %r8
 	leaq	512(%rsp), %rdi
 	leaq	1584(%rsp), %rsi
 	movl	$49, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
-.LBB883_476:
+.LBB883_474:
 	movl	$8, %edi
 	movl	$512, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_477:
+.LBB883_475:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.241(%rip), %rdx
 	movq	%rcx, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_478:
+.LBB883_476:
 	andq	$-2, %rdi
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.238(%rip), %rdx
 	movq	%r10, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_479:
+.LBB883_477:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.239(%rip), %rdx
 	movq	%rax, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_480:
+.LBB883_478:
 	leaq	352(%rsp), %rax
 	movq	%rax, 1056(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
@@ -304376,62 +304389,62 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.231(%rip), %rdx
 	leaq	1056(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB883_481:
+.LBB883_479:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.84(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
-.LBB883_482:
+.LBB883_480:
 	movl	$8, %edi
 	movq	112(%rsp), %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_483:
+.LBB883_481:
 	movl	$8, %edi
 	movq	%rbx, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_484:
+.LBB883_482:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.225(%rip), %rdx
 	movq	%r14, %rdi
 	movq	336(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_485:
+.LBB883_483:
 	movl	$8, %edi
 	movq	%rbp, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_486:
+.LBB883_484:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.216(%rip), %rdx
 	movl	$32, %edi
 	movl	$32, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_487:
+.LBB883_485:
 	movl	$8, %edi
 	movq	%r14, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_488:
+.LBB883_486:
 	movl	$8, %edi
 	movl	$268435456, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_489:
+.LBB883_487:
 	movq	%r12, %rdi
 	movq	%rdx, %rsi
 	callq	_RNvNtCsgHYyB3hU8Ec_3std5panic13resume_unwind_lvm_v4
-.LBB883_490:
+.LBB883_488:
 	movl	$8, %edi
 	movl	$96468992, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB883_491:
+.LBB883_489:
 	movq	%r13, %rdi
 	callq	_RNvNtCsgHYyB3hU8Ec_3std5panic13resume_unwind_lvm_v4
-.LBB883_492:
+.LBB883_490:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.235(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_493:
+.LBB883_491:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.236(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB883_494:
+.LBB883_492:
 	movl	$1, %edi
 	movl	$5, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
@@ -304441,11 +304454,11 @@ _RNvNtCsHW3I1ucDpv_6r3core5open69open_impl_lvm_v4:
 	.section	.rodata._RNvNtCsHW3I1ucDpv_6r3core5open69open_impl,"a",@progbits
 	.p2align	2, 0x0
 .LJTI883_0:
-	.long	.LBB883_280-.LJTI883_0
-	.long	.LBB883_275-.LJTI883_0
-	.long	.LBB883_275-.LJTI883_0
-	.long	.LBB883_316-.LJTI883_0
-	.long	.LBB883_275-.LJTI883_0
+	.long	.LBB883_279-.LJTI883_0
+	.long	.LBB883_274-.LJTI883_0
+	.long	.LBB883_274-.LJTI883_0
+	.long	.LBB883_315-.LJTI883_0
+	.long	.LBB883_274-.LJTI883_0
 
 	.section	.text._RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf,"ax",@progbits
 	.p2align	6
@@ -304875,7 +304888,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4:
 	movq	%rbx, 40(%rsp)
 	movb	%al, 48(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	40(%rsp), %rdx
 	movl	$43, %esi
@@ -304903,7 +304916,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4:
 	movq	%r15, 40(%rsp)
 	movb	%al, 48(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	40(%rsp), %rdx
 	movl	$43, %esi
@@ -304941,7 +304954,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4:
 	movb	$1, 540(%r12)
 	jmp	.LBB884_64
 .LBB884_70:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63(%rip), %rdx
 	movq	%rbx, %rdi
 	movq	88(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -304950,7 +304963,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4:
 	movq	%rbx, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB884_68:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.102(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end884:
 	.size	_RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4, .Lfunc_end884-_RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense2xf_lvm_v4
@@ -305447,7 +305460,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense5table_lvm_v4:
 	movq	%rax, 64(%rsp)
 	movb	%cl, 72(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	64(%rsp), %rdx
 	movl	$43, %esi
@@ -305477,7 +305490,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense5table_lvm_v4:
 	movq	%rbx, 64(%rsp)
 	movb	%al, 72(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	64(%rsp), %rdx
 	movl	$43, %esi
@@ -305530,7 +305543,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense5table_lvm_v4:
 	movb	$1, 540(%rbp)
 	jmp	.LBB885_55
 .LBB885_60:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.104(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB885_73:
 	movl	$8, %edi
@@ -308507,8 +308520,8 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	retq
 .LBB886_480:
 	.cfi_def_cfa_offset 5744
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180(%rip), %rdx
 	movl	$75, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
 .LBB886_481:
@@ -308517,7 +308530,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	movb	$1, %fs:_RNvNCNKNvNvMNtNtCsgHYyB3hU8Ec_3std4hash6randomNtBa_11RandomState3new4KEYS0s_023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+16
 	jmp	.LBB886_2
 .LBB886_482:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166(%rip), %rcx
 	xorl	%edi, %edi
 	movq	32(%rsp), %rsi
 	movq	72(%rsp), %rdx
@@ -308548,7 +308561,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	movb	%cl, 568(%rsp)
 .LBB886_488:
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	560(%rsp), %rdx
 	movl	$43, %esi
@@ -308559,7 +308572,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 .LBB886_490:
 	movb	%al, 568(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	560(%rsp), %rdx
 	movl	$43, %esi
@@ -308569,7 +308582,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	movl	16(%rsp), %eax
 	movb	%al, 128(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	120(%rsp), %rdx
 	movl	$43, %esi
@@ -308579,18 +308592,18 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	movq	%r15, 120(%rsp)
 	movb	%al, 128(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	120(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
 .LBB886_493:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.76(%rip), %rdx
 	movq	%rbx, %rdi
 	movq	%r14, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_494:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
 	movq	%r9, %rdi
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -308599,28 +308612,28 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB886_496:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184(%rip), %rdx
 	movq	%rbx, %rdi
 	movq	%r14, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_497:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_498:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.186(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.181(%rip), %rdx
 	movq	%r14, %rdi
 	movq	%r14, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_499:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.182(%rip), %rdx
 	movq	%r13, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_500:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.183(%rip), %rdx
 	movq	8(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_501:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rdx
 	movl	$2, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB886_502:
@@ -308632,7 +308645,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612terms6_where_lvm_v4:
 	movq	%r14, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB886_504:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165(%rip), %rdx
 	movq	%rsi, %rdi
 	movl	$2, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -309433,14 +309446,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612block_weight_lvm_v4:
 	callq	*%r13
 	jmp	.LBB887_113
 .LBB887_148:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.60(%rip), %rdx
 	movl	$256, %edi
 	movl	$256, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB887_91:
 	addq	%rsi, %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.61(%rip), %rdx
 	movl	$256, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -309666,7 +309679,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612block_weight_lvm_v4:
 .LBB887_25:
 	movb	%bl, 176(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	168(%rsp), %rdx
 	movl	$43, %esi
@@ -309688,7 +309701,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612block_weight_lvm_v4:
 	movq	%r13, 168(%rsp)
 	movb	%al, 176(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	168(%rsp), %rdx
 	movl	$43, %esi
@@ -309740,7 +309753,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open612block_weight_lvm_v4:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.84(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB887_143:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162(%rip), %rdx
 	movl	$2, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB887_72:
@@ -310913,7 +310926,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open65dot_e_lvm_v4:
 	movq	%r15, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -310945,7 +310958,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open65dot_e_lvm_v4:
 	movq	%rbp, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -311252,7 +311265,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open68commit_e_lvm_v4:
 	testb	%cl, %cl
 	jne	.LBB892_6
 .LBB892_28:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167(%rip), %rdx
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.194(%rip), %r8
 	leaq	200(%rsp), %rdi
 	leaq	56(%rsp), %rsi
@@ -312646,10 +312659,10 @@ _RNvNtCsHW3I1ucDpv_6r3core5open614draw_positions_lvm_v4:
 	jne	.LBB894_9
 	jmp	.LBB894_10
 .LBB894_13:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB894_14:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end894:
 	.size	_RNvNtCsHW3I1ucDpv_6r3core5open614draw_positions_lvm_v4, .Lfunc_end894-_RNvNtCsHW3I1ucDpv_6r3core5open614draw_positions_lvm_v4
@@ -313168,11 +313181,11 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB896_15:
 	.cfi_def_cfa_offset 80
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87(%rip), %rdx
 	movq	8(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB896_16:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88(%rip), %rdx
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB896_14:
@@ -313355,36 +313368,36 @@ _RNvMs_NtCsHW3I1ucDpv_6r3core5open6NtB4_9Committed4leaf_lvm_v4:
 	retq
 .LBB899_28:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.117(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.112(%rip), %rcx
 	movq	%r9, %rdi
 	movq	%r8, %rsi
 	movq	%rax, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB899_26:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.118(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113(%rip), %rcx
 	xorl	%edi, %edi
 	movq	%rax, %rsi
 	movq	%r9, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB899_6:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.106(%rip), %rcx
 	xorl	%edi, %edi
 	movq	%rax, %rsi
 	movq	%r9, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB899_23:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109(%rip), %rdx
 	movl	$83, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
 .LBB899_30:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.119(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114(%rip), %rcx
 	movq	%r8, %rdi
 	movq	%r10, %rsi
 	movq	%r10, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB899_29:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.112(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107(%rip), %rcx
 	movq	%rsi, %rdi
 	movq	%r8, %rsi
 	movq	%r8, %rdx
@@ -313394,9 +313407,9 @@ _RNvMs_NtCsHW3I1ucDpv_6r3core5open6NtB4_9Committed4leaf_lvm_v4:
 	movq	%r8, %r9
 .LBB899_22:
 	movq	%r9, 8(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.115(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.101(%rip), %rcx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.116(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111(%rip), %r8
 	leaq	8(%rsp), %rdx
 	movl	$22, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
@@ -313464,12 +313477,12 @@ _RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0INtNtNtCsevLNFiN
 	retq
 .LBB900_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB900_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end900:
 	.size	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4, .Lfunc_end900-_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
@@ -313535,12 +313548,12 @@ _RNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0B5__lvm_v4:
 	retq
 .LBB901_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB901_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end901:
 	.size	_RNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0B5__lvm_v4, .Lfunc_end901-_RNCNvNtCsHW3I1ucDpv_6r3core5open622encode_commit_deferred0B5__lvm_v4
@@ -313763,12 +313776,12 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel16drain_into_slotsNtNtNtCsaXvHNsuH5E
 	retq
 .LBB902_19:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85(%rip), %rcx
 	movq	%r8, %rsi
 	movq	%rax, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB902_20:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84(%rip), %rcx
 	movq	%r8, %rsi
 	movq	%r9, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
@@ -314197,36 +314210,36 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB904_25:
 	orq	$8, %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB904_14:
 	movl	$9, %edi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB904_21:
 	movl	$10, %edi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB904_15:
 	movl	$11, %edi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB904_10:
 	movl	$8, %edi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB904_24:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	vzeroupper
@@ -314894,7 +314907,7 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_11map_collectINtNtC
 	movq	%r12, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB908_35:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72(%rip), %rdx
 	movq	%r10, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB908_37:
@@ -314975,16 +314988,16 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_11map_collectbNCNvN
 	retq
 .LBB909_9:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB909_12:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.75(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB909_11:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -315316,7 +315329,7 @@ _RNSNvYNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCNvNtCsHW3I1ucDpv_6r3
 	retq
 .LBB914_7:
 	.cfi_def_cfa_offset 80
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
 	movq	%r11, %rdi
 	movq	(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -315414,7 +315427,7 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCNvNtCsHW3I1ucDpv_6r3core5
 	retq
 .LBB915_7:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
 	movq	%r12, %rdi
 	movq	(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -315668,13 +315681,13 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_11map_collectANtNtN
 	incq	%rdi
 	movq	%rdi, %r9
 .LBB916_20:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.60(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55(%rip), %rdx
 	movq	%r9, %rdi
 	movq	%r8, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB916_21:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.57(%rip), %rdx
 	movq	%rcx, %rdi
 	movq	%r8, %rsi
 	vzeroupper
@@ -315691,24 +315704,24 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_11map_collectANtNtN
 	jae	.LBB916_24
 	cmpq	%r8, %r9
 	jae	.LBB916_20
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.61(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rcx, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB916_22:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.57(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52(%rip), %rdx
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB916_23:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53(%rip), %rdx
 	movq	%r9, %rdi
 	movq	%rax, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB916_24:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54(%rip), %rdx
 	movq	%r8, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -316217,17 +316230,17 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_11map_collectINtNtC
 	vzeroupper
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec17capacity_overflow_lvm_v4
 .LBB918_22:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.183(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.178(%rip), %rdx
 	movq	%r15, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB918_19:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.182(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.177(%rip), %rdx
 	movq	%r15, %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB918_25:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.181(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176(%rip), %rdx
 	movq	24(%rsp), %rsi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -316379,7 +316392,7 @@ _RNSNvYNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB9_19for_each_chu
 	retq
 .LBB920_18:
 	.cfi_def_cfa_offset 48
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB920_8:
@@ -316509,7 +316522,7 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB921_18:
 	.cfi_def_cfa_offset 48
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB921_8:
@@ -316918,7 +316931,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open614zeroed_f64_par_lvm_v4:
 	movq	%r14, 8(%rsp)
 	movb	%al, 16(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	8(%rsp), %rdx
 	movl	$43, %esi
@@ -316946,7 +316959,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open614zeroed_f64_par_lvm_v4:
 	movq	%r14, 8(%rsp)
 	movb	%al, 16(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	8(%rsp), %rdx
 	movl	$43, %esi
@@ -319159,7 +319172,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movb	%r14b, 184(%rsp)
 .LBB933_220:
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	176(%rsp), %rdx
 	movl	$43, %esi
@@ -319169,14 +319182,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 .LBB933_222:
 	movb	%al, 184(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	176(%rsp), %rdx
 	movl	$43, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6result13unwrap_failed_lvm_v4
 .LBB933_223:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127(%rip), %rdx
 	movl	$55, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
 .LBB933_224:
@@ -322075,7 +322088,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	je	.LBB933_579
 	cmpq	$0, 96(%rsp)
 	jne	.LBB933_575
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.145(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -322243,14 +322256,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	testb	%cl, %cl
 	jne	.LBB933_250
 .LBB933_605:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132(%rip), %r8
 	leaq	544(%rsp), %rdi
 	leaq	640(%rsp), %rsi
 	movl	$87, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
 .LBB933_606:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_607:
 	leaq	352(%rsp), %rdi
@@ -322277,7 +322290,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%rbx, 992(%rsp)
 	movb	%bpl, 1000(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	992(%rsp), %rdx
 	movl	$43, %esi
@@ -322299,7 +322312,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r13, 992(%rsp)
 	movb	%al, 1000(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	992(%rsp), %rdx
 	movl	$43, %esi
@@ -322336,14 +322349,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%rax, 640(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 648(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.134(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135(%rip), %r8
 	leaq	544(%rsp), %rdi
 	leaq	352(%rsp), %rsi
 	leaq	640(%rsp), %rcx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
 .LBB933_620:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.141(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136(%rip), %rdx
 	movq	%r14, %rsi
 	callq	_RNvNvMs_NtCs1C1lLj4PWSY_5alloc3vecINtB6_3VecppE9split_off13assert_failed_lvm_v4
 .LBB933_621:
@@ -322365,7 +322378,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r12, 280(%rsp)
 	movb	%r14b, 288(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	280(%rsp), %rdx
 	movl	$43, %esi
@@ -322374,7 +322387,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r13, 280(%rsp)
 	movb	%al, 288(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	280(%rsp), %rdx
 	movl	$43, %esi
@@ -322383,7 +322396,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r14, 120(%rsp)
 	movb	%al, 128(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	120(%rsp), %rdx
 	movl	$43, %esi
@@ -322392,7 +322405,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r14, 120(%rsp)
 	movb	%al, 128(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	120(%rsp), %rdx
 	movl	$43, %esi
@@ -322402,14 +322415,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%rax, 176(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
 	movq	%rax, 184(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139(%rip), %r8
 	leaq	544(%rsp), %rdi
 	leaq	120(%rsp), %rsi
 	leaq	176(%rsp), %rcx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
 .LBB933_631:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
 	movq	%rax, %rdi
 	movq	%rcx, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -322425,29 +322438,29 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movl	$512, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_635:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46(%rip), %rdx
 	movq	144(%rsp), %rdi
 	movq	%rdi, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_636:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_637:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_638:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51(%rip), %rdx
 	movq	%rax, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_639:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.84(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB933_640:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49(%rip), %rdx
 	movq	%r9, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_641:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48(%rip), %rdx
 	movq	%rax, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_642:
@@ -322455,16 +322468,16 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r12, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_643:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.148(%rip), %rcx
 	xorl	%edi, %edi
 	movq	%r12, %rsi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB933_644:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.178(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173(%rip), %rdx
 	movq	%rbx, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_645:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rdx
 	movl	$2, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_646:
@@ -322472,24 +322485,24 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	testb	$1, %al
 	jne	.LBB933_578
 .LBB933_647:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.148(%rip), %r8
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143(%rip), %r8
 	leaq	544(%rsp), %rdi
 	leaq	640(%rsp), %rsi
 	movl	$49, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field8gf2_64x24F128BM_ECsHW3I1ucDpv_6r3core_lvm_v4
 .LBB933_648:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147(%rip), %rdx
 	movq	%rcx, %rdi
 	movq	%r15, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_649:
 	andq	$-2, %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144(%rip), %rdx
 	movq	%r12, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_650:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.145(%rip), %rdx
 	movq	%rax, %rdi
 	movq	%r15, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -322502,14 +322515,14 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movl	$268435456, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_653:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68(%rip), %rdx
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_654:
 	movl	$8, %edi
 	movl	$288, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_655:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.130(%rip), %rdx
 	movl	$32, %edi
 	movl	$32, %esi
 	vzeroupper
@@ -322519,12 +322532,12 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%rbx, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_657:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.177(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172(%rip), %rdx
 	movq	160(%rsp), %rdi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_658:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .LBB933_659:
 	movl	$8, %edi
@@ -322539,7 +322552,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r12, %rsi
 	callq	_RNvNtCsgHYyB3hU8Ec_3std5panic13resume_unwind_lvm_v4
 .LBB933_662:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137(%rip), %rdx
 	movq	%r13, %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB933_663:
@@ -322551,7 +322564,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movl	$96, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB933_665:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.146(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.141(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -322709,12 +322722,12 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB934_21:
 	.cfi_def_cfa_offset 80
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.75(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70(%rip), %rdx
 	movq	%rcx, %rdi
 	movq	%r8, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB934_20:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.76(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdx
 	movq	%rax, %rdi
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -323236,7 +323249,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense5claim_lvm_v4:
 	movq	%r15, 32(%rsp)
 	movb	%cl, 40(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	32(%rsp), %rdx
 	movl	$43, %esi
@@ -323264,7 +323277,7 @@ _RNvMs1_NtCsHW3I1ucDpv_6r3core5open6NtB5_5Dense5claim_lvm_v4:
 	movq	%rbp, 32(%rsp)
 	movb	%al, 40(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	32(%rsp), %rdx
 	movl	$43, %esi
@@ -323604,12 +323617,12 @@ _RNSNvYNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB9_19for_each_chu
 	retq
 .LBB937_16:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51(%rip), %rdx
 	movq	%r9, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB937_15:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB937_14:
@@ -323793,12 +323806,12 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB938_16:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51(%rip), %rdx
 	movq	%r9, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB938_15:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB938_14:
@@ -324024,7 +324037,7 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	addq	%rdi, %r10
 	cmpq	%r9, %r10
 	jb	.LBB940_14
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49(%rip), %rdx
 	movq	%r10, %rdi
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -324046,17 +324059,17 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB940_19:
 	.cfi_def_cfa_offset 80
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46(%rip), %rdx
 	movq	(%rsp), %rdi
 	movq	%rdi, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB940_20:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB940_21:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48(%rip), %rdx
 	movq	%rax, %rdi
 	movq	%r9, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -324532,7 +324545,7 @@ _RNSNvYNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB9_19for_each_chu
 	retq
 .LBB943_18:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB943_8:
@@ -324675,7 +324688,7 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB944_18:
 	.cfi_def_cfa_offset 64
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59(%rip), %rdx
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB944_8:
@@ -324829,11 +324842,11 @@ _RNSNvYNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB9_19for_each_chu
 	retq
 .LBB945_20:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
 	movq	%r8, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB945_19:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -324987,11 +325000,11 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	retq
 .LBB946_20:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69(%rip), %rdx
 	movq	%r8, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB946_19:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68(%rip), %rdx
 	movq	%rsi, %rdi
 	movq	%rax, %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
@@ -325047,144 +325060,134 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	.cfi_offset %r14, -32
 	.cfi_offset %r15, -24
 	.cfi_offset %rbp, -16
-	movq	%rdx, 152(%rsp)
 	cmpq	$0, 8(%rcx)
-	je	.LBB948_122
-	movq	%r9, %rbx
-	movq	%rcx, %r14
-	movq	%rdi, %r12
-	movq	(%rcx), %rbp
-	movl	40(%rbp), %edx
-	movl	44(%rbp), %r9d
-	movq	%rdx, 192(%rsp)
-	movq	%rdx, 104(%rsp)
-	movq	%rbx, 112(%rsp)
+	je	.LBB948_123
+	movq	%r9, %r14
+	movq	(%rcx), %r15
+	movl	40(%r15), %r10d
+	movl	44(%r15), %ebp
+	movq	%r10, 192(%rsp)
+	movq	%r10, 96(%rsp)
+	movq	%r9, 104(%rsp)
 	movl	100(%rcx), %eax
-	movl	$1, %ecx
-	shlxq	%rax, %rcx, %rdi
-	cmpq	%rdi, %rbx
-	sete	%cl
+	movl	$1, %r9d
+	shlxq	%rax, %r9, %rbx
+	cmpq	%rbx, %r14
+	sete	%r9b
 	movq	$18, 376(%rsp)
-	movq	%rdi, 384(%rsp)
-	cmpq	$18, %rdx
+	movq	%rbx, 384(%rsp)
+	cmpq	$18, %r10
 	jne	.LBB948_107
-	testb	%cl, %cl
+	testb	%r9b, %r9b
 	je	.LBB948_108
 .LBB948_3:
-	movq	16(%r14), %rdx
+	movq	%rdx, 144(%rsp)
+	movq	16(%rcx), %rdx
 	cmpq	$46, %rdx
 	ja	.LBB948_109
-	movq	16(%rbp), %rcx
+	movq	16(%r15), %rcx
 	addq	$18, %rcx
 	cmpq	%rax, %rcx
 	jne	.LBB948_109
-	movq	%rsi, 80(%rsp)
-	movq	%rdx, 24(%rsp)
-	movq	$0, 56(%rsp)
+	movq	%rsi, 72(%rsp)
+	movq	%rdx, 8(%rsp)
 	movq	%rdx, %r13
 	shlq	$18, %r13
-	cmpl	$3, %r9d
-	movq	%r9, 64(%rsp)
-	movq	%r12, 184(%rsp)
-	movq	%rdx, (%rsp)
+	cmpl	$3, %ebp
+	movq	%rbp, 48(%rsp)
+	movq	%rdi, 176(%rsp)
+	movq	%rdx, 40(%rsp)
 	jae	.LBB948_13
-	movq	%r8, %r15
-	movq	%rbx, 16(%rsp)
-	movq	%rbp, 8(%rsp)
-	leaq	18(%r9), %rbx
-	shlxq	%rbx, %rdx, %rsi
-	leaq	160(%rsp), %rdi
+	movq	%r15, (%rsp)
+	movq	%r8, %r12
+	leaq	18(%rbp), %r15
+	shlxq	%r15, %rdx, %rsi
+	leaq	152(%rsp), %rdi
 	movq	%r13, %rdx
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4
-	movq	176(%rsp), %rbp
-	cmpq	%rbp, %r13
+	movq	168(%rsp), %rbx
+	cmpq	%rbx, %r13
 	ja	.LBB948_110
-	movq	168(%rsp), %rdi
-	movq	24(%rsp), %rdx
+	movq	160(%rsp), %rdi
+	movq	8(%rsp), %rdx
 	shlq	$6, %rdx
-	leaq	24(%rsp), %rax
-	movq	%rax, 376(%rsp)
-	leaq	56(%rsp), %rax
-	movq	%rax, 384(%rsp)
-	movq	%r15, 392(%rsp)
-	movq	16(%rsp), %rax
-	movq	%rax, 400(%rsp)
-	movq	%r14, 408(%rsp)
+	movq	%r12, 376(%rsp)
+	movq	%r14, 384(%rsp)
 	leaq	192(%rsp), %rax
-	movq	%rax, 416(%rsp)
+	movq	%rax, 392(%rsp)
+	leaq	8(%rsp), %rax
+	movq	%rax, 400(%rsp)
 	leaq	376(%rsp), %rcx
-	movq	%rdi, 16(%rsp)
+	movq	%rdi, 184(%rsp)
 	movq	%r13, %rsi
 	callq	_RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB2_10chunks_mutBY_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0EB2x__lvm_v4
-	movq	24(%rsp), %rcx
-	movq	56(%rsp), %rax
-	movq	8(%rsp), %r12
-	movl	32(%r12), %esi
-	movl	36(%r12), %edx
-	movq	%rcx, 32(%rsp)
-	movq	%rax, 40(%rsp)
+	movq	8(%rsp), %rcx
 	movq	(%rsp), %rax
-	movq	%rax, 48(%rsp)
+	movl	32(%rax), %r14d
+	movl	36(%rax), %edx
+	movq	%rcx, 16(%rsp)
+	movq	$0, 24(%rsp)
+	movq	40(%rsp), %rax
+	movq	%rax, 32(%rsp)
 	movl	$262144, %eax
-	movq	64(%rsp), %r15
-	shlxq	%r15, %rax, %r12
-	movq	%r12, 88(%rsp)
-	movq	%r12, 104(%rsp)
-	movq	%rbp, 112(%rsp)
+	shlxq	%rbp, %rax, %r12
+	movq	%r12, 80(%rsp)
+	movq	%r12, 96(%rsp)
+	movq	%rbx, 104(%rsp)
 	movl	$1, %eax
-	shlxq	%rsi, %rax, %rax
-	shlxq	%rbx, %rcx, %rcx
+	shlxq	%r14, %rax, %rax
+	shlxq	%r15, %rcx, %rcx
 	movq	%rax, 376(%rsp)
 	movq	%rcx, 384(%rsp)
-	cmpq	%rcx, %rbp
+	cmpq	%rcx, %rbx
 	jne	.LBB948_111
 	cmpq	%rax, %r12
 	jne	.LBB948_111
-	movq	%rsi, 8(%rsp)
 	movl	%edx, (%rsp)
 	movl	$8388608, %eax
-	shlxq	%r15, %rax, %r13
+	shlxq	%rbp, %rax, %r13
 	movq	%r13, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB948_123
+	je	.LBB948_124
 	movq	%r12, 200(%rsp)
 	movq	%rax, 208(%rsp)
 	movq	%r12, 216(%rsp)
-	movq	%rax, 96(%rsp)
-	leaq	32(%rsp), %rax
+	movq	%rax, 88(%rsp)
+	leaq	16(%rsp), %rax
 	movq	%rax, 376(%rsp)
-	leaq	88(%rsp), %rax
+	leaq	80(%rsp), %rax
 	movq	%rax, 384(%rsp)
-	leaq	96(%rsp), %rax
+	leaq	88(%rsp), %rax
 	movq	%rax, 392(%rsp)
-	movq	80(%rsp), %r13
+	movq	72(%rsp), %r13
 	movq	%r13, 400(%rsp)
-	movq	152(%rsp), %r12
+	movq	144(%rsp), %r12
 	movq	%r12, 408(%rsp)
-	leaq	40(%rsp), %rax
+	leaq	24(%rsp), %rax
 	movq	%rax, 416(%rsp)
-	leaq	48(%rsp), %rax
+	leaq	32(%rsp), %rax
 	movq	%rax, 424(%rsp)
-	leaq	272(%rsp), %rdi
-	movq	%rbx, %rsi
+	leaq	280(%rsp), %rdi
+	movq	%r15, %rsi
 	callq	_RNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8twiddlesNtB2_14AdditiveNttF648standard_lvm_v4
-	movq	32(%rsp), %rcx
-	testq	%rcx, %rcx
+	movq	16(%rsp), %rsi
+	testq	%rsi, %rsi
 	je	.LBB948_115
-	movq	%rbp, %rax
-	orq	%rcx, %rax
+	movq	%rbx, %rax
+	orq	%rsi, %rax
 	shrq	$32, %rax
 	je	.LBB948_19
-	movq	%rbp, %rax
+	movq	%rbx, %rax
 	xorl	%edx, %edx
-	divq	%rcx
-	movq	%rdx, 104(%rsp)
+	divq	%rsi
+	movq	48(%rsp), %rcx
+	movq	%rdx, 96(%rsp)
 	testq	%rdx, %rdx
 	je	.LBB948_20
 	jmp	.LBB948_114
 .LBB948_13:
-	movq	%r8, 8(%rsp)
+	movq	%r8, (%rsp)
 	movabsq	$5575247840408327756, %rax
 	movq	%rax, 376(%rsp)
 	movl	$1162104653, 383(%rsp)
@@ -325204,50 +325207,50 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	korb	%k0, %k1, %k0
 	kortestb	%k0, %k0
 	jb	.LBB948_15
-	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.77(%rip), %r12
+	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.77(%rip), %rbx
 	jmp	.LBB948_16
 .LBB948_15:
-	leaq	104(%rsp), %rdi
+	leaq	96(%rsp), %rdi
 	leaq	376(%rsp), %rsi
 	callq	_RNCNvNtNtNtCsgHYyB3hU8Ec_3std3sys3env4unix6getenv0B9__lvm_v4
-	movq	104(%rsp), %r15
-	movq	112(%rsp), %r12
-	cmpq	$-2, %r15
+	movq	96(%rsp), %rbp
+	movq	104(%rsp), %rbx
+	cmpq	$-2, %rbp
 	jne	.LBB948_27
 .LBB948_16:
-	movl	%r12d, %eax
+	movl	%ebx, %eax
 	andl	$3, %eax
 	leal	-2(%rax), %ecx
 	cmpl	$2, %ecx
-	jb	.LBB948_35
+	jb	.LBB948_44
 	testq	%rax, %rax
-	je	.LBB948_35
-	leaq	-1(%r12), %rdi
-	callq	*23(%r12)
-	jmp	.LBB948_35
+	je	.LBB948_44
+	leaq	-1(%rbx), %rdi
+	callq	*23(%rbx)
+	jmp	.LBB948_44
 .LBB948_19:
-	movl	%ebp, %eax
+	movl	%ebx, %eax
 	xorl	%edx, %edx
-	divl	%ecx
-	movq	%rdx, 104(%rsp)
+	divl	%esi
+	movq	48(%rsp), %rcx
+	movq	%rdx, 96(%rsp)
 	testq	%rdx, %rdx
 	jne	.LBB948_114
 .LBB948_20:
-	cmpq	$8388608, %rbp
-	movq	16(%rsp), %rax
+	cmpq	$8388608, %rbx
+	movq	184(%rsp), %rax
 	movq	%rax, 232(%rsp)
-	movq	%rbp, 240(%rsp)
-	movq	%rcx, 248(%rsp)
+	movq	%rbx, 240(%rsp)
+	movq	%rsi, 248(%rsp)
 	movq	$0, 256(%rsp)
 	setae	264(%rsp)
-	movq	$1, 320(%rsp)
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174(%rip), %rax
-	leaq	104(%rsp), %rdi
-	leaq	272(%rsp), %rsi
+	movq	$1, 328(%rsp)
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169(%rip), %rax
+	leaq	96(%rsp), %rdi
+	leaq	280(%rsp), %rsi
 	leaq	232(%rsp), %rdx
-	leaq	320(%rsp), %r8
+	leaq	328(%rsp), %r8
 	leaq	376(%rsp), %r9
-	movq	64(%rsp), %rcx
 	pushq	$0
 	.cfi_adjust_cfa_offset 8
 	pushq	%rax
@@ -325255,35 +325258,35 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	callq	_RNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt6encodeNtNtB6_8twiddles14AdditiveNttF649transform_lvm_v4
 	addq	$16, %rsp
 	.cfi_adjust_cfa_offset -16
-	cmpq	$0, 272(%rsp)
+	cmpq	$0, 280(%rsp)
 	je	.LBB948_22
-	movq	280(%rsp), %rdi
+	movq	288(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
 .LBB948_22:
-	cmpq	$0, 296(%rsp)
-	movq	184(%rsp), %rbx
+	cmpq	$0, 304(%rsp)
+	movq	176(%rsp), %rbx
 	je	.LBB948_24
-	movq	304(%rsp), %rdi
+	movq	312(%rsp), %rdi
 	callq	*free@GOTPCREL(%rip)
 .LBB948_24:
 	leaq	120(%rbx), %rdi
 	leaq	200(%rsp), %r9
 	movq	%r13, %rsi
 	movq	%r12, %rdx
-	movq	8(%rsp), %rcx
+	movl	%r14d, %ecx
 	movl	(%rsp), %r8d
 	callq	_RNvMNtCsc9sbX505ujl_3fs66merkleNtB2_5Tree617from_leaf_digests_lvm_v4
 	movq	$-1, (%rbx)
-	vmovups	160(%rsp), %xmm0
+	vmovups	152(%rsp), %xmm0
 	vmovups	%xmm0, 8(%rbx)
-	movq	176(%rsp), %rax
+	movq	168(%rsp), %rax
 	movq	%rax, 24(%rbx)
 .LBB948_25:
-	movq	32(%rsp), %rax
+	movq	16(%rsp), %rax
 	movq	%rax, 152(%rbx)
-	movq	40(%rsp), %rax
+	movq	24(%rsp), %rax
 	movq	%rax, 160(%rbx)
-	movq	48(%rsp), %rax
+	movq	32(%rsp), %rax
 	movq	%rax, 168(%rbx)
 .LBB948_26:
 	addq	$760, %rsp
@@ -325303,205 +325306,289 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	retq
 .LBB948_27:
 	.cfi_def_cfa_offset 816
-	cmpq	$-1, %r15
-	je	.LBB948_35
-	movq	120(%rsp), %rdx
+	cmpq	$-1, %rbp
+	je	.LBB948_44
+	movq	112(%rsp), %rdx
 	leaq	376(%rsp), %rdi
-	movq	%r12, %rsi
-	movq	%rdx, 16(%rsp)
+	movq	%rbx, %rsi
+	movq	%rdx, %r12
 	callq	_RNvNtNtCsevLNFiNqfJP_4core3str8converts9from_utf8_lvm_v4
 	cmpb	$0, 376(%rsp)
 	je	.LBB948_30
-	testq	%r15, %r15
-	jg	.LBB948_34
-	jmp	.LBB948_35
+	testq	%rbp, %rbp
+	jg	.LBB948_43
+	jmp	.LBB948_44
 .LBB948_30:
-	cmpq	$7, 16(%rsp)
-	jne	.LBB948_33
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91(%rip), %rsi
+	cmpq	$7, %r12
+	jne	.LBB948_42
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86(%rip), %rsi
 	movl	$7, %edx
-	movq	%r12, %rdi
+	movq	%rbx, %rdi
 	callq	*bcmp@GOTPCREL(%rip)
-	testq	%r15, %r15
-	je	.LBB948_94
-	movq	%r12, %rdi
-	movl	%eax, %r15d
+	movl	%eax, %r12d
+	testq	%rbp, %rbp
+	je	.LBB948_33
+	movq	%rbx, %rdi
 	callq	*free@GOTPCREL(%rip)
-	testl	%r15d, %r15d
-	jne	.LBB948_35
-	jmp	.LBB948_95
 .LBB948_33:
-	testq	%r15, %r15
-	je	.LBB948_35
-.LBB948_34:
-	movq	%r12, %rdi
+	testl	%r12d, %r12d
+	jne	.LBB948_44
+	movq	48(%rsp), %rax
+	leal	18(%rax), %ebp
+	andl	$63, %ebp
+	shlxq	%rbp, 8(%rsp), %rsi
+	leaq	152(%rsp), %rdi
+	movq	%r13, %rdx
+	callq	_RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4
+	movq	168(%rsp), %rbx
+	cmpq	%rbx, %r13
+	ja	.LBB948_121
+	movq	160(%rsp), %rdi
+	movq	8(%rsp), %rdx
+	shlq	$6, %rdx
+	movq	(%rsp), %rax
+	movq	%rax, 376(%rsp)
+	movq	%r14, 384(%rsp)
+	leaq	192(%rsp), %rax
+	movq	%rax, 392(%rsp)
+	leaq	8(%rsp), %rax
+	movq	%rax, 400(%rsp)
+	leaq	376(%rsp), %rcx
+	movq	%rdi, (%rsp)
+	movq	%r13, %rsi
+	callq	_RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB2_10chunks_mutBY_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0EB2x__lvm_v4
+	movq	8(%rsp), %r13
+	movl	32(%r15), %r14d
+	movl	36(%r15), %edx
+	movq	%r13, 16(%rsp)
+	movq	$0, 24(%rsp)
+	movq	40(%rsp), %rax
+	movq	%rax, 32(%rsp)
+	movl	$1, %eax
+	shlxq	%rbp, %rax, %r12
+	movq	%r12, 80(%rsp)
+	movq	%r12, 96(%rsp)
+	movq	%rbx, 104(%rsp)
+	shlxq	%r14, %rax, %rax
+	shlxq	%rbp, %r13, %rcx
+	movq	%rax, 376(%rsp)
+	movq	%rcx, 384(%rsp)
+	cmpq	%rcx, %rbx
+	jne	.LBB948_122
+	cmpq	%rax, %r12
+	jne	.LBB948_122
+	movq	%rbx, %r15
+	movl	$32, %eax
+	shlxq	%rbp, %rax, %rbx
+	cmpq	$59, %rbp
+	setb	%al
+	testq	%rbx, %rbx
+	setns	%cl
+	testb	%cl, %al
+	je	.LBB948_84
+	movl	%edx, %ebp
+	movq	%rbx, %rdi
+	callq	*malloc@GOTPCREL(%rip)
+	testq	%rax, %rax
+	je	.LBB948_125
+	movq	%r12, 200(%rsp)
+	movq	%rax, 208(%rsp)
+	movq	%r12, 216(%rsp)
+	movq	%rax, 88(%rsp)
+	leaq	16(%rsp), %rax
+	movq	%rax, 376(%rsp)
+	leaq	80(%rsp), %rax
+	movq	%rax, 384(%rsp)
+	leaq	88(%rsp), %rax
+	movq	%rax, 392(%rsp)
+	movq	72(%rsp), %rax
+	movq	%rax, 400(%rsp)
+	movq	144(%rsp), %r12
+	movq	%r12, 408(%rsp)
+	leaq	24(%rsp), %rax
+	movq	%rax, 416(%rsp)
+	leaq	32(%rsp), %rax
+	movq	%rax, 424(%rsp)
+	testq	%r13, %r13
+	je	.LBB948_128
+	movq	%r15, %rax
+	movq	%r15, %rcx
+	orq	%r13, %rcx
+	shrq	$32, %rcx
+	je	.LBB948_103
+	xorl	%edx, %edx
+	divq	%r13
+	movq	%rdx, %rbx
+	jmp	.LBB948_104
+.LBB948_42:
+	testq	%rbp, %rbp
+	je	.LBB948_44
+.LBB948_43:
+	movq	%rbx, %rdi
 	callq	*free@GOTPCREL(%rip)
-.LBB948_35:
-	leaq	160(%rsp), %rdi
+.LBB948_44:
+	leaq	152(%rsp), %rdi
 	movq	%r13, %rsi
 	movq	%r13, %rdx
 	callq	_RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4
-	movq	168(%rsp), %rdi
-	movq	176(%rsp), %r12
-	movq	24(%rsp), %rdx
+	movq	160(%rsp), %rbp
+	movq	168(%rsp), %rsi
+	movq	8(%rsp), %rdx
 	shlq	$6, %rdx
-	leaq	24(%rsp), %rax
+	movq	(%rsp), %rax
 	movq	%rax, 376(%rsp)
-	leaq	56(%rsp), %rax
-	movq	%rax, 384(%rsp)
-	movq	8(%rsp), %rax
-	movq	%rax, 392(%rsp)
-	movq	%rbx, 400(%rsp)
-	movq	%r14, 408(%rsp)
+	movq	%r14, 384(%rsp)
 	leaq	192(%rsp), %rax
-	movq	%rax, 416(%rsp)
+	movq	%rax, 392(%rsp)
+	leaq	8(%rsp), %rax
+	movq	%rax, 400(%rsp)
 	leaq	376(%rsp), %rcx
-	movq	%rdi, 16(%rsp)
-	movq	%r12, %rsi
+	movq	%rbp, %rdi
+	movq	%rsi, (%rsp)
 	callq	_RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB2_10chunks_mutBY_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0EB2x__lvm_v4
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.205(%rip), %rsi
 	leaq	376(%rsp), %rdi
 	movl	$15, %edx
 	callq	_RNvNtNtNtCsgHYyB3hU8Ec_3std3sys3env4unix6getenv_lvm_v4
-	movq	376(%rsp), %r14
-	cmpq	$-1, %r14
-	je	.LBB948_38
-	movq	384(%rsp), %rbx
-	movq	392(%rsp), %r15
+	movq	376(%rsp), %r13
+	cmpq	$-1, %r13
+	je	.LBB948_47
+	movq	384(%rsp), %r14
+	movq	392(%rsp), %rbx
 	leaq	376(%rsp), %rdi
-	movq	%rbx, %rsi
-	movq	%r15, %rdx
+	movq	%r14, %rsi
+	movq	%rbx, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core3str8converts9from_utf8_lvm_v4
 	cmpb	$0, 376(%rsp)
-	je	.LBB948_39
+	je	.LBB948_48
 	movl	$8, %eax
-	testq	%r14, %r14
-	movq	64(%rsp), %r8
-	jg	.LBB948_62
-	jmp	.LBB948_64
-.LBB948_38:
+	testq	%r13, %r13
+	movq	48(%rsp), %r8
+	jg	.LBB948_71
+	jmp	.LBB948_73
+.LBB948_47:
 	movl	$8, %eax
-	jmp	.LBB948_63
-.LBB948_39:
-	testq	%r15, %r15
-	movq	64(%rsp), %r8
-	je	.LBB948_44
-	cmpq	$1, %r15
-	jne	.LBB948_45
-	movzbl	(%rbx), %eax
+	jmp	.LBB948_72
+.LBB948_48:
+	testq	%rbx, %rbx
+	movq	48(%rsp), %r8
+	je	.LBB948_53
+	cmpq	$1, %rbx
+	jne	.LBB948_54
+	movzbl	(%r14), %eax
 	cmpl	$43, %eax
-	je	.LBB948_44
+	je	.LBB948_53
 	cmpl	$45, %eax
-	je	.LBB948_44
-	jmp	.LBB948_46
-.LBB948_45:
-	movzbl	(%rbx), %eax
-.LBB948_46:
+	je	.LBB948_53
+	jmp	.LBB948_55
+.LBB948_54:
+	movzbl	(%r14), %eax
+.LBB948_55:
 	xorl	%ecx, %ecx
 	cmpb	$43, %al
 	sete	%cl
 	movq	%rcx, %rax
 	negq	%rax
-	movq	%r15, %rdx
+	movq	%rbx, %rdx
 	subq	%rcx, %rdx
-	addq	%rbx, %rcx
+	addq	%r14, %rcx
 	cmpq	$17, %rdx
-	jae	.LBB948_51
+	jae	.LBB948_60
 	testq	%rdx, %rdx
-	je	.LBB948_59
-	addq	%rax, %r15
-	negq	%r15
+	je	.LBB948_68
+	addq	%rax, %rbx
+	negq	%rbx
 	xorl	%eax, %eax
 	xorl	%edi, %edi
 	.p2align	4
-.LBB948_49:
+.LBB948_58:
 	movzbl	(%rcx,%rdi), %edx
 	addl	$-48, %edx
 	cmpl	$9, %edx
-	ja	.LBB948_60
+	ja	.LBB948_69
 	leaq	(%rax,%rax,4), %rsi
 	movl	%edx, %edx
 	leaq	(%rdx,%rsi,2), %rax
 	incq	%rdi
-	movq	%r15, %rdx
+	movq	%rbx, %rdx
 	addq	%rdi, %rdx
-	jne	.LBB948_49
-	jmp	.LBB948_61
-.LBB948_51:
-	addq	%rax, %r15
-	negq	%r15
+	jne	.LBB948_58
+	jmp	.LBB948_70
+.LBB948_60:
+	addq	%rax, %rbx
+	negq	%rbx
 	xorl	%eax, %eax
 	movl	$10, %esi
 	xorl	%edi, %edi
-.LBB948_52:
-	movq	%r15, %rdx
+.LBB948_61:
+	movq	%rbx, %rdx
 	addq	%rdi, %rdx
-	je	.LBB948_61
+	je	.LBB948_70
 	mulq	%rsi
-	jo	.LBB948_44
+	jo	.LBB948_53
 	movzbl	(%rcx,%rdi), %edx
 	addl	$-48, %edx
 	addq	%rdx, %rax
 	setb	%r9b
 	cmpl	$9, %edx
-	ja	.LBB948_44
+	ja	.LBB948_53
 	incq	%rdi
 	testb	%r9b, %r9b
-	je	.LBB948_52
-.LBB948_44:
+	je	.LBB948_61
+.LBB948_53:
 	movl	$8, %eax
-	testq	%r14, %r14
-	jne	.LBB948_62
-	jmp	.LBB948_64
-.LBB948_59:
+	testq	%r13, %r13
+	jne	.LBB948_71
+	jmp	.LBB948_73
+.LBB948_68:
 	xorl	%eax, %eax
-	testq	%r14, %r14
-	jne	.LBB948_62
-	jmp	.LBB948_64
-.LBB948_60:
+	testq	%r13, %r13
+	jne	.LBB948_71
+	jmp	.LBB948_73
+.LBB948_69:
 	movl	$8, %eax
-.LBB948_61:
-	testq	%r14, %r14
-	je	.LBB948_64
-.LBB948_62:
-	movq	%rbx, %rdi
+.LBB948_70:
+	testq	%r13, %r13
+	je	.LBB948_73
+.LBB948_71:
+	movq	%r14, %rdi
 	movq	%rax, %rbx
 	callq	*free@GOTPCREL(%rip)
 	movq	%rbx, %rax
-.LBB948_63:
-	movq	64(%rsp), %r8
-.LBB948_64:
+.LBB948_72:
+	movq	48(%rsp), %r8
+.LBB948_73:
 	leal	18(%r8), %edi
-	movq	24(%rsp), %r11
-	movq	56(%rsp), %rcx
-	movl	32(%rbp), %r10d
-	movl	36(%rbp), %r9d
-	movq	%r11, 32(%rsp)
-	movq	%rcx, 40(%rsp)
-	movq	(%rsp), %rcx
-	movq	%rcx, 48(%rsp)
+	movq	8(%rsp), %r11
+	movl	32(%r15), %r10d
+	movl	36(%r15), %r9d
+	movq	%r11, 16(%rsp)
+	movq	$0, 24(%rsp)
+	movq	40(%rsp), %rcx
+	movq	%rcx, 32(%rsp)
 	andl	$63, %edi
 	movl	$1, %ecx
 	shlxq	%rdi, %rcx, %r15
-	movq	%r15, 88(%rsp)
+	movq	%r15, 80(%rsp)
 	movl	%r8d, %r14d
 	andl	$63, %r14d
-	movq	%r12, 8(%rsp)
-	shlxq	%r14, %r12, %rdx
-	movq	%r15, 104(%rsp)
-	movq	%rdx, 112(%rsp)
+	shlxq	%r14, (%rsp), %rdx
+	movq	%r15, 96(%rsp)
+	movq	%rdx, 104(%rsp)
 	shlxq	%r10, %rcx, %rsi
+	movq	%r11, 40(%rsp)
 	shlxq	%rdi, %r11, %rcx
 	movq	%rsi, 376(%rsp)
 	movq	%rcx, 384(%rsp)
 	cmpq	%rcx, %rdx
 	sete	%cl
 	cmpq	%rsi, %r15
+	movq	72(%rsp), %r13
 	jne	.LBB948_112
 	testb	%cl, %cl
-	movq	152(%rsp), %r12
+	movq	144(%rsp), %r12
 	je	.LBB948_113
-.LBB948_66:
+.LBB948_75:
 	movl	$32, %ecx
 	shlxq	%rdi, %rcx, %rbx
 	cmpq	$59, %rdi
@@ -325509,70 +325596,69 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	testq	%rbx, %rbx
 	setns	%cl
 	testb	%cl, %dl
-	je	.LBB948_75
-	movq	%r11, (%rsp)
+	je	.LBB948_84
 	movq	%r10, 360(%rsp)
 	movl	%r9d, 228(%rsp)
-	movq	%rax, %r13
+	movq	%rbp, 184(%rsp)
+	movq	%rax, %rbp
 	movq	%rbx, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB948_124
+	je	.LBB948_125
 	movq	%r15, 200(%rsp)
 	movq	%rax, 208(%rsp)
 	movq	%r15, 216(%rsp)
-	movq	%rax, 96(%rsp)
-	leaq	32(%rsp), %rax
+	movq	%rax, 88(%rsp)
+	leaq	16(%rsp), %rax
 	movq	%rax, 376(%rsp)
-	leaq	88(%rsp), %rax
+	leaq	80(%rsp), %rax
 	movq	%rax, 384(%rsp)
-	leaq	96(%rsp), %rax
+	leaq	88(%rsp), %rax
 	movq	%rax, 392(%rsp)
-	movq	80(%rsp), %rax
-	movq	%rax, 400(%rsp)
+	movq	%r13, 400(%rsp)
 	movq	%r12, 408(%rsp)
-	leaq	40(%rsp), %rax
+	leaq	24(%rsp), %rax
 	movq	%rax, 416(%rsp)
-	leaq	48(%rsp), %rax
+	leaq	32(%rsp), %rax
 	movq	%rax, 424(%rsp)
-	movq	(%rsp), %rsi
-	testq	%rsi, %rsi
-	je	.LBB948_125
-	movq	8(%rsp), %rbp
-	movq	%rbp, %rax
-	orq	%rsi, %rax
+	movq	40(%rsp), %r12
+	testq	%r12, %r12
+	je	.LBB948_126
+	movq	(%rsp), %r15
+	movq	%r15, %rax
+	orq	%r12, %rax
 	shrq	$32, %rax
-	movq	64(%rsp), %rcx
-	je	.LBB948_71
-	movq	%rbp, %rax
+	movq	48(%rsp), %rcx
+	je	.LBB948_80
+	movq	%r15, %rax
 	xorl	%edx, %edx
-	divq	%rsi
-	movq	%rax, %r12
-	movq	%r12, 272(%rsp)
+	divq	%r12
+	movq	%rax, %r13
+	movq	%r13, 280(%rsp)
 	xorl	%eax, %eax
-	popcntq	%r12, %rax
+	popcntq	%r13, %rax
 	cmpl	$1, %eax
-	je	.LBB948_72
+	je	.LBB948_81
 	jmp	.LBB948_116
-.LBB948_71:
-	movl	%ebp, %eax
+.LBB948_80:
+	movl	%r15d, %eax
 	xorl	%edx, %edx
-	divl	%esi
-	movl	%eax, %r12d
-	movq	%r12, 272(%rsp)
+	divl	%r12d
+	movl	%eax, %r13d
+	movq	%r13, 280(%rsp)
 	xorl	%eax, %eax
-	popcntq	%r12, %rax
+	popcntq	%r13, %rax
 	cmpl	$1, %eax
 	jne	.LBB948_116
-.LBB948_72:
-	tzcntq	%r12, %rsi
+.LBB948_81:
+	tzcntq	%r13, %rsi
 	addq	%rcx, %rsi
-	leaq	272(%rsp), %rdi
+	leaq	280(%rsp), %rdi
 	callq	_RNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8twiddlesNtB2_14AdditiveNttF648standard_lvm_v4
 	movl	$1, %eax
 	shlxq	%r14, %rax, %rax
-	movq	%r13, %r9
-	cmpq	%r13, %rax
+	movq	%rbp, %r9
+	cmpq	%rbp, %rax
 	cmovbq	%rax, %r9
 	cmpq	$1, %r9
 	adcq	$0, %r9
@@ -325582,103 +325668,123 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	je	.LBB948_89
 	xorl	%edx, %edx
 	divq	%r9
-	movq	%rax, %r13
+	movq	%rax, %rbx
 	testq	%rdx, %rdx
-	movq	(%rsp), %rsi
 	jne	.LBB948_90
-.LBB948_74:
+.LBB948_83:
+	movq	%r15, %rbp
 	imulq	%r9, %rbp
-	leaq	(,%rbp,8), %rbx
+	leaq	(,%rbp,8), %r14
 	movq	%rbp, %rax
 	shrq	$61, %rax
 	sete	%al
 	movabsq	$9223372036854775801, %rcx
-	cmpq	%rcx, %rbx
+	cmpq	%rcx, %r14
 	setb	%cl
 	testb	%cl, %al
-	jne	.LBB948_76
-.LBB948_75:
+	jne	.LBB948_85
+.LBB948_84:
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec17capacity_overflow_lvm_v4
-.LBB948_76:
-	testq	%rbx, %rbx
+.LBB948_85:
+	testq	%r14, %r14
 	je	.LBB948_91
-	movq	%r9, %r14
-	movq	%rbx, %rdi
+	movq	%r9, %r15
+	movq	%r14, %rdi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
-	je	.LBB948_126
+	je	.LBB948_127
 	movq	%rax, %rdi
-	movq	%rbp, %rcx
-	movq	%r14, %r9
-	movq	(%rsp), %rsi
+	movq	%rbp, 272(%rsp)
+	movq	%r15, %r9
 	movq	%rbp, %rax
-	orq	%rsi, %rax
+	orq	%r12, %rax
 	shrq	$32, %rax
 	je	.LBB948_92
-.LBB948_79:
+.LBB948_88:
 	movq	%rbp, %rax
 	xorl	%edx, %edx
-	divq	%rsi
-	cmpq	$8388608, %rbp
-	setae	%r15b
+	divq	%r12
+	jmp	.LBB948_93
+.LBB948_89:
+	xorl	%edx, %edx
+	divl	%r9d
+	movl	%eax, %ebx
 	testq	%rdx, %rdx
-	jne	.LBB948_93
-.LBB948_80:
-	movq	%r12, %rax
+	je	.LBB948_83
+.LBB948_90:
+	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.477(%rip), %rdi
+	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.478(%rip), %rdx
+	movl	$49, %esi
+	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+.LBB948_91:
+	movl	$8, %edi
+	movq	$0, 272(%rsp)
+	movq	%rbp, %rax
+	orq	%r12, %rax
+	shrq	$32, %rax
+	jne	.LBB948_88
+.LBB948_92:
+	movl	%ebp, %eax
+	xorl	%edx, %edx
+	divl	%r12d
+.LBB948_93:
 	movq	%rbp, %r14
-	movq	%rcx, 352(%rsp)
+	cmpq	$8388608, %rbp
+	setae	%bpl
+	testq	%rdx, %rdx
+	jne	.LBB948_118
 	xorl	%r12d, %r12d
-	movq	%rax, 368(%rsp)
+	movq	%r13, 368(%rsp)
 	.p2align	4
-.LBB948_81:
+.LBB948_95:
 	movq	%r12, %rax
 	imulq	368(%rsp), %rax
 	addq	%r9, %r12
 	movq	%rdi, 232(%rsp)
 	movq	%r14, 240(%rsp)
-	movq	%rsi, 248(%rsp)
+	movq	40(%rsp), %rdx
+	movq	%rdx, 248(%rsp)
 	movq	%rax, 256(%rsp)
-	movb	%r15b, 264(%rsp)
-	movq	16(%rsp), %rax
-	movq	%rax, 328(%rsp)
-	movq	8(%rsp), %rax
+	movb	%bpl, 264(%rsp)
+	movq	184(%rsp), %rax
 	movq	%rax, 336(%rsp)
-	movq	$2, 320(%rsp)
-	movq	%rdi, %rbp
-	leaq	104(%rsp), %rdi
-	leaq	272(%rsp), %rsi
+	movq	(%rsp), %rax
+	movq	%rax, 344(%rsp)
+	movq	$2, 328(%rsp)
+	movq	%rdi, %r13
+	leaq	96(%rsp), %rdi
+	leaq	280(%rsp), %rsi
 	leaq	232(%rsp), %rdx
-	movq	64(%rsp), %rcx
-	leaq	320(%rsp), %r8
-	movq	%r9, %rbx
+	movq	48(%rsp), %rcx
+	leaq	328(%rsp), %r8
+	movq	%r9, %r15
 	leaq	376(%rsp), %r9
 	pushq	$1
 	.cfi_adjust_cfa_offset 8
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193(%rip), %rax
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188(%rip), %rax
 	pushq	%rax
 	.cfi_adjust_cfa_offset 8
 	callq	_RNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt6encodeNtNtB6_8twiddles14AdditiveNttF649transform_lvm_v4
-	movq	%rbp, %rdi
-	movq	16(%rsp), %rsi
-	movq	%rbx, %r9
+	movq	%r13, %rdi
+	movq	%r15, %r9
 	addq	$16, %rsp
 	.cfi_adjust_cfa_offset -16
-	decq	%r13
-	jne	.LBB948_81
-	vmovdqu	120(%rsp), %xmm2
-	movq	136(%rsp), %rbx
-	movzbl	144(%rsp), %ebp
-	cmpq	$0, 352(%rsp)
-	je	.LBB948_84
-	vmovdqa	%xmm2, 64(%rsp)
+	decq	%rbx
+	jne	.LBB948_95
+	vmovdqu	112(%rsp), %xmm2
+	movq	128(%rsp), %rbx
+	movzbl	136(%rsp), %ebp
+	cmpq	$0, 272(%rsp)
+	je	.LBB948_98
+	vmovdqa	%xmm2, 48(%rsp)
 	callq	*free@GOTPCREL(%rip)
-	vmovdqa	64(%rsp), %xmm2
-.LBB948_84:
+	vmovdqa	48(%rsp), %xmm2
+.LBB948_98:
 	cmpl	$2, %ebp
-	movq	152(%rsp), %rdx
-	je	.LBB948_118
+	movq	144(%rsp), %rdx
+	je	.LBB948_119
 	testl	%ebp, %ebp
-	movq	80(%rsp), %rsi
+	movq	72(%rsp), %rsi
 	movq	360(%rsp), %rcx
 	je	.LBB948_117
 	vmovq	%xmm2, %rdi
@@ -325687,195 +325793,63 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	jbe	.LBB948_117
 	cmpq	%rbx, %rax
 	ja	.LBB948_117
-	vmovups	104(%rsp), %xmm0
-	movq	184(%rsp), %r14
+	vmovups	96(%rsp), %xmm0
+	movq	176(%rsp), %r14
 	vmovups	%xmm0, 8(%r14)
-	vmovups	272(%rsp), %ymm0
-	vmovups	288(%rsp), %ymm1
+	vmovups	280(%rsp), %ymm0
+	vmovups	296(%rsp), %ymm1
 	vmovups	%ymm1, 88(%r14)
 	vmovups	%ymm0, 72(%r14)
 	movq	$3, (%r14)
 	vmovdqu	%xmm2, 24(%r14)
-	vmovups	160(%rsp), %xmm0
+	vmovups	152(%rsp), %xmm0
 	movq	%rbx, 40(%r14)
 	vmovups	%xmm0, 48(%r14)
-	movq	176(%rsp), %rax
+	movq	168(%rsp), %rax
 	movq	%rax, 64(%r14)
 	leaq	120(%r14), %rdi
 	leaq	200(%rsp), %r9
 	movl	228(%rsp), %r8d
 	vzeroupper
 	callq	_RNvMNtCsc9sbX505ujl_3fs66merkleNtB2_5Tree617from_leaf_digests_lvm_v4
-	movq	32(%rsp), %rax
+	movq	16(%rsp), %rax
 	movq	%rax, 152(%r14)
-	movq	40(%rsp), %rax
+	movq	24(%rsp), %rax
 	movq	%rax, 160(%r14)
-	movq	48(%rsp), %rax
+	movq	32(%rsp), %rax
 	movq	%rax, 168(%r14)
 	jmp	.LBB948_26
-.LBB948_89:
-	xorl	%edx, %edx
-	divl	%r9d
-	movl	%eax, %r13d
-	testq	%rdx, %rdx
-	movq	(%rsp), %rsi
-	je	.LBB948_74
-.LBB948_90:
-	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.477(%rip), %rdi
-	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.478(%rip), %rdx
-	movl	$49, %esi
-	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
-.LBB948_91:
-	movl	$8, %edi
-	xorl	%ecx, %ecx
-	movq	%rbp, %rax
-	orq	%rsi, %rax
-	shrq	$32, %rax
-	jne	.LBB948_79
-.LBB948_92:
-	movl	%ebp, %eax
-	xorl	%edx, %edx
-	divl	%esi
-	cmpq	$8388608, %rbp
-	setae	%r15b
-	testq	%rdx, %rdx
-	je	.LBB948_80
-.LBB948_93:
-	movq	%rdx, 320(%rsp)
-	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.548(%rip), %rsi
-	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.358(%rip), %r8
-	leaq	320(%rsp), %rdi
-	xorl	%edx, %edx
-	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
-.LBB948_94:
-	testl	%eax, %eax
-	jne	.LBB948_35
-.LBB948_95:
-	movq	64(%rsp), %rax
-	leal	18(%rax), %r15d
-	andl	$63, %r15d
-	shlxq	%r15, 24(%rsp), %rsi
-	leaq	160(%rsp), %rdi
-	movq	%r13, %rdx
-	callq	_RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4
-	movq	176(%rsp), %rax
-	movq	%rax, 16(%rsp)
-	cmpq	%rax, %r13
-	ja	.LBB948_120
-	movq	168(%rsp), %rdi
-	movq	24(%rsp), %rdx
-	shlq	$6, %rdx
-	leaq	24(%rsp), %rax
-	movq	%rax, 376(%rsp)
-	leaq	56(%rsp), %rax
-	movq	%rax, 384(%rsp)
-	movq	8(%rsp), %rax
-	movq	%rax, 392(%rsp)
-	movq	%rbx, 400(%rsp)
-	movq	%r14, 408(%rsp)
-	leaq	192(%rsp), %rax
-	movq	%rax, 416(%rsp)
-	leaq	376(%rsp), %rcx
-	movq	%rdi, 8(%rsp)
-	movq	%r13, %rsi
-	callq	_RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB2_10chunks_mutBY_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0EB2x__lvm_v4
-	movq	24(%rsp), %r13
-	movq	56(%rsp), %rax
-	movl	32(%rbp), %r14d
-	movl	36(%rbp), %edx
-	movq	%r13, 32(%rsp)
-	movq	%rax, 40(%rsp)
-	movq	(%rsp), %rax
-	movq	%rax, 48(%rsp)
-	movl	$1, %eax
-	shlxq	%r15, %rax, %r12
-	movq	%r12, 88(%rsp)
-	movq	%r12, 104(%rsp)
-	movq	16(%rsp), %rsi
-	movq	%rsi, 112(%rsp)
-	shlxq	%r14, %rax, %rax
-	shlxq	%r15, %r13, %rcx
-	movq	%rax, 376(%rsp)
-	movq	%rcx, 384(%rsp)
-	cmpq	%rcx, %rsi
-	jne	.LBB948_121
-	cmpq	%rax, %r12
-	jne	.LBB948_121
-	movl	$32, %eax
-	shlxq	%r15, %rax, %rbx
-	cmpq	$59, %r15
-	setb	%al
-	testq	%rbx, %rbx
-	setns	%cl
-	testb	%cl, %al
-	je	.LBB948_75
-	movq	%rsi, %rbp
-	movl	%edx, (%rsp)
-	movq	%rbx, %rdi
-	callq	*malloc@GOTPCREL(%rip)
-	testq	%rax, %rax
-	je	.LBB948_124
-	movq	%r12, 200(%rsp)
-	movq	%rax, 208(%rsp)
-	movq	%r12, 216(%rsp)
-	movq	%rax, 96(%rsp)
-	leaq	32(%rsp), %rax
-	movq	%rax, 376(%rsp)
-	leaq	88(%rsp), %rax
-	movq	%rax, 384(%rsp)
-	leaq	96(%rsp), %rax
-	movq	%rax, 392(%rsp)
-	movq	80(%rsp), %rax
-	movq	%rax, 400(%rsp)
-	movq	152(%rsp), %r12
-	movq	%r12, 408(%rsp)
-	leaq	40(%rsp), %rax
-	movq	%rax, 416(%rsp)
-	leaq	48(%rsp), %rax
-	movq	%rax, 424(%rsp)
-	testq	%r13, %r13
-	movq	184(%rsp), %rbx
-	je	.LBB948_127
-	movq	%rbp, %rax
-	movq	%rbp, %rcx
-	orq	%r13, %rcx
-	shrq	$32, %rcx
-	je	.LBB948_103
-	xorl	%edx, %edx
-	divq	%r13
-	movq	%rdx, %r15
-	jmp	.LBB948_104
 .LBB948_103:
 	xorl	%edx, %edx
 	divl	%r13d
-	movl	%edx, %r15d
+	movl	%edx, %ebx
 .LBB948_104:
-	movq	%rax, 272(%rsp)
+	movq	%rax, 280(%rsp)
 	xorl	%ecx, %ecx
 	popcntq	%rax, %rcx
 	cmpl	$1, %ecx
 	jne	.LBB948_116
 	tzcntq	%rax, %rsi
-	leaq	272(%rsp), %rdi
+	leaq	280(%rsp), %rdi
 	callq	_RNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8twiddlesNtB2_14AdditiveNttF648standard_lvm_v4
-	movq	%r15, 104(%rsp)
-	testq	%r15, %r15
+	movq	%rbx, 96(%rsp)
+	testq	%rbx, %rbx
 	jne	.LBB948_114
-	cmpq	$8388608, %rbp
-	movq	8(%rsp), %rax
+	cmpq	$8388608, %r15
+	movq	(%rsp), %rax
 	movq	%rax, 232(%rsp)
-	movq	%rbp, 240(%rsp)
+	movq	%r15, 240(%rsp)
 	movq	%r13, 248(%rsp)
 	movq	$0, 256(%rsp)
 	setae	264(%rsp)
-	movq	$1, 320(%rsp)
+	movq	$1, 328(%rsp)
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.197(%rip), %rax
-	leaq	104(%rsp), %rdi
-	leaq	272(%rsp), %rsi
+	leaq	96(%rsp), %rdi
+	leaq	280(%rsp), %rsi
 	leaq	232(%rsp), %rdx
-	leaq	320(%rsp), %r8
+	leaq	328(%rsp), %r8
 	leaq	376(%rsp), %r9
-	movq	64(%rsp), %rcx
+	movq	48(%rsp), %rcx
 	pushq	$1
 	.cfi_adjust_cfa_offset 8
 	pushq	%rax
@@ -325883,36 +325857,37 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	callq	_RNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt6encodeNtNtB6_8twiddles14AdditiveNttF649transform_lvm_v4
 	addq	$16, %rsp
 	.cfi_adjust_cfa_offset -16
-	movzbl	144(%rsp), %eax
-	vmovups	272(%rsp), %ymm0
-	vmovups	288(%rsp), %ymm1
+	movzbl	136(%rsp), %eax
+	vmovups	280(%rsp), %ymm0
+	vmovups	296(%rsp), %ymm1
+	movq	176(%rsp), %rbx
 	vmovups	%ymm1, 88(%rbx)
 	vmovups	%ymm0, 72(%rbx)
-	vmovups	104(%rsp), %ymm0
+	vmovups	96(%rsp), %ymm0
 	movq	%rax, (%rbx)
 	vmovups	%ymm0, 8(%rbx)
-	movq	136(%rsp), %rax
-	vmovups	160(%rsp), %xmm0
+	movq	128(%rsp), %rax
+	vmovups	152(%rsp), %xmm0
 	movq	%rax, 40(%rbx)
 	vmovups	%xmm0, 48(%rbx)
-	movq	176(%rsp), %rax
+	movq	168(%rsp), %rax
 	movq	%rax, 64(%rbx)
 	leaq	120(%rbx), %rdi
 	leaq	200(%rsp), %r9
-	movq	80(%rsp), %rsi
+	movq	72(%rsp), %rsi
 	movq	%r12, %rdx
 	movl	%r14d, %ecx
-	movl	(%rsp), %r8d
+	movl	%ebp, %r8d
 	vzeroupper
 	callq	_RNvMNtCsc9sbX505ujl_3fs66merkleNtB2_5Tree617from_leaf_digests_lvm_v4
 	jmp	.LBB948_25
 .LBB948_107:
-	xorl	%ecx, %ecx
-	testb	%cl, %cl
+	xorl	%r9d, %r9d
+	testb	%r9b, %r9b
 	jne	.LBB948_3
 .LBB948_108:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.208(%rip), %r8
-	leaq	104(%rsp), %rdi
+	leaq	96(%rsp), %rdi
 	leaq	376(%rsp), %rsi
 	xorl	%edx, %edx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
@@ -325925,31 +325900,31 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.207(%rip), %rcx
 	xorl	%edi, %edi
 	movq	%r13, %rsi
-	movq	%rbp, %rdx
+	movq	%rbx, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
 .LBB948_111:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173(%rip), %r8
-	leaq	104(%rsp), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168(%rip), %r8
+	leaq	96(%rsp), %rdi
 	leaq	376(%rsp), %rsi
 	movl	$47, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
 .LBB948_112:
 	xorl	%ecx, %ecx
 	testb	%cl, %cl
-	movq	152(%rsp), %r12
-	jne	.LBB948_66
+	movq	144(%rsp), %r12
+	jne	.LBB948_75
 .LBB948_113:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172(%rip), %rdx
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192(%rip), %r8
-	leaq	104(%rsp), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187(%rip), %r8
+	leaq	96(%rsp), %rdi
 	leaq	376(%rsp), %rsi
 	movl	$47, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
 .LBB948_114:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.548(%rip), %rsi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.358(%rip), %r8
-	leaq	104(%rsp), %rdi
+	leaq	96(%rsp), %rdi
 	xorl	%edx, %edx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
 .LBB948_115:
@@ -325958,13 +325933,13 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	movl	$30, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB948_116:
-	leaq	272(%rsp), %rax
-	movq	%rax, 104(%rsp)
+	leaq	280(%rsp), %rax
+	movq	%rax, 96(%rsp)
 	leaq	_RNvXsd_NtNtNtCsevLNFiNqfJP_4core3fmt3num3impyNtB9_7Display3fmt_lvm_v4(%rip), %rax
-	movq	%rax, 112(%rsp)
+	movq	%rax, 104(%rsp)
 	leaq	.Lanon.ad47da468ce4fd838fbbd60fc6110f50.28(%rip), %rdi
 	leaq	.Lanon.ad47da468ce4fd838fbbd60fc6110f50.29(%rip), %rdx
-	leaq	104(%rsp), %rsi
+	leaq	96(%rsp), %rsi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
 .LBB948_117:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.480(%rip), %rdi
@@ -325972,44 +325947,51 @@ _RNvNtCsHW3I1ucDpv_6r3core5open67commit0_lvm_v4:
 	movl	$121, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
 .LBB948_118:
+	movq	%rdx, 328(%rsp)
+	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.548(%rip), %rsi
+	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.358(%rip), %r8
+	leaq	328(%rsp), %rdi
+	xorl	%edx, %edx
+	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedjjEB4__lvm_v4
+.LBB948_119:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.475(%rip), %rdi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.479(%rip), %rdx
 	movl	$15, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core6option13expect_failed_lvm_v4
-.LBB948_120:
+.LBB948_121:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.206(%rip), %rcx
 	xorl	%edi, %edi
 	movq	%r13, %rsi
-	movq	16(%rsp), %rdx
+	movq	%rbx, %rdx
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB948_121:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172(%rip), %rdx
+.LBB948_122:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167(%rip), %rdx
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.196(%rip), %r8
-	leaq	104(%rsp), %rdi
+	leaq	96(%rsp), %rdi
 	leaq	376(%rsp), %rsi
 	movl	$47, %ecx
 	callq	_RINvNtCsevLNFiNqfJP_4core9panicking13assert_failedTjjEBM_ECsapjCc97pt7L_9keccak256_lvm_v4
-.LBB948_122:
+.LBB948_123:
 	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.201(%rip), %rdx
 	xorl	%edi, %edi
 	xorl	%esi, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
-.LBB948_123:
+.LBB948_124:
 	movl	$1, %edi
 	movq	%r13, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB948_124:
+.LBB948_125:
 	movl	$1, %edi
 	movq	%rbx, %rsi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
-.LBB948_125:
+.LBB948_126:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.386(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
-.LBB948_126:
-	movl	$8, %edi
-	movq	%rbx, %rsi
-	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
 .LBB948_127:
+	movl	$8, %edi
+	movq	%r14, %rsi
+	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4
+.LBB948_128:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.387(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end948:
@@ -326325,7 +326307,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4:
 	callq	*%rbx
 	jmp	.LBB949_45
 .LBB949_93:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175(%rip), %rcx
 	movq	%r14, %rdi
 	movq	%rbx, %rsi
 	movq	%rbx, %rdx
@@ -326562,7 +326544,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4:
 	movq	%rbx, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -326590,7 +326572,7 @@ _RNvNtCsHW3I1ucDpv_6r3core5open615codeword_buffer_lvm_v4:
 	movq	%r13, 24(%rsp)
 	movb	%al, 32(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	24(%rsp), %rdx
 	movl	$43, %esi
@@ -326906,7 +326888,7 @@ _RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5
 	movq	%rbx, 16(%rsp)
 	movb	%bpl, 24(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.1(%rip), %r8
 	leaq	16(%rsp), %rdx
 	movl	$43, %esi
@@ -326934,7 +326916,7 @@ _RINvCs8USXdm0yMQS_21experimental_parallel19for_each_chunks_mutNtNtNtCsaXvHNsuH5
 	movq	%r13, 16(%rsp)
 	movb	%al, 24(%rsp)
 	leaq	.Lanon.8034cc74746c0f700f1d2bb865899118.151(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98(%rip), %rcx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93(%rip), %rcx
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.3(%rip), %r8
 	leaq	16(%rsp), %rdx
 	movl	$43, %esi
@@ -327041,12 +327023,12 @@ _RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0INtNtNtCsevLNFiNqfJP_4cor
 	retq
 .LBB951_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB951_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end951:
 	.size	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4, .Lfunc_end951-_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
@@ -327119,12 +327101,12 @@ _RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4:
 	retq
 .LBB952_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB952_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end952:
 	.size	_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4, .Lfunc_end952-_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4
@@ -327197,12 +327179,12 @@ _RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0INtNtNt
 	retq
 .LBB953_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB953_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end953:
 	.size	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4, .Lfunc_end953-_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
@@ -327275,12 +327257,12 @@ _RNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0B5__lvm_v4:
 	retq
 .LBB954_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB954_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end954:
 	.size	_RNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0B5__lvm_v4, .Lfunc_end954-_RNCNvNtCsHW3I1ucDpv_6r3core5open631encode_commit_in_place_deferred0B5__lvm_v4
@@ -327353,12 +327335,12 @@ _RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0INtNtNtCsevLNFiNqfJ
 	retq
 .LBB955_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB955_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end955:
 	.size	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4, .Lfunc_end955-_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
@@ -327431,12 +327413,12 @@ _RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4:
 	retq
 .LBB956_8:
 	.cfi_def_cfa_offset 16
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71(%rip), %rdi
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83(%rip), %rdx
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78(%rip), %rdx
 	movl	$60, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB956_7:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77(%rip), %rdi
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end956:
 	.size	_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4, .Lfunc_end956-_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4
@@ -327460,39 +327442,46 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	.cfi_def_cfa_offset 48
 	pushq	%rbx
 	.cfi_def_cfa_offset 56
-	subq	$40, %rsp
-	.cfi_def_cfa_offset 96
+	subq	$184, %rsp
+	.cfi_def_cfa_offset 240
 	.cfi_offset %rbx, -56
 	.cfi_offset %r12, -48
 	.cfi_offset %r13, -40
 	.cfi_offset %r14, -32
 	.cfi_offset %r15, -24
 	.cfi_offset %rbp, -16
-	movq	%rdx, 16(%rsp)
+	movq	%rdx, 40(%rsp)
 	cmpq	%rdx, %rsi
 	jae	.LBB957_37
-	movq	(%rdi), %rax
+	movq	(%rdi), %r10
+	movq	%rsi, %rax
+	shlq	$9, %rax
+	movq	%rax, 16(%rsp)
+	addq	$32, %rax
 	movq	%rax, 8(%rsp)
+	movq	%r10, 32(%rsp)
 	jmp	.LBB957_2
 	.p2align	4
 .LBB957_36:
-	movq	24(%rsp), %rsi
+	movq	48(%rsp), %rsi
 	incq	%rsi
-	cmpq	16(%rsp), %rsi
-	movq	8(%rsp), %rax
+	addq	$512, 8(%rsp)
+	addq	$512, 16(%rsp)
+	cmpq	40(%rsp), %rsi
+	movq	32(%rsp), %r10
 	je	.LBB957_37
 .LBB957_2:
-	movq	8(%rax), %r9
-	movq	8(%r9), %rdi
+	movq	8(%r10), %r8
+	movq	8(%r8), %rdi
 	testq	%rdi, %rdi
 	je	.LBB957_8
-	movq	(%rax), %rcx
-	movq	16(%r9), %r8
-	movq	%r8, %rax
+	movq	(%r10), %rcx
+	movq	16(%r8), %r14
+	movq	%r14, %rax
 	orq	%rdi, %rax
 	shrq	$32, %rax
 	je	.LBB957_4
-	movq	%r8, %rax
+	movq	%r14, %rax
 	xorl	%edx, %edx
 	divq	%rdi
 	cmpq	$1, %rdx
@@ -327500,17 +327489,17 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	cmpq	%rax, %rsi
 	jae	.LBB957_7
 .LBB957_9:
-	movq	%rdi, %rbx
-	imulq	%rsi, %rbx
-	subq	%rbx, %r8
-	cmpq	%rdi, %r8
-	cmovaeq	%rdi, %r8
-	shlq	$3, %rbx
-	addq	(%r9), %rbx
+	movq	%rdi, %r13
+	imulq	%rsi, %r13
+	subq	%r13, %r14
+	cmpq	%rdi, %r14
+	cmovaeq	%rdi, %r14
+	shlq	$3, %r13
+	addq	(%r8), %r13
 	jmp	.LBB957_10
 	.p2align	4
 .LBB957_4:
-	movl	%r8d, %eax
+	movl	%r14d, %eax
 	xorl	%edx, %edx
 	divl	%edi
 	cmpq	$1, %rdx
@@ -327518,118 +327507,272 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	cmpq	%rax, %rsi
 	jb	.LBB957_9
 .LBB957_7:
-	movl	$8, %ebx
-	xorl	%r8d, %r8d
+	movl	$8, %r13d
+	xorl	%r14d, %r14d
 .LBB957_10:
-	movq	(%rcx), %rcx
 	movq	(%rcx), %rax
-	movq	(%rax), %r11
-	testq	%r11, %r11
-	je	.LBB957_31
-	movq	%r8, %rax
-	orq	%r11, %rax
+	movq	24(%rax), %rcx
+	movq	(%rcx), %rbp
+	testq	%rbp, %rbp
+	je	.LBB957_38
+	movq	(%rax), %r12
+	movq	8(%rax), %r9
+	movq	16(%rax), %rax
+	movq	(%rax), %r15
+	movq	%r14, %rax
+	orq	%rbp, %rax
 	shrq	$32, %rax
 	je	.LBB957_12
-	movq	%r8, %rax
+	movq	%r14, %rax
 	xorl	%edx, %edx
-	divq	%r11
+	divq	%rbp
+	movq	%rax, %r8
 	jmp	.LBB957_14
 	.p2align	4
 .LBB957_12:
-	movl	%r8d, %eax
+	movl	%r14d, %eax
 	xorl	%edx, %edx
-	divl	%r11d
+	divl	%ebp
+	movl	%eax, %r8d
 .LBB957_14:
-	movq	%rsi, 24(%rsp)
-	movq	%rsi, %r14
-	shlq	$6, %r14
-	movq	8(%rcx), %rdx
-	movq	(%rdx), %r15
-	leaq	-1(%r15), %r12
-	movq	24(%rcx), %rdx
-	movq	32(%rcx), %r13
-	movq	40(%rcx), %rbp
-	cmpq	%r8, %r11
-	jbe	.LBB957_20
-	xorl	%ecx, %ecx
-	jmp	.LBB957_16
+	movq	%rsi, %rdx
+	shlq	$6, %rdx
+	andl	$63, %r15d
+	movl	$1, %eax
+	shlxq	%r15, %rax, %rax
+	movq	%rax, %rcx
+	movq	%rdx, 24(%rsp)
+	subq	%rdx, %rcx
+	setb	%dl
+	cmpq	%rcx, %r8
+	seta	%dil
+	orb	%dl, %dil
+	shrxq	%r15, %r9, %rcx
+	cmpq	%rcx, %rbp
+	seta	%cl
+	testb	%dil, %dil
+	jne	.LBB957_15
+	testb	%cl, %cl
+	jne	.LBB957_39
+.LBB957_17:
+	movq	%rsi, 48(%rsp)
+	movq	%rbp, %r10
+	shrq	$2, %r10
+	movq	%r8, (%rsp)
+	je	.LBB957_25
+	movq	(%rsp), %r11
+	shrq	$2, %r11
+	je	.LBB957_25
+	movq	24(%rsp), %rcx
+	leaq	(%r12,%rcx,8), %rcx
+	movq	%rcx, 144(%rsp)
+	movq	%rax, %rcx
+	negq	%rcx
+	movq	%rcx, 136(%rsp)
+	movq	%rbp, %rcx
+	shlq	$4, %rcx
+	movq	%rcx, 128(%rsp)
+	leaq	(,%rbp,8), %rbx
+	movq	$-16, %rcx
+	shlxq	%r15, %rcx, %rdi
+	movq	$-24, %rcx
+	shlxq	%r15, %rcx, %r8
+	movq	%r11, %rcx
+	andq	$-2, %rcx
+	movq	%rcx, 88(%rsp)
+	movq	%rbp, %rdx
+	shlq	$6, %rdx
+	movq	8(%rsp), %rsi
+	movq	%rdi, 120(%rsp)
+	leaq	(%rdi,%rsi), %rcx
+	addq	%r12, %rcx
+	movq	%rcx, 80(%rsp)
+	shlq	$3, %rax
+	movq	16(%rsp), %rcx
+	movq	%rcx, %rdi
+	subq	%rax, %rdi
+	addq	%r12, %rdi
+	movq	%rdi, 72(%rsp)
+	leaq	(%r12,%rcx), %rax
+	movq	%rax, 64(%rsp)
+	movq	%r8, 112(%rsp)
+	leaq	(%r8,%rsi), %rax
+	addq	%r12, %rax
+	movq	%rax, 56(%rsp)
+	movq	%r13, %rcx
+	xorl	%edi, %edi
+	movq	%r14, 104(%rsp)
+	movq	%r11, 96(%rsp)
+	jmp	.LBB957_20
 	.p2align	4
-.LBB957_35:
-	incq	%rcx
-	decq	%r12
-	cmpq	%rcx, %r11
-	je	.LBB957_36
-.LBB957_16:
-	cmpq	%r15, %rcx
-	jb	.LBB957_35
-	movq	16(%r13), %rsi
-	addq	%r12, %rsi
-	movzbl	(%rbp), %edi
-	shlxq	%rdi, %rsi, %rdi
-	addq	%r14, %rdi
-	movq	%rdx, %r9
-	subq	%rdi, %r9
-	jb	.LBB957_32
-	cmpq	%r9, %rax
-	jbe	.LBB957_35
-	jmp	.LBB957_19
-	.p2align	4
-.LBB957_20:
-	movq	16(%rcx), %rcx
-	movq	%rcx, 32(%rsp)
-	xorl	%r10d, %r10d
-	jmp	.LBB957_21
-	.p2align	4
-.LBB957_30:
-	incq	%r10
-	cmpq	%r11, %r10
-	je	.LBB957_36
 .LBB957_21:
-	cmpq	%r15, %r10
-	jae	.LBB957_25
-	movq	%r10, %rdi
+	xorl	%esi, %esi
+.LBB957_23:
+	leaq	(,%rdi,8), %rax
+	addq	%r13, %rax
+	movq	144(%rsp), %rcx
+	leaq	(%rcx,%r8,8), %rcx
+	movq	%rdi, %r8
+	leaq	(%rcx,%rsi,8), %rdi
+	vmovdqu	(%rcx,%rsi,8), %ymm0
+	movq	136(%rsp), %rcx
+	vmovdqu	(%rdi,%rcx,8), %ymm1
+	movq	120(%rsp), %rcx
+	vmovdqu	(%rcx,%rdi), %ymm2
+	movq	112(%rsp), %rcx
+	vmovdqu	(%rcx,%rdi), %ymm3
+	movq	%r8, %rdi
+	vpunpcklqdq	%ymm1, %ymm0, %ymm4
+	vpunpckhqdq	%ymm1, %ymm0, %ymm0
+	vpunpcklqdq	%ymm3, %ymm2, %ymm1
+	vpunpckhqdq	%ymm3, %ymm2, %ymm2
+	imulq	%rbp, %rsi
+	leaq	(%rax,%rsi,8), %rcx
+	vinserti128	$1, %xmm1, %ymm4, %ymm3
+	vmovdqu	%ymm3, (%rax,%rsi,8)
+	vinserti128	$1, %xmm2, %ymm0, %ymm3
+	vmovdqu	%ymm3, (%rcx,%rbp,8)
+	vperm2i128	$49, %ymm1, %ymm4, %ymm1
+	movq	128(%rsp), %rax
+	vmovdqu	%ymm1, (%rax,%rcx)
+	vperm2i128	$49, %ymm2, %ymm0, %ymm0
+	leaq	(%rbx,%rbx,2), %rax
+	vmovdqu	%ymm0, (%rax,%rcx)
+.LBB957_24:
+	addq	$4, %rdi
+	movq	176(%rsp), %rcx
+	addq	$32, %rcx
+	decq	%r10
+	je	.LBB957_25
+.LBB957_20:
+	movq	%rdi, %rax
+	notq	%rax
+	addq	%rbp, %rax
+	shlxq	%r15, %rax, %r8
+	cmpq	$1, %r11
+	movq	%rcx, 176(%rsp)
+	je	.LBB957_21
+	movq	%rdi, 160(%rsp)
+	movq	%r10, 168(%rsp)
+	movq	80(%rsp), %rax
+	leaq	(%rax,%r8,8), %r14
+	movq	72(%rsp), %rax
+	leaq	(%rax,%r8,8), %r10
+	movq	64(%rsp), %rax
+	leaq	(%rax,%r8,8), %rdi
+	movq	56(%rsp), %rax
+	movq	%r8, 152(%rsp)
+	leaq	(%rax,%r8,8), %rax
+	movq	88(%rsp), %r11
 	xorl	%esi, %esi
 	.p2align	4
-.LBB957_23:
-	cmpq	%r8, %rdi
-	jae	.LBB957_34
-	incq	%rsi
-	movq	$0, (%rbx,%rdi,8)
-	addq	%r11, %rdi
-	cmpq	%rax, %rsi
-	jb	.LBB957_23
-	jmp	.LBB957_30
+.LBB957_35:
+	vmovdqu	(%rdi,%rsi,8), %ymm0
+	vmovdqu	(%r10,%rsi,8), %ymm1
+	vmovdqu	-32(%r14,%rsi,8), %ymm2
+	vmovdqu	-32(%rax,%rsi,8), %ymm3
+	vpunpcklqdq	%ymm1, %ymm0, %ymm4
+	vpunpckhqdq	%ymm1, %ymm0, %ymm0
+	vpunpcklqdq	%ymm3, %ymm2, %ymm1
+	vpunpckhqdq	%ymm3, %ymm2, %ymm2
+	vinserti128	$1, %xmm1, %ymm4, %ymm3
+	vmovdqu	%ymm3, (%rcx)
+	vinserti128	$1, %xmm2, %ymm0, %ymm3
+	leaq	(%rcx,%rbp,8), %r8
+	vmovdqu	%ymm3, (%rcx,%rbp,8)
+	vperm2i128	$49, %ymm1, %ymm4, %ymm1
+	vmovdqu	%ymm1, (%rbx,%r8)
+	addq	%rbx, %r8
+	vperm2i128	$49, %ymm2, %ymm0, %ymm0
+	vmovdqu	%ymm0, (%rbx,%r8)
+	addq	%rbx, %r8
+	vmovdqu	32(%rdi,%rsi,8), %ymm0
+	vmovdqu	32(%r10,%rsi,8), %ymm1
+	vmovdqu	(%r14,%rsi,8), %ymm2
+	vmovdqu	(%rax,%rsi,8), %ymm3
+	addq	$8, %rsi
+	vpunpcklqdq	%ymm1, %ymm0, %ymm4
+	vpunpckhqdq	%ymm1, %ymm0, %ymm0
+	vpunpcklqdq	%ymm3, %ymm2, %ymm1
+	vpunpckhqdq	%ymm3, %ymm2, %ymm2
+	vinserti128	$1, %xmm1, %ymm4, %ymm3
+	vmovdqu	%ymm3, (%rbx,%r8)
+	addq	%rbx, %r8
+	vinserti128	$1, %xmm2, %ymm0, %ymm3
+	vmovdqu	%ymm3, (%rbx,%r8)
+	addq	%rbx, %r8
+	vperm2i128	$49, %ymm1, %ymm4, %ymm1
+	vmovdqu	%ymm1, (%rbx,%r8)
+	addq	%rbx, %r8
+	vperm2i128	$49, %ymm2, %ymm0, %ymm0
+	vmovdqu	%ymm0, (%rbx,%r8)
+	addq	%rdx, %rcx
+	addq	$-2, %r11
+	jne	.LBB957_35
+	testb	$4, (%rsp)
+	movq	104(%rsp), %r14
+	movq	168(%rsp), %r10
+	movq	96(%rsp), %r11
+	movq	160(%rsp), %rdi
+	movq	152(%rsp), %r8
+	jne	.LBB957_23
+	jmp	.LBB957_24
 	.p2align	4
 .LBB957_25:
-	movq	%r12, %rsi
-	subq	%r10, %rsi
-	addq	16(%r13), %rsi
-	movzbl	(%rbp), %edi
-	shlxq	%rdi, %rsi, %rdi
-	addq	%r14, %rdi
-	movq	%rdx, %r9
-	subq	%rdi, %r9
-	jb	.LBB957_32
-	cmpq	%r9, %rax
-	ja	.LBB957_19
-	movq	32(%rsp), %rcx
-	leaq	(%rcx,%rdi,8), %r9
-	leaq	(,%rax,8), %rcx
-	leaq	(%r9,%rcx), %rsi
-	movq	%r10, %rdi
+	cmpq	%r14, %rbp
+	ja	.LBB957_36
+	movq	%rbp, %rax
+	andq	$-4, %rax
+	movq	(%rsp), %rcx
+	movabsq	$1152921504606846972, %rdx
+	andq	%rdx, %rcx
+	leaq	-1(%rbp), %rdx
+	xorl	%esi, %esi
+	xorl	%r11d, %r11d
+	jmp	.LBB957_28
 	.p2align	4
+.LBB957_27:
+	incq	%r11
+	addq	%rbp, %rsi
+	cmpq	(%rsp), %r11
+	jae	.LBB957_36
 .LBB957_28:
-	cmpq	%r8, %rdi
+	cmpq	%rcx, %r11
+	movl	$0, %edi
+	cmovbq	%rax, %rdi
+	cmpq	%rbp, %rdi
+	jae	.LBB957_27
+	movq	24(%rsp), %r8
+	addq	%r11, %r8
+	movq	%rdx, %rbx
+	subq	%rdi, %rbx
+	addq	%rsi, %rdi
+	.p2align	4
+.LBB957_30:
+	shlxq	%r15, %rbx, %r10
+	addq	%r8, %r10
+	cmpq	%r9, %r10
+	jae	.LBB957_40
+	cmpq	%r14, %rdi
 	jae	.LBB957_33
-	movq	(%r9), %rcx
-	addq	$8, %r9
-	movq	%rcx, (%rbx,%rdi,8)
-	addq	%r11, %rdi
-	cmpq	%rsi, %r9
-	jne	.LBB957_28
-	jmp	.LBB957_30
+	movq	(%r12,%r10,8), %r10
+	movq	%r10, (%r13,%rdi,8)
+	incq	%rdi
+	addq	$-1, %rbx
+	jb	.LBB957_30
+	jmp	.LBB957_27
+.LBB957_15:
+	movb	$1, %cl
+	testb	%cl, %cl
+	je	.LBB957_17
+.LBB957_39:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190(%rip), %rdi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.191(%rip), %rdx
+	movl	$93, %esi
+	vzeroupper
+	callq	_RNvNtCsevLNFiNqfJP_4core9panicking5panic_lvm_v4
 .LBB957_37:
-	addq	$40, %rsp
+	addq	$184, %rsp
 	.cfi_def_cfa_offset 56
 	popq	%rbx
 	.cfi_def_cfa_offset 48
@@ -327643,31 +327786,27 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_m
 	.cfi_def_cfa_offset 16
 	popq	%rbp
 	.cfi_def_cfa_offset 8
+	vzeroupper
 	retq
-.LBB957_19:
-	.cfi_def_cfa_offset 96
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46(%rip), %rcx
-	xorl	%edi, %edi
-	movq	%rax, %rsi
-	movq	%r9, %rdx
-	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB957_32:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47(%rip), %rcx
-	movq	%rdx, %rsi
-	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
-.LBB957_34:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48(%rip), %rdx
-	movq	%r8, %rsi
+.LBB957_40:
+	.cfi_def_cfa_offset 240
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192(%rip), %rdx
+	movq	%r10, %rdi
+	movq	%r9, %rsi
+	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB957_33:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.45(%rip), %rdx
-	movq	%r8, %rsi
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193(%rip), %rdx
+	movq	%r14, %rsi
+	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking18panic_bounds_check_lvm_v4
 .LBB957_8:
 	leaq	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.84(%rip), %rdi
+	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
-.LBB957_31:
-	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.44(%rip), %rdi
+.LBB957_38:
+	leaq	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189(%rip), %rdi
+	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
 .Lfunc_end957:
 	.size	_RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB4_10chunks_mutB1h_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0E0E0B2R__lvm_v4, .Lfunc_end957-_RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvB4_19for_each_chunks_mutNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64Kj1_NCINvB4_10chunks_mutB1h_NCNCNvNtCsHW3I1ucDpv_6r3core5open67commit000E0E0E0B2R__lvm_v4
@@ -609738,13 +609877,13 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover7prove_b5SPARE_lvm_v4:
 	.type	.Lanon.fad58de7366495db4650cfefac2fcd61.723,@object
 	.p2align	3, 0x0
 .Lanon.fad58de7366495db4650cfefac2fcd61.723:
-	.asciz	"\2102\001\000\000\000\000"
+	.asciz	"\220-\001\000\000\000\000"
 	.size	.Lanon.fad58de7366495db4650cfefac2fcd61.723, 8
 
 	.type	.Lanon.fad58de7366495db4650cfefac2fcd61.724,@object
 	.section	.rodata..Lanon.fad58de7366495db4650cfefac2fcd61.724,"a",@progbits
 .Lanon.fad58de7366495db4650cfefac2fcd61.724:
-	.ascii	"shape B compact: |\317\200| = 116,752, qS = 3,120"
+	.ascii	"shape B compact: |\317\200| = 115,480, qS = 3,120"
 	.size	.Lanon.fad58de7366495db4650cfefac2fcd61.724, 43
 
 	.type	.Lanon.fad58de7366495db4650cfefac2fcd61.725,@object
@@ -621250,7 +621389,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.38:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000/\002\000\0008\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000X\002\000\0008\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.38, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.39,@object
@@ -621258,7 +621397,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.39:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000/\002\000\000D\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000X\002\000\000D\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.39, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.41,@object
@@ -621282,31 +621421,15 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.43:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\314\002\000\0002\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\365\002\000\0002\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.43, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.44,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.44,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.44:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\227\000\000\000\025\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.44, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.45,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.45,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.45:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\240\000\000\000\031\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.45, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\236\000\000\000I\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000E\002\000\000#\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.46, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47,@object
@@ -621314,7 +621437,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\236\000\000\000!\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000E\002\000\000(\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.47, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48,@object
@@ -621322,15 +621445,31 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\233\000\000\000\031\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000F\002\000\0003\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.48, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000F\002\000\000T\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.49, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000N\002\000\000\031\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.50, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\034\002\000\000#\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000N\002\000\000>\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.51, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52,@object
@@ -621338,7 +621477,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\034\002\000\000(\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000,\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.52, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53,@object
@@ -621346,7 +621485,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\035\002\000\0003\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000>\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.53, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54,@object
@@ -621354,7 +621493,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\035\002\000\000T\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000T\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.54, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55,@object
@@ -621362,7 +621501,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000%\002\000\000\031\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000f\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.55, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56,@object
@@ -621370,7 +621509,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000%\002\000\000>\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000{\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.56, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.57,@object
@@ -621378,15 +621517,15 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.57:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000,\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0003\002\000\000\200\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.57, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000>\000\000"
+	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
+	.asciz	"\032\000\000\000\000\000\000\000e\000\000\000 \000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.58, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59,@object
@@ -621394,7 +621533,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000T\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000g\004\000\000\035\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.59, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.60,@object
@@ -621402,7 +621541,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.60:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000f\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\205\001\000\000#\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.60, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.61,@object
@@ -621410,7 +621549,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.61:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000{\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\205\001\000\000\025\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.61, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62,@object
@@ -621418,15 +621557,15 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\n\002\000\000\200\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0005\003\000\000 \000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.62, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63:
-	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
-	.asciz	"\032\000\000\000\000\000\000\000e\000\000\000 \000\000"
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\375\001\000\000\031\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.63, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64,@object
@@ -621434,7 +621573,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\0006\004\000\000\035\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\317\002\000\000\023\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.64, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65,@object
@@ -621442,23 +621581,21 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\\\001\000\000#\000\000"
+	.asciz	"\032\000\000\000\000\000\000\0008\001\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.65, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\\\001\000\000\025\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66, 24
+	.ascii	"assertion failed: block.len() == k * rw && first + k <= rows"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.66, 60
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\f\003\000\000 \000\000"
+	.asciz	"\032\000\000\000\000\000\000\0009\001\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.67, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68,@object
@@ -621466,7 +621603,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\324\001\000\000\031\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\335\001\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.68, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69,@object
@@ -621474,7 +621611,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\246\002\000\000\023\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\340\001\000\000\025\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.69, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70,@object
@@ -621482,21 +621619,23 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\017\001\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\323\001\000\000\025\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.70, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71:
-	.ascii	"assertion failed: block.len() == k * rw && first + k <= rows"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71, 60
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\323\001\000\000!\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.71, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\020\001\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\362\002\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.72, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73,@object
@@ -621504,7 +621643,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\264\001\000\000\026\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\004\003\000\000<\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.73, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74,@object
@@ -621512,7 +621651,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\267\001\000\000\025\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\004\003\000\000N\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.74, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.75,@object
@@ -621520,7 +621659,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.75:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\252\001\000\000\025\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\004\003\000\000]\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.75, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.76,@object
@@ -621528,7 +621667,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.76:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\252\001\000\000!\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\r\003\000\0007\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.76, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77,@object
@@ -621536,7 +621675,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\311\002\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\r\001\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.77, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78,@object
@@ -621544,7 +621683,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\333\002\000\000<\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\016\001\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.78, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79,@object
@@ -621552,7 +621691,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\333\002\000\000N\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000_\001\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.79, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80,@object
@@ -621560,7 +621699,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\333\002\000\000]\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000`\001\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.80, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81,@object
@@ -621568,7 +621707,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\344\002\000\0007\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\357\000\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.81, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82,@object
@@ -621576,23 +621715,21 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\344\000\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\360\000\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.82, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\345\000\000\000\t\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83, 24
+	.ascii	"naive"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.83, 5
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\0006\001\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000N\003\000\000$\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.84, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85,@object
@@ -621600,169 +621737,167 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\0007\001\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000N\003\000\000\016\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.85, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\306\000\000\000\021\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86, 24
+	.ascii	"inplace"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.86, 7
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\307\000\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000&\004\000\000#\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.87, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88:
-	.ascii	"naive"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88, 5
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000&\004\000\0003\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.88, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000%\003\000\000$\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89, 24
+	.ascii	"cmp"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.89, 3
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000%\003\000\000\016\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90, 24
+	.asciz	"crates/fs6/src/params.rs"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90, 25
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91:
-	.ascii	"inplace"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91, 7
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90
+	.asciz	"\030\000\000\000\000\000\000\000!\000\000\000\t\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.91, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\365\003\000\000#\000\000"
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.90
+	.asciz	"\030\000\000\000\000\000\000\000%\000\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.92, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\365\003\000\0003\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.94,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.94,"a",@progbits
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.94:
-	.ascii	"cmp"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.94, 3
+	.quad	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueINtNtNtCsgHYyB3hU8Ec_3std4sync6poison11PoisonErrorINtNtBE_5mutex10MutexGuardINtNtB4_6option6OptionINtNtBG_4mpsc6SenderTjjEEEEEECs89rBR3JFsBm_11lvm6_prover_lvm_v4
+	.asciz	"\020\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
+	.quad	_RNvXs_NtNtCsgHYyB3hU8Ec_3std4sync6poisonINtB4_11PoisonErrorINtNtB4_5mutex10MutexGuardINtNtCs1C1lLj4PWSY_5alloc3vec3VecIB1m_NtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EEEENtNtCsevLNFiNqfJP_4core3fmt5Debug3fmtCsjEYoCh6Zz6z_7r3typed_lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.93, 32
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95:
-	.asciz	"crates/fs6/src/params.rs"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95, 25
+	.quad	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueINtNtNtCsgHYyB3hU8Ec_3std4sync6poison11PoisonErrorINtNtBE_5mutex10MutexGuarduEEECs47hn4EmuhXk_16experimental_pcs_lvm_v4
+	.asciz	"\020\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
+	.quad	_RNvXs_NtNtCsgHYyB3hU8Ec_3std4sync6poisonINtB4_11PoisonErrorINtNtB4_5mutex10MutexGuardINtNtCs1C1lLj4PWSY_5alloc3vec3VecIB1m_NtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EEEENtNtCsevLNFiNqfJP_4core3fmt5Debug3fmtCsjEYoCh6Zz6z_7r3typed_lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95, 32
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95
-	.asciz	"\030\000\000\000\000\000\000\000!\000\000\000\t\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.95
-	.asciz	"\030\000\000\000\000\000\000\000%\000\000\000\026\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.97, 24
+	.asciz	"\000\000\000\000\000\000\000\000\b\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
+	.quad	_RNvXsX_NtNtCsevLNFiNqfJP_4core3fmt3numyNtB7_5Debug3fmt_lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.96, 32
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98:
-	.quad	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueINtNtNtCsgHYyB3hU8Ec_3std4sync6poison11PoisonErrorINtNtBE_5mutex10MutexGuardINtNtB4_6option6OptionINtNtBG_4mpsc6SenderTjjEEEEEECs89rBR3JFsBm_11lvm6_prover_lvm_v4
-	.asciz	"\020\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
-	.quad	_RNvXs_NtNtCsgHYyB3hU8Ec_3std4sync6poisonINtB4_11PoisonErrorINtNtB4_5mutex10MutexGuardINtNtCs1C1lLj4PWSY_5alloc3vec3VecIB1m_NtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EEEENtNtCsevLNFiNqfJP_4core3fmt5Debug3fmtCsjEYoCh6Zz6z_7r3typed_lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98, 32
+	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
+	.asciz	"\032\000\000\000\000\000\000\000\354\000\000\0001\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.98, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100,"aw",@progbits
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.102,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.102,"aw",@progbits
 	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100:
-	.quad	_RINvNtCsevLNFiNqfJP_4core3ptr9drop_glueINtNtNtCsgHYyB3hU8Ec_3std4sync6poison11PoisonErrorINtNtBE_5mutex10MutexGuarduEEECs47hn4EmuhXk_16experimental_pcs_lvm_v4
-	.asciz	"\020\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
-	.quad	_RNvXs_NtNtCsgHYyB3hU8Ec_3std4sync6poisonINtB4_11PoisonErrorINtNtB4_5mutex10MutexGuardINtNtCs1C1lLj4PWSY_5alloc3vec3VecIB1m_NtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EEEENtNtCsevLNFiNqfJP_4core3fmt5Debug3fmtCsjEYoCh6Zz6z_7r3typed_lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.100, 32
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.101,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.101,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.101:
-	.asciz	"\000\000\000\000\000\000\000\000\b\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
-	.quad	_RNvXsX_NtNtCsevLNFiNqfJP_4core3fmt3numyNtB7_5Debug3fmt_lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.101, 32
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.102:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000'\002\000\000(\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.102, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103:
-	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
-	.asciz	"\032\000\000\000\000\000\000\000\354\000\000\0001\000\000"
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000@\002\000\000\025\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.103, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.104,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.104,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.104:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000/\002\000\000\023\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.104, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.105,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.105,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.105:
+	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
+	.asciz	"\032\000\000\000\000\000\000\000P\000\000\000\017\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.105, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.106,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.106,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.106:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000T\000\000\0008\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.106, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\376\001\000\000(\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000T\000\000\000)\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.107, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\027\002\000\000\025\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108, 24
+	.ascii	"a deferred codeword's rows are read first"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.108, 41
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\006\002\000\000\023\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000Y\000\000\000+\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.109, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110:
-	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
-	.asciz	"\032\000\000\000\000\000\000\000P\000\000\000\017\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110, 24
+	.ascii	"an opened row was read"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.110, 22
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000T\000\000\0008\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000V\000\000\0005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.111, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.112,@object
@@ -621770,139 +621905,141 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.112:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000T\000\000\000)\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000[\000\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.112, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113:
-	.ascii	"a deferred codeword's rows are read first"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113, 41
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000W\000\000\000%\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.113, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000Y\000\000\000+\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000W\000\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.114, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.115,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.115,"a",@progbits
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.115:
-	.ascii	"an opened row was read"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.115, 22
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.116,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.116,"aw",@progbits
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.122,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.122,"aw",@progbits
 	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.116:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000V\000\000\0005\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.116, 24
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.122:
+	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
+	.asciz	"\032\000\000\000\000\000\000\000n\000\000\000\005\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.122, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.117,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.117,"aw",@progbits
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.123,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.123,"aw",@progbits
 	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.117:
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.123:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000[\000\000\000\026\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.117, 24
+	.asciz	"\032\000\000\000\000\000\000\000p\001\000\000!\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.123, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.118,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.118,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.118:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000W\000\000\000%\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.118, 24
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.124,@object
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.124,"a",@progbits
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.124:
+	.ascii	"0 ood"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.124, 5
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.119,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.119,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.119:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000W\000\000\000\026\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.119, 24
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126,@object
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126,"a",@progbits
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126:
+	.ascii	"more than J\342\202\200 stack claims"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.126, 27
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127:
-	.quad	.Lanon.b980eea30c4c4a03c3c4748ef7e5aa15.52
-	.asciz	"\032\000\000\000\000\000\000\000n\000\000\000\005\000\000"
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000Z\004\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.127, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.128,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.128,"aw",@progbits
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.130,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.130,"aw",@progbits
 	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.128:
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.130:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000G\001\000\000!\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.128, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.129,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.129,"a",@progbits
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.129:
-	.ascii	"0 ood"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.129, 5
+	.asciz	"\032\000\000\000\000\000\000\000a\004\000\000\024\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.130, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131,@object
 	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131:
-	.ascii	"more than J\342\202\200 stack claims"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131, 27
+	.ascii	"\302\2476.5: the batched claims hold on the stack"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.131, 43
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000)\004\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000m\004\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.132, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.133,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.133,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.133:
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\202\004\000\000\t\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.133, 24
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.134,@object
+	.section	.rodata.str1.1,"aMS",@progbits,1
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.134:
+	.asciz	"\006level \300\033: the rounds keep the claim"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.134, 37
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\0000\004\000\000\024\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\204\004\000\000\r\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.135, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136:
-	.ascii	"\302\2476.5: the batched claims hold on the stack"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136, 43
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\236\004\000\000\030\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.136, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000<\004\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\243\004\000\000\023\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.137, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000Q\004\000\000\t\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138, 24
+	.asciz	"\006level \300\032: the glue keeps the claim"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.138, 36
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139:
-	.asciz	"\006level \300\033: the rounds keep the claim"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139, 37
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\277\004\000\000\r\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.139, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000S\004\000\000\r\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\231\004\000\000%\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.140, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.141,@object
@@ -621910,29 +622047,29 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.141:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000m\004\000\000\030\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\231\004\000\000-\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.141, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000r\004\000\000\023\000\000"
+	.ascii	"the tail keeps the claim"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.142, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143:
-	.asciz	"\006level \300\032: the glue keeps the claim"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143, 36
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\231\004\000\000\021\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.143, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\216\004\000\000\r\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\217\004\000\000\035\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.144, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.145,@object
@@ -621940,21 +622077,15 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.145:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000h\004\000\000%\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\217\004\000\000)\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.145, 24
 
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.146,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.146,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.146:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000h\004\000\000-\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.146, 24
-
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147:
-	.ascii	"the tail keeps the claim"
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\220\004\000\000H\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.147, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.148,@object
@@ -621962,167 +622093,175 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.148:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000h\004\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\213\004\000\000(\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.148, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000^\004\000\000\035\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149, 24
+	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.149, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000^\004\000\000)\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150, 24
+	.ascii	"point"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.150, 5
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.151,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.151,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.151:
+	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.151, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata.cst4,"aM",@progbits,4
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000_\004\000\000H\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152, 24
+	.ascii	"ring"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.152, 4
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000Z\004\000\000(\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153, 24
+	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.153, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154:
-	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compare0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154, 48
+	.ascii	"dense"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.154, 5
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155:
-	.ascii	"point"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155, 5
+	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.155, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156:
-	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares_0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156, 48
+	.ascii	"all"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.156, 3
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157,@object
-	.section	.rodata.cst4,"aM",@progbits,4
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157:
-	.ascii	"ring"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157, 4
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000-\003\000\000\026\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.157, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158:
-	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares0_0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158, 48
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000;\003\000\000/\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.158, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159,"a",@progbits
+	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159:
-	.ascii	"dense"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159, 5
+	.asciz	"\rDIFFER naive \300\007 terms \300"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.159, 25
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160:
-	.asciz	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTRNtNtBa_5claim6PClaimEE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open611dev_compares1_0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160, 48
+	.ascii	"EQUAL"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.160, 5
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161,"a",@progbits
+	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161:
-	.ascii	"all"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161, 3
+	.asciz	"\004cmp \300\t: points \300\007 lanes \300\007 rings \300\002: \300\001\n"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.161, 42
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\004\003\000\000\026\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\240\001\000\000$\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.162, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\022\003\000\000/\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163, 24
+	.asciz	"\020compact payload \300\022 exceeds capacity \300"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.163, 39
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164:
-	.asciz	"\rDIFFER naive \300\007 terms \300"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164, 25
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000x\003\000\000\005\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.164, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165:
-	.ascii	"EQUAL"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165, 5
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\242\002\000\000\034\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.165, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166:
-	.asciz	"\004cmp \300\t: points \300\007 lanes \300\007 rings \300\002: \300\001\n"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166, 42
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\253\002\000\000!\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.166, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000w\001\000\000$\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167, 24
+	.ascii	"a leaf per codeword row"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.167, 23
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168,@object
-	.section	.rodata.str1.1,"aMS",@progbits,1
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168:
-	.asciz	"\020compact payload \300\022 exceeds capacity \300"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168, 39
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\0001\001\000\000\005\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.168, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000O\003\000\000\005\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169, 24
+	.asciz	"\000\000\000\000\000\000\000\0008\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.169, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000y\002\000\000\034\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\221\001\000\000\020\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.170, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171,@object
@@ -622130,39 +622269,37 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\202\002\000\000!\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\222\001\000\000\020\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.171, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172:
-	.ascii	"a leaf per codeword row"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172, 23
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\304\001\000\000\033\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.172, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\b\001\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\304\001\000\0005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.173, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174:
-	.asciz	"\000\000\000\000\000\000\000\0008\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open613encode_commit0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174, 48
+	.ascii	"LVM6_H4_POISON"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.174, 14
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000h\001\000\000\020\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000{\000\000\000%\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.175, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176,@object
@@ -622170,7 +622307,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000i\001\000\000\020\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\004\002\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.176, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.177,@object
@@ -622178,7 +622315,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.177:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\233\001\000\000\033\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\013\002\000\000\f\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.177, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.178,@object
@@ -622186,21 +622323,21 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.178:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\233\001\000\0005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\b\002\000\000\020\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.178, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179,@object
 	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179:
-	.ascii	"LVM6_H4_POISON"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179, 14
+	.ascii	"a dense weight on an uncommitted lane"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.179, 37
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000{\000\000\000%\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\b\003\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.180, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.181,@object
@@ -622208,7 +622345,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.181:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\333\001\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\t\003\000\000\030\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.181, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.182,@object
@@ -622216,7 +622353,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.182:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\342\001\000\000\f\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\n\003\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.182, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.183,@object
@@ -622224,87 +622361,87 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.183:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\337\001\000\000\020\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\n\003\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.183, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184,@object
-	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184,"a",@progbits
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184,"aw",@progbits
+	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184:
-	.ascii	"a dense weight on an uncommitted lane"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184, 37
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\027\003\000\000\f\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.184, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\337\002\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\027\003\000\000\025\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.185, 24
-
-	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.186,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.186,"aw",@progbits
-	.p2align	3, 0x0
-.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.186:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\340\002\000\000\030\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.186, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\341\002\000\000\026\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\b\001\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.187, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188:
-	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\341\002\000\000\021\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188, 24
+	.asciz	"\000\000\000\000\000\000\000\0008\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
+	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4
+	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.188, 48
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\356\002\000\000\f\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\212\000\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.189, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190,@object
-	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190,"aw",@progbits
-	.p2align	3, 0x0
+	.section	.rodata..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190,"a",@progbits
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190:
+	.ascii	"assertion failed: first <= stride && count <= stride - first && width <= stack.len() / stride"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190, 93
+
+	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.191,@object
+	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.191,"aw",@progbits
+	.p2align	3, 0x0
+.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.191:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\356\002\000\000\025\000\000"
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.190, 24
+	.asciz	"\032\000\000\000\000\000\000\000\213\000\000\000\005\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.191, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\337\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\250\000\000\000%\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.192, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193:
-	.asciz	"\000\000\000\000\000\000\000\0008\000\000\000\000\000\000\000\b\000\000\000\000\000\000"
-	.quad	_RNSNvYNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0INtNtNtCsevLNFiNqfJP_4core3ops8function6FnOnceTjRSNtNtNtCsaXvHNsuH5E5_23experimental_primitives5field6gf2_643F64EE9call_once6vtableBa__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4
-	.quad	_RNCNvNtCsHW3I1ucDpv_6r3core5open619encode_commit_coset0B5__lvm_v4
-	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193, 48
+	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
+	.asciz	"\032\000\000\000\000\000\000\000\250\000\000\000\r\000\000"
+	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.193, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.194,@object
 	.section	.data.rel.ro..Lanon.4eddf2cc4fb593b7d92aa91b913473eb.194,"aw",@progbits
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.194:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000/\001\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000X\001\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.194, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.195,@object
@@ -622322,7 +622459,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.196:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\302\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\353\000\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.196, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.197,@object
@@ -622346,7 +622483,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.199:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\037\003\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000H\003\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.199, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.201,@object
@@ -622354,7 +622491,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.201:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\210\000\000\000\016\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\261\000\000\000\016\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.201, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.202,@object
@@ -622368,7 +622505,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.203:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\214\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\265\000\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.203, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.204,@object
@@ -622388,7 +622525,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.206:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\254\000\000\000\031\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\325\000\000\000\031\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.206, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.207,@object
@@ -622396,7 +622533,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.207:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\250\000\000\000\031\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\321\000\000\000\031\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.207, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.208,@object
@@ -622404,7 +622541,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.208:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\213\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\264\000\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.208, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.209,@object
@@ -622412,7 +622549,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.209:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\364\000\000\000\016\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\035\001\000\000\016\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.209, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.210,@object
@@ -622420,7 +622557,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.210:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\366\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\037\001\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.210, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.211,@object
@@ -622434,7 +622571,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.212:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\371\000\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\"\001\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.212, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.213,@object
@@ -622442,7 +622579,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.213:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000r\003\000\000\005\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\243\003\000\000\005\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.213, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.216,@object
@@ -622450,7 +622587,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.216:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000x\003\000\000\024\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\251\003\000\000\024\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.216, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.217,@object
@@ -622470,7 +622607,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.219:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\236\003\000\000-\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\317\003\000\000-\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.219, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.220,@object
@@ -622478,7 +622615,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.220:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\250\003\000\000\t\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\331\003\000\000\t\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.220, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.221,@object
@@ -622492,7 +622629,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.222:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\253\003\000\000\r\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\334\003\000\000\r\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.222, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.223,@object
@@ -622500,7 +622637,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.223:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\314\003\000\000\026\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\375\003\000\000\026\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.223, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.224,@object
@@ -622514,7 +622651,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.225:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\322\003\000\000\023\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\003\004\000\000\023\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.225, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.226,@object
@@ -622534,7 +622671,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.228:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\354\003\000\000<\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\035\004\000\000<\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.228, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.229,@object
@@ -622555,7 +622692,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.231:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\356\003\000\000\r\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\037\004\000\000\r\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.231, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.232,@object
@@ -622563,7 +622700,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.232:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\371\003\000\000\r\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000*\004\000\000\r\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.232, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.233,@object
@@ -622583,7 +622720,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.235:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\307\003\000\000%\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\370\003\000\000%\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.235, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.236,@object
@@ -622591,7 +622728,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.236:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\307\003\000\000-\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\370\003\000\000-\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.236, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.237,@object
@@ -622599,7 +622736,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.237:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\307\003\000\000\021\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\370\003\000\000\021\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.237, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.238,@object
@@ -622607,7 +622744,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.238:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\275\003\000\000\035\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\356\003\000\000\035\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.238, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.239,@object
@@ -622615,7 +622752,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.239:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\275\003\000\000)\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\356\003\000\000)\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.239, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.241,@object
@@ -622623,7 +622760,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.241:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\276\003\000\000H\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\357\003\000\000H\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.241, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.242,@object
@@ -622631,7 +622768,7 @@ _RNvNtCsaXvHNsuH5E5_23experimental_primitives7release4HOOK.0_lvm_v4:
 	.p2align	3, 0x0
 .Lanon.4eddf2cc4fb593b7d92aa91b913473eb.242:
 	.quad	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.37
-	.asciz	"\032\000\000\000\000\000\000\000\253\003\000\000'\000\000"
+	.asciz	"\032\000\000\000\000\000\000\000\334\003\000\000'\000\000"
 	.size	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.242, 24
 
 	.type	.Lanon.4eddf2cc4fb593b7d92aa91b913473eb.246,@object
