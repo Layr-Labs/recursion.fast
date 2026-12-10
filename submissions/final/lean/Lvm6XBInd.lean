@@ -1,7 +1,8 @@
 -- New for H6 (L2, shape B): the shape-B descent's level 0 on the machine. L1's ladder `ladB` is `P17H`'s below level 0
 -- (`ladB_eq`, by `rfl`), so levels 1–3 reuse `Lvm6.XG`'s facts verbatim; level 0 folds five lane bits (`midB0`),
--- expands 18-word rows, and its last decoder round leaves 32 columns. The twins of `Lvm6FXGInd`'s level-0 pieces
--- (`grpsOK`, `glueD`, `lvRunD_0`, `rep_start_0`, `FrontHeap`, `mach_of`) and `Lvm6FXGDesc`'s `Mach`/`chainD`.
+-- expands `lanesB`-word rows (23 words, SPEC-B′ T0 §4), and its last decoder round leaves 32 columns. The twins of
+-- `Lvm6FXGInd`'s level-0 pieces (`grpsOK`, `glueD`, `lvRunD_0`, `rep_start_0`, `FrontHeap`, `mach_of`) and
+-- `Lvm6FXGDesc`'s `Mach`/`chainD`.
 import Lvm6WOBOpen
 import Lvm6XBDesc
 import Lvm6XBOut
@@ -63,15 +64,15 @@ theorem layB0 :
       XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 + 1 < XGB.BD 0 ∧ XGB.colBD 0 + XGB.strD 0 * 67 ≤ 2 ^ 31 := by
   decide +kernel
 
-/-- **Level 0's buffers and tables at shape B** (`XGB.num_0`'s with five folds and 18-word rows). -/
+/-- **Level 0's buffers and tables at shape B** (`XGB.num_0`'s with five folds and `lanesB`-word rows). -/
 theorem numB0 :
-    (∀ k ≤ 5, regs ≤ XGB.bfD 0 k ∧ XGB.bfD 0 k + bsz 23 0 5 k ≤ 2 ^ 31 ∧ XGB.wB6 0 + 150994944 ≤ XGB.bfD 0 k ∧
+    (∀ k ≤ 5, regs ≤ XGB.bfD 0 k ∧ XGB.bfD 0 k + bsz 23 0 5 k ≤ 2 ^ 31 ∧ XGB.wB6 0 + lanesB * 2 ^ 23 ≤ XGB.bfD 0 k ∧
       XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.colBD 0) ∧
     (∀ k ≤ 5, ∀ k' ≤ 5, k ≠ k' → XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.bfD 0 k' ∨
       XGB.bfD 0 k' + bsz 23 0 5 k' ≤ XGB.bfD 0 k) ∧
     (∀ k ≤ 5, (XGB.tbD 0 + 2 * 5 ≤ XGB.bfD 0 k ∨ XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.tbD 0) ∧
       (XGB.tSD 0 + 2 * 5 ≤ XGB.bfD 0 k ∨ XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.tSD 0)) ∧
-    XGB.wB6 0 + 150994944 ≤ XGB.tbD 0 ∧ XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 ≤ XGB.colBD 0 ∧
+    XGB.wB6 0 + lanesB * 2 ^ 23 ≤ XGB.tbD 0 ∧ XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 ≤ XGB.colBD 0 ∧
     regs ≤ XGB.wB6 0 ∧ (gsB0.map GroupX.nr).sum = 5 ∧ 32 ≤ ncB0 5 := by
   decide +kernel
 
@@ -138,19 +139,21 @@ theorem midB0_word_take (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
 `LvRun` (X9's `tr0IR`: the expansion, the folds, the tables). -/
 theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX)
     (hL : L = ⟨L.tr, gsB0, XGB.BD 0, XGB.colBD 0, XGB.strD 0⟩) (s s1 : St) (hsz : 2 ^ 31 ≤ s.M.size) (G : XIR)
-    (htrE : L.tr = .seq G (tr0IRB 23 (XGB.wB6 0) (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0))) (hs1e : semXIR I G s = s1)
+    (htrE : L.tr = .seq G (tr0IRB lanesB 23 (XGB.wB6 0) (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0)))
+    (hs1e : semXIR I G s = s1)
     (hG1 : Inv s1.M) (hG2 : s1.o = s.o) {Tc : CT E2 0}
     (hG3 : ColsRep (dB 0) (fun q x ↦ rdK s1.M (XGB.colBD 0 + XGB.strD 0 * q + x)) Tc)
     (hG4 : ∀ x, regs ≤ x → (x < XGB.colBD 0 ∨ XGB.colBD 0 + 2 * XGB.strD 0 ≤ x) → rd s1.M x = rd s.M x)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {rs : List (Rnd E2)}
     (hrows : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-      (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
+      (∀ p < 2 ^ 23, c.2.2 p = List.replicate (64 - lanesB) 0 ++ row p) ∧
       wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-      ∀ p < 2 ^ 23, ∀ t < 18, rdK s.M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0)
+      ∀ p < 2 ^ 23, ∀ t < lanesB, rdK s.M (XGB.wB6 0 + lanesB * p + t) = (row p).getD t 0)
     (hch : XGB.ChOK s.M (F.ch 0) 5 rs) :
     XGB.LvRun I 0 L s 23 (dB 0) (XGB.tbD 0) (XGB.tSD 0) 0 5 ncB0 32 0 (domE 23 (by norm_num)) rs
       (midB0.word (cs.take (midB0.i + 1))) Tc := by
-  have htr : semXIR I L.tr s = semXIR I (tr0IRB 23 (XGB.wB6 0) (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0)) s1 := by
+  have htr : semXIR I L.tr s =
+      semXIR I (tr0IRB lanesB 23 (XGB.wB6 0) (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0)) s1 := by
     rw [htrE, semXIR_seq, hs1e]
   obtain ⟨tr, gs, B, colB, str⟩ := L
   cases hL
@@ -160,7 +163,8 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
   have hc0 : XGB.colBD 0 = 1493172224 := rfl
   have hs0 : XGB.strD 0 = 8388608 := by norm_num [XGB.strD, XGB.ht6]
-  have e18 : 18 * 2 ^ 23 = 150994944 := by norm_num
+  have hL : lanesB = 23 := rfl
+  have e23 : lanesB * 2 ^ 23 = 192937984 := by rw [hL]; norm_num
   obtain ⟨n1, n2, n3, -, n5, n6, -, -, -⟩ := numB0
   obtain ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, -, -, -⟩ := layB0
   have hs1 : s1.M.size = s.M.size := by
@@ -170,23 +174,27 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
   have hcF : ∀ k < 5, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ XGB.wB6 0 := fun k hk ↦
     hF.1 0 (by norm_num) k (by show k < 6; omega)
   obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := hrows
-  have hrow1 : ∀ p < 2 ^ 23, ∀ t < 18, rdK s1.M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
-    rw [← hrow p hp t ht]
-    simp only [rdK]
-    rw [hG4 _ (by omega) (Or.inl (by omega))]
+  have hrow1 : ∀ p < 2 ^ 23, ∀ t < lanesB, rdK s1.M (XGB.wB6 0 + lanesB * p + t) = (row p).getD t 0 :=
+    fun p hp t ht ↦ by
+      rw [← hrow p hp t ht]
+      simp only [rdK]
+      rw [hL] at ht ⊢
+      rw [hG4 _ (by omega) (Or.inl (by omega))]
   have hch1 : ∀ k < 5, rdE2 s1.M (F.ch 0 k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
       rdE2 s1.M (F.ch 0 k + 2) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).2 := fun k hk ↦ by
     obtain ⟨c1, c2⟩ := hcF k hk
     rw [rdE2_of_frame (hG4 _ c1 (Or.inl (by omega))) (hG4 _ (by omega) (Or.inl (by omega))),
       rdE2_of_frame (hG4 _ (by omega) (Or.inl (by omega))) (hG4 _ (by omega) (Or.inl (by omega)))]
     exact hch k hk
-  obtain ⟨t1, t2, t3, t4, -, t6⟩ := tr0IRB_sem I (h := 23) (by norm_num) (base := XGB.wB6 0) (bf := XGB.bfD 0)
+  obtain ⟨t1, t2, t3, t4, -, t6⟩ := tr0IRB_sem I (L := lanesB) (by rw [hL]; norm_num) (h := 23) (by norm_num)
+    (base := XGB.wB6 0) (bf := XGB.bfD 0)
     (ch := F.ch 0) (tb := XGB.tbD 0) (tS := XGB.tSD 0) (rs.map fun r ↦ (r.α, r.β)) s1 hG1 (by omega)
-    (by rw [e18, hw0]; norm_num) (Or.inl (by rw [e18]; exact (n1 0 (by norm_num)).2.2.1)) row hrow1
+    (by rw [e23, hw0]; norm_num) (Or.inl (n1 0 (by norm_num)).2.2.1) row hrow1
     (cs := [c]) rfl hc1 hcr
     (fun k hk ↦ ⟨(n1 k hk).1, by have := (n1 k hk).2.1; omega, by have := (n1 k hk).2.1; omega⟩)
     (fun k hk ↦ ⟨(hcF k hk).1, by have := (hcF k hk).2; omega⟩) n2
-    (fun k hk k' hk' ↦ Or.inl (by have := (hcF k hk).2; have := (n1 k' hk').2.2.1; omega)) l8 l9 (Or.inl n5)
+    (fun k hk k' hk' ↦ Or.inl (by have := (hcF k hk).2; have := (n1 k' hk').2.2.1; rw [e23] at this; omega))
+    l8 l9 (Or.inl n5)
     (by omega) (by omega) (by omega) (by omega) n3 hch1
   rw [hweq, ← midB0_word_take cs] at t1
   rw [← htr] at t1 t2 t3 t4 t6
@@ -272,8 +280,8 @@ theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
 
 /-! ## The descent's inputs and the chain of the four levels at shape B -/
 
-/-- **The heap the shape-B descent starts from**: level 0's 18-word rows (W1's `wordE true 0 (0 + 5)` of the 64-word
-padded rows), levels 1–3's words at `wB6 i`, the challenge pairs (five at level 0), the high parts, the final
+/-- **The heap the shape-B descent starts from**: level 0's `lanesB`-word rows (W1's `wordE true 0 (0 + 5)` of the
+64-word padded rows), levels 1–3's words at `wB6 i`, the challenge pairs (five at level 0), the high parts, the final
 scalars. -/
 structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs0 : List (Rnd E2)) (o0 : TailOut E2 midB0.L.ko midB0.L.t (2 ^ 23)) (rs1 : List (Rnd E2))
@@ -281,9 +289,9 @@ structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Pro
     (o2 : TailOut E2 Lvm6.midB2.L.ko Lvm6.midB2.L.t (2 ^ 21))
     (rs3 : List (Rnd E2)) (sc : List E2) : Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-    (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
+    (∀ p < 2 ^ 23, c.2.2 p = List.replicate (64 - lanesB) 0 ++ row p) ∧
     wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-    ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0
+    ∀ p < 2 ^ 23, ∀ t < lanesB, rdK M (XGB.wB6 0 + lanesB * p + t) = (row p).getD t 0
   w1 : HoldsW M (XGB.wB6 1) 22 (0 + 4) (Lvm6.midB1.word (cs.take (Lvm6.midB1.i + 1)))
   w2 : HoldsW M (XGB.wB6 2) 21 (0 + 4) (Lvm6.midB2.word (cs.take (Lvm6.midB2.i + 1)))
   w3 : HoldsW M (XGB.wB6 3) 20 (0 + 4) (Lvm6.finB.word (cs.take (Lvm6.finB.i + 1)))
@@ -397,7 +405,9 @@ theorem mach_ofB (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s₀ : St) 
     refine ⟨XGB.tbD 0, XGB.tSD 0, ncB0, candC (kapD 0) Tc' o0.hi, rep_start_0B hR' o0.hi, ?_⟩
     exact lvRunD_0B I F hF (LvB F 0) rfl _ _ (hS 3) _ rfl rfl g3 g4 g1 g2
       ⟨row, c, hc1, hcr, hweq, fun p hp t ht ↦ by
-        rw [← hrow p hp t ht]; simp only [rdK]; rw [hA _ (by omega) (by omega)]⟩
+        rw [← hrow p hp t ht]; simp only [rdK]
+        have hL : lanesB = 23 := rfl
+        rw [hL] at ht ⊢; rw [hA _ (by omega) (by omega)]⟩
       (H.ch0.agree hA fun k hk ↦ by have := hF.1 0 (by norm_num) k (by show k < 6; omega); omega)
 
 end Lvm6.XB

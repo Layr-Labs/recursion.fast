@@ -33,17 +33,17 @@ def inRegion8 (off size : Nat) : Bool :=
   regions.any fun (start, stop, _) =>
     decide (start ≤ off ∧ off + size ≤ stop ∧ off % 8 = 0 ∧ size % 8 = 0)
 
-/-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 14,599`). -/
-def pLBC : Nat := 14599
+/-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 12,840`). -/
+def pLBC : Nat := 12840
 
 theorem pLBC_eq : pLBC = posL pzBC := rfl
 
 /-- Compact cap tape words `5 + mapRawOff (8 * (capWB i - 5)) / 8`. -/
 def capWBC : Nat → Nat
   | 0 => 194
-  | 1 => 4471
-  | 2 => 4527
-  | _ => 4579
+  | 1 => 2637
+  | 2 => 2693
+  | _ => 2745
 
 /-- Compact chain table entry: maps every message offset through `mapRawOff`. -/
 def tabEntBC (p : Nat) : List Word :=
@@ -367,7 +367,7 @@ theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
         by norm_num [capWB, XB.lvB, pzB],
         by norm_num [capWBC, XB.lvB],
         by norm_num [regs, wBB],
-        by norm_num [wBB, occB, htB, bXB]⟩
+        by norm_num [wBB, occB, lanesB, htB, bXB]⟩
   obtain ⟨hreg, hcwEq, n1, n2, n3, n4⟩ := hnum
   have hcap : ∀ e (he : e < (XB.capB raw i).length), ∀ m < 4,
       (extractorInput c π L).toArray.getD (capWBC i + 4 * e + m) 0 =
@@ -440,9 +440,9 @@ theorem noLoopT_readsIRBC : NoLoopT readsIRBC :=
 
 theorem wf_frontIRBC : WF frontIRBC := ⟨wf_idxIR4 _ _, wf_chainBC, wf_readsIRBC⟩
 
-theorem cost_readsIRBC (t : Nat) : cost readsIRBC t = 2373284003896 + 3 := by
+theorem cost_readsIRBC (t : Nat) : cost readsIRBC t = 2374332579896 + 3 := by
   simp only [readsIRBC, cost, XB.cost_readGB]
-  norm_num [htB, XB.lvB, occB]
+  norm_num [htB, XB.lvB, occB, lanesB]
 
 theorem descOkGBcC : XB.DescOkGB descBcC := by
   have hp : PartOk fillIRBC 4834 := by
@@ -870,7 +870,7 @@ theorem front_semBC {c : Digest} {π raw : Proof} {L : Log}
           _ ≤ occB i * 2 ^ htB i := Nat.mul_le_mul_left _ hp
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
       rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl <;>
-        simp only [wBB, occB, htB] at hpt ⊢ <;> omega
+        simp only [wBB, occB, lanesB, htB] at hpt ⊢ <;> omega
     have hr : regs ≤ wBB i + occB i * p + t := by
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
         simp only [wBB, regs] <;> omega

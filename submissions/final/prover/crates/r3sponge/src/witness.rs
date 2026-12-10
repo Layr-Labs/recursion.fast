@@ -229,9 +229,15 @@ impl SpongeChain {
     pub fn finish(self, stack: &mut [F64]) -> SpongeWitness {
         let lay = self.lay;
         let n = lay.rows();
-        let shape = Shape::new(n, DEPTH);
-        assert_eq!((shape.n_log(), shape.stack_log()), (lay.sp_log, lay.sp_mu()));
-        let block = &mut stack[lay.sp_base..][..1 << lay.sp_mu()];
+        // C1: the placement's depth (12 at P17; shape B's `B_SPONGE_DEPTH`)
+        let shape = Shape::new(n, lay.depth);
+        assert_eq!((shape.n_log(), shape.stack_log(), shape.slots()), (lay.sp_log, lay.sp_mu(), lay.sp_slots()));
+        // C1: only the states' prefix (`25S` lanes): `Witness::generate` zeroes whatever it is given past them, and
+        // shape B's packed placement keeps other blocks (`Y`, `X`, …) in `SP`'s spare sub-slots. At depth 12 the
+        // H6 placement's and P17's spare sub-slots are zero already, so the words are the same.
+        let spare_zero = lay.depth == 12 && !(lay.stack_log == r3core::layout::b::STACK_LOG && fs6::params::B_PACKED);
+        let len = if spare_zero { 1 << lay.sp_mu() } else { shape.slots() * n };
+        let block = &mut stack[lay.sp_base..][..len];
         let keccak = Witness::generate(shape, &self.inputs, block);
         SpongeWitness { rows: self.rows, cont: self.cont, keccak }
     }

@@ -1,7 +1,7 @@
 -- New for H6 (L2, shape B): the three-shape union extractor. The two-shape program `extIRU` (`Lvm6FXUnion`: `P17` at
--- `|π| = pz6`, `P17H` at `pzG`) gets a third parse at `pzB` (shape B's proof length, SPEC-B §0) in place of its empty
--- fallback, with the shape-B branch `decB`. Off `pzB` the output is `extIRU`'s, so every two-shape fact transfers
--- (`EXU3_eq`).
+-- `|π| = pz6`, `P17H` at `pzG`) gets a third parse at `pzB` (shape B's proof length, `piLenOfB P17B`) in place of
+-- its empty fallback, with the shape-B branch `decB`. Off `pzB` the output is `extIRU`'s, so every two-shape fact
+-- transfers (`EXU3_eq`).
 import Lvm6FXUnion
 import Lvm6XBOut
 
@@ -30,8 +30,8 @@ open Lvm6.X
 
 /-! ## The program -/
 
-/-- The `S` proof size of shape B (SPEC-B §0: `|π| = 131,784`). -/
-def pzB : ℕ := 135896
+/-- The `S` proof size of shape B (the raw `piLen` of the depth-6 unpacked sponge, `|π| = 121,120`). -/
+def pzB : ℕ := 121120
 
 /-- The fallback after the `P17H` parse: a parse at `pzB` and the shape-B branch. -/
 def elseB (decB : XIR) : XIR := .seq (parseIR pzB) (.ite rIsSz decB (.blk []))

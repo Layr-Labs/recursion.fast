@@ -9,7 +9,7 @@ import Lvm6XBInd
 /-!
 # The fill block and the front's cells at shape B
 
-* `tailsB`, `opsB` (`= opsDB`), `NDB = 2,962`, `tlB`, `baseB`, `reqsB`, `fillTabB`, **`fillIRB`**, `reqOKB`,
+* `tailsB`, `opsB` (`= opsDB`), `NDB = 1,863`, `tlB`, `baseB`, `reqsB`, `fillTabB`, **`fillIRB`**, `reqOKB`,
   **`fill_okB`** (decided, 230 copies), `cost_fillIRB`, `sizeIR_fillIRB`.
 * `ev_atB`, `n0_eqB`, `req_smpB`, `req_rdB`, `ChFB`, `HiFB`, **`FrontSegB`**, **`RowsDB`**, `frontSeg_ofB`,
   **`fillStB`**, **`fill_frontB`**, **`frontInB`**.
@@ -55,7 +55,7 @@ def baseDB : ℕ → ℕ
   | i + 1 => baseDB i + 7 * rndB i + tlDB i
 
 /-- The opening's first event in the history at `shape B`. -/
-def NDB : ℕ := 2962
+def NDB : ℕ := 1863
 
 /-- `NDB` is the history's events before the opening. -/
 theorem NDB_eq : NDB = (opsOf (levsB P17B) (sched6B P17B)).length - opsB.length := by decide +kernel

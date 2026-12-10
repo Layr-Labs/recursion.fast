@@ -1,5 +1,26 @@
 # half-leaf
 
+> **`c11-nopack-sponge` (2026-12-10).** The final proof's sponge GKR (shape B's 2^14 permutation rows, 4 segments
+> of depth 6 since `c1-sponge-depth6`) now proves its layers **without RMFE packing**: one instance per layer
+> claim over the full 16-variable point, instead of 16 RMFE-packed instances with a degree-46 product message.
+> Each layer drops the `(46, 6)` product group and its 47-coefficient message and gains 4 eq rounds; the input
+> opening has 7 slot rounds instead of 11. Packing amortises a fixed per-claim cost over many instances; at
+> shape B's size the packed product message costs more bytes than the rounds it saves. |π_final| **102,680 B**
+> (`qS` 2,956), down from 106,440 B. Steps 1–15 (P17S, still packed) are byte-identical. The Lean side adds a
+> one-instance layer algebra (`Lvm6KUAlg`, `Lvm6KULayer`) whose claims mean the packed theory's claims at
+> `μ = eq(point[0..4])`, so the head's start, ι, the input slots and the caller's post-condition are reused; the
+> node theorem's statement is unchanged. See `NOTES.md` § `c11-nopack-sponge`.
+
+> **`c1-sponge-depth6` (2026-12-10).** The final proof's sponge GKR (shape B's 2^14 permutation rows) now runs
+> as **4 segments of depth 6** instead of 2 of depth 12: each segment's GKR starts from its own committed state
+> columns, so a sponge layer claim carries 6 rounds of eq/sumcheck instead of 12. The committed width grows from
+> 18 to 23 lanes (the extra state columns; level-0 leaves 184 B), which costs about 0.09 s of commit. |π_final|
+> **106,440 B** (`qS` 2,942), down from 116,752 B (the public baseline) and 115,632 B (pr184's re-ground
+> parameters, which this entry keeps). Steps 1–15 (P17S) are byte-identical. The Lean side generalises the sponge
+> GKR's statements over the segment count (`Lvm6KSegG`, `Lvm6KLayerG`, `Lvm6KHeadG`, `Lvm6KSpongeG`,
+> `Lvm6KFollowG`, `Lvm6VTwKG`, `Lvm6SpShapeB`) and re-places shape B's blocks; the node theorem's statement is
+> unchanged. See `NOTES.md` § `c1-sponge-depth6`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
@@ -198,12 +219,12 @@ with `dpkg -x`; its header gives the fetch and link commands. The `.s` sha256s:
 | file | sha256 |
 |---|---|
 | `dispatch.s` | `a562a40a2e5017597d210f2c77cd511d5bceb7dc86cd5284f731a69bb41d4bd8` |
-| `prover-v2.s` | `4af8b1dcdcb7ca988d04ed165fefd92e07dbf88131d9cb5bada09a9b07c9f74f` |
-| `prover-v4.s` | `6251c71848cc14fdf241eba9e0977eea1c13cdd0a42b4bbd7a48be305469010b` |
-| `prover-v4p.s` | `761702a4aa6677160b81151ce8a7ac1578e4de70dc12acd0e56ca23e3159fe20` |
+| `prover-v2.s` | `a2ac63a55543579435e6191554187b5075cc7adcb8ffdf0486451fd7efbe6780` |
+| `prover-v4.s` | `87af184774d9210b2dcb4c4ca76715ea8ae5d4207d036bbfa59d0784747ace65` |
+| `prover-v4p.s` | `c455c0e3ff99140d4c3e431d7734c48e4f0302523228ea3874af92a9b711b7da` |
 | `qblob.s` | `a66b1e04e59721d65b5729f8f1c2b0f259d446244622ebe90a7cd1228f98a96c` |
 
-(Updated for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
+(Updated for `c11-nopack-sponge`, 2026-12-10, same command and toolchain as `c1-sponge-depth6`: the three tiers change (shape B's sponge packing), `dispatch.s` and `qblob.s` do not; link `b6b061eb…72d833c98cb37`. Before, updated for `c1-sponge-depth6`, 2026-12-10, same command with Ubuntu 24.04's gcc 13.3.0-6ubuntu2~24.04.1 / binutils 2.42 / libc6-dev 2.39 as a user-level sysroot and Rust 1.99.0: the three tiers change (shape B's sponge depth and layout), `dispatch.s` and `qblob.s` do not; link `2030be2f…5b31b0d`. Before, updated for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
 link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of these files is the binary
 `1fced6a5…f9a50d` (H7: regenerated in an Ubuntu 24.04 container with the pinned gcc 13.3 / binutils 2.42, after the same container reproduced the previous tiers and link `837e3a5f…` bit-exactly) [measured-x86]. `prover kat` runs the known-answer tests (its
 schedule line names `FORMAT6 v2.6 (P17)`), and `prover info` prints the tier and `embedded Q e917082a…937c`.
@@ -243,7 +264,7 @@ the kernel and the gate by the host/eval ratio 2.0–2.6.
 | `V` per check, median / max | 85.6 / 207.8 ms on the host: the first check after the warm-up in 24 fresh badge `verify --serve` processes (12 node, 12 leaf, paired in random order; node 82.8, leaf 90.6 ms; load 15–17); ≈ 49 ms at evaluation [estimate]. In the season run: not measured locally (host contention); CI measures it | `v_cap_ms` 64 |
 | badge start-up | not measured locally (host contention); CI measures it (the start-up guard alone: 6.08 s CPU median, 11 processes) | `badge_start_s` 16 s |
 | prover peak RSS | not measured locally (host contention); CI measures it (one node step alone: 2.15 GiB, R2) | 8 GiB |
-| `|π|`, every step | 230,424 B | `pi_cap` 1 MiB (the final output's too) |
+| `|π|`, every step | 230,424 B | `pi_cap` 1 MiB, `final_pi_cap` 512 KiB |
 | certificate `build_s` | ≈ 1,090 s (run `c1`'s fresh build, from its log mtimes; not the harness's `build_s`; load 17–24) | 1,200 s |
 | certificate `kernel_s` | 675.9 s (the comparator run on its own, accepted, load 7.8 → 8.9); ≈ 260–340 s at evaluation [estimate] | 600 s (1,200 s in the local run) |
 | certificate `gate_s` | 150.0–163.9 s (the sandboxed gate on its own on `c1`'s built tree, 2 runs, PASS, load 15.9–16.6); ≈ 58–82 s at evaluation [estimate] | 120 s (240 s in the local run) |

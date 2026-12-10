@@ -167,15 +167,15 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
         let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
         fill_msg(&mut cw[..msg_len]);
         encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "inplace") {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else {
+    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "coset") {
         let mut msg = codeword_buffer(msg_len, msg_len);
         fill_msg(&mut msg);
         let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
         encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
+    } else {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
     }
 }
 
@@ -859,9 +859,9 @@ fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize)
         (rem, 100_000)
     } else {
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            0 => (48_100, 2),
+            1 => (26_900, 4),
+            _ => (11_800, 32),
         };
         (rem.saturating_sub(reserve), max_tries)
     }

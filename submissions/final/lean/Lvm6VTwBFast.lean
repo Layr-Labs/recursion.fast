@@ -1,8 +1,8 @@
 -- New for H6 (shape B, helper L3): the shape-B fast program on the deployed S1/M2 twins (as P17's `FB`, `Lvm6VM2F`):
--- the sumchecks on `fSumcheckB`, the caller and core on `fSpCaller6B`, the link's shift sum on `contShiftHB`, the claims
--- on `pcFB`/`laneSFB`/`cmTabFB`/`eqAboveFB`, the mini-bus claims on `mbClaimsFB`, the ring claims on `ringOfFB`, the
--- opening's levels on `fMidB`, and the public words off arrays (`Cert.pwOfW`, as `inst6F`). Every piece is proved equal
--- to its F-level twin, so `VSBfastB = VSBfast` and `VSBfast_eq` carries over.
+-- the sumchecks on `fSumcheckB`, the 4-segment unpacked caller and core on `fSpCallerUB`, the link's shift sum on
+-- `contShiftHB`, the claims on `pcFB`/`laneSFB`/`cmTabFB`/`eqAboveFB`, the mini-bus claims on `mbClaimsFB`, the ring
+-- claims on `ringOfFB`, the opening's levels on `fMidB`, and the public words off arrays (`Cert.pwOfW`, as `inst6F`).
+-- Every piece is proved equal to its F-level twin, so `VSBfastB = VSBfast` and `VSBfast_eq` carries over.
 import Lvm6VTwBReg
 import Lvm6Cert
 
@@ -50,23 +50,25 @@ theorem cMBFB_eq : cMBFB = cMBF := by
   simp only [cMBFB, cMBF, eqAtFB_eq, cmTabFB_eq, m2B_mul]
 
 def spSBFB (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 2 3, o.2.2.2.s⟩,
-    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3, o.2.2.1.cout) ::
+  (⟨o.2.2.2.pt ++ bitsF 2 2, o.2.2.2.s⟩,
+    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 2, o.2.2.1.cout) ::
       ((List.range 25).map (fun l => pcFB (o.1 ++ bitsF (192 + l) 9, o.2.1.getD l 0)) ++
         [laneSFB (lk.1.drop 14) lk.2.1.1 192 25 9 (lk.2.2.getD 0 0),
-          laneSFB (lk.1.drop 14) lk.2.1.1 128 25 9 (lk.2.2.getD 1 0),
+          laneSFB (lk.1.drop 14) lk.2.1.1 256 25 9 (lk.2.2.getD 1 0),
           cMBFB lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0),
-          laneSFB (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 11) 17 12 (lk.2.2.getD 3 0)]))
+          laneSFB (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 10) 17 12 (lk.2.2.getD 3 0)]))
 
 theorem spSBFB_eq : spSBFB = spSBF := by
   funext o lk
   simp only [spSBFB, spSBF, pcFB_eq, laneSFB_eq, cMBFB_eq]
 
+/-- **`fSpongeBodyB` on the M2 twins**: the unpacked caller `fSpCallerUB gB sbB 14`, the two-half link
+`fLinkHalfBB`, the placement `spSBFB`. -/
 def fSpongeBodyBB : VF PhF :=
-  VF.bind (fSpCaller6B 14) fun o => VF.bind (fLinkHalfBB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBFB o lk)
+  VF.bind (fSpCallerUB gB sbB 14) fun o => VF.bind (fLinkHalfBB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBFB o lk)
 
 theorem fSpongeBodyBB_eq : fSpongeBodyBB = fSpongeBodyB := by
-  simp only [fSpongeBodyBB, fSpongeBodyB, fSpCaller6B_eq, fLinkHalfBB_eq, spSBFB_eq]
+  simp only [fSpongeBodyBB, fSpongeBodyB, fSpCallerUB_eq, fLinkHalfBB_eq, spSBFB_eq]
 
 /-! ## Commitment -/
 
@@ -168,9 +170,9 @@ theorem fRingPhaseBB_eq : fRingPhaseBB = fRingPhaseB := by
   simp only [fRingPhaseBB, fRingPhaseB, claimOfBFB, claimOfBF, ringOfFB_eq]
 
 def fWhirPBB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 18 0 17 5 23 22 8 43 5 22 true
-    (fMidB 18 1 13 4 22 21 5 28 5 19 false
-      (fMidB 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6)))
+  fMidB 19 0 17 5 23 22 8 43 5 22 true
+    (fMidB 19 1 13 4 22 21 5 27 5 22 false
+      (fMidB 19 2 9 4 21 20 3 20 6 21 false (fFinH 10 22 3 20 6 16 2 6)))
     (fun y => f ((padFB y).drop 5 ++ (padFB y).take 5)) v
 
 theorem fWhirPBB_eq : fWhirPBB = fWhirPB := by

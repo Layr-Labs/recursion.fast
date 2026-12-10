@@ -65,12 +65,17 @@ impl Openings {
 /// it speaks of, scaled by the segment. `first` is the state segment 0 claims, and only the first
 /// `count` segments' states are committed.
 pub fn slot_weights(shape: Shape, claim: &Claim, first: usize, count: usize) -> Vec<F128> {
-    let segments = eq_table(&claim.point[shape.pack_vars()..]);
+    slot_weights_at(shape, &claim.point[shape.pack_vars()..], &claim.weights, first, count)
+}
+
+/// [`slot_weights`] of a claim at the segment point `segment` with position weights `weights`.
+fn slot_weights_at(shape: Shape, segment: &[F128], weights: &[F128], first: usize, count: usize) -> Vec<F128> {
+    let segments = eq_table(segment);
     let mut out = vec![F128::ZERO; 64 << shape.slot_log()];
     for segment in 0..count {
         let base = 64 * STATE_LANES * (first + segment);
         for j in 0..BITS {
-            out[base + j] = segments[segment] * claim.weights[j];
+            out[base + j] = segments[segment] * weights[j];
         }
     }
     out
@@ -329,6 +334,40 @@ pub fn open_inputs(ps: &mut ProverState, witness: &Witness, committed: &[F64], c
     ps.add_scalars(&slices);
     Opening {
         point: [&low, pack, &slot].concat(),
+        slices,
+    }
+}
+
+/// C11: open an unpacked claim (`crate::unpacked`) on the inputs. Its point holds every instance variable, so only the
+/// slot is left: the committed block's slices at the instance point (the packs' sixteen instances folded by `eq` of the
+/// low four), then the slot rounds.
+pub(crate) fn open_inputs_unpacked(
+    ps: &mut ProverState,
+    witness: &Witness,
+    committed: &[F64],
+    claim: &crate::unpacked::UClaim,
+) -> Opening {
+    let shape = witness.shape;
+    let instance = &claim.point[..shape.n_log()];
+    let folded = fold_packs(witness, &instance[4..]);
+    let weights = slot_weights_at(shape, &claim.point[shape.n_log()..], &claim.weights, 0, shape.segments());
+    let low_eq = eq_table(&instance[..4]);
+    let mut at_instance = vec![F128::ZERO; 64 << shape.slot_log()];
+    for (slot, out) in at_instance.as_chunks_mut::<64>().0.iter_mut().enumerate() {
+        for i in 0..16 {
+            for z in 0..64 {
+                out[z] += low_eq[i] * folded[(i + 16 * slot) * 64 + z];
+            }
+        }
+    }
+    for (slot, slices) in spare_slices(shape, committed, instance).into_iter().enumerate() {
+        at_instance[(shape.slots() + slot) * 64..][..64].copy_from_slice(&slices);
+    }
+    let mut value = claim.value;
+    let (slices, _, slot) = prove_rounds(ps, at_instance, weights, 64, F128::ONE, &mut value);
+    ps.add_scalars(&slices);
+    Opening {
+        point: [instance, &slot].concat(),
         slices,
     }
 }

@@ -17,27 +17,31 @@ open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
 /-! ## Compact layout constants for `P17B` (`lv = [0, 1, 0, 0]`) -/
 
 /-- Exact concatenated byte length of the 5 non-opening segments of `P17B`. -/
-def frontBytes : Nat := 38280
+def frontBytes : Nat := 23608
 
 /-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
-def payloadBytes : Nat := 78472
+def payloadBytes : Nat := 79072
 
 /-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
 def pzBC : Nat := frontBytes + payloadBytes
 
 /-- The 5 non-opening segments `(rawStart, rawStop, frontDest)` of `P17B`. -/
 def regions : List (Nat × Nat × Nat) :=
-  [(0, 35824, 0),
-   (73664, 74080, 35824),
-   (100064, 100480, 36240),
-   (119040, 120424, 36656),
-   (135656, 135896, 38040)]
+  [(0, 21152, 0),
+   (60712, 61128, 21152),
+   (86184, 86600, 21568),
+   (105160, 106544, 21984),
+   (120880, 121120, 23368)]
 
 /-- The 4 opening frames `(rawStart, rawBytes)` of `P17B`. -/
 def frames : Array (Nat × Nat) :=
-  #[(35824, 37840), (74080, 25984), (100480, 18560), (120424, 15232)]
+  #[(21152, 39560), (61128, 25056), (86600, 18560), (106544, 14336)]
 
-def frameSizes : List Nat := [37840, 25984, 18560, 15232]
+/-- The byte sizes of the 4 opening frames of `P17B`, in order: the second projection of `frames`
+(checked by the `example` below). -/
+def frameSizes : List Nat := [39560, 25056, 18560, 14336]
+
+example : frameSizes = frames.toList.map Prod.snd := rfl
 
 /-- Read `[off, off + size)` of the virtual raw proof from `front`. -/
 def readField (front : ByteArray) (off size : Nat) : Option ByteArray :=
@@ -66,11 +70,11 @@ def encodeOpenings (ps : List Prefix) : ByteArray :=
 
 /-- Weave `front` and the 4 reconstructed opening blobs into the canonical `pzB`-byte `raw` proof. -/
 def weave (front : ByteArray) (op : Array ByteArray) : ByteArray :=
-  front.extract 0 35824 ++ op.getD 0 ByteArray.empty ++
-  front.extract 35824 36240 ++ op.getD 1 ByteArray.empty ++
-  front.extract 36240 36656 ++ op.getD 2 ByteArray.empty ++
-  front.extract 36656 38040 ++ op.getD 3 ByteArray.empty ++
-  front.extract 38040 38280
+  front.extract 0 21152 ++ op.getD 0 ByteArray.empty ++
+  front.extract 21152 21568 ++ op.getD 1 ByteArray.empty ++
+  front.extract 21568 21984 ++ op.getD 2 ByteArray.empty ++
+  front.extract 21984 23368 ++ op.getD 3 ByteArray.empty ++
+  front.extract 23368 23608
 
 /-! ## Compact driver -/
 
@@ -463,24 +467,24 @@ theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
       interval_cases i <;> rfl
     rw [hf'] at hi'
     simpa using hi'
-  set f0 := front.extract 0 35824
-  set f1 := front.extract 35824 36240
-  set f2 := front.extract 36240 36656
-  set f3 := front.extract 36656 38040
-  set f4 := front.extract 38040 38280
+  set f0 := front.extract 0 21152
+  set f1 := front.extract 21152 21568
+  set f2 := front.extract 21568 21984
+  set f3 := front.extract 21984 23368
+  set f4 := front.extract 23368 23608
   set o0 := ops.getD 0 ByteArray.empty
   set o1 := ops.getD 1 ByteArray.empty
   set o2 := ops.getD 2 ByteArray.empty
   set o3 := ops.getD 3 ByteArray.empty
-  have sf0 : f0.size = 35824 := by simp [f0, ByteArray.size_extract, hf, frontBytes]
+  have sf0 : f0.size = 21152 := by simp [f0, ByteArray.size_extract, hf, frontBytes]
   have sf1 : f1.size = 416 := by simp [f1, ByteArray.size_extract, hf, frontBytes]
   have sf2 : f2.size = 416 := by simp [f2, ByteArray.size_extract, hf, frontBytes]
   have sf3 : f3.size = 1384 := by simp [f3, ByteArray.size_extract, hf, frontBytes]
   have sf4 : f4.size = 240 := by simp [f4, ByteArray.size_extract, hf, frontBytes]
-  have so0 : o0.size = 37840 := hsz 0 (by decide)
-  have so1 : o1.size = 25984 := hsz 1 (by decide)
+  have so0 : o0.size = 39560 := hsz 0 (by decide)
+  have so1 : o1.size = 25056 := hsz 1 (by decide)
   have so2 : o2.size = 18560 := hsz 2 (by decide)
-  have so3 : o3.size = 15232 := hsz 3 (by decide)
+  have so3 : o3.size = 14336 := hsz 3 (by decide)
   have hw : weave front ops = f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3 ++ f4 := rfl
   have hwsz : (weave front ops).size = XB.pzB := by
     rw [hw]
@@ -494,30 +498,30 @@ theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
     rcases hr with rfl | rfl | rfl | rfl | rfl
     · have ha : weave front ops = f0 ++ (o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      conv_lhs => rw [ha, show (35824 : Nat) = f0.size from sf0.symm, ByteArray.extract_prefix]
+      conv_lhs => rw [ha, show (21152 : Nat) = f0.size from sf0.symm, ByteArray.extract_prefix]
       rfl
     · have ha : weave front ops = (f0 ++ o0) ++ f1 ++ (o1 ++ f2 ++ o2 ++ f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      have hp : (f0 ++ o0).size = 73664 := by simp only [ByteArray.size_append, sf0, so0]
-      have hm : (f0 ++ o0).size + f1.size = 74080 := by omega
+      have hp : (f0 ++ o0).size = 60712 := by simp only [ByteArray.size_append, sf0, so0]
+      have hm : (f0 ++ o0).size + f1.size = 61128 := by omega
       conv_lhs => rw [ha, ← hp, ← hm, ByteArray.extract_mid]
       rfl
     · have ha : weave front ops = (f0 ++ o0 ++ f1 ++ o1) ++ f2 ++ (o2 ++ f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      have hp : (f0 ++ o0 ++ f1 ++ o1).size = 100064 := by simp only [ByteArray.size_append, sf0, so0, sf1, so1]
-      have hm : (f0 ++ o0 ++ f1 ++ o1).size + f2.size = 100480 := by omega
+      have hp : (f0 ++ o0 ++ f1 ++ o1).size = 86184 := by simp only [ByteArray.size_append, sf0, so0, sf1, so1]
+      have hm : (f0 ++ o0 ++ f1 ++ o1).size + f2.size = 86600 := by omega
       conv_lhs => rw [ha, ← hp, ← hm, ByteArray.extract_mid]
       rfl
     · have ha : weave front ops = (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2) ++ f3 ++ (o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2).size = 119040 := by
+      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2).size = 105160 := by
         simp only [ByteArray.size_append, sf0, so0, sf1, so1, sf2, so2]
-      have hm : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2).size + f3.size = 120424 := by omega
+      have hm : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2).size + f3.size = 106544 := by omega
       conv_lhs => rw [ha, ← hp, ← hm, ByteArray.extract_mid]
       rfl
-    · have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3).size = 135656 := by
+    · have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3).size = 120880 := by
         simp only [ByteArray.size_append, sf0, so0, sf1, so1, sf2, so2, sf3, so3]
-      have hm : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3).size + f4.size = 135896 := by omega
+      have hm : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3).size + f4.size = 121120 := by omega
       conv_lhs => rw [hw, ← hp, ← hm, ByteArray.extract_suffix]
       rfl
   · rw [hget i hi]
@@ -525,23 +529,23 @@ theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
     · simp [frames] at hf'; subst hf'
       have ha : weave front ops = f0 ++ o0 ++ (f1 ++ o1 ++ f2 ++ o2 ++ f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      rw [ha, show (35824 : Nat) = f0.size from sf0.symm, show (37840 : Nat) = o0.size from so0.symm,
+      rw [ha, show (21152 : Nat) = f0.size from sf0.symm, show (39560 : Nat) = o0.size from so0.symm,
           ByteArray.extract_mid]
     · simp [frames] at hf'; subst hf'
       have ha : weave front ops = (f0 ++ o0 ++ f1) ++ o1 ++ (f2 ++ o2 ++ f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      have hp : (f0 ++ o0 ++ f1).size = 74080 := by simp only [ByteArray.size_append, sf0, so0, sf1]
-      rw [ha, ← hp, show (25984 : Nat) = o1.size from so1.symm, ByteArray.extract_mid]
+      have hp : (f0 ++ o0 ++ f1).size = 61128 := by simp only [ByteArray.size_append, sf0, so0, sf1]
+      rw [ha, ← hp, show (25056 : Nat) = o1.size from so1.symm, ByteArray.extract_mid]
     · simp [frames] at hf'; subst hf'
       have ha : weave front ops = (f0 ++ o0 ++ f1 ++ o1 ++ f2) ++ o2 ++ (f3 ++ o3 ++ f4) := by
         rw [hw]; simp only [ByteArray.append_assoc']
-      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2).size = 100480 := by
+      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2).size = 86600 := by
         simp only [ByteArray.size_append, sf0, so0, sf1, so1, sf2]
       rw [ha, ← hp, show (18560 : Nat) = o2.size from so2.symm, ByteArray.extract_mid]
     · simp [frames] at hf'; subst hf'
-      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3).size = 120424 := by
+      have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3).size = 106544 := by
         simp only [ByteArray.size_append, sf0, so0, sf1, so1, sf2, so2, sf3]
-      rw [hw, ← hp, show (15232 : Nat) = o3.size from so3.symm, ByteArray.extract_mid]
+      rw [hw, ← hp, show (14336 : Nat) = o3.size from so3.symm, ByteArray.extract_mid]
 
 theorem readField_eq_raw {front raw : ByteArray} (hM : FrontMatches front raw) {off size : Nat} {bs : ByteArray}
     (hr : readField front off size = some bs) :
@@ -1038,12 +1042,12 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
           · cases hrun
       obtain ⟨hFM, -, -, hdrive⟩ := sim_walk L front (toVB P17B).levs (toVB P17B).sched _ _ hfin
         _ raw opsAll acc hwalk
-      have hreg0 : raw.extract 0 35824 = front.extract 0 35824 :=
-        hFM.2.2 (0, 35824, 0) (by simp [regions])
+      have hreg0 : raw.extract 0 21152 = front.extract 0 21152 :=
+        hFM.2.2 (0, 21152, 0) List.mem_cons_self
       have hhl : V.hdrLen (toVB P17B) = 824 := rfl
       have hhdrRaw : raw.extract 0 (V.hdrLen (toVB P17B)) = front.extract 0 (V.hdrLen (toVB P17B)) := by
-        have h1 := ByteArray.extract_extract raw 0 0 35824 824 (by decide) (by rw [hFM.2.1]; decide)
-        have h2 := ByteArray.extract_extract front 0 0 35824 824 (by decide) (by rw [hFM.1]; decide)
+        have h1 := ByteArray.extract_extract raw 0 0 21152 824 (by decide) (by rw [hFM.2.1]; decide)
+        have h2 := ByteArray.extract_extract front 0 0 21152 824 (by decide) (by rw [hFM.1]; decide)
         simp only [Nat.add_zero, Nat.zero_add] at h1 h2
         rw [hhl, ← h1, hreg0, h2]
       have hhdrPi : front.extract 0 (V.hdrLen (toVB P17B)) = π.extract 0 (V.hdrLen (toVB P17B)) := by
@@ -1056,8 +1060,8 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
           rw [hrawPi824]
         simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
           List.drop_zero, ByteArray.get!] at h1 ⊢
-        have hrSz : raw.data.size = 135896 := hFM.2.1
-        have hpSz : π.data.size = 116752 := hszπ
+        have hrSz : raw.data.size = 121120 := hFM.2.1
+        have hpSz : π.data.size = 102680 := hszπ
         rw [getElem!_pos _ k (by simp [hrSz]; omega),
             getElem!_pos _ k (by simp [hpSz]; omega)] at h1
         rw [getElem!_pos raw.data k (by omega), getElem!_pos π.data k (by omega)]
@@ -1088,7 +1092,7 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         have h0 := List.all_eq_true.mp hokRaw.1.1.1.1.1 0 (by decide)
         simp only [beq_iff_eq] at h0
         have hg0 : (raw.extract 0 824).get! 0 = raw.data.getD 0 0 := by
-          have hszR : raw.data.size = 135896 := hFM.2.1
+          have hszR : raw.data.size = 121120 := hFM.2.1
           show (raw.extract 0 824).data[0]! = raw.data.getD 0 0
           rw [ByteArray.data_extract, getElem!_pos _ 0 (by simp [hszR]), Array.getElem_extract,
               Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by omega)]

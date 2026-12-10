@@ -970,3 +970,44 @@ Measured with the final static binaries (`build-asm.sh --shape p17`, link `f5cdf
 link `3c79b4ee…`, 10 interleaved full6 `node` pairs (medians): leaf 0.4710 → 0.4685 s, P17S node 0.5545 → 0.5495 s,
 node §6.2 tree 0.2535 → 0.2510 s. Checked: full6 `node,pureb` leaf `63c1b602…`, second leaf `8a2ed3ca…`, shape-B node
 `436bd450…` on tiers v4 and v4p (`LVM_CPU`); full6 `node` P17S node `109b8d02…`; `prover kat` ok on v4 and v4p.
+
+## `c1-sponge-depth6` (2026-12-10, after pr184's `fca3a66`): shape B's sponge GKR in 4 segments of depth 6
+
+Proofs change at step 16 only (shape B); P17S proofs are byte-identical. lvm6 files only, no vendored `src/` edit:
+
+- `fs6/src/params.rs`: `B_SPONGE_DEPTH` (default 6; 12 is H6's two segments) and `B_LAYOUT` (default 2, the Lean
+  plan's placement, at depth 6), both overridable at build time (`LVM6_B_DEPTH`, `LVM6_B_LAYOUT`) for development;
+  shape B's lane count, `qs` and `pi_len` derived from them (`reduction_core_counts`). The short-nonce variant
+  (`B_SHORT_NONCES`, build variable `LVM6_B_SHORT`) is off.
+- `fs6/src/schedule.rs`: the sponge core's schedule at depth `d` (`reduction_core_d`), and the short front's
+  encoder (`shorten_b`, `expand_b`, unused while `B_SHORT_NONCES` is off); `fs6/src/kat.rs`: the KAT checks the core's
+  counts against the schedule at depths 3, 4, 6, 8 and 12, and `shape_b_spec` prints every shape-B literal the Lean
+  side mirrors.
+- `r3core/src/layout.rs`: `layout::b` / `BPlace`, the placement of `SP` (4 segments at 2^22, 7 sp-slot bits), `Y`,
+  `X` and the counts (slot 8), `com` and the `STREAM`s, 23 committed lanes.
+- `r3sponge/src/witness.rs`: the witness takes the placement's depth (`Shape::new(n, lay.depth)`) and generates only
+  the states' `25S`-lane prefix, so blocks placed in `SP`'s spare sub-slots are not zeroed.
+- `prover/src/prove_b.rs`: the compact-length assert names `PB_COMPACT_LEN` (106,440 at depth 6) and `qS` 2,942; the
+  short-front branch, off.
+- `tools/refv/` (development verifier, not shipped): verifies CompactB proofs at any depth (`sponge.rs`, `whir.rs`,
+  `merkle.rs`, `chain.rs`, `shape.rs`, `vs.rs`, `full.rs`).
+
+Checked: `prover kat` ok; full6 `node,pureb` leaf `4aae2f31…`, leaf2 `3862a51e…`, shape-B node `f55908d3…` (CompactB
+106,440 B), accepted by `refv-full`. Tiers rebuilt with the runner's toolchain, link `2030be2f…5b31b0d`.
+
+## `c11-nopack-sponge` (2026-12-10, after `c1-sponge-depth6`): shape B's sponge GKR without RMFE packing
+
+Proofs change at step 16 only (shape B); P17S proofs are byte-identical. lvm6 files only:
+
+- `fs6/src/params.rs`: `B_SPONGE_PACK` (default 1; 16 is the packed layers, build variable `LVM6_B_PACK`) and
+  `B_PACK_BITS`; `reduction_core_counts_p` and `rmfe_product_coeffs`; `SPONGE_CORE_B`, `qs`, `pi_len` derived.
+- `fs6/src/schedule.rs`: `reduction_core_dp` (the core at pack bits p: the `E(47), G(6)` product group only for
+  p > 0; κ−p+seg eq rounds; p+top+slot input rounds); `fs6/src/kat.rs` checks both packings at depths 3–12.
+- `keccak_gkr/src/unpacked.rs` (new): the one-instance layer prover; `open.rs`: `open_inputs_unpacked`;
+  `lib.rs`: `prove_packed(.., packed)`.
+- `r3core/src/layout.rs`, `r3sponge/src/prove.rs`: `SpLay.pack_bits` (4 for SP17, `B_PACK_BITS` for shape B).
+- `prover/src/kat.rs`: prints depth, pack, core, qS, raw and CompactB |π|; `prove_b.rs`: assert message.
+- `tools/refv/` (development verifier, not shipped): `verify_layer_unpacked`.
+
+Checked: `prover kat` ok; full6 `node,pureb` leaf `4aae2f31…`, leaf2 `3862a51e…`, shape-B node `387dc1c4…`
+(CompactB 102,680 B), accepted by `refv-full`. Tiers rebuilt with the runner's toolchain, link `b6b061eb…72d833c98cb37`.

@@ -21,7 +21,7 @@ open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open LeanVM.Parameters (E2 e2OfE)
 
 /-- The static facts of B's chain, as one proposition. -/
-abbrev ChainOKB : Prop := msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32
+abbrev ChainOKB : Prop := msgsB.all msgOkB = true ∧ nChB = 554 ∧ pzB < 2 ^ 32
 
 theorem tabEntB_length (p : ℕ) : (tabEntB p).length = 4 := by unfold tabEntB; split <;> rfl
 
@@ -206,7 +206,7 @@ theorem read_stepB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   have hnum : 8 * (capWB i - 5) + 32 * 2 ^ lvB i ≤ pzB ∧ capWB i + 4 * 2 ^ lvB i < 2 ^ 62 ∧ regs ≤ wBB i ∧
       wBB i + occB i * 2 ^ htB i ≤ bXB := by
     rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
-      simp only [capWB, lvB, htB, occB, wBB, bXB, pzB, regs] <;> norm_num
+      simp only [capWB, lvB, htB, occB, lanesB, wBB, bXB, pzB, regs] <;> norm_num
   obtain ⟨n1, n2, n3, n4⟩ := hnum
   have hcap : ∀ e (he : e < (capB π i).length), ∀ m < 4,
       (extractorInput c π L).toArray.getD (capWB i + 4 * e + m) 0 = (packBytes (capB π i)[e].toList).getD m 0 := by
@@ -299,7 +299,7 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
           _ ≤ occB i * 2 ^ htB i := Nat.mul_le_mul_left _ hp
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
       rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl <;>
-        simp only [wBB, occB, htB] at hpt ⊢ <;> omega
+        simp only [wBB, occB, lanesB, htB] at hpt ⊢ <;> omega
     have hr : regs ≤ wBB i + occB i * p + t := by
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
         simp only [wBB, regs] <;> omega

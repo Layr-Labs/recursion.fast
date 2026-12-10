@@ -134,9 +134,16 @@ impl FullStubs {
 
 /// `acc vk c p` with every part walked; for `parts = all`, also FORMAT6's 53 claims and `qS = 4,349` queries.
 pub fn verify_full_file(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: Option<&[u8; 32]>, parts: &str) -> Res<Report> {
-    let s = from_file(file).ok_or(Reject::File)?;
+    let mut s = from_file(file).ok_or(Reject::File)?;
     // P17F: `V` dispatches on `HDR`'s magic (version 2: the final step's shape)
     let sh = &crate::shape::for_pi(sh, &s.pi);
+    // C2: a shape-B proof of the short front's length is expanded to the canonical CompactB bytes first
+    if sh.compact_front.is_some() {
+        let pb = fs6::params::PB;
+        if s.pi.len() + fs6::schedule::short_front_saving_b(&pb) == fs6::params::PB_COMPACT_LEN {
+            s.pi = fs6::schedule::expand_b(&pb, &s.pi).ok_or(Reject::File)?;
+        }
+    }
     for (i, (q, _)) in s.tr.iter().enumerate() {
         require(q.len() <= QUERY_CAP, Reject::QueryCap(i))?;
     }

@@ -114,6 +114,28 @@ fn fs6_kats() -> u32 {
             &mut fails,
         );
     }
+    // C11: shape B's literals against its schedule at this build's sponge depth and pack factor
+    if sh.log_blocks == 17 {
+        let pb = &fs6::params::PB;
+        let all: Vec<_> = fs6::schedule::fixed_parts_b(pb).into_iter().flat_map(|(_, v)| v).collect();
+        let (a, _) = fs6::schedule::tally_from(pb, &all, 0, false).unwrap();
+        let core = fs6::params::reduction_core_counts_p(14, false, fs6::params::B_SPONGE_DEPTH, fs6::params::B_PACK_BITS);
+        check(
+            (2 + a.queries, pb.hdr_len() + a.body) == (pb.qs, pb.pi_len)
+                && fs6::schedule::fs_len_ok_for(pb, &a)
+                && fs6::params::PB_COMPACT_LEN == fs6::params::PB_COMPACT_FRONT + fs6::params::PB_COMPACT_PAYLOAD,
+            &format!(
+                "shape B (depth {}, pack {}): sponge core {} B, qS {}, raw |π| {}, CompactB |π| {}, fsLenOK",
+                fs6::params::B_SPONGE_DEPTH,
+                fs6::params::B_SPONGE_PACK,
+                core.0,
+                pb.qs,
+                pb.pi_len,
+                fs6::params::PB_COMPACT_LEN
+            ),
+            &mut fails,
+        );
+    }
     let k: [u8; 32] = std::array::from_fn(|i| (i as u8).wrapping_mul(7).wrapping_add(1));
     let o = fs6::oracle::Local::keyed(&k);
     let want = [

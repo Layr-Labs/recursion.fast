@@ -293,6 +293,12 @@ pub struct SpLay {
     /// `X`'s first word and its lane stride `2^x_log` (`X(i, l)` at `x_base + 2^x_log·l + i`).
     pub x_base: usize,
     pub x_log: usize,
+    /// C1: the Keccak GKR's depth (12 at P17; shape B's `fs6::params::B_SPONGE_DEPTH`): `SP` holds `25·24/depth`
+    /// committed lanes a row, in `2^slot_log` sub-slots of `2^sp_log` words.
+    pub depth: usize,
+    /// C11: `log₂` of the instances to an RMFE pack in the Keccak GKR's layers: 4 at P17 (the `(16, 24)` RMFE); shape
+    /// B's `fs6::params::B_PACK_BITS` (0: unpacked layers).
+    pub pack_bits: usize,
 }
 
 /// One half's rows: `2^13` (the P17 child's batch).
@@ -302,8 +308,16 @@ impl SpLay {
     pub const fn rows(&self) -> usize {
         1 << self.sp_log
     }
+    /// C1: `log₂` of `SP`'s sub-slots (`⌈log₂ 25S⌉`, 6 at depth 12).
+    pub const fn slot_log(&self) -> usize {
+        fs6::params::core_dims(self.depth).2
+    }
+    /// C1: `SP`'s committed lanes (`25S`).
+    pub const fn sp_slots(&self) -> usize {
+        25 * fs6::params::core_dims(self.depth).0
+    }
     pub const fn sp_mu(&self) -> usize {
-        self.sp_log + 6
+        self.sp_log + self.slot_log()
     }
     pub const fn sp_off(&self) -> usize {
         self.sp_base >> self.sp_mu()
@@ -343,31 +357,92 @@ pub const SP17: SpLay = SpLay {
     streams: [idx(SLOT_STREAM, 0), idx(SLOT_STREAM, 0)],
     x_base: PLACE.x_base,
     x_log: XL,
+    depth: 12,
+    pack_bits: 4,
 };
 // the generic forms are the constants' at P17 (and P18)
 const _: () = assert!(SP17.sp_mu() == SP_MU && SP17.sp_off() == SP_OFF && SP17.rows() == SP_ROWS);
 const _: () = assert!(SP17.sp_idx(5, 7) == sp_idx(5, 7) && SP17.y_idx(9, 3) == y_idx(9, 3) && SP17.y_off(4) == y_off(4));
 const _: () = assert!(SP17.msg_idx(100, 3) == m_idx(100, 3) && SP17.msg_idx(SPLIT + 7, 2) == x_idx(7, 2));
 
-/// Shape B's stack (`h6-work/SPEC-B.md` §3.1): `M = 23`, slots of `2^18`, 18 committed lanes.
+/// Shape B's stack (`h6-work/SPEC-B.md` §3.1): `M = 23`, slots of `2^18`. C1: three placements ([`BPlace`]): H6's
+/// ([`b::H6`], 18 lanes, only at sponge depth 12), the packed one of `proto/b-shallow` ([`b::packed`]) and the Lean
+/// plan's at depth 6 ([`b::LEAN6`]), chosen by `fs6::params::B_LAYOUT`.
 pub mod b {
     use super::{SpLay, MSG_LANES, XL};
     pub const STACK_LOG: usize = 23;
     pub const ROW_LOG: usize = 18;
-    pub const LANES: usize = 18;
     pub const fn at(slot: usize, r: usize) -> usize {
         r + (slot << ROW_LOG)
     }
+
+    /// C1: where shape B's blocks sit (stack words).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct BPlace {
+        /// Committed lanes.
+        pub lanes: usize,
+        /// `com` of copy `c` (`2^20` words each, `2^20`-aligned).
+        pub com: [usize; 2],
+        /// `SP` (a `2^(14 + slot_log)`-aligned block) and `Y` (25 lanes of `2^14` words, `2^14`-aligned).
+        pub sp: usize,
+        pub y: usize,
+        /// `STREAM` of copy `c` (one slot each, slot-aligned: `C_rec`'s window).
+        pub stream: [usize; 2],
+        /// `X` (`17·2^11` words, `2^16`-aligned), then the copies' mini-bus counts at `x + 2^16 + 8192c`.
+        pub x: usize,
+    }
+
+    /// H6's placement (SPEC-B §3.1): `com` 0–7, `SP` 8–11, `Y` 12–13, `STREAM`s 14, 15, `X` and the counts 16, a zero
+    /// lane 17 (17 lanes would make a 136-byte leaf, a chain query's length).
+    pub const H6: BPlace = BPlace { lanes: 18, com: [0, 1 << 20], sp: at(8, 0), y: 3 << 20, stream: [at(14, 0), at(15, 0)], x: at(16, 0) };
+
+    /// C1's packed placement at sponge depth `depth` (`S = 24/depth` segments), in sub-slots of `2^14` words (16 a
+    /// slot): `SP` at word 0 (`25S` sub-slots used of `2^slot_log`), `Y` right after its lanes (sub-slot `25S`), then
+    /// `X` (8-sub-slot aligned), the `STREAM`s and `com` where they fit, aligned (the GKR's openings are of the whole
+    /// `SP` block, its spare sub-slots folded in: `keccak_gkr::open`'s `spare_slices`).
+    pub const fn packed(depth: usize) -> BPlace {
+        const fn sub(k: usize) -> usize {
+            k << 14
+        }
+        match depth {
+            // SP 0–49, Y 50–74, X 80 (slot 5), STREAMs 6, 7, com 8–15: 16 lanes, 18 committed (128 and 136 B are chain lengths)
+            12 => BPlace { lanes: 18, com: [2 << 20, 3 << 20], sp: 0, y: sub(50), stream: [at(6, 0), at(7, 0)], x: at(5, 0) },
+            // SP 0–74, Y 75–99, X 104 (slot 6.5), STREAM 7, com 8–15, STREAM 16, zero lane 17: 18 lanes
+            8 => BPlace { lanes: 18, com: [2 << 20, 3 << 20], sp: 0, y: sub(75), stream: [at(7, 0), at(16, 0)], x: sub(104) },
+            // SP 0–99, Y 100–124, com 8–15, X 16, STREAMs 17, 18: 19 lanes
+            6 => BPlace { lanes: 19, com: [2 << 20, 3 << 20], sp: 0, y: sub(100), stream: [at(17, 0), at(18, 0)], x: at(16, 0) },
+            // SP 0–149, Y 150–174, X 176 (slot 11), com 12–19, STREAMs 20, 21: 22 lanes, 23 committed (176 B is a chain length)
+            4 => BPlace { lanes: 23, com: [3 << 20, 4 << 20], sp: 0, y: sub(150), stream: [at(20, 0), at(21, 0)], x: at(11, 0) },
+            // SP 0–199, Y 200–224, X 232 (slot 14.5), STREAM 15, com 16–23, STREAM 24: 25 lanes, 26 committed (200 B is a chain length)
+            3 => BPlace { lanes: 26, com: [4 << 20, 5 << 20], sp: 0, y: sub(200), stream: [at(15, 0), at(24, 0)], x: sub(232) },
+            _ => panic!("shape B's sponge depth: one of 3, 4, 6, 8, 12"),
+        }
+    }
+
+    /// The Lean plan's placement at depth 6 (`b-shallow-lean-plan.md` §3.2, `S = 4`): H6's `com` 0–7, `Y` 12–13 and
+    /// `STREAM`s 14, 15 unchanged; `SP` the `2^21`-word block at `2^22` (slots 16–23, sub-slots 0–99 used, so slots
+    /// 16–22.25); `X` and the counts at slot 8 (counts at `2^21 + 2^16 + 8192c`); 23 lanes (a 184-byte leaf).
+    pub const LEAN6: BPlace = BPlace { lanes: 23, com: [0, 1 << 20], sp: 1 << 22, y: 3 << 20, stream: [at(14, 0), at(15, 0)], x: at(8, 0) };
+
+    /// This build's placement (`fs6::params::B_LAYOUT`).
+    pub const PLACE: BPlace = match fs6::params::B_LAYOUT {
+        0 => H6,
+        2 => LEAN6,
+        _ => packed(fs6::params::B_SPONGE_DEPTH),
+    };
+    pub const LANES: usize = PLACE.lanes;
+    const _: () = assert!(LANES == fs6::params::B_LANES && LANES <= 32);
+
     /// `com` of copy `c` (2^20 words).
     pub const fn com_base(c: usize) -> usize {
-        c << 20
+        PLACE.com[c]
     }
-    pub const SP_BASE: usize = at(8, 0);
-    pub const Y_BASE: usize = 3 << 20;
+    pub const SP_BASE: usize = PLACE.sp;
+    pub const Y_BASE: usize = PLACE.y;
     pub const fn stream_base(c: usize) -> usize {
-        at(14 + c, 0)
+        PLACE.stream[c]
     }
-    pub const X_BASE: usize = at(16, 0);
+    pub const X_BASE: usize = PLACE.x;
     pub const X_LOG: usize = XL + 1;
     /// The mini-bus counts of copy `c` (each `< 8192` words from its base).
     pub const fn counts_base(c: usize) -> usize {
@@ -382,12 +457,77 @@ pub mod b {
         streams: [stream_base(0), stream_base(1)],
         x_base: X_BASE,
         x_log: X_LOG,
+        depth: fs6::params::B_SPONGE_DEPTH,
+        pack_bits: fs6::params::B_PACK_BITS,
     };
-    // SPEC-B §3.1's literals
-    const _: () = assert!(SP.sp_off() == 2 && SP.sp_mu() == 20 && SP.y_off(0) == 192);
-    const _: () = assert!(SP.y_idx((1 << 14) - 1, 24) < at(14, 0) && SP.y_idx(0, 0) == at(12, 0));
-    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < counts_base(0) && counts_base(1) + 8192 <= at(17, 0));
-    const _: () = assert!(stream_base(1) == 15 << 18 && com_base(1) + (1 << 20) == SP_BASE);
+    // SPEC-B §3.1's literals (H6)
+    const _: () = assert!(
+        fs6::params::B_LAYOUT != 0
+            || (SP.sp_off() == 2 && SP.sp_mu() == 20 && SP.y_off(0) == 192 && SP.y_idx(0, 0) == at(12, 0)
+                && SP.y_idx((1 << 14) - 1, 24) < at(14, 0) && stream_base(1) == 15 << 18 && com_base(1) + (1 << 20) == SP_BASE)
+    );
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < counts_base(0));
+
+    /// The placement's blocks as stack-word ranges, `(lo, hi, name)`: `SP`'s used lanes, `Y`, `X` and the counts, the
+    /// `STREAM`s, the `com`s.
+    pub const fn blocks(p: &BPlace, depth: usize) -> [(usize, usize); 8] {
+        let sp_used = 25 * fs6::params::core_dims(depth).0;
+        [
+            (p.sp, p.sp + (sp_used << 14)),
+            (p.y, p.y + (25 << 14)),
+            (p.x, p.x + (MSG_LANES << X_LOG)),
+            (p.x + (1 << 16), p.x + (1 << 16) + 2 * 8192),
+            (p.stream[0], p.stream[0] + (1 << ROW_LOG)),
+            (p.stream[1], p.stream[1] + (1 << ROW_LOG)),
+            (p.com[0], p.com[0] + (1 << 20)),
+            (p.com[1], p.com[1] + (1 << 20)),
+        ]
+    }
+
+    /// The static checks of a placement: alignments, the blocks pairwise disjoint and inside the committed lanes,
+    /// and `SP` a whole aligned block of the stack.
+    pub const fn check(p: &BPlace, depth: usize) -> bool {
+        let slot_log = fs6::params::core_dims(depth).2;
+        let b = blocks(p, depth);
+        let mut ok = p.sp % (1 << (14 + slot_log)) == 0
+            && p.y % (1 << 14) == 0
+            && p.x % (1 << 16) == 0
+            && p.stream[0] % (1 << ROW_LOG) == 0
+            && p.stream[1] % (1 << ROW_LOG) == 0
+            && p.com[0] % (1 << 20) == 0
+            && p.com[1] % (1 << 20) == 0
+            && p.sp + (1 << (14 + slot_log)) <= 1 << STACK_LOG;
+        let mut i = 0;
+        while i < b.len() {
+            ok = ok && b[i].0 < b[i].1 && b[i].1 <= p.lanes << ROW_LOG;
+            let mut j = i + 1;
+            while j < b.len() {
+                ok = ok && (b[i].1 <= b[j].0 || b[j].1 <= b[i].0);
+                j += 1;
+            }
+            i += 1;
+        }
+        // the lanes hold the blocks, with at most two zero lanes (the length rule's)
+        let mut top = 0;
+        let mut k = 0;
+        while k < b.len() {
+            if b[k].1 > top {
+                top = b[k].1;
+            }
+            k += 1;
+        }
+        let need = top.div_ceil(1 << ROW_LOG);
+        ok && p.lanes >= need && p.lanes <= need + 2
+    }
+    const _: () = assert!(check(&H6, 12) && check(&packed(12), 12) && check(&packed(8), 8) && check(&packed(6), 6));
+    const _: () = assert!(check(&packed(4), 4) && check(&packed(3), 3) && check(&LEAN6, 6));
+    // the Lean plan's literals: `SP` selector `2` on 2 bits, counts base `2^21 + 2^16`, `Y` and the `com`s as H6's
+    const _: () = assert!(
+        fs6::params::B_LAYOUT != 2
+            || (SP.sp_mu() == 21 && SP.sp_off() == 2 && counts_base(0) == (1 << 21) + (1 << 16) && SP.y_off(0) == 192
+                && X_BASE >> 11 == 1 << 10 && SP_BASE >> 14 == 256 && com_base(0) == 0 && stream_base(0) == 14 << 18)
+    );
+    const _: () = assert!(check(&PLACE, fs6::params::B_SPONGE_DEPTH));
 
     /// The stack word of shape B that holds what a P17 node step keeps at stack word `i17` of copy `c`'s child
     /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word.

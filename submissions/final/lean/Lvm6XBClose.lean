@@ -26,29 +26,30 @@ open Lvm6.X
 
 /-! ## The front's facts as the descent reads them -/
 
-/-- **Level 0's rows at shape B**: the committed 64-word row with its 46 zero words made explicit. -/
+/-- **Level 0's rows at shape B**: the committed 64-word row with its `64 − lanesB` zero words made explicit. -/
 theorem rows0_bridgeB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
-    (hc1 : (cs.getD 0 default).1 = 23) (hz : ∀ p, ∀ t < 46, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
-    (hrow : ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = ((cs.getD 0 default).2.2 p).getD (46 + t) 0) :
+    (hc1 : (cs.getD 0 default).1 = 23) (hz : ∀ p, ∀ t < 64 - lanesB, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
+    (hrow : ∀ p < 2 ^ 23, ∀ t < lanesB, rdK M (XGB.wB6 0 + lanesB * p + t) =
+      ((cs.getD 0 default).2.2 p).getD (64 - lanesB + t) 0) :
     ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-      (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
+      (∀ p < 2 ^ 23, c.2.2 p = List.replicate (64 - lanesB) 0 ++ row p) ∧
       wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-      ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0 := by
-  let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop 46
-  have hrow' : ∀ p, ∀ t < 18, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (46 + t) 0 := fun p t _ ↦ by
-    simp only [row, List.getD_eq_getElem?_getD, List.getElem?_drop]
-  have key : ∀ q, ∀ k < 64, (List.replicate 46 (0 : BF64) ++ row q).getD k 0 =
+      ∀ p < 2 ^ 23, ∀ t < lanesB, rdK M (XGB.wB6 0 + lanesB * p + t) = (row p).getD t 0 := by
+  let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop (64 - lanesB)
+  have hrow' : ∀ p, ∀ t < lanesB, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (64 - lanesB + t) 0 :=
+    fun p t _ ↦ by simp only [row, List.getD_eq_getElem?_getD, List.getElem?_drop]
+  have key : ∀ q, ∀ k < 64, (List.replicate (64 - lanesB) (0 : BF64) ++ row q).getD k 0 =
       ((cs.getD 0 default).2.2 q).getD k 0 := by
     intro q k hk
-    by_cases h46 : k < 46
-    · rw [hz q k h46, List.getD_append _ _ _ _ (by simp [h46]), List.getD_eq_getElem?_getD,
-        List.getElem?_replicate, if_pos h46]
+    by_cases hz' : k < 64 - lanesB
+    · rw [hz q k hz', List.getD_append _ _ _ _ (by simp [hz']), List.getD_eq_getElem?_getD,
+        List.getElem?_replicate, if_pos hz']
       rfl
     · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_replicate, List.getD_eq_getElem?_getD,
-        show row q = ((cs.getD 0 default).2.2 q).drop 46 from rfl, List.getElem?_drop,
-        show 46 + (k - 46) = k by omega, ← List.getD_eq_getElem?_getD]
-  refine ⟨row, (23, (cs.getD 0 default).2.1, fun p ↦ List.replicate 46 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
-    fun p hp t ht ↦ by rw [hrow p hp t ht, hrow' p t ht]⟩
+        show row q = ((cs.getD 0 default).2.2 q).drop (64 - lanesB) from rfl, List.getElem?_drop,
+        show 64 - lanesB + (k - (64 - lanesB)) = k by omega, ← List.getD_eq_getElem?_getD]
+  refine ⟨row, (23, (cs.getD 0 default).2.1, fun p ↦ List.replicate (64 - lanesB) 0 ++ row p), rfl, fun _ _ ↦ rfl,
+    ?_, fun p hp t ht ↦ by rw [hrow p hp t ht, hrow' p t ht]⟩
   have e : cs[0]? = some (cs.getD 0 default) := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0]; rfl
   funext u p

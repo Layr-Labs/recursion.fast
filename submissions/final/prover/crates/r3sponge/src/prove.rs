@@ -97,7 +97,11 @@ pub fn prove_sponge_lay(lay: &SpLay, ps: &mut ProverState, w: &SpongeWitness, st
     ps.add_scalars(&v);
     // The core: leanVM's reduction on the SP block (rows 6–10 of §6.2 at κ_s = 13).
     let openings = tracing::info_span!("sponge core")
-        .in_scope(|| w.keccak.prove(ps, &stack[lay.sp_base..][..1 << lay.sp_mu()], &OutputClaim { instance: r.clone(), lanes: v }));
+        .in_scope(|| {
+            // C11: shape B's layers unpacked when `lay.pack_bits` is 0
+            let output = OutputClaim { instance: r.clone(), lanes: v };
+            w.keccak.prove_packed(ps, &stack[lay.sp_base..][..1 << lay.sp_mu()], &output, lay.pack_bits == 4)
+        });
     let outputs = openings.outputs.expect("two segments: the middle state is committed");
     let inputs = openings.inputs;
     // L1: ρ ∈ E^13, λ ∈ E^5, one G(1) each.

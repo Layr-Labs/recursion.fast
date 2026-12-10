@@ -104,7 +104,7 @@ instance (pl : PLv) (i : ℕ) (r : FinRow) : Decidable (FinRowI.Ok pl i r) :=
 a next level, row 3 final at index 3. -/
 structure RowsOK4 (sh : Shape) (pl : PLv) : Prop where
   hlen : sh.levels.length = 4
-  hgr : ∀ l ∈ sh.levels, l.gFold = 10 ∧ l.gOod = 18
+  hgr : ∀ l ∈ sh.levels, l.gFold = 10 ∧ l.gOod ≤ 64
   h0 : (midRow sh pl 0).Ok pl
   h1 : (midRow sh pl 1).Ok pl
   h2 : (midRow sh pl 2).Ok pl

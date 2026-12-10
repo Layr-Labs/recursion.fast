@@ -62,7 +62,7 @@ def claimsOnStackB (Ti : TInst6) (out : OutB) : List Lvm6.StackClaim6 :=
 /-! ## The index map stays in the B stack -/
 
 theorem vB_lt {t w i : ℕ} (ht : t < 2) (h : vB t w = some i) : i < 2 ^ 23 := by
-  unfold vB at h
+  unfold vB NodeB.spSlotB at h
   split_ifs at h <;> (obtain rfl := Option.some.inj h) <;> omega
 
 theorem viewB_ge (t : ℕ) (q : Lvm6.Stack) {n : ℕ} (hn : 2 ^ 24 ≤ n) : viewB t q n = 0 := by

@@ -5,7 +5,7 @@
 
 use crate::arith::{FoldRound, eq_eval, fold_row, induced_weight, multilinear_eval, novel_eval, poly_eval, powers};
 use crate::chain::VChain;
-use crate::merkle::{lanes_e, lanes0_of, open, positions};
+use crate::merkle::{lanes_e, lanes0_of, open, open_compact, positions};
 use crate::shape::Shape;
 use crate::{Digest, E, K, Part, Reject, Res, require};
 use verifier::Subspace;
@@ -56,8 +56,8 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
             // `E(final)` · `G(g_q)`, `D(d−1)` → positions · `OPEN` · `tail` plain rounds `R(2, g_tail)`.
             let folded = ch.read_e(sh.final_coeffs)?;
             let pos = positions(ch, l)?;
-            for &p in &pos {
-                let leaf = open(ch, i, l, &cap, p)?;
+            let leaves = opened(ch, i, l, &cap, &pos)?;
+            for (&p, leaf) in pos.iter().zip(leaves) {
                 let x = K(p as u64);
                 let v = fold_row(lanes_of(leaf), x, &rounds);
                 require(v == novel_eval(&folded, &sub.at(x)), Reject::FinalQuery)?;
@@ -98,8 +98,8 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         let lambda = ch.draw()?;
         let qw = powers(lambda, pos.len());
         let mut batched = E::new(0, 0);
-        for (&p, &w) in pos.iter().zip(&qw) {
-            let leaf = open(ch, i, l, &cap, p)?;
+        let leaves = opened(ch, i, l, &cap, &pos)?;
+        for ((&p, &w), leaf) in pos.iter().zip(&qw).zip(leaves) {
             let x = K(p as u64);
             let what = sub.at(x);
             let correction = novel_eval(&high, &what) * what[mu];
@@ -119,4 +119,13 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         cap = next_cap;
     }
     unreachable!("the final level returns")
+}
+
+/// A level's openings at `pos`, raw (one opening a position) or CompactB's multiproof.
+fn opened<'a>(ch: &mut VChain<'a>, i: usize, l: &crate::shape::Level, cap: &[Digest], pos: &[usize]) -> Res<Vec<&'a [u8]>> {
+    if ch.compact() {
+        open_compact(ch, i, l, cap, pos)
+    } else {
+        pos.iter().map(|&p| open(ch, i, l, cap, p)).collect()
+    }
 }

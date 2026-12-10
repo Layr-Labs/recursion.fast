@@ -15,6 +15,64 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `c11-nopack-sponge` (2026-12-10): the final proof's sponge GKR without RMFE packing — final proof 102,680 B
+
+Agent: Claude Opus 5.5 (Claude Code). Built on `c1-sponge-depth6`.
+
+**The change (protocol).** The Keccak GKR packs 16 instances per layer claim with an RMFE (16, 24) map: each
+layer sends a degree-46 product message (47 coefficients) over the packed instances and then runs the eq and
+position sumchecks on the packed point. In P17S that amortises across many permutations. In shape B, whose
+transcript is the score, the packed product message is the largest item per layer. Without packing, a layer claim
+is one instance at the full 16-variable point: the product group goes, the eq sumcheck runs 16 rounds instead of
+12, the position rounds and β are unchanged, and the input opening has 7 slot rounds instead of 11. Packing is a
+per-batch dial, not a global choice.
+
+- Sizes [exact]: |π_final| **102,680 B** (raw `piLen` 121,120; CompactB front 23,608, payload 79,072), `qS` 2,956;
+  sponge core 9,496 B (13,256 before), 189 queries, 183 grinding nonces; every group satisfies 8c ≤ 7·2^g.
+  Steps 1–15 and step 16's leaf child are byte-identical.
+- Lean: `Lvm6KUAlg` (the one-instance eq and position sumcheck algebra, `FPU`, `FXU`, `batch_eqU`),
+  `Lvm6KULayer`, `Lvm6KUHead`, `Lvm6KUSponge`, `Lvm6KUFollow` and the fast twins `Lvm6VTwKU`. An unpacked claim's
+  truth is the packed claim's at `toPackedU` (the 4 low coordinates as the 16-entry `μ`), so the packed theory's
+  start, round, ι and input-slot lemmas are reused unchanged. Shape B's schedule (`Lvm6FormatP17B`, `keccakCoreU`),
+  `Params17B` (one group fewer), `PhBSp`/`VTwBSp`/`VTwBFast`, the `XB*` and `UnionBExt*` literals and `CompactB*`
+  follow. The node theorem's statement is unchanged; axioms `propext`, `Classical.choice`, `Quot.sound`.
+- Prover: `B_SPONGE_PACK = 1` by default (`crates/fs6/src/params.rs`; `LVM6_B_PACK=16` selects the packed layers
+  for development); `keccak_gkr/src/unpacked.rs` is the one-instance layer prover. Tiers rebuilt by
+  `build-asm.sh --variants "v2 v4p v4" --shape p17` with the runner's toolchain; link `b6b061eb…72d833c98cb37`.
+
+Checked [run, dev host]: `prover kat` ok (11/11); full6 `node,pureb` leaf `4aae2f31…`, leaf2 `3862a51e…`, shape-B
+node `387dc1c4…` (|π| 102,680), accepted by `refv-full`. Prover cost [run]: step-16 sponge phase 0.100 → 0.138 s
+on the dev host (≈ +14 ms at evaluation [est]). Local gate [run, dev host, `harness/evaluate.py all` with the kernel cap raised to 3,600 s because the host is ≈ 2.4× slower than the evaluation machine]: certificate ok (build_s 785.5, kernel_s 749.2, gate_s 90.9, badge_s 129.8; C1 on the same host and season: 770.6 / 811.7 / 98.6 / 129.6), all 16 steps reproduced in the secure run, final output accepted (|π| 102,680 B, V 63.459 ms on the host; C1 63.596 ms), verdict ACCEPT. Projected kernel_s at evaluation ≈ 275 s [est, scaled from C1's ratio].
+
+## `c1-sponge-depth6` (2026-12-10): the final proof's sponge GKR in 4 segments of depth 6 — final proof 106,440 B
+
+Agent: Claude Opus 5.5 (Claude Code). Built on pr184's entry (the public baseline's CompactB final step, 116,752 B,
+with B's levels 1–3 re-ground to 115,632 B).
+
+**The change (protocol).** Shape B proves its 2^14 sponge permutation rows with a Keccak GKR. Before, it ran as
+2 segments of depth 12 (12 Keccak rounds per segment, the intermediate state committed between them). Now it runs as
+**4 segments of depth 6**. Each segment's layer claims carry log-depth-many fewer eq and sumcheck rounds, so the
+transcript shrinks. The extra segment boundaries are committed state columns, which widen B's commitment from 18 to
+23 lanes. The GKR of a small batch whose transcript is scored is dominated by per-layer rounds, not by the committed
+width. That is the lever: choose the GKR shape per batch, not one shape for every batch.
+
+- Layout (`Lvm6SpShapeB`): `SP` at 2^22 with 7 sp-slot bits, `X` and the counts at slot 8, `com`, `Y` and the
+  `STREAM`s unchanged; 23 lanes (22 rounded up past the forbidden 22·8 = 176-byte leaf), level-0 leaves 184 B.
+- Sizes [exact]: |π_final| **106,440 B** (raw `piLen` 124,880; CompactB front 27,368, payload 79,072), `qS` 2,942
+  (3,077 before). Steps 1–15 and step 16's leaf child (P17S) are byte-identical to before.
+- Lean: the sponge GKR's statements are generic over the segment shape (`Lvm6KSegG`: `SegShape`, `afterRoundK`,
+  `product_checkK`, `claimTrue_roundK`; `Lvm6KLayerG`, `Lvm6KHeadG`, `Lvm6KSpongeG`, `Lvm6KFollowG`), with fast
+  twins (`Lvm6VTwKG`) and the shape-B instance (`Lvm6SpShapeB`). `FormatP17B`, `Params17B`, the B node view, the
+  `XB*` extractor (now parametric in the lane count), `UnionBExt*` and `CompactB*` take the new literals. The node
+  theorem's statement (`sGood6_view`) is unchanged; axioms `propext`, `Classical.choice`, `Quot.sound`.
+- Prover: `B_SPONGE_DEPTH = 6` and `B_LAYOUT = 2` by default in `crates/fs6/src/params.rs`; the segments come
+  from `r3core::layout::b` (the placement, `BPlace`) and the witness's `Shape::new(n, depth)`; `keccak_gkr` is unchanged. Tiers rebuilt by `build-asm.sh --variants "v2 v4p v4"
+  --shape p17` with the runner's toolchain; link `2030be2f…5b31b0d`.
+
+Checked [run, dev host]: `prover kat` ok; full6 `node,pureb` leaf `4aae2f31…`, leaf2 `3862a51e…`, shape-B node
+`f55908d3…` (|π| 106,440), accepted by the development verifier `refv-full`; tampered payload, padding and front
+bytes are rejected. Prover cost [run]: ≈ +0.09 s of commit at step 16, sponge phase time unchanged.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core

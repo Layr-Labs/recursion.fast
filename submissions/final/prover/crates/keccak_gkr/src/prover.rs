@@ -701,7 +701,7 @@ impl Rows {
 /// lvm6 `par-layer`: pairs per task of a pooled local round.
 const LOCAL_CHUNK: usize = 64;
 
-fn local_round(tables: &[[F128; 4]], kappa: F128) -> [F128; 4] {
+pub(crate) fn local_round(tables: &[[F128; 4]], kappa: F128) -> [F128; 4] {
     let mut h = [F128::ZERO; 4];
     for pair in tables.as_chunks::<2>().0 {
         let [w, t0, t1, t2] = std::array::from_fn(|k| (pair[0][k], pair[0][k] + pair[1][k]));

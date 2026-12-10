@@ -6,7 +6,7 @@ import Lvm6NodeBView
 # Relocation: `viewB t q w = q (wB t w)` on the six mapped regions
 
 * `vB t w : Option ℕ`: the B word that `viewB t` reads at P17 word `w` (`none` outside the six regions: stream/C_rec
-  window, SP, com, Y, counts, X).
+  window, SP's sp-slots below 50, com, Y, counts, X).
 * **`viewB_eq_vB`**: `viewB t q w = (vB t w).elim 0 q`; **`viewB_of_vB`**: `vB t w = some i → viewB t q w = q i`.
 * `vB_com`, `vB_rec`: the com region `[9·2^20, 10·2^20)` → `w − 9·2^20 + 2^20 t`; the C_rec window `33·2^18 + n`
   (`n < 2^18`) → `n + 2^18 (14 + t)` (STREAM t).
@@ -21,14 +21,14 @@ open LeanVM.Parameters
 /-- The B word read by `viewB t` at P17 word `w` (`none`: read as `0`). -/
 def vB (t w : ℕ) : Option ℕ :=
   if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then some (w - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t))
-  else if 17 * 2 ^ 19 ≤ w ∧ w < 18 * 2 ^ 19 then
-    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2)
+  else if 17 * 2 ^ 19 ≤ w ∧ w < 17 * 2 ^ 19 + 50 * 2 ^ 13 then
+    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * spSlotB ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 21 * 2)
   else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then some (w - 9 * 2 ^ 20 + 2 ^ 20 * t)
   else if 40 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 then
     some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (w - 40 * 2 ^ 18) / 2 ^ 13))
-  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t))
+  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (2 ^ 21 + 2 ^ 16 + 8192 * t))
   else if 42 * 2 ^ 18 ≤ w ∧ w < 43 * 2 ^ 18 then
-    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (w - 42 * 2 ^ 18) / 2 ^ 10))
+    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 10 + (w - 42 * 2 ^ 18) / 2 ^ 10))
   else none
 
 /-- **The cell-reading law of the view.** -/

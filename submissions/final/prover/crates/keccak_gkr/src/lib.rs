@@ -134,6 +134,8 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+// C11 (`proto/b-nopack`): the layer without packing, for shape B's sponge.
+pub mod unpacked;
 
 #[cfg(test)]
 mod tests;
@@ -202,6 +204,13 @@ impl Witness {
     /// all, not just the states [`Witness::generate`] wrote: the openings it leaves are claims
     /// on all of it, so they fold whatever rides those slots (§cpu).
     pub fn prove(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> Openings {
+        self.prove_packed(ps, committed, output, true)
+    }
+
+    /// C11: [`Self::prove`] with the layers packed (sixteen instances to an RMFE pack, as leanVM's) or not
+    /// ([`unpacked`]: no product polynomial, every instance variable in the layer's eq sumcheck, no instance rounds in
+    /// the input opening). The first claim and the committed outputs' opening are the same either way.
+    pub fn prove_packed(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim, packed: bool) -> Openings {
         let shape = self.shape;
         assert_eq!(
             committed.len(),
@@ -220,6 +229,20 @@ impl Witness {
         }
         first.value += committed_value;
 
+        if !packed {
+            let point = [&instance[..], &first.point[shape.pack_vars()..]].concat();
+            let mut claim = unpacked::UClaim { value: first.value, point, weights: first.weights.clone() };
+            let mut sc = unpacked::UScratch::new(shape);
+            for step in 0..shape.depth {
+                claim =
+                    tracing::info_span!("ULayer", step).in_scope(|| unpacked::prove_layer(ps, self, &mut sc, step, &claim));
+            }
+            let _span = tracing::info_span!("Openings").entered();
+            let outputs =
+                (shape.segments() > 1).then(|| open::open_outputs(ps, shape, instance, &first, committed_value, folded));
+            let inputs = open::open_inputs_unpacked(ps, self, committed, &claim);
+            return Openings { outputs, inputs };
+        }
         let mut claim = first.clone();
         let mut scratch = prover::Scratch::new(shape);
         for step in 0..shape.depth {

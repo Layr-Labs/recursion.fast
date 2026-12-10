@@ -46,10 +46,34 @@ pub fn commitment(sh: &Shape) -> Vec<Item> {
 /// rounds `R(2,2)` · 11 plain `R(3,2)` · `E(3) · G(2)`; 6 × `R(2,2)`, `E(1)`; `4 + top + 6` input rounds `R(2,2)`,
 /// `E(64)`. With `top = false` and `κ_s` it is §6.3's core.
 pub fn reduction_core(kappa: u32, top_bit: bool) -> Vec<Item> {
-    let mut v = vec![G(3), D(5), E(1)];
-    for _ in 0..12 {
-        v.extend([E(47), G(6)]);
-        for _ in 0..kappa - 3 {
+    reduction_core_d(kappa, top_bit, 12)
+}
+
+/// C1: [`reduction_core`] at any `depth` dividing 24 (leanVM's `verify_keccak` at `S = 24/depth` segments,
+/// `seg = ⌈log₂ S⌉`, `slot = ⌈log₂ 25S⌉`): `G(grind(seg + 5)), D(seg + 4)` (the segment and lane point); `E(1)` (the
+/// committed outputs' part, if `S > 1`); `depth` layers of `E(47)·G(6)`, `κ − 4 + seg` eq rounds `R(2,2)` (pack and
+/// segment), 11 `R(3,2)`, `E(3)·G(2)`; if `S > 1` the output opening's `slot` rounds `R(2,2)` and `E(1)`; the input
+/// opening's `4 + top + slot` rounds `R(2,2)` and `E(64)`. At 12: `G(3), D(5)`, `κ − 3`, 6, `10 + top`.
+pub fn reduction_core_d(kappa: u32, top_bit: bool, depth: usize) -> Vec<Item> {
+    reduction_core_dp(kappa, top_bit, depth, 4)
+}
+
+/// C11: [`reduction_core_d`] with `2^pack_bits` instances to an RMFE pack (`params::reduction_core_counts_p`). At 4 it
+/// is [`reduction_core_d`]'s. At 0 (no packing) a layer is `κ + seg` eq rounds `R(2,2)` (every instance variable and
+/// the segment), 11 `R(3,2)`, `E(3)·G(2)`: no product polynomial `E(47)·G(6)`; the input opening is `top + slot`
+/// rounds `R(2,2)` and `E(64)`.
+pub fn reduction_core_dp(kappa: u32, top_bit: bool, depth: usize, pack_bits: usize) -> Vec<Item> {
+    let (s, seg, slot) = crate::params::core_dims(depth);
+    let u = crate::params::rmfe_product_coeffs(pack_bits);
+    let mut v = vec![G(crate::params::grind_for((seg + 5) as u128)), D(seg + 4)];
+    if s > 1 {
+        v.push(E(1));
+    }
+    for _ in 0..depth {
+        if u > 0 {
+            v.extend([E(u), G(crate::params::grind_for(u as u128 - 1))]);
+        }
+        for _ in 0..kappa as usize - pack_bits + seg {
             round(&mut v, 2, 2);
         }
         for _ in 0..11 {
@@ -57,11 +81,13 @@ pub fn reduction_core(kappa: u32, top_bit: bool) -> Vec<Item> {
         }
         v.extend([E(3), G(2)]);
     }
-    for _ in 0..6 {
-        round(&mut v, 2, 2);
+    if s > 1 {
+        for _ in 0..slot {
+            round(&mut v, 2, 2);
+        }
+        v.push(E(1));
     }
-    v.push(E(1));
-    for _ in 0..10 + usize::from(top_bit) {
+    for _ in 0..pack_bits + usize::from(top_bit) + slot {
         round(&mut v, 2, 2);
     }
     v.push(E(64));
@@ -244,7 +270,12 @@ pub const MB_DEPTH_B: usize = 13;
 pub fn fixed_parts_b(sh: &Shape) -> Vec<(String, Vec<Item>)> {
     let mut v = vec![("pB".to_string(), vec![E(sh.phi_vars)]), ("6.1".to_string(), commitment(sh))];
     v.push(("6.3caller".to_string(), sponge_caller(sh)));
-    v.push(("6.3core".to_string(), sponge_core(sh)));
+    // C1: shape B's sponge core at its own depth
+    // C11: and its pack factor
+    v.push((
+        "6.3core".to_string(),
+        reduction_core_dp(sh.kappa_s, false, crate::params::B_SPONGE_DEPTH, crate::params::B_PACK_BITS),
+    ));
     v.push(("6.3link".to_string(), sponge_link(sh)));
     v.push(("6.4ty".to_string(), typed_phases_b(sh)));
     v.push(("6.4mb".to_string(), mini_bus_at(MB_DEPTH_B)));
@@ -537,4 +568,86 @@ pub fn hdr_ok(vk: &Digest, c: &Digest, x: &Hdr) -> bool {
 pub fn hdr_statement(x: &Hdr) -> Digest {
     let l = keccak256::hash(&[&[0x4Cu8][..], &x.h, &x.n.to_le_bytes()].concat());
     if x.b == 0 { l } else { keccak256::hash(&[&[0x4Eu8][..], &x.c_prev, &l].concat()) }
+}
+
+// ------------------------------------------------------------------ C2: shape B's short front (pr175's `frontWidths`)
+
+/// C2 (`proto/b-shallow`, after pr175's `SmallCapsDense.frontWidths`): the width a `G(g)` nonce is shipped in, the
+/// least `w ∈ {1, 2, 4, 8}` with `g + 5 ≤ 8w` (the least passing nonce exceeds `2^(8w)` with probability
+/// `(1 − 2^-g)^(2^(8w)) ≤ e^-32` per nonce), except the adaptive query grinds of CompactB's openings, which keep
+/// up to `k` passing nonces (`r3core::open6::compact_level_budget`: 2, 4, 32 at levels 0–2, 4 bytes; 100,000 at the
+/// last level, 8 bytes).
+pub fn nonce_width(g: u32, adaptive_tries: usize) -> usize {
+    // `⌈log₂ tries⌉` more bits for an adaptive grind (the `k`-th passing nonce, `k ≤ tries`)
+    let need = g as usize + 5 + (usize::BITS - (adaptive_tries.max(1) - 1).leading_zeros()) as usize;
+    [1, 2, 4, 8].into_iter().find(|&w| need <= 8 * w).unwrap_or(8)
+}
+
+/// C2: every nonce of shape B's CompactB front, `(offset in π, width)`, in order (the front is `HDR ‖ BODY`, the
+/// openings being in the payload).
+pub fn short_front_nonces_b(sh: &Shape) -> Vec<(usize, usize)> {
+    let mut v = Vec::new();
+    let mut off = sh.hdr_len();
+    let n_levels = sh.levels.len();
+    for (part, items) in parts_of(sh) {
+        let level = part.strip_prefix("6.6L").map(|x| x.parse::<usize>().unwrap());
+        for it in items {
+            match it {
+                E(k) => off += 16 * k,
+                K(k) => off += 8 * k,
+                Cap(i) => off += sh.levels[i].cap_bytes(),
+                G(g) => {
+                    let tries = match level {
+                        Some(i) if g == sh.levels[i].grind_query && i + 1 == n_levels => 100_000,
+                        Some(i) if g == sh.levels[i].grind_query => [2, 4, 32][i.min(2)],
+                        _ => 1,
+                    };
+                    v.push((off, nonce_width(g, tries)));
+                    off += 8;
+                }
+                D(_) | B | Open(_) => {}
+            }
+        }
+    }
+    v
+}
+
+/// C2: the short front of a CompactB proof `pi` (each nonce's low `w` bytes), or `None` if a nonce does not fit its
+/// width (the prover then ships the canonical form: pr175's fallback).
+pub fn shorten_b(sh: &Shape, pi: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(pi.len());
+    let mut at = 0;
+    for (off, w) in short_front_nonces_b(sh) {
+        out.extend_from_slice(&pi[at..off]);
+        let nonce = &pi[off..off + 8];
+        if nonce[w..].iter().any(|&b| b != 0) {
+            return None;
+        }
+        out.extend_from_slice(&nonce[..w]);
+        at = off + 8;
+    }
+    out.extend_from_slice(&pi[at..]);
+    Some(out)
+}
+
+/// C2: the canonical CompactB proof of a short one (each nonce zero-extended to 8 bytes, little-endian).
+pub fn expand_b(sh: &Shape, short: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(short.len() + 8 * 600);
+    let (mut at, mut canon) = (0, 0);
+    for (off, w) in short_front_nonces_b(sh) {
+        let n = off - canon;
+        out.extend_from_slice(short.get(at..at + n)?);
+        at += n;
+        out.extend_from_slice(short.get(at..at + w)?);
+        out.extend(std::iter::repeat_n(0u8, 8 - w));
+        at += w;
+        canon = off + 8;
+    }
+    out.extend_from_slice(short.get(at..)?);
+    Some(out)
+}
+
+/// C2: the bytes the short front saves (`Σ 8 − w`).
+pub fn short_front_saving_b(sh: &Shape) -> usize {
+    short_front_nonces_b(sh).iter().map(|&(_, w)| 8 - w).sum()
 }

@@ -2,7 +2,7 @@
 -- `EXU3 (accV (VScU3 VSB)) DD decG (decBOf frontIRB descBc)` from (i) shape B's certificate's extraction map being
 -- `witOfB (hdrView P17B x) (pick6 IDB h)`, (ii) its program following B's operations, (iii) its header check pinning
 -- the key, and (iv) the B opening facts on available version-3 logs (pinned history, a tied multiaffine claim, `GWB`)
--- — the parts L1's certificate provides. The length of an accepted shape-B proof (`lenB`, 131,784 bytes) and the
+-- — the parts L1's certificate provides. The length of an accepted shape-B proof (`lenB`, 121,120 bytes) and the
 -- header words on the tape are proved here.
 import Lvm6XBClose
 import Lvm6UnionBCert
@@ -70,9 +70,8 @@ theorem lenB (hFB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B
         try simp only [Option.some.injEq, Prod.mk.injEq] at hx'
         obtain ⟨-, rfl⟩ := hx'
         rw [List.length_drop, Array.length_toList] at hB
-        have hp : piLenOfB P17B = 135896 := piLen_P17B
+        have hp : piLenOfB P17B = pzB := piLen_P17B
         have hsz : π.size = π.data.size := rfl
-        show π.size = 135896
         unfold piLenOfB at hp
         have h1 : V.hdrLen (toV P17) = 824 := rfl
         have h2 : hdrLen P17B = 824 := rfl

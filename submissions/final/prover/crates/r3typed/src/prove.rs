@@ -118,11 +118,12 @@ fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> (
     (m, sums)
 }
 
-/// `Q`'s entries ordered by `y` (`o`, `x`, `c`; `starts[y]..starts[y+1]` are word `y`'s), for the wiring weight `u`.
+/// `Q`'s entries ordered by `y` (`x:20 | o:2 | ci:42`; `starts[y]..starts[y+1]` are word `y`'s), for the wiring weight `u`.
 struct ByY {
     circ: usize,
     starts: Vec<u32>,
-    ents: Vec<(u8, u32, F128)>,
+    ents: Vec<u64>,
+    coefs: Vec<F128>,
 }
 
 static BY_Y: std::sync::OnceLock<ByY> = std::sync::OnceLock::new();
@@ -136,22 +137,25 @@ pub(crate) fn release_by_y(give: &dyn Fn(*mut u8, usize)) {
 }
 
 fn by_y_of(circ: &Circuit) -> ByY {
+    let pk = circ.packed();
     let ny = 1usize << Y_VARS;
     let mut starts = vec![0u32; ny + 1];
-    for e in &circ.ents {
-        starts[e.y as usize + 1] += 1;
+    for &e in &pk.w {
+        let (_, _, y, _) = PackedEnts::unpack(e);
+        starts[y + 1] += 1;
     }
     for y in 0..ny {
         starts[y + 1] += starts[y];
     }
     let mut at = starts.clone();
-    let mut ents = vec![(0u8, 0u32, F128::ZERO); circ.ents.len()];
-    for e in &circ.ents {
-        let i = &mut at[e.y as usize];
-        ents[*i as usize] = (e.o, e.x, e.c);
+    let mut ents = vec![0u64; pk.w.len()];
+    for &e in &pk.w {
+        let (x, o, y, ci) = PackedEnts::unpack(e);
+        let i = &mut at[y];
+        ents[*i as usize] = (x as u64) | ((o as u64) << 20) | ((ci as u64) << 22);
         *i += 1;
     }
-    ByY { circ: circ as *const Circuit as usize, starts, ents }
+    ByY { circ: circ as *const Circuit as usize, starts, ents, coefs: pk.coefs.clone() }
 }
 
 /// Order the circuit in use's entries by `y` (untimed start-up: `prove6::preload` through `witness::prewarm`).
@@ -196,13 +200,17 @@ fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) 
     (u, z.map(|_| sums))
 }
 
-/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`).
+/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`, i.e., `ci = 0`).
 #[inline(always)]
 fn by_y_sums(by: &ByY, y: usize, eqx: &[F128]) -> [F128; 4] {
     let mut so = [F128::ZERO; 4];
-    for &(o, x, c) in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
-        let e = eqx[x as usize];
-        so[o as usize] += if c == F128::ONE { e } else { c * e };
+    let coefs = &by.coefs;
+    for &e in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
+        let x = (e & PackedEnts::X_MASK) as usize;
+        let o = ((e >> 20) & 3) as usize;
+        let ci = (e >> 22) as usize;
+        let ex = eqx[x];
+        so[o] += if ci == 0 { ex } else { coefs[ci] * ex };
     }
     so
 }

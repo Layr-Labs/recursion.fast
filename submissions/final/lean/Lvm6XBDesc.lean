@@ -1,10 +1,10 @@
 -- New for H6 (L2, shape B): the shape-B descent program and its structural obligations. Levels 1–3 are `P17H`'s
--- (`XGB.LvD`, the same heights, caps, fold rounds and layout); level 0 is the fold-5 level of SPEC-B §5 (height 22,
--- 18 lanes): the transition `tr0MB` (glue of level 1's columns, the 18-word expansion, five folds), five decoder
--- rounds of `4, 8, 16, 32, 32` columns, and the level-0 map copies slots 0–15 (the two stream windows are slots 14 and
--- 15) to `colB6`. The layout is `P17H`'s (`XGB.wB6`, `XGB.bfD`, `XGB.tbD`, `XGB.BD`, `XGB.colBD`): every shape-B region
--- is inside `P17H`'s region of the same name, since level 0 is smaller (18 ≤ 46 row words, buffers `bsz 22 0 5 k ≤
--- bsz 22 0 6 k`).
+-- (`XGB.LvD`, the same heights, caps, fold rounds and layout); level 0 is the fold-5 level of SPEC-B′ T0 §4 (height 23,
+-- `lanesB = 23` lanes): the transition `tr0MB` (glue of level 1's columns, the `lanesB`-word expansion, five folds),
+-- five decoder rounds of `4, 8, 16, 32, 32` columns, and the level-0 map copies slots 0–15 (the two stream windows are
+-- slots 14 and 15) to `colB6`. The layout is `P17H`'s (`XGB.wB6`, `XGB.bfD`, `XGB.tbD`, `XGB.BD`, `XGB.colBD`): every
+-- shape-B region is inside `P17H`'s region of the same name, since level 0 is no larger (`23 · 2^23 = 46 · 2^22` row
+-- words, buffers `bsz 23 0 5 k ≤ bsz 22 0 6 k`).
 import Lvm6XBTr0
 import Lvm6FXGClose
 import Lvm6FXBInd
@@ -49,10 +49,10 @@ def grpB0 (nr n K : ℕ) : GroupX :=
 round only the `32 ≥ 31` columns the level-0 map reads (slots 0–15, real parts). -/
 def gsB0 : List GroupX := [grpB0 1 4 2, grpB0 1 8 4, grpB0 1 16 8, grpB0 1 32 16, grpB0 1 32 32]
 
-/-- **The levels at shape B**: level 0 glues level 1's columns and expands the 18-word committed rows with five folds;
-levels 1–3 are `P17H`'s. -/
+/-- **The levels at shape B**: level 0 glues level 1's columns and expands the `lanesB`-word committed rows with five
+folds; levels 1–3 are `P17H`'s. -/
 def LvB (F : FrontA) : ℕ → LevelX
-  | 0 => ⟨tr0MB (kapD 1) 4 (XGB.colBD 1) (XGB.strD 1) (F.hi 0) (XGB.colBD 0) (XGB.strD 0) (XGB.ht6 0) (XGB.wB6 0)
+  | 0 => ⟨tr0MB lanesB (kapD 1) 4 (XGB.colBD 1) (XGB.strD 1) (F.hi 0) (XGB.colBD 0) (XGB.strD 0) (XGB.ht6 0) (XGB.wB6 0)
       (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0), gsB0, XGB.BD 0, XGB.colBD 0, XGB.strD 0⟩
   | i + 1 => XGB.LvD F (i + 1)
 
@@ -110,7 +110,8 @@ theorem nrB (F : FrontA) {i : ℕ} (hi : i < 4) : ∀ g ∈ (LvB F i).gs, g.nr �
 
 theorem trPartB (F : FrontA) {i : ℕ} (hi : i < 4) : PartOk (LvB F i).tr XGB.trCap := by
   rcases i with _ | i
-  · exact XGB.partOk_up (tr0MB_part23 _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num)) XGB.trCap_up
+  · exact XGB.partOk_up (tr0MB_part23 _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by norm_num))
+      XGB.trCap_up
   · have := XGB.trPart F (by omega) hi
     have : i < 3 := by omega
     interval_cases i <;> assumption
@@ -125,7 +126,7 @@ theorem levelSzB (F : FrontA) {i : ℕ} (hi : i < 4) : LevelSz i (LvB F i) := by
       simp only [sbSz]; omega
     have keyl : sizeIR (ldF (XGB.tbD 0) (XGB.BD 0) (XGB.ht6 0)) ≤ ldSz := by
       rw [sizeIR_ldF]; simp only [ldSz]; norm_num
-    refine ⟨sizeIR_tr0MB_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num), fun g hg ↦ ?_, fun g hg ↦ ?_,
+    refine ⟨sizeIR_tr0MB_le _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num), fun g hg ↦ ?_, fun g hg ↦ ?_,
       by simp [LvB, gsB0, gCap]⟩
     · simp only [LvB, gsB0, List.mem_cons, List.not_mem_nil, or_false] at hg
       rcases hg with rfl | rfl | rfl | rfl | rfl <;> exact key _
@@ -217,18 +218,18 @@ theorem descOkGB (F : FrontA) {fill : XIR} {c : ℕ} (hp : PartOk fill c) (hc : 
 
 /-! ## Level 0's layout at shape B -/
 
-/-- **Level 0's layout facts at shape B**: the 18-word rows inside `P17H`'s rows region, the buffers `bsz 22 0 5 k`
-inside `P17H`'s (`bsz 22 0 6 k`, so the regions stay disjoint), the five tables below the builder's, the columns and
-the level-0 map's 16 slots below `2^31`, and the map's slots (`colB6 + 16·2^18`) clear of the rows, buffers and
-columns it reads. -/
+/-- **Level 0's layout facts at shape B**: the `lanesB`-word rows inside `P17H`'s rows region (`23 · 2^23` words, the
+whole of it), the buffers `bsz 23 0 5 k` inside `P17H`'s (`bsz 22 0 6 k`, so the regions stay disjoint), the five
+tables below the builder's, the columns and the level-0 map's 16 slots below `2^31`, and the map's slots
+(`colB6 + 16·2^18`) clear of the rows, buffers and columns it reads. -/
 theorem layoutB0 :
-    XGB.wB6 0 + 18 * 2 ^ 23 ≤ XGB.wB6 0 + 46 * 2 ^ 22 ∧
+    XGB.wB6 0 + lanesB * 2 ^ 23 ≤ XGB.wB6 0 + 46 * 2 ^ 22 ∧
     (∀ k ≤ 5, bsz 23 0 5 k ≤ bsz 22 0 6 k) ∧
     XGB.tbD 0 + 2 * rndB 0 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * rndB 0 + 1 < XGB.BD 0 ∧
     XGB.colBD 0 + XGB.strD 0 * 32 ≤ 2 ^ 31 ∧
     colB6 + 16 * stride6 ≤ XGB.wB6 0 ∧
     2 ^ (4 + kapD 1) + rndB 0 ≤ XGB.strD 0 := by
-  refine ⟨by norm_num, fun k hk ↦ ?_, by decide +kernel, by decide +kernel, by decide +kernel,
+  refine ⟨by norm_num [lanesB], fun k hk ↦ ?_, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel⟩
   simp only [bsz]
   have : 23 + (0 + 5 - k) ≤ 22 + (0 + 6 - k) := by omega

@@ -498,12 +498,120 @@ fn shape_b_counts() {
     let sh = &crate::params::PB;
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
+    let core = crate::params::reduction_core_counts_p(14, false, crate::params::B_SPONGE_DEPTH, crate::params::B_PACK_BITS);
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522 - 305 + core.2));
+    // C1: the core's counts are the schedule's, at every depth; C11: packed and unpacked
+    for d in [3, 4, 6, 8, 12] {
+        let (t, _) = schedule::tally_from(sh, &schedule::reduction_core_d(14, false, d), 0, true).unwrap();
+        assert_eq!((t.body, t.queries, t.nonces), crate::params::reduction_core_counts(14, false, d), "depth {d}");
+        for p in [4, 0] {
+            let (t, _) = schedule::tally_from(sh, &schedule::reduction_core_dp(14, false, d, p), 0, true).unwrap();
+            assert_eq!((t.body, t.queries, t.nonces), crate::params::reduction_core_counts_p(14, false, d, p), "depth {d} pack bits {p}");
+        }
+    }
+    // C11: the depth-6 core's bytes, packed and unpacked (`c9-double-round-gkr.md` §3: 13,256 and 9,496)
+    assert_eq!(crate::params::reduction_core_counts_p(14, false, 6, 4).0, 13_256);
+    assert_eq!(crate::params::reduction_core_counts_p(14, false, 6, 0).0, 9_496);
+    // C11: every core item's group passes PARAM's admission rule `8c ≤ 7·2^g`: the eq rounds' `c = 3` (`eq·h`, `h`
+    // quadratic), the position rounds' 3, β's 2, `U`'s `s` 46, the segment-and-lane point's `seg + 5`
+    assert_eq!([3, 2, 46, 7].map(crate::params::grind_for), [2, 2, 6, 3]);
+    let mut lens: Vec<usize> = a.chain_lengths.iter().copied().filter(|&l| l % 8 == 0 && (100..=280).contains(&l)).collect();
+    lens.sort_unstable();
+    lens.dedup();
+    eprintln!("PB depth {} lanes {}: chain lengths 100..280 that are multiples of 8: {lens:?}", crate::params::B_SPONGE_DEPTH, sh.lanes);
+    eprintln!("PB short front: saving {} B over {} nonces", schedule::short_front_saving_b(sh), schedule::short_front_nonces_b(sh).len());
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
-    assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
     assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));
     assert_eq!((schedule::mb_grind_ab(12), schedule::mb_grind_ab(13)), (16, 17));
+}
+
+/// C1 (T0, SPEC-B′): every literal of this build's shape B the Lean side mirrors, printed (`cargo test -p fs6
+/// --features p17 --lib shape_b_spec -- --nocapture`, with `LVM6_B_DEPTH`/`LVM6_B_LAYOUT` set as for the prover):
+/// the levels, each part's items (run-length form) with its raw offset and tally, `piLen`, `qS`, and CompactB's
+/// `regions` (`rawStart, rawStop, frontDest`), `frames` (`rawStart, rawBytes`), `frontBytes` and `payloadBytes`.
+#[test]
+fn shape_b_spec() {
+    use std::fmt::Write;
+    let sh = &crate::params::PB;
+    let fmt = |it: &Item| match *it {
+        Item::E(k) => format!("E({k})"),
+        Item::K(k) => format!("K({k})"),
+        Item::Cap(i) => format!("Cap({i})"),
+        Item::G(g) => format!("G({g})"),
+        Item::D(k) => format!("D({k})"),
+        Item::Open(i) => format!("Open({i})"),
+        Item::B => "B".to_string(),
+    };
+    // run-length form: `R(n,g)` is `E(n) G(g)`; a repeated unit (one item or an `R`) prints as `k×unit`
+    let rle = |v: &[Item]| -> String {
+        let mut units: Vec<String> = Vec::new();
+        let mut i = 0;
+        while i < v.len() {
+            if let (Item::E(n), Some(Item::G(g))) = (v[i], v.get(i + 1)) {
+                units.push(format!("R({n},{g})"));
+                i += 2;
+            } else {
+                units.push(fmt(&v[i]));
+                i += 1;
+            }
+        }
+        let mut out = String::new();
+        let mut j = 0;
+        while j < units.len() {
+            let mut k = 1;
+            while j + k < units.len() && units[j + k] == units[j] {
+                k += 1;
+            }
+            let _ = write!(out, "{}{} ", if k > 1 { format!("{k}×") } else { String::new() }, units[j]);
+            j += k;
+        }
+        out
+    };
+    eprintln!("SPEC-B' depth {} layout {} lanes {}", crate::params::B_SPONGE_DEPTH, crate::params::B_LAYOUT, sh.lanes);
+    for (i, l) in sh.levels.iter().enumerate() {
+        eprintln!(
+            "level {i}: ht {} lv {} leaf {} B, queries {}, fold {}, msg_cols 2^{}, rate 2^-{}, path {}, opening {} B, frame {} B, grind fold/ood/query {}/{}/{}",
+            l.ht, l.lv, l.leaf_bytes, l.queries, l.fold, l.log_msg_cols, l.log_inv_rate, l.path(), l.opening_bytes(),
+            l.queries * l.opening_bytes(), l.grind_fold, l.grind_ood, l.grind_query
+        );
+    }
+    let mut off = sh.hdr_len();
+    eprintln!("HDR: {} B", off);
+    let (mut regions, mut frames) = (Vec::new(), Vec::new());
+    let (mut start, mut dest) = (0, 0);
+    let mut pending = 0;
+    let mut qs = 2;
+    for (name, items) in schedule::fixed_parts_b(sh) {
+        let (t, p) = schedule::tally_from(sh, &items, pending, false).unwrap();
+        pending = p;
+        qs += t.queries;
+        eprintln!("[{name}] raw {off}: body {} B, queries {}, nonces {}\n    {}", t.body, t.queries, t.nonces, rle(&items));
+        for it in &items {
+            match *it {
+                Item::E(k) => off += 16 * k,
+                Item::K(k) => off += 8 * k,
+                Item::Cap(i) => off += sh.levels[i].cap_bytes(),
+                Item::G(_) => off += 8,
+                Item::Open(i) => {
+                    regions.push((start, off, dest));
+                    dest += off - start;
+                    let n = sh.levels[i].queries * sh.levels[i].opening_bytes();
+                    frames.push((off, n));
+                    off += n;
+                    start = off;
+                }
+                Item::D(_) | Item::B => {}
+            }
+        }
+    }
+    regions.push((start, off, dest));
+    dest += off - start;
+    eprintln!("piLen (raw) {off}, qS {qs}, hashedLen6 (trace bytes before padding) {}", schedule::trace_len(sh));
+    eprintln!("regions {regions:?}");
+    eprintln!("frames {frames:?}");
+    eprintln!("frontBytes {dest}, payloadBytes {}, |pi| CompactB {}", crate::params::PB_COMPACT_PAYLOAD, crate::params::PB_COMPACT_LEN);
+    assert_eq!((off, qs, dest), (sh.pi_len, sh.qs, crate::params::PB_COMPACT_FRONT));
+    assert_eq!(crate::params::PB_COMPACT_PAYLOAD % 8, 0);
 }
 
 /// P17F: the final step's shapes read `P17`'s widths item for item (the union scheme's read rule), and their caps

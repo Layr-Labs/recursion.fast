@@ -1,10 +1,10 @@
 -- New for H6 (L2, shape B): the final union scheme of `P17` and shape B over the deployed scheme `schemeU`, its
--- knowledge certificate by cases (`kcert3`: the deployed `P17` certificate into the final relation off version 3,
--- shape B's on it), and the soundness of the final `S` branch `VScU3 VSB` (`VSB` on version 3, the deployed `VSc6`
--- otherwise) from shape B's obligations. `P17H` is dropped: its level-0 key `(22, 64)` collides with shape B's
--- (`levsB`, occupied words 46 vs 18), and the stream's last step is shape B. Version-2 statements fail the header
--- check (`schemeU1`), so the union scheme never accepts them. Off version 3 every step is the deployed argument
--- (`refA`, `extA`) through congruences; the extraction re-runs `final_law`/`final_good` at the final certificate.
+-- knowledge certificate by cases (`kcert3`: the deployed `P17` certificate into the final relation off version 3, shape
+-- B's on it), and the soundness of the final `S` branch `VScU3 VSB` (`VSB` on version 3, the deployed `VSc6` otherwise)
+-- from shape B's obligations. `P17H` is dropped: its level keys `(21, 32)` and `(20, 32)` (cap levels 5) collide with
+-- shape B's (`levsB`, cap levels 0), and the stream's last step is shape B. Version-2 statements fail the header check
+-- (`schemeU1`), so the union scheme never accepts them. Off version 3 every step is the deployed argument (`refA`,
+-- `extA`) through congruences; the extraction re-runs `final_law`/`final_good` at the final certificate.
 import Lvm6UnionBV
 import Lvm6UnionBCongr
 import Lvm6UnionSnd

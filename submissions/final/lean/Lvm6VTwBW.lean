@@ -34,23 +34,23 @@ theorem padDB_map (x : List FE2) : Whir.padDB (x.map FE2.toE2) = (padFB x).map F
 /-- **The final level at `P17B`** as its literal `finEOfI` row (`finB_eq`: index 3, `κ = 6`, `ℓ = 4`, `2^20`
 positions, `kq = 2`, 17 openings, 6 positions a draw, query grind 17). -/
 noncomputable abbrev finLitB : Whir.FinLv E2 Whir.WtE (2 ^ 20) 4 :=
-  Whir.finEOfI Lvm6.Params17B.levels 3 6 4 20 2 17 6 17 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  Whir.finEOfI Lvm6.Params17B.levels 3 6 4 20 2 16 6 22 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)
 
-/-- `finRowsOKH 20 6 17 6` is the final level's row check at `P17B`. -/
+/-- `finRowsOKH 20 6 16 6` is the final level's row check at `P17B`. -/
 theorem finRowsOKB_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) :
-    finRowsOKH 20 6 17 6 π rs s qv r = true ↔ ∀ k : Fin finLitB.Fv.t,
+    finRowsOKH 20 6 16 6 π rs s qv r = true ↔ ∀ k : Fin finLitB.Fv.t,
       finLitB.fv (rs.map RndF.dec) (Whir.fPos finLitB.Fv (qv.map FE2.toE2)) (r.dec π) k =
         (finLitB.Fv.fpoly (s.map FE2.toE2) Whir.lane0).eval
           (finLitB.Fv.dom (Whir.fPos finLitB.Fv (qv.map FE2.toE2) k)) := by
   unfold finRowsOKH
   rw [decide_eq_true_iff]
   refine forall_congr' fun k => ?_
-  have hp := posE2_val 20 6 3 17 (by norm_num) (by norm_num) qv k
+  have hp := posE2_val 20 6 3 16 (by norm_num) (by norm_num) qv k
   show _ ↔ Whir.fvE false 20 4 (by norm_num) (rs.map RndF.dec)
-      (Whir.posE2 20 6 3 17 (by norm_num) (by norm_num) (fun i => (qv.map FE2.toE2).getD i 0)) (r.dec π) k =
+      (Whir.posE2 20 6 3 16 (by norm_num) (by norm_num) (fun i => (qv.map FE2.toE2).getD i 0)) (r.dec π) k =
     (Whir.fpolyE 6 4 (s.map FE2.toE2) Whir.lane0).eval
-      (Whir.domE 20 (by norm_num) (Whir.posE2 20 6 3 17 (by norm_num) (by norm_num)
+      (Whir.domE 20 (by norm_num) (Whir.posE2 20 6 3 16 (by norm_num) (by norm_num)
         (fun i => (qv.map FE2.toE2).getD i 0) k))
   rw [fvE_eq false 20 4 (by norm_num) rs _ (r.dec π) k (posNF 20 6 qv k) hp _
     (fun s => laneVal_eq false π r k s), domE_eq 20 (by norm_num) _ _ hp,
@@ -59,17 +59,17 @@ theorem finRowsOKB_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r :
 
 /-- **The fast final level at `P17B`** is a twin of `finB`'s program. -/
 theorem tw_finB (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 6 4 w φ) :
-    TwinF id (Whir.ladP Whir.chalE2 (.fin Lvm6.finB) w (FE2.toE2 σ)) (fFinH 10 17 3 20 6 17 2 6 φ σ) := by
+    TwinF id (Whir.ladP Whir.chalE2 (.fin Lvm6.finB) w (FE2.toE2 σ)) (fFinH 10 22 3 20 6 16 2 6 φ σ) := by
   rw [Lvm6.finB_eq, Whir.ladP]
   unfold Whir.finP fFinH
   have hps : ∀ qv : List FE2, (List.ofFn fun k => (Whir.fPos finLitB.Fv (qv.map FE2.toE2) k : ℕ)) =
-      posListF 20 6 17 qv :=
-    fun qv => congrArg List.ofFn (funext fun k => posE2_val 20 6 3 17 (by norm_num) (by norm_num) qv k)
-  refine tw_bind (tw_rounds 10 4) fun rs => tw_bind (tw_readFs 68) fun s => tw_bind (tw_grp 17 2) fun qv => ?_
+      posListF 20 6 16 qv :=
+    fun qv => congrArg List.ofFn (funext fun k => posE2_val 20 6 3 16 (by norm_num) (by norm_num) qv k)
+  refine tw_bind (tw_rounds 10 4) fun rs => tw_bind (tw_readFs 68) fun s => tw_bind (tw_grp 22 2) fun qv => ?_
   rw [hps qv]
-  refine tw_bindR (twin_query 3 (posListF 20 6 17 qv)) fun π r rows hr tr => ?_
+  refine tw_bindR (twin_query 3 (posListF 20 6 16 qv)) fun π r rows hr tr => ?_
   subst hr
-  by_cases hok : finRowsOKH 20 6 17 6 π rs s qv r = true
+  by_cases hok : finRowsOKH 20 6 16 6 π rs s qv r = true
   · rw [if_pos hok, if_pos ((finRowsOKB_iffL π rs s qv r).mp hok)]
     exact tw_sumP 2 (Whir.wFolds Whir.WtE 4 (rs.map RndF.dec) w).2 (Whir.mleL (Whir.msgOf 6 (s.map FE2.toE2)))
       (fun y => φ (alphasF 4 rs ++ y)) (mleLF 6 s) (wFolds_val 4 rs w φ (MA_le 4 6 w.2 hw.1.2) hw.2)
@@ -80,28 +80,28 @@ theorem tw_finB (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw
 /-- Levels 2… of the `P17B` ladder have the fast twin. -/
 theorem tw_LB2 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 10 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Lvm6.midB2 (.fin Lvm6.finB)) w (FE2.toE2 σ))
-      (fMid 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6) φ σ) := by
+      (fMid 19 2 9 4 21 20 3 20 6 21 false (fFinH 10 22 3 20 6 16 2 6) φ σ) := by
   rw [Lvm6.midB2_eq]
-  exact tw_midL 18 _ 2 9 4 21 6 4 20 3 20 6 22 (11154 - 4) false (by norm_num) (by norm_num) (by norm_num)
+  exact tw_midL 19 _ 2 9 4 21 6 4 20 3 20 6 21 (10329 - 4) false (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_finB w φ σ hw
 
 /-- Levels 1… of the `P17B` ladder have the fast twin. -/
 theorem tw_LB1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 14 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Lvm6.midB1 (.mid Lvm6.midB2 (.fin Lvm6.finB))) w (FE2.toE2 σ))
-      (fMid 18 1 13 4 22 21 5 28 5 19 false
-        (fMid 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6)) φ σ) := by
+      (fMid 19 1 13 4 22 21 5 27 5 22 false
+        (fMid 19 2 9 4 21 20 3 20 6 21 false (fFinH 10 22 3 20 6 16 2 6)) φ σ) := by
   rw [Lvm6.midB1_eq]
-  exact tw_midL 18 _ 1 13 4 22 10 4 21 5 28 5 19 (52404 - 4) false (by norm_num) (by norm_num) (by norm_num)
+  exact tw_midL 19 _ 1 13 4 22 10 4 21 5 27 5 22 (50582 - 4) false (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_LB2 w φ σ hw
 
 /-- **The fast shape-B opening** of a claim given in the word field (read on the first 23 entries, rotated by the
 five lane bits, as `w₀B`). -/
 def fWhirPB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMid 18 0 17 5 23 22 8 43 5 22 true
-    (fMid 18 1 13 4 22 21 5 28 5 19 false
-      (fMid 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6)))
+  fMid 19 0 17 5 23 22 8 43 5 22 true
+    (fMid 19 1 13 4 22 21 5 27 5 22 false
+      (fMid 19 2 9 4 21 20 3 20 6 21 false (fFinH 10 22 3 20 6 16 2 6)))
     (fun y => f ((padFB y).drop 5 ++ (padFB y).take 5)) v
 
 /-- **`fWhirPB` is a fast twin of `whirPB`** for a claim whose level-0 table `w₀B` is affine in its 23 variables. -/
@@ -116,7 +116,7 @@ theorem tw_whirPBw (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 23 (Whir.w₀
       FE2.ofE2_toE2, List.map_id']
   unfold Whir.whirPB
   rw [ladB_lit, Lvm6.midB0L_eq]
-  exact tw_midL 18 _ 0 17 5 23 14 4 22 8 43 5 22 (274707 - 4) true (by norm_num) (by norm_num) (by norm_num)
+  exact tw_midL 19 _ 0 17 5 23 14 4 22 8 43 5 22 (270996 - 4) true (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_LB1 (Whir.w₀B (clDec f v)) _ v ⟨⟨rfl, hma⟩, hval⟩
 

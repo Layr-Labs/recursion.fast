@@ -246,30 +246,171 @@ pub const P17H: Shape =
 /// 6 tail rounds); batch grind 18; the sponge batch at `κ_s = 14`. `|π| = 125,944`, `qS = 2,580` (rate 1/32)
 /// (`schedule::fixed_parts_b`; `kat.rs` checks both).
 const PB_LEVELS: [Level; 4] = [
-    level_f(23, 0, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
-    level_f(22, 1, 256, 28, 4, 14, 8, 274_707, 10, 18, 19),
-    level_f(21, 0, 256, 20, 4, 10, 11, 52_404, 10, 18, 22),
-    level_f(20, 0, 256, 17, 4, 6, 14, 11_154, 10, 18, 17),
+    level_f(23, 0, 8 * B_LANES, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
+    level_f(22, 1, 256, 27, 4, 14, 8, 270_996, 10, 19, 22),
+    level_f(21, 0, 256, 20, 4, 10, 11, 50_582, 10, 19, 21),
+    level_f(20, 0, 256, 16, 4, 6, 14, 10_329, 10, 19, 22),
 ];
 pub const PB: Shape = Shape {
     // H7: built on `P17S`: `trace_rows` is the children's `B` (both children are `P17S` proofs); `P17S` and `P17`
     // agree on every other field shape B inherits (`log_blocks`, `κ`, `phiVars`, `relayout`, `J₀`, `qV`)
     stack_log: 23,
     kappa_s: 14,
-    lanes: 18,
+    lanes: B_LANES,
     levels: &PB_LEVELS,
     grind_batch: 18,
     final_coeffs: 68,
     tail_rounds: 6,
-    qs: 3120,
-    pi_len: 135_896,
+    // C1: the depth-12 literals (3,077 and 134,072), moved by the sponge core's counts at `B_SPONGE_DEPTH` and by the
+    // level-0 leaf's width (43 raw openings of `8·lanes` bytes); `kat.rs` checks both against the schedule
+    qs: 3077 - SPONGE_CORE_12.1 + SPONGE_CORE_B.1,
+    pi_len: 134_072 - SPONGE_CORE_12.0 + SPONGE_CORE_B.0 + 43 * 8 * B_LANES - 43 * 8 * 18,
     ..P17S
 };
 
+/// C1 (`proto/b-shallow`): shape B's sponge GKR depth, the Keccak rounds between two committed states (`24/depth`
+/// segments, `25·24/depth` committed lanes a sponge row). Shipped: 6 (four segments, SPEC-B′, the Lean side's
+/// `gB`), with the Lean plan's layout ([`B_LAYOUT`] 2). 12 is H6's (two segments, the middle state committed); a
+/// P17S proof's sponge and tree batches stay at 12 whatever this is (`Q` verifies P17S children, never B). Dev only:
+/// the build-time variable `LVM6_B_DEPTH` overrides it (one of 3, 4, 6, 8, 12).
+pub const B_SPONGE_DEPTH: usize = env_usize(option_env!("LVM6_B_DEPTH"), 6);
+/// C11 (`proto/b-nopack`): instances to an RMFE pack in shape B's sponge GKR layers. Shipped: 1 (no packing: no `U`
+/// and no `s`, the pack's four instance variables join the layer's eq sumcheck, and the input opening has no instance
+/// rounds; CompactB |π| 102,680 B, qS 2,956 at depth 6). 16 is C1's (the `(16, 24)` RMFE, each layer's
+/// 47-coefficient product polynomial `U`; 106,440 B, qS 2,942). A P17S proof's sponge and tree batches stay packed
+/// whatever this is. Dev only: the build-time variable `LVM6_B_PACK` overrides it (16 or 1).
+pub const B_SPONGE_PACK: usize = env_usize(option_env!("LVM6_B_PACK"), 1);
+/// C11: `log₂` [`B_SPONGE_PACK`].
+pub const B_PACK_BITS: usize = match B_SPONGE_PACK {
+    16 => 4,
+    1 => 0,
+    _ => panic!("LVM6_B_PACK: 16 or 1"),
+};
+/// C1: shape B's stack layout (`r3core::layout::b`):
+/// - `0`, H6's (SPEC-B §3.1: `com` 0–7, `SP` 8–11, `Y` 12–13, `STREAM`s 14–15, `X` and the counts 16; 18 lanes), only
+///   possible at depth 12;
+/// - `1`, packed (`SP` at word 0, the other blocks in its spare sub-slots and after it);
+/// - `2`, the Lean plan's (`b-shallow-lean-plan.md` §3.2, depth 6 only): H6's `com`, `Y` and `STREAM`s, `SP` at `2^22`
+///   (slots 16–23), `X` and the counts at slot 8; 23 lanes.
+///
+/// Dev: the build-time variable `LVM6_B_LAYOUT` overrides it (`LVM6_B_PACKED=1` is `1`); the default is `0` at depth
+/// 12, `2` at depth 6 and `1` otherwise.
+pub const B_LAYOUT: usize = env_usize(
+    option_env!("LVM6_B_LAYOUT"),
+    if env_usize(option_env!("LVM6_B_PACKED"), 0) == 1 {
+        1
+    } else {
+        match B_SPONGE_DEPTH {
+            12 => 0,
+            6 => 2,
+            _ => 1,
+        }
+    },
+);
+/// C1: the packed layout (`B_LAYOUT == 1`).
+pub const B_PACKED: bool = B_LAYOUT == 1;
+const _: () = assert!(B_LAYOUT <= 2 && (B_LAYOUT != 0 || B_SPONGE_DEPTH == 12) && (B_LAYOUT != 2 || B_SPONGE_DEPTH == 6));
+/// C1: shape B's committed lanes (`r3core::layout::b` places the blocks and checks this count): H6's 18; the Lean
+/// plan's 23 (`SP` ends in slot 22; a 184-byte leaf is no chain query's length); packed,
+/// `⌈(com 8 + SP and Y 25·(S+1)/16 + STREAMs 2 + X 5/16)⌉` slots up to alignment (16, 17, 19, 22, 25 at depths 12,
+/// 8, 6, 4, 3), then the least count whose level-0 leaf (`8·lanes` bytes) is no chain query's length (FORMAT6 §3's
+/// length rule; shape B has chain queries of 104, 128, 136, 176, 200 and 232 bytes): 18, 18, 19, 23, 26.
+pub const B_LANES: usize = match B_LAYOUT {
+    0 => 18,
+    2 => 23,
+    _ => match B_SPONGE_DEPTH {
+        12 => 18,
+        8 => 18,
+        6 => 19,
+        4 => 23,
+        3 => 26,
+        _ => panic!("B_SPONGE_DEPTH: one of 3, 4, 6, 8, 12"),
+    },
+};
+
+/// A build-time variable as a number (`default` if unset).
+const fn env_usize(v: Option<&str>, default: usize) -> usize {
+    match v {
+        None => default,
+        Some(s) => {
+            let b = s.as_bytes();
+            assert!(!b.is_empty(), "an empty number");
+            let (mut i, mut n) = (0, 0);
+            while i < b.len() {
+                assert!(b[i].is_ascii_digit(), "a decimal number");
+                n = 10 * n + (b[i] - b'0') as usize;
+                i += 1;
+            }
+            n
+        }
+    }
+}
+
+/// C1: `(BODY bytes, queries, nonces)` of §6.2/§6.3's reduction core (`schedule::reduction_core_d`) at batch `kappa`,
+/// with or without the top-bit round, at `depth`: `G(g₀), D(seg + 4)`; `E(1)` (if `S > 1`); `depth` layers of
+/// `E(47)·G(6)`, `κ − 4 + seg` eq rounds `R(2,2)`, 11 rounds `R(3,2)`, `E(3)·G(2)`; (if `S > 1`) `slot` rounds `R(2,2)`,
+/// `E(1)`; `4 + top + slot` rounds `R(2,2)`, `E(64)` (`S = 24/depth`, `seg = ⌈log₂ S⌉`, `slot = ⌈log₂ 25S⌉`).
+pub const fn reduction_core_counts(kappa: usize, top: bool, depth: usize) -> (usize, usize, usize) {
+    reduction_core_counts_p(kappa, top, depth, 4)
+}
+
+/// C11: [`reduction_core_counts`] with `2^pack_bits` instances to an RMFE pack (`schedule::reduction_core_dp`): 4 is
+/// the shipped `(16, 24)` RMFE (a layer's `E(47)·G(6)` product polynomial, `κ − 4 + seg` eq rounds, `4 + top + slot`
+/// input rounds); 0 is no packing (no product polynomial, `κ + seg` eq rounds, `top + slot` input rounds).
+pub const fn reduction_core_counts_p(kappa: usize, top: bool, depth: usize, pack_bits: usize) -> (usize, usize, usize) {
+    let (s, seg, slot) = core_dims(depth);
+    let multi = s > 1;
+    let pack = kappa - pack_bits + seg;
+    let top = top as usize;
+    let u = rmfe_product_coeffs(pack_bits);
+    let has_u = (u > 0) as usize;
+    let mut body = 8 + if multi { 16 } else { 0 };
+    let mut queries = seg + 5;
+    let mut nonces = 1;
+    body += depth * (has_u * (16 * u + 8) + pack * 40 + 11 * 56 + 16 * 3 + 8);
+    queries += depth * (has_u + pack + 11 + 1);
+    nonces += depth * (has_u + pack + 11 + 1);
+    if multi {
+        body += slot * 40 + 16;
+        queries += slot;
+        nonces += slot;
+    }
+    body += (pack_bits + top + slot) * 40 + 16 * 64;
+    queries += pack_bits + top + slot;
+    nonces += pack_bits + top + slot;
+    (body, queries, nonces)
+}
+
+/// C11: the coefficients of a layer's product polynomial `U` with `2^pack_bits` instances to a pack: `2m − 1` for an
+/// RMFE `(2^pack_bits, m)` over `GF(2)`; 47 for the shipped `(16, 24)`, none without packing.
+pub const fn rmfe_product_coeffs(pack_bits: usize) -> usize {
+    match pack_bits {
+        4 => 47,
+        0 => 0,
+        _ => panic!("pack bits: 4 (the (16, 24) RMFE) or 0 (no packing)"),
+    }
+}
+
+/// C1: `(S, ⌈log₂ S⌉, ⌈log₂ 25S⌉)` of a Keccak GKR at `depth` (`keccak_gkr::Shape`'s segments, `seg_log`, `slot_log`).
+pub const fn core_dims(depth: usize) -> (usize, usize, usize) {
+    assert!(depth > 0 && 24 % depth == 0, "depth divides 24");
+    let s = 24 / depth;
+    (s, s.next_power_of_two().trailing_zeros() as usize, (25 * s).next_power_of_two().trailing_zeros() as usize)
+}
+
+const SPONGE_CORE_12: (usize, usize, usize) = reduction_core_counts(14, false, 12);
+const SPONGE_CORE_B: (usize, usize, usize) = reduction_core_counts_p(14, false, B_SPONGE_DEPTH, B_PACK_BITS);
+const _: () = assert!(SPONGE_CORE_12.0 == 24_168 && SPONGE_CORE_12.1 == 310);
+
 /// Compact Shape-B wire format (`CompactBVerify.lean`): non-opening `front` + pruned 32-byte multiproof `payload`.
-pub const PB_COMPACT_FRONT: usize = 38_280;
-pub const PB_COMPACT_PAYLOAD: usize = 78_472;
+/// C1: the front moves with the sponge core's bytes; the payload's capacity with the level-0 leaf (43 positions of
+/// `8·lanes` bytes; the adaptive position grind keeps the rest at pr184's budget).
+pub const PB_COMPACT_FRONT: usize = 38_280 - SPONGE_CORE_12.0 + SPONGE_CORE_B.0;
+pub const PB_COMPACT_PAYLOAD: usize = 77_352 + 43 * 8 * B_LANES - 43 * 8 * 18;
 pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
+/// C2 (`proto/b-shallow`): shape B ships its front's nonces short (`schedule::shorten_b`, pr175's encoding), falling
+/// back to the canonical CompactB form when a nonce does not fit. Dev: `LVM6_B_SHORT=1`.
+pub const B_SHORT_NONCES: bool = env_usize(option_env!("LVM6_B_SHORT"), 0) == 1;
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
 /// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.
@@ -318,7 +459,7 @@ pub enum FinalStep {
 }
 
 /// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
-/// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
+/// `lv = [0, 1, 0, 0]`, `|π| = 102,680 B` at the shipped depth 6 and pack 1).
 pub const FINAL_STEP: FinalStep = FinalStep::B;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],

@@ -3,6 +3,7 @@
 -- closed form of `Lvm6VTwC` (`cmTabF`), and the sponge output `spSB` as fast claims.
 import Lvm6VTwC
 import Lvm6PhBSp
+import Lvm6VTwKU
 
 /-!
 # Fast twins: the shape-B sponge body
@@ -89,13 +90,13 @@ theorem cMBF_dec (lk : LkF) : (cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0)).d
 
 /-- **The shape-B sponge output** (`SPB.spSB`) in the word field. -/
 def spSBF (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 2 3, o.2.2.2.s⟩,
-    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3, o.2.2.1.cout) ::
+  (⟨o.2.2.2.pt ++ bitsF 2 2, o.2.2.2.s⟩,
+    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 2, o.2.2.1.cout) ::
       ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (192 + l) 9, o.2.1.getD l 0)) ++
         [laneSF (lk.1.drop 14) lk.2.1.1 192 25 9 (lk.2.2.getD 0 0),
-          laneSF (lk.1.drop 14) lk.2.1.1 128 25 9 (lk.2.2.getD 1 0),
+          laneSF (lk.1.drop 14) lk.2.1.1 256 25 9 (lk.2.2.getD 1 0),
           cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0),
-          laneSF (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 11) 17 12 (lk.2.2.getD 3 0)]))
+          laneSF (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 10) 17 12 (lk.2.2.getD 3 0)]))
 
 theorem spSBF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) :
     PhF.dec (spSBF o lk) = SPB.spSB (spD o) (lkD lk) := by
@@ -107,13 +108,14 @@ theorem spSBF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF)
 
 /-! ## The sponge body -/
 
-/-- **Fast `SPB.spongeBodyB`**: the caller at `h = 14`, the two-half link, the placement. -/
+/-- **Fast `SPB.spongeBodyB`**: the 4-segment caller at `h = 14` with unpacked layers, the two-half link, the
+placement. -/
 def fSpongeBodyB : VF PhF :=
-  VF.bind (fSpCaller6 14) fun o => VF.bind (fLinkHalfB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBF o lk)
+  VF.bind (fSpCallerU gB sbB 14) fun o => VF.bind (fLinkHalfB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBF o lk)
 
 theorem tw_spongeBodyB : TwinF PhF.dec SPB.spongeBodyB fSpongeBodyB := by
   unfold SPB.spongeBodyB fSpongeBodyB
-  exact tw_bind (tw_spCaller6 14) fun o => tw_bind (tw_linkHalfB 13 10 SPB.contRowsB) fun lk =>
+  exact tw_bind (tw_spCallerU gB sbB 14) fun o => tw_bind (tw_linkHalfB 13 10 SPB.contRowsB) fun lk =>
     tw_pure (spSBF_dec o lk)
 
 end Lvm6.V

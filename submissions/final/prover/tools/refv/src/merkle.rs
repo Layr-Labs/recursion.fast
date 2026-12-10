@@ -42,3 +42,45 @@ pub fn lanes0_of(leaf: &[u8], lanes: usize, width: usize) -> Vec<E> {
 pub fn lanes_e(leaf: &[u8]) -> Vec<E> {
     leaf.chunks_exact(16).map(|x| crate::e_of(fs6::codec::get_e(x))).collect()
 }
+
+/// CompactB's `OPEN(i)` (`CompactBCodec.openCompressed`, `fs6::merkle::Tree6::open_compact`): from the payload, the
+/// distinct leaves in first-drawn order, then level by level the siblings not derivable from the batch. V asks one
+/// leaf query per drawn position (repeats included), then level-major the node query of every position, and compares
+/// each position's last answer with its cap entry. Returns the leaf of every drawn position.
+pub fn open_compact<'a>(ch: &mut VChain<'a>, level: usize, l: &Level, cap: &[Digest], pos: &[usize]) -> Res<Vec<&'a [u8]>> {
+    use std::collections::HashMap;
+    let mut rows: HashMap<usize, &'a [u8]> = HashMap::with_capacity(pos.len());
+    for &p in pos {
+        if !rows.contains_key(&p) {
+            let leaf = ch.read_payload(l.leaf_bytes)?;
+            rows.insert(p, leaf);
+        }
+    }
+    // the digest of node `k` at the current height
+    let mut node: HashMap<usize, Digest> = HashMap::with_capacity(2 * pos.len());
+    for &p in pos {
+        let d = ch.ask_plain(rows[&p])?;
+        node.insert(p, d);
+    }
+    for lvl in 0..l.path() {
+        for &p in pos {
+            let sib = (p >> lvl) ^ 1;
+            if !node.contains_key(&sib) {
+                let s: Digest = ch.read_payload(32)?.try_into().unwrap();
+                node.insert(sib, s);
+            }
+        }
+        let mut up: HashMap<usize, Digest> = HashMap::with_capacity(pos.len());
+        for &p in pos {
+            let k = p >> lvl;
+            let q = fs6::merkle::node_query(&node[&k], &node[&(k ^ 1)], k & 1 == 1);
+            let a = ch.ask_plain(&q)?;
+            up.insert(k >> 1, a);
+        }
+        node = up;
+    }
+    for &p in pos {
+        require(node[&(p >> l.path())] == cap[p >> l.path()], Reject::MerkleCap(level))?;
+    }
+    Ok(pos.iter().map(|p| rows[p]).collect())
+}

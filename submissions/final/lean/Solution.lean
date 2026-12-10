@@ -5,7 +5,7 @@
 
   `submission` is `Lvm6.CompactB.submissionCompact`: the witness-sending branch and the final SNARK
   branch `VScU3 VSBcompact` (version-3 headers, `MAGIC_B`: the pure-node final step's compact Shape B
-  with pruned 32-byte Merkle multiproofs, `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`, decided by
+  with pruned 32-byte Merkle multiproofs, `lv = [0, 1, 0, 0]`, `|π| = 102,680 B`, decided by
   `VSBcompact`; every other `S` proof: `VSc6` at `P17`) behind the guard `guard6`, run as the
   byte-level twin behind the kind test (`VwithS`); its extractor `extXU3C` decodes `P17` and compact
   Shape B (two signed children from the stack's stream slots 14 and 15).

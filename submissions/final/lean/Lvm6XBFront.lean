@@ -1,5 +1,6 @@
 -- New for H6 (L2, shape B): the shape-B branch's front (the log index, the Fiat–Shamir chain scan of `sched6B P17B`,
--- the four Merkle inversions at SPEC-B's caps) and the branch's obligations `DecOkB (decBOf frontIRB descB)`.
+-- the four Merkle inversions at the caps `capWB`, read off `sched6B P17B`'s layout) and the branch's obligations
+-- `DecOkB (decBOf frontIRB descB)`.
 import Lvm6XBDesc
 import Lvm6UnionBExt
 import Lvm6FormatP17B
@@ -7,9 +8,10 @@ import Lvm6FormatP17B
 /-!
 # The front at shape B
 
-* `msgsB` (the chain's messages over `sched6B P17B`), `nChB` (`675`), `tabB`, **`chainB`**, **`chainOKB`**.
-* `occB` (`18`, then `32`), `zpB` (`46`, then `0`: L1's `levsB`, a 64-word level-0 row), **`capWB`** `= 194, 4723, 8597, 11749` (byte offsets 1,512,
-  37,744, 68,736, 93,952: §6.1's cap after `HDR` and `p_B`), `pLB = posL pzB = 15,748`, rows at `XGB.wB6`.
+* `msgsB` (the chain's messages over `sched6B P17B`), `nChB` (`554`), `tabB`, **`chainB`**, **`chainOKB`**.
+* `occB` (`lanesB = 23`, then `32`), `zpB` (`64 − lanesB = 41`, then `0`: `levsB`, a 64-word level-0 row),
+  **`capWB`** `= 194, 2637, 7638, 10822` (byte offsets 1,512, 21,056, 61,064, 86,536: §6.1's cap after `HDR` and
+  `p_B`, then the caps of levels 1–3), `pLB = posL pzB = 15,145`, rows at `XGB.wB6`.
 * **`frontDB`** (kernel): the walk at `P17B`: messages are the chain's, contiguous, caps `(ht i, zpB i + occB i)` at
   `8 (capWB i − 5)`, cap level `lv i`, `occB i` occupied words.
 * **`frontIRB`** `= idxIR4 bX6 pLB ; chainB ; readsIRB`; `wf`, `cost_readsIRB`, sizes.
@@ -52,7 +54,7 @@ def chainB : XIR := chainIR (posL pzB) nChB tabB sd6
 theorem pzB_eq : pzB = piLenOfB P17B := piLen_P17B.symm
 
 /-- **The chain's static facts at shape B.** -/
-theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32 := by
+theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 554 ∧ pzB < 2 ^ 32 := by
   refine ⟨?_, ?_, by decide⟩
   · unfold msgsB msgOkB; decide +kernel
   · unfold nChB msgsB; decide +kernel
@@ -67,22 +69,23 @@ theorem tabB_length : tabB.length = 4 * (nChB + 1) := by
 
 /-! ## The geometry at shape B -/
 
-/-- Level `i`'s occupied words at shape B (18 lanes at level 0, SPEC-B §5). -/
+/-- Level `i`'s occupied words at shape B (`lanesB = 23` lanes at level 0, SPEC-B′ T0 §4). -/
 def occB : ℕ → ℕ
-  | 0 => 18
+  | 0 => lanesB
   | _ => 32
 
-/-- Level `i`'s zero words before the occupied ones (`levsB`: level 0's committed row is 64 words, the 18 lanes at its end). -/
+/-- Level `i`'s zero words before the occupied ones (`levsB`: level 0's committed row is 64 words, the `lanesB` lanes
+at its end, so `41` zero words). -/
 def zpB : ℕ → ℕ
-  | 0 => 46
+  | 0 => 64 - lanesB
   | _ => 0
 
 /-- Level `i`'s cap at shape B: tape word `5 + off/8`. -/
 def capWB : ℕ → ℕ
   | 0 => 194
-  | 1 => 4471
-  | 2 => 9257
-  | _ => 12557
+  | 1 => 2637
+  | 2 => 7638
+  | _ => 10822
 
 /-- Level `i`'s tree height at shape B. -/
 def htB : ℕ → ℕ
@@ -114,7 +117,7 @@ theorem lvB_le_htB (i : ℕ) : lvB i ≤ htB i := by
   | _ + 3 => simp [lvB, htB]
 
 /-- The tape word of the log count at shape B. -/
-def pLB : ℕ := 16992
+def pLB : ℕ := 15145
 
 theorem pLB_eq : pLB = posL pzB := rfl
 
@@ -133,7 +136,7 @@ theorem frontDB :
   unfold msgsB
   decide +kernel
 
-theorem occB_le (i : ℕ) : occB i ≤ 32 := by unfold occB; split <;> omega
+theorem occB_le (i : ℕ) : occB i ≤ 32 := by unfold occB lanesB; split <;> omega
 
 /-- **The rows' layout at shape B**: level `i`'s block `[wBB i, wBB i + occB i · 2^htB i)` below `bXB`. -/
 theorem rowsB_layout : regs ≤ wBB 0 ∧ (∀ i < 3, wBB i + occB i * 2 ^ htB i ≤ wBB (i + 1)) ∧
@@ -163,9 +166,9 @@ theorem cost_readGB (i bX pL capW wB t : ℕ) :
   simp
 
 /-- **The four reads at shape B**, on every tape. -/
-theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2373284003896 + 3 := by
+theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2374332579896 + 3 := by
   simp only [readsIRB, cost, cost_readGB]
-  norm_num [htB, lvB, occB]
+  norm_num [htB, lvB, occB, lanesB]
 
 theorem wf_readsIRB : WF readsIRB := ⟨wf_readGIR .., wf_readGIR .., wf_readGIR .., wf_readGIR ..⟩
 

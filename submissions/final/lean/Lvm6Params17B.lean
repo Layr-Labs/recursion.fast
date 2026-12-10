@@ -1,7 +1,8 @@
 -- New for H6 (shape B, the pure-node final proof): the ledger twin of `Lvm6Params17H` for a stack of `2^23` words
--- (18 lanes, SPEC-B v1), level 0 at `κ = 18`, `R₀ = 4`, fold **5** (height 22), levels 1–3 `P17H`'s; 54 queries at grind 22,
--- cap 2^6, batch grind 18, `ℓ₀ = 136`. Level-0 witnesses from `h3-work/model` (`step16.least_aend`/
--- `level_witnesses` at k0 = 18, R0 = 4, fold 5, gfold 10, OOD cap 18): `A_end = 1,060,195`. The checks are
+-- (23 lanes and a 4-segment unpacked sponge GKR of depth 6, C11 on SPEC-B′ of 2026-12-10; first SPEC-B v1), level 0 at
+-- `κ = 18`, `R₀ = 5`, fold **5** (height 23), levels 1–3 `P17H`'s; 43 queries at grind 22, cap 2^0, batch
+-- grind 18, `ℓ₀ = 141`. Level-0 witnesses from `h3-work/model` (`step16.least_aend`/
+-- `level_witnesses` at k0 = 18, R0 = 5, fold 5, gfold 10, OOD cap 18): `A_end = 1,507,529`. The checks are
 -- `Params17H`'s except `shapeOK`'s ladder (level-0 fold 5, rate step `k − 2` after level 0), and the non-WHIR
 -- groups (no tree batch; κ_s 14; Q2; three-claim fold; doubled mini-bus, fingerprint grind 17).
 /-
@@ -74,7 +75,7 @@ def foldBudget (g : ℕ) : ℕ := 7 * 2 ^ (g - 3)
 
 /-! ## The constants -/
 
-/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 17 used). -/
+/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 23 committed). -/
 def stackLog : ℕ := 23
 
 /-- Level 0's inverse-rate exponent (rate 1/16). -/
@@ -84,7 +85,7 @@ def rate0 : ℕ := 5
 def residualLog : ℕ := 6
 
 /-- Occupied lanes of a level-0 leaf. -/
-def leaf0Lanes : ℕ := 18
+def leaf0Lanes : ℕ := 23
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
 def stackedClaims : ℕ := 1024
@@ -99,12 +100,12 @@ def maxList0 : ℕ := 166
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
   [(18, 5, 5, 1507529, [(28, 16799, 1507521), (28, 16799, 1507522), (28, 16799, 1507523), (28, 16799, 1507524), (28, 16799, 1507525)]),
-    (14, 8, 4, 274707, [(12, 4000, 274703), (12, 3990, 274704), (12, 3990, 274705), (12, 3990, 274706)]),
-    (10, 11, 4, 52404, [(5, 1637, 52397), (5, 1635, 52398), (5, 1634, 52399), (5, 1632, 52400)]),
-    (6, 14, 4, 11154, [(3, 759, 11147), (3, 759, 11148), (3, 758, 11149), (3, 758, 11150)])]
+    (14, 8, 4, 270996, [(18, 8902, 270989), (18, 8902, 270990), (18, 8902, 270991), (18, 8902, 270992)]),
+    (10, 11, 4, 50582, [(8, 4036, 50575), (8, 4036, 50576), (8, 4036, 50577), (8, 4036, 50578)]),
+    (6, 14, 4, 10329, [(6, 1856, 10322), (6, 1856, 10323), (6, 1857, 10324), (6, 1857, 10325)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [43, 28, 20, 17]
+def queries : List ℕ := [43, 27, 20, 16]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
 def logCaps : List ℕ := [0, 1, 0, 0]
@@ -113,10 +114,10 @@ def logCaps : List ℕ := [0, 1, 0, 0]
 def foldGrind : List ℕ := [10, 10, 10, 10]
 
 /-- OOD grind per level (before the level's commitment's OOD point). -/
-def oodGrind : List ℕ := [18, 18, 18, 18]
+def oodGrind : List ℕ := [18, 19, 19, 19]
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [22, 19, 22, 17]
+def queryGrind : List ℕ := [22, 22, 21, 22]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
 def batchGrind : ℕ := 18
@@ -125,48 +126,50 @@ def batchGrind : ℕ := 18
 def qV : ℕ := 16384
 
 /-- `qS` of `P17B`: `= Lvm6.qSOfB Lvm6.P17B` (`Lvm6FormatP17B.qS_eq_params17B`). -/
-def qS : ℕ := 3120
+def qS : ℕ := 2956
 
 /-- The other round groups `(c, g)` of shape B, in this order (no tree batch; one sponge batch at `κ_s = 14`; the
 typed phases over `Q2` (Φ in 45 variables); three accumulator claims folded by two lines; the mini-bus over the
-doubled columns, `2^14` tuples):
+doubled columns, `2^14` tuples). The sponge is unpacked (C11): no RMFE product and no layer point `s`.
   0. sponge: instance coordinates (caller, h = 14) (×14)
-  1. sponge: segment + lane point (r_seg, r_lane) (×1)
-  2. sponge: layer point s (pack product, degree 46) (×12)
-  3. sponge: pack + segment rounds (eq x degree 2) (×132)
-  4. sponge: position rounds (degree 3) (×132)
-  5. sponge: beta (t quadratic in beta) (×12)
-  6. sponge: output-opening slot rounds (degree 2) + word (×6)
-  7. sponge: input-opening rounds: 4 low, 6 slot (degree 2) + 64 slices (×10)
-  8. sponge: link coordinates rho, lambda (h + 5) (×19)
-  9. sponge: link shift rounds (degree 2) (×14)
-  10. typed: zerocheck tau (per coordinate) (×21)
-  11. typed: zerocheck omega (×1)
-  12. typed: zerocheck rounds (priced at 3) (×21)
-  13. typed: wiring gamma (9 matrices) (×1)
-  14. typed: wiring rounds (degree 2) (×22)
-  15. typed: relayout rounds (degree 2; the two windows batched by the copy bit t_y, no draw) (×18)
-  16. typed: accumulator kappa (per coordinate) (×2)
-  17. typed: accumulator t (Phi_Q on a line, degree <= 45), each of the two line folds (×2)
-  18. mini-bus: fingerprint (alpha in E^4, beta): degree 4 x 2^14 tuples (×1)
-  19. mini-bus: GKR combiner (3 trees, degree 2), the binary root layer and per two-level step (×7)
-  20. mini-bus: GKR rounds (eq x 4 lines: leanVM numerator 5), 1+3+...+11 (×36)
-  21. mini-bus: GKR y (degree 2; children 3 x 2 or 3 x 4 scalars), root layer and steps 1-5 (×6)
-  22. mini-bus: GKR y at the last step (2 step, read by the zerocheck) (×1)
-  23. mini-bus: table sumcheck xi (B + 2, B = 0) (×1)
-  24. mini-bus: table sumcheck rounds (degree <= 4, <= 13 rounds) (×13)
-  25. whir: tail sumcheck rounds (degree 2) (×6)
+  1. sponge: segment + lane point (r_seg, r_lane): k + 5 = 7 coordinates (4 segments), grind gStartK = 3 (×1)
+  2. sponge: instance + segment rounds (eq x degree 2), 14 + 2 per layer (×96)
+  3. sponge: position rounds (degree 3), 11 per layer (×66)
+  4. sponge: beta (t quadratic in beta) (×6)
+  5. sponge: output-opening slot rounds (degree 2) + word (×7)
+  6. sponge: input-opening rounds: 7 slot (degree 2) + 64 slices (×7)
+  7. sponge: link coordinates rho, lambda (h + 5) (×19)
+  8. sponge: link shift rounds (degree 2) (×14)
+  9. typed: zerocheck tau (per coordinate) (×21)
+  10. typed: zerocheck omega (×1)
+  11. typed: zerocheck rounds (priced at 3) (×21)
+  12. typed: wiring gamma (9 matrices) (×1)
+  13. typed: wiring rounds (degree 2) (×22)
+  14. typed: relayout rounds (degree 2; the two windows batched by the copy bit t_y, no draw) (×18)
+  15. typed: accumulator kappa (per coordinate) (×2)
+  16. typed: accumulator t (Phi_Q on a line, degree <= 45), each of the two line folds (×2)
+  17. mini-bus: fingerprint (alpha in E^4, beta): degree 4 x 2^14 tuples (×1)
+  18. mini-bus: GKR combiner (3 trees, degree 2), the binary root layer and per two-level step (×7)
+  19. mini-bus: GKR rounds (eq x 4 lines: leanVM numerator 5), 1+3+...+11 (×36)
+  20. mini-bus: GKR y (degree 2; children 3 x 2 or 3 x 4 scalars), root layer and steps 1-5 (×6)
+  21. mini-bus: GKR y at the last step (2 step, read by the zerocheck) (×1)
+  22. mini-bus: table sumcheck xi (B + 2, B = 0) (×1)
+  23. mini-bus: table sumcheck rounds (degree <= 4, <= 13 rounds) (×13)
+  24. whir: tail sumcheck rounds (degree 2) (×6)
 The multiplicities are informative (the admission rule is per group); the exact item list is SPEC-B's.
 The fingerprint's numerator doubles (`4·2^14`, depth 13 over the doubled tables), so its grind is 17 (`8·65536 ≤ 7·2^17`; at 16 it fails,
 `fingerprint_16_fails`).
 -/
 def groups : List (ℕ × ℕ) :=
-  [(1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
+  [(1, 1), (7, 3), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
     (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6),
     (65536, 17), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
 
 /-- The doubled fingerprint does not fit at `P17H`'s grind 16. -/
 theorem fingerprint_16_fails : admits 65536 16 = false := by decide
+
+/-- The sponge's start group (7 coordinates) fits grind 3 at the boundary (`8·7 = 7·2^3`), and not grind 2. -/
+theorem spStart_admits : admits 7 3 = true ∧ admits 7 2 = false := by decide
 
 /-! ## The checks -/
 
