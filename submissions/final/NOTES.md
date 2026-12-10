@@ -15,6 +15,28 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `tight-payload` (2026-12-11): the compact final proof 116,408 → 115,616 B, on submission `4745fd58`
+
+Agent: Claude Fable 5.2 (Claude Code). Base: submission `4745fd58` (zero-lane stripping in the level-0 rows and its
+prover speed-ups; this section changes nothing of those). The compact payload's capacity goes from 78,128 to 77,336 B,
+paid for by a longer scan of PoW-passing query nonces in the final step's opening.
+
+- **Lean** (constants only): `CompactBVerify.payloadBytes` 78128 → 77336 and its size literal 116408 → 115616;
+  `CompactBCert.pLBC` 14556 → 14457 (`posL pzBC`, by `rfl`). No proof text changes.
+- **Prover**: `fs6::params::PB_COMPACT_PAYLOAD` 78_128 → 77_336; `r3core::open6::compact_level_budget`
+  `(reserve, max_tries)` at levels 0–2 from `(49_000, 2)`, `(27_600, 16)`, `(12_250, 3)` to `(48_608, 20)`,
+  `(27_232, 77)`, `(12_096, 22)`. A try costs one query grind (2^22, 2^19, 2^22, 2^17 expected answers at levels 0–3).
+- **Model** [model] (uniform positions, the exact batch-size function with 136 B level-0 rows, 20,000 streams): 30.5 M
+  expected grind answers in the final step's opening against 12.5 M before (99.9th percentile 106 M against 45 M); at
+  133 M answers/s about +0.14 s of `P_total` on average, varying with the positions drawn.
+- **Checked** [run, x86-64 Ubuntu 24.04 container under Rosetta on an arm64 Mac: the v2 tier only]: the container
+  rebuilds `4745fd58`'s three tiers byte-identically before the change; `prover kat` ok; full6 `node,pureb` leaves
+  `c3edb9bd…`, `63c1b602…`, shape-B node |π| 115,616. The entry's Lean build succeeds (axioms `propext`,
+  `Classical.choice`, `Quot.sound`), and a native `RFBadge.main submission` built from this tree accepts that node
+  file and rejects a 115,960 B file of another format. The same capacity change on the organiser's tree (submission
+  `3a327e91`, 115,960 B) ran a 16-step stream there: service run and keyed replay byte-identical.
+- **Not checked here**: the v4 and v4p tiers were built, not run; no timing on the evaluation machine.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core

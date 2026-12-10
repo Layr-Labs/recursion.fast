@@ -48,26 +48,29 @@ def mapO {α β : Type} (f : α → OProg β) : List α → OProg (List β)
   | [] => .ret []
   | x :: xs => (f x).bind fun y => (mapO f xs).bind fun ys => .ret (y :: ys)
 
-private def rowData (rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
+private def rowData (rowBytes zeros : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
     (r : Reader) : Option (ByteArray × Std.HashMap Nat ByteArray × Reader) :=
   match table.get? p with
   | some row => if row.size = rowBytes then some (row, table, r) else none
-  | none => do
-    let (row, next) ← r.take rowBytes
-    if row.size = rowBytes then some (row, table.insert p row, next) else none
+  | none =>
+    if zeros ≤ rowBytes then do
+      let (tail, next) ← r.take (rowBytes - zeros)
+      let row := ByteArray.mk (Array.replicate zeros 0) ++ tail
+      if row.size = rowBytes then some (row, table.insert p row, next) else none
+    else none
 
-def readRowsAux (rowBytes : Nat) :
+def readRowsAux (rowBytes zeros : Nat) :
     List Nat → Std.HashMap Nat ByteArray → Reader → Option (List (Nat × ByteArray) × Reader)
   | [], _, r => some ([], r)
   | p :: ps, table, r => do
-    let (row, known, next) ← rowData rowBytes p table r
-    let (out, reader) ← readRowsAux rowBytes ps known next
+    let (row, known, next) ← rowData rowBytes zeros p table r
+    let (out, reader) ← readRowsAux rowBytes zeros ps known next
     pure ((p, row) :: out, reader)
 
 /-- Read one row at the first occurrence of its position and reuse it on repeats. -/
-def readRows (rowBytes : Nat) (ps : List Nat) (r : Reader) :
+def readRows (rowBytes zeros : Nat) (ps : List Nat) (r : Reader) :
     Option (List (Nat × ByteArray) × Reader) :=
-  readRowsAux rowBytes ps {} r
+  readRowsAux rowBytes zeros ps {} r
 
 /-- Collect all current-level digests keyed by `position >>> level`, verifying consistency on repeats. -/
 def rememberCurrent (level : Nat) (ps : List Prefix) : Option (Std.HashMap Nat Digest) := do
@@ -118,10 +121,11 @@ def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefi
     | some (next, reader) =>
       (mapO (hashParent level) next).bind fun hashed => climb left (level + 1) hashed reader
 
-/-- Decode and authenticate a batch of `ps` openings of depth `depth` and leaf size `rowBytes`. -/
-def openCompressed (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
+/-- Decode and authenticate a batch of `ps` openings of depth `depth`, leaf size `rowBytes`,
+and `zeros` omitted leading zero bytes per unique leaf row. -/
+def openCompressed (depth rowBytes zeros : Nat) (ps : List Nat) (r : Reader) :
     OProg (Option (List Prefix × Reader)) :=
-  match readRows rowBytes ps r with
+  match readRows rowBytes zeros ps r with
   | none => .ret none
   | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
 
@@ -172,18 +176,18 @@ theorem evalOracle_mapO {α β : Type} (H : ByteArray → Digest) (f : α → OP
     rw [hq, hf x, ih.1, he, List.length_cons, List.length_cons, ih.2]
     exact ⟨by omega, rfl⟩
 
-theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
+theorem readRowsAux_props (rowBytes zeros : Nat) (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
     (r : Reader) (out : List (Nat × ByteArray)) (next : Reader)
-    (ok : readRowsAux rowBytes ps tbl r = some (out, next)) :
+    (ok : readRowsAux rowBytes zeros ps tbl r = some (out, next)) :
     out.map Prod.fst = ps ∧ ∀ x ∈ out, x.2.size = rowBytes := by
   induction ps generalizing tbl r out next with
   | nil => cases ok; exact ⟨rfl, by simp⟩
   | cons p ps ih =>
-    cases hrow : rowData rowBytes p tbl r with
+    cases hrow : rowData rowBytes zeros p tbl r with
     | none => simp [readRowsAux, hrow] at ok
     | some entry =>
       obtain ⟨row, known, reader⟩ := entry
-      cases htail : readRowsAux rowBytes ps known reader with
+      cases htail : readRowsAux rowBytes zeros ps known reader with
       | none => simp [readRowsAux, hrow, htail] at ok
       | some entry =>
         obtain ⟨os, r'⟩ := entry
@@ -199,14 +203,17 @@ theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Na
             · cases hrow; assumption
             · cases hrow
           | none =>
-            simp only [ht, bind, Option.bind] at hrow
-            cases htk : r.take rowBytes with
-            | none => simp [htk] at hrow
-            | some pair =>
-              simp only [htk] at hrow
-              split at hrow
-              · cases hrow; assumption
-              · cases hrow
+            simp only [ht] at hrow
+            split at hrow
+            · simp only [bind, Option.bind] at hrow
+              cases htk : r.take (rowBytes - zeros) with
+              | none => simp [htk] at hrow
+              | some pair =>
+                simp only [htk] at hrow
+                split at hrow
+                · cases hrow; assumption
+                · cases hrow
+            · cases hrow
         refine ⟨by simp [hp], fun x hx => ?_⟩
         rcases List.mem_cons.mp hx with rfl | hx'
         · exact hrowSz
@@ -262,15 +269,15 @@ theorem climb_queries_le (H : ByteArray → Digest) :
       have : ps.length + ps.length * left = ps.length * (left + 1) := by ring
       omega
 
-theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    ((openCompressed depth rowBytes ps r).queries H).length ≤ ps.length * (1 + depth) := by
+theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes zeros : Nat) (ps : List Nat) (r : Reader) :
+    ((openCompressed depth rowBytes zeros ps r).queries H).length ≤ ps.length * (1 + depth) := by
   unfold openCompressed
-  cases hr : readRows rowBytes ps r with
+  cases hr : readRows rowBytes zeros ps r with
   | none => simp [OProg.queries]
   | some pair =>
     obtain ⟨rows, next⟩ := pair
     have hlen : rows.length = ps.length := by
-      have := congrArg List.length (readRowsAux_props rowBytes ps {} r rows next hr).1
+      have := congrArg List.length (readRowsAux_props rowBytes zeros ps {} r rows next hr).1
       simpa using this
     rw [OProg.queries_bind]
     have hm := evalOracle_mapO H hashLeaf rows (fun _ => by simp [hashLeaf, OProg.queries])
@@ -381,18 +388,18 @@ theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
 
 /-- **Main replay theorem for `openCompressed`**: every accepted compact batch yields
 prefixes in exact query order whose leaves and Merkle paths replay in `L`. -/
-theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_runLog_ok (L : Log) (depth rowBytes zeros : Nat) (ps : List Nat) (r : Reader)
     (out : List Prefix) (r' : Reader)
-    (hrun : (openCompressed depth rowBytes ps r).runLog L = some (some (out, r'))) :
+    (hrun : (openCompressed depth rowBytes zeros ps r).runLog L = some (some (out, r'))) :
     out.map Prefix.position = ps ∧ ∀ p ∈ out, PrefixOk L rowBytes depth p := by
   unfold openCompressed at hrun
-  cases hr : readRows rowBytes ps r with
+  cases hr : readRows rowBytes zeros ps r with
   | none => simp [hr, OProg.runLog] at hrun
   | some pair =>
     obtain ⟨rows, next⟩ := pair
     rw [hr, OProg.runLog_bind] at hrun
     obtain ⟨heads, hmap, hclimb⟩ := Option.bind_eq_some_iff.mp hrun
-    obtain ⟨hpos0, hsz0⟩ := readRowsAux_props rowBytes ps {} r rows next hr
+    obtain ⟨hpos0, hsz0⟩ := readRowsAux_props rowBytes zeros ps {} r rows next hr
     have hf := mapO_runLog L hashLeaf rows heads hmap
     have hpos1 : heads.map Prefix.position = rows.map Prod.fst := by
       clear hclimb hr hpos0 hsz0 hmap hrun

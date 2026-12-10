@@ -67,6 +67,23 @@ const fn gf_mul(a: u8, b: u8) -> u8 {
     product
 }
 
+/// The byte inverse `a^254` in `GF(2^8)` modulo `x^8 + x^4 + x^3 + x + 1`.
+const fn gf_inv(a: u8) -> u8 {
+    let a2 = gf_mul(a, a);
+    let a4 = gf_mul(a2, a2);
+    let a6 = gf_mul(a4, a2);
+    let a7 = gf_mul(a6, a);
+    let a14 = gf_mul(a7, a7);
+    let a15 = gf_mul(a14, a);
+    let a30 = gf_mul(a15, a15);
+    let a60 = gf_mul(a30, a30);
+    let a62 = gf_mul(a60, a2);
+    let a63 = gf_mul(a62, a);
+    let a126 = gf_mul(a63, a63);
+    let a127 = gf_mul(a126, a);
+    gf_mul(a127, a127)
+}
+
 /// `POWERS[i][n]` is point `i` to the power `n`. A point is the least of its eight conjugates, the
 /// roots of its irreducible, so no two share one; an element of a proper subfield has fewer.
 const POWERS: [[u8; 8 * POINTS]; POINTS] = {
@@ -121,18 +138,31 @@ const fn byte_map(images: [u8; 8]) -> u64 {
     matrix
 }
 
-/// `EVAL[h][i]` sends byte `h` of a pack to its share of the value of the pack's embedding at
-/// point `i`.
+/// The value of `ones` at each point.
+const ONES: [u8; POINTS] = {
+    let mut ones = [0u8; POINTS];
+    let mut i = 0;
+    while i < POINTS {
+        ones[i] = value(RMFE.ones, i);
+        assert!(ones[i] != 0);
+        i += 1;
+    }
+    ones
+};
+
+/// `EVAL[h][i]` sends byte `h` of a pack to its share of `emb(pack)(pt_i) / ONES[i]` (pre-scaled by
+/// `ONES[i]^{-1}` so the chi product becomes `a' ^ c' ^ (b' * c')` with one `vgf2p8mulb` instead of two).
 const EVAL: [[u64; POINTS]; 2] = {
     let mut maps = [[0u64; POINTS]; 2];
     let mut h = 0;
     while h < 2 {
         let mut i = 0;
         while i < POINTS {
+            let inv_o = gf_inv(ONES[i]);
             let mut images = [0u8; 8];
             let mut b = 0;
             while b < 8 {
-                images[b] = value(RMFE.emb[8 * h + b], i);
+                images[b] = gf_mul(value(RMFE.emb[8 * h + b], i), inv_o);
                 b += 1;
             }
             maps[h][i] = byte_map(images);
@@ -143,30 +173,21 @@ const EVAL: [[u64; POINTS]; 2] = {
     maps
 };
 
-/// The value of `ones` at each point.
-const ONES: [u8; POINTS] = {
-    let mut ones = [0u8; POINTS];
-    let mut i = 0;
-    while i < POINTS {
-        ones[i] = value(RMFE.ones, i);
-        i += 1;
-    }
-    ones
-};
-
-/// `CRT[n]` is the mask of the value bits (bit `t` of the value at point `i` at bit `8 i + t`)
-/// whose sum is coefficient `n`: row `n` of the inverse of the evaluation map on polynomials of
+/// `CRT[n]` is the mask of the scaled value bits (bit `t` of `P(pt_i) / ONES[i]^2` at bit `8 i + t`)
+/// whose sum is coefficient `n`: row `n` of the inverse of the scaled evaluation map on polynomials of
 /// fewer than `8 * POINTS` coefficients, by Gauss-Jordan elimination.
 const CRT: [u64; 8 * POINTS] = {
     const N: usize = 8 * POINTS;
-    // Row `8 i + t` sends a polynomial to bit `t` of its value at point `i`, beside the row of the
+    // Row `8 i + t` sends a polynomial to bit `t` of `P(pt_i) / ONES[i]^2`, beside the row of the
     // identity that the row operations turn into the inverse's.
     let mut rows = [[0u64; 2]; N];
     let mut r = 0;
     while r < N {
+        let inv_o2 = gf_inv(gf_mul(ONES[r / 8], ONES[r / 8]));
         let mut n = 0;
         while n < N {
-            rows[r][0] |= ((POWERS[r / 8][n] >> (r % 8) & 1) as u64) << n;
+            let v = gf_mul(POWERS[r / 8][n], inv_o2);
+            rows[r][0] |= ((v >> (r % 8) & 1) as u64) << n;
             n += 1;
         }
         rows[r][1] = 1 << r;
@@ -232,6 +253,7 @@ const SLOT: [[u16; 8 * POINTS]; PACKS] = {
 };
 
 /// Per-lane byte shuffle of a pack's two bytes apart: the lane's low bytes, then its high ones.
+#[allow(dead_code)]
 const SPLIT: [u8; 32] = {
     let mut t = [0u8; 32];
     let mut i = 0;
@@ -264,19 +286,55 @@ fn evaluate(words: &[u64; BLOCK_WORDS]) -> [V; POINTS] {
     }
 }
 
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+const PERM_LOW512: [u8; 64] = {
+    const HALF: [u8; 32] = [
+        0, 2, 4, 6, 8, 10, 12, 14, 32, 34, 36, 38, 40, 42, 44, 46,
+        16, 18, 20, 22, 24, 26, 28, 30, 48, 50, 52, 54, 56, 58, 60, 62,
+    ];
+    let mut out = [0u8; 64];
+    let mut i = 0;
+    while i < 64 {
+        out[i] = HALF[i & 31];
+        i += 1;
+    }
+    out
+};
+
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+const PERM_HIGH512: [u8; 64] = {
+    let mut out = [0u8; 64];
+    let mut i = 0;
+    while i < 64 {
+        out[i] = PERM_LOW512[i] + 1;
+        i += 1;
+    }
+    out
+};
+
 /// lvm6 `wide-stage`: [`evaluate`]'s values two points to a register, point `2 h` in the low half of register `h`
 /// and point `2 h + 1` in the high half (the same bytes as [`evaluate`]'s registers `2 h`, `2 h + 1`).
 #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
 #[inline(always)]
 fn evaluate512(words: &[u64; BLOCK_WORDS]) -> [__m512i; POINTS / 2] {
-    // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; the loads are of the eight words, `SPLIT` and
-    // `EVAL2`.
+    // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; the loads are of the eight words and constants.
     unsafe {
-        let split = _mm256_loadu_si256(SPLIT.as_ptr().cast());
-        let w0 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().cast()), split);
-        let w1 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().add(4).cast()), split);
-        let (low, high) = (_mm256_unpacklo_epi64(w0, w1), _mm256_unpackhi_epi64(w0, w1));
-        let (low, high) = (_mm512_broadcast_i64x4(low), _mm512_broadcast_i64x4(high));
+        #[cfg(target_feature = "avx512vbmi")]
+        let (low, high) = {
+            let w = _mm512_loadu_si512(words.as_ptr().cast());
+            (
+                _mm512_permutexvar_epi8(_mm512_loadu_si512(PERM_LOW512.as_ptr().cast()), w),
+                _mm512_permutexvar_epi8(_mm512_loadu_si512(PERM_HIGH512.as_ptr().cast()), w),
+            )
+        };
+        #[cfg(not(target_feature = "avx512vbmi"))]
+        let (low, high) = {
+            let split = _mm256_loadu_si256(SPLIT.as_ptr().cast());
+            let w0 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().cast()), split);
+            let w1 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().add(4).cast()), split);
+            let (low, high) = (_mm256_unpacklo_epi64(w0, w1), _mm256_unpackhi_epi64(w0, w1));
+            (_mm512_broadcast_i64x4(low), _mm512_broadcast_i64x4(high))
+        };
         std::array::from_fn(|h| {
             _mm512_xor_si512(
                 _mm512_gf2p8affine_epi64_epi8(low, _mm512_loadu_si512(EVAL2[0][h].as_ptr().cast()), 0),
@@ -306,6 +364,7 @@ const EVAL2: [[[u64; 8]; POINTS / 2]; 2] = {
 };
 
 /// `ONES2[h]`: [`ONES`]`[2 h]` in the low 32 bytes, `ONES[2 h + 1]` in the high 32.
+#[allow(dead_code)]
 const ONES2: [[u8; 64]; POINTS / 2] = {
     let mut o = [[0u8; 64]; POINTS / 2];
     let mut h = 0;
@@ -534,13 +593,9 @@ impl ProductSums {
         unsafe {
             let bit_transpose = _mm512_set1_epi64(BIT_TRANSPOSE);
             for h in 0..POINTS / 2 {
-                let ones = _mm512_loadu_si512(ONES2[h].as_ptr().cast());
                 let p: [__m512i; 8] = std::array::from_fn(|k| {
                     let (a, b, c) = (e[0][k][h], e[1][k][h], e[2][k][h]);
-                    _mm512_xor_si512(
-                        _mm512_gf2p8mul_epi8(_mm512_xor_si512(a, c), ones),
-                        _mm512_gf2p8mul_epi8(b, c),
-                    )
+                    _mm512_ternarylogic_epi64::<0x96>(a, c, _mm512_gf2p8mul_epi8(b, c))
                 });
                 let w = interleave_planes!(
                     p,
@@ -575,14 +630,10 @@ impl ProductSums {
         unsafe {
             let bit_transpose = _mm256_set1_epi64x(BIT_TRANSPOSE);
             for i in 0..POINTS {
-                let ones = _mm256_set1_epi8(ONES[i] as i8);
-                // `ones * (a + c) + b * c` at point `i`, per position.
+                // `(a + c) / O + (b * c) / O^2` at point `i`, per position.
                 let p: [V; 8] = std::array::from_fn(|k| {
                     let (a, b, c) = (e[0][k][i], e[1][k][i], e[2][k][i]);
-                    _mm256_xor_si256(
-                        _mm256_gf2p8mul_epi8(_mm256_xor_si256(a, c), ones),
-                        _mm256_gf2p8mul_epi8(b, c),
-                    )
+                    _mm256_xor_si256(_mm256_xor_si256(a, c), _mm256_gf2p8mul_epi8(b, c))
                 });
                 // 8x32 byte transpose: qword `d` of lane `l` of `w[j]` holds byte `16 l + 2 j + d` of each position.
                 let w = interleave_planes!(
@@ -626,46 +677,76 @@ impl ProductSums {
         }
     }
 
-    /// Phase 2 with AVX-512: per pair of staged registers (one 512-bit load), every active lane byte
-    /// through its 16 matrices, all 16 accumulators in registers, two lane bytes per three-way XOR,
-    /// then transposed in-register via `transpose_bytes16x16_per_lane512` straight into `out`.
+    /// Phase 2 with AVX-512: processes two staged register pairs (128 bytes) per weight matrix broadcast
+    /// across 8 weight bytes at a time, halving matrix loads/broadcasts, then transposes straight into `out`.
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
     fn accumulate_and_store(&self, staged: &[V], n_active: usize, out: &mut [[u64; 2]; PAYLOAD_BITS]) {
         assert!(staged.len() >= STAGED * n_active);
         let matrices = &self.matrices;
-        for pair in 0..STAGED / 2 {
-            // lvm6 `wide-stage`: the pair's registers `r0` and `r0 + 8` ([`staged_index`])
+        let mut pair = 0;
+        while pair + 1 < STAGED / 2 {
             let r0 = 16 * (pair / 8) + pair % 8;
-            // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; lane byte `a`'s registers
-            // `r0`, `r0 + 8` are the 64 bytes at `staged_index(r0, a, n_active)` (asserted size).
+            let r1 = 16 * ((pair + 1) / 8) + (pair + 1) % 8;
+            // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; bounds asserted above.
             unsafe {
-                let ld = |a: usize| _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
                 let bc = |m: u64| _mm512_set1_epi64(m as i64);
-                let mut sums = [_mm512_setzero_si512(); WEIGHT_BYTES];
-                let mut a = 0;
-                while a + 1 < n_active {
-                    let (c0, c1, m0, m1) = (ld(a), ld(a + 1), &matrices[a], &matrices[a + 1]);
-                    for (b, ab) in sums.iter_mut().enumerate() {
-                        let g0 = _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0);
-                        let g1 = _mm512_gf2p8affine_epi64_epi8(c1, bc(m1[b]), 0);
-                        *ab = _mm512_ternarylogic_epi64(*ab, g0, g1, 0x96);
+                let mut sums0 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                let mut sums1 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                for b0 in (0..WEIGHT_BYTES).step_by(8) {
+                    let mut s0 = [_mm512_setzero_si512(); 8];
+                    let mut s1 = [_mm512_setzero_si512(); 8];
+                    let mut a = 0;
+                    while a + 1 < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c01 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a + 1, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let c11 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a + 1, n_active)).cast());
+                        let (m0, m1) = (&matrices[a], &matrices[a + 1]);
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            let bm1 = bc(m1[b0 + o]);
+                            s0[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s0[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c01, bm1),
+                            );
+                            s1[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s1[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c11, bm1),
+                            );
+                        }
+                        a += 2;
                     }
-                    a += 2;
-                }
-                if a < n_active {
-                    let (c0, m0) = (ld(a), &matrices[a]);
-                    for (b, ab) in sums.iter_mut().enumerate() {
-                        *ab = _mm512_xor_si512(*ab, _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0));
+                    if a < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let m0 = &matrices[a];
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            s0[o] = _mm512_xor_si512(s0[o], _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0));
+                            s1[o] = _mm512_xor_si512(s1[o], _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0));
+                        }
                     }
+                    sums0[b0..b0 + 8].copy_from_slice(&s0);
+                    sums1[b0..b0 + 8].copy_from_slice(&s1);
                 }
-                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums);
-                for (k, &sum) in sums.iter().enumerate() {
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums0);
+                for (k, &sum) in sums0.iter().enumerate() {
                     _mm_storeu_si128(out[32 * r0 + k].as_mut_ptr().cast(), _mm512_castsi512_si128(sum));
                     _mm_storeu_si128(out[32 * r0 + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<1>(sum));
                     _mm_storeu_si128(out[32 * (r0 + 8) + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<2>(sum));
                     _mm_storeu_si128(out[32 * (r0 + 8) + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<3>(sum));
                 }
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums1);
+                for (k, &sum) in sums1.iter().enumerate() {
+                    _mm_storeu_si128(out[32 * r1 + k].as_mut_ptr().cast(), _mm512_castsi512_si128(sum));
+                    _mm_storeu_si128(out[32 * r1 + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<1>(sum));
+                    _mm_storeu_si128(out[32 * (r1 + 8) + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<2>(sum));
+                    _mm_storeu_si128(out[32 * (r1 + 8) + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<3>(sum));
+                }
             }
+            pair += 2;
         }
     }
 

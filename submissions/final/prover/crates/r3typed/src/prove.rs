@@ -21,7 +21,7 @@ use primitives::field::{F64, F128, F128x8, Prod8};
 use primitives::multilinear::{eq_table, poly_eval};
 use r3core::claim::PClaim;
 
-use crate::circuit::{Circuit, PHI_VARS, PackedEnts, REC_BASE, REC_OFF, REC_VARS, Src, X_VARS, Y_VARS, mat_weights};
+use crate::circuit::{Circuit, PHI_VARS, REC_BASE, REC_OFF, REC_VARS, Src, X_VARS, Y_VARS, mat_weights};
 use crate::witness::TypedWitness;
 
 // ------------------------------------------------------------------------- `mem-reuse`: the passes over `Q` on the pool
@@ -60,16 +60,58 @@ impl Shared {
 /// `assert_relation` did in a pass of its own; the least failing slot panics, as there) and sums the zerocheck's
 /// first round over its pairs at `eqt = eq(τ_{>0}, ·)` ([`zc_sums`], a pass of its own before). Those are the same
 /// sums of the same elements, so the same `c₁`, `c₂`.
+struct MatrixPlan {
+    circ: usize,
+    rows: Vec<(u32, u32)>,
+    ents: Vec<u64>,
+    coefs: Vec<F128>,
+}
+
+static MATRIX_PLAN: std::sync::OnceLock<MatrixPlan> = std::sync::OnceLock::new();
+
+fn matrix_plan_of(circ: &Circuit) -> MatrixPlan {
+    let mut rows: Vec<(u32, u32)> = Vec::new();
+    let mut ents: Vec<u64> = Vec::with_capacity(circ.ents.len());
+    let mut coefs = vec![F128::ONE, F128::Y];
+    let mut cmap: std::collections::HashMap<(u64, u64), u64> = std::collections::HashMap::new();
+    cmap.insert((1, 0), 0);
+    cmap.insert((0, 1), 1);
+    let mut idx: Vec<u32> = (0..circ.ents.len() as u32).collect();
+    idx.sort_unstable_by_key(|&i| circ.ents[i as usize].x);
+    let mut cur_x: u32 = u32::MAX;
+    for i in idx {
+        let e = &circ.ents[i as usize];
+        if e.x != cur_x {
+            cur_x = e.x;
+            rows.push((cur_x, ents.len() as u32));
+        }
+        let ci = *cmap.entry((e.c.c0, e.c.c1)).or_insert_with(|| {
+            let id = coefs.len() as u64;
+            coefs.push(e.c);
+            id
+        });
+        let packed = (e.y as u64) | ((e.o.min(2) as u64) << 21) | (ci << 23);
+        ents.push(packed);
+    }
+    rows.push((1u32 << X_VARS, ents.len() as u32));
+    MatrixPlan { circ: circ as *const Circuit as usize, rows, ents, coefs }
+}
+
 fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> ([Vec<F128>; 3], [F128; 2]) {
     let n = 1usize << X_VARS;
     assert_eq!(eqt.len() * 2, zs.len() * n);
-    // SAFETY: the tasks' ranges cover `0..zs.len()·n`, and each task zeroes its range before reading it.
+    let local;
+    let plan = match MATRIX_PLAN.get().filter(|m| m.circ == circ as *const Circuit as usize) {
+        Some(m) => m,
+        None => {
+            local = matrix_plan_of(circ);
+            &local
+        }
+    };
+    // SAFETY: every task writes or zeroes every element of its own range `at + x_lo .. at + x_hi`.
     let mut m: [Vec<F128>; 3] = std::array::from_fn(|_| unsafe { primitives::uninit_vec(zs.len() * n) });
     let p = [Shared(m[0].as_mut_ptr()), Shared(m[1].as_mut_ptr()), Shared(m[2].as_mut_ptr())];
-    // `packed-ents`: the entries 8 bytes each (`Circuit::packed`, made before `ready`); coefficients `1` and `Y` take
-    // no product: `1·k = (k, 0)` and `Y·k = (0, k)` limb by limb, as `mul_base` gives them
-    let pk = circ.packed();
-    let (ents, coefs) = (&pk.w, &pk.coefs);
+    let (rows, ents, coefs) = (&plan.rows, &plan.ents, &plan.coefs);
     let tasks = 256;
     const { assert!((1usize << X_VARS) % (256 * 16) == 0) };
     let (bad, sums) = parallel::map_reduce(
@@ -81,25 +123,56 @@ fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> (
             let (z, at) = (zs[copy], copy * n);
             let (x_lo, x_hi) = ((n * k / tasks) as u32, (n * (k + 1) / tasks) as u32);
             let len = (x_hi - x_lo) as usize;
-            for q in p {
-                // SAFETY: `at + x_lo .. at + x_hi` is this task's own range of a live vector of length `zs.len()·n`
-                unsafe { std::slice::from_raw_parts_mut(q.at(at + x_lo as usize), len).fill(F128::ZERO) };
+            let r_lo = rows.partition_point(|&(x, _)| x < x_lo);
+            let r_hi = rows.partition_point(|&(x, _)| x < x_hi);
+            let mut cur = x_lo as usize;
+            for ri in r_lo..r_hi {
+                let (x, s) = (rows[ri].0 as usize, rows[ri].1 as usize);
+                let e_end = rows[ri + 1].1 as usize;
+                if x > cur {
+                    let gap = x - cur;
+                    for q in p {
+                        unsafe { std::slice::from_raw_parts_mut(q.at(at + cur), gap).fill(F128::ZERO) };
+                    }
+                }
+                let mut acc = [F128::ZERO; 3];
+                let mut unred = [primitives::field::F128Unreduced::ZERO; 3];
+                let mut has_u = 0u8;
+                for &pe in &ents[s..e_end] {
+                    let y = (pe & ((1 << 21) - 1)) as usize;
+                    let o = ((pe >> 21) & 3) as usize;
+                    let ci = (pe >> 23) as usize;
+                    let kv = unsafe { *z.get_unchecked(y) };
+                    match ci {
+                        0 => acc[o] += F128::new(kv.0, 0),
+                        1 => acc[o] += F128::new(0, kv.0),
+                        _ => {
+                            unred[o] ^= unsafe { coefs.get_unchecked(ci) }.mul_base_unreduced(kv);
+                            has_u |= 1 << o;
+                        }
+                    }
+                }
+                if has_u != 0 {
+                    for o in 0..3 {
+                        if (has_u >> o) & 1 != 0 {
+                            acc[o] += unred[o].reduce();
+                        }
+                    }
+                }
+                unsafe {
+                    *p[0].at(at + x) = acc[0];
+                    *p[1].at(at + x) = acc[1];
+                    *p[2].at(at + x) = acc[2];
+                }
+                cur = x + 1;
             }
-            let lo = ents.partition_point(|&e| (e & PackedEnts::X_MASK) < u64::from(x_lo));
-            let hi = ents.partition_point(|&e| (e & PackedEnts::X_MASK) < u64::from(x_hi));
-            for &e in &ents[lo..hi] {
-                let (x, o, y, ci) = PackedEnts::unpack(e);
-                assert!(x < x_hi as usize);
-                let k = z[y];
-                let t = match ci {
-                    0 => F128::new(k.0, 0),
-                    1 => F128::new(0, k.0),
-                    _ => coefs[ci].mul_base(k),
-                };
-                // SAFETY: `x_lo ≤ x < x_hi ≤ n`: this task's own slot of a live vector
-                unsafe { *p[o.min(2)].at(at + x) += t };
+            if cur < x_hi as usize {
+                let gap = x_hi as usize - cur;
+                for q in p {
+                    unsafe { std::slice::from_raw_parts_mut(q.at(at + cur), gap).fill(F128::ZERO) };
+                }
             }
-            // SAFETY: this task's own range, written above; no other task touches it during the dispatch.
+            // SAFETY: this task's own range, written/zeroed above; no other task touches it during the dispatch.
             let [a, b, c] = p.each_ref().map(|q| unsafe { std::slice::from_raw_parts(q.at(at + x_lo as usize), len) });
             let bad = if check { (0..len).find(|&x| !(a[x] * b[x] + c[x]).is_zero()).map(|x| at + x_lo as usize + x) } else { None };
             (bad, zc_pairs(a, b, c, &eqt[(at + x_lo as usize) / 2..][..len / 2], 0, len / 2))
@@ -118,51 +191,88 @@ fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> (
     (m, sums)
 }
 
-/// `Q`'s entries ordered by `y` (`o`, `x`, `c`; `starts[y]..starts[y+1]` are word `y`'s), for the wiring weight `u`.
+/// `Q`'s entries ordered by `y`, packed into 8 bytes each (`x`: bits 0..20, `o`: bits 20..22, `ci`: bits 22..64;
+/// `ci == 0` means `c = 1`), plus compact nonzero `(y, o)` column index so `M̃_o(r_x, r_y)` avoids rescanning `Q`.
 struct ByY {
     circ: usize,
     starts: Vec<u32>,
-    ents: Vec<(u8, u32, F128)>,
+    ents: Vec<u64>,
+    coefs: Vec<F128>,
+    cols: Vec<u32>,
+    col_starts: Vec<u32>,
 }
 
 static BY_Y: std::sync::OnceLock<ByY> = std::sync::OnceLock::new();
 
-/// lvm6 `drop-q` ([`crate::circuit::release_tables`]): [`BY_Y`]'s buffers.
+/// lvm6 `drop-q` ([`crate::circuit::release_tables`]): [`BY_Y`] and [`MATRIX_PLAN`]'s buffers.
 pub(crate) fn release_by_y(give: &dyn Fn(*mut u8, usize)) {
     if let Some(b) = BY_Y.get() {
         give(b.starts.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.starts.as_slice()));
         give(b.ents.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.ents.as_slice()));
+        give(b.coefs.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.coefs.as_slice()));
+        give(b.cols.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.cols.as_slice()));
+        give(b.col_starts.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.col_starts.as_slice()));
+    }
+    if let Some(m) = MATRIX_PLAN.get() {
+        give(m.rows.as_ptr().cast_mut().cast(), std::mem::size_of_val(m.rows.as_slice()));
+        give(m.ents.as_ptr().cast_mut().cast(), std::mem::size_of_val(m.ents.as_slice()));
+        give(m.coefs.as_ptr().cast_mut().cast(), std::mem::size_of_val(m.coefs.as_slice()));
     }
 }
 
 fn by_y_of(circ: &Circuit) -> ByY {
     let ny = 1usize << Y_VARS;
     let mut starts = vec![0u32; ny + 1];
+    let mut mask_y = vec![0u8; ny];
     for e in &circ.ents {
         starts[e.y as usize + 1] += 1;
+        mask_y[e.y as usize] |= 1u8 << e.o;
     }
     for y in 0..ny {
         starts[y + 1] += starts[y];
     }
     let mut at = starts.clone();
-    let mut ents = vec![(0u8, 0u32, F128::ZERO); circ.ents.len()];
+    let mut ents = vec![0u64; circ.ents.len()];
+    let mut coefs = vec![F128::ONE];
+    let mut cmap: std::collections::HashMap<(u64, u64), u64> = std::collections::HashMap::new();
+    cmap.insert((1, 0), 0);
     for e in &circ.ents {
+        let ci = *cmap.entry((e.c.c0, e.c.c1)).or_insert_with(|| {
+            let idx = coefs.len() as u64;
+            coefs.push(e.c);
+            idx
+        });
+        let packed = (e.x as u64) | ((e.o as u64) << 20) | (ci << 22);
         let i = &mut at[e.y as usize];
-        ents[*i as usize] = (e.o, e.x, e.c);
+        ents[*i as usize] = packed;
         *i += 1;
     }
-    ByY { circ: circ as *const Circuit as usize, starts, ents }
+    let mut col_starts = Vec::with_capacity(ny + 1);
+    let mut cols = Vec::with_capacity(circ.ents.len().min(ny * 4));
+    for (y, &m) in mask_y.iter().enumerate() {
+        col_starts.push(cols.len() as u32);
+        if m != 0 {
+            for o in 0..4u32 {
+                if (m >> o) & 1 != 0 {
+                    cols.push(((y as u32) << 2) | o);
+                }
+            }
+        }
+    }
+    col_starts.push(cols.len() as u32);
+    ByY { circ: circ as *const Circuit as usize, starts, ents, coefs, cols, col_starts }
 }
 
-/// Order the circuit in use's entries by `y` (untimed start-up: `prove6::preload` through `witness::prewarm`).
+/// Order the circuit in use's entries by `y` and `x` (untimed start-up: `prove6::preload` through `witness::prewarm`).
 pub(crate) fn prewarm_by_y() {
-    BY_Y.get_or_init(|| by_y_of(crate::circuit::circuit()));
+    let c = crate::circuit::circuit();
+    BY_Y.get_or_init(|| by_y_of(c));
+    MATRIX_PLAN.get_or_init(|| matrix_plan_of(c));
 }
 
-/// `u(y) = Σ_{(o,x,y,c)} g_o·c·eqx(x)` on the pool, a task per range of `y`. `wire-first`: with `z`, each task also
-/// sums the wiring sumcheck's first round (`Σ u₀z₀`, `Σ (u₀+u₁)(z₀+z₁)`, [`sums_base`]) over its pairs while its `u`
-/// is in cache (a pass of its own before; the same sums of the same elements).
-fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) -> (Vec<F128>, Option<[F128; 2]>) {
+/// `u(y) = Σ_{(o,x,y,c)} g_o·c·eqx(x)` on the pool, also saving nonzero per-`(y, o)` sums into `col_vals` so
+/// `mats_from_columns` computes `M̃_o(r_x, r_y)` without rescanning `Q`.
+fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) -> (Vec<F128>, Option<[F128; 2]>, Vec<F128>) {
     let local;
     let by = match BY_Y.get().filter(|b| b.circ == circ as *const Circuit as usize) {
         Some(b) => b,
@@ -172,44 +282,79 @@ fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) 
         }
     };
     let ny = 1usize << Y_VARS;
-    // H4: every element is written by the pass below, so nothing is zeroed first
-    // SAFETY: each task writes every element of its own chunk of `u` once.
+    // SAFETY: each task writes every element of its own chunk of `u` and its own slice of `col_vals` once.
     let mut u: Vec<F128> = unsafe { primitives::uninit_vec(ny) };
+    let mut col_vals: Vec<F128> = unsafe { primitives::uninit_vec(by.cols.len()) };
     let pu = Shared(u.as_mut_ptr());
+    let pc = Shared(col_vals.as_mut_ptr());
     const CH: usize = 1 << 12;
     let sums = parallel::map_reduce(
         ny / CH,
         || [F128::ZERO; 2],
         |k| {
-            let pu = &pu;
-            // SAFETY: elements `k·CH .. (k+1)·CH` of the live `u` are this task's alone.
+            let (pu, pc) = (&pu, &pc);
+            // SAFETY: elements `k·CH .. (k+1)·CH` of `u` and their `col_starts` slice in `col_vals` are this task's alone.
             let chunk = unsafe { std::slice::from_raw_parts_mut(pu.at(k * CH), CH) };
             for (j, uy) in chunk.iter_mut().enumerate() {
                 let y = k * CH + j;
-                // Speed-up (exact): `Σ_o g_o·(Σ c·eqx(x))`, the inner sum per `o` with no product when `c = 1`.
-                *uy = by_y_sums(by, y, eqx).into_iter().zip(g).fold(F128::ZERO, |s, (so, &go)| if so.is_zero() { s } else { s + go * so });
+                let clo = by.col_starts[y] as usize;
+                let chi = by.col_starts[y + 1] as usize;
+                if clo == chi {
+                    *uy = F128::ZERO;
+                    continue;
+                }
+                let so = by_y_sums(by, y, eqx);
+                let mut acc = F128::ZERO;
+                for ci in clo..chi {
+                    let o = (by.cols[ci] & 3) as usize;
+                    let v = so[o];
+                    unsafe { *pc.at(ci) = v };
+                    if !v.is_zero() {
+                        acc += g[o] * v;
+                    }
+                }
+                *uy = acc;
             }
             z.map_or([F128::ZERO; 2], |z| sums_base_pairs(chunk, &z[k * CH..][..CH], 0, CH / 2))
         },
         |a, b| [a[0] + b[0], a[1] + b[1]],
     );
-    (u, z.map(|_| sums))
+    (u, z.map(|_| sums), col_vals)
 }
 
-/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`).
+/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`, unreduced sum for `c ≠ 1`).
 #[inline(always)]
 fn by_y_sums(by: &ByY, y: usize, eqx: &[F128]) -> [F128; 4] {
-    let mut so = [F128::ZERO; 4];
-    for &(o, x, c) in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
-        let e = eqx[x as usize];
-        so[o as usize] += if c == F128::ONE { e } else { c * e };
+    let mut s1 = [F128::ZERO; 4];
+    let mut su = [primitives::field::F128Unreduced::ZERO; 4];
+    let mut has_u = 0u8;
+    let lo = by.starts[y] as usize;
+    let hi = by.starts[y + 1] as usize;
+    for &p in &by.ents[lo..hi] {
+        let x = (p & ((1 << 20) - 1)) as usize;
+        let o = ((p >> 20) & 3) as usize;
+        let ci = (p >> 22) as usize;
+        let e = unsafe { *eqx.get_unchecked(x) };
+        if ci == 0 {
+            s1[o] += e;
+        } else {
+            let c = unsafe { *by.coefs.get_unchecked(ci) };
+            su[o] ^= c.mul_unreduced(e);
+            has_u |= 1 << o;
+        }
     }
-    so
+    if has_u != 0 {
+        for o in 0..4 {
+            if (has_u >> o) & 1 != 0 {
+                s1[o] += su[o].reduce();
+            }
+        }
+    }
+    s1
 }
 
-/// `M̃_o(r_x, r_y) = Σ_{(o,x,y,c)} c·eqx(x)·eqy(y)`, per `o`, on the pool. Speed-up (exact): by word `y`,
-/// `eqy(y)·Σ c·eqx(x)`, the same element as the sum of the entries' products.
-fn mats_par(circ: &Circuit, eqx: &[F128], eqy: &[F128]) -> [F128; 4] {
+/// `M̃_o(r_x, r_y) = Σ_k col_vals[k] · eqy[cols[k].y]` without rescanning `Q`.
+fn mats_from_columns(circ: &Circuit, col_vals: &[F128], eqy: &[F128]) -> [F128; 4] {
     let local;
     let by = match BY_Y.get().filter(|b| b.circ == circ as *const Circuit as usize) {
         Some(b) => b,
@@ -218,22 +363,25 @@ fn mats_par(circ: &Circuit, eqx: &[F128], eqy: &[F128]) -> [F128; 4] {
             &local
         }
     };
-    let ny = by.starts.len() - 1;
-    let tasks = 256;
+    let n = by.cols.len();
+    let tasks = 256.min(n.max(1));
     parallel::fold_reduce(
         tasks,
         || [F128::ZERO; 4],
         |acc, k| {
-            for y in ny * k / tasks..ny * (k + 1) / tasks {
-                if by.starts[y] == by.starts[y + 1] {
-                    continue;
+            let (lo, hi) = (n * k / tasks, n * (k + 1) / tasks);
+            let mut u = [primitives::field::F128Unreduced::ZERO; 4];
+            for i in lo..hi {
+                let c = unsafe { *by.cols.get_unchecked(i) };
+                let y = (c >> 2) as usize;
+                let o = (c & 3) as usize;
+                let v = unsafe { *col_vals.get_unchecked(i) };
+                if !v.is_zero() {
+                    u[o] ^= v.mul_unreduced(unsafe { *eqy.get_unchecked(y) });
                 }
-                let so = by_y_sums(by, y, eqx);
-                for o in 0..4 {
-                    if !so[o].is_zero() {
-                        acc[o] += eqy[y] * so[o];
-                    }
-                }
+            }
+            for o in 0..4 {
+                acc[o] += u[o].reduce();
             }
         },
         |mut a, b| {
@@ -391,25 +539,61 @@ pub fn prove_typed_with<S: Search>(
     let gamma = tx.ground(G_GAMMA);
     let g = mat_weights(gamma);
     let eqx = eq_table(&r_x);
-    let (u, first) = wiring_u_par(circ, &g, &eqx, Some(&w.z));
+    let (u, first, col_vals) = wiring_u_par(circ, &g, &eqx, Some(&w.z));
+    drop(eqx);
     let claim = abc[0] + gamma * abc[1] + g[2] * abc[2];
     // `fused-sumcheck`: `z`'s words read as they are (was an `F128` copy of them)
     let (r_y, _) = product_sumcheck_base(&mut tx, u, &w.z, claim, G_WIRE, first);
     let eqy = eq_table(&r_y);
-    let mats = mats_par(circ, &eqx, &eqy);
-    drop(eqx);
-    // `fused-sumcheck`: each region's sum on the pool (the same element)
-    let reg_val = |s: Src| {
-        circ.regs_of(s).fold(F128::ZERO, |a, r| {
-            a + psum(r.len(), |lo, hi| [(r.base + lo..r.base + hi).fold(F128::ZERO, |a, y| a + eqy[y].mul_base(w.z[y]))])[0]
-        })
+    let mats = mats_from_columns(circ, &col_vals, &eqy);
+    drop(col_vals);
+    // Single-dispatch vectorized region sums across all 4 Src kinds.
+    let regions = {
+        use primitives::field::{F64x8, F128x8, Prod8};
+        const CH: usize = 4096;
+        let mut jobs: Vec<(usize, usize, usize)> = Vec::new();
+        for (kind, s) in [Src::Com, Src::Sflat, Src::Sigma, Src::Ks].into_iter().enumerate() {
+            for r in circ.regs_of(s) {
+                let mut off = 0;
+                while off < r.len() {
+                    let end = (off + CH).min(r.len());
+                    jobs.push((kind, r.base + off, r.base + end));
+                    off = end;
+                }
+            }
+        }
+        parallel::fold_reduce(
+            jobs.len(),
+            || [F128::ZERO; 4],
+            |acc, idx| {
+                let (kind, lo, hi) = jobs[idx];
+                let eqs = &eqy[lo..hi];
+                let zs = &w.z[lo..hi];
+                let (ec, er) = eqs.as_chunks::<8>();
+                let (zc, zr) = zs.as_chunks::<8>();
+                let mut p = Prod8::ZERO;
+                for (e, z) in ec.iter().zip(zc) {
+                    p ^= F128x8::from_array(e).mul_base_unreduced(F64x8::from_array(z));
+                }
+                let mut sum = p.reduce();
+                for (&e, &z) in er.iter().zip(zr) {
+                    sum += e.mul_base(z);
+                }
+                acc[kind] += sum;
+            },
+            |mut a, b| {
+                for i in 0..4 {
+                    a[i] += b[i];
+                }
+                a
+            },
+        )
     };
-    let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
     mats.iter().chain(&regions).for_each(|&v| tx.send(v));
 
     lap("wiring");
 
-    // rows 8–9: the relayout
+    // rows 8–9: the relayout (directly over base-field F64 slice, no 4 MiB Vec<F128> copy)
     let mut k = vec![F128::ZERO; 1 << REC_VARS];
     for r in circ.regs_of(Src::Sflat) {
         for i in 0..r.len() {
@@ -417,8 +601,7 @@ pub fn prove_typed_with<S: Search>(
         }
     }
     drop(eqy);
-    let s: Vec<F128> = stack[REC_BASE..REC_BASE + (1 << REC_VARS)].iter().map(|&k| F128::from(k)).collect();
-    let (r, v_r) = product_sumcheck(&mut tx, k, s, regions[1], G_WIRE);
+    let (r, v_r) = product_sumcheck_base(&mut tx, k, &stack[REC_BASE..REC_BASE + (1 << REC_VARS)], regions[1], G_WIRE, None);
     tx.send(v_r);
 
     lap("relayout");
@@ -1269,26 +1452,65 @@ pub fn prove_typed_b<S: Search>(
     let gamma = tx.ground(G_GAMMA);
     let g = mat_weights(gamma);
     let eqx = eq_table(&r_x[..X_VARS]);
-    let (u0, _) = wiring_u_par(circ, &g, &eqx, None);
+    let (u0, _, col_vals) = wiring_u_par(circ, &g, &eqx, None);
+    drop(eqx);
     let (wa, wb) = (F128::ONE + t_x, t_x);
     let claim = abc[0] + gamma * abc[1] + g[2] * abc[2];
     let r_y = product_sumcheck_copies(&mut tx, u0, z_a, z_b, [wa, wb], claim, G_WIRE);
     let t_y = r_y[Y_VARS];
     let eqy = eq_table(&r_y[..Y_VARS]);
     let f = copy_factor(t_x, t_y);
-    let mats_q = mats_par(circ, &eqx, &eqy);
+    let mats_q = mats_from_columns(circ, &col_vals, &eqy);
+    drop(col_vals);
     let mats = mats_q.map(|m| f * m);
-    drop(eqx);
     let (ya, yb) = (F128::ONE + t_y, t_y);
-    let reg_val = |s: Src| {
-        // `fused-sumcheck`: each region's sum on the pool (the same element)
-        circ.regs_of(s).fold(F128::ZERO, |acc, r| {
-            acc + psum(r.len(), |lo, hi| {
-                [(r.base + lo..r.base + hi).fold(F128::ZERO, |acc, y| acc + eqy[y] * (ya * F128::from(z_a[y]) + yb * F128::from(z_b[y])))]
-            })[0]
-        })
+    let regions = {
+        use primitives::field::{F64x8, F128x8, Prod8};
+        const CH: usize = 4096;
+        let mut jobs: Vec<(usize, usize, usize)> = Vec::new();
+        for (kind, s) in [Src::Com, Src::Sflat, Src::Sigma, Src::Ks].into_iter().enumerate() {
+            for r in circ.regs_of(s) {
+                let mut off = 0;
+                while off < r.len() {
+                    let end = (off + CH).min(r.len());
+                    jobs.push((kind, r.base + off, r.base + end));
+                    off = end;
+                }
+            }
+        }
+        parallel::fold_reduce(
+            jobs.len(),
+            || [F128::ZERO; 4],
+            |acc, idx| {
+                let (kind, lo, hi) = jobs[idx];
+                let eqs = &eqy[lo..hi];
+                let za = &z_a[lo..hi];
+                let zb = &z_b[lo..hi];
+                let (ec, er) = eqs.as_chunks::<8>();
+                let (ac, ar) = za.as_chunks::<8>();
+                let (bc, br) = zb.as_chunks::<8>();
+                let (mut sa, mut sb) = (Prod8::ZERO, Prod8::ZERO);
+                for ((e, a), b) in ec.iter().zip(ac).zip(bc) {
+                    let ev = F128x8::from_array(e);
+                    sa ^= ev.mul_base_unreduced(F64x8::from_array(a));
+                    sb ^= ev.mul_base_unreduced(F64x8::from_array(b));
+                }
+                let mut sum_a = sa.reduce();
+                let mut sum_b = sb.reduce();
+                for ((&e, &a), &b) in er.iter().zip(ar).zip(br) {
+                    sum_a += e.mul_base(a);
+                    sum_b += e.mul_base(b);
+                }
+                acc[kind] += ya * sum_a + yb * sum_b;
+            },
+            |mut a, b| {
+                for i in 0..4 {
+                    a[i] += b[i];
+                }
+                a
+            },
+        )
     };
-    let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
     mats.iter().chain(&regions).for_each(|&v| tx.send(v));
     lap("wiring");
 

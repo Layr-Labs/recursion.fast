@@ -1,5 +1,10 @@
 # half-leaf
 
+> **`tight-payload` on `4745fd58` (2026-12-11).** Submission `4745fd58`'s tree (zero-lane stripping and its prover
+> speed-ups, |π_final| 116,408 B) with the compact payload capacity lowered from 78,128 to 77,336 B: |π_final|
+> **115,616 B**. Lean: three constants; prover: `PB_COMPACT_PAYLOAD` and `compact_level_budget`. See `NOTES.md`
+> § `tight-payload`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:

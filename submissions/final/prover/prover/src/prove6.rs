@@ -119,8 +119,8 @@ pub fn trace_stream(tr: &fs6::Trace) -> Vec<u8> {
     b
 }
 
-/// Node mode's `STREAM` words into the stack.
-pub fn write_stream(stack: &mut [F64], child: &Child) {
+/// Node mode's `STREAM` words into the stack; returns the byte length of the padded trace stream.
+pub fn write_stream(stack: &mut [F64], child: &Child) -> usize {
     let words = |b: &[u8]| -> Vec<u64> {
         b.chunks(8)
             .map(|c| {
@@ -130,7 +130,9 @@ pub fn write_stream(stack: &mut [F64], child: &Child) {
             })
             .collect()
     };
-    let ts = words(&trace_stream(&child.signed.tr));
+    let raw = trace_stream(&child.signed.tr);
+    let raw_len = raw.len();
+    let ts = words(&raw);
     assert!(ts.len() <= layout::STREAM_SIG, "the child's trace fits below σ' (CD: traceFits_P18)");
     for (w, &x) in ts.iter().enumerate() {
         stack[layout::stream_idx(w)] = F64(x);
@@ -144,6 +146,7 @@ pub fn write_stream(stack: &mut [F64], child: &Child) {
             stack[layout::stream_idx(base + w)] = F64(x);
         }
     }
+    raw_len
 }
 
 /// R8: load the circuit `Q` in use and compute its witness plan (`r3typed::witness::prewarm`), so that a step's
@@ -462,14 +465,10 @@ fn witness_upper<'c>(stack: &mut [F64], child: Option<&Child>, circ: &'c r3typed
     // Every other block before the commitment and before §6.2 (which reads all 64 slots): STREAM, then the sponge
     // rows (they absorb STREAM and X), then T (its `KS` region reads Y), then the mini-bus columns.
     if let Some(ch) = child {
-        // R9: the sponge's `contRows` take the trace digest's rows `[1, B)` with the shape's `B` (FORMAT6 §6.3): a
-        // child whose stream has another block count would make a proof `V` rejects (dev proofs without the sponge
-        // part, or of a partial child, skip the check)
+        let raw_len = write_stream(stack, ch);
         if opts.sponge {
-            let blocks = trace_stream(&ch.signed.tr).len() / 136;
-            assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
+            assert_eq!(raw_len / 136, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
         }
-        write_stream(stack, ch);
     }
     let mut sp_c = opts.sponge.then(|| r3sponge::SpongeChain::run(&r3core::layout::SP17, stack, &r3sponge::cont_rows()));
     let hdr_q = hdr_rx.recv().expect("HDR from the tree thread");
