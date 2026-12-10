@@ -109,6 +109,55 @@ const fn gf_mul(a: u8, b: u8) -> u8 {
     product
 }
 
+/// The byte power `base^exp` in `GF(2^8)` modulo `x^8 + x^4 + x^3 + x + 1`.
+const fn gf_pow(mut base: u8, mut exp: usize) -> u8 {
+    let mut acc = 1u8;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            acc = gf_mul(acc, base);
+        }
+        base = gf_mul(base, base);
+        exp >>= 1;
+    }
+    acc
+}
+
+/// Inverse lookup table in `GF(2^8)` (`GF_INV[0] = 0`).
+const GF_INV: [u8; 256] = {
+    let mut t = [0u8; 256];
+    let mut i = 1usize;
+    while i < 256 {
+        t[i] = gf_pow(i as u8, 254);
+        i += 1;
+    }
+    t
+};
+
+/// Affine byte map for squaring `x -> x^2` in `GF(2^8)` (`0x11b`).
+const SQ_MAT: u64 = {
+    let mut imgs = [0u8; 8];
+    let mut b = 0;
+    while b < 8 {
+        let x = 1u8 << b;
+        imgs[b] = gf_mul(x, x);
+        b += 1;
+    }
+    byte_map(imgs)
+};
+
+/// Affine byte map for square root `x -> x^{128}` in `GF(2^8)` (`0x11b`).
+const SQRT_MAT: u64 = {
+    let mut imgs = [0u8; 8];
+    let mut b = 0;
+    while b < 8 {
+        imgs[b] = gf_pow(1u8 << b, 128);
+        b += 1;
+    }
+    byte_map(imgs)
+};
+
+const _: () = assert!(SQ_MAT == 0x51d0_22f0_9460_28c0 && SQRT_MAT == 0xa90e_384a_820a_2aaa);
+
 /// `POWERS[i][n]` is point `i` to the power `n`. A point is the least of its eight conjugates, the
 /// roots of its irreducible, so no two share one; an element of a proper subfield has fewer.
 const POWERS: [[u8; 8 * POINTS]; POINTS] = {
@@ -304,6 +353,54 @@ fn transpose_bytes(rows: [[u64; 4]; 8]) -> [u64; 32] {
     }
 }
 
+/// Eight rows of 64 bytes (both halves of 8 consecutive positions), transposed simultaneously:
+/// `out[half][b]` byte `z` is byte `32*half + b` of row `z`.
+#[inline(always)]
+fn transpose_bytes_both(rows: &[[u64; 8]]) -> [[u64; 32]; 2] {
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+    // SAFETY: AVX-512F/BW enabled at compile time; `rows.len() >= 8`.
+    unsafe {
+        let r: [__m512i; 8] = std::array::from_fn(|i| _mm512_loadu_si512(rows[i].as_ptr().cast()));
+        let a: [__m512i; 8] = std::array::from_fn(|i| {
+            if i % 2 == 0 {
+                _mm512_unpacklo_epi8(r[i], r[i + 1])
+            } else {
+                _mm512_unpackhi_epi8(r[i - 1], r[i])
+            }
+        });
+        let b: [__m512i; 8] = std::array::from_fn(|i| {
+            let (rr, c) = (i / 4, i % 4);
+            let (x, y) = (a[4 * rr + c / 2], a[4 * rr + 2 + c / 2]);
+            if c % 2 == 0 {
+                _mm512_unpacklo_epi16(x, y)
+            } else {
+                _mm512_unpackhi_epi16(x, y)
+            }
+        });
+        let mut out = [[0u64; 32]; 2];
+        for d in 0..8 {
+            let (x, y) = (b[d / 2], b[4 + d / 2]);
+            let v = if d % 2 == 0 {
+                _mm512_unpacklo_epi32(x, y)
+            } else {
+                _mm512_unpackhi_epi32(x, y)
+            };
+            _mm_storeu_si128(out[0].as_mut_ptr().add(2 * d).cast(), _mm512_castsi512_si128(v));
+            _mm_storeu_si128(out[0].as_mut_ptr().add(16 + 2 * d).cast(), _mm512_extracti32x4_epi32::<1>(v));
+            _mm_storeu_si128(out[1].as_mut_ptr().add(2 * d).cast(), _mm512_extracti32x4_epi32::<2>(v));
+            _mm_storeu_si128(out[1].as_mut_ptr().add(16 + 2 * d).cast(), _mm512_extracti32x4_epi32::<3>(v));
+        }
+        out
+    }
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+    {
+        [
+            transpose_bytes(std::array::from_fn(|i| [rows[i][0], rows[i][1], rows[i][2], rows[i][3]])),
+            transpose_bytes(std::array::from_fn(|i| [rows[i][4], rows[i][5], rows[i][6], rows[i][7]])),
+        ]
+    }
+}
+
 /// `acc += maps(b)` for each byte `b` of `bytes`, kept in `b`'s byte of every quadword.
 #[inline(always)]
 fn add_mapped(acc: &mut [V; RESIDUES], bytes: u64, maps: &Maps) {
@@ -319,7 +416,6 @@ const FACTORS: usize = 6;
 /// [`extend_group`](crate::kernels::extend_group) on registers, for `F` groups at once:
 /// `output(i, values)` takes output `i` of every group. The nine vectors of four are made one at a
 /// time and passed straight to `output`, so nothing is stored.
-#[cfg_attr(target_feature = "avx512f", allow(dead_code))]
 #[inline(always)]
 fn extend8<const F: usize>(v: &[[V; GROUP]; F], mut output: impl FnMut(usize, [V; F])) {
     for k in 0..9 {
@@ -350,28 +446,58 @@ fn extend8<const F: usize>(v: &[[V; GROUP]; F], mut output: impl FnMut(usize, [V
     }
 }
 
+/// Per `(r, z, m)` precomputed factorization of the 5-term cyclic `chi` sum:
+/// `Two` factors it into 2 bilinear products + 1 deferred square (cutting `vgf2p8mulb` by 33% and
+/// register pressure from 24 to 16 ZMMs); `Three` is the fallback when no pivot has all-nonzero bytes.
+#[derive(Clone, Copy)]
+pub enum RowPlan {
+    Two {
+        p: usize,
+        w0: V,
+        w2: V,
+        w4: V,
+        c_a: V,
+        c_b: V,
+        c_c: V,
+        c_s: V,
+    },
+    Three([V; 5]),
+}
+
+fn try_inv_v(v: V) -> Option<V> {
+    let mut ws = store(v);
+    for w in &mut ws {
+        let mut bs = w.to_le_bytes();
+        for b in &mut bs {
+            if *b == 0 {
+                return None;
+            }
+            *b = GF_INV[*b as usize];
+        }
+        *w = u64::from_le_bytes(bs);
+    }
+    Some(load(&ws))
+}
+
 /// [`skip_row`](crate::kernels::skip_row) over every row and slice of a block, eight slices at a
 /// time, on residues: a register holds a value of eight slices at `LANES` points, so the extension
 /// is a sum of registers and a product of two values is [`RESIDUES`] byte products of registers.
-///
-/// A row's sum `sum over x of w[x] e[x + 1] e[x + 2]` is taken as
-/// `e[2] (w[0] e[1] + w[1] e[3]) + e[4] (w[2] e[3] + w[3] e[0]) + e[0] (w[4] e[1])`: the three
-/// cofactors are linear in the values, so they are multiplied out on the group's packs and extended
-/// like them, and a slot takes three products.
 pub struct SkipBlock {
     /// Per register of residues and slot, the slot's sum, the eight slices apart.
     acc: [[V; SLOTS]; RESIDUES],
+    /// Deferred linear square accumulator `(half, m, q)` for `RowPlan::Two`, squared and extended once per block.
+    linear_sq: [[[V; GROUP]; RESIDUES]; 2],
     /// Per slot, the block's sum.
     sums: [[u64; WORDS]; SLOTS],
     /// The [`FACTORS`]' residues on the group's packs, a register each.
     values: [[V; GROUP]; FACTORS],
-    /// The weights' residues, eight consecutive positions to an entry.
-    weights: std::sync::Arc<Vec<[V; RESIDUES]>>,
+    /// Precomputed per `(r * 8 + z / 8, m)` factorization plans.
+    plans: std::sync::Arc<Vec<[RowPlan; RESIDUES]>>,
 }
 
 impl SkipBlock {
-    /// Precompute the position weights' residues once per layer for sharing across worker threads.
-    pub fn prep_weights(weights: &[[u64; 2]]) -> std::sync::Arc<Vec<[V; RESIDUES]>> {
+    /// Precompute the position weights' residues and `TwoProducts` factorization plans once per layer.
+    pub fn prep_weights(weights: &[[u64; 2]]) -> std::sync::Arc<Vec<[RowPlan; RESIDUES]>> {
         let mut residues = vec![[splat(0); RESIDUES]; BITS / 8];
         for (residues, weights) in residues.iter_mut().zip(weights[..BITS].as_chunks::<8>().0) {
             let bytes = transpose_bytes(weights.map(|w| [w[0], w[1], 0, 0]));
@@ -379,16 +505,43 @@ impl SkipBlock {
                 add_mapped(residues, bytes, maps);
             }
         }
-        std::sync::Arc::new(residues)
+        let sqrt_mat = splat(SQRT_MAT);
+        let mut plans = Vec::with_capacity(40);
+        for r in 0..5 {
+            for z in (0..64).step_by(8) {
+                let js = row_positions(r, z);
+                let row_plans: [RowPlan; RESIDUES] = std::array::from_fn(|m| {
+                    let w = js.map(|j| residues[j / 8][m]);
+                    for p in 0..5 {
+                        let w0 = w[p];
+                        let w2 = w[(p + 2) % 5];
+                        if let (Some(inv0), Some(inv2)) = (try_inv_v(w0), try_inv_v(w2)) {
+                            let w1 = w[(p + 1) % 5];
+                            let w3 = w[(p + 3) % 5];
+                            let w4 = w[(p + 4) % 5];
+                            let c_a = mul(w1, inv0);
+                            let c_b = mul(w3, inv2);
+                            let c_c = mul(c_a, w4);
+                            let c_s = map(mul(c_b, c_c), sqrt_mat);
+                            return RowPlan::Two { p, w0, w2, w4, c_a, c_b, c_c, c_s };
+                        }
+                    }
+                    RowPlan::Three(w)
+                });
+                plans.push(row_plans);
+            }
+        }
+        std::sync::Arc::new(plans)
     }
 
-    /// Build a thread's `SkipBlock` reusing precomputed weight residues.
-    pub fn with_weights(weights: std::sync::Arc<Vec<[V; RESIDUES]>>) -> Box<Self> {
+    /// Build a thread's `SkipBlock` reusing precomputed weight plans.
+    pub fn with_weights(plans: std::sync::Arc<Vec<[RowPlan; RESIDUES]>>) -> Box<Self> {
         Box::new(Self {
             acc: [[splat(0); SLOTS]; RESIDUES],
+            linear_sq: [[[splat(0); GROUP]; RESIDUES]; 2],
             sums: [[0; WORDS]; SLOTS],
             values: [[splat(0); GROUP]; FACTORS],
-            weights,
+            plans,
         })
     }
 
@@ -398,75 +551,126 @@ impl SkipBlock {
         Self::with_weights(Self::prep_weights(weights))
     }
 
-    /// Sum a block.
+    /// Sum a block: single-pass witness read transposing both halves simultaneously, 2-product `chi`
+    /// with deferred linear square extension once per block.
     pub fn run(&mut self, block: &[u64]) {
         self.acc = [[splat(0); SLOTS]; RESIDUES];
-        // A group over the whole block, then the other: one group's sums stay in L1D cache.
-        for half in 0..2 {
-            for r in 0..5 {
-                for z in (0..64).step_by(8) {
-                    let js = row_positions(r, z);
-                    // Eight positions from each `j`, each as its two groups of four words. `in-place-bytes`: written
-                    // where `run_group` reads them (`js.map` built the 1,280 bytes and copied them with `memcpy`)
-                    let mut staged = [core::mem::MaybeUninit::<[u64; 32]>::uninit(); 5];
-                    for (b, &j) in staged.iter_mut().zip(&js) {
-                        let groups = block[BLOCK_WORDS * j..][..8 * BLOCK_WORDS].as_chunks::<4>().0;
-                        b.write(transpose_bytes(std::array::from_fn(|i| groups[2 * i + half])));
-                    }
-                    // SAFETY: all five entries were written just above.
-                    let bytes = unsafe { &*staged.as_ptr().cast::<[[u64; 32]; 5]>() };
+        self.linear_sq = [[[splat(0); GROUP]; RESIDUES]; 2];
+        for r in 0..5 {
+            for z_idx in 0..8 {
+                let z = 8 * z_idx;
+                let js = row_positions(r, z);
+                let mut staged = [core::mem::MaybeUninit::<[[u64; 32]; 2]>::uninit(); 5];
+                for (b, &j) in staged.iter_mut().zip(&js) {
+                    let rows = block[BLOCK_WORDS * j..][..8 * BLOCK_WORDS].as_chunks::<8>().0;
+                    b.write(transpose_bytes_both(rows));
+                }
+                // SAFETY: all five entries were written just above.
+                let bytes = unsafe { &*staged.as_ptr().cast::<[[[u64; 32]; 2]; 5]>() };
+                let row_idx = r * 8 + z_idx;
+                for half in 0..2 {
                     for m in 0..RESIDUES {
-                        self.run_group(half, m, bytes, js.map(|j| self.weights[j / 8][m]));
+                        let plan = self.plans[row_idx][m];
+                        self.run_group(half, m, bytes, &plan);
                     }
                 }
+            }
+        }
+        // Square and extend the accumulated linear square term once per (half, m).
+        let sq_mat = splat(SQ_MAT);
+        for half in 0..2 {
+            for m in 0..RESIDUES {
+                let sq: [V; GROUP] = std::array::from_fn(|q| map(self.linear_sq[half][m][q], sq_mat));
+                let acc_m = &mut self.acc[m];
+                extend8(&[sq], |i, [v]| {
+                    let s = &mut acc_m[slot(half, i)];
+                    *s = xor(*s, v);
+                });
             }
         }
         self.reconstruct();
     }
 
     /// Adds to register `m` of the residues group `half` of a row's positions, `bytes` as
-    /// [`Self::run`] transposed them, at the row's weights `w`.
+    /// [`Self::run`] transposed them, using `plan`.
     #[inline(always)]
-    fn run_group(&mut self, half: usize, m: usize, bytes: &[[u64; 32]; 5], w: [V; 5]) {
-        let Self { acc, values, .. } = self;
+    fn run_group(&mut self, half: usize, m: usize, bytes: &[[[u64; 32]; 2]; 5], plan: &RowPlan) {
+        let Self { acc, linear_sq, values, .. } = self;
         let maps = [0, 1].map(|h| load(&EVAL[h][m]));
-        for q in 0..GROUP {
-            let e: [V; 5] = std::array::from_fn(|x| {
-                let [low, high] = [0, 1].map(|h| map(splat(bytes[x][2 * q + h]), maps[h]));
-                xor(low, high)
-            });
-            values[0][q] = e[2];
-            values[1][q] = xor(mul(e[1], w[0]), mul(e[3], w[1]));
-            values[2][q] = e[4];
-            values[3][q] = xor(mul(e[3], w[2]), mul(e[0], w[3]));
-            values[4][q] = e[0];
-            values[5][q] = mul(e[1], w[4]);
-        }
-        #[cfg(target_feature = "avx512f")]
-        {
-            // `col-skip`: extend8's 65 outputs of the six factors and the slot update as one generated asm block
-            // (`skip_ext.rs`, `tools/skip-ext-asm.py`): a column at a time, its 24 vectors pinned in registers, so
-            // the values are read about 240 times instead of 324 and nothing spills. The same XORs into the same
-            // slots, in another order.
-            let acc = &mut acc[m];
-            // SAFETY: the module's cfg enables AVX-512F and GFNI; `values` is `[[V; GROUP]; FACTORS]` (64-byte
-            // aligned, 6,144 bytes), and `acc` holds the slots `64 half .. 64 half + 64` and `128 + half`, all `V`s.
-            unsafe {
-                crate::skip_ext::extend_asm(
-                    values.as_ptr().cast(),
-                    acc[slot(half, 0)..].as_mut_ptr().cast(),
-                    (&raw mut acc[slot(half, 64)]).cast(),
-                );
+        match plan {
+            RowPlan::Two { p, w0, w2, w4, c_a, c_b, c_c, c_s } => {
+                let (p0, p1, p2, p3, p4) = (*p, (*p + 1) % 5, (*p + 2) % 5, (*p + 3) % 5, (*p + 4) % 5);
+                let lsq = &mut linear_sq[half][m];
+                for q in 0..GROUP {
+                    let e: [V; 5] = std::array::from_fn(|x| {
+                        let bx = &bytes[x][half];
+                        let [low, high] = [0, 1].map(|h| map(splat(bx[2 * q + h]), maps[h]));
+                        xor(low, high)
+                    });
+                    let (e0, e1, e2, e3, e4) = (e[p0], e[p1], e[p2], e[p3], e[p4]);
+                    values[0][q] = xor(e1, mul(e3, *c_a));
+                    values[1][q] = xor(mul(e2, *w0), mul(e0, *w4));
+                    values[2][q] = xor(e3, mul(e0, *c_b));
+                    values[3][q] = xor(mul(e4, *w2), mul(e0, *c_c));
+                    lsq[q] = xor(lsq[q], mul(e0, *c_s));
+                }
+                #[cfg(target_feature = "avx512f")]
+                {
+                    let acc = &mut acc[m];
+                    // SAFETY: AVX-512F and GFNI enabled; `values` is 64B-aligned with `>= 4` factor groups.
+                    unsafe {
+                        crate::skip_ext::extend4_asm(
+                            values.as_ptr().cast(),
+                            acc[slot(half, 0)..].as_mut_ptr().cast(),
+                            (&raw mut acc[slot(half, 64)]).cast(),
+                        );
+                    }
+                }
+                #[cfg(not(target_feature = "avx512f"))]
+                {
+                    for pair in values[..4].as_chunks::<2>().0 {
+                        extend8(pair, |i, [e, c]| {
+                            let acc = &mut acc[m][slot(half, i)];
+                            *acc = xor(*acc, mul(e, c));
+                        });
+                    }
+                }
             }
-        }
-        #[cfg(not(target_feature = "avx512f"))]
-        {
-            // A product at a time: six groups' extensions at once spill AVX2's sixteen registers.
-            for pair in values.as_chunks::<2>().0 {
-                extend8(pair, |i, [e, c]| {
-                    let acc = &mut acc[m][slot(half, i)];
-                    *acc = xor(*acc, mul(e, c));
-                });
+            RowPlan::Three(w) => {
+                for q in 0..GROUP {
+                    let e: [V; 5] = std::array::from_fn(|x| {
+                        let bx = &bytes[x][half];
+                        let [low, high] = [0, 1].map(|h| map(splat(bx[2 * q + h]), maps[h]));
+                        xor(low, high)
+                    });
+                    values[0][q] = e[2];
+                    values[1][q] = xor(mul(e[1], w[0]), mul(e[3], w[1]));
+                    values[2][q] = e[4];
+                    values[3][q] = xor(mul(e[3], w[2]), mul(e[0], w[3]));
+                    values[4][q] = e[0];
+                    values[5][q] = mul(e[1], w[4]);
+                }
+                #[cfg(target_feature = "avx512f")]
+                {
+                    let acc = &mut acc[m];
+                    // SAFETY: AVX-512F and GFNI enabled; `values` is 64B-aligned (`6,144` bytes).
+                    unsafe {
+                        crate::skip_ext::extend_asm(
+                            values.as_ptr().cast(),
+                            acc[slot(half, 0)..].as_mut_ptr().cast(),
+                            (&raw mut acc[slot(half, 64)]).cast(),
+                        );
+                    }
+                }
+                #[cfg(not(target_feature = "avx512f"))]
+                {
+                    for pair in values.as_chunks::<2>().0 {
+                        extend8(pair, |i, [e, c]| {
+                            let acc = &mut acc[m][slot(half, i)];
+                            *acc = xor(*acc, mul(e, c));
+                        });
+                    }
+                }
             }
         }
     }

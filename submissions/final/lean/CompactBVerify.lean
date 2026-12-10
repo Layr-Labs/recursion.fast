@@ -20,7 +20,7 @@ open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
 def frontBytes : Nat := 38280
 
 /-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
-def payloadBytes : Nat := 78472
+def payloadBytes : Nat := 78128
 
 /-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
 def pzBC : Nat := frontBytes + payloadBytes
@@ -134,7 +134,7 @@ def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
       let record := lb + 32 * path
       if s.openings.size ≠ i ∨ old.off ≠ f.1 ∨ old.ps.length > 64 ∨ path > 24 then .ret none
       else
-        (openCompressed path lb old.ps s.read).bind fun result =>
+        (openCompressed path lb (if i = 0 then 8 else 0) old.ps s.read).bind fun result =>
           match result with
           | none => .ret none
           | some (opened, next) =>
@@ -313,12 +313,12 @@ theorem queries_itemC_le (H : ByteArray → Digest) (front : ByteArray) (levs : 
           have hps : s.cursor.ps.length ≤ 64 := by omega
           have hpath : ht - capOfL levs ht wd ≤ 24 := by omega
           rw [OProg.queries_bind]
-          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read
+          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read
           have hmul : s.cursor.ps.length * (1 + (ht - capOfL levs ht wd)) ≤ 1600 := by nlinarith
           have hq1600 : (OProg.queries H (openCompressed (ht - capOfL levs ht wd)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read)).length ≤ 1600 := hq.trans hmul
+              (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read)).length ≤ 1600 := hq.trans hmul
           apply Nat.add_le_add hq1600
-          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read) with
+          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read) with
           | none => simp [OProg.queries]
           | some pair =>
             dsimp only
@@ -945,7 +945,7 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
                 obtain ⟨hFM, hFr, hPrefPush, hkn⟩ := hk _ raw opsAll acc hcont
                 obtain ⟨hPref, hltAll, hOpsEq⟩ := IsPrefixArr.push_eq hPrefPush
                 obtain ⟨hposEq, hOk⟩ := openCompressed_runLog_ok L (ht - capOfL levs ht wd)
-                  (8 * min (occL levs ht wd) wd) s.cursor.ps s.read opened next hopen
+                  (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read opened next hopen
                 have hlt4 : i < 4 := by
                   have : opsAll.size = 4 := by
                     have := congrArg List.length hFr.1
@@ -1057,7 +1057,7 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
           List.drop_zero, ByteArray.get!] at h1 ⊢
         have hrSz : raw.data.size = 135896 := hFM.2.1
-        have hpSz : π.data.size = 116752 := hszπ
+        have hpSz : π.data.size = 116408 := hszπ
         rw [getElem!_pos _ k (by simp [hrSz]; omega),
             getElem!_pos _ k (by simp [hpSz]; omega)] at h1
         rw [getElem!_pos raw.data k (by omega), getElem!_pos π.data k (by omega)]

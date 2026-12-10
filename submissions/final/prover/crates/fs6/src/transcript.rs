@@ -228,10 +228,11 @@ impl<'o> Transcript<'o> {
         &mut self,
         tree: &Tree6,
         positions: &[usize],
+        zeros: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
     ) {
-        tree.open_compact(positions, leaf, payload, &mut self.trace);
+        tree.open_compact(positions, zeros, leaf, payload, &mut self.trace);
     }
 
     /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
@@ -240,6 +241,7 @@ impl<'o> Transcript<'o> {
     pub fn draw_positions_adaptive(
         &mut self,
         l: &crate::params::Level,
+        zeros: usize,
         target_bytes: usize,
         max_tries: usize,
     ) -> (Vec<usize>, usize) {
@@ -266,7 +268,7 @@ impl<'o> Transcript<'o> {
                 draws.push(codec::chi(&cur_st));
             }
             let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
+            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes - zeros);
             let take = best.as_ref().is_none_or(|b| sz < b.4);
             if take {
                 best = Some((nonce, a0, extra, pos, sz));

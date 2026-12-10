@@ -14,10 +14,17 @@
 //!
 //! The proof's bytes do not depend on any of it (no output reads an address). `LVM6_MALLOC=default` (dev) skips both.
 
+use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::{c_char, c_int, c_void};
 use std::os::unix::io::FromRawFd;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 unsafe extern "C" {
+    fn malloc(size: usize) -> *mut c_void;
+    fn calloc(nmemb: usize, size: usize) -> *mut c_void;
+    fn posix_memalign(memptr: *mut *mut c_void, alignment: usize, size: usize) -> c_int;
+    fn realloc(ptr: *mut c_void, size: usize) -> *mut c_void;
+    fn free(ptr: *mut c_void);
     fn mallopt(param: c_int, value: c_int) -> c_int;
     fn madvise(addr: *mut c_void, len: usize, advice: c_int) -> c_int;
     fn malloc_trim(pad: usize) -> c_int;
@@ -32,6 +39,234 @@ unsafe extern "C" {
         data: *mut c_void,
     ) -> c_int;
 }
+
+// --------------------------------------------------------------------------- `hhrel`-style allocator & parallel release
+
+const TRACK_MIN: usize = 4 << 20;
+const RES_BYTES: usize = 8 << 20;
+const REG_CAP: usize = 256;
+
+static POST_SIGN: AtomicBool = AtomicBool::new(false);
+static RES_BASE: AtomicUsize = AtomicUsize::new(0);
+static RES_POS: AtomicUsize = AtomicUsize::new(0);
+static HH_LO: AtomicUsize = AtomicUsize::new(0);
+static HH_HI: AtomicUsize = AtomicUsize::new(0);
+
+#[inline(always)]
+fn in_res(ptr: usize) -> bool {
+    let base = RES_BASE.load(Ordering::Relaxed);
+    base != 0 && ptr >= base && ptr < base + RES_BYTES
+}
+
+struct RegTable {
+    lock: AtomicBool,
+    ptrs: [usize; REG_CAP],
+    lens: [usize; REG_CAP],
+}
+
+static mut REG: RegTable = RegTable {
+    lock: AtomicBool::new(false),
+    ptrs: [0; REG_CAP],
+    lens: [0; REG_CAP],
+};
+
+#[inline(always)]
+fn reg_lock() {
+    unsafe {
+        while (&*std::ptr::addr_of!(REG)).lock.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            core::hint::spin_loop();
+        }
+    }
+}
+
+#[inline(always)]
+fn reg_unlock() {
+    unsafe {
+        (&*std::ptr::addr_of!(REG)).lock.store(false, Ordering::Release);
+    }
+}
+
+fn reg_add(ptr: usize, len: usize) {
+    if ptr == 0 || len < TRACK_MIN {
+        return;
+    }
+    reg_lock();
+    unsafe {
+        let reg = &mut *std::ptr::addr_of_mut!(REG);
+        for i in 0..REG_CAP {
+            if reg.ptrs[i] == 0 {
+                reg.ptrs[i] = ptr;
+                reg.lens[i] = len;
+                break;
+            }
+        }
+    }
+    reg_unlock();
+}
+
+fn reg_del(ptr: usize) {
+    if ptr == 0 {
+        return;
+    }
+    reg_lock();
+    unsafe {
+        let reg = &mut *std::ptr::addr_of_mut!(REG);
+        for i in 0..REG_CAP {
+            if reg.ptrs[i] == ptr {
+                reg.ptrs[i] = 0;
+                reg.lens[i] = 0;
+                break;
+            }
+        }
+    }
+    reg_unlock();
+}
+
+fn reg_snapshot() -> Vec<(usize, usize)> {
+    let mut out = Vec::with_capacity(64);
+    reg_lock();
+    unsafe {
+        let reg = &*std::ptr::addr_of!(REG);
+        for i in 0..REG_CAP {
+            if reg.ptrs[i] != 0 && reg.lens[i] >= TRACK_MIN {
+                out.push((reg.ptrs[i], reg.lens[i]));
+            }
+        }
+    }
+    reg_unlock();
+    out
+}
+
+fn res_alloc(size: usize, align: usize) -> *mut u8 {
+    let base = RES_BASE.load(Ordering::Acquire);
+    if base == 0 {
+        return std::ptr::null_mut();
+    }
+    let align = align.max(16);
+    let mut cur = RES_POS.load(Ordering::Relaxed);
+    loop {
+        let aligned = (base + cur).next_multiple_of(align) - base;
+        let next = aligned.saturating_add(size);
+        if next > RES_BYTES {
+            return std::ptr::null_mut();
+        }
+        match RES_POS.compare_exchange_weak(cur, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return (base + aligned) as *mut u8,
+            Err(v) => cur = v,
+        }
+    }
+}
+
+struct RfAlloc;
+
+unsafe impl GlobalAlloc for RfAlloc {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let size = layout.size().max(1);
+        let align = layout.align();
+        if POST_SIGN.load(Ordering::Acquire) {
+            let p = res_alloc(size, align);
+            if !p.is_null() {
+                return p;
+            }
+        }
+        let ptr = unsafe {
+            if align <= 16 {
+                malloc(size)
+            } else {
+                let mut out: *mut c_void = std::ptr::null_mut();
+                let a = align.max(std::mem::size_of::<usize>());
+                if posix_memalign(&mut out, a, size) == 0 { out } else { std::ptr::null_mut() }
+            }
+        };
+        if !ptr.is_null() && size >= TRACK_MIN && !POST_SIGN.load(Ordering::Relaxed) {
+            reg_add(ptr as usize, size);
+        }
+        ptr.cast()
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let size = layout.size().max(1);
+        let align = layout.align();
+        if POST_SIGN.load(Ordering::Acquire) {
+            let p = res_alloc(size, align);
+            if !p.is_null() {
+                unsafe { std::ptr::write_bytes(p, 0, size) };
+                return p;
+            }
+        }
+        let ptr = unsafe {
+            if align <= 16 {
+                calloc(1, size)
+            } else {
+                let mut out: *mut c_void = std::ptr::null_mut();
+                let a = align.max(std::mem::size_of::<usize>());
+                if posix_memalign(&mut out, a, size) == 0 {
+                    std::ptr::write_bytes(out.cast::<u8>(), 0, size);
+                    out
+                } else {
+                    std::ptr::null_mut()
+                }
+            }
+        };
+        if !ptr.is_null() && size >= TRACK_MIN && !POST_SIGN.load(Ordering::Relaxed) {
+            reg_add(ptr as usize, size);
+        }
+        ptr.cast()
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if POST_SIGN.load(Ordering::Acquire) || in_res(ptr as usize) {
+            return;
+        }
+        if layout.size() >= TRACK_MIN {
+            reg_del(ptr as usize);
+        }
+        unsafe { free(ptr.cast()) };
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let new_size = new_size.max(1);
+        if POST_SIGN.load(Ordering::Acquire) || in_res(ptr as usize) {
+            let p = res_alloc(new_size, layout.align());
+            if !p.is_null() {
+                unsafe { std::ptr::copy_nonoverlapping(ptr, p, layout.size().min(new_size)) };
+                return p;
+            }
+            if in_res(ptr as usize) {
+                let q = unsafe { malloc(new_size) }.cast::<u8>();
+                if !q.is_null() {
+                    unsafe { std::ptr::copy_nonoverlapping(ptr, q, layout.size().min(new_size)) };
+                }
+                return q;
+            }
+        }
+        if layout.size() >= TRACK_MIN {
+            reg_del(ptr as usize);
+        }
+        let out = unsafe {
+            if layout.align() <= 16 {
+                realloc(ptr.cast(), new_size)
+            } else {
+                let mut np: *mut c_void = std::ptr::null_mut();
+                let a = layout.align().max(std::mem::size_of::<usize>());
+                if posix_memalign(&mut np, a, new_size) == 0 {
+                    std::ptr::copy_nonoverlapping(ptr, np.cast(), layout.size().min(new_size));
+                    free(ptr.cast());
+                    np
+                } else {
+                    std::ptr::null_mut()
+                }
+            }
+        };
+        if !out.is_null() && new_size >= TRACK_MIN && !POST_SIGN.load(Ordering::Relaxed) {
+            reg_add(out as usize, new_size);
+        }
+        out.cast()
+    }
+}
+
+#[global_allocator]
+static ALLOC: RfAlloc = RfAlloc;
 
 #[repr(C)]
 struct Elf64Phdr {
@@ -54,6 +289,7 @@ struct DlPhdrInfo {
 }
 
 const PT_LOAD: u32 = 1;
+const PT_TLS: u32 = 7;
 const PT_GNU_RELRO: u32 = 0x6474e552;
 const PF_W: u32 = 2;
 const O_WRONLY: c_int = 1;
@@ -75,7 +311,7 @@ const MADV_HUGEPAGE: c_int = 14;
 /// 1.22 GiB, and level 0's codeword, 0.38 GiB, are live together), so 2.25 GiB leave a margin. Every prefaulted page
 /// is torn down at the exit, on the clock (about 3.4 ms a GiB of huge pages, EPYC 9R14): the earlier 3 GiB here and
 /// 1 GiB below cost about 4 ms a step for pages nothing used. The memory cap is 8 GiB.
-pub const STEP_BYTES: usize = 1792 << 20;
+pub const STEP_BYTES: usize = 2560 << 20;
 /// `thp-heap`: what `prove6::preload` keeps (`Q`, its witness plan, `Φ_Q`'s `PhiByY`, the `overlap` scratch stack:
 /// about 0.45 GiB), added to the prefault, which now runs first. A step's process is killed at `done` and the clock
 /// stops when it is dead, so the exit's teardown of its address space is timed: about 6 ms a GiB of huge pages, but
@@ -98,6 +334,16 @@ pub fn tune() {
         mallopt(M_TRIM_THRESHOLD, -1);
         mallopt(M_ARENA_MAX, 1);
         mallopt(M_TOP_PAD, 64 << 20);
+        // Reserve 8 MiB (2 MiB aligned) bump heap for lock-free post-SIGN allocations.
+        let mut p: *mut c_void = std::ptr::null_mut();
+        if posix_memalign(&mut p, 2 << 20, RES_BYTES) == 0 && !p.is_null() {
+            madvise(p, RES_BYTES, MADV_HUGEPAGE);
+            let bytes = p.cast::<u8>();
+            for off in (0..RES_BYTES).step_by(4096) {
+                bytes.add(off).write(0);
+            }
+            RES_BASE.store(p as usize, Ordering::Release);
+        }
     }
 }
 
@@ -117,6 +363,8 @@ pub fn prefault(bytes: usize) -> f64 {
     if hi > lo {
         // SAFETY: `[lo, hi)` lies inside the block's allocation; the advice changes no contents.
         unsafe { madvise(lo as *mut c_void, hi - lo, MADV_HUGEPAGE) };
+        HH_LO.store(lo, Ordering::Release);
+        HH_HI.store(hi, Ordering::Release);
     }
     let spare = block.spare_capacity_mut();
     parallel::chunks_mut(spare, HUGE, |_, chunk| {
@@ -226,30 +474,81 @@ pub fn trim_heap() {
     if !enabled() || std::env::var_os("LVM6_TRIM").is_some_and(|v| v == "0") {
         return;
     }
-    let _ = std::thread::Builder::new().name("trim".into()).spawn(|| {
-        // SAFETY: glibc's `malloc_trim` takes the arena's lock and releases only free memory.
-        unsafe { malloc_trim(0) };
-    });
-    // `drop-q`: `Q`'s tables' whole huge pages, on four more threads (the pool is idle until the `SIGN` answer)
-    const HUGE: usize = 2 << 20;
-    let pages: Vec<(usize, usize)> = std::mem::take(&mut *Q_RANGES.lock().unwrap())
-        .into_iter()
-        .map(|(p, n)| (p.next_multiple_of(HUGE), (p + n) & !(HUGE - 1)))
-        .filter(|(lo, hi)| hi > lo)
-        .flat_map(|(lo, hi)| (lo..hi).step_by(HUGE).map(move |a| (a, (a + 16 * HUGE).min(hi))).step_by(16))
-        .collect();
-    for k in 0..6 {
-        let mine: Vec<(usize, usize)> = pages.iter().copied().skip(k).step_by(6).collect();
-        if mine.is_empty() {
-            continue;
-        }
-        let _ = std::thread::Builder::new().name("trim-q".into()).stack_size(64 << 10).spawn(move || {
-            for (lo, hi) in mine {
-                // SAFETY: whole huge pages of `Q`'s tables, which nothing reads, writes or frees again (`release_q`).
-                unsafe { madvise(lo as *mut c_void, hi - lo, MADV_DONTNEED) };
+    // Flip to post-SIGN bump allocator: dealloc becomes no-op, small post-SIGN allocs avoid glibc arena locks.
+    POST_SIGN.store(true, Ordering::Release);
+    let q_ranges = std::mem::take(&mut *Q_RANGES.lock().unwrap());
+    let live_ranges = reg_snapshot();
+    let _ = std::thread::Builder::new().name("trim-master".into()).stack_size(64 << 10).spawn(move || {
+        const HUGE: usize = 2 << 20;
+        const CHUNK: usize = 32 << 20;
+        let mut raw_ranges: Vec<(usize, usize)> = Vec::with_capacity(live_ranges.len() + q_ranges.len() + 64);
+        raw_ranges.extend_from_slice(&live_ranges);
+        raw_ranges.extend_from_slice(&q_ranges);
+        // Drain large free glibc heap chunks inside `[hh_lo, hh_hi)` (1 GiB halving down to 4 MiB).
+        let hh_lo = HH_LO.load(Ordering::Acquire);
+        let hh_hi = HH_HI.load(Ordering::Acquire);
+        let mut taken: Vec<*mut c_void> = Vec::with_capacity(64);
+        if hh_hi > hh_lo {
+            let mut sz: usize = 1 << 30;
+            while sz >= TRACK_MIN {
+                while taken.len() < 256 {
+                    let p = unsafe { malloc(sz) };
+                    if p.is_null() {
+                        break;
+                    }
+                    let u = p as usize;
+                    if u < hh_lo || u.saturating_add(sz) > hh_hi {
+                        unsafe { free(p) };
+                        break;
+                    }
+                    taken.push(p);
+                    // Leave 64 B head / 16 B tail margin so glibc chunk headers stay intact.
+                    if sz > 80 {
+                        raw_ranges.push((u + 64, sz - 80));
+                    }
+                }
+                sz >>= 1;
             }
-        });
-    }
+        }
+        // Convert to 2 MiB-aligned interiors, sort & merge overlapping ranges, then split into <= 32 MiB pieces.
+        let mut aligned: Vec<(usize, usize)> = raw_ranges
+            .into_iter()
+            .map(|(p, n)| (p.next_multiple_of(HUGE), (p + n) & !(HUGE - 1)))
+            .filter(|(lo, hi)| hi > lo)
+            .collect();
+        aligned.sort_unstable();
+        let mut merged: Vec<(usize, usize)> = Vec::with_capacity(aligned.len());
+        for (lo, hi) in aligned {
+            if let Some(last) = merged.last_mut()
+                && lo <= last.1
+            {
+                last.1 = last.1.max(hi);
+            } else {
+                merged.push((lo, hi));
+            }
+        }
+        let mut pieces: Vec<(usize, usize)> = Vec::with_capacity(merged.len() * 2);
+        for (mut lo, hi) in merged {
+            while lo < hi {
+                let next = (lo + CHUNK).min(hi);
+                pieces.push((lo, next));
+                lo = next;
+            }
+        }
+        const WORKERS: usize = 8;
+        for k in 0..WORKERS {
+            let mine: Vec<(usize, usize)> = pieces.iter().copied().skip(k).step_by(WORKERS).collect();
+            if mine.is_empty() {
+                continue;
+            }
+            let _ = std::thread::Builder::new().name("trim-w".into()).stack_size(64 << 10).spawn(move || {
+                for (lo, hi) in mine {
+                    // SAFETY: whole huge pages of tracked dead/free buffers after POST_SIGN; process exits via _exit(0).
+                    unsafe { madvise(lo as *mut c_void, hi - lo, MADV_DONTNEED) };
+                }
+            });
+        }
+    });
 }
 
 /// Warm glibc's thread-stack cache before `ready` so timed spawns reuse cached 2 MiB and 64 KiB stacks.
@@ -331,7 +630,7 @@ unsafe extern "C" fn drop_ro_cb(info: *mut DlPhdrInfo, _size: usize, _data: *mut
         let phdrs = std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum as usize);
         let mut excl: Vec<(usize, usize)> = Vec::new();
         for ph in phdrs {
-            if (ph.p_type == PT_LOAD && (ph.p_flags & PF_W) != 0) || ph.p_type == PT_GNU_RELRO {
+            if (ph.p_type == PT_LOAD && (ph.p_flags & PF_W) != 0) || ph.p_type == PT_GNU_RELRO || ph.p_type == PT_TLS {
                 let lo = (info.dlpi_addr.wrapping_add(ph.p_vaddr as usize)) & !(PG - 1);
                 let hi = (info.dlpi_addr.wrapping_add((ph.p_vaddr + ph.p_memsz) as usize) + PG - 1) & !(PG - 1);
                 excl.push((lo, hi));
