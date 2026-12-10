@@ -46,6 +46,21 @@ pub trait Oracle: Sync + Send {
     fn ask_rows_here(&self, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
         self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
     }
+    /// Like [`Oracle::ask_rows_here`], initializing uninitialized output slots directly.
+    fn ask_rows_uninit(
+        &self,
+        out: &mut [std::mem::MaybeUninit<Digest>],
+        data: &[u8],
+        stride: usize,
+        off: usize,
+        len: usize,
+    ) {
+        let mut tmp = vec![[0u8; 32]; out.len()];
+        self.ask_rows_here(&mut tmp, data, stride, off, len);
+        for (d, h) in out.iter_mut().zip(tmp) {
+            d.write(h);
+        }
+    }
     fn name(&self) -> &'static str;
     /// lvm6 (`grind-once`): the least `ν ≥ from` whose answer to `prefix ‖ LE64(ν)` passes the `g`-bit PoW
     /// (`codec::pow_ok`), its answer and the candidates hashed, in one parallel search; `None` where the oracle has
@@ -215,14 +230,29 @@ impl Oracle for Local {
         keccak256::hash_many_from_state(&data, len, &st, out.as_flattened_mut());
     }
     fn ask_rows_here(&self, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
-        // H4: `k ‖ q` straight from the rows (`keccak256::hash_many_keyed`): no staging copy of the queries.
-        // `env-once`: the `LVM6_KECCAK` switch is read once (it was an environment lookup, under the process's
-        // environment lock, on every call)
+        // SAFETY: `MaybeUninit<Digest>` has identical layout to `Digest`.
+        let out_uninit = unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast(), out.len()) };
+        self.ask_rows_uninit(out_uninit, data, stride, off, len);
+    }
+    fn ask_rows_uninit(
+        &self,
+        out: &mut [std::mem::MaybeUninit<Digest>],
+        data: &[u8],
+        stride: usize,
+        off: usize,
+        len: usize,
+    ) {
+        // H4: `k ‖ q` straight from the rows (`keccak256::hash_many_keyed_uninit`): no staging copy or zeroing.
+        // `env-once`: the `LVM6_KECCAK` switch is read once.
         static KEYED: OnceLock<bool> = OnceLock::new();
         if *KEYED.get_or_init(|| std::env::var("LVM6_KECCAK").map_or(true, |v| v != "scalar")) && len % 8 == 0 {
-            keccak256::hash_many_keyed(&self.key, data, stride, off, len, out);
+            keccak256::hash_many_keyed_uninit(&self.key, data, stride, off, len, out);
         } else {
-            self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
+            let mut tmp = vec![[0u8; 32]; out.len()];
+            self.ask_many_here(&mut tmp, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
+            for (d, h) in out.iter_mut().zip(tmp) {
+                d.write(h);
+            }
         }
     }
     fn name(&self) -> &'static str {
@@ -296,7 +326,7 @@ pub fn ask(o: &dyn Oracle, q: &[u8]) -> Digest {
 
 /// Run `f(chunk_index, chunk)` over the chunks of `out` on up to [`conns`] threads (the calling thread when there
 /// is one chunk). Each chunk's answers are functions of its queries: the split changes no byte.
-fn spread(out: &mut [Digest], chunk: usize, f: &(dyn Fn(usize, &mut [Digest]) + Sync)) {
+fn spread<T: Send>(out: &mut [T], chunk: usize, f: &(dyn Fn(usize, &mut [T]) + Sync)) {
     let n_chunks = out.len().div_ceil(chunk);
     let threads = conns().min(n_chunks);
     if threads <= 1 {
@@ -364,8 +394,22 @@ pub fn batch(o: &dyn Oracle, out: &mut [Digest], build: &Builder) {
 /// H4: `out[i] = O(data[i·stride + off ..][..len])` over [`conns`] connections in chunks of [`CHUNK`], the queries
 /// read in place ([`Oracle::ask_rows_here`]). The same answers as [`batch`] with a builder copying those bytes.
 pub fn batch_rows(o: &dyn Oracle, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
+    // SAFETY: `MaybeUninit<Digest>` has identical layout to `Digest`.
+    let out_uninit = unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast(), out.len()) };
+    batch_rows_uninit(o, out_uninit, data, stride, off, len);
+}
+
+/// Like [`batch_rows`], writing directly into uninitialized digest slots.
+pub fn batch_rows_uninit(
+    o: &dyn Oracle,
+    out: &mut [std::mem::MaybeUninit<Digest>],
+    data: &[u8],
+    stride: usize,
+    off: usize,
+    len: usize,
+) {
     let t = Instant::now();
-    spread(out, CHUNK, &|c, sub| o.ask_rows_here(sub, &data[c * CHUNK * stride..], stride, off, len));
+    spread(out, CHUNK, &|c, sub| o.ask_rows_uninit(sub, &data[c * CHUNK * stride..], stride, off, len));
     note(out.len() as u64, (len * out.len()) as u64, perms(len) * out.len() as u64, t);
 }
 

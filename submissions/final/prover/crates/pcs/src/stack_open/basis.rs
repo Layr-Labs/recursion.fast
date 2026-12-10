@@ -394,7 +394,7 @@ impl Projection {
         let block = |h: usize| &words[h << low..][..1 << low];
         let repeat = |h: usize| repeats.get(h) == Some(&true);
         let range = self.blocks.len();
-        let mut cols = [[0u8; ROWS]; CHUNKS];
+        let mut cols = core::mem::MaybeUninit::<[[u8; ROWS]; CHUNKS]>::uninit();
         for first in (0..n_blocks).step_by(SWEEP) {
             let blocks = first..(first + SWEEP).min(n_blocks);
             for (p, (pattern, dot)) in live.patterns.iter().zip(&mut self.dots).enumerate() {
@@ -420,14 +420,22 @@ impl Projection {
                     }
                     *mass += e_hi;
                     fold.get_or_insert_with(|| {
-                        if !transposed {
-                            for (col, group) in cols.iter_mut().zip(block(h).as_chunks::<8>().0) {
+                        let cols_ref: &[[u8; ROWS]; CHUNKS] = if !transposed {
+                            // SAFETY: `bit_transpose_64bytes` writes all 64 bytes of each `col`,
+                            // and `block(h)` has `1 << low == 8 * CHUNKS` elements, so all `CHUNKS`
+                            // entries are initialized before `assume_init_ref`.
+                            let cols_mut = unsafe { &mut *cols.as_mut_ptr() };
+                            for (col, group) in cols_mut.iter_mut().zip(block(h).as_chunks::<8>().0) {
                                 bit_transpose_64bytes(&primitives::cast_slice::<F64, [u8; 64]>(group)[0], col);
                             }
                             transposed = true;
-                        }
+                            cols_mut
+                        } else {
+                            // SAFETY: `transposed` is true so `cols` was fully initialized above.
+                            unsafe { cols.assume_init_ref() }
+                        };
                         let mut folded = [F128::ZERO; ROWS];
-                        ring.fold.fold_columns(&cols, &mut folded);
+                        ring.fold.fold_columns(cols_ref, &mut folded);
                         folded
                     });
                 }

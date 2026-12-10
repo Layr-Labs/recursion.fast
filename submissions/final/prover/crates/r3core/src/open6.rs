@@ -859,9 +859,9 @@ fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize)
         (rem, 100_000)
     } else {
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            0 => (48_650, 4),
+            1 => (27_350, 32),
+            _ => (12_180, 5),
         };
         (rem.saturating_sub(reserve), max_tries)
     }

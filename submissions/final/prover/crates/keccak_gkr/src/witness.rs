@@ -253,7 +253,7 @@ fn next_layer(prev: &[u64], round: usize, _state: &mut [Word], out: &mut [Word])
             }
             s
         };
-        // Column `x`'s parity at slice `z`: `c[z][x]` (by slice: a slice's five share no cache set with the lanes').
+        // Column `x`'s parity at slice `z`: `c[z][x]` (20 KiB, fits in L1D; avoids a second 20 KiB `d` array).
         let mut c = [[_mm512_setzero_si512(); 5]; 64];
         for y in 0..5 {
             for (z, c) in c.iter_mut().enumerate() {
@@ -263,16 +263,17 @@ fn next_layer(prev: &[u64], round: usize, _state: &mut [Word], out: &mut [Word])
                 }
             }
         }
-        // `theta`'s `d[z][x] = c[z][x - 1] + c[z - 1][x + 1]`.
-        let d: [[__m512i; 5]; 64] =
-            std::array::from_fn(|z| std::array::from_fn(|x| _mm512_xor_si512(c[z][(x + 4) % 5], c[(z + 63) % 64][(x + 1) % 5])));
-        for y in 0..5 {
-            for z in 0..64 {
+        // Compute `theta`'s `d[x] = c[z][x - 1] ^ c[z - 1][x + 1]` on the fly per slice to eliminate 20 KiB stack spills.
+        for z in 0..64 {
+            let cz = &c[z];
+            let cz_prev = &c[(z + 63) & 63];
+            let d: [__m512i; 5] = std::array::from_fn(|x| _mm512_xor_si512(cz[(x + 4) % 5], cz_prev[(x + 1) % 5]));
+            for y in 0..5 {
                 let s = chi(y, z);
                 for x in 0..5 {
                     let lane = x + 5 * y;
                     let at = 64 * PI[lane] + (z + RHO[lane] as usize) % 64;
-                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s[x], d[z][x]));
+                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s[x], d[x]));
                 }
             }
         }
@@ -353,25 +354,18 @@ unsafe fn linear_w8_avx512(a: &[Word], out: &mut [Word]) {
             }
         }
         let c = &*c.as_ptr().cast::<[__m512i; 5 * 64]>();
-        let mut d = [core::mem::MaybeUninit::<__m512i>::uninit(); 5 * 64];
-        for x in 0..5 {
+        for l in 0..25 {
+            let x = l % 5;
             let cm = 64 * ((x + 4) % 5);
             let cp = 64 * ((x + 1) % 5);
-            d[64 * x].write(_mm512_xor_si512(c[cm], c[cp + 63]));
-            for z in 1..64 {
-                d[64 * x + z].write(_mm512_xor_si512(c[cm + z], c[cp + z - 1]));
-            }
-        }
-        let d = &*d.as_ptr().cast::<[__m512i; 5 * 64]>();
-        for l in 0..25 {
             let al = ap.add(64 * l);
-            let dl = 64 * (l % 5);
             let o = op.add(64 * PI[l]);
             let r = RHO[l];
             for z in 0..64 {
+                let d = _mm512_xor_si512(c[cm + z], c[cp + ((z + 63) & 63)]);
                 _mm512_storeu_si512(
                     o.add((z + r) & 63),
-                    _mm512_xor_si512(_mm512_loadu_si512(al.add(z)), d[dl + z]),
+                    _mm512_xor_si512(_mm512_loadu_si512(al.add(z)), d),
                 );
             }
         }

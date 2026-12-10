@@ -65,7 +65,7 @@ impl MerkleBuilder {
     pub fn new_committed(num_leaves: usize, row_words: usize, leaf_words: usize, committed_words: usize) -> Self {
         if fs6::v6() {
             assert!(committed_words <= row_words, "a leaf holds part of its row");
-            let mut b = Self::with_bytes(num_leaves, 8 * row_words, 8 * leaf_words, 0);
+            let mut b = Self::with_nodes(Nodes::new_leaves_only(num_leaves), 8 * row_words, 8 * leaf_words, 0);
             b.o6 = Some(8 * committed_words);
             return b;
         }
@@ -75,8 +75,13 @@ impl MerkleBuilder {
 
     fn with_bytes(num_leaves: usize, row_bytes: usize, leaf_bytes: usize, cut: usize) -> Self {
         assert!(num_leaves.is_power_of_two(), "num_leaves must be power of 2");
+        Self::with_nodes(Nodes::new(num_leaves, cut), row_bytes, leaf_bytes, cut)
+    }
+
+    fn with_nodes(nodes: Nodes, row_bytes: usize, leaf_bytes: usize, cut: usize) -> Self {
+        let num_leaves = nodes.num_leaves;
         Self {
-            nodes: Nodes::new(num_leaves, cut),
+            nodes,
             cut,
             leaves: LeafHasher::new(row_bytes, leaf_bytes),
             progress: Progress::new(num_leaves),
@@ -104,17 +109,11 @@ impl MerkleBuilder {
         }
         self.progress.claim(first_leaf, n);
         if let Some(committed) = self.o6 {
-            // lvm6: the block's leaf digests through the oracle, on this worker's connection; nothing climbs here.
+            // lvm6: hash each row's committed suffix directly into `nodes` (zero staging copy or alloc).
             let row_bytes = self.leaves.row_bytes();
-            let mut out = vec![[0u8; 32]; n];
-            fs6::oracle::get().ask_many_here(&mut out, &|i, b: &mut Vec<u8>| {
-                b.extend_from_slice(&rows[(i + 1) * row_bytes - committed..(i + 1) * row_bytes]);
-            });
-            // SAFETY: the claim makes these leaves ours alone.
+            // SAFETY: the claim makes these leaves ours alone; `ask_rows_uninit` writes every slot.
             let dst = unsafe { self.nodes.level_mut(0, first_leaf, n) };
-            for (d, h) in dst.iter_mut().zip(out) {
-                d.write(h);
-            }
+            fs6::oracle::get().ask_rows_uninit(dst, rows, row_bytes, row_bytes - committed, committed);
             return;
         }
         // SAFETY: the claim makes these leaves, and their subtree up to the unit, ours alone.
@@ -228,6 +227,19 @@ impl Nodes {
             base,
             num_leaves,
             cut,
+        }
+    }
+
+    /// v6 mode keeps only level 0 (`Tree6::from_leaf_digests` builds levels above on demand).
+    fn new_leaves_only(num_leaves: usize) -> Self {
+        assert!(num_leaves.is_power_of_two(), "num_leaves must be power of 2");
+        let mut tree = Box::new_uninit_slice(num_leaves).into_vec();
+        let base = SendPtr(tree.as_mut_ptr());
+        Self {
+            tree,
+            base,
+            num_leaves,
+            cut: 0,
         }
     }
 
