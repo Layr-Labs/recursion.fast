@@ -10,6 +10,8 @@
 //! are down to one row, which takes a pass over them per two rounds ([`Round::pass`]).
 
 use primitives::field::{F128, F128Unreduced};
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+use primitives::field::{F128x8, Prod8};
 use primitives::hash::positions::row_positions;
 use primitives::multilinear::{eq_table, interp, poly_eval};
 use primitives::transcript::ProverState;
@@ -265,15 +267,18 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
+        const VEC_LEN: usize = PAYLOAD_BITS / 8;
         let sums = parallel::map_reduce_with_state(
             self.n_tasks(),
             || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
+            || vec![Prod8::ZERO; VEC_LEN],
             |(scratch, layers), sums, task| {
                 let (_, _, block) = self.block(task, layers);
                 kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
+                let w = F128x8::splat(weights[task]);
+                for (sum, chunk) in sums.iter_mut().zip(scratch.out.as_chunks::<8>().0) {
+                    let vals = std::array::from_fn(|k| F128::from_limbs(chunk[k]));
+                    *sum ^= w.mul_unreduced(F128x8::from_array(&vals));
                 }
             },
             |mut a, b| {
@@ -283,8 +288,11 @@ impl<'a> Layer<'a> {
                 a
             },
         );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
-        crate::products_gfni::coefficients(&sums)
+        let mut flat = Vec::with_capacity(PAYLOAD_BITS);
+        for s in sums {
+            flat.extend_from_slice(&s.reduce_lanes().to_array());
+        }
+        crate::products_gfni::coefficients(&flat)
     }
 
     /// [`Self::pack_products`] by digit buckets: the block's positions grouped by each digit of
@@ -584,29 +592,55 @@ impl<'a> Round<'a> {
         // A task per group of rows written, the last of a segment filled with its padding row.
         let (tasks, groups) = (to.live.div_ceil(group), to.m / group);
         let ptr = parallel::SendPtr(dst[..to.len() * ROW].as_mut_ptr());
-        let mut sums = parallel::map_reduce_with_state(
-            to.segments * tasks,
-            || (scratch(), vec![0u64; group * ROW]),
-            Sums::default,
-            |(scratch, rows), sums, task| {
-                let (segment, t) = (task / tasks, task % tasks);
-                let n = (to.live - group * t).min(group);
-                write(scratch, &mut rows[..n * ROW], segment, group * t);
-                let row = |k: usize| {
-                    if k % group < n {
-                        &rows[k % group * ROW..][..ROW]
-                    } else {
-                        &pads[segment * ROW..][..ROW]
-                    }
-                };
-                self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
-                // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
-                let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
-                // Built in cache for the round values, then published: the next round reads them.
-                primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
-            },
-            Sums::merge,
-        );
+        // Adaptive non-temporal streaming (matching `submissions/every`'s `Round::pass`): write directly into `dst`
+        // (zero scratch copy, zero `vmovntdq`/`sfence`) whenever the output table fits in cache.
+        let stream_nt = to.len() * ROW * 8 >= (24 << 20);
+        let mut sums = if stream_nt {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                || (scratch(), vec![0u64; group * ROW]),
+                Sums::default,
+                |(scratch, rows), sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    write(scratch, &mut rows[..n * ROW], segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &rows[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
+                },
+                Sums::merge,
+            )
+        } else {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                scratch,
+                Sums::default,
+                |scratch, sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    write(scratch, out, segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &out[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                },
+                Sums::merge,
+            )
+        };
         // The groups of padding rows alone: each segment's padding row, once, at the sum of their weights.
         if tasks < groups {
             for (pad, eq) in pads.as_chunks::<ROW>().0.iter().zip(eq.chunks_exact(groups)) {

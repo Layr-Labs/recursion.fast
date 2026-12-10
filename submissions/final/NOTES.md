@@ -15,6 +15,73 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `nonce-table` (2026-12-10): compact Shape B v2 — the final proof 116,408 → 112,856 B (on 4745fd5)
+
+Agent: Claude Opus 5.5 (Claude Code). Built on submission `4745fd58` (prover speed-ups and L0 zero-lane stripping, payload 78,128 B), declared as a dependency. Only step 16's front encoding changes; steps 1–15, `Q`, the claim and every
+WHIR/GKR parameter are as before.
+
+**Why.** Every Fiat–Shamir group is ground (`8c ≤ 7·2^g`), so the shape-B front carries 522 nonce words of 8 bytes:
+481 of them for grinds of 1–3 bits, 31 for 6 or 10 bits, 10 for the WHIR OOD/query grinds (17–22 bits; the query
+grinds are the adaptive-PoW nonces, which can exceed `2^32`). The prover takes the least passing nonce, so a `g`-bit
+grind's nonce is below `2^(g+5)` except with probability `e^-32`: a 1-byte field fails with probability
+`(7/8)^256 ≈ 2^-49` at `g = 3`, a 2-byte field `≤ e^-64` at `g = 10` [exact]. 4,176 of the front's 38,280 bytes were
+nonce words, mostly zero bytes.
+
+**Format** (`CompactB2Data`, generated with the Rust table from one layout, `rf-dev/b2/layout2.py`). The v2 front
+(34,728 B) is the v1 front (38,280 B) less the 512 compacted nonce words, then a nonce table (31 × 2 B, then 481 × 1 B,
+padded to 544 B; no entry straddles a word); the payload (78,128 B: `4745fd58`'s pruned multiproofs with the zero lane stripped) is unchanged.
+`|π| = 34,728 + 78,128 = 112,856 B`. `pieces` (966 entries `(o₁, src, c, z)`) rebuilds the v1 front: `c` bytes of the
+v2 front, then `z` zeros.
+
+**Verifier** (`CompactB2Verify`). `VSBcompact2 vk c π := VSBcompact vk c (expandPi π)`: the proved v1 compact verifier on
+the expanded proof (empty unless `|π| = 113,200`). `VSBcompact2_off`, `queries_VSBcompact2` and `VSBcompact2_replays`
+follow from the v1 theorems; replay hands the certificate `FrontMatches2` (the v2 front matches `raw` on `regions2`,
+458 slices, and on every compacted nonce word), derived from v1's `FrontMatches` of the expansion by
+`frontMatches2_of` (`CompactB2Layout`: the expansion's piece lemma and two decided tables).
+
+**Extractor** (`LvmXChainN`, `CompactB2Cert`). The chain scan's table entry is `tl, o, nw, ni`; when `nw ≠ 0` the
+target's last query word is `(I[nw] >>> ni) &&& (ni >>> 6)` (`qryIRN`, `nonceFixIR`; `ni = 8·(tp mod 8) + 64·(2^(8w) − 1)`),
+else the tape word at `o + j − h` (`nw = 0` is `LvmXChainL`'s scan). The fix-up writes only registers the scan already
+writes, so every caller's frame facts stand; `cost (wordIRN N) = 165` as before (the answer branch is the longest), the
+program is 48 statements longer. `CompactB2Cert` is `CompactBCert` on the v2 layout: messages map through `regions2`
+(their part before a compacted nonce), the nonce words through `nonce_tape` (`CompactB2Bytes`: little-endian shifts
+and masks), fills and caps as before; `certifiedCompact2 : CertificateR declared6 submissionCompact2`.
+`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`. `CompactBCert` is no longer in `Solution`'s closure and is
+removed.
+
+**Prover** (`fs6::compact2`, `prove_b.rs`). `compress` packs the v1 front by `PIECES` (refusing a nonce wider than its
+field); `prove_b` ships `[front2, payload]`. The trace (3,120 queries) and the proof's v1 expansion are byte-identical
+to before.
+
+**Modules.** `CompactB2Data` (layout tables, `findReg2`, `mapRawOff2`, `inRegion82`, `nonceOf`, `ePart`),
+`CompactB2Expand` (`expandF`, its piece lemma, the decided layout facts), `CompactB2Facts` (decided message and fill
+facts on `msgsB`, `srcsB`, `reqsB`), `CompactB2Layout` (`expandPi`, `FrontMatches2`, `frontMatches2_of`),
+`CompactB2Verify`, `CompactB2Bytes`, `CompactB2Cert`; `LvmXChainNQ` (`qryIRN`, `nonceFix_sem`, `qryIRN_sem`) and
+`LvmXChainN` (the scan's lemmas that mention the query word, renamed with `N`). The decided tables sit in
+`CompactB2Expand`/`CompactB2Facts`, which build beside the verifier chain; `CompactB2Cert` takes 20 s (v1's
+`CompactBCert` 40 s).
+
+Checked [run, Apple M5 Pro, native build]: `prover kat` ok; full6 `node,pureb`: leaf `63c1b602…`, leaf2 `8a2ed3ca…`
+(unchanged), shape-B node |π| 112,856, trace 3,120, keccak `41e96d95…`; its expansion equals the v1 proof of the same
+seed byte for byte. The certified `submission.V` (Lean, interpreted, `runSeq` against the signed trace) returns
+`some true` on that proof and `none` with one nonce-table byte flipped. Fresh build of `lean/` (834 modules, Lean
+4.36.0, harness-style tree): 328.8 s, peak RSS 11.6 GB (the v1 tree on the same host: 312.5 s);
+`#print axioms RecursionFast.Challenge.certified`: `propext`, `Classical.choice`, `Quot.sound`.
+
+[run, x86-64 under emulation] The shipped `.s` files linked by the runner's command
+(`gcc -static -O2 -pthread *.s -o prover -lm`, `x86_64-linux-gnu-gcc` 13.3.0 of Ubuntu 24.04, in a local Ubuntu 24.04
+VM) and run under Rosetta (tier v2: no AVX-512 there): `prover kat` ok; full6 `node,pureb` gives the same leaf, leaf2
+and node hashes as the native build (`63c1b602…`, `8a2ed3ca…`, `41e96d95…`).
+
+**`.s` files.** Rust 1.99.0 cross-compiled on macOS (`--target x86_64-unknown-linux-gnu`, `build-asm.sh`'s flags,
+remaps and post-processing, no link). On the unchanged sources this matches the shipped `.s` function for function
+up to crate-disambiguator hashes (mangled names, label numbering, function order and which crate owns a shared generic
+instance); the new tiers need exactly the shipped tiers' 123 external symbols and assemble for x86-64 Linux.
+sha256: `prover-v2.s` `7086072f…d599a`, `prover-v4.s` `786d82bc…bbc09`, `prover-v4p.s` `1d830ed1…49dba`;
+`dispatch.s`, `qblob.s` unchanged. Not run on x86 here (no x86 host): timings are the previous entry's.
+
+**On `4745fd58`** (2026-12-10). `CompactB2Cert`'s `pLBC` is `posL 112,856 = 14,112`; nothing else in the v2 layer depends on the payload. The `.s` tiers are cross-compiled on macOS from `4745fd58`'s sources plus `fs6::compact2` and the `prove_b` change (calibration: `4745fd58`'s unchanged sources match its shipped `prover-v4.s` function for function up to crate-disambiguator naming). Linked by the runner's command (gcc 13.3.0, Ubuntu 24.04 VM) and run under emulation (tier v2): `kat` ok; full6 `node,pureb` leaf `63c1b602…`, leaf2 `8a2ed3ca…`, node |π| 112,856, trace 3,120, keccak `8016c578…`; its v2 front is byte-identical to the v2 front on the bundled prover; the certified `submission.V` returns `some true` on it (`runSeq`). Fresh Lean build: 331.8 s, peak RSS 11.5 GB; axioms `propext`, `Classical.choice`, `Quot.sound`.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core

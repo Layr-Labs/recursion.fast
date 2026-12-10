@@ -1,12 +1,17 @@
 -- Compact Shape-B extractor (`frontIRBC`, `fillIRBC`, `descBcC`, `extXU3C`, `EXU3C`) and
--- full end-to-end `CertificateR declared6 submissionCompact` for `VSBcompact`.
-import CompactBVerify
+-- full end-to-end `CertificateR declared6 submissionCompact2` for `VSBcompact2`.
+import CompactB2Verify
+import CompactB2Bytes
+import CompactB2Facts
+import LvmXChainN
 import Lvm6CertB
 import Lvm6VBFin
 
 set_option autoImplicit false
 
-namespace Lvm6.CompactB
+namespace Lvm6.CompactB2
+
+open Lvm6.CompactB (VSBcompact payloadBytes)
 
 open RecursionFast Lvm Lvm.T Lvm.FS Lvm.X Lvm.Nb Lvm6.FD Lvm6.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
@@ -20,38 +25,34 @@ open Lvm6.Cert (VScU3 scheme3 schemeBU ΦU K0 K1 K3 εFS_K3 V3_off V3_v2 V3_on E
 open Lvm6.VB (P₂ ok₂ SIB followsP₂ qlenAll_P₂ hdrB_of_ok ok_schemeBU hngOf K0_εB_eq)
 open scoped NNReal ENNReal
 
-/-! ## Offset mapping from raw `P17B` (`pzB`) to compact front (`frontBytes`) -/
+/-! ## Offset mapping from raw `P17B` (`pzB`) to the v2 front (`front2Bytes`) -/
 
-/-- Map a raw `P17B` byte offset in one of the 5 non-opening regions to its compact offset in `front`. -/
-def mapRawOff (off : Nat) : Nat :=
-  match regions.find? fun (start, stop, _) => decide (start ≤ off ∧ off < stop) with
-  | some (start, _, dest) => dest + (off - start)
-  | none => off
+/-- The tape word of the log count on a `pzBC2`-byte proof. -/
+def pLBC : Nat := 14112
 
-/-- True when `[off, off + size)` lies inside a single non-opening region, with `off` and `size` 8-byte aligned. -/
-def inRegion8 (off size : Nat) : Bool :=
-  regions.any fun (start, stop, _) =>
-    decide (start ≤ off ∧ off + size ≤ stop ∧ off % 8 = 0 ∧ size % 8 = 0)
+theorem pLBC_eq : pLBC = posL pzBC2 := rfl
 
-/-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 14,599`). -/
-def pLBC : Nat := 14599
-
-theorem pLBC_eq : pLBC = posL pzBC := rfl
-
-/-- Compact cap tape words `5 + mapRawOff (8 * (capWB i - 5)) / 8`. -/
+/-- Compact cap tape words `5 + mapRawOff2 (8 * (capWB i - 5)) / 8`. -/
 def capWBC : Nat → Nat
   | 0 => 194
-  | 1 => 4471
-  | 2 => 4527
-  | _ => 4579
+  | 1 => 3977
+  | 2 => 4029
+  | _ => 4077
 
-/-- Compact chain table entry: maps every message offset through `mapRawOff`. -/
+/-- The nonce table words of a chain entry: the tape word holding the nonce, and `8·(tp mod 8) + 64·(2^(8w) − 1)`. -/
+def nonceWords : Option (Nat × Nat) → List Word
+  | some (tp, w) => [toWord (5 + tp / 8), toWord (8 * (tp % 8) + 64 * (2 ^ (8 * w) - 1))]
+  | none => [0, 0]
+
+/-- Compact chain table entry: maps every message offset through `mapRawOff2`; a message ending in a compacted
+nonce takes it from the nonce table. -/
 def tabEntBC (p : Nat) : List Word :=
-  if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msgB p).2), toWord (5 + mapRawOff (msgB p).1 / 8), 0, 0]
+  if p = 0 then [toWord 7, 0, 0, 0]
+  else [toWord (32 + (msgB p).2), toWord (5 + mapRawOff2 (msgB p).1 / 8)] ++ nonceWords (msgNonce (msgB p))
 
 def tabBC : List Word := (List.range (nChB + 1)).flatMap tabEntBC
 
-def chainBC : XIR := chainIR pLBC nChB tabBC sd6
+def chainBC : XIR := chainIRN pLBC nChB tabBC sd6
 
 def readsIRBC : XIR :=
   .seq (XB.readGB 0 bXB pLBC (capWBC 0) (wBB 0))
@@ -61,10 +62,10 @@ def readsIRBC : XIR :=
 
 def frontIRBC : XIR := .seq (idxIR4 bXB pLBC) (.seq chainBC readsIRBC)
 
-/-- Map a `fillTabB` copy entry: memory copies (`true`) stay unchanged; proof-tape copies (`false`) remap through `mapRawOff`. -/
+/-- Map a `fillTabB` copy entry: memory copies (`true`) stay unchanged; proof-tape copies (`false`) remap through `mapRawOff2`. -/
 def mapFillEnt (e : Bool × Nat × Nat) : Bool × Nat × Nat :=
   if e.1 then e
-  else (false, 5 + mapRawOff (8 * (e.2.1 - 5)) / 8, e.2.2)
+  else (false, 5 + mapRawOff2 (8 * (e.2.1 - 5)) / 8, e.2.2)
 
 def fillTabBC : List (Bool × Nat × Nat) := fillTabB.map mapFillEnt
 
@@ -74,31 +75,9 @@ def descBcC : XIR := .seq fillIRBC (descB FDep)
 
 /-! ## Decided static facts of the compact front & fill -/
 
-theorem msgsB_inRegion : msgsB.all (fun m => inRegion8 m.1 m.2) = true := by
-  unfold msgsB inRegion8
-  decide +kernel
-
-theorem srcsB_inRegion :
-    XB.srcsB.all (fun s => match s with | .rd off w => inRegion8 off w | _ => true) = true := by
-  decide +kernel
-
-theorem fillReqs_inRegion :
-    reqsB.all (fun r =>
-      match XB.srcsB.getD r.1 default with
-      | .rd off w => inRegion8 off w
-      | _ => true) = true := by
-  rw [List.all_eq_true]
-  intro r _
-  rw [List.getD_eq_getElem?_getD]
-  cases h : XB.srcsB[r.1]? with
-  | none => rfl
-  | some s =>
-    have hmem := List.mem_of_getElem? h
-    exact List.all_eq_true.mp srcsB_inRegion s hmem
-
-theorem mapRawOff_le (off : Nat) : mapRawOff off ≤ max off frontBytes := by
-  unfold mapRawOff
-  cases hf : regions.find? (fun (s, e, _) => decide (s ≤ off ∧ off < e)) with
+theorem mapRawOff_le (off : Nat) : mapRawOff2 off ≤ max off front2Bytes := by
+  unfold mapRawOff2
+  cases hf : findReg2 off with
   | none => exact le_max_left _ _
   | some reg =>
     obtain ⟨s, e, d⟩ := reg
@@ -106,9 +85,8 @@ theorem mapRawOff_le (off : Nat) : mapRawOff off ≤ max off frontBytes := by
     have hm := List.mem_of_find?_eq_some hf
     have hp := List.find?_some hf
     simp only [decide_eq_true_eq] at hp
-    have hd : d + (e - s) ≤ frontBytes := by
-      simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with hE | hE | hE | hE | hE <;> cases hE <;> decide
+    have hd := List.all_eq_true.mp regions2_bounds' _ hm
+    simp only [decide_eq_true_eq] at hd
     exact le_trans (by omega) (le_max_right _ _)
 
 theorem fillTabBC_facts :
@@ -125,9 +103,9 @@ theorem fillTabBC_facts :
     · simp only [Bool.false_eq_true, ↓reduceIte, cpOK, Bool.not_false, Bool.true_or, Bool.and_true,
         Bool.and_eq_true, decide_eq_true_eq] at hok ⊢
       have hm := mapRawOff_le (8 * (src - 5))
-      have hsrc : 5 + mapRawOff (8 * (src - 5)) / 8 < 2 ^ 64 := by
-        have hdiv : mapRawOff (8 * (src - 5)) / 8 ≤ max (src - 5) (frontBytes / 8) := by
-          rcases le_total (8 * (src - 5)) frontBytes with hle | hle
+      have hsrc : 5 + mapRawOff2 (8 * (src - 5)) / 8 < 2 ^ 64 := by
+        have hdiv : mapRawOff2 (8 * (src - 5)) / 8 ≤ max (src - 5) (front2Bytes / 8) := by
+          rcases le_total (8 * (src - 5)) front2Bytes with hle | hle
           · rw [max_eq_right hle] at hm
             exact le_trans (Nat.div_le_div_right (c := 8) hm) (le_max_right _ _)
           · rw [max_eq_left hle] at hm
@@ -135,7 +113,7 @@ theorem fillTabBC_facts :
             have hle' := Nat.div_le_div_right (c := 8) hm
             rw [h8] at hle'
             exact le_trans hle' (le_max_left _ _)
-        unfold frontBytes at hdiv
+        unfold front2Bytes at hdiv
         have hlt : src < 2 ^ 64 := hok.2
         omega
       exact ⟨hok.1, hsrc⟩
@@ -147,7 +125,16 @@ theorem fillTabBC_facts :
     cases b <;> rfl
   · rw [fillTabBC, List.length_map]; exact fill_okB.2.2.2.2.2.2
 
-theorem tabEntBC_length (p : Nat) : (tabEntBC p).length = 4 := by unfold tabEntBC; split <;> rfl
+theorem nonceWords_length (x : Option (Nat × Nat)) : (nonceWords x).length = 2 := by
+  cases x with
+  | none => rfl
+  | some y => rfl
+
+theorem tabEntBC_length (p : Nat) : (tabEntBC p).length = 4 := by
+  unfold tabEntBC
+  split
+  · rfl
+  · rw [List.length_append, nonceWords_length]; rfl
 
 theorem tabBC_length : tabBC.length = 4 * (nChB + 1) := by
   have h : ∀ n : Nat, ((List.range n).flatMap tabEntBC).length = 4 * n := fun n => by
@@ -163,90 +150,76 @@ theorem tabBC_getD {p k : Nat} (hp : p ≤ nChB) (hk : k < 4) :
 
 /-! ## Compact front-to-raw extraction bridge -/
 
-/-- Clean region-mapping spec for any positive-size slice `[off, off + size)` in a single non-opening region. -/
-theorem mapRawOff_spec_pos {off size : Nat} (h : inRegion8 off size = true) (hpos : 0 < size) :
-    ∃ r ∈ regions, r.1 ≤ off ∧ off + size ≤ r.2.1 ∧ off % 8 = 0 ∧ size % 8 = 0 ∧
-      mapRawOff off = r.2.2 + (off - r.1) ∧ mapRawOff off % 8 = 0 ∧
-      mapRawOff off + size ≤ frontBytes := by
-  unfold inRegion8 at h
-  obtain ⟨r, hmem, hp⟩ := List.any_eq_true.mp h
-  obtain ⟨start, stop, dest⟩ := r
-  simp only [decide_eq_true_eq] at hp
-  obtain ⟨h1, h2, h3, h4⟩ := hp
-  have hlt : off < stop := by omega
-  have hdisj : ∀ r' ∈ regions, r'.1 ≤ off → off < r'.2.1 → r' = (start, stop, dest) := by
-    intro ⟨s', e', d'⟩ hr' a b
-    dsimp only at a b
-    simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmem hr'
-    rcases hmem with hE | hE | hE | hE | hE <;> cases hE <;>
-    rcases hr' with hF | hF | hF | hF | hF <;> cases hF <;> first | rfl | omega
-  have hdest : dest % 8 = 0 ∧ start % 8 = 0 ∧ dest + (stop - start) ≤ frontBytes := by
-    simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with hE | hE | hE | hE | hE <;> cases hE <;> decide
-  have hfind : regions.find? (fun (s, e, _) => decide (s ≤ off ∧ off < e)) = some (start, stop, dest) := by
-    cases hf : regions.find? (fun (s, e, _) => decide (s ≤ off ∧ off < e)) with
-    | none =>
-      have hnone := List.find?_eq_none.mp hf (start, stop, dest) hmem
-      simp [h1, hlt] at hnone
-    | some r' =>
-      have hm' := List.mem_of_find?_eq_some hf
-      have hp' := List.find?_some hf
-      simp only [decide_eq_true_eq] at hp'
-      rw [hdisj r' hm' hp'.1 hp'.2]
-  have hmap : mapRawOff off = dest + (off - start) := by unfold mapRawOff; rw [hfind]
-  refine ⟨(start, stop, dest), hmem, h1, h2, h3, h4, hmap, ?_, ?_⟩
-  · rw [hmap]; omega
-  · rw [hmap]; unfold frontBytes at *; omega
+/-- Every `regions2` entry ends inside the raw proof and its image inside the v2 front. -/
+theorem regions2_bounds : ∀ r ∈ regions2, r.2.1 ≤ XB.pzB ∧ r.2.2 + (r.2.1 - r.1) ≤ front2Bytes := by
+  intro r hr
+  have := List.all_eq_true.mp regions2_bounds' r hr
+  simp only [decide_eq_true_eq] at this
+  exact ⟨le_trans this.1 (by decide), this.2⟩
 
-theorem extract_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
-    (hM : FrontMatches (π.extract 0 frontBytes) raw) {off size : Nat}
-    (hreg : inRegion8 off size = true) (hpos : 0 < size) :
-    π.extract (mapRawOff off) (mapRawOff off + size) = raw.extract off (off + size) := by
+/-- Region-mapping spec: the `regions2` entry of `off` contains the slice, aligned, inside the v2 front. -/
+theorem mapRawOff_spec_pos {off size : Nat} (h : inRegion82 off size = true) (_hpos : 0 < size) :
+    ∃ r ∈ regions2, r.1 ≤ off ∧ off + size ≤ r.2.1 ∧ off % 8 = 0 ∧ size % 8 = 0 ∧
+      mapRawOff2 off = r.2.2 + (off - r.1) ∧ mapRawOff2 off % 8 = 0 ∧
+      mapRawOff2 off + size ≤ front2Bytes := by
+  unfold inRegion82 at h
+  cases hf : findReg2 off with
+  | none => rw [hf] at h; simp at h
+  | some r =>
+    rw [hf] at h
+    obtain ⟨start, stop, dest⟩ := r
+    simp only [decide_eq_true_eq] at h
+    obtain ⟨h2, h3, h4, h5, h6, h7, -⟩ := h
+    have hm := List.mem_of_find?_eq_some hf
+    have hp := List.find?_some hf
+    simp only [decide_eq_true_eq] at hp
+    have hmap : mapRawOff2 off = dest + (off - start) := by unfold mapRawOff2; rw [hf]
+    exact ⟨(start, stop, dest), hm, hp.1, h2, h3, h4, hmap, by rw [hmap]; omega, by rw [hmap]; omega⟩
+
+theorem extract_eq_of_front {π raw : Proof} (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) {off size : Nat}
+    (hreg : inRegion82 off size = true) (hpos : 0 < size) :
+    π.extract (mapRawOff2 off) (mapRawOff2 off + size) = raw.extract off (off + size) := by
   obtain ⟨⟨start, stop, dest⟩, hmem, h1, h2, -, -, hmap, -, hfb⟩ := mapRawOff_spec_pos hreg hpos
   dsimp only at h1 h2 hmap
-  have hstop : stop ≤ XB.pzB := by
-    simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with hE | hE | hE | hE | hE <;> cases hE <;> decide
-  have hdest : dest + (stop - start) ≤ frontBytes := by
-    simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with hE | hE | hE | hE | hE <;> cases hE <;> decide
-  have heq := hM.2.2 (start, stop, dest) hmem
+  obtain ⟨hstop, hdest⟩ := regions2_bounds _ hmem
+  dsimp only at hstop hdest
+  have heq := hM.2.2.1 (start, stop, dest) hmem
   have hex1 : (raw.extract start stop).extract (off - start) (off - start + size) = raw.extract off (off + size) := by
-    have := ByteArray.extract_extract raw start (off - start) stop size (by omega) (by rw [hM.2.1]; exact hstop)
+    have := Lvm6.CompactB.ByteArray.extract_extract raw start (off - start) stop size (by omega) (by rw [hM.2.1]; exact hstop)
     simpa [Nat.add_sub_of_le h1] using this
-  have hex2 : ((π.extract 0 frontBytes).extract dest (dest + (stop - start))).extract (off - start) (off - start + size) =
+  have hex2 : ((π.extract 0 front2Bytes).extract dest (dest + (stop - start))).extract (off - start) (off - start + size) =
       π.extract (dest + (off - start)) (dest + (off - start) + size) := by
-    have ha := ByteArray.extract_extract (π.extract 0 frontBytes) dest (off - start) (dest + (stop - start)) size
+    have ha := Lvm6.CompactB.ByteArray.extract_extract (π.extract 0 front2Bytes) dest (off - start) (dest + (stop - start)) size
       (by omega) (by rw [hM.1]; exact hdest)
-    have hfb' : dest + (off - start) + size ≤ frontBytes := by rw [← hmap]; exact hfb
-    have hb := ByteArray.extract_extract π 0 (dest + (off - start)) frontBytes size
+    have hfb' : dest + (off - start) + size ≤ front2Bytes := by rw [← hmap]; exact hfb
+    have hb := Lvm6.CompactB.ByteArray.extract_extract π 0 (dest + (off - start)) front2Bytes size
       (by omega) (by rw [hπ]; decide)
     simp only [Nat.zero_add] at hb
     rw [ha, hb]
   rw [hmap, ← hex2, ← heq, hex1]
 
 theorem tape_word_eq_of_front {c : Digest} {π raw : Proof} {L : Log}
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
-    {off size : Nat} (hreg : inRegion8 off size = true) (hpos : 0 < size)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
+    {off size : Nat} (hreg : inRegion82 off size = true) (hpos : 0 < size)
     {k : Nat} (hk : 8 * k < size) :
-    (extractorInput c π L).toArray.getD (5 + mapRawOff off / 8 + k) 0 =
+    (extractorInput c π L).toArray.getD (5 + mapRawOff2 off / 8 + k) 0 =
       (extractorInput c raw L).toArray.getD (5 + off / 8 + k) 0 := by
   obtain ⟨⟨start, stop, dest⟩, hmem, h1, h2, ho8, hs8, hmap, hm8, hfb⟩ := mapRawOff_spec_pos hreg hpos
   dsimp only at h1 h2 hmap
-  have hstop : stop ≤ XB.pzB := by
-    simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with hE | hE | hE | hE | hE <;> cases hE <;> decide
+  obtain ⟨hstop, -⟩ := regions2_bounds _ hmem
+  dsimp only at hstop
   have hex := extract_eq_of_front hπ hM hreg hpos
   have hszR : raw.size = pzB := hM.2.1
-  have ha1 : mapRawOff off = 8 * (mapRawOff off / 8) := by omega
+  have ha1 : mapRawOff2 off = 8 * (mapRawOff2 off / 8) := by omega
   have ha2 : off = 8 * (off / 8) := by omega
   have hn : size = 8 * (size / 8) := by omega
-  have hπ1 : (extractorInput c π L).toArray.getD (5 + mapRawOff off / 8 + k) 0 =
-      (packBytes (π.extract (mapRawOff off) (mapRawOff off + size)).data.toList).getD k 0 := by
-    rw [getD_toArray, show 5 + mapRawOff off / 8 + k = 5 + (mapRawOff off / 8 + k) by omega,
-        tape_getD_proof c π L (by rw [hπ]; unfold pzBC frontBytes payloadBytes at *; omega), ← List.getD_eq_getElem _ 0]
-    have he := extract_words π (a := mapRawOff off / 8) (n := size / 8) (j := k)
-      (by rw [hπ]; unfold pzBC frontBytes payloadBytes at *; omega) (by omega)
+  have hπ1 : (extractorInput c π L).toArray.getD (5 + mapRawOff2 off / 8 + k) 0 =
+      (packBytes (π.extract (mapRawOff2 off) (mapRawOff2 off + size)).data.toList).getD k 0 := by
+    rw [getD_toArray, show 5 + mapRawOff2 off / 8 + k = 5 + (mapRawOff2 off / 8 + k) by omega,
+        tape_getD_proof c π L (by rw [hπ]; unfold pzBC2 front2Bytes payloadBytes at *; omega), ← List.getD_eq_getElem _ 0]
+    have he := extract_words π (a := mapRawOff2 off / 8) (n := size / 8) (j := k)
+      (by rw [hπ]; unfold pzBC2 front2Bytes payloadBytes at *; omega) (by omega)
     rw [← ha1, ← hn] at he
     exact he.symm
   have hr1 : (extractorInput c raw L).toArray.getD (5 + off / 8 + k) 0 =
@@ -261,65 +234,170 @@ theorem tape_word_eq_of_front {c : Digest} {π raw : Proof} {L : Log}
 
 /-! ## Compact front & fill semantics -/
 
+/-- `nonceOf` names a `nonces2` entry. -/
+theorem nonceOf_mem {o tp w : Nat} (h : nonceOf o = some (tp, w)) : (o, tp, w) ∈ nonces2 := by
+  unfold nonceOf at h
+  obtain ⟨n, hn, he⟩ := Option.map_eq_some_iff.mp h
+  have hm := List.mem_of_find?_eq_some hn
+  have hp := List.find?_some hn
+  simp only [beq_iff_eq] at hp
+  obtain ⟨r, tp', w'⟩ := n
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  dsimp only at hp
+  rw [← hp]; exact hm
+
+theorem nonces2_bound {r tp w : Nat} (hn : (r, tp, w) ∈ nonces2) :
+    tp % 8 + w ≤ 8 ∧ w ≤ 2 ∧ tp + w ≤ 34728 := by
+  have hf := List.all_eq_true.mp nonces2_facts _ hn
+  simp only [decide_eq_true_eq] at hf
+  exact hf
+
+/-- **The nonce word on the tapes**: the chain's nonce word of a compacted nonce is `raw`'s word there. -/
+theorem nonce_tape {c : Digest} {π raw : Proof} {L : Log} (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) {r tp w : Nat} (hn : (r, tp, w) ∈ nonces2) :
+    nonceWN (extractorInput c π L).toArray (toWord (5 + tp / 8))
+        (toWord (8 * (tp % 8) + 64 * (2 ^ (8 * w) - 1))) =
+      toWord (ofLE ((raw.data.toList.drop r).take 8)) := by
+  have hf := List.all_eq_true.mp nonces2_facts _ hn
+  simp only [decide_eq_true_eq] at hf
+  obtain ⟨hf1, hf2, hf3⟩ := hf
+  have hfr : tp + w ≤ front2Bytes := hf3
+  have hpl : π.data.toList.length = pzBC2 := by rw [Array.length_toList]; exact hπ
+  rw [hM.2.2.2 (r, tp, w) hn, ofLE_append_zeros]
+  dsimp only
+  rw [extract_toList, Nat.sub_zero, List.drop_zero, List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
+  -- the chain side
+  unfold nonceWN
+  have h8 : 8 * (tp / 8) < π.data.toList.length := by
+    rw [hpl]; simp only [pzBC2, front2Bytes, payloadBytes] at hfr ⊢; omega
+  have hw : (toWord (5 + tp / 8)).toNat = 5 + tp / 8 := toNat_toWord (by
+    simp only [front2Bytes] at hfr; omega)
+  rw [hw, getD_toArray, tape_getD_proof c π L (by rw [hπ]; simp only [pzBC2, front2Bytes, payloadBytes] at hfr ⊢; omega),
+    ← List.getD_eq_getElem _ 0, packBytes_getDX, if_pos h8]
+  have hlen8 : ((π.data.toList.drop (8 * (tp / 8))).take 8).length = 8 := by
+    simp only [List.length_take, List.length_drop, hpl, pzBC2, front2Bytes, payloadBytes]
+    simp only [front2Bytes] at hfr; omega
+  have hx : ofLE ((π.data.toList.drop (8 * (tp / 8))).take 8) < 2 ^ 64 := by
+    have := ofLE_lt ((π.data.toList.drop (8 * (tp / 8))).take 8)
+    rw [hlen8] at this; simpa using this
+  rw [nonce_word _ _ _ hx (Nat.mod_lt _ (by norm_num)) hf2, ← ofLE_sub _ _ _ (by rw [hlen8]; omega),
+    list_drop_take_sub _ _ _ _ _ (by omega), show 8 * (tp / 8) + tp % 8 = tp by omega]
+
+/-- A message word read from the v2 tape: inside the message's `regions2` part. -/
+theorem tape_msg_word {c : Digest} {π raw : Proof} {L : Log} (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) {m : Nat × Nat} {sz k : Nat}
+    (hreg : inRegion82 m.1 sz = true) (hk : 8 * k < sz) (hsz : sz ≤ m.2) (ho : m.1 % 8 = 0)
+    (hm2 : m.2 % 8 = 0) (hol : m.1 + m.2 ≤ XB.pzB) :
+    (extractorInput c π L).toArray.getD ((toWord (5 + mapRawOff2 m.1 / 8)).toNat + k) 0 =
+      (packBytes (raw.extract m.1 (m.1 + m.2)).data.toList).getD k 0 := by
+  have hpos : 0 < sz := by omega
+  obtain ⟨_, _, _, _, _, _, _, hm8, hfb⟩ := mapRawOff_spec_pos hreg hpos
+  rw [toNat_toWord (by unfold front2Bytes at hfb; omega)]
+  rw [tape_word_eq_of_front hπ hM hreg hpos (k := k) hk]
+  obtain ⟨a, ha⟩ : ∃ a, m.1 = 8 * a := ⟨m.1 / 8, by omega⟩
+  obtain ⟨n, hn⟩ : ∃ n, m.2 = 8 * n := ⟨m.2 / 8, by omega⟩
+  rw [getD_toArray, ha, hn]
+  rw [ha, hn] at hol
+  rw [show 5 + 8 * a / 8 + k = 5 + (a + k) by omega,
+      tape_getD_proof c raw L (by rw [hM.2.1]; omega),
+      ← List.getD_eq_getElem _ 0,
+      extract_words raw (by rw [hM.2.1]; omega) (by omega)]
+
 theorem tabWBC (c : Digest) (π raw : Proof) (L : Log)
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw) :
-    TabW (extractorInput c π L).toArray (XB.fsQB raw) nChB tabBC := by
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) :
+    TabWN (extractorInput c π L).toArray (XB.fsQB raw) nChB tabBC := by
   have hok := chainOKB
   refine ⟨tabBC_length, fun p hp0 hpN => ⟨?_, fun hpN' d => ?_⟩⟩
   · rw [tabBC_getD hpN (by norm_num), tabEntBC, if_neg (by omega)]
-    show (toWord (5 + mapRawOff (msgB p).1 / 8)).toNat < 2 ^ 62
-    have hm : mapRawOff (msgB p).1 ≤ pzB := by
-      unfold mapRawOff
-      cases hf : regions.find? (fun (s, e, _) => decide (s ≤ (msgB p).1 ∧ (msgB p).1 < e)) with
-      | none =>
-        dsimp only
-        by_cases hp : p < nChB
-        · have := (XB.msgB_ok hok hp0 hp).2.2.1; omega
-        · have hp' : p - 1 = msgsB.length := by simp only [nChB] at hp hpN; omega
-          rw [msgB, List.getD_eq_default _ _ (by omega)]; exact Nat.zero_le _
-      | some reg =>
-        obtain ⟨s, e, dest⟩ := reg
-        dsimp only
-        have hm' := List.mem_of_find?_eq_some hf
-        have hp' := List.find?_some hf
-        simp only [decide_eq_true_eq] at hp'
-        simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hm'
-        rcases hm' with hE | hE | hE | hE | hE <;> cases hE <;> unfold pzB <;> omega
-    rw [toNat_toWord (by unfold pzB at hm; omega)]; unfold pzB at hm; omega
+    show (toWord (5 + mapRawOff2 (msgB p).1 / 8)).toNat < 2 ^ 62
+    have hoff : (msgB p).1 ≤ pzB := by
+      by_cases hp : p < nChB
+      · have := (XB.msgB_ok hok hp0 hp).2.2.1; omega
+      · have hp' : p - 1 = msgsB.length := by simp only [nChB] at hp hpN; omega
+        rw [msgB, List.getD_eq_default _ _ (by omega)]; exact Nat.zero_le _
+    have hm := mapRawOff_le (msgB p).1
+    have hm' : mapRawOff2 (msgB p).1 ≤ pzB := le_trans hm (max_le hoff (by decide))
+    rw [toNat_toWord (by unfold pzB at hm'; omega)]; unfold pzB at hm'; omega
   · obtain ⟨ho, hl, hol, hq⟩ := XB.msgB_ok hok hp0 hpN'
-    have hreg : inRegion8 (msgB p).1 (msgB p).2 = true := by
+    have hmsg : (ePart (msgB p) == 0 || inRegion82 (msgB p).1 (ePart (msgB p))) = true := by
       have hl' : p - 1 < msgsB.length := by simp only [nChB] at hpN'; omega
       have ha := List.all_eq_true.mp msgsB_inRegion _ (List.getElem_mem hl')
       rw [msgB, List.getD_eq_getElem _ _ hl']
       exact ha
     have e0 := tabBC_getD hpN (k := 0) (by norm_num)
     have e1 := tabBC_getD hpN (k := 1) (by norm_num)
+    have e2 := tabBC_getD hpN (k := 2) (by norm_num)
+    have e3 := tabBC_getD hpN (k := 3) (by norm_num)
     rw [Nat.add_zero] at e0
-    rw [e0, e1, tabEntBC, if_neg (by omega)]
+    rw [e0, e1, e2, e3, tabEntBC, if_neg (by omega)]
     have hz : (XB.fsQB raw p d).size = 32 + (msgB p).2 := by
       rw [XB.fsQB, if_neg (by omega), ByteArray.size_append, extract_size raw (by rw [hM.2.1]; omega), digestBytes_size]
     refine ⟨by rw [hz]; rfl, by rw [hz]; omega, fun j hj => ?_⟩
     rw [hz] at hj
     rw [XB.fsQB_data p hp0, packBytes_appendK _ _ (k := 4) (by simp)]
-    show _ = if j < 4 then _ else (extractorInput c π L).toArray.getD
-      ((toWord (5 + mapRawOff (msgB p).1 / 8)).toNat + (j - 4)) 0
-    split_ifs with h4
+    split_ifs with h4 hN
     · rfl
-    · have hpos : 0 < (msgB p).2 := by omega
-      obtain ⟨_, _, _, _, _, _, _, hm8, hfb⟩ := mapRawOff_spec_pos hreg hpos
-      rw [toNat_toWord (by unfold frontBytes at hfb; omega)]
-      rw [tape_word_eq_of_front hπ hM hreg hpos (k := j - 4) (by omega)]
-      obtain ⟨a, ha⟩ : ∃ a, (msgB p).1 = 8 * a := ⟨(msgB p).1 / 8, by omega⟩
-      obtain ⟨n, hn⟩ : ∃ n, (msgB p).2 = 8 * n := ⟨(msgB p).2 / 8, by omega⟩
-      rw [getD_toArray, ha, hn]
-      rw [hn] at hj
-      rw [show 5 + 8 * a / 8 + (j - 4) = 5 + (a + (j - 4)) by omega,
-          tape_getD_proof c raw L (by rw [hM.2.1]; rw [ha, hn] at hol; omega),
-          ← List.getD_eq_getElem _ 0,
-          extract_words raw (by rw [hM.2.1]; rw [ha, hn] at hol; omega) (by omega)]
+    · -- the compacted nonce, the message's last word
+      cases hmn : msgNonce (msgB p) with
+      | none =>
+        exfalso
+        try rw [hmn] at hN
+        simp [nonceWords, isNonceN] at hN
+      | some tw =>
+        obtain ⟨tp, w⟩ := tw
+        try rw [hmn] at hN
+        rw [hz] at hN
+        simp only [nonceWords, List.cons_append, List.nil_append, List.getD_cons_succ, List.getD_cons_zero] at hN ⊢
+        have h8 : 8 ≤ (msgB p).2 := by
+          unfold msgNonce at hmn; split at hmn
+          · assumption
+          · exact absurd hmn (by simp)
+        have hno : nonceOf ((msgB p).1 + (msgB p).2 - 8) = some (tp, w) := by
+          unfold msgNonce at hmn; rw [if_pos h8] at hmn; exact hmn
+        have hlast : j - 4 = (msgB p).2 / 8 - 1 := by
+          unfold isNonceN at hN; omega
+        have hrs : raw.data.size = XB.pzB := hM.2.1
+        rw [nonce_tape hπ hM (nonceOf_mem hno), packBytes_getDX, if_pos (by
+          rw [extract_toList, List.length_take, List.length_drop, Array.length_toList, hrs]; omega)]
+        rw [extract_toList, list_drop_take_sub _ _ _ _ _ (by omega),
+          show (msgB p).1 + 8 * (j - 4) = (msgB p).1 + (msgB p).2 - 8 by omega]
+    · -- a word of the message's `regions2` part
+      have hk : 8 * (j - 4) < ePart (msgB p) := by
+        unfold ePart
+        split
+        · rename_i hs
+          cases hmn : msgNonce (msgB p) with
+          | none => rw [hmn] at hs; exact absurd hs (by simp)
+          | some tw =>
+            obtain ⟨tp, w⟩ := tw
+            try rw [hmn] at hN
+            rw [hz] at hN
+            simp only [nonceWords, List.cons_append, List.nil_append, List.getD_cons_succ,
+              List.getD_cons_zero, isNonceN, not_and, not_lt] at hN
+            have h8 : 8 ≤ (msgB p).2 := by
+              unfold msgNonce at hmn; split at hmn
+              · assumption
+              · exact absurd hmn (by simp)
+            by_cases hj' : j + 1 = (32 + (msgB p).2 + 7) / 8
+            · exfalso
+              have := hN hj'
+              have hb := (nonces2_bound (nonceOf_mem (by
+                  unfold msgNonce at hmn; rw [if_pos h8] at hmn; exact hmn))).2.2
+              rw [toNat_toWord (by omega)] at this
+              omega
+            · omega
+        · omega
+      have hreg : inRegion82 (msgB p).1 (ePart (msgB p)) = true := by
+        simp only [Bool.or_eq_true, beq_iff_eq] at hmsg
+        rcases hmsg with h | h
+        · omega
+        · exact h
+      have hsz : ePart (msgB p) ≤ (msgB p).2 := by unfold ePart; split <;> omega
+      exact (tape_msg_word hπ hM hreg hk hsz ho hl hol).symm
 
 theorem chainBC_sem (c : Digest) (π raw : Proof) (L : Log)
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
     (hS : ¬ StateHit L) (s : St) (hInv : Inv s.M) (hsz : chEnd ≤ s.M.size) :
     (∀ p < nChB, ∀ a, fmAns (XB.fsQB raw) zeroDL L p = some a → ∀ m < 4,
@@ -329,7 +407,7 @@ theorem chainBC_sem (c : Digest) (π raw : Proof) (L : Log)
       rd (semXIR (extractorInput c π L).toArray chainBC s).M y = rd s.M y) := by
   have hT : ∀ p d, 0 < p → stateIn (XB.fsQB raw p d) = some d :=
     fun p d hp0 => XB.stateIn_fsQB chainOKB raw hp0 d
-  obtain ⟨-, hans, hheap⟩ := chainIR_sem (pL := pLBC) c π L (by rw [hπ]; rfl) hq ht (N := nChB)
+  obtain ⟨-, hans, hheap⟩ := chainIR_semN (pL := pLBC) c π L (by rw [hπ]; rfl) hq ht (N := nChB)
     (by rw [chainOKB.2.1]; norm_num) (tabWBC c π raw L hπ hM) (seedOK_sd6 _) (st₀ := zeroDL)
     (by rw [XB.fsQB, if_pos rfl]; rfl) s hInv hsz
   refine ⟨fun p hpN a ha m hm => ?_, hheap⟩
@@ -343,7 +421,7 @@ theorem chainBC_sem (c : Digest) (π raw : Proof) (L : Log)
   rw [chainBC, hans p hpl m hm, hg]
 
 theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
     (s : St) (hInv : Inv s.M) (hsz : bXB + L.length + L.length ≤ s.M.size)
     {i : Nat} (hi : i < 4) (s₂ : St) (hInv₂ : Inv s₂.M) (hsz₂ : s₂.M.size = s.M.size)
@@ -358,12 +436,12 @@ theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
       (bXB + a) = rd (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLBC) s).M (bXB + a)) ∧
     Inv (semXIR (extractorInput c π L).toArray (XB.readGB i bXB pLBC (capWBC i) (wBB i)) s₂).M ∧
     (semXIR (extractorInput c π L).toArray (XB.readGB i bXB pLBC (capWBC i) (wBB i)) s₂).M.size = s.M.size := by
-  have hnum : inRegion8 (8 * (capWB i - 5)) (32 * 2 ^ XB.lvB i) = true ∧
-      5 + mapRawOff (8 * (capWB i - 5)) / 8 = capWBC i ∧
+  have hnum : inRegion82 (8 * (capWB i - 5)) (32 * 2 ^ XB.lvB i) = true ∧
+      5 + mapRawOff2 (8 * (capWB i - 5)) / 8 = capWBC i ∧
       8 * (capWB i - 5) + 32 * 2 ^ XB.lvB i ≤ pzB ∧
       capWBC i + 4 * 2 ^ XB.lvB i < 2 ^ 62 ∧ regs ≤ wBB i ∧ wBB i + occB i * 2 ^ htB i ≤ bXB := by
     rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
-      refine ⟨by decide, by decide,
+      refine ⟨by decide +kernel, by decide +kernel,
         by norm_num [capWB, XB.lvB, pzB],
         by norm_num [capWBC, XB.lvB],
         by norm_num [regs, wBB],
@@ -393,7 +471,7 @@ theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
 
 /-! ## Compact union extractor (`extIRU3C`, `extXU3C`, `EXU3C`) -/
 
-def elseBC (decB : XIR) : XIR := .seq (parseIR pzBC) (.ite rIsSz decB (.blk []))
+def elseBC (decB : XIR) : XIR := .seq (parseIR pzBC2) (.ite rIsSz decB (.blk []))
 
 def decUIR3C (DD decG decB : XIR) : XIR :=
   .ite rIsSz (dec6 DD) (.seq (parseIR pzG) (.ite rIsSz decG (elseBC decB)))
@@ -410,28 +488,28 @@ def EXU3C (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : 
 
 structure DecOkBC (decB : XIR) : Prop where
   wf : WF decB
-  safe : ∀ c (π : Proof) (L : Log), π.size = pzBC → (∀ e ∈ L, e.1.size < 2 ^ 64) →
+  safe : ∀ c (π : Proof) (L : Log), π.size = pzBC2 → (∀ e ∈ L, e.1.size < 2 ^ 64) →
     (extractorInput c π L).length ≤ 2 ^ 64 →
     Safe (extractorInput c π L).toArray (extractorInput c π L).length decB
   cost : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t
   outs : ∀ t, outs decB t ≤ outCap
 
 def frontStBC (inp : List Word) : St :=
-  semXIR inp.toArray frontIRBC (semXIR inp.toArray (parseIR pzBC) (semXIR inp.toArray (parseIR pzG)
+  semXIR inp.toArray frontIRBC (semXIR inp.toArray (parseIR pzBC2) (semXIR inp.toArray (parseIR pzG)
     (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length)))))
 
 def preOutBC (frontB descB : XIR) (inp : List Word) : St :=
-  semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzBC)
+  semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzBC2)
     (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
 
 def fillStBC (c : Digest) (π : Proof) (L : Log) : St :=
   semXIR (extractorInput c π L).toArray fillIRBC (frontStBC (extractorInput c π L))
 
 theorem hasOut_frontIRBC : hasOut frontIRBC = false := by
-  simp only [frontIRBC, readsIRBC, XB.readGB, chainBC, chainIR, hasOut, hasOut_storesIR]
+  simp only [frontIRBC, readsIRBC, XB.readGB, chainBC, chainIRN, hasOut, hasOut_storesIR]
   decide
 
-theorem wf_chainBC : WF chainBC := wf_chainIR _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
+theorem wf_chainBC : WF chainBC := wf_chainIRN _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
 
 theorem wf_readsIRBC : WF readsIRBC := ⟨wf_readGIR .., wf_readGIR .., wf_readGIR .., wf_readGIR ..⟩
 
@@ -461,12 +539,12 @@ theorem decOkBC_main : DecOkBC (XB.decBOf frontIRBC descBcC) where
     refine .seq (.seq ?_ (.seq ?_ (safe_of_noLoopT noLoopT_readsIRBC)))
       (.seq (safe_of_noLoopT descOkGBcC.noLoopT) (safe_of_noLoopT XB.noLoopT_nodeOutIRB))
     · exact safe_idxIR4 _ _ (by simp only [pLBC]; norm_num) (tape_count_le4 c π L (by rw [hs]; rfl) ht)
-    · exact safe_chainIR c π L (by rw [hs]; rfl) hq ht _ _ ⟨trivial, trivial⟩ wf_sd6
+    · exact safe_chainIRN c π L (by rw [hs]; rfl) hq ht _ _ ⟨trivial, trivial⟩ wf_sd6
         (nw_sd6 _ (by decide) (by decide) (by decide))
   cost t := by
     have hr := cost_readsIRBC t
     have hd := descOkGBcC.cost t
-    have hc : cost chainBC t = 34 + 9 * tabBC.length + cost sd6 t + t / 5 * 24 + t * 168 := cost_chainIR _ _ _ _ _
+    have hc : cost chainBC t = 34 + 9 * tabBC.length + cost sd6 t + t / 5 * 24 + t * 168 := cost_chainIRN _ _ _ _ _
     rw [cost_sd6, tabBC_length, chainOKB.2.1] at hc
     have e : cost (XB.decBOf frontIRBC descBcC) t = cost (idxIR4 bXB pLBC) t + (cost chainBC t + cost readsIRBC t + 1) +
         1 + (cost descBcC t + cost XB.nodeOutIRB t + 1) + 1 := rfl
@@ -480,7 +558,7 @@ theorem decOkBC_main : DecOkBC (XB.decBOf frontIRBC descBcC) where
   outs t := by
     have h1 := XB.outs_nodeOutIRB t
     simp only [XB.decBOf, frontIRBC, readsIRBC, XB.readGB, chainBC, outs, outs_idxIR4, outs_readGIR, descOkGBcC.outs,
-      outs_chainIR _ _ t _ (show outs sd6 t = 0 by simp [sd6, outs]), outCap]
+      outs_chainIRN _ _ t _ (show outs sd6 t = 0 by simp [sd6, outs]), outCap]
     omega
 
 theorem sizeIR_decBC : sizeIR (XB.decBOf frontIRBC descBcC) ≤ 373114 := by
@@ -496,7 +574,7 @@ theorem sizeIR_decBC : sizeIR (XB.decBOf frontIRBC descBcC) ≤ 373114 := by
     omega
   have hc : sizeIR chainBC ≤ 27500 := by
     have hn := chainOKB.2.1
-    rw [chainBC, sizeIR_chainIR, tabBC_length, hn]
+    rw [chainBC, sizeIR_chainIRN, tabBC_length, hn]
     have hs : sizeIR sd6 ≤ 11 := by simp only [sd6, sizeIR, blkSteps, List.length_cons, List.length_nil]; norm_num
     omega
   have hr : sizeIR readsIRBC = 2255 := by simp only [readsIRBC, XB.readGB, sizeIR, sizeIR_readGIR]
@@ -529,7 +607,7 @@ theorem sizeU3C_gen {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + s
   have e : sizeIR (extIRU3C DD decG decB) = 3 * sizeIR (parseIR 0) + sizeIR (dec6 DD) + sizeIR decG +
       sizeIR decB + sizeIR (.blk []) + sizeIR wIR + 7 := by
     simp only [extIRU3C, decUIR3C, elseBC, sizeIR_seq, sizeIR, sizeIR_parseIR pzG, sizeIR_parseIR pz6,
-      sizeIR_parseIR pzBC]
+      sizeIR_parseIR pzBC2]
     omega
   have hw : sizeIR wIR + sizeIR (parseIR 0) + 3 + sizeIR (.blk []) = 53 := by
     have := sizeIR_extIRWith 0 (.blk [])
@@ -561,12 +639,12 @@ theorem sizeU3C :
   omega
 
 theorem o_elseBC (decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
-    (h : I.getD 4 0 ≠ BitVec.ofNat 64 pzBC) : (semXIR I (elseBC decB) s).o = s.o := by
-  rw [elseBC, semXIR_seq, semXIR_ite, parse_regs pzBC I s hM, if_neg h, if_pos rfl]
+    (h : I.getD 4 0 ≠ BitVec.ofNat 64 pzBC2) : (semXIR I (elseBC decB) s).o = s.o := by
+  rw [elseBC, semXIR_seq, semXIR_ite, parse_regs pzBC2 I s hM, if_neg h, if_pos rfl]
   simp only [semXIR, runPrims_nil, parse_o]
 
 theorem o_extIRU3C (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
-    (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzBC) :
+    (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzBC2) :
     (semXIR I (extIRU3C DD decG decB) s).o = (semXIR I (extIRU DD decG) s).o := by
   have hk5 := Lvm6.W.parse_isK pz6 I s hM
   have h1 : Inv (semXIR I (parseIR pz6) s).M := inv_sem I (wf_parseIR _) hM
@@ -588,7 +666,7 @@ theorem o_extIRU3C (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     · rw [if_neg hz, if_neg hz]
 
 theorem EXU3C_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) {c : Digest} {π : Proof} {L : Log}
-    (hπ : π.size < 2 ^ 64) (hs : π.size ≠ pzBC) : EXU3C A DD decG decB c π L = EXU A DD decG c π L := by
+    (hπ : π.size < 2 ^ 64) (hs : π.size ≠ pzBC2) : EXU3C A DD decG decB c π L = EXU A DD decG c π L := by
   unfold EXU3C EXU
   by_cases hS : isS π = true
   · rw [if_pos hS, if_pos hS]
@@ -598,7 +676,7 @@ theorem EXU3C_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR
       rw [o_extIRU3C DD decG decB _ _ (inv_initSt (Nat.le_add_right_of_le hreg)) fun _ => by
         rw [getD_toArray, tape_getD4]
         intro he
-        exact hs (toWord_inj_lt hπ (by simp only [pzBC, frontBytes, payloadBytes]; norm_num) he)]
+        exact hs (toWord_inj_lt hπ (by simp only [pzBC2, front2Bytes, payloadBytes]; norm_num) he)]
     · rw [if_neg hD, if_neg hD]
   · rw [if_neg hS, if_neg hS]
 
@@ -612,7 +690,7 @@ theorem edenU3C_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ 
   have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
   rw [o_extIRU3C DD decG decB _ _ (inv_initSt (Nat.le_add_right_of_le hreg)) fun hK he => ?_]
   rw [getD_toArray, tape_getD4] at he
-  have hsz := toWord_inj_lt hπ (by simp only [pzBC, frontBytes, payloadBytes]; norm_num) he
+  have hsz := toWord_inj_lt hπ (by simp only [pzBC2, front2Bytes, payloadBytes]; norm_num) he
   have hpos : 0 < π.data.size := by
     have : π.size = π.data.size := rfl
     rw [← this, hsz]; decide
@@ -653,10 +731,10 @@ theorem haltsU3C {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB :
   have hpG := hsz pzG s1 h1 (by simp only [pzG]; norm_num)
   have hpo2 : (semXIR I (parseIR pzG) s1).o = #[] := by rw [parse_o, hpo]
   generalize hs2 : semXIR I (parseIR pzG) s1 = s2 at h2 hpG hpo2
-  have h3 : Inv (semXIR I (parseIR pzBC) s2).M := inv_sem I (wf_parseIR _) h2
-  have hpB := hsz pzBC s2 h2 (by simp only [pzBC, frontBytes, payloadBytes]; norm_num)
-  have hpo3 : (semXIR I (parseIR pzBC) s2).o = #[] := by rw [parse_o, hpo2]
-  generalize hs3 : semXIR I (parseIR pzBC) s2 = s3 at h3 hpB hpo3
+  have h3 : Inv (semXIR I (parseIR pzBC2) s2).M := inv_sem I (wf_parseIR _) h2
+  have hpB := hsz pzBC2 s2 h2 (by simp only [pzBC2, front2Bytes, payloadBytes]; norm_num)
+  have hpo3 : (semXIR I (parseIR pzBC2) s2).o = #[] := by rw [parse_o, hpo2]
+  generalize hs3 : semXIR I (parseIR pzBC2) s2 = s3 at h3 hpB hpo3
   have hB' : BoundsOk I inp.length (extIRU3C DD decG decB) s0 := by
     rw [extIRU3C, boundsOk_seq]
     refine ⟨boundsOk_of_safe (safe_parseIR pz6 _ _) (wf_parseIR _) _ h0, ?_⟩
@@ -671,7 +749,7 @@ theorem haltsU3C {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB :
         rw [hs2, boundsOk_ite]
         by_cases hz2 : rd s2.M rIsSz = 0
         · rw [if_pos hz2, elseBC, boundsOk_seq]
-          refine ⟨boundsOk_of_safe (safe_parseIR pzBC _ _) (wf_parseIR _) _ h2, ?_⟩
+          refine ⟨boundsOk_of_safe (safe_parseIR pzBC2 _ _) (wf_parseIR _) _ h2, ?_⟩
           rw [hs3, boundsOk_ite]
           by_cases hz3 : rd s3.M rIsSz = 0
           · rw [if_pos hz3]; trivial
@@ -746,7 +824,7 @@ theorem computesU3C (A : Digest → Digest → Signed → Bool) :
 theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR) {frontB descB : XIR} (q : Stack)
     {c : Digest} {π : Proof} {L : Log} (x : Hdr)
     (hT : HdrTape (extractorInput c π L).toArray x) (hS : isS π = true)
-    (hlen : π.size = pzBC) (hD : W.InDomW c π L)
+    (hlen : π.size = pzBC2) (hD : W.InDomW c π L)
     (hI : Inv (preOutBC frontB descB (extractorInput c π L)).M)
     (hO : (preOutBC frontB descB (extractorInput c π L)).o = #[])
     (hH : HeapHoldsB (preOutBC frontB descB (extractorInput c π L)).M q) :
@@ -761,7 +839,7 @@ theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR)
   have h1 := inv_sem inp.toArray (wf_parseIR pz6) h0
   have hzG := parse_regs pzG inp.toArray _ h1
   have h2 := inv_sem inp.toArray (wf_parseIR pzG) h1
-  have hzB := parse_regs pzBC inp.toArray _ h2
+  have hzB := parse_regs pzBC2 inp.toArray _ h2
   have hpos : 0 < π.data.size := by
     have : π.size = π.data.size := rfl
     rw [← this, hlen]; decide
@@ -774,7 +852,7 @@ theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR)
     apply BitVec.eq_of_toNat_eq
     rw [Lvm6.W.lowByte, getD_toArray, Lvm6.W.tape_byte0 c π L hb0]
     rfl
-  have hZ : inp.toArray.getD 4 0 = BitVec.ofNat 64 pzBC := by
+  have hZ : inp.toArray.getD 4 0 = BitVec.ofNat 64 pzBC2 := by
     rw [getD_toArray, tape_getD4, hlen]; rfl
   have hZ6 : ¬ inp.toArray.getD 4 0 = BitVec.ofNat 64 pz6 := by rw [hZ]; decide
   have hZG : ¬ inp.toArray.getD 4 0 = BitVec.ofNat 64 pzG := by rw [hZ]; decide
@@ -785,7 +863,7 @@ theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR)
   rw [extIRU3C, semXIR_seq, semXIR_ite, if_neg (by rw [hk5]; decide), decUIR3C, semXIR_ite, if_pos hz5, semXIR_seq,
     semXIR_ite, if_pos hzG, elseBC, semXIR_seq, semXIR_ite, if_neg (by rw [hzB]; decide), XB.decBOf, semXIR_seq,
     semXIR_seq]
-  rw [show semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzBC)
+  rw [show semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzBC2)
     (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
       = preOutBC frontB descB inp from rfl]
   rw [(XB.nodeOutIRB_sem inp.toArray _ hI x.c' x.h x.n.toNat t12 t8 t7 (UInt64.toNat_lt _)).1, hO, Array.toList_empty,
@@ -795,7 +873,7 @@ theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR)
 /-! ## Compact front + fill + descent on `(c, π, L)` matching `raw` -/
 
 theorem front_semBC {c : Digest} {π raw : Proof} {L : Log}
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) :
     Inv (frontStBC (extractorInput c π L)).M ∧ (frontStBC (extractorInput c π L)).o = #[] ∧
     (∀ i < 4, ∀ p < 2 ^ htB i, ∀ t < occB i,
@@ -815,15 +893,15 @@ theorem front_semBC {c : Digest} {π raw : Proof} {L : Log}
     ⟨H.1, hO, H.2.1, H.2.2⟩
   have hM₀a := inv_sem (extractorInput c π L).toArray (wf_parseIR pz6) h0
   have hM₀b := inv_sem (extractorInput c π L).toArray (wf_parseIR pzG) hM₀a
-  have hM₀ := inv_sem (extractorInput c π L).toArray (wf_parseIR pzBC) hM₀b
-  have hz₀ : (semXIR (extractorInput c π L).toArray (parseIR pzBC) (semXIR (extractorInput c π L).toArray
+  have hM₀ := inv_sem (extractorInput c π L).toArray (wf_parseIR pzBC2) hM₀b
+  have hz₀ : (semXIR (extractorInput c π L).toArray (parseIR pzBC2) (semXIR (extractorInput c π L).toArray
       (parseIR pzG) (semXIR (extractorInput c π L).toArray (parseIR pz6)
       (initSt (mem6 + mpwX * (extractorInput c π L).length))))).M.size =
       mem6 + mpwX * (extractorInput c π L).length := by
     rw [size_sem, size_sem, size_sem, initSt_M, size_runPrims, Array.size_replicate]
   rw [frontStBC, frontIRBC, readsIRBC]
   repeat rw [semXIR_seq]
-  generalize semXIR (extractorInput c π L).toArray (parseIR pzBC) (semXIR (extractorInput c π L).toArray
+  generalize semXIR (extractorInput c π L).toArray (parseIR pzBC2) (semXIR (extractorInput c π L).toArray
     (parseIR pzG) (semXIR (extractorInput c π L).toArray (parseIR pz6)
     (initSt (mem6 + mpwX * (extractorInput c π L).length)))) = s₀ at hM₀ hz₀ ⊢
   have hlog := log_le_input c π L
@@ -923,8 +1001,8 @@ theorem req_smpBC {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {raw :
   | opn => intro hev; exact hev.elim
 
 theorem req_rdBC {Mf M : Mem} {S : Scheme} {c : Digest} {π raw : Proof} {L : Log} {h : List Ev}
-    (hS : S.decE = Lvm.FS.eOfBytes) (hπ : π.size = pzBC)
-    (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hS : S.decE = Lvm.FS.eOfBytes) (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hf : List.Forall₂ (XB.EvSrcB S raw L) XB.srcsB h)
     (hfill : ∀ e ∈ fillTabBC, rd M e.2.2 = cpV (extractorInput c π L).toArray Mf e)
     {n dst : Nat} (hr : (n, dst) ∈ reqsB) {x : E} (he : h[n]? = some (Ev.read x)) :
@@ -940,6 +1018,8 @@ theorem req_rdBC {Mf M : Mem} {S : Scheme} {c : Digest} {π raw : Proof} {L : Lo
   cases XB.srcsB.getD n default with
   | rd off w =>
     intro hev hok hregA hmem
+    simp only [Bool.and_eq_true, beq_iff_eq] at hregA
+    obtain ⟨hregA, hm8x⟩ := hregA
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
     obtain ⟨⟨rfl, ho8⟩, hoz⟩ := hok
     have hx : x = Lvm.FS.eOfBytes ((raw.data.toList.drop off).take 16) := by rw [← hS]; exact hev
@@ -953,22 +1033,12 @@ theorem req_rdBC {Mf M : Mem} {S : Scheme} {c : Digest} {π raw : Proof} {L : Lo
     rw [h8b] at w1
     obtain ⟨⟨start, stop, dest⟩, hmemR, h1, h2, -, -, hmap, hm8, hfb⟩ := mapRawOff_spec_pos hregA (by decide)
     dsimp only at h1 h2 hmap
-    have hmap8 : mapRawOff (off + 8) = mapRawOff off + 8 := by
-      have hreg8 : inRegion8 (off + 8) 8 = true := by
-        unfold inRegion8
-        exact List.any_eq_true.mpr ⟨(start, stop, dest), hmemR, by simp [decide_eq_true_eq]; omega⟩
-      obtain ⟨⟨s', e', d'⟩, hr', a1, a2, -, -, hmap', -, -⟩ := mapRawOff_spec_pos hreg8 (by decide)
-      dsimp only at a1 a2 hmap'
-      have hdisj : (s', e', d') = (start, stop, dest) := by
-        simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hmemR hr'
-        rcases hmemR with hE | hE | hE | hE | hE <;> cases hE <;>
-        rcases hr' with hF | hF | hF | hF | hF <;> cases hF <;> first | rfl | omega
-      cases hdisj; omega
-    rw [hmap8, show (mapRawOff off + 8) / 8 = mapRawOff off / 8 + 1 by omega] at w1
+    have hmap8 : mapRawOff2 (off + 8) = mapRawOff2 off + 8 := hm8x
+    rw [hmap8, show (mapRawOff2 off + 8) / 8 = mapRawOff2 off / 8 + 1 by omega] at w1
     have tw0 := tape_word_eq_of_front (c := c) (L := L) hπ hM hregA (by decide) (k := 0) (by decide)
     have tw1 := tape_word_eq_of_front (c := c) (L := L) hπ hM hregA (by decide) (k := 1) (by decide)
     simp only [Nat.add_zero] at tw0
-    rw [show 5 + (mapRawOff off / 8 + 1) = 5 + mapRawOff off / 8 + 1 by omega] at w1
+    rw [show 5 + (mapRawOff2 off / 8 + 1) = 5 + mapRawOff2 off / 8 + 1 by omega] at w1
     rw [tw0] at w0
     rw [tw1] at w1
     have hszR : raw.size = pzB := hM.2.1
@@ -998,7 +1068,7 @@ theorem descendsBC (Φ : Phases) (vk : Digest) (P₂' : List UInt8 → VerifierP
     (ok₂' : Digest → List UInt8 → Bool) {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hF : Follows (P₂' x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂' x))
     (hE : (schemeBU Φ vk P₂' ok₂').Ex (fun _ x h => (x, h)) c raw L = some (x, h))
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hDom : W.InDomW c π L) (hBad : ¬ Lvm.FS.Bad L) (hp : Whir.IDB.pinned h) {cl : StackClaim6}
     (hma : cl.Multiaffine 23) (ht : ∀ q ∈ Whir.IDB.ball h, cl.Holds 23 q → q ∈ Whir.IDB.cands h)
     (hgw : Whir.GWB cl h) :
@@ -1060,12 +1130,12 @@ theorem descendsBC (Φ : Phases) (vk : Digest) (P₂' : List UInt8 → VerifierP
 
 theorem extractB_compact (hB : V.staticOk6 V.base6 = true) (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
     (hok : ok₂ vk c x = true) (hE : Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h) :
-    Rel (accV (VScU3 VSBcompact) vk) c (witOfB (hdrView P17B x) (pick6 Whir.IDB h)) := by
+    Rel (accV (VScU3 VSBcompact2) vk) c (witOfB (hdrView P17B x) (pick6 Whir.IDB h)) := by
   obtain ⟨hp, q, hq, pB, hlen, hS, ⟨_hτ, hTG⟩, hA⟩ := hE
   obtain ⟨hcap, hb, hc, hvk, hx⟩ := hdrB_of_ok hok
   have hpick : pick6 Whir.IDB h = q := Cert.pick6_eq (I := Whir.IDBc) hp hq
   rw [hpick]
-  exact NodeB.nodeB hB hcap VSBcompact vk c (hdrView P17B x) q hc hvk hb hx ⟨pB, hlen, hS, hTG, hA⟩
+  exact NodeB.nodeB hB hcap VSBcompact2 vk c (hdrView P17B x) q hc hvk hb hx ⟨pB, hlen, hS, hTG, hA⟩
 
 set_option maxRecDepth 4000 in
 /-- Abstracted over `P` (like `Lvm6.VB.KBg`) so Lean never unfolds `progB` during elaboration. -/
@@ -1073,7 +1143,7 @@ noncomputable def KBcompactG (P : List UInt8 → VerifierProgram Bool)
     (SI : ∀ x, Spec (P x) (fun h ↦ h = []) (fun b h ↦ b = true → Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h ∧ Lvm6.VB.RGB h)
       ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0)
     (hF : ∀ x, Follows (P x) (opsOf (levsB P17B) (sched6B P17B))) (hB : V.staticOk6 V.base6 = true) (vk : Digest) :
-    KCert (schemeBU (ΦU hB) vk P (ok₂ vk)) (Rel (accV (VScU3 VSBcompact) vk)) :=
+    KCert (schemeBU (ΦU hB) vk P (ok₂ vk)) (Rel (accV (VScU3 VSBcompact2) vk)) :=
   kcertOfInv (S := schemeBU (ΦU hB) vk P (ok₂ vk)) (εI := εI6) (εL := εL6)
     (Ext := fun x h ↦ Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h ∧ Lvm6.VB.RGB h)
     SI zero_le_εI6 (hngOf P fun x ↦ @Follows.noGrind Bool (P x) _ (hF x))
@@ -1089,7 +1159,7 @@ theorem ext_of_avail_compactG (P : List UInt8 → VerifierProgram Bool)
     (hF : ∀ x, Follows (P x) (opsOf (levsB P17B) (sched6B P17B)))
     (hB : V.staticOk6 V.base6 = true) (vk : Digest)
     (L : Log) (c : Digest) (raw : Proof) (x : List UInt8) (h : List Ev) (hb : isB raw = true)
-    (hμ : Scheme.μ (K3 hB VSBcompact P (ok₂ vk) vk (KBcompactG P SI hF hB vk)) L < 1)
+    (hμ : Scheme.μ (K3 hB VSBcompact2 P (ok₂ vk) vk (KBcompactG P SI hF hB vk)) L < 1)
     (hacc : ((scheme3 (ΦU hB) vk P (ok₂ vk)).V c raw).runLog L = some true)
     (hE : (schemeBU (ΦU hB) vk P (ok₂ vk)).Ex (fun _ x h => (x, h)) c raw L = some (x, h)) :
     Whir.IDB.pinned h ∧ ∃ cl : StackClaim6, cl.Multiaffine 23 ∧
@@ -1116,18 +1186,18 @@ theorem ext_of_avail_compactG (P : List UInt8 → VerifierProgram Bool)
   obtain ⟨⟨hp, -⟩, hrg⟩ := (SI x).post (VerifierProgram.reach_nil_iff.2 hr) ha hD rfl
   exact ⟨hp, hrg⟩
 
-theorem hdr824_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
-    (hM : FrontMatches (π.extract 0 frontBytes) raw) :
+theorem hdr824_eq_of_front {π raw : Proof} (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) :
     π.data.toList.take 824 = raw.data.toList.take 824 := by
-  have hreg : inRegion8 0 824 = true := by unfold inRegion8; decide
+  have hreg : inRegion82 0 824 = true := by decide +kernel
   have hex := extract_eq_of_front hπ hM hreg (by decide)
-  have hmap : mapRawOff 0 = 0 := by decide
+  have hmap : mapRawOff2 0 = 0 := by decide +kernel
   rw [hmap, Nat.zero_add] at hex
   have := congrArg (fun b : ByteArray => b.data.toList) hex
   simpa [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop] using this
 
 theorem hdrTapeBC {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8}
-    (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
+    (hπ : π.size = pzBC2) (hM : FrontMatches2 (π.extract 0 front2Bytes) raw)
     (hx : x = raw.data.toList.take (V.hdrLen (toV P17))) :
     HdrTape (extractorInput c π L).toArray (hdrView P17B x) := by
   have hhl : V.hdrLen (toV P17) = 824 := rfl
@@ -1145,35 +1215,35 @@ theorem hdrTapeBC {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8}
     rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
     exact X.tape_digest (o := 56) (by norm_num) (by rw [hhl]; decide) hH (by simpa using h1)
 
-theorem hdrKey6_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
-    (hM : FrontMatches (π.extract 0 frontBytes) raw) :
+theorem hdrKey6_eq_of_front {π raw : Proof} (hπ : π.size = pzBC2)
+    (hM : FrontMatches2 (π.extract 0 front2Bytes) raw) :
     X.hdrKey6 π = X.hdrKey6 raw := by
   unfold X.hdrKey6
   have hhl : hdrLen P17 = 824 := rfl
   rw [hhl, hdr824_eq_of_front hπ hM]
 
 /-- **The compact Shape-B submission** (`P17` + compact `P17B` with pruned 32-byte multiproofs). -/
-def submissionCompact : Submission :=
-  { submissionOf (VScU3 VSBcompact)
-      (EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
+def submissionCompact2 : Submission :=
+  { submissionOf (VScU3 VSBcompact2)
+      (EXU3C (accV (VScU3 VSBcompact2)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
       (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)) with
-    V := VTw.VwithS (VScU3 VSBcompact) }
+    V := VTw.VwithS (VScU3 VSBcompact2) }
 
-theorem submissionCompact_eq :
-    submissionCompact = submissionOf (VScU3 VSBcompact)
-      (EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
+theorem submissionCompact2_eq :
+    submissionCompact2 = submissionOf (VScU3 VSBcompact2)
+      (EXU3C (accV (VScU3 VSBcompact2)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
       (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)) := by
-  simp only [submissionCompact, VTw.VwithS_eq, VTw.VwithT_eq]; rfl
+  simp only [submissionCompact2, VTw.VwithS_eq, VTw.VwithT_eq]; rfl
 
 theorem hEA_U3C :
     ∀ c π L, π.size = X.pz6 →
-      EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC) c π L =
-        EX6D (accV (VScU3 VSBcompact)) DD c π L := fun c π L hs => by
-  rw [EXU3C_eq _ _ _ _ (by rw [hs]; simp only [X.pz6]; norm_num) (by rw [hs]; simp only [X.pz6, pzBC, frontBytes, payloadBytes]; omega)]
+      EXU3C (accV (VScU3 VSBcompact2)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC) c π L =
+        EX6D (accV (VScU3 VSBcompact2)) DD c π L := fun c π L hs => by
+  rw [EXU3C_eq _ _ _ _ (by rw [hs]; simp only [X.pz6]; norm_num) (by rw [hs]; simp only [X.pz6, pzBC2, front2Bytes, payloadBytes]; omega)]
   exact X.EXU_P17 _ _ _ hs
 
-/-- **End-to-end `CertificateR` for `submissionCompact`** (abstracted over `P` so Lean never unfolds `progB`). -/
-theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
+/-- **End-to-end `CertificateR` for `submissionCompact2`** (abstracted over `P` so Lean never unfolds `progB`). -/
+theorem certifiedCompactG2 (P : List UInt8 → VerifierProgram Bool)
     (hSIB : ∀ hB : V.staticOk6 V.base6 = true, ∀ x,
       Spec (P x) (fun h ↦ h = []) (fun b h ↦ b = true → Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h ∧ Lvm6.VB.RGB h)
         ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0)
@@ -1182,53 +1252,53 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
     (hRef : ∀ (hB : V.staticOk6 V.base6 = true) vk L c raw,
       isS raw = true → isB raw = true → (Lvm6.VB.VSB vk c raw).runLog L = some true →
       ((schemeBU (ΦU hB) vk P (ok₂ vk)).V c raw).runLog L = some true) :
-    CertificateR declared6 submissionCompact := by
-  rw [submissionCompact_eq]
-  set EX := EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)
+    CertificateR declared6 submissionCompact2 := by
+  rw [submissionCompact2_eq]
+  set EX := EXU3C (accV (VScU3 VSBcompact2)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)
   set extX := extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)
-  have hq : ∀ H vk c π, isS π = true → ((VScU3 VSBcompact vk c π).queries H).length ≤ qVlvm :=
-    fun H vk c π _ => Cert.queries_VScU3 VSBcompact queries_VSBcompact H vk c π
-  have hc : Computes extX EX fuel6 := computesU3C (accV (VScU3 VSBcompact))
+  have hq : ∀ H vk c π, isS π = true → ((VScU3 VSBcompact2 vk c π).queries H).length ≤ qVlvm :=
+    fun H vk c π _ => Cert.queries_VScU3 VSBcompact2 queries_VSBcompact2 H vk c π
+  have hc : Computes extX EX fuel6 := computesU3C (accV (VScU3 VSBcompact2))
   have hsz : extX.body.size ≤ progCap := sizeU3C
   have hEW : ∀ c π L, isS π = false → EX c π L = decode π := wBranchU3C _ _ _ _
   refine ⟨⟨fun vk => ?_, fun vk => ?_, hc, ?_⟩, ?_⟩
-  · -- Knowledge soundness for `VScU3 VSBcompact` under key `vk`
+  · -- Knowledge soundness for `VScU3 VSBcompact2` under key `vk`
     by_cases hg : V.guard6 = true
     · set KBc := KBcompactG P (hSIB hg) hF hg vk
-      set K := K3 hg VSBcompact P (ok₂ vk) vk KBc
-      have hε1 : KBc.ε ≤ (K0 hg VSBcompact vk).ε := by show (0 : ℝ≥0) ≤ _; exact zero_le
-      have hε2 : KBc.εB ≤ (K0 hg VSBcompact vk).εB := by
+      set K := K3 hg VSBcompact2 P (ok₂ vk) vk KBc
+      have hε1 : KBc.ε ≤ (K0 hg VSBcompact2 vk).ε := by show (0 : ℝ≥0) ≤ _; exact zero_le
+      have hε2 : KBc.εB ≤ (K0 hg VSBcompact2 vk).εB := by
         have e1 : KBc.εB = εI6 + εL6 := rfl
-        have e2 : (K0 hg VSBcompact vk).εB = εI6 + εL6 := rfl
+        have e2 : (K0 hg VSBcompact2 vk).εB = εI6 + εL6 := rfl
         rw [e1, e2]
       have hε : Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
-        εFS_K3 hg VSBcompact P (ok₂ vk) vk KBc hε1 hε2
+        εFS_K3 hg VSBcompact2 P (ok₂ vk) vk KBc hε1 hε2
       have hFC : ∀ x, isBH x = true →
           CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P x) :=
         fun x _ => commitsIn_of_follows _ _ (hF x) fun _ _ h => h
       rw [submissionOf_acc, submissionOf_ε]
-      have k := (KState.congr (Scheme.kstate_of_kcert K) (V' := Vwith (VScU3 VSBcompact) vk) (E' := EX) (by
+      have k := (KState.congr (Scheme.kstate_of_kcert K) (V' := Vwith (VScU3 VSBcompact2) vk) (E' := EX) (by
         intro L c π hl hμ hacc
         cases hS : isS π
         · left
-          obtain ⟨w, hw, hR⟩ := V_W_runLog (VScU3 VSBcompact) vk c π hS hacc
+          obtain ⟨w, hw, hR⟩ := V_W_runLog (VScU3 VSBcompact2) vk c π hS hacc
           exact ⟨w, by rw [hEW c π L hS, hw], hR⟩
-        · rw [V_S (VScU3 VSBcompact) vk c π hS] at hacc
+        · rw [V_S (VScU3 VSBcompact2) vk c π hS] at hacc
           cases hb : isB π
-          · rw [VScU3_not_isB VSBcompact vk c π hb] at hacc
+          · rw [VScU3_not_isB VSBcompact2 vk c π hb] at hacc
             cases hf : V.isF π
             · have hv : ((scheme3 (ΦU hg) vk P (ok₂ vk)).V c π).runLog L = some true := by
                 rw [V3_off (ΦU hg) (V.phasesFollowWU17 _) vk P (ok₂ vk) c π hb hf]
                 exact refA hg vk L c π hS hf (by rw [VScU_not_isF vk c π hf]; exact hacc)
-              rcases extA3 hg VSBcompact P (ok₂ vk) vk KBc EX hEA_U3C L c π hS hb hf hμ hv with hw | he
+              rcases extA3 hg VSBcompact2 P (ok₂ vk) vk KBc EX hEA_U3C L c π hS hb hf hμ hv with hw | he
               · exact .inl hw
               · exact .inr ⟨hv, he⟩
             · rw [VSc6_isF vk c π hf] at hacc
               cases L <;> simp [OProg.runLog] at hacc
           · -- Compact Shape-B branch: replay to `raw`, extract from `π` directly (`Or.inl`)!
             left
-            rw [VScU3_isB VSBcompact vk c π hb] at hacc
-            obtain ⟨hπsz, raw, hSraw, hBraw, hrawSz, hFM, hdep⟩ := VSBcompact_replays L vk c π hacc
+            rw [VScU3_isB VSBcompact2 vk c π hb] at hacc
+            obtain ⟨hπsz, raw, hSraw, hBraw, hrawSz, hFM, hdep⟩ := VSBcompact2_replays L vk c π hacc
             have hvb : (Lvm6.VB.VSB vk c raw).runLog L = some true := by
               rw [← Lvm6.VB.VSBdeployed_VSB]; exact hdep
             have haccBU : ((schemeBU (ΦU hg) vk P (ok₂ vk)).V c raw).runLog L = some true :=
@@ -1248,7 +1318,7 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
               have e := UB.kcert3_ext (S₀ := Cert.schemeU1 (ΦU hg) vk) (p := isBH) (P₂ := P) (ok₂ := ok₂ vk)
                 (c₃ := V.capOfL Cert.levs3) (o₃ := V.occL Cert.levs3) (r₃ := Cert.r3 (ΦU hg) vk)
                 (cB := V.capOfL (levsB P17B)) (oB := V.occL (levsB P17B))
-                (rB := fun _ => some (V.rwOf (sched6B P17B))) (K1 hg VSBcompact vk) KBc c x h
+                (rB := fun _ => some (V.rwOf (sched6B P17B))) (K1 hg VSBcompact2 vk) KBc c x h
               simp only [hxb, ↓reduceIte] at e
               exact e
             by_cases hD : W.InDomW c π L
@@ -1257,7 +1327,7 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
               obtain ⟨hI, hO, hH⟩ := descendsBC (ΦU hg) vk P (ok₂ vk) (hF x) (hQ.q x) hp
                 hπsz hFM hD (Scheme.mu_lt_one hμ).1 hpin hma htie hgw
               have hTape := hdrTapeBC (c := c) (L := L) hπsz hFM (Cert.Ex_hdrB (ΦU hg) vk P (ok₂ vk) hp).1
-              have hEq := extEqBC_tape (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG)
+              have hEq := extEqBC_tape (accV (VScU3 VSBcompact2)) DD (decGOf frontIRG XG.descG)
                 (pick6 Whir.IDB h) (hdrView P17B x) hTape hS hπsz hD hI hO hH
               rw [hK3] at hR
               exact ⟨witOfB (hdrView P17B x) (pick6 Whir.IDB h), hEq, hR⟩
@@ -1268,16 +1338,16 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
                 have hx : x = raw.data.toList.take (hdrLen P17) := (Cert.Ex_hdrB (ΦU hg) vk P (ok₂ vk) hp).1
                 rw [X.hdrKey6, ← hx]; exact hkey
               have hkPi : X.hdrKey6 π = vk := (hdrKey6_eq_of_front hπsz hFM).trans hkRaw
-              change ∃ w, EX c π L = some w ∧ Rel (accV (VScU3 VSBcompact) vk) c w
-              rw [show EX c π L = search (accV (VScU3 VSBcompact)) (hdrKey6 π) c by
+              change ∃ w, EX c π L = some w ∧ Rel (accV (VScU3 VSBcompact2) vk) c w
+              rw [show EX c π L = search (accV (VScU3 VSBcompact2)) (hdrKey6 π) c by
                 unfold EX EXU3C; rw [if_pos hS, if_neg hD], hkPi]
               exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩)).mono hε
-      exact k.ks fun H c π => V_queries_le (VScU3 VSBcompact) H (hq H) vk c π
-    · have hoff : VScU3 VSBcompact = W.VSoff := Cert.VScU3_off VSBcompact hg (VSBcompact_off hg)
+      exact k.ks fun H c π => V_queries_le (VScU3 VSBcompact2) H (hq H) vk c π
+    · have hoff : VScU3 VSBcompact2 = W.VSoff := Cert.VScU3_off VSBcompact2 hg (VSBcompact2_off hg)
       have hS := W.sSound_off EX vk
       rw [hoff]
       exact ks_subWith W.VSoff EX extX (fun H vk' c π _ => by simp [W.VSoff, OProg.queries]) hEW vk hS
-  · rw [submissionOf_δ]; exact complete (VScU3 VSBcompact) _ rfl rfl rfl vk
+  · rw [submissionOf_δ]; exact complete (VScU3 VSBcompact2) _ rfl rfl rfl vk
   · refine ⟨by rw [submissionOf_ε]; rfl, by rw [submissionOf_δ]; exact zero_le,
       show qVlvm ≤ 2 ^ 16 by decide, fun t => ?_, hsz⟩
     simp only [submissionOf, fuel6, extractorBudget]; omega
@@ -1286,8 +1356,8 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
     · simp [submissionOf, declared6, fuel6]
     · simp only [declared6, extractorBudget]; omega
 
-/-- **End-to-end `CertificateR` for `submissionCompact`.** -/
-theorem certifiedCompact : CertificateR declared6 submissionCompact :=
-  certifiedCompactG P₂ SIB followsP₂ qlenAll_P₂ (fun hB vk => Lvm6.VB.refB (ΦU hB) vk)
+/-- **End-to-end `CertificateR` for `submissionCompact2`.** -/
+theorem certifiedCompact2 : CertificateR declared6 submissionCompact2 :=
+  certifiedCompactG2 P₂ SIB followsP₂ qlenAll_P₂ (fun hB vk => Lvm6.VB.refB (ΦU hB) vk)
 
-end Lvm6.CompactB
+end Lvm6.CompactB2

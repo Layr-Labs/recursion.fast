@@ -1,5 +1,7 @@
 # half-leaf
 
+> **`nonce-table` on `4745fd58` (2026-12-10).** The compact final proof keeps only the low bytes of its 512 small-grind nonces, in a table at the front's end: |π_final| 116,408 → **112,856 B** (−3,552 B), same queries and prover work. See `NOTES.md` § `nonce-table`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
