@@ -102,7 +102,8 @@ theorem walk_forwards (front : Proof) (levs : List Lev) (actions : List Lvm6.V.I
       · simp [OProg.runLog] at h
       · rw [RecursionFast.Multiproof.runLog_bind] at h
         cases e : (openCompressed (ht-capOfL levs ht wd) (if i = 0 then 24 else 0)
-            (8*min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log with
+            (rowTailOf front s.cursor.acc i).bytes (8*min (occL levs ht wd) wd)
+            (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log with
         | none => simp [e] at h
         | some result =>
           cases result with
@@ -252,18 +253,20 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
       let lv := capOfL levs ht wd
       let oc := occL levs ht wd
       let lb := 8 * min oc wd
+      let tail := rowTailOf front s.cursor.acc i
       cases hp : (openCompressed (ht-lv) (if i = 0 then 24 else 0)
-          lb s.cursor.ps s.read).runLog log with
-      | none => simp [lv, oc, lb] at hp; simp [hp] at run
+          tail.bytes lb tail.fill s.cursor.ps s.read).runLog log with
+      | none => simp [lv, oc, lb, tail] at hp; simp [hp] at run
       | some result =>
         cases result with
         | none =>
-          simp [lv, oc, lb] at hp
+          simp [lv, oc, lb, tail] at hp
           simp [hp, Option.bind, OProg.runLog] at run
         | some batch =>
           obtain ⟨paths, next⟩ := batch
           have hRun : (openCompressed (ht - capOfL levs ht wd) (if i = 0 then 24 else 0)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log =
+              (rowTailOf front s.cursor.acc i).bytes (8 * min (occL levs ht wd) wd)
+              (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log =
               some (some (paths, next)) := hp
           simp only [hRun, Option.bind] at run
           split at run
@@ -276,11 +279,11 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
               have idx : s.openings.size = i := by tauto
               rw [idx] at elem
               obtain ⟨data, bounds⟩ := payload_restored restored i hf elem
-              have pos := openCompressed_positions _ _ _ _ _ _ _ _ hp
+              have pos := openCompressed_positions _ _ _ _ _ _ _ _ _ _ hp
               have valid : ∀ p ∈ paths, ValidOpening log raw co ht lv lb p := by
                 intro p hm
                 have h := Bool.and_eq_true_iff.mp (List.all_eq_true.mp capPass p hm)
-                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ hp p hm,
+                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ _ _ hp p hm,
                   capHit_of_packed restored _ _ _ _ _ h.2⟩
               refine ⟨pre, ?_⟩
               simp only [PN, hc]

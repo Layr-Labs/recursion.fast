@@ -40,40 +40,45 @@ def bindSome {α β : Type} (p : OProg (Option α)) (f : α → OProg (Option β
     | some v => f v
     | none => .ret none
 
-private def rowData (zeros rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
+private def rowData (zeros tailBytes rowBytes : Nat) (fillTail : Nat → ByteArray → ByteArray)
+    (p : Nat) (table : Std.HashMap Nat ByteArray)
     (r : Reader) : Option (ByteArray × Std.HashMap Nat ByteArray × Reader) :=
   match table.get? p with
   | some row => some (row, table, r)
   | none => do
-    let (raw, next) ← r.take (rowBytes-zeros)
-    let row := ByteArray.mk (Array.replicate zeros 0) ++ raw
+    let (raw, next) ← r.take (rowBytes - zeros - tailBytes)
+    let body := if zeros = 0 then raw else ByteArray.mk (Array.replicate zeros 0) ++ raw
+    let row := if tailBytes = 0 then body else body ++ fillTail p body
     if row.size = rowBytes then some (row, table.insert p row, next) else none
 
-def readRowsAux (zeros rowBytes : Nat) :
+def readRowsAux (zeros tailBytes rowBytes : Nat) (fillTail : Nat → ByteArray → ByteArray) :
     List Nat → Std.HashMap Nat ByteArray → Reader → Option (List Opening × Reader)
   | [], _, r => some ([],r)
   | p::ps, table,r => do
-    let (row, known, next) ← rowData zeros rowBytes p table r
-    let (out, reader) ← readRowsAux zeros rowBytes ps known next
+    let (row, known, next) ← rowData zeros tailBytes rowBytes fillTail p table r
+    let (out, reader) ← readRowsAux zeros tailBytes rowBytes fillTail ps known next
     pure (⟨p,row,[]⟩ :: out, reader)
 
 /-- Read one row at the first occurrence of its position and reuse it on repeats. -/
-def readRows (zeros rowBytes : Nat) (ps : List Nat) (r : Reader) :
+def readRows (zeros tailBytes rowBytes : Nat) (fillTail : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (r : Reader) :
     Option (List Opening × Reader) :=
-  readRowsAux zeros rowBytes ps {} r
+  readRowsAux zeros tailBytes rowBytes fillTail ps {} r
 
-theorem readRowsAux_positions (zeros rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
+theorem readRowsAux_positions (zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
     (r : Reader) (out : List Opening) (next : Reader)
-    (ok : readRowsAux zeros rowBytes ps tbl r = some (out,next)) :
+    (ok : readRowsAux zeros tailBytes rowBytes fillTail ps tbl r = some (out,next)) :
     out.map Opening.position = ps := by
   induction ps generalizing tbl r out next with
   | nil => cases ok; rfl
   | cons p ps ih =>
-    cases hrow : rowData zeros rowBytes p tbl r with
+    cases hrow : rowData zeros tailBytes rowBytes fillTail p tbl r with
     | none => simp [readRowsAux, hrow] at ok
     | some entry =>
       obtain ⟨row, known, reader⟩ := entry
-      cases htail : readRowsAux zeros rowBytes ps known reader with
+      cases htail : readRowsAux zeros tailBytes rowBytes fillTail ps known reader with
       | none => simp [readRowsAux, hrow, htail] at ok
       | some entry =>
         obtain ⟨os, r'⟩ := entry
@@ -161,9 +166,10 @@ def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefi
 
 /-- Follow a compressed opening batch to its cap. The result includes the
 original row and path bytes, for the decision procedure inside the verifier. -/
-def openCompressed (depth zeros rowBytes : Nat) (ps : List Nat) (r : Reader) :
+def openCompressed (depth zeros tailBytes rowBytes : Nat) (fillTail : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (r : Reader) :
     OProg (Option (List Prefix × Reader)) :=
-  match readRows zeros rowBytes ps r with
+  match readRows zeros tailBytes rowBytes fillTail ps r with
   | none => .ret none
   | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
 

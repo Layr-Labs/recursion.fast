@@ -73,7 +73,7 @@ theorem expanded_read {p front : Proof} (hs : p.size = packedBytes)
     intro f hf
     have hF := of_decide_eq_true (List.all_eq_true.mp frontSlots_width _ hf)
     change 1 ≤ f.2 ∧ f.2 ≤ 8 ∧ f.1+f.2 ≤ 63616 at hF
-    change p.size = 171600 at hs
+    change p.size = 170240 at hs
     exact inflateWord_length p f hF.2.1 (by omega)
   have e := extractInflated p frontSlots ix each
   rw [← expandedFront_words h] at e
