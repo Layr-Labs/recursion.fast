@@ -35,8 +35,8 @@ theorem midB0_word : midB0.word = wordE true 0 (0 + 5) 23 := rfl
 
 /-! ## Level 0's groups -/
 
-/-- The columns of level 0's round `r` at shape B (the last round leaves `32` columns). -/
-def ncB0 (r : ℕ) : ℕ := if r = 5 then 32 else 2 * 2 ^ r
+/-- The columns of level 0's round `r` at shape B (the last round leaves `50` columns). -/
+def ncB0 (r : ℕ) : ℕ := if r = 5 then 50 else 2 * 2 ^ r
 
 /-- **`GrpsOK` at shape B's level 0** from X9's round tables and the agreement fact. -/
 theorem grpsOKB0 {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 ^ 31 ≤ sz)
@@ -63,16 +63,16 @@ theorem layB0 :
       XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 + 1 < XGB.BD 0 ∧ XGB.colBD 0 + XGB.strD 0 * 67 ≤ 2 ^ 31 := by
   decide +kernel
 
-/-- **Level 0's buffers and tables at shape B** (`XGB.num_0`'s with five folds and 18-word rows). -/
+/-- **Level 0's buffers and tables at shape B** (`XGB.num_0`'s with five folds and 26-word rows). -/
 theorem numB0 :
-    (∀ k ≤ 5, regs ≤ XGB.bfD 0 k ∧ XGB.bfD 0 k + bsz 23 0 5 k ≤ 2 ^ 31 ∧ XGB.wB6 0 + 150994944 ≤ XGB.bfD 0 k ∧
+    (∀ k ≤ 5, regs ≤ XGB.bfD 0 k ∧ XGB.bfD 0 k + bsz 23 0 5 k ≤ 2 ^ 31 ∧ XGB.wB6 0 + 218103808 ≤ XGB.bfD 0 k ∧
       XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.colBD 0) ∧
     (∀ k ≤ 5, ∀ k' ≤ 5, k ≠ k' → XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.bfD 0 k' ∨
       XGB.bfD 0 k' + bsz 23 0 5 k' ≤ XGB.bfD 0 k) ∧
     (∀ k ≤ 5, (XGB.tbD 0 + 2 * 5 ≤ XGB.bfD 0 k ∨ XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.tbD 0) ∧
       (XGB.tSD 0 + 2 * 5 ≤ XGB.bfD 0 k ∨ XGB.bfD 0 k + bsz 23 0 5 k ≤ XGB.tSD 0)) ∧
-    XGB.wB6 0 + 150994944 ≤ XGB.tbD 0 ∧ XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 ≤ XGB.colBD 0 ∧
-    regs ≤ XGB.wB6 0 ∧ (gsB0.map GroupX.nr).sum = 5 ∧ 32 ≤ ncB0 5 := by
+    XGB.wB6 0 + 218103808 ≤ XGB.tbD 0 ∧ XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 ≤ XGB.colBD 0 ∧
+    regs ≤ XGB.wB6 0 ∧ (gsB0.map GroupX.nr).sum = 5 ∧ 50 ≤ ncB0 5 := by
   decide +kernel
 
 /-! ## The glue and the transition at level 0 -/
@@ -102,12 +102,12 @@ theorem glueDB0 (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s : St) (hM 
   simp only [Nat.zero_add] at g0 g1 g2 g3 g4 g5 g6 g7 g8
   have hk1 : kapD 1 = 14 := rfl
   have hk0 : kapD 0 = 18 := rfl
-  have hc0 : XGB.colBD 0 = 1493172224 := rfl
-  have hc1 : XGB.colBD 1 = 1048580160 := rfl
+  have hc0 : XGB.colBD 0 = 1526726656 := rfl
+  have hc1 : XGB.colBD 1 = 1082134592 := rfl
   have hs0 : XGB.strD 0 = 8388608 := by norm_num [XGB.strD, XGB.ht6]
   have hs1 : XGB.strD 1 = 4194304 := by norm_num [XGB.strD, XGB.ht6]
   rw [hk1, hc0, hc1, hs0, hs1] at *
-  have hsz' : 1493172224 + 2 * 8388608 ≤ s.M.size := by omega
+  have hsz' : 1526726656 + 2 * 8388608 ≤ s.M.size := by omega
   obtain ⟨a1, a2, a3, a4⟩ := glueIR_cols I s hM (κ' := kapD 1) (ℓ' := 4) (ℓ := 5)
     (colB' := XGB.colBD 1) (str' := XGB.strD 1) (hA := F.hi 0) (colB := XGB.colBD 0) (str := XGB.strD 0)
     g1 g2 hA1 (by omega) g4 g5 g6 (by omega) (by omega) g8 (Or.inr (by omega)) (Tc := Tc') (hi := hv)
@@ -144,11 +144,11 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
     (hG4 : ∀ x, regs ≤ x → (x < XGB.colBD 0 ∨ XGB.colBD 0 + 2 * XGB.strD 0 ≤ x) → rd s1.M x = rd s.M x)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {rs : List (Rnd E2)}
     (hrows : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-      (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
+      (∀ p < 2 ^ 23, c.2.2 p = List.replicate 38 0 ++ row p) ∧
       wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-      ∀ p < 2 ^ 23, ∀ t < 18, rdK s.M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0)
+      ∀ p < 2 ^ 23, ∀ t < 26, rdK s.M (XGB.wB6 0 + 26 * p + t) = (row p).getD t 0)
     (hch : XGB.ChOK s.M (F.ch 0) 5 rs) :
-    XGB.LvRun I 0 L s 23 (dB 0) (XGB.tbD 0) (XGB.tSD 0) 0 5 ncB0 32 0 (domE 23 (by norm_num)) rs
+    XGB.LvRun I 0 L s 23 (dB 0) (XGB.tbD 0) (XGB.tSD 0) 0 5 ncB0 50 0 (domE 23 (by norm_num)) rs
       (midB0.word (cs.take (midB0.i + 1))) Tc := by
   have htr : semXIR I L.tr s = semXIR I (tr0IRB 23 (XGB.wB6 0) (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0)) s1 := by
     rw [htrE, semXIR_seq, hs1e]
@@ -158,9 +158,9 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
   have hreg : regs = 256 := rfl
   have e30 : (2 : ℕ) ^ 31 = 2147483648 := by norm_num
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
-  have hc0 : XGB.colBD 0 = 1493172224 := rfl
+  have hc0 : XGB.colBD 0 = 1526726656 := rfl
   have hs0 : XGB.strD 0 = 8388608 := by norm_num [XGB.strD, XGB.ht6]
-  have e18 : 18 * 2 ^ 23 = 150994944 := by norm_num
+  have e26 : 26 * 2 ^ 23 = 218103808 := by norm_num
   obtain ⟨n1, n2, n3, -, n5, n6, -, -, -⟩ := numB0
   obtain ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, -, -, -⟩ := layB0
   have hs1 : s1.M.size = s.M.size := by
@@ -170,7 +170,7 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
   have hcF : ∀ k < 5, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ XGB.wB6 0 := fun k hk ↦
     hF.1 0 (by norm_num) k (by show k < 6; omega)
   obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := hrows
-  have hrow1 : ∀ p < 2 ^ 23, ∀ t < 18, rdK s1.M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
+  have hrow1 : ∀ p < 2 ^ 23, ∀ t < 26, rdK s1.M (XGB.wB6 0 + 26 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
     rw [← hrow p hp t ht]
     simp only [rdK]
     rw [hG4 _ (by omega) (Or.inl (by omega))]
@@ -182,7 +182,7 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
     exact hch k hk
   obtain ⟨t1, t2, t3, t4, -, t6⟩ := tr0IRB_sem I (h := 23) (by norm_num) (base := XGB.wB6 0) (bf := XGB.bfD 0)
     (ch := F.ch 0) (tb := XGB.tbD 0) (tS := XGB.tSD 0) (rs.map fun r ↦ (r.α, r.β)) s1 hG1 (by omega)
-    (by rw [e18, hw0]; norm_num) (Or.inl (by rw [e18]; exact (n1 0 (by norm_num)).2.2.1)) row hrow1
+    (by rw [e26, hw0]; norm_num) (Or.inl (by rw [e26]; exact (n1 0 (by norm_num)).2.2.1)) row hrow1
     (cs := [c]) rfl hc1 hcr
     (fun k hk ↦ ⟨(n1 k hk).1, by have := (n1 k hk).2.1; omega, by have := (n1 k hk).2.1; omega⟩)
     (fun k hk ↦ ⟨(hcF k hk).1, by have := (hcF k hk).2; omega⟩) n2
@@ -225,10 +225,10 @@ def FinOutB (fin : XIR) (L0 : LevelX) (n₀ : ℕ) : Prop :=
     s.o = #[] → 2 ^ 31 ≤ s.M.size →
     Inv (semXIR I fin s).M ∧ (semXIR I fin s).o = #[] ∧ HeapHoldsB (semXIR I fin s).M (Whir.decDB U)
 
-/-- **`finXB` writes `decDB U`'s slots 0–15** from level 0's first 32 columns representing `U`. -/
-theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
+/-- **`finXB` writes `decDB U`'s slots 0–24** from level 0's first 50 columns representing `U`. -/
+theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 50 := by
   intro I s U ⟨Tc, hR, hC⟩ hI hO hsz
-  have hc0 : XGB.colBD 0 = 1493172224 := rfl
+  have hc0 : XGB.colBD 0 = 1526726656 := rfl
   have hs0 : XGB.strD 0 = 8388608 := by norm_num [XGB.strD, XGB.ht6]
   have hst : stride6 = 262144 := rfl
   have hcb : colB6 = 67108864 := rfl
@@ -239,18 +239,18 @@ theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
       XGB.colBD 0 + XGB.strD 0 * (2 * m) + stride6 < 2 ^ 64 ∧
       (XGB.colBD 0 + XGB.strD 0 * (2 * m) + stride6 ≤ colB6 ∨ colB6 + 34 * stride6 ≤ XGB.colBD 0 + XGB.strD 0 * (2 * m)) :=
     fun m hm ↦ by rw [hs0]; try omega
-  obtain ⟨f1, -, f3, f4⟩ := finIR_sem I (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) hsrc 16 (by norm_num) s hI
+  obtain ⟨f1, -, f3, f4⟩ := finIR_sem I (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) hsrc 25 (by norm_num) s hI
     (by omega)
   refine ⟨f3, f4.trans hO, fun w hw ↦ ?_⟩
   have hs : 0 < stride6 := by simp only [stride6]; norm_num
-  have hm : w / stride6 < 16 := (Nat.div_lt_iff_lt_mul hs).2 hw
+  have hm : w / stride6 < 25 := (Nat.div_lt_iff_lt_mul hs).2 hw
   have hw' : w = w / stride6 * stride6 + w % stride6 := by
     rw [Nat.mul_comm]; exact (Nat.div_add_mod w stride6).symm
   generalize w / stride6 = m at hm hw'
   generalize hr' : w % stride6 = r at hw'
   have hr : r < stride6 := by rw [← hr']; exact Nat.mod_lt _ hs
   subst hw'
-  rw [← Nat.add_assoc, show finXB = finIR (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 16 from rfl, f1 m hm r hr]
+  rw [← Nat.add_assoc, show finXB = finIR (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 25 from rfl, f1 m hm r hr]
   show _ = (K.lane (Whir.decDB U (m * stride6 + r))).toBitVec
   let u : Fin (0 + 5) → Bool := fun i ↦ m.testBit i
   have hu : bitsToNat u = m := bitsToNat_testBit (κ := 0 + 5) (by norm_num; omega)
@@ -264,7 +264,7 @@ theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
       rw [Nat.testBit_mod_two_pow, decide_eq_true i.isLt, Bool.true_and]
     rw [this]
     exact bitsToNat_testBit (by rw [hst] at hr; omega)
-  have hc := hC u 0 (by rw [hu]; show 2 * m + 0 < 32; omega) r (by rw [hst] at hr; norm_num; omega)
+  have hc := hC u 0 (by rw [hu]; show 2 * m + 0 < 50; omega) r (by rw [hst] at hr; norm_num; omega)
   rw [hu, coord0_E2] at hc
   have hc2 : rdK s.M (XGB.colBD 0 + XGB.strD 0 * (2 * m) + r) = (Tc u r).re := hc
   rw [decDB_of_rep hR, e1, e2]
@@ -281,9 +281,9 @@ structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Pro
     (o2 : TailOut E2 Lvm6.midB2.L.ko Lvm6.midB2.L.t (2 ^ 21))
     (rs3 : List (Rnd E2)) (sc : List E2) : Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-    (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
+    (∀ p < 2 ^ 23, c.2.2 p = List.replicate 38 0 ++ row p) ∧
     wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-    ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0
+    ∀ p < 2 ^ 23, ∀ t < 26, rdK M (XGB.wB6 0 + 26 * p + t) = (row p).getD t 0
   w1 : HoldsW M (XGB.wB6 1) 22 (0 + 4) (Lvm6.midB1.word (cs.take (Lvm6.midB1.i + 1)))
   w2 : HoldsW M (XGB.wB6 2) 21 (0 + 4) (Lvm6.midB2.word (cs.take (Lvm6.midB2.i + 1)))
   w3 : HoldsW M (XGB.wB6 3) 20 (0 + 4) (Lvm6.finB.word (cs.take (Lvm6.finB.i + 1)))
@@ -357,19 +357,19 @@ theorem mach_ofB (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s₀ : St) 
     (hH : ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
       RunMid midB0 l rs0 o0 l1 → RunMid Lvm6.midB1 l1 rs1 o1 l2 → RunMid Lvm6.midB2 l2 rs2 o2 l3 →
       RunFin Lvm6.finB l3 rs3 sc → FrontHeapB F s₀.M cs rs0 o0 rs1 o1 rs2 o2 rs3 sc) :
-    MachB I (LvB F) 32 XGB.bDep s₀ cs l := by
+    MachB I (LvB F) 50 XGB.bDep s₀ cs l := by
   intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   have H := hH rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
   have hw0 : XGB.wB6 0 = 134217728 := rfl
   have hreg : regs = 256 := rfl
-  have hb18 : XGB.bDep = 704643072 := rfl
+  have hb18 : XGB.bDep = 738197504 := rfl
   have e30 : (2 : ℕ) ^ 31 = 2147483648 := by norm_num
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
   have hS : ∀ j, 2 ^ 31 ≤ (XGB.lvRun I (LvB F) s₀ j).M.size := fun j ↦ by rw [XGB.lvRun_size]; exact hsz
   refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, n15, n16⟩ := XGB.num (i := 3) (by norm_num) (by norm_num)
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, l12⟩ := XGB.layoutD (i := 3) (by norm_num)
-    have hc3 : XGB.colBD 3 = 1513107648 := rfl
+    have hc3 : XGB.colBD 3 = 1546662080 := rfl
     have hs3 : XGB.strD 3 = 1048576 := by norm_num [XGB.strD, XGB.ht6]
     obtain ⟨hs1, hs2⟩ := hF.2.2
     obtain ⟨a1, a2, a3, a4⟩ := startIR_cols I s₀ hM (κ := 6) (ℓ := 4) (sA := F.s) (colB := XGB.colBD 3)
