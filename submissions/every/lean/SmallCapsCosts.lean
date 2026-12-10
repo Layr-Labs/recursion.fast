@@ -67,7 +67,8 @@ theorem walk_within (packed : Proof) (levs : List Lev) (actions : List Lvm6.V.It
       · rename_i okay
         rw [OProg.queries_bind, List.length_append]
         have once := openCompressed_queries_le H (ht - capOfL levs ht wd)
-          (if i = 0 then 24 else 0) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read
+          (if i = 0 then 24 else 0) (rowTailOf packed s.cursor.acc i).bytes
+          (8 * min (occL levs ht wd) wd) (rowTailOf packed s.cursor.acc i).fill s.cursor.ps s.read
         have bounded : s.cursor.ps.length * (ht - capOfL levs ht wd + 1) ≤ 2816 := by
           have h₁ : s.cursor.ps.length ≤ 128 := by omega
           have h₂ : ht - capOfL levs ht wd + 1 ≤ 22 := by omega

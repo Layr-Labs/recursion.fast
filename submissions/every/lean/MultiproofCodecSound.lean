@@ -111,11 +111,12 @@ theorem climb_good (L : Log) (d h : Nat) (ps : List Prefix) (r : Reader) (out : 
       have result := ih _ _ _ _ _ allGood ht
       simpa [Nat.add_assoc,Nat.add_comm 1 d] using result
 
-theorem openCompressed_good (L : Log) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_good (L : Log) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader)
     (out : List Prefix) (final : Reader)
-    (ok : (openCompressed d zeros rowBytes ps r).runLog L = some (some (out,final))) :
+    (ok : (openCompressed d zeros tailBytes rowBytes fillTail ps r).runLog L = some (some (out,final))) :
     ∀ p ∈ out, p.Good L d := by
-  cases h : readRows zeros rowBytes ps r with
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.runLog] at ok
   | some input =>
     obtain ⟨rows, next⟩ := input
@@ -167,11 +168,12 @@ theorem climb_positions (L : Log) (d h : Nat) (ps : List Prefix) (r : Reader) (o
       have mapped := congrArg (List.map Prefix.position) (readSiblings_firsts h ps r pairs next hin)
       simpa only [List.map_map, Function.comp_def] using mapped
 
-theorem openCompressed_positions (L : Log) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_positions (L : Log) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader)
     (out : List Prefix) (final : Reader)
-    (ok : (openCompressed d zeros rowBytes ps r).runLog L = some (some (out,final))) :
+    (ok : (openCompressed d zeros tailBytes rowBytes fillTail ps r).runLog L = some (some (out,final))) :
     out.map Prefix.position = ps := by
-  cases h : readRows zeros rowBytes ps r with
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.runLog] at ok
   | some input =>
     obtain ⟨rows,next⟩ := input
@@ -180,7 +182,7 @@ theorem openCompressed_positions (L : Log) (d zeros rowBytes : Nat) (ps : List N
     rw [climb_positions L d 0 hashes next out final ht]
     rw [mapO_runLog] at hh
     refine (mapOption_projection _ Prefix.position Opening.position ?_ _ _ hh).trans
-      (readRowsAux_positions _ _ _ _ _ _ _ h)
+      (readRowsAux_positions _ _ _ _ _ _ _ _ _ h)
     intro p q H
     rw [hashLeaf, runLog_query] at H
     obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp H
@@ -207,14 +209,15 @@ theorem climb_queries_le (H : ByteArray → Digest) (d h : Nat) (ps : List Prefi
           rw [mapO_run_length, count]
           simp [Nat.mul_succ, Nat.add_comm]
 
-theorem openCompressed_queries_le (H : ByteArray → Digest) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    ((openCompressed d zeros rowBytes ps r).queries H).length ≤ ps.length*(d+1) := by
-  cases h : readRows zeros rowBytes ps r with
+theorem openCompressed_queries_le (H : ByteArray → Digest) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader) :
+    ((openCompressed d zeros tailBytes rowBytes fillTail ps r).queries H).length ≤ ps.length*(d+1) := by
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.queries]
   | some input =>
     obtain ⟨rows,next⟩ := input
     have count : rows.length = ps.length := by
-      simpa using congrArg List.length (readRowsAux_positions zeros rowBytes ps {} r rows next h)
+      simpa using congrArg List.length (readRowsAux_positions zeros tailBytes rowBytes fillTail ps {} r rows next h)
     rw [openCompressed,h,OProg.queries_bind,List.length_append,
         mapO_queries_length hashLeaf H 1 (fun _ => rfl)]
     calc
