@@ -119,8 +119,8 @@ pub fn trace_stream(tr: &fs6::Trace) -> Vec<u8> {
     b
 }
 
-/// Node mode's `STREAM` words into the stack.
-pub fn write_stream(stack: &mut [F64], child: &Child) {
+/// Node mode's `STREAM` words into the stack; returns the byte length of the padded trace stream.
+pub fn write_stream(stack: &mut [F64], child: &Child) -> usize {
     let words = |b: &[u8]| -> Vec<u64> {
         b.chunks(8)
             .map(|c| {
@@ -130,7 +130,9 @@ pub fn write_stream(stack: &mut [F64], child: &Child) {
             })
             .collect()
     };
-    let ts = words(&trace_stream(&child.signed.tr));
+    let raw = trace_stream(&child.signed.tr);
+    let raw_len = raw.len();
+    let ts = words(&raw);
     assert!(ts.len() <= layout::STREAM_SIG, "the child's trace fits below σ' (CD: traceFits_P18)");
     for (w, &x) in ts.iter().enumerate() {
         stack[layout::stream_idx(w)] = F64(x);
@@ -144,6 +146,7 @@ pub fn write_stream(stack: &mut [F64], child: &Child) {
             stack[layout::stream_idx(base + w)] = F64(x);
         }
     }
+    raw_len
 }
 
 /// R8: load the circuit `Q` in use and compute its witness plan (`r3typed::witness::prewarm`), so that a step's
@@ -214,7 +217,7 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
         for (dst, b) in blocks.iter_mut().zip(xs.chunks_exact(32)) {
             *dst = std::array::from_fn(|m| u64::from_le_bytes(b[8 * m..8 * m + 8].try_into().unwrap()));
         }
-        let tr = Tree::new(blocks);
+        let tr = Tree::new_fast_outputs(blocks);
         let h = tr.root();
         debug_assert_eq!(h, data_root(xs), "D(1) is the contract's dataRoot");
 
@@ -236,17 +239,40 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
         drop(hdr_tx);
         let leaf = leaf_stmt(&h, n);
         let c = child.map_or(leaf, |ch| node_stmt(&ch.c_prev, &leaf));
-        let wt = tr.witness();
+        let one_step = ONE_STEP.load(std::sync::atomic::Ordering::Relaxed);
+        let zero_end = if opts.check { 64 } else if one_step { 33 } else { wsh.lanes };
+        let wt = tr.witness_deferred(zero_end);
         let upper = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         (tr, h, hdr, c, acc_in, wsh, wt, upper)
     });
-    let (witness, mut stack) = wt;
+    let (witness, mut stack, tree_fill) = wt;
     assert_eq!(stack.len(), 1 << layout::STACK_LOG);
-    swap_upper(&mut stack, &mut scratch);
-    put_scratch(scratch);
+    if ONE_STEP.load(std::sync::atomic::Ordering::Relaxed) && !opts.check {
+        let lo = UPPER.start << layout::ROW_LOG;
+        let hi = wsh.lanes << layout::ROW_LOG;
+        const CH: usize = 1 << 15;
+        parallel::chunks_mut(&mut stack[lo..hi], CH, |i, dst| {
+            dst.copy_from_slice(&scratch[lo + i * CH..][..dst.len()]);
+        });
+        primitives::release::give(scratch);
+    } else {
+        swap_upper(&mut stack, &mut scratch);
+        put_scratch(scratch);
+    }
     let Upper { sp_w, ty_w, mb_w } = upper;
     times.push(("witness", t.elapsed().as_secs_f64()));
     stop_after("witness");
+
+    // Overlap `TreeFill` (rounds 13..=24 of §6.2 witness) on a cached-stack worker thread during §6.1 `commit0`.
+    let tree_fill = std::sync::Arc::new(tree_fill);
+    let tree_fill_bg = std::sync::Arc::clone(&tree_fill);
+    let fill_handle = (!tree_fill.is_done()).then(|| {
+        std::thread::Builder::new()
+            .name("tree-fill".into())
+            .stack_size(2 << 20)
+            .spawn(move || tree_fill_bg.run_until_done())
+            .expect("tree-fill thread starts")
+    });
 
     // §6.1.
     let t = Instant::now();
@@ -258,7 +284,13 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
 
     // §6.2.
     let t = Instant::now();
-    let op = tree::prove_tree(&mut ps, &tr, &witness, &stack);
+    tree_fill.claim_all();
+    if let Some(h) = fill_handle {
+        h.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+    }
+    // P17 uses slots 0..43 (slots 43..64 are always zero); P18 uses slots 0..46.
+    let live_slots = if layout::ROW_LOG == 18 { 43 } else { layout::LANES };
+    let op = tree::prove_tree_live(&mut ps, &tr, &witness, &stack, live_slots);
     drop(witness);
     // `early-release`: `Tree`'s 117 MiB buffers (`inputs`, `outputs`, `digests`, `blocks`) are dead from here on
     primitives::release::give(tr.inputs);
@@ -462,14 +494,10 @@ fn witness_upper<'c>(stack: &mut [F64], child: Option<&Child>, circ: &'c r3typed
     // Every other block before the commitment and before §6.2 (which reads all 64 slots): STREAM, then the sponge
     // rows (they absorb STREAM and X), then T (its `KS` region reads Y), then the mini-bus columns.
     if let Some(ch) = child {
-        // R9: the sponge's `contRows` take the trace digest's rows `[1, B)` with the shape's `B` (FORMAT6 §6.3): a
-        // child whose stream has another block count would make a proof `V` rejects (dev proofs without the sponge
-        // part, or of a partial child, skip the check)
+        let raw_len = write_stream(stack, ch);
         if opts.sponge {
-            let blocks = trace_stream(&ch.signed.tr).len() / 136;
-            assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
+            assert_eq!(raw_len / 136, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
         }
-        write_stream(stack, ch);
     }
     let mut sp_c = opts.sponge.then(|| r3sponge::SpongeChain::run(&r3core::layout::SP17, stack, &r3sponge::cont_rows()));
     let hdr_q = hdr_rx.recv().expect("HDR from the tree thread");

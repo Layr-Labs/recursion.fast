@@ -188,23 +188,74 @@ impl SpongeChain {
     }
 
     /// The rows again on the messages the stack holds now: a row whose input is unchanged keeps its output (the
-    /// permutation is a function), the others are permuted; `Y` is written from the first changed row on.
+    /// permutation is a function), the others are permuted in multi-way waves across independent chains (`keccak_f_many`);
+    /// `Y` is written from the first changed row on. Bit-identical to permuting each changed row sequentially.
     pub fn rerun(&mut self, stack: &mut [F64]) {
         let lay = self.lay;
-        let mut first = None;
-        for x in 0..lay.rows() {
-            let mut s = if self.cont[x] { self.outputs[x - 1] } else { [0; STATE_LANES] };
-            for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
-                *w ^= stack[lay.msg_idx(x, l)].0;
+        let n = lay.rows();
+        let mut first: Option<usize> = None;
+
+        // Partition 0..n into independent chains `[start..end)` where `cont[x]` is false at `start` and true after.
+        let mut chains: Vec<(usize, usize)> = Vec::new();
+        let mut x = 0;
+        while x < n {
+            let start = x;
+            x += 1;
+            while x < n && self.cont[x] {
+                x += 1;
             }
-            if s == self.inputs[x] {
-                continue;
-            }
-            first.get_or_insert(x);
-            self.inputs[x] = s;
-            primitives::hash::keccak_f(&mut s);
-            self.outputs[x] = s;
+            chains.push((start, x));
         }
+
+        // Advance each chain past unchanged rows; collect chains currently sitting on a changed row into a wave.
+        let mut ready_rows: Vec<usize> = Vec::new();
+        let mut states: Vec<[u64; STATE_LANES]> = Vec::new();
+        let mut next_chains: Vec<(usize, usize)> = Vec::with_capacity(chains.len());
+
+        let advance_chain = |mut cur: usize,
+                             end: usize,
+                             inputs: &[[u64; STATE_LANES]],
+                             outputs: &[[u64; STATE_LANES]],
+                             cont: &[bool]|
+         -> Option<(usize, [u64; STATE_LANES])> {
+            while cur < end {
+                let mut s = if cont[cur] { outputs[cur - 1] } else { [0; STATE_LANES] };
+                for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
+                    *w ^= stack[lay.msg_idx(cur, l)].0;
+                }
+                if s != inputs[cur] {
+                    return Some((cur, s));
+                }
+                cur += 1;
+            }
+            None
+        };
+
+        while !chains.is_empty() {
+            ready_rows.clear();
+            states.clear();
+            next_chains.clear();
+            for &(cur, end) in &chains {
+                if let Some((row, st)) = advance_chain(cur, end, &self.inputs, &self.outputs, &self.cont) {
+                    first = Some(first.map_or(row, |f| f.min(row)));
+                    self.inputs[row] = st;
+                    ready_rows.push(row);
+                    states.push(st);
+                    if row + 1 < end {
+                        next_chains.push((row + 1, end));
+                    }
+                }
+            }
+            if states.is_empty() {
+                break;
+            }
+            primitives::hash::keccak_f_many(&mut states);
+            for (&row, st) in ready_rows.iter().zip(&states) {
+                self.outputs[row] = *st;
+            }
+            std::mem::swap(&mut chains, &mut next_chains);
+        }
+
         if let Some(x) = first {
             self.write_y(stack, x);
         }

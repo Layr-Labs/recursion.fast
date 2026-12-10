@@ -1,10 +1,10 @@
--- Compact Shape-B verifier (`VSBcompact`) over pruned 32-byte Merkle multiproofs.
--- Splits a compact proof `π` of size `pzBC = frontBytes + payloadBytes` into `front`
--- (the 5 non-opening segments of `P17B`) and `payload` (the pruned multiproof stream),
--- decodes and verifies the 4 WHIR opening batches via `openCompressed`, weaves back the
--- canonical unpacked `raw` proof of size `pzB`, and runs `FBcB`.
--- Proves: `VSBcompact_off`, `queries_VSBcompact`, and `VSBcompact_replays`.
+-- Compact Shape-B verifier (`VSBcompact`) over ShortFront and pruned 29-byte truncated Merkle multiproofs.
+-- Expands the ShortFront prefix into `front` (the 5 non-opening segments of `P17B`),
+-- decodes and verifies the 4 WHIR opening batches via `openCompressed` (29-byte siblings + L0 zero-lane strip),
+-- weaves back the canonical unpacked `raw` proof of size `pzB`, and runs `FBcB`.
+-- Proves: `VSBcompact_off`, `queries_VSBcompact`, and `VSBcompact_replaysT`.
 import CompactBCodec
+import ShortFrontBDef
 import Lvm6VTwBDep
 import Lvm6VBFin
 
@@ -17,13 +17,13 @@ open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
 /-! ## Compact layout constants for `P17B` (`lv = [0, 1, 0, 0]`) -/
 
 /-- Exact concatenated byte length of the 5 non-opening segments of `P17B`. -/
-def frontBytes : Nat := 38280
+def frontBytes : Nat := logicalFrontB
 
-/-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
-def payloadBytes : Nat := 78472
+/-- Fixed compact payload capacity for the 4 pruned 29-byte WHIR opening batches (multiple of 8). -/
+def payloadBytes : Nat := 72960
 
-/-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
-def pzBC : Nat := frontBytes + payloadBytes
+/-- Fixed compact proof size `|π_compact| = shortFrontBytes + payloadBytes`. -/
+def pzBC : Nat := shortFrontBytes + payloadBytes
 
 /-- The 5 non-opening segments `(rawStart, rawStop, frontDest)` of `P17B`. -/
 def regions : List (Nat × Nat × Nat) :=
@@ -134,7 +134,7 @@ def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
       let record := lb + 32 * path
       if s.openings.size ≠ i ∨ old.off ≠ f.1 ∨ old.ps.length > 64 ∨ path > 24 then .ret none
       else
-        (openCompressed path lb old.ps s.read).bind fun result =>
+        (openCompressed path lb (if i = 0 then 8 else 0) old.ps s.read).bind fun result =>
           match result with
           | none => .ret none
           | some (opened, next) =>
@@ -175,10 +175,12 @@ def verifyCompactWith (sh : VShape) (F : ByteArray → List NV → Bool)
 def VSBcompactRaw : Lvm.T.SProg := fun vk c π =>
   if flagB = true then
     if π.size = pzBC then
-      let front := π.extract 0 frontBytes
-      let payload := π.extract frontBytes pzBC
-      (verifyCompactWith (toVB P17B) (FBcB iBfast base6.P.eval8 tyFfastB pwSdep) vk c front payload).bind
-        fun res => .ret res.isSome
+      match expandFront π with
+      | none => .ret false
+      | some front =>
+        let payload := π.extract shortFrontBytes pzBC
+        (verifyCompactWith (toVB P17B) (FBcB iBfast base6.P.eval8 tyFfastB pwSdep) vk c front payload).bind
+          fun res => .ret res.isSome
     else .ret false
   else .ret false
 
@@ -313,12 +315,12 @@ theorem queries_itemC_le (H : ByteArray → Digest) (front : ByteArray) (levs : 
           have hps : s.cursor.ps.length ≤ 64 := by omega
           have hpath : ht - capOfL levs ht wd ≤ 24 := by omega
           rw [OProg.queries_bind]
-          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read
+          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read
           have hmul : s.cursor.ps.length * (1 + (ht - capOfL levs ht wd)) ≤ 1600 := by nlinarith
           have hq1600 : (OProg.queries H (openCompressed (ht - capOfL levs ht wd)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read)).length ≤ 1600 := hq.trans hmul
+              (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read)).length ≤ 1600 := hq.trans hmul
           apply Nat.add_le_add hq1600
-          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read) with
+          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read) with
           | none => simp [OProg.queries]
           | some pair =>
             dsimp only
@@ -348,26 +350,30 @@ theorem queries_VSBcompact (H : ByteArray → Digest) (vk c : Digest) (π : Proo
   split
   · split
     · split
-      · rw [OProg.queries_bind]
-        simp only [OProg.queries, List.length_nil, Nat.add_zero]
-        unfold verifyCompactWith
-        split
-        · dsimp only
+      · cases hexp : expandFront π with
+        | none => simp [OProg.queries]
+        | some front =>
+          dsimp only
+          rw [OProg.queries_bind]
+          simp only [OProg.queries, List.length_nil, Nat.add_zero]
+          unfold verifyCompactWith
           split
-          · simp only [OProg.queries, List.length_cons]
-            have h1 := queries_walkC_le H (π.extract 0 frontBytes) (toVB P17B).levs (toVB P17B).sched
-              ⟨⟨V.hdrLen (toVB P17B), ByteArray.empty,
-                H (Lvm.digestBytes (H q0Q) ++ (π.extract 0 frontBytes).extract 0 (V.hdrLen (toVB P17B))), [], [], [], 0⟩,
-               ⟨π.extract frontBytes pzBC, 0⟩, #[]⟩
-              (finishC (π.extract 0 frontBytes) F) 0
-              (fun s' => by unfold finishC; split <;> simp [OProg.queries])
-            have h2 := qSchedC_P17B
-            change ((primsC (π.extract 0 frontBytes) (levsB P17B)).walk (levsB P17B) (sched6B P17B) _ _ |>.queries H).length + 1 + 1 ≤ qVlvm
-            have h1' : ((primsC (π.extract 0 frontBytes) (levsB P17B)).walk (levsB P17B) (sched6B P17B) _ _ |>.queries H).length ≤
-                qSchedC (levsB P17B) (sched6B P17B) + 0 := h1
-            omega
+          · dsimp only
+            split
+            · simp only [OProg.queries, List.length_cons]
+              have h1 := queries_walkC_le H front (toVB P17B).levs (toVB P17B).sched
+                ⟨⟨V.hdrLen (toVB P17B), ByteArray.empty,
+                  H (Lvm.digestBytes (H q0Q) ++ front.extract 0 (V.hdrLen (toVB P17B))), [], [], [], 0⟩,
+                 ⟨π.extract shortFrontBytes pzBC, 0⟩, #[]⟩
+                (finishC front F) 0
+                (fun s' => by unfold finishC; split <;> simp [OProg.queries])
+              have h2 := qSchedC_P17B
+              change ((primsC front (levsB P17B)).walk (levsB P17B) (sched6B P17B) _ _ |>.queries H).length + 1 + 1 ≤ qVlvm
+              have h1' : ((primsC front (levsB P17B)).walk (levsB P17B) (sched6B P17B) _ _ |>.queries H).length ≤
+                  qSchedC (levsB P17B) (sched6B P17B) + 0 := h1
+              omega
+            · simp [OProg.queries]
           · simp [OProg.queries]
-        · simp [OProg.queries]
       · simp [OProg.queries]
     · simp [OProg.queries]
   · simp [OProg.queries]
@@ -472,11 +478,11 @@ theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
   set o1 := ops.getD 1 ByteArray.empty
   set o2 := ops.getD 2 ByteArray.empty
   set o3 := ops.getD 3 ByteArray.empty
-  have sf0 : f0.size = 35824 := by simp [f0, ByteArray.size_extract, hf, frontBytes]
-  have sf1 : f1.size = 416 := by simp [f1, ByteArray.size_extract, hf, frontBytes]
-  have sf2 : f2.size = 416 := by simp [f2, ByteArray.size_extract, hf, frontBytes]
-  have sf3 : f3.size = 1384 := by simp [f3, ByteArray.size_extract, hf, frontBytes]
-  have sf4 : f4.size = 240 := by simp [f4, ByteArray.size_extract, hf, frontBytes]
+  have sf0 : f0.size = 35824 := by simp [f0, ByteArray.size_extract, hf, frontBytes, logicalFrontB]
+  have sf1 : f1.size = 416 := by simp [f1, ByteArray.size_extract, hf, frontBytes, logicalFrontB]
+  have sf2 : f2.size = 416 := by simp [f2, ByteArray.size_extract, hf, frontBytes, logicalFrontB]
+  have sf3 : f3.size = 1384 := by simp [f3, ByteArray.size_extract, hf, frontBytes, logicalFrontB]
+  have sf4 : f4.size = 240 := by simp [f4, ByteArray.size_extract, hf, frontBytes, logicalFrontB]
   have so0 : o0.size = 37840 := hsz 0 (by decide)
   have so1 : o1.size = 25984 := hsz 1 (by decide)
   have so2 : o2.size = 18560 := hsz 2 (by decide)
@@ -696,17 +702,17 @@ theorem foldl_openings_append (acc : ByteArray) (ps : List Prefix) :
     rw [ih (acc ++ encodeOpening p), ih (ByteArray.empty ++ encodeOpening p),
         ByteArray.append_empty_left, ByteArray.append_assoc']
 
-theorem openN_of_prefixes (L : Log) (front raw : ByteArray) (hM : FrontMatches front raw)
+theorem openNT_of_prefixes (L : Log) (front raw : ByteArray) (hM : FrontMatches front raw)
     (co ht lv lb : Nat) :
     ∀ (ps : List Prefix) (off : Nat) (k : Nat → List Nat → OProg Bool),
       (∀ o ∈ ps, PrefixOk L lb (ht - lv) o ∧ o.position < 2 ^ ht ∧ capHitFront front co ht lv o.position o.current = true) →
       off + (encodeOpenings ps).size ≤ raw.size →
       raw.extract off (off + (encodeOpenings ps).size) = encodeOpenings ps →
-      (Lvm6.V.openN raw co ht lv lb (ps.map Prefix.position) off k).runLog L =
+      (openNT raw co ht lv lb (ps.map Prefix.position) off k).runLog L =
         (k (off + ps.length * (lb + 32 * (ht - lv)))
           ((List.range ps.length).map fun idx => off + idx * (lb + 32 * (ht - lv)))).runLog L
   | [], off, k, _, _, _ => by
-    simp [Lvm6.V.openN]
+    simp [openNT]
   | o :: os, off, k, hall, hsz, hex => by
     have ho := hall o (by simp)
     obtain ⟨⟨hrsz, hslen, e₀, he₀, hcl⟩, hlt, hcap⟩ := ho
@@ -746,21 +752,21 @@ theorem openN_of_prefixes (L : Log) (front raw : ByteArray) (hM : FrontMatches f
       rw [← h1, hexO, encodeOpening]
       have h2 := foldl_append_at o.row o.siblingsRev.reverse j (by rw [List.length_reverse]; omega)
       simpa [hrsz, Nat.add_assoc] using h2
-    simp only [List.map_cons, Lvm6.V.openN]
+    simp only [List.map_cons, openNT]
     rw [if_neg (by omega), hexRow]
     simp only [OProg.runLog, he₀, Option.bind_some]
     have hmod : o.position % 2 ^ ht = o.position := Nat.mod_eq_of_lt hlt
     rw [hmod]
-    have hclRun := climbN_of_ClimbLog L raw (ht - lv) 0 o.position e₀.2 o.current o.siblingsRev.reverse (off + lb)
+    have hclRun := climbNT_of_ClimbLog L raw (ht - lv) 0 o.position e₀.2 o.current o.siblingsRev.reverse (off + lb)
       (fun top off' => if Lvm6.V.capHit raw co ht lv o.position top then
-        Lvm6.V.openN raw co ht lv lb (os.map Prefix.position) off' fun off'' oss => k off'' (off :: oss)
+        openNT raw co ht lv lb (os.map Prefix.position) off' fun off'' oss => k off'' (off :: oss)
         else .ret false)
       hcl (by omega) hexSib
     simp only [Nat.pow_zero, Nat.div_one] at hclRun
     rw [hclRun, if_pos (capHit_of_capHitFront hM hcap)]
     have hoff : off + lb + 32 * (ht - lv) = off + (lb + 32 * (ht - lv)) := by omega
     rw [hoff]
-    have ih := openN_of_prefixes L front raw hM co ht lv lb os (off + (lb + 32 * (ht - lv)))
+    have ih := openNT_of_prefixes L front raw hM co ht lv lb os (off + (lb + 32 * (ht - lv)))
       (fun off'' oss => k off'' (off :: oss)) (fun q hq => hall q (List.mem_cons_of_mem _ hq))
       (by omega) hexRest
     rw [ih]
@@ -827,7 +833,7 @@ private theorem sim_rd (L : Log) (front : ByteArray) (levs : List Lev) (w : Nat)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
     (hk : ContSim L front kc kn) :
     ContSim L front (fun s => (primsC front levs).rd w s kc)
-      (fun raw ns => (PN raw levs).rd w ns (kn raw)) := by
+      (fun raw ns => (PNT raw levs).rd w ns (kn raw)) := by
   intro s raw opsAll acc hrun
   simp only [primsC] at hrun
   cases hr : readField front s.cursor.off w with
@@ -837,7 +843,7 @@ private theorem sim_rd (L : Log) (front : ByteArray) (levs : List Lev) (w : Nat)
     obtain ⟨hFM, hFr, hPref, hkn⟩ := hk _ raw opsAll acc hrun
     obtain ⟨hsz, hex⟩ := readField_eq_raw hFM hr
     refine ⟨hFM, hFr, hPref, ?_⟩
-    simp only [PN]
+    simp only [PNT, PN]
     rw [if_neg (by omega), hex]
     exact hkn
 
@@ -846,7 +852,7 @@ private theorem sim_draw (L : Log) (front : ByteArray) (levs : List Lev)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
     (hk : ContSim L front kc kn) :
     ContSim L front (fun s => (primsC front levs).draw chk upd s kc)
-      (fun raw ns => (PN raw levs).draw chk upd ns (kn raw)) := by
+      (fun raw ns => (PNT raw levs).draw chk upd ns (kn raw)) := by
   intro s raw opsAll acc hrun
   simp only [primsC] at hrun
   split at hrun
@@ -857,7 +863,7 @@ private theorem sim_draw (L : Log) (front : ByteArray) (levs : List Lev)
     · rename_i hchk
       obtain ⟨hFM, hFr, hPref, hkn⟩ := hk _ raw opsAll acc hrest
       refine ⟨hFM, hFr, hPref, ?_⟩
-      simp only [PN, if_pos hcap, OProg.runLog, he, Option.bind_some]
+      simp only [PNT, PN, if_pos hcap, OProg.runLog, he, Option.bind_some]
       rw [if_pos hchk]
       exact hkn
     · simp [OProg.runLog] at hrest
@@ -866,25 +872,25 @@ private theorem sim_draw (L : Log) (front : ByteArray) (levs : List Lev)
 private theorem sim_posRest (L : Log) (front : ByteArray) (levs : List Lev) (ht : Nat) :
     ∀ cs kc kn, ContSim L front kc kn →
       ContSim L front (fun s => (primsC front levs).posRest ht cs s kc)
-        (fun raw ns => (PN raw levs).posRest ht cs ns (kn raw))
-  | [], kc, kn, h => by simpa [Prims.posRest, primsC, PN] using h
+        (fun raw ns => (PNT raw levs).posRest ht cs ns (kn raw))
+  | [], kc, kn, h => by simpa [Prims.posRest, primsC, PNT, PN] using h
   | c :: cs, kc, kn, h => by
-    simp only [Prims.posRest, primsC, PN]
+    simp only [Prims.posRest, primsC, PNT, PN]
     exact sim_draw L front levs tt (addPs ht c) _ _ (sim_posRest L front levs ht cs kc kn h)
 
 private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : Item)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
     (hk : ContSim L front kc kn) :
     ContSim L front (fun s => (primsC front levs).item levs it s kc)
-      (fun raw ns => (PN raw levs).item levs it ns (kn raw)) := by
+      (fun raw ns => (PNT raw levs).item levs it ns (kn raw)) := by
   cases it with
   | E n =>
-    exact sim_rep L front (primsC front levs) (fun raw => PN raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
-      ((primsC front levs).rd 16) (fun raw => (PN raw levs).rd 16)
+    exact sim_rep L front (primsC front levs) (fun raw => PNT raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
+      ((primsC front levs).rd 16) (fun raw => (PNT raw levs).rd 16)
       (sim_rd L front levs 16) n kc kn hk
   | K n =>
-    exact sim_rep L front (primsC front levs) (fun raw => PN raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
-      ((primsC front levs).rd 8) (fun raw => (PN raw levs).rd 8)
+    exact sim_rep L front (primsC front levs) (fun raw => PNT raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
+      ((primsC front levs).rd 8) (fun raw => (PNT raw levs).rd 8)
       (sim_rd L front levs 8) n kc kn hk
   | cap i =>
     intro s raw opsAll acc hrun
@@ -896,17 +902,17 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
       obtain ⟨hFM, hFr, hPref, hkn⟩ := hk _ raw opsAll acc hrun
       obtain ⟨hsz, hex⟩ := readField_eq_raw hFM hr
       refine ⟨hFM, hFr, hPref, ?_⟩
-      simp only [Prims.item, PN]
+      simp only [Prims.item, PNT, PN]
       rw [if_neg (by omega), hex]
       exact hkn
   | B => exact sim_draw L front levs tt keepPs kc kn hk
   | G g => exact sim_rd L front levs 8 _ _ (sim_draw L front levs (pw g) keepPs kc kn hk)
   | D n =>
-    exact sim_rep L front (primsC front levs) (fun raw => PN raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
-      ((primsC front levs).draw tt keepPs) (fun raw => (PN raw levs).draw tt keepPs)
+    exact sim_rep L front (primsC front levs) (fun raw => PNT raw levs) rfl rfl (fun _ => rfl) (fun _ => rfl)
+      ((primsC front levs).draw tt keepPs) (fun raw => (PNT raw levs).draw tt keepPs)
       (sim_draw L front levs tt keepPs) n kc kn hk
   | pos i g =>
-    simp only [Prims.item, primsC, PN]
+    simp only [Prims.item, primsC, PNT, PN]
     intro s raw opsAll acc hrun
     exact (sim_rd L front levs 8 _ _ (sim_draw L front levs (pw g) _ _ _ (sim_posRest L front levs _ _ kc kn hk)))
       { s with cursor := { s.cursor with ps := [] } } raw opsAll acc hrun
@@ -945,7 +951,7 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
                 obtain ⟨hFM, hFr, hPrefPush, hkn⟩ := hk _ raw opsAll acc hcont
                 obtain ⟨hPref, hltAll, hOpsEq⟩ := IsPrefixArr.push_eq hPrefPush
                 obtain ⟨hposEq, hOk⟩ := openCompressed_runLog_ok L (ht - capOfL levs ht wd)
-                  (8 * min (occL levs ht wd) wd) s.cursor.ps s.read opened next hopen
+                  (8 * min (occL levs ht wd) wd) (if i = 0 then 8 else 0) s.cursor.ps s.read opened next hopen
                 have hlt4 : i < 4 := by
                   have : opsAll.size = 4 := by
                     have := congrArg List.length hFr.1
@@ -966,8 +972,8 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
                   simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
                   exact ⟨hOk o ho, h1.1.2, h1.2⟩
                 refine ⟨hFM, hFr, hPref, ?_⟩
-                simp only [Prims.item, PN, hc]
-                have hopenRun := openN_of_prefixes L front raw hFM co ht (capOfL levs ht wd)
+                simp only [Prims.item, PNT, hc]
+                have hopenRun := openNT_of_prefixes L front raw hFM co ht (capOfL levs ht wd)
                   (8 * min (occL levs ht wd) wd) opened f.1
                   (fun off' os => kn raw { s.cursor with
                     off := off'
@@ -984,24 +990,25 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
 theorem sim_walk (L : Log) (front : ByteArray) (levs : List Lev) :
     ∀ sched kc kn, ContSim L front kc kn →
       ContSim L front (fun s => (primsC front levs).walk levs sched s kc)
-        (fun raw ns => (PN raw levs).walk levs sched ns (kn raw))
-  | [], kc, kn, h => by simpa [Prims.walk, primsC, PN] using h
+        (fun raw ns => (PNT raw levs).walk levs sched ns (kn raw))
+  | [], kc, kn, h => by simpa [Prims.walk, primsC, PNT, PN] using h
   | it :: rest, kc, kn, h => by
-    simp only [Prims.walk, primsC, PN]
+    simp only [Prims.walk, primsC, PNT, PN]
     exact sim_item L front levs it _ _ (sim_walk L front levs rest kc kn h)
 
 /-- Helper: replay `verifyCompactWith` for an abstract decision function `F` (avoids unfolding `FBcB`). -/
-theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool) (vk c : Digest) (π : Proof)
+theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool) (vk c : Digest) (π front : Proof)
     (dec : Decoded) (hszπ : π.size = pzBC) (hb1 : (Lvm.u64At π 8 == 1) = true)
-    (hver : (verifyCompactWith (toVB P17B) F vk c (π.extract 0 frontBytes) (π.extract frontBytes pzBC)).runLog L =
+    (hfront824 : front.extract 0 824 = π.extract 0 824)
+    (hver : (verifyCompactWith (toVB P17B) F vk c front (π.extract shortFrontBytes pzBC)).runLog L =
       some (some dec)) :
     let raw := dec.1
     isS raw = true ∧ Cert.isB raw = true ∧ raw.size = XB.pzB ∧
-      FrontMatches (π.extract 0 frontBytes) raw ∧
-      (VB.bOneB (VS6M Cert.magicB (toVB P17B) F) vk c raw).runLog L = some true := by
+      FrontMatches front raw ∧
+      (Lvm.u64At raw 8 == 1) = true ∧
+      (VS6MT Cert.magicB (toVB P17B) F vk c raw).runLog L = some true := by
   obtain ⟨raw, opsAll, acc⟩ := dec
-  set front := π.extract 0 frontBytes
-  set payload := π.extract frontBytes pzBC
+  set payload := π.extract shortFrontBytes pzBC
   unfold verifyCompactWith at hver
   split at hver
   · rename_i hfront
@@ -1046,18 +1053,16 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         have h2 := ByteArray.extract_extract front 0 0 35824 824 (by decide) (by rw [hFM.1]; decide)
         simp only [Nat.add_zero, Nat.zero_add] at h1 h2
         rw [hhl, ← h1, hreg0, h2]
-      have hhdrPi : front.extract 0 (V.hdrLen (toVB P17B)) = π.extract 0 (V.hdrLen (toVB P17B)) := by
-        have h1 := ByteArray.extract_extract π 0 0 frontBytes 824 (by decide) (by rw [hszπ]; decide)
-        simp only [Nat.add_zero, Nat.zero_add] at h1
-        rw [hhl]; exact h1
-      have hrawPi824 : raw.extract 0 824 = π.extract 0 824 := hhdrRaw.trans hhdrPi
+      have hrawPi824 : raw.extract 0 824 = π.extract 0 824 := by
+        rw [← hhl]; exact hhdrRaw.trans hfront824
       have hbyte : ∀ k < 824, raw.get! k = π.get! k := fun k hk => by
         have h1 : (raw.extract 0 824).data.toList[k]! = (π.extract 0 824).data.toList[k]! := by
           rw [hrawPi824]
         simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
           List.drop_zero, ByteArray.get!] at h1 ⊢
         have hrSz : raw.data.size = 135896 := hFM.2.1
-        have hpSz : π.data.size = 116752 := hszπ
+        have hpSz : π.data.size = pzBC := hszπ
+        have hp824 : 824 ≤ pzBC := by decide
         rw [getElem!_pos _ k (by simp [hrSz]; omega),
             getElem!_pos _ k (by simp [hpSz]; omega)] at h1
         rw [getElem!_pos raw.data k (by omega), getElem!_pos π.data k (by omega)]
@@ -1097,25 +1102,25 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         simpa [Cert.magicB] using h0
       have hSraw : isS raw = true := by unfold isS; rw [h0raw]; decide
       have hBraw : Cert.isB raw = true := by unfold Cert.isB; rw [h7raw]; decide
-      refine ⟨hSraw, hBraw, hFM.2.1, hFM, ?_⟩
-      unfold VB.bOneB VS6M
-      rw [if_pos hb1Raw, if_pos (by rw [hFM.2.1, hhl]; decide), hhdrRaw, if_pos hhdr]
+      refine ⟨hSraw, hBraw, hFM.2.1, hFM, hb1Raw, ?_⟩
+      unfold VS6MT
+      rw [if_pos (by rw [hFM.2.1, hhl]; decide), hhdrRaw, if_pos hhdr]
       simp only [OProg.runLog, he₀, Option.bind_some, he₁]
-      rw [walkH_eq]
       exact hdrive
     · simp [OProg.runLog] at hver
   · simp [OProg.runLog] at hver
 
-/-- **Main replay theorem for `VSBcompact`**: every proof accepted by `VSBcompact` on log `L`
-has exact size `pzBC` and yields a canonical unpacked `raw` proof of size `pzB` sharing the
-exact same 5 front segments and accepted by `VSBdeployed` on the same log `L`. -/
-theorem VSBcompact_replays (L : Log) (vk c : Digest) (π : Proof)
+/-- **Main truncated replay theorem for `VSBcompact`**: every proof accepted by `VSBcompact` on log `L`
+has exact size `pzBC` and yields a canonical expanded `front` and unpacked `raw` proof of size
+`pzB` sharing the exact same 5 front segments and accepted by `Lvm.FST.VT (schemeBU ...)` on `L`. -/
+theorem VSBcompact_replaysT (Φ : Phases) (L : Log) (vk c : Digest) (π : Proof)
     (hacc : (VSBcompact vk c π).runLog L = some true) :
     π.size = pzBC ∧
-      ∃ raw : Proof,
+      ∃ front raw : Proof,
+        expandFront π = some front ∧
         isS raw = true ∧ Cert.isB raw = true ∧ raw.size = XB.pzB ∧
-        FrontMatches (π.extract 0 frontBytes) raw ∧
-        (V.VSBdeployed vk c raw).runLog L = some true := by
+        FrontMatches front raw ∧
+        (Lvm.FST.VT (Cert.schemeBU Φ vk Lvm6.VB.P₂ (Lvm6.VB.ok₂ vk)) (fun _ => true) c raw).runLog L = some true := by
   unfold VSBcompact VB.bOneB at hacc
   split at hacc
   · rename_i hb1
@@ -1124,20 +1129,36 @@ theorem VSBcompact_replays (L : Log) (vk c : Digest) (π : Proof)
     · rename_i hfl
       split at hacc
       · rename_i hszπ
-        rw [OProg.runLog_bind] at hacc
-        obtain ⟨res, hver, hret⟩ := Option.bind_eq_some_iff.mp hacc
-        simp only [OProg.runLog, Option.some.injEq] at hret
-        cases res with
-        | none => cases hret
-        | some dec =>
-          have h := verifyCompactWith_replays L (FBcB iBfast base6.P.eval8 tyFfastB pwSdep) vk c π dec hszπ hb1 hver
-          refine ⟨hszπ, dec.1, h.1, h.2.1, h.2.2.1, h.2.2.2.1, ?_⟩
-          have hdep : (V.VSBdeployed vk c dec.1) =
-              VB.bOneB (VS6M Cert.magicB (toVB P17B) (FBcB iBfast base6.P.eval8 tyFfastB pwSdep)) vk c dec.1 := by
-            unfold V.VSBdeployed VB.bOneB V.VSBfastB
-            split <;> rfl
-          rw [hdep]
-          exact h.2.2.2.2
+        cases hexp : expandFront π with
+        | none => rw [hexp] at hacc; simp [OProg.runLog] at hacc
+        | some front =>
+          rw [hexp] at hacc
+          dsimp only at hacc
+          rw [OProg.runLog_bind] at hacc
+          obtain ⟨res, hver, hret⟩ := Option.bind_eq_some_iff.mp hacc
+          simp only [OProg.runLog, Option.some.injEq] at hret
+          cases res with
+          | none => cases hret
+          | some dec =>
+            have h := verifyCompactWith_replays L (FBcB iBfast base6.P.eval8 tyFfastB pwSdep) vk c π front dec
+              hszπ hb1 (expandedFront_hdr824 hexp) hver
+            refine ⟨hszπ, front, dec.1, rfl, h.1, h.2.1, h.2.2.1, h.2.2.2.1, ?_⟩
+            have hf' : (guard6 && PhBTab.capInB && regChkB base6.Ti) = true := hfl
+            simp only [Bool.and_eq_true] at hf'
+            have hFBeq : FBcB iBfast base6.P.eval8 tyFfastB pwSdep = ProgB.FBspec iBdep tyCdep := by
+              have e1 : FBcB iBfast base6.P.eval8 tyFfastB pwSdep = FBc iBdep base6.P.eval8 tyFfast := by
+                rw [FBcB_eq iBfast base6.P.eval8 tyFfastB pwSdep (by rw [iBfast_eq]; exact pwSdep_f),
+                    iBfast_eq, tyFfastB_eq]
+              rw [e1]
+              funext π' acc
+              exact FBc_eq iBdep tyCdep (maokB iBdep) base6.P.eval8 (instOkB_dep hf'.1.1) tyFfast
+                (fun x o => by rw [tyFfast, claimsBFF_eq _ hf'.2]; exact tyFdep_dec x o) π' acc
+            have hspec : (VS6MT Cert.magicB (toVB P17B) (ProgB.FBspec iBdep tyCdep) vk c dec.1).runLog L = some true := by
+              rw [← hFBeq]; exact h.2.2.2.2.2
+            rw [VS6MT_eq Cert.magicB (toVB P17B) vk (fun x acc => V.replay (Lvm6.VB.P₂ x) acc.reverse)
+              (ProgB.FBspec iBdep tyCdep) (fun _ _ => rfl)] at hspec
+            rw [V_schemeBU_T_eq Φ vk hf'.1.2 c dec.1 h.2.2.2.2.1]
+            exact replay_refinesMT Cert.magicB (toVB P17B) vk Lvm6.VB.P₂ L c dec.1 hspec
       · simp [OProg.runLog] at hacc
     · simp [OProg.runLog] at hacc
   · simp [OProg.runLog] at hacc
