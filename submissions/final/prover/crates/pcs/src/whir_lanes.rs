@@ -273,9 +273,10 @@ impl LaneRounds {
             0 | 1 => &needs[m * nt..][..nt],
             _ => &fresh[(2 * m + (slot - 2) / 2) * nt..][..nt],
         };
+        let use_stream = 2 * n_pairs * len * std::mem::size_of::<F128>() >= (24 << 20);
         let rows = tracing::info_span!("Project", lanes = n_pairs).in_scope(|| {
             terms.project_rows(n_pairs, SLOTS, live, |m, blocks, feed| {
-                let stream = Stream::new();
+                let stream = use_stream.then(Stream::new);
                 let [mut pa, mut pb, mut xf] = [0; 3].map(|_| vec![F128::ZERO; block]);
                 // The limbs of `X F` and of the pair's lanes, each where it projects some term.
                 let mut limbs = [0, 2, 4].map(|slot| {
@@ -305,8 +306,15 @@ impl LaneRounds {
                         }
                         // SAFETY: each task owns its blocks of its pair.
                         unsafe {
-                            stream.copy(fp.slice(m * len + first, block), &pa);
-                            stream.copy(gp.slice(m * len + first, block), &pb);
+                            let fd = fp.slice(m * len + first, block);
+                            let gd = gp.slice(m * len + first, block);
+                            if let Some(ref s) = stream {
+                                s.copy(fd, &pa);
+                                s.copy(gd, &pb);
+                            } else {
+                                fd.copy_from_slice(&pa);
+                                gd.copy_from_slice(&pb);
+                            }
                         }
                         let outside = |c: usize| match last {
                             Some((before, _)) if c + 1 == first => before,

@@ -491,17 +491,17 @@ fn p17s_counts() {
     }
 }
 
-/// H6: shape B's literals against its schedule (SPEC-B §0: `|π| = 131,784`, `qS = 2,726`, 522 nonces), its length
-/// rule (leaf 144 B, node 64, `E`-leaf 256), and `mini_bus_at(12)` = P17's mini-bus.
+/// Shape B's literals against its schedule (`D = 3, S = 8`, `lanes = 26`: `|π| = 123,064`, `qS = 2,944`, 316 nonces),
+/// its length rule (leaf 208 B, node 64, `E`-leaf 256), and `mini_bus_at(12)` = P17's mini-bus.
 #[test]
 fn shape_b_counts() {
     let sh = &crate::params::PB;
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 316));
+    assert_eq!((sh.qs, sh.pi_len), (2944, 123_064));
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
-    assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
+    assert_eq!(sh.forbidden_lengths(), vec![64, 208, 256]);
     assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));
     assert_eq!((schedule::mb_grind_ab(12), schedule::mb_grind_ab(13)), (16, 17));
 }
