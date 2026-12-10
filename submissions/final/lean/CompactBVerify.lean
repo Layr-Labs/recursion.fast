@@ -20,7 +20,7 @@ open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
 def frontBytes : Nat := 38280
 
 /-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
-def payloadBytes : Nat := 78472
+def payloadBytes : Nat := 76360
 
 /-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
 def pzBC : Nat := frontBytes + payloadBytes
@@ -82,6 +82,84 @@ structure Driver where
 abbrev Decoded := Proof × Array ByteArray × List NV
 abbrev StepC := Driver → (Driver → OProg (Option Decoded)) → OProg (Option Decoded)
 
+/-- Split a novel-basis polynomial into the halves with the top bit clear and set.
+    Their evaluations differ by the normalized subspace polynomial at that bit. -/
+private def evalBlock (coeff : Array FE2) (weights : Array FK) (start : Nat) : Nat → FE2
+  | 0 => coeff.getD start 0
+  | depth + 1 =>
+    evalBlock coeff weights start depth +
+      (evalBlock coeff weights (start + 2^depth) depth).mulK (weights.getD depth 0)
+
+/-- Each of the four affine folds gives its odd input coefficient one. With lane 15
+    set to zero, the difference from the disclosed polynomial is exactly that lane. -/
+private def parityOffsets : Array Nat :=
+  #[1568, 1576, 1584, 1592, 1600, 1608, 1616, 1624, 1632, 1640, 1648, 1656,
+    1664, 1672, 2080, 2896, 2936, 2976, 3016, 3056, 3096, 3136, 3176, 3216,
+    3256, 3296, 3352, 3408, 3464, 3520, 3576, 3632, 3688, 3744, 3800, 3856,
+    3912, 3968, 4768, 4808, 4848, 4888, 4928, 4968, 5008, 5048, 5088, 5128,
+    5168, 5224, 5280, 5336, 5392, 5448, 5504, 5560, 5616, 5672, 5728, 5784,
+    5840, 6640, 6680, 6720, 6760, 6800, 6840, 6880, 6920, 6960, 7000, 7040,
+    7096, 7152, 7208, 7264, 7320, 7376, 7432, 7488, 7544, 7600, 7656, 7712,
+    8512, 8552, 8592, 8632, 8672, 8712, 8752, 8792, 8832, 8872, 8912, 8968,
+    9024, 9080, 9136, 9192, 9248, 9304, 9360, 9416, 9472, 9528, 9584, 10384,
+    10424, 10464, 10504, 10544, 10584, 10624, 10664, 10704, 10744, 10784, 10840, 10896,
+    10952, 11008, 11064, 11120, 11176, 11232, 11288, 11344, 11400, 11456, 12256, 12296,
+    12336, 12376, 12416, 12456, 12496, 12536, 12576, 12616, 12656, 12712, 12768, 12824,
+    12880, 12936, 12992, 13048, 13104, 13160, 13216, 13272, 13328, 14128, 14168, 14208,
+    14248, 14288, 14328, 14368, 14408, 14448, 14488, 14528, 14584, 14640, 14696, 14752,
+    14808, 14864, 14920, 14976, 15032, 15088, 15144, 15200, 16000, 16040, 16080, 16120,
+    16160, 16200, 16240, 16280, 16320, 16360, 16400, 16456, 16512, 16568, 16624, 16680,
+    16736, 16792, 16848, 16904, 16960, 17016, 17072, 17872, 17912, 17952, 17992, 18032,
+    18072, 18112, 18152, 18192, 18232, 18272, 18328, 18384, 18440, 18496, 18552, 18608,
+    18664, 18720, 18776, 18832, 18888, 18944, 19744, 19784, 19824, 19864, 19904, 19944,
+    19984, 20024, 20064, 20104, 20144, 20200, 20256, 20312, 20368, 20424, 20480, 20536,
+    20592, 20648, 20704, 20760, 20816, 21616, 21656, 21696, 21736, 21776, 21816, 21856,
+    21896, 21936, 21976, 22016, 22072, 22128, 22184, 22240, 22296, 22352, 22408, 22464,
+    22520, 22576, 22632, 22688, 23488, 23528, 23568, 23608, 23648, 23688, 23728, 23768,
+    23808, 23848, 23888, 23944, 24000, 24056, 24112, 24168, 24224, 24280, 24336, 24392,
+    24448, 24504, 24560, 24600, 24640, 24680, 24720, 24760, 24800, 24856, 24896, 24936,
+    24976, 25016, 25056, 25096, 25136, 25176, 25216, 26248, 26256, 26264, 26272, 26280,
+    26288, 26296, 26304, 26312, 26320, 26328, 26336, 26344, 26352, 26360, 26368, 26376,
+    26384, 26392, 26432, 26472, 26512, 26552, 26592, 26632, 26672, 26712, 26752, 26792,
+    26832, 26872, 26912, 26952, 27024, 27032, 27040, 27048, 27056, 27064, 27072, 27080,
+    27088, 27096, 27104, 27112, 27120, 27128, 27136, 27144, 27152, 27160, 27168, 27176,
+    27184, 27224, 27264, 27304, 27344, 27384, 27424, 27464, 27504, 27544, 27584, 27624,
+    27664, 27704, 27744, 27784, 27824, 27864, 27904, 27944, 27984, 28024, 28080, 28120,
+    28160, 28200, 28240, 28280, 28320, 28360, 28400, 28440, 28480, 28520, 28560, 28600,
+    28640, 28680, 28720, 28760, 28800, 28840, 28880, 28920, 28960, 29128, 29168, 29208,
+    29248, 29288, 29328, 29368, 29408, 29448, 29488, 29528, 29568, 29608, 29648, 29688,
+    29728, 29768, 29808, 29848, 29856, 31328, 31432, 31440, 31512, 31712, 31720, 31792,
+    31864, 31936, 32136, 32144, 32216, 32288, 32360, 32432, 32504, 32704, 32712, 32784,
+    32856, 32928, 33000, 33072, 33144, 33216, 33416, 33424, 33496, 33568, 33640, 33712,
+    33784, 33856, 33928, 34000, 34072, 34272, 34280, 34352, 34424, 34496, 34568, 34640,
+    34712, 34784, 34856]
+
+private def readParities (front : ByteArray) : Array Digest := Id.run do
+  let mut data := ByteArray.emptyWithCapacity 3297
+  for off in parityOffsets do
+    data := data ++ front.extract (off + 1) (off + 8)
+  return (Array.range 103).map (fun i => Lvm.digestAt data (32*i))
+
+private def openingReader (i : Nat) (front : ByteArray) (s : Driver) : Reader :=
+  if i = 0 && s.read.input.data[0]? == some 1 then { s.read with parities := readParities front }
+  else if i ≠ 3 then { s.read with parities := #[] } else
+    let draws := ((s.cursor.acc.take 160).filterMap fun
+      | .draw ans => some (fe2OfAns ans)
+      | _ => none).drop 3
+    let ordered := (draws.take 8).reverse.toArray
+    let rounds := (List.range 4).map fun j =>
+      { (default : RndF) with α := ordered.getD (2*j) 0, β := ordered.getD (2*j+1) 0 }
+    let coefficients := ((List.range 68).map fun j => fe2At front (36944 + 16*j)).toArray
+    { s.read with parities := #[], restoreLast := some fun p partialRow =>
+      let x := kOfNat p
+      let partialFold := foldRowF (FE2.ofK x) 4 rounds
+        (fun j => if j < 15 then fe2At partialRow (16*j) else 0) 0
+      let weights := (List.zipWith (· * ·) (vanL (rootsN.take 6) x) (invRootsN.take 7)).toArray
+      let value := evalBlock coefficients weights 0 6 +
+        (evalBlock coefficients weights 64 2).mulK (weights.getD 6 0)
+      let missing := value + partialFold
+      ByteArray.mk ((Lvm6.le64 missing.re.val ++ Lvm6.le64 missing.im.val).toArray) }
+
 def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
   skip := fun s k => k s
   seq := fun a b s k => a s fun s' => b s' k
@@ -134,7 +212,7 @@ def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
       let record := lb + 32 * path
       if s.openings.size ≠ i ∨ old.off ≠ f.1 ∨ old.ps.length > 64 ∨ path > 24 then .ret none
       else
-        (openCompressed path lb old.ps s.read).bind fun result =>
+        (openCompressed path lb old.ps (openingReader i front s)).bind fun result =>
           match result with
           | none => .ret none
           | some (opened, next) =>
@@ -166,7 +244,7 @@ def verifyCompactWith (sh : VShape) (F : ByteArray → List NV → Bool)
       .query q0Q fun a₀ =>
         .query (Lvm.digestBytes a₀ ++ header) fun st =>
           let cursor : NS := ⟨V.hdrLen sh, ByteArray.empty, st, [], [], [], 0⟩
-          let initial : Driver := ⟨cursor, ⟨payload, 0⟩, #[]⟩
+          let initial : Driver := ⟨cursor, ⟨payload, 1, none, #[]⟩, #[]⟩
           (primsC front sh.levs).walk sh.levs sh.sched initial (finishC front F)
     else .ret none
   else .ret none
@@ -313,12 +391,12 @@ theorem queries_itemC_le (H : ByteArray → Digest) (front : ByteArray) (levs : 
           have hps : s.cursor.ps.length ≤ 64 := by omega
           have hpath : ht - capOfL levs ht wd ≤ 24 := by omega
           rw [OProg.queries_bind]
-          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read
+          have hq := openCompressed_queries_le H (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps (openingReader i front s)
           have hmul : s.cursor.ps.length * (1 + (ht - capOfL levs ht wd)) ≤ 1600 := by nlinarith
           have hq1600 : (OProg.queries H (openCompressed (ht - capOfL levs ht wd)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read)).length ≤ 1600 := hq.trans hmul
+              (8 * min (occL levs ht wd) wd) s.cursor.ps (openingReader i front s))).length ≤ 1600 := hq.trans hmul
           apply Nat.add_le_add hq1600
-          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read) with
+          cases evalOracle H (openCompressed (ht - capOfL levs ht wd) (8 * min (occL levs ht wd) wd) s.cursor.ps (openingReader i front s)) with
           | none => simp [OProg.queries]
           | some pair =>
             dsimp only
@@ -358,7 +436,7 @@ theorem queries_VSBcompact (H : ByteArray → Digest) (vk c : Digest) (π : Proo
             have h1 := queries_walkC_le H (π.extract 0 frontBytes) (toVB P17B).levs (toVB P17B).sched
               ⟨⟨V.hdrLen (toVB P17B), ByteArray.empty,
                 H (Lvm.digestBytes (H q0Q) ++ (π.extract 0 frontBytes).extract 0 (V.hdrLen (toVB P17B))), [], [], [], 0⟩,
-               ⟨π.extract frontBytes pzBC, 0⟩, #[]⟩
+               ⟨π.extract frontBytes pzBC, 1, none, #[]⟩, #[]⟩
               (finishC (π.extract 0 frontBytes) F) 0
               (fun s' => by unfold finishC; split <;> simp [OProg.queries])
             have h2 := qSchedC_P17B
@@ -945,7 +1023,7 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
                 obtain ⟨hFM, hFr, hPrefPush, hkn⟩ := hk _ raw opsAll acc hcont
                 obtain ⟨hPref, hltAll, hOpsEq⟩ := IsPrefixArr.push_eq hPrefPush
                 obtain ⟨hposEq, hOk⟩ := openCompressed_runLog_ok L (ht - capOfL levs ht wd)
-                  (8 * min (occL levs ht wd) wd) s.cursor.ps s.read opened next hopen
+                  (8 * min (occL levs ht wd) wd) s.cursor.ps (openingReader i front s) opened next hopen
                 have hlt4 : i < 4 := by
                   have : opsAll.size = 4 := by
                     have := congrArg List.length hFr.1
@@ -1057,7 +1135,7 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
           List.drop_zero, ByteArray.get!] at h1 ⊢
         have hrSz : raw.data.size = 135896 := hFM.2.1
-        have hpSz : π.data.size = 116752 := hszπ
+        have hpSz : π.data.size = 114640 := hszπ
         rw [getElem!_pos _ k (by simp [hrSz]; omega),
             getElem!_pos _ k (by simp [hpSz]; omega)] at h1
         rw [getElem!_pos raw.data k (by omega), getElem!_pos π.data k (by omega)]

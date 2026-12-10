@@ -21,7 +21,7 @@ use r3core::claim::{PClaim, check_all};
 use r3core::layout;
 use r3core::open6;
 
-use crate::format::{Sig, Signed, put_sig};
+use crate::format::{Sig, Signed};
 use crate::keccak::{data_root, leaf_stmt, node_stmt};
 use fs6::Digest;
 
@@ -103,47 +103,43 @@ fn stop_after(phase: &str) {
     }
 }
 
-/// The trace stream `0x54 ‖ Σ (enc64 |q| ‖ q ‖ a)` with its Keccak-256 padding to whole 136-byte blocks.
-pub fn trace_stream(tr: &fs6::Trace) -> Vec<u8> {
-    let mut b = vec![0x54u8];
-    for (q, a) in tr {
-        b.extend_from_slice(&(q.len() as u64).to_le_bytes());
-        b.extend_from_slice(q);
-        b.extend_from_slice(a);
+fn write_trace(words: &mut [F64], trace: &fs6::Trace) -> usize {
+    use std::io::Write;
+    let bytes: &mut [u8] = primitives::cast_slice_mut(words);
+    let capacity = bytes.len();
+    let mut dst = bytes;
+    dst.write_all(&[0x54]).expect("space for trace tag");
+    for (query, answer) in trace {
+        dst.write_all(&(query.len() as u64).to_le_bytes()).expect("space for query length");
+        dst.write_all(query).expect("space for query");
+        dst.write_all(answer).expect("space for answer");
     }
-    let l = b.len();
-    let blocks = l / 136 + 1;
-    b.resize(136 * blocks, 0);
-    b[l] ^= 0x01;
-    b[136 * blocks - 1] ^= 0x80;
-    b
+    let len = capacity - dst.len();
+    let blocks = len / 136 + 1;
+    let padding = &mut dst[..blocks * 136 - len];
+    padding.fill(0);
+    padding[0] = 0x01;
+    *padding.last_mut().unwrap() |= 0x80;
+    #[cfg(target_endian = "big")]
+    for word in &mut words[..blocks * 17] { word.0 = u64::from_le(word.0); }
+    blocks
 }
 
-/// Node mode's `STREAM` words into the stack.
-pub fn write_stream(stack: &mut [F64], child: &Child) {
-    let words = |b: &[u8]| -> Vec<u64> {
-        b.chunks(8)
-            .map(|c| {
-                let mut w = [0u8; 8];
-                w[..c.len()].copy_from_slice(c);
-                u64::from_le_bytes(w)
-            })
-            .collect()
-    };
-    let ts = words(&trace_stream(&child.signed.tr));
-    assert!(ts.len() <= layout::STREAM_SIG, "the child's trace fits below σ' (CD: traceFits_P18)");
-    for (w, &x) in ts.iter().enumerate() {
-        stack[layout::stream_idx(w)] = F64(x);
-    }
+/// Node mode's trace and two signatures, in the exact word order read by the circuit.
+pub fn write_stream(stack: &mut [F64], child: &Child) -> usize {
+    let start = layout::stream_idx(0);
+    let blocks = write_trace(&mut stack[start..start + layout::STREAM_SIG], &child.signed.tr);
     for (base, sig) in [(layout::STREAM_SIG, &child.signed.sig), (layout::STREAM_SIG_LEAF, child.sigma_leaf.get())] {
-        let mut b = Vec::new();
-        put_sig(&mut b, sig);
-        let ws = words(&b);
-        assert_eq!(ws.len(), 597);
-        for (w, &x) in ws.iter().enumerate() {
-            stack[layout::stream_idx(base + w)] = F64(x);
+        let dest = &mut stack[start + base..start + base + 597];
+        assert_eq!(1 + 4 * (sig.ots.len() + sig.path.len()), dest.len());
+        dest[0] = F64(sig.idx);
+        for (out, digest) in dest[1..].chunks_exact_mut(4).zip(sig.ots.iter().chain(&sig.path)) {
+            for (word, chunk) in out.iter_mut().zip(digest.as_chunks::<8>().0) {
+                *word = F64(u64::from_le_bytes(*chunk));
+            }
         }
     }
+    blocks
 }
 
 /// R8: load the circuit `Q` in use and compute its witness plan (`r3typed::witness::prewarm`), so that a step's
@@ -462,14 +458,10 @@ fn witness_upper<'c>(stack: &mut [F64], child: Option<&Child>, circ: &'c r3typed
     // Every other block before the commitment and before §6.2 (which reads all 64 slots): STREAM, then the sponge
     // rows (they absorb STREAM and X), then T (its `KS` region reads Y), then the mini-bus columns.
     if let Some(ch) = child {
-        // R9: the sponge's `contRows` take the trace digest's rows `[1, B)` with the shape's `B` (FORMAT6 §6.3): a
-        // child whose stream has another block count would make a proof `V` rejects (dev proofs without the sponge
-        // part, or of a partial child, skip the check)
+        let blocks = write_stream(stack, ch);
         if opts.sponge {
-            let blocks = trace_stream(&ch.signed.tr).len() / 136;
             assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
         }
-        write_stream(stack, ch);
     }
     let mut sp_c = opts.sponge.then(|| r3sponge::SpongeChain::run(&r3core::layout::SP17, stack, &r3sponge::cont_rows()));
     let hdr_q = hdr_rx.recv().expect("HDR from the tree thread");

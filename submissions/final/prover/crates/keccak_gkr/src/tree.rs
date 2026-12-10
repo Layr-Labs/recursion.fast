@@ -104,8 +104,9 @@ pub struct Tree {
     pub inputs: Vec<[u64; STATE_LANES]>,
     /// `D(row)`.
     pub digests: Vec<[u64; 4]>,
-    /// The permutation's whole output state of every row (R6; `digests` is its lanes 0–3).
-    pub outputs: Vec<[u64; STATE_LANES]>,
+    /// The permutation's whole output state of every row in blocked lane-major layout:
+    /// `[block_of_1024][lane 0..25][row_in_block 0..1024]` (`25 * 2 * n` `F64` words).
+    pub outputs: Vec<F64>,
     /// Dev forgeries (R2's tests): `(row, m, xor)` on a parent row's raw slot, the tree above it rehashed.
     pub forged: Vec<(usize, usize, u64)>,
 }
@@ -119,48 +120,79 @@ impl Tree {
         assert!(n.is_power_of_two() && n >= 1 << 12, "the tree batch takes 2^k blocks, k ≥ 12");
         let log_blocks = n.ilog2() as usize;
         // `no-zero`: not zeroed first (a 2 × 52 MB memset on one thread): every row is written below.
-        // SAFETY: `[u64; 25]` and `[u64; 4]` are plain; every element is written before it is read (below).
+        // SAFETY: `[u64; 25]`, `[u64; 4]`, and `F64` are plain; every element is written before it is read (below).
         let mut inputs: Vec<[u64; STATE_LANES]> = unsafe { primitives::uninit_vec(2 * n) };
-        let mut outputs: Vec<[u64; STATE_LANES]> = unsafe { primitives::uninit_vec(2 * n) };
+        let mut outputs: Vec<F64> = unsafe { primitives::uninit_vec(STATE_LANES * 2 * n) };
         let mut digests: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(2 * n) };
         // lvm6 `subtrees`: one task per subtree of `2^SUBTREE_LOG` leaves builds its rows level by level, leaves
-        // first, each row's input, permutation and digest together (was two dispatches a level, a level at a time, and
-        // the digests in a pass of their own); then the levels above the subtrees' roots, and row 0 (`0^4 ‖ D(1)`).
-        // The same rows: inputs from the same children, the same permutation.
+        // first, each row's input, permutation and digest together, writing `outputs` directly into blocked
+        // lane-major layout `[block_of_1024][lane][row]` so `output_claim_with_low` runs zero-transpose `dot_base`.
         let top = log_blocks - SUBTREE_LOG.min(log_blocks);
         let (ip, op, dp) = (parallel::SendPtr(inputs.as_mut_ptr()), parallel::SendPtr(outputs.as_mut_ptr()), parallel::SendPtr(digests.as_mut_ptr()));
-        parallel::for_each(1 << top, |k| {
-            for t in (top..=log_blocks).rev() {
-                let w = 1usize << (t - top);
-                let lo = (1usize << t) + k * w;
-                // SAFETY: rows `lo .. lo + w` of level `t` are subtree `k`'s alone, and the children it reads (rows
-                // `2j`, `2j + 1`, of level `t + 1`) are its own, written by this task at the level before.
-                let (ins, outs, ds) = unsafe { (ip.slice(lo, w), op.slice(lo, w), dp.slice(lo, w)) };
-                for (j, x) in (lo..).zip(ins.iter_mut()) {
-                    *x = if t == log_blocks {
-                        item_lanes(&blocks[j - n])
-                    } else {
-                        // SAFETY: as above.
-                        let (l, r) = unsafe { (&*op.add(2 * j), &*op.add(2 * j + 1)) };
-                        node_lanes(&lanes4(l), &lanes4(r))
-                    };
+        parallel::map_reduce_with_state(
+            1 << top,
+            || vec![[0u64; STATE_LANES]; 1 << SUBTREE_LOG],
+            || (),
+            |buf, _, k| {
+                for t in (top..=log_blocks).rev() {
+                    let w = 1usize << (t - top);
+                    let lo = (1usize << t) + k * w;
+                    // SAFETY: rows `lo .. lo + w` of level `t` are subtree `k`'s alone, and the children it reads (rows
+                    // `2j`, `2j + 1`, of level `t + 1`) are its own, written by this task at the level before.
+                    let (ins, ds) = unsafe { (ip.slice(lo, w), dp.slice(lo, w)) };
+                    for (j, x) in (lo..).zip(ins.iter_mut()) {
+                        *x = if t == log_blocks {
+                            item_lanes(&blocks[j - n])
+                        } else {
+                            // SAFETY: as above.
+                            let (l, r) = unsafe { (&*dp.add(2 * j), &*dp.add(2 * j + 1)) };
+                            node_lanes(l, r)
+                        };
+                    }
+                    let outs = &mut buf[..w];
+                    outs.copy_from_slice(ins);
+                    primitives::hash::keccak_f_many(outs);
+                    for (d, o) in ds.iter_mut().zip(outs.iter()) {
+                        *d = lanes4(o);
+                    }
+                    // Write blocked lane-major outputs: `w <= 1024` and `lo` is aligned to `w`, so `lo..lo+w`
+                    // lies strictly inside one 1024-row block `b = lo >> 10` at local offset `r0 = lo & 1023`.
+                    let b = lo >> 10;
+                    let r0 = lo & 1023;
+                    for l in 0..STATE_LANES {
+                        let base = ((b * STATE_LANES + l) << 10) + r0;
+                        // SAFETY: disjoint `(b, l, r0..r0+w)` across tasks `k` and levels `t`.
+                        let dst = unsafe { op.slice(base, w) };
+                        for (dst_w, o) in dst.iter_mut().zip(outs.iter()) {
+                            *dst_w = F64(o[l]);
+                        }
+                    }
                 }
-                outs.copy_from_slice(ins);
-                primitives::hash::keccak_f_many(outs);
-                for (d, o) in ds.iter_mut().zip(outs.iter()) {
-                    *d = lanes4(o);
-                }
-            }
-        });
+            },
+            |_, _| (),
+        );
         for j in (1..1usize << top).rev() {
-            inputs[j] = node_lanes(&lanes4(&outputs[2 * j]), &lanes4(&outputs[2 * j + 1]));
-            outputs[j] = permuted(&inputs[j]);
-            digests[j] = lanes4(&outputs[j]);
+            inputs[j] = node_lanes(&digests[2 * j], &digests[2 * j + 1]);
+            let out = permuted(&inputs[j]);
+            digests[j] = lanes4(&out);
+            let (b, r0) = (j >> 10, j & 1023);
+            for l in 0..STATE_LANES {
+                outputs[((b * STATE_LANES + l) << 10) + r0] = F64(out[l]);
+            }
         }
-        inputs[0] = node_lanes(&[0; 4], &lanes4(&outputs[1]));
-        outputs[0] = permuted(&inputs[0]);
-        digests[0] = lanes4(&outputs[0]);
+        inputs[0] = node_lanes(&[0; 4], &digests[1]);
+        let out0 = permuted(&inputs[0]);
+        digests[0] = lanes4(&out0);
+        for l in 0..STATE_LANES {
+            outputs[l << 10] = F64(out0[l]);
+        }
         Self { log_blocks, blocks, inputs, digests, outputs, forged: Vec::new() }
+    }
+
+    /// Reconstruct row `row`'s 25 output lanes from the blocked lane-major `outputs` buffer.
+    pub fn output_row(&self, row: usize) -> [u64; STATE_LANES] {
+        let (b, r0) = (row >> 10, row & 1023);
+        std::array::from_fn(|l| self.outputs[((b * STATE_LANES + l) << 10) + r0].0)
     }
 
     /// Dev (TOY2's A1): parent row `row ≥ 1` commits a wrong word in slot `m < 8` and is hashed from it, and so is
@@ -172,12 +204,19 @@ impl Tree {
         while k >= 1 {
             let w: [u64; 8] = std::array::from_fn(|j| self.raw(k, j));
             self.inputs[k] = node_lanes(&[w[0], w[1], w[2], w[3]], &[w[4], w[5], w[6], w[7]]);
-            self.outputs[k] = permuted(&self.inputs[k]);
+            let out = permuted(&self.inputs[k]);
+            let (b, r0) = (k >> 10, k & 1023);
+            for l in 0..STATE_LANES {
+                self.outputs[((b * STATE_LANES + l) << 10) + r0] = F64(out[l]);
+            }
             self.digests[k] = digest_of(&self.inputs[k]);
             k /= 2;
         }
         self.inputs[0] = node_lanes(&[0; 4], &self.digests[1]);
-        self.outputs[0] = permuted(&self.inputs[0]);
+        let out0 = permuted(&self.inputs[0]);
+        for l in 0..STATE_LANES {
+            self.outputs[l << 10] = F64(out0[l]);
+        }
         self.digests[0] = digest_of(&self.inputs[0]);
     }
 
@@ -196,21 +235,18 @@ impl Tree {
         let low = packed_eq(&instance[..LOW]);
         let high = eq_table(&instance[LOW..]);
         let start_lane = if lanes0_3.is_some() { 4 } else { 0 };
-        let active = STATE_LANES - start_lane;
-        let mut lanes = parallel::map_reduce_with_state(
+        let mut lanes = parallel::map_reduce(
             self.rows() >> LOW,
-            || vec![F64(0); active << LOW],
             || [F128::ZERO; STATE_LANES],
-            |cols, acc, b| {
-                for (r, out) in self.outputs[b << LOW..][..1 << LOW].iter().enumerate() {
-                    for l in start_lane..STATE_LANES {
-                        cols[((l - start_lane) << LOW) + r] = F64(out[l]);
-                    }
-                }
+            |b| {
                 let hb = high[b];
-                for (l, col) in (start_lane..STATE_LANES).zip(cols.chunks_exact(1 << LOW)) {
-                    acc[l] += hb * dot_base(&low, col).reduce();
+                let mut acc = [F128::ZERO; STATE_LANES];
+                let base = (b * STATE_LANES) << LOW;
+                for l in start_lane..STATE_LANES {
+                    let col = &self.outputs[base + (l << LOW)..][..1 << LOW];
+                    acc[l] = hb * dot_base(&low, col).reduce();
                 }
+                acc
             },
             |mut a, b| {
                 for (a, b) in a.iter_mut().zip(b) {
@@ -517,32 +553,42 @@ fn open_inputs(ps: &mut ProverState, shape: Shape, stack: &[F64], zero: &[bool],
     let eq_top = [F128::ONE + r_top, r_top];
     // slices[t·64 + s][i][z] = Σ_pm eq(r_mid, pm)·bit z of q[i + 16·pm + t·n/2, s].
     let slices = instance_slices(stack, zero, n, r_mid);
-    let per_instance: Vec<F128> = (0..16)
-        .map(|i| {
-            let mut acc = F128::ZERO;
-            for t in 0..2 {
-                let mut inner = F128::ZERO;
-                for s in 0..MID + STATE_LANES {
-                    inner += dot(&wt[t][64 * s..][..64], &slices[64 * t + s][i]);
+    use primitives::field::{Acc8, F128x8, msg_lone8_ext};
+    let per_instance = parallel::map_collect(16, |i| {
+        let mut value = F128::ZERO;
+        for t in 0..2 {
+            let mut inner = Acc8::ZERO;
+            let raw = if t == 0 { 8 } else { 4 };
+            for s in (0..raw).chain(MID..MID + STATE_LANES) {
+                let w = &wt[t][64 * s..][..64];
+                let slice = &slices[SLOTS * t + s][i];
+                for (x, y) in w.as_chunks::<8>().0.iter().zip(slice.as_chunks::<8>().0) {
+                    inner ^= msg_lone8_ext(x, y);
                 }
-                acc += eq_top[t] * inner;
             }
-            acc
-        })
-        .collect();
+            value += eq_top[t] * inner.reduce();
+        }
+        value
+    });
     let (_, mu, low) = prove_rounds(ps, per_instance, claim.mu.to_vec(), 1, F128::ONE, &mut value);
     let eq_low = eq_table(&low);
-    let mut table = vec![F128::ZERO; 2 * 64 * SLOTS];
-    let mut weights = vec![F128::ZERO; 2 * 64 * SLOTS];
-    for s in 0..SLOTS {
-        for t in 0..2 {
-            let at = 64 * (t + 2 * s);
-            for z in 0..64 {
-                table[at + z] = (0..16).map(|i| eq_low[i] * slices[64 * t + s][i][z]).sum();
-                weights[at + z] = eq_top[t] * wt[t][64 * s + z];
+    let table = parallel::map_collect(2 * SLOTS, |row| {
+        let (s, t) = (row / 2, row % 2);
+        let mut sums = [F128x8::splat(F128::ZERO).mul_unreduced(F128x8::splat(F128::ZERO)); 8];
+        for (&eq, slice) in eq_low.iter().zip(&slices[SLOTS * t + s]) {
+            let weight = F128x8::splat(eq);
+            for (sum, chunk) in sums.iter_mut().zip(slice.as_chunks::<8>().0) {
+                *sum ^= weight.mul_unreduced(F128x8::from_array(chunk));
             }
         }
-    }
+        let blocks = sums.map(|v| v.reduce_lanes().to_array());
+        std::array::from_fn::<_, 64, _>(|z| blocks[z / 8][z % 8])
+    });
+    let table = table.into_flattened();
+    let weights = parallel::map_collect(2 * SLOTS, |row| {
+        let (s, t) = (row / 2, row % 2);
+        std::array::from_fn::<_, 64, _>(|z| eq_top[t] * wt[t][64 * s + z])
+    }).into_flattened();
     let (mut s_z, _, rest) = prove_rounds(ps, table, weights, 64, mu[0], &mut value);
     s_z[5] = flip(s_z[5], tamper5);
     ps.add_scalars(&s_z);

@@ -33,8 +33,8 @@ def inRegion8 (off size : Nat) : Bool :=
   regions.any fun (start, stop, _) =>
     decide (start ≤ off ∧ off + size ≤ stop ∧ off % 8 = 0 ∧ size % 8 = 0)
 
-/-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 14,599`). -/
-def pLBC : Nat := 14599
+/-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 14,515`). -/
+def pLBC : Nat := 14335
 
 theorem pLBC_eq : pLBC = posL pzBC := rfl
 

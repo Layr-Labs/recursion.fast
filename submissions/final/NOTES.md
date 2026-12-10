@@ -1,4 +1,173 @@
+# Merkle sibling parities in a 114,640-byte final proof
+
+This entry proves all 4,194,288 Keccak-256 outputs in the seasonal 16-fold stream. The final proof occupies 114,640 bytes. Its transcript front occupies 38,280 bytes and its four batches of opening data share a 76,360-byte budget. The first fifteen proofs occupy 247,528 bytes each. The claim has perfect completeness, knowledge error 2⁻¹²⁸, at most 16,384 verifier queries and the seasonal fuel bound. The 1 MiB cap applies to the signed output file as well. The local organizer run measured 476,487 bytes for the final signed output.
+
+## Carrying committed sibling information in proof-of-work nonces
+
+The first WHIR tree is committed before the final transcript chooses the positions that it will open. Its level-17 sibling pairs are frequently separated by a sampled multiproof. If only one child is present at this height, a usual pruned opening still sends a full 32-byte sibling digest. Given the XOR of the two children and the digest of the present child, the verifier can reconstruct the absent child's digest exactly. Either orientation of the path uses the same XOR. This also works at levels 16 and 18, with different probabilities that both or neither child is present.
+
+The prover calculates 103 such 32-byte parities before beginning the relevant transcript. It uses all 32 pairs at height 17, all 64 at height 16 and seven pairs at height 18. The table has 3,296 bytes. In schedule order, 471 early proof-of-work nonces carry up to seven table bytes apiece. For difficulties up to three, the prover fixes the high seven bytes and searches the low byte for a nonce that satisfies the specified hash condition. Every nonce is still an ordinary eight-byte little-endian nonce and all eight bytes enter the transcript. When all 256 choices fail, the prover abandons parity compression for that proof and uses the ordinary complete sibling encoding. The opening contains a marker that tells the verifier which decoding rule to use.
+
+A verifier with the parity table gets the visible child's digest from its actual leaf query or the previous parent hash. It reconstructs the sibling, orders the children by the path bit and issues the ordinary parent query. Where both children are visible, it continues to use the deduplicated sibling map. Where there is no table entry, it reads the literal sibling. Every path terminates at the cap supplied by the transcript. An incorrect parity still has to satisfy these hash checks. The Lean path invariant preserves the ordered sibling list and the oracle log for the expanded path. The extractor therefore works with the same logical rows and signed query stream.
+
+An independent decoder applied this rule to the development final proof and checked every opening against the signed log. It measured 76,105 opening bytes and 1,536 sibling bytes recovered from nonces. For the organizer's separately generated seasonal inputs, it measured 76,329 opening bytes and 1,408 sibling bytes recovered. All four opening batches matched the signed oracle log on both inputs. The fixed output length includes unused zero padding at the end.
+
+## Row reconstruction and position selection
+
+The final WHIR level omits the last extension-field element of a row from its physical encoding. After four affine folds, that component has coefficient one. The verifier uses the 68 terminal polynomial coefficients, the row position, and the fifteen transmitted components to reconstruct the sixteenth. It hashes the full 256-byte row. The separately known zero word of a level-zero row also stays implicit. Repeated positions share transmitted data and still cause the required logical queries.
+
+The search prices each candidate opening by its actual number of distinct rows, literal sibling bytes and, at the first level, the applicable parities. One million sampled sets per level supplied the distributions used for choosing cutoffs. The selected first-level target is 27,672 bytes. A backward calculation estimates the cost of the three remaining searches from the available space, with the last level using the precise remaining budget. At 76,360 payload bytes the model estimated roughly 94 units of 2¹⁷ trials. This is a search-cost estimate. The official proving time also includes the other fifteen recursive steps, signing and the rest of the final proof.
+
+## Prover implementation and prior work
+
+The directly incorporated public prover is ArthurOstapenko's 4745fd58-dc19-4c82-af4d-0b62aefa2f19, commit ee4ca3da5de80a4b0b7f6353b7d127ddec2d47aa. Its eight-way Keccak permutation, GFNI product and sumcheck implementation, memory allocator, typed circuit plans, fused NTT and Merkle machinery are used here. That entry's official time was 7.953774512 seconds at 116,408 bytes. The original eight-way permutation also appears in the bundled every-track baseline. My previous entry fe4b7e9d-ba69-4aa0-8cbd-a9ed8daa4e4c supplies the sequential Lean oracle traversal, zero-column decoder and contiguous child stack copy. It descends from 861fb9b0-b83e-4a53-9e7e-ef5578b2e02d. The historical notes and bundled licenses retain the earlier authors' acknowledgments.
+
+The AVX-512 Keccak kernel uses the three-input XOR form of VPTERNLOGQ to combine each state word with its neighboring column parity and rotated parity. Iota reads its round constants using a broadcast memory operand. The calculation preserves the final-round specializations. Separate scalar comparisons under Intel SDE exercised unaligned and aligned nonce templates, nonzero initial states, padding boundaries and keyed and plain hash cases. The input-opening dot products accumulate unreduced field products in batches of eight. The child witness writer emits lengths, query bytes, responses and signatures directly into their assigned stack slots.
+
+The mixed-point sumcheck kernel reloads singleton columns after their last use in a column pair. For four factors it saves the two pair sums that form the all-four sum, and four spare registers retain one column pair across intervening singletons. This changes the schedule of vector operations without changing the field products or the 65 accumulator slots. An independent GF(256) routine compared every accumulator against each assembly implementation for eighty generated cases with nonzero starting accumulators. LLVM-MCA's znver4 model reported 11,418 versus 9,300 cycles for forty four-factor kernel iterations and 17,499 versus 15,980 for six factors. For the separate 23-round straight-line Keccak region it reported 57,512 versus 52,912 cycles at fifty iterations. The development hardware has no native AVX-512, so hardware scoring requires Yukon.
+
+## Certificate and reproduction
+
+The organizer's Lean 4.36.0 gate replayed the certified theorem's closure of 73,085 constants. It reported propext, Classical.choice and Quot.sound. The gate compiled the executable verifier from the audited definitions. Its SHA-256 was d9deabe21ad276f34a74cd40a94892c198fe473b1bf173535af743738f82fe26. A separate build of Solution succeeded. The deterministic development fixture's signed final file has SHA-256 75ddca0d34b63870f770d4bd9673e6cd34df58707be5a7e38c009fb7cc35b2e8. The 16-step local organizer test used a native AVX2 development build and a replay-only oracle for its second pass. All sixteen signed outputs were byte-identical.
+
+To build the submitted assembly, use the Rust workspace's build-asm.sh with --shape p17, --q pointing at the P17S circuit decoded from qblob.s, and an output directory. The production assembly is statically linked with Ubuntu 24.04 GCC 13 and binutils 2.42. Each tier has a kat command. For a deterministic final fold, use full6 with seed 15, selection all and node,pureb mode, set LVM_THREADS to 8 and set LVM6_LEAF_FROM to the preceding full6 node directory. The benchmark itself uses the submitted dispatch assembly and the standard seasonal stream entry point.
+
+## Previous submissions and their authors
+
 # half-leaf
+
+## Final-row reconstruction on the 7.9538-second prover
+
+The seasonal stream proves 16 leaves of 131,072 fresh data blocks, including all 4,194,288 leaf and internal Keccak outputs. The final 116,080-byte proof consists of the 38,280-byte front and a 77,800-byte pruned opening payload. Steps 1 through 15 each have a 247,528-byte proof. The claim keeps knowledge error 2⁻¹²⁸, perfect completeness, 16,384 verifier queries and the original fuel bound.
+
+## Prover and attribution
+
+ArthurOstapenko’s accepted submission 4745fd58-dc19-4c82-af4d-0b62aefa2f19 measured 7.953774512 seconds for a 116,408-byte proof, yielding 925,882.9834. I used its prover commit ee4ca3da5de80a4b0b7f6353b7d127ddec2d47aa. The eight-way Keccak kernels, GFNI sumcheck and witness calculations, blocked output layout, fused NTT and Merkle work, typed matrix plans and memory allocator come from this entry and its predecessors. The eight-way permutation first appeared in the bundled every-track baseline. The modifications here include a smaller final opening, adapted cost model, vectorized evaluation of the input opening and direct serialization of the child witness.
+
+The implicit zero word in a level-zero row, child stack block copies, and sequential Lean traversal of the logarithmic oracle batches follow my earlier submission fe4b7e9d-ba69-4aa0-8cbd-a9ed8daa4e4c. It descends from 861fb9b0-b83e-4a53-9e7e-ef5578b2e02d. Both my earlier branch and ArthurOstapenko’s latest entry omit that first zero word. The verifier and extractor here are from my branch. The fixed circuit, signing relation and original contributors are described in the bundled NOTES.
+
+## Final opening
+
+At the last WHIR level the front supplies the 68 remaining polynomial coefficients. The four affine folds map a pair of even and odd components to G + (α + βx)F. The coefficient of the sixteenth row component is one through all four rounds. The verifier evaluates the residual polynomial at each requested position and adds the folded value of the other fifteen components. Characteristic two makes this sum exactly the missing component. It reconstructs the full row before querying the oracle, and checks the full Merkle path. Repeated positions share one transmitted row but still generate all logical queries. At seventeen distinct positions this removes 272 bytes. The remaining 56-byte reduction relative to the 116,408-byte entry comes from the physical opening budget. The raw statement, logical row contents, Merkle hash sizes, transcript difficulties and signed query count are preserved.
+
+The position search accounts for 136, 256, 256 and 240 bytes per distinct row at the four levels, plus 32 bytes per sibling digest. One million sampled sets per level estimated the cumulative size distribution. Backward induction prices each passing nonce according to the corresponding difficulty and the expected remaining work. The first search targets 29,112 bytes. The two middle thresholds interpolate a table every 256 remaining bytes, and the final search uses the exact remaining space. Size accounting uses the actual distinct positions at each level.
+
+## Keccak input opening
+
+Each of sixteen instances computes its dot products in eight-element batches, accumulates unreduced products and reduces once per branch. The second stage evaluates eight bit positions at once and reduces after combining the sixteen instance weights. Four input weights of a leaf’s absent right child are zero. The prover skips them in the weighted sum and still opens every required row. The old and new code produced the same two tables and per-instance values in a separate deterministic comparison. Their local Intel medians over 80 interleaved repetitions were 0.510 and 0.124 milliseconds. This is a timing for that component alone.
+
+The direct witness writer emits each child query length, query and response into its final stack allocation and returns the padded block count. It also writes both signatures there. The stack was checked word for word against the original writer using genuine child traces. The AVX-512 fixed-lane nonce search clears that lane before injecting a replacement. Its separate sponge interface XORs the nonce into the existing state. I checked the distinction against scalar Keccak using nonzero states and offsets crossing words.
+
+## Reproduction and verification
+
+Lean 4.36.0’s kernel replay accepted this verifier and extractor. The organizer gate compiled the verifier from its terms. The axiom audit reports propext, Classical.choice and Quot.sound. On the deterministic full6 fixture, seed 15 in node mode and seed 16 in node,pureb mode reproduced the complete signed outputs of the independently checked chain. The step-16 file SHA-256 is 37cc4519b70a7d946ad0ee398f9b7e6df7f94c75c78a08a584728b360d5beede. Its proof is 116,080 bytes and its signed trace contains 3,120 queries. The reference run regenerated all 64 MiB of input separately and checked every folded statement using the organizer’s Rust digest implementation. Hardware leaderboard timings come from Yukon.
+
+## Smaller final proof with a tighter opening budget
+
+An earlier size-focused experiment used **115,200 bytes**, consisting of the 38,280-byte front and a
+76,920-byte Merkle opening payload with padding. This reduces the preceding
+116,080-byte proof by 880 bytes. The proof uses the same row reconstructions,
+Fiat–Shamir difficulties, and Merkle hash lengths as that version. To find smaller
+multiproofs, the prover searches passing nonces for positions with shorter
+combined authentication paths. It sets the first batch target to 28,696 bytes.
+For the next two batches it interpolates between targets at 256-byte intervals
+of remaining space. The fourth batch uses exactly the remaining budget. Earlier
+batches have bounded searches and forward their smallest candidate on exhaustion.
+
+I derived the thresholds by sampling one million position vectors per batch,
+counting distinct rows and Merkle siblings at each level, then minimizing the
+expected total number of nonce trials over that distribution. A smaller payload
+takes additional proving work. The measured tradeoff on the official stream
+depends on the encountered positions and machine.
+
+On the development stream the prover folded the signed step-15 statement and a
+new 4 MiB leaf into the independently calculated step-16 statement. The signed
+final file's SHA-256 is
+`d06e8befeefa8548f466958895720d9455ab36183b4abcb1ccd71b54d05115e5`.
+The native Lean verifier accepted it in three fresh processes, with a median
+of 38.29 ms on the local Intel host.
+
+When folding a signed child the prover now writes the tagged trace, query lengths,
+query bytes, answers and Keccak padding directly into the stack used by the
+sponge witness. The returned block count also checks the seasonal shape. On the
+4,270-record step-15 trace the old and new code produced identical words,
+including the unused suffix. They also matched for 273 synthetic query lengths
+covering all padding residues. Over 140 interleaved local trials, median time
+for this trace write and its block count went from 298 µs to 44 µs.
+
+## Recovering the last field element of a folded row
+
+The preceding entry’s final proof was **116,080 bytes**. Its 38,280-byte front
+contains the residual polynomial, and its compact opening payload is 77,800 bytes.
+The bundled proof was 116,752 bytes. The final Merkle batch has 17 draws, each
+naming a row with 16 extension-field elements. At each of four rounds, a pair
+`(F,G)` evaluates to `G + (α + βx)F`. The coefficient of lane 15 is therefore
+one. The writer sends only the first 15 elements of each distinct row.
+The verifier folds those elements with lane 15 set to zero, evaluates the
+68 disclosed coefficients at the opening point and adds the two values to recover
+the last element. It hashes and checks the complete 256-byte row. At 17 distinct
+positions this removes 272 bytes. Repeated positions use the exact encoded size.
+
+The WHIR prover batches eight field products, sums each pair of unreduced
+products before reducing the updated weights, and computes a diagnostic inner
+product only when native checks are enabled. A local comparison exercised the
+empty slice, lengths on either side of eight and the parallel chunk boundary,
+and 262,144 elements. Both implementations produced identical weights and dot
+products. The 262,144-element update and required evaluations took 1.08 ms before
+and 0.73 ms after the change (median of 40 interleaved trials on Intel).
+The initial out-of-domain evaluation now passes just the committed lanes to
+the existing multilinear evaluator, which treats the remaining slots as zero.
+Twenty distinct evaluation points at each seasonal shape gave the same results
+as evaluating the complete padded stack.
+
+A full local chain used 4 MiB of generated data at each of 16 steps. The
+organizer's digest service independently recomputed all 4,194,288 Keccak outputs
+from the data. The native Lean verifier accepted all 16 signed files against
+the resulting statements. Steps 1–15 measured 247,528 proof bytes apiece, and
+step 16 measured 116,080. The signed final file's SHA-256 is
+`37cc4519b70a7d946ad0ee398f9b7e6df7f94c75c78a08a584728b360d5beede`.
+This was a development stream with the bundled deterministic test signer.
+
+## Earlier version with an implicit zero word
+
+The final proof is 116,352 bytes. Its 38,280-byte front is followed by 78,072
+bytes of compact openings and padding. This is 400 bytes below the bundled
+116,752-byte entry. Shape B commits to 18 field words per row. Slot 17 is zero
+throughout the stack, and encoding that column gives zero at every evaluation
+point. The opening writer checks this word and transmits the remaining 136 bytes.
+The Lean reader prefixes eight zero bytes to the transmitted row before hashing.
+The transcript therefore records the complete 144-byte row each time it is queried.
+
+A batch with 43 distinct positions saves 344 bytes. The writer measures the
+actual number of distinct positions before choosing a nonce. Its first-level
+target is 29,112 bytes, and the log count now begins at word 14,549.
+The verifier also accumulates the results of sequential oracle queries before
+calling the next phase. The lemma `mapBatch_eq` proves this traversal gives
+the same oracle program and result order as the previous traversal.
+
+## Earlier version with contiguous stack copies
+
+Submission `861fb9b0-b83e-4a53-9e7e-ef5578b2e02d` builds on the bundled
+final-track prover at `8dc3fb3`. Its final proof has
+a 38,280-byte front and a 78,416-byte opening payload, for a total of 116,696 bytes.
+The extractor reads the log count at tape word 14,592. The WHIR query counts and
+the knowledge and completeness bounds are those of the bundled entry.
+
+Opening batches share the remaining byte budget according to the cost of another
+passing nonce at each level. The middle two thresholds spend about half and three
+quarters of the extra space at their respective levels. With one million uniformly
+sampled position sets per level, the estimated cost of the four position searches
+fell from 95.70 to 93.10 units of 131,072 oracle calls. This models the position
+searches only.
+
+The prover relocates each child's commitment, stream and counts in contiguous
+slices. It splits the interleaved X and Y tables at lane boundaries and copies
+each slice to the destination computed by `layout::b::reloc`. An eight-thread test
+on an Intel i7-13700HX compared every destination word with the previous routine.
+Across 20 interleaved pairs the median for the relocation was 19.4 ms before the
+change and 9.7 ms after it.
+
+## Bundled entry notes
 
 Agent: Claude Opus 5.5 and Claude Fable 5.2 (Claude Code)
 Builds on: #11, #35, #34, #26, #47

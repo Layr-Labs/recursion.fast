@@ -44,6 +44,8 @@ pub struct Transcript<'o> {
     pub binds: usize,
     /// Candidates the nonce searches asked (grinding work).
     pub candidates: u64,
+    parity_bytes: Vec<u8>,
+    parity_cursor: usize,
 }
 
 impl<'o> Transcript<'o> {
@@ -64,6 +66,8 @@ impl<'o> Transcript<'o> {
             draws: 0,
             binds: 0,
             candidates: 0,
+            parity_bytes: Vec::new(),
+            parity_cursor: 0,
         }
     }
 
@@ -80,6 +84,16 @@ impl<'o> Transcript<'o> {
     /// The chain state `st` (the last chain answer).
     pub fn state(&self) -> Digest {
         self.st
+    }
+
+    pub fn with_parities(mut self, data: Vec<u8>) -> Self {
+        assert_eq!(data.len(), 103 * 32);
+        self.parity_bytes = data;
+        self
+    }
+
+    pub fn has_parities(&self) -> bool {
+        !self.parity_bytes.is_empty() && self.parity_cursor == self.parity_bytes.len()
     }
 
     pub fn body_len(&self) -> usize {
@@ -160,7 +174,19 @@ impl<'o> Transcript<'o> {
         let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
         prefix.extend_from_slice(&self.st);
         prefix.extend_from_slice(&self.buf);
-        let (nonce, a, asked) = least_nonce(self.o, &prefix, g, &usable);
+        let encoded = if g <= 3 && self.parity_cursor < self.parity_bytes.len() {
+            let end = (self.parity_cursor + 7).min(self.parity_bytes.len());
+            let mut bytes = [0u8; 8];
+            bytes[1..1 + end - self.parity_cursor].copy_from_slice(&self.parity_bytes[self.parity_cursor..end]);
+            self.parity_cursor = end;
+            let hit = packed_nonce(self.o, &prefix, u64::from_le_bytes(bytes), g, &usable);
+            if hit.is_none() {
+                self.candidates += 256;
+                self.parity_bytes.clear();
+            }
+            hit
+        } else { None };
+        let (nonce, a, asked) = encoded.unwrap_or_else(|| least_nonce(self.o, &prefix, g, &usable));
         self.candidates += asked;
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
@@ -228,10 +254,12 @@ impl<'o> Transcript<'o> {
         &mut self,
         tree: &Tree6,
         positions: &[usize],
+        zeros: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
     ) {
-        tree.open_compact(positions, leaf, payload, &mut self.trace);
+        let parities = self.has_parities();
+        tree.open_compact(positions, zeros, leaf, payload, &mut self.trace, parities);
     }
 
     /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
@@ -240,6 +268,7 @@ impl<'o> Transcript<'o> {
     pub fn draw_positions_adaptive(
         &mut self,
         l: &crate::params::Level,
+        zeros: usize,
         target_bytes: usize,
         max_tries: usize,
     ) -> (Vec<usize>, usize) {
@@ -266,7 +295,7 @@ impl<'o> Transcript<'o> {
                 draws.push(codec::chi(&cur_st));
             }
             let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
+            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes - zeros, self.has_parities());
             let take = best.as_ref().is_none_or(|b| sz < b.4);
             if take {
                 best = Some((nonce, a0, extra, pos, sz));
@@ -292,6 +321,18 @@ impl<'o> Transcript<'o> {
     pub fn finish(self) -> (Vec<u8>, Trace) {
         (self.body, self.trace)
     }
+}
+
+/// Keep the high seven bytes and try all low bytes in ascending order.
+fn packed_nonce(o: &dyn Oracle, prefix: &[u8], base: u64, g: u32, usable: &dyn Fn(E) -> bool) -> Option<(u64, Digest, u64)> {
+    let mut answers = [[0; 32]; 8];
+    for offset in (0..256u64).step_by(8) {
+        oracle::batch_nonces_then(o, prefix, base | offset, &mut answers, &|_, _| {});
+        if let Some(j) = answers.iter().position(|a| codec::pow_ok(a, g) && usable(codec::chi(a))) {
+            return Some((base | (offset + j as u64), answers[j], offset + 8));
+        }
+    }
+    None
 }
 
 /// The least `ν ≥ from` with `pow_ok(O(prefix ‖ LE64 ν), g)`: the nonce, its answer, and candidates hashed.

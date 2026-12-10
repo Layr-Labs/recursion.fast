@@ -100,6 +100,69 @@ impl Tree6 {
         Self { ht, lv, levels }
     }
 
+    /// Finish a tree whose bottom `0..=done` levels were already populated inline during the NTT sink.
+    pub fn from_preallocated_levels(o: &dyn Oracle, ht: u32, lv: u32, mut levels: Vec<Vec<Digest>>, done: usize) -> Self {
+        let (ht_, h) = (ht as usize, (ht - lv) as usize);
+        assert!(lv <= ht && levels.len() == h + 1 && done <= h);
+        if done == h {
+            return Self { ht, lv, levels };
+        }
+        if o.name() != "local" {
+            for t in (done + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                oracle::batch_rows(o, &mut out_slice[0], prev_slice[t - 1].as_flattened(), 64, 0, 64);
+            }
+            return Self { ht, lv, levels };
+        }
+        let t0 = std::time::Instant::now();
+        let rem_ht = ht_ - done;
+        let use_par = !parallel::in_task() && parallel::num_threads() > 1 && rem_ht > 6;
+        if use_par {
+            let s = 6.min(rem_ht);
+            let h_sub = (ht_ - s).min(h);
+            if h_sub > done {
+                let ptrs: Vec<parallel::SendPtr<Digest>> = levels.iter_mut().map(|v| parallel::SendPtr(v.as_mut_ptr())).collect();
+                parallel::for_each(1 << s, |k| {
+                    for t in (done + 1)..=h_sub {
+                        let w = 1usize << (ht_ - t - s);
+                        // SAFETY: disjoint subtrees, each level depends only on `t - 1` of this subtree.
+                        let (prev, out) = unsafe {
+                            (
+                                std::slice::from_raw_parts(ptrs[t - 1].add(2 * k * w).cast_const(), 2 * w),
+                                ptrs[t].slice(k * w, w),
+                            )
+                        };
+                        o.ask_rows_here(out, prev.as_flattened(), 64, 0, 64);
+                    }
+                });
+            }
+            for t in (h_sub.max(done) + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                o.ask_rows_here(&mut out_slice[0], prev_slice[t - 1].as_flattened(), 64, 0, 64);
+            }
+        } else {
+            for t in (done + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                o.ask_rows_here(&mut out_slice[0], prev_slice[t - 1].as_flattened(), 64, 0, 64);
+            }
+        }
+        let n = (1u64 << (ht_ - done)) - (1u64 << lv);
+        oracle::note_counts(n, 64 * n, oracle::perms(64) * n, t0);
+        Self { ht, lv, levels }
+    }
+
+    /// XOR of the two child digests for each selected parent in the first Shape B tree.
+    pub fn sibling_parities(&self) -> Vec<u8> {
+        assert_eq!((self.ht, self.lv), (23, 0));
+        let mut data = Vec::with_capacity(103 * 32);
+        for (height, pairs) in [(17, 32), (16, 64), (18, 7)] {
+            for pair in self.levels[height][..2 * pairs].chunks_exact(2) {
+                data.extend(pair[0].iter().zip(&pair[1]).map(|(left, right)| left ^ right));
+            }
+        }
+        data
+    }
+
     pub fn into_levels(self) -> Vec<Vec<Digest>> {
         self.levels
     }
@@ -126,15 +189,17 @@ impl Tree6 {
         }
     }
 
-    /// Compact pruned multiproof (`CompactBCodec.openCompressed`): emits deduplicated leaf rows then level-by-level
-    /// pruned sibling digests into `payload`, and pushes the verifier's exact level-major leaf and parent queries
-    /// into `tr`.
+    /// Compact pruned multiproof (`CompactBCodec.openCompressed`): emits deduplicated leaf rows (with `zeros`
+    /// leading zero bytes omitted on the wire) then level-by-level pruned sibling digests into `payload`, and pushes
+    /// the verifier's exact level-major leaf and parent queries into `tr`.
     pub fn open_compact(
         &self,
         positions: &[usize],
+        zeros: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
         tr: &mut Trace,
+        parities: bool,
     ) {
         use std::collections::{HashMap, HashSet};
         let mut row_map: HashMap<usize, Vec<u8>> = HashMap::with_capacity(positions.len());
@@ -142,7 +207,10 @@ impl Tree6 {
             row_map.entry(p).or_insert_with(|| {
                 let mut b = Vec::new();
                 leaf(p, &mut b);
-                payload.extend_from_slice(&b);
+                assert!(b.len() >= zeros && b[..zeros].iter().all(|&x| x == 0), "compact leaf leading zeros");
+                // The four final folds give the last extension element coefficient one.
+                let end = encoded_row_end((self.ht - self.lv) as usize, b.len());
+                payload.extend_from_slice(&b[zeros..end]);
                 b
             });
         }
@@ -159,7 +227,7 @@ impl Tree6 {
             }
             for &p in positions {
                 let sib_key = (p >> lvl) ^ 1;
-                if known.insert(sib_key) {
+                if known.insert(sib_key) && !(parities && cached_pair(path, lvl, sib_key)) {
                     payload.extend_from_slice(&self.levels[lvl][sib_key]);
                 }
             }
@@ -173,15 +241,91 @@ impl Tree6 {
     }
 }
 
+/// Incremental bottom-levels Merkle builder used inside an NTT `RowSink`: hashes each finished block of `k`
+/// leaves and immediately climbs internal levels while digests are hot in L1 cache, keeping `w >= 8` per
+/// inline hash call for full 8-way SIMD throughput.
+pub struct InlineMerkle {
+    ht: u32,
+    lv: u32,
+    levels: Vec<Vec<Digest>>,
+    ptrs: Vec<parallel::SendPtr<Digest>>,
+    min_done: std::sync::atomic::AtomicUsize,
+}
+
+impl InlineMerkle {
+    pub fn new(ht: u32, lv: u32) -> Self {
+        let (ht_, h) = (ht as usize, (ht - lv) as usize);
+        let mut levels = Vec::with_capacity(h + 1);
+        for t in 0..=h {
+            let len = 1usize << (ht_ - t);
+            let mut v: Vec<Digest> = Vec::with_capacity(len);
+            // SAFETY: `[u8; 32]` has no invalid bit patterns; every element is written before read.
+            unsafe { v.set_len(len) };
+            levels.push(v);
+        }
+        let ptrs = levels.iter_mut().map(|v| parallel::SendPtr(v.as_mut_ptr())).collect();
+        let max_inline = h.min(10);
+        Self {
+            ht,
+            lv,
+            levels,
+            ptrs,
+            min_done: std::sync::atomic::AtomicUsize::new(max_inline),
+        }
+    }
+
+    pub fn sink_rows(&self, o: &dyn Oracle, first: usize, bytes: &[u8], stride: usize, off: usize, len: usize, k: usize) {
+        // SAFETY: the NTT hands every row index `first..first+k` to the sink exactly once.
+        let out0 = unsafe { self.ptrs[0].slice(first, k) };
+        o.ask_rows_here(out0, bytes, stride, off, len);
+        let mut reached = 0usize;
+        if o.name() == "local" {
+            let max_inline = ((self.ht - self.lv) as usize).min(10);
+            for lvl in 1..=max_inline {
+                let step = 1usize << lvl;
+                if k < (step << 3) || ((first | k) & (step - 1)) != 0 {
+                    break;
+                }
+                let w = k >> lvl;
+                let dst = first >> lvl;
+                // SAFETY: `first..first+k` is disjoint across sink calls and aligned to `2^lvl`, so
+                // `levels[lvl-1][2*dst..2*(dst+w)]` was just written by this call and `levels[lvl][dst..dst+w]` is ours alone.
+                let (prev, out) = unsafe {
+                    (
+                        std::slice::from_raw_parts(self.ptrs[lvl - 1].add(2 * dst).cast_const(), 2 * w),
+                        self.ptrs[lvl].slice(dst, w),
+                    )
+                };
+                o.ask_rows_here(out, prev.as_flattened(), 64, 0, 64);
+                reached = lvl;
+            }
+        }
+        self.min_done.fetch_min(reached, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn finish(self, o: &dyn Oracle) -> Tree6 {
+        let done = self.min_done.into_inner();
+        Tree6::from_preallocated_levels(o, self.ht, self.lv, self.levels, done)
+    }
+}
+
+fn cached_pair(path: usize, level: usize, key: usize) -> bool {
+    path == 23 && match level { 17 => key < 64, 16 => key < 128, 18 => key < 14, _ => false }
+}
+
+fn encoded_row_end(path: usize, bytes: usize) -> usize {
+    if path == 20 && bytes == 256 { bytes - 16 } else { bytes }
+}
+
 /// Exact byte length emitted by [`Tree6::open_compact`] (`CompactBCodec.openCompressed`) for `positions`.
-pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) -> usize {
+pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize, parities: bool) -> usize {
     let mut cur: Vec<usize> = positions.to_vec();
     cur.sort_unstable();
     cur.dedup();
     let unique_leaves = cur.len();
     let mut sibs = 0usize;
     let mut parents = Vec::with_capacity(cur.len());
-    for _ in 0..path {
+    for level in 0..path {
         parents.clear();
         let mut last = usize::MAX;
         for &x in &cur {
@@ -192,9 +336,16 @@ pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) 
             }
         }
         sibs += 2 * parents.len() - cur.len();
+        if parities && path == 23 && (16..=18).contains(&level) {
+            for &key in &cur {
+                if cached_pair(path, level, key) && cur.binary_search(&(key ^ 1)).is_err() {
+                    sibs -= 1;
+                }
+            }
+        }
         std::mem::swap(&mut cur, &mut parents);
     }
-    unique_leaves * leaf_bytes + 32 * sibs
+    unique_leaves * encoded_row_end(path, leaf_bytes) + 32 * sibs
 }
 
 /// The node query at a path step: `d ‖ s` if the bit is 0, `s ‖ d` if it is 1.

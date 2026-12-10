@@ -57,6 +57,8 @@ impl Store {
 }
 
 impl Committed {
+    pub fn sibling_parities(&self) -> Vec<u8> { self.tree.sibling_parities() }
+
     // `fused-commit`: the unfused form, which `encode_commit` reproduces (kept as its reference)
     #[allow(dead_code)]
     fn build(o: &dyn Oracle, l: &fs6::params::Level, cw: Vec<F64>, rw: usize, off: usize, n: usize) -> Self {
@@ -167,15 +169,15 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
         let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
         fill_msg(&mut cw[..msg_len]);
         encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "inplace") {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else {
+    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "coset") {
         let mut msg = codeword_buffer(msg_len, msg_len);
         fill_msg(&mut msg);
         let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
         encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
+    } else {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
     }
 }
 
@@ -192,18 +194,16 @@ fn encode_commit_in_place_deferred(
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new(l.ht, l.lv);
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_in_place(cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
@@ -221,19 +221,15 @@ fn encode_commit_coset(
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // SAFETY: every element is written before it is read.
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new(l.ht, l.lv);
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_coset(msg, rw, r, held, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
@@ -262,36 +258,17 @@ fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -
 fn encode_commit(o: &dyn Oracle, l: &fs6::params::Level, mut cw: Vec<F64>, rw: usize, off: usize, n: usize, log_d: usize, r: usize) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new(l.ht, l.lv);
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`); every row is handed
-        // over once, so the digests `first .. first + k` are this call's alone.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     AdditiveNttF64::standard(log_d).encode_interleaved_in_place_with(&mut cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Whole(cw), rw, off, n, tree }
-}
-
-/// `no-zero-digests`: `rows` digests, not initialised.
-///
-/// # Safety
-/// The caller writes every element before reading it.
-unsafe fn uninit_digests(rows: usize) -> Vec<Digest> {
-    let mut v: Vec<Digest> = Vec::with_capacity(rows);
-    // SAFETY: the capacity holds `rows` elements; `[u8; 32]` has no invalid bit patterns, and the caller writes each
-    // element before reading it.
-    unsafe { v.set_len(rows) };
-    v
 }
 
 /// `defer-deep`: [`encode_commit`] of a message held apart, whose deep layers are not written back (leanVM's own
@@ -301,22 +278,16 @@ unsafe fn uninit_digests(rows: usize) -> Vec<Digest> {
 fn encode_commit_deferred(o: &dyn Oracle, l: &fs6::params::Level, msg: &[F64], rw: usize, log_d: usize, r: usize) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new(l.ht, l.lv);
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
         // SAFETY: as in `encode_commit`.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 0, 8 * rw);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 0, 8 * rw, k);
     };
     let d = pcs::open6::Deferred::encode(msg, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off: 0, n: rw, tree }
 }
 
@@ -327,7 +298,16 @@ pub fn commitment(tr: &mut Transcript, sh: &fs6::params::Shape, c0: &Committed, 
     let mut z0 = vec![tr.ground(sh.levels[0].grind_ood)];
     z0.extend(tr.draws(sh.stack_log as usize - 1));
     let z0: Vec<F128> = z0.into_iter().map(|x| F128::new(x[0], x[1])).collect();
-    let y0 = primitives::multilinear::mle_eval_par(q, &z0);
+    // Skip trailing always-zero lanes (P17S: slots 43..45 are zero; Shape B: slot 17 is zero; slots >= lanes are zero).
+    let live_lanes = if sh.lanes == 46 && sh.log_blocks == 17 {
+        43
+    } else if sh.lanes == 18 && sh.stack_log == 23 {
+        17
+    } else {
+        sh.lanes
+    };
+    let live_len = (live_lanes << (sh.levels[0].log_msg_cols as usize)).min(q.len());
+    let y0 = primitives::multilinear::mle_eval_par(&q[..live_len], &z0);
     tr.absorb_e(&[[y0.c0, y0.c1]]);
     PClaim::point("0 ood", 0, z0, y0)
 }
@@ -579,13 +559,13 @@ fn open_level(tr: &mut Transcript, cur: &Committed, pos: &[usize]) {
     }
 }
 
-fn open_level_compact(tr: &mut Transcript, cur: &Committed, pos: &[usize], payload: &mut Vec<u8>) {
+fn open_level_compact(tr: &mut Transcript, cur: &Committed, pos: &[usize], zeros: usize, payload: &mut Vec<u8>) {
     let mut sorted = pos.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
     let rows = cur.opened_rows(&sorted);
     let read = rows.as_deref().map(|r| (&sorted[..], r));
-    tr.open_compact(&cur.tree, pos, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload);
+    tr.open_compact(&cur.tree, pos, zeros, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload);
 }
 
 // ------------------------------------------------------------------------- R5: leanVM's opening machinery
@@ -796,13 +776,24 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
 }
 
 fn dot_e(a: &[F128], b: &[F128]) -> F128 {
+    use primitives::field::{F128x8, Prod8};
     assert_eq!(a.len(), b.len());
     parallel::map_reduce(
         a.len().div_ceil(1 << 14),
         || F128::ZERO,
         |c| {
             let (lo, hi) = (c << 14, ((c + 1) << 14).min(a.len()));
-            a[lo..hi].iter().zip(&b[lo..hi]).fold(F128::ZERO, |s, (&x, &y)| s + x * y)
+            let (ac, ar) = a[lo..hi].as_chunks::<8>();
+            let (bc, br) = b[lo..hi].as_chunks::<8>();
+            let mut acc = Prod8::ZERO;
+            for (x, y) in ac.iter().zip(bc) {
+                acc ^= F128x8::from_array(x).mul_unreduced(F128x8::from_array(y));
+            }
+            let mut s = acc.reduce();
+            for (&x, &y) in ar.iter().zip(br) {
+                s += x * y;
+            }
+            s
         },
         |x, y| x + y,
     )
@@ -843,6 +834,7 @@ pub fn open_compact(
     payload_cap: usize,
 ) -> (OpenTimes, Vec<u8>) {
     let mut payload = Vec::with_capacity(payload_cap);
+    payload.push(u8::from(tr.has_parities()));
     let times = open_impl(tr, sh, q, c0, claims, check, Some((&mut payload, payload_cap)));
     assert!(
         payload.len() <= payload_cap,
@@ -853,17 +845,33 @@ pub fn open_compact(
     (times, payload)
 }
 
-/// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
+/// Middle-level targets, tabulated every 256 remaining payload bytes. Interpolate
+/// between adjacent budgets and round to one physical Merkle digest.
+fn interpolate_budget(rem: usize, first: usize, knots: &[usize]) -> usize {
+    let offset = rem.saturating_sub(first).min(256 * (knots.len() - 1));
+    let index = offset / 256;
+    let low = knots[index];
+    let high = knots[(index + 1).min(knots.len() - 1)];
+    let target = low + (high - low) * (offset % 256) / 256;
+    (target + 16) / 32 * 32
+}
+
+/// Opening searches cost 2^22, 2^19, 2^22 and 2^17 calls per passing nonce.
+/// The table prices the expected work in all the later batches for this cap.
 fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
-    if i + 1 == n_levels {
-        (rem, 100_000)
-    } else {
-        let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
-        };
-        (rem.saturating_sub(reserve), max_tries)
+    const SECOND: &[usize] = &[
+        20800, 20896, 20960, 21056, 21152, 21248, 21344, 21440,
+        21536, 21664, 21792, 21952, 22144, 22400, 22496,
+    ];
+    const THIRD: &[usize] = &[
+        14112, 14368, 14464, 14560, 14688, 14816, 14976, 15104,
+        15296, 15488, 15712, 15744,
+    ];
+    if i + 1 == n_levels { return (rem, 100_000); }
+    match i {
+        0 => (27_672, 64),
+        1 => (interpolate_budget(rem, 46_592, SECOND), 256),
+        _ => (interpolate_budget(rem, 25_088, THIRD), 64),
     }
 }
 
@@ -943,8 +951,9 @@ fn open_impl(
             if let Some((ref mut payload, cap)) = compact {
                 let rem = cap.saturating_sub(payload.len());
                 let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
-                open_level_compact(tr, &cur, &pos, payload);
+                let zeros = if i == 0 { 8 } else { 0 };
+                let (pos, _sz) = tr.draw_positions_adaptive(l, zeros, target, max_tries);
+                open_level_compact(tr, &cur, &pos, zeros, payload);
             } else {
                 let pos = draw_positions(tr, l);
                 open_level(tr, &cur, &pos);
@@ -985,9 +994,10 @@ fn open_impl(
         let (pos, lambda) = if let Some((ref mut payload, cap)) = compact {
             let rem = cap.saturating_sub(payload.len());
             let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+            let zeros = if i == 0 { 8 } else { 0 };
+            let (pos, _sz) = tr.draw_positions_adaptive(l, zeros, target, max_tries);
             let lambda = f_of(tr.draw());
-            open_level_compact(tr, &cur, &pos, payload);
+            open_level_compact(tr, &cur, &pos, zeros, payload);
             (pos, lambda)
         } else {
             let pos = draw_positions(tr, l);

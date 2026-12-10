@@ -4,6 +4,7 @@
 -- both a query-count bound and opening-by-opening `OProg.runLog` replay equivalence
 -- with `Lvm6.V.openN` / `Lvm6.V.climbN`.
 import Lvm6VDrive
+import RecursionFast.Library.Oracle
 import Std.Data.HashMap
 
 set_option autoImplicit false
@@ -16,6 +17,8 @@ open RecursionFast Lvm Lvm6.V
 structure Reader where
   input : ByteArray
   next : Nat
+  restoreLast : Option (Nat → ByteArray → ByteArray) := none
+  parities : Array Digest := #[]
 
 def Reader.take (r : Reader) (n : Nat) : Option (ByteArray × Reader) :=
   if r.next + n ≤ r.input.size then
@@ -48,12 +51,45 @@ def mapO {α β : Type} (f : α → OProg β) : List α → OProg (List β)
   | [] => .ret []
   | x :: xs => (f x).bind fun y => (mapO f xs).bind fun ys => .ret (y :: ys)
 
+
+/-- Gather a batch in reverse order so each oracle response resumes directly at
+    the next item. The continuation receives the results in query order. -/
+private def mapBatch {α β γ : Type} (f : α → OProg β) (k : List β → OProg γ) :
+    List α → List β → OProg γ
+  | [], acc => k acc.reverse
+  | x :: xs, acc => (f x).bind fun y => mapBatch f k xs (y :: acc)
+
+private theorem mapBatch_eq {α β γ : Type} (f : α → OProg β) (k : List β → OProg γ)
+    (xs : List α) (acc : List β) :
+    mapBatch f k xs acc = (mapO f xs).bind fun ys => k (acc.reverse ++ ys) := by
+  induction xs generalizing acc with
+  | nil => simp [mapBatch, mapO, OProg.bind]
+  | cons x xs ih =>
+    simp only [mapBatch, mapO, RecursionFast.OProg.bind_assoc, OProg.bind]
+    exact congrArg (fun g => (f x).bind g) (funext fun y => by
+      simpa [List.reverse_cons, List.append_assoc] using ih (y :: acc))
+
+private theorem mapBatch_nil {α β γ : Type} (f : α → OProg β) (k : List β → OProg γ)
+    (xs : List α) : mapBatch f k xs [] = (mapO f xs).bind k := by
+  simpa using mapBatch_eq f k xs []
+
+/-- The first field word of a 144-byte Shape B row is the zero slot.
+    Restore it before the row is queried or included in the raw opening. -/
+private def Reader.row (r : Reader) (rowBytes p : Nat) : Option (ByteArray × Reader) := do
+  if rowBytes = 144 then
+    let (tail, next) ← r.take 136
+    return (ByteArray.mk (Array.replicate 8 0) ++ tail, next)
+  else if let some restore := r.restoreLast then
+    let (partialRow, next) ← r.take (rowBytes - 16)
+    return (partialRow ++ restore p partialRow, next)
+  else r.take rowBytes
+
 private def rowData (rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
     (r : Reader) : Option (ByteArray × Std.HashMap Nat ByteArray × Reader) :=
   match table.get? p with
   | some row => if row.size = rowBytes then some (row, table, r) else none
   | none => do
-    let (row, next) ← r.take rowBytes
+    let (row, next) ← r.row rowBytes p
     if row.size = rowBytes then some (row, table.insert p row, next) else none
 
 def readRowsAux (rowBytes : Nat) :
@@ -87,7 +123,12 @@ private def siblingData (level : Nat) (p : Prefix) (known : Std.HashMap Nat Dige
   match known.get? key with
   | some d => some (d, known, r)
   | none => do
-    let (d, next) ← r.digest
+    let idx := if level = 17 && key < 64 then key / 2
+      else if level = 16 && key < 128 then 32 + key / 2
+      else if level = 18 && key < 14 then 96 + key / 2 else 103
+    let (d, next) ← match r.parities[idx]? with
+      | some parity => some (Vector.ofFn (fun i => parity[i] ^^^ p.current[i]), r)
+      | none => r.digest
     pure (d, known.insert key d, next)
 
 def assignSiblings (level : Nat) :
@@ -116,14 +157,14 @@ def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefi
     match readSiblings level ps r with
     | none => .ret none
     | some (next, reader) =>
-      (mapO (hashParent level) next).bind fun hashed => climb left (level + 1) hashed reader
+      mapBatch (hashParent level) (fun hashed => climb left (level + 1) hashed reader) next []
 
 /-- Decode and authenticate a batch of `ps` openings of depth `depth` and leaf size `rowBytes`. -/
 def openCompressed (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
     OProg (Option (List Prefix × Reader)) :=
   match readRows rowBytes ps r with
   | none => .ret none
-  | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
+  | some (rows, next) => mapBatch hashLeaf (fun heads => climb depth 0 heads next) rows []
 
 /-! ## Basic structural lemmas -/
 
@@ -200,7 +241,7 @@ theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Na
             · cases hrow
           | none =>
             simp only [ht, bind, Option.bind] at hrow
-            cases htk : r.take rowBytes with
+            cases htk : r.row rowBytes p with
             | none => simp [htk] at hrow
             | some pair =>
               simp only [htk] at hrow
@@ -253,6 +294,7 @@ theorem climb_queries_le (H : ByteArray → Digest) :
       have hlen : next.length = ps.length := by
         have := congrArg List.length (readSiblings_firsts level ps r next reader hs)
         simpa using this
+      simp only [mapBatch_nil]
       rw [OProg.queries_bind]
       have hm := evalOracle_mapO H (hashParent level) next (fun _ => by simp [hashParent, OProg.queries])
       have ih := climb_queries_le H left (level + 1)
@@ -272,6 +314,7 @@ theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : N
     have hlen : rows.length = ps.length := by
       have := congrArg List.length (readRowsAux_props rowBytes ps {} r rows next hr).1
       simpa using this
+    simp only [mapBatch_nil]
     rw [OProg.queries_bind]
     have hm := evalOracle_mapO H hashLeaf rows (fun _ => by simp [hashLeaf, OProg.queries])
     have hc := climb_queries_le H depth 0 (evalOracle H (mapO hashLeaf rows)) next
@@ -338,7 +381,7 @@ theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
     | none => simp [hs, OProg.runLog] at hrun
     | some pair =>
       obtain ⟨next, reader⟩ := pair
-      rw [hs, OProg.runLog_bind] at hrun
+      simp only [hs, mapBatch_nil, OProg.runLog_bind] at hrun
       obtain ⟨hashed, hmap, hrest⟩ := Option.bind_eq_some_iff.mp hrun
       have hf := mapO_runLog L (hashParent level) next hashed hmap
       have hfirsts := readSiblings_firsts level ps r next reader hs
@@ -390,7 +433,7 @@ theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat
   | none => simp [hr, OProg.runLog] at hrun
   | some pair =>
     obtain ⟨rows, next⟩ := pair
-    rw [hr, OProg.runLog_bind] at hrun
+    simp only [hr, mapBatch_nil, OProg.runLog_bind] at hrun
     obtain ⟨heads, hmap, hclimb⟩ := Option.bind_eq_some_iff.mp hrun
     obtain ⟨hpos0, hsz0⟩ := readRowsAux_props rowBytes ps {} r rows next hr
     have hf := mapO_runLog L hashLeaf rows heads hmap
