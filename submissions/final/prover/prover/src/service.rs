@@ -37,7 +37,7 @@ pub const SIGN_ITEMS_CAP: usize = 1 << 16;
 pub const MAX_CONNS: usize = 30;
 /// A `QUERY` batch: at most this many items and about this many body bytes (PROTOCOL.md §4: 256–4096 items).
 pub const BATCH_ITEMS: usize = 4096;
-pub const BATCH_BYTES: usize = 256 << 10;
+pub const BATCH_BYTES: usize = if cfg!(all(target_feature = "avx512bw", target_feature = "gfni")) { 1024 << 10 } else { 256 << 10 };
 
 /// The batch limits in use: `BATCH_ITEMS`/`BATCH_BYTES`, or `LVM6_BATCH_ITEMS` / `LVM6_BATCH_KIB` (measurement only:
 /// a batch's answers do not depend on its size).
