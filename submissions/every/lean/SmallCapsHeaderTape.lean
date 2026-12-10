@@ -27,7 +27,7 @@ theorem compactHeaderWord (c : Digest) (p front raw : Proof) (L : Log) (hs : p.s
   have rawEq := rawFrontSlice restored (by omega : j < 8697)
   have identity : layoutWord j = j := by simp [layoutWord,show j < 7508 by omega]
   rw [identity,value] at rawEq
-  have hp : 8*j+8 ≤ p.size := by rw [hs]; change _ ≤ 171600; omega
+  have hp : 8*j+8 ≤ p.size := by rw [hs]; change _ ≤ 172048; omega
   have hraw : 8*j+8 ≤ raw.size := by rw [restored_size restored]; change _ ≤ 208984; omega
   have e (b : Proof) (bound : 8*j+8 ≤ b.size) :
       (extractorInput c b L).toArray.getD (5+j) 0 =
