@@ -53,7 +53,7 @@ noncomputable def kstate_of_kcert (K : KCert S R) : KState R S.V (S.Ex K.ext) (�
 
 /-- **The ε budget** (general form): the groups and the luck fit the contract's cap `2^-128` when
 they leave room for the hash term. -/
-theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
+theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
     εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold εFS
   exact (add_le_add le_rfl badCount_div_le).trans h

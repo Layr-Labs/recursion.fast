@@ -89,32 +89,31 @@ theorem qlen_ladP_mid {t : ℕ → ℕ} {n ℓ n' ℓ' : ℕ} (M : MidLv E2 WtE 
   QLen.bind' (qlen_of_follows (follows_roundsP M.g ℓ) (noOpn_rounds ℓ)) fun _ ↦
     QLen.bind' (qlen_tailP _ _ _ _ _ _ _ hM) fun _ ↦ hrest _ _
 
-/-- **A final level** (`finEOf`) opens `t 4` positions of its commitment. -/
-theorem qlen_ladP_finE {t : ℕ → ℕ} (pl : PLv) (κ ℓ h kq t' c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ)
+/-- **A final level** (`finEOfI`) opens `t i` positions of its commitment. -/
+theorem qlen_ladP_finE {t : ℕ → ℕ} (pl : PLv) (i κ ℓ h kq t' c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ)
     (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : t' ≤ (kq + 1) * c)
-    (h4 : (finEOf pl κ ℓ h kq t' c gq hκ hℓ hℓ' hh hc hch ht).Fv.t = t 4) (w : WtE.Wt (0 + ℓ)) (σ : E2) :
-    QLen t (ladP chalE2 (.fin (finEOf pl κ ℓ h kq t' c gq hκ hℓ hℓ' hh hc hch ht)) w σ) :=
-  QLen.bind' (qlen_of_follows (follows_roundsP 10 ℓ) (noOpn_rounds ℓ)) fun _ ↦
+    (h4 : (finEOfI pl i κ ℓ h kq t' c gq hκ hℓ hℓ' hh hc hch ht).Fv.t = t i) (w : WtE.Wt (0 + ℓ)) (σ : E2) :
+    QLen t (ladP chalE2 (.fin (finEOfI pl i κ ℓ h kq t' c gq hκ hℓ hℓ' hh hc hch ht)) w σ) :=
+  QLen.bind' (qlen_of_follows (follows_roundsP (Params17.foldGrindAt i) ℓ) (noOpn_rounds ℓ)) fun _ ↦
     QLen.bind' (qlen_of_follows (follows_readFs (2 ^ κ + ℓ)) (noOpn_rep _ _ fun _ h ↦ by cases h))
     fun _ ↦ QLen.bind' (qlen_of_follows (follows_grp gq kq) (noOpn_grp _)) fun _ ↦
-    QLen.bind' (show QLen t (VerifierProgram.queryOpenings 4 _) from
+    QLen.bind' (show QLen t (VerifierProgram.queryOpenings i _) from
       ⟨List.length_ofFn.trans h4, fun _ ↦ trivial⟩) fun _ ↦
     qlen_ite (fun _ ↦ qlen_of_follows (follows_sumP 2 _ _ κ [] _) (noOpn_sum κ)) fun _ ↦ trivial
 
-theorem qlen_ladP_fin {t : ℕ → ℕ} (h4 : finD.Fv.t = t 4) (w : WtE.Wt (0 + 4)) (σ : E2) :
+theorem qlen_ladP_fin {t : ℕ → ℕ} (h2 : finD.Fv.t = t 2) (w : WtE.Wt (0 + 5)) (σ : E2) :
     QLen t (ladP chalE2 (.fin finD) w σ) :=
-  qlen_ladP_finE _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 w σ
+  qlen_ladP_finE _ 2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 w σ
 
-/-- **Each level of `ladD` opens `tPD` positions of its commitment** (kernel). -/
-theorem ladD_t : mid0.L.t = tPD mid0.i ∧ mid1.L.t = tPD mid1.i ∧ mid2.L.t = tPD mid2.i ∧
-    mid3.L.t = tPD mid3.i ∧ finD.Fv.t = tPD 4 := by
+/-- Each level of `ladD` opens `tPD` positions of its commitment. -/
+theorem ladD_t : mid0.L.t = tPD mid0.i ∧ mid1.L.t = tPD mid1.i ∧
+    finD.Fv.t = tPD 2 := by
   decide +kernel
 
-/-- **The deployed opening's queries open `tPD i` positions.** -/
+/-- The deployed opening's queries open `tPD i` positions. -/
 theorem qlen_whirP (cl : (List E2 → E2) × E2) : QLen tPD (whirP cl) :=
   qlen_ladP_mid mid0 _ ladD_t.1 (fun _ _ ↦ qlen_ladP_mid mid1 _ ladD_t.2.1 (fun _ _ ↦
-    qlen_ladP_mid mid2 _ ladD_t.2.2.1 (fun _ _ ↦ qlen_ladP_mid mid3 _ ladD_t.2.2.2.1 (fun _ _ ↦
-      qlen_ladP_fin ladD_t.2.2.2.2 _ _) _ _) _ _) _ _) _ _
+    qlen_ladP_fin ladD_t.2.2 _ _) _ _) _ _
 
 end Whir
 

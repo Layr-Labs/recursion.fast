@@ -2,6 +2,7 @@
 -- the rows, the glue's column factors) on MUL's `m2B`. Each twin is its original with the hot products as `m2B`.
 import Lvm6VM2K
 import Lvm6VS1Wh
+import Lvm6VWhirTerminal
 import Lvm6VS1Mb
 
 /-!
@@ -29,21 +30,24 @@ open Lvm6.Ring
 
 /-! ## The ring claims -/
 
+private theorem sq_mul (v : FE2) : FE2.sq v = v * v :=
+  FE2.toE2_injective (by rw [FE2.toE2_sq, FE2.fe2_mul_eq])
+
 /-- `frobenius8` on `m2B`. -/
 def frobenius8B (value : FE2) (p : ℕ) : FE2 :=
-  (List.range (ringMapWidth * p)).foldl (fun v _ ↦ m2B v v) value
+  (List.range (ringMapWidth * p)).foldl (fun v _ ↦ FE2.sq v) value
 
 theorem frobenius8B_eq : frobenius8B = frobenius8 := by
   funext value p
-  simp only [frobenius8B, frobenius8, m2B_mul]
+  simp only [frobenius8B, frobenius8, sq_mul]
 
 /-- `ringPsi` on `m2B`. -/
 def ringPsiB (value : FE2) (g : List FE2) : FE2 :=
-  (g.foldl (fun (acc : FE2 × FE2) gb ↦ (acc.1 + m2B gb acc.2, m2B acc.2 acc.2)) (0, value)).1
+  (g.foldl (fun (acc : FE2 × FE2) gb ↦ (acc.1 + m2B gb acc.2, FE2.sq acc.2)) (0, value)).1
 
 theorem ringPsiB_eq : ringPsiB = ringPsi := by
   funext value g
-  simp only [ringPsiB, ringPsi, m2B_mul]
+  simp only [ringPsiB, ringPsi, m2B_mul, sq_mul]
 
 /-- `ringTarget` on the twins. -/
 def ringTargetB (x : FE2) (s f g : List FE2) : FE2 :=
@@ -70,11 +74,11 @@ def ringWeightB (r rPrime coefficients : List FE2) : FE2 :=
   (coefficients.foldl (fun (acc : FE2 × List FE2) c ↦
     let product := (List.zip acc.2 rPrime).foldl
       (fun product (p : FE2 × FE2) ↦ m2B product (1 + p.1 + p.2)) c
-    (acc.1 + product, acc.2.map fun value ↦ m2B value value)) (0, r)).1
+    (acc.1 + product, acc.2.map fun value ↦ FE2.sq value)) (0, r)).1
 
 theorem ringWeightB_eq : ringWeightB = Lvm6.Ring.ringWeight := by
   funext r rPrime coefficients
-  simp only [ringWeightB, Lvm6.Ring.ringWeight, m2B_mul]
+  simp only [ringWeightB, Lvm6.Ring.ringWeight, m2B_mul, sq_mul]
 
 /-- `ringOfF` on the twins, the ring coefficients built once per claim (they do not depend on the point). -/
 def ringOfFB (c : SliceF) (f g : List FE2) : FClaim :=
@@ -267,26 +271,25 @@ theorem glueFB_eq : glueFB = glueFH := by
   simp only [glueFB, glueFH, colGoB_eq]
 
 /-- `fMidH` over `valsMidFB`, `glueFB`. -/
-def fMidB (gOd i ko ℓ h h' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+def fMidB (i ko ℓ h h' ℓ' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
     (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 10 ℓ) fun rs =>
-  VF.bind (fTail ℓ h' 32 i gOd ko gQ kq (posListF h c t) (valsMidFB z (ko + 1) ℓ h c t rs)) fun o =>
+  VF.bind (fRounds (Lvm6.Params17.foldGrindAt i) ℓ) fun rs =>
+  VF.bind (fTail ℓ h' (2 * 2 ^ ℓ') i (Lvm6.Params17.midOodGrind i) ko gQ kq (posListF h c t) (valsMidFB z (ko + 1) ℓ h c t rs)) fun o =>
   frest (glueFB ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
     (gluedCF (foldsCF ℓ rs σ) o.y (o.qv.getD (kq + 1) 0) t o.c)
 
 theorem fMidB_eq : fMidB = fMidH := by
-  funext gOd i ko ℓ h h' kq t c gQ z frest φ σ
+  funext i ko ℓ h h' ℓ' kq t c gQ z frest φ σ
   simp only [fMidB, fMidH, valsMidFB_eq, glueFB_eq]
 
 /-- **`fWhirH` over `fMidB`.** -/
 def fWhirB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 16 0 17 6 20 18 19 117 6 14 true
-    (fMidB 16 1 13 4 18 18 7 56 7 18 false
-      (fMidB 16 2 9 4 18 15 3 28 7 20 false (fMidB 13 3 5 4 15 12 3 28 8 12 false fFin)))
+  fMidB 0 17 6 21 19 4 12 75 6 17 true
+    (fMidB 1 13 4 19 17 5 7 45 6 18 false fFinArray)
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
 
 theorem fWhirB_eq : fWhirB = fWhirH := by
   funext f v
-  simp only [fWhirB, fWhirH, fMidB_eq]
+  simp only [fWhirB, fWhirH, fMidB_eq, fFinArray_eq]
 
 end Lvm6.V

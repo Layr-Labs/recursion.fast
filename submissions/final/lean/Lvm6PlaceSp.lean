@@ -15,7 +15,7 @@ import Lvm6SpProg
 * the stream word `17x + ℓ` at `recOff` on `M` bits (`place17`: `33·2^18`, 24 bits);
 * `X`: the first `xLog` coordinates of `ρ'`, lane index `xIdx + ℓ` on `M − xLog` bits (`place17`, fallback:
   `42·2^8`, 14 bits);
-* the link's continuation rows at `B`, `K₁`, `K₂` (`place17`: `B = 4,020`).
+* the link's continuation rows at `B`, `K₁`, `K₂` (`place17`: `B = 3,217`).
 
 `spongePhase6` itself is not restated: it reads `SpShapeOK sh` (`sh.M = 24 ∧ sh.spongePart = P18.spongePart`,
 `P17`). Its generic form is `if SpShapeOK sh then spongeBodyP pl else fail` with the pin `sh.M = pl.M` (and
@@ -90,7 +90,7 @@ theorem spongeBody_eq : spongeBody = spongeBodyP place17 := rfl
 theorem place17_sp : place17.spSel = 17 ∧ place17.spSelBits = 5 ∧ place17.yIdx = 40 * 32 ∧
     place17.spIdx = 17 * 64 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 33 ∧ place17.M = 24 ∧
     place17.xLog = 10 ∧ place17.xIdx = 42 * 2 ^ 8 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
-    contRowsP place17 = ((List.range (4020 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
+    contRowsP place17 = ((List.range (3533 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
       (List.range 31).map (8032 + 1 + ·) := by
   refine ⟨by decide, rfl, by decide, by decide, rfl, by decide, rfl, rfl, by decide, rfl, rfl, rfl⟩
 

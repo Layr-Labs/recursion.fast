@@ -16,7 +16,7 @@ import Lvm6StmtPhase
 * `lowMsgF_map`: the low part commutes with `K → E2`.
 * `decD U x`: stack word `x = r + 2^18·slot` is `lowMsg_18(U_slot)(r)` in `K`.
 * `ballD h`: the decoded tuples of degree `≤ 2^18 + 5` agreeing with the first commitment's word on
-  `≥ 526,650` columns. **`hholdD`**: on the ball, `den (w₀ cl) U = cl.2 → cl.Holds 24 (decD U)`.
+  `≥ 746,798` columns. **`hholdD`**: on the ball, `den (w₀ cl) U = cl.2 → cl.Holds 24 (decD U)`.
 * **`openSpecD`**: S's `stackedSpec` body at `P17` with `I.ball := ballD`, for a claim whose weight
   is affine in each of its 24 variables.
 -/
@@ -99,13 +99,13 @@ noncomputable def decD (U : Tup E2 (0 + 6)) : Stack := fun x ↦
   (lowMsgF 18 (U fun i ↦ x.testBit (18 + i)) fun i ↦ x.testBit i).re
 
 /-- **The level-0 ball** of a history: the stacks decoded from the tuples of degree `≤ 2^18 + 5`
-agreeing with the first commitment's word on at least `526,650` columns. -/
+agreeing with the first commitment's word on at least `746,798` columns. -/
 def ballD (h : List Ev) : Set Stack :=
-  {q | q ∈ ball ladD decD (528103 - 6) h}
+  {q | q ∈ ball ladD decD (750014 - 6) h}
 
 /-- The word of commitment `0` reads `K` values. -/
-theorem wordE_im (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 6) → Bool) (p : Fin (2 ^ 20)) :
-    (wordE true 0 (0 + 6) 20 cs u p).im = 0 := by
+theorem wordE_im (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 6) → Bool) (p : Fin (2 ^ 21)) :
+    (wordE true 0 (0 + 6) 21 cs u p).im = 0 := by
   unfold wordE
   split
   · simp [laneVal, QuadraticAlgebra.algebraMap_im]
@@ -114,25 +114,25 @@ theorem wordE_im (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 6) → Bool) (p 
 /-- A ball tuple's lanes have `K` coefficients. -/
 theorem lane_lifts (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 6))
     (hU : DegLE (2 ^ 18 - 1 + 6) U)
-    (hag : 528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card)
+    (hag : 750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card)
     (u : Fin (0 + 6) → Bool) : U u ∈ Polynomial.lifts (algebraMap K E2) := by
   rw [Polynomial.lifts_iff_coeff_lifts]
   intro j
-  refine coeff_mem_range_of_agree (U u) (hU u) (fun p : Fin (2 ^ 20) ↦ K.ofBits p) (fun p q hpq ↦ ?_)
-    (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)) (by norm_num at hag ⊢; omega)
+  refine coeff_mem_range_of_agree (U u) (hU u) (fun p : Fin (2 ^ 21) ↦ K.ofBits p) (fun p q hpq ↦ ?_)
+    (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)) (by norm_num at hag ⊢; omega)
     (fun x hx ↦ ?_) j
   · have hp : (p : ℕ) < 2 ^ 64 := lt_of_lt_of_le p.isLt (by norm_num)
     have hq : (q : ℕ) < 2 ^ 64 := lt_of_lt_of_le q.isLt (by norm_num)
     exact Fin.ext (ofBits_injOn hp hq hpq)
   · rw [mem_agree] at hx
     have := hx u
-    rw [show domE 20 (by norm_num) x = algebraMap K E2 (K.ofBits x) from rfl] at this
+    rw [show domE 21 (by norm_num) x = algebraMap K E2 (K.ofBits x) from rfl] at this
     rw [this, wordE_im]
 
 /-- On the ball, the decoding is exact: `K` parts lose nothing. -/
 theorem algebraMap_re_lowMsgF (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 6))
     (hU : DegLE (2 ^ 18 - 1 + 6) U)
-    (hag : 528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card)
+    (hag : 750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card)
     (u : Fin (0 + 6) → Bool) (c : Fin 18 → Bool) :
     algebraMap K E2 (lowMsgF 18 (U u) c).re = lowMsgF 18 (U u) c := by
   obtain ⟨Q, hQ⟩ := Polynomial.mem_lifts _ |>.mp (lane_lifts cs U hU hag u)
@@ -197,7 +197,7 @@ theorem den_w₀ (cl : StackClaim6) (U : Tup E2 (0 + 6)) :
 /-- **On the ball the weight `w₀ cl` is the claim**: `den (w₀ cl) U = cl.2 → cl.Holds 24 (dec U)`. -/
 theorem hholdD (cl : StackClaim6) (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 6))
     (hU : DegLE (2 ^ 18 - 1 + 6) U)
-    (hag : 528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card)
+    (hag : 750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card)
     (hW : WtE.den (w₀ cl) U = cl.2) : cl.Holds 24 (decD U) := by
   unfold StackClaim6.Holds
   rw [← hW, den_w₀, ← idxD.sum_comp, Fintype.sum_prod_type]
@@ -213,7 +213,7 @@ theorem openSpecD (cl : StackClaim6) (hma : MA 24 (w₀ cl).2) :
     Nonempty (Spec (whirP cl)
       (fun h ↦ (commits h).length = 1 ∧ Doomed ballD (fun q ↦ cl.Holds 24 q) h)
       (fun b _ ↦ b = false) Lvm6.εI 0 0) :=
-  openSpecL ladD (528103 - 6) ladD_ok decD (fun q ↦ cl.Holds 24 q) (w₀ cl) cl.2 ⟨rfl, hma⟩
+  openSpecL ladD (750014 - 6) ladD_ok decD (fun q ↦ cl.Holds 24 q) (w₀ cl) cl.2 ⟨rfl, hma⟩
     fun cs U hU hag hW ↦ hholdD cl cs U hU hag hW
 
 end Lvm6.Whir

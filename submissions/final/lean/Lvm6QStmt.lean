@@ -38,7 +38,7 @@ def hashedLen6 (P : List PE6) : ℕ := 1 + (P.map fun e => 40 + e.len).sum
 /-- **What `Q_link` concludes** (CA-2): the stream's trace is a trace of the plan for `c`,
 and the trace sponge's padding is in place. -/
 def QLinkConcl (P : List PE6) (c : Digest) (ws : List Word) : Prop :=
-  LinkOk6 P c (decode6 P ws) ∧ Lvm.QLink.PadOkB (wordsBytes ws) (hashedLen6 P)
+  LegacyLinkOk6 P c (decode6 P ws) ∧ Lvm.QLink.PadOkB (wordsBytes ws) (hashedLen6 P)
 
 /-! ## The child's header (FORMAT6 §2) -/
 

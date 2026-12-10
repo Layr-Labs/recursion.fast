@@ -43,7 +43,7 @@ theorem qltCstBF_eq (lay : Lay) : qltCstBF lay = qltCstB lay := by
 
 /-- `node6E`'s twin, then `Q_link`, from the state at `p` (no blocks). -/
 def preSF (lay : Lay) : FM Unit :=
-  node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun _ ↦ lift (qlink6 P6 opensP17 lay6)
+  node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun _ ↦ lift (layerLink)
 
 /-- **`Q_sig`'s pointer, fast**: the pointer of `preSF`'s final state. -/
 def pSF (lay : Lay) (p : Ptr) : Ptr := (preSF lay ⟨p, #[], []⟩).2.p

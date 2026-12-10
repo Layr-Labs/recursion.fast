@@ -33,7 +33,7 @@ structure FamOut where
 /-- **The deployed circuit with its outputs** (`famQ6`'s families, same order). -/
 def famQ6o (lay : Lay) : BM FamOut :=
   node6E (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦
-    qlink6 P6 opensP17 lay6 >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
+    layerLink >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
       sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo o lay (mbTD lay) ccbC gateC >>= fun _ ↦ pure ⟨o, ps, so⟩
 
 /-! ## `BM`'s monad laws (as function equalities, so `simp` rewrites under binders without unfolding pointers) -/

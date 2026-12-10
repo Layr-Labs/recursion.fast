@@ -170,7 +170,7 @@ theorem treeProgS6_P17 (x : Hdr) :
   rw [K.treeProgS6, if_pos treeShape_P17, if_pos (by decide)]
   rfl
 
-theorem contRows6_eq : SP.contRows6 = rowsBK2 4020 7567 8032 := rfl
+theorem contRows6_eq : SP.contRows6 = rowsBK2 3533 7567 8032 := rfl
 
 /-- At `P17` the sponge phase is the caller, then the link, mapped by `spS`. -/
 theorem spongePhase6_P17 (x : Hdr) : SP.spongePhase6 P17 x = SP.spongeBody := by
@@ -192,7 +192,7 @@ theorem tree_afterV {x : Hdr} {P : K.TreeOut → Prop}
 
 theorem sponge_afterV {x : Hdr} {P : K.SpOut → Prop} {Q : SP.LinkOut → Prop}
     (hs : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) P)
-    (hl : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Q)
+    (hl : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Q)
     (hp : PowLay M (layItems (spItems 13 ++ linkItems 13) aSp)) {vs : List V.Val} (hn : NoRows vs)
     (he : EvMatch M (layItems (spItems 13 ++ linkItems 13) aSp) (vs.map toEv)) :
     ∃ s, afterV (SP.spongePhase6 P17 x) vs = some (.ret s) ∧ ∃ o lk, P o ∧ Q lk ∧ s = SP.spS o lk := by
@@ -243,7 +243,7 @@ theorem dec_of_runs {tyOf : Hdr → Lvm6.Ty.TyInst6}
     {layY : List LEv}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
     (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Pl)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
     (hY : Runs M layY (Lvm6.Ty.typedProgE (tyOf (hdrOf6 π)).Ti L (tyOf (hdrOf6 π)).pw (tyOf (hdrOf6 π)).acc) Py)
     {vc vt vs vy vr vo : List V.Val}
     (hsplit : (acc.map (V.NV.val π)).reverse = vc ++ (vt ++ (vs ++ (vy ++ (vr ++ vo)))))
@@ -298,47 +298,5 @@ theorem powOK6_of_lanes {P : List PE6} {ws : List Word} (hS : streamOkL6 P = tru
   exact decide_eq_true (h i hi st g hk)
 
 /-! ## Link, header, signature -/
-
-/-- **`link`, `hdr`, `sig`** from `childLink6`'s conclusion at `planOf P17` (the `Q_link`/`Q_sig` SLOT),
-CB-4's trace digest (the node's sponge rows `hout`, `hlink`) and the digest cells `I.md` = row `B − 1`'s
-output lanes. -/
-theorem linkHdrSig6 {I : Lvm.QSig.SigIn} {ws : List Word} {B : ℕ} {ks : ℕ → K} {Yl Mx X : ℕ → ℕ → K}
-    (hQ : QLinkConcl P6 (digAt M.k I.cL) ws ∧ LaneLink6 P6 (digAt M.k I.cL) ws ∧
-      ChildHdr6 (digAt M.k I.vk) (digAt M.k I.cL) (decode6 P6 ws) ∧
-      SigOk (digAt M.k I.vk) (digAt M.k I.md) (sigAt' M.k I.sg) = true)
-    (hB : B ≤ 7168) (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
-    (hBL : B = Lvm.KSponge.nBlk (hashedLen6 P6))
-    (hM : ∀ i < 7168, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
-    (hmd : ∀ l < 4, M.k (I.md + l) = FK.ofBF64 (Yl l (B - 1))) :
-    LinkOk6 P6 (digAt M.k I.cL) (decode6 P6 ws) ∧ ChildHdr6 (digAt M.k I.vk) (digAt M.k I.cL) (decode6 P6 ws) ∧
-      SigOk (digAt M.k I.vk) (traceDigest (decode6 P6 ws)) (sigAt' M.k I.sg) = true := by
-  obtain ⟨⟨hlk, hpad⟩, hLL, hH, hsig⟩ := hQ
-  have hd := traceDigest6 hB hout hlink streamOkP17 (Nat.lt_of_lt_of_le (by norm_num) P6_two) hLL hpad hBL hM
-  have hc : digAt M.k I.md = traceDigest (decode6 P6 ws) := by
-    rw [← hd]
-    exact digAt_of_cells6 hmd
-  exact ⟨hlk, hH, hc ▸ hsig⟩
-
-/-! ## The five fields -/
-
-/-- **`ChildOk` from the node circuit's conclusions**: the `Q_link`/`Q_sig` conclusion and CB-4's trace
-digest (`link`, `hdr`, `sig`), the PoW lanes (`pow`), and V1's decision (`dec`, from `dec_of_runs`). -/
-theorem childOk_of_node {Φ : Phases} {I : Lvm.QSig.SigIn} {ws : List Word} {B : ℕ} {ks : ℕ → K}
-    {Yl Mx X : ℕ → ℕ → K}
-    (hQ : QLinkConcl P6 (digAt M.k I.cL) ws ∧ LaneLink6 P6 (digAt M.k I.cL) ws ∧
-      ChildHdr6 (digAt M.k I.vk) (digAt M.k I.cL) (decode6 P6 ws) ∧
-      SigOk (digAt M.k I.vk) (digAt M.k I.md) (sigAt' M.k I.sg) = true)
-    (hB : B ≤ 7168) (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
-    (hBL : B = Lvm.KSponge.nBlk (hashedLen6 P6))
-    (hM : ∀ i < 7168, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
-    (hmd : ∀ l < 4, M.k (I.md + l) = FK.ofBF64 (Yl l (B - 1)))
-    (hpow : PowLanes6 P6 ws)
-    (hdec : F6 Φ P17 (digAt M.k I.vk) (reassemble6 P6 (decode6 P6 ws))
-      (accOf P17 (reassemble6 P6 (decode6 P6 ws)) (decode6 P6 ws)) = true) :
-    ChildOk Φ (digAt M.k I.vk) (digAt M.k I.cL) (decode6 P6 ws) (sigAt' M.k I.sg) := by
-  obtain ⟨hlk, hH, hsig⟩ := linkHdrSig6 hQ hB hout hlink hBL hM hmd
-  exact ⟨hlk, hH, powOK6_of_lanes streamOkP17 hQ.2.1.size hpow, hdec, hsig⟩
 
 end Lvm6.Node

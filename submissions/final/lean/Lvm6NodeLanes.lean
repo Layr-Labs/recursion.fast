@@ -44,7 +44,7 @@ def openStrideV (l : V.Lev) : ℕ := l.lb / 8 + 5 + 13 * l.path
 
 /-- **CC-8's cursor offset** at the final level (`finOpenAt nf kq ℓ a = a + 27ℓ + 2nf + 10 + 9kq`; `ℓ = 4`,
 `nf = P17.finalLen = 8`, `kq = 2`). -/
-def finOff17 : ℕ := 27 * 4 + 2 * P17.finalLen + 10 + 9 * 2
+def finOff17 : ℕ := 27 * 5 + 2 * P17.finalLen + 10 + 9 * 4
 
 /-- **The lane walk** (see the module doc); `aL` is the lane after the last opening (the current level's first). -/
 def laneWalk (L : List V.Lev) : List V.Item → List ℕ → ℕ → ℕ → ℕ → ℕ → Bool

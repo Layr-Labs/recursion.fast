@@ -2,14 +2,14 @@
 -- are `P18`'s until the port's rename): the level-0 ball `ballD` (W1's decoded Johnson list), the OOD
 -- pair `(z₀, y₀)` read from the history after its first commitment (§6.1: `CAP(0)`, `B`, the nonce, 24
 -- draws, `E(1)`), the candidates (ball members satisfying claim 0 `q̃(z₀) = y₀`), the pin (the OOD
--- answer present and at most one candidate), and `L₀ = 111` (PARAM's level-0 list).
+-- answer present and at most one candidate), and `L₀ = 80` (PARAM's level-0 list).
 import Lvm6WhirOpen
 
 /-!
 # `OpeningIface` at `P17` (W1)
 
 * `firstCommit h`, `oodZ h`, `oodY h`, `claim0 h = (eqPt z₀, y₀)`: the OOD pair of a history.
-* `candsD`, `pinnedD`; `ballD_append`, `ballD_card` (`≤ jl = 111`), `candsD_append`.
+* `candsD`, `pinnedD`; `ballD_append`, `ballD_card` (`≤ jl = 80`), `candsD_append`.
 * **`ID : OpeningIface`**; `I6 sh` (`ID` where `openKey sh`, empty elsewhere).
 * `MA_w₀`: S's `Multiaffine 24` gives the level-0 table `wokE` asks.
 * **`openSpec6_W1 : Stmt.openSpec6 I6 (whirAt whirP)`**.
@@ -78,7 +78,7 @@ theorem claim0_append {h : List Ev} (hp : HasOod h) (l : List Ev) : claim0 (h ++
 
 theorem ballD_append {h : List Ev} (hc : commits h ≠ []) (l : List Ev) :
     ballD (h ++ l) = ballD h := by
-  have hw : wordE true 0 (0 + 6) 20 (commits (h ++ l)) = wordE true 0 (0 + 6) 20 (commits h) := by
+  have hw : wordE true 0 (0 + 6) 21 (commits (h ++ l)) = wordE true 0 (0 + 6) 21 (commits h) := by
     funext u p
     rw [commits_app]
     simp only [wordE]
@@ -97,8 +97,8 @@ theorem candsD_append {h : List Ev} (hp : HasOod h) (l : List Ev) : candsD (h ++
   unfold candsD
   rw [ballD_append hp.1, claim0_append hp]
 
-theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 20 (by norm_num))
-    (wordE true 0 (0 + 6) 20 (commits h)) (528103 - 6) (2 ^ 18 - 1 + 6)) := by
+theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 21 (by norm_num))
+    (wordE true 0 (0 + 6) 21 (commits h)) (750014 - 6) (2 ^ 18 - 1 + 6)) := by
   show ball ladD decD _ h = _
   unfold ball
   congr 1
@@ -106,8 +106,8 @@ theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 20 (by no
   simp only [Set.mem_setOf_eq, Finset.mem_coe, mem_tupleList]
   rfl
 
-/-- **The list bound** `L₀ = 111`. -/
-theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 111 := by
+/-- **The list bound** `L₀ = 80`. -/
+theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 80 := by
   rw [ballD_eq]
   refine ⟨Set.Finite.image _ (Finset.finite_toSet _), (Set.ncard_image_le (Finset.finite_toSet _)).trans ?_⟩
   rw [Set.ncard_coe_finset]
@@ -121,7 +121,7 @@ noncomputable def ID : OpeningIface where
   pinned_append h l hp := ⟨hp.1.append l, by rw [candsD_append hp.1]; exact hp.2⟩
   pinned_sub _ hp := hp.2
   ball := ballD
-  L₀ := 111
+  L₀ := 80
   ball_card h _ := ballD_card h
   ball_append h l hp := ballD_append hp.1.1 l
   cands_append h l hp := candsD_append hp.1 l

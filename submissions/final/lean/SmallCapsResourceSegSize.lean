@@ -1,0 +1,19 @@
+import SmallCapsResourceFrontSize
+
+set_option autoImplicit false
+set_option maxRecDepth 25000
+
+namespace Multiproof.SmallCaps
+
+open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
+open ShortFrontAligned (recoverList denseChain)
+
+theorem size_emitLeft : sizeIR emitLeftChild ≤ 120000 := by
+  have h := reorderChild_size
+  have x : segSize proofSegment + segSize traceSegment ≤ 32000 := by decide +kernel
+  simp only [emitLeftChild, emitSegment, sizeIR_seq, sizeIR_segIR, sizeIR_outCpIR]
+  have eq (b : Nat) : sizeIR (leftPre b) = 5 := rfl
+  simp only [eq]
+  omega
+
+end Multiproof.SmallCaps

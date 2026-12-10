@@ -62,9 +62,9 @@ theorem len6 (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
         try simp only [Option.some.injEq, Prod.mk.injEq] at hx'
         obtain ⟨-, rfl⟩ := hx'
         rw [List.length_drop, Array.length_toList] at hB
-        have hp : piLenOf P17 = 247528 := piLen_P17
+        have hp : piLenOf P17 = 208984 := piLen_P17
         have hsz : π.size = π.data.size := rfl
-        show π.size = 247528
+        show π.size = 208984
         unfold piLenOf at hp
         have h1 : V.hdrLen (toV P17) = hdrLen P17 := rfl
         rw [h1] at hle hB
@@ -98,7 +98,7 @@ include H HG hF in
 /-- **X8b's `open6X` with `Len6` discharged** (`len6_whirAt`), for phases with the deployed opening. -/
 theorem open6XL (hw : Φ.whir = whirAt Whir.whirP) {Lv : ℕ → LevelX} {fin : XIR}
     (hX : ∀ vk, (Xe vk).ext = ExtSpec6 (Whir.I6 P17)) (hD : DescProg6 Φ (descX6 Lv fin))
-    (hL : ∀ i < 5, LevelOk i (Lv i)) (hf : PartOk fin finCap) (hS : ∀ i < 5, LevelSz i (Lv i))
+    (hL : ∀ i < 3, LevelOk i (Lv i)) (hf : PartOk fin finCap) (hS : ∀ i < 3, LevelSz i (Lv i))
     (hfs : sizeIR fin ≤ finSz) :
     (∀ vk, ∃ K : KCert (schemeOf (prog6 Φ) P17 vk) (Rel (accV (VS P17) vk)),
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 (EX6 (descX6 Lv fin)) K) ∧

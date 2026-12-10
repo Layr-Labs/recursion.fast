@@ -1,10 +1,10 @@
 -- New for lvm6 (WP W1). T3a `commitSpec6` for ASM's §6.1 program `commit6` with W1's seam `I6`:
--- from the empty history, the commitment, the bind, the OOD group `G(16), D(23)` (H7: P17S (C4″); was `G(18)`) and `y₀` reach a
+-- from the empty history, the commitment, the bind, the OOD group `G(18), D(23)` and `y₀` reach a
 -- pinned history (the OOD answer present, at most one candidate) with one commitment on which the
 -- returned claim 0 ties the candidates to the level-0 ball. The OOD group's escape is the pin's
--- collision: two distinct ball members (at most 69 at P17S (C4″); H7, was 111) with equal multilinear extensions at `z₀`,
--- `C(69, 2)·24` points per `|E2|^23` (Schwartz–Zippel, `card_mle_eq_le`), admitted by PARAM at
--- grind 16 (`8·C(69,2)·24 ≤ 7·2^16`). The claim is tied to the history by the run's trace (`Spec.traceAnd`).
+-- collision: two distinct ball members (at most 80) with equal multilinear extensions at `z₀`,
+-- `C(80, 2)·24` points per `|E2|^23` (Schwartz–Zippel, `card_mle_eq_le`), admitted by PARAM at
+-- grind 18. The claim is tied to the history by the run's trace (`Spec.traceAnd`).
 import Lvm6WhirIface
 import Lvm6AsmProg
 import LvmE2VBaseLemmas
@@ -156,8 +156,8 @@ end Runs
 
 /-! ## The run of §6.1 -/
 
-theorem commit6_run {g ht wd : ℕ} {l : List Ev} {c₀ : StackClaim6}
-    (h : (VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 g 23 >>= fun z ↦
+theorem commit6_run {ht wd : ℕ} {l : List Ev} {c₀ : StackClaim6}
+    (h : (VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 23 >>= fun z ↦
       e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)).after l =
       some (.ret c₀)) :
     ∃ (W : Word) (b x c : E) (cs : List E) (y : E),
@@ -204,7 +204,7 @@ theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : c
 
 /-- The level-0 ball of a list of commitments. -/
 noncomputable def ballC (cs : List (ℕ × ℕ × Word)) : Set Stack :=
-  decD '' ↑(tupleList (domE 20 (by norm_num)) (wordE true 0 (0 + 6) 20 cs) (528103 - 6)
+  decD '' ↑(tupleList (domE 21 (by norm_num)) (wordE true 0 (0 + 6) 21 cs) (750014 - 6)
     (2 ^ 18 - 1 + 6))
 
 theorem ballD_ballC (h : List Ev) : ballD h = ballC (commits h) := ballD_eq h
@@ -275,7 +275,7 @@ theorem tabQ_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ ball
 theorem ballC_finite (cs : List (ℕ × ℕ × Word)) : (ballC cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
 
-theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 69 := by
+theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 80 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballC_finite cs)]
   have := ballD_card ([Ev.commit 0 0 fun _ ↦ []] ++ [])
   unfold ballC
@@ -285,10 +285,10 @@ theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset
   decide +kernel
 
 open Classical in
-/-- **The pin's bad points**: at most `C(69, 2)·24·|E2|^23`. -/
+/-- **The pin's bad points**: at most `C(80, 2)·24·|E2|^23`. -/
 theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     (univ.filter fun u : Fin 24 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs).card ≤
-      Nat.choose 69 2 * 24 * Fintype.card E2 ^ 23 := by
+      Nat.choose 80 2 * 24 * Fintype.card E2 ^ 23 := by
   set B := (ballC_finite cs).toFinset
   let bad : Finset Stack → Finset (Fin 24 → E2) := fun s ↦
     univ.filter fun u ↦ ∃ q ∈ s, ∃ q' ∈ s, q ≠ q' ∧ mleEval u (tabQ q) = mleEval u (tabQ q')
@@ -327,28 +327,30 @@ theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     _ ≤ ∑ _s ∈ B.powersetCard 2, 24 * Fintype.card E2 ^ 23 := Finset.sum_le_sum hbad
     _ = B.card.choose 2 * (24 * Fintype.card E2 ^ 23) := by
         rw [Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-    _ ≤ Nat.choose 69 2 * (24 * Fintype.card E2 ^ 23) :=
+    _ ≤ Nat.choose 80 2 * (24 * Fintype.card E2 ^ 23) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballC_card cs))
     _ = _ := by ring
 
 /-- The OOD group's escape at `P17`. -/
 noncomputable def eOod0 : ℝ≥0∞ :=
-  (2 : ℝ≥0∞)⁻¹ ^ 16 * ((Nat.choose 69 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
+  (2 : ℝ≥0∞)⁻¹ ^ 17 * ((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
 
 theorem eOod0_le : eOod0 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
   unfold eOod0
   rw [card_E2]
-  exact adm_le (by decide)
+  apply adm_le
+  rw [Nat.choose_two_right]
+  decide +kernel
 
 open Classical in
 theorem grpE_good_le (cs : List (ℕ × ℕ × Word)) :
-    grpE E2 16 23 (fun u ↦ ¬ (cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
+    grpE E2 17 23 (fun u ↦ ¬ (cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
       eOod0 ∨ cs.length ≠ 1 := by
   by_cases hl : cs.length = 1
   · left
     unfold grpE eOod0
     have hq : Fintype.card E2 ≠ 0 := Fintype.card_ne_zero
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 16 * (((Nat.choose 69 2 * 24 : ℕ) : ℝ≥0∞) *
+    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 17 * (((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) *
             (Fintype.card E2 : ℝ≥0∞) ^ 23) / (Fintype.card E2 : ℝ≥0∞) ^ (23 + 1) := by
           gcongr
           refine le_trans (Nat.cast_le.mpr (Finset.card_le_card (t := univ.filter fun u ↦
@@ -396,7 +398,7 @@ theorem ofFn_gv {n : ℕ} {z : List E2} (hz : z.length = n) : List.ofFn (gv (k :
 
 /-- The §6.1 program with `P17`'s OOD constants. -/
 noncomputable def commitPD (ht wd : ℕ) : VerifierProgram StackClaim6 :=
-  VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 16 23 >>= fun z ↦
+  VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 23 >>= fun z ↦
     e2Read >>= fun y ↦ pure (fun pt ↦ eqPt z pt, y)
 
 noncomputable def cCommit (ht wd : ℕ) :
@@ -409,10 +411,10 @@ noncomputable def cSep : Spec e2Sep (fun h ↦ (commits h).length = 1)
     (fun _ h ↦ (commits h).length = 1) Lvm6.εI 0 0 :=
   chalE2.sepSpec (fun cs ↦ cs.length = 1) Lvm6.εI 0
 
-noncomputable def cGrp0 : Spec (grp6 16 23) (fun h ↦ (commits h).length = 1)
+noncomputable def cGrp0 : Spec (grp6 17 23) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ ((commits h).length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn (gv (k := 24) z)) pt)
       (commits h)) ∧ z.length = 24) Lvm6.εI 0 0 :=
-  ((chalE2.grpSpec 16 23 (by show 16 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
+  ((chalE2.grpSpec 17 23 (by show 17 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
       (fun u cs ↦ cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs) eOod0
       (eOod0_le.trans_lt εI_lt_one)
       (fun cs hl ↦ (grpE_good_le cs).resolve_right fun h ↦ h hl)).mono
@@ -421,7 +423,7 @@ noncomputable def cGrp0 : Spec (grp6 16 23) (fun h ↦ (commits h).length = 1)
       obtain ⟨x, c, cs, -, hl, rfl⟩ := grp6_run ha
       simp [hl])
 
-noncomputable def cGrp : Spec (grp6 16 23) (fun h ↦ (commits h).length = 1)
+noncomputable def cGrp : Spec (grp6 17 23) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ (commits h).length = 1 ∧ GoodW (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   cGrp0.mono (fun _ h ↦ h) (fun z h hp ↦ by
       obtain ⟨⟨hl, hg⟩, hz⟩ := hp
@@ -489,7 +491,7 @@ theorem commit6_key {sh : Shape} (hk : openKey sh = true) :
     commit6 sh = commitPD (sh.levs.getD 0 default).ht (sh.levs.getD 0 default).wd := by
   simp only [openKey, Bool.and_eq_true, decide_eq_true_eq] at hk
   have hM : sh.M = 24 := by rw [hk.1.1.1.1.1.1]; rfl
-  have hg : (sh.lvl 0).gOod = 16 := by
+  have hg : (sh.lvl 0).gOod = 17 := by
     simp only [Shape.lvl, hk.1.1.1.1.2]
     rfl
   unfold commit6 commitPD

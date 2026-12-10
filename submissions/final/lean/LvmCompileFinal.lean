@@ -139,11 +139,11 @@ from a node with no challenge left before a move or the verdict, doom at the gro
 doom at `s`, and no luck at the start gives no luck at `s`. -/
 theorem group_end (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) {j : ℕ}
     {I : S.NI} (hN : S.IsNode L j I) {s : PS} {buf : Bytes}
-    (hst : (S.atS I.x).Steps (S.wordOf L) (I.st, buf) (s, [])) (hp : IsEnd s.p) :
+    (hst : S.Steps (S.wordOf L) (I.st, buf) (s, [])) (hp : IsEnd s.p) :
     ((K.cert I.x).D s.hb → (K.cert I.x).D s.h) ∧ (¬ K.B I.x s.hb → ¬ K.B I.x s.h) := by
   by_cases hm : buf = []
   · subst hm
-    obtain ⟨ho, hhb, -⟩ := ((S.atS _).steps_nil_iff _ _ _).mp hst
+    obtain ⟨ho, hhb, -⟩ := (S.steps_nil_iff _ _ _).mp hst
     have hnc := S.not_cont_of_opens ho (isEnd_not_query hp) (isEnd_not_sample hp)
     have hj : j < L.length := by
       obtain ⟨e, he, -⟩ := S.isNode_size hN
@@ -164,7 +164,7 @@ theorem group_end (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) 
     · intro hB hB'
       rw [ite_eq_left hB, ite_eq_right (show ¬ ¬ K.B I.x s.h from fun h => h hB')] at hlt
       exact absurd (le_add_of_nonneg_left zero_le) (not_le.mpr hlt)
-  · obtain ⟨-, hbd⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hst
+  · obtain ⟨-, hbd⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hst
     obtain ⟨pb, h1, h2, h3, h4⟩ := hbd (by simp only [List.length_nil]; exact List.length_pos_of_ne_nil hm)
     by_cases hg : (∃ k, pb = .sample k) ∨ (∃ i ps k, pb = .query i ps k)
     · constructor
@@ -195,10 +195,10 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
     ∀ (p : VerifierProgram Bool) (st : Digest) (buf : Bytes) (caps : List CapI) (body : Bytes)
       (h hbc : List Ev) (j : ℕ) (I : S.NI) (hf : List Ev),
       S.IsNode L j I → I.x = x → (∃ e, L[j]? = some e ∧ e.2 = st) →
-      (S.atS x).Steps (S.wordOf L) (I.st, buf) (⟨p, h, hbc, caps⟩, []) →
+      S.Steps (S.wordOf L) (I.st, buf) (⟨p, h, hbc, caps⟩, []) →
       (∀ h', h' <+: h → Boundary h' → (K.cert x).D h' → (K.cert x).D hbc) →
       ¬ K.B x hbc → (∀ h', h' <+: h → Boundary h' → ¬ K.B x h') → S.Align L caps h →
-      (S.atS x).trun L p st buf caps body h = some (true, hf) →
+      S.trun L p st buf caps body h = some (true, hf) →
       (S.P x).Reachable hf ∧ (S.P x).after hf = some (.ret true) ∧ ¬ K.B x hf ∧
         (∀ h', h' <+: hf → Boundary h' → ¬ K.B x h') ∧
         ∀ h', h' <+: hf → Boundary h' → ¬ (K.cert x).D h' := by
@@ -211,7 +211,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
     have hbt : b = true := by cases b <;> simp_all
     subst hbt
     subst hx
-    obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
+    obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
     obtain ⟨hgD, hgB⟩ := S.group_end K hb hS hN hsteps (Or.inr (Or.inr rfl))
     have hfin : ¬ (K.cert I.x).D h := (K.cert I.x).final hr ha
     exact ⟨hr, ha, hgB hB, hB', fun h' hp' hbd' hD' => hfin (hgD (hD h' hp' hbd' hD'))⟩
@@ -223,23 +223,23 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
     simp [trun] at hrun
   | read k ih =>
     intro st buf caps body h hbc j I hf hN hx hst hsteps hD hB hB' hal hrun
-    simp only [trun, atS_capBytes, atS_capI, atS_wordOf, atS_openAll, atS_chal, atS_decE] at hrun
-    by_cases hl : body.length < ((S.atS x).rw (nReads h))
+    simp only [trun] at hrun
+    by_cases hl : body.length < (S.rw (nReads h))
     · rw [ite_eq_left hl] at hrun; simp at hrun
     · rw [ite_eq_right hl] at hrun
       subst hx
-      obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
+      obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
       obtain ⟨hgD, hgB⟩ := S.group_end K hb hS hN hsteps (Or.inl ⟨k, rfl⟩)
-      set y := S.decE (body.take ((S.atS I.x).rw (nReads h))) with hy
-      have h24 : (body.take ((S.atS I.x).rw (nReads h))).length = (S.atS I.x).rw (nReads h) := by simp; (clear * - S h body hl; omega)
+      set y := S.decE (body.take (S.rw (nReads h))) with hy
+      have h24 : (body.take (S.rw (nReads h))).length = S.rw (nReads h) := by simp; (clear * - S h body hl; omega)
       have hBn : ¬ K.B I.x (h ++ [Ev.read y]) := K.B_read y hr ha (hgB hB)
-      refine ih y st (buf ++ body.take ((S.atS I.x).rw (nReads h))) caps (body.drop ((S.atS I.x).rw (nReads h))) (h ++ [Ev.read y])
+      refine ih y st (buf ++ body.take (S.rw (nReads h))) caps (body.drop (S.rw (nReads h))) (h ++ [Ev.read y])
         (h ++ [Ev.read y]) j I hf hN rfl hst ?_ ?_ hBn ?_ ?_ hrun
-      · have h1 := (S.atS _).steps_append_msg hsteps (body.take ((S.atS I.x).rw (nReads h)))
+      · have h1 := S.steps_append_msg hsteps (body.take (S.rw (nReads h)))
         simp only [List.nil_append] at h1
         refine h1.tail ?_
-        have := Step.read (S := S.atS I.x) (W := S.wordOf L) (k := k) (h := h) (hb := hbc) (caps := caps)
-          (msg := body.take ((S.atS I.x).rw (nReads h))) (by (clear * - S h body h24; omega))
+        have := Step.read (S := S) (W := S.wordOf L) (k := k) (h := h) (hb := hbc) (caps := caps)
+          (msg := body.take (S.rw (nReads h))) (by (clear * - S h body h24; omega))
         rwa [List.take_take, min_self, List.drop_eq_nil_of_le (by rw [h24])] at this
       · intro h' hp' hbd' hD'
         rcases List.prefix_concat_iff.mp hp' with rfl | hp''
@@ -253,7 +253,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rw [commits_append, hal]; simp [commits]
   | sample k ih =>
     intro st buf caps body h hbc j I hf hN hx hst hsteps hD hB hB' hal hrun
-    simp only [trun, atS_capBytes, atS_capI, atS_wordOf, atS_openAll, atS_chal, atS_decE] at hrun
+    simp only [trun] at hrun
     by_cases hcap : 32 + buf.length ≤ queryCap
     · rw [ite_eq_left hcap] at hrun
       cases hf' : L.find? (fun e => decide (e.1 = toQ (st.toList ++ buf))) with
@@ -274,7 +274,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
           rw [qb_toQ, List.drop_zero, dg_toList_append]
           exact hst₀
         have hN' : S.IsNode L j' (S.childNI I.x k h hbc caps e.2) :=
-          IsNode.child hN hjj (by rw [he₀]) (by rw [hgj', ← hst₀]) hcap (by rw [hx]; exact hsteps)
+          IsNode.child hN hjj (by rw [he₀]) (by rw [hgj', ← hst₀]) hcap hsteps
         refine ih (S.chal e.2) e.2 [] caps body (h ++ [Ev.sample (S.chal e.2)]) hbc j'
           (S.childNI I.x k h hbc caps e.2) hf hN' hx ⟨_, hgj', rfl⟩ Relation.ReflTransGen.refl
           ?_ hB ?_ ?_ hrun
@@ -291,12 +291,12 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
     · rw [ite_eq_right hcap] at hrun; simp at hrun
   | commit ht w k ih =>
     intro st buf caps body h hbc j I hf hN hx hst hsteps hD hB hB' hal hrun
-    simp only [trun, atS_capBytes, atS_capI, atS_wordOf, atS_openAll, atS_chal, atS_decE] at hrun
+    simp only [trun] at hrun
     by_cases hl : body.length < S.capBytes ht w
-    · simp only [hl, ↓reduceIte] at hrun; simp at hrun
-    · simp only [hl, ↓reduceIte] at hrun
+    · rw [ite_eq_left hl] at hrun; simp at hrun
+    · rw [ite_eq_right hl] at hrun
       subst hx
-      obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
+      obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hN) _ hsteps
       obtain ⟨hgD, hgB⟩ := S.group_end K hb hS hN hsteps (Or.inr (Or.inl ⟨ht, w, k, rfl⟩))
       set ci := S.capI ht w body with hci
       have hcb : (body.take (S.capBytes ht w)).length = S.capBytes ht w := by simp; (clear * - hl; omega)
@@ -307,13 +307,11 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
       refine ih st (buf ++ body.take (S.capBytes ht w)) (caps ++ [ci]) (body.drop (S.capBytes ht w))
         (h ++ [Ev.commit ht w (S.wordOf L ci)]) (h ++ [Ev.commit ht w (S.wordOf L ci)]) j I hf hN rfl
         hst ?_ ?_ hBn ?_ ?_ hrun
-      · have h1 := (S.atS _).steps_append_msg hsteps (body.take (S.capBytes ht w))
+      · have h1 := S.steps_append_msg hsteps (body.take (S.capBytes ht w))
         simp only [List.nil_append] at h1
         refine h1.tail ?_
-        have := Step.commit (S := S.atS I.x) (W := S.wordOf L) (ht := ht) (w := w) (k := k) (h := h)
-          (hb := hbc) (caps := caps) (msg := body.take (S.capBytes ht w))
-          (by simp only [atS_capBytes]; (clear * - hcb; omega))
-        simp only [atS_capBytes, atS_capI] at this
+        have := Step.commit (S := S) (W := S.wordOf L) (ht := ht) (w := w) (k := k) (h := h)
+          (hb := hbc) (caps := caps) (msg := body.take (S.capBytes ht w)) (by (clear * - hcb; omega))
         rwa [hci', List.drop_eq_nil_of_le (by (clear * - hcb; omega))] at this
       · intro h' hp' hbd' hD'
         rcases List.prefix_concat_iff.mp hp' with rfl | hp''
@@ -327,7 +325,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rw [commits_append, hal]; simp [commits, hci, capI]
   | query i ps k ih =>
     intro st buf caps body h hbc j I hf hN hx hst hsteps hD hB hB' hal hrun
-    simp only [trun, atS_capBytes, atS_capI, atS_wordOf, atS_openAll, atS_chal, atS_decE] at hrun
+    simp only [trun] at hrun
     cases hci : caps[i]? with
     | none => rw [hci] at hrun; simp at hrun
     | some ci =>
@@ -340,7 +338,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rcases r with _ | ⟨rows, rest⟩
         · simp at hrun
         · simp only at hrun
-          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) ci ps body rest rows ho
+          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) (nodup_logical_of_not_bad hb) ci ps body rest rows ho
           have hans : answer h i ps = some rows := by
             unfold answer
             rw [hal, List.getElem?_map, hci, Option.map_some, Option.map_some, hrows]
@@ -382,7 +380,7 @@ theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ 
         | some e₁ =>
           rw [h1, Option.bind_some] at hacc
           rw [Option.bind_some]
-          cases hr : (S.atS x).trun L (S.P x) e₁.2 [] [] body [] with
+          cases hr : S.trun L (S.P x) e₁.2 [] [] body [] with
           | none => rw [hr] at hacc; simp at hacc
           | some res =>
             rw [hr] at hacc

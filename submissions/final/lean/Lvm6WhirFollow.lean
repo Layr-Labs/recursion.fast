@@ -90,38 +90,33 @@ theorem follows_ladP_mid {n ℓ n' ℓ' : ℕ} (M : MidLv E2 WtE n ℓ n' ℓ') 
 
 /-- **A final level** (`finEOf`) follows its rounds, the final polynomial's `2^κ + ℓ` scalars, the
 positions, the openings and the tail sumcheck's `κ` rounds. -/
-theorem follows_ladP_finE (pl : PLv) (κ ℓ h kq t c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64)
+theorem follows_ladP_finE (pl : PLv) (i κ ℓ h kq t c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64)
     (hh : h ≤ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (w : WtE.Wt (0 + ℓ))
     (σ : E2) :
-    Follows (ladP chalE2 (.fin (finEOf pl κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht)) w σ)
+    Follows (ladP chalE2 (.fin (finEOfI pl i κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht)) w σ)
       ((List.replicate ℓ roundOps).flatten ++ (List.replicate (2 ^ κ + ℓ) .rd ++
-        ((.rd :: List.replicate (kq + 1) .smp) ++ ([.opn 4] ++ sumOps κ)))) :=
-  Follows.bind' (follows_roundsP 10 ℓ) fun _ ↦ Follows.bind' (follows_readFs (2 ^ κ + ℓ)) fun _ ↦
-    Follows.bind' (follows_grp gq kq) fun _ ↦ Follows.bind' (o₁ := [Op.opn 4])
-      (show Follows (VerifierProgram.queryOpenings 4 _) [Op.opn 4] from ⟨rfl, fun _ ↦ rfl⟩)
+        ((.rd :: List.replicate (kq + 1) .smp) ++ ([.opn i] ++ sumOps κ)))) :=
+  Follows.bind' (follows_roundsP (Params17.foldGrindAt i) ℓ) fun _ ↦ Follows.bind' (follows_readFs (2 ^ κ + ℓ)) fun _ ↦
+    Follows.bind' (follows_grp gq kq) fun _ ↦ Follows.bind' (o₁ := [Op.opn i])
+      (show Follows (VerifierProgram.queryOpenings i _) [Op.opn i] from ⟨rfl, fun _ ↦ rfl⟩)
       fun _ ↦ follows_ite (fun _ ↦ follows_sumP 2 _ _ κ [] _)
         (fun _ ↦ (trivial : Follows (VerifierProgram.fail : VerifierProgram Bool) _))
 
-/-- **The deployed final level** follows its rounds, the final polynomial (8 scalars), the positions
-(3 draws), the openings and the tail sumcheck (2 rounds). -/
-theorem follows_ladP_fin (w : WtE.Wt (0 + 4)) (σ : E2) :
-    Follows (ladP chalE2 (.fin finD) w σ) ((List.replicate 4 roundOps).flatten ++
-      (List.replicate 8 .rd ++ ((.rd :: List.replicate (2 + 1) .smp) ++ ([.opn 4] ++ sumOps 2)))) :=
-  follows_ladP_finE _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ w σ
+theorem follows_ladP_fin (w : WtE.Wt (0 + 5)) (σ : E2) :
+    Follows (ladP chalE2 (.fin finD) w σ) ((List.replicate 5 roundOps).flatten ++
+      (List.replicate 517 .rd ++ ((.rd :: List.replicate 5 .smp) ++ ([.opn 2] ++ sumOps 9)))) :=
+  follows_ladP_finE _ 2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ w σ
 
-/-- The opening's operations, level by level (`P17` = P17S (C4″), H7). -/
+/-- The opening's operations, level by level. -/
 def opsD : List Op :=
-  (List.replicate 6 roundOps).flatten ++ (tailOps 6 18 32 17 19 0 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 18 32 13 7 1 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 15 32 9 3 2 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 12 32 5 3 3 ++
-  ((List.replicate 4 roundOps).flatten ++ (List.replicate 8 .rd ++
-    ((.rd :: List.replicate (2 + 1) .smp) ++ ([.opn 4] ++ sumOps 2)))))))))))
+  (List.replicate 6 roundOps).flatten ++ (tailOps 6 19 32 17 12 0 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 17 64 13 7 1 ++
+  ((List.replicate 5 roundOps).flatten ++ (List.replicate 517 .rd ++
+    ((.rd :: List.replicate 5 .smp) ++ ([.opn 2] ++ sumOps 9)))))))
 
 theorem whirP_follows_opsD (cl : (List E2 → E2) × E2) : Follows (whirP cl) opsD :=
   follows_ladP_mid mid0 _ _ (fun _ _ ↦ follows_ladP_mid mid1 _ _ (fun _ _ ↦
-    follows_ladP_mid mid2 _ _ (fun _ _ ↦ follows_ladP_mid mid3 _ _ (fun _ _ ↦
-      follows_ladP_fin _ _) _ _) _ _) _ _) _ _
+    follows_ladP_fin _ _) _ _) _ _
 
 theorem opsD_eq : opsOf P17.levs P17.openPart = opsD := by decide +kernel
 

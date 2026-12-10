@@ -159,8 +159,8 @@ include H HG hF in
 `computes` (fuel `2^47 + 8192·t`), `size` (`≤ progCap`), from the descent's structural and size budgets (X7a) and
 the open facts `Len6`, `DescProg6`. -/
 theorem open6X {Lv : ℕ → LevelX} {fin : XIR} (hX : ∀ vk, (X vk).ext = ExtSpec6 (Whir.I6 P17))
-    (hlen : Len6 Φ) (hD : DescProg6 Φ (descX6 Lv fin)) (hL : ∀ i < 5, LevelOk i (Lv i))
-    (hf : PartOk fin finCap) (hS : ∀ i < 5, LevelSz i (Lv i)) (hfs : sizeIR fin ≤ finSz) :
+    (hlen : Len6 Φ) (hD : DescProg6 Φ (descX6 Lv fin)) (hL : ∀ i < 3, LevelOk i (Lv i))
+    (hf : PartOk fin finCap) (hS : ∀ i < 3, LevelSz i (Lv i)) (hfs : sizeIR fin ≤ finSz) :
     (∀ vk, ∃ K : KCert (schemeOf (prog6 Φ) P17 vk) (Rel (accV (VS P17) vk)),
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 (EX6 (descX6 Lv fin)) K) ∧
     (∀ c π L, isS π = false → EX6 (descX6 Lv fin) c π L = RecursionFast.WitnessSending.decode π) ∧

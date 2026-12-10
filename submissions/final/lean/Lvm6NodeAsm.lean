@@ -1,3 +1,4 @@
+import Lvm6NodeV
 -- New for lvm6 (WP NODE5b). The node theorem's facts at the deployed circuit: `NodeFacts6` (everything except the
 -- decision `hdec`, NODE5a's) from the static guard (`staticOk6`, its named fields), this WP's run-time facts
 -- (`AsmOk6`: the `readd` check, two cell-count comparisons) and the relation `rest6 := SGood6 ∧ TGood6 (inst6 …)`;
@@ -22,6 +23,7 @@ set_option autoImplicit false
 
 namespace Lvm6.Node.Asm
 
+open Multiproof.SmallCaps
 open RecursionFast Lvm6.Q Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
@@ -43,13 +45,13 @@ noncomputable def memAt (B : TyBase6) (x : Hdr) (q : Stack) : Mem :=
 
 /-- **The decision `hdec`** (NODE5a), as `NodeFacts6` states it at `memAt B x q`. -/
 def DecAt (Φ : Phases) (B : TyBase6) (x : Hdr) (q : Stack) : Prop :=
-  F6 Φ P17 (digAt (memAt B x q).k sigI.vk) (reassemble6 P6 (decode6 P6 (wsOf (memAt B x q))))
-    (accOf P17 (reassemble6 P6 (decode6 P6 (wsOf (memAt B x q)))) (decode6 P6 (wsOf (memAt B x q)))) = true
+  F6 Φ P17 (digAt (memAt B x q).k sigI.vk) (reassemble6 P6 (semanticTrace (wsOf (memAt B x q))))
+    (accOf P17 (reassemble6 P6 (semanticTrace (wsOf (memAt B x q)))) (semanticTrace (wsOf (memAt B x q)))) = true
 
 /-- **`DecAt` at the key and the stack's stream words.** -/
 theorem decAt_iff {B : TyBase6} (h : staticOk6 B = true) (Φ : Phases) (x : Hdr) (q : Stack) :
-    DecAt Φ B x q ↔ F6 Φ P17 x.vk (reassemble6 P6 (decode6 P6 (wsS q)))
-      (accOf P17 (reassemble6 P6 (decode6 P6 (wsS q))) (decode6 P6 (wsS q))) = true := by
+    DecAt Φ B x q ↔ F6 Φ P17 x.vk (reassemble6 P6 (semanticTrace (wsS q)))
+      (accOf P17 (reassemble6 P6 (semanticTrace (wsS q))) (semanticTrace (wsS q))) = true := by
   unfold DecAt memAt
   rw [wsOf_eq6 h _ q, show sigI.vk = pbC + 11 from rfl,
     key_cells (staticOk6_ok h).node.pub L6 x (toPair q)]
@@ -116,8 +118,8 @@ theorem nodeFacts6_deployed (hA : AsmOk6 (tiOfL lay)) (Φ : Phases) (x : Hdr) (q
     rfl hS.node.grd.wf hS.node.grd.twinsOk hS.node.grd.noE3 hok hrd hg (ginj6 hA) (le_max_left _ _)
     (le_max_right _ _) pow_inj1024 hS.node.pow hS.node.cst hS.node.pub (ksAlias6 h _ q)
     (posBits6_of hS.node.bits hrow) (sigBits6P hS.node.bits hrow) (sigBitsC6P hS.node.bits hrow)
-    (outRel6 hr.1) (spongeLink6 hr.1) (hM6 h _ q) hdec (key_cells hS.node.pub L6 x (toPair q))
-    (cp_cells hS.node.pub L6 x (toPair q)) htr hσ hσl'
+    (projectedLinks6P hS.node.bits hrow) (outRel6 hr.1) (spongeLink6 hr.1) (hM6 h _ q) hdec (key_cells hS.node.pub L6 x (toPair q))
+    (cp_cells hS.node.pub L6 x (toPair q)) (by rw [physicalTrace, ← physicalPlan_eq]; exact htr) hσ hσl'
 
 /-- **`nodeFacts6_deployed` with `AsmOk6` from the guard** (V1c3: the guard's field `asm`). -/
 theorem nodeFacts6_static (Φ : Phases) (x : Hdr) (q : Stack) (hb : x.b = 1) (ht : TreeOk q x.h)
@@ -128,7 +130,8 @@ theorem nodeFacts6_static (Φ : Phases) (x : Hdr) (q : Stack) (hb : x.b = 1) (ht
 /-- **`node6V` on the deployed circuit** with the stack readers, given the decision in node mode (NODE5a). -/
 theorem node6V_deployed (hA : AsmOk6 (tiOfL lay)) (Φ : Phases)
     (hdec : ∀ x q, x.b = 1 → TreeOk q x.h → rest6 (tyBaseOf lay P) h x q → DecAt Φ (tyBaseOf lay P) x q) :
-    Stmt.node6V (VSasm Φ) (rest6 (tyBaseOf lay P) h) (childOf6 trOfS σOfS) σlOfS :=
+    Stmt.node6V (fun _ => layeredVS Φ) (rest6 (tyBaseOf lay P) h)
+      (fun q => childFromPhysical (trOfS q) (σOfS q)) σlOfS :=
   node6V_Q Φ _ trOfS σOfS σlOfS fun x q hb ht hr ↦
     nodeFacts6_deployed lay P h hA Φ x q hb ht hr (hdec x q hb ht hr)
 

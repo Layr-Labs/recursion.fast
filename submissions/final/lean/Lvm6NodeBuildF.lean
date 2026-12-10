@@ -234,6 +234,14 @@ theorem rep_fpGen (κ ℓ : ℕ) (sc : List C2) (ps : List Cell) (gate : Cell) :
     Rep (fpGenF κ ℓ sc ps gate) (fpGen κ ℓ sc ps gate) :=
   rep_bind (rep_fpPre _ _ _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
 
+def fpGenHorner9F (sc : List C2) (ps : List Cell) (gate : Cell) : FM (List C2) :=
+  lift (fpPre9 gate) >>= fun e ↦
+    mapBF (fun k ↦ lift (fpAtHorner9 e.1 e.2.1 e.2.2 sc (ps.getD k gate))) (List.range ps.length)
+
+theorem rep_fpGenHorner9 (sc : List C2) (ps : List Cell) (gate : Cell) :
+    Rep (fpGenHorner9F sc ps gate) (fpGenHorner9 sc ps gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
+
 /-! ## Levels -/
 
 /-- **`levelGenW`'s twin**, over twins of its two gadget arguments. -/
@@ -267,7 +275,7 @@ theorem rep_levelGenW {kq : ℕ} (nh ko t : ℕ) {posGF : (Fin (kq + 1) → C2) 
 /-- **`levCall`'s twin.** -/
 def levCallF (I : Inp) (B j : ℕ) (gate : Cell) : FM (List RndC × TailOutC × List (List C2)) :=
   let q := lp j
-  levelGenWF q.ℓ q.ko q.t (posGenF (bOf B j) q.h q.c q.kq q.t) (valsGenWF (j == 0) q.h q.ℓ (q.ko + 1)) 10 q.ℓ
+  levelGenWF q.ℓ q.ko q.t (posGenF (bOf B j) q.h q.c q.kq q.t) (valsGenWF (j == 0) q.h q.ℓ (q.ko + 1)) (P17.lvl j).gFold q.ℓ
     (P17.lvl j) (wdOf j) (P17.lvl (j + 1)).lv (I.aL j) gate
 
 theorem rep_levCall (I : Inp) (B j : ℕ) (gate : Cell) : Rep (levCallF I B j gate) (levCall I B j gate) := by
@@ -384,7 +392,7 @@ theorem rep_spG6 (h a : ℕ) (gate : Cell) : Rep (spG6F h a gate) (spG6 h a gate
 def node6EF (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (gate : Cell) : FM NodeOutE :=
   treeG6F 18 aTree gate >>= fun t ↦ spG6F 13 aSp gate >>= fun s ↦
-    lift (ksLinkG6 13 10 4020 7567 8032 aLink gate) >>= fun l ↦
+    lift (ksLinkG6 13 10 3533 7567 8032 aLink gate) >>= fun l ↦
       lift (Lvm6.QD.ty6 Ti pubC ain yIn own ownY aTy gate) >>= fun y ↦ pure ⟨t, s, l, y⟩
 
 theorem rep_node6E (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2)
@@ -397,28 +405,26 @@ end Node
 
 /-! ## CC and the families -/
 
-/-- **`ccGI`'s twin.** -/
+/-- The fast builder for the three-level recursive check. -/
 def ccGIF (I : Inp) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ringPhaseGen 17 I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
-  levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦ levCallF I B 2 gate >>= fun l2 ↦
-  levCallF I B 3 gate >>= fun l3 ↦
+  lift (ringPhaseGen P17.gRing I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
+  levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦
   lift (claimGlueG rp.val l0.1 l0.2.1) >>= fun s1 ↦ lift (claimGlueG s1 l1.1 l1.2.1) >>= fun s2 ↦
-  lift (claimGlueG s2 l2.1 l2.2.1) >>= fun s3 ↦ lift (claimGlueG s3 l3.1 l3.2.1) >>= fun s4 ↦
   let w0 := wBatchGF (claimGs I rp) rp.lam
-  let w4 := glueGWF (glueGWF (glueGWF (glueGWF w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2)
-    l3.1 l3.2.1 l3.2.2
-  finGenF 8 29 (posGenF (bOf B 4) 12 10 2 29) (fun rc ↦ fvGenF 12 4 2 rc) (fpGenF 2 4) w4 10 2 2 4
-    (P17.lvl 4) 32 (I.aL 4) s4 gate >>= fun _ ↦ pure ()
+  let w2 := glueGWF (glueGWF w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2
+  let lev := P17.lvl 2
+  finGenF P17.finalLen lev.nOpen (posGenF (bOf B 2) lev.ht 7 4 lev.nOpen)
+    (fun rc ↦ fvGenF lev.ht lev.fold P17.tail rc)
+    fpGenHorner9F w2 lev.gFold 2 P17.tail lev.fold lev 64
+    (I.aL 2) s2 gate >>= fun _ ↦ pure ()
 
 theorem rep_ccGI (I : Inp) (B : ℕ) (gate : Cell) : Rep (ccGIF I B gate) (ccGI I B gate) :=
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
-    rep_bind (rep_levCall _ _ _ _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦
+    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_finGen _ _ (fun _ _ ↦ rep_posGen _ _ _ _ _ _ _) (fun _ _ _ _ ↦ rep_fvGen _ _ _ _ _ _ _)
-      (fun _ _ _ ↦ rep_fpGen _ _ _ _ _)
-      (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦
-        rep_glueGW (fun _ _ _ ↦ rep_wBatchG _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _)
+      (fun _ _ _ ↦ rep_fpGenHorner9 _ _ _)
+      (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_wBatchG _ _ _ _ _) _ _ _ _ _ _)
+        _ _ _ _ _ _)
       _ _ _ _ _ _ _ _ _) fun _ ↦ rep_pure _
 
 /-- **`ccGo`'s twin** (G0 merge fix: MBS added the tables `tabs` and `mbPre` to `ccGo`). -/

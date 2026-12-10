@@ -21,7 +21,7 @@ The node's sponge block has `2^13` rows (FORMAT6 v2.5.1 §T): the split is `7,16
 * **`spongeRel6`**: `OutRel` and `SpongeLink` give season 1's `SpongeRel` (`cont i = [i ∈ rows]`).
 * **`blocks_P18`** (in `Lvm6P18Park` since INT11): at `P18` (FORMAT6 v2.5.2, `qS = 4,349`) the stream hashes `L = 544,152`
   bytes in `B = 4,002` blocks (kernel `decide` over CA's plan of WP-S's `sched6`); **`blocks_P17`**: at the
-  node's shape `P17` (FORMAT6 v2.6, `qS = 4,270`), `L = 546,688` bytes in `B = 4,020` blocks.
+  node's shape `P17` (FORMAT6 v2.6, `qS = 4,106`), `L = 518,928` bytes in `B = 3,217` blocks.
 * **`traceDigest6`**: rows `0 … B − 1`, `B = nBlk (hashedLen6 P) ≤ 7,168`, output the child's
   trace digest `traceDigest (decode6 P ws)` at row `B − 1`.
 * **`sigKSin6`**, **`sigKSinC6`**: with `Q_sig`'s input arrays holding `X`'s rows and its digest
@@ -53,8 +53,8 @@ theorem mem_rows6 {B i : ℕ} :
     · exact Or.inr ⟨i - 8033, by omega, by omega⟩
 
 /-- **`B` at `P17`** (FORMAT6 v2.6 §6.3; P17-freeze §1.3). -/
-theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 546688 ∧
-    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4020 := by
+theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 480384 ∧
+    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 3533 := by
   rw [Lvm6.planOf_P17_eq]
   decide +kernel
 
@@ -90,6 +90,35 @@ theorem nBlk_eq6 (L : ℕ) : Lvm.QLink.nBlk L = Lvm.KSponge.nBlk L := rfl
 
 /-- **CB-4, the trace digest**: row `B − 1` of the node's sponge block outputs the child's trace
 digest. -/
+theorem traceDigest_of_stream6 {B : ℕ} (hB : B ≤ 7168) {ks : ℕ → K} {Yl M X : ℕ → ℕ → K}
+    (hout : OutRel 13 25 ks Yl)
+    (hlink : SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (ksMsg 7168 M X))
+    {len : ℕ} {ws : List Word} {tr : Trace}
+    (hS' : (wordsBytes ws).take len = tagTrace :: traceBytes tr)
+    (hsz : len ≤ (wordsBytes ws).length) (hpad : PadOkB (wordsBytes ws) len)
+    (hBL : B = Lvm.KSponge.nBlk (len))
+    (hM : ∀ i < 7168, ∀ l < 17, (M i l).toBitVec.toNat = lw ws (17 * i + l)) :
+    Lvm.KSponge.stDigest (yState (fun i l ↦ Yl l i) (B - 1)) = traceDigest (tr) := by
+  have hnb : Lvm.KSponge.nBlk (len) = len / 136 + 1 := rfl
+  have H := spongeRel6 hout hlink (by rw [mem_rows6]; omega)
+  have hin : ∀ i, 0 < i → i < Lvm.KSponge.nBlk (len) →
+      decide (i ∈ rowsBK2 B 7567 8032) = true :=
+    fun i h1 h2 ↦ by simp only [decide_eq_true_eq, mem_rows6]; omega
+  rw [hBL]
+  refine traceDigest_of_KS 13 ks _ _ _ H (len) (by norm_num; omega) hin ?_ _ ?_
+  · intro p h1 h2
+    have h2' : p < 136 * Lvm.KSponge.nBlk (len) := h2
+    rw [show p / RecursionFast.Keccak.rate = p / 136 from rfl,
+      show p % RecursionFast.Keccak.rate = p % 136 from rfl, msgBytes_stream6 hM (by omega), ← padAt_eq6]
+    exact hpad p h1 (by rw [nBlk_eq6]; omega)
+  · rw [← hS']
+    refine List.ext_getElem (by rw [Lvm.KSponge.streamOf_length, List.length_take]; omega) fun p h1 h2 ↦ ?_
+    have hp : p < len := by rw [Lvm.KSponge.streamOf_length] at h1; exact h1
+    simp only [Lvm.KSponge.streamOf, List.getElem_ofFn, List.getElem_take]
+    rw [show p / RecursionFast.Keccak.rate = p / 136 from rfl,
+      show p % RecursionFast.Keccak.rate = p % 136 from rfl, msgBytes_stream6 hM (by omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+
 theorem traceDigest6 {B : ℕ} (hB : B ≤ 7168) {ks : ℕ → K} {Yl M X : ℕ → ℕ → K}
     (hout : OutRel 13 25 ks Yl)
     (hlink : SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (ksMsg 7168 M X))
@@ -98,27 +127,9 @@ theorem traceDigest6 {B : ℕ} (hB : B ≤ 7168) {ks : ℕ → K} {Yl M X : ℕ 
     (hBL : B = Lvm.KSponge.nBlk (hashedLen6 P))
     (hM : ∀ i < 7168, ∀ l < 17, (M i l).toBitVec.toNat = lw ws (17 * i + l)) :
     Lvm.KSponge.stDigest (yState (fun i l ↦ Yl l i) (B - 1)) = traceDigest (decode6 P ws) := by
-  have hnb : Lvm.KSponge.nBlk (hashedLen6 P) = hashedLen6 P / 136 + 1 := rfl
-  have H := spongeRel6 hout hlink (by rw [mem_rows6]; omega)
-  have hS' := stream_of_laneLink6 hS hP hL
-  have hsz : hashedLen6 P ≤ (wordsBytes ws).length := by rw [wordsBytes_length]; exact hL.size
-  have hin : ∀ i, 0 < i → i < Lvm.KSponge.nBlk (hashedLen6 P) →
-      decide (i ∈ rowsBK2 B 7567 8032) = true :=
-    fun i h1 h2 ↦ by simp only [decide_eq_true_eq, mem_rows6]; omega
-  rw [hBL]
-  refine traceDigest_of_KS 13 ks _ _ _ H (hashedLen6 P) (by norm_num; omega) hin ?_ _ ?_
-  · intro p h1 h2
-    have h2' : p < 136 * Lvm.KSponge.nBlk (hashedLen6 P) := h2
-    rw [show p / RecursionFast.Keccak.rate = p / 136 from rfl,
-      show p % RecursionFast.Keccak.rate = p % 136 from rfl, msgBytes_stream6 hM (by omega), ← padAt_eq6]
-    exact hpad p h1 (by rw [nBlk_eq6]; omega)
-  · rw [← hS']
-    refine List.ext_getElem (by rw [Lvm.KSponge.streamOf_length, List.length_take]; omega) fun p h1 h2 ↦ ?_
-    have hp : p < hashedLen6 P := by rw [Lvm.KSponge.streamOf_length] at h1; exact h1
-    simp only [Lvm.KSponge.streamOf, List.getElem_ofFn, List.getElem_take]
-    rw [show p / RecursionFast.Keccak.rate = p / 136 from rfl,
-      show p % RecursionFast.Keccak.rate = p % 136 from rfl, msgBytes_stream6 hM (by omega),
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+  apply traceDigest_of_stream6 hB hout hlink (stream_of_laneLink6 hS hP hL) _ hpad hBL hM
+  rw [wordsBytes_length]
+  exact hL.size
 
 /-! ## `Q_sig`'s `KS` hypotheses -/
 

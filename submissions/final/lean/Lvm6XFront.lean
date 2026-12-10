@@ -6,8 +6,8 @@ import LvmVEqCodec
 /-!
 # The pure fields of `SFront6`
 
-* **`childFits6`**: `(child6 q).Fits` for every stack `q`: the reassembled proof is `8 · 30,941` bytes (`pLen`, P17S (C4″)),
-  the trace has `4,270` entries (P17S (C4″)) of fewer than `2^32` bytes, the signature's counts are fixed.
+* **`childFits6`**: `(child6 q).Fits` for every stack `q`: the reassembled proof is `8 · 25,673` bytes (`pLen`, `P17`),
+  the trace has `3,685` entries of fewer than `2^32` bytes, the signature's counts are fixed.
 * **`hdrTape6`**: when the scheme's replay `Ex` returns the header bytes `x` (the first `hdrLen` bytes of `π`, V1's
   `hdr6`), the tape holds `hdrView P17 x`'s fields: `b` (offset 8) at word 6, `n` (16) at word 7, `h` (24) at words
   8–11, `c'` (56) at words 12–15 (the tape is `c`, `|π|`, then `π` packed from word 5).
@@ -22,7 +22,7 @@ open RecursionFast Lvm Lvm.X Lvm.FS
 
 /-! ## `childFits6` -/
 
-theorem length_lensD : lensD.length = 4269 := by
+theorem length_lensD : lensD.length = P17.qS - 1 := by
   rw [lensD_blocks]; decide +kernel
 
 theorem walk_snd_mem : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, x.2 ∈ l
@@ -40,7 +40,7 @@ theorem childFits6 (q : Stack) : (child6 q).Fits := by
     rw [← Array.length_toList, reassemble6_words _ leafLsD lensD (fun l h => (lensOK l h).1),
       wordsBytes_length, segOut_length, pLen]
     norm_num
-  · simp only [readTrace6, List.length_cons, List.length_map, length_walk, length_lensD]
+  · simp only [readTrace6, List.length_cons, List.length_map, length_walk, length_lensD, P17]
     norm_num
   · intro e he
     simp only [readTrace6, List.mem_cons, List.mem_map] at he
