@@ -45,12 +45,59 @@ const _: () = assert!(RC.len().is_multiple_of(2));
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
+fn round_inplace<S: Lane, const ROWS: usize>(a: &mut [S; STATE_LANES], rc: u64) {
+    let c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
+    let d: [S; 5] = core::array::from_fn(|x| S::theta_d(c[(x + 4) % 5], c[(x + 1) % 5]));
+    a[0] = a[0].xor(d[0]);
+    let mut cur = a[1].xor(d[1]);
+    macro_rules! step {
+        ($dst:expr, $r:expr) => {{
+            let next = a[$dst].xor(d[$dst % 5]);
+            a[$dst] = cur.rotl::<$r>();
+            cur = next;
+        }};
+    }
+    step!(10, 1);
+    step!(7, 3);
+    step!(11, 6);
+    step!(17, 10);
+    step!(18, 15);
+    step!(3, 21);
+    step!(5, 28);
+    step!(16, 36);
+    step!(8, 45);
+    step!(21, 55);
+    step!(24, 2);
+    step!(4, 14);
+    step!(15, 27);
+    step!(23, 41);
+    step!(19, 56);
+    step!(13, 8);
+    step!(12, 25);
+    step!(2, 43);
+    step!(20, 62);
+    step!(14, 18);
+    step!(22, 39);
+    step!(9, 61);
+    step!(6, 20);
+    a[1] = cur.rotl::<44>();
+    for y in 0..ROWS {
+        let base = 5 * y;
+        let (b0, b1, b2, b3, b4) = (a[base], a[base + 1], a[base + 2], a[base + 3], a[base + 4]);
+        a[base] = S::chi(b0, b1, b2);
+        a[base + 1] = S::chi(b1, b2, b3);
+        a[base + 2] = S::chi(b2, b3, b4);
+        a[base + 3] = S::chi(b3, b4, b0);
+        a[base + 4] = S::chi(b4, b0, b1);
+    }
+    a[0] = a[0].xor(S::splat(rc));
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
 pub(crate) fn permute<S: Lane>(a: &mut [S; STATE_LANES]) {
-    let mut c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
-    let mut e = *a;
-    for &[rc0, rc1] in RC.as_chunks::<2>().0 {
-        round::<S, 5>(a, &mut e, &mut c, rc0);
-        round::<S, 5>(&e, a, &mut c, rc1);
+    for &rc in &RC {
+        round_inplace::<S, 5>(a, rc);
     }
 }
 
@@ -59,14 +106,10 @@ pub(crate) fn permute<S: Lane>(a: &mut [S; STATE_LANES]) {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 pub(crate) fn permute_first_row<S: Lane>(a: &mut [S; STATE_LANES]) {
-    let mut c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
-    let mut e = *a;
-    for &[rc0, rc1] in RC[..RC.len() - 2].as_chunks::<2>().0 {
-        round::<S, 5>(a, &mut e, &mut c, rc0);
-        round::<S, 5>(&e, a, &mut c, rc1);
+    for &rc in &RC[..RC.len() - 1] {
+        round_inplace::<S, 5>(a, rc);
     }
-    round::<S, 5>(a, &mut e, &mut c, RC[RC.len() - 2]);
-    round::<S, 1>(&e, a, &mut c, RC[RC.len() - 1]);
+    round_inplace::<S, 1>(a, RC[RC.len() - 1]);
 }
 
 /// One round from `a` into the first `ROWS` rows of `out`, `c` holding the column parities of `a` on entry and, for a
@@ -424,6 +467,21 @@ fn hash_group(inputs: &[u8], len: usize, state: &[u64; STATE_LANES], out: &mut [
 /// place (no staging copy of the inputs): a 32-byte key (FORMAT6's oracle `O(q) = Keccak-256(k ‖ q)`) and `len` a
 /// multiple of 8. Byte-identical to hashing each full image `key ‖ q`.
 pub fn hash_many_keyed(key: &[u8; 32], data: &[u8], stride: usize, off: usize, len: usize, out: &mut [[u8; OUT_LEN]]) {
+    // SAFETY: `MaybeUninit<[u8; OUT_LEN]>` has identical layout to `[u8; OUT_LEN]`,
+    // and `hash_many_keyed_uninit` initializes every element before returning.
+    let out_uninit = unsafe { core::slice::from_raw_parts_mut(out.as_mut_ptr().cast(), out.len()) };
+    hash_many_keyed_uninit(key, data, stride, off, len, out_uninit);
+}
+
+/// Like [`hash_many_keyed`], writing into uninitialized digests directly without zeroing `out`.
+pub fn hash_many_keyed_uninit(
+    key: &[u8; 32],
+    data: &[u8],
+    stride: usize,
+    off: usize,
+    len: usize,
+    out: &mut [core::mem::MaybeUninit<[u8; OUT_LEN]>],
+) {
     assert!(len % 8 == 0, "whole words");
     let n = out.len();
     if n > 0 {
@@ -431,23 +489,36 @@ pub fn hash_many_keyed(key: &[u8; 32], data: &[u8], stride: usize, off: usize, l
     }
     let key_words: [u64; 4] = core::array::from_fn(|w| u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()));
     let groups = n / LANES;
-    for (g, digests) in out[..groups * LANES].as_flattened_mut().as_chunks_mut::<{ LANES * OUT_LEN }>().0.iter_mut().enumerate() {
+    for g in 0..groups {
         let bases: [usize; LANES] = core::array::from_fn(|l| (g * LANES + l) * stride + off);
-        hash_group_keyed(&key_words, data, &bases, len, digests);
+        // SAFETY: `g * LANES .. (g + 1) * LANES` is in bounds for `out` and `LANES * OUT_LEN` bytes.
+        unsafe {
+            hash_group_keyed_ptr(
+                &key_words,
+                data,
+                &bases,
+                len,
+                out.as_mut_ptr().add(g * LANES).cast::<u8>(),
+            );
+        }
     }
     let mut image = Vec::with_capacity(32 + len);
-    for i in groups * LANES..n {
+    for (k, d) in out[groups * LANES..].iter_mut().enumerate() {
+        let i = groups * LANES + k;
         image.clear();
         image.extend_from_slice(key);
         image.extend_from_slice(&data[i * stride + off..][..len]);
-        out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+        d.write(hash_from_state(&image, &[0; STATE_LANES]));
     }
 }
 
 /// The digests of [`LANES`] keyed inputs, input `l`'s message at `data[bases[l]..][..len]`: input word `w` is key
 /// word `w` for `w < 4`, else message word `w − 4`.
+///
+/// # Safety
+/// `out` must be valid for writing `LANES * OUT_LEN` bytes.
 #[inline(always)]
-fn hash_group_keyed(key: &[u64; 4], data: &[u8], bases: &[usize; LANES], len: usize, out: &mut [u8; LANES * OUT_LEN]) {
+unsafe fn hash_group_keyed_ptr(key: &[u64; 4], data: &[u8], bases: &[usize; LANES], len: usize, out: *mut u8) {
     let mut st: [Backend; STATE_LANES] = core::array::from_fn(|_| Backend::splat(0));
     let total = 4 + len / 8;
     // Absorb input words [w0, w1) into lanes starting at w0 mod RATE_LANES (inside one block).
@@ -473,7 +544,7 @@ fn hash_group_keyed(key: &[u64; 4], data: &[u8], bases: &[usize; LANES], len: us
     st[words] = st[words].xor(Backend::splat(u64::from(PAD_FIRST)));
     st[RATE_LANES - 1] = st[RATE_LANES - 1].xor(Backend::splat(END_BIT));
     permute_first_row(&mut st);
-    digests(&st, out);
+    unsafe { digests_ptr(&st, out) };
 }
 
 cfg_select! {
@@ -506,10 +577,10 @@ fn word(inputs: &[u8], len: usize, at: usize, n: usize) -> Backend {
 
 cfg_select! {
     all(target_arch = "x86_64", target_feature = "avx512f") => {
-        use x86::{absorb, digests};
+        use x86::{absorb, digests, digests_ptr};
     }
     target_arch = "aarch64" => {
-        use arm::{absorb, digests};
+        use arm::{absorb, digests, digests_ptr};
     }
     _ => {
         /// XOR the `words` little-endian words of every input from byte `at` on into `st[..words]`.
@@ -523,17 +594,34 @@ cfg_select! {
         }
 
         /// Every input's digest, the first [`OUT_LEN`] bytes of its state, input `l`'s at `out[l * OUT_LEN..]`.
+        ///
+        /// # Safety
+        /// `out` must be valid for writing `LANES * OUT_LEN` bytes.
         #[inline(always)]
-        fn digests(st: &[Backend; STATE_LANES], out: &mut [u8; LANES * OUT_LEN]) {
+        unsafe fn digests_ptr(st: &[Backend; STATE_LANES], out: *mut u8) {
             let mut words = [[0u64; LANES]; OUT_LEN / 8];
             for (lane, words) in st.iter().zip(&mut words) {
                 lane.store(words);
             }
-            for (l, digest) in out.as_chunks_mut::<OUT_LEN>().0.iter_mut().enumerate() {
-                for (w, bytes) in digest.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-                    *bytes = words[w][l].to_le_bytes();
+            for l in 0..LANES {
+                for w in 0..(OUT_LEN / 8) {
+                    // SAFETY: `out` is valid for writing `LANES * OUT_LEN` bytes.
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(
+                            words[w][l].to_le_bytes().as_ptr(),
+                            out.add(l * OUT_LEN + 8 * w),
+                            8,
+                        );
+                    }
                 }
             }
+        }
+
+        /// Every input's digest, the first [`OUT_LEN`] bytes of its state, input `l`'s at `out[l * OUT_LEN..]`.
+        #[inline(always)]
+        fn digests(st: &[Backend; STATE_LANES], out: &mut [u8; LANES * OUT_LEN]) {
+            // SAFETY: `out` has exact length `LANES * OUT_LEN`.
+            unsafe { digests_ptr(st, out.as_mut_ptr()) };
         }
     }
 }
@@ -717,16 +805,28 @@ mod x86 {
     }
 
     /// The generic `digests` on eight inputs: the four digest lanes transposed into rows, two inputs' rows per store.
+    ///
+    /// # Safety
+    /// `out` must be valid for writing `8 * OUT_LEN` bytes.
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    pub(super) unsafe fn digests_ptr(st: &[Avx512; STATE_LANES], out: *mut u8) {
+        // SAFETY: the module's cfg enables avx512f, and `out` is valid for `8 * OUT_LEN` writable bytes.
+        unsafe {
+            let zero = _mm512_setzero_si512();
+            let rows = transpose8([st[0].0, st[1].0, st[2].0, st[3].0, zero, zero, zero, zero]);
+            for (k, [first, second]) in rows.as_chunks::<2>().0.iter().enumerate() {
+                _mm512_storeu_si512(out.add(64 * k).cast(), _mm512_shuffle_i64x2::<0x44>(*first, *second));
+            }
+        }
+    }
+
+    /// The generic `digests` on eight inputs: the four digest lanes transposed into rows, two inputs' rows per store.
     #[cfg(target_feature = "avx512f")]
     #[inline(always)]
     pub(super) fn digests(st: &[Avx512; STATE_LANES], out: &mut [u8; 8 * OUT_LEN]) {
-        // SAFETY: the module's cfg enables avx512f.
-        let zero = unsafe { _mm512_setzero_si512() };
-        let rows = transpose8([st[0].0, st[1].0, st[2].0, st[3].0, zero, zero, zero, zero]);
-        for ([first, second], bytes) in rows.as_chunks::<2>().0.iter().zip(out.as_chunks_mut::<64>().0) {
-            // SAFETY: the module's cfg enables avx512f, and `bytes` is 64 writable bytes.
-            unsafe { _mm512_storeu_si512(bytes.as_mut_ptr().cast(), _mm512_shuffle_i64x2::<0x44>(*first, *second)) }
-        }
+        // SAFETY: `out` has exact length `8 * OUT_LEN`.
+        unsafe { digests_ptr(st, out.as_mut_ptr()) };
     }
 
     /// The 8x8 transpose of 64-bit words: word `j` of row `i` becomes word `i` of row `j`.
@@ -857,20 +957,30 @@ mod arm {
 
     /// The generic `digests` on two inputs: `ZIP1` of two digest lanes is two words of the first input, `ZIP2` of
     /// the second.
+    ///
+    /// # Safety
+    /// `out` must be valid for writing `2 * OUT_LEN` bytes.
     #[inline(always)]
-    pub(super) fn digests(st: &[Neon; STATE_LANES], out: &mut [u8; 2 * OUT_LEN]) {
-        // SAFETY: NEON is in the aarch64 baseline.
-        let halves = unsafe {
-            [
+    pub(super) unsafe fn digests_ptr(st: &[Neon; STATE_LANES], out: *mut u8) {
+        // SAFETY: NEON is in the aarch64 baseline, and `out` is valid for `2 * OUT_LEN` writable bytes.
+        unsafe {
+            let halves = [
                 vzip1q_u64(st[0].0, st[1].0),
                 vzip1q_u64(st[2].0, st[3].0),
                 vzip2q_u64(st[0].0, st[1].0),
                 vzip2q_u64(st[2].0, st[3].0),
-            ]
-        };
-        for (bytes, half) in out.as_chunks_mut::<16>().0.iter_mut().zip(halves) {
-            // SAFETY: `bytes` is 16 writable bytes, and NEON is in the aarch64 baseline.
-            unsafe { vst1q_u64(bytes.as_mut_ptr().cast(), half) }
+            ];
+            for (k, half) in halves.into_iter().enumerate() {
+                vst1q_u64(out.add(16 * k).cast(), half);
+            }
         }
+    }
+
+    /// The generic `digests` on two inputs: `ZIP1` of two digest lanes is two words of the first input, `ZIP2` of
+    /// the second.
+    #[inline(always)]
+    pub(super) fn digests(st: &[Neon; STATE_LANES], out: &mut [u8; 2 * OUT_LEN]) {
+        // SAFETY: `out` has exact length `2 * OUT_LEN`.
+        unsafe { digests_ptr(st, out.as_mut_ptr()) };
     }
 }

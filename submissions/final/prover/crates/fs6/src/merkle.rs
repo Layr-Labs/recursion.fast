@@ -34,8 +34,10 @@ impl Tree6 {
     /// H4: [`Tree6::build`] with leaf `p`'s bytes `data[p·stride + off ..][..len]` (`len` a multiple of 8), hashed in
     /// place ([`oracle::batch_rows`]): the same tree.
     pub fn build_rows(o: &dyn Oracle, ht: u32, lv: u32, data: &[u8], stride: usize, off: usize, len: usize) -> Self {
-        let mut level0 = vec![[0u8; 32]; 1usize << ht];
-        oracle::batch_rows(o, &mut level0, data, stride, off, len);
+        let mut level0 = Box::new_uninit_slice(1usize << ht);
+        oracle::batch_rows_uninit(o, &mut level0, data, stride, off, len);
+        // SAFETY: `batch_rows_uninit` writes every element of `level0`.
+        let level0 = unsafe { level0.assume_init() }.into_vec();
         Self::from_leaf_digests(o, ht, lv, level0)
     }
 

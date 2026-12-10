@@ -91,7 +91,7 @@ pub const END_BIT: u64 = (PAD_LAST as u64) << 56;
 mod lanes;
 pub mod positions;
 
-pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_nonces_from_state, keccak_f_many};
+pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_many_keyed_uninit, hash_nonces_from_state, keccak_f_many};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
 mod single_avx512;
