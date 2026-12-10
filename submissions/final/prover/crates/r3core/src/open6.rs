@@ -859,11 +859,20 @@ fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize)
         (rem, 100_000)
     } else {
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            0 => (48_608, 20),
+            1 => (27_232, 77),
+            _ => (12_096, 22),
         };
         (rem.saturating_sub(reserve), max_tries)
+    }
+}
+
+/// Exclusive bound on level `i`'s query PoW nonce in the packed final proof (`fs6::pack`):
+/// 5 bytes at the last level (its search may run to 100,000 PoW-valid tries), 4 bytes elsewhere.
+fn compact_nonce_cap(i: usize) -> u64 {
+    match i {
+        3 => 1 << 40,
+        _ => 1 << 32,
     }
 }
 
@@ -943,7 +952,7 @@ fn open_impl(
             if let Some((ref mut payload, cap)) = compact {
                 let rem = cap.saturating_sub(payload.len());
                 let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries, compact_nonce_cap(i));
                 open_level_compact(tr, &cur, &pos, payload);
             } else {
                 let pos = draw_positions(tr, l);
@@ -985,7 +994,7 @@ fn open_impl(
         let (pos, lambda) = if let Some((ref mut payload, cap)) = compact {
             let rem = cap.saturating_sub(payload.len());
             let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries, compact_nonce_cap(i));
             let lambda = f_of(tr.draw());
             open_level_compact(tr, &cur, &pos, payload);
             (pos, lambda)

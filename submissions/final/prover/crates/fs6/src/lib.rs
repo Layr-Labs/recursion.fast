@@ -15,6 +15,7 @@
 pub mod codec;
 pub mod merkle;
 pub mod oracle;
+pub mod pack;
 pub mod params;
 pub mod schedule;
 pub mod transcript;

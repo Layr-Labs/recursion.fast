@@ -242,6 +242,7 @@ impl<'o> Transcript<'o> {
         l: &crate::params::Level,
         target_bytes: usize,
         max_tries: usize,
+        nonce_cap: u64,
     ) -> (Vec<usize>, usize) {
         assert!((1..=32).contains(&l.grind_query), "a group's grind is 1..=32 bits");
         assert!(max_tries >= 1);
@@ -255,6 +256,10 @@ impl<'o> Transcript<'o> {
         for _ in 0..max_tries {
             let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
             self.candidates += asked;
+            if nonce >= nonce_cap {
+                // The packed final proof keeps this nonce in its low bytes only.
+                break;
+            }
             from = nonce + 1;
             let mut cur_st = a0;
             let mut draws = Vec::with_capacity(n_draws);
@@ -275,7 +280,7 @@ impl<'o> Transcript<'o> {
                 break;
             }
         }
-        let (nonce, a0, extra, pos, sz) = best.unwrap();
+        let (nonce, a0, extra, pos, sz) = best.expect("a PoW nonce below the packed width");
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
         self.nonces += 1;
