@@ -142,7 +142,10 @@ impl Tree6 {
             row_map.entry(p).or_insert_with(|| {
                 let mut b = Vec::new();
                 leaf(p, &mut b);
-                payload.extend_from_slice(&b);
+                let prefix = compact_row_prefix(b.len());
+                let (implicit, transmitted) = b.split_at(prefix);
+                assert!(implicit.iter().all(|&x| x == 0), "nonzero implicit Shape B word");
+                payload.extend_from_slice(transmitted);
                 b
             });
         }
@@ -173,6 +176,12 @@ impl Tree6 {
     }
 }
 
+/// Shape B opens the 18 field words in descending slot order. Slot 17 is
+/// zero throughout the stack and remains zero after encoding the column.
+pub fn compact_row_prefix(row_bytes: usize) -> usize {
+    if row_bytes == 144 { 8 } else { 0 }
+}
+
 /// Exact byte length emitted by [`Tree6::open_compact`] (`CompactBCodec.openCompressed`) for `positions`.
 pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) -> usize {
     let mut cur: Vec<usize> = positions.to_vec();
@@ -194,7 +203,7 @@ pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) 
         sibs += 2 * parents.len() - cur.len();
         std::mem::swap(&mut cur, &mut parents);
     }
-    unique_leaves * leaf_bytes + 32 * sibs
+    unique_leaves * (leaf_bytes - compact_row_prefix(leaf_bytes)) + 32 * sibs
 }
 
 /// The node query at a path step: `d ‖ s` if the bit is 0, `s ‖ d` if it is 1.

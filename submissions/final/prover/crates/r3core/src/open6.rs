@@ -853,17 +853,17 @@ pub fn open_compact(
     (times, payload)
 }
 
-/// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
+/// Opening searches cost 2^22, 2^19, 2^22 and 2^17 oracle calls per passing nonce.
+/// Give the cheaper levels more retries. Share spare bytes with downstream levels:
+/// a byte gained at level 0 need not all be spent at level 1.
 fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
     if i + 1 == n_levels {
-        (rem, 100_000)
-    } else {
-        let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
-        };
-        (rem.saturating_sub(reserve), max_tries)
+        return (rem, 100_000);
+    }
+    match i {
+        0 => (29_112, 16),
+        1 => (rem.saturating_sub(5_856) / 2, 64),
+        _ => (3 * rem.saturating_sub(6_998) / 4, 32),
     }
 }
 

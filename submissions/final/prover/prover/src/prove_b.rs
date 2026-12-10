@@ -39,7 +39,7 @@ fn copy_blocks(child: &Child, hdr_q: &[u8], mut stack: Vec<F64>) -> CopyBlocks {
     assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
     write_stream(&mut stack, child);
     let rows = r3sponge::cont_rows();
-    // sponge-once: only `Y` of the copies is kept (`moved_words`), so leanVM's `SP` witness is never generated here
+    // sponge-once: only `Y` of the sponge rows is kept, so leanVM's `SP` witness is never generated here
     let mut chain = r3sponge::SpongeChain::run(&layout::SP17, &mut stack, &rows);
     let pubw = r3typed::pub_lanes(hdr_q);
     let link = r3typed::witness::sponge_link_kept(circ, &rows);
@@ -73,17 +73,40 @@ fn copy_stack(first: bool) -> Vec<F64> {
     got.unwrap_or_else(|| open6::zeroed_f64_par(1 << layout::STACK_LOG))
 }
 
-/// The P17 words of a node step's blocks that shape B keeps (`T`/`com`, `STREAM`, `Y`, `X`, the counts), in order.
-fn moved_words() -> Vec<usize> {
-    let p = layout::P17_PLACE;
-    let mut v: Vec<usize> = (p.stub_com..p.stub_com + (1 << 20)).collect();
-    v.extend(layout::idx(p.slot_stream, 0)..layout::idx(p.slot_stream + 1, 0));
-    for l in 0..25 {
-        v.extend((0..layout::SP_ROWS).map(|x| layout::y_idx(x, l)));
+/// Place the kept P17 blocks in Shape B. The commitment and stream are contiguous,
+/// while X and Y interleave the two children one lane at a time.
+fn relocate_stacks(stack: &mut [F64], children: [&[F64]; 2]) {
+    let place = layout::P17_PLACE;
+    let check = std::env::var_os("LVM6_RELOC_CHECK").is_some();
+    let mut runs = Vec::new();
+    for (child, src) in children.into_iter().enumerate() {
+        let mut keep = |start, len| {
+            let dest = b::reloc(child, start);
+            if check {
+                assert!((0..len).all(|i| b::reloc(child, start + i) == dest + i));
+            }
+            runs.push((dest, &src[start..start + len]));
+        };
+        keep(place.stub_com, 1 << 20);
+        keep(place.slot_stream << place.row_log, 1 << place.row_log);
+        for lane in 0..25 {
+            keep(layout::y_idx(0, lane), layout::SP_ROWS);
+        }
+        for lane in 0..layout::MSG_LANES {
+            keep(place.x_base + (lane << layout::XL), 1 << layout::XL);
+        }
+        keep(place.mb_lo, 8192);
     }
-    v.extend(p.x_base..p.x_base + layout::X_WORDS);
-    v.extend(p.mb_lo..p.mb_lo + 8192);
-    v
+    runs.sort_unstable_by_key(|&(dest, _)| dest);
+    let mut tasks = Vec::new();
+    let (mut tail, mut end) = (stack, 0);
+    for (dest, src) in runs {
+        let (dst, rest) = tail[dest - end..].split_at_mut(src.len());
+        tasks.extend(dst.chunks_mut(1 << 14).zip(src.chunks(1 << 14)));
+        tail = rest;
+        end = dest + src.len();
+    }
+    parallel::for_each_mut(&mut tasks, |_, (dst, src)| dst.copy_from_slice(src));
 }
 
 /// Shape B's proof of the step (`n·32` data bytes `xs`, data root `h`): child A (`prev`), child B (the leaf proof of
@@ -125,31 +148,7 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     r3typed::witness::set_par_solve(false);
     times.push(("witness.copies", t.elapsed().as_secs_f64()));
     let t = Instant::now();
-    let words = moved_words();
-    // `overlap`: the moves on the pool (`reloc` is one-to-one over both copies: every target is written once)
-    {
-        struct Dst(*mut F64);
-        unsafe impl Sync for Dst {}
-        let (dst, len) = (Dst(stack.as_mut_ptr()), stack.len());
-        const CH: usize = 1 << 14;
-        let srcs = [&ca.stack, &cb.stack];
-        parallel::for_each(words.len().div_ceil(CH), |k| {
-            let dst = &dst;
-            for &i in &words[k * CH..((k + 1) * CH).min(words.len())] {
-                for (c, src) in srcs.iter().enumerate() {
-                    let j = b::reloc(c, i);
-                    assert!(j < len);
-                    // SAFETY: in bounds; `j` is this task's alone (`reloc` is injective, `words` has no repeats)
-                    unsafe { *dst.0.add(j) = src[i] };
-                }
-            }
-        });
-    }
-    // dev: `LVM6_RELOC_CHECK=1` checks that claim
-    if std::env::var_os("LVM6_RELOC_CHECK").is_some() {
-        let mut seen = std::collections::HashSet::new();
-        assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
-    }
+    relocate_stacks(&mut stack, [&ca.stack, &cb.stack]);
     #[cfg(debug_assertions)]
     let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
     // sponge-once: the halves' rows are the copies' P17 rows; `rerun` checks each against the stack (permuting any
@@ -224,6 +223,6 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
     assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
     let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,352, qS = 3,120");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }
