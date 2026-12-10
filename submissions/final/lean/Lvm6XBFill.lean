@@ -55,7 +55,7 @@ def baseDB : ℕ → ℕ
   | i + 1 => baseDB i + 7 * rndB i + tlDB i
 
 /-- The opening's first event in the history at `shape B`. -/
-def NDB : ℕ := 2962
+def NDB : ℕ := 1627
 
 /-- `NDB` is the history's events before the opening. -/
 theorem NDB_eq : NDB = (opsOf (levsB P17B) (sched6B P17B)).length - opsB.length := by decide +kernel

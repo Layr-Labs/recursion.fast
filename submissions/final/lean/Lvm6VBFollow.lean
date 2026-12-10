@@ -22,7 +22,7 @@ open Lvm6.Ty (phiVarsE)
 open Lvm6.XB (tPB)
 
 theorem opsB_split (L : List V.Lev) : opsOf L (sched6B P17B) =
-    opsOf L [.E P17B.phiVars] ++ (opsOf L P17B.commitPart ++ (opsOf L P17B.spongePart ++
+    opsOf L [.E P17B.phiVars] ++ (opsOf L P17B.commitPart ++ (opsOf L (spongePartB P17B) ++
       (opsOf L (P17B.subT.typed ++ P17B.subT.bus) ++ ([] ++ (opsOf L P17B.ringPart ++ opsOf L P17B.openPart))))) := by
   simp only [sched6B, opsOf_append, List.append_assoc, List.nil_append]
 
@@ -62,7 +62,7 @@ theorem qlen_whirPB (cl : (List E2 → E2) × E2) : QLen tPB (Whir.whirPB cl) :=
       exact Whir.qlen_ladP_finEI _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h3 w σ) _ _) _ _) _ _
 
 theorem noOpn_partsB : noOpnB (opsOf (levsB P17B) [.E P17B.phiVars]) = true ∧
-    noOpnB (opsOf (levsB P17B) P17B.commitPart) = true ∧ noOpnB (opsOf (levsB P17B) P17B.spongePart) = true ∧
+    noOpnB (opsOf (levsB P17B) P17B.commitPart) = true ∧ noOpnB (opsOf (levsB P17B) (spongePartB P17B)) = true ∧
     noOpnB (opsOf (levsB P17B) (P17B.subT.typed ++ P17B.subT.bus)) = true ∧
     noOpnB (opsOf (levsB P17B) P17B.ringPart) = true := by
   decide +kernel
@@ -85,7 +85,7 @@ theorem qlen_spongeB : QLen tPB SPB.spongeBodyB := by
   have h := SPB.spongeBodyB_follows (levsB P17B)
   have ho := noOpn_partsB.2.2.1
   generalize SPB.spongeBodyB = p at h ⊢
-  generalize opsOf (levsB P17B) P17B.spongePart = os at h ho
+  generalize opsOf (levsB P17B) (spongePartB P17B) = os at h ho
   exact qlenOf h ho
 
 theorem qlen_typedB (Ti : Ty.TInst6) (pwA : ℕ → Lvm.FK) (pwB : E2 → ℕ → Lvm.FK) (tabs : List Lvm.M3.Tab)

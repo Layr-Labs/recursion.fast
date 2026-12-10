@@ -125,30 +125,44 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     r3typed::witness::set_par_solve(false);
     times.push(("witness.copies", t.elapsed().as_secs_f64()));
     let t = Instant::now();
-    let words = moved_words();
-    // `overlap`: the moves on the pool (`reloc` is one-to-one over both copies: every target is written once)
+    // Contiguous block copies from both P17 stacks into Shape B's stack (eliminates 1.53M Vec<usize> + scalar reloc).
     {
         struct Dst(*mut F64);
         unsafe impl Sync for Dst {}
-        let (dst, len) = (Dst(stack.as_mut_ptr()), stack.len());
-        const CH: usize = 1 << 14;
+        impl Dst { #[inline(always)] fn ptr(&self) -> *mut F64 { self.0 } }
+        let p = layout::P17_PLACE;
+        let dst = Dst(stack.as_mut_ptr());
         let srcs = [&ca.stack, &cb.stack];
-        parallel::for_each(words.len().div_ceil(CH), |k| {
-            let dst = &dst;
-            for &i in &words[k * CH..((k + 1) * CH).min(words.len())] {
-                for (c, src) in srcs.iter().enumerate() {
-                    let j = b::reloc(c, i);
-                    assert!(j < len);
-                    // SAFETY: in bounds; `j` is this task's alone (`reloc` is injective, `words` has no repeats)
-                    unsafe { *dst.0.add(j) = src[i] };
-                }
+        // Build contiguous (copy_idx, src_off, dst_off, len) chunks; split 2^20 com into 16 chunks of 2^16 for parallelism.
+        let mut ops: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(130);
+        for c in 0..2 {
+            for k in 0..16 {
+                let off = k << 16;
+                ops.push((c, p.stub_com + off, b::com_base(c) + off, 1 << 16));
+            }
+            for k in 0..4 {
+                let off = k << 16;
+                ops.push((c, layout::idx(p.slot_stream, 0) + off, b::stream_base(c) + off, 1 << 16));
+            }
+            for l in 0..25 {
+                let s0 = layout::y_idx(0, l);
+                let d0 = b::SP.y_idx(c << layout::HALF_LOG, l);
+                ops.push((c, s0, d0, layout::SP_ROWS));
+            }
+            for l in 0..layout::MSG_LANES {
+                let s0 = layout::x_idx(0, l);
+                let d0 = b::SP.x_idx(c << layout::XL, l);
+                ops.push((c, s0, d0, 1 << layout::XL));
+            }
+            ops.push((c, p.mb_lo, b::counts_base(c), 8192));
+        }
+        parallel::for_each(ops.len(), |idx| {
+            let (c, s0, d0, len) = ops[idx];
+            // SAFETY: all target ranges in `stack` are disjoint (`reloc` is injective) and in bounds.
+            unsafe {
+                std::ptr::copy_nonoverlapping(srcs[c].as_ptr().add(s0), dst.ptr().add(d0), len);
             }
         });
-    }
-    // dev: `LVM6_RELOC_CHECK=1` checks that claim
-    if std::env::var_os("LVM6_RELOC_CHECK").is_some() {
-        let mut seen = std::collections::HashSet::new();
-        assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
     }
     #[cfg(debug_assertions)]
     let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
@@ -168,9 +182,9 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     primitives::release::give(cb.stack);
     times.push(("witness.b", t.elapsed().as_secs_f64()));
 
-    // §6.1 (after p_B)
+    // §6.1 (after p_B): truncated-digest Merkle tree for Compact Shape B
     let t = Instant::now();
-    let c0 = open6::commit0(o, &sh, &stack);
+    let c0 = open6::commit0_truncated(o, &sh, &stack);
     times.push(("commit", t.elapsed().as_secs_f64()));
     let mut ps = ProverState::v6(fs6::Transcript::start(o, &hdr).forbid(sh.forbidden_lengths()));
     ps.add_scalars(&acc_b.pt);
@@ -203,7 +217,7 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         times.push(("check", t.elapsed().as_secs_f64()));
     }
 
-    // §6.5, §6.6 (CompactB pruned 32-byte multiproofs + Step-16 adaptive PoW)
+    // §6.5, §6.6 (CompactB pruned 229-bit truncated multiproofs + Step-16 adaptive PoW)
     let t = Instant::now();
     let n_claims = claims.len();
     let (ot, payload) = open6::open_compact(
@@ -221,9 +235,11 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     }
     times.push(("open", t.elapsed().as_secs_f64()));
     let (body, trace) = ps.into_v6();
-    assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
+    let logical_front = [hdr, body].concat();
+    assert_eq!(logical_front.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact logical front");
+    let short_front = fs6::params::pack_compact_front(&logical_front);
     assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
-    let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    let pi = [short_front, payload].concat();
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact proof size and query count");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }

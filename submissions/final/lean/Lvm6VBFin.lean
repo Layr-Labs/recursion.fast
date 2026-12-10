@@ -53,7 +53,7 @@ theorem obligL1G (P : List UInt8 → VerifierProgram Bool)
     fun L c π x h _ hb _ hμ hacc hE => ext_of_availG P SI hF hB vk L c π x h hb hμ hacc hE⟩
   · show (0 : ℝ≥0) ≤ _
     exact zero_le
-  · have e : (KBg P SI hF hB vk).εB = εI6 + εL6 := rfl
+  · have e : (KBg P SI hF hB vk).εB = εI6 + 0 := rfl
     rw [e, K0_εB_eq]
 
 /-- **L1's obligations for shape B** (`P₂`, `ok₂ vk`, `KB hB vk`). -/

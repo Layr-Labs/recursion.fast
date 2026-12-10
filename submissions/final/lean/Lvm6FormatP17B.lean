@@ -37,28 +37,42 @@ def subTB : SubT where
   bus := [.G 17, .D 4, .E 2] ++ [.G 2, .E 6, .G 2] ++ (List.range 6).flatMap fun j =>
     [.G 2] ++ rep (2 * j + 1) (rnd 4 3) ++ [.E 4, .E 4, .E 4, .G (if j = 5 then 3 else 2), .D 1]
 
-/-- **The pure-node final shape** `P17B`. `logN`, `κ` are `P17`'s (unused: no tree batch). -/
+/-- **The pure-node final shape** `P17B` (`D = 3, S = 8` sponge GKR, tight spare-slot packing `lanes = 26`).
+`logN`, `κ` are `P17`'s (unused: no tree batch). -/
 def P17B : Shape :=
   { P17H with
     κs := 14
     M := 23
-    lanes := 18
-    levels := [⟨23, 0, 144, 43, 5, 10, 18, 22⟩, ⟨22, 1, 256, 28, 4, 10, 18, 19⟩,
+    lanes := 26
+    levels := [⟨23, 0, 208, 43, 5, 10, 18, 22⟩, ⟨22, 0, 256, 28, 4, 10, 18, 19⟩,
       ⟨21, 0, 256, 20, 4, 10, 18, 22⟩, ⟨20, 0, 256, 17, 4, 10, 18, 17⟩]
     subT := subTB
-    qS := 3120
+    qS := 2944
     L₀ := 141
-    piLen := 135896 }
+    piLen := 123064 }
 
-/-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14), the typed phases
-over `Q2`, the mini-bus, §6.5, §6.6. No §6.2. -/
+/-- One multi-segment Keccak layer of shape B (`D = 3, S = 8`, `κ - 1` pack+segment rounds). -/
+def spongeLayerB (κ : ℕ) : List Item :=
+  [.E 47, .G 6] ++ rep (κ - 1) (rnd 2 2) ++ rep 11 (rnd 3 2) ++ [.E 3, .G 2]
+
+/-- Multi-segment Keccak core of shape B (`D = 3, S = 8`, 8 slot rounds, 12 input rounds). -/
+def spongeCoreB (sh : Shape) : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (spongeLayerB sh.κs) ++ rep 8 (rnd 2 2) ++ [.E 1] ++
+    rep 12 (rnd 2 2) ++ [.E 64]
+
+/-- Shape B's sponge section (§6.3): caller, multi-segment core (`D = 3, S = 8`), and link. -/
+def spongePartB (sh : Shape) : List Item :=
+  sh.subT.spCaller ++ spongeCoreB sh ++ sh.subT.spLink
+
+/-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14, `D = 3, S = 8`),
+the typed phases over `Q2`, the mini-bus, §6.5, §6.6. No §6.2. -/
 def sched6B (sh : Shape) : List Item :=
-  [.E sh.phiVars] ++ sh.commitPart ++ sh.spongePart ++ sh.subT.typed ++ sh.subT.bus ++ sh.ringPart ++
+  [.E sh.phiVars] ++ sh.commitPart ++ spongePartB sh ++ sh.subT.typed ++ sh.subT.bus ++ sh.ringPart ++
     sh.openPart
 
 /-- **Level `i` of shape B as V1's `Lev`**: level 0's committed row is **64 words** (`P17`'s level-0 row width, the
-occupied 18 lanes at its end: `replicate 46 0 ++ row`, so `Lvm6.Whir.laneVal true row s = row.getD (63 − s)` reads
-slot `s`), not `2^fold = 32`; later levels are `Shape.lev`'s. The leaf bytes (144) and every count are unchanged. -/
+occupied 26 lanes at its end: `replicate 38 0 ++ row`, so `Lvm6.Whir.laneVal true row s = row.getD (63 − s)` reads
+slot `s`), not `2^fold = 32`; later levels are `Shape.lev`'s. -/
 def levB (sh : Shape) (i : ℕ) : V.Lev :=
   if i = 0 then ⟨(sh.lvl 0).ht, (sh.lvl 0).lv, 64, sh.lanes, (sh.lvl 0).nOpen⟩ else sh.lev i
 
@@ -134,22 +148,22 @@ theorem P17B_params :
 /-- **The WHIR rounds check at `P17B`** (fold grind 10). -/
 theorem roundsCheck_P17B : Whir.roundsCheckOf Params17B.levels = true := by decide +kernel
 
-/-- **Section bytes and queries of SPEC-B v1 §2** (rows 1–8; the opening is rows 9–12). -/
+/-- **Section bytes and queries of shape B** (rows 1–8; the opening is rows 9–12). -/
 theorem sections_P17B :
-    V.bytesOf (levsB P17B) P17B.spongePart = 512 + 24168 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 4264 ∧
+    V.bytesOf (levsB P17B) (spongePartB P17B) = 512 + 7720 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 4264 ∧
       V.bytesOf (levsB P17B) subTB.bus = 3992 ∧ V.queriesOf (levsB P17B) subTB.typed = 87 ∧
-      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 38376 + 26400 + 18976 + 16856 ∧
-      V.queriesOf (levsB P17B) P17B.openPart = 1071 + 646 + 464 + 374 := by
+      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 41096 + 27296 + 18976 + 16856 ∧
+      V.queriesOf (levsB P17B) P17B.openPart = 1071 + 674 + 464 + 374 := by
   decide +kernel
 
-/-- The read widths of shape B (SPEC-B v1 §2.1): 2,592 reads, 2,070 of 16 bytes and 522 of 8. -/
+/-- The read widths of shape B: 1,461 reads, 1,145 of 16 bytes and 316 of 8. -/
 theorem widths_P17B :
-    (V.widths (sched6B P17B)).length = 2592 ∧ (V.widths (sched6B P17B)).count 16 = 2070 ∧
-      (V.widths (sched6B P17B)).count 8 = 522 := by
+    (V.widths (sched6B P17B)).length = 1461 ∧ (V.widths (sched6B P17B)).count 16 = 1145 ∧
+      (V.widths (sched6B P17B)).count 8 = 316 := by
   decide +kernel
 
 /-- Shape B's levels. -/
 theorem levsB_P17B : levsB P17B =
-    [⟨23, 0, 64, 18, 43⟩, ⟨22, 1, 32, 32, 28⟩, ⟨21, 0, 32, 32, 20⟩, ⟨20, 0, 32, 32, 17⟩] := by decide +kernel
+    [⟨23, 0, 64, 26, 43⟩, ⟨22, 0, 32, 32, 28⟩, ⟨21, 0, 32, 32, 20⟩, ⟨20, 0, 32, 32, 17⟩] := by decide +kernel
 
 end Lvm6

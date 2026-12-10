@@ -90,16 +90,16 @@ theorem sizeIR_tr0MB_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : 
   norm_num at hS ⊢
   omega
 
-/-- **Level 0's transition on the machine**: from the committed rows (word `t` of row `p` at `base + 18p + t`, W1's
+/-- **Level 0's transition on the machine**: from the committed rows (word `t` of row `p` at `base + 26p + t`, W1's
 `wordE true 0 5 h cs` when commitment `0` has height `h` and padded rows), the chain's words from buffer `0`, the
 tables, `Inv`, no output, the size, and the heap outside buffers `0..6` and the tables. -/
 theorem tr0IRB_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch : ℕ → ℕ} {tb tS : ℕ}
     (l : List (E2 × E2)) (s : St) (hM : Inv s.M)
-    (hb : regs ≤ base) (hb2 : base + 18 * 2 ^ h < 2 ^ 64)
-    (hdis0 : base + 18 * 2 ^ h ≤ bf 0 ∨ bf 0 + 64 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 18, rdK s.M (base + 18 * p + t) = (row p).getD t 0)
+    (hb : regs ≤ base) (hb2 : base + 26 * 2 ^ h < 2 ^ 64)
+    (hdis0 : base + 26 * 2 ^ h ≤ bf 0 ∨ bf 0 + 64 * 2 ^ h ≤ base)
+    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 26, rdK s.M (base + 26 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
-    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 46 0 ++ row p)
+    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 38 0 ++ row p)
     (hB : ∀ k ≤ 5, regs ≤ bf k ∧ bf k + bsz h 0 5 k < 2 ^ 64 ∧ bf k + bsz h 0 5 k ≤ s.M.size)
     (hC : ∀ k < 5, regs ≤ ch k ∧ ch k + 4 < 2 ^ 64)
     (hD : ∀ k ≤ 5, ∀ k' ≤ 5, k ≠ k' → bf k + bsz h 0 5 k ≤ bf k' ∨ bf k' + bsz h 0 5 k' ≤ bf k)

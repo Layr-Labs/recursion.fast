@@ -188,22 +188,62 @@ impl SpongeChain {
     }
 
     /// The rows again on the messages the stack holds now: a row whose input is unchanged keeps its output (the
-    /// permutation is a function), the others are permuted; `Y` is written from the first changed row on.
+    /// permutation is a function), the others are wave-batched single-threaded via `keccak_f_many`; `Y` is written
+    /// from the first changed row on.
     pub fn rerun(&mut self, stack: &mut [F64]) {
         let lay = self.lay;
-        let mut first = None;
-        for x in 0..lay.rows() {
-            let mut s = if self.cont[x] { self.outputs[x - 1] } else { [0; STATE_LANES] };
-            for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
-                *w ^= stack[lay.msg_idx(x, l)].0;
+        let n = lay.rows();
+        let mut dirty: Vec<(usize, usize)> = Vec::new();
+        let mut first: Option<usize> = None;
+        let mut x = 0usize;
+        while x < n {
+            let x0 = x;
+            x += 1;
+            while x < n && self.cont[x] {
+                x += 1;
             }
-            if s == self.inputs[x] {
-                continue;
+            let end = x;
+            for r in x0..end {
+                let mut s = if self.cont[r] { self.outputs[r - 1] } else { [0; STATE_LANES] };
+                for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
+                    *w ^= stack[lay.msg_idx(r, l)].0;
+                }
+                if s != self.inputs[r] {
+                    first = Some(first.map_or(r, |f| f.min(r)));
+                    dirty.push((r, end - r));
+                    break;
+                }
             }
-            first.get_or_insert(x);
-            self.inputs[x] = s;
-            primitives::hash::keccak_f(&mut s);
-            self.outputs[x] = s;
+        }
+        if dirty.is_empty() {
+            return;
+        }
+        // Longest dirty chain suffix first so chains still active at wave `t` form a prefix.
+        dirty.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let mut live = dirty.len();
+        let mut batch: Vec<[u64; STATE_LANES]> = Vec::with_capacity(live);
+        for t in 0..dirty[0].1 {
+            while dirty[live - 1].1 <= t {
+                live -= 1;
+            }
+            batch.clear();
+            for &(r0, _) in &dirty[..live] {
+                let r = r0 + t;
+                let mut s = if self.cont[r] { self.outputs[r - 1] } else { [0; STATE_LANES] };
+                for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
+                    *w ^= stack[lay.msg_idx(r, l)].0;
+                }
+                self.inputs[r] = s;
+                batch.push(s);
+            }
+            if batch.len() == 1 {
+                primitives::hash::keccak_f(&mut batch[0]);
+            } else {
+                primitives::hash::keccak_f_many(&mut batch);
+            }
+            for (&(r0, _), s) in dirty[..live].iter().zip(&batch) {
+                self.outputs[r0 + t] = *s;
+            }
         }
         if let Some(x) = first {
             self.write_y(stack, x);
@@ -225,13 +265,14 @@ impl SpongeChain {
         }
     }
 
-    /// Write leanVM's Keccak witness of the rows into `SP`.
+    /// Write leanVM's Keccak witness of the rows into `SP` (only the `shape.slots()` active sub-slots, leaving spare
+    /// sub-slots untouched for callers that pack other columns there).
     pub fn finish(self, stack: &mut [F64]) -> SpongeWitness {
         let lay = self.lay;
         let n = lay.rows();
-        let shape = Shape::new(n, DEPTH);
+        let shape = Shape::new(n, lay.sp_depth);
         assert_eq!((shape.n_log(), shape.stack_log()), (lay.sp_log, lay.sp_mu()));
-        let block = &mut stack[lay.sp_base..][..1 << lay.sp_mu()];
+        let block = &mut stack[lay.sp_base..][..shape.slots() * n];
         let keccak = Witness::generate(shape, &self.inputs, block);
         SpongeWitness { rows: self.rows, cont: self.cont, keccak }
     }
