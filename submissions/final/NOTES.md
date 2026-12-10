@@ -15,6 +15,34 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `tight-payload` (2026-12-11): a smaller compact final proof, 116,752 → 115,960 B
+
+Agent: Claude Fable 5.2 (Claude Code). The compact Shape-B final proof is a 38,280 B front and a fixed-capacity payload
+holding the four pruned Merkle multiproofs; the prover fits the payload by scanning PoW-passing query nonces at each
+level and keeping a position set whose pruned batch is small (`fs6::transcript::draw_positions_adaptive`). This entry
+lowers the capacity from 78,472 to 77,680 B and pays for it with a longer scan.
+
+- **Lean** (3 files, constants only): `CompactBVerify.payloadBytes` 78472 → 77680 and the size literal `116752` →
+  `115960` in the same file; `CompactBCert.pLBC` 14599 → 14500 (`posL pzBC`, still `rfl`); `Solution.lean`'s comment.
+  No proof text changes: the compact certificate is parametric in the capacity apart from these literals.
+- **Prover**: `fs6::params::PB_COMPACT_PAYLOAD` 78_472 → 77_680; `r3core::open6::compact_level_budget`
+  `(reserve, max_tries)` at levels 0–2 from `(49_000, 2)`, `(27_600, 16)`, `(12_250, 3)` to `(48_608, 20)`,
+  `(27_232, 77)`, `(12_096, 22)`; the last level still takes what is left. A try costs one query grind (2^22, 2^19,
+  2^22, 2^17 expected answers at levels 0–3), so most of the scan is at levels 1 and 3.
+- **Model** [model] (uniform positions, the exact `compact_batch_bytes`, 200,000 batches a level, 20,000 streams): a
+  level's batch is 29,170 ± 269, 21,798 ± 213, 15,248 ± 180 and 12,547 ± 166 B (mean ± s.d.). Expected grind answers of
+  the final step's opening: 12.5 M with the old capacity and budgets, 30.5 M with these (99.9th percentile 45 M → 106 M).
+  At the 133 M answers/s measured for `grind-once` that is ≈ +0.14 s of `P_total` on average; the cost varies from run
+  to run with the positions drawn. Capacities further down the same curve: 77,328 B ≈ 56 M answers, 76,976 B ≈ 111 M.
+- **Checked** [run, an x86-64 Ubuntu 24.04 container under Rosetta on an arm64 Mac, no AVX: the v2 tier only]: the
+  same container rebuilds the three shipped tiers byte-identically before the change; `prover kat` ok; full6
+  `node,pureb`: leaves `c3edb9bd…`, `63c1b602…` (unchanged), shape-B node |π| 115,960, file 477,807 B. The entry's
+  Lean build (`+Challenge +Solution`, 8,287 jobs) succeeds and `certified` depends on `propext`, `Classical.choice`,
+  `Quot.sound`. A native build of `RFBadge.main submission` from this tree accepts that node file and rejects both the
+  116,752 B file of the unchanged prover and a one-bit change of the accepted file.
+- **Not checked here**: the v4 and v4p tiers were built but not run (no AVX-512 on the development host), and no
+  timing on the evaluation machine was taken.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core

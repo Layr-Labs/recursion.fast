@@ -267,8 +267,10 @@ pub const PB: Shape = Shape {
 };
 
 /// Compact Shape-B wire format (`CompactBVerify.lean`): non-opening `front` + pruned 32-byte multiproof `payload`.
+/// `tight-payload`: the payload capacity is 77,680 B (was 78,472): the position search of
+/// `r3core::open6::compact_level_budget` spends more PoW-passing nonces to fit it (`|π| = 115,960 B`).
 pub const PB_COMPACT_FRONT: usize = 38_280;
-pub const PB_COMPACT_PAYLOAD: usize = 78_472;
+pub const PB_COMPACT_PAYLOAD: usize = 77_680;
 pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
@@ -318,7 +320,7 @@ pub enum FinalStep {
 }
 
 /// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
-/// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
+/// `lv = [0, 1, 0, 0]`, `|π| = 115,960 B` with the `tight-payload` capacity).
 pub const FINAL_STEP: FinalStep = FinalStep::B;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],

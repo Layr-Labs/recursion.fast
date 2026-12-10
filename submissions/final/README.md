@@ -1,5 +1,11 @@
 # half-leaf
 
+> **`tight-payload` (2026-12-11).** Compact Shape B with the payload capacity lowered from 78,472 to 77,680 B:
+> |π_final| **115,960 B** (was 116,752). Lean: three constants (`CompactBVerify.payloadBytes`, the size literal in
+> `CompactBVerify`, `CompactBCert.pLBC`); no proof changes. Prover: `PB_COMPACT_PAYLOAD` and the position search's
+> budgets (`r3core::open6::compact_level_budget`); the three tiers rebuilt (`prover-v2.s` `9ec636fe…`, `prover-v4.s`
+> `e7c870c1…`, `prover-v4p.s` `d83553bb…`; `qblob.s` and `dispatch.s` unchanged). See `NOTES.md` § `tight-payload`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:

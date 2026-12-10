@@ -854,14 +854,22 @@ pub fn open_compact(
 }
 
 /// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
+///
+/// `tight-payload`: tuned for the 77,680 B capacity. A level's batch is accepted when it leaves `reserve` bytes for
+/// the levels after it (level thresholds 29,072 / 21,376 / 15,136 B when the earlier levels land on theirs, about
+/// 0.36, 1.98 and 0.62 standard deviations below each level's mean batch), else the smallest of `max_tries` PoW-passing
+/// nonces is kept; the last level takes what is left. A try costs one query grind (2^22, 2^19, 2^22, 2^17 expected
+/// answers at levels 0-3), so the cheap levels 1 and 3 carry most of the search. Model (uniform positions, 20,000
+/// streams): 30.5 M expected answers a final step (12.5 M with the 78,472 B capacity's budgets), 106 M at the 99.9th
+/// percentile.
 fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
     if i + 1 == n_levels {
         (rem, 100_000)
     } else {
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            0 => (48_608, 20),
+            1 => (27_232, 77),
+            _ => (12_096, 22),
         };
         (rem.saturating_sub(reserve), max_tries)
     }
