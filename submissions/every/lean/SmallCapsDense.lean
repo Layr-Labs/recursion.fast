@@ -6,7 +6,7 @@ namespace Multiproof.SmallCaps
 
 open RecursionFast Lvm6.V
 
-def packedBytes : Nat := 171600
+def packedBytes : Nat := 170576
 
 def shortFrontBytes : Nat := 63616
 
