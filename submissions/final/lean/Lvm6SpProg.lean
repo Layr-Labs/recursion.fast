@@ -11,7 +11,7 @@ FORMAT6 v2.6 §6.3 (caller C1–C2, core, link L1–L3) and §6.5 (claim order a
 (programs only), so that `Lvm6AsmProg.phases6` can use it.
 
 * **`contRows6`**: the continuation rows of check L3, `[1, B) ∪ [K₁+1, K₁+32) ∪ [K₂+1, K₂+32)` at
-  `B = 4,020` (`P17`, P17-freeze §1.3), `K₁ = 7,567`, `K₂ = 8,032`: `rowsBK2 4020 7567 8032` written out.
+  `B = 3,217` (`P17`, P17-freeze §1.3), `K₁ = 7,567`, `K₂ = 8,032`: `rowsBK2 3533 7567 8032` written out.
 * **`spS o lk`**: the caller's output `o = (r, v, (hd, en))` and the link's `lk = (kchal, kshift,
   vals)` as `TreeOut`. Placements (§6.5, §T, P17-freeze §3.3 with `X` at slot 42; `Lvm6Place.place17`): the
   sponge block `SP` is slots 34–35 (word `x + 2^13·ℓ` at stack word `x + 2^13·ℓ + 2^19·17`), `Y` lane `ℓ` of row
@@ -33,9 +33,9 @@ namespace Lvm6.SP
 
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier Lvm.E2V Finset
 
-/-- **The continuation rows of check L3** (FORMAT6 §6.3 row map, `B = 4,020`). -/
+/-- **The continuation rows of check L3** (FORMAT6 §6.3 row map, `B = 3,217`). -/
 def contRows6 : List ℕ :=
-  ((List.range (4020 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
+  ((List.range (3533 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
     (List.range 31).map (8032 + 1 + ·)
 
 /-- What the link returns: `kchal = ρ ++ λ`, `(ρ', final)`, `vals = (Y, in, M, X)`. -/

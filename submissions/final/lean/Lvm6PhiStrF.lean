@@ -175,6 +175,45 @@ theorem SRunF.initS_eq (F : SRunF) (hok : F.okB = true) (fa fx : ℕ → FE2) (m
 
 `KT.autoStepP2` and `KT.runAuto2` with `m2B` for `KT.m2` (`runAuto2B_eq`). -/
 
+/-- A fixed factor and its reversed coordinates for repeated quadratic extension products. -/
+structure PreparedField where
+  re : UInt64
+  im : UInt64
+  revRe : UInt64
+  revIm : UInt64
+
+@[inline] def prepareField (a : FE2) : PreparedField :=
+  ⟨a.re.val, a.im.val, rev64 a.re.val, rev64 a.im.val⟩
+
+@[inline] def m2Prepared (a : PreparedField) (b : FE2) : FE2 :=
+  let br := b.re.val
+  let bi := b.im.val
+  let rbr := rev64 br
+  let rbi := rev64 bi
+  let l0 := bmul64 a.re br
+  let l1 := bmul64 a.im bi
+  let lm := bmul64 (a.re ^^^ a.im) (br ^^^ bi)
+  let h0 := bmul64 a.revRe rbr
+  let h1 := bmul64 a.revIm rbi
+  let hm := bmul64 (a.revRe ^^^ a.revIm) (rbr ^^^ rbi)
+  let rl := l0 ^^^ l1
+  let rh := rev64 (h0 ^^^ h1) >>> 1
+  let p1h := rev64 h1 >>> 1
+  let mh := rev64 (hm ^^^ h0 ^^^ h1) >>> 1
+  ⟨⟨FK.reduce rl rh⟩,
+    ⟨FK.reduce (lm ^^^ rl ^^^ (l1 <<< 1)) (mh ^^^ ((p1h <<< 1) ||| (l1 >>> 63)))⟩⟩
+
+theorem m2Prepared_eq (a b : FE2) : m2Prepared (prepareField a) b = m2B a b := rfl
+
+theorem m2Prepared_comm (a b : FE2) : m2Prepared (prepareField a) b = m2B b a := by
+  rw [m2Prepared_eq, m2B_eq, m2B_eq, Lvm.Typed.KT.m2_eq, Lvm.Typed.KT.m2_eq, mul_comm]
+
+
+@[inline] def m2PreparedRight (a : FE2) (b : PreparedField) : FE2 := m2Prepared b a
+
+theorem m2PreparedRight_eq (a b : FE2) : m2PreparedRight a (prepareField b) = m2B a b :=
+  m2Prepared_comm b a
+
 /-- `KT.autoStepP2` on `m2B`. -/
 def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Array ℕ × Array FE2 := Id.run do
   let p := m2B rxk ryk
@@ -182,6 +221,12 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
   let e01 := a2 ryk p
   let e10 := a2 rxk p
   let e11 := p
+  let prepX := prepareField rxk
+  let prepY := prepareField ryk
+  let prep00 := prepareField e00
+  let prep01 := prepareField e01
+  let prep10 := prepareField e10
+  let prep11 := prepareField e11
   let n := cs.size
   let half (sh : ℕ) : Array ℕ × Array FE2 × Array ℕ := Id.run do
     let mut ts : Array ℕ := Array.mkEmpty n
@@ -195,7 +240,7 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
       if d % 2 == 0 then
         if i + 1 < n && cs.getD (i + 1) 0 == c + 1 then
           let v' := vs.getD (i + 1) 0
-          ts := ts.push (d / 2); xs := xs.push (a2 v (m2B ryk (a2 v v'))); ks := ks.push 2
+          ts := ts.push (d / 2); xs := xs.push (a2 v (m2Prepared prepY (a2 v v'))); ks := ks.push 2
           i := i + 2
         else
           ts := ts.push (d / 2); xs := xs.push v; ks := ks.push 0
@@ -206,7 +251,7 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
     return (ts, xs, ks)
   let (ta, va, ka) := half 0
   let (tb, vb, kb) := half R
-  let wy (val : FE2) (k : ℕ) : FE2 := if k == 2 then val else if k == 0 then a2 val (m2B ryk val) else m2B ryk val
+  let wy (val : FE2) (k : ℕ) : FE2 := if k == 2 then val else if k == 0 then a2 val (m2Prepared prepY val) else m2Prepared prepY val
   let mut oc : Array ℕ := Array.mkEmpty (ta.size + tb.size)
   let mut ov : Array FE2 := Array.mkEmpty (ta.size + tb.size)
   let mut i := 0
@@ -217,12 +262,12 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
     if j ≥ tb.size || (i < ta.size && a < b) then
       let x := va.getD i 0
       let k := ka.getD i 0
-      oc := oc.push a; ov := ov.push (if k == 2 then a2 x (m2B rxk x) else m2B x (if k == 0 then e00 else e01))
+      oc := oc.push a; ov := ov.push (if k == 2 then a2 x (m2Prepared prepX x) else m2PreparedRight x (if k == 0 then prep00 else prep01))
       i := i + 1
     else if i ≥ ta.size || b < a then
       let x := vb.getD j 0
       let k := kb.getD j 0
-      oc := oc.push b; ov := ov.push (if k == 2 then m2B rxk x else m2B x (if k == 0 then e10 else e11))
+      oc := oc.push b; ov := ov.push (if k == 2 then m2Prepared prepX x else m2PreparedRight x (if k == 0 then prep10 else prep11))
       j := j + 1
     else
       let x := va.getD i 0
@@ -231,11 +276,11 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
       let k' := kb.getD j 0
       oc := oc.push a
       if k != 2 && k' != 2 then
-        ov := ov.push (a2 (m2B x (if k == 0 then e00 else e01)) (m2B y (if k' == 0 then e10 else e11)))
+        ov := ov.push (a2 (m2PreparedRight x (if k == 0 then prep00 else prep01)) (m2PreparedRight y (if k' == 0 then prep10 else prep11)))
       else
         let A := wy x k
         let B := wy y k'
-        ov := ov.push (a2 A (m2B rxk (a2 A B)))
+        ov := ov.push (a2 A (m2Prepared prepX (a2 A B)))
       i := i + 1
       j := j + 1
   return (oc, ov)
@@ -252,7 +297,8 @@ def runAuto2B (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) : A
 
 theorem autoStepP2B_eq (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) :
     autoStepP2B R rxk ryk cs vs = autoStepP2 R rxk ryk cs vs := by
-  unfold autoStepP2B autoStepP2; simp only [m2B_fun]
+  unfold autoStepP2B autoStepP2
+  simp only [m2Prepared_eq, ← apply_ite prepareField, m2PreparedRight_eq, m2B_fun]
 
 theorem runAuto2B_eq (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) :
     runAuto2B P xs R st = runAuto2 P xs R st := by

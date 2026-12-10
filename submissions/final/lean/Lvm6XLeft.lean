@@ -1,6 +1,7 @@
 -- lvm6 X3 (extractor): the left child's output from the `STREAM` window (FORMAT6 v2.5.2 §T: slot 33, stride 1,
 -- `tB = 0`, `sB = 2^18`). New; the output segments and their compiled code are season 1's (`LvmXOutSeg`: `Seg`,
 -- `segIR`, `segIR_sem`), the segments are generic in the trace's query lengths.
+import ProjectedTapeWords
 import Lvm6XChild
 import LvmXOutSeg
 
@@ -77,7 +78,7 @@ theorem cost_segIR_okX (ap : AP) (t : ℕ) : ∀ (s : Seg) (d : ℕ), okX s = tr
   | .shw _, _, h => by simp [okX] at h
   | .sh8 _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
   | .kite _ _, _, h => by simp [okX] at h
-  | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
+  | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
 
 /-! ## The segments -/
 
@@ -155,13 +156,30 @@ theorem piece6_entAt (leafLs : List ℕ) (u len : ℕ) (h8 : len % 8 = 0) :
       rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_take, wsAt_take _ _ _ _ (by norm_num)]
     have t2 : (wordsBytes (wsAt W (u + 1) 8)).drop 32 = wordsBytes (wsAt W (u + 5) 4) := by
       rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_drop, wsAt_drop, show u + 1 + 4 = u + 5 by omega]
-    have t3 : (digW (wsAt W (u - 4) 4)).toList = wordsBytes (wsAt W (u - 4) 4) := digW_toList (length_wsAt _ _ _)
+    let d := digW (wsAt W (u - 4) 4)
+    let projected := (List.range 4).map (fun j => projectSiblingWord j (W (u - 4 + j)))
+    have full : packBytes d.toList = wsAt W (u - 4) 4 := by
+      rw [show d.toList = wordsBytes (wsAt W (u - 4) 4) from digW_toList (length_wsAt _ _ _),
+        packBytes_wordsBytes]
+    have pack : packBytes (Multiproof.TruncatedMerkle.trimDigest d).toList = projected := by
+      apply List.ext_getElem
+      · simp [projected, packBytes_digest_length]
+      · intro k hk hk'
+        have k4 : k < 4 := by simpa [projected] using hk'
+        have eq := Multiproof.TruncatedMerkle.packed_trim_lane d k k4
+        rw [full, List.getD_eq_getElem _ _ hk] at eq
+        simp only [projected, List.getElem_map,List.getElem_range,projectSiblingWord]
+        rw [eq]
+        congr 1
+        simp [wsAt,List.getD_eq_getElem?_getD,k4,Multiproof.TruncatedMerkle.projectLane]
+    have t3 : (Multiproof.TruncatedMerkle.trimDigest d).toList = wordsBytes projected := by
+      rw [← pack, Multiproof.TruncatedMerkle.wordsBytes_pack_digest]
     have hsib : segOut W false 0 (.sibc u) =
-        if wsAt W (u + 1) 4 = wsAt W (u - 4) 4 then wsAt W (u + 5) 4 else wsAt W (u + 1) 4 := by
-      simp only [segOut, wsAt, Nat.zero_add]
-      split_ifs with h1 <;> simp only [h1, ↓reduceIte]
+        if wsAt W (u + 1) 4 = projected then wsAt W (u + 5) 4 else wsAt W (u + 1) 4 := by
+      simp only [segOut, wsAt, Nat.zero_add, projected]
+      rfl
     rw [t1, t2, t3, hsib]
-    by_cases he : wsAt W (u + 1) 4 = wsAt W (u - 4) 4
+    by_cases he : wsAt W (u + 1) 4 = projected
     · rw [if_pos (congrArg wordsBytes he), if_pos he]
     · rw [if_neg (fun e => he (wordsBytes_inj e)), if_neg he]
   · simp only [h64, ↓reduceIte]

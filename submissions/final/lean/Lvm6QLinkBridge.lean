@@ -409,7 +409,7 @@ theorem stream_of_laneLink6 (hS : streamOkL6 P = true) (hP : 0 < P.length) (hL :
 
 /-- **`Q_link`'s lane conditions make the decoded trace a trace of the plan.** -/
 theorem linkOk6_of_laneLink6 (hS : streamOkL6 P = true) (hL : LaneLink6 P c ws) :
-    LinkOk6 P c (decode6 P ws) := by
+    LegacyLinkOk6 P c (decode6 P ws) := by
   refine ⟨decode6_length P ws, fun i hi => ?_⟩
   rw [decode6_length] at hi
   have hw := hL.size

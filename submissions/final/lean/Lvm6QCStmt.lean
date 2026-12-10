@@ -95,7 +95,7 @@ def HarO {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (l
 def bl (l : List LEv) : List OEv := l.map OEv.b
 
 /-- The row width of commitment `i` (FORMAT6 v2.2.1, F1): `64` at level 0, `32` at levels `1–4`. -/
-def wdOf (i : ℕ) : ℕ := if i = 0 then 64 else 32
+def wdOf (i : ℕ) : ℕ := if i = 0 ∨ i = 2 then 64 else 32
 
 /-- The lanes of one opening in the trace: the leaf entry and `ht − lv` node entries. -/
 def openStride (lev : Level) : ℕ := lev.leafB / 8 + 5 + 13 * (lev.ht - lev.lv)
@@ -104,7 +104,7 @@ def openStride (lev : Level) : ℕ := lev.leafB / 8 + 5 + 13 * (lev.ht - lev.lv)
 words, then the leaf's words. -/
 def openRow (lev : Level) (wd b k : ℕ) : List (Option ℕ) :=
   List.replicate (wd - lev.leafB / 8) none ++
-    (List.range (lev.leafB / 8)).map fun j ↦ some (b + k * openStride lev + j)
+    (List.range (lev.leafB / 8)).map fun j ↦ some (b + k * (5 + lev.leafB / 8) + j)
 
 /-- The rows of `t` openings. -/
 def openRows (lev : Level) (wd b t : ℕ) : List (List (Option ℕ)) :=

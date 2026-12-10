@@ -26,7 +26,8 @@ open Lvm6.Q (qsig6)
 
 /-- The `BITS` classes of `qsig6`'s outputs `so`. -/
 def bitsSpecsS (so : SigOut × WalkC) : List BSpec :=
-  (SigBits.sigSpecs sigI so.1 (fun _ ↦ noPl) ++ sigSpecsC sigIl sigIl.ys so.2.pa (fun _ ↦ noPl)) ++ posSpecs6
+  ((SigBits.sigSpecs sigI so.1 (fun _ ↦ noPl) ++ sigSpecsC sigIl sigIl.ys so.2.pa (fun _ ↦ noPl)) ++
+    posSpecs6) ++ projectionSpecs6
 
 theorem bitsSpecs6_eq (lay : Lay) : bitsSpecs6 lay = bitsSpecsS (qsig6 sigI sigIl sbC (pS lay ⟨nK, 0⟩)).1 := rfl
 

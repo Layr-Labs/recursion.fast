@@ -19,7 +19,7 @@ still pending from `pre` (`pendL`: `E k` 2k lanes, `K k` k lanes, a cap `4·2^lv
 
 **Order** (`prog6`: commit, tree, sponge, typed, ring, opening):
 1. commit (`CAP(0)`, `B`, `G D`, `E(1)`): lanes only, no rows.
-2. tree `treeG6 18` at `aTree`; 3. sponge caller `spG6 13` at `aSp`, link `ksLinkG6 13 10 4020 7567 8032` at
+2. tree `treeG6 18` at `aTree`; 3. sponge caller `spG6 13` at `aSp`, link `ksLinkG6 13 10 3533 7567 8032` at
    `aLink = layEnd (spItems 13) aSp`; 4. typed `ty6` at `aTy`.
 5. ring (`ringGen`), opening rounds (`roundsGen`): CC's transcript gadgets place no rows.
 - **SLOT `qlink6`/`qsig6`/`sigLeafCopy6`** (CA, CD): need the `K` input regions `QLT` (`CONST`), the `BITS`
@@ -81,7 +81,7 @@ structure NodeOutE where
 def node6E (Ti : TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (gate : Cell) : BM NodeOutE :=
   treeG6 18 aTree gate >>= fun t ↦ spG6 13 aSp gate >>= fun s ↦
-    ksLinkG6 13 10 4020 7567 8032 aLink gate >>= fun l ↦
+    ksLinkG6 13 10 3533 7567 8032 aLink gate >>= fun l ↦
       ty6 Ti pubC ain yIn own ownY aTy gate >>= fun y ↦ pure ⟨t, s, l, y⟩
 
 /-! ## The composed HAR -/
@@ -98,7 +98,7 @@ theorem node6E_har (Ti : TInst6) (hok : Ti.Ok) (hlay : TyLayOk Ti) (L : Lvm.M3.L
     HsA c M (node6E Ti pubC ain yIn own ownY gate) fun o ↦
       Runs M (layItems (treeItems 18) aTree) (treeProg 18) (TreeRep M o.tree) ∧
       Runs M (layItems (spItems 13) aSp) (spCaller6 13) (SpRep M o.sp) ∧
-      Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) (LinkRep M o.link) ∧
+      Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) (LinkRep M o.link) ∧
       (accOut6 (ain.map (ev2 M), ev2 M yIn) (gdraws M (aA aTy) 2) ((o.ty.zero.rx ++ o.ty.wire.ry).map (ev2 M))
           (scal M (aA aTy + 20) (phiVarsE + 1)) (ev2 M (ld2 (aA aTy + 20 + 2 * (phiVarsE + 1) + 1))) =
         (own.map (ev2 M), ev2 M ownY) ∧
@@ -111,7 +111,7 @@ theorem node6E_har (Ti : TInst6) (hok : Ti.Ok) (hlay : TyLayOk Ti) (L : Lvm.M3.L
   unfold node6E
   refine hsA_bind (treeHar 18 (by norm_num) aTree gate c M hg) fun t ht ↦ ?_
   refine hsA_bind (spHar 13 (by norm_num) aSp gate c M hg) fun s hs ↦ ?_
-  refine hsA_bind (linkHar 13 10 4020 7567 8032 (by norm_num) (by norm_num) (by norm_num) aLink gate c M hg)
+  refine hsA_bind (linkHar 13 10 3533 7567 8032 (by norm_num) (by norm_num) (by norm_num) aLink gate c M hg)
     fun l hl ↦ ?_
   refine hsA_bind (ty6_har Ti hok hlay L pubC ain yIn own ownY hain hown aTy gate hg) fun y hy ↦ ?_
   exact hsA_pure ⟨ht, hs, hl, hy⟩

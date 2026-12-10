@@ -26,11 +26,13 @@ open RecursionFast Lvm.X Lvm6.FD
 /-- Fold rounds decoded at level `i`. -/
 def rds : ℕ → ℕ
   | 0 => 6
+  | 2 => 5
   | _ => 4
 
 /-- `K`-lanes decoded at level `i` (an upper bound at levels 1–4). -/
 def lns : ℕ → ℕ
   | 0 => 130
+  | 2 => 320
   | _ => 256
 
 /-- One level's decoder cost at `|S| = m`. -/
@@ -52,7 +54,7 @@ theorem descCost6_mono (m : ℕ → ℕ) (hm : ∀ i < 5, m i ≤ 2 ^ ht6 i) :
     (descLvl_mono 1 (hm 1 (by norm_num)))) (descLvl_mono 2 (hm 2 (by norm_num))))
     (descLvl_mono 3 (hm 3 (by norm_num)))) (descLvl_mono 4 (hm 4 (by norm_num)))
 
-theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 6000000000000 := by
+theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 13000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
@@ -79,7 +81,7 @@ theorem descCost6_le : descCost6 ≤ 2 ^ 45 := by
 
 /-- **The budget**: readers, descent, a constant part and `8000` steps a tape word fit the declared fuel. -/
 theorem budget6 (bX pL : ℕ) (capW wB : ℕ → ℕ) (t d x : ℕ) (hd : d ≤ descCost6) (hx : x ≤ 2 ^ 44) :
-    (List.range 5).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 + d + x + 8000 * t ≤
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 + d + x + 8000 * t ≤
       2 ^ 47 + 8192 * t := by
   rw [cost6_reads]
   have := descCost6_le

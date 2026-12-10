@@ -314,9 +314,9 @@ theorem highEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (hi : List
 
 /-- The final polynomial `P_{s[0..2^κ)} + Ŵ_κ·Σ_{j<ℓ} s_{2^κ+j} X_j` at `a`, from the table `W = nwF a`. -/
 def fpolyEvalF (κ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
-  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j 3)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
+  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j κ)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
 
-theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
+theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
     (Whir.fpolyE κ ℓ (s.map FE2.toE2) Whir.lane0).eval (FE2.toE2 (FE2.ofK a)) =
       FE2.toE2 (fpolyEvalF κ ℓ s (nwF a)) := by
   show (Whir.msgPolyF κ (fun u => (s.map FE2.toE2).getD (bitsToNat u) 0) +
@@ -335,10 +335,8 @@ theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : Lis
   simp only [Polynomial.eval_smul, smul_eq_mul]
   rw [hre (fun j => (s.map FE2.toE2).getD j 0 * (Whir.novelF (F := E2) j).eval (FE2.toE2 (FE2.ofK a)))]
   refine Finset.sum_congr rfl fun j hj => ?_
-  have hj8 : j < 2 ^ 3 :=
-    lt_of_lt_of_le (Finset.mem_range.mp hj) (Nat.pow_le_pow_right (by norm_num) hκ)
   rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, LeanVM.Protocol.Whir.eval_novel,
-    novN_eq a j 3 (by norm_num) hj8]
+    novN_eq a j κ hκ.le (Finset.mem_range.mp hj)]
 
 /-! ## Lanes of an opened row -/
 

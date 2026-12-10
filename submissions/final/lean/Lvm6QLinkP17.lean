@@ -8,7 +8,7 @@ import Lvm6P17Memo
 /-!
 # `Q_link`'s static checks at `P17` (FORMAT6 v2.6)
 
-The plan of `P17`'s schedule (`planOf`, `phiVars = 43`, `|HDR| = 824`, the seed `a₀ ‖ HDR` of 856 bytes, 4270
+The plan of `P17`'s schedule (`planOf`, `phiVars = 43`, `|HDR| = 824`, the seed `a₀ ‖ HDR` of 856 bytes, 3685
 entries) passes the bridge's stream facts (`streamOkL6`), its openings `opens6` match it (`opensOK`), and `qOk6`
 holds at **every** layout with `m ≥ 17`, `K ≥ 6`, `aQ ≥ 11` (CD's `STREAM` at `P17` is one slot of `2^18` words,
 `m = 18`). Each check rewrites `planOf P17` and `opensP17` to their literals (`planP17`, `opensTabP17`) and decides
@@ -30,11 +30,9 @@ open Q
 /-- **The openings of `P17`'s plan**, written out. -/
 noncomputable def opensTabP17 : List Open6Q :=
   ([
-    ⟨968, 117, 368, 13, 20, 947, 6, 2, 32⟩,
-    ⟨2638, 56, 256, 12, 18, 2629, 7, 928, 128⟩,
-    ⟨3390, 28, 256, 12, 18, 3385, 7, 2614, 96⟩,
-    ⟨3774, 28, 256, 9, 15, 3769, 8, 3374, 96⟩,
-    ⟨4065, 29, 256, 6, 12, 4062, 10, 3762, 96⟩] : List Open6Q)
+    ⟨961, 75, 368, 19, 21, 947, 6, 2, 32⟩,
+    ⟨2493, 45, 256, 18, 19, 2484, 6, 928, 128⟩,
+    ⟨3363, 29, 512, 15, 17, 3358, 7, 2469, 96⟩] : List Open6Q)
 
 /-- **The openings of `P17`'s plan are `opensTabP17`.** -/
 theorem opens6_P17 : opens6 (lvOf P17) (itsOf P17) = opensTabP17 := by

@@ -29,6 +29,7 @@ set_option autoImplicit false
 
 namespace Lvm6.Node.Asm
 
+open Multiproof.SmallCaps
 open RecursionFast Lvm6.Q Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
@@ -51,7 +52,7 @@ def wsS (q : Stack) : List Word := (List.range (2 ^ 18)).map fun j ↦ (stW q j)
 def sigV (q : Stack) (n : ℕ) : FK := stW q (QD.sB + (n - sgC))
 
 /-- **The child's trace read off a stack.** -/
-def trOfS (q : Stack) : Trace := decode6 P6 (wsS q)
+def trOfS (q : Stack) : Trace := decode6 physicalPlan (wsS q)
 
 /-- **`σ'` read off a stack** (stream words `sB …`, `readSig`'s order). -/
 def σOfS (q : Stack) : Sig := sigAt' (sigV q) sgC
@@ -133,7 +134,7 @@ theorem wsS_getD (q : Stack) {k : ℕ} (hk : k < 2 ^ 18) : (wsS q).getD k 0 = (s
 
 /-- **The trace and `σ'` readers are the cells'.** -/
 theorem readers6 :
-    trOfS q = decode6 P6 (wsOf (memTi B.Ti L6 pw (toPair q))) ∧
+    trOfS q = decode6 physicalPlan (wsOf (memTi B.Ti L6 pw (toPair q))) ∧
       σOfS q = sigAt' (memTi B.Ti L6 pw (toPair q)).k sigI.sg ∧
       σlOfS q = sigAt' (memTi B.Ti L6 pw (toPair q)).k (sgC + 597) := by
   refine ⟨by rw [wsOf_eq6 h pw q]; rfl, ?_, ?_⟩
@@ -162,7 +163,7 @@ end Static
 theorem outRel6 {q : Stack} (hS : SP.SGood6 q) : Lvm.KG.OutRel 13 25 (SP.spOf q) (SP.yOf q) := hS.2.1
 
 theorem spongeLink6 {q : Stack} (hS : SP.SGood6 q) :
-    Lvm.KG.SpongeLink 13 (rowsBK2 4020 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
+    Lvm.KG.SpongeLink 13 (rowsBK2 3533 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
       (Lvm.KG.ksMsg 7168 (SP.mOf q) (SP.xOf q)) := by
   have hl := hS.2.2
   unfold SP.LinkRel at hl
@@ -192,7 +193,7 @@ theorem sigBits6P : SigBits sigI (qsig6 sigI sigIl sbC (pS lay ⟨nK, 0⟩)).1.1
   sigBits_of_outs _ _ _ (fun _ ↦ noPl) (bitsSpecs6 lay)
     (fun B hB ↦ by
       simp only [bitsSpecs6, sigSpecs6]
-      exact List.mem_append_left _ (List.mem_append_left _ hB))
+      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ hB)))
     ⟨by decide, by decide⟩ (bitsOuts6P hb hrow)
 
 /-- `sigBitsC6` from the guard's Prop field. -/
@@ -200,7 +201,7 @@ theorem sigBitsC6P : SigBitsC sigIl (qsig6 sigI sigIl sbC (pS lay ⟨nK, 0⟩)).
   sigBitsC_of_outs _ sigIl _ (fun _ ↦ noPl) (bitsSpecs6 lay)
     (fun B hB ↦ by
       simp only [bitsSpecs6, sigSpecs6]
-      exact List.mem_append_left _ (List.mem_append_right _ hB))
+      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ hB)))
     (bitsOuts6P hb hrow)
 
 /-- `posOut6` from the guard's Prop field. -/
@@ -210,7 +211,7 @@ theorem posOut6P {k : ℕ} (hk : k < opensP17.length) {l : ℕ} (hl : l < 2) {q 
       ⟨(BOut.bit zz).word ((memOf lay z).k (sbC + ansLane6 P6 ((opensP17.getD k default).pd0 + q) + l)).val⟩ := by
   have hS : posSpec6 k l ∈ bitsSpecs6 lay := by
     simp only [bitsSpecs6]
-    refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, ?_⟩)
+    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, ?_⟩))
     rcases (by omega : l = 0 ∨ l = 1) with rfl | rfl <;> simp
   obtain ⟨wv, h1, h2⟩ := bitsOuts6P hb hrow _ hS q hq
   have hout : (posSpec6 k l).out zz = .bit zz := getD_bit hzz
@@ -220,6 +221,20 @@ theorem posOut6P {k : ℕ} (hk : k < opensP17.length) {l : ℕ} (hl : l < 2) {q 
   rw [posSpec6_wc] at e
   rw [e]
   exact this
+
+open Multiproof.Plan in
+theorem projectedLinks6P :
+    ProjectedLinks Multiproof.SmallCaps.physicalPlan lay6 opensP17 (memOf lay z) := by
+  apply projectedLinks_of_bits
+  intro o ho x hx
+  let S := projectionSpec Multiproof.SmallCaps.physicalPlan lay6 o
+  have hS : S ∈ bitsSpecs6 lay := List.mem_append_right _ (List.mem_map_of_mem ho)
+  obtain ⟨wv, read, output⟩ := bitsOuts6P hb hrow S hS x hx
+  have first : 0 < S.outs.length := by change 0 < 1; decide
+  have valid : (S.out 0).Valid := by change (BOut.fld 24 40 24).Valid; norm_num [BOut.Valid]
+  have row := output 0 first valid
+  rw [← read rfl] at row
+  exact row
 
 end Bits
 

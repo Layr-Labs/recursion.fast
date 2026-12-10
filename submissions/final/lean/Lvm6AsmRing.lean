@@ -758,7 +758,6 @@ theorem listSpec_of {α : Type} {p : VerifierProgram α} {L₀ : ℕ} {Pre' : St
       εI 0 0) := by
   let C' : List Ev → Set Stack := fun h₀ ↦ {q | G h₀ ∧ q ∈ C h₀}
   have hsub (h₀ : List Ev) : C' h₀ ⊆ C h₀ := fun _ hq ↦ hq.2
-  have hsub (h₀ : List Ev) : C' h₀ ⊆ C h₀ := fun _ hq ↦ hq.2
   have hfin' : ∀ h₀, (C' h₀).Finite := fun h₀ ↦ by
     by_cases hg : G h₀
     · exact (hfin h₀ hg).1.subset (hsub h₀)

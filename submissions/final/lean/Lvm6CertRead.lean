@@ -127,17 +127,25 @@ theorem planOf_P_lens : (planOf P17).map PE6.len = 7 :: lensD := by
   rw [planOf]
   rfl
 
-/-- **The trace readers agree** on every stack. -/
-theorem trOfS_eq (q : Stack) : Lvm6.Node.Asm.trOfS q = readTrace6 lensD (Ws q) := by
-  have h8 : ∀ len ∈ lensD, len % 8 = 0 := fun len h => (Lvm6.X.lensOK len h).1
-  have hN : 6 + (lensD.map fun len => 5 + len / 8).sum ≤ nL := by
-    have := Lvm6.X.lanesD
-    simp only [Lvm.X.lanesOf] at this
-    rw [this]; norm_num
+/-- Decode a trace whose query lengths determine the entry positions. -/
+theorem decode6_readTrace {P : List PE6} {lens : List ℕ} (W : ℕ → Word)
+    (hP : P.map PE6.len = 7 :: lens)
+    (h8 : ∀ len ∈ lens, len % 8 = 0)
+    (hN : 6 + (lens.map fun len => 5 + len / 8).sum ≤ nL) :
+    decode6 P ((List.range nL).map W) = readTrace6 lens W := by
   have hr : ∀ (B : List UInt8) (l : List ℕ), readEntries B 1 (7 :: l) = entryAt B 1 7 :: readEntries B (8 * 6) l :=
     fun _ _ => rfl
-  rw [Lvm6.Node.Asm.trOfS, wsS_eq, decode6, planOf_P_lens, hr, entryAt_q0, readEntries_walk (Ws q) lensD 6 h8 hN]
+  rw [decode6, hP, hr, entryAt_q0, readEntries_walk W lens 6 h8 hN]
   rfl
+
+theorem canonicalTrace_eq (q : Stack) :
+    decode6 (planOf P17) (Lvm6.Node.Asm.wsS q) = readTrace6 lensD (Ws q) := by
+  rw [wsS_eq]
+  apply decode6_readTrace _ planOf_P_lens (fun len h => (Lvm6.X.lensOK len h).1)
+  have h := Lvm6.X.lanesD
+  simp only [Lvm.X.lanesOf] at h
+  rw [h]
+  norm_num
 
 /-! ## The proof bytes -/
 
@@ -153,15 +161,15 @@ def entOk (e : PE6) : Bool :=
 /-- `entOk` with `Nat.beq` (`leafLsD = [368, 256]`), for the kernel. -/
 def entOkF (e : PE6) : Bool :=
   Nat.beq (e.len % 8) 0 && match e.k with
-  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 368 || Nat.beq e.len 256)
-  | .leaf => (Nat.beq e.len 368 || Nat.beq e.len 256) && !(Nat.beq e.len 64)
+  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 368 || Nat.beq e.len 256 || Nat.beq e.len 512)
+  | .leaf => (Nat.beq e.len 368 || Nat.beq e.len 256 || Nat.beq e.len 512) && !(Nat.beq e.len 64)
   | .node .. => Nat.beq e.len 64
   | _ => false
 
 theorem entOk_eq_F (e : PE6) : entOk e = entOkF e := by
-  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 368 || Nat.beq n 256) := fun n ↦ by
+  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 368 || Nat.beq n 256 || Nat.beq n 512) := fun n ↦ by
     rw [Bool.eq_iff_iff]
-    simp [leafLsD, Nat.beq_eq]
+    simp [leafLsD, Nat.beq_eq, or_assoc]
   rcases e with ⟨k, len⟩
   cases k <;> simp only [entOk, entOkF, hm, Lvm6.Memo.beq_nat]
 
@@ -332,15 +340,5 @@ theorem sigLeaf6_eq (q : Stack) : sigLeaf6 q = Lvm6.Node.Asm.σlOfS q := by
   rw [sigV_bridge q 597 t, Ws, QD.sB, show 33 * stride6 + (2 ^ 17 + 597 + t) = 33 * stride6 + 2 ^ 17 + 597 + t by
     ring]
 
-/-- **The left child**: the extractor's `child6` is the node theorem's `childOf6 trOfS σOfS`, on every stack. -/
-theorem child6_eq (q : Stack) : child6 q = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS q := by
-  rw [child6, leftOf6, Lvm6.Node.childOf6, sigOf_child, trOfS_eq q, reassemble6_P]
-  rfl
-
-/-- **`ExtSpec6` in the node theorem's readers** (the form `node6V_final`'s `Stmt.node6V` names). -/
-theorem extSpec6_eq (I c x h) : Lvm6.X.ExtSpec6 I c x h = witOf6 (hdrView P17 x) (Lvm6.X.pick6 I h)
-    (Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (Lvm6.X.pick6 I h))
-    (Lvm6.Node.Asm.σlOfS (Lvm6.X.pick6 I h)) := by
-  rw [Lvm6.X.ExtSpec6, child6_eq, sigLeaf6_eq]
 
 end Lvm6.Cert

@@ -2,6 +2,7 @@
 -- `reassemble`) to FORMAT6 v2.2 §3–§6: the `q₀` of lvm6, the seed `a₀ ‖ c ‖ HDR`, binds, grinds on the
 -- ground draws, positions `⌊128/ht⌋` per draw from `N = c₀ + 2^64·c₁`, caps absorbed and never hashed.
 import LvmReassemble
+import TruncatedDigest
 
 /-!
 # The lvm6 trace plan (CA-1)
@@ -226,7 +227,7 @@ def posOf (tr : Trace) (pd sh h : ℕ) : ℕ := (drawN (aOf tr pd) >>> sh) % 2 ^
 
 /-- **Entry `i` of `tr` meets its plan** (FORMAT6 §3–§5), for the statement `c` the trace's verifier
 was run on. -/
-def Good6 (c : Digest) (tr : Trace) (i : ℕ) (e : PE6) : Prop :=
+def Good6With (project : Digest → Digest) (c : Digest) (tr : Trace) (i : ℕ) (e : PE6) : Prop :=
   (qOf tr i).size = e.len ∧
   match e.k with
   | .q0 => bl (qOf tr i) = q06
@@ -235,10 +236,14 @@ def Good6 (c : Digest) (tr : Trace) (i : ℕ) (e : PE6) : Prop :=
   | .leaf => True
   | .node pd sh h lvl cap =>
     (if (posOf tr pd sh h >>> lvl) % 2 = 0 then (bl (qOf tr i)).take 32 else (bl (qOf tr i)).drop 32) =
-        (aOf tr (i - 1)).toList ∧
+        (project (aOf tr (i - 1))).toList ∧
       match cap with
       | none => True
       | some (ce, co, path) => aOf tr i = digestAt (qOf tr ce) (co + 32 * (posOf tr pd sh h >>> path))
+
+abbrev Good6 := Good6With Multiproof.TruncatedMerkle.trimDigest
+
+abbrev LegacyGood6 := Good6With id
 
 /-- **Every grind of the trace holds** (FORMAT6 §4; part of the decision `F`, not of `Q_link`). -/
 def PowOK6 (P : List PE6) (tr : Trace) : Prop :=
@@ -247,6 +252,9 @@ def PowOK6 (P : List PE6) (tr : Trace) : Prop :=
 /-- **The trace is a trace of the plan** (CA-1): the plan's length, every entry good. -/
 def LinkOk6 (P : List PE6) (c : Digest) (tr : Trace) : Prop :=
   tr.length = P.length ∧ ∀ i < tr.length, Good6 c tr i (P.getD i default)
+
+def LegacyLinkOk6 (P : List PE6) (c : Digest) (tr : Trace) : Prop :=
+  tr.length = P.length ∧ ∀ i < tr.length, LegacyGood6 c tr i (P.getD i default)
 
 /-- **The proof bytes entry `i` carries**: the seed its `HDR`, a chain query its message, a leaf
 its bytes, a node query its sibling (the compare rule: the right half if the left half is the
@@ -258,7 +266,7 @@ def contrib6 (tr : Trace) (i : ℕ) (e : PE6) : List UInt8 :=
   | .fs _ _ => (bl (qOf tr i)).drop 32
   | .leaf => bl (qOf tr i)
   | .node .. =>
-    if (bl (qOf tr i)).take 32 = (aOf tr (i - 1)).toList then (bl (qOf tr i)).drop 32
+    if (bl (qOf tr i)).take 32 = (Multiproof.TruncatedMerkle.trimDigest (aOf tr (i - 1))).toList then (bl (qOf tr i)).drop 32
     else (bl (qOf tr i)).take 32
 
 /-- The contributions of the first `k` entries of `P`. -/
@@ -281,7 +289,7 @@ def mkQ (c : Digest) (π : ByteArray) (off : ℕ) (tr : Trace) (i : ℕ) (e : PE
   | .leaf => (π.extract off (off + e.len), off + e.len)
   | .node pd sh h lvl _ =>
     let sib := π.extract off (off + 32)
-    let cur := digestBytes (aOf tr (i - 1))
+    let cur := digestBytes (Multiproof.TruncatedMerkle.trimDigest (aOf tr (i - 1)))
     (if (posOf tr pd sh h >>> lvl) % 2 = 0 then cur ++ sib else sib ++ cur, off + 32)
 
 /-- The check after entry `i`'s answer (the last entry of `tr`): a cap. (Grinds are the decision's,

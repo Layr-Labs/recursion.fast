@@ -1,5 +1,6 @@
 -- New for lvm (WP-13a), after FR's `FRXOut` (`trSeg`, `pSeg` and `logWords_trSeg`, `proof_words`;
 -- rf-k/submissions/flock-recursive/lean@kk/base): lvm's trace and proof as output segments.
+import TruncatedDigest
 import LvmXOut
 import LvmSchedLit
 import LvmXLookup
@@ -75,6 +76,9 @@ inductive Seg where
   | sibc (o : ℕ)
 
 /-- **The words a segment denotes**, from base `b`, for the kind flag `κ`. -/
+def projectSiblingWord (j : Nat) (w : Word) : Word :=
+  if j = 3 then Multiproof.TruncatedMerkle.wordLabel w else w
+
 def segOut (W : ℕ → Word) (κ : Bool) : ℕ → Seg → List Word
   | _, .nil => []
   | b, .cat x y => segOut W κ b x ++ segOut W κ b y
@@ -85,7 +89,7 @@ def segOut (W : ℕ → Word) (κ : Bool) : ℕ → Seg → List Word
   | b, .sh8 o => [W (b + o) >>> 8]
   | b, .kite x y => if κ then segOut W κ b x else segOut W κ b y
   | b, .sibc o =>
-    if (List.range 4).map (fun j => W (b + o + 1 + j)) = (List.range 4).map (fun j => W (b + o - 4 + j))
+    if (List.range 4).map (fun j => W (b + o + 1 + j)) = (List.range 4).map (fun j => projectSiblingWord j (W (b + o - 4 + j)))
     then (List.range 4).map (fun j => W (b + o + 5 + j))
     else (List.range 4).map (fun j => W (b + o + 1 + j))
 
@@ -175,11 +179,14 @@ def cpIR (ap : AP) (rb o n : ℕ) : XIR :=
   .seq (.blk [.const oK (toWord o), .op .add oU rb oK, .const oNp (toWord n)])
     (.loopK oCp oNp (toWord n) (.seq (ldw ap) (.seq (.out oX) (.blk [.op .add oU oU cOne]))))
 
+def cmpMask (projected : Bool) : List Prim :=
+  if projected then [.const oK 24, .op .shr oY oY oK, .op .shl oY oY oK] else []
+
 /-- **One comparison**: source words `rb + oa` and `rb + ob`, their equality and-ed into `oFl`. -/
-def cmpW (ap : AP) (rb oa ob : ℕ) : XIR :=
+def cmpW (ap : AP) (rb oa ob : ℕ) (projected : Bool := false) : XIR :=
   .seq (.blk [.const oK (toWord oa), .op .add oU rb oK])
     (.seq (ldw ap) (.seq (.blk [.op .or oY oX oX, .const oK (toWord ob), .op .add oU rb oK])
-      (.seq (ldw ap) (.blk [.op .eq oB2 oX oY, .op .and oFl oFl oB2]))))
+      (.seq (ldw ap) (.blk (cmpMask projected ++ [.op .eq oB2 oX oY, .op .and oFl oFl oB2])))))
 
 /-- **One sibling chosen by comparison** (`Seg.sibc`) from base register `rb`: the four words
 `o + 1 + j` against `o − 4 + j`, then the right half (`o + 5`) if all are equal, else the left
@@ -187,7 +194,7 @@ half (`o + 1`). -/
 def sibcIR (ap : AP) (rb o : ℕ) : XIR :=
   .seq (.blk [.const oFl 1])
     (.seq (cmpW ap rb (o - 4) (o + 1)) (.seq (cmpW ap rb (o - 3) (o + 2))
-      (.seq (cmpW ap rb (o - 2) (o + 3)) (.seq (cmpW ap rb (o - 1) (o + 4))
+      (.seq (cmpW ap rb (o - 2) (o + 3)) (.seq (cmpW ap rb (o - 1) (o + 4) true)
         (.ite oFl (cpIR ap rb (o + 5) 4) (cpIR ap rb (o + 1) 4))))))
 
 /-- **A compiled segment** at depth `d` (base register `oBd d`). -/
@@ -247,7 +254,7 @@ def segCost : Seg → ℕ
   | .shw _ => 79
   | .sh8 _ => 39
   | .kite x y => max (segCost x) (segCost y) + 1
-  | .sibc _ => 457
+  | .sibc _ => 463
 
 /-- **The compiled size** of a segment (`sizeIR_segIR`). -/
 def segSize : Seg → ℕ
@@ -258,7 +265,7 @@ def segSize : Seg → ℕ
   | .rep _ _ x => segSize x + 19
   | .shw _ => 79
   | .sh8 _ => 39
-  | .sibc _ => 399
+  | .sibc _ => 405
 
 /-- **The output bound** of a compiled segment (`outs_segIR`). -/
 def segOuts : Seg → ℕ
@@ -397,17 +404,20 @@ theorem lw_cpIR (ap : AP) (rb o n r : ℕ) (h : Writes (cpIR ap rb o n) r) : LW 
     List.nil_append, List.append_nil, List.mem_cons, List.mem_nil_iff, or_false] at this
   simp only [LW, oK, oT1, oT2, oT3, oAd, oX, oU, oNp, oCp, cTmp] at this ⊢; (clear * - this; omega)
 
-theorem lw_cmpW (ap : AP) (rb oa ob r : ℕ) (h : Writes (cmpW ap rb oa ob) r) : LW r := by
+theorem lw_cmpW (ap : AP) (rb oa ob r : ℕ) (mode : Bool) (h : Writes (cmpW ap rb oa ob mode) r) : LW r := by
   have := writes_wrL _ _ h
-  simp only [cmpW, ldw, ldPs, wrL, List.map_cons, List.map_nil, Prim.dst, List.cons_append,
-    List.nil_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_append] at this
-  simp only [LW, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, cTmp] at this ⊢; (clear * - this; omega)
+  cases mode <;>
+    simp only [cmpW, cmpMask, Bool.false_eq_true, ite_false, ite_true, ldw, ldPs, wrL,
+      List.map_cons, List.map_nil, Prim.dst, List.cons_append,List.nil_append,List.mem_cons,
+      List.mem_nil_iff,or_false,List.mem_append] at this <;>
+    simp only [LW,oK,oT1,oT2,oT3,oAd,oX,oU,oY,oB2,oFl,cTmp] at this ⊢ <;>
+    (clear * - this; omega)
 
 theorem lw_sibcIR (ap : AP) (rb o r : ℕ) (h : Writes (sibcIR ap rb o) r) : LW r := by
   rcases h with ⟨p, hp, rfl⟩ | h | h | h | h | h | h
   · simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
     subst hp; simp [LW, Prim.dst, oFl]
-  all_goals first | exact lw_cmpW _ _ _ _ _ h | exact lw_cpIR _ _ _ _ _ h
+  all_goals first | exact lw_cmpW _ _ _ _ _ _ h | exact lw_cpIR _ _ _ _ _ h
 
 theorem ow_segIR (ap : AP) : ∀ (seg : Seg) (d r : ℕ), Writes (segIR ap d seg) r → OW d r
   | .nil, _, _, h => by simp [segIR, Writes] at h
@@ -522,12 +532,13 @@ theorem wf_cpIR (ap : AP) (rb o n : ℕ) : WF (cpIR ap rb o n) := by
   have := writes_wrL _ _ h
   simp [wrL, ldw, ldPs, Prim.dst, oCp, oK, oT1, oT2, oT3, oAd, oX, oU] at this
 
-theorem wf_cmpW (ap : AP) (rb oa ob : ℕ) : WF (cmpW ap rb oa ob) :=
-  ⟨by simp +decide only [WF, Prim.dst, oK, oU, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
+theorem wf_cmpW (ap : AP) (rb oa ob : ℕ) (mode : Bool) : WF (cmpW ap rb oa ob mode) := by
+  cases mode <;> exact
+    ⟨by simp +decide only [WF, Prim.dst, oK, oU, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false, and_true], wf_ldw ap,
    by simp +decide only [WF, Prim.dst, oY, oK, oU, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false, and_true], wf_ldw ap,
-   by simp +decide only [WF, Prim.dst, oB2, oFl, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
+   by simp +decide only [cmpMask, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append, WF, Prim.dst, oK, oY, oB2, oFl, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false, and_true]⟩
 
 theorem wf_sibcIR (ap : AP) (rb o : ℕ) : WF (sibcIR ap rb o) :=
@@ -572,12 +583,13 @@ theorem loK_cpIR (ap : AP) (rb o n : ℕ) : LoKSg (cpIR ap rb o n) :=
     forall_eq_or_imp, forall_eq, or_false, and_true], by simp [oCp, regs], loK_ldw ap, trivial,
     by simp +decide only [LoKSg, Prim.dst, oU, regs]⟩
 
-theorem loK_cmpW (ap : AP) (rb oa ob : ℕ) : LoKSg (cmpW ap rb oa ob) :=
-  ⟨by simp +decide only [LoKSg, Prim.dst, oK, oU, regs, List.mem_cons, List.mem_nil_iff,
+theorem loK_cmpW (ap : AP) (rb oa ob : ℕ) (mode : Bool) : LoKSg (cmpW ap rb oa ob mode) := by
+  cases mode <;> exact
+    ⟨by simp +decide only [LoKSg, Prim.dst, oK, oU, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true], loK_ldw ap,
    by simp +decide only [LoKSg, Prim.dst, oY, oK, oU, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true], loK_ldw ap,
-   by simp +decide only [LoKSg, Prim.dst, oB2, oFl, regs, List.mem_cons, List.mem_nil_iff,
+   by simp +decide only [cmpMask, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append, LoKSg, Prim.dst, oK, oY, oB2, oFl, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true]⟩
 
 theorem loK_sibcIR (ap : AP) (rb o : ℕ) : LoKSg (sibcIR ap rb o) :=
@@ -611,7 +623,7 @@ theorem noLoopT_cpIR (ap : AP) (rb o n : ℕ) : NoLoopT (cpIR ap rb o n) := by
   simp [cpIR, ldw, NoLoopT]
 
 theorem noLoopT_sibcIR (ap : AP) (rb o : ℕ) : NoLoopT (sibcIR ap rb o) := by
-  simp [sibcIR, cmpW, cpIR, ldw, NoLoopT]
+  simp [sibcIR, cmpW, cmpMask, cpIR, ldw, NoLoopT]
 
 theorem noLoopT_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), NoLoopT (segIR ap d seg)
   | .nil, _ | .wd _, _ | .shw _, _ | .sh8 _, _ => by simp [segIR, ldw, NoLoopT]
@@ -816,25 +828,27 @@ theorem keep_of (I : Array Word) {P : XIR} {s : St} (hw : WF P) (hM : Inv s.M) {
 
 /-! ## Proof helpers: the sibling by comparison -/
 
+set_option maxHeartbeats 600000 in
 /-- **One comparison** and-s `src (b + ob) = src (b + oa)` into `oFl` and keeps the context, the
 output and the base register. -/
 theorem cmpW_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
-    (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) (s : St) (hc : Ctx M₀ R κ s) {rb b oa ob : ℕ}
+    (mode : Bool) (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) (s : St) (hc : Ctx M₀ R κ s) {rb b oa ob : ℕ}
     (hrb : 224 < rb) (hrr : rb < regs) (hb : rd s.M rb = toWord b) :
-    Ctx M₀ R κ (semXIR I (cmpW ap rb oa ob) s) ∧ (semXIR I (cmpW ap rb oa ob) s).o = s.o ∧
-      rd (semXIR I (cmpW ap rb oa ob) s).M rb = toWord b ∧
-      rd (semXIR I (cmpW ap rb oa ob) s).M oFl =
-        XOp.and.eval (rd s.M oFl) (XOp.eq.eval (src M₀ ap R (b + ob)) (src M₀ ap R (b + oa))) := by
+    Ctx M₀ R κ (semXIR I (cmpW ap rb oa ob mode) s) ∧ (semXIR I (cmpW ap rb oa ob mode) s).o = s.o ∧
+      rd (semXIR I (cmpW ap rb oa ob mode) s).M rb = toWord b ∧
+      rd (semXIR I (cmpW ap rb oa ob mode) s).M oFl =
+        XOp.and.eval (rd s.M oFl) (XOp.eq.eval (src M₀ ap R (b + ob)) (if mode then Multiproof.TruncatedMerkle.wordLabel (src M₀ ap R (b + oa))
+          else src M₀ ap R (b + oa))) := by
   have hs := hc.inv.1
   simp only [regs] at hs hrr
-  have cW := ctx_sem I (loK_cmpW ap rb oa ob) (wf_cmpW ap rb oa ob)
-    (nw_of (by simp [wrL, cmpW, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, oR]))
-    (nw_of (by simp [wrL, cmpW, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, oKF])) hc
-  have bW : rd (semXIR I (cmpW ap rb oa ob) s).M rb = toWord b := by
-    rw [keep_of I (wf_cmpW ap rb oa ob) hc.inv (by simp only [regs]; (clear * - hrr; omega)) (by
-      simp only [wrL, cmpW, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, List.map_cons,
+  have cW := ctx_sem I (loK_cmpW ap rb oa ob mode) (wf_cmpW ap rb oa ob mode)
+    (nw_of (by cases mode <;> simp [wrL, cmpW, cmpMask, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, oR]))
+    (nw_of (by cases mode <;> simp [wrL, cmpW, cmpMask, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, oKF])) hc
+  have bW : rd (semXIR I (cmpW ap rb oa ob mode) s).M rb = toWord b := by
+    rw [keep_of I (wf_cmpW ap rb oa ob mode) hc.inv (by simp only [regs]; (clear * - hrr; omega)) (by
+      cases mode <;> simp only [wrL, cmpW, cmpMask, Bool.false_eq_true, ite_false, ite_true, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, List.map_cons,
         List.map_nil, List.cons_append, List.nil_append, List.append_nil, List.mem_cons, List.mem_nil_iff,
-        or_false]; (clear * - hrb hrr; omega))]
+        or_false] <;> (clear * - hrb hrr; omega))]
     exact hb
   refine ⟨cW, ?_, bW, ?_⟩ <;> clear cW bW <;> simp only [cmpW, semXIR_seq, semXIR_blk]
   all_goals
@@ -882,9 +896,13 @@ theorem cmpW_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
     have hs4 := c4.inv.1
     simp only [regs] at hs4
   · rw [l5]; exact l2
-  · simp only [runPrims, List.foldl, Prim.run]
-    simp (disch := first | decide | (simp only [size_set, oB2, oX, oY, oFl] at *; omega)) only [rd_set_self, rd_set_ne]
-    rw [l4, y4, y3, f4, f3]
+  · cases mode <;>
+      simp only [cmpMask, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append,
+        runPrims,List.foldl,Prim.run] <;>
+      simp (disch := first | decide | (simp only [size_set,oK,oB2,oX,oY,oFl] at *; omega)) only
+        [rd_set_self,rd_set_ne] <;>
+      rw [l4,y4,y3,f4,f3]
+    rfl
 
 /-- The comparisons' conjunction is `0` exactly when the left half is not the previous answer. -/
 theorem flag4 (W : ℕ → Word) (b o : ℕ) :
@@ -892,11 +910,13 @@ theorem flag4 (W : ℕ → Word) (b o : ℕ) :
       (XOp.eq.eval (W (b + o + 1 + 0)) (W (b + o - 4 + 0))))
       (XOp.eq.eval (W (b + o + 1 + 1)) (W (b + o - 4 + 1))))
       (XOp.eq.eval (W (b + o + 1 + 2)) (W (b + o - 4 + 2))))
-      (XOp.eq.eval (W (b + o + 1 + 3)) (W (b + o - 4 + 3))) = 0 ↔
-    ¬ ((List.range 4).map (fun j => W (b + o + 1 + j)) = (List.range 4).map (fun j => W (b + o - 4 + j))) := by
+      (XOp.eq.eval (W (b + o + 1 + 3)) (Multiproof.TruncatedMerkle.wordLabel (W (b + o - 4 + 3)))) = 0 ↔
+    ¬ ((List.range 4).map (fun j => W (b + o + 1 + j)) = (List.range 4).map (fun j => projectSiblingWord j (W (b + o - 4 + j)))) := by
   have e : ∀ f : ℕ → Word, (List.range 4).map f = [f 0, f 1, f 2, f 3] := fun f => rfl
   rw [e, e]
-  simp only [List.cons.injEq, and_true]
+  simp only [List.cons.injEq, and_true, projectSiblingWord]
+  simp only [ite_eq_right (by decide : ¬ (0 : Nat) = 3), ite_eq_right (by decide : ¬ (1 : Nat) = 3),
+    ite_eq_right (by decide : ¬ (2 : Nat) = 3), ite_eq_left (rfl : (3 : Nat) = 3)]
   generalize W (b + o + 1 + 0) = x0
   generalize W (b + o + 1 + 1) = x1
   generalize W (b + o + 1 + 2) = x2
@@ -904,7 +924,7 @@ theorem flag4 (W : ℕ → Word) (b o : ℕ) :
   generalize W (b + o - 4 + 0) = y0
   generalize W (b + o - 4 + 1) = y1
   generalize W (b + o - 4 + 2) = y2
-  generalize W (b + o - 4 + 3) = y3
+  generalize Multiproof.TruncatedMerkle.wordLabel (W (b + o - 4 + 3)) = y3
   simp only [XOp.eval]
   by_cases h0 : x0 = y0 <;> by_cases h1 : x1 = y1 <;> by_cases h2 : x2 = y2 <;> by_cases h3 : x3 = y3 <;>
     simp +decide [h0, h1, h2, h3]
@@ -924,15 +944,16 @@ theorem sibcIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
   have b0 : rd (runPrims [.const oFl 1] s.M) rb = toWord b := by
     rw [rd_runPrims_of_not_writes w0]; exact hb
   have hrr' : rb < regs := by simp only [regs]; (clear * - hrr; omega)
-  obtain ⟨c1, o1, b1, f1⟩ := cmpW_sem I ap hA _ c0 (oa := o - 4) (ob := o + 1) hrb hrr' b0
+  obtain ⟨c1, o1, b1, f1⟩ := cmpW_sem I ap false hA _ c0 (oa := o - 4) (ob := o + 1) hrb hrr' b0
   generalize semXIR I (cmpW ap rb (o - 4) (o + 1)) ⟨runPrims [.const oFl 1] s.M, s.o⟩ = s1 at c1 o1 b1 f1
-  obtain ⟨c2, o2, b2, f2⟩ := cmpW_sem I ap hA _ c1 (oa := o - 3) (ob := o + 2) hrb hrr' b1
+  obtain ⟨c2, o2, b2, f2⟩ := cmpW_sem I ap false hA _ c1 (oa := o - 3) (ob := o + 2) hrb hrr' b1
   generalize semXIR I (cmpW ap rb (o - 3) (o + 2)) s1 = s2 at c2 o2 b2 f2
-  obtain ⟨c3, o3, b3, f3⟩ := cmpW_sem I ap hA _ c2 (oa := o - 2) (ob := o + 3) hrb hrr' b2
+  obtain ⟨c3, o3, b3, f3⟩ := cmpW_sem I ap false hA _ c2 (oa := o - 2) (ob := o + 3) hrb hrr' b2
   generalize semXIR I (cmpW ap rb (o - 2) (o + 3)) s2 = s3 at c3 o3 b3 f3
-  obtain ⟨c4, o4, b4, f4⟩ := cmpW_sem I ap hA _ c3 (oa := o - 1) (ob := o + 4) hrb hrr' b3
-  generalize semXIR I (cmpW ap rb (o - 1) (o + 4)) s3 = s4 at c4 o4 b4 f4
+  obtain ⟨c4, o4, b4, f4⟩ := cmpW_sem I ap true hA _ c3 (oa := o - 1) (ob := o + 4) hrb hrr' b3
+  generalize semXIR I (cmpW ap rb (o - 1) (o + 4) true) s3 = s4 at c4 o4 b4 f4
   rw [f3, f2, f1, f0] at f4
+  simp only [Bool.false_eq_true, ite_false, ite_true] at f4
   rw [show b + (o + 1) = b + o + 1 + 0 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), show b + (o + 2) = b + o + 1 + 1 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega),
     show b + (o + 3) = b + o + 1 + 2 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), show b + (o + 4) = b + o + 1 + 3 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega),
     show b + (o - 4) = b + o - 4 + 0 by (clear * - ho; omega), show b + (o - 3) = b + o - 4 + 1 by (clear * - ho; omega),
@@ -942,7 +963,7 @@ theorem sibcIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
   have hO : s4.o = s.o := by rw [o4, o3, o2, o1]
   rw [semXIR_ite, segOut]
   by_cases hq : (List.range 4).map (fun j => src M₀ ap R (b + o + 1 + j)) =
-      (List.range 4).map (fun j => src M₀ ap R (b + o - 4 + j))
+      (List.range 4).map (fun j => projectSiblingWord j (src M₀ ap R (b + o - 4 + j)))
   · rw [if_neg (fun h => (key.1 h) hq), if_pos hq,
       cpIR_sem I ap hA (by simp only [oK]; (clear * - hrb hrr; omega)) (by norm_num) _ c4 b4, hO]
     simp only [Nat.add_assoc]
@@ -1113,7 +1134,7 @@ theorem cost_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), cost (segIR ap d seg
   | .shw _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
   | .sh8 _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
   | .sibc _, _, _ => by
-    simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
+    simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
 
 /-- **The compiled size** of a segment is `segSize`. -/
 theorem sizeIR_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), sizeIR (segIR ap d seg) = segSize seg
@@ -1128,7 +1149,7 @@ theorem sizeIR_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), sizeIR (segIR ap d s
     norm_num; (clear * - x; omega)
   | .shw _, _ => by simp [segIR, ldw, ldPs, sizeIR, segSize, blkSteps]
   | .sh8 _, _ => by simp [segIR, ldw, ldPs, sizeIR, segSize, blkSteps]
-  | .sibc _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, sizeIR, segSize, blkSteps]
+  | .sibc _, _ => by simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, ldPs, sizeIR, segSize, blkSteps]
 
 /-- **The output bound**: a compiled segment's `outs` is at most `segOuts`. -/
 theorem outs_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), outs (segIR ap d seg) t ≤ segOuts seg
@@ -1150,7 +1171,7 @@ theorem outs_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), outs (segIR ap d seg
     exact Nat.mul_le_mul h2 h1
   | .shw _, _, _ => by simp [segIR, ldw, outs, segOuts]
   | .sh8 _, _, _ => by simp [segIR, ldw, outs, segOuts]
-  | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, outs, segOuts, toNat_toWord]
+  | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, outs, segOuts, toNat_toWord]
 
 /-! ## Non-vacuity of `sibc` -/
 

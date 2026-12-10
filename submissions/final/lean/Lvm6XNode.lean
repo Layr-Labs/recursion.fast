@@ -8,14 +8,14 @@ import LvmXKeccak
 # `nodeOutIR`: the node witness at `P17` (PORT17 X1; the names keep `18` until C1's rename)
 
 * **`lensD`**: CD's plan of `P17` without `q₀` (`(planOf P17).drop 1`), the query lengths of trace entries
-  `1 … qS − 1` (4,269 entries; `6 + lanesOf lensD = 68,336` stream words; P17S (C4″), H7). **`leafLsD = [368, 256]`**:
+  `1 … qS − 1` (4,105 entries; `6 + lanesOf lensD = 64,866` stream words, FORMAT6 v2.6 §T). **`leafLsD = [368, 256]`**:
   the leaf lengths (`leafLsD_spec`: every leaf entry of the plan has one, no other entry does).
 * The layout (`colB6`, `stride6 = 2^18`): the decoded stack, slot `m`'s word at row `r` at `colB6 + m·2^18 + r`; the
   `STREAM` window is slot 33, so CD's bases are `tB6 = colB6 + 33·2^18`, `sB6 = tB6 + 2^17`, `sLB6 = sB6 + 597`.
 * **`nodeOutIR`** (tape words: `n` 7, `h` 8–11, `c'` 12–15, the header's `§2` offsets 16, 24, 56):
   `1`, `c'`, `leafStmt h n`, `leftOutIR leftSegD tB6 sB6`, `rightOutIR 2^17 colB6 2^18 sLB6`.
   **`nodeOutIR_sem`**: it appends `witWords (nodeWit6 lensD leafLsD c' (leafStmt h n) 2^17 cols (rd M) tB6 sB6
-  sLB6)` and writes registers only. **`cost_nodeOutIR` = 8,199,873** (exact), `outs_nodeOutIR ≤ 624,774` (P17S (C4″), H7),
+  sLB6)` and writes registers only. **`cost_nodeOutIR` = 7,481,987** (exact), `outs_nodeOutIR ≤ 619,166`,
   **`sizeIR_nodeOutIR` = 26,849** (X6a, F-X5 fixed: the left segment `leftSegD` is `rep`s over runs and blocks;
   1,536,419 unrolled per entry).
 * `leftOf6_congr`, `sigOf_congr`: the children read only the window's words (shifted congruence).
@@ -207,15 +207,15 @@ theorem noLoopT_nodeOutIR : NoLoopT nodeOutIR :=
   ⟨by simp [emit6IR, NoLoopT], by simp [tcp6IR, tcp6Body, NoLoopT], noLoopT_leafStmtIR _ _, noLoopT_leftOutIR _ _ _,
     noLoopT_rightOutIR _ _ _ _⟩
 
-/-- **The exact cost** at `P17` (P17S (C4″)). -/
-theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 8199873 := by
+/-- **The exact cost** at `P17`. -/
+theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 7651164 := by
   simp only [nodeOutIR, nodeOutIRL, cost, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     cost_leafStmtIR, cost_leftOutIR leftSegD tB6 sB6 t okX_left, segCost_left,
     cost_rightOutIR nD colB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   simp only [nD]
   norm_num
 
-theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 624774 := by
+theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 629133 := by
   have h := outs_leftOutIR_le leftSegD tB6 sB6 t
   rw [segOuts_left] at h
   simp only [nodeOutIR, nodeOutIRL, outs, emit6IR, tcp6IR, tcp6Body, outs_leafStmtIR,
@@ -223,7 +223,7 @@ theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 624774 := by
   simp only [nD]
   omega
 
-theorem sizeIR_nodeOutIR : sizeIR nodeOutIR = 26849 := by
+theorem sizeIR_nodeOutIR : sizeIR nodeOutIR = 23857 := by
   simp only [nodeOutIR, nodeOutIRL, sizeIR, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     sizeIR_leafStmtIR, sizeIR_leftOutIR, segSize_left, rightOutIR, sizeIR_leafOutIR, sizeIR_outCpIR]
   norm_num

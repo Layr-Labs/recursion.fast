@@ -140,7 +140,7 @@ theorem node_inv {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) : Inv (S.P 
   | seed x hr h0 hq hcap => exact ⟨VerifierProgram.Reachable.nil, after_nil _⟩
   | child hI hij hi hq hcap hs ih =>
     rename_i i j I qi ai a msg k hs' hb caps
-    obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) ih _ hs
+    obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) ih _ hs
     have ha' := after_snoc ha (Ev.sample (S.chal a))
     simp only [VerifierProgram.after] at ha'
     exact ⟨VerifierProgram.Reachable.sample _ hr ha, ha'⟩
@@ -352,7 +352,7 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
           obtain ⟨hI, ⟨qi, ai, hi, hqeq⟩, hcap, hst⟩ := hC
           by_cases hm : msg = []
           · subst hm
-            obtain ⟨ho, hhb, -⟩ := ((S.atS _).steps_nil_iff _ _ _).mp hst
+            obtain ⟨ho, hhb, -⟩ := (S.steps_nil_iff _ _ _).mp hst
             simp only at ho hhb
             subst hhb
             have hg : gterm K I₀ ≤ D := by
@@ -376,7 +376,7 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
             refine le_trans (le_of_eq ?_) hg
             unfold gterm
             rw [← escR_opens' _ ho, ← escR_opens' _ ho]
-          · obtain ⟨-, hbd⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
+          · obtain ⟨-, hbd⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
             obtain ⟨pb, h1, h2, h3, h4⟩ := hbd (by
               simp only [List.length_nil]; exact List.length_pos_of_ne_nil hm)
             simp only at h1 h2 h3 h4

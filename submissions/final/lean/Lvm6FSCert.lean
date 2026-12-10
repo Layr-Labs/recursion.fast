@@ -129,7 +129,7 @@ set_option maxRecDepth 4000 in
 /-- **The ledger**: `εFS (kcert6 …) = 0 + (7·2^-131 + 2^-132) + badCount/2^256 ≤ 2^-128`. -/
 theorem εFS_kcert6 : Scheme.εFS (kcert6 prog sh vk SI hL hng X) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   Scheme.εFS_le_of _ (by
-    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128
+    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128
     exact Params17.ledger_total)
 
 /-- **Knowledge soundness of the compiled v6 verifier** in the contract's form: with `qV = 16384`
@@ -158,7 +158,7 @@ theorem sound6 {VS : Shape → SProg} {sh : Shape}
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K :=
   fun vk ↦ ⟨_, εFS_kcert6, hE vk⟩
 
-/-- **`Params17.qS` is the schedule's count** (P17S (C4″), H7: 4,270; FORMAT6 v2.6's P17: 4,106; `qS_eq_params17`, PORT17: was `P18`'s
+/-- **`Params17.qS` is the schedule's count** (FORMAT6 v2.6: 4,106; `qS_eq_params17`, PORT17: was `P18`'s
 `Params.qS`, 4,349). -/
 theorem qS_eq_params : qSOf P17 = Params17.qS := qS_eq_params17
 

@@ -19,7 +19,7 @@ open RecursionFast LeanVM.Parameters Lvm Lvm.Loop Lvm6.Q
 
 /-- **The root lanes are the stream's header cells.** -/
 theorem rootLanes_hdr {M : Mem} {ws : List Word} {c : Digest} (hL : LinkOk6 P6 c (decode6 P6 ws))
-    (hs : ∀ j < 2 ^ Dep.lay6.m, M.k (Dep.lay6.sb + j) = QLink.laneK ws j) :
+    (hs : ∀ j < 114, M.k (Dep.lay6.sb + j) = QLink.laneK ws j) :
     Fin.RootLanes M (Lvm6.Node.hdrOf6 (reassemble6 P6 (decode6 P6 ws))).h := by
   set H := Lvm6.Q.hdrOf6 (decode6 P6 ws) with hH
   have hlen : H.length = 824 := hdrOf6_length hL
@@ -33,7 +33,7 @@ theorem rootLanes_hdr {M : Mem} {ws : List Word} {c : Digest} (hL : LinkOk6 P6 c
       rw [P6_get1]
       simp only [seedLen, hdrLen, cdConsts_P17.1]
       omega
-    have hj : Dep.hdrW l < 2 ^ Dep.lay6.m := by
+    have hj : Dep.hdrW l < 114 := by
       simp only [Dep.hdrW, Dep.lay6]
       omega
     rw [show Dep.sbC + Dep.hdrW l = Dep.lay6.sb + Dep.hdrW l from rfl, hs _ hj, laneK_w64, hdrW_eq,

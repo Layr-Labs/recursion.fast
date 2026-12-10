@@ -4,6 +4,7 @@
 -- front's words and challenges in the round tables, the glue's start columns) are tied to the opening's log by
 -- `Mach` (the EXF/EXG facts, a hypothesis here). New.
 import Lvm6XInd
+import Lvm6WhirProg
 
 /-!
 # The five levels
@@ -182,10 +183,10 @@ def FinIn (I : Array Word) (k : ℕ) (L : LevelX) (lo : ℕ) (s : St) {h ℓ : �
   ∃ tb tS nc Tc, RepT V.Fv.d Tc (V.Fv.fpoly sc) ∧
     LvRun I k L s h V.Fv.d tb tS 0 ℓ nc nO lo V.Fv.dom rs (V.word (cs.take (V.i + 1))) Tc
 
-/-- **The state after the first `j` levels** of `descX6` (levels `4, …, 5 − j`). -/
+/-- **The state after the first `j` levels** of `descX6` (levels `3, …, 4 − j`). -/
 def lvRun (I : Array Word) (Lv : ℕ → LevelX) (s₀ : St) : ℕ → St
   | 0 => s₀
-  | j + 1 => semXIR I (levelX (4 - j) (Lv (4 - j))) (lvRun I Lv s₀ j)
+  | j + 1 => semXIR I (levelX (2 - j) (Lv (2 - j))) (lvRun I Lv s₀ j)
 
 /-- **The descent's machine inputs at `P18`** (the front's words and challenges, the levels and their glue): for
 every decomposition of the opening's log `l` into the levels' runs, each level's inputs at the state the levels below
@@ -193,14 +194,11 @@ leave, given that the heap below `b` is still the front's; levels 4–1 keep the
 columns. -/
 def Mach (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
     (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
-  ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc,
-    RunMid mid0 l rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunMid mid2 l2 rs2 o2 l3 → RunMid mid3 l3 rs3 o3 l4 →
-    RunFin finD l4 rs4 sc →
-    FinIn I 4 (Lv 4) b (lvRun I Lv s₀ 0) finD (2 * 2 ^ 4) cs rs4 sc ∧
-    GlueIn I 3 (Lv 3) (Lv 4) s₀ b b (lvRun I Lv s₀ 1) mid3 finD.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs3 o3 ∧
-    GlueIn I 2 (Lv 2) (Lv 3) s₀ b b (lvRun I Lv s₀ 2) mid2 mid3.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs2 o2 ∧
-    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 3) mid1 mid2.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
-    GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (lvRun I Lv s₀ 4) mid0 mid1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
+  ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
+    RunMid mid0 l rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunFin finD l2 rs2 sc →
+    FinIn I 2 (Lv 2) b (lvRun I Lv s₀ 0) finD (2 * 2 ^ 5) cs rs2 sc ∧
+    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 1) mid1 finD.Fv.d (2 * 2 ^ 5) (2 * 2 ^ 4) cs rs1 o1 ∧
+    GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (lvRun I Lv s₀ 2) mid0 mid1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
 
 theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
     (hf : ∀ x, regs ≤ x → x < b → rd s'.M x = rd s.M x) : Agree s₀ s' b :=
@@ -208,49 +206,36 @@ theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
 
 /-! ## The chain -/
 
-/-- **The five levels chained at `P17`** (PORT17 X1, W1's ladder): from the opening's facts for a multiaffine claim and the machine's inputs
-tied to the opening's log, after level 0 the first `n₀` columns represent a level-0 tuple of degree `≤ 2^18 + 5`
-agreeing with commitment 0's word on `526,650` columns and satisfying the claim (`Back`'s facts), with `Inv` and
-the output of the state before the descent. -/
+/-- Chain the final level and two intermediate levels on the extractor's machine. -/
 theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
     (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (750014 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
     ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card ∧
-      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 5).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
-      Inv (lvRun I Lv s₀ 5).M ∧ (lvRun I Lv s₀ 5).o = s₀.o := by
-  obtain ⟨k0, k1, k2, k3, k4⟩ := ladD_ok
+      750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card ∧
+      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 3).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
+      Inv (lvRun I Lv s₀ 3).M ∧ (lvRun I Lv s₀ 3).o = s₀.o := by
+  obtain ⟨k0, k1, k2⟩ := ladD_ok
   have hw0 : mid0.WOK (w₀ cl) := ⟨rfl, MA_w₀ cl hma⟩
   obtain ⟨rs0, a0, b0, e0, hr0, hG0, o0, c0, l1, f0, ho0, htf0, hs1⟩ := hs
   obtain ⟨rs1, a1, b1, e1, hr1, hG1, o1, c1, l2, f1, ho1, htf1, hs2⟩ := hs1
-  obtain ⟨rs2, a2, b2, e2, hr2, hG2, o2, c2, l3, f2, ho2, htf2, hs3⟩ := hs2
-  obtain ⟨rs3, a3, b3, e3, hr3, hG3, o3, c3, l4, f3, ho3, htf3, hs4⟩ := hs3
-  obtain ⟨rs4, a4, b4, e4, hr4, hG4, sc, c4, d4, f4, hsc, hA4, hC4⟩ := hs4
-  obtain ⟨m4, m3, m2, m1, m0⟩ := hM rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc
-    ⟨a0, c0, by rw [e0, f0], hr0, ho0⟩ ⟨a1, c1, by rw [e1, f1], hr1, ho1⟩ ⟨a2, c2, by rw [e2, f2], hr2, ho2⟩
-    ⟨a3, c3, by rw [e3, f3], hr3, ho3⟩ ⟨a4, c4, d4, by rw [e4, f4], hr4, hsc⟩
+  obtain ⟨rs2, a2, b2, e2, hr2, hG2, sc, c2, d2, f2, hsc, hA2, hC2⟩ := hs2
+  obtain ⟨m2, m1, m0⟩ := hM rs0 o0 l1 rs1 o1 l2 rs2 sc
+    ⟨a0, c0, by rw [e0, f0], hr0, ho0⟩ ⟨a1, c1, by rw [e1, f1], hr1, ho1⟩
+    ⟨a2, c2, d2, by rw [e2, f2], hr2, hsc⟩
   have hw1 := k0.hglue _ hw0 rs0 o0
   have hw2 := k1.hglue _ hw1 rs1 o1
-  have hw3 := k2.hglue _ hw2 rs2 o2
-  have hw4 := k3.hglue _ hw3 rs3 o3
   have g0 : Agree s₀ (lvRun I Lv s₀ 0) b := fun _ _ _ ↦ rfl
-  obtain ⟨U4, hU4, hA4', hW4, hR4, hI4, hO4, hF4⟩ := fin_step I 4 (Lv 4) (lvRun I Lv s₀ 0) finD k4 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ 2 - 1 + 4; norm_num) _ _ cs hw4 rs4 sc hG4 hA4 hC4 m4
-  have g1 : Agree s₀ (lvRun I Lv s₀ 1) b := g0.step hF4
-  obtain ⟨U3, hU3, hA3', hW3, hR3, hI3, hO3, hF3⟩ := mid_step I 3 (Lv 3) (lvRun I Lv s₀ 1) mid3 _ k3 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (5 + 1) - 1 + 4; norm_num) _ _ cs hw3 rs3 o3 hG3 htf3 U4 hU4 hA4' hW4 (m3 U4 hR4 g1 hI4)
-  have g2 : Agree s₀ (lvRun I Lv s₀ 2) b := g1.step hF3
-  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := mid_step I 2 (Lv 2) (lvRun I Lv s₀ 2) mid2 _ k2 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (9 + 1) - 1 + 4; norm_num) _ _ cs hw2 rs2 o2 hG2 htf2 U3 hU3 hA3' hW3 (m2 U3 hR3 g2 hI3)
-  have g3 : Agree s₀ (lvRun I Lv s₀ 3) b := g2.step hF2
-  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := mid_step I 1 (Lv 1) (lvRun I Lv s₀ 3) mid1 _ k1 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (13 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g3 hI2)
-  have g4 : Agree s₀ (lvRun I Lv s₀ 4) b := g3.step hF1
-  obtain ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0, -⟩ := mid_step I 0 (Lv 0) (lvRun I Lv s₀ 4) mid0 _ k0 (fun _ ↦ rfl)
+  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := fin_step I 2 (Lv 2) (lvRun I Lv s₀ 0) finD k2 (fun _ ↦ rfl)
+    (by show 1 ≤ 2 ^ 9 - 1 + 5; norm_num) _ _ cs hw2 rs2 sc hG2 hA2 hC2 m2
+  have g1 : Agree s₀ (lvRun I Lv s₀ 1) b := g0.step hF2
+  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := mid_step I 1 (Lv 1) (lvRun I Lv s₀ 1) mid1 _ k1 (fun _ ↦ rfl)
+    (by show 1 ≤ 2 ^ (13 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g1 hI2)
+  have g2 : Agree s₀ (lvRun I Lv s₀ 2) b := g1.step hF1
+  obtain ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0, -⟩ := mid_step I 0 (Lv 0) (lvRun I Lv s₀ 2) mid0 _ k0 (fun _ ↦ rfl)
     (by show 1 ≤ 2 ^ (17 + 1) - 1 + 6; norm_num) (w₀ cl) cl.2 cs hw0 rs0 o0 hG0 htf0 U1 hU1 hA1'
-    hW1 (m0 U1 hR1 g4 hI1)
-  have e : mid0.word (cs.take (mid0.i + 1)) = wordE true 0 (0 + 6) 20 cs := ladD_word_take cs
+    hW1 (m0 U1 hR1 g2 hI1)
+  have e : mid0.word (cs.take (mid0.i + 1)) = wordE true 0 (0 + 6) 21 cs := ladD_word_take cs
   rw [e] at hA0'
-  exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans (hO2.trans (hO3.trans hO4)))⟩
+  exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans hO2)⟩
 
 end Lvm6.X

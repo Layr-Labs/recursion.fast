@@ -1,13 +1,7 @@
--- H7 (P17S (C4″), H7-LOG "FREEZE"): **`Lvm6.Params17` now holds the ledger of P17S (C4″)**, the shape every node step
--- 1-15 and every leaf proof uses; the deployed `P17` row (PORT17's PARAM at `M = 24`) is replaced in place, because no
--- build produces P17 any more and every `P17` theorem is meant at the new shape. C4″'s five WHIR levels
--- (`recursion-fast-work/h7/scripts/c4pp.py`): `(κ, R, k)` = (18, 2, 6), (14, 4, 4), (10, 8, 4), (6, 9, 4), (2, 10, 4)
--- (heights 20, 18, 18, 15, 12), caps 2^[7,6,6,6,6], openings 117/56/28/28/29, OOD grind 16 at levels 0-3 and 13 at
--- level 4, query grinds 14/18/20/12/10, batch grind 17. The witnesses `(m, D, B)` are `c4pp.py`'s (Theorem-4.10 search
--- at fold grind 10). The non-WHIR groups are the old `P17`'s verbatim. The checks are the old `Params17`'s except
--- `shapeOK`'s ladder: C4″ breaks leanVM's `+3/+1` rate ladder (rates 2, 4, 8, 9, 10), so `shapeOK` keeps the fold and
--- variable chain and only asks the rates to increase. None of these is a ledger row (the soundness rows are
--- `levelRoundsOK`, `listOK`, `queryOK` per level, unchanged). qS 4,270, |π| 247,528 (`Lvm6FormatP17`).
+-- New for lvm6 (PORT17 L1): PARAM's frozen row at `M = 24` (`P17`, P17-freeze §1), the generated
+-- `Lvm6Params.lean` of `scratch-lvm6/P17/PARAM17` (`param6.py` at `STACK_LOG = 24`) with its namespace moved to
+-- `Lvm6.Params17`, beside `P18`'s `Lvm6.Params` until the port's rename (C1). Nothing else is changed (so `qS`'s
+-- docstring still names `P18`; at `P17` the tie is `Lvm6.qS_eq_params17`).
 /-
   Lvm6Params: the frozen parameters of the lvm6 entry (WP-PARAM) and kernel checks of their ledger.
 
@@ -82,16 +76,16 @@ def foldBudget (g : ℕ) : ℕ := 7 * 2 ^ (g - 3)
 def stackLog : ℕ := 24
 
 /-- Level 0's inverse-rate exponent (rate 1/4). -/
-def rate0 : ℕ := 2
+def rate0 : ℕ := 3
 
 /-- Variables left after the last level (the final polynomial has `2^2 + 4` coefficients). -/
-def residualLog : ℕ := 2
+def residualLog : ℕ := 9
 
 /-- Occupied lanes of a level-0 leaf. -/
 def leaf0Lanes : ℕ := 46
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
-def stackedClaims : ℕ := 1024
+def stackedClaims : ℕ := 64
 
 /-- Two ring switches (tree, sponge), each leanVM's `RING_SWITCH_ERROR_NUMERATOR = 2`. -/
 def ringSwitchNumerator : ℕ := 4
@@ -101,35 +95,40 @@ def maxList0 : ℕ := 166
 
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
-  [(18, 2, 6, 528103, [(44, 5376, 528093), (44, 5367, 528094), (44, 5359, 528095), (44, 5350, 528096), (44, 5342, 528097), (44, 5333, 528098)]),
-    (14, 4, 4, 66791, [(36, 2486, 66783), (36, 2480, 66784), (36, 2474, 66785), (28, 4092, 66786)]),
-    (10, 8, 4, 17812, [(9, 944, 17804), (9, 941, 17805), (9, 939, 17806), (9, 936, 17807)]),
-    (6, 9, 4, 1640, [(808, 62696, 1632), (414, 31918, 1633), (414, 30146, 1634), (212, 16119, 1635)]),
-    (2, 10, 4, 235, [(14694, 512599, 227), (108, 3792, 228), (56, 1962, 229), (56, 1828, 230)])]
+  [(18, 3, 6, 750014, [(69, 9122, 746767), (69, 9116, 746768), (69, 9111, 746769), (69, 9105, 746770), (69, 9100, 746771), (69, 9094, 746772)]),
+    (14, 5, 4, 95959, [(47, 11329, 94042), (47, 11176, 94043), (47, 11038, 94040), (47, 10912, 94048)]),
+    (9, 8, 5, 8973, [(9, 1100, 8953), (9, 1000, 8954), (9, 1000, 8955), (9, 1000, 8956), (9, 1000, 8957)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [117, 56, 28, 28, 29]
+def queries : List ℕ := [75, 45, 29]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [7, 6, 6, 6, 6]
+def logCaps : List ℕ := [2, 1, 2]
 
 /-- Fold grind per level (every fold round of the level). -/
-def foldGrind : List ℕ := [10, 10, 10, 10, 10]
+def foldGrind : List ℕ := [9, 9, 9]
 
 /-- OOD grind per level (before the level's commitment's OOD point). -/
-def oodGrind : List ℕ := [16, 16, 16, 16, 13]
+def oodGrind : List ℕ := [17, 16, 16]
+
+/-- Deployed fold grind at the level index. -/
+def foldGrindAt (i : ℕ) : ℕ := if i ≤ 2 then 9 else 10
+
+/-- OOD grind of the transition from level `i` to level `i + 1`. -/
+def midOodGrind (i : ℕ) : ℕ := if i ≤ 1 then 16 else if i = 3 then 17 else 18
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [14, 18, 20, 12, 10]
+def queryGrind : List ℕ := [17, 18, 16]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
-def batchGrind : ℕ := 17
+def batchGrind : ℕ := 13
 
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
-/-- `qS` of P17S (C4″): `= Lvm6.qSOf Lvm6.P17` (`Lvm6FormatP17.qS_eq_params17`). -/
-def qS : ℕ := 4270
+/-- `qS` (`FORMAT6.md` v2.2 §7): `2 + 3,868 + 298` and the `§T` draws (sponge 44, typed 84,
+mini-bus 53: WP S's `subT18`); `= Lvm6.qSOf Lvm6.P18` (F1's `qS_eq_params`). -/
+def qS : ℕ := 3836
 
 /-- The other round groups `(c, g)`, in this order:
   0. tree: rho in E^17 (wiring identity, multilinear in rho) (×1)
@@ -203,10 +202,8 @@ def queryOK (lv : ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) (w ℓ' 
   queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 w ℓ' g && decide (w ≤ roundN lv.1 lv.2.1) &&
     (w == 1 || !queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 (w - 1) ℓ' g)
 
-/-- The ladder (leanVM `derive_ladder_shape`), relaxed for C4″: level 0 folds 6 of `M`, later levels 4, each level's
-message variables are the previous level's less its folds; **the rate exponent increases** (leanVM: it rises by exactly
-`k − 3` after level 0 and `k − 1` after; C4″'s rates are 2, 4, 8, 9, 10); at most 5 variables remain. Not a ledger
-row. -/
+/-- The ladder (leanVM `derive_ladder_shape`): level 0 folds 6 of `M`, later levels 4; the rate exponent
+rises by `k − 4` after level 0 and `k − 1` after; at most 5 variables remain. -/
 def shapeOK : Bool :=
   match levels with
   | [] => false
@@ -214,9 +211,9 @@ def shapeOK : Bool :=
     decide (l0.1 + l0.2.2.1 = stackLog) && decide (l0.2.1 = rate0) && decide (l0.2.2.1 = 6) &&
     (List.zip levels levels.tail).zipIdx.all (fun p ↦
       let a := p.1.1; let b := p.1.2
-      decide (b.2.2.1 = 4) && decide (a.1 = b.1 + b.2.2.1) &&
-        decide (a.2.1 < b.2.1)) &&
-    decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 5) &&
+      decide (b.2.2.1 = if p.2 = 0 then 4 else 5) && decide (a.1 = b.1 + b.2.2.1) &&
+        decide (b.2.1 = a.2.1 + a.2.2.1 - (if p.2 = 0 then 4 else 1))) &&
+    decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 9) &&
     decide (5 < (levels.dropLast.getLast?.map (·.1)).getD 0)
 
 /-- Every WHIR check of the frozen row. -/
@@ -273,7 +270,7 @@ theorem group_le_εI {c g : ℕ} (h : admits c g = true) :
 
 /-- **The total**: `0 + (7·2^-131 + 2^-132) + 2^-139 ≤ 2^-128` (season 1's `εFS_le_of` premise). -/
 theorem ledger_total :
-    (0 : ℝ≥0) + (7 * (2 : ℝ≥0)⁻¹ ^ 131 + (2 : ℝ≥0)⁻¹ ^ 132) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
+    (0 : ℝ≥0) + (7 * (2 : ℝ≥0)⁻¹ ^ 131 + (2 : ℝ≥0)⁻¹ ^ 132) + (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   rw [← NNReal.coe_le_coe]; push_cast; norm_num
 
 end Lvm6.Params17

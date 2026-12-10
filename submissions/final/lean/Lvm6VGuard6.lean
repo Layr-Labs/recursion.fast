@@ -30,6 +30,7 @@ end Lvm6.V
 
 namespace Lvm6.Node.Asm
 
+open Multiproof.SmallCaps
 open RecursionFast Lvm6.Q Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
@@ -41,13 +42,13 @@ open LeanVM.Parameters
 
 /-- `node6V_tiOf6` at any base equal to `tiOf6 P`. -/
 theorem node6V_of_eq {B : TyBase6} {P : Lvm6.V.PT} (e : B = tiOf6 P) (h : staticOk6 B = true) :
-    Stmt.node6V (VSasm (phasesV (inst6 B h))) (rest6 B h) (childOf6 trOfS σOfS) σlOfS := by
+    Stmt.node6V (fun _ => layeredVS (phasesV (inst6 B h))) (rest6 B h) (fun q => childFromPhysical (trOfS q) (σOfS q)) σlOfS := by
   subst e
   exact node6V_tiOf6 P h
 
 /-- **`node6V` on the deployed circuit, from the deployed guard.** -/
 theorem node6V_base6 (h : guard6 = true) :
-    Stmt.node6V (VSasm (phasesV (inst6 base6 h))) (rest6 base6 h) (childOf6 trOfS σOfS) σlOfS :=
+    Stmt.node6V (fun _ => layeredVS (phasesV (inst6 base6 h))) (rest6 base6 h) (fun q => childFromPhysical (trOfS q) (σOfS q)) σlOfS :=
   node6V_of_eq base6_eq h
 
 end Lvm6.Node.Asm

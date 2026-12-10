@@ -110,17 +110,17 @@ end Ladder
 
 /-- Level 0's word reads commitment `0` only. -/
 theorem ladD_word_take (cs : List (ℕ × ℕ × Word)) :
-    ladD.word (cs.take (ladD.i + 1)) = wordE true 0 (0 + 6) 20 cs := by
+    ladD.word (cs.take (ladD.i + 1)) = wordE true 0 (0 + 6) 21 cs := by
   funext u p
-  show wordE true 0 (0 + 6) 20 (cs.take 1) u p = wordE true 0 (0 + 6) 20 cs u p
+  show wordE true 0 (0 + 6) 21 (cs.take 1) u p = wordE true 0 (0 + 6) 21 cs u p
   simp only [wordE, List.getElem?_take, Nat.zero_lt_one, ite_true]
 
 /-- **The opening, backwards, at `P17`**: for a multiaffine claim, an accepting opening's facts give a level-0
-tuple in the list of commitment 0's word (degree `≤ 2^18 + 5`, agreement `≥ 526,650`) satisfying the claim. -/
+tuple in the list of commitment 0's word (degree `≤ 2^18 + 5`, agreement `≥ 746,798`) satisfying the claim. -/
 theorem openBackD (cl : StackClaim6) (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) cs l) :
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (750014 - 6) cs l) :
     ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card ∧
+      750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card ∧
       WtE.den (w₀ cl) U = cl.2 := by
   obtain ⟨U, hU, hA, hW⟩ := openBack ladD _ ladD_ok (w₀ cl) cl.2 cs l ⟨rfl, MA_w₀ cl hma⟩ hs
   rw [ladD_word_take] at hA
@@ -128,7 +128,7 @@ theorem openBackD (cl : StackClaim6) (hma : cl.Multiaffine 24) (cs : List (ℕ �
 
 /-- **The tuple's stack is in the ball and satisfies the claim.** -/
 theorem back_holds (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) (hU : DegLE (2 ^ 18 - 1 + 6) U)
-    (hA : 528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 (commits h))).card)
+    (hA : 750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 (commits h))).card)
     (hW : WtE.den (w₀ cl) U = cl.2) : decD U ∈ ballD h ∧ cl.Holds 24 (decD U) := by
   refine ⟨?_, hholdD cl (commits h) U hU hA hW⟩
   rw [ballD_eq]
@@ -137,7 +137,7 @@ theorem back_holds (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) (hU : D
 /-- **A level-0 tuple of the list satisfying the claim `cl`** (the history's commitment 0). -/
 def Back (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) : Prop :=
   DegLE (2 ^ 18 - 1 + 6) U ∧
-    528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 (commits h))).card ∧
+    750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 (commits h))).card ∧
     WtE.den (w₀ cl) U = cl.2
 
 /-- **From the opening's facts for a multiaffine claim, a level-0 tuple of the list satisfying it.** -/
