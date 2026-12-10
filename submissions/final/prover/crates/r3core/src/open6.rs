@@ -859,9 +859,11 @@ fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize)
         (rem, 100_000)
     } else {
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            // `frame-216`: payload 78,216 B (from 78,472); reserves and tries from an exact DP over the levels'
+            // pruned-size distributions (expected 16.1 M candidate hashes on the final step, overflow < 1e-16)
+            0 => (48_750, 16),
+            1 => (27_400, 32),
+            _ => (12_125, 16),
         };
         (rem.saturating_sub(reserve), max_tries)
     }

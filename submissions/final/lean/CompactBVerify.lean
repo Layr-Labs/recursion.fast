@@ -20,7 +20,7 @@ open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
 def frontBytes : Nat := 38280
 
 /-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
-def payloadBytes : Nat := 78472
+def payloadBytes : Nat := 78216
 
 /-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
 def pzBC : Nat := frontBytes + payloadBytes
@@ -1057,7 +1057,7 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
         simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
           List.drop_zero, ByteArray.get!] at h1 ⊢
         have hrSz : raw.data.size = 135896 := hFM.2.1
-        have hpSz : π.data.size = 116752 := hszπ
+        have hpSz : π.data.size = 116496 := hszπ
         rw [getElem!_pos _ k (by simp [hrSz]; omega),
             getElem!_pos _ k (by simp [hpSz]; omega)] at h1
         rw [getElem!_pos raw.data k (by omega), getElem!_pos π.data k (by omega)]
