@@ -59,7 +59,7 @@ theorem compactCapWords (c : Digest) (p front raw : Proof) (L : Log) (hs : p.siz
   rw [show layoutWord j = capW6 i-5+k from capLayout hi hk, hfield] at wordEq
   have source : 8*(compactCapBase i-5+k)+8 ≤ p.size := by
     rw [hs]
-    change _ ≤ 171600
+    change _ ≤ 171088
     omega
   have target : 8*(capW6 i-5+k)+8 ≤ raw.size := by
     rw [restored_size restored]
