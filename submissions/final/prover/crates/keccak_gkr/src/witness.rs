@@ -228,51 +228,45 @@ fn next_layer(prev: &[u64], round: usize, state: &mut [Word], out: &mut [Word]) 
     linear(state, out, xor);
 }
 
-/// [`next_layer`] with AVX-512F, a position's eight words to a register, in two sweeps of `prev` a row of lanes at
-/// a time: `chi` and `iota` summed into `theta`'s column parities, then `chi` and `iota` again, plus `theta`'s
-/// `d`, stored rotated by `rho` into their `pi` lanes. Nothing but `out` is stored. The same words.
+/// [`next_layer`] with AVX-512F, a position's eight words to a register: single `chi` + `iota` pass stored into
+/// `state` (100 KiB L2-resident) while accumulating `theta`'s column parities, then one sweep of `state` XORing
+/// `theta`'s `d` and storing rotated by `rho` into their `pi` lanes.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
-fn next_layer(prev: &[u64], round: usize, _state: &mut [Word], out: &mut [Word]) {
+fn next_layer(prev: &[u64], round: usize, state: &mut [Word], out: &mut [Word]) {
     use core::arch::x86_64::*;
 
     use primitives::hash::{PI, RHO};
-    assert!(prev.len() >= BITS * BLOCK_WORDS && out.len() >= BITS);
+    assert!(prev.len() >= BITS * BLOCK_WORDS && state.len() >= BITS && out.len() >= BITS);
     let rc = RC[round - 2];
     // SAFETY: AVX-512F is enabled at compile time (cfg); every position read or written is below `BITS`, inside
-    // `prev` and `out` (asserted), and an unaligned load or store reads or writes its eight words.
+    // `prev`, `state` and `out` (asserted), and an unaligned load or store reads or writes its eight words.
     unsafe {
         let p = prev.as_ptr();
+        let sp = state.as_mut_ptr().cast::<u64>();
         let op = out.as_mut_ptr().cast::<u64>();
-        // Row `y`'s five `chi` outputs at slice `z`, `iota` applied.
-        let chi = |y: usize, z: usize| -> [__m512i; 5] {
-            let v: [__m512i; 5] = std::array::from_fn(|x| _mm512_loadu_si512(p.add(BLOCK_WORDS * (64 * (x + 5 * y) + z)).cast()));
-            // `a ^ (!b & c)`.
-            let mut s: [__m512i; 5] = std::array::from_fn(|x| _mm512_ternarylogic_epi64::<0xD2>(v[x], v[(x + 1) % 5], v[(x + 2) % 5]));
-            if y == 0 && rc >> z & 1 == 1 {
-                s[0] = _mm512_ternarylogic_epi64::<0x55>(s[0], s[0], s[0]);
-            }
-            s
-        };
-        // Column `x`'s parity at slice `z`: `c[z][x]` (by slice: a slice's five share no cache set with the lanes').
         let mut c = [[_mm512_setzero_si512(); 5]; 64];
         for y in 0..5 {
             for (z, c) in c.iter_mut().enumerate() {
-                let s = chi(y, z);
+                let v: [__m512i; 5] = std::array::from_fn(|x| _mm512_loadu_si512(p.add(BLOCK_WORDS * (64 * (x + 5 * y) + z)).cast()));
+                let mut s: [__m512i; 5] = std::array::from_fn(|x| _mm512_ternarylogic_epi64::<0xD2>(v[x], v[(x + 1) % 5], v[(x + 2) % 5]));
+                if y == 0 && rc >> z & 1 == 1 {
+                    s[0] = _mm512_ternarylogic_epi64::<0x55>(s[0], s[0], s[0]);
+                }
                 for x in 0..5 {
                     c[x] = _mm512_xor_si512(c[x], s[x]);
+                    _mm512_storeu_si512(sp.add(BLOCK_WORDS * (5 * (64 * y + z) + x)).cast(), s[x]);
                 }
             }
         }
-        // `theta`'s `d[z][x] = c[z][x - 1] + c[z - 1][x + 1]`.
         let d: [[__m512i; 5]; 64] =
             std::array::from_fn(|z| std::array::from_fn(|x| _mm512_xor_si512(c[z][(x + 4) % 5], c[(z + 63) % 64][(x + 1) % 5])));
         for y in 0..5 {
             for z in 0..64 {
-                let s = chi(y, z);
                 for x in 0..5 {
+                    let s = _mm512_loadu_si512(sp.add(BLOCK_WORDS * (5 * (64 * y + z) + x)).cast());
                     let lane = x + 5 * y;
                     let at = 64 * PI[lane] + (z + RHO[lane] as usize) % 64;
-                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s[x], d[z][x]));
+                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s, d[z][x]));
                 }
             }
         }
@@ -772,7 +766,7 @@ impl Witness {
         if !self.is_derived(round, g) {
             return self.stored(round, g);
         }
-        let (state, out) = scratch.buffers(cfg!(not(all(target_arch = "x86_64", target_feature = "avx512f"))));
+        let (state, out) = scratch.buffers(true);
         next_layer(self.stored(round - 1, g), round, state, out);
         out.as_flattened()
     }

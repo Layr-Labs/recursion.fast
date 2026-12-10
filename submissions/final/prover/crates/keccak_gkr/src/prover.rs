@@ -10,6 +10,8 @@
 //! are down to one row, which takes a pass over them per two rounds ([`Round::pass`]).
 
 use primitives::field::{F128, F128Unreduced};
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+use primitives::field::{F128x8, Prod8};
 use primitives::hash::positions::row_positions;
 use primitives::multilinear::{eq_table, interp, poly_eval};
 use primitives::transcript::ProverState;
@@ -265,15 +267,18 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
+        const VEC_LEN: usize = PAYLOAD_BITS / 8;
         let sums = parallel::map_reduce_with_state(
             self.n_tasks(),
             || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
+            || vec![Prod8::ZERO; VEC_LEN],
             |(scratch, layers), sums, task| {
                 let (_, _, block) = self.block(task, layers);
                 kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
+                let w = F128x8::splat(weights[task]);
+                for (sum, chunk) in sums.iter_mut().zip(scratch.out.as_chunks::<8>().0) {
+                    let vals = std::array::from_fn(|k| F128::from_limbs(chunk[k]));
+                    *sum ^= w.mul_unreduced(F128x8::from_array(&vals));
                 }
             },
             |mut a, b| {
@@ -283,8 +288,11 @@ impl<'a> Layer<'a> {
                 a
             },
         );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
-        crate::products_gfni::coefficients(&sums)
+        let mut flat = Vec::with_capacity(PAYLOAD_BITS);
+        for s in sums {
+            flat.extend_from_slice(&s.reduce_lanes().to_array());
+        }
+        crate::products_gfni::coefficients(&flat)
     }
 
     /// [`Self::pack_products`] by digit buckets: the block's positions grouped by each digit of

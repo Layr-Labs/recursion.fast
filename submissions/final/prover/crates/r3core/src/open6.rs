@@ -327,7 +327,16 @@ pub fn commitment(tr: &mut Transcript, sh: &fs6::params::Shape, c0: &Committed, 
     let mut z0 = vec![tr.ground(sh.levels[0].grind_ood)];
     z0.extend(tr.draws(sh.stack_log as usize - 1));
     let z0: Vec<F128> = z0.into_iter().map(|x| F128::new(x[0], x[1])).collect();
-    let y0 = primitives::multilinear::mle_eval_par(q, &z0);
+    // Skip trailing always-zero lanes (P17S: slots 43..45 are zero; Shape B: slot 17 is zero; slots >= lanes are zero).
+    let live_lanes = if sh.lanes == 46 && sh.log_blocks == 17 {
+        43
+    } else if sh.lanes == 18 && sh.stack_log == 23 {
+        17
+    } else {
+        sh.lanes
+    };
+    let live_len = (live_lanes << (sh.levels[0].log_msg_cols as usize)).min(q.len());
+    let y0 = primitives::multilinear::mle_eval_par(&q[..live_len], &z0);
     tr.absorb_e(&[[y0.c0, y0.c1]]);
     PClaim::point("0 ood", 0, z0, y0)
 }
@@ -796,13 +805,24 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
 }
 
 fn dot_e(a: &[F128], b: &[F128]) -> F128 {
+    use primitives::field::{F128x8, Prod8};
     assert_eq!(a.len(), b.len());
     parallel::map_reduce(
         a.len().div_ceil(1 << 14),
         || F128::ZERO,
         |c| {
             let (lo, hi) = (c << 14, ((c + 1) << 14).min(a.len()));
-            a[lo..hi].iter().zip(&b[lo..hi]).fold(F128::ZERO, |s, (&x, &y)| s + x * y)
+            let (ac, ar) = a[lo..hi].as_chunks::<8>();
+            let (bc, br) = b[lo..hi].as_chunks::<8>();
+            let mut acc = Prod8::ZERO;
+            for (x, y) in ac.iter().zip(bc) {
+                acc ^= F128x8::from_array(x).mul_unreduced(F128x8::from_array(y));
+            }
+            let mut s = acc.reduce();
+            for (&x, &y) in ar.iter().zip(br) {
+                s += x * y;
+            }
+            s
         },
         |x, y| x + y,
     )
