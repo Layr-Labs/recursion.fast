@@ -260,14 +260,30 @@ const CRT: [Maps; POINTS] = {
 /// `map(splat(COLUMNS), x)` holds bit `t` of each byte of `x`.
 const COLUMNS: u64 = 0x0102_0408_1020_4080;
 
+/// Eight strided rows of 32 bytes directly from `block` at position `j`, group `half`, transposed:
+/// avoids copying the 256-byte `[[u64; 4]; 8]` intermediate on stack.
+#[inline(always)]
+fn transpose_bytes_block(block: &[u64], j: usize, half: usize) -> [u64; 32] {
+    assert!(BLOCK_WORDS * (j + 8) <= block.len() && half < 2);
+    // SAFETY: AVX2 is enabled at compile time (the module's cfg); every load is within `block` (asserted).
+    unsafe {
+        let base = block.as_ptr().add(BLOCK_WORDS * j + 4 * half);
+        let rows: [__m256i; 8] = std::array::from_fn(|i| _mm256_loadu_si256(base.add(BLOCK_WORDS * i).cast()));
+        transpose_bytes_vecs(rows)
+    }
+}
+
 /// Eight rows of 32 bytes, transposed: byte `z` of quadword `b` is byte `b` of row `z`. Three
 /// rounds of interleaving, of bytes, pairs and fours, leave each 128-bit half in its own place.
 #[inline(always)]
 fn transpose_bytes(rows: [[u64; 4]; 8]) -> [u64; 32] {
-    // SAFETY: AVX2 is enabled at compile time (the module's cfg); each load is of a row, and each
-    // store of a half register into two of the 32 words.
+    // SAFETY: AVX2 is enabled at compile time (the module's cfg); each load is of a row.
+    unsafe { transpose_bytes_vecs(rows.map(|row| _mm256_loadu_si256(row.as_ptr().cast()))) }
+}
+
+#[inline(always)]
+unsafe fn transpose_bytes_vecs(rows: [__m256i; 8]) -> [u64; 32] {
     unsafe {
-        let rows: [__m256i; 8] = rows.map(|row| _mm256_loadu_si256(row.as_ptr().cast()));
         let a: [__m256i; 8] = std::array::from_fn(|i| {
             if i % 2 == 0 {
                 _mm256_unpacklo_epi8(rows[i], rows[i + 1])
@@ -406,12 +422,25 @@ impl SkipBlock {
             for r in 0..5 {
                 for z in (0..64).step_by(8) {
                     let js = row_positions(r, z);
-                    // Eight positions from each `j`, each as its two groups of four words. `in-place-bytes`: written
-                    // where `run_group` reads them (`js.map` built the 1,280 bytes and copied them with `memcpy`)
+                    // Eight positions from each `j`, directly from `block` without intermediate copy.
                     let mut staged = [core::mem::MaybeUninit::<[u64; 32]>::uninit(); 5];
                     for (b, &j) in staged.iter_mut().zip(&js) {
-                        let groups = block[BLOCK_WORDS * j..][..8 * BLOCK_WORDS].as_chunks::<4>().0;
-                        b.write(transpose_bytes(std::array::from_fn(|i| groups[2 * i + half])));
+                        b.write(transpose_bytes_block(block, j, half));
+                    }
+                    // Prefetch the next `(r, z)` step's 40 cache lines before the compute-heavy `run_group`s.
+                    let (nr, nz) = if z + 8 < 64 { (r, z + 8) } else { (r + 1, 0) };
+                    if nr < 5 {
+                        let njs = row_positions(nr, nz);
+                        // SAFETY: prefetch hints never fault; addresses lie within `block`.
+                        unsafe {
+                            let bp = block.as_ptr();
+                            for &nj in &njs {
+                                let base = BLOCK_WORDS * nj + 4 * half;
+                                for i in 0..8 {
+                                    _mm_prefetch::<_MM_HINT_T0>(bp.add(base + BLOCK_WORDS * i).cast());
+                                }
+                            }
+                        }
                     }
                     // SAFETY: all five entries were written just above.
                     let bytes = unsafe { &*staged.as_ptr().cast::<[[u64; 32]; 5]>() };

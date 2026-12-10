@@ -265,25 +265,51 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
-        let sums = parallel::map_reduce_with_state(
-            self.n_tasks(),
-            || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
-            |(scratch, layers), sums, task| {
-                let (_, _, block) = self.block(task, layers);
-                kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    *x ^= y;
-                }
-                a
-            },
-        );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+        let sums = {
+            use crate::products_gfni::WeightedAcc;
+            let acc = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                WeightedAcc::zero,
+                |(scratch, layers), acc, task| {
+                    let w = weights[task];
+                    if w.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    kernel.add_block_weighted(scratch, acc, block, w);
+                },
+                WeightedAcc::merge,
+            );
+            acc.finish()
+        };
+        #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
+        let sums: Vec<F128> = {
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
+                |(scratch, layers), sums, task| {
+                    let w = weights[task];
+                    if w.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    kernel.block_sums(scratch, block);
+                    for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
+                        *sum ^= w.mul_unreduced(F128::from_limbs(*v));
+                    }
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        *x ^= y;
+                    }
+                    a
+                },
+            );
+            sums.iter().map(|s| s.reduce()).collect()
+        };
         crate::products_gfni::coefficients(&sums)
     }
 
@@ -584,6 +610,9 @@ impl<'a> Round<'a> {
         // A task per group of rows written, the last of a segment filled with its padding row.
         let (tasks, groups) = (to.live.div_ceil(group), to.m / group);
         let ptr = parallel::SendPtr(dst[..to.len() * ROW].as_mut_ptr());
+        // Stream only when destination exceeds 8 MiB (avoiding RFO on large tables while keeping L3/L2-resident
+        // fold outputs and all sponge passes hot in cache for the next pass and avoiding per-task sfence).
+        let use_stream = to.len() * ROW * size_of::<u64>() > (8 << 20);
         let mut sums = parallel::map_reduce_with_state(
             to.segments * tasks,
             || (scratch(), vec![0u64; group * ROW]),
@@ -603,7 +632,11 @@ impl<'a> Round<'a> {
                 // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
                 let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
                 // Built in cache for the round values, then published: the next round reads them.
-                primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
+                if use_stream {
+                    primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
+                } else {
+                    out.copy_from_slice(&rows[..n * ROW]);
+                }
             },
             Sums::merge,
         );

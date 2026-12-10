@@ -340,41 +340,46 @@ impl Circuit {
             let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
             PhiTabs { o: eq_table(s), xl: eq_table(&x[..xh]), xh: eq_table(&x[xh..]), yl: eq_table(&y[..yh]), yh: eq_table(&y[yh..]) }
         });
-        let wide = |get: &(dyn Fn(&PhiTabs) -> &Vec<F128> + Sync)| -> Vec<F128x8> {
+        let wide_split = |get: &(dyn Fn(&PhiTabs) -> &Vec<F128> + Sync)| -> Vec<Vec<F128x8>> {
             let len = tabs.first().map_or(0, |t| get(t).len());
-            let mut out = vec![F128x8::splat(F128::ZERO); len * nv];
-            parallel::chunks_mut(&mut out, nv, |i, row| {
-                for (v, w) in row.iter_mut().enumerate() {
-                    *w = F128x8::from_array(&std::array::from_fn(|j| tabs.get(8 * v + j).map_or(F128::ZERO, |t| get(t)[i])));
-                }
-            });
-            out
+            (0..nv)
+                .map(|v| {
+                    parallel::map_collect(len, |i| {
+                        F128x8::from_array(&std::array::from_fn(|j| tabs.get(8 * v + j).map_or(F128::ZERO, |t| get(t)[i])))
+                    })
+                })
+                .collect()
         };
-        let (wo, wxl, wxh, wyl, wyh) = (wide(&|t| &t.o), wide(&|t| &t.xl), wide(&|t| &t.xh), wide(&|t| &t.yl), wide(&|t| &t.yh));
-        // `eq(o)·eq(x_low)`, index `o·2^xh + x_low`.
+        let (so, sxl, sxh, syl, syh) = (
+            wide_split(&|t| &t.o),
+            wide_split(&|t| &t.xl),
+            wide_split(&|t| &t.xh),
+            wide_split(&|t| &t.yl),
+            wide_split(&|t| &t.yh),
+        );
+        // `eq(o)·eq(x_low)`, point-vector-major `[v][o·2^xh + x_low]` (512 KiB per `v`, fits in L2).
         let n_ox = (1usize << SEL_BITS) << xh;
-        let mut wox = vec![F128x8::splat(F128::ZERO); n_ox * nv];
-        parallel::chunks_mut(&mut wox, nv, |i, row| {
-            let (o, xl) = (i >> xh, i & ((1 << xh) - 1));
-            for (v, w) in row.iter_mut().enumerate() {
-                *w = wo[o * nv + v] * wxl[xl * nv + v];
-            }
-        });
+        let sox: Vec<Vec<F128x8>> = (0..nv)
+            .map(|v| {
+                let (vo, vxl) = (&so[v], &sxl[v]);
+                parallel::map_collect(n_ox, |i| {
+                    let (o, xl) = (i >> xh, i & ((1 << xh) - 1));
+                    vo[o] * vxl[xl]
+                })
+            })
+            .collect();
+        drop((so, sxl));
         let by = self.phi_by_y();
         let ym = (1usize << yh) - 1;
-        // `phi-split`: the tables point-vector-major (`[v][index]`), and a task takes one chunk of runs for one vector
-        // `v` of eight points: its rows of `eq(o)·eq(x_low)` are 512 KiB (L2) instead of all `nv` vectors' 3 MiB
-        // (each entry gathered a 768-byte row from L3). The same products and sums per point, so the same values.
-        let split = |w: &[F128x8]| -> Vec<Vec<F128x8>> { (0..nv).map(|v| w.iter().skip(v).step_by(nv).copied().collect()).collect() };
-        let (sox, sxh, syl, syh) = (split(&wox), split(&wxh), split(&wyl), split(&wyh));
-        drop((wox, wxh, wyl, wyh, wo, wxl));
         // Speed-up (exact): field products accumulate unreduced (`Acc8`, XOR of carry-less partials) and are reduced
         // once per `y` run and once per chunk; reduction is GF(2)-linear, so every sum is the same element.
+        // Order tasks `(v, c)` (`v = t / n_ch`, `c = t % n_ch`) so each worker stays on one `v`'s 512 KiB `sox[v]`
+        // in its private L2 cache rather than thrashing across all `nv` vectors.
         use primitives::field::Prod8 as Acc8;
         const RCH: usize = 1 << 11;
         let n_ch = by.runs.len().div_ceil(RCH);
-        let parts = parallel::map_collect(n_ch * nv, |t| {
-            let (c, v) = (t / nv, t % nv);
+        let parts = parallel::map_collect(nv * n_ch, |t| {
+            let (v, c) = (t / n_ch, t % n_ch);
             let (wox, wxh, wyl, wyh) = (&sox[v], &sxh[v], &syl[v], &syh[v]);
             let runs = &by.runs[c * RCH..((c + 1) * RCH).min(by.runs.len())];
             let mut acc = Acc8::ZERO;
@@ -434,7 +439,7 @@ impl Circuit {
         });
         let mut out = vec![F128::ZERO; n];
         for (t, p) in parts.into_iter().enumerate() {
-            let v = t % nv;
+            let v = t / n_ch;
             for (j, x) in p.into_iter().enumerate() {
                 if let Some(o) = out.get_mut(8 * v + j) {
                     *o += x;

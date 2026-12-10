@@ -87,6 +87,11 @@ mod portable {
             self.0
         }
 
+        #[inline]
+        pub fn is_zero(self) -> bool {
+            self.0.iter().all(|x| x.is_zero())
+        }
+
         #[inline(always)]
         pub fn mul_unreduced(self, rhs: Self) -> Prod8 {
             let ((x0, x1), (y0, y1)) = (halves(&self.0), halves(&rhs.0));
@@ -132,6 +137,12 @@ mod portable {
         #[inline]
         pub fn from_array(k: &[F64; 8]) -> Self {
             Self(*k)
+        }
+
+        #[inline]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            let (even, odd) = even_odd(&a.0, &b.0);
+            (Self(even), Self(odd))
         }
     }
 
@@ -450,6 +461,17 @@ mod avx2 {
         pub fn halves(self) -> [F128x4; 2] {
             self.0
         }
+
+        #[inline(always)]
+        pub fn is_zero(self) -> bool {
+            // SAFETY: the module's cfg enables avx2.
+            unsafe {
+                let a = _mm256_or_si256(self.0[0].0[0], self.0[0].0[1]);
+                let b = _mm256_or_si256(self.0[1].0[0], self.0[1].0[1]);
+                let c = _mm256_or_si256(a, b);
+                _mm256_testz_si256(c, c) != 0
+            }
+        }
     }
 
     impl core::ops::Add for F128x8 {
@@ -483,6 +505,24 @@ mod avx2 {
         pub fn from_array(k: &[F64; 8]) -> Self {
             let (halves, _) = k.as_chunks::<4>();
             Self([F64x4::load(&halves[0]), F64x4::load(&halves[1])])
+        }
+
+        #[inline(always)]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            // SAFETY: the module's cfg enables avx2.
+            unsafe {
+                let eo = |x: __m256i, y: __m256i| {
+                    let lo = _mm256_unpacklo_epi64(x, y); // [x0, y0, x2, y2]
+                    let hi = _mm256_unpackhi_epi64(x, y); // [x1, y1, x3, y3]
+                    (
+                        _mm256_permute4x64_epi64::<0xD8>(lo), // [x0, x2, y0, y2]
+                        _mm256_permute4x64_epi64::<0xD8>(hi), // [x1, x3, y1, y3]
+                    )
+                };
+                let (e0, o0) = eo(a.0[0].0, a.0[1].0);
+                let (e1, o1) = eo(b.0[0].0, b.0[1].0);
+                (Self([F64x4(e0), F64x4(e1)]), Self([F64x4(o0), F64x4(o1)]))
+            }
         }
     }
 
@@ -575,6 +615,17 @@ mod avx512 {
         #[inline(always)]
         pub fn from_array(k: &[F64; 8]) -> Self {
             Self(load(k, 0))
+        }
+
+        /// `([a0, a2, a4, a6, b0, b2, b4, b6], [a1, a3, a5, a7, b1, b3, b5, b7])`.
+        #[inline(always)]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            // SAFETY: the module is compiled only with avx512f enabled.
+            unsafe {
+                let even = _mm512_permutex2var_epi64(a.0, _mm512_setr_epi64(0, 2, 4, 6, 8, 10, 12, 14), b.0);
+                let odd = _mm512_permutex2var_epi64(a.0, _mm512_setr_epi64(1, 3, 5, 7, 9, 11, 13, 15), b.0);
+                (Self(even), Self(odd))
+            }
         }
     }
 
@@ -726,6 +777,15 @@ mod avx512 {
             // SAFETY: the module is compiled only with the features enabled.
             unsafe { store_planes(self, &mut out) };
             out
+        }
+
+        #[inline(always)]
+        pub fn is_zero(self) -> bool {
+            // SAFETY: the module is compiled only with avx512f enabled.
+            unsafe {
+                let any = _mm512_or_si512(self.lo, self.hi);
+                _mm512_test_epi64_mask(any, any) == 0
+            }
         }
 
         /// The eight lane-wise products, unreduced: six carry-less multiplications.

@@ -53,6 +53,10 @@ pub trait Oracle: Sync + Send {
     fn least_pow_nonce(&self, _prefix: &[u8], _from: u64, _g: u32) -> Option<(u64, Digest, u64)> {
         None
     }
+    /// Precomputed final-block PoW template for in-process multi-way parallel searches (`Local` oracle only).
+    fn pow_template(&self, _prefix: &[u8]) -> Option<keccak256::PowTemplate> {
+        None
+    }
 }
 
 /// `PRF_k(q) = Keccak-256(k ‖ q)` in-process: the hasher after the 32 key bytes, cloned per query.
@@ -101,15 +105,8 @@ impl Oracle for Local {
         h.update(q);
         h.finalize()
     }
-    /// `grind-once`: one dispatch for the whole search (the windows of `transcript::least_nonce` each dispatched,
-    /// wrote and scanned a window of answers). Each pool thread takes the next chunk of nonces in increasing order and
-    /// records the least passing nonce it finds; no chunk is taken once its first nonce is above the least found. So
-    /// every chunk below the final least was taken and searched whole, and the result is the least passing nonce: the
-    /// windows' answer.
-    fn least_pow_nonce(&self, prefix: &[u8], from: u64, g: u32) -> Option<(u64, Digest, u64)> {
-        // below 8 bits the calling thread's windows of 8 to 64 nonces are faster than a dispatch
-        const GRIND_ONCE_MIN: u32 = 8;
-        if !multiway() || g < GRIND_ONCE_MIN || parallel::num_threads() <= 1 || parallel::in_task() {
+    fn pow_template(&self, prefix: &[u8]) -> Option<keccak256::PowTemplate> {
+        if !multiway() || parallel::num_threads() <= 1 || parallel::in_task() {
             return None;
         }
         let common = [&self.key[..], prefix].concat();
@@ -118,11 +115,23 @@ impl Oracle for Local {
         if rest.len() + 8 >= keccak256::RATE {
             return None;
         }
+        Some(keccak256::PowTemplate::new(&st, rest))
+    }
+    /// `grind-once`: one dispatch for the whole search (the windows of `transcript::least_nonce` each dispatched,
+    /// wrote and scanned a window of answers). Each pool thread takes the next chunk of nonces in increasing order and
+    /// records the least passing nonce it finds; no chunk is taken once its first nonce is above the least found, and
+    /// each chunk polls `best` every 64 nonces to eliminate thread overrun.
+    fn least_pow_nonce(&self, prefix: &[u8], from: u64, g: u32) -> Option<(u64, Digest, u64)> {
+        // below 8 bits the calling thread's windows of 8 to 64 nonces are faster than a dispatch
+        const GRIND_ONCE_MIN: u32 = 8;
+        if g < GRIND_ONCE_MIN {
+            return None;
+        }
+        let tmpl = self.pow_template(prefix)?;
         let t = Instant::now();
         let mask = !0u64 << (64 - g);
-        // a chunk is about a 64th of the expected search, so the threads overrun the least hit by at most about an
-        // eighth of it; 64 to 8,192 nonces (8 to 1,024 eight-way permutations, ≈ 3 to 400 µs of one core)
-        let chunk: u64 = (1u64 << g.saturating_sub(6)).clamp(64, 8192);
+        // Polling `best` every 64 nonces keeps overrun negligible even with slightly larger chunks.
+        let chunk: u64 = (1u64 << g.saturating_sub(5)).clamp(128, 16384);
         let next = AtomicU64::new(0);
         let best = AtomicU64::new(u64::MAX);
         let hit: std::sync::Mutex<Option<(u64, Digest)>> = std::sync::Mutex::new(None);
@@ -134,8 +143,8 @@ impl Oracle for Local {
                 return;
             }
             let hi = lo.saturating_add(chunk);
-            asked.fetch_add(hi - lo, Ordering::Relaxed);
-            if let Some((v, d)) = keccak256::first_pow_nonce(&st, rest, lo..hi, mask) {
+            if let Some((v, d)) = tmpl.first_nonce_bounded(lo..hi, mask, Some(&best)) {
+                asked.fetch_add(v - lo + 1, Ordering::Relaxed);
                 let mut h = hit.lock().unwrap();
                 if v < best.load(Ordering::SeqCst) {
                     best.store(v, Ordering::SeqCst);
@@ -143,6 +152,7 @@ impl Oracle for Local {
                 }
                 return;
             }
+            asked.fetch_add(hi - lo, Ordering::Relaxed);
         });
         let (v, d) = hit.into_inner().unwrap().expect("a passing nonce below 2^64");
         let asked = asked.into_inner();

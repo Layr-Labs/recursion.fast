@@ -402,8 +402,75 @@ impl Drop for Scratch {
 pub struct Scratch {
     /// The staged registers of a block, laid out by [`staged_index`].
     staged: Vec<V>,
-    /// Per payload bit, its weighted sum's two words.
+    /// Phase 2 accumulators for the AVX2 path (unused when AVX-512 fuses transpose + store).
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+    acc: Box<[[V; WEIGHT_BYTES]; STAGED]>,
+    /// Per payload bit, its weighted sum's two words (unused when AVX-512 + VPCLMULQDQ fuses weights).
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
     pub out: Box<[[u64; 2]; PAYLOAD_BITS]>,
+}
+
+/// Per-thread unreduced Karatsuba accumulators for the fused AVX-512 + VPCLMULQDQ weighted
+/// accumulation path: `(p0, p1, p01)` for all `384 = STAGED / 2 * WEIGHT_BYTES` four-element
+/// vectors, folded and reduced once per layer after merging across threads.
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+pub struct WeightedAcc(Vec<[__m512i; 3]>);
+
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+impl WeightedAcc {
+    const LEN: usize = (STAGED / 2) * WEIGHT_BYTES;
+
+    pub fn zero() -> Self {
+        // SAFETY: AVX-512F is enabled at compile time.
+        let z = unsafe { _mm512_setzero_si512() };
+        Self(vec![[z; 3]; Self::LEN])
+    }
+
+    pub fn merge(mut self, other: Self) -> Self {
+        // SAFETY: AVX-512F is enabled at compile time.
+        unsafe {
+            for (a, b) in self.0.iter_mut().zip(other.0.iter()) {
+                a[0] = _mm512_xor_si512(a[0], b[0]);
+                a[1] = _mm512_xor_si512(a[1], b[1]);
+                a[2] = _mm512_xor_si512(a[2], b[2]);
+            }
+        }
+        self
+    }
+
+    /// Karatsuba y-fold and base-field reduction of every payload bit's accumulated weighted sum.
+    pub fn finish(&self) -> Vec<F128> {
+        use primitives::field::F128Unreduced;
+        let mut out = vec![F128::ZERO; PAYLOAD_BITS];
+        // SAFETY: AVX-512F is enabled at compile time; each store writes 64 bytes into a `[[u64; 2]; 4]`.
+        unsafe {
+            for pair in 0..STAGED / 2 {
+                let r0 = 16 * (pair / 8) + pair % 8;
+                for k in 0..WEIGHT_BYTES {
+                    let [v0, v1, v01] = self.0[pair * WEIGHT_BYTES + k];
+                    let mut p0 = [[0u64; 2]; 4];
+                    let mut p1 = [[0u64; 2]; 4];
+                    let mut p01 = [[0u64; 2]; 4];
+                    _mm512_storeu_si512(p0.as_mut_ptr().cast(), v0);
+                    _mm512_storeu_si512(p1.as_mut_ptr().cast(), v1);
+                    _mm512_storeu_si512(p01.as_mut_ptr().cast(), v01);
+                    let idxs = [
+                        32 * r0 + k,
+                        32 * r0 + 16 + k,
+                        32 * (r0 + 8) + k,
+                        32 * (r0 + 8) + 16 + k,
+                    ];
+                    for l in 0..4 {
+                        let d0 = [p0[l][0] ^ p1[l][0], p0[l][1] ^ p1[l][1]];
+                        let xp1 = [p1[l][0] << 1, (p1[l][1] << 1) | (p1[l][0] >> 63)];
+                        let d1 = [p01[l][0] ^ d0[0] ^ xp1[0], p01[l][1] ^ d0[1] ^ xp1[1]];
+                        out[idxs[l]] = F128Unreduced::from_coeffs([d0, d1]).reduce();
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 impl ProductSums {
@@ -438,12 +505,25 @@ impl ProductSums {
         let staged = STAGED_POOL.lock().unwrap().pop().filter(|v| v.len() >= need).unwrap_or_else(|| vec![zero; need]);
         Scratch {
             staged,
+            #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+            acc: Box::new([[zero; WEIGHT_BYTES]; STAGED]),
+            #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
             out: Box::new([[0; 2]; PAYLOAD_BITS]),
         }
     }
 
+    /// Stage one block and accumulate `weight * block_sums(block)` directly into `acc` in 4-wide
+    /// AVX-512 VPCLMULQDQ Karatsuba form, avoiding `s.out` stores/loads and scalar multiplies.
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+    pub fn add_block_weighted(&self, s: &mut Scratch, acc: &mut WeightedAcc, block: &[u64], weight: F128) {
+        let n_active = self.matrices.len();
+        self.stage(block, &mut s.staged, n_active);
+        self.accumulate_weighted(&s.staged, n_active, weight, acc);
+    }
+
     /// The weighted bit sums of a block (`BITS` positions of eight words) into `s.out`: entry
     /// [`SLOT`]`[q][8 i + t]` is `sum over j of weights[j] * bit t of product(q, j) at point i`.
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
     pub fn block_sums(&self, s: &mut Scratch, block: &[u64]) {
         let n_active = self.matrices.len();
         self.stage(block, &mut s.staged, n_active);
@@ -495,24 +575,48 @@ impl ProductSums {
     /// register), and each pair of registers stored with one 512-bit store ([`staged_index`]).
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
     fn stage(&self, block: &[u64], staged: &mut [V], n_active: usize) {
+        use core::mem::MaybeUninit;
         assert!(staged.len() >= STAGED * n_active);
-        // SAFETY: AVX-512F/BW and GFNI are enabled at compile time.
-        let mut values = [[[unsafe { _mm512_setzero_si512() }; POINTS / 2]; 8]; 5];
+        let mut values = MaybeUninit::<[[[__m512i; POINTS / 2]; 8]; 5]>::uninit();
+        let vp = values.as_mut_ptr().cast::<[[__m512i; POINTS / 2]; 8]>();
         let mut a = 0;
-        for &(y, zb, mask) in &self.row_bytes {
+        let row_bytes = &self.row_bytes;
+        for (idx, &(y, zb, mask)) in row_bytes.iter().enumerate() {
+            if let Some(&(ny, nzb, nmask)) = row_bytes.get(idx + 1) {
+                let nneed = (nmask | ((nmask << 1) | (nmask >> 4)) | ((nmask << 2) | (nmask >> 3))) & 0x1F;
+                let (ny, nzb) = (ny as usize, nzb as usize);
+                // SAFETY: prefetch hints never fault; addresses lie within `block`.
+                unsafe {
+                    let bp = block.as_ptr();
+                    for x in 0..5 {
+                        if (nneed >> x) & 1 != 0 {
+                            let base = BLOCK_WORDS * (64 * (x + 5 * ny) + 8 * nzb);
+                            for k in 0..8 {
+                                _mm_prefetch::<_MM_HINT_T0>(bp.add(base + BLOCK_WORDS * k).cast());
+                            }
+                        }
+                    }
+                }
+            }
             let (y, zb) = (y as usize, zb as usize);
-            for (x, lane) in values.iter_mut().enumerate() {
-                for (k, v) in lane.iter_mut().enumerate() {
-                    *v = evaluate512(words(block, 64 * (x + 5 * y) + 8 * zb + k));
+            let need = (mask | ((mask << 1) | (mask >> 4)) | ((mask << 2) | (mask >> 3))) & 0x1F;
+            for x in 0..5 {
+                if (need >> x) & 1 != 0 {
+                    // SAFETY: `x < 5` and `k < 8`, writing each needed lane entry before reading it below.
+                    let lane = unsafe { &mut *vp.add(x) };
+                    for k in 0..8 {
+                        lane[k] = evaluate512(words(block, 64 * (x + 5 * y) + 8 * zb + k));
+                    }
                 }
             }
             for x in (0..5).filter(|x| mask >> x & 1 == 1) {
                 assert!(a < n_active, "one staged column per active lane byte");
-                // SAFETY: AVX-512F/BW and GFNI; `a < n_active` (asserted) and the stores are of registers
-                // `r < STAGED` of lane byte `a`, inside `staged` (asserted size).
+                // SAFETY: AVX-512F/BW and GFNI; `a < n_active` (asserted), `values[x]`, `values[(x+1)%5]`,
+                // and `values[(x+2)%5]` were all initialized because `need` includes `x`, `(x+1)%5`, `(x+2)%5`,
+                // and the stores are of registers `r < STAGED` of lane byte `a`, inside `staged` (asserted size).
                 unsafe {
                     Self::stage_lane_byte512(
-                        [&values[x], &values[(x + 1) % 5], &values[(x + 2) % 5]],
+                        [&*vp.add(x), &*vp.add((x + 1) % 5), &*vp.add((x + 2) % 5)],
                         staged.as_mut_ptr(),
                         a,
                         n_active,
@@ -626,10 +730,58 @@ impl ProductSums {
         }
     }
 
+    /// Phase 2 with AVX-512 + VPCLMULQDQ: fuses 4-wide Karatsuba multiplication by `weight` and
+    /// unreduced `(p0, p1, p01)` accumulation directly after `transpose_bytes16x16_per_lane512`.
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+    fn accumulate_weighted(&self, staged: &[V], n_active: usize, weight: F128, acc: &mut WeightedAcc) {
+        assert!(staged.len() >= STAGED * n_active && acc.0.len() >= (STAGED / 2) * WEIGHT_BYTES);
+        let matrices = &self.matrices;
+        // SAFETY: AVX-512F/BW, GFNI, and VPCLMULQDQ are enabled at compile time.
+        unsafe {
+            let w_limbs = weight.to_limbs();
+            let w_vec = _mm512_broadcast_i32x4(_mm_loadu_si128(w_limbs.as_ptr().cast()));
+            let w_xor = _mm512_set1_epi64((w_limbs[0] ^ w_limbs[1]) as i64);
+            for pair in 0..STAGED / 2 {
+                let r0 = 16 * (pair / 8) + pair % 8;
+                let ld = |a: usize| _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                let bc = |m: u64| _mm512_set1_epi64(m as i64);
+                let mut sums = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                let mut a = 0;
+                while a + 1 < n_active {
+                    let (c0, c1, m0, m1) = (ld(a), ld(a + 1), &matrices[a], &matrices[a + 1]);
+                    for (b, ab) in sums.iter_mut().enumerate() {
+                        let g0 = _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0);
+                        let g1 = _mm512_gf2p8affine_epi64_epi8(c1, bc(m1[b]), 0);
+                        *ab = _mm512_ternarylogic_epi64(*ab, g0, g1, 0x96);
+                    }
+                    a += 2;
+                }
+                if a < n_active {
+                    let (c0, m0) = (ld(a), &matrices[a]);
+                    for (b, ab) in sums.iter_mut().enumerate() {
+                        *ab = _mm512_xor_si512(*ab, _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0));
+                    }
+                }
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums);
+                let dst = &mut acc.0[pair * WEIGHT_BYTES..][..WEIGHT_BYTES];
+                for (d, &s) in dst.iter_mut().zip(sums.iter()) {
+                    let s_xor = _mm512_xor_si512(s, _mm512_shuffle_epi32::<0x4E>(s));
+                    let p0 = _mm512_clmulepi64_epi128::<0x00>(s, w_vec);
+                    let p1 = _mm512_clmulepi64_epi128::<0x11>(s, w_vec);
+                    let p01 = _mm512_clmulepi64_epi128::<0x00>(s_xor, w_xor);
+                    d[0] = _mm512_xor_si512(d[0], p0);
+                    d[1] = _mm512_xor_si512(d[1], p1);
+                    d[2] = _mm512_xor_si512(d[2], p01);
+                }
+            }
+        }
+    }
+
     /// Phase 2 with AVX-512: per pair of staged registers (one 512-bit load), every active lane byte
     /// through its 16 matrices, all 16 accumulators in registers, two lane bytes per three-way XOR,
     /// then transposed in-register via `transpose_bytes16x16_per_lane512` straight into `out`.
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+    #[allow(dead_code)]
     fn accumulate_and_store(&self, staged: &[V], n_active: usize, out: &mut [[u64; 2]; PAYLOAD_BITS]) {
         assert!(staged.len() >= STAGED * n_active);
         let matrices = &self.matrices;

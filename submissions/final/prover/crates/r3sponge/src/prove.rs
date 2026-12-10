@@ -8,13 +8,15 @@
 //! `ρ'`, with `Msg^ω(ρ') = M + sel·X`, `sel = Π_{j ≥ xl} ρ'_j` (the rows from `split` are the top `2^xl` rows).
 
 use keccak_gkr::{Opening, OutputClaim, WordOpening};
-use primitives::field::{F64, F128};
-use primitives::multilinear::{eq_table, mle_eval, poly_eval};
+use primitives::field::{F64, F64x8, F128, F128Unreduced, F128x8, Prod8};
+use primitives::multilinear::{eq_table, poly_eval};
 use primitives::transcript::ProverState;
 use r3core::claim::PClaim;
 use r3core::layout::{HALF_LOG, MSG_LANES, SP17, SPLIT, SpLay, XL};
 
 use crate::witness::SpongeWitness;
+
+const PACKED: bool = cfg!(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"));
 
 const LANES: usize = 25;
 /// FORMAT6 §6.3: every caller and link group has numerator 1 (`G(1)`); the shift rounds are `R(2, 2)`.
@@ -91,8 +93,24 @@ pub fn prove_sponge_lay(lay: &SpLay, ps: &mut ProverState, w: &SpongeWitness, st
     assert!(ps.chain().is_some(), "§6.3 runs on the v6 transcript");
     // C1: r₀ … r₁₂, one G(1) each.
     let r = point_groups(ps, sp_log);
-    // C2: v_l = Ỹ_l(r).
-    let mut v: [F128; LANES] = std::array::from_fn(|l| mle_eval(&stack[lay.y_idx(0, l)..][..n], &r));
+    // C2: v_l = Ỹ_l(r), sharing one `eq_table(&r)` across all 25 parallel base dot products.
+    let eq_r = eq_table(&r);
+    let v_vec: Vec<F128> = parallel::map_collect(LANES, |l| {
+        let col = &stack[lay.y_idx(0, l)..][..n];
+        if PACKED && n % 8 == 0 {
+            let mut acc = Prod8::ZERO;
+            for (e, k) in eq_r.as_chunks::<8>().0.iter().zip(col.as_chunks::<8>().0) {
+                acc ^= F128x8::from_array(e).mul_base_unreduced(F64x8::from_array(k));
+            }
+            acc.reduce()
+        } else {
+            eq_r.iter()
+                .zip(col)
+                .fold(F128Unreduced::ZERO, |a, (&e, &k)| a ^ e.mul_base_unreduced(k))
+                .reduce()
+        }
+    });
+    let mut v: [F128; LANES] = v_vec.try_into().unwrap();
     v[7] = flip(v[7], tamper == Tamper::V7);
     ps.add_scalars(&v);
     // The core: leanVM's reduction on the SP block (rows 6–10 of §6.2 at κ_s = 13).
@@ -105,13 +123,49 @@ pub fn prove_sponge_lay(lay: &SpLay, ps: &mut ProverState, w: &SpongeWitness, st
     let (rho, lambda) = (chal[..sp_log].to_vec(), chal[sp_log..].to_vec());
     let om = eq_table(&lambda);
     let eqr = eq_table(&rho);
-    // L2's tables, all off the stack.
-    let comb = |n: usize, word: &dyn Fn(usize) -> u64| -> F128 {
-        (0..n).fold(F128::ZERO, |a, l| a + om[l].mul_base(F64(word(l))))
+    // L2's tables, all off the stack: lane-outer over 512-element chunks avoids 25-way 64 KiB L1D set aliasing
+    // and accumulates unreduced with `F128x8::mul_base_unreduced` when `PACKED`.
+    let combine_lanes = |base_idx: &(dyn Fn(usize) -> usize + Sync)| -> Vec<F128> {
+        let mut out = vec![F128::ZERO; n];
+        const CH: usize = 512;
+        parallel::chunks_mut(&mut out, CH, |c, chunk| {
+            let k0 = c * CH;
+            let len = chunk.len();
+            if PACKED && len % 8 == 0 {
+                let mut acc = vec![Prod8::ZERO; len / 8];
+                for l in 0..LANES {
+                    let w = F128x8::splat(om[l]);
+                    let col = &stack[base_idx(l) + k0..][..len];
+                    for (a, k) in acc.iter_mut().zip(col.as_chunks::<8>().0) {
+                        *a ^= w.mul_base_unreduced(F64x8::from_array(k));
+                    }
+                }
+                for (dst, a) in chunk.as_chunks_mut::<8>().0.iter_mut().zip(acc) {
+                    *dst = a.reduce_lanes().to_array();
+                }
+            } else {
+                let mut acc = vec![F128Unreduced::ZERO; len];
+                for l in 0..LANES {
+                    let w = om[l];
+                    let col = &stack[base_idx(l) + k0..][..len];
+                    for (a, &k) in acc.iter_mut().zip(col) {
+                        *a ^= w.mul_base_unreduced(k);
+                    }
+                }
+                for (dst, a) in chunk.iter_mut().zip(acc) {
+                    *dst = a.reduce();
+                }
+            }
+        });
+        out
     };
-    let yw: Vec<F128> = parallel::map_collect(n, |k| comb(LANES, &|l| stack[lay.y_idx(k, l)].0));
-    let inw: Vec<F128> = parallel::map_collect(n, |k| comb(LANES, &|l| stack[lay.sp_idx(k, l)].0));
-    let msgw: Vec<F128> = parallel::map_collect(n, |k| comb(MSG_LANES, &|l| stack[lay.msg_idx(k, l)].0));
+    let yw = combine_lanes(&|l| lay.y_idx(0, l));
+    let inw = combine_lanes(&|l| lay.sp_idx(0, l));
+    let msgw: Vec<F128> = parallel::map_collect(n, |k| {
+        (0..MSG_LANES)
+            .fold(F128Unreduced::ZERO, |a, l| a ^ om[l].mul_base_unreduced(stack[lay.msg_idx(k, l)]))
+            .reduce()
+    });
     let sc: Vec<F128> = (0..n).map(|k| if k + 1 < n && w.cont[k + 1] { eqr[k + 1] } else { F128::ZERO }).collect();
     let rest: Vec<F128> = inw.iter().zip(&msgw).map(|(&a, &b)| a + b).collect();
     let (rho_p, fin) = shift_sumcheck(ps, sp_log, [sc, yw, eqr, rest], tamper);
@@ -120,9 +174,14 @@ pub fn prove_sponge_lay(lay: &SpLay, ps: &mut ProverState, w: &SpongeWitness, st
     // H6: `X`'s point is `ρ'[..xl] ‖ ρ'[13..κ_s]` (the half bits; none at P17), `sel = Π_{xl ≤ j < 13} ρ'_j`
     let eqx = eq_table(&x_point(lay, &rho_p));
     let y = fin[1];
-    let in_v = inw.iter().zip(&eq1).fold(F128::ZERO, |a, (&t, &e)| a + t * e);
-    let m_v = (0..n).filter(|&x| x & ((1 << HALF_LOG) - 1) < SPLIT).fold(F128::ZERO, |a, x| a + eq1[x] * msgw[x]);
-    let x_v = (0..1 << lay.x_log).fold(F128::ZERO, |a, k| a + eqx[k] * msgw[x_row(k)]);
+    let in_v = inw.iter().zip(&eq1).fold(F128Unreduced::ZERO, |a, (&t, &e)| a ^ t.mul_unreduced(e)).reduce();
+    let m_v = (0..n)
+        .filter(|&x| x & ((1 << HALF_LOG) - 1) < SPLIT)
+        .fold(F128Unreduced::ZERO, |a, x| a ^ eq1[x].mul_unreduced(msgw[x]))
+        .reduce();
+    let x_v = (0..1 << lay.x_log)
+        .fold(F128Unreduced::ZERO, |a, k| a ^ eqx[k].mul_unreduced(msgw[x_row(k)]))
+        .reduce();
     let sel: F128 = rho_p[XL..HALF_LOG].iter().copied().product();
     assert_eq!(fin[3], in_v + m_v + sel * x_v, "in + Msg at ρ' splits into the M and X values");
     let mut vals = [y, in_v, m_v, x_v];
@@ -135,26 +194,57 @@ pub fn prove_sponge_lay(lay: &SpLay, ps: &mut ProverState, w: &SpongeWitness, st
 }
 
 /// L2: 13 plain rounds of `Σ_k a·b + c·d` from claim 0, variable 0 first (season 1's `sumcheck2`): `(ρ', final
-/// table values)`.
+/// table values)`. Vectorized with `F128x8` when `PACKED` and folding in-place to avoid per-round allocations.
 fn shift_sumcheck(ps: &mut ProverState, sp_log: usize, mut t: [Vec<F128>; 4], tamper: Tamper) -> (Vec<F128>, [F128; 4]) {
     let mut claim = F128::ZERO;
     let mut point = Vec::with_capacity(sp_log);
+    let pair8 = |s: &[F128; 16]| -> (F128x8, F128x8) {
+        let (lo, hi) = s.split_at(8);
+        F128x8::even_odd(F128x8::from_array(lo.try_into().unwrap()), F128x8::from_array(hi.try_into().unwrap()))
+    };
     for round in 0..sp_log {
         let half = t[0].len() / 2;
-        let (mut c0, mut c2) = (F128::ZERO, F128::ZERO);
-        for j in 0..half {
+        let (c0, c2) = if PACKED && half >= 8 {
+            let mut a0 = Prod8::ZERO;
+            let mut a2 = Prod8::ZERO;
             for (a, b) in [(&t[0], &t[1]), (&t[2], &t[3])] {
-                c0 += a[2 * j] * b[2 * j];
-                c2 += (a[2 * j] + a[2 * j + 1]) * (b[2 * j] + b[2 * j + 1]);
+                for (ac, bc) in a.as_chunks::<16>().0.iter().zip(b.as_chunks::<16>().0) {
+                    let (ae, ao) = pair8(ac);
+                    let (be, bo) = pair8(bc);
+                    a0 ^= ae.mul_unreduced(be);
+                    a2 ^= (ae + ao).mul_unreduced(be + bo);
+                }
             }
-        }
+            (a0.reduce(), a2.reduce())
+        } else {
+            let (mut u0, mut u2) = (F128Unreduced::ZERO, F128Unreduced::ZERO);
+            for j in 0..half {
+                for (a, b) in [(&t[0], &t[1]), (&t[2], &t[3])] {
+                    u0 ^= a[2 * j].mul_unreduced(b[2 * j]);
+                    u2 ^= (a[2 * j] + a[2 * j + 1]).mul_unreduced(b[2 * j] + b[2 * j + 1]);
+                }
+            }
+            (u0.reduce(), u2.reduce())
+        };
         let c0 = flip(c0, tamper == Tamper::LinkRound(round));
         let coeffs = [c0, claim + c2, c2];
         ps.add_round_poly(&coeffs, false);
         let ch = ps.sample();
         claim = poly_eval(&coeffs, ch);
+        let chv = F128x8::splat(ch);
         for v in t.iter_mut() {
-            *v = (0..half).map(|j| v[2 * j] + ch * (v[2 * j] + v[2 * j + 1])).collect();
+            if PACKED && half >= 8 {
+                for j in (0..half).step_by(8) {
+                    let (e, o) = pair8(v[2 * j..2 * j + 16].try_into().unwrap());
+                    let f = (e + chv * (e + o)).to_array();
+                    v[j..j + 8].copy_from_slice(&f);
+                }
+            } else {
+                for j in 0..half {
+                    v[j] = v[2 * j] + ch * (v[2 * j] + v[2 * j + 1]);
+                }
+            }
+            v.truncate(half);
         }
         point.push(ch);
     }

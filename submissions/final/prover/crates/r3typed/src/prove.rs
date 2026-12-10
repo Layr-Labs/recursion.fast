@@ -101,8 +101,13 @@ fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> (
             }
             // SAFETY: this task's own range, written above; no other task touches it during the dispatch.
             let [a, b, c] = p.each_ref().map(|q| unsafe { std::slice::from_raw_parts(q.at(at + x_lo as usize), len) });
-            let bad = if check { (0..len).find(|&x| !(a[x] * b[x] + c[x]).is_zero()).map(|x| at + x_lo as usize + x) } else { None };
-            (bad, zc_pairs(a, b, c, &eqt[(at + x_lo as usize) / 2..][..len / 2], 0, len / 2))
+            let (bad_any, sums) = zc_pairs_checked(a, b, c, &eqt[(at + x_lo as usize) / 2..][..len / 2], 0, len / 2, check);
+            let bad = if bad_any {
+                (0..len).find(|&x| !(a[x] * b[x] + c[x]).is_zero()).map(|x| at + x_lo as usize + x)
+            } else {
+                None
+            };
+            (bad, sums)
         },
         |(p, s), (q, t)| {
             let bad = match (p, q) {
@@ -118,11 +123,14 @@ fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> (
     (m, sums)
 }
 
-/// `Q`'s entries ordered by `y` (`o`, `x`, `c`; `starts[y]..starts[y+1]` are word `y`'s), for the wiring weight `u`.
+/// `Q`'s entries ordered by `y` (`starts[y]..starts[y+1]` are word `y`'s), packed into 8 bytes per entry:
+/// bits 0..20 `x`, bits 20..22 `o`, bits 22..64 `ci` (`0` = `F128::ONE`, `1` = `F128::Y`, `>= 2` = `coefs[ci]`).
+/// ~23 MiB instead of 69 MiB, fitting inside Zen 4's 32 MiB L3 cache.
 struct ByY {
     circ: usize,
     starts: Vec<u32>,
-    ents: Vec<(u8, u32, F128)>,
+    ents: Vec<u64>,
+    coefs: Vec<F128>,
 }
 
 static BY_Y: std::sync::OnceLock<ByY> = std::sync::OnceLock::new();
@@ -132,6 +140,7 @@ pub(crate) fn release_by_y(give: &dyn Fn(*mut u8, usize)) {
     if let Some(b) = BY_Y.get() {
         give(b.starts.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.starts.as_slice()));
         give(b.ents.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.ents.as_slice()));
+        give(b.coefs.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.coefs.as_slice()));
     }
 }
 
@@ -144,14 +153,23 @@ fn by_y_of(circ: &Circuit) -> ByY {
     for y in 0..ny {
         starts[y + 1] += starts[y];
     }
+    let mut coefs = vec![F128::ONE, F128::Y];
+    let mut c_map: std::collections::HashMap<F128, u64> = std::collections::HashMap::new();
+    c_map.insert(F128::ONE, 0);
+    c_map.insert(F128::Y, 1);
     let mut at = starts.clone();
-    let mut ents = vec![(0u8, 0u32, F128::ZERO); circ.ents.len()];
+    let mut ents = vec![0u64; circ.ents.len()];
     for e in &circ.ents {
+        let ci = *c_map.entry(e.c).or_insert_with(|| {
+            coefs.push(e.c);
+            coefs.len() as u64 - 1
+        });
+        assert!(u64::from(e.x) < (1 << 20) && e.o < 4);
         let i = &mut at[e.y as usize];
-        ents[*i as usize] = (e.o, e.x, e.c);
+        ents[*i as usize] = u64::from(e.x) | (u64::from(e.o) << 20) | (ci << 22);
         *i += 1;
     }
-    ByY { circ: circ as *const Circuit as usize, starts, ents }
+    ByY { circ: circ as *const Circuit as usize, starts, ents, coefs }
 }
 
 /// Order the circuit in use's entries by `y` (untimed start-up: `prove6::preload` through `witness::prewarm`).
@@ -186,8 +204,14 @@ fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) 
             let chunk = unsafe { std::slice::from_raw_parts_mut(pu.at(k * CH), CH) };
             for (j, uy) in chunk.iter_mut().enumerate() {
                 let y = k * CH + j;
-                // Speed-up (exact): `Σ_o g_o·(Σ c·eqx(x))`, the inner sum per `o` with no product when `c = 1`.
-                *uy = by_y_sums(by, y, eqx).into_iter().zip(g).fold(F128::ZERO, |s, (so, &go)| if so.is_zero() { s } else { s + go * so });
+                let so = by_y_sums(by, y, eqx);
+                let mut acc = primitives::field::F128Unreduced::ZERO;
+                for o in 0..4 {
+                    if !so[o].is_zero() {
+                        acc ^= g[o].mul_unreduced(so[o]);
+                    }
+                }
+                *uy = acc.reduce();
             }
             z.map_or([F128::ZERO; 2], |z| sums_base_pairs(chunk, &z[k * CH..][..CH], 0, CH / 2))
         },
@@ -196,19 +220,43 @@ fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) 
     (u, z.map(|_| sums))
 }
 
-/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`).
+/// Word `y`'s `Σ c·eqx(x)` per `o`: fast paths for `c = 1` (XOR) and `c = Y` (`y·(e0 + e1·y) = e1 + (e0 + x·e1)·y`,
+/// zero clmul), and unreduced accumulation for general `c` (reduced once per `o` if used).
 #[inline(always)]
 fn by_y_sums(by: &ByY, y: usize, eqx: &[F128]) -> [F128; 4] {
     let mut so = [F128::ZERO; 4];
-    for &(o, x, c) in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
-        let e = eqx[x as usize];
-        so[o as usize] += if c == F128::ONE { e } else { c * e };
+    let mut un = [primitives::field::F128Unreduced::ZERO; 4];
+    let mut has_un = 0u8;
+    for &ent in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
+        let x = (ent & ((1 << 20) - 1)) as usize;
+        let o = ((ent >> 20) & 3) as usize;
+        let ci = (ent >> 22) as usize;
+        let e = eqx[x];
+        match ci {
+            0 => so[o] += e,
+            1 => {
+                // `Y · (e0 + e1·y) = e1 + (e0 + x·e1)·y` since `y^2 = x·y + 1`
+                let xe1 = primitives::field::mul_by_g(F64(e.c1)).0;
+                so[o] += F128::new(e.c1, e.c0 ^ xe1);
+            }
+            _ => {
+                un[o] ^= by.coefs[ci].mul_unreduced(e);
+                has_un |= 1 << o;
+            }
+        }
+    }
+    if has_un != 0 {
+        for o in 0..4 {
+            if (has_un >> o) & 1 != 0 {
+                so[o] += un[o].reduce();
+            }
+        }
     }
     so
 }
 
 /// `M̃_o(r_x, r_y) = Σ_{(o,x,y,c)} c·eqx(x)·eqy(y)`, per `o`, on the pool. Speed-up (exact): by word `y`,
-/// `eqy(y)·Σ c·eqx(x)`, the same element as the sum of the entries' products.
+/// `eqy(y)·Σ c·eqx(x)` accumulated unreduced per task and reduced once.
 fn mats_par(circ: &Circuit, eqx: &[F128], eqy: &[F128]) -> [F128; 4] {
     let local;
     let by = match BY_Y.get().filter(|b| b.circ == circ as *const Circuit as usize) {
@@ -222,27 +270,29 @@ fn mats_par(circ: &Circuit, eqx: &[F128], eqy: &[F128]) -> [F128; 4] {
     let tasks = 256;
     parallel::fold_reduce(
         tasks,
-        || [F128::ZERO; 4],
+        || [primitives::field::F128Unreduced::ZERO; 4],
         |acc, k| {
             for y in ny * k / tasks..ny * (k + 1) / tasks {
                 if by.starts[y] == by.starts[y + 1] {
                     continue;
                 }
                 let so = by_y_sums(by, y, eqx);
+                let ey = eqy[y];
                 for o in 0..4 {
                     if !so[o].is_zero() {
-                        acc[o] += eqy[y] * so[o];
+                        acc[o] ^= ey.mul_unreduced(so[o]);
                     }
                 }
             }
         },
         |mut a, b| {
             for (a, b) in a.iter_mut().zip(b) {
-                *a += b;
+                *a ^= b;
             }
             a
         },
     )
+    .map(primitives::field::F128Unreduced::reduce)
 }
 
 /// FORMAT6 §6.4a's grinds (PARAM `g(c) = ⌈log₂(8c/7)⌉`; Lean `gTau … gT`).
@@ -398,10 +448,14 @@ pub fn prove_typed_with<S: Search>(
     let eqy = eq_table(&r_y);
     let mats = mats_par(circ, &eqx, &eqy);
     drop(eqx);
-    // `fused-sumcheck`: each region's sum on the pool (the same element)
+    // `fused-sumcheck`: each region's sum on the pool, accumulated unreduced (the same element)
     let reg_val = |s: Src| {
         circ.regs_of(s).fold(F128::ZERO, |a, r| {
-            a + psum(r.len(), |lo, hi| [(r.base + lo..r.base + hi).fold(F128::ZERO, |a, y| a + eqy[y].mul_base(w.z[y]))])[0]
+            a + psum(r.len(), |lo, hi| {
+                [(r.base + lo..r.base + hi)
+                    .fold(primitives::field::F128Unreduced::ZERO, |a, y| a ^ eqy[y].mul_base_unreduced(w.z[y]))
+                    .reduce()]
+            })[0]
         })
     };
     let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
@@ -409,7 +463,7 @@ pub fn prove_typed_with<S: Search>(
 
     lap("wiring");
 
-    // rows 8–9: the relayout
+    // rows 8–9: the relayout (reads base-field stack words directly without an F128 copy)
     let mut k = vec![F128::ZERO; 1 << REC_VARS];
     for r in circ.regs_of(Src::Sflat) {
         for i in 0..r.len() {
@@ -417,8 +471,7 @@ pub fn prove_typed_with<S: Search>(
         }
     }
     drop(eqy);
-    let s: Vec<F128> = stack[REC_BASE..REC_BASE + (1 << REC_VARS)].iter().map(|&k| F128::from(k)).collect();
-    let (r, v_r) = product_sumcheck(&mut tx, k, s, regions[1], G_WIRE);
+    let (r, v_r) = product_sumcheck_base(&mut tx, k, &stack[REC_BASE..REC_BASE + (1 << REC_VARS)], regions[1], G_WIRE, None);
     tx.send(v_r);
 
     lap("relayout");
@@ -479,12 +532,25 @@ fn region_claim(circ: &Circuit, label: &str, s: Src, r_y: &[F128], value: F128) 
     })
 }
 
-/// `region-par`: `w[i] += hi·lo[i]` on the pool (a region claim's fill, was one thread's loop; the same products).
+/// `region-par`: `w[i] += hi·lo[i]` on the pool, vectorized with `F128x8` when `PACKED`.
 fn add_scaled_par(w: &mut [F128], hi: F128, lo: &[F128]) {
     assert_eq!(w.len(), lo.len());
+    let hiv = F128x8::splat(hi);
     parallel::chunks_mut(w, 1 << 13, |c, out| {
-        for (o, &e) in out.iter_mut().zip(&lo[c << 13..]) {
-            *o += hi * e;
+        let src = &lo[c << 13..][..out.len()];
+        if PACKED {
+            let (out8, out_tail) = out.as_chunks_mut::<8>();
+            let (src8, src_tail) = src.as_chunks::<8>();
+            for (o, s) in out8.iter_mut().zip(src8) {
+                *o = (F128x8::from_array(o) + hiv * F128x8::from_array(s)).to_array();
+            }
+            for (o, &e) in out_tail.iter_mut().zip(src_tail) {
+                *o += hi * e;
+            }
+        } else {
+            for (o, &e) in out.iter_mut().zip(src) {
+                *o += hi * e;
+            }
         }
     });
 }
@@ -605,8 +671,16 @@ fn zc_sums(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128]) -> [F128; 2] {
 /// [`zc_sums`] over the pairs `lo .. hi`, on the calling thread.
 #[inline(always)]
 fn zc_pairs(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128], lo: usize, hi: usize) -> [F128; 2] {
+    zc_pairs_checked(a, b, c, eqt, lo, hi, false).1
+}
+
+/// [`zc_pairs`], optionally fusing the `a[x]*b[x] + c[x] == 0` check via `F128x8` and the char-2 identity
+/// `a1*b1 + x1 = (a0*b0 + x0) + (da*b0 + a0*db + x0 + x1) + da*db`, avoiding a second pass over `a, b, c`.
+#[inline(always)]
+fn zc_pairs_checked(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128], lo: usize, hi: usize, check: bool) -> (bool, [F128; 2]) {
     let mut s = [F128::ZERO; 2];
-    // R6: eight pairs at a time in `F128x8`, the `eq` products summed unreduced (the same sums).
+    let mut bad = false;
+    // R6: eight pairs at a time in `F128x8`, combining `da*b0 + a0*db` into one reduction and summing `eq` unreduced.
     let mid = if PACKED { lo + (hi - lo) / 8 * 8 } else { lo };
     let mut acc = [zero8(), zero8()];
     for j in (lo..mid).step_by(8) {
@@ -614,9 +688,18 @@ fn zc_pairs(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128], lo: usize, hi: usi
         let (b0, b1) = pair8(b[2 * j..2 * j + 16].try_into().unwrap());
         let (x0, x1) = pair8(c[2 * j..2 * j + 16].try_into().unwrap());
         let (da, db) = (a0 + a1, b0 + b1);
+        let cross = (da.mul_unreduced(b0) ^ a0.mul_unreduced(db)).reduce_lanes() + x0 + x1;
+        let dadb = da * db;
+        if check {
+            let r0 = a0 * b0 + x0;
+            let r1 = r0 + cross + dadb;
+            if !r0.is_zero() || !r1.is_zero() {
+                bad = true;
+            }
+        }
         let e = load8(eqt, j);
-        acc[0] ^= e.mul_unreduced(da * b0 + a0 * db + x0 + x1);
-        acc[1] ^= e.mul_unreduced(da * db);
+        acc[0] ^= e.mul_unreduced(cross);
+        acc[1] ^= e.mul_unreduced(dadb);
     }
     for (s, acc) in s.iter_mut().zip(acc) {
         *s += acc.reduce();
@@ -624,11 +707,20 @@ fn zc_pairs(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128], lo: usize, hi: usi
     for j in mid..hi {
         let (a0, a1, b0, b1, x0, x1) = (a[2 * j], a[2 * j + 1], b[2 * j], b[2 * j + 1], c[2 * j], c[2 * j + 1]);
         let (da, db) = (a0 + a1, b0 + b1);
+        let cross = (da.mul_unreduced(b0) ^ a0.mul_unreduced(db)).reduce() + x0 + x1;
+        let dadb = da * db;
+        if check {
+            let r0 = a0 * b0 + x0;
+            let r1 = r0 + cross + dadb;
+            if !r0.is_zero() || !r1.is_zero() {
+                bad = true;
+            }
+        }
         let e = eqt[j];
-        s[0] += e * (da * b0 + a0 * db + x0 + x1);
-        s[1] += e * (da * db);
+        s[0] += e * cross;
+        s[1] += e * dadb;
     }
-    s
+    (bad, s)
 }
 
 /// `zero-fused`: [`fold`] of `a`, `b`, `c` by `r`, and [`zc_sums`] of the folded vectors at `eqt`, in one pass.
@@ -663,7 +755,8 @@ fn fold3_zc(a: &[F128], b: &[F128], c: &[F128], r: F128, eqt: &[F128]) -> (Vec<F
                 let (x0, x1) = F128x8::even_odd(f[2][0], f[2][1]);
                 let (da, db) = (a0 + a1, b0 + b1);
                 let e = load8(eqt, o / 2);
-                acc[0] ^= e.mul_unreduced(da * b0 + a0 * db + x0 + x1);
+                let cross = (da.mul_unreduced(b0) ^ a0.mul_unreduced(db)).reduce_lanes() + x0 + x1;
+                acc[0] ^= e.mul_unreduced(cross);
                 acc[1] ^= e.mul_unreduced(da * db);
             }
             [acc[0].reduce(), acc[1].reduce()]
@@ -914,18 +1007,21 @@ fn sums_base_pairs(u: &[F128], s: &[F64], lo: usize, hi: usize) -> [F128; 2] {
     let mut acc = [zero8(), zero8()];
     for j in (lo..mid).step_by(8) {
         let (u0, u1) = pair8(u[2 * j..2 * j + 16].try_into().unwrap());
-        let (s0, s1) = pair8_base(s[2 * j..2 * j + 16].try_into().unwrap());
-        acc[0] ^= u0.mul_unreduced(s0);
-        acc[1] ^= (u0 + u1).mul_unreduced(s0 + s1);
+        let (s0, s1) = pair8_f64(s[2 * j..2 * j + 16].try_into().unwrap());
+        acc[0] ^= u0.mul_base_unreduced(s0);
+        acc[1] ^= (u0 + u1).mul_base_unreduced(s0 + s1);
     }
     for (t, acc) in t.iter_mut().zip(acc) {
         *t += acc.reduce();
     }
+    let mut tail = [primitives::field::F128Unreduced::ZERO; 2];
     for j in mid..hi {
-        let (u0, u1, s0, s1) = (u[2 * j], u[2 * j + 1], F128::from(s[2 * j]), F128::from(s[2 * j + 1]));
-        t[0] += u0 * s0;
-        t[1] += (u0 + u1) * (s0 + s1);
+        let (u0, u1, s0, s1) = (u[2 * j], u[2 * j + 1], s[2 * j], s[2 * j + 1]);
+        tail[0] ^= u0.mul_base_unreduced(s0);
+        tail[1] ^= (u0 + u1).mul_base_unreduced(s0 + s1);
     }
+    t[0] += tail[0].reduce();
+    t[1] += tail[1].reduce();
     t
 }
 
@@ -939,20 +1035,25 @@ impl Words<'_> {
     /// Outputs `at .. at + 8` of the fold by `r`.
     #[inline(always)]
     fn fold8(&self, at: usize, rr: F128x8) -> F128x8 {
-        let (e, d) = match self {
-            Words::E(v) => pair8(v[2 * at..2 * at + 16].try_into().unwrap()),
-            Words::B(v) => pair8_base(v[2 * at..2 * at + 16].try_into().unwrap()),
-        };
-        e + rr * (e + d)
+        match self {
+            Words::E(v) => {
+                let (e, d) = pair8(v[2 * at..2 * at + 16].try_into().unwrap());
+                e + rr * (e + d)
+            }
+            Words::B(v) => {
+                let (e, d) = pair8_f64(v[2 * at..2 * at + 16].try_into().unwrap());
+                F128x8::from(e) + rr.mul_base_unreduced(e + d).reduce_lanes()
+            }
+        }
     }
 }
 
-/// The even and odd entries of sixteen base-field words, as `F128x8`.
+/// The even and odd entries of sixteen base-field words, as `F64x8`.
 #[inline(always)]
-fn pair8_base(s: &[F64; 16]) -> (F128x8, F128x8) {
-    let lo: [F128; 8] = std::array::from_fn(|k| F128::from(s[k]));
-    let hi: [F128; 8] = std::array::from_fn(|k| F128::from(s[8 + k]));
-    F128x8::even_odd(F128x8::from_array(&lo), F128x8::from_array(&hi))
+fn pair8_f64(s: &[F64; 16]) -> (primitives::field::F64x8, primitives::field::F64x8) {
+    use primitives::field::F64x8;
+    let (lo, hi) = s.split_at(8);
+    F64x8::even_odd(F64x8::from_array(lo.try_into().unwrap()), F64x8::from_array(hi.try_into().unwrap()))
 }
 
 /// `fused-sumcheck`: `u`, `s` folded by `r` (each [`fold`]'s output) and the next round's [`sums_ext`] over them, in
@@ -1281,11 +1382,19 @@ pub fn prove_typed_b<S: Search>(
     drop(eqx);
     let (ya, yb) = (F128::ONE + t_y, t_y);
     let reg_val = |s: Src| {
-        // `fused-sumcheck`: each region's sum on the pool (the same element)
+        // `fused-sumcheck`: factor `ya, yb` out and use unreduced `mul_base` (2 base products vs 3 full F128 products).
         circ.regs_of(s).fold(F128::ZERO, |acc, r| {
-            acc + psum(r.len(), |lo, hi| {
-                [(r.base + lo..r.base + hi).fold(F128::ZERO, |acc, y| acc + eqy[y] * (ya * F128::from(z_a[y]) + yb * F128::from(z_b[y])))]
-            })[0]
+            let [sa, sb] = psum(r.len(), |lo, hi| {
+                let mut ua = primitives::field::F128Unreduced::ZERO;
+                let mut ub = primitives::field::F128Unreduced::ZERO;
+                for y in r.base + lo..r.base + hi {
+                    let e = eqy[y];
+                    ua ^= e.mul_base_unreduced(z_a[y]);
+                    ub ^= e.mul_base_unreduced(z_b[y]);
+                }
+                [ua.reduce(), ub.reduce()]
+            });
+            acc + ya * sa + yb * sb
         })
     };
     let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
@@ -1301,10 +1410,31 @@ pub fn prove_typed_b<S: Search>(
     }
     drop(eqy);
     let (sa, sb) = (b::stream_base(0), b::stream_base(1));
-    let s: Vec<F128> = parallel::map_collect(1 << REC_VARS, |w| ya * F128::from(stack[sa + w]) + yb * F128::from(stack[sb + w]));
+    let s: Vec<F128> = {
+        let len = 1usize << REC_VARS;
+        // SAFETY: `chunks_mut` writes every element before any read.
+        let mut out: Vec<F128> = unsafe { primitives::uninit_vec(len) };
+        let (yav, ybv) = (F128x8::splat(ya), F128x8::splat(yb));
+        parallel::chunks_mut(&mut out, 1 << 12, |c, chunk| {
+            let off = c << 12;
+            if PACKED {
+                use primitives::field::F64x8;
+                for (i, dst) in chunk.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                    let a8 = F64x8::from_array(stack[sa + off + 8 * i..][..8].try_into().unwrap());
+                    let b8 = F64x8::from_array(stack[sb + off + 8 * i..][..8].try_into().unwrap());
+                    *dst = (yav.mul_base_unreduced(a8) ^ ybv.mul_base_unreduced(b8)).reduce_lanes().to_array();
+                }
+            } else {
+                for (i, dst) in chunk.iter_mut().enumerate() {
+                    *dst = (ya.mul_base_unreduced(stack[sa + off + i]) ^ yb.mul_base_unreduced(stack[sb + off + i])).reduce();
+                }
+            }
+        });
+        out
+    };
     let (r, v_r) = product_sumcheck(&mut tx, k, s, regions[1], G_WIRE);
-    let s_a = primitives::multilinear::mle_eval(&stack[sa..sa + (1 << REC_VARS)], &r);
-    let s_b = primitives::multilinear::mle_eval(&stack[sb..sb + (1 << REC_VARS)], &r);
+    let s_a = primitives::multilinear::mle_eval_par(&stack[sa..sa + (1 << REC_VARS)], &r);
+    let s_b = primitives::multilinear::mle_eval_par(&stack[sb..sb + (1 << REC_VARS)], &r);
     assert_eq!(ya * s_a + yb * s_b, v_r, "S'(r) splits into the two windows");
     tx.send(s_a);
     tx.send(s_b);

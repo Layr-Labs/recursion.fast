@@ -410,9 +410,8 @@ impl F128Unreduced {
     }
 
     /// Build from two 128-bit coefficients given as `[low, high]` words.
-    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx2"))]
     #[inline]
-    pub(crate) const fn from_coeffs(coeffs: [[u64; 2]; 2]) -> Self {
+    pub const fn from_coeffs(coeffs: [[u64; 2]; 2]) -> Self {
         Self { coeffs }
     }
 

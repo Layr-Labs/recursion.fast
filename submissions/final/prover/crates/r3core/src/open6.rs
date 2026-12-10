@@ -149,6 +149,64 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
         parallel::chunks_mut(dst, TILE * rw, |t, rows| {
             let c0 = t * TILE;
             let k = rows.len() / rw;
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            {
+                use core::arch::x86_64::*;
+                let mut j = 0usize;
+                if z == 0 && k % 8 == 0 {
+                    while j + 8 <= rw {
+                        for i0 in (0..k).step_by(8) {
+                            // SAFETY: AVX-512F enabled; `c0 + i0 + 8 <= 1<<m`, `(i0 + 7) * rw + j + 8 <= rows.len()`.
+                            unsafe {
+                                let r: [__m512i; 8] = std::array::from_fn(|l| {
+                                    let lane = sh.lanes - 1 - (j + l);
+                                    _mm512_loadu_si512(q.as_ptr().add(c0 + (lane << m) + i0).cast())
+                                });
+                                let (a0, a1) = (_mm512_unpacklo_epi64(r[0], r[1]), _mm512_unpackhi_epi64(r[0], r[1]));
+                                let (a2, a3) = (_mm512_unpacklo_epi64(r[2], r[3]), _mm512_unpackhi_epi64(r[2], r[3]));
+                                let (a4, a5) = (_mm512_unpacklo_epi64(r[4], r[5]), _mm512_unpackhi_epi64(r[4], r[5]));
+                                let (a6, a7) = (_mm512_unpacklo_epi64(r[6], r[7]), _mm512_unpackhi_epi64(r[6], r[7]));
+                                let b0 = _mm512_shuffle_i64x2::<0x88>(a0, a2);
+                                let b1 = _mm512_shuffle_i64x2::<0x88>(a1, a3);
+                                let b2 = _mm512_shuffle_i64x2::<0xDD>(a0, a2);
+                                let b3 = _mm512_shuffle_i64x2::<0xDD>(a1, a3);
+                                let b4 = _mm512_shuffle_i64x2::<0x88>(a4, a6);
+                                let b5 = _mm512_shuffle_i64x2::<0x88>(a5, a7);
+                                let b6 = _mm512_shuffle_i64x2::<0xDD>(a4, a6);
+                                let b7 = _mm512_shuffle_i64x2::<0xDD>(a5, a7);
+                                let cols = [
+                                    _mm512_shuffle_i64x2::<0x88>(b0, b4),
+                                    _mm512_shuffle_i64x2::<0x88>(b1, b5),
+                                    _mm512_shuffle_i64x2::<0x88>(b2, b6),
+                                    _mm512_shuffle_i64x2::<0x88>(b3, b7),
+                                    _mm512_shuffle_i64x2::<0xDD>(b0, b4),
+                                    _mm512_shuffle_i64x2::<0xDD>(b1, b5),
+                                    _mm512_shuffle_i64x2::<0xDD>(b2, b6),
+                                    _mm512_shuffle_i64x2::<0xDD>(b3, b7),
+                                ];
+                                for (di, col) in cols.into_iter().enumerate() {
+                                    _mm512_storeu_si512(rows.as_mut_ptr().add((i0 + di) * rw + j).cast(), col);
+                                }
+                            }
+                        }
+                        j += 8;
+                    }
+                }
+                while j < rw {
+                    if j < z {
+                        for i in 0..k {
+                            rows[i * rw + j] = F64(0);
+                        }
+                    } else {
+                        let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
+                        for (i, &v) in src.iter().enumerate() {
+                            rows[i * rw + j] = v;
+                        }
+                    }
+                    j += 1;
+                }
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
             for j in 0..rw {
                 if j < z {
                     for i in 0..k {
@@ -711,8 +769,29 @@ fn dense_lane_terms(base: usize, w: &[F128], cands: &[usize], out: &mut Vec<pcs:
     let (bl, nb) = (1usize << low, 1usize << (ROW_LOG - low));
     let blocks = parallel::map_collect(cands.len(), |k| {
         let b = cands[k];
+        let b_start = b << low;
+        if b_start >= base && b_start + bl <= base + w.len() {
+            let slice = &w[b_start - base..][..bl];
+            let v0 = slice.iter().copied().find(|v| !v.is_zero())?;
+            let inv = v0.inv();
+            let mut n = vec![F128::ZERO; bl];
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+            {
+                use primitives::field::F128x8;
+                let inv8 = F128x8::splat(inv);
+                for (dst, src) in n.as_chunks_mut::<8>().0.iter_mut().zip(slice.as_chunks::<8>().0) {
+                    *dst = (F128x8::from_array(src) * inv8).to_array();
+                }
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+            for (dst, &src) in n.iter_mut().zip(slice) {
+                *dst = src * inv;
+            }
+            let hash = block_hash(&n);
+            return Some((b, v0, n, hash));
+        }
         let at = |x: usize| {
-            let i = (b << low) + x;
+            let i = b_start + x;
             if i >= base && i < base + w.len() { w[i - base] } else { F128::ZERO }
         };
         let v0 = (0..bl).map(at).find(|v| !v.is_zero())?;
@@ -802,7 +881,34 @@ fn dot_e(a: &[F128], b: &[F128]) -> F128 {
         || F128::ZERO,
         |c| {
             let (lo, hi) = (c << 14, ((c + 1) << 14).min(a.len()));
-            a[lo..hi].iter().zip(&b[lo..hi]).fold(F128::ZERO, |s, (&x, &y)| s + x * y)
+            let (sa, sb) = (&a[lo..hi], &b[lo..hi]);
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+            {
+                use primitives::field::{F128Unreduced, F128x8, Prod8};
+                let (a8, at) = sa.as_chunks::<8>();
+                let (b8, bt) = sb.as_chunks::<8>();
+                let mut acc = Prod8::ZERO;
+                for (x, y) in a8.iter().zip(b8) {
+                    acc ^= F128x8::from_array(x).mul_unreduced(F128x8::from_array(y));
+                }
+                let mut res = acc.reduce();
+                if !at.is_empty() {
+                    res += at
+                        .iter()
+                        .zip(bt)
+                        .fold(F128Unreduced::ZERO, |s, (&x, &y)| s ^ x.mul_unreduced(y))
+                        .reduce();
+                }
+                res
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+            {
+                use primitives::field::F128Unreduced;
+                sa.iter()
+                    .zip(sb)
+                    .fold(F128Unreduced::ZERO, |s, (&x, &y)| s ^ x.mul_unreduced(y))
+                    .reduce()
+            }
         },
         |x, y| x + y,
     )
@@ -1005,14 +1111,59 @@ fn open_impl(
             let nb = novel_basis(&Subspace::new(mu).at(K(pos[0] as u64)), 1 << mu);
             assert!(one.iter().zip(&nb).all(|(&a, &b)| a == F128::new(b.0, 0)), "level {i}: induce = the novel basis");
         }
-        // The running claim (never sent; tracked for `check` and kept right without it).
-        claim += lambda * y + l2 * dot_e(&f, &basis);
-        parallel::chunks_mut(&mut w, 1 << 12, |c, out| {
-            for (j, x) in out.iter_mut().enumerate() {
-                let k = (c << 12) + j;
-                *x += lambda * eqz[k] + l2 * basis[k];
-            }
-        });
+        // Fuse `dot_e(&f, &basis)` with `w += lambda * eqz + l2 * basis` in one parallel pass (vectorized on v4).
+        let wp = parallel::SendPtr(w.as_mut_ptr());
+        let wlen = w.len();
+        const GLUE_CH: usize = 1 << 12;
+        let dot_basis = parallel::map_reduce(
+            wlen.div_ceil(GLUE_CH),
+            || F128::ZERO,
+            |c| {
+                let lo = c * GLUE_CH;
+                let hi = (lo + GLUE_CH).min(wlen);
+                // SAFETY: chunks `[lo..hi)` of `w` are disjoint across tasks `c`.
+                let out = unsafe { wp.slice(lo, hi - lo) };
+                let (sf, se, sb) = (&f[lo..hi], &eqz[lo..hi], &basis[lo..hi]);
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+                {
+                    use primitives::field::{F128Unreduced, F128x8, Prod8};
+                    let (lv, l2v) = (F128x8::splat(lambda), F128x8::splat(l2));
+                    let (o8, ot) = out.as_chunks_mut::<8>();
+                    let (f8, ft) = sf.as_chunks::<8>();
+                    let (e8, et) = se.as_chunks::<8>();
+                    let (b8, bt) = sb.as_chunks::<8>();
+                    let mut acc = Prod8::ZERO;
+                    for (((ow, fv), ev), bv) in o8.iter_mut().zip(f8).zip(e8).zip(b8) {
+                        let bvec = F128x8::from_array(bv);
+                        acc ^= F128x8::from_array(fv).mul_unreduced(bvec);
+                        let delta = (lv.mul_unreduced(F128x8::from_array(ev)) ^ l2v.mul_unreduced(bvec)).reduce_lanes();
+                        *ow = (F128x8::from_array(ow) + delta).to_array();
+                    }
+                    let mut res = acc.reduce();
+                    if !ot.is_empty() {
+                        let mut tail = F128Unreduced::ZERO;
+                        for (((ow, &fv), &ev), &bv) in ot.iter_mut().zip(ft).zip(et).zip(bt) {
+                            tail ^= fv.mul_unreduced(bv);
+                            *ow += (lambda.mul_unreduced(ev) ^ l2.mul_unreduced(bv)).reduce();
+                        }
+                        res += tail.reduce();
+                    }
+                    res
+                }
+                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+                {
+                    use primitives::field::F128Unreduced;
+                    let mut acc = F128Unreduced::ZERO;
+                    for (((ow, &fv), &ev), &bv) in out.iter_mut().zip(sf).zip(se).zip(sb) {
+                        acc ^= fv.mul_unreduced(bv);
+                        *ow += (lambda.mul_unreduced(ev) ^ l2.mul_unreduced(bv)).reduce();
+                    }
+                    acc.reduce()
+                }
+            },
+            |x, y| x + y,
+        );
+        claim += lambda * y + l2 * dot_basis;
         if check {
             assert_eq!(claim, dot_e(&f, &w), "level {i}: the glue keeps the claim");
         }

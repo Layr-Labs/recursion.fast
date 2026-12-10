@@ -250,29 +250,105 @@ impl<'o> Transcript<'o> {
         prefix.extend_from_slice(&self.buf);
         let n_draws = l.position_draws();
         let path = l.path();
-        let mut from = 0u64;
         let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
-        for _ in 0..max_tries {
-            let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
-            self.candidates += asked;
-            from = nonce + 1;
-            let mut cur_st = a0;
-            let mut draws = Vec::with_capacity(n_draws);
-            let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
-            draws.push(codec::chi(&a0));
-            for _ in 1..n_draws {
-                cur_st = oracle::ask(self.o, &cur_st);
-                extra.push(cur_st);
-                draws.push(codec::chi(&cur_st));
+        if max_tries > 1 && l.grind_query >= 8 {
+            if let Some(tmpl) = self.o.pow_template(&prefix) {
+                use std::sync::Mutex;
+                use std::sync::atomic::{AtomicU64, Ordering};
+                let t = std::time::Instant::now();
+                let mask = !0u64 << (64 - l.grind_query);
+                let chunk: u64 = (1u64 << l.grind_query.saturating_sub(5)).clamp(128, 16384);
+                let next = AtomicU64::new(0);
+                let stop = AtomicU64::new(u64::MAX);
+                let asked = AtomicU64::new(0);
+                let hits: Mutex<Vec<(u64, Digest, Vec<Digest>, Vec<usize>, usize)>> = Mutex::new(Vec::new());
+                let o = self.o;
+                parallel::for_each(parallel::num_threads(), |_| loop {
+                    let c = next.fetch_add(1, Ordering::SeqCst);
+                    let lo = c.saturating_mul(chunk);
+                    if lo >= stop.load(Ordering::SeqCst) || lo == u64::MAX {
+                        return;
+                    }
+                    let hi = lo.saturating_add(chunk);
+                    let mut cur = lo;
+                    while cur < hi {
+                        if cur >= stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let Some((nonce, a0)) = tmpl.first_nonce_bounded(cur..hi, mask, Some(&stop)) else {
+                            asked.fetch_add(hi - cur, Ordering::Relaxed);
+                            break;
+                        };
+                        asked.fetch_add(nonce - cur + 1, Ordering::Relaxed);
+                        let mut cur_st = a0;
+                        let mut draws = Vec::with_capacity(n_draws);
+                        let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
+                        draws.push(codec::chi(&a0));
+                        for _ in 1..n_draws {
+                            cur_st = oracle::ask(o, &cur_st);
+                            extra.push(cur_st);
+                            draws.push(codec::chi(&cur_st));
+                        }
+                        let pos = merkle::positions(&draws, l.ht, l.queries);
+                        let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
+                        {
+                            let mut h = hits.lock().unwrap();
+                            h.push((nonce, a0, extra, pos, sz));
+                            if sz <= target_bytes {
+                                stop.fetch_min(nonce, Ordering::SeqCst);
+                            }
+                            if h.len() >= max_tries {
+                                h.sort_unstable_by_key(|x| x.0);
+                                let cap = h[max_tries - 1].0;
+                                stop.fetch_min(cap, Ordering::SeqCst);
+                            }
+                        }
+                        if nonce == u64::MAX {
+                            break;
+                        }
+                        cur = nonce + 1;
+                    }
+                });
+                let total_asked = asked.into_inner();
+                let q = prefix.len() + 8;
+                oracle::note_counts(total_asked, (q as u64) * total_asked, oracle::perms(q) * total_asked, t);
+                self.candidates += total_asked;
+                let mut hits = hits.into_inner().unwrap();
+                hits.sort_unstable_by_key(|x| x.0);
+                for (nonce, a0, extra, pos, sz) in hits.into_iter().take(max_tries) {
+                    if best.as_ref().is_none_or(|b| sz < b.4) {
+                        best = Some((nonce, a0, extra, pos, sz));
+                    }
+                    if sz <= target_bytes {
+                        break;
+                    }
+                }
             }
-            let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
-            let take = best.as_ref().is_none_or(|b| sz < b.4);
-            if take {
-                best = Some((nonce, a0, extra, pos, sz));
-            }
-            if sz <= target_bytes {
-                break;
+        }
+        if best.is_none() {
+            let mut from = 0u64;
+            for _ in 0..max_tries {
+                let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
+                self.candidates += asked;
+                from = nonce + 1;
+                let mut cur_st = a0;
+                let mut draws = Vec::with_capacity(n_draws);
+                let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
+                draws.push(codec::chi(&a0));
+                for _ in 1..n_draws {
+                    cur_st = oracle::ask(self.o, &cur_st);
+                    extra.push(cur_st);
+                    draws.push(codec::chi(&cur_st));
+                }
+                let pos = merkle::positions(&draws, l.ht, l.queries);
+                let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
+                let take = best.as_ref().is_none_or(|b| sz < b.4);
+                if take {
+                    best = Some((nonce, a0, extra, pos, sz));
+                }
+                if sz <= target_bytes {
+                    break;
+                }
             }
         }
         let (nonce, a0, extra, pos, sz) = best.unwrap();

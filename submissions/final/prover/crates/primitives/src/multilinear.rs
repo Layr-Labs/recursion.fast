@@ -6,7 +6,9 @@
 //! `K`-valued (`F64`) while randomness is `E`-valued (`F128`), so the first
 //! fold of a committed table also lifts it into `E`.
 
-use crate::field::{F64, F128, Weights8, dot_base, mul4};
+use crate::field::{F64, F128, F128x8, Weights8, dot_base, mul4};
+
+const PACKED_EQ: bool = cfg!(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"));
 
 /// Multilinear interpolation in one variable over `E`: `lo + t·(lo+hi)`, the
 /// char-2 form of `(1−t)·lo + t·hi`.
@@ -64,10 +66,19 @@ pub fn fill_eq_table(r: &[F128], seed: F128, out: &mut [F128]) {
     let high = unsafe { crate::filled_vec(1usize << r_high.len(), |high| fill_eq_table(r_high, seed, high)) };
     let rows = parallel::recommended_chunk_size(high.len());
     parallel::chunks_mut(out, rows * low.len(), |c, chunk| {
-        for (row, &w) in chunk.chunks_exact_mut(low.len()).zip(&high[c * rows..]) {
-            for (dst, src) in row.as_chunks_mut::<4>().0.iter_mut().zip(low.as_chunks::<4>().0) {
-                let p = mul4([w; 4], *src);
-                *dst = p;
+        if PACKED_EQ {
+            for (row, &w) in chunk.chunks_exact_mut(low.len()).zip(&high[c * rows..]) {
+                let wv = F128x8::splat(w);
+                for (dst, src) in row.as_chunks_mut::<8>().0.iter_mut().zip(low.as_chunks::<8>().0) {
+                    *dst = (wv * F128x8::from_array(src)).to_array();
+                }
+            }
+        } else {
+            for (row, &w) in chunk.chunks_exact_mut(low.len()).zip(&high[c * rows..]) {
+                for (dst, src) in row.as_chunks_mut::<4>().0.iter_mut().zip(low.as_chunks::<4>().0) {
+                    let p = mul4([w; 4], *src);
+                    *dst = p;
+                }
             }
         }
     });
@@ -87,6 +98,16 @@ fn fill_eq_doubling(r: &[F128], seed: F128, out: &mut [F128]) {
     for (i, &rk) in r.iter().enumerate() {
         let half = 1usize << i;
         let (lo, hi) = out[..2 * half].split_at_mut(half);
+        if PACKED_EQ && half >= 8 {
+            let rv = F128x8::splat(rk);
+            for (l, h) in lo.as_chunks_mut::<8>().0.iter_mut().zip(hi.as_chunks_mut::<8>().0) {
+                let lv = F128x8::from_array(l);
+                let p = rv * lv;
+                *h = p.to_array();
+                *l = (lv + p).to_array();
+            }
+            continue;
+        }
         let (lo4, lo_tail) = lo.as_chunks_mut::<4>();
         let (hi4, hi_tail) = hi.as_chunks_mut::<4>();
         for (l, h) in lo4.iter_mut().zip(hi4) {
