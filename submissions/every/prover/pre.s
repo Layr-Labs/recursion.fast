@@ -80,7 +80,7 @@
 #     work_dl = dl;
 # }
 #
-# #define PROOF_BYTES 656775
+# #define PROOF_BYTES 657223
 # static int pre_fd = -1;
 # static dev_t pre_dev;
 # static ino_t pre_ino;
@@ -535,7 +535,7 @@ prefault_output:
 	testl	%eax, %eax
 	js	.L62
 	xorl	%edx, %edx
-	movl	$656775, %ecx
+	movl	$657223, %ecx
 	movl	$1, %esi
 	movl	%eax, %edi
 	call	fallocate
