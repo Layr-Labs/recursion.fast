@@ -13873,12 +13873,12 @@ _RNCNvNtCs89rBR3JFsBm_11lvm6_prover6stream3runs5_0B5__lvm_v4p:
 	movq	144(%rsp), %r12
 	cmpq	$331736, %r12
 	je	.LBB60_14
-	cmpq	$171600, %r12
+	cmpq	$170576, %r12
 	jne	.LBB60_16
 	cmpb	$83, (%r13)
 	jne	.LBB60_15
 	leaq	240(%rsp), %rdi
-	movl	$171600, %edx
+	movl	$170576, %edx
 	movq	%r13, %rsi
 	callq	_RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4p
 	cmpq	$-1, 240(%rsp)
@@ -27180,7 +27180,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4p:
 	.cfi_offset %r14, -32
 	.cfi_offset %r15, -24
 	.cfi_offset %rbp, -16
-	cmpq	$171600, %rdx
+	cmpq	$170576, %rdx
 	jne	.LBB111_2
 	cmpb	$83, (%rsi)
 	jne	.LBB111_2
@@ -27253,7 +27253,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport12unpack_front_lvm_v4p:
 	leaq	(%r14,%r13), %r15
 	cmpq	%r14, %r15
 	jb	.LBB111_22
-	cmpq	$171600, %r15
+	cmpq	$170576, %r15
 	ja	.LBB111_22
 	movq	8(%rsp), %rax
 	subq	%rbx, %rax
@@ -27858,11 +27858,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4p:
 	movq	%rdx, %r14
 	movq	%rsi, %r13
 	movq	%rdi, %rbx
-	movl	$171600, %edi
+	movl	$170576, %edi
 	callq	*malloc@GOTPCREL(%rip)
 	testq	%rax, %rax
 	je	.LBB114_244
-	movq	$171600, 40(%rsp)
+	movq	$170576, 40(%rsp)
 	movq	%rax, 48(%rsp)
 	movq	$0, 56(%rsp)
 	cmpq	$208984, %r14
@@ -28200,7 +28200,7 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4p:
 	jmp	.LBB114_56
 .LBB114_244:
 	movl	$1, %edi
-	movl	$171600, %esi
+	movl	$170576, %esi
 	callq	_RNvNtCs1C1lLj4PWSY_5alloc7raw_vec12handle_error_lvm_v4p
 .LBB114_58:
 	leaq	.Lanon.fad58de7366495db4650cfefac2fcd61.323(%rip), %rax
@@ -29253,11 +29253,11 @@ _RNvNtCs89rBR3JFsBm_11lvm6_prover19smallcaps_transport4pack_lvm_v4p:
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4p
 .LBB114_131:
 	movq	56(%rsp), %r14
-	cmpq	$171600, %r14
+	cmpq	$170576, %r14
 	ja	.LBB114_219
-	movl	$171600, %ebx
+	movl	$170576, %ebx
 	je	.LBB114_138
-	movl	$171600, %edx
+	movl	$170576, %edx
 	subq	%r14, %rdx
 	movq	40(%rsp), %rax
 	subq	%r14, %rax

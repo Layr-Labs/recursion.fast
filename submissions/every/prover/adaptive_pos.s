@@ -357,7 +357,7 @@ rf_adaptive_ground_impl:
 	cmpl	$16, %ebx
 	jne	.L88
 	movl	g_l1_cost(%rip), %edx
-	movl	$107984, %eax
+	movl	$106960, %eax
 	addl	g_l0_cost(%rip), %edx
 	movl	$2, 80(%rsp)
 	subl	%edx, %eax
