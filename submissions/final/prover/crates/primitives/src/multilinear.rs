@@ -6,7 +6,7 @@
 //! `K`-valued (`F64`) while randomness is `E`-valued (`F128`), so the first
 //! fold of a committed table also lifts it into `E`.
 
-use crate::field::{F64, F128, Weights8, dot_base, mul4};
+use crate::field::{F64, F128, Weights8, dot_base, dot_base4, mul4};
 
 /// Multilinear interpolation in one variable over `E`: `lo + t·(lo+hi)`, the
 /// char-2 form of `(1−t)·lo + t·hi`.
@@ -180,8 +180,30 @@ pub fn mle_eval_par(table: &[F64], point: &[F128]) -> F128 {
     assert!(low_vars >= 3 && table.len().is_multiple_of(1 << low_vars));
     let low = packed_eq(&point[..low_vars]);
     let high = eq_table(&point[low_vars..]);
-    let eval = |row: usize| high[row] * dot_base(&low, &table[row << low_vars..(row + 1) << low_vars]).reduce();
-    parallel::map_reduce(table.len() >> low_vars, || F128::ZERO, eval, |a, b| a + b)
+    let n_rows = table.len() >> low_vars;
+    let row_len = 1usize << low_vars;
+    if n_rows.is_multiple_of(4) {
+        let eval4 = |g: usize| {
+            let r0 = g << 2;
+            let ds = dot_base4(
+                &low,
+                [
+                    &table[r0 * row_len..(r0 + 1) * row_len],
+                    &table[(r0 + 1) * row_len..(r0 + 2) * row_len],
+                    &table[(r0 + 2) * row_len..(r0 + 3) * row_len],
+                    &table[(r0 + 3) * row_len..(r0 + 4) * row_len],
+                ],
+            );
+            high[r0] * ds[0].reduce()
+                + high[r0 + 1] * ds[1].reduce()
+                + high[r0 + 2] * ds[2].reduce()
+                + high[r0 + 3] * ds[3].reduce()
+        };
+        parallel::map_reduce(n_rows >> 2, || F128::ZERO, eval4, |a, b| a + b)
+    } else {
+        let eval = |row: usize| high[row] * dot_base(&low, &table[row << low_vars..(row + 1) << low_vars]).reduce();
+        parallel::map_reduce(n_rows, || F128::ZERO, eval, |a, b| a + b)
+    }
 }
 
 /// The variables of the L1-resident low `eq` table of an MLE evaluation.

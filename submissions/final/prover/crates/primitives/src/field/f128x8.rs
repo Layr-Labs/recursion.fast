@@ -720,6 +720,12 @@ mod avx512 {
             unsafe { load_planes(e) }
         }
 
+        /// Construct directly from pre-packed even (`lo`) and odd (`hi`) 4-lane `F128` vectors.
+        #[inline(always)]
+        pub const fn from_planes(lo: __m512i, hi: __m512i) -> Self {
+            Self { lo, hi }
+        }
+
         #[inline(always)]
         pub fn to_array(self) -> [F128; 8] {
             let mut out = [F128::ZERO; 8];

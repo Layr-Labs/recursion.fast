@@ -213,81 +213,129 @@ struct Cached {
     levels: Option<Levels>,
 }
 
-/// `row-stream` (made at [`prewarm`], untimed): the entries [`solve_z`]'s fast path sums, row after row in the plan's
-/// order (a [`RowFast`]'s `lo..hi` indexes `w`), each one word: bits 0–20 `y`, 21–22 the matrix (`0` A, `1` B, `2`
-/// the rest), 23–63 the index of its coefficient in `coefs` (`[c0, 0, c1, 0]`). A row's entries on its own `OUT`
-/// words are left out (the fast path skipped them), so the loop has no test but the matrix, and that one is a mask.
+/// `row-stream` (made at [`prewarm`], untimed): the entries [`solve_z`]'s fast path sums, grouped by row and
+/// matrix `o ∈ {0, 1, 2}` and split into `c == 1` (`one`, 4 B/entry, plain XOR), `c == Y` (`y`, 4 B/entry, plain XOR),
+/// and general `c` (`gen`, 8 B/entry, `y | (ci << 21)`). Eliminates per-entry matrix masks and skips `vpclmulqdq` +
+/// reduction for all `c ∈ {1, Y}` entries (~65%+ of all entries).
 #[derive(Default)]
 struct RowStream {
-    w: Vec<u64>,
+    one: Vec<u32>,
+    y: Vec<u32>,
+    other: Vec<u64>,
+    /// Start offsets `[one, y, other]` for each `(fast_row, o)` pair, plus one sentinel at the end.
+    slices: Vec<[u32; 3]>,
     coefs: Vec<[u64; 4]>,
 }
 
 impl RowStream {
-    /// The row sums `(A·z, B·z, rest·z)` of the entries `w`.
+    /// The row sums `(A·z, B·z, rest·z)` of fast row `row_idx`.
     #[inline]
     ///
     /// # Safety
-    /// `z` points to `2^Y_VARS` words, none of `w`'s written while this runs.
-    unsafe fn sums(&self, w: &[u64], z: *const F64) -> [F128; 3] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl"))]
-        // SAFETY: the target features are enabled at compile time; every index was checked at `prewarm` (`y < 2^21
-        // = z.len()`, the coefficient index in `coefs`).
-        unsafe {
-            use core::arch::x86_64::*;
-            let (mut a, mut b, mut c) = (_mm256_setzero_si256(), _mm256_setzero_si256(), _mm256_setzero_si256());
-            for &e in w {
-                let y = (e & ((1 << 21) - 1)) as usize;
-                let o = (e >> 21 & 3) as u32;
-                let ci = (e >> 23) as usize;
-                let zv = _mm256_set1_epi64x((*z.add(y)).0 as i64);
-                let cv = _mm256_loadu_si256(self.coefs.get_unchecked(ci).as_ptr().cast());
-                let p = _mm256_clmulepi64_epi128::<0x00>(cv, zv);
-                a = _mm256_mask_xor_epi64(a, _cvtu32_mask8(u32::from(o == 0) * 15), a, p);
-                b = _mm256_mask_xor_epi64(b, _cvtu32_mask8(u32::from(o == 1) * 15), b, p);
-                c = _mm256_mask_xor_epi64(c, _cvtu32_mask8(u32::from(o == 2) * 15), c, p);
+    /// `z` points to `2^Y_VARS` words, none of this row's entries written while this runs.
+    unsafe fn sums(&self, row_idx: usize, z: *const F64) -> [F128; 3] {
+        let base = 3 * row_idx;
+        let mut out = [F128::ZERO; 3];
+        for o in 0..3 {
+            let [o0, y0, g0] = self.slices[base + o];
+            let [o1, y1, g1] = self.slices[base + o + 1];
+            let mut s0 = 0u64;
+            for &idx in &self.one[o0 as usize..o1 as usize] {
+                // SAFETY: every `idx < 2^Y_VARS` was checked at `prewarm`.
+                s0 ^= unsafe { (*z.add(idx as usize)).0 };
             }
-            let red = |v: __m256i| {
-                let mut q = [0u64; 4];
-                _mm256_storeu_si256(q.as_mut_ptr().cast(), v);
-                use primitives::field::gf2_64::reduce;
-                F128::new(reduce(u128::from(q[0]) | u128::from(q[1]) << 64), reduce(u128::from(q[2]) | u128::from(q[3]) << 64))
-            };
-            [red(a), red(b), red(c)]
-        }
-        #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl")))]
-        {
-            let mut un = [primitives::field::F128Unreduced::ZERO; 3];
-            for &e in w {
-                let c = self.coefs[(e >> 23) as usize];
-                // SAFETY: forwarded to the caller
-                un[(e >> 21 & 3) as usize] ^= F128::new(c[0], c[2]).mul_base_unreduced(unsafe { *z.add((e & ((1 << 21) - 1)) as usize) });
+            let mut s1 = 0u64;
+            for &idx in &self.y[y0 as usize..y1 as usize] {
+                // SAFETY: every `idx < 2^Y_VARS` was checked at `prewarm`.
+                s1 ^= unsafe { (*z.add(idx as usize)).0 };
             }
-            un.map(primitives::field::F128Unreduced::reduce)
+            let other_slice = &self.other[g0 as usize..g1 as usize];
+            if other_slice.is_empty() {
+                out[o] = F128::new(s0, s1);
+                continue;
+            }
+            #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl"))]
+            {
+                // SAFETY: target features enabled at compile time; indices validated at `prewarm`.
+                unsafe {
+                    use core::arch::x86_64::*;
+                    let mut acc = _mm256_setzero_si256();
+                    for &e in other_slice {
+                        let y = (e & ((1 << 21) - 1)) as usize;
+                        let ci = (e >> 21) as usize;
+                        let zv = _mm256_set1_epi64x((*z.add(y)).0 as i64);
+                        let cv = _mm256_loadu_si256(self.coefs.get_unchecked(ci).as_ptr().cast());
+                        acc = _mm256_xor_si256(acc, _mm256_clmulepi64_epi128::<0x00>(cv, zv));
+                    }
+                    let mut q = [0u64; 4];
+                    _mm256_storeu_si256(q.as_mut_ptr().cast(), acc);
+                    use primitives::field::gf2_64::reduce;
+                    let r0 = reduce(u128::from(q[0]) | u128::from(q[1]) << 64);
+                    let r1 = reduce(u128::from(q[2]) | u128::from(q[3]) << 64);
+                    out[o] = F128::new(s0 ^ r0, s1 ^ r1);
+                }
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl")))]
+            {
+                let mut un = primitives::field::F128Unreduced::ZERO;
+                for &e in other_slice {
+                    let y = (e & ((1 << 21) - 1)) as usize;
+                    let c = self.coefs[(e >> 21) as usize];
+                    // SAFETY: forwarded to caller.
+                    un ^= F128::new(c[0], c[2]).mul_base_unreduced(unsafe { *z.add(y) });
+                }
+                let r = un.reduce();
+                out[o] = F128::new(s0 ^ r.c0, s1 ^ r.c1);
+            }
         }
+        out
     }
 }
 
-/// [`RowStream`] of the fast rows of `plan`, their `lo..hi` re-pointed into it.
+/// [`RowStream`] of the fast rows of `plan`, setting each fast row's `f.lo` to its `row_idx`.
 fn row_stream(circ: &Circuit, plan: &[Step], fast: &mut [RowFast]) -> RowStream {
     let mut rs = RowStream::default();
     let mut index: std::collections::HashMap<F128, u64> = std::collections::HashMap::new();
+    let mut row_idx = 0u32;
+    let mut buckets_one = [Vec::new(), Vec::new(), Vec::new()];
+    let mut buckets_y = [Vec::new(), Vec::new(), Vec::new()];
+    let mut buckets_other = [Vec::new(), Vec::new(), Vec::new()];
     for (step, f) in plan.iter().zip(fast.iter_mut()) {
         let (Step::Row(_, ys), false) = (step, matches!(f.solve, Solve::Slow)) else { continue };
-        let lo = rs.w.len();
+        for o in 0..3 {
+            buckets_one[o].clear();
+            buckets_y[o].clear();
+            buckets_other[o].clear();
+        }
         for e in &circ.ents[f.lo as usize..f.hi as usize] {
             if e.o >= 2 && ys.contains(&e.y) {
                 continue;
             }
-            let ci = *index.entry(e.c).or_insert_with(|| {
-                rs.coefs.push([e.c.c0, 0, e.c.c1, 0]);
-                rs.coefs.len() as u64 - 1
-            });
-            assert!(u64::from(e.y) < 1 << 21 && (e.y as usize) < 1 << Y_VARS && ci < 1 << 40);
-            rs.w.push(u64::from(e.y) | u64::from(e.o.min(2)) << 21 | ci << 23);
+            assert!(u64::from(e.y) < 1 << 21 && (e.y as usize) < 1 << Y_VARS);
+            let o = e.o.min(2) as usize;
+            if e.c == F128::ONE {
+                buckets_one[o].push(e.y);
+            } else if e.c == F128::Y {
+                buckets_y[o].push(e.y);
+            } else {
+                let ci = *index.entry(e.c).or_insert_with(|| {
+                    rs.coefs.push([e.c.c0, 0, e.c.c1, 0]);
+                    rs.coefs.len() as u64 - 1
+                });
+                assert!(ci < 1 << 42);
+                buckets_other[o].push(u64::from(e.y) | ci << 21);
+            }
         }
-        (f.lo, f.hi) = (lo as u32, rs.w.len() as u32);
+        for o in 0..3 {
+            rs.slices.push([rs.one.len() as u32, rs.y.len() as u32, rs.other.len() as u32]);
+            rs.one.extend_from_slice(&buckets_one[o]);
+            rs.y.extend_from_slice(&buckets_y[o]);
+            rs.other.extend_from_slice(&buckets_other[o]);
+        }
+        (f.lo, f.hi) = (row_idx, row_idx + 1);
+        row_idx += 1;
     }
+    rs.slices.push([rs.one.len() as u32, rs.y.len() as u32, rs.other.len() as u32]);
     rs
 }
 
@@ -349,7 +397,10 @@ pub(crate) fn release_plan(give: &dyn Fn(*mut u8, usize)) {
     if let Some(Some(c)) = PLAN.get() {
         give(c.plan.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.plan.as_slice()));
         give(c.fast.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.fast.as_slice()));
-        give(c.rs.w.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.w.as_slice()));
+        give(c.rs.one.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.one.as_slice()));
+        give(c.rs.y.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.y.as_slice()));
+        give(c.rs.other.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.other.as_slice()));
+        give(c.rs.slices.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.slices.as_slice()));
     }
 }
 
@@ -723,9 +774,9 @@ fn run_step(
 #[inline]
 unsafe fn fast_row(z: *const F64, ys: &[u32], f: &RowFast, rs: &RowStream) -> Result<[Option<(u32, F64)>; 2], u32> {
     let (y0, y1) = (ys[0], ys.get(1).copied().unwrap_or(ys[0]));
-    // `row-stream`: the same three sums (field addition: any order), branch-free, products reduced once
+    // `row-stream`: the same three sums (field addition: any order), grouped by matrix and c ∈ {1, Y, gen}
     // SAFETY: forwarded to the caller
-    let [a, b, c] = unsafe { rs.sums(&rs.w[f.lo as usize..f.hi as usize], z) };
+    let [a, b, c] = unsafe { rs.sums(f.lo as usize, z) };
     let v = a * b + c;
     match f.solve {
         Solve::One(inv) => match (v * inv).as_base() {

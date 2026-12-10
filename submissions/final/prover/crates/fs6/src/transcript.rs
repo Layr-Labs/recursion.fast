@@ -228,10 +228,11 @@ impl<'o> Transcript<'o> {
         &mut self,
         tree: &Tree6,
         positions: &[usize],
+        zeros: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
     ) {
-        tree.open_compact(positions, leaf, payload, &mut self.trace);
+        tree.open_compact(positions, zeros, leaf, payload, &mut self.trace);
     }
 
     /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
@@ -240,6 +241,7 @@ impl<'o> Transcript<'o> {
     pub fn draw_positions_adaptive(
         &mut self,
         l: &crate::params::Level,
+        zeros: usize,
         target_bytes: usize,
         max_tries: usize,
     ) -> (Vec<usize>, usize) {
@@ -251,11 +253,25 @@ impl<'o> Transcript<'o> {
         let n_draws = l.position_draws();
         let path = l.path();
         let mut from = 0u64;
-        let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
-        for _ in 0..max_tries {
-            let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
+        let (nonce, a0, extra, pos, sz) = if let Some((nonce, a0, asked)) = self.o.find_pow_matching(
+            &prefix,
+            from,
+            l.grind_query,
+            max_tries,
+            target_bytes,
+            &|o, a0| {
+                let mut cur_st = a0;
+                let mut draws = Vec::with_capacity(n_draws);
+                draws.push(codec::chi(&a0));
+                for _ in 1..n_draws {
+                    cur_st = oracle::ask(o, &cur_st);
+                    draws.push(codec::chi(&cur_st));
+                }
+                let pos = merkle::positions(&draws, l.ht, l.queries);
+                merkle::compact_batch_bytes(&pos, path, l.leaf_bytes - zeros)
+            },
+        ) {
             self.candidates += asked;
-            from = nonce + 1;
             let mut cur_st = a0;
             let mut draws = Vec::with_capacity(n_draws);
             let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
@@ -266,16 +282,35 @@ impl<'o> Transcript<'o> {
                 draws.push(codec::chi(&cur_st));
             }
             let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
-            let take = best.as_ref().is_none_or(|b| sz < b.4);
-            if take {
-                best = Some((nonce, a0, extra, pos, sz));
+            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes - zeros);
+            (nonce, a0, extra, pos, sz)
+        } else {
+            let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
+            for _ in 0..max_tries {
+                let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
+                self.candidates += asked;
+                from = nonce + 1;
+                let mut cur_st = a0;
+                let mut draws = Vec::with_capacity(n_draws);
+                let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
+                draws.push(codec::chi(&a0));
+                for _ in 1..n_draws {
+                    cur_st = oracle::ask(self.o, &cur_st);
+                    extra.push(cur_st);
+                    draws.push(codec::chi(&cur_st));
+                }
+                let pos = merkle::positions(&draws, l.ht, l.queries);
+                let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes - zeros);
+                let take = best.as_ref().is_none_or(|b| sz < b.4);
+                if take {
+                    best = Some((nonce, a0, extra, pos, sz));
+                }
+                if sz <= target_bytes {
+                    break;
+                }
             }
-            if sz <= target_bytes {
-                break;
-            }
-        }
-        let (nonce, a0, extra, pos, sz) = best.unwrap();
+            best.unwrap()
+        };
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
         self.nonces += 1;
