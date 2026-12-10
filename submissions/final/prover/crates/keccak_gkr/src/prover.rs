@@ -603,6 +603,10 @@ impl<'a> Round<'a> {
                 // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
                 let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
                 // Built in cache for the round values, then published: the next round reads them.
+                // On the GFNI/AVX-512 tier, keep these rows cacheable for the next fold.
+                #[cfg(all(target_feature = "avx512bw", target_feature = "gfni"))]
+                out.copy_from_slice(&rows[..n * ROW]);
+                #[cfg(not(all(target_feature = "avx512bw", target_feature = "gfni")))]
                 primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
             },
             Sums::merge,

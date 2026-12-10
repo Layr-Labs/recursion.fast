@@ -174,6 +174,10 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
     } else {
         let mut msg = codeword_buffer(msg_len, msg_len);
         fill_msg(&mut msg);
+        // One coset window on the GFNI/AVX-512 tier (the encoder clamps zero to one).
+        #[cfg(all(target_feature = "avx512bw", target_feature = "gfni"))]
+        let held = 0;
+        #[cfg(not(all(target_feature = "avx512bw", target_feature = "gfni")))]
         let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
         encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
     }
