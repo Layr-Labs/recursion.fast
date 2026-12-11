@@ -1,72 +1,497 @@
--- New for H6 (shape B): the WHIR ladder at `P17B` (the generic four-level `ladAt4` of `Lvm6WhirProgH`): level 0
--- folds 5 at height 22 (`κ = 18`), levels 1–3 are `P17H`'s. Decided rows, the ladder `ladB` and `ladB_ok`.
+-- Shape B (3-level rate-jump WHIR): generalized 3-level ladder helpers (`midEOfW`, `midAtW`, `RowsOK3`, `finAt3`,
+-- `ladAt3`) and Shape-B final-level bind `.B` after `readFs` (`finPB`, `ladPB`, `finSpecB`, `ladSpecB`, `openSpecLB`,
+-- `ladSpecUB`), instantiated at `P17B` (`[5, 5, 5]`, `R = [6, 10, 14]`, `ht = [24, 23, 22]`, `tail = 8`).
 import Lvm6WhirProgH
+import Lvm6WhirGW
 import Lvm6FormatP17B
 
 /-!
-# The WHIR ladder of shape B
+# The 3-level WHIR ladder of shape B
 
-* **`rowsOK4_P17B : Whir.RowsOK4 P17B Params17B.levels`** (decided);
-* `midRow_P17B`, `finRow_P17B`: the rows (level 0: `ko = 17`, `ℓ = 5`, `h = 22`, next `κ' = 14`, `ℓ' = 4`, `h' = 21`,
-  54 openings from 11 draws, query grind 22, next agreement `191,450 − 4`; levels 1–2 and the final row `P17H`'s);
-* **`ladB`**, **`ladB_ok : LadOK chalE2 εW ladB (1,060,195 − 5)`**.
-
-Level 0's lane values are read by `Lvm6.Whir.laneVal true` from 64-word rows (`levsB`: the committed level-0 row is
-`replicate 46 0 ++ row`, as at `P17`), so the ladder is the generic one with no change to the WHIR layer.
+* `Whir.midEOfW` / `Whir.midOK_EOfW` / `Whir.midAtW` / `Whir.midOK_AtW`: parameterized by the next commitment's row
+  width `wd'` (`64` when the next level folds `5`).
+* `Whir.RowsOK3`, `Whir.finAt3`, `Whir.ladAt3`, `Whir.finOK_At3`, `Whir.ladAt3_ok`: 3-level WHIR ladder.
+* `Whir.finPB`, `Whir.ladPB`, `Whir.finSpecB`, `Whir.ladSpecB`, `Whir.openSpecLB`, `Whir.ladSpecUB`: final level with
+  a Fiat–Shamir bind `I.sep` right after `readFs` (leaves `OpenSem` unchanged).
+* `rowsOK3_P17B`, `midRow_P17B`, `finRow_P17B`, `finB`, `midB1`, `midB0L`, `ladB`, `ladB_ok`.
 -/
 
 set_option autoImplicit false
 
+namespace Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir
+  LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front VerifierProgram Finset
+open scoped ENNReal
+
+/-! ## Parameterized row width (`wd' = 2 * 2 ^ ℓ'`) and 3-level ladder -/
+
+/-- A deployed level with a next one whose commitment row width is `wd'` (`midEOf` generalized beyond `wd = 32`). -/
+noncomputable def midEOfW (gOd wd' : ℕ) (pl : PLv) (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool)
+    (hκ : 0 + ℓ' + κ' = ko + 1) (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64)
+    (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) : MidLv E2 WtE (2 ^ h) ℓ (2 ^ h') ℓ' where
+  L := tailE2 ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
+  g := 10
+  gO := gOd
+  gQ := gQ
+  ht := h'
+  wd := wd'
+  i := i
+  t₀ := 1
+  par := parOf pl i
+  A' := A'
+  vals := valsE z h ℓ (ko + 1) hh
+  wGlue := wGlueE κ' ℓ' ko t h
+  word := wordE z i (0 + ℓ) h
+  WOK := wokE (ko + 1) ℓ
+
+/-- A deployed level's hypotheses with arbitrary next commitment width `wd'`. -/
+theorem midOK_EOfW {gOd : ℕ} (hgOd : gOd ≤ 64) (wd' : ℕ) {pl : PLv} (hpl : roundsCheckOf pl = true)
+    (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool) (hκ : 0 + ℓ' + κ' = ko + 1)
+    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
+    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (hi5 : i < pl.length) (hgQ : gQ ≤ 64)
+    (hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ h)
+    (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ (ko + 1) - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
+    (hgap : 2 ^ h' * (2 ^ κ' - 1 + ℓ') < A' * A')
+    (hadm : Lvm6.Params.admits ((jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')).choose 2 * (ko + 1)) gOd = true)
+    (hq : 8 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 +
+      8 * (t + 1) * jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ') * (2 ^ h) ^ t ≤ 7 * 2 ^ gQ * (2 ^ h) ^ t) :
+    MidOK chalE2 εW (midEOfW gOd wd' pl i ko ℓ h κ' ℓ' h' kq t c gQ A' z hκ hko hℓ hℓ' hh hh' hc hch ht)
+      ((lvOf pl i).2.2.2.1 - ℓ) (i + 1) (domE h' hh') (2 ^ κ' - 1 + ℓ') (wokE κ' ℓ') := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl hi5
+  rw [hN, hD, hk] at h1
+  rw [hk] at h2 h3 h4 h5 h6
+  have hA : aOut (fun s ↦ (parOf pl i s).A) ((lvOf pl i).2.2.2.1 - ℓ) 1 ℓ = (lvOf pl i).2.2.2.1 := h6
+  have heQ := eQry_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
+    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) gQ (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ'))
+    (lvOf pl i).2.2.2.1 hq
+  have heO := eOod_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
+    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) gOd (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')) hadm
+  exact {
+    hg := by show 10 ≤ 64; norm_num
+    hgO := hgOd
+    hgQ := hgQ
+    hpar := h1
+    he := h2
+    heT := h3
+    hchain := h4
+    ha := h5
+    hstab := fun cs c hl ↦ wordE_append z i (0 + ℓ) h cs c hl
+    hread := fun rs h₀ _ ps rows hans hi ↦ hread_valsE z i h ℓ (ko + 1) hh rs h₀ ps rows hans hi
+    hgap := hgap
+    heO := heO.trans_lt εW_lt_one
+    heOT := heO
+    heQ := by dsimp only [midEOfW]; rw [hA]; exact heQ.trans_lt εW_lt_one
+    heQT := by dsimp only [midEOfW]; rw [hA]; exact heQ
+    hi' := rfl
+    hdom' := rfl
+    hd' := rfl
+    hWH := fun w hw rs hi ↦ hWH_E hko.le w hw rs hi
+    hglue := fun w hw rs o ↦ hglue_E hκ w hw rs o
+    den_wGlue := fun w hw rs o ↦ den_wGlueE ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
+      (wFolds WtE ℓ rs w) (by rw [wFolds_fst]; exact hw.1) o }
+
+/-- Level `i` of a shape with next commitment row width `2 * 2 ^ ℓ'`. -/
+noncomputable def midAtW (sh : Shape) (pl : PLv) (i : ℕ) (hr : (midRow sh pl i).Ok pl) :
+    MidLv E2 WtE (2 ^ (midRow sh pl i).h) (midRow sh pl i).ℓ (2 ^ (midRow sh pl i).h') (midRow sh pl i).ℓ' :=
+  midEOfW (midRow sh pl i).gO (2 * 2 ^ (midRow sh pl i).ℓ') pl (midRow sh pl i).i (midRow sh pl i).ko
+    (midRow sh pl i).ℓ (midRow sh pl i).h (midRow sh pl i).κ' (midRow sh pl i).ℓ' (midRow sh pl i).h'
+    (midRow sh pl i).kq (midRow sh pl i).t (midRow sh pl i).c (midRow sh pl i).gQ (midRow sh pl i).A'
+    (decide (i = 0)) hr.hκ hr.hko hr.hℓ hr.hℓ' hr.hh hr.hh' hr.hc hr.hch hr.ht
+
+theorem midOK_AtW {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (i : ℕ) (hr : (midRow sh pl i).Ok pl) :
+    MidOK chalE2 εW (midAtW sh pl i hr) ((lvOf pl i).2.2.2.1 - (midRow sh pl i).ℓ) (i + 1)
+      (domE (midRow sh pl i).h' hr.hh') (2 ^ (midRow sh pl i).κ' - 1 + (midRow sh pl i).ℓ')
+      (wokE (midRow sh pl i).κ' (midRow sh pl i).ℓ') :=
+  midOK_EOfW hr.hgO (2 * 2 ^ (midRow sh pl i).ℓ') hpl (midRow sh pl i).i (midRow sh pl i).ko (midRow sh pl i).ℓ
+    (midRow sh pl i).h (midRow sh pl i).κ' (midRow sh pl i).ℓ' (midRow sh pl i).h' (midRow sh pl i).kq
+    (midRow sh pl i).t (midRow sh pl i).c (midRow sh pl i).gQ (midRow sh pl i).A' (decide (i = 0))
+    hr.hκ hr.hko hr.hℓ hr.hℓ' hr.hh hr.hh' hr.hc hr.hch hr.ht hr.hi hr.hgQ hr.hN hr.hD hr.hk hr.hgap hr.hadm hr.hq
+
+/-- **A three-level shape's rows hold** at PARAM's list: three levels, fold grind 10 (each level's OOD grind is
+its row's own `gO`, checked by `MidRow.Ok.hadm`), rows 0–1 with a next level, row 2 final at index 2. -/
+structure RowsOK3 (sh : Shape) (pl : PLv) : Prop where
+  hlen : sh.levels.length = 3
+  hgr : ∀ l ∈ sh.levels, l.gFold = 10
+  h0 : (midRow sh pl 0).Ok pl
+  h1 : (midRow sh pl 1).Ok pl
+  hf : FinRowI.Ok pl 2 (finRow sh 2)
+
+/-- **The final level of a three-level shape** (level `2`). -/
+noncomputable def finAt3 (sh : Shape) (pl : PLv) (hr : FinRowI.Ok pl 2 (finRow sh 2)) :
+    FinLv E2 WtE (2 ^ (finRow sh 2).h) (finRow sh 2).ℓ :=
+  finEOfI pl 2 (finRow sh 2).κ (finRow sh 2).ℓ (finRow sh 2).h (finRow sh 2).kq (finRow sh 2).t
+    (finRow sh 2).c (finRow sh 2).gq hr.hκ hr.hℓ hr.hℓ' hr.hh hr.hc hr.hch hr.ht
+
+/-- **The ladder of a three-level shape** (with next commitment widths `2 * 2 ^ ℓ'`). -/
+noncomputable def ladAt3 (sh : Shape) (pl : PLv) (hr : RowsOK3 sh pl) :
+    Lad E2 WtE (2 ^ (sh.lvl 0).ht) (sh.lvl 0).fold :=
+  .mid (midAtW sh pl 0 hr.h0) (.mid (midAtW sh pl 1 hr.h1) (.fin (finAt3 sh pl hr.hf)))
+
+theorem finOK_At3 {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : FinRowI.Ok pl 2 (finRow sh 2)) :
+    FinOK chalE2 εW (finAt3 sh pl hr) ((lvOf pl 2).2.2.2.1 - (finRow sh 2).ℓ) :=
+  finOK_EOfI hpl 2 (finRow sh 2).κ (finRow sh 2).ℓ (finRow sh 2).h (finRow sh 2).kq (finRow sh 2).t
+    (finRow sh 2).c (finRow sh 2).gq hr.hκ hr.hℓ hr.hℓ' hr.hh hr.hc hr.hch hr.ht hr.hi hr.hgq hr.hN hr.hD
+    hr.hk hr.hq
+
+/-- **The ladder's hypotheses hold for a three-level shape** whose rows hold at a checked PARAM list,
+from level 0's start agreement `Aend₀ − ℓ₀`. -/
+theorem ladAt3_ok {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : RowsOK3 sh pl) :
+    LadOK chalE2 εW (ladAt3 sh pl hr) ((lvOf pl 0).2.2.2.1 - (sh.lvl 0).fold) :=
+  ⟨midOK_AtW hpl 0 hr.h0, midOK_AtW hpl 1 hr.h1, finOK_At3 hpl hr.hf⟩
+
+/-! ## Final level with Fiat–Shamir bind (`I.sep`) after `readFs` -/
+
+section BindFin
+
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F) (I : ChalIface F)
+
+/-- Final level program with a Fiat–Shamir bind `I.sep` right after reading the `Fv.nf` final scalars. -/
+def finPB {n : ℕ} (Fv : FinIface F n) (g gq i ℓ : ℕ)
+    (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List (List K) → Fin Fv.t → F)
+    (chk : WI.Wt 0 → F → List F → VerifierProgram Bool) (w : WI.Wt (0 + ℓ)) (σ : F) :
+    VerifierProgram Bool :=
+  roundsP I g ℓ >>= fun rs ↦ readFs I Fv.nf >>= fun s ↦ I.sep >>= fun _ ↦ I.grp gq Fv.kq >>= fun qv ↦
+  queryOpenings i (List.ofFn fun k ↦ (fPos Fv qv k : ℕ)) >>= fun rows ↦
+  if ∀ k, fv rs (fPos Fv qv) rows k = (Fv.fpoly s lane0).eval (Fv.dom (fPos Fv qv k)) then
+    chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
+  else VerifierProgram.fail
+
+/-- Ladder program using `finPB` at the final level. -/
+def ladPB : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → VerifierProgram Bool
+  | _, _, .fin V, w, σ => finPB WI I V.Fv V.g V.gq V.i _ V.fv V.chk w σ
+  | _, ℓ, .mid M rest, w, σ =>
+    roundsP I M.g ℓ >>= fun rs ↦ tailP M.L I M.ht M.wd M.i M.gO M.gQ (M.vals rs) >>= fun o ↦
+      ladPB rest (M.wGlue (wFolds WI ℓ rs w) o) (gluedC (foldsC ℓ rs σ) o.y o.lam o.c)
+
+variable {WI I} {εmax : ℝ≥0∞}
+
+/-- `finSpec` with `I.sep` after `readFs`. -/
+noncomputable def finSpecB {n : ℕ} (Fv : FinIface F n) (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq ≤ I.gmax)
+    (par : ℕ → RoundPar)
+    (hpar : ∀ s, t₀ ≤ s → s < t₀ + ℓ → RoundOK (Fintype.card F) n Fv.d (par s))
+    (he : ∀ s, t₀ ≤ s → s < t₀ + ℓ → eRound F g (par s) < 1)
+    (heT : ∀ s, t₀ ≤ s → s < t₀ + ℓ → eRound F g (par s) ≤ εmax)
+    (hchain : ∀ s, t₀ ≤ s → s + 1 < t₀ + ℓ → (par s).A ≤ (par (s + 1)).A - 1)
+    (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List (List K) → Fin Fv.t → F)
+    (chk : WI.Wt 0 → F → List F → VerifierProgram Bool)
+    (word : List (ℕ × ℕ × Word) → Wd F n (0 + ℓ))
+    (hread : ∀ h, (commits h).length = i + 1 → ∀ rs ps rows,
+      answer h i (List.ofFn fun k ↦ (ps k : ℕ)) = some rows →
+        fv rs ps rows = fun k ↦ foldsQ Fv.dom ℓ rs (word (commits h)) lane0 (ps k))
+    (w : WI.Wt (0 + ℓ)) (σ : F) (a : ℕ) (ha : 0 < ℓ → a ≤ (par t₀).A - 1)
+    (hchk : ∀ rs s, Nonempty (Spec (chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s)
+      (fun _ ↦ WI.den (wFolds WI ℓ rs w) (Fv.fpoly s) ≠ foldsC ℓ rs σ) (fun b _ ↦ b = false)
+      εmax 0 0))
+    (heF : eFin Fv gq (aOut (fun s ↦ (par s).A) a t₀ ℓ) < 1)
+    (heFT : eFin Fv gq (aOut (fun s ↦ (par s).A) a t₀ ℓ) ≤ εmax) :
+    Spec (finPB WI I Fv g gq i ℓ fv chk w σ)
+      (fun h ↦ (commits h).length = i + 1 ∧
+        TViol Fv.dom (word (commits h)) (WI.den w) σ a Fv.d (fun _ ↦ True))
+      (fun b _ ↦ b = false) εmax 0 0 := by
+  classical
+  have h0 : (0 : ℝ≥0∞) ≤ εmax := by positivity
+  have hq : Fintype.card F ≠ 0 := Fintype.card_ne_zero
+  set A := aOut (fun s ↦ (par s).A) a t₀ ℓ
+  let Inv : List (Rnd F) → List (ℕ × ℕ × Word) → Prop := fun rs cs ↦
+    cs.length = i + 1 ∧ TViol Fv.dom (foldsQ Fv.dom ℓ rs (word cs)) (WI.den (wFolds WI ℓ rs w))
+      (foldsC ℓ rs σ) A Fv.d (fun _ ↦ True)
+  unfold finPB
+  refine ((roundsSpecJ I Fv.dom (fun cs ↦ cs.length = i + 1) g hg par ℓ t₀ hpar he heT hchain word
+    (WI.den w) σ a ha (fun _ _ ↦ True)).mono (fun _ h ↦ h) (fun rs h hp ↦ (⟨hp.1, by
+      rw [den_wFolds]
+      exact hp.2.mono le_rfl le_rfl fun U _ ↦ pulls_true Fv.dom _ _ _ _ _ _ _ (fun _ ↦ trivial) U⟩ :
+        Inv rs (commits h))) le_rfl le_rfl le_rfl).bind' fun rs ↦ ?_
+  refine ((readFsSpec I (Inv := Inv rs) (T := 0) h0 h0 Fv.nf).mono (fun _ h ↦ h) (fun _ _ h ↦ h)
+    le_rfl (by split_ifs <;> simp) le_rfl).bind' fun s ↦ ?_
+  refine (I.sepSpec (Inv rs) εmax 0).bind' fun _ ↦ ?_
+  let Qf : List (ℕ × ℕ × Word) → Wd F n 0 := fun cs ↦ foldsQ Fv.dom ℓ rs (word cs)
+  refine ((I.grpSpec gq Fv.kq hgq (Inv rs) (fun u cs ↦ Inv rs cs ∧ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
+    (eFin Fv gq A) heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) heFT le_rfl
+    le_rfl).bind' fun qv ↦ ?_
+  · unfold grpE
+    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gq * ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) *
+            (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t) / (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) := by
+          gcongr
+          refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
+            (t := univ.filter fun u ↦ ¬ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
+            fun u hu ↦ ?_)) (card_posBad_le Fv A _ _)
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
+          exact fun h ↦ hu ⟨hI, h⟩
+      _ = eFin Fv gq A := by
+          have hQ0 : (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) ≠ 0 := pow_ne_zero _ (by simp [hq])
+          have hQt : (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
+          rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1)), ← mul_assoc,
+            ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
+  set ps := fPos Fv qv
+  let Post : List (List K) → List Ev → Prop := fun rows h ↦
+    (Inv rs (commits h) ∧ PosOK Fv A (Fv.fpoly s) (Qf (commits h)) (gv qv)) ∧
+      fv rs ps rows = fun k ↦ Qf (commits h) lane0 (ps k)
+  refine ((Spec.ofNoMove (p := queryOpenings i (List.ofFn fun k ↦ (ps k : ℕ)))
+    (Pre := fun h ↦ Inv rs (commits h) ∧ PosOK Fv A (Fv.fpoly s) (Qf (commits h)) (gv qv))
+    (Post := Post) (T := 0) (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono
+    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ ?_
+  · unfold escRet
+    rw [retExp_queryP]
+    split
+    · rename_i rows hans
+      rw [List.append_nil] at hans
+      have hv := hread h₀ hP.1.1 rs ps rows hans
+      have hpost : Post rows (h₀ ++ [] ++ [Ev.query rows]) := by
+        simp only [Post, List.append_nil, commits_append_query]
+        exact ⟨hP, hv⟩
+      rw [List.append_nil] at hpost
+      simp [hpost]
+    · exact le_rfl
+  refine Spec.ite (fun hc ↦ (Classical.choice (hchk rs s)).mono (fun h hp ↦ ?_) (fun _ _ h ↦ h)
+    le_rfl le_rfl le_rfl) (fun _ ↦ Spec.fail)
+  obtain ⟨⟨⟨-, hT⟩, hpos⟩, hv⟩ := hp
+  have hall : ∀ k, ps k ∈ agree Fv.dom (Fv.fpoly s) (Qf (commits h)) := fun k ↦ by
+    rw [mem_agree0, ← hc k, hv]
+  have hA : A ≤ (agree Fv.dom (Fv.fpoly s) (Qf (commits h))).card := by
+    by_contra hlt
+    obtain ⟨k, hk⟩ := hpos (by omega)
+    exact hk (hall k)
+  exact hT (Fv.fpoly s) (Fv.fdeg s) hA trivial
+
+/-- `ladSpec` for `ladPB`. -/
+noncomputable def ladSpecB : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : ℕ) → LadOK I εmax lad a →
+    (w : WI.Wt (0 + ℓ)) → (σ : F) → lad.WOK w →
+    Spec (ladPB WI I lad w σ) (fun h ↦ (commits h).length = lad.i + 1 ∧
+      TViol lad.dom (lad.word (commits h)) (WI.den w) σ a lad.d (fun _ ↦ True))
+      (fun b _ ↦ b = false) εmax 0 0
+  | _, ℓ, .fin V, a, hok, w, σ, hw =>
+    finSpecB V.Fv V.g V.gq V.i ℓ V.t₀ hok.hg hok.hgq V.par hok.hpar hok.he hok.heT hok.hchain
+      V.fv V.chk V.word hok.hread w σ a hok.ha (hok.hchk w σ hw) hok.heF hok.heFT
+  | _, ℓ, .mid M rest, a, hok, w, σ, hw => by
+    obtain ⟨h, hrest⟩ := hok
+    refine ((roundsSpecJ I M.L.dom (fun cs ↦ cs.length = M.i + 1) M.g h.hg M.par ℓ M.t₀ h.hpar
+      h.he h.heT h.hchain M.word (WI.den w) σ a h.ha (fun _ _ ↦ True)).mono (fun _ hp ↦ hp)
+      (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun rs ↦ ?_
+    refine ((tailSpecJ M.L I M.ht M.wd M.i M.gO M.gQ h.hgO h.hgQ (M.vals rs) (fun _ ↦ True)
+      (fun cs ↦ foldsQ M.L.dom ℓ rs (M.word cs)) rest.word (WI.den (wFolds WI ℓ rs w))
+      (h.hWH w hw rs) (foldsC ℓ rs σ)
+      (aOut (fun s ↦ (M.par s).A) a M.t₀ ℓ) M.A' (fun _ _ ↦ True)
+      (fun cs c hl _ ↦ ⟨by rw [h.hstab cs c hl], rfl, trivial⟩)
+      (fun h' hl _ ps rows hans hi ↦ h.hread rs h' hl ps rows hans hi) h.hgap h.heO h.heOT h.heQ
+      h.heQT).mono (fun _ hp ↦ ⟨hp.1, trivial, by
+        rw [den_wFolds]
+        exact hp.2.mono le_rfl le_rfl fun U _ ↦ pulls_true M.L.dom _ _ _ _ _ _ _
+          (fun _ ↦ trivial) U⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun o ↦ ?_
+    refine (ladSpecB rest M.A' hrest (M.wGlue (wFolds WI ℓ rs w) o)
+      (gluedC (foldsC ℓ rs σ) o.y o.lam o.c) ?_).mono (fun hh hp ↦ ?_) (fun _ _ hp ↦ hp) le_rfl
+      le_rfl le_rfl
+    · exact h.hglue w hw rs o
+    · obtain ⟨⟨hl, -⟩, hT⟩ := hp
+      refine ⟨by rw [hl, h.hi'], ?_⟩
+      rw [h.den_wGlue w hw rs o, h.hdom', h.hd']
+      exact hT.mono le_rfl le_rfl fun _ _ _ ↦ trivial
+
+/-- `openSpecL` for `ladPB`. -/
+theorem openSpecLB {Stk : Type} {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ) (hok : LadOK I εmax lad a)
+    (dec : Tup F (0 + ℓ) → Stk) (Holds : Stk → Prop) (w : WI.Wt (0 + ℓ)) (σ : F)
+    (hw : lad.WOK w)
+    (hhold : ∀ cs U, DegLE lad.d U → a ≤ (agree lad.dom U (lad.word cs)).card →
+      WI.den w U = σ → Holds (dec U)) :
+    Nonempty (Spec (ladPB WI I lad w σ)
+      (fun h ↦ (commits h).length = lad.i + 1 ∧ Doomed (ball lad dec a) Holds h)
+      (fun b _ ↦ b = false) εmax 0 0) :=
+  ⟨(ladSpecB lad a hok w σ hw).mono (fun _ hp ↦ ⟨hp.1, fun U hU hag _ hWU ↦
+    hp.2 (dec U) ⟨U, ⟨hU, hag⟩, rfl⟩ (hhold _ U hU hag hWU)⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
+    le_rfl⟩
+
+/-- `ladSpecU` for `ladPB`: proves the exact same `OpenSem` because `I.sep` sits inside the opaque suffix `l₄`. -/
+noncomputable def ladSpecUB : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : ℕ) → LadOK I εmax lad a →
+    (w : WI.Wt (0 + ℓ)) → (σ : F) → (N : ℕ) →
+    Spec (ladPB WI I lad w σ) (fun h ↦ (commits h).length = lad.i + 1 ∧ h.length = N)
+      (fun b h ↦ b = true → OpenSem WI I lad w σ a (commits h) (h.drop N)) εmax 0 0
+  | _, ℓ, .fin V, a, hok, w, σ, N => by
+    have h0 : (0 : ℝ≥0∞) ≤ εmax := by positivity
+    have hq : Fintype.card F ≠ 0 := Fintype.card_ne_zero
+    let A := aOut (fun t ↦ (V.par t).A) a V.t₀ ℓ
+    let Qf := fun cs : List (ℕ × ℕ × Word) ↦ V.word (cs.take (V.i + 1))
+    let Gd := fun (rs : List (Rnd F)) (cs : List (ℕ × ℕ × Word)) ↦
+      GoodRs V.Fv.dom (fun t ↦ (V.par t).A) V.Fv.d ℓ V.t₀ rs (Qf cs) (WI.den w) σ
+    refine (((roundsSpecU I V.Fv.dom (fun cs ↦ cs.length = V.i + 1) false V.g hok.hg V.par ℓ V.t₀ hok.hpar
+      hok.he hok.heT hok.hchain Qf (WI.den w) σ a hok.ha (fun _ _ ↦ True)).runRec N).mono
+      (fun _ hp ↦ ⟨⟨hp.1, fun hb ↦ absurd hb (by decide)⟩, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
+      le_rfl).bind' fun rs ↦ Spec.atLen fun N₁ ↦ ?_
+    let J1 : List Ev → Prop := fun h ↦ V.i + 1 ≤ (commits h).length ∧ Gd rs (commits h) ∧
+      RunAt (roundsP I V.g ℓ) N N₁ rs h
+    have hJ1 : ∀ h l, J1 h → J1 (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
+      simp only [Gd, Qf, take_commits_append hj.1 l]; exact hj.2.1, hj.2.2.append l⟩
+    refine (((((readFsSpec I (Inv := fun cs ↦ cs.length = V.i + 1) (T := 0) h0 h0 V.Fv.nf).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).runRec N₁).frameAll J1
+      hJ1).mono (fun h hp ↦ ⟨⟨hp.1.1.1, hp.2⟩, le_of_eq hp.1.1.1.symm, hp.1.1.2.2, by
+        rw [← hp.2]; exact hp.1.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun s ↦
+      Spec.atLen fun N₂ ↦ ?_
+    let cur := fun cs : List (ℕ × ℕ × Word) ↦ foldsQ V.Fv.dom ℓ rs (Qf cs)
+    let J2 : List Ev → Prop := fun h ↦ J1 h ∧ RunAt (readFs I V.Fv.nf) N₁ N₂ s h
+    have hJ2 : ∀ h l, J2 h → J2 (h ++ l) := fun h l hj ↦ ⟨hJ1 h l hj.1, hj.2.append l⟩
+    let Ag : List Ev → Prop := fun h ↦ V.i + 1 ≤ (commits h).length ∧
+      A ≤ (agree V.Fv.dom (V.Fv.fpoly s) (cur (commits h))).card
+    have hAg : ∀ h l, Ag h → Ag (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
+      simp only [cur, Qf, take_commits_append hj.1 l]; exact hj.2⟩
+    have hQ : ∀ cs : List (ℕ × ℕ × Word), cs.length = V.i + 1 → Qf cs = V.word cs := fun cs hl ↦ by
+      simp only [Qf, List.take_of_length_le (le_of_eq hl)]
+    have Rem : Spec (I.sep >>= fun _ ↦ I.grp V.gq V.Fv.kq >>= fun qv ↦
+        queryOpenings V.i (List.ofFn fun k ↦ (fPos V.Fv qv k : ℕ)) >>= fun rows ↦
+        if ∀ k, V.fv rs (fPos V.Fv qv) rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (fPos V.Fv qv k)) then
+          V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
+        else VerifierProgram.fail) (fun h ↦ (commits h).length = V.i + 1)
+        (fun b h ↦ (b = true → V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ) ∧ Ag h)
+        εmax 0 0 := by
+      classical
+      refine (I.sepSpec (fun cs ↦ cs.length = V.i + 1) εmax 0).bind' fun _ ↦ ?_
+      refine ((I.grpSpec V.gq V.Fv.kq hok.hgq (fun cs ↦ cs.length = V.i + 1)
+        (fun u cs ↦ cs.length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
+        (eFin V.Fv V.gq A) hok.heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) hok.heFT le_rfl
+        le_rfl).bind' fun qv ↦ ?_
+      · unfold grpE
+        calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ V.gq * ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) *
+                (((A - 1 : ℕ) : ℝ≥0∞) / _) ^ V.Fv.t) / (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) := by
+              gcongr
+              refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
+                (t := univ.filter fun u ↦ ¬ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
+                fun u hu ↦ ?_)) (card_posBad_le V.Fv A _ _)
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
+              exact fun h ↦ hu ⟨hI, h⟩
+          _ = eFin V.Fv V.gq A := by
+              have hQ0 : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ 0 := pow_ne_zero _ (by simp [hq])
+              have hQt : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
+              rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1)), ← mul_assoc,
+                ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
+      let ps := fPos V.Fv qv
+      let Post : List (List K) → List Ev → Prop := fun rows h ↦
+        ((commits h).length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur (commits h)) (gv qv)) ∧
+          V.fv rs ps rows = fun k ↦ cur (commits h) lane0 (ps k)
+      refine ((Spec.ofNoMove (p := queryOpenings V.i (List.ofFn fun k ↦ (ps k : ℕ)))
+        (Pre := fun h ↦ (commits h).length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur (commits h)) (gv qv))
+        (Post := Post) (T := 0) (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono
+        (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ ?_
+      · unfold escRet
+        rw [retExp_queryP]
+        split
+        · rename_i rows hans
+          rw [List.append_nil] at hans
+          have hv := hok.hread h₀ hP.1 rs ps rows hans
+          have hpost : Post rows (h₀ ++ [] ++ [Ev.query rows]) := by
+            simp only [Post, List.append_nil, commits_append_query]
+            refine ⟨hP, ?_⟩
+            rw [hv]
+            simp only [cur, hQ _ hP.1]
+          rw [List.append_nil] at hpost
+          simp [hpost]
+        · exact le_rfl
+      · refine Spec.ite (c := ∀ k, V.fv rs ps rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (ps k)))
+          (fun hc ↦ ((chkU (V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s) (V.WOK w)
+            (WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ)
+            (fun hw ↦ ⟨(Classical.choice (hok.hchk w σ hw rs s)).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl
+              le_rfl le_rfl⟩)).frameAll Ag hAg).mono (fun h hp ↦ ⟨trivial, ?_⟩) (fun _ _ h ↦ h) le_rfl
+              le_rfl le_rfl) (fun _ ↦ Spec.fail)
+        obtain ⟨⟨hl, hpos⟩, hv⟩ := hp
+        refine ⟨le_of_eq hl.symm, ?_⟩
+        exact agree_of_posOK hpos fun k ↦ by rw [mem_agree0]; exact (hc k).symm.trans (congrFun hv k)
+    refine (Rem.frameAll J2 hJ2).mono (fun h hp ↦ ⟨hp.1.1.1, hp.1.2, by rw [← hp.2]; exact hp.1.1.2⟩)
+      (fun b h hp hb ↦ ?_) le_rfl le_rfl le_rfl
+    obtain ⟨⟨hcl, -, hag⟩, ⟨-, hg1, hr1⟩, hr2⟩ := hp
+    obtain ⟨e1, a1⟩ := split_runs hr1
+    obtain ⟨e2, a2⟩ := split_runs hr2
+    exact ⟨rs, _, _, e1, a1, hg1, s, _, _, e2, a2, hag, hcl hb⟩
+  | _, ℓ, .mid M rest, a, hok, w, σ, N => by
+    obtain ⟨h, hrest⟩ := hok
+    let Qf := fun cs : List (ℕ × ℕ × Word) ↦ M.word (cs.take (M.i + 1))
+    let Gd := fun (rs : List (Rnd F)) (cs : List (ℕ × ℕ × Word)) ↦
+      GoodRs M.L.dom (fun t ↦ (M.par t).A) M.L.d ℓ M.t₀ rs (Qf cs) (WI.den w) σ
+    refine (((roundsSpecU I M.L.dom (fun cs ↦ cs.length = M.i + 1) false M.g h.hg M.par ℓ M.t₀ h.hpar
+      h.he h.heT h.hchain Qf (WI.den w) σ a h.ha (fun _ _ ↦ True)).runRec N).mono
+      (fun _ hp ↦ ⟨⟨hp.1, fun hb ↦ absurd hb (by decide)⟩, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
+      le_rfl).bind' fun rs ↦ Spec.atLen fun N₁ ↦ ?_
+    let J1 : List Ev → Prop := fun h ↦ M.i + 1 ≤ (commits h).length ∧ Gd rs (commits h) ∧
+      RunAt (roundsP I M.g ℓ) N N₁ rs h
+    have hJ1 : ∀ h l, J1 h → J1 (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
+      simp only [Gd, Qf, take_commits_append hj.1 l]; exact hj.2.1, hj.2.2.append l⟩
+    let cur := fun cs : List (ℕ × ℕ × Word) ↦ foldsQ M.L.dom ℓ rs (Qf cs)
+    let nxt := fun cs : List (ℕ × ℕ × Word) ↦ rest.word (cs.take (M.i + 2))
+    let A := aOut (fun t ↦ (M.par t).A) a M.t₀ ℓ
+    have hword : ∀ cs : List (ℕ × ℕ × Word), cs.length = M.i + 2 → M.word cs = Qf cs := fun cs hl ↦ by
+      have hd : (cs.drop (M.i + 1)).length = 1 := by simp [hl]
+      obtain ⟨x, hx⟩ := List.length_eq_one_iff.mp hd
+      have e : cs = cs.take (M.i + 1) ++ [x] := by rw [← hx, List.take_append_drop]
+      have hl1 : (cs.take (M.i + 1)).length = M.i + 1 := by rw [List.length_take, hl]; omega
+      rw [e, h.hstab _ x hl1]
+      simp only [Qf, List.take_append_of_le_length (le_of_eq hl1.symm), List.take_take, min_self]
+    refine ((((tailSpecU M.L I M.ht M.wd M.i M.gO M.gQ h.hgO h.hgQ (M.vals rs) cur nxt
+      (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) A M.A'
+      (fun h' hl ps rows hans hi ↦ by
+        rw [h.hread rs h' hl ps rows hans hi, hword _ hl]) h.hgap h.heO h.heOT h.heQ h.heQT).runRec N₁).frameAll
+      J1 hJ1).mono (fun hh hp ↦ ⟨⟨hp.1.1.1, hp.2⟩, le_of_eq hp.1.1.1.symm, hp.1.1.2.2, by
+        rw [← hp.2]; exact hp.1.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun o ↦
+      Spec.atLen fun N₂ ↦ ?_
+    let J2 : List Ev → Prop := fun hh ↦ J1 hh ∧ M.i + 2 ≤ (commits hh).length ∧
+      TailFacts M.L (cur (commits hh)) (nxt (commits hh)) (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) A M.A' o ∧
+      RunAt (tailP M.L I M.ht M.wd M.i M.gO M.gQ (M.vals rs)) N₁ N₂ o hh
+    have hJ2 : ∀ hh l, J2 hh → J2 (hh ++ l) := fun hh l hj ↦ ⟨hJ1 hh l hj.1, le_commits_append hj.2.1 l, by
+      simp only [cur, nxt, Qf, take_commits_append hj.2.1 l,
+        take_commits_append (le_trans (Nat.le_succ _) hj.2.1) l]; exact hj.2.2.1, hj.2.2.2.append l⟩
+    refine ((ladSpecUB rest M.A' hrest (M.wGlue (wFolds WI ℓ rs w) o)
+      (gluedC (foldsC ℓ rs σ) o.y o.lam o.c) N₂).frameAll J2 hJ2).mono
+      (fun hh hp ↦ ⟨⟨by rw [hp.1.1.1.1, h.hi'], hp.2⟩, hp.1.2, le_of_eq hp.1.1.1.1.symm, hp.1.1.1.2, by
+        rw [← hp.2]; exact hp.1.1.2⟩) (fun b hh hp hb ↦ ?_) le_rfl le_rfl le_rfl
+    obtain ⟨hq, ⟨hl1, hg1, hr1⟩, -, htf, hr2⟩ := hp
+    obtain ⟨e1, a1⟩ := split_runs hr1
+    obtain ⟨e2, a2⟩ := split_runs hr2
+    exact ⟨rs, _, _, e1, a1, hg1, o, _, _, e2, a2, htf, hq hb⟩
+
+end BindFin
+
+end Lvm6.Whir
+
 namespace Lvm6
 
-/-- **The rows of `P17B` hold** (fold grind 10, OOD grind 18; level 0 folds 5; the final level 3 has no next list). -/
-theorem rowsOK4_P17B : Whir.RowsOK4 P17B Params17B.levels :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel⟩
+/-- **The rows of `P17B` hold** (3-level `[5, 5, 5]`, `R = [6, 10, 14]`, `ht = [24, 23, 22]`, fold grind 10,
+OOD grinds `[18, 18, 20]`; the final level 2 has no next list). -/
+theorem rowsOK3_P17B : Whir.RowsOK3 P17B Params17B.levels :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- **The rows of `P17B`**: heights `23, 22, 21, 20`, caps `6, 5, 5, 5`, queries `43, 28, 20, 17`. -/
-theorem midRow_P17B : (List.range 3).map (Whir.midRow P17B Params17B.levels) =
-    [⟨0, 17, 5, 23, 14, 4, 22, 8, 43, 5, 22, 274707 - 4, 18⟩, ⟨1, 13, 4, 22, 10, 4, 21, 5, 28, 5, 19, 52404 - 4, 18⟩,
-      ⟨2, 9, 4, 21, 6, 4, 20, 3, 20, 6, 22, 11154 - 4, 18⟩] := by
+/-- **The mid rows of `P17B`**: heights `24, 23`, queries `36, 22`. -/
+theorem midRow_P17B : (List.range 2).map (Whir.midRow P17B Params17B.levels) =
+    [⟨0, 17, 5, 24, 13, 5, 23, 7, 36, 5, 22, 288744 - 5, 18⟩,
+      ⟨1, 12, 5, 23, 8, 5, 22, 4, 22, 5, 22, 40753 - 5, 20⟩] := by
   decide +kernel
 
-theorem finRow_P17B : Whir.finRow P17B 3 = ⟨6, 4, 20, 2, 17, 6, 17⟩ := by decide +kernel
+theorem finRow_P17B : Whir.finRow P17B 2 = ⟨8, 5, 22, 3, 16, 5, 22⟩ := by decide +kernel
 
-/-- Level 3 (final) at `P17B`. -/
-noncomputable def finB : Whir.FinLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 20) 4 :=
-  Whir.finAt4 P17B Params17B.levels rowsOK4_P17B.hf
-
-/-- Level 2 at `P17B`. -/
-noncomputable def midB2 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 21) 4 (2 ^ 20) 4 :=
-  Whir.midAt P17B Params17B.levels 2 rowsOK4_P17B.h2
+/-- Level 2 (final) at `P17B`. -/
+noncomputable def finB : Whir.FinLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 22) 5 :=
+  Whir.finAt3 P17B Params17B.levels rowsOK3_P17B.hf
 
 /-- Level 1 at `P17B`. -/
-noncomputable def midB1 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 22) 4 (2 ^ 21) 4 :=
-  Whir.midAt P17B Params17B.levels 1 rowsOK4_P17B.h1
+noncomputable def midB1 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 23) 5 (2 ^ 22) 5 :=
+  Whir.midAtW P17B Params17B.levels 1 rowsOK3_P17B.h1
 
 /-- Level 0 at `P17B`. -/
-noncomputable def midB0L : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 23) 5 (2 ^ 22) 4 :=
-  Whir.midAt P17B Params17B.levels 0 rowsOK4_P17B.h0
+noncomputable def midB0L : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 24) 5 (2 ^ 23) 5 :=
+  Whir.midAtW P17B Params17B.levels 0 rowsOK3_P17B.h0
 
-theorem midB0L_eq : midB0L = Whir.midEOf 18 Params17B.levels 0 17 5 23 14 4 22 8 43 5 22 (274707 - 4) true
+theorem midB0L_eq : midB0L = Whir.midEOfW 18 64 Params17B.levels 0 17 5 24 13 5 23 7 36 5 22 (288744 - 5) true
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) := rfl
-theorem midB1_eq : midB1 = Whir.midEOf 18 Params17B.levels 1 13 4 22 10 4 21 5 28 5 19 (52404 - 4) false
+
+theorem midB1_eq : midB1 = Whir.midEOfW 20 64 Params17B.levels 1 12 5 23 8 5 22 4 22 5 22 (40753 - 5) false
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) := rfl
-theorem midB2_eq : midB2 = Whir.midEOf 18 Params17B.levels 2 9 4 21 6 4 20 3 20 6 22 (11154 - 4) false
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) := rfl
-theorem finB_eq : finB = Whir.finEOfI Params17B.levels 3 6 4 20 2 17 6 17 (by norm_num) (by norm_num) (by norm_num)
+
+theorem finB_eq : finB = Whir.finEOfI Params17B.levels 2 8 5 22 3 16 5 22 (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
 /-- The ladder at `P17B`. -/
 noncomputable def ladB : Whir.Lad LeanVM.Parameters.E2 Whir.WtE (2 ^ (P17B.lvl 0).ht) (P17B.lvl 0).fold :=
-  Whir.ladAt4 P17B Params17B.levels rowsOK4_P17B
+  Whir.ladAt3 P17B Params17B.levels rowsOK3_P17B
 
-/-- **The ladder's hypotheses at `P17B`**: from level 0's start agreement `A_end − ℓ₀ = 1,060,195 − 5`. -/
+/-- **The ladder's hypotheses at `P17B`**: from level 0's start agreement `A_end − ℓ₀ = 2,149,686 − 5`. -/
 theorem ladB_ok :
     Whir.LadOK Whir.chalE2 Whir.εW ladB ((Whir.lvOf Params17B.levels 0).2.2.2.1 - (P17B.lvl 0).fold) :=
-  Whir.ladAt4_ok (by decide +kernel) rowsOK4_P17B
+  Whir.ladAt3_ok (by decide +kernel) rowsOK3_P17B
 
 end Lvm6

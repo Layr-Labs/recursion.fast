@@ -195,13 +195,11 @@ impl TyVOut {
 
 use r3typed::prove::{RegB, copy_factor, region_weight_at_b, regions_b};
 
-/// What shape B's §6.4a leaves on the verifier's side (SPEC-B §3.3).
+/// What shape B's §6.4a leaves on the verifier's side (Idea 024A).
 #[derive(Clone, Debug)]
 pub struct TyVOutB {
     pub r_y: Vec<E>,
     pub regions: Vec<E>,
-    pub r: Vec<E>,
-    pub s_ab: Vec<E>,
     /// `y_B = h₁(1)` (copy B's `accIn.y`).
     pub y_b: E,
     /// `accOut = (ℓ₂(t₂), h₂(t₂))`.
@@ -219,9 +217,9 @@ pub fn with_acc_y(lanes: &[u64], y: E) -> Vec<u64> {
     v
 }
 
-/// Shape B's §6.4a on the chain (SPEC-B §2 row 6, §3.3). `pub_a` = copy A's `PUB` (`HDR`'s lanes, version 1's
-/// magic), `pub_b` = copy B's with `c′ = c_B`, `accIn.pt = p_B` (its `accIn.y` lanes are set to `h₁(1)` here);
-/// `acc_pt`, `acc_y` = `HDR.accIn` (child A's `accOut`); `p_b` child B's `accOut.pt` (read after `HDR`).
+/// Shape B's §6.4a on the chain (Idea 024: direct `S_flat` region claim, direct `Φ_Q` check). `pub_a` = copy A's `PUB`
+/// (`HDR`'s lanes, version 1's magic), `pub_b` = copy B's with `c′ = c_B`, `accIn.pt = p_B` (its `accIn.y` lanes are set
+/// to `Φ_Q(p_B)` here); `acc_pt`, `acc_y` = `HDR.accIn` (child A's `accOut`); `p_b` child B's `accOut.pt` (read after `HDR`).
 #[allow(clippy::too_many_arguments)]
 pub fn verify_typed_b(
     ch: &mut VChain,
@@ -240,7 +238,7 @@ pub fn verify_typed_b(
     let (r_x, fin) = rounds(ch, E::new(0, 0), &modes, G_ZERO)?;
     let abc = ch.read_e(3)?;
     req(fin == abc[0] * abc[1] + abc[2], TyCheck::Zerocheck)?;
-    // rows 4–7 over 2^22 words (the check after h₁: copy B's PUB holds h₁(1))
+    // rows 4–7 over 2^22 words (deferred wiring check after direct Φ_Q(p_B))
     let gamma = ch.ground(G_GAMMA)?;
     let g2 = gamma * gamma;
     let start = abc[0] + gamma * abc[1] + g2 * abc[2];
@@ -249,11 +247,6 @@ pub fn verify_typed_b(
     let regions = ch.read_e(4)?;
     let (t_x, t_y) = (r_x[X_VARS], r_y[Y_VARS]);
     let ry_f = to_fs(&r_y[..Y_VARS]);
-    // rows 8–9
-    let (r, fin) = rounds(ch, regions[1], &vec![None; REC_VARS], G_WIRE)?;
-    let s_ab = ch.read_e(2)?;
-    let kern = to_e(circ.relay_kern(&ry_f, &to_fs(&r)));
-    req(fin == kern * ((one + t_y) * s_ab[0] + t_y * s_ab[1]), TyCheck::Relayout)?;
     // rows 10–12: κ; fold 1 (acc_A, acc_B); fold 2 (acc_AB, own)
     let kappa = vec![ch.ground(G_KAPPA)?, ch.ground(G_KAPPA)?];
     let h1 = ch.read_e(PHI_VARS + 1)?;
@@ -277,19 +270,19 @@ pub fn verify_typed_b(
     let virt = (one + t_y) * to_e(circ.virt(&ry_f, pub_a)) + t_y * to_e(circ.virt(&ry_f, &with_acc_y(pub_b, y_b)));
     let wg = mats[0] + gamma * mats[1] + g2 * (mats[2] + mats[3]);
     req(fin_w == wg * (E::sum(regions.iter().copied()) + virt), TyCheck::Wiring)?;
-    Ok(TyVOutB { r_y, regions, r, s_ab, y_b, acc_pt: acc_out, acc_y: acc_out_y, regs: regions_b(circ) })
+    Ok(TyVOutB { r_y, regions, y_b, acc_pt: acc_out, acc_y: acc_out_y, regs: regions_b(circ) })
 }
 
 impl TyVOutB {
-    /// Stack claims 46a, 46b, 47, 48, 49 (SPEC-B §4 rows 32–36).
+    /// Stack claims 46–49 (`S_flat`, `σ′`, `com`, `KS`).
     pub fn deferred(&self) -> Vec<Deferred> {
-        use r3core::layout::b;
         let mut v: Vec<StackClaim<'static>> = Vec::new();
-        for (c, &val) in self.s_ab.iter().enumerate() {
-            let r = self.r.clone();
-            v.push((Box::new(placed((b::stream_base(c) >> REC_VARS) as u64, REC_VARS, move |x: &[E]| eq_eval(&r, x))), val));
-        }
-        for (s, val) in [(Src::Sigma, self.regions[2]), (Src::Com, self.regions[0]), (Src::Ks, self.regions[3])] {
+        for (s, val) in [
+            (Src::Sflat, self.regions[1]),
+            (Src::Sigma, self.regions[2]),
+            (Src::Com, self.regions[0]),
+            (Src::Ks, self.regions[3]),
+        ] {
             let (regs, ry) = (self.regs.clone(), to_fs(&self.r_y));
             v.push((Box::new(move |x: &[E]| to_e(region_weight_at_b(&regs, s, &ry, &to_fs(x)))), val));
         }

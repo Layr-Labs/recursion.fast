@@ -1,14 +1,13 @@
--- New for H6 (shape B, helper L1e): the schedule, the relayout length, the no-commit and multiaffinity facts of the
--- shape-B typed phase `typedProgB` (the typed part of `followsB`, `typedDoomB`'s `hr`, `MAOKB.typed`).
+-- Shape B typed phase schedule, no-commit, and multiaffinity facts (`typedProgB_follows`, `typedProgB_nc`, `typedProgB_ma`).
 import Lvm6PhBSpecTy
+import Lvm6Fold3F
 
 /-!
 # `typedProgB`: schedule, returns, commitments
 
-* `zeroOpsQ2`, `wireOpsQ2`, `relayOpsQ2`, `typedOpsB`; **`typedOpsB_eq : typedOpsB = opsOf L (subTB.typed ++
-  subTB.bus)`**.
-* `fp_zeroProgQ2`, `fp_wireSumQ2`, `fp_relayProgQ2`, `follows_lvmBusProgGB`, `fp_miniBusLProgB`;
-  **`typedProgB_fp`** (`FollowsP (|r| = 18)`), **`typedProgB_follows`**, **`typedProgB_retR`**.
+* `zeroOpsQ2`, `wireOpsQ2`, `accOpsB`, `typedOpsB`; **`typedOpsB_eq : typedOpsB = opsOf L (subTB.typed ++ subTB.bus)`**.
+* `fp_zeroProgQ2`, `fp_wireSumQ2`, `fp_accDirectB`, `follows_lvmBusProgGB`, `fp_miniBusLProgB`;
+  **`typedProgB_fp`**, **`typedProgB_follows`**.
 * **`typedProgB_nc`** (commits nothing), **`typedProgB_ma`** (the typed stack claims are multiaffine).
 -/
 
@@ -21,7 +20,7 @@ open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.C
 open Lvm.E2V Lvm6.Mb
 open Lvm6 (Op Follows opsOf)
 open Lvm.Typed (xVars yVars)
-open Lvm6.Ty (TInst6 gTau gZero gGamma gWire relayRounds phiVarsE FollowsP fp_ret fp_require fp_e2Reads fp_e2Read
+open Lvm6.Ty (TInst6 gTau gZero gGamma gWire FollowsP fp_ret fp_require fp_e2Reads
   fp_e2Sample fp_e2Samples fp_e2SampleN fp_sumcheckE2 fp_verifyGkrG rdOps gOps busOps opsOf_noLev NoLev)
 open Lvm6.MbB (miniBusLProgB lvmBusProgGB miniDepthB gABB)
 open Lvm.M3 (Tab)
@@ -36,18 +35,15 @@ def zeroOpsQ2 : List Op :=
 def wireOpsQ2 : List Op :=
   gOps ++ ((List.replicate (yVars + 1) (rdOps 3)).flatten ++ (List.replicate 4 .rd ++ List.replicate 4 .rd))
 
-/-- The doubled relayout's operations. -/
-def relayOpsQ2 : List Op := (List.replicate relayRounds (rdOps 3)).flatten ++ List.replicate 2 .rd
-
 /-- **The shape-B typed phases' and mini-bus's operations.** -/
 def typedOpsB : List Op :=
-  zeroOpsQ2 ++ (wireOpsQ2 ++ (relayOpsQ2 ++ (Fold3.accOpsB ++ busOps miniDepthB)))
+  zeroOpsQ2 ++ (wireOpsQ2 ++ (Fold3.accOpsB ++ busOps miniDepthB))
 
 theorem typedOpsB_eq0 : typedOpsB = opsOf [] (subTB.typed ++ subTB.bus) := by decide +kernel
 
 theorem subTB_noLev : ∀ it ∈ subTB.typed ++ subTB.bus, NoLev it = true := by decide +kernel
 
-/-- **They are SPEC-B's** (`subTB`). -/
+/-- **They match `subTB`.** -/
 theorem typedOpsB_eq (levs : List Lvm6.V.Lev) : typedOpsB = opsOf levs (subTB.typed ++ subTB.bus) :=
   typedOpsB_eq0.trans (opsOf_noLev [] levs _ subTB_noLev)
 
@@ -69,15 +65,6 @@ theorem fp_wireSumQ2 (v : List E2) : FollowsP (fun _ ↦ True) (wireSumQ2 v) wir
   exact FollowsP.bind_eq hs (fun rf _ ↦ FollowsP.bind_eq (fp_e2Reads 4) (fun vs _ ↦ FollowsP.bind_eq (fp_e2Reads 4)
     (fun rv _ ↦ fp_ret (P := fun _ ↦ True) (γ, rf, vs, rv) trivial) (List.append_nil _)) rfl) rfl
 
-theorem fp_relayProgQ2 (Ti : TInst6) (ry : List E2) (ty vS : E2) :
-    FollowsP (fun r : List E2 × List E2 ↦ r.1.length = relayRounds) (relayProgQ2 Ti ry ty vS) relayOpsQ2 := by
-  unfold relayProgQ2 relayOpsQ2
-  have hs := fp_sumcheckE2 gWire 3 (by norm_num) (List.replicate relayRounds none) vS
-  rw [List.length_replicate] at hs
-  exact FollowsP.bind_eq hs (fun rf hrf ↦ FollowsP.bind_eq (fp_e2Reads 2) (fun s _ ↦ FollowsP.bind_eq (fp_require _)
-    (fun _ _ ↦ fp_ret (P := fun r : List E2 × List E2 ↦ r.1.length = relayRounds) (rf.1, s) hrf) rfl)
-    (List.append_nil _)) rfl
-
 theorem follows_lvmBusProgGB (μ : ℕ) : Follows (lvmBusProgGB μ) (busOps μ) := by
   unfold lvmBusProgGB
   exact (FollowsP.bind_eq (fp_e2SampleN gABB 4) (fun ab _ ↦ FollowsP.bind_eq (fp_verifyGkrG μ) (fun r _ ↦
@@ -93,36 +80,20 @@ theorem fp_miniBusLProgB (L : Lvm.M3.Lay) (tabs : List Tab) :
 
 variable (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK) (tabs : List Tab) (acc : List E2 × E2) (pB : List E2)
 
-/-- **`typedProgB` follows SPEC-B's typed items and returns an 18-coordinate relayout point.** -/
+/-- **`typedProgB` follows Shape B's typed items.** -/
 theorem typedProgB_fp :
-    FollowsP (fun o : OutB ↦ o.r.1.length = relayRounds) (typedProgB Ti pwA pwB tabs acc pB) typedOpsB := by
+    FollowsP (fun _ : OutB ↦ True) (typedProgB Ti pwA pwB tabs acc pB) typedOpsB := by
   unfold typedProgB typedOpsB
   exact FollowsP.bind_eq fp_zeroProgQ2 (fun z _ ↦ FollowsP.bind_eq (fp_wireSumQ2 z.2) (fun w _ ↦
-    FollowsP.bind_eq (fp_relayProgQ2 Ti _ _ _) (fun r hr ↦ FollowsP.bind_eq
-      (FollowsP.ofFollows (Fold3.follows_accProgB _ _ _ _ _ _ _ _)) (fun yB _ ↦
-        FollowsP.bind_eq (fp_require _) (fun _ _ ↦ FollowsP.bind_eq (fp_miniBusLProgB LB tabs) (fun cl _ ↦
-          fp_ret (P := fun o : OutB ↦ o.r.1.length = relayRounds) ⟨w.2.1.1, w.2.2.2, r, cl⟩ hr)
-          (List.append_nil _)) rfl) rfl) rfl) rfl) rfl
+    FollowsP.bind_eq (FollowsP.ofFollows (Fold3.follows_accProgB _ _ _ _ _ _ _ _)) (fun _ _ ↦
+      FollowsP.bind_eq (fp_require _) (fun _ _ ↦ FollowsP.bind_eq (fp_miniBusLProgB LB tabs) (fun cl _ ↦
+        fp_ret (P := fun _ : OutB ↦ True) ⟨w.2.1.1, w.2.2.2, cl⟩ trivial)
+        (List.append_nil _)) rfl) rfl) rfl) rfl
 
 theorem typedProgB_follows (levs : List Lvm6.V.Lev) :
     Follows (typedProgB Ti pwA pwB tabs acc pB) (opsOf levs (subTB.typed ++ subTB.bus)) := by
   rw [← typedOpsB_eq levs]
   exact (typedProgB_fp Ti pwA pwB tabs acc pB).follows
-
-theorem FollowsP.retAllB {α : Type} {P : α → Prop} :
-    ∀ {p : VerifierProgram α} {os : List Op}, FollowsP P p os → RetAll P p
-  | .ret _, _, h => h.2
-  | .fail, _, _ => trivial
-  | .grind _ _, _, h => h.elim
-  | .read _, _, h => fun x ↦ FollowsP.retAllB (h.2 x)
-  | .sample _, _, h => fun c ↦ FollowsP.retAllB (h.2 c)
-  | .commit _ _ k, _, h => FollowsP.retAllB (p := k) h.2
-  | .query _ _ _, _, h => fun r ↦ FollowsP.retAllB (h.2 r)
-
-/-- **Every run of `typedProgB` returns an 18-coordinate relayout point** (`typedDoomB`'s `hr`). -/
-theorem typedProgB_retR (l : List Ev) (out : OutB)
-    (h : (typedProgB Ti pwA pwB tabs acc pB).after l = some (.ret out)) : out.r.1.length = relayRounds :=
-  (FollowsP.retAllB (typedProgB_fp Ti pwA pwB tabs acc pB)).ret l out h
 
 theorem nc_zeroProgQ2 : zeroProgQ2.NoCommit := by
   unfold zeroProgQ2
@@ -134,11 +105,6 @@ theorem nc_wireSumQ2 (v : List E2) : (wireSumQ2 v).NoCommit := by
   exact Lvm6.Ty.nc_bind (Lvm6.Ty.nc_e2Sample _) fun _ ↦ Lvm6.Ty.nc_bind (Lvm6.Ty.nc_sumcheckE2 _ _ _ _) fun _ ↦
     Lvm6.Ty.nc_bind (Lvm6.Ty.nc_e2Reads _) fun _ ↦ Lvm6.Ty.nc_bind (Lvm6.Ty.nc_e2Reads _) fun _ ↦ trivial
 
-theorem nc_relayProgQ2 (ry : List E2) (ty vS : E2) : (relayProgQ2 Ti ry ty vS).NoCommit := by
-  unfold relayProgQ2
-  exact Lvm6.Ty.nc_bind (Lvm6.Ty.nc_sumcheckE2 _ _ _ _) fun _ ↦ Lvm6.Ty.nc_bind (Lvm6.Ty.nc_e2Reads _) fun _ ↦
-    Lvm6.Ty.nc_bind (Lvm6.Ty.nc_require _) fun _ ↦ trivial
-
 theorem nc_lvmBusProgGB (μ : ℕ) : (lvmBusProgGB μ).NoCommit :=
   Lvm6.Ty.nc_bind (Lvm6.Ty.nc_e2SampleN _ _) fun _ ↦
     Lvm6.Ty.nc_bind (Lvm6.Ty.nc_bind Lvm6.Ty.nc_e2Read fun _ ↦ Lvm6.Ty.nc_bind Lvm6.Ty.nc_e2Read fun _ ↦
@@ -146,7 +112,7 @@ theorem nc_lvmBusProgGB (μ : ℕ) : (lvmBusProgGB μ).NoCommit :=
 
 theorem nc_typedProgB : (typedProgB Ti pwA pwB tabs acc pB).NoCommit := by
   unfold typedProgB miniBusLProgB
-  exact Lvm6.Ty.nc_bind nc_zeroProgQ2 fun _ ↦ Lvm6.Ty.nc_bind (nc_wireSumQ2 _) fun _ ↦ Lvm6.Ty.nc_bind (nc_relayProgQ2 Ti _ _ _) fun _ ↦
+  exact Lvm6.Ty.nc_bind nc_zeroProgQ2 fun _ ↦ Lvm6.Ty.nc_bind (nc_wireSumQ2 _) fun _ ↦
     Lvm6.Ty.nc_bind (Fold3.nc_accProgB _ _ _ _ _ _ _ _) fun _ ↦ Lvm6.Ty.nc_bind (Lvm6.Ty.nc_require _) fun _ ↦
       Lvm6.Ty.nc_bind (Lvm6.Ty.nc_bind (nc_lvmBusProgGB _) fun _ ↦ trivial) fun _ ↦ trivial
 
@@ -171,15 +137,13 @@ theorem typedProgB_ma (μ : ℕ) :
   unfold typedProgB
   refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun w ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun r ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
   refine RetAll.bind (RetAll.mono (fun cl hcl ↦ ?_) (miniBusLProgB_ma LB tabs))
   intro c hc
   simp only [claimsOnStackB, List.cons_append, List.nil_append, List.mem_cons] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | hc
-  · exact (isMA_recClaimB 0 _ _ μ).multiaffine
-  · exact (isMA_recClaimB 1 _ _ μ).multiaffine
+  rcases hc with rfl | rfl | rfl | rfl | hc
+  · exact (isMA_regClaimB Ti _ _ _ μ).multiaffine
   · exact (isMA_regClaimB Ti _ _ _ μ).multiaffine
   · exact (isMA_regClaimB Ti _ _ _ μ).multiaffine
   · exact (isMA_regClaimB Ti _ _ _ μ).multiaffine
