@@ -1,3 +1,4 @@
+/- Codex Yukon measurement candidate, 2026-12-11. -/
 /-
   The solution of the challenge (`harness/challenge/Challenge.lean.in`, rendered from this entry's
   `claim.json` by `harness/render-challenge.py`) for lvm6. Everything except `submission`,
