@@ -212,7 +212,7 @@ def fTreeProg (κ : ℕ) : VF TreeOutF :=
   VF.bind (fE2Reads 8) fun dd =>
   VF.bind (fE2Sample Lvm6.K.gU) fun u =>
   VF.bind (fE2Reads 21) fun o' =>
-  VF.bind (fKHead6 (κ - 4) 8 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
+  VF.bind (fKHead6 (κ - 4) 21 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
   VF.bind (fTreeEnd6 (κ - 4) (toKF hd.claim)) fun en =>
   VF.pure ⟨δ, ρ, dd, u, oLowF u dd ++ o', hd, en⟩
 
@@ -243,10 +243,10 @@ def TreeSF.dec (t : TreeSF) : Lvm6.TreeOut :=
 /-- `treeColsS` (ORD's order: `c_out` first, then the wiring and root claims) in the word field. -/
 def treeColsF (κ : ℕ) (h : Digest) (out : TreeOutF) : List (List FE2 × FE2) :=
   ((out.u :: out.ρ) ++ out.hd.ϱm, out.hd.cout) ::
-    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF m 6,
+    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (13 + m) 6,
       out.dd.getD m 0 + eqAtF out.ρ 0 * algebraMap K FE2 (out.δ.getD m 0))) ++
-    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (4 + m) 6, out.dd.getD (4 + m) 0)) ++
-    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (4 + m) 6, algebraMap K FE2 (K.ofLane (dLane h m)))))
+    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (17 + m) 6, out.dd.getD (4 + m) 0)) ++
+    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (17 + m) 6, algebraMap K FE2 (K.ofLane (dLane h m)))))
 
 theorem map_bitsF {F F' : Type} [Field F] [Field F'] (φ : F →+* F') :
     ∀ (z m : ℕ), (bitsF z m : List F).map φ = bitsF z m

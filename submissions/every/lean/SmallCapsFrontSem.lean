@@ -16,18 +16,18 @@ def FrontReady (M : Mem) (raw : Proof) (L : Log) : Prop :=
       rdK M (wB6 i+occ6 i*p+t) = (rows6 i L (cap6 raw i) p).getD t 0) ∧
     (∀ p < nCh6 P17, ∀ a, fmAns (fsQ6 P17 raw) zeroDL L p = some a → ∀ m < 4,
       rd M (ansB+4*p+m) = (packBytes a.toList).getD m 0) ∧
-    (∀ j < 8697, rd M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0)
+    (∀ j < 6670, rd M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0)
 
 attribute [local irreducible] semXIR
 
 theorem front_sem (c : Digest) (p raw : Proof) (L : Log) (s : St)
-    (hRaw : raw.size = 208984) (hLow : 76424 ≤ p.size) (hHigh : p.size ≤ 331736)
+    (hRaw : raw.size = 196096) (hLow : 76424 ≤ p.size) (hHigh : p.size ≤ 315936)
     (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c p L).length ≤ 2^64)
     (hSt : ¬ StateHit L) (hlabels : (L.map logicalAnswer).Nodup) (inv : Inv s.M) (room : bX6+L.length+L.length ≤ s.M.size)
     (slots : List ((Nat × Nat) × Nat))
-    (loc : ∀ e ∈ slots, e.2 < 8697)
+    (loc : ∀ e ∈ slots, e.2 < 6670)
     (fit : ∀ e ∈ slots, ShortFrontAligned.SlotFits s.M.size e)
-    (read : ∀ j < 8697, rd (semXIR (extractorInput c p L).toArray (recoverList slots)
+    (read : ∀ j < 6670, rd (semXIR (extractorInput c p L).toArray (recoverList slots)
       (semXIR (extractorInput c p L).toArray (idxIR4 bX6 (posL p.size)) s)).M (denseBase+j) =
       (packBytes raw.data.toList).getD (layoutWord j) 0)
     (cap : Nat → Nat) (hcap : ∀ i < 3, cap i+4*2^lv6 i < 2^62)
@@ -50,7 +50,7 @@ theorem front_sem (c : Digest) (p raw : Proof) (L : Log) (s : St)
   have zz : reset.M.size = s.M.size := (size_sem ..).trans zr
   have zf : ready.M.size = s.M.size := (size_sem ..).trans zz
   have chainRoom : chEnd ≤ reset.M.size := by rw [zz]; exact (show chEnd ≤ bX6 by decide).trans (by omega)
-  have data : ∀ j < 8697, rd reset.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0 := by
+  have data : ∀ j < 6670, rd reset.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0 := by
     intro j hj
     rw [show rd reset.M (denseBase+j) = rd recovered.M (denseBase+j) from
       resetHeap I recovered _ (by change 256 ≤ 33488896+j; omega)]
@@ -70,7 +70,7 @@ theorem front_sem (c : Digest) (p raw : Proof) (L : Log) (s : St)
       have h := loc e he
       change 2147483648+j ≠ 33488896+e.2
       omega
-  have wordRead : ∀ j < 8697, rd ready.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0 := by
+  have wordRead : ∀ j < 6670, rd ready.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0 := by
     intro j hj
     rw [keeps _ (by change 256 ≤ 33488896+j; omega) (Or.inr (by change 16801792 ≤ 33488896+j; omega))]
     exact data j hj

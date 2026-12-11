@@ -46,7 +46,7 @@ def treeRest (κ : ℕ) (v : HeadV) : VerifierProgram Lvm6.K.TreeOut :=
       (oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1) v.2.2.2.2.2.2) >>= fun claim ↦
   sumcheckE2 gC2 v.2.2.2.2.2.2 3 (List.replicate 6 none) >>= fun om ↦
   e2Read >>= fun cout ↦
-  VerifierProgram.require (midWt 8 (v.2.2.2.2.2.1.headD 0) (v.2.2.2.2.2.1.drop 1) om.1 * cout = om.2) >>=
+  VerifierProgram.require (midWt 21 (v.2.2.2.2.2.1.headD 0) (v.2.2.2.2.2.1.drop 1) om.1 * cout = om.2) >>=
     fun _ ↦
   treeEnd6 (κ - 4) claim >>= fun en ↦
   pure ⟨v.1, v.2.1, v.2.2.1, v.2.2.2.1, oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1,

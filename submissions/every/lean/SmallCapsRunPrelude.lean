@@ -32,7 +32,7 @@ theorem wf_layeredIR : WF (layeredIR descentBody) :=
     (wf_extIRWith (pz := packedBytes) (dec := .blk []) (by simp [WF])).2.2⟩
 
 theorem bounds_layeredFront (c : Digest) (p : Proof) (L : Log) (s : St)
-    (hLow : 76424 ≤ p.size) (hHigh : p.size ≤ 331736) (inv : Inv s.M)
+    (hLow : 76424 ≤ p.size) (hHigh : p.size ≤ 315936) (inv : Inv s.M)
     (room : mem6 ≤ s.M.size) (hq : ∀ e ∈ L, e.1.size < 2^64)
     (ht : (extractorInput c p L).length ≤ 2^64)
     (slots : List ((Nat × Nat) × Nat)) (cap : Nat → Nat) :

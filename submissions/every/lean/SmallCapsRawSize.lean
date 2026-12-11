@@ -20,7 +20,7 @@ theorem nodeWidth_check : planP17.all (fun e => match e.k with
     | .node .. => e.len == 64
     | _ => true) = true := by decide +kernel
 
-theorem contributionTotal : (planP17.map contributionSize).sum = 208984 := by decide +kernel
+theorem contributionTotal : (planP17.map contributionSize).sum = 196096 := by decide +kernel
 
 theorem contribution_bytes (tr : Trace) (i : Nat) (e : PE6)
     (size : (qOf tr i).size = e.len)
@@ -39,9 +39,9 @@ theorem contribution_bytes (tr : Trace) (i : Nat) (e : PE6)
     split <;> simp [List.length_drop, List.length_take, length, he]
 
 theorem canonicalProofSize {tr : Trace} {c : Digest} (h : LinkOk6 P6 c tr) :
-    (reassemble6 P6 tr).size = 208984 := by
+    (reassemble6 P6 tr).size = 196096 := by
   change LinkOk6 (planOf P17) c tr at h
-  change (reassemble6 (planOf P17) tr).size = 208984
+  change (reassemble6 (planOf P17) tr).size = 196096
   rw [planOf_P17_eq] at h ⊢
   rw [reassemble6, size_mk, bodyTo, List.length_flatMap, ← contributionTotal]
   apply congrArg List.sum

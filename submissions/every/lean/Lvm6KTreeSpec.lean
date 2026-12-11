@@ -58,7 +58,7 @@ def treeProgFlat (P : ℕ) : VerifierProgram TreeOut :=
   e2Reads (7 + 1) >>= fun dd ↦
   e2Sample gU >>= fun u ↦
   e2Reads (20 + 1) >>= fun o' ↦
-  kHead6 P 8 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
+  kHead6 P 21 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
   treeEnd6 P hd.claim >>= fun en ↦
   pure ⟨δ, ρ, dd, u, oLow u dd ++ o', hd, en⟩
 
@@ -77,18 +77,18 @@ theorem treeCols_inv {P : ℕ} {Q : Stack} {h : Digest} {out : TreeOut}
     (hc : ∀ c ∈ treeCols (P + 4) h out, ColTrue (P + 4 + 6) Q c) :
     WireOk (P + 3 + 1) Q out.δ out.ρ out.dd ∧ RootOk (P + 3 + 1) Q h ∧
       stepMleK (P + 4 + 6) ((out.u :: out.ρ) ++ out.hd.ϱm) Q = out.hd.cout := by
-  have hL : ∀ m < 4, stepMleK (P + 4 + 6) (out.ρ ++ [0] ++ bitsF m 6) Q =
+  have hL : ∀ m < 4, stepMleK (P + 4 + 6) (out.ρ ++ [0] ++ bitsF (13 + m) 6) Q =
       out.dd.getD m 0 + eqAtF out.ρ 0 * kF (out.δ.getD m 0) := fun m hm ↦
-    (hc (out.ρ ++ [0] ++ bitsF m 6, out.dd.getD m 0 + eqAtF out.ρ 0 * kF (out.δ.getD m 0))
+    (hc (out.ρ ++ [0] ++ bitsF (13 + m) 6, out.dd.getD m 0 + eqAtF out.ρ 0 * kF (out.δ.getD m 0))
       (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
         (List.mem_map.2 ⟨m, List.mem_range.2 hm, rfl⟩))))).2
-  have hR : ∀ m < 4, stepMleK (P + 4 + 6) (out.ρ ++ [0] ++ bitsF (4 + m) 6) Q = out.dd.getD (4 + m) 0 :=
-    fun m hm ↦ (hc (out.ρ ++ [0] ++ bitsF (4 + m) 6, out.dd.getD (4 + m) 0)
+  have hR : ∀ m < 4, stepMleK (P + 4 + 6) (out.ρ ++ [0] ++ bitsF (17 + m) 6) Q = out.dd.getD (4 + m) 0 :=
+    fun m hm ↦ (hc (out.ρ ++ [0] ++ bitsF (17 + m) 6, out.dd.getD (4 + m) 0)
       (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
         (List.mem_map.2 ⟨m, List.mem_range.2 hm, rfl⟩))))).2
-  have hB : ∀ m < 4, stepMleK (P + 4 + 6) (bitsF 0 (P + 4) ++ bitsF (4 + m) 6) Q =
+  have hB : ∀ m < 4, stepMleK (P + 4 + 6) (bitsF 0 (P + 4) ++ bitsF (17 + m) 6) Q =
       kF (K.ofLane (dLane h m)) := fun m hm ↦
-    (hc (bitsF 0 (P + 4) ++ bitsF (4 + m) 6, kF (K.ofLane (dLane h m)))
+    (hc (bitsF 0 (P + 4) ++ bitsF (17 + m) 6, kF (K.ofLane (dLane h m)))
       (List.mem_append_left _ (List.mem_append_right _
         (List.mem_map.2 ⟨m, List.mem_range.2 hm, rfl⟩)))).2
   have hM : stepMleK (P + 4 + 6) ((out.u :: out.ρ) ++ out.hd.ϱm) Q = out.hd.cout :=
@@ -128,7 +128,7 @@ noncomputable def treeSpecW (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1
     (fun _ h' ↦ h') (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun o' ↦
   if ho' : o'.length = 20 + 1 then
   let R' : β → Prop := fun q ↦ WireOk (P + 3 + 1) (stk q) δ ρ dd ∧ RootOk (P + 3 + 1) (stk q) h ∧ R q
-  ((headSpec (T := 0) hst hcard R' (fun q ↦ Itree (P + 4) (stk q)) stk P 8 (by norm_num)
+  ((headSpec (T := 0) hst hcard R' (fun q ↦ Itree (P + 4) (stk q)) stk P 21 (by norm_num)
       (fun q x l hl ↦ laneWord_Itree_one _ _ _ hl) (inst := u :: ρ) (output := oLow u dd ++ o')
       (by simp [hρ]) (by simp [oLow, ho']) zero_le).mono
     (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hout, hmid, hW, hroot, hR⟩ ↦
