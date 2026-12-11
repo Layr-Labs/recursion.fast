@@ -30,14 +30,14 @@ open Lvm6.X
 
 /-! ## The layout -/
 
-/-- `STREAM A`'s base: slot 14 of the decoded stack. -/ def tBA : ℕ := 70778880
-/-- Child A's `σ` base (`tBA + 2^17`). -/ def sBA : ℕ := 70909952
-/-- `STREAM B`'s base: slot 15 of the decoded stack. -/ def tBB : ℕ := 71041024
-/-- Child B's `σ` base (`tBB + 2^17`). -/ def sBB : ℕ := 71172096
+/-- `STREAM A`'s base: slot 15 of the decoded stack. -/ def tBA : ℕ := 71041024
+/-- Child A's `σ` base (`tBA + 2^17`). -/ def sBA : ℕ := 71172096
+/-- `STREAM B`'s base: slot 24 of the decoded stack. -/ def tBB : ℕ := 73400320
+/-- Child B's `σ` base (`tBB + 2^17`). -/ def sBB : ℕ := 73531392
 
-theorem tBA_eq : tBA = colB6 + 14 * stride6 := rfl
+theorem tBA_eq : tBA = colB6 + 15 * stride6 := rfl
 theorem sBA_eq : sBA = tBA + 2 ^ 17 := rfl
-theorem tBB_eq : tBB = colB6 + 15 * stride6 := rfl
+theorem tBB_eq : tBB = colB6 + 24 * stride6 := rfl
 theorem sBB_eq : sBB = tBB + 2 ^ 17 := rfl
 
 /-! ## The witness of a stack -/
@@ -46,10 +46,10 @@ theorem sBB_eq : sBB = tBB + 2 ^ 17 := rfl
 def childB (q : Stack) (k : ℕ) : Signed :=
   leftOf6 lensD leafLsD (stW q) (k * stride6) (k * stride6 + 2 ^ 17)
 
-/-- **The shape-B witness of a stack**: the node of the header's child statement `c'` (child A, slot 14) and the leaf
-statement `leafStmt h n` (child B, slot 15). -/
+/-- **The shape-B witness of a stack**: the node of the header's child statement `c'` (child A, slot 15) and the leaf
+statement `leafStmt h n` (child B, slot 24). -/
 def witOfB (x : Hdr) (q : Stack) : Wit :=
-  .node x.c' (leafStmt x.h x.n.toNat) (childB q 14) (childB q 15)
+  .node x.c' (leafStmt x.h x.n.toNat) (childB q 15) (childB q 24)
 
 /-- **Every window's child fits the output format** (`childFits6`'s proof at any window). -/
 theorem leftOf6_fits (W : ℕ → Word) (tB sB : ℕ) : (leftOf6 lensD leafLsD W tB sB).Fits := by
@@ -73,7 +73,7 @@ theorem leftOf6_fits (W : ℕ → Word) (tB sB : ℕ) : (leftOf6 lensD leafLsD W
 theorem childFitsB (q : Stack) (k : ℕ) : (childB q k).Fits := leftOf6_fits _ _ _
 
 /-- **The shape-B witness fits the output format.** -/
-theorem fits_witOfB (x : Hdr) (q : Stack) : (witOfB x q).Fits := ⟨childFitsB q 14, childFitsB q 15⟩
+theorem fits_witOfB (x : Hdr) (q : Stack) : (witOfB x q).Fits := ⟨childFitsB q 15, childFitsB q 24⟩
 
 /-! ## The program -/
 
@@ -167,16 +167,16 @@ theorem nodeOutIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) (c' h : Digest) 
 
 /-! ## From the heap to the witness -/
 
-/-- **The heap holds the stack `q`'s slots 0–15** from `colB6` (the two windows are slots 14 and 15). -/
-def HeapHoldsB (M : Mem) (q : Stack) : Prop := ∀ w < 16 * stride6, rd M (colB6 + w) = stW q w
+/-- **The heap holds the stack `q`'s slots 0–24** from `colB6` (the two windows are slots 15 and 24). -/
+def HeapHoldsB (M : Mem) (q : Stack) : Prop := ∀ w < 25 * stride6, rd M (colB6 + w) = stW q w
 
-/-- **The output's witness is the stack's**: on a heap holding `q`'s slots 0–15, the node witness of
+/-- **The output's witness is the stack's**: on a heap holding `q`'s slots 0–24, the node witness of
 `nodeOutIRB_sem` for the header `x` is `witOfB x q`. -/
 theorem out_witOfB {M : Mem} {q : Stack} (hH : HeapHoldsB M q) (x : Hdr) :
     (Wit.node x.c' (leafStmt x.h x.n.toNat) (leftOf6 lensD leafLsD (rd M) tBA sBA)
       (leftOf6 lensD leafLsD (rd M) tBB sBB)) = witOfB x q := by
   have hw : lanesOf lensD = 68330 := by have := lanesD; omega
-  have hl : ∀ k, k < 16 → ∀ tB sB, tB = colB6 + k * stride6 → sB = tB + 2 ^ 17 →
+  have hl : ∀ k, k < 25 → ∀ tB sB, tB = colB6 + k * stride6 → sB = tB + 2 ^ 17 →
       leftOf6 lensD leafLsD (rd M) tB sB = childB q k := by
     intro k hk tB sB htB hsB
     subst htB hsB
@@ -187,7 +187,7 @@ theorem out_witOfB {M : Mem} {q : Stack} (hH : HeapHoldsB M q) (x : Hdr) :
         hH _ (by simp only [stride6] at *; omega)]
     · rw [show colB6 + k * stride6 + 2 ^ 17 + j = colB6 + (k * stride6 + 2 ^ 17 + j) by ring,
         hH _ (by simp only [stride6] at *; omega)]
-  rw [witOfB, hl 14 (by norm_num) tBA sBA rfl rfl, hl 15 (by norm_num) tBB sBB rfl rfl]
+  rw [witOfB, hl 15 (by norm_num) tBA sBA rfl rfl, hl 24 (by norm_num) tBB sBB rfl rfl]
 
 /-- The shape-B witness's words (`decodeWit` reads it back). -/
 theorem decodeWit_witOfB (x : Hdr) (q : Stack) : decodeWit (witWords (witOfB x q)) = some (witOfB x q) :=
