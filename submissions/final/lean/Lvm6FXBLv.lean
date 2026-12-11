@@ -1,19 +1,19 @@
--- Shape B at rate 1/32: the twin (namespace `Lvm6.XGB`) of `Lvm6FXGLv` with level 0 at height 23.
--- New for P17F (LEAN stream, X): the concrete descent at the final shape `P17H` (twin of `Lvm6XLv18`, namespace
--- `Lvm6.XG`): the layout at `P17H`'s heights inside `mem6 = 2^31` (`level0G_fits`), the groups, `LvD`, `finX`, the
--- budgets, `DescOk6`, the layout facts and the levels' starts at `ladG`.
+-- Shape B (B1, 3-level rate-jump WHIR): the concrete 3-level descent layout inside `mem6B = 2^32`,
+-- groups (`[grpD i 3 16 8, grpD i 2 64 32]` on levels 1–2), `LvD`, part obligations, layout facts,
+-- and start representations (`rep_start_1`, `rep_start_2`) against `midB1` and `finB`.
 import Lvm6FXBDesc
 import Lvm6FXBParts
 import Lvm6VBWhir
 
 /-!
-# The descent at `P17H`
+# The 3-level descent layout at Shape B (B1)
 
-* Layout (`P17H`): rows `wB6` (`[2^27, 444,596,224)`), levels 3–1 above `bDep = 452,984,832` (buffers `bfD i k`,
-  tables `tbD i`, scratch `BD i`, columns `colBD i`), level 0's buffers from `327,155,712`, its scratch, its 67 columns
-  `[1,438,650,432, 1,719,668,800)`, all below `2^31`.
-* `strD`, `grpD`, `gsD`, `LvD`, `finX` (as at `P17`, at `P17H`'s heights and layout); `groupOk`, `levelOk`, `levelSz`,
-  `sizeIR_desc`, `budgetD`, **`descOk6`**, `layoutD`, `glueLay`, `grpsOK`; `rep_start_0 … _3` at `ladG`.
+* Layout inside `2^32`: rows `wB6` (`[2^27, 1,375,731,712)`), log index `[1,375,731,712, bDep)`,
+  levels 2–1 above `bDep = 1,384,120,320`, level 0's buffers from `570,425,344` and columns up to
+  `3,707,768,912 ≤ 2^32`.
+* `strD`, `grpD`, `gsD` (2-group split `[3×16, 2×64]` on levels 1–2), `LvD`, `dD_le`, `sbPart`,
+  `grpOk`, `groupOk`, `trPart`, `levelOk`, `levelSz`, `lvB`, `nrD`, `cost_descX6`, `layoutD`,
+  `glueLay`, `grpsOK`, `rep_start_1`, `rep_start_2`.
 -/
 
 set_option autoImplicit false
@@ -25,47 +25,42 @@ open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanV
 open LeanVM.Protocol.Compile (Ev)
 open Lvm6.X
 
-/-! ## Rows and layout at `P17H` -/
+/-! ## Rows and layout inside `2^32` -/
 
-/-- Level `i`'s committed rows at shape B: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
+/-- Level `i`'s committed rows at B1: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
 def wB6 : ℕ → ℕ
   | 0 => 134217728
-  | 1 => 327155712
-  | 2 => 595591168
-  | _ => 662700032
+  | 1 => 570425344
+  | _ => 1107296256
 
-/-- Buffer `k` of level `i` at shape B (`bsz (ht6 i) 0 (rndD i) k` words; levels 1–3 buffer `0` is the rows). -/
+/-- Buffer `k` of level `i` at B1 (`bsz (ht6 i) 0 5 k` words; levels 1–2 buffer `0` is the rows). -/
 def bfD : ℕ → ℕ → ℕ
-  | 0, k => [327155712, 864026624, 1132462080, 1266679808, 1333788672, 1367343104, 1384120320].getD k 0
-  | 1, k => [327155712, 704643072, 838860800, 905969664, 939524096].getD k 0
-  | 2, k => [595591168, 1317015616, 1350570048, 1367347264, 1375735872].getD k 0
-  | _, k => [662700032, 1470111872, 1486889088, 1495277696, 1499472000].getD k 0
+  | 0, k => [570425344, 1644167168, 2181038080, 2449473536, 2583691264, 2650800128].getD k 0
+  | 1, k => [570425344, 1384120320, 1652555776, 1786773504, 1853882368, 1887436800].getD k 0
+  | _, k => [1107296256, 2533363792, 2667581520, 2734690384, 2768244816, 2785022032].getD k 0
 
-/-- The loaders' table at shape B. -/
+/-- The loaders' table at B1. -/
 def tbD : ℕ → ℕ
-  | 0 => 1392508928
-  | 1 => 956301312
-  | 2 => 1379930176
-  | _ => 1501569152
+  | 0 => 2684354560
+  | 1 => 1904214016
+  | _ => 2793410640
 
-/-- The builder's table at shape B. -/
+/-- The builder's table at B1. -/
 def tSD (i : ℕ) : ℕ := tbD i + 16
 
-/-- The decoder's scratch at shape B. -/
+/-- The decoder's scratch at B1. -/
 def BD : ℕ → ℕ
-  | 0 => 1392508992
-  | 1 => 956301376
-  | 2 => 1379930240
-  | _ => 1501569216
+  | 0 => 2684354640
+  | 1 => 1904214096
+  | _ => 2793410720
 
-/-- The columns at shape B. -/
+/-- The columns at B1. -/
 def colBD : ℕ → ℕ
-  | 0 => 1493172224
-  | 1 => 1048580160
-  | 2 => 1403003008
-  | _ => 1513107648
+  | 0 => 2868908112
+  | 1 => 1996492880
+  | _ => 2839552160
 
-/-- The column stride. -/
+/-- The column stride (`2^ht6 i`). -/
 def strD (i : ℕ) : ℕ := 2 ^ ht6 i
 
 /-- A group of level `i`: `nr` rounds of `n` columns, the builder's lane bound `K`. -/
@@ -73,91 +68,65 @@ def grpD (i nr n K : ℕ) : GroupX :=
   ⟨sbIR (ht6 i + 1) (ht6 i) (BD i) (colBD i) (strD i) (dD i) (tSD i) K, ldF (tbD i) (BD i) (ht6 i), nr, n,
     dD i + 3⟩
 
-/-- Level `i`'s groups. -/
+/-- Level `i`'s groups: levels 1–2 split the 5 rounds into 2 groups (`3×16` + `2×64` = `176` lanes). -/
 def gsD : ℕ → List GroupX
-  | 0 => [grpD 0 1 4 2, grpD 0 1 8 4, grpD 0 1 16 8, grpD 0 1 32 16, grpD 0 1 64 32, grpD 0 1 67 64]
-  | i + 1 => [grpD (i + 1) 4 32 16]
+  | 0 => [grpD 0 1 4 2, grpD 0 1 8 4, grpD 0 1 16 8, grpD 0 1 32 16, grpD 0 1 50 32]
+  | i + 1 => [grpD (i + 1) 3 16 8, grpD (i + 1) 2 64 32]
 
-/-- **The levels** (`P17H`): level 0 glues level 1's columns and expands the committed rows; levels 1–2 glue the
-next level's columns; level 3 (the final level, residual 6) starts from `s`. -/
+/-- **The levels** (B1): level 1 glues level 2's 64 columns; level 2 (final, residual 8, fold 5) starts from `F.s`. -/
 def LvD (F : FrontA) : ℕ → LevelX
-  | 0 => ⟨tr0M (kapD 1) 4 (colBD 1) (strD 1) (F.hi 0) (colBD 0) (strD 0) (ht6 0) (wB6 0) (bfD 0) (F.ch 0)
+  | 0 => ⟨tr0M (kapD 1) 5 (colBD 1) (strD 1) (F.hi 0) (colBD 0) (strD 0) (ht6 0) (wB6 0) (bfD 0) (F.ch 0)
       (tbD 0) (tSD 0), gsD 0, BD 0, colBD 0, strD 0⟩
-  | 3 => ⟨trF (kapD 3) 4 F.s (colBD 3) (strD 3) (ht6 3) (bfD 3) (F.ch 3) (tbD 3) (tSD 3), gsD 3, BD 3,
-      colBD 3, strD 3⟩
-  | i => ⟨trM (kapD (i + 1)) 4 4 (colBD (i + 1)) (strD (i + 1)) (F.hi i) (colBD i) (strD i) (ht6 i) (bfD i)
-      (F.ch i) (tbD i) (tSD i), gsD i, BD i, colBD i, strD i⟩
+  | 1 => ⟨trM (kapD 2) 5 5 (colBD 2) (strD 2) (F.hi 1) (colBD 1) (strD 1) (ht6 1) (bfD 1)
+      (F.ch 1) (tbD 1) (tSD 1), gsD 1, BD 1, colBD 1, strD 1⟩
+  | _ => ⟨trF (kapD 2) 5 F.s (colBD 2) (strD 2) (ht6 2) (bfD 2) (F.ch 2) (tbD 2) (tSD 2), gsD 2, BD 2,
+      colBD 2, strD 2⟩
 
-/-- **The level-0 map**: stack slot `m` from level 0's column `2m` (lane `m`, real part). -/
-def finX : XIR := finIR (fun m ↦ colBD 0 + strD 0 * (2 * m)) 34
-
-/-- `dD_le` (twin at `P17H`). -/
-theorem dD_le {i : ℕ} (hi : i < 4) : dD i + 3 ≤ 2 ^ ht6 i := by
+theorem dD_le {i : ℕ} (hi : i < 3) : dD i + 3 ≤ 2 ^ ht6 i := by
   interval_cases i <;> decide +kernel
 
-/-- `sbPart` (twin at `P17H`). -/
-theorem sbPart {i : ℕ} (hi : i < 4) (B colB str tS K n : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) :
+theorem sbPart {i : ℕ} (hi : i < 3) (B colB str tS K n : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) :
     LoopPart (sbIR (ht6 i + 1) (ht6 i) B colB str (dD i) tS K) (sbCap i n) where
   wf := wf_sbIR ..
   noLoopT := noLoopT_sbIR ..
   outs t := outs_sbIR _ _ _ _ _ _ _ _ t
   cost t := by
     have hd := dD_le hi
-    have h21 := ht6_le i
-    have hp : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) h21
-    have e21 : (2 : ℕ) ^ 22 = 4194304 := by norm_num
-    have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
+    have h24 := ht6_le i
+    have hp : 2 ^ ht6 i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) h24
     rw [cost_sbIR _ _ _ _ _ _ _ _ t (by omega) (lt_of_le_of_lt hp (by norm_num)) (by omega) hK64]
-    have h1 := sbCost_le22 (K := K) h21 (show dD i + 1 ≤ 2 ^ ht6 i by omega)
+    have h1 := sbCost_le24 (K := K) h24 (show dD i + 1 ≤ 2 ^ ht6 i by omega)
     have h2 := Nat.mul_le_mul_right (2 ^ (ht6 i + 13)) hK
     simp only [sbCap]
     omega
   low := allBelow_sbIR ..
 
-/-- `grpOk` (twin at `P17H`). -/
-theorem grpOk {i : ℕ} (hi : i < 4) (nr n K : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) (hn : n ≤ lns i) :
+theorem grpOk {i : ℕ} (hi : i < 3) (nr n K : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) (hn : n ≤ lns i) :
     GroupOk i (grpD i nr n K) :=
-  ⟨sbPart hi _ _ _ _ K n hK hK64, ⟨ldF_part22 _ _ (ht6_le i), allBelow_ldF ..⟩, dD_le hi, hn⟩
+  ⟨sbPart hi _ _ _ _ K n hK hK64, ⟨ldF_part24 _ _ (ht6_le i), allBelow_ldF ..⟩, dD_le hi, hn⟩
 
-/-- `groupOk` (twin at `P17H`). -/
-theorem groupOk {i : ℕ} (hi : i < 4) : ∀ g ∈ gsD i, GroupOk i g := by
+theorem groupOk {i : ℕ} (hi : i < 3) : ∀ g ∈ gsD i, GroupOk i g := by
   intro g hg
   rcases i with _ | i
   · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases hg with rfl | rfl | rfl | rfl | rfl <;>
       exact grpOk hi _ _ _ (by norm_num) (by norm_num) (by simp [lns])
   · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    subst hg
-    exact grpOk hi _ _ _ (by norm_num) (by norm_num) (by simp [lns])
+    rcases hg with rfl | rfl <;>
+      exact grpOk hi _ _ _ (by norm_num) (by norm_num) (by simp [lns])
 
-/-- `trPart` (twin at `P17H`). -/
-theorem trPart (F : FrontA) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 4) : PartOk (LvD F i).tr trCap := by
+theorem trPart (F : FrontA) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 3) : PartOk (LvD F i).tr trCap := by
   interval_cases i
-  · exact partOk_up (trM_part _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by norm_num) (by decide)) trCap_up
-  · exact partOk_up (trM_part _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by norm_num) (by decide)) trCap_up
+  · exact trM_part28 _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by norm_num) (by decide)
   · exact partOk_up (trF_part _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by decide)) trCap_up
 
-/-- **`LevelOk` at levels 1–3.** -/
-theorem levelOk (F : FrontA) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 4) : LevelOk i (LvD F i) := by
+theorem levelOk (F : FrontA) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 3) : LevelOk i (LvD F i) := by
   refine ⟨trPart F h1 hi, ?_, ?_, ?_, ?_⟩
   · have := groupOk hi
     interval_cases i <;> exact this
   all_goals interval_cases i <;> simp [LvD, gsD, grpD, rds, lns]
 
-/-- Level 0's columns: `4 + 8 + 16 + 32 + 64 + 67 = 191`. -/
-theorem lanesD_0 (F : FrontA) : ((LvD F 0).gs.map fun g ↦ g.nr * g.n).sum = 191 := by
-  simp [LvD, gsD, grpD]
-
-/-- **`LevelOk 0` fails**: X9's tables make round `r` compare `2·2^r` columns and decode `2·2^(r+1)`, so `GrpOK`
-needs at least `4 + 8 + 16 + 32 + 64 + 64 = 188` columns at level 0, over `lns 0 = 130` (X2's six "window
-lanes" at the last round); `descOk6` holds nonetheless. -/
-theorem not_levelOk_0 (F : FrontA) : ¬ LevelOk 0 (LvD F 0) := fun h ↦ by
-  have := h.lanes
-  rw [lanesD_0] at this
-  simp [lns] at this
-
-/-- `levelSz` (twin at `P17H`). -/
-theorem levelSz (F : FrontA) {i : ℕ} (hi : i < 4) : LevelSz i (LvD F i) := by
+theorem levelSz (F : FrontA) {i : ℕ} (hi : i < 3) : LevelSz i (LvD F i) := by
   have hsb : ∀ g ∈ gsD i, sizeIR g.sb ≤ sbSz := by
     intro g hg
     have e1 : sizeIR (wtabNIR (ht6 i + 1) (tbA' (BD i) (ht6 i))) ≤ 8000 := by
@@ -170,39 +139,32 @@ theorem levelSz (F : FrontA) {i : ℕ} (hi : i < 4) : LevelSz i (LvD F i) := by
         simp only [sbSz]; omega
     rcases i with _ | i
     · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;> exact key _
+      rcases hg with rfl | rfl | rfl | rfl | rfl <;> exact key _
     · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key _
+      rcases hg with rfl | rfl <;> exact key _
   have hld : ∀ g ∈ gsD i, sizeIR g.ld ≤ ldSz := by
     intro g hg
     have key : sizeIR (ldF (tbD i) (BD i) (ht6 i)) ≤ ldSz := by rw [sizeIR_ldF]; simp only [ldSz]; norm_num
     rcases i with _ | i
     · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;> exact key
+      rcases hg with rfl | rfl | rfl | rfl | rfl <;> exact key
     · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key
+      rcases hg with rfl | rfl <;> exact key
   interval_cases i
   · exact ⟨sizeIR_tr0M_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
   · exact ⟨sizeIR_trM_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num) (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
-  · exact ⟨sizeIR_trM_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num) (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
   · exact ⟨sizeIR_trF_le _ _ _ _ _ _ _ _ _ _ (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
 
-/-- **The descent fits `2^19` statements** (`P17`). -/
-theorem sizeIR_desc (F : FrontA) : sizeIR (descX6 (LvD F) finX) ≤ 2 ^ 19 :=
-  sizeIR_descX6_le (fun i hi ↦ levelSz F hi) (by rw [finX, sizeIR_finIR]; simp only [finSz]; norm_num)
-
-/-- `levelX_struct'` (twin at `P17H`). -/
 theorem levelX_struct' {i : ℕ} {L : LevelX} (htr : PartOk L.tr trCap) (hg : ∀ g ∈ L.gs, GroupOk i g) :
     WF (levelX i L) ∧ NoLoopT (levelX i L) ∧ ∀ t, outs (levelX i L) t = 0 := by
   obtain ⟨a, b, c⟩ := groupsX_struct i L.B L.colB L.str L.gs hg
   exact ⟨⟨htr.wf, by simp +decide [WF], a⟩, ⟨htr.noLoopT, trivial, b⟩,
     fun t ↦ by simp only [levelX, outs, htr.outs, c, Nat.add_zero]⟩
 
-/-- A level's cost from its actual rounds and columns (no `LevelOk` needed). -/
 theorem cost_levelX_le' {i : ℕ} {L : LevelX} (htr : PartOk L.tr trCap) (hg : ∀ g ∈ L.gs, GroupOk i g)
     (hnr : ∀ g ∈ L.gs, g.nr ≤ rds i) (t : ℕ) :
     cost (levelX i L) t ≤ trCap + 4 +
-      (L.gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+      (L.gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         (L.gs.map fun g ↦ g.nr * g.n).sum * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 +
           13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 11 * L.gs.length := by
   have h1 := cost_groupsX_le i L.B L.colB L.str t L.gs fun g hg' ↦ ⟨hg g hg', hnr g hg'⟩
@@ -213,44 +175,40 @@ theorem cost_levelX_le' {i : ℕ} {L : LevelX} (htr : PartOk L.tr trCap) (hg : �
 
 /-- A level's bound at its actual rounds `R`, columns `Ln` and groups `G` (`cost_levelX_le'`). -/
 def lvB (i R Ln G : ℕ) : ℕ :=
-  trCap + 4 + R * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+  trCap + 4 + R * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
     Ln * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 11 * G
 
-/-- `nrD` (twin at `P17H`). -/
-theorem nrD {i : ℕ} (hi : i < 4) : ∀ g ∈ gsD i, g.nr ≤ rds i := by
+theorem nrD {i : ℕ} (hi : i < 3) : ∀ g ∈ gsD i, g.nr ≤ rds i := by
   intro g hg
   rcases i with _ | i
   · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [grpD, rds]
+    rcases hg with rfl | rfl | rfl | rfl | rfl <;> simp [grpD, rds]
   · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    subst hg; simp [grpD, rds]
+    rcases hg with rfl | rfl <;> simp [grpD, rds]
 
-/-- `cost_descX6` (twin at `P17H`). -/
 theorem cost_descX6 (L : ℕ → LevelX) (fin : XIR) (t : ℕ) : cost (descX6 L fin) t =
-    cost (levelX 3 (L 3)) t + (cost (levelX 2 (L 2)) t + (cost (levelX 1 (L 1)) t +
-      (cost (levelX 0 (L 0)) t + cost fin t + 1) + 1) + 1) + 1 := rfl
+    cost (levelX 2 (L 2)) t + (cost (levelX 1 (L 1)) t + (cost (levelX 0 (L 0)) t + cost fin t + 1) + 1) + 1 := rfl
 
-/-- **The layout facts** `levelX_cols` and `groupSem_L` need, at every level. -/
-theorem layoutD {i : ℕ} (hi : i < 4) :
+/-- **The layout facts** `levelX_cols` and `groupSem_L` need, at every level (inside `2^32`). -/
+theorem layoutD {i : ℕ} (hi : i < 3) :
     ht6 i + 1 ≤ 64 ∧ regs ≤ BD i ∧ fdEnd (BD i) (ht6 i) < 2 ^ 64 ∧
       (ht6 i + 1) * (ht6 i + 1) ≤ 8 * 2 ^ ht6 i ∧ dD i + 3 ≤ 2 ^ ht6 i ∧ fdEnd (BD i) (ht6 i) ≤ colBD i ∧
       2 ^ ht6 i ≤ strD i ∧ regs ≤ tbD i ∧ regs ≤ tSD i ∧ tbD i + 2 * rndD i ≤ tSD i ∧
-      tSD i + 2 * rndD i + 1 < BD i ∧ colBD i + strD i * 67 ≤ 2 ^ 31 := by
+      tSD i + 2 * rndD i + 1 < BD i ∧ colBD i + strD i * 64 ≤ 2 ^ 32 := by
   interval_cases i <;> decide +kernel
 
-/-- **The glue's layout facts** at levels 0–2 (from level `i + 1`'s columns): `κ_i = 4 + κ_{i+1}`, the start
-columns' two rows hold `2^κ + ℓ` coefficients, the regions are disjoint and inside `2^30`. -/
-theorem glueLay {i : ℕ} (hi : i < 3) :
-    kapD i = 4 + kapD (i + 1) ∧ regs ≤ colBD i ∧ regs ≤ colBD (i + 1) ∧
-      2 ^ (4 + kapD (i + 1)) + rndD i ≤ strD i ∧ 2 ^ kapD (i + 1) ≤ strD (i + 1) ∧
-      colBD i + 3 * strD i < 2 ^ 64 ∧ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ 4) < 2 ^ 64 ∧
-      colBD i + 2 * strD i ≤ 2 ^ 31 ∧
-      (colBD i + 2 * strD i ≤ colBD (i + 1) ∨ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ 4) ≤ colBD i) := by
+/-- **The glue's layout facts** at levels 0–1 (from level `i + 1`'s 64 columns): `κ_i = 5 + κ_{i+1}`, the start
+columns' two rows hold `2^κ + 5` coefficients, the regions are disjoint and inside `2^32`. -/
+theorem glueLay {i : ℕ} (hi : i < 2) :
+    kapD i = 5 + kapD (i + 1) ∧ regs ≤ colBD i ∧ regs ≤ colBD (i + 1) ∧
+      2 ^ (5 + kapD (i + 1)) + rndD i ≤ strD i ∧ 2 ^ kapD (i + 1) ≤ strD (i + 1) ∧
+      colBD i + 3 * strD i < 2 ^ 64 ∧ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ 5) < 2 ^ 64 ∧
+      colBD i + 2 * strD i ≤ 2 ^ 32 ∧
+      (colBD i + 2 * strD i ≤ colBD (i + 1) ∨ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ 5) ≤ colBD i) := by
   interval_cases i <;> decide +kernel
 
-/-- **`GrpsOK` at every level** from X9's round tables (`TabW`, as `trIR_sem` leaves them), a heap of at least
-`2^30` words, and the agreement fact (each round's list has `d + 3` positions). -/
-theorem grpsOK {i : ℕ} (h1 : 1 ≤ i) (hi : i < 4) {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 ^ 31 ≤ sz)
+/-- **`GrpsOK` at levels 1–2** (2 groups: `3×16` then `2×64`), from `TabW`, a heap of `≥ 2^32` words, and agreement. -/
+theorem grpsOK {i : ℕ} (h1 : 1 ≤ i) (hi : i < 3) {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 ^ 32 ≤ sz)
     (hT : TabW M₀ (rndD i) 0 (tbD i) (tSD i) (bfD i) (rndD i))
     (hL : ∀ r < rndD i, (sbList M₀ (ht6 i + 1) (ht6 i) (dD i) (tSD i) r
       (colsL M₀ (ht6 i + 1) (ht6 i) (dD i) (tbD i) (tSD i) C₀ r)).length = dD i + 3) :
@@ -265,43 +223,29 @@ theorem grpsOK {i : ℕ} (h1 : 1 ≤ i) (hi : i < 4) {M₀ : Mem} (C₀ : ℕ �
   interval_cases i
   all_goals
     simp only [gsD, GrpsOK]
-    refine ⟨grpOK_of hT hbf hR rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz) (by decide)
-      (fun j hj ↦ ?_) (fun j hj ↦ hL' _ _ (by simp only [grpD, rndD] at hj ⊢; omega)), trivial⟩
-    simp only [grpD] at hj
-    interval_cases j <;> decide +kernel
+    refine ⟨?_, ?_, trivial⟩ <;>
+      refine grpOK_of hT hbf hR rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz) (by decide)
+        (fun j hj ↦ ?_) (fun j hj ↦ hL' _ _ (by simp only [grpD, rndD] at hj ⊢; omega)) <;>
+      simp only [grpD] at hj <;> interval_cases j <;> decide +kernel
 
-/-! ## The starts are the ladder's (`ladG`) -/
+/-! ## The starts are the ladder's (`ladB`) -/
 
 section W1
 
 open LeanVM.Parameters LeanVM.Protocol.Whir
 
-/-- **Level 0 starts from `midG0`'s candidate**. -/
-theorem rep_start_0 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 14 - 1 + 4) Tc U)
-    (hi : List E2) : RepT (dD 0) (candC (kapD 0) Tc hi) (Lvm6.Whir.midG0.L.cand hi U) :=
-  rep_cand (ko := 17) (ℓ := 6) (h := 22) (κ' := 14) (ℓ' := 4) (h' := 21) (kq := 10) (t := 54) (c := 5)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) hR hi
-
-/-- Level 1 starts from `midB1`'s candidate. -/
-theorem rep_start_1 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 10 - 1 + 4) Tc U)
+/-- Level 1 starts from `midB1`'s candidate (`κ' = 8, ℓ' = 5`). -/
+theorem rep_start_1 {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 8 - 1 + 5) Tc U)
     (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.midB1.L.cand hi U) :=
-  rep_cand (ko := 13) (ℓ := 4) (h := 22) (κ' := 10) (ℓ' := 4) (h' := 21) (kq := 5) (t := 28) (c := 5)
+  rep_cand (ko := 12) (ℓ := 5) (h := 23) (κ' := 8) (ℓ' := 5) (h' := 22) (kq := 4) (t := 22) (c := 5)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
-/-- Level 2 starts from `midB2`'s candidate. -/
-theorem rep_start_2 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 6 - 1 + 4) Tc U)
-    (hi : List E2) : RepT (dD 2) (candC (kapD 2) Tc hi) (Lvm6.midB2.L.cand hi U) :=
-  rep_cand (ko := 9) (ℓ := 4) (h := 21) (κ' := 6) (ℓ' := 4) (h' := 20) (kq := 3) (t := 20) (c := 6)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) hR hi
-
-/-- **Level 3 starts from `finB`'s final polynomial** (residual 6): its coefficients are `s`. -/
-theorem rep_start_3 (s : List E2) : RepT (dD 3) (fun _ x ↦ s.getD x 0) (Lvm6.finB.Fv.fpoly s) := by
-  have e : dD 3 = 2 ^ 6 - 1 + 4 := by decide
+/-- **Level 2 starts from `finB`'s final polynomial** (residual 8, fold 5): its coefficients are `s`. -/
+theorem rep_start_2 (s : List E2) : RepT (dD 2) (fun _ x ↦ s.getD x 0) (Lvm6.finB.Fv.fpoly s) := by
+  have e : dD 2 = 2 ^ 8 - 1 + 5 := by decide
   rw [e, Lvm6.finB_eq]
-  exact rep_fpoly (κ := 6) (ℓ := 4) (by norm_num) (by norm_num) s
+  exact rep_fpoly (κ := 8) (ℓ := 5) (by norm_num) (by norm_num) s
 
 end W1
 

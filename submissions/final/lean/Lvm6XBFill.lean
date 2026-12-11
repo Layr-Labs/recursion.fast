@@ -1,19 +1,9 @@
--- New for H6 (L2, shape B): the fill block at shape B and the front's cells on the `schemeBU` history (twin of
--- `Lvm6FXGFill`): `fillIRB` copies the opening's round challenges (five at level 0), high parts and final scalars into
--- `FDep`'s cells; `fill_frontB`, `frontInB`.
+-- Shape B (B1, 3-level rate-jump WHIR): the fill block at B1 (`fillIRB`, 602 copies = 12,646 steps)
+-- and the front's cells on the `schemeBU` history (`FrontSegB`, `RowsDB`, `fill_frontB`, `frontInB`).
 import Lvm6XBSem
 import Lvm6WOBGW
 import Lvm6FXGFill
 import Lvm6XBInd
-
-/-!
-# The fill block and the front's cells at shape B
-
-* `tailsB`, `opsB` (`= opsDB`), `NDB = 2,962`, `tlB`, `baseB`, `reqsB`, `fillTabB`, **`fillIRB`**, `reqOKB`,
-  **`fill_okB`** (decided, 230 copies), `cost_fillIRB`, `sizeIR_fillIRB`.
-* `ev_atB`, `n0_eqB`, `req_smpB`, `req_rdB`, `ChFB`, `HiFB`, **`FrontSegB`**, **`RowsDB`**, `frontSeg_ofB`,
-  **`fillStB`**, **`fill_frontB`**, **`frontInB`**.
--/
 
 set_option autoImplicit false
 
@@ -26,25 +16,31 @@ open Lvm6.X
 
 /-! ## The fill block -/
 
-/-- **The tails at shape B**. -/
+/-- **The two mid-level tails at B1** (next width 64). -/
 def tailsB : ℕ → List Op
-  | 0 => tailOps 5 22 32 17 8 0
-  | 1 => tailOps 4 21 32 13 5 1
-  | _ => tailOps 4 20 32 9 3 2
+  | 0 => tailOps 5 23 64 17 7 0
+  | _ => tailOps 5 22 64 12 4 1
 
-/-- **The opening's operations at shape B.** -/
-def opsB : List Op := XG.openOpsOf4 rndB tailsB 68 2 6
+/-- **The 3-level opening's operations at B1** (with final-level bind `.smp` after 261 scalars). -/
+def opsB : List Op :=
+  (List.replicate 5 roundOps).flatten ++ (tailsB 0 ++
+  ((List.replicate 5 roundOps).flatten ++ (tailsB 1 ++
+  ((List.replicate 5 roundOps).flatten ++ (List.replicate 261 .rd ++
+    ([.smp] ++ ((.rd :: List.replicate (3 + 1) .smp) ++ ([.opn 2] ++ sumOps 8))))))))
 
 /-- **The opening's operations `opsDB` are `opsB`.** -/
 theorem opsDB_eq' : opsDB = opsB := rfl
 
-/-- Level `i`'s challenge pairs at shape B. -/
+/-- Level `i`'s challenge pairs at B1. -/
 def ChFB (M : Mem) (i : ℕ) (rs : List (Rnd E2)) : Prop :=
   ∀ k < rndB i, rdE2 M (FDep.ch i k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
     rdE2 M (FDep.ch i k + 2) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).2
 
-/-- Level `i`'s high parts at shape B. -/
+/-- Level `i`'s high parts at B1. -/
 def HiFB (M : Mem) (i : ℕ) (hi : List E2) : Prop := ∀ k < rndB i, rdE2 M (FDep.hi i + 2 * k) = hi.getD k 0
+
+/-- Final scalars (`261 = 2^8 + 5`) at B1 (`SclOK M FDep.s 261 sc`). -/
+def SFB (M : Mem) (sc : List E2) : Prop := ∀ k < 261, Lvm6.X.rdE2 M (FDep.s + 2 * k) = sc.getD k 0
 
 /-- The events of tail `i`. -/
 def tlDB (i : ℕ) : ℕ := (tailsB i).length
@@ -54,64 +50,56 @@ def baseDB : ℕ → ℕ
   | 0 => 0
   | i + 1 => baseDB i + 7 * rndB i + tlDB i
 
-/-- The opening's first event in the history at `shape B`. -/
-def NDB : ℕ := 2962
+/-- The opening's first event in the history at Shape B (`1183`). -/
+def NDB : ℕ := 1180
 
-/-- `NDB` is the history's events before the opening. -/
 theorem NDB_eq : NDB = (opsOf (levsB P17B) (sched6B P17B)).length - opsB.length := by decide +kernel
 
-/-- **The requests** at `shape B`: `(event index, cell)`. -/
+/-- **The requests** at B1: 3 levels × 5 rounds × 2 challenges + 2 mid levels × 5 high parts + 261 final scalars. -/
 def reqsB : List (ℕ × ℕ) :=
-  ((List.range 4).flatMap fun i ↦ (List.range (rndB i)).flatMap fun k ↦
+  ((List.range 3).flatMap fun i ↦ (List.range (rndB i)).flatMap fun k ↦
     [(NDB + baseDB i + 7 * k + 5, FDep.ch i k), (NDB + baseDB i + 7 * k + 6, FDep.ch i k + 2)]) ++
-  ((List.range 3).flatMap fun i ↦ (List.range (rndB i)).map fun k ↦
+  ((List.range 2).flatMap fun i ↦ (List.range (rndB i)).map fun k ↦
     (NDB + baseDB i + 7 * rndB i + k, FDep.hi i + 2 * k)) ++
-  ((List.range 68).map fun k ↦ (NDB + baseDB 3 + 7 * 4 + k, FDep.s + 2 * k))
+  ((List.range 261).map fun k ↦ (NDB + baseDB 2 + 7 * 5 + k, FDep.s + 2 * k))
 
-/-- **The copies** at `shape B`. -/
+/-- **The copies** at B1 (`602` word copies). -/
 def fillTabB : List (Bool × ℕ × ℕ) := reqsB.flatMap fun r ↦ cpOf (srcsB.getD r.1 default) r.2
 
-/-- **The fill block** at `shape B`. -/
+/-- **The fill block** at B1. -/
 def fillIRB : XIR := cpsIR fillTabB
 
-/-- A request's source at `shape B`: a draw inside the chain, or a 16-byte read of π, word-aligned. -/
 def reqOKB (r : ℕ × ℕ) : Bool :=
   match srcsB.getD r.1 default with
   | .smp p => decide (p < nChB)
   | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pzB)
   | _ => false
 
-/-- The decided facts of the copies. -/
 theorem fillTab_factsB : fillTabB.all (cpOK 33554432 67108864) = true ∧
-    sortedLt (fillTabB.map fun e ↦ e.2.2) = true ∧ reqsB.all reqOKB = true ∧ fillTabB.length = 230 ∧
+    sortedLt (fillTabB.map fun e ↦ e.2.2) = true ∧ reqsB.all reqOKB = true ∧ fillTabB.length = 602 ∧
     0 < opsB.length ∧ opsB.length ≤ (opsOf (levsB P17B) (sched6B P17B)).length := by
   decide +kernel
 
-/-- **The fill block's static facts at `shape B`.** -/
 theorem fill_okB : fillTabB.all (cpOK 33554432 67108864) = true ∧ (fillTabB.map fun e ↦ e.2.2).Nodup ∧
     reqsB.all reqOKB = true ∧ srcsB.length = (opsOf (levsB P17B) (sched6B P17B)).length ∧
-    0 < opsB.length ∧ opsB.length ≤ (opsOf (levsB P17B) (sched6B P17B)).length ∧ fillTabB.length = 230 := by
+    0 < opsB.length ∧ opsB.length ≤ (opsOf (levsB P17B) (sched6B P17B)).length ∧ fillTabB.length = 602 := by
   obtain ⟨a, b, c, d, e, f⟩ := fillTab_factsB
   exact ⟨a, nodup_of_sortedLt b, c, length_srcsOp _ _ _ _ _ _ _ _, e, f, d⟩
 
-/-- `wf_fillIRB` (twin at `shape B`). -/
 theorem wf_fillIRB : WF fillIRB := by unfold fillIRB; generalize fillTabB = tab; exact wf_cpsIR tab
-/-- `noLoopT_fillIRB` (twin at `shape B`). -/
 theorem noLoopT_fillIRB : NoLoopT fillIRB := by unfold fillIRB; generalize fillTabB = tab; exact noLoopT_cpsIR tab
-/-- `outs_fillIRB` (twin at `shape B`). -/
 theorem outs_fillIRB (t : ℕ) : outs fillIRB t = 0 := by unfold fillIRB; exact outs_cpsIR t fillTabB
-/-- `hasOut_fillIRB` (twin at `shape B`). -/
 theorem hasOut_fillIRB : hasOut fillIRB = false := by unfold fillIRB; exact hasOut_cpsIR fillTabB
 
-/-- **The fill block's cost at `shape B`**: at most `4,834` steps. -/
-theorem cost_fillIRB (t : ℕ) : cost fillIRB t ≤ 4834 := by
+/-- **The fill block's cost at B1**: at most `12,646` steps (`21 * 602 + 4`). -/
+theorem cost_fillIRB (t : ℕ) : cost fillIRB t ≤ 12646 := by
   have h := cost_cpsIR t fillTabB
   rw [fill_okB.2.2.2.2.2.2] at h
   unfold fillIRB
   exact h
 
-/-- **The fill block's size at `shape B`**: at most `4,834` statements. -/
-theorem sizeIR_fillIRB : sizeIR fillIRB ≤ 4834 := by
+/-- **The fill block's size at B1**: at most `12,646` statements. -/
+theorem sizeIR_fillIRB : sizeIR fillIRB ≤ 12646 := by
   have h := sizeIR_cpsIR fillTabB
   rw [fill_okB.2.2.2.2.2.2] at h
   unfold fillIRB
@@ -119,14 +107,12 @@ theorem sizeIR_fillIRB : sizeIR fillIRB ≤ 4834 := by
 
 /-! ## Events and their sources -/
 
-/-- An event of the `shape B` replay satisfies its source. -/
 theorem ev_atB {S : Scheme} {π : Proof} {L : Log} {h : List Ev} (hf : List.Forall₂ (EvSrcB S π L) srcsB h)
     {n : ℕ} {e : Ev} (he : h[n]? = some e) : EvSrcB S π L (srcsB.getD n default) e := by
   obtain ⟨a, ha, hR⟩ := forall₂_getElem? hf n e he
   rw [List.getD_eq_getElem?_getD, ha, Option.getD_some]
   exact hR
 
-/-- **The opening starts at `NDB`.** -/
 theorem n0_eqB {S : Scheme} {π : Proof} {L : Log} {h : List Ev} (hf : List.Forall₂ (EvSrcB S π L) srcsB h)
     {cl : StackClaim6} {N₀ : ℕ} {b : Bool} (hN : (Whir.whirPB cl).after (h.drop N₀) = some (.ret b)) : N₀ = NDB := by
   have h1 := after_length _ (whirPB_follows_opsDB cl) hN
@@ -143,7 +129,6 @@ section Values
 
 variable {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {π : Proof} {L : Log} {h : List Ev}
 
-/-- A request's cell after the fill, from a draw: the challenge's `E2` lanes. -/
 theorem req_smpB (hI : I = (extractorInput c π L).toArray) (hf : List.Forall₂ (EvSrcB S π L) srcsB h)
     (hfill : ∀ e ∈ fillTabB, rd M e.2.2 = cpV I Mf e)
     (hch : ∀ p < nChB, ∀ a, fmAns (fsQB π) zeroDL L p = some a → ∀ m < 4,
@@ -178,7 +163,6 @@ theorem req_smpB (hI : I = (extractorInput c π L).toArray) (hf : List.Forall₂
   | cap => intro hev; exact hev.elim
   | opn => intro hev; exact hev.elim
 
-/-- A request's cell after the fill, from a read: the scalar's `E2` lanes. -/
 theorem req_rdB (hI : I = (extractorInput c π L).toArray) (hS : S.decE = Lvm.FS.eOfBytes) (hs : π.size = pzB)
     (hf : List.Forall₂ (EvSrcB S π L) srcsB h) (hfill : ∀ e ∈ fillTabB, rd M e.2.2 = cpV I Mf e)
     {n dst : ℕ} (hr : (n, dst) ∈ reqsB) {x : E} (he : h[n]? = some (Ev.read x)) :
@@ -223,43 +207,36 @@ theorem req_rdB (hI : I = (extractorInput c π L).toArray) (hS : S.decE = Lvm.FS
 
 end Values
 
-/-! ## The opening's runs -/
+/-! ## The 3-level front segment & rows -/
 
-/-! ## The cells, as EXG's levels read them -/
-
-/-- **The front's cells on every decomposition of the opening's log** `h.drop NDB` into the levels' runs. -/
 def FrontSegB (M : Mem) (h : List Ev) : Prop :=
-  ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-    RunMidE midB0 (h.drop NDB) rs0 o0 l1 → RunMidE Lvm6.midB1 l1 rs1 o1 l2 → RunMidE Lvm6.midB2 l2 rs2 o2 l3 →
-    RunFinE Lvm6.finB l3 rs3 sc →
-    ChFB M 0 rs0 ∧ ChFB M 1 rs1 ∧ ChFB M 2 rs2 ∧ ChFB M 3 rs3 ∧
-      HiFB M 0 o0.hi ∧ HiFB M 1 o1.hi ∧ HiFB M 2 o2.hi ∧ XG.SFH M sc
+  ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
+    RunMidE midB0 (h.drop NDB) rs0 o0 l1 → RunMidE Lvm6.midB1 l1 rs1 o1 l2 →
+    RunFinE Lvm6.finB l2 rs2 sc →
+    ChFB M 0 rs0 ∧ ChFB M 1 rs1 ∧ ChFB M 2 rs2 ∧
+      HiFB M 0 o0.hi ∧ HiFB M 1 o1.hi ∧ SFB M sc
 
-/-- **The committed rows** at `wBB i` (`front6_heap`'s). -/
 def RowsDB (M : Mem) (h : List Ev) : Prop :=
-  (commits h).length = 4 ∧
-    ∀ i < 4, ((commits h).getD i default).1 = htB i ∧ ((commits h).getD i default).2.1 = zpB i + occB i ∧
+  (commits h).length = 3 ∧
+    ∀ i < 3, ((commits h).getD i default).1 = htB i ∧ ((commits h).getD i default).2.1 = zpB i + occB i ∧
       (∀ p, ∀ t < zpB i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ htB i, ∀ t < occB i, rdK M (wBB i + occB i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zpB i + t) 0
 
-/-- `mem_chB` (twin at `shape B`). -/
-theorem mem_chB {i k : ℕ} (hi : i < 4) (hk : k < rndB i) :
+theorem mem_chB {i k : ℕ} (hi : i < 3) (hk : k < rndB i) :
     (NDB + baseDB i + 7 * k + 5, FDep.ch i k) ∈ reqsB ∧ (NDB + baseDB i + 7 * k + 6, FDep.ch i k + 2) ∈ reqsB := by
   unfold reqsB
   constructor <;>
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inl (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_flatMap.2 ⟨k, List.mem_range.2 hk, by simp⟩⟩))))
 
-/-- `mem_hiB` (twin at `shape B`). -/
-theorem mem_hiB {i k : ℕ} (hi : i < 3) (hk : k < rndB i) :
+theorem mem_hiB {i k : ℕ} (hi : i < 2) (hk : k < rndB i) :
     (NDB + baseDB i + 7 * rndB i + k, FDep.hi i + 2 * k) ∈ reqsB := by
   unfold reqsB
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inr (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩⟩))))
 
-/-- `mem_sB` (twin at `shape B`). -/
-theorem mem_sB {k : ℕ} (hk : k < 68) : (NDB + baseDB 3 + 7 * 4 + k, FDep.s + 2 * k) ∈ reqsB := by
+theorem mem_sB {k : ℕ} (hk : k < 261) : (NDB + baseDB 2 + 7 * 5 + k, FDep.s + 2 * k) ∈ reqsB := by
   unfold reqsB
   exact List.mem_append.2 (Or.inr (List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩))
 
@@ -270,8 +247,7 @@ variable {M : Mem} {h : List Ev}
   (hR : ∀ n dst, (n, dst) ∈ reqsB → ∀ x, h[n]? = some (Ev.read x) → Lvm6.X.rdE2 M dst = e2OfE x)
 include hS
 
-/-- `chF_ofB` (twin at `shape B`). -/
-theorem chF_ofB {i : ℕ} (hi : i < 4) {rs : List (Rnd E2)} (hl : rs.length = rndB i)
+theorem chF_ofB {i : ℕ} (hi : i < 3) {rs : List (Rnd E2)} (hl : rs.length = rndB i)
     (hr : ∀ k < rndB i, ∃ c c' : E, h[NDB + baseDB i + 7 * k + 5]? = some (Ev.sample c) ∧
       h[NDB + baseDB i + 7 * k + 6]? = some (Ev.sample c') ∧
       (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') : ChFB M i rs := by
@@ -285,16 +261,14 @@ theorem chF_ofB {i : ℕ} (hi : i < 4) {rs : List (Rnd E2)} (hl : rs.length = rn
 
 omit hS in
 include hR in
-/-- `hiF_ofB` (twin at `shape B`). -/
-theorem hiF_ofB {i : ℕ} (hi : i < 3) {hs : List E2}
+theorem hiF_ofB {i : ℕ} (hi : i < 2) {hs : List E2}
     (hh : ∀ k < rndB i, ∃ x, h[NDB + baseDB i + 7 * rndB i + k]? = some (Ev.read x) ∧ hs.getD k 0 = e2OfE x) :
     HiFB M i hs := fun k hk => by
   obtain ⟨x, b1, b2⟩ := hh k hk
   rw [hR _ _ (mem_hiB hi hk) x b1, b2]
 
 include hR in
-/-- **A mid level**: from its run at `NDB + baseDB i`, its cells, and the next level's start. -/
-theorem mid_levelB {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : ℕ} (hi : i < 3) (hℓ : ℓ = rndB i)
+theorem mid_levelB {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : ℕ} (hi : i < 2) (hℓ : ℓ = rndB i)
     (hnh : Md.L.nh = rndB i) (hT : (tailOps Md.L.nh Md.ht Md.wd Md.L.ko Md.L.kq Md.i).length = tlDB i)
     {rs : List (Rnd E2)} {o : TailOut E2 Md.L.ko Md.L.t n} {l' : List Ev}
     (hRun : RunMidE Md (h.drop (NDB + baseDB i)) rs o l') :
@@ -307,16 +281,16 @@ theorem mid_levelB {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : 
 omit hS in
 theorem fin_segB {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2}
     (hR : RunFinE Lvm6.finB (h.drop N) rs sc) :
-    rs.length = 4 ∧
-    (∀ k < 4, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
+    rs.length = 5 ∧
+    (∀ k < 5, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
       (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') ∧
-    (∀ k < 68, ∃ x, h[N + 7 * 4 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
+    (∀ k < 261, ∃ x, h[N + 7 * 5 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
   obtain ⟨l₁, l₃, l₄, hl, h1, h3⟩ := hR
-  have a1 : l₁.length = 28 := (after_length _ (follows_roundsP Lvm6.finB.g 4) h1).trans length_rounds4
-  obtain ⟨hlen, hr⟩ := roundsP_run 4 h1
-  have hnf : Lvm6.finB.Fv.nf = 68 := by rw [Lvm6.finB_eq]; rfl
+  have a1 : l₁.length = 35 := (after_length _ (follows_roundsP Lvm6.finB.g 5) h1).trans (length_rounds 5)
+  obtain ⟨hlen, hr⟩ := roundsP_run 5 h1
+  have hnf : Lvm6.finB.Fv.nf = 261 := by rw [Lvm6.finB_eq]; rfl
   rw [hnf] at h3
-  obtain ⟨a3, hv⟩ := readFs_run 68 h3
+  obtain ⟨a3, hv⟩ := readFs_run 261 h3
   have hg : ∀ j, h[N + j]? = (l₁ ++ (l₃ ++ l₄))[j]? := fun j => by rw [← hl, List.getElem?_drop]
   refine ⟨hlen, fun k hk => ?_, fun k hk => ?_⟩
   · obtain ⟨c, c', b1, b2, b3, b4⟩ := hr k hk
@@ -325,51 +299,42 @@ theorem fin_segB {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2}
     · rw [show N + 7 * k + 6 = N + (7 * k + 6) by ring, hg, List.getElem?_append_left (by omega)]; exact b2
   · obtain ⟨x, b1, b2⟩ := hv k hk
     refine ⟨x, ?_, b2⟩
-    rw [show N + 7 * 4 + k = N + (28 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
-      show 28 + k - 28 = k by omega, List.getElem?_append_left (by omega)]
+    rw [show N + 7 * 5 + k = N + (35 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
+      show 35 + k - 35 = k by omega, List.getElem?_append_left (by omega)]
     exact b1
 
 include hR in
-/-- `fin_levelB` (twin at `shape B`). -/
-theorem fin_levelB {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE Lvm6.finB (h.drop (NDB + baseDB 3)) rs sc) :
-    ChFB M 3 rs ∧ XG.SFH M sc := by
+theorem fin_levelB {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE Lvm6.finB (h.drop (NDB + baseDB 2)) rs sc) :
+    ChFB M 2 rs ∧ SFB M sc := by
   obtain ⟨e1, e2, e3⟩ := fin_segB hRun
   refine ⟨chF_ofB hS (by norm_num) e1 e2, fun k hk => ?_⟩
   obtain ⟨x, b1, b2⟩ := e3 k hk
   rw [hR _ _ (mem_sB hk) x b1, b2]
 
 include hR in
-/-- **`FrontSegB`** from the requests' cells. -/
 theorem frontSeg_ofB : FrontSegB M h := by
-  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
+  intro rs0 o0 l1 rs1 o1 l2 rs2 sc r0 r1 r2
   have r0' : RunMidE midB0 (h.drop (NDB + baseDB 0)) rs0 o0 l1 := by simpa only [baseDB, Nat.add_zero] using r0
   have n0 : midB0.L.nh = rndB 0 := rfl
   have n1 : Lvm6.midB1.L.nh = rndB 1 := rfl
-  have n2 : Lvm6.midB2.L.nh = rndB 2 := rfl
   have t0 : (tailOps midB0.L.nh midB0.ht midB0.wd midB0.L.ko midB0.L.kq midB0.i).length = tlDB 0 := rfl
   have t1 : (tailOps Lvm6.midB1.L.nh Lvm6.midB1.ht Lvm6.midB1.wd Lvm6.midB1.L.ko Lvm6.midB1.L.kq Lvm6.midB1.i).length = tlDB 1 := rfl
-  have t2 : (tailOps Lvm6.midB2.L.nh Lvm6.midB2.ht Lvm6.midB2.wd Lvm6.midB2.L.ko Lvm6.midB2.L.kq Lvm6.midB2.i).length = tlDB 2 := rfl
   obtain ⟨q1, c0, h0⟩ := mid_levelB hS hR midB0 (i := 0) (by norm_num) rfl n0 t0 r0'
   rw [show (0 + 1 : ℕ) = 1 from rfl] at q1
   rw [q1] at r1
   obtain ⟨q2, c1, h1⟩ := mid_levelB hS hR Lvm6.midB1 (i := 1) (by norm_num) rfl n1 t1 r1
   rw [show (1 + 1 : ℕ) = 2 from rfl] at q2
   rw [q2] at r2
-  obtain ⟨q3, c2, h2⟩ := mid_levelB hS hR Lvm6.midB2 (i := 2) (by norm_num) rfl n2 t2 r2
-  rw [show (2 + 1 : ℕ) = 3 from rfl] at q3
-  rw [q3] at r3
-  obtain ⟨c3, s3⟩ := fin_levelB hS hR r3
-  exact ⟨c0, c1, c2, c3, h0, h1, h2, s3⟩
+  obtain ⟨c2, s2⟩ := fin_levelB hS hR r2
+  exact ⟨c0, c1, c2, h0, h1, s2⟩
 
 end Levels
 
 /-! ## The fill on the front -/
 
-/-- The state after the parse, the front and the fill. -/
 def fillStB (c : Digest) (π : Proof) (L : Log) : St :=
   semXIR (extractorInput c π L).toArray fillIRB (frontStB (extractorInput c π L))
 
-/-- `notin_dstsB` (twin at `shape B`). -/
 theorem notin_dstsB {y : ℕ} (hy : y < 33554432 ∨ 67108864 ≤ y) : y ∉ fillTabB.map fun e ↦ e.2.2 := by
   intro hm
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm
@@ -377,9 +342,6 @@ theorem notin_dstsB {y : ℕ} (hy : y < 33554432 ∨ 67108864 ≤ y) : y ∉ fil
   simp only [cpOK, Bool.and_eq_true, decide_eq_true_eq] at this
   omega
 
-/-- **`fill_frontB`**: after `parseIR ; frontIR6 ; fillIRB` on the tape of an accepted `S` proof of `pz6` bytes, a log
-with no state hit and the tape's size facts: `Inv`, no output, the heap outside `[2^25, 2^26)` as the front left it,
-the committed rows, the front's cells on every decomposition of the opening's log, and the opening starts at `NDB`. -/
 theorem fill_frontB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hF : Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂ x))
@@ -395,7 +357,7 @@ theorem fill_frontB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierP
   obtain ⟨-, -, r1, r2, -⟩ := front_heapB Φ vk P₂ ok₂ hF hQ hE hs hq ht hSt
   have hsz : 67108864 ≤ (frontStB (extractorInput c π L)).M.size := by
     rw [frontStB, size_sem, size_sem, size_sem, size_sem, initSt_M, size_runPrims, Array.size_replicate]
-    simp only [mem6]; omega
+    simp only [mem6B]; omega
   have hfi : fillIRB = cpsIR fillTabB := rfl
   have hfs : fillStB c π L = semXIR (extractorInput c π L).toArray (cpsIR fillTabB)
       (frontStB (extractorInput c π L)) := by rw [fillStB, hfi]
@@ -411,12 +373,11 @@ theorem fill_frontB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierP
     rw [← a4 p hp t htt]
     unfold rdK
     have hw : 134217728 ≤ wBB i := by
-      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> decide
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;> decide
     rw [hfr _ (by simp only [regs]; omega) (Or.inr (by omega))]
   · exact frontSeg_ofB (fun n dst hr cc he => req_smpB rfl hfor f1 m4 hr he)
       (fun n dst hr x he => req_rdB rfl rfl hs hfor f1 hr he)
 
-/-- **`frontInB`**: `fill_frontB` under `¬ Bad L` (no state hit). -/
 theorem frontInB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hF : Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂ x))
