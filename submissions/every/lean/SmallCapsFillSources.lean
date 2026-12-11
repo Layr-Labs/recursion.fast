@@ -18,14 +18,14 @@ theorem fillWords_checked : fillTab.all fillWordOk = true := by
   have above := of_decide_eq_true (List.all_eq_true.mp reqs_ge r hr)
   unfold reqOK at check
   rw [getD_eq_getD_drop _ _ above,fillSources_eq] at check
-  have kept : sourceKept (fillSources.getD (r.1-4983) default) = true := by
-    by_cases h : r.1-4983 < fillSources.length
+  have kept : sourceKept (fillSources.getD (r.1-3684) default) = true := by
+    by_cases h : r.1-3684 < fillSources.length
     · apply List.all_eq_true.mp fillSources_checked
       rw [List.getD_eq_getElem _ _ h]
       exact List.getElem_mem h
     · rw [List.getD_eq_default _ _ (by omega)]
       decide
-  generalize fillSources.getD (r.1-4983) default = src at check belongs kept
+  generalize fillSources.getD (r.1-3684) default = src at check belongs kept
   cases src with
   | cap | opn => simp [cpOf] at belongs
   | smp p =>

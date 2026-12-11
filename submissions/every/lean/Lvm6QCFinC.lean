@@ -164,18 +164,18 @@ theorem eqBitsClaim_ok (Pre : Mem → Prop) (a : List C2) (al : List E2) (w n : 
     hs_mono (hs_eqPtG hz (ev2_one' hone) _ x) fun r hr ↦ ?_)
   rw [hr, List.map_append, ha M hP, bitC_map (ev2_of_zero hz) (ev2_one' hone)]
 
-/-- **Claim 16** (`sp̃(r, ϱm) = c_out` on `SP`, slots 34–35, selector 17 on 5 bits): the point `(r, ϱm)` as
+/-- **Claim 16** (`sp̃(r, ϱm) = c_out` on `SP`, block 0 of `2^21`, selector `0` on `3` bits): the point `(r, ϱm)` as
 cells. -/
 theorem cOut_ok (Pre : Mem → Prop) (o : K.SpOut) (rc : List C2)
     (h : ∀ M, Pre M → rc.map (ev2 M) = o.1 ++ o.2.2.1.ϱm) :
-    ClaimAt Pre (SP.cOut o) (eqBitsClaimG rc 17 5) :=
-  eqBitsClaim_ok Pre rc _ 17 5 _ h
+    ClaimAt Pre (SP.cOut o) (eqBitsClaimG rc 0 3) :=
+  eqBitsClaim_ok Pre rc _ 0 3 _ h
 
-/-- **Claims 17 + ℓ** (`Ỹ_ℓ(r) = v_ℓ`, block `40·32 + ℓ`): the point `r` as cells. -/
+/-- **Claims 17 + ℓ** (`Ỹ_ℓ(r) = v_ℓ`, block `384 + ℓ`): the point `r` as cells. -/
 theorem cTied_ok (Pre : Mem → Prop) (o : K.SpOut) (l : ℕ) (rc : List C2)
     (h : ∀ M, Pre M → rc.map (ev2 M) = o.1) :
-    ClaimAt Pre (SP.cTied o l) (eqBitsClaimG rc (40 * 32 + l) 11) :=
-  eqBitsClaim_ok Pre rc _ (40 * 32 + l) 11 _ h
+    ClaimAt Pre (SP.cTied o l) (eqBitsClaimG rc (384 + l) 11) :=
+  eqBitsClaim_ok Pre rc _ (384 + l) 11 _ h
 
 /-! ## Window and block selectors -/
 
@@ -590,22 +590,22 @@ theorem laneClaim_ok (Pre : Mem → Prop) (lc pc : List C2) (lam p : List E2) {N
     htp.1, hfs, hl, hp, ← hlen]
   simp only [List.map_take, List.map_drop]
 
-/-- **Claim 42** (`Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ')`, blocks `40·32 + ℓ`). -/
+/-- **Claim 42** (`Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ')`, blocks `384 + ℓ`). -/
 theorem cY_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
     (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1) :
-    ClaimAt Pre (SP.cY lk) (laneSumG lc pc 25 (40 * 32) 6 11) :=
+    ClaimAt Pre (SP.cY lk) (laneSumG lc pc 25 384 6 11) :=
   laneClaim_ok Pre lc pc _ _ 11 _ (by norm_num) (by norm_num) h
 
-/-- **Claim 43** (`Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', slot ℓ)`, blocks `17·64 + ℓ`). -/
+/-- **Claim 43** (`Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', slot ℓ)`, blocks `0 + ℓ`). -/
 theorem cIn_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
     (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1) :
-    ClaimAt Pre (SP.cIn lk) (laneSumG lc pc 25 (17 * 64) 6 11) :=
+    ClaimAt Pre (SP.cIn lk) (laneSumG lc pc 25 0 6 11) :=
   laneClaim_ok Pre lc pc _ _ 11 _ (by norm_num) (by norm_num) h
 
-/-- **Claim 45** (`Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<10})`, blocks `42·2^8 + ℓ` of `2^10` words, lane group `2^9`). -/
+/-- **Claim 45** (`Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<10})`, blocks `3296 + ℓ` of `2^10` words, lane group `2^5`). -/
 theorem cX_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
     (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1.take 10) :
-    ClaimAt Pre (SP.cX lk) (laneSumG lc pc 17 (42 * 2 ^ 8) 9 14) :=
+    ClaimAt Pre (SP.cX lk) (laneSumG lc pc 17 3296 5 14) :=
   laneClaim_ok Pre lc pc _ _ 14 _ (by norm_num) (by norm_num) h
 
 end Lvm6.QC

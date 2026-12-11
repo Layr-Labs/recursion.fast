@@ -3,6 +3,7 @@
 -- (`docs/lvm6/stages/CB-circuit.md`). Season 1's builder (`Lvm.Loop.Build`, `BM`), its `E2` kit
 -- (`LvmE2QWKit`) and its gadget logic (`HsA`, `LvmE2QLSem`), as CA uses them.
 import Lvm6KStmt
+import Lvm6KMultiHead
 import Lvm6Format
 import Lvm6FormatP17
 import LvmE2QLSem
@@ -149,6 +150,47 @@ theorem treeItems_P17 : treeItems 18 = P17.treePart := rfl
 /-- The sponge core at `P17` is WP-S's. -/
 theorem coreItems_P17 : coreItems 13 false = P17.keccakCore P17.κs false := rfl
 
+end Lvm6.QK
+
+namespace Lvm6.KB
+
+open Lvm6 (Item rep rnd)
+
+/-- One multi-segment layer's items (`κ - 1` pack+segment rounds = `P + 3`). -/
+def layerItemsB (κ : ℕ) : List Item :=
+  [.E 47, .G 6] ++ rep (κ - 1) (rnd 2 2) ++ rep 11 (rnd 3 2) ++ [.E 3, .G 2]
+
+/-- Multi-segment head items: `G(4) D(7)`, `c_st`, 3 layers, 8 slot rounds, `c_out`. -/
+def headCoreItemsB (κ : ℕ) : List Item :=
+  [.G 4, .D 7] ++ ([.E 1] ++ (rep 3 (layerItemsB κ) ++ (rep 8 (rnd 2 2) ++ [.E 1])))
+
+/-- Multi-segment sponge core items: head + 12 input rounds + 64 slices. -/
+def coreItemsB (κ : ℕ) : List Item :=
+  headCoreItemsB κ ++ rep 12 (rnd 2 2) ++ [.E 64]
+
+/-- Multi-segment sponge caller + core items (`h` instance coords + 25 outputs + core). -/
+def spItemsB (h : ℕ) : List Item :=
+  rep h [.G 1] ++ [.E 25] ++ coreItemsB h
+
+theorem layerItemsB_eq (κ : ℕ) : layerItemsB κ =
+    [.E 47] ++ ([.G 6] ++ (rep (κ - 1) (rnd 2 2) ++ (rep 11 (rnd 3 2) ++ ([.E 3] ++ [.G 2])))) := by
+  simp only [layerItemsB, List.append_assoc, List.cons_append, List.nil_append]
+
+theorem spItemsB_eq (h : ℕ) : spItemsB h =
+    rep h [.G 1] ++ ([.E 25] ++ (headCoreItemsB h ++ (rep 12 (rnd 2 2) ++ [.E 64]))) := by
+  simp only [spItemsB, coreItemsB, headCoreItemsB, List.append_assoc, List.cons_append, List.nil_append]
+
+end Lvm6.KB
+
+namespace Lvm6.QK
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.K
+open Lvm6 (Item rep rnd)
+
+/-- The multi-segment sponge items at `P17` (caller + core + link) match `P17.spongePart`. -/
+theorem spItemsB_P17 : Lvm6.KB.spItemsB 13 ++ linkItems 13 = P17.spongePart := by decide +kernel
+
 /-! ## What the gadgets hand on -/
 
 /-- **The tree gadget's outputs** (the cells of `TreeOut`'s fields that `treeCols` and the slice
@@ -210,6 +252,12 @@ def TreeHarStmt (G : ℕ → ℕ → Cell → BM TreeOutC) : Prop :=
 def SpHarStmt (G : ℕ → ℕ → Cell → BM SpOutC) : Prop :=
   ∀ h, 5 ≤ h → ∀ (a : ℕ) (gate : Cell),
     Har gate (G h a gate) (spCaller6 h) (layItems (spItems h) a) SpRep
+
+/-- **CB-2 multi-segment (`D = 3, S = 8`), the sponge caller** (statement):
+`G h a gate` re-executes `KB.spCaller6Multi h` on `KB.spItemsB h`. -/
+def SpHarMultiStmt (G : ℕ → ℕ → Cell → BM SpOutC) : Prop :=
+  ∀ h, 5 ≤ h → ∀ (a : ℕ) (gate : Cell),
+    Har gate (G h a gate) (Lvm6.KB.spCaller6Multi h) (layItems (Lvm6.KB.spItemsB h) a) SpRep
 
 /-- **CB-3, the sponge link** (statement): `G hk xl B K a gate` re-executes season 1's
 `ksLinkProgE2 hk xl rows` with `rows = [1, B) ∪ [K + 1, K + 32)` (`rowsBK B K`). -/

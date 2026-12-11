@@ -12,7 +12,7 @@ open Lvm.Replay
 def nodeOutputSpec (M : Mem) (c' h : Digest) (n : Nat) : Wit :=
   .node c' (leafStmt h n)
     (storedLeft (fun j => rd M (tB6+physicalWord j)) (fun j => rd M (tB6+j)) (sigOf (rd M) sB6))
-    (rightOf nD (fun m r => rd M (colB6+m*stride6+r)) (sigOf (rd M) sLB6))
+    (rightOf nD (fun m r => rd M (treeColB6+m*stride6+r)) (sigOf (rd M) sLB6))
 
 attribute [local irreducible] semXIR
 
@@ -46,7 +46,7 @@ theorem layeredNodeOut_sem (I : Array Word) (s : St) (hM : Inv s.M)
     exact room
   obtain ⟨e4, g4, i4⟩ := emitLeftChild_sem I s3 i3 room3
   generalize semXIR I emitLeftChild s3 = s4 at e4 i4 g4
-  obtain ⟨e5, _, _⟩ := rightOutIR_sem I s4 i4 (n := nD) (colB := colB6) (S := stride6) (sLB := sLB6)
+  obtain ⟨e5, _, _⟩ := rightOutIR_sem I s4 i4 (n := nD) (colB := treeColB6) (S := stride6) (sLB := sLB6)
     (by decide) (by decide) (by decide) (by decide)
   have all3 (j : Nat) (hj : regs ≤ j) : rd s3.M j = rd s.M j :=
     (g3 j hj).trans ((g2 j hj).trans (g1 j hj))
@@ -61,15 +61,15 @@ theorem layeredNodeOut_sem (I : Array Word) (s : St) (hM : Inv s.M)
       funext fun j => all3 _ (by simp only [regs,tB6]; omega)
     rw [a,b,sigOf_congr (fun j _ => all3 _ (by simp only [regs,sB6]; omega))]
   have rightEq :
-      rightOf nD (fun m r => rd s4.M (colB6+m*stride6+r)) (sigOf (rd s4.M) sLB6) =
-      rightOf nD (fun m r => rd s.M (colB6+m*stride6+r)) (sigOf (rd s.M) sLB6) := by
-    have a : xs6 nD (fun m r => rd s4.M (colB6+m*stride6+r)) =
-        xs6 nD (fun m r => rd s.M (colB6+m*stride6+r)) := by
+      rightOf nD (fun m r => rd s4.M (treeColB6+m*stride6+r)) (sigOf (rd s4.M) sLB6) =
+      rightOf nD (fun m r => rd s.M (treeColB6+m*stride6+r)) (sigOf (rd s.M) sLB6) := by
+    have a : xs6 nD (fun m r => rd s4.M (treeColB6+m*stride6+r)) =
+        xs6 nD (fun m r => rd s.M (treeColB6+m*stride6+r)) := by
       apply xs6_congr
       intro m hm r hr
       apply all4
-      · simp only [regs,colB6]; omega
-      · simp only [canonicalBase,colB6,nD,stride6] at hr ⊢
+      · simp only [regs,treeColB6]; omega
+      · simp only [canonicalBase,treeColB6,nD,stride6] at hr ⊢
         omega
     have b := sigOf_congr (fun j hj => all4 (sLB6+j) (by simp only [regs,sLB6]; omega)
       (by simp only [canonicalBase,sLB6]; omega))
