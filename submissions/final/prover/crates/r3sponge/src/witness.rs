@@ -117,8 +117,13 @@ pub struct SpongeChain {
 impl SpongeChain {
     /// Run the rows on the messages the stack holds and write `Y` (not `SP`).
     pub fn run(lay: &SpLay, stack: &mut [F64], rows: &[usize]) -> Self {
+        Self::run_at(lay, stack, 0, rows)
+    }
+
+    /// Like [`Self::run`], operating on the upper stack slice `stack = &mut full_stack[base..]`.
+    pub fn run_at(lay: &SpLay, stack: &mut [F64], base: usize, rows: &[usize]) -> Self {
         let n = lay.rows();
-        assert_eq!(stack.len(), 1 << lay.stack_log, "the whole stack");
+        assert!(base + stack.len() <= 1 << lay.stack_log, "stack slice within stack");
         assert!(rows.windows(2).all(|w| w[0] < w[1]), "contRows sorted, no repeats");
         assert!(rows.iter().all(|&x| (1..n).contains(&x)), "contRows in [1, 2^κ_s)");
         let mut cont = vec![false; n];
@@ -150,7 +155,7 @@ impl SpongeChain {
                 let x = x0 + t;
                 let mut s = if t > 0 { outputs[x - 1] } else { [0; STATE_LANES] };
                 for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
-                    *w ^= stack[lay.msg_idx(x, l)].0;
+                    *w ^= stack[lay.msg_idx(x, l) - base].0;
                 }
                 inputs[x] = s;
                 batch.push(s);
@@ -165,7 +170,7 @@ impl SpongeChain {
             }
         }
         let c = Self { lay: *lay, rows: rows.to_vec(), cont, inputs, outputs };
-        c.write_y(stack, 0);
+        c.write_y_at(stack, base, 0);
         c
     }
 
@@ -188,36 +193,82 @@ impl SpongeChain {
     }
 
     /// The rows again on the messages the stack holds now: a row whose input is unchanged keeps its output (the
-    /// permutation is a function), the others are permuted; `Y` is written from the first changed row on.
+    /// permutation is a function), the others are wave-batched single-threaded via `keccak_f_many`; `Y` is written
+    /// from the first changed row on.
     pub fn rerun(&mut self, stack: &mut [F64]) {
+        self.rerun_at(stack, 0);
+    }
+
+    /// Like [`Self::rerun`], operating on the upper stack slice `stack = &mut full_stack[base..]`.
+    pub fn rerun_at(&mut self, stack: &mut [F64], base: usize) {
         let lay = self.lay;
-        let mut first = None;
-        for x in 0..lay.rows() {
-            let mut s = if self.cont[x] { self.outputs[x - 1] } else { [0; STATE_LANES] };
-            for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
-                *w ^= stack[lay.msg_idx(x, l)].0;
+        assert!(base + stack.len() <= 1 << lay.stack_log, "stack slice within stack");
+        let n = lay.rows();
+        let mut dirty: Vec<(usize, usize)> = Vec::new();
+        let mut first: Option<usize> = None;
+        let mut x = 0usize;
+        while x < n {
+            let x0 = x;
+            x += 1;
+            while x < n && self.cont[x] {
+                x += 1;
             }
-            if s == self.inputs[x] {
-                continue;
+            let end = x;
+            for r in x0..end {
+                let mut s = if self.cont[r] { self.outputs[r - 1] } else { [0; STATE_LANES] };
+                for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
+                    *w ^= stack[lay.msg_idx(r, l) - base].0;
+                }
+                if s != self.inputs[r] {
+                    first = Some(first.map_or(r, |f| f.min(r)));
+                    dirty.push((r, end - r));
+                    break;
+                }
             }
-            first.get_or_insert(x);
-            self.inputs[x] = s;
-            primitives::hash::keccak_f(&mut s);
-            self.outputs[x] = s;
+        }
+        if dirty.is_empty() {
+            return;
+        }
+        // Longest dirty chain suffix first so chains still active at wave `t` form a prefix.
+        dirty.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let mut live = dirty.len();
+        let mut batch: Vec<[u64; STATE_LANES]> = Vec::with_capacity(live);
+        for t in 0..dirty[0].1 {
+            while dirty[live - 1].1 <= t {
+                live -= 1;
+            }
+            batch.clear();
+            for &(r0, _) in &dirty[..live] {
+                let r = r0 + t;
+                let mut s = if self.cont[r] { self.outputs[r - 1] } else { [0; STATE_LANES] };
+                for (l, w) in s.iter_mut().enumerate().take(MSG_LANES) {
+                    *w ^= stack[lay.msg_idx(r, l) - base].0;
+                }
+                self.inputs[r] = s;
+                batch.push(s);
+            }
+            if batch.len() == 1 {
+                primitives::hash::keccak_f(&mut batch[0]);
+            } else {
+                primitives::hash::keccak_f_many(&mut batch);
+            }
+            for (&(r0, _), s) in dirty[..live].iter().zip(&batch) {
+                self.outputs[r0 + t] = *s;
+            }
         }
         if let Some(x) = first {
-            self.write_y(stack, x);
+            self.write_y_at(stack, base, x);
         }
     }
 
-    fn write_y(&self, stack: &mut [F64], from: usize) {
+    fn write_y_at(&self, stack: &mut [F64], base: usize, from: usize) {
         // lvm6 `y-blocks`: `Y` is lane-major (lane `l`'s rows contiguous), so 64 rows at a time, a lane's 64 words
         // after another's (the same words, written in another order)
         let n = self.outputs.len();
         for x0 in (from..n).step_by(64) {
             let rows = &self.outputs[x0..(x0 + 64).min(n)];
             for l in 0..STATE_LANES {
-                let at = self.lay.y_idx(x0, l);
+                let at = self.lay.y_idx(x0, l) - base;
                 for (d, out) in stack[at..at + rows.len()].iter_mut().zip(rows) {
                     *d = F64(out[l]);
                 }
@@ -225,15 +276,30 @@ impl SpongeChain {
         }
     }
 
-    /// Write leanVM's Keccak witness of the rows into `SP`.
-    pub fn finish(self, stack: &mut [F64]) -> SpongeWitness {
+    /// The full-stack word range written by [`Self::finish`] (`SP`: only the `shape.slots()` active sub-slots,
+    /// leaving spare sub-slots untouched for callers that pack other columns there).
+    pub fn sp_range(&self) -> std::ops::Range<usize> {
+        let n = self.lay.rows();
+        let shape = Shape::new(n, self.lay.sp_depth);
+        self.lay.sp_base..self.lay.sp_base + shape.slots() * n
+    }
+
+    /// Write leanVM's Keccak witness of the rows directly into the active `SP` subslice `block`
+    /// (`&mut stack[self.sp_range()]`), without borrowing the rest of the stack or touching spare sub-slots.
+    pub fn finish_into(self, block: &mut [F64]) -> SpongeWitness {
         let lay = self.lay;
         let n = lay.rows();
-        let shape = Shape::new(n, DEPTH);
+        let shape = Shape::new(n, lay.sp_depth);
         assert_eq!((shape.n_log(), shape.stack_log()), (lay.sp_log, lay.sp_mu()));
-        let block = &mut stack[lay.sp_base..][..1 << lay.sp_mu()];
+        assert_eq!(block.len(), shape.slots() * n, "SP active block length");
         let keccak = Witness::generate(shape, &self.inputs, block);
         SpongeWitness { rows: self.rows, cont: self.cont, keccak }
+    }
+
+    /// Write leanVM's Keccak witness of the rows into `SP`.
+    pub fn finish(self, stack: &mut [F64]) -> SpongeWitness {
+        let range = self.sp_range();
+        self.finish_into(&mut stack[range])
     }
 }
 
