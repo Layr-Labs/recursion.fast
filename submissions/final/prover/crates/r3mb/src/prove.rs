@@ -8,7 +8,6 @@ use crate::tables::{MbCol, MbTab, check_static, cpoly};
 use crate::transcript::ProverState;
 use crate::{MB_MU, MB_OFF};
 use primitives::field::{F64, F128};
-use primitives::multilinear::eq_table;
 use r3core::claim::PClaim;
 use r3core::layout::{MB_HI, MB_LO, STACK_LOG};
 
@@ -51,19 +50,25 @@ impl MbWitness {
     /// the stack (`2^25` words); a column elsewhere (R7: `T` or `STREAM` words, the typed witness's) must already
     /// hold its values. Aliased columns must agree.
     pub fn write(&self, stack: &mut [F64]) {
-        assert_eq!(stack.len(), 1 << STACK_LOG);
+        self.write_at(stack, 0);
+    }
+
+    /// Like [`Self::write`], operating on the upper stack slice `stack = &mut full_stack[base..]`.
+    pub fn write_at(&self, stack: &mut [F64], base: usize) {
+        assert!(base + stack.len() <= 1 << STACK_LOG);
         let mut written: HashMap<usize, usize> = HashMap::new();
         for (t, v) in self.tabs.iter().zip(&self.values) {
             for (c, col) in t.cols.iter().zip(v) {
                 if let MbCol::Com { at } = *c {
+                    let s = at - base;
                     if !(at >= MB_LO && at + col.len() <= MB_HI) {
-                        assert_eq!(&stack[at..at + col.len()], col.as_slice(), "a column outside MB_LO..MB_HI is on the stack");
+                        assert_eq!(&stack[s..s + col.len()], col.as_slice(), "a column outside MB_LO..MB_HI is on the stack");
                         continue;
                     }
                     if written.insert(at, col.len()).is_some() {
-                        assert_eq!(&stack[at..at + col.len()], col.as_slice(), "an aliased column agrees");
+                        assert_eq!(&stack[s..s + col.len()], col.as_slice(), "an aliased column agrees");
                     }
-                    stack[at..at + col.len()].copy_from_slice(col);
+                    stack[s..s + col.len()].copy_from_slice(col);
                 }
             }
         }
@@ -154,26 +159,15 @@ pub fn prove_minibus(ps: &mut ProverState, w: &MbWitness, stack: &[F64]) -> MbOu
         .iter()
         .zip(labels)
         .map(|(cl, label)| {
-            // (offset inside the block, τ, coefficient)
-            let terms: Vec<(usize, usize, F128)> = cl
+            let pterms = cl
                 .terms
                 .iter()
                 .map(|&(t, c, k)| {
                     let MbCol::Com { at } = w.tabs[t].cols[c] else { unreachable!() };
-                    (at - (off << mu), w.tabs[t].tau, k)
+                    (at, lin.point[..w.tabs[t].tau].to_vec(), k)
                 })
                 .collect();
-            let zeta = lin.point.clone();
-            let support = terms.iter().map(|&(o, tau, _)| (o, 1usize << tau)).collect();
-            PClaim::dense_on(label, off, mu, cl.value, support, move |scale, out: &mut [F128]| {
-                for &(off, tau, k) in &terms {
-                    let eq = eq_table(&zeta[..tau]);
-                    let s = scale * k;
-                    for (o, e) in out[off..off + (1 << tau)].iter_mut().zip(eq) {
-                        *o += s * e;
-                    }
-                }
-            })
+            PClaim::points(label, off, mu, cl.value, pterms)
         })
         .collect();
     MbOut { claims, point: lin.point, alphas: lin.alphas, beta: lin.beta, values: lin.values }
