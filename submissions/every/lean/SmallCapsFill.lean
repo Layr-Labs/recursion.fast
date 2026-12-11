@@ -15,7 +15,7 @@ theorem fillFromReadyWith {Φ : Phases} (hF : PhasesFollow Φ P17)
     (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
     {vk c : Digest} {π raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (front : St) (m1 : Inv front.M) (m2 : front.o = #[])
+    (hs : raw.size = 196096) (front : St) (m1 : Inv front.M) (m2 : front.o = #[])
     (tab : List (Bool × Nat × Nat))
     (tabOk : tab.all (cpOK 33554432 67108864) = true)
     (uniq : (tab.map fun e => e.2.2).Nodup)
@@ -49,7 +49,7 @@ theorem fillFromReady {Φ : Phases} (hF : PhasesFollow Φ P17)
     (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
     {vk c : Digest} {π raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (front : St) (m1 : Inv front.M) (m2 : front.o = #[])
+    (hs : raw.size = 196096) (front : St) (m1 : Inv front.M) (m2 : front.o = #[])
     (ready : FrontReady front.M raw L) (hsz : 67108864 ≤ front.M.size) :
     let final := semXIR (extractorInput c π L).toArray layeredFill front
     Inv final.M ∧ final.o = #[] ∧

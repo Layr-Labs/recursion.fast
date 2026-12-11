@@ -43,7 +43,7 @@ theorem hashLeaf_good (L : Log) (p : Opening) (q : Prefix)
 
 theorem hashParent_good (L : Log) (h : Nat) (p : Prefix) (s : Digest) (q : Prefix)
     (hp : p.Good L h) (ok : (hashParent h (p,s)).runLog L = some q) : q.Good L (h+1) := by
-  rw [hashParent, runLog_query] at ok
+  rw [hashParent, branchInputFast_eq, runLog_query] at ok
   obtain ⟨answer, he, rfl⟩ := Option.map_eq_some_iff.mp ok
   refine ⟨by simp [hp.1], ?_⟩
   obtain ⟨n, replay⟩ := hp
@@ -111,11 +111,12 @@ theorem climb_good (L : Log) (d h : Nat) (ps : List Prefix) (r : Reader) (out : 
       have result := ih _ _ _ _ _ allGood ht
       simpa [Nat.add_assoc,Nat.add_comm 1 d] using result
 
-theorem openCompressed_good (L : Log) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_good (L : Log) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader)
     (out : List Prefix) (final : Reader)
-    (ok : (openCompressed d zeros rowBytes ps r).runLog L = some (some (out,final))) :
+    (ok : (openCompressed d zeros tailBytes rowBytes fillTail ps r).runLog L = some (some (out,final))) :
     ∀ p ∈ out, p.Good L d := by
-  cases h : readRows zeros rowBytes ps r with
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.runLog] at ok
   | some input =>
     obtain ⟨rows, next⟩ := input
@@ -160,18 +161,19 @@ theorem climb_positions (L : Log) (d h : Nat) (ps : List Prefix) (r : Reader) (o
         rw [mapO_runLog] at hh
         apply mapOption_projection _ _ _ _ _ _ hh
         intro p q H
-        rw [hashParent, runLog_query] at H
+        rw [hashParent, branchInputFast_eq, runLog_query] at H
         obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp H
         rfl
       rw [ih _ _ _ _ _ ht, projection]
       have mapped := congrArg (List.map Prefix.position) (readSiblings_firsts h ps r pairs next hin)
       simpa only [List.map_map, Function.comp_def] using mapped
 
-theorem openCompressed_positions (L : Log) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_positions (L : Log) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader)
     (out : List Prefix) (final : Reader)
-    (ok : (openCompressed d zeros rowBytes ps r).runLog L = some (some (out,final))) :
+    (ok : (openCompressed d zeros tailBytes rowBytes fillTail ps r).runLog L = some (some (out,final))) :
     out.map Prefix.position = ps := by
-  cases h : readRows zeros rowBytes ps r with
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.runLog] at ok
   | some input =>
     obtain ⟨rows,next⟩ := input
@@ -180,7 +182,7 @@ theorem openCompressed_positions (L : Log) (d zeros rowBytes : Nat) (ps : List N
     rw [climb_positions L d 0 hashes next out final ht]
     rw [mapO_runLog] at hh
     refine (mapOption_projection _ Prefix.position Opening.position ?_ _ _ hh).trans
-      (readRowsAux_positions _ _ _ _ _ _ _ h)
+      (readRowsAux_positions _ _ _ _ _ _ _ _ _ h)
     intro p q H
     rw [hashLeaf, runLog_query] at H
     obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp H
@@ -207,14 +209,15 @@ theorem climb_queries_le (H : ByteArray → Digest) (d h : Nat) (ps : List Prefi
           rw [mapO_run_length, count]
           simp [Nat.mul_succ, Nat.add_comm]
 
-theorem openCompressed_queries_le (H : ByteArray → Digest) (d zeros rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    ((openCompressed d zeros rowBytes ps r).queries H).length ≤ ps.length*(d+1) := by
-  cases h : readRows zeros rowBytes ps r with
+theorem openCompressed_queries_le (H : ByteArray → Digest) (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader) :
+    ((openCompressed d zeros tailBytes rowBytes fillTail ps r).queries H).length ≤ ps.length*(d+1) := by
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
   | none => simp [openCompressed,h,OProg.queries]
   | some input =>
     obtain ⟨rows,next⟩ := input
     have count : rows.length = ps.length := by
-      simpa using congrArg List.length (readRowsAux_positions zeros rowBytes ps {} r rows next h)
+      simpa using congrArg List.length (readRowsAux_positions zeros tailBytes rowBytes fillTail ps (Array.mkEmpty ps.length) r rows next h)
     rw [openCompressed,h,OProg.queries_bind,List.length_append,
         mapO_queries_length hashLeaf H 1 (fun _ => rfl)]
     calc
@@ -224,5 +227,104 @@ theorem openCompressed_queries_le (H : ByteArray → Digest) (d zeros rowBytes :
       _ = ps.length*(d+1) := by
         rw [mapO_run_length, count]
         simp [Nat.mul_succ, Nat.add_comm]
+
+/-- Postcondition holding at every leaf of an `OProg` tree regardless of oracle answers. -/
+def OProgHolds {α : Type} (P : α → Prop) : OProg α → Prop
+  | .ret a => P a
+  | .query _ k => ∀ d, OProgHolds P (k d)
+
+theorem oprog_holds_mono {α : Type} {p : OProg α} {P Q : α → Prop}
+    (hp : OProgHolds P p) (h : ∀ a, P a → Q a) : OProgHolds Q p := by
+  induction p with
+  | ret a => exact h a hp
+  | query q f ih => intro d; exact ih d (hp d)
+
+theorem oprog_bind_congr_holds {α β : Type} {p : OProg α} {P : α → Prop}
+    (hp : OProgHolds P p) {k1 k2 : α → OProg β} (hk : ∀ a, P a → k1 a = k2 a) :
+    p.bind k1 = p.bind k2 := by
+  induction p with
+  | ret a => exact hk a hp
+  | query q k ih =>
+    simp only [OProg.bind]
+    congr 1
+    funext d
+    exact ih d (hp d)
+
+theorem oprog_holds_bind {α β : Type} {p : OProg α} {P : α → Prop} {Q : β → Prop} {k : α → OProg β}
+    (hp : OProgHolds P p) (hk : ∀ a, P a → OProgHolds Q (k a)) : OProgHolds Q (p.bind k) := by
+  induction p with
+  | ret a => exact hk a hp
+  | query q f ih =>
+    intro d
+    exact ih d (hp d)
+
+theorem mapO_holds {α β : Type} {f : α → OProg β} {P : α → Prop} {Q : β → Prop}
+    (hf : ∀ x, P x → OProgHolds Q (f x)) :
+    ∀ xs : List α, (∀ x ∈ xs, P x) → OProgHolds (fun ys => ys.length = xs.length ∧ ∀ y ∈ ys, Q y) (mapO f xs)
+  | [], _ => ⟨rfl, fun _ h => by cases h⟩
+  | x :: xs, hx =>
+    oprog_holds_bind (hf x (hx x (by simp))) fun y hy =>
+      oprog_holds_bind (mapO_holds hf xs fun z hz => hx z (by simp [hz])) fun zs hzs =>
+        ⟨by simp [hzs.1], fun w hw => by
+          rcases List.mem_cons.mp hw with rfl | hw
+          · exact hy
+          · exact hzs.2 w hw⟩
+
+theorem climb_holds (d h : Nat) (ps : List Prefix) (r : Reader)
+    (hs : ∀ p ∈ ps, p.siblingsRev.length = h) :
+    OProgHolds (fun res => match res with
+      | none => True
+      | some (out, _) => out.length = ps.length ∧ ∀ p ∈ out, p.siblingsRev.length = h + d)
+      (climb d h ps r) := by
+  induction d generalizing h ps r with
+  | zero => exact ⟨rfl, fun p hp => by simpa using hs p hp⟩
+  | succ d ih =>
+    rw [climb]
+    cases hin : readSiblings h ps r with
+    | none => trivial
+    | some entry =>
+      obtain ⟨pairs, reader⟩ := entry
+      have hlen : pairs.length = ps.length := by
+        simpa using congrArg List.length (readSiblings_firsts h ps r pairs reader hin)
+      have hmem : ∀ q ∈ pairs, q.1.siblingsRev.length = h := by
+        intro q hq
+        have mapped := List.mem_map_of_mem (f := Prod.fst) hq
+        rw [readSiblings_firsts h ps r pairs reader hin] at mapped
+        exact hs q.1 mapped
+      refine oprog_holds_bind
+        (mapO_holds (f := hashParent h) (P := fun q : Prefix × Digest => q.1.siblingsRev.length = h)
+          (Q := fun q : Prefix => q.siblingsRev.length = h + 1)
+          (fun q hq _ => by simp [OProgHolds, hq]) pairs hmem) fun hashed hhashed => ?_
+      refine oprog_holds_mono (ih (h + 1) hashed reader hhashed.2) fun res hres => ?_
+      cases res with
+      | none => trivial
+      | some out =>
+        refine ⟨hres.1.trans (hhashed.1.trans hlen), fun p hp => ?_⟩
+        have := hres.2 p hp
+        omega
+
+theorem openCompressed_holds (d zeros tailBytes rowBytes : Nat)
+    (fillTail : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader) :
+    OProgHolds (fun res => match res with
+      | none => True
+      | some (out, _) => out.length = ps.length ∧ ∀ p ∈ out, p.siblingsRev.length = d)
+      (openCompressed d zeros tailBytes rowBytes fillTail ps r) := by
+  rw [openCompressed]
+  cases h : readRows zeros tailBytes rowBytes fillTail ps r with
+  | none => trivial
+  | some entry =>
+    obtain ⟨rows, next⟩ := entry
+    have hlen : rows.length = ps.length := by
+      simpa using congrArg List.length
+        (readRowsAux_positions zeros tailBytes rowBytes fillTail ps (Array.mkEmpty ps.length) r rows next h)
+    refine oprog_holds_bind
+      (mapO_holds (f := hashLeaf) (P := fun _ : Opening => True)
+        (Q := fun q : Prefix => q.siblingsRev.length = 0)
+        (fun _ _ _ => rfl) rows (fun _ _ => trivial)) fun heads hheads => ?_
+    refine oprog_holds_mono (climb_holds d 0 heads next hheads.2) fun res hres => ?_
+    cases res with
+    | none => trivial
+    | some out =>
+      exact ⟨hres.1.trans (hheads.1.trans hlen), fun p hp => by simpa using hres.2 p hp⟩
 
 end RecursionFast.Multiproof

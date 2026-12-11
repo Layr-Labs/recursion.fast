@@ -44,8 +44,8 @@ open LeanVM.Protocol.Compile (Ev)
 /-! ## Constants -/
 
 /-- The fixed memory `2^31` words. -/ def mem6 : ℕ := 2147483648
-/-- The `S` proof size at `P17` (PORT17; was `P18`'s 238,152). -/ def pz6 : ℕ := 208984
-/-- The tape word of the log count. -/ def pL6 : ℕ := 26128
+/-- The `S` proof size at `P17` (PORT17; S2-Fast `D = 3, S = 8`). -/ def pz6 : ℕ := 196096
+/-- The tape word of the log count. -/ def pL6 : ℕ := 24517
 /-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 2147483648
 
 theorem pz6_eq : pz6 = piLenOf P17 := Lvm6.piLen_P17.symm
@@ -63,8 +63,8 @@ def wB6 : ℕ → ℕ
 before `cap i`: 824, 59,968, 133,616, 159,216, 179,440 at `P17`, all `≡ 0 mod 8`; `frontD`). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
-  | 1 => 7501
-  | 2 => 16707
+  | 1 => 5482
+  | 2 => 14988
   | 3 => 19907
   | _ => 22435
 
@@ -81,7 +81,7 @@ def frontIR6 : XIR := .seq (idxIR4 bX6 pL6) (.seq (chain6 P17) readsIR6)
 /-- The header word `b`. -/ def rB6 : ℕ := 236
 
 /-- **The output**: by `b` (tape word 6), the leaf witness or the node witness. -/
-def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD colB6 stride6))
+def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD treeColB6 stride6))
 
 /-- **The `S` branch** with the descent `descX`. -/
 def dec6 (descX : XIR) : XIR := .seq frontIR6 (.seq descX outIR6)
@@ -125,19 +125,19 @@ theorem noLoopT_outIR6 : NoLoopT outIR6 :=
 
 theorem wf_dec6 {descX : XIR} (hD : DescOk6 descX) : WF (dec6 descX) := ⟨wf_frontIR6, hD.wf, wf_outIR6⟩
 
-theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 356480057386 + 2 := by
+theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 371061555242 + 2 := by
   simp only [readsIR6, cost, cost_read6IR]
   norm_num [readCost6]
 
-theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 7651169 := by
-  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num),
+theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 7535999 := by
+  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD treeColB6 stride6 t (by simp only [nD]; norm_num),
     blkSteps, List.length_cons, List.length_nil]
   simp only [nD]
   norm_num
 
-theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 629133 := by
+theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 625092 := by
   have h := outs_nodeOutIR t
-  simp only [outIR6, readAt, outs, outs_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num)]
+  simp only [outIR6, readAt, outs, outs_leafOutIR nD treeColB6 stride6 t (by simp only [nD]; norm_num)]
   simp only [nD]
   omega
 
@@ -202,7 +202,7 @@ theorem body_size_toProg (mem mpw : ℕ) (P : XIR) : (toProg mem mpw P).body.siz
   simp only [toProg, size_compile, sizeIR, initPs, blkSteps, List.length_cons, List.length_nil]
   rfl
 
-theorem sizeIR_readsIR6 : sizeIR readsIR6 = 13901 := by
+theorem sizeIR_readsIR6 : sizeIR readsIR6 = 14399 := by
   simp only [readsIR6, sizeIR, sizeIR_read6IR, readSize6]
 
 theorem sizeIR_outIR6 : sizeIR outIR6 = 23912 := by

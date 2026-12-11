@@ -70,11 +70,11 @@ def spSP (o : K.SpOut) (lk : LinkOut) : TreeOut :=
   ⟨⟨o.2.2.2.pt ++ bitsF pl.spSel pl.spSelBits, fun z ↦ o.2.2.2.s.getD z 0⟩,
     cOutP pl o :: ((List.range 25).map (cTiedP pl o) ++ [cYP pl lk, cInP pl lk, cMP pl lk, cXP pl lk])⟩
 
-/-- The caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
+/-- The multi-segment caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
 def spongeBodyP : VerifierProgram TreeOut :=
-  K.spCaller6 pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
+  KB.spCaller6Multi pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
 
-/-! ## `place18` is today's sponge phase -/
+/-! ## `place17` is today's sponge phase -/
 
 theorem contRows6_eq : contRows6 = contRowsP place17 := rfl
 theorem cOut_eq : cOut = cOutP place17 := rfl
@@ -86,11 +86,11 @@ theorem cX_eq : cX = cXP place17 := rfl
 theorem spS_eq : spS = spSP place17 := rfl
 theorem spongeBody_eq : spongeBody = spongeBodyP place17 := rfl
 
-/-- **The `P17` constants** the sponge claims read (P17-freeze §2.2 §6.5, §3.3 with `X` at slot 42). -/
-theorem place17_sp : place17.spSel = 17 ∧ place17.spSelBits = 5 ∧ place17.yIdx = 40 * 32 ∧
-    place17.spIdx = 17 * 64 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 33 ∧ place17.M = 24 ∧
-    place17.xLog = 10 ∧ place17.xIdx = 42 * 2 ^ 8 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
-    contRowsP place17 = ((List.range (3533 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
+/-- **The `P17` Layout-A constants** the sponge claims read. -/
+theorem place17_sp : place17.spSel = 0 ∧ place17.spSelBits = 3 ∧ place17.yIdx = 384 ∧
+    place17.spIdx = 0 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 7 ∧ place17.M = 24 ∧
+    place17.xLog = 10 ∧ place17.xIdx = 3296 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
+    contRowsP place17 = ((List.range (3390 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
       (List.range 31).map (8032 + 1 + ·) := by
   refine ⟨by decide, rfl, by decide, by decide, rfl, by decide, rfl, rfl, by decide, rfl, rfl, rfl⟩
 

@@ -163,7 +163,7 @@ end Static
 theorem outRel6 {q : Stack} (hS : SP.SGood6 q) : Lvm.KG.OutRel 13 25 (SP.spOf q) (SP.yOf q) := hS.2.1
 
 theorem spongeLink6 {q : Stack} (hS : SP.SGood6 q) :
-    Lvm.KG.SpongeLink 13 (rowsBK2 3533 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
+    Lvm.KG.SpongeLink 13 (rowsBK2 3390 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
       (Lvm.KG.ksMsg 7168 (SP.mOf q) (SP.xOf q)) := by
   have hl := hS.2.2
   unfold SP.LinkRel at hl

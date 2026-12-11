@@ -101,8 +101,9 @@ theorem walk_forwards (front : Proof) (levs : List Lev) (actions : List Lvm6.V.I
       split at h
       · simp [OProg.runLog] at h
       · rw [RecursionFast.Multiproof.runLog_bind] at h
-        cases e : (openCompressed (ht-capOfL levs ht wd) (if i = 0 then 24 else 0)
-            (8*min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log with
+        cases e : (openCompressed (ht-capOfL levs ht wd) 0
+            (rowTailOf front s.cursor.acc i).bytes (8*min (occL levs ht wd) wd)
+            (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log with
         | none => simp [e] at h
         | some result =>
           cases result with
@@ -252,18 +253,20 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
       let lv := capOfL levs ht wd
       let oc := occL levs ht wd
       let lb := 8 * min oc wd
-      cases hp : (openCompressed (ht-lv) (if i = 0 then 24 else 0)
-          lb s.cursor.ps s.read).runLog log with
-      | none => simp [lv, oc, lb] at hp; simp [hp] at run
+      let tail := rowTailOf front s.cursor.acc i
+      cases hp : (openCompressed (ht-lv) 0
+          tail.bytes lb tail.fill s.cursor.ps s.read).runLog log with
+      | none => simp [lv, oc, lb, tail] at hp; simp [hp] at run
       | some result =>
         cases result with
         | none =>
-          simp [lv, oc, lb] at hp
+          simp [lv, oc, lb, tail] at hp
           simp [hp, Option.bind, OProg.runLog] at run
         | some batch =>
           obtain ⟨paths, next⟩ := batch
-          have hRun : (openCompressed (ht - capOfL levs ht wd) (if i = 0 then 24 else 0)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log =
+          have hRun : (openCompressed (ht - capOfL levs ht wd) 0
+              (rowTailOf front s.cursor.acc i).bytes (8 * min (occL levs ht wd) wd)
+              (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log =
               some (some (paths, next)) := hp
           simp only [hRun, Option.bind] at run
           split at run
@@ -276,11 +279,11 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
               have idx : s.openings.size = i := by tauto
               rw [idx] at elem
               obtain ⟨data, bounds⟩ := payload_restored restored i hf elem
-              have pos := openCompressed_positions _ _ _ _ _ _ _ _ hp
+              have pos := openCompressed_positions _ _ _ _ _ _ _ _ _ _ hp
               have valid : ∀ p ∈ paths, ValidOpening log raw co ht lv lb p := by
                 intro p hm
                 have h := Bool.and_eq_true_iff.mp (List.all_eq_true.mp capPass p hm)
-                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ hp p hm,
+                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ _ _ hp p hm,
                   capHit_of_packed restored _ _ _ _ _ h.2⟩
               refine ⟨pre, ?_⟩
               simp only [PN, hc]
@@ -304,7 +307,7 @@ theorem walk_refines {front raw : Proof} {opened : List ByteArray}
 theorem finish_good {front raw : Proof} {opened : List ByteArray} {s : Driver}
     {log : Log} {F : ByteArray → List NV → Bool}
     (h : (finish front F s).runLog log = some (some (raw, opened))) :
-    opened = s.openings.toList ∧ s.openings.toList.map ByteArray.size = [73200,37440,28768] ∧
+    opened = s.openings.toList ∧ s.openings.toList.map ByteArray.size = [75600,37440,29696] ∧
       raw = weave front s.openings ∧ s.cursor.off = rawBytes ∧ F raw s.cursor.acc = true := by
   unfold finish at h
   split at h
@@ -349,7 +352,7 @@ theorem verifyWith_restored {shape : VShape} {F : ByteArray → List NV → Bool
   · simp [OProg.runLog] at ok
 
 theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
-    (hk : hdrLen shape ≤ 60064) (vk c : Digest) (front payload : Proof)
+    (hk : hdrLen shape ≤ 43912) (vk c : Digest) (front payload : Proof)
     (log : Log) (raw : Proof) (opened : List ByteArray)
     (ok : (verifyWith shape F vk c front payload).runLog log = some (some (raw, opened))) :
     (VS6 shape F vk c raw).runLog log = some true := by
@@ -369,7 +372,7 @@ theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
       have restored : Restored front raw opened := by
         refine ⟨size, eqOpen ▸ sizes, ?_⟩
         simpa [eqOpen] using eqRaw
-      have hdr := field_restored_at restored (i := 0) (start := 0) (stop := 60064)
+      have hdr := field_restored_at restored (i := 0) (start := 0) (stop := 43912)
         (dest := 0) (off := 0) (len := hdrLen shape) (by simp [fieldSites]) (by decide) (by simpa using hk)
       simp only [Nat.zero_add, Nat.sub_zero] at hdr
       have fit : hdrLen shape ≤ raw.size := by
@@ -388,7 +391,7 @@ theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
   · simp [OProg.runLog] at ok
 
 theorem verifyCompact_replays (shape : VShape) (F : ByteArray → List NV → Bool)
-    (h : hdrLen shape ≤ 60064) (vk c : Digest) (packed : Proof) (log : Log)
+    (h : hdrLen shape ≤ 43912) (vk c : Digest) (packed : Proof) (log : Log)
     (raw : Proof) (openings : List ByteArray)
     (ok : (verifyCompact shape F vk c packed).runLog log = some (some (raw, openings))) :
     (VS6 shape F vk c raw).runLog log = some true := by
@@ -398,5 +401,467 @@ theorem verifyCompact_replays (shape : VShape) (F : ByteArray → List NV → Bo
     have read : (verifyWith shape F vk c front (packed.extract shortFrontBytes packed.size)).runLog log =
         some (some (raw, openings)) := by simpa only [verifyCompact, hh] using ok
     exact verifyWith_replays shape F h vk c front _ log raw openings read
+
+/-! ## Equivalence of the weave-free fast verifier -/
+
+/-- Two `(proof, transcript)` pairs expose identical header bytes and identical bytes at every transcript entry. -/
+def SameBytes (hdr : Nat) (π₁ π₂ : ByteArray) (acc₁ acc₂ : List NV) : Prop :=
+  π₁.extract 0 hdr = π₂.extract 0 hdr ∧
+  List.Forall₂ (fun e₁ e₂ => match e₁, e₂ with
+    | .rd o₁ w₁, .rd o₂ w₂ => w₁ = w₂ ∧ π₁.extract o₁ (o₁ + w₁) = π₂.extract o₂ (o₂ + w₂)
+    | .draw a₁, .draw a₂ => a₁ = a₂
+    | .cap ht₁ w₁, .cap ht₂ w₂ => ht₁ = ht₂ ∧ w₁ = w₂
+    | .rows i₁ ps₁ wd₁ oc₁ lb₁ os₁, .rows i₂ ps₂ wd₂ oc₂ lb₂ os₂ =>
+      i₁ = i₂ ∧ ps₁ = ps₂ ∧ wd₁ = wd₂ ∧ oc₁ = oc₂ ∧ lb₁ = lb₂ ∧
+      List.Forall₂ (fun o₁ o₂ => π₁.extract o₁ (o₁ + lb₁) = π₂.extract o₂ (o₂ + lb₂)) os₁ os₂
+    | _, _ => False) acc₁ acc₂
+
+/-- A decision function depends only on the bytes at the header and transcript offsets. -/
+def ValExt (hdr : Nat) (F : ByteArray → List NV → Bool) : Prop :=
+  ∀ π₁ π₂ acc₁ acc₂, SameBytes hdr π₁ π₂ acc₁ acc₂ → F π₁ acc₁ = F π₂ acc₂
+
+private theorem extract_append_prefix (a b : ByteArray) {i j : Nat} (hij : i ≤ j) (h : j ≤ a.size) :
+    (a ++ b).extract i j = a.extract i j := by
+  rw [ByteArray.extract_append, Nat.sub_eq_zero_of_le (by omega : i ≤ a.size),
+    Nat.sub_eq_zero_of_le h]
+  simp
+
+private theorem extract_of_prefix {front view : ByteArray}
+    (hv : view.extract 0 front.size = front) {pos len : Nat} (h : pos + len ≤ front.size) :
+    view.extract pos (pos + len) = front.extract pos (pos + len) := by
+  rw [← hv, ByteArray.extract_extract, Nat.zero_add, Nat.zero_add, Nat.min_eq_left h]
+
+private theorem records_length_pure (lb path : Nat) : ∀ (opened : List Prefix),
+    (∀ p ∈ opened, p.row.size = lb ∧ p.siblingsRev.length = path) →
+    (records opened).size = opened.length * (lb + 32 * path)
+  | [], _ => by simp [records]
+  | p :: ps, h => by
+    have hp := h p (by simp)
+    have hr : (record p).size = lb + 32 * path := by
+      rw [record, ByteArray.size_append, pathBytes_size, hp.1, List.length_reverse, hp.2]
+    rw [records, ByteArray.size_append, hr, records_length_pure lb path ps (fun q hq => h q (by simp [hq])),
+      List.length_cons, Nat.add_mul, Nat.one_mul, Nat.add_comm]
+
+private theorem records_extract_row (lb path : Nat) : ∀ (opened : List Prefix),
+    (∀ p ∈ opened, p.row.size = lb ∧ p.siblingsRev.length = path) →
+    ∀ k (hk : k < opened.length),
+      (records opened).extract (k * (lb + 32 * path)) (k * (lb + 32 * path) + lb) = opened[k].row
+  | [], _, k, hk => by cases hk
+  | p :: ps, h, 0, _ => by
+    have hp := h p (by simp)
+    simp only [Nat.zero_mul, Nat.zero_add, List.getElem_cons_zero, records, record, ByteArray.append_assoc]
+    rw [extract_append_prefix p.row _ (Nat.zero_le _) (by omega), ← hp.1, ByteArray.extract_zero_size]
+  | p :: ps, h, k + 1, hk => by
+    have hp := h p (by simp)
+    have hr : (record p).size = lb + 32 * path := by
+      rw [record, ByteArray.size_append, pathBytes_size, hp.1, List.length_reverse, hp.2]
+    have hk' : k < ps.length := by simpa using hk
+    have hstep : (k + 1) * (lb + 32 * path) = (record p).size + k * (lb + 32 * path) := by
+      rw [hr, Nat.add_mul, Nat.one_mul, Nat.add_comm]
+    rw [records, hstep, Nat.add_assoc, ByteArray.extract_append_size_add]
+    exact records_extract_row lb path ps (fun q hq => h q (by simp [hq])) k hk'
+
+private theorem concatRows_size (lb : Nat) : ∀ (opened : List Prefix),
+    (∀ p ∈ opened, p.row.size = lb) → (concatRows opened).size = opened.length * lb
+  | [], _ => by simp [concatRows]
+  | p :: ps, h => by
+    rw [concatRows, ByteArray.size_append, h p (by simp),
+      concatRows_size lb ps (fun q hq => h q (by simp [hq])), List.length_cons, Nat.add_mul, Nat.one_mul,
+      Nat.add_comm]
+
+private theorem concatRows_extract_row (lb : Nat) : ∀ (opened : List Prefix),
+    (∀ p ∈ opened, p.row.size = lb) →
+    ∀ k (hk : k < opened.length),
+      (concatRows opened).extract (k * lb) (k * lb + lb) = opened[k].row
+  | [], _, k, hk => by cases hk
+  | p :: ps, h, 0, _ => by
+    have hp := h p (by simp)
+    simp only [Nat.zero_mul, Nat.zero_add, List.getElem_cons_zero, concatRows]
+    rw [extract_append_prefix p.row _ (Nat.zero_le _) (by omega), ← hp, ByteArray.extract_zero_size]
+  | p :: ps, h, k + 1, hk => by
+    have hp := h p (by simp)
+    have hk' : k < ps.length := by simpa using hk
+    have hstep : (k + 1) * lb = p.row.size + k * lb := by rw [hp, Nat.add_mul, Nat.one_mul, Nat.add_comm]
+    rw [concatRows, hstep, Nat.add_assoc, ByteArray.extract_append_size_add]
+    exact concatRows_extract_row lb ps (fun q hq => h q (by simp [hq])) k hk'
+
+private theorem forall₂_imp {α β : Type} {R S : α → β → Prop} (hRS : ∀ a b, R a b → S a b) :
+    ∀ {l₁ : List α} {l₂ : List β}, List.Forall₂ R l₁ l₂ → List.Forall₂ S l₁ l₂
+  | [], [], List.Forall₂.nil => List.Forall₂.nil
+  | _ :: _, _ :: _, List.Forall₂.cons h hr => List.Forall₂.cons (hRS _ _ h) (forall₂_imp hRS hr)
+
+private theorem forall₂_append {α β : Type} {R : α → β → Prop} :
+    ∀ {l₁ m₁ : List α} {l₂ m₂ : List β},
+      List.Forall₂ R l₁ l₂ → List.Forall₂ R m₁ m₂ → List.Forall₂ R (l₁ ++ m₁) (l₂ ++ m₂)
+  | [], _, [], _, List.Forall₂.nil, hm => hm
+  | _ :: _, _, _ :: _, _, List.Forall₂.cons h hr, hm => List.Forall₂.cons h (forall₂_append hr hm)
+
+private theorem forall₂_map_range {α β : Type} {R : α → β → Prop} {f : Nat → α} {g : Nat → β} :
+    ∀ n, (∀ k, k < n → R (f k) (g k)) → List.Forall₂ R ((List.range n).map f) ((List.range n).map g)
+  | 0, _ => List.Forall₂.nil
+  | n + 1, h => by
+    rw [List.range_succ, List.map_append, List.map_append, List.map_singleton, List.map_singleton]
+    exact forall₂_append (forall₂_map_range n fun k hk => h k (by omega))
+      (List.Forall₂.cons (h n (by omega)) List.Forall₂.nil)
+
+private theorem readFieldPos_bounds {frontSize off size pos : Nat}
+    (h : readFieldPos frontSize off size = some pos) : pos + size ≤ frontSize := by
+  unfold readFieldPos at h
+  dsimp only at h
+  cases hf : List.find? (fun (start, stop, _) => start ≤ off && off+size ≤ stop)
+      [(0, 43912, 0), (119512, 119960, 43912), (157400, 166040, 44360), (195736, rawBytes, 53000)] with
+  | none => rw [hf] at h; cases h
+  | some r =>
+    rw [hf] at h
+    dsimp only at h
+    split at h
+    · rename_i hle
+      cases h
+      exact hle
+    · cases h
+
+private def EntryMatch (front : ByteArray) (openings : Array ByteArray) (view : ByteArray) : NV → NV → Prop
+  | .rd o w, .rd pos w' =>
+    w = w' ∧ readField front o w = some (front.extract pos (pos + w)) ∧
+    pos + w ≤ front.size ∧ view.extract pos (pos + w) = front.extract pos (pos + w)
+  | .draw a, .draw a' => a = a'
+  | .cap ht w, .cap ht' w' => ht = ht' ∧ w = w'
+  | .rows i ps wd oc lb os, .rows i' ps' wd' oc' lb' os' =>
+    i = i' ∧ ps = ps' ∧ wd = wd' ∧ oc = oc' ∧ lb = lb' ∧
+    ∃ (f : Frame) (out : ByteArray),
+      frames[i]? = some f ∧ openings[i]? = some out ∧
+      List.Forall₂ (fun o o' =>
+        f.start ≤ o ∧ o - f.start + lb ≤ out.size ∧
+        o' + lb ≤ view.size ∧
+        view.extract o' (o' + lb) = out.extract (o - f.start) (o - f.start + lb)) os os'
+  | _, _ => False
+
+private theorem entryMatch_mono {front : ByteArray} {openings : Array ByteArray} {view extra : ByteArray}
+    {out : ByteArray} {e₁ e₂ : NV} (hvf : front.size ≤ view.size) (h : EntryMatch front openings view e₁ e₂) :
+    EntryMatch front (openings.push out) (view ++ extra) e₁ e₂ := by
+  match e₁, e₂, h with
+  | .rd o w, .rd pos _, ⟨rfl, hrf, hle, hve⟩ =>
+    refine ⟨rfl, hrf, hle, ?_⟩
+    have hvs : pos + w ≤ view.size := by omega
+    rw [extract_append_prefix view extra (Nat.le_add_right _ _) hvs, hve]
+  | .draw _, .draw _, h => exact h
+  | .cap _ _, .cap _ _, h => exact h
+  | .rows i _ _ _ lb _, .rows _ _ _ _ _ _, ⟨rfl, rfl, rfl, rfl, rfl, f, out', hf, ho, hos⟩ =>
+    have hi : i < openings.size := by
+      by_contra hge
+      rw [Array.getElem?_eq_none (Nat.le_of_not_lt hge)] at ho
+      cases ho
+    refine ⟨rfl, rfl, rfl, rfl, rfl, f, out', hf, ?_, ?_⟩
+    · rw [← ho]; simp [Array.getElem?_push, hi]; intro h; omega
+    · refine forall₂_imp (fun _ _ hab => ?_) hos
+      refine ⟨hab.1, hab.2.1, by rw [ByteArray.size_append]; omega, ?_⟩
+      rw [extract_append_prefix view extra (Nat.le_add_right _ _) hab.2.2.1]
+      exact hab.2.2.2
+
+private theorem entryMatch_draw_iff {front : ByteArray} {openings : Array ByteArray} {view : ByteArray}
+    {e₁ e₂ : NV} (h : EntryMatch front openings view e₁ e₂) :
+    ∀ d, e₁ = .draw d ↔ e₂ = .draw d := by
+  intro d
+  match e₁, e₂, h with
+  | .rd _ _, .rd _ _, _ => simp
+  | .draw _, .draw _, h => subst h; simp
+  | .cap _ _, .cap _ _, _ => simp
+  | .rows _ _ _ _ _ _, .rows _ _ _ _ _ _, _ => simp
+
+private theorem forall₂_drop {α β : Type} {R : α → β → Prop} :
+    ∀ (n : Nat) {l₁ : List α} {l₂ : List β}, List.Forall₂ R l₁ l₂ → List.Forall₂ R (l₁.drop n) (l₂.drop n)
+  | 0, _, _, h => h
+  | _ + 1, [], [], _ => List.Forall₂.nil
+  | n + 1, _ :: _, _ :: _, List.Forall₂.cons _ hr => forall₂_drop n hr
+
+private theorem takeRound_eq_none_or_some {R : NV → NV → Prop}
+    (hD : ∀ a b, R a b → ∀ d, a = .draw d ↔ b = .draw d) :
+    ∀ {l₁ l₂ : List NV}, List.Forall₂ R l₁ l₂ →
+      (L2Recover.takeRound l₁ = none ∧ L2Recover.takeRound l₂ = none) ∨
+      ∃ r rest₁ rest₂, L2Recover.takeRound l₁ = some (r, rest₁) ∧
+        L2Recover.takeRound l₂ = some (r, rest₂) ∧ List.Forall₂ R rest₁ rest₂
+  | [], [], _ => Or.inl ⟨rfl, rfl⟩
+  | [a₁], [a₂], _ => Or.inl ⟨by cases a₁ <;> rfl, by cases a₂ <;> rfl⟩
+  | a₁ :: b₁ :: r₁, a₂ :: b₂ :: r₂, List.Forall₂.cons ha (List.Forall₂.cons hb hr) => by
+    cases a₁ with
+    | draw d₁ =>
+      have ha₂ : a₂ = .draw d₁ := (hD _ _ ha d₁).mp rfl
+      subst ha₂
+      cases b₁ with
+      | draw d₂ =>
+        have hb₂ : b₂ = .draw d₂ := (hD _ _ hb d₂).mp rfl
+        subst hb₂
+        exact Or.inr ⟨_, _, _, rfl, rfl, forall₂_drop 5 hr⟩
+      | rd _ _ =>
+        cases b₂ with
+        | draw d₂ => exact absurd ((hD _ _ hb d₂).mpr rfl) (by simp)
+        | _ => exact Or.inl ⟨rfl, rfl⟩
+      | cap _ _ =>
+        cases b₂ with
+        | draw d₂ => exact absurd ((hD _ _ hb d₂).mpr rfl) (by simp)
+        | _ => exact Or.inl ⟨rfl, rfl⟩
+      | rows _ _ _ _ _ _ =>
+        cases b₂ with
+        | draw d₂ => exact absurd ((hD _ _ hb d₂).mpr rfl) (by simp)
+        | _ => exact Or.inl ⟨rfl, rfl⟩
+    | rd _ _ =>
+      cases a₂ with
+      | draw d₁ => exact absurd ((hD _ _ ha d₁).mpr rfl) (by simp)
+      | _ => exact Or.inl ⟨rfl, rfl⟩
+    | cap _ _ =>
+      cases a₂ with
+      | draw d₁ => exact absurd ((hD _ _ ha d₁).mpr rfl) (by simp)
+      | _ => exact Or.inl ⟨rfl, rfl⟩
+    | rows _ _ _ _ _ _ =>
+      cases a₂ with
+      | draw d₁ => exact absurd ((hD _ _ ha d₁).mpr rfl) (by simp)
+      | _ => exact Or.inl ⟨rfl, rfl⟩
+
+private theorem rowTailOf_of_forall₂ {front : ByteArray} {openings : Array ByteArray} {view : ByteArray}
+    {acc₁ acc₂ : List NV} (h : List.Forall₂ (EntryMatch front openings view) acc₁ acc₂) (i : Nat) :
+    rowTailOf front acc₁ i = rowTailOf front acc₂ i := by
+  unfold rowTailOf
+  split
+  · have hctx : L2Recover.buildCtx front acc₁ = L2Recover.buildCtx front acc₂ := by
+      unfold L2Recover.buildCtx
+      rcases takeRound_eq_none_or_some (fun _ _ hab => entryMatch_draw_iff hab) (forall₂_drop 523 h)
+        with ⟨e₁, e₂⟩ | ⟨r4, t4₁, t4₂, e₁, e₂, hr4⟩
+      · rw [e₁, e₂]
+      · rw [e₁, e₂]; dsimp only
+        rcases takeRound_eq_none_or_some (fun _ _ hab => entryMatch_draw_iff hab) hr4
+          with ⟨e₁, e₂⟩ | ⟨r3, t3₁, t3₂, e₁, e₂, hr3⟩
+        · rw [e₁, e₂]
+        · rw [e₁, e₂]; dsimp only
+          rcases takeRound_eq_none_or_some (fun _ _ hab => entryMatch_draw_iff hab) hr3
+            with ⟨e₁, e₂⟩ | ⟨r2, t2₁, t2₂, e₁, e₂, hr2⟩
+          · rw [e₁, e₂]
+          · rw [e₁, e₂]; dsimp only
+            rcases takeRound_eq_none_or_some (fun _ _ hab => entryMatch_draw_iff hab) hr2
+              with ⟨e₁, e₂⟩ | ⟨r1, t1₁, t1₂, e₁, e₂, hr1⟩
+            · rw [e₁, e₂]
+            · rw [e₁, e₂]; dsimp only
+              rcases takeRound_eq_none_or_some (fun _ _ hab => entryMatch_draw_iff hab) hr1
+                with ⟨e₁, e₂⟩ | ⟨r0, _, _, e₁, e₂, _⟩
+              · rw [e₁, e₂]
+              · rw [e₁, e₂]
+    rw [hctx]
+  · rfl
+
+private structure FastMatch (front : ByteArray) (s : Driver) (sf : DriverFast) : Prop where
+  off : s.cursor.off = sf.off
+  buf : s.cursor.buf = sf.buf
+  st : s.cursor.st = sf.st
+  caps : s.cursor.caps = sf.caps
+  ps : s.cursor.ps = sf.ps
+  nr : s.cursor.nr = sf.nr
+  read : s.read = sf.read
+  sizes : s.openings.toList.map ByteArray.size = sf.openSizes.toList
+  viewPre : front.size ≤ sf.view.size ∧ sf.view.extract 0 front.size = front
+  acc : List.Forall₂ (EntryMatch front s.openings sf.view) s.cursor.acc sf.fastAcc
+
+private def StepEq (front : ByteArray) (p : Step) (q : StepFast) : Prop :=
+  ∀ k kf, (∀ s sf, FastMatch front s sf → (k s).bind (fun r => .ret r.isSome) = kf sf) →
+    ∀ s sf, FastMatch front s sf → (p s k).bind (fun r => .ret r.isSome) = q sf kf
+
+private theorem walk_stepEq (front : ByteArray) (levs : List Lev) (actions : List Lvm6.V.Item) :
+    StepEq front ((primitives front levs).walk levs actions) ((primitivesFast front levs).walk levs actions) := by
+  refine Schedule.walk (primitives front levs) (primitivesFast front levs) levs (StepEq front)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ actions
+  · intro k kf hk s sf hm; exact hk s sf hm
+  · intro a b x y ha hb k kf hk; exact ha _ _ (hb k kf hk)
+  · intro w k kf hk s sf hm
+    simp only [primitives, primitivesFast, hm.off, readField_eq_pos]
+    cases hp : readFieldPos front.size sf.off w with
+    | none => rfl
+    | some pos =>
+      simp only [Option.map_some]
+      have hle := readFieldPos_bounds hp
+      have hrf : readField front sf.off w = some (front.extract pos (pos + w)) := by
+        rw [readField_eq_pos, hp]; rfl
+      refine hk _ _ ⟨rfl, by rw [hm.buf, pushSlice_eq], hm.st, hm.caps, hm.ps,
+        by rw [hm.nr], hm.read, hm.sizes, hm.viewPre, List.Forall₂.cons ?_ hm.acc⟩
+      exact ⟨rfl, hrf, hle, extract_of_prefix hm.viewPre.2 hle⟩
+  · intro chk upd k kf hk s sf hm
+    simp only [primitives, primitivesFast, hm.buf, hm.st]
+    split
+    · simp only [OProg.bind]
+      congr 1
+      funext a
+      split
+      · refine hk _ _ ⟨hm.off, rfl, rfl, hm.caps, by rw [hm.ps], hm.nr, hm.read, hm.sizes, hm.viewPre,
+          List.Forall₂.cons rfl hm.acc⟩
+      · rfl
+    · rfl
+  · intro ht wd k kf hk s sf hm
+    simp only [primitives, primitivesFast, hm.off, readField_eq_pos]
+    cases hp : readFieldPos front.size sf.off (32 * 2 ^ capOfL levs ht wd) with
+    | none => rfl
+    | some pos =>
+      simp only [Option.map_some]
+      refine hk _ _ ⟨rfl, by rw [hm.buf, pushSlice_eq], hm.st, by rw [hm.caps],
+        hm.ps, hm.nr, hm.read, hm.sizes, hm.viewPre, List.Forall₂.cons ⟨rfl, rfl⟩ hm.acc⟩
+  · intro k kf hk s sf hm
+    exact hk _ _ ⟨hm.off, hm.buf, hm.st, hm.caps, rfl, hm.nr, hm.read, hm.sizes, hm.viewPre, hm.acc⟩
+  · intro i k kf hk s sf hm
+    have hsz : s.openings.size = sf.openSizes.size := by
+      have := congrArg List.length hm.sizes
+      simpa using this
+    simp only [primitives, primitivesFast, hm.caps, hsz, hm.off, hm.ps, hm.read]
+    cases hc : sf.caps[i]? with
+    | none => rfl
+    | some entry =>
+      obtain ⟨co, ht, wd⟩ := entry
+      cases hf : frames[i]? with
+      | none => rfl
+      | some f =>
+        dsimp only
+        split
+        · rfl
+        · rename_i hguard
+          have hi : i = s.openings.size := by omega
+          have hstart : sf.off = f.start := by omega
+          rw [rowTailOf_of_forall₂ hm.acc i, OProg.bind_assoc]
+          let lv := capOfL levs ht wd
+          let oc := occL levs ht wd
+          let lb := 8 * min oc wd
+          let path := ht - lv
+          let recSz := lb + 32 * path
+          let tail := rowTailOf front sf.fastAcc i
+          refine oprog_bind_congr_holds (openCompressed_holds path 0 tail.bytes lb tail.fill sf.ps sf.read) ?_
+          intro res hres
+          cases res with
+          | none => rfl
+          | some batch =>
+            obtain ⟨opened, next⟩ := batch
+            rcases hres with ⟨hlen, hsibs⟩
+            dsimp only
+            split
+            · rename_i hall
+              have hall' : ∀ o ∈ opened, o.row.size = lb ∧ o.siblingsRev.length = path := by
+                intro o ho
+                have hb := Bool.and_eq_true_iff.mp (List.all_eq_true.mp hall o ho)
+                exact ⟨(of_decide_eq_true hb.1).1, hsibs o ho⟩
+              have houtSz : (encodeOpenings opened).size = opened.length * recSz := by
+                rw [encodeOpenings_eq]
+                exact records_length_pure lb path opened hall'
+              rw [houtSz]
+              split
+              · rfl
+              · rename_i hszOk
+                have hview : pushRows sf.view opened = sf.view ++ concatRows opened := pushRows_eq sf.view opened
+                have hviewPre' : front.size ≤ (pushRows sf.view opened).size ∧
+                    (pushRows sf.view opened).extract 0 front.size = front := by
+                  rw [hview, ByteArray.size_append,
+                    extract_append_prefix sf.view _ (Nat.zero_le _) hm.viewPre.1, hm.viewPre.2]
+                  exact ⟨Nat.le_trans hm.viewPre.1 (Nat.le_add_right _ _), rfl⟩
+                have hsizes' : (s.openings.push (encodeOpenings opened)).toList.map ByteArray.size =
+                    (sf.openSizes.push (opened.length * recSz)).toList := by
+                  simp [Array.toList_push, hm.sizes, houtSz]
+                have haccOld : List.Forall₂
+                    (EntryMatch front (s.openings.push (encodeOpenings opened)) (pushRows sf.view opened))
+                    s.cursor.acc sf.fastAcc := by
+                  rw [hview]
+                  exact forall₂_imp (fun _ _ he => entryMatch_mono hm.viewPre.1 he) hm.acc
+                have hrowEntry : EntryMatch front (s.openings.push (encodeOpenings opened))
+                    (pushRows sf.view opened)
+                    (.rows i sf.ps wd oc lb ((List.range sf.ps.length).map fun row => sf.off + row * recSz))
+                    (.rows i sf.ps wd oc lb ((List.range sf.ps.length).map fun row => sf.view.size + row * lb)) := by
+                  refine ⟨rfl, rfl, rfl, rfl, rfl, f, encodeOpenings opened, hf, ?_, ?_⟩
+                  · simp [hi]
+                  · refine forall₂_map_range sf.ps.length fun r hr => ?_
+                    have hro : r < opened.length := by omega
+                    have hlbRec : lb ≤ recSz := Nat.le_add_right _ _
+                    have hmul : (r + 1) * recSz ≤ opened.length * recSz :=
+                      Nat.mul_le_mul_right recSz (by omega)
+                    have hmulL : (r + 1) * lb ≤ opened.length * lb :=
+                      Nat.mul_le_mul_right lb (by omega)
+                    refine ⟨by omega, ?_, ?_, ?_⟩
+                    · rw [houtSz, hstart, Nat.add_sub_cancel_left]
+                      have : r * recSz + recSz = (r + 1) * recSz := by
+                        rw [Nat.add_mul, Nat.one_mul]
+                      omega
+                    · rw [hview, ByteArray.size_append, concatRows_size lb opened (fun o ho => (hall' o ho).1)]
+                      have : r * lb + lb = (r + 1) * lb := by rw [Nat.add_mul, Nat.one_mul]
+                      omega
+                    · rw [hview, Nat.add_assoc, ByteArray.extract_append_size_add,
+                        concatRows_extract_row lb opened (fun o ho => (hall' o ho).1) r hro,
+                        hstart, Nat.add_sub_cancel_left, encodeOpenings_eq,
+                        records_extract_row lb path opened hall' r hro]
+                exact hk _ _ ⟨rfl, hm.buf, hm.st, rfl, rfl, hm.nr, rfl,
+                  hsizes', hviewPre', List.Forall₂.cons hrowEntry haccOld⟩
+            · rfl
+
+private theorem entryMatch_sameBytes {front raw : ByteArray} {openings : Array ByteArray} {view : ByteArray}
+    {hdr : Nat} (hhdr : hdr ≤ 43912) (hr : Restored front raw openings.toList)
+    (hv : front.size ≤ view.size ∧ view.extract 0 front.size = front)
+    {acc₁ acc₂ : List NV} (hacc : List.Forall₂ (EntryMatch front openings view) acc₁ acc₂) :
+    SameBytes hdr raw view acc₁ acc₂ := by
+  refine ⟨?_, ?_⟩
+  · have h1 := field_restored_at hr (i := 0) (start := 0) (stop := 43912) (dest := 0) (off := 0) (len := hdr)
+      (by simp [fieldSites]) (by decide) (by simpa using hhdr)
+    simp only [Nat.zero_add, Nat.sub_zero] at h1
+    have h2 : view.extract 0 hdr = front.extract 0 hdr := by
+      simpa using extract_of_prefix hv.2 (pos := 0) (len := hdr) (by rw [hr.1]; unfold frontBytes; omega)
+    rw [h1, h2]
+  · refine forall₂_imp (fun e₁ e₂ h => ?_) hacc
+    match e₁, e₂, h with
+    | .rd _ _, .rd _ _, ⟨rfl, hrf, _, hve⟩ =>
+      exact ⟨rfl, by rw [hve, (field_restored hr hrf).1]⟩
+    | .draw _, .draw _, h => exact h
+    | .cap _ _, .cap _ _, h => exact h
+    | .rows i _ _ _ lb _, .rows _ _ _ _ _ _, ⟨rfl, rfl, rfl, rfl, rfl, f, out, hf, ho, hos⟩ =>
+      have ho' : openings.toList[i]? = some out := by simpa using ho
+      have hp := (payload_restored hr i hf ho').1
+      refine ⟨rfl, rfl, rfl, rfl, rfl, forall₂_imp (fun o o' hao => ?_) hos⟩
+      rw [hao.2.2.2, ← hp, ByteArray.extract_extract]
+      have eq1 : f.start + (o - f.start) = o := Nat.add_sub_of_le hao.1
+      have eq2 : f.start + (o - f.start + lb) = o + lb := by omega
+      rw [eq1, Nat.min_eq_left (by omega), eq2]
+
+theorem verifyWithFast_eq (shape : VShape) (hhdr : hdrLen shape ≤ 43912)
+    (F : ByteArray → List NV → Bool) (hExt : ValExt (hdrLen shape) F)
+    (vk c : Digest) (front payload : Proof) :
+    (verifyWith shape F vk c front payload).bind (fun r => .ret r.isSome) =
+      verifyWithFast shape F vk c front payload := by
+  unfold verifyWith verifyWithFast
+  split
+  · rename_i hsize
+    dsimp only
+    split
+    · simp only [OProg.bind]
+      congr 1; funext a₀
+      congr 1; funext st
+      refine walk_stepEq front shape.levs shape.sched (finish front F) (finishFast F) ?_ _ _ ?_
+      · intro s sf hm
+        unfold finish finishFast
+        rw [hm.sizes, hm.off]
+        split
+        · rfl
+        · rename_i hok
+          have hsz : s.openings.toList.map ByteArray.size = [75600, 37440, 29696] := by
+            rw [hm.sizes]
+            exact Classical.byContradiction fun h => hok (Or.inl h)
+          have hr : Restored front (weave front s.openings) s.openings.toList :=
+            ⟨hsize, hsz, by rw [Array.toArray_toList]⟩
+          have hsb := entryMatch_sameBytes hhdr hr hm.viewPre hm.acc
+          have hfeq := hExt _ _ _ _ hsb
+          dsimp only [OProg.bind]
+          rw [hfeq]
+          cases F sf.view sf.fastAcc <;> rfl
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          ⟨Nat.le_refl _, ByteArray.extract_zero_size⟩, List.Forall₂.nil⟩
+    · rfl
+  · rfl
+
+theorem verifyCompactFast_eq (shape : VShape) (hhdr : hdrLen shape ≤ 43912)
+    (F : ByteArray → List NV → Bool) (hExt : ValExt (hdrLen shape) F)
+    (vk c : Digest) (packed : Proof) :
+    (verifyCompact shape F vk c packed).bind (fun r => .ret r.isSome) =
+      verifyCompactFast shape F vk c packed := by
+  unfold verifyCompact verifyCompactFast
+  rw [expandFrontFast_eq]
+  cases expandFront packed with
+  | none => rfl
+  | some front => exact verifyWithFast_eq shape hhdr F hExt vk c front _
 
 end Multiproof.SmallCaps

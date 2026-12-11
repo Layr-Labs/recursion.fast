@@ -17,6 +17,22 @@ def runSmallCaps (shape : VShape) (f : ByteArray → List NV → Bool)
     (verifyCompact shape f vk c proof).bind fun result => .ret result.isSome
   else fallbackVerifier shape f vk c proof
 
+/-- Weave-free fast entry point, extensionally equal to `runSmallCaps` for value-extensional decisions. -/
+def runSmallCapsFast (shape : VShape) (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (proof : Proof) : OProg Bool :=
+  if proof.size = packedBytes then
+    verifyCompactFast shape f vk c proof
+  else fallbackVerifier shape f vk c proof
+
+theorem runSmallCapsFast_eq (shape : VShape) (hhdr : hdrLen shape ≤ 43912)
+    (f : ByteArray → List NV → Bool) (hExt : ValExt (hdrLen shape) f)
+    (vk c : Digest) (proof : Proof) :
+    runSmallCapsFast shape f vk c proof = runSmallCaps shape f vk c proof := by
+  unfold runSmallCapsFast runSmallCaps
+  split
+  · exact (verifyCompactFast_eq shape hhdr f hExt vk c proof).symm
+  · rfl
+
 theorem runSmallCaps_cost (f : ByteArray → List NV → Bool)
     (vk c : Digest) (proof : Proof) (H : ByteArray → Digest) :
     ((runSmallCaps (toV P17) f vk c proof).queries H).length ≤ 16384 := by
@@ -28,7 +44,7 @@ theorem runSmallCaps_cost (f : ByteArray → List NV → Bool)
   · exact (fallback_cost _ _ _ _ _ _).trans (by decide)
 
 theorem runSmallCaps_log (shape : VShape) (f : ByteArray → List NV → Bool)
-    (hwidth : hdrLen shape ≤ 60064) (vk c : Digest) (proof : Proof) (L : Log)
+    (hwidth : hdrLen shape ≤ 43912) (vk c : Digest) (proof : Proof) (L : Log)
     (pass : (runSmallCaps shape f vk c proof).runLog L = some true) :
     ∃ raw, (VS6 shape f vk c raw).runLog L = some true ∧
       (proof.size = packedBytes →
@@ -60,7 +76,7 @@ theorem runSmallCaps_log (shape : VShape) (f : ByteArray → List NV → Bool)
 
 theorem runSmallCaps_answer_seq (shape : VShape) (f : ByteArray → List NV → Bool)
     (vk c : Digest) (raw : Proof) (trace : Trace)
-    (hs : raw.size = rawBytes) (ht : trace.length = 3836)
+    (hs : raw.size = rawBytes) (ht : trace.length = 3745)
     (accepted : (VS6 shape f vk c raw).runSeq trace = some true) :
     (runSmallCaps shape f vk c (encodeFallback raw trace)).runSeq
       (physicalOrder trace) = some true := by

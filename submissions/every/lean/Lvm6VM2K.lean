@@ -37,6 +37,22 @@ open Finset
 /-- **`m2B` is the product of `FE2`.** -/
 theorem m2B_mul (a b : FE2) : m2B a b = a * b := (m2B_eq a b).trans (Lvm.Typed.KT.m2_eq a b)
 
+/-- Unboxed countdown loop for `∑ i ∈ Finset.range n, f i` in `FE2` (avoids `Finset`/`Multiset` boxing). -/
+@[specialize] def sumRangeGo (f : ℕ → FE2) : ℕ → FE2 → FE2
+  | 0, acc => acc
+  | n + 1, acc => sumRangeGo f n (acc + f n)
+
+theorem sumRangeGo_eq (f : ℕ → FE2) : ∀ n acc,
+    sumRangeGo f n acc = acc + ∑ i ∈ Finset.range n, f i
+  | 0, acc => by simp [sumRangeGo]
+  | n + 1, acc => by
+    rw [sumRangeGo, sumRangeGo_eq f n (acc + f n), Finset.sum_range_succ, add_assoc, add_comm (f n)]
+
+@[inline] def sumRangeFE2 (n : ℕ) (f : ℕ → FE2) : FE2 := sumRangeGo f n 0
+
+theorem sumRangeFE2_eq (n : ℕ) (f : ℕ → FE2) : sumRangeFE2 n f = ∑ i ∈ Finset.range n, f i := by
+  rw [sumRangeFE2, sumRangeGo_eq, zero_add]
+
 /-! ## Kernels -/
 
 /-- `eqKernelAF` on `m2B`. -/
@@ -107,19 +123,20 @@ theorem outerUGFB_eq (A laneW : Array FE2) : outerUGFB A laneW = outerUGF A lane
 
 /-- `treeFast` on `m2B`. -/
 def treeFastB (A B C : FE2) (e w s : ℕ → FE2) : FE2 :=
-  ∑ o ∈ range 33, m2B (e o)
-    ((if o < 8 then m2B (A + if o < 4 then B else 0) (∑ z ∈ range 64, m2B (shG w o z) (s z)) else 0) +
-      (if 8 ≤ o then m2B C (∑ z ∈ range 64, m2B (w (64 * (o - 8) + z)) (s z)) else 0))
+  sumRangeFE2 33 fun o => m2B (e (13 + o))
+    ((if o < 8 then m2B (A + if o < 4 then B else 0) (sumRangeFE2 64 fun z => m2B (shG w o z) (s z)) else 0) +
+      (if 8 ≤ o then m2B C (sumRangeFE2 64 fun z => m2B (w (64 * (o - 8) + z)) (s z)) else 0))
 
 theorem treeFastB_eq (A B C : FE2) (e w s : ℕ → FE2) : treeFastB A B C e w s = treeFast A B C e w s := by
-  simp only [treeFastB, treeFast, m2B_mul]
+  simp only [treeFastB, treeFast, sumRangeFE2_eq, m2B_mul]
 
 /-- `spFast` on `m2B`. -/
 def spFastB (e1 e w s : ℕ → FE2) : FE2 :=
-  ∑ m ∈ range 2, m2B (e1 m) (∑ l ∈ range 25, m2B (e (25 * m + l)) (∑ z ∈ range 64, m2B (w (64 * l + z)) (s z)))
+  sumRangeFE2 2 fun m => m2B (e1 m)
+    (sumRangeFE2 25 fun l => m2B (e (25 * m + l)) (sumRangeFE2 64 fun z => m2B (w (64 * l + z)) (s z)))
 
 theorem spFastB_eq (e1 e w s : ℕ → FE2) : spFastB e1 e w s = spFast e1 e w s := by
-  simp only [spFastB, spFast, m2B_mul]
+  simp only [spFastB, spFast, sumRangeFE2_eq, m2B_mul]
 
 /-- `eqSpH` on `m2B`. -/
 def eqSpHB (ρ : List FE2) (ok : Bool) (N : ℕ) (lo hi : Array FE2) (i : ℕ) : FE2 :=
@@ -243,11 +260,11 @@ theorem fFirstB_eq (inst segment lanesPt output : List FE2) (committed : FE2) :
 
 /-- `midWtF` on `eqAtFB`. -/
 def midWtFB (base : ℕ) (rseg : FE2) (rlane ϱ : List FE2) : FE2 :=
-  (1 + rseg) * ∑ l ∈ range 25, m2B (eqAtFB ϱ (base + l)) (eqAtFB rlane l)
+  (1 + rseg) * sumRangeFE2 25 fun l => m2B (eqAtFB ϱ (base + l)) (eqAtFB rlane l)
 
 theorem midWtFB_eq (base : ℕ) (rseg : FE2) (rlane ϱ : List FE2) :
     midWtFB base rseg rlane ϱ = midWtF base rseg rlane ϱ := by
-  simp only [midWtFB, midWtF, eqAtFB_eq, m2B_mul]
+  simp only [midWtFB, midWtF, sumRangeFE2_eq, eqAtFB_eq, m2B_mul]
 
 /-- `fKHead6` over `fLayersB`, `fFirstB`, `midWtFB`. -/
 def fKHead6B (P base : ℕ) (inst output : List FE2) : VF HeadOutF :=
@@ -337,7 +354,7 @@ def fTreeProgB (κ : ℕ) : VF TreeOutF :=
   VF.bind (fE2Reads 8) fun dd =>
   VF.bind (fE2Sample Lvm6.K.gU) fun u =>
   VF.bind (fE2Reads 21) fun o' =>
-  VF.bind (fKHead6B (κ - 4) 8 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
+  VF.bind (fKHead6B (κ - 4) 21 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
   VF.bind (fTreeEnd6B (κ - 4) (toKFB hd.claim)) fun en =>
   VF.pure ⟨δ, ρ, dd, u, oLowF u dd ++ o', hd, en⟩
 
@@ -373,6 +390,133 @@ def fSpCaller6B (h : ℕ) : VF (List FE2 × List FE2 × (HeadOutF × EndOutF)) :
 theorem fSpCaller6B_eq : fSpCaller6B = fSpCaller6 := by
   funext h
   simp only [fSpCaller6B, fSpCaller6, fSpongeCore6B_eq]
+
+/-! ## Multi-segment (`D = 3, S = 8`) sponge caller on `m2B` -/
+
+/-- Precomputed `eqKernelAFB` lookup when `ρ.length = n`, fallback to `eqAtFB` otherwise. -/
+def eqTabB (n : ℕ) (ρ : List FE2) : ℕ → FE2 :=
+  if ρ.length = n then
+    let a := eqKernelAFB ρ
+    fun i => a.getD i 0
+  else eqAtFB ρ
+
+theorem eqTabB_eq {n : ℕ} (ρ : List FE2) {i : ℕ} (hi : i < 2 ^ n) : eqTabB n ρ i = eqAtF ρ i := by
+  unfold eqTabB
+  split_ifs with h
+  · dsimp only
+    rw [eqKernelAFB_eq, arr_getD_toList, eqKernelAF_toList, eqKernelF_getD, h, ite_eq_left hi]
+  · exact eqAtFB_eq ρ i
+
+def fLayerMultiB (P step : ℕ) (c : LClaim) : VF LClaim :=
+  VF.bind (fE2Reads LeanVM.Protocol.Verifier.productBits) fun product =>
+  VF.guard (decide (projectedF (⟨0, c.mu, [], []⟩ : KClaim FE2) product +
+      Lvm6.KB.iotaGB P step c.point c.W.rc * sumF c.mu = c.value)) <|
+  VF.bind (fE2Sample gC46) fun s =>
+  VF.bind (fPackRoundsN gC3 c.point (polyEvalFB product s)) fun vp =>
+  VF.bind (fSumcheckB gC3 vp.1 4 (List.replicate LeanVM.Protocol.Verifier.keccakLocalBits none)) fun lv =>
+  fLayerTailB c s vp.2 lv
+
+theorem fLayerMultiB_eq : fLayerMultiB = fLayerMulti := by
+  funext P step c
+  simp only [fLayerMultiB, fLayerMulti, fLayerTailB_eq, polyEvalFB_eq, fSumcheckB_eq]
+
+def fLayersMultiB (P : ℕ) : List ℕ → LClaim → VF LClaim
+  | [], c => VF.pure c
+  | step :: steps, c => VF.bind (fLayerMultiB P step c) fun c' => fLayersMultiB P steps c'
+
+theorem fLayersMultiB_eq (P : ℕ) :
+    ∀ (steps : List ℕ) (c : LClaim), fLayersMultiB P steps c = fLayersMulti P steps c
+  | [], _ => rfl
+  | step :: steps, c => by
+    simp only [fLayersMultiB, fLayersMulti, fLayerMultiB_eq, fLayersMultiB_eq P steps]
+
+def fFirstMultiB (inst segment lanesPt output : List FE2) (committed : FE2) : LClaim :=
+  ⟨committed + (eqKernelF segment).getD 7 0 * dotF ((eqKernelF lanesPt).take 25) output,
+    eqKernelF (inst.take 4), inst.drop 4 ++ segment, .mat (firstWArrB lanesPt)⟩
+
+theorem fFirstMultiB_eq (inst segment lanesPt output : List FE2) (committed : FE2) :
+    fFirstMultiB inst segment lanesPt output committed = fFirstMulti inst segment lanesPt output committed := by
+  simp only [fFirstMultiB, fFirstMulti, firstWArrB_eq]
+
+def midWtMultiFB (rseg rlane ϱ : List FE2) : FE2 :=
+  let eSeg := eqTabB 3 rseg
+  let eLane := eqTabB 5 rlane
+  let eSlot := eqTabB 8 ϱ
+  sumRangeFE2 7 fun m => m2B (eSeg m) (sumRangeFE2 25 fun l => m2B (eSlot (25 * (m + 1) + l)) (eLane l))
+
+theorem midWtMultiFB_eq (rseg rlane ϱ : List FE2) :
+    midWtMultiFB rseg rlane ϱ = midWtMultiF rseg rlane ϱ := by
+  simp only [midWtMultiFB, midWtMultiF, sumRangeFE2_eq, m2B_mul]
+  refine Finset.sum_congr rfl fun m hm => ?_
+  have hm' := Finset.mem_range.1 hm
+  rw [eqTabB_eq rseg (by omega)]
+  refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun l hl => ?_)
+  have hl' := Finset.mem_range.1 hl
+  rw [eqTabB_eq ϱ (by omega), eqTabB_eq rlane (by omega)]
+
+def fKHead6MultiB (P : ℕ) (inst output : List FE2) : VF HeadOutF :=
+  VF.bind (fGPoint Lvm6.KB.gSegB 7) fun sl =>
+  VF.bind fReadF fun cst =>
+  VF.bind (fLayersMultiB P (List.range 3) (fFirstMultiB inst (sl.take 3) (sl.drop 3) output cst)) fun claim =>
+  VF.bind (fSumcheckB gC2 cst 3 (List.replicate 8 none)) fun om =>
+  VF.bind fReadF fun cout =>
+  VF.guard (decide (midWtMultiFB (sl.take 3) (sl.drop 3) om.1 * cout = om.2))
+    (VF.pure ⟨sl, cst, claim, om.1, cout⟩)
+
+theorem fKHead6MultiB_eq : fKHead6MultiB = fKHead6Multi := by
+  funext P inst output
+  simp only [fKHead6MultiB, fKHead6Multi, fLayersMultiB_eq, fFirstMultiB_eq, midWtMultiFB_eq, fSumcheckB_eq]
+
+def spFastMultiB (eSeg eSlot w s : ℕ → FE2) : FE2 :=
+  sumRangeFE2 25 fun l =>
+    m2B (sumRangeFE2 8 fun m => m2B (eSeg m) (eSlot (25 * m + l)))
+      (sumRangeFE2 64 fun z => m2B (w (64 * l + z)) (s z))
+
+theorem spFastMultiB_eq (eSeg eSlot w s : ℕ → FE2) :
+    spFastMultiB eSeg eSlot w s = spFastMulti eSeg eSlot w s := by
+  simp only [spFastMultiB, spFastMulti, sumRangeFE2_eq, m2B_mul]
+
+def spSumMultiFB (P : ℕ) (c : KClaimF) (ϱ s : List FE2) : FE2 :=
+  let sA := s.toArray
+  let eSeg := eqTabB 3 (c.point.drop P)
+  let eSlot := eqTabB 8 (ϱ.drop 4)
+  spFastMultiB eSeg eSlot (fun i => c.weights.getD i 0) (fun i => sA.getD i 0)
+
+theorem spSumMultiFB_eq : spSumMultiFB = spSumMultiF := by
+  funext P c ϱ s
+  simp only [spSumMultiFB, spSumMultiF, spFastMultiB_eq, spFastMulti]
+  refine Finset.sum_congr rfl fun l hl => ?_
+  have hl' := Finset.mem_range.1 hl
+  refine congrArg (· * _) (Finset.sum_congr rfl fun m hm => ?_)
+  have hm' := Finset.mem_range.1 hm
+  rw [eqTabB_eq _ (by omega), eqTabB_eq _ (by omega)]
+
+def fSpongeEnd6MultiB (P : ℕ) (c : KClaimF) : VF EndOutF :=
+  VF.bind (fSumcheckB gC2 c.value 3 (List.replicate 12 none)) fun lv =>
+  VF.bind (fE2Reads 64) fun s =>
+  VF.guard (decide (multilinearEvalF c.mu (lv.1.take 4) * spSumMultiFB P c lv.1 s = lv.2))
+    (VF.pure ⟨lv.1, lv.1.take 4 ++ c.point.take P ++ lv.1.drop 4, s⟩)
+
+theorem fSpongeEnd6MultiB_eq : fSpongeEnd6MultiB = fSpongeEnd6Multi := by
+  funext P c
+  simp only [fSpongeEnd6MultiB, fSpongeEnd6Multi, spSumMultiFB_eq, fSumcheckB_eq]
+
+def fSpongeCore6MultiB (P : ℕ) (inst output : List FE2) : VF (HeadOutF × EndOutF) :=
+  VF.bind (fKHead6MultiB P inst output) fun hd =>
+  VF.bind (fSpongeEnd6MultiB P (toKFB hd.claim)) fun en => VF.pure (hd, en)
+
+theorem fSpongeCore6MultiB_eq : fSpongeCore6MultiB = fSpongeCore6Multi := by
+  funext P inst output
+  simp only [fSpongeCore6MultiB, fSpongeCore6Multi, fKHead6MultiB_eq, fSpongeEnd6MultiB_eq, toKFB_eq]
+
+def fSpCaller6MultiB (h : ℕ) : VF (List FE2 × List FE2 × (HeadOutF × EndOutF)) :=
+  VF.bind (fE2Samples gC1 h) fun r =>
+  VF.bind (fE2Reads 25) fun v =>
+  VF.bind (fSpongeCore6MultiB (h - 4) r v) fun res => VF.pure (r, v, res)
+
+theorem fSpCaller6MultiB_eq : fSpCaller6MultiB = fSpCaller6Multi := by
+  funext h
+  simp only [fSpCaller6MultiB, fSpCaller6Multi, fSpongeCore6MultiB_eq]
 
 /-- `fKsLinkH` over `contShiftHB`. -/
 def fKsLinkB (hk xl : ℕ) (rows : List ℕ) : VF (List FE2 × (List FE2 × FE2) × List FE2) :=
@@ -421,19 +565,19 @@ theorem pcFB_eq : pcFB = pcF := by
 
 /-- `laneSF` over `eqAtFB`, `eqPtFB`. -/
 def laneSFB (lam p : List FE2) (base n w : ℕ) (v : FE2) : FClaim :=
-  ⟨fun x => ∑ l ∈ range n, m2B (eqAtFB lam l) (eqPtFB (p ++ bitsF (base + l) w) x), v⟩
+  ⟨fun x => sumRangeFE2 n fun l => m2B (eqAtFB lam l) (eqPtFB (p ++ bitsF (base + l) w) x), v⟩
 
 theorem laneSFB_eq : laneSFB = laneSF := by
   funext lam p base n w v
-  simp only [laneSFB, laneSF, eqAtFB_eq, eqPtFB_eq, m2B_mul]
+  simp only [laneSFB, laneSF, sumRangeFE2_eq, eqAtFB_eq, eqPtFB_eq, m2B_mul]
 
 /-- `cmBaseF` over `eqAtFB`. -/
 def cmBaseFB (ρ lam : List FE2) (X L : ℕ) : FE2 :=
-  m2B (∑ x ∈ range X, eqAtFB ρ x) (∑ l ∈ range L, eqAtFB lam l)
+  m2B (sumRangeFE2 X fun x => eqAtFB ρ x) (sumRangeFE2 L fun l => eqAtFB lam l)
 
 theorem cmBaseFB_eq : cmBaseFB = cmBaseF := by
   funext ρ lam X L
-  simp only [cmBaseFB, cmBaseF, eqAtFB_eq, m2B_mul]
+  simp only [cmBaseFB, cmBaseF, sumRangeFE2_eq, eqAtFB_eq, m2B_mul]
 
 /-- `cmTabF` on `m2B`. -/
 def cmTabFB (ρ lam : List FE2) : List FE2 → ℕ → ℕ → Array FE2
@@ -456,7 +600,7 @@ theorem cmTabFB_eq : ∀ (ρ lam Y : List FE2) (X L : ℕ), cmTabFB ρ lam Y X L
 
 /-- `cMF` over `cmTabFB`. -/
 def cMFB (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => m2B (eqAtFB ((x.take 24).drop 18) 33) ((cmTabFB ρ' lam ((x.take 24).take 18) 7168 17).getD 0 0), v⟩
+  ⟨fun x => m2B (eqAtFB ((x.take 24).drop 18) 7) ((cmTabFB ρ' lam ((x.take 24).take 18) 7168 17).getD 0 0), v⟩
 
 theorem cMFB_eq : cMFB = cMF := by
   funext ρ' lam v
@@ -471,27 +615,27 @@ theorem treePhFB_eq : treePhFB = treePhF := by
 
 /-- `spSF` over `pcFB`, `laneSFB`, `cMFB`. -/
 def spSFB (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 17 5, o.2.2.2.s⟩,
-    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 17 5, o.2.2.1.cout) ::
-      ((List.range 25).map (fun l => pcFB (o.1 ++ bitsF (40 * 32 + l) 11, o.2.1.getD l 0)) ++
-        [laneSFB (lk.1.drop 13) lk.2.1.1 (40 * 32) 25 11 (lk.2.2.getD 0 0),
-          laneSFB (lk.1.drop 13) lk.2.1.1 (17 * 64) 25 11 (lk.2.2.getD 1 0),
+  (⟨o.2.2.2.pt ++ bitsF 0 3, o.2.2.2.s⟩,
+    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 0 3, o.2.2.1.cout) ::
+      ((List.range 25).map (fun l => pcFB (o.1 ++ bitsF (384 + l) 11, o.2.1.getD l 0)) ++
+        [laneSFB (lk.1.drop 13) lk.2.1.1 384 25 11 (lk.2.2.getD 0 0),
+          laneSFB (lk.1.drop 13) lk.2.1.1 0 25 11 (lk.2.2.getD 1 0),
           cMFB lk.2.1.1 (lk.1.drop 13) (lk.2.2.getD 2 0),
-          laneSFB (lk.1.drop 13) (lk.2.1.1.take 10) (42 * 2 ^ 8) 17 14 (lk.2.2.getD 3 0)]))
+          laneSFB (lk.1.drop 13) (lk.2.1.1.take 10) 3296 17 14 (lk.2.2.getD 3 0)]))
 
 theorem spSFB_eq : spSFB = spSF := by
   funext o lk
   simp only [spSFB, spSF, pcFB_eq, laneSFB_eq, cMFB_eq]
 
-/-- **`fSpongePhase6H` over `fSpCaller6B`, `fKsLinkB`, `spSFB`.** -/
+/-- **`fSpongePhase6H` over `fSpCaller6MultiB`, `fKsLinkB`, `spSFB`.** -/
 def fSpongePhase6B (sh : Lvm6.Shape) : VF PhF :=
   if SP.SpShapeOK sh then
-    VF.bind (fSpCaller6B 13) fun o => VF.bind (fKsLinkB 13 10 SP.contRows6) fun lk => VF.pure (spSFB o lk)
+    VF.bind (fSpCaller6MultiB 13) fun o => VF.bind (fKsLinkB 13 10 SP.contRows6) fun lk => VF.pure (spSFB o lk)
   else fun _ _ => none
 
 theorem fSpongePhase6B_eq : fSpongePhase6B = fSpongePhase6H := by
   funext sh
-  simp only [fSpongePhase6B, fSpongePhase6H, fSpCaller6B_eq, fKsLinkB_eq, spSFB_eq]
+  simp only [fSpongePhase6B, fSpongePhase6H, fSpCaller6MultiB_eq, fKsLinkB_eq, spSFB_eq]
 
 /-- **`fCommit6` over `pcFB`.** -/
 def fCommit6B (sh : Lvm6.Shape) : VF FClaim :=
