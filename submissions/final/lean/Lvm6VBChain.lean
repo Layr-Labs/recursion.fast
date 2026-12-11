@@ -76,7 +76,7 @@ noncomputable def typedPhaseB (c0 : StackClaim6) (R : Stack → Prop) :
         JT IB P17B c0 h) εI 0 0 :=
   ((PhB.typedDoomB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB hs hpB Whir.IDBc.cands R (JT IB P17B c0)
       (fun h₀ l hj ↦ Whir.IDBc.cands_append h₀ l hj.1) (fun h hj ↦ Whir.IDBc.pinned_sub h hj.1)
-      (fun _ hj ↦ jt_ofB hj) (PhB.typedProgB_retR i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)).frame
+      (fun _ hj ↦ jt_ofB hj)).frame
     (JT IB P17B c0) (fun h₀ l hr hj ↦ jt_append (I := IB) P17B
       (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB h₀ l hr) hj)).mono
     (fun _ hp ↦ ⟨hp, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl

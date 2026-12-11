@@ -23,42 +23,72 @@ namespace Lvm6
 
 open RecursionFast LeanVM.Parameters
 
-/-- **The sub-schedules of shape B** (SPEC-B v1 §2 rows 3, 5, 6, 7). Sponge caller and link at `h = 14` (`14 × G(1)`,
-`E(25)`; `19 × G(1)`, `14 × R(2,2)`, `E(4)`). The typed phases over `Q2`: `21 × G(1)` (τ), 21 eq rounds, `E(3)`,
-`G(2)` (γ), 22 wiring rounds, `E(4)`, `E(4)`, 18 relayout rounds, `E(2)` (`S_A(r)`, `S_B(r)`: the relayout is batched
-by the copy bit `t_y`, no draw), `κ` (`2 × G(1)`), fold 1 (`E(44)` h₁, `G(6)` t₁), fold 2 (`E(44)` h₂, `G(6)` t₂). The
+/-- **The sub-schedules of shape B** (Idea 024: direct `S_flat` region claim, direct `Φ_Q` check). Sponge caller
+and link at `h = 14` (`14 × G(1)`, `E(25)`; `19 × G(1)`, `14 × R(2,2)`, `E(4)`). The typed phases over `Q2`:
+`21 × G(1)` (τ), 21 eq rounds, `E(3)`, `G(2)` (γ), 22 wiring rounds, `E(4)`, `E(4)`, `κ` (`2 × G(1)`). The
 mini-bus at depth 13: `G(17), D(4)`, `E(2)`, the binary root layer (`G(2)`, `E(6)`, `G(2)`), then six two-level
 steps with `2j + 1` rounds (`j = 0 … 5`). -/
 def subTB : SubT where
   spCaller := rep 14 [.G 1] ++ [.E 25]
   spLink := rep 19 [.G 1] ++ rep 14 (rnd 2 2) ++ [.E 4]
   typed := rep 21 [.G 1] ++ rep 21 (rnd 2 2) ++ rnd 3 2 ++ rep 22 (rnd 2 2) ++ [.E 4, .E 4] ++
-    rep 18 (rnd 2 2) ++ [.E 2] ++ rep 2 [.G 1] ++ rnd 44 6 ++ rnd 44 6
+    rep 2 [.G 1] ++ rnd 44 6 ++ rnd 44 6
   bus := [.G 17, .D 4, .E 2] ++ [.G 2, .E 6, .G 2] ++ (List.range 6).flatMap fun j =>
     [.G 2] ++ rep (2 * j + 1) (rnd 4 3) ++ [.E 4, .E 4, .E 4, .G (if j = 5 then 3 else 2), .D 1]
 
-/-- **The pure-node final shape** `P17B`. `logN`, `κ` are `P17`'s (unused: no tree batch). -/
+/-- **The pure-node final shape** `P17B` (`D = 3, S = 8` sponge GKR, tight spare-slot packing `lanes = 26`,
+3-level rate-jump WHIR `[5, 5, 5]`, `R = [6, 10, 14]`, `ht = [24, 23, 22]`, `tail = 8`, `finalLen = 261`).
+`logN`, `κ` are `P17`'s (unused: no tree batch). -/
 def P17B : Shape :=
   { P17H with
     κs := 14
     M := 23
-    lanes := 18
-    levels := [⟨23, 0, 144, 43, 5, 10, 18, 22⟩, ⟨22, 1, 256, 28, 4, 10, 18, 19⟩,
-      ⟨21, 0, 256, 20, 4, 10, 18, 22⟩, ⟨20, 0, 256, 17, 4, 10, 18, 17⟩]
+    lanes := 26
+    levels := [⟨24, 0, 208, 36, 5, 10, 18, 22⟩, ⟨23, 0, 512, 22, 5, 10, 18, 22⟩,
+      ⟨22, 0, 512, 17, 5, 10, 18, 18⟩]
+    tail := 8
+    finalLen := 261
     subT := subTB
-    qS := 3120
+    qS := 2258
     L₀ := 141
-    piLen := 135896 }
+    piLen := 105264 }
 
-/-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14), the typed phases
-over `Q2`, the mini-bus, §6.5, §6.6. No §6.2. -/
+/-- One unpacked multi-segment Keccak layer of shape B (`D = 3, S = 8`, `packBits = 0`, `κ + 3` rounds). -/
+def spongeLayerB (κ : ℕ) : List Item :=
+  rep (κ + 3) (rnd 2 2) ++ rep 11 (rnd 3 2) ++ [.E 3, .G 2]
+
+/-- Unpacked multi-segment Keccak core of shape B (`D = 3, S = 8`, 8 middle slot rounds, 8 input slot rounds). -/
+def spongeCoreB (sh : Shape) : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (spongeLayerB sh.κs) ++ rep 8 (rnd 2 2) ++ [.E 1] ++
+    rep 8 (rnd 2 2) ++ [.E 64]
+
+/-- Shape B's sponge section (§6.3): caller, multi-segment core (`D = 3, S = 8`), and link. -/
+def spongePartB (sh : Shape) : List Item :=
+  sh.subT.spCaller ++ spongeCoreB sh ++ sh.subT.spLink
+
+/-- Shape B's opening level `i` (§6.6): like `Shape.levelPart`, with a bind `.B` right after `.E sh.finalLen`
+on the final level so the final query-position grind hashes a 40-byte single-permutation state. -/
+def levelPartB (sh : Shape) (i : ℕ) : List Item :=
+  rep (sh.lvl i).fold [.E 4, .G (sh.lvl i).gFold, .D 1] ++
+    if i + 1 < sh.levels.length then
+      [.E (sh.lvl i).fold, .cap (i + 1), .B, .G (sh.lvl (i + 1)).gOod, .D (sh.nu (i + 1) - 1), .E 1,
+        .pos i (sh.lvl i).gQuery, .D 1, .open i]
+    else
+      [.E sh.finalLen, .B, .pos i (sh.lvl i).gQuery, .open i] ++
+        rep sh.tail (rnd 2 sh.gr.tail)
+
+/-- Shape B's opening section (§6.6), all levels. -/
+def openPartB (sh : Shape) : List Item := (List.range sh.levels.length).flatMap (levelPartB sh)
+
+/-- **The schedule of shape B**: child B's accumulator point (`E(43)`), §6.1, §6.3 (κ_s = 14, `D = 3, S = 8`),
+the typed phases over `Q2`, the mini-bus, §6.5, §6.6 (`openPartB`). No §6.2. -/
 def sched6B (sh : Shape) : List Item :=
-  [.E sh.phiVars] ++ sh.commitPart ++ sh.spongePart ++ sh.subT.typed ++ sh.subT.bus ++ sh.ringPart ++
-    sh.openPart
+  [.E sh.phiVars] ++ sh.commitPart ++ spongePartB sh ++ sh.subT.typed ++ sh.subT.bus ++ sh.ringPart ++
+    openPartB sh
 
 /-- **Level `i` of shape B as V1's `Lev`**: level 0's committed row is **64 words** (`P17`'s level-0 row width, the
-occupied 18 lanes at its end: `replicate 46 0 ++ row`, so `Lvm6.Whir.laneVal true row s = row.getD (63 − s)` reads
-slot `s`), not `2^fold = 32`; later levels are `Shape.lev`'s. The leaf bytes (144) and every count are unchanged. -/
+occupied 26 lanes at its end: `replicate 38 0 ++ row`, so `Lvm6.Whir.laneVal true row s = row.getD (63 − s)` reads
+slot `s`), not `2^fold = 32`; later levels are `Shape.lev`'s. -/
 def levB (sh : Shape) (i : ℕ) : V.Lev :=
   if i = 0 then ⟨(sh.lvl 0).ht, (sh.lvl 0).lv, 64, sh.lanes, (sh.lvl 0).nOpen⟩ else sh.lev i
 
@@ -134,22 +164,22 @@ theorem P17B_params :
 /-- **The WHIR rounds check at `P17B`** (fold grind 10). -/
 theorem roundsCheck_P17B : Whir.roundsCheckOf Params17B.levels = true := by decide +kernel
 
-/-- **Section bytes and queries of SPEC-B v1 §2** (rows 1–8; the opening is rows 9–12). -/
+/-- **Section bytes and queries of shape B** (rows 1–8; the opening is rows 9–11). -/
 theorem sections_P17B :
-    V.bytesOf (levsB P17B) P17B.spongePart = 512 + 24168 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 4264 ∧
-      V.bytesOf (levsB P17B) subTB.bus = 3992 ∧ V.queriesOf (levsB P17B) subTB.typed = 87 ∧
-      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) P17B.openPart = 38376 + 26400 + 18976 + 16856 ∧
-      V.queriesOf (levsB P17B) P17B.openPart = 1071 + 646 + 464 + 374 := by
+    V.bytesOf (levsB P17B) (spongePartB P17B) = 512 + 5760 + 776 ∧ V.bytesOf (levsB P17B) subTB.typed = 3512 ∧
+      V.bytesOf (levsB P17B) subTB.bus = 3992 ∧ V.queriesOf (levsB P17B) subTB.typed = 69 ∧
+      V.queriesOf (levsB P17B) subTB.bus = 61 ∧ V.bytesOf (levsB P17B) (openPartB P17B) = 35640 + 27960 + 25536 ∧
+      V.queriesOf (levsB P17B) (openPartB P17B) = 938 + 558 + 414 := by
   decide +kernel
 
-/-- The read widths of shape B (SPEC-B v1 §2.1): 2,592 reads, 2,070 of 16 bytes and 522 of 8. -/
+/-- The read widths of shape B: 1,468 reads, 1,167 of 16 bytes and 301 of 8. -/
 theorem widths_P17B :
-    (V.widths (sched6B P17B)).length = 2592 ∧ (V.widths (sched6B P17B)).count 16 = 2070 ∧
-      (V.widths (sched6B P17B)).count 8 = 522 := by
+    (V.widths (sched6B P17B)).length = 1468 ∧ (V.widths (sched6B P17B)).count 16 = 1167 ∧
+      (V.widths (sched6B P17B)).count 8 = 301 := by
   decide +kernel
 
 /-- Shape B's levels. -/
 theorem levsB_P17B : levsB P17B =
-    [⟨23, 0, 64, 18, 43⟩, ⟨22, 1, 32, 32, 28⟩, ⟨21, 0, 32, 32, 20⟩, ⟨20, 0, 32, 32, 17⟩] := by decide +kernel
+    [⟨24, 0, 64, 26, 36⟩, ⟨23, 0, 64, 64, 22⟩, ⟨22, 0, 64, 64, 17⟩] := by decide +kernel
 
 end Lvm6

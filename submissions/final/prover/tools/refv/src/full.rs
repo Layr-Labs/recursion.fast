@@ -19,8 +19,8 @@ use crate::{Digest, E, Reject, Res, require};
 pub const MB_SEED: u64 = 1;
 /// FORMAT6 v2.4 §6.5 / §7 (R9: `qS` is the build's shape's: 4,349 at `P18`, 4,106 at `P17`).
 pub const FULL_CLAIMS: usize = 53;
-/// H6: shape B's claims (SPEC-B §4).
-pub const FULL_CLAIMS_B: usize = 40;
+/// H6: shape B's claims (Idea 024: 39 claims).
+pub const FULL_CLAIMS_B: usize = 39;
 
 /// Which parts a proof carries: `all`, or a comma list of `tree`, `sponge`, `typed`, `mb` (dev proofs of a prefix).
 #[derive(Clone, Debug)]

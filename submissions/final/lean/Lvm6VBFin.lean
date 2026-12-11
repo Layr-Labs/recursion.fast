@@ -62,7 +62,7 @@ theorem obligL1 (hB : V.staticOk6 V.base6 = true) (vk : Digest) : ObligL1 hB VSB
 
 /-- **The final submission (P17 + B) is certified** at the shape-B decision `VSB` (`= bOneB VSBfastB`). -/
 theorem certifiedFinalB :
-    CertificateR declared6 (submissionOf (VScU3 VSB)
+    CertificateR XB.declared6B (XB.submissionOfB (VScU3 VSB)
       (XB.EXU3 (accV (VScU3 VSB)) DD (X.decGOf X.frontIRG XG.descG) (XB.decBOf XB.frontIRB XB.descBc))
       (XB.extXU3 DD (X.decGOf X.frontIRG XG.descG) (XB.decBOf XB.frontIRB XB.descBc))) :=
   certifiedFinal VSB hBoff hqB obligL1
