@@ -76,6 +76,8 @@ pub(super) struct GatheredPass<'a> {
     /// `wide-rows`: adjacent residues one group takes (1, or a power of two whose rows fill whole cache lines).
     wide: usize,
     phase: usize,
+    /// Stage all octets of a `BATCH` into contiguous row-major tiles for contiguous 64B NT streaming writes.
+    staged_rows: bool,
 }
 
 impl<'a> GatheredPass<'a> {
@@ -88,10 +90,19 @@ impl<'a> GatheredPass<'a> {
         // The blocks the buffer holds.
         let first_block = win.first_row() / block_rows;
         let blocks = first_block..first_block + (win.len() / num_ntts) / block_rows;
-        // A lane-major group is 64 lanes of a batch of residues, transposed into a stage: one line per residue in each row.
+        // A lane-major group is either all octets packed row-contiguously (when `rows * BATCH * num_ntts <= L2_WORDS`)
+        // for full contiguous cache-line streaming, or 64 lanes (one octet) at a time when wider.
         let staged = matches!(src, Source::Lanes(_));
+        let l2_words = super::plan::l2_words();
+        let staged_rows = staged && num_ntts.is_multiple_of(8) && rows * BATCH * num_ntts <= l2_words;
         let batch = if staged { BATCH } else { 1 };
-        let width = if staged { BATCH * 8 } else { num_ntts };
+        let width = if staged_rows {
+            BATCH * num_ntts
+        } else if staged {
+            BATCH * 8
+        } else {
+            num_ntts
+        };
         // A message that is not lane-major gathers into a stage of one group; replicas gather per block.
         let gathers = matches!(src, Source::Rows(_) | Source::InPlace);
         // `wide-rows`: rows `r .. r + wide` of a group index are adjacent in the buffer and pair with no row of each
@@ -107,7 +118,7 @@ impl<'a> GatheredPass<'a> {
             let off = win.line_offset();
             let phase = (0..w).find(|&c| (off + (win.first_row() + c) * num_ntts).is_multiple_of(8));
             match phase {
-                Some(c) if w <= step && rows * w * num_ntts <= super::plan::L2_WORDS => (w, c),
+                Some(c) if w <= step && rows * w * num_ntts <= l2_words => (w, c),
                 _ => (1, 0),
             }
         } else {
@@ -122,8 +133,14 @@ impl<'a> GatheredPass<'a> {
         };
         // Whole aligned cache lines in every row stream out a line at a time; other rows are stored whole.
         let stream = win.streams_lines() || (wide > 1 && win.stream());
-        let piece = if staged || stream { 8 } else { width };
-        let piece_stride = if staged { num_ntts } else { piece };
+        let piece = if staged_rows {
+            if stream { 8 } else { width }
+        } else if staged || stream {
+            8
+        } else {
+            width
+        };
+        let piece_stride = if staged && !staged_rows { num_ntts } else { piece };
         Self {
             src,
             staging,
@@ -143,6 +160,7 @@ impl<'a> GatheredPass<'a> {
             stream,
             wide,
             phase,
+            staged_rows,
         }
     }
 
@@ -158,6 +176,14 @@ impl<'a> GatheredPass<'a> {
                 let stream = stream.as_ref();
                 for t in lo..hi {
                     match &self.staging {
+                        Some(staging) if self.staged_rows => {
+                            let r = t * self.batch;
+                            staging.fill_rows(stage, r);
+                            for block in self.blocks.clone().rev() {
+                                let dst = win.row(self.block_rows, block, r);
+                                self.group(ntt, scratch, stream, win, base, block, r, Some(&*stage), dst, self.width);
+                            }
+                        }
                         Some(staging) => {
                             let r = t * self.batch;
                             for octet in 0..self.num_ntts / 8 {

@@ -70,11 +70,16 @@ impl Committed {
         Self { cw: Store::Whole(cw), rw, off, n, tree }
     }
 
+    /// True when opening needs the lane-major message (`LaneKeep::Nothing`).
+    fn needs_msg(&self) -> bool {
+        matches!(&self.cw, Store::Deferred(d) if d.needs_msg())
+    }
+
     /// The rows at the sorted, distinct `positions` (`rw` words each, back to back), if they are not kept whole.
-    fn opened_rows(&self, positions: &[usize]) -> Option<Vec<F64>> {
+    fn opened_rows(&self, msg: &[F64], positions: &[usize]) -> Option<Vec<F64>> {
         match &self.cw {
             Store::Whole(_) => None,
-            Store::Deferred(d) => Some(d.rows(positions)),
+            Store::Deferred(d) => Some(d.rows(msg, positions)),
         }
     }
 
@@ -133,6 +138,15 @@ fn codeword_buffer(n: usize, msg: usize) -> Vec<F64> {
 /// `LANES−1−t`, after `rw − LANES` zero lanes (`pcs::whir::commit`), so a leaf is slot 45 first, slot 0 last
 /// (FORMAT6 §5). R1's `commit0`.
 pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed {
+    commit0_impl(o, sh, q, false)
+}
+
+/// Truncated-Merkle variant of [`commit0`] for Compact Shape B (`TruncatedDigest`).
+pub fn commit0_truncated(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed {
+    commit0_impl(o, sh, q, true)
+}
+
+fn commit0_impl(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64], truncated: bool) -> Committed {
     let l = &sh.levels[0];
     let (m, r) = (l.log_msg_cols as usize, l.log_inv_rate as usize);
     // H6: the shape's own `M` and lanes (P17: `STACK_LOG`, `LANES`; shape B: 23, 18)
@@ -149,34 +163,96 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
         parallel::chunks_mut(dst, TILE * rw, |t, rows| {
             let c0 = t * TILE;
             let k = rows.len() / rw;
-            for j in 0..rw {
-                if j < z {
-                    for i in 0..k {
-                        rows[i * rw + j] = F64(0);
+            let mut j = 0usize;
+            while j < z {
+                for i in 0..k {
+                    rows[i * rw + j] = F64(0);
+                }
+                j += 1;
+            }
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            while j + 8 <= rw {
+                let mut i0 = 0usize;
+                while i0 + 8 <= k {
+                    let block: [core::arch::x86_64::__m512i; 8] = std::array::from_fn(|lane| {
+                        let slot = sh.lanes - 1 - (j + lane - z);
+                        primitives::simd::load(&q[c0 + i0 + (slot << m)..][..8], 0)
+                    });
+                    let cols = primitives::simd::transpose8(block);
+                    for (r, &v) in cols.iter().enumerate() {
+                        primitives::simd::store(&mut rows[(i0 + r) * rw + j..][..8], 0, v);
                     }
-                } else {
-                    let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
-                    for (i, &v) in src.iter().enumerate() {
-                        rows[i * rw + j] = v;
+                    i0 += 8;
+                }
+                for lane in 0..8 {
+                    let src = &q[c0 + ((sh.lanes - 1 - (j + lane - z)) << m)..][..k];
+                    for i in i0..k {
+                        rows[i * rw + j + lane] = src[i];
                     }
                 }
+                j += 8;
+            }
+            while j < rw {
+                let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
+                for (i, &v) in src.iter().enumerate() {
+                    rows[i * rw + j] = v;
+                }
+                j += 1;
             }
         });
     };
-    if r <= 2 {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "inplace") {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else {
+    if r <= 3 {
+        let rw8 = sh.lanes.next_multiple_of(8);
+        let z8 = rw8 - sh.lanes;
+        encode_commit_lane_major(o, l, &q[..sh.lanes << m], sh.lanes, rw8, z8, m + r, r, pcs::open6::LaneKeep::BeforeDeep, truncated)
+    } else if r >= 6 || std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "coset") {
         let mut msg = codeword_buffer(msg_len, msg_len);
         fill_msg(&mut msg);
-        let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
-        encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
+        let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(16);
+        encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held, truncated)
+    } else {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r, truncated)
     }
+}
+
+/// Pruned bottom-level count for `InlineMerkle` on the local oracle (keeps bottom `skip` levels in L1 scratch,
+/// cutting DRAM Merkle writes by `2^skip`, and rebuilds opened subtrees on demand). Disabled on the service oracle.
+#[inline]
+fn merkle_skip(o: &dyn Oracle, l: &fs6::params::Level) -> usize {
+    if o.name() != "local" || l.ht < 18 {
+        return 0;
+    }
+    let h = (l.ht - l.lv) as usize;
+    if l.ht >= 20 { 5.min(h) } else { 4.min(h) }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_commit_lane_major(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    msg: &[F64],
+    n_lanes: usize,
+    rw: usize,
+    off: usize,
+    log_d: usize,
+    r: usize,
+    keep: pcs::open6::LaneKeep,
+    truncated: bool,
+) -> Committed {
+    let rows = 1usize << log_d;
+    assert_eq!((rows, (msg.len() / n_lanes) << r), (1usize << l.ht, rows), "a leaf per codeword row");
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
+    let sink = |first: usize, block: &[F64]| {
+        let k = block.len() / rw;
+        assert!(block.len() == k * rw && first + k <= rows);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n_lanes, k);
+    };
+    let d = pcs::open6::Deferred::encode_lane_major(msg, n_lanes, rw, r, keep, &sink);
+    let tree = merkle.finish(o);
+    Committed { cw: Store::Deferred(d), rw, off, n: n_lanes, tree }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -189,21 +265,20 @@ fn encode_commit_in_place_deferred(
     n: usize,
     log_d: usize,
     r: usize,
+    truncated: bool,
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_in_place(cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
@@ -218,29 +293,26 @@ fn encode_commit_coset(
     log_d: usize,
     r: usize,
     held: usize,
+    truncated: bool,
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // SAFETY: every element is written before it is read.
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_coset(msg, rw, r, held, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
 
 /// Level `i ≥ 1`: the low part of the folded lane, `2^k` interleaved lanes of `E`, lane `u` at bytes `16u` of the
 /// leaf (`pcs::whir::ligero_commit_ext`). R1's `commit_e`.
-fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -> Committed {
+fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128], truncated: bool) -> Committed {
     let l = &sh.levels[i];
     let (cols, k, r) = (l.log_msg_cols as usize, l.fold, l.log_inv_rate as usize);
     assert_eq!(p_low.len(), 1 << (cols + k));
@@ -250,7 +322,7 @@ fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -
     // `defer-deep`: the message is `p_low`'s words as they are (`E` = two `K` words, low first: what the copy into
     // the codeword's first rows wrote before), and the deep layers are not written back
     let words: &[F64] = primitives::cast_slice(p_low);
-    encode_commit_deferred(o, l, words, rw, cols + r, r)
+    encode_commit_deferred(o, l, words, rw, cols + r, r, truncated)
 }
 
 /// `fused-commit`: the in-place encode of `cw` (`2^log_d` rows of `rw` words, the message in its first
@@ -258,65 +330,62 @@ fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -
 /// (leaf `p` = words `off .. off + n` of row `p`: the queries of [`Committed::build`], through the same oracle), then
 /// the levels above: the same commitment as the encode followed by `Committed::build`, without a second sweep of
 /// the codeword.
-#[allow(clippy::too_many_arguments)]
-fn encode_commit(o: &dyn Oracle, l: &fs6::params::Level, mut cw: Vec<F64>, rw: usize, off: usize, n: usize, log_d: usize, r: usize) -> Committed {
+#[allow(dead_code, clippy::too_many_arguments)]
+fn encode_commit(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    mut cw: Vec<F64>,
+    rw: usize,
+    off: usize,
+    n: usize,
+    log_d: usize,
+    r: usize,
+    truncated: bool,
+) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = if truncated {
+        fs6::merkle::InlineMerkle::new_truncated(l.ht, l.lv)
+    } else {
+        fs6::merkle::InlineMerkle::new(l.ht, l.lv)
+    };
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`); every row is handed
-        // over once, so the digests `first .. first + k` are this call's alone.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     AdditiveNttF64::standard(log_d).encode_interleaved_in_place_with(&mut cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Whole(cw), rw, off, n, tree }
-}
-
-/// `no-zero-digests`: `rows` digests, not initialised.
-///
-/// # Safety
-/// The caller writes every element before reading it.
-unsafe fn uninit_digests(rows: usize) -> Vec<Digest> {
-    let mut v: Vec<Digest> = Vec::with_capacity(rows);
-    // SAFETY: the capacity holds `rows` elements; `[u8; 32]` has no invalid bit patterns, and the caller writes each
-    // element before reading it.
-    unsafe { v.set_len(rows) };
-    v
 }
 
 /// `defer-deep`: [`encode_commit`] of a message held apart, whose deep layers are not written back (leanVM's own
 /// `whir::ligero_commit_ext` under `primitives::REBUILD_OVER_STORE`): each finished block is hashed from the deep
 /// pass's scratch, and an opening finishes the deep layers again on the rows it reads. The same rows, so the same
 /// leaves and tree.
-fn encode_commit_deferred(o: &dyn Oracle, l: &fs6::params::Level, msg: &[F64], rw: usize, log_d: usize, r: usize) -> Committed {
+fn encode_commit_deferred(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    msg: &[F64],
+    rw: usize,
+    log_d: usize,
+    r: usize,
+    truncated: bool,
+) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
         // SAFETY: as in `encode_commit`.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 0, 8 * rw);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 0, 8 * rw, k);
     };
     let d = pcs::open6::Deferred::encode(msg, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off: 0, n: rw, tree }
 }
 
@@ -327,7 +396,16 @@ pub fn commitment(tr: &mut Transcript, sh: &fs6::params::Shape, c0: &Committed, 
     let mut z0 = vec![tr.ground(sh.levels[0].grind_ood)];
     z0.extend(tr.draws(sh.stack_log as usize - 1));
     let z0: Vec<F128> = z0.into_iter().map(|x| F128::new(x[0], x[1])).collect();
-    let y0 = primitives::multilinear::mle_eval_par(q, &z0);
+    // Skip trailing always-zero lanes (P17S: slots 43..45 are zero; Shape B: slot 25 is zero; slots >= lanes are zero).
+    let live_lanes = if sh.lanes == 46 && sh.log_blocks == 17 {
+        43
+    } else if sh.lanes == 26 && sh.stack_log == 23 {
+        25
+    } else {
+        sh.lanes
+    };
+    let live_len = (live_lanes << (sh.levels[0].log_msg_cols as usize)).min(q.len());
+    let y0 = primitives::multilinear::mle_eval_par(&q[..live_len], &z0);
     tr.absorb_e(&[[y0.c0, y0.c1]]);
     PClaim::point("0 ood", 0, z0, y0)
 }
@@ -375,6 +453,22 @@ fn block_weight(claim: &PClaim, scale: F128, maps: &[RingMap; 2]) -> Vec<F128> {
             let tabs = phi_tables(&maps[*map].coefficients());
             let mut t = primitives::multilinear::eq_table(point);
             parallel::chunks_mut(&mut t, 1 << 12, |_, ch| ch.iter_mut().for_each(|x| *x = scale * phi_by_tables(&tabs, *x)));
+            t
+        }
+        Weight::Points { off, mu, terms } => {
+            let base = off << mu;
+            let mut t = vec![F128::ZERO; 1 << mu];
+            for (offset, point, coef) in terms {
+                let s = scale * *coef;
+                if s.is_zero() {
+                    continue;
+                }
+                let eq = primitives::multilinear::eq_table(point);
+                let at = *offset - base;
+                for (o, e) in t[at..at + eq.len()].iter_mut().zip(eq) {
+                    *o += s * e;
+                }
+            }
             t
         }
         Weight::Dense { mu, fill, .. } => {
@@ -568,24 +662,92 @@ fn draw_positions(tr: &mut Transcript, l: &fs6::params::Level) -> Vec<usize> {
     fs6::merkle::positions(&draws, l.ht, l.queries)
 }
 
-fn open_level(tr: &mut Transcript, cur: &Committed, pos: &[usize]) {
-    let mut sorted = pos.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    let rows = cur.opened_rows(&sorted);
+/// Prepare rows and (for pruned trees) the on-demand bottom-`skip` [`fs6::merkle::SubtreeCache`] for `pos`.
+fn prepare_open(
+    o: &dyn Oracle,
+    cur: &Committed,
+    msg: &[F64],
+    pos: &[usize],
+) -> (Vec<usize>, Option<Vec<F64>>, Option<fs6::merkle::SubtreeCache>) {
+    let skip = cur.tree.skip();
+    if skip == 0 {
+        let mut sorted = pos.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let rows = cur.opened_rows(msg, &sorted);
+        return (sorted, rows, None);
+    }
+    let mut subs: Vec<usize> = pos.iter().map(|&p| p >> skip).collect();
+    subs.sort_unstable();
+    subs.dedup();
+    let leaf_n = 1usize << skip;
+    let mut all_pos = Vec::with_capacity(subs.len() * leaf_n);
+    for &sub in &subs {
+        let base = sub << skip;
+        for j in 0..leaf_n {
+            all_pos.push(base + j);
+        }
+    }
+    let rows = cur.opened_rows(msg, &all_pos);
+    const { assert!(cfg!(target_endian = "little")) };
+    let cache = if let Some(ref r) = rows {
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+        let bytes = unsafe { std::slice::from_raw_parts(r.as_ptr().cast::<u8>(), 8 * r.len()) };
+        let sub_bytes = leaf_n * 8 * cur.rw;
+        fs6::merkle::SubtreeCache::build_from_rows(
+            o,
+            skip,
+            cur.tree.truncated,
+            &subs,
+            8 * cur.rw,
+            8 * cur.off,
+            8 * cur.n,
+            &|i| &bytes[i * sub_bytes..(i + 1) * sub_bytes],
+        )
+    } else if let Store::Whole(ref cw) = cur.cw {
+        fs6::merkle::SubtreeCache::build_from_rows(
+            o,
+            skip,
+            cur.tree.truncated,
+            &subs,
+            8 * cur.rw,
+            8 * cur.off,
+            8 * cur.n,
+            &|i| {
+                let base = (subs[i] << skip) * cur.rw;
+                let slice = &cw[base..base + leaf_n * cur.rw];
+                // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+                unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), 8 * slice.len()) }
+            },
+        )
+    } else {
+        unreachable!("Deferred Store always yields Some(rows)");
+    };
+    (all_pos, rows, Some(cache))
+}
+
+fn open_level(tr: &mut Transcript, cur: &Committed, msg: &[F64], pos: &[usize]) {
+    let o = tr.oracle();
+    let (sorted, rows, cache) = prepare_open(o, cur, msg, pos);
     let read = rows.as_deref().map(|r| (&sorted[..], r));
     for &p in pos {
-        tr.open(&cur.tree, &[p], &|p, b: &mut Vec<u8>| cur.leaf(p, b, read));
+        tr.open_cached(&cur.tree, &[p], &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), cache.as_ref());
     }
 }
 
-fn open_level_compact(tr: &mut Transcript, cur: &Committed, pos: &[usize], payload: &mut Vec<u8>) {
-    let mut sorted = pos.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    let rows = cur.opened_rows(&sorted);
+fn open_level_compact(
+    tr: &mut Transcript,
+    cur: &Committed,
+    msg: &[F64],
+    pos: &[usize],
+    zeros: usize,
+    tail_omit: usize,
+    payload: &mut Vec<u8>,
+) {
+    let o = tr.oracle();
+    let (sorted, rows, cache) = prepare_open(o, cur, msg, pos);
     let read = rows.as_deref().map(|r| (&sorted[..], r));
-    tr.open_compact(&cur.tree, pos, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload);
+    tr.open_compact_cached(&cur.tree, pos, zeros, tail_omit, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload, cache.as_ref());
 }
 
 // ------------------------------------------------------------------------- R5: leanVM's opening machinery
@@ -611,6 +773,10 @@ pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep:
     let mut t = Terms6 { points: Vec::new(), lanes: Vec::new(), rings: Vec::new(), target: F128::ZERO };
     let mut index = LaneIndex::new();
     let mut scale = F128::ONE;
+    let low = pcs::open6::low_vars(ROW_LOG);
+    let (bl, nb) = (1usize << low, 1usize << (ROW_LOG - low));
+    // Accumulator for sub-block (`|point| < low`) or unaligned `Weight::Points` terms, keyed by global block `b`.
+    let mut small_blocks: std::collections::BTreeMap<usize, Vec<F128>> = std::collections::BTreeMap::new();
     let max_dense = claims.iter().filter(|c| keep(c)).filter_map(|c| match &c.weight {
         Weight::Dense { mu, .. } => Some(1usize << mu),
         _ => None,
@@ -635,6 +801,75 @@ pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep:
                     std::array::from_fn(|w| scale * RingMap::apply(&coef, pcs::open6::coordinate_basis(w)));
                 t.rings.push(RingTerm { offset: off << point.len(), point: point.clone(), weights });
             }
+            Weight::Points { terms, .. } => {
+                for (offset, point, coef) in terms {
+                    let lambda = scale * *coef;
+                    if lambda.is_zero() {
+                        continue;
+                    }
+                    let m = point.len();
+                    if m >= low && offset.is_multiple_of(1usize << m) {
+                        t.points.push(PointTerm { offset: *offset, point: point.clone(), lambda });
+                    } else if m >= low && offset.is_multiple_of(bl) {
+                        // Block-aligned multi-block eq: every 2^low block shares `low = eq(point[..low])`.
+                        let eq_lo = primitives::multilinear::eq_table(&point[..low]);
+                        if let Some(&v0) = eq_lo.iter().find(|v| !v.is_zero()) {
+                            let inv = v0.inv();
+                            let inv8 = primitives::field::F128x8::splat(inv);
+                            let mut norm: Vec<F128> = unsafe { primitives::uninit_vec(bl) };
+                            for (dst, chunk) in norm.as_chunks_mut::<8>().0.iter_mut().zip(eq_lo.as_chunks::<8>().0) {
+                                *dst = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+                            }
+                            let hash = block_hash(&norm);
+                            let eq_hi = primitives::multilinear::eq_table(&point[low..]);
+                            let b0 = offset >> low;
+                            let mut cur_lane = usize::MAX;
+                            let mut cur_term = usize::MAX;
+                            for (h, &eh) in eq_hi.iter().enumerate() {
+                                let w = lambda * eh * v0;
+                                if w.is_zero() {
+                                    continue;
+                                }
+                                let b = b0 + h;
+                                let (lane, hb) = (b / nb, b % nb);
+                                if lane != cur_lane {
+                                    cur_lane = lane;
+                                    let bucket = index.entry((lane, hash)).or_default();
+                                    cur_term = match bucket.iter().copied().find(|&i| t.lanes[i].low == norm) {
+                                        Some(i) => i,
+                                        None => {
+                                            t.lanes.push(pcs::open6::LaneTerm {
+                                                lane,
+                                                low: norm.clone(),
+                                                gamma: vec![F128::ZERO; nb],
+                                                lambda: F128::ONE,
+                                            });
+                                            let i = t.lanes.len() - 1;
+                                            bucket.push(i);
+                                            i
+                                        }
+                                    };
+                                }
+                                t.lanes[cur_term].gamma[hb] += w;
+                            }
+                        }
+                    } else {
+                        let eq = primitives::multilinear::eq_table(point);
+                        let mut pos = 0usize;
+                        while pos < eq.len() {
+                            let g = offset + pos;
+                            let b = g >> low;
+                            let in_b = g & (bl - 1);
+                            let take = (bl - in_b).min(eq.len() - pos);
+                            let blk = small_blocks.entry(b).or_insert_with(|| vec![F128::ZERO; bl]);
+                            for k in 0..take {
+                                blk[in_b + k] += lambda * eq[pos + k];
+                            }
+                            pos += take;
+                        }
+                    }
+                }
+            }
             Weight::Dense { off, mu, fill, support } => {
                 // `batch-zero`: every dense claim fills the one zeroed buffer, and the blocks it made nonzero are
                 // cleared after (was `vec![F128::ZERO; 2^mu]` a claim: one thread's memset of the reused heap, up to
@@ -651,6 +886,34 @@ pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep:
             }
         }
         scale *= lambda0;
+    }
+    for (b, mut blk) in small_blocks {
+        let Some(&v0) = blk.iter().find(|v| !v.is_zero()) else {
+            continue;
+        };
+        let inv = v0.inv();
+        let inv8 = primitives::field::F128x8::splat(inv);
+        for chunk in blk.as_chunks_mut::<8>().0 {
+            *chunk = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+        }
+        let hash = block_hash(&blk);
+        let (lane, hb) = (b / nb, b % nb);
+        let bucket = index.entry((lane, hash)).or_default();
+        let i = match bucket.iter().copied().find(|&i| t.lanes[i].low == blk) {
+            Some(i) => i,
+            None => {
+                t.lanes.push(pcs::open6::LaneTerm {
+                    lane,
+                    low: blk,
+                    gamma: vec![F128::ZERO; nb],
+                    lambda: F128::ONE,
+                });
+                let i = t.lanes.len() - 1;
+                bucket.push(i);
+                i
+            }
+        };
+        t.lanes[i].gamma[hb] += v0;
     }
     t
 }
@@ -716,8 +979,20 @@ fn dense_lane_terms(base: usize, w: &[F128], cands: &[usize], out: &mut Vec<pcs:
             if i >= base && i < base + w.len() { w[i - base] } else { F128::ZERO }
         };
         let v0 = (0..bl).map(at).find(|v| !v.is_zero())?;
+        let lo = b << low;
         let inv = v0.inv();
-        let n = (0..bl).map(|x| at(x) * inv).collect::<Vec<F128>>();
+        let n = if lo >= base && lo + bl <= base + w.len() && bl.is_multiple_of(8) {
+            let src = &w[lo - base..lo - base + bl];
+            let inv8 = primitives::field::F128x8::splat(inv);
+            // SAFETY: `F128` is plain and every chunk is written below.
+            let mut out: Vec<F128> = unsafe { primitives::uninit_vec(bl) };
+            for (dst, chunk) in out.as_chunks_mut::<8>().0.iter_mut().zip(src.as_chunks::<8>().0) {
+                *dst = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+            }
+            out
+        } else {
+            (0..bl).map(|x| at(x) * inv).collect::<Vec<F128>>()
+        };
         let hash = block_hash(&n);
         Some((b, v0, n, hash))
     });
@@ -756,7 +1031,7 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
     let kinds: [(&str, &dyn Fn(&PClaim) -> bool); 4] = [
         ("point", &|c| matches!(c.weight, Weight::Point { .. })),
         ("ring", &|c| matches!(c.weight, Weight::Ring { .. })),
-        ("dense", &|c| matches!(c.weight, Weight::Dense { .. })),
+        ("dense", &|c| matches!(c.weight, Weight::Dense { .. } | Weight::Points { .. })),
         ("all", &|_| true),
     ];
     for (name, keep) in kinds {
@@ -783,7 +1058,7 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
         let naive = d.table(&d.xf());
         drop(d);
         let t6 = terms6_where(claims, lambda0, maps, keep);
-        let mut l0 = pcs::open6::Level0::new(q[..LANES << ROW_LOG].to_vec(), STACK_LOG, ROW_LOG, &t6.points, &t6.lanes, &t6.rings);
+        let mut l0 = pcs::open6::Level0::new(q[..LANES << ROW_LOG].to_vec(), STACK_LOG, ROW_LOG, &t6.points, &t6.lanes, &t6.rings, false);
         let terms = l0.table();
         eprintln!(
             "cmp {name}: points {} lanes {} rings {}: {}",
@@ -796,13 +1071,24 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
 }
 
 fn dot_e(a: &[F128], b: &[F128]) -> F128 {
+    use primitives::field::{F128x8, Prod8};
     assert_eq!(a.len(), b.len());
     parallel::map_reduce(
         a.len().div_ceil(1 << 14),
         || F128::ZERO,
         |c| {
             let (lo, hi) = (c << 14, ((c + 1) << 14).min(a.len()));
-            a[lo..hi].iter().zip(&b[lo..hi]).fold(F128::ZERO, |s, (&x, &y)| s + x * y)
+            let (ac, ar) = a[lo..hi].as_chunks::<8>();
+            let (bc, br) = b[lo..hi].as_chunks::<8>();
+            let mut acc = Prod8::ZERO;
+            for (x, y) in ac.iter().zip(bc) {
+                acc ^= F128x8::from_array(x).mul_unreduced(F128x8::from_array(y));
+            }
+            let mut s = acc.reduce();
+            for (&x, &y) in ar.iter().zip(br) {
+                s += x * y;
+            }
+            s
         },
         |x, y| x + y,
     )
@@ -831,7 +1117,7 @@ pub fn open(
 }
 
 /// Compact Shape-B opening (`CompactBCodec.openCompressed`): draws positions with budget-cascading adaptive PoW
-/// across the 4 WHIR levels so the pruned 32-byte multiproof payload fits `payload_cap`, and zero-pads the
+/// across the WHIR levels so the pruned 29-byte multiproof payload fits `payload_cap`, and zero-pads the
 /// returned payload buffer to `payload_cap`.
 pub fn open_compact(
     tr: &mut Transcript,
@@ -853,15 +1139,57 @@ pub fn open_compact(
     (times, payload)
 }
 
-/// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
+/// Budget-cascading `(reserve_after, max_tries)` per level for 3-level B1 Shape B compact openings
+/// (29-byte siblings, L0 200-B wire leaf, L1 512-B wire leaf, L2 496-B wire leaf, `payload_cap = 65,280`).
+///
+/// L8 (a) (`B_LABEL228` alone): the same cascade with the reserves moved by the later levels' mean 228-bit saving
+/// (L1 194.3 B, L2 144.8 B), at `payload_cap = 64,608` (equal expected grind hashes, `tools/l8-sim/caps.py`).
+/// L8 (b) (`B_DRAWS`): 081de799's priced thresholds on this ladder (draw prices `2^22 : 2^20 : 2^16`): level 0 accepts
+/// a batch of at most `T0` bytes, level 1 one of at most `L1_T(rem)` (the optimal-stopping threshold of the remaining
+/// capacity rounded down to 8; 0: none fits, take the first), the final level fits the rest
+/// (`tools/l8-sim/tables.py`, generated from 400,000 sampled position sets per level, checked on another 400,000).
 fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
+    debug_assert_eq!(n_levels, 3);
+    if fs6::params::B_DRAWS {
+        // generated by tools/l8-sim/tables.py (C 64,888 with 29-byte labels, 64,232 with 228-bit labels)
+        const T0_29: usize = 26108;
+        const L1_T_29: &[(usize, usize)] = &[(24888, 0), (36992, 21308), (37184, 21501), (37192, 21511), (37240, 21559), (37272, 21588), (37280, 21598), (37296, 21617), (37312, 21627), (37328, 21646), (37336, 21656), (37360, 21675), (37416, 21704), (37424, 21714), (37448, 21733), (37456, 21743), (37472, 21762), (37480, 21772), (37504, 21762), (37512, 21772), (37528, 21791), (37592, 21820), (37648, 21849), (37704, 21878), (37760, 21907), (37768, 21849), (37792, 21878), (37824, 21849), (37848, 21878), (37856, 21849), (37880, 21878), (37912, 21907), (37968, 21936), (38000, 21965), (38088, 21994), (38144, 22023), (38200, 22052), (38256, 22081), (38288, 22110), (38344, 22139), (38408, 22168), (38464, 22197), (38520, 22226), (38576, 22255), (38608, 22284), (38664, 22313), (38720, 22342), (38752, 22371), (38808, 22400), (38840, 22429), (38896, 22458), (38952, 22487), (38984, 22516), (39040, 22545), (39072, 22574), (39128, 22603), (39160, 22632), (39184, 22661), (39248, 22690), (39272, 22719), (39304, 22748), (39336, 22777), (39392, 22806), (39416, 22835), (39448, 22864), (39480, 22893), (39504, 22922), (39536, 22951), (39568, 22980), (39592, 23009), (39624, 23038)];
+        const T0_228: usize = 25782;
+        const L1_T_228: &[(usize, usize)] = &[(24232, 0), (36672, 21126), (36872, 21326), (36928, 21382), (36960, 21411), (36992, 21440), (37016, 21468), (37048, 21496), (37104, 21525), (37128, 21554), (37160, 21582), (37184, 21581), (37192, 21582), (37216, 21610), (37272, 21638), (37328, 21667), (37384, 21695), (37448, 21724), (37456, 21667), (37480, 21695), (37504, 21667), (37528, 21695), (37544, 21667), (37560, 21695), (37600, 21724), (37656, 21752), (37680, 21781), (37768, 21809), (37824, 21838), (37880, 21866), (37944, 21895), (37968, 21923), (38024, 21952), (38080, 21980), (38136, 22009), (38200, 22037), (38256, 22066), (38280, 22094), (38336, 22123), (38392, 22151), (38424, 22180), (38480, 22208), (38512, 22237), (38568, 22265), (38624, 22294), (38656, 22322), (38712, 22351), (38736, 22379), (38792, 22408), (38824, 22436), (38856, 22465), (38912, 22493), (38936, 22522), (38968, 22550), (38992, 22579), (39048, 22607), (39080, 22636), (39112, 22664), (39136, 22693), (39168, 22721), (39192, 22750), (39224, 22778), (39248, 22807), (39280, 22835)];
+        // L9 C2 (`B_C2`): optimal-stopping policy at C2's prices `2^21 : 2^20 : 2^20` (level 2 at 16 queries) and
+        // cap 63,456 (generated by `tools/l8-sim/c2cap.py` on 400k fit + 400k validation samples, 0 failures)
+        const T0_C2: usize = 25640;
+        const L1_T_C2: &[(usize, usize)] = &[(23456, 0), (35584, 21012), (35720, 21155), (35752, 21183), (35776, 21211), (35784, 21212), (35808, 21155), (35840, 21183), (35896, 21212), (36064, 21326), (36136, 21354), (36176, 21382), (36216, 21354), (36248, 21382), (36296, 21411), (36320, 21440), (36360, 21467), (36392, 21497), (36464, 21524), (36560, 21554), (36616, 21581), (36672, 21611), (36728, 21638), (36760, 21667), (36848, 21695), (36872, 21724), (36928, 21752), (36992, 21781), (37048, 21809), (37104, 21838), (37160, 21866), (37184, 21895), (37248, 21923), (37304, 21952), (37360, 21980), (37416, 22009), (37440, 22037), (37448, 22009), (37472, 22037), (37528, 22066), (37584, 22094), (37616, 22123), (37672, 22151), (37728, 22180), (37784, 22208), (37816, 22237), (37872, 22265), (37928, 22294), (37960, 22322), (38016, 22351), (38072, 22379), (38096, 22408), (38160, 22436), (38184, 22465), (38216, 22493), (38272, 22522), (38296, 22550), (38328, 22579), (38352, 22607), (38360, 22579), (38384, 22607), (38416, 22636), (38440, 22664), (38472, 22693), (38496, 22721), (38528, 22750), (38552, 22778), (38584, 22807), (38616, 22835)];
+        const T0_SMALL: usize = 25012;
+        const L1_T_SMALL: &[(usize, usize)] = &[(21144, 0), (33208, 19788), (33744, 20187), (33776, 20215), (33800, 20187), (33832, 20215), (33864, 20244), (33888, 20187), (33920, 20215), (33976, 20244), (34000, 20272), (34056, 20300), (34088, 20329), (34144, 20358), (34200, 20386), (34256, 20415), (34312, 20442), (34320, 20443), (34352, 20442), (34360, 20443), (34416, 20472), (34472, 20500), (34552, 20528), (34560, 20529), (34608, 20556), (34616, 20529), (34640, 20557), (34696, 20586), (34752, 20614), (34808, 20642), (34872, 20671), (34928, 20700), (34984, 20727), (35040, 20757), (35064, 20784), (35072, 20757), (35096, 20784), (35152, 20813), (35208, 20841), (35240, 20870), (35296, 20898), (35352, 20927), (35408, 20955), (35464, 20984), (35520, 21012), (35584, 21041), (35640, 21069), (35664, 21098), (35720, 21126), (35784, 21155), (35840, 21183), (35896, 21212), (35952, 21240), (35984, 21269), (36040, 21297), (36096, 21326), (36120, 21354), (36176, 21383), (36240, 21411), (36264, 21440), (36296, 21468), (36352, 21497), (36376, 21525), (36408, 21554), (36432, 21525), (36440, 21554), (36464, 21582), (36496, 21611), (36520, 21639), (36552, 21668), (36576, 21696), (36608, 21725), (36632, 21753), (36664, 21782), (36696, 21810), (36720, 21839)];
+        let small = fs6::params::B_SMALL;
+        let (t0, l1) = if small {
+            (T0_SMALL, L1_T_SMALL)
+        } else if fs6::params::B_C2 {
+            (T0_C2, L1_T_C2)
+        } else if fs6::params::B_LABEL228 {
+            (T0_228, L1_T_228)
+        } else {
+            (T0_29, L1_T_29)
+        };
+        return match i {
+            0 => (t0, if small { 64 } else { 256 }),
+            1 => {
+                let k = l1.partition_point(|&(start, _)| start <= rem - rem % 8);
+                let t = if k == 0 { 0 } else { l1[k - 1].1 };
+                (if t == 0 { rem } else { t.min(rem) }, if small { 64 } else { 4096 })
+            }
+            _ => (rem, if small { 256 } else { 1_000_000 }),
+        };
+    }
     if i + 1 == n_levels {
         (rem, 100_000)
     } else {
-        let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+        let (reserve, max_tries) = match (i, fs6::params::B_LABEL228) {
+            (0, false) => (39_097, 3),
+            (_, false) => (16_581, 3),
+            (0, true) => (38_758, 3),
+            (_, true) => (16_436, 3),
         };
         (rem.saturating_sub(reserve), max_tries)
     }
@@ -891,21 +1219,24 @@ fn open_impl(
     }
     let t6 = terms6(claims, lambda0, &maps);
     q.truncate(sh.lanes << ROW_LOG);
-    let mut level0 = Some(pcs::open6::Level0::new(q, sh.stack_log as usize, ROW_LOG, &t6.points, &t6.lanes, &t6.rings));
+    let mut level0 = Some(pcs::open6::Level0::new(q, sh.stack_log as usize, ROW_LOG, &t6.points, &t6.lanes, &t6.rings, c0.needs_msg()));
     let mut claim = t6.target;
     times.batch = t.elapsed().as_secs_f64();
 
     let mut cur = c0;
     let n_levels = sh.levels.len();
     let mut carried: Option<(Vec<F128>, Vec<F128>)> = None;
+    let mut l0_stack: Vec<F64> = Vec::new();
     let laps_on = std::env::var_os("LVM6_R5_LAPS").is_some();
     for (i, l) in sh.levels.iter().enumerate() {
         let t = std::time::Instant::now();
-        let mut lt = std::time::Instant::now();
+        let mut lt = laps_on.then(std::time::Instant::now);
         let mut laps: Vec<(&str, f64)> = Vec::new();
         let mut lap = |n: &'static str, laps: &mut Vec<(&str, f64)>| {
-            laps.push((n, lt.elapsed().as_secs_f64()));
-            lt = std::time::Instant::now();
+            if let Some(prev) = lt.as_mut() {
+                laps.push((n, prev.elapsed().as_secs_f64()));
+                *prev = std::time::Instant::now();
+            }
         };
         let mut round = |tb: pcs::open6::Table, claim: &mut F128| {
             tr.absorb_e(&tb.map(fs_f));
@@ -920,7 +1251,9 @@ fn open_impl(
                     let (a, b) = round(l0.table(), &mut claim);
                     l0.fold(a, b);
                 }
-                l0.finish()
+                let (p, w, st) = l0.finish_with_stack();
+                l0_stack = st;
+                (p, w)
             }
             None => {
                 let (f, w) = carried.take().expect("a level's lane");
@@ -940,14 +1273,19 @@ fn open_impl(
         }
         if i + 1 == n_levels {
             tr.absorb_e(&f.iter().copied().map(fs_f).collect::<Vec<_>>());
+            if *sh == fs6::params::PB {
+                tr.bind();
+            }
             if let Some((ref mut payload, cap)) = compact {
                 let rem = cap.saturating_sub(payload.len());
                 let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
-                open_level_compact(tr, &cur, &pos, payload);
+                let zeros = if i == 0 { 8 } else { 0 };
+                let tail_omit = 16usize;
+                let (pos, _sz) = tr.draw_positions_adaptive(l, zeros, tail_omit, target, max_tries);
+                open_level_compact(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos, zeros, tail_omit, payload);
             } else {
                 let pos = draw_positions(tr, l);
-                open_level(tr, &cur, &pos);
+                open_level(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
             }
             f.truncate(1 << mu);
             let (mut fv, mut wv) = (f, w);
@@ -970,7 +1308,7 @@ fn open_impl(
             break;
         }
         let high = f.split_off(1 << mu);
-        let next = commit_e(o, sh, i + 1, &f);
+        let next = commit_e(o, sh, i + 1, &f, compact.is_some());
         lap("commit", &mut laps);
         tr.absorb_e(&high.iter().copied().map(fs_f).collect::<Vec<_>>());
         tr.absorb_cap(next.tree.cap());
@@ -985,16 +1323,20 @@ fn open_impl(
         let (pos, lambda) = if let Some((ref mut payload, cap)) = compact {
             let rem = cap.saturating_sub(payload.len());
             let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
+            let zeros = if i == 0 { 8 } else { 0 };
+            let (pos, _sz) = tr.draw_positions_adaptive(l, zeros, 0, target, max_tries);
             let lambda = f_of(tr.draw());
-            open_level_compact(tr, &cur, &pos, payload);
+            open_level_compact(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos, zeros, 0, payload);
             (pos, lambda)
         } else {
             let pos = draw_positions(tr, l);
             let lambda = f_of(tr.draw());
-            open_level(tr, &cur, &pos);
+            open_level(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
             (pos, lambda)
         };
+        if i == 0 {
+            primitives::release::give(std::mem::take(&mut l0_stack));
+        }
         lap("open", &mut laps);
         // Glue (`pcs::whir::glue`): `λ`·(eq(z), y), `λ²`·(Σ_q λ^q X_·(x_q), Σ_q λ^q P_low(x_q)).
         let log_rate = l.ht as usize - mu;
@@ -1007,10 +1349,22 @@ fn open_impl(
         }
         // The running claim (never sent; tracked for `check` and kept right without it).
         claim += lambda * y + l2 * dot_e(&f, &basis);
+        let lv = primitives::field::F128x8::splat(lambda);
+        let l2v = primitives::field::F128x8::splat(l2);
         parallel::chunks_mut(&mut w, 1 << 12, |c, out| {
-            for (j, x) in out.iter_mut().enumerate() {
-                let k = (c << 12) + j;
-                *x += lambda * eqz[k] + l2 * basis[k];
+            let base = c << 12;
+            let len = out.len();
+            let (oc, or) = out.as_chunks_mut::<8>();
+            let (ec, er) = eqz[base..base + len].as_chunks::<8>();
+            let (bc, br) = basis[base..base + len].as_chunks::<8>();
+            for ((o, e), b) in oc.iter_mut().zip(ec).zip(bc) {
+                let add = (lv.mul_unreduced(primitives::field::F128x8::from_array(e))
+                    ^ l2v.mul_unreduced(primitives::field::F128x8::from_array(b)))
+                .reduce_lanes();
+                *o = (primitives::field::F128x8::from_array(o) + add).to_array();
+            }
+            for ((o, &e), &b) in or.iter_mut().zip(er).zip(br) {
+                *o += lambda * e + l2 * b;
             }
         });
         if check {
@@ -1109,8 +1463,11 @@ fn open_naive(
         if i + 1 == n_levels {
             let fin = d.f.clone();
             tr.absorb_e(&fin.iter().copied().map(fs_f).collect::<Vec<_>>());
+            if *sh == fs6::params::PB {
+                tr.bind();
+            }
             let pos = draw_positions(tr, l);
-            open_level(tr, &cur, &pos);
+            open_level(tr, &cur, &[], &pos);
             let (mut fv, mut wv) = (d.f[..1 << mu].to_vec(), d.w.clone());
             for _ in 0..sh.tail_rounds {
                 let (mut c0, mut c2) = (F128::ZERO, F128::ZERO);
@@ -1131,7 +1488,7 @@ fn open_naive(
             break;
         }
         let high = d.f.split_off(1 << mu);
-        let next = commit_e(o, sh, i + 1, &d.f);
+        let next = commit_e(o, sh, i + 1, &d.f, false);
         tr.absorb_e(&high.iter().copied().map(fs_f).collect::<Vec<_>>());
         tr.absorb_cap(next.tree.cap());
         tr.bind();
@@ -1143,7 +1500,7 @@ fn open_naive(
         tr.absorb_e(&[fs_f(y)]);
         let pos = draw_positions(tr, l);
         let lambda = f_of(tr.draw());
-        open_level(tr, &cur, &pos);
+        open_level(tr, &cur, &[], &pos);
         // Glue (`pcs::whir::glue`): `λ`·(eq(z), y), `λ²`·(Σ_q λ^q X_·(x_q), Σ_q λ^q P_low(x_q)).
         let sub = Subspace::new(mu);
         let mut wq = lambda * lambda;

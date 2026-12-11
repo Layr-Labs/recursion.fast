@@ -1,7 +1,8 @@
--- New for H6 (shape B, helper L1e): the composed specification of the shape-B program `ProgB.progB` (item 4, SIB;
--- twin of `spec6G`/`extChainG`): `p_B` read first (a commit-free prefix), §6.1 (`commitSpecB`), then either a good
--- candidate is already there (kept, and the ring/opening facts `RGB` are added) or doom runs sponge → typed → `J₀` →
--- §6.5 → §6.6 to rejection. Seam: `Whir.IDBc` (= `IDB` once L2's claim-0 fix lands).
+-- New for H6 (shape B, helper L1e; C12 H+: the pointer slice claim): the composed specification of the shape-B
+-- program `ProgB.progB` (item 4, SIB; twin of `spec6G`/`extChainG`): `p_B` read first (a commit-free prefix), §6.1
+-- (`commitSpecB`), then either a good candidate is already there (kept, and the ring/opening facts `RGB` are added)
+-- or doom runs sponge → typed → `J₀` → §6.5 → §6.6 to rejection. Seam: `Whir.IDBc` (= `IDB` once L2's claim-0 fix
+-- lands).
 import Lvm6VBCommit
 import Lvm6VBRing
 import Lvm6PhBSpecTyF
@@ -50,7 +51,7 @@ def RGB (h : List Ev) : Prop :=
     Whir.GWB cl h
 
 theorem P17B_M : P17B.M = 23 := rfl
-theorem P17B_L₀ : P17B.L₀ = 141 := rfl
+theorem P17B_L₀ : P17B.L₀ = 220 := rfl
 
 /-- **The sponge body's doom transfer** (WP S's `DoomSpec` form). -/
 theorem spongeDoomB : DoomSpec SPB.spongeBodyB SPB.SGoodB (fun o q ↦ o.Holds 23 q) :=
@@ -72,11 +73,11 @@ noncomputable def typedPhaseB (c0 : StackClaim6) (R : Stack → Prop) :
     Spec (PhB.typedProgB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)
       (fun h ↦ JT IB P17B c0 h ∧ Doomed Whir.IDBc.cands
         (fun q ↦ PhB.TStackB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB q ∧ R q) h)
-      (fun out h ↦ Doomed Whir.IDBc.cands (fun q ↦ (∀ c ∈ tyOf i out, c.Holds 23 q) ∧ R q) h ∧
-        JT IB P17B c0 h) εI 0 0 :=
+      (fun out h ↦ Doomed Whir.IDBc.cands
+        (fun q ↦ ((∀ c ∈ tyOf i out, c.Holds 23 q) ∧ out.ptr.Holds 23 q) ∧ R q) h ∧ JT IB P17B c0 h) εI 0 0 :=
   ((PhB.typedDoomB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB hs hpB Whir.IDBc.cands R (JT IB P17B c0)
       (fun h₀ l hj ↦ Whir.IDBc.cands_append h₀ l hj.1) (fun h hj ↦ Whir.IDBc.pinned_sub h hj.1)
-      (fun _ hj ↦ jt_ofB hj) (PhB.typedProgB_retR i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)).frame
+      (fun _ hj ↦ jt_ofB hj)).frame
     (JT IB P17B c0) (fun h₀ l hr hj ↦ jt_append (I := IB) P17B
       (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB h₀ l hr) hj)).mono
     (fun _ hp ↦ ⟨hp, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
@@ -95,12 +96,13 @@ noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
     (PhB.typedProgB_ma i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB 23).ret).mono
     (fun _ hp ↦ ⟨hp.1.2, hp.1.1.mono fun _ hq ↦ ⟨hq.2, hq.1⟩⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
   if hty : ∀ c ∈ tyOf i o, c.Multiaffine 23 then
-  ((Spec.require (c := 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
-      (Post := fun _ h ↦ ((Doomed Whir.IDBc.cands (fun q ↦ (∀ c ∈ tyOf i o, c.Holds 23 q) ∧ s.Holds 23 q) h ∧
-        JT IB P17B c0 h) ∧ 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀))
+  ((Spec.require (c := 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+      (Post := fun _ h ↦ ((Doomed Whir.IDBc.cands
+        (fun q ↦ ((∀ c ∈ tyOf i o, c.Holds 23 q) ∧ o.ptr.Holds 23 q) ∧ s.Holds 23 q) h ∧
+        JT IB P17B c0 h) ∧ 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀))
       fun _ hp hc ↦ ⟨hp.1, hc⟩).bind' fun _ ↦
-    if hc : 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
-      (((ringSpecB P17B s.slices (c0 :: (s.claims ++ tyOf i o)) (by omega)
+    if hc : 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
+      (((ringSpecBH P17B s.slices o.ptr (c0 :: (s.claims ++ tyOf i o)) (by omega)
           (fun c hc' ↦ by
             simp only [List.mem_cons, List.mem_append] at hc'
             rcases hc' with rfl | hc' | hc'
@@ -112,12 +114,12 @@ noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
           (fun h hp ↦ ⟨(Whir.IDBc.ball_card h hp.1).1, (Whir.IDBc.ball_card h hp.1).2⟩)).some.frame
         (fun h ↦ Whir.IDBc.pinned h ∧ (commits h).length = 1) (fun h₀ l hr hj ↦
           ⟨Whir.IDBc.pinned_append h₀ l hj.1, by
-            rw [VerifierProgram.commits_app, ringPhaseB_noCommit P17B _ _ h₀ l hr, List.append_nil]
+            rw [VerifierProgram.commits_app, ringPhaseB_noCommit P17B _ _ _ h₀ l hr, List.append_nil]
             exact hj.2⟩)).mono
         (fun _ hp ↦ ⟨⟨⟨hp.1.2.1, hp.1.2.2.1⟩, (OpeningIface.doomed_ball hp.1.2.2.2 hp.1.1).mono
           fun q hq ↦ by
-            obtain ⟨hsl, hst⟩ := hq
-            exact ⟨hst c0 (by simp), fun c hc' ↦ hst c (by simp [hc']), hsl,
+            obtain ⟨⟨hsl, hpt⟩, hst⟩ := hq
+            exact ⟨hst c0 (by simp), ⟨fun c hc' ↦ hst c (by simp [hc']), hpt⟩, hsl,
               fun c hc' ↦ hst c (by simp [hc'])⟩⟩, ⟨hp.1.2.1, hp.1.2.2.1⟩⟩)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cl ↦
       if hcl : cl.Multiaffine 23 then
@@ -166,11 +168,11 @@ noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
     (PhB.typedProgB_ma i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB 23).ret).mono
     (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
   if hty : ∀ c ∈ tyOf i o, c.Multiaffine 23 then
-  ((Spec.require (c := 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
-      (Post := fun _ h ↦ ExtTB i c0 h ∧ 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+  ((Spec.require (c := 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+      (Post := fun _ h ↦ ExtTB i c0 h ∧ 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
       fun _ hp hc ↦ ⟨hp.1, hc⟩).bind' fun _ ↦
-    if hc : 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
-      (((ringSpecBU P17B s.slices (c0 :: (s.claims ++ tyOf i o)) (by omega)
+    if hc : 2 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
+      (((ringSpecBHU P17B s.slices o.ptr (c0 :: (s.claims ++ tyOf i o)) (by omega)
           (fun c hc' ↦ by
             simp only [List.mem_cons, List.mem_append] at hc'
             rcases hc' with rfl | hc' | hc'
@@ -179,7 +181,7 @@ noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
             · exact hty c hc')
           Whir.IDBc.ball Whir.IDBc.pinned (fun h₀ l hp ↦ Whir.IDBc.ball_append h₀ l hp)
           (fun h hp ↦ ⟨(Whir.IDBc.ball_card h hp).1, (Whir.IDBc.ball_card h hp).2⟩)).frame
-        (ExtTB i c0) fun h₀ l hr hj ↦ extTB_append (ringPhaseB_noCommit P17B _ _ h₀ l hr) hj).mono
+        (ExtTB i c0) fun h₀ l hr hj ↦ extTB_append (ringPhaseB_noCommit P17B _ _ _ h₀ l hr) hj).mono
         (fun _ hp ↦ ⟨hp.1.1.1, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cl ↦
       ((Whir.openGood_B cl).some.frame
         (fun h ↦ ExtB i h ∧ cl.Multiaffine 23 ∧ ∀ q ∈ Whir.IDBc.ball h, cl.Holds 23 q → q ∈ Whir.IDBc.cands h)
