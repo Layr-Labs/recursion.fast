@@ -1,9 +1,9 @@
--- New for H6 (shape B, the pure-node final proof): the ledger twin of `Lvm6Params17H` for a stack of `2^23` words
--- (18 lanes, SPEC-B v1), level 0 at `κ = 18`, `R₀ = 4`, fold **5** (height 22), levels 1–3 `P17H`'s; 54 queries at grind 22,
--- cap 2^6, batch grind 18, `ℓ₀ = 136`. Level-0 witnesses from `h3-work/model` (`step16.least_aend`/
--- `level_witnesses` at k0 = 18, R0 = 4, fold 5, gfold 10, OOD cap 18): `A_end = 1,060,195`. The checks are
--- `Params17H`'s except `shapeOK`'s ladder (level-0 fold 5, rate step `k − 2` after level 0), and the non-WHIR
--- groups (no tree batch; κ_s 14; Q2; three-claim fold; doubled mini-bus, fingerprint grind 17).
+-- New for H6 (shape B, the pure-node final proof): the ledger of shape B, a stack of `2^23` words, a 3-level rate-jump
+-- WHIR (fold 5 at every level, `R = 6, 10, 14`). L9 (C2): queries `[36, 22, 16]`, query grinds `[21, 20, 20]`, OOD
+-- grinds `[20, 20, 21]`, fold grinds `[10, 10, 12]` (level 2's budget `7·2^9`), batch grind 19, `A_end` `2,129,678`,
+-- `277,378`, `38,645` (level-0 list 228). The checks are `Params17H`'s except `shapeOK`'s ladder and the non-WHIR
+-- groups (no tree batch; κ_s 14; Q2; three-claim fold; C12: the one-hot lookup's link, α and row rows in place of the
+-- doubled mini-bus's).
 /-
   Lvm6Params: the frozen parameters of the lvm6 entry (WP-PARAM) and kernel checks of their ledger.
 
@@ -74,99 +74,92 @@ def foldBudget (g : ℕ) : ℕ := 7 * 2 ^ (g - 3)
 
 /-! ## The constants -/
 
-/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 17 used). -/
+/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 25 used + 1 zero lane). -/
 def stackLog : ℕ := 23
 
-/-- Level 0's inverse-rate exponent (rate 1/16). -/
-def rate0 : ℕ := 5
+/-- Level 0's inverse-rate exponent (rate 1/64). -/
+def rate0 : ℕ := 6
 
-/-- Variables left after the last level (the final polynomial has `2^2 + 4` coefficients). -/
-def residualLog : ℕ := 6
+/-- Variables left after the last level (the final polynomial has `2^8 + 5` coefficients). -/
+def residualLog : ℕ := 8
 
-/-- Occupied lanes of a level-0 leaf. -/
-def leaf0Lanes : ℕ := 18
+/-- Occupied lanes of a level-0 leaf (25 live slots + 1 committed zero lane for fsLenOK). -/
+def leaf0Lanes : ℕ := 26
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
 def stackedClaims : ℕ := 1024
 
-/-- Shape B keeps the two ring-switch maps' numerator of `P17H` (2 each; it has only the sponge's ring switch, so
-this over-counts, which only strengthens the batching row). -/
+/-- The two ring-switch maps' numerator (2 each, as `P17H`): shape B ring-switches the sponge's slices (map 1) and,
+with C12's lookup, the pointer column's chunk bit-slices (map 0). -/
 def ringSwitchNumerator : ℕ := 4
 
-/-- Level 0's list cap (leanVM `MAX_LIST_0`). -/
-def maxList0 : ℕ := 166
+/-- Level 0's list cap (leanVM's `MAX_LIST_0` is 166; shape B's level-0 list at `A_end = 2,129,678` is 228, whose
+OOD row (§6.1, grind 20) and batch row (grind 19) are checked at 228 by `listOK`, so the cap is raised to it). -/
+def maxList0 : ℕ := 228
 
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
-  [(18, 5, 5, 1507529, [(28, 16799, 1507521), (28, 16799, 1507522), (28, 16799, 1507523), (28, 16799, 1507524), (28, 16799, 1507525)]),
-    (14, 8, 4, 274707, [(12, 4000, 274703), (12, 3990, 274704), (12, 3990, 274705), (12, 3990, 274706)]),
-    (10, 11, 4, 52404, [(5, 1637, 52397), (5, 1635, 52398), (5, 1634, 52399), (5, 1632, 52400)]),
-    (6, 14, 4, 11154, [(3, 759, 11147), (3, 759, 11148), (3, 758, 11149), (3, 758, 11150)])]
+  [(18, 6, 5, 2129678, [(32, 25549, 2129610), (32, 25549, 2129611), (32, 25549, 2129612), (32, 25549, 2129613), (32, 25549, 2129614)]),
+    (13, 10, 5, 277378, [(10, 7544, 277373), (10, 7544, 277374), (10, 7544, 277375), (10, 7544, 277376), (10, 7544, 277377)]),
+    (8, 14, 5, 38645, [(5, 2456, 38640), (5, 2456, 38641), (5, 2456, 38642), (5, 2456, 38643), (5, 2456, 38644)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [43, 28, 20, 17]
+def queries : List ℕ := [36, 22, 16]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [0, 1, 0, 0]
+def logCaps : List ℕ := [0, 0, 0]
 
-/-- Fold grind per level (every fold round of the level). -/
-def foldGrind : List ℕ := [10, 10, 10, 10]
+/-- Fold grind per level (every fold round of the level; budget `foldBudget g = 7·2^(g−3)` escapes out of `q`). -/
+def foldGrind : List ℕ := [10, 10, 12]
 
 /-- OOD grind per level (before the level's commitment's OOD point). -/
-def oodGrind : List ℕ := [18, 18, 18, 18]
+def oodGrind : List ℕ := [20, 20, 21]
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [22, 19, 22, 17]
+def queryGrind : List ℕ := [21, 20, 20]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
-def batchGrind : ℕ := 18
+def batchGrind : ℕ := 19
 
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
 /-- `qS` of `P17B`: `= Lvm6.qSOfB Lvm6.P17B` (`Lvm6FormatP17B.qS_eq_params17B`). -/
-def qS : ℕ := 3120
+def qS : ℕ := 2205
 
-/-- The other round groups `(c, g)` of shape B, in this order (no tree batch; one sponge batch at `κ_s = 14`; the
-typed phases over `Q2` (Φ in 45 variables); three accumulator claims folded by two lines; the mini-bus over the
-doubled columns, `2^14` tuples):
+/-- The other round groups `(c, g)` of shape B, in transcript order (no tree batch; one multi-segment `D = 3, S = 8`
+sponge batch at `κ_s = 14`; the typed phases over `Q2` (Φ in 45 variables), with C12's one-hot lookup (its link
+group and `ρ` in the typed phases, its row side in the mini-bus's place), no `S_flat` relayout (Idea 024); three
+accumulator claims folded by two lines). Rows 0–9 are the sponge's, rows 10–12 the zerocheck's; each lookup row
+is the prover's `(c, grind_for c)` (`fs6::params::G_HOT_LINK/ALPHA/ROW`):
   0. sponge: instance coordinates (caller, h = 14) (×14)
-  1. sponge: segment + lane point (r_seg, r_lane) (×1)
-  2. sponge: layer point s (pack product, degree 46) (×12)
-  3. sponge: pack + segment rounds (eq x degree 2) (×132)
-  4. sponge: position rounds (degree 3) (×132)
-  5. sponge: beta (t quadratic in beta) (×12)
-  6. sponge: output-opening slot rounds (degree 2) + word (×6)
-  7. sponge: input-opening rounds: 4 low, 6 slot (degree 2) + 64 slices (×10)
+  1. sponge: segment + lane point (r_seg ∈ E^3, r_lane ∈ E^5) (×1)
+  2. sponge: layer point s (pack product, degree 46) (×3)
+  3. sponge: pack + segment rounds (eq x degree 2) (×39)
+  4. sponge: position rounds (degree 3) (×33)
+  5. sponge: beta (t quadratic in beta) (×3)
+  6. sponge: output-opening slot rounds (degree 2) + word (×8)
+  7. sponge: input-opening rounds: 4 low, 8 slot (degree 2) + 64 slices (×12)
   8. sponge: link coordinates rho, lambda (h + 5) (×19)
   9. sponge: link shift rounds (degree 2) (×14)
   10. typed: zerocheck tau (per coordinate) (×21)
   11. typed: zerocheck omega (×1)
   12. typed: zerocheck rounds (priced at 3) (×21)
-  13. typed: wiring gamma (9 matrices) (×1)
-  14. typed: wiring rounds (degree 2) (×22)
-  15. typed: relayout rounds (degree 2; the two windows batched by the copy bit t_y, no draw) (×18)
+  13. lookup: link group (tau_hot in E^12, gamma_h, gamma_2): degree hotM + 1 = 13 (×1)
+  14. typed: wiring gamma and the batching coefficient rho (degree 2 in gamma, 1 in rho) (×1)
+  15. typed: wiring rounds (degree 2; the lookup's index side in the first 12) (×22)
   16. typed: accumulator kappa (per coordinate) (×2)
   17. typed: accumulator t (Phi_Q on a line, degree <= 45), each of the two line folds (×2)
-  18. mini-bus: fingerprint (alpha in E^4, beta): degree 4 x 2^14 tuples (×1)
-  19. mini-bus: GKR combiner (3 trees, degree 2), the binary root layer and per two-level step (×7)
-  20. mini-bus: GKR rounds (eq x 4 lines: leanVM numerator 5), 1+3+...+11 (×36)
-  21. mini-bus: GKR y (degree 2; children 3 x 2 or 3 x 4 scalars), root layer and steps 1-5 (×6)
-  22. mini-bus: GKR y at the last step (2 step, read by the zerocheck) (×1)
-  23. mini-bus: table sumcheck xi (B + 2, B = 0) (×1)
-  24. mini-bus: table sumcheck rounds (degree <= 4, <= 13 rounds) (×13)
-  25. whir: tail sumcheck rounds (degree 2) (×6)
-The multiplicities are informative (the admission rule is per group); the exact item list is SPEC-B's.
-The fingerprint's numerator doubles (`4·2^14`, depth 13 over the doubled tables), so its grind is 17 (`8·65536 ≤ 7·2^17`; at 16 it fails,
-`fingerprint_16_fails`).
+  18. lookup: one-hot coefficients alpha_0 ... alpha_3 (degree 1) (×1)
+  19. lookup: row rounds (eq x 4 chunks: degree 5) (×12)
+  20. whir: tail sumcheck rounds (degree 2) (×8)
+The multiplicities are informative (the admission rule is per group); the exact item list is
+`Lvm6FormatP17B.subTB`'s.
 -/
 def groups : List (ℕ × ℕ) :=
-  [(1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
-    (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6),
-    (65536, 17), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
-
-/-- The doubled fingerprint does not fit at `P17H`'s grind 16. -/
-theorem fingerprint_16_fails : admits 65536 16 = false := by decide
+  [(1, 1), (8, 4), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
+    (1, 1), (2, 2), (3, 2), (13, 4), (2, 2), (2, 2), (1, 1), (45, 6),
+    (1, 1), (5, 3), (2, 2)]
 
 /-! ## The checks -/
 
@@ -200,10 +193,9 @@ def queryOK (lv : ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) (w ℓ' 
   queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 w ℓ' g && decide (w ≤ roundN lv.1 lv.2.1) &&
     (w == 1 || !queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 (w - 1) ℓ' g)
 
-/-- The ladder (leanVM `derive_ladder_shape`), relaxed for shape B where needed: level 0 folds **5** of `M = 23`
-(leanVM: 6), later levels 4; the rate exponent rises by **`k − 2`** after level 0 (leanVM: `k − 3`; levels 1–3 are
-`P17H`'s, `R₁ = 7 = 4 + 5 − 2`) and `k − 1` after; at most 6 variables remain (H3). None of these is a ledger row:
-the soundness rows are `levelRoundsOK`, `listOK`, `queryOK` per level, unchanged. -/
+/-- The ladder (leanVM `derive_ladder_shape`), for shape B's 3-level rate-jump WHIR: all 3 levels fold **5** of
+`M = 23` (residual `8`, rates `1/64, 1/1024, 1/16384`). The soundness rows are `levelRoundsOK`, `listOK`, `queryOK`
+per level, unchanged. -/
 def shapeOK : Bool :=
   match levels with
   | [] => false
@@ -211,9 +203,9 @@ def shapeOK : Bool :=
     decide (l0.1 + l0.2.2.1 = stackLog) && decide (l0.2.1 = rate0) && decide (l0.2.2.1 = 5) &&
     (List.zip levels levels.tail).zipIdx.all (fun p ↦
       let a := p.1.1; let b := p.1.2
-      decide (b.2.2.1 = 4) && decide (a.1 = b.1 + b.2.2.1) &&
+      decide (b.2.2.1 = 5) && decide (a.1 = b.1 + b.2.2.1) &&
         decide (a.2.1 ≤ b.2.1)) &&
-    decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 6) &&
+    decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 8) &&
     decide (5 < (levels.dropLast.getLast?.map (·.1)).getD 0)
 
 /-- Every WHIR check of the frozen row. -/
@@ -234,6 +226,68 @@ theorem whir_ok : whirOK = true := by decide +kernel
 
 /-- **Every other round group fits `εI`** after its grind. -/
 theorem groups_ok : groupsOK = true := by decide +kernel
+
+/-! ## The rows' numbers and their controls
+
+Each row is decided from its formula at the frozen numbers (`whir_ok`); the theorems below name the values the rows
+are decided at, and show that each end `A_end` is the greatest and each grind the least the row admits. -/
+
+/-- The levels' lists `ℓ(A_end − k, d)`: `228, 275, 399` (level 0's is `P17B.L₀`). -/
+theorem lists_eq : levels.map listOf = [228, 275, 399] := by decide +kernel
+
+/-- Level 0's OOD row (§6.1): `8·C(228, 2)·23 = 4,761,552 ≤ 7·2^20 = 7,340,032`, and it fails at grind 19. -/
+theorem oodRow0 : admits (228 * 227 / 2 * 23) 20 = true ∧ admits (228 * 227 / 2 * 23) 19 = false := by
+  decide +kernel
+
+/-- Level 0's batch row: `8·(1024 + 4 − 1)·228 = 1,873,248 ≤ 7·2^19`, and it fails at grind 18. -/
+theorem batchRow0 : admits ((stackedClaims + ringSwitchNumerator - 1) * 228) batchGrind = true ∧
+    admits ((stackedClaims + ringSwitchNumerator - 1) * 228) 18 = false := by
+  decide +kernel
+
+/-- Control: level 0's list (228) is above leanVM's `MAX_LIST_0 = 166`, so `listOK` at the cap 166 would fail. -/
+theorem list0_gt_166 : ¬ listOf (levels.getD 0 (0, 0, 0, 0, [])) ≤ 166 := by decide +kernel
+
+/-- Control: level 0's `listOK` (its OOD row with `ℓ₀ = 228`, `μ = 23`) does not fit OOD grind 19. -/
+theorem oodGrind0_19_fails : listOK true (levels.getD 0 (0, 0, 0, 0, [])) 19 = false := by decide +kernel
+
+/-- Control: level 1's OOD row (`ℓ₁ = 275`, `μ = 18`) does not fit grind 19. -/
+theorem oodGrind1_19_fails : listOK false (levels.getD 1 (0, 0, 0, 0, [])) 19 = false := by decide +kernel
+
+/-- Control: level 2's OOD row (`ℓ₂ = 399`, `μ = 13`) does not fit grind 20. -/
+theorem oodGrind2_20_fails : listOK false (levels.getD 2 (0, 0, 0, 0, [])) 20 = false := by decide +kernel
+
+/-- Control: level 0's 36 queries (next list `ℓ₁`) do not clear the message at grind 20. -/
+theorem queryGrind0_20_fails :
+    queryMsgOK 18 6 2129678 36 (listOf (levels.getD 1 (0, 0, 0, 0, []))) 20 = false := by decide +kernel
+
+/-- Control: level 1's 22 queries (next list `ℓ₂`) do not clear the message at grind 19. -/
+theorem queryGrind1_19_fails :
+    queryMsgOK 13 10 277378 22 (listOf (levels.getD 2 (0, 0, 0, 0, []))) 19 = false := by decide +kernel
+
+/-- Control: level 2's 16 queries (final level, no next list) do not clear the message at grind 19. -/
+theorem queryGrind2_19_fails : queryMsgOK 8 14 38645 16 0 19 = false := by decide +kernel
+
+/-- Control: level 0's query row fails at `A_end + 1` (its grind 21, next list `ℓ₁`). -/
+theorem queryA0_succ_fails :
+    queryMsgOK 18 6 (2129678 + 1) 36 (listOf (levels.getD 1 (0, 0, 0, 0, []))) 21 = false := by decide +kernel
+
+/-- Control: level 1's query row fails at `A_end + 1` (its grind 20, next list `ℓ₂`). -/
+theorem queryA1_succ_fails :
+    queryMsgOK 13 10 (277378 + 1) 22 (listOf (levels.getD 2 (0, 0, 0, 0, []))) 20 = false := by decide +kernel
+
+/-- Control: level 2's query row fails at `A_end + 1` (its grind 20, no next list). -/
+theorem queryA2_succ_fails : queryMsgOK 8 14 (38645 + 1) 16 0 20 = false := by decide +kernel
+
+/-- Control: the fold witnesses of levels 0 and 1 fail at fold grind 9, level 2's at fold grind 10. -/
+theorem foldGrind_pred_fails :
+    levelRoundsOK (levels.getD 0 (0, 0, 0, 0, [])) 9 = false ∧
+      levelRoundsOK (levels.getD 1 (0, 0, 0, 0, [])) 9 = false ∧
+      levelRoundsOK (levels.getD 2 (0, 0, 0, 0, [])) 10 = false := by
+  decide +kernel
+
+/-- Information, not a control: level 2's witnesses also pass at fold grind 11, so its grind 12 is the prover's
+choice (`fs6` `PB_LEVELS`), one bit above the least these witnesses admit. -/
+theorem foldGrind2_11_admits : levelRoundsOK (levels.getD 2 (0, 0, 0, 0, [])) 11 = true := by decide +kernel
 
 /-- `qV` is within the contract's cap `2^16`, and above `FORMAT6.md`'s exact `qS` with margin (F1 restates
 it over the schedule's count, `Lvm6.qV_ok_P18`). -/
