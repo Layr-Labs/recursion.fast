@@ -88,10 +88,31 @@ pub const PI: [usize; STATE_LANES] = {
 /// The padding's last bit as it sits in lane 16, the rate's last lane.
 pub const END_BIT: u64 = (PAD_LAST as u64) << 56;
 
+/// L8 (a): whether shape B's truncated node queries clear the low 28 bits of each child's word 3 (228-bit labels)
+/// instead of 24 (29-byte labels). On by default (this entry, `l8`); dev: the build-time variable `LVM6_B_LABEL228`
+/// (0 or 1), read by `fs6` too.
+pub const TRIM_LABEL228: bool = match option_env!("LVM6_B_LABEL228") {
+    None => true,
+    Some(v) => {
+        let b = v.as_bytes();
+        if b.len() == 1 && b[0] == b'1' {
+            true
+        } else if b.len() == 1 && b[0] == b'0' {
+            false
+        } else {
+            panic!("LVM6_B_LABEL228: 0 or 1")
+        }
+    }
+};
+
 mod lanes;
 pub mod positions;
 
-pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_nonces_from_state, keccak_f_many};
+pub use lanes::{
+    LANES, PowTemplate, digest_halves_from, first_nonce, first_pow_nonce, for_each_pow_nonce, hash_many,
+    hash_many_from_state, hash_many_keyed, hash_many_keyed_const, hash_nonces_from_state, hash_pairs_keyed_trimmed,
+    keccak_f_many,
+};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
 mod single_avx512;
@@ -289,10 +310,9 @@ mod tests {
     /// boundary up to five blocks, one-shot and streamed in pieces of several sizes.
     #[test]
     fn matches_ethereum_keccak256() {
-        use sha3::Digest;
         for n in (0..700).chain([1023, 1024, 1025, 4096]) {
             let data = pattern(n);
-            let want = sha3::Keccak256::digest(&data);
+            let want = verifier::keccak_hash(&data).0;
             assert_eq!(&hash(&data)[..], &want[..], "{n} bytes");
             for split in [1, 37, 136, 137] {
                 let mut h = Hasher::new();
@@ -399,6 +419,51 @@ mod tests {
             let top = u64::MAX - 3 * lanes - 1..u64::MAX;
             assert_eq!(top.clone().find(|&nonce| pass(nonce, 0xffff)), None);
             assert_eq!(first_nonce(&template, at, top, 2, 0xffff), None);
+        }
+    }
+
+    #[test]
+    fn aligned_pow_scan_preserves_hits_counts_and_stop_boundaries() {
+        use std::sync::atomic::AtomicU64;
+
+        for at in 0..16 {
+            let mut prefix = pattern(RATE + 8 * at);
+            let (block, rest) = prefix.split_at(RATE);
+            let mut absorbed = [0; STATE_LANES];
+            for (lane, word) in absorbed.iter_mut().zip(block.as_chunks::<8>().0) {
+                *lane = u64::from_le_bytes(*word);
+            }
+            keccak_f(&mut absorbed);
+            let template = PowTemplate::new(&absorbed, rest);
+
+            let range = u64::MAX - 137..u64::MAX;
+            let prefix_len = prefix.len();
+            let mask = 0x3f;
+            let expected: Vec<_> = range
+                .clone()
+                .filter_map(|nonce| {
+                    prefix.extend_from_slice(&nonce.to_le_bytes());
+                    let digest = hash(&prefix);
+                    prefix.truncate(prefix_len);
+                    let lane = u64::from_le_bytes(digest[16..24].try_into().unwrap());
+                    (lane & mask == 0).then_some((nonce, digest))
+                })
+                .collect();
+            let mut got = Vec::new();
+            let tested = template.for_each_until(range.clone(), mask, &AtomicU64::new(u64::MAX), |v, d| {
+                got.push((v, d));
+                false
+            });
+            assert_eq!(tested, 137);
+            assert_eq!(got, expected);
+
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(range.start + 1), |_, _| false);
+            assert_eq!(tested, (8 * LANES) as u64);
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(u64::MAX), |v, _| {
+                v == range.start + (8 * LANES) as u64 + 1
+            });
+            let groups = (8 * LANES + 2).div_ceil(LANES);
+            assert_eq!(tested, (groups * LANES) as u64);
         }
     }
 }

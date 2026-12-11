@@ -59,6 +59,9 @@ dependencies = [
 [[package]]
 name = "keccak256"
 version = "0.1.0"
+dependencies = [
+ "verifier",
+]
 
 [[package]]
 name = "lvm6-prover"

@@ -23,7 +23,7 @@
 //! Where the stack's blocks under a lane `X F` repeat, its blocks repeat past their first few words (one more per
 //! round, from multiplying by `X`), so a block of `X F` is a repeat when those words are too.
 
-use primitives::field::{F64, F64x8, F128, F128x8, mul_base_splat8};
+use primitives::field::{F64, F64x8, F128, F128x8, Prod8};
 use primitives::multilinear::interp;
 use primitives::stream::Stream;
 
@@ -41,13 +41,51 @@ const COLS: usize = 1 << 13;
 /// A later round's projection slots per pair: the limbs of `X F`, of its first lane and of its second.
 const SLOTS: usize = 6;
 
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+#[inline]
+unsafe fn split_f128_limbs(values: &[F128], lo: &mut [F64], hi: &mut [F64]) {
+    use core::arch::x86_64::*;
+    debug_assert_eq!(values.len(), lo.len());
+    debug_assert_eq!(values.len(), hi.len());
+    debug_assert!(values.len().is_multiple_of(8));
+    unsafe {
+        let idx_lo = _mm512_setr_epi64(0, 2, 4, 6, 8, 10, 12, 14);
+        let idx_hi = _mm512_setr_epi64(1, 3, 5, 7, 9, 11, 13, 15);
+        let src = values.as_ptr().cast::<u64>();
+        let dlo = lo.as_mut_ptr().cast::<u64>();
+        let dhi = hi.as_mut_ptr().cast::<u64>();
+        let n = values.len();
+        let mut i = 0usize;
+        while i < n {
+            let a = _mm512_loadu_si512(src.add(2 * i).cast());
+            let b = _mm512_loadu_si512(src.add(2 * i + 8).cast());
+            let vlo = _mm512_permutex2var_epi64(a, idx_lo, b);
+            let vhi = _mm512_permutex2var_epi64(a, idx_hi, b);
+            _mm512_storeu_si512(dlo.add(i).cast(), vlo);
+            _mm512_storeu_si512(dhi.add(i).cast(), vhi);
+            i += 8;
+        }
+    }
+}
+
 /// `sum_t a[t] * p[t]`.
 fn dot(a: &[F128], p: &[F128]) -> F128 {
-    a.iter()
-        .zip(p)
-        .filter(|(a, _)| !a.is_zero())
-        .map(|(&a, &p)| a * p)
-        .sum()
+    let n = a.len().min(p.len());
+    let ((a8, a_r), (p8, p_r)) = (a[..n].as_chunks::<8>(), p[..n].as_chunks::<8>());
+    let mut acc = Prod8::ZERO;
+    for (ac, pc) in a8.iter().zip(p8) {
+        let av = F128x8::from_array(ac);
+        if !av.is_all_zero() {
+            acc ^= av.mul_unreduced(F128x8::from_array(pc));
+        }
+    }
+    let mut sum = acc.reduce();
+    for (&x, &y) in a_r.iter().zip(p_r) {
+        if !x.is_zero() {
+            sum += x * y;
+        }
+    }
+    sum
 }
 
 /// A lane's coefficient `c`, zero past it.
@@ -70,8 +108,8 @@ struct Folded<'a> {
     lane_block: usize,
     n_stack: usize,
     ch: FoldChallenges,
-    /// `beta A_t` for every `t`: the challenges of `X F`.
-    cx: [F128; 64],
+    /// Pre-packed `F128x8` vectors for `exponents8(t0)` (`t0 < 32`), avoiding per-chunk `from_array` repack.
+    cx_vecs: [F128x8; 32],
 }
 
 impl Folded<'_> {
@@ -114,33 +152,38 @@ impl Folded<'_> {
     /// `A_t` folded into its challenge.
     fn block(&self, i: usize, first: usize, out: &mut [F128]) {
         let n = out.len();
-        let alpha = self.ch.alpha;
+        let alpha = F128x8::splat(self.ch.alpha);
         let out = out.as_chunks_mut::<8>().0;
-        let cx = |t0: usize| F128x8::from_array(&exponents8(t0).map(|t| self.cx[t]));
+        let cx_vecs = &self.cx_vecs;
         match self.pairs {
             Pairs::Stack => {
                 let f = self.stack_lane(2 * i).expect("a folded lane has its first");
-                let g = self
-                    .stack_lane(2 * i + 1)
-                    .map(|g| g[first..first + n].as_chunks::<8>().0);
                 let (fb, f8) = (&f[first..first + n], f[first..first + n].as_chunks::<8>().0);
-                for (q, o) in out.iter_mut().enumerate() {
-                    let (sf, t0) = sums8(fb, q, first, outside(f));
-                    let sum = mul_base_splat8(alpha, &f8[q]) ^ cx(t0).mul_base_unreduced(F64x8::from_array(&sf));
-                    *o = sum.reduce_lanes().to_array();
-                    if let Some(g) = g {
-                        o.iter_mut().zip(g[q]).for_each(|(o, g)| *o += F128::from(g));
+                if let Some(g) = self.stack_lane(2 * i + 1) {
+                    let g8 = g[first..first + n].as_chunks::<8>().0;
+                    for (q, o) in out.iter_mut().enumerate() {
+                        let (sf, t0) = sums8(fb, q, first, outside(f));
+                        let sum = alpha.mul_base_unreduced(F64x8::from_array(&f8[q]))
+                            ^ cx_vecs[t0].mul_base_unreduced(F64x8::from_array(&sf));
+                        *o = (sum.reduce_lanes() + F128x8::from(F64x8::from_array(&g8[q]))).to_array();
+                    }
+                } else {
+                    for (q, o) in out.iter_mut().enumerate() {
+                        let (sf, t0) = sums8(fb, q, first, outside(f));
+                        let sum = alpha.mul_base_unreduced(F64x8::from_array(&f8[q]))
+                            ^ cx_vecs[t0].mul_base_unreduced(F64x8::from_array(&sf));
+                        *o = sum.reduce_lanes().to_array();
                     }
                 }
             }
             Pairs::Stored { f, g, len } => {
                 let (f, g) = (&f[i * len..(i + 1) * len], &g[i * len..(i + 1) * len]);
-                let (fb, alpha) = (&f[first..first + n], F128x8::splat(alpha));
+                let fb = &f[first..first + n];
                 let (f8, g8) = (fb.as_chunks::<8>().0, g[first..first + n].as_chunks::<8>().0);
                 for (q, o) in out.iter_mut().enumerate() {
                     let (sf, t0) = sums8(fb, q, first, outside(f));
                     let sum =
-                        alpha.mul_unreduced(F128x8::from_array(&f8[q])) ^ cx(t0).mul_unreduced(F128x8::from_array(&sf));
+                        alpha.mul_unreduced(F128x8::from_array(&f8[q])) ^ cx_vecs[t0].mul_unreduced(F128x8::from_array(&sf));
                     *o = (F128x8::from_array(&g8[q]) + sum.reduce_lanes()).to_array();
                 }
             }
@@ -201,13 +244,19 @@ impl LaneRounds {
     }
 
     fn view<'a>(&'a self, pairs: &'a Pairs, ch: FoldChallenges) -> Folded<'a> {
+        let cx = multiples(ch.beta);
+        let mut base = exponents8(0).map(|t| cx[t]);
+        let cx_vecs = std::array::from_fn(|t0| {
+            base[0] = cx[t0];
+            F128x8::from_array(&base)
+        });
         Folded {
             pairs,
             stack: &self.stack,
             lane_block: self.lane_block,
             n_stack: self.n_stack,
             ch,
-            cx: multiples(ch.beta),
+            cx_vecs,
         }
     }
 
@@ -227,7 +276,7 @@ impl LaneRounds {
                     // Only an even lane, a pair's `F`, takes `X` times it.
                     let mut scratch = (l % 2 == 0).then(|| (vec![F64::ZERO; SWEEP << low], [false; SWEEP]));
                     let tags = terms.lane_repeats(l, blocks.clone());
-                    // The block before's first word of `X F`.
+                    // Previous scratch offset and leading coefficient, including across sweeps.
                     let mut last = None;
                     for start in blocks.clone().step_by(SWEEP) {
                         let sweep = start..(start + SWEEP).min(blocks.end);
@@ -237,10 +286,18 @@ impl LaneRounds {
                             continue;
                         };
                         for (k, b) in sweep.clone().enumerate() {
-                            let (first, out) = (b << low, &mut x[k << low..(k + 1) << low]);
-                            mul_x_block(&lane[first..first + out.len()], first, outside(lane), out);
-                            x_tags[k] = last == Some(out[0]) && tags.get(b - blocks.start) == Some(&true);
-                            last = Some(out[0]);
+                            let (first, offset, width) = (b << low, k << low, 1 << low);
+                            let repeated = tags.get(b - blocks.start) == Some(&true);
+                            if let Some((prior, _)) = last.filter(|_| repeated) {
+                                // Every non-leading column uses only this block, and its
+                                // trailing zero count is independent of the block number.
+                                x.copy_within(prior + 1..prior + width, offset + 1);
+                                x[offset] = x_at(lane, first);
+                            } else {
+                                mul_x_block(&lane[first..first + width], first, outside(lane), &mut x[offset..offset + width]);
+                            }
+                            x_tags[k] = repeated && last.is_some_and(|(_, head)| head == x[offset]);
+                            last = Some((offset, x[offset]));
                         }
                         feed(1, start, &x[..words.len()], &x_tags[..sweep.len()]);
                     }
@@ -273,9 +330,10 @@ impl LaneRounds {
             0 | 1 => &needs[m * nt..][..nt],
             _ => &fresh[(2 * m + (slot - 2) / 2) * nt..][..nt],
         };
+        let use_stream = 2 * n_pairs * len * std::mem::size_of::<F128>() >= (24 << 20);
         let rows = tracing::info_span!("Project", lanes = n_pairs).in_scope(|| {
             terms.project_rows(n_pairs, SLOTS, live, |m, blocks, feed| {
-                let stream = Stream::new();
+                let stream = use_stream.then(Stream::new);
                 let [mut pa, mut pb, mut xf] = [0; 3].map(|_| vec![F128::ZERO; block]);
                 // The limbs of `X F` and of the pair's lanes, each where it projects some term.
                 let mut limbs = [0, 2, 4].map(|slot| {
@@ -297,28 +355,60 @@ impl LaneRounds {
                     let sweep = start..(start + SWEEP).min(blocks.end);
                     for (k, b) in sweep.clone().enumerate() {
                         let first = b << low;
-                        folded.block(2 * m, first, &mut pa);
+                        // For r <= HEAD, r-1 folds can change only the first r-1
+                        // coefficients of a repeated stack block. Keep its interior.
+                        let reuse = last.is_some() && repeats(b);
+                        if reuse {
+                            folded.block(2 * m, first, &mut pa[..HEAD]);
+                        } else {
+                            folded.block(2 * m, first, &mut pa);
+                        }
                         if 2 * m + 1 < count {
-                            folded.block(2 * m + 1, first, &mut pb);
+                            let paired = (2 * m + 1) * group..((2 * m + 2) * group).min(self.n_stack);
+                            let keep = head <= HEAD && last.is_some() && paired.into_iter().all(|l|
+                                terms.lane_repeats(l, b..b + 1).first() == Some(&true));
+                            if keep {
+                                folded.block(2 * m + 1, first, &mut pb[..HEAD]);
+                            } else {
+                                folded.block(2 * m + 1, first, &mut pb);
+                            }
                         } else {
                             pb.fill(F128::ZERO);
                         }
                         // SAFETY: each task owns its blocks of its pair.
                         unsafe {
-                            stream.copy(fp.slice(m * len + first, block), &pa);
-                            stream.copy(gp.slice(m * len + first, block), &pb);
+                            let fd = fp.slice(m * len + first, block);
+                            let gd = gp.slice(m * len + first, block);
+                            if let Some(ref s) = stream {
+                                s.copy(fd, &pa);
+                                s.copy(gd, &pb);
+                            } else {
+                                fd.copy_from_slice(&pa);
+                                gd.copy_from_slice(&pb);
+                            }
                         }
                         let outside = |c: usize| match last {
                             Some((before, _)) if c + 1 == first => before,
                             _ => folded.at(2 * m, c),
                         };
-                        mul_x_block(&pa, first, outside, &mut xf);
+                        if reuse {
+                            mul_x_block(&pa[..HEAD], first, outside, &mut xf[..HEAD]);
+                        } else {
+                            mul_x_block(&pa, first, outside, &mut xf);
+                        }
                         let words: [F128; HEAD] = xf[..HEAD].try_into().expect("a block holds its head");
-                        tags[k] = last.is_some_and(|(_, w)| w == words) && repeats(b);
+                        tags[k] = reuse && last.is_some_and(|(_, w)| w == words);
                         last = Some((pa[block - 1], words));
                         for (limbs, values) in limbs.iter_mut().zip([&xf, &pa, &pb]) {
                             if let Some([lo, hi]) = limbs {
-                                for ((lo, hi), v) in lo[k << low..].iter_mut().zip(&mut hi[k << low..]).zip(values) {
+                                let lo_dst = &mut lo[k << low..(k + 1) << low];
+                                let hi_dst = &mut hi[k << low..(k + 1) << low];
+                                #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+                                unsafe {
+                                    split_f128_limbs(values, lo_dst, hi_dst);
+                                }
+                                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+                                for ((lo, hi), v) in lo_dst.iter_mut().zip(hi_dst).zip(values) {
                                     let [l, h] = v.to_limbs();
                                     (*lo, *hi) = (F64(l), F64(h));
                                 }

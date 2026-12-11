@@ -107,7 +107,7 @@ use protocol::{Claim, dot, first_claim};
 use verifier::keccak::LANE_BITS;
 
 mod basis;
-#[cfg(feature = "bench")]
+#[cfg(any(test, feature = "bench"))]
 pub mod batch_bench;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
 mod clmul;
@@ -134,6 +134,7 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+mod unpacked;
 
 #[cfg(test)]
 mod tests;
@@ -231,5 +232,10 @@ impl Witness {
             (shape.segments() > 1).then(|| open::open_outputs(ps, shape, instance, &first, committed_value, folded));
         let inputs = open::open_inputs(ps, self, committed, &claim);
         Openings { outputs, inputs }
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction for Shape B (`D = 3, S = 8`).
+    pub fn prove_unpacked(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> Openings {
+        unpacked::prove_unpacked(self, ps, committed, output)
     }
 }

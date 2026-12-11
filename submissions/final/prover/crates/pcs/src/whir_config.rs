@@ -755,7 +755,6 @@ impl WhirSecurityConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isa::pretty_integer;
 
     const STACKED_LOGS: std::ops::RangeInclusive<usize> = verifier::MIN_STACKED_LOG..=verifier::MAX_STACKED_LOG;
 
@@ -855,13 +854,13 @@ mod tests {
         let elapsed = start.elapsed();
         println!(
             "num_vars={}, rate=1/{}, derived in {elapsed:?}",
-            pretty_integer(num_vars),
-            pretty_integer(1usize << log_inv_rate)
+            num_vars,
+            1usize << log_inv_rate
         );
         for (level, lv) in cfg.levels.iter().enumerate() {
             println!(
                 "L{level}: rate=1/{}, queries={}, eta={:.3e}, list={}, m={:?}",
-                pretty_integer(1usize << lv.log_inv_rate),
+                1usize << lv.log_inv_rate,
                 lv.queries,
                 lv.eta(),
                 lv.list_bound().unwrap(),

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use fiat_shamir::ProverState;
 use fs6::oracle::{Local, Oracle};
-use fs6::params::SHAPE as P18;
+use fs6::params::SHAPE;
 use primitives::field::{F64, F128};
 use primitives::transcript::Pool;
 use r3core::claim::{RingMap, check_all};
@@ -75,7 +75,7 @@ fn setup() -> Setup {
     let circ = r3typed::circuit();
     let acc = Acc::leaf(circ);
     assert!(!acc.y.is_zero(), "the stub's Φ_Q(0) is nonzero");
-    let hdr = fs6::schedule::header(&P18, 0, 1 << P18.log_blocks, &[3; 32], &[0; 32], &[9; 32], Some(&acc.to_hdr()));
+    let hdr = fs6::schedule::header(&SHAPE, 0, 1 << SHAPE.log_blocks, &[3; 32], &[0; 32], &[9; 32], Some(&acc.to_hdr()));
     let pubw = pub_lanes(&hdr);
     let mut stack = leaf_stack();
     let before = stack.clone();
@@ -111,7 +111,9 @@ fn prove(s: &Setup, z: &[F64], tamper: &[Tamper]) -> Run {
     let t = fs6::Transcript::start(oracle(), &s.hdr);
     let mut ps = ProverState::<F128, Pool>::v6(t);
     ps.add_scalars(&prefix());
-    let w = TypedWitness { circ: s.circ, z: z.to_vec(), pub_words: s.pubw.clone() };
+    // setup checked the unlinked witness. Let deliberate post-check mutations
+    // reach the reference verifier in typed_tampers.
+    let w = TypedWitness { circ: s.circ, z: z.to_vec(), pub_words: s.pubw.clone(), x_writes: Vec::new(), checked: true };
     let t0 = Instant::now();
     let out = prove_typed_with(&mut ps, &w, &s.stack, &s.acc, tamper);
     let secs = t0.elapsed().as_secs_f64();
@@ -158,20 +160,22 @@ fn stub_blob_roundtrip() {
 fn typed_end_to_end() {
     let s = setup();
     let r = prove(&s, &s.z, &[]);
-    // FORMAT6 §6.4a counts: 84 draws, 84 nonces, 176 scalars, B_ty = 3,488
-    assert_eq!(r.body.len(), 16 * PREFIX + 3488);
-    assert_eq!(r.trace.len(), 2 + 84);
-    assert_eq!(r.nonces, 84);
+    // FORMAT6 §6.4a. Each relayout round adds two scalars and one nonce.
+    let draws = 65 + SHAPE.relayout;
+    let bytes = 16 * (138 + 2 * SHAPE.relayout) + 8 * draws;
+    assert_eq!(r.body.len(), 16 * PREFIX + bytes);
+    assert_eq!(r.trace.len(), 2 + draws);
+    assert_eq!(r.nonces, draws);
     assert_eq!(r.trace[2].0.len(), 104, "τ₀'s query absorbs the prefix's E(4)");
     // every chain query's length as fs6's schedule of §6.4a
-    let (tally, pending) = fs6::schedule::tally_from(&P18, &fs6::schedule::typed_phases(&P18), 16 * PREFIX, false).unwrap();
+    let (tally, pending) = fs6::schedule::tally_from(&SHAPE, &fs6::schedule::typed_phases(&SHAPE), 16 * PREFIX, false).unwrap();
     assert_eq!(pending, 0);
     let lens: Vec<usize> = r.trace[2..].iter().map(|(q, _)| q.len()).collect();
     assert_eq!(lens, tally.chain_lengths);
-    assert_eq!((tally.body, tally.queries, tally.nonces), (3488, 84, 84));
+    assert_eq!((tally.body, tally.queries, tally.nonces), (bytes, draws, draws));
 
     let v = verify(&s, &r, to_e(s.acc.y)).expect("V accepts");
-    assert_eq!((v.stats.body, v.stats.queries, v.stats.nonces, v.stats.draws), (3488, 84, 84, 84));
+    assert_eq!((v.stats.body, v.stats.queries, v.stats.nonces, v.stats.draws), (bytes, draws, draws, draws));
     assert!(v.out.acc_ok(s.circ), "Φ_Q(accOut.pt) = accOut.y");
     assert_eq!(v.out.acc_pt.iter().map(|&e| to_f(e)).collect::<Vec<_>>(), r.out.acc_out.pt);
     assert_eq!(to_f(v.out.acc_y), r.out.acc_out.y);
@@ -226,7 +230,8 @@ fn typed_tampers() {
     let d = F128::new(0x1234, 0x5678);
     let one = |index: usize| [Tamper { index, delta: d }];
     // scalar indices in BODY order: zerocheck rounds 0–39, A B C 40–42, wiring rounds 43–84, matrix values 85–88,
-    // region values 89–92, relayout rounds 93–130, v_R 131, h 132–175
+    // region values 89–92, relayout starts at 93, followed by v_R and h.
+    let vr = 93 + 2 * SHAPE.relayout;
     let cases: Vec<(&str, Vec<Tamper>, TyCheck)> = vec![
         ("zerocheck round 0 c1", one(0).to_vec(), TyCheck::Zerocheck),
         ("zerocheck round 19 c2", one(39).to_vec(), TyCheck::Zerocheck),
@@ -236,10 +241,10 @@ fn typed_tampers() {
         ("v_com", one(89).to_vec(), TyCheck::Wiring),
         ("v_KS", one(92).to_vec(), TyCheck::Wiring),
         ("relayout round 0 c0", one(93).to_vec(), TyCheck::Relayout),
-        ("v_R", one(131).to_vec(), TyCheck::Relayout),
-        ("h_0", one(132).to_vec(), TyCheck::AccIn),
-        ("h_7", one(139).to_vec(), TyCheck::AccOwn),
-        ("h_5 and h_6 (h(0), h(1) kept)", vec![Tamper { index: 137, delta: d }, Tamper { index: 138, delta: d }], TyCheck::AccPhi),
+        ("v_R", one(vr).to_vec(), TyCheck::Relayout),
+        ("h_0", one(vr + 1).to_vec(), TyCheck::AccIn),
+        ("h_7", one(vr + 8).to_vec(), TyCheck::AccOwn),
+        ("h_5 and h_6 (h(0), h(1) kept)", vec![Tamper { index: vr + 6, delta: d }, Tamper { index: vr + 7, delta: d }], TyCheck::AccPhi),
     ];
     for (name, t, want) in cases {
         assert_eq!(reject(&s, &s.z, &t), TyReject::Check(want), "{name}");

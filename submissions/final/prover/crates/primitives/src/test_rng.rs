@@ -5,24 +5,26 @@
 //! `pcs`, `keccak_gkr` and `primitives` are separate crates and
 //! cannot reach a test-only module.
 
-use rand::{RngCore, SeedableRng, rngs::StdRng};
-
 use crate::field::F128;
 
-/// A seeded [`StdRng`] plus the draws this repo's tests actually need.
-pub struct Rng(StdRng);
+/// SplitMix64 with the draws this repo's tests actually need.
+pub struct Rng(u64);
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        Self(StdRng::seed_from_u64(seed))
+        Self(seed)
     }
 
     pub fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
+        self.next_u64() as u32
     }
 
     pub fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
+        self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        z ^ (z >> 31)
     }
 
     pub fn next_u8(&mut self) -> u8 {

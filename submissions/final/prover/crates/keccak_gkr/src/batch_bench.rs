@@ -1,24 +1,35 @@
 //! The standalone batch benchmark of the `hash_batch` bench target and the tests:
 //! witness, commitment, reduction and opening of `n` random permutations, then verification.
 
+#[cfg(feature = "bench")]
 use std::time::Instant;
 
+#[cfg(feature = "bench")]
 use bench_harness::{Metric, Plan, Timing, bencher_json};
+#[cfg(feature = "bench")]
 use isa::pretty_integer;
 use pcs::stack_open::StackClaim;
-use pcs::whir::{ProverConfig, ProverData, commit, config_for_rate};
+use pcs::whir::{ProverConfig, ProverData, commit};
+#[cfg(feature = "bench")]
+use pcs::whir::config_for_rate;
 use primitives::{
     field::{F64, F128},
-    test_rng::Rng,
+
     transcript::ProverState,
 };
 use verifier::INITIAL_FOLDING_FACTOR;
 
-use crate::{Openings, OutputClaim, Shape, Witness};
+use crate::{Openings, Shape};
+#[cfg(feature = "bench")]
+use crate::{OutputClaim, Witness};
+#[cfg(feature = "bench")]
+use primitives::test_rng::Rng;
 
+#[cfg(feature = "bench")]
 const LABEL: &[u8] = b"keccak-gkr-batch";
 
 /// The timings and proof size of one run of [`run`].
+#[cfg(feature = "bench")]
 pub struct Report {
     shape: Shape,
     /// Witness, commit, output claim, reduction, opening, whole pass.
@@ -31,6 +42,7 @@ pub struct Report {
 /// Prove `n` random permutations, a state committed every `depth` rounds, with one warmup pass
 /// then `plan.repeat` measured ones, and verify the proof. The output is not committed: a claim
 /// on it is bound in the transcript, as the VM's memory bus does.
+#[cfg(feature = "bench")]
 pub fn run(n: usize, depth: usize, log_inv_rate: usize, plan: Plan) -> Report {
     let shape = Shape::new(n, depth);
     let mu = shape.stack_log();
@@ -108,6 +120,7 @@ pub fn run(n: usize, depth: usize, log_inv_rate: usize, plan: Plan) -> Report {
     }
 }
 
+#[cfg(feature = "bench")]
 impl Report {
     /// The proving time in Bencher Metric Format, which is what CI compares.
     pub fn json(&self) -> String {

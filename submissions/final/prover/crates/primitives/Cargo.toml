@@ -14,5 +14,5 @@ parallel = { package = "experimental_parallel", path = "../parallel" }
 fiat_shamir_prover.workspace = true
 
 [features]
-# leanVM's test-only helpers (rand); never enabled here.
+# Deterministic test helpers, enabled by workspace tests only.
 test-util = []
