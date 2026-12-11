@@ -61,10 +61,10 @@ def capRegs6 : List (ℕ × ℕ) := opensP17.map fun o => (eLane6 Lvm6.Node.P6 o
 /-- The seed blocks' log-height. -/
 abbrev mbBlk6 : ℕ := 4
 
-/-- The seeded blocks `q` (lanes `[16q, 16q + 16)`). The 83 padding blocks retain mini-bus depth twelve. -/
+/-- The seeded blocks `q` (lanes `[16q, 16q + 16)`). The 84 padding blocks retain mini-bus depth twelve. -/
 def seedBlocks6 : List ℕ :=
   (capRegs6.flatMap fun c => (List.range ((c.1 + 4 * 2 ^ c.2 - 1) / 2 ^ mbBlk6 + 1 - c.1 / 2 ^ mbBlk6)).map
-    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 82
+    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 83
 
 /-- The read tables' log-heights: per opening, per chunk, four (`capTpl`'s `readd` rows). -/
 def capTaus6 : List ℕ := opensP17.flatMap fun o => (pchunks o.t).flatMap fun c => List.replicate 4 c.2
@@ -155,7 +155,7 @@ the plan. -/
 def nodeStaticG (P : List PE6) (O : List Open6Q) : Bool :=
   let regs := O.map fun o => (eLane6 P o.ce + 1 + o.co / 8, o.h - o.path)
   let seeds := (regs.flatMap fun c => (List.range ((c.1 + 4 * 2 ^ c.2 - 1) / 2 ^ mbBlk6 + 1 - c.1 / 2 ^ mbBlk6)).map
-    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 82
+    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 83
   let taus := O.flatMap fun o => (pchunks o.t).flatMap fun c => List.replicate 4 c.2
   (decide (seeds.length = 89) && decide (taus.length = 24) && decide ((taus.map (2 ^ ·)).sum = 640) &&
     taus.all (fun τ => decide (τ ≤ mbτMax)) && seeds.all (fun q => decide (q < 2 ^ 14))) &&

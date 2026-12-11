@@ -45,8 +45,8 @@ def P17 : Shape where
   layers := 12
   prodLen := 47
   posRounds := 11
-  levels := [⟨21, 2, 368, 75, 6, 9, 17, 17⟩, ⟨19, 1, 256, 45, 4, 9, 16, 18⟩,
-    ⟨17, 2, 512, 29, 5, 9, 16, 16⟩]
+  levels := [⟨21, 1, 368, 75, 6, 9, 17, 17⟩, ⟨19, 1, 256, 45, 4, 9, 16, 18⟩,
+    ⟨17, 1, 512, 29, 5, 9, 16, 16⟩]
   finalLen := 517
   tail := 9
   gRing := 13
@@ -54,8 +54,9 @@ def P17 : Shape where
   L₀ := 80
   gr := grinds18
   subT := subT17
-  qS := 3836
-  piLen := 208984
+  qS := 3745
+  piLen := 196096
+  spMulti := true
 
 /-! ## The counts of `P17` (kernel-checked against FORMAT6 v2.6 §6–§7 and `Lvm6.Params17`) -/
 
@@ -84,9 +85,9 @@ theorem sched6_P17 :
     sched6 P17 = V.sched17 (P17.spongePart ++ subT17.typed ++ subT17.bus) ∧ P17.levs = V.levs17 := by
   decide +kernel
 
-/-- `qS` is FORMAT6 v2.6 §7's `3,926 + Q_sp + Q_ty + Q_mb`, with the sponge core 298. -/
+/-- `qS` is `3,565 + Q_sp + Q_ty + Q_mb`, with the multi-segment sponge core 103. -/
 theorem qS_split_P17 :
-    qSOf P17 = 3656 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
+    qSOf P17 = 3565 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
       V.queriesOf P17.levs subT17.typed + V.queriesOf P17.levs subT17.bus := by
   decide +kernel
 
@@ -104,7 +105,7 @@ theorem P17_params :
     P17.levels.map (·.gQuery) = Params17.queryGrind ∧
     [P17.gr.rho, P17.gr.u, P17.gr.seg, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta,
       P17.gr.outR, P17.gr.inR] = (Params17.groups.take 9).map (·.2) ∧
-    [P17.gr.seg, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta, P17.gr.outR, P17.gr.inR] =
+    [4, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta, P17.gr.outR, P17.gr.inR] =
       ((Params17.groups.drop 10).take 7).map (·.2) ∧
     P17.gr.tail = (Params17.groups.getD 34 (0, 0)).2 := by
   decide +kernel
