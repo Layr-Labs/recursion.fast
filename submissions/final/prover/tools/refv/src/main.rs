@@ -76,6 +76,7 @@ fn main() {
             }
         }
         Some("kat-full") => kat_full(&sh, &args),
+        Some("kat-codec") => kat_codec(&args),
         _ => {
             eprintln!("usage: refv verify|verify-full|kat|kat-full …");
             std::process::exit(2);
@@ -140,6 +141,9 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     let rep = refv::full::verify_full_file(sh, &vk, &c, &file, Some(&key), "all").expect("honest full proof accepted");
     std::fs::write(out.join("full.signed"), &file).unwrap();
     let pi = refv::format::from_file(&file).unwrap().pi;
+    // L6: a CompactB proof's tampers are made on its logical form (the item map's offsets; the short front's nonce
+    // bytes re-expanded), which `V_S` reads as is
+    let pi = fs6::params::unpack_compact(&pi).unwrap_or(pi);
     let mut info = String::new();
     // R7: the mode from `HDR.b` (lane 1), and the circuit `Q` the proof is for (`$LVM6_Q_BLOB`'s Keccak-256, or the stub)
     let mode = if pi[8] == 1 { "node" } else { "leaf" };
@@ -189,7 +193,8 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     // the relayout's rounds: item 106 + 2·relayout, 144 at `P18`, 142 at `P17`).
     // H6 shape B: 21 zerocheck rounds (`E(3)` at item 63) and 22 wiring rounds (`S_A(r), S_B(r)` at item 147)
     let is_b = sh.magic == fs6::schedule::MAGIC_B;
-    let (abc_item, v_r_item) = if is_b { (63, 111 + 2 * fs6::params::SHAPE.relayout) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
+    // L7: the leader's shape B has no relayout (Idea 024A: `S_flat` is a direct region claim), so no `v_R` target
+    let (abc_item, v_r_item) = if is_b { (63, usize::MAX) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
     for i in items.iter().filter(|i| i.part == "6.4ty" && (i.index == abc_item || i.index == v_r_item)) {
         targets.push((i.part.clone(), i.off, format!("message before a check {:?} (item {})", i.item, i.index)));
     }
@@ -207,6 +212,27 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
             targets.push((i.part.clone(), i.off + 16, format!("line fold h₁ {:?} (item {})", i.item, i.index)));
         }
     }
+    // C12: the lookup's messages: the read sum `S_com` and `M(r_j)` (stack claims' values, read before a group:
+    // the opening rejects), each row round's first coefficient, the slices (the row side's final check)
+    if is_b && fs6::params::B_HOTWIRE {
+        let ty: Vec<_> = items.iter().filter(|i| i.part == "6.4ty").collect();
+        // `S_com`: the `E(1)` after the link group; `M(r_j)`: the `E(1)` after the region values
+        for w in ty.windows(2) {
+            if w[1].item == Item::E(1) && matches!(w[0].item, Item::D(13) | Item::E(4)) {
+                targets.push(("6.4ty".into(), w[1].off, format!("hot {} {:?} (item {})", if w[0].item == Item::D(13) { "read sum S_com" } else { "seed value M(r_j)" }, w[1].item, w[1].index)));
+            }
+        }
+        for i in items.iter().filter(|i| i.part == "6.4mb" && matches!(i.item, Item::E(_))) {
+            if i.item == Item::E(fs6::params::HOT_BITS) {
+                targets.push((i.part.clone(), i.off, format!("hot slice 0 {:?} (item {})", i.item, i.index)));
+                targets.push((i.part.clone(), i.off + 16 * 9, format!("hot slice 9 {:?} (item {})", i.item, i.index)));
+            } else if i.index == 2 || i.index == 24 {
+                targets.push((i.part.clone(), i.off + 16, format!("hot row round h₂ {:?} (item {})", i.item, i.index)));
+            }
+        }
+    }
+    // C12: CompactB's payload is shorter than the raw openings the item map counts: targets past `π` are skipped
+    targets.retain(|t| t.1 < pi.len());
     let mut tsv = String::new();
     for (k, (p, off, what)) in targets.iter().enumerate() {
         let mut t = pi.clone();
@@ -219,4 +245,31 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
         eprintln!("{name} {p} @{off} {what}: {got:?}");
     }
     std::fs::write(out.join("full-tampers.tsv"), tsv).unwrap();
+}
+
+/// L8: `refv kat-codec --in DIR`: CompactB payload bit flips at the first L0 sibling labels (the L0 batch's 36 distinct
+/// 200-byte wire rows come first): label 0's first byte, its byte-27 nibble (bit 192), its byte 28 (bit 196), label 1's
+/// first bit (bit 228: byte 7228 bit 4 with 228-bit labels, byte 7229 with 29-byte ones), and the last padding byte;
+/// each re-signed and re-verified.
+fn kat_codec(args: &[String]) {
+    let din = std::path::PathBuf::from(arg(args, "--in").expect("--in DIR"));
+    let meta = std::fs::read_to_string(din.join("meta.txt")).expect("meta.txt");
+    let field = |k: &str| meta.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).map(str::to_string).expect("meta field");
+    let (vk, c, key) = (unhex32(&field("vk")).unwrap(), unhex32(&field("c")).unwrap(), unhex32(&field("key")).unwrap());
+    let file = std::fs::read(din.join("full6.signed")).expect("full6.signed");
+    let sh0 = shape::active();
+    let sh = &shape::for_pi(&sh0, &refv::format::from_file(&file).expect("file").pi);
+    refv::full::verify_full_file(sh, &vk, &c, &file, Some(&key), "all").expect("honest full proof accepted");
+    let pi = fs6::params::unpack_compact(&refv::format::from_file(&file).unwrap().pi).expect("a compact proof");
+    let p0 = fs6::params::PB_COMPACT_FRONT;
+    let l1 = if fs6::params::B_LABEL228 { (7228, 0x10) } else { (7229, 1) };
+    let targets = [(7200, 1u8, "label 0 byte 0 bit 0"), (7224, 1, "label 0 bit 192 (byte-27 nibble)"),
+        (7224, 0x10, "label 0 bit 196 (byte 28)"), (l1.0, l1.1, "label 1 bit 0"), (fs6::params::PB_COMPACT_PAYLOAD - 1, 1, "last padding byte")];
+    for (off, mask, what) in targets {
+        let mut t = pi.clone();
+        t[p0 + off] ^= mask;
+        let f = refv::full::resign_full(sh, &vk, &c, &t, &key, 7);
+        let got = refv::full::verify_full_file(sh, &vk, &c, &f, Some(&key), "all");
+        eprintln!("codec tamper payload @{off} ^{mask:#04x} {what}: {:?}", got.err().map_or("ACCEPT".to_string(), |e| format!("{e:?}")));
+    }
 }

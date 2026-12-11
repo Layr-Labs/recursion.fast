@@ -16,6 +16,7 @@ pub mod arith;
 pub mod chain;
 pub mod prover;
 pub mod hdr;
+pub mod hot;
 pub mod merkle;
 pub mod minibus;
 pub mod shape;
@@ -136,6 +137,8 @@ pub enum Reject {
     Typed(typed::TyCheck),
     /// A check of §6.4b (mini-bus).
     MiniBus(minibus::MbCheck),
+    /// C12: a check of the Hotwire lookup's row side (shape B, in §6.4b's place).
+    Hot(hot::HotCheck),
     /// `V_S`'s last check (FORMAT6 §T): `Φ_Q(accOut.pt) ≠ accOut.y`.
     AccOut,
     /// A check of §6.2, the tree batch (R2, `tree.rs`).
