@@ -69,7 +69,18 @@ pub fn verify_pi(sh: &Shape, vk: &Digest, c: &Digest, pi: &[u8], ask: &mut dyn A
     let (h, hdr_bytes, body) = hdr::parse(sh, pi)?;
     hdr::vk_ok(vk, &h)?;
     hdr::statement_ok(c, &h)?;
+    // CompactB (shape B): the front is `HDR` and the transcript items, `PB_COMPACT_FRONT` bytes; the payload follows
+    let (body, payload) = match sh.compact_front {
+        Some(f) => {
+            require(pi.len() == f + fs6::params::PB_COMPACT_PAYLOAD, Reject::BodyShort(Part::Seed))?;
+            (&body[..f - hdr_bytes.len()], Some(&body[f - hdr_bytes.len()..]))
+        }
+        None => (body, None),
+    };
     let mut ch = VChain::start(ask, hdr_bytes, body)?;
+    if let Some(p) = payload {
+        ch.set_payload(p);
+    }
     stubs.pre(&mut ch, sh)?;
     let commit = stack::commit(&mut ch, sh)?;
     ch.phase(Part::Tree);

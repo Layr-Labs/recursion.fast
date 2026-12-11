@@ -970,3 +970,69 @@ Measured with the final static binaries (`build-asm.sh --shape p17`, link `f5cdf
 link `3c79b4ee…`, 10 interleaved full6 `node` pairs (medians): leaf 0.4710 → 0.4685 s, P17S node 0.5545 → 0.5495 s,
 node §6.2 tree 0.2535 → 0.2510 s. Checked: full6 `node,pureb` leaf `63c1b602…`, second leaf `8a2ed3ca…`, shape-B node
 `436bd450…` on tiers v4 and v4p (`LVM_CPU`); full6 `node` P17S node `109b8d02…`; `prover kat` ok on v4 and v4p.
+
+## `l7-hplus` (2026-12-11, on submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0`'s tree): H+, a one-hot lookup in place of shape B's mini-bus
+
+The tree is d1fe85b6's (ArthurOstapenko; built on `c5a8311b-200a-4d60-8b9a-358a3e041196` and
+`6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`) as published. Its sections above are as it shipped them. Onto it, H+, ours
+(Hotwire, Dao–Thaler–Wambsgans; the characteristic-2 mirror test of Wambsgans), is ported from our earlier,
+unsubmitted work on 6fb4cd8e's tree. Proofs change at step 16 only (shape B); P17S proofs are byte-identical to
+d1fe85b6's. The prover also carries submission `515e4937`'s (GumbiiDigital) speed-up, listed after H+'s edits. The
+H+ edits:
+
+- `fs6/src/params.rs`:
+  - `B_HOTWIRE` defaults to 1. The build-time variable `LVM6_B_HOTWIRE=0` rebuilds d1fe85b6's mini-bus, for
+    development only.
+  - The lookup's shape: `HOT_M = HOT_W = 12`, and `HOT_D = 4` chunks of `HOT_CHUNK = 3` bits. Its grinds are
+    `G_HOT_LINK/ALPHA/ROW` (`grind_for` of 13, 1 and 5).
+  - `mini_bus_counts`, `hot_counts` and `HOT_DELTA`: 1,424 B of body for the mini-bus's 3,992.
+  - `PB_DQ`, `PB_DB` and `PB_DS` (−2,311). `PB`'s `qs`/`pi_len` and the CompactB fronts follow (2,228; 102,696;
+    19,432; 17,641), so `PB_COMPACT_LEN` is 82,921.
+  - The ShortFront width table is generated (`short_front_widths`, with `short_front_width`'s rule). The rule
+    reproduces d1fe85b6's shipped `PB_COMPACT_FRONT_WIDTHS` exactly in the mini-bus build: query grinds 8 B,
+    next-level OOD grinds 4 B, L0's last fold grind 3 B, L1's 4 B, and the final level's last tail grind 3 B;
+    otherwise 1, 2 or 4 B by the grind. `pack_compact_front` iterates the generated table, and `unpack_compact`
+    expands it.
+  - The three pack assert messages name the constants instead of d1fe85b6's sizes.
+- `fs6/src/schedule.rs`:
+  - `front_words_b` (each front word's message or nonce) and `short_front_widths_b`.
+  - §6.4a (`typed_phases_b`) gains the link group `G(4), D(13), E(1)`, `ρ` in `γ`'s group (`D(1)`) and `M(r_j)`'s
+    `E(1)`.
+  - §6.4mb is the lookup's rows (`hot_rows_b`: `G(1), D(3)`, 12 rounds `R(4, 3)`, `E(32)`), in the mini-bus's place.
+- `fs6/src/kat.rs`: `shape_b_counts` checks both variants' qS, |π|, nonces and fronts against the schedule. In the
+  mini-bus build it also checks the generated table against d1fe85b6's table.
+- `r3mb/src/hot.rs` (new): the lookup (`HotLayout` from the mini-bus's tables, `HotWitness`, the pointer column's
+  writes, `prove_rows`). `r3mb/src/lib.rs`: `pub mod hot`.
+- `r3typed/src/prove.rs`: the index side, batched into the wiring sumcheck (`IndexTerm`, `HotIndex`, `HotOut`, the
+  `hot` argument of `prove_typed_b`). It was merged by hand onto d1fe85b6's relayout-free `prove_typed_b`.
+- `r3core/src/layout.rs`: `b::PTR_BASE = counts_base(0)` (`225·2^14`), with its alignment assert.
+- `prover/src/prove_b.rs`: builds the `HotWitness`, writes the pointers, makes the read and seed claims, and calls
+  `prove_rows` instead of the mini-bus. Under H+ the counts are not copied. `prover/src/kat.rs`: the shape-B line
+  names `hotwire`.
+- `tools/refv`: d1fe85b6's CompactB format (the short front expanded, 29-byte truncated siblings, level 0's 8
+  stripped zero bytes, the final level's recovered last lane, claims 42 and 45 at their block offsets) and the
+  lookup's verifier side (`hot.rs`, `typed.rs`, `full.rs`). d1fe85b6's own refv does not read CompactB. `kat-full`
+  drops shape B's relayout target and gains the lookup's.
+
+515e4937's prover speed-up (GumbiiDigital; d1fe85b6's entry with a faster prover). Its source diff against
+d1fe85b6's code, `e0219863..9a496dc0` (the head of its submission branch), is applied unchanged, without its
+regenerated `.s`. It shares no file with H+ and changes no proof byte:
+- `keccak_gkr/src/power.rs`: `rf_chi_quad`, a `global_asm!` of the new `keccak_gkr/src/chi_quad_x86.s` (the 25 × 64
+  chi quad with an explicit C ABI), compiled only with `avx512f + vpclmulqdq`, i.e. into tier v4; other tiers keep
+  the generic `quad_sums` path through `PowerField::chi_quad`.
+- `keccak_gkr/src/prover.rs`: calls `chi_quad`, and runs the middle scan in reverse order.
+- `keccak_gkr/src/tree.rs`, `keccak_gkr/src/witness.rs`: a direct variable-column `tree_prefix`.
+- `prover/src/prove6.rs`: the NTT twiddle tables are built before `ready`.
+- `prover/src/stream.rs`: `trim_inputs`/`drop_ro_ptes` run on a thread.
+
+Checked:
+- `cargo test -p fs6 --features p17`: 27 pass, 2 ignored, before and after 515e4937's speed-up.
+- `prover kat` gives 11/11 ok (shape B: hotwire 1, `qS` 2,228, nonces 264, CompactB |π| 82,921, fsLenOK), on the dev
+  build and on the static v4p binary.
+- The generated ShortFront table equals `ShortFrontBDef.frontWidths` (417 runs).
+- full6 `node,pureb` seeds 1 and 2 are byte-identical across the default build before and after 515e4937's
+  speed-up, the static binary (tiers v4p and v2) and an explicit `LVM6_B_HOTWIRE=1` build. Seed 1: leaf `4aae2f31…`, leaf2 `3862a51e…`, node `031cd991…`. Seed 2:
+  leaf `3862a51e…`, leaf2 `d9eeb753…`, node `b71dd261…`. `refv-full` accepts them all.
+- `refv kat-full` rejects all 50 tampers, with the same verdicts before and after 515e4937's speed-up.
+- The tiers were rebuilt with the runner's toolchain. `dispatch.s` and `qblob.s` are unchanged, and the link is
+  `c794a472…7e767d9d`. Tier v4, the only one with 515e4937's chi quad, cannot run on this host (`SIGILL`).

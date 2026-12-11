@@ -51,19 +51,25 @@ impl MbWitness {
     /// the stack (`2^25` words); a column elsewhere (R7: `T` or `STREAM` words, the typed witness's) must already
     /// hold its values. Aliased columns must agree.
     pub fn write(&self, stack: &mut [F64]) {
-        assert_eq!(stack.len(), 1 << STACK_LOG);
+        self.write_at(stack, 0);
+    }
+
+    /// Like [`Self::write`], operating on the upper stack slice `stack = &mut full_stack[base..]`.
+    pub fn write_at(&self, stack: &mut [F64], base: usize) {
+        assert!(base + stack.len() <= 1 << STACK_LOG);
         let mut written: HashMap<usize, usize> = HashMap::new();
         for (t, v) in self.tabs.iter().zip(&self.values) {
             for (c, col) in t.cols.iter().zip(v) {
                 if let MbCol::Com { at } = *c {
+                    let s = at - base;
                     if !(at >= MB_LO && at + col.len() <= MB_HI) {
-                        assert_eq!(&stack[at..at + col.len()], col.as_slice(), "a column outside MB_LO..MB_HI is on the stack");
+                        assert_eq!(&stack[s..s + col.len()], col.as_slice(), "a column outside MB_LO..MB_HI is on the stack");
                         continue;
                     }
                     if written.insert(at, col.len()).is_some() {
-                        assert_eq!(&stack[at..at + col.len()], col.as_slice(), "an aliased column agrees");
+                        assert_eq!(&stack[s..s + col.len()], col.as_slice(), "an aliased column agrees");
                     }
-                    stack[at..at + col.len()].copy_from_slice(col);
+                    stack[s..s + col.len()].copy_from_slice(col);
                 }
             }
         }
