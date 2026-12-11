@@ -20,7 +20,7 @@ pub use topology::{num_threads, set_num_threads};
 
 /// Idle spins before a worker parks: long enough to stay hot across back-to-back
 /// dispatches, short enough to yield the core during a sequential stretch.
-const SPIN_LIMIT: u32 = 1 << 12;
+const SPIN_LIMIT: u32 = 1 << 16;
 
 /// How finely guided scheduling divides the remaining work.
 const CLAIM_DIVISOR: usize = 4;
@@ -705,6 +705,34 @@ where
         for i in start..end {
             fold(state, acc, i);
         }
+    });
+    slots
+        .into_iter()
+        .filter_map(|s| s.0)
+        .map(|(_, acc)| acc)
+        .fold(init_acc(), &combine)
+}
+
+/// Like [`map_reduce_with_state`], passing each worker's claimed `[start, end)` range at once so the caller can
+/// amortize per-range setup/teardown (such as one streaming-store `sfence`) across the whole claimed range.
+pub fn map_reduce_chunks_with_state<S, A, IS, IA, F, C>(
+    n_tasks: usize,
+    init_state: IS,
+    init_acc: IA,
+    fold_chunk: F,
+    combine: C,
+) -> A
+where
+    S: Send,
+    A: Send,
+    IS: Fn() -> S + Sync,
+    IA: Fn() -> A + Sync,
+    F: Fn(&mut S, &mut A, usize, usize) + Sync,
+    C: Fn(A, A) -> A,
+{
+    let slots = drain_into_slots(n_tasks, |slot, start, end| {
+        let (state, acc) = slot.get_or_insert_with(|| (init_state(), init_acc()));
+        fold_chunk(state, acc, start, end);
     });
     slots
         .into_iter()
