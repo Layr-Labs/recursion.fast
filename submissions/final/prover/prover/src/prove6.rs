@@ -28,6 +28,22 @@ use fs6::Digest;
 /// STUB tables of the mini-bus (`r3mb::stub`) until CD's exist; `refv-full` rebuilds them from the same seed.
 pub const MB_SEED: u64 = 1;
 
+/// Result of the stream driver's background `prev.bin` load, parse, statement check, and `accOut` extraction.
+pub struct PrevData {
+    pub c_prev: Digest,
+    pub signed: std::sync::Arc<Signed>,
+    pub acc_out: Option<r3typed::Acc>,
+    pub sig_job: Option<std::thread::JoinHandle<()>>,
+}
+
+/// A node-mode child whose `prev.bin` load + `accOut` computation runs concurrently with `Tree::new_fast_outputs`.
+pub struct PendingChild<'a> {
+    pub prev_job: std::thread::JoinHandle<PrevData>,
+    pub sigma_leaf: &'a SigmaLeaf,
+    /// Optional child signature index identifying the final step (used when `!fs6::params::final_is_b()`).
+    pub final_idx: Option<u64>,
+}
+
 /// The previous step, for node mode.
 pub struct Child<'a> {
     /// The child's statement `c'` (`prev.stmt`).
@@ -119,8 +135,14 @@ pub fn trace_stream(tr: &fs6::Trace) -> Vec<u8> {
     b
 }
 
-/// Node mode's `STREAM` words into the stack.
-pub fn write_stream(stack: &mut [F64], child: &Child) {
+/// Node mode's `STREAM` words into the stack; returns the byte length of the padded trace stream.
+pub fn write_stream(stack: &mut [F64], child: &Child) -> usize {
+    write_stream_at(stack, 0, child)
+}
+
+/// Like [`write_stream`], writing into the upper stack slice `stack = &mut full_stack[base..]`.
+fn write_stream_at(stack: &mut [F64], base: usize, child: &Child) -> usize {
+    assert!(base + stack.len() <= 1 << layout::STACK_LOG);
     let words = |b: &[u8]| -> Vec<u64> {
         b.chunks(8)
             .map(|c| {
@@ -130,20 +152,23 @@ pub fn write_stream(stack: &mut [F64], child: &Child) {
             })
             .collect()
     };
-    let ts = words(&trace_stream(&child.signed.tr));
+    let raw = trace_stream(&child.signed.tr);
+    let raw_len = raw.len();
+    let ts = words(&raw);
     assert!(ts.len() <= layout::STREAM_SIG, "the child's trace fits below σ' (CD: traceFits_P18)");
     for (w, &x) in ts.iter().enumerate() {
-        stack[layout::stream_idx(w)] = F64(x);
+        stack[layout::stream_idx(w) - base] = F64(x);
     }
-    for (base, sig) in [(layout::STREAM_SIG, &child.signed.sig), (layout::STREAM_SIG_LEAF, child.sigma_leaf.get())] {
+    for (sig_base, sig) in [(layout::STREAM_SIG, &child.signed.sig), (layout::STREAM_SIG_LEAF, child.sigma_leaf.get())] {
         let mut b = Vec::new();
         put_sig(&mut b, sig);
         let ws = words(&b);
         assert_eq!(ws.len(), 597);
         for (w, &x) in ws.iter().enumerate() {
-            stack[layout::stream_idx(base + w)] = F64(x);
+            stack[layout::stream_idx(sig_base + w) - base] = F64(x);
         }
     }
+    raw_len
 }
 
 /// R8: load the circuit `Q` in use and compute its witness plan (`r3typed::witness::prewarm`), so that a step's
@@ -169,17 +194,159 @@ pub fn preload() {
         *sc = Some(open6::zeroed_f64_par(1 << layout::STACK_LOG));
     }
     drop(sc);
-    // `zeroed-z`: the typed witness's word table, zeroed here (untimed) instead of at the solve's start
+    // `zeroed-z` / `zeroed-k`: typed witness `z` (16 MiB) and relayout `k` (4 MiB), zeroed here (untimed)
     r3typed::witness::give_zeroed_z(r3typed::witness::zeroed_z());
+    r3typed::prove::give_zeroed_k(r3typed::prove::zeroed_k());
     // `warm-ntt`: every pool thread's NTT scratch at its largest size (`2^19` words: the deep pass's task at P17S
     // and in shape B), grown and zeroed here (before `ready`, untimed) instead of in the step's first encode
     parallel::on_every_thread(|| pcs::ntt::warm_scratch(1 << 19));
     eprintln!("preload: Q {} entries in {tl:.3} s, witness plan {tp:.3} s, Φ_Q by y {ty:.3} s", c.ents.len());
 }
 
+enum ChildInput<'a, 'b> {
+    Leaf,
+    Ready(&'b Child<'a>),
+    Pending(PendingChild<'a>),
+}
+
+enum MainChildMeta {
+    Leaf,
+    Ready { c_prev: Digest, acc_in: r3typed::Acc },
+    Pending { final_idx: Option<u64> },
+}
+
+/// Ensures the background `tree-fill` worker always finishes before `stack` or `witness` can be dropped.
+struct FillGuard(Option<std::thread::JoinHandle<()>>);
+
+impl FillGuard {
+    fn join(mut self) {
+        if let Some(h) = self.0.take() {
+            h.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+        }
+    }
+}
+
+impl Drop for FillGuard {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+fn spawn_tree_fill(tree_fill: &std::sync::Arc<keccak_gkr::witness::TreeFill>) -> FillGuard {
+    let handle = (!tree_fill.is_done()).then(|| {
+        let bg = std::sync::Arc::clone(tree_fill);
+        std::thread::Builder::new()
+            .name("tree-fill".into())
+            .stack_size(2 << 20)
+            .spawn(move || bg.run_until_done())
+            .expect("tree-fill thread starts")
+    });
+    FillGuard(handle)
+}
+
+fn build_tree(xs: &[u8]) -> (Tree, Digest) {
+    let n_blocks = xs.len() / 32;
+    let mut blocks: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(n_blocks) };
+    #[cfg(target_endian = "little")]
+    // SAFETY: `[u64; 4]` is 32 little-endian bytes with no invalid bit patterns; lengths match.
+    unsafe {
+        std::ptr::copy_nonoverlapping(xs.as_ptr(), blocks.as_mut_ptr().cast::<u8>(), xs.len());
+    }
+    #[cfg(not(target_endian = "little"))]
+    for (dst, b) in blocks.iter_mut().zip(xs.chunks_exact(32)) {
+        *dst = std::array::from_fn(|m| u64::from_le_bytes(b[8 * m..8 * m + 8].try_into().unwrap()));
+    }
+    let tr = Tree::new_fast_outputs(blocks);
+    let h = tr.root();
+    debug_assert_eq!(h, data_root(xs), "D(1) is the contract's dataRoot");
+    (tr, h)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_hdr(
+    sh: fs6::params::Shape,
+    n: u64,
+    h: &Digest,
+    vk: &Digest,
+    is_node: bool,
+    c_prev: Digest,
+    acc_in: &r3typed::Acc,
+    fin: Option<fs6::params::Shape>,
+    opts: &Opts,
+) -> (fs6::params::Shape, Vec<u8>, Digest) {
+    let acc_hdr = opts.typed.then(|| acc_in.to_hdr());
+    let b = u64::from(is_node);
+    // P17F: the final step's header carries `MAGIC_F` (the seed's domain separation); `Q` reads the header with
+    // version 1's magic (`hdr_q`), as `V` does (`hdrBytes` of the parsed view).
+    let (wsh, magic) = match fin {
+        Some(f) => {
+            assert!(is_node, "P17F is the final step's shape: node mode only");
+            (f, fs6::schedule::MAGIC_F)
+        }
+        None => (sh, fs6::schedule::MAGIC),
+    };
+    let hdr = fs6::schedule::header_magic(&magic, &sh, b, n, h, &c_prev, vk, acc_hdr.as_deref());
+    let leaf = leaf_stmt(h, n);
+    let c = if is_node { node_stmt(&c_prev, &leaf) } else { leaf };
+    (wsh, hdr, c)
+}
+
+fn run_upper<'c>(
+    stack: &mut [F64],
+    base: usize,
+    child_in: ChildInput<'_, '_>,
+    circ: &'c r3typed::circuit::Circuit,
+    hdr_rx: std::sync::mpsc::Receiver<Vec<u8>>,
+    prev_tx: std::sync::mpsc::Sender<(Digest, r3typed::Acc, u64)>,
+    opts: &Opts,
+) -> Upper<'c> {
+    match child_in {
+        ChildInput::Leaf => {
+            drop(prev_tx);
+            witness_upper_at(stack, base, None, circ, hdr_rx, opts)
+        }
+        ChildInput::Ready(ch) => {
+            drop(prev_tx);
+            witness_upper_at(stack, base, Some(ch), circ, hdr_rx, opts)
+        }
+        ChildInput::Pending(pending) => {
+            let prev = pending.prev_job.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+            let acc_out = prev.acc_out.clone().unwrap_or_else(|| child_acc_out(&prev.signed));
+            let sig_idx = prev.signed.sig.idx;
+            let _ = prev_tx.send((prev.c_prev, acc_out.clone(), sig_idx));
+            drop(prev_tx);
+            let ch = Child {
+                c_prev: prev.c_prev,
+                signed: &prev.signed,
+                sigma_leaf: pending.sigma_leaf,
+                acc_out,
+            };
+            let mut u = witness_upper_at(stack, base, Some(&ch), circ, hdr_rx, opts);
+            u.prev = Some(prev);
+            u
+        }
+    }
+}
+
 /// One step's proof: `xs` the `n·32` data bytes (`n = 2^log_blocks`: `2^18` at `P18`, `2^17` at `P17`), `vk` the
 /// stream's key, `child` in node mode.
 pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts) -> Proved {
+    let input = match child {
+        Some(ch) => ChildInput::Ready(ch),
+        None => ChildInput::Leaf,
+    };
+    prove6_core(n, xs, vk, input, opts).0
+}
+
+/// Stream node-mode entry point overlapping `prev.bin` load + `child_acc_out` with `Tree::new_fast_outputs`.
+pub fn prove6_pending(n: u64, xs: &[u8], vk: &Digest, pending: PendingChild<'_>, opts: &Opts) -> (Proved, PrevData) {
+    let (pr, prev) = prove6_core(n, xs, vk, ChildInput::Pending(pending), opts);
+    (pr, prev.expect("PendingChild returns PrevData"))
+}
+
+fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opts: &Opts) -> (Proved, Option<PrevData>) {
     let sh = fs6::params::SHAPE;
     assert_eq!(n, 1 << sh.log_blocks, "the SNARK branch has one leaf size (BLUEPRINT §2.1)");
     assert_eq!(xs.len() as u64, 32 * n);
@@ -187,64 +354,143 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
     let o = crate::oracle::get();
     let mut times: Vec<(&'static str, f64)> = Vec::new();
 
-    // `overlap`: every other block before the commitment and before §6.2 (STREAM, the sponge rows, T, the mini-bus
-    // columns; slots `UPPER`) is written on a second thread into a zeroed scratch stack while this one builds the tree
-    // and its witness (slots 0–32; it leaves every slot from 33 on zero). That work reads and writes only slots
-    // `UPPER` of its stack, so swapping those slots into the tree's stack afterwards gives the stack the sequential
-    // order gave, word for word, and leaves the scratch zero for the next step. The typed witness waits for `HDR`
-    // (it needs the data root).
+    // `overlap`: non-tree witness blocks (STREAM, sponge Y, typed T/X, mini-bus; slots >= 33) run on a background
+    // thread while the main thread builds the data tree (`Tree::new_fast_outputs`) and slots 0..32 (`witness_deferred`).
+    // In single-step stream mode (`ONE_STEP && !opts.check`), one pre-zeroed 128 MiB stack is split disjointly at slot
+    // 33 (`split_at_mut`), avoiding the second 128 MiB allocation and 26 MiB copy. `TreeFill` (rounds 13..=24) spawns
+    // immediately after rounds 1..=12 finish, and parallel `SpongeChain::finish_into` runs on the main thread right
+    // after `up.join()` with zero pool contention.
     let t = Instant::now();
     let circ = r3typed::circuit();
-    let mut scratch = take_scratch();
-    let (hdr_tx, hdr_rx) = std::sync::mpsc::channel::<Vec<u8>>();
-    let (tr, h, hdr, c, acc_in, wsh, wt, upper) = std::thread::scope(|sc| {
-        // owned here: if this thread panics before sending, the witness thread's `recv` fails instead of waiting
-        let hdr_tx = hdr_tx;
-        let scr = &mut scratch;
-        let up = sc.spawn(move || witness_upper(scr, child, circ, hdr_rx, opts));
-        // The tree (slots 0–32 of the stack).
-        let n_blocks = xs.len() / 32;
-        let mut blocks: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(n_blocks) };
-        #[cfg(target_endian = "little")]
-        // SAFETY: `[u64; 4]` is 32 little-endian bytes with no invalid bit patterns; lengths match.
-        unsafe {
-            std::ptr::copy_nonoverlapping(xs.as_ptr(), blocks.as_mut_ptr().cast::<u8>(), xs.len());
-        }
-        #[cfg(not(target_endian = "little"))]
-        for (dst, b) in blocks.iter_mut().zip(xs.chunks_exact(32)) {
-            *dst = std::array::from_fn(|m| u64::from_le_bytes(b[8 * m..8 * m + 8].try_into().unwrap()));
-        }
-        let tr = Tree::new(blocks);
-        let h = tr.root();
-        debug_assert_eq!(h, data_root(xs), "D(1) is the contract's dataRoot");
+    let one_step = ONE_STEP.load(std::sync::atomic::Ordering::Relaxed);
+    let dev_diag = std::env::var_os("LVM6_TY_TIE_PROBE").is_some()
+        || std::env::var_os("LVM6_TY_DIAG").is_some()
+        || std::env::var_os("LVM6_X_CHECK").is_some();
+    let use_single = one_step
+        && !opts.check
+        && !dev_diag
+        && std::env::var_os("LVM6_SINGLE_STACK").is_none_or(|v| v != "0");
 
-        // HDR and the statement: b = 0: c' = 0, accIn = (0^v, Φ_Q(0^v)); b = 1: c', accIn = the child's accOut.
-        let acc_in = child.map_or_else(|| r3typed::Acc::leaf(circ), |ch| ch.acc_out.clone());
-        let acc_hdr = opts.typed.then(|| acc_in.to_hdr());
-        let (b, c_prev) = child.map_or((0, [0u8; 32]), |ch| (1, ch.c_prev));
-        // P17F: the final step's header carries `MAGIC_F` (the seed's domain separation); `Q` reads the header with
-        // version 1's magic (`hdr_q`), as `V` does (`hdrBytes` of the parsed view).
-        let (wsh, magic) = match opts.fin {
-            Some(f) => {
-                assert!(child.is_some(), "P17F is the final step's shape: node mode only");
-                (f, fs6::schedule::MAGIC_F)
-            }
-            None => (sh, fs6::schedule::MAGIC),
+    let main_meta = match &child_in {
+        ChildInput::Leaf => MainChildMeta::Leaf,
+        ChildInput::Ready(ch) => MainChildMeta::Ready { c_prev: ch.c_prev, acc_in: ch.acc_out.clone() },
+        ChildInput::Pending(p) => MainChildMeta::Pending { final_idx: p.final_idx },
+    };
+
+    let mut buf = take_scratch();
+    let (hdr_tx, hdr_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (prev_tx, prev_rx) = std::sync::mpsc::channel::<(Digest, r3typed::Acc, u64)>();
+
+    let (tr, h, hdr, c, acc_in, wsh, witness, stack, tree_fill, fill_guard, sp_w, ty_w, mb_w, prev_data) = if use_single {
+        let (tr, h, hdr, c, acc_in, wsh, witness, tree_fill, fill_guard, sp_w, ty_w, mb_w, prev_data) = {
+            let (stack_lo, stack_hi) = buf.split_at_mut(UPPER_BASE);
+            let (tr, h, hdr, c, acc_in, wsh, witness, tree_fill, fill_guard, upper, stack_hi) = std::thread::scope(|sc| {
+                // owned here: if this thread panics before sending, the witness thread's `recv` fails instead of waiting
+                let hdr_tx = hdr_tx;
+                let up = sc.spawn(move || {
+                    let u = run_upper(stack_hi, UPPER_BASE, child_in, circ, hdr_rx, prev_tx, opts);
+                    (u, stack_hi)
+                });
+                let (tr, h) = build_tree(xs);
+                let (is_node, c_prev, acc_in, fin) = match main_meta {
+                    MainChildMeta::Leaf => (false, [0u8; 32], r3typed::Acc::leaf(circ), opts.fin),
+                    MainChildMeta::Ready { c_prev, acc_in } => (true, c_prev, acc_in, opts.fin),
+                    MainChildMeta::Pending { final_idx } => match prev_rx.recv() {
+                        Ok((c_prev, acc_in, sig_idx)) => {
+                            let fin = opts.fin.or_else(|| {
+                                final_idx
+                                    .is_some_and(|idx| sig_idx == idx)
+                                    .then(fs6::params::final_shape)
+                                    .flatten()
+                            });
+                            (true, c_prev, acc_in, fin)
+                        }
+                        Err(_) => {
+                            let _ = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                            unreachable!("prev_tx dropped without panic");
+                        }
+                    },
+                };
+                let (wsh, hdr, c) = build_hdr(sh, n, &h, vk, is_node, c_prev, &acc_in, fin, opts);
+                hdr_tx.send(fs6::schedule::hdr_pub(&hdr)).expect("the witness thread waits for HDR");
+                drop(hdr_tx);
+                // SAFETY: `buf` stays pinned on the heap until `open6::open`; `fill_guard` joins `tree-fill` before
+                // `buf` or `witness` can drop or `prove_tree_live` runs; `stack_lo` (slots `0..33`) is disjoint from
+                // `stack_hi` (slots `33..64`) and is not mutated again.
+                let (witness, tree_fill) = unsafe { tr.witness_deferred_into(stack_lo) };
+                let tree_fill = std::sync::Arc::new(tree_fill);
+                let fill_guard = spawn_tree_fill(&tree_fill);
+                let (upper, stack_hi) = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                (tr, h, hdr, c, acc_in, wsh, witness, tree_fill, fill_guard, upper, stack_hi)
+            });
+            let Upper { sp_c, ty_w, mb_w, prev } = upper;
+            let sp_w = sp_c.map(|c| {
+                let r = c.sp_range();
+                c.finish_into(&mut stack_hi[r.start - UPPER_BASE..r.end - UPPER_BASE])
+            });
+            (tr, h, hdr, c, acc_in, wsh, witness, tree_fill, fill_guard, sp_w, ty_w, mb_w, prev)
         };
-        let hdr = fs6::schedule::header_magic(&magic, &sh, b, n, &h, &c_prev, vk, acc_hdr.as_deref());
-        hdr_tx.send(fs6::schedule::hdr_pub(&hdr)).expect("the witness thread waits for HDR");
-        drop(hdr_tx);
-        let leaf = leaf_stmt(&h, n);
-        let c = child.map_or(leaf, |ch| node_stmt(&ch.c_prev, &leaf));
-        let wt = tr.witness();
-        let upper = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
-        (tr, h, hdr, c, acc_in, wsh, wt, upper)
-    });
-    let (witness, mut stack) = wt;
+        (tr, h, hdr, c, acc_in, wsh, witness, buf, tree_fill, fill_guard, sp_w, ty_w, mb_w, prev_data)
+    } else {
+        let mut scratch = buf;
+        std::thread::scope(|sc| {
+            let hdr_tx = hdr_tx;
+            let up = sc.spawn(move || {
+                let u = run_upper(&mut scratch, 0, child_in, circ, hdr_rx, prev_tx, opts);
+                (u, scratch)
+            });
+            let (tr, h) = build_tree(xs);
+            let (is_node, c_prev, acc_in, fin) = match main_meta {
+                MainChildMeta::Leaf => (false, [0u8; 32], r3typed::Acc::leaf(circ), opts.fin),
+                MainChildMeta::Ready { c_prev, acc_in } => (true, c_prev, acc_in, opts.fin),
+                MainChildMeta::Pending { final_idx } => match prev_rx.recv() {
+                    Ok((c_prev, acc_in, sig_idx)) => {
+                        let fin = opts.fin.or_else(|| {
+                            final_idx
+                                .is_some_and(|idx| sig_idx == idx)
+                                .then(fs6::params::final_shape)
+                                .flatten()
+                        });
+                        (true, c_prev, acc_in, fin)
+                    }
+                    Err(_) => {
+                        let _ = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                        unreachable!("prev_tx dropped without panic");
+                    }
+                },
+            };
+            let (wsh, hdr, c) = build_hdr(sh, n, &h, vk, is_node, c_prev, &acc_in, fin, opts);
+            hdr_tx.send(fs6::schedule::hdr_pub(&hdr)).expect("the witness thread waits for HDR");
+            drop(hdr_tx);
+            let zero_end = if opts.check { 64 } else if one_step { 33 } else { wsh.lanes };
+            let (witness, mut stack, tree_fill) = tr.witness_deferred(zero_end);
+            let tree_fill = std::sync::Arc::new(tree_fill);
+            let (fill_guard, sp_w, ty_w, mb_w, prev_data) = {
+                let (_, stack_hi) = stack.split_at_mut(UPPER_BASE);
+                let fill_guard = spawn_tree_fill(&tree_fill);
+                let (upper, mut scratch) = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                if one_step && !opts.check {
+                    let len = (wsh.lanes - UPPER.start) << layout::ROW_LOG;
+                    const CH: usize = 1 << 15;
+                    parallel::chunks_mut(&mut stack_hi[..len], CH, |i, dst| {
+                        dst.copy_from_slice(&scratch[UPPER_BASE + i * CH..][..dst.len()]);
+                    });
+                    primitives::release::give(scratch);
+                } else {
+                    swap_upper_hi(stack_hi, &mut scratch);
+                    put_scratch(scratch);
+                }
+                let Upper { sp_c, ty_w, mb_w, prev } = upper;
+                let sp_w = sp_c.map(|c| {
+                    let r = c.sp_range();
+                    c.finish_into(&mut stack_hi[r.start - UPPER_BASE..r.end - UPPER_BASE])
+                });
+                (fill_guard, sp_w, ty_w, mb_w, prev)
+            };
+            (tr, h, hdr, c, acc_in, wsh, witness, stack, tree_fill, fill_guard, sp_w, ty_w, mb_w, prev_data)
+        })
+    };
     assert_eq!(stack.len(), 1 << layout::STACK_LOG);
-    swap_upper(&mut stack, &mut scratch);
-    put_scratch(scratch);
-    let Upper { sp_w, ty_w, mb_w } = upper;
     times.push(("witness", t.elapsed().as_secs_f64()));
     stop_after("witness");
 
@@ -258,7 +504,11 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
 
     // §6.2.
     let t = Instant::now();
-    let op = tree::prove_tree(&mut ps, &tr, &witness, &stack);
+    tree_fill.claim_all();
+    fill_guard.join();
+    // P17 uses slots 0..43 (slots 43..64 are always zero); P18 uses slots 0..46.
+    let live_slots = if layout::ROW_LOG == 18 { 43 } else { layout::LANES };
+    let op = tree::prove_tree_live(&mut ps, &tr, &witness, &stack, live_slots);
     drop(witness);
     // `early-release`: `Tree`'s 117 MiB buffers (`inputs`, `outputs`, `digests`, `blocks`) are dead from here on
     primitives::release::give(tr.inputs);
@@ -324,7 +574,7 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
 
     let (body, trace) = ps.into_v6();
     let pi = [hdr, body].concat();
-    Proved { pi, trace, c, h, acc_out, claims: n_claims, times }
+    (Proved { pi, trace, c, h, acc_out, claims: n_claims, times }, prev_data)
 }
 
 /// The child's `accOut` (this step's `accIn`), from its signed proof alone (the stream driver reads only `prev.bin`):
@@ -401,14 +651,16 @@ fn x_check(stack: &[F64], ch: &Child) {
 }
 
 /// `overlap`: the stack slots the non-tree witness blocks occupy (`STREAM` 33, `SP`, `T`, `Y`, `X`, the mini-bus
-/// columns: 33–42 at `P17`).
-const UPPER: std::ops::Range<usize> = 33..43;
+/// columns: 33–42 at `P17`, 33–45 at `P18`).
+const UPPER: std::ops::Range<usize> = 33..if layout::ROW_LOG == 18 { 43 } else { layout::LANES };
+const UPPER_BASE: usize = UPPER.start << layout::ROW_LOG;
 
-/// `overlap`: the non-tree blocks' witnesses.
+/// `overlap`: the non-tree blocks' witnesses (`sp_c` is finished on the main thread after `up.join()`).
 struct Upper<'c> {
-    sp_w: Option<r3sponge::SpongeWitness>,
+    sp_c: Option<r3sponge::SpongeChain>,
     ty_w: Option<r3typed::witness::TypedWitness<'c>>,
     mb_w: Option<r3mb::MbWitness>,
+    prev: Option<PrevData>,
 }
 
 static SCRATCH: std::sync::Mutex<Option<Vec<F64>>> = std::sync::Mutex::new(None);
@@ -442,52 +694,57 @@ struct SyncPtr(*mut F64);
 unsafe impl Sync for SyncPtr {}
 unsafe impl Send for SyncPtr {}
 
-/// Swap slots [`UPPER`] of the two stacks, on the pool.
-fn swap_upper(stack: &mut [F64], scratch: &mut [F64]) {
-    assert_eq!(stack.len(), scratch.len());
-    let (lo, hi) = (UPPER.start << layout::ROW_LOG, UPPER.end << layout::ROW_LOG);
+/// Swap slots [`UPPER`] of `stack_hi` (starting at `UPPER_BASE`) with `scratch` (full stack), on the pool.
+fn swap_upper_hi(stack_hi: &mut [F64], scratch: &mut [F64]) {
+    let len = (UPPER.end - UPPER.start) << layout::ROW_LOG;
+    assert!(stack_hi.len() >= len && scratch.len() >= UPPER_BASE + len);
     const CH: usize = 1 << 14;
-    let sp = SyncPtr(scratch[lo..hi].as_mut_ptr());
-    parallel::chunks_mut(&mut stack[lo..hi], CH, |i, c| {
+    let sp = SyncPtr(scratch[UPPER_BASE..UPPER_BASE + len].as_mut_ptr());
+    parallel::chunks_mut(&mut stack_hi[..len], CH, |i, c| {
         let sp = &sp;
-        // SAFETY: chunk `i` of `scratch[lo..hi]` is touched by task `i` only, and lies inside the slice.
+        // SAFETY: chunk `i` of `scratch[UPPER_BASE..UPPER_BASE + len]` is touched by task `i` only, and lies inside the slice.
         let o = unsafe { std::slice::from_raw_parts_mut(sp.0.add(i * CH), c.len()) };
         c.swap_with_slice(o);
     });
 }
 
-/// `overlap`: `STREAM`, the sponge rows, the typed witness and the mini-bus columns on `stack` (zero on entry), in
-/// the sequential order.
-fn witness_upper<'c>(stack: &mut [F64], child: Option<&Child>, circ: &'c r3typed::circuit::Circuit, hdr_rx: std::sync::mpsc::Receiver<Vec<u8>>, opts: &Opts) -> Upper<'c> {
+/// `overlap`: `STREAM`, the sponge rows (`Y` only — `SP` is finished on the main thread after `up.join()`), the typed
+/// witness and the mini-bus columns on the upper stack slice `stack = &mut full_stack[base..]` (zero on entry).
+fn witness_upper_at<'c>(
+    stack: &mut [F64],
+    base: usize,
+    child: Option<&Child>,
+    circ: &'c r3typed::circuit::Circuit,
+    hdr_rx: std::sync::mpsc::Receiver<Vec<u8>>,
+    opts: &Opts,
+) -> Upper<'c> {
     // Every other block before the commitment and before §6.2 (which reads all 64 slots): STREAM, then the sponge
     // rows (they absorb STREAM and X), then T (its `KS` region reads Y), then the mini-bus columns.
     if let Some(ch) = child {
-        // R9: the sponge's `contRows` take the trace digest's rows `[1, B)` with the shape's `B` (FORMAT6 §6.3): a
-        // child whose stream has another block count would make a proof `V` rejects (dev proofs without the sponge
-        // part, or of a partial child, skip the check)
+        let raw_len = write_stream_at(stack, base, ch);
         if opts.sponge {
-            let blocks = trace_stream(&ch.signed.tr).len() / 136;
-            assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
+            assert_eq!(raw_len / 136, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
         }
-        write_stream(stack, ch);
     }
-    let mut sp_c = opts.sponge.then(|| r3sponge::SpongeChain::run(&r3core::layout::SP17, stack, &r3sponge::cont_rows()));
+    let mut sp_c = opts.sponge.then(|| r3sponge::SpongeChain::run_at(&r3core::layout::SP17, stack, base, &r3sponge::cont_rows()));
     let hdr_q = hdr_rx.recv().expect("HDR from the tree thread");
     // Dev (`LVM6_TY_TIE_PROBE`, node mode): the accumulator tie rows of `Q`, the witness on this header and on two
     // headers with `accIn` altered (on copies of the stack).
-    if opts.typed && child.is_some() && std::env::var_os("LVM6_TY_TIE_PROBE").is_some() {
+    if base == 0 && opts.typed && child.is_some() && std::env::var_os("LVM6_TY_TIE_PROBE").is_some() {
         eprintln!("typed tie probe: {:?}", r3typed::witness::acc_tie_probe(circ, stack, &hdr_q));
     }
     // R7: if `Q` reads the sponge message cells `X` through `ks` (KSA), the typed witness runs the rows from `split`
     // itself (`X` from their copy rows), then `X` is written and the sponge rows are generated again.
     let link = opts.typed.then(|| r3typed::witness::sponge_link_kept(circ, &r3sponge::cont_rows())).flatten();
     let ty_w = opts.typed.then(|| {
-        r3typed::witness::witness_linked(circ, stack, &r3typed::pub_lanes(&hdr_q), link.as_deref()).unwrap_or_else(|e| {
+        r3typed::witness::witness_linked_at(circ, stack, base, &r3typed::pub_lanes(&hdr_q), link.as_deref()).unwrap_or_else(|e| {
             // dev (R7): every violated row with its words, sources and values
-            if std::env::var_os("LVM6_TY_DIAG").is_some() {
+            if base == 0 && std::env::var_os("LVM6_TY_DIAG").is_some() {
                 eprintln!("{}", r3typed::witness::diagnose(circ, stack, &r3typed::pub_lanes(&hdr_q), link.as_deref().cloned()));
             }
-            if let (Some(ch), Some(l)) = (child.filter(|_| std::env::var_os("LVM6_X_CHECK").is_some()), link.as_deref()) {
+            if base == 0
+                && let (Some(ch), Some(l)) = (child.filter(|_| std::env::var_os("LVM6_X_CHECK").is_some()), link.as_deref())
+            {
                 let mut st = stack.to_vec();
                 r3typed::witness::x_writes_dev(circ, stack, &r3typed::pub_lanes(&hdr_q), l).iter().for_each(|&(i, v)| st[i] = v);
                 x_check(&st, ch);
@@ -496,26 +753,25 @@ fn witness_upper<'c>(stack: &mut [F64], child: Option<&Child>, circ: &'c r3typed
         })
     });
     if let Some(w) = ty_w.as_ref().filter(|w| !w.x_writes.is_empty()) {
-        w.x_writes.iter().for_each(|&(i, v)| stack[i] = v);
+        w.x_writes.iter().for_each(|&(i, v)| stack[i - base] = v);
         if opts.sponge {
-            sp_c.as_mut().unwrap().rerun(stack);
+            sp_c.as_mut().unwrap().rerun_at(stack, base);
         }
-        if let Some(ch) = child.filter(|_| std::env::var_os("LVM6_X_CHECK").is_some()) {
+        if base == 0 && let Some(ch) = child.filter(|_| std::env::var_os("LVM6_X_CHECK").is_some()) {
             x_check(stack, ch);
         }
         // the `ks` words the typed witness used are the stack's now (dev runs without the sponge part skip it)
         for r in circ.regs_of(r3typed::circuit::Src::Ks).filter(|_| opts.sponge) {
             for k in 0..r.len() {
-                assert_eq!(stack[r.stack_idx(k)], w.z[r.base + k], "ks word {} after the sponge rows", r.base + k);
+                assert_eq!(stack[r.stack_idx(k) - base], w.z[r.base + k], "ks word {} after the sponge rows", r.base + k);
             }
         }
     }
-    let sp_w = sp_c.map(|c| c.finish(stack));
     let mb_w = opts.mb.then(|| {
         // R7: the blob's MINIBUS tables (their value columns are `T`/`STREAM` words already written), else the stub
-        let w = r3mb::export::witness_in_use(MB_SEED, stack);
-        w.write(stack);
+        let w = r3mb::export::witness_in_use_at(MB_SEED, stack, base);
+        w.write_at(stack, base);
         w
     });
-    Upper { sp_w, ty_w, mb_w }
+    Upper { sp_c, ty_w, mb_w, prev: None }
 }
