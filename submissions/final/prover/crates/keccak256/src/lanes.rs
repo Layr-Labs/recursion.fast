@@ -30,6 +30,16 @@ pub(crate) trait Lane: Copy {
     fn theta_d(c_prev: Self, c_next: Self) -> Self {
         c_prev.xor(c_next.rotl::<1>())
     }
+
+    #[inline(always)]
+    fn permute_state(a: &mut [Self; STATE_LANES]) {
+        permute(a);
+    }
+
+    #[inline(always)]
+    fn permute_state_first_row(a: &mut [Self; STATE_LANES]) {
+        permute_first_row(a);
+    }
 }
 
 /// The 24 rounds of θ, ρ, π, χ and ι, on x86. Straight-line, so every rotation is an immediate and every lane a
@@ -67,6 +77,26 @@ pub(crate) fn permute_first_row<S: Lane>(a: &mut [S; STATE_LANES]) {
     }
     round::<S, 5>(a, &mut e, &mut c, RC[RC.len() - 2]);
     round::<S, 1>(&e, a, &mut c, RC[RC.len() - 1]);
+}
+
+/// [`permute`] where only output lane 2 is read (PoW check): the last round computes lane 2 alone.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "avx512f")))]
+#[inline(always)]
+pub(crate) fn permute_lane2<S: Lane>(a: &mut [S; STATE_LANES]) -> S {
+    let mut c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
+    let mut e = *a;
+    for &[rc0, rc1] in RC[..RC.len() - 2].as_chunks::<2>().0 {
+        round::<S, 5>(a, &mut e, &mut c, rc0);
+        round::<S, 5>(&e, a, &mut c, rc1);
+    }
+    round::<S, 5>(a, &mut e, &mut c, RC[RC.len() - 2]);
+    let d2 = S::theta_d(c[1], c[3]);
+    let d3 = S::theta_d(c[2], c[4]);
+    let d4 = S::theta_d(c[3], c[0]);
+    let b2 = e[12].xor(d2).rotl::<43>();
+    let b3 = e[18].xor(d3).rotl::<21>();
+    let b4 = e[24].xor(d4).rotl::<14>();
+    S::chi(b2, b3, b4)
 }
 
 /// One round from `a` into the first `ROWS` rows of `out`, `c` holding the column parities of `a` on entry and, for a
@@ -201,6 +231,48 @@ pub(crate) fn permute_first_row<S: Lane>(a: &mut [S; STATE_LANES]) {
     permute(a);
 }
 
+/// [`permute`] where only output lane 2 is read (PoW check): the last round computes lane 2 alone.
+#[cfg(not(target_arch = "x86_64"))]
+#[inline(always)]
+pub(crate) fn permute_lane2<S: Lane>(a: &mut [S; STATE_LANES]) -> S {
+    let mut c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
+    for &rc in &RC[..RC.len() - 1] {
+        let d: [S; 5] = core::array::from_fn(|x| S::theta_d(c[(x + 4) % 5], c[(x + 1) % 5]));
+        let t = |i: usize| a[i].xor(d[i % 5]);
+        #[rustfmt::skip]
+        let rows: [[S; 5]; 5] = [
+            [t(0), t(6).rotl::<44>(), t(12).rotl::<43>(), t(18).rotl::<21>(), t(24).rotl::<14>()],
+            [t(3).rotl::<28>(), t(9).rotl::<20>(), t(10).rotl::<3>(), t(16).rotl::<45>(), t(22).rotl::<61>()],
+            [t(1).rotl::<1>(), t(7).rotl::<6>(), t(13).rotl::<25>(), t(19).rotl::<8>(), t(20).rotl::<18>()],
+            [t(4).rotl::<27>(), t(5).rotl::<36>(), t(11).rotl::<10>(), t(17).rotl::<15>(), t(23).rotl::<56>()],
+            [t(2).rotl::<62>(), t(8).rotl::<55>(), t(14).rotl::<39>(), t(15).rotl::<41>(), t(21).rotl::<2>()],
+        ];
+        for (y, &[b0, b1, b2, b3, b4]) in rows.iter().enumerate() {
+            let mut row = [
+                S::chi(b0, b1, b2),
+                S::chi(b1, b2, b3),
+                S::chi(b2, b3, b4),
+                S::chi(b3, b4, b0),
+                S::chi(b4, b0, b1),
+            ];
+            if y == 0 {
+                row[0] = row[0].xor(S::splat(rc));
+            }
+            for x in 0..5 {
+                a[5 * y + x] = row[x];
+                c[x] = if y == 0 { row[x] } else { c[x].xor(row[x]) };
+            }
+        }
+    }
+    let d2 = S::theta_d(c[1], c[3]);
+    let d3 = S::theta_d(c[2], c[4]);
+    let d4 = S::theta_d(c[3], c[0]);
+    let b2 = a[12].xor(d2).rotl::<43>();
+    let b3 = a[18].xor(d3).rotl::<21>();
+    let b4 = a[24].xor(d4).rotl::<14>();
+    S::chi(b2, b3, b4)
+}
+
 /// One state: the scalar permutation, and the batched one where no vector backend applies.
 impl Lane for u64 {
     const WIDTH: usize = 1;
@@ -256,7 +328,7 @@ pub fn keccak_f_many(states: &mut [[u64; STATE_LANES]]) {
         // Register `i` holds lane `i` of every state.
         let mut st: [Backend; STATE_LANES] =
             core::array::from_fn(|i| Backend::load(&core::array::from_fn::<u64, LANES, _>(|l| group[l][i])));
-        permute(&mut st);
+        Backend::permute_state(&mut st);
         for (i, lane) in st.iter().enumerate() {
             let mut words = [0; LANES];
             lane.store(&mut words);
@@ -275,14 +347,40 @@ pub fn first_nonce(template: &[u64; STATE_LANES], at: usize, nonces: Range<u64>,
         out < 5,
         "the tested lane is in the first row, all the permutation computes in full"
     );
-    let template: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    if out == 2 && at < 16 {
+        let pre = x86::pow_pretransform(template);
+        let mut first = nonces.start;
+        while first < nonces.end {
+            let hit = unsafe { x86::rf_keccak_aligned_pow8(pre.as_ptr(), at, first, mask) };
+            if hit != 0 {
+                let l = hit.trailing_zeros() as usize;
+                let n = (nonces.end - first).min(8) as usize;
+                if l < n {
+                    return Some(first + l as u64);
+                }
+            }
+            first = first.saturating_add(8);
+        }
+        return None;
+    }
     let mut first = nonces.start;
     while first < nonces.end {
-        let mut st = template;
+        let mut st: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
         st[at] = Backend::load(&core::array::from_fn::<u64, LANES, _>(|l| first.wrapping_add(l as u64)));
-        permute_first_row(&mut st);
         let mut words = [0; LANES];
-        st[out].store(&mut words);
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        if out == 2 {
+            permute_lane2(&mut st).store(&mut words);
+        } else {
+            Backend::permute_state_first_row(&mut st);
+            st[out].store(&mut words);
+        }
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        {
+            Backend::permute_state_first_row(&mut st);
+            st[out].store(&mut words);
+        }
         let n = (nonces.end - first).min(LANES as u64) as usize;
         if let Some(l) = words[..n].iter().position(|w| w & mask == 0) {
             return Some(first + l as u64);
@@ -339,7 +437,7 @@ pub fn hash_nonces_from_state(state: &[u64; STATE_LANES], rest: &[u8], first: u6
         if sh > 0 {
             st[at + 1] = st[at + 1].xor(Backend::load(&nonces.map(|v| v >> (64 - sh))));
         }
-        permute_first_row(&mut st);
+        Backend::permute_state_first_row(&mut st);
         digests(&st, digest_out);
     }
     for (i, d) in tail.iter_mut().enumerate() {
@@ -354,59 +452,238 @@ pub fn hash_nonces_from_state(state: &[u64; STATE_LANES], rest: &[u8], first: u6
     }
 }
 
+/// Precomputed final-block template for repeated PoW nonce searches (`rest ‖ LE64(v)`).
+/// Computes the padded `template` (and AVX-512F `pow_pretransform`) once before parallel dispatch.
+#[derive(Clone, Copy)]
+pub struct PowTemplate {
+    template: [u64; STATE_LANES],
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    pre: [u64; STATE_LANES],
+    at: usize,
+    sh: u32,
+}
+
+impl PowTemplate {
+    pub fn new(state: &[u64; STATE_LANES], rest: &[u8]) -> Self {
+        let len = rest.len() + 8;
+        assert!(len < RATE, "one final block");
+        let mut block = [0u8; RATE];
+        block[..rest.len()].copy_from_slice(rest);
+        block[len] ^= crate::PAD_FIRST;
+        block[RATE - 1] ^= crate::PAD_LAST;
+        let mut template = *state;
+        for (t, w) in template.iter_mut().zip(block.as_chunks::<8>().0) {
+            *t ^= u64::from_le_bytes(*w);
+        }
+        let (at, sh) = (rest.len() / 8, 8 * (rest.len() % 8) as u32);
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        let pre = if sh == 0 && at < 16 {
+            x86::pow_pretransform(&template)
+        } else {
+            [0u64; STATE_LANES]
+        };
+        Self {
+            template,
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            pre,
+            at,
+            sh,
+        }
+    }
+
+    /// Visit every nonce `v` in `nonces` whose digest has lane 2 zero under `mask`, in increasing `v` order.
+    /// Stops early if `f >= stop.load(Relaxed)` (checked every 8 batches) or if `on_hit` returns `true`.
+    /// Returns the number of nonces evaluated.
+    pub fn for_each_until(
+        &self,
+        nonces: Range<u64>,
+        mask: u64,
+        stop: &core::sync::atomic::AtomicU64,
+        mut on_hit: impl FnMut(u64, [u8; OUT_LEN]) -> bool,
+    ) -> u64 {
+        let (template, at, sh) = (&self.template, self.at, self.sh);
+        let mut tested = 0u64;
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        {
+            if sh == 0 && at < 16 {
+                let mut f = nonces.start;
+                let mut iter = 0u32;
+                while f < nonces.end {
+                    if (iter & 7) == 0 && f >= stop.load(core::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    iter = iter.wrapping_add(1);
+                    let mut hit = unsafe { x86::rf_keccak_aligned_pow8(self.pre.as_ptr(), at, f, mask) };
+                    let n = (nonces.end - f).min(8);
+                    tested += n;
+                    if hit != 0 {
+                        while hit != 0 {
+                            let l = hit.trailing_zeros() as usize;
+                            hit &= hit - 1;
+                            if (l as u64) < n {
+                                let v = f + l as u64;
+                                let mut st = *template;
+                                st[at] ^= v;
+                                crate::keccak_f(&mut st);
+                                if on_hit(v, crate::digest_of(&st)) {
+                                    return tested;
+                                }
+                            }
+                        }
+                    }
+                    f = f.saturating_add(8);
+                }
+                return tested;
+            }
+            let mut f = nonces.start;
+            let mut iter = 0u32;
+            while f < nonces.end {
+                if (iter & 7) == 0 && f >= stop.load(core::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                iter = iter.wrapping_add(1);
+                let vs: [u64; 8] = core::array::from_fn(|l| f.wrapping_add(l as u64));
+                let mut st: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
+                st[at] = st[at].xor(Backend::load(&vs.map(|v| v << sh)));
+                if sh > 0 {
+                    st[at + 1] = st[at + 1].xor(Backend::load(&vs.map(|v| v >> (64 - sh))));
+                }
+                let mut hit = unsafe {
+                    x86::rf_keccak_permute8(st.as_mut_ptr().cast(), 2, core::ptr::null(), 0, mask)
+                };
+                let n = (nonces.end - f).min(8);
+                tested += n;
+                if hit != 0 {
+                    while hit != 0 {
+                        let l = hit.trailing_zeros() as usize;
+                        hit &= hit - 1;
+                        if (l as u64) < n {
+                            let v = f + l as u64;
+                            let mut sc = *template;
+                            sc[at] ^= v << sh;
+                            if sh > 0 {
+                                sc[at + 1] ^= v >> (64 - sh);
+                            }
+                            crate::keccak_f(&mut sc);
+                            if on_hit(v, crate::digest_of(&sc)) {
+                                return tested;
+                            }
+                        }
+                    }
+                }
+                f = f.saturating_add(8);
+            }
+            return tested;
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        {
+            let base: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
+            let mut f = nonces.start;
+            let mut iter = 0u32;
+            while f < nonces.end {
+                if (iter & 7) == 0 && f >= stop.load(core::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                iter = iter.wrapping_add(1);
+                let vs: [u64; LANES] = core::array::from_fn(|l| f.wrapping_add(l as u64));
+                let mut st = base;
+                st[at] = st[at].xor(Backend::load(&vs.map(|v| v << sh)));
+                if sh > 0 {
+                    st[at + 1] = st[at + 1].xor(Backend::load(&vs.map(|v| v >> (64 - sh))));
+                }
+                let lane2 = permute_lane2(&mut st);
+                let mut pow = [0u64; LANES];
+                lane2.store(&mut pow);
+                let n = (nonces.end - f).min(LANES as u64);
+                tested += n;
+                for l in 0..n as usize {
+                    if pow[l] & mask == 0 {
+                        let v = f + l as u64;
+                        let mut sc = *template;
+                        sc[at] ^= v << sh;
+                        if sh > 0 {
+                            sc[at + 1] ^= v >> (64 - sh);
+                        }
+                        crate::keccak_f(&mut sc);
+                        if on_hit(v, crate::digest_of(&sc)) {
+                            return tested;
+                        }
+                    }
+                }
+                f = f.saturating_add(LANES as u64);
+            }
+            tested
+        }
+    }
+}
+
 /// lvm6 (`grind-once`): the least nonce `v` of `nonces` whose digest of `rest ‖ LE64(v)`, continued from `state`
 /// (which has absorbed whole blocks), has its lane 2 zero under `mask`, with that digest; for `rest.len() + 8 < RATE`
 /// (one final block, built in the lanes as [`hash_nonces_from_state`] builds it), [`LANES`] nonces at a time. The
 /// same digests as [`hash_nonces_from_state`], so the same least nonce as a scan of its output.
 pub fn first_pow_nonce(state: &[u64; STATE_LANES], rest: &[u8], nonces: Range<u64>, mask: u64) -> Option<(u64, [u8; OUT_LEN])> {
-    let len = rest.len() + 8;
-    assert!(len < RATE, "one final block");
-    let mut block = [0u8; RATE];
-    block[..rest.len()].copy_from_slice(rest);
-    block[len] ^= crate::PAD_FIRST;
-    block[RATE - 1] ^= crate::PAD_LAST;
-    let mut template = *state;
-    for (t, w) in template.iter_mut().zip(block.as_chunks::<8>().0) {
-        *t ^= u64::from_le_bytes(*w);
-    }
-    let (at, sh) = (rest.len() / 8, 8 * (rest.len() % 8) as u32);
-    let base: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
-    let mut f = nonces.start;
-    while f < nonces.end {
-        let vs: [u64; LANES] = core::array::from_fn(|l| f.wrapping_add(l as u64));
-        let mut st = base;
-        st[at] = st[at].xor(Backend::load(&vs.map(|v| v << sh)));
-        if sh > 0 {
-            st[at + 1] = st[at + 1].xor(Backend::load(&vs.map(|v| v >> (64 - sh))));
-        }
-        permute_first_row(&mut st);
-        let mut pow = [0u64; LANES];
-        st[2].store(&mut pow);
-        let n = (nonces.end - f).min(LANES as u64) as usize;
-        if let Some(l) = pow[..n].iter().position(|w| w & mask == 0) {
-            let mut words = [[0u64; LANES]; OUT_LEN / 8];
-            for (lane, words) in st.iter().zip(&mut words) {
-                lane.store(words);
-            }
-            let mut d = [0u8; OUT_LEN];
-            for (w, bytes) in d.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-                *bytes = words[w][l].to_le_bytes();
-            }
-            return Some((f + l as u64, d));
-        }
-        f = f.saturating_add(LANES as u64);
-    }
-    None
+    let tpl = PowTemplate::new(state, rest);
+    let stop = core::sync::atomic::AtomicU64::new(u64::MAX);
+    let mut found = None;
+    tpl.for_each_until(nonces, mask, &stop, |v, d| {
+        found = Some((v, d));
+        true
+    });
+    found
+}
+
+/// Visit every nonce `v` in `nonces` whose digest of `rest ‖ LE64(v)`, continued from `state`, has its lane 2
+/// zero under `mask`, calling `on_hit(v, digest)` in increasing `v` order. Stops early if `on_hit` returns `true`.
+pub fn for_each_pow_nonce(
+    state: &[u64; STATE_LANES],
+    rest: &[u8],
+    nonces: Range<u64>,
+    mask: u64,
+    on_hit: impl FnMut(u64, [u8; OUT_LEN]) -> bool,
+) {
+    let tpl = PowTemplate::new(state, rest);
+    let stop = core::sync::atomic::AtomicU64::new(u64::MAX);
+    tpl.for_each_until(nonces, mask, &stop, on_hit);
 }
 
 /// The digests of [`LANES`] inputs of `len` bytes, input `l` at `inputs[l * len..]`.
 #[inline(always)]
 fn hash_group(inputs: &[u8], len: usize, state: &[u64; STATE_LANES], out: &mut [u8; LANES * OUT_LEN]) {
-    let mut st: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(state[i]));
     let (blocks, tail) = (len / RATE, len % RATE);
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    if blocks >= 1 && blocks <= 4 {
+        let mut st: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(state[i]));
+        absorb(&mut st, inputs, len, 0, RATE_LANES);
+        let mut extra = [[Backend::splat(0); RATE_LANES]; 4];
+        for b in 1..blocks {
+            x86::absorb_block(&mut extra[b - 1], inputs, len, b * RATE, RATE_LANES);
+        }
+        let (words, part) = (tail / 8, tail % 8);
+        let last = &mut extra[blocks - 1];
+        if words > 0 {
+            x86::absorb_block(last, inputs, len, blocks * RATE, words);
+        }
+        if part > 0 {
+            last[words] = last[words].xor(word(inputs, len, blocks * RATE + 8 * words, part));
+        }
+        last[words] = last[words].xor(Backend::splat(u64::from(PAD_FIRST) << (8 * part)));
+        last[RATE_LANES - 1] = last[RATE_LANES - 1].xor(Backend::splat(END_BIT));
+        if state[RATE_LANES..].iter().fold(0u64, |a, &b| a | b) == 0 {
+            unsafe {
+                x86::rf_keccak_permute8_zero_cap(st.as_mut_ptr().cast(), 1, extra.as_ptr().cast(), blocks, 0);
+            }
+        } else {
+            unsafe {
+                x86::rf_keccak_permute8(st.as_mut_ptr().cast(), 1, extra.as_ptr().cast(), blocks, 0);
+            }
+        }
+        digests(&st, out);
+        return;
+    }
+    let mut st: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(state[i]));
     for b in 0..blocks {
         absorb(&mut st, inputs, len, b * RATE, RATE_LANES);
-        permute(&mut st);
+        Backend::permute_state(&mut st);
     }
     // The final block: the tail's whole words, its last partial word, then the padding, the same in every input.
     let (words, part) = (tail / 8, tail % 8);
@@ -416,8 +693,20 @@ fn hash_group(inputs: &[u8], len: usize, state: &[u64; STATE_LANES], out: &mut [
     }
     st[words] = st[words].xor(Backend::splat(u64::from(PAD_FIRST) << (8 * part)));
     st[RATE_LANES - 1] = st[RATE_LANES - 1].xor(Backend::splat(END_BIT));
-    permute_first_row(&mut st);
+    Backend::permute_state_first_row(&mut st);
     digests(&st, out);
+}
+
+/// Const-specialized [`hash_many_keyed`] for a fixed message length `LEN` (a multiple of 8).
+#[inline(always)]
+pub fn hash_many_keyed_const<const LEN: usize>(
+    key: &[u8; 32],
+    data: &[u8],
+    stride: usize,
+    off: usize,
+    out: &mut [[u8; OUT_LEN]],
+) {
+    hash_many_keyed(key, data, stride, off, LEN, out);
 }
 
 /// lvm6 (H4): `out[i]` = Keccak-256 of `key ‖ data[i·stride + off ..][..len]`, [`LANES`] inputs at a time, read in
@@ -429,18 +718,98 @@ pub fn hash_many_keyed(key: &[u8; 32], data: &[u8], stride: usize, off: usize, l
     if n > 0 {
         assert!((n - 1) * stride + off + len <= data.len(), "every input in range");
     }
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    match len {
+        64 => return x86::hash_many_keyed_1block::<64, 8>(key, data, stride, off, out),
+        144 => return x86::hash_many_keyed_multi::<144, 1, 5>(key, data, stride, off, out),
+        208 => return x86::hash_many_keyed_multi::<208, 1, 13>(key, data, stride, off, out),
+        256 => return x86::hash_many_keyed_multi::<256, 2, 2>(key, data, stride, off, out),
+        344 => return x86::hash_many_keyed_multi::<344, 2, 13>(key, data, stride, off, out),
+        368 => return x86::hash_many_keyed_multi::<368, 2, 16>(key, data, stride, off, out),
+        512 => return x86::hash_many_keyed_multi::<512, 4, 0>(key, data, stride, off, out),
+        _ => {}
+    }
     let key_words: [u64; 4] = core::array::from_fn(|w| u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()));
     let groups = n / LANES;
     for (g, digests) in out[..groups * LANES].as_flattened_mut().as_chunks_mut::<{ LANES * OUT_LEN }>().0.iter_mut().enumerate() {
         let bases: [usize; LANES] = core::array::from_fn(|l| (g * LANES + l) * stride + off);
         hash_group_keyed(&key_words, data, &bases, len, digests);
     }
-    let mut image = Vec::with_capacity(32 + len);
-    for i in groups * LANES..n {
-        image.clear();
-        image.extend_from_slice(key);
-        image.extend_from_slice(&data[i * stride + off..][..len]);
-        out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+    if groups * LANES < n {
+        let mut image = Vec::with_capacity(32 + len);
+        for i in groups * LANES..n {
+            image.clear();
+            image.extend_from_slice(key);
+            image.extend_from_slice(&data[i * stride + off..][..len]);
+            out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+        }
+    }
+}
+
+/// Zero-copy keyed 64-byte Merkle pair hashing with 29-byte `trimDigest` masking (clearing bytes 24..27 of each
+/// 32-byte child directly in registers, no staging copy). `prev` holds `2 * out.len()` 32-byte digests.
+/// L8: word 3's trim mask: the low 24 bits (29-byte labels) or, with `LVM6_B_LABEL228`, the low 28 (228-bit labels).
+pub(crate) const fn super_trim_mask() -> u64 {
+    if crate::TRIM_LABEL228 { !0x0FFF_FFFFu64 } else { !0x00FF_FFFFu64 }
+}
+
+pub fn hash_pairs_keyed_trimmed(key: &[u8; 32], prev: &[[u8; OUT_LEN]], out: &mut [[u8; OUT_LEN]]) {
+    let n = out.len();
+    assert_eq!(prev.len(), 2 * n, "two children per parent");
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    {
+        x86::hash_pairs_keyed_trimmed(key, prev, out);
+        return;
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    {
+        const TRIM_MASK: u64 = super_trim_mask();
+        let key_words: [u64; 4] = core::array::from_fn(|w| u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()));
+        let data = prev.as_flattened();
+        let groups = n / LANES;
+        for (g, digests_out) in out[..groups * LANES]
+            .as_flattened_mut()
+            .as_chunks_mut::<{ LANES * OUT_LEN }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let bases: [usize; LANES] = core::array::from_fn(|l| (g * LANES + l) * 64);
+            let mut st: [Backend; STATE_LANES] = core::array::from_fn(|_| Backend::splat(0));
+            for w in 0..4 {
+                st[w] = Backend::splat(key_words[w]);
+            }
+            for w in 0..8 {
+                let mut words = [0u64; LANES];
+                let mask = if w == 3 || w == 7 { TRIM_MASK } else { u64::MAX };
+                for l in 0..LANES {
+                    let p = bases[l] + 8 * w;
+                    words[l] = u64::from_le_bytes(data[p..p + 8].try_into().unwrap()) & mask;
+                }
+                st[4 + w] = Backend::load(&words);
+            }
+            st[12] = Backend::splat(u64::from(PAD_FIRST));
+            st[RATE_LANES - 1] = Backend::splat(END_BIT);
+            Backend::permute_state_first_row(&mut st);
+            digests(&st, digests_out);
+        }
+        let mut image = [0u8; 96];
+        image[..32].copy_from_slice(key);
+        for i in groups * LANES..n {
+            image[32..64].copy_from_slice(&prev[2 * i]);
+            image[64..96].copy_from_slice(&prev[2 * i + 1]);
+            image[32 + 24] = 0;
+            image[32 + 25] = 0;
+            image[32 + 26] = 0;
+            image[64 + 24] = 0;
+            image[64 + 25] = 0;
+            image[64 + 26] = 0;
+            if crate::TRIM_LABEL228 {
+                image[32 + 27] &= !15;
+                image[64 + 27] &= !15;
+            }
+            out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+        }
     }
 }
 
@@ -448,8 +817,37 @@ pub fn hash_many_keyed(key: &[u8; 32], data: &[u8], stride: usize, off: usize, l
 /// word `w` for `w < 4`, else message word `w − 4`.
 #[inline(always)]
 fn hash_group_keyed(key: &[u64; 4], data: &[u8], bases: &[usize; LANES], len: usize, out: &mut [u8; LANES * OUT_LEN]) {
-    let mut st: [Backend; STATE_LANES] = core::array::from_fn(|_| Backend::splat(0));
     let total = 4 + len / 8;
+    let blocks = total / RATE_LANES;
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    if blocks >= 1 && blocks <= 4 {
+        let mut st: [Backend; STATE_LANES] = core::array::from_fn(|_| Backend::splat(0));
+        for w in 0..4 {
+            st[w] = Backend::splat(key[w]);
+        }
+        x86::absorb_keyed_slice(&mut st[4..RATE_LANES], data, bases, RATE_LANES - 4);
+        let mut extra = [[Backend::splat(0); RATE_LANES]; 4];
+        for b in 1..blocks {
+            let w0 = b * RATE_LANES;
+            let at: [usize; 8] = core::array::from_fn(|l| bases[l] + 8 * (w0 - 4));
+            x86::absorb_keyed_slice(&mut extra[b - 1], data, &at, RATE_LANES);
+        }
+        let words = total - blocks * RATE_LANES;
+        let last = &mut extra[blocks - 1];
+        if words > 0 {
+            let w0 = blocks * RATE_LANES;
+            let at: [usize; 8] = core::array::from_fn(|l| bases[l] + 8 * (w0 - 4));
+            x86::absorb_keyed_slice(&mut last[..words], data, &at, words);
+        }
+        last[words] = last[words].xor(Backend::splat(u64::from(PAD_FIRST)));
+        last[RATE_LANES - 1] = last[RATE_LANES - 1].xor(Backend::splat(END_BIT));
+        unsafe {
+            x86::rf_keccak_permute8_zero_cap(st.as_mut_ptr().cast(), 1, extra.as_ptr().cast(), blocks, 0);
+        }
+        digests(&st, out);
+        return;
+    }
+    let mut st: [Backend; STATE_LANES] = core::array::from_fn(|_| Backend::splat(0));
     // Absorb input words [w0, w1) into lanes starting at w0 mod RATE_LANES (inside one block).
     let put = |st: &mut [Backend; STATE_LANES], w0: usize, w1: usize| {
         let lane0 = w0 % RATE_LANES;
@@ -463,16 +861,15 @@ fn hash_group_keyed(key: &[u64; 4], data: &[u8], bases: &[usize; LANES], len: us
             absorb_keyed(st, lane0 + w - w0, data, &at, w1 - w);
         }
     };
-    let blocks = total / RATE_LANES;
     for b in 0..blocks {
         put(&mut st, b * RATE_LANES, (b + 1) * RATE_LANES);
-        permute(&mut st);
+        Backend::permute_state(&mut st);
     }
     let words = total - blocks * RATE_LANES;
     put(&mut st, blocks * RATE_LANES, total);
     st[words] = st[words].xor(Backend::splat(u64::from(PAD_FIRST)));
     st[RATE_LANES - 1] = st[RATE_LANES - 1].xor(Backend::splat(END_BIT));
-    permute_first_row(&mut st);
+    Backend::permute_state_first_row(&mut st);
     digests(&st, out);
 }
 
@@ -550,7 +947,7 @@ pub fn digest_halves_from(template: &[u64; STATE_LANES], at: usize, values: &[u1
         for (j, shift) in [(0, 0), (1, 64)] {
             st[at + j] = st[at + j].xor(Backend::load(&values.map(|v| (v >> shift) as u64)));
         }
-        permute_first_row(&mut st);
+        Backend::permute_state_first_row(&mut st);
         let mut words = [[0u64; LANES]; 2];
         st[0].store(&mut words[0]);
         st[1].store(&mut words[1]);
@@ -569,7 +966,7 @@ pub fn digest_halves_from(template: &[u64; STATE_LANES], at: usize, values: &[u1
 mod x86 {
     use super::Lane;
     #[cfg(target_feature = "avx512f")]
-    use crate::{OUT_LEN, RATE_LANES, STATE_LANES};
+    use crate::{END_BIT, OUT_LEN, PAD_FIRST, RATE_LANES, STATE_LANES, hash_from_state};
     use core::arch::x86_64::*;
 
     /// Four states in a YMM register. No 64-bit rotate before AVX-512, so a rotation is a shift pair.
@@ -628,12 +1025,63 @@ mod x86 {
 
     /// Eight states in a ZMM register, with a native rotate and `vpternlogq` for χ and the column parity.
     #[cfg(target_feature = "avx512f")]
+    #[repr(transparent)]
     #[derive(Clone, Copy)]
     pub(super) struct Avx512(__m512i);
 
     #[cfg(target_feature = "avx512f")]
+    core::arch::global_asm!(include_str!("keccak_avx512.s"), options(att_syntax, raw));
+
+    #[cfg(target_feature = "avx512f")]
+    unsafe extern "C" {
+        pub(super) fn rf_keccak_permute8(
+            st: *mut u64,
+            mode: u32,
+            extra_blocks: *const u64,
+            n_extra: usize,
+            mask: u64,
+        ) -> u32;
+        pub(super) fn rf_keccak_permute8_zero_cap(
+            st: *mut u64,
+            mode: u32,
+            extra_blocks: *const u64,
+            n_extra: usize,
+            mask: u64,
+        ) -> u32;
+        pub(super) fn rf_keccak_aligned_pow8(
+            template_pre: *const u64,
+            at: usize,
+            nonce_lo: u64,
+            mask: u64,
+        ) -> u32;
+    }
+
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    pub(super) fn pow_pretransform(template: &[u64; STATE_LANES]) -> [u64; STATE_LANES] {
+        let c: [u64; 5] = core::array::from_fn(|x| {
+            template[x] ^ template[x + 5] ^ template[x + 10] ^ template[x + 15] ^ template[x + 20]
+        });
+        let d: [u64; 5] = core::array::from_fn(|x| c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1));
+        core::array::from_fn(|i| (template[i] ^ d[i % 5]).rotate_left(crate::RHO[i]))
+    }
+
+    #[cfg(target_feature = "avx512f")]
     impl Lane for Avx512 {
         const WIDTH: usize = 8;
+
+        #[inline(always)]
+        fn permute_state(a: &mut [Self; STATE_LANES]) {
+            unsafe {
+                rf_keccak_permute8(a.as_mut_ptr().cast(), 0, core::ptr::null(), 0, 0);
+            }
+        }
+        #[inline(always)]
+        fn permute_state_first_row(a: &mut [Self; STATE_LANES]) {
+            unsafe {
+                rf_keccak_permute8(a.as_mut_ptr().cast(), 1, core::ptr::null(), 0, 0);
+            }
+        }
 
         #[inline(always)]
         fn load(src: &[u64]) -> Self {
@@ -697,6 +1145,38 @@ mod x86 {
         }
     }
 
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    pub(super) fn absorb_block(dst: &mut [Avx512], inputs: &[u8], len: usize, at: usize, words: usize) {
+        assert!(words <= dst.len() && at + 8 * words <= len);
+        for g in 0..words.div_ceil(8) {
+            let n = (words - 8 * g).min(8);
+            let rows: [__m512i; 8] = core::array::from_fn(|l| {
+                let row = &inputs[l * len + at + 64 * g..][..8 * n];
+                unsafe { _mm512_maskz_loadu_epi64(((1u32 << n) - 1) as __mmask8, row.as_ptr().cast()) }
+            });
+            for (lane, col) in dst[8 * g..8 * g + n].iter_mut().zip(transpose8(rows)) {
+                *lane = Avx512(col);
+            }
+        }
+    }
+
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    pub(super) fn absorb_keyed_slice(dst: &mut [Avx512], data: &[u8], at: &[usize; 8], count: usize) {
+        assert!(count <= dst.len() && at.iter().all(|&a| a + 8 * count <= data.len()));
+        for g in 0..count.div_ceil(8) {
+            let n = (count - 8 * g).min(8);
+            let rows: [__m512i; 8] = core::array::from_fn(|l| {
+                let row = &data[at[l] + 64 * g..][..8 * n];
+                unsafe { _mm512_maskz_loadu_epi64(((1u32 << n) - 1) as __mmask8, row.as_ptr().cast()) }
+            });
+            for (lane, col) in dst[8 * g..8 * g + n].iter_mut().zip(transpose8(rows)) {
+                *lane = Avx512(col);
+            }
+        }
+    }
+
     /// lvm6 (H4): `absorb_keyed` on eight inputs at their own byte offsets: rows of eight words, transposed into one
     /// register per word.
     #[cfg(target_feature = "avx512f")]
@@ -716,16 +1196,291 @@ mod x86 {
         }
     }
 
-    /// The generic `digests` on eight inputs: the four digest lanes transposed into rows, two inputs' rows per store.
+    /// The generic `digests` on eight inputs: 12-instruction 4×8 transpose of the four digest lanes.
     #[cfg(target_feature = "avx512f")]
     #[inline(always)]
     pub(super) fn digests(st: &[Avx512; STATE_LANES], out: &mut [u8; 8 * OUT_LEN]) {
+        digests_head(&st[..4], out);
+    }
+
+    /// 12-instruction 4×8 transpose of four digest lanes into eight consecutive 32-byte digests.
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    fn digests_head(st: &[Avx512], out: &mut [u8; 8 * OUT_LEN]) {
+        // SAFETY: the module's cfg enables avx512f, `st.len() >= 4`, and `out` is 256 writable bytes.
+        unsafe {
+            let (r0, r1, r2, r3) = (st[0].0, st[1].0, st[2].0, st[3].0);
+            let a0 = _mm512_unpacklo_epi64(r0, r1);
+            let a1 = _mm512_unpackhi_epi64(r0, r1);
+            let a2 = _mm512_unpacklo_epi64(r2, r3);
+            let a3 = _mm512_unpackhi_epi64(r2, r3);
+            let t0 = _mm512_shuffle_i64x2::<0x44>(a0, a2);
+            let t1 = _mm512_shuffle_i64x2::<0xEE>(a0, a2);
+            let t2 = _mm512_shuffle_i64x2::<0x44>(a1, a3);
+            let t3 = _mm512_shuffle_i64x2::<0xEE>(a1, a3);
+            let ptr = out.as_mut_ptr();
+            _mm512_storeu_si512(ptr.cast(), _mm512_shuffle_i64x2::<0x88>(t0, t2));
+            _mm512_storeu_si512(ptr.add(64).cast(), _mm512_shuffle_i64x2::<0xDD>(t0, t2));
+            _mm512_storeu_si512(ptr.add(128).cast(), _mm512_shuffle_i64x2::<0x88>(t1, t3));
+            _mm512_storeu_si512(ptr.add(192).cast(), _mm512_shuffle_i64x2::<0xDD>(t1, t3));
+        }
+    }
+
+    /// Const-count transposed load of `COUNT` 64-bit words across 8 keyed inputs, avoiding `transpose8` on 1- and
+    /// 2-word tails and using unmasked full loads for 8-word chunks.
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    unsafe fn absorb_keyed_const<const COUNT: usize>(
+        dst: &mut [Avx512],
+        data: *const u8,
+        bases: &[usize; 8],
+        byte_off: usize,
+    ) {
+        debug_assert!(COUNT <= dst.len());
+        let mut done = 0usize;
+        while COUNT - done >= 8 {
+            let off = byte_off + 8 * done;
+            // SAFETY: caller guarantees every `bases[l] + byte_off + 8 * COUNT <= data.len()`.
+            let rows: [__m512i; 8] = core::array::from_fn(|l| unsafe {
+                _mm512_loadu_si512(data.add(bases[l] + off).cast())
+            });
+            for (lane, col) in dst[done..done + 8].iter_mut().zip(transpose8(rows)) {
+                *lane = Avx512(col);
+            }
+            done += 8;
+        }
+        let rem = COUNT - done;
+        let off = byte_off + 8 * done;
+        match rem {
+            0 => {}
+            1 => {
+                // SAFETY: caller guarantees bounds; x86_64 is little-endian.
+                let w: [u64; 8] = core::array::from_fn(|l| unsafe {
+                    data.add(bases[l] + off).cast::<u64>().read_unaligned()
+                });
+                dst[done] = Avx512(unsafe { _mm512_loadu_si512(w.as_ptr().cast()) });
+            }
+            2 => {
+                let mut w0 = [0u64; 8];
+                let mut w1 = [0u64; 8];
+                for l in 0..8 {
+                    // SAFETY: caller guarantees bounds; x86_64 is little-endian.
+                    unsafe {
+                        let p = data.add(bases[l] + off).cast::<u64>();
+                        w0[l] = p.read_unaligned();
+                        w1[l] = p.add(1).read_unaligned();
+                    }
+                }
+                dst[done] = Avx512(unsafe { _mm512_loadu_si512(w0.as_ptr().cast()) });
+                dst[done + 1] = Avx512(unsafe { _mm512_loadu_si512(w1.as_ptr().cast()) });
+            }
+            _ => {
+                let mask = ((1u32 << rem) - 1) as __mmask8;
+                // SAFETY: caller guarantees bounds and the mask reads only `rem` words.
+                let rows: [__m512i; 8] = core::array::from_fn(|l| unsafe {
+                    _mm512_maskz_loadu_epi64(mask, data.add(bases[l] + off).cast())
+                });
+                let cols = transpose8(rows);
+                for i in 0..rem {
+                    dst[done + i] = Avx512(cols[i]);
+                }
+            }
+        }
+    }
+
+    /// Const-specialized single-block keyed hashing (`4 + MSG_WORDS < RATE_LANES`).
+    #[cfg(target_feature = "avx512f")]
+    pub(super) fn hash_many_keyed_1block<const LEN: usize, const MSG_WORDS: usize>(
+        key: &[u8; 32],
+        data: &[u8],
+        stride: usize,
+        off: usize,
+        out: &mut [[u8; OUT_LEN]],
+    ) {
+        debug_assert_eq!(LEN, 8 * MSG_WORDS);
+        debug_assert!(4 + MSG_WORDS < RATE_LANES);
+        let n = out.len();
+        let groups = n / 8;
+        let key_v: [Avx512; 4] = core::array::from_fn(|w| {
+            Avx512::splat(u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()))
+        });
+        let zero = Avx512::splat(0);
+        let pad_first = Avx512::splat(u64::from(PAD_FIRST));
+        let end_bit = Avx512::splat(END_BIT);
+        let pad_both = Avx512::splat(u64::from(PAD_FIRST) | END_BIT);
+        let data_ptr = data.as_ptr();
+        for (g, digests_out) in out[..groups * 8]
+            .as_flattened_mut()
+            .as_chunks_mut::<{ 8 * OUT_LEN }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let bases: [usize; 8] = core::array::from_fn(|l| (g * 8 + l) * stride + off);
+            let mut st = [zero; RATE_LANES];
+            st[..4].copy_from_slice(&key_v);
+            // SAFETY: caller asserted `(n - 1) * stride + off + LEN <= data.len()`.
+            unsafe {
+                absorb_keyed_const::<MSG_WORDS>(&mut st[4..4 + MSG_WORDS], data_ptr, &bases, 0);
+            }
+            if 4 + MSG_WORDS == RATE_LANES - 1 {
+                st[RATE_LANES - 1] = pad_both;
+            } else {
+                st[4 + MSG_WORDS] = pad_first;
+                st[RATE_LANES - 1] = end_bit;
+            }
+            // SAFETY: `st` has 17 readable lanes and mode 1 writes only the first 5 lanes back.
+            unsafe {
+                rf_keccak_permute8_zero_cap(st.as_mut_ptr().cast(), 1, core::ptr::null(), 0, 0);
+            }
+            digests_head(&st[..4], digests_out);
+        }
+        if groups * 8 < n {
+            let mut image = Vec::with_capacity(32 + LEN);
+            for i in groups * 8..n {
+                image.clear();
+                image.extend_from_slice(key);
+                image.extend_from_slice(&data[i * stride + off..][..LEN]);
+                out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+            }
+        }
+    }
+
+    /// Const-specialized multi-block keyed hashing (`EXTRA_BLOCKS >= 1`).
+    #[cfg(target_feature = "avx512f")]
+    pub(super) fn hash_many_keyed_multi<const LEN: usize, const EXTRA_BLOCKS: usize, const TAIL_WORDS: usize>(
+        key: &[u8; 32],
+        data: &[u8],
+        stride: usize,
+        off: usize,
+        out: &mut [[u8; OUT_LEN]],
+    ) {
+        debug_assert!(EXTRA_BLOCKS >= 1 && TAIL_WORDS < RATE_LANES);
+        debug_assert_eq!(4 + LEN / 8, EXTRA_BLOCKS * RATE_LANES + TAIL_WORDS);
+        let n = out.len();
+        let groups = n / 8;
+        let key_v: [Avx512; 4] = core::array::from_fn(|w| {
+            Avx512::splat(u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()))
+        });
+        let zero = Avx512::splat(0);
+        let pad_first = Avx512::splat(u64::from(PAD_FIRST));
+        let end_bit = Avx512::splat(END_BIT);
+        let pad_both = Avx512::splat(u64::from(PAD_FIRST) | END_BIT);
+        let data_ptr = data.as_ptr();
+        for (g, digests_out) in out[..groups * 8]
+            .as_flattened_mut()
+            .as_chunks_mut::<{ 8 * OUT_LEN }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let bases: [usize; 8] = core::array::from_fn(|l| (g * 8 + l) * stride + off);
+            let mut st = [zero; RATE_LANES];
+            st[..4].copy_from_slice(&key_v);
+            // SAFETY: caller asserted `(n - 1) * stride + off + LEN <= data.len()`.
+            unsafe {
+                absorb_keyed_const::<13>(&mut st[4..RATE_LANES], data_ptr, &bases, 0);
+            }
+            let mut extra = [[zero; RATE_LANES]; EXTRA_BLOCKS];
+            for b in 1..EXTRA_BLOCKS {
+                let byte_off = 8 * (b * RATE_LANES - 4);
+                unsafe {
+                    absorb_keyed_const::<RATE_LANES>(&mut extra[b - 1], data_ptr, &bases, byte_off);
+                }
+            }
+            let last = &mut extra[EXTRA_BLOCKS - 1];
+            if TAIL_WORDS > 0 {
+                let byte_off = 8 * (EXTRA_BLOCKS * RATE_LANES - 4);
+                unsafe {
+                    absorb_keyed_const::<TAIL_WORDS>(&mut last[..TAIL_WORDS], data_ptr, &bases, byte_off);
+                }
+            }
+            if TAIL_WORDS == RATE_LANES - 1 {
+                last[RATE_LANES - 1] = pad_both;
+            } else {
+                last[TAIL_WORDS] = pad_first;
+                last[RATE_LANES - 1] = end_bit;
+            }
+            // SAFETY: `st` has 17 readable lanes, `extra` has `EXTRA_BLOCKS` rate blocks, mode 1 writes 5 lanes.
+            unsafe {
+                rf_keccak_permute8_zero_cap(st.as_mut_ptr().cast(), 1, extra.as_ptr().cast(), EXTRA_BLOCKS, 0);
+            }
+            digests_head(&st[..4], digests_out);
+        }
+        if groups * 8 < n {
+            let mut image = Vec::with_capacity(32 + LEN);
+            for i in groups * 8..n {
+                image.clear();
+                image.extend_from_slice(key);
+                image.extend_from_slice(&data[i * stride + off..][..LEN]);
+                out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+            }
+        }
+    }
+
+    /// AVX-512 zero-copy keyed Merkle pair hashing with in-register 29-byte child trimming and zero-cap Round 0.
+    #[cfg(target_feature = "avx512f")]
+    pub(super) fn hash_pairs_keyed_trimmed(key: &[u8; 32], prev: &[[u8; OUT_LEN]], out: &mut [[u8; OUT_LEN]]) {
+        const TRIM_MASK: u64 = super::super_trim_mask();
+        let n = out.len();
+        let groups = n / 8;
+        let key_v: [Avx512; 4] = core::array::from_fn(|w| {
+            Avx512::splat(u64::from_le_bytes(key[8 * w..][..8].try_into().unwrap()))
+        });
+        let zero = Avx512::splat(0);
+        let pad_first = Avx512::splat(u64::from(PAD_FIRST));
+        let end_bit = Avx512::splat(END_BIT);
         // SAFETY: the module's cfg enables avx512f.
-        let zero = unsafe { _mm512_setzero_si512() };
-        let rows = transpose8([st[0].0, st[1].0, st[2].0, st[3].0, zero, zero, zero, zero]);
-        for ([first, second], bytes) in rows.as_chunks::<2>().0.iter().zip(out.as_chunks_mut::<64>().0) {
-            // SAFETY: the module's cfg enables avx512f, and `bytes` is 64 writable bytes.
-            unsafe { _mm512_storeu_si512(bytes.as_mut_ptr().cast(), _mm512_shuffle_i64x2::<0x44>(*first, *second)) }
+        let trim = unsafe { _mm512_set1_epi64(TRIM_MASK as i64) };
+        let data = prev.as_flattened().as_ptr();
+        for (g, digests_out) in out[..groups * 8]
+            .as_flattened_mut()
+            .as_chunks_mut::<{ 8 * OUT_LEN }>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            // SAFETY: `prev.len() == 2 * n`, so `g * 512 + 512 <= 64 * n == prev.len() * 32`.
+            let rows: [__m512i; 8] = core::array::from_fn(|l| unsafe {
+                _mm512_loadu_si512(data.add(g * 512 + 64 * l).cast())
+            });
+            let mut cols = transpose8(rows);
+            // SAFETY: the module's cfg enables avx512f.
+            unsafe {
+                cols[3] = _mm512_and_si512(cols[3], trim);
+                cols[7] = _mm512_and_si512(cols[7], trim);
+            }
+            let mut st = [zero; RATE_LANES];
+            st[..4].copy_from_slice(&key_v);
+            for w in 0..8 {
+                st[4 + w] = Avx512(cols[w]);
+            }
+            st[12] = pad_first;
+            st[RATE_LANES - 1] = end_bit;
+            // SAFETY: `st` has 17 readable lanes and mode 1 writes only the first 5 lanes back.
+            unsafe {
+                rf_keccak_permute8_zero_cap(st.as_mut_ptr().cast(), 1, core::ptr::null(), 0, 0);
+            }
+            digests_head(&st[..4], digests_out);
+        }
+        if groups * 8 < n {
+            let mut image = [0u8; 96];
+            image[..32].copy_from_slice(key);
+            for i in groups * 8..n {
+                image[32..64].copy_from_slice(&prev[2 * i]);
+                image[64..96].copy_from_slice(&prev[2 * i + 1]);
+                image[32 + 24] = 0;
+                image[32 + 25] = 0;
+                image[32 + 26] = 0;
+                image[64 + 24] = 0;
+                image[64 + 25] = 0;
+                image[64 + 26] = 0;
+                if crate::TRIM_LABEL228 {
+                    image[32 + 27] &= !15;
+                    image[64 + 27] &= !15;
+                }
+                out[i] = hash_from_state(&image, &[0; STATE_LANES]);
+            }
         }
     }
 
