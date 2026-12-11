@@ -56,7 +56,7 @@ noncomputable def IDBc : OpeningIface where
 
 /-- The shape-B level-0 ball of a list of commitments. -/
 noncomputable def ballCB (cs : List (ℕ × ℕ × Word)) : Set Stack :=
-  decDB '' ↑(tupleList (domE 23 (by norm_num)) (wordE true 0 (0 + 5) 23 cs) (1507529 - 5) (2 ^ 18 - 1 + 5))
+  decDB '' ↑(tupleList (domE 24 (by norm_num)) (wordE true 0 (0 + 5) 24 cs) (2149686 - 5) (2 ^ 18 - 1 + 5))
 
 theorem ballDB_ballCB (h : List Ev) : ballDB h = ballCB (commits h) := ballDB_eq h
 
@@ -239,19 +239,19 @@ def CorePostB (c₀ : StackClaim6) (h : List Ev) : Prop :=
   (commits h).length = 1 ∧ ∃ z : List E2, ∃ y : E2, c₀ = (fun pt ↦ eqPt z pt, y) ∧
     GoodWB (fun pt ↦ eqPt z pt) (commits h)
 
-theorem commitB_eq : ProgB.commitB = (VerifierProgram.readCommitment 23 64 >>= fun _ ↦ e2Sep >>= fun _ ↦
+theorem commitB_eq : ProgB.commitB = (VerifierProgram.readCommitment 24 64 >>= fun _ ↦ e2Sep >>= fun _ ↦
     grp6 18 22 >>= fun z ↦ e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)) := rfl
 
 noncomputable def commitCoreB :
     Spec ProgB.commitB (fun h ↦ commits h = []) CorePostB Lvm6.εI 0 0 := by
   rw [commitB_eq]
-  exact (cCommitB 23 64).bind' fun _ ↦ cSep.bind' fun _ ↦ cGrpB.bind' fun z ↦ (cReadB z).bind' fun y ↦
+  exact (cCommitB 24 64).bind' fun _ ↦ cSep.bind' fun _ ↦ cGrpB.bind' fun z ↦ (cReadB z).bind' fun y ↦
     (Spec.ret (Post := CorePostB) (fun pt ↦ eqPt z pt, y)).mono
       (fun _ hp ↦ ⟨hp.1, z, y, rfl, hp.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 theorem commitB_run {l : List Ev} {c₀ : StackClaim6} (h : ProgB.commitB.after l = some (.ret c₀)) :
     ∃ (W : Word) (b x c : E) (cs : List E) (y : E),
-      l = [Ev.commit 23 64 W, Ev.sample b, Ev.read x, Ev.sample c] ++
+      l = [Ev.commit 24 64 W, Ev.sample b, Ev.read x, Ev.sample c] ++
       (cs.map Ev.sample ++ [Ev.read y]) ∧ cs.length = 22 ∧
       c₀ = (fun pt ↦ eqPt (e2OfE c :: cs.map e2OfE) pt, e2OfE y) := by
   rw [commitB_eq] at h

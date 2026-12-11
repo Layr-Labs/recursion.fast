@@ -53,8 +53,11 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         let lanes_of = |leaf: &[u8]| if i == 0 { lanes0_of(leaf, sh.lanes, 1 << l.fold) } else { lanes_e(leaf) };
 
         if i + 1 == n_levels {
-            // `E(final)` · `G(g_q)`, `D(d−1)` → positions · `OPEN` · `tail` plain rounds `R(2, g_tail)`.
+            // `E(final)` · [`B` for Shape B] · `G(g_q)`, `D(d−1)` → positions · `OPEN` · `tail` plain rounds `R(2, g_tail)`.
             let folded = ch.read_e(sh.final_coeffs)?;
+            if sh.magic == fs6::schedule::MAGIC_B {
+                ch.bind()?;
+            }
             let pos = positions(ch, l)?;
             for &p in &pos {
                 let leaf = open(ch, i, l, &cap, p)?;

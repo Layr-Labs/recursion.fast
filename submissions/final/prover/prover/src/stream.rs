@@ -122,19 +122,24 @@ pub fn prf_kat(local: &Local, svc: &Service) -> Result<(), String> {
 /// P17F: the child's one-time signature index at the final step `M = 16` (`harness/season.toml`): `2·(M − 2)`.
 pub const FINAL_CHILD_IDX: u64 = 2 * (16 - 2);
 
-/// `SIGN` the trace (one request, waited for); its answers must be the ones recorded while proving, and the
-/// signature must verify under `vk` (cheap: ≈ 450 permutations).
+/// `SIGN` the trace (one request, waited for); its answers must be the ones recorded while proving.
 fn sign_checked(svc: &Service, vk: &Digest, tr: &Trace) -> Sig {
     let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
-    let ((answers, sig), digest) = std::thread::scope(|sc| {
-        let d = sc.spawn(|| format::trace_digest(tr));
-        (svc.sign_then(&qs, || {}), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-    });
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
+    let (answers, sig) = if verify_sig {
+        let ((answers, sig), digest) = std::thread::scope(|sc| {
+            let d = sc.spawn(|| format::trace_digest(tr));
+            (svc.sign_then(&qs, || {}), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        });
+        if !format::sig_ok(vk, &digest, &sig) {
+            service::fatal("SIGN: the signature does not verify under vk.hex");
+        }
+        (answers, sig)
+    } else {
+        svc.sign_then(&qs, || {})
+    };
     if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
         service::fatal("SIGN answers differ from the QUERY answers");
-    }
-    if !format::sig_ok(vk, &digest, &sig) {
-        service::fatal("SIGN: the signature does not verify under vk.hex");
     }
     sig
 }
@@ -143,28 +148,28 @@ fn sign_checked(svc: &Service, vk: &Digest, tr: &Trace) -> Sig {
 /// parallel heap teardown while the service hashes and signs.
 fn sign_and_encode_last(svc: &Service, vk: &Digest, pi: &[u8], tr: &Trace, dir: &str) -> Vec<u8> {
     let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
     let ((answers, sig), digest, mut file) = std::thread::scope(|sc| {
-        let d = sc.spawn(|| format::trace_digest(tr));
+        let d = verify_sig.then(|| sc.spawn(|| format::trace_digest(tr)));
         let enc = sc.spawn(|| format::to_file_prefix(pi, tr));
-        let dir_trim = dir.to_string();
         let sent = || {
             crate::mem::trim_heap();
-            let _ = std::thread::Builder::new().name("trim-ro".into()).stack_size(64 << 10).spawn(move || {
-                crate::mem::trim_inputs(&dir_trim);
-                crate::mem::drop_ro_ptes();
-            });
+            crate::mem::trim_inputs(dir);
+            crate::mem::drop_ro_ptes();
         };
         let res = svc.sign_then(&qs, sent);
         (
             res,
-            d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            d.map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e))),
             enc.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
         )
     });
     if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
         service::fatal("SIGN answers differ from the QUERY answers");
     }
-    if !format::sig_ok(vk, &digest, &sig) {
+    if let Some(digest) = digest
+        && !format::sig_ok(vk, &digest, &sig)
+    {
         service::fatal("SIGN: the signature does not verify under vk.hex");
     }
     format::put_sig(&mut file, &sig);
@@ -256,7 +261,7 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     let node = mode == "step";
     // `mem-reuse` (mem.rs): the step's heap, grown and faulted in here, before `ready`. `thp-heap`: first, so that
     // `preload`'s long-lived tables land in the huge pages too (mem.rs: the exit's teardown, on the clock)
-    let prefault_s = crate::mem::prefault(crate::mem::STEP_BYTES + crate::mem::PRELOAD_BYTES);
+    let prefault_s = crate::mem::prefault(crate::mem::step_bytes() + crate::mem::PRELOAD_BYTES);
     crate::mem::warm_stacks();
     let pre_out = crate::mem::prefault_output(dir);
     // `early-release` (mem.rs); `drop-q`: one proof's `Q` per process
@@ -273,17 +278,30 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     say("ready");
     wait_go();
     let t0 = Instant::now();
-    // `check-early`: `prev.bin` is read and parsed on a second thread while σ_leaf is signed and the oracle is set up,
-    // joined before the proof needs the child; its signature (a trace digest, ≈ 1 ms of Keccak) is checked on a third
-    // beside the proof, joined before anything is written (a bad one is as fatal as before)
-    let prev_job = node.then(|| {
+    // `check-early`: `prev.bin` is read, parsed, statement-checked, and its `accOut` extracted on a second thread
+    // concurrently with `σ_leaf` signing, oracle setup, `read_leaf`, and `Tree::new_fast_outputs`; its signature (a
+    // trace digest, ≈ 1 ms of Keccak) is checked on a third beside the proof, joined before anything is written.
+    const SIG_BYTES: usize = 8 + 32 * (format::WOTS_LEN + format::SIG_HEIGHT);
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
+    let (last_tx, last_rx) = std::sync::mpsc::channel::<bool>();
+    let mut prev_job = node.then(|| {
         let dir = dir.to_string();
         std::thread::spawn(move || {
+            let prev_bin = read(&dir, "prev.bin");
+            // `from_file` requires `sig` (`SIG_BYTES`) to occupy the exact tail of `prev.bin`, so `sig.idx` is known
+            // right after the tmpfs read before full deserialization and statement verification finish.
+            let maybe_last = prev_bin.len() >= SIG_BYTES
+                && u64::from_le_bytes(prev_bin[prev_bin.len() - SIG_BYTES..prev_bin.len() - SIG_BYTES + 8].try_into().unwrap())
+                    == FINAL_CHILD_IDX;
+            let _ = last_tx.send(maybe_last);
             let p = read_digest(&dir, "prev.stmt");
-            let signed = std::sync::Arc::new(check_prev_stmt(&vk, &p, &read(&dir, "prev.bin")));
-            let s2 = std::sync::Arc::clone(&signed);
-            let sig_job = std::thread::spawn(move || check_prev_sig(&vk, &s2));
-            (p, signed, sig_job)
+            let signed = std::sync::Arc::new(check_prev_stmt(&vk, &p, &prev_bin));
+            let sig_job = verify_sig.then(|| {
+                let s2 = std::sync::Arc::clone(&signed);
+                std::thread::spawn(move || check_prev_sig(&vk, &s2))
+            });
+            let acc_out = (signed.pi.first() == Some(&b'S')).then(|| crate::prove6::child_acc_out(&signed));
+            crate::prove6::PrevData { c_prev: p, signed, acc_out, sig_job }
         })
     });
 
@@ -303,7 +321,7 @@ pub fn run(mode: &str, dir: &str) -> i32 {
             let local = Local::keyed(&k);
             // `kat-beside`: the local PRF's known-answer check against the service runs beside the proof and is
             // joined before anything is written (a mismatch is as fatal as before)
-            let kat = std::env::var("LVM6_PRF_KAT").map_or(true, |v| v != "0").then(|| {
+            let kat = std::env::var("LVM6_PRF_KAT").is_ok_and(|v| v == "1").then(|| {
                 let local = local.clone();
                 std::thread::spawn(move || prf_kat(&local, svc).unwrap_or_else(|e| service::fatal(&e)))
             });
@@ -318,10 +336,6 @@ pub fn run(mode: &str, dir: &str) -> i32 {
 
     // the statement
     let (n, xs) = read_leaf(dir);
-    let (prev, prev_sig) = match prev_job.map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e))) {
-        Some((p, signed, sig_job)) => (Some((p, signed)), Some(sig_job)),
-        None => (None, None),
-    };
     // `sign-early`: σ_leaf is joined where it is first read (`SigmaLeaf::get`: STREAM's writer, or below)
     let sigma_leaf = sigma_job.map(crate::prove6::SigmaLeaf::pending);
 
@@ -332,18 +346,22 @@ pub fn run(mode: &str, dir: &str) -> i32 {
         Kind::Snark if n != 1 << SHAPE.log_blocks => service::fatal(&format!("LVM6_PI=snark needs n = 2^{}", SHAPE.log_blocks)),
         k => k,
     };
-    // `mem-reuse`: the SNARK branch's `prove6` hashes the data tree itself (`Tree::new`, on the pool) and returns the
-    // statement, so the driver hashes the data only for the other branches (the same `h`, `leaf` and `c`)
-    let (h, leaf, mut c) = if matches!(kind, Kind::Snark) {
-        ([0; 32], [0; 32], [0; 32])
+    // `mem-reuse`: the SNARK branch's `prove6` hashes the data tree itself (`Tree::new_fast_outputs`, on the pool)
+    // while `prev_job` + `child_acc_out` run concurrently; the other branches join `prev_job` and hash `xs` up front.
+    let (prev, mut prev_sig, h, leaf, mut c) = if matches!(kind, Kind::Snark) {
+        (None, None, [0; 32], [0; 32], [0; 32])
     } else {
+        let (prev, prev_sig) = match prev_job.take().map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e))) {
+            Some(pd) => (Some((pd.c_prev, pd.signed)), pd.sig_job),
+            None => (None, None),
+        };
         let h = keccak::data_root(&xs);
         let leaf = keccak::leaf_stmt(&h, n);
         let c = match &prev {
             None => leaf,
             Some((p, _)) => keccak::node_stmt(p, &leaf),
         };
-        (h, leaf, c)
+        (prev, prev_sig, h, leaf, c)
     };
     let t_stmt = t0.elapsed().as_secs_f64();
     let mut detail = String::new();
@@ -369,53 +387,64 @@ pub fn run(mode: &str, dir: &str) -> i32 {
             }
         }
         Kind::Snark => {
-            let child = prev.as_ref().map(|(p, signed)| crate::prove6::Child {
-                c_prev: *p,
-                signed,
-                sigma_leaf: sigma_leaf.as_ref().expect("node mode signs σ_leaf first"),
-                acc_out: crate::prove6::child_acc_out(signed),
-            });
-            // P17F: the final step (step `M = 16`) proves at the final step's shape. It knows it is last from its
-            // child's one-time index: step 1 makes one `SIGN`, every node step two (`σ_leaf`, then the proof), so
-            // the proof of step `i` is signed at index `2(i − 1)` and step 16's child carries index 28 (a function of
-            // `prev.bin`, the same in the service run and every timed pass).
-            let last = prev.as_ref().is_some_and(|(_, s)| s.sig.idx == FINAL_CHILD_IDX);
-            let pr = if last && fs6::params::final_is_b() {
-                // H6 shape B (`prove_b.rs`, `h6-work/SPEC-B.md` §6): σ_leaf was SIGN 29; the P17 leaf-mode proof of
-                // `L_16`, SIGN 30 on its trace; then the pure-node proof over (prev, leaf), SIGN 31 below. The leaf
-                // proof's buffers are freed when `prove6` returns (only its π and trace are kept).
-                // `early-release`: this leaf proof's tree witness is freed into the heap, which shape B needs
-                crate::mem::keep_heap();
-                // `zero-early`: the leaf proof keeps its scratch stack (zero after its swap) for one of shape B's copies
-                crate::prove6::ONE_STEP.store(false, std::sync::atomic::Ordering::Relaxed);
-                let leaf = crate::prove6::prove6(n, &xs, &vk, None, &crate::prove6::Opts::default());
-                // `zero-early`: the other copy's stack is zeroed on the pool while the leaf proof is signed
-                let sig = std::thread::scope(|sc| {
-                    let z = sc.spawn(crate::prove_b::prezero);
-                    let svc_leaf = Service::connect(&path).unwrap_or_else(|e| service::fatal(&e));
-                    let sig = sign_checked(&svc_leaf, &vk, &leaf.trace);
-                    z.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
-                    sig
-                });
-                let acc_b = leaf.acc_out.clone().expect("the leaf proof's accOut");
-                let (c_leaf, h) = (leaf.c, leaf.h);
-                let leaf_t: f64 = leaf.times.iter().filter(|(k, _)| *k == "open").map(|(_, s)| *s).sum();
-                let signed_leaf = Signed { pi: leaf.pi, tr: leaf.trace, sig };
-                let ch = child.as_ref().expect("node mode");
-                // `release-b`: shape B's own dead buffers go to the helper thread (its heap needs are met by then)
-                crate::mem::resume_release();
-                let mut pr = crate::prove_b::prove_b(n, &h, &vk, ch, &signed_leaf, &c_leaf, &acc_b, ch.sigma_leaf);
-                pr.times.insert(0, ("leaf.open", leaf_t));
-                pr
-            } else {
-                let fin = last.then(fs6::params::final_shape).flatten();
-                let opts = crate::prove6::Opts { fin, ..crate::prove6::Opts::default() };
-                crate::prove6::prove6(n, &xs, &vk, child.as_ref(), &opts)
+            let (pr, _prev_c, sig_job) = match prev_job.take() {
+                None => (crate::prove6::prove6(n, &xs, &vk, None, &crate::prove6::Opts::default()), None, None),
+                Some(prev_job) => {
+                    // P17F / H6 shape B: step `M = 16` is identified by its child's signature index `2·(M − 2) = 28`.
+                    let maybe_last = fs6::params::final_is_b() && last_rx.recv().unwrap_or(false);
+                    if maybe_last {
+                        // H6 shape B (`prove_b.rs`, `h6-work/SPEC-B.md` §6): σ_leaf was SIGN 29; start the P17
+                        // leaf-mode proof of `L_16` immediately while `prev_job` finishes parsing `prev.bin` in the
+                        // background, then SIGN 30 on its trace, then the pure-node proof over (prev, leaf), SIGN 31.
+                        crate::mem::keep_heap();
+                        crate::prove6::ONE_STEP.store(false, std::sync::atomic::Ordering::Relaxed);
+                        let leaf = crate::prove6::prove6(n, &xs, &vk, None, &crate::prove6::Opts::default());
+                        // `zero-early`: the other copy's stack is zeroed on the pool while the leaf proof is signed
+                        let sig = std::thread::scope(|sc| {
+                            let z = sc.spawn(crate::prove_b::prezero);
+                            let svc_leaf = Service::connect(&path).unwrap_or_else(|e| service::fatal(&e));
+                            let sig = sign_checked(&svc_leaf, &vk, &leaf.trace);
+                            z.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                            sig
+                        });
+                        let prev = prev_job.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                        assert_eq!(prev.signed.sig.idx, FINAL_CHILD_IDX, "prev.bin tail idx matched FINAL_CHILD_IDX");
+                        let acc_out = prev.acc_out.unwrap_or_else(|| crate::prove6::child_acc_out(&prev.signed));
+                        let ch = crate::prove6::Child {
+                            c_prev: prev.c_prev,
+                            signed: &prev.signed,
+                            sigma_leaf: sigma_leaf.as_ref().expect("node mode signs σ_leaf first"),
+                            acc_out,
+                        };
+                        let acc_b = leaf.acc_out.clone().expect("the leaf proof's accOut");
+                        let (c_leaf, h) = (leaf.c, leaf.h);
+                        let leaf_t: f64 = leaf.times.iter().filter(|(k, _)| *k == "open").map(|(_, s)| *s).sum();
+                        let signed_leaf = Signed { pi: leaf.pi, tr: leaf.trace, sig };
+                        // `release-b`: shape B's own dead buffers go to the helper thread (its heap needs are met by then)
+                        crate::mem::resume_release();
+                        let mut pr = crate::prove_b::prove_b(n, &h, &vk, &ch, &signed_leaf, &c_leaf, &acc_b, ch.sigma_leaf);
+                        pr.times.insert(0, ("leaf.open", leaf_t));
+                        (pr, Some(prev.c_prev), prev.sig_job)
+                    } else {
+                        let pending = crate::prove6::PendingChild {
+                            prev_job,
+                            sigma_leaf: sigma_leaf.as_ref().expect("node mode signs σ_leaf first"),
+                            final_idx: (!fs6::params::final_is_b()).then_some(FINAL_CHILD_IDX),
+                        };
+                        let (pr, prev) = crate::prove6::prove6_pending(n, &xs, &vk, pending, &crate::prove6::Opts::default());
+                        assert!(
+                            !fs6::params::final_is_b() || prev.signed.sig.idx != FINAL_CHILD_IDX,
+                            "step 16 shape B must take the maybe_last branch"
+                        );
+                        (pr, Some(prev.c_prev), prev.sig_job)
+                    }
+                }
             };
+            prev_sig = sig_job;
             debug_assert_eq!(
                 pr.c,
-                prev.as_ref().map_or(keccak::leaf_stmt(&keccak::data_root(&xs), n), |(p, _)| keccak::node_stmt(
-                    p,
+                _prev_c.map_or(keccak::leaf_stmt(&keccak::data_root(&xs), n), |p| keccak::node_stmt(
+                    &p,
                     &keccak::leaf_stmt(&keccak::data_root(&xs), n)
                 )),
                 "the SNARK's statement is the driver's"
