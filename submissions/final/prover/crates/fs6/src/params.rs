@@ -319,7 +319,7 @@ pub enum FinalStep {
 
 /// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
 /// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
-pub const FINAL_STEP: FinalStep = FinalStep::B;
+pub const FINAL_STEP: FinalStep = FinalStep::P17S;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],
 /// `h6-work/SPEC-B.md`) instead of [`final_shape`]'s: yes in a `P17` build. Dev only, with `dev-final`:

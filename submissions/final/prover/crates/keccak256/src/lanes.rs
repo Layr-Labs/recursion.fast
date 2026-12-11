@@ -69,6 +69,26 @@ pub(crate) fn permute_first_row<S: Lane>(a: &mut [S; STATE_LANES]) {
     round::<S, 1>(&e, a, &mut c, RC[RC.len() - 1]);
 }
 
+/// [`permute_first_row`] when only lane 2 is tested (PoW grind): skips 22 lanes in round 23.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+#[inline(always)]
+pub(crate) fn permute_lane2_only<S: Lane>(a: &mut [S; STATE_LANES]) -> S {
+    let mut c: [S; 5] = core::array::from_fn(|x| S::xor5(a[x], a[x + 5], a[x + 10], a[x + 15], a[x + 20]));
+    let mut e = *a;
+    for &[rc0, rc1] in RC[..RC.len() - 2].as_chunks::<2>().0 {
+        round::<S, 5>(a, &mut e, &mut c, rc0);
+        round::<S, 5>(&e, a, &mut c, rc1);
+    }
+    round::<S, 5>(a, &mut e, &mut c, RC[RC.len() - 2]);
+    let d2 = S::theta_d(c[1], c[3]);
+    let d3 = S::theta_d(c[2], c[4]);
+    let d4 = S::theta_d(c[3], c[0]);
+    let b2 = e[12].xor(d2).rotl::<43>();
+    let b3 = e[18].xor(d3).rotl::<21>();
+    let b4 = e[24].xor(d4).rotl::<14>();
+    S::chi(b2, b3, b4)
+}
+
 /// One round from `a` into the first `ROWS` rows of `out`, `c` holding the column parities of `a` on entry and, for a
 /// whole round, of `out` on exit.
 #[cfg(target_arch = "x86_64")]
@@ -372,31 +392,72 @@ pub fn first_pow_nonce(state: &[u64; STATE_LANES], rest: &[u8], nonces: Range<u6
     let (at, sh) = (rest.len() / 8, 8 * (rest.len() % 8) as u32);
     let base: [Backend; STATE_LANES] = core::array::from_fn(|i| Backend::splat(template[i]));
     let mut f = nonces.start;
-    while f < nonces.end {
-        let vs: [u64; LANES] = core::array::from_fn(|l| f.wrapping_add(l as u64));
-        let mut st = base;
-        st[at] = st[at].xor(Backend::load(&vs.map(|v| v << sh)));
-        if sh > 0 {
-            st[at + 1] = st[at + 1].xor(Backend::load(&vs.map(|v| v >> (64 - sh))));
-        }
-        permute_first_row(&mut st);
-        let mut pow = [0u64; LANES];
-        st[2].store(&mut pow);
-        let n = (nonces.end - f).min(LANES as u64) as usize;
-        if let Some(l) = pow[..n].iter().position(|w| w & mask == 0) {
-            let mut words = [[0u64; LANES]; OUT_LEN / 8];
-            for (lane, words) in st.iter().zip(&mut words) {
-                lane.store(words);
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    {
+        use core::arch::x86_64::*;
+        let mask_v = unsafe { _mm512_set1_epi64(mask as i64) };
+        let step_v = unsafe { _mm512_set1_epi64(8) };
+        let mut v_vec = unsafe { _mm512_set_epi64(
+            f.wrapping_add(7) as i64, f.wrapping_add(6) as i64, f.wrapping_add(5) as i64, f.wrapping_add(4) as i64,
+            f.wrapping_add(3) as i64, f.wrapping_add(2) as i64, f.wrapping_add(1) as i64, f as i64,
+        ) };
+        while f < nonces.end {
+            let mut st = base;
+            if sh == 0 {
+                st[at] = x86::Avx512(unsafe { _mm512_xor_si512(st[at].0, v_vec) });
+            } else {
+                let lo = unsafe { _mm512_sll_epi64(v_vec, _mm_cvtsi32_si128(sh as i32)) };
+                let hi = unsafe { _mm512_srl_epi64(v_vec, _mm_cvtsi32_si128((64 - sh) as i32)) };
+                st[at] = x86::Avx512(unsafe { _mm512_xor_si512(st[at].0, lo) });
+                st[at + 1] = x86::Avx512(unsafe { _mm512_xor_si512(st[at + 1].0, hi) });
             }
-            let mut d = [0u8; OUT_LEN];
-            for (w, bytes) in d.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-                *bytes = words[w][l].to_le_bytes();
+            let lane2 = permute_lane2_only(&mut st);
+            let n = (nonces.end - f).min(LANES as u64) as usize;
+            let hit = unsafe { _mm512_testn_epi64_mask(lane2.0, mask_v) } & (((1u16 << n) - 1) as u8);
+            if hit != 0 {
+                let l = hit.trailing_zeros() as usize;
+                let v = f.wrapping_add(l as u64);
+                let mut st1 = template;
+                st1[at] ^= v << sh;
+                if sh > 0 {
+                    st1[at + 1] ^= v >> (64 - sh);
+                }
+                crate::keccak_f(&mut st1);
+                return Some((v, crate::digest_of(&st1)));
             }
-            return Some((f + l as u64, d));
+            v_vec = unsafe { _mm512_add_epi64(v_vec, step_v) };
+            f = f.saturating_add(LANES as u64);
         }
-        f = f.saturating_add(LANES as u64);
+        None
     }
-    None
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    {
+        while f < nonces.end {
+            let vs: [u64; LANES] = core::array::from_fn(|l| f.wrapping_add(l as u64));
+            let mut st = base;
+            st[at] = st[at].xor(Backend::load(&vs.map(|v| v << sh)));
+            if sh > 0 {
+                st[at + 1] = st[at + 1].xor(Backend::load(&vs.map(|v| v >> (64 - sh))));
+            }
+            permute_first_row(&mut st);
+            let mut pow = [0u64; LANES];
+            st[2].store(&mut pow);
+            let n = (nonces.end - f).min(LANES as u64) as usize;
+            if let Some(l) = pow[..n].iter().position(|w| w & mask == 0) {
+                let mut words = [[0u64; LANES]; OUT_LEN / 8];
+                for (lane, words) in st.iter().zip(&mut words) {
+                    lane.store(words);
+                }
+                let mut d = [0u8; OUT_LEN];
+                for (w, bytes) in d.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                    *bytes = words[w][l].to_le_bytes();
+                }
+                return Some((f + l as u64, d));
+            }
+            f = f.saturating_add(LANES as u64);
+        }
+        None
+    }
 }
 
 /// The digests of [`LANES`] inputs of `len` bytes, input `l` at `inputs[l * len..]`.
@@ -629,7 +690,7 @@ mod x86 {
     /// Eight states in a ZMM register, with a native rotate and `vpternlogq` for χ and the column parity.
     #[cfg(target_feature = "avx512f")]
     #[derive(Clone, Copy)]
-    pub(super) struct Avx512(__m512i);
+    pub(super) struct Avx512(pub(super) __m512i);
 
     #[cfg(target_feature = "avx512f")]
     impl Lane for Avx512 {
