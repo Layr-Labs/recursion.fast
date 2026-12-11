@@ -223,15 +223,18 @@ impl<'o> Transcript<'o> {
     }
 
     /// Compact `OPEN(i)` of `tree` at `positions` (`CompactBCodec.openCompressed`): writes deduplicated leaf rows
-    /// and pruned sibling digests to `payload` (NOT `self.body`), and appends the level-major queries to `self.trace`.
+    /// (stripping `zeros` leading zero bytes and `tail_omit` trailing recoverable bytes) and pruned sibling digests
+    /// to `payload` (NOT `self.body`), and appends the level-major queries to `self.trace`.
     pub fn open_compact(
         &mut self,
         tree: &Tree6,
         positions: &[usize],
+        zeros: usize,
+        tail_omit: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
     ) {
-        tree.open_compact(positions, leaf, payload, &mut self.trace);
+        tree.open_compact(self.o, positions, zeros, tail_omit, leaf, payload, &mut self.trace);
     }
 
     /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
@@ -240,42 +243,115 @@ impl<'o> Transcript<'o> {
     pub fn draw_positions_adaptive(
         &mut self,
         l: &crate::params::Level,
+        zeros: usize,
+        tail_omit: usize,
         target_bytes: usize,
         max_tries: usize,
     ) -> (Vec<usize>, usize) {
         assert!((1..=32).contains(&l.grind_query), "a group's grind is 1..=32 bits");
         assert!(max_tries >= 1);
+        let wire_leaf = l.leaf_bytes - zeros - tail_omit;
         let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
         prefix.extend_from_slice(&self.st);
         prefix.extend_from_slice(&self.buf);
         let n_draws = l.position_draws();
+        let n_extra = n_draws.saturating_sub(1);
         let path = l.path();
-        let mut from = 0u64;
-        let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
-        for _ in 0..max_tries {
-            let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
-            self.candidates += asked;
-            from = nonce + 1;
+        let from = 0u64;
+        const MAX_DRAWS: usize = 32;
+        let eval_buf = |o: &dyn Oracle, a0: Digest, extra_out: &mut [Digest], pos_out: &mut [usize]| -> usize {
             let mut cur_st = a0;
-            let mut draws = Vec::with_capacity(n_draws);
-            let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
-            draws.push(codec::chi(&a0));
-            for _ in 1..n_draws {
-                cur_st = oracle::ask(self.o, &cur_st);
-                extra.push(cur_st);
-                draws.push(codec::chi(&cur_st));
+            if n_draws <= MAX_DRAWS {
+                let mut draws = [[0u64; 2]; MAX_DRAWS];
+                draws[0] = codec::chi(&a0);
+                for d in 1..n_draws {
+                    cur_st = oracle::ask(o, &cur_st);
+                    extra_out[d - 1] = cur_st;
+                    draws[d] = codec::chi(&cur_st);
+                }
+                merkle::positions_into(&draws[..n_draws], l.ht, pos_out);
+            } else {
+                let mut draws = Vec::with_capacity(n_draws);
+                draws.push(codec::chi(&a0));
+                for d in 1..n_draws {
+                    cur_st = oracle::ask(o, &cur_st);
+                    extra_out[d - 1] = cur_st;
+                    draws.push(codec::chi(&cur_st));
+                }
+                merkle::positions_into(&draws, l.ht, pos_out);
             }
-            let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
-            let take = best.as_ref().is_none_or(|b| sz < b.4);
-            if take {
-                best = Some((nonce, a0, extra, pos, sz));
+            merkle::compact_batch_bytes(pos_out, path, wire_leaf)
+        };
+        let (nonce, a0, extra, pos, sz) = if let Some((nonce, a0, cached, sz, asked)) = self.o.find_pow_matching(
+            &prefix,
+            from,
+            l.grind_query,
+            max_tries,
+            target_bytes,
+            n_extra,
+            l.queries,
+            &eval_buf,
+        ) {
+            self.candidates += asked;
+            let (extra, pos) = cached.unwrap_or_else(|| {
+                let mut extra = vec![[0u8; 32]; n_extra];
+                let mut pos = vec![0usize; l.queries];
+                let _ = eval_buf(self.o, a0, &mut extra, &mut pos);
+                (extra, pos)
+            });
+            (nonce, a0, extra, pos, sz)
+        } else {
+            let eval_hit = |o: &dyn Oracle, nonce: u64, a0: Digest| -> (u64, Digest, Vec<Digest>, Vec<usize>, usize) {
+                let mut extra = vec![[0u8; 32]; n_extra];
+                let mut pos = vec![0usize; l.queries];
+                let sz = eval_buf(o, a0, &mut extra, &mut pos);
+                (nonce, a0, extra, pos, sz)
+            };
+            let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
+            if max_tries == 1 {
+                let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
+                self.candidates += asked;
+                best = Some(eval_hit(self.o, nonce, a0));
+            } else {
+                // Reuse each fetched nonce window across all passing nonces in strictly increasing order before
+                // asking the next window, preserving bit-identical nonce selection with `find_pow_matching`.
+                let g = l.grind_query;
+                let w = window(g);
+                let mut answers = vec![[0u8; 32]; w as usize];
+                let mut first = from;
+                let mut tries = 0usize;
+                'search: loop {
+                    let hits = std::sync::Mutex::new(Vec::<usize>::new());
+                    oracle::batch_nonces_then(self.o, &prefix, first, &mut answers, &|off, sub| {
+                        let mut local = Vec::new();
+                        for (i, a) in sub.iter().enumerate() {
+                            if codec::pow_ok(a, g) {
+                                local.push(off + i);
+                            }
+                        }
+                        if !local.is_empty() {
+                            hits.lock().unwrap().extend(local);
+                        }
+                    });
+                    self.candidates += w;
+                    let mut hits = hits.into_inner().unwrap();
+                    hits.sort_unstable();
+                    for idx in hits {
+                        let cand = eval_hit(self.o, first + idx as u64, answers[idx]);
+                        let sz = cand.4;
+                        if best.as_ref().is_none_or(|b| sz < b.4) {
+                            best = Some(cand);
+                        }
+                        tries += 1;
+                        if sz <= target_bytes || tries >= max_tries {
+                            break 'search;
+                        }
+                    }
+                    first += w;
+                }
             }
-            if sz <= target_bytes {
-                break;
-            }
-        }
-        let (nonce, a0, extra, pos, sz) = best.unwrap();
+            best.unwrap()
+        };
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
         self.nonces += 1;
