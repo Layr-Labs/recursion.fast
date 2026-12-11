@@ -46,18 +46,18 @@ def grpB0 (nr n K : ℕ) : GroupX :=
     ldF (XGB.tbD 0) (XGB.BD 0) (XGB.ht6 0), nr, n, dB 0 + 3⟩
 
 /-- **Level 0's groups at shape B**: five rounds; round `r` compares `2·2^r` columns and decodes `2·2^(r+1)`, the last
-round only the `32 ≥ 31` columns the level-0 map reads (slots 0–15, real parts). -/
-def gsB0 : List GroupX := [grpB0 1 4 2, grpB0 1 8 4, grpB0 1 16 8, grpB0 1 32 16, grpB0 1 32 32]
+round decoding the `50` columns the level-0 map reads (slots 0–24, real parts). -/
+def gsB0 : List GroupX := [grpB0 1 4 2, grpB0 1 8 4, grpB0 1 16 8, grpB0 1 32 16, grpB0 1 50 32]
 
-/-- **The levels at shape B**: level 0 glues level 1's columns and expands the 18-word committed rows with five folds;
+/-- **The levels at shape B**: level 0 glues level 1's columns and expands the 26-word committed rows with five folds;
 levels 1–3 are `P17H`'s. -/
 def LvB (F : FrontA) : ℕ → LevelX
   | 0 => ⟨tr0MB (kapD 1) 4 (XGB.colBD 1) (XGB.strD 1) (F.hi 0) (XGB.colBD 0) (XGB.strD 0) (XGB.ht6 0) (XGB.wB6 0)
       (XGB.bfD 0) (F.ch 0) (XGB.tbD 0) (XGB.tSD 0), gsB0, XGB.BD 0, XGB.colBD 0, XGB.strD 0⟩
   | i + 1 => XGB.LvD F (i + 1)
 
-/-- **The level-0 map at shape B**: stack slot `m < 16` from level 0's column `2m` (lane `m`, real part). -/
-def finXB : XIR := finIR (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 16
+/-- **The level-0 map at shape B**: stack slot `m < 25` from level 0's column `2m` (lane `m`, real part). -/
+def finXB : XIR := finIR (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 25
 
 /-- **The shape-B descent**: levels 3 down to 0, then the level-0 map. -/
 def descB (F : FrontA) : XIR := XGB.descX6 (LvB F) finXB
@@ -65,7 +65,7 @@ def descB (F : FrontA) : XIR := XGB.descX6 (LvB F) finXB
 /-! ## Parts -/
 
 theorem finXB_part : PartOk finXB XGB.finCap := by
-  obtain ⟨a, b, c, d⟩ := finIR_part (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 16 (by norm_num)
+  obtain ⟨a, b, c, d⟩ := finIR_part (fun m ↦ XGB.colBD 0 + XGB.strD 0 * (2 * m)) 25 (by norm_num)
   exact ⟨a, b, c, fun t ↦ (d t).trans (by simp only [stride6, XGB.finCap]; norm_num)⟩
 
 theorem sbPartB0 (B colB str tS K n : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) :
@@ -141,9 +141,9 @@ theorem sizeIR_descB (F : FrontA) : sizeIR (descB F) ≤ 2 ^ 19 :=
 
 /-! ## Cost -/
 
-/-- **The shape-B descent's cost**: level 0 at 5 rounds and 92 columns, levels 1–3 as at `P17H`, and `fin`. -/
+/-- **The shape-B descent's cost**: level 0 at 5 rounds and 110 columns, levels 1–3 as at `P17H`, and `fin`. -/
 theorem cost_descB_le (F : FrontA) (t : ℕ) : cost (descB F) t ≤
-    XGB.lvB 0 5 92 5 + XGB.lvB 1 4 128 1 + XGB.lvB 2 4 128 1 + XGB.lvB 3 4 128 1 + XGB.finCap + 4 := by
+    XGB.lvB 0 5 110 5 + XGB.lvB 1 4 128 1 + XGB.lvB 2 4 128 1 + XGB.lvB 3 4 128 1 + XGB.finCap + 4 := by
   have hg : ∀ i < 4, ∀ g ∈ (LvB F i).gs, XGB.GroupOk i g := fun i hi ↦ groupOkB F hi
   have hn : ∀ i < 4, ∀ g ∈ (LvB F i).gs, g.nr ≤ rds i := fun i hi ↦ nrB F hi
   have lv : ∀ i (hi : i < 4) (R Ln G : ℕ), ((LvB F i).gs.map GroupX.nr).sum = R →
@@ -153,7 +153,7 @@ theorem cost_descB_le (F : FrontA) (t : ℕ) : cost (descB F) t ≤
     have h := XGB.cost_levelX_le' (trPartB F hi) (hg i hi) (hn i hi) t
     rw [e1, e2, e3] at h
     exact h
-  have c0 := lv 0 (by norm_num) 5 92 5 (by simp [LvB, gsB0, grpB0]) (by simp [LvB, gsB0, grpB0])
+  have c0 := lv 0 (by norm_num) 5 110 5 (by simp [LvB, gsB0, grpB0]) (by simp [LvB, gsB0, grpB0])
     (by simp [LvB, gsB0])
   have c1 := lv 1 (by norm_num) 4 128 1 (by simp [LvB, XGB.LvD, XGB.gsD, XGB.grpD])
     (by simp [LvB, XGB.LvD, XGB.gsD, XGB.grpD]) (by simp [LvB, XGB.LvD, XGB.gsD])
@@ -174,7 +174,7 @@ structure DescOkGB (descB : XIR) : Prop where
 
 /-- **The shape-B level budget** is within `2^47 − 2^42 − 2^41`. -/
 theorem budgetDB :
-    XGB.lvB 0 5 92 5 + XGB.lvB 1 4 128 1 + XGB.lvB 2 4 128 1 + XGB.lvB 3 4 128 1 + XGB.finCap + 4 ≤
+    XGB.lvB 0 5 110 5 + XGB.lvB 1 4 128 1 + XGB.lvB 2 4 128 1 + XGB.lvB 3 4 128 1 + XGB.finCap + 4 ≤
       2 ^ 47 - 2 ^ 42 - 2 ^ 41 := by
   simp only [XGB.lvB, XGB.ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
     XGB.trCap, XGB.ldCap, XGB.finCap]
@@ -217,18 +217,17 @@ theorem descOkGB (F : FrontA) {fill : XIR} {c : ℕ} (hp : PartOk fill c) (hc : 
 
 /-! ## Level 0's layout at shape B -/
 
-/-- **Level 0's layout facts at shape B**: the 18-word rows inside `P17H`'s rows region, the buffers `bsz 22 0 5 k`
-inside `P17H`'s (`bsz 22 0 6 k`, so the regions stay disjoint), the five tables below the builder's, the columns and
-the level-0 map's 16 slots below `2^31`, and the map's slots (`colB6 + 16·2^18`) clear of the rows, buffers and
-columns it reads. -/
+/-- **Level 0's layout facts at shape B**: the 26-word rows fit below `bfD 0 0`, the buffers `bsz 23 0 5 k`
+fit inside `bsz 22 0 6 k`, the five tables lie below the builder's, the 50 columns and the level-0 map's 25 slots
+lie below `2^31`, and the map's slots (`colB6 + 25·2^18`) clear the rows, buffers and columns it reads. -/
 theorem layoutB0 :
-    XGB.wB6 0 + 18 * 2 ^ 23 ≤ XGB.wB6 0 + 46 * 2 ^ 22 ∧
+    XGB.wB6 0 + 26 * 2 ^ 23 ≤ XGB.bfD 0 0 ∧
     (∀ k ≤ 5, bsz 23 0 5 k ≤ bsz 22 0 6 k) ∧
     XGB.tbD 0 + 2 * rndB 0 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * rndB 0 + 1 < XGB.BD 0 ∧
-    XGB.colBD 0 + XGB.strD 0 * 32 ≤ 2 ^ 31 ∧
-    colB6 + 16 * stride6 ≤ XGB.wB6 0 ∧
+    XGB.colBD 0 + XGB.strD 0 * 50 ≤ 2 ^ 31 ∧
+    colB6 + 25 * stride6 ≤ XGB.wB6 0 ∧
     2 ^ (4 + kapD 1) + rndB 0 ≤ XGB.strD 0 := by
-  refine ⟨by norm_num, fun k hk ↦ ?_, by decide +kernel, by decide +kernel, by decide +kernel,
+  refine ⟨by decide +kernel, fun k hk ↦ ?_, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel⟩
   simp only [bsz]
   have : 23 + (0 + 5 - k) ≤ 22 + (0 + 6 - k) := by omega

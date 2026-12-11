@@ -51,7 +51,7 @@ def regClaimB (Ti : TInst6) (s : YSrc) (ry2 : List E2) (v : E2) : Lvm6.StackClai
 
 /-- **The relayout point claim of copy `t`** (rows 32/33) on STREAM t. -/
 def recClaimB (t : ℕ) (rr : List E2) (v : E2) : Lvm6.StackClaim6 :=
-  recClaimG 18 ((14 + t) * 2 ^ 18) (BClaimG.point ⟨relayRounds, 0⟩ rr v).onStack
+  recClaimG 18 (SPB.streamSlotB t * 2 ^ 18) (BClaimG.point ⟨relayRounds, 0⟩ rr v).onStack
 
 /-- **Shape B's typed claims on the stack** (SPEC-B §4 rows 32–39). -/
 def claimsOnStackB (Ti : TInst6) (out : OutB) : List Lvm6.StackClaim6 :=
@@ -62,8 +62,9 @@ def claimsOnStackB (Ti : TInst6) (out : OutB) : List Lvm6.StackClaim6 :=
 /-! ## The index map stays in the B stack -/
 
 theorem vB_lt {t w i : ℕ} (ht : t < 2) (h : vB t w = some i) : i < 2 ^ 23 := by
-  unfold vB at h
-  split_ifs at h <;> (obtain rfl := Option.some.inj h) <;> omega
+  unfold vB SPB.streamSlotB at h
+  dsimp only at h
+  split_ifs at h <;> simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;> omega
 
 theorem viewB_ge (t : ℕ) (q : Lvm6.Stack) {n : ℕ} (hn : 2 ^ 24 ≤ n) : viewB t q n = 0 := by
   unfold viewB
@@ -175,24 +176,24 @@ theorem regB_eq (hTi : Ti.Ok) (pB : List E2) (q : Column 23 × Column 18) (s : Y
 /-! ## Relayout claims -/
 
 /-- **Copy `t`'s relayout claim holds** when its value is the view's `C_rec` at the point. -/
-theorem holds_recClaimBG {M : ℕ} (hM : 18 ≤ M) {t : ℕ} (hs : 14 + t < 2 ^ (M - 18)) (rr : List E2)
+theorem holds_recClaimBG {M : ℕ} (hM : 18 ≤ M) {t : ℕ} (hs : SPB.streamSlotB t < 2 ^ (M - 18)) (rr : List E2)
     (hrr : rr.length = relayRounds) (v : E2)
     (q : Lvm6.Stack) (hv : v = Lvm6.PhB.mleR rr (recE (toPair (viewB t q)).2)) :
     Lvm6.StackClaim6.Holds M (recClaimB t rr v) q := by
   unfold recClaimB
-  rw [holds_recG M 18 (14 + t) hM hs]
+  rw [holds_recG M 18 (SPB.streamSlotB t) hM hs]
   unfold ClaimE.Holds BClaimG.onStack BClaimG.point
   dsimp only
   rw [Fin.sum_univ_eq_sum_range (fun x ↦ eqAboveG ⟨relayRounds, 0⟩ (bitsF x relayRounds) *
     eqEvalF rr ((bitsF x relayRounds).take relayRounds) *
-      algebraMap K E2 ((toPairG M 18 ((14 + t) * 2 ^ 18) q).2.values.getD x 0)) (2 ^ relayRounds), hv]
+      algebraMap K E2 ((toPairG M 18 (SPB.streamSlotB t * 2 ^ 18) q).2.values.getD x 0)) (2 ^ relayRounds), hv]
   unfold Lvm6.PhB.mleR recE
   refine Finset.sum_congr rfl fun x hx ↦ ?_
   have hx' : x < 2 ^ 18 := Finset.mem_range.mp hx
   have ha : eqAboveG ⟨relayRounds, 0⟩ (bitsF x relayRounds : List E2) = 1 := by
     simp [eqAboveG, selPtF, eqEvalF]
   have he : eqEvalF rr (bitsF x relayRounds) = eqAtF rr x := by rw [← eqEvalF_bitsF rr x, hrr]
-  have hw : (toPairG M 18 ((14 + t) * 2 ^ 18) q).2.values.getD x 0 = (toPair (viewB t q)).2.values.getD x 0 := by
+  have hw : (toPairG M 18 (SPB.streamSlotB t * 2 ^ 18) q).2.values.getD x 0 = (toPair (viewB t q)).2.values.getD x 0 := by
     unfold toPairG toPair
     rw [colOf_getD _ hx', colOf_getD _ hx', NodeB.viewB_of_vB q (NodeB.vB_rec t hx')]
     exact congrArg q (by ring)
@@ -201,7 +202,8 @@ theorem holds_recClaimBG {M : ℕ} (hM : 18 ≤ M) {t : ℕ} (hs : 14 + t < 2 ^ 
 theorem holds_recClaimB {t : ℕ} (ht : t < 2) (rr : List E2) (hrr : rr.length = relayRounds) (v : E2)
     (q : Lvm6.Stack) (hv : v = Lvm6.PhB.mleR rr (recE (toPair (viewB t q)).2)) :
     Lvm6.StackClaim6.Holds 23 (recClaimB t rr v) q :=
-  holds_recClaimBG (M := 23) (by norm_num) (by show 14 + t < 2 ^ 5; omega) rr hrr v q hv
+  holds_recClaimBG (M := 23) (by norm_num)
+    (by show SPB.streamSlotB t < 2 ^ 5; simp only [SPB.streamSlotB]; split <;> omega) rr hrr v q hv
 
 /-- A mini-bus claim on the B stack's column is a stack claim. -/
 theorem holds_clB (c : ClaimE) (q : Column 23 × Column 18) (h : ClaimE.Holds 23 c q.1) :
@@ -259,6 +261,6 @@ theorem isMA_regClaimB (s : YSrc) (ry2 : List E2) (v : E2) (ν : ℕ) : IsMA ν 
 
 theorem isMA_recClaimB (t : ℕ) (rr : List E2) (v : E2) (ν : ℕ) : IsMA ν (recClaimB t rr v).1 := by
   unfold recClaimB recClaimG BClaimG.onStack BClaimG.point
-  exact isMA_above ⟨18, (14 + t) * 2 ^ 18⟩ (fun ν' ↦ isMA_above ⟨relayRounds, 0⟩ (isMA_eqEvalF rr) ν') ν
+  exact isMA_above ⟨18, SPB.streamSlotB t * 2 ^ 18⟩ (fun ν' ↦ isMA_above ⟨relayRounds, 0⟩ (isMA_eqEvalF rr) ν') ν
 
 end Lvm6.PhB

@@ -25,10 +25,10 @@ open Lvm Lvm.M3 Lvm6.Node.Mb Lvm6.MbB Lvm6.NodeB
 attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
 
 /-- Copy `t`'s mini-bus parameters on the B stack. -/
-def parB (P : MbPar) (t : ℕ) : MbPar := { P with nu := 23, cnt0 := 2 ^ 22 + 2 ^ 16 + 8192 * t }
+def parB (P : MbPar) (t : ℕ) : MbPar := { P with nu := 23, cnt0 := 225 * 2 ^ 14 + 8192 * t }
 
-/-- Copy `t`'s stream window (`STREAM t` = slot `14 + t`). -/
-def soB (t : ℕ) : ℕ := 2 ^ 18 * (14 + t)
+/-- Copy `t`'s stream window (`STREAM t` = slot `SPB.streamSlotB t`). -/
+def soB (t : ℕ) : ℕ := 2 ^ 18 * SPB.streamSlotB t
 
 /-- The relocated word (`0` when unmapped). -/
 def relW (t y : ℕ) : ℕ := (vB t y).getD 0
@@ -44,29 +44,30 @@ theorem vB_stream (t : ℕ) {n : ℕ} (hn : n < 2 ^ 18) :
   congr 1; omega
 
 theorem vB_cnt (t : ℕ) {n : ℕ} (hn : n < 8192) :
-    vB t (41 * 2 ^ 18 + n) = some (2 ^ 22 + 2 ^ 16 + 8192 * t + n) := by
+    vB t (41 * 2 ^ 18 + n) = some (225 * 2 ^ 14 + 8192 * t + n) := by
   unfold vB
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos ⟨by omega, by omega⟩]
   exact congrArg some (by omega)
 
 
 theorem vB_r1 {t y : ℕ} (h : 33 * 2 ^ 18 ≤ y ∧ y < 34 * 2 ^ 18) :
-    vB t y = some (y - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t)) := by
+    vB t y = some (y - 33 * 2 ^ 18 + 2 ^ 18 * SPB.streamSlotB t) := by
   unfold vB; rw [if_pos h]
 theorem vB_r2 {t y : ℕ} (h : 17 * 2 ^ 19 ≤ y ∧ y < 18 * 2 ^ 19) :
-    vB t y = some ((y - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((y - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2) := by
+    vB t y = some ((y - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t +
+      2 ^ 14 * (let s := (y - 17 * 2 ^ 19) / 2 ^ 13; if s < 25 then s else 75 + s)) := by
   unfold vB; rw [if_neg (by omega), if_pos h]
 theorem vB_r3 {t y : ℕ} (h : 9 * 2 ^ 20 ≤ y ∧ y < 10 * 2 ^ 20) :
-    vB t y = some (y - 9 * 2 ^ 20 + 2 ^ 20 * t) := by
+    vB t y = some (y - 9 * 2 ^ 20 + (4 + t) * 2 ^ 20) := by
   unfold vB; rw [if_neg (by omega), if_neg (by omega), if_pos h]
 theorem vB_r4 {t y : ℕ} (h : 40 * 2 ^ 18 ≤ y ∧ y < 41 * 2 ^ 18) :
-    vB t y = some ((y - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (y - 40 * 2 ^ 18) / 2 ^ 13)) := by
+    vB t y = some ((y - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (200 + (y - 40 * 2 ^ 18) / 2 ^ 13)) := by
   unfold vB; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos h]
 theorem vB_r5 {t y : ℕ} (h : 41 * 2 ^ 18 ≤ y ∧ y < 41 * 2 ^ 18 + 8192) :
-    vB t y = some (y - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t)) := by
+    vB t y = some (y - 41 * 2 ^ 18 + (225 * 2 ^ 14 + 8192 * t)) := by
   unfold vB; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos h]
 theorem vB_r6 {t y : ℕ} (h : 42 * 2 ^ 18 ≤ y ∧ y < 43 * 2 ^ 18) :
-    vB t y = some ((y - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (y - 42 * 2 ^ 18) / 2 ^ 10)) := by
+    vB t y = some ((y - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (1824 + (y - 42 * 2 ^ 18) / 2 ^ 10)) := by
   unfold vB
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos h]
 theorem vB_r0 {t y : ℕ} (h1 : ¬ (33 * 2 ^ 18 ≤ y ∧ y < 34 * 2 ^ 18)) (h2 : ¬ (17 * 2 ^ 19 ≤ y ∧ y < 18 * 2 ^ 19))
@@ -77,14 +78,15 @@ theorem vB_r0 {t y : ℕ} (h1 : ¬ (33 * 2 ^ 18 ≤ y ∧ y < 34 * 2 ^ 18)) (h2 
 
 theorem relW_lt {t y : ℕ} (ht : t < 2) : (vB t y).getD 0 < 2 ^ 23 := by
   by_cases h1 : 33 * 2 ^ 18 ≤ y ∧ y < 34 * 2 ^ 18
-  · rw [vB_r1 h1, Option.getD_some]; omega
+  · rw [vB_r1 h1, Option.getD_some]; simp only [SPB.streamSlotB]; split <;> omega
   by_cases h2 : 17 * 2 ^ 19 ≤ y ∧ y < 18 * 2 ^ 19
   · rw [vB_r2 h2, Option.getD_some]
+    dsimp only
     have a := Nat.mod_lt (y - 17 * 2 ^ 19) (show 0 < 2 ^ 13 by norm_num)
     have b : (y - 17 * 2 ^ 19) / 2 ^ 13 < 2 ^ 6 := by rw [Nat.div_lt_iff_lt_mul (by norm_num)]; omega
     generalize (y - 17 * 2 ^ 19) % 2 ^ 13 = r at *
     generalize (y - 17 * 2 ^ 19) / 2 ^ 13 = s at *
-    omega
+    split_ifs <;> omega
   by_cases h3 : 9 * 2 ^ 20 ≤ y ∧ y < 10 * 2 ^ 20
   · rw [vB_r3 h3, Option.getD_some]; omega
   by_cases h4 : 40 * 2 ^ 18 ≤ y ∧ y < 41 * 2 ^ 18
@@ -115,11 +117,11 @@ theorem relW_dvd (t : ℕ) {y d : ℕ} (hd : d ∣ 64) (hy : d ∣ y) : d ∣ (v
     exact Nat.dvd_add (Nat.dvd_sub hy (m _ _ (by norm_num))) (m' _ _ (by norm_num))
   by_cases h2 : 17 * 2 ^ 19 ≤ y ∧ y < 18 * 2 ^ 19
   · rw [vB_r2 h2, Option.getD_some]
-    exact Nat.dvd_add (Nat.dvd_add (Nat.dvd_add ((Nat.dvd_mod_iff (p 13 (by norm_num))).mpr
-      (Nat.dvd_sub hy (m _ _ (by norm_num)))) (m' _ _ (by norm_num))) (m' _ _ (by norm_num))) (m' _ _ (by norm_num))
+    exact Nat.dvd_add (Nat.dvd_add ((Nat.dvd_mod_iff (p 13 (by norm_num))).mpr
+      (Nat.dvd_sub hy (m _ _ (by norm_num)))) (m' _ _ (by norm_num))) (m' _ _ (by norm_num))
   by_cases h3 : 9 * 2 ^ 20 ≤ y ∧ y < 10 * 2 ^ 20
   · rw [vB_r3 h3, Option.getD_some]
-    exact Nat.dvd_add (Nat.dvd_sub hy (m _ _ (by norm_num))) (m' _ _ (by norm_num))
+    exact Nat.dvd_add (Nat.dvd_sub hy (m _ _ (by norm_num))) (m _ _ (by norm_num))
   by_cases h4 : 40 * 2 ^ 18 ≤ y ∧ y < 41 * 2 ^ 18
   · rw [vB_r4 h4, Option.getD_some]
     exact Nat.dvd_add (Nat.dvd_add ((Nat.dvd_mod_iff (p 13 (by norm_num))).mpr
@@ -127,7 +129,7 @@ theorem relW_dvd (t : ℕ) {y d : ℕ} (hd : d ∣ 64) (hy : d ∣ y) : d ∣ (v
   by_cases h5 : 41 * 2 ^ 18 ≤ y ∧ y < 41 * 2 ^ 18 + 8192
   · rw [vB_r5 h5, Option.getD_some]
     refine Nat.dvd_add (Nat.dvd_sub hy (m _ _ (by norm_num))) ?_
-    exact Nat.dvd_add (Nat.dvd_add (p 22 (by norm_num)) (p 16 (by norm_num))) (hd.trans ⟨128 * t, by ring⟩)
+    exact Nat.dvd_add (m _ _ (by norm_num)) (hd.trans ⟨128 * t, by ring⟩)
   by_cases h6 : 42 * 2 ^ 18 ≤ y ∧ y < 43 * 2 ^ 18
   · rw [vB_r6 h6, Option.getD_some]
     exact Nat.dvd_add (Nat.dvd_add ((Nat.dvd_mod_iff (p 10 (by norm_num))).mpr
