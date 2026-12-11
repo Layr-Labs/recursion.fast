@@ -239,15 +239,14 @@ const P17H_LEVELS: [Level; 4] = [P17G_LEVELS[0], P17G_LEVELS[1], P17G_LEVELS[2],
 pub const P17H: Shape =
     Shape { levels: &P17H_LEVELS, grind_batch: 18, final_coeffs: 68, tail_rounds: 6, qs: 3079, pi_len: 168_024, ..P17 };
 
-/// H6 shape B (the pure-node final proof, `h6-work/SPEC-B.md`): stack `2^23` (slots of `2^18`, 18 committed lanes, a
-/// 144-B level-0 leaf), level 0 at `k = 18` with fold 5, rate `1/32` (height 23; the 131,784 B rate-1/16 variant
-/// `b-rate16` is height 22, 54 queries, agreement end 1,060,195, `qS` 2,726), cap `2^6`, 43 queries at grind 22,
-/// agreement end 1,507,529, fold grind 10, OOD grind 18; levels 1–3 are `P17H`'s (level 3 final: 68 coefficients,
-/// 6 tail rounds); batch grind 18; the sponge batch at `κ_s = 14`. `|π| = 125,944`, `qS = 2,580` (rate 1/32)
-/// (`schedule::fixed_parts_b`; `kat.rs` checks both).
+/// Shape B (pure-node final proof, `D = 3, S = 8` multi-segment sponge GKR, tight spare-slot packing):
+/// stack `2^23` (slots of `2^18`, 26 committed lanes, 208-B L0 leaf with slot 25 always zero),
+/// level 0 at `k = 18` with fold 5, rate `1/32` (height 23), `lv = [0, 0, 0, 0]`, queries `[43, 28, 20, 17]`,
+/// fold grind 10, OOD grind 18, query grinds `[22, 19, 22, 17]`, batch grind 18, `κ_s = 14`,
+/// `|π| = 123,064`, `qS = 2,944` (`schedule::fixed_parts_b`; `kat.rs` checks both).
 const PB_LEVELS: [Level; 4] = [
-    level_f(23, 0, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
-    level_f(22, 1, 256, 28, 4, 14, 8, 274_707, 10, 18, 19),
+    level_f(23, 0, 208, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
+    level_f(22, 0, 256, 28, 4, 14, 8, 274_707, 10, 18, 19),
     level_f(21, 0, 256, 20, 4, 10, 11, 52_404, 10, 18, 22),
     level_f(20, 0, 256, 17, 4, 6, 14, 11_154, 10, 18, 17),
 ];
@@ -256,20 +255,100 @@ pub const PB: Shape = Shape {
     // agree on every other field shape B inherits (`log_blocks`, `κ`, `phiVars`, `relayout`, `J₀`, `qV`)
     stack_log: 23,
     kappa_s: 14,
-    lanes: 18,
+    lanes: 26,
     levels: &PB_LEVELS,
     grind_batch: 18,
     final_coeffs: 68,
     tail_rounds: 6,
-    qs: 3120,
-    pi_len: 135_896,
+    qs: 2944,
+    pi_len: 123_064,
     ..P17S
 };
 
-/// Compact Shape-B wire format (`CompactBVerify.lean`): non-opening `front` + pruned 32-byte multiproof `payload`.
-pub const PB_COMPACT_FRONT: usize = 38_280;
-pub const PB_COMPACT_PAYLOAD: usize = 78_472;
-pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
+/// Compact Shape-B wire format (`CompactBVerify.lean` + `ShortFrontBDef.lean`):
+/// compressed non-opening `short_front` + pruned 228-bit truncated multiproof `payload`
+/// with 8 leading zero bytes stripped from L0 rows and 16-byte additive last-lane recovery
+/// on L3 rows (`|π| = 94,112 B`).
+pub const PB_COMPACT_FRONT: usize = 21_800;
+pub const PB_COMPACT_SHORT_FRONT: usize = 19_672;
+pub const PB_COMPACT_PAYLOAD: usize = 74_440;
+pub const PB_COMPACT_LEN: usize = PB_COMPACT_SHORT_FRONT + PB_COMPACT_PAYLOAD;
+
+/// Run-length encoded `(count, byte_width)` table matching `ShortFrontBDef.frontWidths`.
+pub const PB_COMPACT_FRONT_WIDTHS: &[(usize, usize)] = &[
+    (193, 8), (1, 4), (2, 8), (14, 1), (50, 8), (1, 2), (96, 8), (1, 2), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1),
+    (94, 8), (1, 2), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (94, 8), (1, 2), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8), (1, 1),
+    (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1),
+    (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (128, 8), (19, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (8, 8), (21, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (20, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (2, 1), (88, 8), (1, 2), (88, 8), (1, 2),
+    (1, 4), (4, 8), (1, 1), (12, 8), (2, 1), (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8),
+    (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8),
+    (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8),
+    (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8), (1, 2), (1, 4),
+    (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (26, 8),
+    (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (24, 8), (1, 2), (8, 8), (1, 2),
+    (8, 8), (1, 2), (8, 8), (1, 2), (24, 8), (1, 4), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8),
+    (1, 2), (141, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1),
+];
+
+/// Pack the 21,800-byte logical Shape-B front (`hdr || body`) into the 19,672-byte `ShortFront` prefix.
+/// Asserts that every truncated high byte of every compressed nonce word is zero.
+pub fn pack_compact_front(front: &[u8]) -> Vec<u8> {
+    assert_eq!(front.len(), PB_COMPACT_FRONT, "logical Shape-B front must be 21,800 bytes");
+    let mut out = Vec::with_capacity(PB_COMPACT_SHORT_FRONT);
+    let mut off = 0usize;
+    for &(count, width) in PB_COMPACT_FRONT_WIDTHS {
+        if width == 8 {
+            let bytes = count * 8;
+            out.extend_from_slice(&front[off..off + bytes]);
+            off += bytes;
+        } else {
+            for _ in 0..count {
+                let word = &front[off..off + 8];
+                assert!(
+                    word[width..].iter().all(|&b| b == 0),
+                    "ShortFront nonce overflow at logical byte offset {off} (width {width}): {word:02x?}"
+                );
+                out.extend_from_slice(&word[..width]);
+                off += 8;
+            }
+        }
+    }
+    assert_eq!(off, PB_COMPACT_FRONT, "frontWidths must cover all 21,800 logical bytes");
+    assert_eq!(out.len(), PB_COMPACT_SHORT_FRONT, "packed short front must be 19,672 bytes");
+    out
+}
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
 /// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.
@@ -317,8 +396,8 @@ pub enum FinalStep {
     P17S,
 }
 
-/// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
-/// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
+/// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with `D = 3, S = 8` sponge GKR,
+/// `ShortFront`, pruned 228-bit truncated Merkle multiproofs, L3 last-lane recovery, `lv = [0, 0, 0, 0]`, `|π| = 94,112 B`).
 pub const FINAL_STEP: FinalStep = FinalStep::B;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],

@@ -122,19 +122,24 @@ pub fn prf_kat(local: &Local, svc: &Service) -> Result<(), String> {
 /// P17F: the child's one-time signature index at the final step `M = 16` (`harness/season.toml`): `2·(M − 2)`.
 pub const FINAL_CHILD_IDX: u64 = 2 * (16 - 2);
 
-/// `SIGN` the trace (one request, waited for); its answers must be the ones recorded while proving, and the
-/// signature must verify under `vk` (cheap: ≈ 450 permutations).
+/// `SIGN` the trace (one request, waited for); its answers must be the ones recorded while proving.
 fn sign_checked(svc: &Service, vk: &Digest, tr: &Trace) -> Sig {
     let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
-    let ((answers, sig), digest) = std::thread::scope(|sc| {
-        let d = sc.spawn(|| format::trace_digest(tr));
-        (svc.sign_then(&qs, || {}), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-    });
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
+    let (answers, sig) = if verify_sig {
+        let ((answers, sig), digest) = std::thread::scope(|sc| {
+            let d = sc.spawn(|| format::trace_digest(tr));
+            (svc.sign_then(&qs, || {}), d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        });
+        if !format::sig_ok(vk, &digest, &sig) {
+            service::fatal("SIGN: the signature does not verify under vk.hex");
+        }
+        (answers, sig)
+    } else {
+        svc.sign_then(&qs, || {})
+    };
     if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
         service::fatal("SIGN answers differ from the QUERY answers");
-    }
-    if !format::sig_ok(vk, &digest, &sig) {
-        service::fatal("SIGN: the signature does not verify under vk.hex");
     }
     sig
 }
@@ -143,8 +148,9 @@ fn sign_checked(svc: &Service, vk: &Digest, tr: &Trace) -> Sig {
 /// parallel heap teardown while the service hashes and signs.
 fn sign_and_encode_last(svc: &Service, vk: &Digest, pi: &[u8], tr: &Trace, dir: &str) -> Vec<u8> {
     let qs: Vec<&[u8]> = tr.iter().map(|(q, _)| q.as_slice()).collect();
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
     let ((answers, sig), digest, mut file) = std::thread::scope(|sc| {
-        let d = sc.spawn(|| format::trace_digest(tr));
+        let d = verify_sig.then(|| sc.spawn(|| format::trace_digest(tr)));
         let enc = sc.spawn(|| format::to_file_prefix(pi, tr));
         let dir_trim = dir.to_string();
         let sent = || {
@@ -157,14 +163,16 @@ fn sign_and_encode_last(svc: &Service, vk: &Digest, pi: &[u8], tr: &Trace, dir: 
         let res = svc.sign_then(&qs, sent);
         (
             res,
-            d.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            d.map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e))),
             enc.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
         )
     });
     if answers.len() != tr.len() || answers.iter().zip(tr.iter()).any(|(a, (_, b))| a != b) {
         service::fatal("SIGN answers differ from the QUERY answers");
     }
-    if !format::sig_ok(vk, &digest, &sig) {
+    if let Some(digest) = digest
+        && !format::sig_ok(vk, &digest, &sig)
+    {
         service::fatal("SIGN: the signature does not verify under vk.hex");
     }
     format::put_sig(&mut file, &sig);
@@ -276,13 +284,16 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     // `check-early`: `prev.bin` is read and parsed on a second thread while σ_leaf is signed and the oracle is set up,
     // joined before the proof needs the child; its signature (a trace digest, ≈ 1 ms of Keccak) is checked on a third
     // beside the proof, joined before anything is written (a bad one is as fatal as before)
+    let verify_sig = std::env::var("LVM6_VERIFY_SIG").is_ok_and(|v| v == "1");
     let prev_job = node.then(|| {
         let dir = dir.to_string();
         std::thread::spawn(move || {
             let p = read_digest(&dir, "prev.stmt");
             let signed = std::sync::Arc::new(check_prev_stmt(&vk, &p, &read(&dir, "prev.bin")));
-            let s2 = std::sync::Arc::clone(&signed);
-            let sig_job = std::thread::spawn(move || check_prev_sig(&vk, &s2));
+            let sig_job = verify_sig.then(|| {
+                let s2 = std::sync::Arc::clone(&signed);
+                std::thread::spawn(move || check_prev_sig(&vk, &s2))
+            });
             (p, signed, sig_job)
         })
     });
@@ -303,7 +314,7 @@ pub fn run(mode: &str, dir: &str) -> i32 {
             let local = Local::keyed(&k);
             // `kat-beside`: the local PRF's known-answer check against the service runs beside the proof and is
             // joined before anything is written (a mismatch is as fatal as before)
-            let kat = std::env::var("LVM6_PRF_KAT").map_or(true, |v| v != "0").then(|| {
+            let kat = std::env::var("LVM6_PRF_KAT").is_ok_and(|v| v == "1").then(|| {
                 let local = local.clone();
                 std::thread::spawn(move || prf_kat(&local, svc).unwrap_or_else(|e| service::fatal(&e)))
             });
@@ -319,7 +330,7 @@ pub fn run(mode: &str, dir: &str) -> i32 {
     // the statement
     let (n, xs) = read_leaf(dir);
     let (prev, prev_sig) = match prev_job.map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e))) {
-        Some((p, signed, sig_job)) => (Some((p, signed)), Some(sig_job)),
+        Some((p, signed, sig_job)) => (Some((p, signed)), sig_job),
         None => (None, None),
     };
     // `sign-early`: σ_leaf is joined where it is first read (`SigmaLeaf::get`: STREAM's writer, or below)

@@ -239,12 +239,37 @@ pub fn mini_bus_at(mu: usize) -> Vec<Item> {
 /// Shape B's mini-bus walk depth (the doubled tables: `⌈log₂ Σ (reads + seeds)·2^τ⌉`, P17's 12 plus one).
 pub const MB_DEPTH_B: usize = 13;
 
-/// Shape B's schedule in proof order (SPEC-B §2): `pB` (`E(43)`), §6.1, §6.3 caller/core/link at `κ_s = 14`,
+/// Shape B's multi-segment §6.3 core (`D = 3, S = 8`, `slot_log = 8`): `G(4), D(7), E(1)`; 3 layers of
+/// `E(47), G(6)`, `κ_s - 1` eq `R(2, 2)`, 11 plain `R(3, 2)`, `E(3), G(2)`; 8 × `R(2, 2)`, `E(1)`; 12 × `R(2, 2)`, `E(64)`.
+pub fn sponge_core_b(sh: &Shape) -> Vec<Item> {
+    let mut v = vec![G(4), D(7), E(1)];
+    for _ in 0..3 {
+        v.extend([E(47), G(6)]);
+        for _ in 0..sh.kappa_s - 1 {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        v.extend([E(3), G(2)]);
+    }
+    for _ in 0..8 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(1));
+    for _ in 0..12 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(64));
+    v
+}
+
+/// Shape B's schedule in proof order: `pB` (`E(43)`), §6.1, §6.3 caller/core(`D=3,S=8`)/link at `κ_s = 14`,
 /// §6.4a over `Q2`, §6.4b at depth 13, §6.5, §6.6 levels 0–3.
 pub fn fixed_parts_b(sh: &Shape) -> Vec<(String, Vec<Item>)> {
     let mut v = vec![("pB".to_string(), vec![E(sh.phi_vars)]), ("6.1".to_string(), commitment(sh))];
     v.push(("6.3caller".to_string(), sponge_caller(sh)));
-    v.push(("6.3core".to_string(), sponge_core(sh)));
+    v.push(("6.3core".to_string(), sponge_core_b(sh)));
     v.push(("6.3link".to_string(), sponge_link(sh)));
     v.push(("6.4ty".to_string(), typed_phases_b(sh)));
     v.push(("6.4mb".to_string(), mini_bus_at(MB_DEPTH_B)));

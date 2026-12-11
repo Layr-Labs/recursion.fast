@@ -60,23 +60,24 @@ noncomputable def kcertU (H : PhaseSpecs Φ I SGood TGood) (HG : Stmt.openGoodC 
     (hext : ∀ {c x h}, (schemeU Φ vk).ok c x = true → ExtU I SGood TGood GWc x h →
       R c (ExtSpec6 (I (shOf x)) c x h)) :
     KCert (schemeU Φ vk) R :=
-  kcertOfInv (S := schemeU Φ vk) (εI := εI6) (εL := εL6) (SIU H HG vk) zero_le_εI6
+  kcertOfInv (S := schemeU Φ vk) (εI := εI6) (εL := 0) (SIU H HG vk) zero_le_εI6
     (schemeU_noGrind hF17 hFG vk) (fun _ _ ↦ False) (fun _ ↦ not_false) (fun _ _ _ _ ↦ not_false)
     (fun _ _ _ _ _ ↦ not_false) (fun _ _ _ _ _ ↦ by rw [esc_of_forall (fun _ => not_false)]; exact zero_le)
-    εI6_add_εL6_lt_one (fun c x h ↦ ExtSpec6 (I (shOf x)) c x h) (fun hok _ _ hE _ _ ↦ hext hok hE)
+    (by simpa using εI6_lt_one) (fun c x h ↦ ExtSpec6 (I (shOf x)) c x h) (fun hok _ _ hE _ _ ↦ hext hok hE)
 
 variable (H : PhaseSpecs Φ I SGood TGood) (HG : Stmt.openGoodC GWc Φ.whir) (hF17 : PhasesFollow Φ P17)
   (hFG : PhasesFollow Φ P17H) {R : Digest → Wit → Prop}
 
 set_option maxRecDepth 4000 in
-/-- **The ledger**: `εFS (kcertU …) = 0 + (7·2^-131 + 2^-132) + badCount/2^256 ≤ 2^-128`. -/
+/-- **The ledger**: `εFS (kcertU …) = 0 + 7·2^-131 + badCount/2^256 ≤ 2^-128`. -/
 theorem εFS_kcertU (vk : Digest)
     (hext : ∀ {c x h}, (schemeU Φ vk).ok c x = true → ExtU I SGood TGood GWc x h →
       R c (ExtSpec6 (I (shOf x)) c x h)) :
     Scheme.εFS (kcertU H HG hF17 hFG vk hext) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   Scheme.εFS_le_of _ (by
-    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128
-    exact Params17.ledger_total)
+    show (0 : ℝ≥0) + (εI6 + 0) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128
+    rw [← NNReal.coe_le_coe]
+    norm_num [εI6])
 
 theorem kcertU_ext (vk : Digest)
     (hext : ∀ {c x h}, (schemeU Φ vk).ok c x = true → ExtU I SGood TGood GWc x h →
