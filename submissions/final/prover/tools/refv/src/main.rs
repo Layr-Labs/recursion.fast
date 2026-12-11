@@ -140,6 +140,9 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     let rep = refv::full::verify_full_file(sh, &vk, &c, &file, Some(&key), "all").expect("honest full proof accepted");
     std::fs::write(out.join("full.signed"), &file).unwrap();
     let pi = refv::format::from_file(&file).unwrap().pi;
+    // L6: a CompactB proof's tampers are made on its logical form (the item map's offsets; the short front's nonce
+    // bytes re-expanded), which `V_S` reads as is
+    let pi = fs6::params::unpack_compact(&pi).unwrap_or(pi);
     let mut info = String::new();
     // R7: the mode from `HDR.b` (lane 1), and the circuit `Q` the proof is for (`$LVM6_Q_BLOB`'s Keccak-256, or the stub)
     let mode = if pi[8] == 1 { "node" } else { "leaf" };
@@ -189,7 +192,8 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     // the relayout's rounds: item 106 + 2·relayout, 144 at `P18`, 142 at `P17`).
     // H6 shape B: 21 zerocheck rounds (`E(3)` at item 63) and 22 wiring rounds (`S_A(r), S_B(r)` at item 147)
     let is_b = sh.magic == fs6::schedule::MAGIC_B;
-    let (abc_item, v_r_item) = if is_b { (63, 111 + 2 * fs6::params::SHAPE.relayout) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
+    // L7: the leader's shape B has no relayout (Idea 024A: `S_flat` is a direct region claim), so no `v_R` target
+    let (abc_item, v_r_item) = if is_b { (63, usize::MAX) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
     for i in items.iter().filter(|i| i.part == "6.4ty" && (i.index == abc_item || i.index == v_r_item)) {
         targets.push((i.part.clone(), i.off, format!("message before a check {:?} (item {})", i.item, i.index)));
     }
@@ -207,6 +211,27 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
             targets.push((i.part.clone(), i.off + 16, format!("line fold h₁ {:?} (item {})", i.item, i.index)));
         }
     }
+    // C12: the lookup's messages: the read sum `S_com` and `M(r_j)` (stack claims' values, read before a group:
+    // the opening rejects), each row round's first coefficient, the slices (the row side's final check)
+    if is_b && fs6::params::B_HOTWIRE {
+        let ty: Vec<_> = items.iter().filter(|i| i.part == "6.4ty").collect();
+        // `S_com`: the `E(1)` after the link group; `M(r_j)`: the `E(1)` after the region values
+        for w in ty.windows(2) {
+            if w[1].item == Item::E(1) && matches!(w[0].item, Item::D(13) | Item::E(4)) {
+                targets.push(("6.4ty".into(), w[1].off, format!("hot {} {:?} (item {})", if w[0].item == Item::D(13) { "read sum S_com" } else { "seed value M(r_j)" }, w[1].item, w[1].index)));
+            }
+        }
+        for i in items.iter().filter(|i| i.part == "6.4mb" && matches!(i.item, Item::E(_))) {
+            if i.item == Item::E(fs6::params::HOT_BITS) {
+                targets.push((i.part.clone(), i.off, format!("hot slice 0 {:?} (item {})", i.item, i.index)));
+                targets.push((i.part.clone(), i.off + 16 * 9, format!("hot slice 9 {:?} (item {})", i.item, i.index)));
+            } else if i.index == 2 || i.index == 24 {
+                targets.push((i.part.clone(), i.off + 16, format!("hot row round h₂ {:?} (item {})", i.item, i.index)));
+            }
+        }
+    }
+    // C12: CompactB's payload is shorter than the raw openings the item map counts: targets past `π` are skipped
+    targets.retain(|t| t.1 < pi.len());
     let mut tsv = String::new();
     for (k, (p, off, what)) in targets.iter().enumerate() {
         let mut t = pi.clone();
