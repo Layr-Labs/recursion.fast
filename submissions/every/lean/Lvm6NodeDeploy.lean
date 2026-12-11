@@ -64,10 +64,9 @@ def nK : ℕ := X0 + 6 * 2 ^ 13
 
 /-! ### The `KS` alias parameters (WP KSA, RV4 B2; `Lvm6KSParams`, guarded by `Lvm6NodeKS.ksAliasB`) -/
 
-/-- **The deployed `C_main` targets** (PFW `KSTgt`; `P17`, P17-freeze §3.3 with `X` at slot 42): `Y` at slot 40
-(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 3532
-(`B − 1`). (`Lvm6PlaceNode.ksTOf place17`.) -/
-def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 3532⟩
+/-- **The deployed `C_main` targets** (Layout A): `Y` at slot 12 (`2^13` words a lane), `X` at
+`12 * 2^18 + 28 * 2^13` (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 3389 (`B - 1`). -/
+def ksT : Lvm6.KSP.KSTgt := ⟨12 * 2 ^ 18, 12 * 2 ^ 18 + 28 * 2 ^ 13, 2 ^ 13, 2 ^ 10, 7168, 7680, 3389⟩
 /-- **The deployed alias cells**: `xs` 17 lanes × 912 rows (`2^10` a lane), `ys` 4 × 449 (`2^10`), `ysl` 4 × 400
 (`2^9`, from `ysC + 4·2^10`), `md` 4 single words. -/
 def ksCD : Lvm6.KSP.KSCells := ⟨xsC, ysC, ysC + 4 * 2 ^ 10, mdC, 17, 912, 10, 4, 449, 10, 400, 9⟩
@@ -88,10 +87,10 @@ def ksWOf (lay : Lay) : ℕ → ℕ := Lvm6.KSP.ksWOf ksP lay
 def ksTgt (lay : Lay) (r : YReg) : ℕ := Lvm6.KSP.ksTgt ksP lay r
 
 /-- **A region's `C_main`/`C_rec` target base** (the blob's `TYPED` offset; CC's claims 48, 49): `com` words at
-`9·2^20 + y` (slots 36–39), `σ′` at `QD.sB = 2^17`, `KS` per KSA's `ksTgt` (one target base per lane region). -/
+`2·2^20 + y` (slots 8–11), `σ′` at `QD.sB = 2^17`, `KS` per KSA's `ksTgt` (one target base per lane region). -/
 def regTgt (lay : Lay) (r : YReg) : ℕ :=
   match r.src with
-  | .com => 9 * 2 ^ 20 + r.base
+  | .com => 2 * 2 ^ 20 + r.base
   | .sigma => 2 ^ 17
   | .ks => ksTgt lay r
   | _ => 0
@@ -160,7 +159,7 @@ def scalarsIn (G : Geo) (lo hi : ℕ) : List C2 :=
 def iT : ℕ := P17.commitPart.length
 def iS : ℕ := iT + P17.treePart.length
 def iSc : ℕ := iS + P17.subT.spCaller.length
-def iSl : ℕ := iSc + (P17.keccakCore P17.κs false).length
+def iSl : ℕ := iSc + P17.spongeCore.length
 def iTy : ℕ := iS + P17.spongePart.length
 def iBus : ℕ := iTy + P17.subT.typed.length
 def iR : ℕ := iBus + P17.subT.bus.length
@@ -252,7 +251,7 @@ def mkInp (G : Geo) : Inp :=
     tRho := ((drawsIn G iT iS).reverse.take 24 |>.reverse).take 17
     spX := spc.reverse.take 24 |>.reverse
     rS := drawsIn G iS (iS + 13)
-    rhoM := (spc.drop (spc.length - 16)).take 6
+    rhoM := (spc.drop (spc.length - 20)).take 8
     rhoP := lk.take 13
     lamL := (lk.drop 13).take 5
     rY := (tyD.drop 41).take 21
@@ -262,8 +261,8 @@ def mkInp (G : Geo) : Inp :=
     mbP := (List.range 3).map fun s ↦ (List.range nParts).map fun k ↦
       (busS.getD (s * nParts + k) default, ⟨10, k * 2 ^ 10⟩, busD.take 10)
     sigB := sigBg
-    comQs := [(19, 0, 9 * 2 ^ 20)]
-    ksQs := [(18, 2 ^ 20, 40 * 2 ^ 18)]
+    comQs := [(19, 0, 2 * 2 ^ 20)]
+    ksQs := [(18, 2 ^ 20, 12 * 2 ^ 18)]
     vs := y0 ++ (scalarsAt G (iT + 5)).take 13 ++ scalarsAt G (iS + 13) ++ scalarsAt G (iTy - 1) ++
       scalarsAt G (iTy + 104) ++ scalarsAt G (iTy + 105) }
 
@@ -281,11 +280,11 @@ def levCall (I : Inp) (B j : ℕ) (gate : Cell) : BM (List RndC × TailOutC × L
   levelGenW q.ℓ q.ko q.t (posGen (bOf B j) q.h q.c q.kq q.t) (valsGenW (j == 0) q.h q.ℓ (q.ko + 1)) (P17.lvl j).gFold q.ℓ
     (P17.lvl j) (wdOf j) (P17.lvl (j + 1)).lv (I.aL j) gate
 
-/-- **Tree claims 2–14** (`K.treeColsS`, WP ORD's order): `(u, ρ, ϱm)`; `ρ ‖ 0 ‖ bits(m, 6)` for `m < 8` (the
-`0 ‖ bits(m, 6)` tail is `bits(2m, 7)`); `bits(0, 18) ‖ bits(4 + m, 6) = bits((4 + m)·2^18, 24)` for `m < 4`. -/
+/-- **Tree claims 2–14** (`K.treeColsS`, WP ORD's order, slots `13..20`): `(u, ρ, ϱm)`; `ρ ‖ 0 ‖ bits(13 + m, 6)`
+for `m < 8` (tail `bits(2 * (13 + m), 7)`); `bits(0, 18) ‖ bits(17 + m, 6) = bits((17 + m)·2^18, 24)` for `m < 4`. -/
 def treeClaimGs (I : Inp) : List (List C2 → Cell → BM C2) :=
-  eqClaimG I.tPt2 :: ((List.range 8).map fun m ↦ eqBitsClaimG I.tRho (2 * m) 7) ++
-    (List.range 4).map fun m ↦ eqBitsClaimG [] ((4 + m) * 2 ^ 18) 24
+  eqClaimG I.tPt2 :: ((List.range 8).map fun m ↦ eqBitsClaimG I.tRho (2 * (13 + m)) 7) ++
+    (List.range 4).map fun m ↦ eqBitsClaimG [] ((17 + m) * 2 ^ 18) 24
 
 /-- **The level-0 claims' weight gadgets** in ORD's order (`placeRing`): 0, ring 1, 2–14, ring 15, 16–52 (53
 gadgets; claim 44 is CLG's `cMG λ ρ'`; claims 50–52 are MBS's `mbClaimFG`, grouped by `τ`). The exporter's
@@ -293,12 +292,12 @@ gadgets; claim 44 is CLG's `cMG λ ρ'`; claims 50–52 are MBS's `mbClaimFG`, g
 def claimGs (I : Inp) (rp : RingPhC) : List (List C2 → Cell → BM C2) :=
   [eqClaimG I.z0, ringClaimG 24 I.treeX rp.ft rp.gt] ++
   treeClaimGs I ++
-  [ringClaimG 24 I.spX rp.fs rp.gs, eqBitsClaimG (I.rS ++ I.rhoM) 17 5] ++
-  (List.range 25).map (fun l ↦ eqBitsClaimG I.rS (40 * 32 + l) 11) ++
-  [laneSumG I.lamL I.rhoP 25 (40 * 32) 6 11,
-   laneSumG I.lamL I.rhoP 25 (17 * 64) 6 11,
+  [ringClaimG 24 I.spX rp.fs rp.gs, eqBitsClaimG (I.rS ++ I.rhoM) 0 3] ++
+  (List.range 25).map (fun l ↦ eqBitsClaimG I.rS (384 + l) 11) ++
+  [laneSumG I.lamL I.rhoP 25 384 6 11,
+   laneSumG I.lamL I.rhoP 25 0 6 11,
    cMG I.lamL I.rhoP,
-   laneSumG I.lamL (I.rhoP.take 10) 17 (42 * 2 ^ 8) 9 14,
+   laneSumG I.lamL (I.rhoP.take 10) 17 3296 5 14,
    relayClaimG I.rrc,
    sigClaimG I.rY I.sigB,
    regClaimG I.rY I.comQs,
@@ -364,7 +363,7 @@ def inpReal (o : Lvm6.Node.NodeOutE) (lay : Lvm.Typed.Lay) (z one : C2) (tv : Li
     treeX := o.tree.pt
     tPt2 := (o.tree.u :: o.tree.ρ) ++ o.tree.ϱm
     tRho := o.tree.ρ
-    spX := o.sp.pt ++ bitC z one 17 5
+    spX := o.sp.pt ++ bitC z one 0 3
     rS := o.sp.r
     rhoM := o.sp.ϱm
     rhoP := o.link.shift
@@ -470,9 +469,9 @@ def famR : BM Unit :=
   layerLink >>= fun _ ↦ (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦
     sigLeafCopy6 dstC (sgC + 597) (pbC + 1)
 
-/-- **The mini-bus's placement parameters** (MBT): the stream at `sbC`, `C_main` of `2^24` words, the count words
-in slot 41 (P17-freeze §3.3), the region targets `regTgt`. -/
-def mbPar6 (lay : Lay) : Lvm6.Node.Mb.MbPar := ⟨sbC, Ty.L6.nuMain, 41 * 2 ^ 18, regTgt lay⟩
+/-- **The mini-bus's placement parameters** (Layout A): the stream at `sbC`, `C_main` of `2^24` words, the count
+words at `12 * 2^18 + 25 * 2^13` (inside slot 12 after `Y`), the region targets `regTgt`. -/
+def mbPar6 (lay : Lay) : Lvm6.Node.Mb.MbPar := ⟨sbC, Ty.L6.nuMain, 12 * 2 ^ 18 + 25 * 2 ^ 13, regTgt lay⟩
 
 theorem mbPar6_ok (lay : Lay) : (mbPar6 lay).Ok := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only [mbPar6] <;> decide

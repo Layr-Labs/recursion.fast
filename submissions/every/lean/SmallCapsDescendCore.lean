@@ -14,7 +14,7 @@ theorem descend_from_ready_front {Φ : Phases} (hPF : PhasesFollow Φ P17)
     (hw : Φ.whir = whirAt Whir.whirP)
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {p raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (good : G6 SGood TGood x h)
+    (hs : raw.size = 196096) (good : G6 SGood TGood x h)
     (F : XIR) (s : St) (empty : s.o = #[]) (room : mem6 ≤ s.M.size)
     (ready :
       let I := (extractorInput c p L).toArray

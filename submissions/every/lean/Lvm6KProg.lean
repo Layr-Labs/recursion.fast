@@ -106,14 +106,14 @@ def spWt (rseg : E2) (w ϱs : List E2) (z : ℕ) : E2 :=
 def shW (w : List E2) (o z : ℕ) : E2 :=
   if z < 56 then w.getD (64 * o + z + 8) 0 else w.getD (64 * (o + 1) + z - 56) 0
 
-/-- `pw^L(o, z)`: the leaf map's pull-back (slots `0 … 3`). -/
-def pwL (w : List E2) (o z : ℕ) : E2 := if o < 4 then shW w o z else 0
+/-- `pw^L(o, z)`: the leaf map's pull-back (slots `13 … 16`). -/
+def pwL (w : List E2) (o z : ℕ) : E2 := if 13 ≤ o ∧ o < 17 then shW w (o - 13) z else 0
 
-/-- `pw^P(o, z)`: the parent map's pull-back (slots `0 … 7`, the same formula in `o`, N2). -/
-def pwP (w : List E2) (o z : ℕ) : E2 := if o < 8 then shW w o z else 0
+/-- `pw^P(o, z)`: the parent map's pull-back (slots `13 … 20`, the same formula in `o - 13`). -/
+def pwP (w : List E2) (o z : ℕ) : E2 := if 13 ≤ o ∧ o < 21 then shW w (o - 13) z else 0
 
-/-- `pw^M(o, z)`: the middle state (slots `8 … 32`), unshifted. -/
-def pwM (w : List E2) (o z : ℕ) : E2 := if 8 ≤ o ∧ o < 33 then w.getD (64 * (o - 8) + z) 0 else 0
+/-- `pw^M(o, z)`: the middle state (slots `21 … 45`), unshifted. -/
+def pwM (w : List E2) (o z : ℕ) : E2 := if 21 ≤ o ∧ o < 46 then w.getD (64 * (o - 21) + z) 0 else 0
 
 /-- The set bits of the parent constants `c^P` (`0x44`, pad at byte 65, `0x80` at byte 135). -/
 def cPbits : List ℕ := [2, 6, 520, 1087]
@@ -227,7 +227,7 @@ def treeProg (κ : ℕ) : VerifierProgram TreeOut :=
   e2Reads 8 >>= fun dd ↦
   e2Sample gU >>= fun u ↦
   e2Reads 21 >>= fun o' ↦
-  kHead6 (κ - 4) 8 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
+  kHead6 (κ - 4) 21 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
   treeEnd6 (κ - 4) hd.claim >>= fun en ↦
   pure ⟨δ, ρ, dd, u, oLow u dd ++ o', hd, en⟩
 

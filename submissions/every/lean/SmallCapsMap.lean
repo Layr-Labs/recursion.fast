@@ -14,9 +14,9 @@ instance insideDecidable (o : Open6Q) (i : Nat) : Decidable (inside o i) := by
   unfold inside
   infer_instance
 
-def o0 : Open6Q := ⟨961, 75, 368, 19, 21, 947, 6, 2, 32⟩
-def o1 : Open6Q := ⟨2493, 45, 256, 18, 19, 2484, 6, 928, 128⟩
-def o2 : Open6Q := ⟨3363, 29, 512, 15, 17, 3358, 7, 2469, 96⟩
+def o0 : Open6Q := ⟨766, 75, 368, 20, 21, 752, 6, 2, 32⟩
+def o1 : Open6Q := ⟨2373, 45, 256, 18, 19, 2364, 6, 733, 128⟩
+def o2 : Open6Q := ⟨3243, 29, 512, 16, 17, 3238, 7, 2349, 96⟩
 
 theorem opensConcrete : opensTabP17 = [o0, o1, o2] := rfl
 
@@ -35,17 +35,17 @@ theorem toSigned_inside {i : Nat} {o : Open6Q} (ho : o ∈ opensTabP17) (hi : in
   rcases ho with rfl | rfl | rfl
   · simp [toSigned, hi]
   · have h0 : ¬ inside o0 i := by
-      change ¬ (961 ≤ i ∧ i < 2461)
-      change 2493 ≤ i ∧ i < 3348 at hi
+      change ¬ (766 ≤ i ∧ i < 2341)
+      change 2373 ≤ i ∧ i < 3228 at hi
       omega
     simp [toSigned, h0, hi]
   · have h0 : ¬ inside o0 i := by
-      change ¬ (961 ≤ i ∧ i < 2461)
-      change 3363 ≤ i ∧ i < 3827 at hi
+      change ¬ (766 ≤ i ∧ i < 2341)
+      change 3243 ≤ i ∧ i < 3736 at hi
       omega
     have h1 : ¬ inside o1 i := by
-      change ¬ (2493 ≤ i ∧ i < 3348)
-      change 3363 ≤ i ∧ i < 3827 at hi
+      change ¬ (2373 ≤ i ∧ i < 3228)
+      change 3243 ≤ i ∧ i < 3736 at hi
       omega
     simp [toSigned, h0, h1, hi]
 
@@ -95,7 +95,7 @@ theorem signedReplaced :
     signedPlan = replaceGroup (replaceGroup (replaceGroup planP17 o0) o1) o2 := by
   exact Lvm6.Memo.eq_of_beq (by decide +kernel)
 
-theorem rawCount : planP17.length = 3836 := by decide +kernel
+theorem rawCount : planP17.length = 3745 := by decide +kernel
 
 theorem rawOutside_same {i : Nat} (hi : ∀ o ∈ opensTabP17, ¬ inside o i) :
     signedPlan.getD i default = planP17.getD i default := by
@@ -148,13 +148,13 @@ theorem signedSameEntry (i : Nat) (hi : i < planP17.length) :
 noncomputable def referenceIndices (x : PE6 × Nat) : Bool :=
   let (entry, i) := x
   match entry.k with
-  | .fs st _ => decide (st < 3836 ∧ toSigned st = st)
+  | .fs st _ => decide (st < 3745 ∧ toSigned st = st)
   | .node pd _ _ _ cap =>
-    decide (pd < 3836 ∧ toSigned pd = pd ∧ i ≠ 0 ∧
+    decide (pd < 3745 ∧ toSigned pd = pd ∧ i ≠ 0 ∧
       toSigned (i - 1) = parentEntry opensTabP17 (toSigned i)) &&
     match cap with
     | none => true
-    | some (ce, _, _) => decide (ce < 3836 ∧ toSigned ce = ce)
+    | some (ce, _, _) => decide (ce < 3745 ∧ toSigned ce = ce)
   | _ => true
 
 theorem referencesChecked : planP17.zipIdx.all referenceIndices = true := by

@@ -110,15 +110,15 @@ theorem sum_ite_lt (f : ℕ → F) {n m : ℕ} (h : n ≤ m) :
     Finset.sum_eq_zero fun x _ ↦ if_neg (by omega)
   rw [Finset.sum_range_add, h1, h2, add_zero]
 
-theorem sum_ite_mid (g : ℕ → F) :
-    ∑ o ∈ range 64, (if 8 ≤ o ∧ o < 33 then g o else 0) = ∑ l ∈ range 25, g (8 + l) := by
-  have h := Finset.sum_range_add (fun o ↦ if 8 ≤ o ∧ o < 33 then g o else 0) 8 56
-  simp only [Nat.reduceAdd] at h
-  have h0 : ∑ o ∈ range 8, (if 8 ≤ o ∧ o < 33 then g o else 0) = 0 :=
+theorem sum_ite_off (a n : ℕ) (h : a + n ≤ 64) (g : ℕ → F) :
+    ∑ o ∈ range 64, (if a ≤ o ∧ o < a + n then g o else 0) = ∑ l ∈ range n, g (a + l) := by
+  have hsplit : 64 = a + (64 - a) := by omega
+  rw [hsplit, Finset.sum_range_add]
+  have h0 : ∑ o ∈ range a, (if a ≤ o ∧ o < a + n then g o else 0) = 0 :=
     Finset.sum_eq_zero fun o ho ↦ if_neg (by have := Finset.mem_range.mp ho; omega)
-  rw [h, h0, zero_add, ← sum_ite_lt (fun l ↦ g (8 + l)) (show 25 ≤ 56 by norm_num)]
+  rw [h0, zero_add, ← sum_ite_lt (fun l ↦ g (a + l)) (show n ≤ 64 - a by omega)]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
-  by_cases hx : x < 25
+  by_cases hx : x < n
   · rw [if_pos ⟨by omega, by omega⟩, if_pos hx]
   · rw [if_neg (by omega), if_neg hx]
 
@@ -157,45 +157,49 @@ theorem shW_dot (w s : List E2) (o : ℕ) :
 def XF (A : ℕ → E2) (B s : List E2) (o : ℕ) : E2 :=
   laneFormF B (rotSumG (uHi s) A) o + laneFormF B (rotSumG (uLo s) A) (o + 1)
 
-theorem eqAt_kernel {ϱs : List E2} (hϱ : ϱs.length = 6) {o : ℕ} (ho : o < 64) :
+theorem eqAt_kernelN {ϱs : List E2} {n o : ℕ} (hϱ : ϱs.length = n) (ho : o < 2 ^ n) :
     Lvm.E2V.eqAtF ϱs o = (eqKernelF ϱs).getD o 0 := by
-  rw [eqKernelF_getD, hϱ, if_pos (lt_of_lt_of_eq ho (by norm_num))]
+  rw [eqKernelF_getD, hϱ, if_pos ho]
 
-/-- **The tree end's check sum** as lane forms of the three rotated sums. -/
+theorem eqAt_kernel {ϱs : List E2} (hϱ : ϱs.length = 6) {o : ℕ} (ho : o < 64) :
+    Lvm.E2V.eqAtF ϱs o = (eqKernelF ϱs).getD o 0 :=
+  eqAt_kernelN hϱ (lt_of_lt_of_eq ho (by norm_num))
+
+/-- **The tree end's check sum** as lane forms of the three rotated sums (tree slots `13..45`). -/
 theorem treeSum (A : ℕ → E2) (B : List E2) (rseg rtop ϱtop : E2) (ϱs s : List E2)
     (hϱ : ϱs.length = 6) :
     ∑ z ∈ range 64, treeWt rseg rtop ϱtop (linearTransposeF (prodWG A B)) ϱs z * s.getD z 0 =
-      (1 + rseg) * (1 + rtop) * (1 + ϱtop) * ∑ o ∈ range 8, (eqKernelF ϱs).getD o 0 * XF A B s o +
-      (1 + rseg) * rtop * ϱtop * ∑ o ∈ range 4, (eqKernelF ϱs).getD o 0 * XF A B s o +
+      (1 + rseg) * (1 + rtop) * (1 + ϱtop) * ∑ o ∈ range 8, (eqKernelF ϱs).getD (13 + o) 0 * XF A B s o +
+      (1 + rseg) * rtop * ϱtop * ∑ o ∈ range 4, (eqKernelF ϱs).getD (13 + o) 0 * XF A B s o +
       rseg * (1 + rtop + ϱtop) *
-        ∑ l ∈ range 25, (eqKernelF ϱs).getD (8 + l) 0 * laneFormF B (rotSumG (uS s) A) l := by
+        ∑ l ∈ range 25, (eqKernelF ϱs).getD (21 + l) 0 * laneFormF B (rotSumG (uS s) A) l := by
   have hP : ∀ o, ∑ z ∈ range 64, pwP (linearTransposeF (prodWG A B)) o z * s.getD z 0 =
-      if o < 8 then XF A B s o else 0 := by
+      if 13 ≤ o ∧ o < 21 then XF A B s (o - 13) else 0 := by
     intro o
-    by_cases ho : o < 8
+    by_cases ho : 13 ≤ o ∧ o < 21
     · have h : ∑ z ∈ range 64, pwP (linearTransposeF (prodWG A B)) o z * s.getD z 0 =
-          ∑ z ∈ range 64, shW (linearTransposeF (prodWG A B)) o z * s.getD z 0 :=
+          ∑ z ∈ range 64, shW (linearTransposeF (prodWG A B)) (o - 13) z * s.getD z 0 :=
         Finset.sum_congr rfl fun z _ ↦ by rw [pwP, if_pos ho]
-      rw [if_pos ho, h, shW_dot, ld A B (uHi s) (show o < 25 by omega),
-        ld A B (uLo s) (show o + 1 < 25 by omega), XF]
+      rw [if_pos ho, h, shW_dot, ld A B (uHi s) (show o - 13 < 25 by omega),
+        ld A B (uLo s) (show (o - 13) + 1 < 25 by omega), XF]
     · rw [if_neg ho]
       exact Finset.sum_eq_zero fun z _ ↦ by rw [pwP, if_neg ho, zero_mul]
   have hL : ∀ o, ∑ z ∈ range 64, pwL (linearTransposeF (prodWG A B)) o z * s.getD z 0 =
-      if o < 4 then XF A B s o else 0 := by
+      if 13 ≤ o ∧ o < 17 then XF A B s (o - 13) else 0 := by
     intro o
-    by_cases ho : o < 4
+    by_cases ho : 13 ≤ o ∧ o < 17
     · have h : ∑ z ∈ range 64, pwL (linearTransposeF (prodWG A B)) o z * s.getD z 0 =
-          ∑ z ∈ range 64, shW (linearTransposeF (prodWG A B)) o z * s.getD z 0 :=
+          ∑ z ∈ range 64, shW (linearTransposeF (prodWG A B)) (o - 13) z * s.getD z 0 :=
         Finset.sum_congr rfl fun z _ ↦ by rw [pwL, if_pos ho]
-      rw [if_pos ho, h, shW_dot, ld A B (uHi s) (show o < 25 by omega),
-        ld A B (uLo s) (show o + 1 < 25 by omega), XF]
+      rw [if_pos ho, h, shW_dot, ld A B (uHi s) (show o - 13 < 25 by omega),
+        ld A B (uLo s) (show (o - 13) + 1 < 25 by omega), XF]
     · rw [if_neg ho]
       exact Finset.sum_eq_zero fun z _ ↦ by rw [pwL, if_neg ho, zero_mul]
   have hM : ∀ o, ∑ z ∈ range 64, pwM (linearTransposeF (prodWG A B)) o z * s.getD z 0 =
-      if 8 ≤ o ∧ o < 33 then laneFormF B (rotSumG (uS s) A) (o - 8) else 0 := by
+      if 21 ≤ o ∧ o < 46 then laneFormF B (rotSumG (uS s) A) (o - 21) else 0 := by
     intro o
-    by_cases ho : 8 ≤ o ∧ o < 33
-    · rw [if_pos ho, ← ld A B (uS s) (show o - 8 < 25 by omega)]
+    by_cases ho : 21 ≤ o ∧ o < 46
+    · rw [if_pos ho, ← ld A B (uS s) (show o - 21 < 25 by omega)]
       exact Finset.sum_congr rfl fun z _ ↦ by rw [pwM, if_pos ho, uS, mul_comm]
     · rw [if_neg ho]
       exact Finset.sum_eq_zero fun z _ ↦ by rw [pwM, if_neg ho, zero_mul]
@@ -216,10 +220,11 @@ theorem treeSum (A : ℕ → E2) (B : List E2) (rseg rtop ϱtop : E2) (ϱs s : L
           (1 + rseg) * rtop * ϱtop * (pwL (linearTransposeF (prodWG A B)) o z * s.getD z 0) +
           rseg * (1 + rtop + ϱtop) * (pwM (linearTransposeF (prodWG A B)) o z * s.getD z 0)) =
       (1 + rseg) * (1 + rtop) * (1 + ϱtop) *
-          (if o < 8 then (eqKernelF ϱs).getD o 0 * XF A B s o else 0) +
-        (1 + rseg) * rtop * ϱtop * (if o < 4 then (eqKernelF ϱs).getD o 0 * XF A B s o else 0) +
-        rseg * (1 + rtop + ϱtop) * (if 8 ≤ o ∧ o < 33 then
-          (eqKernelF ϱs).getD o 0 * laneFormF B (rotSumG (uS s) A) (o - 8) else 0) := by
+          (if 13 ≤ o ∧ o < 21 then (eqKernelF ϱs).getD o 0 * XF A B s (o - 13) else 0) +
+        (1 + rseg) * rtop * ϱtop *
+          (if 13 ≤ o ∧ o < 17 then (eqKernelF ϱs).getD o 0 * XF A B s (o - 13) else 0) +
+        rseg * (1 + rtop + ϱtop) * (if 21 ≤ o ∧ o < 46 then
+          (eqKernelF ϱs).getD o 0 * laneFormF B (rotSumG (uS s) A) (o - 21) else 0) := by
     intro o
     have hf : ∑ z ∈ range 64, (eqKernelF ϱs).getD o 0 *
           ((1 + rseg) * (1 + rtop) * (1 + ϱtop) *
@@ -238,8 +243,8 @@ theorem treeSum (A : ℕ → E2) (B : List E2) (rseg rtop ϱtop : E2) (ϱs s : L
     split_ifs <;> ring
   rw [Finset.sum_congr rfl fun z _ ↦ hsplit z, Finset.sum_comm,
     Finset.sum_congr rfl fun o _ ↦ hinner o, Finset.sum_add_distrib, Finset.sum_add_distrib,
-    ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum, sum_ite_lt _ (show 8 ≤ 64 by norm_num),
-    sum_ite_lt _ (show 4 ≤ 64 by norm_num), sum_ite_mid]
+    ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum,
+    sum_ite_off 13 8 (by norm_num), sum_ite_off 13 4 (by norm_num), sum_ite_off 21 25 (by norm_num)]
   simp only [Nat.add_sub_cancel_left]
 
 /-- **The sponge end's check sum** as lane forms of the rotated sum. -/
@@ -267,5 +272,33 @@ theorem spSum (A : ℕ → E2) (B : List E2) (rseg : E2) (ϱs s : List E2) (hϱ 
   have hl' := Finset.mem_range.mp hl
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ld A B (uS s) hl']
   ring
+
+/-- **The multi-segment (`D = 3, S = 8`) sponge end's check sum** as lane forms of the rotated sum. -/
+theorem spSumMulti (A : ℕ → E2) (B : List E2) (rseg ϱs s : List E2)
+    (hr : rseg.length = 3) (hϱ : ϱs.length = 8) :
+    ∑ z ∈ range 64, Lvm6.KB.spWtB rseg (linearTransposeF (prodWG A B)) ϱs z * s.getD z 0 =
+      ∑ m ∈ range 8, (eqKernelF rseg).getD m 0 *
+        ∑ l ∈ range 25, (eqKernelF ϱs).getD (25 * m + l) 0 *
+          laneFormF B (rotSumG (uS s) A) l := by
+  have hz : ∀ z, Lvm6.KB.spWtB rseg (linearTransposeF (prodWG A B)) ϱs z * s.getD z 0 =
+      ∑ m ∈ range 8, ∑ l ∈ range 25, (eqKernelF rseg).getD m 0 *
+        ((eqKernelF ϱs).getD (25 * m + l) 0 *
+          (uS s z * (linearTransposeF (prodWG A B)).getD (64 * l + z) 0)) := by
+    intro z
+    rw [Lvm6.KB.spWtB, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun m hm ↦ ?_
+    have hm' := Finset.mem_range.mp hm
+    rw [Finset.mul_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun l hl ↦ ?_
+    have hl' := Finset.mem_range.mp hl
+    rw [eqAt_kernelN hr (show m < 2 ^ 3 by omega),
+      eqAt_kernelN hϱ (show 25 * m + l < 2 ^ 8 by omega), uS]
+    ring
+  rw [Finset.sum_congr rfl fun z _ ↦ hz z, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun m _ ↦ ?_
+  rw [Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun l hl ↦ ?_
+  have hl' := Finset.mem_range.mp hl
+  rw [← Finset.mul_sum, ← Finset.mul_sum, ld A B (uS s) hl']
 
 end Lvm6.QK.En

@@ -88,8 +88,8 @@ def recOff : ℕ := pl.recSlot * 2 ^ pl.slotLog
 /-- The stream word of `σ_leaf`. -/
 def sLB : ℕ := pl.sB + 597
 
-/-- `SP`'s selector value (`SP` is a block of `2^19` words). -/
-def spSel : ℕ := pl.spOff / 2 ^ 19
+/-- `SP`'s selector value (`SP` is a block of `2^21` words: `2^13` rows of `2^8` sub-slots). -/
+def spSel : ℕ := pl.spOff / 2 ^ 21
 
 /-- `Y`'s first lane index (in lanes of `2^yLog` words). -/
 def yIdx : ℕ := pl.yBase / 2 ^ pl.yLog
@@ -103,11 +103,11 @@ def xIdx : ℕ := pl.xBase / 2 ^ pl.xLog
 /-- The mini-bus count region: `2^12` finalize words, then `64` words per read. -/
 def cntLen : ℕ := 2 ^ 12 + 64 * pl.reads
 
-/-- **The blocks `(base, words)`** in address order of `place18`'s map: tree, `STREAM`, `SP`, `com`, `Y`, counts,
-`X`. -/
+/-- **The blocks `(base, words)`**: tree (slots `13..45`), `STREAM` (slot `7`, in `SP`'s spare sub-slots `224..255`),
+`SP` active window (`200·2^13` words), `com` (slots `8..11`), `Y`, counts, `X` (slot `12`). -/
 def blocks : List (ℕ × ℕ) :=
-  [(0, 33 * 2 ^ pl.slotLog), (pl.recOff, 2 ^ pl.relay), (pl.spOff, 2 ^ 19), (pl.comOff, 2 ^ pl.comLog),
-    (pl.yBase, 25 * 2 ^ pl.yLog), (pl.cnt0, pl.cntLen), (pl.xBase, 17 * 2 ^ pl.xLog)]
+  [(13 * 2 ^ pl.slotLog, 33 * 2 ^ pl.slotLog), (pl.recOff, 2 ^ pl.relay), (pl.spOff, 200 * 2 ^ pl.yLog),
+    (pl.comOff, 2 ^ pl.comLog), (pl.yBase, 25 * 2 ^ pl.yLog), (pl.cnt0, pl.cntLen), (pl.xBase, 17 * 2 ^ pl.xLog)]
 
 /-- Two blocks do not meet. -/
 def Apart (a b : ℕ × ℕ) : Prop := a.1 + a.2 ≤ b.1 ∨ b.1 + b.2 ≤ a.1
@@ -118,7 +118,7 @@ instance (a b : ℕ × ℕ) : Decidable (Apart a b) := by unfold Apart; infer_in
 structure Ok : Prop where
   -- 1. alignment
   recAl : 2 ^ pl.relay ∣ pl.recOff
-  spAl : 2 ^ 19 ∣ pl.spOff
+  spAl : 2 ^ 21 ∣ pl.spOff
   comAl : 2 ^ pl.comLog ∣ pl.comOff
   yAl : 2 ^ (pl.yLog + 6) ∣ pl.yBase
   spLaneAl : 2 ^ (pl.yLog + 6) ∣ pl.spOff
@@ -151,8 +151,8 @@ structure Ok : Prop where
   leavesHi : 2 ^ 4 * pl.seeds + pl.readLeaves ≤ 2 ^ 12
   -- 6. selectors
   spSelLt : pl.spSel < 2 ^ pl.spSelBits
-  spBits : pl.spSelBits + 19 = pl.M
-  spLanes : pl.yLog + 6 = 19
+  spBits : pl.spSelBits + 21 = pl.M
+  spLanes : pl.yLog + 8 = 21
   recSel : pl.recSlot < 2 ^ (pl.M - pl.relay)
   yLt : pl.yLog < pl.M
   yIdxFit : pl.yIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)
@@ -163,7 +163,7 @@ structure Ok : Prop where
 
 /-- **`Ok` as one Boolean** (one kernel evaluation decides an instance). -/
 def okB : Bool :=
-  decide (2 ^ pl.relay ∣ pl.recOff) && decide (2 ^ 19 ∣ pl.spOff) && decide (2 ^ pl.comLog ∣ pl.comOff) &&
+  decide (2 ^ pl.relay ∣ pl.recOff) && decide (2 ^ 21 ∣ pl.spOff) && decide (2 ^ pl.comLog ∣ pl.comOff) &&
   decide (2 ^ (pl.yLog + 6) ∣ pl.yBase) && decide (2 ^ (pl.yLog + 6) ∣ pl.spOff) &&
   decide (2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase) && decide (2 ^ 4 ∣ pl.cnt0) && decide (2 ^ 6 ∣ pl.cnt0 + 2 ^ 12) &&
   decide (pl.blocks.Pairwise Apart) && decide (∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog) &&
@@ -175,7 +175,7 @@ def okB : Bool :=
   decide (2 ^ 4 * 2 ^ 14 + pl.recOff ≤ 2 ^ pl.M) && decide (2 ^ 4 * pl.seeds ≤ 2 ^ 12) &&
   decide (pl.cnt0 + 2 ^ 4 * pl.seeds ≤ 2 ^ pl.M) && decide (pl.cnt0 + 2 ^ 12 + 2 ^ 6 * pl.reads ≤ 2 ^ pl.M) &&
   decide (2 ^ 11 < 2 ^ 4 * pl.seeds + pl.readLeaves) && decide (2 ^ 4 * pl.seeds + pl.readLeaves ≤ 2 ^ 12) &&
-  decide (pl.spSel < 2 ^ pl.spSelBits) && decide (pl.spSelBits + 19 = pl.M) && decide (pl.yLog + 6 = 19) &&
+  decide (pl.spSel < 2 ^ pl.spSelBits) && decide (pl.spSelBits + 21 = pl.M) && decide (pl.yLog + 8 = 21) &&
   decide (pl.recSlot < 2 ^ (pl.M - pl.relay)) && decide (pl.yLog < pl.M) &&
   decide (pl.yIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.spIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)) &&
   decide (pl.xLog + pl.xGrp ≤ pl.M) && decide (17 ≤ 2 ^ pl.xGrp) &&
@@ -193,46 +193,47 @@ end Place
 
 /-! ## The two instances -/
 
-/-- **The `P17` placement** (P17-freeze §3.3 with the coordinator's fallback for `X`): slots of `2^18` words,
-`SP` at slots 34–35 (`17·2^19`), `com` at slots 36–39 (`9·2^20`), `Y` at slot 40, the counts at slot 41, `X` at
-slot 42 (lane group `2^9`, as at `P18`); 43 slots used, 46 hashed. -/
+/-- **The `P17` placement (Layout A, `D = 3, S = 8` multi-segment sponge)**: slots of `2^18` words,
+`SP` at slots 0–6 (sub-slots `0..199` of `2^21` at `0`), `STREAM` at slot 7 (spare sub-slots `224..255`),
+`com` at slots 8–11 (`2·2^20`), `Y`/`mb`/`X` packed in slot 12 (`xGrp = 5`), Tree at slots 13–45;
+all 46 slots used and hashed. -/
 def place17 : Place where
   M := 24
   slotLog := 18
   lanes := 46
-  used := 43
-  recSlot := 33
+  used := 46
+  recSlot := 7
   relay := 18
   sB := 2 ^ 17
   sigLog := 11
-  spOff := 17 * 2 ^ 19
-  spSelBits := 5
-  comOff := 9 * 2 ^ 20
+  spOff := 0
+  spSelBits := 3
+  comOff := 2 * 2 ^ 20
   comLog := 20
-  yBase := 40 * 2 ^ 18
+  yBase := 12 * 2 ^ 18
   yLog := 13
-  cnt0 := 41 * 2 ^ 18
-  xBase := 42 * 2 ^ 18
+  cnt0 := 12 * 2 ^ 18 + 25 * 2 ^ 13
+  xBase := 12 * 2 ^ 18 + 28 * 2 ^ 13
   xLog := 10
-  xGrp := 9
-  B := 3533
+  xGrp := 5
+  B := 3390
   K₁ := 7567
   K₂ := 8032
   split := 7168
-  seeds := 83
-  reads := 32
-  readLeaves := 736
+  seeds := 89
+  reads := 24
+  readLeaves := 640
 
 theorem place17_okB : place17.okB = true := by decide +kernel
 
 /-- **The `P17` placement meets the interface.** -/
 theorem place17_ok : place17.Ok := place17.ok_of_okB place17_okB
 
-/-- The stack offsets of P17-freeze §3.3 (and the fallback's `X`), as numbers. -/
+/-- The stack offsets of Layout A, as numbers. -/
 theorem place17_offsets :
-    place17.recOff = 8650752 ∧ place17.spOff = 8912896 ∧ place17.comOff = 9437184 ∧
-      place17.yBase = 10485760 ∧ place17.cnt0 = 10747904 ∧ place17.xBase = 11010048 ∧
-      place17.spSel = 17 ∧ place17.yIdx = 40 * 32 ∧ place17.spIdx = 17 * 64 ∧ place17.xIdx = 42 * 2 ^ 8 ∧
+    place17.recOff = 1835008 ∧ place17.spOff = 0 ∧ place17.comOff = 2097152 ∧
+      place17.yBase = 3145728 ∧ place17.cnt0 = 3350528 ∧ place17.xBase = 3375104 ∧
+      place17.spSel = 0 ∧ place17.yIdx = 384 ∧ place17.spIdx = 0 ∧ place17.xIdx = 3296 ∧
       place17.sLB = 2 ^ 17 + 597 := by
   decide
 

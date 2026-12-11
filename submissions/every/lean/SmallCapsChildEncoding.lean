@@ -114,7 +114,7 @@ theorem emitLeftChild_sem (I : Array Word) (s : St) (inv : Inv s.M)
     intro j hj
     rw [physicalLens_size] at hj
     rw [src_apC _ (by simp only [tB6]; omega)]
-    exact kv0 _ (by change 256 ≤ 75759616+j; omega) (by simp only [canonicalBase,tB6]; omega)
+    exact kv0 _ (by change 256 ≤ 68943872+j; omega) (by simp only [canonicalBase,tB6]; omega)
   have sig : wsAt (rd w.M) sB6 597 = sigWords (sigOf (rd s.M) sB6) := by
     rw [sigWords_sigOf]
     unfold wsAt
