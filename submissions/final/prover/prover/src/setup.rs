@@ -85,7 +85,7 @@ fn run_child(exe: &str, v: &str, budget_s: u64) -> Result<String, String> {
         return Err(format!("{status}"));
     }
     out.lines()
-        .find_map(|l| l.strip_prefix("selftest ").and_then(|r| r.split_whitespace().nth(1)).map(str::to_string))
+        .find_map(|l| l.strip_prefix("selftest ").and_then(|r| r.strip_prefix(v)?.strip_prefix(' ')).map(str::to_string))
         .ok_or_else(|| "no selftest line".into())
 }
 
@@ -118,7 +118,7 @@ pub fn setup(dir: &str) -> i32 {
     };
     log += &format!("v2: ok {reference}\n");
     let mut chosen = "v2";
-    for v in ["v4", "v4p"] {
+    for v in ["v4", "v4p", "v3"] {
         match run_child(&exe, v, budget(v)) {
             Ok(d) if d == reference => {
                 log += &format!("{v}: ok\n");

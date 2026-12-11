@@ -41,6 +41,13 @@ macro_rules! row_kernel {
     };
 }
 
+// Fixed (25 lanes x 64 positions) quad with an explicit C ABI. Do not pass Rust fat
+// pointers or depend on the field order of PowerField. Other widths keep the generic path.
+#[cfg(all(target_arch="x86_64",target_feature="avx512f",target_feature="vpclmulqdq"))]
+core::arch::global_asm!(include_str!("chi_quad_x86.s"), options(att_syntax,raw));
+#[cfg(all(target_arch="x86_64",target_feature="avx512f",target_feature="vpclmulqdq"))]
+unsafe extern "C" { fn rf_chi_quad(a:*const u64, c:*const u64, rows: *const *const u64, reduction: *const u64, sums:*mut u64); }
+
 pub struct PowerField {
     pub basis: PowerBasis,
     /// `s^128`, the modulus without its leading term.
@@ -162,6 +169,26 @@ impl PowerField {
     /// ([`Self::split_row`]), and `Q` the same without `c`: `F(t0)`, `Q(t0 + t1)`, `F(t2)`, `Q(t2 + t3)`, `F(t1)`,
     /// `Q(t0 + t2)`, `Q(t1 + t3)` and `Q(t0 + t1 + t2 + t3)`. `T1` and `T2` read their row a run of `run` entries
     /// at a time: `T1[r + o] = t[s1 + o]` and `T2[r + o] = t[s2 + o]`, `(s1, s2)` the `r / run`-th of `sources`.
+    #[inline]
+    pub(crate) fn chi_quad(&self, weights: &[u64], constants: &[u64], rows: [&[u64]; 4]) -> [[u64; 4]; 8] {
+        #[cfg(all(target_arch="x86_64",target_feature="avx512f",target_feature="vpclmulqdq"))]
+        {
+            assert!(weights.len()>=6400 && constants.len()>=3200 && rows.iter().all(|r| r.len()>=3200));
+            let ptrs = rows.map(|r| r.as_ptr());
+            let reduction = [self.modulus[0],self.modulus[1],self.barrett[1]];
+            let mut out = [[0;4];8];
+            // SAFETY: statically generated source offsets describe a cyclic shift by one
+            // and two in each 5-lane row; each source run stays within 1600 positions.
+            unsafe { rf_chi_quad(weights.as_ptr(),constants.as_ptr(),ptrs.as_ptr(),reduction.as_ptr(),out.as_mut_ptr().cast()) };
+            out
+        }
+        #[cfg(not(all(target_arch="x86_64",target_feature="avx512f",target_feature="vpclmulqdq")))]
+        {
+            let shifts: [_; 25] = std::array::from_fn(|i| (verifier::keccak::along(64*i,1),verifier::keccak::along(64*i,2)));
+            self.quad_sums(weights,constants,rows,1600,64,&shifts)
+        }
+    }
+
     pub fn quad_sums(
         &self,
         a: &[u64],

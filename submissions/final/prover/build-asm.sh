@@ -31,7 +31,7 @@
 # H7: the `p17` feature now builds the shape `P17S` (`fs6::params::SHAPE`), whose qbin tag is 83 (0x53, 'S').
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variants="v2 v4p v4"; install=""; work=""; qbin=""; shape=p18
+variants="v2 v3 v4p v4"; install=""; work=""; qbin=""; shape=p18
 while [ $# -gt 0 ]; do
   case "$1" in
     --variants) variants=$2; shift 2 ;;
@@ -47,6 +47,7 @@ mkdir -p "$work"
 work=$(cd "$work" && pwd)
 
 flags_v2="-C target-cpu=x86-64-v2"
+flags_v3="-C target-cpu=x86-64-v3 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni"
 flags_v4="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi"
 flags_v4p="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq"
 remap="--remap-path-prefix=$here=lvm6/prover-src --remap-path-prefix=$HOME=~"
@@ -71,8 +72,13 @@ emit() {
   : > "$stamp"
   sleep 1
   touch "$here/prover/src/main.rs"
+  local profile_flags=""
+  if [[ "$v" == v4 && -n "${LVM_PGO_USE:-}" ]]; then
+    [[ "$LVM_PGO_USE" == /* && -s "$LVM_PGO_USE" ]] || { echo 'LVM_PGO_USE needs an absolute profile path' >&2; exit 1; }
+    profile_flags=" -C profile-use=$LVM_PGO_USE"
+  fi
   # run from this directory so that rustup takes the toolchain of `rust-toolchain.toml`
-  (cd "$here" && CARGO_TARGET_DIR="$work/target-$v" LVM_VARIANT="$v" RUSTFLAGS="${!flags_var} $remap" \
+  (cd "$here" && CARGO_TARGET_DIR="$work/target-$v" LVM_VARIANT="$v" RUSTFLAGS="${!flags_var} $remap$profile_flags" \
     cargo rustc --manifest-path "$here/Cargo.toml" -p lvm6-prover --bin lvm6-prover \
     --release --offline --locked $features \
     --config 'profile.release.lto="fat"' --config 'profile.release.codegen-units=1' \

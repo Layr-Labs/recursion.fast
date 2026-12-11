@@ -53,7 +53,7 @@ theorem obligL1G (P : List UInt8 → VerifierProgram Bool)
     fun L c π x h _ hb _ hμ hacc hE => ext_of_availG P SI hF hB vk L c π x h hb hμ hacc hE⟩
   · show (0 : ℝ≥0) ≤ _
     exact zero_le
-  · have e : (KBg P SI hF hB vk).εB = εI6 + εL6 := rfl
+  · have e : (KBg P SI hF hB vk).εB = εI6 + 0 := rfl
     rw [e, K0_εB_eq]
 
 /-- **L1's obligations for shape B** (`P₂`, `ok₂ vk`, `KB hB vk`). -/
@@ -62,7 +62,7 @@ theorem obligL1 (hB : V.staticOk6 V.base6 = true) (vk : Digest) : ObligL1 hB VSB
 
 /-- **The final submission (P17 + B) is certified** at the shape-B decision `VSB` (`= bOneB VSBfastB`). -/
 theorem certifiedFinalB :
-    CertificateR declared6 (submissionOf (VScU3 VSB)
+    CertificateR XB.declared6B (XB.submissionOfB (VScU3 VSB)
       (XB.EXU3 (accV (VScU3 VSB)) DD (X.decGOf X.frontIRG XG.descG) (XB.decBOf XB.frontIRB XB.descBc))
       (XB.extXU3 DD (X.decGOf X.frontIRG XG.descG) (XB.decBOf XB.frontIRB XB.descBc))) :=
   certifiedFinal VSB hBoff hqB obligL1

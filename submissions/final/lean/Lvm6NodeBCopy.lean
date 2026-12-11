@@ -109,13 +109,14 @@ theorem view_sOfB {t : ℕ} (ht : t < 2) (q : Stack) : viewB t (PhB.sOfB (toPair
 
 /-- **Child `t` of a shape-B stack is the P17 child of copy `t`'s view.** -/
 theorem childB_view {t : ℕ} (ht : t < 2) (q : Stack) :
-    XB.childB q (14 + t) = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB t q) := by
+    XB.childB q (SPB.streamSlotB t) = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB t q) := by
   rw [← Lvm6.Cert.child6_eq, XB.childB, Lvm6.X.child6]
-  have hw : ∀ u < 2 ^ 18, Lvm6.X.stW q ((14 + t) * Lvm6.X.stride6 + u) =
+  have hw : ∀ u < 2 ^ 18, Lvm6.X.stW q (SPB.streamSlotB t * Lvm6.X.stride6 + u) =
       Lvm6.X.stW (viewB t q) (33 * Lvm6.X.stride6 + u) := by
     intro u hu
     have e1 : 33 * Lvm6.X.stride6 + u = 33 * 2 ^ 18 + u := by simp only [Lvm6.X.stride6]; norm_num
-    have e2 : (14 + t) * Lvm6.X.stride6 + u = u + 2 ^ 18 * (14 + t) := by simp only [Lvm6.X.stride6]; ring
+    have e2 : SPB.streamSlotB t * Lvm6.X.stride6 + u = u + 2 ^ 18 * SPB.streamSlotB t := by
+      simp only [Lvm6.X.stride6]; ring
     simp only [Lvm6.X.stW]
     rw [e1, e2, viewB_of_vB q (vB_rec t hu)]
   refine Lvm6.X.leftOf6_congr (fun u hu ↦ hw u ?_) (fun j hj ↦ ?_)
