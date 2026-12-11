@@ -120,7 +120,7 @@ theorem tail_ring {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ}
     (hp : QC.PowLayO M (QC.layRing6 P17.gRing a)) {vr : List V.Val} (hn : NoRows vr)
     (he : QC.OEvMatch M (QC.layRing6 P17.gRing a) (vr.map toEv))
     (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut) (ty : List StackClaim6)
-    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6)
+    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 8)
     (h1 : [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
       [svT.map (ev2 M), svS.map (ev2 M)])
     (h2 : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).map (·.2) = vs.map (ev2 M)) :

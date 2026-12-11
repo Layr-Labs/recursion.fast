@@ -15,7 +15,7 @@ theorem fillFacts {Φ : Phases} (hF : PhasesFollow Φ P17)
     (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
     {vk c : Digest} {raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (A B : Mem) (ready : FrontReady A raw L)
+    (hs : raw.size = 196096) (A B : Mem) (ready : FrontReady A raw L)
     (keep : ∀ y, regs ≤ y → 67108864 ≤ y → rd B y = rd A y)
     (copy : ∀ e ∈ fillTab, rd B e.2.2 = cpV (extractorInput c raw L).toArray A e) :
     RowsD B h ∧ FrontSeg B h ∧

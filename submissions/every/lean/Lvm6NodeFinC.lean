@@ -38,7 +38,7 @@ caller's scalars, the link's values, the wiring's point). -/
 structure OutShape (o : NodeOutE) : Prop where
   treePt : o.tree.pt.length = 18 + 6
   treeS : o.tree.s.length = 64
-  spPt : o.sp.pt.length = 13 + 6
+  spPt : o.sp.pt.length = 13 + 8
   spS : o.sp.s.length = 64
   spV : o.sp.v.length = 25
   vals : o.link.vals.length = 4
@@ -131,16 +131,16 @@ theorem tree_ok {I : Dep.Inp} {ot : K.TreeOut} (h : Digest)
   refine .cons ?_ (forall₂_app (forall₂_map_map _ _ _ fun m _ ↦ ?_)
     (forall₂_app (forall₂_map_map _ _ _ fun m _ ↦ ?_) (forall₂_map_map _ _ _ fun m _ ↦ ?_)))
   · exact QC.eqClaim_ok (· = M) I.tPt2 _ _ (fun _ hM ↦ by rw [hM]; exact eP2)
-  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * m) 7 0 (fun _ hM ↦ by rw [hM]; exact eR)).congr
+  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (13 + m)) 7 0 (fun _ hM ↦ by rw [hM]; exact eR)).congr
       fun X ↦ ?_
-    show eqPt (ot.ρ ++ E2V.bitsF (2 * m) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF m 6)) X
+    show eqPt (ot.ρ ++ E2V.bitsF (2 * (13 + m)) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (13 + m) 6)) X
     rw [show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
-  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (4 + m)) 7 0
+  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (13 + (4 + m))) 7 0
       (fun _ hM ↦ by rw [hM]; exact eR)).congr fun X ↦ ?_
-    show eqPt (ot.ρ ++ E2V.bitsF (2 * (4 + m)) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (4 + m) 6)) X
-    rw [show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
-  · refine (QC.eqBitsClaim_ok (· = M) [] [] ((4 + m) * 2 ^ 18) 24 0 (fun _ _ ↦ rfl)).congr fun X ↦ ?_
-    show eqPt ([] ++ E2V.bitsF ((4 + m) * 2 ^ 18) 24) X = eqPt (E2V.bitsF 0 18 ++ E2V.bitsF (4 + m) 6) X
+    show eqPt (ot.ρ ++ E2V.bitsF (2 * (13 + (4 + m))) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (17 + m) 6)) X
+    rw [show 13 + (4 + m) = 17 + m by omega, show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
+  · refine (QC.eqBitsClaim_ok (· = M) [] [] ((17 + m) * 2 ^ 18) 24 0 (fun _ _ ↦ rfl)).congr fun X ↦ ?_
+    show eqPt ([] ++ E2V.bitsF ((17 + m) * 2 ^ 18) 24) X = eqPt (E2V.bitsF 0 18 ++ E2V.bitsF (17 + m) 6) X
     rw [List.nil_append, show (24 : ℕ) = 18 + 6 from rfl, bitsF_hi]
 
 /-- The typed claims of `node6E_har` at the cells `o`. -/
@@ -162,7 +162,7 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
       (Mb.busResG (Dep.mbTD Ti.lay) (QD.busOf M o.ty.mb))))
     (hry : o.ty.wire.ry.length = Lvm.Typed.yVars) (h0 : ∀ X, eqPt (Dep.inpD.z0.map (ev2 M)) X = c0.1 X)
     (hT : TreeRep M o.tree ot) (hS : SpRep M o.sp os) (hK : LinkRep M o.link lk)
-    (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6) (rp : QC.RingPhC) :
+    (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 8) (rp : QC.RingPhC) :
     ClaimsAt (Dep.inpReal o Ti.lay z one tv mo) M rp [(K.toS 18 h ot).slices, (SP.spS os lk).slices]
       (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti L M o))) := by
   -- the record's fields
@@ -171,7 +171,7 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
   have eP2 : (Dep.inpReal o Ti.lay z one tv mo).tPt2 = (o.tree.u :: o.tree.ρ) ++ o.tree.ϱm := by
     simp only [Dep.inpReal]
   have eTR : (Dep.inpReal o Ti.lay z one tv mo).tRho = o.tree.ρ := by simp only [Dep.inpReal]
-  have eSX : (Dep.inpReal o Ti.lay z one tv mo).spX = o.sp.pt ++ QC.bitC z one 17 5 := by simp only [Dep.inpReal]
+  have eSX : (Dep.inpReal o Ti.lay z one tv mo).spX = o.sp.pt ++ QC.bitC z one 0 3 := by simp only [Dep.inpReal]
   have eRS : (Dep.inpReal o Ti.lay z one tv mo).rS = o.sp.r := by simp only [Dep.inpReal]
   have eRM : (Dep.inpReal o Ti.lay z one tv mo).rhoM = o.sp.ϱm := by simp only [Dep.inpReal]
   have eRP : (Dep.inpReal o Ti.lay z one tv mo).rhoP = o.link.shift := by simp only [Dep.inpReal]
@@ -192,7 +192,7 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
   have hσb : Dep.sigBgOf Ti.lay = bg := by simp [Dep.sigBgOf, hfσ]
   have hpt' : ot.en.pt.length = 24 := hpt
   have hps' : (SP.spS os lk).slices.pt.length = 24 := by
-    show (os.2.2.2.pt ++ E2V.bitsF 17 5).length = 24
+    show (os.2.2.2.pt ++ E2V.bitsF 0 3).length = 24
     rw [List.length_append, hps, E2V.bitsF_length]
   have hlog : ∀ s, ∀ p ∈ Dep.regsOf Ti.lay s, p.1.log ≤ (o.ty.wire.ry.map (ev2 M)).length := by
     intro s p hp
@@ -386,7 +386,7 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
 
 /-- **`hsh` from the cells' lengths.** -/
 theorem hsh_real {o : NodeOutE} (hsh : OutShape o) {ot : K.TreeOut} {os : K.SpOut} (hT : TreeRep M o.tree ot)
-    (hS : SpRep M o.sp os) : ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6 := by
+    (hS : SpRep M o.sp os) : ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 8 := by
   obtain ⟨-, -, -, -, -, -, hpT, -⟩ := hT
   obtain ⟨-, -, -, -, hpS, -⟩ := hS
   rw [← hpT, ← hpS, List.length_map, List.length_map]

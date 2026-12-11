@@ -207,8 +207,8 @@ def recClaimG (r off : ℕ) (c : ClaimE) : Lvm6.StackClaim6 :=
 /-- The commitments' sizes: `C_main` the whole stack (`2^24` words), `C_rec` one slot (`2^18`). -/
 abbrev L6 : Lvm.M3.Lay := ⟨24, 18⟩
 
-/-- `C_rec`'s offset on the stack: slot 33 (slots of `2^18` words). -/
-abbrev recOff : ℕ := 33 * 2 ^ 18
+/-- `C_rec`'s offset on the stack: slot 7 (slots of `2^18` words). -/
+abbrev recOff : ℕ := 7 * 2 ^ 18
 
 /-- **The pair of windows of a stack**: `C_main` = words `[0, 2^24)`, `C_rec` = words `[33·2^18, 34·2^18)`
 (`toPairG 24 18 recOff`). -/
@@ -316,10 +316,10 @@ theorem holds_main (c : ClaimE) (q : Lvm6.Stack) :
     Lvm6.StackClaim6.Holds 24 c q ↔ ClaimE.Holds 24 c (toPair q).1 :=
   holds_mainG 24 18 recOff c q
 
-/-- A `C_rec` claim holds on its window iff it holds on `C_rec` (`holds_recG` at `⟨18, 33·2^18⟩`). -/
+/-- A `C_rec` claim holds on its window iff it holds on `C_rec` (`holds_recG` at `⟨18, 7·2^18⟩`). -/
 theorem holds_rec (c : ClaimE) (q : Lvm6.Stack) :
     Lvm6.StackClaim6.Holds 24 (recClaim c) q ↔ ClaimE.Holds 18 c (toPair q).2 :=
-  holds_recG 24 18 33 (by norm_num) (by norm_num) c q
+  holds_recG 24 18 7 (by norm_num) (by norm_num) c q
 
 /-! ## The instance and the phase -/
 
