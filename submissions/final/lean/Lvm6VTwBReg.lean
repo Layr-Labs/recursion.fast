@@ -37,7 +37,11 @@ def regChkB (Ti : TInst6) : Bool :=
 
 /-- **A shape-B region claim, factored.** -/
 def regClaimBFF (Ti : TInst6) (s : YSrc) (ry2 : List FE2) (v : FE2) : FClaim :=
-  ⟨fun X => ∑ t ∈ range 2, eqAtF [ry2.getD yVars 0] t * regSumF Ti s (wB Ti s t) (ry2.take yVars) X, v⟩
+  ⟨fun X =>
+    let rty := [ry2.getD yVars 0]
+    let ry := ry2.take yVars
+    eqAtF rty 0 * regSumF Ti s (wB Ti s 0) ry X +
+      eqAtF rty 1 * regSumF Ti s (wB Ti s 1) ry X, v⟩
 
 theorem regSum_someB (Ti : TInst6) (s : YSrc) (t : ℕ) (h : someB Ti s t = true) (r X : List FE2) :
     regSumW Ti (· == s) (fun y => eqAtF r y * eqAtF X (wB Ti s t y)) =
@@ -63,27 +67,73 @@ theorem regClaimBFF_eq (Ti : TInst6) (s : YSrc) (h : ∀ t ∈ [0, 1], someB Ti 
   unfold regClaimBFF regClaimBF
   congr 1
   funext X
-  refine Finset.sum_congr rfl fun t ht => ?_
-  have ht' : t ∈ [0, 1] := by
-    have := Finset.mem_range.mp ht
-    interval_cases t <;> simp
-  have h' := h t ht'
-  simp only [Bool.and_eq_true] at h'
-  rw [regSumF_eq Ti s _ h'.2, regSum_someB Ti s t h'.1]
+  rw [Finset.sum_range_succ, Finset.sum_range_one]
+  have h0 := h 0 (by simp)
+  have h1 := h 1 (by simp)
+  simp only [Bool.and_eq_true] at h0 h1
+  dsimp only
+  rw [regSumF_eq Ti s _ h0.2, regSum_someB Ti s 0 h0.1,
+      regSumF_eq Ti s _ h1.2, regSum_someB Ti s 1 h1.1]
+
+/-- `StreamRegs6` gives `someB` and `regAffB` for `.sflat` at both copies without scanning `2^18` words at startup. -/
+theorem sflat_someB_affB {Ti : TInst6} (hS : Lvm6.QD.StreamRegs6 Ti) (t : ℕ) :
+    someB Ti .sflat t = true ∧ regAffB Ti .sflat (wB Ti .sflat t) = true := by
+  obtain ⟨bs, _, hsf, -, hsW, -⟩ := hS
+  have hreg : ∀ reg ∈ Ti.lay.yregs, reg.src = .sflat → reg = ⟨bs, Lvm6.Ty.relayRounds, .sflat⟩ := by
+    intro reg hmem hs
+    have hf : reg ∈ Ti.lay.yregs.filter (fun r => r.src == .sflat) :=
+      List.mem_filter.mpr ⟨hmem, by simp [hs]⟩
+    rw [hsf] at hf
+    simpa using hf
+  have hv : ∀ i < 2 ^ 18, NodeB.vB t (PhB.pW Ti .sflat (bs + i)) = some (i + 2 ^ 18 * SPB.streamSlotB t) := by
+    intro i hi
+    have hsw : Ti.sflatW (bs + i) = i := hsW i hi
+    simp only [PhB.pW, hsw, hi, ↓reduceIte]
+    exact NodeB.vB_rec t hi
+  constructor
+  · simp only [someB, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, List.mem_range]
+    intro reg hmem
+    by_cases hs : reg.src = .sflat
+    · right
+      have hr := hreg reg hmem hs
+      subst hr
+      intro i hi
+      rw [hv i hi]
+      rfl
+    · exact Or.inl hs
+  · simp only [regAffB, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, List.mem_range, beq_iff_eq]
+    intro reg hmem
+    by_cases hs : reg.src = .sflat
+    · right
+      have hr := hreg reg hmem hs
+      subst hr
+      intro i hi
+      have h0 := hv 0 (by decide)
+      have hi' := hv i hi
+      simp only [wB, Nat.add_zero] at h0 ⊢
+      rw [h0, hi']
+      simp only [Option.getD_some, Nat.zero_add]
+      omega
+    · exact Or.inl hs
 
 /-- Shape B's typed claims with the factored region claims. -/
 def claimsBFF (Ti : TInst6) (o : OutBF) : List FClaim :=
-  [recClaimBF 0 o.r.1 (o.r.2.getD 0 0), recClaimBF 1 o.r.1 (o.r.2.getD 1 0),
-    regClaimBFF Ti .sigma o.ry2 (o.rv.getD 2 0), regClaimBFF Ti .com o.ry2 (o.rv.getD 0 0),
+  [regClaimBFF Ti .sflat o.ry2 (o.rv.getD 1 0),
+    regClaimBFF Ti .sigma o.ry2 (o.rv.getD 2 0),
+    regClaimBFF Ti .com o.ry2 (o.rv.getD 0 0),
     regClaimBFF Ti .ks o.ry2 (o.rv.getD 3 0)] ++ o.cl
 
-theorem claimsBFF_eq (Ti : TInst6) (h : regChkB Ti = true) (o : OutBF) : claimsBFF Ti o = claimsBF Ti o := by
+theorem claimsBFF_eq (Ti : TInst6) (hS : Lvm6.QD.StreamRegs6 Ti) (h : regChkB Ti = true) (o : OutBF) :
+    claimsBFF Ti o = claimsBF Ti o := by
   simp only [regChkB, List.all_eq_true, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
     forall_eq] at h
   obtain ⟨hs, hc, hk⟩ := h
   have e : ∀ s : YSrc, (∀ t ∈ [0, 1], (someB Ti s t && regAffB Ti s (wB Ti s t)) = true) →
       ∀ ry2 v, regClaimBFF Ti s ry2 v = regClaimBF Ti s ry2 v := fun s hs ry2 v => regClaimBFF_eq Ti s hs ry2 v
-  simp only [claimsBFF, claimsBF,
+  have hsf : ∀ t ∈ [0, 1], (someB Ti .sflat t && regAffB Ti .sflat (wB Ti .sflat t)) = true := fun t _ => by
+    have ⟨h1, h2⟩ := sflat_someB_affB hS t
+    simp [h1, h2]
+  simp only [claimsBFF, claimsBF, e .sflat hsf,
     e .sigma (by simpa using hs), e .com (by simpa using hc), e .ks (by simpa using hk)]
 
 /-- The fast typed claims at the deployed base. -/
@@ -96,6 +146,8 @@ def VSBfast : Lvm.T.SProg := VSBc (guard6 && PhBTab.capInB && regChkB base6.Ti) 
 theorem VSBfast_eq : VSBfast = VSBspec (guard6 && PhBTab.capInB && regChkB base6.Ti) iBdep tyCdep :=
   VSBc_eq _ _ _ _ _ fun h => by
     simp only [Bool.and_eq_true] at h
-    exact ⟨maokB iBdep, instOkB_dep h.1.1, fun x o => by rw [tyFfast, claimsBFF_eq _ h.2]; exact tyFdep_dec x o⟩
+    exact ⟨maokB iBdep, instOkB_dep h.1.1, fun x o => by
+      rw [tyFfast, claimsBFF_eq base6.Ti (instOkB_dep h.1.1 x).str h.2]
+      exact tyFdep_dec x o⟩
 
 end Lvm6.V

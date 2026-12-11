@@ -63,16 +63,14 @@ theorem typedProgB_ma (Ti : Ty.TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → 
   unfold PhB.typedProgB
   refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun w ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun r ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun yB ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
   refine RetAll.bind (RetAll.mono (fun cl hcl ↦ ?_) (miniBusLProgB_ma PhB.LB tabs))
-  show ∀ c ∈ PhB.claimsOnStackB Ti ⟨w.2.1.1, w.2.2.2, r, cl⟩, c.Multiaffine P17B.M
+  show ∀ c ∈ PhB.claimsOnStackB Ti ⟨w.2.1.1, w.2.2.2, cl⟩, c.Multiaffine P17B.M
   intro c hc
   simp only [PhB.claimsOnStackB, List.cons_append, List.nil_append, List.mem_cons] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | hc
-  · exact (PhB.isMA_recClaimB _ _ _ _).multiaffine
-  · exact (PhB.isMA_recClaimB _ _ _ _).multiaffine
+  rcases hc with rfl | rfl | rfl | rfl | hc
+  · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
   · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
   · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
   · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
