@@ -277,6 +277,47 @@ impl Oracle for Service {
     fn ask_many_here(&self, out: &mut [Digest], build: &Builder) {
         self.batches(out, build);
     }
+    // Fixed-stride QUERY frames: copy a prefix once, grow the template by
+    // doubling, and patch only LE64 nonces. No per-query Vec or dispatch and
+    // the success body is read directly into the caller's window. This is an
+    // ordinary ordered QUERY request, not a different oracle or a replay hint.
+    fn ask_nonces_here(&self, prefix: &[u8], first: u64, out: &mut [Digest]) {
+        if out.is_empty() { return; }
+        let len = prefix.len().checked_add(8).expect("nonce query length");
+        assert!(len <= QUERY_CAP);
+        let stride = 4 + len;
+        let (items, bytes) = batch_limits();
+        let cap = items.min(bytes.div_ceil(stride)).min(BODY_CAP / stride).max(1).min(out.len());
+        let mut frame = vec![0u8; 16 + cap * stride];
+        frame[16..20].copy_from_slice(&(len as u32).to_le_bytes());
+        frame[20..20 + prefix.len()].copy_from_slice(prefix);
+        let body = &mut frame[16..];
+        let mut filled = stride;
+        while filled < body.len() {
+            let take = filled.min(body.len() - filled);
+            body.copy_within(..take, filled);
+            filled += take;
+        }
+        let mut conn = self.take();
+        let mut nonce = first;
+        for chunk in out.chunks_mut(cap) {
+            let count = chunk.len();
+            let bytes = count * stride;
+            for item in frame[16..16 + bytes].chunks_exact_mut(stride) {
+                item[stride - 8..].copy_from_slice(&nonce.to_le_bytes());
+                nonce = nonce.wrapping_add(1);
+            }
+            Self::send(&mut conn, OP_QUERY, count, &mut frame[..16 + bytes]);
+            let mut hdr = [0u8; 16];
+            conn.read_exact(&mut hdr).unwrap_or_else(|e| fatal(&format!("QUERY response: {e}")));
+            let size = u64::from_le_bytes(hdr[8..16].try_into().unwrap());
+            if hdr[0] != 0 { fatal(&format!("nonce QUERY refused: {}", status_name(hdr[0]))); }
+            if size != (count * 32) as u64 { fatal("nonce QUERY response length mismatch"); }
+            conn.read_exact(chunk.as_flattened_mut()).unwrap_or_else(|e| fatal(&format!("nonce QUERY: {e}")));
+            self.requests.fetch_add(1, Ordering::Relaxed);
+        }
+        self.put(conn);
+    }
     fn name(&self) -> &'static str {
         "service"
     }

@@ -66,7 +66,7 @@ theorem lvRun_post (I : Array Word) (i : ℕ) (L : LevelX) (s s1 : St) {h d tb t
   exact hG3 u i' x hx
 
 /-- Levels 3–1 write nothing below `bDep` (the rows of commitments 0–3 and the front's cells lie below it). -/
-def bDep : ℕ := 704643072
+def bDep : ℕ := 738197504
 
 /-- **The challenge pairs** of a level's `J` rounds at the cells `c k`. -/
 def ChOK (M : Mem) (c : ℕ → ℕ) (J : ℕ) (rs : List (Rnd E2)) : Prop :=
@@ -151,7 +151,7 @@ theorem lvRunD (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1 
   cases hL
   have hw0 : wB6 0 = 134217728 := rfl
   have hreg : regs = 256 := rfl
-  have hb18 : bDep = 704643072 := rfl
+  have hb18 : bDep = 738197504 := rfl
   have e30 : (2 : ℕ) ^ 31 = 2147483648 := by norm_num
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
   obtain ⟨n1, n2, n3, -, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16⟩ := num h1 h5
@@ -246,7 +246,7 @@ theorem glueRun (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1
   obtain ⟨n1, -, -, -, -, -, -, -, -, -, -, -, -, -, n15, n16⟩ := num h1 (by omega)
   have hw0 : wB6 0 = 134217728 := rfl
   have hreg : regs = 256 := rfl
-  have hb18 : bDep = 704643072 := rfl
+  have hb18 : bDep = 738197504 := rfl
   have hhi' : SclOK s.M (F.hi i) (rndD i) hv := by
     rw [n1]; have := hF.2.1 i hi; rw [n1] at this
     exact hhi.agree hA this.1 (by omega)

@@ -42,7 +42,7 @@ theorem fLinkHalfBB_eq : fLinkHalfBB = fLinkHalfB := by
   simp only [fLinkHalfBB, fLinkHalfB, contShiftHB_eq, contShiftH_eq, fSumcheckB_eq]
 
 def cMBFB (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => m2B (∑ t ∈ range 2, m2B (eqAtFB [ρ'.getD 13 0] t) (eqAtFB ((x.take 23).drop 18) (14 + t)))
+  ⟨fun x => m2B (∑ t ∈ range 2, m2B (eqAtFB [ρ'.getD 13 0] t) (eqAtFB ((x.take 23).drop 18) (SPB.streamSlotB t)))
       ((cmTabFB (ρ'.take 13) lam ((x.take 23).take 18) 7168 17).getD 0 0), v⟩
 
 theorem cMBFB_eq : cMBFB = cMBF := by
@@ -50,23 +50,23 @@ theorem cMBFB_eq : cMBFB = cMBF := by
   simp only [cMBFB, cMBF, eqAtFB_eq, cmTabFB_eq, m2B_mul]
 
 def spSBFB (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 2 3, o.2.2.2.s⟩,
-    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3, o.2.2.1.cout) ::
-      ((List.range 25).map (fun l => pcFB (o.1 ++ bitsF (192 + l) 9, o.2.1.getD l 0)) ++
-        [laneSFB (lk.1.drop 14) lk.2.1.1 192 25 9 (lk.2.2.getD 0 0),
-          laneSFB (lk.1.drop 14) lk.2.1.1 128 25 9 (lk.2.2.getD 1 0),
+  (⟨o.2.2.2.pt ++ bitsF 0 1, o.2.2.2.s⟩,
+    pcFB (o.1 ++ o.2.2.1.ϱm ++ bitsF 0 1, o.2.2.1.cout) ::
+      ((List.range 25).map (fun l => pcFB (o.1 ++ bitsF (200 + l) 9, o.2.1.getD l 0)) ++
+        [laneSFB (lk.1.drop 14) lk.2.1.1 200 25 9 (lk.2.2.getD 0 0),
+          laneSFB (lk.1.drop 14) lk.2.1.1 0 25 9 (lk.2.2.getD 1 0),
           cMBFB lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0),
-          laneSFB (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 11) 17 12 (lk.2.2.getD 3 0)]))
+          laneSFB (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) 1824 17 12 (lk.2.2.getD 3 0)]))
 
 theorem spSBFB_eq : spSBFB = spSBF := by
   funext o lk
   simp only [spSBFB, spSBF, pcFB_eq, laneSFB_eq, cMBFB_eq]
 
 def fSpongeBodyBB : VF PhF :=
-  VF.bind (fSpCaller6B 14) fun o => VF.bind (fLinkHalfBB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBFB o lk)
+  VF.bind (fSpCaller6MultiB 14) fun o => VF.bind (fLinkHalfBB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBFB o lk)
 
 theorem fSpongeBodyBB_eq : fSpongeBodyBB = fSpongeBodyB := by
-  simp only [fSpongeBodyBB, fSpongeBodyB, fSpCaller6B_eq, fLinkHalfBB_eq, spSBFB_eq]
+  simp only [fSpongeBodyBB, fSpongeBodyB, fSpCaller6MultiB_eq, fLinkHalfBB_eq, spSBFB_eq]
 
 /-! ## Commitment -/
 
@@ -133,7 +133,7 @@ theorem fTypedProgBB_eq : fTypedProgBB = fTypedProgB := by
   simp only [fTypedProgBB, fTypedProgB, fZeroQ2B_eq, fWireSumQ2B_eq, fRelayQ2B_eq, fMiniBusBB_eq]
 
 def recClaimBFB (t : ℕ) (rr : List FE2) (v : FE2) : FClaim :=
-  ⟨fun X => m2B (eqAboveFB ⟨18, (14 + t) * 2 ^ 18⟩ X) (m2B (eqAboveFB ⟨relayRounds, 0⟩ (X.take 18))
+  ⟨fun X => m2B (eqAboveFB ⟨18, SPB.streamSlotB t * 2 ^ 18⟩ X) (m2B (eqAboveFB ⟨relayRounds, 0⟩ (X.take 18))
       (eqEvalFB rr ((X.take 18).take relayRounds))), v⟩
 
 theorem recClaimBFB_eq : recClaimBFB = recClaimBF := by
@@ -168,9 +168,9 @@ theorem fRingPhaseBB_eq : fRingPhaseBB = fRingPhaseB := by
   simp only [fRingPhaseBB, fRingPhaseB, claimOfBFB, claimOfBF, ringOfFB_eq]
 
 def fWhirPBB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 18 0 17 5 23 22 8 43 5 22 true
-    (fMidB 18 1 13 4 22 21 5 28 5 19 false
-      (fMidB 18 2 9 4 21 20 3 20 6 22 false (fFinH 10 17 3 20 6 17 2 6)))
+  fMidB 19 0 17 5 23 22 8 43 5 22 true
+    (fMidB 19 1 13 4 22 21 5 28 5 18 false
+      (fMidB 19 2 9 4 21 20 3 20 6 21 false (fFinH 10 15 3 20 6 17 2 6)))
     (fun y => f ((padFB y).drop 5 ++ (padFB y).take 5)) v
 
 theorem fWhirPBB_eq : fWhirPBB = fWhirPB := by

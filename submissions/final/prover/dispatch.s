@@ -90,6 +90,15 @@ main:
 	andl	$0x6, %eax
 	cmpl	$0x6, %eax
 	jne	.Lfeat_done
+	# Optional 256-bit tier: v3 and CLMUL, GFNI, VPCLMUL. XCR0 SSE/YMM already checked.
+	testl	$2, %r10d
+	jz	.Ltry_v4
+	movl	%esi, %eax
+	andl	$0x500, %eax
+	cmpl	$0x500, %eax
+	jne	.Ltry_v4
+	orl	$16, %r15d
+.Ltry_v4:
 	# x86-64-v4: leaf 7 ebx AVX512F 16, DQ 17, CD 28, BW 30, VL 31; XCR0 opmask, ZMM_Hi256, Hi16_ZMM
 	movl	%edi, %eax
 	andl	$0xD0030000, %eax
@@ -137,7 +146,12 @@ main:
 	cmpb	$0, 2(%rdx)
 	je	.Lgo_v2
 	jmp	.Lenv_next
-4:	cmpb	$'4', 1(%rdx)
+4:	cmpb	$'3', 1(%rdx)
+	jne	.Lforce4
+	cmpb	$0, 2(%rdx)
+	je	.Lgo_v3
+	jmp	.Lenv_next
+.Lforce4:	cmpb	$'4', 1(%rdx)
 	jne	.Lenv_next
 	cmpb	$0, 2(%rdx)
 	je	.Lgo_v4
@@ -228,7 +242,11 @@ main:
 	jne	6f
 	andl	$1, %r15d			# cap: v2
 	jmp	.Lsel_pop
-6:	cmpb	$'4', 497(%rsp)
+6:	cmpb	$'3', 497(%rsp)
+	jne	.Lcap4
+	andl	$17, %r15d
+	jmp	.Lsel_pop
+.Lcap4:	cmpb	$'4', 497(%rsp)
 	jne	.Lsel_pop
 	cmpq	$3, %r10
 	jl	.Lsel_pop
@@ -251,7 +269,9 @@ main:
 	movq	lvm_main_v4p@GOTPCREL(%rip), %rax
 	testq	%rax, %rax
 	jnz	.Lgo_v4p
-5:	testl	$1, %r15d
+5:	testl	$16, %r15d
+	jnz	.Lgo_v3
+	testl	$1, %r15d
 	jnz	.Lgo_v2
 	# below x86-64-v2: say so and exit 1
 	movl	$1, %eax			# write
@@ -272,6 +292,11 @@ main:
 	testq	%rax, %rax
 	jz	.Lgo_v2				# not linked: the portable one
 	jmp	.Lgo
+.Lgo_v3:
+	movq	lvm_main_v3@GOTPCREL(%rip), %rax
+	testq	%rax, %rax
+	jz	.Lgo_v2
+	jmp	.Lgo
 .Lgo_v2:
 	leaq	lvm_main_v2(%rip), %rax
 .Lgo:
@@ -286,6 +311,7 @@ main:
 	jmp	*%rax
 	.size	main, .-main
 
+	.weak	lvm_main_v3
 	.weak	lvm_main_v4p
 
 	.section	.rodata

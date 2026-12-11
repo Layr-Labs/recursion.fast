@@ -21,7 +21,7 @@ open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open LeanVM.Parameters (E2 e2OfE)
 
 /-- The static facts of B's chain, as one proposition. -/
-abbrev ChainOKB : Prop := msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32
+abbrev ChainOKB : Prop := msgsB.all msgOkB = true ∧ nChB = 471 ∧ pzB < 2 ^ 32
 
 theorem tabEntB_length (p : ℕ) : (tabEntB p).length = 4 := by unfold tabEntB; split <;> rfl
 

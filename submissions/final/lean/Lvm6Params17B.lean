@@ -74,17 +74,17 @@ def foldBudget (g : ℕ) : ℕ := 7 * 2 ^ (g - 3)
 
 /-! ## The constants -/
 
-/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 17 used). -/
+/-- `M`: the stack `q : cube(23) → K` (shape B: 32 slots of `2^18`, 25 used + 1 zero lane). -/
 def stackLog : ℕ := 23
 
-/-- Level 0's inverse-rate exponent (rate 1/16). -/
+/-- Level 0's inverse-rate exponent (rate 1/32). -/
 def rate0 : ℕ := 5
 
-/-- Variables left after the last level (the final polynomial has `2^2 + 4` coefficients). -/
+/-- Variables left after the last level (the final polynomial has `2^6 + 4` coefficients). -/
 def residualLog : ℕ := 6
 
-/-- Occupied lanes of a level-0 leaf. -/
-def leaf0Lanes : ℕ := 18
+/-- Occupied lanes of a level-0 leaf (25 live slots + 1 committed zero lane for fsLenOK). -/
+def leaf0Lanes : ℕ := 26
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
 def stackedClaims : ℕ := 1024
@@ -99,24 +99,24 @@ def maxList0 : ℕ := 166
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
   [(18, 5, 5, 1507529, [(28, 16799, 1507521), (28, 16799, 1507522), (28, 16799, 1507523), (28, 16799, 1507524), (28, 16799, 1507525)]),
-    (14, 8, 4, 274707, [(12, 4000, 274703), (12, 3990, 274704), (12, 3990, 274705), (12, 3990, 274706)]),
-    (10, 11, 4, 52404, [(5, 1637, 52397), (5, 1635, 52398), (5, 1634, 52399), (5, 1632, 52400)]),
-    (6, 14, 4, 11154, [(3, 759, 11147), (3, 759, 11148), (3, 758, 11149), (3, 758, 11150)])]
+    (14, 8, 4, 273850, [(13, 4556, 273846), (13, 4556, 273847), (13, 4556, 273848), (13, 4530, 273849)]),
+    (10, 11, 4, 51068, [(7, 2481, 51064), (7, 2481, 51065), (7, 2481, 51066), (7, 2481, 51067)]),
+    (6, 14, 4, 10381, [(4, 1730, 10377), (4, 1730, 10378), (4, 1722, 10379), (4, 1714, 10380)])]
 
 /-- Queries per level. -/
 def queries : List ℕ := [43, 28, 20, 17]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [0, 1, 0, 0]
+def logCaps : List ℕ := [0, 0, 0, 0]
 
 /-- Fold grind per level (every fold round of the level). -/
 def foldGrind : List ℕ := [10, 10, 10, 10]
 
 /-- OOD grind per level (before the level's commitment's OOD point). -/
-def oodGrind : List ℕ := [18, 18, 18, 18]
+def oodGrind : List ℕ := [18, 19, 19, 19]
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [22, 19, 22, 17]
+def queryGrind : List ℕ := [22, 18, 21, 15]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
 def batchGrind : ℕ := 18
@@ -125,19 +125,19 @@ def batchGrind : ℕ := 18
 def qV : ℕ := 16384
 
 /-- `qS` of `P17B`: `= Lvm6.qSOfB Lvm6.P17B` (`Lvm6FormatP17B.qS_eq_params17B`). -/
-def qS : ℕ := 3120
+def qS : ℕ := 2944
 
-/-- The other round groups `(c, g)` of shape B, in this order (no tree batch; one sponge batch at `κ_s = 14`; the
-typed phases over `Q2` (Φ in 45 variables); three accumulator claims folded by two lines; the mini-bus over the
-doubled columns, `2^14` tuples):
+/-- The other round groups `(c, g)` of shape B, in this order (no tree batch; one multi-segment `D = 3, S = 8`
+sponge batch at `κ_s = 14`; the typed phases over `Q2` (Φ in 45 variables); three accumulator claims folded by two
+lines; the mini-bus over the doubled columns, `2^14` tuples):
   0. sponge: instance coordinates (caller, h = 14) (×14)
-  1. sponge: segment + lane point (r_seg, r_lane) (×1)
-  2. sponge: layer point s (pack product, degree 46) (×12)
-  3. sponge: pack + segment rounds (eq x degree 2) (×132)
-  4. sponge: position rounds (degree 3) (×132)
-  5. sponge: beta (t quadratic in beta) (×12)
-  6. sponge: output-opening slot rounds (degree 2) + word (×6)
-  7. sponge: input-opening rounds: 4 low, 6 slot (degree 2) + 64 slices (×10)
+  1. sponge: segment + lane point (r_seg ∈ E^3, r_lane ∈ E^5) (×1)
+  2. sponge: layer point s (pack product, degree 46) (×3)
+  3. sponge: pack + segment rounds (eq x degree 2) (×39)
+  4. sponge: position rounds (degree 3) (×33)
+  5. sponge: beta (t quadratic in beta) (×3)
+  6. sponge: output-opening slot rounds (degree 2) + word (×8)
+  7. sponge: input-opening rounds: 4 low, 8 slot (degree 2) + 64 slices (×12)
   8. sponge: link coordinates rho, lambda (h + 5) (×19)
   9. sponge: link shift rounds (degree 2) (×14)
   10. typed: zerocheck tau (per coordinate) (×21)
@@ -161,7 +161,7 @@ The fingerprint's numerator doubles (`4·2^14`, depth 13 over the doubled tables
 `fingerprint_16_fails`).
 -/
 def groups : List (ℕ × ℕ) :=
-  [(1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
+  [(1, 1), (8, 4), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2),
     (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6),
     (65536, 17), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
 
