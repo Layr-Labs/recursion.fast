@@ -66,11 +66,21 @@ impl AdditiveNttF64 {
     pub(crate) fn rows(&self, codeword: &Codeword, msg: &[F64], positions: &[usize]) -> Vec<F64> {
         match *codeword {
             Codeword::Whole(ref words, plan) => gather_rows(words, plan.num_ntts, positions),
+            Codeword::WholeAligned(ref words, off, plan) => {
+                gather_rows(&words[off..off + plan.words()], plan.num_ntts, positions)
+            }
             Codeword::BeforeDeep(ref words, plan) => {
                 let sub_len = plan.sub_len();
                 // A kept message is every sub-block: each is a replica of it.
                 self.finished_rows(&plan, positions, |_, sub| {
                     &words[(sub * sub_len) % words.len()..][..sub_len]
+                })
+            }
+            Codeword::BeforeDeepAligned(ref words, off, plan) => {
+                let slice = &words[off..off + plan.words()];
+                let sub_len = plan.sub_len();
+                self.finished_rows(&plan, positions, |_, sub| {
+                    &slice[(sub * sub_len) % slice.len()..][..sub_len]
                 })
             }
             Codeword::Nothing(plan, n_lanes) => {
