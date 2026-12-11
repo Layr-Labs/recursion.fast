@@ -10,7 +10,7 @@ open ShortFrontAligned (recoverList denseChain)
 
 theorem size_emitLeft : sizeIR emitLeftChild ≤ 120000 := by
   have h := reorderChild_size
-  have x : segSize proofSegment + segSize traceSegment ≤ 32000 := by decide +kernel
+  have x : segSize proofSegment + segSize traceSegment ≤ 25000 := by decide +kernel
   simp only [emitLeftChild, emitSegment, sizeIR_seq, sizeIR_segIR, sizeIR_outCpIR]
   have eq (b : Nat) : sizeIR (leftPre b) = 5 := rfl
   simp only [eq]

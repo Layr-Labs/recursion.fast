@@ -103,7 +103,7 @@ def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
 def queries : List ℕ := [75, 45, 29]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [2, 1, 2]
+def logCaps : List ℕ := [1, 1, 1]
 
 /-- Fold grind per level (every fold round of the level). -/
 def foldGrind : List ℕ := [9, 9, 9]
@@ -126,9 +126,8 @@ def batchGrind : ℕ := 13
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
-/-- `qS` (`FORMAT6.md` v2.2 §7): `2 + 3,868 + 298` and the `§T` draws (sponge 44, typed 84,
-mini-bus 53: WP S's `subT18`); `= Lvm6.qSOf Lvm6.P18` (F1's `qS_eq_params`). -/
-def qS : ℕ := 3836
+/-- `qS`: `= Lvm6.qSOf Lvm6.P17` (`Lvm6.qS_eq_params17`). -/
+def qS : ℕ := 3745
 
 /-- The other round groups `(c, g)`, in this order:
   0. tree: rho in E^17 (wiring identity, multilinear in rho) (×1)
@@ -141,13 +140,13 @@ def qS : ℕ := 3836
   7. tree: output-opening slot rounds (degree 2) + word (×6)
   8. tree: input-opening rounds: 4 low, top bit, 6 slot (degree 2) + 64 slices (×11)
   9. sponge: instance coordinates (caller, h = 13) (×13)
-  10. sponge: segment + lane point (r_seg, r_lane) (×1)
-  11. sponge: layer point s (pack product, degree 46) (×12)
-  12. sponge: pack + segment rounds (eq x degree 2) (×120)
-  13. sponge: position rounds (degree 3) (×132)
-  14. sponge: beta (t quadratic in beta) (×12)
-  15. sponge: output-opening slot rounds (degree 2) + word (×6)
-  16. sponge: input-opening rounds: 4 low, 6 slot (degree 2) + 64 slices (×10)
+  10. sponge: segment + lane point (r_seg in E^3, r_lane in E^5) (×1)
+  11. sponge: layer point s (pack product, degree 46) (×3)
+  12. sponge: pack + segment rounds (eq x degree 2) (×36)
+  13. sponge: position rounds (degree 3) (×33)
+  14. sponge: beta (t quadratic in beta) (×3)
+  15. sponge: output-opening slot rounds (degree 2) + word (×8)
+  16. sponge: input-opening rounds: 4 low, 8 slot (degree 2) + 64 slices (×12)
   17. sponge: link coordinates rho, lambda (h + 5) (×18)
   18. sponge: link shift rounds (degree 2) (×13)
   19. typed: zerocheck tau (per coordinate) (×20)
@@ -165,10 +164,10 @@ def qS : ℕ := 3836
   31. mini-bus: GKR y at the last step (2 step, read by the zerocheck) (×1)
   32. mini-bus: table sumcheck xi (B + 2, B = 0) (×1)
   33. mini-bus: table sumcheck rounds (degree <= 4, <= 13 rounds) (×13)
-  34. whir: tail sumcheck rounds (degree 2) (×2)
+  34. whir: tail sumcheck rounds (degree 2) (×9)
 -/
 def groups : List (ℕ × ℕ) :=
-  [(17, 5), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6), (32768, 16), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
+  [(17, 5), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (8, 4), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6), (32768, 16), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
 
 /-! ## The checks -/
 

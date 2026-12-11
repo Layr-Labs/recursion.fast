@@ -21,7 +21,7 @@ theorem layeredFill_checked : layeredFillTab.all (cpOK 33554432 67108864) = true
     obtain ⟨_,k⟩ := hit
     obtain ⟨_,bound,_⟩ := layoutWord_local k (by decide : (8:Nat) ≠ 0) (j := 0)
       (by norm_num)
-    change localOffset (8*(src-5))/8+0 < 8697 at bound
+    change localOffset (8*(src-5))/8+0 < 6670 at bound
     simp only [cpOK,Bool.and_eq_true,decide_eq_true_eq] at h
     simp only [relocatedSource,Prod.fst,Prod.snd,Bool.false_eq_true,if_false,cpOK,
       Bool.and_eq_true,decide_eq_true_eq,Bool.not_true,Bool.false_or,denseBase,regs] at *
