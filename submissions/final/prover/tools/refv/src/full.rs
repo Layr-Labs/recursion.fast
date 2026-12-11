@@ -19,8 +19,8 @@ use crate::{Digest, E, Reject, Res, require};
 pub const MB_SEED: u64 = 1;
 /// FORMAT6 v2.4 §6.5 / §7 (R9: `qS` is the build's shape's: 4,349 at `P18`, 4,106 at `P17`).
 pub const FULL_CLAIMS: usize = 53;
-/// H6: shape B's claims (SPEC-B §4).
-pub const FULL_CLAIMS_B: usize = 40;
+/// H6: shape B's claims (Idea 024: 39 claims).
+pub const FULL_CLAIMS_B: usize = 39;
 
 /// Which parts a proof carries: `all`, or a comma list of `tree`, `sponge`, `typed`, `mb` (dev proofs of a prefix).
 #[derive(Clone, Debug)]
@@ -37,6 +37,8 @@ pub struct FullStubs {
     pub b: bool,
     pub p_b: Vec<E>,
     pub hdr: Vec<u8>,
+    /// C12: §6.4a's part of the Hotwire lookup, for the row side.
+    pub hot: Option<crate::typed::HotV>,
 }
 
 impl FullStubs {
@@ -55,6 +57,7 @@ impl FullStubs {
             b: hdr[..8] == fs6::schedule::MAGIC_B,
             p_b: Vec::new(),
             hdr: hdr.to_vec(),
+            hot: None,
         }
     }
 
@@ -121,10 +124,21 @@ impl FullStubs {
             let hb = fs6::schedule::header(&fs6::params::SHAPE, 1, n, &h, &c_b, &vk, Some(&acc_b));
             let pub_b: Vec<u64> = hb.chunks_exact(8).map(|x| u64::from_le_bytes(x.try_into().unwrap())).collect();
             let (pt, y) = self.acc_in.split_at(self.acc_in.len() - 1);
-            let out = crate::typed::verify_typed_b(ch, circ, &self.hdr_lanes, &pub_b, pt, y[0], &self.p_b)?;
+            // C12: the Hotwire lookup's layout (shape B's mini-bus tables as its description)
+            let lay = if fs6::params::B_HOTWIRE {
+                Some(r3mb::hot::HotLayout::of(&r3mb::export::tables_b(r3typed::circuit::minibus().ok_or(Reject::FullShape)?)))
+            } else {
+                None
+            };
+            let out = crate::typed::verify_typed_b(ch, circ, &self.hdr_lanes, &pub_b, pt, y[0], &self.p_b, lay.as_ref())?;
             d.extend(out.deferred());
+            self.hot = out.hot.clone();
         }
-        if self.mb {
+        if self.mb && fs6::params::B_HOTWIRE {
+            // C12: the row side in the mini-bus's place
+            let h = self.hot.take().ok_or(Reject::FullShape)?;
+            d.push(crate::hot::verify_rows(ch, &h)?);
+        } else if self.mb {
             let tabs = r3mb::export::tables_b(r3typed::circuit::minibus().ok_or(Reject::FullShape)?);
             d.extend(crate::minibus::verify(ch, &tabs)?);
         }
@@ -134,7 +148,11 @@ impl FullStubs {
 
 /// `acc vk c p` with every part walked; for `parts = all`, also FORMAT6's 53 claims and `qS = 4,349` queries.
 pub fn verify_full_file(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: Option<&[u8; 32]>, parts: &str) -> Res<Report> {
-    let s = from_file(file).ok_or(Reject::File)?;
+    let mut s = from_file(file).ok_or(Reject::File)?;
+    // L6: a shape-B CompactB proof (6fb4cd8e's short front) is expanded to its logical front first
+    if s.pi.len() == fs6::params::PB_COMPACT_LEN && s.pi[..8] == fs6::schedule::MAGIC_B {
+        s.pi = fs6::params::unpack_compact(&s.pi).ok_or(Reject::File)?;
+    }
     // P17F: `V` dispatches on `HDR`'s magic (version 2: the final step's shape)
     let sh = &crate::shape::for_pi(sh, &s.pi);
     for (i, (q, _)) in s.tr.iter().enumerate() {
