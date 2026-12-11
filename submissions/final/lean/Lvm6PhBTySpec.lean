@@ -1,9 +1,7 @@
--- New for H6 (shape B): the typed phase of shape B composed (SPEC-B v1 §3.3–3.4): the zerocheck, the wiring
--- sumcheck and the relayout over Q2 = Q ⊕ Q, the three-claim fold (`accProgB`, y_B = h₁(1)), the deferred wiring
--- check with copy B's PUB at y_B, the doubled mini-bus at depth 13. Each copy's typed words are read through the
--- P17 view of the B stack (`viewB t`), so the conclusions are P17's objects per copy.
+-- Shape B typed phase (Idea 024): zerocheck and wiring sumcheck over Q2 = Q ⊕ Q, direct accumulator
+-- and own-matrix check (`accDirectB`, no `h₁, h₂` line folds, no 18-round `S_flat` relayout),
+-- deferred wiring check with copy B's PUB at `y_B = Φ_Q(p_B)`, and doubled mini-bus at depth 13.
 import Lvm6PhBTyCheck
-import Lvm6PhBTyRelay
 import Lvm6Fold3
 import Lvm6PhBMb
 import Lvm6NodeBView
@@ -15,16 +13,13 @@ Candidates are pairs `q : Column 23 × Column 18` at `LB = ⟨23, 18⟩` (the B 
 only `C_main`). Copy `t`'s P17 pair is `pOfB t q = toPair (viewB t (sOfB q))`; its typed words `zzB t q` are
 `Ti.zOf L6 (pw t) (pOfB t q)` with copy A's public words `pwA` and copy B's `pwB (Φ_Q(p_B))` (the honest `y_B`).
 
-* `typedProgB`: zero → wireSum → relay (`E(2)`) → `accProgB` (returns `y_B`) → the deferred check
-  `rf = wGE γ vs · (Σ rv + Σ_t eq(t_y, t)·virtE (pw_t y_B))` → `miniBusLProgB`.
+* `accDirectB`: samples `κ ∈ E^2`, checks `Φ_Q(a) = y_A` and `F · Φ_Q(κ ++ r_xy) = y_own(vs, κ)` directly,
+  and returns `Φ_Q(p_B)`.
+* `typedProgB`: zero → wireSum → `accDirectB` (returns `y_B = Φ_Q(p_B)`) → deferred wiring check →
+  `miniBusLProgB`. All four committed regions (`sflat`, `com`, `sigma`, `ks`) go directly to the stack.
 * **`typedSpecInB`**: on a fixed candidate set, from doom of "both copies' wiring relations, the doubled mini-bus
-  relation, `R`, and `acc_A` true" to doom of "the relayout values, the region values (split by `t_y`), the mini-bus
-  claims hold, and `R`".
-
-The deferred check: all its inputs but `y_B` are known after the wiring sumcheck, so on `G` (the matrix values true,
-the check true at `Φ_Q(p_B)`, `acc_A` true) the wiring doom becomes doom of the region values before the relayout;
-the fold carries `M y h := check(y) → Doomed …` (`accSpecB`'s carried family), and off `G` either the fold's
-`¬GoodB` or `M (Φ_Q p_B)` holds vacuously.
+  relation, `R`, and `acc_A` true" to doom of "all four region values (split by `t_y`), the mini-bus claims hold,
+  and `R`".
 -/
 
 set_option autoImplicit false
@@ -35,7 +30,7 @@ open Lvm (FE2 FK)
 open Lvm.Loop Lvm.Typed Lvm.E2V Lvm.E2T LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile
 open LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
 open Lvm6.Ty (TInst6 gTau gZero gGamma gWire gKappa gT wGE virtE regSumT zwE mleYE PhiQE phiVarsE matMleE
-  relayRounds relayGE recE mleZ_zOfE relay_trueE L6 toPair WiringRelE)
+  L6 toPair WiringRelE mleZ_zOfE)
 open Lvm6.Q2 (entsQ2 facQ2)
 open Lvm6.Mb (ClaimE gLam gRd gY gYl)
 open Lvm6.MbB (miniBusLProgB miniDepthB gABB MiniSpecL6StmtB)
@@ -52,6 +47,8 @@ def sOfB (q : Column 23 × Column 18) : Lvm6.Stack := fun n ↦ q.1.values.getD 
 /-- Copy `t`'s P17 pair (through `viewB t`). -/
 def pOfB (t : ℕ) (q : Column 23 × Column 18) : Column 24 × Column 18 := toPair (NodeB.viewB t (sOfB q))
 
+/-! ## The typed phase program -/
+
 variable (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK)
 
 /-- Copy `t`'s public words (copy B's at the honest `y_B = Φ_Q(p_B)`). -/
@@ -67,23 +64,20 @@ def cB (ty : E2) (t : ℕ) : E2 := eqAtF [ty] t
 /-- The executable part of `z̃₂` with copy B's PUB at `y`. -/
 def virtB (ry : List E2) (ty y : E2) : E2 := cB ty 0 * virtE Ti pwA ry + cB ty 1 * virtE Ti (pwB y) ry
 
-/-- What the typed phase of shape B hands on: `r_y ‖ t_y` (22), the four region values, the relayout's point and
-`S_A(r), S_B(r)`, the mini-bus claims. -/
+/-- What the typed phase of shape B hands on: `r_y ‖ t_y` (22), the four region values, the mini-bus claims. -/
 structure OutB where
   ry2 : List E2
   rv : List E2
-  r : List E2 × List E2
   cl : List ClaimE
 
-/-- **The typed phase of shape B** (SPEC-B §3.3–3.4). -/
+/-- **The typed phase of shape B** (Idea 024: direct `S_flat` region claim and direct `Φ_Q` check). -/
 noncomputable def typedProgB (tabs : List Tab) (acc : List E2 × E2) (pB : List E2) : VerifierProgram OutB :=
   zeroProgQ2 >>= fun z ↦ wireSumQ2 z.2 >>= fun w ↦
-    relayProgQ2 Ti (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) (w.2.2.2.getD 1 0) >>= fun r ↦
-      Fold3.accProgB Ti.Q Ti.lay (facQ2 (z.1.getD xVars 0) (w.2.1.1.getD yVars 0)) acc.2 acc.1 pB
-          (z.1.take xVars ++ w.2.1.1.take yVars) w.2.2.1 >>= fun yB ↦
-        VerifierProgram.require (w.2.1.2 = wGE w.1 w.2.2.1 * (sumF w.2.2.2 +
-          virtB Ti pwA pwB (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) yB)) >>= fun _ ↦
-          miniBusLProgB LB tabs >>= fun cl ↦ pure ⟨w.2.1.1, w.2.2.2, r, cl⟩
+    Fold3.accProgB Ti.Q Ti.lay (facQ2 (z.1.getD xVars 0) (w.2.1.1.getD yVars 0)) acc.2 acc.1 pB
+        (z.1.take xVars ++ w.2.1.1.take yVars) w.2.2.1 >>= fun yB ↦
+      VerifierProgram.require (w.2.1.2 = wGE w.1 w.2.2.1 * (sumF w.2.2.2 +
+        virtB Ti pwA pwB (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) yB)) >>= fun _ ↦
+        miniBusLProgB LB tabs >>= fun cl ↦ pure ⟨w.2.1.1, w.2.2.2, cl⟩
 
 /-! ## The relation and the conclusion -/
 
@@ -109,16 +103,16 @@ def RegsB (ry : List E2) (ty : E2) (rv : List E2) (q : Column 23 × Column 18) :
   rv.getD 0 0 = regB Ti pwA pwB pB .com ry ty q ∧ rv.getD 1 0 = regB Ti pwA pwB pB .sflat ry ty q ∧
     rv.getD 2 0 = regB Ti pwA pwB pB .sigma ry ty q ∧ rv.getD 3 0 = regB Ti pwA pwB pB .ks ry ty q
 
-/-- **What the typed phase's output means** on a candidate: the relayout values are copy `t`'s `C_rec` at `r`, the
-committed, `σ′` and `KS` region values are true (split by `t_y`), the mini-bus claims hold. -/
+/-- **What the typed phase's output means** on a candidate: all four region values (`S_flat`, `com`, `σ′`, `KS`)
+are true (split by `t_y`), and the mini-bus claims hold. -/
 def OutTrueB (out : OutB) (q : Column 23 × Column 18) : Prop :=
-  out.r.2.getD 0 0 = mleR out.r.1 (recE (pOfB 0 q).2) ∧ out.r.2.getD 1 0 = mleR out.r.1 (recE (pOfB 1 q).2) ∧
+  out.rv.getD 1 0 = regB Ti pwA pwB pB .sflat (out.ry2.take yVars) (out.ry2.getD yVars 0) q ∧
     out.rv.getD 0 0 = regB Ti pwA pwB pB .com (out.ry2.take yVars) (out.ry2.getD yVars 0) q ∧
     out.rv.getD 2 0 = regB Ti pwA pwB pB .sigma (out.ry2.take yVars) (out.ry2.getD yVars 0) q ∧
     out.rv.getD 3 0 = regB Ti pwA pwB pB .ks (out.ry2.take yVars) (out.ry2.getD yVars 0) q ∧
     ∀ c ∈ out.cl, ClaimE.Holds LB.nuMain c q.1
 
-/-- The typed errors of shape B (P17's with the fingerprint at `G(17)`, `4·2^13`). -/
+/-- The typed errors of shape B (fingerprint at `G(17)`, `4·2^13`; direct `Φ_Q` check without `gT`). -/
 structure TErrsB (L₀ : ℕ) (εmax T : ℝ≥0∞) : Prop where
   tau : (L₀ : ℝ≥0∞) * errG gTau 1 + 0 ≤ εmax
   zero : (L₀ : ℝ≥0∞) * errG gZero 2 + 0 ≤ εmax
@@ -177,9 +171,9 @@ variable {L₀ : ℕ} {εmax T : ℝ≥0∞} (R : Column 23 × Column 18 → Pro
 /-- The carried predicate before the zerocheck. -/
 def A0B (q : Column 23 × Column 18) : Prop := M3B tabs hτL q ∧ R q ∧ AccOkA Ti acc
 
-/-- Carried through the mini-bus: the relayout values, the three region values, `R`. -/
-def aRmB (ry2 rv : List E2) (r : List E2 × List E2) (q : Column 23 × Column 18) : Prop :=
-  (r.2.getD 0 0 = mleR r.1 (recE (pOfB 0 q).2) ∧ r.2.getD 1 0 = mleR r.1 (recE (pOfB 1 q).2) ∧
+/-- Carried through the mini-bus: all four region values (`S_flat`, `com`, `σ′`, `KS`), `R`. -/
+def aRmB (ry2 rv : List E2) (q : Column 23 × Column 18) : Prop :=
+  (rv.getD 1 0 = regB Ti pwA pwB pB .sflat (ry2.take yVars) (ry2.getD yVars 0) q ∧
     rv.getD 0 0 = regB Ti pwA pwB pB .com (ry2.take yVars) (ry2.getD yVars 0) q ∧
     rv.getD 2 0 = regB Ti pwA pwB pB .sigma (ry2.take yVars) (ry2.getD yVars 0) q ∧
     rv.getD 3 0 = regB Ti pwA pwB pB .ks (ry2.take yVars) (ry2.getD yVars 0) q) ∧ R q
@@ -196,7 +190,7 @@ theorem matMleES_of_goodB (hTi : Ti.Ok) (rx ry vs : List E2) (tx ty yA : E2) (a 
 open Classical in
 /-- **The typed phase of shape B on a fixed candidate set.** -/
 noncomputable def typedSpecInB (S : Set (Column 23 × Column 18)) (hS : S.ncard ≤ L₀) (hfin : S.Finite)
-    (hTi : Ti.Ok) (hmaps : Ti.MapsFit L6) (hacc : acc.1.length = phiVarsE) (hpB : pB.length = phiVarsE)
+    (hTi : Ti.Ok) (_hmaps : Ti.MapsFit L6) (hacc : acc.1.length = phiVarsE) (hpB : pB.length = phiVarsE)
     (hsc : AllSc tabs) (hlay : LayOk LB tabs) (hkey : KeysOk tabs) (hfix : FixOk tabs)
     (hlin : Lvm6.Mb.mbLinB6 tabs = true) (hμ : (inst LB tabs hτL).μBus = miniDepthB) (hε : εmax < 1)
     (herr : TErrsB L₀ εmax T) :
@@ -223,7 +217,6 @@ noncomputable def typedSpecInB (S : Set (Column 23 × Column 18)) (hS : S.ncard 
   by_cases hw' : w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧ w.2.2.2.length = 4
   swap
   · exact Spec.dead.mono (fun _ hp ↦ hw' ⟨hp.1.1, hp.1.2.1, hp.1.2.2.1⟩) (fun _ _ hp ↦ hp) le_rfl zero_le le_rfl
-  -- the names of the deferred check
   set ry := w.2.1.1.take yVars with hry_def
   set ty := w.2.1.1.getD yVars 0 with hty_def
   set rx := z.1.take xVars with hrx_def
@@ -232,70 +225,36 @@ noncomputable def typedSpecInB (S : Set (Column 23 × Column 18)) (hS : S.ncard 
   have hrxl : rx.length = xVars := by rw [hrx_def, List.length_take, hz'.1]; exact Nat.min_eq_left (Nat.le_succ _)
   have hsplitY : w.2.1.1 = ry ++ [ty] := split_take_getD _ _ hw'.1
   have hsplitX : z.1 = rx ++ [tx] := split_take_getD _ _ hz'.1
-  set G : Prop := (∀ o < 4, w.2.2.1.getD o 0 =
-      matMleES (entsQ2 (Ty.entsE Ti.Q Ti.lay)) xVars2 o (rx ++ [tx] ++ (ry ++ [ty]))) ∧
-    w.2.1.2 = wGE w.1 w.2.2.1 * (sumF w.2.2.2 + virtB Ti pwA pwB ry ty (PhiQE Ti.Q Ti.lay pB)) ∧
-    AccOkA Ti acc with hG_def
-  -- the relayout, carrying the region values on `G`
-  have hrel : Spec (relayProgQ2 Ti ry ty (w.2.2.2.getD 1 0))
-      (fun h ↦ (w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧ w.2.2.2.length = 4 ∧
-        Doomed (fun _ ↦ S) (fun q ↦ WireEndQ2 Ti.Q Ti.lay (zzB Ti pwA pwB pB) w.1 z.1 w.2.1.1 w.2.1.2 q ∧
-          A0B Ti tabs hτL acc R q) h) ∧ ∃ W, firstWord h = some W)
-      (fun r h ↦ (r.1.length = relayRounds ∧ r.2.length = 2 ∧ (G → Doomed (fun _ ↦ S) (fun q ↦
-        M3B tabs hτL q ∧ aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 r q) h)) ∧ ∃ W, firstWord h = some W)
-      εmax 0 0 := by
-    by_cases hG : G
-    · refine ((relaySpecQ2 (C := fun _ ↦ S) hst hcard Ti ry ty (w.2.2.2.getD 1 0)
-          (fun q t ↦ recE (pOfB t q).2)
-          (fun q t ↦ regSumT Ti (· == .sflat) (zwE (zzB Ti pwA pwB pB q t)) ry)
-          (fun q t ↦ relay_trueE Ti L6 (pwOfB Ti pwA pwB pB t) hTi hmaps (pOfB t q).1 (pOfB t q).2 ry)
-          herr.wire (Tf := 0) zero_le
-          (fun q ↦ (w.2.2.2.getD 0 0 = regB Ti pwA pwB pB .com ry ty q ∧
-            w.2.2.2.getD 2 0 = regB Ti pwA pwB pB .sigma ry ty q ∧
-            w.2.2.2.getD 3 0 = regB Ti pwA pwB pB .ks ry ty q) ∧ M3B tabs hτL q ∧ R q)).frame _ (hJ _)).mono
-        (fun _ hp ↦ ⟨Doomed.mono hp.1.2.2.2 fun q hq ↦ ⟨?_, hq.2.2.1, hq.2.2.2, hG.2.2⟩, hp.2⟩)
-        (fun _ _ hp ↦ ⟨⟨hp.1.1, hp.1.2.1, fun _ ↦ Doomed.mono hp.1.2.2 fun q hq ↦
-          ⟨hq.2.1.1, hq.2.1.2.1, ⟨hq.2.1.2.2.1, hq.2.1.2.2.2.1, hq.2.1.2.2.2.2⟩, hq.1, hq.2.2⟩⟩, hp.2⟩)
-        le_rfl le_rfl le_rfl
-      have hRg : RegsB Ti pwA pwB pB ry ty w.2.2.2 q :=
-        ⟨hq.2.1.1, hq.1, hq.2.1.2.1, hq.2.1.2.2⟩
-      show w.2.1.2 = _
-      rw [hsplitX, hsplitY, endValue_B Ti pwA pwB pB hTi w.1 rx ry tx ty _ w.2.2.1 w.2.2.2 hryl hw'.2.2 hG.1 q
-        hRg rfl]
-      exact hG.2.1
-    · refine ((relaySpecQ2 (C := fun _ ↦ S) hst hcard Ti ry ty (w.2.2.2.getD 1 0)
-          (fun q t ↦ recE (pOfB t q).2)
-          (fun q t ↦ regSumT Ti (· == .sflat) (zwE (zzB Ti pwA pwB pB q t)) ry)
-          (fun q t ↦ relay_trueE Ti L6 (pwOfB Ti pwA pwB pB t) hTi hmaps (pOfB t q).1 (pOfB t q).2 ry)
-          herr.wire (Tf := 0) zero_le (fun _ ↦ False)).frame _ (hJ _)).mono
-        (fun _ hp ↦ ⟨fun q _ hq ↦ hq.2, hp.2⟩)
-        (fun _ _ hp ↦ ⟨⟨hp.1.1, hp.1.2.1, fun h ↦ absurd h hG⟩, hp.2⟩) le_rfl le_rfl le_rfl
-  refine (hrel.mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun r ↦ ?_
-  -- the fold, carrying `M y h := check(y) → doom`
   let M : E2 → List Ev → Prop := fun y h ↦
     w.2.1.2 = wGE w.1 w.2.2.1 * (sumF w.2.2.2 + virtB Ti pwA pwB ry ty y) →
-      Doomed (fun _ ↦ S) (fun q ↦ M3B tabs hτL q ∧ aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 r q) h
+      Doomed (fun _ ↦ S) (fun q ↦ M3B tabs hτL q ∧ aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 q) h
   have hM : ∀ y h₀ l, M y h₀ → M y (h₀ ++ l) := fun _ _ _ hm hc ↦ hm hc
   refine (((Fold3.accSpecB (Q := Ti.Q) (lay := Ti.lay) (F := facQ2 tx ty) (yA := acc.2) (a := acc.1) (pB := pB)
       (rxy := rx ++ ry) (vs := w.2.2.1) hacc hpB
       (by rw [List.length_append, hrxl, hryl]) hw'.2.1 M hM herr.kappa herr.t).frame _ (hJ _)).mono
     (fun _ hp ↦ ⟨?_, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl zero_le le_rfl).bind' fun yB ↦ ?_
   · by_cases hg : Fold3.GoodB Ti.Q Ti.lay (facQ2 tx ty) acc.2 acc.1 (rx ++ ry) w.2.2.1
-    · refine .inr fun hc ↦ hp.1.2.2 ⟨matMleES_of_goodB Ti hTi rx ry w.2.2.1 tx ty acc.2 acc.1 hrxl hryl hg, hc,
-        hg.1⟩
+    · refine .inr fun hc ↦ Doomed.mono hp.1.2.2.2 fun q hq ↦ ?_
+      have hRg : RegsB Ti pwA pwB pB ry ty w.2.2.2 q :=
+        ⟨hq.2.1.2.1, hq.2.1.1, hq.2.1.2.2.1, hq.2.1.2.2.2⟩
+      refine ⟨?_, hq.1, hq.2.2, hg.1⟩
+      show w.2.1.2 = _
+      rw [hsplitX, hsplitY, endValue_B Ti pwA pwB pB hTi w.1 rx ry tx ty _ w.2.2.1 w.2.2.2 hryl hw'.2.2
+        (matMleES_of_goodB Ti hTi rx ry w.2.2.1 tx ty acc.2 acc.1 hrxl hryl hg) q hRg rfl]
+      exact hc
     · exact .inl hg
   refine (Spec.require (Pre := fun h ↦ M yB h ∧ ∃ W, firstWord h = some W)
       (Post := fun _ h ↦ (∃ W, firstWord h = some W) ∧
-        Doomed (fun _ ↦ S) (fun q ↦ M3B tabs hτL q ∧ aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 r q) h)
+        Doomed (fun _ ↦ S) (fun q ↦ M3B tabs hτL q ∧ aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 q) h)
       (εmax := εmax) (T := 0) fun _ hp hc ↦ ⟨hp.2, hp.1 hc⟩).bind' fun _ ↦ ?_
-  refine ((Classical.choice (MbB.miniSpecL6B LB tabs hτL S (aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2 r) hfin hS
+  refine ((Classical.choice (MbB.miniSpecL6B LB tabs hτL S (aRmB Ti pwA pwB pB R w.2.1.1 w.2.2.2) hfin hS
       hsc hlay hkey hfix hlin hμ hε herr.ab herr.lam herr.rd herr.y herr.yl)).mono
     (fun _ hp ↦ hp) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun cl ↦ ?_
   exact (Spec.ret (Post := fun out h ↦ Doomed (fun _ ↦ S) (fun q ↦ OutTrueB Ti pwA pwB pB out q ∧ R q) h)
-      (⟨w.2.1.1, w.2.2.2, r, cl⟩ : OutB)).mono
+      (⟨w.2.1.1, w.2.2.2, cl⟩ : OutB)).mono
     (fun _ hp ↦ Doomed.mono hp.2 fun q hq ↦
-      ⟨fun c hc ↦ hq.1.2.2.2.2.2 c hc,
-        ⟨hq.1.1, hq.1.2.1, hq.1.2.2.1, hq.1.2.2.2.1, hq.1.2.2.2.2.1⟩, hq.2⟩)
+      ⟨fun c hc ↦ hq.1.2.2.2.2 c hc,
+        ⟨hq.1.1, hq.1.2.1, hq.1.2.2.1, hq.1.2.2.2.1⟩, hq.2⟩)
     (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl
 
 /-- **The typed phase of shape B, generic in the candidate sets** (glued, as `typedSpecGE`). -/
