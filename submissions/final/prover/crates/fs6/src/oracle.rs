@@ -46,11 +46,41 @@ pub trait Oracle: Sync + Send {
     fn ask_rows_here(&self, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
         self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
     }
+    /// Hash `out.len()` consecutive 32-byte digest pairs `prev[2j] ‖ prev[2j+1]` with bytes 24..27 of each
+    /// child zeroed (`trimDigest`). [`Local`] masks in-register with zero staging copy.
+    fn ask_pairs_trimmed_here(&self, out: &mut [Digest], prev: &[Digest]) {
+        self.ask_many_here(out, &|i, b: &mut Vec<u8>| {
+            let mut l = prev[2 * i];
+            let mut r = prev[2 * i + 1];
+            crate::merkle::trim_digest(&mut l);
+            crate::merkle::trim_digest(&mut r);
+            b.extend_from_slice(&l);
+            b.extend_from_slice(&r);
+        });
+    }
     fn name(&self) -> &'static str;
     /// lvm6 (`grind-once`): the least `ν ≥ from` whose answer to `prefix ‖ LE64(ν)` passes the `g`-bit PoW
     /// (`codec::pow_ok`), its answer and the candidates hashed, in one parallel search; `None` where the oracle has
     /// no such search (the caller then scans windows of [`Oracle::ask_nonces_here`], which gives the same nonce).
     fn least_pow_nonce(&self, _prefix: &[u8], _from: u64, _g: u32) -> Option<(u64, Digest, u64)> {
+        None
+    }
+    /// Single-dispatch predicate-filtered PoW search matching sequential scanning of the first `max_tries`
+    /// PoW-passing nonces `>= from`: returns `(nonce, a0, cached_extra_and_pos, score, asked)` for the least
+    /// passing nonce with `score <= target` among those first `max_tries`, or else the minimum-score (tie-broken
+    /// by least nonce) among those first `max_tries`.
+    #[allow(clippy::too_many_arguments)]
+    fn find_pow_matching(
+        &self,
+        _prefix: &[u8],
+        _from: u64,
+        _g: u32,
+        _max_tries: usize,
+        _target: usize,
+        _n_extra: usize,
+        _n_pos: usize,
+        _eval: &(dyn Fn(&dyn Oracle, Digest, &mut [Digest], &mut [usize]) -> usize + Sync),
+    ) -> Option<(u64, Digest, Option<(Vec<Digest>, Vec<usize>)>, usize, u64)> {
         None
     }
 }
@@ -118,27 +148,31 @@ impl Oracle for Local {
         if rest.len() + 8 >= keccak256::RATE {
             return None;
         }
-        let t = Instant::now();
+        let tpl = keccak256::PowTemplate::new(&st, rest);
+        let t = stats_enabled().then(Instant::now);
         let mask = !0u64 << (64 - g);
-        // a chunk is about a 64th of the expected search, so the threads overrun the least hit by at most about an
-        // eighth of it; 64 to 8,192 nonces (8 to 1,024 eight-way permutations, ≈ 3 to 400 µs of one core)
-        let chunk: u64 = (1u64 << g.saturating_sub(6)).clamp(64, 8192);
+        let chunk: u64 = (1u64 << g.saturating_sub(6)).clamp(64, 512);
         let next = AtomicU64::new(0);
         let best = AtomicU64::new(u64::MAX);
         let hit: std::sync::Mutex<Option<(u64, Digest)>> = std::sync::Mutex::new(None);
         let asked = AtomicU64::new(0);
         parallel::for_each(parallel::num_threads(), |_| loop {
-            let c = next.fetch_add(1, Ordering::SeqCst);
+            let c = next.fetch_add(1, Ordering::Relaxed);
             let lo = from.saturating_add(c.saturating_mul(chunk));
-            if lo >= best.load(Ordering::SeqCst) || lo == u64::MAX {
+            if lo >= best.load(Ordering::Acquire) || lo == u64::MAX {
                 return;
             }
             let hi = lo.saturating_add(chunk);
-            asked.fetch_add(hi - lo, Ordering::Relaxed);
-            if let Some((v, d)) = keccak256::first_pow_nonce(&st, rest, lo..hi, mask) {
+            let mut found = None;
+            let tested = tpl.for_each_until(lo..hi, mask, &best, |v, d| {
+                found = Some((v, d));
+                true
+            });
+            asked.fetch_add(tested, Ordering::Relaxed);
+            if let Some((v, d)) = found {
                 let mut h = hit.lock().unwrap();
-                if v < best.load(Ordering::SeqCst) {
-                    best.store(v, Ordering::SeqCst);
+                if v < best.load(Ordering::Acquire) {
+                    best.store(v, Ordering::Release);
                     *h = Some((v, d));
                 }
                 return;
@@ -146,9 +180,118 @@ impl Oracle for Local {
         });
         let (v, d) = hit.into_inner().unwrap().expect("a passing nonce below 2^64");
         let asked = asked.into_inner();
-        let q = prefix.len() + 8;
-        note(asked, (q as u64) * asked, perms(q) * asked, t);
+        if let Some(t) = t {
+            let q = prefix.len() + 8;
+            note(asked, (q as u64) * asked, perms(q) * asked, t);
+        }
         Some((v, d, asked))
+    }
+    fn find_pow_matching(
+        &self,
+        prefix: &[u8],
+        from: u64,
+        g: u32,
+        max_tries: usize,
+        target: usize,
+        n_extra: usize,
+        n_pos: usize,
+        eval: &(dyn Fn(&dyn Oracle, Digest, &mut [Digest], &mut [usize]) -> usize + Sync),
+    ) -> Option<(u64, Digest, Option<(Vec<Digest>, Vec<usize>)>, usize, u64)> {
+        const GRIND_ONCE_MIN: u32 = 8;
+        if !multiway() || g < GRIND_ONCE_MIN || max_tries <= 1 || parallel::num_threads() <= 1 || parallel::in_task() {
+            return None;
+        }
+        let common = [&self.key[..], prefix].concat();
+        let (st, done) = absorb_blocks(&common);
+        let rest = &common[done..];
+        if rest.len() + 8 >= keccak256::RATE {
+            return None;
+        }
+        let tpl = keccak256::PowTemplate::new(&st, rest);
+        let t = stats_enabled().then(Instant::now);
+        let mask = !0u64 << (64 - g);
+        let chunk: u64 = (1u64 << g.saturating_sub(6)).clamp(64, 512);
+        let next = AtomicU64::new(0);
+        let stop = AtomicU64::new(u64::MAX);
+        struct State {
+            hits: Vec<(u64, Digest, usize)>,
+            best_ok: Option<(u64, Vec<Digest>, Vec<usize>)>,
+            best_any: Option<(u64, usize, Vec<Digest>, Vec<usize>)>,
+        }
+        let state = std::sync::Mutex::new(State {
+            hits: Vec::new(),
+            best_ok: None,
+            best_any: None,
+        });
+        let asked = AtomicU64::new(0);
+        parallel::for_each(parallel::num_threads(), |_| {
+            let mut extra_buf = vec![[0u8; 32]; n_extra];
+            let mut pos_buf = vec![0usize; n_pos];
+            loop {
+                let c = next.fetch_add(1, Ordering::Relaxed);
+                let lo = from.saturating_add(c.saturating_mul(chunk));
+                if lo >= stop.load(Ordering::Acquire) || lo == u64::MAX {
+                    return;
+                }
+                let hi = lo.saturating_add(chunk);
+                let tested = tpl.for_each_until(lo..hi, mask, &stop, |v, d| {
+                    if v >= stop.load(Ordering::Acquire) {
+                        return true;
+                    }
+                    let sz = eval(self, d, &mut extra_buf, &mut pos_buf);
+                    let mut guard = state.lock().unwrap();
+                    guard.hits.push((v, d, sz));
+                    if sz <= target {
+                        if guard.best_ok.as_ref().is_none_or(|b| v < b.0) {
+                            guard.best_ok = Some((v, extra_buf.clone(), pos_buf.clone()));
+                        }
+                        stop.fetch_min(v, Ordering::AcqRel);
+                        return true;
+                    }
+                    if guard.best_ok.is_none()
+                        && guard.best_any.as_ref().is_none_or(|b| (sz, v) < (b.1, b.0))
+                    {
+                        guard.best_any = Some((v, sz, extra_buf.clone(), pos_buf.clone()));
+                    }
+                    if guard.hits.len() >= max_tries {
+                        guard.hits.sort_unstable_by_key(|h| h.0);
+                        let kth = guard.hits[max_tries - 1].0;
+                        stop.fetch_min(kth, Ordering::AcqRel);
+                        if v >= kth {
+                            return true;
+                        }
+                    }
+                    false
+                });
+                asked.fetch_add(tested, Ordering::Relaxed);
+            }
+        });
+        let mut st_out = state.into_inner().unwrap();
+        st_out.hits.sort_unstable_by_key(|h| h.0);
+        let limit = st_out.hits.len().min(max_tries);
+        let chosen = st_out.hits[..limit]
+            .iter()
+            .find(|h| h.2 <= target)
+            .or_else(|| st_out.hits[..limit].iter().min_by_key(|h| (h.2, h.0)))
+            .copied()
+            .expect("at least one passing nonce below 2^64");
+        let cached = if let Some((v, extra, pos)) = st_out.best_ok
+            && v == chosen.0
+        {
+            Some((extra, pos))
+        } else if let Some((v, _, extra, pos)) = st_out.best_any
+            && v == chosen.0
+        {
+            Some((extra, pos))
+        } else {
+            None
+        };
+        let asked = asked.into_inner();
+        if let Some(t) = t {
+            let q = prefix.len() + 8;
+            note(asked, (q as u64) * asked, perms(q) * asked, t);
+        }
+        Some((chosen.0, chosen.1, cached, chosen.2, asked))
     }
     fn ask_many_here(&self, out: &mut [Digest], build: &Builder) {
         if !multiway() {
@@ -225,6 +368,21 @@ impl Oracle for Local {
             self.ask_many_here(out, &|i, b: &mut Vec<u8>| b.extend_from_slice(&data[i * stride + off..][..len]));
         }
     }
+    fn ask_pairs_trimmed_here(&self, out: &mut [Digest], prev: &[Digest]) {
+        static KEYED: OnceLock<bool> = OnceLock::new();
+        if *KEYED.get_or_init(|| std::env::var("LVM6_KECCAK").map_or(true, |v| v != "scalar")) {
+            keccak256::hash_pairs_keyed_trimmed(&self.key, prev, out);
+        } else {
+            self.ask_many_here(out, &|i, b: &mut Vec<u8>| {
+                let mut l = prev[2 * i];
+                let mut r = prev[2 * i + 1];
+                crate::merkle::trim_digest(&mut l);
+                crate::merkle::trim_digest(&mut r);
+                b.extend_from_slice(&l);
+                b.extend_from_slice(&r);
+            });
+        }
+    }
     fn name(&self) -> &'static str {
         "local"
     }
@@ -274,12 +432,24 @@ pub fn perms(len: usize) -> u64 {
     ((32 + len) / 136 + 1) as u64
 }
 
+/// Whether per-query oracle timing and atomic counter bookkeeping is enabled (`LVM6_ORACLE_STATS=1`, default OFF).
+#[inline(always)]
+fn stats_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LVM6_ORACLE_STATS").is_some_and(|v| v == "1"))
+}
+
 /// lvm6 `subtrees`: [`note`] for a batch asked outside this module.
 pub(crate) fn note_counts(n: u64, bytes: u64, p: u64, t: Instant) {
-    note(n, bytes, p, t);
+    if stats_enabled() {
+        note(n, bytes, p, t);
+    }
 }
 
 fn note(n: u64, bytes: u64, p: u64, t: Instant) {
+    if !stats_enabled() {
+        return;
+    }
     QUERIES.fetch_add(n, Ordering::Relaxed);
     BYTES.fetch_add(bytes, Ordering::Relaxed);
     PERMS.fetch_add(p, Ordering::Relaxed);
@@ -287,7 +457,11 @@ fn note(n: u64, bytes: u64, p: u64, t: Instant) {
 }
 
 /// Counted single query.
+#[inline(always)]
 pub fn ask(o: &dyn Oracle, q: &[u8]) -> Digest {
+    if !stats_enabled() {
+        return o.ask(q);
+    }
     let t = Instant::now();
     let a = o.ask(q);
     note(1, q.len() as u64, perms(q.len()), t);
@@ -340,13 +514,17 @@ fn spread(out: &mut [Digest], chunk: usize, f: &(dyn Fn(usize, &mut [Digest]) + 
 
 /// `out[i] = O(q_i)` for the queries `build` writes, over [`conns`] connections in chunks of [`CHUNK`].
 pub fn batch(o: &dyn Oracle, out: &mut [Digest], build: &Builder) {
+    if !stats_enabled() {
+        spread(out, CHUNK, &|c, sub| {
+            let off = c * CHUNK;
+            o.ask_many_here(sub, &|i, b: &mut Vec<u8>| build(off + i, b));
+        });
+        return;
+    }
     let t = Instant::now();
     let (lens, ps) = (AtomicU64::new(0), AtomicU64::new(0));
     spread(out, CHUNK, &|c, sub| {
         let off = c * CHUNK;
-        // `mem-reuse`: the report's byte and permutation counts per chunk, with plain loads and stores (the chunk's
-        // queries run on this thread only), then one shared add each: two contended `lock add`s per query cost about
-        // half as much as the hashing itself. The answers do not depend on the counts.
         let (l_sum, p_sum) = (AtomicU64::new(0), AtomicU64::new(0));
         o.ask_many_here(sub, &|i, b: &mut Vec<u8>| {
             let s = b.len();
@@ -364,9 +542,11 @@ pub fn batch(o: &dyn Oracle, out: &mut [Digest], build: &Builder) {
 /// H4: `out[i] = O(data[i·stride + off ..][..len])` over [`conns`] connections in chunks of [`CHUNK`], the queries
 /// read in place ([`Oracle::ask_rows_here`]). The same answers as [`batch`] with a builder copying those bytes.
 pub fn batch_rows(o: &dyn Oracle, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
-    let t = Instant::now();
+    let t = stats_enabled().then(Instant::now);
     spread(out, CHUNK, &|c, sub| o.ask_rows_here(sub, &data[c * CHUNK * stride..], stride, off, len));
-    note(out.len() as u64, (len * out.len()) as u64, perms(len) * out.len() as u64, t);
+    if let Some(t) = t {
+        note(out.len() as u64, (len * out.len()) as u64, perms(len) * out.len() as u64, t);
+    }
 }
 
 /// `out[i] = O(prefix ‖ LE64(first + i))` over [`conns`] connections.
@@ -377,14 +557,16 @@ pub fn batch_nonces(o: &dyn Oracle, prefix: &[u8], first: u64, out: &mut [Digest
 /// `scan-in-task`: [`batch_nonces`] that hands each chunk's answers, with the index of the chunk's first, to `then`
 /// on the task that asked them (while they are in its cache).
 pub fn batch_nonces_then(o: &dyn Oracle, prefix: &[u8], first: u64, out: &mut [Digest], then: &(dyn Fn(usize, &[Digest]) + Sync)) {
-    let t = Instant::now();
+    let t = stats_enabled().then(Instant::now);
     let chunk = if out.len() <= 256 { out.len().max(1) } else { CHUNK.min(out.len().div_ceil(conns())).max(64) };
     spread(out, chunk, &|c, sub| {
         o.ask_nonces_here(prefix, first + (c * chunk) as u64, sub);
         then(c * chunk, sub);
     });
-    let q = prefix.len() + 8;
-    note(out.len() as u64, (q * out.len()) as u64, perms(q) * out.len() as u64, t);
+    if let Some(t) = t {
+        let q = prefix.len() + 8;
+        note(out.len() as u64, (q * out.len()) as u64, perms(q) * out.len() as u64, t);
+    }
 }
 
 pub fn report() -> String {
