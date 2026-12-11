@@ -97,6 +97,9 @@ pub struct VChain<'a> {
     ask: &'a mut dyn Ask,
     body: &'a [u8],
     off: usize,
+    /// CompactB (`CompactBVerify.lean`): the pruned multiproofs after the front, zero-padded; `None` for a raw proof.
+    payload: Option<&'a [u8]>,
+    poff: usize,
     st: Digest,
     buf: Vec<u8>,
     in_group: bool,
@@ -112,6 +115,8 @@ impl<'a> VChain<'a> {
             ask,
             body,
             off: 0,
+            payload: None,
+            poff: 0,
             st: [0; 32],
             buf: Vec::new(),
             in_group: false,
@@ -123,6 +128,25 @@ impl<'a> VChain<'a> {
         let seed = [&a0[..], hdr].concat();
         ch.st = ch.ask_counted(&seed)?;
         Ok(ch)
+    }
+
+    /// CompactB: `BODY` is the front only; the openings are read from `payload`.
+    pub fn set_payload(&mut self, payload: &'a [u8]) {
+        self.payload = Some(payload);
+    }
+
+    pub fn compact(&self) -> bool {
+        self.payload.is_some()
+    }
+
+    /// CompactB: `n` payload bytes (counted in the part's `BODY` bytes).
+    pub fn read_payload(&mut self, n: usize) -> Res<&'a [u8]> {
+        let p = self.payload.expect("a compact proof");
+        require(p.len() - self.poff >= n, Reject::BodyShort(self.part))?;
+        let b = &p[self.poff..self.poff + n];
+        self.poff += n;
+        self.cur().body += n;
+        Ok(b)
     }
 
     pub fn part(&self) -> Part {
@@ -263,6 +287,10 @@ impl<'a> VChain<'a> {
     pub fn finish(mut self) -> Res<(BTreeMap<Part, Stats>, Vec<Checkpoint>)> {
         self.checkpoint();
         require(self.off == self.body.len(), Reject::BodyLeft(self.body.len() - self.off))?;
+        if let Some(p) = self.payload {
+            // CompactB: the payload's capacity after the last multiproof is zero padding
+            require(p[self.poff..].iter().all(|&b| b == 0), Reject::BodyLeft(p.len() - self.poff))?;
+        }
         assert!(self.buf.is_empty(), "the schedule ends on a draw");
         Ok((self.stats, self.checkpoints))
     }

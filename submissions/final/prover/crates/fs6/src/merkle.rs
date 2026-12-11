@@ -17,10 +17,54 @@ use crate::oracle::{self, Oracle};
 use crate::{Digest, Trace};
 
 /// A tree from its leaves up to its cap: `levels[t]` holds the `2^(ht−t)` nodes of height `t`, `t ≤ ht − lv`.
+/// An empty level 0 means its leaf digests are rebuilt from codeword rows when opening.
+/// Stored nodes are full 32-byte oracle digests; when `truncated` is true, internal 64-byte node
+/// queries hash `trim(left) ‖ trim(right)` (bytes 24..27 zeroed) matching `Lvm.FST.pathQuery`.
 pub struct Tree6 {
     pub ht: u32,
     pub lv: u32,
+    pub truncated: bool,
     levels: Vec<Vec<Digest>>,
+}
+
+/// Clear bytes 24..27 of a digest (`Multiproof.TruncatedMerkle.trimDigest`).
+#[inline(always)]
+pub fn trim_digest(d: &mut Digest) {
+    d[24] = 0;
+    d[25] = 0;
+    d[26] = 0;
+}
+
+/// Pack the 29 kept bytes of a digest (`0..24` ++ `27..32`) for `CompactBCodec.Reader.digest`.
+#[inline(always)]
+pub fn pack29(d: &Digest, out: &mut Vec<u8>) {
+    out.extend_from_slice(&d[..24]);
+    out.extend_from_slice(&d[27..32]);
+}
+
+/// Hash pairs `prev[2*i] ‖ prev[2*i+1]` into `out[i]` on the calling thread, preserving full untrimmed digests in `prev`.
+#[inline]
+fn ask_nodes_here(o: &dyn Oracle, out: &mut [Digest], prev: &[Digest], truncated: bool) {
+    debug_assert_eq!(prev.len(), 2 * out.len());
+    if !truncated {
+        o.ask_rows_here(out, prev.as_flattened(), 64, 0, 64);
+    } else {
+        o.ask_pairs_trimmed_here(out, prev);
+    }
+}
+
+/// Hash pairs `prev[2*i] ‖ prev[2*i+1]` into `out[i]` via [`oracle::batch_rows`], preserving full untrimmed digests in `prev`.
+fn batch_nodes(o: &dyn Oracle, out: &mut [Digest], prev: &[Digest], truncated: bool) {
+    debug_assert_eq!(prev.len(), 2 * out.len());
+    if !truncated {
+        oracle::batch_rows(o, out, prev.as_flattened(), 64, 0, 64);
+    } else {
+        let mut trimmed = prev.to_vec();
+        for d in &mut trimmed {
+            trim_digest(d);
+        }
+        oracle::batch_rows(o, out, trimmed.as_flattened(), 64, 0, 64);
+    }
 }
 
 impl Tree6 {
@@ -58,7 +102,7 @@ impl Tree6 {
             oracle::batch_rows(o, &mut next, prev.as_flattened(), 64, 0, 64);
             levels.push(next);
         }
-        Self { ht, lv, levels }
+        Self { ht, lv, truncated: false, levels }
     }
 
     /// lvm6 `subtrees`: [`Tree6::from_leaf_digests`] with the in-process oracle, one pool task per subtree of
@@ -97,7 +141,70 @@ impl Tree6 {
         }
         let n = (1u64 << ht) - (1u64 << lv);
         oracle::note_counts(n, 64 * n, oracle::perms(64) * n, t0);
-        Self { ht, lv, levels }
+        Self { ht, lv, truncated: false, levels }
+    }
+
+    /// Finish a full-32B tree whose bottom `0..=done` levels were already populated inline during the NTT sink.
+    pub fn from_preallocated_levels(o: &dyn Oracle, ht: u32, lv: u32, levels: Vec<Vec<Digest>>, done: usize) -> Self {
+        Self::from_preallocated_levels_with_mode(o, ht, lv, levels, done, false)
+    }
+
+    /// Finish a tree (full 32B or truncated 29B) whose bottom `0..=done` levels were already populated inline.
+    pub fn from_preallocated_levels_with_mode(
+        o: &dyn Oracle,
+        ht: u32,
+        lv: u32,
+        mut levels: Vec<Vec<Digest>>,
+        done: usize,
+        truncated: bool,
+    ) -> Self {
+        let (ht_, h) = (ht as usize, (ht - lv) as usize);
+        assert!(lv <= ht && levels.len() == h + 1 && done <= h);
+        if done == h {
+            return Self { ht, lv, truncated, levels };
+        }
+        if o.name() != "local" {
+            for t in (done + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                batch_nodes(o, &mut out_slice[0], &prev_slice[t - 1], truncated);
+            }
+            return Self { ht, lv, truncated, levels };
+        }
+        let t0 = std::time::Instant::now();
+        let rem_ht = ht_ - done;
+        let use_par = !parallel::in_task() && parallel::num_threads() > 1 && rem_ht > 6;
+        if use_par {
+            let s = 6.min(rem_ht);
+            let h_sub = (ht_ - s).min(h);
+            if h_sub > done {
+                let ptrs: Vec<parallel::SendPtr<Digest>> = levels.iter_mut().map(|v| parallel::SendPtr(v.as_mut_ptr())).collect();
+                parallel::for_each(1 << s, |k| {
+                    for t in (done + 1)..=h_sub {
+                        let w = 1usize << (ht_ - t - s);
+                        // SAFETY: disjoint subtrees, each level depends only on `t - 1` of this subtree.
+                        let (prev, out) = unsafe {
+                            (
+                                std::slice::from_raw_parts(ptrs[t - 1].add(2 * k * w).cast_const(), 2 * w),
+                                ptrs[t].slice(k * w, w),
+                            )
+                        };
+                        ask_nodes_here(o, out, prev, truncated);
+                    }
+                });
+            }
+            for t in (h_sub.max(done) + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                ask_nodes_here(o, &mut out_slice[0], &prev_slice[t - 1], truncated);
+            }
+        } else {
+            for t in (done + 1)..=h {
+                let (prev_slice, out_slice) = levels.split_at_mut(t);
+                ask_nodes_here(o, &mut out_slice[0], &prev_slice[t - 1], truncated);
+            }
+        }
+        let n = (1u64 << (ht_ - done)) - (1u64 << lv);
+        oracle::note_counts(n, 64 * n, oracle::perms(64) * n, t0);
+        Self { ht, lv, truncated, levels }
     }
 
     pub fn into_levels(self) -> Vec<Vec<Digest>> {
@@ -106,6 +213,10 @@ impl Tree6 {
 
     pub fn cap(&self) -> &[Digest] {
         self.levels.last().unwrap()
+    }
+
+    pub fn omits_leaf_digests(&self) -> bool {
+        self.levels[0].is_empty()
     }
 
     pub fn leaf_digest(&self, p: usize) -> Digest {
@@ -126,31 +237,66 @@ impl Tree6 {
         }
     }
 
-    /// Compact pruned multiproof (`CompactBCodec.openCompressed`): emits deduplicated leaf rows then level-by-level
-    /// pruned sibling digests into `payload`, and pushes the verifier's exact level-major leaf and parent queries
-    /// into `tr`.
+    /// Compact pruned multiproof (`CompactBCodec.openCompressed`): emits deduplicated leaf rows (with `zeros`
+    /// leading zero bytes and `tail_omit` trailing recoverable bytes omitted on the wire) then level-by-level
+    /// pruned 29-byte truncated sibling digests into `payload`, and pushes the verifier's exact level-major leaf
+    /// and parent queries into `tr`.
     pub fn open_compact(
         &self,
+        oracle: &dyn Oracle,
         positions: &[usize],
+        zeros: usize,
+        tail_omit: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
         tr: &mut Trace,
     ) {
         use std::collections::{HashMap, HashSet};
+        assert!(self.truncated, "compact Shape-B multiproofs require truncated Merkle trees");
         let mut row_map: HashMap<usize, Vec<u8>> = HashMap::with_capacity(positions.len());
         for &p in positions {
             row_map.entry(p).or_insert_with(|| {
                 let mut b = Vec::new();
                 leaf(p, &mut b);
-                payload.extend_from_slice(&b);
+                assert!(
+                    b.len() >= zeros + tail_omit && b[..zeros].iter().all(|&x| x == 0),
+                    "compact leaf leading zeros / tail_omit"
+                );
+                payload.extend_from_slice(&b[zeros..b.len() - tail_omit]);
                 b
             });
         }
+        // Rebuild only the queried leaves and their immediate siblings. The
+        // commitment already computed the same sized and padded oracle inputs.
+        let mut rebuilt = HashMap::new();
+        if self.omits_leaf_digests() {
+            let mut sibling_row = Vec::new();
+            for &p in positions {
+                for index in [p, p ^ 1] {
+                    rebuilt.entry(index).or_insert_with(|| {
+                        if let Some(row) = row_map.get(&index) {
+                            oracle.ask(row)
+                        } else {
+                            sibling_row.clear();
+                            leaf(index, &mut sibling_row);
+                            oracle.ask(&sibling_row)
+                        }
+                    });
+                }
+            }
+        }
+        let digest = |level: usize, index: usize| {
+            if level == 0 && self.omits_leaf_digests() {
+                rebuilt[&index]
+            } else {
+                self.levels[level][index]
+            }
+        };
         // `mapO hashLeaf rows`: one leaf query per drawn position, repeats included.
         for &p in positions {
-            tr.push((row_map[&p].clone(), self.levels[0][p]));
+            tr.push((row_map[&p].clone(), digest(0, p)));
         }
-        // `climb path 0 heads next`: level-major siblings + parent queries.
+        // `climb path 0 heads next`: level-major 29-byte siblings + trimmed parent queries.
         let path = (self.ht - self.lv) as usize;
         for lvl in 0..path {
             let mut known: HashSet<usize> = HashSet::with_capacity(positions.len() * 2);
@@ -160,41 +306,166 @@ impl Tree6 {
             for &p in positions {
                 let sib_key = (p >> lvl) ^ 1;
                 if known.insert(sib_key) {
-                    payload.extend_from_slice(&self.levels[lvl][sib_key]);
+                    pack29(&digest(lvl, sib_key), payload);
                 }
             }
             for &p in positions {
-                let d = &self.levels[lvl][p >> lvl];
-                let s = &self.levels[lvl][(p >> lvl) ^ 1];
-                let q = node_query(d, s, (p >> lvl) & 1 == 1);
+                let d = digest(lvl, p >> lvl);
+                let s = digest(lvl, (p >> lvl) ^ 1);
+                let q = node_query_trimmed(&d, &s, (p >> lvl) & 1 == 1);
                 tr.push((q.to_vec(), self.levels[lvl + 1][p >> (lvl + 1)]));
             }
         }
     }
 }
 
-/// Exact byte length emitted by [`Tree6::open_compact`] (`CompactBCodec.openCompressed`) for `positions`.
-pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) -> usize {
-    let mut cur: Vec<usize> = positions.to_vec();
-    cur.sort_unstable();
-    cur.dedup();
-    let unique_leaves = cur.len();
-    let mut sibs = 0usize;
-    let mut parents = Vec::with_capacity(cur.len());
-    for _ in 0..path {
-        parents.clear();
-        let mut last = usize::MAX;
-        for &x in &cur {
-            let p = x >> 1;
-            if p != last {
-                parents.push(p);
-                last = p;
+/// Incremental bottom-levels Merkle builder used inside an NTT `RowSink`: hashes each finished block of `k`
+/// leaves and immediately climbs internal levels while digests are hot in L1 cache, keeping `w >= 8` per
+/// inline hash call for full 8-way SIMD throughput.
+pub struct InlineMerkle {
+    ht: u32,
+    lv: u32,
+    truncated: bool,
+    levels: Vec<Vec<Digest>>,
+    ptrs: Vec<parallel::SendPtr<Digest>>,
+    min_done: std::sync::atomic::AtomicUsize,
+}
+
+impl InlineMerkle {
+    pub fn new(ht: u32, lv: u32) -> Self {
+        Self::new_with_mode(ht, lv, false, false)
+    }
+
+    pub fn new_truncated(ht: u32, lv: u32) -> Self {
+        Self::new_with_mode(ht, lv, true, false)
+    }
+
+    /// Keep levels 1 and above. The sink must receive aligned row pairs and
+    /// openings must supply both rows of any queried pair.
+    pub fn new_truncated_without_leaves(ht: u32, lv: u32) -> Self {
+        Self::new_with_mode(ht, lv, true, true)
+    }
+
+    fn new_with_mode(ht: u32, lv: u32, truncated: bool, omit_leaves: bool) -> Self {
+        assert!(lv <= ht && (!omit_leaves || ht > lv));
+        let (ht_, h) = (ht as usize, (ht - lv) as usize);
+        let mut levels = Vec::with_capacity(h + 1);
+        for t in 0..=h {
+            if t == 0 && omit_leaves {
+                levels.push(Vec::new());
+                continue;
+            }
+            let len = 1usize << (ht_ - t);
+            let mut v: Vec<Digest> = Vec::with_capacity(len);
+            // SAFETY: `[u8; 32]` has no invalid bit patterns; every element is written before read.
+            unsafe { v.set_len(len) };
+            levels.push(v);
+        }
+        let ptrs = levels.iter_mut().map(|v| parallel::SendPtr(v.as_mut_ptr())).collect();
+        let max_inline = h.min(10);
+        Self {
+            ht,
+            lv,
+            truncated,
+            levels,
+            ptrs,
+            min_done: std::sync::atomic::AtomicUsize::new(max_inline),
+        }
+    }
+
+    pub fn sink_rows(&self, o: &dyn Oracle, first: usize, bytes: &[u8], stride: usize, off: usize, len: usize, k: usize) {
+        let mut reached = 0usize;
+        if self.levels[0].is_empty() {
+            assert!((first | k) & 1 == 0, "leafless sink receives aligned row pairs");
+            // The digests feed their parents immediately while the rows and
+            // digests are cache-resident. Avoid allocating or writing level 0.
+            let mut digests = [[0u8; 32]; 64];
+            for offset in (0..k).step_by(digests.len()) {
+                let n = (k - offset).min(digests.len());
+                let leaves = &mut digests[..n];
+                o.ask_rows_here(leaves, &bytes[offset * stride..], stride, off, len);
+                // SAFETY: each sink call owns its disjoint aligned row
+                // pairs, so its level-1 outputs never overlap other calls.
+                let parents = unsafe { self.ptrs[1].slice((first + offset) / 2, n / 2) };
+                ask_nodes_here(o, parents, leaves, self.truncated);
+            }
+            reached = 1;
+        } else {
+            // SAFETY: the NTT hands each row to the sink exactly once.
+            let out0 = unsafe { self.ptrs[0].slice(first, k) };
+            o.ask_rows_here(out0, bytes, stride, off, len);
+        }
+        if o.name() == "local" {
+            let max_inline = ((self.ht - self.lv) as usize).min(10);
+            for lvl in (reached + 1)..=max_inline {
+                let step = 1usize << lvl;
+                if k < (step << 3) || ((first | k) & (step - 1)) != 0 {
+                    break;
+                }
+                let w = k >> lvl;
+                let dst = first >> lvl;
+                // SAFETY: `first..first+k` is disjoint across sink calls and aligned to `2^lvl`, so
+                // `levels[lvl-1][2*dst..2*(dst+w)]` was just written by this call and `levels[lvl][dst..dst+w]` is ours alone.
+                let (prev, out) = unsafe {
+                    (
+                        std::slice::from_raw_parts(self.ptrs[lvl - 1].add(2 * dst).cast_const(), 2 * w),
+                        self.ptrs[lvl].slice(dst, w),
+                    )
+                };
+                ask_nodes_here(o, out, prev, self.truncated);
+                reached = lvl;
             }
         }
-        sibs += 2 * parents.len() - cur.len();
-        std::mem::swap(&mut cur, &mut parents);
+        self.min_done.fetch_min(reached, std::sync::atomic::Ordering::Relaxed);
     }
-    unique_leaves * leaf_bytes + 32 * sibs
+
+    pub fn finish(self, o: &dyn Oracle) -> Tree6 {
+        let done = self.min_done.into_inner();
+        Tree6::from_preallocated_levels_with_mode(o, self.ht, self.lv, self.levels, done, self.truncated)
+    }
+}
+
+/// Exact byte length emitted by [`Tree6::open_compact`] (`CompactBCodec.openCompressed`) for `positions` (29-byte siblings).
+pub fn compact_batch_bytes(positions: &[usize], path: usize, leaf_bytes: usize) -> usize {
+    fn count(sorted: &mut [usize], path: usize, leaf_bytes: usize) -> usize {
+        sorted.sort_unstable();
+        let Some((&first, rest)) = sorted.split_first() else {
+            return 0;
+        };
+        // An adjacent pair splits at the highest differing bit. Below that bit,
+        // it adds one occupied subtree at each height; at the split it removes
+        // two siblings relative to two independent paths. Pairs in different
+        // cap subtrees share no siblings.
+        let mut prev = first;
+        let mut rows = 1;
+        let mut separate_edges = path;
+        let mut shared_branches = 0;
+        for &position in rest {
+            if position == prev {
+                continue;
+            }
+            let divergence = (usize::BITS - (position ^ prev).leading_zeros()) as usize;
+            rows += 1;
+            if divergence > path {
+                separate_edges += path;
+            } else {
+                separate_edges += divergence;
+                shared_branches += 1;
+            }
+            prev = position;
+        }
+        rows * leaf_bytes + 29 * (separate_edges - 2 * shared_branches)
+    }
+
+    const STACK_CAP: usize = 256;
+    if positions.len() <= STACK_CAP {
+        let mut scratch = [0; STACK_CAP];
+        let sorted = &mut scratch[..positions.len()];
+        sorted.copy_from_slice(positions);
+        count(sorted, path, leaf_bytes)
+    } else {
+        count(&mut positions.to_vec(), path, leaf_bytes)
+    }
 }
 
 /// The node query at a path step: `d ‖ s` if the bit is 0, `s ‖ d` if it is 1.
@@ -203,6 +474,18 @@ pub fn node_query(d: &Digest, s: &Digest, bit: bool) -> [u8; 64] {
     let (l, r) = if bit { (s, d) } else { (d, s) };
     q[..32].copy_from_slice(l);
     q[32..].copy_from_slice(r);
+    q
+}
+
+/// Truncated node query at a path step (`Lvm.FST.pathQuery`): `trim(d) ‖ trim(s)` if bit is 0, `trim(s) ‖ trim(d)` if 1.
+pub fn node_query_trimmed(d: &Digest, s: &Digest, bit: bool) -> [u8; 64] {
+    let mut q = node_query(d, s, bit);
+    q[24] = 0;
+    q[25] = 0;
+    q[26] = 0;
+    q[56] = 0;
+    q[57] = 0;
+    q[58] = 0;
     q
 }
 
@@ -220,17 +503,29 @@ pub fn opening_trace_asked(o: &dyn Oracle, p: usize, leaf: &[u8], siblings: &[Di
     p >> siblings.len()
 }
 
-/// The positions of a level: the first `t` of `(N >> (j·ht)) mod 2^ht`, `j < ⌊128/ht⌋`, over the draws in order.
-pub fn positions(draws: &[E], ht: u32, t: usize) -> Vec<usize> {
+/// Write the `out.len()` positions of a level into `out` without heap allocation.
+pub fn positions_into(draws: &[E], ht: u32, out: &mut [usize]) {
     let per = 128 / ht as usize;
+    let t = out.len();
     assert!(draws.len() * per >= t, "enough draws for the positions");
     let mask = (1u128 << ht) - 1;
-    draws
-        .iter()
-        .flat_map(|&[c0, c1]| {
-            let n = c0 as u128 | (c1 as u128) << 64;
-            (0..per).map(move |j| ((n >> (j * ht as usize)) & mask) as usize)
-        })
-        .take(t)
-        .collect()
+    let mut k = 0usize;
+    for &[c0, c1] in draws {
+        let mut n = c0 as u128 | (c1 as u128) << 64;
+        for _ in 0..per {
+            if k == t {
+                return;
+            }
+            out[k] = (n & mask) as usize;
+            n >>= ht;
+            k += 1;
+        }
+    }
+}
+
+/// The positions of a level: the first `t` of `(N >> (j·ht)) mod 2^ht`, `j < ⌊128/ht⌋`, over the draws in order.
+pub fn positions(draws: &[E], ht: u32, t: usize) -> Vec<usize> {
+    let mut out = vec![0usize; t];
+    positions_into(draws, ht, &mut out);
+    out
 }

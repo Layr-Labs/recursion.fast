@@ -1,13 +1,12 @@
 -- New for H6 (shape B, helper L1f): shape B's knowledge certificate `KB` on `schemeBU (ΦU hB) vk P₂ (ok₂ vk)` into
 -- the final relation: `kcertOfInv` (as the deployed `kcertU`) with the composed specification `specB` of `progB`
--- (static facts from `staticOk6 base6` and L1d's `tabsB` lemmas), no luck, and the extraction map
+-- (static facts from `staticOk6 base6` and the doubled tables' heights), no luck, and the extraction map
 -- `witOfB (hdrView P17B x) (pick6 IDB h)`; the extraction goes through L1d's node theorem `nodeB` (the header check
 -- `ok₂` gives `capInB`, `b = 1`, the node statement and the key).
 import Lvm6VBRef
 import Lvm6VBFollow
 import Lvm6NodeBThm
 import Lvm6CertExt
-import Lvm6PhBTabStatic
 
 /-!
 # Shape B's knowledge certificate
@@ -28,12 +27,11 @@ open Lvm6.X (pick6)
 open Lvm6.Ty (phiVarsE)
 open scoped NNReal ENNReal
 
-/-- The doubled tables' and a guarded base's static facts, at an accumulator of length 43 (stated for any base:
-at the concrete `base6` the projections of `StaticOk6` blow up the elaborator). -/
+/-- The doubled tables' heights and a guarded base's static facts, at an accumulator of length 43 (stated for any
+base: at the concrete `base6` the projections of `StaticOk6` blow up the elaborator). -/
 theorem staticG {B : V.TyBase6} (h : V.staticOk6 B = true) (acc : List E2 × E2) (ha : acc.1.length = phiVarsE) :
     PhB.StaticB B.Ti V.tabsB acc :=
-  ⟨NodeB.tabsB_τL, ⟨(V.staticOk6_ok h).lay, (V.staticOk6_ok h).one⟩, (V.staticOk6_ok h).maps, ha, PhBTab.tabsB_sc,
-    PhBTab.tabsB_layOk, PhBTab.tabsB_keys, PhBTab.tabsB_fix, PhBTab.tabsB_lin, PhBTab.tabsB_μBus⟩
+  ⟨NodeB.tabsB_τL, ⟨(V.staticOk6_ok h).lay, (V.staticOk6_ok h).one⟩, (V.staticOk6_ok h).maps, ha⟩
 
 /-- The deployed instance's static facts at every header. -/
 theorem staticB (hB : V.staticOk6 V.base6 = true) (x : List UInt8) :
