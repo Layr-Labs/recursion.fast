@@ -33,7 +33,7 @@ def rowsB (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List LeanVM.Parame
   readRowG (htB i) (lvB i) 0 (occB i) L cap p
 
 /-- Level `i`'s shape at shape B: cap level `lvB i`, `occB i` occupied words. -/
-theorem levDB {i : ℕ} (hi : i < 4) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
+theorem levDB {i : ℕ} (hi : i < 3) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
     V.occL (levsB P17B) (htB i) (zpB i + occB i) = occB i ∧ 5 ≤ capWB i := by
   have h := List.all_eq_true.1 frontDB.2.2.2 i (List.mem_range.2 hi)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -44,7 +44,7 @@ section Sch
 variable (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
 
 /-- **The history's record of commitment `i`** at shape B: the leaf's words `rowsB` after `zpB i` zeros. -/
-theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
+theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 3) :
     capEnt ((schemeBU Φ vk P₂ ok₂).atS x) L π (htB i, zpB i + occB i, 8 * (capWB i - 5)) =
       (htB i, zpB i + occB i, fun p => List.replicate (zpB i) 0 ++ rowsB i L (capB π i) p) := by
   obtain ⟨hcO, hoc, -⟩ := levDB hi
@@ -121,7 +121,7 @@ theorem front_histB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : Li
     (hF : Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂ x))
     (hE : (schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
     ChainHistB π L h ∧
-      commits h = (List.range 4).map (fun i =>
+      commits h = (List.range 3).map (fun i =>
         (htB i, zpB i + occB i, fun p => List.replicate (zpB i) 0 ++ rowsB i L (capB π i) p)) ∧
       List.Forall₂ (EvSrcB ((schemeBU Φ vk P₂ ok₂).atS x) π L) srcsB h := by
   obtain ⟨-, a₁, hfm, hT⟩ := ex_runB Φ vk P₂ ok₂ hE
@@ -139,7 +139,7 @@ theorem front_histB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : Li
   rw [hcm, show commits ([] : List Ev) = [] from rfl, List.nil_append]
   have hcaps' : capsOp ((schemeBU Φ vk P₂ ok₂).atS x).capOf ((schemeBU Φ vk P₂ ok₂).atS x).occ tPB
       (([] : List CapI).map shp) (V.widths (sched6B P17B)) 824 (opsOf (levsB P17B) (sched6B P17B)) =
-      (List.range 4).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) := hcaps
+      (List.range 3).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) := hcaps
   rw [hcaps', List.map_map]
   refine List.map_congr_left fun i hi => ?_
   exact capEntB Φ vk P₂ ok₂ x L π (List.mem_range.1 hi)

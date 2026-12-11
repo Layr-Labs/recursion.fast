@@ -1,7 +1,7 @@
 -- New for H6 (L2, shape B): the WHIR opening seam at shape B over L1's ladder `ladB` (level 0 folds 5 lane bits at height
 -- 22, `κ = 18`; levels 1–3 `P17H`'s): the decoding of a level-0 tuple to a stack of `2^23` words (`decDB`), the weight
 -- of a batched claim on 23 variables (`w₀B`), the opening program `whirPB`, its `stackedSpec` form `openSpecDB`, the
--- level-0 ball `ballDB` (degree `≤ 2^18 + 4`, agreement `≥ 1,507,524`, `L₀ = 141`), and the candidate seam
+-- level-0 ball `ballDB` (degree `≤ 2^18 + 4`, agreement `≥ 1,514,405`, `L₀ = 111`), and the candidate seam
 -- **`IDB : OpeningIface`**. Twins of `Lvm6WhirOpen`/`Lvm6FWOpen` at fold 5.
 import Lvm6VBWhir
 import Lvm6FWOpen
@@ -12,7 +12,7 @@ import Lvm6VBOod
 
 * `padDB`, **`w₀B`** (`(18, fun y ↦ cl(y[5..23) ++ y[..5)))`), `MA_w₀B`, **`whirPB cl = ladP chalE2 ladB (w₀B cl) cl.2`**.
 * `decDB` (word `x = r + 2^18·slot`, `slot < 32`), `idxDB`, `decDB_idxDB`, `den_w₀B`, `hholdDB`, **`openSpecDB`**.
-* `ballDB`, `ballDB_append`, `candsDB`, `pinnedDB`, `ballDB_card` (`≤ 141`), **`IDB`**.
+* `ballDB`, `ballDB_append`, `candsDB`, `pinnedDB`, `ballDB_card` (`≤ 111`), **`IDB`**.
 -/
 
 namespace Lvm6.Whir
@@ -29,13 +29,13 @@ index's top five bits). -/
 noncomputable def w₀B (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 5) :=
   (18, fun y ↦ cl.1 ((padDB y).drop 5 ++ (padDB y).take 5))
 
-/-- **The shape-B opening program** of a batched claim. -/
+/-- **The shape-B opening program** of a batched claim (with final-level bind `.B` after `readFs`). -/
 noncomputable def whirPB (cl : (List E2 → E2) × E2) : VerifierProgram Bool :=
-  ladP chalE2 Lvm6.ladB (w₀B cl) cl.2
+  ladPB WtE chalE2 Lvm6.ladB (w₀B cl) cl.2
 
 theorem ladB_word : Lvm6.ladB.word = wordE true 0 (0 + 5) 23 := rfl
 
-theorem ladB_ok' : LadOK chalE2 εW Lvm6.ladB (1507529 - 5) := Lvm6.ladB_ok
+theorem ladB_ok' : LadOK chalE2 εW Lvm6.ladB (1514405 - 5) := Lvm6.ladB_ok
 
 /-- **The stack a shape-B level-0 tuple decodes to**: word `x = r + 2^18·slot` is the `K` part of
 `lowMsg_18(U_slot)(r)` (bits `0..17` of `x` are `r`, bits `18..22` the slot). -/
@@ -44,7 +44,7 @@ noncomputable def decDB (U : Tup E2 (0 + 5)) : Stack := fun x ↦
 
 /-- **The level-0 ball at shape B** of a history. -/
 def ballDB (h : List Ev) : Set Stack :=
-  {q | q ∈ ball Lvm6.ladB decDB (1507529 - 5) h}
+  {q | q ∈ ball Lvm6.ladB decDB (1514405 - 5) h}
 
 theorem eqPt_rotB (b p : List E2) (hb : b.length = 23) (hp : p.length = 23) :
     eqPt b (p.drop 5 ++ p.take 5) = eqPt (b.drop 18 ++ b.take 18) p := by
@@ -124,7 +124,7 @@ theorem den_w₀B (cl : StackClaim6) (U : Tup E2 (0 + 5)) :
   simp only [w₀B, hp]
 
 
-/-- The word of commitment `0` at height 22 reads `K` values. -/
+/-- The word of commitment `0` at height 24 reads `K` values. -/
 theorem wordE_im22B (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 5) → Bool) (p : Fin (2 ^ 23)) :
     (wordE true 0 (0 + 5) 23 cs u p).im = 0 := by
   unfold wordE
@@ -135,7 +135,7 @@ theorem wordE_im22B (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 5) → Bool) 
 /-- A shape B ball tuple's lanes have `K` coefficients. -/
 theorem lane_lifts22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
-    (hag : 1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
+    (hag : 1514405 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
     (u : Fin (0 + 5) → Bool) : U u ∈ Polynomial.lifts (algebraMap K E2) := by
   rw [Polynomial.lifts_iff_coeff_lifts]
   intro j
@@ -153,7 +153,7 @@ theorem lane_lifts22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
 /-- On the shape B ball, the decoding is exact. -/
 theorem algebraMap_re_lowMsgF22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
-    (hag : 1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
+    (hag : 1514405 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
     (u : Fin (0 + 5) → Bool) (c : Fin 18 → Bool) :
     algebraMap K E2 (lowMsgF 18 (U u) c).re = lowMsgF 18 (U u) c := by
   obtain ⟨Q, hQ⟩ := Polynomial.mem_lifts _ |>.mp (lane_lifts22B cs U hU hag u)
@@ -163,7 +163,7 @@ theorem algebraMap_re_lowMsgF22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0
 /-- **On the shape B ball the weight `w₀B cl` is the claim.** -/
 theorem hholdDB (cl : StackClaim6) (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
-    (hag : 1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
+    (hag : 1514405 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 cs)).card)
     (hW : WtE.den (w₀B cl) U = cl.2) : cl.Holds 23 (decDB U) := by
   unfold StackClaim6.Holds
   rw [← hW, den_w₀B, ← idxDB.sum_comp, Fintype.sum_prod_type]
@@ -177,7 +177,7 @@ theorem openSpecDB (cl : StackClaim6) (hma : MA 23 (w₀B cl).2) :
     Nonempty (Spec (whirPB cl)
       (fun h ↦ (commits h).length = 1 ∧ Doomed ballDB (fun q ↦ cl.Holds 23 q) h)
       (fun b _ ↦ b = false) Lvm6.εI 0 0) :=
-  openSpecL Lvm6.ladB (1507529 - 5) ladB_ok' decDB (fun q ↦ cl.Holds 23 q) (w₀B cl) cl.2 ⟨rfl, hma⟩
+  openSpecLB Lvm6.ladB (1514405 - 5) ladB_ok' decDB (fun q ↦ cl.Holds 23 q) (w₀B cl) cl.2 ⟨rfl, hma⟩
     fun cs U hU hag hW ↦ hholdDB cl cs U hU hag hW
 
 /-! ## The seam -/
@@ -207,15 +207,15 @@ theorem candsDB_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : candsDB (h
 
 /-- The shape B ball as the decoded Johnson list. -/
 theorem ballDB_eq (h : List Ev) : ballDB h = decDB '' ↑(tupleList (domE 23 (by norm_num))
-    (wordE true 0 (0 + 5) 23 (commits h)) (1507529 - 5) (2 ^ 18 - 1 + 5)) := by
+    (wordE true 0 (0 + 5) 23 (commits h)) (1514405 - 5) (2 ^ 18 - 1 + 5)) := by
   show decDB '' {U : Tup E2 (0 + 5) | DegLE (2 ^ 18 - 1 + 5) U ∧
-    1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 (commits h))).card} = _
+    1514405 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 (commits h))).card} = _
   congr 1
   ext U
   simp only [Set.mem_setOf_eq, Finset.mem_coe, mem_tupleList]
 
-/-- **The list bound** `L₀ = 141`. -/
-theorem ballDB_card (h : List Ev) : (ballDB h).Finite ∧ (ballDB h).ncard ≤ 141 := by
+/-- **The list bound** `L₀ = 111`. -/
+theorem ballDB_card (h : List Ev) : (ballDB h).Finite ∧ (ballDB h).ncard ≤ 111 := by
   rw [ballDB_eq]
   refine ⟨Set.Finite.image _ (Finset.finite_toSet _), (Set.ncard_image_le (Finset.finite_toSet _)).trans ?_⟩
   rw [Set.ncard_coe_finset]
@@ -229,7 +229,7 @@ noncomputable def IDB : OpeningIface where
   pinned_append h l hp := ⟨hp.1.append l, by rw [candsDB_append hp.1]; exact hp.2⟩
   pinned_sub _ hp := hp.2
   ball := ballDB
-  L₀ := 141
+  L₀ := 111
   ball_card h _ := ballDB_card h
   ball_append h l hp := ballDB_append hp.1.1 l
   cands_append h l hp := candsDB_append hp.1 l
