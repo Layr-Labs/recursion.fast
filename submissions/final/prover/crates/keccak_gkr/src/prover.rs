@@ -10,12 +10,20 @@
 //! are down to one row, which takes a pass over them per two rounds ([`Round::pass`]).
 
 use primitives::field::{F128, F128Unreduced};
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "gfni",
+    not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))
+))]
+use primitives::field::{F128x8, Prod8};
 use primitives::hash::positions::row_positions;
 use primitives::multilinear::{eq_table, interp, poly_eval};
 use primitives::transcript::ProverState;
 use verifier::keccak::{BITS, LOCAL_BITS, along, linear_transpose};
 
 use crate::basis::{PolyEval, add_mul};
+#[allow(unused_imports)]
 use crate::kernels::{GROUP, MIXED, PACKS, SKIP, SkipBlock, TERNARY, embed, mixed_points, products, slot};
 use crate::power::{Element, PowerField, get, set};
 use crate::protocol::{Claim, chi_weights, mu_at};
@@ -255,7 +263,7 @@ impl<'a> Layer<'a> {
             all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni") => {
                 self.pack_products_gfni(claim)
             }
-            _ => self.pack_products_buckets(claim),
+            _ => self.pack_products_plain(claim),
         }
     }
 
@@ -265,26 +273,62 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
-        let sums = parallel::map_reduce_with_state(
-            self.n_tasks(),
-            || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
-            |(scratch, layers), sums, task| {
-                let (_, _, block) = self.block(task, layers);
-                kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    *x ^= y;
-                }
-                a
-            },
-        );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
-        crate::products_gfni::coefficients(&sums)
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+        let flat = {
+            use crate::products_gfni::WeightedAcc;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                WeightedAcc::zero,
+                |(scratch, layers), sums, task| {
+                    let w = weights[task];
+                    if w.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    kernel.block_sums_weighted(scratch, block, w, sums);
+                },
+                |mut a, b| {
+                    a.merge(&b);
+                    a
+                },
+            );
+            sums.unpack()
+        };
+        #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
+        let flat = {
+            const VEC_LEN: usize = PAYLOAD_BITS / 8;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                || vec![Prod8::ZERO; VEC_LEN],
+                |(scratch, layers), sums, task| {
+                    let wt = weights[task];
+                    if wt.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    let w = F128x8::splat(wt);
+                    kernel.block_sums(scratch, block);
+                    for (sum, chunk) in sums.iter_mut().zip(scratch.out.as_chunks::<8>().0) {
+                        let vals = std::array::from_fn(|k| F128::from_limbs(chunk[k]));
+                        *sum ^= w.mul_unreduced(F128x8::from_array(&vals));
+                    }
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        *x ^= y;
+                    }
+                    a
+                },
+            );
+            let mut flat = Vec::with_capacity(PAYLOAD_BITS);
+            for s in sums {
+                flat.extend_from_slice(&s.reduce_lanes().to_array());
+            }
+            flat
+        };
+        crate::products_gfni::coefficients(&flat)
     }
 
     /// [`Self::pack_products`] by digit buckets: the block's positions grouped by each digit of
@@ -373,6 +417,39 @@ impl<'a> Layer<'a> {
         let (nb, written) = (self.witness.shape.n_blocks(), self.witness.written());
         #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
         let skip_weights = SkipBlock::prep_weights(weights);
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        ))]
+        let mixed = parallel::map_reduce_with_state(
+            self.rounds.len() * written,
+            || {
+                let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                (sb, LayerScratch::default())
+            },
+            crate::skip_gfni::MixedAcc::zero,
+            |(skip, layers), total, task| {
+                // Reverse the middle of three scans: start with the end of the
+                // preceding product pass, then leave its beginning hot for RowMaps.
+                let task = self.rounds.len() * written - 1 - task;
+                let (segment, g) = (task / written, task % written);
+                let (row, block) = (g + nb * segment, self.witness.layer_in(self.rounds[segment], g, layers));
+                skip.run_and_accum(block, groups[2 * row], groups[2 * row + 1], total);
+            },
+            |mut a, b| {
+                a.merge(&b);
+                a
+            },
+        )
+        .finish();
+        #[cfg(not(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        )))]
         let mixed = parallel::map_reduce_with_state(
             self.rounds.len() * written,
             || {
@@ -551,11 +628,11 @@ impl<'a> Round<'a> {
     /// rows sum to its argument, they are [`PowerField::quad_sums`]'s: the values of the quad's two pairs, then
     /// what the round after takes ([`Quad`]).
     fn add(&self, sums: &mut Sums, rows: [&[u64]; 4], eq: F128) {
+        if eq.is_zero() {
+            return;
+        }
         // A lane is 64 positions, five lanes to a row.
-        let shifted: [_; BITS / 64] = std::array::from_fn(|i| (along(64 * i, 1), along(64 * i, 2)));
-        let terms = self
-            .field
-            .quad_sums(&self.weights, &self.constant, rows, BITS, 64, &shifted);
+        let terms = self.field.chi_quad(&self.weights, &self.constant, rows);
         let weight = self.field.to_poly(eq);
         for (sum, term) in sums.0.iter_mut().zip(&terms) {
             add_mul(sum, term, &weight);
@@ -584,29 +661,55 @@ impl<'a> Round<'a> {
         // A task per group of rows written, the last of a segment filled with its padding row.
         let (tasks, groups) = (to.live.div_ceil(group), to.m / group);
         let ptr = parallel::SendPtr(dst[..to.len() * ROW].as_mut_ptr());
-        let mut sums = parallel::map_reduce_with_state(
-            to.segments * tasks,
-            || (scratch(), vec![0u64; group * ROW]),
-            Sums::default,
-            |(scratch, rows), sums, task| {
-                let (segment, t) = (task / tasks, task % tasks);
-                let n = (to.live - group * t).min(group);
-                write(scratch, &mut rows[..n * ROW], segment, group * t);
-                let row = |k: usize| {
-                    if k % group < n {
-                        &rows[k % group * ROW..][..ROW]
-                    } else {
-                        &pads[segment * ROW..][..ROW]
-                    }
-                };
-                self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
-                // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
-                let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
-                // Built in cache for the round values, then published: the next round reads them.
-                primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
-            },
-            Sums::merge,
-        );
+        // Adaptive non-temporal streaming (matching `submissions/every`'s `Round::pass`): write directly into `dst`
+        // (zero scratch copy, zero `vmovntdq`/`sfence`) whenever the output table fits in cache.
+        let stream_nt = to.len() * ROW * 8 >= (24 << 20);
+        let mut sums = if stream_nt {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                || (scratch(), vec![0u64; group * ROW]),
+                Sums::default,
+                |(scratch, rows), sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    write(scratch, &mut rows[..n * ROW], segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &rows[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
+                },
+                Sums::merge,
+            )
+        } else {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                scratch,
+                Sums::default,
+                |scratch, sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    write(scratch, out, segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &out[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                },
+                Sums::merge,
+            )
+        };
         // The groups of padding rows alone: each segment's padding row, once, at the sum of their weights.
         if tasks < groups {
             for (pad, eq) in pads.as_chunks::<ROW>().0.iter().zip(eq.chunks_exact(groups)) {
@@ -972,6 +1075,126 @@ mod gfni_tests {
                     .collect();
                 assert!(
                     layer.pack_products_gfni(&claim) == layer.pack_products_buckets(&claim),
+                    "n {n} depth {depth} step {step} {mode}"
+                );
+            }
+        }
+    }
+}
+
+// `bit-products` (tier v4p): appended, so that no earlier line of this file moves.
+impl<'a> Layer<'a> {
+    /// [`Self::pack_products`] where GFNI is not compiled: bit-sliced payloads with AVX-512F/BW
+    /// (`products_bits`), else the digit buckets' own.
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
+    fn pack_products_plain(&self, claim: &Claim) -> Vec<[F128; PRODUCT_BITS]> {
+        cfg_select! {
+            all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw") => {
+                // dev: `LVM6_BIT_PRODUCTS=0` takes the digit buckets' own payloads (the same sums)
+                if std::env::var_os("LVM6_BIT_PRODUCTS").is_some_and(|v| v == "0") {
+                    return self.pack_products_buckets(claim);
+                }
+                self.pack_products_bits(claim)
+            }
+            _ => self.pack_products_buckets(claim),
+        }
+    }
+
+    /// [`Self::pack_products_buckets`] with every position's payload made at once by `products_bits` (payload
+    /// bit `32 c + q` for coefficient `c` of pack `q`): the same digit buckets, the same sums.
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "avx512f",
+        target_feature = "avx512bw",
+        not(target_feature = "gfni")
+    ))]
+    fn pack_products_bits(&self, claim: &Claim) -> Vec<[F128; PRODUCT_BITS]> {
+        use crate::products_bits::{PLANES, WORDS, block_payloads};
+        const _: () = assert!(PART == PACKS && WORDS == PART_WORDS && PLANES * PACKS == PAYLOAD_BITS);
+        let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
+        let groups = Groups::new(&claim.weights);
+        let sums = parallel::map_reduce_with_state(
+            self.n_tasks(),
+            || (vec![[Part::ZERO; BITS]; 1], vec![[Part::ZERO; 128]; 1], LayerScratch::default()),
+            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
+            |(payloads, rows, layers), sums, task| {
+                if weights[task].is_zero() {
+                    return;
+                }
+                let (_, _, block) = self.block(task, layers);
+                // SAFETY: AVX-512F/BW are enabled at compile time; `payloads[0]` is `BITS` parts of `WORDS` words.
+                unsafe { block_payloads(block, payloads[0].as_mut_ptr().cast()) };
+                groups.add_rows(&payloads[0], &mut rows[0]);
+                let mut columns = [[0u64; 64]; 2];
+                for w in 0..PART_WORDS {
+                    for (k, column) in columns.iter_mut().enumerate() {
+                        for (b, word) in column.iter_mut().enumerate() {
+                            *word = rows[0][64 * k + b].0[w];
+                        }
+                        transpose64(column);
+                    }
+                    for (t, sum) in sums[64 * w..][..64].iter_mut().enumerate() {
+                        *sum ^= weights[task].mul_unreduced(F128::new(columns[0][t], columns[1][t]));
+                    }
+                }
+            },
+            |mut a, b| {
+                for (x, y) in a.iter_mut().zip(b) {
+                    *x ^= y;
+                }
+                a
+            },
+        );
+        (0..PACKS)
+            .map(|q| std::array::from_fn(|c| sums[PACKS * c + q].reduce()))
+            .collect()
+    }
+}
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    target_feature = "avx512f",
+    target_feature = "avx512bw",
+    not(target_feature = "gfni")
+))]
+mod bits_tests {
+    use primitives::test_rng::Rng;
+
+    use super::*;
+    use crate::protocol::first_claim;
+    use primitives::hash::STATE_LANES;
+
+    /// The bit-sliced payloads give the digit buckets' sums, on dense, sparse and zero weights, with and without
+    /// a padding block (the GFNI kernel's test, on this kernel).
+    #[test]
+    fn bits_pack_products_equal_the_buckets() {
+        for (n, depth, seed) in [(1100, 12, 2), (1024, 12, 3)] {
+            let mut rng = Rng::new(seed);
+            let inputs: Vec<[u64; STATE_LANES]> = (0..n).map(|_| std::array::from_fn(|_| rng.next_u64())).collect();
+            let shape = Shape::new(n, depth);
+            let mut committed = vec![primitives::field::F64(0); 1 << shape.stack_log()];
+            let witness = Witness::generate(shape, &inputs, &mut committed);
+            for (step, mode) in [(0, "dense"), (depth - 1, "sparse"), (depth / 2, "lanes"), (1, "zero")] {
+                let layer = Layer {
+                    witness: &witness,
+                    rounds: (0..shape.segments()).map(|m| shape.round(m, step)).collect(),
+                };
+                let mut claim = first_claim(shape, &rng.ext_vec(4), rng.ext_vec(shape.y_vars()), &rng.ext_vec(5));
+                claim.weights = (0..BITS)
+                    .map(|j| {
+                        if mode == "zero"
+                            || (mode == "sparse" && ((j / 8) % 3 == 1 || j % 7 == 0))
+                            || (mode == "lanes" && j >= 4 * 64)
+                        {
+                            F128::ZERO
+                        } else {
+                            rng.ext()
+                        }
+                    })
+                    .collect();
+                assert!(
+                    layer.pack_products_bits(&claim) == layer.pack_products_buckets(&claim),
                     "n {n} depth {depth} step {step} {mode}"
                 );
             }
