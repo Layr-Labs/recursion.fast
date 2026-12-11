@@ -1,13 +1,12 @@
 -- New for H6 (shape B, helper L1f): shape B's knowledge certificate `KB` on `schemeBU (ΦU hB) vk P₂ (ok₂ vk)` into
 -- the final relation: `kcertOfInv` (as the deployed `kcertU`) with the composed specification `specB` of `progB`
--- (static facts from `staticOk6 base6` and L1d's `tabsB` lemmas), no luck, and the extraction map
+-- (static facts from `staticOk6 base6` and the doubled tables' heights), no luck, and the extraction map
 -- `witOfB (hdrView P17B x) (pick6 IDB h)`; the extraction goes through L1d's node theorem `nodeB` (the header check
 -- `ok₂` gives `capInB`, `b = 1`, the node statement and the key).
 import Lvm6VBRef
 import Lvm6VBFollow
 import Lvm6NodeBThm
 import Lvm6CertExt
-import Lvm6PhBTabStatic
 
 /-!
 # Shape B's knowledge certificate
@@ -28,12 +27,11 @@ open Lvm6.X (pick6)
 open Lvm6.Ty (phiVarsE)
 open scoped NNReal ENNReal
 
-/-- The doubled tables' and a guarded base's static facts, at an accumulator of length 43 (stated for any base:
-at the concrete `base6` the projections of `StaticOk6` blow up the elaborator). -/
+/-- The doubled tables' heights and a guarded base's static facts, at an accumulator of length 43 (stated for any
+base: at the concrete `base6` the projections of `StaticOk6` blow up the elaborator). -/
 theorem staticG {B : V.TyBase6} (h : V.staticOk6 B = true) (acc : List E2 × E2) (ha : acc.1.length = phiVarsE) :
     PhB.StaticB B.Ti V.tabsB acc :=
-  ⟨NodeB.tabsB_τL, ⟨(V.staticOk6_ok h).lay, (V.staticOk6_ok h).one⟩, (V.staticOk6_ok h).maps, ha, PhBTab.tabsB_sc,
-    PhBTab.tabsB_layOk, PhBTab.tabsB_keys, PhBTab.tabsB_fix, PhBTab.tabsB_lin, PhBTab.tabsB_μBus⟩
+  ⟨NodeB.tabsB_τL, ⟨(V.staticOk6_ok h).lay, (V.staticOk6_ok h).one⟩, (V.staticOk6_ok h).maps, ha⟩
 
 /-- The deployed instance's static facts at every header. -/
 theorem staticB (hB : V.staticOk6 V.base6 = true) (x : List UInt8) :
@@ -120,11 +118,11 @@ noncomputable def KBg (P : List UInt8 → VerifierProgram Bool)
       ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0)
     (hF : ∀ x, Follows (P x) (opsOf (levsB P17B) (sched6B P17B))) (hB : V.staticOk6 V.base6 = true) (vk : Digest) :
     KCert (schemeBU (ΦU hB) vk P (ok₂ vk)) (Rel (accV (VScU3 VSB) vk)) :=
-  kcertOfInv (S := schemeBU (ΦU hB) vk P (ok₂ vk)) (εI := εI6) (εL := εL6)
+  kcertOfInv (S := schemeBU (ΦU hB) vk P (ok₂ vk)) (εI := εI6) (εL := 0)
     (Ext := fun x h ↦ ExtB (V.iBdep (hdrView P17B x)) h ∧ RGB h) SI zero_le_εI6
     (hngOf P fun x ↦ @Follows.noGrind Bool (P x) _ (hF x)) (fun _ _ ↦ False) (fun _ ↦ not_false) (fun _ _ _ _ ↦ not_false)
     (fun _ _ _ _ _ ↦ not_false) (fun _ _ _ _ _ ↦ by rw [esc_of_forall (fun _ => not_false)]; exact zero_le)
-    εI6_add_εL6_lt_one (fun _ (x : List UInt8) h ↦ XB.witOfB (hdrView P17B x) (pick6 Whir.IDB h))
+    (by simpa using εI6_lt_one) (fun _ (x : List UInt8) h ↦ XB.witOfB (hdrView P17B x) (pick6 Whir.IDB h))
     (fun {c x _} hok _ _ hE _ _ ↦ extractB hB vk ((ok_schemeBU (ΦU hB) vk P (ok₂ vk) c x).symm.trans hok)
       (And.left hE))
 
@@ -138,9 +136,9 @@ theorem KB_ε (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (KB hB vk).ε �
   exact zero_le
 
 set_option maxRecDepth 4000 in
-theorem KB_εB_eq (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (KB hB vk).εB = εI6 + εL6 := rfl
+theorem KB_εB_eq (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (KB hB vk).εB = εI6 + 0 := rfl
 
-theorem K0_εB_eq (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (K0 hB VSB vk).εB = εI6 + εL6 := rfl
+theorem K0_εB_eq (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (K0 hB VSB vk).εB = εI6 + 0 := rfl
 
 theorem KB_εB (hB : V.staticOk6 V.base6 = true) (vk : Digest) : (KB hB vk).εB ≤ (K0 hB VSB vk).εB := by
   rw [KB_εB_eq, K0_εB_eq]
