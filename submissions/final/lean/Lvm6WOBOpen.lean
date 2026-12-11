@@ -1,7 +1,7 @@
 -- New for H6 (L2, shape B): the WHIR opening seam at shape B over L1's ladder `ladB` (level 0 folds 5 lane bits at height
 -- 22, `κ = 18`; levels 1–3 `P17H`'s): the decoding of a level-0 tuple to a stack of `2^23` words (`decDB`), the weight
 -- of a batched claim on 23 variables (`w₀B`), the opening program `whirPB`, its `stackedSpec` form `openSpecDB`, the
--- level-0 ball `ballDB` (degree `≤ 2^18 + 4`, agreement `≥ 1,507,524`, `L₀ = 141`), and the candidate seam
+-- level-0 ball `ballDB` (degree `≤ 2^18 + 4`, agreement `≥ 2,129,673`, `L₀ = 141`), and the candidate seam
 -- **`IDB : OpeningIface`**. Twins of `Lvm6WhirOpen`/`Lvm6FWOpen` at fold 5.
 import Lvm6VBWhir
 import Lvm6FWOpen
@@ -29,9 +29,9 @@ index's top five bits). -/
 noncomputable def w₀B (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 5) :=
   (18, fun y ↦ cl.1 ((padDB y).drop 5 ++ (padDB y).take 5))
 
-/-- **The shape-B opening program** of a batched claim. -/
+/-- **The shape-B opening program** of a batched claim (with final-level bind `.B` after `readFs`). -/
 noncomputable def whirPB (cl : (List E2 → E2) × E2) : VerifierProgram Bool :=
-  ladP chalE2 Lvm6.ladB (w₀B cl) cl.2
+  ladPB WtE chalE2 Lvm6.ladB (w₀B cl) cl.2
 
 theorem ladB_word : Lvm6.ladB.word = wordE true 0 (0 + 5) 23 := rfl
 
@@ -124,7 +124,7 @@ theorem den_w₀B (cl : StackClaim6) (U : Tup E2 (0 + 5)) :
   simp only [w₀B, hp]
 
 
-/-- The word of commitment `0` at height 22 reads `K` values. -/
+/-- The word of commitment `0` at height 24 reads `K` values. -/
 theorem wordE_im22B (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 5) → Bool) (p : Fin (2 ^ 23)) :
     (wordE true 0 (0 + 5) 23 cs u p).im = 0 := by
   unfold wordE
@@ -177,7 +177,7 @@ theorem openSpecDB (cl : StackClaim6) (hma : MA 23 (w₀B cl).2) :
     Nonempty (Spec (whirPB cl)
       (fun h ↦ (commits h).length = 1 ∧ Doomed ballDB (fun q ↦ cl.Holds 23 q) h)
       (fun b _ ↦ b = false) Lvm6.εI 0 0) :=
-  openSpecL Lvm6.ladB (1507529 - 5) ladB_ok' decDB (fun q ↦ cl.Holds 23 q) (w₀B cl) cl.2 ⟨rfl, hma⟩
+  openSpecLB Lvm6.ladB (1507529 - 5) ladB_ok' decDB (fun q ↦ cl.Holds 23 q) (w₀B cl) cl.2 ⟨rfl, hma⟩
     fun cs U hU hag hW ↦ hholdDB cl cs U hU hag hW
 
 /-! ## The seam -/
