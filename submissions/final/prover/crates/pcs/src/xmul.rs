@@ -30,7 +30,16 @@ impl Coef for F64 {
     }
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
-        std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        {
+            primitives::field::x8::F64x8::load(&v)
+                .mul_even(primitives::field::x8::F64x8::load(&k))
+                .to_array()
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+        {
+            std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        }
     }
 }
 
@@ -43,8 +52,7 @@ impl Coef for F128 {
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
         F128x8::from_array(&v)
-            .mul_base_unreduced(F64x8::from_array(&k))
-            .reduce_lanes()
+            .mul_base_even(F64x8::from_array(&k))
             .to_array()
     }
 }

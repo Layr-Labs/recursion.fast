@@ -491,17 +491,27 @@ fn p17s_counts() {
     }
 }
 
-/// H6: shape B's literals against its schedule (SPEC-B §0: `|π| = 131,784`, `qS = 2,726`, 522 nonces), its length
-/// rule (leaf 144 B, node 64, `E`-leaf 256), and `mini_bus_at(12)` = P17's mini-bus.
+/// Shape B's literals against its schedule (`D = 3, S = 8`, unpacked `packBits = 0`, `lanes = 26`, 3-level B1 + Idea 024A + Idea 023: mini-bus `|π| = 105,264`, `qS = 2,258`, 301 nonces;
+/// H+ 102,696, 2,228, 264),
+/// its length rule (leaf 208 B, node 64, `E`-leaf 512), and `mini_bus_at(12)` = P17's mini-bus.
 #[test]
 fn shape_b_counts() {
     let sh = &crate::params::PB;
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
+    // L7/C12: the lookup trades the mini-bus's 51 nonces for 14 (link, `α`, 12 row rounds)
+    let hot = if crate::params::B_HOTWIRE { 51 - 14 } else { 0 };
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 301 - hot));
+    assert_eq!((sh.qs as isize - crate::params::PB_DQ, sh.pi_len as isize - crate::params::PB_DB), (2235, 104_048));
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
-    assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
+    assert_eq!(sh.forbidden_lengths(), vec![64, 208, 512]);
+    // L7: the generated ShortFront table is d1fe85b6's in the mini-bus build, and its totals are the fronts'
+    let table = crate::params::short_front_widths();
+    if !crate::params::B_HOTWIRE {
+        assert_eq!(table, crate::params::PB_COMPACT_FRONT_WIDTHS);
+    }
+    assert_eq!(table.iter().map(|&(c, w)| c * w).sum::<usize>(), crate::params::PB_COMPACT_SHORT_FRONT);
+    assert_eq!(table.iter().map(|&(c, _)| 8 * c).sum::<usize>(), crate::params::PB_COMPACT_FRONT);
     assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));
     assert_eq!((schedule::mb_grind_ab(12), schedule::mb_grind_ab(13)), (16, 17));
 }
@@ -684,4 +694,28 @@ fn skeleton_matches_counts() {
     }
     let again = run();
     assert_eq!((again.0, again.1), (body, trace));
+}
+
+/// L7 (dev): every nonce word of shape B's front with its width in the shipped table and the generated rule's.
+#[test]
+#[ignore]
+fn short_front_dump() {
+    let sh = &crate::params::PB;
+    let words = schedule::front_words_b(sh);
+    let shipped: Vec<usize> =
+        crate::params::PB_COMPACT_FRONT_WIDTHS.iter().flat_map(|&(c, w)| std::iter::repeat_n(w, c)).collect();
+    println!("words {} shipped {}", words.len(), shipped.len());
+    for (i, (w, &b)) in words.iter().zip(&shipped).enumerate() {
+        match w {
+            None => assert_eq!(b, 8, "data word {i} at width {b}"),
+            Some(n) => println!("{i} {} g{} q{} o{} f{} l{} idx{} shipped {b} rule {}", n.part, n.g, n.query as u8, n.ood as u8, n.first_fold as u8, n.last as u8, n.idx, crate::params::short_front_width(n)),
+        }
+    }
+}
+
+/// L7 (dev): this build's generated ShortFront table, for `ShortFrontBDef.frontWidths`.
+#[test]
+#[ignore]
+fn short_front_table() {
+    println!("table {:?}", crate::params::short_front_widths());
 }
