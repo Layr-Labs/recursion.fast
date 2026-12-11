@@ -4,6 +4,7 @@
 import Lvm6VTwX
 import Lvm6VTwO
 import Lvm6SpProg
+import Lvm6KMultiTw
 
 /-!
 # Claim 44, the sponge phase and the commitment, in the word field
@@ -211,15 +212,15 @@ theorem cMW_eqW (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (lam ρ pt : List E2) :
     eqAtF_aligned' r s (17 * x + l) (by omega), add_zero]
   ring
 
-/-- **Claim 44's weight in closed form** at `P17` (`C_rec = ⟨18, 33·2^18⟩`, 24 bits). -/
+/-- **Claim 44's weight in closed form** at `P17` (`C_rec = ⟨18, 7·2^18⟩`, 24 bits). -/
 theorem cMW_eq' (lam ρ pt : List E2) :
     ∑ i ∈ Finset.range 17 ×ˢ Finset.range 7168, E2V.eqAtF lam i.1 * E2V.eqAtF ρ i.2 *
-      eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ 18 * 33) 24) pt =
-    E2V.eqAtF ((pt.take 24).drop 18) 33 * cmTab ρ lam ((pt.take 24).take 18) 7168 17 0 :=
-  cMW_eqW 24 18 33 7168 (by norm_num) lam ρ pt
+      eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ 18 * 7) 24) pt =
+    E2V.eqAtF ((pt.take 24).drop 18) 7 * cmTab ρ lam ((pt.take 24).take 18) 7168 17 0 :=
+  cMW_eqW 24 18 7 7168 (by norm_num) lam ρ pt
 
 theorem cM_weight' (lk : SP.LinkOut) (pt : List E2) :
-    (SP.cM lk).1 pt = E2V.eqAtF ((pt.take 24).drop 18) 33 *
+    (SP.cM lk).1 pt = E2V.eqAtF ((pt.take 24).drop 18) 7 *
       cmTab lk.2.1.1 (lk.1.drop 13) ((pt.take 24).take 18) 7168 17 0 := by
   rw [← cMW_eq']
   unfold SP.cM
@@ -327,7 +328,7 @@ theorem cmTabF_spec : ∀ (Y ρ lam : List FE2) (X L i : ℕ), i < 72 →
 
 /-- **Claim 44 as a fast claim** (`ρ'`, `λ`, value). -/
 def cMF (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => eqAtF ((x.take 24).drop 18) 33 * (cmTabF ρ' lam ((x.take 24).take 18) 7168 17).getD 0 0, v⟩
+  ⟨fun x => eqAtF ((x.take 24).drop 18) 7 * (cmTabF ρ' lam ((x.take 24).take 18) 7168 17).getD 0 0, v⟩
 
 /-! ## The sponge phase's claims -/
 
@@ -369,13 +370,13 @@ theorem treePhF_dec (t : TreeSF) : PhF.dec (treePhF t) = t.dec := by
 
 /-- **The sponge phase's output** (SPH's `spS`) in the word field. -/
 def spSF (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 17 5, o.2.2.2.s⟩,
-    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 17 5, o.2.2.1.cout) ::
-      ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (40 * 32 + l) 11, o.2.1.getD l 0)) ++
-        [laneSF (lk.1.drop 13) lk.2.1.1 (40 * 32) 25 11 (lk.2.2.getD 0 0),
-          laneSF (lk.1.drop 13) lk.2.1.1 (17 * 64) 25 11 (lk.2.2.getD 1 0),
+  (⟨o.2.2.2.pt ++ bitsF 0 3, o.2.2.2.s⟩,
+    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 0 3, o.2.2.1.cout) ::
+      ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (384 + l) 11, o.2.1.getD l 0)) ++
+        [laneSF (lk.1.drop 13) lk.2.1.1 384 25 11 (lk.2.2.getD 0 0),
+          laneSF (lk.1.drop 13) lk.2.1.1 0 25 11 (lk.2.2.getD 1 0),
           cMF lk.2.1.1 (lk.1.drop 13) (lk.2.2.getD 2 0),
-          laneSF (lk.1.drop 13) (lk.2.1.1.take 10) (42 * 2 ^ 8) 17 14 (lk.2.2.getD 3 0)]))
+          laneSF (lk.1.drop 13) (lk.2.1.1.take 10) 3296 17 14 (lk.2.2.getD 3 0)]))
 
 theorem spSF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) :
     PhF.dec (spSF o lk) = SP.spS (spD o) (lkD lk) := by
@@ -384,17 +385,17 @@ theorem spSF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) 
     HeadOutF.dec, EndOutF.dec, toE2_getD, List.map_drop, List.map_take, ← coe_tE, map_bitsF tE, map_getD]
   all_goals rfl
 
-/-- **Fast `spongePhase6 sh`** (SPH). -/
+/-- **Fast `spongePhase6 sh`** (SPH, multi-segment `D = 3, S = 8`). -/
 def fSpongePhase6 (sh : Lvm6.Shape) : VF PhF :=
   if SP.SpShapeOK sh then
-    VF.bind (fSpCaller6 13) fun o => VF.bind (fKsLink 13 10 SP.contRows6) fun lk => VF.pure (spSF o lk)
+    VF.bind (fSpCaller6Multi 13) fun o => VF.bind (fKsLink 13 10 SP.contRows6) fun lk => VF.pure (spSF o lk)
   else fun _ _ => none
 
 theorem tw_spongePhase6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) :
     TwinF PhF.dec (SP.spongePhase6 sh x) (fSpongePhase6 sh) := by
   unfold SP.spongePhase6 fSpongePhase6 SP.spongeBody
   split
-  · exact tw_bind (tw_spCaller6 13) fun o => tw_bind (tw_ksLink 13 10 SP.contRows6) fun lk =>
+  · exact tw_bind (tw_spCaller6Multi 13) fun o => tw_bind (tw_ksLink 13 10 SP.contRows6) fun lk =>
       tw_pure (spSF_dec o lk)
   · intro π tr
     rw [replayP_fail]

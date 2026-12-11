@@ -50,10 +50,10 @@ def fallbackFront : XIR := layeredFront (posL answerFallbackBytes) recoverFallba
 
 def layeredNodeOut : XIR :=
   .seq (emit6IR (toWord 1)) (.seq (tcp6IR 12 4) (.seq (leafStmtIR 8 7)
-    (.seq emitLeftChild (rightOutIR nD colB6 stride6 sLB6))))
+    (.seq emitLeftChild (rightOutIR nD treeColB6 stride6 sLB6))))
 
 def layeredOut : XIR :=
-  .seq (readAt rB6 6) (.ite rB6 layeredNodeOut (leafOutIR nD colB6 stride6))
+  .seq (readAt rB6 6) (.ite rB6 layeredNodeOut (leafOutIR nD treeColB6 stride6))
 
 def layeredDec (desc : XIR) : XIR :=
   .seq (.ite rIsSz compactFront fallbackFront) (.seq layeredFill (.seq desc layeredOut))

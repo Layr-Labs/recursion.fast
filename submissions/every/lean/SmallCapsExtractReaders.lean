@@ -17,7 +17,7 @@ theorem physicalLens_plan : signedPlan.map PE6.len = 7 :: physicalLens := by dec
 
 theorem physicalLens_ok : physicalLens.all (fun n => decide (n % 8 = 0)) = true := by decide +kernel
 
-theorem physicalLens_size : 6 + lanesOf physicalLens = 60048 := by decide +kernel
+theorem physicalLens_size : 6 + lanesOf physicalLens = 57618 := by decide +kernel
 
 theorem physicalStackTrace (q : Stack) :
     Lvm6.Node.Asm.trOfS q = readTrace6 physicalLens (Ws q) := by
@@ -41,7 +41,7 @@ theorem canonicalStackTrace (q : Stack) :
     apply List.map_congr_left
     intro j hj
     rw [show ws = (List.range nL).map (Ws q) by exact wsS_eq q]
-    have fit := physicalWord_bounds (by decide : 60048 ≤ nL) (List.mem_range.mp hj)
+    have fit := physicalWord_bounds (by decide : 57618 ≤ nL) (List.mem_range.mp hj)
     simp only [getD_toArray, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range fit, Option.map_some,
       Option.getD_some]
   change decode6 planP17 (canonicalWords ws) = _

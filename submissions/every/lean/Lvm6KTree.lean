@@ -21,9 +21,8 @@ open RecursionFast RecursionFast.Keccak
 /-! ## Proof helpers -/
 
 theorem inTree_eq_rowIn (k : ℕ) (q : Stack) (x : ℕ) : inTree (k + 1) q x = rowIn k q x := by
-  have e0 : wordsAt (k + 1) q x 0 = fun m ↦ slot k q x m := funext fun j ↦ by
-    simp [wordsAt, slot]
-  have e4 : wordsAt (k + 1) q x 4 = fun m ↦ slot k q x (4 + m) := funext fun j ↦ rfl
+  have e0 : wordsAt (k + 1) q x 13 = fun m ↦ slot k q x (13 + m) := funext fun j ↦ rfl
+  have e4 : wordsAt (k + 1) q x 17 = fun m ↦ slot k q x (17 + m) := funext fun j ↦ rfl
   rw [inTree, rowIn, Nat.add_sub_cancel, e0, e4]
 
 /-- Under (G) a row's output lane is a lane of `keccakF` of its input. -/

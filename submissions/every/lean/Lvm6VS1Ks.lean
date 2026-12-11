@@ -70,7 +70,7 @@ theorem fKsLinkH_eq : fKsLinkH = fKsLink := by
 /-- **`fSpongePhase6` over `fKsLinkH`.** -/
 def fSpongePhase6H (sh : Lvm6.Shape) : VF PhF :=
   if SP.SpShapeOK sh then
-    VF.bind (fSpCaller6 13) fun o => VF.bind (fKsLinkH 13 10 SP.contRows6) fun lk => VF.pure (spSF o lk)
+    VF.bind (fSpCaller6Multi 13) fun o => VF.bind (fKsLinkH 13 10 SP.contRows6) fun lk => VF.pure (spSF o lk)
   else fun _ _ => none
 
 theorem fSpongePhase6H_eq : fSpongePhase6H = fSpongePhase6 := by

@@ -102,7 +102,7 @@ theorem plain17 : (P17.treePart ++ P17.spongePart ++ (P17.subT.typed ++ P17.subT
 theorem tyItems_P17 : Lvm6.QD.tyItems ++ Lvm6.QD.mbItems = P17.subT.typed ++ P17.subT.bus := by
   decide +kernel
 
-theorem spItems_P17 : spItems 13 ++ linkItems 13 = P17.spongePart := rfl
+theorem spItems_P17 : KB.spItemsB 13 ++ linkItems 13 = P17.spongePart := spItemsB_P17
 
 theorem plain_of {part : List V.Item} (h : ∀ it ∈ part, it ∈ P17.treePart ++ P17.spongePart ++
     (P17.subT.typed ++ P17.subT.bus)) : ∀ it ∈ part, plainB it = true :=
@@ -215,8 +215,8 @@ reaches the ring part. -/
 theorem split6 :
     (PowLay M (layItems (treeItems 18) aTree) ∧ NoRows (segT ws) ∧
       EvMatch M (layItems (treeItems 18) aTree) ((segT ws).map toEv)) ∧
-    (PowLay M (layItems (spItems 13 ++ linkItems 13) aSp) ∧ NoRows (segS ws) ∧
-      EvMatch M (layItems (spItems 13 ++ linkItems 13) aSp) ((segS ws).map toEv)) ∧
+    (PowLay M (layItems (KB.spItemsB 13 ++ linkItems 13) aSp) ∧ NoRows (segS ws) ∧
+      EvMatch M (layItems (KB.spItemsB 13 ++ linkItems 13) aSp) ((segS ws).map toEv)) ∧
     (PowLay M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy) ∧ NoRows (segY ws) ∧
       EvMatch M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy) ((segY ws).map toEv)) ∧
     ∃ w, Inv P6 ws (lvOf P17) w (stAt ws preR) (its17 (P17.ringPart ++ P17.openPart)) ∧ laneW P6 w = partLane preR := by
@@ -327,8 +327,8 @@ theorem dec_of_split {tyOf : Hdr → Lvm6.Ty.TyInst6}
     {L : Lvm.M3.Lay} (hL : L = Lvm6.Ty.L6)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
+    (hS : Runs M (layItems (KB.spItemsB 13) aSp) (KB.spCaller6Multi 13) Ps)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3390 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     (htail : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) →

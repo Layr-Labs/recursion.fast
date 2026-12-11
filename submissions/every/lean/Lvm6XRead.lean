@@ -34,9 +34,9 @@ def ht6 : ℕ → ℕ
 
 /-- Level `i`'s cap level: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
-  | 0 => 2
+  | 0 => 1
   | 1 => 1
-  | 2 => 2
+  | 2 => 1
   | _ => 5
 
 /-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 32 at levels 1–4 (256 bytes). -/
@@ -78,9 +78,9 @@ theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) 
   outs_projectedReadIR ..
 
 def readSize6 : Nat → Nat
-  | 0 => 5048
+  | 0 => 5297
   | 1 => 4799
-  | 2 => 4052
+  | 2 => 4301
   | 3 => 3305
   | _ => 3056
 
@@ -98,9 +98,9 @@ theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
   unfold occ6; split <;> omega
 
 def readCost6 : Nat → Nat
-  | 0 => 276926824462
+  | 0 => 290650587150
   | 1 => 65617264654
-  | 2 => 13935968270
+  | 2 => 14793703438
   | 3 => 11257905166
   | _ => 5200085006
 
@@ -112,7 +112,7 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
   rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,occ6,readCost6]
 
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 356480057386 := by
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 371061555242 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   decide

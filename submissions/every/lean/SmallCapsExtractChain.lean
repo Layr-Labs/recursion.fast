@@ -30,7 +30,7 @@ theorem msgKept {p : Nat} (hp0 : 0 < p) (hpN : p < nCh6 P17) : allowedMsg (msg6 
   exact List.getElem_mem h
 
 theorem compactMsg_small {p : Nat} (hp0 : 0 < p) (hp : p ≤ nCh6 P17) :
-    (compactMsg p).1 ≤ 69576 := by
+    (compactMsg p).1 ≤ 53360 := by
   unfold compactMsg
   dsimp only
   split
@@ -45,9 +45,9 @@ theorem compactMsg_small {p : Nat} (hp0 : 0 < p) (hp : p ≤ nCh6 P17) :
     split_ifs <;> omega
 
 theorem table_matches (c : Digest) (p raw : Proof) (L : Log) (hsize : raw.size = piLenOf P17)
-    (read : ∀ j < 8697, (packBytes p.data.toList).getD j 0 =
+    (read : ∀ j < 6670, (packBytes p.data.toList).getD j 0 =
       (packBytes raw.data.toList).getD (layoutWord j) 0)
-    (enough : 69576 ≤ p.size) :
+    (enough : 53360 ≤ p.size) :
     TabW (extractorInput c p L).toArray (fsQ6 P17 raw) (nCh6 P17) chainTable := by
   refine ⟨chainTable_length, fun i hi0 hiN => ⟨?_, fun hiN' d => ?_⟩⟩
   · rw [chainEntry_getD hiN (by norm_num), chainEntry, if_neg (by omega)]
@@ -97,7 +97,7 @@ theorem chain_recovered (c : Digest) (p raw : Proof) (L : Log) (s : St)
     (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c p L).length ≤ 2^64)
     (hSt : ¬ StateHit L) (inv : Inv s.M) (scratch : ShortFrontAligned.DenseScratchZero s)
     (size : chEnd ≤ s.M.size)
-    (dense : ∀ j < 8697, rd s.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0) :
+    (dense : ∀ j < 6670, rd s.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0) :
     let I := (extractorInput c p L).toArray
     let final := semXIR I (denseChain (posL p.size) (nCh6 P17) chainTable sd6) s
     (∀ i < nCh6 P17, ∀ a,
@@ -107,7 +107,7 @@ theorem chain_recovered (c : Digest) (p raw : Proof) (L : Log) (s : St)
   dsimp only
   let v := virtualOf p s
   have sz : v.size = p.size := virtualOf_size s enough
-  have read : ∀ j < 8697, (packBytes v.data.toList).getD j 0 =
+  have read : ∀ j < 6670, (packBytes v.data.toList).getD j 0 =
       (packBytes raw.data.toList).getD (layoutWord j) 0 := by
     intro j hj
     rw [virtualOf_word enough (by change j < 9553; omega), dense j hj]
