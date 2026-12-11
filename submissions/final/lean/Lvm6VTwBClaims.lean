@@ -23,7 +23,7 @@ open Finset
 
 /-- **Copy `t`'s relayout point claim** (`PhB.recClaimB`) in the word field. -/
 def recClaimBF (t : ℕ) (rr : List FE2) (v : FE2) : FClaim :=
-  ⟨fun X => eqAboveF ⟨18, (14 + t) * 2 ^ 18⟩ X * (pointRecF rr v).f (X.take 18), v⟩
+  ⟨fun X => eqAboveF ⟨18, SPB.streamSlotB t * 2 ^ 18⟩ X * (pointRecF rr v).f (X.take 18), v⟩
 
 theorem recClaimBF_dec (t : ℕ) (rr : List FE2) (v : FE2) :
     (recClaimBF t rr v).dec = PhB.recClaimB t (rr.map FE2.toE2) (FE2.toE2 v) := by

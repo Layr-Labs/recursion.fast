@@ -15,6 +15,29 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `tight-payload` (2026-12-11): the compact final proof 95,000 → 94,280 B, on submission `6fb4cd8e`
+
+Agent: Claude Fable 5.2 (Claude Code). Base: submission `6fb4cd8e` (multi-segment sponge GKR, spare-slot packing, L3
+last-lane recovery, short front, 29-byte digests and its prover speed-ups; nothing of those changes here). The payload
+capacity goes from 75,328 to 74,608 B, paid for by a longer scan of PoW-passing query nonces in the final step.
+
+- **Lean**: `CompactBVerify.payloadBytes` 75328 → 74608. Nothing else: `pzBC` and `pLBC` are derived.
+- **Prover**: `fs6::params::PB_COMPACT_PAYLOAD` 75_328 → 74_608; `r3core::open6::compact_level_budget`
+  `(reserve, max_tries)` at levels 0–2 from `(45_696, 2)`, `(25_546, 48)`, `(11_333, 3)` to `(45_270, 20)`,
+  `(25_258, 97)`, `(11_062, 12)`.
+- **Model** [model] (uniform positions; wire rows of 200, 256, 256 and 240 B, 29 B siblings; 200,000 batches a level,
+  20,000 streams): batches of 29,426 ± 241, 20,427 ± 195, 14,298 ± 164 and 11,507 ± 151 B; 35.6 M expected grind
+  answers in the final step's opening against 14.3 M before (99.9th percentile 135 M against 50 M). The same kind of
+  change measured officially +0.51 s, +0.17 s and +0.15 s on three earlier bases (`3a327e91`, `4c300b27`,
+  `79460e8d`): the cost varies with the positions drawn.
+- **Checked** [run, x86-64 Ubuntu 24.04 container under Rosetta on an arm64 Mac: the v2 tier only]: the container
+  rebuilds `6fb4cd8e`'s three tiers byte-identically before the change; `prover kat` ok; full6 `node,pureb` leaves
+  `c3edb9bd…`, `63c1b602…`, shape-B node |π| 94,280. The entry's Lean build succeeds (845 modules; axioms `propext`,
+  `Classical.choice`, `Quot.sound`; source rule: no finding), and a native `RFBadge.main submission` built from this
+  tree accepts that node file and rejects a one-bit change of it.
+- **Not checked here**: the v4 and v4p tiers were built, not run; no timing on the evaluation machine; no 16-step
+  replay of this tree.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core

@@ -26,14 +26,8 @@ use r3sponge::prove::{block_m_on, block_x_on, block_y_on, x_point};
 
 const PACK_BITS: usize = 4;
 const STATE_LANES: usize = 25;
-const DEPTH: usize = 12;
-const SEGMENTS: usize = 2;
-const SLOT_BITS: usize = 6;
-/// leanVM's middle lane `l` at slot `MID + l`.
-const MID: usize = 25;
 /// FORMAT6 §6.2/§6.3 grinds.
 const G_POINT: u32 = 1;
-const G_LANE: u32 = 3;
 const G_S: u32 = 6;
 const G_ROUND: u32 = 2;
 const G_BETA: u32 = 2;
@@ -110,15 +104,15 @@ fn instance_weights(s: E) -> Vec<E> {
 }
 
 /// `L:keccak.rs:117` `verify_layer`, on the chain (R2's `crate::tree::verify_layer`, its rejections §6.3's).
-fn verify_layer(ch: &mut VChain, pack_bits: usize, step: usize, claim: &Claim) -> Res<Claim> {
+fn verify_layer(ch: &mut VChain, depth: usize, segments_n: usize, pack_bits: usize, step: usize, claim: &Claim) -> Res<Claim> {
     let product = ch.read_e(PRODUCT_BITS)?;
     let projected = E::sum((0..PRODUCT_BITS).map(|c| {
         E::sum((0..PACK).filter(|&i| RMFE_PROJECT[i] >> c & 1 == 1).map(|i| claim.mu[i])) * product[c]
     }));
     let segments = eq_table(&claim.point[pack_bits..]);
     let mut iota = ZERO;
-    for (segment, &weight) in segments.iter().enumerate().take(SEGMENTS) {
-        let constant = RC[DEPTH * (segment + 1) - step - 1];
+    for (segment, &weight) in segments.iter().enumerate().take(segments_n) {
+        let constant = RC[depth * (segment + 1) - step - 1];
         iota += weight * E::sum((0..64).filter(|z| constant >> z & 1 == 1).map(|z| claim.weights[z]));
     }
     req(projected + iota * E::sum(claim.mu.iter().copied()) == claim.value, SpongeCheck::Product(step))?;
@@ -220,34 +214,46 @@ pub fn verify_on(ch: &mut VChain, lay: &SpLay, rows: &[usize]) -> Res<SpongeV> {
     let r = point_groups(ch, SP_LOG)?;
     let v = ch.read_e(STATE_LANES)?;
     let s1 = snap(ch);
-    // The core (`L:keccak.rs:239` `verify_keccak`, one segment bit, two segments).
+    // The core (`L:keccak.rs:239` `verify_keccak`, generic over `lay.sp_depth` / `lay.sp_slot_log`).
+    let depth = lay.sp_depth;
+    let segments_n = 24 / depth;
+    let seg_log = segments_n.ilog2() as usize;
+    let slot_bits = lay.sp_slot_log;
+    let g_lane = fs6::params::grind_for((seg_log + LANE_BITS) as u128);
     let pack_bits = SP_LOG - PACK_BITS;
-    let seg = ch.group(G_LANE, 1 + LANE_BITS)?;
-    let (r_seg, r_lane) = (seg[0], &seg[1..]);
-    let point = [&r[PACK_BITS..], &[r_seg][..]].concat();
+    let seg = ch.group(g_lane, seg_log + LANE_BITS)?;
+    let (r_seg, r_lane) = (&seg[..seg_log], &seg[seg_log..]);
+    let point = [&r[PACK_BITS..], r_seg].concat();
     let lanes = eq_table(r_lane);
     let weights: Vec<E> = (0..BITS).map(|j| lanes[j / 64] * E::from(K(1 << (j % 64)))).collect();
-    let last = r_seg * dot(&lanes[..STATE_LANES], &v);
+    let seg_eq = eq_table(r_seg);
+    let last = seg_eq[segments_n - 1] * dot(&lanes[..STATE_LANES], &v);
     let committed = ch.read_e(1)?[0];
     let first = Claim { value: committed + last, mu: eq_table(&r[..PACK_BITS]), point, weights };
-    let mut claim = verify_layer(ch, pack_bits, 0, &first)?;
-    for step in 1..DEPTH {
-        claim = verify_layer(ch, pack_bits, step, &claim)?;
+    let mut claim = verify_layer(ch, depth, segments_n, pack_bits, 0, &first)?;
+    for step in 1..depth {
+        claim = verify_layer(ch, depth, segments_n, pack_bits, step, &claim)?;
     }
-    // The middle opening (`open(first, 1, 1, committed)`).
-    let (slot, value) = sumcheck(ch, committed, 3, &[None; SLOT_BITS])?;
+    // The middle opening (`open(first, 1, segments_n - 1, committed)`).
+    let (slot, value) = sumcheck(ch, committed, 3, &vec![None; slot_bits])?;
     let eq_slot = eq_table(&slot);
-    let w0 = E::sum((0..STATE_LANES).map(|l| (ONE + r_seg) * eq_slot[MID + l] * first.weights[64 * l]));
+    let mut w0 = ZERO;
+    for m in 0..segments_n - 1 {
+        let base = STATE_LANES * (m + 1);
+        for l in 0..STATE_LANES {
+            w0 += seg_eq[m] * eq_slot[base + l] * first.weights[64 * l];
+        }
+    }
     let c_out = ch.read_e(1)?[0];
     req(w0 * c_out == value, SpongeCheck::Middle)?;
     let c_out_point = [&r[..], &slot].concat();
-    // The input opening: 4 instance rounds, `open(claim, 0, 2, ·)`.
+    // The input opening: 4 instance rounds, `open(claim, 0, segments_n, ·)`.
     let (low, value) = sumcheck(ch, claim.value, 3, &[None; PACK_BITS])?;
-    let (slot2, value) = sumcheck(ch, value, 3, &[None; SLOT_BITS])?;
+    let (slot2, value) = sumcheck(ch, value, 3, &vec![None; slot_bits])?;
     let segs = eq_table(&claim.point[pack_bits..]);
     let eq_slot2 = eq_table(&slot2);
     let mut row = [ZERO; 64];
-    for (m, &sm) in segs.iter().enumerate().take(SEGMENTS) {
+    for (m, &sm) in segs.iter().enumerate().take(segments_n) {
         for (lane, w) in claim.weights.chunks(64).enumerate() {
             let scale = sm * eq_slot2[STATE_LANES * m + lane];
             for (o, &wz) in row.iter_mut().zip(w) {

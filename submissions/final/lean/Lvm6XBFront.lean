@@ -52,7 +52,7 @@ def chainB : XIR := chainIR (posL pzB) nChB tabB sd6
 theorem pzB_eq : pzB = piLenOfB P17B := piLen_P17B.symm
 
 /-- **The chain's static facts at shape B.** -/
-theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32 := by
+theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 471 ∧ pzB < 2 ^ 32 := by
   refine ⟨?_, ?_, by decide⟩
   · unfold msgsB msgOkB; decide +kernel
   · unfold nChB msgsB; decide +kernel
@@ -67,22 +67,22 @@ theorem tabB_length : tabB.length = 4 * (nChB + 1) := by
 
 /-! ## The geometry at shape B -/
 
-/-- Level `i`'s occupied words at shape B (18 lanes at level 0, SPEC-B §5). -/
+/-- Level `i`'s occupied words at shape B (26 lanes at level 0). -/
 def occB : ℕ → ℕ
-  | 0 => 18
+  | 0 => 26
   | _ => 32
 
-/-- Level `i`'s zero words before the occupied ones (`levsB`: level 0's committed row is 64 words, the 18 lanes at its end). -/
+/-- Level `i`'s zero words before the occupied ones (`levsB`: level 0's committed row is 64 words, the 26 lanes at its end). -/
 def zpB : ℕ → ℕ
-  | 0 => 46
+  | 0 => 38
   | _ => 0
 
 /-- Level `i`'s cap at shape B: tape word `5 + off/8`. -/
 def capWB : ℕ → ℕ
   | 0 => 194
-  | 1 => 4471
-  | 2 => 9257
-  | _ => 12557
+  | 1 => 2415
+  | 2 => 7541
+  | _ => 10953
 
 /-- Level `i`'s tree height at shape B. -/
 def htB : ℕ → ℕ
@@ -93,28 +93,25 @@ def htB : ℕ → ℕ
 
 /-- Level `i`'s cap level at shape B. -/
 def lvB : ℕ → ℕ
-  | 1 => 1
   | _ => 0
 
 /-- Level `i`'s rows at shape B (identical to `XGB.wB6`). -/
 def wBB : ℕ → ℕ
   | 0 => 134217728
-  | 1 => 327155712
-  | 2 => 595591168
-  | _ => 662700032
+  | 1 => 360710144
+  | 2 => 629145600
+  | _ => 696254464
 
 /-- The log index base at shape B (`wBB 3 + 32 · 2^20`). -/
-def bXB : ℕ := 696254464
+def bXB : ℕ := 729808896
 
 theorem htB_le (i : ℕ) : htB i ≤ 23 := by unfold htB; split <;> omega
 
 theorem lvB_le_htB (i : ℕ) : lvB i ≤ htB i := by
-  match i with
-  | 0 | 1 | 2 => decide
-  | _ + 3 => simp [lvB, htB]
+  simp [lvB]
 
 /-- The tape word of the log count at shape B. -/
-def pLB : ℕ := 16992
+def pLB : ℕ := 15388
 
 theorem pLB_eq : pLB = posL pzB := rfl
 
@@ -163,7 +160,7 @@ theorem cost_readGB (i bX pL capW wB t : ℕ) :
   simp
 
 /-- **The four reads at shape B**, on every tape. -/
-theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2373284003896 + 3 := by
+theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2402358919224 + 3 := by
   simp only [readsIRB, cost, cost_readGB]
   norm_num [htB, lvB, occB]
 

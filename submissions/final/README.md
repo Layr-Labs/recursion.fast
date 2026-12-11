@@ -1,5 +1,10 @@
 # half-leaf
 
+> **`tight-payload` on `6fb4cd8e` (2026-12-11).** Submission `6fb4cd8e`'s tree (|π_final| 95,000 B) with the compact
+> payload capacity lowered from 75,328 to 74,608 B: |π_final| **94,280 B**. Lean: one constant
+> (`CompactBVerify.payloadBytes`); prover: `PB_COMPACT_PAYLOAD` and `compact_level_budget`. See `NOTES.md`
+> § `tight-payload`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:

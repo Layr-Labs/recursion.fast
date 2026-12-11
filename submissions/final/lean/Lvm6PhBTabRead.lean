@@ -117,9 +117,9 @@ theorem hbus_view (hG : capInB = true) {t : ℕ} (ht : t < 2) (q : Stack)
   refine ⟨i, hi, x', hx', ?_⟩
   have ea := view_com (t := t) q ha1 ha2 hx
   have ev := view_com (t := t) q hv1 hv2 hx
-  have ra : relW t (alignW P6 capTaus6[k] (wa6 k)) = alignW P6 capTaus6[k] (wa6 k) - 9 * 2 ^ 20 + 2 ^ 20 * t := by
+  have ra : relW t (alignW P6 capTaus6[k] (wa6 k)) = alignW P6 capTaus6[k] (wa6 k) - 9 * 2 ^ 20 + (4 + t) * 2 ^ 20 := by
     rw [relW, vB_com t ha1 (by omega), Option.getD_some]
-  have rv : relW t (alignW P6 capTaus6[k] (wv6 k)) = alignW P6 capTaus6[k] (wv6 k) - 9 * 2 ^ 20 + 2 ^ 20 * t := by
+  have rv : relW t (alignW P6 capTaus6[k] (wv6 k)) = alignW P6 capTaus6[k] (wv6 k) - 9 * 2 ^ 20 + (4 + t) * 2 ^ 20 := by
     rw [relW, vB_com t hv1 (by omega), Option.getD_some]
   have hs' : 2 ^ mbBlk6 * seedBlocks6[i] + x' < 2 ^ 18 := by simp only [mbBlk6] at hx' ⊢; omega
   have est : viewB t q (QD.streamIdx (2 ^ mbBlk6 * seedBlocks6[i]) + x') =
@@ -136,7 +136,7 @@ theorem hbus_view (hG : capInB = true) {t : ℕ} (ht : t < 2) (q : Stack)
   rw [rv] at h2 ev
   have hS : QD.streamIdx b + x' < 2 ^ 24 := by simp only [QD.streamIdx, QD.recSlot]; omega
   rw [comCellG_B q (by omega)] at h1
-  rw [comCellG_B q (by omega), comCellG_B q (by simp only [soB]; omega)] at h2
+  rw [comCellG_B q (by omega), comCellG_B q (by simp only [soB, SPB.streamSlotB]; split <;> omega)] at h2
   refine ⟨?_, ?_⟩
   · rw [comCell_main6 _ (by omega), ea, h1]
   · rw [comCell_main6 _ (by omega), ev, h2, comCell_main6 _ hS, est, Nat.add_assoc]
