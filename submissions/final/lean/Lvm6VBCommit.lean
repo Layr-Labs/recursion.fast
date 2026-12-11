@@ -1,7 +1,7 @@
 -- New for H6 (shape B, helper L1e): T3a at shape B. `ProgB.commitB` (§6.1 on `levsB P17B`: `CAP(0)`, `B`,
--- `G(18) D(22)`, `E(1)`), run after the `p_B` reads (a commit-free prefix), is pinned, makes one commitment and ties
+-- `G(20) D(22)`, `E(1)`), run after the `p_B` reads (a commit-free prefix), is pinned, makes one commitment and ties
 -- claim 0 to the candidates of the shape-B seam `IDBc` (ball `ballDB`, at most 141 members; claim 0 `claim0B`, 23
--- coordinates). The pin's collision count is `C(141, 2)·23` points per `|E2|^22`, admitted at grind 18.
+-- coordinates). The pin's collision count is `C(141, 2)·23` points per `|E2|^22`, admitted at grind 20 (L9).
 import Lvm6WhirCommit
 import Lvm6WOBOpen
 import Lvm6VBOod

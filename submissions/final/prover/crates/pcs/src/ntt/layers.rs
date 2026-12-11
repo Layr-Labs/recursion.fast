@@ -103,6 +103,106 @@ impl AdditiveNttF64 {
             src = None;
         }
     }
+
+    /// Cache-blocked variant of [`Self::run_layers`] that hands each finished L2-resident sub-block directly to `sink`
+    /// while its rows are hot in cache. Byte-identical output to `run_layers` followed by `sink(sub_idx << (log_d - outer_log), buf)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn run_layers_with_sink(
+        &self,
+        buf: &mut [F64],
+        src: Option<&[F64]>,
+        log_d: usize,
+        num_ntts: usize,
+        first_layer: usize,
+        outer_log: usize,
+        sub_idx: usize,
+        max_words: usize,
+        sink: &super::encode::RowSink<'_>,
+    ) {
+        if first_layer >= log_d {
+            if let Some(src) = src {
+                buf.copy_from_slice(src);
+            }
+            sink(sub_idx << (log_d - outer_log), buf);
+            return;
+        }
+        if buf.len() <= max_words {
+            self.run_layers(buf, src, log_d, num_ntts, first_layer, outer_log, sub_idx, None);
+            sink(sub_idx << (log_d - outer_log), buf);
+            return;
+        }
+        // Run one fused sweep at `first_layer`, then recurse depth-first into each resulting child sub-block.
+        let num_blocks_in_buf = 1usize << (first_layer - outer_log);
+        let block_size = 1usize << (log_d - first_layer);
+        let block_elems = block_size * num_ntts;
+        let global = |block_in_buf: usize| sub_idx * num_blocks_in_buf + block_in_buf;
+        let radix = radix_layers(log_d - first_layer);
+        if radix == 3 {
+            let eighth = block_size >> 3;
+            for block_in_buf in 0..num_blocks_in_buf {
+                let t = self.radix8(first_layer, global(block_in_buf));
+                let start = block_in_buf * block_elems;
+                butterfly_interleaved_fused_3layer(
+                    &mut buf[start..start + block_elems],
+                    src.map(|s| &s[start..start + block_elems]),
+                    &t,
+                    eighth,
+                    num_ntts,
+                );
+            }
+        } else if radix == 2 {
+            let quarter = block_size >> 2;
+            for block_in_buf in 0..num_blocks_in_buf {
+                let global_block = global(block_in_buf);
+                let t = [
+                    self.twiddle(first_layer, global_block),
+                    self.twiddle(first_layer + 1, 2 * global_block),
+                    self.twiddle(first_layer + 1, 2 * global_block + 1),
+                ];
+                let start = block_in_buf * block_elems;
+                butterfly_interleaved_fused_2layer(
+                    &mut buf[start..start + block_elems],
+                    src.map(|s| &s[start..start + block_elems]),
+                    &t,
+                    quarter,
+                    num_ntts,
+                );
+            }
+        } else {
+            let block_size_half = block_size >> 1;
+            for block_in_buf in 0..num_blocks_in_buf {
+                let twiddle = self.twiddle(first_layer, global(block_in_buf));
+                let start = block_in_buf * block_elems;
+                if let Some(src) = src {
+                    buf[start..start + block_elems].copy_from_slice(&src[start..start + block_elems]);
+                }
+                butterfly_interleaved_block(
+                    &mut buf[start..start + block_elems],
+                    twiddle,
+                    block_size_half,
+                    num_ntts,
+                );
+            }
+        }
+        let next_layer = first_layer + radix;
+        let child_outer = next_layer;
+        let n_children = 1usize << (child_outer - outer_log);
+        let child_elems = buf.len() / n_children;
+        for c in 0..n_children {
+            let start = c * child_elems;
+            self.run_layers_with_sink(
+                &mut buf[start..start + child_elems],
+                None,
+                log_d,
+                num_ntts,
+                next_layer,
+                child_outer,
+                (sub_idx << (child_outer - outer_log)) + c,
+                max_words,
+                sink,
+            );
+        }
+    }
 }
 
 /// Call `f` with each block of `1 << log_rows` rows that holds a row of `live` (sorted).
