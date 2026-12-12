@@ -97,7 +97,7 @@ opened rows by the rounds), then the terminal check `chk` (a failed row check re
 def finP (g gq i ℓ : ℕ) (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List (List K) → Fin Fv.t → F)
     (chk : WI.Wt 0 → F → List F → VerifierProgram Bool) (w : WI.Wt (0 + ℓ)) (σ : F) :
     VerifierProgram Bool :=
-  roundsP I g ℓ >>= fun rs ↦ readFs I Fv.nf >>= fun s ↦ I.grp gq Fv.kq >>= fun qv ↦
+  roundsP I g ℓ >>= fun rs ↦ readFs I Fv.nf >>= fun s ↦ I.query.grp gq Fv.kq >>= fun qv ↦
   queryOpenings i (List.ofFn fun k ↦ (fPos Fv qv k : ℕ)) >>= fun rows ↦
   if ∀ k, fv rs (fPos Fv qv) rows k = (Fv.fpoly s lane0).eval (Fv.dom (fPos Fv qv k)) then
     chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
@@ -105,6 +105,9 @@ def finP (g gq i ℓ : ℕ) (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List
 
 /-- The position group's escape: `2^-g ((A − 1)/n)^t`. -/
 noncomputable def eFin (g A : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞)⁻¹ ^ g * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t
+
+/-- Final position escape at the certified query-group rate. -/
+noncomputable def eFinRate (rate : ℝ≥0∞) (A : ℕ) : ℝ≥0∞ := rate * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t
 
 /-- The positions are good for the final polynomial: if it agrees with the folded word on fewer
 than `A` columns, a position falls outside the agreement. -/
@@ -153,8 +156,8 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
     (hchk : ∀ rs s, Nonempty (Spec (chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s)
       (fun _ ↦ WI.den (wFolds WI ℓ rs w) (Fv.fpoly s) ≠ foldsC ℓ rs σ) (fun b _ ↦ b = false)
       εmax 0 0))
-    (heF : eFin Fv gq (aOut (fun s ↦ (par s).A) a t₀ ℓ) < 1)
-    (heFT : eFin Fv gq (aOut (fun s ↦ (par s).A) a t₀ ℓ) ≤ εmax) :
+    (heF : eFinRate Fv (I.query.rate gq) (aOut (fun s ↦ (par s).A) a t₀ ℓ) < 1)
+    (heFT : eFinRate Fv (I.query.rate gq) (aOut (fun s ↦ (par s).A) a t₀ ℓ) ≤ εmax) :
     Spec (finP WI I Fv g gq i ℓ fv chk w σ)
       (fun h ↦ (commits h).length = i + 1 ∧
         TViol Fv.dom (word (commits h)) (WI.den w) σ a Fv.d (fun _ ↦ True))
@@ -178,11 +181,11 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
     le_rfl (by split_ifs <;> simp) le_rfl).bind' fun s ↦ ?_
   -- the position group
   let Qf : List (ℕ × ℕ × Word) → Wd F n 0 := fun cs ↦ foldsQ Fv.dom ℓ rs (word cs)
-  refine ((I.grpSpec gq Fv.kq hgq (Inv rs) (fun u cs ↦ Inv rs cs ∧ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
-    (eFin Fv gq A) heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) heFT le_rfl
+  refine ((I.query.spec gq Fv.kq hgq (Inv rs) (fun u cs ↦ Inv rs cs ∧ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
+    (eFinRate Fv (I.query.rate gq) A) heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) heFT le_rfl
     le_rfl).bind' fun qv ↦ ?_
-  · unfold grpE
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gq * ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) *
+  · unfold grpERate
+    calc _ ≤ I.query.rate gq * ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) *
             (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t) / (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) := by
           gcongr
           refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
@@ -190,11 +193,11 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
             fun u hu ↦ ?_)) (card_posBad_le Fv A _ _)
           simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
           exact fun h ↦ hu ⟨hI, h⟩
-      _ = eFin Fv gq A := by
+      _ = eFinRate Fv (I.query.rate gq) A := by
           have hQ0 : (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) ≠ 0 := pow_ne_zero _ (by simp [hq])
           have hQt : (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
           rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1)), ← mul_assoc,
-            ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
+            ENNReal.mul_div_cancel_right hQ0 hQt, eFinRate]
   -- the openings
   set ps := fPos Fv qv
   let Post : List (List K) → List Ev → Prop := fun rows h ↦

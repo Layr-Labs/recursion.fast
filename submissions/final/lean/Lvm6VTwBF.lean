@@ -1,4 +1,4 @@
--- New for H6 (shape B, helper L3): the fast shape-B program assembled from the phase twins, the fast decision `FBc`,
+-- New for H6 (shape B, helper L3); C12 (H+): the fast shape-B program assembled from the phase twins, the fast decision `FBc`,
 -- `FBc_eq` (= the replay decision `ProgB.FBspec` of the composed program), and the guarded runner `VSBc = VSBspec`.
 import Lvm6VTwBProg
 import Lvm6P17FV
@@ -29,8 +29,8 @@ structure MAOKB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Stac
   sponge : RetAll (fun t : Lvm6.TreeOut => ∀ c ∈ t.claims, c.Multiaffine P17B.M) SPB.spongeBodyB
   typed : ∀ x pB, RetAll (fun o : PhB.OutB => ∀ c ∈ tyC x o, c.Multiaffine P17B.M)
     (PhB.typedProgB (iB x).Ti (iB x).pwA ((iB x).pwB pB) (iB x).tabs (iB x).acc pB)
-  ring : ∀ s st, (∀ c ∈ st, c.Multiaffine P17B.M) →
-    RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s st)
+  ring : ∀ s p st, (∀ c ∈ st, c.Multiaffine P17B.M) →
+    RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s p st)
 
 /-- **The instance facts the fast typed phase needs** (the deployed guard's, at the instance's `Ti`). -/
 structure InstOkB (i : ProgB.InstB) (ev : List FE2 → FE2) : Prop where
@@ -45,8 +45,8 @@ def fRestB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClai
   VF.bind fSpongeBodyB fun s =>
   VF.bind (fTypedProgB i.Ti ev i.pwA (fun y => i.pwB (pB.map FE2.toE2) (FE2.toE2 y)) i.tabs (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2)
       pB) fun o =>
-  VF.guard (decide (1 + (c0 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
-    (VF.bind (fRingPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) fun cl => fWhirPB cl.f cl.v)
+  VF.guard (decide (2 + (c0 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
+    (VF.bind (fRingPhaseB P17B s.1 o.ptr (c0 :: (s.2 ++ tyF o))) fun cl => fWhirPB cl.f cl.v)
 
 theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (x : Hdr) (ev : List FE2 → FE2) (hi : InstOkB (iB x) ev) (tyF : OutBF → List FClaim)
@@ -73,7 +73,7 @@ theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Sta
     · exact h0
     · exact hs c hc
     · exact ho c hc
-  refine tw_bindRA (tw_ringPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) (hMA.ring _ _ hst) fun cl hcl => ?_
+  refine tw_bindRA (tw_ringPhaseB P17B s.1 o.ptr (c0 :: (s.2 ++ tyF o))) (hMA.ring _ _ _ hst) fun cl hcl => ?_
   exact tw_whirPB cl hcl
 
 /-- **The fast shape-B program** on the header view `x`. -/
