@@ -30,7 +30,7 @@ impl Plan {
             num_ntts,
             start,
             deep_start,
-            max_g: fit(L2_WORDS, num_ntts),
+            max_g: fit(l2_words(), num_ntts),
         }
     }
 
@@ -42,7 +42,7 @@ impl Plan {
             num_ntts,
             start,
             deep_start: start,
-            max_g: fit(L2_WORDS, num_ntts),
+            max_g: fit(l2_words(), num_ntts),
         }
     }
 
@@ -144,10 +144,18 @@ fn par_log(log_d: usize) -> usize {
 /// - If every layer fits one L3 sub-block, the deep pass is the whole transform: one sweep.
 /// - Otherwise the deep pass keeps one L2 sub-block of layers.
 fn deep_start(log_d: usize, num_ntts: usize, start: usize) -> usize {
-    let deep = if log_d - start <= fit(L3_WORDS, num_ntts) {
+    // Use seven gathered layers for the 46-word Linux L0 and the legacy 50-word layout.
+    // This makes four adjacent residues (128 * 184 or 128 * 200 words) fit the
+    // gathered tile budget, so writes can use complete cache lines.
+    // The 1024-row deep block is 368 or 400 KiB, still below a Zen 4 L2.
+    let deep = if (log_d, start) == (23, 6)
+        && (num_ntts == 50 || (num_ntts == 46 && cfg!(target_arch = "x86_64")))
+    {
+        10
+    } else if log_d - start <= fit(L3_WORDS, num_ntts) {
         fit(L3_WORDS, num_ntts)
     } else {
-        fit(L2_WORDS, num_ntts)
+        fit(l2_words(), num_ntts)
     };
     log_d.saturating_sub(deep).max(par_log(log_d)).max(start)
 }
@@ -166,9 +174,21 @@ fn deep_start(log_d: usize, num_ntts: usize, start: usize) -> usize {
 /// - So the budget is sized to push layers into the deep pass, not to fit a cache.
 /// - It exceeds [`L3_WORDS`], which then changes no plan.
 #[cfg(not(all(target_arch = "aarch64", target_os = "macos")))]
-pub(super) const L2_WORDS: usize = 1 << 17;
+pub(super) const L2_WORDS: usize = 1 << 15;
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub(super) const L2_WORDS: usize = 1 << 21;
+
+/// Effective L2 budget in words (`L2_WORDS` by default; `LVM6_L2_WORDS_LOG` overrides for A/B sweeps).
+#[inline]
+pub(super) fn l2_words() -> usize {
+    static VAL: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *VAL.get_or_init(|| {
+        std::env::var("LVM6_L2_WORDS_LOG")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .map_or(L2_WORDS, |lg| 1usize << lg.clamp(14, 24))
+    })
+}
 
 /// Deep sub-blocks cut per worker, as a log.
 ///
