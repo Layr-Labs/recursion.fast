@@ -70,7 +70,7 @@ theorem cost_copySpans (xs : List CopySpan) (t : Nat) :
       simp only [List.length_cons,List.map_cons,List.sum_cons]
       omega
 
-theorem copySpans_words : (childCopies.map fun c => c.len).sum = 60048 := by decide +kernel
+theorem copySpans_words : (childCopies.map fun c => c.len).sum = 57618 := by decide +kernel
 
 theorem cost_emitLeft_le (t : Nat) : cost emitLeftChild t ≤ 12000000 := by
   have cp := cost_copySpans childCopies t
@@ -81,7 +81,7 @@ theorem cost_emitLeft_le (t : Nat) : cost emitLeftChild t ≤ 12000000 := by
   have pre (base : Nat) : cost (leftPre base) t = 5 := rfl
   simp only [emitLeftChild,emitSegment,cost,pre,a,b,cost_outCpIR sB6 597 t (by decide)]
   change _ ≤ 12000000
-  change cost reorderChild t ≤ 17 * 2823 + 13 * 60048 + 1 at cp
+  change cost reorderChild t ≤ 17 * 2927 + 13 * 57618 + 1 at cp
   omega
 
 theorem outs_emitLeft_le (t : Nat) : outs emitLeftChild t ≤ 102114 := by
@@ -99,25 +99,23 @@ namespace Multiproof.SmallCaps
 open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 open ShortFrontAligned (recoverList denseChain)
 
-theorem front_cost_le (pos : Nat) (slots : List ((Nat × Nat) × Nat)) (cap : Nat → Nat) (t : Nat)
-    (hlen : slots.length ≤ 8697) :
-    cost (layeredFront pos (recoverList slots) cap) t ≤ 360000000000+2700*t := by
+theorem front_cost_le (pos : Nat) (R : XIR) (ok : FrontRecover R) (cap : Nat → Nat) (t : Nat) :
+    cost (layeredFront pos R cap) t ≤ 380000000000+2700*t := by
   have c := ShortFrontAligned.cost_denseChain_le pos (nCh6 P17) chainTable t
   rw [chainTable_length] at c
   have hn := chainOK6_P17.nCh
-  have r : cost (layeredReads pos cap) t = 356480057388 := by
+  have r : cost (layeredReads pos cap) t = 371061555244 := by
     simp only [layeredReads,cost,cost_read6IR]
     norm_num [readCost6]
-  have recCost : cost (recoverList slots) t ≤ 41*slots.length+1 :=
-    ShortFrontAligned.prefix_fold_cost slots t
+  have recCost : cost R t ≤ 400000 := ok.cost t
   have reset : cost resetDense t = 5 := rfl
   simp only [layeredFront,cost,reset,r,cost_idxIR4]
   have chainN : nCh6 P17 < 2048 := hn
   omega
 
-theorem front_outs_zero (pos : Nat) (slots : List ((Nat × Nat) × Nat)) (cap : Nat → Nat) (t : Nat) :
-    outs (layeredFront pos (recoverList slots) cap) t = 0 := by
-  have z := noOut_outs _ t (recover_noOut slots)
+theorem front_outs_zero (pos : Nat) (R : XIR) (ok : FrontRecover R) (cap : Nat → Nat) (t : Nat) :
+    outs (layeredFront pos R cap) t = 0 := by
+  have z := noOut_outs _ t ok.noOut
   simp only [layeredFront,layeredReads,outs,z,outs_idxIR4,outs_read6IR,resetDense,
     ShortFrontAligned.outs_denseChain,Nat.zero_add]
 
@@ -132,16 +130,16 @@ theorem layered_out_bounds (t : Nat) :
   have ea : cost (leafStmtIR 8 7) t ≤ 1000000 := by
     rw [noLoop_cost _ (noLoopT_leafStmtIR ..) t]
     decide
-  have er : cost (rightOutIR nD colB6 stride6 sLB6) t ≤ 6000000 := by
+  have er : cost (rightOutIR nD treeColB6 stride6 sLB6) t ≤ 6000000 := by
     rw [noLoop_cost _ (noLoopT_rightOutIR ..) t]
     decide
-  have el : cost (leafOutIR nD colB6 stride6) t ≤ 6000000 := by
+  have el : cost (leafOutIR nD treeColB6 stride6) t ≤ 6000000 := by
     rw [noLoop_cost _ (noLoopT_leafOutIR ..) t]
     decide
-  have or' : outs (rightOutIR nD colB6 stride6 sLB6) t ≤ 524900 := by
+  have or' : outs (rightOutIR nD treeColB6 stride6 sLB6) t ≤ 524900 := by
     rw [noLoop_outs _ (noLoopT_rightOutIR ..) t]
     decide
-  have ol : outs (leafOutIR nD colB6 stride6) t ≤ 524290 := by
+  have ol : outs (leafOutIR nD treeColB6 stride6) t ≤ 524290 := by
     rw [noLoop_outs _ (noLoopT_leafOutIR ..) t]
     decide
   have oe : outs (emit6IR (toWord 1)) t = 1 := rfl
@@ -155,12 +153,12 @@ theorem layered_out_bounds (t : Nat) :
   · simp only [layeredOut,layeredNodeOut,cost,readAt,blkSteps,List.length_cons,List.length_nil,ee]
     change 3 + (max
       (3 + (cost (tcp6IR 12 4) t + (cost (leafStmtIR 8 7) t +
-        (cost emitLeftChild t + cost (rightOutIR nD colB6 stride6 sLB6) t + 1) + 1) + 1) + 1)
-      (cost (leafOutIR nD colB6 stride6) t) + 1) + 1 ≤ 25000000
+        (cost emitLeftChild t + cost (rightOutIR nD treeColB6 stride6 sLB6) t + 1) + 1) + 1) + 1)
+      (cost (leafOutIR nD treeColB6 stride6) t) + 1) + 1 ≤ 25000000
     have m : max
       (3 + (cost (tcp6IR 12 4) t + (cost (leafStmtIR 8 7) t +
-        (cost emitLeftChild t + cost (rightOutIR nD colB6 stride6 sLB6) t + 1) + 1) + 1) + 1)
-      (cost (leafOutIR nD colB6 stride6) t) ≤ 24999995 := max_le (by omega) (by omega)
+        (cost emitLeftChild t + cost (rightOutIR nD treeColB6 stride6 sLB6) t + 1) + 1) + 1) + 1)
+      (cost (leafOutIR nD treeColB6 stride6) t) ≤ 24999995 := max_le (by omega) (by omega)
     omega
   · simp only [layeredOut,layeredNodeOut,outs,readAt,oe,ot,oh,Nat.zero_add]
     exact max_le (by omega) (ol.trans (by decide))

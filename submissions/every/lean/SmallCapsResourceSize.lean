@@ -25,14 +25,18 @@ attribute [local irreducible] toProg layeredFillTab fillTab recoverPacked recove
 attribute [local irreducible] sizeIR
 
 theorem compactFront_bound : sizeIR compactFront ≤ 324500 := by
-    unfold compactFront recoverPacked
-    exact (size_layeredFront (posL packedBytes) compactCapBase frontSlots.zipIdx).trans
-      (Nat.add_le_add_right sum_packed_recovery 63500)
+    have a := size_layeredFront (posL packedBytes) compactCapBase recoverPacked
+    have b := size_recoverPacked
+    unfold compactFront
+    omega
 
 theorem fallbackFront_bound : sizeIR fallbackFront ≤ 173500 := by
+    have a := size_layeredFront (posL answerFallbackBytes) capW6 recoverFallback
+    unfold recoverFallback at a
+    have s := size_recover fallbackSlots
+    have b := sum_fallback_recovery
     unfold fallbackFront recoverFallback
-    exact (size_layeredFront (posL answerFallbackBytes) capW6 fallbackSlots).trans
-      (Nat.add_le_add_right sum_fallback_recovery 63500)
+    omega
 
 theorem layeredFill_bound : sizeIR layeredFill ≤ 23398 := by
   have n : layeredFillTab.length = 1114 := by

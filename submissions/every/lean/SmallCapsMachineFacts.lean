@@ -27,6 +27,90 @@ theorem recover_noOut (slots : List ((Nat × Nat) × Nat)) : hasOut (recoverList
     rw [noOne, ih]
     rfl
 
+
+/-- What the front's restoration program must satisfy for the shared front proofs. -/
+structure FrontRecover (R : XIR) : Prop where
+  wf : WF R
+  noLoop : NoLoopT R
+  noOut : hasOut R = false
+  cost : ∀ t, cost R t ≤ 400000
+  keep : ∀ (I : Array Word) (s : St), Inv s.M → ShortFrontAligned.denseBase+ShortFrontAligned.denseWords ≤ s.M.size →
+    ∀ j, regs ≤ j → ShortFrontAligned.denseBase+ShortFrontAligned.denseWords ≤ j → rd (semXIR I R s).M j = rd s.M j
+
+theorem recoverList_front (slots : List ((Nat × Nat) × Nat)) (len : slots.length ≤ 6670)
+    (loc : ∀ e ∈ slots, e.2 < 6670)
+    (fits : ∀ size, ShortFrontAligned.denseBase+ShortFrontAligned.denseWords ≤ size →
+      ∀ e ∈ slots, ShortFrontAligned.SlotFits size e) :
+    FrontRecover (recoverList slots) where
+  wf := ShortFrontAligned.prefix_fold_wf slots
+  noLoop := noLoop_recover slots
+  noOut := recover_noOut slots
+  cost := fun t => (ShortFrontAligned.prefix_fold_cost slots t).trans (by omega)
+  keep := fun I s inv room j heap high =>
+    ShortFrontAligned.recoverList_other I slots s inv (fits _ room) j heap (fun e he => by
+      have := loc e he
+      change ¬ j = 33488896 + e.2
+      change 33488896+9553 ≤ j at high
+      omega)
+
+theorem fallback_front : FrontRecover recoverFallback :=
+  recoverList_front fallbackSlots (by simp [fallbackSlots])
+    (fun e he => by
+      obtain ⟨j, h, rfl⟩ := List.mem_map.mp he
+      exact List.mem_range.mp h)
+    fallbackSlots_fits
+
+theorem decodeFront_noOut (base : Nat) (xs : List (NonceCode.Spec × Nat)) :
+    hasOut (NonceCode.decodeFront base xs) = false := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [NonceCode.decodeFront, NonceCode.decodeList, hasOut, Bool.false_or] at ih ⊢
+    simp [NonceCode.decodeSlot, NonceCode.decodeIR, hasOut, ih]
+
+theorem staticSlots_length : staticSlots.length ≤ 6670 := by
+  have := (List.filter_sublist (p := fun x : (Nat × Nat) × Nat => x.1.2 == 8) (l := frontSlots.zipIdx)).length_le
+  rw [List.length_zipIdx, frontSlots_length] at this
+  exact this
+
+theorem packed_front : FrontRecover recoverPacked where
+  wf := ⟨ShortFrontAligned.prefix_fold_wf _, NonceCode.decodeFront_wf _ _⟩
+  noLoop := ⟨noLoop_recover _, NonceCode.decodeFront_noLoop _ _⟩
+  noOut := by
+    change (hasOut (recoverList staticSlots) || hasOut (NonceCode.decodeFront streamBase codedSlots)) = false
+    rw [recover_noOut, decodeFront_noOut]
+    rfl
+  cost := fun t => by
+    have a : cost (recoverList staticSlots) t ≤ 41 * staticSlots.length + 1 :=
+      ShortFrontAligned.prefix_fold_cost staticSlots t
+    have b := NonceCode.decodeFront_cost streamBase t codedSlots
+    have l := staticSlots_length
+    rw [codedSlots_length] at b
+    change cost (recoverList staticSlots) t + cost (NonceCode.decodeFront streamBase codedSlots) t + 1 ≤ _
+    omega
+  keep := fun I s inv room j heap high => by
+    let mid := semXIR I (recoverList staticSlots) s
+    have inv' : Inv mid.M := afterStatic_inv I s inv
+    have room' : ShortFrontAligned.denseBase+ShortFrontAligned.denseWords ≤ mid.M.size := by
+      simpa only [mid, size_sem] using room
+    have run : semXIR I recoverPacked s = semXIR I (NonceCode.decodeFront streamBase codedSlots) mid := by
+      unfold recoverPacked
+      rw [semXIR_seq]
+    rw [run, (NonceCode.decodeFront_sem I streamBase codedSlots mid inv' (codedSlots_fits _ room')
+      codedSlots_unique).2 j heap (fun e he => by
+        obtain ⟨f, slot, _⟩ := mem_codedSlots he
+        have := (slot_kind slot).1
+        change ¬ j = 33488896 + e.2
+        change 33488896+9553 ≤ j at high
+        omega)]
+    exact ShortFrontAligned.recoverList_other I staticSlots s inv (staticSlots_fits _ room) j heap
+      (fun e he => by
+        obtain ⟨slot, _⟩ := mem_staticSlots he
+        have := (slot_kind slot).1
+        change ¬ j = 33488896 + e.2
+        change 33488896+9553 ≤ j at high
+        omega)
+
 theorem wf_reset : WF resetDense := by
   simp +decide [resetDense, WF, Prim.dst, rDensePos, rDenseTmp, rDenseAux]
 

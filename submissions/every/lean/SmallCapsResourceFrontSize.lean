@@ -45,22 +45,29 @@ theorem sum_recovery_le (xs : List ((Nat × Nat) × Nat)) (n : Nat)
     rw [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-theorem sum_packed_recovery : (frontSlots.zipIdx.map fun x => recoveryCount x.1).sum ≤ 261000 := by
-  have h := sum_recovery_le frontSlots.zipIdx 30 (fun x _ => by
+theorem size_recoverPacked : sizeIR recoverPacked ≤ 261000 := by
+  have h := sum_recovery_le staticSlots 12 (fun x hx => by
+    obtain ⟨slot, w⟩ := mem_staticSlots hx
+    obtain ⟨-, kind⟩ := slot_kind slot
+    have al : x.1.1 % 8 = 0 := by rcases kind with k | k <;> omega
     unfold recoveryCount
-    split_ifs <;> decide)
-  rw [List.length_zipIdx,frontSlots_length] at h
-  exact h.trans (by decide)
+    simp [al, w])
+  have l := staticSlots_length
+  have d := NonceCode.decodeFront_size streamBase codedSlots
+  rw [codedSlots_length] at d
+  have s := size_recover staticSlots
+  change sizeIR (recoverList staticSlots) + sizeIR (NonceCode.decodeFront streamBase codedSlots) + 1 ≤ _
+  omega
 
 theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).sum ≤ 110000 := by
   have h := sum_recovery_le fallbackSlots 12 (fun x hx => by
     obtain ⟨j,_,rfl⟩ := List.mem_map.mp hx
     simp [recoveryCount])
-  rw [show fallbackSlots.length = 8697 by simp [fallbackSlots]] at h
+  rw [show fallbackSlots.length = 6670 by simp [fallbackSlots]] at h
   exact h.trans (by decide)
 
-theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat × Nat) × Nat)) :
-    sizeIR (layeredFront pos (recoverList slots) caps) ≤ (slots.map fun x => recoveryCount x.1).sum+63500 := by
+theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (R : XIR) :
+    sizeIR (layeredFront pos R caps) ≤ sizeIR R+63499 := by
   have hchain := ShortFrontAligned.size_denseChain_le pos (nCh6 P17) chainTable
   rw [chainTable_length] at hchain
   have hmax := chainOK6_P17.nCh
@@ -68,7 +75,7 @@ theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat �
   have index : sizeIR (idxIR4 bX6 pos) = 294 := by
     rw [show sizeIR (idxIR4 bX6 pos) = sizeIR (idxIR4 bX6 pL6) from rfl]
     exact sizeIR_idxIR6
-  simp only [layeredFront, layeredReads, sizeIR_seq, sizeIR_read6IR, readSize6, size_recover, index]
+  simp only [layeredFront, layeredReads, sizeIR_seq, sizeIR_read6IR, readSize6, index]
   have reset : sizeIR resetDense = 5 := rfl
   rw [reset]
   omega

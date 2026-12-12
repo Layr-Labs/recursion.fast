@@ -91,4 +91,24 @@ def SpEndHarStmt (G : ℕ → ℕ → ClaimC → Cell → BM (List C2 × List C2
           Runs M (layItems spEndItems q) (spongeEnd6 (h - 4) cl)
             (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s)
 
+/-- The items of the multi-segment sponge's input end (`4 + 8 = 12` plain rounds + 64 slices). -/
+def spEndItemsMulti : List Item := rep 12 (rnd 2 2) ++ [.E 64]
+
+/-- **One multi-segment layer** (`D = 3, S = 8`, statement): `step < 3`, `point.length = κ - 1`. -/
+def LayerMultiHarStmt (G : ℕ → ℕ → ℕ → ClaimC → Cell → BM ClaimC) : Prop :=
+  ∀ κ, 5 ≤ κ → ∀ step, step < 3 → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
+    gate.val M = 1 → claim.point.length = κ - 1 → ∀ cl : KClaim E2, ClaimRep M claim cl →
+      HsA c M (G κ step q claim gate) fun o ↦
+        Runs M (layItems (Lvm6.KB.layerItemsB κ) q) (Lvm6.KB.layer6Multi (κ - 4) step cl)
+          (fun cl' ↦ ClaimRep M o cl' ∧ o.point.length = κ - 1 ∧ ∃ pos β, o.w = .lt pos β)
+
+/-- **The multi-segment sponge's input end** (statement). -/
+def SpEndMultiHarStmt (G : ℕ → ℕ → ClaimC → Cell → BM (List C2 × List C2 × List C2)) : Prop :=
+  ∀ h, 5 ≤ h → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
+    gate.val M = 1 → claim.point.length = h - 1 → (∃ pos β, claim.w = .lt pos β ∧ pos.length = 11) →
+      ∀ cl : KClaim E2, ClaimRep M claim cl →
+        HsA c M (G h q claim gate) fun o ↦
+          Runs M (layItems spEndItemsMulti q) (Lvm6.KB.spongeEnd6Multi (h - 4) cl)
+            (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s)
+
 end Lvm6.QK

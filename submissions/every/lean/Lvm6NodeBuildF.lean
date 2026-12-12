@@ -366,7 +366,7 @@ def treeG6F (κ a : ℕ) (gate : Cell) : FM TreeOutC :=
   let q2 := layEnd (rep 12 (P18.layer κ)) q1
   lift (treeHeadG κ a) >>= fun hd ↦
   lift (layers6G κ q1 (claim0 hd.value hd.mu (hd.u :: hd.ρ) hd.sl) gate) >>= fun cl ↦
-  lift (treeMidG 8 q2 hd.cst (hd.sl.headD default) hd.lanes gate) >>= fun om ↦
+  lift (treeMidG 21 q2 hd.cst (hd.sl.headD default) hd.lanes gate) >>= fun om ↦
   lift (En.treeEndG κ (layEnd midItems q2) cl gate) >>= fun en ↦
   pure ⟨hd.δ, hd.ρ, hd.dd, hd.u, om.1, om.2, en.2.1, en.2.2⟩
 
@@ -374,31 +374,31 @@ theorem rep_treeG6 (κ a : ℕ) (gate : Cell) : Rep (treeG6F κ a gate) (treeG6 
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
-/-- **`spG6`'s twin.** -/
-def spG6F (h a : ℕ) (gate : Cell) : FM SpOutC :=
-  let q1 := layEnd (spHeadItems h) a
-  let q2 := layEnd (rep 12 (P18.layer h)) q1
-  lift (spHeadG h a) >>= fun hd ↦
-  lift (layers6G h q1 (claim0 hd.value hd.mu hd.r hd.sl) gate) >>= fun cl ↦
-  lift (treeMidG 25 q2 hd.cst (hd.sl.headD default) hd.lanes gate) >>= fun om ↦
-  lift (En.spEndG h (layEnd midItems q2) cl gate) >>= fun en ↦
+/-- **`spG6Multi`'s twin.** -/
+def spG6MultiF (h a : ℕ) (gate : Cell) : FM SpOutC :=
+  let q1 := layEnd (spHeadItemsMulti h) a
+  let q2 := layEnd (rep 3 (Lvm6.KB.layerItemsB h)) q1
+  lift (spHeadGMulti h a) >>= fun hd ↦
+  lift (layers6MultiG h q1 (claim0Multi hd.value hd.mu hd.r hd.sl) gate) >>= fun cl ↦
+  lift (spMidGMulti q2 hd.cst (hd.sl.take 3) hd.lanes gate) >>= fun om ↦
+  lift (En.spEndMultiG h (layEnd midItemsMulti q2) cl gate) >>= fun en ↦
   pure ⟨hd.r, hd.v, om.1, om.2, en.2.1, en.2.2⟩
 
-theorem rep_spG6 (h a : ℕ) (gate : Cell) : Rep (spG6F h a gate) (spG6 h a gate) :=
+theorem rep_spG6Multi (h a : ℕ) (gate : Cell) : Rep (spG6MultiF h a gate) (spG6Multi h a gate) :=
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
 /-- **`node6E`'s twin.** -/
 def node6EF (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (gate : Cell) : FM NodeOutE :=
-  treeG6F 18 aTree gate >>= fun t ↦ spG6F 13 aSp gate >>= fun s ↦
-    lift (ksLinkG6 13 10 3533 7567 8032 aLink gate) >>= fun l ↦
+  treeG6F 18 aTree gate >>= fun t ↦ spG6MultiF 13 aSp gate >>= fun s ↦
+    lift (ksLinkG6 13 10 3390 7567 8032 aLink gate) >>= fun l ↦
       lift (Lvm6.QD.ty6 Ti pubC ain yIn own ownY aTy gate) >>= fun y ↦ pure ⟨t, s, l, y⟩
 
 theorem rep_node6E (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2)
     (ownY : C2) (gate : Cell) :
     Rep (node6EF Ti pubC ain yIn own ownY gate) (node6E Ti pubC ain yIn own ownY gate) :=
-  rep_bind (rep_treeG6 _ _ _) fun _ ↦ rep_bind (rep_spG6 _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
+  rep_bind (rep_treeG6 _ _ _) fun _ ↦ rep_bind (rep_spG6Multi _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
 end Node

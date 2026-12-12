@@ -303,7 +303,7 @@ theorem treeProg_follows (κ : ℕ) (hκ : 4 ≤ κ) : Follows (treeProg κ) (op
     FollowsQ.bind (fq_e2Reads L 8) fun _ _ ↦ FollowsQ.bind (fq_e2Sample L _ 1) fun u _ ↦
     FollowsQ.bind (fq_e2Reads L 21) fun _ _ ↦ ?_
   rw [show headCoreItems κ = headCoreItems (κ - 4 + 4) by rw [Nat.sub_add_cancel hκ]]
-  exact FollowsQ.bind (fq_kHead6 L (κ - 4) 8 (u :: ρ) _ (by simp only [List.length_cons, hρ]; omega))
+  exact FollowsQ.bind (fq_kHead6 L (κ - 4) 21 (u :: ρ) _ (by simp only [List.length_cons, hρ]; omega))
     fun _ _ ↦ (fq_treeEnd6 L _ _).bind_ret fun _ _ ↦ trivial
 
 /-- **The sponge caller and its core follow `spItems h`** (FORMAT6 §T and §6.3). -/
