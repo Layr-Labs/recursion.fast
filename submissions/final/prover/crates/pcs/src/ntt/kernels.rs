@@ -167,6 +167,104 @@ pub(super) fn butterfly_interleaved_fused_3layer(
     });
 }
 
+/// Pruned radix-8 sweep: identical to [`butterfly_interleaved_fused_3layer`] on the output slabs whose bit
+/// is set in `mask` (skipping dead butterflies and dead stores).
+pub(super) fn butterfly_interleaved_fused_3layer_masked(
+    block: &mut [F64],
+    src: Option<&[F64]>,
+    t: &[F64; 7],
+    eighth: usize,
+    num_ntts: usize,
+    mask: u8,
+) {
+    if mask == 0xff {
+        butterfly_interleaved_fused_3layer(block, src, t, eighth, num_ntts);
+        return;
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    {
+        #[inline]
+        #[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
+        fn sweep(block: &mut [F64], src: Option<&[F64]>, t: &[F64; 7], eighth: usize, num_ntts: usize, mask: u8) {
+            fused_rows::<8>(block, src, eighth, num_ntts, |src, rows| {
+                fused_lanes_avx512_masked::<8, 7>(src, rows, t, mask, #[inline(always)] |v, tw, tw1, vectors| {
+                    let (lo, hi) = (mask & 0x0f != 0, mask & 0xf0 != 0);
+                    butterfly_half(v, 0, 4, tw[0], tw1[0], lo, hi, vectors);
+                    butterfly_half(v, 1, 5, tw[0], tw1[0], lo, hi, vectors);
+                    butterfly_half(v, 2, 6, tw[0], tw1[0], lo, hi, vectors);
+                    butterfly_half(v, 3, 7, tw[0], tw1[0], lo, hi, vectors);
+                    if lo {
+                        let (a, b) = (mask & 0x03 != 0, mask & 0x0c != 0);
+                        butterfly_half(v, 0, 2, tw[1], tw1[1], a, b, vectors);
+                        butterfly_half(v, 1, 3, tw[1], tw1[1], a, b, vectors);
+                        if a {
+                            butterfly_half(v, 0, 1, tw[3], tw1[3], mask & 1 != 0, mask & 2 != 0, vectors);
+                        }
+                        if b {
+                            butterfly_half(v, 2, 3, tw[4], tw1[4], mask & 4 != 0, mask & 8 != 0, vectors);
+                        }
+                    }
+                    if hi {
+                        let (a, b) = (mask & 0x30 != 0, mask & 0xc0 != 0);
+                        butterfly_half(v, 4, 6, tw[2], tw1[2], a, b, vectors);
+                        butterfly_half(v, 5, 7, tw[2], tw1[2], a, b, vectors);
+                        if a {
+                            butterfly_half(v, 4, 5, tw[5], tw1[5], mask & 0x10 != 0, mask & 0x20 != 0, vectors);
+                        }
+                        if b {
+                            butterfly_half(v, 6, 7, tw[6], tw1[6], mask & 0x40 != 0, mask & 0x80 != 0, vectors);
+                        }
+                    }
+                });
+            });
+        }
+        // SAFETY: VPCLMULQDQ, AVX-512F, and AVX-512BW are enabled at compile time.
+        unsafe { sweep(block, src, t, eighth, num_ntts, mask) }
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
+    butterfly_interleaved_fused_3layer(block, src, t, eighth, num_ntts);
+}
+
+/// Pruned radix-4 sweep: identical to [`butterfly_interleaved_fused_2layer`] on the output slabs whose bit
+/// is set in `mask` (skipping dead butterflies and dead stores).
+pub(super) fn butterfly_interleaved_fused_2layer_masked(
+    block: &mut [F64],
+    src: Option<&[F64]>,
+    t: &[F64; 3],
+    quarter: usize,
+    num_ntts: usize,
+    mask: u8,
+) {
+    if mask == 0x0f {
+        butterfly_interleaved_fused_2layer(block, src, t, quarter, num_ntts);
+        return;
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    {
+        #[inline]
+        #[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
+        fn sweep(block: &mut [F64], src: Option<&[F64]>, t: &[F64; 3], quarter: usize, num_ntts: usize, mask: u8) {
+            fused_rows::<4>(block, src, quarter, num_ntts, |src, rows| {
+                fused_lanes_avx512_masked::<4, 3>(src, rows, t, mask, #[inline(always)] |v, tw, tw1, vectors| {
+                    let (lo, hi) = (mask & 0x03 != 0, mask & 0x0c != 0);
+                    butterfly_half(v, 0, 2, tw[0], tw1[0], lo, hi, vectors);
+                    butterfly_half(v, 1, 3, tw[0], tw1[0], lo, hi, vectors);
+                    if lo {
+                        butterfly_half(v, 0, 1, tw[1], tw1[1], mask & 1 != 0, mask & 2 != 0, vectors);
+                    }
+                    if hi {
+                        butterfly_half(v, 2, 3, tw[2], tw1[2], mask & 4 != 0, mask & 8 != 0, vectors);
+                    }
+                });
+            });
+        }
+        // SAFETY: VPCLMULQDQ, AVX-512F, and AVX-512BW are enabled at compile time.
+        unsafe { sweep(block, src, t, quarter, num_ntts, mask) }
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
+    butterfly_interleaved_fused_2layer(block, src, t, quarter, num_ntts);
+}
+
 /// The sweep of [`fused_rows`] with `kernel` on registers: [`fused_lanes_avx512`] for each row group.
 #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
 #[inline]
@@ -716,6 +814,115 @@ fn fused_lanes_avx512<const N: usize, const T: usize>(
         for i in 0..N {
             for k in 0..vectors {
                 store_prefix(rows[i], reg + k, n(k), v[i][k]);
+            }
+        }
+    }
+}
+
+/// Butterfly rows `top` and `bot`, computing only the live output(s) (`need_top`, `need_bot`).
+#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+#[inline]
+#[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
+fn butterfly_half<const N: usize>(
+    v: &mut RowVectors<N>,
+    top: usize,
+    bot: usize,
+    tw: Twiddle,
+    tw1: Twiddle,
+    need_top: bool,
+    need_bot: bool,
+    vectors: usize,
+) {
+    if need_top && need_bot {
+        butterfly_regs(v, top, bot, tw, vectors);
+    } else if need_top {
+        if !tw.1 {
+            for k in 0..vectors {
+                v[top][k] = mul_xor_avx512(v[top][k], v[bot][k], tw.0);
+            }
+        }
+    } else if need_bot {
+        if tw.1 {
+            for k in 0..vectors {
+                v[bot][k] = primitives::simd::xor(v[top][k], v[bot][k]);
+            }
+        } else if tw1.1 {
+            for k in 0..vectors {
+                v[bot][k] = v[top][k];
+            }
+        } else {
+            for k in 0..vectors {
+                v[bot][k] = mul_xor_avx512(v[top][k], v[bot][k], tw1.0);
+            }
+        }
+    }
+}
+
+/// Masked variant of [`fused_lanes_avx512`] that stores only slabs with `(mask >> i) & 1 != 0`.
+#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+#[inline]
+#[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
+fn fused_lanes_avx512_masked<const N: usize, const T: usize>(
+    src: Option<[&[F64]; N]>,
+    rows: &mut [&mut [F64]; N],
+    twiddles: &[F64; T],
+    mask: u8,
+    kernel: impl Fn(&mut RowVectors<N>, &[Twiddle; T], &[Twiddle; T], usize),
+) {
+    use core::arch::x86_64::*;
+    use primitives::simd::{load, load_prefix, store, store_prefix};
+
+    const CHUNK: usize = 8 * LANE_VECTORS;
+    let len = rows[0].len();
+    debug_assert!(rows.iter().all(|row| row.len() == len));
+    debug_assert!(src.iter().flatten().all(|row| row.len() == len));
+    let tw = twiddles.map(|t| (_mm512_set1_epi64(t.0 as i64), t == F64::ZERO));
+    let tw1 = twiddles.map(|t| {
+        let t1 = t + F64::ONE;
+        (_mm512_set1_epi64(t1.0 as i64), t1 == F64::ZERO)
+    });
+    let mut lane = 0;
+    while lane + CHUNK <= len {
+        let chunks: [&mut [F64; CHUNK]; N] = rows
+            .each_mut()
+            .map(|row| (&mut row[lane..lane + CHUNK]).try_into().unwrap());
+        let mut v: RowVectors<N> = match &src {
+            Some(src) => std::array::from_fn(|i| {
+                let from: &[F64; CHUNK] = src[i][lane..lane + CHUNK].try_into().unwrap();
+                std::array::from_fn(|k| load(from, k))
+            }),
+            None => std::array::from_fn(|i| std::array::from_fn(|k| load(&*chunks[i], k))),
+        };
+        kernel(&mut v, &tw, &tw1, LANE_VECTORS);
+        for i in 0..N {
+            if (mask >> i) & 1 != 0 {
+                for k in 0..LANE_VECTORS {
+                    store(chunks[i], k, v[i][k]);
+                }
+            }
+        }
+        lane += CHUNK;
+    }
+    if lane < len {
+        let reg = lane / 8;
+        let n = |k: usize| (len - lane - 8 * k).min(8);
+        let vectors = (len - lane).div_ceil(8);
+        let mut v: RowVectors<N> = std::array::from_fn(|i| {
+            std::array::from_fn(|k| match &src {
+                _ if k >= vectors => _mm512_setzero_si512(),
+                Some(src) => load_prefix(src[i], reg + k, n(k)),
+                None => load_prefix(&*rows[i], reg + k, n(k)),
+            })
+        });
+        match vectors {
+            1 => kernel(&mut v, &tw, &tw1, 1),
+            _ => kernel(&mut v, &tw, &tw1, LANE_VECTORS),
+        }
+        for i in 0..N {
+            if (mask >> i) & 1 != 0 {
+                for k in 0..vectors {
+                    store_prefix(rows[i], reg + k, n(k), v[i][k]);
+                }
             }
         }
     }
