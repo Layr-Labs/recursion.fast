@@ -88,10 +88,31 @@ pub const PI: [usize; STATE_LANES] = {
 /// The padding's last bit as it sits in lane 16, the rate's last lane.
 pub const END_BIT: u64 = (PAD_LAST as u64) << 56;
 
+/// L8 (a): whether shape B's truncated node queries clear the low 28 bits of each child's word 3 (228-bit labels)
+/// instead of 24 (29-byte labels). On by default (this entry, `l8`); dev: the build-time variable `LVM6_B_LABEL228`
+/// (0 or 1), read by `fs6` too.
+pub const TRIM_LABEL228: bool = match option_env!("LVM6_B_LABEL228") {
+    None => true,
+    Some(v) => {
+        let b = v.as_bytes();
+        if b.len() == 1 && b[0] == b'1' {
+            true
+        } else if b.len() == 1 && b[0] == b'0' {
+            false
+        } else {
+            panic!("LVM6_B_LABEL228: 0 or 1")
+        }
+    }
+};
+
 mod lanes;
 pub mod positions;
 
-pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_nonces_from_state, keccak_f_many};
+pub use lanes::{
+    LANES, PowTemplate, digest_halves_from, first_nonce, first_pow_nonce, for_each_pow_nonce, hash_many,
+    hash_many_from_state, hash_many_keyed, hash_many_keyed_const, hash_nonces_from_state, hash_pairs_keyed_trimmed,
+    keccak_f_many,
+};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
 mod single_avx512;

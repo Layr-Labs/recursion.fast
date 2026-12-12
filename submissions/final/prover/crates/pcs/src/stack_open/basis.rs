@@ -14,9 +14,11 @@
 //! `P(l, t) = sum_x lane(l, x) * K_t(x)` of a `K`-valued lane, the stack's or one derived from it, takes the lane's
 //! place in level 0's fold rounds.
 
+use std::mem::MaybeUninit;
+
 use primitives::bit_fold::BitFold;
-use primitives::bits::bit_transpose_64bytes;
-use primitives::field::{Acc8, F64, F128, F128x8, Weights8, dot_base, msg_lone8_ext, xor_into8};
+use primitives::bits::bit_transpose_64bytes_into;
+use primitives::field::{Acc8, F64, F128, F128x8, Weights8, dot_base, dot_base4, msg_lone8_ext};
 
 use super::{RingSwitchOpen, StackClaim};
 use crate::ring_switch::{RingWeight, coordinate_basis};
@@ -30,11 +32,6 @@ pub(crate) mod six;
 pub(super) const LOW_VARS: usize = 10;
 /// Packing width: the bit rows of a block of words.
 const ROWS: usize = 64;
-
-/// `g * t`, elementwise.
-fn scale8(t: &[F128; 8], g: F128) -> [F128; 8] {
-    (F128x8::from_array(t) * F128x8::splat(g)).to_array()
-}
 
 /// What a weight does to one bit of the stack index.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -115,14 +112,22 @@ impl Low {
     fn dot(&self, block: &[F64]) -> F128 {
         dot_base(&self.packed, block).reduce()
     }
+
+    /// Four simultaneous `sum_x blocks[j][x] * pi(x)`, sharing one weight-table scan.
+    fn dot4(&self, blocks: [&[F64]; 4]) -> [F128; 4] {
+        dot_base4(&self.packed, blocks).map(|u| u.reduce())
+    }
 }
 
 /// Adds each ring's pending fold of an ended run of equal blocks into its `sigma`, weighted by the run's mass.
 fn flush(folds: &mut [Option<[F128; ROWS]>], masses: &mut [F128], sigmas: &mut [F128]) {
     for ((fold, mass), sigma) in folds.iter_mut().zip(masses).zip(sigmas.as_chunks_mut::<ROWS>().0) {
-        if let Some(folded) = fold.take() {
+        if let Some(folded) = fold.take()
+            && !mass.is_zero()
+        {
+            let m = F128x8::splat(*mass);
             for (s, v) in sigma.as_chunks_mut::<8>().0.iter_mut().zip(folded.as_chunks::<8>().0) {
-                xor_into8(s, &scale8(v, *mass));
+                *s = (F128x8::from_array(s) + F128x8::from_array(v) * m).to_array();
             }
         }
         *mass = F128::ZERO;
@@ -389,24 +394,64 @@ impl Projection {
         repeats: &[bool],
     ) {
         let low = terms.low_vars;
+        assert_eq!(1 << low, 8 * CHUNKS);
         let n_blocks = words.len() >> low;
         debug_assert!(self.blocks.start <= start && start + n_blocks <= self.blocks.end);
         let block = |h: usize| &words[h << low..][..1 << low];
         let repeat = |h: usize| repeats.get(h) == Some(&true);
         let range = self.blocks.len();
-        let mut cols = [[0u8; ROWS]; CHUNKS];
+        let base = start - self.blocks.start;
+        let mut cols = [MaybeUninit::<[u8; ROWS]>::uninit(); CHUNKS];
         for first in (0..n_blocks).step_by(SWEEP) {
             let blocks = first..(first + SWEEP).min(n_blocks);
             for (p, (pattern, dot)) in live.patterns.iter().zip(&mut self.dots).enumerate() {
+                let mut need_h = [0usize; SWEEP];
+                let mut n_need = 0usize;
+                let mut writes = [(0usize, Err(F128::ZERO)); SWEEP];
+                let mut n_writes = 0usize;
+                let mut cur: Option<Result<usize, F128>> = dot.map(Err);
                 for h in blocks.clone() {
                     if !repeat(h) {
-                        *dot = None;
+                        cur = None;
                     }
                     if pattern.active[start + h] {
-                        self.q[p * range + start + h - self.blocks.start] =
-                            *dot.get_or_insert_with(|| pattern.low.dot(block(h)));
+                        let src = *cur.get_or_insert_with(|| {
+                            let idx = n_need;
+                            need_h[idx] = h;
+                            n_need += 1;
+                            Ok(idx)
+                        });
+                        writes[n_writes] = (h, src);
+                        n_writes += 1;
                     }
                 }
+                let mut results = [F128::ZERO; SWEEP];
+                let mut i = 0;
+                while i + 4 <= n_need {
+                    let r = pattern.low.dot4([
+                        block(need_h[i]),
+                        block(need_h[i + 1]),
+                        block(need_h[i + 2]),
+                        block(need_h[i + 3]),
+                    ]);
+                    results[i..i + 4].copy_from_slice(&r);
+                    i += 4;
+                }
+                while i < n_need {
+                    results[i] = pattern.low.dot(block(need_h[i]));
+                    i += 1;
+                }
+                let q_row = &mut self.q[p * range..][..range];
+                for &(h, src) in &writes[..n_writes] {
+                    q_row[base + h] = match src {
+                        Ok(idx) => results[idx],
+                        Err(v) => v,
+                    };
+                }
+                *dot = cur.map(|src| match src {
+                    Ok(idx) => results[idx],
+                    Err(v) => v,
+                });
             }
             for h in blocks {
                 if !repeat(h) {
@@ -422,12 +467,15 @@ impl Projection {
                     fold.get_or_insert_with(|| {
                         if !transposed {
                             for (col, group) in cols.iter_mut().zip(block(h).as_chunks::<8>().0) {
-                                bit_transpose_64bytes(&primitives::cast_slice::<F64, [u8; 64]>(group)[0], col);
+                                bit_transpose_64bytes_into(&primitives::cast_slice::<F64, [u8; 64]>(group)[0], col);
                             }
                             transposed = true;
                         }
                         let mut folded = [F128::ZERO; ROWS];
-                        ring.fold.fold_columns(&cols, &mut folded);
+                        // SAFETY: `assert_eq!(1 << low, 8 * CHUNKS)` ensures `block(h).as_chunks::<8>().0`
+                        // has length `CHUNKS`, so every element of `cols` is initialized once `transposed` is true.
+                        ring.fold
+                            .fold_columns(unsafe { &*cols.as_ptr().cast::<[[u8; ROWS]; CHUNKS]>() }, &mut folded);
                         folded
                     });
                 }

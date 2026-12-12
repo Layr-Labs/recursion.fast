@@ -40,9 +40,10 @@ impl Level0 {
         points: &[PointTerm],
         lanes: &[LaneTerm],
         rings: &[RingTerm],
+        keep_stack: bool,
     ) -> Self {
         let basis = crate::stack_open::six::initial_basis6(&stack, log_n, lane_vars, points, lanes, rings);
-        Self(LaneRounds::new(stack, basis, 1 << lane_vars, false))
+        Self(LaneRounds::new(stack, basis, 1 << lane_vars, keep_stack))
     }
 
     pub fn table(&mut self) -> Table {
@@ -57,6 +58,11 @@ impl Level0 {
     pub fn finish(self) -> (Vec<F128>, Vec<F128>) {
         let (p, w, _) = self.0.finish();
         (p, w)
+    }
+
+    /// Same as [`Self::finish`], returning the lane-major `stack` buffer for [`Deferred::rows`] under `LaneKeep::Nothing`.
+    pub fn finish_with_stack(self) -> (Vec<F128>, Vec<F128>, Vec<F64>) {
+        self.0.finish()
     }
 }
 
@@ -92,6 +98,14 @@ pub fn induce(log_msg_cols: usize, log_inv_rate: usize, queries: &[usize], weigh
     crate::whir_induce::induce_basis_auto(log_msg_cols, log_inv_rate, queries, weights)
 }
 
+/// What [`Deferred::encode_lane_major`] retains of the codeword buffer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LaneKeep {
+    Whole,
+    BeforeDeep,
+    Nothing,
+}
+
 /// `defer-deep` (lvm6): an RS encode of a row-major message whose deep layers are not written back, as leanVM's own
 /// `whir::ligero_commit_ext` does (`primitives::REBUILD_OVER_STORE`): every finished block of rows goes to `on_rows`
 /// (from the pool task, in cache), and [`Deferred::rows`] finishes the deep layers again on the rows a query reads.
@@ -124,6 +138,26 @@ impl Deferred {
         Self { ntt, codeword }
     }
 
+    /// Encode a lane-major message directly into a 64B-aligned codeword buffer (skipping row-major transpose).
+    pub fn encode_lane_major(
+        msg: &[F64],
+        n_lanes: usize,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        keep: LaneKeep,
+        on_rows: &(dyn Fn(usize, &[F64]) + Sync),
+    ) -> Self {
+        let log_d = primitives::log2_strict_usize(msg.len() / n_lanes) + log_inv_rate;
+        let ntt = crate::ntt::AdditiveNttF64::standard(log_d);
+        let k = match keep {
+            LaneKeep::Whole => crate::ntt::Keep::Whole,
+            LaneKeep::BeforeDeep => crate::ntt::Keep::BeforeDeep,
+            LaneKeep::Nothing => crate::ntt::Keep::Nothing,
+        };
+        let codeword = ntt.encode_lane_major(msg, n_lanes, num_ntts, log_inv_rate, k, on_rows);
+        Self { ntt, codeword }
+    }
+
     /// Encode `msg` `held` cosets at a time with deferred deep pass, keeping only `msg`.
     pub fn encode_coset(
         msg: Vec<F64>,
@@ -138,16 +172,24 @@ impl Deferred {
         Self { ntt, codeword }
     }
 
+    /// True when the codeword was encoded with [`LaneKeep::Nothing`] and [`Self::rows`] needs `msg`.
+    pub fn needs_msg(&self) -> bool {
+        matches!(self.codeword, crate::ntt::Codeword::Nothing(..))
+    }
+
     /// The rows at the sorted, distinct `positions`, `num_ntts` words each, back to back.
-    pub fn rows(&self, positions: &[usize]) -> Vec<F64> {
-        self.ntt.rows(&self.codeword, &[], positions)
+    /// `msg` is the lane-major message when encoded with [`LaneKeep::Nothing`] (unused otherwise).
+    pub fn rows(&self, msg: &[F64], positions: &[usize]) -> Vec<F64> {
+        self.ntt.rows(&self.codeword, msg, positions)
     }
 
     /// The buffer it keeps (the gathered passes' result, or a copy of the message), to be dropped or released.
     pub fn into_words(self) -> Vec<F64> {
         match self.codeword {
             crate::ntt::Codeword::Whole(w, _)
+            | crate::ntt::Codeword::WholeAligned(w, _, _)
             | crate::ntt::Codeword::BeforeDeep(w, _)
+            | crate::ntt::Codeword::BeforeDeepAligned(w, _, _)
             | crate::ntt::Codeword::RowsNothing(w, _) => w,
             crate::ntt::Codeword::Nothing(..) => Vec::new(),
         }

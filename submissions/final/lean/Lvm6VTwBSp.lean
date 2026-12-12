@@ -3,6 +3,7 @@
 -- closed form of `Lvm6VTwC` (`cmTabF`), and the sponge output `spSB` as fast claims.
 import Lvm6VTwC
 import Lvm6PhBSp
+import Lvm6KMultiTw
 
 /-!
 # Fast twins: the shape-B sponge body
@@ -49,16 +50,16 @@ theorem tw_linkHalfB (hh xl : ℕ) (rows : List ℕ) :
 theorem cMB_weight (lam ρ pt : List E2) :
     ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 7168), eqAtF lam i.1 *
       (eqAtF [ρ.getD 13 0] i.2.1 * eqAtF (ρ.take 13) i.2.2) *
-      eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 18 * (14 + i.2.1)) 23) pt =
-    (∑ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t)) *
+      eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 18 * SPB.streamSlotB i.2.1) 23) pt =
+    (∑ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (SPB.streamSlotB t)) *
       C44.cmTab (ρ.take 13) lam ((pt.take 23).take 18) 7168 17 0 := by
   rw [Finset.sum_mul]
-  have h : ∀ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t) *
+  have h : ∀ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (SPB.streamSlotB t) *
       C44.cmTab (ρ.take 13) lam ((pt.take 23).take 18) 7168 17 0 =
       eqAtF [ρ.getD 13 0] t * ∑ j ∈ range 17 ×ˢ range 7168, eqAtF lam j.1 * eqAtF (ρ.take 13) j.2 *
-        eqPt (bitsF (17 * j.2 + j.1 + 2 ^ 18 * (14 + t)) 23) pt := by
+        eqPt (bitsF (17 * j.2 + j.1 + 2 ^ 18 * SPB.streamSlotB t) 23) pt := by
     intro t _
-    rw [C44.cMW_eqW 23 18 (14 + t) 7168 (by norm_num), mul_assoc]
+    rw [C44.cMW_eqW 23 18 (SPB.streamSlotB t) 7168 (by norm_num), mul_assoc]
   rw [Finset.sum_congr rfl h]
   simp only [Finset.sum_product, Finset.mul_sum]
   rw [Finset.sum_comm]
@@ -66,7 +67,7 @@ theorem cMB_weight (lam ρ pt : List E2) :
   ring
 
 theorem cMB_fst (lk : SP.LinkOut) (pt : List E2) :
-    (SPB.cMB lk).1 pt = (∑ t ∈ range 2, eqAtF [lk.2.1.1.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t)) *
+    (SPB.cMB lk).1 pt = (∑ t ∈ range 2, eqAtF [lk.2.1.1.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (SPB.streamSlotB t)) *
       C44.cmTab (lk.2.1.1.take 13) (lk.1.drop 14) ((pt.take 23).take 18) 7168 17 0 := by
   rw [← cMB_weight]
   unfold SPB.cMB
@@ -74,7 +75,7 @@ theorem cMB_fst (lk : SP.LinkOut) (pt : List E2) :
 
 /-- **Claim 30 as a fast claim** (`ρ'`, `λ`, value). -/
 def cMBF (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => (∑ t ∈ range 2, eqAtF [ρ'.getD 13 0] t * eqAtF ((x.take 23).drop 18) (14 + t)) *
+  ⟨fun x => (∑ t ∈ range 2, eqAtF [ρ'.getD 13 0] t * eqAtF ((x.take 23).drop 18) (SPB.streamSlotB t)) *
       (cmTabF (ρ'.take 13) lam ((x.take 23).take 18) 7168 17).getD 0 0, v⟩
 
 theorem cMBF_dec (lk : LkF) : (cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0)).dec = SPB.cMB (lkD lk) := by
@@ -89,31 +90,31 @@ theorem cMBF_dec (lk : LkF) : (cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0)).d
 
 /-- **The shape-B sponge output** (`SPB.spSB`) in the word field. -/
 def spSBF (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 2 3, o.2.2.2.s⟩,
-    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3, o.2.2.1.cout) ::
-      ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (192 + l) 9, o.2.1.getD l 0)) ++
-        [laneSF (lk.1.drop 14) lk.2.1.1 192 25 9 (lk.2.2.getD 0 0),
-          laneSF (lk.1.drop 14) lk.2.1.1 128 25 9 (lk.2.2.getD 1 0),
+  (⟨o.2.2.2.pt ++ bitsF 0 1, o.2.2.2.s⟩,
+    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 0 1, o.2.2.1.cout) ::
+      ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (200 + l) 9, o.2.1.getD l 0)) ++
+        [laneSF (lk.1.drop 14) lk.2.1.1 200 25 9 (lk.2.2.getD 0 0),
+          laneSF (lk.1.drop 14) lk.2.1.1 0 25 9 (lk.2.2.getD 1 0),
           cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0),
-          laneSF (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 11) 17 12 (lk.2.2.getD 3 0)]))
+          laneSF (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) 1824 17 12 (lk.2.2.getD 3 0)]))
 
 theorem spSBF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) :
     PhF.dec (spSBF o lk) = SPB.spSB (spD o) (lkD lk) := by
   simp only [PhF.dec, spSBF, SPB.spSB, SliceF.dec, List.map_cons, List.map_append, List.map_map,
     Function.comp_def, List.map_nil, pcF_dec, pcDec, laneSF_dec, cMBF_dec, SPB.cOutB, SPB.cTiedB, SPB.cYB,
     SPB.cInB, SPB.cXB, spD, coreD, lkD, scD, HeadOutF.dec, EndOutF.dec, toE2_getD, List.map_drop, List.map_take,
-    ← coe_tE, map_bitsF tE, map_getD]
+    ← coe_tE, map_bitsF tE, map_getD, Nat.zero_add]
   all_goals rfl
 
 /-! ## The sponge body -/
 
-/-- **Fast `SPB.spongeBodyB`**: the caller at `h = 14`, the two-half link, the placement. -/
+/-- **Fast `SPB.spongeBodyB`**: multi-segment caller at `h = 14`, the two-half link, the placement. -/
 def fSpongeBodyB : VF PhF :=
-  VF.bind (fSpCaller6 14) fun o => VF.bind (fLinkHalfB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBF o lk)
+  VF.bind (fSpCaller6Multi 14) fun o => VF.bind (fLinkHalfB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBF o lk)
 
 theorem tw_spongeBodyB : TwinF PhF.dec SPB.spongeBodyB fSpongeBodyB := by
   unfold SPB.spongeBodyB fSpongeBodyB
-  exact tw_bind (tw_spCaller6 14) fun o => tw_bind (tw_linkHalfB 13 10 SPB.contRowsB) fun lk =>
+  exact tw_bind (tw_spCaller6Multi 14) fun o => tw_bind (tw_linkHalfB 13 10 SPB.contRowsB) fun lk =>
     tw_pure (spSBF_dec o lk)
 
 end Lvm6.V

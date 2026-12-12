@@ -83,6 +83,27 @@ theorem tr0MB_part23 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ �
     norm_num at this c1 e1 cg ⊢
     omega
 
+/-- **Level 0's transition at height `24` (rate 1/64, B1) within `2^39`**: the glue, the expansion, five folds
+(`≤ 5 · (43 + 152 · 2^29)`) and the tables. -/
+theorem tr0MB_part24 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
+    (hℓ' : ℓ' ≤ 6) : PartOk (tr0MB κ' ℓ' colB' str' hA colB str 24 base bf ch tb tS) (2 ^ 39) := by
+  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
+  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
+  have hg := glueIR_part κ' ℓ' 5 colB' str' hA colB str (by omega) (by norm_num)
+  have tw := part_tabsIR 5 0 tb tS bf 0 5
+  refine ⟨⟨hg.wf, wf_expIRB .., wf_foldsIR .., tw.1⟩, ⟨hg.noLoopT, noLoopT_expIRB .., noLoopT_foldsIR .., tw.2.1⟩,
+    fun t ↦ ?_, fun t ↦ ?_⟩
+  · simp only [tr0MB, tr0IRB, trIR, outs, hg.outs, outs_expIRB, outs_foldsIR, (part_tabsIR 5 0 tb tS bf t 5).2.2.1,
+      Nat.add_zero]
+  · have e1 := cost_expIRB 24 base (bf 0) t (by norm_num)
+    have c1 := cost_foldsIR_le 24 t 0 5 bf ch (by norm_num)
+    have c2 := (part_tabsIR 5 0 tb tS bf t 5).2.2.2
+    have cg := hg.cost t
+    have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
+    simp only [tr0MB, tr0IRB, trIR, cost]
+    norm_num at this c1 e1 cg ⊢
+    omega
+
 theorem sizeIR_tr0MB_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6) :
     sizeIR (tr0MB κ' ℓ' colB' str' hA colB str h base bf ch tb tS) ≤ trSz := by
   have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
@@ -90,16 +111,16 @@ theorem sizeIR_tr0MB_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : 
   norm_num at hS ⊢
   omega
 
-/-- **Level 0's transition on the machine**: from the committed rows (word `t` of row `p` at `base + 18p + t`, W1's
+/-- **Level 0's transition on the machine**: from the committed rows (word `t` of row `p` at `base + 26p + t`, W1's
 `wordE true 0 5 h cs` when commitment `0` has height `h` and padded rows), the chain's words from buffer `0`, the
 tables, `Inv`, no output, the size, and the heap outside buffers `0..6` and the tables. -/
 theorem tr0IRB_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch : ℕ → ℕ} {tb tS : ℕ}
     (l : List (E2 × E2)) (s : St) (hM : Inv s.M)
-    (hb : regs ≤ base) (hb2 : base + 18 * 2 ^ h < 2 ^ 64)
-    (hdis0 : base + 18 * 2 ^ h ≤ bf 0 ∨ bf 0 + 64 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 18, rdK s.M (base + 18 * p + t) = (row p).getD t 0)
+    (hb : regs ≤ base) (hb2 : base + 26 * 2 ^ h < 2 ^ 64)
+    (hdis0 : base + 26 * 2 ^ h ≤ bf 0 ∨ bf 0 + 64 * 2 ^ h ≤ base)
+    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 26, rdK s.M (base + 26 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
-    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 46 0 ++ row p)
+    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 38 0 ++ row p)
     (hB : ∀ k ≤ 5, regs ≤ bf k ∧ bf k + bsz h 0 5 k < 2 ^ 64 ∧ bf k + bsz h 0 5 k ≤ s.M.size)
     (hC : ∀ k < 5, regs ≤ ch k ∧ ch k + 4 < 2 ^ 64)
     (hD : ∀ k ≤ 5, ∀ k' ≤ 5, k ≠ k' → bf k + bsz h 0 5 k ≤ bf k' ∨ bf k' + bsz h 0 5 k' ≤ bf k)

@@ -36,9 +36,13 @@ pub(crate) enum Keep {
 pub(crate) enum Codeword {
     /// All of it.
     Whole(Vec<F64>, Plan),
+    /// All of it, starting at 64B-aligned word offset `off` inside the `Vec<F64>`.
+    WholeAligned(Vec<F64>, usize, Plan),
     /// The buffer as the gathered passes left it: the deep layers run again on each row read.
     /// After a deep-only encode of a separate message, just the message: every sub-block is a replica of it.
     BeforeDeep(Vec<F64>, Plan),
+    /// Same as [`Codeword::BeforeDeep`], starting at 64B-aligned word offset `off`.
+    BeforeDeepAligned(Vec<F64>, usize, Plan),
     /// No buffer: each row is recomputed from the message of this many lane-major lanes.
     Nothing(Plan, usize),
     /// Row-major message only: queried deep sub-blocks are rebuilt on demand from the message.
@@ -49,7 +53,12 @@ impl Codeword {
     /// The plan of the encode.
     pub(crate) fn plan(&self) -> &Plan {
         match self {
-            Self::Whole(_, plan) | Self::BeforeDeep(_, plan) | Self::Nothing(plan, _) | Self::RowsNothing(_, plan) => plan,
+            Self::Whole(_, plan)
+            | Self::WholeAligned(_, _, plan)
+            | Self::BeforeDeep(_, plan)
+            | Self::BeforeDeepAligned(_, _, plan)
+            | Self::Nothing(plan, _)
+            | Self::RowsNothing(_, plan) => plan,
         }
     }
 }
@@ -117,21 +126,23 @@ impl AdditiveNttF64 {
         let defer_deep = keep != Keep::Whole;
         // The cosets one pass holds: half of them when the opening rebuilds the rows.
         let held = (1usize << log_inv_rate) >> usize::from(by_halves);
+        let len = (held * msg_rows) * num_ntts;
+        // Allocate +8 words so `&mut raw[pad..pad + len]` is guaranteed 64-byte aligned (enabling `streams_lines()`).
+        // SAFETY: `F64` is plain; every word of `raw[pad..pad + len]` is written by `transform` before read.
+        let mut raw: Vec<F64> = unsafe { primitives::uninit_vec(len + 8) };
+        let pad = raw.as_ptr().align_offset(64);
+        assert!(pad <= 8);
+        let data = &mut raw[pad..pad + len];
         let mut done = None;
-        // SAFETY: the fill writes every element before it reads any.
-        let data = unsafe {
-            primitives::filled_vec((held * msg_rows) * num_ntts, |data| {
-                for first in (0..1usize << log_inv_rate).step_by(held).rev() {
-                    let src = Source::Lanes(Lanes { words: msg, n_lanes });
-                    let mut win = Window::new(data, num_ntts, first * msg_rows);
-                    done = Some(self.transform(&mut win, log_inv_rate, src, Some(on_rows), defer_deep));
-                }
-            })
-        };
+        for first in (0..1usize << log_inv_rate).step_by(held).rev() {
+            let src = Source::Lanes(Lanes { words: msg, n_lanes });
+            let mut win = Window::new(data, num_ntts, first * msg_rows);
+            done = Some(self.transform(&mut win, log_inv_rate, src, Some(on_rows), defer_deep));
+        }
         match done.expect("the encode runs") {
             (plan, true) if by_halves => Codeword::Nothing(plan, n_lanes),
-            (plan, true) => Codeword::BeforeDeep(data, plan),
-            (plan, false) => Codeword::Whole(data, plan),
+            (plan, true) => Codeword::BeforeDeepAligned(raw, pad, plan),
+            (plan, false) => Codeword::WholeAligned(raw, pad, plan),
         }
     }
 

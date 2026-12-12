@@ -67,6 +67,23 @@ const fn gf_mul(a: u8, b: u8) -> u8 {
     product
 }
 
+/// The byte inverse `a^254` in `GF(2^8)` modulo `x^8 + x^4 + x^3 + x + 1`.
+const fn gf_inv(a: u8) -> u8 {
+    let a2 = gf_mul(a, a);
+    let a4 = gf_mul(a2, a2);
+    let a6 = gf_mul(a4, a2);
+    let a7 = gf_mul(a6, a);
+    let a14 = gf_mul(a7, a7);
+    let a15 = gf_mul(a14, a);
+    let a30 = gf_mul(a15, a15);
+    let a60 = gf_mul(a30, a30);
+    let a62 = gf_mul(a60, a2);
+    let a63 = gf_mul(a62, a);
+    let a126 = gf_mul(a63, a63);
+    let a127 = gf_mul(a126, a);
+    gf_mul(a127, a127)
+}
+
 /// `POWERS[i][n]` is point `i` to the power `n`. A point is the least of its eight conjugates, the
 /// roots of its irreducible, so no two share one; an element of a proper subfield has fewer.
 const POWERS: [[u8; 8 * POINTS]; POINTS] = {
@@ -121,18 +138,31 @@ const fn byte_map(images: [u8; 8]) -> u64 {
     matrix
 }
 
-/// `EVAL[h][i]` sends byte `h` of a pack to its share of the value of the pack's embedding at
-/// point `i`.
+/// The value of `ones` at each point.
+const ONES: [u8; POINTS] = {
+    let mut ones = [0u8; POINTS];
+    let mut i = 0;
+    while i < POINTS {
+        ones[i] = value(RMFE.ones, i);
+        assert!(ones[i] != 0);
+        i += 1;
+    }
+    ones
+};
+
+/// `EVAL[h][i]` sends byte `h` of a pack to its share of `emb(pack)(pt_i) / ONES[i]` (pre-scaled by
+/// `ONES[i]^{-1}` so the chi product becomes `a' ^ c' ^ (b' * c')` with one `vgf2p8mulb` instead of two).
 const EVAL: [[u64; POINTS]; 2] = {
     let mut maps = [[0u64; POINTS]; 2];
     let mut h = 0;
     while h < 2 {
         let mut i = 0;
         while i < POINTS {
+            let inv_o = gf_inv(ONES[i]);
             let mut images = [0u8; 8];
             let mut b = 0;
             while b < 8 {
-                images[b] = value(RMFE.emb[8 * h + b], i);
+                images[b] = gf_mul(value(RMFE.emb[8 * h + b], i), inv_o);
                 b += 1;
             }
             maps[h][i] = byte_map(images);
@@ -143,30 +173,21 @@ const EVAL: [[u64; POINTS]; 2] = {
     maps
 };
 
-/// The value of `ones` at each point.
-const ONES: [u8; POINTS] = {
-    let mut ones = [0u8; POINTS];
-    let mut i = 0;
-    while i < POINTS {
-        ones[i] = value(RMFE.ones, i);
-        i += 1;
-    }
-    ones
-};
-
-/// `CRT[n]` is the mask of the value bits (bit `t` of the value at point `i` at bit `8 i + t`)
-/// whose sum is coefficient `n`: row `n` of the inverse of the evaluation map on polynomials of
+/// `CRT[n]` is the mask of the scaled value bits (bit `t` of `P(pt_i) / ONES[i]^2` at bit `8 i + t`)
+/// whose sum is coefficient `n`: row `n` of the inverse of the scaled evaluation map on polynomials of
 /// fewer than `8 * POINTS` coefficients, by Gauss-Jordan elimination.
 const CRT: [u64; 8 * POINTS] = {
     const N: usize = 8 * POINTS;
-    // Row `8 i + t` sends a polynomial to bit `t` of its value at point `i`, beside the row of the
+    // Row `8 i + t` sends a polynomial to bit `t` of `P(pt_i) / ONES[i]^2`, beside the row of the
     // identity that the row operations turn into the inverse's.
     let mut rows = [[0u64; 2]; N];
     let mut r = 0;
     while r < N {
+        let inv_o2 = gf_inv(gf_mul(ONES[r / 8], ONES[r / 8]));
         let mut n = 0;
         while n < N {
-            rows[r][0] |= ((POWERS[r / 8][n] >> (r % 8) & 1) as u64) << n;
+            let v = gf_mul(POWERS[r / 8][n], inv_o2);
+            rows[r][0] |= ((v >> (r % 8) & 1) as u64) << n;
             n += 1;
         }
         rows[r][1] = 1 << r;
@@ -232,6 +253,7 @@ const SLOT: [[u16; 8 * POINTS]; PACKS] = {
 };
 
 /// Per-lane byte shuffle of a pack's two bytes apart: the lane's low bytes, then its high ones.
+#[allow(dead_code)]
 const SPLIT: [u8; 32] = {
     let mut t = [0u8; 32];
     let mut i = 0;
@@ -264,19 +286,55 @@ fn evaluate(words: &[u64; BLOCK_WORDS]) -> [V; POINTS] {
     }
 }
 
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+const PERM_LOW512: [u8; 64] = {
+    const HALF: [u8; 32] = [
+        0, 2, 4, 6, 8, 10, 12, 14, 32, 34, 36, 38, 40, 42, 44, 46,
+        16, 18, 20, 22, 24, 26, 28, 30, 48, 50, 52, 54, 56, 58, 60, 62,
+    ];
+    let mut out = [0u8; 64];
+    let mut i = 0;
+    while i < 64 {
+        out[i] = HALF[i & 31];
+        i += 1;
+    }
+    out
+};
+
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+const PERM_HIGH512: [u8; 64] = {
+    let mut out = [0u8; 64];
+    let mut i = 0;
+    while i < 64 {
+        out[i] = PERM_LOW512[i] + 1;
+        i += 1;
+    }
+    out
+};
+
 /// lvm6 `wide-stage`: [`evaluate`]'s values two points to a register, point `2 h` in the low half of register `h`
 /// and point `2 h + 1` in the high half (the same bytes as [`evaluate`]'s registers `2 h`, `2 h + 1`).
 #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
 #[inline(always)]
 fn evaluate512(words: &[u64; BLOCK_WORDS]) -> [__m512i; POINTS / 2] {
-    // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; the loads are of the eight words, `SPLIT` and
-    // `EVAL2`.
+    // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; the loads are of the eight words and constants.
     unsafe {
-        let split = _mm256_loadu_si256(SPLIT.as_ptr().cast());
-        let w0 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().cast()), split);
-        let w1 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().add(4).cast()), split);
-        let (low, high) = (_mm256_unpacklo_epi64(w0, w1), _mm256_unpackhi_epi64(w0, w1));
-        let (low, high) = (_mm512_broadcast_i64x4(low), _mm512_broadcast_i64x4(high));
+        #[cfg(target_feature = "avx512vbmi")]
+        let (low, high) = {
+            let w = _mm512_loadu_si512(words.as_ptr().cast());
+            (
+                _mm512_permutexvar_epi8(_mm512_loadu_si512(PERM_LOW512.as_ptr().cast()), w),
+                _mm512_permutexvar_epi8(_mm512_loadu_si512(PERM_HIGH512.as_ptr().cast()), w),
+            )
+        };
+        #[cfg(not(target_feature = "avx512vbmi"))]
+        let (low, high) = {
+            let split = _mm256_loadu_si256(SPLIT.as_ptr().cast());
+            let w0 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().cast()), split);
+            let w1 = _mm256_shuffle_epi8(_mm256_loadu_si256(words.as_ptr().add(4).cast()), split);
+            let (low, high) = (_mm256_unpacklo_epi64(w0, w1), _mm256_unpackhi_epi64(w0, w1));
+            (_mm512_broadcast_i64x4(low), _mm512_broadcast_i64x4(high))
+        };
         std::array::from_fn(|h| {
             _mm512_xor_si512(
                 _mm512_gf2p8affine_epi64_epi8(low, _mm512_loadu_si512(EVAL2[0][h].as_ptr().cast()), 0),
@@ -306,6 +364,7 @@ const EVAL2: [[[u64; 8]; POINTS / 2]; 2] = {
 };
 
 /// `ONES2[h]`: [`ONES`]`[2 h]` in the low 32 bytes, `ONES[2 h + 1]` in the high 32.
+#[allow(dead_code)]
 const ONES2: [[u8; 64]; POINTS / 2] = {
     let mut o = [[0u8; 64]; POINTS / 2];
     let mut h = 0;
@@ -402,8 +461,72 @@ impl Drop for Scratch {
 pub struct Scratch {
     /// The staged registers of a block, laid out by [`staged_index`].
     staged: Vec<V>,
-    /// Per payload bit, its weighted sum's two words.
+    /// Phase-2 accumulators on AVX2 without AVX-512.
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+    acc: Box<[[V; WEIGHT_BYTES]; STAGED]>,
+    /// Per payload bit, its weighted sum's two words (unused on AVX-512 + VPCLMULQDQ, which fuses into [`WeightedAcc`]).
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
     pub out: Box<[[u64; 2]; PAYLOAD_BITS]>,
+}
+
+/// Fused 4-wide AVX-512 Karatsuba accumulator for [`ProductSums::block_sums_weighted`]:
+/// keeps `(p0, p1, p01)` unreduced and un-folded across all blocks (`72 KiB`, L2-hot), deferring
+/// `fold`, `times_x512`, and `reduce_halves512` to once per layer in [`Self::unpack`].
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+pub struct WeightedAcc {
+    slots: Vec<[__m512i; 3]>,
+}
+
+#[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+impl WeightedAcc {
+    const SLOTS: usize = (STAGED / 2) * 16;
+
+    pub fn zero() -> Self {
+        // SAFETY: AVX-512F is enabled at compile time.
+        let z = unsafe { _mm512_setzero_si512() };
+        Self {
+            slots: vec![[z; 3]; Self::SLOTS],
+        }
+    }
+
+    pub fn merge(&mut self, other: &Self) {
+        // SAFETY: AVX-512F is enabled at compile time.
+        unsafe {
+            for (dst, src) in self.slots.iter_mut().zip(&other.slots) {
+                dst[0] = _mm512_xor_si512(dst[0], src[0]);
+                dst[1] = _mm512_xor_si512(dst[1], src[1]);
+                dst[2] = _mm512_xor_si512(dst[2], src[2]);
+            }
+        }
+    }
+
+    /// Fold `(p0, p1, p01)` by `y^2 = x*y + 1`, reduce modulo `x^64 + x^4 + x^3 + x + 1`, and unpack
+    /// into flat `PAYLOAD_BITS` order (`0..PAYLOAD_BITS`).
+    pub fn unpack(&self) -> Vec<F128> {
+        use primitives::field::gf2_64x2::x86_64::{reduce_halves512, times_x512};
+
+        let mut flat = vec![F128::ZERO; PAYLOAD_BITS];
+        // SAFETY: AVX-512F, AVX-512BW, and VPCLMULQDQ are enabled at compile time.
+        unsafe {
+            for pair in 0..STAGED / 2 {
+                let r = 16 * (pair / 8) + pair % 8;
+                let base = pair * 16;
+                for k in 0..16 {
+                    let [p0, p1, p01] = self.slots[base + k];
+                    let d0 = _mm512_xor_si512(p0, p1);
+                    let d1 = _mm512_xor_si512(_mm512_ternarylogic_epi64::<0x96>(p01, p0, p1), times_x512(p1));
+                    let v = reduce_halves512(d0, d1);
+                    let mut elems = [F128::ZERO; 4];
+                    _mm512_storeu_si512(elems.as_mut_ptr().cast(), v);
+                    flat[32 * r + k] = elems[0];
+                    flat[32 * r + 16 + k] = elems[1];
+                    flat[32 * (r + 8) + k] = elems[2];
+                    flat[32 * (r + 8) + 16 + k] = elems[3];
+                }
+            }
+        }
+        flat
+    }
 }
 
 impl ProductSums {
@@ -438,12 +561,16 @@ impl ProductSums {
         let staged = STAGED_POOL.lock().unwrap().pop().filter(|v| v.len() >= need).unwrap_or_else(|| vec![zero; need]);
         Scratch {
             staged,
+            #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+            acc: Box::new([[zero; WEIGHT_BYTES]; STAGED]),
+            #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
             out: Box::new([[0; 2]; PAYLOAD_BITS]),
         }
     }
 
     /// The weighted bit sums of a block (`BITS` positions of eight words) into `s.out`: entry
     /// [`SLOT`]`[q][8 i + t]` is `sum over j of weights[j] * bit t of product(q, j) at point i`.
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
     pub fn block_sums(&self, s: &mut Scratch, block: &[u64]) {
         let n_active = self.matrices.len();
         self.stage(block, &mut s.staged, n_active);
@@ -454,6 +581,18 @@ impl ProductSums {
             self.accumulate(&s.staged, n_active, &mut s.acc);
             Self::to_field_elements(&s.acc, &mut s.out);
         }
+    }
+
+    /// Fused Phase 1 + Phase 2 + deferred-fold Karatsuba block-weight multiply-accumulate directly
+    /// into `acc` (no `Scratch::out` materialization, and `fold`+`times_x512`+`reduce` run once per layer).
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+    pub fn block_sums_weighted(&self, s: &mut Scratch, block: &[u64], w: F128, acc: &mut WeightedAcc) {
+        let n_active = self.matrices.len();
+        if n_active == 0 || w.is_zero() {
+            return;
+        }
+        self.stage(block, &mut s.staged, n_active);
+        self.accumulate_and_weight(&s.staged, n_active, w, acc);
     }
 
     /// Phase 1: every active lane byte's column bytes into `staged[staged_index(r, a, n_active)]`.
@@ -496,23 +635,31 @@ impl ProductSums {
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
     fn stage(&self, block: &[u64], staged: &mut [V], n_active: usize) {
         assert!(staged.len() >= STAGED * n_active);
-        // SAFETY: AVX-512F/BW and GFNI are enabled at compile time.
-        let mut values = [[[unsafe { _mm512_setzero_si512() }; POINTS / 2]; 8]; 5];
+        let mut values = [core::mem::MaybeUninit::<[[__m512i; POINTS / 2]; 8]>::uninit(); 5];
         let mut a = 0;
         for &(y, zb, mask) in &self.row_bytes {
             let (y, zb) = (y as usize, zb as usize);
-            for (x, lane) in values.iter_mut().enumerate() {
-                for (k, v) in lane.iter_mut().enumerate() {
-                    *v = evaluate512(words(block, 64 * (x + 5 * y) + 8 * zb + k));
+            // Each active lane `x` reads lanes `x`, `(x + 1) % 5`, and `(x + 2) % 5`.
+            let need = (mask | (mask << 1) | (mask >> 4) | (mask << 2) | (mask >> 3)) & 0x1f;
+            for x in 0..5 {
+                if need >> x & 1 == 1 {
+                    values[x].write(std::array::from_fn(|k| {
+                        evaluate512(words(block, 64 * (x + 5 * y) + 8 * zb + k))
+                    }));
                 }
             }
             for x in (0..5).filter(|x| mask >> x & 1 == 1) {
                 assert!(a < n_active, "one staged column per active lane byte");
-                // SAFETY: AVX-512F/BW and GFNI; `a < n_active` (asserted) and the stores are of registers
-                // `r < STAGED` of lane byte `a`, inside `staged` (asserted size).
+                // SAFETY: AVX-512F/BW and GFNI; `need` covers `x`, `(x + 1) % 5`, `(x + 2) % 5`
+                // whenever bit `x` of `mask` is set, so those entries were initialized just above;
+                // `a < n_active` (asserted) and stores stay inside `staged` (asserted size).
                 unsafe {
                     Self::stage_lane_byte512(
-                        [&values[x], &values[(x + 1) % 5], &values[(x + 2) % 5]],
+                        [
+                            values[x].assume_init_ref(),
+                            values[(x + 1) % 5].assume_init_ref(),
+                            values[(x + 2) % 5].assume_init_ref(),
+                        ],
                         staged.as_mut_ptr(),
                         a,
                         n_active,
@@ -534,13 +681,9 @@ impl ProductSums {
         unsafe {
             let bit_transpose = _mm512_set1_epi64(BIT_TRANSPOSE);
             for h in 0..POINTS / 2 {
-                let ones = _mm512_loadu_si512(ONES2[h].as_ptr().cast());
                 let p: [__m512i; 8] = std::array::from_fn(|k| {
                     let (a, b, c) = (e[0][k][h], e[1][k][h], e[2][k][h]);
-                    _mm512_xor_si512(
-                        _mm512_gf2p8mul_epi8(_mm512_xor_si512(a, c), ones),
-                        _mm512_gf2p8mul_epi8(b, c),
-                    )
+                    _mm512_ternarylogic_epi64::<0x96>(a, c, _mm512_gf2p8mul_epi8(b, c))
                 });
                 let w = interleave_planes!(
                     p,
@@ -575,14 +718,10 @@ impl ProductSums {
         unsafe {
             let bit_transpose = _mm256_set1_epi64x(BIT_TRANSPOSE);
             for i in 0..POINTS {
-                let ones = _mm256_set1_epi8(ONES[i] as i8);
-                // `ones * (a + c) + b * c` at point `i`, per position.
+                // `(a + c) / O + (b * c) / O^2` at point `i`, per position.
                 let p: [V; 8] = std::array::from_fn(|k| {
                     let (a, b, c) = (e[0][k][i], e[1][k][i], e[2][k][i]);
-                    _mm256_xor_si256(
-                        _mm256_gf2p8mul_epi8(_mm256_xor_si256(a, c), ones),
-                        _mm256_gf2p8mul_epi8(b, c),
-                    )
+                    _mm256_xor_si256(_mm256_xor_si256(a, c), _mm256_gf2p8mul_epi8(b, c))
                 });
                 // 8x32 byte transpose: qword `d` of lane `l` of `w[j]` holds byte `16 l + 2 j + d` of each position.
                 let w = interleave_planes!(
@@ -626,45 +765,158 @@ impl ProductSums {
         }
     }
 
-    /// Phase 2 with AVX-512: per pair of staged registers (one 512-bit load), every active lane byte
-    /// through its 16 matrices, all 16 accumulators in registers, two lane bytes per three-way XOR,
-    /// then transposed in-register via `transpose_bytes16x16_per_lane512` straight into `out`.
+    /// Phase 2 with AVX-512: processes two staged register pairs (128 bytes) per weight matrix broadcast
+    /// across 8 weight bytes at a time, halving matrix loads/broadcasts, then transposes straight into `out`.
     #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+    #[allow(dead_code)]
     fn accumulate_and_store(&self, staged: &[V], n_active: usize, out: &mut [[u64; 2]; PAYLOAD_BITS]) {
         assert!(staged.len() >= STAGED * n_active);
         let matrices = &self.matrices;
-        for pair in 0..STAGED / 2 {
-            // lvm6 `wide-stage`: the pair's registers `r0` and `r0 + 8` ([`staged_index`])
+        let mut pair = 0;
+        while pair + 1 < STAGED / 2 {
             let r0 = 16 * (pair / 8) + pair % 8;
-            // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; lane byte `a`'s registers
-            // `r0`, `r0 + 8` are the 64 bytes at `staged_index(r0, a, n_active)` (asserted size).
+            let r1 = 16 * ((pair + 1) / 8) + (pair + 1) % 8;
+            // SAFETY: AVX-512F/BW and GFNI are enabled at compile time; bounds asserted above.
             unsafe {
-                let ld = |a: usize| _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
                 let bc = |m: u64| _mm512_set1_epi64(m as i64);
-                let mut sums = [_mm512_setzero_si512(); WEIGHT_BYTES];
-                let mut a = 0;
-                while a + 1 < n_active {
-                    let (c0, c1, m0, m1) = (ld(a), ld(a + 1), &matrices[a], &matrices[a + 1]);
-                    for (b, ab) in sums.iter_mut().enumerate() {
-                        let g0 = _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0);
-                        let g1 = _mm512_gf2p8affine_epi64_epi8(c1, bc(m1[b]), 0);
-                        *ab = _mm512_ternarylogic_epi64(*ab, g0, g1, 0x96);
+                let mut sums0 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                let mut sums1 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                for b0 in (0..WEIGHT_BYTES).step_by(8) {
+                    let mut s0 = [_mm512_setzero_si512(); 8];
+                    let mut s1 = [_mm512_setzero_si512(); 8];
+                    let mut a = 0;
+                    while a + 1 < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c01 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a + 1, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let c11 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a + 1, n_active)).cast());
+                        let (m0, m1) = (&matrices[a], &matrices[a + 1]);
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            let bm1 = bc(m1[b0 + o]);
+                            s0[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s0[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c01, bm1),
+                            );
+                            s1[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s1[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c11, bm1),
+                            );
+                        }
+                        a += 2;
                     }
-                    a += 2;
-                }
-                if a < n_active {
-                    let (c0, m0) = (ld(a), &matrices[a]);
-                    for (b, ab) in sums.iter_mut().enumerate() {
-                        *ab = _mm512_xor_si512(*ab, _mm512_gf2p8affine_epi64_epi8(c0, bc(m0[b]), 0));
+                    if a < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let m0 = &matrices[a];
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            s0[o] = _mm512_xor_si512(s0[o], _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0));
+                            s1[o] = _mm512_xor_si512(s1[o], _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0));
+                        }
                     }
+                    sums0[b0..b0 + 8].copy_from_slice(&s0);
+                    sums1[b0..b0 + 8].copy_from_slice(&s1);
                 }
-                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums);
-                for (k, &sum) in sums.iter().enumerate() {
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums0);
+                for (k, &sum) in sums0.iter().enumerate() {
                     _mm_storeu_si128(out[32 * r0 + k].as_mut_ptr().cast(), _mm512_castsi512_si128(sum));
                     _mm_storeu_si128(out[32 * r0 + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<1>(sum));
                     _mm_storeu_si128(out[32 * (r0 + 8) + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<2>(sum));
                     _mm_storeu_si128(out[32 * (r0 + 8) + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<3>(sum));
                 }
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums1);
+                for (k, &sum) in sums1.iter().enumerate() {
+                    _mm_storeu_si128(out[32 * r1 + k].as_mut_ptr().cast(), _mm512_castsi512_si128(sum));
+                    _mm_storeu_si128(out[32 * r1 + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<1>(sum));
+                    _mm_storeu_si128(out[32 * (r1 + 8) + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<2>(sum));
+                    _mm_storeu_si128(out[32 * (r1 + 8) + 16 + k].as_mut_ptr().cast(), _mm512_extracti32x4_epi32::<3>(sum));
+                }
+            }
+            pair += 2;
+        }
+    }
+
+    /// Fused Phase 2 + `transpose_bytes16x16_per_lane512` + 4-wide Karatsuba CLMUL accumulation
+    /// directly into `acc` (precomputing `w_v` and `w_s` once per block, and transposing/accumulating
+    /// `sums0` before `sums1` to halve peak ZMM pressure).
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+    fn accumulate_and_weight(&self, staged: &[V], n_active: usize, w: F128, acc: &mut WeightedAcc) {
+        assert!(staged.len() >= STAGED * n_active);
+        assert!(acc.slots.len() >= WeightedAcc::SLOTS);
+        let matrices = &self.matrices;
+        // SAFETY: AVX-512F/BW/VPCLMULQDQ/GFNI enabled at compile time; bounds asserted above.
+        unsafe {
+            let [w0, w1] = w.to_limbs();
+            let w_v = _mm512_broadcast_i32x4(_mm_set_epi64x(w1 as i64, w0 as i64));
+            let w_s = _mm512_set1_epi64((w0 ^ w1) as i64);
+            let bc = |m: u64| _mm512_set1_epi64(m as i64);
+            let mut pair = 0;
+            while pair + 1 < STAGED / 2 {
+                let r0 = 16 * (pair / 8) + pair % 8;
+                let r1 = 16 * ((pair + 1) / 8) + (pair + 1) % 8;
+                let mut sums0 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                let mut sums1 = [_mm512_setzero_si512(); WEIGHT_BYTES];
+                for b0 in (0..WEIGHT_BYTES).step_by(8) {
+                    let mut s0 = [_mm512_setzero_si512(); 8];
+                    let mut s1 = [_mm512_setzero_si512(); 8];
+                    let mut a = 0;
+                    while a + 1 < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c01 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a + 1, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let c11 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a + 1, n_active)).cast());
+                        let (m0, m1) = (&matrices[a], &matrices[a + 1]);
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            let bm1 = bc(m1[b0 + o]);
+                            s0[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s0[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c01, bm1),
+                            );
+                            s1[o] = _mm512_ternarylogic_epi64::<0x96>(
+                                s1[o],
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0),
+                                _mm512_gf2p8affine_epi64_epi8::<0>(c11, bm1),
+                            );
+                        }
+                        a += 2;
+                    }
+                    if a < n_active {
+                        let c00 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r0, a, n_active)).cast());
+                        let c10 = _mm512_loadu_si512(staged.as_ptr().add(staged_index(r1, a, n_active)).cast());
+                        let m0 = &matrices[a];
+                        for o in 0..8 {
+                            let bm0 = bc(m0[b0 + o]);
+                            s0[o] = _mm512_xor_si512(s0[o], _mm512_gf2p8affine_epi64_epi8::<0>(c00, bm0));
+                            s1[o] = _mm512_xor_si512(s1[o], _mm512_gf2p8affine_epi64_epi8::<0>(c10, bm0));
+                        }
+                    }
+                    sums0[b0..b0 + 8].copy_from_slice(&s0);
+                    sums1[b0..b0 + 8].copy_from_slice(&s1);
+                }
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums0);
+                let dst0 = &mut acc.slots[pair * 16..(pair + 1) * 16];
+                for k in 0..16 {
+                    let v = sums0[k];
+                    let v_s = _mm512_xor_si512(v, _mm512_shuffle_epi32::<0x4E>(v));
+                    dst0[k][0] = _mm512_xor_si512(dst0[k][0], _mm512_clmulepi64_epi128::<0x00>(v, w_v));
+                    dst0[k][1] = _mm512_xor_si512(dst0[k][1], _mm512_clmulepi64_epi128::<0x11>(v, w_v));
+                    dst0[k][2] = _mm512_xor_si512(dst0[k][2], _mm512_clmulepi64_epi128::<0x00>(v_s, w_s));
+                }
+                primitives::bits::transpose_bytes16x16_per_lane512(&mut sums1);
+                let dst1 = &mut acc.slots[(pair + 1) * 16..(pair + 2) * 16];
+                for k in 0..16 {
+                    let v = sums1[k];
+                    let v_s = _mm512_xor_si512(v, _mm512_shuffle_epi32::<0x4E>(v));
+                    dst1[k][0] = _mm512_xor_si512(dst1[k][0], _mm512_clmulepi64_epi128::<0x00>(v, w_v));
+                    dst1[k][1] = _mm512_xor_si512(dst1[k][1], _mm512_clmulepi64_epi128::<0x11>(v, w_v));
+                    dst1[k][2] = _mm512_xor_si512(dst1[k][2], _mm512_clmulepi64_epi128::<0x00>(v_s, w_s));
+                }
+                pair += 2;
             }
         }
     }

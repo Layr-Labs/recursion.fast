@@ -42,3 +42,72 @@ pub fn lanes0_of(leaf: &[u8], lanes: usize, width: usize) -> Vec<E> {
 pub fn lanes_e(leaf: &[u8]) -> Vec<E> {
     leaf.chunks_exact(16).map(|x| crate::e_of(fs6::codec::get_e(x))).collect()
 }
+
+/// CompactB's `OPEN(i)` (`CompactBCodec.openCompressed`, `fs6::merkle::Tree6::open_compact`), in this entry's
+/// truncated form (L6 port of 6fb4cd8e's wire format): from the payload, the distinct leaves in first-drawn order, each
+/// without its `zeros` leading zero bytes and its `tail` recoverable trailing bytes (`recover(p, wire)` appends them),
+/// then level by level the siblings not derivable from the batch as 29 bytes (`0..24 ‖ 27..32`; bytes `24..27` are
+/// zero in every node query; L8 (a): as 228-bit labels, `VChain::read_label228`). V asks one leaf query per drawn position (repeats included), then level-major the
+/// trimmed node query `trim(d) ‖ trim(s)` of every position, and compares each position's last answer, untrimmed,
+/// with its cap entry. Returns the full leaf of every drawn position.
+#[allow(clippy::too_many_arguments)]
+pub fn open_compact(
+    ch: &mut VChain<'_>,
+    level: usize,
+    l: &Level,
+    cap: &[Digest],
+    pos: &[usize],
+    zeros: usize,
+    tail: usize,
+    recover: Option<&dyn Fn(usize, &mut Vec<u8>) -> Res<()>>,
+) -> Res<Vec<Vec<u8>>> {
+    use std::collections::HashMap;
+    let mut rows: HashMap<usize, Vec<u8>> = HashMap::with_capacity(pos.len());
+    for &p in pos {
+        if !rows.contains_key(&p) {
+            let wire = ch.read_payload(l.leaf_bytes - zeros - tail)?;
+            let mut leaf = vec![0u8; zeros];
+            leaf.extend_from_slice(wire);
+            if tail > 0 {
+                (recover.expect("a recovery for the omitted tail"))(p, &mut leaf)?;
+            }
+            assert_eq!(leaf.len(), l.leaf_bytes);
+            rows.insert(p, leaf);
+        }
+    }
+    // the digest of node `k` at the current height (full answers; trimmed in the next node query)
+    let mut node: HashMap<usize, Digest> = HashMap::with_capacity(2 * pos.len());
+    for &p in pos {
+        let d = ch.ask_plain(&rows[&p])?;
+        node.insert(p, d);
+    }
+    for lvl in 0..l.path() {
+        for &p in pos {
+            let sib = (p >> lvl) ^ 1;
+            if !node.contains_key(&sib) {
+                let s = if fs6::params::B_LABEL228 {
+                    ch.read_label228()?
+                } else {
+                    let w = ch.read_payload(29)?;
+                    let mut s: Digest = [0; 32];
+                    s[..24].copy_from_slice(&w[..24]);
+                    s[27..].copy_from_slice(&w[24..]);
+                    s
+                };
+                node.insert(sib, s);
+            }
+        }
+        let mut up: HashMap<usize, Digest> = HashMap::with_capacity(pos.len());
+        for &p in pos {
+            let k = p >> lvl;
+            let q = fs6::merkle::node_query_trimmed(&node[&k], &node[&(k ^ 1)], k & 1 == 1);
+            let a = ch.ask_plain(&q)?;
+            up.insert(k >> 1, a);
+        }
+        node = up;
+    }
+    for &p in pos {
+        require(node[&(p >> l.path())] == cap[p >> l.path()], Reject::MerkleCap(level))?;
+    }
+    Ok(pos.iter().map(|p| rows[p].clone()).collect())
+}
