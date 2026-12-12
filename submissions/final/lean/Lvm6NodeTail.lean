@@ -66,7 +66,7 @@ theorem stacked_len (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpO
   simp only [stackedOf, List.length_cons, List.length_append, e1, spS_claims_length]
   omega
 
-theorem J0_eq : P17.J₀ = 1024 := rfl
+theorem J0_eq : P17.J₀ = 53 := rfl
 
 /-- **The `J₀` bound at `P17`** for the represented outputs (any typed list of at most 7 claims). -/
 theorem J0_P (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut)
@@ -86,9 +86,9 @@ theorem ringOK_P {sl : List SliceClaim} (h2 : sl.length = 2) (hpt : ∀ c ∈ sl
 /-- **CC-5′ at `P17` at a memory**: where the ring gadget's rows and assertions hold, it re-executes
 `ringPhase6 P17 sl st` for every `sl`, `st` meeting `ringOK` and the claim bound. -/
 theorem ringPhase_runs {c : Ctx} {M : Mem} (svT svS vs : List C2) (a : ℕ) (gate : Cell) (hg : gate.val M = 1) :
-    HsA c M (QC.ringPhaseGen 17 svT svS vs a gate) fun o ↦ ∀ (sl : List SliceClaim) (st : List StackClaim6),
+    HsA c M (QC.ringPhaseGen 13 svT svS vs a gate) fun o ↦ ∀ (sl : List SliceClaim) (st : List StackClaim6),
       ringOK P17 sl → st.length + 2 ≤ P17.J₀ →
-      QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+      QC.RunsO M (QC.layRing6 13 a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out := by
   intro p hh ha sl st hok hJ
@@ -97,11 +97,11 @@ theorem ringPhase_runs {c : Ctx} {M : Mem} (svT svS vs : List C2) (a : ℕ) (gat
 /-- **The ring phase returns on V1's values** (`RunsO → afterV` for CC-5′). -/
 theorem ring_afterV {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ} {sl : List SliceClaim}
     {st : List StackClaim6}
-    (hR : QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+    (hR : QC.RunsO M (QC.layRing6 13 a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out)
-    (hp : QC.PowLayO M (QC.layRing6 17 a)) {vr : List V.Val} (hn : NoRows vr)
-    (he : QC.OEvMatch M (QC.layRing6 17 a) (vr.map toEv))
+    (hp : QC.PowLayO M (QC.layRing6 13 a)) {vr : List V.Val} (hn : NoRows vr)
+    (he : QC.OEvMatch M (QC.layRing6 13 a) (vr.map toEv))
     (h1 : sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)])
     (h2 : st.map (·.2) = vs.map (ev2 M)) :
     ∃ cl, afterV (ringPhase6 P17 sl st) vr = some (.ret cl) ∧ QC.RingPhRep sl st M o cl := by
@@ -114,11 +114,11 @@ grinds and events, the outputs' slice points of 24 coordinates, and the cells ho
 the stacked claims' values. -/
 theorem tail_ring {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ}
     (hR : ∀ (sl : List SliceClaim) (st : List StackClaim6), ringOK P17 sl → st.length + 2 ≤ P17.J₀ →
-      QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+      QC.RunsO M (QC.layRing6 13 a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out)
-    (hp : QC.PowLayO M (QC.layRing6 17 a)) {vr : List V.Val} (hn : NoRows vr)
-    (he : QC.OEvMatch M (QC.layRing6 17 a) (vr.map toEv))
+    (hp : QC.PowLayO M (QC.layRing6 13 a)) {vr : List V.Val} (hn : NoRows vr)
+    (he : QC.OEvMatch M (QC.layRing6 13 a) (vr.map toEv))
     (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut) (ty : List StackClaim6)
     (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6)
     (h1 : [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =

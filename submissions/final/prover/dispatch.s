@@ -301,4 +301,82 @@ main:
 	.ascii	"lvm-prover: this CPU is below x86-64-v2 (SSE4.2, POPCNT, CMPXCHG16B, LAHF); no variant of the prover can run\n"
 .Lnocpu_end:
 
+# Missing siblings in the union of sorted, unique paths.
+# SysV: rdi count, rsi array, rdx height. Preserve rdi for the row-byte term.
+    .text
+    .p2align 4
+    .globl rf_adjacent_siblings
+    .hidden rf_adjacent_siblings
+    .type rf_adjacent_siblings,@function
+rf_adjacent_siblings:
+    xorl %eax, %eax
+    testq %rdi, %rdi
+    je .Ladj_done
+    movq %rdx, %rax
+    cmpq $1, %rdi
+    je .Ladj_done
+    movq (%rsi), %r8
+    movl $1, %ecx
+.Ladj_pair:
+    movq (%rsi,%rcx,8), %r9
+    xorq %r9, %r8
+    bsrq %r8, %r10
+    incq %r10
+    cmpq %rdx, %r10
+    ja .Ladj_new_root
+    leaq -2(%rax,%r10), %rax
+.Ladj_next:
+    movq %r9, %r8
+    incq %rcx
+    cmpq %rdi, %rcx
+    jb .Ladj_pair
+.Ladj_done:
+    retq
+.Ladj_new_root:
+    addq %rdx, %rax
+    jmp .Ladj_next
+    .size rf_adjacent_siblings,.-rf_adjacent_siblings
+
+# Dedicated keep-all callback. Its data pointer is the base of the claim slice.
+# The caller selects it only for the terminal 2,148-query shape.
+    .text
+    .globl rf_terminal_keep
+    .hidden rf_terminal_keep
+    .type rf_terminal_keep,@function
+rf_terminal_keep:
+    movl $1, %eax
+    retq
+    .size rf_terminal_keep,.-rf_terminal_keep
+
+# The ordinary claims are elements 2 through n-2 of this slice. The first two
+# and the last receive coefficient one. First-map f[0..5] weight the six
+# ordinary claims of the deployed shape. Each PClaim occupies 104 bytes.
+# SysV: base, current, end, pointer to the first RingMap; return two u64 limbs.
+    .p2align 4
+    .globl rf_terminal_scale
+    .hidden rf_terminal_scale
+    .type rf_terminal_scale,@function
+rf_terminal_scale:
+    leaq 104(%rsi), %rax
+    cmpq %rdx, %rax
+    je .Lrf_unit
+    leaq 208(%rdi), %rax
+    cmpq %rax, %rsi
+    jb .Lrf_unit
+    je .Lrf_read_scale
+.Lrf_next_scale:
+    addq $104, %rax
+    addq $16, %rcx
+    cmpq %rsi, %rax
+    jb .Lrf_next_scale
+.Lrf_read_scale:
+    movq (%rcx), %rax
+    movq 8(%rcx), %rdx
+    retq
+.Lrf_unit:
+    movl $1, %eax
+    xorl %edx, %edx
+    retq
+    .size rf_terminal_scale,.-rf_terminal_scale
+
 	.section	.note.GNU-stack,"",@progbits

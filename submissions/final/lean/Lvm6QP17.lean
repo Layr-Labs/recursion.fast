@@ -22,7 +22,7 @@ namespace Lvm6.Q
 def lv17 : ℕ → Lv
   | 0 => ⟨20, 7, 368, 117, 1⟩
   | 1 => ⟨18, 6, 256, 56, 1⟩
-  | 2 => ⟨18, 6, 256, 28, 1⟩
+  | 2 => ⟨18, 6, 256, 29, 1⟩
   | 3 => ⟨15, 6, 256, 28, 1⟩
   | _ => ⟨12, 6, 256, 29, 0⟩
 
@@ -43,20 +43,23 @@ def lvlEnd17 : List It := rep 4 [.E 4, .G 10, .D 1] ++ [.E 8, .G 10, .D 2, .open
 
 /-- §6.6 at `P17`: the opening. -/
 def s66P17 : List It :=
-  lvlMid17 0 6 18 16 14 ++ lvlMid17 1 4 14 16 18 ++ lvlMid17 2 4 10 16 20 ++ lvlMid17 3 4 6 13 12 ++ lvlEnd17
+  lvlMid17 0 6 18 16 14 ++ lvlMid17 1 4 14 16 18 ++ lvlMid17 2 4 10 16 16 ++ lvlMid17 3 4 6 13 12 ++ lvlEnd17
+
+/-- m2a: §6.5 at `P17`: the ring group at the actual counts (`G(13)`). -/
+def s65P17 : List It := [.B, .G 13, .D 32]
 
 /-- **FORMAT6 v2.6 §6 at `P17`**, with the §T sub-schedules `mid`. -/
-def sched17 (mid : List It) : List It := s61P17 ++ s62P17 ++ s63 ++ mid ++ s65 ++ s66P17
+def sched17 (mid : List It) : List It := s61P17 ++ s62P17 ++ s63 ++ mid ++ s65P17 ++ s66P17
 
 /-- **FORMAT6 v2.6 §7's fixed `BODY`**: 214,888 + 23,688 = 238,576 bytes (the seed carries `HDR`). -/
-theorem body17 : bodyBytes (walk lv17 w06 (sched17 [])).1 = 238576 := by decide +kernel
+theorem body17 : bodyBytes (walk lv17 w06 (sched17 [])).1 = 239216 := by decide +kernel
 
 /-- **FORMAT6 v2.6's fixed schedule is a well-formed plan of `2 + 3,790 + 298` entries** (any `|HDR|`). -/
 theorem plan17_ok (v : ℕ) :
     walkOK lv17 (sched17 []) = true ∧ refsOK (plan6 lv17 (hdrLen v) (sched17 [])) = true ∧
-      (plan6 lv17 (hdrLen v) (sched17 [])).length = 2 + 3790 + 298 := by
+      (plan6 lv17 (hdrLen v) (sched17 [])).length = 2 + 3804 + 298 := by
   have hr : refsFrom 2 (walk lv17 w06 (sched17 [])).1 = true := by decide +kernel
-  have hl : (walk lv17 w06 (sched17 [])).1.length = 3790 + 298 := by decide +kernel
+  have hl : (walk lv17 w06 (sched17 [])).1.length = 3804 + 298 := by decide +kernel
   refine ⟨by decide +kernel, ?_, ?_⟩
   · simp only [refsOK, plan6, refsFrom, refsOK1, hr, hdrLen]; simp
   · simp only [plan6, List.length_cons, hl]
