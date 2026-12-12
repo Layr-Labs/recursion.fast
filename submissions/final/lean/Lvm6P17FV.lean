@@ -177,7 +177,7 @@ def fWhirF (f : List FE2 → FE2) (v : FE2) : VF Bool :=
 /-- `fWhirB` is the same ladder at `P17`'s rows (P17S (C4″), H7: OOD grinds 16, 16, 16, 13). -/
 theorem fWhirB_G : fWhirB = fun f v => fMidG 10 16 0 17 6 20 18 19 117 6 14 true
     (fMidG 10 16 1 13 4 18 18 7 56 7 18 false
-      (fMidG 10 16 2 9 4 18 15 3 28 7 20 false (fMidG 10 13 3 5 4 15 12 3 28 8 12 false (fFinG 10 10 12 10 29 2))))
+      (fMidG 10 16 2 9 4 18 15 4 29 7 16 false (fMidG 10 13 3 5 4 15 12 3 28 8 12 false (fFinG 10 10 12 10 29 2))))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v := rfl
 
 /-- `fRest6B` with the opening `fWhirF`. -/

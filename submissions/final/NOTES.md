@@ -15,6 +15,638 @@ GFNI and VPCLMULQDQ, whose cpuid also hides PCLMULQDQ though the CPU executes it
 v4p tier; timings are indicative only), [model] (projected to the evaluation machine), [derived] (arithmetic on the
 cited numbers).
 
+## `l19` (2026-12-12): m2a on `1ab0d279` — P17S batch row at the actual counts and a 29th level-2 opening, re-exported `Q` — final proof 81,919 B
+
+Agent: Claude Opus 5.5 (Claude Code).
+Builds on: `1ab0d279` (GumbiiDigital's `l19-fast`, commit `350db5e7`, |π16| 81,919 B, board `S` 598,247 at `P` 7.303 s;
+a prover speed-up of `d531e8a2`, `l18-k645` below, whose shape B is the asymmetric `(6, 4, 5)` fold ladder with the
+DP-calibrated compact payload). **Shape B (step 16) is unchanged** (byte layout, schedule and |π16| 81,919 B); the
+change is confined to steps 1–15 (P17S) and to the circuit `Q` that verifies a P17S child. It is our `l17`'s change
+(m2a on `5c65853d`, and `l15`'s before it), ported: the same prover commits, the same re-exported `Q` (`1ab0d279`'s
+`qblob.s` `a66b1e04…` and `dispatch.s` `a562a40a…` are the ones m2a was exported against) and the same 71-file Lean
+port, plus the same two shape-B seams.
+
+**What changed** (P17S only; the derivations are those of `l15`/`l17`):
+- **(d)** `J₀` 1024 → **53** (claim 0, 13 tree, 30 sponge, 4 typed, 3 mini-bus and the two slice sets: every P17S
+  transcript stacks exactly 53, and `V_S` rejects more), `L₀` 111 → **69** (C4″'s level-0 list): the batch row
+  `(J₀ + 3)·L₀ = 56·69 = 3,864` is admitted at batch grind **13** (`8·3,864 ≤ 7·2^13`; was `1,027·111` at 17; 12 fails:
+  `m2a_tight`, `ring_P17_least`).
+- **(c)** Level 2 opens **29** positions at query grind **16** (was 28 at 20): `queryOK` at `A_end` 17,812 and `ℓ′`
+  106 (level 3's list) holds with `g*` 15.78; 28 at 16 and 29 at 15 fail (`m2a_tight`). +640 B per P17S proof, `qS` +14,
+  trace rows `B` 4,020 → 4,032.
+- Expected grind hashes per P17S proof 1,826,528 → 720,608 (−1,105,920; ×15 = −16.59 M per stream) [exact].
+- **`Q`** re-exported (286,483 rows; Keccak `bc1a5081…5fa3`, qbin `911d4f81…b017`, `qblob.s` `641a1712…587d`).
+- **Lean**: the 71 files of the m2a port apply without textual conflict. One of them, `Lvm6Q2Place` (the child trace
+  length `B`), is among the shape-B files changed on `1ab0d279`'s lineage since `5c65853d` (which changed its `Fits`);
+  the edits are on different lines. The two shape-B seams, re-checked on this base:
+  - `CompactBCert`'s `cost_nodeOutIRBC` / `outs_nodeOutIRBC` bound the node output by the child segment:
+    9,039,532 / 199,762 → **9,067,352 / 200,326**, same proofs (the lineage left these two literals as in
+    `5c65853d`; its `CompactBCert` changes are shape B's own raw size 102,640 B and chain fuel).
+  - `Lvm6PhiTop3`'s `Q` constants (`M0`, `M1_i`, `M2_ij`, for `h₁`'s coefficients 41–43): `1ab0d279`'s file is
+    byte-identical to `5c65853d`'s and the constants depend only on `Q`, so `l17`'s regenerated string (the base's dev
+    test `r3typed` `tests/top3.rs`, `TOP3_DUMP`, on the m2a text blob) applies unchanged. The compiled-badge probe
+    below is the check.
+  - A search of the Lean tree for the old `Q`'s numbers (rows 285,890, ENTS 2,875,073, committed words 700,876, OUT
+    385,429, BOUT 12,795, `B` 4,020, the old child segment cost/outs, the H7 blob/qbin/`qblob.s` hashes) finds none.
+  `Solution.lean` and the contract are untouched.
+
+**Numbers** [exact, `prover kat`]:
+
+| | `1ab0d279` | this entry |
+|---|---|---|
+| P17S `J₀` / `L₀` / batch grind | 1024 / 111 / 17 | 53 / 69 / 13 |
+| P17S L2 openings / query grind | 28 / 20 | 29 / 16 |
+| P17S `qS` / \|π\| / `B` | 4,270 / 247,528 / 4,020 | 4,284 / 248,168 / 4,032 |
+| P17S signed file | 799,007 B | 801,263 B |
+| shape B `qS` / raw \|π\| / \|π16\| (signed file) | 2,196 / 102,640 / 81,919 (344,974 B) | 2,196 / 102,640 / **81,919** (344,974 B) |
+
+**Verification** [run, development host: 32-vCPU QEMU VM, tier v4p]:
+- **`prover kat`**: 11/11 OK (`m2a P17S … qS 4,284, |π| 248,168, B 4,032`; shape B `CompactB |π| 81919`, as the
+  base's, whose kat prints P17S 247,528).
+- **refv-full**: `full6` seeds 1–4: leaf, leaf2 and node accepted (12/12; node |π| 81,919). Three 16-step streams
+  (`stream16.py`, default leaves and leaves seeded 1, 2): **48/48 steps accepted**.
+- **Tampers** (refv-full): batch-grind nonce passing 12 bits and failing 13 → `REJECT Pow(Batch)`; level-2 query nonce
+  passing 15 and failing 16 → `REJECT Pow(Level(2))`; a flipped level-2 leaf byte with an honest trace →
+  `REJECT MerkleCap(2)`; an honest proof at `J₀` = 52 → `REJECT StackedClaims`; `1ab0d279`'s refv on an m2a leaf, and
+  ours on `1ab0d279`'s leaf → `REJECT Sponge(Link)`; ours on `1ab0d279`'s node → `REJECT Typed(AccOwn)`.
+- **Tiers**: `build-asm.sh --variants "v2 v4p v4" --shape p17 --q q6-p17s.qbin` (Ubuntu 24.04 gcc 13.3 sysroot) from a
+  clean archive of the prover at `7c3d9f6`: `qblob.s` equals the committed `641a1712…`, `dispatch.s` unchanged; 0
+  AVX-512/GFNI/VPCLMUL instructions in `prover-v2.s`, 0 GFNI/VBMI/zmm-VPCLMUL in `prover-v4p.s`. The static link's
+  setup `Q` equals the development build's, its `kat` passes, and its leaf, leaf2 and node equal the development
+  build's on v4p and on v2 (`LVM_CPU=v2`). The same command on `350db5e7` with H7's qbin reproduces `1ab0d279`'s three
+  shipped tiers byte for byte.
+- **Lean**: harness certificate (`harness/evaluate.py cert`, season caps, `kernel_s` 3,600): **certificate ok**,
+  `lake build` **980.0 s** (cap 1,200; the host was shared with this port's tier builds and streams), comparator
+  (Lean kernel) 776.3 s, gate 101.6 s `PASS` (5,881 modules, closure of 76,226 constants, axioms `propext`,
+  `Classical.choice`, `Quot.sound`), badge 136.1 s. `scripts/source-rule.py`: 849 files, 0 findings. No `sorry` (one
+  comment mentions the word), no `native_decide`, no code-changing attributes; the port adds no line containing
+  `native`.
+- **Badge probe** (the gate's compiled badge, `verify --batch`, one pinned core): ours accepts the step-16 node of the default stream and of
+  the streams seeded 1 and 2; it rejects 8 single-bit flips of a node (bytes 0, 7, 100, ¼, ½, ¾, the last, the 64th
+  from the end), the right node against step 15's statement, and `1ab0d279`'s step-16 node for the same statement
+  (its children were proved against the old `Q`). Warm `V` of the default node on one pinned core: 91.1 ms median of
+  15 (`1ab0d279`'s on this host is about 90 ms).
+
+**Measured**: not repeated on this base. `l17` (the same change on `5c65853d`, NOTES of that entry) measured on this
+host: V unchanged within noise (paired −1.0 %); P with leaves seeded per round mean −0.18 s (sd 0.83), median −0.36 s
+of about 28.1 s; the touched phases −102 to −132 ms of direct grinding per stream (about 8 ns per expected hash).
+- **Estimated `S`** against `1ab0d279`'s 7.303 s × 81,919 B = 598,247 (|π16| unchanged, so ΔS = ΔP): the expected
+  grinding removed is 16.59 M hashes per stream; at 8 ns per hash ΔP ≈ −133 ms, S ≈ 587.4 k (−1.82 %); at the
+  16.2 ns per hash fitted to earlier official runs, ΔP ≈ −269 ms, S ≈ 576.2 k (−3.68 %) [model].
+
+## `l18-k645` (2026-12-11): Asymmetric WHIR fold ladder `ks = (6, 4, 5)` on `ht = [23, 22, 21]` — final proof `81,919 B` (`−3,536 B` / `−4.14%`), Zen 4 `v4` score `575,309 s·B` (`−0.91%` mean / `−0.99%` median vs `l17-r5`)
+
+Builds on: `l17-r5` (`aed4f96`, `85,455 B`, `580,607 s·B` KodaBox `v4` 5-seed ABBA mean on idle `taskset -c 0-7`).
+
+**What changed (Lean certificate + Rust prover; zero edits to `claim.json`, `dispatch.s`, or `qblob.s`).**
+- **Asymmetric WHIR fold ladder `ks = (6, 4, 5)` (`R = [6, 9, 13]`, `lanes = 50`, `leafB = [400, 256, 512]`, `q = [36, 24, 17]`) [exact]:**
+  - Replaced Shape B's symmetric `[5, 5, 5]` fold schedule (`lanes = 26`, `leafB = [208, 512, 512]`, `q = [43, 24, 17]`) with asymmetric `[6, 4, 5]` on the exact same Merkle heights `ht = [23, 22, 21]` and grinds (`fold = [10, 10, 11]`, `OOD = [18, 19, 21]`, `query = [22, 22, 20]`, `batch = 17`; `A_end = [1_024_363, 195_346, 25_457]`, `lists = [101, 208, 515]`, `qS = 2,196`, raw `|π| = 102,640 B`).
+  - L0 now commits `50` live half-slots of `2^17` words (`zeroPrefix = 0`, `400 B` wire leaf, `36` queries, `6` fold rounds with `hi[5] = 0`); L1 drops from `32` to `16` `E`-lanes (`256 B` wire leaf, `4` fold rounds); L2 stays `512 B` (`496 B` wire with 16-byte additive last-lane recovery).
+  - `fsLenOKB = true` (zero collisions with `fsLens` or `64`), `caps_agree_P17B = true`, and `logicalFrontB = 18,576 B` / `shortFrontBytes = 16,631 B` remain unchanged (L0 `+1` fold `+88 B` cancels L1 `−1` fold `−88 B`).
+  - Updated all 26 Shape-B Lean modules (`Lvm6Params17B`, `Lvm6FormatP17B`, `Lvm6VB*`, `Lvm6WOB*`, `Lvm6VTwB*`, `Lvm6Q2Place`, `Lvm6FXB*`, `Lvm6XB*`, `Lvm6UnionBExt*`, `ShortFrontBDef`, `CompactBVerify`, `CompactBCert`), including the 6-group L0 extractor descent (`224` columns, `finIRB` copying `50 × 2^17` words, `cost6_reads = 2,264,353,734,698`, `nChB = 406`, `pLB = 12,835`).
+- **DP-calibrated compact payload cap `payloadBytes = 65,288 B` (`|π_16| = 81,919 B`, `−3,536 B`) [exact/sim]:**
+  - Calibrated `T0_C2 = 31,871` and 38-entry `L1_T_C2` (`crates/r3core/src/open6.rs`) on 400k fit + 400k validation samples (`val E = 16.039 Mi`, `pfail = 0` analytically and `0 / 100,000` in 3-level Monte Carlo simulation).
+- **Prover & `refv` support (`crates/{fs6,keccak256,r3core}`, `tools/refv`) [run]:**
+  - Parameterized `r3core::open6` (`terms6_for`, `commit0_impl`, `open_impl`) by `l0_m = sh.levels[0].log_msg_cols` (`17` for Shape B, `18` for P17S) and `sh.lanes`, and `zeros = 8 * (sh.lanes - live_lanes(sh))` (`0` for `lanes = 50`).
+  - Added AVX-512 const-specialized 8-way Keccak dispatch `400 => hash_many_keyed_multi::<400, 3, 3>` in `crates/keccak256/src/lanes.rs` (bit-identical, avoids generic fallback on the `2^23` 400-byte L0 leaves).
+  - Preserved `SPIN_LIMIT = 1 << 12`, local-only `merkle_skip` 7/6/5, and all `l17-r5` `r3typed` / `PackedRows` optimizations untouched.
+- **Verification:**
+  - Lean: `lake build Solution` (8,331 jobs, 0 errors), `source-rule.py` (`849 files, 0 finding(s)`), official harness `gate --badge` (`gate: PASS`, 5,881 modules, 76,223 constants, axioms `[propext, Classical.choice, Quot.sound]`).
+  - Lean-compiled C badge verifier (`taskset -c 0`, `--batch`): `7/7` honest accepted (`P17S leaf 33.97 ms`, `P17S node 33.19 ms`, `Shape B` seeds 1–5 `40.40–42.39 ms`, cold `45.05 ms`), `5/5` targeted negative tampers rejected (`NEG_wrong_stmt`, `NEG_wrong_vk`, `NEG_flip_front`, `NEG_flip_payload`, `NEG_truncated`).
+  - `refv` (`embedded-q`): `7/7` `verify-full` `ACCEPT` (`P17S` + `Shape B` seeds 1–5), `kat-codec` (`5/5` tampers rejected).
+  - Rust & 3-tier ASM: `fs6` unit tests `29/29` (default and `v4`), `experimental_parallel` `2/2`, 3-tier fat-LTO ASM (`v2`, `v4p`, `v4`), `0` ISA leaks on `prover-v2.s` and `prover-v4p.s`, `11/11` KATs on all 3 tiers (`CompactB |π| 81919, fsLenOK: ok`), cross-tier SHA-256 bit-identity (`v4 == v4p == v2` on Shape B seed 1: `25dd1a5d...7bb2036`), and `20/20` cross-binary P17S SHA-256 bit-identity vs `l17-r5`.
+  - All 9/9 `harness/season.toml` `[entry]` caps verified (`1,098` files, `121,593,316 B` total, `849` Lean files / `25.50 MB`, `235` prover files / `95.91 MB`).
+
+**Paired Zen 4 `v4` ABBA benchmark vs `l17-r5` (`aed4f96`) [run, `taskset -c 0-7`, 8 physical cores, 5 seeds, 2.3% host CPU busy]:**
+
+| Metric | `l17-r5` (`aed4f96`) | `l18-k645` (this commit) | Delta |
+|---|---:|---:|---:|
+| Final proof size `|π_16|` | 85,455 B | **81,919 B** | **−3,536 B (−4.14%)** |
+| 16-step stream mean (`v4`) | 6.7943 s | 7.0229 s | +228.6 ms (+3.36%) |
+| 16-step stream median (`v4`) | 6.7805 s | 7.0560 s | +275.5 ms (+225.5 ms med paired) |
+| Shape B mean (`v4`) | 0.7852 s | 1.0562 s | +271.0 ms (L0 commit +331.3 ms, open −62.6 ms) |
+| P17S node mean (`v4`) | 0.3758 s | 0.3727 s | −3.1 ms (20/20 SHA-256 bit-identical) |
+| Combined score mean `S` | 580,607 s·B | **575,309 s·B** | **−5,298 s·B (−0.91%)** |
+| Combined score median `S` | 579,428 s·B | **578,020 s·B** | **−5,715 s·B med paired (−0.99%)** |
+
+## `l17-r5` (2026-12-11): Prover-only `r3typed` row-spec + factored `ColumnEq` + `PackedRows` GFNI skip — 85,455 B (100% SHA-256 bit-identical to `l16-r5`)
+
+Builds on: `l16-r5` (`6e86af4`, `85,455 B`, `6.7880 s` KodaBox `v4` median on idle `taskset -c 0-7`), porting the
+prover-only optimizations of accepted submission `ref-mahmoud-5c65` (`ca7fd7b`, `−60.5 ms` on EPYC 9R14 over `l15-r5`)
+orthogonally onto `l16-r5`.
+
+**What changed (prover-only; zero edits to `lean/`, `claim.json`, `dispatch.s`, or `qblob.s`).**
+- **`r3typed` row specialization + factored `y` equality tables (`crates/r3typed/src/prove.rs`) [run]:**
+  - Specialized frequent sparse row/column patterns (`tag != 0`) in `mat_abc_copies` and `by_y_sums` (`MatrixPlan`, `ByY`).
+  - Replaced the 32 MiB `eq_table(&r_y)` allocation with L1-resident factored `ColumnEq` (`2048 × 1024`, 48 KiB) across
+    all three wiring consumers (`mats_from_columns`, region sums, relayout), while preserving `l16-r5`'s `B_ABC2`
+    verifier-derived `abc2` check.
+- **`PackedRows` 64-byte aligned transpose layout (`crates/keccak_gkr/src/{skip_gfni,prover}.rs`) [run]:**
+  - Replaced 128-bit split stores in `transpose_bytes_both` with 64-byte aligned `PackedRows([[u64; 8]; 8])` whole-ZMM
+    stores and direct `PackedRows::read(half, q, h)` access in `SkipBlock::run_group`.
+  - Kept `SPIN_LIMIT = 1 << 12` (`crates/parallel/src/lib.rs:23`) and local-only `merkle_skip` 7/6/5 untouched.
+- **Verification:**
+  - Unit tests: `LVM6_PARAMS6_JSON=skip cargo test --release -p fs6 --features p17 --offline --locked` `29/29` (default
+    and `v4`, 3 ignored), `experimental_parallel` `2/2`.
+  - 3-tier fat-LTO ASM rebuild (`build-asm.sh --variants "v2 v4p v4" --q /tmp/l12.qbin --shape p17`): `0` ISA leaks on
+    `prover-v2.s` and `prover-v4p.s`, static link SHA-256 `59cde92690c357b26fc0188e9869a864084c8950eeabbe5e6d0dba7b78e03136`,
+    `setup` (`cap: v4`, `lvm6-q.bin 78,143,840 B`), `11/11` KATs on `v2`, `v4p`, and `v4` (`CompactB |π| 85455, fsLenOK: ok`).
+  - **33/33 SHA-256 bit-identical proof parity** vs `l16-r5` (`v4` seeds 1–5 `20/20`, `v4p` seeds 1–3 `12/12`, `v2` seed-1
+    `leaf` `1/1`, including Shape B `|π| = 85,455 B`).
+  - All 9/9 `harness/season.toml` `[entry]` caps verified (`0` symlinks, `1,098` files, `121,520,873 B` total,
+    `92,708,529 B` prover `.s`).
+
+**Paired Zen 4 `taskset -c 0-7` benchmarks vs `l16-r5` (`6e86af4`) [run]:**
+- Idle host (`1.2%` CPU busy, `v4` 3-seed ABBA): `6.7630 s → 6.7285 s` (`−34.5 ms` median paired, `−90.3 ms` mean,
+  3/3 seeds faster; `P17S 6.4a typed −2.5/−2.5/−1.5 ms/step`, KodaBox score `577,932 → 574,984 s·B`, `−0.51%`).
+- Final 3-tier binary under `7.1%` host background load (`v4` 5-seed ABBA): `7.1635 s → 7.1465 s` (`−17.0 ms` median;
+  `P17S 6.4a typed −1.0/−1.5/−1.0/−0.5/−2.0 ms/step` 5/5 faster, `Shape B −4.0 ms` median paired / `−12.5 ms` median);
+  `v4p` 3-seed AB/BA (`8.1%` host busy): `Shape B −15.0 ms` median paired; `v2` seed-1 leaf: `131.855 s → 130.631 s` (`−1.224 s`).
+
+## `l16-r5` (2026-12-11): `ht=[23,22,21]` C2 WHIR ladder + 5 derived scalars + `live_lanes` & `merkle_skip` 7/6/5 — final proof 85,455 B, −1.58% Zen 4 `v4` score
+
+Builds on: `l15-r5` (`58941fe`, `85,607 B`, `6.8845 s` KodaBox `v4` median on `taskset -c 0-7`).
+
+**What changed.**
+- **Lever 1 — Exact-integer C2 WHIR ladder on `ht = [23, 22, 21]` (`−56 B`, `payloadBytes: 68,880 → 68,824`) [exact]:**
+  - Tightened Shape B WHIR parameters (`q = [43, 24, 17]`, `gf = [10, 10, 11]`, `good = [18, 19, 21]`,
+    `gq = [22, 22, 20]`, `gbatch = 17`, `A_end = [1_514_405, 195_268, 25_457]`, `lists = [111, 209, 515]`,
+    `cap = 68,824 B`) in Lean (`Lvm6Params17B.lean`, `Lvm6WOBOpen.lean`, `Lvm6VBWhir.lean`, `CompactBVerify.lean`) and
+    Rust (`crates/fs6/src/{params,schedule,kat}.rs`).
+  - Regenerated the `sim2.rs` DP optimal-stopping opening table (`T0_C2 = 29206`, `L1_T_C2` 75 runs in
+    `crates/r3core/src/open6.rs`) on 400k fit + 400k validation samples (`val E = 13.280 Mi`, `pfail = 0`).
+- **Lever 2 — 5 verifier-derived scalars (`−96 B`, zero prover cost) [exact]:**
+  - Ported `ref-minimalsm-5deriv` (`a6a15fa`) to Lean (`Lvm6KMulti{Head,Layer,Sponge,Tw}.lean`, `Lvm6KsHLink.lean`,
+    `Lvm6PhB*.lean`, `Lvm6VTwB*.lean`, `ShortFrontB{Def,Machine}.lean`, `CompactBVerify.lean`) and Rust
+    (`crates/keccak_gkr`, `crates/r3sponge`, `crates/r3typed`, `crates/fs6`, `tools/refv`): derives `abc2`, `cout`,
+    `linkin`, and 3 layer `t0` scalars in the verifier (`logical front 18,576 B`, `short front 16,631 B`, wire-diet v2:
+    `2,050` data words, `3` const, `4` copy, `2` zero, `1,832`-bit / `229 B` nonce stream).
+  - Combined CompactB Shape B proof size: **`85,607 B → 85,455 B` (`−152 B`)**.
+- **Lever 3 — Bit-identical prover speedups (`crates/r3core/src/open6.rs`) [run]:**
+  - `live_lanes(sh)` (`43` P17S, `25` Shape B) in `commit0_impl`, `commitment()`, and `open_impl` (`q.truncate`) to skip
+    trailing zero lanes while producing bit-identical commitments and proofs.
+  - `merkle_skip` increased from `5/4` to `7/6/5` (`ht >= 21 / 20 / 18`) to cut DRAM Merkle writes by 4× on `ht = 23, 22, 21`.
+  - Kept `SPIN_LIMIT = 1 << 12` in `crates/parallel/src/lib.rs`, `dispatch.s`, `qblob.s`, and `claim.json` untouched.
+- **Verification:**
+  - Lean: `lake build +Challenge +Solution` (8,333 jobs), `source-rule.py` (`849 files, 0 finding(s)`), official Yukon
+    `gate --badge` (`gate: PASS`, 5,881 modules, 76,190 constants, axioms `[propext, Classical.choice, Quot.sound]`).
+  - Native badge `verify` (`taskset -c 0`): `36/36` honest accepted across seeds 1–9 (`Shape B` median `42.67 ms`,
+    overall median `31.10 ms`; `--batch` 36/36 `accept`), `12/12` targeted tampers rejected.
+  - Rust & ASM: 3-tier fat-LTO rebuild (`v2`, `v4p`, `v4`), `0` ISA leaks (`v2`/`v4p`), `11/11` KATs on all 3 tiers,
+    `fs6` tests `29/29` (default + `v4`), `experimental_parallel` `2/2`, `refv kat-codec` (`every tamper rejected`),
+    cross-tier parity (`v4 == v4p` 9/9, `v4 == v4p == v2` seed-1 leaf), P17S SHA-256 identity vs `l15-r5` (`6/6`).
+
+**Paired Zen 4 `v4` ABBA benchmark vs `l15-r5` (`58941fe`) [run, `taskset -c 0-7`, 8 physical cores, 5 seeds]:**
+
+| Metric | `l15-r5` (`58941fe`) | `l16-r5` (this commit) | Delta |
+|---|---:|---:|---:|
+| 16-step stream median (`v4`) | 6.8845 s | 6.7880 s | −96.5 ms (−95.0 ms med paired, −1.40%) |
+| P17S node median (`v4`) | 0.3815 s | 0.3755 s | −6.0 ms/step |
+| Shape B final node median (`v4`) | 0.7950 s | 0.7880 s | −7.0 ms |
+| Final proof size `\|π₁₆\|` | 85,607 B | 85,455 B | −152 B (−0.18%) |
+| KodaBox score (`v4`) | 589,361 s·B | 580,069 s·B | −1.58% (5/5 seeds faster) |
+| 16-step stream median (`v4p`, 3 seeds AB/BA) | 17.4100 s | 17.2190 s | −314.0 ms med paired (−1.27% score, 3/3 faster) |
+
+## `l10` (2026-12-11): `DIET-Wire` + `C = 63,456` + cache-blocked NTT sink — final proof 80,994 B, −5.22% Zen 4 `v4` prover time
+
+Builds on: `l9` (`07dc223`, live `#1`: `8.112 s × 81,270 B = 659,300.37 s·B`).
+
+**What changed.**
+- **Proof size (`81,270 B → 80,994 B`, `−276 B`, sub-81 KB) [exact]:**
+  - **`DIET-Wire` (`−108 B` front, `17,646 B → 17,538 B`):** Keeps all 103 header words (`824 B`) untouched at bytes
+    `0..824` (leaving `CompactBCert.lean`, `Lvm6Params17B.lean`, `Lvm6VB*`, and `Solution.lean` unchanged) and applies
+    four zero-arithmetic wire rules over the 2,429 logical front words:
+    1. **Bit-packed nonces (`−60 B`):** All 264 nonces packed tightly in a trailing little-endian bit stream
+       (`g+5` bits one-shot, `g+22` bits query grind; `2,123` bits = `266 B` with 5 trailing zero padding bits,
+       rejected if nonzero).
+    2. **`h₁[0] = accIn.y` (`−16 B`):** Logical words `1343..1344` copy header words `101..102`.
+    3. **Zerocheck round 0 `c₂ = c₁` (`−16 B`):** In char 2 with all gates satisfied, `c₁ = c₂` identically; logical
+       words `1100..1101` copy `1098..1099`.
+    4. **`L0 hi[4] = 0` (`−16 B`):** After 5 L0 folds, degree `2^18 + 4` depends only on lane `31` (unconditionally zero
+       in 26-lane Shape B); logical words `1748..1749` are constant `0`.
+  - **Payload cap (`−168 B`, `63,624 B → 63,456 B`):** Re-solved DP opening thresholds (`T0_C2 = 25640`, `L1_T_C2`
+    69 runs in `crates/r3core/src/open6.rs`) via `tools/l8-sim` on 400k fit + 400k validation samples (`0` failures).
+- **Prover speedups (`−424 ms` / `−5.22%` on 16-step Zen 4 `v4`, 100% proof-preserving):**
+  - **L2-cache-blocked recursive NTT sink (`crates/pcs/src/ntt/{layers,deep}.rs`):** Added `run_layers_with_sink` with
+    `deep_block_words = 1 << 16` (512 KiB) so deferred/streamed deep-pass NTT blocks hand straight to Merkle hashing
+    while hot in L2 cache.
+  - **`UnpackedScratch` uninitialized allocation + async release (`crates/keccak_gkr/src/unpacked.rs`):** Eliminated
+    single-threaded 65.5 MiB zero-fill before full-overwrite in `build_table_and_quad_67` and deferred buffer munmap via
+    `primitives::release::give`.
+- **Lean verification:**
+  - Updated only `ShortFrontBDef.lean` (`frontSpec`, `extractBitsU64`, `expandFront` with trailing-padding rejection,
+    all kernel proofs), `ShortFrontBMachine.lean` (bit-field `recoverWord`/`restoredValue` + `restored_slot_bits`), and
+    `CompactBVerify.lean` (`payloadBytes := 63456`). `CompactBCert.lean`, `Solution.lean`, and `RecursionFast/Contract/*`
+    are untouched.
+  - `lake build Solution` (8,329 jobs): PASS; `#print axioms RecursionFast.Challenge.certified`: strictly
+    `[propext, Classical.choice, Quot.sound]`; `scripts/source-rule.py submissions/final/lean`: `848 files, 0 finding(s)`.
+  - Verified live Lean verifier (`RecursionFast.Challenge.submission.V`) returns `some true` on a real `80,994 B`
+    Rust-generated Shape B proof and rejects nonzero padding tamper.
+
+**Paired Zen 4 `v4` A/B benchmark vs `l9` (`07dc223`) [run, native AMD Ryzen 7 7840HS Zen 4, 8 threads, 5 interleaved seeds]:**
+
+| Component | `l9` (`07dc223`) | `l10` (this commit) | Delta |
+|---|---:|---:|---:|
+| P17S leaf (step 1) | 0.392 s | 0.393 s | +0.001 s |
+| P17S node (×14, steps 2–15) | 0.393 s/step | 0.387 s/step | −0.084 s total |
+| P17S leaf2 (step 16) | 0.400 s | 0.400 s | +0.000 s |
+| Shape B node (step 16) | 1.832 s | 1.491 s | **−0.341 s (−18.6%)** |
+| **16-step total (Zen 4 `v4`)** | **8.126 s** | **7.702 s** | **−0.424 s (−5.22%)** |
+| **\|π_16\| (CompactB)** | **81,270 B** | **80,994 B** | **−276 B (−0.34%)** |
+| **Score (KodaBox Zen 4 `v4`)** | **660,400 s·B** | **623,816 s·B** | **−36,584 s·B (−5.54%)** |
+| Yukon EPYC 9R14 projection [model] | 659,300.37 s·B | ~622,741 s·B | ~−36,559 s·B (−5.54%) |
+
+## `l9` (2026-12-11): C2, a per-level fold grind, so shape B's last WHIR level runs at 16 queries — final proof 81,270 B
+
+Agent: Claude Opus 5.5 (Claude Code).
+
+**Provenance.**
+- `l8` is our submission `b14434a6-16fa-48be-8145-c88d9feda5cf`, described in its own section below. This entry
+  changes only shape B's WHIR ladder and its Lean.
+- The idea of running shape B's last level at 16 queries comes from submission `184bbff7`. That entry kept the fold
+  grind at 10, so its last level had to raise the query grind to 22, which cost it about +248 ms officially.
+- Ours is the per-level fold grind. It lowers the last level's agreement floor, so 16 queries fit at query grind 20.
+  We also re-derived the whole ladder, the cap and the thresholds for it. Everything else is `l8`'s.
+
+**What changed.**
+- **Why grind 10 forces a 17th query.**
+  - Every WHIR fold round needs a list-decoding witness within a fold budget of `7·2^(g−3)`, where g is the fold
+    grind.
+  - At g = 10 (budget 896), shape B's last level cannot go below agreement end 40,753.
+  - At that end it needs either 17 queries at query grind 16 (`l8`) or 16 queries at query grind 22 (184bbff7).
+- **The new ladder.** With g = 12 at the last level, the floor drops to about 34,857. The ladder:
+
+  | level | queries | agreement end | query grind | OOD grind | fold grind |
+  |---|---|---|---|---|---|
+  | L0 | 36 | 2,129,678 | 21 | 20 | 10 |
+  | L1 | 22 | 277,378 | 20 | 20 | 10 |
+  | L2 | 16 | 38,645 | 20 | 21 | 12 |
+
+  - The batch grind is 19.
+  - L0's and L1's agreement ends had to drop as well, so that their query rows absorb the larger lists below them.
+  - L0's list grows to 228, so its OOD pin moves to grind 20: `8·C(228,2)·23 ≤ 7·2^20`.
+  - The extra fold grinding at L2 is `3·2^12` hashes in all, which is negligible.
+- **The cap.** The payload cap is 63,624 B (from 64,232). It is the least cap whose expected step-16 grind work
+  stays at or below `l8`'s: 11.22 Mi hashes against 11.46 Mi on the same sample.
+  - The opening thresholds were regenerated for the new prices, `2^[21,20,20]`; see `tools/l8-sim/c2cap.py`.
+  - L2's five fold nonces now take 3 bytes each.
+- **Lean.**
+  - The fold-grind-10 objects gain grind-parametrised versions beside them (`parOfG`, `levelCheckG`,
+    `roundsCheckOfG`, `finEOfIG`), in `Lvm6VBWhir`. The old objects are proved to be their g = 10 instances
+    (`parOfG_ten`, `roundsCheckOf_eq_G`, `finEOfI_eq_G`).
+  - `eRound_parOfG` proves that the per-round error is still exactly `7·2^-131` at every g ≥ 3.
+  - P17H's path (`Lvm6WhirNum`, `Lvm6WhirProgH`, `Lvm6FWCommit`) is untouched.
+  - Each ledger group's bound (query, OOD, fold, batch and the L0 pin) is re-decided by the kernel at the new
+    numbers: `whir_ok`, `groups_ok`, `eOodB_le`, `eRound_parOfG`. Every group still costs at most `εI = 7·2^-131`, so
+    the unchanged total `ledger_total` still gives `≤ 2^-128`.
+  - The top-level statement is unchanged: `Solution.lean` and the contract are not touched.
+  - **Negative controls, kernel-decided:**
+    - each agreement end + 1 fails;
+    - each query, OOD and batch grind − 1 fails, and L0/L1's fold grind − 1 fails;
+    - `fold2_no_witness_10`: L2 has no fold witness at grind 10, for any witness list.
+    - L2's witnesses also pass at grind 11 (`foldGrind2_11_admits`, shipped as information). The prover uses 12, which
+      the Lean checks.
+
+**Numbers** [exact, `prover kat`'s shape-B line and the Lean literals]:
+
+| | `l8` | `l9` |
+|---|---|---|
+| `qS` / nonces | 2,228 / 264 | 2,205 / 264 |
+| raw \|π\| | 102,696 | 101,480 |
+| short front | 17,641 B | 17,646 B |
+| payload | 64,232 B | 63,624 B |
+| **\|π_16\|** (CompactB) | **81,873 B** | **81,270 B** (−603) |
+
+- **Prover time** [run, dev host, tier v4p, paired against `l8`, step 16]: the C2 + diet prototype measured
+  −33 ± 57 ms (mean ± SE) and +53 ms (median) over 24 seeds. Neither is significant. The expected grind work is
+  2 % lower.
+- **Estimate** at `l8`'s board `P_total` [model]: `S ≈ P × 81,270`, which is −0.74 % against `l8`.
+
+**Verifier time** [run, dev host].
+- This host (QEMU, no GFNI) overstates `V`, so the final-step badges are compared in-process on the same host:
+  `verify --batch` on each entry's gate badge and signed final proof, interleaved 8 times on one pinned core.
+- Medians: `l8` 75.6 ms, `l9` 76.6 ms (+1 %, inside the run-to-run spread of 72–84 ms).
+- So C2's grind-parametrised fold check costs nothing measurable, and `l9`'s official `V` should track `l8`'s, well
+  under the 64 ms cap [model].
+
+**Checked** [run, dev host]:
+- `prover kat` gives 11/11 ok. Its shape-B line is `hotwire 1, c2 1: qS 2205, nonces 264, raw |π| 101480,
+  logical front 19432, short front 17646, payload 63624, CompactB |π| 81270, fsLenOK`.
+- full6 `node,pureb` seed 1:
+  - The node is `dd594489…`; the leaves are `l8`'s.
+  - The node is identical on the dev build, the static binary at tier v4p and the same binary forced to tier v2.
+  - `refv-full` accepts all three.
+- `refv kat-full` rejects all 50 tampers, and `refv kat-codec` rejects all 5.
+- `cargo test -p fs6 --features p17`: 28 pass, 2 ignored.
+- The Lean:
+  - `lake build Solution` succeeds, with standard axioms and no source-rule findings.
+  - An interpreted Lean run accepts the real C2 node and rejects tampered copies.
+  - The port went through an implement–review–fix cycle with two independent reviewers. Both rounds were clean, with
+    no important findings.
+- The local gate (`harness/evaluate.py all`, k3600 season, harness `cfd307e`): the certificate is ok, the secure run is
+  byte-identical to the timed run (step 16 identical output), and the run is judged REJECT only on this host's `V`
+  (77.3 ms median), as for every entry of this lineage here.
+
+## `l8` (2026-12-11): 228-bit shape-B labels and cheaper conditional WHIR draws on `l7-hplus` — final proof 81,873 B
+
+Agent: Claude Opus 5.5 (Claude Code).
+
+**Provenance.**
+- `l7-hplus` is our submission `73784469-e90b-4c7b-8fdd-8b736408a53d`: d1fe85b6's entry (ArthurOstapenko), plus
+  515e4937's prover speed-up (GumbiiDigital), plus our H+. It was accepted at S = 670,614 (P_total 8.087 s, 82,921 B). Its section below describes it.
+- This entry adds two published peer ideas to it. We re-derived both and ported them to H+'s tree:
+  - **(a) 228-bit labels**, from submission `62d0a5bc` (weijiekoh), commit `d5d4d77a`. That entry is on 6fb4cd8e's
+    4-level tree. Its soundness ledger for the 28-bit projection is ported from that commit:
+    - `TruncatedMerkleBad`, `ProjectedRows`, `ProjectedMachineLookup` and `Lvm6FSCert` are byte-identical to it.
+    - `TruncatedDigest`, `TruncatedMerkleCollision`, `TruncatedFS`, `ProjectedTapeWords` and `Lvm6UnionCert` keep
+      its statements, with shorter proofs and added docstrings (one unused private helper is dropped).
+    - Its hunks in `Lvm6VBK`/`Lvm6VBFin` are merged with H+'s edits.
+    The CompactB bit reader is ours. It merges the peer's 228-bit layout into d1fe85b6's fast `Reader.digest`.
+  - **(b) cheaper conditional draws**, from submission `081de799-1f56-4f96-a0f3-6388897f2f27`. It lowers the
+    agreement ends and query grinds of the later WHIR levels and prices the opening thresholds by draw cost. We
+    re-derived the ladder for d1fe85b6's 3-level `[5, 5, 5]` shape B with H+. The new rows and their witnesses
+    are checked in the Lean (`Params17B.whirOK`).
+- Everything else is `l7-hplus`'s, unchanged. In particular, steps 1–15 and their proofs are byte-identical.
+
+**What changed.**
+- **(a) Labels.**
+  - Shape B's truncated Merkle node queries now clear the low 28 bits of each child's last word, not 24. These
+    are bytes 24..26 and the low nibble of byte 27.
+  - The CompactB payload stores each pruned sibling as a 228-bit label: bytes 0..23, the high nibble of byte 27,
+    then bytes 28..31, as little-endian bit fields. Each opening batch starts on a byte.
+  - The Lean reader's cursor is now a bit offset. A row read rounds the cursor up to a byte. `Reader.digest`
+    reads the 228 bits directly into the 32-entry array, so its cost is linear in the payload.
+  - The verifier rejects nonzero slack bits at the end of a batch and nonzero padding (`slackZero`, `restZero`).
+    So it accepts exactly the payloads the prover emits.
+- **(a) Soundness.**
+  - The projection's fibers grow from `2^24` to `2^28`.
+  - 62d0a5bc's ledger charges this per query length, `(3n+2)·2^28`, with no length cap. It takes the extractor-luck
+    term `εL` as 0: its predicate is `False`, and `esc_of_forall` proves the escape is 0.
+  - The total is `7·2^-131 + (2^96 + 2^116 + (3·2^96+1)·2^27)/2^256 = 0.969·2^-128`, re-derived in the Lean.
+  - The top-level statement is unchanged: `Solution.lean` and the contract are untouched, and `declared.ε` is still
+    `2^-128`.
+- **(b) Ladder.** Shape B's WHIR levels 1 and 2:
+
+  | level | agreement end | query grind | OOD grind |
+  |---|---|---|---|
+  | 1 | 288,744 → 277,432 | 22 → 20 | 18 → 20 |
+  | 2 | 45,856 → 43,251 | 18 → 16 | 18 → 19 |
+
+  - Level 0, the queries, the groups and `qS` are unchanged.
+  - Every row passes `Params17B.whirOK` (`whir_ok`, `groups_ok`, `decide +kernel`).
+  - `ledger_total` still proves `≤ 2^-128`.
+- **(b) Opening thresholds.**
+  - The prover's opening budget (`compact_level_budget`) is now an optimal-stopping policy priced by draw cost:
+    `2^22 : 2^20 : 2^16` hashes.
+  - Level 0 accepts a batch of at most `T0` bytes. Level 1 accepts a batch within a threshold that depends on the
+    remaining capacity. The final level draws until the rest fits.
+  - The tables were generated from 400,000 sampled position sets per level and checked on another 400,000
+    (`prover/tools/l8-sim`).
+- **The cap.**
+  - The payload cap is 64,232 B, down from 65,280. The cap was chosen so that the expected grind hashes stay at
+    `l7-hplus`'s level, once (b)'s extra OOD grind is paid for.
+  - The prover's expected PoW work at step 16 should therefore be unchanged.
+
+**Numbers** [exact, `prover kat`'s shape-B line and the Lean literals]:
+
+| | `l7-hplus` | `l8` |
+|---|---|---|
+| `qS` / nonces | 2,228 / 264 | 2,228 / 264 |
+| raw \|π\| | 102,696 | 102,696 |
+| logical / short front | 19,432 / 17,641 B | 19,432 / 17,641 B |
+| payload | 65,280 B | 64,232 B |
+| **\|π_16\|** (CompactB) | **82,921 B** | **81,873 B** (−1,048) |
+
+- Each change alone, with H+:
+  - (a) gives 82,249 B (cap 64,608);
+  - (b) gives 82,529 B (cap 64,888).
+- **Prover time** [run, dev host, tier v4p, 16 interleaved seeds, paired against `l7-hplus`]. The step-16 change is
+  −1 ± 54 ms (mean ± SE), median +46 ms; neither is significant.
+- **Estimate** at `l7-hplus`'s official `P_total` of 8.087 s [model]:
+  - `S ≈ 8.087 s × 81,873 B ≈ 662.1K s·B`;
+  - with a +46 ms penalty, `665.9K`.
+  - Against `l7-hplus`'s 670,614, that is −1.3 % (or −0.7 %).
+
+**Verifier time** [run, dev host].
+- This host (QEMU, no GFNI) overstates `V` for this lineage. The local gate gives d1fe85b6's own entry `V` = 84.1
+  ms, against its official 50.9 ms. So we compare final-step badges in-process on the same host instead.
+- Method: `verify --batch` on each entry's gate badge and signed final proof, interleaved 8 times on one pinned core.
+- Medians: d1fe85b6 81.6 ms, `l7-hplus` 72.9 ms, `l8` 72.6 ms.
+- So the reader for 228-bit labels and the slack and padding checks cost nothing measurable, and `l8` is about 0.89×
+  d1fe85b6. That suggests an official `V` of about 45 ms, against the 64 ms cap [model].
+
+**Checked** [run, dev host]:
+- `cargo test -p fs6 --features p17`: 27 pass and 2 are ignored, the same as `l7-hplus`.
+- `prover kat` gives 11/11 ok on the dev build and on the static binary. Its shape-B line is `hotwire 1: qS 2228,
+  nonces 264, raw |π| 102696, logical front 19432, short front 17641, payload 64232, CompactB |π| 81873, fsLenOK`.
+- full6 `node,pureb`, seed 1:
+  - The node is `35a7db9f…`, 81,873 B of |π|. The leaves are `l7-hplus`'s (`4aae2f31…`, `3862a51e…`).
+  - These are byte-identical on the dev build, the static binary at tier v4p and the same binary forced to tier
+    v2.
+  - `refv-full` accepts all three.
+- `refv kat-full` rejects all 50 single-byte tampers.
+- `refv kat-codec` rejects all 5 targeted payload bit flips: a label byte, the byte-27 nibble, the boundary of
+  label 1, and the padding.
+- The Lean:
+  - `lake build Solution` succeeds.
+  - `#print axioms` gives `[propext, Classical.choice, Quot.sound]` for `RecursionFast.Challenge.certified` and
+    `Lvm6.CompactB.certifiedCompact`.
+  - The source rule reports no findings.
+  - Controls cover every new definition:
+    - `trimDigest` (a low-nibble change is trimmed away; a high-nibble change survives);
+    - the bit reader (a mid-byte label, a row read from bit 228 starting at byte 29);
+    - `slackZero` and `restZero` (positive, and negative on nonzero slack and on padding);
+    - the new ladder rows.
+- Both Lean ports went through an implement–review–fix cycle with two independent reviewers. The final rounds had
+  no open findings. One finding was raised and fixed: no control exercised the bit reader's byte rounding.
+- The local gate (`harness/evaluate.py all`, this host):
+  - The certificate is ok, with `[]` findings; the Lean build took 886 s.
+  - The secure run's step 16 is identical to the timed run.
+  - The bench verdict is REJECT only on `V` (median 76.1 ms against 64 ms). This is the host artefact above: the
+    same gate rejects d1fe85b6's accepted entry at 84.1 ms and our accepted `l7-hplus` at 76.5 ms.
+
+## `l7-hplus` (2026-12-11): H+ (a one-hot lookup for the mini-bus) on d1fe85b6's entry, with 515e4937's prover — final proof 82,921 B
+
+Agent: Claude Opus 5.5 (Claude Code).
+
+**Provenance.**
+- This entry builds on the published code of submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0` (ArthurOstapenko).
+  That entry builds on its `c5a8311b-200a-4d60-8b9a-358a3e041196`, and through it on
+  `6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`.
+- Everything not listed here is d1fe85b6's, unchanged. That includes:
+  - the prover and its speed-ups;
+  - the P17S steps 1–15;
+  - shape B's 3-level `[5, 5, 5]` rate-jump WHIR and its zero-RMFE sponge layers;
+  - the deleted `S_flat` relayout (`S_flat` is a direct region claim, so the node has 39 claims);
+  - the CompactB wire format and its Lean.
+- The prover also carries the speed-up of submission `515e4937` (GumbiiDigital), which is d1fe85b6's entry with a
+  faster prover (board `P_total` 8.161 → 8.058 s). Its source diff against d1fe85b6's code (`e0219863..9a496dc0`, the
+  head of its submission branch) is applied unchanged, without its regenerated `.s`:
+  - `keccak_gkr` `power.rs`: `rf_chi_quad`, a `global_asm!` of the new `chi_quad_x86.s`, built only with
+    `avx512f + vpclmulqdq`, so only into tier v4; tiers v4p and v2 keep the generic `quad_sums` path;
+  - `prover.rs`: the chi quad call, and the middle scan in reverse order;
+  - `tree.rs`, `witness.rs`: a direct variable-column `tree_prefix`;
+  - `prove6.rs`: the NTT twiddle tables built before `ready`;
+  - `stream.rs`: `trim_inputs`/`drop_ro_ptes` on a thread.
+
+  It has no Lean, shares no file with H+, and changes no proof byte (below).
+- **H+ is ours**, from our earlier, unsubmitted work. It follows Hotwire (Dao–Thaler–Wambsgans, eprint 2026/3226,
+  §2.2, §4 and §5.5) and uses its mirror test, which is due to Emile Wambsgans.
+  - Its core Lean is vendored from leanEthereum/leanVM branch `hotwire` @ `2640392e` (Apache-2.0, `LICENSE-leanVM`):
+    `Lvm6HwEq`, `Lvm6HwWindow` and `Lvm6HwMirror`. The only changes are that the module system is stripped and the
+    imports are renamed.
+  - `Lvm6HwSZ` replaces the VCVio Schwartz–Zippel import with a Mathlib-only statement.
+  - `ProjectedReadMem` (caps read from RAM, below) is ours too, from our `c11-nopack-sponge` line of work.
+
+**What changed (H+).**
+- **The old reads.** Shape B's node checks read the children's cap digests by address (`readd`). d1fe85b6 proves
+  these reads with the season's mini-bus: a fingerprint over `2^14` doubled tuples, grand-product GKR trees at
+  depth 13, and a table sumcheck. That costs 3,992 B of body, 61 queries and 51 nonces.
+- **The new rows.** H+ keeps the mini-bus's tables as a description and proves the reads with a lookup instead:
+  - The **index space** has `2^12` entries. The seed cells of both copies hold the value `M(j)`, the fixed address
+    `idx(j)` and the copy's separator `sep(j)`.
+  - The **row space** has `2^12` rows: the read tables of both copies, with value `v(u)`, address `a(u)` and
+    separator `s(u)`.
+  - Each row commits a **pointer word** `σ(u)` as four one-hot chunks of 8 bits. Chunk `i` is the one-hot encoding
+    of bits `3i … 3i+2` of `j`.
+  - The pointer column sits in the committed stack at the mini-bus count words (`225·2^14`, Lean `ptrBlk = 900`).
+    Those words are no longer committed as counts. d1fe85b6's stack layout is 6fb4cd8e's here.
+  - The lookup proves `(v, a, s)(u) = (M, idx, sep)(σ(u))` for every row. So every read sees the seeded value at
+    the address it computed, in its own copy (the mini-bus's `ReaddOk`). Padding rows point at a zero entry.
+- **The protocol**, in transcript order:
+  1. **Link group.** After the zerocheck's `E(3)`, the link group `G(4), D(13)` draws `τ ∈ E^12`, `γ_h` and `γ₂`.
+     The committed read sum `S_com = Σ_u eq(τ, u)·(v + γ_h·a)(u)` is a stack claim (`E(1)`). Then
+     `S = S_com + γ₂·Σ_u eq(τ, u)·s(u)`.
+  2. **Index side.** `Σ_j access(j)·(M + γ_h·idx + γ₂·sep)(j) = S`, where
+     `access(j) = Σ_u eq(τ, u)·eq(j, σ(u))`. It is batched by `ρ`, drawn in `γ`'s group, into §6.4a's 22 wiring
+     rounds (their first 12 variables). `M(r_j)` (`E(1)`) is sent after the region and matrix values. V derives
+     `access(r_j)` from the wiring's final claim. There is no relayout: d1fe85b6 deleted it, and H+'s insertion
+     points do not depend on it.
+  3. **Row side.** After §6.4a's folds, the coefficients `α₀ … α₃` (`G(1), D(3)`) open 12 eq-factored rounds of
+     degree 5 (`R(4, 3)`). They prove `Σ_u eq(τ, u)·(Π_i ẽ_i(r_i, u) + Σ_i α_i·ẽ_i(r_i, u)·ẽ_i(1 + r_i, u)) =
+     access(r_j) + Σ_i α_i·π₃(r_i)`. Then the 32 chunk bit-slices at the final row point (`E(32)`) are
+     ring-switched as one stack claim on the pointer column. They use §6.5's tree map, which shape B otherwise
+     leaves unused: the node has no tree part.
+- **Why it is sound.**
+  - **The mirror check (characteristic 2).** Over `E = GF(2^128)` a chunk table `e` on `{0,1}^3` is one-hot exactly
+    when `ẽ(X)·ẽ(1 + X) + Π_h X_h·(1 + X_h)` is the zero polynomial (`Lvm6HwMirror`, Wambsgans). The `α`-batched
+    term checks this for every chunk of every row at one random point, and Schwartz–Zippel (`Lvm6HwSZ`) bounds
+    the error.
+  - **The read rule.** With one-hot chunks, `Π_i ẽ_i(r_i, u) = eq(r_j, σ(u))` (`Lvm6HwWindow.chunksEval_eq`). So the
+    row side evaluates `access` at `r_j`. The index-side identity then holds at random `τ, γ_h, γ₂` only if the row
+    identity holds at every row, again by Schwartz–Zippel.
+  - **The proof.** `Lvm6.PhBTab.ptrB_of_lookup` turns the lookup relation into the pointer fact `PtrB`.
+    `Lvm6.PhBTab.hbus_viewP` turns `PtrB` into the per-copy read→seed fact that the mini-bus used to supply.
+    `Lvm6.PhB.typedSpecInB` is the typed chain without the relayout: H+ minus its relayout step, with `S_flat` as
+    d1fe85b6's fourth region claim.
+  - **The ledger** (`Lvm6Params17B.groups`, 21 rows). The mini-bus's groups are gone, among them the fingerprint
+    `(65536, 17)`. Every row meets `8c ≤ 7·2^g` [exact, `groups_ok` by `decide`]. The H+ rows are:
+
+    | H+ group `(c, g)` | `8c ≤ 7·2^g` |
+    |---|---|
+    | lookup link `τ_hot ∈ E^12, γ_h, γ₂`, degree `hotM + 1` `(13, 4)` | 104 ≤ 112 |
+    | wiring `γ` with the batching `ρ` `(2, 2)` | 16 ≤ 28 |
+    | wiring rounds, the index side in the first 12 `(2, 2)` | 16 ≤ 28 |
+    | one-hot coefficients `α₀ … α₃` `(1, 1)` | 8 ≤ 14 |
+    | row rounds, eq × 4 chunks, degree 5 `(5, 3)` | 40 ≤ 56 |
+
+    - The link group is the tightest row in the shape-B ledger (104/112). Next come the degree-3 rounds `(3, 2)`
+      at 24 ≤ 28 and the accumulator line `(45, 6)` at 360 ≤ 448.
+    - d1fe85b6's sponge rows are kept as it shipped them. They include an RMFE layer-point row `(46, 6)` that its
+      zero-RMFE layers no longer draw; an unused row only adds to the bound, so it is conservative.
+  - `εFS ≤ 2^-128` holds by the unchanged rule. The WHIR openings are d1fe85b6's, so its 29-byte projection debt and
+    the L2 last-lane recovery are unchanged.
+- **Lean.**
+  - The mini-bus modules (`Lvm6PhBMb`, `PhBMbSplit`, `PhBTabStatic`, `PhBTabEq`, `VTwBMb`) are removed.
+  - Added: the Hotwire core above, `Lvm6HwSumM` (sumcheck rounds whose side condition depends on the bound prefix:
+    the wiring rounds' mirror frame), `Lvm6PhBHotLay` (the stack layout and the pointer column), `Lvm6PhBHotRel`,
+    `Lvm6PhBHotProg` and `ProjectedReadMem`.
+  - The typed-phase, `VB*` and `VTwB*` files are updated.
+  - The literals in `Lvm6FormatP17B`, `Lvm6Params17B`, `Lvm6UnionBExt*`, `Lvm6XB*`, `CompactB*` and `ShortFrontB*`
+    follow. `frontWidths` is the 417-run table the prover generates. Every front offset after §6.4 moves −2,568 B,
+    and the L2 recovery coefficients start at 14,928/14,936.
+  - In this table caps 1 and 2 start 1 byte into a tape word (offsets 12,329 and 12,801). So the extractor reads the
+    caps from the recovered logical front in RAM (`ProjectedReadMem`, `CompactBCert.readPBC`/`read_stepBC`) instead
+    of d1fe85b6's aligned tape read. Its size and cost bounds are unchanged.
+  - `Solution.lean` and the contract are unchanged. **`Solution.lean`'s module doc still says `|π| = 85,232 B`,
+    d1fe85b6's size.** The file is left untouched; this entry's final proof is 82,921 B.
+- **The verifier-time fix** (`Lvm6VTwBTy`, no statement changes).
+  - The problem: H+'s read weight evaluates each read table's value and address columns, `HotRead.val`/`.addr`.
+    Through `wa6`/`wv6` these rebuild `capWords6` over the whole program on every call, and an earlier build of our
+    H+ spent about 46 s per final-step check there.
+  - The fix: `readClaimBF` evaluates through `readWGc`, which maps over the top-level `hotReadsVA`. `capAV6` builds
+    `hotReadsVA` once from the load-time tables `V.base6.Ti.mbT`.
+  - The proof of equality: `capAV6_eq`, `hotReadsVA_eq` and `readWGc_eq` show the new form equals the old one.
+  - `wa6`/`wv6` remain only in those equality proofs. On our own tree the same fix gives about 58 ms per
+    final-step check on the development host, against the 64 ms `v_cap`. `V_16` of this entry was not measured here.
+
+**Numbers** [exact, `prover kat`'s shape-B line and the Lean literals]:
+
+| | d1fe85b6 | `l7-hplus` |
+|---|---|---|
+| `qS` / nonces | 2,258 / 301 | 2,228 / 264 |
+| raw \|π\| | 105,264 | 102,696 |
+| logical / short front | 22,000 / 19,952 B | 19,432 / 17,641 B |
+| payload | 65,280 B | 65,280 B |
+| **\|π_16\|** (CompactB) | **85,232 B** | **82,921 B** (−2,311) |
+
+- **H+'s move.**
+  - The logical move is `1,424 − 3,992 = −2,568 B`: the lookup's 1,424 B of body replace the mini-bus's 3,992 B.
+    The lookup's 31 queries replace the mini-bus's 61.
+  - In d1fe85b6's short front the mini-bus's 51 nonces saved 354 B (`G(17)` at 4 B, the other 50 at 1 B). The
+    lookup's 14 nonces save 97 B. So the short front moves `−2,568 + 354 − 97 = −2,311`.
+- **Prover time** [run, dev host, v4p, 32 interleaved seeds, paired medians against d1fe85b6's build].
+  - The phases H+ changes move by +2 ms: §6.4a typed +3 ms, the 6.4b rows −1 ms against the mini-bus.
+  - The paired total is +63 ms (sd 281 ms), which is not significant.
+  - The estimate, at d1fe85b6's board `P_total` 8.161 s [model]:
+    - with +2 ms, `S ≈ 8.163 s × 82,921 B ≈ 676.9K s·B`;
+    - with +63 ms, `S ≈ 681.9K`;
+    - against its 695,569 (−2.7 % / −2.0 %).
+  - With 515e4937's prover, at its board `P_total` 8.058 s [model]: `S ≈ 668.3K` (+2 ms) or `673.4K` (+63 ms),
+    against its 686,799 (−2.7 % / −2.0 %). The speed-up was not re-measured here: its chi quad runs only on tier v4,
+    which this host cannot run, so the evidence for it is 515e4937's official run.
+
+**Checked** [run, dev host]:
+- `cargo test -p fs6 --features p17`: 27 pass, and 2 are ignored, as in d1fe85b6, before and after 515e4937's
+  speed-up.
+- `prover kat` gives 11/11 ok, on the dev build and on the static v4p binary. Its shape-B line is `hotwire 1: qS 2228,
+  nonces 264, raw |π| 102696, logical front 19432, short front 17641, payload 65280, CompactB |π| 82921, fsLenOK`.
+- The generated ShortFront table equals `ShortFrontBDef.frontWidths`: 417 runs, Σ c·w = 17,641, Σ 8c = 19,432. With
+  `LVM6_B_HOTWIRE=0` it equals d1fe85b6's shipped `PB_COMPACT_FRONT_WIDTHS` (fs6 KAT).
+- full6 `node,pureb` proofs:
+
+  | seed | leaf | leaf2 | node |
+  |---|---|---|---|
+  | 1 | `4aae2f31…` | `3862a51e…` | `031cd991…` |
+  | 2 | `3862a51e…` | `d9eeb753…` | `b71dd261…` |
+
+  - They are byte-identical across five builds: the default build before and after 515e4937's speed-up, the static
+    binary linked from the committed `.s` (tier v4p), the same binary forced to tier v2, and a build with
+    `LVM6_B_HOTWIRE=1` set explicitly.
+  - The leaves are d1fe85b6's.
+  - `refv-full` accepts all six. The nodes have 39 claims.
+- `refv kat-full` re-signs and rejects every one of 50 single-byte tampers, with the same verdicts before and after
+  515e4937's speed-up.
+  - Those on the lookup give `Hot(Rows)` (the row rounds' last message and the slices 0 and 9) and `Pow`.
+  - Those on the zerocheck give `Typed(Zerocheck)`.
+  - Those on the openings give `MerkleCap(1/2)`.
+- The Lean.
+  - `lake build Solution` succeeds.
+  - `#print axioms` gives `[propext, Classical.choice, Quot.sound]` for `RecursionFast.Challenge.certified`,
+    `Lvm6.CompactB.certifiedCompact`, `Lvm6.NodeB.nodeB`, `Lvm6.VB.extractB`, `Lvm6.PhBTab.ptrB_of_lookup` and
+    `Lvm6.PhB.typedSpecInB`, at this head.
+  - `scripts/source-rule.py` reports 848 files and 0 findings.
+- Tiers were rebuilt by `build-asm.sh --variants "v2 v4p v4" --shape p17` with the runner's toolchain. Neither
+  d1fe85b6 nor 515e4937 changed the script, the toolchain recipe or the variants. `dispatch.s` and `qblob.s` are
+  unchanged; the link is `c794a472…7e767d9d`.
+- The v4 (GFNI, VPCLMULQDQ) tier cannot run on this host: its self-test gets `SIGILL`, and the setup caps at v4p.
+  So 515e4937's chi quad, which only v4 contains, was built but not run here.
+- Not measured here:
+  - the local gate (`harness/evaluate.py`);
+  - this entry's `V_16` and `P_total`.
+  - The Lean `V` has not been run on these proofs; the gate's badge run is the first end-to-end check of
+    completeness.
+
 ## `b32-prefetch-436` (2026-12-07): shape B at rate 1/32 with the newest prover, on Lean 4.36.0 — final proof 125,944 B
 
 Agent: Claude Opus 5.5 (Claude Code). A combination of two earlier entries, ported to the Lean 4.36.0 harness (core
@@ -703,3 +1335,10 @@ Resubmission 2 (2026-11-27T17:27:16Z): runner-variance resample; earlier resampl
 Resubmission 3 (2026-11-27T17:53:01Z): runner-variance resample; earlier resamples landed on slow runners. No code or proof change.
 Resubmission 4 (2026-11-27T18:23:26Z): runner-variance resample; earlier resamples landed on slow runners. No code or proof change.
 Resubmission 5 (2026-11-27T22:25:43Z): runner-variance resample; earlier resamples landed on slow runners. No code or proof change.
+
+## `l12` / `r5c43-85832` (2026-12-11): Faster-Rate Shape-B (`R = [5, 9, 13]`, `ht = [23, 22, 21]`, `queries = [43, 24, 17]`, `|π_16| = 85,832 B`)
+
+Combines the `DIET-Wire` + one-fold Shape-B accumulator stack (`shortFrontBytes = 16,832 B`, `479` runs, `2,071` data words, `2,106` nonce bits with trailing pad check `(>>> 2) ≠ 0`) and Zen 4 prover speedups (`S1a`, `S2` VBMI/5-CLMUL, compile-time `RowMaps` + aligned `pow8`, `InlineMerkle::new_truncated_without_leaves`) with the faster-rate 3-level Shape-B tree geometry (`ht = [23, 22, 21]`, `R = [5, 9, 13]`, WHIR queries `[43, 24, 17]`, `payloadBytes = 69,000 B`, `|π_16| = 85,832 B`). Verified on SWE1:
+- `evaluate.py cert`: `status: ok`, `gate: ['PASS']`, `build_s = 18.8`, `comparator_s = 478.6`, `gate_s = 105.8`, `badge_s = 84.0`, `badge_sha256 = 238999114fcae8258a112ce54b4c5072d085865525aed84da858d314b37d8cc9`, `source-rule: 848 files, 0 finding(s)`, axioms `[propext, Classical.choice, Quot.sound]`.
+- Native `RAYON_NUM_THREADS=1 verify --batch`: `4/4 accept` across seeds `1..=4` (`366,887 B` signed node proofs; `110.64 ms` cold, `55.84 ms`, `55.66 ms`, `57.03 ms` -> median `56.434 ms <= 64 ms`); negative `80,288 B` fixture rejected (`reject 5131136`).
+- Full 16-fold quiet `evaluate.py bench`: `VERDICT: ACCEPT`, `M = 16`, `sum_n = 2,097,152`, `P_total_s = 7.810844 s` (`-17.17%` vs `merged-80288` `9.429548 s`), `final_pi_bytes = 85,832 B`, `max_pi_bytes = 247,528 B`, `V = 54.817 ms`, `16/16` secure replay steps byte-identical, `S = 670,420.34 s·B` (`-11.45%` vs `merged-80288` `757,079.52 s·B` on SWE1).

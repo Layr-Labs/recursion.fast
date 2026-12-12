@@ -170,7 +170,7 @@ theorem treeProgS6_P17 (x : Hdr) :
   rw [K.treeProgS6, if_pos treeShape_P17, if_pos (by decide)]
   rfl
 
-theorem contRows6_eq : SP.contRows6 = rowsBK2 4020 7567 8032 := rfl
+theorem contRows6_eq : SP.contRows6 = rowsBK2 4032 7567 8032 := rfl
 
 /-- At `P17` the sponge phase is the caller, then the link, mapped by `spS`. -/
 theorem spongePhase6_P17 (x : Hdr) : SP.spongePhase6 P17 x = SP.spongeBody := by
@@ -192,7 +192,7 @@ theorem tree_afterV {x : Hdr} {P : K.TreeOut → Prop}
 
 theorem sponge_afterV {x : Hdr} {P : K.SpOut → Prop} {Q : SP.LinkOut → Prop}
     (hs : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) P)
-    (hl : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Q)
+    (hl : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4032 7567 8032)) Q)
     (hp : PowLay M (layItems (spItems 13 ++ linkItems 13) aSp)) {vs : List V.Val} (hn : NoRows vs)
     (he : EvMatch M (layItems (spItems 13 ++ linkItems 13) aSp) (vs.map toEv)) :
     ∃ s, afterV (SP.spongePhase6 P17 x) vs = some (.ret s) ∧ ∃ o lk, P o ∧ Q lk ∧ s = SP.spS o lk := by
@@ -243,7 +243,7 @@ theorem dec_of_runs {tyOf : Hdr → Lvm6.Ty.TyInst6}
     {layY : List LEv}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
     (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Pl)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4032 7567 8032)) Pl)
     (hY : Runs M layY (Lvm6.Ty.typedProgE (tyOf (hdrOf6 π)).Ti L (tyOf (hdrOf6 π)).pw (tyOf (hdrOf6 π)).acc) Py)
     {vc vt vs vy vr vo : List V.Val}
     (hsplit : (acc.map (V.NV.val π)).reverse = vc ++ (vt ++ (vs ++ (vy ++ (vr ++ vo)))))

@@ -7,7 +7,7 @@ import Lvm6NodeTailO
 /-!
 # V1's openings carry `FDep`; the ring slots (WP N4-split, for N4-tail)
 
-* **`ring_slots`**: `PowLayO`, `NoRows`, `OEvMatch` of `segR ws` against `layRing6 17 aRing`
+* **`ring_slots`**: `PowLayO`, `NoRows`, `OEvMatch` of `segR ws` against `layRing6 13 aRing`
   (`aRing = partLane preR`; the ring part `B, G(17), D(32)` is plain, `simPart`).
 * **`rowsF_segO`**: `RowsF FDep [] (segO ws)` for every `ws`. V1's `j`-th opening value is `.rows j ps r`:
   `j` because every level reads its cap before its opening (`caps` has `j + 1` entries then), `ps` because
@@ -36,7 +36,7 @@ local notation "πW" => reassemble6 P6 (decode6 P6 ws)
 /-- The ring part's first lane. -/
 def aRing : ℕ := partLane preR
 
-theorem bl_ring (a : ℕ) : QC.layRing6 17 a = QC.bl (layItems P17.ringPart a) := rfl
+theorem bl_ring (a : ℕ) : QC.layRing6 13 a = QC.bl (layItems P17.ringPart a) := rfl
 
 theorem oevMatch_bl {M : Mem} {l : List LEv} {evs : List Ev} (h : EvMatch M l evs) :
     QC.OEvMatch M (QC.bl l) evs := by
@@ -58,8 +58,8 @@ variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Mem}
 
 include hw hM hpow in
 /-- **The ring segment's slot facts** (`htail_of_cc`'s `hpR`, `hnR`, `heR` at `aR = aRing`). -/
-theorem ring_slots : QC.PowLayO M (QC.layRing6 17 aRing) ∧ NoRows (segR ws) ∧
-    QC.OEvMatch M (QC.layRing6 17 aRing) ((segR ws).map toEv) := by
+theorem ring_slots : QC.PowLayO M (QC.layRing6 13 aRing) ∧ NoRows (segR ws) ∧
+    QC.OEvMatch M (QC.layRing6 13 aRing) ((segR ws).map toEv) := by
   obtain ⟨-, -, -, w, hI, hL⟩ := split6 hw hM hpow
   rw [its17, List.flatMap_append] at hI
   obtain ⟨-, e1, n1, p1, -, -, -⟩ := simPart (lvOf P17) P17.levs streamOkP17 hw hM hpow P17.ringPart
@@ -452,8 +452,8 @@ theorem lev0 : (P17.levs.getD 0 default).ht = 20 ∧ (P17.levs.getD 0 default).t
     V.Lev.per (P17.levs.getD 0 default) = 6 ∧ V.Lev.draws (P17.levs.getD 0 default) = 20 := by decide
 theorem lev1 : (P17.levs.getD 1 default).ht = 18 ∧ (P17.levs.getD 1 default).t = 56 ∧
     V.Lev.per (P17.levs.getD 1 default) = 7 ∧ V.Lev.draws (P17.levs.getD 1 default) = 8 := by decide
-theorem lev2 : (P17.levs.getD 2 default).ht = 18 ∧ (P17.levs.getD 2 default).t = 28 ∧
-    V.Lev.per (P17.levs.getD 2 default) = 7 ∧ V.Lev.draws (P17.levs.getD 2 default) = 4 := by decide
+theorem lev2 : (P17.levs.getD 2 default).ht = 18 ∧ (P17.levs.getD 2 default).t = 29 ∧
+    V.Lev.per (P17.levs.getD 2 default) = 7 ∧ V.Lev.draws (P17.levs.getD 2 default) = 5 := by decide
 theorem lev3 : (P17.levs.getD 3 default).ht = 15 ∧ (P17.levs.getD 3 default).t = 28 ∧
     V.Lev.per (P17.levs.getD 3 default) = 8 ∧ V.Lev.draws (P17.levs.getD 3 default) = 4 := by decide
 theorem lev4 : (P17.levs.getD 4 default).ht = 12 ∧ (P17.levs.getD 4 default).t = 29 ∧
@@ -464,8 +464,8 @@ theorem posAt0 (E : List Ev) : posAt 0 E = List.ofFn fun k : Fin 117 ↦
     (Whir.posE2 20 6 20 117 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (20 + 1)).getD k' 0) k : ℕ) := rfl
 theorem posAt1 (E : List Ev) : posAt 1 E = List.ofFn fun k : Fin 56 ↦
     (Whir.posE2 18 7 8 56 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (8 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt2 (E : List Ev) : posAt 2 E = List.ofFn fun k : Fin 28 ↦
-    (Whir.posE2 18 7 4 28 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (4 + 1)).getD k' 0) k : ℕ) := rfl
+theorem posAt2 (E : List Ev) : posAt 2 E = List.ofFn fun k : Fin 29 ↦
+    (Whir.posE2 18 7 5 29 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (5 + 1)).getD k' 0) k : ℕ) := rfl
 theorem posAt3 (E : List Ev) : posAt 3 E = List.ofFn fun k : Fin 28 ↦
     (Whir.posE2 15 8 4 28 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (4 + 1)).getD k' 0) k : ℕ) := rfl
 theorem posAt4 (E : List Ev) : posAt 4 E = List.ofFn fun k : Fin 29 ↦
