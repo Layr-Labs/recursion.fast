@@ -208,14 +208,14 @@ theorem noLoopT_nodeOutIR : NoLoopT nodeOutIR :=
     noLoopT_rightOutIR _ _ _ _⟩
 
 /-- **The exact cost** at `P17` (P17S (C4″)). -/
-theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 8199873 := by
+theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 8213783 := by
   simp only [nodeOutIR, nodeOutIRL, cost, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     cost_leafStmtIR, cost_leftOutIR leftSegD tB6 sB6 t okX_left, segCost_left,
     cost_rightOutIR nD colB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   simp only [nD]
   norm_num
 
-theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 624774 := by
+theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 625056 := by
   have h := outs_leftOutIR_le leftSegD tB6 sB6 t
   rw [segOuts_left] at h
   simp only [nodeOutIR, nodeOutIRL, outs, emit6IR, tcp6IR, tcp6Body, outs_leafStmtIR,

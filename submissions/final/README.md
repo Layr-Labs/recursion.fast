@@ -1,5 +1,61 @@
 # half-leaf
 
+> **`l30` (2026-12-12) · 80,318 B.** Our `l26` (`b1`, 80,318 B) with scaraven's cheaper P17S grinding (`f13a5965`,
+> as ported in our `l28`: steps 1–15 only, re-exported `Q`, regenerated `bpTree`) and GumbiiDigital's prover speed-ups
+> from `976ad1d3`/`0652feb5` (`SkipBlock4` fused EVAL, `MaybeUninit` sumcheck scratch, thread-local lane scratch,
+> 2-vector masked NTT sweeps, sparse `0x87` `rf_chi_quad`, 64B-aligned `RowsWindow`, `merkle_skip` retune). Prover-only:
+> the shape-B proof is byte-identical to the merge without them. |π_final| **80,318 B**. See `NOTES.md` § `l30`.
+
+> **`l26` (2026-12-12) · 80,318 B.** Our `b1` on `eac0e427`: shape B's sponge phase no longer opens the committed
+> middle states with 8 slot rounds, and the link's zero test drops its 14-round shift sumcheck. Both linear claims
+> become stack claims in WHIR's batch (36 instead of 39); the verifier evaluates their weights at WHIR's point.
+> Geometry, commitments and payload are unchanged; −768 B. See the `l26` section of `NOTES.md`.
+
+> **`l28` (2026-12-12) · 81,086 B.** scaraven's **m2a** (`f13a5965`, on `1ab0d279`) ported onto our `l22`
+> (`eac0e427`): steps 1–15 (P17S) only, with the batch row `(J₀ + 3)·L₀` at the actual counts (`J₀` 53, `L₀` 69, batch
+> grind 17 → 13) and level 2 at 29 openings with query grind 16 (was 28 at 20). P17S |π| 247,528 → 248,168 B (`qS`
+> 4,284, trace rows `B` 4,032). The circuit `Q` is f13a5965's re-export (text blob Keccak `bc1a5081…5fa3`, qbin
+> `911d4f81…b017`, `qblob.s` `641a1712…587d`) with its `Lvm6DataLay*`/`Lvm6DataPhi*` tables; the fast `Φ_Q`
+> evaluator's class-bucket tree (`bpTree`) is regenerated for it. Shape B (step 16) is unchanged: |π_final|
+> **81,086 B**. See `NOTES.md` § `l28`.
+
+> **`l22` (2026-12-12) · 81,086 B.** Shape B omits the zero word at offset 160 of each distinct
+> L0 leaf, uses query grind 21 with OOD and batch grinds 20 and 19, and fits all three opening
+> batches into 65,112 B. The first section of `NOTES.md` gives the list bounds and calibration.
+
+> **`l21` (2026-12-12) · 81,262 B.** GumbiiDigital's `d531e8a2` (asymmetric WHIR fold ladder `ks = (6, 4, 5)`,
+> 81,919 B) with three shape-B changes from our `a0156b77`/`e6dcd83c` line: no accumulator line fold (V checks
+> `Φ_Q(a) = y_A` and the own claim directly and computes `y_B = Φ_Q(p_B)`; −641 B), the first sponge input slice
+> derived by the verifier (−16 B), and the verifier speed-ups that pay for the third `Φ_Q` evaluation. The WHIR
+> geometry and payload are `d531e8a2`'s unchanged. See the l21 section of `NOTES.md`.
+
+> **`l9` (2026-12-11).** `l8` (below) with **C2**, a per-level fold grind in shape B's WHIR ladder. The last level's
+> fold grind is 12, which lowers its agreement floor, so it runs at 16 queries and query grind 20; the 16-query idea is
+> from `184bbff7`. The ladder, cap and thresholds were re-derived and checked in the Lean. |π_final| **81,270 B**
+> (`l8`: 81,873; −603 B). See `NOTES.md` § `l9` and `prover/PATCHES.md` § `l9-proto`, § `l9`.
+
+> **`l8` (2026-12-11).** `l7-hplus` (below) with two published peer byte reductions in the final proof (shape B),
+> re-derived and ported onto H+: **228-bit Merkle sibling labels** (the idea and the soundness ledger of
+> `62d0a5bc`, weijiekoh; our CompactB bit reader) and **cheaper conditional WHIR draws** (the idea of `081de799`;
+> the ladder re-derived for this 3-level shape and checked in the Lean). |π_final| **81,873 B** (`l7-hplus`: 82,921;
+> −1,048 B). See `NOTES.md` § `l8` and `prover/PATCHES.md` § `l8`.
+
+> **`l7-hplus` (2026-12-11).** Submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0` (ArthurOstapenko; built on its
+> `c5a8311b-200a-4d60-8b9a-358a3e041196` and, through it, `6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`) with one protocol
+> change to the final proof (shape B), **H+**: the mini-bus (offline memory checking of the children's cap-digest
+> reads: fingerprint and grand-product GKR at depth 13) is replaced by a **one-hot lookup** in the style of Hotwire
+> (Dao–Thaler–Wambsgans): one committed pointer word per read row in four one-hot chunks, the index side batched into
+> §6.4a's wiring sumcheck, the row side with the characteristic-2 mirror check (Wambsgans) folded in.
+> |π_final| **82,921 B** (d1fe85b6: 85,232; −2,311 B), `qS` 2,228 (−30). **Everything else is published code, not
+> ours**: d1fe85b6's prover and its speed-ups, steps 1–15 (byte-identical proofs), the 3-level `[5, 5, 5]` rate-jump
+> WHIR, the zero-RMFE sponge layers, the deleted `S_flat` relayout, the CompactB wire format and its Lean; and the
+> prover speed-up of submission `515e4937` (GumbiiDigital; its commit `9a496dc0`: the AVX-512/VPCLMULQDQ chi quad
+> `chi_quad_x86.s`, the direct `tree_prefix`, the NTT twiddles before `ready`, the page trim on a thread), which
+> changes no proof byte. **H+ is ours**, from our earlier (unsubmitted) work; its Hotwire core Lean
+> (`Lvm6Hw{Eq,Window,Mirror}`) is vendored from leanVM's `hotwire` branch (Apache-2.0). The sections below are as
+> d1fe85b6 shipped them: they do not describe its shape-B changes (their newest entry is `b32-prefetch-436`), which
+> its submission note does. See `NOTES.md` § `l7-hplus` and `prover/PATCHES.md` § `l7-hplus`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
@@ -178,10 +234,11 @@ leanVM's own proofs. The shape is a build feature: `build-asm.sh --shape p17` bu
 `prover-v4.s` Zen 4 with GFNI and VPCLMULQDQ), plus the `cpuid` dispatcher `dispatch.s` and `qblob.s`.
 
 `prover/qblob.s` is the circuit `Q` in compact form, embedded so that the binary reads no blob file. To reproduce it,
-run `lvm6-prover qpack q6-p17s.blob q6-p17s.qbin` on the text blob (sha256
-`410a891c57d140e6237f705057b5e779fc1809bceec66701d8c87b4036b3f425`, Keccak-256
-`e917082a3f65feb734971975e5e0d5f80968f7922d0adbc5b7466986f6eb937c`), with a `p17` build of the prover (which builds P17S). The qbin's
-sha256 is `e0da8583be625669cc6d38724ec05a63e2c604d73e243d31ec86311f69918529`; its header carries the shape tag 0x53 ('S'),
+run `lvm6-prover qpack q6-p17s.blob q6-p17s.qbin` on the text blob (`l19`, the m2a re-export: sha256
+`96e54743f0e3e3fa32f27bdf4e79573078d7f2583fe6b6bd56f21287841f8e70`, Keccak-256
+`bc1a5081ef062d904203aa211f35917e8b81f0b1b8e117e8380a987850e35fa3`; H7's was sha256 `410a891c…f425`, Keccak-256
+`e917082a…937c`), with a `p17` build of the prover (which builds P17S). The qbin's
+sha256 is `911d4f81db5bab96c2606c75ddf07b05403c674b6de2d5b858d93e9bc7d8b017` (H7's: `e0da8583…8529`); its header carries the shape tag 0x53 ('S'),
 and `build-asm.sh` refuses a qbin whose tag does not match `--shape`. Then run:
 
 ```sh
@@ -198,21 +255,23 @@ with `dpkg -x`; its header gives the fetch and link commands. The `.s` sha256s:
 | file | sha256 |
 |---|---|
 | `dispatch.s` | `a562a40a2e5017597d210f2c77cd511d5bceb7dc86cd5284f731a69bb41d4bd8` |
-| `prover-v2.s` | `4af8b1dcdcb7ca988d04ed165fefd92e07dbf88131d9cb5bada09a9b07c9f74f` |
-| `prover-v4.s` | `6251c71848cc14fdf241eba9e0977eea1c13cdd0a42b4bbd7a48be305469010b` |
-| `prover-v4p.s` | `761702a4aa6677160b81151ce8a7ac1578e4de70dc12acd0e56ca23e3159fe20` |
-| `qblob.s` | `a66b1e04e59721d65b5729f8f1c2b0f259d446244622ebe90a7cd1228f98a96c` |
+| `prover-v2.s` | `1e296058b006b3b5f6291ff37e0cd704f7b675ca0a6b0b6e437064aed5b42c46` |
+| `prover-v4.s` | `bd0cc5b45161eba9c3144f48bb0a0ae1c91e05ffb2f5528e7f7d15d2b565822a` |
+| `prover-v4p.s` | `e7b22cf18874ececae481274c483b757bdac0087a3732d9db0ba1ec7718f7bde` |
+| `qblob.s` | `641a1712f976c03af630daa30e3106734cb0d0e48c3dd92515623f9904a4587d` |
 
-(Updated for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
-link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of these files is the binary
+(Updated for `l30`, 2026-12-12: the three tiers re-emitted, by the same per-tier emit and `suffix-asm` pass, from this entry's sources: `l26`'s `b1` prover with the m2a P17S changes and the prover files ported from GumbiiDigital's `0652feb5` (including the sparse `0x87` `chi_quad_x86.s`, so `prover-v4.s`'s `rf_chi_quad` is again the 88-CLMUL kernel `52c35dc3` shipped); `qblob.s` and `dispatch.s` are unchanged. `prover-v2.s` has no `zmm`/`ymm`; `prover-v4p.s` has no GFNI, VBMI or wide `vpclmulqdq`. A static `x86_64-linux-gnu-gcc` link of the five `.s` files passes `prover kat` 11/11 (tier v2) and reproduces the dev host's seed-1 signed node, leaf and leaf2 byte for byte. `l26` (`7fb5d8db`) re-emitted its tiers without updating this table (it shipped `prover-v2.s` `a99228fa…`, `prover-v4.s` `24ae92c3…`, `prover-v4p.s` `afc08f0b…`); the rows replaced here were `l28`'s: `prover-v2.s` `02b08e8a…87f0`, `prover-v4.s` `f5e5f2e4…acdb`, `prover-v4p.s` `090077ba…86d6`. Before, updated for `l28`, 2026-12-12: the three tiers re-emitted from this entry's sources (`52c35dc3`'s prover plus the m2a P17S changes) with the m2a qbin `911d4f81…b017`, by the same per-tier emit and `suffix-asm` pass used for `l22`; `qblob.s` is `f13a5965`'s `641a1712…587d` and `dispatch.s` is unchanged. A static `x86_64-linux-gnu-gcc` link of the five `.s` files passes `prover kat` 11/11 and reproduces the dev host's seed-1 signed node byte for byte. `l22` had re-emitted the tiers without updating this table; its shipped tiers were `prover-v2.s` `cda4dce5…`, `prover-v4.s` `f42bbf81…`, `prover-v4p.s` `b50b38bb…`. Before, for `l19` (`f13a5965`, on `1ab0d279`), 2026-12-12, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit `7c3d9f6`, with the m2a qbin (sha256 `911d4f81db5bab96c2606c75ddf07b05403c674b6de2d5b858d93e9bc7d8b017`): the three tiers and `qblob.s` change (the re-exported `Q`), `dispatch.s` does not; link `fbfda50a02539f9872fdf274b52d18f99f338df732c591ffd3961bcceba36c18`. The same command on `1ab0d279`'s own prover (commit `350db5e7`) with H7's qbin reproduces its three shipped tiers byte for byte (`prover-v2.s` `36109424…bbe3`, `prover-v4.s` `e1ab6ae5…8c5b`, `prover-v4p.s` `1d11de18…e232`; link `b864823e…d8f7`), which this table had not recorded. Before, updated for `l9`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit: the three tiers change (C2, `LVM6_B_C2` = 1), `dispatch.s` and `qblob.s` do not; link `deaf888f7637f0a5d11d0d120d2ff81bb8d28c530732645032ec790a0218ba32`. Before, for `l8`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit (the later commits change only comment text, with line counts unchanged, and documentation): the three tiers change (228-bit shape-B labels and the cheaper conditional draws, `LVM6_B_LABEL228` = `LVM6_B_DRAWS` = 1), `dispatch.s` and `qblob.s` do not; link `9ead97b667db4256e9146e5a3ccc7903b8508108a70bbd63a8b5be8165945e11`. Before, for `l7-hplus`, 2026-12-11, same command on Ubuntu 24.04's gcc 13.3 / binutils 2.42 / libc6-dev 2.39 sysroot and Rust 1.99.0, from a clean `git archive` of the entry: the three tiers change (H+'s one-hot lookup, `LVM6_B_HOTWIRE` = 1, and 515e4937's prover speed-up, whose chi quad `chi_quad_x86.s` is in `prover-v4.s` only), `dispatch.s` and `qblob.s` do not; link `c794a472662e4ffb2bec424fc2bc1a04d01d6a0f6acbc38f80def46b7e767d9d`. Before, as shipped by `d1fe85b6`, which did not update this table: `prover-v2.s` `52d6379c…5d814b18`, `prover-v4.s` `488a2ce3…1b9f4e2b`, `prover-v4p.s` `98f98474…7d0025`, link `e324b6e4…474ad0aa`. Before, for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
+link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of the H7 files was the binary
 `1fced6a5…f9a50d` (H7: regenerated in an Ubuntu 24.04 container with the pinned gcc 13.3 / binutils 2.42, after the same container reproduced the previous tiers and link `837e3a5f…` bit-exactly) [measured-x86]. `prover kat` runs the known-answer tests (its
-schedule line names `FORMAT6 v2.6 (P17)`), and `prover info` prints the tier and `embedded Q e917082a…937c`.
+schedule line names `FORMAT6 v2.6 (P17)`), and `prover info` prints the tier and `embedded Q bc1a5081…5fa3` (`l19`; H7: `e917082a…937c`).
 
 **Data.** The text blob, the class table and the layout come from one export of the Lean circuit at `P17`
 (`q6-p17`; class table `c19b3498…0ce4`), written by a development exporter (a compiled Lean executable over the
 definitions of `Q` and its layout). The exporter is a development tool and is not in this root; H7 rebuilt it (it reproduces the P17 export byte for byte and wrote the P17S export `q6-p17s`, class table `4995f1e2…`). The encoder of the
 `Lvm6DataPhi*` modules is `tools/phb.py` (`python3 tools/phb.py q6-p17.cls OUTDIR`); on the class table
-`c19b3498…0ce4` it reproduces all 19 shipped `Lvm6DataPhi*` modules byte for byte. None of these files is trusted
+`c19b3498…0ce4` it reproduced the P17 modules byte for byte; for `l19` (and our `l17`), on the m2a export's class table
+(`q6-p17s.cls`, sha256 `c5bc0a7399e1959bcfd6bf3af5c7f1645f1785b5b85815d82bddcd10ee4cd5d5`) it reproduces all 19
+shipped `Lvm6DataPhi*` modules byte for byte. None of these files is trusted
 (see above).
 
 **Run.** `prover setup DIR` runs each tier's self-test and writes `DIR/lvm6-q.bin`, the raw form of `Q`. Each request
