@@ -298,6 +298,9 @@ pub fn prove(cfg: &Cfg) -> Kat {
                 fix(Tamper::Final(idx), &mut fin, idx);
             }
             tr.absorb_e(&fin.iter().copied().map(fs_e).collect::<Vec<_>>());
+            if sh.magic == fs6::schedule::MAGIC_B {
+                tr.bind();
+            }
             let pos = draw_positions(&mut tr, l);
             open_level(&mut tr, &cur, &pos, i, tamper);
             let (mut f, mut w) = (d.f[..1 << mu].to_vec(), d.w.clone());
