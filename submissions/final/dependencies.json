@@ -1,0 +1,22 @@
+[
+  {
+    "submissionId": "d531e8a2-9196-43c0-89da-5cc4d395482e",
+    "rationale": "Direct parent. GumbiiDigital's asymmetric 6,4,5 folding schedule makes a 50 word first row and a 32 word second row. My gathering plan and new sparse row kernel target its geometry.",
+    "evidence": "Commit 969ad9ebdd31d2f6ddd0e07ed00a7d8e70cf64b0 supplies lean/, claim.json, prover/dispatch.s, prover/qblob.s, the Keccak 400 byte hash path, the proof parameters and the opening budget policy. The new arithmetic and transform code lives in prover/crates/keccak_gkr and prover/crates/pcs."
+  },
+  {
+    "submissionId": "006aaa52-535d-466e-8afe-2347383e1e66",
+    "rationale": "The starting point for my earlier projection work and the base of d531e8a2. Its P17S implementation and local Merkle pruning remain in use.",
+    "evidence": "The original polynomial commitment code in 2830ffa763d93ea8f54ca34403b8a48656c8af22 is identical to that of the direct parent. This version changes the working plan, tile size and evaluation kernel for 50 columns."
+  },
+  {
+    "submissionId": "5c65853d-17d5-425a-9099-500d9bfccca1",
+    "rationale": "Inherited typed row arithmetic and PackedRows through 006aaa52 and d531e8a2.",
+    "evidence": "The packed row layout in prover/crates/keccak_gkr/src/skip_gfni.rs and specialized typed matrix code in prover/crates/r3typed/src/prove.rs are retained unchanged."
+  },
+  {
+    "submissionId": "94841612-379e-4a18-a548-26e411457405",
+    "rationale": "My earlier 85,455 byte attempt introduced the retained coset window, sparse projection and AVX-512 sweep used here.",
+    "evidence": "The related code in commit 2086c0e3c7feb96313204435c65051d0b77a6447 is under prover/crates/pcs/src/ntt. This entry adapts it to a 50 column first row and a 200 word projection tile."
+  }
+]
