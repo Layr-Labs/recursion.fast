@@ -53,8 +53,8 @@ theorem mem_rows6 {B i : ℕ} :
     · exact Or.inr ⟨i - 8033, by omega, by omega⟩
 
 /-- **`B` at `P17`** (FORMAT6 v2.6 §6.3; P17-freeze §1.3). -/
-theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 546688 ∧
-    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4020 := by
+theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 548304 ∧
+    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4032 := by
   rw [Lvm6.planOf_P17_eq]
   decide +kernel
 

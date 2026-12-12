@@ -123,7 +123,7 @@ theorem openGoodW (inst : Hdr → Ty.TyInst6) : Stmt.openGoodC Whir.GWDc (phases
   X.openGoodC_W1
 
 /-- **`listL` from a key that fixes `L₀`**: if every shape with `P17`'s opening constants has `L₀ ≥ P17.L₀`, the list
-bound holds for `I6` (`ID`'s `L₀` is `111`, which is `P17.L₀` by definition; `Itriv`'s is `0`). `openKey` reads `L₀` (its last conjunct), so the hypothesis holds: `listL_I6`. -/
+bound holds for `I6` (`ID`'s `L₀` is `69`, which is `P17.L₀` by definition; `Itriv`'s is `0`). `openKey` reads `L₀` (its last conjunct), so the hypothesis holds: `listL_I6`. -/
 theorem listL_I6_of (hk : ∀ sh, openKey sh = true → P17.L₀ ≤ sh.L₀) : ∀ sh, (Whir.I6 sh).L₀ ≤ sh.L₀ := fun sh => by
   by_cases k : openKey sh = true
   · rw [show Whir.I6 sh = Whir.ID from ite_eq_left k]

@@ -207,7 +207,7 @@ theorem hsA_node6E_shape (Ti : Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) 
   unfold node6E
   refine hsA_bind (hsA_treeG6_shape 18 aTree (by norm_num) gate hg) fun t ht ↦ ?_
   refine hsA_bind (hsA_spG6_shape 13 aSp (by norm_num) gate hg) fun s hs ↦ ?_
-  refine hsA_bind (hsA_of_hs (hs_ksLinkG6_shape 13 10 4020 7567 8032 aLink gate)) fun l hl ↦ ?_
+  refine hsA_bind (hsA_of_hs (hs_ksLinkG6_shape 13 10 4032 7567 8032 aLink gate)) fun l hl ↦ ?_
   refine hsA_bind (hsA_of_hs (hs_ty6_shape Ti pubC ain yIn own ownY aTy gate)) fun y hy ↦ ?_
   exact hsA_pure ⟨ht.1, ht.2, hs.1, hs.2.1, hs.2.2, hl, hy⟩
 

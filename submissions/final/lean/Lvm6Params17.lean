@@ -2,12 +2,12 @@
 -- 1-15 and every leaf proof uses; the deployed `P17` row (PORT17's PARAM at `M = 24`) is replaced in place, because no
 -- build produces P17 any more and every `P17` theorem is meant at the new shape. C4″'s five WHIR levels
 -- (`recursion-fast-work/h7/scripts/c4pp.py`): `(κ, R, k)` = (18, 2, 6), (14, 4, 4), (10, 8, 4), (6, 9, 4), (2, 10, 4)
--- (heights 20, 18, 18, 15, 12), caps 2^[7,6,6,6,6], openings 117/56/28/28/29, OOD grind 16 at levels 0-3 and 13 at
--- level 4, query grinds 14/18/20/12/10, batch grind 17. The witnesses `(m, D, B)` are `c4pp.py`'s (Theorem-4.10 search
+-- (heights 20, 18, 18, 15, 12), caps 2^[7,6,6,6,6], openings 117/56/29/28/29, OOD grind 16 at levels 0-3 and 13 at
+-- level 4, query grinds 14/18/16/12/10, batch grind 13 (M2a: J₀ = 53 stacked claims, L₀ = 69; level 2's openings 29 at grind 16). The witnesses `(m, D, B)` are `c4pp.py`'s (Theorem-4.10 search
 -- at fold grind 10). The non-WHIR groups are the old `P17`'s verbatim. The checks are the old `Params17`'s except
 -- `shapeOK`'s ladder: C4″ breaks leanVM's `+3/+1` rate ladder (rates 2, 4, 8, 9, 10), so `shapeOK` keeps the fold and
 -- variable chain and only asks the rates to increase. None of these is a ledger row (the soundness rows are
--- `levelRoundsOK`, `listOK`, `queryOK` per level, unchanged). qS 4,270, |π| 247,528 (`Lvm6FormatP17`).
+-- `levelRoundsOK`, `listOK`, `queryOK` per level, unchanged). qS 4,284, |π| 248,168 (`Lvm6FormatP17`).
 /-
   Lvm6Params: the frozen parameters of the lvm6 entry (WP-PARAM) and kernel checks of their ledger.
 
@@ -91,7 +91,7 @@ def residualLog : ℕ := 2
 def leaf0Lanes : ℕ := 46
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
-def stackedClaims : ℕ := 1024
+def stackedClaims : ℕ := 53
 
 /-- Two ring switches (tree, sponge), each leanVM's `RING_SWITCH_ERROR_NUMERATOR = 2`. -/
 def ringSwitchNumerator : ℕ := 4
@@ -108,7 +108,7 @@ def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
     (2, 10, 4, 235, [(14694, 512599, 227), (108, 3792, 228), (56, 1962, 229), (56, 1828, 230)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [117, 56, 28, 28, 29]
+def queries : List ℕ := [117, 56, 29, 28, 29]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
 def logCaps : List ℕ := [7, 6, 6, 6, 6]
@@ -120,16 +120,16 @@ def foldGrind : List ℕ := [10, 10, 10, 10, 10]
 def oodGrind : List ℕ := [16, 16, 16, 16, 13]
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [14, 18, 20, 12, 10]
+def queryGrind : List ℕ := [14, 18, 16, 12, 10]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
-def batchGrind : ℕ := 17
+def batchGrind : ℕ := 13
 
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
 /-- `qS` of P17S (C4″): `= Lvm6.qSOf Lvm6.P17` (`Lvm6FormatP17.qS_eq_params17`). -/
-def qS : ℕ := 4270
+def qS : ℕ := 4284
 
 /-- The other round groups `(c, g)`, in this order:
   0. tree: rho in E^17 (wiring identity, multilinear in rho) (×1)
@@ -234,6 +234,13 @@ def groupsOK : Bool := groups.all fun cg ↦ admits cg.1 cg.2
 
 /-- **The WHIR row is admissible**: every fold round, list term and query message of every level. -/
 theorem whir_ok : whirOK = true := by decide +kernel
+
+/-- **Controls of the M2a rows** (each fails one step tighter): the batch row `(53 + 3)·69` is not admitted at grind
+12; level 2's message is not met by 28 openings at grind 16, nor by 29 at grind 15. -/
+theorem m2a_tight :
+    admits ((stackedClaims + ringSwitchNumerator - 1) * listOf (levels.getD 0 (0, 0, 0, 0, []))) (batchGrind - 1) = false ∧
+    queryMsgOK 10 8 17812 28 (listOf (levels.getD 3 (0, 0, 0, 0, []))) 16 = false ∧
+    queryMsgOK 10 8 17812 29 (listOf (levels.getD 3 (0, 0, 0, 0, []))) 15 = false := by decide +kernel
 
 /-- **Every other round group fits `εI`** after its grind. -/
 theorem groups_ok : groupsOK = true := by decide +kernel
