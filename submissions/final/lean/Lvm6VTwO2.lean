@@ -437,7 +437,7 @@ theorem tw_fin (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw 
 
 The rows are W1's `Whir.midRow_P17` (`Whir.mid0_eq` … `Whir.mid3_eq`, `rfl`): `(i, ko, ℓ, h, κ', ℓ', h', kq, t, c,
 gQ)` = `(0, 17, 6, 20, 14, 4, 18, 19, 117, 6, 14)`, `(1, 13, 4, 18, 10, 4, 18, 7, 56, 7, 18)`,
-`(2, 9, 4, 18, 6, 4, 15, 3, 28, 7, 20)`, `(3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12)`, OOD grinds (of the next commitment)
+`(2, 9, 4, 18, 6, 4, 15, 4, 29, 7, 16)`, `(3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12)`, OOD grinds (of the next commitment)
 16, 16, 16, 13 (`gOd`, H7 C4″). -/
 
 theorem tw_L3 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 6 4 w φ) :
@@ -450,9 +450,9 @@ theorem tw_L3 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw :
 
 theorem tw_L2 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 10 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Whir.mid2 (.mid Whir.mid3 (.fin Whir.finD))) w (FE2.toE2 σ))
-      (fMid 16 2 9 4 18 15 3 28 7 20 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin) φ σ) := by
+      (fMid 16 2 9 4 18 15 4 29 7 16 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin) φ σ) := by
   rw [Whir.mid2_eq]
-  exact tw_mid 16 2 9 4 18 6 4 15 3 28 7 20 (1640 - 4) false (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact tw_mid 16 2 9 4 18 6 4 15 4 29 7 16 (1640 - 4) false (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     _ _ tw_L3 w φ σ hw
 
@@ -460,7 +460,7 @@ theorem tw_L1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Whir.mid1 (.mid Whir.mid2 (.mid Whir.mid3 (.fin Whir.finD)))) w
       (FE2.toE2 σ))
       (fMid 16 1 13 4 18 18 7 56 7 18 false
-        (fMid 16 2 9 4 18 15 3 28 7 20 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin)) φ σ) := by
+        (fMid 16 2 9 4 18 15 4 29 7 16 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin)) φ σ) := by
   rw [Whir.mid1_eq]
   exact tw_mid 16 1 13 4 18 10 4 18 7 56 7 18 (17812 - 4) false (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
@@ -498,7 +498,7 @@ entries, zero-padded, as W1's `w₀` reads it through `padD`). -/
 def fWhir (f : List FE2 → FE2) (v : FE2) : VF Bool :=
   fMid 16 0 17 6 20 18 19 117 6 14 true
     (fMid 16 1 13 4 18 18 7 56 7 18 false
-      (fMid 16 2 9 4 18 15 3 28 7 20 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin)))
+      (fMid 16 2 9 4 18 15 4 29 7 16 false (fMid 13 3 5 4 15 12 3 28 8 12 false fFin)))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
 
 /-- **`fWhir` is a fast twin of W1's deployed opening `whirP`**, for a claim whose level-0 table `w₀` (the

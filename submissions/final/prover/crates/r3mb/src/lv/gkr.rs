@@ -76,14 +76,21 @@ fn next_level(current: &[F128]) -> Vec<F128> {
     // SAFETY: the products below write `next[..full_rows]`, and the tail its last slot.
     let mut next = unsafe { level(current.len().div_ceil(4)) };
     if full_rows >= PAR_THRESHOLD {
-        // The next level and the GKR read the output long after this pass evicts it.
-        parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
-            let mut stage = [F128::ZERO; ROWS];
-            let stage = &mut stage[..destination.len()];
-            let start = 4 * ROWS * task;
-            products_into(&current[start..start + 4 * stage.len()], stage);
-            Stream::new().copy(destination, stage);
-        });
+        if full_rows * 16 < (8 << 20) {
+            parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
+                let start = 4 * ROWS * task;
+                products_into(&current[start..start + 4 * destination.len()], destination);
+            });
+        } else {
+            // The next level and the GKR read the output long after this pass evicts it.
+            parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
+                let mut stage = [F128::ZERO; ROWS];
+                let stage = &mut stage[..destination.len()];
+                let start = 4 * ROWS * task;
+                products_into(&current[start..start + 4 * stage.len()], stage);
+                Stream::new().copy(destination, stage);
+            });
+        }
     } else {
         products_into(&current[..4 * full_rows], &mut next[..full_rows]);
     }
