@@ -113,7 +113,7 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     // `zero-beside`: shape B's stack zeroed on a third thread meanwhile (the copies' threads are its only other users)
     let (ca, cb, mut stack) = std::thread::scope(|sc| {
         let jz = sc.spawn(|| {
-            // `zeroed-z`: the copies' typed word tables first (each solve takes one if it is ready)
+            // `zeroed-z`: the copies' typed word tables first (each consumer takes one if ready)
             (0..2).for_each(|_| r3typed::witness::give_zeroed_z(r3typed::witness::zeroed_z()));
             vec![F64(0); 1 << b::STACK_LOG]
         });
@@ -125,30 +125,53 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     r3typed::witness::set_par_solve(false);
     times.push(("witness.copies", t.elapsed().as_secs_f64()));
     let t = Instant::now();
-    let words = moved_words();
-    // `overlap`: the moves on the pool (`reloc` is one-to-one over both copies: every target is written once)
+    // Contiguous block copies from both P17 stacks into Shape B's stack (eliminates 1.53M Vec<usize> + scalar reloc).
     {
         struct Dst(*mut F64);
         unsafe impl Sync for Dst {}
-        let (dst, len) = (Dst(stack.as_mut_ptr()), stack.len());
-        const CH: usize = 1 << 14;
+        impl Dst { #[inline(always)] fn ptr(&self) -> *mut F64 { self.0 } }
+        let p = layout::P17_PLACE;
+        let dst = Dst(stack.as_mut_ptr());
         let srcs = [&ca.stack, &cb.stack];
-        parallel::for_each(words.len().div_ceil(CH), |k| {
-            let dst = &dst;
-            for &i in &words[k * CH..((k + 1) * CH).min(words.len())] {
-                for (c, src) in srcs.iter().enumerate() {
-                    let j = b::reloc(c, i);
-                    assert!(j < len);
-                    // SAFETY: in bounds; `j` is this task's alone (`reloc` is injective, `words` has no repeats)
-                    unsafe { *dst.0.add(j) = src[i] };
+        // Build contiguous (copy_idx, src_off, dst_off, len) chunks; split 2^20 com into 16 chunks of 2^16 for parallelism.
+        let mut ops: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(130);
+        for c in 0..2 {
+            // l33 (`B_SWAP`): half-blocks with no place are unreferenced (zero); `stream_pos`/`com_pos` say where
+            // the others go
+            for k in 0..16 {
+                let off = k << 16;
+                if let Some(d) = b::com_pos(c, off) {
+                    ops.push((c, p.stub_com + off, d, 1 << 16));
                 }
             }
+            for k in 0..if fs6::params::B_SWAP { 2 } else { 4 } {
+                let off = k << 16;
+                if let Some(d) = b::stream_pos(c, off) {
+                    ops.push((c, layout::idx(p.slot_stream, 0) + off, d, 1 << 16));
+                }
+            }
+            for l in 0..25 {
+                let s0 = layout::y_idx(0, l);
+                let d0 = b::SP.y_idx(c << layout::HALF_LOG, l);
+                ops.push((c, s0, d0, layout::SP_ROWS));
+            }
+            for l in 0..layout::MSG_LANES {
+                let s0 = layout::x_idx(0, l);
+                let d0 = b::SP.x_idx(c << layout::XL, l);
+                ops.push((c, s0, d0, 1 << layout::XL));
+            }
+            // L7/C12: the Hotwire lookup commits pointers in the counts' place, not the counts
+            if !fs6::params::B_HOTWIRE {
+                ops.push((c, p.mb_lo, b::counts_base(c), 8192));
+            }
+        }
+        parallel::for_each(ops.len(), |idx| {
+            let (c, s0, d0, len) = ops[idx];
+            // SAFETY: all target ranges in `stack` are disjoint (`reloc` is injective) and in bounds.
+            unsafe {
+                std::ptr::copy_nonoverlapping(srcs[c].as_ptr().add(s0), dst.ptr().add(d0), len);
+            }
         });
-    }
-    // dev: `LVM6_RELOC_CHECK=1` checks that claim
-    if std::env::var_os("LVM6_RELOC_CHECK").is_some() {
-        let mut seen = std::collections::HashSet::new();
-        assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
     }
     #[cfg(debug_assertions)]
     let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
@@ -163,14 +186,38 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         assert!(y_before == y_after, "the κ_s = 14 rows are the two halves' P17 rows");
     }
     let mb_w = r3mb::export::combine_b([ca.mb, cb.mb]);
-    let (za, zb) = (ca.z, cb.z);
+    // L7/C12: the lookup's pointer column (in the counts' place)
+    let hot_w = fs6::params::B_HOTWIRE.then(|| {
+        let hw = r3mb::hot::HotWitness::of(&mb_w);
+        hw.write(&mut stack);
+        hw
+    });
+    let (mut za, mut zb) = (ca.z, cb.z);
+    if fs6::params::B_SWAP {
+        fill_swap(&mut stack, [&mut za, &mut zb]);
+    }
+    // Only the odd padding cells of C0/C1 and the unused STREAM tail change.
+    // Keep both typed aliases of STREAM in sync with the committed words.
+    for (c, z) in [&mut za, &mut zb].into_iter().enumerate().filter(|_| !fs6::params::B_SWAP) {
+        const N: usize = 1 << 17;
+        let sig = (1 << 20) + N;
+        let (com, rest) = z.split_at_mut(sig);
+        open6::fill_signature_lane(com, &mut rest[..N]);
+        let sc = b::com_base(c);
+        let ss = b::stream_base(c) + N;
+        for off in [0, N] {
+            stack[sc + off..sc + off + 1194].copy_from_slice(&com[off..off + 1194]);
+        }
+        stack[ss..ss + N].copy_from_slice(&rest[..N]);
+        rest.copy_within(..2048, N);
+    }
     primitives::release::give(ca.stack);
     primitives::release::give(cb.stack);
     times.push(("witness.b", t.elapsed().as_secs_f64()));
 
-    // §6.1 (after p_B)
+    // §6.1 (after p_B): truncated-digest Merkle tree for Compact Shape B
     let t = Instant::now();
-    let c0 = open6::commit0(o, &sh, &stack);
+    let c0 = open6::commit0_truncated(o, &sh, &stack);
     times.push(("commit", t.elapsed().as_secs_f64()));
     let mut ps = ProverState::v6(fs6::Transcript::start(o, &hdr).forbid(sh.forbidden_lengths()));
     ps.add_scalars(&acc_b.pt);
@@ -182,16 +229,31 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     drop(sp_w);
     times.push(("6.3 sponge", t.elapsed().as_secs_f64()));
     let t = Instant::now();
-    let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &stack, &a.acc_out, &acc_b);
+    let index = |link: &[primitives::field::F128]| hot_w.as_ref().unwrap().index(link, &stack);
+    let hot_index: Option<&dyn Fn(&[primitives::field::F128]) -> r3typed::prove::HotIndex> = hot_w.as_ref().map(|_| &index as _);
+    let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &a.acc_out, &acc_b, hot_index);
     claims.extend(ty.claims);
+    // L7/C12: the lookup's read-sum and seed-value claims
+    if let (Some(hw), Some(h)) = (&hot_w, &ty.hot) {
+        let m = r3mb::hot::HOT_M_ONLY;
+        claims.push(hw.lay.read_claim(&h.link[..m], h.link[m], h.s_com));
+        claims.push(hw.lay.seed_claim(&h.r_j, h.m));
+    }
     primitives::release::give(za);
     primitives::release::give(zb);
     times.push(("6.4a typed", t.elapsed().as_secs_f64()));
     let t = Instant::now();
-    claims.extend(r3mb::prove_minibus(&mut ps, &mb_w, &stack).claims);
+    match (&hot_w, &ty.hot) {
+        // L7/C12: the lookup's row side in the mini-bus's place
+        (Some(hw), Some(h)) => {
+            let m = r3mb::hot::HOT_M_ONLY;
+            claims.push(r3mb::hot::prove_rows(&mut ps, hw, &h.link[..m], &h.r_j, h.access).claim);
+        }
+        _ => claims.extend(r3mb::prove_minibus(&mut ps, &mb_w, &stack).claims),
+    }
     drop(mb_w);
     times.push(("6.4b mb", t.elapsed().as_secs_f64()));
-    assert_eq!(claims.len(), 40, "SPEC-B §4: 40 stack claims");
+    assert_eq!(claims.len(), if fs6::params::B_NOLINK { 9 } else { 12 }, "combined typed regions and Y lanes");
     // `drop-q` (mem.rs): `Q`'s tables are dead in step 16 from here on
     crate::mem::release_q();
 
@@ -203,7 +265,7 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         times.push(("check", t.elapsed().as_secs_f64()));
     }
 
-    // §6.5, §6.6 (CompactB pruned 32-byte multiproofs + Step-16 adaptive PoW)
+    // §6.5, §6.6 (CompactB pruned 29-byte truncated multiproofs + Step-16 adaptive PoW)
     let t = Instant::now();
     let n_claims = claims.len();
     let (ot, payload) = open6::open_compact(
@@ -217,13 +279,50 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     );
     times.push(("6.5 batch", ot.batch));
     for (i, s) in ot.levels.iter().enumerate() {
-        times.push((["6.6 L0", "6.6 L1", "6.6 L2", "6.6 L3+tail"][i.min(3)], *s));
+        times.push((["6.6 L0", "6.6 L1", "6.6 L2+tail"][i.min(2)], *s));
     }
     times.push(("open", t.elapsed().as_secs_f64()));
     let (body, trace) = ps.into_v6();
-    assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
+    let logical_front = [hdr, body].concat();
+    assert_eq!(logical_front.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact logical front");
+    let short_front = fs6::params::pack_compact_front(&logical_front);
     assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
-    let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    let pi = [short_front, payload].concat();
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact proof size and query count");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
+}
+
+/// Both copies use the free upper quarter of their result block 3 for the signature.
+/// Write the shared cells only after the parallel copies. Mirror the resulting stack view
+/// into both assignment regions, including the unused suffix of the flat stream.
+fn fill_swap(stack: &mut [F64], mut z: [&mut Vec<F64>; 2]) {
+    const H: usize = 1 << 16;
+    const SIG: usize = (1 << 20) + 2 * H;
+    const TARGET: usize = 7 * H + H / 2;
+    const USED: usize = 2 * 597;
+    for (c, z) in z.iter().enumerate() {
+        let dest = b::SIG_LANE + c * H;
+        assert_eq!(b::com_pos(c, TARGET), Some(dest));
+        assert!(z[TARGET..TARGET + USED].iter().all(|&v| v == F64::ZERO));
+        stack[dest..dest + USED].copy_from_slice(&z[SIG + 2 * H..SIG + 2 * H + USED]);
+    }
+    if fs6::params::B_L39 {
+        // l39: lane 39 becomes a combination of lanes 29, 34, 35 and 37; the solve writes unreferenced cells of
+        // result pieces 0, 2, 3, 5 and 7, which go back into both assignments (piece `k` of copy `c` at `com_pos`)
+        open6::fill_lane39(stack);
+        for (c, z) in z.iter_mut().enumerate() {
+            for k in [0, 2, 3, 5, 7] {
+                let src = b::com_pos(c, k * H).unwrap();
+                z[k * H..(k + 1) * H].copy_from_slice(&stack[src..src + H]);
+            }
+        }
+    }
+    for (c, z) in z.into_iter().enumerate() {
+        let dest = b::SIG_LANE + c * H;
+        assert!(z[15 * H..16 * H].iter().all(|&v| v == F64::ZERO));
+        z[TARGET..TARGET + USED].copy_from_slice(&stack[dest..dest + USED]);
+        z[SIG..SIG + H].copy_from_slice(&stack[dest..dest + H]);
+        z[SIG + H..SIG + 2 * H].fill(F64::ZERO);
+        z.copy_within(SIG..SIG + 2048, SIG + 2 * H);
+    }
 }

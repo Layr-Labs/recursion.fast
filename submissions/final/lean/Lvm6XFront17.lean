@@ -6,7 +6,7 @@ import Lvm6P17Memo
 /-!
 # The front's walk at `P17`
 
-* **`tP17 i`**: the openings of level `i` at `P17` (117, 56, 28, 28, 29 at P17S (C4″)); `tPD_eq_tP17` (W1's `tPD` at `P17`).
+* **`tP17 i`**: the openings of level `i` at `P17` (117, 56, 29, 28, 29 at P17S (C4″)); `tPD_eq_tP17` (W1's `tPD` at `P17`).
 * The walk itself is the deployed `frontD` (`Lvm6XFront6P18`, at `P17` since PORT17 X1): its caps are
   `(ht6 i, zp6 i + occ6 i)` at `8 (capW6 i − 5)`, and `ht6_eq_ht17`, `capW6_eq_capW17` tie them to `xg17`.
 * `chainOK6_P17`, `nCh6_P17`, `contig6_P17` (1,057 chain targets `< 2^11`) live in `Lvm6XChain`.

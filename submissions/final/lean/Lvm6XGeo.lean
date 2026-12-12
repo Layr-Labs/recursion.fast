@@ -84,10 +84,10 @@ def capW17 : ℕ → ℕ
   | 1 => 7997
   | 2 => 19767
   | 3 => 24551
-  | _ => 27095
+  | _ => 27175
 
 /-- **The `P17` geometry** (P17-freeze §4). -/
-def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 247528, 30946, capW17, wB6⟩
+def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 248168, 31026, capW17, wB6⟩
 
 /-- **The deployed constants are `xg17`'s** (PORT17: `Lvm6XNode`, `Lvm6XTop` at `P17`). -/
 theorem xg17_colB : xg17.colB = colB6 := rfl
