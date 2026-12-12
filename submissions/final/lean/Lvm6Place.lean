@@ -215,7 +215,7 @@ def place17 : Place where
   xBase := 42 * 2 ^ 18
   xLog := 10
   xGrp := 9
-  B := 4020
+  B := 4032
   K₁ := 7567
   K₂ := 8032
   split := 7168

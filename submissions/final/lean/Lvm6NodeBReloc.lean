@@ -6,10 +6,13 @@ import Lvm6NodeBView
 # Relocation: `viewB t q w = q (wB t w)` on the six mapped regions
 
 * `vB t w : Option ℕ`: the B word that `viewB t` reads at P17 word `w` (`none` outside the six regions: stream/C_rec
-  window, SP, com, Y, counts, X).
+  window, SP, com, Y, counts, X, and (l34) on the two unreferenced pieces the copy-bit swap leaves without a place:
+  `com` half-block 15 and the stream words from `2^17 + 2^16`).
 * **`viewB_eq_vB`**: `viewB t q w = (vB t w).elim 0 q`; **`viewB_of_vB`**: `vB t w = some i → viewB t q w = q i`.
-* `vB_com`, `vB_rec`: the com region `[9·2^20, 10·2^20)` → `w − 9·2^20 + 2^20 t`; the C_rec window `33·2^18 + n`
-  (`n < 2^18`) → `n + 2^18 (14 + t)` (STREAM t).
+* `vB_com`: the com word `w` of `[9·2^20, 10·2^20)` below half-block 15 → `comB t (w − 9·2^20)`; `vB_com15`: half-block
+  15 → `none`; `vB_rec`: the C_rec window word `33·2^18 + n` (`n < 2^17 + 2^16`) → `stB t n`; `vB_rec_lo` (`n < 2^17`,
+  the copy's own slot); `vB_rec_hi` (`2^17 + 2^16 ≤ n < 2^18`) → `none`.
+* `comB_add`, `stB_add`: both maps are shifts inside an aligned piece of `2^16` words.
 -/
 
 set_option autoImplicit false
@@ -20,15 +23,18 @@ open LeanVM.Parameters
 
 /-- The B word read by `viewB t` at P17 word `w` (`none`: read as `0`). -/
 def vB (t w : ℕ) : Option ℕ :=
-  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then some (w - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t))
+  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then
+    (if w - 33 * 2 ^ 18 < 2 ^ 17 + 2 ^ 16 then some (stB t (w - 33 * 2 ^ 18)) else none)
   else if 17 * 2 ^ 19 ≤ w ∧ w < 18 * 2 ^ 19 then
-    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2)
-  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then some (w - 9 * 2 ^ 20 + 2 ^ 20 * t)
+    let s := (w - 17 * 2 ^ 19) / 2 ^ 13
+    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (if s < 25 then s else 75 + s))
+  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then
+    (if (w - 9 * 2 ^ 20) / 2 ^ 16 = 15 then none else some (comB t (w - 9 * 2 ^ 20)))
   else if 40 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 then
-    some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (w - 40 * 2 ^ 18) / 2 ^ 13))
-  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t))
+    some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (200 + (w - 40 * 2 ^ 18) / 2 ^ 13))
+  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (225 * 2 ^ 14 + 8192 * t))
   else if 42 * 2 ^ 18 ≤ w ∧ w < 43 * 2 ^ 18 then
-    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (w - 42 * 2 ^ 18) / 2 ^ 10))
+    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (1824 + (w - 42 * 2 ^ 18) / 2 ^ 10))
   else none
 
 /-- **The cell-reading law of the view.** -/
@@ -39,14 +45,58 @@ theorem viewB_eq_vB (t : ℕ) (q : Stack) (w : ℕ) : viewB t q w = (vB t w).eli
 theorem viewB_of_vB {t : ℕ} (q : Stack) {w i : ℕ} (h : vB t w = some i) : viewB t q w = q i := by
   rw [viewB_eq_vB, h]; rfl
 
-theorem vB_com (t : ℕ) {w : ℕ} (h1 : 9 * 2 ^ 20 ≤ w) (h2 : w < 10 * 2 ^ 20) :
-    vB t w = some (w - 9 * 2 ^ 20 + 2 ^ 20 * t) := by
+theorem vB_com (t : ℕ) {w : ℕ} (h1 : 9 * 2 ^ 20 ≤ w) (h2 : w < 10 * 2 ^ 20) (h3 : (w - 9 * 2 ^ 20) / 2 ^ 16 ≠ 15) :
+    vB t w = some (comB t (w - 9 * 2 ^ 20)) := by
   unfold vB
-  rw [if_neg (by omega), if_neg (by omega), if_pos ⟨h1, h2⟩]
+  rw [if_neg (by omega), if_neg (by omega), if_pos ⟨h1, h2⟩, if_neg h3]
 
-theorem vB_rec (t : ℕ) {n : ℕ} (hn : n < 2 ^ 18) :
-    vB t (33 * 2 ^ 18 + n) = some (n + 2 ^ 18 * (14 + t)) := by
+theorem vB_com15 (t : ℕ) {w : ℕ} (h1 : 9 * 2 ^ 20 ≤ w) (h2 : w < 10 * 2 ^ 20) (h3 : (w - 9 * 2 ^ 20) / 2 ^ 16 = 15) :
+    vB t w = none := by
   unfold vB
-  rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+  rw [if_neg (by omega), if_neg (by omega), if_pos ⟨h1, h2⟩, if_pos h3]
+
+theorem vB_rec (t : ℕ) {n : ℕ} (hn : n < 2 ^ 17 + 2 ^ 16) :
+    vB t (33 * 2 ^ 18 + n) = some (stB t n) := by
+  unfold vB
+  rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left, if_pos hn]
+
+theorem vB_rec_hi (t : ℕ) {n : ℕ} (h1 : 2 ^ 17 + 2 ^ 16 ≤ n) (h2 : n < 2 ^ 18) :
+    vB t (33 * 2 ^ 18 + n) = none := by
+  unfold vB
+  rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left, if_neg (by omega)]
+
+theorem stB_lo (t : ℕ) {n : ℕ} (hn : n < 2 ^ 17) : stB t n = n + 2 ^ 18 * SPB.streamSlotB t := by
+  unfold stB; rw [if_pos hn]
+
+theorem vB_rec_lo (t : ℕ) {n : ℕ} (hn : n < 2 ^ 17) :
+    vB t (33 * 2 ^ 18 + n) = some (n + 2 ^ 18 * SPB.streamSlotB t) := by
+  rw [vB_rec t (by omega), stB_lo t hn]
+
+/-- `stB` is a shift inside an aligned piece of `2^16` stream words. -/
+theorem stB_add (t : ℕ) {n x : ℕ} (hx : n % 2 ^ 16 + x < 2 ^ 16) : stB t (n + x) = stB t n + x := by
+  unfold stB SPB.streamSlotB
+  split_ifs <;> omega
+
+/-- `comB` is a shift inside an aligned piece of `2^16` `com` words. -/
+theorem comB_add (t : ℕ) {w x : ℕ} (hx : w % 2 ^ 16 + x < 2 ^ 16) : comB t (w + x) = comB t w + x := by
+  simp only [comB]
+  split_ifs <;> omega
+
+theorem stB_lt {t n : ℕ} (ht : t < 2) (hn : n < 2 ^ 18) : stB t n < 2 ^ 23 := by
+  unfold stB SPB.streamSlotB
+  split_ifs <;> omega
+
+theorem comB_lt {t w : ℕ} (ht : t < 2) (hw : w < 2 ^ 20) : comB t w < 2 ^ 23 := by
+  simp only [comB]
+  split_ifs <;> omega
+
+/-- A piece of `2^16` stream words lands on an aligned piece. -/
+theorem stB_mod (t k : ℕ) (hk : k < 3) : stB t (2 ^ 16 * k) % 2 ^ 15 = 0 := by
+  unfold stB SPB.streamSlotB
+  split_ifs <;> omega
+
+theorem comB_mod (t k : ℕ) : comB t (2 ^ 16 * k) % 2 ^ 16 = 0 := by
+  simp only [comB]
+  split_ifs <;> omega
 
 end Lvm6.NodeB

@@ -1,5 +1,5 @@
 -- New for H6 (shape B, helper L1e): the OOD pair of a shape-B history. Shape B's §6.1 reads `M = 23` coordinates
--- (`G(18) D(22)`: 23 draws), so its OOD value sits at offset 26 after the commitment (P17's `claim0`, 24 draws,
+-- (`G(20) D(22)`: 23 draws), so its OOD value sits at offset 26 after the commitment (P17's `claim0`, 24 draws,
 -- reads it at offset 27). Imports only `Lvm6WhirIface`, so the seam module `Lvm6WOBOpen` can use it.
 import Lvm6WhirIface
 
