@@ -548,6 +548,16 @@ theorem mkSEqF_eq (ρ : List FE2) : mkSEqF ρ = mkSEq ρ := by
   unfold mkSEqF mkSEq
   rw [kerF_eq, kerF_eq]
 
+/-- `eqAtF` on `m2B` (no out-of-line `FK.mul`). -/
+def eqAtM : List FE2 → ℕ → FE2
+  | [], _ => 1
+  | r :: rs, w => m2B (if w % 2 = 1 then r else 1 + r) (eqAtM rs (w / 2))
+
+theorem eqAtM_eq : ∀ (ρ : List FE2) (w : ℕ), eqAtM ρ w = eqAtF ρ w
+  | [], _ => rfl
+  | r :: rs, w => by
+    rw [eqAtM, Lvm.E2V.eqAtF, eqAtM_eq rs, m2B_eq, Lvm.Typed.KT.m2_eq]
+
 /-- `eq(ρ, i)` off a kernel `K` below `bnd` (`eqAtF` past it). -/
 @[inline] def klF (K : Array FE2) (bnd : ℕ) (ρ : List FE2) (i : ℕ) : FE2 :=
   if i < bnd then K.getD i 0 else eqAtF ρ i

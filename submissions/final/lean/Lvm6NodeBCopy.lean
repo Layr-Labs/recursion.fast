@@ -1,6 +1,6 @@
 -- New for H6 (shape B, helper L1d): the per-copy facts of a good shape-B stack on copy `t`'s P17 view: the empty
--- mini-bus instance (`m3_nil`), `ReaddOk` from the doubled mini-bus (`readdView`), the view of the candidate's stack,
--- and the child readers (`childB q (14 + t) = childOf6 trOfS σOfS (viewB t q)`).
+-- mini-bus instance (`m3_nil`), `ReaddOk` from the pointer relation `PtrB` (`readdView`), the view of the candidate's
+-- stack, and the child readers (`childB q (14 + t) = childOf6 trOfS σOfS (viewB t q)`).
 import Lvm6PhBTabRead
 import Lvm6NodeFinal
 import Lvm6CertRead
@@ -12,7 +12,7 @@ import Lvm6XBOut
 * `m3_nil`: `M3Holds` of the instance with no tables (so `{Ti with mbT := []}` carries a copy's wiring relation as a
   `TGoodE`).
 * **`readdView`**: under the guards (`staticOk6 base6`, `capInB`), copy `t`'s wiring relation on `viewB t q` and the
-  doubled mini-bus on the B stack give `ReaddOk` of copy `t`'s memory.
+  pointer relation `PtrB` of the B stack's pair give `ReaddOk` of copy `t`'s memory.
 * `view_sOfB`: `viewB t (sOfB (toPairB q)) = viewB t q`.
 * **`childB_view`**: `childB q (14 + t) = childOf6 trOfS σOfS (viewB t q)`.
 -/
@@ -21,7 +21,7 @@ set_option autoImplicit false
 
 namespace Lvm6.NodeB
 
-open RecursionFast Lvm Lvm.M3 LeanVM.Protocol LeanVM.Parameters Lvm6.Node.Mb Lvm6.MbB Lvm6.Ty Lvm6.PhBTab
+open RecursionFast Lvm Lvm.M3 LeanVM.Protocol LeanVM.Parameters Lvm6.Node.Mb Lvm6.Ty Lvm6.PhBTab
 open Lvm6.Node.Dep (mbPar6 progR)
 open Lvm6.Node.Asm (comCell_main6 stream_cell6)
 open Lvm6.QD (pwOf)
@@ -58,11 +58,11 @@ theorem nonReadd_noMb (Ti : TInst6) (pw : ℕ → FK) (p : Column L6.nuMain × C
     Lvm6.Node.Asm.NonReaddHolds Ti.Q (memOf Ti.lay (Ti.zOf L6 pw p.1 p.2)) :=
   Lvm6.Node.Asm.nonReadd_of_tgoodE (noMb Ti) L6 (noMb_τ _ _) pw p hwf htw hE3 hok (tgoodE_noMb Ti pw p hW)
 
-/-- **`ReaddOk` of copy `t`'s memory** from its wiring relation and the doubled mini-bus. -/
+/-- **`ReaddOk` of copy `t`'s memory** from its wiring relation and the pointer relation `PtrB`. -/
 theorem readdView (hB : V.staticOk6 V.base6 = true) (hG : capInB = true) {t : ℕ} (ht : t < 2) (pw : ℕ → FK)
     (q : Stack) (hW : WiringRelE V.base6.Ti.Q V.base6.Ti.lay
       (V.base6.Ti.zOf L6 pw (toPair (viewB t q)).1 (toPair (viewB t q)).2))
-    (hM : M3Holds (inst PhB.LB V.tabsB tabsB_τL) () (Lvm6.Mb.stackOf PhB.LB (toPairB q).1 (toPairB q).2)) :
+    (hM : PtrB (toPairB q)) :
     ReaddOk V.base6.Ti.Q (memTi V.base6.Ti L6 pw (toPair (viewB t q))) := by
   have hS := V.staticOk6_ok hB
   have hok : V.base6.Ti.Ok := ⟨hS.lay, hS.one⟩
@@ -107,19 +107,31 @@ theorem view_sOfB {t : ℕ} (ht : t < 2) (q : Stack) : viewB t (PhB.sOfB (toPair
 
 /-! ## The children -/
 
-/-- **Child `t` of a shape-B stack is the P17 child of copy `t`'s view.** -/
+/-- **Child `t` of a shape-B stack is the P17 child of copy `t`'s view** (l34: the trace from the copy's slot, `σ`
+from its half of lane 31). -/
 theorem childB_view {t : ℕ} (ht : t < 2) (q : Stack) :
-    XB.childB q (14 + t) = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB t q) := by
+    XB.childB q (SPB.streamSlotB t) = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB t q) := by
   rw [← Lvm6.Cert.child6_eq, XB.childB, Lvm6.X.child6]
-  have hw : ∀ u < 2 ^ 18, Lvm6.X.stW q ((14 + t) * Lvm6.X.stride6 + u) =
+  have hw : ∀ u < 2 ^ 17, Lvm6.X.stW q (SPB.streamSlotB t * Lvm6.X.stride6 + u) =
       Lvm6.X.stW (viewB t q) (33 * Lvm6.X.stride6 + u) := by
     intro u hu
     have e1 : 33 * Lvm6.X.stride6 + u = 33 * 2 ^ 18 + u := by simp only [Lvm6.X.stride6]; norm_num
-    have e2 : (14 + t) * Lvm6.X.stride6 + u = u + 2 ^ 18 * (14 + t) := by simp only [Lvm6.X.stride6]; ring
+    have e2 : SPB.streamSlotB t * Lvm6.X.stride6 + u = u + 2 ^ 18 * SPB.streamSlotB t := by
+      simp only [Lvm6.X.stride6]; ring
     simp only [Lvm6.X.stW]
-    rw [e1, e2, viewB_of_vB q (vB_rec t hu)]
-  refine Lvm6.X.leftOf6_congr (fun u hu ↦ hw u ?_) (fun j hj ↦ ?_)
-  · have := Lvm6.X.lanesD; omega
-  · rw [Nat.add_assoc, Nat.add_assoc]; exact hw _ (by omega)
+    rw [e1, e2, viewB_of_vB q (vB_rec_lo t hu)]
+  have hs : ∀ j < 597, Lvm6.X.stW q (XB.sigB (SPB.streamSlotB t) + j) =
+      Lvm6.X.stW (viewB t q) (33 * Lvm6.X.stride6 + 2 ^ 17 + j) := by
+    intro j hj
+    have e1 : 33 * Lvm6.X.stride6 + 2 ^ 17 + j = 33 * 2 ^ 18 + (2 ^ 17 + j) := by
+      simp only [Lvm6.X.stride6]; norm_num; omega
+    have e3 : XB.sigB (SPB.streamSlotB t) = 31 * 2 ^ 17 + 2 ^ 16 * t := by
+      rcases (by omega : t = 0 ∨ t = 1) with rfl | rfl <;> rfl
+    have e2 : XB.sigB (SPB.streamSlotB t) + j = stB t (2 ^ 17 + j) := by
+      rw [e3, stB, if_neg (by omega)]; omega
+    simp only [Lvm6.X.stW]
+    rw [e1, e2, viewB_of_vB q (vB_rec t (by omega))]
+  refine Lvm6.X.leftOf6_congr (fun u hu ↦ hw u ?_) hs
+  have := Lvm6.X.lanesD; omega
 
 end Lvm6.NodeB

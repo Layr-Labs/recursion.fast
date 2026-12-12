@@ -29,6 +29,7 @@ def P17H : Shape :=
     tail := 6
     finalLen := 68
     gRing := 18
+    J₀ := 1024
     L₀ := 136
     qS := 3079
     piLen := 168024 }
