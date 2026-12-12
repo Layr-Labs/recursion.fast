@@ -64,8 +64,8 @@ noncomputable def levelSpec (g gO gQ ht wd i ℓ t : ℕ) (hg : g ≤ I.gmax) (h
           (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod L gO (jl n' A' L.d') < 1) (heOT : eOod L gO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry L gQ (jl n' A' L.d') (aOut (fun s ↦ (par s).A) a t ℓ) < 1)
-    (heQT : eQry L gQ (jl n' A' L.d') (aOut (fun s ↦ (par s).A) a t ℓ) ≤ εmax) :
+    (heQ : eQryRate L (I.query.rate gQ) (jl n' A' L.d') (aOut (fun s ↦ (par s).A) a t ℓ) < 1)
+    (heQT : eQryRate L (I.query.rate gQ) (jl n' A' L.d') (aOut (fun s ↦ (par s).A) a t ℓ) ≤ εmax) :
     Spec (levelP I L g gO gQ ht wd i ℓ vals)
       (fun h ↦ (commits h).length = i + 1 ∧ Rd (commits h) ∧
         TViol L.dom (Qf (commits h)) W σ a L.d (B (commits h)))

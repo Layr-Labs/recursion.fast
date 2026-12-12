@@ -72,9 +72,69 @@ pub fn placed<'a>(off: u64, mu: usize, w: impl Fn(&[E]) -> E + 'a) -> impl Fn(&[
 /// The batch: claim `k` has coefficient `λ₀^k`; the target and the basis WHIR evaluates at its terminal point.
 /// Rejects more than `J₀` claims.
 pub fn batch<'a>(sh: &Shape, lambda0: E, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
-    require(claims.len() <= sh.j0, Reject::StackedClaims)?;
     let scales = powers(lambda0, claims.len());
+    batch_with_scales(sh, scales, claims)
+}
+
+/// Select the transcript coefficients from the verified shape, before building
+/// either the target or its evaluation function. Keep the public power-batch
+/// helper for callers constructing the original protocol.
+pub fn batch_mapped<'a>(sh: &Shape, maps: &Maps, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
+    if fs6::params::B_COMPACT_NONCES && sh.magic == fs6::schedule::MAGIC_B && *sh == crate::shape::pb() {
+        require(claims.len() == 9, Reject::StackedClaims)?;
+        let z = maps.lambda0;
+        let q = (0..33).fold(z, |x,_| x.square());
+        let mut scales = vec![E::new(1, 0); 9];
+        for (triple, &outer) in scales[2..8].chunks_exact_mut(3).zip(&maps.tree_f) {
+            triple.copy_from_slice(&[outer, outer*z, outer*q]);
+        }
+        batch_with_scales(sh, scales, claims)
+    } else {
+        batch(sh, maps.lambda0, claims)
+    }
+}
+
+fn batch_with_scales<'a>(sh: &Shape, scales: Vec<E>, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
+    // m2a (dev, the claim-count negative control): `REFV_J0` lowers the bound this run checks
+    let j0 = std::env::var("REFV_J0").ok().map_or(sh.j0, |v| v.parse().expect("REFV_J0"));
+    require(claims.len() <= j0, Reject::StackedClaims)?;
     let target = claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((_, v), &s)| acc + s * *v);
     let basis = move |x: &[E]| claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((w, _), &s)| acc + s * w(x));
     Ok((target, Box::new(basis)))
+}
+
+#[cfg(test)]
+mod terminal_combiner_tests {
+    use super::*;
+
+    fn test_claims(n: usize) -> Vec<StackClaim<'static>> {
+        (0..n).map(|i| {
+            let value = E::new(1 << i, 0);
+            let weight: Box<dyn Fn(&[E]) -> E> = Box::new(move |_| E::new(0, 1 << i));
+            (weight,value)
+        }).collect()
+    }
+
+    #[test]
+    fn terminal_target_basis_and_count() {
+        if !fs6::params::B_COMPACT_NONCES { return; }
+        let f: Vec<_> = (0..8).map(|i| E::new(i+2,i+10)).collect();
+        let maps = Maps {tree_f:f.clone(),tree_g:vec![],sponge_f:vec![],sponge_g:vec![],lambda0:E::new(12,3)};
+        let sh=crate::shape::pb();
+        let (target,basis)=batch_mapped(&sh,&maps,test_claims(9)).unwrap();
+        let mut expected=E::new(259,0);
+        let z = maps.lambda0;
+        let q = (0..33).fold(z, |x,_| x.square());
+        for (i,g) in [f[0],f[0]*maps.lambda0,f[0]*q,f[1],f[1]*maps.lambda0,f[1]*q].iter().enumerate() {
+            expected += *g * E::new(1 << (i+2),0);
+        }
+        assert_eq!(target,expected);
+        assert_eq!(basis(&[]),expected * E::new(0,1));
+        assert!(batch_mapped(&sh,&maps,test_claims(8)).is_err());
+        assert!(batch_mapped(&sh,&maps,test_claims(10)).is_err());
+        let interior=crate::shape::p17();
+        let (actual, _)=batch_mapped(&interior,&maps,test_claims(9)).unwrap();
+        let (ordinary, _)=batch(&interior,maps.lambda0,test_claims(9)).unwrap();
+        assert_eq!(actual,ordinary);
+    }
 }

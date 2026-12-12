@@ -88,7 +88,7 @@ theorem layO_eq : layO =
         Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (Dep.inpD.aL 0 + 27 * 6)) ++
     ((QC.layRounds 10 4 (Dep.inpD.aL 1) ++ QC.layTail 4 13 7 56 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht
         Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (Dep.inpD.aL 1 + 27 * 4)) ++
-    ((QC.layRounds 10 4 (Dep.inpD.aL 2) ++ QC.layTail 4 9 3 28 (P17.lvl 2) (QC.wdOf 2) Whir.mid2.ht
+    ((QC.layRounds 10 4 (Dep.inpD.aL 2) ++ QC.layTail 4 9 4 29 (P17.lvl 2) (QC.wdOf 2) Whir.mid2.ht
         Whir.mid2.wd (P17.lvl 3).lv Whir.mid2.gO Whir.mid2.gQ (Dep.inpD.aL 2 + 27 * 4)) ++
     ((QC.layRounds 10 4 (Dep.inpD.aL 3) ++ QC.layTail 4 5 3 28 (P17.lvl 3) (QC.wdOf 3) Whir.mid3.ht
         Whir.mid3.wd (P17.lvl 4).lv Whir.mid3.gO Whir.mid3.gQ (Dep.inpD.aL 3 + 27 * 4)) ++
@@ -168,7 +168,7 @@ theorem dec_of_node {tyOf : Hdr → Lvm6.Ty.TyInst6} {vk : Digest} {L : Lvm.M3.L
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
     (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Pl)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4032 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (Dep.ccGI Dep.inpD Dep.ccbC Dep.gateC) pc)
