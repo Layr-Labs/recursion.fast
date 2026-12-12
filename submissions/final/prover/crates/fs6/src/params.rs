@@ -239,37 +239,445 @@ const P17H_LEVELS: [Level; 4] = [P17G_LEVELS[0], P17G_LEVELS[1], P17G_LEVELS[2],
 pub const P17H: Shape =
     Shape { levels: &P17H_LEVELS, grind_batch: 18, final_coeffs: 68, tail_rounds: 6, qs: 3079, pi_len: 168_024, ..P17 };
 
-/// H6 shape B (the pure-node final proof, `h6-work/SPEC-B.md`): stack `2^23` (slots of `2^18`, 18 committed lanes, a
-/// 144-B level-0 leaf), level 0 at `k = 18` with fold 5, rate `1/32` (height 23; the 131,784 B rate-1/16 variant
-/// `b-rate16` is height 22, 54 queries, agreement end 1,060,195, `qS` 2,726), cap `2^6`, 43 queries at grind 22,
-/// agreement end 1,507,529, fold grind 10, OOD grind 18; levels 1–3 are `P17H`'s (level 3 final: 68 coefficients,
-/// 6 tail rounds); batch grind 18; the sponge batch at `κ_s = 14`. `|π| = 125,944`, `qS = 2,580` (rate 1/32)
-/// (`schedule::fixed_parts_b`; `kat.rs` checks both).
-const PB_LEVELS: [Level; 4] = [
-    level_f(23, 0, 144, 43, 5, 18, 5, 1_507_529, 10, 18, 22),
-    level_f(22, 1, 256, 28, 4, 14, 8, 274_707, 10, 18, 19),
-    level_f(21, 0, 256, 20, 4, 10, 11, 52_404, 10, 18, 22),
-    level_f(20, 0, 256, 17, 4, 6, 14, 11_154, 10, 18, 17),
-];
+/// Offsets into the committed row, before packing. Stack lane 29 is the unused
+/// sponge range [232,240) in units of 2^14 words. The leaf stores slots 49 down to 0.
+pub const PB_ZERO_OFFSET: usize = (50 - 1 - 29) * 8;
+
+/// Shape B (pure-node final proof, `D = 3, S = 8` multi-segment sponge GKR, tight spare-slot packing,
+/// 3-level rate-jump WHIR B1): stack `2^23`; the deployed C2 row (l22) commits 50 `2^17`-word lanes
+/// (400-B L0 leaf), folds [6, 4, 5], R = [6, 9, 13], heights [23, 22, 21]. The other rows describe development variants.
+/// Shape B uses κ_s = 14, tail = 8 and 261 final coefficients followed by a final-level bind.
+/// The no-fold schedule with slice zero derived has raw length 101,960 bytes and qS = 2,195.
+/// See schedule::fixed_parts_b and the shape counts in kat.rs.
+const PB_LEVELS: [Level; 3] = if B_C2 {
+    // l22: asymmetric ks=(6,4,5) on ht=[23,22,21] (R=[6,9,13], lanes=50, queries=[36,24,17],
+    // fold=[10,10,11], OOD=[20,19,21], query=[21,22,20], batch=19; A_end=[1_064_880, 195_268, 25_457], lists=[227, 208, 515]).
+    [
+        level_f(23, 0, 400, 36, 6, 17, 6, 1_064_880, 10, 20, 21),
+        level_f(22, 0, 256, 24, 4, 13, 9, 195_268, 10, 19, 22),
+        level_f(21, 0, 512, 17, 5, 8, 13, 25_457, 11, 21, 20),
+    ]
+} else if B_DRAWS {
+    // L8 (b), 081de799's cheaper conditional draws on this ladder: lower agreement ends at levels 1 and 2 cut their
+    // query grinds 22 → 20 and 18 → 16; the larger lists (274, 231) raise their OOD grinds to 20 and 19. Every row
+    // passes `Params17B.whirOK` (transcribed in `tools/l8-sim/whir.py`; witnesses in `Params17B.levels`, notes §3).
+    [
+        level_f(24, 0, 208, 36, 5, 18, 6, 2_149_686, 10, 18, 22),
+        level_f(23, 0, 512, 22, 5, 13, 10, 277_432, 10, 20, 20),
+        level_f(22, 0, 512, 17, 5, 8, 14, 43_251, 10, 19, 16),
+    ]
+} else {
+    [
+        level_f(24, 0, 208, 36, 5, 18, 6, 2_149_686, 10, 18, 22),
+        level_f(23, 0, 512, 22, 5, 13, 10, 288_744, 10, 18, 22),
+        level_f(22, 0, 512, 17, 5, 8, 14, 45_856, 10, 18, 18),
+    ]
+};
 pub const PB: Shape = Shape {
     // H7: built on `P17S`: `trace_rows` is the children's `B` (both children are `P17S` proofs); `P17S` and `P17`
     // agree on every other field shape B inherits (`log_blocks`, `κ`, `phiVars`, `relayout`, `J₀`, `qV`)
     stack_log: 23,
     kappa_s: 14,
-    lanes: 18,
+    lanes: if B_C2 { 50 } else { 26 },
     levels: &PB_LEVELS,
-    grind_batch: 18,
-    final_coeffs: 68,
-    tail_rounds: 6,
-    qs: 3120,
-    pi_len: 135_896,
+    grind_batch: if B_C2 { 19 } else { 18 },
+    final_coeffs: 261,
+    tail_rounds: 8,
+    qs: (2258 + PB_DQ + PB_C2_DQ) as usize,
+    pi_len: (105_264 + PB_DB + PB_C2_DB) as usize,
     ..P17S
 };
 
-/// Compact Shape-B wire format (`CompactBVerify.lean`): non-opening `front` + pruned 32-byte multiproof `payload`.
-pub const PB_COMPACT_FRONT: usize = 38_280;
-pub const PB_COMPACT_PAYLOAD: usize = 78_472;
-pub const PB_COMPACT_LEN: usize = PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD;
+/// A build-time variable as a number (`default` if unset).
+const fn env_usize(v: Option<&str>, default: usize) -> usize {
+    match v {
+        None => default,
+        Some(s) => {
+            let b = s.as_bytes();
+            assert!(!b.is_empty(), "an empty number");
+            let (mut i, mut n) = (0, 0);
+            while i < b.len() {
+                assert!(b[i].is_ascii_digit(), "a decimal number");
+                n = 10 * n + (b[i] - b'0') as usize;
+                i += 1;
+            }
+            n
+        }
+    }
+}
+
+/// L7/C12 (H+, ported from L6's `6fdd84c`, `notes/c12-typed-minibus.md` §3.2): shape B replaces its mini-bus
+/// (offline memory checking of the children's cap-digest `readd`s: fingerprint, push/pull/count grand-product GKR at
+/// depth 13) by a Hotwire-style one-hot lookup: one committed pointer word per read row (`2^HOT_M` rows, the counts'
+/// words), four one-hot chunks of 3 bits; the index side (`HOT_W` rounds of degree 2) batched into §6.4a's wiring
+/// sumcheck, the row side (`HOT_M` eq-factored rounds of degree 5, the mirror one-hot check folded in) after the
+/// folds, and the pointers' 32 bit-slices ring-switched with §6.5's (otherwise unused in shape B) tree map. 1
+/// (default): the lookup, this entry's bytes (`l7-hplus`). Dev only: the build-time variable `LVM6_B_HOTWIRE=0`
+/// rebuilds d1fe85b6's mini-bus.
+pub const B_HOTWIRE: bool = match env_usize(option_env!("LVM6_B_HOTWIRE"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_HOTWIRE: 0 or 1"),
+};
+/// L8 (a), 62d0a5bc's packed labels: shape B's truncated Merkle trees clear the low 28 bits of each child's word 3
+/// (bytes 24..27 and the low nibble of byte 27) in node queries, and the compact payload carries each pruned sibling
+/// as a 228-bit label (bytes 0..24, the high nibble of byte 27, bytes 28..32; little-endian bit fields), each opening
+/// batch starting on a byte. 1 (default): this entry's bytes (`l8`); 0: 29-byte siblings. Dev: the build-time variable
+/// `LVM6_B_LABEL228` (0 or 1); `keccak256` reads the same variable for its in-register trim mask.
+pub const B_LABEL228: bool = match env_usize(option_env!("LVM6_B_LABEL228"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_LABEL228: 0 or 1"),
+};
+const _: () = assert!(B_LABEL228 == keccak256::TRIM_LABEL228, "fs6 and keccak256 must agree on LVM6_B_LABEL228");
+/// L8 (b), 081de799's cheaper conditional draws: the lower level-1/2 query grinds of [`PB_LEVELS`] and the
+/// cost-priced opening thresholds (`r3core::open6::compact_level_budget`). 1 (default): this entry's ladder and
+/// cascade (`l8`); 0: l7-hplus's. Dev: the build-time variable `LVM6_B_DRAWS` (0 or 1).
+pub const B_DRAWS: bool = match env_usize(option_env!("LVM6_B_DRAWS"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_DRAWS: 0 or 1"),
+};
+/// L9 C2 (`notes/l9-proto.md` §2): shape B's WHIR ladder with a per-level fold grind (12 at level 2), level 2 at 16
+/// queries, query grinds `[21, 20, 20]`, OOD grinds `[20, 20, 21]`, batch grind 19 and the re-priced opening tables and
+/// payload cap. 1 (default): this entry's bytes (`l9`); 0: `l8`'s ladder and bytes. Dev: the build-time variable
+/// `LVM6_B_C2` (0 or 1).
+pub const B_C2: bool = match env_usize(option_env!("LVM6_B_C2"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_C2: 0 or 1"),
+};
+const _: () = assert!(!B_C2 || (B_DRAWS && B_LABEL228 && B_HOTWIRE), "C2 is priced on l8's labels, draws and H+");
+/// l18-k645 (`B_C2`): ks=(6,4,5) on ht=[23,22,21] (`qS = 2,196`, raw `|π| = 102,640`).
+pub const PB_C2_DQ: isize = if B_C2 { -31 } else { 0 };
+pub const PB_C2_DB: isize = if B_C2 { 800 } else { 0 };
+/// L9 DIET (`notes/l9-proto.md` §3): C4's front diet on the CompactB wire only (the logical proof and the Fiat–Shamir
+/// transcript are unchanged): the header constants (magic, `b`, `n`, `vk`) are not sent (H0), ten derived scalars
+/// are not sent (D: the verifier solves the check that pins each one), and the nonces are bit-packed after the data
+/// words. 0 (default): `DIET-Wire` (`B_WIRE_DIET`) or `l8`'s ShortFront. Dev: the build-time variable `LVM6_B_DIET` (0 or 1).
+pub const B_DIET: bool = match env_usize(option_env!("LVM6_B_DIET"), 0) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_DIET: 0 or 1"),
+};
+/// DIET-Wire: sound, HDR-intact, zero-arithmetic wire compression of shape B's front (`-108 B` vs `l9` ShortFront:
+/// bit-packed nonces `-60 B`, `h1[0]=accIn.y` `-16 B`, `zerocheck r0 c₂=c₁` `-16 B`, `L0 hi[4]=0` `-16 B`).
+/// 1 (default): this entry's wire front (`17,538 B` with C2). Dev: `LVM6_B_WIRE_DIET` (0 or 1).
+pub const B_WIRE_DIET: bool = match env_usize(option_env!("LVM6_B_WIRE_DIET"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_WIRE_DIET: 0 or 1"),
+};
+/// C12: the lookup's row variables (`2·2^11` read rows: each copy's 1,152 rows of 40 read tables, aligned), index
+/// variables (`2·2^11` entries: each copy's 101 seed blocks of 16 stream cells), chunks and chunk width.
+pub const HOT_M: usize = 12;
+pub const HOT_W: usize = 12;
+pub const HOT_D: usize = 4;
+pub const HOT_CHUNK: usize = 3;
+/// C12: the bits of a pointer word that hold chunks (`HOT_D` one-hot blocks of `2^HOT_CHUNK` bits); the others are 0.
+pub const HOT_BITS: usize = HOT_D << HOT_CHUNK;
+const _: () = assert!(HOT_D * HOT_CHUNK == HOT_W && HOT_BITS <= 64);
+/// C12: the lookup's grinds: the link group `(τ ∈ E^m, γ, γ₂)` `c = m + 1`; the fresh one-hot coefficients
+/// `α₀ … α₃` `c = 1`; a row round (`eq·Π₄` chunks) degree 5.
+pub const G_HOT_LINK: u32 = grind_for(HOT_M as u128 + 1);
+pub const G_HOT_ALPHA: u32 = grind_for(1);
+pub const G_HOT_ROW: u32 = grind_for(HOT_D as u128 + 1);
+const _: () = assert!(G_HOT_LINK == 4 && G_HOT_ALPHA == 1 && G_HOT_ROW == 3);
+
+/// C12: `(body, queries)` of the mini-bus at walk depth `mu` (`schedule::mini_bus_at`).
+pub const fn mini_bus_counts(mu: usize) -> (usize, usize) {
+    let (mut body, mut q) = (8 + 32, 5);
+    let first = if mu % 2 == 1 {
+        body += 8 + 96 + 8;
+        q += 2;
+        1
+    } else {
+        0
+    };
+    let steps = (mu - first) / 2;
+    let mut j = 0;
+    while j < steps {
+        let r = first + 2 * j;
+        body += 8 + r * 72 + 3 * 64 + 8;
+        q += 1 + r + 2;
+        j += 1;
+    }
+    (body, q)
+}
+
+/// C12: `(body, queries)` the Hotwire lookup adds to shape B: in §6.4a the link group `G(4), D(13)`, the read sum
+/// `E(1)`, the batching coefficient `D(1)` beside `γ`, the seeds' value `E(1)`; the row side `G(1), D(3)`, `HOT_M`
+/// rounds `R(4, 3)`, the slices `E(32)`.
+pub const fn hot_counts() -> (usize, usize) {
+    let typed = (8 + 16 + 16, 14 + 1);
+    let rows = (8 + HOT_M * (16 * HOT_D + 8) + 16 * HOT_BITS, HOT_D + HOT_M);
+    (typed.0 + rows.0, typed.1 + rows.1)
+}
+
+/// C12: `(added body, added queries, removed body, removed queries)` of [`B_HOTWIRE`] (all zero without it).
+pub const HOT_DELTA: (usize, usize, usize, usize) = if B_HOTWIRE {
+    let h = hot_counts();
+    let m = mini_bus_counts(13);
+    (h.0, h.1, m.0, m.1)
+} else {
+    (0, 0, 0, 0)
+};
+const _: () = assert!(mini_bus_counts(13).0 == 3992 && mini_bus_counts(12).0 == 3448 && hot_counts().0 == 1424);
+/// L7: shape B's `qS` and raw `|π|` moves from d1fe85b6's (2,258, 105,264) by H+ (to 2,228, 102,696).
+pub const B_ONEFOLD: bool = match env_usize(option_env!("LVM6_B_ONEFOLD"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_ONEFOLD: 0 or 1"),
+};
+const _: () = assert!(!(B_ONEFOLD && B_DIET), "the dev diet derives h₂'s scalars; it is not ported to one-fold");
+pub const FOLD_DELTA: (isize, isize) = if B_ONEFOLD { (-712, -1) } else { (0, 0) };
+/// `top3`: the verifier derives `h₁`'s three leading coefficients from `Q`'s constants (`Σ c`, `Σ c·bit_i`,
+/// `Σ c·bit_i·bit_j`; Lean `Lvm6PhiTop3`), so fold 1 sends `E(41)`, not `E(44)` (`-48` bytes). Dev: `LVM6_B_TOP3=0`.
+pub const B_TOP3: bool = match env_usize(option_env!("LVM6_B_TOP3"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_TOP3: 0 or 1"),
+};
+const _: () = assert!(!B_TOP3 || B_ONEFOLD, "top3 is priced on one-fold");
+pub const TOP3_DELTA: isize = if B_TOP3 { -48 } else { 0 };
+/// `no-fold`: shape B's accumulator drops its last line fold (`h₁`, `t₁`). V₁₆ checks `Φ_Q(a) = y_A` and
+/// `F·Φ_Q(κ ‖ r_xy) = y_own(κ)` directly and computes `y_B := Φ_Q(p_B)` itself (three `Φ_Q` evaluations; Lean
+/// `Lvm6Fold3`), so §6.4a loses `E(41)` and `G(6)` (`656 + 8` bytes) and the queries one. Dev: `LVM6_B_NOFOLD=0`
+/// rebuilds `top3`'s fold.
+pub const B_NOFOLD: bool = match env_usize(option_env!("LVM6_B_NOFOLD"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_NOFOLD: 0 or 1"),
+};
+const _: () = assert!(!B_NOFOLD || (B_TOP3 && B_ONEFOLD), "no-fold is priced on top3");
+pub const NOFOLD_DELTA: (isize, isize) = if B_NOFOLD { (-664, -1) } else { (0, 0) };
+/// `abc2`: the verifier derives the zerocheck's `abc₂ = fin + abc₀·abc₁` (its check, in characteristic 2), so §6.4a
+/// sends `E(2)`, not `E(3)` (`-16` bytes). Dev: `LVM6_B_ABC2=0`.
+pub const B_ABC2: bool = match env_usize(option_env!("LVM6_B_ABC2"), 1) {
+    0 => false,
+    1 => true,
+    _ => panic!("LVM6_B_ABC2: 0 or 1"),
+};
+const _: () = assert!(!B_ABC2 || (B_TOP3 && !B_DIET), "abc2 is priced on top3; the dev diet derives abc₂ itself");
+pub const ABC2_DELTA: isize = if B_ABC2 { -16 } else { 0 };
+/// `cout`: the verifier derives the sponge core's middle value `c_out = value·w₀⁻¹` (shape B's unpacked core,
+/// `keccak_gkr::unpacked::DERIVE_C_OUT`, which must agree), so §6.3 sends one `E(1)` fewer (`-16` bytes).
+pub const B_COUT: bool = true;
+pub const COUT_DELTA: isize = if B_COUT { -16 } else { 0 };
+/// `link-in`: the verifier derives the §6.3 link's `in = (fin + shift·Y)·eq⁻¹ + M + sel·X` (shape B only), so the link
+/// sends `E(3)` (`Y, M, X`), not `E(4)` (`-16` bytes); the check itself stays.
+pub const B_LINKIN: bool = true;
+pub const LINKIN_DELTA: isize = if B_LINKIN { -16 } else { 0 };
+/// `layer-t0`: the verifier derives each §6.3 core layer's `t₀ = value·at_local⁻¹ + (1 + t₁)·t₂` (shape B's three
+/// unpacked layers, `keccak_gkr::unpacked::DERIVE_T0`, which must agree), so a layer sends `E(2)` (`-48` bytes).
+pub const B_T0: bool = true;
+pub const T0_DELTA: isize = if B_T0 { -48 } else { 0 };
+/// Shape B sends input slices 1..64, deriving slice zero from the final slot-round value.
+pub const B_SLICE0: bool = true;
+pub const SLICE0_DELTA: isize = if B_SLICE0 { -16 } else { 0 };
+pub const PB_DQ: isize = HOT_DELTA.1 as isize - HOT_DELTA.3 as isize + FOLD_DELTA.1 + NOFOLD_DELTA.1;
+pub const PB_DB: isize = HOT_DELTA.0 as isize - HOT_DELTA.2 as isize + FOLD_DELTA.0 + TOP3_DELTA + ABC2_DELTA + COUT_DELTA + LINKIN_DELTA + T0_DELTA + SLICE0_DELTA + NOFOLD_DELTA.0;
+/// L7: the short-front move of H+: its logical move, then the nonce bytes the short front no longer saves: the
+/// mini-bus's 51 nonces saved 354 bytes in d1fe85b6's table (`G(17)` at 4 bytes, the other 50 at 1), the lookup's
+/// 14 save 97 (`G(4)` at 2, `G(1)` and 12 `G(3)` at 1). `kat.rs` checks it against the generated table.
+/// `one-fold`: fold 2's `t₂` nonce took 2 bytes of the short front, so it moves by `-712 + 6`; `no-fold`'s `t₁` likewise.
+pub const PB_DS: isize = if B_HOTWIRE { PB_DB + 354 - 97 + if B_ONEFOLD { 6 } else { 0 } + if B_NOFOLD { 6 } else { 0 } } else { 0 };
+
+/// Compact Shape-B wire format (`CompactBVerify.lean` + `ShortFrontBDef.lean`):
+/// compressed non-opening `short_front` + pruned 29-byte truncated multiproof `payload`
+/// with 8 leading zero bytes stripped from L0 rows and 16-byte additive last-lane recovery
+/// on L2 rows (`|π| = 82,921 B` with H+; 85,232 B with d1fe85b6's mini-bus).
+pub const PB_COMPACT_FRONT: usize = (22_000 + PB_DB) as usize;
+/// L7: the short front's length: `PB_DIET_FRONT` if `B_DIET`, `PB_WIRE_DIET_FRONT` (`17,538 B` with C2) if
+/// `B_WIRE_DIET`, else [`short_front_widths`]'s total (`17,646 B` with C2).
+pub const PB_COMPACT_SHORT_FRONT: usize = if B_DIET {
+    PB_DIET_FRONT
+} else if B_WIRE_DIET {
+    PB_WIRE_DIET_FRONT
+} else {
+    (19_952 + PB_DS + PB_C2_DS) as usize
+};
+/// L9 C2: level 2's five fold nonces at grind 12 take 3 bytes (the width rule's `g ≤ 16` step) instead of 2.
+pub const PB_C2_DS: isize = if B_C2 { 5 } else { 0 };
+/// L9 DIET: the wire front's length (`diet::wire_len`, checked by `kat.rs`): kept data words, then the nonce stream.
+pub const PB_DIET_FRONT: usize = if B_C2 { 17_370 } else { 17_368 };
+/// DIET-Wire v2 front length (`diet::wire_diet_len`, checked by `kat.rs`):
+/// `8 B` header (`0x53` + 48 tail nonce bits + `0x03`) + `2,062 * 8 = 16,496 B` data (under `B_ONEFOLD`+`B_TOP3`)
+/// + `223 B` nonces = `16,727 B` (`-105 B` vs `ref-gunjoh-r5`'s `16,832 B`).
+/// `l12-derive`: `abc₂`, `c_out`, `in` and the three `t₀` leave (12 data words, `-96 B`). `no-fold`: `h₁`'s 80 data
+/// words (its two copy words cost nothing) and `t₁`'s 10-bit nonce leave (`-640 B`; the trailing nonce stream goes
+/// 1,783 → 1,773 bits, 223 → 222 B with 3 padding bits: `-1 B`). Slice zero saves two more words. l22 uses all three pad bits.
+pub const PB_WIRE_DIET_FRONT: usize = (match (B_C2, B_ONEFOLD, B_TOP3) {
+    (true, true, true) => 16_727,
+    (true, true, false) => 16_775,
+    (true, false, false) => 17_481,
+    (false, true, true) => 16_726,
+    (false, true, false) => 16_774,
+    (false, false, false) => 17_480,
+    _ => panic!("B_TOP3 requires B_ONEFOLD"),
+}) - if B_ABC2 { 16 } else { 0 } - if B_COUT { 16 } else { 0 } - if B_LINKIN { 16 } else { 0 }
+    - if B_T0 { 48 } else { 0 } - if B_SLICE0 { 16 } else { 0 } - if B_NOFOLD { 641 } else { 0 };
+/// L8: the payload capacity of each variant, the least multiple of 8 whose opening policy costs no more expected
+/// query-grind hashes than this entry's 65,280 B cascade (`tools/l8-sim`, notes §4): (a) 64,608, (b) 64,888, both 64,232.
+/// l22: 65,112 bytes at query grinds [21,22,20], with one interior zero word removed per unique L0 row.
+/// With no-fold and the derived input slice the short front is 15,974 B, so `|π_16| = 81,086 B`.
+pub const PB_COMPACT_PAYLOAD: usize = match (B_LABEL228, B_DRAWS) {
+    _ if B_C2 => 65_112,
+    (false, false) => 65_280,
+    (true, false) => 64_608,
+    (false, true) => 64_888,
+    (true, true) => 64_232,
+};
+pub const PB_COMPACT_LEN: usize = PB_COMPACT_SHORT_FRONT + PB_COMPACT_PAYLOAD;
+
+/// Run-length encoded `(count, byte_width)` table of d1fe85b6's mini-bus build (`LVM6_B_HOTWIRE=0`), kept as the
+/// reference [`short_front_widths`] reproduces there (`kat.rs`); H+'s table is generated (`ShortFrontBDef.frontWidths`).
+pub const PB_COMPACT_FRONT_WIDTHS: &[(usize, usize)] = &[
+    (193, 8), (1, 4), (2, 8), (14, 1), (50, 8), (1, 2), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8), (1, 1), (6, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (128, 8), (19, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (8, 8), (21, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (6, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8),
+    (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1),
+    (16, 8), (2, 1), (88, 8), (1, 2), (88, 8), (1, 2), (1, 4), (4, 8), (1, 1), (12, 8), (2, 1),
+    (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8),
+    (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1),
+    (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8),
+    (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1),
+    (8, 8), (1, 1), (24, 8), (2, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8),
+    (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8), (1, 1), (8, 8),
+    (1, 1), (8, 8), (1, 1), (24, 8), (1, 1), (1, 4), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8),
+    (1, 2), (8, 8), (1, 2), (8, 8), (1, 3), (14, 8), (1, 4), (11, 8), (1, 2), (8, 8), (1, 2),
+    (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 4), (14, 8), (1, 4), (11, 8), (1, 2), (8, 8),
+    (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (8, 8), (1, 2), (527, 8), (1, 1), (4, 8), (1, 1),
+    (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 1), (4, 8), (1, 3),
+];
+
+/// Pack the logical Shape-B front (`hdr || body`, 19,432 B with H+; 22,000 with the mini-bus) into the `ShortFront`
+/// prefix (17,641 B; 19,952).
+/// Asserts that every truncated high byte of every compressed nonce word is zero.
+pub fn pack_compact_front(front: &[u8]) -> Vec<u8> {
+    assert_eq!(front.len(), PB_COMPACT_FRONT, "logical Shape-B front must be PB_COMPACT_FRONT bytes");
+    if B_DIET {
+        return crate::diet::pack(front);
+    }
+    if B_WIRE_DIET {
+        return crate::diet::pack_wire(front);
+    }
+    let mut out = Vec::with_capacity(PB_COMPACT_SHORT_FRONT);
+    let mut off = 0usize;
+    // L7: the table of this build's schedule (equal to `PB_COMPACT_FRONT_WIDTHS` in the mini-bus build, `kat.rs`)
+    for &(count, width) in &short_front_widths() {
+        if width == 8 {
+            let bytes = count * 8;
+            out.extend_from_slice(&front[off..off + bytes]);
+            off += bytes;
+        } else {
+            for _ in 0..count {
+                let word = &front[off..off + 8];
+                assert!(
+                    word[width..].iter().all(|&b| b == 0),
+                    "ShortFront nonce overflow at logical byte offset {off} (width {width}): {word:02x?}"
+                );
+                out.extend_from_slice(&word[..width]);
+                off += 8;
+            }
+        }
+    }
+    assert_eq!(off, PB_COMPACT_FRONT, "frontWidths must cover all PB_COMPACT_FRONT logical bytes");
+    assert_eq!(out.len(), PB_COMPACT_SHORT_FRONT, "packed short front must be PB_COMPACT_SHORT_FRONT bytes");
+    out
+}
+
+/// L7 (dev verifiers): the inverse of [`pack_compact_front`]: a CompactB proof (`short front ‖ payload`) back to its
+/// logical form (`hdr ‖ body ‖ payload`), every short nonce zero-extended to 8 bytes; `None` at the wrong length.
+/// L9 DIET: the header constants come back with `vk` (`V`'s argument), the derived scalars as zeros (the verifier's
+/// walk solves them: `crate::diet`), and `None` also on nonzero padding of the nonce stream.
+pub fn unpack_compact(pi: &[u8], vk: &crate::Digest) -> Option<Vec<u8>> {
+    if pi.len() != PB_COMPACT_LEN {
+        return None;
+    }
+    if B_DIET {
+        let mut out = crate::diet::unpack(&pi[..PB_COMPACT_SHORT_FRONT], vk)?;
+        out.extend_from_slice(&pi[PB_COMPACT_SHORT_FRONT..]);
+        return Some(out);
+    }
+    if B_WIRE_DIET {
+        let mut out = crate::diet::unpack_wire(&pi[..PB_COMPACT_SHORT_FRONT])?;
+        out.extend_from_slice(&pi[PB_COMPACT_SHORT_FRONT..]);
+        return Some(out);
+    }
+    let _ = vk;
+    let mut out = Vec::with_capacity(PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD);
+    let mut off = 0usize;
+    for &(count, width) in &short_front_widths() {
+        for _ in 0..count {
+            out.extend_from_slice(&pi[off..off + width]);
+            out.extend(std::iter::repeat_n(0u8, 8 - width));
+            off += width;
+        }
+    }
+    assert_eq!((off, out.len()), (PB_COMPACT_SHORT_FRONT, PB_COMPACT_FRONT));
+    out.extend_from_slice(&pi[off..]);
+    Some(out)
+}
+
+/// L7: the ShortFront nonce width rule that reproduces [`PB_COMPACT_FRONT_WIDTHS`] from the schedule
+/// (`schedule::front_words_b`, checked by `kat.rs`): §6.6's query grinds 8 bytes, the next level's OOD grinds 4; the
+/// leader's §6.6 exceptions (L0's last fold grind 3, L1's 4, the final level's last tail grind 3); otherwise by the
+/// grind `g`: 1 byte for `g ≤ 3`, 2 for `g ≤ 10`, 4 above. Only §6.6 departs from the plain rule, and neither the
+/// Hotwire lookup nor the mini-bus touch §6.6.
+pub fn short_front_width(n: &crate::schedule::FrontNonce) -> usize {
+    let last_fold = |i: usize, lv: &str| n.part == lv && !n.query && !n.ood && n.idx + 1 == PB_LEVELS[i].fold;
+    if n.query {
+        8
+    } else if n.ood {
+        4
+    } else if last_fold(0, "6.6L0") {
+        3
+    } else if last_fold(1, "6.6L1") {
+        4
+    } else if n.part == format!("6.6L{}", PB_LEVELS.len() - 1) && n.last {
+        3
+    } else if n.g <= 3 {
+        1
+    } else if n.g <= 10 {
+        2
+    } else if B_C2 && n.g <= 16 {
+        // L9 C2: level 2's fold grind 12 (no other nonce outside the query and OOD grinds has `10 < g ≤ 16`)
+        3
+    } else {
+        4
+    }
+}
+
+/// L7: this build's ShortFront `(count, width)` table: [`short_front_width`] over shape B's schedule.
+pub fn short_front_widths() -> Vec<(usize, usize)> {
+    crate::schedule::short_front_widths_b(&PB, short_front_width)
+}
 
 /// P17F-3 (alternative, rate `1/8`, heights 21…17): caps `2^[7,6,6,5,5]`, queries `[71, 36, 24, 19, 17]`, fold grind
 /// 10, OOD `[19, 20, 20, 19, 18]`, query `[23, 21, 22, 18, 16]`, batch 18; `|π| = 194,824`, `qS = 3,474`.
@@ -317,8 +725,9 @@ pub enum FinalStep {
     P17S,
 }
 
-/// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with pruned 32-byte Merkle multiproofs,
-/// `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`).
+/// `final-step`: this entry's choice (Compact Shape B: pure-node step 16 with `D = 3, S = 8` sponge GKR,
+/// 3-level rate-jump WHIR B1, `ShortFront`, pruned 29-byte truncated Merkle multiproofs, L2 last-lane recovery,
+/// `lv = [0, 0, 0]`; H+'s lookup in place of the mini-bus, `|π| = 82,921 B`).
 pub const FINAL_STEP: FinalStep = FinalStep::B;
 
 /// H6: whether the final step (the child's one-time index 28) makes shape B's pure-node proof ([`PB`],

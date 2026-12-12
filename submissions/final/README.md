@@ -1,5 +1,42 @@
 # half-leaf
 
+> **`l22` (2026-12-12) · 81,086 B.** Shape B omits the zero word at offset 160 of each distinct
+> L0 leaf, uses query grind 21 with OOD and batch grinds 20 and 19, and fits all three opening
+> batches into 65,112 B. The first section of `NOTES.md` gives the list bounds and calibration.
+
+> **`l21` (2026-12-12) · 81,262 B.** GumbiiDigital's `d531e8a2` (asymmetric WHIR fold ladder `ks = (6, 4, 5)`,
+> 81,919 B) with three shape-B changes from our `a0156b77`/`e6dcd83c` line: no accumulator line fold (V checks
+> `Φ_Q(a) = y_A` and the own claim directly and computes `y_B = Φ_Q(p_B)`; −641 B), the first sponge input slice
+> derived by the verifier (−16 B), and the verifier speed-ups that pay for the third `Φ_Q` evaluation. The WHIR
+> geometry and payload are `d531e8a2`'s unchanged. See the l21 section of `NOTES.md`.
+
+> **`l9` (2026-12-11).** `l8` (below) with **C2**, a per-level fold grind in shape B's WHIR ladder. The last level's
+> fold grind is 12, which lowers its agreement floor, so it runs at 16 queries and query grind 20; the 16-query idea is
+> from `184bbff7`. The ladder, cap and thresholds were re-derived and checked in the Lean. |π_final| **81,270 B**
+> (`l8`: 81,873; −603 B). See `NOTES.md` § `l9` and `prover/PATCHES.md` § `l9-proto`, § `l9`.
+
+> **`l8` (2026-12-11).** `l7-hplus` (below) with two published peer byte reductions in the final proof (shape B),
+> re-derived and ported onto H+: **228-bit Merkle sibling labels** (the idea and the soundness ledger of
+> `62d0a5bc`, weijiekoh; our CompactB bit reader) and **cheaper conditional WHIR draws** (the idea of `081de799`;
+> the ladder re-derived for this 3-level shape and checked in the Lean). |π_final| **81,873 B** (`l7-hplus`: 82,921;
+> −1,048 B). See `NOTES.md` § `l8` and `prover/PATCHES.md` § `l8`.
+
+> **`l7-hplus` (2026-12-11).** Submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0` (ArthurOstapenko; built on its
+> `c5a8311b-200a-4d60-8b9a-358a3e041196` and, through it, `6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`) with one protocol
+> change to the final proof (shape B), **H+**: the mini-bus (offline memory checking of the children's cap-digest
+> reads: fingerprint and grand-product GKR at depth 13) is replaced by a **one-hot lookup** in the style of Hotwire
+> (Dao–Thaler–Wambsgans): one committed pointer word per read row in four one-hot chunks, the index side batched into
+> §6.4a's wiring sumcheck, the row side with the characteristic-2 mirror check (Wambsgans) folded in.
+> |π_final| **82,921 B** (d1fe85b6: 85,232; −2,311 B), `qS` 2,228 (−30). **Everything else is published code, not
+> ours**: d1fe85b6's prover and its speed-ups, steps 1–15 (byte-identical proofs), the 3-level `[5, 5, 5]` rate-jump
+> WHIR, the zero-RMFE sponge layers, the deleted `S_flat` relayout, the CompactB wire format and its Lean; and the
+> prover speed-up of submission `515e4937` (GumbiiDigital; its commit `9a496dc0`: the AVX-512/VPCLMULQDQ chi quad
+> `chi_quad_x86.s`, the direct `tree_prefix`, the NTT twiddles before `ready`, the page trim on a thread), which
+> changes no proof byte. **H+ is ours**, from our earlier (unsubmitted) work; its Hotwire core Lean
+> (`Lvm6Hw{Eq,Window,Mirror}`) is vendored from leanVM's `hotwire` branch (Apache-2.0). The sections below are as
+> d1fe85b6 shipped them: they do not describe its shape-B changes (their newest entry is `b32-prefetch-436`), which
+> its submission note does. See `NOTES.md` § `l7-hplus` and `prover/PATCHES.md` § `l7-hplus`.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
@@ -198,13 +235,13 @@ with `dpkg -x`; its header gives the fetch and link commands. The `.s` sha256s:
 | file | sha256 |
 |---|---|
 | `dispatch.s` | `a562a40a2e5017597d210f2c77cd511d5bceb7dc86cd5284f731a69bb41d4bd8` |
-| `prover-v2.s` | `4af8b1dcdcb7ca988d04ed165fefd92e07dbf88131d9cb5bada09a9b07c9f74f` |
-| `prover-v4.s` | `6251c71848cc14fdf241eba9e0977eea1c13cdd0a42b4bbd7a48be305469010b` |
-| `prover-v4p.s` | `761702a4aa6677160b81151ce8a7ac1578e4de70dc12acd0e56ca23e3159fe20` |
+| `prover-v2.s` | `00a58c02850f38dbb7e4c35979716c4de89cbfd172d06fef8f67057360b7fa8e` |
+| `prover-v4.s` | `c8e25d02a29d7643cc7c44b7124ccc22efdd92fae66e53aa05d089be82d65dd6` |
+| `prover-v4p.s` | `c1e751e0ad43d0dd7a02f22e7fbb6eccb1948065d4a563ddde6c3e87de6e7570` |
 | `qblob.s` | `a66b1e04e59721d65b5729f8f1c2b0f259d446244622ebe90a7cd1228f98a96c` |
 
-(Updated for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
-link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of these files is the binary
+(Updated for `l9`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit: the three tiers change (C2, `LVM6_B_C2` = 1), `dispatch.s` and `qblob.s` do not; link `deaf888f7637f0a5d11d0d120d2ff81bb8d28c530732645032ec790a0218ba32`. Before, for `l8`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit (the later commits change only comment text, with line counts unchanged, and documentation): the three tiers change (228-bit shape-B labels and the cheaper conditional draws, `LVM6_B_LABEL228` = `LVM6_B_DRAWS` = 1), `dispatch.s` and `qblob.s` do not; link `9ead97b667db4256e9146e5a3ccc7903b8508108a70bbd63a8b5be8165945e11`. Before, for `l7-hplus`, 2026-12-11, same command on Ubuntu 24.04's gcc 13.3 / binutils 2.42 / libc6-dev 2.39 sysroot and Rust 1.99.0, from a clean `git archive` of the entry: the three tiers change (H+'s one-hot lookup, `LVM6_B_HOTWIRE` = 1, and 515e4937's prover speed-up, whose chi quad `chi_quad_x86.s` is in `prover-v4.s` only), `dispatch.s` and `qblob.s` do not; link `c794a472662e4ffb2bec424fc2bc1a04d01d6a0f6acbc38f80def46b7e767d9d`. Before, as shipped by `d1fe85b6`, which did not update this table: `prover-v2.s` `52d6379c…5d814b18`, `prover-v4.s` `488a2ce3…1b9f4e2b`, `prover-v4p.s` `98f98474…7d0025`, link `e324b6e4…474ad0aa`. Before, for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
+link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of the H7 files was the binary
 `1fced6a5…f9a50d` (H7: regenerated in an Ubuntu 24.04 container with the pinned gcc 13.3 / binutils 2.42, after the same container reproduced the previous tiers and link `837e3a5f…` bit-exactly) [measured-x86]. `prover kat` runs the known-answer tests (its
 schedule line names `FORMAT6 v2.6 (P17)`), and `prover info` prints the tier and `embedded Q e917082a…937c`.
 
