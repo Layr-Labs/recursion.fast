@@ -283,7 +283,11 @@ pub struct SpLay {
     pub stack_log: usize,
     /// `κ_s`: rows `2^sp_log`.
     pub sp_log: usize,
-    /// `SP`'s first word (a block of `2^(sp_log + 6)` words).
+    /// Log2 of committed sub-slot count in `SP` (`6` for `D = 12, S = 2`; `8` for `D = 3, S = 8`).
+    pub sp_slot_log: usize,
+    /// Keccak GKR segment depth (`12` for P17, `3` for Shape B).
+    pub sp_depth: usize,
+    /// `SP`'s first word (a block of `2^(sp_log + sp_slot_log)` words).
     pub sp_base: usize,
     /// `Y`'s first word: lane `l` of row `x` at `y_base + x + 2^sp_log·l`.
     pub y_base: usize,
@@ -303,7 +307,7 @@ impl SpLay {
         1 << self.sp_log
     }
     pub const fn sp_mu(&self) -> usize {
-        self.sp_log + 6
+        self.sp_log + self.sp_slot_log
     }
     pub const fn sp_off(&self) -> usize {
         self.sp_base >> self.sp_mu()
@@ -337,6 +341,8 @@ impl SpLay {
 pub const SP17: SpLay = SpLay {
     stack_log: STACK_LOG,
     sp_log: SP_LOG,
+    sp_slot_log: 6,
+    sp_depth: 12,
     sp_base: idx(SLOT_SP, 0),
     y_base: idx(SLOT_Y, 0),
     halves: 1,
@@ -349,33 +355,41 @@ const _: () = assert!(SP17.sp_mu() == SP_MU && SP17.sp_off() == SP_OFF && SP17.r
 const _: () = assert!(SP17.sp_idx(5, 7) == sp_idx(5, 7) && SP17.y_idx(9, 3) == y_idx(9, 3) && SP17.y_off(4) == y_off(4));
 const _: () = assert!(SP17.msg_idx(100, 3) == m_idx(100, 3) && SP17.msg_idx(SPLIT + 7, 2) == x_idx(7, 2));
 
-/// Shape B's stack (`h6-work/SPEC-B.md` §3.1): `M = 23`, slots of `2^18`, 18 committed lanes.
+/// Shape B has 44 live 2^17-word lanes (w44). SP, Y, pointers and X end before lane 29.
+/// Traces use lanes 30 and 32. Lanes 29, 31 and 33..43 carry thirteen whole result pieces; pieces 0 and 7
+/// and both signature prefixes live in unreferenced blocks of pieces 2, 3, 12 and 14.
 pub mod b {
     use super::{SpLay, MSG_LANES, XL};
     pub const STACK_LOG: usize = 23;
     pub const ROW_LOG: usize = 18;
-    pub const LANES: usize = 18;
+    pub const LANES: usize = 26;
     pub const fn at(slot: usize, r: usize) -> usize {
         r + (slot << ROW_LOG)
     }
-    /// `com` of copy `c` (2^20 words).
+    /// `com` of copy `c` (`2^20` words: slots `16..20` for `c = 0`, `20..24` for `c = 1`).
     pub const fn com_base(c: usize) -> usize {
-        c << 20
+        (4 + c) << 20
     }
-    pub const SP_BASE: usize = at(8, 0);
-    pub const Y_BASE: usize = 3 << 20;
+    pub const SP_BASE: usize = at(0, 0);
+    pub const Y_BASE: usize = 200 << 14;
     pub const fn stream_base(c: usize) -> usize {
-        at(14 + c, 0)
+        if c == 0 { at(15, 0) } else if fs6::params::B_SWAP { at(16, 0) } else { at(24, 0) }
     }
-    pub const X_BASE: usize = at(16, 0);
+    pub const X_BASE: usize = 228 << 14;
     pub const X_LOG: usize = XL + 1;
-    /// The mini-bus counts of copy `c` (each `< 8192` words from its base).
+    /// The mini-bus counts of copy `c` (each `< 8192` words, packed in `SP` sub-slot 225).
     pub const fn counts_base(c: usize) -> usize {
-        X_BASE + (1 << 16) + 8192 * c
+        (225 << 14) + 8192 * c
     }
+    /// L6/C12 (`fs6::params::B_HOTWIRE`): the Hotwire lookup's pointer column, `2^HOT_M` words in the counts' place
+    /// (which the lookup does not commit), aligned.
+    pub const PTR_BASE: usize = counts_base(0);
+    const _: () = assert!(PTR_BASE % (1 << fs6::params::HOT_M) == 0 && (1 << fs6::params::HOT_M) <= 2 * 8192);
     pub const SP: SpLay = SpLay {
         stack_log: STACK_LOG,
         sp_log: 14,
+        sp_slot_log: 8,
+        sp_depth: 3,
         sp_base: SP_BASE,
         y_base: Y_BASE,
         halves: 2,
@@ -383,23 +397,171 @@ pub mod b {
         x_base: X_BASE,
         x_log: X_LOG,
     };
-    // SPEC-B §3.1's literals
-    const _: () = assert!(SP.sp_off() == 2 && SP.sp_mu() == 20 && SP.y_off(0) == 192);
-    const _: () = assert!(SP.y_idx((1 << 14) - 1, 24) < at(14, 0) && SP.y_idx(0, 0) == at(12, 0));
-    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < counts_base(0) && counts_base(1) + 8192 <= at(17, 0));
-    const _: () = assert!(stream_base(1) == 15 << 18 && com_base(1) + (1 << 20) == SP_BASE);
+    // Static layout invariants for Stage 4b tight spare-slot packing
+    // Lane 29 starts after X and holds result piece 13 (w44).
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < (29 << 17));
+    const _: () = assert!(stream_base(0) == (30 << 17));
+    const _: () = assert!(SP.sp_off() == 0 && SP.sp_mu() == 22 && SP.y_off(0) == 200);
+    const _: () = assert!(SP.y_idx(0, 0) == 200 << 14 && SP.y_idx((1 << 14) - 1, 24) < counts_base(0));
+    const _: () = assert!(counts_base(1) + 8192 <= X_BASE && X_BASE % (1 << 16) == 0);
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < stream_base(0));
+    const _: () = assert!(stream_base(0) == 15 << 18 && stream_base(0) + (1 << 18) == com_base(0));
+    const _: () = assert!(com_base(0) == 4 << 20 && com_base(1) == 5 << 20);
+    const _: () = assert!(!fs6::params::B_SWAP || stream_base(1) == 32 << 17);
+    const _: () = assert!(fs6::params::B_SWAP || stream_base(1) + (1 << 18) == at(LANES - 1, 0));
+
+    /// w44: result pieces 0 and 7 and the empty piece 15 have no lane. The copy bit stays at bit 16. Pieces 13
+    /// and 14 use lanes 29 and 31, pieces 1..6 lanes 33..38 and pieces 8..12 lanes 39..43, so shape B has 44 lanes.
+    pub const COM_SWAP_EMPTY: usize = 15;
+    pub const fn piece_lane(k: usize) -> Option<usize> {
+        match k {
+            1..=6 => Some(32 + k),
+            8..=12 => Some(31 + k),
+            13 => Some(29),
+            14 => Some(31),
+            _ => None,
+        }
+    }
+    /// The 1024-word blocks of pieces 0 and 7 that `Q` references, in order (44 + 5).
+    pub const REL_SRC: [(usize, usize); 49] = {
+        let mut v = [(0usize, 0usize); 49];
+        let mut i = 0;
+        let mut b = 0;
+        while b < 56 {
+            if b < 26 || (b >= 32 && b < 42) || b >= 48 {
+                v[i] = (0, b);
+                i += 1;
+            }
+            b += 1;
+        }
+        let mut b = 0;
+        while b < 5 {
+            v[i] = (7, b);
+            i += 1;
+            b += 1;
+        }
+        assert!(i == 49);
+        v
+    };
+    /// Unreferenced 1024-word blocks of pieces 2, 3, 14 and 12 that receive them (same index, same copy half).
+    pub const REL_DST: [(usize, usize); 49] = [
+        (2, 8), (2, 9), (2, 10), (2, 11), (2, 12), (2, 13), (2, 14), (2, 15), (2, 35), (2, 39), (2, 42), (2, 43),
+        (2, 53), (2, 54), (2, 55),
+        (3, 3), (3, 11), (3, 14), (3, 15), (3, 33), (3, 40), (3, 41), (3, 42), (3, 43), (3, 44), (3, 45), (3, 46),
+        (3, 47),
+        (14, 22), (14, 52), (14, 53), (14, 54), (14, 55), (14, 56), (14, 57), (14, 58), (14, 59), (14, 60), (14, 61),
+        (14, 62), (14, 63),
+        (12, 37), (12, 38), (12, 39), (12, 45), (12, 46), (12, 47), (12, 54), (12, 55),
+    ];
+    /// The relocated block of 1024-word block `b` of piece `k` (pieces 0 and 7 only).
+    pub const fn rel_dst(k: usize, b: usize) -> Option<(usize, usize)> {
+        let mut i = 0;
+        while i < 49 {
+            if REL_SRC[i].0 == k && REL_SRC[i].1 == b {
+                return Some(REL_DST[i]);
+            }
+            i += 1;
+        }
+        None
+    }
+    const fn lane_of(k: usize) -> usize {
+        match piece_lane(k) {
+            Some(l) => l,
+            None => panic!("a host piece has a lane"),
+        }
+    }
+    pub const fn com_pos(c: usize, y: usize) -> Option<usize> {
+        if !fs6::params::B_SWAP {
+            return Some(com_base(c) + y);
+        }
+        let k = y >> 16;
+        if !fs6::params::B_W44 {
+            // l35: pieces 0 and 14 use lanes 29 and 31, pieces 1..13 lanes 33..45
+            return if k == COM_SWAP_EMPTY {
+                None
+            } else {
+                let lane = match k { 0 => 29, 14 => 31, _ => 32 + k };
+                Some((y & 0xFFFF) + (c << 16) + (lane << 17))
+            };
+        }
+        if let Some(lane) = piece_lane(k) {
+            return Some((y & 0xFFFF) + (c << 16) + (lane << 17));
+        }
+        match rel_dst(k, (y >> 10) & 63) {
+            Some((hk, hb)) => Some((y & 1023) + (hb << 10) + (c << 16) + (lane_of(hk) << 17)),
+            None => None,
+        }
+    }
+    /// The signature prefixes start at block 30 of each copy's half of piece 2 (2048 aligned words, 1194 used).
+    /// (l35: halfway into each copy of piece 7, with a `2^16`-word window.)
+    pub const SIG_LANE: usize = if fs6::params::B_W44 { (34 << 17) + (30 << 10) } else { (39 << 17) + (1 << 15) };
+    /// The stream words from `2^17` that have a place: `2^11` (w44) or `2^16` (l35).
+    pub const SIG_WINDOW: usize = if fs6::params::B_W44 { 1 << 11 } else { 1 << 16 };
+    pub const fn stream_pos(c: usize, w: usize) -> Option<usize> {
+        if !fs6::params::B_SWAP || w < (1 << 17) {
+            Some(stream_base(c) + w)
+        } else if w < (1 << 17) + SIG_WINDOW {
+            Some(SIG_LANE + (c << 16) + (w - (1 << 17)))
+        } else {
+            None
+        }
+    }
+    const _: () = assert!(lane_of(2) == 34 && SIG_LANE % (1 << 11) == 0 || !fs6::params::B_W44);
+    // every target is distinct, below lane 44 and outside the traces (lanes 30 and 32)
+    const _: () = {
+        let mut i = 0;
+        while i < 49 {
+            assert!(REL_SRC[i].1 < 64 && REL_DST[i].1 < 64, "blocks lie inside one copy's half");
+            assert!(piece_lane(REL_SRC[i].0).is_none() && piece_lane(REL_DST[i].0).is_some());
+            assert!(!(REL_DST[i].0 == 2 && (REL_DST[i].1 == 30 || REL_DST[i].1 == 31)));
+            let mut j = i + 1;
+            while j < 49 {
+                assert!(REL_DST[i].0 != REL_DST[j].0 || REL_DST[i].1 != REL_DST[j].1);
+                j += 1;
+            }
+            i += 1;
+        }
+        let mut k = 0;
+        while k < 16 {
+            if let Some(l) = piece_lane(k) {
+                assert!(l >= 29 && l < 44 && l != 30 && l != 32);
+                let mut k2 = k + 1;
+                while k2 < 16 {
+                    if let Some(l2) = piece_lane(k2) {
+                        assert!(l != l2, "whole pieces have distinct lanes");
+                    }
+                    k2 += 1;
+                }
+            }
+            k += 1;
+        }
+    };
 
     /// The stack word of shape B that holds what a P17 node step keeps at stack word `i17` of copy `c`'s child
-    /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word.
+    /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word, and (l33)
+    /// on an unreferenced word with no place.
     pub fn reloc(c: usize, i17: usize) -> usize {
+        reloc_opt(c, i17).unwrap_or_else(|| panic!("P17 stack word {i17} of copy {c} has no shape-B place (l33)"))
+    }
+
+    /// [`reloc`], with `None` for the l33 words that have no place (they are zero in the assignment).
+    pub fn reloc_opt(c: usize, i17: usize) -> Option<usize> {
         use super::P17_PLACE as P;
         assert!(c < 2);
         let (slot, w) = (i17 >> P.row_log, i17 & ((1 << P.row_log) - 1));
         if i17 >= P.stub_com && i17 < P.stub_com + (1 << 20) {
-            com_base(c) + (i17 - P.stub_com)
+            com_pos(c, i17 - P.stub_com)
         } else if slot == P.slot_stream {
-            stream_base(c) + w
-        } else if slot == P.slot_y {
+            stream_pos(c, w)
+        } else {
+            Some(reloc_fixed(c, i17))
+        }
+    }
+
+    fn reloc_fixed(c: usize, i17: usize) -> usize {
+        use super::P17_PLACE as P;
+        let (slot, w) = (i17 >> P.row_log, i17 & ((1 << P.row_log) - 1));
+        if slot == P.slot_y {
             // P17: row + 2^13·lane
             let (row, lane) = (w & 8191, w >> 13);
             SP.y_idx(row + 8192 * c, lane)
