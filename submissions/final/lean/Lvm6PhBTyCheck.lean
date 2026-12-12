@@ -1,5 +1,5 @@
 -- New for H6 (shape B): the algebra of the deferred wiring check over `Q2` and the matrix values handed to the
--- three-claim fold: `Q2`'s matrix extensions are `facQ2 t_x t_y` times `Q`'s (`matMleES_Q2`), and the wiring's
+-- three-claim check: `Q2`'s matrix extensions are `facQ2 t_x t_y` times `Q`'s (`matMleES_Q2`), and the wiring's
 -- summand at the end point is `wGE γ vs` times the two copies' `z̃` combined by the copy bit (`wireCheckQ2`).
 import Lvm6PhBTyWire
 
