@@ -14,13 +14,13 @@ open Lvm6.X (decGOf frontIRG)
 
 /-- **The final submission** (P17 + B) with shape B's `S` branch `VSB`. -/
 def submissionB (VSB : SProg) : Submission :=
-  { submissionOf (VScU3 VSB) (EXU3 (accV (VScU3 VSB)) DD (decGOf frontIRG XG.descG) (decBOf frontIRB descBc))
+  { XB.submissionOfB (VScU3 VSB) (EXU3 (accV (VScU3 VSB)) DD (decGOf frontIRG XG.descG) (decBOf frontIRB descBc))
       (extXU3 DD (decGOf frontIRG XG.descG) (decBOf frontIRB descBc)) with
     V := VTw.VwithS (VScU3 VSB) }
 
 /-- The twin changes nothing. -/
 theorem submissionB_eq (VSB : SProg) :
-    submissionB VSB = submissionOf (VScU3 VSB)
+    submissionB VSB = XB.submissionOfB (VScU3 VSB)
       (EXU3 (accV (VScU3 VSB)) DD (decGOf frontIRG XG.descG) (decBOf frontIRB descBc))
       (extXU3 DD (decGOf frontIRG XG.descG) (decBOf frontIRB descBc)) := by
   simp only [submissionB, VTw.VwithS_eq, VTw.VwithT_eq]
@@ -30,7 +30,7 @@ theorem submissionB_eq (VSB : SProg) :
 theorem certifiedB (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
     (hqB : ∀ H vk c π, ((VSB vk c π).queries H).length ≤ qVlvm)
     (hO : ∀ (hB : V.staticOk6 V.base6 = true) vk, ObligL1 hB VSB vk) :
-    CertificateR declared6 (submissionB VSB) := by
+    CertificateR XB.declared6B (submissionB VSB) := by
   rw [submissionB_eq]
   exact certifiedFinal VSB hBoff hqB hO
 
@@ -38,7 +38,7 @@ theorem certifiedB (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
 theorem certifiedB_of_eq {VSBc VSB : SProg} (he : VSBc = VSB) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
     (hqB : ∀ H vk c π, ((VSB vk c π).queries H).length ≤ qVlvm)
     (hO : ∀ (hB : V.staticOk6 V.base6 = true) vk, ObligL1 hB VSB vk) :
-    CertificateR declared6 (submissionB VSBc) := by
+    CertificateR XB.declared6B (submissionB VSBc) := by
   rw [he]
   exact certifiedB VSB hBoff hqB hO
 
