@@ -36,16 +36,16 @@ def wFinG (Gs : List (List C2 → Cell → BM C2)) (lc : C2) (rc0 rc1 rc2 rc3 : 
 /-- The glued weight of `P17` (W1's ladder: `wGlueE` per level over `w₀`). -/
 noncomputable def wFin (lam : E2) (cs : List Ring.Claim) (rs0 rs1 rs2 rs3 : List (Whir.Rnd E2))
     (o0 : Whir.TailOut E2 17 117 (2 ^ 20)) (o1 : Whir.TailOut E2 13 56 (2 ^ 18))
-    (o2 : Whir.TailOut E2 9 28 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15)) : Whir.WtE.Wt (0 + 4) :=
+    (o2 : Whir.TailOut E2 9 29 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15)) : Whir.WtE.Wt (0 + 4) :=
   Whir.wGlueE 2 4 5 28 15 (Whir.wFolds Whir.WtE 4 rs3
-    (Whir.wGlueE 6 4 9 28 18 (Whir.wFolds Whir.WtE 4 rs2
+    (Whir.wGlueE 6 4 9 29 18 (Whir.wFolds Whir.WtE 4 rs2
       (Whir.wGlueE 10 4 13 56 18 (Whir.wFolds Whir.WtE 4 rs1
         (Whir.wGlueE 14 4 17 117 20 (Whir.wFolds Whir.WtE 6 rs0 (Whir.w₀ (Ring.batch lam cs))) o0)) o1)) o2)) o3
 
 /-- What the four levels' cells represent. -/
 def LevRep (M : Mem) (rc0 rc1 rc2 rc3 : List RndC) (rs0 rs1 rs2 rs3 : List (Whir.Rnd E2))
     (oc0 oc1 oc2 oc3 : TailOutC) (o0 : Whir.TailOut E2 17 117 (2 ^ 20)) (o1 : Whir.TailOut E2 13 56 (2 ^ 18))
-    (o2 : Whir.TailOut E2 9 28 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
+    (o2 : Whir.TailOut E2 9 29 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
     (wss0 wss1 wss2 wss3 : List (List C2)) : Prop :=
   (RndsRep M rc0 rs0 ∧ TailRep M oc0 o0 ∧ WsRep M oc0.ps wss0 19) ∧
     (RndsRep M rc1 rs1 ∧ TailRep M oc1 o1 ∧ WsRep M oc1.ps wss1 15) ∧
@@ -59,7 +59,7 @@ theorem wFinG_at (cs : List Ring.Claim) (Gs : List (List C2 → Cell → BM C2))
     (hma : Whir.MA 24 (fun y ↦ (Ring.batch lam cs).1 (y.drop 6 ++ y.take 6)))
     (rc0 rc1 rc2 rc3 : List RndC) (rs0 rs1 rs2 rs3 : List (Whir.Rnd E2)) (oc0 oc1 oc2 oc3 : TailOutC)
     (o0 : Whir.TailOut E2 17 117 (2 ^ 20)) (o1 : Whir.TailOut E2 13 56 (2 ^ 18))
-    (o2 : Whir.TailOut E2 9 28 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
+    (o2 : Whir.TailOut E2 9 29 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
     (wss0 wss1 wss2 wss3 : List (List C2))
     (hl0 : rs0.length = 6) (hl1 : rs1.length = 4) (hl2 : rs2.length = 4) (hl3 : rs3.length = 4) :
     WAt (fun M ↦ Pre M ∧ LevRep M rc0 rc1 rc2 rc3 rs0 rs1 rs2 rs3 oc0 oc1 oc2 oc3 o0 o1 o2 o3 wss0 wss1 wss2 wss3)
@@ -71,7 +71,7 @@ theorem wFinG_at (cs : List Ring.Claim) (Gs : List (List C2 → Cell → BM C2))
   have hw1 := Whir.hglue_E (κ' := 14) (ℓ' := 4) (by norm_num) _ hw0 rs0 o0
   have g1 := glueHarW 10 4 13 56 18 4 15 (by norm_num) (by norm_num) _ _ _ hw1 g0 rc1 rs1 oc1 o1 wss1 hl1
   have hw2 := Whir.hglue_E (κ' := 10) (ℓ' := 4) (by norm_num) _ hw1 rs1 o1
-  have g2 := glueHarW 6 4 9 28 18 4 11 (by norm_num) (by norm_num) _ _ _ hw2 g1 rc2 rs2 oc2 o2 wss2 hl2
+  have g2 := glueHarW 6 4 9 29 18 4 11 (by norm_num) (by norm_num) _ _ _ hw2 g1 rc2 rs2 oc2 o2 wss2 hl2
   have hw3 := Whir.hglue_E (κ' := 6) (ℓ' := 4) (by norm_num) _ hw2 rs2 o2
   have g3 := glueHarW 2 4 5 28 15 4 7 (by norm_num) (by norm_num) _ _ _ hw3 g2 rc3 rs3 oc3 o3 wss3 hl3
   intro c M hP
@@ -86,7 +86,7 @@ theorem finG_har (B : ℕ) (cs : List Ring.Claim) (Gs : List (List C2 → Cell �
     (hma : Whir.MA 24 (fun y ↦ (Ring.batch lam cs).1 (y.drop 6 ++ y.take 6)))
     (rc0 rc1 rc2 rc3 : List RndC) (rs0 rs1 rs2 rs3 : List (Whir.Rnd E2)) (oc0 oc1 oc2 oc3 : TailOutC)
     (o0 : Whir.TailOut E2 17 117 (2 ^ 20)) (o1 : Whir.TailOut E2 13 56 (2 ^ 18))
-    (o2 : Whir.TailOut E2 9 28 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
+    (o2 : Whir.TailOut E2 9 29 (2 ^ 18)) (o3 : Whir.TailOut E2 5 28 (2 ^ 15))
     (wss0 wss1 wss2 wss3 : List (List C2))
     (hl0 : rs0.length = 6) (hl1 : rs1.length = 4) (hl2 : rs2.length = 4) (hl3 : rs3.length = 4)
     (g gq gT i : ℕ) (hg : g ≤ 64) (hgq : gq ≤ 64) (hgT : gT ≤ 64) (lev : Level) (wdI a : ℕ) (σ : E2) (σc : C2)

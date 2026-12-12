@@ -66,11 +66,34 @@ impl AdditiveNttF64 {
     pub(crate) fn rows(&self, codeword: &Codeword, msg: &[F64], positions: &[usize]) -> Vec<F64> {
         match *codeword {
             Codeword::Whole(ref words, plan) => gather_rows(words, plan.num_ntts, positions),
+            Codeword::WholeAligned(ref words, off, plan) => {
+                gather_rows(&words[off..off + plan.words()], plan.num_ntts, positions)
+            }
             Codeword::BeforeDeep(ref words, plan) => {
                 let sub_len = plan.sub_len();
+                // Large deep-only message replicas (`log_sub >= 11`, e.g. P17S L1 4 MiB / Shape B L1 2 MiB):
+                // split virtually into a gathered pass + 256-row deep sub-blocks via `rebuild_rows` so `words`
+                // is read once across all touched cosets (L2-resident) instead of running full-coset NTTs.
+                if words.len() == sub_len && plan.deep_start == plan.start && plan.log_sub() >= 11 {
+                    let mut vplan = plan;
+                    vplan.deep_start = plan.log_d - 8;
+                    let log_sub = vplan.log_sub();
+                    let mut subs: Vec<usize> = positions.iter().map(|q| q >> log_sub).collect();
+                    subs.dedup();
+                    let built = rebuild_rows(self, &vplan, words, &subs);
+                    let vsub_len = vplan.sub_len();
+                    return self.finished_rows(&vplan, positions, |i, _| &built[i * vsub_len..][..vsub_len]);
+                }
                 // A kept message is every sub-block: each is a replica of it.
                 self.finished_rows(&plan, positions, |_, sub| {
                     &words[(sub * sub_len) % words.len()..][..sub_len]
+                })
+            }
+            Codeword::BeforeDeepAligned(ref words, off, plan) => {
+                let slice = &words[off..off + plan.words()];
+                let sub_len = plan.sub_len();
+                self.finished_rows(&plan, positions, |_, sub| {
+                    &slice[(sub * sub_len) % slice.len()..][..sub_len]
                 })
             }
             Codeword::Nothing(plan, n_lanes) => {

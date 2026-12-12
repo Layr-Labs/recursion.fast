@@ -147,10 +147,32 @@ def fFinG (gF gQ h c t kq : ℕ) (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
 
 theorem fFinG_P17 : fFinG 10 10 12 10 29 2 = fFin := rfl
 
+/-- `novN` on `kmulB` (no out-of-line `FK.mul`). -/
+def novNB (W : List FK) (j : ℕ) : ℕ → FK
+  | 0 => 1
+  | k + 1 => kmulB (novNB W j k) (if j.testBit k then W.getD k 0 else 1)
+
+theorem novNB_eq (W : List FK) (j : ℕ) : ∀ k, novNB W j k = novN W j k
+  | 0 => rfl
+  | k + 1 => by rw [novNB, novN, novNB_eq W j k, kmulB_eq]
+
 /-- H3: the final polynomial's value at a point with a residual of `τ` variables (`fpolyEvalF` with the novel
 basis to `τ` bits: `2^τ` message coefficients, then the high part). -/
 def fpolyEvalG (τ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
-  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j τ)) (2 ^ τ) + highEvalF τ ℓ (s.drop (2 ^ τ)) W
+  let p := 1 <<< τ
+  sumR (fun j => let c := s.getD j 0; let k := novNB W j τ; ⟨kmulB c.re k, kmulB c.im k⟩) p +
+    highEvalF τ ℓ (s.drop p) W
+
+theorem mul_ofK_eq_mulK (a : FE2) (k : FK) : a * FE2.ofK k = FE2.mulK a k := by
+  apply FE2.toE2_injective
+  rw [toE2_mul', FE2.toE2_mulK, FE2.toE2_ofK]
+
+/-- `fpolyEvalG` as the plain sum (its products `FE2.mul`). -/
+theorem fpolyEvalG_def (τ ℓ : ℕ) (s : List FE2) (W : List FK) :
+    fpolyEvalG τ ℓ s W =
+      sumR (fun j => s.getD j 0 * FE2.ofK (novN W j τ)) (2 ^ τ) + highEvalF τ ℓ (s.drop (2 ^ τ)) W := by
+  simp only [fpolyEvalG, Nat.one_shiftLeft, novNB_eq, kmulB_eq, mul_ofK_eq_mulK]
+  rfl
 
 /-- H3: `finRowsOKG` with a residual of `τ` variables. -/
 def finRowsOKH (h c t τ : ℕ) (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
@@ -177,7 +199,7 @@ def fWhirF (f : List FE2 → FE2) (v : FE2) : VF Bool :=
 /-- `fWhirB` is the same ladder at `P17`'s rows (P17S (C4″), H7: OOD grinds 16, 16, 16, 13). -/
 theorem fWhirB_G : fWhirB = fun f v => fMidG 10 16 0 17 6 20 18 19 117 6 14 true
     (fMidG 10 16 1 13 4 18 18 7 56 7 18 false
-      (fMidG 10 16 2 9 4 18 15 3 28 7 20 false (fMidG 10 13 3 5 4 15 12 3 28 8 12 false (fFinG 10 10 12 10 29 2))))
+      (fMidG 10 16 2 9 4 18 15 4 29 7 16 false (fMidG 10 13 3 5 4 15 12 3 28 8 12 false (fFinG 10 10 12 10 29 2))))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v := rfl
 
 /-- `fRest6B` with the opening `fWhirF`. -/
