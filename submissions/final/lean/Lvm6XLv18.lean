@@ -426,7 +426,7 @@ theorem rep_start_1 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : Re
 /-- Level 2 starts from `mid2`'s candidate. -/
 theorem rep_start_2 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 6 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 2) (candC (kapD 2) Tc hi) (Lvm6.Whir.mid2.L.cand hi U) :=
-  rep_cand (ko := 9) (ℓ := 4) (h := 18) (κ' := 6) (ℓ' := 4) (h' := 15) (kq := 3) (t := 28) (c := 7)
+  rep_cand (ko := 9) (ℓ := 4) (h := 18) (κ' := 6) (ℓ' := 4) (h' := 15) (kq := 4) (t := 29) (c := 7)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
