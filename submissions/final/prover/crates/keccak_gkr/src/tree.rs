@@ -19,20 +19,29 @@
 //! - input opening (row 10): the constants off the claim, 4 low row bits, the top row bit, 6 slot bits, then the
 //!   64 slices, with the pull-back weights `pw^P`, `pw^L` on slots 0–7 and `pw^M` on slots 8–32.
 
+//!
+//! **R4 T24 (leaf prototype; the idea of a depth-24 tree GKR is PR #44's public note, not ours).** The batch is proved
+//! as ONE 24-round chain (Keccak-GKR shape 24 × 1) and no Keccak state is committed: slots 0–7 hold the raw words and
+//! no slot holds the state after 12 rounds. Against the text above: there is no segment challenge and no `c_st` (the
+//! first claim is `Σ_l eq(r_lane, l)·o_l` on the output), 24 layers of `prove_layer` each over `2^κ` instances (layer
+//! `s` at round `24 − s`), no middle opening, and the input opening pulls the last claim back onto slots 0–7 only
+//! (`pw^P`, `pw^L`; no `pw^M`). Rows 1–5, the wiring and root claims and the 64 slices are unchanged.
+
 use primitives::bit_fold::{BLOCK as ROWS, BitFold};
-use primitives::field::{F64, F128, F128Unreduced};
+use primitives::field::{F64, F128, F128x8, Prod8};
 use primitives::hash::STATE_LANES;
-use primitives::field::dot_base;
+use primitives::field::{dot_base, dot_base4};
 use primitives::multilinear::{eq_table, interp, packed_eq, poly_eval};
 use primitives::transcript::ProverState;
 use verifier::keccak::LANE_BITS;
 
-use crate::open::{Opening, WordOpening};
+use crate::open::Opening;
 use crate::protocol::{Claim, dot};
 use crate::{OutputClaim, Shape, Witness};
 
-/// Middle lane `l` is slot `MID + l`.
-pub const MID: usize = 8;
+/// R4 T24: a row's raw words are slots `0..RAW`; no slot holds a Keccak state (the parent kept the state after 12
+/// rounds in slots `8..33`, `MID = 8`).
+pub const RAW: usize = 8;
 /// Slots of a stack row (`2^6`).
 pub const SLOTS: usize = 64;
 pub const TAG_ITEM: u8 = 0x48;
@@ -96,6 +105,47 @@ fn permuted(input: &[u64; STATE_LANES]) -> [u64; STATE_LANES] {
     s
 }
 
+/// Write `outs` (`w <= 1024`, power of two, aligned at `r0` inside 1024-row block `b`) into blocked lane-major
+/// `outputs`, using 64-row L1-tiled streaming stores for `w >= 64` to avoid RFO reads and L3 pollution.
+///
+/// # Safety
+/// Every target element `((b * STATE_LANES + l) << 10) + r0..r0+w` must be writable and owned exclusively by the caller.
+#[inline]
+unsafe fn write_outputs_block(
+    op: &parallel::SendPtr<F64>,
+    b: usize,
+    r0: usize,
+    outs: &[[u64; STATE_LANES]],
+    stream: &primitives::stream::Stream,
+) {
+    let w = outs.len();
+    if w >= 64 {
+        let mut tile = [F64(0); 64];
+        for t0 in (0..w).step_by(64) {
+            let chunk = &outs[t0..t0 + 64];
+            for l in 0..STATE_LANES {
+                for (d, o) in tile.iter_mut().zip(chunk) {
+                    *d = F64(o[l]);
+                }
+                // SAFETY: forwarded to the caller's obligation; `tile` is disjoint from `outputs`.
+                unsafe {
+                    let dst = op.add(((b * STATE_LANES + l) << 10) + r0 + t0);
+                    stream.copy_uninit(dst, &tile);
+                }
+            }
+        }
+    } else {
+        for l in 0..STATE_LANES {
+            let base = ((b * STATE_LANES + l) << 10) + r0;
+            // SAFETY: forwarded to the caller's obligation.
+            let dst = unsafe { op.slice(base, w) };
+            for (dst_w, o) in dst.iter_mut().zip(outs.iter()) {
+                *dst_w = F64(o[l]);
+            }
+        }
+    }
+}
+
 /// The heap of the data tree over `blocks` (a power of two, at least `2^12`).
 pub struct Tree {
     pub log_blocks: usize,
@@ -104,8 +154,9 @@ pub struct Tree {
     pub inputs: Vec<[u64; STATE_LANES]>,
     /// `D(row)`.
     pub digests: Vec<[u64; 4]>,
-    /// The permutation's whole output state of every row (R6; `digests` is its lanes 0–3).
-    pub outputs: Vec<[u64; STATE_LANES]>,
+    /// The permutation's whole output state of every row in blocked lane-major layout:
+    /// `[block_of_1024][lane 0..25][row_in_block 0..1024]` (`25 * 2 * n` `F64` words).
+    pub outputs: Vec<F64>,
     /// Dev forgeries (R2's tests): `(row, m, xor)` on a parent row's raw slot, the tree above it rehashed.
     pub forged: Vec<(usize, usize, u64)>,
 }
@@ -119,48 +170,184 @@ impl Tree {
         assert!(n.is_power_of_two() && n >= 1 << 12, "the tree batch takes 2^k blocks, k ≥ 12");
         let log_blocks = n.ilog2() as usize;
         // `no-zero`: not zeroed first (a 2 × 52 MB memset on one thread): every row is written below.
-        // SAFETY: `[u64; 25]` and `[u64; 4]` are plain; every element is written before it is read (below).
+        // SAFETY: `[u64; 25]`, `[u64; 4]`, and `F64` are plain; every element is written before it is read (below).
         let mut inputs: Vec<[u64; STATE_LANES]> = unsafe { primitives::uninit_vec(2 * n) };
-        let mut outputs: Vec<[u64; STATE_LANES]> = unsafe { primitives::uninit_vec(2 * n) };
+        let mut outputs: Vec<F64> = unsafe { primitives::uninit_vec(STATE_LANES * 2 * n) };
         let mut digests: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(2 * n) };
         // lvm6 `subtrees`: one task per subtree of `2^SUBTREE_LOG` leaves builds its rows level by level, leaves
-        // first, each row's input, permutation and digest together (was two dispatches a level, a level at a time, and
-        // the digests in a pass of their own); then the levels above the subtrees' roots, and row 0 (`0^4 ‖ D(1)`).
-        // The same rows: inputs from the same children, the same permutation.
+        // first, each row's input, permutation and digest together, writing `outputs` directly into blocked
+        // lane-major layout `[block_of_1024][lane][row]` so `output_claim_with_low` runs zero-transpose `dot_base`.
         let top = log_blocks - SUBTREE_LOG.min(log_blocks);
         let (ip, op, dp) = (parallel::SendPtr(inputs.as_mut_ptr()), parallel::SendPtr(outputs.as_mut_ptr()), parallel::SendPtr(digests.as_mut_ptr()));
-        parallel::for_each(1 << top, |k| {
-            for t in (top..=log_blocks).rev() {
-                let w = 1usize << (t - top);
-                let lo = (1usize << t) + k * w;
-                // SAFETY: rows `lo .. lo + w` of level `t` are subtree `k`'s alone, and the children it reads (rows
-                // `2j`, `2j + 1`, of level `t + 1`) are its own, written by this task at the level before.
-                let (ins, outs, ds) = unsafe { (ip.slice(lo, w), op.slice(lo, w), dp.slice(lo, w)) };
-                for (j, x) in (lo..).zip(ins.iter_mut()) {
-                    *x = if t == log_blocks {
-                        item_lanes(&blocks[j - n])
-                    } else {
-                        // SAFETY: as above.
-                        let (l, r) = unsafe { (&*op.add(2 * j), &*op.add(2 * j + 1)) };
-                        node_lanes(&lanes4(l), &lanes4(r))
-                    };
+        parallel::map_reduce_with_state(
+            1 << top,
+            || vec![[0u64; STATE_LANES]; 1 << SUBTREE_LOG],
+            || (),
+            |buf, _, k| {
+                let stream = primitives::stream::Stream::new();
+                for t in (top..=log_blocks).rev() {
+                    let w = 1usize << (t - top);
+                    let lo = (1usize << t) + k * w;
+                    // SAFETY: rows `lo .. lo + w` of level `t` are subtree `k`'s alone, and the children it reads (rows
+                    // `2j`, `2j + 1`, of level `t + 1`) are its own, written by this task at the level before.
+                    let (ins, ds) = unsafe { (ip.slice(lo, w), dp.slice(lo, w)) };
+                    for (j, x) in (lo..).zip(ins.iter_mut()) {
+                        *x = if t == log_blocks {
+                            item_lanes(&blocks[j - n])
+                        } else {
+                            // SAFETY: as above.
+                            let (l, r) = unsafe { (&*dp.add(2 * j), &*dp.add(2 * j + 1)) };
+                            node_lanes(l, r)
+                        };
+                    }
+                    let outs = &mut buf[..w];
+                    outs.copy_from_slice(ins);
+                    primitives::hash::keccak_f_many(outs);
+                    for (d, o) in ds.iter_mut().zip(outs.iter()) {
+                        *d = lanes4(o);
+                    }
+                    // Write blocked lane-major outputs: `w <= 1024` and `lo` is aligned to `w`, so `lo..lo+w`
+                    // lies strictly inside one 1024-row block `b = lo >> 10` at local offset `r0 = lo & 1023`.
+                    let b = lo >> 10;
+                    let r0 = lo & 1023;
+                    // SAFETY: disjoint `(b, l, r0..r0+w)` across tasks `k` and levels `t`.
+                    unsafe { write_outputs_block(&op, b, r0, outs, &stream) };
                 }
-                outs.copy_from_slice(ins);
-                primitives::hash::keccak_f_many(outs);
-                for (d, o) in ds.iter_mut().zip(outs.iter()) {
-                    *d = lanes4(o);
-                }
-            }
-        });
+            },
+            |_, _| (),
+        );
         for j in (1..1usize << top).rev() {
-            inputs[j] = node_lanes(&lanes4(&outputs[2 * j]), &lanes4(&outputs[2 * j + 1]));
-            outputs[j] = permuted(&inputs[j]);
-            digests[j] = lanes4(&outputs[j]);
+            inputs[j] = node_lanes(&digests[2 * j], &digests[2 * j + 1]);
+            let out = permuted(&inputs[j]);
+            digests[j] = lanes4(&out);
+            let (b, r0) = (j >> 10, j & 1023);
+            for l in 0..STATE_LANES {
+                outputs[((b * STATE_LANES + l) << 10) + r0] = F64(out[l]);
+            }
         }
-        inputs[0] = node_lanes(&[0; 4], &lanes4(&outputs[1]));
-        outputs[0] = permuted(&inputs[0]);
-        digests[0] = lanes4(&outputs[0]);
+        inputs[0] = node_lanes(&[0; 4], &digests[1]);
+        let out0 = permuted(&inputs[0]);
+        digests[0] = lanes4(&out0);
+        for l in 0..STATE_LANES {
+            outputs[l << 10] = F64(out0[l]);
+        }
         Self { log_blocks, blocks, inputs, digests, outputs, forged: Vec::new() }
+    }
+
+    /// Fast tree construction that computes ONLY `digests` (8 MiB) + blocked lane-major `outputs` (52 MiB)
+    /// without allocating/writing the 52 MiB `inputs` buffer. Pair with [`Self::witness_deferred`].
+    pub fn new_fast_outputs(blocks: Vec<[u64; 4]>) -> Self {
+        let n = blocks.len();
+        assert!(n.is_power_of_two() && n >= 1 << 12, "the tree batch takes 2^k blocks, k >= 12");
+        let log_blocks = n.ilog2() as usize;
+        // SAFETY: `F64` and `[u64; 4]` are plain; every entry is written before read below.
+        let mut outputs: Vec<F64> = unsafe { primitives::uninit_vec(STATE_LANES * 2 * n) };
+        let mut digests: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(2 * n) };
+        let top = log_blocks - SUBTREE_LOG.min(log_blocks);
+        let (op, dp) = (parallel::SendPtr(outputs.as_mut_ptr()), parallel::SendPtr(digests.as_mut_ptr()));
+        parallel::map_reduce_with_state(
+            1 << top,
+            || vec![[0u64; STATE_LANES]; 1 << SUBTREE_LOG],
+            || (),
+            |buf, _, k| {
+                let stream = primitives::stream::Stream::new();
+                for t in (top..=log_blocks).rev() {
+                    let w = 1usize << (t - top);
+                    let lo = (1usize << t) + k * w;
+                    let outs = &mut buf[..w];
+                    for (j, x) in (lo..).zip(outs.iter_mut()) {
+                        *x = if t == log_blocks {
+                            item_lanes(&blocks[j - n])
+                        } else {
+                            // SAFETY: children `2j, 2j+1` were computed by this task at level `t + 1`.
+                            let (l, r) = unsafe { (&*dp.add(2 * j), &*dp.add(2 * j + 1)) };
+                            node_lanes(l, r)
+                        };
+                    }
+                    primitives::hash::keccak_f_many(outs);
+                    let ds = unsafe { dp.slice(lo, w) };
+                    for (d, o) in ds.iter_mut().zip(outs.iter()) {
+                        *d = lanes4(o);
+                    }
+                    let b = lo >> 10;
+                    let r0 = lo & 1023;
+                    // SAFETY: disjoint `(b, l, r0..r0+w)` across tasks `k` and levels `t`.
+                    unsafe { write_outputs_block(&op, b, r0, outs, &stream) };
+                }
+            },
+            |_, _| (),
+        );
+        for j in (1..1usize << top).rev() {
+            let inp = node_lanes(&digests[2 * j], &digests[2 * j + 1]);
+            let out = permuted(&inp);
+            digests[j] = lanes4(&out);
+            let (b, r0) = (j >> 10, j & 1023);
+            for l in 0..STATE_LANES {
+                outputs[((b * STATE_LANES + l) << 10) + r0] = F64(out[l]);
+            }
+        }
+        let inp0 = node_lanes(&[0; 4], &digests[1]);
+        let out0 = permuted(&inp0);
+        digests[0] = lanes4(&out0);
+        for l in 0..STATE_LANES {
+            outputs[l << 10] = F64(out0[l]);
+        }
+        Self { log_blocks, blocks, inputs: Vec::new(), digests, outputs, forged: Vec::new() }
+    }
+
+    /// Fast tree construction that computes ONLY `digests` (8 MiB, L3-resident) so `tr.root()` and `hdr_tx.send`
+    /// fire ~10 ms earlier without allocating or writing the 104 MiB `inputs` + `outputs` buffers up front.
+    /// Pair with [`Self::witness_with_outputs`], which synthesizes block inputs in L1 cache and populates
+    /// `self.outputs` + `stack` + `Rounds24` in one pass while `witness_upper` runs concurrently.
+    pub fn new_digests_only(blocks: Vec<[u64; 4]>) -> Self {
+        let n = blocks.len();
+        assert!(n.is_power_of_two() && n >= 1 << 12, "the tree batch takes 2^k blocks, k >= 12");
+        let log_blocks = n.ilog2() as usize;
+        // SAFETY: `[u64; 4]` is plain; every entry `0..2*n` is written below before read.
+        let mut digests: Vec<[u64; 4]> = unsafe { primitives::uninit_vec(2 * n) };
+        let top = log_blocks - SUBTREE_LOG.min(log_blocks);
+        let dp = parallel::SendPtr(digests.as_mut_ptr());
+        parallel::map_reduce_with_state(
+            1 << top,
+            || vec![[0u64; STATE_LANES]; 1 << SUBTREE_LOG],
+            || (),
+            |buf, _, k| {
+                for t in (top..=log_blocks).rev() {
+                    let w = 1usize << (t - top);
+                    let lo = (1usize << t) + k * w;
+                    let outs = &mut buf[..w];
+                    for (j, x) in (lo..).zip(outs.iter_mut()) {
+                        *x = if t == log_blocks {
+                            item_lanes(&blocks[j - n])
+                        } else {
+                            // SAFETY: children `2j, 2j+1` were computed by this task at level `t + 1`.
+                            let (l, r) = unsafe { (&*dp.add(2 * j), &*dp.add(2 * j + 1)) };
+                            node_lanes(l, r)
+                        };
+                    }
+                    primitives::hash::keccak_f_many(outs);
+                    // SAFETY: rows `lo..lo+w` belong exclusively to task `k`.
+                    let ds = unsafe { dp.slice(lo, w) };
+                    for (d, o) in ds.iter_mut().zip(outs.iter()) {
+                        *d = lanes4(o);
+                    }
+                }
+            },
+            |_, _| (),
+        );
+        for j in (1..1usize << top).rev() {
+            let inp = node_lanes(&digests[2 * j], &digests[2 * j + 1]);
+            digests[j] = lanes4(&permuted(&inp));
+        }
+        let inp0 = node_lanes(&[0; 4], &digests[1]);
+        digests[0] = lanes4(&permuted(&inp0));
+        Self { log_blocks, blocks, inputs: Vec::new(), digests, outputs: Vec::new(), forged: Vec::new() }
+    }
+
+    /// Reconstruct row `row`'s 25 output lanes from the blocked lane-major `outputs` buffer.
+    pub fn output_row(&self, row: usize) -> [u64; STATE_LANES] {
+        let (b, r0) = (row >> 10, row & 1023);
+        std::array::from_fn(|l| self.outputs[((b * STATE_LANES + l) << 10) + r0].0)
     }
 
     /// Dev (TOY2's A1): parent row `row ≥ 1` commits a wrong word in slot `m < 8` and is hashed from it, and so is
@@ -172,12 +359,19 @@ impl Tree {
         while k >= 1 {
             let w: [u64; 8] = std::array::from_fn(|j| self.raw(k, j));
             self.inputs[k] = node_lanes(&[w[0], w[1], w[2], w[3]], &[w[4], w[5], w[6], w[7]]);
-            self.outputs[k] = permuted(&self.inputs[k]);
+            let out = permuted(&self.inputs[k]);
+            let (b, r0) = (k >> 10, k & 1023);
+            for l in 0..STATE_LANES {
+                self.outputs[((b * STATE_LANES + l) << 10) + r0] = F64(out[l]);
+            }
             self.digests[k] = digest_of(&self.inputs[k]);
             k /= 2;
         }
         self.inputs[0] = node_lanes(&[0; 4], &self.digests[1]);
-        self.outputs[0] = permuted(&self.inputs[0]);
+        let out0 = permuted(&self.inputs[0]);
+        for l in 0..STATE_LANES {
+            self.outputs[l << 10] = F64(out0[l]);
+        }
         self.digests[0] = digest_of(&self.inputs[0]);
     }
 
@@ -196,21 +390,35 @@ impl Tree {
         let low = packed_eq(&instance[..LOW]);
         let high = eq_table(&instance[LOW..]);
         let start_lane = if lanes0_3.is_some() { 4 } else { 0 };
-        let active = STATE_LANES - start_lane;
-        let mut lanes = parallel::map_reduce_with_state(
+        let mut lanes = parallel::map_reduce(
             self.rows() >> LOW,
-            || vec![F64(0); active << LOW],
             || [F128::ZERO; STATE_LANES],
-            |cols, acc, b| {
-                for (r, out) in self.outputs[b << LOW..][..1 << LOW].iter().enumerate() {
-                    for l in start_lane..STATE_LANES {
-                        cols[((l - start_lane) << LOW) + r] = F64(out[l]);
-                    }
-                }
+            |b| {
                 let hb = high[b];
-                for (l, col) in (start_lane..STATE_LANES).zip(cols.chunks_exact(1 << LOW)) {
-                    acc[l] += hb * dot_base(&low, col).reduce();
+                let mut acc = [F128::ZERO; STATE_LANES];
+                let base = (b * STATE_LANES) << LOW;
+                let mut l = start_lane;
+                while l + 4 <= STATE_LANES {
+                    let ds = dot_base4(
+                        &low,
+                        [
+                            &self.outputs[base + (l << LOW)..][..1 << LOW],
+                            &self.outputs[base + ((l + 1) << LOW)..][..1 << LOW],
+                            &self.outputs[base + ((l + 2) << LOW)..][..1 << LOW],
+                            &self.outputs[base + ((l + 3) << LOW)..][..1 << LOW],
+                        ],
+                    );
+                    for j in 0..4 {
+                        acc[l + j] = hb * ds[j].reduce();
+                    }
+                    l += 4;
                 }
+                while l < STATE_LANES {
+                    let col = &self.outputs[base + (l << LOW)..][..1 << LOW];
+                    acc[l] = hb * dot_base(&low, col).reduce();
+                    l += 1;
+                }
+                acc
             },
             |mut a, b| {
                 for (a, b) in a.iter_mut().zip(b) {
@@ -229,9 +437,9 @@ impl Tree {
         self.output_claim_with_low(instance, None)
     }
 
-    /// The batch's [`Shape`]: `2N` permutations, depth 12.
+    /// The batch's [`Shape`]: `2N` permutations, depth 24 (R4 T24: one segment; the parent's was depth 12, two).
     pub fn shape(&self) -> Shape {
-        Shape::new(self.rows(), 12)
+        Shape::new(self.rows(), 24)
     }
 
     /// `h = D(1)`, as 32 bytes (`dataRoot` of the blocks).
@@ -269,11 +477,13 @@ impl Tree {
         // `placed-witness`: leanVM's layout has the inputs at slots 0–24 and the middle states at 25–49, which were
         // then moved to slots 8–32 (the inputs' slots being overwritten by the move and the raw words); the witness
         // now writes the middle states straight to slots 8–32 and the inputs nowhere: the same words.
-        assert_eq!(shape.slots(), 2 * STATE_LANES);
-        let witness = Witness::generate_placed(shape, &self.inputs, &mut stack, STATE_LANES, MID);
+        // R4 T24: one segment, so leanVM's only committed lanes are the inputs (its slots 0–24), which the placed
+        // witness skips: it stores no stack word at all, and every slot from `RAW` on is zeroed here.
+        assert_eq!(shape.slots(), STATE_LANES);
+        let witness = Witness::generate_placed(shape, &self.inputs, &mut stack, STATE_LANES, RAW);
         // `no-zero`: on the pool
-        parallel::chunks_mut(&mut stack[(MID + STATE_LANES) * n..], 1 << 15, |_, c| c.fill(F64(0)));
-        let (raw, _) = stack.split_at_mut(MID * n);
+        parallel::chunks_mut(&mut stack[RAW * n..], 1 << 15, |_, c| c.fill(F64(0)));
+        let (raw, _) = stack.split_at_mut(RAW * n);
         parallel::chunks_mut(raw, n, |m, col| {
             if !self.forged.is_empty() {
                 for (row, w) in col.iter_mut().enumerate() {
@@ -292,6 +502,244 @@ impl Tree {
         });
         (witness, stack)
     }
+
+    /// Generate the GKR witness, `stack`, and blocked lane-major `self.outputs` in one pass from `self.blocks`
+    /// and `self.digests`, synthesizing each 512-row block's Keccak inputs in L1 cache (eliminating the 52 MiB
+    /// `self.inputs` buffer) and zeroing only `slots 33..zero_slots_end` (`46` for P17S, skipping 36 MiB of
+    /// never-read slots `46..64`).
+    pub fn witness_with_outputs(&mut self, zero_slots_end: usize) -> (Witness, Vec<F64>) {
+        let shape = self.shape();
+        let n = shape.n();
+        let half = n / 2;
+        assert_eq!(n, self.rows());
+        assert!(self.forged.is_empty(), "witness_with_outputs assumes unforged tree");
+        let zero_end = zero_slots_end.clamp(RAW, SLOTS);
+        let written = n / crate::witness::BLOCK;
+        let derived = if cfg!(all(target_arch = "x86_64", target_feature = "avx512f")) {
+            std::env::var("LVM6_DERIVE_ODD").is_ok_and(|v| v == "1")
+        } else {
+            true
+        };
+        let mut extent = if derived {
+            crate::witness::Extent::new_packed_pub(0, written)
+        } else {
+            crate::witness::Extent::new_rounds24(0, written)
+        };
+        let slots: Vec<crate::witness::Slot> = (0..written).map(|g| extent.slot(g)).collect();
+        // SAFETY: `F64` is plain; every live slot `0..zero_end` and every entry of `outputs` is written below.
+        let mut stack: Vec<F64> = unsafe { primitives::uninit_vec(SLOTS * n) };
+        let mut outputs: Vec<F64> = unsafe { primitives::uninit_vec(STATE_LANES * n) };
+        let sp = parallel::SendPtr(stack.as_mut_ptr().cast::<u64>());
+        let op = parallel::SendPtr(outputs.as_mut_ptr().cast::<u64>());
+        let blocks = &self.blocks;
+        let digests = &self.digests;
+
+        parallel::map_reduce_with_state(
+            written,
+            || vec![[0u64; STATE_LANES]; crate::witness::BLOCK],
+            || (),
+            |ins_buf, _, g| {
+                let row_base = g << 9;
+                if row_base >= half {
+                    let leaf_base = row_base - half;
+                    for i in 0..512 {
+                        ins_buf[i] = item_lanes(&blocks[leaf_base + i]);
+                    }
+                } else {
+                    for i in 0..512 {
+                        let row = row_base + i;
+                        ins_buf[i] = if row == 0 {
+                            node_lanes(&[0; 4], &digests[1])
+                        } else {
+                            node_lanes(&digests[2 * row], &digests[2 * row + 1])
+                        };
+                    }
+                }
+                let stream = primitives::stream::Stream::new();
+                // SAFETY: block `g` owns `slots[g]` and `outputs` rows `row_base..+512` (R4 T24: depth 24, so the only
+                // state `commit` is handed is the input, which is not committed: no stack word is written here).
+                unsafe {
+                    crate::witness::block_from_with_output(
+                        24,
+                        ins_buf,
+                        Some(slots[g]),
+                        !derived,
+                        |slot_idx, _, _| debug_assert!(slot_idx < STATE_LANES, "T24 commits no state"),
+                        |lane, w, words64| {
+                            let r_abs = row_base + (w << 6);
+                            let b = r_abs >> 10;
+                            let r0 = r_abs & 1023;
+                            let out_dst = op.add(((b * STATE_LANES + lane) << 10) + r0);
+                            stream.copy_uninit(out_dst, words64);
+                        },
+                    );
+                }
+            },
+            |_, _| (),
+        );
+
+        let _ = sp;
+        if zero_end > RAW {
+            parallel::chunks_mut(&mut stack[RAW * n..zero_end * n], 1 << 15, |_, c| c.fill(F64(0)));
+        }
+        let (raw, _) = stack.split_at_mut(RAW * n);
+        parallel::chunks_mut(raw, n, |m, col| {
+            let (parents, leaves) = col.split_at_mut(half);
+            for (row, w) in parents.iter_mut().enumerate() {
+                *w = F64(if m < 4 { if row == 0 { 0 } else { digests[2 * row][m] } } else { digests[2 * row + 1][m - 4] });
+            }
+            for (block, w) in blocks.iter().zip(leaves) {
+                *w = F64(if m < 4 { block[m] } else { 0 });
+            }
+        });
+
+        self.outputs = outputs;
+        // SAFETY: all `written` blocks of `extent` were populated just above.
+        let witness = unsafe { Witness::from_tree_extent(shape, extent, written, derived) };
+        (witness, stack)
+    }
+
+    /// R4 T24 deferred tree witness. No Keccak state is committed, so the stack (`stack[0..zero_slots_end]`: the raw
+    /// words, then zeros) is complete as soon as the raw words are written, and the whole Keccak witness (rounds
+    /// `1..=24` of every 512-row block) is a queue ([`crate::witness::TreeFill24`]): the first `pre` blocks run here
+    /// on the pool (half of them by default, the share of work the parent's rounds `1..=12` were;
+    /// `LVM6_T24_PRE=<blocks>` overrides, dev), the rest beside and after `commit0` as the parent's rounds `13..=24`.
+    ///
+    /// R11 (the port to PR #78's single-buffer pipeline): the raw words go straight into `stack_lo` (length
+    /// `>= RAW * n`, the lower prefix of a caller-owned stack whose slots from `RAW` on are filled concurrently on
+    /// another thread); unlike #78's 12+12 `TreeFill`, the returned queue holds no pointer into the stack.
+    ///
+    /// # Safety
+    /// The returned [`crate::witness::TreeFill24`] reads `self.blocks` and `self.digests` through raw pointers and
+    /// writes the returned witness's extent: the caller finishes `claim_all()` (joining any thread running it) before
+    /// `prove_tree_live` and before `self` or the witness are dropped.
+    pub unsafe fn witness_deferred_into(&self, stack_lo: &mut [F64]) -> (Witness, crate::witness::TreeFill24) {
+        let shape = self.shape();
+        let n = shape.n();
+        let half = n / 2;
+        assert_eq!(n, self.rows());
+        assert!(self.forged.is_empty(), "witness_deferred assumes unforged tree");
+        assert!(stack_lo.len() >= RAW * n, "stack_lo must hold the raw slots 0..RAW");
+        let written = n / crate::witness::BLOCK;
+        let derived = if cfg!(all(target_arch = "x86_64", target_feature = "avx512f")) {
+            std::env::var("LVM6_DERIVE_ODD").is_ok_and(|v| v == "1")
+        } else {
+            true
+        };
+        let mut extent = if derived {
+            crate::witness::Extent::new_packed_pub(0, written)
+        } else {
+            crate::witness::Extent::new_rounds24(0, written)
+        };
+        let slots: Vec<crate::witness::Slot> = (0..written).map(|g| extent.slot(g)).collect();
+        let blocks = &self.blocks;
+        let digests = &self.digests;
+
+        // Block `g`'s 512 Keccak inputs: `B_t(raw) + c_t` of rows `512g ..` (parents below `half`, leaves above).
+        let (bp, dp) = (parallel::SendPtr(blocks.as_ptr().cast_mut()), parallel::SendPtr(digests.as_ptr().cast_mut()));
+        let (n_blocks, n_digests) = (blocks.len(), digests.len());
+        let inputs = move |g: usize, ins_buf: &mut [[u64; STATE_LANES]]| {
+            // SAFETY: `self.blocks` and `self.digests` are not moved or freed while the fill runs (the caller's contract
+            // below: `prove6` joins the fill before it releases the tree's buffers).
+            // (the wrappers are captured whole: a closure capturing the bare pointer fields is neither `Send` nor `Sync`)
+            let (bp, dp) = (bp, dp);
+            let (blocks, digests) = unsafe {
+                (std::slice::from_raw_parts(bp.0.cast_const(), n_blocks), std::slice::from_raw_parts(dp.0.cast_const(), n_digests))
+            };
+            let row_base = g << 9;
+            if row_base >= half {
+                let leaf_base = row_base - half;
+                for i in 0..512 {
+                    ins_buf[i] = item_lanes(&blocks[leaf_base + i]);
+                }
+            } else {
+                for i in 0..512 {
+                    let row = row_base + i;
+                    ins_buf[i] = if row == 0 {
+                        node_lanes(&[0; 4], &digests[1])
+                    } else {
+                        node_lanes(&digests[2 * row], &digests[2 * row + 1])
+                    };
+                }
+            }
+        };
+
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        let fill = if !derived {
+            // SAFETY: the slots are `extent`'s (a `Rounds24` extent, alive inside the returned `Witness`), written by
+            // the fill alone; the caller finishes `claim_all()` and joins any worker before `prove_tree_live` and
+            // before `self.blocks`/`self.digests` or the witness are dropped.
+            unsafe { crate::witness::TreeFill24::new(slots, Box::new(inputs)) }
+        } else {
+            // `derive-odd` (dev): every round up front, as on a target without AVX-512.
+            parallel::map_reduce_with_state(
+                written,
+                || vec![[0u64; STATE_LANES]; crate::witness::BLOCK],
+                || (),
+                |ins_buf, _, g| {
+                    inputs(g, ins_buf);
+                    // SAFETY: block `g` owns `slots[g]`; depth 24 commits no state.
+                    unsafe {
+                        crate::witness::block_from_with_output(24, ins_buf, Some(slots[g]), !derived, |_, _, _| {}, |_, _, _| {});
+                    }
+                },
+                |_, _| (),
+            );
+            crate::witness::TreeFill24::empty()
+        };
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        let fill = {
+            parallel::map_reduce_with_state(
+                written,
+                || vec![[0u64; STATE_LANES]; crate::witness::BLOCK],
+                || (),
+                |ins_buf, _, g| {
+                    inputs(g, ins_buf);
+                    // SAFETY: block `g` owns `slots[g]`; depth 24 commits no state.
+                    unsafe {
+                        crate::witness::block_from_with_output(24, ins_buf, Some(slots[g]), !derived, |_, _, _| {}, |_, _, _| {});
+                    }
+                },
+                |_, _| (),
+            );
+            crate::witness::TreeFill24::empty()
+        };
+
+        // The first share of the blocks, on the pool (the parent ran rounds `1..=12` of every block here).
+        let pre = std::env::var("LVM6_T24_PRE").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(written / 2);
+        fill.run_first(pre);
+
+        let raw = &mut stack_lo[..RAW * n];
+        parallel::chunks_mut(raw, n, |m, col| {
+            let (parents, leaves) = col.split_at_mut(half);
+            for (row, w) in parents.iter_mut().enumerate() {
+                *w = F64(if m < 4 { if row == 0 { 0 } else { digests[2 * row][m] } } else { digests[2 * row + 1][m - 4] });
+            }
+            for (block, w) in blocks.iter().zip(leaves) {
+                *w = F64(if m < 4 { block[m] } else { 0 });
+            }
+        });
+
+        // SAFETY: the blocks `run_first` claimed are populated, and `TreeFill24::claim_all()` finishes the others before
+        // `prove_tree` reads any layer.
+        let witness = unsafe { Witness::from_tree_extent(shape, extent, written, derived) };
+        (witness, fill)
+    }
+
+    /// R4 T24's allocating form (the stack `stack[0..zero_slots_end]`: the raw words, then zeros), over
+    /// [`Self::witness_deferred_into`].
+    pub fn witness_deferred(&self, zero_slots_end: usize) -> (Witness, Vec<F64>, crate::witness::TreeFill24) {
+        let n = self.shape().n();
+        let zero_end = zero_slots_end.clamp(RAW, SLOTS);
+        // SAFETY: `F64` is plain; slots `0..RAW` are written by `witness_deferred_into` and `RAW..zero_end` below.
+        let mut stack: Vec<F64> = unsafe { primitives::uninit_vec(SLOTS * n) };
+        // SAFETY: the caller's contract is `witness_deferred_into`'s.
+        let (witness, fill) = unsafe { self.witness_deferred_into(&mut stack[..RAW * n]) };
+        if zero_end > RAW {
+            parallel::chunks_mut(&mut stack[RAW * n..zero_end * n], 1 << 15, |_, c| c.fill(F64(0)));
+        }
+        (witness, stack, fill)
+    }
 }
 
 /// What §6.2 leaves for the stacked opening (FORMAT6 §6.5 claims 1–14).
@@ -301,9 +749,7 @@ pub struct TreeOpenings {
     pub rho: Vec<F128>,
     /// `D⁰_m`, `D¹_m`.
     pub d: [[F128; 4]; 2],
-    /// The middle opening: `q̃((u, ρ), ϱ) = c_out`.
-    pub outputs: WordOpening,
-    /// The input opening: the 64 slices at `(ϱ_low, r_mid, ϱ_top, ϱ_slot)`.
+    /// The input opening (R4 T24: there is no middle opening, so no `c_out` claim): the 64 slices at `(ϱ_low, r_mid, ϱ_top, ϱ_slot)`.
     pub inputs: Opening,
 }
 
@@ -339,10 +785,6 @@ pub enum Tamper {
     D0,
     /// `o₇`.
     O7,
-    /// `c_st`.
-    Cst,
-    /// `c_out`.
-    Cout,
     /// `s₅`.
     Slice5,
 }
@@ -353,15 +795,37 @@ fn flip(x: F128, on: bool) -> F128 {
 
 /// §6.2, on a v6 transcript right after §6.1 (`y₀` pending): rows 1–10.
 pub fn prove_tree(ps: &mut ProverState, tree: &Tree, witness: &Witness, stack: &[F64]) -> TreeOpenings {
-    prove_tree_with(ps, tree, witness, stack, Tamper::None)
+    prove_tree_live(ps, tree, witness, stack, SLOTS)
+}
+
+/// [`prove_tree`] when only slots `0..live_slots` of `stack` can be non-zero (slots `live_slots..SLOTS` are zero).
+pub fn prove_tree_live(
+    ps: &mut ProverState,
+    tree: &Tree,
+    witness: &Witness,
+    stack: &[F64],
+    live_slots: usize,
+) -> TreeOpenings {
+    prove_tree_with_live(ps, tree, witness, stack, Tamper::None, live_slots)
 }
 
 /// [`prove_tree`] with a [`Tamper`].
 pub fn prove_tree_with(ps: &mut ProverState, tree: &Tree, witness: &Witness, stack: &[F64], tamper: Tamper) -> TreeOpenings {
+    prove_tree_with_live(ps, tree, witness, stack, tamper, SLOTS)
+}
+
+fn prove_tree_with_live(
+    ps: &mut ProverState,
+    tree: &Tree,
+    witness: &Witness,
+    stack: &[F64],
+    tamper: Tamper,
+    live_slots: usize,
+) -> TreeOpenings {
     let shape = witness.shape;
     let n = shape.n();
     let half = n / 2;
-    assert_eq!((shape.depth(), n, stack.len()), (12, tree.rows(), SLOTS * n));
+    assert_eq!((shape.depth(), shape.segments(), n, stack.len()), (24, 1, tree.rows(), SLOTS * n));
     // 1. δ = D(0) (row 0's slots 0–3 are zero), four K words.
     let mut delta = tree.digests[0];
     delta[0] ^= u64::from(tamper == Tamper::Delta);
@@ -388,8 +852,27 @@ pub fn prove_tree_with(ps: &mut ProverState, tree: &Tree, witness: &Witness, sta
                 }
             }
             let hb = high_d[blk];
-            for (a, col) in acc.iter_mut().zip(cols.chunks_exact(1 << D_LOW)) {
-                *a += hb * dot_base(&low_d, col).reduce();
+            let d0 = dot_base4(
+                &low_d,
+                [
+                    &cols[0..1 << D_LOW],
+                    &cols[1 << D_LOW..2 << D_LOW],
+                    &cols[2 << D_LOW..3 << D_LOW],
+                    &cols[3 << D_LOW..4 << D_LOW],
+                ],
+            );
+            let d1 = dot_base4(
+                &low_d,
+                [
+                    &cols[4 << D_LOW..5 << D_LOW],
+                    &cols[5 << D_LOW..6 << D_LOW],
+                    &cols[6 << D_LOW..7 << D_LOW],
+                    &cols[7 << D_LOW..8 << D_LOW],
+                ],
+            );
+            for j in 0..4 {
+                acc[j] += hb * d0[j].reduce();
+                acc[4 + j] += hb * d1[j].reduce();
             }
         },
         |mut a, b| {
@@ -415,60 +898,57 @@ pub fn prove_tree_with(ps: &mut ProverState, tree: &Tree, witness: &Witness, sta
     output.lanes[7] = flip(output.lanes[7], tamper == Tamper::O7);
     ps.add_scalars(&output.lanes[4..]);
     // 6–10. leanVM's reduction with the tree's ends.
-    let (outputs, inputs) = reduce(ps, witness, stack, &output, tamper);
-    TreeOpenings { delta, rho, d, outputs, inputs }
+    let inputs = reduce(ps, witness, stack, &output, tamper, live_slots, tree.forged.is_empty());
+    TreeOpenings { delta, rho, d, inputs }
 }
 
-/// Rows 6–10: leanVM's `Witness::prove` with slot `8 + l` for the middle and the tree's input opening.
+/// Rows 6–10 (R4 T24): leanVM's `Witness::prove` at one segment (no committed scalar, no output opening) with the
+/// tree's input opening.
 fn reduce(
     ps: &mut ProverState,
     witness: &Witness,
     stack: &[F64],
     output: &OutputClaim,
     tamper: Tamper,
-) -> (WordOpening, Opening) {
+    live_slots: usize,
+    unforged: bool,
+) -> Opening {
     let shape = witness.shape;
     let n = shape.n();
-    ps.grind(fiat_shamir::grinding_bits((shape.seg_log() + LANE_BITS) as u128));
-    let (segment, r_lane) = (ps.sample_vec(shape.seg_log()), ps.sample_vec(LANE_BITS));
-    let mut first = crate::first(shape, output, segment, &r_lane);
-    let instance = &output.instance;
-    // lvm6 `zero-map`: each slot's word, and which of its `ZCHUNK`-word chunks are zero, for row 10's slices.
-    let low_slot = packed_eq(&instance[..10]);
-    let (words, zero): (Vec<F128>, Vec<Vec<bool>>) =
-        parallel::map_collect(SLOTS, |slot| mle_eval_zero_map(&stack[slot * n..][..n], instance, &low_slot)).into_iter().unzip();
-    let zero: Vec<bool> = zero.concat();
-    let word_weights = mid_word_weights(shape, &first);
-    let committed_value = flip(dot(&words, &word_weights), tamper == Tamper::Cst);
-    ps.add_scalar(committed_value);
-    first.value += committed_value;
+    assert!(live_slots <= SLOTS && live_slots >= RAW && shape.seg_log() == 0);
+    // 6–7. The lane point `r_lane ∈ E^5` (one group of five coordinates: `G(3), D(4)`); no segment challenge and no
+    // `c_st`: the first claim is the output's, `Σ_l eq(r_lane, l)·o_l`.
+    ps.grind(fiat_shamir::grinding_bits(LANE_BITS as u128));
+    let r_lane = ps.sample_vec(LANE_BITS);
+    let first = crate::first(shape, output, Vec::new(), &r_lane);
+    // lvm6 `zero-map` for the input opening's slices: a flag per `2^ZCHUNK_LOG`-word chunk of the live slots. The raw
+    // slots are dense (the leaf half of slots 4–7 is zero on an unforged tree); the other live slots are scanned.
+    // (The parent got these flags from the pass that evaluated the middle word claim, which T24 does not have.)
+    let chunks_per_slot = n >> ZCHUNK_LOG;
+    let zero: Vec<bool> = parallel::map_collect(live_slots, |slot| {
+        let col = &stack[slot * n..][..n];
+        if slot < RAW {
+            let mut z = vec![false; chunks_per_slot];
+            if unforged && (4..8).contains(&slot) {
+                z[chunks_per_slot / 2..].fill(true);
+            }
+            z
+        } else {
+            zero_map(col)
+        }
+    })
+    .concat();
 
-    let mut claim = first.clone();
+    // 8. The 24 layers.
+    // (a layer's messages do not depend on the claim's value, so a layer is tampered in `π` itself: `refv-tree --flips`)
+    let mut claim = first;
     let mut scratch = crate::prover::Scratch::new(shape);
     for step in 0..shape.depth() {
         claim = crate::prover::prove_layer(ps, witness, &mut scratch, step, &claim);
     }
     drop(scratch);
-    // 9. The middle opening (leanVM's `open_outputs`, slots 8 + l).
-    let mut value = committed_value;
-    let (word, _, slot) = prove_rounds(ps, words, word_weights, 1, F128::ONE, &mut value);
-    let c_out = flip(word[0], tamper == Tamper::Cout);
-    ps.add_scalar(c_out);
-    let outputs = WordOpening { point: [&instance[..], &slot].concat(), value: c_out };
-    // 10. The input opening.
-    let inputs = open_inputs(ps, shape, stack, &zero, &claim, tamper == Tamper::Slice5);
-    (outputs, inputs)
-}
-
-/// The first claim's weight on each slot's word: `eq(r_seg, 0)·eq(r_lane, l)` on slot `8 + l` (leanVM's
-/// `word_weights` with the middle at slot 8).
-fn mid_word_weights(shape: Shape, claim: &Claim) -> Vec<F128> {
-    let seg0 = eq_table(&claim.point[shape.pack_vars()..])[0];
-    let mut w = vec![F128::ZERO; SLOTS];
-    for l in 0..STATE_LANES {
-        w[MID + l] = seg0 * claim.weights[64 * l];
-    }
-    w
+    // 9. No middle opening. 10. The input opening.
+    open_inputs(ps, shape, stack, &zero, live_slots, &claim, tamper == Tamper::Slice5)
 }
 
 /// `pw(o, z)`: the weight of bit `z` of raw word `o` under `w << 8` (`weights_{64o+z+8}`, `z < 56`;
@@ -478,18 +958,14 @@ fn pull_back(weights: &[F128], o: usize, z: usize) -> F128 {
 }
 
 /// The weight the claim (constants taken off) puts on bit `z` of slot `s` of a row with top bit `t`, without the
-/// `eq(r_top, t)` factor: `(1+r'_seg)·pw^t(s, z) + r'_seg·pw^M(s, z)`. Entry `64·s + z`.
-fn top_weights(claim: &Claim, r_seg: F128, t: usize) -> Vec<F128> {
-    let mut w = vec![F128::ZERO; 64 * SLOTS];
+/// `eq(r_top, t)` factor: `pw^t(s, z)` on the raw slots (R4 T24: one segment, so the parent's factor `(1+r'_seg)` is
+/// `1` and its `r'_seg·pw^M` term on the middle slots is absent). Entry `64·s + z`, `s < RAW`.
+fn top_weights(claim: &Claim, t: usize) -> Vec<F128> {
+    let mut w = vec![F128::ZERO; 64 * RAW];
     let raw = if t == 0 { 8 } else { 4 };
     for s in 0..raw {
         for z in 0..64 {
-            w[64 * s + z] = (F128::ONE + r_seg) * pull_back(&claim.weights, s, z);
-        }
-    }
-    for l in 0..STATE_LANES {
-        for z in 0..64 {
-            w[64 * (MID + l) + z] = r_seg * claim.weights[64 * l + z];
+            w[64 * s + z] = pull_back(&claim.weights, s, z);
         }
     }
     w
@@ -500,30 +976,36 @@ fn constants(claim: &Claim, bits: &[(usize, usize)]) -> F128 {
     bits.iter().map(|&(l, b)| claim.weights[64 * l + b]).sum()
 }
 
-/// Row 10: the claim after 12 layers, on segment 0's inputs `B_t(slots) + c_t` and segment 1's committed middle,
-/// to the 64 slices of the stack at one point.
-fn open_inputs(ps: &mut ProverState, shape: Shape, stack: &[F64], zero: &[bool], claim: &Claim, tamper5: bool) -> Opening {
+/// Row 10 (R4 T24): the claim after 24 layers, on the inputs `B_t(slots 0–7) + c_t`, to the 64 slices of the stack at
+/// one point.
+fn open_inputs(
+    ps: &mut ProverState,
+    shape: Shape,
+    stack: &[F64],
+    zero: &[bool],
+    live_slots: usize,
+    claim: &Claim,
+    tamper5: bool,
+) -> Opening {
     let n = shape.n();
     let pv = shape.pack_vars();
+    assert_eq!(claim.point.len(), pv, "one segment: the claim's point is the pack's");
     let pack = &claim.point[..pv];
-    let r_seg = claim.point[pv];
     let (r_mid, r_top) = (&pack[..pv - 1], pack[pv - 1]);
     let mubar: F128 = claim.mu.iter().copied().sum();
-    let mut value = claim.value
-        + (F128::ONE + r_seg)
-            * mubar
-            * ((F128::ONE + r_top) * constants(claim, &CP_BITS) + r_top * constants(claim, &CL_BITS));
-    let wt = [top_weights(claim, r_seg, 0), top_weights(claim, r_seg, 1)];
+    let mut value =
+        claim.value + mubar * ((F128::ONE + r_top) * constants(claim, &CP_BITS) + r_top * constants(claim, &CL_BITS));
+    let wt = [top_weights(claim, 0), top_weights(claim, 1)];
     let eq_top = [F128::ONE + r_top, r_top];
-    // slices[t·64 + s][i][z] = Σ_pm eq(r_mid, pm)·bit z of q[i + 16·pm + t·n/2, s].
-    let slices = instance_slices(stack, zero, n, r_mid);
+    // slices[t·live_slots + s][i][z] = Σ_pm eq(r_mid, pm)·bit z of q[i + 16·pm + t·n/2, s].
+    let slices = instance_slices(stack, zero, n, live_slots, r_mid);
     let per_instance: Vec<F128> = (0..16)
         .map(|i| {
             let mut acc = F128::ZERO;
             for t in 0..2 {
                 let mut inner = F128::ZERO;
-                for s in 0..MID + STATE_LANES {
-                    inner += dot(&wt[t][64 * s..][..64], &slices[64 * t + s][i]);
+                for s in 0..RAW {
+                    inner += dot(&wt[t][64 * s..][..64], &slices[live_slots * t + s][i]);
                 }
                 acc += eq_top[t] * inner;
             }
@@ -534,12 +1016,14 @@ fn open_inputs(ps: &mut ProverState, shape: Shape, stack: &[F64], zero: &[bool],
     let eq_low = eq_table(&low);
     let mut table = vec![F128::ZERO; 2 * 64 * SLOTS];
     let mut weights = vec![F128::ZERO; 2 * 64 * SLOTS];
-    for s in 0..SLOTS {
+    for s in 0..live_slots {
         for t in 0..2 {
             let at = 64 * (t + 2 * s);
             for z in 0..64 {
-                table[at + z] = (0..16).map(|i| eq_low[i] * slices[64 * t + s][i][z]).sum();
-                weights[at + z] = eq_top[t] * wt[t][64 * s + z];
+                table[at + z] = (0..16).map(|i| eq_low[i] * slices[live_slots * t + s][i][z]).sum();
+                if s < RAW {
+                    weights[at + z] = eq_top[t] * wt[t][64 * s + z];
+                }
             }
         }
     }
@@ -549,81 +1033,113 @@ fn open_inputs(ps: &mut ProverState, shape: Shape, stack: &[F64], zero: &[bool],
     Opening { point: [&low[..], r_mid, &rest[..]].concat(), slices: s_z }
 }
 
-/// Byte `b` of word `x` at `8x + b`.
-fn le_bytes(words: &[u64; 8]) -> [u8; 64] {
-    let mut bytes = [0u8; 64];
-    for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(words) {
-        *bytes = word.to_le_bytes();
-    }
-    bytes
+/// Byte `b` of word `x` at `8x + b` (zero-copy on little-endian).
+#[inline(always)]
+fn as_le_bytes(words: &[u64; 8]) -> &[u8; 64] {
+    #[cfg(target_endian = "little")]
+    // SAFETY: `[u64; 8]` is 64 contiguous little-endian bytes with alignment >= 1.
+    unsafe { &*words.as_ptr().cast::<[u8; 64]>() }
 }
 
 /// lvm6 `zero-map`: the chunk the words' pass flags zero, [`instance_slices`]'s chunk.
 const ZCHUNK_LOG: usize = 12;
 
-/// `primitives::multilinear::mle_eval` of a slot (the same rows, each one `dot_base` against the packed low `eq`
-/// table, then the same ladder over the rest of the point, so the same element), and per `2^ZCHUNK_LOG`-word chunk
-/// whether it is zero. A zero chunk's rows are zero without their products: `dot_base` of zero words is zero.
-fn mle_eval_zero_map(table: &[F64], point: &[F128], low: &[primitives::field::Weights8]) -> (F128, Vec<bool>) {
-    const LOW_VARS: usize = 10;
-    assert!(table.len() == 1 << point.len() && point.len() >= ZCHUNK_LOG, "whole chunks of whole rows");
-    let mut rows = Vec::with_capacity(table.len() >> LOW_VARS);
-    let zero: Vec<bool> = table
-        .chunks_exact(1 << ZCHUNK_LOG)
-        .map(|chunk| {
-            let z = chunk.chunks_exact(64).all(|b| b.iter().fold(0, |a, w| a | w.0) == 0);
-            for row in chunk.chunks_exact(1 << LOW_VARS) {
-                rows.push(if z { F128::ZERO } else { dot_base(low, row).reduce() });
+#[inline(always)]
+fn is_all_zero_f64(chunk: &[F64]) -> bool {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    {
+        use core::arch::x86_64::*;
+        // SAFETY: AVX-512F (which implies AVX2/AVX) is enabled at compile time; `F64` is `repr(transparent)` over `u64`.
+        unsafe {
+            let ptr = chunk.as_ptr().cast::<u64>();
+            let mut i = 0;
+            while i + 64 <= chunk.len() {
+                let a0 = _mm512_or_si512(_mm512_loadu_si512(ptr.add(i).cast()), _mm512_loadu_si512(ptr.add(i + 8).cast()));
+                let a1 = _mm512_or_si512(
+                    _mm512_loadu_si512(ptr.add(i + 16).cast()),
+                    _mm512_loadu_si512(ptr.add(i + 24).cast()),
+                );
+                let a2 = _mm512_or_si512(
+                    _mm512_loadu_si512(ptr.add(i + 32).cast()),
+                    _mm512_loadu_si512(ptr.add(i + 40).cast()),
+                );
+                let a3 = _mm512_or_si512(
+                    _mm512_loadu_si512(ptr.add(i + 48).cast()),
+                    _mm512_loadu_si512(ptr.add(i + 56).cast()),
+                );
+                let acc = _mm512_or_si512(_mm512_or_si512(a0, a1), _mm512_or_si512(a2, a3));
+                let half = _mm256_or_si256(_mm512_castsi512_si256(acc), _mm512_extracti64x4_epi64::<1>(acc));
+                if _mm256_testz_si256(half, half) == 0 {
+                    return false;
+                }
+                i += 64;
             }
-            z
-        })
-        .collect();
-    // `fold_ladder`: bind the remaining variables, lowest first.
-    let mut len = rows.len();
-    for &p in &point[LOW_VARS..] {
-        len /= 2;
-        for i in 0..len {
-            rows[i] = interp(rows[2 * i], rows[2 * i + 1], p);
+            chunk[i..].iter().all(|w| w.0 == 0)
         }
     }
-    (rows[0], zero)
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    {
+        chunk.chunks_exact(64).all(|b| b.iter().fold(0, |a, w| a | w.0) == 0)
+    }
 }
 
-/// For each top bit `t`, slot `s` and instance `i` of a pack: the 64 slices of the stack's column `s` over the rows
-/// `i + 16·pm + t·n/2` at `r_mid` (`2^|r_mid|` rows each). Entry `[64t + s][i][z]`. A task per `(t, s)`; a chunk of
-/// 4,096 consecutive rows is 256 values of `pm` for every `i`, one [`BitFold`] by `eq` of `r_mid`'s low 8
-/// variables, its sums scaled by the high table.
-fn instance_slices(stack: &[F64], zero: &[bool], n: usize, r_mid: &[F128]) -> Vec<[[F128; 64]; 16]> {
-    assert_eq!(zero.len() << ZCHUNK_LOG, SLOTS * n, "a flag per chunk of the slots");
+/// Per `2^ZCHUNK_LOG`-word chunk of a slot, whether it is zero (the flags [`instance_slices`] skips by).
+fn zero_map(table: &[F64]) -> Vec<bool> {
+    assert!(table.len().is_multiple_of(1 << ZCHUNK_LOG));
+    table.chunks_exact(1 << ZCHUNK_LOG).map(is_all_zero_f64).collect()
+}
+
+/// For each top bit `t`, live slot `s < live_slots` and instance `i` of a pack: the 64 slices of the stack's
+/// column `s` over the rows `i + 16·pm + t·n/2` at `r_mid` (`2^|r_mid|` rows each). Entry `[live_slots*t + s][i][z]`.
+fn instance_slices(stack: &[F64], zero: &[bool], n: usize, live_slots: usize, r_mid: &[F128]) -> Vec<[[F128; 64]; 16]> {
+    assert_eq!(zero.len() << ZCHUNK_LOG, live_slots * n, "a flag per chunk of the live slots");
     assert!(r_mid.len() >= 8 && 16 << r_mid.len() == n / 2);
     let (lo, hi) = r_mid.split_at(8);
     let fold = BitFold::new(&eq_table(lo));
     let high = eq_table(hi);
     let half = n / 2;
-    parallel::map_collect(2 * SLOTS, |task| {
-        let (t, s) = (task / SLOTS, task % SLOTS);
+    parallel::map_collect(2 * live_slots, |task| {
+        let (t, s) = (task / live_slots, task % live_slots);
         let col = &stack[s * n + t * half..][..half];
-        let mut acc = [[F128Unreduced::ZERO; 64]; 16];
+        let z_base = (s * n + t * half) >> ZCHUNK_LOG;
+        let mut acc = [[Prod8::ZERO; 8]; 16];
         for (c, &scale) in high.iter().enumerate() {
-            let chunk = &col[c << 12..][..1 << 12];
-            // R6: a zero chunk adds nothing. lvm6 `zero-map`: the flag the words' pass wrote (was a scan here).
-            if zero[(s * n + t * half + (c << 12)) >> ZCHUNK_LOG] {
+            if zero[z_base + c] || scale.is_zero() {
                 continue;
             }
+            let sv = F128x8::splat(scale);
+            let chunk = &col[c << 12..][..1 << 12];
             for (i, acc) in acc.iter_mut().enumerate() {
-                let mut cols = [[0u8; ROWS]; 32];
+                let mut cols = [core::mem::MaybeUninit::<[u8; ROWS]>::uninit(); 32];
                 for (g, col) in cols.iter_mut().enumerate() {
-                    let words: [u64; 8] = std::array::from_fn(|w| chunk[i + 16 * (8 * g + w)].0);
-                    primitives::bits::bit_transpose_64bytes(&le_bytes(&words), col);
+                    let base = i + (g << 7);
+                    let words: [u64; 8] = [
+                        chunk[base].0,
+                        chunk[base + 16].0,
+                        chunk[base + 32].0,
+                        chunk[base + 48].0,
+                        chunk[base + 64].0,
+                        chunk[base + 80].0,
+                        chunk[base + 96].0,
+                        chunk[base + 112].0,
+                    ];
+                    primitives::bits::bit_transpose_64bytes_into(as_le_bytes(&words), col);
                 }
                 let mut sums = [F128::ZERO; ROWS];
-                fold.fold_columns(&cols, &mut sums);
-                for (a, s) in acc.iter_mut().zip(sums) {
-                    *a ^= scale.mul_unreduced(s);
+                // SAFETY: the loop above initialized all 32 entries of `cols`.
+                fold.fold_columns(unsafe { &*cols.as_ptr().cast::<[[u8; ROWS]; 32]>() }, &mut sums);
+                for (a, s8) in acc.iter_mut().zip(sums.as_chunks::<8>().0) {
+                    *a ^= sv.mul_unreduced(F128x8::from_array(s8));
                 }
             }
         }
-        acc.map(|a| a.map(F128Unreduced::reduce))
+        acc.map(|a| {
+            let mut out = [F128::ZERO; 64];
+            for (dst, p) in out.as_chunks_mut::<8>().0.iter_mut().zip(a) {
+                *dst = p.reduce_lanes().to_array();
+            }
+            out
+        })
     })
 }
 

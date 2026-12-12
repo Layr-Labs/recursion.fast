@@ -69,9 +69,10 @@ pub const P18_PLACE: Place = Place {
     stub_com: at(38, 0, 19),
 };
 
-/// `P17` (P17-freeze §3.3 with the coordinator's slot-42 decision for `X`; `r3mb::MB_MU = 18` kept: the mini-bus
-/// columns fill slot 41 alone).
-pub const P17_PLACE: Place = Place {
+/// The parent's `P17` slot map (PR #46 and every revision since P17-freeze §3.3: 46 lanes, the tree's middle state in
+/// slots 8–32). No proof of this build uses it; it is kept because the parent's circuit `Q`, which the R4 leaf
+/// prototype embeds byte for byte, names stack words in it ([`t24::reloc`]).
+pub const P17_PLACE_PARENT: Place = Place {
     stack_log: 24,
     row_log: 18,
     lanes: 46,
@@ -85,6 +86,25 @@ pub const P17_PLACE: Place = Place {
     slot_t: 36,
     t_slots: 4,
     stub_com: at(36, 0, 18),
+};
+
+/// R4 T24 (leaf prototype): `P17` with no committed Keccak state. Raw words in slots 0–7; `Q`'s committed words (`T`,
+/// a `2^20`-word block at a multiple of `2^20`) in 8–11; `SP` (`2^19` words at a multiple of `2^19`) in 12–13;
+/// `STREAM` 14; `Y` 15; the mini-bus counts 16; `X` 17. 18 lanes: a level-0 row is 144 bytes.
+pub const P17_PLACE: Place = Place {
+    stack_log: 24,
+    row_log: 18,
+    lanes: 18,
+    slot_stream: 14,
+    stream_sig: 1 << 17,
+    slot_sp: 12,
+    slot_y: 15,
+    mb_lo: at(16, 0, 18),
+    mb_hi: at(17, 0, 18),
+    x_base: at(17, 0, 18),
+    slot_t: 8,
+    t_slots: 4,
+    stub_com: at(8, 0, 18),
 };
 
 /// The build's shape and its slot map.
@@ -105,9 +125,10 @@ pub const fn idx(slot: usize, r: usize) -> usize {
     r + (slot << ROW_LOG)
 }
 
-// ---- tree batch (R2, `keccak_gkr::tree`): slots 0–7 raw words, 8–32 middle state.
+// ---- tree batch (R2, `keccak_gkr::tree`): slots 0–7 raw words. R4 T24: no slot holds the middle state (the
+// parent's `SLOT_TREE_MID = 8` is gone); the first slot after the raw words is `SLOT_TREE_END`.
 pub const SLOT_TREE_IN: usize = 0;
-pub const SLOT_TREE_MID: usize = 8;
+pub const SLOT_TREE_END: usize = 8;
 
 // ---- STREAM (CD-circuit.md §0, frozen): slot 33 only, stride 1: word `w` at stack index `idx(33, 0) + w`. The
 // trace from word 0 (the `0x54` tag at byte 0), `σ'` at word `STREAM_SIG` (`2^18` at `P18`, `2^17` at `P17`; 597
@@ -219,12 +240,13 @@ const _: () = assert!(MB_HI - MB_LO == 1 << 18 && MB_LO % (1 << 18) == 0);
 const _: () = assert!(STUB_COM % (1 << 20) == 0 && STUB_COM >= idx(SLOT_T, 0) && STUB_COM + (1 << 20) <= idx(SLOT_T + T_SLOTS, 0));
 const _: () = assert!(SLOT_T + T_SLOTS <= LANES);
 // the blocks, in address order, disjoint, inside the lanes (`T` itself is left out: at `P18` it holds `X`)
+// (R4 T24 at `P17`: the raw words, `T`, `SP`, `STREAM`, `Y`, the counts, `X`)
 const _: () = assert!(ordered(&if SHAPE.log_blocks == 17 {
     [
-        (0, idx(SLOT_STREAM, 0)),
-        (idx(SLOT_STREAM, 0), idx(SLOT_STREAM + 1, 0)),
-        (idx(SLOT_SP, 0), idx(SLOT_SP, 0) + (1 << SP_MU)),
+        (0, idx(SLOT_TREE_END, 0)),
         (STUB_COM, STUB_COM + (1 << 20)),
+        (idx(SLOT_SP, 0), idx(SLOT_SP, 0) + (1 << SP_MU)),
+        (idx(SLOT_STREAM, 0), idx(SLOT_STREAM + 1, 0)),
         (idx(SLOT_Y, 0), y_idx(SP_ROWS - 1, 24) + 1),
         (MB_LO, MB_HI),
         (PLACE.x_base, PLACE.x_base + X_WORDS),
@@ -242,19 +264,28 @@ const _: () = assert!(ordered(&if SHAPE.log_blocks == 17 {
 }));
 // P17-freeze §3.3's offsets, literally (`P17`): STREAM 33·2^18, `sB = 2^17`, SP 17·2^19 (selector 17 on 5 bits),
 // com 9·2^20, Y 40·2^18 (lane index 40·32), counts 41·2^18, X 42·2^18 (the slot-42 decision)
+// R4 T24: the literal offsets above are the parent's (`P17_PLACE_PARENT`); the prototype's are
+// T 2·2^20, SP 6·2^19 (selector 6 on 5 bits), STREAM 14·2^18, `sB = 2^17`, Y 15·2^18 (lane index 15·32),
+// counts 16·2^18, X 17·2^18, and the lanes end at 18·2^18.
 const _: () = assert!(
     SHAPE.log_blocks != 17
-        || (idx(SLOT_STREAM, 0) == 8_650_752
+        || (idx(SLOT_STREAM, 0) == 14 << 18
             && STREAM_SIG == 131_072
-            && idx(SLOT_SP, 0) == 17 << 19
-            && SP_OFF == 17
+            && idx(SLOT_SP, 0) == 6 << 19
+            && SP_OFF == 6
             && STACK_LOG - SP_MU == 5
-            && STUB_COM == 9 << 20
-            && idx(SLOT_Y, 0) == 10_485_760
-            && y_off(0) == 40 * 32
-            && MB_LO == 41 << 18
-            && PLACE.x_base == 42 << 18)
+            && STUB_COM == 2 << 20
+            && idx(SLOT_Y, 0) == 15 << 18
+            && y_off(0) == 15 * 32
+            && MB_LO == 16 << 18
+            && PLACE.x_base == 17 << 18
+            && LANES == 18)
 );
+const _: () = assert!({
+    let p = P17_PLACE_PARENT;
+    at(p.slot_stream, 0, 18) == 8_650_752 && at(p.slot_sp, 0, 18) == 17 << 19 && p.stub_com == 9 << 20
+        && at(p.slot_y, 0, 18) == 10_485_760 && p.mb_lo == 41 << 18 && p.x_base == 42 << 18
+});
 // and r8's (`P18`), unchanged
 const _: () = assert!(
     SHAPE.log_blocks != 18
@@ -283,7 +314,11 @@ pub struct SpLay {
     pub stack_log: usize,
     /// `κ_s`: rows `2^sp_log`.
     pub sp_log: usize,
-    /// `SP`'s first word (a block of `2^(sp_log + 6)` words).
+    /// Log2 of committed sub-slot count in `SP` (`6` for `D = 12, S = 2`; `8` for `D = 3, S = 8`).
+    pub sp_slot_log: usize,
+    /// Keccak GKR segment depth (`12` for P17, `3` for Shape B).
+    pub sp_depth: usize,
+    /// `SP`'s first word (a block of `2^(sp_log + sp_slot_log)` words).
     pub sp_base: usize,
     /// `Y`'s first word: lane `l` of row `x` at `y_base + x + 2^sp_log·l`.
     pub y_base: usize,
@@ -303,7 +338,7 @@ impl SpLay {
         1 << self.sp_log
     }
     pub const fn sp_mu(&self) -> usize {
-        self.sp_log + 6
+        self.sp_log + self.sp_slot_log
     }
     pub const fn sp_off(&self) -> usize {
         self.sp_base >> self.sp_mu()
@@ -337,6 +372,8 @@ impl SpLay {
 pub const SP17: SpLay = SpLay {
     stack_log: STACK_LOG,
     sp_log: SP_LOG,
+    sp_slot_log: 6,
+    sp_depth: 12,
     sp_base: idx(SLOT_SP, 0),
     y_base: idx(SLOT_Y, 0),
     halves: 1,
@@ -349,33 +386,109 @@ const _: () = assert!(SP17.sp_mu() == SP_MU && SP17.sp_off() == SP_OFF && SP17.r
 const _: () = assert!(SP17.sp_idx(5, 7) == sp_idx(5, 7) && SP17.y_idx(9, 3) == y_idx(9, 3) && SP17.y_off(4) == y_off(4));
 const _: () = assert!(SP17.msg_idx(100, 3) == m_idx(100, 3) && SP17.msg_idx(SPLIT + 7, 2) == x_idx(7, 2));
 
-/// Shape B's stack (`h6-work/SPEC-B.md` §3.1): `M = 23`, slots of `2^18`, 18 committed lanes.
+/// R4 T24 (leaf prototype): the parent's slot map → this build's. The parent's `Q` blob (embedded unchanged) names
+/// stack words in [`P17_PLACE_PARENT`]: the targets of its `com`/`ks` regions and the mini-bus columns of its
+/// `MINIBUS` section. A loader moves each to the word that holds the same object here, slot for slot (`STREAM` 33 → 14,
+/// `SP` 34–35 → 12–13, `T` 36–39 → 8–11, `Y` 40 → 15, the counts 41 → 16, `X` 42 → 17), the word inside the slot
+/// unchanged. This is a relocation of targets, not a re-export: the circuit's matrices, and so the child format `Q`
+/// verifies in node mode, are the parent's.
+pub mod t24 {
+    use super::{P17_PLACE as N, P17_PLACE_PARENT as P};
+    /// The slot of this build that holds what the parent keeps in slot `old`: a raw-word slot (0–7) is itself; none
+    /// for a middle-state slot (8–32) or a zero lane.
+    pub const fn slot(old: usize) -> Option<usize> {
+        if old < super::SLOT_TREE_END {
+            Some(old)
+        } else if old == P.slot_stream {
+            Some(N.slot_stream)
+        } else if old >= P.slot_sp && old < P.slot_sp + 2 {
+            Some(N.slot_sp + (old - P.slot_sp))
+        } else if old >= P.slot_t && old < P.slot_t + P.t_slots {
+            Some(N.slot_t + (old - P.slot_t))
+        } else if old == P.slot_y {
+            Some(N.slot_y)
+        } else if old == P.mb_lo >> P.row_log {
+            Some(N.mb_lo >> N.row_log)
+        } else if old == P.x_base >> P.row_log {
+            Some(N.x_base >> N.row_log)
+        } else {
+            None
+        }
+    }
+    /// The stack word of this build for the parent's stack word `i`. Panics on a word of a slot with no image.
+    pub fn reloc(i: usize) -> usize {
+        let (s, w) = (i >> P.row_log, i & ((1 << P.row_log) - 1));
+        match slot(s) {
+            Some(t) => (t << N.row_log) + w,
+            None => panic!("T24: the parent's stack word {i} (slot {s}) has no place in the 18-lane layout"),
+        }
+    }
+    /// [`reloc`] of the aligned block `[off, off + len)` (`len` a power of two, `off` a multiple of it): its image
+    /// is one aligned block of the same length.
+    pub fn reloc_block(off: usize, len: usize) -> usize {
+        let to = reloc(off);
+        assert!(len.is_power_of_two() && off % len == 0 && to % len == 0, "T24: block {off}+{len} loses its alignment");
+        assert_eq!(reloc(off + len - 1), to + len - 1, "T24: block {off}+{len} maps onto one run");
+        to
+    }
+    // every image slot is distinct, inside the lanes, and the three multi-slot blocks keep their alignment
+    const _: () = assert!(N.lanes == 18 && N.row_log == P.row_log && N.stack_log == P.stack_log && N.stream_sig == P.stream_sig);
+    const _: () = assert!((N.slot_t << N.row_log) % (1 << 20) == 0 && (N.slot_sp << N.row_log) % (1 << 19) == 0);
+    const _: () = assert!({
+        let mut seen = [false; 64];
+        let mut s = 0;
+        let mut ok = true;
+        let mut n = 0;
+        while s < 64 {
+            if let Some(t) = slot(s) {
+                ok = ok && t < N.lanes && !seen[t] && (s < super::SLOT_TREE_END) == (t < super::SLOT_TREE_END);
+                seen[t] = true;
+                n += 1;
+            }
+            s += 1;
+        }
+        // a bijection onto the 18 lanes
+        ok && n == N.lanes
+    });
+}
+
+/// Shape B's stack (`D = 3, S = 8` multi-segment sponge GKR with tight spare-slot packing):
+/// `M = 23`, slots of `2^18`, 26 committed lanes (slot 25 is a committed zero lane).
+/// `SP` occupies slots `0..16` (256 sub-slots of `2^14`): active Keccak states in `0..200`,
+/// with `Y` (`200..225`), `counts` (`225`), `X` (`228..232`), and `STREAM_0` (`240..256` = slot 15)
+/// packed inside `SP`'s spare sub-slots; `com_0` in `16..20`, `com_1` in `20..24`, `STREAM_1` in `24`.
 pub mod b {
     use super::{SpLay, MSG_LANES, XL};
     pub const STACK_LOG: usize = 23;
     pub const ROW_LOG: usize = 18;
-    pub const LANES: usize = 18;
+    pub const LANES: usize = 26;
     pub const fn at(slot: usize, r: usize) -> usize {
         r + (slot << ROW_LOG)
     }
-    /// `com` of copy `c` (2^20 words).
+    /// `com` of copy `c` (`2^20` words: slots `16..20` for `c = 0`, `20..24` for `c = 1`).
     pub const fn com_base(c: usize) -> usize {
-        c << 20
+        (4 + c) << 20
     }
-    pub const SP_BASE: usize = at(8, 0);
-    pub const Y_BASE: usize = 3 << 20;
+    pub const SP_BASE: usize = at(0, 0);
+    pub const Y_BASE: usize = 200 << 14;
     pub const fn stream_base(c: usize) -> usize {
-        at(14 + c, 0)
+        if c == 0 { at(15, 0) } else { at(24, 0) }
     }
-    pub const X_BASE: usize = at(16, 0);
+    pub const X_BASE: usize = 228 << 14;
     pub const X_LOG: usize = XL + 1;
-    /// The mini-bus counts of copy `c` (each `< 8192` words from its base).
+    /// The mini-bus counts of copy `c` (each `< 8192` words, packed in `SP` sub-slot 225).
     pub const fn counts_base(c: usize) -> usize {
-        X_BASE + (1 << 16) + 8192 * c
+        (225 << 14) + 8192 * c
     }
+    /// L6/C12 (`fs6::params::B_HOTWIRE`): the Hotwire lookup's pointer column, `2^HOT_M` words in the counts' place
+    /// (which the lookup does not commit), aligned.
+    pub const PTR_BASE: usize = counts_base(0);
+    const _: () = assert!(PTR_BASE % (1 << fs6::params::HOT_M) == 0 && (1 << fs6::params::HOT_M) <= 2 * 8192);
     pub const SP: SpLay = SpLay {
         stack_log: STACK_LOG,
         sp_log: 14,
+        sp_slot_log: 8,
+        sp_depth: 3,
         sp_base: SP_BASE,
         y_base: Y_BASE,
         halves: 2,
@@ -383,11 +496,15 @@ pub mod b {
         x_base: X_BASE,
         x_log: X_LOG,
     };
-    // SPEC-B §3.1's literals
-    const _: () = assert!(SP.sp_off() == 2 && SP.sp_mu() == 20 && SP.y_off(0) == 192);
-    const _: () = assert!(SP.y_idx((1 << 14) - 1, 24) < at(14, 0) && SP.y_idx(0, 0) == at(12, 0));
-    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < counts_base(0) && counts_base(1) + 8192 <= at(17, 0));
-    const _: () = assert!(stream_base(1) == 15 << 18 && com_base(1) + (1 << 20) == SP_BASE);
+    // Static layout invariants for Stage 4b tight spare-slot packing
+    const _: () = assert!(SP.sp_off() == 0 && SP.sp_mu() == 22 && SP.y_off(0) == 200);
+    const _: () = assert!(SP.y_idx(0, 0) == 200 << 14 && SP.y_idx((1 << 14) - 1, 24) < counts_base(0));
+    const _: () = assert!(counts_base(1) + 8192 <= X_BASE && X_BASE % (1 << 16) == 0);
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < stream_base(0));
+    const _: () = assert!(stream_base(0) == 15 << 18 && stream_base(0) + (1 << 18) == com_base(0));
+    const _: () = assert!(com_base(0) == 4 << 20 && com_base(1) == 5 << 20);
+    const _: () = assert!(com_base(1) + (1 << 20) == stream_base(1) && stream_base(1) == 24 << 18);
+    const _: () = assert!(stream_base(1) + (1 << 18) == at(LANES - 1, 0));
 
     /// The stack word of shape B that holds what a P17 node step keeps at stack word `i17` of copy `c`'s child
     /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word.

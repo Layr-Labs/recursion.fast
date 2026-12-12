@@ -10,6 +10,14 @@
 //! [`verify`] returns the claims of §6.5 (1 the ring-switch claim, 2 `c_out`, 3–10 wiring, 11–14 root) as points and
 //! values; [`TreeStub`] plugs them into [`crate::vs::verify_pi`]'s stub slot.
 
+//!
+//! **R4 T24 (leaf prototype; the depth-24 tree GKR is PR #44's idea).** Rows 6–10 at Keccak-GKR shape 24 × 1: row 6
+//! draws the lane point `r_lane ∈ E^5` alone (`G(3), D(4)`: no `r_seg`), there is no `c_st` (row 7) and no middle
+//! opening (row 9); row 8 is 24 layers, layer `s` with `RC[23 − s]`, each with `κ − 4` eq rounds; row 10 pulls the
+//! last claim back onto slots 0–7 only (no `pw^M` term, no `(1 + r'_seg)` factor). [`verify`] returns 13 claims
+//! (1 the ring switch, then 8 wiring, 4 root): the parent's claim 2 (`c_out`) does not exist. An old-format (12 × 2)
+//! proof is not read by this verifier: its bytes are parsed at the new offsets and fail at the first check.
+
 use crate::arith::{ONE, ZERO, dot, eq_eval, eq_table, multilinear_eval, poly_eval, ring_coefficients, ring_target, ring_weight};
 use crate::chain::VChain;
 use crate::stack::{Commit, Maps, StackClaim};
@@ -19,11 +27,12 @@ use verifier::keccak::{BITS, EMBED_BITS, LANE_BITS, PACK, PRODUCT_BITS, RMFE_EMB
 
 const PACK_BITS: usize = 4;
 const STATE_LANES: usize = 25;
-const DEPTH: usize = 12;
-const SEGMENTS: usize = 2;
+/// R4 T24: one segment of 24 rounds (the parent: `DEPTH = 12`, `SEGMENTS = 2`, the middle state at slots `8 + l`).
+const DEPTH: usize = 24;
+const SEGMENTS: usize = 1;
 const SLOT_BITS: usize = 6;
-/// Middle lane `l` at slot `MID + l`.
-pub const MID: usize = 8;
+/// The raw words' slots `0..RAW`.
+pub const RAW: usize = 8;
 /// FORMAT6 §6.2's grinds.
 const G_RHO: u32 = 5;
 const G_U: u32 = 1;
@@ -51,7 +60,7 @@ pub enum TreeCheck {
     Product(usize),
     /// Row 8: the position sumcheck's terminal (layer `step`).
     Layer(usize),
-    /// Row 9: `weights[0]·c_out ≠ value`.
+    /// (the parent's row 9, `weights[0]·c_out ≠ value`: no T24 proof reaches it; kept so that `Reject` prints as before)
     Middle,
     /// Row 10: `μ̃(ϱ_low)·Σ W(z)·s_z ≠ value`.
     Input,
@@ -79,9 +88,7 @@ pub struct TreeOut {
     pub u: E,
     /// `o₀ … o₂₄`.
     pub o: Vec<E>,
-    /// Claim 2: `q̃((u, ρ), ϱ) = c_out`.
-    pub c_out: PointClaim,
-    /// Claims 3–10 (slot 0 … 7) and 11–14 (root, slot 4 … 7 of row 0).
+    /// The 8 wiring claims (slot 0 … 7) and the 4 root claims (slot 4 … 7 of row 0).
     pub wiring: Vec<PointClaim>,
     pub root: Vec<PointClaim>,
     /// The 64 slice claims at one stack point (claim 1 before ring switching).
@@ -179,51 +186,39 @@ pub fn verify(ch: &mut VChain, log_blocks: usize, h: &Digest) -> Res<TreeOut> {
     let mut o: Vec<E> = (0..4).map(|m| (ONE + u) * d[m] + u * d[4 + m]).collect();
     o.extend(ch.read_e(21)?);
     let instance = [&[u][..], &rho].concat();
-    // 6–7. leanVM's start (`L:keccak.rs:247`), one segment bit.
-    let segment = ch.group(G_LANE, 1 + LANE_BITS)?;
-    let (r_seg, r_lane) = (segment[0], &segment[1..]);
-    let point = [&instance[PACK_BITS..], &[r_seg][..]].concat();
-    let lanes = eq_table(r_lane);
+    // 6–7. leanVM's start (`L:keccak.rs:247`) at one segment: the lane point alone, no committed scalar; the first
+    // claim is the output's, `Σ_l eq(r_lane, l)·o_l`.
+    let r_lane = ch.group(G_LANE, LANE_BITS)?;
+    let point = instance[PACK_BITS..].to_vec();
+    let lanes = eq_table(&r_lane);
     let weights: Vec<E> = (0..BITS).map(|j| lanes[j / 64] * E::from(K(1 << (j % 64)))).collect();
-    let last = r_seg * dot(&lanes[..STATE_LANES], &o);
-    let committed = ch.read_e(1)?[0];
-    let first = Claim { value: committed + last, mu: eq_table(&instance[..PACK_BITS]), point, weights };
+    let first = Claim { value: dot(&lanes[..STATE_LANES], &o), mu: eq_table(&instance[..PACK_BITS]), point, weights };
     // 8.
     let mut claim = verify_layer(ch, pack_bits, 0, &first)?;
     for step in 1..DEPTH {
         claim = verify_layer(ch, pack_bits, step, &claim)?;
     }
-    // 9. `open(first, 1, 1, c_st)` with slot 8 + l.
-    let (slot, value) = sumcheck(ch, committed, 3, &[None; SLOT_BITS])?;
-    let eq_slot = eq_table(&slot);
-    let seg0 = ONE + r_seg;
-    let w0 = E::sum((0..STATE_LANES).map(|l| seg0 * eq_slot[MID + l] * first.weights[64 * l]));
-    let word = ch.read_e(1)?[0];
-    require(w0 * word == value, Reject::Tree(TreeCheck::Middle))?;
-    let c_out = PointClaim { point: [&instance[..], &slot].concat(), value: word };
-    // 10. The input opening.
-    let (r_pack, r_seg2) = (&claim.point[..pack_bits], claim.point[pack_bits]);
+    // 9. No middle opening.
+    // 10. The input opening: the claim after 24 layers is on `In = B_t(slots 0–7) + c_t` alone.
+    require(claim.point.len() == pack_bits, Reject::Tree(TreeCheck::Input))?;
+    let r_pack = &claim.point[..pack_bits];
     let (r_mid, r_top) = (&r_pack[..pack_bits - 1], r_pack[pack_bits - 1]);
     let mubar = E::sum(claim.mu.iter().copied());
     let cset = |bits: &[(usize, usize)]| E::sum(bits.iter().map(|&(l, b)| claim.weights[64 * l + b]));
-    let value = claim.value + (ONE + r_seg2) * mubar * ((ONE + r_top) * cset(&CP_BITS) + r_top * cset(&CL_BITS));
+    let value = claim.value + mubar * ((ONE + r_top) * cset(&CP_BITS) + r_top * cset(&CL_BITS));
     let (low, value) = sumcheck(ch, value, 3, &[None; PACK_BITS])?;
     let (rest, value) = sumcheck(ch, value, 3, &[None; 1 + SLOT_BITS])?;
     let (rho_top, rho_slot) = (rest[0], &rest[1..]);
     let s = ch.read_e(64)?;
     let eq_o = eq_table(rho_slot);
     let (a_p, a_l) = ((ONE + r_top) * (ONE + rho_top), r_top * rho_top);
-    let e_tt = a_p + a_l;
     let w = &claim.weights;
     let big_w: Vec<E> = (0..64)
         .map(|z| {
             let mut acc = ZERO;
-            for o in 0..8 {
+            for o in 0..RAW {
                 let pl = if o < 4 { a_l * pull_back(w, o, z) } else { ZERO };
-                acc += eq_o[o] * (ONE + r_seg2) * (a_p * pull_back(w, o, z) + pl);
-            }
-            for l in 0..STATE_LANES {
-                acc += eq_o[MID + l] * r_seg2 * e_tt * w[64 * l + z];
+                acc += eq_o[o] * (a_p * pull_back(w, o, z) + pl);
             }
             acc
         })
@@ -246,7 +241,7 @@ pub fn verify(ch: &mut VChain, log_blocks: usize, h: &Digest) -> Res<TreeOut> {
             value: E::from(K(u64::from_le_bytes(h[8 * m..8 * m + 8].try_into().unwrap()))),
         })
         .collect();
-    Ok(TreeOut { delta, rho, u, o, c_out, wiring, root, slice_point, slices: s })
+    Ok(TreeOut { delta, rho, u, o, wiring, root, slice_point, slices: s })
 }
 
 impl PointClaim {
@@ -257,7 +252,7 @@ impl PointClaim {
 }
 
 impl TreeOut {
-    /// Claims 1–14 of §6.5, claim 1 (the ring switch) needing the tree map.
+    /// The tree's 13 claims of §6.5 (R4 T24: the parent's 14 without `c_out`), claim 1 (the ring switch) needing the tree map.
     pub fn deferred(&self) -> Vec<Deferred> {
         let (point, s) = (self.slice_point.clone(), self.slices.clone());
         let mut v: Vec<Deferred> = vec![Box::new(move |m: &Maps| {
@@ -265,7 +260,7 @@ impl TreeOut {
             let target = ring_target(&s, &m.tree_f, &m.tree_g);
             (Box::new(move |x: &[E]| ring_weight(&point, x, &c)) as Box<dyn Fn(&[E]) -> E>, target)
         })];
-        for pc in std::iter::once(&self.c_out).chain(&self.wiring).chain(&self.root) {
+        for pc in self.wiring.iter().chain(&self.root) {
             let pc = pc.clone();
             v.push(Box::new(move |_: &Maps| pc.stack_claim()));
         }
@@ -352,9 +347,6 @@ pub fn check_claims(out: &TreeOut, q: &[u64]) -> Vec<String> {
         E::sum(per_slot.iter().zip(&es).map(|(&v, &e)| v * e))
     };
     let mut fails = Vec::new();
-    if mle(&out.c_out.point) != out.c_out.value {
-        fails.push("c_out".into());
-    }
     for (m, pc) in out.wiring.iter().enumerate() {
         if mle(&pc.point) != pc.value {
             fails.push(format!("wiring{m}"));

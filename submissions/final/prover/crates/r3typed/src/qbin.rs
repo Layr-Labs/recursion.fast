@@ -84,6 +84,42 @@ impl Loaded {
     }
 }
 
+impl Loaded {
+    /// R4 T24 (leaf prototype): move every stack word the parent's blob names from the parent's P17 slot map to this
+    /// build's 18-lane map (`r3core::layout::t24`): the targets of the `com` and `ks` regions (absolute stack
+    /// indices; `sflat`/`sigma` targets are `C_rec` words, relative to `STREAM`, and stay) and every column of the
+    /// `MINIBUS` section. Nothing else in a blob is a stack index (`OUT`, `POWBITS`, `BITS`, `BOUT`, `CSUM`, `XSRC`
+    /// name words of `Q`'s own `y` space). The matrices are untouched: this is the parent's circuit, its committed
+    /// words placed where this layout keeps them; it is not a re-export, and in node mode it still verifies the
+    /// parent's child format. Applied once, to the embedded compact form ([`decode_embedded`]).
+    pub fn relocate_from_parent(&mut self) {
+        if fs6::params::SHAPE.log_blocks != 17 {
+            return;
+        }
+        use r3core::layout::t24::reloc_block;
+        for r in &mut self.c.regs {
+            if matches!(r.src, Src::Com | Src::Ks) {
+                r.off = reloc_block(r.off, r.len());
+            }
+        }
+        if let Some(m) = &mut self.minibus {
+            for (_, _, _, tau, v, fin) in &mut m.seeds {
+                for c in v.iter_mut() {
+                    *c = reloc_block(*c, 1 << *tau);
+                }
+                *fin = reloc_block(*fin, 1 << *tau);
+            }
+            for (_, tau, addr, v, cnt) in &mut m.reads {
+                *addr = reloc_block(*addr, 1 << *tau);
+                for c in v.iter_mut() {
+                    *c = reloc_block(*c, 1 << *tau);
+                }
+                *cnt = reloc_block(*cnt, 1 << *tau);
+            }
+        }
+    }
+}
+
 const SRCS: [Src; 7] = [Src::Com, Src::Ks, Src::Sflat, Src::Sigma, Src::Pub, Src::Qlt, Src::One];
 
 struct W {
@@ -455,13 +491,22 @@ pub fn embedded_id() -> Option<[u8; 32]> {
 }
 
 /// The Keccak-256 of the embedded compact file (a setup file's `src` must be it).
+///
+/// R4 T24: the setup's raw form holds the circuit AFTER [`Loaded::relocate_from_parent`], so its `src` is bound to
+/// that relocation too (the hash of the file's hash and a tag): a setup file written by a parent build, whose
+/// embedded file is byte for byte the same but whose targets are the parent's, is refused here (and this build's by
+/// a parent build), and the embedded form is decoded instead.
 fn embedded_src() -> [u8; 32] {
-    keccak256::hash(embedded().expect("an embedded-q build"))
+    let h = keccak256::hash(embedded().expect("an embedded-q build"));
+    // R10: the embedded Q is the re-exported T24 node program (`qexportt24`), its targets already at the 18-lane layout
+    keccak256::hash(&[&h[..], b"R10-T24 native re-exported Q at the 18-lane P17 layout v1"].concat())
 }
 
-/// The embedded circuit, decoded and checked.
+/// The embedded circuit, decoded, relocated (R4 T24: [`Loaded::relocate_from_parent`]) and checked.
 pub fn decode_embedded() -> ([u8; 32], Loaded) {
-    let (id, l) = decode(embedded().expect("no embedded Q (an `embedded-q` build)")).unwrap_or_else(|e| panic!("the embedded Q: {e}"));
+    let (id, mut l) = decode(embedded().expect("no embedded Q (an `embedded-q` build)")).unwrap_or_else(|e| panic!("the embedded Q: {e}"));
+    // R10: no `relocate_from_parent`: the embedded Q is a native T24 export (its `com`, `ks` and `MINIBUS` stack
+    // indices are already the 18-lane layout ones); relocating it again would move them a second time.
     l.check();
     (id, l)
 }

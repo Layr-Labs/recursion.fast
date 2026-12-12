@@ -45,8 +45,6 @@ pub fn run(args: &[String]) -> i32 {
         "delta" => Tamper::Delta,
         "d0" => Tamper::D0,
         "o7" => Tamper::O7,
-        "cst" => Tamper::Cst,
-        "cout" => Tamper::Cout,
         "s5" => Tamper::Slice5,
         _ => Tamper::None,
     };
@@ -71,8 +69,10 @@ pub fn run(args: &[String]) -> i32 {
     let (witness, mut stack) = tr.witness();
     let n = tr.rows();
     let stack_log = n.ilog2() as usize + 6;
-    if tamper_name == "mid" {
-        stack[(tree::MID + 3) * n + 777].0 ^= 1;
+    // R4 T24: there is no committed middle word; `raw` commits one wrong raw word (slot 3 of leaf row `n/2 + 777`)
+    // that the Keccak witness was not made from (the parent's `mid` flipped a committed middle word)
+    if tamper_name == "raw" || tamper_name == "mid" {
+        stack[3 * n + n / 2 + 777].0 ^= 1;
     }
     let mut h = tr.root();
     if tamper_name == "root" {
