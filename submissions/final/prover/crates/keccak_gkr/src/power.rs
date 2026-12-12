@@ -2,9 +2,9 @@
 //! `1, s, ..., s^127`, and a product is a carry-less one reduced modulo the minimal polynomial
 //! of `s`.
 //!
-//! The rounds after the bit-level ones stay in this basis. Their tables come out of carry-less
-//! sums already in it, and moving every entry to the standard basis would cost more than
-//! reducing by a dense modulus does.
+//! The byte maps can absorb a change of basis at table construction time. On x86 with AVX2
+//! and carry-less multiplication this lets the table passes use a sparse modulus independent
+//! of the challenge. The bit-level sums still use the power basis of the challenge itself.
 //!
 //! A table row is laid out by word: word `k` of entry `j` at `k * width + j`.
 
@@ -39,6 +39,28 @@ macro_rules! row_kernel {
             _ => $portable,
         }
     };
+}
+
+// Fixed (25 lanes x 64 positions) quad with an explicit C ABI. Do not pass Rust fat
+// pointers or depend on the field order of PowerField. Other widths keep the generic path.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+core::arch::global_asm!(include_str!("chi_quad_x86.s"), options(att_syntax, raw));
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+unsafe extern "C" {
+    fn rf_chi_quad(a: *const u64, c: *const u64, rows: *const *const u64, reduction: *const u64, sums: *mut u64);
+}
+
+/// A root of X^128 + X^7 + X^2 + X + 1 in the prover's tower field.
+/// Any of the 128 conjugates works. The value is checked when building the basis.
+pub(crate) const TABLE_ROOT: F128 = F128::new(0x4b55_8078_bc3f_1f90, 0x5f0b_3e12_4a08_a89a);
+
+pub(crate) fn table_field() -> &'static PowerField {
+    static TABLE: std::sync::OnceLock<PowerField> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let field = PowerField::new(TABLE_ROOT).expect("degree-128 table generator");
+        assert_eq!(field.modulus, [0x87, 0]);
+        field
+    })
 }
 
 pub struct PowerField {
@@ -162,6 +184,44 @@ impl PowerField {
     /// ([`Self::split_row`]), and `Q` the same without `c`: `F(t0)`, `Q(t0 + t1)`, `F(t2)`, `Q(t2 + t3)`, `F(t1)`,
     /// `Q(t0 + t2)`, `Q(t1 + t3)` and `Q(t0 + t1 + t2 + t3)`. `T1` and `T2` read their row a run of `run` entries
     /// at a time: `T1[r + o] = t[s1 + o]` and `T2[r + o] = t[s2 + o]`, `(s1, s2)` the `r / run`-th of `sources`.
+    #[inline]
+    pub(crate) fn chi_quad(&self, weights: &[u64], constants: &[u64], rows: [&[u64]; 4]) -> [[u64; 4]; 8] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        {
+            assert!(weights.len() >= 6400 && constants.len() >= 3200 && rows.iter().all(|r| r.len() >= 3200));
+            let ptrs = rows.map(|r| r.as_ptr());
+            // The fixed kernel reduces a three-word polynomial with one CLMUL.
+            assert_eq!(self.modulus, [0x87, 0]);
+            let mut out = [[0u64; 4]; 8];
+            // SAFETY: statically generated source offsets describe a cyclic shift by one
+            // and two in each 5-lane row; each source run stays within 1600 positions.
+            unsafe {
+                rf_chi_quad(
+                    weights.as_ptr(),
+                    constants.as_ptr(),
+                    ptrs.as_ptr(),
+                    self.modulus.as_ptr(),
+                    out.as_mut_ptr().cast(),
+                );
+            }
+            out
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+        {
+            const SHIFTED: [(usize, usize); 25] = {
+                let mut out = [(0usize, 0usize); 25];
+                let mut i = 0;
+                while i < 25 {
+                    let base = 5 * (i / 5);
+                    out[i] = (64 * ((i + 1) % 5 + base), 64 * ((i + 2) % 5 + base));
+                    i += 1;
+                }
+                out
+            };
+            self.quad_sums(weights, constants, rows, 1600, 64, &SHIFTED)
+        }
+    }
+
     pub fn quad_sums(
         &self,
         a: &[u64],
@@ -330,12 +390,14 @@ mod x86 {
         low.xor(high)
     }
 
-    /// [`PowerField::reduce3`] of the polynomials given by their words in the low word of each lane.
+    /// [`PowerField::reduce3`] of the polynomials given by their words in the low word of each lane,
+    /// using pre-splatted `barrett[1]` and `modulus[0..2]`.
     #[inline(always)]
-    fn reduce3(field: &PowerField, p: &[V; 3]) -> [V; 2] {
-        let q = p[2].xor(p[2].clmul::<0x00>(V::splat(field.barrett[1])).high());
-        let r: [V; 2] = std::array::from_fn(|k| q.clmul::<0x00>(V::splat(field.modulus[k])));
-        std::array::from_fn(|k| word(&[r[0], r[1], V::zero()], k).xor(p[k]))
+    fn reduce3_with(barrett1: V, mod0: V, mod1: V, p: &[V; 3]) -> [V; 2] {
+        let q = p[2].xor(p[2].clmul::<0x00>(barrett1).high());
+        let r0 = q.clmul::<0x00>(mod0);
+        let r1 = q.clmul::<0x00>(mod1);
+        [r0.xor(p[0]), r1.xor3(r0.high(), p[1])]
     }
 
     /// `sums += a * c`, for the entries of `a` and the elements `c` whose split constants are `split`
@@ -353,16 +415,25 @@ mod x86 {
 
     /// The even and the odd entries' reductions, interleaved back.
     #[inline(always)]
-    fn reduce_pair(field: &PowerField, sums: &[[V; 3]; 2]) -> [V; 2] {
-        let [even, odd] = sums.map(|sums| reduce3(field, &std::array::from_fn(|w| word(&sums, w))));
+    fn reduce_pair_with(barrett1: V, mod0: V, mod1: V, sums: &[[V; 3]; 2]) -> [V; 2] {
+        let [even, odd] = sums.map(|sums| reduce3_with(barrett1, mod0, mod1, &std::array::from_fn(|w| word(&sums, w))));
         std::array::from_fn(|k| even[k].unpacklo(odd[k]))
     }
 
     #[inline(always)]
-    fn mul_split(field: &PowerField, a: &[V; 2], split: &[[V; 2]; 2]) -> [V; 2] {
+    fn mul_split_with(barrett1: V, mod0: V, mod1: V, a: &[V; 2], split: &[[V; 2]; 2]) -> [V; 2] {
         let mut sums = [[V::zero(); 3]; 2];
         add_split(&mut sums, a, split);
-        reduce_pair(field, &sums)
+        reduce_pair_with(barrett1, mod0, mod1, &sums)
+    }
+
+    #[inline(always)]
+    fn add_prod(acc: &mut [V; 3], b: [V; 2], y: [V; 2]) {
+        let b01 = b[0].xor(b[1]);
+        let y01 = y[0].xor(y[1]);
+        acc[0] = acc[0].xor3(b[0].clmul::<0x00>(y[0]), b[0].clmul::<0x11>(y[0]));
+        acc[1] = acc[1].xor3(b01.clmul::<0x00>(y01), b01.clmul::<0x11>(y01));
+        acc[2] = acc[2].xor3(b[1].clmul::<0x00>(y[1]), b[1].clmul::<0x11>(y[1]));
     }
 
     pub unsafe fn quad_sums(
@@ -374,26 +445,65 @@ mod x86 {
         run: usize,
         sources: &[(usize, usize)],
     ) -> [[u64; 4]; 8] {
-        // Accumulate (p0, m, p1) separately and reconstruct mid = m ^ p0 ^ p1 once at the end.
-        let mut acc = [[V::zero(); 3]; 8];
+        // Tile into L1-resident chunks of `TILE` vector steps (1 full 64-element lane = 4 KiB on AVX-512)
+        // and split Pass 1 (`mul_split`) from Pass 2a (`acc[0..4]`) and Pass 2b (`acc[4..8]`) so peak live
+        // registers stay <= 26 ZMMs (eliminating register spills on every iteration).
+        const TILE: usize = 8;
+        let barrett1 = V::splat(field.barrett[1]);
+        let mod0 = V::splat(field.modulus[0]);
+        let mod1 = V::splat(field.modulus[1]);
+        let mut acc_lo = [[V::zero(); 3]; 4];
+        let mut acc_hi = [[V::zero(); 3]; 4];
+        let mut b_buf = [core::mem::MaybeUninit::<[[V; 2]; 4]>::uninit(); TILE];
         for (r, &(s1, s2)) in (0..width).step_by(run).zip(sources) {
-            for o in (0..run).step_by(STEP) {
-                // SAFETY: the caller bounds every row and run, `a` at two rows, one to each constant.
-                let (w, c, x, y) = unsafe {
-                    (
-                        [0, 1].map(|k| load2(&a[2 * k * width..], width, r + o)),
-                        load2(c, width, r + o),
-                        t.map(|t| load2(t, width, s1 + o)),
-                        t.map(|t| load2(t, width, s2 + o)),
-                    )
-                };
-                let b = x.map(|x| mul_split(field, &x, &w));
-                for (acc, (b, y)) in acc.iter_mut().zip(quad_terms(b, y, c, |a, b| xor2(&a, &b))) {
-                    let b01 = b[0].xor(b[1]);
-                    let y01 = y[0].xor(y[1]);
-                    acc[0] = acc[0].xor3(b[0].clmul::<0x00>(y[0]), b[0].clmul::<0x11>(y[0]));
-                    acc[1] = acc[1].xor3(b01.clmul::<0x00>(y01), b01.clmul::<0x11>(y01));
-                    acc[2] = acc[2].xor3(b[1].clmul::<0x00>(y[1]), b[1].clmul::<0x11>(y[1]));
+            for tile_o in (0..run).step_by(TILE * STEP) {
+                let n_chunks = ((run - tile_o) / STEP).min(TILE);
+                // Pass 1: compute `b[row] = mul_split(t[row], w)` one row at a time into L1 `b_buf`.
+                for (k, slot) in b_buf[..n_chunks].iter_mut().enumerate() {
+                    let o = tile_o + k * STEP;
+                    // SAFETY: the caller bounds every row and run, `a` at two rows, one to each constant.
+                    let w = unsafe { [0, 1].map(|m| load2(&a[2 * m * width..], width, r + o)) };
+                    let b: [[V; 2]; 4] = std::array::from_fn(|row| {
+                        // SAFETY: caller bounds `s1 + run <= width`.
+                        let x = unsafe { load2(t[row], width, s1 + o) };
+                        mul_split_with(barrett1, mod0, mod1, &x, &w)
+                    });
+                    slot.write(b);
+                }
+                // Pass 2a: accumulate terms 0..4 into `acc_lo` (12 accumulator regs).
+                for (k, slot) in b_buf[..n_chunks].iter().enumerate() {
+                    let o = tile_o + k * STEP;
+                    // SAFETY: Pass 1 initialized `b_buf[..n_chunks]`, and caller bounds `r + run <= width`, `s2 + run <= width`.
+                    unsafe {
+                        let b = slot.assume_init_ref();
+                        let cv = load2(c, width, r + o);
+                        let (y0, y1) = (load2(t[0], width, s2 + o), load2(t[1], width, s2 + o));
+                        add_prod(&mut acc_lo[0], xor2(&b[0], &cv), y0);
+                        add_prod(&mut acc_lo[1], xor2(&b[0], &b[1]), xor2(&y0, &y1));
+                        let (y2, y3) = (load2(t[2], width, s2 + o), load2(t[3], width, s2 + o));
+                        add_prod(&mut acc_lo[2], xor2(&b[2], &cv), y2);
+                        add_prod(&mut acc_lo[3], xor2(&b[2], &b[3]), xor2(&y2, &y3));
+                    }
+                }
+                // Pass 2b: accumulate terms 4..8 into `acc_hi` (12 accumulator regs).
+                for (k, slot) in b_buf[..n_chunks].iter().enumerate() {
+                    let o = tile_o + k * STEP;
+                    // SAFETY: Pass 1 initialized `b_buf[..n_chunks]`, and caller bounds `r + run <= width`, `s2 + run <= width`.
+                    unsafe {
+                        let b = slot.assume_init_ref();
+                        let cv = load2(c, width, r + o);
+                        let y1 = load2(t[1], width, s2 + o);
+                        add_prod(&mut acc_hi[0], xor2(&b[1], &cv), y1);
+                        let y3 = load2(t[3], width, s2 + o);
+                        let b13 = xor2(&b[1], &b[3]);
+                        let y13 = xor2(&y1, &y3);
+                        add_prod(&mut acc_hi[2], b13, y13);
+                        let (y0, y2) = (load2(t[0], width, s2 + o), load2(t[2], width, s2 + o));
+                        let b02 = xor2(&b[0], &b[2]);
+                        let y02 = xor2(&y0, &y2);
+                        add_prod(&mut acc_hi[1], b02, y02);
+                        add_prod(&mut acc_hi[3], xor2(&b02, &b13), xor2(&y02, &y13));
+                    }
                 }
             }
         }
@@ -409,15 +519,27 @@ mod x86 {
             }
             out
         };
-        acc.map(finish)
+        [
+            finish(acc_lo[0]),
+            finish(acc_lo[1]),
+            finish(acc_lo[2]),
+            finish(acc_lo[3]),
+            finish(acc_hi[0]),
+            finish(acc_hi[1]),
+            finish(acc_hi[2]),
+            finish(acc_hi[3]),
+        ]
     }
 
     pub unsafe fn reduce_row(field: &PowerField, dst: &mut [u64], wide: &[u64], width: usize) {
+        let barrett1 = V::splat(field.barrett[1]);
+        let mod0 = V::splat(field.modulus[0]);
+        let mod1 = V::splat(field.modulus[1]);
         for j in (0..width).step_by(STEP) {
             let w: [V; 3] = std::array::from_fn(|k| unsafe { V::load(wide.as_ptr().add(k * width + j)) });
             let [even, odd] = [0, 1].map(|half| {
                 let at = |x: V| if half == 0 { x } else { x.high() };
-                reduce3(field, &w.map(at))
+                reduce3_with(barrett1, mod0, mod1, &w.map(at))
             });
             unsafe { store2(dst, width, j, std::array::from_fn(|k| even[k].unpacklo(odd[k]))) };
         }
@@ -430,14 +552,35 @@ mod x86 {
         others: [(&[u64], &Element); N],
         width: usize,
     ) {
+        let barrett1 = V::splat(field.barrett[1]);
+        let mod0 = V::splat(field.modulus[0]);
+        let mod1 = V::splat(field.modulus[1]);
         let others = others.map(|(row, weight)| (row, field.split(weight).map(|c| c.map(V::splat))));
+        // Branch once per row. Each half has low + X^64 * high, so its only
+        // overflow word is high[1]. Multiplying it by 0x87 already fits 128 bits.
+        if field.modulus == [0x87, 0] {
+            for j in (0..width).step_by(STEP) {
+                let l = unsafe { load2(lo, width, j) };
+                let mut sums = [[V::zero(); 3]; 2];
+                for (row, split) in &others {
+                    add_split(&mut sums, &xor2(&l, &unsafe { load2(row, width, j) }), split);
+                }
+                let [even, odd] = sums.map(|[low, high, _]| {
+                    let folded = low.xor(high.clmul::<0x01>(mod0));
+                    [folded, folded.high().xor(high)]
+                });
+                let product = std::array::from_fn(|k| even[k].unpacklo(odd[k]));
+                unsafe { store2(dst, width, j, xor2(&l, &product)) };
+            }
+            return;
+        }
         for j in (0..width).step_by(STEP) {
             let l = unsafe { load2(lo, width, j) };
             let mut sums = [[V::zero(); 3]; 2];
             for (row, split) in &others {
                 add_split(&mut sums, &xor2(&l, &unsafe { load2(row, width, j) }), split);
             }
-            unsafe { store2(dst, width, j, xor2(&l, &reduce_pair(field, &sums))) };
+            unsafe { store2(dst, width, j, xor2(&l, &reduce_pair_with(barrett1, mod0, mod1, &sums))) };
         }
     }
 }
@@ -619,9 +762,33 @@ mod tests {
     use primitives::test_rng::Rng;
 
     #[test]
+    fn table_quad_matches_long_reduction() {
+        let field = table_field();
+        let mut rng = Rng::new(981);
+        let mut row = || (0..3200).map(|_| rng.next_u64()).collect::<Vec<_>>();
+        let w = field.split_row(&row(), 1600);
+        let c = row();
+        let t = [row(), row(), row(), row()];
+        let rows = t.each_ref().map(Vec::as_slice);
+        let shifts: Vec<_> = (0usize..25).map(|i| {
+            let at = |d: usize| 64 * (5 * (i / 5) + (i + d) % 5);
+            (at(1), at(2))
+        }).collect();
+        assert_eq!(
+            field.chi_quad(&w, &c, rows),
+            field.quad_sums_portable(&w, &c, rows, 1600, 64, &shifts)
+        );
+    }
+
+    #[test]
     fn arithmetic_matches_the_standard_basis() {
         let mut rng = Rng::new(41);
-        let s = rng.ext();
+        arithmetic_in_basis(rng.ext());
+        arithmetic_in_basis(TABLE_ROOT);
+    }
+
+    fn arithmetic_in_basis(s: F128) {
+        let mut rng = Rng::new(42);
         let field = PowerField::new(s).unwrap();
         let width = 16;
         let elements = |rng: &mut Rng| -> (Vec<F128>, Vec<u64>) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build-asm.sh [--variants "v2 v4p v4"] [--install DIR] [--q QBIN] [--shape p18|p17] WORK_DIR
+# build-asm.sh [--variants "v2 v3 v4p v4"] [--install DIR] [--q QBIN] [--shape p18|p17] WORK_DIR
 #
 # Emit the `lvm6-prover` binary of this workspace as GNU-as files, one per CPU tier, and link them exactly as the
 # runner does (PROVER.md §1): `gcc -static -O2 -pthread /build/*.s -o /build/prover -lm`, here in WORK_DIR/build.
@@ -12,6 +12,7 @@
 #     to be newer than a stamp written just before.
 #
 #   prover-v2.s   -C target-cpu=x86-64-v2                                           the portable fallback
+#   prover-v3.s   -C target-cpu=x86-64-v3 +pclmulqdq                              AVX2 and carry-less multiply
 #   prover-v4.s   -C target-cpu=x86-64-v4 +pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi   the evaluation machine (Zen 4)
 #   prover-v4p.s  -C target-cpu=x86-64-v4 +pclmulqdq                                AVX-512 without GFNI/VPCLMUL
 #   dispatch.s    the hand-written `main` (season 1's, unchanged): cpuid/XCR0, then `lvm_main_<v>`
@@ -31,7 +32,7 @@
 # H7: the `p17` feature now builds the shape `P17S` (`fs6::params::SHAPE`), whose qbin tag is 83 (0x53, 'S').
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variants="v2 v4p v4"; install=""; work=""; qbin=""; shape=p18
+variants="v2 v3 v4p v4"; install=""; work=""; qbin=""; shape=p18
 while [ $# -gt 0 ]; do
   case "$1" in
     --variants) variants=$2; shift 2 ;;
@@ -47,6 +48,7 @@ mkdir -p "$work"
 work=$(cd "$work" && pwd)
 
 flags_v2="-C target-cpu=x86-64-v2"
+flags_v3="-C target-cpu=x86-64-v3 -C target-feature=+pclmulqdq"
 flags_v4="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi"
 flags_v4p="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq"
 remap="--remap-path-prefix=$here=lvm6/prover-src --remap-path-prefix=$HOME=~"
@@ -83,7 +85,13 @@ emit() {
     echo "build-asm: rustc wrote no fresh assembly for $v" >&2; exit 1
   fi
   python3 -I "$here/tools/asm-compat.py" "$raw" "$work/compat-$v.s"
-  python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$work/prover-$v.s"
+  # Only the embedded P17 build has the pinned functions and private register layout.
+  if [[ "$shape" == p17 && -n "$qbin" && ( "$v" == v4 || "$v" == v4p ) ]]; then
+    python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$work/untuned-$v.s"
+    python3 -I "$here/tools/zen4/tune.py" "$v" "$work/untuned-$v.s" "$work/prover-$v.s"
+  else
+    python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$work/prover-$v.s"
+  fi
 }
 
 # H7: every function starts on a 64-byte boundary (`-align-all-functions=6`, was 4). The hot GKR code's speed on
@@ -108,7 +116,7 @@ cp "$here/dispatch.s" "$work/build/dispatch.s"
 for v in $variants; do cp "$work/prover-$v.s" "$work/build/prover-$v.s"; done
 [ -z "$qbin" ] || cp "$work/qblob.s" "$work/build/qblob.s"
 # The runner's link step, verbatim but for the directory. The runner's glob sorts in C order (dispatch.s,
-# prover-v2.s, prover-v4.s, prover-v4p.s); the link order changes the binary's layout, so sort in C order too.
+# prover-v2.s, prover-v3.s, prover-v4.s, prover-v4p.s); the link order changes the binary's layout, so sort in C order too.
 (cd "$work/build" && LC_ALL=C $gcc -static -O2 -pthread $(LC_ALL=C ls -d -- "$work"/build/*.s) -o "$work/build/prover" -lm)
 if [ -n "$install" ]; then
   mkdir -p "$install"

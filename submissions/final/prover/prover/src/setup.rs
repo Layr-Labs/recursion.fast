@@ -1,8 +1,8 @@
 //! `setup DIR` (PROVER.md §3, untimed, `setup_s` 4 min): the CPU self-test of every tier, season 1's form
 //! (`archive/season-1/wide-packs/prover/src/main.rs` `cmd_setup`, WP-15a). `dispatch.s` runs `setup` on the
 //! portable tier v2; each tier runs `selftest` in a child process (`LVM_CPU` forced, 4 threads, a deadline): v2
-//! first, the reference, then v4, then v4p. The fastest tier whose child exits 0 with v2's digest is kept: when it is
-//! not v4, `DIR/lvm-cpu` names the cap (`v4p` or `v2`), which `dispatch.s` reads at every start
+//! first, the reference, then v4, v4p and v3. The fastest tier whose child exits 0 with v2's digest is kept: when it is
+//! not v4, `DIR/lvm-cpu` names the cap (`v4p`, `v3` or `v2`), which `dispatch.s` reads at every start
 //! (`$RF_SETUP/lvm-cpu`). A tier the CPU lacks raises SIGILL in its child only (a failure). `LVM_SELFTEST_FAIL=v4[,v4p]`
 //! makes those children fail (a test of the fallback).
 //!
@@ -118,7 +118,7 @@ pub fn setup(dir: &str) -> i32 {
     };
     log += &format!("v2: ok {reference}\n");
     let mut chosen = "v2";
-    for v in ["v4", "v4p"] {
+    for v in ["v4", "v4p", "v3"] {
         match run_child(&exe, v, budget(v)) {
             Ok(d) if d == reference => {
                 log += &format!("{v}: ok\n");

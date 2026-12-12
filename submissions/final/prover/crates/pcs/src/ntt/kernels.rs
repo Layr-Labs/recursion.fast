@@ -4,6 +4,7 @@
 use core::arch::x86_64::__m512i;
 use primitives::field::F64;
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
 /// Visit every row group of a fused multi-layer block.
 ///
 /// ```text
@@ -45,6 +46,7 @@ fn fused_rows<const N: usize>(
     do_one(srcs, &mut rows);
 }
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
 /// The twelve butterflies of one radix-8 row group, as `butterfly(top row, bottom row, twiddle)` calls in order.
 ///
 /// - Layer L: rows 4 apart, one twiddle for the whole block.
@@ -68,6 +70,7 @@ fn radix8_schedule(mut butterfly: impl FnMut(usize, usize, usize)) {
     butterfly(6, 7, 6);
 }
 
+#[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
 /// The four butterflies of one radix-4 row group, as `butterfly(top row, bottom row, twiddle)` calls in order.
 ///
 /// - Layer L: rows 2 apart, one twiddle for the block.
@@ -99,31 +102,10 @@ pub(super) fn butterfly_interleaved_fused_3layer(
     eighth: usize,
     num_ntts: usize,
 ) {
-    // On AVX-512 the whole sweep is one target-feature function, so each group's butterflies run on registers
-    // inside the sweep's loop: a call per group would pass the vectors through memory.
     #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
     {
-        #[inline]
-        #[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
-        fn sweep(block: &mut [F64], src: Option<&[F64]>, t: &[F64; 7], eighth: usize, num_ntts: usize) {
-            fused_sweep_avx512::<8, 7>(
-                block,
-                src,
-                eighth,
-                num_ntts,
-                t,
-                #[inline(always)]
-                |v, t, vectors| {
-                    radix8_schedule(
-                        #[inline(always)]
-                        |top, bot, k| butterfly_regs(v, top, bot, t[k], vectors),
-                    );
-                },
-            );
-        }
-        // SAFETY: this code is compiled only where VPCLMULQDQ and AVX-512F are enabled, and `primitives`
-        // refuses to build there without the AVX-512BW the sweep adds.
-        unsafe { sweep(block, src, t, eighth, num_ntts) }
+        debug_assert_eq!(block.len(), 8 * eighth * num_ntts);
+        lazy::sweep(block, src, t, lazy::radix8);
     }
     #[cfg(all(
         target_arch = "x86_64",
@@ -167,27 +149,122 @@ pub(super) fn butterfly_interleaved_fused_3layer(
     });
 }
 
-/// The sweep of [`fused_rows`] with `kernel` on registers: [`fused_lanes_avx512`] for each row group.
+/// Carry the products on the top side of a butterfly unreduced until a subsequent
+/// multiplication needs them. Reduction modulo the field polynomial is XOR-linear.
+/// Thus a radix-4 group needs three reductions instead of four, a radix-8 group
+/// eight instead of twelve. Zero twiddles work without branches.
 #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-#[inline]
-#[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
-fn fused_sweep_avx512<const N: usize, const T: usize>(
-    block: &mut [F64],
-    src: Option<&[F64]>,
-    stride_rows: usize,
-    num_ntts: usize,
-    twiddles: &[F64; T],
-    kernel: impl Fn(&mut RowVectors<N>, &[Twiddle; T], usize),
-) {
-    fused_rows::<N>(block, src, stride_rows, num_ntts, |src, rows| {
-        fused_lanes_avx512(
-            src,
-            rows,
-            twiddles,
-            #[inline(always)]
-            |v, t, vectors| kernel(v, t, vectors),
-        )
-    });
+mod lazy {
+    use core::arch::x86_64::*;
+    use primitives::field::{F64, gf2_64x2::x86_64::reduce_halves512};
+    use primitives::simd::xor;
+
+    type V = __m512i;
+
+    /// Four even and four odd 128-bit polynomial products, as expected by reduce_halves512.
+    #[derive(Copy, Clone)]
+    struct Wide(V, V);
+
+    #[inline(always)]
+    fn mul(a: V, b: V) -> Wide {
+        // SAFETY: this module requires VPCLMULQDQ and AVX-512.
+        unsafe { Wide(_mm512_clmulepi64_epi128::<0>(a, b), _mm512_clmulepi64_epi128::<0x11>(a, b)) }
+    }
+
+    impl Wide {
+        #[inline(always)]
+        fn add(self, b: Self) -> Self {
+            Self(xor(self.0, b.0), xor(self.1, b.1))
+        }
+
+        #[inline(always)]
+        fn reduce_into(self, base: V) -> V {
+            // SAFETY: the AVX-512 build also enables BW, as required by primitives.
+            unsafe { xor(base, reduce_halves512(self.0, self.1)) }
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn radix4([a, b, c, d]: [V; 4], [t, l, r]: [V; 3]) -> [V; 4] {
+        let p = mul(c, t);
+        let b0 = mul(d, t).reduce_into(b);
+        let b1 = xor(b0, d);
+        let u = p.add(mul(b0, l)).reduce_into(a);
+        let v = p.add(mul(b1, r)).reduce_into(xor(a, c));
+        [u, xor(u, b0), v, xor(v, b1)]
+    }
+
+    #[inline(always)]
+    pub(super) fn radix8(
+        [a, b, c, d, e, f, g, h]: [V; 8],
+        [t, l, r, ll, lr, rl, rr]: [V; 7],
+    ) -> [V; 8] {
+        // After the first sweep, the two halves have the same pending
+        // products p and q. Only c and d must be reduced to feed l and r.
+        let p = mul(e, t);
+        let q = mul(f, t);
+        let c0 = mul(g, t).reduce_into(c);
+        let d0 = mul(h, t).reduce_into(d);
+        let c1 = xor(c0, g);
+        let d1 = xor(d0, h);
+        let b0 = q.add(mul(d0, l)).reduce_into(b);
+        let b2 = q.add(mul(d1, r)).reduce_into(xor(b, f));
+        let b1 = xor(b0, d0);
+        let b3 = xor(b2, d1);
+        // The last sweep consumes the pending products in the even rows.
+        let p0 = p.add(mul(c0, l));
+        let p1 = p.add(mul(c1, r));
+        let a1 = xor(a, e);
+        let u = p0.add(mul(b0, ll)).reduce_into(a);
+        let v = p0.add(mul(b1, lr)).reduce_into(xor(a, c0));
+        let w = p1.add(mul(b2, rl)).reduce_into(a1);
+        let z = p1.add(mul(b3, rr)).reduce_into(xor(a1, c1));
+        [u, xor(u, b0), v, xor(v, b1), w, xor(w, b2), z, xor(z, b3)]
+    }
+
+    /// The N slabs have the same length and the same twiddles throughout.
+    /// Load a column of vectors before storing it so in-place sweeps are safe.
+    #[inline(always)]
+    pub(super) fn sweep<const N: usize, const T: usize>(
+        block: &mut [F64],
+        src: Option<&[F64]>,
+        t: &[F64; T],
+        kernel: impl Fn([V; N], [V; T]) -> [V; N],
+    ) {
+        assert!(block.len().is_multiple_of(N));
+        let stride = block.len() / N;
+        let dst = block.as_mut_ptr();
+        let base = match src {
+            None => dst.cast_const(),
+            Some(s) => {
+                assert_eq!(s.len(), block.len());
+                s.as_ptr()
+            }
+        };
+        // SAFETY: F64 is one u64. For every slab, the full vectors end at or
+        // before stride and the last mask accesses exactly the remaining words.
+        // The module requires AVX-512F.
+        unsafe {
+            let tw = t.map(|x| _mm512_set1_epi64(x.0 as i64));
+            let mut j = 0;
+            while j + 8 <= stride {
+                let v = std::array::from_fn(|i| _mm512_loadu_si512(base.add(i * stride + j).cast()));
+                let out = kernel(v, tw);
+                for i in 0..N {
+                    _mm512_storeu_si512(dst.add(i * stride + j).cast(), out[i]);
+                }
+                j += 8;
+            }
+            if j < stride {
+                let mask = ((1u16 << (stride - j)) - 1) as u8;
+                let v = std::array::from_fn(|i| _mm512_maskz_loadu_epi64(mask, base.add(i * stride + j).cast()));
+                let out = kernel(v, tw);
+                for i in 0..N {
+                    _mm512_mask_storeu_epi64(dst.add(i * stride + j).cast(), mask, out[i]);
+                }
+            }
+        }
+    }
 }
 
 /// The twelve butterflies of one radix-8 row group, with its seven twiddles breadth-first.
@@ -249,29 +326,10 @@ pub(super) fn butterfly_interleaved_fused_2layer(
     quarter: usize,
     num_ntts: usize,
 ) {
-    // On AVX-512 the sweep is one target-feature function, like the radix-8 one.
     #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
     {
-        #[inline]
-        #[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
-        fn sweep(block: &mut [F64], src: Option<&[F64]>, t: &[F64; 3], quarter: usize, num_ntts: usize) {
-            fused_sweep_avx512::<4, 3>(
-                block,
-                src,
-                quarter,
-                num_ntts,
-                t,
-                #[inline(always)]
-                |v, t, vectors| {
-                    radix4_schedule(
-                        #[inline(always)]
-                        |top, bot, k| butterfly_regs(v, top, bot, t[k], vectors),
-                    );
-                },
-            );
-        }
-        // SAFETY: as in `butterfly_interleaved_fused_3layer`.
-        unsafe { sweep(block, src, t, quarter, num_ntts) }
+        debug_assert_eq!(block.len(), 4 * quarter * num_ntts);
+        lazy::sweep(block, src, t, lazy::radix4);
     }
     #[cfg(all(
         target_arch = "x86_64",
@@ -624,103 +682,6 @@ fn pair_lanes_avx512(top: &mut [F64], bot: &mut [F64], op: impl Fn(__m512i, __m5
     }
 }
 
-/// Eight-lane vectors of every row that a register kernel keeps in flight.
-///
-/// One vector's butterflies form a dependent chain, so a second vector covers its latency.
-#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-const LANE_VECTORS: usize = 2;
-
-/// A broadcast twiddle, and whether it is zero: the butterfly is then `v' = v + u`, with no product.
-#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-type Twiddle = (core::arch::x86_64::__m512i, bool);
-
-/// The vectors of `N` rows held in registers: `v[row][k]` is vector `k` of the row.
-#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-type RowVectors<const N: usize> = [[core::arch::x86_64::__m512i; LANE_VECTORS]; N];
-
-/// Butterfly rows `top` and `bot` of the first `vectors` vectors in flight.
-#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-#[inline]
-#[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
-fn butterfly_regs<const N: usize>(v: &mut RowVectors<N>, top: usize, bot: usize, (tw, zero): Twiddle, vectors: usize) {
-    for k in 0..vectors {
-        let (u, w) = (v[top][k], v[bot][k]);
-        let new_u = if zero { u } else { mul_xor_avx512(u, w, tw) };
-        v[top][k] = new_u;
-        v[bot][k] = primitives::simd::xor(w, new_u);
-    }
-}
-
-/// Runs `kernel` on `N` equal-length rows held in registers, [`LANE_VECTORS`] eight-lane vectors of every row at a time.
-///
-/// - The vectors load from `src`, or from `rows` when there is none, and store to `rows`.
-/// - A vector is loaded and stored once, however many butterflies `kernel` applies to it.
-/// - The kernel orders its butterflies breadth-first, so the vectors in flight hide each other's latency.
-/// - The kernel runs on the first `vectors` vectors it is handed: all of them, but in the last chunk only those
-///   that hold lanes. Their lanes past the row's end load as zeros and are not stored.
-#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-#[inline]
-#[target_feature(enable = "vpclmulqdq", enable = "avx512f", enable = "avx512bw")]
-fn fused_lanes_avx512<const N: usize, const T: usize>(
-    src: Option<[&[F64]; N]>,
-    rows: &mut [&mut [F64]; N],
-    twiddles: &[F64; T],
-    kernel: impl Fn(&mut RowVectors<N>, &[Twiddle; T], usize),
-) {
-    use core::arch::x86_64::*;
-    use primitives::simd::{load, load_prefix, store, store_prefix};
-
-    const CHUNK: usize = 8 * LANE_VECTORS;
-    let len = rows[0].len();
-    debug_assert!(rows.iter().all(|row| row.len() == len));
-    debug_assert!(src.iter().flatten().all(|row| row.len() == len));
-    let tw = twiddles.map(|t| (_mm512_set1_epi64(t.0 as i64), t == F64::ZERO));
-    let mut lane = 0;
-    while lane + CHUNK <= len {
-        // The chunk of every row, as arrays: the loads and stores below need no bounds check of their own.
-        let chunks: [&mut [F64; CHUNK]; N] = rows
-            .each_mut()
-            .map(|row| (&mut row[lane..lane + CHUNK]).try_into().unwrap());
-        let mut v: RowVectors<N> = match &src {
-            Some(src) => std::array::from_fn(|i| {
-                let from: &[F64; CHUNK] = src[i][lane..lane + CHUNK].try_into().unwrap();
-                std::array::from_fn(|k| load(from, k))
-            }),
-            None => std::array::from_fn(|i| std::array::from_fn(|k| load(&*chunks[i], k))),
-        };
-        kernel(&mut v, &tw, LANE_VECTORS);
-        for i in 0..N {
-            for k in 0..LANE_VECTORS {
-                store(chunks[i], k, v[i][k]);
-            }
-        }
-        lane += CHUNK;
-    }
-    if lane < len {
-        let reg = lane / 8;
-        // The lanes of vector `k` of the short chunk: all eight, or the row's last few.
-        let n = |k: usize| (len - lane - 8 * k).min(8);
-        let vectors = (len - lane).div_ceil(8);
-        let mut v: RowVectors<N> = std::array::from_fn(|i| {
-            std::array::from_fn(|k| match &src {
-                _ if k >= vectors => _mm512_setzero_si512(),
-                Some(src) => load_prefix(src[i], reg + k, n(k)),
-                None => load_prefix(&*rows[i], reg + k, n(k)),
-            })
-        });
-        // Each count is its own call, so the kernel's loops over the vectors unroll.
-        match vectors {
-            1 => kernel(&mut v, &tw, 1),
-            _ => kernel(&mut v, &tw, LANE_VECTORS),
-        }
-        for i in 0..N {
-            for k in 0..vectors {
-                store_prefix(rows[i], reg + k, n(k), v[i][k]);
-            }
-        }
-    }
-}
-
 /// [`butterfly_lanes_avx512`] transposed: `s = u + v; u' = s; v' = s * t + v`.
 #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
 #[inline]
@@ -843,7 +804,7 @@ mod avx2 {
         });
     }
 
-    /// `fused_lanes_avx512` at half the width: [`LANE_VECTORS`] four-lane vectors of every row at a time.
+    /// Process [`LANE_VECTORS`] four-lane vectors of every row at a time.
     #[inline]
     #[target_feature(enable = "vpclmulqdq", enable = "avx2")]
     fn fused_lanes<const N: usize, const T: usize>(
