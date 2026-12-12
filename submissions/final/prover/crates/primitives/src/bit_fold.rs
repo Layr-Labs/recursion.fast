@@ -74,6 +74,37 @@ impl BitFold {
         assert_eq!(CHUNKS, self.n_chunks);
         self.imp.fold_columns(cols, out);
     }
+
+    /// Fold 64 8-byte (`u64`) rows directly into eight `F128x8` vectors.
+    #[inline]
+    pub fn fold_block8_f128x8(&self, rows: &[u64; BLOCK]) -> [crate::field::F128x8; 8] {
+        debug_assert_eq!(8, self.n_chunks);
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "avx512bw",
+            target_feature = "avx512vbmi",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        ))]
+        {
+            self.imp.fold_block8_f128x8(rows)
+        }
+        #[cfg(not(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "avx512bw",
+            target_feature = "avx512vbmi",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        )))]
+        {
+            let bytes: [[u8; 8]; BLOCK] = std::array::from_fn(|i| rows[i].to_le_bytes());
+            let mut bf = [F128::ZERO; BLOCK];
+            self.fold_block::<8>(&bytes, &mut bf);
+            std::array::from_fn(|k| crate::field::F128x8::from_array(bf[8 * k..][..8].try_into().unwrap()))
+        }
+    }
 }
 
 #[cfg(any(
@@ -327,7 +358,6 @@ mod gfni {
 
     use core::arch::x86_64::*;
     use std::mem::MaybeUninit;
-    use std::sync::LazyLock;
 
     use super::{BLOCK, F128};
     use crate::simd::{self, from_words};
@@ -384,50 +414,86 @@ mod gfni {
         l | (r << 3)
     }
 
-    /// Stages taking eight registers of one output coefficient, register = byte `o` and offset = value `p`, to qwords.
+    /// Compile-time output stage `s` (`0..3`) for transposing 8 byte-column registers into 8 qword registers.
     ///
     /// Stage `s` swaps register bit `s` with the value bit that [`lane_value`] gives register bit `s`.
     /// The last stage then orders each register's offsets as qword = lane, byte = `o`.
     ///
     /// So register `r`, qword `l` is the coefficient of value `lane_value(r, l)`.
-    static OUTPUT_STAGES: LazyLock<[Stage; 3]> = LazyLock::new(|| {
-        [0, 1, 2].map(|s| {
-            Stage::swap(lane_value(1 << s, 0), |f| {
-                if s == 2 { lane_value(f & 7, f >> 3) } else { f }
-            })
-        })
-    });
-
-    /// The coefficient registers of 16 registers of output bytes, register `o` holding byte `o` of 64 values.
-    ///
-    /// Per coefficient, register `r` and qword `l` hold the coefficient of value `lane_value(r, l)`.
-    #[inline(always)]
-    fn coefficients(acc: &[__m512i; OUT_BYTES]) -> [[__m512i; 8]; 2] {
-        let mut c: [[__m512i; 8]; 2] = std::array::from_fn(|i| std::array::from_fn(|o| acc[8 * i + o]));
-        for (s, stage) in OUTPUT_STAGES.iter().enumerate() {
-            // SAFETY: the module is compiled only with these target features enabled.
-            c.iter_mut().for_each(|c| unsafe { stage.apply(1 << s, c) });
+    const fn output_stage(s: usize) -> Stage {
+        let fbit = lane_value(1 << s, 0);
+        let mut lo = [0u8; 64];
+        let mut hi = [0u8; 64];
+        let mut f = 0;
+        while f < 64 {
+            let sf = if s == 2 { lane_value(f & 7, f >> 3) } else { f };
+            lo[f] = (if sf & fbit == 0 { sf } else { 64 | (sf ^ fbit) }) as u8;
+            hi[f] = (if sf & fbit == 0 { sf | fbit } else { 64 | sf }) as u8;
+            f += 1;
         }
-        c
+        Stage { lo, hi }
+    }
+
+    /// Stages taking eight registers of one output coefficient, register = byte `o` and offset = value `p`, to qwords.
+    const OUTPUT_STAGES: [Stage; 3] = [output_stage(0), output_stage(1), output_stage(2)];
+
+    /// Unrolled 3-stage in-register transpose of 8 output-byte registers into 8 qword-packed coefficient registers.
+    ///
+    /// Register `r` and qword `l` hold the coefficient of value `lane_value(r, l)`.
+    #[inline(always)]
+    fn transpose_coeff8(r: [__m512i; 8]) -> [__m512i; 8] {
+        // SAFETY: the module is compiled only with avx512f, avx512bw, avx512vbmi, and gfni enabled.
+        unsafe {
+            let lo0 = simd::load(&OUTPUT_STAGES[0].lo, 0);
+            let hi0 = simd::load(&OUTPUT_STAGES[0].hi, 0);
+            let s0_0 = _mm512_permutex2var_epi8(r[0], lo0, r[1]);
+            let s0_1 = _mm512_permutex2var_epi8(r[0], hi0, r[1]);
+            let s0_2 = _mm512_permutex2var_epi8(r[2], lo0, r[3]);
+            let s0_3 = _mm512_permutex2var_epi8(r[2], hi0, r[3]);
+            let s0_4 = _mm512_permutex2var_epi8(r[4], lo0, r[5]);
+            let s0_5 = _mm512_permutex2var_epi8(r[4], hi0, r[5]);
+            let s0_6 = _mm512_permutex2var_epi8(r[6], lo0, r[7]);
+            let s0_7 = _mm512_permutex2var_epi8(r[6], hi0, r[7]);
+
+            let lo1 = simd::load(&OUTPUT_STAGES[1].lo, 0);
+            let hi1 = simd::load(&OUTPUT_STAGES[1].hi, 0);
+            let s1_0 = _mm512_permutex2var_epi8(s0_0, lo1, s0_2);
+            let s1_2 = _mm512_permutex2var_epi8(s0_0, hi1, s0_2);
+            let s1_1 = _mm512_permutex2var_epi8(s0_1, lo1, s0_3);
+            let s1_3 = _mm512_permutex2var_epi8(s0_1, hi1, s0_3);
+            let s1_4 = _mm512_permutex2var_epi8(s0_4, lo1, s0_6);
+            let s1_6 = _mm512_permutex2var_epi8(s0_4, hi1, s0_6);
+            let s1_5 = _mm512_permutex2var_epi8(s0_5, lo1, s0_7);
+            let s1_7 = _mm512_permutex2var_epi8(s0_5, hi1, s0_7);
+
+            let lo2 = simd::load(&OUTPUT_STAGES[2].lo, 0);
+            let hi2 = simd::load(&OUTPUT_STAGES[2].hi, 0);
+            [
+                _mm512_permutex2var_epi8(s1_0, lo2, s1_4),
+                _mm512_permutex2var_epi8(s1_1, lo2, s1_5),
+                _mm512_permutex2var_epi8(s1_2, lo2, s1_6),
+                _mm512_permutex2var_epi8(s1_3, lo2, s1_7),
+                _mm512_permutex2var_epi8(s1_0, hi2, s1_4),
+                _mm512_permutex2var_epi8(s1_1, hi2, s1_5),
+                _mm512_permutex2var_epi8(s1_2, hi2, s1_6),
+                _mm512_permutex2var_epi8(s1_3, hi2, s1_7),
+            ]
+        }
     }
 
     /// Store 16 registers of output bytes, register `o` holding byte `o` of 64 values, as those 64 values.
-    ///
-    /// # Safety
-    ///
-    /// The CPU must have the target features this function enables.
-    #[inline]
-    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni")]
-    pub fn store_f128(acc: &[__m512i; OUT_BYTES], out: &mut [F128; BLOCK]) {
-        let [c0, c1] = coefficients(acc);
+    #[inline(always)]
+    pub fn store_f128(acc: [__m512i; OUT_BYTES], out: &mut [F128; BLOCK]) {
         // Interleave the two coefficients of values 8k..8k+8 into 16 consecutive qwords.
-        let idx = [
-            _mm512_setr_epi64(0, 8, 1, 9, 2, 10, 3, 11),
-            _mm512_setr_epi64(4, 12, 5, 13, 6, 14, 7, 15),
-        ];
-        for (k, group) in out.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-            for (i, idx) in idx.into_iter().enumerate() {
-                simd::store(group, i, _mm512_permutex2var_epi64(c0[k], idx, c1[k]));
+        const IDX0: __m512i = from_words([0, 8, 1, 9, 2, 10, 3, 11]);
+        const IDX1: __m512i = from_words([4, 12, 5, 13, 6, 14, 7, 15]);
+        let c0 = transpose_coeff8([acc[0], acc[1], acc[2], acc[3], acc[4], acc[5], acc[6], acc[7]]);
+        let c1 = transpose_coeff8([acc[8], acc[9], acc[10], acc[11], acc[12], acc[13], acc[14], acc[15]]);
+        // SAFETY: the module is compiled only with avx512f, avx512bw, avx512vbmi, and gfni enabled.
+        unsafe {
+            for k in 0..8 {
+                simd::store(out, 2 * k, _mm512_permutex2var_epi64(c0[k], IDX0, c1[k]));
+                simd::store(out, 2 * k + 1, _mm512_permutex2var_epi64(c0[k], IDX1, c1[k]));
             }
         }
     }
@@ -509,32 +575,32 @@ mod gfni {
 
     /// Phase 2, from one register per input byte: every output byte accumulates one affine product per input register.
     ///
-    /// With `PREFETCH`, `next` is the block that follows, and its cache lines load two per input register pair.
+    /// `next` is the block that follows, and its cache lines load two per input register pair.
     /// The pass is affine-bound, so the next block's fetch hides behind it, where a burst before the pass stalled.
-    #[inline]
-    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni")]
-    fn accumulate_into<const N: usize, const PREFETCH: bool>(
+    #[inline(always)]
+    fn accumulate_into<const N: usize>(
         acc: &mut [__m512i; OUT_BYTES],
         regs: &[__m512i; N],
         matrices: &[[u64; OUT_BYTES]; N],
         next: *const u8,
     ) {
-        for (i, (pair, m)) in regs
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .zip(matrices.as_chunks::<2>().0)
-            .enumerate()
-        {
-            if PREFETCH {
+        // SAFETY: the module is compiled only with avx512f, avx512bw, avx512vbmi, and gfni enabled.
+        unsafe {
+            for (i, (pair, m)) in regs
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(matrices.as_chunks::<2>().0)
+                .enumerate()
+            {
                 // A prefetch past the end of the data is harmless.
                 _mm_prefetch::<_MM_HINT_T0>(next.wrapping_add(128 * i).cast());
                 _mm_prefetch::<_MM_HINT_T0>(next.wrapping_add(128 * i + 64).cast());
-            }
-            for o in 0..OUT_BYTES {
-                let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(pair[0], _mm512_set1_epi64(m[0][o] as i64));
-                let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(pair[1], _mm512_set1_epi64(m[1][o] as i64));
-                acc[o] = _mm512_ternarylogic_epi64::<0x96>(acc[o], g0, g1);
+                for o in 0..OUT_BYTES {
+                    let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(pair[0], _mm512_set1_epi64(m[0][o] as i64));
+                    let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(pair[1], _mm512_set1_epi64(m[1][o] as i64));
+                    acc[o] = _mm512_ternarylogic_epi64::<0x96>(acc[o], g0, g1);
+                }
             }
         }
     }
@@ -592,8 +658,51 @@ mod gfni {
         #[inline]
         pub(super) fn fold_block<const CHUNKS: usize>(&self, rows: &[[u8; CHUNKS]], out: &mut [F128; BLOCK]) {
             let acc = self.accumulate_rows(rows);
-            // SAFETY: the module is compiled only with these target features enabled.
-            unsafe { store_f128(&acc, out) };
+            store_f128(acc, out);
+        }
+
+        #[cfg(all(target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        #[inline]
+        pub(super) fn fold_block8_f128x8(&self, rows: &[u64; BLOCK]) -> [crate::field::F128x8; 8] {
+            // SAFETY: this method is compiled only with avx512f, avx512bw, avx512vbmi, gfni, and vpclmulqdq enabled.
+            unsafe {
+                let mut tile: [__m512i; 8] =
+                    std::array::from_fn(|r| _mm512_loadu_si512(rows.as_ptr().add(8 * r).cast()));
+                self.input[0].apply(1, &mut tile);
+                self.input[1].apply(2, &mut tile);
+                self.input[2].apply(4, &mut tile);
+
+                let matrices: &[[u64; OUT_BYTES]; 8] = self
+                    .matrices
+                    .as_chunks::<OUT_BYTES>()
+                    .0
+                    .try_into()
+                    .expect("eight matrices for CHUNKS=8");
+                let mut acc: [__m512i; OUT_BYTES] = std::array::from_fn(|o| {
+                    let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(tile[0], _mm512_set1_epi64(matrices[0][o] as i64));
+                    let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(tile[1], _mm512_set1_epi64(matrices[1][o] as i64));
+                    _mm512_xor_si512(g0, g1)
+                });
+                for i in 1..4 {
+                    let p0 = tile[2 * i];
+                    let p1 = tile[2 * i + 1];
+                    let m0 = &matrices[2 * i];
+                    let m1 = &matrices[2 * i + 1];
+                    for o in 0..OUT_BYTES {
+                        let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(p0, _mm512_set1_epi64(m0[o] as i64));
+                        let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(p1, _mm512_set1_epi64(m1[o] as i64));
+                        acc[o] = _mm512_ternarylogic_epi64::<0x96>(acc[o], g0, g1);
+                    }
+                }
+                let c0 = transpose_coeff8([acc[0], acc[1], acc[2], acc[3], acc[4], acc[5], acc[6], acc[7]]);
+                let c1 = transpose_coeff8([acc[8], acc[9], acc[10], acc[11], acc[12], acc[13], acc[14], acc[15]]);
+                std::array::from_fn(|k| {
+                    crate::field::F128x8::from_planes(
+                        _mm512_unpacklo_epi64(c0[k], c1[k]),
+                        _mm512_unpackhi_epi64(c0[k], c1[k]),
+                    )
+                })
+            }
         }
 
         /// Phases 1 and 2 of up to 64 rows: 16 registers of output bytes.
@@ -636,43 +745,46 @@ mod gfni {
                 from = dst;
             }
             // SAFETY: the first group wrote every register.
-            self.accumulate::<CHUNKS, true>(unsafe { regs.assume_init_ref() }, next)
+            self.accumulate::<CHUNKS>(unsafe { regs.assume_init_ref() }, next)
         }
 
         #[inline]
         pub(super) fn fold_columns<const CHUNKS: usize>(&self, cols: &[[u8; BLOCK]; CHUNKS], out: &mut [F128; BLOCK]) {
-            // SAFETY: the module is compiled only with these target features enabled.
-            unsafe { store_f128(&self.fold_columns_full::<CHUNKS>(cols), out) }
-        }
-
-        #[inline]
-        #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni")]
-        fn fold_columns_full<const CHUNKS: usize>(&self, cols: &[[u8; BLOCK]; CHUNKS]) -> [__m512i; OUT_BYTES] {
+            const { assert!(CHUNKS.is_power_of_two() && CHUNKS >= 8, "a row is 8 to 128 bytes") };
             let c = CHUNKS.trailing_zeros() as usize;
-            let regs: [__m512i; CHUNKS] = std::array::from_fn(|r| simd::load(&cols[byte_of_reg(c, r)], 0));
-            self.accumulate::<CHUNKS, false>(&regs, std::ptr::null())
+            let matrices: &[[u64; OUT_BYTES]; CHUNKS] = self
+                .matrices
+                .as_chunks::<OUT_BYTES>()
+                .0
+                .try_into()
+                .expect("a matrix per register");
+            let mut acc = [from_words([0; 8]); OUT_BYTES];
+            // SAFETY: the module is compiled only with avx512f, avx512bw, avx512vbmi, and gfni enabled.
+            unsafe {
+                for (i, m) in matrices.as_chunks::<2>().0.iter().enumerate() {
+                    let p0 = simd::load(&cols[byte_of_reg(c, 2 * i)], 0);
+                    let p1 = simd::load(&cols[byte_of_reg(c, 2 * i + 1)], 0);
+                    for o in 0..OUT_BYTES {
+                        let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(p0, _mm512_set1_epi64(m[0][o] as i64));
+                        let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(p1, _mm512_set1_epi64(m[1][o] as i64));
+                        acc[o] = _mm512_ternarylogic_epi64::<0x96>(acc[o], g0, g1);
+                    }
+                }
+            }
+            store_f128(acc, out);
         }
 
         /// Phase 2 of the block, from one register per input byte: 16 registers of output bytes.
-        ///
-        /// With `PREFETCH`, `next` is the block that follows (see [`accumulate_into`]).
         #[inline(always)]
-        fn accumulate<const CHUNKS: usize, const PREFETCH: bool>(
-            &self,
-            regs: &[__m512i; CHUNKS],
-            next: *const u8,
-        ) -> [__m512i; OUT_BYTES] {
+        fn accumulate<const CHUNKS: usize>(&self, regs: &[__m512i; CHUNKS], next: *const u8) -> [__m512i; OUT_BYTES] {
             let mut acc = [from_words([0; 8]); OUT_BYTES];
             let matrices = self.matrices.as_chunks::<OUT_BYTES>().0;
-            // SAFETY: the module is compiled only with these target features enabled.
-            unsafe {
-                accumulate_into::<CHUNKS, PREFETCH>(
-                    &mut acc,
-                    regs,
-                    matrices.try_into().expect("a matrix per register"),
-                    next,
-                );
-            }
+            accumulate_into::<CHUNKS>(
+                &mut acc,
+                regs,
+                matrices.try_into().expect("a matrix per register"),
+                next,
+            );
             acc
         }
     }

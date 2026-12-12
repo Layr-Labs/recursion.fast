@@ -7,19 +7,24 @@ import Lvm6FormatP17B
 /-!
 # The two-copy placement (`PlaceB`, `PlaceB.Ok`, `placeB`)
 
-| slots | block | `placeB` |
+Tight spare-slot packing for `D = 3, S = 8` multi-segment Sponge GKR (`slotBits = 8`, 256 sub-slots of `2^14`
+in slots `0..15`; active sponge sub-slots `0..199`, spare sub-slots `200..255` hold `Y`, `counts`, `X`, `STREAM_0`):
+
+| slots / sub-slots | block | `placeB` |
 |---|---|---|
-| 0–3, 4–7 | `com` of copy A, B | `comA = 0`, `comB = 2^20` (`comLog = 20`) |
-| 8–11 | `SP` (`2^14` rows × 64) | `spOff = 2^21` (`spSel = 2` on 3 bits) |
-| 12–13 | `Y` (25 lanes × `2^14`) | `yBase = 3·2^20` |
-| 14, 15 | `STREAM` A, B (`C_rec`, `2^18`) | `recA = 14`, `recB = 15` |
-| 16 | `X` (17 × `2^11`, lane group `2^5`), counts A at `+2^16`, counts B at `+2^16 + 8192` | |
-| 17 | zero (committed) | |
+| sub-slots 0–199 (in slots 0–12) | active `SP` (`2^14` rows × 200) | `spOff = 0` (`spSel = 0` on 1 bit) |
+| sub-slots 200–224 | `Y` (25 lanes × `2^14`) | `yBase = 200·2^14` |
+| sub-slot 225 | counts A (`+0`), counts B (`+8192`) | `cntA = 225·2^14`, `cntB = 225·2^14 + 8192` |
+| sub-slots 228–231 | `X` (17 × `2^11`, lane group `2^5`) | `xBase = 228·2^14` (`57·2^16`) |
+| lanes 30, 32 | trace windows | `recA = 15`, `recB = 16` |
+| lanes 29, 31, 33–45 | result pieces 0, 14, 1–13 | copy bit 16 |
+
+Both signature prefixes are within lane 39. They share cells with result piece 7.
 
 Sponge rows: half `t` (row bit 13) is copy `t`; trace rows `[0, B)`, key walks from `split = 7168`
 (`K₁ = split + 399`, `K₂ = split + 864`), all `+ 8192·t`.
 
-* `PlaceB.blocks`: the nine blocks `(base, words)`; `PlaceB.Ok`: alignment, pairwise disjointness and bounds, the
+* `PlaceB.blocks`: the physical blocks `(base, words)`; `PlaceB.Ok`: alignment, pairwise disjointness and bounds, the
   streams, the two sponge halves, the mini-bus counts, the selectors; `PlaceB.okB`, `PlaceB.ok_of_okB`.
 * **`placeB_ok`** (one `decide`), `placeB_offsets`, `placeB_fits : placeB.Fits P17B`.
 * **`PlaceB.copyView`**: each copy's blocks have `place17`'s sizes and alignments (`com` `2^20`, `STREAM` `2^18`
@@ -36,9 +41,8 @@ structure PlaceB where
   slotLog : ℕ
   lanes : ℕ
   used : ℕ
-  /-- `com` of copy A and B (`2^comLog` words each). -/
-  comA : ℕ
-  comB : ℕ
+  /-- First physical result lane and the original per-copy result region size. -/
+  resultBase : ℕ
   comLog : ℕ
   /-- `SP`: `2^yLog` rows × 64 lanes from `spOff`. -/
   spOff : ℕ
@@ -84,19 +88,21 @@ def recOffB : ℕ := pl.recB * 2 ^ pl.slotLog
 /-- The count region of one copy: `2^12` finalize words, then 64 per read. -/
 def cntLen : ℕ := 2 ^ 12 + 64 * pl.reads
 
-/-- **The blocks** `(base, words)`: com A, com B, SP, Y, STREAM A, STREAM B, X, counts A, counts B. -/
+/-- The physical blocks. The traces occupy only the low halves of their slots.
+Result piece 15 has no location. The signature prefixes are aliases within the last span. -/
 def blocks : List (ℕ × ℕ) :=
-  [(pl.comA, 2 ^ pl.comLog), (pl.comB, 2 ^ pl.comLog), (pl.spOff, 2 ^ (pl.yLog + 6)), (pl.yBase, 25 * 2 ^ pl.yLog),
-    (pl.recOffA, 2 ^ pl.relay), (pl.recOffB, 2 ^ pl.relay), (pl.xBase, 17 * 2 ^ pl.xLog),
+  let n := 2 ^ (pl.slotLog - 1)
+  [(pl.resultBase, n), (pl.resultBase + 2 * n, n), (pl.resultBase + 4 * n, 13 * n),
+    (pl.spOff, 200 * 2 ^ pl.yLog), (pl.yBase, 25 * 2 ^ pl.yLog),
+    (pl.recOffA, n), (pl.recOffB, n), (pl.xBase, 17 * 2 ^ pl.xLog),
     (pl.cntA, pl.cntLen), (pl.cntB, pl.cntLen)]
 
 /-- **The interface of the two-copy placement.** -/
 structure Ok : Prop where
-  -- 1. alignment (each copy's blocks as at `P17`)
-  comAlA : 2 ^ pl.comLog ∣ pl.comA
-  comAlB : 2 ^ pl.comLog ∣ pl.comB
-  spAl : 2 ^ (pl.yLog + 6) ∣ pl.spOff
-  yAl : 2 ^ (pl.yLog + 6) ∣ pl.yBase
+  resultAl : 2 ^ (pl.slotLog - 1) ∣ pl.resultBase
+  traceLen : pl.sB = 2 ^ (pl.slotLog - 1)
+  spAl : 2 ^ (pl.yLog + 8) ∣ pl.spOff
+  yAl : 2 ^ pl.yLog ∣ pl.yBase
   xAl : 2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase
   finAlA : 2 ^ 4 ∣ pl.cntA
   finAlB : 2 ^ 4 ∣ pl.cntB
@@ -126,8 +132,8 @@ structure Ok : Prop where
   leavesHi : 2 ^ 4 * pl.seeds + pl.readLeaves ≤ 2 ^ 12
   cntGap : pl.cntA + pl.cntLen ≤ pl.cntB
   -- 6. selectors
-  spSelLt : pl.spOff / 2 ^ (pl.yLog + 6) < 2 ^ pl.spSelBits
-  spBits : pl.spSelBits + pl.yLog + 6 = pl.M
+  spSelLt : pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits
+  spBits : pl.spSelBits + pl.yLog + 8 = pl.M
   yIdxFit : pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)
   xLe : pl.xLog + pl.xGrp ≤ pl.M
   xGrpFit : 17 ≤ 2 ^ pl.xGrp
@@ -135,8 +141,8 @@ structure Ok : Prop where
 
 /-- **`Ok` as one Boolean.** -/
 def okB : Bool :=
-  decide (2 ^ pl.comLog ∣ pl.comA) && decide (2 ^ pl.comLog ∣ pl.comB) &&
-  decide (2 ^ (pl.yLog + 6) ∣ pl.spOff) && decide (2 ^ (pl.yLog + 6) ∣ pl.yBase) &&
+  decide (2 ^ (pl.slotLog - 1) ∣ pl.resultBase) && decide (pl.sB = 2 ^ (pl.slotLog - 1)) &&
+  decide (2 ^ (pl.yLog + 8) ∣ pl.spOff) && decide (2 ^ pl.yLog ∣ pl.yBase) &&
   decide (2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase) && decide (2 ^ 4 ∣ pl.cntA) && decide (2 ^ 4 ∣ pl.cntB) &&
   decide (2 ^ 6 ∣ pl.cntA + 2 ^ 12) && decide (2 ^ 6 ∣ pl.cntB + 2 ^ 12) &&
   decide (pl.blocks.Pairwise Place.Apart) && decide (∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog) &&
@@ -147,7 +153,7 @@ def okB : Bool :=
   decide (pl.K₁ = pl.split + 399) && decide (pl.K₂ = pl.split + 864) && decide (pl.K₂ + 31 ≤ 2 ^ pl.hLog) &&
   decide (2 ^ 4 * pl.seeds ≤ 2 ^ 12) && decide (2 ^ 11 < 2 ^ 4 * pl.seeds + pl.readLeaves) &&
   decide (2 ^ 4 * pl.seeds + pl.readLeaves ≤ 2 ^ 12) && decide (pl.cntA + pl.cntLen ≤ pl.cntB) &&
-  decide (pl.spOff / 2 ^ (pl.yLog + 6) < 2 ^ pl.spSelBits) && decide (pl.spSelBits + pl.yLog + 6 = pl.M) &&
+  decide (pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits) && decide (pl.spSelBits + pl.yLog + 8 = pl.M) &&
   decide (pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.xLog + pl.xGrp ≤ pl.M) &&
   decide (17 ≤ 2 ^ pl.xGrp) && decide (pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay))
 
@@ -162,37 +168,36 @@ theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
 /-- **A two-copy placement fits a shape**: the stack, slots of `2^κ` words, the leaf's lanes, one sponge batch
 of `2^κs` rows. -/
 def Fits (sh : Shape) : Prop :=
-  pl.M = sh.M ∧ pl.slotLog = sh.κ ∧ pl.lanes = sh.lanes ∧ pl.yLog = sh.κs
+  pl.M = sh.M ∧ pl.slotLog = sh.κ ∧ pl.used * 2 ^ pl.slotLog ≤ sh.lanes * 2 ^ (sh.M - (sh.lvl 0).fold) ∧ pl.yLog = sh.κs
 
 instance (sh : Shape) : Decidable (pl.Fits sh) := by unfold Fits; infer_instance
 
 end PlaceB
 
-/-- **Shape B's placement** (SPEC-B v1 §3.1). -/
+/-- **Shape B's tight placement** (`D = 3, S = 8` spare-slot packing, `23 slots`). -/
 def placeB : PlaceB where
   M := 23
   slotLog := 18
-  lanes := 18
-  used := 17
-  comA := 0
-  comB := 2 ^ 20
+  lanes := 23
+  used := 23
+  resultBase := 29 * 2 ^ 17
   comLog := 20
-  spOff := 2 ^ 21
-  spSelBits := 3
-  yBase := 3 * 2 ^ 20
+  spOff := 0
+  spSelBits := 1
+  yBase := 200 * 2 ^ 14
   yLog := 14
   hLog := 13
-  recA := 14
-  recB := 15
+  recA := 15
+  recB := 16
   relay := 18
   sB := 2 ^ 17
   sigLog := 11
-  xBase := 2 ^ 22
+  xBase := 228 * 2 ^ 14
   xLog := 11
   xGrp := 5
-  cntA := 2 ^ 22 + 2 ^ 16
-  cntB := 2 ^ 22 + 2 ^ 16 + 8192
-  B := 4020
+  cntA := 225 * 2 ^ 14
+  cntB := 225 * 2 ^ 14 + 8192
+  B := 4032
   K₁ := 7567
   K₂ := 8032
   split := 7168
@@ -207,10 +212,10 @@ theorem placeB_ok : placeB.Ok := placeB.ok_of_okB placeB_okB
 
 theorem placeB_fits : placeB.Fits P17B := by decide
 
-/-- The stack offsets of SPEC-B §3.1, as numbers. -/
+/-- The stack offsets of shape B's tight placement, as numbers. -/
 theorem placeB_offsets :
-    placeB.recOffA = 14 * 2 ^ 18 ∧ placeB.recOffB = 15 * 2 ^ 18 ∧ placeB.spOff / 2 ^ 20 = 2 ∧
-      placeB.yBase / 2 ^ 19 = 6 ∧ placeB.yBase + 25 * 2 ^ 14 - 1 = 3555327 ∧ placeB.xBase / 2 ^ 16 = 64 ∧
+    placeB.recOffA = 15 * 2 ^ 18 ∧ placeB.recOffB = 16 * 2 ^ 18 ∧ placeB.spOff / 2 ^ 22 = 0 ∧
+      placeB.yBase / 2 ^ 14 = 200 ∧ placeB.yBase + 25 * 2 ^ 14 - 1 = 3686399 ∧ placeB.xBase / 2 ^ 16 = 57 ∧
       placeB.cntLen = 6656 ∧ placeB.cntLen ≤ 8192 := by
   decide
 
