@@ -1,72 +1,124 @@
--- New for H6 (shape B): the WHIR ladder at `P17B` (the generic four-level `ladAt4` of `Lvm6WhirProgH`): level 0
--- folds 5 at height 22 (`κ = 18`), levels 1–3 are `P17H`'s. Decided rows, the ladder `ladB` and `ladB_ok`.
+-- Shape B (3-level rate-jump WHIR): the per-level fold grind check (`levelCheckG`, `roundsCheckOfG`) and the base
+-- ledger's controls. The deployed ladder at `P17B` is the slack ladder (`Lvm6VBWhirS`).
 import Lvm6WhirProgH
+import Lvm6WhirGW
 import Lvm6FormatP17B
 
 /-!
-# The WHIR ladder of shape B
+# The per-level fold grind check of shape B
 
-* **`rowsOK4_P17B : Whir.RowsOK4 P17B Params17B.levels`** (decided);
-* `midRow_P17B`, `finRow_P17B`: the rows (level 0: `ko = 17`, `ℓ = 5`, `h = 22`, next `κ' = 14`, `ℓ' = 4`, `h' = 21`,
-  54 openings from 11 draws, query grind 22, next agreement `191,450 − 4`; levels 1–2 and the final row `P17H`'s);
-* **`ladB`**, **`ladB_ok : LadOK chalE2 εW ladB (1,060,195 − 5)`**.
-
-Level 0's lane values are read by `Lvm6.Whir.laneVal true` from 64-word rows (`levsB`: the committed level-0 row is
-`replicate 46 0 ++ row`, as at `P17`), so the ladder is the generic one with no change to the WHIR layer.
+* `Whir.parOfG`, `Whir.levelCheckG`, `Whir.roundsCheckOfG`: `parOf`, `roundsCheckOf` at a per-level fold grind `g ≥ 3`
+  (budget `7·2^(g−3)`); the grind-10 instances are the old ones (`parOfG_ten`, `roundsCheckOf_eq_G`).
+* At the base ledger `Params17B`: `roundsCheckG_P17B`; controls `roundsCheck_P17B_ten_fails`, `fold2_no_witness_10`,
+  `levelCheckG_ctl`, `levelCheckG_guard_ctl`. The deployed ladder is `Lvm6VBWhirS`'s, at `Params17BS`.
 -/
 
 set_option autoImplicit false
 
+namespace Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir
+  LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front VerifierProgram Finset
+open scoped ENNReal
+
+/-! ## A per-level fold grind (`parOf`, `roundsCheckOf` at grind `g`) -/
+
+/-- **PARAM's round `s` of level `i` at fold grind `g`**: `parOf` with numerator `foldBudget g · 2^128`
+(`parOfG_ten`: `parOf` is the grind-10 instance). -/
+def parOfG (g : ℕ) (pl : PLv) (i s : ℕ) : RoundPar :=
+  ⟨roundA (lvOf pl i).2.2.1 (lvOf pl i).2.2.2.1 s, (wOf pl i s).1, (wOf pl i s).2.1, (wOf pl i s).2.2,
+    Lvm6.Params.foldBudget g * 2 ^ 128⟩
+
+theorem parOfG_ten (pl : PLv) (i s : ℕ) : parOfG 10 pl i s = parOf pl i s := rfl
+
+/-- **Level `i` passes PARAM's check at fold grind `g`**: `3 ≤ g` (so the budget is `7·2^(g−3)` exactly),
+`1 ≤ k ≤ Aend`, and every round's witness passes `foldRoundOK` at `foldBudget g`. -/
+def levelCheckG (pl : PLv) (i g : ℕ) : Bool :=
+  decide (3 ≤ g) && decide (1 ≤ (lvOf pl i).2.2.1) && decide ((lvOf pl i).2.2.1 ≤ (lvOf pl i).2.2.2.1) &&
+    (List.range (lvOf pl i).2.2.1).all fun j ↦
+      Lvm6.Params.foldRoundOK (lvOf pl i).1 (lvOf pl i).2.1 (lvOf pl i).2.2.1 (lvOf pl i).2.2.2.1 (j + 1)
+        (wOf pl i (j + 1)).1 (wOf pl i (j + 1)).2.1 (wOf pl i (j + 1)).2.2 (Lvm6.Params.foldBudget g)
+
+/-- **Every level `i` of PARAM's list passes at its own fold grind `gs[i]`.** -/
+def roundsCheckOfG (pl : PLv) (gs : List ℕ) : Bool :=
+  (List.range pl.length).all fun i ↦ levelCheckG pl i (gs.getD i 0)
+
+/-- `roundsCheckOf` is `roundsCheckOfG` with fold grind 10 at every level. -/
+theorem roundsCheckOf_eq_G (pl : PLv) : roundsCheckOf pl = roundsCheckOfG pl (List.replicate pl.length 10) := by
+  unfold roundsCheckOf roundsCheckOfG levelCheckG
+  rw [Bool.eq_iff_iff]
+  simp only [List.all_eq_true, List.mem_range]
+  refine forall_congr' fun i ↦ imp_congr_right fun hi ↦ ?_
+  simp [List.getD_eq_getElem?_getD, hi]
+
+end Lvm6.Whir
+
 namespace Lvm6
 
-/-- **The rows of `P17B` hold** (fold grind 10, OOD grind 18; level 0 folds 5; the final level 3 has no next list). -/
-theorem rowsOK4_P17B : Whir.RowsOK4 P17B Params17B.levels :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel⟩
+/-- **The WHIR rounds check at `P17B`**, each level at its own fold grind `[10, 10, 12]`. -/
+theorem roundsCheckG_P17B : Whir.roundsCheckOfG Params17B.levels Params17B.foldGrind = true := by decide +kernel
 
-/-- **The rows of `P17B`**: heights `23, 22, 21, 20`, caps `6, 5, 5, 5`, queries `43, 28, 20, 17`. -/
-theorem midRow_P17B : (List.range 3).map (Whir.midRow P17B Params17B.levels) =
-    [⟨0, 17, 5, 23, 14, 4, 22, 8, 43, 5, 22, 274707 - 4, 18⟩, ⟨1, 13, 4, 22, 10, 4, 21, 5, 28, 5, 19, 52404 - 4, 18⟩,
-      ⟨2, 9, 4, 21, 6, 4, 20, 3, 20, 6, 22, 11154 - 4, 18⟩] := by
+/-- Control: at fold grind 10 at every level (the check before L9) `P17B`'s rounds fail (level 2's witnesses need
+grind 11 or more). -/
+theorem roundsCheck_P17B_ten_fails : Whir.roundsCheckOf Params17B.levels = false := by decide +kernel
+
+/-- What `foldRoundOK` needs of `B`: `B < A`, `n·(d + 1) < B²`, and `jl n B (d + 1) + 2·jl n (A − 1) d ≤ budget`. -/
+theorem foldRoundOK_needs {κ R k Aend j m D B budget : ℕ}
+    (h : Params.foldRoundOK κ R k Aend j m D B budget = true) :
+    B < Params.roundA k Aend j ∧ Params.roundN κ R * (Params.roundD κ k + 1) < B * B ∧
+      Params.jl (Params.roundN κ R) B (Params.roundD κ k + 1) +
+        2 * Params.jl (Params.roundN κ R) (Params.roundA k Aend j - 1) (Params.roundD κ k) ≤ budget := by
+  simp only [Params.foldRoundOK, Params.admissibleFast, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ⟨h.1.1.1.1.1.2, h.1.1.1.1.2, h.1.2⟩
+
+/-- **No witness at all** passes round `j` at `budget` when every `B ∈ [lo, A)` with `n·(d + 1) < B²` already
+overshoots it through the list terms, and no `B < lo` clears `n·(d + 1) < B²`. -/
+theorem foldRoundOK_none {κ R k Aend j budget lo : ℕ}
+    (hlo : lo * lo ≤ Params.roundN κ R * (Params.roundD κ k + 1))
+    (hall : (List.range' lo (Params.roundA k Aend j - lo)).all (fun B ↦
+      decide (Params.roundN κ R * (Params.roundD κ k + 1) < B * B → budget <
+        Params.jl (Params.roundN κ R) B (Params.roundD κ k + 1) +
+          2 * Params.jl (Params.roundN κ R) (Params.roundA k Aend j - 1) (Params.roundD κ k))) = true)
+    (m D B : ℕ) : Params.foldRoundOK κ R k Aend j m D B budget = false := by
+  refine Bool.eq_false_iff.mpr fun hne ↦ ?_
+  obtain ⟨hB, hsq, hjl⟩ := foldRoundOK_needs hne
+  have hl : lo ≤ B := (Nat.mul_self_lt_mul_self_iff.mp (hlo.trans_lt hsq)).le
+  have h := List.all_eq_true.mp hall B (List.mem_range'_1.mpr ⟨hl, by omega⟩)
+  exact (of_decide_eq_true h hsq).not_ge hjl
+
+/-- Control: **level 2 of `P17B` has no fold witness at grind 10**: whatever its witness list, round 1
+(`A = 38,641`, `n = 2^22`, `d = 260`) fails `foldRoundOK` at `foldBudget 10 = 896`, so the level fails the check
+(every `B` with `n·261 < B² `, `B < A` has `jl n B 261 + 2·jl n 38640 260 ≥ 404 + 798 > 896`). -/
+theorem fold2_no_witness_10 (pl : Whir.PLv) (ws : List (ℕ × ℕ × ℕ))
+    (h2 : Whir.lvOf pl 2 = (8, 13, 5, 25457, ws)) : Whir.levelCheckG pl 2 10 = false := by
+  have h1 : ∀ m D B, Params.foldRoundOK 8 13 5 25457 1 m D B (Params.foldBudget 10) = false :=
+    foldRoundOK_none (lo := 23395) (by decide +kernel) (by decide +kernel)
+  refine Bool.eq_false_iff.mpr fun hc ↦ ?_
+  simp only [Whir.levelCheckG, h2, Bool.and_eq_true] at hc
+  have h0 := List.all_eq_true.mp hc.2 0 (by simp)
+  rw [h1] at h0
+  exact Bool.false_ne_true h0
+
+/-- Controls of `levelCheckG` and `roundsCheckOfG` at `P17B`: level 2 passes at its grind 11 and fails at 10; level 0
+fails at grind 2 (budget `foldBudget 2 = 7`, which its rounds miss as well, so this is not the guard's control: that is
+`levelCheckG_guard_ctl`); the list fails at fold grinds `[10, 10, 10]`. -/
+theorem levelCheckG_ctl :
+    Whir.levelCheckG Params17B.levels 2 11 = true ∧ Whir.levelCheckG Params17B.levels 2 10 = false ∧
+      Whir.levelCheckG Params17B.levels 0 2 = false ∧
+      Whir.roundsCheckOfG Params17B.levels [10, 10, 10] = false := by
   decide +kernel
 
-theorem finRow_P17B : Whir.finRow P17B 3 = ⟨6, 4, 20, 2, 17, 6, 17⟩ := by decide +kernel
+/-- A level fails `levelCheckG` at any fold grind below 3, whatever its rounds (the `3 ≤ g` guard). -/
+theorem levelCheckG_lt_three (pl : Whir.PLv) (i : ℕ) {g : ℕ} (hg : g < 3) : Whir.levelCheckG pl i g = false := by
+  simp [Whir.levelCheckG, show ¬ 3 ≤ g by omega]
 
-/-- Level 3 (final) at `P17B`. -/
-noncomputable def finB : Whir.FinLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 20) 4 :=
-  Whir.finAt4 P17B Params17B.levels rowsOK4_P17B.hf
-
-/-- Level 2 at `P17B`. -/
-noncomputable def midB2 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 21) 4 (2 ^ 20) 4 :=
-  Whir.midAt P17B Params17B.levels 2 rowsOK4_P17B.h2
-
-/-- Level 1 at `P17B`. -/
-noncomputable def midB1 : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 22) 4 (2 ^ 21) 4 :=
-  Whir.midAt P17B Params17B.levels 1 rowsOK4_P17B.h1
-
-/-- Level 0 at `P17B`. -/
-noncomputable def midB0L : Whir.MidLv LeanVM.Parameters.E2 Whir.WtE (2 ^ 23) 5 (2 ^ 22) 4 :=
-  Whir.midAt P17B Params17B.levels 0 rowsOK4_P17B.h0
-
-theorem midB0L_eq : midB0L = Whir.midEOf 18 Params17B.levels 0 17 5 23 14 4 22 8 43 5 22 (274707 - 4) true
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) := rfl
-theorem midB1_eq : midB1 = Whir.midEOf 18 Params17B.levels 1 13 4 22 10 4 21 5 28 5 19 (52404 - 4) false
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) := rfl
-theorem midB2_eq : midB2 = Whir.midEOf 18 Params17B.levels 2 9 4 21 6 4 20 3 20 6 22 (11154 - 4) false
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) := rfl
-theorem finB_eq : finB = Whir.finEOfI Params17B.levels 3 6 4 20 2 17 6 17 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
-
-/-- The ladder at `P17B`. -/
-noncomputable def ladB : Whir.Lad LeanVM.Parameters.E2 Whir.WtE (2 ^ (P17B.lvl 0).ht) (P17B.lvl 0).fold :=
-  Whir.ladAt4 P17B Params17B.levels rowsOK4_P17B
-
-/-- **The ladder's hypotheses at `P17B`**: from level 0's start agreement `A_end − ℓ₀ = 1,060,195 − 5`. -/
-theorem ladB_ok :
-    Whir.LadOK Whir.chalE2 Whir.εW ladB ((Whir.lvOf Params17B.levels 0).2.2.2.1 - (P17B.lvl 0).fold) :=
-  Whir.ladAt4_ok (by decide +kernel) rowsOK4_P17B
+/-- Control of the `3 ≤ g` guard alone: the one-round level `(κ 0, R 3, k 1, Aend 8)` with witness `(m 1, D 1, B 5)`
+passes at grind 3 and fails at grind 2, and `foldBudget 2 = foldBudget 3 = 7`, so the two checks differ only in the
+guard. -/
+theorem levelCheckG_guard_ctl :
+    Lvm6.Params.foldBudget 2 = Lvm6.Params.foldBudget 3 ∧
+      Whir.levelCheckG [(0, 3, 1, 8, [(1, 1, 5)])] 0 3 = true ∧
+      Whir.levelCheckG [(0, 3, 1, 8, [(1, 1, 5)])] 0 2 = false := by
+  decide +kernel
 
 end Lvm6
