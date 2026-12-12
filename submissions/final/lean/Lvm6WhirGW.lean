@@ -162,7 +162,7 @@ noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
         vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod L gO (jl n' A' L.d') < 1) (heOT : eOod L gO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry L gQ (jl n' A' L.d') A < 1) (heQT : eQry L gQ (jl n' A' L.d') A ≤ εmax) :
+    (heQ : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A < 1) (heQT : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A ≤ εmax) :
     Spec (tailP L I ht wd i gO gQ vals) (fun h ↦ (commits h).length = i + 1)
       (fun o h ↦ (commits h).length = i + 2 ∧
         TailFacts L (cur (commits h)) (nxt (commits h)) W σ A A' o) εmax 0 0 := by
@@ -193,12 +193,12 @@ noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
       _ = eOod L gO (jl n' A' L.d') := by rw [← mul_assoc, ennr_div_pow _ hq, eOod]
   refine ((readFSpec I (Inv := fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A') h0).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y ↦ ?_
-  refine ((I.grpSpec gQ (L.kq + 1) hgQ (fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A')
+  refine ((I.query.spec gQ (L.kq + 1) hgQ (fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A')
     (fun u cs ↦ (D1 cs ∧ OodOK L (gv zv) (nxt cs) A') ∧ TailBack L (cur cs) (nxt cs) W σ y A A' hi (gv zv)
-      (Fin.init u) (u (Fin.last (L.kq + 1)))) (eQry L gQ (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
+      (Fin.init u) (u (Fin.last (L.kq + 1)))) (eQryRate L (I.query.rate gQ) (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) heQT le_rfl le_rfl).bind' fun qv ↦ ?_
-  · unfold grpE
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gQ * ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) *
+  · unfold grpERate
+    calc _ ≤ I.query.rate gQ * ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) *
             (((L.t + 1) * jl n' A' L.d' : ℕ) : ℝ≥0∞) + Fintype.card F *
               ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t)) /
             (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1 + 1) := by
@@ -210,8 +210,8 @@ noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
           · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
             exact fun h ↦ hu ⟨hI, h⟩
           · exact card_tbad_le L (cur cs) (nxt cs) W σ y A A' hi (gv zv) hI.2 hgap
-      _ = eQry L gQ (jl n' A' L.d') A := by
-          rw [mul_div_assoc, ennr_div_pow' _ hq, eQry]
+      _ = eQryRate L (I.query.rate gQ) (jl n' A' L.d') A := by
+          rw [mul_div_assoc, ennr_div_pow' _ hq, eQryRate]
   let o : List (List K) → TailOut F L.ko L.t n := fun rows ↦
     ⟨hi, gv zv, y, qPos L qv, qLam L qv, vals hi (qPos L qv) rows⟩
   refine ((Spec.ofNoMove (p := queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)))
@@ -312,7 +312,7 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
       simp only [cur, Qf, take_commits_append hj.1 l]; exact hj.2⟩
     have hQ : ∀ cs : List (ℕ × ℕ × Word), cs.length = V.i + 1 → Qf cs = V.word cs := fun cs hl ↦ by
       simp only [Qf, List.take_of_length_le (le_of_eq hl)]
-    have Rem : Spec (I.grp V.gq V.Fv.kq >>= fun qv ↦
+    have Rem : Spec (I.query.grp V.gq V.Fv.kq >>= fun qv ↦
         queryOpenings V.i (List.ofFn fun k ↦ (fPos V.Fv qv k : ℕ)) >>= fun rows ↦
         if ∀ k, V.fv rs (fPos V.Fv qv) rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (fPos V.Fv qv k)) then
           V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
@@ -320,12 +320,12 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
         (fun b h ↦ (b = true → V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ) ∧ Ag h)
         εmax 0 0 := by
       classical
-      refine ((I.grpSpec V.gq V.Fv.kq hok.hgq (fun cs ↦ cs.length = V.i + 1)
+      refine ((I.query.spec V.gq V.Fv.kq hok.hgq (fun cs ↦ cs.length = V.i + 1)
         (fun u cs ↦ cs.length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
-        (eFin V.Fv V.gq A) hok.heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) hok.heFT le_rfl
+        (eFinRate V.Fv (I.query.rate V.gq) A) hok.heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) hok.heFT le_rfl
         le_rfl).bind' fun qv ↦ ?_
-      · unfold grpE
-        calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ V.gq * ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) *
+      · unfold grpERate
+        calc _ ≤ I.query.rate V.gq * ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) *
                 (((A - 1 : ℕ) : ℝ≥0∞) / _) ^ V.Fv.t) / (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) := by
               gcongr
               refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
@@ -333,11 +333,11 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
                 fun u hu ↦ ?_)) (card_posBad_le V.Fv A _ _)
               simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
               exact fun h ↦ hu ⟨hI, h⟩
-          _ = eFin V.Fv V.gq A := by
+          _ = eFinRate V.Fv (I.query.rate V.gq) A := by
               have hQ0 : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ 0 := pow_ne_zero _ (by simp [hq])
               have hQt : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
               rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1)), ← mul_assoc,
-                ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
+                ENNReal.mul_div_cancel_right hQ0 hQt, eFinRate]
       let ps := fPos V.Fv qv
       let Post : List (List K) → List Ev → Prop := fun rows h ↦
         ((commits h).length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur (commits h)) (gv qv)) ∧

@@ -320,7 +320,157 @@ impl Circuit {
         if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "runs") {
             return self.phi_q_many_runs(pts);
         }
-        self.phi_q_many_by_y(pts)
+        if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "by_y") {
+            return self.phi_q_many_by_y(pts);
+        }
+        self.phi_q_many_tiles(pts)
+    }
+
+    /// 64×64 tile-template deduplicated `Φ_Q` evaluation (combined with `line-top`, `n = 40`, `nv = 5`).
+    pub fn phi_q_many_tiles(&self, pts: &[Vec<F128>]) -> Vec<F128> {
+        use primitives::field::{F128x8, Prod8};
+        let n = pts.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let nv = n.div_ceil(8);
+        let plan = self.phi_plan();
+        struct TileTabs {
+            o: Vec<F128>,
+            xl: Vec<F128>,
+            xh0: Vec<F128>,
+            xh1: Vec<F128>,
+            yl: Vec<F128>,
+            yh0: Vec<F128>,
+            yh1: Vec<F128>,
+        }
+        const { assert!(X_VARS == 20 && Y_VARS == 21) };
+        let tabs: Vec<TileTabs> = parallel::map_collect(n, |k| {
+            let pt = &pts[k];
+            assert_eq!(pt.len(), PHI_VARS);
+            let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
+            TileTabs {
+                o: eq_table(s),
+                xl: eq_table(&x[..6]),
+                xh0: eq_table(&x[6..13]),
+                xh1: eq_table(&x[13..20]),
+                yl: eq_table(&y[..6]),
+                yh0: eq_table(&y[6..14]),
+                yh1: eq_table(&y[14..21]),
+            }
+        });
+        let pack = |get: &(dyn Fn(&TileTabs) -> &[F128] + Sync)| -> Vec<Vec<F128x8>> {
+            let len = get(&tabs[0]).len();
+            (0..nv)
+                .map(|v| {
+                    (0..len)
+                        .map(|i| F128x8::from_array(&std::array::from_fn(|j| tabs.get(8 * v + j).map_or(F128::ZERO, |t| get(t)[i]))))
+                        .collect()
+                })
+                .collect()
+        };
+        let so = pack(&|t| &t.o);
+        let sxl = pack(&|t| &t.xl);
+        let sxh0 = pack(&|t| &t.xh0);
+        let sxh1 = pack(&|t| &t.xh1);
+        let syl = pack(&|t| &t.yl);
+        let syh0 = pack(&|t| &t.yh0);
+        let syh1 = pack(&|t| &t.yh1);
+
+        // Build per-vector L2-resident `w_low[4096]` and active `eq_xhi`, `eq_yhi`.
+        let w_low: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (xl, yl) = (&sxl[v], &syl[v]);
+            let mut w = Vec::with_capacity(4096);
+            for &ex in xl {
+                for &ey in yl {
+                    w.push(ex * ey);
+                }
+            }
+            w
+        });
+        let eq_xhi: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (h0, h1) = (&sxh0[v], &sxh1[v]);
+            plan.active_xhi.iter().map(|&xh| h0[(xh & 127) as usize] * h1[(xh >> 7) as usize]).collect()
+        });
+        let eq_yhi: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (h0, h1) = (&syh0[v], &syh1[v]);
+            plan.active_yhi.iter().map(|&yh| h0[(yh & 255) as usize] * h1[(yh >> 8) as usize]).collect()
+        });
+
+        let n_ch = plan.chunks.len().saturating_sub(1);
+        if n_ch == 0 {
+            return vec![F128::ZERO; n];
+        }
+        let zero = F128x8::splat(F128::ZERO);
+        let parts = parallel::map_collect(n_ch * nv, |task| {
+            let (v, c) = (task / n_ch, task % n_ch);
+            let wl = &w_low[v];
+            let exh = &eq_xhi[v];
+            let eyh = &eq_yhi[v];
+            let eo = &so[v];
+            let ts = &plan.templates[plan.chunks[c]..plan.chunks[c + 1]];
+            let mut per_o = [Prod8::ZERO; 4];
+            for t in ts {
+                let mut inner = zero;
+                for &xy in &t.ones {
+                    inner = inner + unsafe { *wl.get_unchecked(xy as usize) };
+                }
+                if !t.ys.is_empty() {
+                    let mut sy = zero;
+                    for &xy in &t.ys {
+                        sy = sy + unsafe { *wl.get_unchecked(xy as usize) };
+                    }
+                    inner = inner + sy.mul_by_y();
+                }
+                if !t.others.is_empty() {
+                    use primitives::field::F64x8;
+                    let mut acc = Prod8::ZERO;
+                    for (coef, xys) in &t.others {
+                        let mut sc = zero;
+                        for &xy in xys {
+                            sc = sc + unsafe { *wl.get_unchecked(xy as usize) };
+                        }
+                        if coef.c1 == 0 {
+                            acc ^= sc.mul_base_unreduced(F64x8::splat(F64(coef.c0)));
+                        } else if coef.c0 == 0 {
+                            acc ^= sc.mul_by_y().mul_base_unreduced(F64x8::splat(F64(coef.c1)));
+                        } else {
+                            acc ^= F128x8::splat(*coef).mul_unreduced(sc);
+                        }
+                    }
+                    inner = inner + acc.reduce_lanes();
+                }
+                let highs = &t.highs;
+                let mut i = 0;
+                while i < highs.len() {
+                    let o = highs[i].o as usize;
+                    let mut hs = Prod8::ZERO;
+                    while i < highs.len() && highs[i].o as usize == o {
+                        let h = highs[i];
+                        let x = unsafe { *exh.get_unchecked(h.x as usize) };
+                        let y = unsafe { *eyh.get_unchecked(h.y as usize) };
+                        hs ^= x.mul_unreduced(y);
+                        i += 1;
+                    }
+                    per_o[o] ^= inner.mul_unreduced(hs.reduce_lanes());
+                }
+            }
+            let mut sum = Prod8::ZERO;
+            for o in 0..4 {
+                sum ^= eo[o].mul_unreduced(per_o[o].reduce_lanes());
+            }
+            sum.reduce_lanes().to_array()
+        });
+        let mut out = vec![F128::ZERO; n];
+        for (task, p) in parts.into_iter().enumerate() {
+            let v = task / n_ch;
+            for (j, x) in p.into_iter().enumerate() {
+                if let Some(o) = out.get_mut(8 * v + j) {
+                    *o += x;
+                }
+            }
+        }
+        out
     }
 
     /// H4: [`Circuit::phi_q_many`] with the entries grouped by `y` ([`PhiByY`], built once before `ready` by
@@ -373,8 +523,11 @@ impl Circuit {
         use primitives::field::Prod8 as Acc8;
         const RCH: usize = 1 << 11;
         let n_ch = by.runs.len().div_ceil(RCH);
+        if n_ch == 0 {
+            return vec![F128::ZERO; n];
+        }
         let parts = parallel::map_collect(n_ch * nv, |t| {
-            let (c, v) = (t / nv, t % nv);
+            let (v, c) = (t / n_ch, t % n_ch);
             let (wox, wxh, wyl, wyh) = (&sox[v], &sxh[v], &syl[v], &syh[v]);
             let runs = &by.runs[c * RCH..((c + 1) * RCH).min(by.runs.len())];
             let mut acc = Acc8::ZERO;
@@ -402,6 +555,9 @@ impl Circuit {
                 while i < keys.len() {
                     let hk = keys[i] >> PhiByY::OX_BITS;
                     let mut sum_u = Acc8::ZERO;
+                    let mut sum_y = F128x8::splat(F128::ZERO);
+                    let mut has_y = false;
+                    let mut has_u = false;
                     while i < keys.len() && keys[i] >> PhiByY::OX_BITS == hk {
                         // the entries of one `c` (adjacent): `c·Σ eq(o, x_low)`
                         let c0 = cs[i];
@@ -411,9 +567,25 @@ impl Circuit {
                             sum = sum + wox[(keys[i] & PhiByY::OX_MASK) as usize];
                             i += 1;
                         }
-                        sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                        if c0 == F128::Y {
+                            sum_y = sum_y + sum;
+                            has_y = true;
+                        } else if c0.c1 == 0 {
+                            sum_u ^= sum.mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c0)));
+                            has_u = true;
+                        } else if c0.c0 == 0 {
+                            sum_u ^= sum.mul_by_y().mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c1)));
+                            has_u = true;
+                        } else {
+                            sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                            has_u = true;
+                        }
                     }
-                    inner ^= sum_u.reduce_lanes().mul_unreduced(wxh[hk as usize]);
+                    let mut combined = if has_u { sum_u.reduce_lanes() } else { F128x8::splat(F128::ZERO) };
+                    if has_y {
+                        combined = combined + sum_y.mul_by_y();
+                    }
+                    inner ^= combined.mul_unreduced(wxh[hk as usize]);
                 }
                 // runs are in `y` order: sum `eq(y_low)·inner` over the runs of one `y_high`, then multiply by
                 // `eq(y_high)` once (exact)
@@ -434,7 +606,7 @@ impl Circuit {
         });
         let mut out = vec![F128::ZERO; n];
         for (t, p) in parts.into_iter().enumerate() {
-            let v = t % nv;
+            let v = t / n_ch;
             for (j, x) in p.into_iter().enumerate() {
                 if let Some(o) = out.get_mut(8 * v + j) {
                     *o += x;
@@ -444,9 +616,9 @@ impl Circuit {
         out
     }
 
-    /// H4: build [`PhiByY`] for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
+    /// H4: build [`PhiPlan`] and caches for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
     pub fn phi_prepare(&self) {
-        let _ = self.phi_by_y();
+        let _ = self.phi_plan();
         let _ = self.packed();
         let _ = self.phi_top();
     }
@@ -476,6 +648,13 @@ impl Circuit {
         let id = (self.ents.as_ptr() as usize, self.ents.len());
         let (p, l, by) = BY.get_or_init(|| (id.0, id.1, PhiByY::new(&self.ents)));
         if (*p, *l) == id { std::borrow::Cow::Borrowed(by) } else { std::borrow::Cow::Owned(PhiByY::new(&self.ents)) }
+    }
+
+    /// 64×64 tile-template plan for `Φ_Q`, cached for the circuit in use.
+    fn phi_plan(&self) -> std::borrow::Cow<'_, PhiPlan> {
+        let id = (self.ents.as_ptr() as usize, self.ents.len());
+        let (p, l, pl) = PLAN.get_or_init(|| (id.0, id.1, PhiPlan::new(&self.ents)));
+        if (*p, *l) == id { std::borrow::Cow::Borrowed(pl) } else { std::borrow::Cow::Owned(PhiPlan::new(&self.ents)) }
     }
 
     /// R5's form of [`Circuit::phi_q_many`] (runs of one `(x, o)`), kept as the dev reference (`LVM6_PHI=runs`).
@@ -822,6 +1001,144 @@ impl PhiByY {
     }
 }
 
+#[derive(Clone, Copy)]
+struct PhiHigh {
+    x: u16,
+    y: u16,
+    o: u8,
+}
+
+#[derive(Clone)]
+struct PhiTemplate {
+    ones: Vec<u16>,
+    ys: Vec<u16>,
+    others: Vec<(F128, Vec<u16>)>,
+    highs: Vec<PhiHigh>,
+}
+
+/// 64×64 tile-template deduplicated plan for `Φ_Q`.
+#[derive(Clone)]
+pub struct PhiPlan {
+    active_xhi: Vec<u32>,
+    active_yhi: Vec<u32>,
+    templates: Vec<PhiTemplate>,
+    chunks: Vec<usize>,
+}
+
+impl PhiPlan {
+    fn new(ents: &[Ent]) -> Self {
+        let mut flat: Vec<(u64, u16, F128)> = Vec::with_capacity(ents.len());
+        for e in ents {
+            let xh = e.x >> 6;
+            let yh = e.y >> 6;
+            let key = (u64::from(e.o) << 32) | (u64::from(xh) << 16) | u64::from(yh);
+            let xy_lo = (((e.x & 63) << 6) | (e.y & 63)) as u16;
+            flat.push((key, xy_lo, e.c));
+        }
+        flat.sort_unstable_by_key(|&(k, xy, _)| (k, xy));
+
+        let mut xhi_map: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
+        let mut yhi_map: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
+        let mut active_xhi: Vec<u32> = Vec::new();
+        let mut active_yhi: Vec<u32> = Vec::new();
+        let mut tmap: std::collections::HashMap<Vec<(u16, u64, u64)>, usize> = std::collections::HashMap::new();
+        let mut templates: Vec<PhiTemplate> = Vec::new();
+
+        let mut i = 0;
+        let mut pat: Vec<(u16, u64, u64)> = Vec::new();
+        while i < flat.len() {
+            let key = flat[i].0;
+            pat.clear();
+            while i < flat.len() && flat[i].0 == key {
+                let xy = flat[i].1;
+                let mut c = F128::ZERO;
+                while i < flat.len() && flat[i].0 == key && flat[i].1 == xy {
+                    c += flat[i].2;
+                    i += 1;
+                }
+                if !c.is_zero() {
+                    pat.push((xy, c.c0, c.c1));
+                }
+            }
+            if pat.is_empty() {
+                continue;
+            }
+            let o = (key >> 32) as u8;
+            let xh = ((key >> 16) & 0xffff) as u32;
+            let yh = (key & 0xffff) as u32;
+            let xi = *xhi_map.entry(xh).or_insert_with(|| {
+                let id = active_xhi.len() as u16;
+                active_xhi.push(xh);
+                id
+            });
+            let yi = *yhi_map.entry(yh).or_insert_with(|| {
+                let id = active_yhi.len() as u16;
+                active_yhi.push(yh);
+                id
+            });
+            let tid = if let Some(&id) = tmap.get(&pat) {
+                id
+            } else {
+                let mut ones = Vec::new();
+                let mut ys = Vec::new();
+                let mut other_raw: Vec<(u64, u64, u16)> = Vec::new();
+                for &(xy, c0, c1) in &pat {
+                    let c = F128::new(c0, c1);
+                    if c == F128::ONE {
+                        ones.push(xy);
+                    } else if c == F128::Y {
+                        ys.push(xy);
+                    } else {
+                        other_raw.push((c0, c1, xy));
+                    }
+                }
+                other_raw.sort_unstable();
+                let mut others: Vec<(F128, Vec<u16>)> = Vec::new();
+                let mut j = 0;
+                while j < other_raw.len() {
+                    let (c0, c1, _) = other_raw[j];
+                    let mut xys = Vec::new();
+                    while j < other_raw.len() && other_raw[j].0 == c0 && other_raw[j].1 == c1 {
+                        xys.push(other_raw[j].2);
+                        j += 1;
+                    }
+                    others.push((F128::new(c0, c1), xys));
+                }
+                let id = templates.len();
+                tmap.insert(pat.clone(), id);
+                templates.push(PhiTemplate { ones, ys, others, highs: Vec::new() });
+                id
+            };
+            templates[tid].highs.push(PhiHigh { x: xi, y: yi, o });
+        }
+        for t in &mut templates {
+            t.highs.sort_unstable_by_key(|h| (h.o, h.x, h.y));
+        }
+        // Build balanced work chunks across templates.
+        let costs: Vec<usize> = templates
+            .iter()
+            .map(|t| {
+                let inner = t.ones.len() + t.ys.len() + t.others.iter().map(|(_, v)| v.len() + 2).sum::<usize>();
+                inner + 2 * t.highs.len() + 4
+            })
+            .collect();
+        let total: usize = costs.iter().sum();
+        let target_chunks = 64usize.min(templates.len().max(1));
+        let mut chunks = Vec::with_capacity(target_chunks + 1);
+        chunks.push(0);
+        let mut acc = 0usize;
+        for (idx, &cost) in costs.iter().enumerate() {
+            acc += cost;
+            let want = (chunks.len() * total) / target_chunks;
+            if acc >= want && chunks.len() < target_chunks && idx + 1 < templates.len() {
+                chunks.push(idx + 1);
+            }
+        }
+        chunks.push(templates.len());
+        Self { active_xhi, active_yhi, templates, chunks }
+    }
+}
+
 /// `line-top`: [`Circuit::phi_top`]'s sums.
 #[derive(Clone, Debug)]
 pub struct PhiTop {
@@ -852,6 +1169,59 @@ impl PhiTop {
             (c + pc, bits)
         });
         Self { c, bits }
+    }
+}
+
+/// `top3` (dev verifiers): `Q`'s constants for `Φ_Q∘ℓ`'s three leading coefficients, `M2_ij = Σ c·bit_i·bit_j`
+/// (`i < j`) beside [`PhiTop`]'s `Σ c` and `Σ c·bit_i` (Lean `Lvm6PhiTop3`).
+pub struct PhiTop3 {
+    pub c: F128,
+    pub bits: Vec<F128>,
+    pub pairs: Vec<Vec<F128>>,
+}
+
+impl PhiTop3 {
+    pub fn new(ents: &[Ent]) -> Self {
+        let n = PHI_VARS;
+        let (mut c, mut bits, mut pairs) = (F128::ZERO, vec![F128::ZERO; n], vec![vec![F128::ZERO; n]; n]);
+        for e in ents {
+            let w = u64::from(e.o) | u64::from(e.x) << SEL_BITS | u64::from(e.y) << (SEL_BITS + X_VARS);
+            c += e.c;
+            let on: Vec<usize> = (0..n).filter(|&i| w >> i & 1 == 1).collect();
+            for (k, &i) in on.iter().enumerate() {
+                bits[i] += e.c;
+                for &j in &on[k + 1..] {
+                    pairs[i][j] += e.c;
+                }
+            }
+        }
+        Self { c, bits, pairs }
+    }
+
+    /// `[h_(n−2), h_(n−1), h_n]` of `Φ_Q(a + t·(a + b))`.
+    pub fn top3(&self, a: &[F128], b: &[F128]) -> [F128; 3] {
+        let n = a.len();
+        let d: Vec<F128> = a.iter().zip(b).map(|(&x, &y)| x + y).collect();
+        let u: Vec<F128> = a.iter().map(|&x| F128::ONE + x).collect();
+        let (mut pre, mut suf) = (vec![F128::ONE; n + 1], vec![F128::ONE; n + 1]);
+        for i in 0..n {
+            pre[i + 1] = pre[i] * d[i];
+        }
+        for i in (0..n).rev() {
+            suf[i] = suf[i + 1] * d[i];
+        }
+        let (m0, m1) = (self.c, &self.bits);
+        let mut h1 = F128::ZERO;
+        let mut h2 = F128::ZERO;
+        for i in 0..n {
+            h1 += pre[i] * suf[i + 1] * (m0 * u[i] + m1[i]);
+            let mut mid = F128::ONE;
+            for j in i + 1..n {
+                h2 += pre[i] * mid * suf[j + 1] * (m0 * u[i] * u[j] + u[i] * m1[j] + u[j] * m1[i] + self.pairs[i][j]);
+                mid *= d[j];
+            }
+        }
+        [h2, h1, m0 * pre[n]]
     }
 }
 
@@ -1064,6 +1434,7 @@ type InUse = (Circuit, Vec<PowBits>, Vec<AuxBits>, Vec<BOut>);
 static TOP: OnceLock<(usize, usize, PhiTop)> = OnceLock::new();
 static PK: OnceLock<(usize, usize, PackedEnts)> = OnceLock::new();
 static BY: OnceLock<(usize, usize, PhiByY)> = OnceLock::new();
+static PLAN: OnceLock<(usize, usize, PhiPlan)> = OnceLock::new();
 
 /// lvm6 `drop-q`: hand the buffers of `Q`'s big tables (its entries, their packed form, the entries by `y` of
 /// `Φ_Q`'s evaluations and of the wiring weight, the witness plan's rows) to `give`, as `(address, bytes)`. Only
