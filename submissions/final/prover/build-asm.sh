@@ -83,7 +83,14 @@ emit() {
     echo "build-asm: rustc wrote no fresh assembly for $v" >&2; exit 1
   fi
   python3 -I "$here/tools/asm-compat.py" "$raw" "$work/compat-$v.s"
-  python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$work/prover-$v.s"
+  local out="$work/prover-$v.s"
+  if [ "$v" = v4 ] && [ "$shape" = p17 ] && [ -n "$qbin" ]; then
+    # Keep the untuned file for independent machine-code comparisons.
+    python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$work/untuned-v4.s"
+    python3 -I "$here/tools/replay/tune.py" --rebuilt "$work/untuned-v4.s" "$out"
+  else
+    python3 -I "$here/tools/suffix-asm.py" "$v" "$work/compat-$v.s" "$out"
+  fi
 }
 
 # H7: every function starts on a 64-byte boundary (`-align-all-functions=6`, was 4). The hot GKR code's speed on

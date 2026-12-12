@@ -46,6 +46,8 @@ pub struct Report {
     pub trail: Trail,
     pub y0: crate::E,
     pub lambda0: crate::E,
+    /// L9 DIET: the derived scalars the walk solved, `(BODY offset, value)` (empty for a logical proof).
+    pub settled: Vec<(usize, crate::E)>,
 }
 
 impl Report {
@@ -66,10 +68,36 @@ impl Report {
 
 /// `V_S sh vk c π`, its queries answered by `ask`.
 pub fn verify_pi(sh: &Shape, vk: &Digest, c: &Digest, pi: &[u8], ask: &mut dyn Ask, stubs: &mut dyn Stubs) -> Res<Report> {
+    verify_pi_derived(sh, vk, c, pi, ask, stubs, Vec::new())
+}
+
+/// L9 DIET: [`verify_pi`] on a logical proof unpacked from the diet wire, whose scalars at the `BODY` offsets `derived`
+/// are placeholders the walk solves (`VChain::settle`; empty: a logical proof, every scalar read).
+pub fn verify_pi_derived(
+    sh: &Shape,
+    vk: &Digest,
+    c: &Digest,
+    pi: &[u8],
+    ask: &mut dyn Ask,
+    stubs: &mut dyn Stubs,
+    derived: Vec<usize>,
+) -> Res<Report> {
     let (h, hdr_bytes, body) = hdr::parse(sh, pi)?;
     hdr::vk_ok(vk, &h)?;
     hdr::statement_ok(c, &h)?;
+    // CompactB (shape B): the front is `HDR` and the transcript items, `PB_COMPACT_FRONT` bytes; the payload follows
+    let (body, payload) = match sh.compact_front {
+        Some(f) => {
+            require(pi.len() == f + fs6::params::PB_COMPACT_PAYLOAD, Reject::BodyShort(Part::Seed))?;
+            (&body[..f - hdr_bytes.len()], Some(&body[f - hdr_bytes.len()..]))
+        }
+        None => (body, None),
+    };
     let mut ch = VChain::start(ask, hdr_bytes, body)?;
+    if let Some(p) = payload {
+        ch.set_payload(p);
+    }
+    ch.set_derived(derived);
     stubs.pre(&mut ch, sh)?;
     let commit = stack::commit(&mut ch, sh)?;
     ch.phase(Part::Tree);
@@ -83,11 +111,12 @@ pub fn verify_pi(sh: &Shape, vk: &Digest, c: &Digest, pi: &[u8], ask: &mut dyn A
     let n_claims = claims.len();
     let (target, basis) = stack::batch(sh, maps.lambda0, claims)?;
     let trail = whir::verify(&mut ch, sh, target, commit.cap0.clone(), &*basis)?;
+    let settled = std::mem::take(&mut ch.settled);
     let (mut stats, checkpoints) = ch.finish()?;
     let queries = stats.values().map(|s| s.queries).sum();
     stats.entry(Part::Tree).or_default();
     stats.entry(Part::Stub).or_default();
-    Ok(Report { hdr: h, stats, checkpoints, queries, claims: n_claims, trail, y0: commit.y0, lambda0: maps.lambda0 })
+    Ok(Report { hdr: h, stats, checkpoints, queries, claims: n_claims, trail, y0: commit.y0, lambda0: maps.lambda0, settled })
 }
 
 /// `acc vk c p` on the bytes of a signed-proof file. With `key`, also the dev check that every trace answer is the

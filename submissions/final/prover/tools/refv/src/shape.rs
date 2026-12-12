@@ -25,6 +25,8 @@ pub struct Shape {
     /// P17F: `HDR`'s magic (`fs6::schedule::MAGIC`, or `MAGIC_F` for the final step's shape) and `qS`.
     pub magic: [u8; 8],
     pub qs: usize,
+    /// CompactB: the front's length (`HDR` included), the openings in a payload after it; `None`: a raw proof.
+    pub compact_front: Option<usize>,
 }
 
 impl Shape {
@@ -105,6 +107,7 @@ fn of_unchecked(p: fs6::params::Shape, name: &'static str) -> Shape {
         qv: p.qv,
         magic: fs6::schedule::MAGIC,
         qs: p.qs,
+        compact_front: None,
     }
 }
 
@@ -116,7 +119,8 @@ pub fn p17f() -> Option<Shape> {
 /// H6: shape B, the pure-node final proof (`fs6::params::PB`, `HDR` magic `MAGIC_B`).
 pub fn pb() -> Shape {
     let p = fs6::params::PB;
-    let s = Shape { name: "PB", magic: fs6::schedule::MAGIC_B, ..of_unchecked(p, "PB") };
+    // the shipped final step's form is CompactB (`fs6::params::PB_COMPACT_*`)
+    let s = Shape { name: "PB", magic: fs6::schedule::MAGIC_B, compact_front: Some(fs6::params::PB_COMPACT_FRONT), ..of_unchecked(p, "PB") };
     s.check();
     s
 }
@@ -126,7 +130,11 @@ pub fn for_pi(sh: &Shape, pi: &[u8]) -> Shape {
     if sh.log_blocks != 17 {
         return sh.clone();
     }
-    if fs6::params::final_is_b() && pi.len() >= 8 && pi[..8] == fs6::schedule::MAGIC_B {
+    // L9 DIET / DIET-Wire v2: CompactB wire carries tags `0x53 .. 0x03` (or length under B_DIET)
+    let diet_wire = (fs6::params::B_DIET
+        || (fs6::params::B_WIRE_DIET && pi.len() >= 8 && pi[0] == 0x53 && pi[7] == 0x03))
+        && pi.len() == fs6::params::PB_COMPACT_LEN;
+    if fs6::params::final_is_b() && (diet_wire || pi.len() >= 8 && pi[..8] == fs6::schedule::MAGIC_B) {
         return pb();
     }
     match p17f() {
@@ -170,6 +178,7 @@ pub fn t15() -> Shape {
         qv: 16384,
         magic: fs6::schedule::MAGIC,
         qs: 0,
+        compact_front: None,
     };
     s.check();
     s
