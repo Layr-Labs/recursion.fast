@@ -20,15 +20,16 @@ open LeanVM.Parameters
 
 /-- The B word read by `viewB t` at P17 word `w` (`none`: read as `0`). -/
 def vB (t w : ℕ) : Option ℕ :=
-  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then some (w - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t))
+  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then some (w - 33 * 2 ^ 18 + 2 ^ 18 * SPB.streamSlotB t)
   else if 17 * 2 ^ 19 ≤ w ∧ w < 18 * 2 ^ 19 then
-    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2)
-  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then some (w - 9 * 2 ^ 20 + 2 ^ 20 * t)
+    let s := (w - 17 * 2 ^ 19) / 2 ^ 13
+    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (if s < 25 then s else 75 + s))
+  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then some (w - 9 * 2 ^ 20 + (4 + t) * 2 ^ 20)
   else if 40 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 then
-    some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (w - 40 * 2 ^ 18) / 2 ^ 13))
-  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t))
+    some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (200 + (w - 40 * 2 ^ 18) / 2 ^ 13))
+  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (225 * 2 ^ 14 + 8192 * t))
   else if 42 * 2 ^ 18 ≤ w ∧ w < 43 * 2 ^ 18 then
-    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (w - 42 * 2 ^ 18) / 2 ^ 10))
+    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (1824 + (w - 42 * 2 ^ 18) / 2 ^ 10))
   else none
 
 /-- **The cell-reading law of the view.** -/
@@ -40,12 +41,12 @@ theorem viewB_of_vB {t : ℕ} (q : Stack) {w i : ℕ} (h : vB t w = some i) : vi
   rw [viewB_eq_vB, h]; rfl
 
 theorem vB_com (t : ℕ) {w : ℕ} (h1 : 9 * 2 ^ 20 ≤ w) (h2 : w < 10 * 2 ^ 20) :
-    vB t w = some (w - 9 * 2 ^ 20 + 2 ^ 20 * t) := by
+    vB t w = some (w - 9 * 2 ^ 20 + (4 + t) * 2 ^ 20) := by
   unfold vB
   rw [if_neg (by omega), if_neg (by omega), if_pos ⟨h1, h2⟩]
 
 theorem vB_rec (t : ℕ) {n : ℕ} (hn : n < 2 ^ 18) :
-    vB t (33 * 2 ^ 18 + n) = some (n + 2 ^ 18 * (14 + t)) := by
+    vB t (33 * 2 ^ 18 + n) = some (n + 2 ^ 18 * SPB.streamSlotB t) := by
   unfold vB
   rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
 

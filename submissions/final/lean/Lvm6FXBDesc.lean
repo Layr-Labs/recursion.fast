@@ -1,18 +1,14 @@
--- Shape B at rate 1/32: the twin (namespace `Lvm6.XGB`) of `Lvm6FXGDesc` with level 0 at height 23.
--- New for P17F (LEAN stream, X): the descent's height-dependent layer at the final shape `P17H` (heights `22 … 18`,
--- caps `2^[6,5,5,6,5]`): the twins, in namespace `Lvm6.XG`, of the declarations of `Lvm6XRead` … `Lvm6XIndChain` that read
--- the deployed heights (`ht6`, `lv6`), with the opening's ladder `ladG`. Every other declaration is `Lvm6.X`'s.
+-- Shape B (B1, 3-level rate-jump WHIR): the descent's height-dependent layer at heights `24, 23, 22`,
+-- fold 5 per level, caps `2^[0, 0, 0]`, in namespace `Lvm6.XGB`.
 import Lvm6XIndChain
-import Lvm6WhirProgG
 
 /-!
-# The descent's height-dependent layer at `P17H`
+# The 3-level Shape-B descent layer (`Lvm6.XGB`)
 
-Namespace `Lvm6.XG` shadows `Lvm6.X`'s `ht6`, `lv6` (now `P17H`'s heights and cap levels) and re-proves, at these
-heights, the declarations that read them: the readers (`read6IR`, `read6IR_sem`), the descent's cost (`descCost6`),
-the program (`levelX`, `descX6`, `GroupOk`, `LevelOk`, `DescOk6`, `descOk6_descX6`, sizes), the decoder at the levels
-(`descD_correct6`), the levels' semantics (`levelX_sem`, `levelX_sem_tr`, `levelX_cols`, `levelX_back`) and the chain
-of the five levels against the opening's facts at `ladG` (`LvRun`, `Mach`, `chainD`).
+Namespace `Lvm6.XGB` defines B1's 3-level parameters (`ht6`, `lv6`, `occ6`, `rds`, `lns`, `kapD`, `rndD`, `dD`,
+`ncD`, `gCap`) and proves the descent's structural obligations, decoder cost, program size, level semantics
+(`levelX_sem`, `levelX_sem_tr`, `levelX_cols`, `levelX_back`), and step lemmas (`levelX_run`, `fin_step`,
+`mid_step`, `lvRun`).
 -/
 
 set_option autoImplicit false
@@ -25,24 +21,75 @@ open LeanVM.Protocol.Compile (Ev)
 open scoped ENNReal
 open Lvm6.X
 
-/-! ## From `Lvm6XRead` -/
+/-! ## Shape-B 3-level parameters -/
 
-/-- Level `i`'s tree height at shape B: `2^ht` positions. -/
+/-- Level `i`'s tree height at Shape B (B1): `2^ht` positions (`24, 23, 22`). -/
 def ht6 : ℕ → ℕ
   | 0 => 23
   | 1 => 22
-  | 2 => 21
-  | _ => 20
+  | _ => 21
 
-/-- Level `i`'s cap level at shape B: `2^lv` cap nodes. -/
+/-- Level `i`'s cap level at Shape B (B1): `2^0 = 1` cap node per level. -/
 def lv6 : ℕ → ℕ
-  | 0 => 6
-  | 1 => 5
-  | 2 => 5
+  | _ => 0
+
+/-- Level `i`'s occupied row words at Shape B (B1): `26` at level 0, `64` (`2 * 2^5`) at levels 1–2. -/
+def occ6 : ℕ → ℕ
+  | 0 => 26
+  | _ => 64
+
+/-- Level `i`'s fold rounds at Shape B (B1): `5` at all three levels. -/
+def rds : ℕ → ℕ
   | _ => 5
 
-/-- **The row the log holds at position `p` of level `i`** under the cap `cap` (`occ6 i` words, hashed order;
-the zero row for an erasure). -/
+/-- Level `i`'s decoder lane budget at Shape B (B1): `110` at level 0 (`4+8+16+32+50`), `176` at levels 1–2 (`3*16+2*64`). -/
+def lns : ℕ → ℕ
+  | 0 => 110
+  | _ => 176
+
+/-- Level `i`'s residual log-degree `κ` (`18, 13, 8`). -/
+def kapD : ℕ → ℕ
+  | 0 => 18
+  | 1 => 13
+  | _ => 8
+
+/-- Level `i`'s fold rounds (`5, 5, 5`). -/
+def rndD : ℕ → ℕ
+  | _ => 5
+
+/-- Level `i`'s polynomial degree `2^κ − 1 + ℓ`. -/
+def dD (i : ℕ) : ℕ := 2 ^ kapD i - 1 + rndD i
+
+/-- Columns decoded by round `r` at level `i`. -/
+def ncD (i r : ℕ) : ℕ := if i = 0 ∧ r = 5 then 50 else 2 * 2 ^ r
+
+/-- Group count cap per level: `5` at level 0, `2` at levels 1–2. -/
+def gCap : ℕ → ℕ
+  | 0 => 5
+  | _ => 2
+
+/-- Level `i`'s parts within their size caps (using `XGB.gCap`). -/
+structure LevelSz (i : ℕ) (L : LevelX) : Prop where
+  tr : sizeIR L.tr ≤ trSz
+  sb : ∀ g ∈ L.gs, sizeIR g.sb ≤ sbSz
+  ld : ∀ g ∈ L.gs, sizeIR g.ld ≤ ldSz
+  len : L.gs.length ≤ gCap i
+
+/-- The heights are at most `24`. -/
+theorem ht6_le (i : ℕ) : ht6 i ≤ 24 := by
+  unfold ht6; split <;> omega
+
+/-- The occupied words are at most `64`. -/
+theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
+  unfold occ6; split <;> omega
+
+/-- Cap levels are below the heights. -/
+theorem lv6_le_ht6 (i : ℕ) : lv6 i ≤ ht6 i := by
+  simp [lv6]
+
+/-! ## Readers -/
+
+/-- **The row the log holds at position `p` of level `i`** under cap `cap`. -/
 def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
   readRowG (ht6 i) (lv6 i) 0 (occ6 i) L cap p
 
@@ -50,52 +97,35 @@ def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
 def read6IR (i bX pL capW wB : ℕ) : XIR :=
   readGIR bX pL capW wB (2 ^ ht6 i) (ht6 i - lv6 i) 0 (occ6 i)
 
-/-- `wf_read6IR` (twin at `P17H`). -/
 theorem wf_read6IR (i bX pL capW wB : ℕ) : WF (read6IR i bX pL capW wB) :=
   wf_readGIR ..
 
-/-- `noLoopT_read6IR` (twin at `P17H`). -/
 theorem noLoopT_read6IR (i bX pL capW wB : ℕ) : NoLoopT (read6IR i bX pL capW wB) :=
   noLoopT_readGIR ..
 
-/-- `outs_read6IR` (twin at `P17H`). -/
 theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) t = 0 :=
   outs_readGIR ..
 
-/-- `sizeIR_read6IR` (twin at `P17H`). -/
 theorem sizeIR_read6IR (i bX pL capW wB : ℕ) : sizeIR (read6IR i bX pL capW wB) = 563 :=
   sizeIR_readGIR ..
-
-/-- The heights are at most `22`. -/
-theorem ht6_le (i : ℕ) : ht6 i ≤ 23 := by
-  unfold ht6; split <;> omega
-
-/-- Cap levels are below the heights. -/
-theorem lv6_le_ht6 (i : ℕ) : lv6 i ≤ ht6 i := by
-  match i with
-  | 0 | 1 | 2 => decide
-  | _ + 3 => simp [lv6, ht6]
 
 /-- **The exact cost of level `i`'s reads**, on every tape. -/
 theorem cost_read6IR (i bX pL capW wB t : ℕ) :
     cost (read6IR i bX pL capW wB) t =
       14 + 2 ^ ht6 i * (6572 + 6532 * (ht6 i - lv6 i) + 25 * occ6 i) := by
-  have h1 : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) (ht6_le i)
+  have h1 : 2 ^ ht6 i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) (ht6_le i)
   have h2 := ht6_le i
   have h3 := occ6_le i
   rw [read6IR, cost_readGIR _ _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
   simp
 
-/-- The four levels' reads together at `P17H`: `864,236,339,256` steps (≈ `2^39.65`), on every tape. -/
+/-- The three levels' reads together at B1: `4,717,132,382,250` steps, on every tape. -/
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 4).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 1838061453368 := by
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 2262676013098 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   norm_num [ht6, lv6, occ6]
 
-/-- **The reads of level `i` compute `rows6`**: after the index (`idxIR4`), `read6IR i` stores row word `t` of
-position `p` as `rows6 i L cap p`'s word `t` at `wB + occ6 i · p + t`, for the cap `cap` at tape word `capW`; the
-index and every heap cell outside the rows are kept. -/
 theorem read6IR_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
     (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8 = pL)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
@@ -118,7 +148,7 @@ theorem read6IR_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (
     Inv (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M := by
   have hlh := lv6_le_ht6 i
   have hh := ht6_le i
-  have hh2 : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) hh
+  have hh2 : 2 ^ ht6 i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) hh
   have hcl' : ∀ q < 2 ^ ht6 i, q / 2 ^ (ht6 i - lv6 i) < cap.length := fun q hq => by
     rw [hcl, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.add_sub_cancel' hlh]
     exact hq
@@ -128,64 +158,51 @@ theorem read6IR_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (
   simp only [Nat.zero_add] at r
   exact r
 
-/-! ## From `Lvm6XCost` -/
+/-! ## Decoder cost -/
 
 /-- One level's decoder cost at `|S| = m`. -/
 def descLvl (i m : ℕ) : ℕ :=
   rds i * lamCost (ht6 i + 1) (ht6 i) m + lns i * laneCost (ht6 i + 1) (ht6 i) m
 
-/-- **The descent's cost** over the four levels, at `|S| = 2^ht6 i`. -/
+/-- **The descent's cost** over the three levels, at `|S| = 2^ht6 i`. -/
 def descCost6 : ℕ :=
-  descLvl 0 (2 ^ ht6 0) + descLvl 1 (2 ^ ht6 1) + descLvl 2 (2 ^ ht6 2) + descLvl 3 (2 ^ ht6 3)
+  descLvl 0 (2 ^ ht6 0) + descLvl 1 (2 ^ ht6 1) + descLvl 2 (2 ^ ht6 2)
 
-/-- `descLvl_mono` (twin at `P17H`). -/
 theorem descLvl_mono (i : ℕ) {m m' : ℕ} (h : m ≤ m') : descLvl i m ≤ descLvl i m' :=
   Nat.add_le_add (Nat.mul_le_mul_left _ (lamCost_mono h)) (Nat.mul_le_mul_left _ (laneCost_mono h))
 
-/-- **Any agreement sets within the domains** cost at most `descCost6`. -/
-theorem descCost6_mono (m : ℕ → ℕ) (hm : ∀ i < 4, m i ≤ 2 ^ ht6 i) :
-    descLvl 0 (m 0) + descLvl 1 (m 1) + descLvl 2 (m 2) + descLvl 3 (m 3) ≤ descCost6 :=
-  Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (descLvl_mono 0 (hm 0 (by norm_num)))
-    (descLvl_mono 1 (hm 1 (by norm_num)))) (descLvl_mono 2 (hm 2 (by norm_num))))
-    (descLvl_mono 3 (hm 3 (by norm_num)))
+theorem descCost6_mono (m : ℕ → ℕ) (hm : ∀ i < 3, m i ≤ 2 ^ ht6 i) :
+    descLvl 0 (m 0) + descLvl 1 (m 1) + descLvl 2 (m 2) ≤ descCost6 :=
+  Nat.add_le_add (Nat.add_le_add (descLvl_mono 0 (hm 0 (by norm_num)))
+    (descLvl_mono 1 (hm 1 (by norm_num)))) (descLvl_mono 2 (hm 2 (by norm_num)))
 
-/-- Level 0's decoder cost at `P17H`. -/
-theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 60000000000000 := by
+/-- Level 0's decoder cost at B1 (`~110.51 T`). -/
+theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 115000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 1's decoder cost at shape B. -/
-theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 90000000000000 := by
+/-- Level 1's decoder cost at B1 (`~68.43 T`). -/
+theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 70000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 2's decoder cost at shape B. -/
-theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 20000000000000 := by
+/-- Level 2's decoder cost at B1 (`~31.21 T`). -/
+theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 35000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 3's decoder cost at shape B. -/
-theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 9000000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
-
-/-- **The descent fits `2^48`** at shape B. -/
+/-- **The descent fits `2^48`** at Shape B (B1). -/
 theorem descCost6_le : descCost6 ≤ 2 ^ 48 := by
-  have := descLvl_0; have := descLvl_1; have := descLvl_2; have := descLvl_3
+  have := descLvl_0; have := descLvl_1; have := descLvl_2
   simp only [descCost6]; omega
 
-/-- **The descent's structural obligations at `P17H`** (well formed, no `loopT`, no output, cost within
-`descCost6 + 2^44` at `P17H`'s heights). -/
+/-- **The descent's structural obligations at B1**. -/
 structure DescOk6 (descX : XIR) : Prop where
   wf : WF descX
   noLoopT : NoLoopT descX
   outs : ∀ t, outs descX t = 0
   cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 46
 
-/-! ## From `Lvm6XDescIR` -/
-
-/-- **A level's decoder cost is within X2's `descLvl`**: at most `rds i` rounds, at most `lns i` lanes
-in all, `|S| ≤ m'`. -/
 theorem cost_rounds_le (i m m' : ℕ) (hmm : m ≤ m') (ns : List ℕ) (hr : ns.length ≤ rds i)
     (hl : ns.sum ≤ lns i) :
     (ns.map fun n ↦ lamCost (ht6 i + 1) (ht6 i) m + n * laneCost (ht6 i + 1) (ht6 i) m).sum ≤
@@ -193,30 +210,32 @@ theorem cost_rounds_le (i m m' : ℕ) (hmm : m ≤ m') (ns : List ℕ) (hr : ns.
   rw [sum_rounds, descLvl]
   exact Nat.add_le_add (Nat.mul_le_mul hr (lamCost_mono hmm)) (Nat.mul_le_mul hl (laneCost_mono hmm))
 
-/-! ## From `Lvm6XDescProg` -/
+/-! ## Descent program & part budgets -/
 
-/-- The agreement-set builder's budget for a round of `n` lanes at level `i` (affine: X8a F-X8a-1). -/
-def sbCap (i n : ℕ) : ℕ := 2 ^ 29 + n * 2 ^ (ht6 i + 13)
-/-- A lane loader's budget. -/ def ldCap : ℕ := 2 ^ 27
-/-- A level transition's budget. -/ def trCap : ℕ := 2 ^ 39
+/-- The agreement-set builder's budget for a round of `n` lanes at level `i`. -/
+def sbCap (i n : ℕ) : ℕ := 2 ^ 30 + n * 2 ^ (ht6 i + 13)
+/-- A lane loader's budget (`28 + 13 * 2^24 <= 2^28`). -/
+def ldCap : ℕ := 2 ^ 28
+/-- A level transition's budget (`<= 2^39`). -/
+def trCap : ℕ := 2 ^ 39
+/-- The level-0 map's budget. -/
+def finCap : ℕ := 2 ^ 38
 
 /-- A part within `c` is within any `c' ≥ c`. -/
 theorem partOk_up {P : XIR} {c c' : ℕ} (h : PartOk P c) (hc : c ≤ c') : PartOk P c' :=
   ⟨h.wf, h.noLoopT, h.outs, fun t ↦ (h.cost t).trans hc⟩
 
 theorem trCap_up : Lvm6.X.trCap ≤ trCap := by simp only [Lvm6.X.trCap, trCap]; norm_num
-/-- The level-0 map's budget. -/ def finCap : ℕ := 2 ^ 38
 
 /-- Level `i` on the machine (domain `2^ht6 i`, table dimension `ht6 i + 1`); the round index starts at `0`. -/
 def levelX (i : ℕ) (L : LevelX) : XIR :=
   .seq L.tr (.seq (.blk [.const rRd 0]) (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs))
 
-/-- **The descent**: levels 3 down to 0, then the level-0 map `fin`. -/
+/-- **The 3-level descent**: levels 2 down to 0, then the level-0 map `fin`. -/
 def descX6 (L : ℕ → LevelX) (fin : XIR) : XIR :=
-  .seq (levelX 3 (L 3)) (.seq (levelX 2 (L 2)) (.seq (levelX 1 (L 1))
-    (.seq (levelX 0 (L 0)) fin)))
+  .seq (levelX 2 (L 2)) (.seq (levelX 1 (L 1)) (.seq (levelX 0 (L 0)) fin))
 
-/-- A group of level `i`: builder and loader within budget, `|S|` within the domain, at most `lns i` lanes a round. -/
+/-- A group of level `i`. -/
 structure GroupOk (i : ℕ) (g : GroupX) : Prop where
   sb : LoopPart g.sb (sbCap i g.n)
   ld : LoopPart g.ld ldCap
@@ -231,7 +250,6 @@ structure LevelOk (i : ℕ) (L : LevelX) : Prop where
   rounds : (L.gs.map GroupX.nr).sum ≤ rds i
   lanes : (L.gs.map fun g ↦ g.nr * g.n).sum ≤ lns i
 
-/-- `groupsX_struct` (twin at `P17H`). -/
 theorem groupsX_struct (i B colB str : ℕ) : ∀ gs : List GroupX, (∀ g ∈ gs, GroupOk i g) →
     WF (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ∧ NoLoopT (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ∧
       ∀ t, outs (groupsX (ht6 i + 1) (ht6 i) B colB str gs) t = 0
@@ -242,22 +260,21 @@ theorem groupsX_struct (i B colB str : ℕ) : ∀ gs : List GroupX, (∀ g ∈ g
     obtain ⟨a', b', c'⟩ := groupsX_struct i B colB str gs fun g' hg' ↦ h g' (List.mem_cons_of_mem _ hg')
     exact ⟨⟨a, a'⟩, ⟨b, b'⟩, fun t ↦ by simp only [groupsX, outs, c, c', Nat.add_zero]⟩
 
-/-- `levelX_struct` (twin at `P17H`). -/
 theorem levelX_struct {i : ℕ} {L : LevelX} (h : LevelOk i L) :
     WF (levelX i L) ∧ NoLoopT (levelX i L) ∧ ∀ t, outs (levelX i L) t = 0 := by
   obtain ⟨a, b, c⟩ := groupsX_struct i L.B L.colB L.str L.gs h.gs
   exact ⟨⟨h.tr.wf, by simp +decide [WF], a⟩, ⟨h.tr.noLoopT, trivial, b⟩,
     fun t ↦ by simp only [levelX, outs, h.tr.outs, c, Nat.add_zero]⟩
 
-/-- A group's cost at level `i`: per round the builder and `Λ`, per lane the loader, `laneIR` and the copy. -/
+/-- A group's cost at level `i`. -/
 theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr : g.nr ≤ rds i) (t : ℕ) :
     cost (groupX (ht6 i + 1) (ht6 i) B colB str g) t ≤
-      g.nr * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+      g.nr * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.nr * g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
           2 ^ (ht6 i + 13)) + 10 := by
-  have h21 := ht6_le i
-  have hp : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) h21
-  have hr6 : rds i ≤ 6 := by unfold rds; split <;> omega
+  have h24 := ht6_le i
+  have hp : 2 ^ ht6 i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) h24
+  have hr6 : rds i ≤ 6 := by simp [rds]
   have hl6 : lns i ≤ 256 := by unfold lns; split <;> omega
   have hn := h.n
   have hmm := h.m
@@ -268,7 +285,7 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
     have := h.ld.cost t; have := laneCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; omega
   have hR : cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
       g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3 ≤
-      (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+      (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) := by
     have := Nat.mul_le_mul_left g.n hX; have := h.sb.cost t
     have := Nat.mul_add g.n (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i)
@@ -276,15 +293,14 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
     have := lamCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; simp only [sbCap] at *; omega
   calc 10 + g.nr * (cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
         g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3)
-      ≤ 10 + g.nr * ((lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+      ≤ 10 + g.nr * ((lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13))) :=
         Nat.add_le_add_left (Nat.mul_le_mul_left _ hR) _
     _ = _ := by ring
 
-/-- A level's groups. -/
 theorem cost_groupsX_le (i B colB str t : ℕ) : ∀ gs : List GroupX, (∀ g ∈ gs, GroupOk i g ∧ g.nr ≤ rds i) →
     cost (groupsX (ht6 i + 1) (ht6 i) B colB str gs) t ≤
-      (gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) +
+      (gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         (gs.map fun g ↦ g.nr * g.n).sum * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 +
           13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) +
           11 * gs.length + 1
@@ -298,15 +314,14 @@ theorem cost_groupsX_le (i B colB str t : ℕ) : ∀ gs : List GroupX, (∀ g �
 
 /-- The part of level `i` outside the decoder. -/
 def exL (i : ℕ) : ℕ :=
-  trCap + rds i * (2 ^ 29 + 34) + lns i * (ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 4
+  trCap + rds i * (2 ^ 30 + 34) + lns i * (ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 4
 
-/-- `cost_levelX_le` (twin at `P17H`). -/
 theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
     cost (levelX i L) t ≤ descLvl i (2 ^ ht6 i) + exL i := by
   have hnr : ∀ g ∈ L.gs, g.nr ≤ rds i := fun g hg ↦ le_trans
     (List.le_sum_of_mem (List.mem_map_of_mem (f := GroupX.nr) hg)) h.rounds
   have h1 := cost_groupsX_le i L.B L.colB L.str t L.gs fun g hg ↦ ⟨h.gs g hg, hnr g hg⟩
-  have h2 := Nat.mul_le_mul_right (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 29 + 23) h.rounds
+  have h2 := Nat.mul_le_mul_right (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) h.rounds
   have h3 := Nat.mul_le_mul_right (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
     2 ^ (ht6 i + 13)) h.lanes
   have h4 := h.tr.cost t
@@ -316,22 +331,20 @@ theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
   simp only [descLvl, exL]
   nlinarith
 
-/-- **The parts outside the decoder fit `2^46`** at shape B. -/
-theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + finCap + 4 ≤ 2 ^ 46 := by
+/-- **The parts outside the decoder fit `2^46`** at B1. -/
+theorem exL_sum_le : exL 0 + exL 1 + exL 2 + finCap + 3 ≤ 2 ^ 46 := by
   simp only [exL, rds, lns, ht6, trCap, ldCap, finCap]
   norm_num
 
-/-- **`DescOk6` of the concrete descent**, from its parts' obligations. -/
-theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk i (L i)) (hf : PartOk fin finCap) :
+/-- **`DescOk6` of the concrete 3-level descent**, from its parts' obligations. -/
+theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 3, LevelOk i (L i)) (hf : PartOk fin finCap) :
     DescOk6 (descX6 L fin) := by
-  obtain ⟨w3, n3, o3⟩ := levelX_struct (hL 3 (by norm_num))
   obtain ⟨w2, n2, o2⟩ := levelX_struct (hL 2 (by norm_num))
   obtain ⟨w1, n1, o1⟩ := levelX_struct (hL 1 (by norm_num))
   obtain ⟨w0, n0, o0⟩ := levelX_struct (hL 0 (by norm_num))
-  refine ⟨⟨w3, w2, w1, w0, hf.wf⟩, ⟨n3, n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [descX6, outs, o3, o2, o1, o0, hf.outs]
-  · have c3 := cost_levelX_le (hL 3 (by norm_num)) t
-    have c2 := cost_levelX_le (hL 2 (by norm_num)) t
+  refine ⟨⟨w2, w1, w0, hf.wf⟩, ⟨n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
+  · simp only [descX6, outs, o2, o1, o0, hf.outs]
+  · have c2 := cost_levelX_le (hL 2 (by norm_num)) t
     have c1 := cost_levelX_le (hL 1 (by norm_num)) t
     have c0 := cost_levelX_le (hL 0 (by norm_num)) t
     have cf := hf.cost t
@@ -341,38 +354,31 @@ theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk
 
 /-! ## Program size: `sizeIR descX6 ≤ 2^19` -/
 
-
-/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,754, 14,099, 13,444,
-12,789 at `P17`; at `P17H` 16,719 … 14,099 (kernel evaluation). -/
-theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 17374 := by
+/-- `lamIR`'s statements at B1 levels (`24, 23, 22`): `18029, 17374, 16719`. -/
+theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 18029 := by
   have e0 : sizeIR (lamIR 24 23 0 0) = 17374 := by decide +kernel
   have e1 : sizeIR (lamIR 23 22 0 0) = 16719 := by decide +kernel
   have e2 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
-  have e3 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
   rw [sizeIR_lamIR_free]
-  rcases i with _ | _ | _ | i
+  rcases i with _ | _ | i
   · exact e0.le.trans (by norm_num)
   · exact e1.le.trans (by norm_num)
   · exact e2.le.trans (by norm_num)
-  · exact e3.le.trans (by norm_num)
 
-/-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
+/-- `laneIR`'s statements at B1 levels: `1617`. -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
   have e0 : sizeIR (laneIR 24 23 0 0) = 1617 := by decide +kernel
   have e1 : sizeIR (laneIR 23 22 0 0) = 1617 := by decide +kernel
   have e2 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
-  have e3 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
-  rcases i with _ | _ | _ | i
+  rcases i with _ | _ | i
   · exact e0.le
   · exact e1.le
   · exact e2.le
-  · exact e3.le
 
-/-- `sizeIR_groupsX_le` (twin at `P17H`). -/
 theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     (∀ g ∈ gs, sizeIR g.sb ≤ sbSz ∧ sizeIR g.ld ≤ ldSz) →
-    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 43640 + 1
+    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 44300 + 1
   | [], _ => by simp [groupsX, sizeIR, blkSteps]
   | g :: gs, h => by
     have hg := h g List.mem_cons_self
@@ -386,31 +392,28 @@ theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     simp only [sbSz, ldSz] at hg
     omega
 
-/-- `sizeIR_levelX_le` (twin at `P17H`). -/
 theorem sizeIR_levelX_le {i : ℕ} {L : LevelX} (h : LevelSz i L) :
-    sizeIR (levelX i L) ≤ trSz + gCap i * 43640 + 4 := by
+    sizeIR (levelX i L) ≤ trSz + gCap i * 44300 + 4 := by
   have h1 := sizeIR_groupsX_le i L.B L.colB L.str L.gs fun g hg ↦ ⟨h.sb g hg, h.ld g hg⟩
-  have h2 := Nat.mul_le_mul_right 43640 h.len
+  have h2 := Nat.mul_le_mul_right 44300 h.len
   have e : sizeIR (levelX i L) = sizeIR L.tr + (1 + sizeIR (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs) + 1)
     + 1 := rfl
   have := h.tr
   omega
 
-/-- **The descent fits `2^19` statements** (X6a's `size_extX6`): `≤ 472,477`. -/
-theorem sizeIR_descX6_le {L : ℕ → LevelX} {fin : XIR} (hS : ∀ i < 4, LevelSz i (L i)) (hf : sizeIR fin ≤ finSz) :
+/-- **The 3-level descent fits `2^19` statements** (`≤ 431,483`). -/
+theorem sizeIR_descX6_le {L : ℕ → LevelX} {fin : XIR} (hS : ∀ i < 3, LevelSz i (L i)) (hf : sizeIR fin ≤ finSz) :
     sizeIR (descX6 L fin) ≤ 2 ^ 19 := by
-  have h3 := sizeIR_levelX_le (hS 3 (by norm_num))
   have h2 := sizeIR_levelX_le (hS 2 (by norm_num))
   have h1 := sizeIR_levelX_le (hS 1 (by norm_num))
   have h0 := sizeIR_levelX_le (hS 0 (by norm_num))
-  simp only [gCap, trSz] at h3 h2 h1 h0
+  simp only [gCap, trSz] at h2 h1 h0
   simp only [finSz] at hf
   simp only [descX6, sizeIR]
   omega
 
-/-! ## From `Lvm6XDescW` -/
+/-! ## Decoder correctness & level semantics -/
 
-/-- **At the five deployed levels** (`h = ht6 i`, the decoder's table dimension `ht6 i + 1`). -/
 theorem descD_correct6 (i : ℕ) {m d : ℕ} (hd : d + 1 ≤ 2 ^ ht6 i) (j : ℕ) (ch : List (E2 × E2))
     (Q : Wd E2 (2 ^ ht6 i) (m + j)) (a : ℕ) (Tc : CT E2 m) (T : Tup E2 m) (hj : d + 3 + j ≤ a)
     (hG : GoodL d (domE (ht6 i) ((ht6_le i).trans (by norm_num))) j ch Q a) (hR : RepT d Tc T)
@@ -421,10 +424,6 @@ theorem descD_correct6 (i : ℕ) {m d : ℕ} (hd : d + 1 ≤ 2 ^ ht6 i) (j : ℕ
         j ch Q Tc) T₀ ∧ DegLE d T₀ ∧ a - j ≤ (agree (domE (ht6 i) ((ht6_le i).trans (by norm_num))) T₀ Q).card :=
   descD_correctE _ le_rfl (by have := ht6_le i; omega) hd j ch Q a Tc T hj hG hR hT hA
 
-/-! ## From `Lvm6XDescGroups` -/
-
-/-- **A level on the machine**: the transition `L.tr`, then `rRd := 0`, then the groups; from a transition whose
-end state satisfies `Q 0` with the heap below `B` equal to `M₀`, the level ends in `Q (Σ nr)`. -/
 theorem levelX_sem (I : Array Word) (i : ℕ) (L : LevelX) (M₀ : Mem) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
     (Q : ℕ → St → Prop) (hN64 : ht6 i + 1 ≤ 64) (hB : regs ≤ L.B) (hcol : fdEnd L.B (ht6 i) ≤ L.colB)
     (hstr : 2 ^ ht6 i ≤ L.str) (hQ : ∀ j, HeapPred (Q j)) (s : St)
@@ -456,10 +455,6 @@ theorem levelX_sem (I : Array Word) (i : ℕ) (L : LevelX) (M₀ : Mem) (Ss : �
   rw [Nat.zero_add] at b1
   exact ⟨b1, b2, b3.trans o0, b6⟩
 
-/-! ## From `Lvm6XDescTr` -/
-
-/-- **A level with the transition `trIR`** (`levelX_sem`'s transition hypothesis discharged): `M₀` is the heap after
-the transition; `Q 0` follows from the chain's words and the tables. -/
 theorem levelX_sem_tr (I : Array Word) (i : ℕ) (L : LevelX) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
     (Q : ℕ → St → Prop) (hN64 : ht6 i + 1 ≤ 64) (hBr : regs ≤ L.B) (hcol : fdEnd L.B (ht6 i) ≤ L.colB)
     (hstr : 2 ^ ht6 i ≤ L.str) (hQ : ∀ j, HeapPred (Q j)) (s : St) (hM : Inv s.M)
@@ -487,11 +482,6 @@ theorem levelX_sem_tr (I : Array Word) (i : ℕ) (L : LevelX) (Ss : ℕ → List
     ⟨a3, hQ0 _ a3 a1 a2, fun _ _ _ ↦ rfl⟩ hgs
   exact ⟨b1, b2, b3.trans a4, b4⟩
 
-/-! ## From `Lvm6XDescLv` -/
-
-/-- **A level on the machine, by X9's parts**: from any transition (`M₀` the heap after it), the level ends with
-the columns `colsL (Σ nr)` from the columns after the transition, `Inv`, the transition's output, and the heap
-below `B` of `M₀`. -/
 theorem levelX_cols (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {d tb tS : ℕ} (nc : ℕ → ℕ)
     (hN64 : ht6 i + 1 ≤ 64) (hB : regs ≤ L.B) (hE : fdEnd L.B (ht6 i) < 2 ^ 64)
     (hNN : (ht6 i + 1) * (ht6 i + 1) ≤ 8 * 2 ^ ht6 i) (hd : d + 3 ≤ 2 ^ ht6 i) (hcol : fdEnd L.B (ht6 i) ≤ L.colB)
@@ -512,15 +502,6 @@ theorem levelX_cols (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {d tb tS : 
     ⟨htr, ⟨fun _ _ _ _ ↦ rfl, fun _ _ _ ↦ rfl⟩, fun _ _ _ ↦ rfl⟩
     (groupsSem_L I M₀ _ nc (by omega) (by omega) (by omega) hB hE hNN hd hcol hstr htb htS L.gs 0 hgs)
 
-
-/-! ## From `Lvm6XInd` -/
-
-/-- **The level theorem**: a level run from a transition whose round tables are `TblOK` for the rounds `rs` of the
-level's word `Q`, whose layout gives `GrpsOK` once every round's list has `d + 3` positions (`GrpsLay` with `grpsOK_of_lay`, or
-EXG's `grpsOK`), and whose columns represent the coefficients `Tc` of a start tuple `P`
-with W1's start facts (`GoodRs` a round, `P`'s degree, agreement with the folded word and claim) ends with its first `nc J`
-columns representing the coefficients of a tuple `T` of degree `≤ d` agreeing with `Q` on `a` columns and with `W T = σ`
-(the backward chain's tuple), `Inv`, the transition's output and the heap below `B` of the transition. -/
 theorem levelX_back (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS m J : ℕ} (nc : ℕ → ℕ)
     (hh : ht6 i = h) {dom : Fin (2 ^ h) ↪ E2} (hdom : ∀ j, dom j = algebraMap BF64 E2 (ptK j))
     (hN64 : ht6 i + 1 ≤ 64) (hB : regs ≤ L.B) (hE : fdEnd L.B (ht6 i) < 2 ^ 64)
@@ -561,10 +542,8 @@ theorem levelX_back (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS 
   rw [hJ] at hQL
   exact hQL.1 _ hq x hx
 
-/-! ## From `Lvm6XIndChain` -/
+/-! ## Level inputs & chain helpers -/
 
-/-- **A level's machine inputs** at state `s`: the level's numbers, the transition's `Inv` and output, the layout,
-the round tables of the rounds `rs` on the level's word `Q`, the start columns representing `Tc`. -/
 structure LvRun (I : Array Word) (i : ℕ) (L : LevelX) (s : St) (h d tb tS m J : ℕ) (nc : ℕ → ℕ) (nO lo : ℕ)
     (dom : Fin (2 ^ h) ↪ E2) (rs : List (Rnd E2)) (Q : Wd E2 (2 ^ h) (m + J)) (Tc : CT E2 m) : Prop where
   hh : ht6 i = h
@@ -590,7 +569,6 @@ structure LvRun (I : Array Word) (i : ℕ) (L : LevelX) (s : St) (h d tb tS m J 
   hlo : lo ≤ L.B
   hfr : ∀ x, regs ≤ x → x < lo → rd (semXIR I L.tr s).M x = rd s.M x
 
-/-- **`levelX_back` from the machine inputs.** -/
 theorem levelX_run (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS m J : ℕ} {nc : ℕ → ℕ} {nO lo : ℕ}
     {dom : Fin (2 ^ h) ↪ E2} (hdom : ∀ j, dom j = algebraMap BF64 E2 (ptK j)) {rs : List (Rnd E2)}
     {Q : Wd E2 (2 ^ h) (m + J)} {Tc : CT E2 m} (H : LvRun I i L s h d tb tS m J nc nO lo dom rs Q Tc)
@@ -612,8 +590,6 @@ section Steps
 
 variable {WI : WtIface E2} {I' : ChalIface E2} {εmax : ℝ≥0∞}
 
-/-- **The final level on the machine**: from the level's opening facts (rounds, final polynomial `fpoly sc`) and
-the machine's inputs with start columns representing `fpoly sc`. -/
 theorem fin_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ nO lo : ℕ} (V : FinLv E2 WI (2 ^ h) ℓ) {a : ℕ}
     (hok : FinOK I' εmax V a) (hdom : ∀ j, V.Fv.dom j = algebraMap BF64 E2 (ptK j)) (hd1 : 1 ≤ V.Fv.d)
     (w : WI.Wt (0 + ℓ)) (σ : E2) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (hw : V.WOK w) (rs : List (Rnd E2)) (sc : List E2)
@@ -633,9 +609,6 @@ theorem fin_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ nO lo :
   exact levelX_run I i L s hdom H hG hok.hchain hok.ha
     (fun t h1 h2 ↦ h3_of_round (hok.hpar t h1 h2).1 hd1 (H.hh ▸ H.hd)) hR (V.Fv.fdeg sc) hA hC'
 
-/-- **A mid level on the machine**: from the level's opening facts (rounds, `TailFacts` of the tail `o`), a tuple
-`U` of the next level satisfying the next claim, and the machine's inputs with start columns representing
-`cand o.hi U`. -/
 theorem mid_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ n' ℓ' nO lo : ℕ}
     (M : MidLv E2 WI (2 ^ h) ℓ n' ℓ') (rest : Lad E2 WI n' ℓ') {a : ℕ}
     (hok : MidOK I' εmax M a rest.i rest.dom rest.d rest.WOK) (hdom : ∀ j, M.L.dom j = algebraMap BF64 E2 (ptK j))
@@ -671,86 +644,20 @@ theorem mid_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ n' ℓ'
 
 end Steps
 
-/-- **A mid level's machine inputs** at state `s` (after the next level `Lp`) for the rounds `rs` and the tail `o`:
-for every tuple `U` the next level's first `nP` columns represent (degree `d'`), if the heap below `b` is still the
-front's (`s₀`) and `Inv` holds, the level's transition (with the glue) starts from columns representing `cand o.hi U` and keeps the
-heap below `lo`. -/
 def GlueIn (I : Array Word) (k : ℕ) (L Lp : LevelX) (s₀ : St) (b lo : ℕ) (s : St) {h ℓ n' ℓ' : ℕ}
     (M : MidLv E2 WtE (2 ^ h) ℓ n' ℓ') (d' nP nO : ℕ) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs : List (Rnd E2)) (o : TailOut E2 M.L.ko M.L.t (2 ^ h)) : Prop :=
   ∀ U : Tup E2 (0 + ℓ'), RepAt s.M Lp d' nP U → Agree s₀ s b → Inv s.M → ∃ tb tS nc Tc, RepT M.L.d Tc (M.L.cand o.hi U) ∧
     LvRun I k L s h M.L.d tb tS 0 ℓ nc nO lo M.L.dom rs (M.word (cs.take (M.i + 1))) Tc
 
-/-- **The final level's machine inputs** at state `s` for the rounds `rs` and the final scalars `sc`. -/
 def FinIn (I : Array Word) (k : ℕ) (L : LevelX) (lo : ℕ) (s : St) {h ℓ : ℕ} (V : FinLv E2 WtE (2 ^ h) ℓ) (nO : ℕ)
     (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (rs : List (Rnd E2)) (sc : List E2) : Prop :=
   ∃ tb tS nc Tc, RepT V.Fv.d Tc (V.Fv.fpoly sc) ∧
     LvRun I k L s h V.Fv.d tb tS 0 ℓ nc nO lo V.Fv.dom rs (V.word (cs.take (V.i + 1))) Tc
 
-/-- **The state after the first `j` levels** of `descX6` (levels `3, …, 4 − j`). -/
+/-- **The state after the first `j` levels** of 3-level `descX6` (levels `2, …, 3 − j`). -/
 def lvRun (I : Array Word) (Lv : ℕ → LevelX) (s₀ : St) : ℕ → St
   | 0 => s₀
-  | j + 1 => semXIR I (levelX (3 - j) (Lv (3 - j))) (lvRun I Lv s₀ j)
-
-/-- Level 0's word at `P17H` reads commitment `0` only. -/
-theorem ladG_word_take (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) :
-    midG0.word (cs.take (midG0.i + 1)) = wordE true 0 (0 + 6) 22 cs := by
-  funext u p
-  show wordE true 0 (0 + 6) 22 (cs.take 1) u p = wordE true 0 (0 + 6) 22 cs u p
-  simp only [wordE, List.getElem?_take, Nat.zero_lt_one, ite_true]
-
-/-- **The descent's machine inputs at `P17H`** (the front's words and challenges, the levels and their glue): for
-every decomposition of the opening's log `l` into the levels' runs, each level's inputs at the state the levels below
-leave, given that the heap below `b` is still the front's; levels 3–1 keep the heap below `b`, level 0 leaves `n₀`
-columns. -/
-def Mach (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
-    (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
-  ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-    RunMid midG0 l rs0 o0 l1 → RunMid midG1 l1 rs1 o1 l2 → RunMid midG2 l2 rs2 o2 l3 →
-    RunFin finG l3 rs3 sc →
-    FinIn I 3 (Lv 3) b (lvRun I Lv s₀ 0) finG (2 * 2 ^ 4) cs rs3 sc ∧
-    GlueIn I 2 (Lv 2) (Lv 3) s₀ b b (lvRun I Lv s₀ 1) midG2 finG.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs2 o2 ∧
-    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 2) midG1 midG2.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
-    GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (lvRun I Lv s₀ 3) midG0 midG1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
-
-/-- **The four levels chained at `P17H`** (the ladder `ladG`): from the opening's facts for a multiaffine claim and
-the machine's inputs tied to the opening's log, after level 0 the first `n₀` columns represent a level-0 tuple of
-degree `≤ 2^18 + 5` agreeing with commitment 0's word on `1,060,192` columns and satisfying the claim (`Back`'s
-facts), with `Inv` and the output of the state before the descent. -/
-theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
-    (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladG (w₀ cl) cl.2 (1060198 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
-    ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      1060198 - 6 ≤ (agree (domE 22 (by norm_num)) U (wordE true 0 (0 + 6) 22 cs)).card ∧
-      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 4).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
-      Inv (lvRun I Lv s₀ 4).M ∧ (lvRun I Lv s₀ 4).o = s₀.o := by
-  obtain ⟨k0, k1, k2, k3⟩ := ladG_ok
-  have hw0 : midG0.WOK (w₀ cl) := ⟨rfl, MA_w₀ cl hma⟩
-  obtain ⟨rs0, a0, b0, e0, hr0, hG0, o0, c0, l1, f0, ho0, htf0, hs1⟩ := hs
-  obtain ⟨rs1, a1, b1, e1, hr1, hG1, o1, c1, l2, f1, ho1, htf1, hs2⟩ := hs1
-  obtain ⟨rs2, a2, b2, e2, hr2, hG2, o2, c2, l3, f2, ho2, htf2, hs3⟩ := hs2
-  obtain ⟨rs3, a3, b3, e3, hr3, hG3, sc, c3, d3, f3, hsc, hA3, hC3⟩ := hs3
-  obtain ⟨m3, m2, m1, m0⟩ := hM rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc
-    ⟨a0, c0, by rw [e0, f0], hr0, ho0⟩ ⟨a1, c1, by rw [e1, f1], hr1, ho1⟩ ⟨a2, c2, by rw [e2, f2], hr2, ho2⟩
-    ⟨a3, c3, d3, by rw [e3, f3], hr3, hsc⟩
-  have hw1 := k0.hglue _ hw0 rs0 o0
-  have hw2 := k1.hglue _ hw1 rs1 o1
-  have hw3 := k2.hglue _ hw2 rs2 o2
-  have g0 : Agree s₀ (lvRun I Lv s₀ 0) b := fun _ _ _ ↦ rfl
-  obtain ⟨U3, hU3, hA3', hW3, hR3, hI3, hO3, hF3⟩ := fin_step I 3 (Lv 3) (lvRun I Lv s₀ 0) finG k3 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ 6 - 1 + 4; norm_num) _ _ cs hw3 rs3 sc hG3 hA3 hC3 m3
-  have g1 : Agree s₀ (lvRun I Lv s₀ 1) b := g0.step hF3
-  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := mid_step I 2 (Lv 2) (lvRun I Lv s₀ 1) midG2 _ k2 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (9 + 1) - 1 + 4; norm_num) _ _ cs hw2 rs2 o2 hG2 htf2 U3 hU3 hA3' hW3 (m2 U3 hR3 g1 hI3)
-  have g2 : Agree s₀ (lvRun I Lv s₀ 2) b := g1.step hF2
-  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := mid_step I 1 (Lv 1) (lvRun I Lv s₀ 2) midG1 _ k1 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (13 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g2 hI2)
-  have g3 : Agree s₀ (lvRun I Lv s₀ 3) b := g2.step hF1
-  obtain ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0, -⟩ := mid_step I 0 (Lv 0) (lvRun I Lv s₀ 3) midG0 _ k0 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (17 + 1) - 1 + 6; norm_num) (w₀ cl) cl.2 cs hw0 rs0 o0 hG0 htf0 U1 hU1 hA1'
-    hW1 (m0 U1 hR1 g3 hI1)
-  have e : midG0.word (cs.take (midG0.i + 1)) = wordE true 0 (0 + 6) 22 cs := ladG_word_take cs
-  rw [e] at hA0'
-  exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans (hO2.trans hO3))⟩
+  | j + 1 => semXIR I (levelX (2 - j) (Lv (2 - j))) (lvRun I Lv s₀ j)
 
 end Lvm6.XGB
