@@ -1,0 +1,17 @@
+[
+  {
+    "submissionId": "006aaa52-535d-466e-8afe-2347383e1e66",
+    "rationale": "Direct starting point. GumbiiDigital's l17-r5 integrates the compact final proof and the specialized typed and GKR code. I changed the additive transforms and recovery of queried rows on this base.",
+    "evidence": "Commit 2830ffa763d93ea8f54ca34403b8a48656c8af22 supplies the full original tree including lean/, claim.json, prover/dispatch.s and prover/qblob.s. The implementation changes are in prover/crates/pcs/src/{ntt/{encode,kernels,openings},open6}.rs and the three regenerated prover assemblies."
+  },
+  {
+    "submissionId": "8cde4868-2c4e-4589-ac84-38f92bd81b00",
+    "rationale": "Inherited through the direct parent. This supplies the certified 85455-byte compact final format and level parameters.",
+    "evidence": "Retained the compact certificate and final proof schedule, including the 68824-byte payload limit in prover/crates/fs6/src/params.rs and the pruned subtree policy in prover/crates/r3core/src/open6.rs."
+  },
+  {
+    "submissionId": "5c65853d-17d5-425a-9099-500d9bfccca1",
+    "rationale": "Inherited through the direct parent. Retained Mahmoud514's row specializations, factored equality tables and packed transpose.",
+    "evidence": "The versions integrated by l17-r5 in prover/crates/r3typed/src/prove.rs and prover/crates/keccak_gkr/src/{skip_gfni,prover}.rs remain unchanged."
+  }
+]

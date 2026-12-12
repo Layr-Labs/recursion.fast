@@ -114,6 +114,59 @@ fn fs6_kats() -> u32 {
             &mut fails,
         );
     }
+    // L7: shape B's literals against its schedule in this build's variant (C12 `LVM6_B_HOTWIRE`):
+    // qS, raw |π|, the logical and short CompactB fronts, |π_16|, fsLenOK, and the ShortFront table's totals
+    if sh.log_blocks == 17 {
+        let pb = &fs6::params::PB;
+        let all: Vec<_> = fs6::schedule::fixed_parts_b(pb).into_iter().flat_map(|(_, v)| v).collect();
+        let (a, _) = fs6::schedule::tally_from(pb, &all, 0, false).unwrap();
+        let table = fs6::params::short_front_widths();
+        // L9 DIET / DIET-Wire: the wire front is the active codec's, not the ShortFront table's
+        let short: usize = if fs6::params::B_DIET {
+            fs6::diet::wire_len()
+        } else if fs6::params::B_WIRE_DIET {
+            fs6::diet::wire_diet_len()
+        } else {
+            table.iter().map(|&(c, w)| c * w).sum()
+        };
+        let logical: usize = table.iter().map(|&(c, _)| 8 * c).sum();
+        let diet = if fs6::params::B_DIET {
+            use fs6::diet::Word;
+            let l = fs6::diet::layout();
+            let bits: usize = l.iter().map(|w| if let Word::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == Word::Data).count();
+            format!(" (diet: H0 {} B, D {} scalars {} B, {data} data words, nonce stream {bits} bits {} B)",
+                8 * fs6::diet::HDR_CONST_WORDS.len(), fs6::diet::DERIVED, 16 * fs6::diet::DERIVED, bits.div_ceil(8))
+        } else if fs6::params::B_WIRE_DIET {
+            use fs6::diet::WireWord;
+            let l = fs6::diet::wire_diet_layout();
+            let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == WireWord::Data).count();
+            format!(" (wire-diet v2: {data} data words, 3 const, 4 copy, 2 zero, nonce stream {bits} bits {} B)", bits.div_ceil(8))
+        } else {
+            String::new()
+        };
+        check(
+            (2 + a.queries, pb.hdr_len() + a.body) == (pb.qs, pb.pi_len)
+                && fs6::schedule::fs_len_ok_for(pb, &a)
+                && (logical, short) == (fs6::params::PB_COMPACT_FRONT, fs6::params::PB_COMPACT_SHORT_FRONT)
+                && fs6::params::PB_COMPACT_LEN == fs6::params::PB_COMPACT_SHORT_FRONT + fs6::params::PB_COMPACT_PAYLOAD,
+            &format!(
+                "shape B (hotwire {}{}): qS {}, nonces {}, raw |π| {}, logical front {}, short front {}{diet}, payload {}, CompactB |π| {}, fsLenOK",
+                fs6::params::B_HOTWIRE as u8,
+                // L9: the flags in force
+                [(fs6::params::B_C2, ", c2 1"), (fs6::params::B_DIET, ", diet 1"), (fs6::params::B_WIRE_DIET, ", wire-diet 1")].iter().filter(|x| x.0).map(|x| x.1).collect::<String>(),
+                pb.qs,
+                a.nonces,
+                pb.pi_len,
+                fs6::params::PB_COMPACT_FRONT,
+                fs6::params::PB_COMPACT_SHORT_FRONT,
+                fs6::params::PB_COMPACT_PAYLOAD,
+                fs6::params::PB_COMPACT_LEN
+            ),
+            &mut fails,
+        );
+    }
     let k: [u8; 32] = std::array::from_fn(|i| (i as u8).wrapping_mul(7).wrapping_add(1));
     let o = fs6::oracle::Local::keyed(&k);
     let want = [
