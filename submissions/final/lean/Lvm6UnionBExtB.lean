@@ -70,9 +70,9 @@ theorem lenB (hFB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B
         try simp only [Option.some.injEq, Prod.mk.injEq] at hx'
         obtain ⟨-, rfl⟩ := hx'
         rw [List.length_drop, Array.length_toList] at hB
-        have hp : piLenOfB P17B = 135896 := piLen_P17B
+        have hp : piLenOfB P17B = 101960 := piLen_P17B
         have hsz : π.size = π.data.size := rfl
-        show π.size = 135896
+        show π.size = 101960
         unfold piLenOfB at hp
         have h1 : V.hdrLen (toV P17) = 824 := rfl
         have h2 : hdrLen P17B = 824 := rfl
@@ -219,7 +219,7 @@ theorem obligB_of (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (vk : Digest) 
 theorem certifiedFinal (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
     (hqB : ∀ H vk c π, ((VSB vk c π).queries H).length ≤ qVlvm)
     (hO : ∀ (hB : V.staticOk6 V.base6 = true) vk, ObligL1 hB VSB vk) :
-    CertificateR declared6 (submissionOf (VScU3 VSB)
+    CertificateR XB.declared6B (XB.submissionOfB (VScU3 VSB)
       (EXU3 (accV (VScU3 VSB)) DD (X.decGOf X.frontIRG XG.descG) (decBOf frontIRB descBc))
       (XB.extXU3 DD (X.decGOf X.frontIRG XG.descG) (decBOf frontIRB descBc))) :=
   certifiedU3X VSB hBoff hqB XB.descOkGBc XB.sizeIR_descBc fun hB vk => obligB_of hB VSB vk _ (hO hB vk)

@@ -1,7 +1,7 @@
 -- New for H6 (shape B, helper L1e): T3a at shape B. `ProgB.commitB` (§6.1 on `levsB P17B`: `CAP(0)`, `B`,
--- `G(18) D(22)`, `E(1)`), run after the `p_B` reads (a commit-free prefix), is pinned, makes one commitment and ties
--- claim 0 to the candidates of the shape-B seam `IDBc` (ball `ballDB`, at most 141 members; claim 0 `claim0B`, 23
--- coordinates). The pin's collision count is `C(141, 2)·23` points per `|E2|^22`, admitted at grind 18.
+-- `G(20) D(22)`, `E(1)`), run after the `p_B` reads (a commit-free prefix), is pinned, makes one commitment and ties
+-- claim 0 to the candidates of the shape-B seam `IDBc` (ball `ballDB`, at most 227 members; claim 0 `claim0B`, 23
+-- coordinates). The pin's collision count is `C(227, 2)·23` points per `|E2|^22`, admitted at grind 20 (L9).
 import Lvm6WhirCommit
 import Lvm6WOBOpen
 import Lvm6VBOod
@@ -46,7 +46,7 @@ noncomputable def IDBc : OpeningIface where
   pinned_append h l hp := ⟨hp.1.append l, by rw [candsDBc_append hp.1]; exact hp.2⟩
   pinned_sub _ hp := hp.2
   ball := ballDB
-  L₀ := 141
+  L₀ := 227
   ball_card h _ := ballDB_card h
   ball_append h l hp := ballDB_append hp.1.1 l
   cands_append h l hp := candsDBc_append hp.1 l
@@ -56,7 +56,7 @@ noncomputable def IDBc : OpeningIface where
 
 /-- The shape-B level-0 ball of a list of commitments. -/
 noncomputable def ballCB (cs : List (ℕ × ℕ × Word)) : Set Stack :=
-  decDB '' ↑(tupleList (domE 23 (by norm_num)) (wordE true 0 (0 + 5) 23 cs) (1507529 - 5) (2 ^ 18 - 1 + 5))
+  decDB '' ↑(tupleList (domE 23 (by norm_num)) (wordE true 0 (0 + 6) 23 cs) (1064880 - 6) (2 ^ 17 - 1 + 6))
 
 theorem ballDB_ballCB (h : List Ev) : ballDB h = ballCB (commits h) := ballDB_eq h
 
@@ -93,15 +93,15 @@ theorem evalSB_eq_mle (u : Fin 23 → E2) (q : Stack) :
       map_sub, MvPolynomial.eval_X, map_one]
     rw [CharTwo.sub_eq_add]
 
-theorem decDB_periodic (U : Tup E2 (0 + 5)) (x : ℕ) :
+theorem decDB_periodic (U : Tup E2 (0 + 6)) (x : ℕ) :
     decDB U x = decDB U (bitsToNat fun i : Fin 23 ↦ x.testBit i) := by
-  have e1 : (fun i : Fin (0 + 5) ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit (18 + i)) =
-      fun i : Fin (0 + 5) ↦ x.testBit (18 + i) := funext fun i ↦
-    testBit_bitsToNat (fun i : Fin 23 ↦ x.testBit i) (Fin.natAdd 18 i)
-  have e2 : (fun i : Fin 18 ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit i) =
-      fun i : Fin 18 ↦ x.testBit i := funext fun i ↦
-    testBit_bitsToNat (fun i : Fin 23 ↦ x.testBit i) (Fin.castAdd 5 i)
-  show _ = (lowMsgF 18 (U fun i ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit (18 + i))
+  have e1 : (fun i : Fin (0 + 6) ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit (17 + i)) =
+      fun i : Fin (0 + 6) ↦ x.testBit (17 + i) := funext fun i ↦
+    testBit_bitsToNat (fun i : Fin 23 ↦ x.testBit i) (Fin.natAdd 17 i)
+  have e2 : (fun i : Fin 17 ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit i) =
+      fun i : Fin 17 ↦ x.testBit i := funext fun i ↦
+    testBit_bitsToNat (fun i : Fin 23 ↦ x.testBit i) (Fin.castAdd 6 i)
+  show _ = (lowMsgF 17 (U fun i ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit (17 + i))
     fun i ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit i).re
   rw [e1, e2]
   rfl
@@ -119,7 +119,7 @@ theorem tabQB_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ bal
 theorem ballCB_finite (cs : List (ℕ × ℕ × Word)) : (ballCB cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
 
-theorem ballCB_card (cs : List (ℕ × ℕ × Word)) : (ballCB_finite cs).toFinset.card ≤ 141 := by
+theorem ballCB_card (cs : List (ℕ × ℕ × Word)) : (ballCB_finite cs).toFinset.card ≤ 227 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballCB_finite cs)]
   unfold ballCB
   refine (Set.ncard_image_le (Finset.finite_toSet _)).trans ?_
@@ -128,10 +128,10 @@ theorem ballCB_card (cs : List (ℕ × ℕ × Word)) : (ballCB_finite cs).toFins
   decide +kernel
 
 open Classical in
-/-- **The pin's bad points at shape B**: at most `C(141, 2)·23·|E2|^22`. -/
+/-- **The pin's bad points at shape B**: at most `C(227, 2)·23·|E2|^22`. -/
 theorem card_collide_leB (cs : List (ℕ × ℕ × Word)) :
     (univ.filter fun u : Fin 23 → E2 ↦ ¬ GoodWB (fun pt ↦ eqPt (List.ofFn u) pt) cs).card ≤
-      Nat.choose 141 2 * 23 * Fintype.card E2 ^ 22 := by
+      Nat.choose 227 2 * 23 * Fintype.card E2 ^ 22 := by
   set B := (ballCB_finite cs).toFinset
   let bad : Finset Stack → Finset (Fin 23 → E2) := fun s ↦
     univ.filter fun u ↦ ∃ q ∈ s, ∃ q' ∈ s, q ≠ q' ∧ mleEval u (tabQB q) = mleEval u (tabQB q')
@@ -170,13 +170,13 @@ theorem card_collide_leB (cs : List (ℕ × ℕ × Word)) :
     _ ≤ ∑ _s ∈ B.powersetCard 2, 23 * Fintype.card E2 ^ 22 := Finset.sum_le_sum hbad
     _ = B.card.choose 2 * (23 * Fintype.card E2 ^ 22) := by
         rw [Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-    _ ≤ Nat.choose 141 2 * (23 * Fintype.card E2 ^ 22) :=
+    _ ≤ Nat.choose 227 2 * (23 * Fintype.card E2 ^ 22) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballCB_card cs))
     _ = _ := by ring
 
 /-- The OOD group's escape at shape B. -/
 noncomputable def eOodB : ℝ≥0∞ :=
-  (2 : ℝ≥0∞)⁻¹ ^ 18 * ((Nat.choose 141 2 * 23 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
+  (2 : ℝ≥0∞)⁻¹ ^ 20 * ((Nat.choose 227 2 * 23 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
 
 theorem eOodB_le : eOodB ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
   unfold eOodB
@@ -185,13 +185,13 @@ theorem eOodB_le : eOodB ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
 
 open Classical in
 theorem grpE_good_leB (cs : List (ℕ × ℕ × Word)) :
-    grpE E2 18 22 (fun u ↦ ¬ (cs.length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
+    grpE E2 20 22 (fun u ↦ ¬ (cs.length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
       eOodB ∨ cs.length ≠ 1 := by
   by_cases hl : cs.length = 1
   · left
     unfold grpE eOodB
     have hq : Fintype.card E2 ≠ 0 := Fintype.card_ne_zero
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 18 * (((Nat.choose 141 2 * 23 : ℕ) : ℝ≥0∞) *
+    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 20 * (((Nat.choose 227 2 * 23 : ℕ) : ℝ≥0∞) *
             (Fintype.card E2 : ℝ≥0∞) ^ 22) / (Fintype.card E2 : ℝ≥0∞) ^ (22 + 1) := by
           gcongr
           refine le_trans (Nat.cast_le.mpr (Finset.card_le_card (t := univ.filter fun u ↦
@@ -202,10 +202,10 @@ theorem grpE_good_leB (cs : List (ℕ × ℕ × Word)) :
       _ = _ := by rw [← mul_assoc, ennr_div_pow _ hq]
   · exact Or.inr hl
 
-noncomputable def cGrp0B : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
+noncomputable def cGrp0B : Spec (grp6 20 22) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ ((commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn (gv (k := 23) z)) pt)
       (commits h)) ∧ z.length = 23) Lvm6.εI 0 0 :=
-  ((chalE2.grpSpec 18 22 (by show 18 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
+  ((chalE2.grpSpec 20 22 (by show 20 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
       (fun u cs ↦ cs.length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn u) pt) cs) eOodB
       (eOodB_le.trans_lt εI_lt_one)
       (fun cs hl ↦ (grpE_good_leB cs).resolve_right fun h ↦ h hl)).mono
@@ -214,7 +214,7 @@ noncomputable def cGrp0B : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
       obtain ⟨x, c, cs, -, hl, rfl⟩ := grp6_run ha
       simp [hl])
 
-noncomputable def cGrpB : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
+noncomputable def cGrpB : Spec (grp6 20 22) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ (commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   cGrp0B.mono (fun _ h ↦ h) (fun z h hp ↦ by
       obtain ⟨⟨hl, hg⟩, hz⟩ := hp
@@ -240,7 +240,7 @@ def CorePostB (c₀ : StackClaim6) (h : List Ev) : Prop :=
     GoodWB (fun pt ↦ eqPt z pt) (commits h)
 
 theorem commitB_eq : ProgB.commitB = (VerifierProgram.readCommitment 23 64 >>= fun _ ↦ e2Sep >>= fun _ ↦
-    grp6 18 22 >>= fun z ↦ e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)) := rfl
+    grp6 20 22 >>= fun z ↦ e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)) := rfl
 
 noncomputable def commitCoreB :
     Spec ProgB.commitB (fun h ↦ commits h = []) CorePostB Lvm6.εI 0 0 := by

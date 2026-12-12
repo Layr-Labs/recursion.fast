@@ -42,11 +42,19 @@ def msgH (hh xl : ℕ) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (
 /-- **The two-half selector** `Π_{xl ≤ j < hh} pt_j` (bit `hh` free). -/
 def selXHF {F : Type} [Field F] (hh xl : ℕ) (pt : List F) : F := selXF xl (pt.take hh)
 
-/-- **The two-half `KS` link at `E2`**: `ksLinkProgE2 (hh + 1)` with the selector `selXHF hh xl`. -/
+/-- `link-in`: the four link values `Y, in, M, X` from the three sent (`Y, M, X`) and the shift rounds' final value
+`fin`: `in = (fin + shift·Y)·eq⁻¹ + M + sel·X`, the check solved for it (characteristic 2). The check stays: at
+`eq = 0` it reads `fin = shift·Y`. -/
+def linkVals (sh eq sel fin : E2) (v3 : List E2) : List E2 :=
+  [v3.getD 0 0, (fin + sh * v3.getD 0 0) * eq⁻¹ + v3.getD 1 0 + sel * v3.getD 2 0, v3.getD 1 0, v3.getD 2 0]
+
+/-- **The two-half `KS` link at `E2`**: `ksLinkProgE2 (hh + 1)` with the selector `selXHF hh xl`; `link-in`: `Y, M, X`
+read, `in` derived (`linkVals`). -/
 def ksLinkProgE2H (hh xl : ℕ) (rows : List ℕ) : VerifierProgram (List E2 × (List E2 × E2) × List E2) :=
   e2Samples gC1 (hh + 1 + 5) >>= fun kchal ↦
   sumcheckE2 gC2 0 3 (List.replicate (hh + 1) none) >>= fun kshift ↦
-  e2Reads 4 >>= fun vals ↦
+  e2Reads 3 >>= fun v3 ↦
+  let vals := linkVals (contShiftF rows (kchal.take (hh + 1)) kshift.1) (eqEvalF (kchal.take (hh + 1)) kshift.1) (selXHF hh xl kshift.1) kshift.2 v3
   VerifierProgram.require (kshift.2 =
     contShiftF rows (kchal.take (hh + 1)) kshift.1 * vals.getD 0 0 +
       eqEvalF (kchal.take (hh + 1)) kshift.1 * (vals.getD 1 0 + vals.getD 2 0 +
@@ -210,8 +218,9 @@ theorem ksLinkSpecE2H (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hh xl
     if hs : kshift.1.length = (hh + 1) then
       ((e2ReadsSpec (T := T) hst
           (fun q ↦ kshift.2 = FksF (hh + 1) (hh + 1) rows (ks q) (Y q) (M0 q) (T' q) (kchal.drop (hh + 1))
-            (kchal.take (hh + 1)) ([] ++ kshift.1) ∧ R q) hT 3).mono
-        (fun _ hd ↦ hd.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun vals ↦
+            (kchal.take (hh + 1)) ([] ++ kshift.1) ∧ R q) hT 2).mono
+        (fun _ hd ↦ hd.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun v3 ↦
+      let vals := linkVals (contShiftF rows (kchal.take (hh + 1)) kshift.1) (eqEvalF (kchal.take (hh + 1)) kshift.1) (selXHF hh xl kshift.1) kshift.2 v3
       (Spec.require (Post := fun _ hist ↦ Doomed C (fun q ↦
           KsClaimsE2H hh xl (ks q) (Y q) (M q) (X q) (kchal.drop (hh + 1)) kshift.1 vals ∧ R q) hist)
         (fun _ hd hcond ↦ Doomed.mono hd.2 fun q ⟨⟨h1, h2', h3, h4⟩, hR⟩ ↦ ⟨by

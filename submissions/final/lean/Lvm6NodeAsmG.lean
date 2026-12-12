@@ -162,7 +162,7 @@ end Static
 theorem outRel6 {q : Stack} (hS : SP.SGood6 q) : Lvm.KG.OutRel 13 25 (SP.spOf q) (SP.yOf q) := hS.2.1
 
 theorem spongeLink6 {q : Stack} (hS : SP.SGood6 q) :
-    Lvm.KG.SpongeLink 13 (rowsBK2 4020 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
+    Lvm.KG.SpongeLink 13 (rowsBK2 4032 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
       (Lvm.KG.ksMsg 7168 (SP.mOf q) (SP.xOf q)) := by
   have hl := hS.2.2
   unfold SP.LinkRel at hl
@@ -235,6 +235,10 @@ theorem getD_of_drop_take {P pl : List PE6} {i0 n m : ℕ} (hplan : (P.drop i0).
   rw [← hplan, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take, if_pos hm,
     List.getElem?_drop]
 
+/-- Every deployed opening's positions fit its padded bit region (`t ≤ padT t`). -/
+theorem opens_padT : opensP17.all (fun o ↦ decide (o.t ≤ Lvm.QLink.padT o.t)) = true := by
+  rw [opensP17_eq]; decide +kernel
+
 /-- **The draw of position `j` of opening `k` is an entry of the plan before a node entry**, whose bits fit an
 answer: `pd0 + j / per < P6.length` and `j % per · h + h ≤ 128` (`opensOKP17`, `qOkSP17`, `streamOkP17`). -/
 theorem draw_facts {k : ℕ} (hk : k < opensP17.length) {j : ℕ} (hj : j < (opensP17.getD k default).t) :
@@ -305,7 +309,10 @@ theorem posBits6_of {lay : Typed.Lay} {z : ℕ → FK}
       rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hzb]
     have hjq : j / o.per * o.per + j % o.per = j := by
       rw [Nat.mul_comm]; exact Nat.div_add_mod j o.per
-    unfold Dep.posOut; rw [hO, if_pos hnu, hdiv, hmod, hjq]
+    have hjp : j < Lvm.QLink.padT o.t := by
+      have := List.all_eq_true.mp opens_padT _ hmem
+      rw [hO, decide_eq_true_eq] at this; omega
+    unfold Dep.posOut; rw [hO, if_pos hnu, hdiv, hmod, hjq, if_pos hjp]
   rw [← hpos, hP]
   have hidx : ansLane6 P6 (o.pd0 + j / o.per) + (j % o.per * o.h + zb) / 64 < 2 ^ 18 := by
     have hw : hashedLen6 P6 ≤ 8 * (wsOf (memOf lay z)).length := by
