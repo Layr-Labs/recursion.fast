@@ -283,7 +283,11 @@ pub struct SpLay {
     pub stack_log: usize,
     /// `κ_s`: rows `2^sp_log`.
     pub sp_log: usize,
-    /// `SP`'s first word (a block of `2^(sp_log + 6)` words).
+    /// Log2 of committed sub-slot count in `SP` (`6` for `D = 12, S = 2`; `8` for `D = 3, S = 8`).
+    pub sp_slot_log: usize,
+    /// Keccak GKR segment depth (`12` for P17, `3` for Shape B).
+    pub sp_depth: usize,
+    /// `SP`'s first word (a block of `2^(sp_log + sp_slot_log)` words).
     pub sp_base: usize,
     /// `Y`'s first word: lane `l` of row `x` at `y_base + x + 2^sp_log·l`.
     pub y_base: usize,
@@ -303,7 +307,7 @@ impl SpLay {
         1 << self.sp_log
     }
     pub const fn sp_mu(&self) -> usize {
-        self.sp_log + 6
+        self.sp_log + self.sp_slot_log
     }
     pub const fn sp_off(&self) -> usize {
         self.sp_base >> self.sp_mu()
@@ -337,6 +341,8 @@ impl SpLay {
 pub const SP17: SpLay = SpLay {
     stack_log: STACK_LOG,
     sp_log: SP_LOG,
+    sp_slot_log: 6,
+    sp_depth: 12,
     sp_base: idx(SLOT_SP, 0),
     y_base: idx(SLOT_Y, 0),
     halves: 1,
@@ -349,33 +355,41 @@ const _: () = assert!(SP17.sp_mu() == SP_MU && SP17.sp_off() == SP_OFF && SP17.r
 const _: () = assert!(SP17.sp_idx(5, 7) == sp_idx(5, 7) && SP17.y_idx(9, 3) == y_idx(9, 3) && SP17.y_off(4) == y_off(4));
 const _: () = assert!(SP17.msg_idx(100, 3) == m_idx(100, 3) && SP17.msg_idx(SPLIT + 7, 2) == x_idx(7, 2));
 
-/// Shape B's stack (`h6-work/SPEC-B.md` §3.1): `M = 23`, slots of `2^18`, 18 committed lanes.
+/// Shape B commits 46 2^17-word lanes, of which 42 can be nonzero. SP, Y, pointers and X end before lane 29.
+/// Traces use lanes 30 and 32. Lanes 29, 31, 33..=41, lane 28's spare ranges and the trace lanes' tails carry
+/// the two copies' referenced result pages, which also contain both signature prefixes; lanes 42..=45 are zero.
 pub mod b {
     use super::{SpLay, MSG_LANES, XL};
     pub const STACK_LOG: usize = 23;
     pub const ROW_LOG: usize = 18;
-    pub const LANES: usize = 18;
+    pub const LANES: usize = 26;
     pub const fn at(slot: usize, r: usize) -> usize {
         r + (slot << ROW_LOG)
     }
-    /// `com` of copy `c` (2^20 words).
+    /// `com` of copy `c` (`2^20` words: slots `16..20` for `c = 0`, `20..24` for `c = 1`).
     pub const fn com_base(c: usize) -> usize {
-        c << 20
+        (4 + c) << 20
     }
-    pub const SP_BASE: usize = at(8, 0);
-    pub const Y_BASE: usize = 3 << 20;
+    pub const SP_BASE: usize = at(0, 0);
+    pub const Y_BASE: usize = 200 << 14;
     pub const fn stream_base(c: usize) -> usize {
-        at(14 + c, 0)
+        if c == 0 { at(15, 0) } else if fs6::params::B_SWAP { at(16, 0) } else { at(24, 0) }
     }
-    pub const X_BASE: usize = at(16, 0);
+    pub const X_BASE: usize = 228 << 14;
     pub const X_LOG: usize = XL + 1;
-    /// The mini-bus counts of copy `c` (each `< 8192` words from its base).
+    /// The mini-bus counts of copy `c` (each `< 8192` words, packed in `SP` sub-slot 225).
     pub const fn counts_base(c: usize) -> usize {
-        X_BASE + (1 << 16) + 8192 * c
+        (225 << 14) + 8192 * c
     }
+    /// L6/C12 (`fs6::params::B_HOTWIRE`): the Hotwire lookup's pointer column, `2^HOT_M` words in the counts' place
+    /// (which the lookup does not commit), aligned.
+    pub const PTR_BASE: usize = counts_base(0);
+    const _: () = assert!(PTR_BASE % (1 << fs6::params::HOT_M) == 0 && (1 << fs6::params::HOT_M) <= 2 * 8192);
     pub const SP: SpLay = SpLay {
         stack_log: STACK_LOG,
         sp_log: 14,
+        sp_slot_log: 8,
+        sp_depth: 3,
         sp_base: SP_BASE,
         y_base: Y_BASE,
         halves: 2,
@@ -383,23 +397,159 @@ pub mod b {
         x_base: X_BASE,
         x_log: X_LOG,
     };
-    // SPEC-B §3.1's literals
-    const _: () = assert!(SP.sp_off() == 2 && SP.sp_mu() == 20 && SP.y_off(0) == 192);
-    const _: () = assert!(SP.y_idx((1 << 14) - 1, 24) < at(14, 0) && SP.y_idx(0, 0) == at(12, 0));
-    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < counts_base(0) && counts_base(1) + 8192 <= at(17, 0));
-    const _: () = assert!(stream_base(1) == 15 << 18 && com_base(1) + (1 << 20) == SP_BASE);
+    // Static layout invariants for Stage 4b tight spare-slot packing
+    // Lane 29 starts after X and holds result piece 0.
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < (29 << 17));
+    const _: () = assert!(stream_base(0) == (30 << 17));
+    const _: () = assert!(SP.sp_off() == 0 && SP.sp_mu() == 22 && SP.y_off(0) == 200);
+    const _: () = assert!(SP.y_idx(0, 0) == 200 << 14 && SP.y_idx((1 << 14) - 1, 24) < counts_base(0));
+    const _: () = assert!(counts_base(1) + 8192 <= X_BASE && X_BASE % (1 << 16) == 0);
+    const _: () = assert!(SP.x_idx((1 << X_LOG) - 1, MSG_LANES - 1) < stream_base(0));
+    const _: () = assert!(stream_base(0) == 15 << 18 && stream_base(0) + (1 << 18) == com_base(0));
+    const _: () = assert!(com_base(0) == 4 << 20 && com_base(1) == 5 << 20);
+    const _: () = assert!(!fs6::params::B_SWAP || stream_base(1) == 32 << 17);
+    const _: () = assert!(fs6::params::B_SWAP || stream_base(1) + (1 << 18) == at(LANES - 1, 0));
+
+    pub const RESULT_RUNS: [(usize, usize, usize); 250] = [
+        (14, 37376, 37504), (13, 40256, 40320), (11, 40208, 40720), (11, 44544, 44560), (12, 44160, 44192),
+        (13, 40384, 40448), (11, 29456, 29504), (8, 33712, 33714), (8, 45432, 45434), (9, 45248, 45252),
+        (10, 44960, 44968), (12, 44224, 44256), (12, 40224, 40736), (11, 29520, 29536), (10, 31664, 31672),
+        (9, 33584, 33588), (9, 45256, 45260), (11, 44576, 44592), (9, 45264, 45268), (8, 45436, 45438),
+        (8, 33716, 33718), (7, 45508, 45509), (7, 33748, 33749), (7, 33750, 33751), (7, 45510, 45511),
+        (9, 45272, 45276), (11, 44608, 44624), (10, 44976, 44984), (9, 45280, 45284), (8, 33720, 33722),
+        (8, 45440, 45442), (15, 35840, 36096), (14, 37632, 37760), (13, 40512, 40576), (11, 29552, 29568),
+        (9, 33592, 33596), (9, 45288, 45292), (10, 44992, 45000), (12, 42240, 42272), (13, 40640, 40768),
+        (13, 43520, 43584), (13, 40832, 40896), (12, 42304, 42336), (11, 29584, 29600), (11, 44640, 44656),
+        (11, 29616, 29632), (9, 33600, 33604), (9, 45296, 45300), (10, 45008, 45016), (11, 29648, 29664),
+        (7, 33752, 33753), (7, 45512, 45513), (7, 33754, 33755), (7, 45514, 45515), (9, 45304, 45308),
+        (10, 45024, 45032), (11, 29680, 31264), (11, 44672, 44688), (11, 31280, 31296), (10, 31680, 31688),
+        (9, 33608, 33612), (7, 33756, 33757), (7, 45516, 45517), (8, 45444, 45446), (12, 42368, 42400),
+        (10, 31696, 31704), (10, 45040, 45048), (11, 44704, 44720), (11, 31312, 31328), (10, 31712, 31720),
+        (9, 33616, 33620), (7, 33758, 33759), (7, 45518, 45519), (8, 45448, 45450), (10, 31728, 31736),
+        (9, 33624, 33628), (9, 45312, 45316), (10, 33312, 33320), (9, 33632, 33636), (9, 45320, 45324),
+        (7, 33760, 33761), (7, 45520, 45521), (7, 33762, 33763), (7, 45522, 45523), (7, 33764, 33765),
+        (7, 45524, 45525), (7, 33766, 33767), (7, 45526, 45527), (7, 33768, 33769), (7, 45528, 45529),
+        (7, 33770, 33771), (7, 45530, 45531), (9, 45328, 45332), (10, 33328, 33336), (10, 45056, 45064),
+        (12, 42432, 42464), (11, 31344, 31360), (9, 33640, 33644), (7, 33772, 33773), (7, 45532, 45533),
+        (8, 45452, 45454), (10, 45072, 45080), (11, 31376, 31392), (11, 44736, 44752), (14, 37888, 38016),
+        (8, 33724, 33726), (8, 45456, 45458), (9, 45336, 45340), (10, 45088, 45096), (11, 31408, 31424),
+        (10, 33344, 33352), (7, 33774, 33775), (7, 45534, 45535), (8, 45460, 45462), (9, 45344, 45348),
+        (11, 31440, 31456), (13, 43648, 43712), (14, 38144, 38272), (14, 38400, 38528), (13, 40960, 41024),
+        (12, 42496, 42528), (10, 33360, 33368), (7, 33776, 33777), (7, 45536, 45537), (8, 45464, 45466),
+        (9, 45352, 45356), (11, 44768, 44784), (13, 41088, 41152), (12, 42560, 42592), (11, 31472, 31488),
+        (10, 33376, 33384), (10, 45104, 45112), (12, 42624, 42656), (11, 31504, 31520), (10, 33392, 33400),
+        (8, 33728, 33730), (8, 45468, 45470), (9, 45360, 45364), (12, 42688, 42720), (12, 44288, 44320),
+        (8, 33732, 33734), (8, 45472, 45474), (9, 33648, 33652), (10, 33408, 33416), (10, 33424, 33432),
+        (7, 33778, 33779), (7, 45538, 45539), (8, 45476, 45478), (9, 45368, 45372), (12, 42752, 42784),
+        (13, 41216, 41280), (14, 38656, 38784), (14, 38912, 39040), (13, 41344, 41408), (11, 31536, 31552),
+        (10, 33440, 33448), (10, 45120, 45128), (12, 44352, 44384), (8, 33736, 33738), (8, 45480, 45482),
+        (7, 45540, 45541), (7, 33780, 33781), (8, 33740, 33742), (10, 33456, 33464), (10, 33472, 33480),
+        (10, 45136, 45144), (12, 42816, 42848), (13, 41472, 41536), (14, 39168, 39296), (15, 36352, 36608),
+        (12, 42880, 42912), (9, 33656, 33660), (9, 45376, 45380), (10, 45152, 45160), (11, 44800, 44816),
+        (13, 43776, 43840), (14, 43008, 43136), (11, 40192, 40704), (11, 44832, 44848), (12, 44416, 44448),
+        (13, 43904, 43968), (14, 43264, 43392), (16, 29696, 30208), (16, 31744, 32256), (16, 33792, 34304),
+        (16, 34816, 35328), (14, 39424, 39552), (13, 41600, 41664), (12, 42944, 42976), (10, 33488, 33496),
+        (7, 33782, 33783), (7, 45542, 45543), (8, 45484, 45486), (9, 45384, 45388), (10, 33504, 33512),
+        (7, 33784, 33785), (7, 45544, 45545), (8, 45488, 45490), (9, 45392, 45396), (12, 28832, 28864),
+        (9, 33664, 33668), (8, 33744, 33746), (8, 45492, 45494), (10, 45168, 45176), (11, 44864, 44880),
+        (12, 28896, 28928), (7, 33786, 33787), (7, 45546, 45547), (8, 45496, 45498), (9, 45400, 45404),
+        (10, 45184, 45192), (11, 44896, 44912), (11, 31568, 31584), (9, 33672, 33676), (9, 45408, 45412),
+        (10, 33520, 33528), (9, 33680, 33684), (7, 33788, 33789), (7, 45548, 45549), (8, 45500, 45502),
+        (10, 33536, 33544), (11, 44928, 44944), (13, 41728, 41792), (15, 36864, 37120), (11, 31600, 31616),
+        (9, 33688, 33692), (7, 33790, 33791), (7, 45550, 45551), (8, 45504, 45506), (10, 45200, 45208),
+        (12, 28960, 28992), (13, 41856, 41920), (13, 41984, 42048), (12, 29024, 29056), (11, 31632, 31648),
+        (10, 33552, 33560), (10, 45216, 45224), (14, 39680, 39808), (12, 29088, 29120), (9, 33696, 33700),
+        (9, 45416, 45420), (9, 33704, 33708), (9, 45424, 45428), (10, 45232, 45240), (10, 33568, 33576),
+        (13, 42112, 42176), (14, 39936, 40064), (12, 29152, 29472), (12, 44480, 44512), (13, 44032, 44096),
+    ];
+
+    /// C27: `com` pages are 128 words. Live pages lie on lanes 29, 31, 33..=41, in lane 28's two spare ranges
+    /// and in the trace lanes from page 544 (stream words from 69,632, which `Q` never references: the κ_s = 14
+    /// sponge absorbs them as the messages of rows without continuation). Pages with no referenced word go to
+    /// lanes 42..=45, which stay zero.
+    pub const PAGE_LOG: usize = 7;
+    pub const TRACE_TAIL_PAGE: usize = 544;
+    const fn result_pages() -> [[usize; 2]; 7680] {
+        let mut pages = [[0; 2]; 7680];
+        let mut assigned = [false; 46 * 1024];
+        let mut begin = 0;
+        let mut index = 0;
+        while index < RESULT_RUNS.len() {
+            let (log, first, second) = RESULT_RUNS[index];
+            assert!(log >= PAGE_LOG && log <= 16);
+            let count = 1 << (log - PAGE_LOG);
+            assert!(begin % count == 0 && first % count == 0 && second % count == 0);
+            let mut delta = 0;
+            while delta < count {
+                let pair = [first + delta, second + delta];
+                let mut copy = 0;
+                while copy < 2 {
+                    let page = pair[copy];
+                    let (lane, at) = (page / 1024, page % 1024);
+                    assert!(matches!(lane, 29 | 31 | 33..=45)
+                        || (lane == 28 && ((at >= 160 && at < 512) || at >= 784))
+                        || (matches!(lane, 30 | 32) && at >= TRACE_TAIL_PAGE));
+                    assert!(!assigned[page]);
+                    assigned[page] = true;
+                    copy += 1;
+                }
+                pages[begin + delta] = pair;
+                delta += 1;
+            }
+            begin += count;
+            index += 1;
+        }
+        assert!(begin == pages.len());
+        pages
+    }
+
+    static RESULT_PAGES: [[usize; 2]; 7680] = result_pages();
+
+    pub fn com_pos(c: usize, y: usize) -> Option<usize> {
+        if !fs6::params::B_SWAP {
+            return Some(com_base(c) + y);
+        }
+        RESULT_PAGES.get(y >> PAGE_LOG).map(|pair| (pair[c] << PAGE_LOG) + (y & ((1 << PAGE_LOG) - 1)))
+    }
+
+    /// The signatures start halfway into each copy of piece 7. Only 1194 words are prescribed.
+    /// The unused flat-stream suffix aliases the existing stack words beyond those prefixes.
+    pub const SIG_LANE: usize = (39 << 17) + (1 << 15);
+    pub const fn stream_pos(c: usize, w: usize) -> Option<usize> {
+        if !fs6::params::B_SWAP || w < (1 << 17) {
+            Some(stream_base(c) + w)
+        } else if w < (1 << 17) + (1 << 16) {
+            Some(SIG_LANE + (c << 16) + (w - (1 << 17)))
+        } else {
+            None
+        }
+    }
 
     /// The stack word of shape B that holds what a P17 node step keeps at stack word `i17` of copy `c`'s child
-    /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word.
+    /// (`T`/`com`, `STREAM`, `Y`, the mini-bus counts, `X`; SPEC-B §3.1). Panics on any other P17 word, and (l33)
+    /// on an unreferenced word with no place.
     pub fn reloc(c: usize, i17: usize) -> usize {
+        reloc_opt(c, i17).unwrap_or_else(|| panic!("P17 stack word {i17} of copy {c} has no shape-B place (l33)"))
+    }
+
+    /// [`reloc`], with `None` for the l33 words that have no place (they are zero in the assignment).
+    pub fn reloc_opt(c: usize, i17: usize) -> Option<usize> {
         use super::P17_PLACE as P;
         assert!(c < 2);
         let (slot, w) = (i17 >> P.row_log, i17 & ((1 << P.row_log) - 1));
         if i17 >= P.stub_com && i17 < P.stub_com + (1 << 20) {
-            com_base(c) + (i17 - P.stub_com)
+            com_pos(c, i17 - P.stub_com)
         } else if slot == P.slot_stream {
-            stream_base(c) + w
-        } else if slot == P.slot_y {
+            stream_pos(c, w)
+        } else {
+            Some(reloc_fixed(c, i17))
+        }
+    }
+
+    fn reloc_fixed(c: usize, i17: usize) -> usize {
+        use super::P17_PLACE as P;
+        let (slot, w) = (i17 >> P.row_log, i17 & ((1 << P.row_log) - 1));
+        if slot == P.slot_y {
             // P17: row + 2^13·lane
             let (row, lane) = (w & 8191, w >> 13);
             SP.y_idx(row + 8192 * c, lane)
@@ -413,4 +563,9 @@ pub mod b {
             panic!("P17 stack word {i17} (slot {slot}) has no shape-B place")
         }
     }
+
+    // C27 (review 1): the result runs use lane 28 from page 160 of 128 words, directly after the pointer column
+    // (`2^HOT_M` words from `PTR_BASE`). The mini-bus build would copy 8,192 count words per copy there instead, so
+    // the swap layout is only for the one-hot lookup with at most 2^12 pointer words.
+    const _: () = assert!(!fs6::params::B_SWAP || (fs6::params::B_HOTWIRE && PTR_BASE + (1 << fs6::params::HOT_M) <= (28 << 17) + (160 << PAGE_LOG)));
 }
