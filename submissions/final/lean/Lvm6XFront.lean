@@ -22,7 +22,7 @@ open RecursionFast Lvm Lvm.X Lvm.FS
 
 /-! ## `childFits6` -/
 
-theorem length_lensD : lensD.length = 4269 := by
+theorem length_lensD : lensD.length = 4283 := by
   rw [lensD_blocks]; decide +kernel
 
 theorem walk_snd_mem : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, x.2 ∈ l
