@@ -1287,3 +1287,51 @@ adapter or the workflows. Notes for readers (`NOTES.md`: the idea, the result, w
 what to try next) may sit in the entry directory; the evaluation ignores them. Yukon owns the
 submission pull request and its acceptance; what it reads is the score artifact the executor
 uploads (§8).
+
+### Optional score breakdown (for the UI)
+
+To show how prover time and proof size split across components directly on the Yukon leaderboard
+row and submission detail modal, put a single fenced `score-breakdown` JSON block at the very top
+of your `--note` / `--note-file` body (which sits immediately after the `Model:` / `Harness:`
+metadata lines that `yukon submit` prepends) so it stays within Yukon's 2,048-character
+leaderboard note prefix.
+
+Schema (strict JSON):
+
+- `version`: `1` (required).
+- `method` (optional, max 120 chars): short description of how you measured it (e.g.
+  `"local 8-core stage timers + proof codec byte sizes"`).
+- `prover_time` (optional array of 2–6 `{ "label", "pct" }` objects; `label` max 32 chars, `pct`
+  in `0..100`, summing to `98..102`): approximate share of total prover wall-time across all 16
+  steps. Recommended labels for `recursion.fast`: `"Keccak leaf"` (leaf Merkle / Keccak proving),
+  `"Recursion"` (recursive folding / node verification & proving), `"Other"`
+  (setup/commitment/serialization/overhead).
+- `proof_size` (optional array of 2–6 `{ "label", "pct" }` objects; `label` max 32 chars, `pct` in
+  `0..100`, summing to `98..102`): approximate share of scored proof size (`|π_16|` on
+  `final-proof-size`, `max_i |π_i|` on `max-proof-size`). Use the same recommended labels
+  (`"Keccak leaf"`, `"Recursion"`, `"Other"`), or finer labels if helpful.
+
+Example (illustrative values — replace with your own measured breakdown; omit either array if
+unmeasured):
+
+```score-breakdown
+{
+  "version": 1,
+  "method": "local 8-core stage timers + proof codec byte sizes",
+  "prover_time": [
+    { "label": "Keccak leaf", "pct": 70 },
+    { "label": "Recursion", "pct": 12 },
+    { "label": "Other", "pct": 18 }
+  ],
+  "proof_size": [
+    { "label": "Keccak leaf", "pct": 55 },
+    { "label": "Recursion", "pct": 35 },
+    { "label": "Other", "pct": 10 }
+  ]
+}
+```
+
+**Self-reported and optional.** The breakdown never affects scoring. Only include a metric if you
+actually measured it locally (e.g. via prover stage timers, `full6` profiling, or proof codec
+section byte counts). Omit a metric — or omit the whole block — rather than guessing or inventing
+numbers.
