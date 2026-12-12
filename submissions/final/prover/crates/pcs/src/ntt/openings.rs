@@ -66,11 +66,21 @@ impl AdditiveNttF64 {
     pub(crate) fn rows(&self, codeword: &Codeword, msg: &[F64], positions: &[usize]) -> Vec<F64> {
         match *codeword {
             Codeword::Whole(ref words, plan) => gather_rows(words, plan.num_ntts, positions),
+            Codeword::WholeAligned(ref words, off, plan) => {
+                gather_rows(&words[off..off + plan.words()], plan.num_ntts, positions)
+            }
             Codeword::BeforeDeep(ref words, plan) => {
                 let sub_len = plan.sub_len();
                 // A kept message is every sub-block: each is a replica of it.
                 self.finished_rows(&plan, positions, |_, sub| {
                     &words[(sub * sub_len) % words.len()..][..sub_len]
+                })
+            }
+            Codeword::BeforeDeepAligned(ref words, off, plan) => {
+                let slice = &words[off..off + plan.words()];
+                let sub_len = plan.sub_len();
+                self.finished_rows(&plan, positions, |_, sub| {
+                    &slice[(sub * sub_len) % slice.len()..][..sub_len]
                 })
             }
             Codeword::Nothing(plan, n_lanes) => {
@@ -81,13 +91,26 @@ impl AdditiveNttF64 {
                 let sub_len = plan.sub_len();
                 self.finished_rows(&plan, positions, |i, _| &built[i * sub_len..][..sub_len])
             }
-            Codeword::RowsNothing(ref msg, plan) => {
-                let log_sub = plan.log_sub();
-                let mut subs: Vec<usize> = positions.iter().map(|q| q >> log_sub).collect();
-                subs.dedup();
-                let built = rebuild_rows(self, &plan, msg, &subs);
+            Codeword::RowsWindow { ref msg, ref tail, plan } => {
+                // The window starts on a coset boundary, hence on a deep sub-block
+                // boundary. Sorted positions put every missing block first.
                 let sub_len = plan.sub_len();
-                self.finished_rows(&plan, positions, |i, _| &built[i * sub_len..][..sub_len])
+                let first = (plan.words() - tail.len()) / sub_len;
+                let mut missing: Vec<_> = positions.iter()
+                    .map(|q| q >> plan.log_sub())
+                    .take_while(|&sub| sub < first)
+                    .collect();
+                missing.dedup();
+                let built = if missing.is_empty() { Vec::new() } else {
+                    rebuild_rows(self, &plan, msg, &missing)
+                };
+                self.finished_rows(&plan, positions, |i, sub| {
+                    if sub < first {
+                        &built[i * sub_len..][..sub_len]
+                    } else {
+                        &tail[(sub - first) * sub_len..][..sub_len]
+                    }
+                })
             }
         }
     }
@@ -229,6 +252,76 @@ impl<'a> Rebuild<'a> {
     }
 }
 
+/// A single output of the gathered transform is a linear form on its
+/// input rows. At layer l, following output bit b of the butterfly gives
+/// u + (twiddle(l, block) + b) * v. Walking the requested path backwards
+/// extends the form by its scaled copy for each successively higher bit.
+/// All residues and lanes of this sub-block use the same coefficients.
+fn projection(ntt: &AdditiveNttF64, plan: &Plan, sub: usize) -> Vec<F64> {
+    let g = plan.deep_start - plan.start;
+    let mut weights = Vec::with_capacity(1 << g);
+    weights.push(F64(1));
+    for j in 0..g {
+        let prefix = sub >> j;
+        let t = ntt.twiddle(plan.deep_start - 1 - j, prefix >> 1) + F64((prefix & 1) as u64);
+        for i in 0..(1 << j) {
+            weights.push(weights[i] * t);
+        }
+    }
+    weights
+}
+
+/// Four residues, each with 50 columns. In the polynomial basis,
+/// reducing modulo the field polynomial is linear over XOR. Keep the
+/// complete carry-less products until the dot product is finished.
+#[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+fn project200(stage: &[F64], weights: &[F64], dst: &mut [F64]) {
+    use core::arch::x86_64::*;
+    use primitives::field::gf2_64x2::x86_64::reduce_halves512;
+
+    assert_eq!(stage.len(), 200 * weights.len());
+    assert_eq!(dst.len(), 200);
+    // Keep the 25 vectors in two groups to leave registers for
+    // both sets of unreduced products. All rows have 200 words.
+    #[inline(always)]
+    fn part<const N: usize>(stage: &[F64], weights: &[F64], dst: &mut [F64], offset: usize) {
+        assert!(offset + 8 * N <= 200 && dst.len() == 200);
+        // SAFETY: each selected range lies inside a complete tile.
+        unsafe {
+        let mut even = [_mm512_setzero_si512(); N];
+        let mut odd = even;
+        for (row, w) in stage.chunks_exact(200).zip(weights) {
+            let tw = _mm512_set1_epi64(w.0 as i64);
+            for k in 0..N {
+                let x = _mm512_loadu_si512(row.as_ptr().add(offset + 8 * k).cast());
+                even[k] = _mm512_xor_si512(even[k], _mm512_clmulepi64_epi128::<0x00>(x, tw));
+                odd[k] = _mm512_xor_si512(odd[k], _mm512_clmulepi64_epi128::<0x11>(x, tw));
+            }
+        }
+        for k in 0..N {
+            let r = reduce_halves512(even[k], odd[k]);
+            _mm512_storeu_si512(dst.as_mut_ptr().add(offset + 8 * k).cast(), r);
+        }
+    }
+    }
+    part::<13>(stage, weights, dst, 0);
+    part::<12>(stage, weights, dst, 104);
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
+fn project200(stage: &[F64], weights: &[F64], dst: &mut [F64]) {
+    use primitives::field::gf2_64::{mul_wide, reduce};
+    let mut acc = [0u128; 200];
+    for (row, w) in stage.chunks_exact(200).zip(weights) {
+        for (a, x) in acc.iter_mut().zip(row) {
+            *a ^= mul_wide(x.0, w.0);
+        }
+    }
+    for (x, a) in dst.iter_mut().zip(acc) {
+        *x = F64(reduce(a));
+    }
+}
+
 /// Rebuild only the queried deep sub-blocks `subs` (sorted, distinct) from a row-major message `msg`.
 fn rebuild_rows(ntt: &AdditiveNttF64, plan: &Plan, msg: &[F64], subs: &[usize]) -> Vec<F64> {
     let Plan {
@@ -258,6 +351,11 @@ fn rebuild_rows(ntt: &AdditiveNttF64, plan: &Plan, msg: &[F64], subs: &[usize]) 
     let out = parallel::SendPtr(built.as_mut_ptr());
     let wide = 4usize.min(step);
     let width = wide * num_ntts;
+    // Use direct evaluation for sparse openings only. A dense query
+    // benefits from the ordinary transform's shared intermediates.
+    let forms = (width == 200 && rows <= 1024 && subs.len() <= 64).then(|| {
+        subs.iter().map(|&s| projection(ntt, plan, s)).collect::<Vec<_>>()
+    });
     parallel::for_each_chunk(step / wide, |lo, hi| {
         let group_len = rows * width;
         with_scratch(2 * group_len, |all| {
@@ -267,6 +365,14 @@ fn rebuild_rows(ntt: &AdditiveNttF64, plan: &Plan, msg: &[F64], subs: &[usize]) 
                 for i in 0..rows {
                     let src = (r0 + i * step) * num_ntts;
                     stage[i * width..][..width].copy_from_slice(&msg[src..][..width]);
+                }
+                if let Some(forms) = &forms {
+                    for (pos, weights) in forms.iter().enumerate() {
+                        // SAFETY: as below, the task owns this tile's residues.
+                        let dst = unsafe { out.slice(pos * sub_len + r0 * num_ntts, width) };
+                        project200(stage, weights, dst);
+                    }
+                    continue;
                 }
                 for (coset, run, live) in &cosets {
                     ntt.run_layers(

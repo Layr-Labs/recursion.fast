@@ -76,6 +76,7 @@ fn main() {
             }
         }
         Some("kat-full") => kat_full(&sh, &args),
+        Some("kat-codec") => kat_codec(&args),
         _ => {
             eprintln!("usage: refv verify|verify-full|kat|kat-full …");
             std::process::exit(2);
@@ -140,6 +141,14 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     let rep = refv::full::verify_full_file(sh, &vk, &c, &file, Some(&key), "all").expect("honest full proof accepted");
     std::fs::write(out.join("full.signed"), &file).unwrap();
     let pi = refv::format::from_file(&file).unwrap().pi;
+    // L6: a CompactB proof's tampers are made on its logical form (the item map's offsets; the short front's nonce
+    // bytes re-expanded), which `V_S` reads as is
+    // L9 DIET: the logical form with the solved derived scalars (`refv::full::logical_of`)
+    let pi = if pi.len() == fs6::params::PB_COMPACT_LEN {
+        refv::full::logical_of(sh, &vk, &c, &file, Some(&key)).expect("a compact proof's logical form")
+    } else {
+        pi
+    };
     let mut info = String::new();
     // R7: the mode from `HDR.b` (lane 1), and the circuit `Q` the proof is for (`$LVM6_Q_BLOB`'s Keccak-256, or the stub)
     let mode = if pi[8] == 1 { "node" } else { "leaf" };
@@ -189,7 +198,8 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
     // the relayout's rounds: item 106 + 2·relayout, 144 at `P18`, 142 at `P17`).
     // H6 shape B: 21 zerocheck rounds (`E(3)` at item 63) and 22 wiring rounds (`S_A(r), S_B(r)` at item 147)
     let is_b = sh.magic == fs6::schedule::MAGIC_B;
-    let (abc_item, v_r_item) = if is_b { (63, 111 + 2 * fs6::params::SHAPE.relayout) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
+    // L7: the leader's shape B has no relayout (Idea 024A: `S_flat` is a direct region claim), so no `v_R` target
+    let (abc_item, v_r_item) = if is_b { (63, usize::MAX) } else { (60, 106 + 2 * fs6::params::SHAPE.relayout) };
     for i in items.iter().filter(|i| i.part == "6.4ty" && (i.index == abc_item || i.index == v_r_item)) {
         targets.push((i.part.clone(), i.off, format!("message before a check {:?} (item {})", i.item, i.index)));
     }
@@ -207,6 +217,27 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
             targets.push((i.part.clone(), i.off + 16, format!("line fold h₁ {:?} (item {})", i.item, i.index)));
         }
     }
+    // C12: the lookup's messages: the read sum `S_com` and `M(r_j)` (stack claims' values, read before a group:
+    // the opening rejects), each row round's first coefficient, the slices (the row side's final check)
+    if is_b && fs6::params::B_HOTWIRE {
+        let ty: Vec<_> = items.iter().filter(|i| i.part == "6.4ty").collect();
+        // `S_com`: the `E(1)` after the link group; `M(r_j)`: the `E(1)` after the region sum
+        for w in ty.windows(2) {
+            if w[1].item == Item::E(1) && matches!(w[0].item, Item::D(13) | Item::E(4) | Item::E(1)) {
+                targets.push(("6.4ty".into(), w[1].off, format!("hot {} {:?} (item {})", match w[0].item { Item::D(13) => "read sum S_com", Item::E(4) => "region sum", _ => "seed value M(r_j)" }, w[1].item, w[1].index)));
+            }
+        }
+        for i in items.iter().filter(|i| i.part == "6.4mb" && matches!(i.item, Item::E(_))) {
+            if i.item == Item::E(fs6::params::HOT_BITS - fs6::params::HOT_D) {
+                targets.push((i.part.clone(), i.off, format!("hot slice 0 {:?} (item {})", i.item, i.index)));
+                targets.push((i.part.clone(), i.off + 16 * 9, format!("hot slice 10 {:?} (item {})", i.item, i.index)));
+            } else if i.index == 2 || i.index == 24 {
+                targets.push((i.part.clone(), i.off + 16, format!("hot row round h₂ {:?} (item {})", i.item, i.index)));
+            }
+        }
+    }
+    // C12: CompactB's payload is shorter than the raw openings the item map counts: targets past `π` are skipped
+    targets.retain(|t| t.1 < pi.len());
     let mut tsv = String::new();
     for (k, (p, off, what)) in targets.iter().enumerate() {
         let mut t = pi.clone();
@@ -219,4 +250,121 @@ fn kat_full(sh: &shape::Shape, args: &[String]) {
         eprintln!("{name} {p} @{off} {what}: {got:?}");
     }
     std::fs::write(out.join("full-tampers.tsv"), tsv).unwrap();
+}
+
+/// L8: `refv kat-codec --in DIR`: CompactB payload bit flips at the first L0 sibling labels (the L0 batch's 36 distinct
+/// 200-byte wire rows come first): label 0's first byte, its byte-27 nibble (bit 192), its byte 28 (bit 196), label 1's
+/// first bit (bit 228: byte 7228 bit 4 with 228-bit labels, byte 7229 with 29-byte ones), and the last padding byte;
+/// each re-signed and re-verified. L9: the flips are made on the wire proof (not its logical form). With DIET
+/// (`fs6::diet`), also: per derived scalar, the wire word after its gap and its value in the logical form (which the
+/// wire cannot carry: the logical verifier rejects it and `pack` drops it); the nonce stream (the first field's low
+/// bit, a one-shot nonce's top bit, each query nonce's top bit, the padding); and H0 (the old 24 header bytes put back
+/// in front, a wrong `vk`). Exits nonzero if any tamper is accepted.
+fn kat_codec(args: &[String]) {
+    let din = std::path::PathBuf::from(arg(args, "--in").expect("--in DIR"));
+    let meta = std::fs::read_to_string(din.join("meta.txt")).expect("meta.txt");
+    let field = |k: &str| meta.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).map(str::to_string).expect("meta field");
+    let (vk, c, key) = (unhex32(&field("vk")).unwrap(), unhex32(&field("c")).unwrap(), unhex32(&field("key")).unwrap());
+    let file = std::fs::read(din.join("full6.signed")).expect("full6.signed");
+    let sh0 = shape::active();
+    let wire = refv::format::from_file(&file).expect("file").pi;
+    let sh = &shape::for_pi(&sh0, &wire);
+    refv::full::verify_full_file(sh, &vk, &c, &file, Some(&key), "all").expect("honest full proof accepted");
+    assert_eq!(wire.len(), fs6::params::PB_COMPACT_LEN, "a compact proof");
+    let p0 = fs6::params::PB_COMPACT_SHORT_FRONT;
+    let accepted = std::cell::Cell::new(0);
+    let run = |t: Vec<u8>, vk_used: &[u8; 32], what: String| {
+        let f = refv::full::resign_full(sh, vk_used, &c, &t, &key, 7);
+        let got = refv::full::verify_full_file(sh, vk_used, &c, &f, Some(&key), "all");
+        if got.is_ok() {
+            accepted.set(accepted.get() + 1);
+        }
+        eprintln!("codec tamper {what}: {:?}", got.err().map_or("ACCEPT".to_string(), |e| format!("{e:?}")));
+    };
+    let l0_leaves = sh.levels[0].queries * (sh.levels[0].leaf_bytes - if matches!(sh.lanes, 26 | 50) { 8 } else { 0 });
+    let l1 = if fs6::params::B_LABEL228 { (l0_leaves + 28, 0x10) } else { (l0_leaves + 29, 1) };
+    let targets = [(l0_leaves, 1u8, "label 0 byte 0 bit 0"), (l0_leaves + 24, 1, "label 0 bit 192 (byte-27 nibble)"),
+        (l0_leaves + 24, 0x10, "label 0 bit 196 (byte 28)"), (l1.0, l1.1, "label 1 bit 0"), (fs6::params::PB_COMPACT_PAYLOAD - 1, 1, "last padding byte")];
+    for (off, mask, what) in targets {
+        let mut t = wire.clone();
+        t[p0 + off] ^= mask;
+        run(t, &vk, format!("payload @{off} ^{mask:#04x} {what}"));
+    }
+    if fs6::params::B_DIET {
+        use fs6::diet::Word;
+        let lay = fs6::diet::layout();
+        // wire offset of each kept data word; bit offset of each nonce field (from the stream's start)
+        let (mut woff, mut bit, mut at_wire, mut fields) = (0usize, 0usize, vec![None; lay.len()], Vec::new());
+        for (k, w) in lay.iter().enumerate() {
+            match *w {
+                Word::Data => {
+                    at_wire[k] = Some(woff);
+                    woff += 8;
+                }
+                Word::Nonce(b) => {
+                    fields.push((k, bit, b));
+                    bit += b;
+                }
+                _ => {}
+            }
+        }
+        let stream = woff;
+        let fronts = fs6::schedule::front_words_b(&fs6::params::PB);
+        // D: the next kept word after each derived scalar's gap, and the derived value in the logical form
+        let logical = refv::full::logical_of(sh, &vk, &c, &file, Some(&key)).expect("logical form");
+        for (n, k) in fs6::diet::derived_words().into_iter().enumerate() {
+            let next = (k + 2..lay.len()).find(|&j| lay[j] == Word::Data).expect("a data word after it");
+            let mut t = wire.clone();
+            t[at_wire[next].unwrap()] ^= 1;
+            run(t, &vk, format!("derived {n} (logical word {k}): wire word after the gap (logical word {next}) bit 0"));
+            let mut lt = logical.clone();
+            lt[8 * k] ^= 1;
+            let front = &lt[..fs6::params::PB_COMPACT_FRONT];
+            assert_eq!(fs6::diet::pack(front), wire[..p0], "the wire cannot carry a derived scalar");
+            let f = refv::full::resign_full(sh, &vk, &c, &lt, &key, 7);
+            let got = refv::full::verify_full_file(sh, &vk, &c, &f, Some(&key), "all");
+            if got.is_ok() {
+                accepted.set(accepted.get() + 1);
+            }
+            eprintln!("codec tamper derived {n} (logical word {k}) value bit 0, logical form (pack drops it): {:?}", got.err().map_or("ACCEPT".to_string(), |e| format!("{e:?}")));
+        }
+        // nonce stream: the first field's low bit; the first one-shot field's top bit; every query field's top bit
+        let flip = |t: &mut Vec<u8>, at: usize| t[stream + at / 8] ^= 1 << (at % 8);
+        let (k0, b0, _) = fields[0];
+        let mut t = wire.clone();
+        flip(&mut t, b0);
+        run(t, &vk, format!("nonce stream: field 0 (logical word {k0}) bit 0"));
+        let mut one_shot = 0;
+        for &(k, at, b) in &fields {
+            let n = fronts[k].as_ref().unwrap();
+            if n.query || one_shot == 0 {
+                let mut t = wire.clone();
+                flip(&mut t, at + b - 1);
+                run(t, &vk, format!("nonce stream: {} {} g{} field (logical word {k}, {b} bits) top bit", n.part, if n.query { "query" } else { "one-shot" }, n.g));
+                if !n.query {
+                    one_shot += 1;
+                }
+            }
+        }
+        if bit % 8 != 0 {
+            let mut t = wire.clone();
+            flip(&mut t, bit);
+            run(t, &vk, format!("nonce stream padding bit {} (first after the last field)", bit % 8));
+            let mut t = wire.clone();
+            flip(&mut t, 8 * bit.div_ceil(8) - 1);
+            run(t, &vk, "nonce stream padding: last bit".to_string());
+        }
+        // H0: the old header constants put back (24 bytes in front), a wrong `vk`
+        let mut t = [fs6::schedule::MAGIC_B.to_vec(), 1u64.to_le_bytes().to_vec(), (1u64 << 17).to_le_bytes().to_vec()].concat();
+        t.extend_from_slice(&wire);
+        run(t, &vk, "H0: magic, b, n put back in front".to_string());
+        let mut vk2 = vk;
+        vk2[0] ^= 1;
+        run(wire.clone(), &vk2, "H0: vk bit 0 (V's argument)".to_string());
+    }
+    if accepted.get() > 0 {
+        eprintln!("kat-codec: {} tampers ACCEPTED", accepted.get());
+        std::process::exit(1);
+    }
+    eprintln!("kat-codec: every tamper rejected");
 }
