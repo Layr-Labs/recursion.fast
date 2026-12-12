@@ -12,15 +12,15 @@ use crate::chain::{TraceAsk, VChain};
 use crate::format::{QUERY_CAP, from_file, sig_ok, trace_digest};
 use crate::shape::Shape;
 use crate::stack::Commit;
-use crate::vs::{Deferred, Report, Stubs, verify_pi};
+use crate::vs::{Deferred, Report, Stubs, verify_pi_derived};
 use crate::{Digest, E, Reject, Res, require};
 
 /// The mini-bus STUB tables' seed (`lvm6-prover full6`'s `MB_SEED`).
 pub const MB_SEED: u64 = 1;
 /// FORMAT6 v2.4 §6.5 / §7 (R9: `qS` is the build's shape's: 4,349 at `P18`, 4,106 at `P17`).
 pub const FULL_CLAIMS: usize = 53;
-/// H6: shape B's claims (SPEC-B §4).
-pub const FULL_CLAIMS_B: usize = 40;
+/// Shape B combines the typed regions and Y lanes and can defer the entire link.
+pub const FULL_CLAIMS_B: usize = if fs6::params::B_NOLINK { 9 } else { 12 };
 
 /// Which parts a proof carries: `all`, or a comma list of `tree`, `sponge`, `typed`, `mb` (dev proofs of a prefix).
 #[derive(Clone, Debug)]
@@ -37,6 +37,8 @@ pub struct FullStubs {
     pub b: bool,
     pub p_b: Vec<E>,
     pub hdr: Vec<u8>,
+    /// C12: §6.4a's part of the Hotwire lookup, for the row side.
+    pub hot: Option<crate::typed::HotV>,
 }
 
 impl FullStubs {
@@ -55,6 +57,7 @@ impl FullStubs {
             b: hdr[..8] == fs6::schedule::MAGIC_B,
             p_b: Vec::new(),
             hdr: hdr.to_vec(),
+            hot: None,
         }
     }
 
@@ -121,10 +124,21 @@ impl FullStubs {
             let hb = fs6::schedule::header(&fs6::params::SHAPE, 1, n, &h, &c_b, &vk, Some(&acc_b));
             let pub_b: Vec<u64> = hb.chunks_exact(8).map(|x| u64::from_le_bytes(x.try_into().unwrap())).collect();
             let (pt, y) = self.acc_in.split_at(self.acc_in.len() - 1);
-            let out = crate::typed::verify_typed_b(ch, circ, &self.hdr_lanes, &pub_b, pt, y[0], &self.p_b)?;
+            // C12: the Hotwire lookup's layout (shape B's mini-bus tables as its description)
+            let lay = if fs6::params::B_HOTWIRE {
+                Some(r3mb::hot::HotLayout::of(&r3mb::export::tables_b(r3typed::circuit::minibus().ok_or(Reject::FullShape)?)))
+            } else {
+                None
+            };
+            let out = crate::typed::verify_typed_b(ch, circ, &self.hdr_lanes, &pub_b, pt, y[0], &self.p_b, lay.as_ref())?;
             d.extend(out.deferred());
+            self.hot = out.hot.clone();
         }
-        if self.mb {
+        if self.mb && fs6::params::B_HOTWIRE {
+            // C12: the row side in the mini-bus's place
+            let h = self.hot.take().ok_or(Reject::FullShape)?;
+            d.push(crate::hot::verify_rows(ch, &h)?);
+        } else if self.mb {
             let tabs = r3mb::export::tables_b(r3typed::circuit::minibus().ok_or(Reject::FullShape)?);
             d.extend(crate::minibus::verify(ch, &tabs)?);
         }
@@ -134,7 +148,10 @@ impl FullStubs {
 
 /// `acc vk c p` with every part walked; for `parts = all`, also FORMAT6's 53 claims and `qS = 4,349` queries.
 pub fn verify_full_file(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: Option<&[u8; 32]>, parts: &str) -> Res<Report> {
-    let s = from_file(file).ok_or(Reject::File)?;
+    let mut s = from_file(file).ok_or(Reject::File)?;
+    // L6: a shape-B CompactB proof (6fb4cd8e's short front) is expanded to its logical front first
+    let derived;
+    (s.pi, derived) = expand(&s.pi, vk)?;
     // P17F: `V` dispatches on `HDR`'s magic (version 2: the final step's shape)
     let sh = &crate::shape::for_pi(sh, &s.pi);
     for (i, (q, _)) in s.tr.iter().enumerate() {
@@ -145,7 +162,7 @@ pub fn verify_full_file(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: O
     require(s.pi.len() >= sh.hdr_len(), Reject::HdrLen)?;
     let mut stubs = FullStubs::new(&s.pi[..sh.hdr_len()], parts);
     let mut ask = TraceAsk::new(&s.tr, key);
-    let rep = verify_pi(sh, vk, c, &s.pi, &mut ask, &mut stubs)?;
+    let rep = verify_pi_derived(sh, vk, c, &s.pi, &mut ask, &mut stubs, derived)?;
     ask.finish()?;
     if stubs.is_full() {
         let want = if stubs.b { FULL_CLAIMS_B } else { FULL_CLAIMS };
@@ -154,15 +171,46 @@ pub fn verify_full_file(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: O
     Ok(rep)
 }
 
+/// L6/L9: a CompactB wire proof (its length; L9 DIET: the magic is not on the wire) to its logical form, with the
+/// derived scalars' `BODY` offsets (L9 DIET; empty otherwise); any other proof as is (a logical proof).
+pub fn expand(pi: &[u8], vk: &Digest) -> Res<(Vec<u8>, Vec<usize>)> {
+    let is_b_wire = fs6::params::B_DIET
+        || (fs6::params::B_WIRE_DIET && pi.len() >= 8 && pi[0] == 0x53 && pi[7] == 0x03)
+        || (pi.len() >= 8 && pi[..8] == fs6::schedule::MAGIC_B);
+    if pi.len() == fs6::params::PB_COMPACT_LEN && is_b_wire {
+        let derived = if fs6::params::B_DIET { fs6::diet::derived_body_offsets() } else { Vec::new() };
+        Ok((fs6::params::unpack_compact(pi, vk).ok_or(Reject::File)?, derived))
+    } else {
+        Ok((pi.to_vec(), Vec::new()))
+    }
+}
+
+/// L9 DIET: the logical proof of an accepted CompactB wire proof: [`expand`]'s, with the solved derived scalars in
+/// their slots (the bytes the logical verifier reads; for the logical-form tampers of `refv kat-full`).
+pub fn logical_of(sh: &Shape, vk: &Digest, c: &Digest, file: &[u8], key: Option<&[u8; 32]>) -> Res<Vec<u8>> {
+    let rep = verify_full_file(sh, vk, c, file, key, "all")?;
+    let (mut pi, _) = expand(&from_file(file).ok_or(Reject::File)?.pi, vk)?;
+    let h = sh.hdr_len();
+    for (off, v) in rep.settled {
+        let mut b = Vec::with_capacity(16);
+        fs6::codec::put_e(&mut b, crate::fs_e(v));
+        pi[h + off..h + off + 16].copy_from_slice(&b);
+    }
+    Ok(pi)
+}
+
 /// Kind R on a full proof: `π'`'s trace re-derived from the keyed oracle by walking the full `V_S` on it (up to the
 /// check that rejects), signed with the toy key `sign_seed`.
 pub fn resign_full(sh: &Shape, vk: &Digest, c: &Digest, pi: &[u8], key: &[u8; 32], sign_seed: u8) -> Vec<u8> {
     let o = fs6::oracle::Local::keyed(key);
     let mut ask = crate::chain::RecordAsk { o: &o, tr: Vec::new() };
-    let sh = &crate::shape::for_pi(sh, pi);
-    if pi.len() >= sh.hdr_len() {
-        let mut stubs = FullStubs::new(&pi[..sh.hdr_len()], "all");
-        let _ = verify_pi(sh, vk, c, pi, &mut ask, &mut stubs);
+    // L9 DIET: a wire proof is walked as `verify_full_file` walks it (its logical form, the derived scalars solved)
+    if let Ok((lp, derived)) = expand(pi, vk) {
+        let sh = &crate::shape::for_pi(sh, &lp);
+        if lp.len() >= sh.hdr_len() {
+            let mut stubs = FullStubs::new(&lp[..sh.hdr_len()], "all");
+            let _ = verify_pi_derived(sh, vk, c, &lp, &mut ask, &mut stubs, derived);
+        }
     }
     let (_, sig) = crate::format::toy_sign(sign_seed, &trace_digest(&ask.tr));
     crate::format::to_file(&crate::format::Signed { pi: pi.to_vec(), tr: ask.tr, sig })
