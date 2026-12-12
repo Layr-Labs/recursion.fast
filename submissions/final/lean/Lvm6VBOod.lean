@@ -1,33 +1,22 @@
--- New for H6 (shape B, helper L1e): the OOD pair of a shape-B history. Shape B's §6.1 reads `M = 23` coordinates
--- (`G(18) D(22)`: 23 draws), so its OOD value sits at offset 26 after the commitment (P17's `claim0`, 24 draws,
--- reads it at offset 27). Imports only `Lvm6WhirIface`, so the seam module `Lvm6WOBOpen` can use it.
+-- Shape B samples both points jointly before either answer.
 import Lvm6WhirIface
-
-/-!
-# The OOD pair at shape B
-
-* `oodZB h` (the 23 draws after the commitment, its bind and the nonce), `oodYB h` (the read after them),
-  **`claim0B h = (eqPt z₀, y₀)`**, **`HasOodB h`** (the 27 events of §6.1 are in), `HasOodB.append`,
-  **`claim0B_append`**, `firstCommit_pre` (a commit-free prefix shifts the position).
--/
-
+import Lvm6WhirPair
 set_option autoImplicit false
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile
 
-/-- The shape-B OOD point: the 23 draws after the commitment, its bind and the nonce. -/
-def oodZB (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 23).map evVal
+abbrev PinB := StackClaim6 × StackClaim6
+def pinMA (c : PinB) : Prop := c.1.Multiaffine 23 ∧ c.2.Multiaffine 23
+def pinHolds (c : PinB) (q : Stack) : Prop := c.1.Holds 23 q ∧ c.2.Holds 23 q
 
-/-- The shape-B OOD value: the read after the point. -/
-def oodYB (h : List Ev) : E2 := (h[firstCommit h + 26]?.map evVal).getD 0
+def pinClaims (z : List E2) (a b : E2) : PinB :=
+  ((fun pt ↦ eqPt (List.ofFn (leftPt (k := 22) (gv z))) pt, a),
+   (fun pt ↦ eqPt (List.ofFn (rightPt (k := 22) (gv z))) pt, b))
 
-/-- **Claim 0 of a shape-B history**: `q̃(z₀) = y₀` on 23 variables. -/
-def claim0B (h : List Ev) : StackClaim6 := (fun pt ↦ eqPt (oodZB h) pt, oodYB h)
-
-/-- The shape-B history holds its OOD answer (§6.1's 27 events). -/
-def HasOodB (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 27 ≤ h.length
+def oodZB (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 46).map evVal
+def oodYB (h : List Ev) (j : ℕ) : E2 := (h[firstCommit h + j]?.map evVal).getD 0
+def claim0B (h : List Ev) : PinB := pinClaims (oodZB h) (oodYB h 49) (oodYB h 50)
+def HasOodB (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 51 ≤ h.length
 
 theorem HasOodB.append {h : List Ev} (hp : HasOodB h) (l : List Ev) : HasOodB (h ++ l) :=
   ⟨by rw [commits_app]; exact fun he ↦ hp.1 (List.append_eq_nil_iff.mp he).1, by
@@ -37,7 +26,7 @@ theorem claim0B_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : claim0B (h
   have hf := firstCommit_append l hp.1
   have hl := hp.2
   unfold claim0B oodZB oodYB
-  rw [hf, List.getElem?_append_left (by omega), List.drop_append_of_le_length (by omega),
+  rw [hf, List.getElem?_append_left (by omega), List.getElem?_append_left (by omega), List.drop_append_of_le_length (by omega),
     List.take_append_of_le_length (by simp; omega)]
 
 /-- A commit-free prefix shifts the first commitment. -/

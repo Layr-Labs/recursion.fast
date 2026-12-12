@@ -1,11 +1,11 @@
 //! FORMAT6 §6.6: the opening, `L:whir.rs:229` `verify_whir` with the v6 items. Changes from leanVM, all FORMAT6's:
 //! caps instead of roots (`CAP(i+1)` absorbed after the high part, then a bind `B`), a nonce on every group (leanVM
 //! grinds only where its numerator needs it), the PoW on the top bits of lane 2, frozen per-level grinds and query
-//! counts (`Shape`), and the level-0 leaf as the 46 occupied lanes. The checks themselves are leanVM's.
+//! counts (`Shape`), and the level-0 leaf as the occupied lanes. The checks themselves are leanVM's.
 
 use crate::arith::{FoldRound, eq_eval, fold_row, induced_weight, multilinear_eval, novel_eval, poly_eval, powers};
 use crate::chain::VChain;
-use crate::merkle::{lanes_e, lanes0_of, open, positions};
+use crate::merkle::{lanes_e, lanes0_of, open, open_compact, positions};
 use crate::shape::Shape;
 use crate::{Digest, E, K, Part, Reject, Res, require};
 use verifier::Subspace;
@@ -53,13 +53,30 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         let lanes_of = |leaf: &[u8]| if i == 0 { lanes0_of(leaf, sh.lanes, 1 << l.fold) } else { lanes_e(leaf) };
 
         if i + 1 == n_levels {
-            // `E(final)` · `G(g_q)`, `D(d−1)` → positions · `OPEN` · `tail` plain rounds `R(2, g_tail)`.
+            // `E(final)` · [`B` for Shape B] · `G(g_q)`, `D(d−1)` → positions · `OPEN` · `tail` plain rounds `R(2, g_tail)`.
             let folded = ch.read_e(sh.final_coeffs)?;
+            if sh.magic == fs6::schedule::MAGIC_B {
+                ch.bind()?;
+            }
             let pos = positions(ch, l)?;
-            for &p in &pos {
-                let leaf = open(ch, i, l, &cap, p)?;
+            // L6 (6fb4cd8e's L3 last-lane recovery): the last lane of a compact final-level leaf is not sent; its
+            // fold coefficient is 1 (`fold_row` keeps odd lanes with coefficient 1), so it is the one value that
+            // makes the final check hold: `P(x) + fold(leaf with lane 15 = 0)`, then hashed with the leaf
+            let recover = |p: usize, leaf: &mut Vec<u8>| -> Res<()> {
                 let x = K(p as u64);
-                let v = fold_row(lanes_of(leaf), x, &rounds);
+                leaf.extend_from_slice(&[0u8; 16]);
+                let v0 = fold_row(lanes_e(leaf), x, &rounds);
+                let last = novel_eval(&folded, &sub.at(x)) + v0;
+                let n = leaf.len();
+                let mut b = Vec::with_capacity(16);
+                fs6::codec::put_e(&mut b, crate::fs_e(last));
+                leaf[n - 16..].copy_from_slice(&b);
+                Ok(())
+            };
+            let leaves = opened(ch, i, l, &cap, &pos, Some(&recover))?;
+            for (&p, leaf) in pos.iter().zip(leaves) {
+                let x = K(p as u64);
+                let v = fold_row(lanes_of(&leaf), x, &rounds);
                 require(v == novel_eval(&folded, &sub.at(x)), Reject::FinalQuery)?;
             }
             trail.positions.push(pos);
@@ -92,26 +109,32 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         let high = ch.read_e(l.fold)?;
         let next_cap = ch.read_cap(next.lv)?;
         ch.bind()?;
-        let z = ch.group(next.grind_ood, mu)?;
-        let y = ch.read_e(1)?[0];
+        let count = if next.grind_ood == 0 { 2 } else { 1 };
+        let zs = ch.group(next.grind_ood, count * mu)?;
+        let ys = ch.read_e(count)?;
         let pos = positions(ch, l)?;
         let lambda = ch.draw()?;
         let qw = powers(lambda, pos.len());
         let mut batched = E::new(0, 0);
-        for (&p, &w) in pos.iter().zip(&qw) {
-            let leaf = open(ch, i, l, &cap, p)?;
+        let leaves = opened(ch, i, l, &cap, &pos, None)?;
+        for ((&p, &w), leaf) in pos.iter().zip(&qw).zip(leaves) {
             let x = K(p as u64);
             let what = sub.at(x);
             let correction = novel_eval(&high, &what) * what[mu];
-            batched += w * (fold_row(lanes_of(leaf), x, &rounds) + correction);
+            batched += w * (fold_row(lanes_of(&leaf), x, &rounds) + correction);
         }
         // The OOD claim takes `λ`, the query batch `λ²` times its own powers of `λ` (`L:whir.rs:330`).
-        claim += lambda * y;
-        glued.push(Glued { scalar: lambda, fold_start: alphas.len(), weight_at: Box::new(move |x| eq_eval(&z, x)) });
-        claim += lambda * lambda * batched;
+        let mut scalar = lambda;
+        for (point, y) in zs.chunks_exact(mu).zip(ys) {
+            let z = point.to_vec();
+            claim += scalar * y;
+            glued.push(Glued { scalar, fold_start: alphas.len(), weight_at: Box::new(move |x| eq_eval(&z, x)) });
+            scalar = scalar * lambda;
+        }
+        claim += scalar * batched;
         let queries: Vec<u64> = pos.iter().map(|&p| p as u64).collect();
         glued.push(Glued {
-            scalar: lambda * lambda,
+            scalar,
             fold_start: alphas.len(),
             weight_at: Box::new(move |x| induced_weight(mu, &queries, &qw, x)),
         });
@@ -119,4 +142,23 @@ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: 
         cap = next_cap;
     }
     unreachable!("the final level returns")
+}
+
+/// A level's openings at `pos`, raw (one opening a position) or CompactB's truncated multiproof (L6: 6fb4cd8e's
+/// form: level 0's leaves without their recoverable words, the final level's without the recovered last lane).
+fn opened(
+    ch: &mut VChain<'_>,
+    i: usize,
+    l: &crate::shape::Level,
+    cap: &[Digest],
+    pos: &[usize],
+    recover: Option<&dyn Fn(usize, &mut Vec<u8>) -> Res<()>>,
+) -> Res<Vec<Vec<u8>>> {
+    if ch.compact() {
+        let zeros = match (i, l.leaf_bytes) { (0, 400) => fs6::params::PB_L0_OMIT, (0, 208) => 8, _ => 0 };
+        let tail = if recover.is_some() { 16 } else { 0 };
+        open_compact(ch, i, l, cap, pos, zeros, tail, recover)
+    } else {
+        pos.iter().map(|&p| open(ch, i, l, cap, p).map(|b| b.to_vec())).collect()
+    }
 }

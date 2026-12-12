@@ -51,10 +51,10 @@ fn span_get(basis: &[F64], idx: usize) -> F64 {
 #[derive(Clone, Debug)]
 pub struct AdditiveNttF64 {
     /// The rows of [`generate_evals_from_subspace`], end to end.
-    evals: Vec<F64>,
+    evals: std::sync::Arc<[F64]>,
     /// Per eval row, the subset sums of `row[1..]` over each byte of a block index:
     /// a twiddle of a block below `2^24` is three loads and two XORs.
-    tables: Vec<[[F64; 256]; 3]>,
+    tables: std::sync::Arc<[[[F64; 256]; 3]]>,
 }
 
 impl AdditiveNttF64 {
@@ -68,7 +68,7 @@ impl AdditiveNttF64 {
     fn new(basis: &[F64]) -> Self {
         let evals = generate_evals_from_subspace(basis);
         let mut rest = &evals[..];
-        let tables = (0..basis.len())
+        let tables: Vec<[[F64; 256]; 3]> = (0..basis.len())
             .map(|i| {
                 let (row, tail) = rest.split_at(basis.len() - i);
                 rest = tail;
@@ -83,14 +83,26 @@ impl AdditiveNttF64 {
                 t
             })
             .collect();
-        Self { evals, tables }
+        Self {
+            evals: evals.into(),
+            tables: tables.into(),
+        }
     }
 
     /// Standard NTT with basis `{1, x, …, x^(dim-1)}`. Requires `dim ≤ 63` so
     /// the evaluation domain (and the twiddles) stay inside F_{2^64} without
-    /// wrap; far beyond any codeword size in use.
+    /// wrap; far beyond any codeword size in use. Cached per `dim < 32`.
     pub fn standard(dim: usize) -> Self {
         assert!(dim <= 63, "standard NTT requires dim ≤ 63");
+        if dim < 32 {
+            static CACHE: [std::sync::OnceLock<AdditiveNttF64>; 32] = [const { std::sync::OnceLock::new() }; 32];
+            return CACHE[dim]
+                .get_or_init(|| {
+                    let basis: Vec<F64> = (0..dim).map(|i| F64(1u64 << i)).collect();
+                    Self::new(&basis)
+                })
+                .clone();
+        }
         let basis: Vec<F64> = (0..dim).map(|i| F64(1u64 << i)).collect();
         Self::new(&basis)
     }

@@ -384,7 +384,7 @@ theorem rep_spG6 (h a : ℕ) (gate : Cell) : Rep (spG6F h a gate) (spG6 h a gate
 def node6EF (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (gate : Cell) : FM NodeOutE :=
   treeG6F 18 aTree gate >>= fun t ↦ spG6F 13 aSp gate >>= fun s ↦
-    lift (ksLinkG6 13 10 4020 7567 8032 aLink gate) >>= fun l ↦
+    lift (ksLinkG6 13 10 4032 7567 8032 aLink gate) >>= fun l ↦
       lift (Lvm6.QD.ty6 Ti pubC ain yIn own ownY aTy gate) >>= fun y ↦ pure ⟨t, s, l, y⟩
 
 theorem rep_node6E (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2)
@@ -399,7 +399,7 @@ end Node
 
 /-- **`ccGI`'s twin.** -/
 def ccGIF (I : Inp) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ringPhaseGen 17 I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
+  lift (ringPhaseGen 13 I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
   levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦ levCallF I B 2 gate >>= fun l2 ↦
   levCallF I B 3 gate >>= fun l3 ↦
   lift (claimGlueG rp.val l0.1 l0.2.1) >>= fun s1 ↦ lift (claimGlueG s1 l1.1 l1.2.1) >>= fun s2 ↦
