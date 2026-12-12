@@ -149,12 +149,12 @@ open RecursionFast Lvm LeanVM.Protocol LeanVM.Parameters Lvm6.Ty Lvm6.PhBTab
 open Lvm.T (accV)
 open Lvm6.QD (pwOf)
 
-theorem childB_14 (q : Stack) :
-    XB.childB q 14 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 0 q) :=
+theorem childB_15 (q : Stack) :
+    XB.childB q 15 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 0 q) :=
   childB_view (t := 0) (by norm_num) q
 
-theorem childB_15 (q : Stack) :
-    XB.childB q 15 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 1 q) :=
+theorem childB_24 (q : Stack) :
+    XB.childB q 16 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 1 q) :=
   childB_view (t := 1) (by norm_num) q
 
 /-- Copy `t`'s wiring relation on its view, from `TGoodB`'s. -/
@@ -199,8 +199,8 @@ theorem nodeB (hB : V.staticOk6 V.base6 = true) (hG : capInB = true) (VSB : Lvm.
   rw [← Cert.VSc6_asm hB] at acc0 acc1
   have a0 := Cert.accV_mono3 VSB _ _ _ acc0
   have a1 := Cert.accV_mono3 VSB _ _ _ acc1
-  rw [← childB_14, hvk] at a0
-  rw [← childB_15, c_hdrB, vk_hdrB, hvk] at a1
+  rw [← childB_15, hvk] at a0
+  rw [← childB_24, c_hdrB, vk_hdrB, hvk] at a1
   exact ⟨hc, a0, a1⟩
 
 end Lvm6.NodeB

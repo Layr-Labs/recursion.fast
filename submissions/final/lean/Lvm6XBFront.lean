@@ -1,20 +1,16 @@
--- New for H6 (L2, shape B): the shape-B branch's front (the log index, the Fiat–Shamir chain scan of `sched6B P17B`,
--- the four Merkle inversions at SPEC-B's caps) and the branch's obligations `DecOkB (decBOf frontIRB descB)`.
+-- Shape B (B1, 3-level rate-jump WHIR): the shape-B branch's front (the log index, the Fiat–Shamir chain scan
+-- of `sched6B P17B`, the three Merkle inversions at B1's caps) and `DecOkB (decBOf frontIRB descB)`.
 import Lvm6XBDesc
 import Lvm6UnionBExt
 import Lvm6FormatP17B
 
 /-!
-# The front at shape B
+# The 3-level front at Shape B (B1)
 
-* `msgsB` (the chain's messages over `sched6B P17B`), `nChB` (`675`), `tabB`, **`chainB`**, **`chainOKB`**.
-* `occB` (`18`, then `32`), `zpB` (`46`, then `0`: L1's `levsB`, a 64-word level-0 row), **`capWB`** `= 194, 4723, 8597, 11749` (byte offsets 1,512,
-  37,744, 68,736, 93,952: §6.1's cap after `HDR` and `p_B`), `pLB = posL pzB = 15,748`, rows at `XGB.wB6`.
-* **`frontDB`** (kernel): the walk at `P17B`: messages are the chain's, contiguous, caps `(ht i, zpB i + occB i)` at
-  `8 (capWB i − 5)`, cap level `lv i`, `occB i` occupied words.
-* **`frontIRB`** `= idxIR4 bX6 pLB ; chainB ; readsIRB`; `wf`, `cost_readsIRB`, sizes.
-* **`cost_decBOf_le`**, **`decOkB_of`**: `DescOkG descB → DecOkB (decBOf frontIRB descB)`;
-  **`computesU3B`**, **`sizeU3B`**.
+* `msgsB`, `nChB = 383`, `tabB`, **`chainB`**, **`chainOKB`**.
+* `occB` (`46, 32, 64`), `zpB` (`18, 0, 0`), **`capWB`** `= 194, 1396, 6416`, `htB = 23, 22, 21`, `lvB = 0`,
+  `pLB = posL pzB = 12,428`, rows at `XGB.wB6`, log index at `bXB = 1,375,731,712`.
+* **`frontDB`** (kernel), **`frontIRB`**, `cost_readsIRB`, `cost_decBOf_le`, `decOkB_of`, `computesU3B`, `sizeU3B`.
 -/
 
 set_option autoImplicit false
@@ -24,35 +20,35 @@ namespace Lvm6.XB
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T Lvm6.FD
 open Lvm6.X
 
-/-! ## The chain at shape B -/
+/-! ## The chain at Shape B (B1) -/
 
-/-- **The chain's messages at shape B**: the seed (`HDR`), then `sched6B P17B`'s draws. -/
+/-- **The chain's messages at Shape B**: the seed (`HDR`), then `sched6B P17B`'s draws. -/
 def msgsB : List (ℕ × ℕ) := seedMsg6 P17B :: msgsAux (levsB P17B) (sched6B P17B) (hdrLen P17B) 0
 
 /-- The message of chain position `p ≥ 1`. -/
 def msgB (p : ℕ) : ℕ × ℕ := msgsB.getD (p - 1) (0, 0)
 
-/-- The scan's targets: `q₀` and one per message. -/
+/-- The scan's targets: `q₀` and one per message (`383`). -/
 def nChB : ℕ := msgsB.length + 1
 
 /-- A message is lane-aligned, inside a `pzB`-byte proof and its query within `queryCap`. -/
 def msgOkB (m : ℕ × ℕ) : Bool := m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ pzB && 32 + m.2 ≤ queryCap
 
-/-- One table entry (`chain6`'s at shape B). -/
+/-- One table entry (`chain6`'s at Shape B). -/
 def tabEntB (p : ℕ) : List Word :=
   if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msgB p).2), toWord (5 + (msgB p).1 / 8), 0, 0]
 
-/-- **The table at shape B.** -/
+/-- **The table at Shape B.** -/
 def tabB : List Word := (List.range (nChB + 1)).flatMap tabEntB
 
-/-- **The chain program at shape B.** -/
+/-- **The chain program at Shape B.** -/
 def chainB : XIR := chainIR (posL pzB) nChB tabB sd6
 
-/-- `pzB` is `P17B`'s proof length. -/
+/-- `pzB` is `P17B`'s proof length (`99,384`). -/
 theorem pzB_eq : pzB = piLenOfB P17B := piLen_P17B.symm
 
-/-- **The chain's static facts at shape B.** -/
-theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32 := by
+/-- **The chain's static facts at Shape B (B1).** -/
+theorem chainOKB : msgsB.all msgOkB = true ∧ nChB = 383 ∧ pzB < 2 ^ 32 := by
   refine ⟨?_, ?_, by decide⟩
   · unfold msgsB msgOkB; decide +kernel
   · unfold nChB msgsB; decide +kernel
@@ -65,118 +61,113 @@ theorem tabB_length : tabB.length = 4 * (nChB + 1) := by
     ring
   exact h _
 
-/-! ## The geometry at shape B -/
+/-! ## The 3-level geometry at Shape B (B1) -/
 
-/-- Level `i`'s occupied words at shape B (18 lanes at level 0, SPEC-B §5). -/
+/-- Level `i`'s occupied words at B1 (`46` lanes at level 0, `32` at level 1, `64` at level 2). -/
 def occB : ℕ → ℕ
-  | 0 => 18
-  | _ => 32
-
-/-- Level `i`'s zero words before the occupied ones (`levsB`: level 0's committed row is 64 words, the 18 lanes at its end). -/
-def zpB : ℕ → ℕ
   | 0 => 46
+  | 1 => 32
+  | _ => 64
+
+/-- Level `i`'s zero words before the occupied ones (`18` at level 0, `0` at levels 1–2). -/
+def zpB : ℕ → ℕ
+  | 0 => 18
   | _ => 0
 
-/-- Level `i`'s cap at shape B: tape word `5 + off/8`. -/
+/-- Level `i`'s cap at B1: tape word `5 + off/8`. -/
 def capWB : ℕ → ℕ
   | 0 => 194
-  | 1 => 4471
-  | 2 => 9257
-  | _ => 12557
+  | 1 => 1396
+  | _ => 6416
 
-/-- Level `i`'s tree height at shape B. -/
+/-- Level `i`'s tree height at B1 (`24, 23, 22`). -/
 def htB : ℕ → ℕ
   | 0 => 23
   | 1 => 22
-  | 2 => 21
-  | _ => 20
+  | _ => 21
 
-/-- Level `i`'s cap level at shape B. -/
+/-- Level `i`'s cap level at B1 (`0, 0, 0`). -/
 def lvB : ℕ → ℕ
-  | 1 => 1
   | _ => 0
 
-/-- Level `i`'s rows at shape B (identical to `XGB.wB6`). -/
+/-- Level `i`'s rows at B1 (identical to `XGB.wB6`). -/
 def wBB : ℕ → ℕ
   | 0 => 134217728
-  | 1 => 327155712
-  | 2 => 595591168
-  | _ => 662700032
+  | 1 => 570425344
+  | _ => 1107296256
 
-/-- The log index base at shape B (`wBB 3 + 32 · 2^20`). -/
-def bXB : ℕ := 696254464
+/-- The log index base at B1 (`wBB 2 + 64 · 2^22 = 1,375,731,712`). -/
+def bXB : ℕ := 1375731712
 
-theorem htB_le (i : ℕ) : htB i ≤ 23 := by unfold htB; split <;> omega
+theorem htB_le (i : ℕ) : htB i ≤ 24 := by unfold htB; split <;> omega
 
 theorem lvB_le_htB (i : ℕ) : lvB i ≤ htB i := by
-  match i with
-  | 0 | 1 | 2 => decide
-  | _ + 3 => simp [lvB, htB]
+  simp [lvB]
 
-/-- The tape word of the log count at shape B. -/
-def pLB : ℕ := 16992
+/-- The tape word of the log count at B1 (`posL 99384 = 12428`). -/
+def pLB : ℕ := 12428
 
 theorem pLB_eq : pLB = posL pzB := rfl
 
-/-- The openings of level `i` at shape B. -/
+/-- The openings of level `i` at B1. -/
 def tPB (i : ℕ) : ℕ := ((levsB P17B).getD i default).t
 
-/-- **The walk at shape B** (kernel): the chain's messages, contiguity, the caps at `capWB`, their levels. -/
+/-- **The walk at Shape B (B1)** (kernel): the chain's messages, contiguity, the 3 caps at `capWB`, their levels. -/
 theorem frontDB :
     msgsB.drop 1 = msgsOp (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) tPB [] (V.widths (sched6B P17B))
       (hdrLen P17B) 0 (opsOf (levsB P17B) (sched6B P17B)) ∧
     contigOp (V.capOfL (levsB P17B)) [] (V.widths (sched6B P17B)) 0 (opsOf (levsB P17B) (sched6B P17B)) = true ∧
     capsOp (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) tPB [] (V.widths (sched6B P17B)) (hdrLen P17B)
-      (opsOf (levsB P17B) (sched6B P17B)) = (List.range 4).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) ∧
-    (List.range 4).all (fun i => V.capOfL (levsB P17B) (htB i) (zpB i + occB i) == lvB i &&
+      (opsOf (levsB P17B) (sched6B P17B)) = (List.range 3).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) ∧
+    (List.range 3).all (fun i => V.capOfL (levsB P17B) (htB i) (zpB i + occB i) == lvB i &&
       V.occL (levsB P17B) (htB i) (zpB i + occB i) == occB i && 5 ≤ capWB i) = true := by
   unfold msgsB
   decide +kernel
 
-theorem occB_le (i : ℕ) : occB i ≤ 32 := by unfold occB; split <;> omega
+theorem occB_le (i : ℕ) : occB i ≤ 64 := by unfold occB; split <;> omega
 
-/-- **The rows' layout at shape B**: level `i`'s block `[wBB i, wBB i + occB i · 2^htB i)` below `bXB`. -/
-theorem rowsB_layout : regs ≤ wBB 0 ∧ (∀ i < 3, wBB i + occB i * 2 ^ htB i ≤ wBB (i + 1)) ∧
-    wBB 3 + occB 3 * 2 ^ htB 3 ≤ bXB := by
+/-- **The rows' layout at B1**: level `i`'s block `[wBB i, wBB i + occB i · 2^htB i)` below `bXB`. -/
+theorem rowsB_layout : regs ≤ wBB 0 ∧ (∀ i < 2, wBB i + occB i * 2 ^ htB i ≤ wBB (i + 1)) ∧
+    wBB 2 + occB 2 * 2 ^ htB 2 ≤ bXB := by
   refine ⟨by decide, fun i hi => ?_, by decide⟩
   interval_cases i <;> decide
 
 /-! ## The program -/
 
-/-- **The reads of level `i` at shape B.** -/
+/-- **The reads of level `i` at B1.** -/
 def readGB (i bX pL capW wB : ℕ) : XIR := readGIR bX pL capW wB (2 ^ htB i) (htB i - lvB i) 0 (occB i)
 
-/-- The four Merkle inversions at shape B. -/
+/-- The three Merkle inversions at B1. -/
 def readsIRB : XIR :=
-  .seq (readGB 0 bXB pLB (capWB 0) (wBB 0)) (.seq (readGB 1 bXB pLB (capWB 1) (wBB 1))
-    (.seq (readGB 2 bXB pLB (capWB 2) (wBB 2)) (readGB 3 bXB pLB (capWB 3) (wBB 3))))
+  .seq (readGB 0 bXB pLB (capWB 0) (wBB 0))
+    (.seq (readGB 1 bXB pLB (capWB 1) (wBB 1)) (readGB 2 bXB pLB (capWB 2) (wBB 2)))
 
-/-- **The shape-B replay**: the log index, the chain scan, the Merkle inversions. -/
+/-- **The shape-B replay**: the log index, the chain scan, the 3 Merkle inversions. -/
 def frontIRB : XIR := .seq (idxIR4 bXB pLB) (.seq chainB readsIRB)
 
 theorem cost_readGB (i bX pL capW wB t : ℕ) :
     cost (readGB i bX pL capW wB) t = 14 + 2 ^ htB i * (6572 + 6532 * (htB i - lvB i) + 25 * occB i) := by
-  have h1 : 2 ^ htB i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) (htB_le i)
+  have h1 : 2 ^ htB i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) (htB_le i)
   have h2 := htB_le i
   have h3 := occB_le i
   rw [readGB, cost_readGIR _ _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
   simp
 
-/-- **The four reads at shape B**, on every tape. -/
-theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2373284003896 + 3 := by
+/-- **The three reads at B1**, on every tape (`2,263,514,873,898 + 2`). -/
+theorem cost_readsIRB (t : ℕ) : cost readsIRB t = 2263514873898 + 2 := by
   simp only [readsIRB, cost, cost_readGB]
   norm_num [htB, lvB, occB]
 
-theorem wf_readsIRB : WF readsIRB := ⟨wf_readGIR .., wf_readGIR .., wf_readGIR .., wf_readGIR ..⟩
+theorem wf_readsIRB : WF readsIRB := ⟨wf_readGIR .., wf_readGIR .., wf_readGIR ..⟩
 
 theorem noLoopT_readsIRB : NoLoopT readsIRB :=
-  ⟨noLoopT_readGIR .., noLoopT_readGIR .., noLoopT_readGIR .., noLoopT_readGIR ..⟩
+  ⟨noLoopT_readGIR .., noLoopT_readGIR .., noLoopT_readGIR ..⟩
 
 theorem wf_chainB : WF chainB := wf_chainIR _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
 
 theorem wf_frontIRB : WF frontIRB := ⟨wf_idxIR4 _ _, wf_chainB, wf_readsIRB⟩
 
-theorem sizeIR_readsIRB : sizeIR readsIRB = 2255 := by
+theorem sizeIR_readsIRB : sizeIR readsIRB = 1691 := by
   simp only [readsIRB, readGB, sizeIR, sizeIR_readGIR]
 
 theorem sizeIR_chainB : sizeIR chainB ≤ 27500 := by
@@ -198,9 +189,9 @@ theorem sizeIR_decBOf_le (descB : XIR) : sizeIR (decBOf frontIRB descB) ≤ size
 
 /-! ## The branch's obligations -/
 
-/-- **The shape-B branch is within `cost_dec6_le`'s bound** whenever the descent meets `DescOkGB`. -/
+/-- **The shape-B branch is within `2^48 − 2^33 + 8000 * t`** whenever the descent meets `DescOkGB`. -/
 theorem cost_decBOf_le {descB : XIR} (hD : DescOkGB descB) (t : ℕ) :
-    cost (decBOf frontIRB descB) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t := by
+    cost (decBOf frontIRB descB) t ≤ 2 ^ 48 - 2 ^ 33 + 8000 * t := by
   have hr := cost_readsIRB t
   have hd := hD.cost t
   have hc : cost chainB t = 34 + 9 * tabB.length + cost sd6 t + t / 5 * 24 + t * 168 := cost_chainIR _ _ _ _ _
@@ -208,14 +199,13 @@ theorem cost_decBOf_le {descB : XIR} (hD : DescOkGB descB) (t : ℕ) :
   have e : cost (decBOf frontIRB descB) t = cost (idxIR4 bXB pLB) t + (cost chainB t + cost readsIRB t + 1) +
       1 + (cost descB t + cost nodeOutIRB t + 1) + 1 := rfl
   rw [e, cost_idxIR4, hr, cost_nodeOutIRB, hc]
-  have h47 : (2 : ℕ) ^ 47 - 2 ^ 32 = 140733193388032 := by norm_num
-  have h47b : (2 : ℕ) ^ 47 - 2 ^ 42 = 136339441844224 := by norm_num
-  rw [h47]
-  rw [h47b] at hd
+  have h48 : (2 : ℕ) ^ 48 - 2 ^ 33 = 281466386776064 := by norm_num
+  have h48b : (2 : ℕ) ^ 48 - 2 ^ 44 = 263882790666240 := by norm_num
+  rw [h48]
+  rw [h48b] at hd
   generalize cost descB t = cd at hd ⊢
   omega
 
-/-- **The shape-B branch's obligations from the descent's**: `DecOkB (decBOf frontIRB descB)`. -/
 theorem decOkB_of {descB : XIR} (hD : DescOkGB descB) : DecOkB (decBOf frontIRB descB) where
   wf := ⟨wf_frontIRB, hD.wf, wf_nodeOutIRB⟩
   safe c π L hs hq ht := by
@@ -231,17 +221,14 @@ theorem decOkB_of {descB : XIR} (hD : DescOkGB descB) : DecOkB (decBOf frontIRB 
       outs_chainIR _ _ t _ (show outs sd6 t = 0 by simp [sd6, outs]), outCap]
     omega
 
-/-- **`computesU3` with the shape-B front.** -/
 theorem computesU3B (A : Digest → Digest → Signed → Bool) {DD decG descB : XIR} (hD : DescOk6 DD)
     (hG : DecOkG decG) (hB : DescOkGB descB) :
-    Computes (extXU3 DD decG (decBOf frontIRB descB)) (EXU3 A DD decG (decBOf frontIRB descB)) fuel6 :=
+    Computes (extXU3 DD decG (decBOf frontIRB descB)) (EXU3 A DD decG (decBOf frontIRB descB)) fuel6B :=
   computesU3 A hD hG (decOkB_of hB)
 
-/-- The deployed `P17` descent's statements (kernel evaluation; the docstring of `sizeUG` gives `192,674`). -/
+/-- The deployed `P17` descent's statements (kernel evaluation). -/
 theorem sizeIR_descX6D : sizeIR (descX6 (LvD FDep) finX) ≤ 200000 := by decide +kernel
 
-/-- **`sizeU3` at the deployed `P17` and `P17H` descents with the shape-B front**: a shape-B descent of at most
-`300,000` statements fits `progCap`. -/
 theorem sizeU3B {descB : XIR} (h : sizeIR descB ≤ 300000) :
     (extXU3 (.seq fillIR (descX6 (LvD FDep) finX)) (decGOf frontIRG XG.descG) (decBOf frontIRB descB)).body.size ≤
       progCap := by
