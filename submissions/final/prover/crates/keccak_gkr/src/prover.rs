@@ -10,12 +10,20 @@
 //! are down to one row, which takes a pass over them per two rounds ([`Round::pass`]).
 
 use primitives::field::{F128, F128Unreduced};
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "gfni",
+    not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))
+))]
+use primitives::field::{F128x8, Prod8};
 use primitives::hash::positions::row_positions;
 use primitives::multilinear::{eq_table, interp, poly_eval};
 use primitives::transcript::ProverState;
 use verifier::keccak::{BITS, LOCAL_BITS, along, linear_transpose};
 
 use crate::basis::{PolyEval, add_mul};
+#[allow(unused_imports)]
 use crate::kernels::{GROUP, MIXED, PACKS, SKIP, SkipBlock, TERNARY, embed, mixed_points, products, slot};
 use crate::power::{Element, PowerField, get, set};
 use crate::protocol::{Claim, chi_weights, mu_at};
@@ -265,26 +273,62 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
-        let sums = parallel::map_reduce_with_state(
-            self.n_tasks(),
-            || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
-            |(scratch, layers), sums, task| {
-                let (_, _, block) = self.block(task, layers);
-                kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    *x ^= y;
-                }
-                a
-            },
-        );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
-        crate::products_gfni::coefficients(&sums)
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+        let flat = {
+            use crate::products_gfni::WeightedAcc;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                WeightedAcc::zero,
+                |(scratch, layers), sums, task| {
+                    let w = weights[task];
+                    if w.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    kernel.block_sums_weighted(scratch, block, w, sums);
+                },
+                |mut a, b| {
+                    a.merge(&b);
+                    a
+                },
+            );
+            sums.unpack()
+        };
+        #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
+        let flat = {
+            const VEC_LEN: usize = PAYLOAD_BITS / 8;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                || vec![Prod8::ZERO; VEC_LEN],
+                |(scratch, layers), sums, task| {
+                    let wt = weights[task];
+                    if wt.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    let w = F128x8::splat(wt);
+                    kernel.block_sums(scratch, block);
+                    for (sum, chunk) in sums.iter_mut().zip(scratch.out.as_chunks::<8>().0) {
+                        let vals = std::array::from_fn(|k| F128::from_limbs(chunk[k]));
+                        *sum ^= w.mul_unreduced(F128x8::from_array(&vals));
+                    }
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        *x ^= y;
+                    }
+                    a
+                },
+            );
+            let mut flat = Vec::with_capacity(PAYLOAD_BITS);
+            for s in sums {
+                flat.extend_from_slice(&s.reduce_lanes().to_array());
+            }
+            flat
+        };
+        crate::products_gfni::coefficients(&flat)
     }
 
     /// [`Self::pack_products`] by digit buckets: the block's positions grouped by each digit of
@@ -307,6 +351,7 @@ impl<'a> Layer<'a> {
             },
             || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
             |(payloads, rows, layers), sums, task| {
+                if weights[task].is_zero() { return; }
                 let (_, _, block) = self.block(task, layers);
                 for r in 0..5 {
                     for z in 0..64 {
@@ -371,37 +416,168 @@ impl<'a> Layer<'a> {
             .map(|&e| field.to_poly(e))
             .collect();
         let (nb, written) = (self.witness.shape.n_blocks(), self.witness.written());
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
-        let skip_weights = SkipBlock::prep_weights(weights);
-        let mixed = parallel::map_reduce_with_state(
-            self.rounds.len() * written,
-            || {
-                #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
-                let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
-                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
-                let sb = SkipBlock::new(weights);
-                (sb, LayerScratch::default())
-            },
-            || vec![[0u64; 5]; MIXED],
-            |(skip, layers), total, task| {
-                let (segment, g) = (task / written, task % written);
-                let (row, block) = (g + nb * segment, self.witness.layer_in(self.rounds[segment], g, layers));
-                skip.run(block);
-                for half in 0..2 {
-                    for (i, total) in total.iter_mut().enumerate() {
-                        add_mul(total, &skip.get(slot(half, i)), &groups[2 * row + half]);
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "avx512bw",
+            target_feature = "avx512vbmi",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        ))]
+        let mixed = {
+            let total_tasks = self.rounds.len() * written;
+            if total_tasks >= 128 {
+                let skip_weights = crate::skip_gfni::batch4::SkipBlock4::prep_weights(weights);
+                let n_batches = total_tasks.div_ceil(4);
+                parallel::map_reduce_with_state(
+                    n_batches,
+                    || {
+                        let sb = crate::skip_gfni::batch4::SkipBlock4::with_weights(std::sync::Arc::clone(&skip_weights));
+                        (sb, [LayerScratch::default(), LayerScratch::default(), LayerScratch::default(), LayerScratch::default()])
+                    },
+                    crate::skip_gfni::batch4::MixedAcc4::zero,
+                    |(skip, [s0, s1, s2, s3]), total, batch| {
+                        // Reverse the middle of three scans: start with the end of the
+                        // preceding product pass, then leave its beginning hot for RowMaps.
+                        let base = (n_batches - 1 - batch) * 4;
+                        let mut gs = [[0u64; 2]; 8];
+                        let mut any = false;
+                        let mut valid_task = 0usize;
+                        let mut idxs = [0usize; 4];
+                        for b in 0..4 {
+                            let task = base + b;
+                            if task < total_tasks {
+                                let (segment, g) = (task / written, task % written);
+                                let row = g + nb * segment;
+                                let g0 = groups[2 * row];
+                                let g1 = groups[2 * row + 1];
+                                if g0 != [0; 2] || g1 != [0; 2] {
+                                    gs[2 * b] = g0;
+                                    gs[2 * b + 1] = g1;
+                                    any = true;
+                                }
+                                idxs[b] = task;
+                                valid_task = task;
+                            }
+                        }
+                        if !any {
+                            return;
+                        }
+                        for b in 0..4 {
+                            if base + b >= total_tasks {
+                                idxs[b] = valid_task;
+                            }
+                        }
+                        let b0 = self.witness.layer_in(self.rounds[idxs[0] / written], idxs[0] % written, s0);
+                        let b1 = self.witness.layer_in(self.rounds[idxs[1] / written], idxs[1] % written, s1);
+                        let b2 = self.witness.layer_in(self.rounds[idxs[2] / written], idxs[2] % written, s2);
+                        let b3 = self.witness.layer_in(self.rounds[idxs[3] / written], idxs[3] % written, s3);
+                        skip.run_and_accum4([b0, b1, b2, b3], gs, total);
+                    },
+                    |mut a, b| {
+                        a.merge(&b);
+                        a
+                    },
+                )
+                .finish()
+            } else {
+                let skip_weights = SkipBlock::prep_weights(weights);
+                parallel::map_reduce_with_state(
+                    total_tasks,
+                    || {
+                        let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                        (sb, LayerScratch::default())
+                    },
+                    crate::skip_gfni::MixedAcc::zero,
+                    |(skip, layers), total, task| {
+                        let task = total_tasks - 1 - task;
+                        let (segment, g) = (task / written, task % written);
+                        let row = g + nb * segment;
+                        if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                        let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                        skip.run_and_accum(block, groups[2 * row], groups[2 * row + 1], total);
+                    },
+                    |mut a, b| {
+                        a.merge(&b);
+                        a
+                    },
+                )
+                .finish()
+            }
+        };
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq",
+            not(all(target_feature = "avx512bw", target_feature = "avx512vbmi"))
+        ))]
+        let mixed = {
+            let skip_weights = SkipBlock::prep_weights(weights);
+            parallel::map_reduce_with_state(
+                self.rounds.len() * written,
+                || {
+                    let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                    (sb, LayerScratch::default())
+                },
+                crate::skip_gfni::MixedAcc::zero,
+                |(skip, layers), total, task| {
+                    let task = self.rounds.len() * written - 1 - task;
+                    let (segment, g) = (task / written, task % written);
+                    let row = g + nb * segment;
+                    if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                    let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                    skip.run_and_accum(block, groups[2 * row], groups[2 * row + 1], total);
+                },
+                |mut a, b| {
+                    a.merge(&b);
+                    a
+                },
+            )
+            .finish()
+        };
+        #[cfg(not(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        )))]
+        let mixed = {
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+            let skip_weights = SkipBlock::prep_weights(weights);
+            parallel::map_reduce_with_state(
+                self.rounds.len() * written,
+                || {
+                    #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+                    let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
+                    let sb = SkipBlock::new(weights);
+                    (sb, LayerScratch::default())
+                },
+                || vec![[0u64; 5]; MIXED],
+                |(skip, layers), total, task| {
+                    let (segment, g) = (task / written, task % written);
+                    let row = g + nb * segment;
+                    if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                    let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                    skip.run(block);
+                    for half in 0..2 {
+                        if groups[2 * row + half] == [0; 2] { continue; }
+                        for (i, total) in total.iter_mut().enumerate() {
+                            add_mul(total, &skip.get(slot(half, i)), &groups[2 * row + half]);
+                        }
                     }
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    for (x, y) in x.iter_mut().zip(y) {
-                        *x ^= y;
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        for (x, y) in x.iter_mut().zip(y) {
+                            *x ^= y;
+                        }
                     }
-                }
-                a
-            },
-        );
+                    a
+                },
+            )
+        };
         let eval = PolyEval::new(s, 40);
         let mut sums = vec![F128::ZERO; TERNARY];
         for (slot, p) in mixed_points().into_iter().enumerate() {
@@ -551,11 +727,11 @@ impl<'a> Round<'a> {
     /// rows sum to its argument, they are [`PowerField::quad_sums`]'s: the values of the quad's two pairs, then
     /// what the round after takes ([`Quad`]).
     fn add(&self, sums: &mut Sums, rows: [&[u64]; 4], eq: F128) {
+        if eq.is_zero() {
+            return;
+        }
         // A lane is 64 positions, five lanes to a row.
-        let shifted: [_; BITS / 64] = std::array::from_fn(|i| (along(64 * i, 1), along(64 * i, 2)));
-        let terms = self
-            .field
-            .quad_sums(&self.weights, &self.constant, rows, BITS, 64, &shifted);
+        let terms = self.field.chi_quad(&self.weights, &self.constant, rows);
         let weight = self.field.to_poly(eq);
         for (sum, term) in sums.0.iter_mut().zip(&terms) {
             add_mul(sum, term, &weight);
@@ -584,29 +760,62 @@ impl<'a> Round<'a> {
         // A task per group of rows written, the last of a segment filled with its padding row.
         let (tasks, groups) = (to.live.div_ceil(group), to.m / group);
         let ptr = parallel::SendPtr(dst[..to.len() * ROW].as_mut_ptr());
-        let mut sums = parallel::map_reduce_with_state(
-            to.segments * tasks,
-            || (scratch(), vec![0u64; group * ROW]),
-            Sums::default,
-            |(scratch, rows), sums, task| {
-                let (segment, t) = (task / tasks, task % tasks);
-                let n = (to.live - group * t).min(group);
-                write(scratch, &mut rows[..n * ROW], segment, group * t);
-                let row = |k: usize| {
-                    if k % group < n {
-                        &rows[k % group * ROW..][..ROW]
-                    } else {
-                        &pads[segment * ROW..][..ROW]
+        // Adaptive non-temporal streaming (matching `submissions/every`'s `Round::pass`): write directly into `dst`
+        // (zero scratch copy, zero `vmovntdq`/`sfence`) whenever the output table fits in cache.
+        let stream_nt = to.len() * ROW * 8 >= (24 << 20);
+        let mut sums = if stream_nt {
+            parallel::map_reduce_chunks_with_state(
+                to.segments * tasks,
+                || {
+                    // SAFETY: `u64` is plain; `write` overwrites `rows[..n * ROW]` before any read.
+                    let rows = unsafe { primitives::uninit_vec(group * ROW) };
+                    (scratch(), rows)
+                },
+                Sums::default,
+                |(st, rows), sums, lo, hi| {
+                    let stream = primitives::stream::Stream::new();
+                    for task in lo..hi {
+                        let (segment, t) = (task / tasks, task % tasks);
+                        let n = (to.live - group * t).min(group);
+                        write(st, &mut rows[..n * ROW], segment, group * t);
+                        let row = |k: usize| {
+                            if k % group < n {
+                                &rows[k % group * ROW..][..ROW]
+                            } else {
+                                &pads[segment * ROW..][..ROW]
+                            }
+                        };
+                        self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                        // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                        let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                        stream.copy(out, &rows[..n * ROW]);
                     }
-                };
-                self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
-                // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
-                let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
-                // Built in cache for the round values, then published: the next round reads them.
-                primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
-            },
-            Sums::merge,
-        );
+                },
+                Sums::merge,
+            )
+        } else {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                scratch,
+                Sums::default,
+                |scratch, sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    write(scratch, out, segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &out[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                },
+                Sums::merge,
+            )
+        };
         // The groups of padding rows alone: each segment's padding row, once, at the sum of their weights.
         if tasks < groups {
             for (pad, eq) in pads.as_chunks::<ROW>().0.iter().zip(eq.chunks_exact(groups)) {
@@ -734,6 +943,12 @@ impl Scratch {
         let table = unsafe { primitives::uninit_vec(rows * ROW + rows * ROW / 2) };
         let pads = vec![0u64; ROW << shape.seg_log()];
         Self { table, pads }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        primitives::release::give(std::mem::take(&mut self.table));
     }
 }
 

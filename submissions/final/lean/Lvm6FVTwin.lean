@@ -62,7 +62,7 @@ theorem fpolyEvalG_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : Lis
       FE2.toE2 (fpolyEvalG κ ℓ s (nwF a)) := by
   show (Whir.msgPolyF κ (fun u => (s.map FE2.toE2).getD (bitsToNat u) 0) +
     Whir.highF κ ℓ ((s.map FE2.toE2).drop (2 ^ κ))).eval _ = _
-  rw [Polynomial.eval_add, ← List.map_drop, highEval_eq κ ℓ (by omega) hℓ, fpolyEvalG, toE2_add',
+  rw [Polynomial.eval_add, ← List.map_drop, highEval_eq κ ℓ (by omega) hℓ, fpolyEvalG_def, toE2_add',
     toE2_sumR]
   congr 1
   have hre : ∀ F : ℕ → E2, ∑ u : Fin κ → Bool, F (bitsToNat u) = ∑ j ∈ Finset.range (2 ^ κ), F j := by
