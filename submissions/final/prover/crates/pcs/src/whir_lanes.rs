@@ -3,7 +3,7 @@
 //! The weight is never written out over the stack: it stays `b(l, x) = sum_t A(l, t) K_t(x)`, and a round's table
 //! is the rows of `A` against the projections `P(l, t) = sum_x lane(l, x) K_t(x)` of the lanes it needs (see the
 //! `basis` module of `stack_open`). Round 1 projects the stack and `X` times its even lanes. A later round projects
-//! only `X F`: the projections of `F`, `G` and the folded lanes are linear in the ones before.
+//! `X F` and fills in missing cross terms from the newly folded lanes.
 //!
 //! A fold folds `A` and the projections only. Its lanes are written by the next round's table: one pass folds the
 //! round's pairs `(F, G)` into `P = G + alpha F + beta X F`, writes them out as the next round's pairs, and projects
@@ -14,22 +14,45 @@
 //! may reach past the committed lanes. A lane without a partner folds against zero, its row of `A` against its
 //! partner's.
 //!
-//! A claim's projection meets every other lane's row in the later rounds' cross terms, `<W_0, G>` with `W_0` from the
-//! lanes before `G`'s, so every lane projects the claims some row of `A` weighs. A ring claim weighs a few lanes, and
-//! its 128 terms cost a bit fold per block, so a pair projects them only where its own rows of `A` weigh them: onto
-//! its `X F`, and onto a lane whose own row does not. A lane's carried projections cover the rings its row weighs, as a
-//! folded row weighs only what its pair's rows did.
+//! For each pair, only terms weighted by one or both rows of `A` contribute. The carried projections
+//! cover every term with nonzero weight on its own lane, since interpolation of two zeros is zero.
+//! When a term is weighted only by the other lane, project this lane on demand in the same pass that
+//! writes its coefficients. The invariant covers point, lane and ring terms, including cancellation.
 //!
 //! Where the stack's blocks under a lane `X F` repeat, its blocks repeat past their first few words (one more per
 //! round, from multiplying by `X`), so a block of `X F` is a repeat when those words are too.
 
-use primitives::field::{F64, F64x8, F128, F128x8, mul_base_splat8};
+use std::cell::RefCell;
+
+use primitives::field::{F64, F64x8, F128, F128x8, Prod8};
 use primitives::multilinear::interp;
 use primitives::stream::Stream;
 
 use crate::stack_open::{SWEEP, Terms};
 use crate::whir::{FoldChallenges, FoldTable, InitialBasis};
 use crate::xmul::{exponents8, mul_x_block, multiples, sums8, x_at};
+
+/// Per-thread reusable scratch for `project_stack` and `write_pairs`, avoiding per-task heap
+/// allocations and zeroing on the single global glibc arena.
+#[derive(Default)]
+struct LaneScratch {
+    x: Vec<F64>,
+    pa: Vec<F128>,
+    pb: Vec<F128>,
+    xf: Vec<F128>,
+    limbs: [[Vec<F64>; 2]; 3],
+}
+
+thread_local! {
+    static LANE_SCRATCH: RefCell<LaneScratch> = RefCell::new(LaneScratch::default());
+}
+
+#[inline(always)]
+fn ensure_len<T: Copy + Default>(v: &mut Vec<T>, len: usize) {
+    if v.len() < len {
+        v.resize(len, T::default());
+    }
+}
 
 /// The words of a block of a round-`r` lane `X F` that can differ from the block before when the stack's blocks under
 /// it repeat: its first `r`. Later rounds skip no blocks.
@@ -41,13 +64,51 @@ const COLS: usize = 1 << 13;
 /// A later round's projection slots per pair: the limbs of `X F`, of its first lane and of its second.
 const SLOTS: usize = 6;
 
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+#[inline]
+unsafe fn split_f128_limbs(values: &[F128], lo: &mut [F64], hi: &mut [F64]) {
+    use core::arch::x86_64::*;
+    debug_assert_eq!(values.len(), lo.len());
+    debug_assert_eq!(values.len(), hi.len());
+    debug_assert!(values.len().is_multiple_of(8));
+    unsafe {
+        let idx_lo = _mm512_setr_epi64(0, 2, 4, 6, 8, 10, 12, 14);
+        let idx_hi = _mm512_setr_epi64(1, 3, 5, 7, 9, 11, 13, 15);
+        let src = values.as_ptr().cast::<u64>();
+        let dlo = lo.as_mut_ptr().cast::<u64>();
+        let dhi = hi.as_mut_ptr().cast::<u64>();
+        let n = values.len();
+        let mut i = 0usize;
+        while i < n {
+            let a = _mm512_loadu_si512(src.add(2 * i).cast());
+            let b = _mm512_loadu_si512(src.add(2 * i + 8).cast());
+            let vlo = _mm512_permutex2var_epi64(a, idx_lo, b);
+            let vhi = _mm512_permutex2var_epi64(a, idx_hi, b);
+            _mm512_storeu_si512(dlo.add(i).cast(), vlo);
+            _mm512_storeu_si512(dhi.add(i).cast(), vhi);
+            i += 8;
+        }
+    }
+}
+
 /// `sum_t a[t] * p[t]`.
 fn dot(a: &[F128], p: &[F128]) -> F128 {
-    a.iter()
-        .zip(p)
-        .filter(|(a, _)| !a.is_zero())
-        .map(|(&a, &p)| a * p)
-        .sum()
+    let n = a.len().min(p.len());
+    let ((a8, a_r), (p8, p_r)) = (a[..n].as_chunks::<8>(), p[..n].as_chunks::<8>());
+    let mut acc = Prod8::ZERO;
+    for (ac, pc) in a8.iter().zip(p8) {
+        let av = F128x8::from_array(ac);
+        if !av.is_all_zero() {
+            acc ^= av.mul_unreduced(F128x8::from_array(pc));
+        }
+    }
+    let mut sum = acc.reduce();
+    for (&x, &y) in a_r.iter().zip(p_r) {
+        if !x.is_zero() {
+            sum += x * y;
+        }
+    }
+    sum
 }
 
 /// A lane's coefficient `c`, zero past it.
@@ -70,8 +131,8 @@ struct Folded<'a> {
     lane_block: usize,
     n_stack: usize,
     ch: FoldChallenges,
-    /// `beta A_t` for every `t`: the challenges of `X F`.
-    cx: [F128; 64],
+    /// Pre-packed `F128x8` vectors for `exponents8(t0)` (`t0 < 32`), avoiding per-chunk `from_array` repack.
+    cx_vecs: [F128x8; 32],
 }
 
 impl Folded<'_> {
@@ -114,33 +175,38 @@ impl Folded<'_> {
     /// `A_t` folded into its challenge.
     fn block(&self, i: usize, first: usize, out: &mut [F128]) {
         let n = out.len();
-        let alpha = self.ch.alpha;
+        let alpha = F128x8::splat(self.ch.alpha);
         let out = out.as_chunks_mut::<8>().0;
-        let cx = |t0: usize| F128x8::from_array(&exponents8(t0).map(|t| self.cx[t]));
+        let cx_vecs = &self.cx_vecs;
         match self.pairs {
             Pairs::Stack => {
                 let f = self.stack_lane(2 * i).expect("a folded lane has its first");
-                let g = self
-                    .stack_lane(2 * i + 1)
-                    .map(|g| g[first..first + n].as_chunks::<8>().0);
                 let (fb, f8) = (&f[first..first + n], f[first..first + n].as_chunks::<8>().0);
-                for (q, o) in out.iter_mut().enumerate() {
-                    let (sf, t0) = sums8(fb, q, first, outside(f));
-                    let sum = mul_base_splat8(alpha, &f8[q]) ^ cx(t0).mul_base_unreduced(F64x8::from_array(&sf));
-                    *o = sum.reduce_lanes().to_array();
-                    if let Some(g) = g {
-                        o.iter_mut().zip(g[q]).for_each(|(o, g)| *o += F128::from(g));
+                if let Some(g) = self.stack_lane(2 * i + 1) {
+                    let g8 = g[first..first + n].as_chunks::<8>().0;
+                    for (q, o) in out.iter_mut().enumerate() {
+                        let (sf, t0) = sums8(fb, q, first, outside(f));
+                        let sum = alpha.mul_base_unreduced(F64x8::from_array(&f8[q]))
+                            ^ cx_vecs[t0].mul_base_unreduced(F64x8::from_array(&sf));
+                        *o = (sum.reduce_lanes() + F128x8::from(F64x8::from_array(&g8[q]))).to_array();
+                    }
+                } else {
+                    for (q, o) in out.iter_mut().enumerate() {
+                        let (sf, t0) = sums8(fb, q, first, outside(f));
+                        let sum = alpha.mul_base_unreduced(F64x8::from_array(&f8[q]))
+                            ^ cx_vecs[t0].mul_base_unreduced(F64x8::from_array(&sf));
+                        *o = sum.reduce_lanes().to_array();
                     }
                 }
             }
             Pairs::Stored { f, g, len } => {
                 let (f, g) = (&f[i * len..(i + 1) * len], &g[i * len..(i + 1) * len]);
-                let (fb, alpha) = (&f[first..first + n], F128x8::splat(alpha));
+                let fb = &f[first..first + n];
                 let (f8, g8) = (fb.as_chunks::<8>().0, g[first..first + n].as_chunks::<8>().0);
                 for (q, o) in out.iter_mut().enumerate() {
                     let (sf, t0) = sums8(fb, q, first, outside(f));
                     let sum =
-                        alpha.mul_unreduced(F128x8::from_array(&f8[q])) ^ cx(t0).mul_unreduced(F128x8::from_array(&sf));
+                        alpha.mul_unreduced(F128x8::from_array(&f8[q])) ^ cx_vecs[t0].mul_unreduced(F128x8::from_array(&sf));
                     *o = (F128x8::from_array(&g8[q]) + sum.reduce_lanes()).to_array();
                 }
             }
@@ -201,13 +267,19 @@ impl LaneRounds {
     }
 
     fn view<'a>(&'a self, pairs: &'a Pairs, ch: FoldChallenges) -> Folded<'a> {
+        let cx = multiples(ch.beta);
+        let mut base = exponents8(0).map(|t| cx[t]);
+        let cx_vecs = std::array::from_fn(|t0| {
+            base[0] = cx[t0];
+            F128x8::from_array(&base)
+        });
         Folded {
             pairs,
             stack: &self.stack,
             lane_block: self.lane_block,
             n_stack: self.n_stack,
             ch,
-            cx: multiples(ch.beta),
+            cx_vecs,
         }
     }
 
@@ -224,26 +296,30 @@ impl LaneRounds {
                 |l, _| &needs[l / 2 * nt..][..nt],
                 |l, blocks, feed| {
                     let lane = &stack[l * lb..(l + 1) * lb];
-                    // Only an even lane, a pair's `F`, takes `X` times it.
-                    let mut scratch = (l % 2 == 0).then(|| (vec![F64::ZERO; SWEEP << low], [false; SWEEP]));
                     let tags = terms.lane_repeats(l, blocks.clone());
+                    let mut x_tags = [false; SWEEP];
                     // The block before's first word of `X F`.
                     let mut last = None;
-                    for start in blocks.clone().step_by(SWEEP) {
-                        let sweep = start..(start + SWEEP).min(blocks.end);
-                        let words = sweep.start << low..sweep.end << low;
-                        feed(0, start, &lane[words.clone()], terms.lane_repeats(l, sweep.clone()));
-                        let Some((x, x_tags)) = scratch.as_mut() else {
-                            continue;
-                        };
-                        for (k, b) in sweep.clone().enumerate() {
-                            let (first, out) = (b << low, &mut x[k << low..(k + 1) << low]);
-                            mul_x_block(&lane[first..first + out.len()], first, outside(lane), out);
-                            x_tags[k] = last == Some(out[0]) && tags.get(b - blocks.start) == Some(&true);
-                            last = Some(out[0]);
+                    LANE_SCRATCH.with_borrow_mut(|sc| {
+                        if l % 2 == 0 {
+                            ensure_len(&mut sc.x, SWEEP << low);
                         }
-                        feed(1, start, &x[..words.len()], &x_tags[..sweep.len()]);
-                    }
+                        for start in blocks.clone().step_by(SWEEP) {
+                            let sweep = start..(start + SWEEP).min(blocks.end);
+                            let words = sweep.start << low..sweep.end << low;
+                            feed(0, start, &lane[words.clone()], terms.lane_repeats(l, sweep.clone()));
+                            if l % 2 != 0 {
+                                continue;
+                            }
+                            for (k, b) in sweep.clone().enumerate() {
+                                let (first, out) = (b << low, &mut sc.x[k << low..(k + 1) << low]);
+                                mul_x_block(&lane[first..first + out.len()], first, outside(lane), out);
+                                x_tags[k] = last == Some(out[0]) && tags.get(b - blocks.start) == Some(&true);
+                                last = Some(out[0]);
+                            }
+                            feed(1, start, &sc.x[..words.len()], &x_tags[..sweep.len()]);
+                        }
+                    });
                 },
             )
         });
@@ -273,16 +349,11 @@ impl LaneRounds {
             0 | 1 => &needs[m * nt..][..nt],
             _ => &fresh[(2 * m + (slot - 2) / 2) * nt..][..nt],
         };
+        let use_stream = 2 * n_pairs * len * std::mem::size_of::<F128>() >= (24 << 20);
         let rows = tracing::info_span!("Project", lanes = n_pairs).in_scope(|| {
             terms.project_rows(n_pairs, SLOTS, live, |m, blocks, feed| {
-                let stream = Stream::new();
-                let [mut pa, mut pb, mut xf] = [0; 3].map(|_| vec![F128::ZERO; block]);
-                // The limbs of `X F` and of the pair's lanes, each where it projects some term.
-                let mut limbs = [0, 2, 4].map(|slot| {
-                    live(m, slot)
-                        .contains(&true)
-                        .then(|| [0; 2].map(|_| vec![F64::ZERO; SWEEP << low]))
-                });
+                let stream = use_stream.then(Stream::new);
+                let live_slots = [0, 2, 4].map(|slot| live(m, slot).contains(&true));
                 let mut tags = [false; SWEEP];
                 let stacked = 2 * m * group..((2 * m + 1) * group).min(self.n_stack);
                 let repeats = |b: usize| {
@@ -293,48 +364,74 @@ impl LaneRounds {
                 };
                 // The block before's last `F` coefficient and first words of `X F`.
                 let mut last: Option<(F128, [F128; HEAD])> = None;
-                for start in blocks.clone().step_by(SWEEP) {
-                    let sweep = start..(start + SWEEP).min(blocks.end);
-                    for (k, b) in sweep.clone().enumerate() {
-                        let first = b << low;
-                        folded.block(2 * m, first, &mut pa);
-                        if 2 * m + 1 < count {
-                            folded.block(2 * m + 1, first, &mut pb);
-                        } else {
-                            pb.fill(F128::ZERO);
+                LANE_SCRATCH.with_borrow_mut(|sc| {
+                    ensure_len(&mut sc.pa, block);
+                    ensure_len(&mut sc.pb, block);
+                    ensure_len(&mut sc.xf, block);
+                    for (need, pair) in live_slots.iter().zip(&mut sc.limbs) {
+                        if *need {
+                            ensure_len(&mut pair[0], SWEEP << low);
+                            ensure_len(&mut pair[1], SWEEP << low);
                         }
-                        // SAFETY: each task owns its blocks of its pair.
-                        unsafe {
-                            stream.copy(fp.slice(m * len + first, block), &pa);
-                            stream.copy(gp.slice(m * len + first, block), &pb);
-                        }
-                        let outside = |c: usize| match last {
-                            Some((before, _)) if c + 1 == first => before,
-                            _ => folded.at(2 * m, c),
-                        };
-                        mul_x_block(&pa, first, outside, &mut xf);
-                        let words: [F128; HEAD] = xf[..HEAD].try_into().expect("a block holds its head");
-                        tags[k] = last.is_some_and(|(_, w)| w == words) && repeats(b);
-                        last = Some((pa[block - 1], words));
-                        for (limbs, values) in limbs.iter_mut().zip([&xf, &pa, &pb]) {
-                            if let Some([lo, hi]) = limbs {
-                                for ((lo, hi), v) in lo[k << low..].iter_mut().zip(&mut hi[k << low..]).zip(values) {
-                                    let [l, h] = v.to_limbs();
-                                    (*lo, *hi) = (F64(l), F64(h));
+                    }
+                    let (pa, pb, xf) = (&mut sc.pa[..block], &mut sc.pb[..block], &mut sc.xf[..block]);
+                    for start in blocks.clone().step_by(SWEEP) {
+                        let sweep = start..(start + SWEEP).min(blocks.end);
+                        for (k, b) in sweep.clone().enumerate() {
+                            let first = b << low;
+                            folded.block(2 * m, first, pa);
+                            if 2 * m + 1 < count {
+                                folded.block(2 * m + 1, first, pb);
+                            } else {
+                                pb.fill(F128::ZERO);
+                            }
+                            // SAFETY: each task owns its blocks of its pair.
+                            unsafe {
+                                let fd = fp.slice(m * len + first, block);
+                                let gd = gp.slice(m * len + first, block);
+                                if let Some(ref s) = stream {
+                                    s.copy(fd, pa);
+                                    s.copy(gd, pb);
+                                } else {
+                                    fd.copy_from_slice(pa);
+                                    gd.copy_from_slice(pb);
+                                }
+                            }
+                            let outside = |c: usize| match last {
+                                Some((before, _)) if c + 1 == first => before,
+                                _ => folded.at(2 * m, c),
+                            };
+                            mul_x_block(pa, first, outside, xf);
+                            let words: [F128; HEAD] = xf[..HEAD].try_into().expect("a block holds its head");
+                            tags[k] = last.is_some_and(|(_, w)| w == words) && repeats(b);
+                            last = Some((pa[block - 1], words));
+                            for ((&need, [lo, hi]), values) in live_slots.iter().zip(&mut sc.limbs).zip([&*xf, &*pa, &*pb]) {
+                                if need {
+                                    let lo_dst = &mut lo[k << low..(k + 1) << low];
+                                    let hi_dst = &mut hi[k << low..(k + 1) << low];
+                                    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+                                    unsafe {
+                                        split_f128_limbs(values, lo_dst, hi_dst);
+                                    }
+                                    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+                                    for ((lo, hi), v) in lo_dst.iter_mut().zip(hi_dst).zip(values) {
+                                        let [l, h] = v.to_limbs();
+                                        (*lo, *hi) = (F64(l), F64(h));
+                                    }
                                 }
                             }
                         }
-                    }
-                    let words = sweep.len() << low;
-                    for (slot, limbs) in (0..).step_by(2).zip(&limbs) {
-                        if let Some([lo, hi]) = limbs {
-                            // Only `X F` has repeat tags.
-                            let tags = if slot == 0 { &tags[..sweep.len()] } else { &[] };
-                            feed(slot, start, &lo[..words], tags);
-                            feed(slot + 1, start, &hi[..words], tags);
+                        let words = sweep.len() << low;
+                        for (slot, (&need, [lo, hi])) in (0..).step_by(2).zip(live_slots.iter().zip(&sc.limbs)) {
+                            if need {
+                                // Only `X F` has repeat tags.
+                                let tags = if slot == 0 { &tags[..sweep.len()] } else { &[] };
+                                feed(slot, start, &lo[..words], tags);
+                                feed(slot + 1, start, &hi[..words], tags);
+                            }
                         }
                     }
-                }
+                });
             })
         });
         for m in 0..n_pairs {
@@ -362,28 +459,27 @@ impl LaneRounds {
     pub(crate) fn table(&mut self) -> FoldTable {
         let (nt, n_pairs) = (self.n_terms, self.n_lanes.div_ceil(2));
         self.round += 1;
-        // A pair needs the terms some row of `A` weighs, a ring's only where its own rows weigh them.
+        // Each table entry pairs a projection of F, G or X F with one of
+        // the two rows of A. This applies to point and lane terms just as
+        // it does to ring coordinates. Skip a term when both weights vanish.
         let weighs = |l: usize, t: usize| self.a.get(l * nt + t).is_some_and(|a| !a.is_zero());
-        let ring = |t: usize| t >= self.terms.n_claims();
-        let weighed: Vec<bool> = (0..nt).map(|t| (0..self.a.len() / nt).any(|l| weighs(l, t))).collect();
         let needs: Vec<bool> = (0..n_pairs * nt)
             .map(|i| {
                 let (m, t) = (i / nt, i % nt);
-                if ring(t) {
-                    weighs(2 * m, t) || weighs(2 * m + 1, t)
-                } else {
-                    weighed[t]
-                }
+                weighs(2 * m, t) || weighs(2 * m + 1, t)
             })
             .collect();
         let (pairs, pxf) = match self.folded.take() {
             None => (Pairs::Stack, self.project_stack(&needs)),
             Some((pairs, ch)) => {
-                // The rings a lane's pair needs and its own row does not weigh.
+                // A nonzero folded weight implies at least one nonzero parent
+                // weight, so its projection was computed by the previous pair.
+                // If only the partner has weight, project this lane directly
+                // from the folded coefficients before taking the cross terms.
                 let fresh: Vec<bool> = (0..2 * n_pairs * nt)
                     .map(|i| {
                         let (l, t) = (i / nt, i % nt);
-                        l < self.n_lanes && ring(t) && needs[l / 2 * nt + t] && !weighs(l, t)
+                        l < self.n_lanes && needs[l / 2 * nt + t] && !weighs(l, t)
                     })
                     .collect();
                 let (written, pxf, own) = self.write_pairs(&self.view(&pairs, ch), &needs, &fresh);

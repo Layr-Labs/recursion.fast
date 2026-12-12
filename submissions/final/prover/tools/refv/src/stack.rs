@@ -72,7 +72,9 @@ pub fn placed<'a>(off: u64, mu: usize, w: impl Fn(&[E]) -> E + 'a) -> impl Fn(&[
 /// The batch: claim `k` has coefficient `λ₀^k`; the target and the basis WHIR evaluates at its terminal point.
 /// Rejects more than `J₀` claims.
 pub fn batch<'a>(sh: &Shape, lambda0: E, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
-    require(claims.len() <= sh.j0, Reject::StackedClaims)?;
+    // m2a (dev, the claim-count negative control): `REFV_J0` lowers the bound this run checks
+    let j0 = std::env::var("REFV_J0").ok().map_or(sh.j0, |v| v.parse().expect("REFV_J0"));
+    require(claims.len() <= j0, Reject::StackedClaims)?;
     let scales = powers(lambda0, claims.len());
     let target = claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((_, v), &s)| acc + s * *v);
     let basis = move |x: &[E]| claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((w, _), &s)| acc + s * w(x));
