@@ -282,7 +282,7 @@ theorem fMidB_eq : fMidB = fMidH := by
 def fWhirB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
   fMidB 16 0 17 6 20 18 19 117 6 14 true
     (fMidB 16 1 13 4 18 18 7 56 7 18 false
-      (fMidB 16 2 9 4 18 15 3 28 7 20 false (fMidB 13 3 5 4 15 12 3 28 8 12 false fFin)))
+      (fMidB 16 2 9 4 18 15 4 29 7 16 false (fMidB 13 3 5 4 15 12 3 28 8 12 false fFin)))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
 
 theorem fWhirB_eq : fWhirB = fWhirH := by
