@@ -6,7 +6,7 @@
 //! `K`-valued (`F64`) while randomness is `E`-valued (`F128`), so the first
 //! fold of a committed table also lifts it into `E`.
 
-use crate::field::{F64, F128, Weights8, dot_base, mul4};
+use crate::field::{F64, F128, F128x8, Weights8, dot_base, dot_base4, mul4};
 
 /// Multilinear interpolation in one variable over `E`: `lo + t·(lo+hi)`, the
 /// char-2 form of `(1−t)·lo + t·hi`.
@@ -60,14 +60,15 @@ pub fn fill_eq_table(r: &[F128], seed: F128, out: &mut [F128]) {
     }
     let (r_low, r_high) = r.split_at(EQ_LOW_VARS);
     let low = eq_table(r_low);
+    let low8: Vec<F128x8> = low.as_chunks::<8>().0.iter().map(F128x8::from_array).collect();
     // SAFETY: the fill writes every element before it reads any.
     let high = unsafe { crate::filled_vec(1usize << r_high.len(), |high| fill_eq_table(r_high, seed, high)) };
     let rows = parallel::recommended_chunk_size(high.len());
     parallel::chunks_mut(out, rows * low.len(), |c, chunk| {
         for (row, &w) in chunk.chunks_exact_mut(low.len()).zip(&high[c * rows..]) {
-            for (dst, src) in row.as_chunks_mut::<4>().0.iter_mut().zip(low.as_chunks::<4>().0) {
-                let p = mul4([w; 4], *src);
-                *dst = p;
+            let wv = F128x8::splat(w);
+            for (dst, &src) in row.as_chunks_mut::<8>().0.iter_mut().zip(&low8) {
+                *dst = (wv * src).to_array();
             }
         }
     });
@@ -87,19 +88,28 @@ fn fill_eq_doubling(r: &[F128], seed: F128, out: &mut [F128]) {
     for (i, &rk) in r.iter().enumerate() {
         let half = 1usize << i;
         let (lo, hi) = out[..2 * half].split_at_mut(half);
-        let (lo4, lo_tail) = lo.as_chunks_mut::<4>();
-        let (hi4, hi_tail) = hi.as_chunks_mut::<4>();
-        for (l, h) in lo4.iter_mut().zip(hi4) {
+        if half >= 8 {
+            let rkv = F128x8::splat(rk);
+            for (l, h) in lo.as_chunks_mut::<8>().0.iter_mut().zip(hi.as_chunks_mut::<8>().0) {
+                let lv = F128x8::from_array(l);
+                let p = rkv * lv;
+                *h = p.to_array();
+                *l = (lv + p).to_array();
+            }
+        } else if half == 4 {
+            let l: &mut [F128; 4] = lo.try_into().unwrap();
+            let h: &mut [F128; 4] = hi.try_into().unwrap();
             let p = mul4([rk; 4], *l);
             *h = p;
             for (l, p) in l.iter_mut().zip(p) {
                 *l += p;
             }
-        }
-        for (l, h) in lo_tail.iter_mut().zip(hi_tail) {
-            let p = *l * rk;
-            *h = p;
-            *l += p;
+        } else {
+            for (l, h) in lo.iter_mut().zip(hi) {
+                let p = *l * rk;
+                *h = p;
+                *l += p;
+            }
         }
     }
 }
@@ -180,8 +190,30 @@ pub fn mle_eval_par(table: &[F64], point: &[F128]) -> F128 {
     assert!(low_vars >= 3 && table.len().is_multiple_of(1 << low_vars));
     let low = packed_eq(&point[..low_vars]);
     let high = eq_table(&point[low_vars..]);
-    let eval = |row: usize| high[row] * dot_base(&low, &table[row << low_vars..(row + 1) << low_vars]).reduce();
-    parallel::map_reduce(table.len() >> low_vars, || F128::ZERO, eval, |a, b| a + b)
+    let n_rows = table.len() >> low_vars;
+    let row_len = 1usize << low_vars;
+    if n_rows.is_multiple_of(4) {
+        let eval4 = |g: usize| {
+            let r0 = g << 2;
+            let ds = dot_base4(
+                &low,
+                [
+                    &table[r0 * row_len..(r0 + 1) * row_len],
+                    &table[(r0 + 1) * row_len..(r0 + 2) * row_len],
+                    &table[(r0 + 2) * row_len..(r0 + 3) * row_len],
+                    &table[(r0 + 3) * row_len..(r0 + 4) * row_len],
+                ],
+            );
+            high[r0] * ds[0].reduce()
+                + high[r0 + 1] * ds[1].reduce()
+                + high[r0 + 2] * ds[2].reduce()
+                + high[r0 + 3] * ds[3].reduce()
+        };
+        parallel::map_reduce(n_rows >> 2, || F128::ZERO, eval4, |a, b| a + b)
+    } else {
+        let eval = |row: usize| high[row] * dot_base(&low, &table[row << low_vars..(row + 1) << low_vars]).reduce();
+        parallel::map_reduce(n_rows, || F128::ZERO, eval, |a, b| a + b)
+    }
 }
 
 /// The variables of the L1-resident low `eq` table of an MLE evaluation.

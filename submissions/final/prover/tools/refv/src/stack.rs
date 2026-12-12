@@ -13,6 +13,7 @@ pub struct Commit {
     pub cap0: Vec<Digest>,
     pub z0: Vec<E>,
     pub y0: E,
+    pub second: Option<(Vec<E>, E)>,
 }
 
 /// §6.1: `CAP(0)` · `B` · `G(g_ood[0])`, `D(M−1)` → `z₀ ∈ E^M` · `E(1)` → `y₀`. Claim 0: `q̃(z₀) = y₀`.
@@ -21,9 +22,11 @@ pub fn commit(ch: &mut VChain, sh: &Shape) -> Res<Commit> {
     let l0 = &sh.levels[0];
     let cap0 = ch.read_cap(l0.lv)?;
     ch.bind()?;
-    let z0 = ch.group(l0.grind_ood, sh.stack_log)?;
-    let y0 = ch.read_e(1)?[0];
-    Ok(Commit { cap0, z0, y0 })
+    let count = if l0.grind_ood == 0 { 2 } else { 1 };
+    let mut z0 = ch.group(l0.grind_ood, count * sh.stack_log)?;
+    let ys = ch.read_e(count)?;
+    let second = (count == 2).then(|| (z0.split_off(sh.stack_log), ys[1]));
+    Ok(Commit { cap0, z0, y0: ys[0], second })
 }
 
 impl Commit {
@@ -72,7 +75,9 @@ pub fn placed<'a>(off: u64, mu: usize, w: impl Fn(&[E]) -> E + 'a) -> impl Fn(&[
 /// The batch: claim `k` has coefficient `λ₀^k`; the target and the basis WHIR evaluates at its terminal point.
 /// Rejects more than `J₀` claims.
 pub fn batch<'a>(sh: &Shape, lambda0: E, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
-    require(claims.len() <= sh.j0, Reject::StackedClaims)?;
+    // m2a (dev, the claim-count negative control): `REFV_J0` lowers the bound this run checks
+    let j0 = std::env::var("REFV_J0").ok().map_or(sh.j0, |v| v.parse().expect("REFV_J0"));
+    require(claims.len() <= j0, Reject::StackedClaims)?;
     let scales = powers(lambda0, claims.len());
     let target = claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((_, v), &s)| acc + s * *v);
     let basis = move |x: &[E]| claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((w, _), &s)| acc + s * w(x));
