@@ -24,9 +24,9 @@ import Lvm6FormatP17
 * **`ladAt sh pl hr`**: the five-level ladder of a shape; **`ladAt_ok`**: `LadOK chalE2 εI (ladAt …)
   (Aend₀ − ℓ₀)` for a checked PARAM list.
 * `ladD = ladAt P17 Params17.levels` (P17S (C4″)): levels `(κ, R, k) = (18,2,6), (14,4,4), (10,8,4), (6,9,4),
-  (2,10,4)`, positions `2^20, 2^18, 2^18, 2^15, 2^12`, `t = 117, 56, 28, 28, 29` openings from `20, 8, 4, 4, 3` draws
+  (2,10,4)`, positions `2^20, 2^18, 2^18, 2^15, 2^12`, `t = 117, 56, 29, 28, 29` openings from `20, 8, 5, 4, 3` draws
   (`6, 7, 7, 8, 10` positions each), grinds fold 10, OOD `16, 16, 16, 13` (the tails of levels 0–3), query
-  `14, 18, 20, 12, 10`, tail 2. **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
+  `14, 18, 16, 12, 10`, tail 2. **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
 * `P18`: `ladP18`, `ladP18_ok`, `midRow_P18` (the rows of the pre-port `ladD`).
 * `w₀ cl`: the batched claim's weight (lane bits first, as `Φ(y) = cl(y[6..] ++ y[..6])`);
   `whirP cl`; **`whirSpecD`**: from the descent invariant at `528,097`, rejection at `εI`.
@@ -358,7 +358,7 @@ theorem ladAt_ok {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : R
 `finE κ ℓ h kq t c gq` order). -/
 theorem midRow_P17 : (List.range 4).map (midRow P17 Lvm6.Params17.levels) =
     [⟨0, 17, 6, 20, 14, 4, 18, 19, 117, 6, 14, 66791 - 4, 16⟩, ⟨1, 13, 4, 18, 10, 4, 18, 7, 56, 7, 18, 17812 - 4, 16⟩,
-      ⟨2, 9, 4, 18, 6, 4, 15, 3, 28, 7, 20, 1640 - 4, 16⟩, ⟨3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12, 235 - 4, 13⟩] := by
+      ⟨2, 9, 4, 18, 6, 4, 15, 4, 29, 7, 16, 1640 - 4, 16⟩, ⟨3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12, 235 - 4, 13⟩] := by
   decide +kernel
 
 theorem finRow_P17 : finRow P17 4 = ⟨2, 4, 12, 2, 29, 10, 10⟩ := by decide +kernel
@@ -410,7 +410,7 @@ theorem mid0_eq : mid0 = midE 16 0 17 6 20 14 4 18 19 117 6 14 (66791 - 4) true 
 theorem mid1_eq : mid1 = midE 16 1 13 4 18 10 4 18 7 56 7 18 (17812 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem mid2_eq : mid2 = midE 16 2 9 4 18 6 4 15 3 28 7 20 (1640 - 4) false (by norm_num) (by norm_num)
+theorem mid2_eq : mid2 = midE 16 2 9 4 18 6 4 15 4 29 7 16 (1640 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
 theorem mid3_eq : mid3 = midE 13 3 5 4 15 2 4 12 3 28 8 12 (235 - 4) false (by norm_num) (by norm_num)
