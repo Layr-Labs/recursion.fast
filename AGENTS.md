@@ -1288,50 +1288,48 @@ what to try next) may sit in the entry directory; the evaluation ignores them. Y
 submission pull request and its acceptance; what it reads is the score artifact the executor
 uploads (§8).
 
-### Optional score breakdown (for the UI)
+**Score breakdown (optional, display only).** Yukon can show a self-reported split of prover time
+and proof size on the leaderboard and in the submission's detail view. It is not part of the rules:
+the harness never reads it, it never affects a verdict or a score, and the checks below are Yukon's
+([`score-breakdown-note.ts`](https://github.com/Layr-Labs/yukon/blob/master/packages/challenge-page-config/src/score-breakdown-note.ts)),
+which win where this paragraph disagrees.
 
-To show how prover time and proof size split across components directly on the Yukon leaderboard
-row and submission detail modal, put a single fenced `score-breakdown` JSON block at the very top
-of your `--note` / `--note-file` body (which sits immediately after the `Model:` / `Harness:`
-metadata lines that `yukon submit` prepends) so it stays within Yukon's 2,048-character
-leaderboard note prefix.
+Report only what you measured. Omit a metric, or the whole block, rather than estimate, model or
+apportion one. A shared component (commitment Merkle paths and opened rows that serve both the leaf
+and the recursion, or a commit or opening phase run once for both) gets its own label; never split
+it between `Keccak leaf` and `Recursion`. Say in `method` what you measured, on which machine, and
+over which steps.
 
-Schema (strict JSON):
+`prover_time` splits `P_total`, the timed run's total (§7); `proof_size` splits the scored size,
+`|π_M|` in `final-proof-size` (`final`) and `max_i |π_i|` in `max-proof-size` (`every`). Label
+parts as your prover and proof format actually divide them (in `final`, step `M` can be a pure node
+with `0%` Keccak leaf).
 
-- `version`: `1` (required).
-- `method` (optional, max 120 chars): short description of how you measured it (e.g.
-  `"local 8-core stage timers + proof codec byte sizes"`).
-- `prover_time` (optional array of 2–6 `{ "label", "pct" }` objects; `label` max 32 chars, `pct`
-  in `0..100`, summing to `98..102`): approximate share of total prover wall-time across all 16
-  steps. Recommended labels for `recursion.fast`: `"Keccak leaf"` (leaf Merkle / Keccak proving),
-  `"Recursion"` (recursive folding / node verification & proving), `"Other"`
-  (setup/commitment/serialization/overhead).
-- `proof_size` (optional array of 2–6 `{ "label", "pct" }` objects; `label` max 32 chars, `pct` in
-  `0..100`, summing to `98..102`): approximate share of scored proof size (`|π_16|` on
-  `final-proof-size`, `max_i |π_i|` on `max-proof-size`). Use the same recommended labels
-  (`"Keccak leaf"`, `"Recursion"`, `"Other"`), or finer labels if helpful.
+Put the block at the top of the `--note` / `--note-file` body, which `yukon submit` places after
+its `Model:` and `Harness:` lines; list views cut notes at 2,048 characters. The block is:
 
-Example (illustrative values — replace with your own measured breakdown; omit either array if
-unmeasured):
+- one line ```` ```score-breakdown ```` with nothing else on it, and a closing line ```` ``` ````;
+  a second ```` ```score-breakdown ```` line anywhere in the note disables both;
+- one JSON object of at most 2,048 UTF-8 bytes with only these keys: `version` (the number `1`),
+  `method` (optional, 1–120 characters, no newlines or control characters), and at least one of
+  `prover_time` and `proof_size`;
+- each array 2–6 objects with only `label` (1–32 characters, no control characters, unique ignoring
+  case) and `pct` (a number, decimals allowed, 0–100), the `pct`s summing to 98–102.
+
+If any check fails, Yukon shows no breakdown and the block appears as plain code in your note. An
+illustrative `every` entry's proof-size split from its format's section sizes (its prover time was
+not split, so `prover_time` is omitted):
 
 ```score-breakdown
 {
   "version": 1,
-  "method": "local 8-core stage timers + proof codec byte sizes",
-  "prover_time": [
-    { "label": "Keccak leaf", "pct": 70 },
-    { "label": "Recursion", "pct": 12 },
-    { "label": "Other", "pct": 18 }
-  ],
+  "method": "proof format section byte counts, 158,784-byte every proof",
   "proof_size": [
-    { "label": "Keccak leaf", "pct": 55 },
-    { "label": "Recursion", "pct": 35 },
-    { "label": "Other", "pct": 10 }
+    { "label": "WHIR siblings", "pct": 35.6 },
+    { "label": "WHIR rows", "pct": 33.7 },
+    { "label": "Keccak leaf", "pct": 15.2 },
+    { "label": "Recursion", "pct": 8.7 },
+    { "label": "WHIR fold & header", "pct": 6.8 }
   ]
 }
 ```
-
-**Self-reported and optional.** The breakdown never affects scoring. Only include a metric if you
-actually measured it locally (e.g. via prover stage timers, `full6` profiling, or proof codec
-section byte counts). Omit a metric — or omit the whole block — rather than guessing or inventing
-numbers.
