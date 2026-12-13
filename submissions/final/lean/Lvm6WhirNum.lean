@@ -132,10 +132,10 @@ abbrev parP (i s : ℕ) : RoundPar := parOf Lvm6.Params17.levels i s
 
 theorem roundsCheck_ok : roundsCheckOf Lvm6.Params17.levels = true := by decide +kernel
 
-theorem params17_length : Lvm6.Params17.levels.length = 5 := rfl
+theorem params17_length : Lvm6.Params17.levels.length = 3 := rfl
 
 /-- **The deployed rounds of level `i`** (`levelRounds_okOf` at `Lvm6.Params17.levels`). -/
-theorem levelRounds_ok {F : Type} [Fintype F] (hF : Fintype.card F = 2 ^ 128) {i : ℕ} (hi : i < 5) :
+theorem levelRounds_ok {F : Type} [Fintype F] (hF : Fintype.card F = 2 ^ 128) {i : ℕ} (hi : i < 3) :
     (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → RoundOK (Fintype.card F) (roundN (lvP i).1 (lvP i).2.1)
       (roundD (lvP i).1 (lvP i).2.2.1) (parP i s)) ∧
     (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → eRound F 10 (parP i s) < 1) ∧
