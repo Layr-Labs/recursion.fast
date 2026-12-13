@@ -1,9 +1,11 @@
 -- New for H6 (shape B): the wiring over `Q2` (SPEC-B §2 row 6: `G(2)` γ, 22 plain rounds, `E(4)` matrix values,
 -- `E(4)` region values). The final check `rf.2 = wGE γ vs · (Σ rv + virt)` is deferred (SPEC-B §3.3: copy B's PUB
--- holds `y_B = h₁(1)`, known after the fold), so `wireSumQ2` stops after the reads and leaves the sumcheck's end
+-- holds `y_B = Φ_Q(p_B)`, known after the fold), so `wireSumQ2` stops after the reads and leaves the sumcheck's end
 -- claim in doom. The wiring algebra is restated for an entry list (`entsQ2 (entsE Q lay)` at 21/22 variables).
 import Lvm6PhBTyZero
 import Lvm6Q2Factor
+import Lvm6PhBHotProg
+import Lvm6HwSumM
 
 /-!
 # The wiring over `Q2`
@@ -14,6 +16,11 @@ import Lvm6Q2Factor
   zerocheck's `vals3Q2`).
 * **`wireSumQ2`**, **`wireSumSpecQ2`**: from doom of "the three values are true at `r_x`" to doom of "the
   sumcheck's end value is `wireGES` at `(r_x, r_y)`" (lead 0, `errG gGamma 2`, `errG gWire 2`).
+* With the Hotwire lookup (C12 H+): **`wireSumQ2H`** draws `(γ, ρ)` in one ground group, starts the rounds at
+  `wBatch_γ(v) + ρ·S` and reads the seed value `m` after the regions (refv `verify_typed_b`); the summand is
+  `wireGH = wireGES + hotTerm` (`polyLEF_wireGH`, **`wire_nil_H`**). **`wireSumSpecQ2H`**: from doom of "the three
+  values are true, the lookup's frame holds at `[]` and its read-sum deficit is `0`" to doom of
+  **`WireEndQ2H`** and the frame at `r_y` (the rounds by `sumcheckGSpecML` with `rmB_step`).
 -/
 
 set_option autoImplicit false
@@ -43,6 +50,7 @@ def cE (e : EntT) : E2 := FE2.toE2 e.c
 def valsES (zw : ℕ → E2) (rx : List E2) (k : ℕ) : E2 :=
   (es.map fun e ↦ if inOE k e.o then eqAtF rx e.x * (cE e * zw e.y) else 0).sum
 
+/-- The three values `A`, `B`, `C = D + W` at `r_x`, as entry sums. -/
 def vals3ES (zw : ℕ → E2) (rx : List E2) : List E2 := [valsES es zw rx 0, valsES es zw rx 1, valsES es zw rx 2]
 
 /-- Matrix `o`'s extension at `(r_x, r_y)`. -/
@@ -233,5 +241,173 @@ noncomputable def wireSumSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤
   else Spec.dead.mono (fun _ hp ↦ hz ⟨hp.1, hp.2.1⟩) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
 
 end Phase
+
+/-! ## The wiring with the lookup's hot term -/
+
+open Lvm6.PhBTab (hotTerm readSumDef rowGamma RmB hotAcc mGamma hot_nil rmB_step polyLEF_hotTerm getD_ofFn
+  exists_ne_zero_one)
+
+/-- **The wiring's output** with the lookup's term (refv `verify_typed_b`, before the relay):
+`((γ, ρ), (r_y, end value), vs, rv, m)` — the batching challenge `γ` and the hot term's `ρ` (one ground group), the
+wiring point `r_y` (22 coordinates) and the rounds' end value, the four matrix values at `(r_x, r_y)`, the four
+region values, and the prover's seed value `m = M(r_y lo)` (checked on the stack by the seed claim). -/
+abbrev WireOutH : Type := (E2 × E2) × (List E2 × E2) × List E2 × List E2 × E2
+
+/-- **The wiring over `Q2` with the hot term, without its final check**: `(γ, ρ)` in one ground group, 22 plain
+rounds from `wBatch_γ(v) + ρ·S` (`S` the read sum), the four matrix values, the region sum and the seed
+value `m`. -/
+def wireSumQ2H (v : List E2) (S : E2) : VerifierProgram WireOutH :=
+  Lvm6.Mb.e2SampleN gGamma 2 >>= fun gr ↦
+    sumcheckE2 gWire (wBatchE (gr.getD 0 0) v + gr.getD 1 0 * S) 3 (List.replicate (yVars + 1) none) >>= fun rf ↦
+      e2Reads 4 >>= fun vs ↦ e2Reads 1 >>= fun rv ↦ e2Reads 1 >>= fun m ↦
+        pure ((gr.getD 0 0, gr.getD 1 0), rf, vs, rv, m.getD 0 0)
+
+/-- **The wiring's summand with the hot term**: `wireGES + hotTerm` at a point of the 22 wiring coordinates. -/
+def wireGH (Q : Program) (lay : Lay) (zz : ℕ → ℕ → FK) (s : Lvm6.Stack) (τ : List E2) (γh γ2 γ ρ : E2)
+    (rx : List E2) (y : List E2) : E2 :=
+  wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 zz)) γ rx y + hotTerm s τ γh γ2 ρ y
+
+theorem polyLEF_wireGH (Q : Program) (lay : Lay) (zz : ℕ → ℕ → FK) (s : Lvm6.Stack) (τ : List E2)
+    (γh γ2 γ ρ : E2) (rx pre post : List E2) :
+    PolyLEF 2 fun x ↦ wireGH Q lay zz s τ γh γ2 γ ρ rx (pre ++ x :: post) :=
+  (polyLEF_wireGES _ _ _ γ rx pre post).add (polyLEF_hotTerm s τ γh γ2 ρ pre post)
+
+/-- **The start with the hot term**: the summand's cube sum is the batch of the zerocheck's three values plus
+`ρ·Σ_j acc_q(τ, j)·M_γ(j)`. -/
+theorem wire_nil_H (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) (s : Lvm6.Stack) (τ : List E2)
+    (γh γ2 γ ρ : E2) {rx : List E2} (hrx : rx.length = xVars2) :
+    tCubeSumF (yVars + 1) (wireGH Q lay zz s τ γh γ2 γ ρ rx) [] = wBatchE γ (vals3Q2 Q lay zz rx) +
+      ρ * ∑ j ∈ range (2 ^ Lvm6.PhBTab.hotW), hotAcc s τ (bitsF j Lvm6.PhBTab.hotW) *
+        mGamma s γh γ2 (bitsF j Lvm6.PhBTab.hotW) := by
+  have h1 := wire_nil_ES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 zz)) γ (yVars + 1) (entsQ2_fit Q lay hlay) hrx
+  rw [vals3ES_Q2 Q lay hlay zz rx hrx] at h1
+  rw [← h1, ← hot_nil s τ γh γ2 ρ, tCubeSumF_nil, tCubeSumF_nil, tCubeSumF_nil, ← sum_add_distrib]
+  rfl
+
+/-- The `(γ, ρ)` group's polynomial `d₀ + γ·d₁ + γ²·d₂ + ρ·c`: nonzero unless all four coefficients are `0`. -/
+theorem wire_gamma_poly (d0 d1 d2 c : E2) (h : ¬ (d0 = 0 ∧ d1 = 0 ∧ d2 = 0 ∧ c = 0)) :
+    ∃ P : MvPolynomial (Fin (1 + 1)) E2, P ≠ 0 ∧ P.totalDegree ≤ 2 ∧
+      ∀ y, MvPolynomial.eval y P = d0 + y 0 * d1 + y 0 ^ 2 * d2 + y 1 * c := by
+  have hev : ∀ y : Fin (1 + 1) → E2, MvPolynomial.eval y (MvPolynomial.C d0 +
+      MvPolynomial.X 0 * MvPolynomial.C d1 + MvPolynomial.X 0 ^ 2 * MvPolynomial.C d2 +
+      MvPolynomial.X 1 * MvPolynomial.C c) = d0 + y 0 * d1 + y 0 ^ 2 * d2 + y 1 * c := fun y ↦ by simp
+  refine ⟨_, fun h0 ↦ h ?_, ?_, hev⟩
+  · have e : ∀ y : Fin (1 + 1) → E2, d0 + y 0 * d1 + y 0 ^ 2 * d2 + y 1 * c = 0 := fun y ↦ by
+      rw [← hev, h0, map_zero]
+    obtain ⟨a, ha0, ha1⟩ := exists_ne_zero_one
+    have e00 := e ![0, 0]
+    have e01 := e ![0, 1]
+    have e10 := e ![1, 0]
+    have ea := e ![a, 0]
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, zero_mul, zero_pow two_ne_zero, one_mul,
+      one_pow, add_zero] at e00 e01 e10 ea
+    have h2 : a * (1 - a) * d2 = 0 := by linear_combination a * e10 - ea - (a - 1) * e00
+    have hd2 : d2 = 0 := by
+      rcases mul_eq_zero.mp h2 with h | h
+      · exact absurd h (mul_ne_zero ha0 (sub_ne_zero.mpr (Ne.symm ha1)))
+      · exact h
+    exact ⟨e00, by linear_combination e10 - e00 - hd2, hd2, by linear_combination e01 - e00⟩
+  · have hm : ∀ (i : Fin (1 + 1)) (n : ℕ) (a : E2), n ≤ 2 →
+        (MvPolynomial.X i ^ n * MvPolynomial.C a : MvPolynomial (Fin (1 + 1)) E2).totalDegree ≤ 2 :=
+      fun i n a hn ↦ (MvPolynomial.totalDegree_mul _ _).trans (by
+        rw [MvPolynomial.totalDegree_X_pow, MvPolynomial.totalDegree_C, add_zero]; exact hn)
+    have h1 := hm 0 1 d1 (by norm_num)
+    have h2 := hm 0 2 d2 le_rfl
+    have h3 := hm 1 1 c (by norm_num)
+    rw [pow_one] at h1 h3
+    refine (MvPolynomial.totalDegree_add _ _).trans (max_le ((MvPolynomial.totalDegree_add _ _).trans
+      (max_le ((MvPolynomial.totalDegree_add _ _).trans (max_le ?_ h1)) h2)) h3)
+    rw [MvPolynomial.totalDegree_C]
+    exact Nat.zero_le _
+
+section PhaseH
+
+variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
+variable (Q : Program) (lay : Lay) (zq : β → ℕ → ℕ → FK) (st : β → Lvm6.Stack) (R : β → Prop)
+
+/-- **The end claim of the wiring with the hot term** for a candidate: the end value `e` is the summand
+`wireGES + hotTerm` at `(r_x, r_y)`, for the lookup's link draws `(τ, γ_h, γ₂)` and the wiring's `(γ, ρ)`. -/
+def WireEndQ2H (τ : List E2) (γh γ2 γ ρ : E2) (rx ry : List E2) (e : E2) (q : β) : Prop :=
+  e = wireGH Q lay (zq q) (st q) τ γh γ2 γ ρ rx ry
+
+/-- **The wiring sumcheck over `Q2` with the hot term**: from doom of "the three values are true at `r_x`, the
+lookup's frame holds at `[]` and its read-sum deficit is `0`" (with `S` the candidate's read sum under `R`) to doom
+of "the end value is the summand at `(r_x, r_y)` and the frame holds at `r_y`"; lead `0`; groups `(γ, ρ)`
+(`errG gGamma 2`) and the rounds (`errG gWire 2`, the frame's escape `rmB_step` at degree `2`). -/
+noncomputable def wireSumSpecQ2H (hst : Stable C) (hfin : ∀ h, (C h).Finite) (hcard : ∀ h, (C h).ncard ≤ L₀)
+    (hlay : lay.Ok Q) (τ : List E2) (γh γ2 S : E2)
+    (hS : ∀ q, R q → S = ∑ u ∈ range (2 ^ Lvm6.PhBTab.hotM), eqAtF τ u * rowGamma (st q) γh γ2 u)
+    (hγ : (L₀ : ℝ≥0∞) * errG gGamma 2 + 0 ≤ εmax) (hw : (L₀ : ℝ≥0∞) * errG gWire 2 + 0 ≤ εmax) (hε : εmax < 1)
+    (hT : T ≤ εmax) (rx v : List E2) :
+    Spec (wireSumQ2H v S)
+      (fun h ↦ rx.length = xVars2 ∧ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3Q2 Q lay (zq q) rx ∧
+        RmB (st q) τ [] ∧ readSumDef (st q) τ γh γ2 = 0 ∧ R q) h)
+      (fun w h ↦ w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧ w.2.2.2.1.length = 1 ∧
+        Doomed C (fun q ↦ WireEndQ2H Q lay zq st τ γh γ2 w.1.1 w.1.2 rx w.2.1.1 w.2.1.2 q ∧
+          RmB (st q) τ w.2.1.1 ∧ R q) h)
+      εmax 0 T := by
+  exact if hz : rx.length = xVars2 ∧ v.length = 3 then by
+    unfold wireSumQ2H
+    refine ((Lvm6.Mb.e2SampleNSpecPoly (n := 1) (d := 2) (T := 0) hst hfin hcard (by norm_num) _
+      (fun gr q ↦ wBatchE (gr.getD 0 0) v + gr.getD 1 0 * S =
+        tCubeSumF (yVars + 1) (wireGH Q lay (zq q) (st q) τ γh γ2 (gr.getD 0 0) (gr.getD 1 0) rx) [] ∧
+          RmB (st q) τ [] ∧ R q) (fun q hq ↦ ?_) hγ hε).mono (fun _ hp ↦ hp.2.2) (fun _ _ h ↦ h) le_rfl
+      le_rfl le_rfl).bind' fun gr ↦ ?_
+    · by_cases hR : RmB (st q) τ [] ∧ R q
+      · have hv3 : v = [v.getD 0 0, v.getD 1 0, v.getD 2 0] := by
+          match v, hz.2 with
+          | [_, _, _], _ => rfl
+        obtain ⟨P, hP, hd, hev⟩ := wire_gamma_poly (v.getD 0 0 + (vals3Q2 Q lay (zq q) rx).getD 0 0)
+          (v.getD 1 0 + (vals3Q2 Q lay (zq q) rx).getD 1 0) (v.getD 2 0 + (vals3Q2 Q lay (zq q) rx).getD 2 0)
+          (readSumDef (st q) τ γh γ2) fun ⟨h0, h1, h2, hc⟩ ↦ hq ⟨by
+            rw [hv3, CharTwo.add_eq_zero.mp h0, CharTwo.add_eq_zero.mp h1, CharTwo.add_eq_zero.mp h2]; rfl,
+            hR.1, hc, hR.2⟩
+        refine ⟨P, hP, hd, fun y hy ↦ ?_⟩
+        have e0 : (List.ofFn y).getD 0 0 = y 0 := getD_ofFn y 0
+        have e1 : (List.ofFn y).getD 1 0 = y 1 := getD_ofFn y 1
+        have hy1 := hy.1
+        rw [e0, e1, wire_nil_H Q lay hlay _ _ _ _ _ _ _ hz.1, hS q hR.2] at hy1
+        rw [hev, readSumDef]
+        have h2 : (2 : E2) = 0 := CharTwo.two_eq_zero
+        simp only [wBatchE] at hy1
+        linear_combination hy1 + ((vals3Q2 Q lay (zq q) rx).getD 0 0 + y 0 * (vals3Q2 Q lay (zq q) rx).getD 1 0 +
+          y 0 ^ 2 * (vals3Q2 Q lay (zq q) rx).getD 2 0 + y 1 * ∑ j ∈ range (2 ^ Lvm6.PhBTab.hotW),
+            hotAcc (st q) τ (bitsF j Lvm6.PhBTab.hotW) * mGamma (st q) γh γ2 (bitsF j Lvm6.PhBTab.hotW)) * h2
+      · exact ⟨1, one_ne_zero, by simp, fun y hy ↦ absurd hy.2 hR⟩
+    refine ((sumcheckGSpecML (T := 0) hst hcard (fun q acc ↦ RmB (st q) τ acc ∧ R q) (fun q acc hacc hn ↦ ?_)
+      (Fm := fun q acc ↦ tCubeSumF (yVars + 1) (wireGH Q lay (zq q) (st q) τ γh γ2 (gr.getD 0 0) (gr.getD 1 0) rx)
+        acc)
+      (tCubeSumF_plainFamily (yVars + 1) 2 _ fun q pre post ↦ polyLEF_wireGH Q lay _ _ τ γh γ2 _ _ rx pre post)
+      (count := 3) (by norm_num) (by norm_num) (g := gWire) (by norm_num) hw (yVars + 1) [] _ (by simp)).mono
+      (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun rf ↦ ?_
+    · by_cases hR : R q
+      · obtain ⟨P, hP, hd, hz⟩ := rmB_step (st q) τ acc hacc fun h ↦ hn ⟨h, hR⟩
+        exact ⟨P, hP, hd, fun x hx ↦ hz x hx.1⟩
+      · exact ⟨1, one_ne_zero, by simp, fun x hx ↦ absurd hx.2 hR⟩
+    let E : β → Prop := fun q ↦ rf.2 = tCubeSumF (yVars + 1)
+      (wireGH Q lay (zq q) (st q) τ γh γ2 (gr.getD 0 0) (gr.getD 1 0) rx) ([] ++ rf.1) ∧
+        RmB (st q) τ ([] ++ rf.1) ∧ R q
+    by_cases hry : rf.1.length = yVars + 1
+    · refine ((e2ReadsSpec hst E zero_le 3).mono
+        (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun vs ↦ ?_
+      by_cases hvs : vs.length = 4
+      · refine ((e2ReadsSpec hst E zero_le 0).mono
+          (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun rv ↦ ?_
+        by_cases hrv : rv.length = 1
+        · refine ((e2ReadsSpec hst E hT 0).mono
+            (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun m ↦ ?_
+          refine (Spec.ret (Post := fun (w : WireOutH) h ↦ w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧
+            w.2.2.2.1.length = 1 ∧ Doomed C (fun q ↦ WireEndQ2H Q lay zq st τ γh γ2 w.1.1 w.1.2 rx w.2.1.1 w.2.1.2 q ∧
+              RmB (st q) τ w.2.1.1 ∧ R q) h) _).mono ?_ (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+          intro h hp
+          refine ⟨hry, hvs, hrv, Doomed.mono hp.2 fun q ⟨hE, hF, hR⟩ ↦ ⟨?_, hF, hR⟩⟩
+          rw [List.nil_append, tCubeSumF_full _ _ hry]
+          exact hE
+        · exact Spec.dead.mono (fun _ hp ↦ hrv hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
+      · exact Spec.dead.mono (fun _ hp ↦ hvs hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
+    · exact Spec.dead.mono (fun _ hp ↦ hry hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
+  else Spec.dead.mono (fun _ hp ↦ hz ⟨hp.1, hp.2.1⟩) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
+
+end PhaseH
 
 end Lvm6.PhB
