@@ -168,9 +168,9 @@ def treeTotG (z one : C2) (ta bc sl : List C2) (rseg rtop : C2) (ϱ : List C2) :
     laneFormG z bc (fun k ↦ R.2.1.getD (k % 64) z) (o + 1) >>= fun b ↦ g2Add a b)
     (List.range 8) >>= fun X ↦
   mapB (laneFormG z bc fun k ↦ R.2.2.getD (k % 64) z) (List.range 25) >>= fun LS ↦
-  g2Dot z ((List.range 8).map fun o ↦ (te.getD o z, X.getD o z)) >>= fun T1 ↦
-  g2Dot z ((List.range 4).map fun o ↦ (te.getD o z, X.getD o z)) >>= fun T2 ↦
-  g2Dot z ((List.range 25).map fun l ↦ (te.getD (8 + l) z, LS.getD l z)) >>= fun T3 ↦
+  g2Dot z ((List.range 8).map fun o ↦ (te.getD (13 + o) z, X.getD o z)) >>= fun T1 ↦
+  g2Dot z ((List.range 4).map fun o ↦ (te.getD (13 + o) z, X.getD o z)) >>= fun T2 ↦
+  g2Dot z ((List.range 25).map fun l ↦ (te.getD (21 + l) z, LS.getD l z)) >>= fun T3 ↦
   g2One rseg >>= fun rseg1 ↦ g2One rtop >>= fun rtop1 ↦ g2One (ϱ.getD 4 z) >>= fun ϱtop1 ↦
   g2Mul rseg1 rtop1 z >>= fun p1 ↦ g2Mul p1 ϱtop1 z >>= fun cP ↦
   g2Mul rseg1 rtop z >>= fun l1 ↦ g2Mul l1 (ϱ.getD 4 z) z >>= fun cL ↦
@@ -185,6 +185,16 @@ def spTotG (z one : C2) (ta bc sl : List C2) (rseg : C2) (ϱ : List C2) : BM C2 
   g2Dot z ((List.range 25).map fun l ↦ (te.getD l z, LS.getD l z)) >>= fun S0 ↦
   g2Dot z ((List.range 25).map fun l ↦ (te.getD (25 + l) z, LS.getD l z)) >>= fun S1 ↦
   g2One rseg >>= fun rseg1 ↦ g2Mul rseg1 S0 z >>= fun a ↦ g2Mul rseg S1 a
+
+/-- **The multi-segment (`D = 3, S = 8`) sponge end's check sum** (`spSumMulti`). -/
+def spTotMultiG (z one : C2) (ta bc sl rseg ϱ : List C2) : BM C2 :=
+  rotTabsG z sl ta >>= fun R ↦
+  g2EqTab z [one] (ϱ.drop 4) >>= fun te ↦
+  g2EqTab z [one] rseg >>= fun segs ↦
+  mapB (laneFormG z bc fun k ↦ R.2.2.getD (k % 64) z) (List.range 25) >>= fun LS ↦
+  mapB (fun m ↦ g2Dot z ((List.range 25).map fun l ↦
+    (te.getD (25 * m + l) z, LS.getD l z))) (List.range 8) >>= fun Sm ↦
+  g2Dot z ((List.range 8).map fun m ↦ (segs.getD m z, Sm.getD m z))
 
 /-- The 64 slice cells after `R` rounds from lane `q`. -/
 def slC (R q : ℕ) : List C2 := (List.range 64).map fun i ↦ ld2 (q + 14 * R + 2 * i)
@@ -314,18 +324,18 @@ theorem hs_treeTotG {z one : C2} (hz0 : z.val M = 0) (hone : one.val M = 1) (ta 
     hs_bind (hsE_add _ _) fun mm hmm ↦ hs_bind (hsE_mul _ _ _) fun cM hcM ↦
     hs_bind (hsE_mul _ _ _) fun a1 ha1 ↦ hs_bind (hsE_mul _ _ _) fun a2 ha2 ↦
     hs_mono (hsE_mul _ _ _) fun r hr ↦ ?_
-  have hT1' : ev2 M T1 = ∑ o ∈ range 8, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD o 0 *
+  have hT1' : ev2 M T1 = ∑ o ∈ range 8, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD (13 + o) 0 *
       XF (eqAtG a) B (sl.map (ev2 M)) o := by
     rw [hT1, hz, zero_add, ev2_dot_range]
     exact Finset.sum_congr rfl fun o ho ↦ by
       rw [ev2_getDz hz, ev2_getDz hz, hte, hX, getD_range_map _ _ (Finset.mem_range.mp ho)]
-  have hT2' : ev2 M T2 = ∑ o ∈ range 4, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD o 0 *
+  have hT2' : ev2 M T2 = ∑ o ∈ range 4, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD (13 + o) 0 *
       XF (eqAtG a) B (sl.map (ev2 M)) o := by
     rw [hT2, hz, zero_add, ev2_dot_range]
     exact Finset.sum_congr rfl fun o ho ↦ by
       rw [ev2_getDz hz, ev2_getDz hz, hte, hX,
         getD_range_map _ _ (show o < 8 by have := Finset.mem_range.mp ho; omega)]
-  have hT3' : ev2 M T3 = ∑ l ∈ range 25, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD (8 + l) 0 *
+  have hT3' : ev2 M T3 = ∑ l ∈ range 25, (eqKernelF ((ϱ.map (ev2 M)).drop 5)).getD (21 + l) 0 *
       laneFormF B (rotSumG (uS (sl.map (ev2 M))) (eqAtG a)) l := by
     rw [hT3, hz, zero_add, ev2_dot_range]
     exact Finset.sum_congr rfl fun l hl ↦ by
@@ -521,5 +531,109 @@ theorem spEnd_har : SpEndHarStmt spEndG := by
     simp only [spEndG, hw]
   rw [e]
   exact spEndCore_har q claim pos β gate hg hw hpl cl hrep
+
+/-! ## Multi-segment (`D = 3, S = 8`) sponge input end -/
+
+theorem hs_spTotMultiG {z one : C2} (hz0 : z.val M = 0) (hone : one.val M = 1) (ta bc sl : List C2)
+    (a B : List E2) (hta : ta.map (ev2 M) = eqKernelF a) (hbc : bc.map (ev2 M) = B)
+    (rseg ϱ : List C2) (hr : rseg.length = 3) (hϱ : ϱ.length = 12) :
+    Hs c M (spTotMultiG z one ta bc sl rseg ϱ) fun r ↦ ev2 M r =
+      ∑ x ∈ range 64, Lvm6.KB.spWtB (rseg.map (ev2 M)) (linearTransposeF (prodWG (eqAtG a) B))
+        ((ϱ.map (ev2 M)).drop 4) x * (sl.map (ev2 M)).getD x 0 := by
+  have hz := ev2_of_zero hz0
+  have hA : ∀ k, ev2 M (ta.getD k z) = eqAtG a k := fun k ↦ by rw [ev2_getDz hz, hta]; rfl
+  have hr' : (rseg.map (ev2 M)).length = 3 := by simp [hr]
+  have hϱs : ((ϱ.map (ev2 M)).drop 4).length = 8 := by simp [hϱ]
+  unfold spTotMultiG
+  refine hs_bind (hs_rotTabsG hz sl ta _ hA) fun R hR ↦ ?_
+  obtain ⟨-, -, h3⟩ := hR
+  have hRs : ∀ k, ev2 M (R.2.2.getD (k % 64) z) = rotSumG (uS (sl.map (ev2 M))) (eqAtG a) k :=
+    fun k ↦ by
+      rw [ev2_getDz hz, h3, getD_range_map _ _ (Nat.mod_lt k (by norm_num : (64 : ℕ) > 0)),
+        rotSum_mod']
+  refine hs_bind (hsE_eqTab hz0 hone _) fun te hte ↦ ?_
+  rw [List.map_drop] at hte
+  refine hs_bind (hsE_eqTab hz0 hone _) fun segs hsegs ↦ ?_
+  refine hs_bind (hsE_mapB _ (laneFormF B (rotSumG (uS (sl.map (ev2 M))) (eqAtG a))) _ fun l _ ↦
+      hs_mono (hs_laneFormG hz bc _ _ hRs l) fun r hr ↦ by rw [hr, hbc]) fun LS hLS ↦ ?_
+  refine hs_bind (hsE_mapB _ (fun m ↦ ∑ l ∈ range 25,
+      (eqKernelF ((ϱ.map (ev2 M)).drop 4)).getD (25 * m + l) 0 *
+        laneFormF B (rotSumG (uS (sl.map (ev2 M))) (eqAtG a)) l) _ fun m _ ↦
+      hs_mono (hsE_dot _ _) fun r hr' ↦ by
+        rw [hr', hz, zero_add, ev2_dot_range]
+        exact Finset.sum_congr rfl fun l hl ↦ by
+          rw [ev2_getDz hz, ev2_getDz hz, hte, hLS, getD_range_map _ _ (Finset.mem_range.mp hl)])
+    fun Sm hSm ↦ hs_mono (hsE_dot _ _) fun r hr'' ↦ ?_
+  rw [hr'', hz, zero_add, ev2_dot_range, spSumMulti _ _ _ _ _ hr' hϱs]
+  exact Finset.sum_congr rfl fun m hm ↦ by
+    rw [ev2_getDz hz, ev2_getDz hz, hsegs, hSm, getD_range_map _ _ (Finset.mem_range.mp hm)]
+
+/-- **The multi-segment sponge end gadget** on a claim with `lt` weights (`12` plain rounds). -/
+def spEndMultiCore (h q : ℕ) (claim : ClaimC) (pos : List C2) (β : C2) (gate : Cell) :
+    BM (List C2 × List C2 × List C2) :=
+  g2Zero claim.value >>= fun z ↦ g2One z >>= fun one ↦
+  wDataG z one pos β >>= fun wd ↦
+  sc2 12 q claim.value >>= fun lv ↦
+  mleG claim.mu (lv.1.take 4) >>= fun mf ↦
+  spTotMultiG z one wd.1 wd.2 (slC 12 q) (claim.point.drop (h - 4)) lv.1 >>= fun tot ↦
+  g2Mul (mf.headD z) tot lv.2 >>= fun e ↦ g2Assert e gate >>= fun _ ↦
+  pure (lv.1, lv.1.take 4 ++ claim.point.take (h - 4) ++ lv.1.drop 4, slC 12 q)
+
+/-- **The multi-segment sponge end generator** (`SpEndMultiHarStmt`'s `G`). -/
+def spEndMultiG (h q : ℕ) (claim : ClaimC) (gate : Cell) : BM (List C2 × List C2 × List C2) :=
+  match claim.w with
+  | .lt pos β => spEndMultiCore h q claim pos β gate
+  | .first _ => pure ([], [], [])
+
+theorem spEndMultiCore_har {h : ℕ} (hh : 5 ≤ h) (q : ℕ) (claim : ClaimC) (pos : List C2) (β : C2)
+    (gate : Cell) (hg : gate.val M = 1) (hpt : claim.point.length = h - 1)
+    (hw : claim.w = .lt pos β) (hpl : pos.length = 11) (cl : KClaim E2)
+    (hrep : ClaimRep M claim cl) :
+    HsA c M (spEndMultiCore h q claim pos β gate) fun o ↦
+      Runs M (layItems spEndItemsMulti q) (Lvm6.KB.spongeEnd6Multi (h - 4) cl)
+        (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s) := by
+  obtain ⟨hv, hmu, hpoint, hwts⟩ := hrep
+  rw [hw, wOf, batchW_eq (by rw [List.length_map, hpl])] at hwts
+  have hrseg : (claim.point.drop (h - 4)).length = 3 := by simp [hpt]; omega
+  unfold spEndMultiCore
+  refine hsA_bind (hsA_of_hs (hs_g2Zero _)) fun z hz0 ↦ ?_
+  have hz := ev2_of_zero hz0
+  refine hsA_bind (hsA_of_hs (hs_g2One z)) fun one hone ↦ ?_
+  rw [hz0, add_zero] at hone
+  refine hsA_bind (hsA_of_hs (hs_wDataG hz0 hone pos β)) fun wd hwd ↦ ?_
+  obtain ⟨hta, hbc⟩ := hwd
+  refine hsA_bind (hsA_of_hs (hs_and (sc2_runs (c := c) 2 (by norm_num) 12 q claim.value)
+    (hs_sc2 12 q claim.value))) fun lv hlv ↦ ?_
+  obtain ⟨hom, homs, -⟩ := hlv
+  have hlen : lv.1.length = 12 := by rw [homs, List.length_map, sc2Ans_length]
+  refine hsA_bind (hsA_of_hs (hs_mle hz claim.mu (lv.1.take 4))) fun mf hmf ↦ ?_
+  refine hsA_bind (hsA_of_hs (hs_spTotMultiG hz0 hone wd.1 wd.2 (slC 12 q) _ _ hta hbc _ lv.1
+      hrseg hlen)) fun tot htot ↦ ?_
+  refine hsA_bind (hsA_of_hs (hs_g2Mul _ _ _)) fun e he ↦
+    hsA_bind (hsA_g2Assert e gate hg) fun _ hE ↦ hsA_pure ?_
+  have hchk := chk_of_assert he hE
+  rw [hmf, htot, List.map_drop, hpoint, hwts, slC_ev2, hmu, List.map_take] at hchk
+  intro hpw evs hev
+  rw [show layItems spEndItemsMulti q = layItems (rep 12 (rnd 2 2)) q ++
+      (layItems [.E 64] (q + 14 * 12) ++ []) by
+    rw [spEndItemsMulti, layItems_append, layEnd_repR', List.append_nil]] at hpw hev
+  rw [hv] at hom
+  refine runs_bind hom (fun lvv hlvv ↦ runs_bind (runs_e2Reads' M 64 (q + 14 * 12)) fun s hs ↦
+    runs_bind' (l₁ := []) (l₂ := []) rfl (runs_require ?_) fun _ _ ↦ runs_pure ⟨?_, ?_, ?_⟩)
+    hpw evs hev
+  · rw [hlvv.1, hlvv.2, hs]
+    exact hchk
+  · exact hlvv.1.symm
+  · simp only [List.map_append, List.map_take, List.map_drop, hpoint, hlvv.1]
+  · exact (slC_ev2 12 q).trans hs.symm
+
+/-- **The multi-segment sponge's input end re-executes `KB.spongeEnd6Multi`**, its check included. -/
+theorem spEndMulti_har : SpEndMultiHarStmt spEndMultiG := by
+  intro h hh q claim gate c M hg hpt hex cl hrep
+  obtain ⟨pos, β, hw, hpl⟩ := hex
+  have e : spEndMultiG h q claim gate = spEndMultiCore h q claim pos β gate := by
+    simp only [spEndMultiG, hw]
+  rw [e]
+  exact spEndMultiCore_har hh q claim pos β gate hg hpt hw hpl cl hrep
 
 end Lvm6.QK.En

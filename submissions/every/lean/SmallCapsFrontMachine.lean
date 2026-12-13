@@ -11,10 +11,10 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 open ShortFrontAligned (recoverWord rDensePos denseBase)
 
 def layoutWord (j : Nat) : Nat :=
-  if j < 7508 then j
-  else if j < 7572 then j + 9150
-  else if j < 8652 then j + 13830
-  else j + 17426
+  if j < 5489 then j
+  else if j < 5545 then j + 9450
+  else if j < 6625 then j + 14130
+  else j + 17842
 
 def packedSlots (widths : List (Nat × Nat)) : Nat → List (Nat × Nat)
   | off =>
@@ -30,14 +30,14 @@ def scatteredSlots : List ((Nat × Nat) × Nat) :=
 
 def restoreFront : XIR := ShortFrontAligned.recoverList scatteredSlots
 
-theorem frontSlots_length : frontSlots.length = 8697 := by
+theorem frontSlots_length : frontSlots.length = 6670 := by
   decide +kernel
 
 theorem frontSlots_width :
-    frontSlots.all (fun w => decide (1 ≤ w.2 ∧ w.2 ≤ 8 ∧ w.1+w.2 ≤ 63616)) = true := by
+    frontSlots.all (fun w => decide (1 ≤ w.2 ∧ w.2 ≤ 8 ∧ w.1+w.2 ≤ 48768)) = true := by
   decide +kernel
 
-theorem frontWords_range (i : Nat) (hi : i < 8697) : layoutWord i < 26123 := by
+theorem frontWords_range (i : Nat) (hi : i < 6670) : layoutWord i < 24512 := by
   unfold layoutWord
   split_ifs <;> omega
 
@@ -46,7 +46,7 @@ theorem layoutWord_strict : StrictMono layoutWord := by
   unfold layoutWord
   split_ifs <;> omega
 
-theorem restoreFront_fits (size : Nat) (h : denseBase+26123 ≤ size) :
+theorem restoreFront_fits (size : Nat) (h : denseBase+24512 ≤ size) :
     ∀ e ∈ scatteredSlots, ShortFrontAligned.SlotFits size e := by
   intro e he
   obtain ⟨⟨field, i⟩, hf, rfl⟩ := List.mem_map.mp he
@@ -57,7 +57,7 @@ theorem restoreFront_fits (size : Nat) (h : denseBase+26123 ≤ size) :
   rw [frontSlots_length] at hi
   have target := frontWords_range i hi
   change 5 + field.1 / 8 + 1 < 2^64 ∧ denseBase + layoutWord i < 2^64 ∧ denseBase + layoutWord i < size
-  change 1 ≤ field.2 ∧ field.2 ≤ 8 ∧ field.1+field.2 ≤ 63616 at valid
+  change 1 ≤ field.2 ∧ field.2 ≤ 8 ∧ field.1+field.2 ≤ 48768 at valid
   unfold denseBase at *
   exact ⟨by omega, by omega, by omega⟩
 
@@ -69,7 +69,7 @@ theorem restoreFront_unique : (scatteredSlots.map Prod.snd).Nodup := by
   exact List.Nodup.map layoutWord_strict.injective (List.nodup_range' ..)
 
 theorem restoreFront_hit (I : Array Word) (s : St) (inv : Inv s.M)
-    (fit : denseBase+26123 ≤ s.M.size) {i : Nat} {field : Nat × Nat}
+    (fit : denseBase+24512 ≤ s.M.size) {i : Nat} {field : Nat × Nat}
     (entry : frontSlots[i]? = some field) :
     Lvm.X.rd (semXIR I restoreFront s).M (denseBase+layoutWord i) =
       ShortFrontAligned.restoredValue I field.1 field.2 := by

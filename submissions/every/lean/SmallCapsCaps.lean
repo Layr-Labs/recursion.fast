@@ -11,9 +11,9 @@ open ShortFrontAligned (physical_word_bits restoredValue mask_word_eight)
 
 theorem capGeometry {i : Nat} (hi : i < 3) :
     5 ≤ capW6 i ∧ 5 ≤ compactCapBase i ∧
-    8*(capW6 i-5)+32*2^lv6 i ≤ 208984 ∧
-    8*(compactCapBase i-5)+32*2^lv6 i ≤ 63616 ∧
-    localOffset (8*(capW6 i-5)) / 8 + 4*2^lv6 i ≤ 8697 := by
+    8*(capW6 i-5)+32*2^lv6 i ≤ 196096 ∧
+    8*(compactCapBase i-5)+32*2^lv6 i ≤ 48768 ∧
+    localOffset (8*(capW6 i-5)) / 8 + 4*2^lv6 i ≤ 6670 := by
   rcases (by omega : i=0 ∨ i=1 ∨ i=2) with rfl|rfl|rfl <;> decide +kernel
 
 theorem capLayout {i k : Nat} (hi : i < 3) (hk : k < 4*2^lv6 i) :
@@ -50,7 +50,7 @@ theorem compactCapWords (c : Digest) (p front raw : Proof) (L : Log) (hs : p.siz
       (extractorInput c raw L).toArray.getD (capW6 i+k) 0 := by
   obtain ⟨r0,p0,rfit,pfit,span⟩ := capGeometry hi
   let j := localOffset (8*(capW6 i-5))/8+k
-  have hj : j < 8697 := by unfold j; omega
+  have hj : j < 6670 := by unfold j; omega
   obtain ⟨slot, hit, hfield⟩ := expanded_read hs expanded hj
   have fixed : slot = (8*(compactCapBase i-5+k),8) :=
     Option.some.inj (hit.symm.trans (capSlot hi hk))
@@ -59,11 +59,11 @@ theorem compactCapWords (c : Digest) (p front raw : Proof) (L : Log) (hs : p.siz
   rw [show layoutWord j = capW6 i-5+k from capLayout hi hk, hfield] at wordEq
   have source : 8*(compactCapBase i-5+k)+8 ≤ p.size := by
     rw [hs]
-    change _ ≤ 171600
+    change _ ≤ 158784
     omega
   have target : 8*(capW6 i-5+k)+8 ≤ raw.size := by
     rw [restored_size restored]
-    change _ ≤ 208984
+    change _ ≤ 196096
     omega
   have es (q : Proof) {w : Nat} (hw : 8*w+8 ≤ q.size) :
       (extractorInput c q L).toArray.getD (5+w) 0 =
@@ -80,7 +80,7 @@ theorem fallbackCapWords (c : Digest) (p : Proof) (L : Log) (hs : p.size = answe
   have ⟨r0,_,rfit,_,_⟩ := capGeometry hi
   let w := capW6 i-5+k
   have len : 8*w+8 ≤ rawBytes := by
-    change _ ≤ 208984
+    change _ ≤ 196096
     unfold w
     omega
   have ht : (p.extract 0 rawBytes).size = rawBytes := by
