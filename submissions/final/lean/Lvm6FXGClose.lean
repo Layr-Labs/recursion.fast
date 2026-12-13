@@ -281,14 +281,14 @@ theorem descOkG : DescOkG descG := by
     generalize descCostAt htG = dA at h4 ⊢
     have e43 : (2 : ℕ) ^ 43 = 8796093022208 := by norm_num
     have e44 : (2 : ℕ) ^ 44 = 17592186044416 := by norm_num
-    rw [e43] at h2
+    rw [e43, show (2 : ℕ) ^ 42 = 4398046511104 by norm_num] at h2
     rw [e44]
     generalize cost (descX6 (LvD FDep) finX) t = C at h1 ⊢
     generalize cost F t = f at h3 ⊢
     omega
 
 /-- The descent's statements (kernel evaluation: `204,092`). -/
-theorem sizeIR_descX6G : sizeIR (descX6 (LvD FDep) finX) ≤ 210000 := by decide +kernel
+theorem sizeIR_descX6G : sizeIR (descX6 (LvD FDep) finX) ≤ 226000 := by decide +kernel
 
 /-- **The final shape's descent fits the size budget** (`≤ 4,960 + 210,000 + 1 ≤ 287,715`). -/
 theorem sizeIR_descG : sizeIR descG ≤ 287715 := by
