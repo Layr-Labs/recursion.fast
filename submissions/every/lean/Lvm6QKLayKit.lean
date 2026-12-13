@@ -138,6 +138,44 @@ theorem hs_iotaG {z : C2} (hz : z.val M = 0) (step seg : ℕ) (hs : step < 12) (
   rw [ev2_getDz hrcs hz', ev2_getDz hfs hz', getD_map_range _ (List.mem_range.mp hi),
     getD_map_range _ (List.mem_range.mp hi)]
 
+/-- `ι(rcAtB step seg, W)` from the seven weights `fs` (`D = 3, S = 8`). -/
+def iotaSegB (z : C2) (step seg : ℕ) (fs : List C2) : BM C2 :=
+  mapB (fun i ↦ g2Const (FE2.ringEquivE2.symm (rcBitG (rcAtB step seg) i)) z) (List.range 7) >>= fun rcs ↦
+  g2Dot z ((List.range 7).map fun i ↦ (rcs.getD i z, fs.getD i z))
+
+theorem hs_iotaSegB {z : C2} (hz : z.val M = 0) (step seg : ℕ) (hs : step < 3) (hg : seg < 8)
+    (fs : List C2) (W : List E2) (hfs : fs.map (ev2 M) = (List.range 7).map fun i ↦ W.getD (iotaPos i) 0) :
+    Hs c M (iotaSegB z step seg fs) (fun r ↦ ev2 M r = iotaFG (rcAtB step seg) W) := by
+  have hz' := ev2_zero hz
+  refine hs_bind (hs2_mapB _ (fun i ↦ (rcBitG (rcAtB step seg) i : E2)) _ fun i _ ↦ hs2_const _ z)
+    fun rcs hrcs ↦ hs_mono (hs2_dot z _) fun r hr ↦ ?_
+  rw [hr, hz', zero_add, iotaF_reduceG (rcAtB_mem hs hg), sumF_eq_sum, List.map_map]
+  refine congrArg List.sum (List.map_congr_left fun i hi ↦ ?_)
+  simp only [Function.comp_apply]
+  rw [ev2_getDz hrcs hz', ev2_getDz hfs hz', getD_map_range _ (List.mem_range.mp hi),
+    getD_map_range _ (List.mem_range.mp hi)]
+
+/-- **Multi-segment iota sum** `Σ_{m<8} eq(pt.drop P, m) · ι(rcAtB step m, W)`. -/
+def iotaMultiG (z one : C2) (P step : ℕ) (pt fs : List C2) : BM C2 :=
+  g2EqTab z [one] (pt.drop P) >>= fun segs ↦
+  mapB (fun m ↦ iotaSegB z step m fs) (List.range 8) >>= fun iotas ↦
+  g2Dot z ((List.range 8).map fun m ↦ (segs.getD m z, iotas.getD m z))
+
+theorem hs_iotaMultiG {z one : C2} (hz : z.val M = 0) (hone : one.val M = 1) (P step : ℕ)
+    (hs : step < 3) (pt fs : List C2) (cl : KClaim E2) (hpt : pt.map (ev2 M) = cl.point)
+    (hfs : fs.map (ev2 M) = (List.range 7).map fun i ↦ cl.weights.getD (iotaPos i) 0) :
+    Hs c M (iotaMultiG z one P step pt fs) (fun r ↦ ev2 M r = Lvm6.KB.iotaSB P step cl) := by
+  have hz' := ev2_zero hz
+  refine hs_bind (hs_tab hz hone (pt.drop P)) fun segs hsegs ↦
+    hs_bind (hs2_mapB _ (fun m ↦ iotaFG (rcAtB step m) cl.weights) _ fun m hm ↦
+      hs_iotaSegB hz step m hs (List.mem_range.mp hm) fs cl.weights hfs) fun iotas hiotas ↦
+    hs_mono (hs2_dot z _) fun r hr ↦ ?_
+  rw [hr, hz', zero_add, iotaSB_eq, sumF_eq_sum, List.map_map]
+  refine congrArg List.sum (List.map_congr_left fun m hm ↦ ?_)
+  simp only [Function.comp_apply]
+  rw [ev2_getDz hsegs hz', ev2_getDz hiotas hz', List.map_drop, hpt,
+    getD_map_range _ (List.mem_range.mp hm)]
+
 /-! ## Instance weights and Horner -/
 
 /-- `acc, acc·s, …` (`n` terms). -/

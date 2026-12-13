@@ -215,6 +215,8 @@ structure Shape where
   qS : ℕ
   /-- The proof's length in bytes. -/
   piLen : ℕ
+  /-- Whether §6.3 uses multi-segment (`D = 3, S = 8`) sponge GKR. -/
+  spMulti : Bool := false
 
 /-- `n` copies of a list of items. -/
 def rep (n : ℕ) (l : List Item) : List Item := (List.replicate n l).flatten
@@ -257,6 +259,20 @@ def keccakCore (κ : ℕ) (top : Bool) : List Item :=
   [.G sh.gr.seg, .D 5, .E 1] ++ rep sh.layers (sh.layer κ) ++ rep 6 (rnd 2 sh.gr.outR) ++
     [.E 1] ++ rep (if top then 11 else 10) (rnd 2 sh.gr.inR) ++ [.E 64]
 
+/-- One multi-segment Keccak layer (`D = 3, S = 8`): `κ - 1` eq-mode rounds (pack + 3 seg bits). -/
+def spLayerMulti (κ : ℕ) : List Item :=
+  [.E sh.prodLen, .G sh.gr.layer] ++ rep (κ - 1) (rnd 2 sh.gr.eqR) ++
+    rep sh.posRounds (rnd 3 sh.gr.posR) ++ [.E 3, .G sh.gr.beta]
+
+/-- The multi-segment Keccak reduction core (`D = 3, S = 8`, 8 slot rounds, 12 input rounds). -/
+def spongeCoreMulti (κ : ℕ) : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (sh.spLayerMulti κ) ++ rep 8 (rnd 2 sh.gr.outR) ++
+    [.E 1] ++ rep 12 (rnd 2 sh.gr.inR) ++ [.E 64]
+
+/-- The Keccak reduction core used by §6.3 (12-layer or 3-layer multi-segment). -/
+def spongeCore : List Item :=
+  if sh.spMulti then sh.spongeCoreMulti sh.κs else sh.keccakCore sh.κs false
+
 /-- §6.1: the stack's cap, a bind, its OOD point `z₀ ∈ E^M`, the value `y₀`. -/
 def commitPart : List Item := [.cap 0, .B, .G (sh.lvl 0).gOod, .D (sh.M - 1), .E 1]
 
@@ -265,7 +281,7 @@ def treePart : List Item :=
   [.K 4, .G sh.gr.rho, .D (sh.logN - 1), .E 8, .G sh.gr.u, .E 21] ++ sh.keccakCore sh.κ true
 
 /-- §6.3: caller (§T), the reduction core, link (§T). -/
-def spongePart : List Item := sh.subT.spCaller ++ sh.keccakCore sh.κs false ++ sh.subT.spLink
+def spongePart : List Item := sh.subT.spCaller ++ sh.spongeCore ++ sh.subT.spLink
 
 /-- §6.5: a bind, then one group: the two ring maps and `λ₀`. -/
 def ringPart : List Item := [.B, .G sh.gRing, .D 32]

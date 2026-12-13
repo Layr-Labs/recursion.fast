@@ -149,7 +149,7 @@ theorem eval2Map_original (M : Mem) (xs : List C2) (okay : xs.all fixedC2 = true
   intro x hm
   exact eval2_original M x (List.all_eq_true.mp okay _ hm)
 
-theorem wordBeforeOpenings {j : Nat} (small : j < 16154) : physicalWord j = j := by
+theorem wordBeforeOpenings {j : Nat} (small : j < 12380) : physicalWord j = j := by
   unfold physicalWord
   split_ifs with h0 h1 h2
   · simp [groupContains, groupBase, rowStride, o0] at h0
