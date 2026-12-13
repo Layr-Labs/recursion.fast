@@ -1,4 +1,4 @@
--- lvm6 X2 (BLUEPRINT v3 §3 step 1; FORMAT6 v2 §5): the v6 extractor's Merkle inversion, the five trees of the
+-- lvm6 X2 (BLUEPRINT v3 §3 step 1; FORMAT6 v2 §5): the v6 extractor's Merkle inversion, the four trees of the
 -- opening read off the log from their caps with season 1's generic first-preimage reader (`readGIR`,
 -- `Lvm6XReadG`), at the geometry of FORMAT6 §5; the caps read from `π` at a byte offset.
 import Lvm6XReadG
@@ -6,17 +6,17 @@ import Lvm6XReadG
 /-!
 # The v6 Merkle inversion (replay, part 1)
 
-FORMAT6 §5 (v2.6, `P17`; PORT17 X1; H7: `P17` is now P17S (C4″)) fixes five trees: level `i` has `2^ht` positions, its cap at height `ht − lv` (`2^lv` nodes, sent in
-`π` and absorbed, never hashed: there is no root), and leaves of `occ` words (level 0: 46 `K` words, 368 bytes;
-levels 1–4: 16 `E` values = 32 `K` words, 256 bytes).
+The deployed intermediate ladder uses four trees. Level `i` has `2^ht` positions and a cap at height `ht − lv`
+with `2^lv` nodes. The first tree has 46 occupied words per leaf. The next one has 64 words,
+and the remaining two have 32 words per leaf.
 
 | level `i` | `ht6 i` | `lv6 i` | steps `ht − lv` | `occ6 i` |
 |---|---|---|---|---|
 | 0 | 20 | 7 | 13 | 46 |
-| 1 | 18 | 6 | 12 | 32 |
-| 2 | 18 | 6 | 12 | 32 |
-| 3 | 15 | 6 | 9 | 32 |
-| 4 | 12 | 6 | 6 | 32 |
+| 1 | 17 | 6 | 11 | 64 |
+| 2 | 15 | 6 | 9 | 32 |
+| 3 | 13 | 5 | 8 | 32 |
+
 
 * **`rows6 i L cap p`**: the row the log holds at position `p` of level `i`: from cap node `p >> (ht − lv)`,
   `ht − lv` first-preimage steps down through 64-byte queries (the length classifier of a node: `xDescend`
@@ -29,7 +29,7 @@ levels 1–4: 16 `E` values = 32 `K` words, 256 bytes).
 * **`read6IR i bX pL capW wB`**: the program, `readGIR` at the level's geometry (rows of `occ6 i` words at
   `wB + occ6 i · p`, no zero prefix); **`read6IR_sem`**: it stores `rows6`, keeps the index and every heap cell
   outside the rows; **`cost_read6IR`**: exactly `14 + 2^ht · (6572 + 6532 (ht − lv) + 25 occ)` steps on every
-  tape; the five levels together `cost6_reads` (≈ `2^37.07` at P17S (C4″); the old P17's `≈ 2^37.44`).
+  tape; the four levels together `cost6_reads` (≈ `2^36.68` at P17S (C4″); the old P17's `≈ 2^37.44`).
 -/
 
 namespace Lvm6.X
@@ -41,19 +41,21 @@ open RecursionFast Lvm.X
 /-- Level `i`'s tree height: `2^ht` positions. -/
 def ht6 : ℕ → ℕ
   | 0 => 20
-  | 1 => 18
-  | 2 => 18
-  | 3 => 15
-  | _ => 12
+  | 1 => 17
+  | 2 => 15
+  | _ => 13
 
 /-- Level `i`'s cap level: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
   | 0 => 7
-  | _ => 6
+  | 1 => 6
+  | 2 => 6
+  | _ => 5
 
-/-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 32 at levels 1–4 (256 bytes). -/
+/-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 64 at level 1 and 32 at levels 2–3. -/
 def occ6 : ℕ → ℕ
   | 0 => 46
+  | 1 => 64
   | _ => 32
 
 /-! ## The pure reading -/
@@ -95,9 +97,9 @@ theorem ht6_le (i : ℕ) : ht6 i ≤ 21 := by
   unfold ht6; split <;> omega
 
 theorem lv6_le_ht6 (i : ℕ) : lv6 i ≤ ht6 i := by
-  unfold lv6 ht6; split <;> split <;> omega
+  unfold lv6 ht6; split <;> (try split) <;> omega
 
-theorem occ6_le (i : ℕ) : occ6 i ≤ 46 := by
+theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
   unfold occ6; split <;> omega
 
 /-- **The exact cost of level `i`'s reads**, on every tape. -/
@@ -110,9 +112,9 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
   rw [read6IR, cost_readGIR _ _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
   simp
 
-/-- The five levels' reads together at P17S (C4″): `144,457,482,310` steps (≈ `2^37.07`), on every tape. -/
+/-- The four levels' reads together at P17S (C4″): `110,283,292,728` steps, on every tape. -/
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 5).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 144457482310 := by
+    (List.range 4).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 110283292728 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   norm_num [ht6, lv6, occ6]

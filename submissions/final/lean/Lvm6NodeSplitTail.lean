@@ -7,7 +7,7 @@ import Lvm6NodeTailO
 /-!
 # V1's openings carry `FDep`; the ring slots (WP N4-split, for N4-tail)
 
-* **`ring_slots`**: `PowLayO`, `NoRows`, `OEvMatch` of `segR ws` against `layRing6 17 aRing`
+* **`ring_slots`**: `PowLayO`, `NoRows`, `OEvMatch` of `segR ws` against `layRing6 12 aRing`
   (`aRing = partLane preR`; the ring part `B, G(17), D(32)` is plain, `simPart`).
 * **`rowsF_segO`**: `RowsF FDep [] (segO ws)` for every `ws`. V1's `j`-th opening value is `.rows j ps r`:
   `j` because every level reads its cap before its opening (`caps` has `j + 1` entries then), `ps` because
@@ -36,7 +36,7 @@ local notation "πW" => reassemble6 P6 (decode6 P6 ws)
 /-- The ring part's first lane. -/
 def aRing : ℕ := partLane preR
 
-theorem bl_ring (a : ℕ) : QC.layRing6 17 a = QC.bl (layItems P17.ringPart a) := rfl
+theorem bl_ring (a : ℕ) : QC.layRing6 12 a = QC.bl (layItems P17.ringPart a) := rfl
 
 theorem oevMatch_bl {M : Mem} {l : List LEv} {evs : List Ev} (h : EvMatch M l evs) :
     QC.OEvMatch M (QC.bl l) evs := by
@@ -58,8 +58,8 @@ variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Mem}
 
 include hw hM hpow in
 /-- **The ring segment's slot facts** (`htail_of_cc`'s `hpR`, `hnR`, `heR` at `aR = aRing`). -/
-theorem ring_slots : QC.PowLayO M (QC.layRing6 17 aRing) ∧ NoRows (segR ws) ∧
-    QC.OEvMatch M (QC.layRing6 17 aRing) ((segR ws).map toEv) := by
+theorem ring_slots : QC.PowLayO M (QC.layRing6 12 aRing) ∧ NoRows (segR ws) ∧
+    QC.OEvMatch M (QC.layRing6 12 aRing) ((segR ws).map toEv) := by
   obtain ⟨-, -, -, w, hI, hL⟩ := split6 hw hM hpow
   rw [its17, List.flatMap_append] at hI
   obtain ⟨-, e1, n1, p1, -, -, -⟩ := simPart (lvOf P17) P17.levs streamOkP17 hw hM hpow P17.ringPart
@@ -431,51 +431,44 @@ def Amid (j : ℕ) : List V.Item :=
     .G (P17.lvl (j + 1)).gOod, .D (P17.nu (j + 1) - 1), .E 1]
 
 /-- The final level's items before its position group, and its tail rounds. -/
-def Afin : List V.Item := rep (P17.lvl 4).fold [.E 4, .G (P17.lvl 4).gFold, .D 1] ++ [.E P17.finalLen]
+def Afin : List V.Item := rep (P17.lvl 3).fold [.E 4, .G (P17.lvl 3).gFold, .D 1] ++ [.E P17.finalLen]
 def Tfin : List V.Item := rep P17.tail (rnd 2 P17.gr.tail)
 
-theorem lp_mid {j : ℕ} (hj : j < 4) : P17.levelPart j =
+theorem lp_mid {j : ℕ} (hj : j < 3) : P17.levelPart j =
     Amid j ++ ([.pos j (P17.lvl j).gQuery] ++ [.D 1] ++ [.open j]) := by
-  rw [Shape.levelPart, if_pos (show j + 1 < P17.levels.length from show j + 1 < 5 by omega)]
+  rw [Shape.levelPart, if_pos (show j + 1 < P17.levels.length from show j + 1 < 4 by omega)]
   simp [Amid]
 
-theorem lp_fin : P17.levelPart 4 = Afin ++ (([.pos 4 (P17.lvl 4).gQuery] ++ [] ++ [.open 4]) ++ Tfin) := by
-  rw [Shape.levelPart, if_neg (show ¬ (4 + 1 < P17.levels.length) from show ¬ (4 + 1 < 5) by omega)]
+theorem lp_fin : P17.levelPart 3 = Afin ++ (([.pos 3 (P17.lvl 3).gQuery] ++ [] ++ [.open 3]) ++ Tfin) := by
+  rw [Shape.levelPart, if_neg (show ¬ (3 + 1 < P17.levels.length) from show ¬ (3 + 1 < 4) by omega)]
   simp [Afin, Tfin]
 
 theorem openPart_eq : P17.openPart =
-    P17.levelPart 0 ++ (P17.levelPart 1 ++ (P17.levelPart 2 ++ (P17.levelPart 3 ++ P17.levelPart 4))) := by
-  rw [Shape.openPart, show P17.levels.length = 5 from rfl]
+    P17.levelPart 0 ++ (P17.levelPart 1 ++ (P17.levelPart 2 ++ P17.levelPart 3)) := by
+  rw [Shape.openPart, show P17.levels.length = 4 from rfl]
   simp [List.range_succ]
 
-theorem lev0 : (P17.levs.getD 0 default).ht = 20 ∧ (P17.levs.getD 0 default).t = 117 ∧
-    V.Lev.per (P17.levs.getD 0 default) = 6 ∧ V.Lev.draws (P17.levs.getD 0 default) = 20 := by decide
-theorem lev1 : (P17.levs.getD 1 default).ht = 18 ∧ (P17.levs.getD 1 default).t = 56 ∧
-    V.Lev.per (P17.levs.getD 1 default) = 7 ∧ V.Lev.draws (P17.levs.getD 1 default) = 8 := by decide
-theorem lev2 : (P17.levs.getD 2 default).ht = 18 ∧ (P17.levs.getD 2 default).t = 28 ∧
-    V.Lev.per (P17.levs.getD 2 default) = 7 ∧ V.Lev.draws (P17.levs.getD 2 default) = 4 := by decide
-theorem lev3 : (P17.levs.getD 3 default).ht = 15 ∧ (P17.levs.getD 3 default).t = 28 ∧
-    V.Lev.per (P17.levs.getD 3 default) = 8 ∧ V.Lev.draws (P17.levs.getD 3 default) = 4 := by decide
-theorem lev4 : (P17.levs.getD 4 default).ht = 12 ∧ (P17.levs.getD 4 default).t = 29 ∧
-    V.Lev.per (P17.levs.getD 4 default) = 10 ∧ V.Lev.draws (P17.levs.getD 4 default) = 3 := by decide
-
-/-- W1's level positions (`posAt`), unfolded (`qPos`/`fPos` of `midE`/`finE`'s `posE2`). -/
-theorem posAt0 (E : List Ev) : posAt 0 E = List.ofFn fun k : Fin 117 ↦
-    (Whir.posE2 20 6 20 117 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (20 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt1 (E : List Ev) : posAt 1 E = List.ofFn fun k : Fin 56 ↦
-    (Whir.posE2 18 7 8 56 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (8 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt2 (E : List Ev) : posAt 2 E = List.ofFn fun k : Fin 28 ↦
-    (Whir.posE2 18 7 4 28 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (4 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt3 (E : List Ev) : posAt 3 E = List.ofFn fun k : Fin 28 ↦
-    (Whir.posE2 15 8 4 28 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (4 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt4 (E : List Ev) : posAt 4 E = List.ofFn fun k : Fin 29 ↦
-    (Whir.posE2 12 10 3 29 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (3 + 0)).getD k' 0) k : ℕ) := rfl
-
+theorem lev0 : (P17.levs.getD 0 default).ht = 20 ∧ (P17.levs.getD 0 default).t = 114 ∧
+    V.Lev.per (P17.levs.getD 0 default) = 6 ∧ V.Lev.draws (P17.levs.getD 0 default) = 19 := by decide
+theorem posAt0 (E : List Ev) : posAt 0 E = List.ofFn fun k : Fin 114 ↦
+    (Whir.posE2 20 6 19 114 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (19 + 1)).getD k' 0) k : ℕ) := rfl
+theorem lev1 : (P17.levs.getD 1 default).ht = 17 ∧ (P17.levs.getD 1 default).t = 58 ∧
+    V.Lev.per (P17.levs.getD 1 default) = 7 ∧ V.Lev.draws (P17.levs.getD 1 default) = 9 := by decide
+theorem posAt1 (E : List Ev) : posAt 1 E = List.ofFn fun k : Fin 58 ↦
+    (Whir.posE2 17 7 9 58 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (9 + 1)).getD k' 0) k : ℕ) := rfl
+theorem lev2 : (P17.levs.getD 2 default).ht = 15 ∧ (P17.levs.getD 2 default).t = 40 ∧
+    V.Lev.per (P17.levs.getD 2 default) = 8 ∧ V.Lev.draws (P17.levs.getD 2 default) = 5 := by decide
+theorem posAt2 (E : List Ev) : posAt 2 E = List.ofFn fun k : Fin 40 ↦
+    (Whir.posE2 15 8 5 40 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (5 + 1)).getD k' 0) k : ℕ) := rfl
+theorem lev3 : (P17.levs.getD 3 default).ht = 13 ∧ (P17.levs.getD 3 default).t = 31 ∧
+    V.Lev.per (P17.levs.getD 3 default) = 9 ∧ V.Lev.draws (P17.levs.getD 3 default) = 4 := by decide
+theorem posAt3 (E : List Ev) : posAt 3 E = List.ofFn fun k : Fin 31 ↦
+    (Whir.posE2 13 9 4 31 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (4 + 0)).getD k' 0) k : ℕ) := rfl
 section Levels
 
 variable (ws : List Word)
 
-theorem rowsF_mid {j : ℕ} (hj : j < 4) {h c T d : ℕ} (hc : 0 < c) (hT : T ≤ d * c) (hT1 : 1 ≤ T)
+theorem rowsF_mid {j : ℕ} (hj : j < 3) {h c T d : ℕ} (hc : 0 < c) (hT : T ≤ d * c) (hT1 : 1 ≤ T)
     (hlev : (P17.levs.getD j default).ht = h ∧ (P17.levs.getD j default).t = T ∧
       V.Lev.per (P17.levs.getD j default) = c ∧ V.Lev.draws (P17.levs.getD j default) = d)
     (hpos : ∀ E, posAt j E = List.ofFn fun k : Fin T ↦
@@ -506,8 +499,8 @@ theorem rowsF_mid {j : ℕ} (hj : j < 4) {h c T d : ℕ} (hc : 0 < c) (hT : T �
   · rw [List.map_append, qcount_append, qcount_noRows hn, b2]
   · rw [b3, hcA, hcap, hsum]
 
-theorem rowsF_fin (s : AS) (E : List Ev) (hq : qcount E = 4) (hcap : s.1.caps.length = 5) :
-    RowsF FDep E (segV πW P17.levs τW (P17.levelPart 4) s) := by
+theorem rowsF_fin (s : AS) (E : List Ev) (hq : qcount E = 3) (hcap : s.1.caps.length = 4) :
+    RowsF FDep E (segV πW P17.levs τW (P17.levelPart 3) s) := by
   rw [lp_fin, segV_append, segV_append]
   have hpc : ∀ it ∈ Afin, pcB it = true := by
     intro it hit
@@ -526,10 +519,10 @@ theorem rowsF_fin (s : AS) (E : List Ev) (hq : qcount E = 4) (hcap : s.1.caps.le
   have hsum : (Afin.map capsN).sum = 0 := by
     rw [Afin, List.map_append, List.sum_append, capsSum_rep _ _ (by simp [capsN])]
     simp [capsN]
-  have hq' : qcount (E ++ (segV πW P17.levs τW Afin s).map toEv) = 4 := by
+  have hq' : qcount (E ++ (segV πW P17.levs τW Afin s).map toEv) = 3 := by
     rw [qcount_append, qcount_noRows hn, hq, Nat.add_zero]
-  obtain ⟨b1, -, -⟩ := rowsF_block ws (g := (P17.lvl 4).gQuery) (exOK_nil ws) (by norm_num) (by norm_num)
-    (by norm_num) lev4 posAt4 (nxt πW P17.levs τW Afin s) _ hq' (by rw [hcA, hcap, hsum]; omega)
+  obtain ⟨b1, -, -⟩ := rowsF_block ws (g := (P17.lvl 3).gQuery) (exOK_nil ws) (by norm_num) (by norm_num)
+    (by norm_num) lev3 posAt3 (nxt πW P17.levs τW Afin s) _ hq' (by rw [hcA, hcap, hsum]; omega)
   exact rowsF_append (rowsF_noRows hn) (rowsF_append b1 (rowsF_noRows (noRows_pc πW P17.levs τW _ hpt _)))
 
 /-- **Item 1 of N4-tail, V1's side**: V1's opening values carry `FDep` of the values before them. -/
@@ -551,7 +544,7 @@ theorem rowsF_segO : RowsF FDep [] (segO ws) := by
   unfold segO segAt
   rw [openPart_eq]
   rw [segV_append πW P17.levs τW (P17.levelPart 0), segV_append πW P17.levs τW (P17.levelPart 1),
-    segV_append πW P17.levs τW (P17.levelPart 2), segV_append πW P17.levs τW (P17.levelPart 3)]
+    segV_append πW P17.levs τW (P17.levelPart 2)]
   obtain ⟨r0, q0, c0⟩ := rowsF_mid ws (j := 0) (by norm_num) (by norm_num) (by norm_num) (by norm_num) lev0
     posAt0 (stAt ws preO) [] rfl hc0
   have e1 : qcount ([] ++ (segV πW P17.levs τW (P17.levelPart 0) (stAt ws preO)).map toEv) = 1 := by
@@ -568,17 +561,17 @@ theorem rowsF_segO : RowsF FDep [] (segO ws) := by
     ((segV πW P17.levs τW (P17.levelPart 2) (nxt πW P17.levs τW (P17.levelPart 1)
       (nxt πW P17.levs τW (P17.levelPart 0) (stAt ws preO)))).map toEv)
   rw [e2, q2] at e3
-  obtain ⟨r3, q3, c3⟩ := rowsF_mid ws (j := 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num) lev3
-    posAt3 _ _ e3 c2
-  have e4 := qcount_append ((([] ++ (segV πW P17.levs τW (P17.levelPart 0) (stAt ws preO)).map toEv) ++
-    (segV πW P17.levs τW (P17.levelPart 1) (nxt πW P17.levs τW (P17.levelPart 0) (stAt ws preO))).map toEv) ++
-    (segV πW P17.levs τW (P17.levelPart 2) (nxt πW P17.levs τW (P17.levelPart 1)
-      (nxt πW P17.levs τW (P17.levelPart 0) (stAt ws preO)))).map toEv)
-    ((segV πW P17.levs τW (P17.levelPart 3) (nxt πW P17.levs τW (P17.levelPart 2) (nxt πW P17.levs τW
-      (P17.levelPart 1) (nxt πW P17.levs τW (P17.levelPart 0) (stAt ws preO))))).map toEv)
-  rw [e3, q3] at e4
-  have r4 := rowsF_fin ws _ _ e4 c3
-  exact rowsF_append r0 (rowsF_append r1 (rowsF_append r2 (rowsF_append r3 r4)))
+
+
+
+
+
+
+
+
+
+  have r4 := rowsF_fin ws _ _ e3 c2
+  exact rowsF_append r0 (rowsF_append r1 (rowsF_append r2 r4))
 
 end Levels
 
