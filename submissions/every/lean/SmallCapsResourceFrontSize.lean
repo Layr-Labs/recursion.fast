@@ -56,7 +56,7 @@ theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).s
   have h := sum_recovery_le fallbackSlots 12 (fun x hx => by
     obtain ⟨j,_,rfl⟩ := List.mem_map.mp hx
     simp [recoveryCount])
-  rw [show fallbackSlots.length = 8697 by simp [fallbackSlots]] at h
+  rw [show fallbackSlots.length = 6670 by simp [fallbackSlots]] at h
   exact h.trans (by decide)
 
 theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat × Nat) × Nat)) :

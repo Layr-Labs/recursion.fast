@@ -18,7 +18,7 @@ inductive RawOf (p : Proof) : Proof → Prop
       (restored : Restored front raw opened) : RawOf p raw
   | fallback (size : p.size = answerFallbackBytes) : RawOf p (p.extract 0 rawBytes)
 
-theorem RawOf.size {p raw : Proof} (h : RawOf p raw) : raw.size = 208984 := by
+theorem RawOf.size {p raw : Proof} (h : RawOf p raw) : raw.size = 196096 := by
   cases h with
   | compact _ _ h => exact restored_size h
   | fallback size => rw [ByteArray.size_extract,size]; decide
@@ -29,7 +29,7 @@ theorem RawOf.packed_or_fallback {p raw : Proof} (h : RawOf p raw) :
   | compact h _ _ => exact Or.inl h
   | fallback h => exact Or.inr h
 
-theorem RawOf.sizes {p raw : Proof} (h : RawOf p raw) : 76424 ≤ p.size ∧ p.size ≤ 331736 := by
+theorem RawOf.sizes {p raw : Proof} (h : RawOf p raw) : 76424 ≤ p.size ∧ p.size ≤ 315936 := by
   rcases h.packed_or_fallback with a|a <;> rw [a] <;> decide
 
 theorem RawOf.header {p raw : Proof} (h : RawOf p raw) (c : Digest) (L : Log) {j : Nat} (hj : j < 15) :
@@ -39,13 +39,13 @@ theorem RawOf.header {p raw : Proof} (h : RawOf p raw) (c : Digest) (L : Log) {j
   | compact size expanded restored => exact compactHeaderWord c p _ _ L size expanded restored hj
   | fallback size => exact fallbackHeaderWord c p L size hj
 
-theorem slots_bounded (slots : List (Nat × Nat)) (h : slots.length = 8697) :
-    ∀ e ∈ slots.zipIdx, e.2 < 8697 := by
+theorem slots_bounded (slots : List (Nat × Nat)) (h : slots.length = 6670) :
+    ∀ e ∈ slots.zipIdx, e.2 < 6670 := by
   intro e he
   obtain bounds := (List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)).1
   rwa [h] at bounds
 
-theorem fallback_slots_bounded : ∀ e ∈ fallbackSlots, e.2 < 8697 := by
+theorem fallback_slots_bounded : ∀ e ∈ fallbackSlots, e.2 < 6670 := by
   intro e he
   obtain ⟨j,h,rfl⟩ := List.mem_map.mp he
   exact List.mem_range.mp h
@@ -95,7 +95,7 @@ theorem frontOfRaw {p raw : Proof} (h : RawOf p raw) (c : Digest) (L : Log) (s :
     let indexed := semXIR I (idxIR4 bX6 (posL p.size)) s
     have inv' : Inv indexed.M := inv_sem I (wf_idxIR4 ..) inv
     have space' : denseBase+denseWords ≤ indexed.M.size := by simpa only [indexed,size_sem] using space
-    have rawFit : (p.extract 0 rawBytes).size = 208984 := RawOf.size (.fallback size)
+    have rawFit : (p.extract 0 rawBytes).size = 196096 := RawOf.size (.fallback size)
     obtain ⟨a,b⟩ := front_sem c p _ L s rawFit low high hq ht hSt hlabels inv room
       fallbackSlots fallback_slots_bounded (fallbackSlots_fits _ space)
       (fun j hj => recoveredFallback_raw c p L indexed size inv' space' hj)
