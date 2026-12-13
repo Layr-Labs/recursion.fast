@@ -1,0 +1,252 @@
+import Subfield32NumT
+-- New for L14 (the slack package on shape B): the deployed slack ladder of `P17B` over the generic
+-- two-OOD, threshold ladder (`Lvm6WhirSL`): the verifier's glue with two OOD points (`wGlueE2`, `den_wGlueE2`,
+-- `hglue_E2`), the deployed levels at thresholds and a fold budget (`midEOfWS`, `finEOfIS` and their hypotheses), and
+-- the ladder `ladB` at `Params17BS` (folds `6, 4, 5`, ends `1,052,893 / 187,436 / 24,640`, fold needs
+-- `3,434 / 3,201 / 3,543`, fold thresholds `foldT`, OOD groups of grind 0, query thresholds `queryT`).
+import Lvm6VBWhir
+import Lvm6WhirSL
+
+/-!
+# The slack ladder of shape B
+
+* `Lvm6.Whir.wGlueE2`, `Lvm6.Whir.den_wGlueE2`, `Lvm6.Whir.hglue_E2`: `wGlueE`, `den_wGlueE`, `hglue_E` with the second OOD point
+  (`λ eq(z, ·) + λ² eq(z', ·) + Σ_k λ^(k+3) col_k`).
+* `Lvm6.Subfield32.Deployed.midEOfWS`, `Lvm6.Subfield32.Deployed.midOKS_EOfWS`: a deployed level with a next one at fold threshold `TF`, pair-OOD threshold
+  `TO`, query threshold `TQ` and fold budget `b`; `Lvm6.Subfield32.Deployed.finEOfIS`, `Lvm6.Subfield32.Deployed.finOKS_EOfIS`: the final level.
+* **`ladB`** (`midB0L`, `midB1`, `finB`), **`ladB_ok`**: the ladder's hypotheses at `εW` from level 0's start
+  agreement `1,052,893 − 6`.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.Subfield32.Deployed
+open Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound Lvm6.Subfield32.Whir
+  LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front VerifierProgram Finset
+open scoped ENNReal
+
+/-! ## The verifier's glue with two OOD points -/
+
+/-- **The verifier's glue with two OOD points** at a deployed level: the running weight, the two OOD weights (`λ`,
+`λ²`), the queries' (`λ^(k+3)`). -/
+noncomputable def wGlueE2 (κ' ℓ' ko t h : ℕ) (w : WtE.Wt 0) (o : TailOut2 E2 ko t (2 ^ h)) :
+    WtE.Wt (0 + ℓ') :=
+  (κ', fun y ↦ w.2 y + o.lam * eqL o.z y + o.lam ^ 2 * eqL o.z' y +
+    ∑ k : Fin t, o.lam ^ ((k : ℕ) + 3) * colL (ko + 1) (o.ps k) y)
+
+/-- **The glue means `glued2`** for a weight of the level's `κ = ko + 1`. -/
+theorem den_wGlueE2 (ko ℓ h κ' ℓ' h' kq t c : ℕ) (hκ : 0 + ℓ' + κ' = ko + 1)
+    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
+    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (w : WtE.Wt 0) (hw : w.1 = ko + 1)
+    (o : TailOut2 E2 ko t (2 ^ h)) :
+    WtE.den (wGlueE2 κ' ℓ' ko t h w o) =
+      glued2 (tailE2 ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht) (WtE.den w) o.z o.z'
+        o.lam o.ps := by
+  obtain ⟨κw, Φ⟩ := w
+  simp only at hw
+  subst hw
+  refine LinearMap.ext fun U ↦ ?_
+  show denE κ' _ U = _
+  rw [denE_eq_sum_key κ' ℓ' ko hκ]
+  simp only [glued2, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.coe_comp,
+    Function.comp_apply, LinearMap.sum_apply, smul_eq_mul]
+  show _ = denE (m := 0) (ko + 1) Φ (phiE κ' ℓ' ko hκ U) + o.lam * mleEval o.z (keyE κ' ℓ' ko hκ U) +
+    o.lam ^ 2 * mleEval o.z' (keyE κ' ℓ' ko hκ U) +
+    ∑ k : Fin t, o.lam ^ ((k : ℕ) + 3) * evx (domE h hh) (o.ps k) (phiE κ' ℓ' ko hκ U)
+  rw [denE_phiE κ' ℓ' ko hκ hko.le, mleEval_eq_sum, mleEval_eq_sum]
+  simp only [evx_phiE κ' ℓ' ko hκ hko.le h hh, Finset.mul_sum, ← Finset.sum_add_distrib]
+  rw [Finset.sum_comm]
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun v _ ↦ ?_
+  simp only [wGlueE2, add_mul, Finset.sum_mul]
+  ring_nf
+
+/-- **`MidOKS.hglue`** at a deployed level. -/
+theorem hglue_E2 {ko ℓ κ' ℓ' t h : ℕ} (hκ : 0 + ℓ' + κ' = ko + 1) (w : WtE.Wt (0 + ℓ))
+    (hw : wokE (ko + 1) ℓ w) (rs : List (Rnd E2)) (o : TailOut2 E2 ko t (2 ^ h)) :
+    wokE κ' ℓ' (wGlueE2 κ' ℓ' ko t h (wFolds WtE ℓ rs w) o) := by
+  refine ⟨rfl, ?_⟩
+  have hn : ℓ' + κ' = ko + 1 := by omega
+  rw [hn]
+  have hΦ : MA (ko + 1) (wFolds (m := 0) WtE ℓ rs w).2 :=
+    MA_wFolds ℓ (ko + 1) rs w hw.2
+  exact MA_add (MA_add (MA_add hΦ (MA_mul_const _ (MA_eqL o.z))) (MA_mul_const _ (MA_eqL o.z')))
+    (MA_sum _ _ fun k _ ↦ MA_mul_const _ (MA_colL _ _))
+
+/-! ## The deployed levels at thresholds -/
+
+/-- **A deployed level with a next one at thresholds** (`Lvm6WhirProg`'s `midEOf` with fold threshold `TF`, pair-OOD threshold `TO`,
+query threshold `TQ`, fold budget `b`, the two-point glue `wGlueE2`). -/
+noncomputable def midEOfWS (TF TO TQ b wd' : ℕ) (pl : PLv) (i ko ℓ h κ' ℓ' h' kq t c A' : ℕ) (z : Bool)
+    (hκ : 0 + ℓ' + κ' = ko + 1) (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64)
+    (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) : MidLvS E2 WtE (2 ^ h) ℓ (2 ^ h') ℓ' where
+  L := tailE2 ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
+  Tf := TF
+  TO := TO
+  TQ := TQ
+  ht := h'
+  wd := wd'
+  i := i
+  t₀ := 1
+  par := parOfB b pl i
+  A' := A'
+  vals := valsE z h ℓ (ko + 1) hh
+  wGlue := wGlueE2 κ' ℓ' ko t h
+  word := wordE z i (0 + ℓ) h
+  WOK := wokE (ko + 1) ℓ
+
+/-- **A deployed level's hypotheses at thresholds**, from level `i`'s rounds checked at budget `b` and admitted at
+`TF`, the pair-OOD row at `TO` and the query row (two OOD claims) at `TQ`. -/
+theorem midOKS_EOfWS {TF TO TQ b : ℕ} (hTF : TF ≤ 2 ^ 64) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64) (wd' : ℕ)
+    {pl : PLv} (i ko ℓ h κ' ℓ' h' kq t c A' : ℕ) (z : Bool) (hκ : 0 + ℓ' + κ' = ko + 1)
+    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
+    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (hpl : levelCheckB pl i b = true)
+    (hadm : Params17BS.admitsT b TF = true)
+    (hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ h)
+    (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ (ko + 1) - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
+    (hgap : 2 ^ h' * (2 ^ κ' - 1 + ℓ') < A' * A')
+    (hood : Params17BS.oodPairOK (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')) (ko + 1) TO = true)
+    (hq : 8 * TQ * (((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 +
+      (t + 2) * jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ') * (2 ^ h) ^ t) ≤ 7 * 2 ^ 64 * (2 ^ h) ^ t) :
+    MidOKS εW (midEOfWS TF TO TQ b wd' pl i ko ℓ h κ' ℓ' h' kq t c A' z hκ hko hℓ hℓ' hh hh' hc hch ht)
+      ((lvOf pl i).2.2.2.1 - ℓ) (i + 1) (domE h' hh') (2 ^ κ' - 1 + ℓ') (wokE κ' ℓ') := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOfB (F := E2) card_E2 hpl hadm
+  rw [hN, hD, hk] at h1
+  rw [hk] at h2 h3 h4 h5 h6
+  have hA : aOut (fun s ↦ (parOfB b pl i s).A) ((lvOf pl i).2.2.2.1 - ℓ) 1 ℓ = (lvOf pl i).2.2.2.1 := h6
+  have heQ := eQry2T_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
+    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) TQ (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ'))
+    (lvOf pl i).2.2.2.1 hq
+  have heO := eOod2T_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
+    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) TO (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')) hood
+  exact {
+    hTf := hTF
+    hTO := hTO
+    hTQ := hTQ
+    hpar := h1
+    he := h2
+    heT := h3
+    hchain := h4
+    ha := h5
+    hstab := fun cs c hl ↦ wordE_append z i (0 + ℓ) h cs c hl
+    hread := fun rs h₀ _ ps rows hans hi ↦ hread_valsE z i h ℓ (ko + 1) hh rs h₀ ps rows hans hi
+    hgap := hgap
+    heO := heO.trans_lt εW_lt_one
+    heOT := heO
+    heQ := by dsimp only [midEOfWS]; rw [hA]; exact heQ.trans_lt εW_lt_one
+    heQT := by dsimp only [midEOfWS]; rw [hA]; exact heQ
+    hi' := rfl
+    hdom' := rfl
+    hd' := rfl
+    hWH := fun w hw rs hi ↦ hWH_E hko.le w hw rs hi
+    hglue := fun w hw rs o ↦ hglue_E2 hκ w hw rs o
+    den_wGlue := fun w hw rs o ↦ den_wGlueE2 ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
+      (wFolds WtE ℓ rs w) (by rw [wFolds_fst]; exact hw.1) o }
+
+/-- **The final level at thresholds** (`Lvm6WhirProgH`'s `finEOfI` with fold threshold `TF`, query threshold `TQ`, fold budget `b`). -/
+noncomputable def finEOfIS (TF TQ b : ℕ) (pl : PLv) (i κ ℓ h kq t c : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ)
+    (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) :
+    FinLvS E2 WtE (2 ^ h) ℓ where
+  Fv := finE2 κ ℓ h kq t c hκ hℓ hℓ' hh hc hch ht
+  Tf := TF
+  Tq := TQ
+  i := i
+  t₀ := 1
+  par := parOfB b pl i
+  fv := fvE false h ℓ hh
+  chk := chkE 2 κ
+  word := wordE false i (0 + ℓ) h
+  WOK := wokE κ ℓ
+
+/-- **The final level's hypotheses at thresholds**, from level `i`'s rounds checked at budget `b` and admitted at
+`TF`, and the final query row at `TQ`. -/
+theorem finOKS_EOfIS {TF TQ b : ℕ} (hTF : TF ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64) {pl : PLv} {i : ℕ}
+    (hpl : levelCheckB pl i b = true) (hadm : Params17BS.admitsT b TF = true) (κ ℓ h kq t c : ℕ)
+    (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64)
+    (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c)
+    (hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ h)
+    (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ κ - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
+    (hq : 8 * TQ * (((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128) ≤ 7 * 2 ^ 64 * (2 ^ h) ^ t) :
+    FinOKS εW (finEOfIS TF TQ b pl i κ ℓ h kq t c hκ hℓ hℓ' hh hc hch ht) ((lvOf pl i).2.2.2.1 - ℓ) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOfB (F := E2) card_E2 hpl hadm
+  rw [hN, hD, hk] at h1
+  rw [hk] at h2 h3 h4 h5 h6
+  have hA : aOut (fun s ↦ (parOfB b pl i s).A) ((lvOf pl i).2.2.2.1 - ℓ) 1 ℓ = (lvOf pl i).2.2.2.1 := h6
+  have heF := eFinT_finE2_le (hκ := hκ) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh) (hc := hc) (hch := hch)
+    (ht := ht) TQ (lvOf pl i).2.2.2.1 hq
+  exact {
+    hTf := hTF
+    hTq := hTQ
+    hpar := h1
+    he := h2
+    heT := h3
+    hchain := h4
+    ha := h5
+    hread := fun h₀ _ rs ps rows hans ↦ hread_fvE false i h ℓ hh rs h₀ ps rows hans
+    hchk := fun w σ hw rs s ↦ hchk_E (le_of_lt hκ) (by norm_num) (eSum_le_εI.trans_lt εW_lt_one)
+      eSum_le_εI w hw σ rs s
+    heF := by dsimp only [finEOfIS]; rw [hA]; exact heF.trans_lt εW_lt_one
+    heFT := by dsimp only [finEOfIS]; rw [hA]; exact heF }
+
+end Lvm6.Subfield32.Deployed
+
+namespace Lvm6.Subfield32.Deployed
+open Lvm6 Lvm6.Whir
+
+open Lvm6.Params17BS
+
+/-- **Level 2 (final) of the slack ladder**: index 2, `κ = 8`, `ℓ = 5`, `2^22` positions, `kq = 2`, 15 openings of 5
+positions a draw, fold threshold `foldT[2]` at need `foldNeed[2] = 3,584`, query threshold `queryT[2]`. -/
+noncomputable def finB : Lvm6.Whir.FinLvS LeanVM.Parameters.E2 Lvm6.Subfield32.Deployed.WtE (2 ^ 22) 5 :=
+  Lvm6.Subfield32.Deployed.finEOfIS 4503599627370496 762097599308 3584 Lvm6.Params17BS.levels 2 8 5 22 2 15 5 (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+/-- **Level 1 of the slack ladder**: index 1, `ko = 12`, 4 fold rounds, `2^23` positions, next `κ' = 8` (5 rounds) on
+`2^22`, `kq = 4`, 21 openings of 5 positions a draw, start agreement of level 2 `A' = 34,856 − 5`, fold threshold
+`foldT[1]` at need `3,583`, pair-OOD group of grind 0 (`2^64`), query threshold `queryT[1]`. -/
+noncomputable def midB1 : Lvm6.Whir.MidLvS LeanVM.Parameters.E2 Lvm6.Subfield32.Deployed.WtE (2 ^ 23) 4 (2 ^ 22) 5 :=
+  Lvm6.Subfield32.Deployed.midEOfWS 4504856562795383 (2 ^ 64) 1444862541848 3583 64 Lvm6.Params17BS.levels 1 12 4 23 8 5 22 4 21 5
+    (34856 - 5) false (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
+
+/-- **Level 0 of the slack ladder**: index 0 (the stack, its lane bits `z = true`), `ko = 16`, 6 fold rounds, `2^24`
+positions (C32: rate `1/128`), next `κ' = 13` (4 rounds, row width 32) on `2^23`, `kq = 5`, 30 openings of 5
+positions a draw, start agreement of level 1 `A' = 265,715 − 4`, fold threshold `foldT[0]` at need `3,584`, pair-OOD
+group of grind 0 (`2^64`), query threshold `queryT[0]`. -/
+noncomputable def midB0L : Lvm6.Whir.MidLvS LeanVM.Parameters.E2 Lvm6.Subfield32.Deployed.WtE (2 ^ 24) 6 (2 ^ 23) 4 :=
+  Lvm6.Subfield32.Deployed.midEOfWS 4503599627370496 (2 ^ 64) 1642028039549 3584 32 Lvm6.Params17BS.levels 0 16 6 24 13 4 23 5 30 5
+    (265715 - 4) true (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
+
+/-- **The slack ladder at `P17B`**. -/
+noncomputable def ladB : Lvm6.Whir.LadS LeanVM.Parameters.E2 Lvm6.Subfield32.Deployed.WtE (2 ^ 24) 6 :=
+  .mid midB0L (.mid midB1 (.fin finB))
+
+/-- The ladder's literals are the slack ledger's: thresholds, needs, ends, queries, and `P17B`'s heights and folds. -/
+theorem ladB_params : foldT = [4503599627370496, 4504856562795383, 4503599627370496] ∧
+    queryT = [1642028039549, 1444862541848, 762097599308] ∧ oodT = [2 ^ 64, 2 ^ 64, 2 ^ 64] ∧
+    foldNeed = [3584, 3583, 3584] ∧ queries = [30, 21, 15] ∧
+    (List.range 3).map (fun i ↦ (Lvm6.Whir.lvOf levels i).2.2.2.1) = [1490581, 265715, 34856] ∧
+    P17B.levels.map (fun l => (l.ht, l.fold)) = [(24, 6), (23, 4), (22, 5)] := by
+  decide +kernel
+
+/-- **The slack ladder's hypotheses** at `εW`, from level 0's start agreement `A_end − ℓ₀ = 1,490,581 − 6`. -/
+theorem ladB_ok : Lvm6.Whir.LadOKS Lvm6.Whir.εW ladB (1490581 - 6) := by
+  have hc := Lvm6.Whir.slackChecks
+  simp only [List.all_eq_true, List.mem_range, Bool.and_eq_true] at hc
+  obtain ⟨hc0, ha0⟩ := hc 0 (by norm_num)
+  obtain ⟨hc1, ha1⟩ := hc 1 (by norm_num)
+  obtain ⟨hc2, ha2⟩ := hc 2 (by norm_num)
+  refine ⟨?_, ?_, ?_⟩
+  · exact Lvm6.Subfield32.Deployed.midOKS_EOfWS (by norm_num) (by norm_num) (by norm_num) 32 0 16 6 24 13 4 23 5 30 5 (265715 - 4) true
+      _ _ _ _ _ _ _ _ _ hc0 ha0 (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+  · exact Lvm6.Subfield32.Deployed.midOKS_EOfWS (by norm_num) (by norm_num) (by norm_num) 64 1 12 4 23 8 5 22 4 21 5 (34856 - 5) false
+      _ _ _ _ _ _ _ _ _ hc1 ha1 (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+  · exact Lvm6.Subfield32.Deployed.finOKS_EOfIS (by decide +kernel) (by decide +kernel) hc2 ha2 8 5 22 2 15 5 _ _ _ _ _ _ _
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+end Lvm6.Subfield32.Deployed
