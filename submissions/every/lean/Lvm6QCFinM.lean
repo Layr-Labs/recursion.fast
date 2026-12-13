@@ -333,15 +333,15 @@ theorem cMW_eqG (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (lam ρ pt : List E2) :
     add_zero]
   ring
 
-/-- **Claim 44's weight in closed form** (`P17`): `eq(pt_{18..24}, 33)·F(0, 7168, 17)` at `Y = pt_{<18}`. -/
+/-- **Claim 44's weight in closed form** (`P17`): `eq(pt_{18..24}, 7)·F(0, 7168, 17)` at `Y = pt_{<18}`. -/
 theorem cMW_eq (lam ρ pt : List E2) :
     ∑ i ∈ Finset.range 17 ×ˢ Finset.range 7168, E2V.eqAtF lam i.1 * E2V.eqAtF ρ i.2 *
-      eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ 18 * 33) 24) pt =
-    E2V.eqAtF ((pt.take 24).drop 18) 33 * cmTab ρ lam ((pt.take 24).take 18) 7168 17 0 :=
-  cMW_eqG 24 18 33 7168 (by norm_num) lam ρ pt
+      eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ 18 * 7) 24) pt =
+    E2V.eqAtF ((pt.take 24).drop 18) 7 * cmTab ρ lam ((pt.take 24).take 18) 7168 17 0 :=
+  cMW_eqG 24 18 7 7168 (by norm_num) lam ρ pt
 
 theorem cM_weight (lk : SP.LinkOut) (pt : List E2) :
-    (SP.cM lk).1 pt = E2V.eqAtF ((pt.take 24).drop 18) 33 *
+    (SP.cM lk).1 pt = E2V.eqAtF ((pt.take 24).drop 18) 7 *
       cmTab lk.2.1.1 (lk.1.drop 13) ((pt.take 24).take 18) 7168 17 0 := by
   rw [← cMW_eq]
   unfold SP.cM
@@ -354,13 +354,13 @@ def cMGG (M r s X : ℕ) (lc ρc : List C2) (x : List C2) (gate : Cell) : BM C2 
     eqAtG z one ((x.take M).drop r) s >>= fun sv ↦
       cmTabG z one ρc lc ((x.take M).take r) X 17 >>= fun t ↦ g2Mul sv (t.getD 0 z) z
 
-/-- **Claim 44's gadget** (one instance, `P17`): the selector bits `33`, the tables, entry `0`. -/
+/-- **Claim 44's gadget** (one instance, `P17`): the selector bits `7`, the tables, entry `0`. -/
 def cMG (lc ρc : List C2) (x : List C2) (gate : Cell) : BM C2 :=
   g2Zero ⟨gate, gate⟩ >>= fun z ↦ g2Const 1 z >>= fun one ↦
-    eqAtG z one ((x.take 24).drop 18) 33 >>= fun s ↦
+    eqAtG z one ((x.take 24).drop 18) 7 >>= fun s ↦
       cmTabG z one ρc lc ((x.take 24).take 18) 7168 17 >>= fun t ↦ g2Mul s (t.getD 0 z) z
 
-theorem cMG_eq_G : cMG = cMGG 24 18 33 7168 := rfl
+theorem cMG_eq_G : cMG = cMGG 24 18 7 7168 := rfl
 
 /-- **Claim 44 on any shape**: the weight `Σ_{ℓ<17, x<X} eq(λ, ℓ)·eq(ρ', x)·[stack word 17x + ℓ + 2^r·s]` on
 `2^M` words. -/
@@ -383,6 +383,6 @@ theorem cM_okG (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (Pre : Mem → Prop) (lam
 theorem cM_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc ρc : List C2)
     (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ ρc.map (ev2 M) = lk.2.1.1) :
     ClaimAt Pre (SP.cM lk) (cMG lc ρc) :=
-  cM_okG 24 18 33 7168 (by norm_num) Pre _ _ _ lc ρc h
+  cM_okG 24 18 7 7168 (by norm_num) Pre _ _ _ lc ρc h
 
 end Lvm6.QC
