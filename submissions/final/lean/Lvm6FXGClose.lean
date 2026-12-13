@@ -249,8 +249,8 @@ theorem descendsG (hB : V.staticOk6 V.base6 = true) : Cert.DescendsG hB descG :=
 
 /-- `descCost6` at `P17H` (four levels) is at most `descCostAt htG` (which also counts a fifth level). -/
 theorem descCost6_leG : descCost6 ≤ descCostAt htG := by
-  simp only [descCost6, descCostAt, descLvl, descLvlAt, ht6, htG]
-  omega
+  decide +kernel
+
 
 /-- **The final shape's descent meets `DescOkG`**: the fill's `4,960 + 1` steps fit `2^44 − 2^43`. -/
 theorem descOkG : DescOkG descG := by
