@@ -1,11 +1,6 @@
 -- New for lvm6 (PORT17 L1): the shape `P17` (`N★ = 2^17`, FORMAT6 v2.6, P17-freeze §1.1) beside `P18`, with the
 -- kernel checks `Lvm6Format` has for `P18`, in the same form.
--- H7 (H7-LOG "FREEZE"): **`P17` now denotes the shape P17S (C4″)** (`fs6::params::P17S`, refv "P17S", SPEC-S v2): the
--- old P17's stack, header, Keccak parts and §T sub-schedules with C4″'s five WHIR levels (heights 20, 18, 18, 15, 12;
--- caps 2^[7,6,6,6,6]; openings 117, 56, 28, 28, 29; OOD grinds 16, 16, 16, 16, 13; query grinds 14, 18, 20, 12, 10),
--- `qS = 4,270`, `|π| = 247,528`. Redefined in place: no build produces the old P17 any more, so every `P17` theorem is
--- meant at the new shape (`Lvm6FormatP17S.P17S` is the same term). Levels 1 and 2 share the commitment key (18, 32), so
--- `shapeOK` (with `V.levsOK`) fails and `shapeOKS` (with `levKeysOK`) is checked instead.
+-- l59 P17S keeps five commitment keys distinct. Both shapeOK and shapeOKS hold.
 import Lvm6Format
 import Lvm6Params17
 import Lvm6VSched17
@@ -14,9 +9,9 @@ import Lvm6VSched17
 # The shape `P17` (FORMAT6 v2.6)
 
 `P17` is the port's shape (P17-freeze §0, §1.1): `N★ = 2^17`, `κ = 18`, `κs = 13`, `M = 24`, 46 lanes,
-`phiVars = 43`, the final polynomial of `2^2 + 4` scalars, two tail rounds. **H7: `P17` is P17S (C4″)**: the five WHIR
-levels `ht = 20, 18, 18, 15, 12`, caps `2^[7,6,6,6,6]`, openings `117, 56, 28, 28, 29`, OOD grinds `16, 16, 16, 16, 13`,
-query grinds `14, 18, 20, 12, 10`; `qS = 4,270`, `|π| = 247,528` (FORMAT6 v2.6's P17: `ht = 20 … 16`, `qS = 4,106`,
+`phiVars = 43`, the final polynomial of `2^2 + 4` scalars, two tail rounds. **H7: `P17` is P17S (l59)**: the five WHIR
+levels `ht = 20, 18, 17, 15, 12`, caps `2^[7,6,6,6,6]`, openings `113, 60, 34, 26, 28`, OOD grinds `15, 14, 15, 16, 13`,
+query grinds `17, 13, 14, 16, 13`; `qS = 4,284`, `|π| = 248,168` (FORMAT6 v2.6's P17: `ht = 20 … 16`, `qS = 4,106`,
 `|π| = 230,424`). Its sub-schedules `subT17` are `subT18` with 18 relayout rounds (`C_rec = ⟨18, 33·2^18⟩`).
 `P18` stays as it is until the port's rename (C1).
 
@@ -40,8 +35,8 @@ def subT17 : SubT where
     rep 18 (rnd 2 2) ++ [.E 1] ++ rep 2 [.G 1] ++ rnd 44 6
   bus := subT18.bus
 
-/-- **The shape `P17` = P17S (C4″)** (H7; was FORMAT6 v2.6's port shape): `N★ = 2^17`, `κ = 18`, `κs = 13`, `M = 24`,
-46 lanes, C4″'s five WHIR levels, `phiVars = 43`, the sub-schedules `subT17`; `qS = 4,270`, `|π| = 247,528`. -/
+/-- **The shape `P17` = P17S (l59)** (H7; was FORMAT6 v2.6's port shape): `N★ = 2^17`, `κ = 18`, `κs = 13`, `M = 24`,
+46 lanes, l59's five WHIR levels, `phiVars = 43`, the sub-schedules `subT17`; `qS = 4,284`, `|π| = 248,168`. -/
 def P17 : Shape where
   logN := 17
   κ := 18
@@ -52,21 +47,22 @@ def P17 : Shape where
   layers := 12
   prodLen := 47
   posRounds := 11
-  levels := [⟨20, 7, 368, 117, 6, 10, 16, 14⟩, ⟨18, 6, 256, 56, 4, 10, 16, 18⟩, ⟨18, 6, 256, 28, 4, 10, 16, 20⟩,
-    ⟨15, 6, 256, 28, 4, 10, 16, 12⟩, ⟨12, 6, 256, 29, 4, 10, 13, 10⟩]
+  levels := [⟨20, 7, 368, 113, 6, 10, 15, 17⟩, ⟨18, 6, 256, 60, 4, 10, 14, 13⟩,
+             ⟨17, 6, 256, 34, 4, 10, 15, 14⟩, ⟨15, 6, 256, 26, 4, 10, 16, 16⟩,
+             ⟨12, 6, 256, 28, 4, 10, 13, 13⟩]
   finalLen := 8
   tail := 2
-  gRing := 17
-  J₀ := 1024
-  L₀ := 111
+  gRing := 12
+  J₀ := 53
+  L₀ := 46
   gr := grinds18
   subT := subT17
-  qS := 4270
-  piLen := 247528
+  qS := 4284
+  piLen := 248168
 
 /-! ## The counts of `P17` (kernel-checked against FORMAT6 v2.6 §6–§7 and `Lvm6.Params17`) -/
 
-/-- **`qS` is the schedule's query count** (P17S (C4″): `4,090 + Q_sp + Q_ty + Q_mb`). -/
+/-- **`qS` is the schedule's query count** (P17S (l59): `4,090 + Q_sp + Q_ty + Q_mb`). -/
 theorem qS_P17 : qSOf P17 = P17.qS := by decide +kernel
 
 /-- **`|π|` is the header and the schedule's bytes.** -/
@@ -112,14 +108,14 @@ theorem shapeOKS_of_shapeOK {sh : Shape} (h : shapeOK sh = true) : shapeOKS sh =
 
 theorem shapeOKS_P17 : shapeOKS P17 = true := by decide +kernel
 
-/-- `P17` (C4″) repeats the key `(18, 32)` with other openings, so `V.levsOK` fails (`shapeOK` with it). -/
-theorem levsOK_P17_false : V.levsOK P17.levs = false ∧ shapeOK P17 = false := by decide +kernel
+/-- All five level keys are distinct. -/
+theorem levsOK_P17 : V.levsOK P17.levs = true ∧ shapeOK P17 = true := by decide +kernel
 
-/-- **The repeated key** `(18, 32)`: levels 1 and 2, cap `2^6`, 32 occupied words, 56 and 28 openings. -/
+/-- Keys and opening counts. -/
 theorem levKeys_P17 :
     P17.levs.map (fun l => (l.ht, l.wd, l.lv, l.oc)) =
-      [(20, 64, 7, 46), (18, 32, 6, 32), (18, 32, 6, 32), (15, 32, 6, 32), (12, 32, 6, 32)] ∧
-    P17.levs.map (·.t) = [117, 56, 28, 28, 29] := by
+      [(20, 64, 7, 46), (18, 32, 6, 32), (17, 32, 6, 32), (15, 32, 6, 32), (12, 32, 6, 32)] ∧
+    P17.levs.map (·.t) = [113, 60, 34, 26, 28] := by
   decide +kernel
 
 theorem stackOK_P17 : stackOK P17 = true := by decide +kernel
@@ -136,14 +132,14 @@ theorem sched6_P17 :
     sched6 P17 = V.sched17 (P17.spongePart ++ subT17.typed ++ subT17.bus) ∧ P17.levs = V.levs17 := by
   decide +kernel
 
-/-- `qS` is `4,090 + Q_sp + Q_ty + Q_mb` (P17S (C4″)), with the sponge core 298. -/
+/-- `qS` is `4,090 + Q_sp + Q_ty + Q_mb` (P17S (l59)), with the sponge core 298. -/
 theorem qS_split_P17 :
-    qSOf P17 = 4090 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
+    qSOf P17 = 4104 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
       V.queriesOf P17.levs subT17.typed + V.queriesOf P17.levs subT17.bus := by
   decide +kernel
 
 /-- **`P17` is the ledger's row** (`Lvm6.Params17`, C4″): stack, lanes, the levels' sizes, folds, openings, caps and
-grinds, the batch grind, `J₀`, the level-0 list within `L₀` (H7: `L₀` stays 111, an upper bound on C4″'s list 69,
+grinds, the batch grind, `J₀`, the level-0 list within `L₀` (M2a: `L₀` is l59's list 46,
 `L₀_P17`), the residual, and the grinds of the Keccak groups (tree rows 0–8, sponge rows 10–16, tail row 34). -/
 theorem P17_params :
     P17.M = Params17.stackLog ∧ P17.lanes = Params17.leaf0Lanes ∧ P17.tail = Params17.residualLog ∧
@@ -161,14 +157,17 @@ theorem P17_params :
     P17.gr.tail = (Params17.groups.getD 34 (0, 0)).2 := by
   decide +kernel
 
-/-- **`L₀`** (H7): C4″'s level-0 list is 69, within `L₀ = 111`. -/
-theorem L₀_P17 : Params17.listOf (Params17.levels.getD 0 (0, 0, 0, 0, [])) = 69 ∧ P17.L₀ = 111 := by
+/-- **`L₀`** (M2a): `L₀` is l59's level-0 list, 46. -/
+theorem L₀_P17 : Params17.listOf (Params17.levels.getD 0 (0, 0, 0, 0, [])) = 46 ∧ P17.L₀ = 46 := by
   decide +kernel
 
-/-- **The ring group at `L₀ = 111`** is admitted at grind 17 (`Lvm6AsmRing`'s row `(J₀ + 3)·L₀`). -/
+/-- **The ring group at `J₀ = 53`, `L₀ = 46`** is admitted at grind 12 (`Lvm6AsmRing`'s row `(J₀ + 3)·L₀ = 2,576`). -/
 theorem ring_P17 : Params.admits ((P17.J₀ + 3) * P17.L₀) P17.gRing = true := by decide
 
-/-- **`Params17.qS` is the schedule's count** (4,270; `Lvm6FSCert.qS_eq_params`'s form). -/
+/-- **Grind 12 is the least**: the row `2,576` is not admitted at grind 11. -/
+theorem ring_P17_least : Params.admits ((P17.J₀ + 3) * P17.L₀) (P17.gRing - 1) = false := by decide
+
+/-- **`Params17.qS` is the schedule's count** (4,284; `Lvm6FSCert.qS_eq_params`'s form). -/
 theorem qS_eq_params17 : qSOf P17 = Params17.qS := by decide +kernel
 
 /-- `qV` is within `2^16` and covers `qS · 3/2` (`Lvm6FSCert.qV_ok_P18`'s form). -/

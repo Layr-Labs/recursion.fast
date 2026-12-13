@@ -109,7 +109,7 @@ theorem sum_replicate_zero : ∀ n : ℕ, (List.replicate n 0).sum = 0
   | 0 => rfl
   | n + 1 => by rw [List.replicate_succ, List.sum_cons, sum_replicate_zero n]
 
-theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1152 := by
+theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1160 := by
   have hs : ((seedTabs6 P).map fun t ↦ t.reads.length * 2 ^ t.τ) = List.replicate seedBlocks6.length 0 := by
     simp only [seedTabs6, List.map_map]
     rw [List.eq_replicate_iff]
