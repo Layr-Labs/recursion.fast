@@ -48,7 +48,7 @@ theorem leaf_P17 :
     [(21, 64), (19, 32), (17, 64)].map (fun p : ℕ × ℕ ↦
         (V.capOfL P17.levs p.1 p.2, 8 * min (V.occL P17.levs p.1 p.2) p.2,
           p.1 - V.capOfL P17.levs p.1 p.2)) =
-      [(2, 368, 19), (1, 256, 18), (2, 512, 15)] := by decide +kernel
+      [(1, 368, 20), (1, 256, 18), (1, 512, 16)] := by decide +kernel
 
 /-! ## No language-level grind -/
 

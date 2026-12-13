@@ -61,8 +61,8 @@ open Lvm6.Mb (LBusG lvmBusProgG miniDepth gAB gLam gRd gY gYl)
 
 /-! ## `STREAM` and the two windows (FORMAT6 §T; frozen here) -/
 
-/-- The stack slot of `STREAM` (`C_rec`'s window). -/
-def recSlot : ℕ := 33
+/-- The stack slot of `STREAM` (`C_rec`'s window, riding in `SP`'s spare sub-slots `224..255`). -/
+def recSlot : ℕ := 7
 
 /-- The stream word of the trace's first byte (the `0x54` tag). -/
 def tB : ℕ := 0
