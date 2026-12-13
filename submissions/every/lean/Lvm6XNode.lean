@@ -30,11 +30,13 @@ open RecursionFast Lvm Lvm.X
 /-- The stack's column stride `2^18` (`P17`: slots of `2^18` words). -/ def stride6 : ℕ := 262144
 /-- The leaf count `2^17` (`P17`). -/ def nD : ℕ := 131072
 /-- The decoded stack's base `2^26`. -/ def colB6 : ℕ := 67108864
-/-- The trace stream's base: slot 33 (CD `tB = 0`). -/ def tB6 : ℕ := 75759616
-/-- `σ'`'s base (CD `sB = 2^17`). -/ def sB6 : ℕ := 75890688
-/-- `σ_leaf`'s base (CD `sLB = 2^17 + 597`). -/ def sLB6 : ℕ := 75891285
+/-- The tree columns' base: slot 13 (`colB6 + 13 * stride6`). -/ def treeColB6 : ℕ := 70516736
+/-- The trace stream's base: slot 7 (CD `tB = 0`). -/ def tB6 : ℕ := 68943872
+/-- `σ'`'s base (CD `sB = 2^17`). -/ def sB6 : ℕ := 69074944
+/-- `σ_leaf`'s base (CD `sLB = 2^17 + 597`). -/ def sLB6 : ℕ := 69075541
 
-theorem tB6_eq : tB6 = colB6 + 33 * stride6 := rfl
+theorem treeColB6_eq : treeColB6 = colB6 + 13 * stride6 := rfl
+theorem tB6_eq : tB6 = colB6 + 7 * stride6 := rfl
 theorem sB6_eq : sB6 = tB6 + 2 ^ 17 := rfl
 theorem sLB6_eq : sLB6 = sB6 + 597 := rfl
 
@@ -177,7 +179,7 @@ theorem leftOf6_congr {lens leafLs : List ℕ} {W W' : ℕ → Word} {tB tB' sB 
 `n` at 7), the left child, the right child. -/
 def nodeOutIRL (sg : Seg) : XIR :=
   .seq (emit6IR (toWord 1)) (.seq (tcp6IR 12 4) (.seq (leafStmtIR 8 7)
-    (.seq (leftOutIR sg tB6 sB6) (rightOutIR nD colB6 stride6 sLB6))))
+    (.seq (leftOutIR sg tB6 sB6) (rightOutIR nD treeColB6 stride6 sLB6))))
 
 /-- **`nodeOutIR`** at `P17`: the compressed left segment `leftSegD`. -/
 def nodeOutIR : XIR := nodeOutIRL leftSegD
@@ -208,18 +210,18 @@ theorem noLoopT_nodeOutIR : NoLoopT nodeOutIR :=
     noLoopT_rightOutIR _ _ _ _⟩
 
 /-- **The exact cost** at `P17`. -/
-theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 7651164 := by
+theorem cost_nodeOutIR (t : ℕ) : cost nodeOutIR t = 7535994 := by
   simp only [nodeOutIR, nodeOutIRL, cost, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     cost_leafStmtIR, cost_leftOutIR leftSegD tB6 sB6 t okX_left, segCost_left,
-    cost_rightOutIR nD colB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
+    cost_rightOutIR nD treeColB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   simp only [nD]
   norm_num
 
-theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 629133 := by
+theorem outs_nodeOutIR (t : ℕ) : outs nodeOutIR t ≤ 625092 := by
   have h := outs_leftOutIR_le leftSegD tB6 sB6 t
   rw [segOuts_left] at h
   simp only [nodeOutIR, nodeOutIRL, outs, emit6IR, tcp6IR, tcp6Body, outs_leafStmtIR,
-    outs_rightOutIR nD colB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
+    outs_rightOutIR nD treeColB6 stride6 sLB6 t (by simp only [nD]; norm_num), toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   simp only [nD]
   omega
 
@@ -238,7 +240,7 @@ theorem nodeOutIRL_sem {sg : Seg} {lens leafLs : List ℕ} (hX : okX sg = true) 
     (hh : ∀ i < 4, I.getD (8 + i) 0 = (packBytes h.toList).getD i 0) (hn : I.getD 7 0 = toWord n)
     (hn64 : n < 2 ^ 64) :
     (semXIR I (nodeOutIRL sg) s).o.toList = s.o.toList ++ witWords (nodeWit6 lens leafLs c' (leafStmt h n) nD
-      (fun m r => rd s.M (colB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) ∧
+      (fun m r => rd s.M (treeColB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) ∧
     (∀ x, regs ≤ x → rd (semXIR I (nodeOutIRL sg) s).M x = rd s.M x) ∧ Inv (semXIR I (nodeOutIRL sg) s).M := by
   simp only [nodeOutIRL, semXIR_seq]
   -- the tag
@@ -264,8 +266,8 @@ theorem nodeOutIRL_sem {sg : Seg} {lens leafLs : List ℕ} (hX : okX sg = true) 
     (by simp only [regs, sB6]; omega) (by simp only [sB6]; norm_num)
   generalize semXIR I (leftOutIR sg tB6 sB6) s3 = s4 at e4 i4 g4
   -- the right child
-  obtain ⟨e5, g5, i5⟩ := rightOutIR_sem I s4 i4 (n := nD) (colB := colB6) (S := stride6) (sLB := sLB6)
-    (by simp only [regs, colB6]; omega) (by simp only [colB6, nD, stride6]; norm_num)
+  obtain ⟨e5, g5, i5⟩ := rightOutIR_sem I s4 i4 (n := nD) (colB := treeColB6) (S := stride6) (sLB := sLB6)
+    (by simp only [regs, treeColB6]; omega) (by simp only [treeColB6, nD, stride6]; norm_num)
     (by simp only [regs, sLB6]; omega) (by simp only [sLB6]; norm_num)
   have G : ∀ x, regs ≤ x → rd s4.M x = rd s.M x := fun x hx =>
     (g4 x hx).trans ((g3 x hx).trans ((g2 x hx).trans (g1 x hx)))
@@ -275,8 +277,8 @@ theorem nodeOutIRL_sem {sg : Seg} {lens leafLs : List ℕ} (hX : okX sg = true) 
       ((g2 (tB6 + u) (by simp only [regs, tB6]; omega)).trans (g1 (tB6 + u) (by simp only [regs, tB6]; omega))))
       (fun j _ => (g3 (sB6 + j) (by simp only [regs, sB6]; omega)).trans
       ((g2 (sB6 + j) (by simp only [regs, sB6]; omega)).trans (g1 (sB6 + j) (by simp only [regs, sB6]; omega))))
-  have hq : (fun m r => rd s4.M (colB6 + m * stride6 + r)) = (fun m r => rd s.M (colB6 + m * stride6 + r)) :=
-    funext fun m => funext fun r => G (colB6 + m * stride6 + r) (by simp only [regs, colB6]; omega)
+  have hq : (fun m r => rd s4.M (treeColB6 + m * stride6 + r)) = (fun m r => rd s.M (treeColB6 + m * stride6 + r)) :=
+    funext fun m => funext fun r => G (treeColB6 + m * stride6 + r) (by simp only [regs, treeColB6]; omega)
   have hσ : sigOf (rd s4.M) sLB6 = sigOf (rd s.M) sLB6 :=
     sigOf_congr fun j _ => G (sLB6 + j) (by simp only [regs, sLB6]; omega)
   rw [e5, e4, e3, e2, e1, hc]
@@ -289,7 +291,7 @@ theorem nodeOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (c' h : Digest) (
     (hh : ∀ i < 4, I.getD (8 + i) 0 = (packBytes h.toList).getD i 0) (hn : I.getD 7 0 = toWord n)
     (hn64 : n < 2 ^ 64) :
     (semXIR I nodeOutIR s).o.toList = s.o.toList ++ witWords (nodeWit6 lensD leafLsD c' (leafStmt h n) nD
-      (fun m r => rd s.M (colB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) ∧
+      (fun m r => rd s.M (treeColB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) ∧
     (∀ x, regs ≤ x → rd (semXIR I nodeOutIR s).M x = rd s.M x) ∧ Inv (semXIR I nodeOutIR s).M := by
   unfold nodeOutIR
   exact nodeOutIRL_sem okX_left (by rw [depth_left]; omega) segOut_leftSegD lensOK (by rw [lanesD]; norm_num) I s

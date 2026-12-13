@@ -30,23 +30,20 @@ def leafLsD : List ℕ := [368, 256, 512]
 /-- **`P17`'s lengths as blocks**: `(t, rs)` is `t` repetitions of the runs `rs`, a run `(c, len)` is `c` entries of
 length `len` (`Lvm6XBlk.blkTabOf`'s output on `lensD.tail`, checked in `factsD`). -/
 def blocksD : List (ℕ × List (ℕ × ℕ)) :=
-  [(1, [(1, 160), (1, 40), (23, 32), (1, 88), (16, 32), (1, 168), (1, 376), (5, 32), (1, 808)]),
+  [(1, [(1, 96), (1, 40), (23, 32), (1, 88), (16, 32), (1, 168), (1, 376), (5, 32), (1, 808)]),
     (11, [(15, 72), (12, 88), (1, 792)]),
-    (1, [(15, 72), (12, 88), (6, 72), (1, 88), (10, 72), (1, 1064), (12, 40), (1, 440), (5, 32), (1, 808)]),
-    (11, [(10, 72), (12, 88), (1, 792)]),
-    (1, [(10, 72), (12, 88), (6, 72), (1, 88), (9, 72), (1, 1064), (17, 40), (13, 72), (1, 104), (19, 40), (20, 72),
-      (1, 88), (21, 72), (1, 200), (17, 72), (1, 56), (1, 40), (1, 744), (1, 40), (4, 32), (1, 72), (1, 232), (1, 32),
-      (1, 40), (2, 104), (1, 232), (1, 32), (1, 40), (4, 104), (1, 232), (1, 32), (1, 40), (6, 104), (1, 232), (1, 32),
-      (1, 40), (8, 104), (1, 232), (1, 32), (1, 40), (10, 104), (1, 232), (2, 32), (1, 40), (32, 32)]),
+    (1, [(15, 72), (12, 88), (6, 72), (1, 88), (10, 72), (1, 1064), (12, 40), (1, 440), (7, 32), (1, 808)]),
+    (2, [(12, 72), (12, 88), (1, 792)]),
+    (1, [(12, 72), (12, 88), (8, 72), (1, 88), (11, 72), (1, 1064), (17, 40), (13, 72), (1, 104), (19, 40), (20, 72), (1, 88), (21, 72), (1, 200), (17, 72), (1, 56), (1, 40), (1, 744), (1, 40), (4, 32), (1, 72), (1, 232), (1, 32), (1, 40), (2, 104), (1, 232), (1, 32), (1, 40), (4, 104), (1, 232), (1, 32), (1, 40), (6, 104), (1, 232), (1, 32), (1, 40), (8, 104), (1, 232), (1, 32), (1, 40), (10, 104), (1, 232), (2, 32), (1, 40), (32, 32)]),
     (6, [(1, 104), (1, 32)]),
     (1, [(1, 192), (1, 40), (17, 32), (1, 56), (13, 32)]),
-    (75, [(1, 368), (19, 64)]),
+    (75, [(1, 368), (20, 64)]),
     (4, [(1, 104), (1, 32)]),
-    (1, [(1, 224), (1, 40), (13, 32), (1, 56), (8, 32)]),
+    (1, [(1, 160), (1, 40), (13, 32), (1, 56), (8, 32)]),
     (45, [(1, 256), (18, 64)]),
     (5, [(1, 104), (1, 32)]),
     (1, [(1, 8312), (4, 32)]),
-    (29, [(1, 512), (15, 64)]),
+    (29, [(1, 512), (16, 64)]),
     (1, [(9, 72)])]
 
 /-- `EK6.leaf` as a `Bool` match (the kernel evaluates it faster than the derived `DecidableEq`). -/
@@ -65,7 +62,7 @@ leaf), every length is a multiple of 8 below `2^32`, the stream's lanes, the blo
 theorem factsD :
     ((Lvm6.Q.planOf Lvm6.P17).all (fun e => decide (e.len ∈ leafLsD) == decide (e.k = .leaf)) &&
       lensD.all (fun len => len % 8 == 0 && decide (len < 2 ^ 32)) &&
-      lanesOf lensD == 60042 && lensD == 856 :: blkLens blocksD) = true := by
+      lanesOf lensD == 57612 && lensD == 856 :: blkLens blocksD) = true := by
   -- the classifier as `Bool` matches: about half the kernel time of the `decide`s' instances
   have hA : (fun e : Lvm6.Q.PE6 => decide (e.len ∈ leafLsD) == decide (e.k = .leaf)) =
       fun e => (e.len == 368 || e.len == 256 || e.len == 512) == isLeafB e.k := by
@@ -85,7 +82,7 @@ theorem lensOK : ∀ len ∈ lensD, len % 8 = 0 ∧ len < 2 ^ 32 := by
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   exact h.1.1.2
 
-theorem lanesD : 6 + lanesOf lensD = 60048 := by
+theorem lanesD : 6 + lanesOf lensD = 57618 := by
   have h := factsD
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   rw [h.1.2]
@@ -106,8 +103,8 @@ theorem segOut_leftSegD (W : ℕ → Word) : segOut W false 0 leftSegD = segOut 
 
 /-- The compressed segment's static facts, one kernel evaluation over the 21 blocks. -/
 theorem factsB :
-    (okX leftSegD && depthSeg leftSegD == 2 && segCost leftSegD == 3960990 && segOuts leftSegD == 86173 &&
-      segSize leftSegD == 13231 && segLen false (pSegB leafLsD 856 blocksD) == 26123) = true := by
+    (okX leftSegD && depthSeg leftSegD == 2 && segCost leftSegD == 3845820 && segOuts leftSegD == 82132 &&
+      segSize leftSegD == 13231 && segLen false (pSegB leafLsD 856 blocksD) == 24512) = true := by
   decide +kernel
 
 theorem okX_left : okX leftSegD = true := by
@@ -116,17 +113,17 @@ theorem okX_left : okX leftSegD = true := by
 theorem depth_left : depthSeg leftSegD = 2 := by
   have h := factsB; simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1.1.1.2
 
-theorem segCost_left : segCost leftSegD = 3960990 := by
+theorem segCost_left : segCost leftSegD = 3845820 := by
   have h := factsB; simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1.1.2
 
-theorem segOuts_left : segOuts leftSegD = 86173 := by
+theorem segOuts_left : segOuts leftSegD = 82132 := by
   have h := factsB; simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1.2
 
 theorem segSize_left : segSize leftSegD = 13231 := by
   have h := factsB; simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.1.2
 
 /-- The left child's proof at `P17` is 24,269 words: `segLen` of the unrolled proof segment. -/
-theorem pLen : segLen false (pSeg6 leafLsD lensD) = 26123 := by
+theorem pLen : segLen false (pSeg6 leafLsD lensD) = 24512 := by
   have h := factsB
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   rw [← h.2, ← segOut_length (fun _ => 0) false _ 0, ← segOut_length (fun _ => 0) false _ 0, lensD_blocks]
