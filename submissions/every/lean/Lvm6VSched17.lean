@@ -23,9 +23,9 @@ the fixed part with §6.3's core (`qOf_17`: 3,924).
 
 namespace Lvm6.V
 
-/-- The levels of `P17` (FORMAT6 v2.6 §5). -/
+/-- The levels of `P17` (3-level WHIR with `lv = [1, 1, 1]`). -/
 def levs17 : List Lev :=
-  [⟨21, 2, 64, 46, 75⟩, ⟨19, 1, 32, 32, 45⟩, ⟨17, 2, 64, 64, 29⟩]
+  [⟨21, 1, 64, 46, 75⟩, ⟨19, 1, 32, 32, 45⟩, ⟨17, 1, 64, 64, 29⟩]
 
 /-- §6.1 at `P17`: the cap of level 0, a bind, the OOD point `z₀ ∈ E^24`, its value `y₀`. -/
 def s61P17 : List Item := [.cap 0, .B, .G 17, .D 23, .E 1]
@@ -53,34 +53,39 @@ def s66P17 : List Item :=
 /-- **The `P17` schedule**, with the sub-schedules of FORMAT6 §T (`mid`) between §6.2 and §6.5. -/
 def sched17 (mid : List Item) : List Item := s61P17 ++ s62P17 ++ mid ++ s65P17 ++ s66P17
 
+/-- §6.3 multi-segment core at `P17` (`D = 3, S = 8`, `κ_s = 13`: 12 eq-mode rounds a layer, 8 output
+rounds, 12 input rounds). -/
+def s63coreMulti : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (layer 12) ++ rep 8 (R 2 2) ++ [.E 1] ++ rep 12 (R 2 2) ++ [.E 64]
+
 theorem levsOK_17 : levsOK levs17 = true := by decide +kernel
 
-/-! ## FORMAT6 v2.6's table (§6, §7), checked -/
+/-! ## Schedule counts, checked -/
 
 theorem counts_61_17 :
-    bytesOf levs17 s61P17 = 152 ∧ queriesOf levs17 s61P17 = 25 ∧ noncesOf s61P17 = 1 := by decide +kernel
+    bytesOf levs17 s61P17 = 88 ∧ queriesOf levs17 s61P17 = 25 ∧ noncesOf s61P17 = 1 := by decide +kernel
 theorem counts_62_17 :
     bytesOf levs17 s62P17 = 26640 ∧ queriesOf levs17 s62P17 = 377 ∧ noncesOf s62P17 = 356 := by decide +kernel
 theorem counts_63core_17 :
-    bytesOf levs17 s63core = 23688 ∧ queriesOf levs17 s63core = 298 ∧ noncesOf s63core = 293 := by decide +kernel
+    bytesOf levs17 s63coreMulti = 7600 ∧ queriesOf levs17 s63coreMulti = 103 ∧ noncesOf s63coreMulti = 96 := by decide +kernel
 theorem counts_65_17 : bytesOf levs17 s65P17 = 8 ∧ queriesOf levs17 s65P17 = 34 ∧ noncesOf s65P17 = 1 := by decide +kernel
 theorem counts_66_level0_17 :
-    bytesOf levs17 firstLevel17 = 73824 ∧ queriesOf levs17 firstLevel17 = 1545 := by decide +kernel
+    bytesOf levs17 firstLevel17 = 76224 ∧ queriesOf levs17 firstLevel17 = 1620 := by decide +kernel
 theorem counts_66_17 :
-    bytesOf levs17 s66P17 = 149544 ∧ queriesOf levs17 s66P17 = 2920 ∧ noncesOf s66P17 = 29 := by decide +kernel
+    bytesOf levs17 s66P17 = 152808 ∧ queriesOf levs17 s66P17 = 3024 ∧ noncesOf s66P17 = 29 := by decide +kernel
 
-/-- **The fixed part at `P17`** (FORMAT6 v2.6 §6's last table): 197,784 bytes, 3,626 queries, 391 nonces. -/
-theorem counts_fixed_17 : bytesOf levs17 (sched17 []) = 176344 ∧ queriesOf levs17 (sched17 []) = 3356 ∧
+/-- **The fixed part at `P17`**: 179,544 bytes, 3,460 queries, 387 nonces. -/
+theorem counts_fixed_17 : bytesOf levs17 (sched17 []) = 179544 ∧ queriesOf levs17 (sched17 []) = 3460 ∧
     noncesOf (sched17 []) = 387 := by decide +kernel
 
-/-- The draws of the five levels' positions (FORMAT6 v2.6 §5): 19, 8, 4, 3, 3. -/
+/-- The draws of the three levels' positions: 13, 8, 5. -/
 theorem draws_17 : levs17.map Lev.draws = [13, 8, 5] := by decide +kernel
 
-/-- The length rule holds for `P17`'s fixed part with §6.3's core in place of `mid`. -/
-theorem fsLenOK_17 : fsLenOK levs17 (sched17 s63core) = true := by decide +kernel
+/-- The length rule holds for `P17`'s fixed part with §6.3's multi-segment core in place of `mid`. -/
+theorem fsLenOK_17 : fsLenOK levs17 (sched17 s63coreMulti) = true := by decide +kernel
 
-/-- **`P17`'s count** (FORMAT6 v2.6 §7): the fixed part with §6.3's core asks 3,924 chain and opening
-queries (`3,626 + 298`). -/
-theorem qOf_17 : qOf levs17 (sched17 s63core) = 3654 := by decide +kernel
+/-- **`P17`'s count**: the fixed part with §6.3's multi-segment core asks 3,563 chain and opening
+queries (`3,460 + 103`). -/
+theorem qOf_17 : qOf levs17 (sched17 s63coreMulti) = 3563 := by decide +kernel
 
 end Lvm6.V

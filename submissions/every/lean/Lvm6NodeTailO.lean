@@ -153,7 +153,7 @@ theorem htail_of_cc {M : Mem} {h : Digest} {c0 : StackClaim6} {Pt : K.TreeOut �
     (heR : QC.OEvMatch M (QC.layRing6 P17.gRing aR) (vr.map toEv))
     {layW : List QC.OEv} (hpW : QC.PowLayO M layW) {vo : List V.Val} (heW : QC.OEvMatch M layW (vo.map toEv))
     (hqW : RowsF FDep [] vo)
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =

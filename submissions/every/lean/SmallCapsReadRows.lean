@@ -11,7 +11,7 @@ open Multiproof.TruncatedMerkle
 open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 
 theorem layeredRead_step {c : Digest} {p raw : Proof} {L : Log}
-    (hlabels : (L.map logicalAnswer).Nodup) (hR : raw.size = 208984) (hp : p.size ≤ 331736) (hq : ∀ e ∈ L, e.1.size < 2^64)
+    (hlabels : (L.map logicalAnswer).Nodup) (hR : raw.size = 196096) (hp : p.size ≤ 315936) (hq : ∀ e ∈ L, e.1.size < 2^64)
     (ht : (extractorInput c p L).length ≤ 2^64)
     (s0 before : St) (inv0 : Inv s0.M) (room : bX6+L.length+L.length ≤ s0.M.size)
     (inv : Inv before.M) (size : before.M.size = s0.M.size)
@@ -44,7 +44,7 @@ theorem layeredRead_step {c : Digest} {p raw : Proof} {L : Log}
   exact ⟨a,b,fun j hj => (c' j hj).trans (idx j hj),d,by rw [size_sem,size]⟩
 
 theorem layeredReads_sem {c : Digest} {π raw : Proof} {L : Log}
-    (hlabels : (L.map logicalAnswer).Nodup) (hr : raw.size = 208984) (hs : π.size ≤ 331736)
+    (hlabels : (L.map logicalAnswer).Nodup) (hr : raw.size = 196096) (hs : π.size ≤ 315936)
     (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
     (s₀ s₂ : St) (hM₀ : Inv s₀.M) (hsz : bX6+L.length+L.length ≤ s₀.M.size)
     (hM₂ : Inv s₂.M) (hz₂ : s₂.M.size = s₀.M.size) (cap : Nat → Nat)
@@ -55,7 +55,7 @@ theorem layeredReads_sem {c : Digest} {π raw : Proof} {L : Log}
       rd (semXIR (extractorInput c π L).toArray (idxIR4 bX6 (posL π.size)) s₀).M (bX6+a))
     (cA : ∀ p < nCh6 P17, ∀ a, fmAns (fsQ6 P17 raw) zeroDL L p = some a → ∀ m < 4,
       rd s₂.M (ansB+4*p+m) = (packBytes a.toList).getD m 0)
-    (hDense : ∀ j < 8697, rd s₂.M (ShortFrontAligned.denseBase+j) =
+    (hDense : ∀ j < 6670, rd s₂.M (ShortFrontAligned.denseBase+j) =
       (packBytes raw.data.toList).getD (layoutWord j) 0) :
     let final := semXIR (extractorInput c π L).toArray (layeredReads (posL π.size) cap) s₂
     Inv final.M ∧
@@ -63,7 +63,7 @@ theorem layeredReads_sem {c : Digest} {π raw : Proof} {L : Log}
       rdK final.M (wB6 i+occ6 i*p+t) = (rows6 i L (cap6 raw i) p).getD t 0) ∧
     (∀ p < nCh6 P17, ∀ a, fmAns (fsQ6 P17 raw) zeroDL L p = some a → ∀ m < 4,
       rd final.M (ansB+4*p+m) = (packBytes a.toList).getD m 0) ∧
-    (∀ j < 8697, rd final.M (ShortFrontAligned.denseBase+j) =
+    (∀ j < 6670, rd final.M (ShortFrontAligned.denseBase+j) =
       (packBytes raw.data.toList).getD (layoutWord j) 0) := by
   simp only [layeredReads, semXIR_seq]
   obtain ⟨a0, f0, x0, m0, z0⟩ := layeredRead_step hlabels hr hs hq ht s₀ s₂ hM₀ hsz hM₂ hz₂
