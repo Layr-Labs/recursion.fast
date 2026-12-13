@@ -10,7 +10,7 @@ import Lvm6NodeSplitTail
   opening slots (`bl`), `simO_cap` a cap (slot `.c ht wd`), `simO_pos` a position group (`G g, D (d−1)`), and
   **`simO_open`** an opening: CA's entries `openPlan6` (leaf, `path` nodes, per opening) put opening `k`'s leaf
   at lane `laneW w − 4 + k · openStride`, so V1's rows (`padRowOf` of the leaf bytes) are `rowsOf M (openRows …)`.
-* **Per level** (`LvOk j`, decided once for the five levels of `P17`): `simO_mid` (rounds, high part, cap, bind,
+* **Per level** (`LvOk j`, decided once for the four levels of `P17`): `simO_mid` (rounds, high part, cap, bind,
   OOD group, `y`, query group, `λ`, openings) against `layMid j a`, `simO_fin` against `layF a`.
 * **`open_slots`**: `PowLayO M layO ∧ OEvMatch M layO ((segO ws).map toEv)`, `layO = layMid 0 a₀ ++ … ++ layF a₄`
   at the lanes `aO j` (`aO 0 = partLane preO`, then each level's end).
@@ -817,7 +817,7 @@ def finPD : FinP where
   lev := P17.lvl jF
 
 theorem midOk (j : ℕ) (hj : j < jF) : MidOk P17.levs (lvOf P17) (midP j) := by
-  have hj' : j < 4 := hj
+  have hj' : j < 2 := hj
   interval_cases j <;>
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
@@ -831,7 +831,7 @@ theorem levelPart_mid (j : ℕ) (hj : j < jF) : P17.levelPart j = (midP j).items
   simp [Amid, MidP.items, MidP.pre, MidP.ood, midP]
 
 theorem levelPart_finD : P17.levelPart jF = finPD.items := by
-  rw [show jF = 4 from rfl, lp_fin]
+  rw [show jF = 2 from rfl, lp_fin]
   simp [Afin, Tfin, FinP.items, FinP.pre, FinP.tl, finPD, jF]
   rfl
 
@@ -842,8 +842,7 @@ def aO : ℕ → ℕ
 
 /-- **The opening's slots at `P17`** (CC's `layRounds`/`layTail` per mid level, `layFin`). -/
 def layO : List QC.OEv :=
-  (midP 0).lay (aO 0) ++ ((midP 1).lay (aO 1) ++ ((midP 2).lay (aO 2) ++ ((midP 3).lay (aO 3) ++
-    finPD.lay (aO jF))))
+  (midP 0).lay (aO 0) ++ ((midP 1).lay (aO 1) ++ finPD.lay (aO jF))
 
 theorem inv_app_nil {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {w : WS6} {s : AS} {R : List It}
     (h : Inv P ws lv w s R) : Inv P ws lv w s (R ++ []) := by rw [List.append_nil]; exact h
@@ -879,10 +878,8 @@ theorem open_slots : QC.PowLayO M layO ∧ QC.OEvMatch M layO ((segO ws).map toE
   have hst : nxt (reassemble6 P6 (decode6 P6 ws)) P17.levs (decode6 P6 ws) P17.ringPart (stAt ws preR) =
       stAt ws preO := (stAt_append ws preR _).symm
   rw [hst] at I0
-  have hop : P17.openPart = (midP 0).items ++ ((midP 1).items ++ ((midP 2).items ++
-      ((midP 3).items ++ finPD.items))) := by
-    rw [openPart_eq, levelPart_mid 0 (by decide), levelPart_mid 1 (by decide), levelPart_mid 2 (by decide),
-      levelPart_mid 3 (by decide), show (4 : ℕ) = jF from rfl, levelPart_finD]
+  have hop : P17.openPart = (midP 0).items ++ ((midP 1).items ++ finPD.items) := by
+    rw [openPart_eq, levelPart_mid 0 (by decide), levelPart_mid 1 (by decide), show (2 : ℕ) = jF from rfl, levelPart_finD]
   rw [hop] at I0
   simp only [List.flatMap_append] at I0
   have c0 : ((stAt ws preO).1.caps.map (·.2)) = [((P17.levs.getD 0 default).ht, (P17.levs.getD 0 default).wd)] := by
@@ -902,25 +899,18 @@ theorem open_slots : QC.PowLayO M layO ∧ QC.OEvMatch M layO ((segO ws).map toE
   obtain ⟨w1, T0, a1, c1⟩ := simO_mid hS hw hM hpow (midP 0) (midOk 0 (by decide)) I0 (by rw [c0]; rfl)
   obtain ⟨w2, T1, a2, c2⟩ := simO_mid hS hw hM hpow (midP 1) (midOk 1 (by decide)) T0.1
     (by rw [c1, c0]; rfl)
-  obtain ⟨w3, T2, a3, c3⟩ := simO_mid hS hw hM hpow (midP 2) (midOk 2 (by decide)) T1.1
+
+  obtain ⟨w5, T4⟩ := simO_fin hS hw hM hpow finPD finOk (R := []) (inv_app_nil T1.1)
     (by rw [c2, c1, c0]; rfl)
-  obtain ⟨w4, T3, a4, c4⟩ := simO_mid hS hw hM hpow (midP 3) (midOk 3 (by decide)) T2.1
-    (by rw [c3, c2, c1, c0]; rfl)
-  obtain ⟨w5, T4⟩ := simO_fin hS hw hM hpow finPD finOk (R := []) (inv_app_nil T3.1)
-    (by rw [c4, c3, c2, c1, c0]; rfl)
-  have T0' := simO_R (R' := ((midP 1).items ++ ((midP 2).items ++ ((midP 3).items ++ finPD.items))).flatMap
+  have T0' := simO_R (R' := ((midP 1).items ++ finPD.items).flatMap
     (itOfs (lvOf P17)) ++ []) (by simp only [List.flatMap_append, List.append_nil]) T0
-  have T1' := simO_R (R' := ((midP 2).items ++ ((midP 3).items ++ finPD.items)).flatMap
-    (itOfs (lvOf P17)) ++ []) (by simp only [List.flatMap_append, List.append_nil]) T1
-  have T2' := simO_R (R' := ((midP 3).items ++ finPD.items).flatMap (itOfs (lvOf P17)) ++ [])
-    (by simp only [List.flatMap_append, List.append_nil]) T2
-  have T := simO_append T0' (simO_append T1' (simO_append T2' (simO_append (simO_app_nil T3) T4)))
+
+  have T := simO_append T0' (simO_append (simO_app_nil T1) T4)
   rw [← l0] at T a1
   rw [show layEnd P17.ringPart (partLane preR) = aO 0 from rfl] at T a1
   rw [a1, show (midP 0).aEnd (aO 0) = aO 1 from rfl] at T a2
-  rw [a2, show (midP 1).aEnd (aO 1) = aO 2 from rfl] at T a3
-  rw [a3, show (midP 2).aEnd (aO 2) = aO 3 from rfl] at T a4
-  rw [a4, show (midP 3).aEnd (aO 3) = aO jF from rfl] at T
+  rw [a2, show (midP 1).aEnd (aO 1) = aO jF from rfl] at T
+
   obtain ⟨-, e, p⟩ := T
   refine ⟨p, ?_⟩
   unfold segO segAt
