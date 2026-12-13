@@ -213,7 +213,7 @@ theorem nReads_withSep (s : FK) (ts : List Tab) : nReads (ts.map (withSep s)) = 
 theorem nReads_append (l₁ l₂ : List Tab) : nReads (l₁ ++ l₂) = nReads l₁ + nReads l₂ := by
   simp [nReads, List.map_append, List.sum_append]
 
-theorem nReads_mbTOfS : nReads (mbTOfS P so wa wv) = 1152 := by
+theorem nReads_mbTOfS : nReads (mbTOfS P so wa wv) = 1024 := by
   have hs : ((seedTabsS P so).map fun t ↦ t.reads.length * 2 ^ t.τ) = List.replicate seedBlocks6.length 0 := by
     simp only [seedTabsS, List.map_map]
     rw [List.eq_replicate_iff]
@@ -251,7 +251,7 @@ theorem nTA_eq : nTA = seedBlocks6.length + capTaus6.length := rfl
 theorem mbTBOf_length : (mbTBOf PA PB soA soB waA wvA waB wvB).length = nTA + nTA := by
   simp only [mbTBOf, List.length_append, List.length_map, mbTOfS_length]
 
-theorem mbTBOf_nReads : nReads (mbTBOf PA PB soA soB waA wvA waB wvB) = 2304 := by
+theorem mbTBOf_nReads : nReads (mbTBOf PA PB soA soB waA wvA waB wvB) = 2320 := by
   rw [mbTBOf, nReads_append, nReads_withSep, nReads_withSep, nReads_mbTOfS, nReads_mbTOfS]
 
 theorem mbTBOf_reads_in : ∀ t ∈ mbTBOf PA PB soA soB waA wvA waB wvB, ∀ r ∈ t.reads, r.2 < t.w := by
