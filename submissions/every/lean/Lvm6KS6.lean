@@ -278,7 +278,7 @@ theorem fq_treeProg (P : ℕ) : FollowsQ (fun _ ↦ True) (treeProg (P + 4)) (tr
   rw [show P + 4 - 2 = P + 2 by omega, show P + 4 - 4 = P by omega]
   exact (fq_kReads 4).bind fun _ _ ↦ (fq_gPoint _ (P + 2)).bind fun ρ hρ ↦
     (fq_e2Reads 8).bind fun _ _ ↦ (fq_e2Sample _).bind fun u _ ↦ (fq_e2Reads 21).bind fun _ _ ↦
-      (fq_kHead6 P 8 (u :: ρ) _ (by simp only [List.length_cons]; omega)).bind fun hd _ ↦
+      (fq_kHead6 P 21 (u :: ρ) _ (by simp only [List.length_cons]; omega)).bind fun hd _ ↦
         (fq_treeEnd6 P hd.claim).bind_pure fun _ _ ↦ trivial
 
 /-! ## The operations of `Shape.treePart` -/
