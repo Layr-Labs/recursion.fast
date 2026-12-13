@@ -64,7 +64,7 @@ theorem readAt_sem (I : Array Word) (s : St) (hM : Inv s.M) (d pos : ℕ) (hd : 
     rw [rd_set_ne (by omega), rd_set_ne (by simp only [rA]; omega)]
 
 /-- The output stage with node program `P`. -/
-def outIRG (P : XIR) : XIR := .seq (readAt rB6 6) (.ite rB6 P (leafOutIR nD colB6 stride6))
+def outIRG (P : XIR) : XIR := .seq (readAt rB6 6) (.ite rB6 P (leafOutIR nD treeColB6 stride6))
 
 theorem outIR6_eq : outIR6 = outIRG nodeOutIR := rfl
 
@@ -75,17 +75,17 @@ theorem outIRG_sem {P : XIR} {wn : Mem → Wit} (I : Array Word)
     (s : St) (hM : Inv s.M) {b : ℕ} (hb : I.getD 6 0 = toWord b)
     (hb64 : b < 2 ^ 64) :
     (semXIR I (outIRG P) s).o.toList = s.o.toList ++ witWords (if b = 0 then
-      .leaf (xs6 nD fun m r => rd s.M (colB6 + m * stride6 + r)) else wn s.M) := by
+      .leaf (xs6 nD fun m r => rd s.M (treeColB6 + m * stride6 + r)) else wn s.M) := by
   obtain ⟨r1, f1, o1⟩ := readAt_sem I s hM rB6 6 (by decide) (by decide) (by decide) (by norm_num)
   have i1 := inv_sem I (P := readAt rB6 6) (by simp +decide [readAt, WF, Prim.dst, rA, rB6]) hM
   simp only [outIRG, semXIR_seq, semXIR_ite]
   generalize semXIR I (readAt rB6 6) s = s1 at r1 f1 o1 i1
-  have hq : (fun m r => rd s1.M (colB6 + m * stride6 + r)) = (fun m r => rd s.M (colB6 + m * stride6 + r)) :=
-    funext fun m => funext fun r => f1 (colB6 + m * stride6 + r) (by simp only [regs, colB6]; omega)
+  have hq : (fun m r => rd s1.M (treeColB6 + m * stride6 + r)) = (fun m r => rd s.M (treeColB6 + m * stride6 + r)) :=
+    funext fun m => funext fun r => f1 (treeColB6 + m * stride6 + r) (by simp only [regs, treeColB6]; omega)
   by_cases hb0 : b = 0
   · subst hb0
-    rw [if_pos (by rw [r1, hb]; rfl), if_pos rfl, (leafOutIR_sem I s1 i1 (by simp only [regs, colB6]; omega)
-      (by simp only [colB6, nD, stride6]; norm_num)).1, o1, hq]
+    rw [if_pos (by rw [r1, hb]; rfl), if_pos rfl, (leafOutIR_sem I s1 i1 (by simp only [regs, treeColB6]; omega)
+      (by simp only [treeColB6, nD, stride6]; norm_num)).1, o1, hq]
   · have hne : rd s1.M rB6 ≠ 0 := by
       rw [r1, hb]
       intro h0
@@ -95,10 +95,10 @@ theorem outIRG_sem {P : XIR} {wn : Mem → Wit} (I : Array Word)
     rw [if_neg hne, if_neg hb0, hP s1 i1, o1, hwn s.M s1.M f1]
 
 theorem nodeWit6_frame (c' L : Digest) (M M' : Mem) (hf : ∀ x, regs ≤ x → rd M' x = rd M x) :
-    nodeWit6 lensD leafLsD c' L nD (fun m r => rd M' (colB6 + m * stride6 + r)) (rd M') tB6 sB6 sLB6 =
-      nodeWit6 lensD leafLsD c' L nD (fun m r => rd M (colB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6 := by
-  have hq : (fun m r => rd M' (colB6 + m * stride6 + r)) = (fun m r => rd M (colB6 + m * stride6 + r)) :=
-    funext fun m => funext fun r => hf (colB6 + m * stride6 + r) (by simp only [regs, colB6]; omega)
+    nodeWit6 lensD leafLsD c' L nD (fun m r => rd M' (treeColB6 + m * stride6 + r)) (rd M') tB6 sB6 sLB6 =
+      nodeWit6 lensD leafLsD c' L nD (fun m r => rd M (treeColB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6 := by
+  have hq : (fun m r => rd M' (treeColB6 + m * stride6 + r)) = (fun m r => rd M (treeColB6 + m * stride6 + r)) :=
+    funext fun m => funext fun r => hf (treeColB6 + m * stride6 + r) (by simp only [regs, treeColB6]; omega)
   have hl : leftOf6 lensD leafLsD (rd M') tB6 sB6 = leftOf6 lensD leafLsD (rd M) tB6 sB6 :=
     leftOf6_congr (fun u _ => hf (tB6 + u) (by simp only [regs, tB6]; omega))
       (fun j _ => hf (sB6 + j) (by simp only [regs, sB6]; omega))
@@ -113,11 +113,11 @@ theorem outIR6_sem (I : Array Word) (s : St) (hM : Inv s.M) {b : ℕ} (hb : I.ge
     (hh : ∀ i < 4, I.getD (8 + i) 0 = (packBytes h.toList).getD i 0) (hn : I.getD 7 0 = toWord n)
     (hn64 : n < 2 ^ 64) :
     (semXIR I outIR6 s).o.toList = s.o.toList ++ witWords (if b = 0 then
-      .leaf (xs6 nD fun m r => rd s.M (colB6 + m * stride6 + r)) else nodeWit6 lensD leafLsD c' (leafStmt h n) nD
-        (fun m r => rd s.M (colB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) := by
+      .leaf (xs6 nD fun m r => rd s.M (treeColB6 + m * stride6 + r)) else nodeWit6 lensD leafLsD c' (leafStmt h n) nD
+        (fun m r => rd s.M (treeColB6 + m * stride6 + r)) (rd s.M) tB6 sB6 sLB6) := by
   rw [outIR6_eq]
   exact outIRG_sem (wn := fun M => nodeWit6 lensD leafLsD c' (leafStmt h n) nD
-    (fun m r => rd M (colB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6) I
+    (fun m r => rd M (treeColB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6) I
     (fun s hM => (nodeOutIR_sem I s hM c' h n hc hh hn hn64).1) (nodeWit6_frame c' (leafStmt h n)) s hM hb hb64
 
 /-! ## The extraction map -/
@@ -125,11 +125,11 @@ theorem outIR6_sem (I : Array Word) (s : St) (hM : Inv s.M) {b : ℕ} (hb : I.ge
 /-- The stack as a word table: slot `s`'s word at row `r` is word `r + 2^18 s` (`P17`). -/
 def stW (q : Stack) (w : ℕ) : Word := (K.lane (q w)).toBitVec
 
-/-- **The left child** of a stack: the trace and `σ'` in its `STREAM` slot (33). -/
-def child6 (q : Stack) : Signed := leftOf6 lensD leafLsD (stW q) (33 * stride6) (33 * stride6 + 2 ^ 17)
+/-- **The left child** of a stack: the trace and `σ'` in its `STREAM` slot (7). -/
+def child6 (q : Stack) : Signed := leftOf6 lensD leafLsD (stW q) (7 * stride6) (7 * stride6 + 2 ^ 17)
 
 /-- **The leaf signature** of a stack: `σ_leaf` in its `STREAM` slot. -/
-def sigLeaf6 (q : Stack) : Sig := sigOf (stW q) (33 * stride6 + 2 ^ 17 + 597)
+def sigLeaf6 (q : Stack) : Sig := sigOf (stW q) (7 * stride6 + 2 ^ 17 + 597)
 
 open Classical in
 /-- **A member of the candidates** (the pinned one on a pinned history), the zero stack if there is none. -/
@@ -155,13 +155,15 @@ theorem xs6_congr {n : ℕ} {q q' : Cols} (h : ∀ m < 4, ∀ i < n, q m (n + i)
 /-- **The output's witness is the stack's**: on a heap holding `q`, the leaf or node witness of `outIR6_sem` is
 `witOf6 x q (child6 q) (sigLeaf6 q)`. -/
 theorem out_witOf6 {M : Mem} {q : Stack} (hH : HeapHolds M q) (x : Hdr) :
-    (if x.b.toNat = 0 then .leaf (xs6 nD fun m r => rd M (colB6 + m * stride6 + r)) else nodeWit6 lensD leafLsD
-      x.c' (leafStmt x.h x.n.toNat) nD (fun m r => rd M (colB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6) =
+    (if x.b.toNat = 0 then .leaf (xs6 nD fun m r => rd M (treeColB6 + m * stride6 + r)) else nodeWit6 lensD leafLsD
+      x.c' (leafStmt x.h x.n.toNat) nD (fun m r => rd M (treeColB6 + m * stride6 + r)) (rd M) tB6 sB6 sLB6) =
       witOf6 x q (child6 q) (sigLeaf6 q) := by
-  have hx : xs6 nD (fun m r => rd M (colB6 + m * stride6 + r)) = blocksOf q := by
+  have hx : xs6 nD (fun m r => rd M (treeColB6 + m * stride6 + r)) = blocksOf q := by
     rw [← xs6_blocksOf q, show nD = 2 ^ 17 from rfl]
     refine xs6_congr fun m hm i hi => ?_
-    rw [Nat.add_assoc, hH _ (by simp only [stride6]; omega), stW]
+    rw [show treeColB6 + m * stride6 + (2 ^ 17 + i) = colB6 + ((13 + m) * stride6 + (2 ^ 17 + i))
+      by simp only [treeColB6, colB6, stride6]; ring,
+      hH _ (by simp only [stride6]; omega), stW]
     congr 3
     simp only [stride6]; ring
   have hb : (x.b.toNat = 0) ↔ x.b = 0 := by
@@ -174,14 +176,14 @@ theorem out_witOf6 {M : Mem} {q : Stack} (hH : HeapHolds M q) (x : Hdr) :
     have hl : leftOf6 lensD leafLsD (rd M) tB6 sB6 = child6 q :=
       leftOf6_congr (fun u hu => by
         rw [lanesD] at hu
-        rw [show tB6 + u = colB6 + (33 * stride6 + u) by simp only [tB6, colB6, stride6]; ring,
+        rw [show tB6 + u = colB6 + (7 * stride6 + u) by simp only [tB6, colB6, stride6]; ring,
           hH _ (by simp only [stride6]; omega)])
         (fun j hj => by
-          rw [show sB6 + j = colB6 + (33 * stride6 + 2 ^ 17 + j) by simp only [sB6, colB6, stride6]; ring,
+          rw [show sB6 + j = colB6 + (7 * stride6 + 2 ^ 17 + j) by simp only [sB6, colB6, stride6]; ring,
             hH _ (by simp only [stride6]; omega)])
     have hσ : sigOf (rd M) sLB6 = sigLeaf6 q :=
       sigOf_congr fun j hj => by
-        rw [show sLB6 + j = colB6 + (33 * stride6 + 2 ^ 17 + 597 + j) by simp only [sLB6, colB6, stride6]; ring,
+        rw [show sLB6 + j = colB6 + (7 * stride6 + 2 ^ 17 + 597 + j) by simp only [sLB6, colB6, stride6]; ring,
           hH _ (by simp only [stride6]; omega)]
     rw [hl, hσ]
 

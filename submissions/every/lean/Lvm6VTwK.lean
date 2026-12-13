@@ -32,10 +32,10 @@ variable {F : Type} [Field F]
 /-- The byte-shift pull-back on a weight function (`shW`). -/
 def shG (w : ℕ → F) (o z : ℕ) : F := if z < 56 then w (64 * o + z + 8) else w (64 * (o + 1) + z - 56)
 
-/-- **The tree end's sum, slot by slot**: `Σ_{o<33} e(o)·(a_o·Σ_z shW(o,z)·s_z [o < 8] + C·Σ_z w(64(o−8)+z)·s_z [8 ≤ o])`
+/-- **The tree end's sum, slot by slot**: `Σ_{o<33} e(13+o)·(a_o·Σ_z shW(o,z)·s_z [o < 8] + C·Σ_z w(64(o−8)+z)·s_z [8 ≤ o])`
 with `a_o = A + B·[o < 4]`. -/
 def treeFast (A B C : F) (e w s : ℕ → F) : F :=
-  ∑ o ∈ range 33, e o * ((if o < 8 then (A + if o < 4 then B else 0) * ∑ z ∈ range 64, shG w o z * s z else 0) +
+  ∑ o ∈ range 33, e (13 + o) * ((if o < 8 then (A + if o < 4 then B else 0) * ∑ z ∈ range 64, shG w o z * s z else 0) +
     (if 8 ≤ o then C * ∑ z ∈ range 64, w (64 * (o - 8) + z) * s z else 0))
 
 /-- **The sponge end's sum, slot by slot**: `Σ_m e₁(m)·Σ_ℓ e(25m+ℓ)·Σ_z w(64ℓ+z)·s_z`. -/
@@ -66,21 +66,23 @@ theorem treeSum_eq (rseg rtop ϱtop : E2) (w ϱs s : List E2) :
         (eqAtF ϱs) (fun i => w.getD i 0) (fun i => s.getD i 0) := by
   unfold treeWt treeFast
   simp only [sum_mul]
-  rw [sum_comm, sum_range_trunc _ (show 33 ≤ 64 by norm_num)]
-  · refine sum_congr rfl fun o ho => ?_
-    have ho : o < 33 := mem_range.1 ho
-    by_cases h8 : o < 8
-    · rw [if_pos h8, if_neg (show ¬ 8 ≤ o by omega), add_zero, mul_sum, mul_sum]
-      refine sum_congr rfl fun z _ => ?_
-      simp only [pwP, pwL, pwM, shW, shG]
-      split_ifs <;> first | omega | ring
-    · rw [if_neg h8, if_pos (show 8 ≤ o by omega), zero_add, mul_sum, mul_sum]
-      refine sum_congr rfl fun z _ => ?_
-      simp only [pwP, pwL, pwM, shW, shG]
-      split_ifs <;> first | omega | ring
-  · intro o h1 h2
-    refine sum_eq_zero fun z _ => ?_
-    simp only [pwP, pwL, pwM]
+  rw [sum_comm, show (64 : ℕ) = 13 + (33 + 18) from rfl, Finset.sum_range_add, Finset.sum_range_add]
+  rw [Finset.sum_eq_zero (s := range 13) fun o ho => Finset.sum_eq_zero fun z _ => by
+      have ho : o < 13 := mem_range.1 ho
+      simp only [pwP, pwL, pwM]; split_ifs <;> first | omega | ring,
+    Finset.sum_eq_zero (s := range 18) fun o _ => Finset.sum_eq_zero fun z _ => by
+      simp only [pwP, pwL, pwM]; split_ifs <;> first | omega | ring,
+    zero_add, add_zero]
+  refine sum_congr rfl fun o ho => ?_
+  have ho : o < 33 := mem_range.1 ho
+  by_cases h8 : o < 8
+  · rw [if_pos h8, if_neg (show ¬ 8 ≤ o by omega), add_zero, mul_sum, mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    simp only [pwP, pwL, pwM, shW, shG, show 13 + o - 13 = o by omega]
+    split_ifs <;> first | omega | ring
+  · rw [if_neg h8, if_pos (show 8 ≤ o by omega), zero_add, mul_sum, mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    simp only [pwP, pwL, pwM, shW, shG, show 13 + o - 21 = o - 8 by omega]
     split_ifs <;> first | omega | ring
 
 /-- **K1's sponge-end sum is `spFast`.** -/
