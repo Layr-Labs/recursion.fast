@@ -11,8 +11,8 @@ open ShortFrontAligned (denseBase)
 attribute [local irreducible] fillSources reqs fillTab
 
 theorem layeredFill_word (c : Digest) (p raw : Proof) (L : Log) (s : St)
-    (hs : raw.size = 208984)
-    (dense : ∀ j < 8697, rd s.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0)
+    (hs : raw.size = 196096)
+    (dense : ∀ j < 6670, rd s.M (denseBase+j) = (packBytes raw.data.toList).getD (layoutWord j) 0)
     (e : Bool × Nat × Nat) (he : e ∈ fillTab) :
     cpV (extractorInput c p L).toArray s.M (relocatedSource e) =
       cpV (extractorInput c raw L).toArray s.M e := by
@@ -24,7 +24,7 @@ theorem layeredFill_word (c : Digest) (p raw : Proof) (L : Log) (s : St)
     let j := localOffset (8*(src-5))/8
     have ⟨_, bound, addr⟩ := layoutWord_local fit (by decide : (8:Nat) ≠ 0) (j := 0) (by norm_num)
     have offset : layoutWord j = src-5 := by simpa [j] using addr
-    have range : j < 8697 := by simpa [j] using bound
+    have range : j < 6670 := by simpa [j] using bound
     change rd s.M (denseBase+j) = (extractorInput c raw L).toArray.getD src 0
     have below := frontWords_range j range
     rw [offset] at below

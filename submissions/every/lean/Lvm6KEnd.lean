@@ -62,13 +62,19 @@ def cT (w : List E2) (t : ℕ) : E2 := if t = 0 then cW w cPbits else cW w cLbit
 def Gs (κ : ℕ) (q : Stack) (w : List E2) (m x : ℕ) : E2 :=
   ∑ j ∈ range 1600, w.getD j 0 * bitF (sbit (Itree κ q m x) j)
 
-/-- A sum over the 64 slots of a function supported below `n`. -/
-theorem sum_pad {n : ℕ} (hn : n ≤ 64) (f : ℕ → E2) (g : ℕ → E2) (hg : ∀ o, g o = if o < n then f o else 0) :
+/-- A sum over the 64 slots of a function supported on `[base, base + n)`. -/
+theorem sum_window_at {base n : ℕ} (hb : base + n ≤ 64) (f : ℕ → E2) (g : ℕ → E2)
+    (hg : ∀ o, g o = if base ≤ o ∧ o < base + n then f (o - base) else 0) :
     ∑ o ∈ range 64, g o = ∑ o ∈ range n, f o := by
-  obtain ⟨m, hm⟩ : ∃ m, 64 = n + m := ⟨64 - n, by omega⟩
-  rw [hm, Finset.sum_range_add]
-  rw [Finset.sum_eq_zero (s := range m) fun o _ ↦ by rw [hg, ite_eq_right (by omega)], add_zero]
-  exact Finset.sum_congr rfl fun o ho ↦ by rw [hg, ite_eq_left (Finset.mem_range.1 ho)]
+  obtain ⟨m, hm⟩ : ∃ m, 64 = base + (n + m) := ⟨64 - base - n, by omega⟩
+  rw [hm, Finset.sum_range_add, Finset.sum_range_add]
+  have h1 : ∑ o ∈ range base, g o = 0 :=
+    Finset.sum_eq_zero fun o ho ↦ by rw [hg, ite_eq_right (by have := Finset.mem_range.1 ho; omega)]
+  have h3 : ∑ o ∈ range m, g (base + (n + o)) = 0 :=
+    Finset.sum_eq_zero fun o _ ↦ by rw [hg, ite_eq_right (by omega)]
+  rw [h1, h3, zero_add, add_zero]
+  exact Finset.sum_congr rfl fun o ho ↦ by
+    rw [hg, ite_eq_left (by have := Finset.mem_range.1 ho; omega), Nat.add_sub_cancel_left]
 
 /-- **Segment 0** (the input map): the constant `C^t` plus the slot bits under `pw^t`
 (`wsum_node` on the parent rows, `wsum_item` on the leaf rows). -/
@@ -80,52 +86,52 @@ theorem Gs_zero (P : ℕ) (q : Stack) (w : List E2) (x : ℕ) :
   rw [Gs, hI, inTree, show P + 4 - 1 = P + 3 by omega]
   by_cases hx : x < 2 ^ (P + 3)
   · rw [ite_eq_left hx, ite_eq_left hx, cT, pwT_zero, ite_eq_left rfl]
-    have e : wordsAt (P + 4) q x 4 = fun m ↦ wordsAt (P + 4) q x 0 (4 + m) := by
-      funext m; simp only [wordsAt, zero_add]
+    have e : wordsAt (P + 4) q x 17 = fun m ↦ wordsAt (P + 4) q x 13 (4 + m) := by
+      funext m; simp only [wordsAt, show 13 + (4 + m) = 17 + m by omega]
     rw [e]
-    refine (wsum_node w (wordsAt (P + 4) q x 0)).trans (congrArg (cW w cPbits + ·) ?_)
-    refine (sum_pad (by norm_num) _ _ fun o ↦ ?_).symm
+    refine (wsum_node w (wordsAt (P + 4) q x 13)).trans (congrArg (cW w cPbits + ·) ?_)
+    refine (sum_window_at (base := 13) (n := 8) (by norm_num) _ _ fun o ↦ ?_).symm
     unfold pwP
     split_ifs with ho
     · refine Finset.sum_congr rfl fun z hz ↦ ?_
       rw [shW_eq _ _ (Finset.mem_range.1 hz)]
-      simp only [cb, wordsAt, zero_add]
+      simp only [cb, wordsAt, show 13 + (o - 13) = o by omega]
       rfl
     · simp
   · rw [ite_eq_right hx, ite_eq_right hx, cT, pwT_one, ite_eq_right one_ne_zero]
-    refine (wsum_item w (wordsAt (P + 4) q x 0)).trans (congrArg (cW w cLbits + ·) ?_)
-    refine (sum_pad (by norm_num) _ _ fun o ↦ ?_).symm
+    refine (wsum_item w (wordsAt (P + 4) q x 13)).trans (congrArg (cW w cLbits + ·) ?_)
+    refine (sum_window_at (base := 13) (n := 4) (by norm_num) _ _ fun o ↦ ?_).symm
     unfold pwL
     split_ifs with ho
     · refine Finset.sum_congr rfl fun z hz ↦ ?_
       rw [shW_eq _ _ (Finset.mem_range.1 hz)]
-      simp only [cb, wordsAt, zero_add]
+      simp only [cb, wordsAt, show 13 + (o - 13) = o by omega]
       rfl
     · simp
 
-/-- **Segment 1** (the committed middle state): slots `8 … 32` under `pw^M`. -/
+/-- **Segment 1** (the committed middle state): slots `21 … 45` under `pw^M`. -/
 theorem Gs_one (κ : ℕ) (q : Stack) (w : List E2) (x : ℕ) :
     Gs κ q w 1 x = ∑ o ∈ range 64, ∑ z ∈ range 64, pwM w o z * cb q z (x + 2 ^ κ * o) := by
   rw [Gs, show 1600 = 25 * 64 from rfl, sum_range_mulK 25 64]
   have e : ∀ l ∈ range 25, ∑ z ∈ range 64, w.getD (64 * l + z) 0 * bitF (sbit (Itree κ q 1 x) (64 * l + z)) =
-      ∑ z ∈ range 64, pwM w (8 + l) z * cb q z (x + 2 ^ κ * (8 + l)) := by
+      ∑ z ∈ range 64, pwM w (21 + l) z * cb q z (x + 2 ^ κ * (21 + l)) := by
     intro l hl
     have hl' := Finset.mem_range.1 hl
     refine Finset.sum_congr rfl fun z hz ↦ ?_
     have hz' := Finset.mem_range.1 hz
     rw [pwM, ite_eq_left (by omega), sbit, show (64 * l + z) / 64 = l by omega,
-      show (64 * l + z) % 64 = z by omega, show 8 + l - 8 = l by omega]
+      show (64 * l + z) % 64 = z by omega, show 21 + l - 21 = l by omega]
     have hw := laneWord_Itree_one κ q x hl'
-    have hl2 : Keccak.lane (Itree κ q 1 x) l = K.lane (q (x + 2 ^ κ * (8 + l))) := by
+    have hl2 : Keccak.lane (Itree κ q 1 x) l = K.lane (q (x + 2 ^ κ * (21 + l))) := by
       rw [← hw, laneWord, Lvm.KG.lane_ofLane']
     rw [hl2, K_lane_toBitVec]
     rfl
   rw [Finset.sum_congr rfl e]
-  rw [show 64 = 8 + (25 + 31) from rfl, Finset.sum_range_add, Finset.sum_range_add]
-  have h1 : ∑ o ∈ range 8, ∑ z ∈ range 64, pwM w o z * cb q z (x + 2 ^ κ * o) = 0 :=
+  rw [show 64 = 21 + (25 + 18) from rfl, Finset.sum_range_add, Finset.sum_range_add]
+  have h1 : ∑ o ∈ range 21, ∑ z ∈ range 64, pwM w o z * cb q z (x + 2 ^ κ * o) = 0 :=
     Finset.sum_eq_zero fun o ho ↦ Finset.sum_eq_zero fun z _ ↦ by
       rw [pwM, ite_eq_right (by have := Finset.mem_range.1 ho; omega), zero_mul]
-  have h3 : ∑ o ∈ range 31, ∑ z ∈ range 64, pwM w (8 + (25 + o)) z * cb q z (x + 2 ^ κ * (8 + (25 + o))) = 0 :=
+  have h3 : ∑ o ∈ range 18, ∑ z ∈ range 64, pwM w (21 + (25 + o)) z * cb q z (x + 2 ^ κ * (21 + (25 + o))) = 0 :=
     Finset.sum_eq_zero fun o _ ↦ Finset.sum_eq_zero fun z _ ↦ by
       rw [pwM, ite_eq_right (by omega), zero_mul]
   rw [h1, h3, zero_add, add_zero]
