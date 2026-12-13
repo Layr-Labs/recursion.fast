@@ -75,19 +75,19 @@ theorem htail_fin {I : Dep.Inp} (hI : LanesOf I) {c : Ctx} {pc : Ptr}
       ∃ cl, afterV (ringPhase6 P17 [t.slices, s.slices] (stackedOf c0 t s ty)) (segR ws) = some (.ret cl) ∧
         afterV (Whir.whirP cl) (segO ws) = some (.ret true) := by
   intro c0 hc0 ot os lk oy hot hos hlk hoy
-  obtain ⟨rp, l0, l1, l2, l3, s1, s2, s3, s4, hR, h0, n0, h1, n1, h2, n2, h3, n3, g1, g2, g3, g4, hF⟩ :=
+  obtain ⟨rp, l0, l1, l2, s1, s2, s3, hR, h0, n0, h1, n1, h2, n2, g1, g2, g3, hF⟩ :=
     ccG_tail I Dep.ccbC Dep.gateC hg pc hcc.1 hcc.2
   obtain ⟨pR, nR, eR⟩ := ring_slots hw hM hpow
   obtain ⟨pW, eW⟩ := open_slots hw hM hpow
   have hring : I.aRing = aRing := hI.ring.trans inpD_lanes.ring
   rw [← hring] at pR eR
-  rw [layO_eq, ← hI.lev 0, ← hI.lev 1, ← hI.lev 2, ← hI.lev 3, ← hI.lev 4] at pW eW
+  rw [layO_eq, ← hI.lev 0, ← hI.lev 1, ← hI.lev 2, ← hI.lev 3] at pW eW
   refine htail_of_cc hR pR nR eR pW eW (rowsF_segO ws) hsh hty
     (fun ot os lk oy a b c d ↦ hval c0 hc0 ot os lk oy a b c d) (fun ot os lk oy a b c d cl hrep ↦ ?_) ot os lk oy
     hot hos hlk hoy
   have hC := hcl c0 hc0 ot os lk oy a b c d rp
-  exact whir_of_ring hrep (· = M) rfl l0.1 l1.1 l2.1 l3.1 l0.2.1 l1.2.1 l2.2.1 l3.2.1 l0.2.2 l1.2.2 l2.2.2 l3.2.2
-    n0 n1 n2 n3 _ _ _ _ _ h0 h1 h2 h3 s1 s2 s3 s4 g1 g2 g3 g4
+  exact whir_of_ring hrep (· = M) rfl l0.1 l1.1 l2.1 l0.2.1 l1.2.1 l2.2.1 l0.2.2 l1.2.2 l2.2.2
+    n0 n1 n2 _ _ _ _ h0 h1 h2 s1 s2 s3 g1 g2 g3
     (hF _ (· = M) (ev2 M rp.lam) hC.gad (fun _ h ↦ h ▸ rfl) hC.ma)
 
 include hw hM hpow in
@@ -97,7 +97,7 @@ theorem dec_fin {I : Dep.Inp} (hI : LanesOf I) {tyOf : Hdr → Lvm6.Ty.TyInst6} 
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
     (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Pl)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3892 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (Dep.ccGI I Dep.ccbC Dep.gateC) pc)
