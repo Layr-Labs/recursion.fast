@@ -25,6 +25,7 @@ pub mod gkr;
 pub mod leaf;
 
 pub mod export;
+pub mod hot;
 pub mod m3;
 pub mod prove;
 pub mod stub;

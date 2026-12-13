@@ -6,7 +6,7 @@
 //! byte, output byte): byte `t` of the group's 32 bytes holds bits `8 (t % 2) ..` of pack `t / 2`,
 //! and each of its bits maps to the reduced product of one unit embedding by that pack's weight.
 //! A block is byte-transposed a register of positions at a time (register `b` = byte `b` of the
-//! register's positions), each group then costs `32 * 16` byte maps per register, and the 16
+//! register's positions), the wide path uses seven 8-by-16 maps for both groups, and the 16
 //! output bytes are transposed back to the row's words. A byte map is one GFNI affine product, 512
 //! bits wide with AVX-512BW, or without GFNI two `vpshufb` nibble lookups.
 //!
@@ -26,15 +26,16 @@ use crate::witness::BLOCK_WORDS;
 const GROUP_BYTES: usize = 32;
 const VALUE_BYTES: usize = 16;
 
-/// The byte maps of one layer's fold weights: `matrices[t][o]` sends byte `t` of a group to byte `o`
-/// of its value.
 pub struct RowMaps {
+    #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
     matrices: [[Matrix; VALUE_BYTES]; GROUP_BYTES],
+    #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+    panels: Box<[[[ByteMap; 8]; 16]; 7]>,
 }
 
 impl RowMaps {
     /// From the fold weights `fold[k][q]` (word `k` of pack `q`'s weight, in the power basis).
-    pub fn new(field: &PowerField, fold: &[[u64; GROUP]; 2]) -> Self {
+    pub fn new(field: &PowerField, fold: &[[u64; GROUP]; 2], target: &PowerField) -> Self {
         // The value of bit `i` of pack `q` alone, image `16 q + i`: its unit embedding times the pack's
         // weight, reduced, a row of three-word products laid out by word as the carry-less path's.
         const IMAGES: usize = 16 * GROUP;
@@ -50,10 +51,19 @@ impl RowMaps {
         }
         let mut images = vec![0u64; 2 * IMAGES];
         field.reduce_row(&mut images, &wide, IMAGES);
+        // Each image is one unit input bit times a fold coefficient.
+        // Convert the small set of images once. Linearity then puts every
+        // table row in the target basis directly during the GFNI lookup.
+        if !std::ptr::eq(field, target) {
+            for j in 0..IMAGES {
+                let x = field.to_field(&[images[j], images[IMAGES + j]]);
+                [images[j], images[IMAGES + j]] = target.to_poly(x);
+            }
+        }
         let bit = |image: usize, n: usize| (images[(n / 64) * IMAGES + image] >> (n % 64)) as u8 & 1;
         // An affine byte map reads output bit `k` off matrix byte `7 - k`: its bit `c` is bit `8 o + k`
         // of the image of input bit `c`.
-        let matrices = std::array::from_fn(|t| {
+        let matrices: [[u64; VALUE_BYTES]; GROUP_BYTES] = std::array::from_fn(|t| {
             std::array::from_fn(|o| {
                 (0..8).fold(0u64, |m, k| {
                     let row = (0..8).fold(0u8, |row, c| row | bit(16 * (t / 2) + 8 * (t % 2) + c, 8 * o + k) << c);
@@ -62,7 +72,28 @@ impl RowMaps {
             })
         });
         Self {
-            matrices: matrices.map(|m| m.map(matrix)),
+            #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw")))]
+            matrices: matrices.map(|row| row.map(matrix)),
+            #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+            panels: Box::new(std::array::from_fn(|panel| {
+                std::array::from_fn(|input| {
+                    std::array::from_fn(|output| {
+                        let upper_left = matrices[input][output];
+                        let upper_right = matrices[input + 16][output];
+                        let lower_left = matrices[input][output + 8];
+                        let lower_right = matrices[input + 16][output + 8];
+                        byte_map(match panel {
+                            0 => upper_left ^ lower_right,
+                            1 => lower_left ^ lower_right,
+                            2 => upper_left,
+                            3 => lower_right,
+                            4 => upper_left ^ upper_right,
+                            5 => lower_left ^ upper_left,
+                            _ => upper_right ^ lower_right,
+                        })
+                    })
+                })
+            })),
         }
     }
 }
@@ -102,78 +133,112 @@ macro_rules! interleave_planes {
 pub(crate) use interleave_planes;
 
 cfg_select! {
-    all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "gfni") => {
-        /// Positions per register.
+    all(target_feature = "avx512f", target_feature = "avx512bw") => {
         const REGISTER_POSITIONS: usize = 64;
 
-        /// A matrix, broadcast by the affine product's memory operand.
-        type Matrix = u64;
+        #[cfg(target_feature = "gfni")]
+        type ByteMap = u64;
 
-        /// `rows-prefetch`: prefetch `lines` cache lines from `p` on into L1.
-        #[inline(always)]
-        unsafe fn prefetch_lines(p: *const u64, lines: usize) {
-            for l in 0..lines {
-                // SAFETY: a prefetch never faults; the caller's addresses are inside the block anyway.
-                unsafe { _mm_prefetch::<_MM_HINT_T0>(p.add(8 * l).cast::<i8>()) };
-            }
+        #[cfg(target_feature = "gfni")]
+        fn byte_map(bits: u64) -> ByteMap {
+            bits
         }
 
-        #[inline]
-        fn matrix(m: u64) -> Matrix {
-            m
+        #[cfg(not(target_feature = "gfni"))]
+        type ByteMap = [u8; 32];
+
+        #[cfg(not(target_feature = "gfni"))]
+        fn byte_map(bits: u64) -> ByteMap {
+            std::array::from_fn(|index| {
+                let value = ((index % 16) as u8) << (4 * (index / 16));
+                (0..8).fold(0u8, |result, bit| {
+                    let mask = (bits >> (8 * (7 - bit))) as u8;
+                    result | (((mask & value).count_ones() as u8 & 1) << bit)
+                })
+            })
+        }
+
+        #[inline(always)]
+        fn panel_product<const FIRST: usize, const SECOND: usize>(
+            maps: &[[ByteMap; 8]; 16],
+            planes: &[__m512i; 64],
+        ) -> [__m512i; 8] {
+            unsafe {
+                let mut sums = [_mm512_setzero_si512(); 8];
+                let input = |index: usize| {
+                    let first = planes[FIRST + index];
+                    if FIRST == SECOND { first } else { _mm512_xor_si512(first, planes[SECOND + index]) }
+                };
+                #[cfg(target_feature = "gfni")]
+                for index in (0..16).step_by(2) {
+                    let even = input(index);
+                    let odd = input(index + 1);
+                    for (column, sum) in sums.iter_mut().enumerate() {
+                        let left = _mm512_set1_epi64(maps[index][column] as i64);
+                        let right = _mm512_set1_epi64(maps[index + 1][column] as i64);
+                        let first = _mm512_gf2p8affine_epi64_epi8::<0>(even, left);
+                        let second = _mm512_gf2p8affine_epi64_epi8::<0>(odd, right);
+                        *sum = _mm512_ternarylogic_epi64::<0x96>(*sum, first, second);
+                    }
+                }
+                #[cfg(not(target_feature = "gfni"))]
+                for (index, row) in maps.iter().enumerate() {
+                    let value = input(index);
+                    let nibble = _mm512_set1_epi8(15);
+                    let low = _mm512_and_si512(value, nibble);
+                    let high = _mm512_and_si512(_mm512_srli_epi16::<4>(value), nibble);
+                    for (sum, table) in sums.iter_mut().zip(row) {
+                        let lower = _mm512_broadcast_i32x4(_mm_loadu_si128(table.as_ptr().cast()));
+                        let upper = _mm512_broadcast_i32x4(_mm_loadu_si128(table.as_ptr().add(16).cast()));
+                        let first = _mm512_shuffle_epi8(lower, low);
+                        let second = _mm512_shuffle_epi8(upper, high);
+                        *sum = _mm512_ternarylogic_epi64::<0x96>(*sum, first, second);
+                    }
+                }
+                sums
+            }
         }
 
         impl RowMaps {
-            /// The rows of a block's first `halves` groups: row `h`, word `k` of position `j` at
-            /// `rows[h * 2 BITS + k * BITS + j]`.
             pub fn rows(&self, block: &[u64], rows: &mut [u64], halves: usize) {
                 assert!(block.len() >= BITS * BLOCK_WORDS && halves <= 2 && rows.len() >= halves * 2 * BITS);
-                // SAFETY: AVX-512F/BW and GFNI are enabled at compile time (module cfg); every load reads
-                // positions inside `block` and every store writes words inside `rows` (asserted).
-                unsafe {
-                    for g in 0..BITS / REGISTER_POSITIONS {
-                        // `no-zero-y`: the transposed bytes are written in place, not zeroed first and copied out
-                        let mut yb = [core::mem::MaybeUninit::<__m512i>::uninit(); 64];
-                        transpose_position_bytes(block.as_ptr().add(REGISTER_POSITIONS * g * BLOCK_WORDS), &mut yb);
-                        // `rows-prefetch`: the next register's 4 KiB of positions, fetched while this one's 512 byte
-                        // maps run (the block is in DRAM or L3: its first loads were the kernel's stall)
-                        if g + 1 < BITS / REGISTER_POSITIONS {
-                            prefetch_lines(block.as_ptr().add(REGISTER_POSITIONS * (g + 1) * BLOCK_WORDS), REGISTER_POSITIONS * BLOCK_WORDS / 8);
-                        }
-                        // SAFETY: `transpose_position_bytes` wrote all 64 registers.
-                        let y: &[__m512i; 64] = &*yb.as_ptr().cast::<[__m512i; 64]>();
-                        for h in 0..halves {
-                            let acc = self.accumulate(&y[GROUP_BYTES * h..][..GROUP_BYTES]);
-                            for k in 0..2 {
-                                let words = byte_planes_to_words(acc[8 * k..][..8].try_into().unwrap());
-                                let dst = rows.as_mut_ptr().add(h * 2 * BITS + k * BITS + REGISTER_POSITIONS * g);
-                                for (r, w) in words.iter().enumerate() {
-                                    _mm512_storeu_si512(dst.add(8 * r).cast(), *w);
-                                }
+                if halves == 0 { return; }
+                const _: () = assert!(BITS.is_multiple_of(REGISTER_POSITIONS));
+                for offset in (0..BITS).step_by(REGISTER_POSITIONS) {
+                    unsafe {
+                        let mut storage = [core::mem::MaybeUninit::<__m512i>::uninit(); 64];
+                        transpose_position_bytes(block.as_ptr().add(offset * BLOCK_WORDS), &mut storage);
+                        let planes = &*storage.as_ptr().cast::<[__m512i; 64]>();
+                        let panels = &*self.panels;
+                        let diagonal = panel_product::<0, 48>(&panels[0], planes);
+                        let lower = panel_product::<0, 0>(&panels[1], planes);
+                        let right = panel_product::<32, 48>(&panels[2], planes);
+                        let left = panel_product::<16, 0>(&panels[3], planes);
+                        let upper = panel_product::<48, 48>(&panels[4], planes);
+                        let bottom = panel_product::<0, 32>(&panels[5], planes);
+                        let top = panel_product::<16, 48>(&panels[6], planes);
+                        let mut store = |word: usize, bytes: [__m512i; 8]| {
+                            let words = byte_planes_to_words(&bytes);
+                            let output = &mut rows[word * BITS + offset..][..REGISTER_POSITIONS];
+                            for (chunk, values) in output.chunks_exact_mut(8).zip(words) {
+                                _mm512_storeu_si512(chunk.as_mut_ptr().cast(), values);
                             }
+                        };
+                        store(0, std::array::from_fn(|idx| _mm512_xor_si512(
+                            _mm512_ternarylogic_epi64::<0x96>(diagonal[idx], left[idx], upper[idx]), top[idx])));
+                        store(1, std::array::from_fn(|idx| _mm512_xor_si512(lower[idx], left[idx])));
+                        if halves == 2 {
+                            store(2, std::array::from_fn(|idx| _mm512_xor_si512(right[idx], upper[idx])));
+                            store(3, std::array::from_fn(|idx| _mm512_xor_si512(
+                                _mm512_ternarylogic_epi64::<0x96>(diagonal[idx], lower[idx], right[idx]), bottom[idx])));
                         }
                     }
                 }
-            }
-
-            /// Output byte `o` of the 64 positions: the sum over input bytes `t` of `matrices[t][o]` applied to `y[t]`.
-            #[inline]
-            #[target_feature(enable = "avx512f", enable = "avx512bw", enable = "gfni")]
-            fn accumulate(&self, y: &[__m512i]) -> [__m512i; VALUE_BYTES] {
-                let mut acc = [_mm512_setzero_si512(); VALUE_BYTES];
-                for t in (0..GROUP_BYTES).step_by(2) {
-                    let (x0, x1, m0, m1) = (y[t], y[t + 1], &self.matrices[t], &self.matrices[t + 1]);
-                    for (o, a) in acc.iter_mut().enumerate() {
-                        let g0 = _mm512_gf2p8affine_epi64_epi8::<0>(x0, _mm512_set1_epi64(m0[o] as i64));
-                        let g1 = _mm512_gf2p8affine_epi64_epi8::<0>(x1, _mm512_set1_epi64(m1[o] as i64));
-                        *a = _mm512_ternarylogic_epi64::<0x96>(*a, g0, g1);
-                    }
-                }
-                acc
             }
         }
 
         /// 4x4 transpose of 128-bit lanes: `out[l]` lane `g` = `x[g]` lane `l`.
+        #[allow(dead_code)]
         #[inline]
         #[target_feature(enable = "avx512f")]
         fn transpose_lanes(x: [__m512i; 4]) -> [__m512i; 4] {
@@ -194,6 +259,7 @@ cfg_select! {
         ///
         /// # Safety
         /// `p` is valid for reading 64 positions; AVX-512F/BW.
+        #[allow(dead_code)]
         #[inline]
         #[target_feature(enable = "avx512f", enable = "avx512bw")]
         unsafe fn transpose_position_bytes(p: *const u64, out: &mut [core::mem::MaybeUninit<__m512i>; 64]) {
@@ -228,6 +294,7 @@ cfg_select! {
 
         /// Eight byte planes of 64 positions (plane `b` byte `n` = byte `b` of position `n`) as the
         /// positions' words: register `r` holds positions `8 r .. 8 r + 8`.
+        #[allow(dead_code)]
         #[inline]
         #[target_feature(enable = "avx512f", enable = "avx512bw")]
         fn byte_planes_to_words(a: &[__m512i; 8]) -> [__m512i; 8] {
@@ -440,7 +507,7 @@ mod tests {
         }
         for halves in [2, 1] {
             let mut got = vec![0u64; 2 * 2 * BITS];
-            RowMaps::new(&field, &fold).rows(&block, &mut got, halves);
+            RowMaps::new(&field, &fold, &field).rows(&block, &mut got, halves);
             assert_eq!(got[..halves * 2 * BITS], want[..halves * 2 * BITS], "{halves} halves");
         }
     }

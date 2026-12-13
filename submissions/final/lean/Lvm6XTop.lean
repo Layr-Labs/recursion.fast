@@ -16,7 +16,7 @@ import Lvm6Stmt
 `isS`; the `S` branch at `|π| = pz6 = piLenOf P17 = 247,528`, P17S (C4″); PORT17 X1, H7):
 
 1. `frontIR6`: the log index (`idxIR4` at `bX6 = 2^30`), the chain scan `chain6 P17` (1,057 targets at P17S (C4″)), the Merkle
-   inversion of the five commitments (`read6IR i` at `capW6 i`, rows from `wB6 i`);
+   inversion of the four commitments (`read6IR i` at `capW6 i`, rows from `wB6 i`);
 2. `descX`: the descent over FD1 per level (X4's `roundIR` per round, with the loaders and level transitions not yet
    written): **a parameter** with the structural facts `DescOk6` (well formed, no `loopT`, no output, cost
    `≤ descCost6 + 2^43`);
@@ -45,8 +45,8 @@ open LeanVM.Protocol.Compile (Ev)
 
 /-- The fixed memory `2^31` words (the `P17` heap lies below `2^30`; the final shape's descent uses `[2^30, 2^31)`). -/
 def mem6 : ℕ := 2147483648
-/-- The `S` proof size at `P17` = P17S (C4″) (H7; the old P17's was 230,424, `P18`'s 238,152). -/ def pz6 : ℕ := 247528
-/-- The tape word of the log count. -/ def pL6 : ℕ := 30946
+/-- The `S` proof size at `P17` = P17S (C4″) (H7; the old P17's was 230,424, `P18`'s 238,152). -/ def pz6 : ℕ := 248136
+/-- The tape word of the log count. -/ def pL6 : ℕ := 31022
 /-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 2147483648
 
 theorem pz6_eq : pz6 = piLenOf P17 := Lvm6.piLen_P17.symm
@@ -61,21 +61,20 @@ def wB6 : ℕ → ℕ
   | _ => 327155712
 
 /-- Level `i`'s cap: tape word `5 + off/8`, `off` its byte offset in `π` (`hdrLen P17 + bytesOf` of the items
-before `cap i`: 824, 63,936, 158,096, 196,368, 216,720 at P17S (C4″), all `≡ 0 mod 8`; `frontD`). -/
+before `cap i`: 824, 63,936, 155,832, 208,376 at P17S (C4″), all `≡ 0 mod 8`; `frontD`). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
   | 1 => 7997
-  | 2 => 19767
-  | 3 => 24551
-  | _ => 27095
+  | 2 => 19484
+  | 3 => 26052
+  | _ => 27367
 
 /-! ## The program -/
 
-/-- The five Merkle inversions. -/
+/-- The four Merkle inversions. -/
 def readsIR6 : XIR :=
   .seq (read6IR 0 bX6 pL6 (capW6 0) (wB6 0)) (.seq (read6IR 1 bX6 pL6 (capW6 1) (wB6 1))
-    (.seq (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)) (.seq (read6IR 3 bX6 pL6 (capW6 3) (wB6 3))
-      (read6IR 4 bX6 pL6 (capW6 4) (wB6 4)))))
+    (.seq (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)) (read6IR 3 bX6 pL6 (capW6 3) (wB6 3))))
 
 /-- **Replay**: the log index, the chain scan, the Merkle inversions. -/
 def frontIR6 : XIR := .seq (idxIR4 bX6 pL6) (.seq (chain6 P17) readsIR6)
@@ -109,10 +108,10 @@ structure DescOk6 (descX : XIR) : Prop where
 /-! ## Structure -/
 
 theorem wf_readsIR6 : WF readsIR6 :=
-  ⟨wf_read6IR .., wf_read6IR .., wf_read6IR .., wf_read6IR .., wf_read6IR ..⟩
+  ⟨wf_read6IR .., wf_read6IR .., wf_read6IR .., wf_read6IR ..⟩
 
 theorem noLoopT_readsIR6 : NoLoopT readsIR6 :=
-  ⟨noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR ..⟩
+  ⟨noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR ..⟩
 
 theorem wf_chain6 : WF (chain6 P17) :=
   wf_chainIR _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
@@ -127,20 +126,20 @@ theorem noLoopT_outIR6 : NoLoopT outIR6 :=
 
 theorem wf_dec6 {descX : XIR} (hD : DescOk6 descX) : WF (dec6 descX) := ⟨wf_frontIR6, hD.wf, wf_outIR6⟩
 
-theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 144457482310 + 4 := by
+theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 110283292728 + 3 := by
   have h := cost6_reads bX6 pL6 capW6 wB6 t
   simp only [List.range_succ, List.range_zero, List.nil_append, List.foldr_append, List.foldr_cons,
     List.foldr_nil] at h
   simp only [readsIR6, cost]
   omega
 
-theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 8199878 := by
+theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 8053301 := by
   simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num),
     blkSteps, List.length_cons, List.length_nil]
   simp only [nD]
   norm_num
 
-theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 624774 := by
+theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 625056 := by
   have h := outs_nodeOutIR t
   simp only [outIR6, readAt, outs, outs_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num)]
   simp only [nD]
@@ -207,10 +206,10 @@ theorem body_size_toProg (mem mpw : ℕ) (P : XIR) : (toProg mem mpw P).body.siz
   simp only [toProg, size_compile, sizeIR, initPs, blkSteps, List.length_cons, List.length_nil]
   rfl
 
-theorem sizeIR_readsIR6 : sizeIR readsIR6 = 2819 := by
+theorem sizeIR_readsIR6 : sizeIR readsIR6 = 2255 := by
   simp only [readsIR6, sizeIR, sizeIR_read6IR]
 
-theorem sizeIR_outIR6 : sizeIR outIR6 = 26904 := by
+theorem sizeIR_outIR6 : sizeIR outIR6 = 25399 := by
   simp only [outIR6, readAt, sizeIR, blkSteps, List.length_cons, List.length_nil, sizeIR_nodeOutIR,
     sizeIR_leafOutIR]
   norm_num

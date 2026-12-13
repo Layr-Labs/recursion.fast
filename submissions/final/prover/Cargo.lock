@@ -17,6 +17,9 @@ dependencies = [
 [[package]]
 name = "experimental_parallel"
 version = "0.1.0"
+dependencies = [
+ "verifier",
+]
 
 [[package]]
 name = "experimental_pcs"
@@ -54,6 +57,7 @@ version = "0.1.0"
 dependencies = [
  "experimental_parallel",
  "keccak256",
+ "verifier",
 ]
 
 [[package]]
