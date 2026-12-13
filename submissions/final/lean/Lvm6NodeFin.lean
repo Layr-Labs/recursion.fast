@@ -97,7 +97,7 @@ theorem dec_fin {I : Dep.Inp} (hI : LanesOf I) {tyOf : Hdr → Lvm6.Ty.TyInst6} 
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
     (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4020 7567 8032)) Pl)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 4032 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (Dep.ccGI I Dep.ccbC Dep.gateC) pc)
