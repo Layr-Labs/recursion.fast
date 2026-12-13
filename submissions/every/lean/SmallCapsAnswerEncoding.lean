@@ -37,7 +37,7 @@ theorem concat_digest_size (answers : List Digest) :
     omega
 
 theorem encodeFallback_shape {raw : Proof} {trace : Trace} (hs : raw.size = rawBytes)
-    (ht : trace.length = 3836) :
+    (ht : trace.length = 3745) :
     (encodeFallback raw trace).size = answerFallbackBytes ∧
     (encodeFallback raw trace).extract 0 rawBytes = raw := by
   unfold encodeFallback
@@ -70,7 +70,7 @@ theorem concat_digest_at (answers : List Digest) {i : Nat} (hi : i < answers.len
   simpa only [List.getElem_map, digestBytes_size] using eq
 
 theorem fallback_answer_tape {raw : Proof} {trace : Trace} (hs : raw.size = rawBytes)
-    (ht : trace.length = 3836) :
+    (ht : trace.length = 3745) :
     fallbackAnswerTape (encodeFallback raw trace) = trace.map Prod.snd := by
   apply List.ext_getElem
   · simp [fallbackAnswerTape, ht]
@@ -97,7 +97,7 @@ theorem fallback_answer_tape {raw : Proof} {trace : Trace} (hs : raw.size = rawB
 
 theorem fallback_accepts_seq (shape : VShape) (decision : ByteArray → List NV → Bool)
     (vk c : Digest) (raw : Proof) (trace : Trace)
-    (hs : raw.size = rawBytes) (ht : trace.length = 3836)
+    (hs : raw.size = rawBytes) (ht : trace.length = 3745)
     (accepted : (VS6 shape decision vk c raw).runSeq trace = some true) :
     (fallbackVerifier shape decision vk c (encodeFallback raw trace)).runSeq
       (physicalOrder trace) = some true := by

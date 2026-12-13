@@ -10,9 +10,9 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 
 def layerBlock (block : Nat × List (Nat × Nat)) : Nat × List (Nat × Nat) :=
   match block with
-  | (75, [(1,368),(19,64)]) => (1, [(75,368),(1425,64)])
+  | (75, [(1,368),(20,64)]) => (1, [(75,368),(1500,64)])
   | (45, [(1,256),(18,64)]) => (1, [(45,256),(810,64)])
-  | (29, [(1,512),(15,64)]) => (1, [(29,512),(435,64)])
+  | (29, [(1,512),(16,64)]) => (1, [(29,512),(464,64)])
   | block => block
 
 def physicalBlocks : List (Nat × List (Nat × Nat)) := blocksD.map layerBlock
@@ -40,9 +40,9 @@ def emitLeftChild : XIR :=
 theorem signed_segments :
     okX proofSegment = true ∧ okX traceSegment = true ∧
     depthSeg proofSegment ≤ 9 ∧ depthSeg traceSegment ≤ 9 ∧
-    segLen false rawChildProof = 26123 ∧
-    segLen false answerSegment = 15344 ∧
-    segOuts proofSegment + segOuts traceSegment = 101517 := by
+    segLen false rawChildProof = 24512 ∧
+    segLen false answerSegment = 14980 ∧
+    segOuts proofSegment + segOuts traceSegment = 97112 := by
   decide +kernel
 
 theorem emitSegment_sem (I : Array Word) (s : St) (hM : Inv s.M)
