@@ -50,6 +50,27 @@ theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.
     ← a0, ← a1, show wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
   rfl
 
+theorem holdsW_rows5 {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
+    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zp6 i = 0) (ho : occ6 i = 64)
+    (hrow : ∀ p < 2 ^ h, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
+      ((cs.getD i default).2.2 p).getD (zp6 i + t) 0) :
+    HoldsW M (wB6 i) h (0 + 5) (wordE false i (0 + 5) h (cs.take (i + 1))) := by
+  intro p u
+  have hu : bitsToNat u < 32 := bitsToNat_lt u
+  have e : (cs.take (i + 1))[i]? = some (cs.getD i default) := by
+    rw [List.getElem?_take, if_pos (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+  have hp := p.isLt
+  have a0 := hrow p hp (2 * bitsToNat u) (by rw [ho]; omega)
+  have a1 := hrow p hp (2 * bitsToNat u + 1) (by rw [ho]; omega)
+  rw [ho, hz] at a0 a1
+  rw [Nat.zero_add (2 * bitsToNat u)] at a0
+  rw [Nat.zero_add (2 * bitsToNat u + 1)] at a1
+  have e32 : (2 : ℕ) ^ (0 + 5) = 32 := by norm_num
+  simp only [wordE, e, laneVal, Bool.false_eq_true, ↓reduceIte, hc1, Nat.mod_eq_of_lt hp]
+  rw [show wB6 i + 2 * (↑p * 2 ^ (0 + 5) + bitsToNat u) = wB6 i + 64 * ↑p + 2 * bitsToNat u by rw [e32]; ring,
+    ← a0, ← a1, show wB6 i + 64 * ↑p + (2 * bitsToNat u + 1) = wB6 i + 64 * ↑p + 2 * bitsToNat u + 1 by omega]
+  rfl
+
 /-- **Level 0's rows**: the committed row with its 18 zero words made explicit (`tr0IR_sem`'s form). -/
 theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
     (hc1 : (cs.getD 0 default).1 = 20) (hz : ∀ p, ∀ t < 18, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
@@ -81,24 +102,24 @@ theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile
 
 /-- **EXF's rows and cells are the descent's `FrontHeap`** on every decomposition of the opening's log. -/
 theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
-    ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc,
+    ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc,
       RunMid mid0 (h.drop ND) rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunMid mid2 l2 rs2 o2 l3 →
-      RunMid mid3 l3 rs3 o3 l4 → RunFin finD l4 rs4 sc →
-      FrontHeap FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 o2 rs3 o3 rs4 sc := by
-  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc r0 r1 r2 r3 r4
-  obtain ⟨c0, c1, c2, c3, c4, i0, i1, i2, i3, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc r0 r1 r2 r3 r4
+      RunFin finD l3 rs4 sc →
+      FrontHeap FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 o2 rs4 sc := by
+  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc r0 r1 r2 r4
+  obtain ⟨c0, c1, c2, c4, i0, i1, i2, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc r0 r1 r2 r4
   obtain ⟨hlen, hrows⟩ := hR
   obtain ⟨a1, -, a3, a4⟩ := hrows 0 (by norm_num)
   obtain ⟨b1, -, -, b4⟩ := hrows 1 (by norm_num)
   obtain ⟨d1, -, -, d4⟩ := hrows 2 (by norm_num)
   obtain ⟨f1, -, -, f4⟩ := hrows 3 (by norm_num)
-  obtain ⟨g1, -, -, g4⟩ := hrows 4 (by norm_num)
+
   exact ⟨rows0_bridge (by omega) a1 a3 a4,
-    holdsW_rows (i := 1) (h := 18) (by omega) b1 rfl rfl b4,
-    holdsW_rows (i := 2) (h := 18) (by omega) d1 rfl rfl d4,
-    holdsW_rows (i := 3) (h := 15) (by omega) f1 rfl rfl f4,
-    holdsW_rows (i := 4) (h := 12) (by omega) g1 rfl rfl g4,
-    c0, c1, c2, c3, c4, i0, i1, i2, i3, s0⟩
+    holdsW_rows5 (i := 1) (h := 17) (by omega) b1 rfl rfl b4,
+    holdsW_rows (i := 2) (h := 15) (by omega) d1 rfl rfl d4,
+    holdsW_rows (i := 3) (h := 13) (by omega) f1 rfl rfl f4,
+
+    c0, c1, c2, c4, i0, i1, i2, s0⟩
 
 /-- **`FDep`'s cells** lie in `[2^25, 2^26)`, below the rows of commitment 0. -/
 theorem cellsOK : CellsOK FDep := by
@@ -210,9 +231,9 @@ theorem descOk6_seq {p q : XIR} {c : ℕ} (hp : PartOk p c) (hq : DescOk6 q)
     fun t ↦ by show outs p t + outs q t = 0; rw [hp.outs t, hq.outs t],
     fun t ↦ by show cost p t + cost q t + 1 ≤ _; have := hp.cost t; have := hc t; omega⟩
 
-/-- The numbers of `budgetD` with the fill's `2944 + 1` steps. -/
+/-- The numbers of `budgetD` with the fill's `3742 + 1` steps. -/
 theorem budgetF :
-    lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + lvB 4 4 128 1 + finCap + 5 + 2945 ≤
+    lvB 0 6 191 6 + lvB 1 5 320 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + finCap + 4 + 3743 ≤
       descCost6 + 2 ^ 43 := by
   simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
     trCap, ldCap, finCap]
@@ -220,16 +241,16 @@ theorem budgetF :
 
 /-- `sizeIR` of a part followed by the descent, level by level (generic: no part is evaluated). -/
 theorem sizeIR_seq_descX6 (p : XIR) (L : ℕ → LevelX) (fin : XIR) :
-    sizeIR (.seq p (descX6 L fin)) = sizeIR p + (sizeIR (levelX 4 (L 4)) + (sizeIR (levelX 3 (L 3)) +
+    sizeIR (.seq p (descX6 L fin)) = sizeIR p + (sizeIR (levelX 3 (L 3)) +
       (sizeIR (levelX 2 (L 2)) + (sizeIR (levelX 1 (L 1)) + (sizeIR (levelX 0 (L 0)) + sizeIR fin + 1) + 1) + 1) +
-        1) + 1) + 1 := by
-  rw [descX6, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq]
+        1) + 1 := by
+  rw [descX6, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq]
 
-/-- **The size of `fillIR ; descX6 (LvD F) finX`** (`≤ 2944 + 472,477 + 1`). -/
+/-- **The size of `fillIR ; descX6 (LvD F) finX`** (`≤ 3742 + 472,477 + 1`). -/
 theorem sizeIR_F (F : FrontA) : sizeIR (.seq fillIR (descX6 (LvD F) finX)) ≤ 2 ^ 19 := by
   -- `rw` with `sizeIR_seq_descX6` and every size generalized: a `simp only [descX6, sizeIR]` here made the kernel
   -- evaluate `sizeIR fillIR` (the whole fill table, about a minute of replay).
-  have h4 : sizeIR (levelX 4 (LvD F 4)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+
   have h3 : sizeIR (levelX 3 (LvD F 3)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have h2 : sizeIR (levelX 2 (LvD F 2)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have h1 : sizeIR (levelX 1 (LvD F 1)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
@@ -243,7 +264,7 @@ theorem sizeIR_F (F : FrontA) : sizeIR (.seq fillIR (descX6 (LvD F) finX)) ≤ 2
   generalize sizeIR (levelX 1 (LvD F 1)) = c1 at h1 ⊢
   generalize sizeIR (levelX 2 (LvD F 2)) = c2 at h2 ⊢
   generalize sizeIR (levelX 3 (LvD F 3)) = c3 at h3 ⊢
-  generalize sizeIR (levelX 4 (LvD F 4)) = c4 at h4 ⊢
+
   omega
 
 variable {Φ : Phases} {SGood TGood : Hdr → Stack → Prop} (H : PhaseSpecs Φ Whir.I6 SGood TGood)
