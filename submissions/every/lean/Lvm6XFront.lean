@@ -36,7 +36,7 @@ theorem walk_snd_mem : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, x.2 ∈
 theorem childFits6 (q : Stack) : (child6 q).Fits := by
   unfold child6 leftOf6 Signed.Fits
   refine ⟨?_, ?_, ?_, (stW q _).isLt, by simp [sigOf], by simp [sigOf]⟩
-  · show (reassemble6 leafLsD (readTrace6 lensD fun u => stW q (33 * stride6 + u))).data.size < 2 ^ 64
+  · show (reassemble6 leafLsD (readTrace6 lensD fun u => stW q (7 * stride6 + u))).data.size < 2 ^ 64
     rw [← Array.length_toList, reassemble6_words _ leafLsD lensD (fun l h => (lensOK l h).1),
       wordsBytes_length, segOut_length, pLen]
     norm_num
