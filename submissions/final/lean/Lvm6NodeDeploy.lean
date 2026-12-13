@@ -21,7 +21,7 @@ The text is the exporter's (`/home/devops/scratch-lvm6/LAY5/probe/exportN.tpl`, 
 with the tracing (`CT`, instance marks, classes) left out: the exporter should import this module instead of
 carrying its own copy, so the program it exports is `toProgramF nK 0 (famQ6 lay)`.
 
-* **`bOf B j = B + [0, 3072, 4096, 4608, 5120][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
+* **`bOf B j = B + [0, 2560, 4096, 5120, 5632][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
   `ccbC`'s `2^13` cells. It was an exporter-side constant only; here it is the argument `posGen (bOf B j)` of the
   circuit's definition (`levCall`, `ccGI`), so the circuit and the blob fix the same values. `bOf_blocks`: the
   five blocks (`128·(kq+1)` cells each) are disjoint and inside the region.
@@ -62,9 +62,9 @@ def nK : ℕ := X0 + 6 * 2 ^ 13
 /-! ### The `KS` alias parameters (WP KSA, RV4 B2; `Lvm6KSParams`, guarded by `Lvm6NodeKS.ksAliasB`) -/
 
 /-- **The deployed `C_main` targets** (PFW `KSTgt`; `P17`, P17-freeze §3.3 with `X` at slot 42): `Y` at slot 40
-(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 4019
+(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 4094
 (`B − 1`). (`Lvm6PlaceNode.ksTOf place17`.) -/
-def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 4019⟩
+def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 4094⟩
 /-- **The deployed alias cells**: `xs` 17 lanes × 912 rows (`2^10` a lane), `ys` 4 × 449 (`2^10`), `ysl` 4 × 400
 (`2^9`, from `ysC + 4·2^10`), `md` 4 single words. -/
 def ksCD : Lvm6.KSP.KSCells := ⟨xsC, ysC, ysC + 4 * 2 ^ 10, mdC, 17, 912, 10, 4, 449, 10, 400, 9⟩
@@ -123,7 +123,6 @@ def lanesD : Array ℕ :=
   (walkA P17.levs (sched6 P17) ((Lvm6.Q.lens6 (Lvm6.Q.planOf P17)).drop 2)
     (Lvm6.Q.bOff6 (Lvm6.Q.planOf P17) 2 / 8 + 5) (Lvm6.Q.bOff6 (Lvm6.Q.planOf P17) 2)).toArray
 
-
 /-- The schedule's items and their lanes, computed once and passed around. -/
 structure Geo where
   ln : Array ℕ
@@ -174,19 +173,16 @@ structure LP where
   t : ℕ
   c : ℕ
 
-/-- Levels 0–3 (`midE i ko ℓ h … kq t c`), level 4 = the final level (`κ ℓ h kq t c = 2 4 12 2 29 10`; `ko`
-unused). (`Lvm6PlaceNode.lpOf P17`.) -/
+/-- Three mid levels precede the final level at index 3. Its parameters are
+`κ ℓ h kq t c = 5 4 13 3 31 9`. -/
 def lp : ℕ → LP
-  | 0 => ⟨17, 6, 20, 19, 117, 6⟩
-  | 1 => ⟨13, 4, 18, 7, 56, 7⟩
-  | 2 => ⟨9, 4, 18, 3, 28, 7⟩
-  | 3 => ⟨5, 4, 15, 3, 28, 8⟩
-  | _ => ⟨1, 4, 12, 2, 29, 10⟩
+  | 0 => ⟨17, 6, 20, 19, 120, 6⟩
+  | 1 => ⟨11, 6, 15, 9, 80, 8⟩
+  | _ => ⟨6, 5, 13, 4, 43, 9⟩
 
-/-- Level `j`'s position-bit region: `128·draws` cells after the earlier levels'. -/
--- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2432, 1024, 640, 384, 384),
+-- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2560, 1024, 640, 512, 384),
 -- so the per-instance bit reads of `boolG`/`laneG` are aligned externals (`d = 3`).
-def bOf (B j : ℕ) : ℕ := B + [0, 3072, 4096, 4608, 5120].getD j 0
+def bOf (B j : ℕ) : ℕ := B + [0, 2560, 4096, 5120, 5632].getD j 0
 
 /-! ### Inputs: derived stream lanes and representative ones (computed once, `Inp`) -/
 
@@ -239,7 +235,7 @@ def mkInp (G : Geo) : Inp :=
   let busD := drawsIn G iBus iR
   let busS := scalarsIn G iBus iR
   { aRing := laneAt G iR
-    aLev := (List.range 5).map fun j ↦ laneAt G (iLev j)
+    aLev := (List.range 3).map fun j ↦ laneAt G (iLev j)
     z0 := drawsIn G 2 4
     y0 := y0
     svT := scalarsAt G (iS - 1)
@@ -302,22 +298,18 @@ def claimGs (I : Inp) (rp : RingPhC) : List (List C2 → Cell → BM C2) :=
    regClaimG I.rY I.ksQs] ++
   (List.range 3).map fun s ↦ Lvm6.Node.MbS.mbClaimFG 24 (mbQs I s)
 
-
 /-- **The CC part of the node circuit at `P18`** (program order): the ring phase (CC-5′), the four mid levels
 (`levelGenW` with `posGen`/`valsGenW`), the claim chain (`claimGlueG` ×4 from the ring phase's value cell),
 then the final level `finGen` whose weight gadget is `glueGW` ×4 over `wBatchG` (so the level-0 weight cell
 and the glue steps run inside `finGen`, at its `wG` call after `mleG`). -/
 def ccGI (I : Inp) (B : ℕ) (gate : Cell) : BM Unit :=
-  ringPhaseGen 17 I.svT I.svS I.vs I.aRing gate >>= fun rp ↦
-  levCall I B 0 gate >>= fun l0 ↦ levCall I B 1 gate >>= fun l1 ↦ levCall I B 2 gate >>= fun l2 ↦
-  levCall I B 3 gate >>= fun l3 ↦
+  ringPhaseGen 12 I.svT I.svS I.vs I.aRing gate >>= fun rp ↦
+  levCall I B 0 gate >>= fun l0 ↦ levCall I B 1 gate >>= fun l1 ↦
   claimGlueG rp.val l0.1 l0.2.1 >>= fun s1 ↦ claimGlueG s1 l1.1 l1.2.1 >>= fun s2 ↦
-  claimGlueG s2 l2.1 l2.2.1 >>= fun s3 ↦ claimGlueG s3 l3.1 l3.2.1 >>= fun s4 ↦
   let w0 := wBatchG (claimGs I rp) rp.lam
-  let w4 := glueGW (glueGW (glueGW (glueGW w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2)
-    l3.1 l3.2.1 l3.2.2
-  finGen 8 29 (posGen (bOf B 4) 12 10 2 29) (fun rc ↦ fvGen 12 4 2 rc) (fpGen 2 4) w4 10 2 2 4
-    (P17.lvl 4) 32 (I.aL 4) s4 gate >>= fun _ ↦ pure ()
+  let w2 := glueGW (glueGW w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2
+  finGen 133 43 (posGen (bOf B 2) 13 9 4 43) (fun rc ↦ fvGen 13 5 7 rc) (fpGen 7 5) w2 10 2 7 5
+    (P17.lvl 2) 64 (I.aL 2) s2 gate >>= fun _ ↦ pure ()
 
 /-- **`ccG`** at the stream lanes of `P18` (`inpD`: LAY3's representative claim data; superseded by
 `ccGo`). -/
@@ -490,8 +482,8 @@ def progQ6 (lay : Lay) : Program := Lvm.VF.toProgramF nK 0 (famQ6 lay)
 end Cells
 
 /-- **LAY5's position-bit blocks** lie in `ccbC`'s `2^13` cells, in order and disjoint: level `j`'s block has
-`128·(kq_j + 1)` cells (`kq` = 18, 7, 3, 2, 2 at `P17`). -/
-theorem bOf_blocks : ∀ j < 5, bOf 0 j + 128 * ((lp j).kq + 1) ≤ (if j + 1 < 5 then bOf 0 (j + 1) else 2 ^ 13) := by
+`128·(kq_j + 1)` cells (`kq` = 19, 7, 4, 3, 2 at `P17`). -/
+theorem bOf_blocks : ∀ j < 3, bOf 0 j + 128 * ((lp j).kq + 1) ≤ (if j + 1 < 3 then bOf 0 (j + 1) else 2 ^ 13) := by
   decide
 
 theorem bOf_add (B j : ℕ) : bOf B j = B + bOf 0 j := by
