@@ -90,7 +90,7 @@ theorem spongeBody_eq : spongeBody = spongeBodyP place17 := rfl
 theorem place17_sp : place17.spSel = 17 ∧ place17.spSelBits = 5 ∧ place17.yIdx = 40 * 32 ∧
     place17.spIdx = 17 * 64 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 33 ∧ place17.M = 24 ∧
     place17.xLog = 10 ∧ place17.xIdx = 42 * 2 ^ 8 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
-    contRowsP place17 = ((List.range (4020 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
+    contRowsP place17 = ((List.range (4032 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
       (List.range 31).map (8032 + 1 + ·) := by
   refine ⟨by decide, rfl, by decide, by decide, rfl, by decide, rfl, rfl, by decide, rfl, rfl, rfl⟩
 
