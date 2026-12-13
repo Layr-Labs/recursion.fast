@@ -101,8 +101,9 @@ theorem walk_forwards (front : Proof) (levs : List Lev) (actions : List Lvm6.V.I
       split at h
       · simp [OProg.runLog] at h
       · rw [RecursionFast.Multiproof.runLog_bind] at h
-        cases e : (openCompressed (ht-capOfL levs ht wd) (if i = 0 then 24 else 0)
-            (8*min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log with
+        cases e : (openCompressed (ht-capOfL levs ht wd) 0
+            (rowTailOf front s.cursor.acc i).bytes (8*min (occL levs ht wd) wd)
+            (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log with
         | none => simp [e] at h
         | some result =>
           cases result with
@@ -252,18 +253,20 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
       let lv := capOfL levs ht wd
       let oc := occL levs ht wd
       let lb := 8 * min oc wd
-      cases hp : (openCompressed (ht-lv) (if i = 0 then 24 else 0)
-          lb s.cursor.ps s.read).runLog log with
-      | none => simp [lv, oc, lb] at hp; simp [hp] at run
+      let tail := rowTailOf front s.cursor.acc i
+      cases hp : (openCompressed (ht-lv) 0
+          tail.bytes lb tail.fill s.cursor.ps s.read).runLog log with
+      | none => simp [lv, oc, lb, tail] at hp; simp [hp] at run
       | some result =>
         cases result with
         | none =>
-          simp [lv, oc, lb] at hp
+          simp [lv, oc, lb, tail] at hp
           simp [hp, Option.bind, OProg.runLog] at run
         | some batch =>
           obtain ⟨paths, next⟩ := batch
-          have hRun : (openCompressed (ht - capOfL levs ht wd) (if i = 0 then 24 else 0)
-              (8 * min (occL levs ht wd) wd) s.cursor.ps s.read).runLog log =
+          have hRun : (openCompressed (ht - capOfL levs ht wd) 0
+              (rowTailOf front s.cursor.acc i).bytes (8 * min (occL levs ht wd) wd)
+              (rowTailOf front s.cursor.acc i).fill s.cursor.ps s.read).runLog log =
               some (some (paths, next)) := hp
           simp only [hRun, Option.bind] at run
           split at run
@@ -276,11 +279,11 @@ theorem open_refines {front raw : Proof} {opened : List ByteArray}
               have idx : s.openings.size = i := by tauto
               rw [idx] at elem
               obtain ⟨data, bounds⟩ := payload_restored restored i hf elem
-              have pos := openCompressed_positions _ _ _ _ _ _ _ _ hp
+              have pos := openCompressed_positions _ _ _ _ _ _ _ _ _ _ hp
               have valid : ∀ p ∈ paths, ValidOpening log raw co ht lv lb p := by
                 intro p hm
                 have h := Bool.and_eq_true_iff.mp (List.all_eq_true.mp capPass p hm)
-                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ hp p hm,
+                exact ⟨(of_decide_eq_true h.1).1, (of_decide_eq_true h.1).2, openCompressed_good _ _ _ _ _ _ _ _ _ _ hp p hm,
                   capHit_of_packed restored _ _ _ _ _ h.2⟩
               refine ⟨pre, ?_⟩
               simp only [PN, hc]
@@ -304,7 +307,7 @@ theorem walk_refines {front raw : Proof} {opened : List ByteArray}
 theorem finish_good {front raw : Proof} {opened : List ByteArray} {s : Driver}
     {log : Log} {F : ByteArray → List NV → Bool}
     (h : (finish front F s).runLog log = some (some (raw, opened))) :
-    opened = s.openings.toList ∧ s.openings.toList.map ByteArray.size = [73200,37440,28768] ∧
+    opened = s.openings.toList ∧ s.openings.toList.map ByteArray.size = [75600,37440,29696] ∧
       raw = weave front s.openings ∧ s.cursor.off = rawBytes ∧ F raw s.cursor.acc = true := by
   unfold finish at h
   split at h
@@ -349,7 +352,7 @@ theorem verifyWith_restored {shape : VShape} {F : ByteArray → List NV → Bool
   · simp [OProg.runLog] at ok
 
 theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
-    (hk : hdrLen shape ≤ 60064) (vk c : Digest) (front payload : Proof)
+    (hk : hdrLen shape ≤ 43912) (vk c : Digest) (front payload : Proof)
     (log : Log) (raw : Proof) (opened : List ByteArray)
     (ok : (verifyWith shape F vk c front payload).runLog log = some (some (raw, opened))) :
     (VS6 shape F vk c raw).runLog log = some true := by
@@ -369,7 +372,7 @@ theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
       have restored : Restored front raw opened := by
         refine ⟨size, eqOpen ▸ sizes, ?_⟩
         simpa [eqOpen] using eqRaw
-      have hdr := field_restored_at restored (i := 0) (start := 0) (stop := 60064)
+      have hdr := field_restored_at restored (i := 0) (start := 0) (stop := 43912)
         (dest := 0) (off := 0) (len := hdrLen shape) (by simp [fieldSites]) (by decide) (by simpa using hk)
       simp only [Nat.zero_add, Nat.sub_zero] at hdr
       have fit : hdrLen shape ≤ raw.size := by
@@ -388,15 +391,15 @@ theorem verifyWith_replays (shape : VShape) (F : ByteArray → List NV → Bool)
   · simp [OProg.runLog] at ok
 
 theorem verifyCompact_replays (shape : VShape) (F : ByteArray → List NV → Bool)
-    (h : hdrLen shape ≤ 60064) (vk c : Digest) (packed : Proof) (log : Log)
+    (h : hdrLen shape ≤ 43912) (vk c : Digest) (packed : Proof) (log : Log)
     (raw : Proof) (openings : List ByteArray)
     (ok : (verifyCompact shape F vk c packed).runLog log = some (some (raw, openings))) :
     (VS6 shape F vk c raw).runLog log = some true := by
   cases hh : expandFront packed with
-  | none => simp [verifyCompact, hh, OProg.runLog] at ok
+  | none => simp [verifyCompact, expandFrontW_eq, hh, OProg.runLog] at ok
   | some front =>
     have read : (verifyWith shape F vk c front (packed.extract shortFrontBytes packed.size)).runLog log =
-        some (some (raw, openings)) := by simpa only [verifyCompact, hh] using ok
+        some (some (raw, openings)) := by simpa only [verifyCompact, expandFrontW_eq, hh] using ok
     exact verifyWith_replays shape F h vk c front _ log raw openings read
 
 end Multiproof.SmallCaps

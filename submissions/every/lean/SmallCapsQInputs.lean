@@ -37,7 +37,7 @@ def tableSpec (P : List PE6) : List (Nat × Nat × Nat) :=
 theorem tableSpec_shared : tableSpec signedPlan = tableSpec planP17 := by decide +kernel
 
 theorem tableSpec_outside : (tableSpec planP17).all (fun (i, st, _) =>
-    decide (i < 3836 ∧ st < 3836) && outsideOpenings i && outsideOpenings st) = true := by
+    decide (i < 3745 ∧ st < 3745) && outsideOpenings i && outsideOpenings st) = true := by
   decide +kernel
 
 def tableLanes (P : List PE6) (lay : Layout6) (r : Nat × Nat × Nat) : Nat × Nat × Nat :=
@@ -57,7 +57,7 @@ theorem tableEntries_decompose (P : List PE6) (lay : Layout6) :
   cases h : e.k <;> simp only [h, tableLanes, Option.map_some, Option.map_none]
 
 theorem table_kept : qltData6 physicalPlan lay6 = qltData6 P6 lay6 := by
-  have rawGeom : hashedLen6 planP17 = 480384 := by decide +kernel
+  have rawGeom : hashedLen6 planP17 = 460944 := by decide +kernel
   change qltData6 physicalPlan lay6 = qltData6 (planOf P17) lay6
   rw [physicalPlan_eq, planOf_P17_eq]
   have maps : (tableSpec planP17).map (tableLanes signedPlan lay6) =
@@ -77,7 +77,7 @@ theorem table_kept : qltData6 physicalPlan lay6 = qltData6 P6 lay6 := by
 def positionLaneCheck : Bool :=
   opensP17.all fun o => (List.range o.t).all fun j =>
     let i := o.pd0+j/o.per
-    decide (i < 3836) && outsideOpenings i
+    decide (i < 3745) && outsideOpenings i
 
 theorem positions_kept : positionLaneCheck = true := by decide +kernel
 
