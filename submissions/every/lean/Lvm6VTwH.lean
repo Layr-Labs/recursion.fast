@@ -105,17 +105,17 @@ theorem firstWArr_dec (lp : List FE2) :
   congr 1
   all_goals exact toE2_algebraMap _
 
-/-- The fast first claim (`firstClaimSF Shape.v1`). -/
+/-- The fast zero-RMFE first claim (`firstClaimT`). -/
 def fFirst (inst segment lanesPt output : List FE2) (committed : FE2) : LClaim :=
-  ⟨committed + (eqKernelF segment).getD (Shape.v1.segments - 1) 0 * dotF ((eqKernelF lanesPt).take 25) output,
-    eqKernelF (inst.take 4), inst.drop 4 ++ segment, .mat (firstWArr lanesPt)⟩
+  ⟨committed + (eqKernelF segment).getD 1 0 * dotF ((eqKernelF lanesPt).take 25) output,
+    [], inst ++ segment, .mat (firstWArr lanesPt)⟩
 
 theorem fFirst_dec (inst segment lanesPt output : List FE2) (committed : FE2) :
-    (fFirst inst segment lanesPt output committed).dec = firstClaimSF Shape.v1 (inst.map FE2.toE2)
+    (fFirst inst segment lanesPt output committed).dec = Lvm6.K.firstClaimT (inst.map FE2.toE2)
       (segment.map FE2.toE2) (lanesPt.map FE2.toE2) (output.map FE2.toE2) (FE2.toE2 committed) := by
-  simp only [fFirst, LClaim.dec, WRep.dec, firstClaimSF, firstWArr_dec]
-  simp only [← coe_tE, map_add, map_mul, map_getD, map_eqKernelF, map_dotF, List.map_take, List.map_drop,
-    List.map_append]
+  simp only [fFirst, LClaim.dec, WRep.dec, Lvm6.K.firstClaimT, firstWArr_dec]
+  simp only [← coe_tE, map_add, map_mul, map_getD, map_eqKernelF, map_dotF, List.map_take,
+    List.map_append, List.map_nil]
 
 /-! ## The reduction head -/
 
@@ -139,11 +139,11 @@ structure HeadOutF where
 def HeadOutF.dec (h : HeadOutF) : Lvm6.K.HeadOut :=
   ⟨h.sl.map FE2.toE2, FE2.toE2 h.cst, h.claim.dec, h.ϱm.map FE2.toE2, FE2.toE2 h.cout⟩
 
-/-- **Fast `kHead6 P base inst output`.** -/
-def fKHead6 (P base : ℕ) (inst output : List FE2) : VF HeadOutF :=
+/-- **Fast `kHead6 κ base inst output` (zero-RMFE).** -/
+def fKHead6 (κ base : ℕ) (inst output : List FE2) : VF HeadOutF :=
   VF.bind (fGPoint Lvm6.K.gSeg 5) fun sl =>
   VF.bind fReadF fun cst =>
-  VF.bind (fLayers (P + 4) (List.range 12) (fFirst inst (sl.take 1) (sl.drop 1) output cst)) fun claim =>
+  VF.bind (fLayers κ (List.range 12) (fFirst inst (sl.take 1) (sl.drop 1) output cst)) fun claim =>
   VF.bind (fSumcheck gC2 cst 3 (List.replicate 6 none)) fun om =>
   VF.bind fReadF fun cout =>
   VF.guard (decide (midWtF base (sl.headD 0) (sl.drop 1) om.1 * cout = om.2))
@@ -151,9 +151,9 @@ def fKHead6 (P base : ℕ) (inst output : List FE2) : VF HeadOutF :=
 
 theorem toE2_headD (l : List FE2) : FE2.toE2 (l.headD 0) = (l.map FE2.toE2).headD 0 := map_headD tE l
 
-theorem tw_kHead6 (P base : ℕ) (inst output : List FE2) :
-    TwinF HeadOutF.dec (Lvm6.K.kHead6 P base (inst.map FE2.toE2) (output.map FE2.toE2))
-      (fKHead6 P base inst output) := by
+theorem tw_kHead6 (κ base : ℕ) (inst output : List FE2) :
+    TwinF HeadOutF.dec (Lvm6.K.kHead6 κ base (inst.map FE2.toE2) (output.map FE2.toE2))
+      (fKHead6 κ base inst output) := by
   unfold Lvm6.K.kHead6
   refine tw_bind (tw_gPoint _ _) fun sl => tw_bind tw_e2Read fun cst => ?_
   rw [← List.map_take, ← List.map_drop, ← fFirst_dec]
@@ -205,15 +205,15 @@ structure TreeOutF where
 def TreeOutF.dec (t : TreeOutF) : Lvm6.K.TreeOut :=
   ⟨t.δ, t.ρ.map FE2.toE2, t.dd.map FE2.toE2, FE2.toE2 t.u, t.o.map FE2.toE2, t.hd.dec, t.en.dec⟩
 
-/-- **Fast `treeProg κ`.** -/
+/-- **Fast `treeProg κ` (zero-RMFE).** -/
 def fTreeProg (κ : ℕ) : VF TreeOutF :=
   VF.bind (fKReads 4) fun δ =>
   VF.bind (fGPoint Lvm6.K.gRho (κ - 2)) fun ρ =>
   VF.bind (fE2Reads 8) fun dd =>
   VF.bind (fE2Sample Lvm6.K.gU) fun u =>
   VF.bind (fE2Reads 21) fun o' =>
-  VF.bind (fKHead6 (κ - 4) 8 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
-  VF.bind (fTreeEnd6 (κ - 4) (toKF hd.claim)) fun en =>
+  VF.bind (fKHead6 κ 17 (u :: ρ) (oLowF u dd ++ o')) fun hd =>
+  VF.bind (fTreeEnd6 κ (toKF hd.claim)) fun en =>
   VF.pure ⟨δ, ρ, dd, u, oLowF u dd ++ o', hd, en⟩
 
 theorem tw_treeProg (κ : ℕ) : TwinF TreeOutF.dec (Lvm6.K.treeProg κ) (fTreeProg κ) := by
@@ -243,10 +243,10 @@ def TreeSF.dec (t : TreeSF) : Lvm6.TreeOut :=
 /-- `treeColsS` (ORD's order: `c_out` first, then the wiring and root claims) in the word field. -/
 def treeColsF (κ : ℕ) (h : Digest) (out : TreeOutF) : List (List FE2 × FE2) :=
   ((out.u :: out.ρ) ++ out.hd.ϱm, out.hd.cout) ::
-    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF m 6,
+    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (9 + m) 6,
       out.dd.getD m 0 + eqAtF out.ρ 0 * algebraMap K FE2 (out.δ.getD m 0))) ++
-    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (4 + m) 6, out.dd.getD (4 + m) 0)) ++
-    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (4 + m) 6, algebraMap K FE2 (K.ofLane (dLane h m)))))
+    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (13 + m) 6, out.dd.getD (4 + m) 0)) ++
+    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (13 + m) 6, algebraMap K FE2 (K.ofLane (dLane h m)))))
 
 theorem map_bitsF {F F' : Type} [Field F] [Field F'] (φ : F →+* F') :
     ∀ (z m : ℕ), (bitsF z m : List F).map φ = bitsF z m

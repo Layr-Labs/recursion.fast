@@ -57,7 +57,7 @@ def dD (i : ℕ) : ℕ := 2 ^ kapD i - 1 + rndD i
 def bfD : ℕ → ℕ → ℕ
   | 0, k => [536870912, 1073741824, 1342177280, 1476395008, 469762048, 503316480, 520093696].getD k 0
   | 1, k => [268435456, 331350016, 348127232, 356515840, 360710144].getD k 0
-  | 2, k => [301989888, 407900224, 416288832, 420483136, 422580288, 423104576].getD k 0
+  | 2, k => [301989888, 407900224, 416288832, 420483136, 422580288, 423628864].getD k 0
   | 3, k => [318767104, 446177408, 450371712, 452468864, 453517440].getD k 0
   | _, k => [327155712, 465318080, 467415232, 468463808, 468988096].getD k 0
 
@@ -65,7 +65,7 @@ def bfD : ℕ → ℕ → ℕ
 def tbD : ℕ → ℕ
   | 0 => 528482304
   | 1 => 362807296
-  | 2 => 423628864
+  | 2 => 424153152
   | 3 => 454041728
   | _ => 469250240
 
@@ -76,7 +76,7 @@ def tSD (i : ℕ) : ℕ := tbD i + 16
 def BD : ℕ → ℕ
   | 0 => 1543503872
   | 1 => 362807360
-  | 2 => 423628928
+  | 2 => 424153216
   | 3 => 454041792
   | _ => 469250304
 
@@ -414,14 +414,14 @@ open LeanVM.Parameters LeanVM.Protocol.Whir
 /-- **Level 0 starts from W1's candidate**: `candC (kapD 0)` holds `mid0`'s `cand hi U` for level 1's decoded `U`. -/
 theorem rep_start_0 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 14 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 0) (candC (kapD 0) Tc hi) (Lvm6.Whir.mid0.L.cand hi U) :=
-  rep_cand (ko := 17) (ℓ := 6) (h := 21) (κ' := 14) (ℓ' := 4) (h' := 19) (kq := 12) (t := 75) (c := 6)
+  rep_cand (ko := 17) (ℓ := 6) (h := 21) (κ' := 14) (ℓ' := 4) (h' := 20) (kq := 12) (t := 75) (c := 6)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
 /-- Level 1 starts from `mid1`'s candidate. -/
 theorem rep_start_1 {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 9 - 1 + 5) Tc U)
     (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.Whir.mid1.L.cand hi U) :=
-  rep_cand (ko := 13) (ℓ := 4) (h := 19) (κ' := 9) (ℓ' := 5) (h' := 17) (kq := 7) (t := 45) (c := 6)
+  rep_cand (ko := 13) (ℓ := 4) (h := 20) (κ' := 9) (ℓ' := 5) (h' := 18) (kq := 6) (t := 38) (c := 6)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 

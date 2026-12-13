@@ -18,9 +18,9 @@ set_option autoImplicit false
 
 namespace Lvm6.X
 
-/-- The zero words before the leaf's in level `i`'s row (`64 − 46` at level 0). -/
+/-- The zero words before the leaf's in level `i`'s row (`64 − 42` at level 0). -/
 def zp6 : ℕ → ℕ
-  | 0 => 18
+  | 0 => 22
   | _ => 0
 
 /-- **The walk at `P17`** (PORT17 X1; over L1's memo literals `opsP17`, `schedP17`). -/

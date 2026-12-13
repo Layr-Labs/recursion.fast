@@ -483,11 +483,11 @@ theorem sigLeaf_of_ok {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (f
   Lvm6.QD.sigLeafCopy6_spec (famQ6_parts h).2.2.2.1 hg
 
 /-- **The same from the typed relation** (the wiring bridge `segs_of_tgoodE` at the deployed program). -/
-theorem sigLeaf_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
+theorem sigLeaf_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
     (p : Column L.nuMain × Column L.nuRec) (hQ : Ti.Q = progQ6 Ti.lay) (hwf : Ti.Q.wf = true)
     (htw : Ti.Q.twinsOk = true) (hE3 : NoE3 Ti.Q Ti.lay) (hok : Ti.Ok) (hrd : ReaddOk Ti.Q (memTi Ti L pw p))
-    (hg : TGoodE Ti L hτ pw p) (hfl : (memTi Ti L pw p).k (pbC + 1) = 1) :
+    (hg : TGoodE Ti L pw p) (hfl : (memTi Ti L pw p).k (pbC + 1) = 1) :
     sigAtP (memTi Ti L pw p).k sigIl.sg = sigAt' (memTi Ti L pw p).k (sgC + 597) :=
-  sigLeaf_of_ok (segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L hτ pw p hQ hwf htw hE3 hok hrd hg) hfl
+  sigLeaf_of_ok (segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L pw p hQ hwf htw hE3 hok hrd hg) hfl
 
 end Lvm6.Node.Dep

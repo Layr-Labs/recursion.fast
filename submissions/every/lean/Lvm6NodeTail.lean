@@ -47,16 +47,10 @@ theorem treeCols_length (κ : ℕ) (h : Digest) (out : K.TreeOut) : (K.treeCols 
 theorem spS_claims_length (os : K.SpOut) (lk : SP.LinkOut) : (SP.spS os lk).claims.length = 30 := by
   simp [SP.spS]
 
-/-- The typed phases' stacked claims: the two `C_rec` claims, the two region claims and the mini-bus's
-claims (three for `mbClaimsG`). -/
-theorem typed_len (Ti : Lvm6.Ty.TInst6) (ry rv rr : List E2) (vR : E2) (cl : List Lvm6.Mb.ClaimE) :
-    (Lvm6.Ty.claimsOnStack (Lvm6.Ty.typedClaimsE Ti ry rv rr vR cl)).length = 4 + cl.length := by
+/-- The typed phases' stacked claims: the two `C_rec` region claims and the two `C_main` region claims. -/
+theorem typed_len (Ti : Lvm6.Ty.TInst6) (ry rv : List E2) :
+    (Lvm6.Ty.claimsOnStack (Lvm6.Ty.typedClaimsE Ti ry rv)).length = 4 := by
   simp [Lvm6.Ty.claimsOnStack, Lvm6.Ty.typedClaimsE]
-  omega
-
-theorem mbClaims_len (nu : ℕ) (tabs : List Lvm.M3.Tab) (b : Lvm6.Mb.LBusG) :
-    ((Lvm6.Mb.mbClaimsG nu tabs b).map (·.onStack)).length = 3 := by
-  simp [Lvm6.Mb.mbClaimsG]
 
 theorem stacked_len (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut)
     (ty : List StackClaim6) : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).length = 44 + ty.length := by
@@ -120,7 +114,7 @@ theorem tail_ring {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ}
     (hp : QC.PowLayO M (QC.layRing6 P17.gRing a)) {vr : List V.Val} (hn : NoRows vr)
     (he : QC.OEvMatch M (QC.layRing6 P17.gRing a) (vr.map toEv))
     (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut) (ty : List StackClaim6)
-    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6)
+    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 12 + 8)
     (h1 : [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
       [svT.map (ev2 M), svS.map (ev2 M)])
     (h2 : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).map (·.2) = vs.map (ev2 M)) :

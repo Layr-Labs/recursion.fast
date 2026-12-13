@@ -86,14 +86,14 @@ def CellsOK (F : FrontA) : Prop :=
 1–4's words position-major at `wB6 i`, the challenge pairs, the high parts, the final scalars at FrontA's cells. -/
 structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs0 : List (Rnd E2)) (o0 : TailOut E2 mid0.L.ko mid0.L.t (2 ^ 21)) (rs1 : List (Rnd E2))
-    (o1 : TailOut E2 mid1.L.ko mid1.L.t (2 ^ 19)) (rs2 : List (Rnd E2)) (sc : List E2) :
+    (o1 : TailOut E2 mid1.L.ko mid1.L.t (2 ^ 20)) (rs2 : List (Rnd E2)) (sc : List E2) :
     Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-    (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
+    (∀ p < 2 ^ 21, c.2.2 p = List.replicate 22 0 ++ row p) ∧
     wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-    ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0
-  w1 : HoldsW M (wB6 1) 19 (0 + 4) (mid1.word (cs.take (mid1.i + 1)))
-  w2 : HoldsW M (wB6 2) 17 (0 + 5) (finD.word (cs.take (finD.i + 1)))
+    ∀ p < 2 ^ 21, ∀ t < 42, rdK M (wB6 0 + 42 * p + t) = (row p).getD t 0
+  w1 : HoldsW M (wB6 1) 20 (0 + 4) (mid1.word (cs.take (mid1.i + 1)))
+  w2 : HoldsW M (wB6 2) 18 (0 + 5) (finD.word (cs.take (finD.i + 1)))
   ch0 : ChOK M (F.ch 0) 6 rs0
   ch1 : ChOK M (F.ch 1) 4 rs1
   ch2 : ChOK M (F.ch 2) 5 rs2
@@ -132,13 +132,13 @@ theorem num {i : ℕ} (h1 : 1 ≤ i) (h5 : i < 3) :
   interval_cases i <;> decide +kernel
 
 theorem num_0 :
-    (∀ k ≤ 6, regs ≤ bfD 0 k ∧ bfD 0 k + bsz 21 0 6 k ≤ 2 ^ 31 ∧ wB6 0 + 96468992 ≤ bfD 0 k ∧
+    (∀ k ≤ 6, regs ≤ bfD 0 k ∧ bfD 0 k + bsz 21 0 6 k ≤ 2 ^ 31 ∧ wB6 0 + 88080384 ≤ bfD 0 k ∧
       bfD 0 k + bsz 21 0 6 k ≤ colBD 0) ∧
     (∀ k ≤ 6, ∀ k' ≤ 6, k ≠ k' → bfD 0 k + bsz 21 0 6 k ≤ bfD 0 k' ∨ bfD 0 k' + bsz 21 0 6 k' ≤ bfD 0 k) ∧
     (∀ k ≤ 6, (tbD 0 + 2 * 6 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 6 k ≤ tbD 0) ∧
       (tSD 0 + 2 * 6 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 6 k ≤ tSD 0)) ∧
-    wB6 0 + 96468992 ≤ tbD 0 ∧ tbD 0 + 2 * 6 ≤ tSD 0 ∧ tSD 0 + 2 * 6 ≤ colBD 0 ∧ regs ≤ wB6 0 ∧
-    ((gsD 0).map GroupX.nr).sum = 6 ∧ 67 ≤ ncD 0 6 ∧ wB6 0 + 96468992 ≤ bDep := by
+    wB6 0 + 88080384 ≤ tbD 0 ∧ tbD 0 + 2 * 6 ≤ tSD 0 ∧ tSD 0 + 2 * 6 ≤ colBD 0 ∧ regs ≤ wB6 0 ∧
+    ((gsD 0).map GroupX.nr).sum = 6 ∧ 67 ≤ ncD 0 6 ∧ wB6 0 + 88080384 ≤ bDep := by
   decide +kernel
 
 /-! ## Levels 1–4 after their start -/
@@ -247,9 +247,9 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     (hG4 : ∀ x, regs ≤ x → (x < colBD 0 ∨ colBD 0 + 2 * strD 0 ≤ x) → rd s1.M x = rd s.M x)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {rs : List (Rnd E2)}
     (hrows : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
+      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 22 0 ++ row p) ∧
       wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-      ∀ p < 2 ^ 21, ∀ t < 46, rdK s.M (wB6 0 + 46 * p + t) = (row p).getD t 0)
+      ∀ p < 2 ^ 21, ∀ t < 42, rdK s.M (wB6 0 + 42 * p + t) = (row p).getD t 0)
     (hch : ChOK s.M (F.ch 0) 6 rs) :
     LvRun I 0 L s 21 (dD 0) (tbD 0) (tSD 0) 0 6 (ncD 0) 67 0 (domE 21 (by norm_num)) rs
       (mid0.word (cs.take (mid0.i + 1))) Tc := by
@@ -264,7 +264,7 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
   have e20 : (2 : ℕ) ^ 21 = 2097152 := by norm_num
   have hc0 : colBD 0 = 1610612736 := rfl
   have hs0 : strD 0 = 2097152 := by norm_num [strD, ht6]
-  have e46 : 46 * 2 ^ 21 = 96468992 := by norm_num
+  have e46 : 42 * 2 ^ 21 = 88080384 := by norm_num
   obtain ⟨n1, n2, n3, -, n5, n6, -, -, -, -⟩ := num_0
   obtain ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, -, -, l12⟩ := layoutD (i := 0) (by norm_num)
   have hs1 : s1.M.size = s.M.size := by
@@ -273,7 +273,7 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     exact this.symm
   have hcF : ∀ k < 6, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ wB6 0 := fun k hk ↦ hF.1 0 (by norm_num) k hk
   obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := hrows
-  have hrow1 : ∀ p < 2 ^ 21, ∀ t < 46, rdK s1.M (wB6 0 + 46 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
+  have hrow1 : ∀ p < 2 ^ 21, ∀ t < 42, rdK s1.M (wB6 0 + 42 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
     rw [← hrow p hp t ht]
     simp only [rdK]
     rw [hG4 _ (by omega) (Or.inl (by omega))]
@@ -359,7 +359,7 @@ theorem mach_of (I : Array Word) (F : FrontA) (hF : CellsOK F) (s₀ : St) (hM :
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, n15, n16⟩ := num (i := 2) (by norm_num) (by norm_num)
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, l12⟩ := layoutD (i := 2) (by norm_num)
     have hc3 : colBD 2 = 429400192 := rfl
-    have hs3 : strD 2 = 131072 := by norm_num [strD, ht6]
+    have hs3 : strD 2 = 262144 := by norm_num [strD, ht6]
     obtain ⟨hs1, hs2⟩ := hF.2.2
     obtain ⟨a1, a2, a3, a4⟩ := startIR_cols I s₀ hM (κ := 9) (ℓ := 5) (sA := F.s) (colB := colBD 2)
       (str := strD 2) (by omega) hs1 (by norm_num [hs3]) (by omega) (by omega) (by omega) (Or.inr (by omega))

@@ -215,6 +215,10 @@ structure Shape where
   qS : ℕ
   /-- The proof's length in bytes. -/
   piLen : ℕ
+  /-- Whether §6.3 uses multi-segment (`D = 3, S = 8`) sponge GKR. -/
+  spMulti : Bool := false
+  /-- Whether §6.2 uses zero-RMFE (`D = 12, S = 2`, `packBits = 0`) tree GKR. -/
+  treeNoRmfe : Bool := false
 
 /-- `n` copies of a list of items. -/
 def rep (n : ℕ) (l : List Item) : List Item := (List.replicate n l).flatten
@@ -257,15 +261,41 @@ def keccakCore (κ : ℕ) (top : Bool) : List Item :=
   [.G sh.gr.seg, .D 5, .E 1] ++ rep sh.layers (sh.layer κ) ++ rep 6 (rnd 2 sh.gr.outR) ++
     [.E 1] ++ rep (if top then 11 else 10) (rnd 2 sh.gr.inR) ++ [.E 64]
 
+/-- One multi-segment Keccak layer (`D = 3, S = 8`, zero-RMFE): `κ + 3` eq-mode rounds (row + 3 seg bits). -/
+def spLayerMulti (κ : ℕ) : List Item :=
+  rep (κ + 3) (rnd 2 sh.gr.eqR) ++ rep sh.posRounds (rnd 3 sh.gr.posR) ++ [.E 3, .G sh.gr.beta]
+
+/-- The multi-segment Keccak reduction core (`D = 3, S = 8`, zero-RMFE: 8 output rounds, 8 input rounds). -/
+def spongeCoreMulti (κ : ℕ) : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (sh.spLayerMulti κ) ++ rep 8 (rnd 2 sh.gr.outR) ++
+    [.E 1] ++ rep 8 (rnd 2 sh.gr.inR) ++ [.E 64]
+
+/-- One zero-RMFE tree Keccak layer (`D = 12, S = 2`, `packBits = 0`): `κ + 1` eq-mode rounds
+(row + 1 seg bit), plain position rounds, `t₀ t₁ t₂`, `β`. -/
+def layerNoRmfe (κ : ℕ) : List Item :=
+  rep (κ + 1) (rnd 2 sh.gr.eqR) ++ rep sh.posRounds (rnd 3 sh.gr.posR) ++ [.E 3, .G sh.gr.beta]
+
+/-- The zero-RMFE Keccak reduction of a batch of `2^κ` rows (`D = 12, S = 2`, no RMFE pack):
+segment and lane point, `c_st`, the layers, the middle-state opening (6 slot rounds, `c_out`),
+the input opening (top row bit if `top`, 6 slot bits; then 64 slices). -/
+def keccakCoreNoRmfe (κ : ℕ) (top : Bool) : List Item :=
+  [.G sh.gr.seg, .D 5, .E 1] ++ rep sh.layers (sh.layerNoRmfe κ) ++ rep 6 (rnd 2 sh.gr.outR) ++
+    [.E 1] ++ rep (if top then 7 else 6) (rnd 2 sh.gr.inR) ++ [.E 64]
+
+/-- The Keccak reduction core used by §6.3 (12-layer or 3-layer multi-segment). -/
+def spongeCore : List Item :=
+  if sh.spMulti then sh.spongeCoreMulti sh.κs else sh.keccakCore sh.κs false
+
 /-- §6.1: the stack's cap, a bind, its OOD point `z₀ ∈ E^M`, the value `y₀`. -/
 def commitPart : List Item := [.cap 0, .B, .G (sh.lvl 0).gOod, .D (sh.M - 1), .E 1]
 
 /-- §6.2 rows 1–5, then the reduction: `δ`, `ρ ∈ E^logN`, `D⁰ D¹`, `u`, `o₄ … o₂₄`. -/
 def treePart : List Item :=
-  [.K 4, .G sh.gr.rho, .D (sh.logN - 1), .E 8, .G sh.gr.u, .E 21] ++ sh.keccakCore sh.κ true
+  [.K 4, .G sh.gr.rho, .D (sh.logN - 1), .E 8, .G sh.gr.u, .E 21] ++
+    if sh.treeNoRmfe then sh.keccakCoreNoRmfe sh.κ true else sh.keccakCore sh.κ true
 
 /-- §6.3: caller (§T), the reduction core, link (§T). -/
-def spongePart : List Item := sh.subT.spCaller ++ sh.keccakCore sh.κs false ++ sh.subT.spLink
+def spongePart : List Item := sh.subT.spCaller ++ sh.spongeCore ++ sh.subT.spLink
 
 /-- §6.5: a bind, then one group: the two ring maps and `λ₀`. -/
 def ringPart : List Item := [.B, .G sh.gRing, .D 32]
@@ -277,10 +307,10 @@ the tail rounds. -/
 def levelPart (i : ℕ) : List Item :=
   rep (sh.lvl i).fold [.E 4, .G (sh.lvl i).gFold, .D 1] ++
     if i + 1 < sh.levels.length then
-      [.E (sh.lvl i).fold, .cap (i + 1), .B, .G (sh.lvl (i + 1)).gOod, .D (sh.nu (i + 1) - 1), .E 1,
+      [.E (sh.lvl i).fold, .B, .cap (i + 1), .B, .G (sh.lvl (i + 1)).gOod, .D (sh.nu (i + 1) - 1), .E 1,
         .pos i (sh.lvl i).gQuery, .D 1, .open i]
     else
-      [.E sh.finalLen, .pos i (sh.lvl i).gQuery, .open i] ++
+      [.E sh.finalLen, .B, .pos i (sh.lvl i).gQuery, .open i] ++
         rep sh.tail (rnd 2 sh.gr.tail)
 
 /-- §6.6, all levels. -/
@@ -385,22 +415,22 @@ def T15 : Shape where
   logN := 18
   κ := 19
   κs := 13
-  M := 15
+  M := 17
   lanes := 46
   phiVars := 44
   layers := 12
   prodLen := 47
   posRounds := 11
-  levels := [⟨11, 3, 368, 13, 6, 8, 9, 10⟩, ⟨11, 2, 128, 7, 3, 8, 9, 10⟩, ⟨10, 2, 128, 14, 3, 8, 9, 10⟩]
-  finalLen := 11
+  levels := [⟨11, 3, 368, 13, 6, 8, 9, 10⟩, ⟨11, 2, 256, 7, 4, 8, 9, 10⟩, ⟨10, 2, 256, 14, 4, 8, 9, 10⟩]
+  finalLen := 12
   tail := 3
   gRing := 9
   J₀ := 1024
   L₀ := 111
   gr := { grinds18 with tail := 8 }
   subT := ⟨[], [], [], []⟩
-  qS := 1104
-  piLen := 69968
+  qS := 1116
+  piLen := 72832
 
 /-! ## The header parser -/
 

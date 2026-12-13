@@ -95,14 +95,14 @@ theorem tw_ksLink (hk xl : ℕ) (rows : List ℕ) : TwinF lkD (ksLinkProgE2 hk x
 
 /-- **Fast `treeProgS6 sh x`** (K2: `treeProgS29` behind `TreeShapeOK`). -/
 def fTreeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VF TreeSF :=
-  if Lvm6.K.TreeShapeOK sh ∧ sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 28 then
+  if Lvm6.K.TreeShapeOK sh ∧ sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25 then
     VF.bind (fTreeProg (sh.logN + 1)) fun out => VF.pure (toSF (sh.logN + 1) x.h out)
   else fun _ _ => none
 
 theorem tw_treeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) :
     TwinF TreeSF.dec (Lvm6.K.treeProgS6 sh x) (fTreeProgS6 sh x) := by
   unfold Lvm6.K.treeProgS6 fTreeProgS6
-  by_cases h1 : Lvm6.K.TreeShapeOK sh <;> by_cases h2 : sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 28
+  by_cases h1 : Lvm6.K.TreeShapeOK sh <;> by_cases h2 : sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25
   · rw [if_pos h1, if_pos h2, if_pos ⟨h1, h2⟩]
     exact tw_bind (tw_treeProg _) fun out => tw_pure (toSF_dec _ _ _)
   all_goals

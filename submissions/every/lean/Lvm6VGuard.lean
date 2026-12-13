@@ -190,24 +190,18 @@ structure TyBase6 where
   /-- The witnesses of `StreamRegs6`: the bases of the `S_flat` and `σ` regions. -/
   bs : ℕ
   bg : ℕ
-  hτ : ∀ t ∈ Ti.mbT, t.τ ≤ Ty.L6.μ
-  sc : Lvm.M3.AllSc Ti.mbT
-  lay : Lvm.M3.LayOk Ty.L6 Ti.mbT
-  keys : Lvm.M3.KeysOk Ti.mbT
-  fix : Lvm.M3.FixOk Ti.mbT
-  μBus : (Lvm.M3.inst Ty.L6 Ti.mbT hτ).μBus = Lvm6.Mb.miniDepth
   /-- The word maps are region-affine by construction (`regW6`; NODE3, STARTUP ST-2). -/
   mapsReg : Lvm6.Node.Dep.MapsReg Ti
 
 /-- **The runtime guard**: the layout of `Q`, the factored region claims, the class table against `Q`'s rows
-(ST-4's `phiChk`, run as PHF's fused twin `phiChkG`; `phiChkG_eq`), the mini-bus's linear tables, the regions (`tyLayOkRB`, `mapsFitRB`: per region), the node's cells
+(ST-4's `phiChk`, run as PHF's fused twin `phiChkG`; `phiChkG_eq`), the regions (`tyLayOkRB`, `mapsFitRB`: per region), the node's cells
 (`nodeLayB3`, by SU2's equal `nodeLayB3C` with the deployed layout's pointer cache; GRD's `grdB`, KSA's
 `ksAliasChk`), NODE5b's `asmChk6` (cell count, stream cells, `readd`). No budget
 conjunct (decision of 2026-11-23). GSP: `ksAliasChk`, `asmChk6` run as their twins (`ksAliasBH_eq`, `asmB6H_eq`);
 `Lay.okB` and `grdB` as `okBX` (`okBX_eq`: `okB` and `noE3B`'s auxiliary rows, walked once) and `grdBX`
 (`grdB_of_grdBX`); `regsOkB` as `regsOkBH` (`regsOkB_of_regsOkBH`, given `MapsReg`). -/
 def staticOk6 (B : TyBase6) : Bool :=
-  Lvm6.Gsp.okBX B.Ti.lay B.Ti.Q && Lvm6.Gsp.regsOkBH B.Ti && phiChkG B.Ti.Q B.Ti.lay B.P && Lvm6.Mb.mbLinB6 B.Ti.mbT &&
+  Lvm6.Gsp.okBX B.Ti.lay B.Ti.Q && Lvm6.Gsp.regsOkBH B.Ti && phiChkG B.Ti.Q B.Ti.lay B.P &&
     tyLayOkRB B.Ti B.bs B.bg && oneB B.Ti && mapsFitRB B.Ti Ty.L6 &&
     Lvm6.Node.Dep.nodeLayB3C Lvm6.Node.LayQ.layR6 Lvm6.Node.LayQ.pS0 B.Ti &&
     Lvm6.Gsp.grdBX B.Ti (Lvm6.Node.Dep.cellPar6 B.bs B.bg) && Lvm6.Gsp.ksAliasBH B.Ti &&
@@ -217,7 +211,7 @@ def staticOk6 (B : TyBase6) : Bool :=
 word-by-word `tyLayOkB`), kept so that INT, R7 and the KATs run with a relaxed local `badge_start_s`; not
 submittable. -/
 def staticOk6_ref (B : TyBase6) (budget : Bool) : Bool :=
-  B.Ti.lay.okB B.Ti.Q && regsOkB B.Ti && ptCheck B.P (Ty.entsE B.Ti.Q B.Ti.lay) && Lvm6.Mb.mbLinB6 B.Ti.mbT &&
+  B.Ti.lay.okB B.Ti.Q && regsOkB B.Ti && ptCheck B.P (Ty.entsE B.Ti.Q B.Ti.lay) &&
     budget && tyLayOkB B.Ti B.bs B.bg && oneB B.Ti && mapsFitRB B.Ti Ty.L6 && Lvm6.Node.Dep.nodeLayB3 B.Ti &&
     Lvm6.Node.Dep.grdB B.Ti (Lvm6.Node.Dep.cellPar6 B.bs B.bg) && (Lvm6.Node.Dep.ksAliasChk B.Ti).b
 
@@ -245,7 +239,6 @@ structure StaticOk6 (B : TyBase6) : Prop where
   regs : regsOkB B.Ti = true
   /-- The class table against `Q`'s rows (ST-4; `phiChk_ok` gives `PhiOk`). -/
   phi : phiChk B.Ti.Q B.Ti.lay B.P = true
-  mbLin : Lvm6.Mb.mbLinB6 B.Ti.mbT = true
   tyLay : QD.TyLayOk B.Ti
   one : B.Ti.src? B.Ti.lay.one = some .one
   maps : B.Ti.MapsFit Ty.L6
@@ -260,10 +253,10 @@ theorem staticOk6_ok {B : TyBase6} (h : staticOk6 B = true) : StaticOk6 B := by
   simp only [staticOk6, Lvm6.Gsp.okBX_eq, phiChkG_eq,
     Lvm6.Node.Dep.nodeLayB3C_eq Lvm6.Node.LayQ.pS0_eq, Lvm6.Node.Dep.nodeLayB3, Lvm6.Node.Dep.nodeLayB,
     Lvm6.Gsp.ksAliasBH_eq, Lvm6.Gsp.asmB6H_eq, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hok, hax⟩, hreg⟩, hpt⟩, hlin⟩, hty⟩, hone⟩, hmaps⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hok, hax⟩, hreg⟩, hpt⟩, hty⟩, hone⟩, hmaps⟩,
     ⟨⟨⟨⟨⟨hpow, hqlt⟩, hpub⟩, hnp⟩, hbits⟩, hcc⟩⟩, hgrd⟩, hksa⟩, hasm⟩ := h
   have hcr := Lvm6.Node.Dep.ccRegsRB_sound B.mapsReg hcc
-  exact ⟨hok, Lvm6.Gsp.regsOkB_of_regsOkBH B.mapsReg hreg, hpt, hlin, tyLayOkRB_sound B.mapsReg hty, oneB_sound hone, mapsFitRB_sound B.mapsReg hmaps,
+  exact ⟨hok, Lvm6.Gsp.regsOkB_of_regsOkBH B.mapsReg hreg, hpt, tyLayOkRB_sound B.mapsReg hty, oneB_sound hone, mapsFitRB_sound B.mapsReg hmaps,
     ⟨Lvm6.Node.Dep.powAuxInB_sound hpow, Lvm6.Node.Dep.qltCstB_sound hqlt,
       Lvm6.Node.Dep.pubCellsB_sound hok hpub, Lvm6.Node.Dep.noPubB_sound hok hnp,
       Lvm6.Node.Dep.bitsAuxInB_sound hbits, hcr.1, hcr.2, Lvm6.Node.Dep.grdB_sound hok (Lvm6.Gsp.grdB_of_grdBX hax hgrd),
@@ -276,10 +269,9 @@ def staticChk6 (B : TyBase6) : Lvm6.Node.Chk (StaticOk6 B) :=
 /-- `staticOk6_sound` (a corollary of `staticOk6_ok`, kept until INT moves its consumers to the fields). -/
 theorem staticOk6_sound {B : TyBase6} (h : staticOk6 B = true) :
     B.Ti.lay.okB B.Ti.Q = true ∧ regsOkB B.Ti = true ∧ phiChk B.Ti.Q B.Ti.lay B.P = true ∧
-      Lvm6.Mb.mbLinB6 B.Ti.mbT = true ∧ QD.TyLayOk B.Ti ∧
-      B.Ti.src? B.Ti.lay.one = some .one ∧ B.Ti.MapsFit Ty.L6 ∧ Deployed6 B.Ti B.bs B.bg :=
+      QD.TyLayOk B.Ti ∧ B.Ti.src? B.Ti.lay.one = some .one ∧ B.Ti.MapsFit Ty.L6 ∧ Deployed6 B.Ti B.bs B.bg :=
   let o := staticOk6_ok h
-  ⟨o.lay, o.regs, o.phi, o.mbLin, o.tyLay, o.one, o.maps, o.node⟩
+  ⟨o.lay, o.regs, o.phi, o.tyLay, o.one, o.maps, o.node⟩
 
 /-- The accumulator of a header, `phiVarsE` coordinates (padded or cut; a parsed header has exactly that many). -/
 def accFix (x : Hdr) : List E2 × E2 :=
@@ -292,8 +284,8 @@ theorem accFix_len (x : Hdr) : (accFix x).1.length = Ty.phiVarsE := by
 built from the guard's proof. -/
 def inst6 (B : TyBase6) (h : staticOk6 B = true) (x : Hdr) :
     Ty.TyInst6 :=
-  ⟨B.Ti, QD.pwOf B.Ti (Lvm6.hdrBytes x), accFix x, B.hτ, ⟨(staticOk6_ok h).lay, (staticOk6_ok h).one⟩,
-    (staticOk6_ok h).maps, accFix_len x, B.sc, B.lay, B.keys, B.fix, (staticOk6_ok h).mbLin, B.μBus⟩
+  ⟨B.Ti, QD.pwOf B.Ti (Lvm6.hdrBytes x), accFix x, ⟨(staticOk6_ok h).lay, (staticOk6_ok h).one⟩,
+    (staticOk6_ok h).maps, accFix_len x⟩
 
 /-- **`V_S` with the fast decision behind the guard.** -/
 def VSF6 (B : TyBase6) (sh : Lvm6.Shape) : Digest → Digest → Proof → OProg Bool :=

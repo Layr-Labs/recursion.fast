@@ -36,7 +36,7 @@ open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protoco
 open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink Lvm.Wots Lvm.Bits
 open Lvm6.Ty (TInst6 TGoodE NoE3 toPair L6 colOf)
 open Lvm6.Ty.TInst6 (comCell)
-open Lvm6.Node.Dep Lvm6.Node.Mb
+open Lvm6.Node.Dep
 open Lvm6.V (TyBase6 staticOk6 staticOk6_ok StaticOk6 tyLayOkRB)
 open LeanVM.Parameters
 
@@ -146,7 +146,7 @@ theorem readers6 :
       Nat.add_sub_cancel_left]
 
 /-- **CB-4's message rows are the stream** (`hM`, `Mx := mOf q`). -/
-theorem hM6 : ∀ i < 7168, ∀ l < 17,
+theorem hM6 : ∀ i < 3072, ∀ l < 17,
     (SP.mOf q i l).toBitVec.toNat = lw (wsOf (memTi B.Ti L6 pw (toPair q))) (17 * i + l) := by
   intro i hi l hl
   rw [wsOf_eq6 h pw q, lw, wsS_getD h q (by omega)]
@@ -160,11 +160,11 @@ end Static
 
 /-! ## The node's sponge rows (RV4 F3: `SGood6`, `ks := spOf q`, `Mx := mOf q`, `X := xOf q`, `Yl := yOf q`) -/
 
-theorem outRel6 {q : Stack} (hS : SP.SGood6 q) : Lvm.KG.OutRel 13 25 (SP.spOf q) (SP.yOf q) := hS.2.1
+theorem outRel6 {q : Stack} (hS : SP.SGood6 q) : Lvm.KG.OutRel 12 25 (SP.spOf q) (SP.yOf q) := hS.2.1
 
 theorem spongeLink6 {q : Stack} (hS : SP.SGood6 q) :
-    Lvm.KG.SpongeLink 13 (rowsBK2 3533 7567 8032) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
-      (Lvm.KG.ksMsg 7168 (SP.mOf q) (SP.xOf q)) := by
+    Lvm.KG.SpongeLink 12 (rowsBK2 3035 3471 3936) (SP.spOf q) (fun i l ↦ SP.yOf q l i)
+      (Lvm.KG.ksMsg 3072 (SP.mOf q) (SP.xOf q)) := by
   have hl := hS.2.2
   unfold SP.LinkRel at hl
   rw [SP.ksSplit_eq, contRows6_eq] at hl
@@ -231,7 +231,7 @@ theorem projectedLinks6P :
   have hS : S ∈ bitsSpecs6 lay := List.mem_append_right _ (List.mem_map_of_mem ho)
   obtain ⟨wv, read, output⟩ := bitsOuts6P hb hrow S hS x hx
   have first : 0 < S.outs.length := by change 0 < 1; decide
-  have valid : (S.out 0).Valid := by change (BOut.fld 24 40 24).Valid; norm_num [BOut.Valid]
+  have valid : (S.out 0).Valid := by change (BOut.fld 28 36 28).Valid; norm_num [BOut.Valid]
   have row := output 0 first valid
   rw [← read rfl] at row
   exact row
@@ -242,7 +242,7 @@ end Bits
 
 /-- Every deployed opening has positions per draw. -/
 theorem opens_per : opensP17.all (fun o ↦ decide (0 < o.per)) = true :=
-  ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp Mb.nodeStaticB_true).1).2
+  ((Bool.and_eq_true _ _).mp Dep.nodeStaticB_true).1
 
 /-- An entry of a window of a list (KDN: proved at a variable list; at `planOf P17` the kernel evaluated the plan). -/
 theorem getD_of_drop_take {P pl : List PE6} {i0 n m : ℕ} (hplan : (P.drop i0).take n = pl) (hm : m < n) :
@@ -320,7 +320,7 @@ theorem posBits6_of {lay : Typed.Lay} {z : ℕ → FK}
       rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hzb]
     have hjq : j / o.per * o.per + j % o.per = j := by
       rw [Nat.mul_comm]; exact Nat.div_add_mod j o.per
-    unfold Dep.posOut; rw [hO, if_pos hnu, hdiv, hmod, hjq]
+    unfold Dep.posOut; rw [hO, if_pos ⟨hnu, by rw [hdiv, hjq]; exact hj⟩, hdiv, hmod, hjq]
   rw [← hpos, hP]
   have hidx : ansLane6 P6 (o.pd0 + j / o.per) + (j % o.per * o.h + zb) / 64 < 2 ^ 18 := by
     have hw : hashedLen6 P6 ≤ 8 * (wsOf (memOf lay z)).length := by

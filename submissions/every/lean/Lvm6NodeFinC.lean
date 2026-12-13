@@ -3,7 +3,6 @@
 import Lvm6NodeFin
 import Lvm6MultiaffPhases
 import Lvm6MultiaffSponge
-import Lvm6NodeMbS
 import Lvm6NodeTail
 
 /-!
@@ -38,7 +37,7 @@ caller's scalars, the link's values, the wiring's point). -/
 structure OutShape (o : NodeOutE) : Prop where
   treePt : o.tree.pt.length = 18 + 6
   treeS : o.tree.s.length = 64
-  spPt : o.sp.pt.length = 13 + 6
+  spPt : o.sp.pt.length = 12 + 8
   spS : o.sp.s.length = 64
   spV : o.sp.v.length = 25
   vals : o.link.vals.length = 4
@@ -131,104 +130,98 @@ theorem tree_ok {I : Dep.Inp} {ot : K.TreeOut} (h : Digest)
   refine .cons ?_ (forall₂_app (forall₂_map_map _ _ _ fun m _ ↦ ?_)
     (forall₂_app (forall₂_map_map _ _ _ fun m _ ↦ ?_) (forall₂_map_map _ _ _ fun m _ ↦ ?_)))
   · exact QC.eqClaim_ok (· = M) I.tPt2 _ _ (fun _ hM ↦ by rw [hM]; exact eP2)
-  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * m) 7 0 (fun _ hM ↦ by rw [hM]; exact eR)).congr
+  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (9 + m)) 7 0 (fun _ hM ↦ by rw [hM]; exact eR)).congr
       fun X ↦ ?_
-    show eqPt (ot.ρ ++ E2V.bitsF (2 * m) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF m 6)) X
+    show eqPt (ot.ρ ++ E2V.bitsF (2 * (9 + m)) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (9 + m) 6)) X
     rw [show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
-  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (4 + m)) 7 0
+  · refine (QC.eqBitsClaim_ok (· = M) I.tRho ot.ρ (2 * (9 + (4 + m))) 7 0
       (fun _ hM ↦ by rw [hM]; exact eR)).congr fun X ↦ ?_
-    show eqPt (ot.ρ ++ E2V.bitsF (2 * (4 + m)) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (4 + m) 6)) X
-    rw [show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
-  · refine (QC.eqBitsClaim_ok (· = M) [] [] ((4 + m) * 2 ^ 18) 24 0 (fun _ _ ↦ rfl)).congr fun X ↦ ?_
-    show eqPt ([] ++ E2V.bitsF ((4 + m) * 2 ^ 18) 24) X = eqPt (E2V.bitsF 0 18 ++ E2V.bitsF (4 + m) 6) X
+    show eqPt (ot.ρ ++ E2V.bitsF (2 * (9 + (4 + m))) 7) X = eqPt (ot.ρ ++ 0 :: ([] ++ E2V.bitsF (13 + m) 6)) X
+    rw [show 9 + (4 + m) = 13 + m by omega, show (7 : ℕ) = 6 + 1 from rfl, E2V.bitsF_two_mul, List.nil_append]
+  · refine (QC.eqBitsClaim_ok (· = M) [] [] ((13 + m) * 2 ^ 18) 24 0 (fun _ _ ↦ rfl)).congr fun X ↦ ?_
+    show eqPt ([] ++ E2V.bitsF ((13 + m) * 2 ^ 18) 24) X = eqPt (E2V.bitsF 0 18 ++ E2V.bitsF (13 + m) 6) X
     rw [List.nil_append, show (24 : ℕ) = 18 + 6 from rfl, bitsF_hi]
 
 /-- The typed claims of `node6E_har` at the cells `o`. -/
-noncomputable abbrev tyClaims (Ti : Ty.TInst6) (L : Lvm.M3.Lay) (M : Mem) (o : NodeOutE) : Ty.OpenClaimsE :=
-  Ty.typedClaimsE Ti (o.ty.wire.ry.map (ev2 M)) (o.ty.wire.rv.map (ev2 M)) (o.ty.relay.rr.map (ev2 M))
-    (ev2 M o.ty.relay.vR) ((Mb.mbClaimsG L.nuMain Ti.mbT (QD.busOf M o.ty.mb)).map (·.onStack))
+noncomputable abbrev tyClaims (Ti : Ty.TInst6) (M : Mem) (o : NodeOutE) : Ty.OpenClaimsE :=
+  Ty.typedClaimsE Ti (o.ty.wire.ry.map (ev2 M)) (o.ty.wire.rv.map (ev2 M))
 
-/-- **CC's 53 claim gadgets at the deployed inputs compute the placed claims**, and the batch is affine in its 24
+/-- **CC's 50 claim gadgets at the deployed inputs compute the placed claims**, and the batch is affine in its 24
 variables. -/
-theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} {tv : List C2}
-    {mo : List (List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) × List C2} {h : Digest}
-    {c0 : StackClaim6} {ot : K.TreeOut} {os : K.SpOut} {lk : SP.LinkOut}
+theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {z one : C2} {tv : List C2}
+    {h : Digest} {c0 : StackClaim6} {ot : K.TreeOut} {os : K.SpOut} {lk : SP.LinkOut}
     (hok : Ti.Ok) (hlay : QD.TyLayOk Ti)
     (hcom : QC.RegAff Ti .com Ti.comW (Dep.regsOf Ti.lay .com))
     (hks : QC.RegAff Ti .ks Ti.ksW (Dep.regsOf Ti.lay .ks))
-    (hmbT : Ti.mbT = Dep.mbTD Ti.lay) (hnu : L.nuMain = 24)
     (hz : ev2 M z = 0) (hone : ev2 M one = 1)
-    (hmo : mo.1.map (QC.partsV M) = (List.range 3).map (Mb.mbPartsG (Dep.mbTD Ti.lay)
-      (Mb.busResG (Dep.mbTD Ti.lay) (QD.busOf M o.ty.mb))))
     (hry : o.ty.wire.ry.length = Lvm.Typed.yVars) (h0 : ∀ X, eqPt (Dep.inpD.z0.map (ev2 M)) X = c0.1 X)
     (hT : TreeRep M o.tree ot) (hS : SpRep M o.sp os) (hK : LinkRep M o.link lk)
-    (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6) (rp : QC.RingPhC) :
-    ClaimsAt (Dep.inpReal o Ti.lay z one tv mo) M rp [(K.toS 18 h ot).slices, (SP.spS os lk).slices]
-      (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti L M o))) := by
+    (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 12 + 8) (rp : QC.RingPhC) :
+    ClaimsAt (Dep.inpReal o Ti.lay z one tv) M rp [(K.toS 18 h ot).slices, (SP.spS os lk).slices]
+      (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti M o))) := by
   -- the record's fields
-  have eZ0 : (Dep.inpReal o Ti.lay z one tv mo).z0 = Dep.inpD.z0 := by simp only [Dep.inpReal]
-  have eTX : (Dep.inpReal o Ti.lay z one tv mo).treeX = o.tree.pt := by simp only [Dep.inpReal]
-  have eP2 : (Dep.inpReal o Ti.lay z one tv mo).tPt2 = (o.tree.u :: o.tree.ρ) ++ o.tree.ϱm := by
+  have eZ0 : (Dep.inpReal o Ti.lay z one tv).z0 = Dep.inpD.z0 := by simp only [Dep.inpReal]
+  have eTX : (Dep.inpReal o Ti.lay z one tv).treeX = o.tree.pt := by simp only [Dep.inpReal]
+  have eP2 : (Dep.inpReal o Ti.lay z one tv).tPt2 = (o.tree.u :: o.tree.ρ) ++ o.tree.ϱm := by
     simp only [Dep.inpReal]
-  have eTR : (Dep.inpReal o Ti.lay z one tv mo).tRho = o.tree.ρ := by simp only [Dep.inpReal]
-  have eSX : (Dep.inpReal o Ti.lay z one tv mo).spX = o.sp.pt ++ QC.bitC z one 17 5 := by simp only [Dep.inpReal]
-  have eRS : (Dep.inpReal o Ti.lay z one tv mo).rS = o.sp.r := by simp only [Dep.inpReal]
-  have eRM : (Dep.inpReal o Ti.lay z one tv mo).rhoM = o.sp.ϱm := by simp only [Dep.inpReal]
-  have eRP : (Dep.inpReal o Ti.lay z one tv mo).rhoP = o.link.shift := by simp only [Dep.inpReal]
-  have eLL : (Dep.inpReal o Ti.lay z one tv mo).lamL = o.link.kchal.drop 13 := by simp only [Dep.inpReal]
-  have eRY : (Dep.inpReal o Ti.lay z one tv mo).rY = o.ty.wire.ry := by simp only [Dep.inpReal]
-  have eRR : (Dep.inpReal o Ti.lay z one tv mo).rrc = o.ty.relay.rr := by simp only [Dep.inpReal]
-  have eSB : (Dep.inpReal o Ti.lay z one tv mo).sigB = Dep.sigBgOf Ti.lay := by simp only [Dep.inpReal]
-  have eCQ : (Dep.inpReal o Ti.lay z one tv mo).comQs = QC.regQs (Dep.regsOf Ti.lay .com) := by
+  have eTR : (Dep.inpReal o Ti.lay z one tv).tRho = o.tree.ρ := by simp only [Dep.inpReal]
+  have eSX : (Dep.inpReal o Ti.lay z one tv).spX = o.sp.pt ++ QC.bitC z one 0 4 := by simp only [Dep.inpReal]
+  have eRS : (Dep.inpReal o Ti.lay z one tv).rS = o.sp.r := by simp only [Dep.inpReal]
+  have eRM : (Dep.inpReal o Ti.lay z one tv).rhoM = o.sp.ϱm := by simp only [Dep.inpReal]
+  have eRP : (Dep.inpReal o Ti.lay z one tv).rhoP = o.link.shift := by simp only [Dep.inpReal]
+  have eLL : (Dep.inpReal o Ti.lay z one tv).lamL = o.link.kchal.drop 12 := by simp only [Dep.inpReal]
+  have eRY : (Dep.inpReal o Ti.lay z one tv).rY = o.ty.wire.ry := by simp only [Dep.inpReal]
+  have eSF : (Dep.inpReal o Ti.lay z one tv).sflatB = Dep.sflatBgOf Ti.lay := by simp only [Dep.inpReal]
+  have eSB : (Dep.inpReal o Ti.lay z one tv).sigB = Dep.sigBgOf Ti.lay := by simp only [Dep.inpReal]
+  have eCQ : (Dep.inpReal o Ti.lay z one tv).comQs = QC.regQs (Dep.regsOf Ti.lay .com) := by
     simp only [Dep.inpReal]
-  have eKQ : (Dep.inpReal o Ti.lay z one tv mo).ksQs = QC.regQs (Dep.regsOf Ti.lay .ks) := by
+  have eKQ : (Dep.inpReal o Ti.lay z one tv).ksQs = QC.regQs (Dep.regsOf Ti.lay .ks) := by
     simp only [Dep.inpReal]
-  have eMB : (Dep.inpReal o Ti.lay z one tv mo).mbP = mo.1 := by simp only [Dep.inpReal]
   -- the representations
   obtain ⟨-, hρ, -, hu, hϱ, -, hpT, -⟩ := hT
   obtain ⟨hr, -, hϱs, -, hpS, -⟩ := hS
   obtain ⟨hkc, hsft, -, -⟩ := hK
-  obtain ⟨⟨bs, bg, -, hfσ, -, hwσ⟩, -, -⟩ := hlay
+  obtain ⟨⟨bs, bg, hfsf, hfσ, hwsf, hwσ⟩, -, -⟩ := hlay
+  have hsfB : Dep.sflatBgOf Ti.lay = bs := by simp [Dep.sflatBgOf, hfsf]
   have hσb : Dep.sigBgOf Ti.lay = bg := by simp [Dep.sigBgOf, hfσ]
   have hpt' : ot.en.pt.length = 24 := hpt
   have hps' : (SP.spS os lk).slices.pt.length = 24 := by
-    show (os.2.2.2.pt ++ E2V.bitsF 17 5).length = 24
+    show (os.2.2.2.pt ++ E2V.bitsF 0 4).length = 24
     rw [List.length_append, hps, E2V.bitsF_length]
   have hlog : ∀ s, ∀ p ∈ Dep.regsOf Ti.lay s, p.1.log ≤ (o.ty.wire.ry.map (ev2 M)).length := by
     intro s p hp
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hp
     rw [List.length_map, hry]
     exact QD.ok_log hok r (List.mem_filter.mp hr').1
-  have hTX : (Dep.inpReal o Ti.lay z one tv mo).treeX.map (ev2 M) = ot.en.pt := by rw [eTX, hpT]
+  have hTX : (Dep.inpReal o Ti.lay z one tv).treeX.map (ev2 M) = ot.en.pt := by rw [eTX, hpT]
   have hc0w : QC.ClaimAt (· = M) c0 (QC.eqClaimG Dep.inpD.z0) := by
     intro c' M' hP x gate _
     rw [hP]
     refine hsA_of_hs (hs_mono (QC.hs_eqClaimG Dep.inpD.z0 x gate) fun r hr ↦ ?_)
     rw [hr, h0]
   have hcs := csOf_eq M rp (K.toS 18 h ot).slices (SP.spS os lk).slices c0 _ (SP.spS os lk)
-    (Ty.claimsOnStack (tyClaims Ti L M o)) (toS_claims_len h ot)
+    (Ty.claimsOnStack (tyClaims Ti M o)) (toS_claims_len h ot)
   refine ⟨?_, ?_⟩
   · rw [hcs]
-    simp only [Dep.claimGs, SP.spS, tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, Mb.mbClaimsG, List.map_cons,
+    simp only [Dep.claimGs, SP.spS, tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, List.map_cons,
       List.map_nil, List.map_map, List.cons_append, List.nil_append, List.append_assoc]
     refine .cons ?_ (.cons ?_ (forall₂_app (tree_ok h (by rw [eP2, List.map_append, List.map_cons, hu, hρ, hϱ])
       (by rw [eTR, hρ])) (.cons ?_ (.cons ?_ (forall₂_app (forall₂_map_map _ _ _ fun l _ ↦ ?_)
-        (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_
-          (forall₂_map_map _ _ _ fun s hs ↦ ?_))))))))))))))
+        (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ .nil)))))))))))))
     -- claim 0
     · rw [eZ0]
       exact hc0w
     -- the tree's ring claim
-    · have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv mo).treeX rp.ft rp.gt ot.en.pt
+    · have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv).treeX rp.ft rp.gt ot.en.pt
         (List.ofFn (K.toS 18 h ot).slices.s) (rp.ft.map (ev2 M)) (rp.gt.map (ev2 M))
         (fun _ hM ↦ by rw [hM]; exact ⟨hTX, rfl, rfl⟩)
       refine hR.congr fun X ↦ ?_
       show _ = (Ring.ringClaim ot.en.pt.length ot.en.pt _ [] _ _).1 X
       rw [hpt'] <;> rfl
     -- the sponge's ring claim
-    · have hSX : (Dep.inpReal o Ti.lay z one tv mo).spX.map (ev2 M) = (SP.spS os lk).slices.pt := by
+    · have hSX : (Dep.inpReal o Ti.lay z one tv).spX.map (ev2 M) = (SP.spS os lk).slices.pt := by
         rw [eSX, List.map_append, hpS, QC.bitC_map hz hone] <;> rfl
-      have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv mo).spX rp.fs rp.gs
+      have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv).spX rp.fs rp.gs
         (SP.spS os lk).slices.pt (List.ofFn (SP.spS os lk).slices.s) (rp.fs.map (ev2 M)) (rp.gs.map (ev2 M))
         (fun _ hM ↦ by rw [hM]; exact ⟨hSX, rfl, rfl⟩)
       refine hR.congr fun X ↦ ?_
@@ -244,38 +237,26 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
     · exact QC.cM_ok (· = M) lk _ _ (fun _ hM ↦ by rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, hsft]⟩)
     · exact QC.cX_ok (· = M) lk _ _ (fun _ hM ↦ by
         rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, List.map_take, hsft]⟩)
-    -- claim 46
-    · exact QC.relayClaim_ok (· = M) _ _ _ (fun _ hM ↦ by rw [hM]; rw [eRR])
-    -- claim 47
-    · have hg := QC.sigClaim_ok (· = M) Ti hok bg hfσ hwσ (Dep.inpReal o Ti.lay z one tv mo).rY
+    -- claim 46 (`S_flat` on `C_rec`)
+    · have hg := QC.sflatClaim_ok (· = M) Ti hok bs hfsf hwsf (Dep.inpReal o Ti.lay z one tv).rY
+        (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 1 0)
+        (by rw [List.length_map, hry]; decide) (fun _ hM ↦ by rw [hM]; rw [eRY])
+      rw [← hsfB, ← eSF] at hg
+      exact hg
+    -- claim 47 (`σ` on `C_rec`)
+    · have hg := QC.sigClaim_ok (· = M) Ti hok bg hfσ hwσ (Dep.inpReal o Ti.lay z one tv).rY
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 2 0)
         (by rw [List.length_map, hry]; decide) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← hσb, ← eSB] at hg
       exact hg
     -- claims 48, 49
-    · have hg := QC.regClaim_ok (· = M) Ti .com Ti.comW _ hcom (Dep.inpReal o Ti.lay z one tv mo).rY
+    · have hg := QC.regClaim_ok (· = M) Ti .com Ti.comW _ hcom (Dep.inpReal o Ti.lay z one tv).rY
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 0 0) (hlog .com) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← eCQ] at hg
       exact hg
-    · have hg := QC.regClaim_ok (· = M) Ti .ks Ti.ksW _ hks (Dep.inpReal o Ti.lay z one tv mo).rY
+    · have hg := QC.regClaim_ok (· = M) Ti .ks Ti.ksW _ hks (Dep.inpReal o Ti.lay z one tv).rY
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 3 0) (hlog .ks) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← eKQ] at hg
-      exact hg
-    -- claims 50–52
-    · have hp : QC.partsV M (Dep.mbQs (Dep.inpReal o Ti.lay z one tv mo) s) =
-          Mb.mbPartsG Ti.mbT (Mb.busResG Ti.mbT (QD.busOf M o.ty.mb)) s := by
-        have gd : ∀ (l : List (List (C2 × LeanVM.Protocol.Verifier.Placement × List C2))) (i : ℕ),
-            QC.partsV M (l.getD i []) = (l.map (QC.partsV M)).getD i [] := by
-          intro l i
-          rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
-          cases l[i]? <;> rfl
-        rw [Dep.mbQs, eMB, gd, hmo, hmbT]
-        exact QC.getD_range_map _ _ (List.mem_range.mp hs)
-      have hg := MbS.mbClaimF_ok (· = M) 24 (Dep.mbQs (Dep.inpReal o Ti.lay z one tv mo) s) _
-        (Mb.mbValueG Ti.mbT (Mb.busResG Ti.mbT (QD.busOf M o.ty.mb)) s) (Mb.busResG Ti.mbT (QD.busOf M o.ty.mb)).point
-        (fun _ hM ↦ by rw [hM]; exact hp) (MbS.mbPartsG_pt _ _ s)
-      show QC.ClaimAt (· = M) (Mb.sumClaimG L.nuMain _ _).onStack _
-      rw [hnu]
       exact hg
   · rw [hcs]
     refine MA_rot (isMA_batch _ _ fun cl hcl ↦ ?_) 24 6
@@ -298,46 +279,39 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
         exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
     · simp only [tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, List.map_cons, List.map_nil, List.mem_append,
         List.mem_cons, List.not_mem_nil, or_false] at hcl
-      rcases hcl with (rfl | rfl) | ((rfl | rfl) | hcl)
-      · exact isMA_above _ (isMA_above _ (isMA_eqEvalF _))
+      rcases hcl with (rfl | rfl) | (rfl | rfl)
+      · exact isMA_above _ (isMA_regClaimE _ _ _ _ _)
       · exact isMA_above _ (isMA_regClaimE _ _ _ _ _)
       · exact isMA_regClaimE _ _ _ _ _
       · exact isMA_regClaimE _ _ _ _ _
-      · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hcl
-        unfold Mb.mbClaimsG at hc'
-        obtain ⟨s, -, rfl⟩ := List.mem_map.mp hc'
-        exact isMA_above _ (isMA_sumClaimG _ _ _)
 
 /-! ## The values, the shapes, the typed count -/
 
 /-- **`hval` at the deployed inputs**: the slice values are the cells `o.tree.s`, `o.sp.s`; the stacked claims'
-values are `inpReal`'s `vs` (claim 0's `y₀`, the tree's, the sponge's, the typed values, the mini-bus values). -/
-theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} {tv : List C2}
-    {mo : List (List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) × List C2} {h : Digest}
-    {c0 : StackClaim6} {ot : K.TreeOut} {os : K.SpOut} {lk : SP.LinkOut}
-    (hsh : OutShape o) (hmbT : Ti.mbT = Dep.mbTD Ti.lay) (hz : ev2 M z = 0)
+values are `inpReal`'s `vs` (claim 0's `y₀`, the tree's, the sponge's, the typed region values). -/
+theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {z one : C2} {tv : List C2}
+    {h : Digest} {c0 : StackClaim6} {ot : K.TreeOut} {os : K.SpOut} {lk : SP.LinkOut}
+    (hsh : OutShape o) (hz : ev2 M z = 0)
     (htv : tv.map (ev2 M) = (List.range 4).map fun m ↦
       E2V.eqAtF (o.tree.ρ.map (ev2 M)) 0 * ev2 M ⟨o.tree.δ.getD m z.re, z.re⟩ + ev2 M (o.tree.dd.getD m z))
-    (hmv : mo.2.map (ev2 M) = (List.range 3).map (Mb.mbValueG (Dep.mbTD Ti.lay)
-      (Mb.busResG (Dep.mbTD Ti.lay) (QD.busOf M o.ty.mb))))
     (h0 : [c0.2] = Dep.inpD.y0.map (ev2 M)) (hroot : RootLanes M h)
     (hT : TreeRep M o.tree ot) (hS : SpRep M o.sp os) (hK : LinkRep M o.link lk) :
     [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
-        [(Dep.inpReal o Ti.lay z one tv mo).svT.map (ev2 M), (Dep.inpReal o Ti.lay z one tv mo).svS.map (ev2 M)] ∧
-      (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti L M o))).map (·.2) =
-        (Dep.inpReal o Ti.lay z one tv mo).vs.map (ev2 M) := by
+        [(Dep.inpReal o Ti.lay z one tv).svT.map (ev2 M), (Dep.inpReal o Ti.lay z one tv).svS.map (ev2 M)] ∧
+      (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti M o))).map (·.2) =
+        (Dep.inpReal o Ti.lay z one tv).vs.map (ev2 M) := by
   obtain ⟨hδ, hρ, hdd, -, -, hco, -, hsT⟩ := hT
   obtain ⟨-, hv, -, hcs, -, hsS⟩ := hS
   obtain ⟨-, -, -, hvals⟩ := hK
   have hzk : kv M z.re = 0 := QC.kv_re_zero hz
   have eK : ∀ x : Cell, ev2 M ⟨x, z.re⟩ = kF (kv M x) := fun x ↦ by rw [QC.ev2_mk, hzk]; rfl
-  have eSV : (Dep.inpReal o Ti.lay z one tv mo).svT = o.tree.s := by simp only [Dep.inpReal]
-  have eSS : (Dep.inpReal o Ti.lay z one tv mo).svS = o.sp.s := by simp only [Dep.inpReal]
-  have eVS : (Dep.inpReal o Ti.lay z one tv mo).vs = Dep.inpD.y0 ++ [o.tree.cout] ++ tv ++
+  have eSV : (Dep.inpReal o Ti.lay z one tv).svT = o.tree.s := by simp only [Dep.inpReal]
+  have eSS : (Dep.inpReal o Ti.lay z one tv).svS = o.sp.s := by simp only [Dep.inpReal]
+  have eVS : (Dep.inpReal o Ti.lay z one tv).vs = Dep.inpD.y0 ++ [o.tree.cout] ++ tv ++
       ((List.range 4).map fun m ↦ o.tree.dd.getD (4 + m) z) ++
       ((List.range 4).map fun m ↦ (⟨Dep.hdrLaneC (3 + m), z.re⟩ : C2)) ++ [o.sp.cout] ++ o.sp.v ++
-      o.link.vals ++ [o.ty.relay.vR, o.ty.wire.rv.getD 2 z, o.ty.wire.rv.getD 0 z, o.ty.wire.rv.getD 3 z] ++
-      mo.2 := by simp only [Dep.inpReal]
+      o.link.vals ++ [o.ty.wire.rv.getD 1 z, o.ty.wire.rv.getD 2 z, o.ty.wire.rv.getD 0 z, o.ty.wire.rv.getD 3 z] := by
+    simp only [Dep.inpReal]
   have gE : ∀ (l : List C2) (k : ℕ), (l.map (ev2 M)).getD k 0 = ev2 M (l.getD k z) := fun l k ↦ by
     rw [← hz, List.getD_map]
   refine ⟨?_, ?_⟩
@@ -375,10 +349,10 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
       List.map_append, List.map_map, List.map_nil, List.cons_append, List.nil_append, List.append_assoc]
     rw [hv25, hv4, ← hcs, ← hv, ← hvals]
   -- the typed values
-  have eY : (Ty.claimsOnStack (tyClaims Ti L M o)).map (·.2) = ([o.ty.relay.vR, o.ty.wire.rv.getD 2 z,
-      o.ty.wire.rv.getD 0 z, o.ty.wire.rv.getD 3 z] ++ mo.2).map (ev2 M) := by
-    simp only [tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, Mb.mbClaimsG, List.map_cons, List.map_nil,
-      List.map_append, List.map_map, List.cons_append, List.nil_append, hmv, hmbT, gE]
+  have eY : (Ty.claimsOnStack (tyClaims Ti M o)).map (·.2) = [o.ty.wire.rv.getD 1 z, o.ty.wire.rv.getD 2 z,
+      o.ty.wire.rv.getD 0 z, o.ty.wire.rv.getD 3 z].map (ev2 M) := by
+    simp only [tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, List.map_cons, List.map_nil,
+      List.map_append, List.cons_append, List.nil_append, gE]
     rfl
   rw [eVS]
   simp only [stackedOf, List.map_cons, List.map_append, eT, eS, eY, List.append_assoc, List.singleton_append,
@@ -386,15 +360,15 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
 
 /-- **`hsh` from the cells' lengths.** -/
 theorem hsh_real {o : NodeOutE} (hsh : OutShape o) {ot : K.TreeOut} {os : K.SpOut} (hT : TreeRep M o.tree ot)
-    (hS : SpRep M o.sp os) : ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6 := by
+    (hS : SpRep M o.sp os) : ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 12 + 8 := by
   obtain ⟨-, -, -, -, -, -, hpT, -⟩ := hT
   obtain ⟨-, -, -, -, hpS, -⟩ := hS
   rw [← hpT, ← hpS, List.length_map, List.length_map]
   exact ⟨hsh.treePt, hsh.spPt⟩
 
-/-- **`hty`**: at most 7 typed claims (four, and the mini-bus's three). -/
-theorem hty_real (Ti : Ty.TInst6) (L : Lvm.M3.Lay) (o : NodeOutE) :
-    (Ty.claimsOnStack (tyClaims Ti L M o)).length ≤ 7 := by
-  rw [tyClaims, typed_len, mbClaims_len] <;> omega
+/-- **`hty`**: at most 7 typed claims (the four region claims). -/
+theorem hty_real (Ti : Ty.TInst6) (o : NodeOutE) :
+    (Ty.claimsOnStack (tyClaims Ti M o)).length ≤ 7 := by
+  rw [tyClaims, typed_len]; omega
 
 end Lvm6.Node.Fin

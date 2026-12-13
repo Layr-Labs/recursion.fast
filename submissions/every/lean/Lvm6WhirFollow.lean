@@ -50,13 +50,14 @@ theorem follows_roundsP (g : ℕ) : ∀ j, Follows (roundsP chalE2 g j) ((List.r
 
 /-- The operations of a level's interface. -/
 def tailOps (nh ht wd ko kq i : ℕ) : List Op :=
-  List.replicate nh .rd ++ ([.cap ht wd] ++ ([.smp] ++ ((.rd :: List.replicate (ko + 1) .smp) ++
-    ([.rd] ++ ((.rd :: List.replicate (kq + 1 + 1) .smp) ++ ([.opn i] ++ []))))))
+  List.replicate nh .rd ++ ([.smp] ++ ([.cap ht wd] ++ ([.smp] ++ ((.rd :: List.replicate (ko + 1) .smp) ++
+    ([.rd] ++ ((.rd :: List.replicate (kq + 1 + 1) .smp) ++ ([.opn i] ++ [])))))))
 
 theorem follows_tailP {n n' m' : ℕ} (L : TailIface E2 n n' m') (ht wd i gO gQ : ℕ) (vals) :
     Follows (tailP L chalE2 ht wd i gO gQ vals) (tailOps L.nh ht wd L.ko L.kq i) := by
   unfold tailP tailOps
-  exact Follows.bind' (follows_readFs _) fun _ ↦ Follows.bind' ⟨rfl, rfl⟩ fun _ ↦
+  exact Follows.bind' (follows_readFs _) fun _ ↦ Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦
+    Follows.bind' ⟨rfl, rfl⟩ fun _ ↦
     Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦ Follows.bind' (follows_grp _ _) fun _ ↦
       Follows.bind' follows_readF fun _ ↦ Follows.bind' (follows_grp _ _) fun _ ↦
         Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦ rfl
@@ -95,8 +96,9 @@ theorem follows_ladP_finE (pl : PLv) (i κ ℓ h kq t c gq : ℕ) (hκ : κ < 64
     (σ : E2) :
     Follows (ladP chalE2 (.fin (finEOfI pl i κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht)) w σ)
       ((List.replicate ℓ roundOps).flatten ++ (List.replicate (2 ^ κ + ℓ) .rd ++
-        ((.rd :: List.replicate (kq + 1) .smp) ++ ([.opn i] ++ sumOps κ)))) :=
+        ([.smp] ++ ((.rd :: List.replicate (kq + 1) .smp) ++ ([.opn i] ++ sumOps κ))))) :=
   Follows.bind' (follows_roundsP (Params17.foldGrindAt i) ℓ) fun _ ↦ Follows.bind' (follows_readFs (2 ^ κ + ℓ)) fun _ ↦
+    Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦
     Follows.bind' (follows_grp gq kq) fun _ ↦ Follows.bind' (o₁ := [Op.opn i])
       (show Follows (VerifierProgram.queryOpenings i _) [Op.opn i] from ⟨rfl, fun _ ↦ rfl⟩)
       fun _ ↦ follows_ite (fun _ ↦ follows_sumP 2 _ _ κ [] _)
@@ -104,15 +106,15 @@ theorem follows_ladP_finE (pl : PLv) (i κ ℓ h kq t c gq : ℕ) (hκ : κ < 64
 
 theorem follows_ladP_fin (w : WtE.Wt (0 + 5)) (σ : E2) :
     Follows (ladP chalE2 (.fin finD) w σ) ((List.replicate 5 roundOps).flatten ++
-      (List.replicate 517 .rd ++ ((.rd :: List.replicate 5 .smp) ++ ([.opn 2] ++ sumOps 9)))) :=
+      (List.replicate 517 .rd ++ ([.smp] ++ ((.rd :: List.replicate 4 .smp) ++ ([.opn 2] ++ sumOps 9))))) :=
   follows_ladP_finE _ 2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ w σ
 
 /-- The opening's operations, level by level. -/
 def opsD : List Op :=
-  (List.replicate 6 roundOps).flatten ++ (tailOps 6 19 32 17 12 0 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 17 64 13 7 1 ++
+  (List.replicate 6 roundOps).flatten ++ (tailOps 6 20 32 17 12 0 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 18 64 13 6 1 ++
   ((List.replicate 5 roundOps).flatten ++ (List.replicate 517 .rd ++
-    ((.rd :: List.replicate 5 .smp) ++ ([.opn 2] ++ sumOps 9)))))))
+    ([.smp] ++ ((.rd :: List.replicate 4 .smp) ++ ([.opn 2] ++ sumOps 9))))))))
 
 theorem whirP_follows_opsD (cl : (List E2 → E2) × E2) : Follows (whirP cl) opsD :=
   follows_ladP_mid mid0 _ _ (fun _ _ ↦ follows_ladP_mid mid1 _ _ (fun _ _ ↦

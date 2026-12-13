@@ -70,17 +70,17 @@ theorem parent_at_opening {o : Open6Q} (ho : o ∈ opensTabP17) {i : Nat}
   simp only [opensTabP17, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with h | h | h
   · subst o
-    change 1036 ≤ i at lo
-    change i < 2461 at hi
+    change 802 ≤ i at lo
+    change i < 2227 at hi
     simp [parentEntry, opensTabP17, lo, hi]
   · subst o
-    change 2538 ≤ i at lo
-    change i < 3348 at hi
-    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2461 by omega]
+    change 2297 ≤ i at lo
+    change i < 2981 at hi
+    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2227 by omega]
   · subst o
-    change 3392 ≤ i at lo
-    change i < 3827 at hi
-    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2461 by omega, show ¬ i < 3348 by omega]
+    change 3022 ≤ i at lo
+    change i < 3438 at hi
+    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2227 by omega, show ¬ i < 2981 by omega]
 
 theorem signedSites : OpeningSites signedPlan opensTabP17 (parentEntry opensTabP17) := by
   intro i hi he

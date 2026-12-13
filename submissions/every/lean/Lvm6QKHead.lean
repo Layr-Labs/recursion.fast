@@ -41,14 +41,14 @@ def treeHeadProg (κ : ℕ) : VerifierProgram HeadV :=
 
 /-- The rest of `treeProg` after its head. -/
 def treeRest (κ : ℕ) (v : HeadV) : VerifierProgram Lvm6.K.TreeOut :=
-  layers6 (κ - 4 + 4) (List.range 12)
-    (firstClaimSF Shape.v1 (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1) (v.2.2.2.2.2.1.drop 1)
+  layers6 κ (List.range 12)
+    (firstClaimT (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1) (v.2.2.2.2.2.1.drop 1)
       (oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1) v.2.2.2.2.2.2) >>= fun claim ↦
   sumcheckE2 gC2 v.2.2.2.2.2.2 3 (List.replicate 6 none) >>= fun om ↦
   e2Read >>= fun cout ↦
-  VerifierProgram.require (midWt 8 (v.2.2.2.2.2.1.headD 0) (v.2.2.2.2.2.1.drop 1) om.1 * cout = om.2) >>=
+  VerifierProgram.require (midWt 17 (v.2.2.2.2.2.1.headD 0) (v.2.2.2.2.2.1.drop 1) om.1 * cout = om.2) >>=
     fun _ ↦
-  treeEnd6 (κ - 4) claim >>= fun en ↦
+  treeEnd6 κ claim >>= fun en ↦
   pure ⟨v.1, v.2.1, v.2.2.1, v.2.2.2.1, oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1,
     ⟨v.2.2.2.2.2.1, v.2.2.2.2.2.2, claim, om.1, cout⟩, en⟩
 
@@ -63,8 +63,8 @@ def headItems (κ : ℕ) : List Item :=
 theorem treeItems_head (κ : ℕ) : ∃ rest, treeItems κ = headItems κ ++ rest := by
   refine ⟨?_, ?_⟩
   rotate_left
-  simp only [treeItems, Shape.treePart, Shape.keccakCore, headItems, List.cons_append,
-    List.nil_append, List.append_assoc, show κ - 1 - 1 = κ - 2 by omega]
+  simp only [treeItems, Shape.treePart, ↓reduceIte, Shape.keccakCoreNoRmfe, headItems,
+    List.cons_append, List.nil_append, List.append_assoc, show κ - 1 - 1 = κ - 2 by omega]
   rfl
 
 /-! ## Lanes -/
@@ -153,8 +153,7 @@ def treeHeadG (κ a : ℕ) : BM HeadC :=
   g2EqTab z [one] (sl.drop 1) >>= fun lanes ↦
   g2Dot z ((lanes.take 25).zip (ol ++ o')) >>= fun dot ↦
   g2Mul (sl.headD default) dot cst >>= fun value ↦
-  g2EqTab z [one] ((u :: ρ).take 4) >>= fun mu ↦
-  pure ⟨δ, ρ, dd, u, ol ++ o', sl, cst, lanes, mu, value⟩
+  pure ⟨δ, ρ, dd, u, ol ++ o', sl, cst, lanes, [], value⟩
 
 /-! ## Algebra -/
 
@@ -182,14 +181,14 @@ theorem eqTab_ev2 {one : C2} {tab : List C2} (hone : one.val M = 1) (pt : List C
   simp [hone, Function.comp_def]
   rfl
 
-/-- **The head gadget's cells represent the head's values and leanVM's first claim.** -/
+/-- **The head gadget's cells represent the head's values and the unpacked first claim.** -/
 def HeadRep (M : Mem) (o : HeadC) (v : HeadV) : Prop :=
   o.δ.map (kv M) = v.1 ∧ o.ρ.map (ev2 M) = v.2.1 ∧ o.dd.map (ev2 M) = v.2.2.1 ∧ ev2 M o.u = v.2.2.2.1 ∧
     o.o.map (ev2 M) = oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1 ∧ o.sl.map (ev2 M) = v.2.2.2.2.2.1 ∧
     ev2 M o.cst = v.2.2.2.2.2.2 ∧ o.lanes.map (ev2 M) = eqKernelF (v.2.2.2.2.2.1.drop 1) ∧
-    o.mu.map (ev2 M) = (firstClaimSF Shape.v1 (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1)
+    o.mu.map (ev2 M) = (firstClaimT (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1)
       (v.2.2.2.2.2.1.drop 1) (oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1) v.2.2.2.2.2.2).mu ∧
-    ev2 M o.value = (firstClaimSF Shape.v1 (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1)
+    ev2 M o.value = (firstClaimT (v.2.2.2.1 :: v.2.1) (v.2.2.2.2.2.1.take 1)
       (v.2.2.2.2.2.1.drop 1) (oLow v.2.2.2.1 v.2.2.1 ++ v.2.2.2.2.1) v.2.2.2.2.2.2).value
 
 theorem zip_map_mul (f : C2 → E2) : ∀ (xs ys : List C2),
@@ -213,7 +212,7 @@ theorem treeHead_runs (κ a : ℕ) :
     (fun m ↦ hs_bind (hs_g2Mul _ _ _) fun t ht ↦ hs_mono (hs_g2Mul _ _ _) fun r hr ↦ by
       rw [hr, ht, hz, add_zero]) _) fun ol hol ↦ ?_
   refine hs_bind (hs_g2EqTab hz [one] _) fun lanes hlanes ↦ hs_bind (hs_g2Dot _ _) fun dot hdot ↦
-    hs_bind (hs_g2Mul _ _ _) fun value hvalue ↦ hs_bind (hs_g2EqTab hz [one] _) fun mu hmu ↦
+    hs_bind (hs_g2Mul _ _ _) fun value hvalue ↦
       hs_pure (runs_mono (runs_treeHead M κ a) fun v hv ↦ ?_)
   subst hv
   have hlan := eqTab_ev2 hone _ hlanes
@@ -225,7 +224,7 @@ theorem treeHead_runs (κ a : ℕ) :
       List.cons_append]
     simp only [ev2, hu1, FE2.toE2_add, FE2.fe2_mul_eq, FE2.toE2_one]
     norm_num
-  refine ⟨?_, ?_, ?_, rfl, ?_, ?_, rfl, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, rfl, ?_, ?_, rfl, ?_, rfl, ?_⟩
   · simp [words, kv, lk, List.map_map]; rfl
   · simp [draws, List.map_map]; rfl
   · simp [scal, List.map_map]; rfl
@@ -234,12 +233,9 @@ theorem treeHead_runs (κ a : ℕ) :
   · simp [draws, List.map_map]; rfl
   · rw [hlan, List.map_drop]
     simp [draws, List.map_map]; rfl
-  · rw [eqTab_ev2 hone _ hmu, List.map_take]
-    simp [firstClaimSF, headVals, draws, List.map_map]; rfl
   · rw [ev2, hvalue, FE2.toE2_add, FE2.fe2_mul_eq, hdot, hz, zero_add, ev2_sum, List.map_map]
-    simp only [firstClaimSF, dotF]
+    simp only [firstClaimT, dotF]
     rw [foldl_add_eq_sum, zero_add]
-    have hseg : Shape.v1.segments - 1 = 1 := by decide
     have hm : (FE2.toE2 ∘ fun e : C2 × C2 ↦ C2.val M e.1 * C2.val M e.2) =
         fun e ↦ ev2 M e.1 * ev2 M e.2 := by
       funext e; simp [ev2, FE2.fe2_mul_eq]
@@ -248,7 +244,7 @@ theorem treeHead_runs (κ a : ℕ) :
       simp [draws, List.map_map]
     have ho : (List.map (fun i ↦ ld2 (hA4 κ a + 2 * i)) (List.range 21)).map (ev2 M) =
         scal M (hA4 κ a) 21 := by simp [scal, List.map_map]
-    rw [hm, zip_map_mul, List.map_take, hlan, hd, List.map_append, hol', ho, hseg]
+    rw [hm, zip_map_mul, List.map_take, hlan, hd, List.map_append, hol', ho]
     simp only [headVals, List.take_succ_cons, List.take_zero, List.drop_succ_cons, List.drop_zero,
       eqKernelF, List.foldl_cons, List.foldl_nil, List.map_cons, List.map_nil, List.cons_append,
       List.nil_append, List.getD_cons_succ, List.getD_cons_zero, one_mul, List.headD_cons]

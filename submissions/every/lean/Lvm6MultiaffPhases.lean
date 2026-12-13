@@ -53,23 +53,6 @@ section Typed
 
 open Lvm6.Mb Lvm6.Ty
 
-theorem isMA_sumClaimG (nu : ℕ) (parts : List (E2 × LeanVM.Protocol.Verifier.Placement × List E2))
-    (value : E2) (ν : ℕ) : IsMA ν (sumClaimG nu parts value).weight :=
-  (isMA_listSum (fun p x ↦ p.1 * eqAboveG p.2.1 x * eqEvalF p.2.2 (x.take p.2.1.variableCount))
-    parts fun p _ ↦ ((isMA_above p.2.1 (isMA_eqEvalF p.2.2) ν).smul p.1).congr fun x _ ↦ by
-      ring).congr fun x _ ↦ by simp only [sumClaimG, sumF_eq_sum]
-
-/-- The mini-bus's three claims on `C_main`. -/
-theorem miniBusLProg6_ma (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (μ : ℕ) :
-    RetAll (fun cl : List ClaimE ↦ ∀ c ∈ cl, ∀ ν, IsMA ν c.1) (miniBusLProg6 L tabs μ) := by
-  unfold miniBusLProg6
-  refine RetAll.bind (RetAll.of_forall (fun b ↦ ?_) _)
-  show ∀ c ∈ (mbClaimsG L.nuMain tabs b).map (·.onStack), ∀ ν, IsMA ν c.1
-  intro c hc ν
-  obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
-  obtain ⟨s, -, rfl⟩ := List.mem_map.mp hc'
-  exact isMA_above _ (isMA_sumClaimG _ _ _) ν
-
 theorem isMA_regClaimE (Ti : TInst6) (s : Lvm.Typed.YSrc) (w : ℕ → ℕ) (r : List E2) (v : E2) (ν : ℕ) :
     IsMA ν (regClaimE Ti s w r v).1 := by
   refine (isMA_listSum (fun reg X ↦ if (reg.src == s) = true then ((List.range (2 ^ reg.log)).map
@@ -89,20 +72,17 @@ theorem typedProgE_ma (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc 
   unfold typedProgE
   refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun w ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun r ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
-  refine RetAll.bind (RetAll.mono (fun cl hcl ↦ ?_) (miniBusLProg6_ma L Ti.mbT miniDepth))
-  show TypedMA (typedClaimsE Ti w.1 w.2.2 r.1 r.2 cl)
+  show TypedMA (typedClaimsE Ti w.1 w.2.2)
   refine ⟨fun c hc ν ↦ ?_, fun c hc ν ↦ ?_⟩
   · simp only [typedClaimsE, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
-    · exact isMA_above _ (isMA_eqEvalF _) ν
-    · exact isMA_regClaimE _ _ _ _ _ ν
-  · simp only [typedClaimsE, List.cons_append, List.nil_append, List.mem_cons] at hc
-    rcases hc with rfl | rfl | hc
     · exact isMA_regClaimE _ _ _ _ _ ν
     · exact isMA_regClaimE _ _ _ _ _ ν
-    · exact hcl c hc ν
+  · simp only [typedClaimsE, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · exact isMA_regClaimE _ _ _ _ _ ν
+    · exact isMA_regClaimE _ _ _ _ _ ν
 
 /-- **The typed phase's claims are multiaffine** (`recClaim` places the `C_rec` ones). -/
 theorem typedPhase6_ma (sh : Shape) (i : TyInst6) :

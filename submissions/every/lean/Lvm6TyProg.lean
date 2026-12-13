@@ -1,6 +1,6 @@
--- New for lvm6 Y1 (2026-11-22): the typed phases at `E = GF(2^128)` (zerocheck, wiring, relayout, A23, the mini-bus),
+-- New for lvm6 Y1 (2026-11-22): the typed phases at `E = GF(2^128)` (zerocheck, wiring, A23),
 -- re-parameterised from season 1's S2GT/S2GL (`LvmE2TProg`, `LvmS2GLMid`): one `E` relation per slot (two `K`
--- coordinates, no `ω`), `Φ_Q` in 43 variables, claims at `E` (no re/im split), the mini-bus at `E`; and the frozen
+-- coordinates, no `ω`), `Φ_Q` in 43 variables, claims at `E` (no re/im split); and the frozen
 -- statement `TypedSpecEStmt` (docs/lvm6/stages/Y1-typed.md §2.1). Definitions only; proofs in `Lvm6Ty*`.
 import Lvm6MbProg
 import LvmE2TWiring
@@ -17,13 +17,12 @@ are removed here (A1 Q1):
   (`NoE3`) has no other entries, so `WiringRelE` is then S1's relation (`Lvm6TyZero.wiringRelE_iff`).
 * **`Φ_Q`** (`PhiQE`) is the sparse extension of the four matrices in `phiVarsE = 2 + 20 + 21 = 43` variables
   (matrix in 2 bits, then `x`, then `y`); A23 draws `κ ∈ E2^2`.
-* **The claims** are `E2` claims (`Lvm6.Mb.ClaimE`), one per region and one point claim (no split into `K`-linear
-  halves); the mini-bus's three claims follow on `C_main`.
+* **The claims** are `E2` claims (`Lvm6.Mb.ClaimE`), one per region (`S_flat` and `σ′` on `C_rec`, `com` and `KS`
+  on `C_main`).
 
 The order on the wire (FORMAT6-T-typed.md §1): `τ` (20 groups `G(1)`), 20 equality-mode rounds (`E(2)`, `G(2)`),
-`A, B, C`; `γ` (`G(2)`), 21 rounds (`E(2)`, `G(2)`), four matrix and four region values; `relayRounds`
-relayout rounds (18 at `P17`),
-`v_R`; `κ` (2 groups `G(1)`), `h` (44 scalars), `t` (`G(6)`); the mini-bus (`Lvm6.Mb.miniBusLProg6`).
+`A, B, C`; `γ` (`G(2)`), 21 rounds (`E(2)`, `G(2)`), four matrix and four region values; `κ` (2 groups `G(1)`),
+`h` (44 scalars), `t` (`G(6)`).
 -/
 
 set_option autoImplicit false
@@ -32,8 +31,7 @@ namespace Lvm6.Ty
 
 open Lvm.Loop Lvm.Typed Lvm.E2V LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile
 open LeanVM.Protocol.EndToEnd.Front
-open Lvm.M3 (Tab inst KeysOk AllSc LayOk FixOk)
-open Lvm6.Mb (ClaimE BClaimG miniBusLProg6 mbLinB6 miniDepth stackOf gAB gLam gRd gY gYl kG)
+open Lvm6.Mb (ClaimE kG)
 open scoped ENNReal
 
 /-! ## Proof-of-work bits (`g = ⌈log₂(8c/7)⌉`, PARAM §1) -/
@@ -54,14 +52,12 @@ abbrev gT : ℕ := 6
 /-! ## The typed instance -/
 
 /-- **A typed instance at `E2`** (season 1's `TInst` without the statement's public values, which the phases take
-as an argument): the program, its layout, the mini-bus's tables and where the regions live. -/
+as an argument): the program, its layout, and where the regions live. -/
 structure TInst6 where
   /-- The program. -/
   Q : Program
   /-- Its typed layout. -/
   lay : Lay
-  /-- The mini-bus's tables. -/
-  mbT : List Tab
   /-- The `C_main` word of a committed word. -/
   comW : ℕ → ℕ
   /-- The `C_main` word of a `KS` alias word. -/
@@ -188,14 +184,6 @@ def wireProgE (Ti : TInst6) (pw : ℕ → Lvm.FK) (v : List E2) : VerifierProgra
     e2Reads 4 >>= fun vs ↦ e2Reads 4 >>= fun rv ↦
       VerifierProgram.require (rf.2 = wGE γ vs * (sumF rv + virtE Ti pw rf.1)) >>= fun _ ↦ pure (rf.1, vs, rv)
 
-/-- The relayout's kernel at `E2`. -/
-def relayKernE (Ti : TInst6) (ry r : List E2) : E2 := regSumT Ti (fun s ↦ s == .sflat) (fun y ↦ eqAtF r (Ti.sflatW y)) ry
-
-/-- **The `S_flat` relayout at `E2`**: `relayRounds` rounds of degree 2; `v_R`. Returns `(r, v_R)`. -/
-def relayProgE (Ti : TInst6) (ry : List E2) (vS : E2) : VerifierProgram (List E2 × E2) :=
-  sumcheckE2 gWire vS 3 (List.replicate relayRounds none) >>= fun rf ↦ e2Read >>= fun vR ↦
-    VerifierProgram.require (rf.2 = relayKernE Ti ry rf.1 * vR) >>= fun _ ↦ pure (rf.1, vR)
-
 /-- A23's line from `a` to `b`. -/
 def lineE (a b : List E2) (t : E2) : List E2 := List.zipWith (fun x y ↦ x + t * (x + y)) a b
 
@@ -220,28 +208,26 @@ def regClaimE (Ti : TInst6) (s : YSrc) (w : ℕ → ℕ) (r : List E2) (v : E2) 
 /-- The claims the typed phases hand the opening: on `C_rec`, on `C_main`. -/
 abbrev OpenClaimsE : Type := List ClaimE × List ClaimE
 
-/-- **The typed claims at `E2`**: on `C_rec` the relayout's point claim (`C_rec`'s whole `⟨relayRounds, 0⟩`) and
-`σ′`'s; on
-`C_main` the committed block's, the `KS` aliases' and the mini-bus's three. -/
-def typedClaimsE (Ti : TInst6) (ry rv rr : List E2) (vR : E2) (cl : List ClaimE) : OpenClaimsE :=
-  ([(BClaimG.point ⟨relayRounds, 0⟩ rr vR).onStack, regClaimE Ti .sigma Ti.sigmaW ry (rv.getD 2 0)],
-    [regClaimE Ti .com Ti.comW ry (rv.getD 0 0), regClaimE Ti .ks Ti.ksW ry (rv.getD 3 0)] ++ cl)
+/-- **The typed claims at `E2`**: on `C_rec` the `S_flat` and `σ′` region claims; on `C_main` the committed block's
+and the `KS` aliases' region claims. -/
+def typedClaimsE (Ti : TInst6) (ry rv : List E2) : OpenClaimsE :=
+  ([regClaimE Ti .sflat Ti.sflatW ry (rv.getD 1 0), regClaimE Ti .sigma Ti.sigmaW ry (rv.getD 2 0)],
+    [regClaimE Ti .com Ti.comW ry (rv.getD 0 0), regClaimE Ti .ks Ti.ksW ry (rv.getD 3 0)])
 
-/-- **The typed phases at `E2`**: zerocheck, wiring, relayout, A23 at `Φ_Q` (the incoming accumulator `acc`), the
-mini-bus at `E2`; the claims. -/
-@[irreducible] noncomputable def typedProgE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK)
+/-- **The typed phases at `E2`**: zerocheck, wiring, A23 at `Φ_Q` (the incoming accumulator `acc`); the four
+region claims. -/
+@[irreducible] noncomputable def typedProgE (Ti : TInst6) (_L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK)
     (acc : List E2 × E2) : VerifierProgram OpenClaimsE :=
-  zeroProgE >>= fun z ↦ wireProgE Ti pw z.2 >>= fun w ↦ relayProgE Ti w.1 (w.2.2.getD 1 0) >>= fun r ↦
+  zeroProgE >>= fun z ↦ wireProgE Ti pw z.2 >>= fun w ↦
     accProgE Ti.Q Ti.lay acc.2 acc.1 (z.1 ++ w.1) w.2.1 >>= fun _ ↦
-      miniBusLProg6 L Ti.mbT miniDepth >>= fun cl ↦ pure (typedClaimsE Ti w.1 w.2.2 r.1 r.2 cl)
+      pure (typedClaimsE Ti w.1 w.2.2)
 
 /-! ## The relation, the accumulator, the errors -/
 
-/-- **The typed half of a good pair at `E2`**: the relation at `E2` on the candidate's words, and the mini-bus
-balances. -/
-def TGoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → Lvm.FK)
+/-- **The typed half of a good pair at `E2`**: the relation at `E2` on the candidate's words. -/
+def TGoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK)
     (p : Column L.nuMain × Column L.nuRec) : Prop :=
-  WiringRelE Ti.Q Ti.lay (Ti.zOf L pw p.1 p.2) ∧ M3Holds (inst L Ti.mbT hτ) () (stackOf L p.1 p.2)
+  WiringRelE Ti.Q Ti.lay (Ti.zOf L pw p.1 p.2)
 
 /-- **The incoming accumulator holds at `Φ_Q`** (43 variables). -/
 def AccOkE (Ti : TInst6) (acc : List E2 × E2) : Prop := PhiQE Ti.Q Ti.lay acc.1 = acc.2
@@ -251,40 +237,31 @@ def TClaimsHoldE (L : Lvm.M3.Lay) (out : OpenClaimsE) (p : Column L.nuMain × Co
   (∀ c ∈ out.1, ClaimE.Holds L.nuRec c p.2) ∧ (∀ c ∈ out.2, ClaimE.Holds L.nuMain c p.1)
 
 /-- **The typed phases' error side conditions at `E2`**: every group's escape (`L₀·errG g c`; A23's `κ` and `t`
-without `L₀`, their escapes do not depend on the candidates), the mini-bus's groups with the follower's lead `T`. -/
-structure TErrsE (L₀ : ℕ) (εmax T : ℝ≥0∞) : Prop where
+without `L₀`, their escapes do not depend on the candidates). -/
+structure TErrsE (L₀ : ℕ) (εmax : ℝ≥0∞) : Prop where
   tau : (L₀ : ℝ≥0∞) * errG gTau 1 ≤ εmax
   zero : (L₀ : ℝ≥0∞) * errG gZero 3 ≤ εmax
   gamma : (L₀ : ℝ≥0∞) * errG gGamma 2 ≤ εmax
   wire : (L₀ : ℝ≥0∞) * errG gWire 2 ≤ εmax
   kappa : errG gKappa 1 ≤ εmax
   t : errG gT phiVarsE ≤ εmax
-  ab : (L₀ : ℝ≥0∞) * errG gAB (4 * 2 ^ miniDepth) + T ≤ εmax
-  lam : (L₀ : ℝ≥0∞) * errG gLam 2 + T ≤ εmax
-  rd : (L₀ : ℝ≥0∞) * errG gRd 5 + T ≤ εmax
-  y : (L₀ : ℝ≥0∞) * errG gY 2 + T ≤ εmax
-  yl : (L₀ : ℝ≥0∞) * errG gYl 4 + T ≤ εmax
 
-/-- `εI = 7·2^-131`, every group's cap (PARAM §1). -/
-noncomputable def εI : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+/-- `εI = 25·2^-133`, every group's cap (PARAM §1). -/
+noncomputable def εI : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 /-! ## The frozen statement -/
 
-/-- **`typedSpecE`'s statement** (frozen; Y1-typed.md §2.1; BLUEPRINT §5 T4): from `G ∧ firstWord ∧ Doomed C (TGoodE
-∧ R ∧ AccOkE)` to the doom of the returned `E2` claims with `R`, generic in the candidate sets `C` and the carried
-`R`; lead `0` (the first event is a nonce); the errors `TErrsE`. -/
+/-- **`typedSpecE`'s statement**: from `G ∧ Doomed C (TGoodE ∧ R ∧ AccOkE)` to the doom of the returned `E2` claims
+with `R`, generic in the candidate sets `C` and the carried `R`; lead `0`, follower `0`; the errors `TErrsE`. -/
 def TypedSpecEStmt : Prop :=
-  ∀ (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc : List E2 × E2) (hτL : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ)
+  ∀ (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc : List E2 × E2)
     (C : List Ev → Set (Column L.nuMain × Column L.nuRec)) (R : Column L.nuMain × Column L.nuRec → Prop)
-    {L₀ : ℕ} {εmax T : ℝ≥0∞} (G : List Ev → Prop),
-    Ti.Ok → Ti.MapsFit L → L.nuRec = relayRounds → acc.1.length = phiVarsE →
-    AllSc Ti.mbT → LayOk L Ti.mbT → KeysOk Ti.mbT → FixOk Ti.mbT → mbLinB6 Ti.mbT = true →
-    (inst L Ti.mbT hτL).μBus = miniDepth →
+    {L₀ : ℕ} {εmax : ℝ≥0∞} (G : List Ev → Prop),
+    Ti.Ok → Ti.MapsFit L → acc.1.length = phiVarsE →
     (∀ h₀ l, G h₀ → C (h₀ ++ l) = C h₀) → (∀ h, (C h).Finite) → (∀ h, (C h).ncard ≤ L₀) →
-    εmax < 1 → TErrsE L₀ εmax T →
+    TErrsE L₀ εmax →
     Nonempty (Spec (typedProgE Ti L pw acc)
-      (fun h ↦ G h ∧ (∃ W, firstWord h = some W) ∧
-        Doomed C (fun p ↦ TGoodE Ti L hτL pw p ∧ R p ∧ AccOkE Ti acc) h)
-      (fun out h ↦ Doomed C (fun p ↦ TClaimsHoldE L out p ∧ R p) h) εmax 0 T)
+      (fun h ↦ G h ∧ Doomed C (fun p ↦ TGoodE Ti L pw p ∧ R p ∧ AccOkE Ti acc) h)
+      (fun out h ↦ Doomed C (fun p ↦ TClaimsHoldE L out p ∧ R p) h) εmax 0 0)
 
 end Lvm6.Ty

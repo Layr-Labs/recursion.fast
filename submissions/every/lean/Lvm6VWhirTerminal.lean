@@ -67,8 +67,8 @@ theorem terminalValueF_eq (s : List FE2) (a : FK) :
 def finRowsArrayOK (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
   let coeffs := s.toArray
   let hi := s.drop 512
-  decide (∀ k : Fin 29,
-    let position := kOfNat (posNF 17 7 qv k)
+  decide (∀ k : Fin 26,
+    let position := kOfNat (posNF 18 7 qv k)
     foldRowF (FE2.ofK position) 5 rs (laneF false π r r.os[(k : ℕ)]?) 0 =
       terminalValueF coeffs hi (nwFH position))
 
@@ -79,8 +79,8 @@ theorem finRowsArrayOK_eq : finRowsArrayOK = finRowsOK := by
   simp only [terminalValueF_eq]
 
 def fFinArray (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 9 5) fun rs => VF.bind (fE2Reads 517) fun s => VF.bind (fGrp 16 4) fun qv =>
-  VF.bind (fQuery 2 (posListF 17 7 29 qv)) fun r => fun π tr =>
+  VF.bind (fRounds 9 5) fun rs => VF.bind (fE2Reads 517) fun s => VF.bind fSep fun _ => VF.bind (fGrp 17 3) fun qv =>
+  VF.bind (fQuery 2 (posListF 18 7 26 qv)) fun r => fun π tr =>
     if finRowsArrayOK π rs s qv r then
       fSumP 2 (fun y => φ (alphasF 5 rs ++ y)) (mleLF 9 s) 9 [] (foldsCF 5 rs σ) π tr
     else none

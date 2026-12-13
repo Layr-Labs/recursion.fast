@@ -106,7 +106,7 @@ theorem outsideOffset_agree {i : Nat} (hi : i ≤ planP17.length)
   exact checked
 
 def groupBase (o : Open6Q) : Nat :=
-  if o.i0 = 961 then 16154 else if o.i0 = 2493 then 38856 else 52266
+  if o.i0 = 727 then 10335 else if o.i0 = 2259 then 32737 else 44250
 
 theorem groupBase_correct {o : Open6Q} (ho : o ∈ opensTabP17) :
     eLane6 planP17 o.i0 = groupBase o ∧ eLane6 signedPlan o.i0 = groupBase o := by
@@ -143,17 +143,17 @@ theorem physicalWord_at {o : Open6Q} (ho : o ∈ opensTabP17) {j : Nat}
   rcases ho with rfl | rfl | rfl
   · simp [physicalWord, h]
   · have h0 : ¬groupContains o0 j := by
-      change ¬(16154 ≤ j ∧ j < 38504)
-      change 38856 ≤ j ∧ j < 51051 at h
+      change ¬(10335 ≤ j ∧ j < 32385)
+      change 32737 ≤ j ∧ j < 43035 at h
       omega
     simp [physicalWord, h0, h]
   · have h0 : ¬groupContains o0 j := by
-      change ¬(16154 ≤ j ∧ j < 38504)
-      change 52266 ≤ j ∧ j < 59922 at h
+      change ¬(10335 ≤ j ∧ j < 32385)
+      change 44250 ≤ j ∧ j < 51452 at h
       omega
     have h1 : ¬groupContains o1 j := by
-      change ¬(38856 ≤ j ∧ j < 51051)
-      change 52266 ≤ j ∧ j < 59922 at h
+      change ¬(32737 ≤ j ∧ j < 43035)
+      change 44250 ≤ j ∧ j < 51452 at h
       omega
     simp [physicalWord, h0, h1, h]
 
@@ -376,7 +376,7 @@ theorem canonicalWords_decode (ws : List Word) (size : hashedLen6 signedPlan ≤
   · intro j hj
     rw [canonicalWords_at _ (by omega), physicalWord_matches hi hj]
 
-theorem physicalWord_bounds {size j : Nat} (stream : 60048 ≤ size) (hj : j < size) :
+theorem physicalWord_bounds {size j : Nat} (stream : 51578 ≤ size) (hj : j < size) :
     physicalWord j < size := by
   unfold physicalWord
   split_ifs with h0 h1 h2
@@ -401,7 +401,7 @@ def logicalMem (M : Lvm.Loop.Mem) : Lvm.Loop.Mem :=
   { M with k := fun j => M.k (physicalWord j) }
 
 theorem logicalMem_view {M : Lvm.Loop.Mem} {ws : List Word}
-    (h : ∀ j < ws.length, M.k j = Lvm.QLink.laneK ws j) (enough : 60048 ≤ ws.length) :
+    (h : ∀ j < ws.length, M.k j = Lvm.QLink.laneK ws j) (enough : 51578 ≤ ws.length) :
     ∀ j < (canonicalWords ws).length, (logicalMem M).k j = Lvm.QLink.laneK (canonicalWords ws) j := by
   intro j hj
   rw [canonicalWords_length] at hj

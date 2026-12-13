@@ -37,13 +37,13 @@ open Lvm6.X (lensD leafLsD stride6 piece6 pieces6 readTrace6 leftOf6 sigOf child
 /-- The number of lanes of the `STREAM` slot (`P17`: a slot is `2^18` words). -/
 abbrev nL : ℕ := 2 ^ 18
 
-/-- The stream lanes as the extractor reads them: window word `33 · 2^18 + u`. -/
-def Ws (q : Stack) (u : ℕ) : Word := Lvm6.X.stW q (33 * stride6 + u)
+/-- The stream lanes as the extractor reads them: window word `8 · 2^18 + u`. -/
+def Ws (q : Stack) (u : ℕ) : Word := Lvm6.X.stW q (8 * stride6 + u)
 
 /-- **The two stream-word readers agree.** -/
 theorem stW_bridge (q : Stack) (j : ℕ) : (Lvm6.Node.Asm.stW q j).val.toBitVec = Ws q j := by
   unfold Lvm6.Node.Asm.stW Ws Lvm6.X.stW
-  rw [show QD.streamIdx j = 33 * stride6 + j by simp only [QD.streamIdx, QD.recSlot, stride6]; omega]
+  rw [show QD.streamIdx j = 8 * stride6 + j by simp only [QD.streamIdx, QD.recSlot, stride6]; omega]
   rfl
 
 theorem wsS_eq (q : Stack) : Lvm6.Node.Asm.wsS q = (List.range nL).map (Ws q) :=
@@ -158,16 +158,16 @@ def entOk (e : PE6) : Bool :=
   | .node .. => e.len == 64
   | _ => false
 
-/-- `entOk` with `Nat.beq` (`leafLsD = [368, 256]`), for the kernel. -/
+/-- `entOk` with `Nat.beq` (`leafLsD = [336, 256, 512]`), for the kernel. -/
 def entOkF (e : PE6) : Bool :=
   Nat.beq (e.len % 8) 0 && match e.k with
-  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 368 || Nat.beq e.len 256 || Nat.beq e.len 512)
-  | .leaf => (Nat.beq e.len 368 || Nat.beq e.len 256 || Nat.beq e.len 512) && !(Nat.beq e.len 64)
+  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 336 || Nat.beq e.len 256 || Nat.beq e.len 512)
+  | .leaf => (Nat.beq e.len 336 || Nat.beq e.len 256 || Nat.beq e.len 512) && !(Nat.beq e.len 64)
   | .node .. => Nat.beq e.len 64
   | _ => false
 
 theorem entOk_eq_F (e : PE6) : entOk e = entOkF e := by
-  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 368 || Nat.beq n 256 || Nat.beq n 512) := fun n ↦ by
+  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 336 || Nat.beq n 256 || Nat.beq n 512) := fun n ↦ by
     rw [Bool.eq_iff_iff]
     simp [leafLsD, Nat.beq_eq, or_assoc]
   rcases e with ⟨k, len⟩
@@ -324,12 +324,12 @@ theorem sigV_bridge (q : Stack) (o t : ℕ) :
     Nat.add_assoc]
 
 /-- **`σ'`**: the extractor's reader is the node theorem's. -/
-theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (33 * stride6 + 2 ^ 17) = Lvm6.Node.Asm.σOfS q := by
+theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (8 * stride6 + 2 ^ 17) = Lvm6.Node.Asm.σOfS q := by
   rw [Lvm6.Node.Asm.σOfS]
   refine sigOf_eq_sigAt' fun t _ => ?_
   have := sigV_bridge q 0 t
   rw [Nat.add_zero, Nat.add_zero] at this
-  rw [this, Ws, QD.sB, show 33 * stride6 + (2 ^ 17 + t) = 33 * stride6 + 2 ^ 17 + t by ring]
+  rw [this, Ws, QD.sB, show 8 * stride6 + (2 ^ 17 + t) = 8 * stride6 + 2 ^ 17 + t by ring]
 
 /-! ## The readers -/
 
@@ -337,7 +337,7 @@ theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (33 * stride6 + 2 ^ 17) =
 theorem sigLeaf6_eq (q : Stack) : sigLeaf6 q = Lvm6.Node.Asm.σlOfS q := by
   rw [sigLeaf6, Lvm6.Node.Asm.σlOfS]
   refine sigOf_eq_sigAt' fun t _ => ?_
-  rw [sigV_bridge q 597 t, Ws, QD.sB, show 33 * stride6 + (2 ^ 17 + 597 + t) = 33 * stride6 + 2 ^ 17 + 597 + t by
+  rw [sigV_bridge q 597 t, Ws, QD.sB, show 8 * stride6 + (2 ^ 17 + 597 + t) = 8 * stride6 + 2 ^ 17 + 597 + t by
     ring]
 
 

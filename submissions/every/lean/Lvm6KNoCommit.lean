@@ -96,34 +96,30 @@ theorem nc_packRoundsN (g : ℕ) : ∀ (rs : List E2) (value : E2), (packRoundsN
     exact nc_bind' (nc_roundPolyE2 3 value (some r)) fun _ ↦ nc_bind' (nc_e2Sample g) fun _ ↦
       nc_bind' (nc_packRoundsN g rs _) fun _ ↦ nc_ret _
 
-theorem nc_layer6 (logSteps step : ℕ) (claim : KClaim E2) : (layer6 logSteps step claim).NoCommit := by
-  unfold layer6 layerTailE2N
-  generalize productBits = a
+theorem nc_layer6 (κ step : ℕ) (claim : KClaim E2) : (layer6 κ step claim).NoCommit := by
+  unfold layer6 layerTailT
   generalize keccakLocalBits = b
   generalize (3 : ℕ) = c
-  exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
-    nc_bind' (nc_e2Sample _) fun _ ↦ nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
-      nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
-        nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
+  exact nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
+    nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
+      nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
 
-theorem nc_layers6 (logSteps : ℕ) (steps : List ℕ) :
-    ∀ claim : KClaim E2, (layers6 logSteps steps claim).NoCommit := by
+theorem nc_layers6 (κ : ℕ) (steps : List ℕ) :
+    ∀ claim : KClaim E2, (layers6 κ steps claim).NoCommit := by
   induction steps with
   | nil => intro claim; exact nc_ret _
   | cons step steps ih =>
     intro claim
     rw [layers6.eq_2]
-    unfold layer6 layerTailE2N
-    generalize productBits = a
+    unfold layer6 layerTailT
     generalize keccakLocalBits = b
     generalize (3 : ℕ) = c
     refine nc_bind' ?_ ih
-    exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
-      nc_bind' (nc_e2Sample _) fun _ ↦ nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
-        nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
-          nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
+    exact nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
+      nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
+        nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
 
-theorem nc_kHead6 (P base : ℕ) (inst output : List E2) : (kHead6 P base inst output).NoCommit := by
+theorem nc_kHead6 (κ base : ℕ) (inst output : List E2) : (kHead6 κ base inst output).NoCommit := by
   unfold kHead6
   generalize List.range 12 = st
   generalize (5 : ℕ) = a
@@ -132,17 +128,17 @@ theorem nc_kHead6 (P base : ℕ) (inst output : List E2) : (kHead6 P base inst o
     nc_bind' (nc_layers6 _ _ _) fun _ ↦ nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦
       nc_bind' nc_e2Read fun _ ↦ nc_bind' (nc_require _) fun _ ↦ nc_ret _
 
-theorem nc_treeEnd6 (P : ℕ) (claim : KClaim E2) : (treeEnd6 P claim).NoCommit := by
+theorem nc_treeEnd6 (κ : ℕ) (claim : KClaim E2) : (treeEnd6 κ claim).NoCommit := by
   unfold treeEnd6
   generalize (64 : ℕ) = a
-  generalize (11 : ℕ) = b
+  generalize (7 : ℕ) = b
   exact nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
     nc_bind' (nc_require _) fun _ ↦ nc_ret _
 
-theorem nc_spongeEnd6 (P : ℕ) (claim : KClaim E2) : (spongeEnd6 P claim).NoCommit := by
+theorem nc_spongeEnd6 (κ : ℕ) (claim : KClaim E2) : (spongeEnd6 κ claim).NoCommit := by
   unfold spongeEnd6
   generalize (64 : ℕ) = a
-  generalize (10 : ℕ) = b
+  generalize (6 : ℕ) = b
   exact nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
     nc_bind' (nc_require _) fun _ ↦ nc_ret _
 
@@ -156,7 +152,7 @@ theorem nc_treeProg (κ : ℕ) : (treeProg κ).NoCommit := by
       nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_kHead6 _ _ _ _) fun _ ↦
         nc_bind' (nc_treeEnd6 _ _) fun _ ↦ nc_ret _
 
-theorem nc_spongeCore6 (P : ℕ) (inst output : List E2) : (spongeCore6 P inst output).NoCommit := by
+theorem nc_spongeCore6 (κ : ℕ) (inst output : List E2) : (spongeCore6 κ inst output).NoCommit := by
   unfold spongeCore6
   exact nc_bind' (nc_kHead6 _ _ _ _) fun _ ↦ nc_bind' (nc_spongeEnd6 _ _) fun _ ↦ nc_ret _
 

@@ -201,66 +201,64 @@ theorem fq_pack (g g' : ℕ) : ∀ (rs : List E2) (value : E2),
       FollowsQ.bind (fq_e2Sample L g g') fun _ _ ↦ (fq_pack g g' rs _).bind_ret fun _ h ↦ by simp [h]
     exact (fq_e2Reads L 2).bind_ret fun _ _ ↦ trivial
 
-theorem layer_items (κ : ℕ) : P18.layer κ =
-    [.E 47] ++ ([.G 6] ++ (rep (κ - 3) (rnd 2 2) ++ (rep 11 (rnd 3 2) ++ ([.E 3] ++ [.G 2])))) := by
-  simp only [Lvm6.Shape.layer, List.append_assoc]
+theorem layer_items (κ : ℕ) : P18.layerNoRmfe κ =
+    rep (κ + 1) (rnd 2 2) ++ (rep 11 (rnd 3 2) ++ ([.E 3] ++ [.G 2])) := by
+  simp only [Lvm6.Shape.layerNoRmfe, List.append_assoc]
   rfl
 
-/-- **One layer** follows `P18.layer κ` on a claim whose point has `κ − 3` coordinates. -/
-theorem fq_layer6 (κ step : ℕ) (cl : KClaim E2) (hpt : cl.point.length = κ - 3) :
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = κ - 3) (layer6 κ step cl) (opsOf L (P18.layer κ)) := by
+/-- **One zero-RMFE layer** follows `P18.layerNoRmfe κ` on a claim whose point has `κ + 1` coordinates. -/
+theorem fq_layer6 (κ step : ℕ) (cl : KClaim E2) (hpt : cl.point.length = κ + 1) :
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = κ + 1) (layer6 κ step cl) (opsOf L (P18.layerNoRmfe κ)) := by
   rw [layer_items]
   simp only [opsOf_append]
-  unfold layer6 layerTailE2N
-  refine FollowsQ.bind (fq_e2Reads L 47) fun _ _ ↦ FollowsQ.bind (o₁ := []) (fq_require _) fun _ _ ↦
-    FollowsQ.bind (fq_e2Sample L _ 6) fun _ _ ↦ ?_
+  unfold layer6 layerTailT
   refine FollowsQ.bind ((fq_pack L _ 2 cl.point _).congr (by rw [hpt])) fun vp hvp ↦ ?_
   refine FollowsQ.bind (fq_sumcheck L _ 2 4 (by norm_num) 11 _) fun _ _ ↦ ?_
   exact FollowsQ.bind (fq_e2Reads L 3) fun _ _ ↦ FollowsQ.bind (o₁ := []) (fq_require _) fun _ _ ↦
     (fq_e2Sample L _ 2).bind_ret fun _ _ ↦ by simp only [hvp, hpt]
 
 /-- **The layers** `steps`. -/
-theorem fq_layers6 (κ : ℕ) : ∀ (steps : List ℕ) (cl : KClaim E2), cl.point.length = κ - 3 →
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = κ - 3) (layers6 κ steps cl)
-      (opsOf L (rep steps.length (P18.layer κ)))
+theorem fq_layers6 (κ : ℕ) : ∀ (steps : List ℕ) (cl : KClaim E2), cl.point.length = κ + 1 →
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = κ + 1) (layers6 κ steps cl)
+      (opsOf L (rep steps.length (P18.layerNoRmfe κ)))
   | [], _, hpt => ⟨rfl, hpt⟩
   | s :: steps, cl, hpt => by
-    rw [List.length_cons, show rep (steps.length + 1) (P18.layer κ) = P18.layer κ ++ rep steps.length (P18.layer κ)
-      from rfl, opsOf_append]
+    rw [List.length_cons, show rep (steps.length + 1) (P18.layerNoRmfe κ) =
+        P18.layerNoRmfe κ ++ rep steps.length (P18.layerNoRmfe κ) from rfl, opsOf_append]
     exact FollowsQ.bind (fq_layer6 L κ s cl hpt) fun c hc ↦ fq_layers6 κ steps c hc
 
-/-- The items of `kHead6` (§6.2 rows 6–9). -/
+/-- The items of `kHead6` (§6.2 rows 6–9, zero-RMFE). -/
 def headCoreItems (κ : ℕ) : List Item :=
-  [.G 3, .D 5] ++ ([.E 1] ++ (rep 12 (P18.layer κ) ++ (rep 6 (rnd 2 2) ++ [.E 1])))
+  [.G 3, .D 5] ++ ([.E 1] ++ (rep 12 (P18.layerNoRmfe κ) ++ (rep 6 (rnd 2 2) ++ [.E 1])))
 
-/-- **Rows 6–9** follow their items (`inst` of `P + 4` coordinates). -/
-theorem fq_kHead6 (P base : ℕ) (inst output : List E2) (hi : inst.length = P + 4) :
-    FollowsQ (fun hd : HeadOut ↦ hd.claim.point.length = P + 1) (kHead6 P base inst output)
-      (opsOf L (headCoreItems (P + 4))) := by
+/-- **Rows 6–9** follow their items (`inst` of `κ` coordinates). -/
+theorem fq_kHead6 (κ base : ℕ) (inst output : List E2) (hi : inst.length = κ) :
+    FollowsQ (fun hd : HeadOut ↦ hd.claim.point.length = κ + 1) (kHead6 κ base inst output)
+      (opsOf L (headCoreItems κ)) := by
   unfold kHead6 headCoreItems
   simp only [opsOf_append]
   refine FollowsQ.bind (fq_gPoint L _ 3 5) fun sl hsl ↦ FollowsQ.bind (fq_e2Read.congr (ops_E L 1).symm)
     fun cst _ ↦ ?_
-  have hpt : (firstClaimSF Shape.v1 inst (sl.take 1) (sl.drop 1) output cst).point.length = P + 4 - 3 := by
-    simp only [firstClaimSF, List.length_append, List.length_drop, List.length_take, hi, hsl]
+  have hpt : (firstClaimT inst (sl.take 1) (sl.drop 1) output cst).point.length = κ + 1 := by
+    simp only [firstClaimT, List.length_append, List.length_take, hi, hsl]
     omega
-  refine FollowsQ.bind ((fq_layers6 L (P + 4) (List.range 12) _ hpt).congr (by rw [List.length_range]))
+  refine FollowsQ.bind ((fq_layers6 L κ (List.range 12) _ hpt).congr (by rw [List.length_range]))
     fun c hc ↦ ?_
   exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 6 _) fun _ _ ↦
-    (fq_e2Read.congr (ops_E L 1).symm).bind_nil fun _ _ ↦ fq_req_ret _ (by show c.point.length = P + 1; omega)
+    (fq_e2Read.congr (ops_E L 1).symm).bind_nil fun _ _ ↦ fq_req_ret _ hc
 
-/-- **The sponge's input end** follows `spEndItems`. -/
-theorem fq_spongeEnd6 (P : ℕ) (claim : KClaim E2) :
-    FollowsQ (fun _ ↦ True) (spongeEnd6 P claim) (opsOf L (rep 10 (rnd 2 2)) ++ opsOf L [.E 64]) := by
+/-- **The sponge's input end** follows `spEndItems` (zero-RMFE: 6 slot rounds). -/
+theorem fq_spongeEnd6 (h : ℕ) (claim : KClaim E2) :
+    FollowsQ (fun _ ↦ True) (spongeEnd6 h claim) (opsOf L (rep 6 (rnd 2 2)) ++ opsOf L [.E 64]) := by
   unfold spongeEnd6
-  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 10 _) fun _ _ ↦
+  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 6 _) fun _ _ ↦
     (fq_e2Reads L 64).bind_nil fun _ _ ↦ fq_req_ret _ trivial
 
-/-- **The tree's input end** follows `treeEndItems`. -/
-theorem fq_treeEnd6 (P : ℕ) (claim : KClaim E2) :
-    FollowsQ (fun _ ↦ True) (treeEnd6 P claim) (opsOf L (rep 11 (rnd 2 2)) ++ opsOf L [.E 64]) := by
+/-- **The tree's input end** follows `treeEndItems` (zero-RMFE: 7 rounds). -/
+theorem fq_treeEnd6 (κ : ℕ) (claim : KClaim E2) :
+    FollowsQ (fun _ ↦ True) (treeEnd6 κ claim) (opsOf L (rep 7 (rnd 2 2)) ++ opsOf L [.E 64]) := by
   unfold treeEnd6
-  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 11 _) fun _ _ ↦
+  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 7 _) fun _ _ ↦
     (fq_e2Reads L 64).bind_nil fun _ _ ↦ fq_req_ret _ trivial
 
 theorem ops_K (n : ℕ) : opsOf L [.K n] = List.replicate n .rd := by
@@ -279,21 +277,21 @@ theorem fq_kReads : ∀ n, FollowsQ (fun l : List K ↦ l.length = n) (kReads n)
       ((fq_kReads n).congr (ops_K L n)).bind_ret fun _ h ↦ by simp [h]
 
 theorem spItems_eq (h : ℕ) : spItems h =
-    rep h [.G 1] ++ ([.E 25] ++ (headCoreItems h ++ (rep 10 (rnd 2 2) ++ [.E 64]))) := by
-  simp only [spItems, spCallerItems, coreItems, Shape.keccakCore, headCoreItems, List.append_assoc,
-    List.cons_append, List.nil_append]
+    rep h [.G 1] ++ ([.E 25] ++ (headCoreItems h ++ (rep 6 (rnd 2 2) ++ [.E 64]))) := by
+  simp only [spItems, spCallerItems, coreItems, Shape.keccakCoreNoRmfe, ↓reduceIte, headCoreItems,
+    List.append_assoc, List.cons_append, List.nil_append]
   rfl
 
 theorem treeItems_eq (κ : ℕ) : treeItems κ = [.K 4] ++ ([.G 5, .D (κ - 2)] ++ ([.E 8] ++ ([.G 1] ++
-    ([.E 21] ++ (headCoreItems κ ++ (rep 11 (rnd 2 2) ++ [.E 64])))))) := by
-  simp only [treeItems, Shape.treePart, Shape.keccakCore, headCoreItems, List.append_assoc,
-    List.cons_append, List.nil_append, show κ - 1 - 1 = κ - 2 by omega]
+    ([.E 21] ++ (headCoreItems κ ++ (rep 7 (rnd 2 2) ++ [.E 64])))))) := by
+  simp only [treeItems, Shape.treePart, ↓reduceIte, Shape.keccakCoreNoRmfe, headCoreItems,
+    List.append_assoc, List.cons_append, List.nil_append, show κ - 1 - 1 = κ - 2 by omega]
   rfl
 
 theorem linkItems_eq (hk : ℕ) : linkItems hk = rep (hk + 5) [.G 1] ++ (rep hk (rnd 2 2) ++ [.E 4]) := by
   simp only [linkItems, List.append_assoc]
 
-/-- **The tree batch follows `treeItems κ`** (FORMAT6 §6.2). -/
+/-- **The tree batch follows `treeItems κ`** (FORMAT6 §6.2, zero-RMFE). -/
 theorem treeProg_follows (κ : ℕ) (hκ : 4 ≤ κ) : Follows (treeProg κ) (opsOf L (treeItems κ)) := by
   refine FollowsQ.follows (Q := fun _ ↦ True) ?_
   rw [treeItems_eq]
@@ -302,19 +300,17 @@ theorem treeProg_follows (κ : ℕ) (hκ : 4 ≤ κ) : Follows (treeProg κ) (op
   refine FollowsQ.bind (fq_kReads L 4) fun _ _ ↦ FollowsQ.bind (fq_gPoint L _ 5 (κ - 2)) fun ρ hρ ↦
     FollowsQ.bind (fq_e2Reads L 8) fun _ _ ↦ FollowsQ.bind (fq_e2Sample L _ 1) fun u _ ↦
     FollowsQ.bind (fq_e2Reads L 21) fun _ _ ↦ ?_
-  rw [show headCoreItems κ = headCoreItems (κ - 4 + 4) by rw [Nat.sub_add_cancel hκ]]
-  exact FollowsQ.bind (fq_kHead6 L (κ - 4) 8 (u :: ρ) _ (by simp only [List.length_cons, hρ]; omega))
+  exact FollowsQ.bind (fq_kHead6 L κ 17 (u :: ρ) _ (by simp only [List.length_cons, hρ]; omega))
     fun _ _ ↦ (fq_treeEnd6 L _ _).bind_ret fun _ _ ↦ trivial
 
-/-- **The sponge caller and its core follow `spItems h`** (FORMAT6 §T and §6.3). -/
-theorem spCaller6_follows (h : ℕ) (hh : 4 ≤ h) : Follows (spCaller6 h) (opsOf L (spItems h)) := by
+/-- **The sponge caller and its core follow `spItems h`** (FORMAT6 §T and §6.3, zero-RMFE). -/
+theorem spCaller6_follows (h : ℕ) (_hh : 4 ≤ h) : Follows (spCaller6 h) (opsOf L (spItems h)) := by
   refine FollowsQ.follows (Q := fun _ ↦ True) ?_
   rw [spItems_eq]
   simp only [opsOf_append]
   unfold spCaller6 spongeCore6
   refine FollowsQ.bind (fq_e2Samples L _ 1 h) fun r hr ↦ FollowsQ.bind (fq_e2Reads L 25) fun _ _ ↦ ?_
-  rw [show headCoreItems h = headCoreItems (h - 4 + 4) by rw [Nat.sub_add_cancel hh]]
-  exact (FollowsQ.bind (Q := fun _ ↦ True) (fq_kHead6 L (h - 4) 25 r _ (by omega)) fun _ _ ↦
+  exact (FollowsQ.bind (Q := fun _ ↦ True) (fq_kHead6 L h 25 r _ hr) fun _ _ ↦
     (fq_spongeEnd6 L _ _).bind_ret (Q := fun _ ↦ True) fun _ _ ↦ trivial).bind_ret fun _ _ ↦ trivial
 
 /-- **The sponge link follows `linkItems hk`** (FORMAT6 §T). -/
@@ -369,10 +365,10 @@ theorem allS_rep {x : List Item} (hx : AllS x) (m : ℕ) : AllS (rep m x) := by
 
 theorem allS_rnd (n g : ℕ) : AllS (rnd n g) := by simp [AllS, rnd, simpleB]
 
-theorem allS_layer (κ : ℕ) : AllS (P18.layer κ) := by
+theorem allS_layer (κ : ℕ) : AllS (P18.layerNoRmfe κ) := by
   rw [layer_items]
-  exact allS_append (by simp [AllS, simpleB]) (allS_append (by simp [AllS, simpleB]) (allS_append (allS_rep (allS_rnd 2 2) _)
-    (allS_append (allS_rep (allS_rnd 3 2) _) (by simp [AllS, simpleB]))))
+  exact allS_append (allS_rep (allS_rnd 2 2) _)
+    (allS_append (allS_rep (allS_rnd 3 2) _) (by simp [AllS, simpleB]))
 
 theorem allS_head (κ : ℕ) : AllS (headCoreItems κ) :=
   allS_append (by simp [AllS, simpleB]) (allS_append (by simp [AllS, simpleB]) (allS_append (allS_rep (allS_layer κ) _)

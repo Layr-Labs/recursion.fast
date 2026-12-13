@@ -39,7 +39,7 @@ theorem qacc6_congr (Q Q' : Program) : qacc6 Q = qacc6 Q' := rfl
 
 theorem ty6_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : ty6 Ti = ty6 Ti' := by
   funext pubC ain yIn own ownY a gate
-  simp only [ty6, wire6, relay6, pubBase, sflatBase, onesOf, h, qacc6_congr Ti.Q Ti'.Q]
+  simp only [ty6, wire6, pubBase, onesOf, h, qacc6_congr Ti.Q Ti'.Q]
 
 theorem node6E_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : node6E Ti = node6E Ti' := by
   funext pubC ain yIn own ownY gate
@@ -80,9 +80,9 @@ abbrev OkAt (c : Ctx) (M : Mem) {α : Type} (m : BM α) (q : Ptr) : Prop :=
 theorem famQ6_parts {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (famQ6 lay) p) :
     OkAt c M (n6 lay) p ∧ OkAt c M (layerLink) (pL lay p) ∧
       OkAt c M (qsig6 sigI sigIl sbC) (pS lay p) ∧ OkAt c M (sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) (pY lay p) ∧
-      OkAt c M (ccGo (n6 lay p).1 lay (mbTD lay) ccbC gateC) (pC lay p) := by
-  obtain ⟨h1, h2⟩ := ok_bind' (m := n6 lay) (f := fun o ↦ famR >>= fun _ ↦ ccGo o lay (mbTD lay) ccbC gateC) h
-  obtain ⟨h3, h4⟩ := ok_bind' (m := famR) (f := fun _ ↦ ccGo (n6 lay p).1 lay (mbTD lay) ccbC gateC) h2
+      OkAt c M (ccGo (n6 lay p).1 lay ccbC gateC) (pC lay p) := by
+  obtain ⟨h1, h2⟩ := ok_bind' (m := n6 lay) (f := fun o ↦ famR >>= fun _ ↦ ccGo o lay ccbC gateC) h
+  obtain ⟨h3, h4⟩ := ok_bind' (m := famR) (f := fun _ ↦ ccGo (n6 lay p).1 lay ccbC gateC) h2
   obtain ⟨h5, h6⟩ := ok_bind' (m := layerLink) (f := fun _ ↦
     (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦ sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) h3
   obtain ⟨h7, h8⟩ := ok_bind' (m := qsig6 sigI sigIl sbC >>= fun _ ↦ pure ())
@@ -111,11 +111,11 @@ theorem signedChildDigest {M : Mem} {I : SigIn} {ws : List Word} {B : Nat}
     {ks : Nat → K} {Yl Mx X : Nat → Nat → K}
     (h : SignedChildLink (digAt M.k I.cL) ws)
     (hsize : hashedLen6 signedPlan ≤ (wordsBytes ws).length)
-    (hB : B ≤ 7168) (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) ks
-      (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
+    (hB : B ≤ 3072) (hout : Lvm.KG.OutRel 12 25 ks Yl)
+    (hlink : Lvm.KG.SpongeLink 12 (rowsBK2 B 3471 3936) ks
+      (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X))
     (hBL : B = Lvm.KSponge.nBlk (hashedLen6 signedPlan))
-    (hM : ∀ i < 7168, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
+    (hM : ∀ i < 3072, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
     (hmd : ∀ l < 4, M.k (I.md + l) = FK.ofBF64 (Yl l (B - 1))) :
     digAt M.k I.md = traceDigest (physicalTrace ws) :=
   (digAt_of_cells6 hmd).trans (traceDigest_of_stream6 hB hout hlink h.1 hsize h.2.2 hBL hM)
@@ -198,7 +198,7 @@ def powG64B : Bool := P6.all fun e ↦ match e.k with
   | .fs _ g => decide (g ≤ 64)
   | _ => true
 
-theorem powG64B_P17 : powG64B = true := ((Bool.and_eq_true _ _).mp Mb.nodeStaticB_true).2
+theorem powG64B_P17 : powG64B = true := ((Bool.and_eq_true _ _).mp nodeStaticB_true).2
 
 theorem powG64 {i : ℕ} (hi : i < P6.length) {st g : ℕ} (hk : (P6.getD i default).k = .fs st g) :
     g ≤ 64 := by

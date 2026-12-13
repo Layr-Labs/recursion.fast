@@ -25,26 +25,26 @@ theorem tw_e2Samples (g : ℕ) : ∀ n, TwinF (List.map FE2.toE2) (e2Samples g n
   | n + 1 => tw_bind (f := fun x => e2Samples g n >>= fun xs => pure (x :: xs)) (tw_e2Sample g) fun x =>
       tw_bind (tw_e2Samples g n) fun xs => tw_pure rfl
 
-/-- **Fast `spongeCore6 P inst output`.** -/
-def fSpongeCore6 (P : ℕ) (inst output : List FE2) : VF (HeadOutF × EndOutF) :=
-  VF.bind (fKHead6 P 25 inst output) fun hd =>
-  VF.bind (fSpongeEnd6 P (toKF hd.claim)) fun en => VF.pure (hd, en)
+/-- **Fast `spongeCore6 κ inst output` (zero-RMFE).** -/
+def fSpongeCore6 (κ : ℕ) (inst output : List FE2) : VF (HeadOutF × EndOutF) :=
+  VF.bind (fKHead6 κ 25 inst output) fun hd =>
+  VF.bind (fSpongeEnd6 κ (toKF hd.claim)) fun en => VF.pure (hd, en)
 
 /-- The decoding of the core's value. -/
 def coreD (r : HeadOutF × EndOutF) : Lvm6.K.HeadOut × Lvm6.K.EndOut := (r.1.dec, r.2.dec)
 
-theorem tw_spongeCore6 (P : ℕ) (inst output : List FE2) :
-    TwinF coreD (Lvm6.K.spongeCore6 P (inst.map FE2.toE2) (output.map FE2.toE2)) (fSpongeCore6 P inst output) := by
+theorem tw_spongeCore6 (κ : ℕ) (inst output : List FE2) :
+    TwinF coreD (Lvm6.K.spongeCore6 κ (inst.map FE2.toE2) (output.map FE2.toE2)) (fSpongeCore6 κ inst output) := by
   unfold Lvm6.K.spongeCore6
   refine tw_bind (tw_kHead6 _ _ _ _) fun hd => ?_
   rw [show (HeadOutF.dec hd).claim = (toKF hd.claim).dec from (toKF_dec _).symm]
   exact tw_bind (tw_spongeEnd6 _ _) fun en => tw_pure rfl
 
-/-- **Fast `spCaller6 h`.** -/
+/-- **Fast `spCaller6 h` (zero-RMFE).** -/
 def fSpCaller6 (h : ℕ) : VF (List FE2 × List FE2 × (HeadOutF × EndOutF)) :=
   VF.bind (fE2Samples gC1 h) fun r =>
   VF.bind (fE2Reads 25) fun v =>
-  VF.bind (fSpongeCore6 (h - 4) r v) fun res => VF.pure (r, v, res)
+  VF.bind (fSpongeCore6 h r v) fun res => VF.pure (r, v, res)
 
 /-- The decoding of the caller's value. -/
 def spD (r : List FE2 × List FE2 × (HeadOutF × EndOutF)) : Lvm6.K.SpOut :=

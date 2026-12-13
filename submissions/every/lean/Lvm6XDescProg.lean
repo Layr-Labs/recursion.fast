@@ -362,7 +362,7 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
 12,789 at `P17` (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
 theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
   have e0 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
-  have e1 : sizeIR (lamIR 20 19 0 0) = 14754 := by decide +kernel
+  have e1 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
   have e2 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
   have e3 : sizeIR (lamIR 18 17 0 0) = 13444 := by decide +kernel
   have e4 : sizeIR (lamIR 17 16 0 0) = 12789 := by decide +kernel
@@ -370,7 +370,7 @@ theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) �
   rcases i with _ | _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
   · exact e1.le.trans (by norm_num)
-  · exact e3.le.trans (by norm_num)
+  · exact e2.le.trans (by norm_num)
   · exact e3.le.trans (by norm_num)
   · exact e4.le.trans (by norm_num)
 
@@ -382,7 +382,7 @@ theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeI
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
   have e0 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 20 19 0 0) = 1617 := by decide +kernel
+  have e1 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
   have e2 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
   have e3 : sizeIR (laneIR 18 17 0 0) = 1617 := by decide +kernel
   have e4 : sizeIR (laneIR 17 16 0 0) = 1617 := by decide +kernel
@@ -390,7 +390,7 @@ theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B)
   rcases i with _ | _ | _ | _ | i
   · exact e0.le
   · exact e1.le
-  · exact e3.le
+  · exact e2.le
   · exact e3.le
   · exact e4.le
 

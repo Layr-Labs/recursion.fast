@@ -49,27 +49,27 @@ theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.
     ← a0, ← a1, show wB6 i + (2 * 2 ^ l) * ↑p + (2 * bitsToNat u + 1) = wB6 i + (2 * 2 ^ l) * ↑p + 2 * bitsToNat u + 1 by omega]
   rfl
 
-/-- **Level 0's rows**: the committed row with its 18 zero words made explicit (`tr0IR_sem`'s form). -/
+/-- **Level 0's rows**: the committed row with its 22 zero words made explicit (`tr0IR_sem`'s form). -/
 theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
-    (hc1 : (cs.getD 0 default).1 = 21) (hz : ∀ p, ∀ t < 18, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
-    (hrow : ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = ((cs.getD 0 default).2.2 p).getD (18 + t) 0) :
+    (hc1 : (cs.getD 0 default).1 = 21) (hz : ∀ p, ∀ t < 22, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
+    (hrow : ∀ p < 2 ^ 21, ∀ t < 42, rdK M (wB6 0 + 42 * p + t) = ((cs.getD 0 default).2.2 p).getD (22 + t) 0) :
     ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
+      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 22 0 ++ row p) ∧
       wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-      ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0 := by
-  let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop 18
-  have hrow' : ∀ p, ∀ t < 46, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (18 + t) 0 := fun p t _ ↦ by
+      ∀ p < 2 ^ 21, ∀ t < 42, rdK M (wB6 0 + 42 * p + t) = (row p).getD t 0 := by
+  let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop 22
+  have hrow' : ∀ p, ∀ t < 42, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (22 + t) 0 := fun p t _ ↦ by
     simp only [row, List.getD_eq_getElem?_getD, List.getElem?_drop]
-  have key : ∀ q, ∀ k < 64, (List.replicate 18 (0 : BF64) ++ row q).getD k 0 =
+  have key : ∀ q, ∀ k < 64, (List.replicate 22 (0 : BF64) ++ row q).getD k 0 =
       ((cs.getD 0 default).2.2 q).getD k 0 := by
     intro q k hk
-    by_cases h18 : k < 18
+    by_cases h18 : k < 22
     · rw [hz q k h18, List.getD_append _ _ _ _ (by simp [h18]), List.getD_eq_getElem?_getD,
         List.getElem?_replicate, if_pos h18]
       rfl
     · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_replicate, hrow' q _ (by omega),
-        show 18 + (k - 18) = k by omega]
-  refine ⟨row, (21, (cs.getD 0 default).2.1, fun p ↦ List.replicate 18 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
+        show 22 + (k - 22) = k by omega]
+  refine ⟨row, (21, (cs.getD 0 default).2.1, fun p ↦ List.replicate 22 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
     fun p hp t ht ↦ by rw [hrow p hp t ht, hrow' p t ht]⟩
   have e : cs[0]? = some (cs.getD 0 default) := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0]; rfl
@@ -91,8 +91,8 @@ theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
   obtain ⟨b1, -, -, b4⟩ := hrows 1 (by norm_num)
   obtain ⟨d1, -, -, d4⟩ := hrows 2 (by norm_num)
   exact ⟨rows0_bridge (by omega) a1 a3 a4,
-    holdsW_rows (i := 1) (h := 19) (by omega) b1 rfl rfl b4,
-    holdsW_rows (i := 2) (h := 17) (by omega) d1 rfl rfl d4,
+    holdsW_rows (i := 1) (h := 20) (by omega) b1 rfl rfl b4,
+    holdsW_rows (i := 2) (h := 18) (by omega) d1 rfl rfl d4,
     c0, c1, c2, i0, i1, s0⟩
 
 /-- **`FDep`'s cells** lie in `[2^25, 2^26)`, below the rows of commitment 0. -/

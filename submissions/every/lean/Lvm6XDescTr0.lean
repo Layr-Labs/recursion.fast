@@ -96,11 +96,11 @@ theorem sizeIR_tr0IR_le (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : siz
 tables, `Inv`, no output, the size, and the heap outside buffers `0..6` and the tables. -/
 theorem tr0IR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch : ℕ → ℕ} {tb tS : ℕ}
     (l : List (E2 × E2)) (s : St) (hM : Inv s.M)
-    (hb : regs ≤ base) (hb2 : base + 46 * 2 ^ h < 2 ^ 64)
-    (hdis0 : base + 46 * 2 ^ h ≤ bf 0 ∨ bf 0 + 128 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
+    (hb : regs ≤ base) (hb2 : base + 42 * 2 ^ h < 2 ^ 64)
+    (hdis0 : base + 42 * 2 ^ h ≤ bf 0 ∨ bf 0 + 128 * 2 ^ h ≤ base)
+    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 42, rdK s.M (base + 42 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
-    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 18 0 ++ row p)
+    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 22 0 ++ row p)
     (hB : ∀ k ≤ 6, regs ≤ bf k ∧ bf k + bsz h 0 6 k < 2 ^ 64 ∧ bf k + bsz h 0 6 k ≤ s.M.size)
     (hC : ∀ k < 6, regs ≤ ch k ∧ ch k + 4 < 2 ^ 64)
     (hD : ∀ k ≤ 6, ∀ k' ≤ 6, k ≠ k' → bf k + bsz h 0 6 k ≤ bf k' ∨ bf k' + bsz h 0 6 k' ≤ bf k)

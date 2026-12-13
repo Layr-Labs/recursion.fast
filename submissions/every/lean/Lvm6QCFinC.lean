@@ -6,8 +6,7 @@
 import Lvm6QCFinB
 import Lvm6SpProg
 import Lvm6TyStmt
-import Lvm6QDRelay
-import Lvm6MbMid
+import Lvm6QDWire
 
 /-!
 # The claim gadgets of the level-0 weight cell (CLG)
@@ -85,7 +84,7 @@ theorem eqEvalF_eq_eqPt : ∀ (a b : List E2), E2V.eqEvalF a b = eqPt a b
 theorem eqAtF_aligned {m t i : ℕ} (ht : t % 2 ^ m = 0) (hi : i < 2 ^ m) (X : List E2) :
     E2V.eqAtF X (t + i) = E2V.eqAtF (X.take m) i * E2V.eqAtF (X.drop m) (t / 2 ^ m) := by
   rcases le_or_gt m X.length with h | h
-  · rw [Mb.eqAtF_block h (Nat.dvd_of_mod_eq_zero ht) hi, Mb.eqAboveG_eq]
+  · exact QD.eqAtF_block X ht hi h
   · rw [List.drop_eq_nil_of_le h.le, List.take_of_length_le h.le,
       show E2V.eqAtF ([] : List E2) (t / 2 ^ m) = 1 from rfl, mul_one]
     obtain ⟨k, hk⟩ := (Nat.pow_dvd_pow 2 h.le).trans (Nat.dvd_of_mod_eq_zero ht)
@@ -164,18 +163,18 @@ theorem eqBitsClaim_ok (Pre : Mem → Prop) (a : List C2) (al : List E2) (w n : 
     hs_mono (hs_eqPtG hz (ev2_one' hone) _ x) fun r hr ↦ ?_)
   rw [hr, List.map_append, ha M hP, bitC_map (ev2_of_zero hz) (ev2_one' hone)]
 
-/-- **Claim 16** (`sp̃(r, ϱm) = c_out` on `SP`, slots 34–35, selector 17 on 5 bits): the point `(r, ϱm)` as
+/-- **Claim 16** (`sp̃(r, ϱm) = c_out` on `SP`, block 0 of `2^20`, selector `0` on `4` bits): the point `(r, ϱm)` as
 cells. -/
 theorem cOut_ok (Pre : Mem → Prop) (o : K.SpOut) (rc : List C2)
     (h : ∀ M, Pre M → rc.map (ev2 M) = o.1 ++ o.2.2.1.ϱm) :
-    ClaimAt Pre (SP.cOut o) (eqBitsClaimG rc 17 5) :=
-  eqBitsClaim_ok Pre rc _ 17 5 _ h
+    ClaimAt Pre (SP.cOut o) (eqBitsClaimG rc 0 4) :=
+  eqBitsClaim_ok Pre rc _ 0 4 _ h
 
-/-- **Claims 17 + ℓ** (`Ỹ_ℓ(r) = v_ℓ`, block `40·32 + ℓ`): the point `r` as cells. -/
+/-- **Claims 17 + ℓ** (`Ỹ_ℓ(r) = v_ℓ`, block `224 + ℓ`): the point `r` as cells. -/
 theorem cTied_ok (Pre : Mem → Prop) (o : K.SpOut) (l : ℕ) (rc : List C2)
     (h : ∀ M, Pre M → rc.map (ev2 M) = o.1) :
-    ClaimAt Pre (SP.cTied o l) (eqBitsClaimG rc (40 * 32 + l) 11) :=
-  eqBitsClaim_ok Pre rc _ (40 * 32 + l) 11 _ h
+    ClaimAt Pre (SP.cTied o l) (eqBitsClaimG rc (224 + l) 12) :=
+  eqBitsClaim_ok Pre rc _ (224 + l) 12 _ h
 
 /-! ## Window and block selectors -/
 
@@ -205,35 +204,7 @@ theorem claimAt_above {Pre : Mem → Prop} (p : LeanVM.Protocol.Verifier.Placeme
     ClaimAt Pre ((fun X ↦ Mb.eqAboveG p X * w (X.take p.variableCount)), v') (aboveG p G) :=
   fun c M hP x gate hg ↦ hsA_aboveG p x (hG c M hP _ gate hg)
 
-/-! ## Claim 46: the relayout's point claim on `C_rec` -/
-
-/-- Claim 46's gadget on the window `⟨r, off⟩` (any shape): the block `⟨r, 0⟩` (the relayout's `r` rounds),
-`eq(r, ·)`. -/
-def relayClaimGG (r off : ℕ) (rrc : List C2) : List C2 → Cell → BM C2 :=
-  aboveG ⟨r, off⟩ (aboveG ⟨r, 0⟩ (eqClaimG rrc))
-
-/-- Claim 46's gadget: `C_rec`'s window `⟨18, 33·2^18⟩`, the block `⟨18, 0⟩`, `eq(r, ·)`. -/
-def relayClaimG (rrc : List C2) : List C2 → Cell → BM C2 :=
-  aboveG ⟨18, Ty.recOff⟩ (aboveG ⟨Ty.relayRounds, 0⟩ (eqClaimG rrc))
-
-theorem relayClaimG_eq_G : relayClaimG = relayClaimGG 18 Ty.recOff := rfl
-
-/-- **Claim 46 on any window** (FORMAT6 §6.4 claim 1): the point `r` as cells. -/
-theorem relayClaim_okG (r off : ℕ) (Pre : Mem → Prop) (rrc : List C2) (rr : List E2) (vR : E2)
-    (h : ∀ M, Pre M → rrc.map (ev2 M) = rr) :
-    ClaimAt Pre (Ty.recClaimG r off ((Mb.BClaimG.point ⟨r, 0⟩ rr vR).onStack))
-      (relayClaimGG r off rrc) :=
-  claimAt_above (v := vR) _ (claimAt_above (v := vR) _
-    ((eqClaim_ok Pre rrc rr vR h).congr fun X ↦ (eqEvalF_eq_eqPt rr X).symm))
-
-/-- **Claim 46** (FORMAT6 §6.4 claim 1): the point `r` as cells. -/
-theorem relayClaim_ok (Pre : Mem → Prop) (rrc : List C2) (rr : List E2) (vR : E2)
-    (h : ∀ M, Pre M → rrc.map (ev2 M) = rr) :
-    ClaimAt Pre (Ty.recClaim ((Mb.BClaimG.point ⟨Ty.relayRounds, 0⟩ rr vR).onStack))
-      (relayClaimG rrc) :=
-  relayClaim_okG 18 Ty.recOff Pre rrc rr vR h
-
-/-! ## Region claims (47–49) -/
+/-! ## Region claims (46–49) -/
 
 /-- One aligned region and its target: `Σ_{i<2^m} eq(r, b+i)·eq(X, t+i)` in closed form. -/
 theorem regTerm_eq (r X : List E2) {lg b t : ℕ} (w : ℕ → ℕ) (hb : b % 2 ^ lg = 0)
@@ -325,6 +296,44 @@ theorem regClaim_ok (Pre : Mem → Prop) (Ti : Ty.TInst6) (s : Lvm.Typed.YSrc) (
     hs_mono (hs_regsG hz (ev2_one' hone) rc x _ z) fun o ho ↦ ?_)
   rw [ho, ev2_of_zero hz, zero_add, regClaimE_eq hA hr, h M hP]
 
+/-- **Claim 46** (`S_flat` on `C_rec`, FORMAT6 §6.4 claim 1): one region of `2^18` words at `bs`,
+targets `0 + p`. -/
+def sflatClaimG (rc : List C2) (bs : ℕ) : List C2 → Cell → BM C2 :=
+  aboveG ⟨18, Ty.recOff⟩ (regClaimG rc [(Ty.relayRounds, bs, 0)])
+
+/-- Claim 46's gadget on the window `⟨r, off⟩`, the `S_flat` region of `2^sl` words at `bs` targeting
+stream word `0` (any shape). -/
+def sflatClaimGG (r off sl : ℕ) (rc : List C2) (bs : ℕ) : List C2 → Cell → BM C2 :=
+  aboveG ⟨r, off⟩ (regClaimG rc [(sl, bs, 0)])
+
+theorem sflatClaimG_eq_G : sflatClaimG = sflatClaimGG 18 Ty.recOff Ty.relayRounds := rfl
+
+theorem sflatClaim_okG (r off sl : ℕ) (Pre : Mem → Prop) (Ti : Ty.TInst6)
+    (hok : Ti.Ok) (bs : ℕ)
+    (hf : (Ti.lay.yregs.filter fun r ↦ r.src == .sflat) = [⟨bs, sl, .sflat⟩])
+    (hw : ∀ p < 2 ^ sl, Ti.sflatW (bs + p) = p) (rc : List C2) (ry : List E2)
+    (v : E2) (hry : sl ≤ ry.length) (h : ∀ M, Pre M → rc.map (ev2 M) = ry) :
+    ClaimAt Pre (Ty.recClaimG r off (Ty.regClaimE Ti .sflat Ti.sflatW ry v)) (sflatClaimGG r off sl rc bs) := by
+  have hmem : (⟨bs, sl, .sflat⟩ : Lvm.Typed.YReg) ∈ Ti.lay.yregs := by
+    have : (⟨bs, sl, .sflat⟩ : Lvm.Typed.YReg) ∈
+        Ti.lay.yregs.filter (fun r ↦ r.src == .sflat) := by
+      rw [hf]; exact List.mem_singleton_self _
+    exact (List.mem_filter.mp this).1
+  have hA : RegAff Ti .sflat Ti.sflatW [(⟨bs, sl, .sflat⟩, 0)] := by
+    refine ⟨by rw [hf]; rfl, fun p hp ↦ ?_⟩
+    rw [List.mem_singleton] at hp
+    subst hp
+    exact ⟨QD.ok_aligned hok _ hmem, Nat.zero_mod _, fun i hi ↦ (hw i hi).trans (Nat.zero_add i).symm⟩
+  exact claimAt_above (v := v) _ (regClaim_ok Pre Ti .sflat Ti.sflatW _ hA rc ry v
+    (fun p hp ↦ by rw [List.mem_singleton] at hp; subst hp; exact hry) h)
+
+theorem sflatClaim_ok (Pre : Mem → Prop) (Ti : Ty.TInst6) (hok : Ti.Ok) (bs : ℕ)
+    (hf : (Ti.lay.yregs.filter fun r ↦ r.src == .sflat) = [⟨bs, Ty.relayRounds, .sflat⟩])
+    (hw : ∀ p < 2 ^ Ty.relayRounds, Ti.sflatW (bs + p) = p) (rc : List C2) (ry : List E2)
+    (v : E2) (hry : Ty.relayRounds ≤ ry.length) (h : ∀ M, Pre M → rc.map (ev2 M) = ry) :
+    ClaimAt Pre (Ty.recClaim (Ty.regClaimE Ti .sflat Ti.sflatW ry v)) (sflatClaimG rc bs) :=
+  sflatClaim_okG 18 Ty.recOff Ty.relayRounds Pre Ti hok bs hf hw rc ry v hry h
+
 /-- **Claim 47** (σ′ on `C_rec`, FORMAT6 §6.4 claim 2): one region of `2^11` words at `bg`,
 targets `sB + j`. -/
 def sigClaimG (rc : List C2) (bg : ℕ) : List C2 → Cell → BM C2 :=
@@ -362,55 +371,6 @@ theorem sigClaim_ok (Pre : Mem → Prop) (Ti : Ty.TInst6) (hok : Ti.Ok) (bg : �
     (v : E2) (hry : QD.sigLog ≤ ry.length) (h : ∀ M, Pre M → rc.map (ev2 M) = ry) :
     ClaimAt Pre (Ty.recClaim (Ty.regClaimE Ti .sigma Ti.sigmaW ry v)) (sigClaimG rc bg) :=
   sigClaim_okG 18 Ty.recOff QD.sigLog QD.sB (by decide) Pre Ti hok bg hf hw rc ry v hry h
-
-/-! ## The mini-bus sum claims (50–52) -/
-
-/-- The parts of a sum claim, one `aboveG`/`eqClaimG` instance per committed column: coefficient
-cell, block, point cells. -/
-def partsG : C2 → List (C2 × LeanVM.Protocol.Verifier.Placement × List C2) → List C2 → Cell →
-    BM C2
-  | acc, [], _, _ => pure acc
-  | acc, q :: qs, x, gate => aboveG q.2.1 (eqClaimG q.2.2) x gate >>= fun t ↦
-      g2Mul q.1 t acc >>= fun a ↦ partsG a qs x gate
-
-/-- The parts' values. -/
-def partsV (M : Mem) (qs : List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) :
-    List (E2 × LeanVM.Protocol.Verifier.Placement × List E2) :=
-  qs.map fun q ↦ (ev2 M q.1, q.2.1, q.2.2.map (ev2 M))
-
-theorem partsV_cons (q : C2 × LeanVM.Protocol.Verifier.Placement × List C2)
-    (qs : List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) :
-    partsV M (q :: qs) = (ev2 M q.1, q.2.1, q.2.2.map (ev2 M)) :: partsV M qs := rfl
-
-theorem hsA_partsG (x : List C2) {gate : Cell} : ∀ (qs : List (C2 × LeanVM.Protocol.Verifier.Placement ×
-    List C2)) (acc : C2), HsA c M (partsG acc qs x gate) fun o ↦ ev2 M o = ev2 M acc +
-      ((partsV M qs).map fun p ↦ p.1 * Mb.eqAboveG p.2.1 (x.map (ev2 M)) *
-        E2V.eqEvalF p.2.2 ((x.map (ev2 M)).take p.2.1.variableCount)).sum
-  | [], acc => hsA_pure (by simp [partsV])
-  | q :: qs, acc => by
-    refine hsA_bind (hsA_aboveG q.2.1 x (w := fun X ↦ eqPt (q.2.2.map (ev2 M)) X)
-      (hsA_of_hs (hs_eqClaimG _ _ _))) fun t ht ↦ hsA_bind (hsA_of_hs (hs_g2Mul q.1 t acc))
-        fun a ha ↦ hsA_mono (hsA_partsG x qs a) fun o ho ↦ ?_
-    rw [ho, ev2_mul ha, ht, partsV_cons, List.map_cons, List.sum_cons, eqEvalF_eq_eqPt]
-    ring
-
-/-- **A mini-bus claim's gadget** (`sumClaimG ν parts` on `C_main`'s window `⟨ν, 0⟩`). -/
-def mbClaimG (nu : ℕ) (qs : List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) :
-    List C2 → Cell → BM C2 :=
-  aboveG ⟨nu, 0⟩ fun x gate ↦ g2Zero ⟨gate, gate⟩ >>= fun z ↦ partsG z qs x gate
-
-/-- **Claims 50–52** (`mbClaimsG`'s push, pull, count, each `sumClaimG ν (mbPartsG …) …`): the
-parts' coefficients and points as cells. -/
-theorem mbClaim_ok (Pre : Mem → Prop) (nu : ℕ)
-    (qs : List (C2 × LeanVM.Protocol.Verifier.Placement × List C2))
-    (parts : List (E2 × LeanVM.Protocol.Verifier.Placement × List E2)) (v : E2)
-    (h : ∀ M, Pre M → partsV M qs = parts) :
-    ClaimAt Pre ((Mb.sumClaimG nu parts v).onStack) (mbClaimG nu qs) := by
-  refine claimAt_above (v := v) _ fun c M hP x gate _ ↦ ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Zero _)) fun z hz ↦ hsA_mono (hsA_partsG x qs z) fun o ho ↦ ?_
-  rw [ho, ev2_of_zero hz, zero_add, h M hP]
-  show _ = E2V.sumF _
-  rw [E2V.sumF_eq_sum]
 
 /-! ## Lane sums (42, 43, 45): `Σ_{l<N} eq(λ, l)·eq(p ++ bits(t + l, n), ·)` -/
 
@@ -590,22 +550,22 @@ theorem laneClaim_ok (Pre : Mem → Prop) (lc pc : List C2) (lam p : List E2) {N
     htp.1, hfs, hl, hp, ← hlen]
   simp only [List.map_take, List.map_drop]
 
-/-- **Claim 42** (`Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ')`, blocks `40·32 + ℓ`). -/
+/-- **Claim 42** (`Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ')`, blocks `224 + ℓ`). -/
 theorem cY_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
-    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1) :
-    ClaimAt Pre (SP.cY lk) (laneSumG lc pc 25 (40 * 32) 6 11) :=
-  laneClaim_ok Pre lc pc _ _ 11 _ (by norm_num) (by norm_num) h
+    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 12 ∧ pc.map (ev2 M) = lk.2.1.1) :
+    ClaimAt Pre (SP.cY lk) (laneSumG lc pc 25 224 5 12) :=
+  laneClaim_ok Pre lc pc _ _ 12 _ (by norm_num) (by norm_num) h
 
-/-- **Claim 43** (`Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', slot ℓ)`, blocks `17·64 + ℓ`). -/
+/-- **Claim 43** (`Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', slot ℓ)`, blocks `0 + ℓ`). -/
 theorem cIn_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
-    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1) :
-    ClaimAt Pre (SP.cIn lk) (laneSumG lc pc 25 (17 * 64) 6 11) :=
-  laneClaim_ok Pre lc pc _ _ 11 _ (by norm_num) (by norm_num) h
+    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 12 ∧ pc.map (ev2 M) = lk.2.1.1) :
+    ClaimAt Pre (SP.cIn lk) (laneSumG lc pc 25 0 5 12) :=
+  laneClaim_ok Pre lc pc _ _ 12 _ (by norm_num) (by norm_num) h
 
-/-- **Claim 45** (`Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<10})`, blocks `42·2^8 + ℓ` of `2^10` words, lane group `2^9`). -/
+/-- **Claim 45** (`Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<10})`, blocks `800 + ℓ` of `2^10` words, lane group `2^5`). -/
 theorem cX_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc pc : List C2)
-    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ pc.map (ev2 M) = lk.2.1.1.take 10) :
-    ClaimAt Pre (SP.cX lk) (laneSumG lc pc 17 (42 * 2 ^ 8) 9 14) :=
+    (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 12 ∧ pc.map (ev2 M) = lk.2.1.1.take 10) :
+    ClaimAt Pre (SP.cX lk) (laneSumG lc pc 17 800 5 14) :=
   laneClaim_ok Pre lc pc _ _ 14 _ (by norm_num) (by norm_num) h
 
 end Lvm6.QC

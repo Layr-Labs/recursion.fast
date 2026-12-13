@@ -570,7 +570,7 @@ theorem escape_arith33 (L n g : ℕ) (hg : g ≤ 64) :
           (2 ^ (64 - g) * (2 ^ 64) ^ 32 * (2 ^ 128) ^ 32))) := by ring
     _ = _ := by rw [key]; ring
 
-theorem εI_coe : ((7 * (2 : NNReal)⁻¹ ^ 131 : NNReal) : ℝ≥0∞) = εI := by
+theorem εI_coe : ((25 * (2 : NNReal)⁻¹ ^ 133 : NNReal) : ℝ≥0∞) = εI := by
   simp [εI, ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_inv, ENNReal.inv_pow]
 
 theorem εI_lt_one : εI < 1 := by

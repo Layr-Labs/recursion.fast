@@ -71,23 +71,51 @@ def dDraws : ℕ → VerifierProgram (List E2)
 def gPoint (g n : ℕ) : VerifierProgram (List E2) :=
   e2Sample g >>= fun c ↦ dDraws n >>= fun cs ↦ pure (c :: cs)
 
-/-! ## The layers (`verify_layer`, normalized, no separator) -/
+/-! ## The layers (zero-RMFE `D = 12, S = 2`, normalized, no separator) -/
 
-/-- **One layer** (§6.2 row 8): `E(47)`, the product check, `G(6)` → `s`, the eq-mode rounds over
-the point, 11 plain position rounds, `E(3)`, the final check, `G(2)` → `β`. -/
-def layer6 (logSteps step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
-  e2Reads productBits >>= fun product ↦
-  VerifierProgram.require (projectedF claim product + iotaSF Shape.v1 logSteps step claim *
-    sumF claim.mu = claim.value) >>= fun _ ↦
-  e2Sample gC46 >>= fun s ↦
-  packRoundsN gC3 claim.point (polyEvalF product s) >>= fun vp ↦
+/-- Shape of an unpacked 2-segment claim (`point.length = κ + 1`, `weights.length = 1600`). -/
+def ClaimShapeT {F : Type} (κ : ℕ) (c : KClaim F) : Prop :=
+  c.point.length = κ + 1 ∧ c.weights.length = 1600
+
+/-- The verifier's `iota` term for zero-RMFE `D = 12, S = 2` (generalized in `rc`). -/
+def iotaGT {F : Type} [Field F] (κ step : ℕ) (point : List F) (rc : UInt64 → F) : F :=
+  let segments := eqKernelF (point.drop κ)
+  sumF ((List.range 2).map fun segment ↦
+    segments.getD segment 0 * rc (Lvm.keccakRC.getD (12 * (segment + 1) - step - 1) 0))
+
+/-- The verifier's `iota` term on a `KClaim F` (zero-RMFE `D = 12, S = 2`). -/
+def iotaST {F : Type} [Field F] (κ step : ℕ) (claim : KClaim F) : F :=
+  iotaGT κ step claim.point fun c ↦
+    sumF ((List.range 64).filterMap fun z ↦
+      if c.toNat.testBit z then some (claim.weights.getD z 0) else none)
+
+/-- The unpacked first claim for `D = 12, S = 2`: committed middle state plus segment 1's output. -/
+def firstClaimT {F : Type} [Field F] [Algebra K F] (inst segment lanesPt output : List F)
+    (committed : F) : KClaim F :=
+  ⟨committed + (eqKernelF segment).getD 1 0 * dotF ((eqKernelF lanesPt).take 25) output,
+    [], inst ++ segment, firstWeightsF lanesPt⟩
+
+/-- Unpacked normalized layer tail (`packBits = 0`): `t`, final check (`κ = 1`), `β`, next claim. -/
+def layerTailT (claim : KClaim E2) (point : List E2) (lv : List E2 × E2) :
+    VerifierProgram (KClaim E2) :=
+  e2Reads 3 >>= fun t ↦
+  VerifierProgram.require (dotF ((eqKernelF lv.1).take keccakBits) claim.weights *
+    (t.getD 0 0 + (1 + t.getD 1 0) * t.getD 2 0) = lv.2) >>= fun _ ↦
+  e2Sample gC2 >>= fun beta ↦
+  pure ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), [], point,
+    linearTransposeF (batchWF lv.1 beta)⟩
+
+/-- **One zero-RMFE layer** (§6.2 row 8): `κ + 1` eq-mode rounds over row + segment, 11 plain
+position rounds, `E(3)`, final check, `G(2)` → `β`. -/
+def layer6 (κ step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
+  packRoundsN gC3 claim.point (claim.value + iotaST κ step claim) >>= fun vp ↦
   sumcheckE2 gC3 vp.1 4 (List.replicate keccakLocalBits none) >>= fun lv ↦
-  layerTailE2N claim s vp.2 lv
+  layerTailT claim vp.2 lv
 
 /-- The layers `steps`, in order. -/
-def layers6 (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
+def layers6 (κ : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
   | [], claim => pure claim
-  | step :: steps, claim => layer6 logSteps step claim >>= fun c ↦ layers6 logSteps steps c
+  | step :: steps, claim => layer6 κ step claim >>= fun c ↦ layers6 κ steps c
 
 /-! ## The weights (closed forms) -/
 
@@ -106,14 +134,14 @@ def spWt (rseg : E2) (w ϱs : List E2) (z : ℕ) : E2 :=
 def shW (w : List E2) (o z : ℕ) : E2 :=
   if z < 56 then w.getD (64 * o + z + 8) 0 else w.getD (64 * (o + 1) + z - 56) 0
 
-/-- `pw^L(o, z)`: the leaf map's pull-back (slots `0 … 3`). -/
-def pwL (w : List E2) (o z : ℕ) : E2 := if o < 4 then shW w o z else 0
+/-- `pw^L(o, z)`: the leaf map's pull-back (slots `9 … 12`). -/
+def pwL (w : List E2) (o z : ℕ) : E2 := if 9 ≤ o ∧ o < 13 then shW w (o - 9) z else 0
 
-/-- `pw^P(o, z)`: the parent map's pull-back (slots `0 … 7`, the same formula in `o`, N2). -/
-def pwP (w : List E2) (o z : ℕ) : E2 := if o < 8 then shW w o z else 0
+/-- `pw^P(o, z)`: the parent map's pull-back (slots `9 … 16`, the same formula in `o - 9`). -/
+def pwP (w : List E2) (o z : ℕ) : E2 := if 9 ≤ o ∧ o < 17 then shW w (o - 9) z else 0
 
-/-- `pw^M(o, z)`: the middle state (slots `8 … 32`), unshifted. -/
-def pwM (w : List E2) (o z : ℕ) : E2 := if 8 ≤ o ∧ o < 33 then w.getD (64 * (o - 8) + z) 0 else 0
+/-- `pw^M(o, z)`: the middle state (slots `17 … 41`), unshifted. -/
+def pwM (w : List E2) (o z : ℕ) : E2 := if 17 ≤ o ∧ o < 42 then w.getD (64 * (o - 17) + z) 0 else 0
 
 /-- The set bits of the parent constants `c^P` (`0x44`, pad at byte 65, `0x80` at byte 135). -/
 def cPbits : List ℕ := [2, 6, 520, 1087]
@@ -148,14 +176,14 @@ structure HeadOut where
   /-- The middle-state word `c_out`. -/
   cout : E2
 
-/-- **Rows 6–9** for a batch of `2^(P+4)` rows at the instance point `inst` with the output
-lanes `output`: `G(3) D(5)`, `c_st`, the first claim, 12 layers, the middle-state opening on
-slots `base + ℓ`. -/
-def kHead6 (P base : ℕ) (inst output : List E2) : VerifierProgram HeadOut :=
+/-- **Rows 6–9** for a batch of `2^κ` rows at the instance point `inst` with the output
+lanes `output`: `G(3) D(5)`, `c_st`, the unpacked first claim, 12 zero-RMFE layers, the
+middle-state opening on slots `base + ℓ`. -/
+def kHead6 (κ base : ℕ) (inst output : List E2) : VerifierProgram HeadOut :=
   gPoint gSeg 5 >>= fun sl ↦
   e2Read >>= fun cst ↦
-  layers6 (P + 4) (List.range 12)
-    (firstClaimSF Shape.v1 inst (sl.take 1) (sl.drop 1) output cst) >>= fun claim ↦
+  layers6 κ (List.range 12)
+    (firstClaimT inst (sl.take 1) (sl.drop 1) output cst) >>= fun claim ↦
   sumcheckE2 gC2 cst 3 (List.replicate 6 none) >>= fun om ↦
   e2Read >>= fun cout ↦
   VerifierProgram.require (midWt base (sl.headD 0) (sl.drop 1) om.1 * cout = om.2) >>= fun _ ↦
@@ -163,39 +191,36 @@ def kHead6 (P base : ℕ) (inst output : List E2) : VerifierProgram HeadOut :=
 
 /-- What an input end returns: the opening's sumcheck point, the slice point, the 64 slices. -/
 structure EndOut where
-  /-- The input opening's challenges (11 for the tree, 10 for the sponge). -/
+  /-- The input opening's challenges (7 for the zero-RMFE tree, 8 for the multi-segment sponge). -/
   ϱ : List E2
-  /-- The point of the 64 slice claims (`P + 4 + 6` coordinates). -/
+  /-- The point of the 64 slice claims (`κ + 6` coordinates for tree, `h + 8` for multi-segment sponge). -/
   pt : List E2
   /-- The slices `s₀ … s₆₃`. -/
   s : List E2
 
-/-- The claim value after the constants come off (`value'`, §6.2 row 10). -/
-def treeV' (P : ℕ) (claim : KClaim E2) : E2 :=
-  claim.value + (1 + claim.point.getD P 0) * claim.mu.sum *
-    ((1 + claim.point.getD (P - 1) 0) * cW claim.weights cPbits +
-      claim.point.getD (P - 1) 0 * cW claim.weights cLbits)
+/-- The claim value after the constants come off (`value'`, zero-RMFE §6.2 row 10). -/
+def treeV' (κ : ℕ) (claim : KClaim E2) : E2 :=
+  claim.value + (1 + claim.point.getD κ 0) *
+    ((1 + claim.point.getD (κ - 1) 0) * cW claim.weights cPbits +
+      claim.point.getD (κ - 1) 0 * cW claim.weights cLbits)
 
-/-- **The tree's input end** (§6.2 row 10): the constants off, 11 plain rounds (4 low row bits,
-the top row bit, 6 slot bits), 64 slices, the final check. `r'_seg = point[P]` (N1),
-`r_top = point[P − 1]`. -/
-def treeEnd6 (P : ℕ) (claim : KClaim E2) : VerifierProgram EndOut :=
-  sumcheckE2 gC2 (treeV' P claim) 3 (List.replicate 11 none) >>= fun lv ↦
+/-- **The tree's input end** (zero-RMFE §6.2 row 10): the constants off, 7 plain rounds (the top
+row bit, 6 slot bits), 64 slices, the final check. `r'_seg = point[κ]`, `r_top = point[κ − 1]`. -/
+def treeEnd6 (κ : ℕ) (claim : KClaim E2) : VerifierProgram EndOut :=
+  sumcheckE2 gC2 (treeV' κ claim) 3 (List.replicate 7 none) >>= fun lv ↦
   e2Reads 64 >>= fun s ↦
-  VerifierProgram.require (multilinearEvalF claim.mu (lv.1.take 4) *
-    ∑ z ∈ range 64, treeWt (claim.point.getD P 0) (claim.point.getD (P - 1) 0) (lv.1.getD 4 0)
-      claim.weights (lv.1.drop 5) z * s.getD z 0 = lv.2) >>= fun _ ↦
-  pure ⟨lv.1, lv.1.take 4 ++ claim.point.take (P - 1) ++ [lv.1.getD 4 0] ++ lv.1.drop 5, s⟩
+  VerifierProgram.require (∑ z ∈ range 64, treeWt (claim.point.getD κ 0) (claim.point.getD (κ - 1) 0)
+    (lv.1.getD 0 0) claim.weights (lv.1.drop 1) z * s.getD z 0 = lv.2) >>= fun _ ↦
+  pure ⟨lv.1, claim.point.take (κ - 1) ++ lv.1, s⟩
 
-/-- **The sponge's input end** (§6.3): 10 plain rounds (4 low bits, 6 slot bits), 64 slices, the
+/-- **The 2-segment sponge input end** (zero-RMFE): 6 plain slot rounds, 64 slices, the
 final check over slots `25m + ℓ`. -/
-def spongeEnd6 (P : ℕ) (claim : KClaim E2) : VerifierProgram EndOut :=
-  sumcheckE2 gC2 claim.value 3 (List.replicate 10 none) >>= fun lv ↦
+def spongeEnd6 (κ : ℕ) (claim : KClaim E2) : VerifierProgram EndOut :=
+  sumcheckE2 gC2 claim.value 3 (List.replicate 6 none) >>= fun lv ↦
   e2Reads 64 >>= fun s ↦
-  VerifierProgram.require (multilinearEvalF claim.mu (lv.1.take 4) *
-    ∑ z ∈ range 64, spWt (claim.point.getD P 0) claim.weights (lv.1.drop 4) z * s.getD z 0 =
-      lv.2) >>= fun _ ↦
-  pure ⟨lv.1, lv.1.take 4 ++ claim.point.take P ++ lv.1.drop 4, s⟩
+  VerifierProgram.require (∑ z ∈ range 64, spWt (claim.point.getD κ 0) claim.weights lv.1 z * s.getD z 0 =
+    lv.2) >>= fun _ ↦
+  pure ⟨lv.1, claim.point.take κ ++ lv.1, s⟩
 
 /-! ## The tree batch (§6.2) -/
 
@@ -227,25 +252,24 @@ def treeProg (κ : ℕ) : VerifierProgram TreeOut :=
   e2Reads 8 >>= fun dd ↦
   e2Sample gU >>= fun u ↦
   e2Reads 21 >>= fun o' ↦
-  kHead6 (κ - 4) 8 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
-  treeEnd6 (κ - 4) hd.claim >>= fun en ↦
+  kHead6 κ 17 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
+  treeEnd6 κ hd.claim >>= fun en ↦
   pure ⟨δ, ρ, dd, u, oLow u dd ++ o', hd, en⟩
 
-/-! ## The sponge batch (§6.3; caller and link: §T, season 1's) -/
+/-! ## The 2-segment sponge batch (superseded by `KB.spCaller6Multi` in §6.3) -/
 
-/-- **The sponge core** (§6.3): rows 6–10 with leanVM's slots `25m + ℓ`. -/
-def spongeCore6 (P : ℕ) (inst output : List E2) : VerifierProgram (HeadOut × EndOut) :=
-  kHead6 P 25 inst output >>= fun hd ↦ spongeEnd6 P hd.claim >>= fun en ↦ pure (hd, en)
+/-- **The 2-segment sponge core** (zero-RMFE): rows 6–10 with slots `25m + ℓ`. -/
+def spongeCore6 (κ : ℕ) (inst output : List E2) : VerifierProgram (HeadOut × EndOut) :=
+  kHead6 κ 25 inst output >>= fun hd ↦ spongeEnd6 κ hd.claim >>= fun en ↦ pure (hd, en)
 
 /-- What the sponge caller returns: `r`, the 25 output scalars, the core's output. -/
 abbrev SpOut : Type := List E2 × List E2 × (HeadOut × EndOut)
 
-/-- **The sponge caller** (season 1's `callerProgE2` around the v6 core): `h` instance
-coordinates (`G(1)` each), 25 scalars, the core; the slices go to ring switching. -/
+/-- **The 2-segment sponge caller**: `h` instance coordinates (`G(1)` each), 25 scalars, the core. -/
 def spCaller6 (h : ℕ) : VerifierProgram SpOut :=
   e2Samples gC1 h >>= fun r ↦
   e2Reads 25 >>= fun v ↦
-  spongeCore6 (h - 4) r v >>= fun res ↦
+  spongeCore6 h r v >>= fun res ↦
   pure (r, v, res)
 
 end Lvm6.K

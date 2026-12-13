@@ -14,11 +14,11 @@ open LeanVM.Parameters
 
 /-- **What the circuit's relation gives at a node** (`x`, `q`), for the phases `Φ` and the readers. -/
 def NodeFacts6 (Φ : Phases) (trOf : Stack → Trace) (σOf σlOf : Stack → Sig) (x : Hdr) (q : Stack) : Prop :=
-  ∃ (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
+  ∃ (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
     (p : Column L.nuMain × Column L.nuRec) (ws : List Word) (N B : ℕ) (ks : ℕ → K) (Yl Mx X : ℕ → ℕ → K),
     -- the program, the guard's static facts, the relation
     Ti.Q = progQ6 Ti.lay ∧ Ti.Q.wf = true ∧ Ti.Q.twinsOk = true ∧ NoE3 Ti.Q Ti.lay ∧ Ti.Ok ∧
-    ReaddOk Ti.Q (memTi Ti L pw p) ∧ TGoodE Ti L hτ pw p ∧
+    ReaddOk Ti.Q (memTi Ti L pw p) ∧ TGoodE Ti L pw p ∧
     -- `childLink6`'s inputs
     QIn6 physicalPlan opensP17 lay6 ws (memTi Ti L pw p) ∧ ws.length = 2 ^ 18 ∧ GInj N ∧
     (ctxOf Ti.Q).cells .K ≤ N ∧ sbC + 2 ^ 18 ≤ N ∧
@@ -31,10 +31,10 @@ def NodeFacts6 (Φ : Phases) (trOf : Stack → Trace) (σOf σlOf : Stack → Si
     -- the PoW rows
     PowRowsHold Ti.lay (Ti.zOf L pw p.1 p.2) ∧
     -- the node's sponge rows and digest cells (CB-4)
-    B ≤ 7168 ∧ Lvm.KG.OutRel 13 25 ks Yl ∧
-    Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X) ∧
+    B ≤ 3072 ∧ Lvm.KG.OutRel 12 25 ks Yl ∧
+    Lvm.KG.SpongeLink 12 (rowsBK2 B 3471 3936) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X) ∧
     B = Lvm.KSponge.nBlk (hashedLen6 P6) ∧
-    (∀ i < 7168, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l)) ∧
+    (∀ i < 3072, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l)) ∧
     (∀ l < 4, (memTi Ti L pw p).k (sigI.md + l) = FK.ofBF64 (Yl l (B - 1))) ∧
     -- the decision
     F6 Φ P17 (digAt (memTi Ti L pw p).k sigI.vk) (reassemble6 P6 (semanticTrace ws))

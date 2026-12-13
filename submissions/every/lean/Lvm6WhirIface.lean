@@ -98,7 +98,7 @@ theorem candsD_append {h : List Ev} (hp : HasOod h) (l : List Ev) : candsD (h ++
   rw [ballD_append hp.1, claim0_append hp]
 
 theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 21 (by norm_num))
-    (wordE true 0 (0 + 6) 21 (commits h)) (750014 - 6) (2 ^ 18 - 1 + 6)) := by
+    (wordE true 0 (0 + 6) 21 (commits h)) (748833 - 6) (2 ^ 18 - 1 + 6)) := by
   show ball ladD decD _ h = _
   unfold ball
   congr 1
@@ -106,8 +106,8 @@ theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 21 (by no
   simp only [Set.mem_setOf_eq, Finset.mem_coe, mem_tupleList]
   rfl
 
-/-- **The list bound** `L₀ = 80`. -/
-theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 80 := by
+/-- **The list bound** `L₀ = 92`. -/
+theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 92 := by
   rw [ballD_eq]
   refine ⟨Set.Finite.image _ (Finset.finite_toSet _), (Set.ncard_image_le (Finset.finite_toSet _)).trans ?_⟩
   rw [Set.ncard_coe_finset]
@@ -121,7 +121,7 @@ noncomputable def ID : OpeningIface where
   pinned_append h l hp := ⟨hp.1.append l, by rw [candsD_append hp.1]; exact hp.2⟩
   pinned_sub _ hp := hp.2
   ball := ballD
-  L₀ := 80
+  L₀ := 92
   ball_card h _ := ballD_card h
   ball_append h l hp := ballD_append hp.1.1 l
   cands_append h l hp := candsD_append hp.1 l

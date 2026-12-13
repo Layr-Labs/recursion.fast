@@ -32,10 +32,10 @@ variable {F : Type} [Field F]
 /-- The byte-shift pull-back on a weight function (`shW`). -/
 def shG (w : ℕ → F) (o z : ℕ) : F := if z < 56 then w (64 * o + z + 8) else w (64 * (o + 1) + z - 56)
 
-/-- **The tree end's sum, slot by slot**: `Σ_{o<33} e(o)·(a_o·Σ_z shW(o,z)·s_z [o < 8] + C·Σ_z w(64(o−8)+z)·s_z [8 ≤ o])`
+/-- **The tree end's sum, slot by slot**: `Σ_{o<33} e(9+o)·(a_o·Σ_z shW(o,z)·s_z [o < 8] + C·Σ_z w(64(o−8)+z)·s_z [8 ≤ o])`
 with `a_o = A + B·[o < 4]`. -/
 def treeFast (A B C : F) (e w s : ℕ → F) : F :=
-  ∑ o ∈ range 33, e o * ((if o < 8 then (A + if o < 4 then B else 0) * ∑ z ∈ range 64, shG w o z * s z else 0) +
+  ∑ o ∈ range 33, e (9 + o) * ((if o < 8 then (A + if o < 4 then B else 0) * ∑ z ∈ range 64, shG w o z * s z else 0) +
     (if 8 ≤ o then C * ∑ z ∈ range 64, w (64 * (o - 8) + z) * s z else 0))
 
 /-- **The sponge end's sum, slot by slot**: `Σ_m e₁(m)·Σ_ℓ e(25m+ℓ)·Σ_z w(64ℓ+z)·s_z`. -/
@@ -66,21 +66,23 @@ theorem treeSum_eq (rseg rtop ϱtop : E2) (w ϱs s : List E2) :
         (eqAtF ϱs) (fun i => w.getD i 0) (fun i => s.getD i 0) := by
   unfold treeWt treeFast
   simp only [sum_mul]
-  rw [sum_comm, sum_range_trunc _ (show 33 ≤ 64 by norm_num)]
-  · refine sum_congr rfl fun o ho => ?_
-    have ho : o < 33 := mem_range.1 ho
-    by_cases h8 : o < 8
-    · rw [if_pos h8, if_neg (show ¬ 8 ≤ o by omega), add_zero, mul_sum, mul_sum]
-      refine sum_congr rfl fun z _ => ?_
-      simp only [pwP, pwL, pwM, shW, shG]
-      split_ifs <;> first | omega | ring
-    · rw [if_neg h8, if_pos (show 8 ≤ o by omega), zero_add, mul_sum, mul_sum]
-      refine sum_congr rfl fun z _ => ?_
-      simp only [pwP, pwL, pwM, shW, shG]
-      split_ifs <;> first | omega | ring
-  · intro o h1 h2
-    refine sum_eq_zero fun z _ => ?_
-    simp only [pwP, pwL, pwM]
+  rw [sum_comm, show (64 : ℕ) = 9 + (33 + 22) from rfl, Finset.sum_range_add, Finset.sum_range_add]
+  rw [Finset.sum_eq_zero (s := range 9) fun o ho => Finset.sum_eq_zero fun z _ => by
+      have ho : o < 9 := mem_range.1 ho
+      simp only [pwP, pwL, pwM]; split_ifs <;> first | omega | ring,
+    Finset.sum_eq_zero (s := range 22) fun o _ => Finset.sum_eq_zero fun z _ => by
+      simp only [pwP, pwL, pwM]; split_ifs <;> first | omega | ring,
+    zero_add, add_zero]
+  refine sum_congr rfl fun o ho => ?_
+  have ho : o < 33 := mem_range.1 ho
+  by_cases h8 : o < 8
+  · rw [if_pos h8, if_neg (show ¬ 8 ≤ o by omega), add_zero, mul_sum, mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    simp only [pwP, pwL, pwM, shW, shG, show 9 + o - 9 = o by omega]
+    split_ifs <;> first | omega | ring
+  · rw [if_neg h8, if_pos (show 8 ≤ o by omega), zero_add, mul_sum, mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    simp only [pwP, pwL, pwM, shW, shG, show 9 + o - 17 = o - 8 by omega]
     split_ifs <;> first | omega | ring
 
 /-- **K1's sponge-end sum is `spFast`.** -/
@@ -136,29 +138,28 @@ theorem toE2_cWF (w : Array FE2) (bits : List ℕ) : FE2.toE2 (cWF w bits) = cW 
   refine List.map_congr_left fun j _ => ?_
   exact toE2_arr_getD w j
 
-/-! ## The tree end -/
+/-! ## The tree end (zero-RMFE, 7 rounds) -/
 
-/-- `treeV'` in the word field. -/
-def treeV'F (P : ℕ) (c : KClaimF) : FE2 :=
-  c.value + (1 + c.point.getD P 0) * c.mu.sum *
-    ((1 + c.point.getD (P - 1) 0) * cWF c.weights cPbits + c.point.getD (P - 1) 0 * cWF c.weights cLbits)
+/-- `treeV'` in the word field (zero-RMFE). -/
+def treeV'F (κ : ℕ) (c : KClaimF) : FE2 :=
+  c.value + (1 + c.point.getD κ 0) *
+    ((1 + c.point.getD (κ - 1) 0) * cWF c.weights cPbits + c.point.getD (κ - 1) 0 * cWF c.weights cLbits)
 
-theorem toE2_treeV'F (P : ℕ) (c : KClaimF) : FE2.toE2 (treeV'F P c) = treeV' P c.dec := by
+theorem toE2_treeV'F (κ : ℕ) (c : KClaimF) : FE2.toE2 (treeV'F κ c) = treeV' κ c.dec := by
   simp only [treeV'F, treeV', KClaimF.dec, toE2_add', toE2_mul', toE2_one', toE2_getD, toE2_cWF]
-  rw [← coe_tE, map_list_sum]
 
-/-- The tree end's final sum in the word field (`ϱ` = the 11 round challenges). -/
-def treeSumF (P : ℕ) (c : KClaimF) (ϱ s : List FE2) : FE2 :=
-  let rseg := c.point.getD P 0
-  let rtop := c.point.getD (P - 1) 0
-  let ϱtop := ϱ.getD 4 0
+/-- The tree end's final sum in the word field (`ϱ` = the 7 round challenges: top bit + 6 slot bits). -/
+def treeSumF (κ : ℕ) (c : KClaimF) (ϱ s : List FE2) : FE2 :=
+  let rseg := c.point.getD κ 0
+  let rtop := c.point.getD (κ - 1) 0
+  let ϱtop := ϱ.getD 0 0
   let sA := s.toArray
   treeFast ((1 + rseg) * (1 + rtop) * (1 + ϱtop)) ((1 + rseg) * (rtop * ϱtop)) (rseg * (1 + rtop + ϱtop))
-    (eqAtF (ϱ.drop 5)) (fun i => c.weights.getD i 0) (fun i => sA.getD i 0)
+    (eqAtF (ϱ.drop 1)) (fun i => c.weights.getD i 0) (fun i => sA.getD i 0)
 
-theorem toE2_treeSumF (P : ℕ) (c : KClaimF) (ϱ s : List FE2) :
-    FE2.toE2 (treeSumF P c ϱ s) = ∑ z ∈ range 64, treeWt (c.dec.point.getD P 0) (c.dec.point.getD (P - 1) 0)
-      ((ϱ.map FE2.toE2).getD 4 0) c.dec.weights ((ϱ.map FE2.toE2).drop 5) z * (s.map FE2.toE2).getD z 0 := by
+theorem toE2_treeSumF (κ : ℕ) (c : KClaimF) (ϱ s : List FE2) :
+    FE2.toE2 (treeSumF κ c ϱ s) = ∑ z ∈ range 64, treeWt (c.dec.point.getD κ 0) (c.dec.point.getD (κ - 1) 0)
+      ((ϱ.map FE2.toE2).getD 0 0) c.dec.weights ((ϱ.map FE2.toE2).drop 1) z * (s.map FE2.toE2).getD z 0 := by
   rw [treeSum_eq]
   simp only [treeSumF]
   rw [← coe_tE, map_treeFast]
@@ -168,64 +169,53 @@ theorem toE2_treeSumF (P : ℕ) (c : KClaimF) (ϱ s : List FE2) :
     | (funext i; simp [Function.comp, toE2_eqAtF, List.map_drop, toE2_arr_getD, toE2_getD, toE2_optGetD, KClaimF.dec])
     | simp [toE2_add', toE2_mul', toE2_one', toE2_getD, toE2_optGetD, KClaimF.dec]
 
-/-- **Fast `treeEnd6 P`.** -/
-def fTreeEnd6 (P : ℕ) (c : KClaimF) : VF EndOutF :=
-  VF.bind (fSumcheck gC2 (treeV'F P c) 3 (List.replicate 11 none)) fun lv =>
+/-- **Fast `treeEnd6 κ` (zero-RMFE).** -/
+def fTreeEnd6 (κ : ℕ) (c : KClaimF) : VF EndOutF :=
+  VF.bind (fSumcheck gC2 (treeV'F κ c) 3 (List.replicate 7 none)) fun lv =>
   VF.bind (fE2Reads 64) fun s =>
-  VF.guard (decide (multilinearEvalF c.mu (lv.1.take 4) * treeSumF P c lv.1 s = lv.2))
-    (VF.pure ⟨lv.1, lv.1.take 4 ++ c.point.take (P - 1) ++ [lv.1.getD 4 0] ++ lv.1.drop 5, s⟩)
+  VF.guard (decide (treeSumF κ c lv.1 s = lv.2))
+    (VF.pure ⟨lv.1, c.point.take (κ - 1) ++ lv.1, s⟩)
 
-theorem tw_treeEnd6 (P : ℕ) (c : KClaimF) : TwinF EndOutF.dec (treeEnd6 P c.dec) (fTreeEnd6 P c) := by
+theorem tw_treeEnd6 (κ : ℕ) (c : KClaimF) : TwinF EndOutF.dec (treeEnd6 κ c.dec) (fTreeEnd6 κ c) := by
   rw [treeEnd6, ← toE2_treeV'F]
-  refine tw_bind (tw_sumcheckPlain gC2 3 11 _) fun lv => ?_
+  refine tw_bind (tw_sumcheckPlain gC2 3 7 _) fun lv => ?_
   refine tw_bind (tw_e2Reads 64) fun s => ?_
   refine tw_guard _ _ ?_ (tw_pure ?_)
-  · have h : multilinearEvalF c.dec.mu ((scD lv).1.take 4) * ∑ z ∈ range 64, treeWt (c.dec.point.getD P 0)
-        (c.dec.point.getD (P - 1) 0) ((scD lv).1.getD 4 0) c.dec.weights ((scD lv).1.drop 5) z *
-          (s.map FE2.toE2).getD z 0 = FE2.toE2 (multilinearEvalF c.mu (lv.1.take 4) * treeSumF P c lv.1 s) := by
-      rw [toE2_mul', toE2_treeSumF, toE2_multilinearEvalF, List.map_take]
-      all_goals rfl
-    exact (Eq.congr_left h).trans (toE2_eq_iff _ _)
-  · simp only [EndOutF.dec, scD, KClaimF.dec, List.map_append, List.map_take, List.map_drop, List.map_cons,
-      List.map_nil, toE2_getD]
+  · exact (Eq.congr_left (toE2_treeSumF κ c lv.1 s).symm).trans (toE2_eq_iff _ _)
+  · simp only [EndOutF.dec, scD, KClaimF.dec, List.map_append, List.map_take]
 
-/-! ## The sponge end -/
+/-! ## The 2-segment sponge end (zero-RMFE, 6 rounds) -/
 
-/-- The sponge end's final sum in the word field (`ϱ` = the 10 round challenges). -/
-def spSumF (P : ℕ) (c : KClaimF) (ϱ s : List FE2) : FE2 :=
+/-- The 2-segment sponge end's final sum in the word field (`ϱ` = the 6 slot challenges). -/
+def spSumF (κ : ℕ) (c : KClaimF) (ϱ s : List FE2) : FE2 :=
   let sA := s.toArray
-  spFast (eqAtF [c.point.getD P 0]) (eqAtF (ϱ.drop 4)) (fun i => c.weights.getD i 0) (fun i => sA.getD i 0)
+  spFast (eqAtF [c.point.getD κ 0]) (eqAtF ϱ) (fun i => c.weights.getD i 0) (fun i => sA.getD i 0)
 
-theorem toE2_spSumF (P : ℕ) (c : KClaimF) (ϱ s : List FE2) :
-    FE2.toE2 (spSumF P c ϱ s) = ∑ z ∈ range 64, spWt (c.dec.point.getD P 0) c.dec.weights
-      ((ϱ.map FE2.toE2).drop 4) z * (s.map FE2.toE2).getD z 0 := by
+theorem toE2_spSumF (κ : ℕ) (c : KClaimF) (ϱ s : List FE2) :
+    FE2.toE2 (spSumF κ c ϱ s) = ∑ z ∈ range 64, spWt (c.dec.point.getD κ 0) c.dec.weights
+      (ϱ.map FE2.toE2) z * (s.map FE2.toE2).getD z 0 := by
   rw [spSum_eq]
   simp only [spSumF]
   rw [← coe_tE, map_spFast]
   simp only [coe_tE]
   congr 1
   all_goals first
-    | (funext i; simp [Function.comp, toE2_eqAtF, List.map_drop, toE2_arr_getD, toE2_getD, toE2_optGetD, KClaimF.dec])
+    | (funext i; simp [Function.comp, toE2_eqAtF, toE2_arr_getD, toE2_getD, toE2_optGetD, KClaimF.dec])
     | simp [toE2_add', toE2_mul', toE2_one', toE2_getD, toE2_optGetD, KClaimF.dec]
 
-/-- **Fast `spongeEnd6 P`.** -/
-def fSpongeEnd6 (P : ℕ) (c : KClaimF) : VF EndOutF :=
-  VF.bind (fSumcheck gC2 c.value 3 (List.replicate 10 none)) fun lv =>
+/-- **Fast `spongeEnd6 κ` (zero-RMFE).** -/
+def fSpongeEnd6 (κ : ℕ) (c : KClaimF) : VF EndOutF :=
+  VF.bind (fSumcheck gC2 c.value 3 (List.replicate 6 none)) fun lv =>
   VF.bind (fE2Reads 64) fun s =>
-  VF.guard (decide (multilinearEvalF c.mu (lv.1.take 4) * spSumF P c lv.1 s = lv.2))
-    (VF.pure ⟨lv.1, lv.1.take 4 ++ c.point.take P ++ lv.1.drop 4, s⟩)
+  VF.guard (decide (spSumF κ c lv.1 s = lv.2))
+    (VF.pure ⟨lv.1, c.point.take κ ++ lv.1, s⟩)
 
-theorem tw_spongeEnd6 (P : ℕ) (c : KClaimF) : TwinF EndOutF.dec (spongeEnd6 P c.dec) (fSpongeEnd6 P c) := by
+theorem tw_spongeEnd6 (κ : ℕ) (c : KClaimF) : TwinF EndOutF.dec (spongeEnd6 κ c.dec) (fSpongeEnd6 κ c) := by
   rw [spongeEnd6]
-  refine tw_bind (tw_sumcheckPlain gC2 3 10 c.value) fun lv => ?_
+  refine tw_bind (tw_sumcheckPlain gC2 3 6 c.value) fun lv => ?_
   refine tw_bind (tw_e2Reads 64) fun s => ?_
   refine tw_guard _ _ ?_ (tw_pure ?_)
-  · have h : multilinearEvalF c.dec.mu ((scD lv).1.take 4) * ∑ z ∈ range 64, spWt (c.dec.point.getD P 0)
-        c.dec.weights ((scD lv).1.drop 4) z * (s.map FE2.toE2).getD z 0 =
-          FE2.toE2 (multilinearEvalF c.mu (lv.1.take 4) * spSumF P c lv.1 s) := by
-      rw [toE2_mul', toE2_spSumF, toE2_multilinearEvalF, List.map_take]
-      all_goals rfl
-    exact (Eq.congr_left h).trans (toE2_eq_iff _ _)
-  · simp only [EndOutF.dec, scD, KClaimF.dec, List.map_append, List.map_take, List.map_drop]
+  · exact (Eq.congr_left (toE2_spSumF κ c lv.1 s).symm).trans (toE2_eq_iff _ _)
+  · simp only [EndOutF.dec, scD, KClaimF.dec, List.map_append, List.map_take]
 
 end Lvm6.V

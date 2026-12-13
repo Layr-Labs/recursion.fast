@@ -146,6 +146,22 @@ theorem rcAt_mem {step seg : ℕ} (hs : step < 12) (hg : seg < 2) : rcAt step se
   rw [List.getD_eq_getElem _ _ (by rw [hlen]; omega)]
   exact List.getElem_mem _
 
+/-- The round constant of segment `seg` at layer `step` (`D = 3, S = 8`: 3 layers a segment). -/
+def rcAtB (step seg : ℕ) : UInt64 := Lvm.keccakRC.getD (3 * (seg + 1) - step - 1) 0
+
+theorem rcAtB_mem {step seg : ℕ} (hs : step < 3) (hg : seg < 8) : rcAtB step seg ∈ Lvm.keccakRC := by
+  have hlen : Lvm.keccakRC.length = 24 := rfl
+  unfold rcAtB
+  rw [List.getD_eq_getElem _ _ (by rw [hlen]; omega)]
+  exact List.getElem_mem _
+
+/-- **The multi-segment iota correction (`D = 3, S = 8`)**: the 8 segments' round constants,
+weighted by `eqKernelF (cl.point.drop P)`. -/
+theorem iotaSB_eq (P step : ℕ) (cl : KClaim F) :
+    Lvm6.KB.iotaSB P step cl =
+      sumF ((List.range 8).map fun seg ↦
+        (eqKernelF (cl.point.drop P)).getD seg 0 * iotaFG (rcAtB step seg) cl.weights) := rfl
+
 /-- **The iota correction at `Shape.v1`**: the two segments' round constants, weighted by the
 segment coordinate `r = point[κ − 4]`. -/
 theorem iotaSF_two (κ step : ℕ) (cl : KClaim F) (hκ : 5 ≤ κ) (hpt : cl.point.length = κ - 3) :
@@ -164,6 +180,28 @@ theorem iotaSF_two (κ step : ℕ) (cl : KClaim F) (hκ : 5 ≤ κ) (hpt : cl.po
     simp [eqKernelF, List.getD_eq_getElem?_getD]
   show sumF ((List.range 2).map fun segment ↦
       (eqKernelF (cl.point.drop (κ - 4))).getD segment 0 *
+        iotaFG (Lvm.keccakRC.getD (12 * (segment + 1) - step - 1) 0) cl.weights) = _
+  rw [hd, sumF_map_range, Finset.sum_range_succ, Finset.sum_range_one]
+  simp only [e0, e1, rcAt]
+
+/-- **The iota correction for zero-RMFE `D = 12, S = 2`**: the two segments' round constants,
+weighted by the segment coordinate `r = point[κ]`. -/
+theorem iotaST_two (κ step : ℕ) (cl : KClaim F) (hpt : cl.point.length = κ + 1) :
+    Lvm6.K.iotaST κ step cl = (1 + cl.point.getD κ 0) * iotaFG (rcAt step 0) cl.weights +
+      cl.point.getD κ 0 * iotaFG (rcAt step 1) cl.weights := by
+  have hd : cl.point.drop κ = [cl.point.getD κ 0] := by
+    rw [List.getD_eq_getElem _ _ (by omega)]
+    apply List.ext_getElem (by simp [hpt])
+    intro n h1 h2
+    have hn : n = 0 := by simp at h2; omega
+    subst hn
+    simp
+  have e0 : (eqKernelF [cl.point.getD κ 0]).getD 0 0 = 1 + cl.point.getD κ 0 := by
+    simp [eqKernelF]
+  have e1 : (eqKernelF [cl.point.getD κ 0]).getD 1 0 = cl.point.getD κ 0 := by
+    simp [eqKernelF, List.getD_eq_getElem?_getD]
+  show sumF ((List.range 2).map fun segment ↦
+      (eqKernelF (cl.point.drop κ)).getD segment 0 *
         iotaFG (Lvm.keccakRC.getD (12 * (segment + 1) - step - 1) 0) cl.weights) = _
   rw [hd, sumF_map_range, Finset.sum_range_succ, Finset.sum_range_one]
   simp only [e0, e1, rcAt]

@@ -48,16 +48,6 @@ theorem claim0At_layered {M : Mem} {ws : List Word} (size : hashedLen6 P6 ≤ 8*
   · rw [← eval2Map_original M inpD.y0 fixedY]
     exact h.v
 
-/-- `mbPre` is `mbPreG` at the walk's cells. -/
-theorem mbPre_eq (tabs : List Lvm.M3.Tab) (o : NodeOutE) (gate : Cell) :
-    mbPre tabs o gate = MbC.mbPreG tabs o.ty.mb.alphas o.ty.mb.beta o.ty.mb.point o.ty.mb.values gate := rfl
-
-/-- The bus result of the walk's cells. -/
-theorem busResG_eq (tabs : List Lvm.M3.Tab) (M : Mem) (mb : QD.MbOutC) :
-    Mb.busResG tabs (QD.busOf M mb) =
-      Mb.busFinalG tabs (mb.alphas.map (ev2 M)) (ev2 M mb.beta) (mb.point.map (ev2 M)) (mb.values.map (ev2 M)) := by
-  simp only [Mb.busResG, QD.busOf]
-
 /-- **`hdec` from the node's runs on the deployed circuit.** -/
 theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lvm.M3.Lay} (hL : L = Ty.L6)
     {x : Hdr} {p : Column L.nuMain × Column L.nuRec} {ws : List Word} {N : ℕ} {vk : RecursionFast.Digest}
@@ -80,8 +70,7 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
     -- the node's own accumulator (the A23 promise)
     (hx : x.accIn.1.length = Ty.phiVarsE) (hacc : Ty.AccOkE B.Ti (V.accFix x))
     -- residual facts
-    (hshape : OutShape (n6 B.Ti.lay ⟨nK, 0⟩).1)
-    (hmbT : B.Ti.mbT = mbTD B.Ti.lay) :
+    (hshape : OutShape (n6 B.Ti.lay ⟨nK, 0⟩).1) :
     F6 (phases6 (fun sh y ↦ Ty.typedPhase6 sh (V.inst6 B hB y)) ringPhase6 (fun _ cl ↦ Whir.whirP cl)) P17 vk
       (πW ws) (accOf P17 (πW ws) (semanticTrace ws)) = true := by
   set M := memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p with hMdef
@@ -143,23 +132,19 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
   have hTyIn := Hdr.tyIn_hdr B.Ti linked hdr.1 prefixCells hz
   have hprom := Hdr.promise_pub (hS.node.pub : PubCells B.Ti) L x p hx hacc
   have hY := Hdr.typedRun_hdr hTyIn (hTy hprom)
-  -- CC on the real inputs: `ccPre`, `mbPre`, then `ccGI (inpReal …)`
+  -- CC on the real inputs: `ccPre`, then `ccGI (inpReal …)`
   have hCC := (famQ6_parts hOk).2.2.2.2
   unfold ccGo at hCC
-  obtain ⟨hP1, hP23⟩ := Dep.ok_bind' hCC
-  obtain ⟨hP2, hP3⟩ := Dep.ok_bind' hP23
+  obtain ⟨hP1, hP2⟩ := Dep.ok_bind' hCC
   obtain ⟨hz2, hone2, htv⟩ := hs_ccPre (c := ctxOf B.Ti.Q) (M := M) _ _ hP1.1
-  rw [mbPre_eq] at hP2 hP3
-  obtain ⟨hmo, hmv⟩ := MbC.hs_mbPreG (c := ctxOf B.Ti.Q) (M := M) (mbTD B.Ti.lay) _ _ _ _ gateC _ hP2.1
-  rw [← busResG_eq] at hmo hmv
-  refine dec_fin cwSize memoryView work (lanesOf_inpReal _ B.Ti.lay _ _ _ _) hL hT hSp hK hY hP3 hg
-    (fun ot os hot hos ↦ hsh_real hshape hot hos) (fun oy hoy ↦ by subst hoy; exact hty_real B.Ti L _)
+  refine dec_fin cwSize memoryView work (lanesOf_inpReal _ B.Ti.lay _ _ _) hL hT hSp hK hY hP2 hg
+    (fun ot os hot hos ↦ hsh_real hshape hot hos) (fun oy hoy ↦ by subst hoy; exact hty_real B.Ti _)
     (fun c0 hc0' ot os lk oy hot hos hlk hoy ↦ ?_) (fun c0 hc0' ot os lk oy hot hos hlk hoy rp ↦ ?_)
   · subst hoy
-    exact vals_real hshape hmbT hz2 htv hmv (claim0At_layered cwSize memoryView work c0 hc0').v (Hdr.rootLanes_hdr linked prefixCells) hot hos hlk
+    exact vals_real hshape hz2 htv (claim0At_layered cwSize memoryView work c0 hc0').v (Hdr.rootLanes_hdr linked prefixCells) hot hos hlk
   · subst hoy
     have hsh := hsh_real hshape hot hos
-    exact claimsAt_real hok hS.tyLay hS.node.regCom hS.node.regKs hmbT (by subst hL; rfl) hz2 hone2 hmo hshape.ry
+    exact claimsAt_real hok hS.tyLay hS.node.regCom hS.node.regKs hz2 hone2 hshape.ry
       (claim0At_layered cwSize memoryView work c0 hc0').w hot hos hlk hsh.1 hsh.2 rp
 
 end Lvm6.Node.Fin

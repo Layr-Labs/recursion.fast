@@ -209,9 +209,9 @@ theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
 /-- Chain the final level and two intermediate levels on the extractor's machine. -/
 theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
     (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (750014 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (748833 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
     ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card ∧
+      748833 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card ∧
       WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 3).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
       Inv (lvRun I Lv s₀ 3).M ∧ (lvRun I Lv s₀ 3).o = s₀.o := by
   obtain ⟨k0, k1, k2⟩ := ladD_ok

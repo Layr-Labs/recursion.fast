@@ -204,7 +204,7 @@ theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : c
 
 /-- The level-0 ball of a list of commitments. -/
 noncomputable def ballC (cs : List (ℕ × ℕ × Word)) : Set Stack :=
-  decD '' ↑(tupleList (domE 21 (by norm_num)) (wordE true 0 (0 + 6) 21 cs) (750014 - 6)
+  decD '' ↑(tupleList (domE 21 (by norm_num)) (wordE true 0 (0 + 6) 21 cs) (748833 - 6)
     (2 ^ 18 - 1 + 6))
 
 theorem ballD_ballC (h : List Ev) : ballD h = ballC (commits h) := ballD_eq h
@@ -275,7 +275,7 @@ theorem tabQ_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ ball
 theorem ballC_finite (cs : List (ℕ × ℕ × Word)) : (ballC cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
 
-theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 80 := by
+theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 92 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballC_finite cs)]
   have := ballD_card ([Ev.commit 0 0 fun _ ↦ []] ++ [])
   unfold ballC
@@ -285,10 +285,10 @@ theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset
   decide +kernel
 
 open Classical in
-/-- **The pin's bad points**: at most `C(80, 2)·24·|E2|^23`. -/
+/-- **The pin's bad points**: at most `C(92, 2)·24·|E2|^23`. -/
 theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     (univ.filter fun u : Fin 24 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs).card ≤
-      Nat.choose 80 2 * 24 * Fintype.card E2 ^ 23 := by
+      Nat.choose 92 2 * 24 * Fintype.card E2 ^ 23 := by
   set B := (ballC_finite cs).toFinset
   let bad : Finset Stack → Finset (Fin 24 → E2) := fun s ↦
     univ.filter fun u ↦ ∃ q ∈ s, ∃ q' ∈ s, q ≠ q' ∧ mleEval u (tabQ q) = mleEval u (tabQ q')
@@ -327,15 +327,15 @@ theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     _ ≤ ∑ _s ∈ B.powersetCard 2, 24 * Fintype.card E2 ^ 23 := Finset.sum_le_sum hbad
     _ = B.card.choose 2 * (24 * Fintype.card E2 ^ 23) := by
         rw [Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-    _ ≤ Nat.choose 80 2 * (24 * Fintype.card E2 ^ 23) :=
+    _ ≤ Nat.choose 92 2 * (24 * Fintype.card E2 ^ 23) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballC_card cs))
     _ = _ := by ring
 
 /-- The OOD group's escape at `P17`. -/
 noncomputable def eOod0 : ℝ≥0∞ :=
-  (2 : ℝ≥0∞)⁻¹ ^ 17 * ((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
+  (2 : ℝ≥0∞)⁻¹ ^ 17 * ((Nat.choose 92 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
 
-theorem eOod0_le : eOod0 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
+theorem eOod0_le : eOod0 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
   unfold eOod0
   rw [card_E2]
   apply adm_le
@@ -350,7 +350,7 @@ theorem grpE_good_le (cs : List (ℕ × ℕ × Word)) :
   · left
     unfold grpE eOod0
     have hq : Fintype.card E2 ≠ 0 := Fintype.card_ne_zero
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 17 * (((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) *
+    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 17 * (((Nat.choose 92 2 * 24 : ℕ) : ℝ≥0∞) *
             (Fintype.card E2 : ℝ≥0∞) ^ 23) / (Fintype.card E2 : ℝ≥0∞) ^ (23 + 1) := by
           gcongr
           refine le_trans (Nat.cast_le.mpr (Finset.card_le_card (t := univ.filter fun u ↦

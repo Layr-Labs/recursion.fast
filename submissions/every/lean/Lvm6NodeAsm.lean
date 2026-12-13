@@ -29,8 +29,8 @@ open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
 open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink Lvm.Wots Lvm.Bits
 open Lvm6.Ty (TInst6 TGoodE NoE3 toPair L6)
-open Lvm6.Node.Dep Lvm6.Node.Mb
-open Lvm6.Node.Ti (tyBaseOf tiOfL tiOfL_mbT tiOfL_τ)
+open Lvm6.Node.Dep
+open Lvm6.Node.Ti (tyBaseOf tiOfL)
 open Lvm6.V (TyBase6 staticOk6 staticOk6_ok StaticOk6 inst6)
 open LeanVM.Parameters
 
@@ -66,36 +66,19 @@ theorem ginj6 {Ti : TInst6} (hA : AsmOk6 Ti) : GInj (max ((ctxOf Ti.Q).cells .K)
 theorem pow_inj1024 : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b :=
   fun _ _ ha hb h ↦ Lvm.FK.FKx_pow_inj (by omega) (by omega) h
 
--- the plan's lists are data: never unfold them while elaborating (their facts are `mbStatic6`'s)
-attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
-
 section Deployed
 
 variable (lay : Lay) (P : Lvm6.V.PT) (h : staticOk6 (tyBaseOf lay P) = true)
 include h
 
-/-- **`ReaddOk` on a good pair's memory** (RV4 M2): the `readd` check, the mini-bus (`mbRead_seeded6` on
-`TGoodE`'s balances), the stream cells (the seeds), the non-`readd` rows. -/
+/-- **`ReaddOk` on a good pair's memory**: the `readd` check (`readdChk6B`) and the non-`readd` rows. -/
 theorem readdOk6 (hA : AsmOk6 (tiOfL lay)) (pw : ℕ → FK) (q : Stack)
-    (hg : TGoodE (tiOfL lay) L6 (tiOfL_τ lay) pw (toPair q)) :
+    (hg : TGoodE (tiOfL lay) L6 pw (toPair q)) :
     ReaddOk (tiOfL lay).Q (memTi (tiOfL lay) L6 pw (toPair q)) := by
   have hS := staticOk6_ok h
   have hok : (tiOfL lay).Ok := ⟨hS.lay, hS.one⟩
-  refine readdOk_of_chk6 (tiOfL lay) L6 pw (toPair q).1 (toPair q).2 (mbPar6 lay) _ _ (tiOfL_mbT lay) hA.readd
-    ?_ ?_ (nonReadd_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) pw (toPair q) hS.node.grd.wf hS.node.grd.twinsOk
-      hS.node.grd.noE3 hok hg)
-  · intro k hk x hx
-    exact mbRead_seeded6 (mbPar6 lay) _ _ L6 (tiOfL_τ lay) (toPair q).1 (toPair q).2 (tyBaseOf lay P).lay hg.2 hk hx
-  · intro i hi x' hx'
-    have hs : seedBlocks6[i] < 2 ^ 14 := mbStatic6.seedLt _ (List.getElem_mem hi)
-    have hj : 2 ^ mbBlk6 * seedBlocks6[i] + x' < 2 ^ 18 := by simp only [mbBlk6] at hx' ⊢; omega
-    have e1 : (mbPar6 lay).sb + 2 ^ mbBlk6 * seedBlocks6[i] + 1 * x' = sbC + (2 ^ mbBlk6 * seedBlocks6[i] + x') := by
-      show sbC + _ + _ = _; omega
-    refine ⟨by rw [e1]; have := hA.streamIn; omega, ?_⟩
-    rw [e1]
-    refine (stream_cell6 h pw q hj).trans ?_
-    rw [comCell_main6 q (by simp only [QD.streamIdx, QD.recSlot, mbBlk6] at hj ⊢; omega)]
-    simp only [stW, QD.streamIdx, Nat.add_right_comm]
+  exact readdOk_of_chk6 (tiOfL lay) L6 pw (toPair q).1 (toPair q).2 hA.readd
+    (nonReadd_of_tgoodE (tiOfL lay) L6 pw (toPair q) hS.node.grd.wf hS.node.grd.twinsOk hS.node.grd.noE3 hok hg)
 
 /-- **`NodeFacts6` on the deployed circuit**, except the decision (`hdec`, NODE5a): from the static guard
 (`staticOk6`), this WP's run-time facts (`AsmOk6`), node mode and `rest6`. The readers read the stack. -/
@@ -104,16 +87,16 @@ theorem nodeFacts6_deployed (hA : AsmOk6 (tiOfL lay)) (Φ : Phases) (x : Hdr) (q
     NodeFacts6 Φ trOfS σOfS σlOfS x q := by
   have hS := staticOk6_ok h
   have hok : (tiOfL lay).Ok := ⟨hS.lay, hS.one⟩
-  have hg : TGoodE (tiOfL lay) L6 (tiOfL_τ lay) (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) := hr.2.1
+  have hg : TGoodE (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) := hr.2.1
   have hrow : ∀ blk ∈ (tiOfL lay).lay.aux, ∀ r ∈ blk.rows,
       ARowHolds (tiOfL lay).lay ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2) 0 r :=
-    fun _ hblk ↦ blkRows_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) hok hS.node.grd.noE3 hg hblk
+    fun _ hblk ↦ blkRows_of_tgoodE (tiOfL lay) L6 _ (toPair q) hok hS.node.grd.noE3 hg hblk
   have hrd := readdOk6 lay P h hA _ q hg
   have hfl := flag_cell hS.node.pub L6 x (toPair q) hb
   obtain ⟨htr, hσ, hσl⟩ := readers6 h (pwOf (tiOfL lay) (hdrBytes x)) q
-  have hσl' := hσl.trans (sigLeaf_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) rfl hS.node.grd.wf
+  have hσl' := hσl.trans (sigLeaf_of_tgoodE (tiOfL lay) L6 _ (toPair q) rfl hS.node.grd.wf
     hS.node.grd.twinsOk hS.node.grd.noE3 hok hrd hg hfl).symm
-  exact nodeFacts6_of_cells Φ trOfS σOfS σlOfS x q hb (tiOfL lay) L6 (tiOfL_τ lay) (toPair q)
+  exact nodeFacts6_of_cells Φ trOfS σOfS σlOfS x q hb (tiOfL lay) L6 (toPair q)
     (max ((ctxOf (tiOfL lay).Q).cells .K) (sbC + 2 ^ 18)) (SP.spOf q) (SP.yOf q) (SP.mOf q) (SP.xOf q)
     rfl hS.node.grd.wf hS.node.grd.twinsOk hS.node.grd.noE3 hok hrd hg (ginj6 hA) (le_max_left _ _)
     (le_max_right _ _) pow_inj1024 hS.node.pow hS.node.cst hS.node.pub (ksAlias6 h _ q)
