@@ -95,7 +95,7 @@ theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
   obtain ⟨g1, -, -, g4⟩ := hrows 4 (by norm_num)
   exact ⟨rows0_bridge (by omega) a1 a3 a4,
     holdsW_rows (i := 1) (h := 18) (by omega) b1 rfl rfl b4,
-    holdsW_rows (i := 2) (h := 18) (by omega) d1 rfl rfl d4,
+    holdsW_rows (i := 2) (h := 17) (by omega) d1 rfl rfl d4,
     holdsW_rows (i := 3) (h := 15) (by omega) f1 rfl rfl f4,
     holdsW_rows (i := 4) (h := 12) (by omega) g1 rfl rfl g4,
     c0, c1, c2, c3, c4, i0, i1, i2, i3, s0⟩

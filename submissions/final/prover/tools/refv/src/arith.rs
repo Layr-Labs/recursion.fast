@@ -106,7 +106,7 @@ pub fn induced_weight(mu: usize, queries: &[u64], weights: &[E], point: &[E]) ->
     let sub = Subspace::new(mu);
     let mut total = ZERO;
     for (&w, &q) in weights.iter().zip(queries) {
-        let what = sub.at(K(q));
+        let what = sub.at(K(verifier::subdomain::point(q)));
         let mut prod = w;
         for (&c, &v) in point.iter().zip(&what) {
             prod *= ONE + c * (K(1) + v);

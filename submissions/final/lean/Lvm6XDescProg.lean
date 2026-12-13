@@ -362,12 +362,12 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
       simp only [treeIR, tLevelIR, parentBody, sizeIR, bflyNIR, fwdNIR, ih, List.length_cons, List.length_nil]
   simp only [lamIR, sizeIR, leavesIR, dummiesIR, dummyBody, invsIR, wtabNIR, ht, List.length_cons, List.length_nil]
 
-/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,099, 14,099, 12,134,
-10,169 at `P17` = P17S (C4″), heights 20, 18, 18, 15, 12 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
+/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,099, 13,444, 12,134,
+10,169 at `P17` = P17S (C4″), heights 20, 18, 17, 15, 12 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
 theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
   have e0 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
   have e1 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
-  have e2 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
+  have e2 : sizeIR (lamIR 18 17 0 0) = 13444 := by decide +kernel
   have e3 : sizeIR (lamIR 16 15 0 0) = 12134 := by decide +kernel
   have e4 : sizeIR (lamIR 13 12 0 0) = 10169 := by decide +kernel
   rw [sizeIR_lamIR_free]
@@ -387,7 +387,7 @@ theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeI
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
   have e0 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
   have e1 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
+  have e2 : sizeIR (laneIR 18 17 0 0) = 1617 := by decide +kernel
   have e3 : sizeIR (laneIR 16 15 0 0) = 1617 := by decide +kernel
   have e4 : sizeIR (laneIR 13 12 0 0) = 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
