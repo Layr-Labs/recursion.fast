@@ -247,8 +247,8 @@ theorem qn_finD (F : List Ev → ℕ × List ℕ) (E : List Ev) (hF : ∀ l, qco
   unfold Whir.finP
   refine qn_bind_noq (Whir.follows_roundsP 10 4) (no_opn_rounds _) fun l1 _ _ c1 ↦ ?_
   refine qn_bind_noq (Whir.follows_readFs 8) (no_opn_replicate_rd _) fun l2 _ _ c2 ↦ ?_
-  refine qn_bind (qn_of_follows F (Whir.follows_grp 10 2) (no_opn_grp _) _) fun l3 qv h3 ↦ ?_
-  obtain ⟨x, cs, rfl, hcs, rfl⟩ := grp6_after (g := 10) (k := 2) h3
+  refine qn_bind (qn_of_follows F (Whir.follows_grp 13 2) (no_opn_grp _) _) fun l3 qv h3 ↦ ?_
+  obtain ⟨x, cs, rfl, hcs, rfl⟩ := grp6_after (g := 13) (k := 2) h3
   refine qn_bind (qn_query ?_) fun _ _ _ ↦ qn_ite
     (fun _ ↦ qn_of_follows F (Whir.follows_sumP 2 _ _ 2 [] _) (no_opn_sum 2) _) fun _ ↦ qn_fail _
   have h := hF (l1 ++ l2 ++ Ev.read x :: cs.map Ev.sample)
