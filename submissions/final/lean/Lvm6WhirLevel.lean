@@ -123,7 +123,7 @@ def tailP (ht wd i gO gQ : ℕ)
     VerifierProgram (TailOut F L.ko L.t n) :=
   readFs I L.nh >>= fun hi ↦ VerifierProgram.readCommitment ht wd >>= fun _ ↦ I.sep >>= fun _ ↦
   I.grp gO L.ko >>= fun zv ↦ readF I >>= fun y ↦
-  I.grp gQ (L.kq + 1) >>= fun qv ↦
+  I.query.grp gQ (L.kq + 1) >>= fun qv ↦
   queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)) >>= fun rows ↦
   pure ⟨hi, gv zv, y, qPos L qv, qLam L qv, vals hi (qPos L qv) rows⟩
 
@@ -134,6 +134,11 @@ noncomputable def eOod (g Lst : ℕ) : ℝ≥0∞ :=
 /-- The query message's escape: `2^-gQ ((t + 1) L' / |F| + ((A − 1)/n)^t)`. -/
 noncomputable def eQry (g Lst A : ℕ) : ℝ≥0∞ :=
   (2 : ℝ≥0∞)⁻¹ ^ g * ((((L.t + 1) * Lst : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
+    (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t)
+
+/-- Query escape at the certified rate of the query group. -/
+noncomputable def eQryRate (rate : ℝ≥0∞) (Lst A : ℕ) : ℝ≥0∞ :=
+  rate * ((((L.t + 1) * Lst : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
     (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t)
 
 /-- The doom at the start of the interface. -/
@@ -421,7 +426,7 @@ noncomputable def tailSpecJ (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
         vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod L gO (jl n' A' L.d') < 1) (heOT : eOod L gO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry L gQ (jl n' A' L.d') A < 1) (heQT : eQry L gQ (jl n' A' L.d') A ≤ εmax) :
+    (heQ : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A < 1) (heQT : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A ≤ εmax) :
     Spec (tailP L I ht wd i gO gQ vals) (fun h ↦ tailPre L i Rd cur W σ A B (commits h))
       (fun o h ↦ ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
         tailPost L cur nxt W σ A A' B o (commits h)) εmax 0 0 := by
@@ -458,12 +463,12 @@ noncomputable def tailSpecJ (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
   refine ((readFSpec I (Inv := fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A') h0).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y ↦ ?_
   -- the query message
-  refine ((I.grpSpec gQ (L.kq + 1) hgQ (fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A')
+  refine ((I.query.spec gQ (L.kq + 1) hgQ (fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A')
     (fun u cs ↦ D1 cs ∧ ¬ QBad L (cur cs) (nxt cs) W σ y A A' (B cs) hi (gv zv) (Fin.init u)
-      (u (Fin.last (L.kq + 1)))) (eQry L gQ (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
+      (u (Fin.last (L.kq + 1)))) (eQryRate L (I.query.rate gQ) (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) heQT le_rfl le_rfl).bind' fun qv ↦ ?_
-  · unfold grpE
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gQ * ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) *
+  · unfold grpERate
+    calc _ ≤ I.query.rate gQ * ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) *
             (((L.t + 1) * jl n' A' L.d' : ℕ) : ℝ≥0∞) + Fintype.card F *
               ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t)) /
             (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1 + 1) := by
@@ -477,8 +482,8 @@ noncomputable def tailSpecJ (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
             exact hu ⟨hI.1, hn⟩
           · exact card_qryBad_le L (cur cs) (nxt cs) W hWH σ y A A' (B cs) hi (gv zv) hI.1.2.2
               hI.2 hgap
-      _ = eQry L gQ (jl n' A' L.d') A := by
-          rw [mul_div_assoc, ennr_div_pow' _ hq, eQry]
+      _ = eQryRate L (I.query.rate gQ) (jl n' A' L.d') A := by
+          rw [mul_div_assoc, ennr_div_pow' _ hq, eQryRate]
   -- the openings
   let o : List (List K) → TailOut F L.ko L.t n := fun rows ↦
     ⟨hi, gv zv, y, qPos L qv, qLam L qv, vals hi (qPos L qv) rows⟩
@@ -529,7 +534,7 @@ noncomputable def tailSpec (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : gQ
         vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod L gO (jl n' A' L.d') < 1) (heOT : eOod L gO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry L gQ (jl n' A' L.d') A < 1) (heQT : eQry L gQ (jl n' A' L.d') A ≤ εmax) :
+    (heQ : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A < 1) (heQT : eQryRate L (I.query.rate gQ) (jl n' A' L.d') A ≤ εmax) :
     Spec (tailP L I ht wd i gO gQ vals) (fun h ↦ tailPre L i Rd cur W σ A B (commits h))
       (fun o h ↦ tailPost L cur nxt W σ A A' B o (commits h)) εmax 0 0 :=
   (tailSpecJ L I ht wd i gO gQ hgO hgQ vals Rd cur nxt W hWH σ A A' B hstab hread hgap heO heOT

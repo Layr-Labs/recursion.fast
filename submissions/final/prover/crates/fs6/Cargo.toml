@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 workspace = true
 
 [dependencies]
+verifier.workspace = true
 keccak256.workspace = true
 parallel = { package = "experimental_parallel", path = "../parallel" }
 

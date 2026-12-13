@@ -133,7 +133,7 @@ impl E {
     }
 
     /// `self^(2^64)`: K is fixed, and y maps to its conjugate y + x.
-    fn frobenius(self) -> Self {
+    pub fn frobenius(self) -> Self {
         Self::new(self.c0 ^ times_x(self.c1), self.c1)
     }
 

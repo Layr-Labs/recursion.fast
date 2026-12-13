@@ -44,3 +44,20 @@ pub fn pow_ok(a: &Digest, g: u32) -> bool {
 pub fn digest_words(d: &Digest) -> [u64; 4] {
     std::array::from_fn(|i| le64(&d[8 * i..]))
 }
+
+/// L11a B_FRAC: a fractional threshold `T` (any `u64 ≥ 1`): the draw passes iff its PoW lane is `< T`; `T = 2^(64−g)` is
+/// [`pow_ok`] at `g`.
+pub fn pow_ok_t(a: &Digest, t: u64) -> bool {
+    pow_lane(a) < t
+}
+
+/// B_FRAC: the bits of the weakest integer PoW implied by `lane < T` (the largest `g` with `2^(64−g) ≥ T`): a search
+/// filters with this `g`'s mask, then tests `lane < T`.
+pub const fn t_floor_bits(t: u64) -> u32 {
+    (t - 1).leading_zeros()
+}
+
+/// B_FRAC: `⌈64 − log₂ T⌉`, the integer grind a threshold stands for in the schedule and the ShortFront width rule.
+pub const fn t_ceil_bits(t: u64) -> u32 {
+    t.leading_zeros() + 1
+}

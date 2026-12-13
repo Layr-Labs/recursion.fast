@@ -148,8 +148,8 @@ structure MidOK {n ℓ n' ℓ' : ℕ} (M : MidLv F WI n ℓ n' ℓ') (a i' : ℕ
   hgap : n' * M.L.d' < M.A' * M.A'
   heO : eOod M.L M.gO (jl n' M.A' M.L.d') < 1
   heOT : eOod M.L M.gO (jl n' M.A' M.L.d') ≤ εmax
-  heQ : eQry M.L M.gQ (jl n' M.A' M.L.d') (aOut (fun s ↦ (M.par s).A) a M.t₀ ℓ) < 1
-  heQT : eQry M.L M.gQ (jl n' M.A' M.L.d') (aOut (fun s ↦ (M.par s).A) a M.t₀ ℓ) ≤ εmax
+  heQ : eQryRate M.L (I.query.rate M.gQ) (jl n' M.A' M.L.d') (aOut (fun s ↦ (M.par s).A) a M.t₀ ℓ) < 1
+  heQT : eQryRate M.L (I.query.rate M.gQ) (jl n' M.A' M.L.d') (aOut (fun s ↦ (M.par s).A) a M.t₀ ℓ) ≤ εmax
   /-- The next level: index, domain, degree, word. -/
   hi' : i' = M.i + 1
   hdom' : dom' = M.L.dom'
@@ -180,8 +180,8 @@ structure FinOK {n ℓ : ℕ} (V : FinLv F WI n ℓ) (a : ℕ) : Prop where
   hchk : ∀ w σ, V.WOK w → ∀ rs s, Nonempty (Spec (V.chk (wFolds WI ℓ rs w)
     (foldsC ℓ rs σ) s) (fun _ ↦ WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) ≠ foldsC ℓ rs σ)
     (fun b _ ↦ b = false) εmax 0 0)
-  heF : eFin V.Fv V.gq (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) < 1
-  heFT : eFin V.Fv V.gq (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) ≤ εmax
+  heF : eFinRate V.Fv (I.query.rate V.gq) (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) < 1
+  heFT : eFinRate V.Fv (I.query.rate V.gq) (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) ≤ εmax
 
 /-- **The ladder's hypotheses** from threshold `a` at its first level. -/
 def LadOK : {n ℓ : ℕ} → Lad F WI n ℓ → ℕ → Prop

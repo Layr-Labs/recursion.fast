@@ -203,8 +203,23 @@ open Classical in
 noncomputable def grpE (F : Type) [Fintype F] (g k : ℕ) (P : (Fin (k + 1) → F) → Prop) : ℝ≥0∞ :=
   (2 : ℝ≥0∞)⁻¹ ^ g * ((univ.filter P).card : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ^ (k + 1)
 
+open Classical in
+/-- Per-query bad-tuple mass at an independently established PoW acceptance rate. -/
+noncomputable def grpERate (F : Type) [Fintype F] (rate : ℝ≥0∞) (k : ℕ)
+    (P : (Fin (k + 1) → F) → Prop) : ℝ≥0∞ :=
+  rate * ((univ.filter P).card : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ^ (k + 1)
+
 /-- The values of a group's list, as a tuple. -/
 def gv {F : Type} [Zero F] {k : ℕ} (v : List F) : Fin k → F := fun i ↦ v.getD i 0
+
+/-- A separately costed query group. Other WHIR messages keep their usual grind. -/
+structure QueryGroup (F : Type) [Field F] [Fintype F] [DecidableEq F] (gmax : ℕ) where
+  rate : ℕ → ℝ≥0∞
+  grp : ℕ → ℕ → VerifierProgram (List F)
+  spec : ∀ (g k : ℕ), g ≤ gmax → ∀ (Inv : List (ℕ × ℕ × Word) → Prop)
+    (Good : (Fin (k + 1) → F) → List (ℕ × ℕ × Word) → Prop) (e : ℝ≥0∞), e < 1 →
+    (∀ cs, Inv cs → grpERate F (rate g) k (fun u ↦ ¬ Good u cs) ≤ e) →
+    Spec (grp g k) (fun h ↦ Inv (commits h)) (fun v h ↦ Good (gv v) (commits h)) e 0 0
 
 /-- **The challenge field and its group rule** (the first half of `OpeningIface`). -/
 structure ChalIface (F : Type) [Field F] [Fintype F] [DecidableEq F] where
@@ -224,5 +239,7 @@ structure ChalIface (F : Type) [Field F] [Fintype F] [DecidableEq F] where
   /-- **The bind rule**: an invariant of the commitments survives. -/
   sepSpec : ∀ (Inv : List (ℕ × ℕ × Word) → Prop) (εmax T : ℝ≥0∞),
     Spec sep (fun h ↦ Inv (commits h)) (fun _ h ↦ Inv (commits h)) εmax T T
+  /-- By default, queries sample the same group as the other messages. -/
+  query : QueryGroup F gmax := ⟨fun g ↦ (2 : ℝ≥0∞)⁻¹ ^ g, grp, grpSpec⟩
 
 end Lvm6.Whir
