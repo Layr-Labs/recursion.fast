@@ -45,8 +45,8 @@ open LeanVM.Protocol.Compile (Ev)
 
 /-- The fixed memory `2^31` words (the `P17` heap lies below `2^30`; the final shape's descent uses `[2^30, 2^31)`). -/
 def mem6 : ℕ := 2147483648
-/-- The `S` proof size at `P17` = P17S (C4″) (H7; the old P17's was 230,424, `P18`'s 238,152). -/ def pz6 : ℕ := 247528
-/-- The tape word of the log count. -/ def pL6 : ℕ := 30946
+/-- The `S` proof size at `P17` = P17S (C4″) (H7; the old P17's was 230,424, `P18`'s 238,152). -/ def pz6 : ℕ := 248168
+/-- The tape word of the log count. -/ def pL6 : ℕ := 31026
 /-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 2147483648
 
 theorem pz6_eq : pz6 = piLenOf P17 := Lvm6.piLen_P17.symm
@@ -61,13 +61,13 @@ def wB6 : ℕ → ℕ
   | _ => 327155712
 
 /-- Level `i`'s cap: tape word `5 + off/8`, `off` its byte offset in `π` (`hdrLen P17 + bytesOf` of the items
-before `cap i`: 824, 63,936, 158,096, 196,368, 216,720 at P17S (C4″), all `≡ 0 mod 8`; `frontD`). -/
+before `cap i`: 824, 63,936, 154,960, 195,792, 218,896 at P17S (C4″), all `≡ 0 mod 8`; `frontD`). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
   | 1 => 7997
-  | 2 => 19767
-  | 3 => 24551
-  | _ => 27095
+  | 2 => 19375
+  | 3 => 24479
+  | _ => 27367
 
 /-! ## The program -/
 
@@ -127,20 +127,20 @@ theorem noLoopT_outIR6 : NoLoopT outIR6 :=
 
 theorem wf_dec6 {descX : XIR} (hD : DescOk6 descX) : WF (dec6 descX) := ⟨wf_frontIR6, hD.wf, wf_outIR6⟩
 
-theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 144457482310 + 4 := by
+theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 132361109574 + 4 := by
   have h := cost6_reads bX6 pL6 capW6 wB6 t
   simp only [List.range_succ, List.range_zero, List.nil_append, List.foldr_append, List.foldr_cons,
     List.foldr_nil] at h
   simp only [readsIR6, cost]
   omega
 
-theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 8199878 := by
+theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 8212962 := by
   simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num),
     blkSteps, List.length_cons, List.length_nil]
   simp only [nD]
   norm_num
 
-theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 624774 := by
+theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 625056 := by
   have h := outs_nodeOutIR t
   simp only [outIR6, readAt, outs, outs_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num)]
   simp only [nD]

@@ -55,6 +55,7 @@ pub fn run_all() -> i32 {
         "signed-proof file round trip (strict)",
         &mut fails,
     );
+    check(subtree_kat(), "SIMD subtree roots against scalar Keccak (5 layouts)", &mut fails);
     fails += fs6_kats();
     i32::from(fails > 0)
 }
@@ -100,17 +101,78 @@ fn fs6_kats() -> u32 {
     // H7 (`P17S` = C4″, `h7-work/SPEC-S.md` v2): fixed parts 214,888 / 3,790 / 391 with the same §T parts: 223,016 B,
     // 3,970, 561 (with the core: qS 4,270, |π| 247,528, 854 nonces; the trace stream's `B` 4,020).
     if sh.log_blocks == 17 {
+        // m2a (c): the 29th level-2 opening: +14 queries (13 opening, 1 draw), +640 B, B + 12
+        let l2q = if fs6::params::S_L2Q { (14, 640, 12) } else { (0, 0, 0) };
         check(
-            ok && tot == (214_888 + 1_232 + 3_448 + 3_448, 3_790 + 44 + 83 + 53, 391 + 44 + 83 + 43)
-                && (sh.qs, sh.pi_len, sh.trace_rows) == (4_270, 247_528, 4_020)
+            ok && tot == (214_888 + l2q.1 + 1_232 + 3_448 + 3_448, 3_790 + l2q.0 + 44 + 83 + 53, 391 + 44 + 83 + 43)
+                && (sh.qs, sh.pi_len, sh.trace_rows) == (4_270 + l2q.0, 247_528 + l2q.1, 4_020 + l2q.2)
                 && fs6::schedule::trace_len(sh) / 136 + 1 == sh.trace_rows,
-            "H7 P17S (C4″) schedule without §6.3's core: 223,016 B, 3,970 queries, 561 nonces, fsLenOK; qS 4,270, |π| 247,528, B 4,020",
+            if fs6::params::S_L2Q {
+                "l59 P17S (34 level-2 openings) schedule without §6.3's core: 223,656 B, 3,984 queries, 561 nonces, fsLenOK; qS 4,284, |π| 248,168, B 4,032"
+            } else {
+                "H7 P17S (C4″) schedule without §6.3's core: 223,016 B, 3,970 queries, 561 nonces, fsLenOK; qS 4,270, |π| 247,528, B 4,020"
+            },
             &mut fails,
         );
     } else {
         check(
             ok && tot == (205_472 + 1_232 + 3_488 + 3_448, 3_868 + 44 + 84 + 53, 404 + 44 + 84 + 43),
             "FORMAT6 v2.4 schedule without §6.3's core: 213,640 B, 4,049 queries, 575 nonces, fsLenOK",
+            &mut fails,
+        );
+    }
+    // L7: shape B's literals against its schedule in this build's variant (C12 `LVM6_B_HOTWIRE`):
+    // qS, raw |π|, the logical and short CompactB fronts, |π_16|, fsLenOK, and the ShortFront table's totals
+    if sh.log_blocks == 17 {
+        let pb = &fs6::params::PB;
+        let all: Vec<_> = fs6::schedule::fixed_parts_b(pb).into_iter().flat_map(|(_, v)| v).collect();
+        let (a, _) = fs6::schedule::tally_from(pb, &all, 0, false).unwrap();
+        let table = fs6::params::short_front_widths();
+        // L9 DIET / DIET-Wire: the wire front is the active codec's, not the ShortFront table's
+        let short: usize = if fs6::params::B_DIET {
+            fs6::diet::wire_len()
+        } else if fs6::params::B_WIRE_DIET {
+            fs6::diet::wire_diet_len()
+        } else {
+            table.iter().map(|&(c, w)| c * w).sum()
+        };
+        let logical: usize = table.iter().map(|&(c, _)| 8 * c).sum();
+        let diet = if fs6::params::B_DIET {
+            use fs6::diet::Word;
+            let l = fs6::diet::layout();
+            let bits: usize = l.iter().map(|w| if let Word::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == Word::Data).count();
+            format!(" (diet: H0 {} B, D {} scalars {} B, {data} data words, nonce stream {bits} bits {} B)",
+                8 * fs6::diet::HDR_CONST_WORDS.len(), fs6::diet::DERIVED, 16 * fs6::diet::DERIVED, bits.div_ceil(8))
+        } else if fs6::params::B_WIRE_DIET {
+            use fs6::diet::WireWord;
+            let l = fs6::diet::wire_diet_layout();
+            let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == WireWord::Data).count();
+            let copy = l.iter().filter(|w| matches!(w, WireWord::Copy(_))).count();
+            let zero = l.iter().filter(|w| **w == WireWord::Zero).count();
+            format!(" (wire-diet v2: {data} data words, 3 const, {copy} copy, {zero} zero, nonce stream {bits} bits {} B)", bits.div_ceil(8))
+        } else {
+            String::new()
+        };
+        check(
+            (2 + a.queries, pb.hdr_len() + a.body) == (pb.qs, pb.pi_len)
+                && fs6::schedule::fs_len_ok_for(pb, &a)
+                && (logical, short) == (fs6::params::PB_COMPACT_FRONT, fs6::params::PB_COMPACT_SHORT_FRONT)
+                && fs6::params::PB_COMPACT_LEN == fs6::params::PB_COMPACT_SHORT_FRONT + fs6::params::PB_COMPACT_PAYLOAD,
+            &format!(
+                "shape B (hotwire {}{}): qS {}, nonces {}, raw |π| {}, logical front {}, short front {}{diet}, payload {}, CompactB |π| {}, fsLenOK",
+                fs6::params::B_HOTWIRE as u8,
+                // L9: the flags in force
+                [(fs6::params::B_C2, ", c2 1"), (fs6::params::B_DIET, ", diet 1"), (fs6::params::B_WIRE_DIET, ", wire-diet 1")].iter().filter(|x| x.0).map(|x| x.1).collect::<String>(),
+                pb.qs,
+                a.nonces,
+                pb.pi_len,
+                fs6::params::PB_COMPACT_FRONT,
+                fs6::params::PB_COMPACT_SHORT_FRONT,
+                fs6::params::PB_COMPACT_PAYLOAD,
+                fs6::params::PB_COMPACT_LEN
+            ),
             &mut fails,
         );
     }
@@ -149,4 +211,104 @@ pub fn run_prf(key_hex: &str) -> i32 {
             1
         }
     }
+}
+
+/// Independent reference: expand one record at a time, then hash complete levels.
+/// Use two AVX-512 packets so the check also covers the packet boundary.
+fn subtree_kat() -> bool {
+    use keccak256::{hash_subtrees, Hasher, LeafBatch};
+    const N: usize = 512;
+    const ROOTS: usize = 16;
+    let key = std::array::from_fn(|i| (7 * i + 1) as u8);
+    let mut seed = 0xce15_1c50_0167_7af5u64;
+    let mut word = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let data: Vec<u8> = (0..N * 64).flat_map(|_| word().to_le_bytes()).collect();
+    let extra: Vec<[u64; 5]> = (0..N).map(|_| std::array::from_fn(|_| word())).collect();
+    let packed = &data[..N * 256];
+    let c35 = LeafBatch::C35 {
+        packed,
+        extra: &extra,
+    };
+    let mut expanded = vec![0u8; N * 384];
+    for ((src, row), &[a, f, g, hi, lo]) in packed
+        .chunks_exact(256)
+        .zip(expanded.chunks_exact_mut(384))
+        .zip(&extra)
+    {
+        for (k, dst) in row.chunks_exact_mut(8).enumerate() {
+            let value = match k {
+                0..=4 => 0,
+                16 => hi,
+                18 => lo,
+                21 => g,
+                25..=27 => f,
+                33..=35 | 41..=43 => a,
+                _ => {
+                    let col = k - match k {
+                        5..=15 => 5,
+                        17 | 19..=20 => 6,
+                        22..=24 => 7,
+                        28..=32 => 10,
+                        36..=40 => 13,
+                        _ => 16,
+                    };
+                    u64::from_le_bytes(*src[8 * col..].first_chunk().unwrap())
+                }
+            };
+            dst.copy_from_slice(&value.to_le_bytes());
+        }
+    }
+    let mut got = [[0u8; 32]; ROOTS];
+    for (stride, offset, len, trim, fused) in [
+        (256, 0, 256, false, false),
+        (256, 0, 256, true, false),
+        (384, 16, 368, false, false),
+        (512, 0, 512, true, false),
+        (384, 16, 368, true, true),
+    ] {
+        let bytes = if fused { &expanded[..] } else { &data[..N * stride] };
+        let batch = if fused {
+            c35
+        } else {
+            LeafBatch::Rows {
+                bytes,
+                stride,
+                offset,
+                len,
+            }
+        };
+        let keyed = |b: &[u8]| Hasher::new().update(&key).update(b).finalize();
+        let mut level: Vec<_> = bytes
+            .chunks_exact(stride)
+            .map(|r| keyed(&r[offset..offset + len]))
+            .collect();
+        while level.len() > ROOTS {
+            if trim {
+                level.iter_mut().for_each(fs6::merkle::trim_digest);
+            }
+            level = level
+                .chunks_exact(2)
+                .map(|pair| keyed(pair.as_flattened()))
+                .collect();
+        }
+        if !hash_subtrees(&key, batch, (N / ROOTS).ilog2() as usize, trim, &mut got) || got[..] != level[..] {
+            return false;
+        }
+    }
+    // Unsupported shapes must fall through without changing the caller's output.
+    let before = got;
+    let short = LeafBatch::C35 {
+        packed: &packed[1..],
+        extra: &extra,
+    };
+    !hash_subtrees(&key, short, 5, true, &mut got)
+        && !hash_subtrees(&key, c35, 5, false, &mut got)
+        && !hash_subtrees(&key, c35, 0, true, &mut got)
+        && !hash_subtrees(&key, c35, 11, true, &mut got)
+        && got == before
 }

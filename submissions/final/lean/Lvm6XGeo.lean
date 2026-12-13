@@ -14,9 +14,9 @@ import Lvm6Place
 * **`xg18`**: `P18`'s geometry as literals (`ht18 = 21 … 17`, `stride = 2^19`, `nLeaf = 2^18`, `tB = colB6 + 33·2^19`,
   `pz = 238,152`, `capW18`): the deployed constants before PORT17. Since PORT17 the deployed constants (`ht6`,
   `stride6`, `nD`, `tB6`, `sB6`, `sLB6`, `pz6`, `pL6`, `capW6`, `wB6`) are `xg17`'s (`xg17_*`, `rfl`).
-* **`xg17`** (P17-freeze §4; H7: `P17` = P17S (C4″)): `ht = 20, 18, 18, 15, 12`, `stride = 2^18`, `nLeaf = 2^17`, `tB = colB6 + 33·2^18 =
+* **`xg17`** (P17-freeze §4; H7: `P17` = P17S (C4″)): `ht = 20, 18, 17, 15, 12`, `stride = 2^18`, `nLeaf = 2^17`, `tB = colB6 + 33·2^18 =
   75,759,616`, `sB = tB + 2^17`, `sLB = sB + 597`, `pz = 247,528`, `pL = posL pz = 30,946` (H7, P17S (C4″)), the caps at tape words
-  `capW17` (byte offsets 824, 63,936, 158,096, 196,368, 216,720: `frontD`), the rows' bases `wB6` (every level's rows
+  `capW17` (byte offsets 824, 63,936, 154,960, 195,792, 218,896: `frontD`), the rows' bases `wB6` (every level's rows
   fit the `P18` bases: the heights are at most the old ones).
 * **`XGeo.Placed g pl sh`**: the fields are the placement's and the shape's: `stride = 2^slotLog`, `nLeaf = 2^logN`,
   `tB = colB + recOff`, `sB = tB + pl.sB`, `sLB = sB + 597` (`= tB + pl.sLB`, the stream word), `pz = piLenOf sh`, `pL = posL pz`,
@@ -74,20 +74,20 @@ def ht18 : ℕ → ℕ
 def ht17 : ℕ → ℕ
   | 0 => 20
   | 1 => 18
-  | 2 => 18
+  | 2 => 17
   | 3 => 15
   | _ => 12
 
-/-- Level `i`'s cap at `P17` = P17S (C4″): tape word `5 + off/8` (`off` = 824, 63,936, 158,096, 196,368, 216,720). -/
+/-- Level `i`'s cap at `P17` = P17S (C4″): tape word `5 + off/8` (`off` = 824, 63,936, 154,960, 195,792, 218,896). -/
 def capW17 : ℕ → ℕ
   | 0 => 108
   | 1 => 7997
-  | 2 => 19767
-  | 3 => 24551
-  | _ => 27095
+  | 2 => 19375
+  | 3 => 24479
+  | _ => 27367
 
 /-- **The `P17` geometry** (P17-freeze §4). -/
-def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 247528, 30946, capW17, wB6⟩
+def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 248168, 31026, capW17, wB6⟩
 
 /-- **The deployed constants are `xg17`'s** (PORT17: `Lvm6XNode`, `Lvm6XTop` at `P17`). -/
 theorem xg17_colB : xg17.colB = colB6 := rfl
