@@ -346,10 +346,10 @@ theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk
 /-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,754, 14,099, 13,444,
 12,789 at `P17`; at `P17H` 16,719 … 14,099 (kernel evaluation). -/
 theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16719 := by
-  have e0 : sizeIR (lamIR 23 22 0 0) = 16719 := by decide +kernel
-  have e1 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
-  have e2 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
-  have e3 : sizeIR (lamIR 20 19 0 0) = 14754 := by decide +kernel
+  have e0 : sizeIR (lamIR 23 22 0 0) = 16191 := by decide +kernel
+  have e1 : sizeIR (lamIR 22 21 0 0) = 15560 := by decide +kernel
+  have e2 : sizeIR (lamIR 21 20 0 0) = 14929 := by decide +kernel
+  have e3 : sizeIR (lamIR 20 19 0 0) = 14298 := by decide +kernel
   rw [sizeIR_lamIR_free]
   rcases i with _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
@@ -359,16 +359,16 @@ theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) �
 
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
-  have e0 : sizeIR (laneIR 23 22 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
-  have e3 : sizeIR (laneIR 20 19 0 0) = 1617 := by decide +kernel
+  have e0 : sizeIR (laneIR 23 22 0 0) ≤ 1617 := by decide +kernel
+  have e1 : sizeIR (laneIR 22 21 0 0) ≤ 1617 := by decide +kernel
+  have e2 : sizeIR (laneIR 21 20 0 0) ≤ 1617 := by decide +kernel
+  have e3 : sizeIR (laneIR 20 19 0 0) ≤ 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
   rcases i with _ | _ | _ | i
-  · exact e0.le
-  · exact e1.le
-  · exact e2.le
-  · exact e3.le
+  · exact e0
+  · exact e1
+  · exact e2
+  · exact e3
 
 /-- `sizeIR_groupsX_le` (twin at `P17H`). -/
 theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,

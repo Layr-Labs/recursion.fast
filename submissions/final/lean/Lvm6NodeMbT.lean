@@ -30,8 +30,8 @@ auxiliary rows (`BSpec.tab` has constraints, which `mbLinB6` excludes).
   clamped to an aligned block (`alignW`: the layout's words are aligned, a misaligned word reads `0`), its count
   column `cnt6 P k`.
 * **Facts** (every `P` with `P.Ok`, every `wa wv`): `mbTOf6_sc`, `_keys`, `_fix`, `_lin`, `_τ`, **`mbTOf6_layOk`**
-  by structure; `mbStatic6` (one `decide +kernel` on `opensP17`: 101 seeds, 40 reads, `Σ 2^τ = 1152`, `τ ≤ 6`, blocks
-  below `2^14`); `pushLeaves_mbTOf6`: `2768`, so **`mbTOf6_μBus`**: `μBus = clog₂ 2768 = 12 = miniDepth`.
+  by structure; `mbStatic6` (one `decide +kernel` on `opensP17`: 101 seeds, 40 reads, `Σ 2^τ = 1160`, `τ ≤ 6`, blocks
+  below `2^14`); `pushLeaves_mbTOf6`: `2776`, so **`mbTOf6_μBus`**: `μBus = clog₂ 2776 = 12 = miniDepth`.
 -/
 
 set_option autoImplicit false
@@ -131,13 +131,13 @@ def minibusLines (P : MbPar) (Q : Program) (lay : Typed.Lay) : List String :=
 structure MbStatic : Prop where
   nSeeds : seedBlocks6.length = 101
   nReads : capTaus6.length = 40
-  readLeaves : (capTaus6.map (2 ^ ·)).sum = 1152
+  readLeaves : (capTaus6.map (2 ^ ·)).sum = 1160
   τle : ∀ τ ∈ capTaus6, τ ≤ mbτMax
   seedLt : ∀ q ∈ seedBlocks6, q < 2 ^ 14
 
 /-- `MbStatic` as one Boolean. -/
 def mbStaticB : Bool :=
-  decide (seedBlocks6.length = 101) && decide (capTaus6.length = 40) && decide ((capTaus6.map (2 ^ ·)).sum = 1152) &&
+  decide (seedBlocks6.length = 101) && decide (capTaus6.length = 40) && decide ((capTaus6.map (2 ^ ·)).sum = 1160) &&
     capTaus6.all (fun τ => decide (τ ≤ mbτMax)) && seedBlocks6.all (fun q => decide (q < 2 ^ 14))
 
 /-- **The node's static Booleans over `opensP17` and the plan, as one** (KDN): `mbStaticB`, every opening's
@@ -157,7 +157,7 @@ def nodeStaticG (P : List PE6) (O : List Open6Q) : Bool :=
   let seeds := (regs.flatMap fun c => (List.range ((c.1 + 4 * 2 ^ c.2 - 1) / 2 ^ mbBlk6 + 1 - c.1 / 2 ^ mbBlk6)).map
     fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups
   let taus := O.flatMap fun o => (pchunks o.t).flatMap fun c => List.replicate 4 c.2
-  (decide (seeds.length = 101) && decide (taus.length = 40) && decide ((taus.map (2 ^ ·)).sum = 1152) &&
+  (decide (seeds.length = 101) && decide (taus.length = 40) && decide ((taus.map (2 ^ ·)).sum = 1160) &&
     taus.all (fun τ => decide (τ ≤ mbτMax)) && seeds.all (fun q => decide (q < 2 ^ 14))) &&
     O.all (fun o ↦ decide (0 < o.per)) &&
     P.all fun e ↦ match e.k with
@@ -322,9 +322,9 @@ theorem mbTOf6_layOk {P : MbPar} (hP : P.Ok) (L : Lay) (hL : L.nuMain = P.nu) (h
 
 /-! ## The depth -/
 
-/-- **The push leaves**: `101·2^4 + 1152 = 2768`, whatever the read columns' words. -/
+/-- **The push leaves**: `101·2^4 + 1160 = 2776`, whatever the read columns' words. -/
 theorem pushLeaves_mbTOf6 :
-    ((mbTOf6 P wa wv).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 2768 := by
+    ((mbTOf6 P wa wv).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 2776 := by
   have hs : ((seedTabs6 P).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ) =
       List.replicate seedBlocks6.length 16 := by
     simp only [seedTabs6, List.map_map]
@@ -352,7 +352,7 @@ theorem pushLeaves_inst (L : Lay) (T : List Tab) (hτ : ∀ t ∈ T, t.τ ≤ L.
   exact congrArg List.sum ((List.map_map (g := fun t : Tab ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ)
     (f := T.get) (l := List.finRange T.length)).symm.trans (by rw [List.map_get_finRange]))
 
-/-- **The mini-bus's depth is `miniDepth`** (`clog₂ 2768 = 12`), on every stack and every read placement. -/
+/-- **The mini-bus's depth is `miniDepth`** (`clog₂ 2776 = 12`), on every stack and every read placement. -/
 theorem mbTOf6_μBus (L : Lay) (hτ : ∀ t ∈ mbTOf6 P wa wv, t.τ ≤ L.μ) :
     (inst L (mbTOf6 P wa wv) hτ).μBus = Lvm6.Mb.miniDepth := by
   rw [LeanVM.Protocol.M3Instance.μBus, pushLeaves_inst, pushLeaves_mbTOf6]
