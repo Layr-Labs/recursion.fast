@@ -37,6 +37,25 @@ pub fn bit_transpose_64bytes(input: &[u8; 64], output: &mut [u8; 64]) {
     }
 }
 
+/// Like [`bit_transpose_64bytes`], writing directly into an uninitialized 64-byte slot.
+#[inline]
+pub fn bit_transpose_64bytes_into(input: &[u8; 64], output: &mut core::mem::MaybeUninit<[u8; 64]>) {
+    cfg_select! {
+        all(target_arch = "x86_64", target_feature = "avx512vbmi", target_feature = "gfni") => {
+            // SAFETY: the features are enabled at compile time, and `output` is a valid 64-byte writable slot.
+            unsafe {
+                let v = bit_transpose_64bytes_m512(crate::simd::load(input, 0));
+                core::arch::x86_64::_mm512_storeu_si512(output.as_mut_ptr().cast(), v);
+            }
+        }
+        _ => {
+            let mut tmp = [0u8; 64];
+            bit_transpose_64bytes(input, &mut tmp);
+            output.write(tmp);
+        }
+    }
+}
+
 /// Transpose the 8x8 bit matrix whose byte `r` is row `r` (Hacker's Delight, section 7-3).
 ///
 /// Bit `r * 8 + c` moves to bit `c * 8 + r`.

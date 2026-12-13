@@ -14,7 +14,7 @@ levels 1–4: 16 `E` values = 32 `K` words, 256 bytes).
 |---|---|---|---|---|
 | 0 | 20 | 7 | 13 | 46 |
 | 1 | 18 | 6 | 12 | 32 |
-| 2 | 18 | 6 | 12 | 32 |
+| 2 | 17 | 6 | 11 | 32 |
 | 3 | 15 | 6 | 9 | 32 |
 | 4 | 12 | 6 | 6 | 32 |
 
@@ -42,7 +42,7 @@ open RecursionFast Lvm.X
 def ht6 : ℕ → ℕ
   | 0 => 20
   | 1 => 18
-  | 2 => 18
+  | 2 => 17
   | 3 => 15
   | _ => 12
 
@@ -110,9 +110,9 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
   rw [read6IR, cost_readGIR _ _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
   simp
 
-/-- The five levels' reads together at P17S (C4″): `144,457,482,310` steps (≈ `2^37.07`), on every tape. -/
+/-- The five levels' reads together at P17S (C4″): `132,361,109,574` steps, on every tape. -/
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 5).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 144457482310 := by
+    (List.range 5).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 132361109574 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   norm_num [ht6, lv6, occ6]
