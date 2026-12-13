@@ -228,11 +228,11 @@ open LeanVM.Parameters LeanVM.Semantics
 open LeanVM.Protocol.KeccakGkr (laneWord)
 
 /-- **The tree batch's GKR inputs**: segment 0 is the input map of the slots (`inTree`, not
-committed), segment 1 the committed middle state (`midTree`, slots `8 … 32`). -/
+committed), segment 1 the committed middle state (`midTree`, slots `21 … 45`). -/
 def Itree (κ : ℕ) (q : Stack) (m x : ℕ) : KeccakState := if m = 0 then inTree κ q x else midTree κ q x
 
 theorem laneWord_Itree_one (κ : ℕ) (q : Stack) (x : ℕ) {l : ℕ} (hl : l < 25) :
-    laneWord (Itree κ q 1 x) l = q (x + 2 ^ κ * (8 + l)) := by
+    laneWord (Itree κ q 1 x) l = q (x + 2 ^ κ * (21 + l)) := by
   rw [Itree, if_neg one_ne_zero, laneWord, midTree, LeanVM.Protocol.KeccakGkr.lane_eq _ hl,
     Vector.getElem_ofFn]
   rfl

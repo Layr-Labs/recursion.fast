@@ -119,7 +119,7 @@ points' lengths, at most 7 typed claims and the input cells (`inpD.svT`, `svS`, 
 theorem htail_split {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (terminalCc Dep.inpD Dep.ccbC Dep.gateC) pc)
     (hg : Dep.gateC.val M = 1)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0 ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 (hdrOf6 πW).h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
@@ -158,13 +158,13 @@ shapes, `|ty| ≤ 7`, the input cells' values and `ClaimsOk`. -/
 theorem dec_of_node {tyOf : Hdr → Lvm6.Ty.TyInst6} {vk : Digest} {L : Lvm.M3.Lay} (hL : L = Lvm6.Ty.L6)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
+    (hS : Runs M (layItems (KB.spItemsB 13) aSp) (KB.spCaller6Multi 13) Ps)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3390 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (terminalCc Dep.inpD Dep.ccbC Dep.gateC) pc)
     (hg : Dep.gateC.val M = 1)
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0 ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 (hdrOf6 πW).h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
