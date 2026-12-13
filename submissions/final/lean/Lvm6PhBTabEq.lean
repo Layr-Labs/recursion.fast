@@ -165,7 +165,7 @@ variable (P : MbPar) (t : ℕ) (s : FK) (hs : V.sepMapB t (FK.x ^ 3) = s)
 include hs
 
 /-- A relocated seed table. -/
-theorem reloc_seed (hc : P.cnt0 = 41 * 2 ^ 18) {i q : ℕ} (hi : i < 101) (hq : q < 2 ^ 14) :
+theorem reloc_seed (hc : P.cnt0 = 41 * 2 ^ 18) {i q : ℕ} (hi : i < 76) (hq : q < 2 ^ 14) :
     V.relocTabB t (seedArr6 P i q).tab = withSep s (seedArrS (parB P t) (soB t) i q).tab := by
   have e1 : (vB t (QD.streamIdx (2 ^ mbBlk6 * q))).getD 0 = soB t + 2 ^ mbBlk6 * q := by
     rw [vB_stream t (by simp only [mbBlk6]; omega)]; rfl
@@ -183,7 +183,7 @@ theorem reloc_seed (hc : P.cnt0 = 41 * 2 ^ 18) {i q : ℕ} (hi : i < 101) (hq : 
 
 /-- A relocated read table. -/
 theorem reloc_read (hc : P.cnt0 = 41 * 2 ^ 18) (hν : 6 ≤ P.nu) (ht : t < 2) (wa wv : ℕ → ℕ) {τ k : ℕ} (hτ : τ ≤ 6)
-    (hk : k < 40) (hτk : capTaus6.getD k 0 = τ) :
+    (hk : k < 32) (hτk : capTaus6.getD k 0 = τ) :
     V.relocTabB t (QTyped.readTab τ (alignW P τ (wa k)) (alignW P τ (wv k)) (cnt6 P k)) =
       withSep s (QTyped.readTab τ (alignW (parB P t) τ (waB P wa t k)) (alignW (parB P t) τ (waB P wv t k))
         (cnt6 (parB P t) k)) := by

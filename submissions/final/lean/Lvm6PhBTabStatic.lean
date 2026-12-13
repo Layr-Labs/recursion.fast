@@ -7,7 +7,7 @@ import Lvm6PhBTabEq
 
 * `mem_tabsB`: a doubled table is `relocTabB c t0` for a copy `c < 2` and a deployed table `t0`.
 * **`tabsB_sc`, `tabsB_keys`, `tabsB_fix`, `tabsB_lin`, `tabsB_layOk : LayOk LB V.tabsB`,
-  `tabsB_μBus : (inst LB V.tabsB tabsB_τL).μBus = miniDepthB`** (push leaves `2·2768 = 5536`).
+  `tabsB_μBus : (inst LB V.tabsB tabsB_τL).μBus = miniDepthB`** (push leaves `2·2272 = 4544`).
 No run-time guard is needed for these.
 -/
 
@@ -97,7 +97,7 @@ theorem tabsB_layOk : LayOk PhB.LB V.tabsB := by
   · simp [V.relocColB]
 
 theorem pushLeaves_tabsB :
-    (V.tabsB.map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 5536 := by
+    (V.tabsB.map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 4544 := by
   have e : ∀ c, (V.base6.Ti.mbT.map (V.relocTabB c)).map (fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ) =
       V.base6.Ti.mbT.map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ := fun c ↦ by
     simp only [List.map_map]

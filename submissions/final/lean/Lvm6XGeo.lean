@@ -14,9 +14,9 @@ import Lvm6Place
 * **`xg18`**: `P18`'s geometry as literals (`ht18 = 21 … 17`, `stride = 2^19`, `nLeaf = 2^18`, `tB = colB6 + 33·2^19`,
   `pz = 238,152`, `capW18`): the deployed constants before PORT17. Since PORT17 the deployed constants (`ht6`,
   `stride6`, `nD`, `tB6`, `sB6`, `sLB6`, `pz6`, `pL6`, `capW6`, `wB6`) are `xg17`'s (`xg17_*`, `rfl`).
-* **`xg17`** (P17-freeze §4; H7: `P17` = P17S (C4″)): `ht = 20, 18, 18, 15, 12`, `stride = 2^18`, `nLeaf = 2^17`, `tB = colB6 + 33·2^18 =
+* **`xg17`** (P17-freeze §4; H7: `P17` = P17S (C4″)): `ht = 20, 18, 17, 15, 12`, `stride = 2^18`, `nLeaf = 2^17`, `tB = colB6 + 33·2^18 =
   75,759,616`, `sB = tB + 2^17`, `sLB = sB + 597`, `pz = 247,528`, `pL = posL pz = 30,946` (H7, P17S (C4″)), the caps at tape words
-  `capW17` (byte offsets 824, 63,936, 158,096, 196,368, 216,720: `frontD`), the rows' bases `wB6` (every level's rows
+  `capW17` (byte offsets 824, 63,936, 155,832, 208,376: `frontD`), the rows' bases `wB6` (every level's rows
   fit the `P18` bases: the heights are at most the old ones).
 * **`XGeo.Placed g pl sh`**: the fields are the placement's and the shape's: `stride = 2^slotLog`, `nLeaf = 2^logN`,
   `tB = colB + recOff`, `sB = tB + pl.sB`, `sLB = sB + 597` (`= tB + pl.sLB`, the stream word), `pz = piLenOf sh`, `pL = posL pz`,
@@ -73,21 +73,20 @@ def ht18 : ℕ → ℕ
 /-- Level `i`'s tree height at `P17` = P17S (C4″) (H7). -/
 def ht17 : ℕ → ℕ
   | 0 => 20
-  | 1 => 18
-  | 2 => 18
-  | 3 => 15
-  | _ => 12
+  | 1 => 17
+  | 2 => 15
+  | _ => 13
 
-/-- Level `i`'s cap at `P17` = P17S (C4″): tape word `5 + off/8` (`off` = 824, 63,936, 158,096, 196,368, 216,720). -/
+/-- Level `i`'s cap at `P17` = P17S (C4″): tape word `5 + off/8` (`off` = 824, 63,936, 155,832, 208,376). -/
 def capW17 : ℕ → ℕ
   | 0 => 108
   | 1 => 7997
-  | 2 => 19767
-  | 3 => 24551
-  | _ => 27095
+  | 2 => 19484
+  | 3 => 26052
+  | _ => 27367
 
 /-- **The `P17` geometry** (P17-freeze §4). -/
-def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 247528, 30946, capW17, wB6⟩
+def xg17 : XGeo := ⟨ht17, colB6, 262144, 131072, 75759616, 75890688, 75891285, 248136, 31022, capW17, wB6⟩
 
 /-- **The deployed constants are `xg17`'s** (PORT17: `Lvm6XNode`, `Lvm6XTop` at `P17`). -/
 theorem xg17_colB : xg17.colB = colB6 := rfl
@@ -102,7 +101,7 @@ theorem xg17_wB : xg17.wB = wB6 := rfl
 
 theorem ht17_le (i : ℕ) : ht17 i ≤ 21 := by unfold ht17; split <;> omega
 
-theorem lv6_le_ht17 (i : ℕ) : lv6 i ≤ ht17 i := by unfold lv6 ht17; split <;> split <;> omega
+theorem lv6_le_ht17 (i : ℕ) : lv6 i ≤ ht17 i := by unfold lv6 ht17; split <;> (try split) <;> omega
 
 /-! ## Tied to the placement and the shape -/
 
@@ -110,7 +109,7 @@ theorem lv6_le_ht17 (i : ℕ) : lv6 i ≤ ht17 i := by unfold lv6 ht17; split <;
 layout and are not constrained here; `capW` is checked against the schedule by `frontD` (`capW6_eq_capW17`). -/
 def XGeo.Placed (g : XGeo) (pl : Place) (sh : Shape) : Prop :=
   g.stride = 2 ^ pl.slotLog ∧ g.nLeaf = 2 ^ sh.logN ∧ g.tB = g.colB + pl.recOff ∧ g.sB = g.tB + pl.sB ∧
-    g.sLB = g.sB + 597 ∧ g.pz = piLenOf sh ∧ g.pL = posL g.pz ∧ ∀ i < 5, g.ht i = (sh.levels.getD i default).ht
+    g.sLB = g.sB + 597 ∧ g.pz = piLenOf sh ∧ g.pL = posL g.pz ∧ ∀ i < 4, g.ht i = (sh.levels.getD i default).ht
 
 theorem xg17_placed : xg17.Placed place17 P17 :=
   ⟨rfl, rfl, rfl, rfl, rfl, piLen_P17.symm, rfl, by decide⟩
