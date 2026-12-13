@@ -111,9 +111,9 @@ theorem follows_ladP_fin (w : WtE.Wt (0 + 4)) (σ : E2) :
 
 /-- The opening's operations, level by level (`P17` = P17S (C4″), H7). -/
 def opsD : List Op :=
-  (List.replicate 6 roundOps).flatten ++ (tailOps 6 18 32 17 19 0 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 18 32 13 7 1 ++
-  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 15 32 9 3 2 ++
+  (List.replicate 6 roundOps).flatten ++ (tailOps 6 18 32 17 18 0 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 17 32 13 8 1 ++
+  ((List.replicate 4 roundOps).flatten ++ (tailOps 4 15 32 9 4 2 ++
   ((List.replicate 4 roundOps).flatten ++ (tailOps 4 12 32 5 3 3 ++
   ((List.replicate 4 roundOps).flatten ++ (List.replicate 8 .rd ++
     ((.rd :: List.replicate (2 + 1) .smp) ++ ([.opn 4] ++ sumOps 2)))))))))))
