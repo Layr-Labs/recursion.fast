@@ -6,7 +6,7 @@
 -- PORT17 W1: the ladder is generic over the shape (`midRow`, `finRow`, `ladAt`, `ladAt_ok`); the
 -- deployed ladder is `ladAt P17` (`M = 24`), `P18`'s (`ladP18`, `ladP18_ok`) is a corollary (in `Lvm6P18Park` since INT11).
 -- H7: the OOD grind of a level's tail is a parameter (`midEOf gOd`, `MidRow.gO` = the next level's `gOod`; it was the
--- literal 18), and `P17` is now P17S (C4″): OOD grinds 16, 16, 16, 13 after levels 0–3, heights 20, 18, 18, 15, 12.
+-- literal 18), and `P17` is now P17S (l59): OOD grinds 14, 15, 16, 13 after levels 0–3, heights 20, 18, 17, 15, 12.
 import Lvm6WhirWok
 import Lvm6WhirNum2
 import Lvm6WhirLanes
@@ -23,10 +23,10 @@ import Lvm6FormatP17
   conditions and PARAM's numbers, decidable.
 * **`ladAt sh pl hr`**: the five-level ladder of a shape; **`ladAt_ok`**: `LadOK chalE2 εI (ladAt …)
   (Aend₀ − ℓ₀)` for a checked PARAM list.
-* `ladD = ladAt P17 Params17.levels` (P17S (C4″)): levels `(κ, R, k) = (18,2,6), (14,4,4), (10,8,4), (6,9,4),
-  (2,10,4)`, positions `2^20, 2^18, 2^18, 2^15, 2^12`, `t = 117, 56, 28, 28, 29` openings from `20, 8, 4, 4, 3` draws
-  (`6, 7, 7, 8, 10` positions each), grinds fold 10, OOD `16, 16, 16, 13` (the tails of levels 0–3), query
-  `14, 18, 20, 12, 10`, tail 2. **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
+* `ladD = ladAt P17 Params17.levels` (P17S (l59)): levels `(κ, R, k) = (18,2,6), (14,4,4), (10,8,4), (6,9,4),
+  (2,10,4)`, positions `2^20, 2^18, 2^18, 2^15, 2^12`, `t = 113, 60, 34, 26, 28` openings from `20, 8, 5, 4, 3` draws
+  (`6, 7, 7, 8, 10` positions each), grinds fold 10, OOD `14, 15, 16, 13` (the tails of levels 0–3), query
+  `17, 13, 14, 16, 13`, tail 2. **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
 * `P18`: `ladP18`, `ladP18_ok`, `midRow_P18` (the rows of the pre-port `ladD`).
 * `w₀ cl`: the batched claim's weight (lane bits first, as `Φ(y) = cl(y[6..] ++ y[..6])`);
   `whirP cl`; **`whirSpecD`**: from the descent invariant at `528,097`, rejection at `εI`.
@@ -357,11 +357,11 @@ theorem ladAt_ok {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : R
 /-- **The rows of `P17`**, written out (P17-freeze §5 W1, in `midE i ko ℓ h κ' ℓ' h' kq t c gQ A'` and
 `finE κ ℓ h kq t c gq` order). -/
 theorem midRow_P17 : (List.range 4).map (midRow P17 Lvm6.Params17.levels) =
-    [⟨0, 17, 6, 20, 14, 4, 18, 19, 117, 6, 14, 66791 - 4, 16⟩, ⟨1, 13, 4, 18, 10, 4, 18, 7, 56, 7, 18, 17812 - 4, 16⟩,
-      ⟨2, 9, 4, 18, 6, 4, 15, 3, 28, 7, 20, 1640 - 4, 16⟩, ⟨3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12, 235 - 4, 13⟩] := by
+    [⟨0, 17, 6, 20, 14, 4, 18, 18, 113, 6, 17, 68479 - 4, 14⟩, ⟨1, 13, 4, 18, 10, 4, 17, 8, 60, 7, 13, 12670 - 4, 15⟩,
+      ⟨2, 9, 4, 17, 6, 4, 15, 4, 34, 7, 14, 1646 - 4, 16⟩, ⟨3, 5, 4, 15, 2, 4, 12, 3, 26, 8, 16, 237 - 4, 13⟩] := by
   decide +kernel
 
-theorem finRow_P17 : finRow P17 4 = ⟨2, 4, 12, 2, 29, 10, 10⟩ := by decide +kernel
+theorem finRow_P17 : finRow P17 4 = ⟨2, 4, 12, 2, 28, 10, 13⟩ := by decide +kernel
 
 theorem rowsOK_P17 : RowsOK P17 Lvm6.Params17.levels :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -374,10 +374,10 @@ noncomputable def finD : FinLv E2 WtE (2 ^ 12) 4 := finAt P17 Lvm6.Params17.leve
 noncomputable def mid3 : MidLv E2 WtE (2 ^ 15) 4 (2 ^ 12) 4 := midAt P17 Lvm6.Params17.levels 3 rowsOK_P17.h3
 
 /-- Level 2. -/
-noncomputable def mid2 : MidLv E2 WtE (2 ^ 18) 4 (2 ^ 15) 4 := midAt P17 Lvm6.Params17.levels 2 rowsOK_P17.h2
+noncomputable def mid2 : MidLv E2 WtE (2 ^ 17) 4 (2 ^ 15) 4 := midAt P17 Lvm6.Params17.levels 2 rowsOK_P17.h2
 
 /-- Level 1. -/
-noncomputable def mid1 : MidLv E2 WtE (2 ^ 18) 4 (2 ^ 18) 4 := midAt P17 Lvm6.Params17.levels 1 rowsOK_P17.h1
+noncomputable def mid1 : MidLv E2 WtE (2 ^ 18) 4 (2 ^ 17) 4 := midAt P17 Lvm6.Params17.levels 1 rowsOK_P17.h1
 
 /-- Level 0. -/
 noncomputable def mid0 : MidLv E2 WtE (2 ^ 20) 6 (2 ^ 18) 4 := midAt P17 Lvm6.Params17.levels 0 rowsOK_P17.h0
@@ -389,8 +389,8 @@ noncomputable def ladD : Lad E2 WtE (2 ^ 20) 6 :=
 theorem ladD_eq_ladAt : ladD = ladAt P17 Lvm6.Params17.levels rowsOK_P17 := rfl
 
 /-- **The ladder's hypotheses hold at `P17`** (PARAM's row, `Lvm6.Params17`), from level 0's start
-agreement `Aend₀ − 6 = 528,097` (P17S (C4″)). -/
-theorem ladD_ok : LadOK chalE2 εW ladD (528103 - 6) :=
+agreement `Aend₀ − 6 = 528,097` (P17S (l59)). -/
+theorem ladD_ok : LadOK chalE2 εW ladD (529972 - 6) :=
   ladAt_ok roundsCheck_ok rowsOK_P17
 
 /-! ### The deployed ladder's level 0, as consumers read it -/
@@ -404,19 +404,19 @@ theorem ladD_d : ladD.d = 2 ^ 18 - 1 + 6 := rfl
 theorem ladD_word : ladD.word = wordE true 0 (0 + 6) 20 := rfl
 
 /-- The deployed levels as literal `midE`/`finE` applications (the rows of `midRow_P17`, `finRow_P17`). -/
-theorem mid0_eq : mid0 = midE 16 0 17 6 20 14 4 18 19 117 6 14 (66791 - 4) true (by norm_num) (by norm_num)
+theorem mid0_eq : mid0 = midE 14 0 17 6 20 14 4 18 18 113 6 17 (68479 - 4) true (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem mid1_eq : mid1 = midE 16 1 13 4 18 10 4 18 7 56 7 18 (17812 - 4) false (by norm_num) (by norm_num)
+theorem mid1_eq : mid1 = midE 15 1 13 4 18 10 4 17 8 60 7 13 (12670 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem mid2_eq : mid2 = midE 16 2 9 4 18 6 4 15 3 28 7 20 (1640 - 4) false (by norm_num) (by norm_num)
+theorem mid2_eq : mid2 = midE 16 2 9 4 17 6 4 15 4 34 7 14 (1646 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem mid3_eq : mid3 = midE 13 3 5 4 15 2 4 12 3 28 8 12 (235 - 4) false (by norm_num) (by norm_num)
+theorem mid3_eq : mid3 = midE 13 3 5 4 15 2 4 12 3 26 8 16 (237 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem finD_eq : finD = finE 2 4 12 2 29 10 10 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+theorem finD_eq : finD = finE 2 4 12 2 28 10 13 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) := rfl
 
 /-! ## `P18` (before the port): a corollary of the same theorem -/
@@ -442,7 +442,7 @@ noncomputable def whirSpecD (cl : (List E2 → E2) × E2)
     (hma : MA 24 (w₀ cl).2) :
     Spec (whirP cl) (fun h ↦ (commits h).length = 1 ∧
       TViol (domE 20 (by norm_num)) (wordE true 0 (0 + 6) 20 (commits h)) (WtE.den (w₀ cl)) cl.2
-        (528103 - 6) (2 ^ 18 - 1 + 6) (fun _ ↦ True)) (fun b _ ↦ b = false) εW 0 0 :=
-  ladSpec ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 ⟨rfl, hma⟩
+        (529972 - 6) (2 ^ 18 - 1 + 6) (fun _ ↦ True)) (fun b _ ↦ b = false) εW 0 0 :=
+  ladSpec ladD (529972 - 6) ladD_ok (w₀ cl) cl.2 ⟨rfl, hma⟩
 
 end Lvm6.Whir
