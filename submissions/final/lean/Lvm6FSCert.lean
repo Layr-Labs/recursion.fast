@@ -101,6 +101,9 @@ structure Ext6 (S : Scheme) (R : Digest → Wit → Prop) (Ext : S.Stmt → List
     (S.P x).after h = some (.ret true) → Ext x h → ¬ BL x h →
     (∀ h', h' <+: h → Boundary h' → ¬ BL x h') → R c (ext c x h)
 
+theorem εI6_lt_one : εI6 < 1 := by
+  rw [← NNReal.coe_lt_coe]; push_cast; norm_num
+
 theorem εI6_add_εL6_lt_one : εI6 + εL6 < 1 := by
   rw [← NNReal.coe_lt_coe]; push_cast; norm_num
 
