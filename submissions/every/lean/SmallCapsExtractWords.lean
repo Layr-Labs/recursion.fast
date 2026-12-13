@@ -18,22 +18,22 @@ theorem alignedWord (p : Proof) {j : Nat} (h : 8*j+8 ≤ p.size) :
     List.extract_eq_take_drop, Nat.add_sub_cancel_left]
 
 theorem rawFrontSlice {front raw : Proof} {op : List ByteArray} (h : Restored front raw op)
-    {j : Nat} (hj : j < 8697) :
+    {j : Nat} (hj : j < 6670) :
     raw.extract (8*layoutWord j) (8*layoutWord j+8) = front.extract (8*j) (8*j+8) := by
   unfold layoutWord
   split_ifs with a b c
-  · have hit := field_restored_at h (i := 0) (start := 0) (stop := 60064) (dest := 0)
+  · have hit := field_restored_at h (i := 0) (start := 0) (stop := 43912) (dest := 0)
       (off := 8*j) (len := 8) (by decide) (by omega) (by omega)
     simpa using hit
-  · have hit := field_restored_at h (i := 2) (start := 133264) (stop := 133776) (dest := 60064)
-      (off := 8*(j+9150)) (len := 8) (by decide) (by omega) (by omega)
-    rwa [show 60064+8*(j+9150)-133264 = 8*j by omega] at hit
-  · have hit := field_restored_at h (i := 4) (start := 171216) (stop := 179856) (dest := 60576)
-      (off := 8*(j+13830)) (len := 8) (by decide) (by omega) (by omega)
-    rwa [show 60576+8*(j+13830)-171216 = 8*j by omega] at hit
-  · have hit := field_restored_at h (i := 6) (start := 208624) (stop := rawBytes) (dest := 69216)
-      (off := 8*(j+17426)) (len := 8) (by decide) (by omega) (by change _ ≤ 208984; omega)
-    rwa [show 69216+8*(j+17426)-208624 = 8*j by omega] at hit
+  · have hit := field_restored_at h (i := 2) (start := 119512) (stop := 119960) (dest := 43912)
+      (off := 8*(j+9450)) (len := 8) (by decide) (by omega) (by omega)
+    rwa [show 43912+8*(j+9450)-119512 = 8*j by omega] at hit
+  · have hit := field_restored_at h (i := 4) (start := 157400) (stop := 166040) (dest := 44360)
+      (off := 8*(j+14130)) (len := 8) (by decide) (by omega) (by omega)
+    rwa [show 44360+8*(j+14130)-157400 = 8*j by omega] at hit
+  · have hit := field_restored_at h (i := 6) (start := 195736) (stop := rawBytes) (dest := 53000)
+      (off := 8*(j+17842)) (len := 8) (by decide) (by omega) (by change _ ≤ 196096; omega)
+    rwa [show 53000+8*(j+17842)-195736 = 8*j by omega] at hit
 
 theorem inflateWord_length (p : Proof) (f : Nat × Nat) (hw : f.2 ≤ 8) (fit : f.1+f.2 ≤ p.size) :
     (inflateWord p f).size = 8 := by
@@ -64,7 +64,7 @@ theorem extractInflated (p : Proof) (slots : List (Nat × Nat)) {j : Nat} (hj : 
 attribute [local irreducible] frontSlots expandFront
 
 theorem expanded_read {p front : Proof} (hs : p.size = packedBytes)
-    (h : expandFront p = some front) {j : Nat} (hj : j < 8697) :
+    (h : expandFront p = some front) {j : Nat} (hj : j < 6670) :
     ∃ f, frontSlots[j]? = some f ∧ front.extract (8*j) (8*j+8) = inflateWord p f := by
   have ix : j < frontSlots.length := by rwa [frontSlots_length]
   let slot := frontSlots[j]
@@ -72,8 +72,8 @@ theorem expanded_read {p front : Proof} (hs : p.size = packedBytes)
   have each : ∀ f ∈ frontSlots, (inflateWord p f).size = 8 := by
     intro f hf
     have hF := of_decide_eq_true (List.all_eq_true.mp frontSlots_width _ hf)
-    change 1 ≤ f.2 ∧ f.2 ≤ 8 ∧ f.1+f.2 ≤ 63616 at hF
-    change p.size = 171600 at hs
+    change 1 ≤ f.2 ∧ f.2 ≤ 8 ∧ f.1+f.2 ≤ 48768 at hF
+    change p.size = 158784 at hs
     exact inflateWord_length p f hF.2.1 (by omega)
   have e := extractInflated p frontSlots ix each
   rw [← expandedFront_words h] at e
@@ -89,7 +89,7 @@ open ShortFrontAligned (denseBase denseWords)
 theorem recoveredPacked_raw (c : Digest) (p front raw : Proof) (L : Log) (s : St)
     (hs : p.size = packedBytes) (expanded : expandFront p = some front) {op : List ByteArray}
     (restored : Restored front raw op) (inv : Inv s.M) (room : denseBase+denseWords ≤ s.M.size)
-    {j : Nat} (hj : j < 8697) :
+    {j : Nat} (hj : j < 6670) :
     rd (semXIR (extractorInput c p L).toArray recoverPacked s).M (denseBase+j) =
       (packBytes raw.data.toList).getD (layoutWord j) 0 := by
   obtain ⟨f, entry, word⟩ := expanded_read hs expanded hj
@@ -99,12 +99,12 @@ theorem recoveredPacked_raw (c : Digest) (p front raw : Proof) (L : Log) (s : St
     rawFrontSlice restored hj]
   have bound := frontWords_range j hj
   rw [restored_size restored]
-  change _ ≤ 208984
+  change _ ≤ 196096
   omega
 
 theorem recoveredFallback_raw (c : Digest) (p : Proof) (L : Log) (s : St)
-    (hs : p.size = 331736) (inv : Inv s.M) (room : denseBase+denseWords ≤ s.M.size)
-    {j : Nat} (hj : j < 8697) :
+    (hs : p.size = 315936) (inv : Inv s.M) (room : denseBase+denseWords ≤ s.M.size)
+    {j : Nat} (hj : j < 6670) :
     rd (semXIR (extractorInput c p L).toArray recoverFallback s).M (denseBase+j) =
       (packBytes (p.extract 0 rawBytes).data.toList).getD (layoutWord j) 0 := by
   have hi := frontWords_range j hj
@@ -116,10 +116,10 @@ theorem recoveredFallback_raw (c : Digest) (p : Proof) (L : Log) (s : St)
   · rw [ByteArray.extract_extract]
     simp only [Nat.zero_add]
     rw [Nat.min_eq_left]
-    change _ ≤ 208984
+    change _ ≤ 196096
     omega
   · rw [hRaw]
-    change _ ≤ 208984
+    change _ ≤ 196096
     omega
 
 end Multiproof.SmallCaps

@@ -28,7 +28,7 @@ theorem runSmallCaps_cost (f : ByteArray → List NV → Bool)
   · exact (fallback_cost _ _ _ _ _ _).trans (by decide)
 
 theorem runSmallCaps_log (shape : VShape) (f : ByteArray → List NV → Bool)
-    (hwidth : hdrLen shape ≤ 60064) (vk c : Digest) (proof : Proof) (L : Log)
+    (hwidth : hdrLen shape ≤ 43912) (vk c : Digest) (proof : Proof) (L : Log)
     (pass : (runSmallCaps shape f vk c proof).runLog L = some true) :
     ∃ raw, (VS6 shape f vk c raw).runLog L = some true ∧
       (proof.size = packedBytes →
@@ -60,7 +60,7 @@ theorem runSmallCaps_log (shape : VShape) (f : ByteArray → List NV → Bool)
 
 theorem runSmallCaps_answer_seq (shape : VShape) (f : ByteArray → List NV → Bool)
     (vk c : Digest) (raw : Proof) (trace : Trace)
-    (hs : raw.size = rawBytes) (ht : trace.length = 3836)
+    (hs : raw.size = rawBytes) (ht : trace.length = 3745)
     (accepted : (VS6 shape f vk c raw).runSeq trace = some true) :
     (runSmallCaps shape f vk c (encodeFallback raw trace)).runSeq
       (physicalOrder trace) = some true := by
