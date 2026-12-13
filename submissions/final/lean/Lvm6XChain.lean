@@ -307,7 +307,7 @@ theorem chainOK6_P17 : ChainOK6 P17 := by
   · rw [piLen_P17]; decide
 
 /-- The chain has 1,057 targets at `P17` = P17S (C4″) (H7; the old P17's 1,055). -/
-theorem nCh6_P17 : nCh6 P17 = 1057 := by
+theorem nCh6_P17 : nCh6 P17 = 1058 := by
   unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
 
 theorem contig6_P17 : contigAux (sched6 P17) 0 = true := by rw [sched6_P17_eq]; decide +kernel

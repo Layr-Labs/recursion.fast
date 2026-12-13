@@ -86,7 +86,7 @@ def CellsOK (F : FrontA) : Prop :=
 1–4's words position-major at `wB6 i`, the challenge pairs, the high parts, the final scalars at FrontA's cells. -/
 structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs0 : List (Rnd E2)) (o0 : TailOut E2 mid0.L.ko mid0.L.t (2 ^ 20)) (rs1 : List (Rnd E2))
-    (o1 : TailOut E2 mid1.L.ko mid1.L.t (2 ^ 18)) (rs2 : List (Rnd E2)) (o2 : TailOut E2 mid2.L.ko mid2.L.t (2 ^ 18))
+    (o1 : TailOut E2 mid1.L.ko mid1.L.t (2 ^ 18)) (rs2 : List (Rnd E2)) (o2 : TailOut E2 mid2.L.ko mid2.L.t (2 ^ 17))
     (rs3 : List (Rnd E2)) (o3 : TailOut E2 mid3.L.ko mid3.L.t (2 ^ 15)) (rs4 : List (Rnd E2)) (sc : List E2) :
     Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 20 ∧
@@ -94,7 +94,7 @@ structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Prot
     wordE true 0 (0 + 6) 20 [c] = wordE true 0 (0 + 6) 20 cs ∧
     ∀ p < 2 ^ 20, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0
   w1 : HoldsW M (wB6 1) 18 (0 + 4) (mid1.word (cs.take (mid1.i + 1)))
-  w2 : HoldsW M (wB6 2) 18 (0 + 4) (mid2.word (cs.take (mid2.i + 1)))
+  w2 : HoldsW M (wB6 2) 17 (0 + 4) (mid2.word (cs.take (mid2.i + 1)))
   w3 : HoldsW M (wB6 3) 15 (0 + 4) (mid3.word (cs.take (mid3.i + 1)))
   w4 : HoldsW M (wB6 4) 12 (0 + 4) (finD.word (cs.take (finD.i + 1)))
   ch0 : ChOK M (F.ch 0) 6 rs0
