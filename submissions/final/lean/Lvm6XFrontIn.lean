@@ -195,18 +195,21 @@ theorem mid_seg {n ℓ n' ℓ' : ℕ} (M : MidLv E2 WtE n ℓ n' ℓ') {h : List
 theorem length_rounds4 : ((List.replicate 4 roundOps).flatten).length = 28 := by
   rw [length_rounds]
 
+theorem length_rounds5 : ((List.replicate 5 roundOps).flatten).length = 35 := by
+  rw [length_rounds]
+
 /-- **The final level at offset `N`**: the rounds' challenges and the final scalars are events of `h`. -/
 theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR : RunFinE finD (h.drop N) rs sc) :
-    rs.length = 4 ∧
-    (∀ k < 4, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
+    rs.length = 5 ∧
+    (∀ k < 5, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
       (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') ∧
-    (∀ k < 8, ∃ x, h[N + 7 * 4 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
+    (∀ k < 133, ∃ x, h[N + 7 * 5 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
   obtain ⟨l₁, l₃, l₄, hl, h1, h3⟩ := hR
-  have a1 : l₁.length = 28 := (after_length _ (follows_roundsP finD.g 4) h1).trans length_rounds4
-  obtain ⟨hlen, hr⟩ := roundsP_run 4 h1
-  have hnf : finD.Fv.nf = 8 := rfl
+  have a1 : l₁.length = 35 := (after_length _ (follows_roundsP finD.g 5) h1).trans length_rounds5
+  obtain ⟨hlen, hr⟩ := roundsP_run 5 h1
+  have hnf : finD.Fv.nf = 133 := rfl
   rw [hnf] at h3
-  obtain ⟨a3, hv⟩ := readFs_run 8 h3
+  obtain ⟨a3, hv⟩ := readFs_run 133 h3
   have hg : ∀ j, h[N + j]? = (l₁ ++ (l₃ ++ l₄))[j]? := fun j => by rw [← hl, List.getElem?_drop]
   refine ⟨hlen, fun k hk => ?_, fun k hk => ?_⟩
   · obtain ⟨c, c', b1, b2, b3, b4⟩ := hr k hk
@@ -215,7 +218,7 @@ theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR 
     · rw [show N + 7 * k + 6 = N + (7 * k + 6) by ring, hg, List.getElem?_append_left (by omega)]; exact b2
   · obtain ⟨x, b1, b2⟩ := hv k hk
     refine ⟨x, ?_, b2⟩
-    rw [show N + 7 * 4 + k = N + (28 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
+    rw [show N + 7 * 5 + k = N + (35 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
       Nat.add_sub_cancel_left, List.getElem?_append_left (by omega)]
     exact b1
 
@@ -230,38 +233,38 @@ def ChF (M : Mem) (i : ℕ) (rs : List (Rnd E2)) : Prop :=
 def HiF (M : Mem) (i : ℕ) (hi : List E2) : Prop := ∀ k < rndD i, rdE2 M (FDep.hi i + 2 * k) = hi.getD k 0
 
 /-- The final scalars (`startIR_cols`' `hs`, `2^2 + 4 = 8`). -/
-def SF (M : Mem) (sc : List E2) : Prop := ∀ k < 8, rdE2 M (FDep.s + 2 * k) = sc.getD k 0
+def SF (M : Mem) (sc : List E2) : Prop := ∀ k < 133, rdE2 M (FDep.s + 2 * k) = sc.getD k 0
 
 /-- **The front's cells on every decomposition of the opening's log** `h.drop ND` into the levels' runs. -/
 def FrontSeg (M : Mem) (h : List Ev) : Prop :=
-  ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc,
-    RunMidE mid0 (h.drop ND) rs0 o0 l1 → RunMidE mid1 l1 rs1 o1 l2 → RunMidE mid2 l2 rs2 o2 l3 →
-    RunMidE mid3 l3 rs3 o3 l4 → RunFinE finD l4 rs4 sc →
-    ChF M 0 rs0 ∧ ChF M 1 rs1 ∧ ChF M 2 rs2 ∧ ChF M 3 rs3 ∧ ChF M 4 rs4 ∧
-      HiF M 0 o0.hi ∧ HiF M 1 o1.hi ∧ HiF M 2 o2.hi ∧ HiF M 3 o3.hi ∧ SF M sc
+  ∀ rs0 o0 l1 rs1 o1 l2 rs4 sc,
+    RunMidE mid0 (h.drop ND) rs0 o0 l1 → RunMidE mid1 l1 rs1 o1 l2 →
+    RunFinE finD l2 rs4 sc →
+    ChF M 0 rs0 ∧ ChF M 1 rs1 ∧ ChF M 2 rs4 ∧
+      HiF M 0 o0.hi ∧ HiF M 1 o1.hi ∧ SF M sc
 
 /-- **The committed rows** at `wB6 i` (`front6_heap`'s). -/
 def RowsD (M : Mem) (h : List Ev) : Prop :=
-  (commits h).length = 5 ∧
-    ∀ i < 5, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
+  (commits h).length = 3 ∧
+    ∀ i < 3, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
       (∀ p, ∀ t < zp6 i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ ht6 i, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zp6 i + t) 0
 
-theorem mem_ch {i k : ℕ} (hi : i < 5) (hk : k < rndD i) :
+theorem mem_ch {i k : ℕ} (hi : i < 3) (hk : k < rndD i) :
     (ND + baseD i + 7 * k + 5, FDep.ch i k) ∈ reqs ∧ (ND + baseD i + 7 * k + 6, FDep.ch i k + 2) ∈ reqs := by
   unfold reqs
   constructor <;>
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inl (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_flatMap.2 ⟨k, List.mem_range.2 hk, by simp⟩⟩))))
 
-theorem mem_hi {i k : ℕ} (hi : i < 4) (hk : k < rndD i) :
+theorem mem_hi {i k : ℕ} (hi : i < 2) (hk : k < rndD i) :
     (ND + baseD i + 7 * rndD i + k, FDep.hi i + 2 * k) ∈ reqs := by
   unfold reqs
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inr (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩⟩))))
 
-theorem mem_s {k : ℕ} (hk : k < 8) : (ND + baseD 4 + 7 * 4 + k, FDep.s + 2 * k) ∈ reqs := by
+theorem mem_s {k : ℕ} (hk : k < 133) : (ND + baseD 2 + 7 * 5 + k, FDep.s + 2 * k) ∈ reqs := by
   unfold reqs
   exact List.mem_append.2 (Or.inr (List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩))
 
@@ -272,7 +275,7 @@ variable {M : Mem} {h : List Ev}
   (hR : ∀ n dst, (n, dst) ∈ reqs → ∀ x, h[n]? = some (Ev.read x) → rdE2 M dst = e2OfE x)
 include hS
 
-theorem chF_of {i : ℕ} (hi : i < 5) {rs : List (Rnd E2)} (hl : rs.length = rndD i)
+theorem chF_of {i : ℕ} (hi : i < 3) {rs : List (Rnd E2)} (hl : rs.length = rndD i)
     (hr : ∀ k < rndD i, ∃ c c' : E, h[ND + baseD i + 7 * k + 5]? = some (Ev.sample c) ∧
       h[ND + baseD i + 7 * k + 6]? = some (Ev.sample c') ∧
       (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') : ChF M i rs := by
@@ -286,7 +289,7 @@ theorem chF_of {i : ℕ} (hi : i < 5) {rs : List (Rnd E2)} (hl : rs.length = rnd
 
 omit hS in
 include hR in
-theorem hiF_of {i : ℕ} (hi : i < 4) {hs : List E2}
+theorem hiF_of {i : ℕ} (hi : i < 2) {hs : List E2}
     (hh : ∀ k < rndD i, ∃ x, h[ND + baseD i + 7 * rndD i + k]? = some (Ev.read x) ∧ hs.getD k 0 = e2OfE x) :
     HiF M i hs := fun k hk => by
   obtain ⟨x, b1, b2⟩ := hh k hk
@@ -294,7 +297,7 @@ theorem hiF_of {i : ℕ} (hi : i < 4) {hs : List E2}
 
 include hR in
 /-- **A mid level**: from its run at `ND + baseD i`, its cells, and the next level's start. -/
-theorem mid_level {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : ℕ} (hi : i < 4) (hℓ : ℓ = rndD i)
+theorem mid_level {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : ℕ} (hi : i < 2) (hℓ : ℓ = rndD i)
     (hnh : Md.L.nh = rndD i) (hT : (tailOps Md.L.nh Md.ht Md.wd Md.L.ko Md.L.kq Md.i).length = tlD i)
     {rs : List (Rnd E2)} {o : TailOut E2 Md.L.ko Md.L.t n} {l' : List Ev}
     (hRun : RunMidE Md (h.drop (ND + baseD i)) rs o l') :
@@ -305,8 +308,8 @@ theorem mid_level {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : �
   rw [e1, hT, show baseD (i + 1) = baseD i + 7 * rndD i + tlD i from rfl, ← Nat.add_assoc, ← Nat.add_assoc]
 
 include hR in
-theorem fin_level {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finD (h.drop (ND + baseD 4)) rs sc) :
-    ChF M 4 rs ∧ SF M sc := by
+theorem fin_level {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finD (h.drop (ND + baseD 2)) rs sc) :
+    ChF M 2 rs ∧ SF M sc := by
   obtain ⟨e1, e2, e3⟩ := fin_seg hRun
   refine ⟨chF_of hS (by norm_num) e1 e2, fun k hk => ?_⟩
   obtain ⟨x, b1, b2⟩ := e3 k hk
@@ -315,30 +318,23 @@ theorem fin_level {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finD (h.dr
 include hR in
 /-- **`FrontSeg`** from the requests' cells. -/
 theorem frontSeg_of : FrontSeg M h := by
-  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 o3 l4 rs4 sc r0 r1 r2 r3 r4
+  intro rs0 o0 l1 rs1 o1 l2 rs4 sc r0 r1 r4
   have r0' : RunMidE mid0 (h.drop (ND + baseD 0)) rs0 o0 l1 := by simpa only [baseD, Nat.add_zero] using r0
   have n0 : mid0.L.nh = rndD 0 := rfl
   have n1 : mid1.L.nh = rndD 1 := rfl
-  have n2 : mid2.L.nh = rndD 2 := rfl
-  have n3 : mid3.L.nh = rndD 3 := rfl
+
   have t0 : (tailOps mid0.L.nh mid0.ht mid0.wd mid0.L.ko mid0.L.kq mid0.i).length = tlD 0 := rfl
   have t1 : (tailOps mid1.L.nh mid1.ht mid1.wd mid1.L.ko mid1.L.kq mid1.i).length = tlD 1 := rfl
-  have t2 : (tailOps mid2.L.nh mid2.ht mid2.wd mid2.L.ko mid2.L.kq mid2.i).length = tlD 2 := rfl
-  have t3 : (tailOps mid3.L.nh mid3.ht mid3.wd mid3.L.ko mid3.L.kq mid3.i).length = tlD 3 := rfl
+
   obtain ⟨q1, c0, h0⟩ := mid_level hS hR mid0 (i := 0) (by norm_num) rfl n0 t0 r0'
   rw [show (0 + 1 : ℕ) = 1 from rfl] at q1
   rw [q1] at r1
   obtain ⟨q2, c1, h1⟩ := mid_level hS hR mid1 (i := 1) (by norm_num) rfl n1 t1 r1
   rw [show (1 + 1 : ℕ) = 2 from rfl] at q2
-  rw [q2] at r2
-  obtain ⟨q3, c2, h2⟩ := mid_level hS hR mid2 (i := 2) (by norm_num) rfl n2 t2 r2
-  rw [show (2 + 1 : ℕ) = 3 from rfl] at q3
-  rw [q3] at r3
-  obtain ⟨q4, c3, h3⟩ := mid_level hS hR mid3 (i := 3) (by norm_num) rfl n3 t3 r3
-  rw [show (3 + 1 : ℕ) = 4 from rfl] at q4
-  rw [q4] at r4
+  rw [q2] at r4
+
   obtain ⟨c4, s4⟩ := fin_level hS hR r4
-  exact ⟨c0, c1, c2, c3, c4, h0, h1, h2, h3, s4⟩
+  exact ⟨c0, c1, c4, h0, h1, s4⟩
 
 end Levels
 
@@ -401,7 +397,7 @@ theorem fill_front {Φ : Phases} (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen t
     rw [← a4 p hp t htt]
     unfold rdK
     have hw : 134217728 ≤ wB6 i := by
-      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;>
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
         simp only [wB6] <;> omega
     rw [hfr _ (by simp only [regs]; omega) (Or.inr (by omega))]
   · exact frontSeg_of (fun n dst hr cc he => req_smp rfl hfor f1 m4 hr he)
