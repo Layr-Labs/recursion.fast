@@ -24,13 +24,13 @@ theorem physicalPlan_eq : physicalPlan = signedPlan := by
   rw [physicalPlan, signedPlan, planOf_P17_eq, opensP17_eq]
 
 
-theorem signedCount : signedPlan.length = 3836 := by
+theorem signedCount : signedPlan.length = 3263 := by
   decide +kernel
 
-theorem signedGeometry : hashedLen6 signedPlan = 480384 := by
+theorem signedGeometry : hashedLen6 signedPlan = 401688 := by
   decide +kernel
 
-theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 3533 := by
+theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 2954 := by
   rw [signedGeometry]
   decide +kernel
 
@@ -42,7 +42,7 @@ noncomputable def openMetadata : List (Nat × Nat × Nat) :=
   opensTabP17.map fun o => (eLane6 signedPlan o.i0, o.t * 13, o.path)
 
 
-theorem signedQOk : qOkS6 signedPlan opensTabP17 17 6 11 = true := by
+theorem signedQOk : qOkS6 signedPlan opensTabP17 16 6 11 = true := by
   rw [qOkS6_eq_F]
   decide +kernel
 
