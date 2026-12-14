@@ -62,19 +62,19 @@ theorem stepMle_cons {N : ℕ} (u : E2) {ρ : List E2} (_hρ : ρ.length = N) (f
 
 /-! ## The tables of the front -/
 
-/-- (R): row 0's slots `4 … 7` are the words of `h`. -/
-def RootOk (κ : ℕ) (Q : Stack) (h : Digest) : Prop := ∀ m < 4, Q (2 ^ κ * (4 + m)) = K.ofLane (dLane h m)
+/-- (R): row 0's slots `17 … 20` are the words of `h`. -/
+def RootOk (κ : ℕ) (Q : Stack) (h : Digest) : Prop := ∀ m < 4, Q (2 ^ κ * (17 + m)) = K.ofLane (dLane h m)
 
-/-- (W) left at slot `m`, with `δ_m` on row 0. -/
+/-- (W) left at slot `13 + m`, with `δ_m` on row 0. -/
 def tabL (κ : ℕ) (Q : Stack) (δ : List K) (m k : ℕ) : E2 :=
-  kF (Q (k + 2 ^ κ * m)) + kF (outW κ Q (2 * k) m) + (if k = 0 then kF (δ.getD m 0) else 0)
+  kF (Q (k + 2 ^ κ * (13 + m))) + kF (outW κ Q (2 * k) m) + (if k = 0 then kF (δ.getD m 0) else 0)
 
-/-- (W) right at slot `4 + m`. -/
-def tabR (κ : ℕ) (Q : Stack) (m k : ℕ) : E2 := kF (Q (k + 2 ^ κ * (4 + m))) + kF (outW κ Q (2 * k + 1) m)
+/-- (W) right at slot `17 + m`. -/
+def tabR (κ : ℕ) (Q : Stack) (m k : ℕ) : E2 := kF (Q (k + 2 ^ κ * (17 + m))) + kF (outW κ Q (2 * k + 1) m)
 
-/-- (G) at lane `l` on the child rows `b + 2k`. -/
+/-- (G) at lane `l` on the child rows `b + 2k` (middle slots `21 + l`). -/
 def tabG (κ : ℕ) (Q : Stack) (l b k : ℕ) : E2 :=
-  kF (laneWord (roundsFrom 0 12 (inTree κ Q (b + 2 * k))) l) + kF (Q (b + 2 * k + 2 ^ κ * (8 + l)))
+  kF (laneWord (roundsFrom 0 12 (inTree κ Q (b + 2 * k))) l) + kF (Q (b + 2 * k + 2 ^ κ * (21 + l)))
 
 /-- The 58 tables. -/
 def wTabs (κ : ℕ) (Q : Stack) (δ : List K) : List (ℕ → E2) :=
@@ -91,8 +91,8 @@ def AliveR (κ : ℕ) (stk : β → Stack) (h : Digest) (R : β → Prop) (δ : 
 
 /-- The wiring claims at `(ρ, 0)` (rows 2–3). -/
 def WireOk (κ : ℕ) (Q : Stack) (δ : List K) (ρ dd : List E2) : Prop :=
-  (∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF m 6) Q = dd.getD m 0 + eqAtF ρ 0 * kF (δ.getD m 0)) ∧
-    ∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF (4 + m) 6) Q = dd.getD (4 + m) 0
+  (∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF (13 + m) 6) Q = dd.getD m 0 + eqAtF ρ 0 * kF (δ.getD m 0)) ∧
+    ∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF (17 + m) 6) Q = dd.getD (4 + m) 0
 
 /-- Alive after `u`. -/
 def AliveU (κ : ℕ) (stk : β → Stack) (h : Digest) (R : β → Prop) (δ : List K) (ρ dd : List E2)
@@ -151,7 +151,7 @@ theorem treeOkG_of_aliveR {N : ℕ} {stk : β → Stack} {h : Digest} {R : β �
     rw [tabG, hxe] at this
     have e := (kF_inj (eq_of_add_zero this)).symm
     rw [midTree, Vector.getElem_ofFn, ← LeanVM.Protocol.KeccakGkr.lane_eq _ hl]
-    show K.lane (stk q (x + 2 ^ (N + 1) * (8 + l))) = LeanVM.Semantics.Keccak.lane _ l
+    show K.lane (stk q (x + 2 ^ (N + 1) * (21 + l))) = LeanVM.Semantics.Keccak.lane _ l
     simp only [e, laneWord, Lvm.KG.lane_ofLane']
 
 /-! ## Escapes -/
@@ -215,24 +215,24 @@ theorem midAgree_cons {N : ℕ} {Q : Stack} {u : E2} {ρ : List E2} (hρ : ρ.le
   rw [stepMle_cons u hρ, stepMle_cons u hρ] at this
   simp only [hA, laneWord_Itree_one _ _ _ hl] at this
   have hG0 : ∀ k, tabG (N + 1) Q l 0 k = kF (laneWord (roundsFrom 0 12 (inTree (N + 1) Q (2 * k))) l) +
-      kF (Q (2 * k + 2 ^ (N + 1) * (8 + l))) := fun k ↦ by rw [tabG, Nat.zero_add]
+      kF (Q (2 * k + 2 ^ (N + 1) * (21 + l))) := fun k ↦ by rw [tabG, Nat.zero_add]
   have hG1 : ∀ k, tabG (N + 1) Q l 1 k =
       kF (laneWord (roundsFrom 0 12 (inTree (N + 1) Q (2 * k + 1))) l) +
-      kF (Q (2 * k + 1 + 2 ^ (N + 1) * (8 + l))) := fun k ↦ by rw [tabG, Nat.add_comm 1 (2 * k)]
+      kF (Q (2 * k + 1 + 2 ^ (N + 1) * (21 + l))) := fun k ↦ by rw [tabG, Nat.add_comm 1 (2 * k)]
   have s0 : ∑ k ∈ range (2 ^ N), eqAtF ρ k * tabG (N + 1) Q l 0 k =
       ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (laneWord (roundsFrom 0 12 (inTree (N + 1) Q (2 * k))) l) +
-      ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 2 ^ (N + 1) * (8 + l))) := by
+      ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 2 ^ (N + 1) * (21 + l))) := by
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun k _ ↦ by rw [hG0, mul_add]
   have s1 : ∑ k ∈ range (2 ^ N), eqAtF ρ k * tabG (N + 1) Q l 1 k =
       ∑ k ∈ range (2 ^ N), eqAtF ρ k *
         kF (laneWord (roundsFrom 0 12 (inTree (N + 1) Q (2 * k + 1))) l) +
-      ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 1 + 2 ^ (N + 1) * (8 + l))) := by
+      ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 1 + 2 ^ (N + 1) * (21 + l))) := by
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun k _ ↦ by rw [hG1, mul_add]
   rw [s0, s1]
-  set B0 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 2 ^ (N + 1) * (8 + l)))
-  set B1 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 1 + 2 ^ (N + 1) * (8 + l)))
+  set B0 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 2 ^ (N + 1) * (21 + l)))
+  set B1 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 1 + 2 ^ (N + 1) * (21 + l)))
   have h2 : (2 : E2) = 0 := CharTwo.two_eq_zero
   linear_combination this + (u * B0 + u * B1 + B0) * h2
 
@@ -262,7 +262,7 @@ theorem aliveU_escape {N g : ℕ} (hg : g ≤ 64) (stk : β → Stack) (h : Dige
   set Q := stk q
   rcases mem_wTabs ht with ⟨m, hm, rfl⟩ | ⟨m, hm, rfl⟩ | ⟨l, hl, b, hb, rfl⟩
   · -- (W) left
-    set S := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (k + 2 ^ (N + 1) * m))
+    set S := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (k + 2 ^ (N + 1) * (13 + m)))
     set D0 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (outW (N + 1) Q (2 * k) m)
     set D1 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (outW (N + 1) Q (2 * k + 1) m)
     have hsum : ∑ k ∈ range (2 ^ N), eqAtF ρ k * tabL (N + 1) Q δ m k =
@@ -277,7 +277,7 @@ theorem aliveU_escape {N g : ℕ} (hg : g ≤ 64) (stk : β → Stack) (h : Dige
     rw [stepMle_cons u hρ, oLow_getD u dd hm] at this
     linear_combination this + ((1 + u) * dd.getD m 0 + u * dd.getD (4 + m) 0) * h2
   · -- (W) right
-    set S := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (k + 2 ^ (N + 1) * (4 + m)))
+    set S := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (k + 2 ^ (N + 1) * (17 + m)))
     set D0 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (outW (N + 1) Q (2 * k) m)
     set D1 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (outW (N + 1) Q (2 * k + 1) m)
     have hsum : ∑ k ∈ range (2 ^ N), eqAtF ρ k * tabR (N + 1) Q m k = S + D1 := by

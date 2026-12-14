@@ -40,26 +40,26 @@ variable (k : ℕ)
 def slot (q : Stack) (r s : ℕ) : UInt64 := K.lane (q (r + 2 ^ (k + 1) * s))
 
 /-- **The input state of row `r`**: a parent row (`r < 2^k`) hashes its two children's raw
-digests (slots 0–3, 4–7), a leaf row its block (slots 0–3). -/
+digests (slots 13–16, 17–20), a leaf row its block (slots 13–16). -/
 def rowIn (q : Stack) (r : ℕ) : State :=
-  if r < 2 ^ k then nodeLanes (fun m => slot k q r m) (fun m => slot k q r (4 + m))
-  else itemLanes (fun m => slot k q r m)
+  if r < 2 ^ k then nodeLanes (fun m => slot k q r (13 + m)) (fun m => slot k q r (17 + m))
+  else itemLanes (fun m => slot k q r (13 + m))
 
 /-- Output lane `m` of row `r`: `Keccak-f` of its input (virtual, not committed). -/
 def rowOut (q : Stack) (r m : ℕ) : UInt64 := laneOf (keccakF (rowIn k q r)) m
 
 /-- **The tree relation** `TreeOk(q, h)` (BLUEPRINT §2.3) at `2^k` blocks. -/
 structure TreeOkAt (q : Stack) (h : Digest) : Prop where
-  /-- (W) A parent row other than row 0 carries its left child's output in slots 0–3. -/
-  left : ∀ r, 1 ≤ r → r < 2 ^ k → ∀ m < 4, slot k q r m = rowOut k q (2 * r) m
-  /-- (W) Every parent row carries its right child's output in slots 4–7. -/
-  right : ∀ r < 2 ^ k, ∀ m < 4, slot k q r (4 + m) = rowOut k q (2 * r + 1) m
-  /-- (R) Row 0's slots 4–7 are the words of `h`. -/
-  root : ∀ m < 4, slot k q 0 (4 + m) = dLane h m
+  /-- (W) A parent row other than row 0 carries its left child's output in slots 13–16. -/
+  left : ∀ r, 1 ≤ r → r < 2 ^ k → ∀ m < 4, slot k q r (13 + m) = rowOut k q (2 * r) m
+  /-- (W) Every parent row carries its right child's output in slots 17–20. -/
+  right : ∀ r < 2 ^ k, ∀ m < 4, slot k q r (17 + m) = rowOut k q (2 * r + 1) m
+  /-- (R) Row 0's slots 17–20 are the words of `h`. -/
+  root : ∀ m < 4, slot k q 0 (17 + m) = dLane h m
 
-/-- **The blocks** of a stack: the leaf rows' slots 0–3, in order. -/
+/-- **The blocks** of a stack: the leaf rows' slots 13–16, in order. -/
 def blocksOfAt (q : Stack) : List Digest :=
-  (List.range (2 ^ k)).map fun i => ofWords fun m => slot k q (2 ^ k + i) m
+  (List.range (2 ^ k)).map fun i => ofWords fun m => slot k q (2 ^ k + i) (13 + m)
 
 /-- The tree relation at the season's `N★ = 2^17` (PORT17; was `2^18`). -/
 abbrev TreeOk : Stack → Digest → Prop := TreeOkAt 17
@@ -76,7 +76,7 @@ theorem itemLanes_congr {w w' : ℕ → UInt64} (hw : ∀ j < 4, w j = w' j) :
 theorem length_blocksOfAt (q : Stack) : (blocksOfAt k q).length = 2 ^ k := by simp [blocksOfAt]
 
 theorem getElem_blocksOfAt (q : Stack) {i : ℕ} (hi : i < (blocksOfAt k q).length) :
-    (blocksOfAt k q)[i] = ofWords fun m => slot k q (2 ^ k + i) m := by
+    (blocksOfAt k q)[i] = ofWords fun m => slot k q (2 ^ k + i) (13 + m) := by
   simp [blocksOfAt]
 
 /-- The heap rows of a stack satisfy T1's `RowsOk` over its blocks. -/
@@ -90,7 +90,7 @@ theorem rowsOk_of_treeOk {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
   leaf i hi := by
     have hi' : i < 2 ^ k := by rwa [length_blocksOfAt] at hi
     rw [getElem_blocksOfAt, length_blocksOfAt, rowIn, ite_eq_right (by omega)]
-    exact itemLanes_congr fun j hj => (dLane_ofWords _ hj).symm
+    exact itemLanes_congr fun j hj => (dLane_ofWords (fun m => slot k q (2 ^ k + i) (13 + m)) hj).symm
 
 /-! ## Load-bearing lemmas -/
 
@@ -110,12 +110,15 @@ theorem treeOk_sound {q : Stack} {h : Digest} : TreeOk q h → dataRoot (blocksO
 /-! ## Non-vacuity: the honest stack -/
 
 /-- The honest words of row `r`, slot `s`, for the blocks `xs` (`2^k` of them): parent rows carry
-their children's digests (row 0: zero, then the root), leaf rows their block. -/
+their children's digests in slots 13–20 (row 0: zero, then the root), leaf rows their block in slots 13–16. -/
 def honestSlot (xs : List Digest) (r s : ℕ) : UInt64 :=
-  if r < 2 ^ k then
-    if s < 4 then (if r = 0 then 0 else dLane (heapOf xs (2 * r)) s)
-    else if s < 8 then dLane (heapOf xs (2 * r + 1)) (s - 4) else 0
-  else if s < 4 then dLane (xs.getD (r - 2 ^ k) d0) s else 0
+  if 13 ≤ s then
+    let s' := s - 13
+    if r < 2 ^ k then
+      if s' < 4 then (if r = 0 then 0 else dLane (heapOf xs (2 * r)) s')
+      else if s' < 8 then dLane (heapOf xs (2 * r + 1)) (s' - 4) else 0
+    else if s' < 4 then dLane (xs.getD (r - 2 ^ k) d0) s' else 0
+  else 0
 
 /-- **The honest stack** of the blocks `xs`. -/
 def honestStack (xs : List Digest) : Stack := fun i =>
@@ -137,11 +140,17 @@ theorem rowIn_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 :
   by_cases hr : r < 2 ^ k
   · rw [ite_eq_left hr, ite_eq_left hr]
     refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_)
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_left hj, ite_eq_right (by omega)]
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega), ite_eq_left (by omega),
-        Nat.add_sub_cancel_left]
+    · rw [slot_honest k xs h2, honestSlot, ite_eq_left (by omega)]
+      simp only [show 13 + j - 13 = j by omega]
+      rw [ite_eq_left hr, ite_eq_left hj, ite_eq_right (by omega)]
+    · rw [slot_honest k xs h2, honestSlot, ite_eq_left (by omega)]
+      simp only [show 17 + j - 13 = 4 + j by omega]
+      rw [ite_eq_left hr, ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left]
   · rw [ite_eq_right hr, ite_eq_right hr]
-    exact itemLanes_congr fun j hj => by rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
+    refine itemLanes_congr fun j hj => ?_
+    rw [slot_honest k xs h2, honestSlot, ite_eq_left (by omega)]
+    simp only [show 13 + j - 13 = j by omega]
+    rw [ite_eq_right hr, ite_eq_left hj]
 
 theorem rowOut_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 : 1 ≤ r)
     (h2 : r < 2 ^ (k + 1)) {m : ℕ} (hm : m < 4) :
@@ -154,15 +163,20 @@ for their data root. -/
 theorem honest_treeOk {xs : List Digest} (hn : xs.length = 2 ^ k) :
     TreeOkAt k (honestStack k xs) (dataRoot xs) where
   left r h1 h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_left hm,
-      ite_eq_right (by omega), rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
+    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left (by omega)]
+    simp only [show 13 + m - 13 = m by omega]
+    rw [ite_eq_left h2, ite_eq_left hm, ite_eq_right (by omega),
+      rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   right r h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left,
+    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left (by omega)]
+    simp only [show 17 + m - 13 = 4 + m by omega]
+    rw [ite_eq_left h2, ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
       rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   root m hm := by
-    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity), ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left, Nat.mul_zero, Nat.zero_add, heapOf_one hn]
+    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by omega)]
+    simp only [show 17 + m - 13 = 4 + m by omega]
+    rw [ite_eq_left (by positivity : 0 < 2 ^ k), ite_eq_right (by omega), ite_eq_left (by omega),
+      Nat.add_sub_cancel_left, Nat.mul_zero, Nat.zero_add, heapOf_one hn]
 
 /-- The honest stack's blocks are `xs`. -/
 theorem blocksOf_honest {xs : List Digest} (hn : xs.length = 2 ^ k) :
@@ -171,8 +185,9 @@ theorem blocksOf_honest {xs : List Digest} (hn : xs.length = 2 ^ k) :
   have hi' : i < 2 ^ k := by rwa [length_blocksOfAt] at hi
   rw [getElem_blocksOfAt]
   refine digest_ext_dLane fun j hj => ?_
-  rw [dLane_ofWords _ hj, slot_honest k xs (by rw [pow_succ]; omega), honestSlot,
-    ite_eq_right (by omega), ite_eq_left hj, Nat.add_sub_cancel_left]
+  rw [dLane_ofWords _ hj, slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left (by omega)]
+  simp only [show 13 + j - 13 = j by omega]
+  rw [ite_eq_right (by omega), ite_eq_left hj, Nat.add_sub_cancel_left]
   simp [List.getD_eq_getElem?_getD, hn ▸ hi']
 
 end Lvm6

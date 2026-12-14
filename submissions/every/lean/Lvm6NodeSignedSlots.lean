@@ -27,7 +27,7 @@ theorem powLanes_of_powOK {P : List PE6} {ws : List Word} (stream : streamOkL6 P
   rw [Lvm6.Q.powOK, answer, decide_eq_true_eq] at checked
   exact checked
 
-theorem rawStreamSize : hashedLen6 P6 = 480384 := by
+theorem rawStreamSize : hashedLen6 P6 = 460944 := by
   decide +kernel
 
 theorem canonicalPowLanes {ws : List Word} (enough : hashedLen6 P6 ≤ 8*ws.length)
@@ -65,7 +65,7 @@ theorem ringSlots_layered {ws : List Word} {M : Mem}
   exact ⟨openingPow_original ringSlots_fixed grind, noRows, openingEvents_original ringSlots_fixed reads⟩
 
 theorem treeSlots_fixed : (layItems (treeItems 18) aTree).all fixedEvent = true := by decide +kernel
-theorem spongeSlots_fixed : (layItems (spItems 13 ++ linkItems 13) aSp).all fixedEvent = true := by decide +kernel
+theorem spongeSlots_fixed : (layItems (KB.spItemsB 13 ++ linkItems 13) aSp).all fixedEvent = true := by decide +kernel
 theorem typedSlots_fixed : (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy).all fixedEvent = true := by decide +kernel
 
 section Decision
@@ -85,8 +85,8 @@ theorem dec_of_split_layered {tyOf : Hdr → Lvm6.Ty.TyInst6}
     {L : Lvm.M3.Lay} (hL : L = Lvm6.Ty.L6)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
+    (hS : Runs M (layItems (KB.spItemsB 13) aSp) (KB.spCaller6Multi 13) Ps)
+    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3390 7567 8032)) Pl)
     (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πC)).Ti L (tyOf (hdrOf6 πC)).pw (tyOf (hdrOf6 πC)).acc) Py)
     (htail : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) →

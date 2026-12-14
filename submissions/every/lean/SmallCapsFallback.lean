@@ -8,10 +8,10 @@ namespace Multiproof.SmallCaps
 open RecursionFast Lvm Lvm6.V
 open Multiproof.Plan
 
-def answerFallbackBytes : Nat := 331736
+def answerFallbackBytes : Nat := 315936
 
 def fallbackAnswerTape (proof : Proof) : List Digest :=
-  (List.range 3836).map fun i => digestAt proof (rawBytes+32*i)
+  (List.range 3745).map fun i => digestAt proof (rawBytes+32*i)
 
 def fallbackVerifier (shape : VShape) (decision : ByteArray → List NV → Bool)
     (vk c : Digest) (proof : Proof) : OProg Bool :=
@@ -23,11 +23,11 @@ def fallbackVerifier (shape : VShape) (decision : ByteArray → List NV → Bool
   else .ret false
 
 theorem agrees_canonical {L : Log} {tr : Trace}
-    (length : tr.length = 3836) (matching : agrees L (physicalOrder tr)) :
+    (length : tr.length = 3745) (matching : agrees L (physicalOrder tr)) :
     agrees L tr := by
   intro e he
   obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp he
-  have bound : i < 3836 := by rwa [length] at hi
+  have bound : i < 3745 := by rwa [length] at hi
   have hs := (orders_at bound).1
   have inOrder : toSigned i < (physicalOrder tr).length := by simp [physicalOrder, hs]
   have eq' : (physicalOrder tr)[toSigned i] = e := by
@@ -46,14 +46,14 @@ theorem fallback_replays (shape : VShape) (decision : ByteArray → List NV → 
     split at h
     · rename_i t eq
       obtain ⟨valid, count⟩ := predict_seq _ eq
-      have length : t.length = 3836 := by simpa [fallbackAnswerTape] using count
+      have length : t.length = 3745 := by simpa [fallbackAnswerTape] using count
       exact runLog_of_matching_seq _ valid (agrees_canonical length (compareAnswers_agrees h))
     · simp [OProg.runLog] at h
   · simp [OProg.runLog] at h
 
 theorem fallback_cost (shape : VShape) (decision : ByteArray → List NV → Bool)
     (vk c : Digest) (proof : Proof) (H : ByteArray → Digest) :
-    ((fallbackVerifier shape decision vk c proof).queries H).length ≤ 3836 := by
+    ((fallbackVerifier shape decision vk c proof).queries H).length ≤ 3745 := by
   unfold fallbackVerifier
   split
   · dsimp only
