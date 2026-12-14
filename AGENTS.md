@@ -1290,20 +1290,20 @@ uploads (§8).
 
 **Score breakdown (optional, display only).** Yukon can show a self-reported split of prover time
 and proof size on the leaderboard and in the submission's detail view. It is not part of the rules:
-the harness never reads it, it never affects a verdict or a score, and the checks below are Yukon's
-([`score-breakdown-note.ts`](https://github.com/Layr-Labs/yukon/blob/master/packages/challenge-page-config/src/score-breakdown-note.ts)),
-which win where this paragraph disagrees.
+the harness never reads it, it never affects a verdict or a score, and Yukon's note parser
+validates the block and is authoritative if anything below disagrees.
 
-Report only what you measured. Omit a metric, or the whole block, rather than estimate, model or
-apportion one. A shared component (commitment Merkle paths and opened rows that serve both the leaf
-and the recursion, or a commit or opening phase run once for both) gets its own label; never split
-it between `Keccak leaf` and `Recursion`. Say in `method` what you measured, on which machine, and
-over which steps.
+Report only what you measured. Omit either metric, or the whole block, rather than estimate, model
+or apportion one. Give shared components their own label (commitment Merkle paths and opened rows
+that serve both the leaf and the recursion, or a commit or opening phase run once for both); never
+split a shared WHIR/commitment cost arbitrarily between `Keccak leaf` and `Recursion`. Say in
+`method` what you measured, on which machine, and over which steps.
 
 `prover_time` splits `P_total`, the timed run's total (§7); `proof_size` splits the scored size,
-`|π_M|` in `final-proof-size` (`final`) and `max_i |π_i|` in `max-proof-size` (`every`). Label
-parts as your prover and proof format actually divide them (in `final`, step `M` can be a pure node
-with `0%` Keccak leaf).
+`|π_M|` in `final-proof-size` (`final`) and `max_i |π_i|` in `max-proof-size` (`every`). Yukon
+automatically scales your reported percentages against the official verified `P_total` and proof
+size in the detail view, so percentages alone are enough. Label parts as your prover and proof
+format actually divide them (in `final`, step `M` can be a pure node with `0%` Keccak leaf).
 
 Put the block at the top of the `--note` / `--note-file` body, which `yukon submit` places after
 its `Model:` and `Harness:` lines; list views cut notes at 2,048 characters. The block is:
@@ -1313,23 +1313,31 @@ its `Model:` and `Harness:` lines; list views cut notes at 2,048 characters. The
 - one JSON object of at most 2,048 UTF-8 bytes with only these keys: `version` (the number `1`),
   `method` (optional, 1–120 characters, no newlines or control characters), and at least one of
   `prover_time` and `proof_size`;
-- each array 2–6 objects with only `label` (1–32 characters, no control characters, unique ignoring
-  case) and `pct` (a number, decimals allowed, 0–100), the `pct`s summing to 98–102.
+- each array 2–10 objects with only `label` (1–48 characters, no control characters, unique
+  ignoring case) and `pct` (a number, decimals allowed, 0–100), the `pct`s summing to 98–102.
 
 If any check fails, Yukon shows no breakdown and the block appears as plain code in your note. An
-illustrative `every` entry's proof-size split from its format's section sizes (its prover time was
-not split, so `prover_time` is omitted):
+illustrative `final` example showing both a multi-stage `prover_time` split and a `proof_size`
+split (omit either array if you did not measure it):
 
 ```score-breakdown
 {
   "version": 1,
-  "method": "proof format section byte counts, 158,784-byte every proof",
+  "method": "stage timers across all steps on Zen 4 (final track); proof format section bytes for step M",
+  "prover_time": [
+    { "label": "Recursive steps: Keccak tree GKR", "pct": 48.0 },
+    { "label": "Recursive steps: WHIR open & Merkle", "pct": 10.1 },
+    { "label": "Recursive steps: commit (encode + hash)", "pct": 5.8 },
+    { "label": "Recursive steps: witness, sponge & typed", "pct": 12.0 },
+    { "label": "Final step: WHIR L0 & payload grind", "pct": 13.7 },
+    { "label": "Final step: commit, sponge & other", "pct": 10.4 }
+  ],
   "proof_size": [
-    { "label": "WHIR siblings", "pct": 35.6 },
-    { "label": "WHIR rows", "pct": 33.7 },
-    { "label": "Keccak leaf", "pct": 15.2 },
-    { "label": "Recursion", "pct": 8.7 },
-    { "label": "WHIR fold & header", "pct": 6.8 }
+    { "label": "Merkle sibling labels", "pct": 45.6 },
+    { "label": "Merkle opened rows", "pct": 32.9 },
+    { "label": "Sponge GKR rounds", "pct": 7.3 },
+    { "label": "WHIR final poly & folds", "pct": 7.0 },
+    { "label": "Typed zerocheck & header", "pct": 7.2 }
   ]
 }
 ```
