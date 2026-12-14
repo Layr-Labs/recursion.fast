@@ -56,18 +56,18 @@ private theorem coeffAt_toArray (s : List FE2) (j : ℕ) : s.toArray.getD j 0 = 
 
 /-- Fold the lower coefficients with the novel-basis factors and add the high-degree correction. -/
 def terminalValueF (s : Array FE2) (hi : List FE2) (W : List FK) : FE2 :=
-  novelFoldF W s 9 0 + highEvalF 9 5 hi W
+  novelFoldF W s 8 0 + highEvalF 8 5 hi W
 
 theorem terminalValueF_eq (s : List FE2) (a : FK) :
-    terminalValueF s.toArray (s.drop 512) (nwFH a) = fpolyEvalF 9 5 s (nwF a) := by
+    terminalValueF s.toArray (s.drop 256) (nwFH a) = fpolyEvalF 8 5 s (nwF a) := by
   simp only [terminalValueF, nwFH_eq, novelFoldF_eq, Nat.zero_add, coeffAt_toArray, fpolyEvalF, sumR_eq_sum,
     Nat.reducePow]
 
 /-- The final row check shares the coefficient array between every queried row. -/
 def finRowsArrayOK (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
   let coeffs := s.toArray
-  let hi := s.drop 512
-  decide (∀ k : Fin 29,
+  let hi := s.drop 256
+  decide (∀ k : Fin 26,
     let position := kOfNat (posNF 17 7 qv k)
     foldRowF (FE2.ofK position) 5 rs (laneF false π r r.os[(k : ℕ)]?) 0 =
       terminalValueF coeffs hi (nwFH position))
@@ -79,10 +79,10 @@ theorem finRowsArrayOK_eq : finRowsArrayOK = finRowsOK := by
   simp only [terminalValueF_eq]
 
 def fFinArray (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 9 5) fun rs => VF.bind (fE2Reads 517) fun s => VF.bind (fGrp 16 4) fun qv =>
-  VF.bind (fQuery 2 (posListF 17 7 29 qv)) fun r => fun π tr =>
+  VF.bind (fRounds 9 5) fun rs => VF.bind (fE2Reads 261) fun s => VF.bind fSep fun _ => VF.bind (fGrp 17 3) fun qv =>
+  VF.bind (fQuery 2 (posListF 17 7 26 qv)) fun r => fun π tr =>
     if finRowsArrayOK π rs s qv r then
-      fSumP 2 (fun y => φ (alphasF 5 rs ++ y)) (mleLF 9 s) 9 [] (foldsCF 5 rs σ) π tr
+      fSumP 2 (fun y => φ (alphasF 5 rs ++ y)) (mleLF 8 s) 8 [] (foldsCF 5 rs σ) π tr
     else none
 
 theorem fFinArray_eq : fFinArray = fFin := by

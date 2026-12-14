@@ -59,9 +59,9 @@ def DescIn (Φ : Phases) (fill : XIR) (Lv : ℕ → LevelX) (n₀ b : ℕ) : Pro
           (LeanVM.Protocol.Compile.commits h) (h.drop N₀)
 
 /-- **The output map's fact** (EXG's `fin`): from level 0's first `n₀` columns representing a level-0 tuple `U` of
-degree `≤ 2^18 + 5`, the stack `decD U` at `colB6`, with `Inv` and no output. -/
+degree `≤ 2^17 + 4`, the stack `decD U` at `colB6`, with `Inv` and no output. -/
 def FinOut (fin : XIR) (L0 : LevelX) (n₀ : ℕ) : Prop :=
-  ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 6)), RepAt s.M L0 (2 ^ 18 - 1 + 6) n₀ U → Inv s.M →
+  ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 5)), RepAt s.M L0 (2 ^ 17 - 1 + 5) n₀ U → Inv s.M →
     s.o = #[] → 2 ^ 31 ≤ s.M.size →
     Inv (semXIR I fin s).M ∧ (semXIR I fin s).o = #[] ∧ HeapHolds (semXIR I fin s).M (Whir.decD U)
 
