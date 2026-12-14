@@ -39,7 +39,7 @@ theorem qacc6_congr (Q Q' : Program) : qacc6 Q = qacc6 Q' := rfl
 
 theorem ty6_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : ty6 Ti = ty6 Ti' := by
   funext pubC ain yIn own ownY a gate
-  simp only [ty6, wire6, relay6, pubBase, sflatBase, onesOf, h, qacc6_congr Ti.Q Ti'.Q]
+  simp only [ty6, wire6, pubBase, onesOf, h, qacc6_congr Ti.Q Ti'.Q]
 
 theorem node6E_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : node6E Ti = node6E Ti' := by
   funext pubC ain yIn own ownY gate
@@ -80,9 +80,9 @@ abbrev OkAt (c : Ctx) (M : Mem) {α : Type} (m : BM α) (q : Ptr) : Prop :=
 theorem famQ6_parts {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (famQ6 lay) p) :
     OkAt c M (n6 lay) p ∧ OkAt c M (layerLink) (pL lay p) ∧
       OkAt c M (qsig6 sigI sigIl sbC) (pS lay p) ∧ OkAt c M (sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) (pY lay p) ∧
-      OkAt c M (ccGo (n6 lay p).1 lay (mbTD lay) ccbC gateC) (pC lay p) := by
-  obtain ⟨h1, h2⟩ := ok_bind' (m := n6 lay) (f := fun o ↦ famR >>= fun _ ↦ ccGo o lay (mbTD lay) ccbC gateC) h
-  obtain ⟨h3, h4⟩ := ok_bind' (m := famR) (f := fun _ ↦ ccGo (n6 lay p).1 lay (mbTD lay) ccbC gateC) h2
+      OkAt c M (ccGo (n6 lay p).1 lay ccbC gateC) (pC lay p) := by
+  obtain ⟨h1, h2⟩ := ok_bind' (m := n6 lay) (f := fun o ↦ famR >>= fun _ ↦ ccGo o lay ccbC gateC) h
+  obtain ⟨h3, h4⟩ := ok_bind' (m := famR) (f := fun _ ↦ ccGo (n6 lay p).1 lay ccbC gateC) h2
   obtain ⟨h5, h6⟩ := ok_bind' (m := layerLink) (f := fun _ ↦
     (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦ sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) h3
   obtain ⟨h7, h8⟩ := ok_bind' (m := qsig6 sigI sigIl sbC >>= fun _ ↦ pure ())
@@ -111,11 +111,11 @@ theorem signedChildDigest {M : Mem} {I : SigIn} {ws : List Word} {B : Nat}
     {ks : Nat → K} {Yl Mx X : Nat → Nat → K}
     (h : SignedChildLink (digAt M.k I.cL) ws)
     (hsize : hashedLen6 signedPlan ≤ (wordsBytes ws).length)
-    (hB : B ≤ 7168) (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) ks
-      (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
+    (hB : B ≤ 3072) (hout : Lvm.KG.OutRel 12 25 ks Yl)
+    (hlink : Lvm.KG.SpongeLink 12 (rowsBK2 B 3471 3936) ks
+      (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X))
     (hBL : B = Lvm.KSponge.nBlk (hashedLen6 signedPlan))
-    (hM : ∀ i < 7168, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
+    (hM : ∀ i < 3072, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
     (hmd : ∀ l < 4, M.k (I.md + l) = FK.ofBF64 (Yl l (B - 1))) :
     digAt M.k I.md = traceDigest (physicalTrace ws) :=
   (digAt_of_cells6 hmd).trans (traceDigest_of_stream6 hB hout hlink h.1 hsize h.2.2 hBL hM)
@@ -150,8 +150,8 @@ theorem signedPowOK {ws : List Word} (size : hashedLen6 signedPlan ≤ 8 * ws.le
 discharged). The hypotheses are `childLink6`'s input facts: the stream, table and position-bit cells (`QIn6`),
 the flags, the `KS` aliases and the signature bits at `Q_sig`'s pointer. -/
 theorem famQ6_link {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} {ws : List Word}
-    (h : OkAt c M (famQ6 lay) p) (hin : QIn6 Multiproof.SmallCaps.physicalPlan opensP17 lay6 ws M) (hProj : Multiproof.Plan.ProjectedLinks physicalPlan lay6 opensP17 M) (hws : 2 ^ 18 ≤ ws.length)
-    {N : ℕ} (hinj : GInj N) (hN : c.cells .K ≤ N) (hNs : sbC + 2 ^ 18 ≤ N)
+    (h : OkAt c M (famQ6 lay) p) (hin : QIn6 Multiproof.SmallCaps.physicalPlan opensP17 lay6 ws M) (hProj : Multiproof.Plan.ProjectedLinks physicalPlan lay6 opensP17 M) (hws : 2 ^ 16 ≤ ws.length)
+    {N : ℕ} (hinj : GInj N) (hN : c.cells .K ≤ N) (hNs : sbC + 2 ^ 16 ≤ N)
     (hinj' : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b)
     (hg : M.k sigI.flag = 1) (hks : SigKSin sigI M.k)
     (hbits : SigBits sigI (qsig6 sigI sigIl sbC (pS lay p)).1.1 M.k)
@@ -179,7 +179,7 @@ theorem famQ6_link {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} {ws : List Word}
     have h2 : 2 ≤ physicalPlan.length := by rw [physicalPlan_eq, signedCount]; decide
     have h1 : 152 ≤ (physicalPlan.getD 1 default).len := by decide +kernel
     refine childHdr6_of_cells h0 h2 h1 ?_
-      (fun j hj => hin.stream j (by change j < 2 ^ 18; omega)) hcp hmg hnk hch
+      (fun j hj => hin.stream j (by change j < 2 ^ 16; omega)) hcp hmg hnk hch
     rw [wordsBytes_length]
     have hl : (physicalPlan.getD 1 default).len = 856 := by decide +kernel
     rw [hl]
@@ -198,7 +198,7 @@ def powG64B : Bool := P6.all fun e ↦ match e.k with
   | .fs _ g => decide (g ≤ 64)
   | _ => true
 
-theorem powG64B_P17 : powG64B = true := ((Bool.and_eq_true _ _).mp Mb.nodeStaticB_true).2
+theorem powG64B_P17 : powG64B = true := ((Bool.and_eq_true _ _).mp nodeStaticB_true).2
 
 theorem powG64 {i : ℕ} (hi : i < P6.length) {st g : ℕ} (hk : (P6.getD i default).k = .fs st g) :
     g ≤ 64 := by
@@ -211,8 +211,8 @@ theorem powG64 {i : ℕ} (hi : i < P6.length) {st g : ℕ} (hk : (P6.getD i defa
 
 /-- **`pow` from the PoW rows**: the rows of every answer's block and the stream cells give `PowLanes6`. -/
 theorem powLanes6_of_rows {lay : Lay} {z : ℕ → FK} {ws : List Word} (hrows : PowRowsHold lay z)
-    (hstream : ∀ j < 2 ^ 18, (memOf lay z).k (sbC + j) = laneK ws j)
-    (hw : hashedLen6 P6 ≤ 8 * ws.length) (hwl : ws.length ≤ 2 ^ 18) : PowLanes6 P6 ws := by
+    (hstream : ∀ j < 2 ^ 16, (memOf lay z).k (sbC + j) = laneK ws j)
+    (hw : hashedLen6 P6 ≤ 8 * ws.length) (hwl : ws.length ≤ 2 ^ 16) : PowLanes6 P6 ws := by
   intro i hi st g hk
   by_cases hg0 : g = 0
   · subst hg0
