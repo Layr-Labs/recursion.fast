@@ -109,7 +109,7 @@ theorem sum_replicate_zero : ∀ n : ℕ, (List.replicate n 0).sum = 0
   | 0 => rfl
   | n + 1 => by rw [List.replicate_succ, List.sum_cons, sum_replicate_zero n]
 
-theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1152 := by
+theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1024 := by
   have hs : ((seedTabs6 P).map fun t ↦ t.reads.length * 2 ^ t.τ) = List.replicate seedBlocks6.length 0 := by
     simp only [seedTabs6, List.map_map]
     rw [List.eq_replicate_iff]
@@ -229,17 +229,17 @@ theorem mbRead_seeded6 (P : MbPar) (wa wv : ℕ → ℕ) (L : Lay) (hτ : ∀ t 
 /-! ## Slots 40, 41: the count words and `KS`'s `Y` lanes -/
 
 /-- The finalize and count words as one region. -/
-def mbCntReg (P : MbPar) : Lvm6.Node.Reg := ⟨P.cnt0, 2 ^ 12 + 2 ^ mbτMax * 40⟩
+def mbCntReg (P : MbPar) : Lvm6.Node.Reg := ⟨P.cnt0, 2 ^ 12 + 2 ^ mbτMax * 24⟩
 
 /-- `KS`'s `Y` lanes (`yLanes` lanes of `yLane` words from `yBase`). -/
 def ksYReg (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) : Lvm6.Node.Reg := ⟨T.yBase, C.yLanes * T.yLane⟩
 
-theorem fin6_has (P : MbPar) {i : ℕ} (hi : i < 101) {x : ℕ} (hx : x < 2 ^ mbBlk6) : (mbCntReg P).Has (fin6 P i + x) := by
+theorem fin6_has (P : MbPar) {i : ℕ} (hi : i < 115) {x : ℕ} (hx : x < 2 ^ mbBlk6) : (mbCntReg P).Has (fin6 P i + x) := by
   simp only [Lvm6.Node.Reg.Has, mbCntReg, fin6, mbBlk6, mbτMax] at *; omega
 
-theorem cnt6_has (P : MbPar) {k : ℕ} (hk : k < 40) {x : ℕ} (hx : x < 2 ^ mbτMax) : (mbCntReg P).Has (cnt6 P k + x) := by
+theorem cnt6_has (P : MbPar) {k : ℕ} (hk : k < 24) {x : ℕ} (hx : x < 2 ^ mbτMax) : (mbCntReg P).Has (cnt6 P k + x) := by
   simp only [Lvm6.Node.Reg.Has, mbCntReg, cnt6, mbτMax] at *
-  have : 64 * k + 64 ≤ 64 * 40 := by omega
+  have : 64 * k + 64 ≤ 64 * 24 := by omega
   omega
 
 theorem ksY_has (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) {l r : ℕ} (hl : l < C.yLanes) (hr : r < T.yLane) :
