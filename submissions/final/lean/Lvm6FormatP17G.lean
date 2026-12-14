@@ -24,10 +24,13 @@ open RecursionFast LeanVM.Parameters
 /-- **The final step's shape** `P17G` (`fs6::params::P17G`). -/
 def P17G : Shape :=
   { P17 with
+    finalLen := 8
+    tail := 2
     levels := [⟨22, 6, 368, 54, 6, 10, 18, 22⟩, ⟨21, 5, 256, 31, 4, 10, 18, 22⟩,
       ⟨20, 5, 256, 22, 4, 10, 18, 21⟩, ⟨19, 6, 256, 18, 4, 10, 18, 18⟩,
       ⟨18, 5, 256, 15, 4, 10, 18, 22⟩]
     gRing := 18
+    J₀ := 1024
     L₀ := 136
     qS := 3304
     piLen := 178392 }
@@ -70,16 +73,39 @@ theorem widths_eraseG (s : List Item) : V.widths (s.map eraseG) = V.widths s := 
   | nil => rfl
   | cons it r ih => cases it <;> simp only [List.map_cons, V.widths, eraseG, V.widthsI, ih]
 
+def P17historical : Shape where
+  logN := 17
+  κ := 18
+  κs := 13
+  M := 24
+  lanes := 46
+  phiVars := 43
+  layers := 12
+  prodLen := 47
+  posRounds := 11
+  levels := [⟨20, 7, 368, 113, 6, 10, 15, 17⟩, ⟨18, 6, 256, 60, 4, 10, 14, 13⟩,
+             ⟨17, 6, 256, 34, 4, 10, 15, 14⟩, ⟨15, 6, 256, 26, 4, 10, 16, 16⟩,
+             ⟨12, 6, 256, 28, 4, 10, 13, 13⟩]
+  finalLen := 8
+  tail := 2
+  gRing := 12
+  J₀ := 53
+  L₀ := 46
+  gr := grinds18
+  subT := subT17
+  qS := 4284
+  piLen := 248168
+
 /-- The schedules of `P17G` and `P17` are the same items up to the grinds. -/
-theorem sched6_eraseG_P17G : (sched6 P17G).map eraseG = (sched6 P17).map eraseG := by
+theorem sched6_eraseG_P17G : (sched6 P17G).map eraseG = (sched6 P17historical).map eraseG := by
   decide +kernel
 
 /-- **The read widths are `P17`'s item for item** (Stage 0 (a), constraint 1): the scheme's `rw` is
 `V.rwOf (sched6 sh)`, and `P17G`'s list of widths is `P17`'s. -/
-theorem widths_P17G : V.widths (sched6 P17G) = V.widths (sched6 P17) := by
-  rw [← widths_eraseG, ← widths_eraseG (sched6 P17), sched6_eraseG_P17G]
+theorem widths_P17G : V.widths (sched6 P17G) = V.widths (sched6 P17historical) := by
+  rw [← widths_eraseG, ← widths_eraseG (sched6 P17historical), sched6_eraseG_P17G]
 
-theorem rw_P17G : V.rwOf (sched6 P17G) = V.rwOf (sched6 P17) := by
+theorem rw_P17G : V.rwOf (sched6 P17G) = V.rwOf (sched6 P17historical) := by
   unfold V.rwOf; rw [widths_P17G]
 
 /-- **`P17G` is the ledger's row** (`Lvm6.Params17G`). -/

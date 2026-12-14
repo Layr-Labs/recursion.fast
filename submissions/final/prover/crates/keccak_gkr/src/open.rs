@@ -9,10 +9,10 @@
 
 use pcs::stack_open::{RingSwitchClaim, RingSwitchOpen, StackClaim};
 use primitives::bit_fold::{BLOCK as ROWS, BitFold};
-use primitives::field::{F64, F128, F128Unreduced};
+use primitives::field::{F64, F128, F128Unreduced, F128x8, Prod8, dot_base, dot_base4};
 use primitives::hash::STATE_LANES;
 use primitives::hash::positions::iota_bit;
-use primitives::multilinear::{eq_table, interp, mle_eval, poly_eval};
+use primitives::multilinear::{eq_table, interp, packed_eq, poly_eval};
 use primitives::transcript::ProverState;
 use verifier::keccak::{BITS, along};
 
@@ -154,7 +154,7 @@ fn fold_packs(witness: &Witness, point: &[F128]) -> Vec<F128> {
 }
 
 /// Byte `b` of word `x` at `8 * x + b`.
-fn le_bytes(words: &[u64; BLOCK_WORDS]) -> [u8; 64] {
+pub(crate) fn le_bytes(words: &[u64; BLOCK_WORDS]) -> [u8; 64] {
     let mut bytes = [0u8; 64];
     for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(words) {
         *bytes = word.to_le_bytes();
@@ -164,6 +164,28 @@ fn le_bytes(words: &[u64; BLOCK_WORDS]) -> [u8; 64] {
 
 /// The sum over rows of the two tables' dot product: its round values at `0` and infinity.
 fn round_values(a: &[F128], b: &[F128], width: usize) -> (F128, F128) {
+    if width.is_multiple_of(8) {
+        let mut zero = Prod8::ZERO;
+        let mut infinity = Prod8::ZERO;
+        for (a, b) in a.chunks_exact(2 * width).zip(b.chunks_exact(2 * width)) {
+            let (a0, a1) = a.split_at(width);
+            let (b0, b1) = b.split_at(width);
+            for (((x0, x1), y0), y1) in a0
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .zip(a1.as_chunks::<8>().0)
+                .zip(b0.as_chunks::<8>().0)
+                .zip(b1.as_chunks::<8>().0)
+            {
+                let (vx0, vx1) = (F128x8::from_array(x0), F128x8::from_array(x1));
+                let (vy0, vy1) = (F128x8::from_array(y0), F128x8::from_array(y1));
+                zero ^= vx0.mul_unreduced(vy0);
+                infinity ^= (vx0 + vx1).mul_unreduced(vy0 + vy1);
+            }
+        }
+        return (zero.reduce(), infinity.reduce());
+    }
     let mut zero = F128::ZERO;
     let mut infinity = F128::ZERO;
     for (a, b) in a.chunks_exact(2 * width).zip(b.chunks_exact(2 * width)) {
@@ -176,6 +198,24 @@ fn round_values(a: &[F128], b: &[F128], width: usize) -> (F128, F128) {
 }
 
 fn fold(table: &[F128], width: usize, challenge: F128) -> Vec<F128> {
+    if width.is_multiple_of(8) {
+        let ch = F128x8::splat(challenge);
+        let mut out = vec![F128::ZERO; table.len() / 2];
+        for (dst, pair) in out.chunks_exact_mut(width).zip(table.chunks_exact(2 * width)) {
+            let (lo, hi) = pair.split_at(width);
+            for ((d, l), h) in dst
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
+                .zip(lo.as_chunks::<8>().0)
+                .zip(hi.as_chunks::<8>().0)
+            {
+                let (vl, vh) = (F128x8::from_array(l), F128x8::from_array(h));
+                *d = (vl + ch * (vl + vh)).to_array();
+            }
+        }
+        return out;
+    }
     table
         .chunks_exact(2 * width)
         .flat_map(|pair| (0..width).map(move |j| interp(pair[j], pair[width + j], challenge)))
@@ -183,7 +223,7 @@ fn fold(table: &[F128], width: usize, challenge: F128) -> Vec<F128> {
 }
 
 /// Bind the leading variable of `scale * sum of a * b` in every round, down to one row of `a`.
-fn prove_rounds(
+pub(crate) fn prove_rounds(
     ps: &mut ProverState,
     mut a: Vec<F128>,
     mut b: Vec<F128>,
@@ -221,9 +261,25 @@ fn word_weights(shape: Shape, claim: &Claim) -> Vec<F128> {
 /// [`Shape::slots`] carry other columns (§cpu), and the fold that follows must see them.
 pub fn output_claim(shape: Shape, committed: &[F64], instance: &[F128], claim: &Claim) -> (Vec<F128>, F128) {
     let n = shape.n();
-    let words = parallel::map_collect(1 << shape.slot_log(), |slot| {
-        mle_eval(&committed[slot * n..][..n], instance)
+    let total_slots = 1usize << shape.slot_log();
+    let eq = packed_eq(instance);
+    let mut words = vec![F128::ZERO; total_slots];
+    let groups = total_slots / 4;
+    let vals: Vec<[F128; 4]> = parallel::map_collect(groups, |g| {
+        let base = 4 * g;
+        let slices: [&[F64]; 4] = std::array::from_fn(|k| &committed[(base + k) * n..][..n]);
+        let live: [bool; 4] = std::array::from_fn(|k| slices[k].iter().any(|w| w.0 != 0));
+        if !live[0] && !live[1] && !live[2] && !live[3] {
+            return [F128::ZERO; 4];
+        }
+        if live[0] && live[1] && live[2] && live[3] {
+            return dot_base4(&eq, slices).map(F128Unreduced::reduce);
+        }
+        std::array::from_fn(|k| if live[k] { dot_base(&eq, slices[k]).reduce() } else { F128::ZERO })
     });
+    for (g, v) in vals.into_iter().enumerate() {
+        words[4 * g..4 * g + 4].copy_from_slice(&v);
+    }
     let value = dot(&words, &word_weights(shape, claim));
     (words, value)
 }
@@ -272,6 +328,9 @@ fn spare_slices(shape: Shape, committed: &[F64], instance: &[F128]) -> Vec<[F128
         |acc, task| {
             let (chunk, slot) = (task / spare, task % spare);
             let steps = &slots[slot * n + (chunk << CHUNK_VARS)..][..1 << CHUNK_VARS];
+            if steps.iter().all(|w| w.0 == 0) {
+                return;
+            }
             // Column `g` gathers bit `z` of the eight steps `8 * g ..` at byte `z`.
             let mut cols = [[0u8; ROWS]; (1 << CHUNK_VARS) / 8];
             for (col, steps) in cols.iter_mut().zip(steps.as_chunks::<8>().0) {
@@ -299,10 +358,11 @@ pub fn open_inputs(ps: &mut ProverState, witness: &Witness, committed: &[F64], c
     let pack = &claim.point[..shape.pack_vars()];
     let folded = fold_packs(witness, pack);
     let weights = slot_weights(shape, claim, 0, shape.segments());
-    // Per instance of a pack, the weighted sum over slots and positions.
+    let active_slots = shape.slots();
+    // Per instance of a pack, the weighted sum over slots and positions (`weights` is zero past `shape.slots()`).
     let per_instance: Vec<F128> = (0..16)
         .map(|i| {
-            (0..1usize << shape.slot_log())
+            (0..active_slots)
                 .map(|slot| dot(&folded[(i + 16 * slot) * 64..][..64], &weights[slot * 64..][..64]))
                 .sum()
         })
@@ -310,12 +370,15 @@ pub fn open_inputs(ps: &mut ProverState, witness: &Witness, committed: &[F64], c
     let mut value = claim.value;
     let (_, mu, low) = prove_rounds(ps, per_instance, claim.mu.to_vec(), 1, F128::ONE, &mut value);
     // The slots of the stack at that instance: entry `(i + 16 * slot) * 64 + z` folds over `i`.
+    // Only `0..active_slots` are populated in `folded`; spare slots are filled below by `spare_slices`.
     let mut at_instance = vec![F128::ZERO; 64 << shape.slot_log()];
     let low_eq = eq_table(&low);
-    for (slot, out) in at_instance.as_chunks_mut::<64>().0.iter_mut().enumerate() {
+    for (slot, out) in at_instance.as_chunks_mut::<64>().0.iter_mut().take(active_slots).enumerate() {
         for i in 0..16 {
-            for z in 0..64 {
-                out[z] += low_eq[i] * folded[(i + 16 * slot) * 64 + z];
+            let w = F128x8::splat(low_eq[i]);
+            let src = &folded[(i + 16 * slot) * 64..][..64];
+            for (d, s) in out.as_chunks_mut::<8>().0.iter_mut().zip(src.as_chunks::<8>().0) {
+                *d = (F128x8::from_array(d) + w * F128x8::from_array(s)).to_array();
             }
         }
     }

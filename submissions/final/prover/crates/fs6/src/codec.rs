@@ -35,12 +35,30 @@ pub fn pow_lane(a: &Digest) -> u64 {
 }
 
 /// `G(g)` passes iff the PoW lane is `< 2^(64−g)` (its top `g` bits are zero), `1 ≤ g ≤ 32`.
+/// L11a B_OOD2: `g = 0` (a two-sample OOD group) always passes.
 pub fn pow_ok(a: &Digest, g: u32) -> bool {
-    assert!((1..=32).contains(&g), "a group's grind is 1..=32 bits");
-    pow_lane(a) >> (64 - g) == 0
+    assert!(g <= 32, "a group's grind is 0..=32 bits");
+    g == 0 || pow_lane(a) >> (64 - g) == 0
 }
 
 /// A digest as four `K` words (lanes 0–3).
 pub fn digest_words(d: &Digest) -> [u64; 4] {
     std::array::from_fn(|i| le64(&d[8 * i..]))
+}
+
+/// L11a B_FRAC: a fractional threshold `T` (any `u64 ≥ 1`): the draw passes iff its PoW lane is `< T`; `T = 2^(64−g)` is
+/// [`pow_ok`] at `g`.
+pub fn pow_ok_t(a: &Digest, t: u64) -> bool {
+    pow_lane(a) < t
+}
+
+/// B_FRAC: the bits of the weakest integer PoW implied by `lane < T` (the largest `g` with `2^(64−g) ≥ T`): a search
+/// filters with this `g`'s mask, then tests `lane < T`.
+pub const fn t_floor_bits(t: u64) -> u32 {
+    (t - 1).leading_zeros()
+}
+
+/// B_FRAC: `⌈64 − log₂ T⌉`, the integer grind a threshold stands for in the schedule and the ShortFront width rule.
+pub const fn t_ceil_bits(t: u64) -> u32 {
+    t.leading_zeros() + 1
 }
