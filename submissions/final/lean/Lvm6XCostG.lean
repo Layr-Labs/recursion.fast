@@ -10,7 +10,7 @@ import Lvm6XDescProg
 * **`descLvlAt ht i m`**, **`descCostAt ht`**: `descLvl`, `descCost6` with the heights `ht` (`descLvl_eq`,
   `descCost6_eq`: `ht6` gives the deployed ones, by `rfl`). **`descCostAt_mono`**: any `|S|` within the domains costs
   at most `descCostAt ht`.
-* At `P17` (H7: P17S (C4″), `ht17 = 20, 18, 18, 15, 12`): **`descCost17_le`**: `descCostAt ht17 ≤ 2^44` (at FORMAT6 v2.6's
+* At `P17` (H7: P17S (C4″), `ht17 = 20, 18, 17, 15, 12`): **`descCost17_le`**: `descCostAt ht17 ≤ 2^44` (at FORMAT6 v2.6's
   heights `20 … 16` it was 12,031,155,739,006 `≈ 2^43.45`; `P18`'s is
   `≈ 2^44.6`, within `2^45`).
 * **`lvBAt ht i R Ln G`** (`Lvm6XLv18.lvB` with the heights: `lvB i = lvBAt ht6 i` by `rfl`), **`budget17`**: the five levels at their actual rounds and
@@ -49,24 +49,19 @@ theorem descCostAt_mono (ht m : ℕ → ℕ) (hm : ∀ i < 5, m i ≤ 2 ^ ht i) 
     (descLvlAt_mono ht 3 (hm 3 (by norm_num)))) (descLvlAt_mono ht 4 (hm 4 (by norm_num)))
 
 theorem descLvl17_0 : descLvlAt ht17 0 (2 ^ ht17 0) ≤ 6000000000000 := by
-  simp only [descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 theorem descLvl17_1 : descLvlAt ht17 1 (2 ^ ht17 1) ≤ 4000000000000 := by
-  simp only [descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 theorem descLvl17_2 : descLvlAt ht17 2 (2 ^ ht17 2) ≤ 1900000000000 := by
-  simp only [descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 theorem descLvl17_3 : descLvlAt ht17 3 (2 ^ ht17 3) ≤ 850000000000 := by
-  simp only [descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 theorem descLvl17_4 : descLvlAt ht17 4 (2 ^ ht17 4) ≤ 380000000000 := by
-  simp only [descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- **The descent at `P17` fits `2^44`.** -/
 theorem descCost17_le : descCostAt ht17 ≤ 2 ^ 44 := by
@@ -83,8 +78,6 @@ def lvBAt (ht : ℕ → ℕ) (i R Ln G : ℕ) : ℕ :=
 theorem budget17 :
     lvBAt ht17 0 6 191 6 + lvBAt ht17 1 4 128 1 + lvBAt ht17 2 4 128 1 + lvBAt ht17 3 4 128 1 +
       lvBAt ht17 4 4 128 1 + finCap + 5 ≤ descCostAt ht17 + 2 ^ 43 := by
-  simp only [lvBAt, descCostAt, descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
-    wtabC, trCap, ldCap, finCap]
-  norm_num
+  decide +kernel
 
 end Lvm6.X

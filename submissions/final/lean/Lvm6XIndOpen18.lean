@@ -95,7 +95,7 @@ theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
   obtain ⟨g1, -, -, g4⟩ := hrows 4 (by norm_num)
   exact ⟨rows0_bridge (by omega) a1 a3 a4,
     holdsW_rows (i := 1) (h := 18) (by omega) b1 rfl rfl b4,
-    holdsW_rows (i := 2) (h := 18) (by omega) d1 rfl rfl d4,
+    holdsW_rows (i := 2) (h := 17) (by omega) d1 rfl rfl d4,
     holdsW_rows (i := 3) (h := 15) (by omega) f1 rfl rfl f4,
     holdsW_rows (i := 4) (h := 12) (by omega) g1 rfl rfl g4,
     c0, c1, c2, c3, c4, i0, i1, i2, i3, s0⟩
@@ -214,9 +214,7 @@ theorem descOk6_seq {p q : XIR} {c : ℕ} (hp : PartOk p c) (hq : DescOk6 q)
 theorem budgetF :
     lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + lvB 4 4 128 1 + finCap + 5 + 2945 ≤
       descCost6 + 2 ^ 43 := by
-  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
-    trCap, ldCap, finCap]
-  norm_num
+  decide +kernel
 
 /-- `sizeIR` of a part followed by the descent, level by level (generic: no part is evaluated). -/
 theorem sizeIR_seq_descX6 (p : XIR) (L : ℕ → LevelX) (fin : XIR) :
@@ -229,11 +227,11 @@ theorem sizeIR_seq_descX6 (p : XIR) (L : ℕ → LevelX) (fin : XIR) :
 theorem sizeIR_F (F : FrontA) : sizeIR (.seq fillIR (descX6 (LvD F) finX)) ≤ 2 ^ 19 := by
   -- `rw` with `sizeIR_seq_descX6` and every size generalized: a `simp only [descX6, sizeIR]` here made the kernel
   -- evaluate `sizeIR fillIR` (the whole fill table, about a minute of replay).
-  have h4 : sizeIR (levelX 4 (LvD F 4)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
-  have h3 : sizeIR (levelX 3 (LvD F 3)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
-  have h2 : sizeIR (levelX 2 (LvD F 2)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
-  have h1 : sizeIR (levelX 1 (LvD F 1)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
-  have h0 : sizeIR (levelX 0 (LvD F 0)) ≤ 2 ^ 13 + 6 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+  have h4 : sizeIR (levelX 4 (LvD F 4)) ≤ 2 ^ 13 + 1 * 39000 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+  have h3 : sizeIR (levelX 3 (LvD F 3)) ≤ 2 ^ 13 + 1 * 39000 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+  have h2 : sizeIR (levelX 2 (LvD F 2)) ≤ 2 ^ 13 + 1 * 39000 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+  have h1 : sizeIR (levelX 1 (LvD F 1)) ≤ 2 ^ 13 + 1 * 39000 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
+  have h0 : sizeIR (levelX 0 (LvD F 0)) ≤ 2 ^ 13 + 6 * 39000 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have hf : sizeIR finX ≤ 2 ^ 13 := by rw [finX, sizeIR_finIR]; norm_num
   have hF := sizeIR_fillIR
   rw [sizeIR_seq_descX6]

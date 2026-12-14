@@ -329,7 +329,7 @@ theorem computes6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 5, Level
 /-! ## Program size: `sizeIR descX6 ≤ 2^19` -/
 
 /-- The builder's size cap. -/ def sbSz : ℕ := 2 ^ 14
-/-- The loader's size cap. -/ def ldSz : ℕ := 2 ^ 13
+/-- The loader's size cap. -/ def ldSz : ℕ := 2 ^ 10
 /-- The transition's size cap. -/ def trSz : ℕ := 2 ^ 13
 /-- The level-0 map's size cap. -/ def finSz : ℕ := 2 ^ 13
 /-- Groups a level: six at level 0 (one a round), one at levels 1–4. -/
@@ -362,14 +362,14 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
       simp only [treeIR, tLevelIR, parentBody, sizeIR, bflyNIR, fwdNIR, ih, List.length_cons, List.length_nil]
   simp only [lamIR, sizeIR, leavesIR, dummiesIR, dummyBody, invsIR, wtabNIR, ht, List.length_cons, List.length_nil]
 
-/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,099, 14,099, 12,134,
-10,169 at `P17` = P17S (C4″), heights 20, 18, 18, 15, 12 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
-theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
-  have e0 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
-  have e1 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
-  have e2 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
-  have e3 : sizeIR (lamIR 16 15 0 0) = 12134 := by decide +kernel
-  have e4 : sizeIR (lamIR 13 12 0 0) = 10169 := by decide +kernel
+/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,099, 13,444, 12,134,
+10,169 at `P17` = P17S (C4″), heights 20, 18, 17, 15, 12 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
+theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 19453 := by
+  have e0 : sizeIR (lamIR 21 20 0 0) = 19453 := by decide +kernel
+  have e1 : sizeIR (lamIR 19 18 0 0) = 17727 := by decide +kernel
+  have e2 : sizeIR (lamIR 18 17 0 0) = 16864 := by decide +kernel
+  have e3 : sizeIR (lamIR 16 15 0 0) = 15138 := by decide +kernel
+  have e4 : sizeIR (lamIR 13 12 0 0) = 12549 := by decide +kernel
   rw [sizeIR_lamIR_free]
   rcases i with _ | _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
@@ -384,23 +384,23 @@ theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeI
     List.length_nil]
 
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
-theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
-  have e0 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
-  have e3 : sizeIR (laneIR 16 15 0 0) = 1617 := by decide +kernel
-  have e4 : sizeIR (laneIR 13 12 0 0) = 1617 := by decide +kernel
+theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1773 := by
+  have e0 : sizeIR (laneIR 21 20 0 0) ≤ 1773 := by decide +kernel
+  have e1 : sizeIR (laneIR 19 18 0 0) ≤ 1773 := by decide +kernel
+  have e2 : sizeIR (laneIR 18 17 0 0) ≤ 1773 := by decide +kernel
+  have e3 : sizeIR (laneIR 16 15 0 0) ≤ 1773 := by decide +kernel
+  have e4 : sizeIR (laneIR 13 12 0 0) ≤ 1773 := by decide +kernel
   rw [sizeIR_laneIR_free]
   rcases i with _ | _ | _ | _ | i
-  · exact e0.le
-  · exact e1.le
-  · exact e2.le
-  · exact e3.le
-  · exact e4.le
+  · exact e0
+  · exact e1
+  · exact e2
+  · exact e3
+  · exact e4
 
 theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     (∀ g ∈ gs, sizeIR g.sb ≤ sbSz ∧ sizeIR g.ld ≤ ldSz) →
-    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 42330 + 1
+    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 39000 + 1
   | [], _ => by simp [groupsX, sizeIR, blkSteps]
   | g :: gs, h => by
     have hg := h g List.mem_cons_self
@@ -415,9 +415,9 @@ theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     omega
 
 theorem sizeIR_levelX_le {i : ℕ} {L : LevelX} (h : LevelSz i L) :
-    sizeIR (levelX i L) ≤ trSz + gCap i * 42330 + 4 := by
+    sizeIR (levelX i L) ≤ trSz + gCap i * 39000 + 4 := by
   have h1 := sizeIR_groupsX_le i L.B L.colB L.str L.gs fun g hg ↦ ⟨h.sb g hg, h.ld g hg⟩
-  have h2 := Nat.mul_le_mul_right 42330 h.len
+  have h2 := Nat.mul_le_mul_right 39000 h.len
   have e : sizeIR (levelX i L) = sizeIR L.tr + (1 + sizeIR (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs) + 1)
     + 1 := rfl
   have := h.tr

@@ -217,28 +217,23 @@ structure DescOkG (descG : XIR) : Prop where
 
 /-- Level 0's decoder cost at `P17H`. -/
 theorem descLvlG_0 : descLvlAt htG 0 (2 ^ htG 0) ≤ 28000000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- Level 1's decoder cost at `P17H`. -/
 theorem descLvlG_1 : descLvlAt htG 1 (2 ^ htG 1) ≤ 19000000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- Level 2's decoder cost at `P17H`. -/
 theorem descLvlG_2 : descLvlAt htG 2 (2 ^ htG 2) ≤ 8300000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- Level 3's decoder cost at `P17H`. -/
 theorem descLvlG_3 : descLvlAt htG 3 (2 ^ htG 3) ≤ 3800000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- Level 4's decoder cost at `htG 4 = 19` (no level 4 at `P17H`; `descCostAt` sums five levels, an overcount). -/
 theorem descLvlG_4 : descLvlAt htG 4 (2 ^ htG 4) ≤ 3800000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
+  decide +kernel
 
 /-- **The descent budget at `P17H` fits `2^46`** (`descCostAt htG` counts a fifth level at height 19). -/
 theorem descCostG_le : descCostAt htG ≤ 2 ^ 46 := by
@@ -250,9 +245,7 @@ theorem descCostG_le : descCostAt htG ≤ 2 ^ 46 := by
 theorem budgetG :
     lvBAt htG 0 6 191 6 + lvBAt htG 1 4 128 1 + lvBAt htG 2 4 128 1 + lvBAt htG 3 4 128 1 +
       finCap + 5 ≤ descCostAt htG + 2 ^ 43 := by
-  simp only [lvBAt, descCostAt, descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
-    wtabC, trCap, ldCap, finCap]
-  norm_num
+  decide +kernel
 
 /-- **The final shape's branch is within `cost_dec6_le`'s bound** whenever the descent is within its budget. -/
 theorem cost_decGOf_le {descG : XIR} (hD : DescOkG descG) (t : ℕ) :
