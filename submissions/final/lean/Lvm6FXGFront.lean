@@ -339,6 +339,7 @@ theorem front6_heap {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen
     Inv (frontStG (extractorInput c π L)).M ∧ (frontStG (extractorInput c π L)).o = #[] ∧
     (commits h).length = 4 ∧
     (∀ i < 4, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
+      (∀ p, (((commits h).getD i default).2.2 p).length = zp6 i + occ6 i) ∧
       (∀ p, ∀ t < zp6 i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ ht6 i, ∀ t < occ6 i, rdK (frontStG (extractorInput c π L)).M (wB6 i + occ6 i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zp6 i + t) 0) ∧
@@ -351,7 +352,7 @@ theorem front6_heap {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen
         (ht6 i, zp6 i + occ6 i, fun p => List.replicate (zp6 i) 0 ++ rows6 i L (cap6 π i) p) := by
       rw [hcm, List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range]
     rw [hg]
-    refine ⟨rfl, rfl, fun p t htz => ?_, fun p hp t htt => ?_⟩
+    refine ⟨rfl, rfl, fun p => by simp [rows6], fun p t htz => ?_, fun p hp t htt => ?_⟩
     · rw [List.getD_append _ _ _ _ (by simpa using htz), List.getD_replicate]
       simp [htz]
     · rw [m3 i hi p hp t htt, List.getD_append_right _ _ _ _ (by simp), List.length_replicate,

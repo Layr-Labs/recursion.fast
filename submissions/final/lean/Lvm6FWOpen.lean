@@ -30,7 +30,8 @@ theorem wordE_im22 (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 6) → Bool) (
     (wordE true 0 (0 + 6) 22 cs u p).im = 0 := by
   unfold wordE
   split
-  · simp [laneVal, QuadraticAlgebra.algebraMap_im]
+  · simp only [laneVal, ite_true]
+    split_ifs <;> simp [QuadraticAlgebra.algebraMap_im]
   · rfl
 
 /-- A `P17H` ball tuple's lanes have `K` coefficients. -/

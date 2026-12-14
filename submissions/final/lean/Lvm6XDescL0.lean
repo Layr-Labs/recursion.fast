@@ -26,7 +26,8 @@ theorem getD_replicate_lt {α : Type} (r : List α) (z : α) {k : ℕ} (hk : k <
 theorem expIR_holds (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (hb : regs ≤ base)
     (hb2 : base + 46 * 2 ^ h < 2 ^ 64) (hbuf : regs ≤ buf) (hbuf2 : buf + 128 * 2 ^ h < 2 ^ 64)
     (hsz : buf + 128 * 2 ^ h ≤ s.M.size) (hdis : base + 46 * 2 ^ h ≤ buf ∨ buf + 128 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0) :
+    (row : ℕ → List BF64) (hrowL : ∀ p < 2 ^ h, (row p).length = 46)
+    (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0) :
     HoldsW (semXIR I (expIR h base buf) s).M buf h 6
       (fun u p ↦ Lvm6.Whir.laneVal true (List.replicate 18 0 ++ row p) (bitsToNat u)) := by
   obtain ⟨-, -, hv, -⟩ := expIR_sem I s hM hb hb2 hbuf hbuf2 hsz hdis
@@ -35,7 +36,8 @@ theorem expIR_holds (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} 
   have hu : bitsToNat u < 64 := bitsToNat_lt u
   obtain ⟨e0, e1⟩ := hv p p.2 (bitsToNat u) hu
   have ea : buf + 2 * ((p : ℕ) * 2 ^ 6 + bitsToNat u) = buf + 2 * (64 * p + bitsToNat u) := by ring
-  rw [rdE2, ea, Lvm6.Whir.laneVal, if_pos rfl, QuadraticAlgebra.algebraMap_eq]
+  have hl64 : (List.replicate 18 (0 : BF64) ++ row p).length = 64 := by simp [hrowL p p.2]
+  rw [rdE2, ea, Lvm6.Whir.laneVal, if_pos rfl, hl64, if_neg (by decide), QuadraticAlgebra.algebraMap_eq]
   by_cases hk : bitsToNat u < 46
   · rw [getD_pad_shift _ _ hk, ← hrow p p.2 (45 - bitsToNat u) (by omega)]
     rw [if_pos hk, show base + 46 * (p : ℕ) + 45 - bitsToNat u = base + 46 * p + (45 - bitsToNat u) by omega]
@@ -52,11 +54,12 @@ and row `p` is V1's padded row of X2's 46 words. -/
 theorem expIR_holds_wordE (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (hb : regs ≤ base)
     (hb2 : base + 46 * 2 ^ h < 2 ^ 64) (hbuf : regs ≤ buf) (hbuf2 : buf + 128 * 2 ^ h < 2 ^ 64)
     (hsz : buf + 128 * 2 ^ h ≤ s.M.size) (hdis : base + 46 * 2 ^ h ≤ buf ∨ buf + 128 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
+    (row : ℕ → List BF64) (hrowL : ∀ p < 2 ^ h, (row p).length = 46)
+    (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
     (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 18 0 ++ row p) :
     HoldsW (semXIR I (expIR h base buf) s).M buf h 6 (Lvm6.Whir.wordE true 0 6 h cs) := by
-  have H := expIR_holds I s hM hb hb2 hbuf hbuf2 hsz hdis row hrow
+  have H := expIR_holds I s hM hb hb2 hbuf hbuf2 hsz hdis row hrowL hrow
   intro p u
   rw [H p u, Lvm6.Whir.wordE, hc]
   dsimp only

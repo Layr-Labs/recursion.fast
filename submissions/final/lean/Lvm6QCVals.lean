@@ -284,7 +284,9 @@ def entC (zk : Cell) : Option ℕ → Cell
 
 /-- **Lane `s` of an opened row** (level 0: `⟨word 63 − s, 0⟩`; else `⟨word 2s, word 2s + 1⟩`). -/
 def laneC (zz : Bool) (zk : Cell) (r : List (Option ℕ)) (s : ℕ) : C2 :=
-  if zz then ⟨entC zk (r.getD (63 - s) none), zk⟩
+  if zz then
+    if r.length = 46 then (if s < 46 then ⟨entC zk (r.getD (45 - s) none), zk⟩ else ⟨zk, zk⟩)
+    else ⟨entC zk (r.getD (63 - s) none), zk⟩
   else ⟨entC zk (r.getD (2 * s) none), entC zk (r.getD (2 * s + 1) none)⟩
 
 /-- The `2^ℓ` lanes of an opened row. -/
@@ -302,7 +304,8 @@ theorem ev2_laneC {zk : Cell} (hzk : kv M zk = 0) (zz : Bool) (r : List (Option 
     ev2 M (laneC zz zk r s) = Whir.laneVal zz (r.map (lw M)) s := by
   cases zz
   · simp only [laneC, Whir.laneVal, Bool.false_eq_true, ite_false, ev2_mk, kv_entC hzk, getD_rowsOf]
-  · simp only [laneC, Whir.laneVal, ite_true, ev2_mk, kv_entC hzk, getD_rowsOf, hzk, algebraMap_E2]
+  · simp only [laneC, Whir.laneVal, ite_true, List.length_map]
+    split_ifs <;> simp only [ev2_mk, kv_entC hzk, getD_rowsOf, hzk, algebraMap_E2] <;> rfl
 
 /-! ## One position (the instance), every position (the class) -/
 

@@ -244,6 +244,7 @@ def FrontSeg (M : Mem) (h : List Ev) : Prop :=
 def RowsD (M : Mem) (h : List Ev) : Prop :=
   (commits h).length = 5 ∧
     ∀ i < 5, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
+      (∀ p, (((commits h).getD i default).2.2 p).length = zp6 i + occ6 i) ∧
       (∀ p, ∀ t < zp6 i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ ht6 i, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zp6 i + t) 0
@@ -396,8 +397,8 @@ theorem fill_front {Φ : Phases} (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen t
       rd (semXIR (extractorInput c π L).toArray (cpsIR fillTab) (frontSt6 (extractorInput c π L))).M y =
         rd (frontSt6 (extractorInput c π L)).M y := fun y hy hy' => f2 y hy (notin_dsts hy')
   refine ⟨f3, f4.trans m2, hfr, ⟨r1, fun i hi => ?_⟩, ?_, fun cl N₀ b hN => n0_eq hfor hN⟩
-  · obtain ⟨a1, a2, a3, a4⟩ := r2 i hi
-    refine ⟨a1, a2, a3, fun p hp t htt => ?_⟩
+  · obtain ⟨a1, a2, alen, a3, a4⟩ := r2 i hi
+    refine ⟨a1, a2, alen, a3, fun p hp t htt => ?_⟩
     rw [← a4 p hp t htt]
     unfold rdK
     have hw : 134217728 ≤ wB6 i := by

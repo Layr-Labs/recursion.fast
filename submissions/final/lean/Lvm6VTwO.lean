@@ -379,8 +379,10 @@ the `E2` value of words `2s, 2s + 1`. -/
 @[inline] def laneF (z : Bool) (π : ByteArray) (r : RowsF) (oo : Option ℕ) (s : ℕ) : FE2 :=
   match oo with
   | none => 0
-  | some o => if z then FE2.ofK (rowWordF π r o (63 - s))
-      else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
+  | some o => if z then
+      if r.wd = 46 then (if s < 46 then FE2.ofK (rowWordF π r o (45 - s)) else 0)
+      else FE2.ofK (rowWordF π r o (63 - s))
+    else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
 
 theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
     Whir.laneVal z ((r.dec π).getD k []) s = FE2.toE2 (laneF z π r r.os[k]? s) := by
@@ -390,16 +392,19 @@ theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
     rw [hrow]
     cases z
     · exact QuadraticAlgebra.ext rfl rfl
-    · show algebraMap K E2 (([] : List K).getD (63 - s) 0) = FE2.toE2 0
-      rw [List.getD_nil, map_zero]
+    · simp only [Whir.laneVal, laneF, List.length_nil, ite_true, OfNat.zero_ne_ofNat, ite_false,
+        List.getD_nil, map_zero]
       rfl
   · have hrow : (r.dec π).getD k [] = padRowOf kOfBytes r.wd r.oc (((bl π).drop o).take r.lb) := by
       simp [RowsF.dec, List.getD_eq_getElem?_getD, List.getElem?_map, h]
     rw [hrow]
     cases z
     · exact QuadraticAlgebra.ext (toBF64_rowWordF π r o (2 * s)).symm (toBF64_rowWordF π r o (2 * s + 1)).symm
-    · show algebraMap K E2 _ = FE2.toE2 (FE2.ofK _)
-      rw [toE2_ofK', toBF64_rowWordF]
+    · simp only [Whir.laneVal, laneF, ite_true, length_padRowOf]
+      split_ifs
+      · rw [toE2_ofK', toBF64_rowWordF]
+      · rfl
+      · rw [toE2_ofK', toBF64_rowWordF]
 
 /-! ## The fold of a row -/
 

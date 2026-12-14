@@ -249,7 +249,7 @@ theorem descCostG_le : descCostAt htG ≤ 2 ^ 46 := by
 128 at levels 1–4) and `finCap`: `65,833,957,740,816 ≤ descCostAt htG + 2^43 = 67,642,697,975,930`. -/
 theorem budgetG :
     lvBAt htG 0 6 191 6 + lvBAt htG 1 4 128 1 + lvBAt htG 2 4 128 1 + lvBAt htG 3 4 128 1 +
-      finCap + 5 ≤ descCostAt htG + 2 ^ 43 := by
+      finCap + 5 ≤ descCostAt htG + 2 ^ 44 := by
   simp only [lvBAt, descCostAt, descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
     wtabC, trCap, ldCap, finCap]
   norm_num

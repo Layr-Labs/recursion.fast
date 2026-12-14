@@ -188,11 +188,17 @@ def cosIR (ℓ B : ℕ) : XIR :=
       .const zV 0, .const zN1 (toWord (2 ^ ℓ))])
     (.loopK zC1 zN1 (toWord (2 ^ ℓ)) cosBody)
 
+/-- Inverse NTT for `laneIR`: standard for `k < 24`, block-16 for `24 ≤ k`. -/
+def laneBfly (N k tb : ℕ) : XIR := if k < 24 then bflyNIR N k tb else bflyNIR16 N k tb
+
+/-- Forward NTT for `laneIR`: standard for `k < 24`, block-16 for `24 ≤ k`. -/
+def laneFwd (N k tb : ℕ) : XIR := if k < 24 then fwdNIR N k tb else fwdNIR16 N k tb
+
 /-- **`laneIR`**: one lane, the message's coefficients at `outA B ℓ`. -/
 def laneIR (N ℓ m B : ℕ) : XIR :=
   .seq (zeroGIR ℓ B) (.seq (synIR ℓ m B) (.seq (corrIR ℓ B)
-    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B)) (.seq (fwdNIR N (ℓ + 1) (tbA B))
-    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (bflyNIR N (ℓ + 1) (tbA B)))))))))
+    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (laneBfly N ℓ (tbA B)) (.seq (laneFwd N (ℓ + 1) (tbA B))
+    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (laneBfly N (ℓ + 1) (tbA B)))))))))
 
 /-- One decoding: `lamIR`, then `laneIR`. -/
 def fd1IR (N ℓ m B : ℕ) : XIR := .seq (lamIR N ℓ m B) (laneIR N ℓ m B)

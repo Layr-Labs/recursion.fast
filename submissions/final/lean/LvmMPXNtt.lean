@@ -1,8 +1,3 @@
--- New for lvm2 roll 11 (M′, R11-X): the additive NTT programs of `LvmXNtt` generic in the basis table's
--- dimension `N` (the shipped ones are `N = nLog = 15`: `alphaNIR_15`, `bflyNIR_15`, `fwdNIR_15`, `wtabNIR_15`,
--- all `rfl`). Programs and costs adapted from `LvmXNtt.lean` (`alphaIR`, `pairBody`, `levelIR`, `lvlStep`,
--- `bflyIR`, `row0IR`, `rowBody`, `rowIR`, `wtabIR`, `fpairBody`, `flevelIR`, `fPre`, `fStep`, `fwdIR`,
--- `cost_*`, `wf_*`), with the literal `15` (bits of `wAt`, table row stride, rows `1 … 14`) replaced by `N`.
 import LvmXNtt
 
 /-!
@@ -16,8 +11,8 @@ NTT runs at `ℓ = 19` and needs the basis table `wRow ptK 19 v`, `v < 19` (`19�
 * `alphaNIR N`: `wAt ptK N l base` over the bits `i < N`;
 * `bflyNIR N ℓ tb`, `fwdNIR N ℓ tb`: the inverse and forward NTTs, table row stride `N`.
 
-Costs (exact): `alphaNIR` `16 + 20 N`; a butterfly `64 + 20 N`; `bflyNIR N ℓ` `14 + ℓ ((67 + 20 N) 2^(ℓ−1) +
-23)`; `fwdNIR N ℓ` `14 + ℓ ((67 + 20 N) 2^(ℓ−1) + 27)`; `wtabNIR N` `29 + 13 N + (N − 1)(1077 + 45 N)`.
+Costs (exact): `alphaNIR` `16 + 14 N`; a butterfly `64 + 14 N`; `bflyNIR N ℓ` `14 + ℓ ((67 + 14 N) 2^(ℓ−1) +
+23)`; `fwdNIR N ℓ` `14 + ℓ ((67 + 14 N) 2^(ℓ−1) + 27)`; `wtabNIR N` `29 + 13 N + (N − 1)(1077 + 45 N)`.
 -/
 
 namespace Lvm.X
@@ -26,10 +21,18 @@ open RecursionFast Finset Lvm.Nb
 
 /-! ## The programs -/
 
+/-- Accumulate one bit of the block, advancing the table pointer while
+shifting the argument in uI. Word multiplication by zero or one selects
+the summand, so a separate negation and mask are unnecessary. -/
+def alphaScanBit : XIR :=
+  .seq (.load fG rTa)
+    (.blk [.op .and rBit uI cOne, .op .mul fG fG rBit, .op .xor fAl fAl fG,
+      .op .add rTa rTa cOne, .op .shr uI uI cOne])
+
 /-- **`α`** over the `N` bits of the block at `rBs`, from the table row at `rTr` (`alphaIR` at `N`). -/
 def alphaNIR (N : ℕ) : XIR :=
-  .seq (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr, .const rN2 (toWord N)])
-    (.loopK rC2 rN2 (toWord N) alphaBody)
+  .seq (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr, .const rN2 (toWord N)])
+    (.loopK rC2 rN2 (toWord N) alphaScanBit)
 
 /-- **One butterfly** (`pairBody` at `N`). -/
 def pairNBody (N : ℕ) : XIR :=
@@ -95,39 +98,34 @@ def fwdNIR (N ℓ tb : ℕ) : XIR :=
   .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb), .const rN3 (toWord ℓ)])
     (.loopK rC3 rN3 (toWord ℓ) (fStepN N ℓ))
 
-/-! ## The shipped programs are the instances at `N = 15` -/
-
-theorem alphaNIR_15 : alphaNIR 15 = alphaIR := rfl
-theorem bflyNIR_15 (ℓ tb : ℕ) : bflyNIR 15 ℓ tb = bflyIR ℓ tb := rfl
-theorem fwdNIR_15 (ℓ tb : ℕ) : fwdNIR 15 ℓ tb = fwdIR ℓ tb := rfl
 theorem wtabNIR_15 (tb : ℕ) : wtabNIR 15 tb = wtabIR tb := rfl
 
 /-! ## Costs -/
 
-theorem cost_alphaNIR (N t : ℕ) (hN : N < 2 ^ 64) : cost (alphaNIR N) t = 16 + 20 * N := by
-  simp only [alphaNIR, alphaBody, cost, blkSteps, List.length_cons, List.length_nil, toNat_toWord hN]
+theorem cost_alphaNIR (N t : ℕ) (hN : N < 2 ^ 64) : cost (alphaNIR N) t = 16 + 14 * N := by
+  simp only [alphaNIR, alphaScanBit, cost, blkSteps, List.length_cons, List.length_nil, toNat_toWord hN]
   norm_num; ring
 
-theorem cost_pairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (pairNBody N) t = 64 + 20 * N := by
+theorem cost_pairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (pairNBody N) t = 64 + 14 * N := by
   simp only [pairNBody, pairPs, arithIR, cost, cost_alphaNIR N t hN, cost_addK, cost_mulK, blkSteps,
     List.length_cons, List.length_nil]
   norm_num; ring
 
-theorem cost_fpairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (fpairNBody N) t = 64 + 20 * N := by
+theorem cost_fpairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (fpairNBody N) t = 64 + 14 * N := by
   simp only [fpairNBody, pairPs, farithIR, cost, cost_alphaNIR N t hN, cost_addK, cost_mulK, blkSteps,
     List.length_cons, List.length_nil]
   norm_num; ring
 
 /-- **The inverse NTT's cost** at table dimension `N`. -/
 theorem cost_bflyNIR (N ℓ tb t : ℕ) (hN : N < 2 ^ 64) (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
-    cost (bflyNIR N ℓ tb) t = 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 23) := by
+    cost (bflyNIR N ℓ tb) t = 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 23) := by
   simp only [bflyNIR, lvlNStep, levelNIR, cost, cost_pairNBody N t hN, blkSteps, List.length_cons,
     List.length_nil, toNat_toWord hℓ, toNat_toWord hℓ']
   norm_num; ring
 
 /-- **The forward NTT's cost** at table dimension `N`. -/
 theorem cost_fwdNIR (N ℓ tb t : ℕ) (hN : N < 2 ^ 64) (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
-    cost (fwdNIR N ℓ tb) t = 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 27) := by
+    cost (fwdNIR N ℓ tb) t = 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 27) := by
   simp only [fwdNIR, fStepN, fPreN, flevelNIR, cost, cost_fpairNBody N t hN, blkSteps, List.length_cons,
     List.length_nil, toNat_toWord hℓ, toNat_toWord hℓ']
   norm_num; ring
@@ -146,17 +144,17 @@ theorem cost_wtabNIR_19 (tb t : ℕ) : cost (wtabNIR 19 tb) t = 35052 := by
 /-! ## Well formed, no tape loop, no output -/
 
 theorem wf_alphaNIR (N : ℕ) : WF (alphaNIR N) := by
-  simp +decide [alphaNIR, alphaBody, WF, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp]
+  simp +decide [alphaNIR, alphaScanBit, WF, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp]
 
 theorem wf_bflyNIR (N ℓ tb : ℕ) : WF (bflyNIR N ℓ tb) := by
-  simp +decide only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, arithIR, alphaNIR, alphaBody,
+  simp +decide only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, arithIR, alphaNIR, alphaScanBit,
     addK, WF, Writes, Prim.dst, rQ, rLv, rP2, rBs, uX, uT1, uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1,
     rN1, rC2, rN2, rC3, rN3, fAl, fU, fW, fH, fT, fN, fG, cTmp, regs, mulK_wf_iff,
     mulK_writes_iff, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp,
     forall_eq, exists_eq_left, or_false, and_true]
 
 theorem wf_fwdNIR (N ℓ tb : ℕ) : WF (fwdNIR N ℓ tb) := by
-  simp +decide only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, farithIR, alphaNIR, alphaBody,
+  simp +decide only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, farithIR, alphaNIR, alphaScanBit,
     addK, WF, Writes, Prim.dst, rQ, rLv, rP2, rBs, uX, uT1, uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1,
     rN1, rC2, rN2, rC3, rN3, fAl, fU, fW, fH, fT, fN, fG, rKf, rTbf, cTmp, regs, mulK_wf_iff,
     mulK_writes_iff, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp,
@@ -186,21 +184,171 @@ theorem wf_wtabNIR (N tb : ℕ) : WF (wtabNIR N tb) := by
     simp [rLv, uT1, rAH, rTa, rTr, rC2, rN2, rC3, fU, fW, cTmp]
 
 theorem noLoopT_bflyNIR (N ℓ tb : ℕ) : NoLoopT (bflyNIR N ℓ tb) := by
-  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaBody, addK, mulK, NoLoopT]
+  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
 
 theorem noLoopT_fwdNIR (N ℓ tb : ℕ) : NoLoopT (fwdNIR N ℓ tb) := by
-  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaBody, addK, mulK, NoLoopT]
+  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
 
 theorem noLoopT_wtabNIR (N tb : ℕ) : NoLoopT (wtabNIR N tb) := by
   simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, mulK, invK, NoLoopT]
 
 theorem outs_bflyNIR (N ℓ tb t : ℕ) : outs (bflyNIR N ℓ tb) t = 0 := by
-  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaBody, addK, mulK, outs]
+  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaScanBit, addK, mulK, outs]
 
 theorem outs_fwdNIR (N ℓ tb t : ℕ) : outs (fwdNIR N ℓ tb) t = 0 := by
-  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaBody, addK, mulK, outs]
+  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaScanBit, addK, mulK, outs]
 
 theorem outs_wtabNIR (N tb t : ℕ) : outs (wtabNIR N tb) t = 0 := by
   simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, mulK, invK, outs]
+
+/-! ## Block-16 additive NTTs (`bflyNIR16`, `fwdNIR16`): share `α` across 16 pairs for `l ≥ 4` -/
+
+/-- Inner-block loop counter and count (`< 187`, disjoint from all NTT and FD1 registers). -/
+def rC4 : ℕ := 178
+def rN4 : ℕ := 179
+
+/-- One inverse butterfly reusing `fAl`, `rAL`, `rAH`, advancing `rAL` and `rAH` by 1. -/
+def pairStep16 : XIR :=
+  .seq arithIR (.seq (.store rAL fN)
+    (.seq (.store rAH fH) (.blk [.op .add rAL rAL cOne, .op .add rAH rAH cOne])))
+
+/-- Sixteen consecutive inverse pairs (`q … q + 15`) at level `l ≥ 4` sharing one `α`. -/
+def blk16Body (N : ℕ) : XIR :=
+  .seq (.blk pairPs) (.seq (alphaNIR N)
+    (.seq (.blk [.const rN4 16])
+      (.seq (.loopK rC4 rN4 16 pairStep16)
+        (.blk [.const uT1 16, .op .add rQ rQ uT1]))))
+
+/-- A level `l ≥ 4` processed in `2^(ℓ − 5)` blocks of 16 pairs. -/
+def levelNIR16 (N ℓ : ℕ) : XIR :=
+  .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 5)))])
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 5))) (blk16Body N))
+
+/-- One block-16 inverse level step. -/
+def lvlNStep16 (N ℓ : ℕ) : XIR :=
+  .seq (levelNIR16 N ℓ) (.blk [.op .add rLv rLv cOne, .const uT1 (toWord N), .op .add rTr rTr uT1])
+
+/-- **Block-16 inverse NTT** (`ℓ ≥ 5`): levels `0..3` via `lvlNStep`, levels `4..ℓ−1` via `lvlNStep16`. -/
+def bflyNIR16 (N ℓ tb : ℕ) : XIR :=
+  if ℓ < 5 then bflyNIR N ℓ tb
+  else
+    .seq (.blk [.const rLv 0, .const rTr (toWord tb), .const rN3 4])
+      (.seq (.loopK rC3 rN3 4 (lvlNStep N ℓ))
+        (.seq (.blk [.const rN3 (toWord (ℓ - 4))])
+          (.loopK rC3 rN3 (toWord (ℓ - 4)) (lvlNStep16 N ℓ))))
+
+/-- One forward butterfly reusing `fAl`, `rAL`, `rAH`, advancing `rAL` and `rAH` by 1. -/
+def fpairStep16 : XIR :=
+  .seq farithIR (.seq (.store rAL fN)
+    (.seq (.store rAH fH) (.blk [.op .add rAL rAL cOne, .op .add rAH rAH cOne])))
+
+/-- Sixteen consecutive forward pairs (`q … q + 15`) at level `l ≥ 4` sharing one `α`. -/
+def fblk16Body (N : ℕ) : XIR :=
+  .seq (.blk pairPs) (.seq (alphaNIR N)
+    (.seq (.blk [.const rN4 16])
+      (.seq (.loopK rC4 rN4 16 fpairStep16)
+        (.blk [.const uT1 16, .op .add rQ rQ uT1]))))
+
+/-- A forward level `l ≥ 4` processed in `2^(ℓ − 5)` blocks of 16 pairs. -/
+def flevelNIR16 (N ℓ : ℕ) : XIR :=
+  .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 5)))])
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 5))) (fblk16Body N))
+
+/-- One block-16 forward level step. -/
+def fStepN16 (N ℓ : ℕ) : XIR := .seq (.blk (fPreN N)) (.seq (flevelNIR16 N ℓ) (.blk [.op .sub rKf rKf cOne]))
+
+/-- **Block-16 forward NTT** (`ℓ ≥ 5`): levels `ℓ−1..4` via `fStepN16`, levels `3..0` via `fStepN`. -/
+def fwdNIR16 (N ℓ tb : ℕ) : XIR :=
+  if ℓ < 5 then fwdNIR N ℓ tb
+  else
+    .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb), .const rN3 (toWord (ℓ - 4))])
+      (.seq (.loopK rC3 rN3 (toWord (ℓ - 4)) (fStepN16 N ℓ))
+        (.seq (.blk [.const rN3 4])
+          (.loopK rC3 rN3 4 (fStepN N ℓ))))
+
+theorem cost_pairStep16 (t : ℕ) : cost pairStep16 t = 35 := by
+  simp only [pairStep16, arithIR, cost, cost_addK, cost_mulK, blkSteps, List.length_cons, List.length_nil]
+  norm_num
+
+theorem cost_fpairStep16 (t : ℕ) : cost fpairStep16 t = 35 := by
+  simp only [fpairStep16, farithIR, cost, cost_addK, cost_mulK, blkSteps, List.length_cons, List.length_nil]
+  norm_num
+
+theorem cost_blk16Body (N t : ℕ) (hN : N < 2 ^ 64) : cost (blk16Body N) t = 653 + 14 * N := by
+  simp only [blk16Body, pairPs, cost, cost_alphaNIR N t hN, cost_pairStep16, blkSteps,
+    List.length_cons, List.length_nil]
+  norm_num; ring
+
+theorem cost_fblk16Body (N t : ℕ) (hN : N < 2 ^ 64) : cost (fblk16Body N) t = 653 + 14 * N := by
+  simp only [fblk16Body, pairPs, cost, cost_alphaNIR N t hN, cost_fpairStep16, blkSteps,
+    List.length_cons, List.length_nil]
+  norm_num; ring
+
+theorem cost_bflyNIR16 (N ℓ tb t : ℕ) (h5 : 5 ≤ ℓ) (hN : N < 2 ^ 64)
+    (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
+    cost (bflyNIR16 N ℓ tb) t =
+      25 + 4 * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 23) + (ℓ - 4) * ((656 + 14 * N) * 2 ^ (ℓ - 5) + 23) := by
+  have hlt : ¬ ℓ < 5 := by omega
+  have h5s : 2 ^ (ℓ - 5) < 2 ^ 64 := lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num) (by omega)) hℓ
+  have h4s : ℓ - 4 < 2 ^ 64 := by omega
+  simp only [bflyNIR16, ite_eq_right hlt, lvlNStep, levelNIR, lvlNStep16, levelNIR16, cost,
+    cost_pairNBody N t hN, cost_blk16Body N t hN, blkSteps, List.length_cons, List.length_nil,
+    toNat_toWord hℓ, toNat_toWord h5s, toNat_toWord h4s]
+  norm_num; ring
+
+theorem cost_fwdNIR16 (N ℓ tb t : ℕ) (h5 : 5 ≤ ℓ) (hN : N < 2 ^ 64)
+    (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
+    cost (fwdNIR16 N ℓ tb) t =
+      25 + (ℓ - 4) * ((656 + 14 * N) * 2 ^ (ℓ - 5) + 27) + 4 * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 27) := by
+  have hlt : ¬ ℓ < 5 := by omega
+  have h5s : 2 ^ (ℓ - 5) < 2 ^ 64 := lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num) (by omega)) hℓ
+  have h4s : ℓ - 4 < 2 ^ 64 := by omega
+  simp only [fwdNIR16, ite_eq_right hlt, fStepN, fPreN, flevelNIR, fStepN16, flevelNIR16, cost,
+    cost_fpairNBody N t hN, cost_fblk16Body N t hN, blkSteps, List.length_cons, List.length_nil,
+    toNat_toWord hℓ, toNat_toWord h5s, toNat_toWord h4s]
+  norm_num; ring
+
+theorem wf_bflyNIR16 (N ℓ tb : ℕ) : WF (bflyNIR16 N ℓ tb) := by
+  unfold bflyNIR16; split
+  · exact wf_bflyNIR N ℓ tb
+  · simp +decide only [lvlNStep, levelNIR, pairNBody, lvlNStep16, levelNIR16, blk16Body, pairStep16,
+      pairPs, arithIR, alphaNIR, alphaScanBit, addK, WF, Writes, Prim.dst, rQ, rLv, rP2, rBs, uX, uT1,
+      uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1, rN1, rC2, rN2, rC3, rN3, rC4, rN4, fAl, fU, fW, fH, fT,
+      fN, fG, mulK_wf_iff, mulK_writes_iff, List.mem_cons, List.mem_nil_iff,
+      forall_eq_or_imp, exists_eq_or_imp, forall_eq, exists_eq_left, or_false, and_true]
+
+theorem wf_fwdNIR16 (N ℓ tb : ℕ) : WF (fwdNIR16 N ℓ tb) := by
+  unfold fwdNIR16; split
+  · exact wf_fwdNIR N ℓ tb
+  · simp +decide only [fStepN, fPreN, flevelNIR, fpairNBody, fStepN16, flevelNIR16, fblk16Body,
+      fpairStep16, pairPs, farithIR, alphaNIR, alphaScanBit, addK, WF, Writes, Prim.dst, rQ, rLv, rP2,
+      rBs, uX, uT1, uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1, rN1, rC2, rN2, rC3, rN3, rC4, rN4, fAl, fU,
+      fW, fH, fT, fN, fG, rKf, rTbf, mulK_wf_iff, mulK_writes_iff, List.mem_cons,
+      List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp, forall_eq, exists_eq_left, or_false,
+      and_true]
+
+theorem noLoopT_bflyNIR16 (N ℓ tb : ℕ) : NoLoopT (bflyNIR16 N ℓ tb) := by
+  unfold bflyNIR16; split
+  · exact noLoopT_bflyNIR N ℓ tb
+  · simp [lvlNStep, levelNIR, pairNBody, lvlNStep16, levelNIR16, blk16Body, pairStep16, arithIR,
+      alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
+
+theorem noLoopT_fwdNIR16 (N ℓ tb : ℕ) : NoLoopT (fwdNIR16 N ℓ tb) := by
+  unfold fwdNIR16; split
+  · exact noLoopT_fwdNIR N ℓ tb
+  · simp [fStepN, flevelNIR, fpairNBody, fStepN16, flevelNIR16, fblk16Body, fpairStep16, farithIR,
+      alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
+
+theorem outs_bflyNIR16 (N ℓ tb t : ℕ) : outs (bflyNIR16 N ℓ tb) t = 0 := by
+  unfold bflyNIR16; split
+  · exact outs_bflyNIR N ℓ tb t
+  · simp [lvlNStep, levelNIR, pairNBody, lvlNStep16, levelNIR16, blk16Body, pairStep16, arithIR,
+      alphaNIR, alphaScanBit, addK, mulK, outs]
+
+theorem outs_fwdNIR16 (N ℓ tb t : ℕ) : outs (fwdNIR16 N ℓ tb) t = 0 := by
+  unfold fwdNIR16; split
+  · exact outs_fwdNIR N ℓ tb t
+  · simp [fStepN, flevelNIR, fpairNBody, fStepN16, flevelNIR16, fblk16Body, fpairStep16, farithIR,
+      alphaNIR, alphaScanBit, addK, mulK, outs]
 
 end Lvm.X

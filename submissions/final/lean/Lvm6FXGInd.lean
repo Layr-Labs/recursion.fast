@@ -85,6 +85,7 @@ structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Prot
     (rs3 : List (Rnd E2)) (sc : List E2) :
     Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 22 ∧
+    (∀ p < 2 ^ 22, (row p).length = 46) ∧
     (∀ p < 2 ^ 22, c.2.2 p = List.replicate 18 0 ++ row p) ∧
     wordE true 0 (0 + 6) 22 [c] = wordE true 0 (0 + 6) 22 cs ∧
     ∀ p < 2 ^ 22, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0
@@ -233,6 +234,7 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     (hG4 : ∀ x, regs ≤ x → (x < colBD 0 ∨ colBD 0 + 2 * strD 0 ≤ x) → rd s1.M x = rd s.M x)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {rs : List (Rnd E2)}
     (hrows : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 22 ∧
+      (∀ p < 2 ^ 22, (row p).length = 46) ∧
       (∀ p < 2 ^ 22, c.2.2 p = List.replicate 18 0 ++ row p) ∧
       wordE true 0 (0 + 6) 22 [c] = wordE true 0 (0 + 6) 22 cs ∧
       ∀ p < 2 ^ 22, ∀ t < 46, rdK s.M (wB6 0 + 46 * p + t) = (row p).getD t 0)
@@ -258,7 +260,7 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     simp only [size_sem] at this
     exact this.symm
   have hcF : ∀ k < 6, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ wB6 0 := fun k hk ↦ hF.1 0 (by norm_num) k hk
-  obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := hrows
+  obtain ⟨row, c, hc1, hrowL, hcr, hweq, hrow⟩ := hrows
   have hrow1 : ∀ p < 2 ^ 22, ∀ t < 46, rdK s1.M (wB6 0 + 46 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
     rw [← hrow p hp t ht]
     simp only [rdK]
@@ -271,7 +273,7 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     exact hch k hk
   obtain ⟨t1, t2, t3, t4, -, t6⟩ := tr0IR_sem I (h := 22) (by norm_num) (base := wB6 0) (bf := bfD 0)
     (ch := F.ch 0) (tb := tbD 0) (tS := tSD 0) (rs.map fun r ↦ (r.α, r.β)) s1 hG1 (by omega)
-    (by rw [e46, hw0]; norm_num) (Or.inl (by rw [e46]; exact (n1 0 (by norm_num)).2.2.1)) row hrow1
+    (by rw [e46, hw0]; norm_num) (Or.inl (by rw [e46]; exact (n1 0 (by norm_num)).2.2.1)) row hrowL hrow1
     (cs := [c]) rfl hc1 hcr
     (fun k hk ↦ ⟨(n1 k hk).1, by have := (n1 k hk).2.1; omega, by have := (n1 k hk).2.1; omega⟩)
     (fun k hk ↦ ⟨(hcF k hk).1, by have := (hcF k hk).2; omega⟩) n2
@@ -361,11 +363,11 @@ theorem mach_of (I : Array Word) (F : FrontA) (hF : CellsOK F) (s₀ : St) (hM :
     have hhi : SclOK (lvRun I (LvD F) s₀ 3).M (F.hi 0) (rndD 0) o0.hi :=
       H.hi0.agree hA (hF.2.1 0 (by norm_num)).1 (by have := (hF.2.1 0 (by norm_num)).2; omega)
     obtain ⟨g1, g2, g3, g4⟩ := glueD I F hF (i := 0) (by norm_num) _ hI (hS 3) hcols hhi
-    obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := H.rows0
+    obtain ⟨row, c, hc1, hrowL, hcr, hweq, hrow⟩ := H.rows0
     have e20 : (2 : ℕ) ^ 20 = 1048576 := by norm_num
     refine ⟨tbD 0, tSD 0, ncD 0, candC (kapD 0) Tc' o0.hi, rep_start_0 hR' o0.hi, ?_⟩
     exact lvRunD_0 I F hF (LvD F 0) rfl _ _ (hS 3) _ rfl rfl g3 g4 g1 g2
-      ⟨row, c, hc1, hcr, hweq, fun p hp t ht ↦ by
+      ⟨row, c, hc1, hrowL, hcr, hweq, fun p hp t ht ↦ by
         rw [← hrow p hp t ht]; simp only [rdK]; rw [hA _ (by omega) (by omega)]⟩
       (H.ch0.agree hA fun k hk ↦ by have := hF.1 0 (by norm_num) k hk; omega)
 

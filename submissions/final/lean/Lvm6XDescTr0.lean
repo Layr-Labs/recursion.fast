@@ -98,7 +98,8 @@ theorem tr0IR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch
     (l : List (E2 × E2)) (s : St) (hM : Inv s.M)
     (hb : regs ≤ base) (hb2 : base + 46 * 2 ^ h < 2 ^ 64)
     (hdis0 : base + 46 * 2 ^ h ≤ bf 0 ∨ bf 0 + 128 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
+    (row : ℕ → List BF64) (hrowL : ∀ p < 2 ^ h, (row p).length = 46)
+    (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
     (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 18 0 ++ row p)
     (hB : ∀ k ≤ 6, regs ≤ bf k ∧ bf k + bsz h 0 6 k < 2 ^ 64 ∧ bf k + bsz h 0 6 k ≤ s.M.size)
@@ -120,7 +121,7 @@ theorem tr0IR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch
   obtain ⟨b0, b0', b0s⟩ := hB 0 (by omega)
   rw [e0] at b0' b0s
   obtain ⟨x1, x2, x3, x4⟩ := expIR_sem I s hM hb hb2 b0 b0' b0s hdis0
-  have hW := expIR_holds_wordE I s hM hb hb2 b0 b0' b0s hdis0 row hrow hc hc1 hcr
+  have hW := expIR_holds_wordE I s hM hb hb2 b0 b0' b0s hdis0 row hrowL hrow hc hc1 hcr
   have z1 := size_sem I (expIR h base (bf 0)) s
   simp only [s', tr0IR, semXIR_seq]
   generalize semXIR I (expIR h base (bf 0)) s = s1 at x1 x2 x3 x4 hW z1
