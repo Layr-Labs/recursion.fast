@@ -1,4 +1,4 @@
--- New for H6 (shape B, helper L3): the fast shape-B program assembled from the phase twins, the fast decision `FBc`,
+-- New for H6 (shape B, helper L3); C12 (H+): the fast shape-B program assembled from the phase twins, the fast decision `FBc`,
 -- `FBc_eq` (= the replay decision `ProgB.FBspec` of the composed program), and the guarded runner `VSBc = VSBspec`.
 import Lvm6VTwBProg
 import Lvm6P17FV
@@ -7,7 +7,7 @@ import Lvm6UnionBV
 /-!
 # The fast shape-B decision and runner
 
-* `MAOKB iB tyC` (the multiaffinity on 23 variables the opening's twin needs: claim 0, the sponge claims, the typed
+* `MAOKB iB tyC` (the multiaffinity on 23 variables the opening's twin needs: claims 0 and 1, the sponge claims, the typed
   stack claims, kept by §6.5), `InstOkB i ev` (`Ti.Ok`, `TyLayOk`, `StreamRegs6`, `ev` computes `Φ_Q`).
 * `fRestB`, `tw_restB`; **`fProgB`**, **`tw_progB`**; **`FBc`**, **`FBc_eq`**.
 * **`VSBc g iB ev tyF`** (`VS6M Cert.magicB (toVB P17B) (FBc …)` (the version-3 header check) behind the flag `g`, else `ret false`), `VSBspec`, **`VSBc_eq`**.
@@ -25,12 +25,13 @@ open Lvm6.QD (TyLayOk StreamRegs6)
 
 /-- **The multiaffinity the fast shape-B opening needs** (as `MAOK` for `prog6`). -/
 structure MAOKB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) : Prop where
-  commit : RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) ProgB.commitB
+  commit : RetAll (fun c : StackClaim6 × StackClaim6 => c.1.Multiaffine P17B.M ∧ c.2.Multiaffine P17B.M)
+    ProgB.commitB
   sponge : RetAll (fun t : Lvm6.TreeOut => ∀ c ∈ t.claims, c.Multiaffine P17B.M) SPB.spongeBodyB
   typed : ∀ x pB, RetAll (fun o : PhB.OutB => ∀ c ∈ tyC x o, c.Multiaffine P17B.M)
     (PhB.typedProgB (iB x).Ti (iB x).pwA ((iB x).pwB pB) (iB x).tabs (iB x).acc pB)
-  ring : ∀ s st, (∀ c ∈ st, c.Multiaffine P17B.M) →
-    RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s st)
+  ring : ∀ s p st, (∀ c ∈ st, c.Multiaffine P17B.M) →
+    RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s p st)
 
 /-- **The instance facts the fast typed phase needs** (the deployed guard's, at the instance's `Ti`). -/
 structure InstOkB (i : ProgB.InstB) (ev : List FE2 → FE2) : Prop where
@@ -39,20 +40,20 @@ structure InstOkB (i : ProgB.InstB) (ev : List FE2 → FE2) : Prop where
   str : StreamRegs6 i.Ti
   phi : PhiOk ev i.Ti.Q i.Ti.lay
 
-/-- **The fast program after `p_B` and claim 0** (`ProgB.restB`). -/
-def fRestB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClaim) (pB : List FE2) (c0 : FClaim) :
+/-- **The fast program after `p_B` and claims 0 and 1** (`ProgB.restB`). -/
+def fRestB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClaim) (pB : List FE2) (c0 c1 : FClaim) :
     VF Bool :=
   VF.bind fSpongeBodyB fun s =>
   VF.bind (fTypedProgB i.Ti ev i.pwA (fun y => i.pwB (pB.map FE2.toE2) (FE2.toE2 y)) i.tabs (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2)
       pB) fun o =>
-  VF.guard (decide (1 + (c0 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
-    (VF.bind (fRingPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) fun cl => fWhirPB cl.f cl.v)
+  VF.guard (decide (2 + (c0 :: c1 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
+    (VF.bind (fRingPhaseB P17B s.1 o.ptr (c0 :: c1 :: (s.2 ++ tyF o))) fun cl => fWhirPB cl.f cl.v)
 
 theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (x : Hdr) (ev : List FE2 → FE2) (hi : InstOkB (iB x) ev) (tyF : OutBF → List FClaim)
-    (hty : ∀ o, (tyF o).map FClaim.dec = tyC x (outBD o)) (pB : List FE2) (c0 : FClaim)
-    (h0 : c0.dec.Multiaffine P17B.M) :
-    TwinF id (ProgB.restB (iB x) (tyC x) (pB.map FE2.toE2) c0.dec) (fRestB (iB x) ev tyF pB c0) := by
+    (hty : ∀ o, (tyF o).map FClaim.dec = tyC x (outBD o)) (pB : List FE2) (c0 c1 : FClaim)
+    (h0 : c0.dec.Multiaffine P17B.M) (h1 : c1.dec.Multiaffine P17B.M) :
+    TwinF id (ProgB.restB (iB x) (tyC x) (pB.map FE2.toE2) c0.dec c1.dec) (fRestB (iB x) ev tyF pB c0 c1) := by
   unfold ProgB.restB fRestB
   refine tw_bindRA tw_spongeBodyB hMA.sponge fun s hs => ?_
   have hT := tw_typedProgB hi.ok hi.lay hi.str hi.phi (iB x).pwA ((iB x).pwB (pB.map FE2.toE2))
@@ -60,33 +61,35 @@ theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Sta
     (fun _ => rfl) (iB x).tabs ((iB x).acc.1.map FE2.ofE2, FE2.ofE2 (iB x).acc.2) pB (iB x).acc _
     (by rw [map_toE2_ofE2, FE2.toE2_ofE2]) rfl
   refine tw_bindRA hT (hMA.typed x _) fun o ho => ?_
-  have e : c0.dec :: ((PhF.dec s).claims ++ tyC x (outBD o)) = (c0 :: (s.2 ++ tyF o)).map FClaim.dec := by
+  have e : c0.dec :: c1.dec :: ((PhF.dec s).claims ++ tyC x (outBD o)) =
+      (c0 :: c1 :: (s.2 ++ tyF o)).map FClaim.dec := by
     simp only [PhF.dec, ← hty o, List.map_cons, List.map_append]
   rw [e]
   refine tw_guard _ _ ?_ ?_
   · simp only [List.length_map, decide_eq_true_iff]
-  have hst : ∀ c ∈ (c0 :: (s.2 ++ tyF o)).map FClaim.dec, c.Multiaffine P17B.M := by
+  have hst : ∀ c ∈ (c0 :: c1 :: (s.2 ++ tyF o)).map FClaim.dec, c.Multiaffine P17B.M := by
     rw [← e]
     intro c hc
     simp only [List.mem_cons, List.mem_append] at hc
-    rcases hc with rfl | hc | hc
+    rcases hc with rfl | rfl | hc | hc
     · exact h0
+    · exact h1
     · exact hs c hc
     · exact ho c hc
-  refine tw_bindRA (tw_ringPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) (hMA.ring _ _ hst) fun cl hcl => ?_
+  refine tw_bindRA (tw_ringPhaseB P17B s.1 o.ptr (c0 :: c1 :: (s.2 ++ tyF o))) (hMA.ring _ _ _ hst) fun cl hcl => ?_
   exact tw_whirPB cl hcl
 
 /-- **The fast shape-B program** on the header view `x`. -/
 def fProgB (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim) (x : Hdr) : VF Bool :=
-  VF.bind (fE2Reads phiVarsE) fun pB => VF.bind fCommitB fun c0 => fRestB (iB x) ev (tyF x) pB c0
+  VF.bind (fE2Reads phiVarsE) fun pB => VF.bind fCommitB fun c => fRestB (iB x) ev (tyF x) pB c.1 c.2
 
 theorem tw_progB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (ev : List FE2 → FE2) (hi : ∀ x, InstOkB (iB x) ev) (tyF : Hdr → OutBF → List FClaim)
     (hty : ∀ x o, (tyF x o).map FClaim.dec = tyC x (outBD o)) (x : List UInt8) :
     TwinF id (ProgB.progB iB tyC x) (fProgB iB ev tyF (hdrView P17B x)) := by
   unfold ProgB.progB fProgB
-  exact tw_bind (tw_e2Reads _) fun pB => tw_bindRA tw_commitB hMA.commit fun c0 h0 =>
-    tw_restB iB tyC hMA _ ev (hi _) (tyF _) (hty _) pB c0 h0
+  exact tw_bind (tw_e2Reads _) fun pB => tw_bindRA tw_commitB hMA.commit fun c h0 =>
+    tw_restB iB tyC hMA _ ev (hi _) (tyF _) (hty _) pB c.1 c.2 h0.1 h0.2
 
 /-! ## The decision -/
 
