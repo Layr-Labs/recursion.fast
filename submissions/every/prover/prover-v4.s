@@ -124891,11 +124891,16 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	subq	%r12, %rbx
 	movl	%ebx, %r14d
 	andl	$106432, %r14d
-	movq	%rbp, %rdi
 	movq	(%rsp), %r13
-	movq	%r13, %rsi
-	movq	%r12, %rdx
-	callq	*memcpy@GOTPCREL(%rip)
+	testq	%r12, %r12
+	je	.LBB374_head1_skip
+	movq	$-1, %rax
+	shlxq	%r12, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%r13), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rbp){%k1}
+.LBB374_head1_skip:
 	leaq	(%r15,%r13), %rax
 	subq	%rbp, %rax
 	xorl	%ecx, %ecx
@@ -124916,10 +124921,14 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	leaq	(%rax,%r14), %rsi
 	addq	112(%rsp), %r14
 	andl	$63, %ebx
-	movq	%r14, %rdi
-	movq	%rbx, %rdx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	je	.LBB374_tail1_skip
+	movq	$-1, %rax
+	shlxq	%rbx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%r14){%k1}
+.LBB374_tail1_skip:
 	movq	32(%rsp), %rax
 	movq	128(%rsp), %rcx
 .LBB374_28:
@@ -125111,9 +125120,15 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	andl	$-64, %ebx
 	movq	%rdi, 72(%rsp)
 	leaq	192(%rsp), %rsi
-	movq	%r12, %rdx
-	vzeroupper
-	callq	*%r8
+	testq	%r12, %r12
+	je	.LBB374_head2_skip
+	movq	$-1, %rax
+	shlxq	%r12, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+.LBB374_head2_skip:
 	addq	40(%rsp), %r13
 	andq	$-64, %r13
 	movq	%r13, %rax
@@ -125143,11 +125158,14 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	addq	%rbx, %rdi
 	movq	%rax, %rbx
 	andl	$63, %ebp
-	movq	%rbp, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	je	.LBB374_tail2_skip
+	movq	$-1, %rax
+	shlxq	%rbp, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+.LBB374_tail2_skip:
 	addq	$-512, %r15
 	movq	40(%rsp), %rcx
 	addq	$512, %rcx
@@ -125540,11 +125558,16 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	subq	%rbp, %r15
 	movl	%r15d, %r12d
 	andl	$-64, %r12d
-	movq	%rbx, %rdi
 	leaq	192(%rsp), %rsi
-	movq	%rbp, %rdx
-	vzeroupper
-	callq	*%r8
+	testq	%rbp, %rbp
+	je	.LBB374_head3_skip
+	movq	$-1, %rax
+	shlxq	%rbp, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rbx){%k1}
+.LBB374_head3_skip:
 	leaq	(%rsp,%rbp), %rax
 	addq	$192, %rax
 	xorl	%ecx, %ecx
@@ -125566,12 +125589,14 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	addq	$192, %rsi
 	addq	%r12, %rbx
 	andl	$63, %r15d
-	movq	%rbx, %rdi
-	movq	%r15, %rdx
-	movq	memcpy@GOTPCREL(%rip), %rbx
-	vzeroupper
-	callq	*%rbx
-	movq	%rbx, %r8
+	je	.LBB374_tail3_skip
+	movq	$-1, %rax
+	shlxq	%r15, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rbx){%k1}
+.LBB374_tail3_skip:
 	cmpq	$8, %r14
 	jne	.LBB374_62
 	movq	72(%rsp), %rcx
@@ -125657,10 +125682,16 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	subq	%r14, %rbx
 	movl	%ebx, %r13d
 	andl	$-64, %r13d
-	movq	%r12, %rdi
 	movq	%rsi, 40(%rsp)
-	movq	%r14, %rdx
-	callq	*memcpy@GOTPCREL(%rip)
+	testq	%r14, %r14
+	je	.LBB374_head4_skip
+	movq	$-1, %rax
+	shlxq	%r14, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%r12){%k1}
+.LBB374_head4_skip:
 	xorl	%eax, %eax
 	.p2align	4
 .LBB374_10:
@@ -125679,10 +125710,14 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel8for_eachNCINvMs1_NtCsfFIzruCtdTX_23
 	addq	%r13, %rsi
 	addq	%r13, %r12
 	andl	$63, %ebx
-	movq	%r12, %rdi
-	movq	%rbx, %rdx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	je	.LBB374_tail4_skip
+	movq	$-1, %rax
+	shlxq	%rbx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%r12){%k1}
+.LBB374_tail4_skip:
 	movq	104(%rsp), %r8
 	addq	88(%rsp), %r8
 	movq	96(%rsp), %rbp
@@ -135058,10 +135093,17 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 	movq	13952(%rsp), %r12
 	testq	%r12, %r12
 	je	.LXE_BB401_1194
-	movl	$49152, %edx
-	movq	%r12, %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_z49152:
+	vmovdqu64	%zmm0, (%r12,%rax)
+	vmovdqu64	%zmm0, 64(%r12,%rax)
+	vmovdqu64	%zmm0, 128(%r12,%rax)
+	vmovdqu64	%zmm0, 192(%r12,%rax)
+	addq	$256, %rax
+	cmpq	$49152, %rax
+	jb	.LXE_BB401_z49152
 	testq	%r13, %r13
 	je	.LXE_BB401_122
 	movq	96(%rsp), %r13
@@ -136348,10 +136390,17 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 .LXE_BB401_227:
 	leaq	1(%r12), %rax
 	movq	%rax, 208(%rsp)
-	movl	$4096, %edx
-	movq	%r15, %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_227_z:
+	vmovdqu64	%zmm0, (%r15,%rax)
+	vmovdqu64	%zmm0, 64(%r15,%rax)
+	vmovdqu64	%zmm0, 128(%r15,%rax)
+	vmovdqu64	%zmm0, 192(%r15,%rax)
+	addq	$256, %rax
+	cmpq	$4096, %rax
+	jb	.LXE_BB401_227_z
 	leaq	(,%r12,8), %rax
 	movl	$1, %edx
 	leaq	13984(%rsp), %rcx
@@ -136756,10 +136805,17 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 	movq	13952(%rsp), %r13
 	testq	%r13, %r13
 	je	.LXE_BB401_1205
-	movl	$38400, %edx
-	movq	%r13, %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_z38400:
+	vmovdqu64	%zmm0, (%r13,%rax)
+	vmovdqu64	%zmm0, 64(%r13,%rax)
+	vmovdqu64	%zmm0, 128(%r13,%rax)
+	vmovdqu64	%zmm0, 192(%r13,%rax)
+	addq	$256, %rax
+	cmpq	$38400, %rax
+	jb	.LXE_BB401_z38400
 	movq	$200, 320(%rsp)
 	movq	%r13, 328(%rsp)
 	movq	$200, 336(%rsp)
@@ -138819,9 +138875,20 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 	jne	.LXE_BB401_460
 	leaq	5696(%rsp), %rdi
 	leaq	13952(%rsp), %rsi
-	movl	$4096, %edx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_460_cp:
+	vmovdqu64	(%rsi,%rax), %zmm0
+	vmovdqu64	64(%rsi,%rax), %zmm1
+	vmovdqu64	128(%rsi,%rax), %zmm2
+	vmovdqu64	192(%rsi,%rax), %zmm3
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm1, 64(%rdi,%rax)
+	vmovdqu64	%zmm2, 128(%rdi,%rax)
+	vmovdqu64	%zmm3, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$4096, %rax
+	jb	.LXE_BB401_460_cp
 	movq	%r12, %rdi
 	movq	rf_free@GOTPCREL(%rip), %rbx
 	callq	*%rbx
@@ -146206,10 +146273,18 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 	vmovdqa	%xmm10, 256(%rsp)
 	leaq	13952(%rsp), %rdi
 	xorl	%ebx, %ebx
-	movl	$25600, %edx
-	xorl	%esi, %esi
 	movq	%rax, %r15
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_1133_z:
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm0, 64(%rdi,%rax)
+	vmovdqu64	%zmm0, 128(%rdi,%rax)
+	vmovdqu64	%zmm0, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$25600, %rax
+	jb	.LXE_BB401_1133_z
 	movq	%r15, %r11
 	leaq	13984(%rsp), %rax
 	leaq	.Lanon.1e993aa86239057ab4793e3bdd04bacd.16(%rip), %rcx
@@ -146345,11 +146420,17 @@ _RNvNtCsfFIzruCtdTX_23experimental_keccak_gkr6prover11prove_layer_lvm_v4:
 .LXE_BB401_1144:
 	leaq	5696(%rsp), %rbx
 	xorl	%r14d, %r14d
-	movl	$5120, %edx
-	movq	%rbx, %rdi
-	xorl	%esi, %esi
-	vzeroupper
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LXE_BB401_1144_z:
+	vmovdqu64	%zmm0, (%rbx,%rax)
+	vmovdqu64	%zmm0, 64(%rbx,%rax)
+	vmovdqu64	%zmm0, 128(%rbx,%rax)
+	vmovdqu64	%zmm0, 192(%rbx,%rax)
+	addq	$256, %rax
+	cmpq	$5120, %rax
+	jb	.LXE_BB401_1144_z
 	xorl	%edx, %edx
 .LXE_BB401_1145:
 	mulxq	%r12, %rax, %rax
@@ -161642,11 +161723,18 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel16drain_into_slotsTNtNtCsfFIzruCtdTX
 	jb	.LBB400_74
 	movq	%rdx, 192(%rsp)
 	vmovdqa64	%zmm0, 512(%rsp)
-	movl	$7680, %edx
 	leaq	1600(%rsp), %rdi
-	xorl	%esi, %esi
-	vzeroupper
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LBB400_z7680:
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm0, 64(%rdi,%rax)
+	vmovdqu64	%zmm0, 128(%rdi,%rax)
+	vmovdqu64	%zmm0, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$7680, %rax
+	jb	.LBB400_z7680
 	testq	%r14, %r14
 	je	.LBB400_29
 	leaq	(%r14,%r14,2), %rax
@@ -162609,10 +162697,17 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel16drain_into_slotsTNtNtCsfFIzruCtdTX
 	movq	1600(%rsp), %r12
 	testq	%r12, %r12
 	je	.LBB400_70
-	movl	$24576, %edx
-	movq	%r12, %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LBB400_z24576:
+	vmovdqu64	%zmm0, (%r12,%rax)
+	vmovdqu64	%zmm0, 64(%r12,%rax)
+	vmovdqu64	%zmm0, 128(%r12,%rax)
+	vmovdqu64	%zmm0, 192(%r12,%rax)
+	addq	$256, %rax
+	cmpq	$24576, %rax
+	jb	.LBB400_z24576
 	movq	$0, 1600(%rsp)
 	leaq	1600(%rsp), %rdi
 	movl	$64, %esi
@@ -162623,10 +162718,17 @@ _RNCINvCs8USXdm0yMQS_21experimental_parallel16drain_into_slotsTNtNtCsfFIzruCtdTX
 	movq	1600(%rsp), %r13
 	testq	%r13, %r13
 	je	.LBB400_71
-	movl	$49152, %edx
-	movq	%r13, %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LBB400_z49152:
+	vmovdqu64	%zmm0, (%r13,%rax)
+	vmovdqu64	%zmm0, 64(%r13,%rax)
+	vmovdqu64	%zmm0, 128(%r13,%rax)
+	vmovdqu64	%zmm0, 192(%r13,%rax)
+	addq	$256, %rax
+	cmpq	$49152, %rax
+	jb	.LBB400_z49152
 	movq	128(%rsp), %rax
 	movq	%rax, (%r14)
 	movq	%r15, 8(%r14)
@@ -196412,8 +196514,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	addq	$8, %rsi
 	movl	$1024, %edx
 	leaq	3328(%rsp), %rdi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	vmovdqa64	.LCPI498_4(%rip), %zmm10
 	vmovdqa64	.LCPI498_3(%rip), %zmm9
 	vbroadcasti32x4	.LCPI498_0(%rip), %zmm8
@@ -197201,8 +197312,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	addq	$8, %rsi
 	movl	$1024, %edx
 	leaq	3328(%rsp), %rdi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	vmovdqa64	.LCPI498_4(%rip), %zmm10
 	vmovdqa64	.LCPI498_3(%rip), %zmm9
 	vbroadcasti32x4	.LCPI498_0(%rip), %zmm8
@@ -198097,8 +198217,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	addq	$8, %rsi
 	movl	$1024, %edx
 	leaq	3328(%rsp), %rdi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	vbroadcasti32x4	(%r13), %zmm0
 	vpbroadcastq	.LCPI498_1(%rip), %zmm1
 	vpermq	%zmm0, %zmm1, %zmm1
@@ -198251,8 +198380,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	movl	$4096, %edx
 	leaq	3328(%rsp), %rdi
 	leaq	11592(%rsp), %rsi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	movq	576(%rsp), %rax
 	andq	$-16, %rax
 	cmpq	$1024, %rax
@@ -199021,8 +199159,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	addq	$8, %rsi
 	movl	$1024, %edx
 	leaq	3328(%rsp), %rdi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	vmovdqa64	.LCPI498_4(%rip), %zmm10
 	vmovdqa64	.LCPI498_3(%rip), %zmm9
 	vbroadcasti32x4	.LCPI498_0(%rip), %zmm8
@@ -199841,8 +199988,17 @@ _RNvMs0_NtNtCs47hn4EmuhXk_16experimental_pcs10stack_open5basisNtB5_10Projection4
 	addq	$8, %rsi
 	movl	$1024, %edx
 	leaq	3328(%rsp), %rdi
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+1:
+	vmovdqu64	-64(%rsi,%rdx), %zmm0
+	vmovdqu64	-128(%rsi,%rdx), %zmm1
+	vmovdqu64	-192(%rsi,%rdx), %zmm2
+	vmovdqu64	-256(%rsi,%rdx), %zmm3
+	vmovdqu64	%zmm0, -64(%rdi,%rdx)
+	vmovdqu64	%zmm1, -128(%rdi,%rdx)
+	vmovdqu64	%zmm2, -192(%rdi,%rdx)
+	vmovdqu64	%zmm3, -256(%rdi,%rdx)
+	subl	$256, %edx
+	jne	1b
 	vmovdqa64	.LCPI498_4(%rip), %zmm10
 	vmovdqa64	.LCPI498_3(%rip), %zmm9
 	vbroadcasti32x4	.LCPI498_0(%rip), %zmm8
@@ -217913,7 +218069,41 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	176(%r15), %rdx
 	shlq	$3, %rdx
 	movq	%rbp, %rsi
-	callq	*%rbx
+	cmpq	$256, %rdx
+	jb	2f
+1:
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	64(%rsi), %zmm1
+	vmovdqu64	128(%rsi), %zmm2
+	vmovdqu64	192(%rsi), %zmm3
+	vmovdqu64	%zmm0, (%rdi)
+	vmovdqu64	%zmm1, 64(%rdi)
+	vmovdqu64	%zmm2, 128(%rdi)
+	vmovdqu64	%zmm3, 192(%rdi)
+	addq	$256, %rsi
+	addq	$256, %rdi
+	subq	$256, %rdx
+	cmpq	$256, %rdx
+	jae	1b
+2:
+	cmpq	$64, %rdx
+	jb	3f
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	%zmm0, (%rdi)
+	addq	$64, %rsi
+	addq	$64, %rdi
+	subq	$64, %rdx
+	jmp	2b
+3:
+	testq	%rdx, %rdx
+	je	4f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+4:
 	leaq	(,%r12,8), %rax
 	addq	%rax, %rbp
 	movq	%r14, %rax
@@ -217962,8 +218152,41 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%r15, %rsi
 	leaq	(,%r14,8), %rdx
 	movq	%r9, %rbx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	cmpq	$256, %rdx
+	jb	2f
+1:
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	64(%rsi), %zmm1
+	vmovdqu64	128(%rsi), %zmm2
+	vmovdqu64	192(%rsi), %zmm3
+	vmovdqu64	%zmm0, (%rdi)
+	vmovdqu64	%zmm1, 64(%rdi)
+	vmovdqu64	%zmm2, 128(%rdi)
+	vmovdqu64	%zmm3, 192(%rdi)
+	addq	$256, %rsi
+	addq	$256, %rdi
+	subq	$256, %rdx
+	cmpq	$256, %rdx
+	jae	1b
+2:
+	cmpq	$64, %rdx
+	jb	3f
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	%zmm0, (%rdi)
+	addq	$64, %rsi
+	addq	$64, %rdi
+	subq	$64, %rdx
+	jmp	2b
+3:
+	testq	%rdx, %rdx
+	je	4f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+4:
 	movq	%rbx, %r9
 	addq	%rbx, %r15
 	leaq	(,%r14,8), %rax
@@ -218055,8 +218278,41 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	16(%rsp), %r13
 	movq	%r13, %rdx
 	movq	%r8, %r14
-	vzeroupper
-	callq	*%r8
+	cmpq	$256, %rdx
+	jb	2f
+1:
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	64(%rsi), %zmm1
+	vmovdqu64	128(%rsi), %zmm2
+	vmovdqu64	192(%rsi), %zmm3
+	vmovdqu64	%zmm0, (%rdi)
+	vmovdqu64	%zmm1, 64(%rdi)
+	vmovdqu64	%zmm2, 128(%rdi)
+	vmovdqu64	%zmm3, 192(%rdi)
+	addq	$256, %rsi
+	addq	$256, %rdi
+	subq	$256, %rdx
+	cmpq	$256, %rdx
+	jae	1b
+2:
+	cmpq	$64, %rdx
+	jb	3f
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	%zmm0, (%rdi)
+	addq	$64, %rsi
+	addq	$64, %rdi
+	subq	$64, %rdx
+	jmp	2b
+3:
+	testq	%rdx, %rdx
+	je	4f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+4:
 	movq	%r14, %r8
 	addq	24(%rsp), %r12
 	addq	%r13, %rbp
@@ -218263,7 +218519,41 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	176(%rbp), %rdx
 	shlq	$3, %rdx
 	movq	%r14, %rsi
-	callq	*%r12
+	cmpq	$256, %rdx
+	jb	2f
+1:
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	64(%rsi), %zmm1
+	vmovdqu64	128(%rsi), %zmm2
+	vmovdqu64	192(%rsi), %zmm3
+	vmovdqu64	%zmm0, (%rdi)
+	vmovdqu64	%zmm1, 64(%rdi)
+	vmovdqu64	%zmm2, 128(%rdi)
+	vmovdqu64	%zmm3, 192(%rdi)
+	addq	$256, %rsi
+	addq	$256, %rdi
+	subq	$256, %rdx
+	cmpq	$256, %rdx
+	jae	1b
+2:
+	cmpq	$64, %rdx
+	jb	3f
+	vmovdqu64	(%rsi), %zmm0
+	vmovdqu64	%zmm0, (%rdi)
+	addq	$64, %rsi
+	addq	$64, %rdi
+	subq	$64, %rdx
+	jmp	2b
+3:
+	testq	%rdx, %rdx
+	je	4f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+4:
 	leaq	(,%r15,8), %rax
 	addq	%rax, %r14
 	movq	%rbx, %rax
@@ -224761,6 +225051,115 @@ _RNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt5stageNtB2_5Stage4fill_lvm_v4:
 	movq	%r9, %r15
 	addq	$7, %r9
 	shrq	$3, %r9
+	cmpq	%r13, 112(%rsp)
+	jb	.LBB560_2_slow
+	movq	120(%rsp), %rax
+	shlq	$3, %rax
+	cmpq	%r15, %rax
+	ja	.LBB560_2_slow
+	testq	%r12, %r12
+	js	.LBB560_2_slow
+	movq	120(%rsp), %rax
+	decq	%rax
+	shlxq	%rbx, %rax, %rax
+	addq	128(%rsp), %rax
+	addq	72(%rsp), %rax
+	addq	$8, %rax
+	cmpq	%r14, %rax
+	ja	.LBB560_2_slow
+	xorl	%eax, %eax
+	.p2align	4
+.LBB560_fast:
+	shlxq	%rbx, %rax, %rbp
+	addq	128(%rsp), %rbp
+	leaq	8(%rax), %rdx
+	shlxq	%rbx, %rdx, %rdx
+	addq	128(%rsp), %rdx
+	movq	72(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	64(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	56(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	48(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	40(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	32(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	24(%rsp), %rdi
+	addq	%rdx, %rdi
+	prefetcht0	(%r10,%rdi,8)
+	leaq	(%r12,%rdx), %rdi
+	prefetcht0	(%r10,%rdi,8)
+	movq	72(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm1
+	movq	64(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm0
+	movq	56(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm3
+	movq	48(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm2
+	movq	40(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm5
+	movq	32(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm4
+	movq	24(%rsp), %rdi
+	addq	%rbp, %rdi
+	vmovdqu64	(%r10,%rdi,8), %zmm7
+	addq	%r12, %rbp
+	vmovdqu64	(%r10,%rbp,8), %zmm6
+	vpunpcklqdq	%zmm0, %zmm1, %zmm10
+	vpunpcklqdq	%zmm2, %zmm3, %zmm11
+	vpunpcklqdq	%zmm4, %zmm5, %zmm12
+	vpunpcklqdq	%zmm6, %zmm7, %zmm13
+	vshufi64x2	$136, %zmm11, %zmm10, %zmm8
+	vshufi64x2	$136, %zmm13, %zmm12, %zmm9
+	vshufi64x2	$136, %zmm9, %zmm8, %zmm14
+	movq	%rax, %rbp
+	shlq	$9, %rbp
+	vmovdqu64	%zmm14, (%rsi,%rbp)
+	vpunpckhqdq	%zmm0, %zmm1, %zmm14
+	vpunpckhqdq	%zmm2, %zmm3, %zmm2
+	vpunpckhqdq	%zmm4, %zmm5, %zmm4
+	vpunpckhqdq	%zmm6, %zmm7, %zmm6
+	vshufi64x2	$136, %zmm2, %zmm14, %zmm0
+	vshufi64x2	$136, %zmm6, %zmm4, %zmm1
+	vshufi64x2	$136, %zmm1, %zmm0, %zmm3
+	vmovdqu64	%zmm3, 64(%rsi,%rbp)
+	vshufi64x2	$221, %zmm11, %zmm10, %zmm3
+	vshufi64x2	$221, %zmm13, %zmm12, %zmm5
+	vshufi64x2	$136, %zmm5, %zmm3, %zmm7
+	vmovdqu64	%zmm7, 128(%rsi,%rbp)
+	vshufi64x2	$221, %zmm2, %zmm14, %zmm2
+	vshufi64x2	$221, %zmm6, %zmm4, %zmm4
+	vshufi64x2	$136, %zmm4, %zmm2, %zmm6
+	vmovdqu64	%zmm6, 192(%rsi,%rbp)
+	vshufi64x2	$221, %zmm9, %zmm8, %zmm6
+	vmovdqu64	%zmm6, 256(%rsi,%rbp)
+	vshufi64x2	$221, %zmm1, %zmm0, %zmm0
+	vmovdqu64	%zmm0, 320(%rsi,%rbp)
+	vshufi64x2	$221, %zmm5, %zmm3, %zmm0
+	vmovdqu64	%zmm0, 384(%rsi,%rbp)
+	incq	%rax
+	vshufi64x2	$221, %zmm4, %zmm2, %zmm0
+	vmovdqu64	%zmm0, 448(%rsi,%rbp)
+	cmpq	120(%rsp), %rax
+	jne	.LBB560_fast
+	jmp	.LBB560_45
+.LBB560_2_slow:
 	xorl	%eax, %eax
 	.p2align	4
 .LBB560_2:
@@ -233684,9 +234083,20 @@ _RNvNtCs47hn4EmuhXk_16experimental_pcs10stack_open29open_batch_mixed_whir_stacke
 	jne	.LBB586_268
 	leaq	7848(%rsp), %rdi
 	leaq	3680(%rsp), %rsi
-	movl	$2048, %edx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	xorl	%eax, %eax
+	.p2align	4
+.LBB586_268_cp:
+	vmovdqu64	(%rsi,%rax), %zmm0
+	vmovdqu64	64(%rsi,%rax), %zmm1
+	vmovdqu64	128(%rsi,%rax), %zmm2
+	vmovdqu64	192(%rsi,%rax), %zmm3
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm1, 64(%rdi,%rax)
+	vmovdqu64	%zmm2, 128(%rdi,%rax)
+	vmovdqu64	%zmm3, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$2048, %rax
+	jb	.LBB586_268_cp
 	cmpq	$2, %r15
 	jne	.LBB586_278
 	movq	104(%rsp), %rax
@@ -233819,10 +234229,18 @@ _RNvNtCs47hn4EmuhXk_16experimental_pcs10stack_open29open_batch_mixed_whir_stacke
 	movq	%rax, 5760(%rsp)
 	vmovdqa	32(%rsp), %xmm0
 	vmovdqu	%xmm0, 6808(%rsp)
-	movl	$1024, %edx
 	leaq	6824(%rsp), %rdi
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LBB586_292_z:
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm0, 64(%rdi,%rax)
+	vmovdqu64	%zmm0, 128(%rdi,%rax)
+	vmovdqu64	%zmm0, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$1024, %rax
+	jb	.LBB586_292_z
 	xorl	%eax, %eax
 	xorl	%ecx, %ecx
 	vmovdqa	.LCPI586_0(%rip), %xmm6
@@ -258883,8 +259301,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r14, %rdi
 	movq	%r15, %rsi
 	movq	%r12, %rdx
-	vzeroupper
-	callq	*memcpy@GOTPCREL(%rip)
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	cmpq	%rbx, 224(%rsp)
 	je	.LBB630_22
 .LBB630_25:
@@ -258918,7 +259343,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r14, %rdi
 	movq	%r15, %rsi
 	movq	%r13, %rdx
-	callq	*memcpy@GOTPCREL(%rip)
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r12, %rax
 	andq	$64, %rax
 	je	.LBB630_29
@@ -258936,10 +259369,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	andl	$56, %r12d
 	movq	%r14, %rdi
 	movq	%r12, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	64(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -258960,7 +259398,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_31
@@ -258979,10 +259425,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	128(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -259003,7 +259454,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_33
@@ -259022,10 +259481,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	192(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -259046,7 +259510,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_35
@@ -259065,10 +259537,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	256(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -259089,7 +259566,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_37
@@ -259108,10 +259593,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	320(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -259132,7 +259622,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_39
@@ -259151,10 +259649,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %r14
-	vzeroupper
-	callq	*%r14
-	movq	%r14, %r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	leaq	384(%r15), %r14
 	movq	(%rsp), %rax
 	movq	(%rax), %rax
@@ -259175,7 +259678,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%rbp, %rdx
-	callq	*%r8
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	movq	%r13, %rax
 	andq	$64, %rax
 	je	.LBB630_41
@@ -259194,9 +259705,15 @@ _RNCNvMs_NtNtCs47hn4EmuhXk_16experimental_pcs3ntt8openingsNtB6_7Rebuild3run0Ba__
 	movq	%r12, %rdi
 	movq	%r14, %rsi
 	movq	%r13, %rdx
-	movq	memcpy@GOTPCREL(%rip), %rbp
-	vzeroupper
-	callq	*%rbp
+	testq	%rdx, %rdx
+	je	1f
+	movq	$-1, %rax
+	shlxq	%rdx, %rax, %rax
+	notq	%rax
+	kmovq	%rax, %k1
+	vmovdqu8	(%rsi), %zmm0{%k1}{z}
+	vmovdqu8	%zmm0, (%rdi){%k1}
+1:
 	addq	$448, %r15
 	movq	(%rsp), %rax
 	imulq	(%rax), %rbx
@@ -307320,9 +307837,22 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	%r15, %rdi
 	shlq	$4, %rdi
 	addq	%r12, %rdi
-	movl	$512, %edx
-	movq	%rbx, %rsi
-	callq	*memcpy@GOTPCREL(%rip)
+	vmovdqu64	(%rbx), %zmm0
+	vmovdqu64	64(%rbx), %zmm1
+	vmovdqu64	128(%rbx), %zmm2
+	vmovdqu64	192(%rbx), %zmm3
+	vmovdqu64	%zmm0, (%rdi)
+	vmovdqu64	%zmm1, 64(%rdi)
+	vmovdqu64	%zmm2, 128(%rdi)
+	vmovdqu64	%zmm3, 192(%rdi)
+	vmovdqu64	256(%rbx), %zmm0
+	vmovdqu64	320(%rbx), %zmm1
+	vmovdqu64	384(%rbx), %zmm2
+	vmovdqu64	448(%rbx), %zmm3
+	vmovdqu64	%zmm0, 256(%rdi)
+	vmovdqu64	%zmm1, 320(%rdi)
+	vmovdqu64	%zmm2, 384(%rdi)
+	vmovdqu64	%zmm3, 448(%rdi)
 	leaq	32(%r15), %rax
 	movq	%rax, 872(%rsp)
 	movq	%rbx, %rdi
@@ -307648,9 +308178,17 @@ _RNvNtCsHW3I1ucDpv_6r3core5open610open_naive_lvm_v4:
 	movq	$18, 16(%r12,%r14)
 	leaq	(%r12,%r14), %rdi
 	addq	$24, %rdi
-	movl	$1024, %edx
-	xorl	%esi, %esi
-	callq	*memset@GOTPCREL(%rip)
+	vpxorq	%zmm0, %zmm0, %zmm0
+	xorl	%eax, %eax
+	.p2align	4
+.LBB807_48_z:
+	vmovdqu64	%zmm0, (%rdi,%rax)
+	vmovdqu64	%zmm0, 64(%rdi,%rax)
+	vmovdqu64	%zmm0, 128(%rdi,%rax)
+	vmovdqu64	%zmm0, 192(%rdi,%rax)
+	addq	$256, %rax
+	cmpq	$1024, %rax
+	jb	.LBB807_48_z
 	movq	%r13, 160(%rsp)
 	leaq	1(%r13), %rdx
 	movq	%rdx, 224(%rsp)
