@@ -24,13 +24,13 @@ theorem physicalPlan_eq : physicalPlan = signedPlan := by
   rw [physicalPlan, signedPlan, planOf_P17_eq, opensP17_eq]
 
 
-theorem signedCount : signedPlan.length = 3836 := by
+theorem signedCount : signedPlan.length = 3745 := by
   decide +kernel
 
-theorem signedGeometry : hashedLen6 signedPlan = 480384 := by
+theorem signedGeometry : hashedLen6 signedPlan = 460944 := by
   decide +kernel
 
-theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 3533 := by
+theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 3390 := by
   rw [signedGeometry]
   decide +kernel
 
