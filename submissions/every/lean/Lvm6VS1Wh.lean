@@ -96,9 +96,9 @@ theorem fMidH_eq : fMidH = fMid := by
 
 /-- **`fWhir` over `fMidH`.** -/
 def fWhirH (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidH 0 17 6 21 19 4 12 75 6 17 true
-    (fMidH 1 13 4 19 17 5 7 45 6 18 false fFin)
-    (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
+  fMidH 0 16 5 20 19 4 12 76 6 16 true
+    (fMidH 1 12 4 19 17 5 6 38 6 17 false fFin)
+    (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 theorem fWhirH_eq : fWhirH = fWhir := by
   funext f v
