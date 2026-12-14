@@ -79,8 +79,8 @@ theorem eval_fpolyE (κ ℓ : ℕ) (s : List E2) (a : K) :
 
 /-! ## The final-polynomial gadget -/
 
-/-- The number of `Ŵ_i`, `X_j` a position needs: `κ + 1`, `ℓ`, `2^κ`. -/
-def fpN (κ ℓ : ℕ) : ℕ := max (max (κ + 1) ℓ) (2 ^ κ)
+/-- The number of `Ŵ_i`, `X_j` a position needs: `κ + 1`, `ℓ`. -/
+def fpN (κ ℓ : ℕ) : ℕ := max (κ + 1) ℓ
 
 /-- **The class prelude**: a zero and a one (from the gate's cell), the constants `W_i(e_i)^{±1}`. -/
 def fpPre (κ ℓ : ℕ) (gate : Cell) : BM (C2 × C2 × (List C2 × List C2)) :=
@@ -93,24 +93,58 @@ theorem hs_fpPre (κ ℓ : ℕ) (gate : Cell) :
   hs_bind (hs_g2Zero _) fun z hz0 ↦ hs_bind (hs_g2Const 1 z) fun _ hone ↦
     hs_bind (hs_wConsts (ev2_zero hz0) _) fun _ hk ↦ hs_pure ⟨ev2_zero hz0, ev2_one' hone, hk⟩
 
+def halve (z : C2) (nws : List C2) : ℕ → List C2 → BM C2
+  | 0, xs => pure (xs.getD 0 z)
+  | j+1, xs => do
+    let ys ← mapB (fun i ↦ g2Mul (nws.headD z) (xs.getD (2*i+1) z) (xs.getD (2*i) z)) (List.range (2^j))
+    halve z nws.tail j ys
+
+/-- Evaluate the multilinear expansion from the low bit upward. Each pair
+    contributes the even coefficient plus the odd coefficient times the current factor. -/
+theorem hs_halve {z : C2} (hz : ev2 M z = 0) : ∀ (j : ℕ) (nws xs : List C2)
+    (F W : ℕ → E2), (∀ i < 2 ^ j, ev2 M (xs.getD i z) = F i) →
+    (∀ i < j, ev2 M (nws.getD i z) = W i) →
+    Hs c M (halve z nws j xs) fun r ↦ ev2 M r =
+      ∑ u : Fin j → Bool, F (bitsToNat u) * ∏ i : Fin j, if u i then W i else 1
+  | 0, _, xs, F, W, hF, _ => hs_pure (by simpa [bitsToNat] using hF 0 (by norm_num))
+  | j+1, nws, xs, F, W, hF, hW => by
+    have h0 : ev2 M (nws.headD z) = W 0 := by
+      specialize hW 0 (by omega)
+      cases nws <;> simpa using hW
+    let G := fun i ↦ W 0 * F (2*i+1) + F (2*i)
+    refine hs_bind (hs2_mapB _ G _ fun i hi ↦ hs_mono (hs2_mul _ _ _) fun r hr ↦ ?_)
+      fun ys hy ↦ hs_mono (hs_halve hz j nws.tail ys G (fun i ↦ W (i+1)) ?_ ?_) fun r hr ↦ ?_
+    · have := List.mem_range.mp hi
+      rw [hr, h0, hF _ (by rw [pow_succ]; omega), hF _ (by rw [pow_succ]; omega)]
+    · intro i hi
+      rw [ev2_getDz hy hz, getD_range_map _ _ hi]
+    · intro i hi
+      simpa only [List.getD_eq_getElem?_getD, List.getElem?_tail] using hW (i+1) (by omega)
+    · rw [hr, Whir.sum_cube_succ, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun u _ ↦ ?_
+      simp only [G, bitsToNat_cons, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
+        Fin.val_zero, Fin.val_succ, Bool.toNat_false, Bool.toNat_true, Bool.false_eq_true,
+        ↓reduceIte, add_zero]
+      ring
+
 /-- **The final polynomial at one position**, one instance (`pc` a `K` cell holding `a = K(p)`,
 `sc` the scalars' cells): `Ŵ_κ(a)·Σ_{j<ℓ} s_{2^κ+j} X_j(a) + Σ_{j<2^κ} s_j X_j(a)`. -/
 def fpAt (z one : C2) (k : List C2 × List C2) (ℓ κ : ℕ) (sc : List C2) (pc : Cell) : BM C2 :=
   vChain z k.1 (fpN κ ℓ - 1) 0 ⟨pc, z.re⟩ >>= fun ws ↦
   mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range (fpN κ ℓ)) >>= fun nws ↦
-  mapB (novG z one nws) (List.range (fpN κ ℓ)) >>= fun novs ↦
+  mapB (novG z one nws) (List.range ℓ) >>= fun novs ↦
   g2Dot z ((List.range ℓ).map fun j ↦ (sc.getD (2 ^ κ + j) z, novs.getD j z)) >>= fun d ↦
-  g2Mul (nws.getD κ z) d z >>= fun hv ↦
-  g2Dot hv ((List.range (2 ^ κ)).map fun j ↦ (sc.getD j z, novs.getD j z))
+  halve z nws κ sc >>= fun t ↦
+  g2Mul (nws.getD κ z) d t
 
 theorem hs_fpAt {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1) (k : List C2 × List C2)
-    (ℓ κ : ℕ) (hk : ConstsOK M z (fpN κ ℓ) k) (sc : List C2) (pc : Cell) :
+    (ℓ κ : ℕ) (hκ : κ < 64) (hk : ConstsOK M z (fpN κ ℓ) k) (sc : List C2) (pc : Cell) :
     Hs c M (fpAt z one k ℓ κ sc pc) fun o ↦ ev2 M o = fpV κ ℓ (sc.map (ev2 M)) (kv M pc) := by
   have hzk := kv_re_zero hz
   have hx0 : ev2 M ⟨pc, z.re⟩ = algebraMap K E2 (vanishingAt 0 (kv M pc)) := by
     rw [ev2_mk, hzk, vanishingAt_zero_idx]
     rfl
-  have hN : κ + 1 ≤ fpN κ ℓ ∧ ℓ ≤ fpN κ ℓ ∧ 2 ^ κ ≤ fpN κ ℓ := by
+  have hN : κ + 1 ≤ fpN κ ℓ ∧ ℓ ≤ fpN κ ℓ := by
     unfold fpN
     omega
   have hn1 : 0 + (fpN κ ℓ - 1) ≤ fpN κ ℓ := by omega
@@ -123,10 +157,12 @@ theorem hs_fpAt {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1) (k : List
       algebraMap K E2 (normVanishingAt i (kv M pc)) := fun i hi ↦ by
     rw [ev2_getDz hnws hz, getD_range_map _ _ hi]
   refine hs_bind (hs2_mapB _ (fun s ↦ algebraMap K E2 (novelAt s (kv M pc))) _ fun s hs ↦
-    hs_novG hz hone _ nws hn s (List.mem_range.mp hs)) fun novs hnovs ↦
-    hs_bind (hs2_dot z _) fun d hd ↦ hs_bind (hs2_mul _ d z) fun hv hhv ↦
-    hs_mono (hs2_dot hv _) fun o ho ↦ ?_
-  have hnv : ∀ j < fpN κ ℓ, ev2 M (novs.getD j z) = algebraMap K E2 (novelAt j (kv M pc)) :=
+    hs_novG hz hone _ nws hn s (lt_of_lt_of_le (List.mem_range.mp hs) hN.2)) fun novs hnovs ↦
+    hs_bind (hs2_dot z _) fun d hd ↦ hs_bind (hs_halve hz κ nws sc
+      (fun i ↦ ev2 M (sc.getD i z)) (fun i ↦ algebraMap K E2 (normVanishingAt i (kv M pc)))
+      (fun _ _ ↦ rfl) (fun i hi ↦ hn i (by omega))) fun t ht ↦
+    hs_mono (hs2_mul _ d t) fun o ho ↦ ?_
+  have hnv : ∀ j < ℓ, ev2 M (novs.getD j z) = algebraMap K E2 (novelAt j (kv M pc)) :=
     fun j hj ↦ by rw [ev2_getDz hnovs hz, getD_range_map _ _ hj]
   have hsc : ∀ j, ev2 M (sc.getD j z) = (sc.map (ev2 M)).getD j 0 := ev2_getDz (l := sc) rfl hz
   have e1 : (((List.range ℓ).map fun j ↦ (sc.getD (2 ^ κ + j) z, novs.getD j z)).map
@@ -136,15 +172,13 @@ theorem hs_fpAt {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1) (k : List
     refine List.map_congr_left fun j hj ↦ ?_
     simp only [Function.comp_apply]
     rw [hsc, hnv j (by have := List.mem_range.mp hj; omega)]
-  have e2 : (((List.range (2 ^ κ)).map fun j ↦ (sc.getD j z, novs.getD j z)).map
-      fun e ↦ ev2 M e.1 * ev2 M e.2) = (List.range (2 ^ κ)).map fun j ↦
-        (sc.map (ev2 M)).getD j 0 * algebraMap K E2 (novelAt j (kv M pc)) := by
-    rw [List.map_map]
-    refine List.map_congr_left fun j hj ↦ ?_
-    simp only [Function.comp_apply]
-    rw [hsc, hnv j (by have := List.mem_range.mp hj; omega)]
-  rw [ho, hhv, hd, e1, e2, hz, zero_add, add_zero, hn κ (by omega), fpV]
-  ring
+  rw [ho, hd, e1, hz, zero_add, hn κ (by omega), fpV, add_comm, ht]
+  congr 1
+  rw [
+    ← sum_range_list, ← Fin.sum_univ_eq_sum_range, ← (bitsEquiv κ).sum_comp]
+  refine Finset.sum_congr rfl fun u _ ↦ ?_
+  rw [bitsEquiv_val, novelAt_bitsToNat hκ.le, map_prod, hsc]
+  simp only [apply_ite (algebraMap K E2), map_one]
 
 /-- **The deployed final-polynomial gadget**: the prelude, then one `fpAt` instance per position. -/
 def fpGen (κ ℓ : ℕ) (sc : List C2) (ps : List Cell) (gate : Cell) : BM (List C2) :=
@@ -159,7 +193,7 @@ theorem fpGen_ok (κ ℓ h kq t cc : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (h�
   refine hsA_of_hs (hs_bind (hs_fpPre κ ℓ gate) fun e he ↦ ?_)
   obtain ⟨hz, hone, hk⟩ := he
   refine hs_mono (hs2_mapB _ (fun k ↦ fpV κ ℓ (sc.map (ev2 M)) (kv M (ps.getD k gate))) _
-    fun k _ ↦ hs_fpAt hz hone e.2.2 ℓ κ hk sc _) fun fs hfs p hp ↦ ?_
+    fun k _ ↦ hs_fpAt hz hone e.2.2 ℓ κ hκ hk sc _) fun fs hfs p hp ↦ ?_
   have hlen : ps.length = (Whir.finE2 κ ℓ h kq t cc hκ hℓ hℓ' hh hc hch ht).t := by
     simpa [posOf] using congrArg List.length hp
   rw [hfs]

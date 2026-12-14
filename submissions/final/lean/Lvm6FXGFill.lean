@@ -253,6 +253,13 @@ theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR 
 /-! ## The cells, as EXG's levels read them -/
 
 /-- The final scalars at `P17H` (`2^6 + 4 = 68`; `SF` at `P17`'s 8). -/
+def ChF (M : Mem) (i : ℕ) (rs : List (Rnd E2)) : Prop :=
+  ∀ k < rndD i, Lvm6.X.rdE2 M (FDep.ch i k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
+    Lvm6.X.rdE2 M (FDep.ch i k + 2) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).2
+
+/-- Level `i`'s high parts (`glueIR_cols`' `hhi`). -/
+def HiF (M : Mem) (i : ℕ) (hi : List E2) : Prop := ∀ k < rndD i, Lvm6.X.rdE2 M (FDep.hi i + 2 * k) = hi.getD k 0
+
 def SFH (M : Mem) (sc : List E2) : Prop := ∀ k < 68, Lvm6.X.rdE2 M (FDep.s + 2 * k) = sc.getD k 0
 
 /-- **The front's cells on every decomposition of the opening's log** `h.drop ND` into the levels' runs. -/
