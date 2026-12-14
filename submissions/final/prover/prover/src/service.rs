@@ -232,6 +232,49 @@ impl Service {
         body.as_slice().try_into().unwrap_or_else(|_| fatal("VK: not 32 bytes"))
     }
 
+    /// Build fixed-size QUERY items in the request itself. Each worker reuses
+    /// its buffer. Replies go straight to the caller's initialized digest slice.
+    fn fixed_queries(&self, out: &mut [Digest], width: usize, fill: impl Fn(usize, &mut Vec<u8>)) {
+        assert!(width <= QUERY_CAP);
+        if out.is_empty() {
+            return;
+        }
+        let (items, bytes) = batch_limits();
+        let stride = 4 + width;
+        let count = items.min(bytes.div_ceil(stride)).min(BODY_CAP / stride);
+        let len_bytes = (width as u32).to_le_bytes();
+        thread_local! {
+            static REQUEST: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let mut conn = self.take();
+        REQUEST.with_borrow_mut(|req| {
+            for (c, answers) in out.chunks_mut(count).enumerate() {
+                req.clear();
+                req.reserve(16 + stride * answers.len());
+                req.resize(16, 0);
+                for j in 0..answers.len() {
+                    req.extend_from_slice(&len_bytes);
+                    fill(c * count + j, req);
+                }
+                assert_eq!(req.len(), 16 + stride * answers.len());
+                Self::send(&mut conn, OP_QUERY, answers.len(), req);
+                let mut hdr = [0u8; 16];
+                conn.read_exact(&mut hdr).unwrap_or_else(|e| fatal(&format!("QUERY: read header: {e}")));
+                let n = u64::from_le_bytes(hdr[8..16].try_into().unwrap());
+                if hdr[0] != 0 {
+                    fatal(&format!("QUERY refused with status {} {}", hdr[0], status_name(hdr[0])));
+                }
+                if n != (32 * answers.len()) as u64 {
+                    fatal(&format!("QUERY: {n} answer bytes for {} queries", answers.len()));
+                }
+                conn.read_exact(answers.as_flattened_mut())
+                    .unwrap_or_else(|e| fatal(&format!("QUERY: read body: {e}")));
+                self.requests.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        self.put(conn);
+    }
+
     /// `out[i] = H(q_i)` on one connection, in `QUERY` batches of at most `BATCH_ITEMS` items and about
     /// `BATCH_BYTES` body bytes, one request in flight.
     fn batches(&self, out: &mut [Digest], build: &Builder) {
@@ -276,6 +319,28 @@ impl Oracle for Service {
     }
     fn ask_many_here(&self, out: &mut [Digest], build: &Builder) {
         self.batches(out, build);
+    }
+    fn ask_rows_here(&self, out: &mut [Digest], data: &[u8], stride: usize, off: usize, len: usize) {
+        self.fixed_queries(out, len, |i, req| {
+            req.extend_from_slice(&data[i * stride + off..][..len]);
+        });
+    }
+    fn ask_pairs_trimmed_here(&self, out: &mut [Digest], prev: &[Digest]) {
+        assert_eq!(prev.len(), 2 * out.len());
+        self.fixed_queries(out, 64, |i, req| {
+            let mut left = prev[2 * i];
+            let mut right = prev[2 * i + 1];
+            fs6::merkle::trim_digest(&mut left);
+            fs6::merkle::trim_digest(&mut right);
+            req.extend_from_slice(&left);
+            req.extend_from_slice(&right);
+        });
+    }
+    fn ask_nonces_here(&self, prefix: &[u8], first: u64, out: &mut [Digest]) {
+        self.fixed_queries(out, prefix.len() + 8, |i, req| {
+            req.extend_from_slice(prefix);
+            req.extend_from_slice(&(first + i as u64).to_le_bytes());
+        });
     }
     fn name(&self) -> &'static str {
         "service"

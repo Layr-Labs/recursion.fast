@@ -22,9 +22,9 @@ open RecursionFast Lvm.X Lvm.Nb
 /-! ## The closed forms -/
 
 /-- Season 1's inverse NTT cost (`cost_bflyNIR`). -/
-def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 23)
+def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((pairFee N ℓ) * 2 ^ (ℓ - 1) + 23)
 /-- Season 1's forward NTT cost (`cost_fwdNIR`). -/
-def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 27)
+def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((pairFee N ℓ) * 2 ^ (ℓ - 1) + 27)
 /-- Season 1's basis table cost (`cost_wtabNIR`). -/
 def wtabC (N : ℕ) : ℕ := 29 + 13 * N + (N - 1) * (1077 + 45 * N)
 
@@ -42,7 +42,13 @@ def lamCost (N ℓ m : ℕ) : ℕ :=
   wtabC N + (14 + 22 * 2 ^ ℓ) + (12 + 24 * m) + treeC N ℓ ℓ + (14 + 1047 * 2 ^ ℓ) + 4
 /-- **The cost of `laneIR N ℓ m B`.** -/
 def laneCost (N ℓ m : ℕ) : ℕ :=
-  1124 + 54 * 2 ^ ℓ + 59 * m + bflyC N ℓ + fwdC N (ℓ + 1) + bflyC N (ℓ + 1)
+  1124 + 54 * 2 ^ ℓ + 59 * m +
+    (if ℓ < 24 then bflyC N ℓ
+     else 25 + 4 * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 23) + (ℓ - 4) * ((656 + 14 * N) * 2 ^ (ℓ - 5) + 23)) +
+    (if ℓ + 1 < 24 then fwdC N (ℓ + 1)
+     else 25 + (ℓ + 1 - 4) * ((656 + 14 * N) * 2 ^ (ℓ + 1 - 5) + 27) + 4 * ((67 + 14 * N) * 2 ^ (ℓ + 1 - 1) + 27)) +
+    (if ℓ + 1 < 24 then bflyC N (ℓ + 1)
+     else 25 + 4 * ((67 + 14 * N) * 2 ^ (ℓ + 1 - 1) + 23) + (ℓ + 1 - 4) * ((656 + 14 * N) * 2 ^ (ℓ + 1 - 5) + 23))
 
 /-! ## Proof helpers: the bodies -/
 
@@ -102,18 +108,30 @@ theorem fd1_cost (N ℓ m B t : ℕ) (hN : ℓ + 1 ≤ N) (hN63 : N ≤ 63) (hm 
       toNat_toWord h1, toNat_toWord hm, lamCost, wtabC]
     norm_num
     ring
-  · simp only [laneIR, zeroGIR, synIR, cosIR, cost, blkSteps, List.length_cons, List.length_nil,
+  · have hcb : ∀ k, k ≤ N → cost (laneBfly N k (tbA B)) t =
+        if k < 24 then bflyC N k
+        else 25 + 4 * ((67 + 14 * N) * 2 ^ (k - 1) + 23) + (k - 4) * ((656 + 14 * N) * 2 ^ (k - 5) + 23) := by
+      intro k hk
+      by_cases h24 : k < 24
+      · rw [ite_eq_left h24, laneBfly, ite_eq_left h24, cost_bflyNIR N k _ t (by omega) (pow_lt64 (by omega)) (by omega), bflyC]
+      · rw [ite_eq_right h24, laneBfly, ite_eq_right h24, cost_bflyNIR16 N k _ t (by omega) (by omega) (pow_lt64 (by omega)) (by omega)]
+    have hcf : ∀ k, k ≤ N → cost (laneFwd N k (tbA B)) t =
+        if k < 24 then fwdC N k
+        else 25 + (k - 4) * ((656 + 14 * N) * 2 ^ (k - 5) + 27) + 4 * ((67 + 14 * N) * 2 ^ (k - 1) + 27) := by
+      intro k hk
+      by_cases h24 : k < 24
+      · rw [ite_eq_left h24, laneFwd, ite_eq_left h24, cost_fwdNIR N k _ t (by omega) (pow_lt64 (by omega)) (by omega), fwdC]
+      · rw [ite_eq_right h24, laneFwd, ite_eq_right h24, cost_fwdNIR16 N k _ t (by omega) (by omega) (pow_lt64 (by omega)) (by omega)]
+    simp only [laneIR, zeroGIR, synIR, cosIR, cost, blkSteps, List.length_cons, List.length_nil,
       c_zeroBodyG, c_synBody, c_corrIR, c_cosBody,
-      cost_bflyNIR N ℓ _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      cost_fwdNIR N (ℓ + 1) _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      cost_bflyNIR N (ℓ + 1) _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      toNat_toWord h1, toNat_toWord h2, toNat_toWord hm, laneCost, bflyC, fwdC]
+      hcb ℓ (by omega), hcf (ℓ + 1) (by omega), hcb (ℓ + 1) (by omega),
+      toNat_toWord h1, toNat_toWord h2, toNat_toWord hm, laneCost]
     norm_num
     ring
 
 /-- **`fd1_fuel0`**: level 0's six trees and 130 lane decodings fit `2^46` steps. -/
 theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 21) : 6 * lamCost 22 21 m + 130 * laneCost 22 21 m ≤ 2 ^ 46 := by
-  simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
   omega
 
@@ -138,8 +156,11 @@ theorem noLoopT_lamIR (N ℓ m B : ℕ) : NoLoopT (lamIR N ℓ m B) :=
     by simp [invsIR, invBody, invK, NoLoopT]⟩
 
 theorem noLoopT_laneIR (N ℓ m B : ℕ) : NoLoopT (laneIR N ℓ m B) := by
-  simp [laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK, NoLoopT,
-    noLoopT_bflyNIR, noLoopT_fwdNIR]
+  have hb : ∀ k, NoLoopT (laneBfly N k (tbA B)) := fun k => by
+    unfold laneBfly; split <;> [exact noLoopT_bflyNIR ..; exact noLoopT_bflyNIR16 ..]
+  have hf : ∀ k, NoLoopT (laneFwd N k (tbA B)) := fun k => by
+    unfold laneFwd; split <;> [exact noLoopT_fwdNIR ..; exact noLoopT_fwdNIR16 ..]
+  simp [laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK, NoLoopT, hb, hf]
 
 theorem outs_treeIR (N ℓ B t : ℕ) : ∀ h, outs (treeIR N ℓ B h) t = 0
   | 0 => rfl
@@ -152,7 +173,10 @@ theorem outs_lamIR (N ℓ m B t : ℕ) : outs (lamIR N ℓ m B) t = 0 := by
     invBody, invK]
 
 theorem outs_laneIR (N ℓ m B t : ℕ) : outs (laneIR N ℓ m B) t = 0 := by
-  simp [laneIR, outs, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
-    outs_bflyNIR, outs_fwdNIR]
+  have hb : ∀ k, outs (laneBfly N k (tbA B)) t = 0 := fun k => by
+    unfold laneBfly; split <;> [exact outs_bflyNIR ..; exact outs_bflyNIR16 ..]
+  have hf : ∀ k, outs (laneFwd N k (tbA B)) t = 0 := fun k => by
+    unfold laneFwd; split <;> [exact outs_fwdNIR ..; exact outs_fwdNIR16 ..]
+  simp [laneIR, outs, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK, hb, hf]
 
 end Lvm6.FD

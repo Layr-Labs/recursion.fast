@@ -8,7 +8,7 @@
 import Lvm6XGlue
 
 /-!
-# The descent (at `P17` = P17S (C4″): heights `ht6 = 20, 18, 18, 15, 12`, `kapD = 18, 14, 10, 6, 2`)
+# The descent (at `P17` = P17S (C4″): heights `ht6 = 20, 18, 17, 15, 12`, `kapD = 18, 14, 10, 6, 2`)
 
 * `kapD i`, `rndD i`, `dD i = 2^κ − 1 + ℓ`: W1's `ladD` levels at `P17` (PORT17, X1): `(κ, ℓ) = (18,6), (14,4), (10,4), (6,4), (2,4)`.
 * Layout: `bfD i k` (buffer `k`, `bsz` words; levels 1–4 buffer `0` is the committed rows `wB6 i`), `tbD`, `tSD`,
@@ -260,7 +260,7 @@ def lvB (i R Ln G : ℕ) : ℕ :=
 theorem budgetD :
     lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + lvB 4 4 128 1 + finCap + 5 ≤
       descCost6 + 2 ^ 43 := by
-  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
+  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC,
     trCap, ldCap, finCap]
   norm_num
 
@@ -412,28 +412,28 @@ open LeanVM.Parameters LeanVM.Protocol.Whir
 /-- **Level 0 starts from W1's candidate**: `candC (kapD 0)` holds `mid0`'s `cand hi U` for level 1's decoded `U`. -/
 theorem rep_start_0 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 14 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 0) (candC (kapD 0) Tc hi) (Lvm6.Whir.mid0.L.cand hi U) :=
-  rep_cand (ko := 17) (ℓ := 6) (h := 20) (κ' := 14) (ℓ' := 4) (h' := 18) (kq := 19) (t := 117) (c := 6)
+  rep_cand (ko := 17) (ℓ := 6) (h := 20) (κ' := 14) (ℓ' := 4) (h' := 18) (kq := 18) (t := 113) (c := 6)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
 /-- Level 1 starts from `mid1`'s candidate. -/
 theorem rep_start_1 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 10 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.Whir.mid1.L.cand hi U) :=
-  rep_cand (ko := 13) (ℓ := 4) (h := 18) (κ' := 10) (ℓ' := 4) (h' := 18) (kq := 7) (t := 56) (c := 7)
+  rep_cand (ko := 13) (ℓ := 4) (h := 18) (κ' := 10) (ℓ' := 4) (h' := 17) (kq := 8) (t := 60) (c := 7)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
 /-- Level 2 starts from `mid2`'s candidate. -/
 theorem rep_start_2 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 6 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 2) (candC (kapD 2) Tc hi) (Lvm6.Whir.mid2.L.cand hi U) :=
-  rep_cand (ko := 9) (ℓ := 4) (h := 18) (κ' := 6) (ℓ' := 4) (h' := 15) (kq := 3) (t := 28) (c := 7)
+  rep_cand (ko := 9) (ℓ := 4) (h := 17) (κ' := 6) (ℓ' := 4) (h' := 15) (kq := 4) (t := 34) (c := 7)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
 /-- Level 3 starts from `mid3`'s candidate. -/
 theorem rep_start_3 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 2 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dD 3) (candC (kapD 3) Tc hi) (Lvm6.Whir.mid3.L.cand hi U) :=
-  rep_cand (ko := 5) (ℓ := 4) (h := 15) (κ' := 2) (ℓ' := 4) (h' := 12) (kq := 3) (t := 28) (c := 8)
+  rep_cand (ko := 5) (ℓ := 4) (h := 15) (κ' := 2) (ℓ' := 4) (h' := 12) (kq := 3) (t := 26) (c := 8)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
 
