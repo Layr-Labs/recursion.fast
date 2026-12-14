@@ -11,7 +11,7 @@ use core::ops::{Add, AddAssign, BitXor, BitXorAssign, Mul};
 
 use super::gf2_64::{F64, reduce};
 use super::gf2_64x2::F128;
-use super::gf2_64x2::x86_64::{fold, reduce_halves512, times_x512};
+use super::gf2_64x2::x86_64::{fold, reduce_halves512, reduce_lanes512, times_x512};
 use crate::simd::transpose8;
 
 /// Eight elements; register `k` is coefficient `k` of lanes `0..8`.
@@ -234,6 +234,16 @@ impl BitXorAssign for Sum8 {
 
 impl F64x8 {
     #[inline(always)]
+    pub const fn from_raw(v: __m512i) -> Self {
+        Self(v)
+    }
+
+    #[inline(always)]
+    pub const fn into_raw(self) -> __m512i {
+        self.0
+    }
+
+    #[inline(always)]
     pub fn new(k: [F64; 8]) -> Self {
         Self::load(&k)
     }
@@ -253,6 +263,17 @@ impl F64x8 {
     pub fn to_array(self) -> [F64; 8] {
         // SAFETY: both are 64 bytes.
         unsafe { std::mem::transmute(self.0) }
+    }
+
+    /// Multiply even lanes (`0, 2, 4, 6`) by `rhs`, leaving odd lanes (`1, 3, 5, 7`) unchanged.
+    #[inline(always)]
+    pub fn mul_even(self, rhs: Self) -> Self {
+        // SAFETY: the module's cfg enables avx512f and vpclmulqdq, and `f128x8` requires avx512bw with them.
+        Self(unsafe {
+            let prod = _mm512_clmulepi64_epi128::<0x00>(self.0, rhs.0);
+            let red = reduce_lanes512(prod, _mm512_bsrli_epi128::<8>(prod));
+            _mm512_mask_blend_epi64(0x55, self.0, red)
+        })
     }
 }
 
@@ -349,6 +370,10 @@ mod tests {
             let want = std::array::from_fn(|i| c.mul_base(k[i]) + a[1].mul_base(k[i] * l[i]) + b[i].mul_base(l[i]));
             assert_eq!(acc.reduce().to_array(), want);
             assert_eq!((F64x8::new(k) * F64x8::splat(l[0])).to_array(), k.map(|k| k * l[0]));
+            assert_eq!(
+                F64x8::new(k).mul_even(F64x8::load(&l)).to_array(),
+                std::array::from_fn(|i| if i % 2 == 0 { k[i] * l[i] } else { k[i] })
+            );
         }
     }
 

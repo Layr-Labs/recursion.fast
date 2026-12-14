@@ -155,7 +155,6 @@ theorem cost_desc_le (F : FrontA) (t : ℕ) : cost (descX6 (LvD F) finX) t ≤
   generalize finCap = bf at cf ⊢
   omega
 
-
 /-- The descent's run is the four levels (`lvRun`), then the output map (at `P17H`). -/
 theorem semXIR_descX6 (I : Array Word) (Lv : ℕ → LevelX) (fin : XIR) (s : St) :
     semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 4) := by
@@ -247,10 +246,9 @@ theorem descendsG (hB : V.staticOk6 V.base6 = true) : Cert.DescendsG hB descG :=
   rw [pick6_eq_decDG hX.1 htie ⟨hU, hA, hW⟩, preOutG_eq, descG, semXIR_seq, semXIR_descX6]
   exact ⟨y1, y2, y3⟩
 
-/-- `descCost6` at `P17H` (four levels) is at most `descCostAt htG` (which also counts a fifth level). -/
-theorem descCost6_leG : descCost6 ≤ descCostAt htG := by
-  simp only [descCost6, descCostAt, descLvl, descLvlAt, ht6, htG]
-  omega
+/-- `descCost6` at `P17H` (four levels) is at most `descCostGAt htG` (which also counts a fifth level). -/
+theorem descCost6_leG : descCost6 ≤ descCostGAt htG := by
+  decide +kernel
 
 /-- **The final shape's descent meets `DescOkG`**: the fill's `4,960 + 1` steps fit `2^44 − 2^43`. -/
 theorem descOkG : DescOkG descG := by
@@ -278,7 +276,7 @@ theorem descOkG : DescOkG descG := by
     generalize lvB 3 4 128 1 = b3 at h1 h2
     generalize finCap = bf at h1 h2
     generalize descCost6 = dc at h2 h4
-    generalize descCostAt htG = dA at h4 ⊢
+    generalize descCostGAt htG = dA at h4 ⊢
     have e43 : (2 : ℕ) ^ 43 = 8796093022208 := by norm_num
     have e44 : (2 : ℕ) ^ 44 = 17592186044416 := by norm_num
     rw [e43] at h2

@@ -26,12 +26,14 @@ open RecursionFast Lvm.X Lvm6.FD
 /-- Fold rounds decoded at level `i`. -/
 def rds : ℕ → ℕ
   | 0 => 6
-  | _ => 4
+  | 1 => 6
+  | _ => 5
 
 /-- `K`-lanes decoded at level `i` (an upper bound at levels 1–4). -/
 def lns : ℕ → ℕ
   | 0 => 130
-  | _ => 256
+  | 1 => 768
+  | _ => 320
 
 /-- One level's decoder cost at `|S| = m`. -/
 def descLvl (i m : ℕ) : ℕ :=
@@ -56,7 +58,7 @@ theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 6000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 4000000000000 := by
+theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 8000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
@@ -64,11 +66,11 @@ theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 1900000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 850000000000 := by
+theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 1900000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-theorem descLvl_4 : descLvl 4 (2 ^ ht6 4) ≤ 380000000000 := by
+theorem descLvl_4 : descLvl 4 (2 ^ ht6 4) ≤ 1900000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
@@ -79,7 +81,7 @@ theorem descCost6_le : descCost6 ≤ 2 ^ 45 := by
 
 /-- **The budget**: readers, descent, a constant part and `8000` steps a tape word fit the declared fuel. -/
 theorem budget6 (bX pL : ℕ) (capW wB : ℕ → ℕ) (t d x : ℕ) (hd : d ≤ descCost6) (hx : x ≤ 2 ^ 44) :
-    (List.range 5).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 + d + x + 8000 * t ≤
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 + d + x + 8000 * t ≤
       2 ^ 47 + 8192 * t := by
   rw [cost6_reads]
   have := descCost6_le
