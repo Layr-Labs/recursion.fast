@@ -37,9 +37,9 @@ def front6St (c : Digest) (π : Proof) (L : Log) : St :=
 theorem preOut6_eq (descX : XIR) (c : Digest) (π : Proof) (L : Log) :
     preOut6 descX (extractorInput c π L) = semXIR (extractorInput c π L).toArray descX (front6St c π L) := rfl
 
-/-- The descent's run is the five levels (`lvRun`), then the output map. -/
+/-- The descent's run is the three levels (`lvRun`), then the output map. -/
 theorem semXIR_descX6 (I : Array Word) (Lv : ℕ → LevelX) (fin : XIR) (s : St) :
-    semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 5) := by
+    semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 3) := by
   simp only [descX6, semXIR_seq, lvRun]
 
 theorem front6St_size (c : Digest) (π : Proof) (L : Log) : 2 ^ 30 ≤ (front6St c π L).M.size := by
@@ -74,7 +74,7 @@ theorem descProg6_of {Φ : Phases} {fill : XIR} {Lv : ℕ → LevelX} {fin : XIR
   obtain ⟨hI, hO, hM⟩ := hD vk c π L x h hE hl N₀ cl h1
   obtain ⟨U, hU, hA, hW, hR, hI', hO'⟩ := chainD _ Lv n₀ b _ cl hma _ _ hs hM
   have hsz : 2 ^ 30 ≤ (lvRun (extractorInput c π L).toArray Lv
-      (semXIR (extractorInput c π L).toArray fill (front6St c π L)) 5).M.size := by
+      (semXIR (extractorInput c π L).toArray fill (front6St c π L)) 3).M.size := by
     simp only [lvRun, size_sem]; exact front6St_size c π L
   obtain ⟨y1, y2, y3⟩ := hF (extractorInput c π L).toArray _ U hR hI' (hO'.trans hO) hsz
   rw [preOut6_eq, semXIR_seq, semXIR_descX6]
