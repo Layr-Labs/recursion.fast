@@ -65,6 +65,24 @@ impl Stream {
     }
 }
 
+/// Copy a fringe shorter than one line. The active bytes, and only those,
+/// must be covered by both nonoverlapping ranges.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+unsafe fn fringe(dst: *mut u8, src: *const u8, n: usize) {
+    debug_assert!(n < 64);
+    if n == 0 { return; }
+    #[cfg(target_feature = "avx512bw")]
+    unsafe {
+        use core::arch::x86_64::*;
+        let keep = (1u64 << n) - 1;
+        let bytes = _mm512_maskz_loadu_epi8(keep, src.cast());
+        _mm512_mask_storeu_epi8(dst.cast(), keep, bytes);
+    }
+    #[cfg(not(target_feature = "avx512bw"))]
+    unsafe { std::ptr::copy_nonoverlapping(src, dst, n) }
+}
+
 /// # Safety
 /// `dst` and `src` must be valid for `bytes` and must not overlap.
 #[inline]
@@ -72,14 +90,19 @@ unsafe fn copy_raw(dst: *mut u8, src: *const u8, bytes: usize) {
     #[cfg(target_arch = "x86_64")]
     {
         const LINE: usize = 64;
+        if (dst.addr() | bytes) & (LINE - 1) == 0 {
+            // No fringe, including the common case of whole witness rows.
+            unsafe { stream_lines(dst, src, bytes) };
+            return;
+        }
         let head = dst.align_offset(LINE).min(bytes);
         let body = (bytes - head) & !(LINE - 1);
         // SAFETY: the three runs partition `bytes`, which both pointers cover,
         // and `dst + head` is line-aligned by construction.
         unsafe {
-            std::ptr::copy_nonoverlapping(src, dst, head);
+            fringe(dst, src, head);
             stream_lines(dst.add(head), src.add(head), body);
-            std::ptr::copy_nonoverlapping(src.add(head + body), dst.add(head + body), bytes - head - body);
+            fringe(dst.add(head + body), src.add(head + body), bytes - head - body);
         }
     }
     #[cfg(not(target_arch = "x86_64"))]
@@ -132,6 +155,21 @@ unsafe fn stream_lines(dst: *mut u8, src: *const u8, bytes: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streamed_byte_edges() {
+        let input: Vec<u8> = (0..322).map(|x| (31 * x + 1) as u8).collect();
+        for a in 0..64 {
+            for n in 0..=257 {
+                let mut out = [0x5au8; 323];
+                let mut want = out;
+                let src = &input[63 - a..63 - a + n];
+                Stream::new().copy(&mut out[1 + a..1 + a + n], src);
+                want[1 + a..1 + a + n].copy_from_slice(src);
+                assert_eq!(out, want);
+            }
+        }
+    }
 
     #[test]
     fn streamed_copy_matches_a_plain_one() {

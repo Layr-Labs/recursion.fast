@@ -11,10 +11,10 @@ import Lvm6XFront6P18
 /-!
 # The front at `P17H`
 
-* `htG = 22, 21, 20, 19, 18`, `lvG = 6, 5, 5, 6, 5`, `occ6` (46, 32, …), `capWG = 108, 7741, 13857, 17009, 19337`
+* `htG = 22, 21, 20, 19, 18`, `lvG = 6, 5, 5, 6, 5`, `occG65` (46, 32, …), `capWG = 108, 7741, 13857, 17009, 19337`
   (byte offsets 824, 61,888, 110,816, 136,032, 154,656), `pLG = posL pzG = 22,304`, rows at `wBG` (inside `[2^27, 2^30)`).
-* **`frontDG`** (kernel): `P17H`'s walk: messages are the chain's, contiguous, caps `(htG i, zp6 i + occ6 i)` at
-  `8 (capWG i − 5)`, cap level `lvG i`, `occ6 i` occupied words. **`chainOK6_P17H`**, **`nCh6_P17H = 1045`**.
+* **`frontDG`** (kernel): `P17H`'s walk: messages are the chain's, contiguous, caps `(htG i, zp6 i + occG65 i)` at
+  `8 (capWG i − 5)`, cap level `lvG i`, `occG65 i` occupied words. **`chainOK6_P17H`**, **`nCh6_P17H = 1045`**.
 * **`frontIRG`** `= idxIR4 bX6 pLG ; chain6 P17H ; readsIRG`; `wf_frontIRG`, `noLoopT`, `outs`, **`cost_readsIRG`**
   (`888,429,084,742 + 4`, `≈ 2^39.7`), `sizeIR_frontIRG_le`, **`readG_sem`** (`read6IR_sem` at `P17H`).
 * **`DescOkG descG`** (the descent's structural obligations, budget `descCostAt htG + 2^44`), **`decOkG_of`**:
@@ -27,6 +27,10 @@ import Lvm6XFront6P18
 set_option autoImplicit false
 
 namespace Lvm6.X
+def occG65 : ℕ → ℕ
+  | 0 => 46
+  | _ => 32
+theorem occG65_le (i : ℕ) : occG65 i ≤ 46 := by unfold occG65; split <;> omega
 
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T Lvm6.FD
 
@@ -53,7 +57,7 @@ def capWG : ℕ → ℕ
   | 2 => 13857
   | _ => 17009
 
-/-- Level `i`'s rows at `P17H`: `occ6 i · 2^htG i` words from `wBG i`. -/
+/-- Level `i`'s rows at `P17H`: `occG65 i · 2^htG i` words from `wBG i`. -/
 def wBG : ℕ → ℕ
   | 0 => 134217728
   | 1 => 327155712
@@ -72,9 +76,9 @@ theorem frontDG :
       (hdrLen P17H) 0 (opsOf P17H.levs (sched6 P17H)) ∧
     contigOp (V.capOfL P17H.levs) [] (V.widths (sched6 P17H)) 0 (opsOf P17H.levs (sched6 P17H)) = true ∧
     capsOp (V.capOfL P17H.levs) (V.occL P17H.levs) tPG [] (V.widths (sched6 P17H)) (hdrLen P17H)
-      (opsOf P17H.levs (sched6 P17H)) = (List.range 4).map (fun i => (htG i, zp6 i + occ6 i, 8 * (capWG i - 5))) ∧
-    (List.range 4).all (fun i => V.capOfL P17H.levs (htG i) (zp6 i + occ6 i) == lvG i &&
-      V.occL P17H.levs (htG i) (zp6 i + occ6 i) == occ6 i && 5 ≤ capWG i) = true := by
+      (opsOf P17H.levs (sched6 P17H)) = (List.range 4).map (fun i => (htG i, zp6 i + occG65 i, 8 * (capWG i - 5))) ∧
+    (List.range 4).all (fun i => V.capOfL P17H.levs (htG i) (zp6 i + occG65 i) == lvG i &&
+      V.occL P17H.levs (htG i) (zp6 i + occG65 i) == occG65 i && 5 ≤ capWG i) = true := by
   unfold msgs6
   decide +kernel
 
@@ -89,17 +93,17 @@ theorem chainOK6_P17H : ChainOK6 P17H := by
 theorem nCh6_P17H : nCh6 P17H = 1030 := by
   unfold nCh6 msgs6; decide +kernel
 
-/-- **The rows' layout at `P17H`**: level `i`'s block `[wBG i, wBG i + occ6 i · 2^htG i)` is above `regs`, the blocks
+/-- **The rows' layout at `P17H`**: level `i`'s block `[wBG i, wBG i + occG65 i · 2^htG i)` is above `regs`, the blocks
 are in increasing order, and the last ends below the log index `bX6 = 2^30`. -/
-theorem rowsG_layout : regs ≤ wBG 0 ∧ (∀ i < 3, wBG i + occ6 i * 2 ^ htG i ≤ wBG (i + 1)) ∧
-    wBG 3 + occ6 3 * 2 ^ htG 3 ≤ bX6 := by
+theorem rowsG_layout : regs ≤ wBG 0 ∧ (∀ i < 3, wBG i + occG65 i * 2 ^ htG i ≤ wBG (i + 1)) ∧
+    wBG 3 + occG65 3 * 2 ^ htG 3 ≤ bX6 := by
   refine ⟨by decide, fun i hi => ?_, by decide⟩
   interval_cases i <;> decide
 
 /-! ## The program -/
 
 /-- **The reads of level `i` at `P17H`.** -/
-def readGG (i bX pL capW wB : ℕ) : XIR := readGIR bX pL capW wB (2 ^ htG i) (htG i - lvG i) 0 (occ6 i)
+def readGG (i bX pL capW wB : ℕ) : XIR := readGIR bX pL capW wB (2 ^ htG i) (htG i - lvG i) 0 (occG65 i)
 
 /-- The four Merkle inversions at `P17H`. -/
 def readsIRG : XIR :=
@@ -120,17 +124,17 @@ theorem lvG_le_htG (i : ℕ) : lvG i ≤ htG i := by
 
 /-- **The exact cost of level `i`'s reads at `P17H`.** -/
 theorem cost_readGG (i bX pL capW wB t : ℕ) :
-    cost (readGG i bX pL capW wB) t = 14 + 2 ^ htG i * (6572 + 6532 * (htG i - lvG i) + 25 * occ6 i) := by
+    cost (readGG i bX pL capW wB) t = 14 + 2 ^ htG i * (6572 + 6532 * (htG i - lvG i) + 25 * occG65 i) := by
   have h1 : 2 ^ htG i ≤ 2 ^ 22 := Nat.pow_le_pow_right (by norm_num) (htG_le i)
   have h2 := htG_le i
-  have h3 := occ6_le i
+  have h3 := occG65_le i
   rw [readGG, cost_readGIR _ _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
   simp
 
 /-- **The four reads at `P17H`**: `864,236,339,256` steps (`≈ 2^39.65`), on every tape. -/
 theorem cost_readsIRG (t : ℕ) : cost readsIRG t = 864236339256 + 3 := by
   simp only [readsIRG, cost, cost_readGG]
-  norm_num [htG, lvG, occ6]
+  norm_num [htG, lvG, occG65]
 
 /-- The reads are well formed. -/
 theorem wf_readsIRG : WF readsIRG :=
@@ -185,11 +189,11 @@ theorem readG_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hp
     (hcw : capW + 4 * 2 ^ lvG i < 2 ^ 62)
     (hcap : ∀ e (he : e < cap.length), ∀ m < 4,
       (extractorInput c π L).toArray.getD (capW + 4 * e + m) 0 = (packBytes cap[e].toList).getD m 0)
-    (hwB : regs ≤ wB) (hwB2 : wB + occ6 i * 2 ^ htG i ≤ bX) :
-    (∀ p < 2 ^ htG i, ∀ t < occ6 i,
-      rdK (semXIR (extractorInput c π L).toArray (readGG i bX pL capW wB) s₂).M (wB + occ6 i * p + t) =
-        (readRowG (htG i) (lvG i) 0 (occ6 i) L cap p).getD t 0) ∧
-    (∀ y, regs ≤ y → (y < wB ∨ wB + occ6 i * 2 ^ htG i ≤ y) →
+    (hwB : regs ≤ wB) (hwB2 : wB + occG65 i * 2 ^ htG i ≤ bX) :
+    (∀ p < 2 ^ htG i, ∀ t < occG65 i,
+      rdK (semXIR (extractorInput c π L).toArray (readGG i bX pL capW wB) s₂).M (wB + occG65 i * p + t) =
+        (readRowG (htG i) (lvG i) 0 (occG65 i) L cap p).getD t 0) ∧
+    (∀ y, regs ≤ y → (y < wB ∨ wB + occG65 i * 2 ^ htG i ≤ y) →
       rd (semXIR (extractorInput c π L).toArray (readGG i bX pL capW wB) s₂).M y = rd s₂.M y) ∧
     (∀ a < L.length,
       rd (semXIR (extractorInput c π L).toArray (readGG i bX pL capW wB) s₂).M (bX + a) = rd s₂.M (bX + a)) ∧
@@ -201,56 +205,76 @@ theorem readG_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hp
     rw [hcl, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.add_sub_cancel' hlh]
     exact hq
   have r := readGIR_sem hbX hbX2 hpL c π L hs hq ht s hM hsz s₂ hM₂ hsz₂ hX₂ (ht' := htG i) (lv := lvG i) (z := 0)
-    (occ := occ6 i) (capW := capW) (wB := wB) hcl' (by rw [hcl]; exact hcw) (by omega) (by omega)
-    (by have := occ6_le i; omega) hcap hwB (by simpa using hwB2)
+    (occ := occG65 i) (capW := capW) (wB := wB) hcl' (by rw [hcl]; exact hcw) (by omega) (by omega)
+    (by have := occG65_le i; omega) hcap hwB (by simpa using hwB2)
   simp only [Nat.zero_add] at r
   exact r
 
 /-! ## The final shape's branch -/
 
-/-- **The descent's structural obligations at `P17H`** (`DescOk6`'s twin, budget `descCostAt htG + 2^44`). -/
+/-- The separate P17H budget retains its earlier five-term overestimate, independent of the P17S ladder. -/
+def rdsG : ℕ → ℕ
+  | 0 => 6
+  | 1 => 5
+  | _ => 4
+
+/-- `K`-lanes decoded at level `i` (an upper bound at levels 1–4). -/
+def lnsG : ℕ → ℕ
+  | 0 => 130
+  | 1 => 320
+  | _ => 256
+
+def descLvlGAt (ht : ℕ → ℕ) (i m : ℕ) : ℕ :=
+  rdsG i * lamCost (ht i + 1) (ht i) m + lnsG i * laneCost (ht i + 1) (ht i) m
+
+/-- **The descent's cost** over the five levels at heights `ht`, at `|S| = 2^ht i`. -/
+def descCostGAt (ht : ℕ → ℕ) : ℕ :=
+  descLvlGAt ht 0 (2 ^ ht 0) + descLvlGAt ht 1 (2 ^ ht 1) + descLvlGAt ht 2 (2 ^ ht 2) + descLvlGAt ht 3 (2 ^ ht 3) +
+    descLvlGAt ht 4 (2 ^ ht 4)
+
+/-- **The descent's structural obligations at `P17H`** (`DescOk6`'s twin, budget `descCostGAt htG + 2^44`). -/
 structure DescOkG (descG : XIR) : Prop where
   wf : WF descG
   noLoopT : NoLoopT descG
   outs : ∀ t, outs descG t = 0
-  cost : ∀ t, cost descG t ≤ descCostAt htG + 2 ^ 44
+  cost : ∀ t, cost descG t ≤ descCostGAt htG + 2 ^ 44
 
 /-- Level 0's decoder cost at `P17H`. -/
-theorem descLvlG_0 : descLvlAt htG 0 (2 ^ htG 0) ≤ 28000000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+theorem descLvlG_0 : descLvlGAt htG 0 (2 ^ htG 0) ≤ 28000000000000 := by
+  simp only [descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
 /-- Level 1's decoder cost at `P17H`. -/
-theorem descLvlG_1 : descLvlAt htG 1 (2 ^ htG 1) ≤ 19000000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+theorem descLvlG_1 : descLvlGAt htG 1 (2 ^ htG 1) ≤ 25000000000000 := by
+  simp only [descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
 /-- Level 2's decoder cost at `P17H`. -/
-theorem descLvlG_2 : descLvlAt htG 2 (2 ^ htG 2) ≤ 8300000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+theorem descLvlG_2 : descLvlGAt htG 2 (2 ^ htG 2) ≤ 8300000000000 := by
+  simp only [descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
 /-- Level 3's decoder cost at `P17H`. -/
-theorem descLvlG_3 : descLvlAt htG 3 (2 ^ htG 3) ≤ 3800000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+theorem descLvlG_3 : descLvlGAt htG 3 (2 ^ htG 3) ≤ 3800000000000 := by
+  simp only [descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- Level 4's decoder cost at `htG 4 = 19` (no level 4 at `P17H`; `descCostAt` sums five levels, an overcount). -/
-theorem descLvlG_4 : descLvlAt htG 4 (2 ^ htG 4) ≤ 3800000000000 := by
-  simp only [descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+/-- Level 4's decoder cost at `htG 4 = 19` (no level 4 at `P17H`; `descCostGAt` sums five levels, an overcount). -/
+theorem descLvlG_4 : descLvlGAt htG 4 (2 ^ htG 4) ≤ 3800000000000 := by
+  simp only [descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-/-- **The descent budget at `P17H` fits `2^46`** (`descCostAt htG` counts a fifth level at height 19). -/
-theorem descCostG_le : descCostAt htG ≤ 2 ^ 46 := by
+/-- **The descent budget at `P17H` fits `2^46`** (`descCostGAt htG` counts a fifth level at height 19). -/
+theorem descCostG_le : descCostGAt htG ≤ 2 ^ 46 := by
   have := descLvlG_0; have := descLvlG_1; have := descLvlG_2; have := descLvlG_3; have := descLvlG_4
-  simp only [descCostAt]; omega
+  simp only [descCostGAt]; omega
 
 /-- **The level budget at `P17H`'s heights** with `P17`'s level structure (6 rounds and 191 columns at level 0, 4 and
-128 at levels 1–4) and `finCap`: `65,833,957,740,816 ≤ descCostAt htG + 2^43 = 67,642,697,975,930`. -/
+128 at levels 1–4) and `finCap`: `65,833,957,740,816 ≤ descCostGAt htG + 2^43 = 67,642,697,975,930`. -/
 theorem budgetG :
     lvBAt htG 0 6 191 6 + lvBAt htG 1 4 128 1 + lvBAt htG 2 4 128 1 + lvBAt htG 3 4 128 1 +
-      finCap + 5 ≤ descCostAt htG + 2 ^ 43 := by
-  simp only [lvBAt, descCostAt, descLvlAt, rds, lns, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
+      finCap + 5 ≤ descCostGAt htG + 2 ^ 43 := by
+  simp only [lvBAt, descCostGAt, descLvlGAt, rdsG, lnsG, htG, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
     wtabC, trCap, ldCap, finCap]
   norm_num
 
@@ -274,7 +298,7 @@ theorem cost_decGOf_le {descG : XIR} (hD : DescOkG descG) (t : ℕ) :
   rw [h46] at hdl
   rw [h44] at hd
   rw [h11] at hn
-  generalize descCostAt htG = D at hd hdl
+  generalize descCostGAt htG = D at hd hdl
   generalize nCh6 P17H = N at hn ⊢
   generalize cost descG t = cd at hd ⊢
   omega
