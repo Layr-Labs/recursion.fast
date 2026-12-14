@@ -40,7 +40,10 @@ mod svcbench;
 mod tree6;
 mod full6;
 mod prove6;
+#[cfg(not(feature = "every"))]
 mod prove_b;
+#[cfg(any(feature = "every", feature = "p17"))]
+mod smallcaps;
 mod setup;
 
 use std::ffi::{CStr, c_char, c_int};
