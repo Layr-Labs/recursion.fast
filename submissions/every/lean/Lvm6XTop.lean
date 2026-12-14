@@ -43,10 +43,10 @@ open LeanVM.Protocol.Compile (Ev)
 
 /-! ## Constants -/
 
-/-- The fixed memory `2^31` words. -/ def mem6 : ℕ := 2147483648
-/-- The `S` proof size at `P17` (PORT17; was `P18`'s 238,152). -/ def pz6 : ℕ := 208984
-/-- The tape word of the log count. -/ def pL6 : ℕ := 26128
-/-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 2147483648
+/-- The fixed memory `2^32` words. -/ def mem6 : ℕ := 4294967296
+/-- The `S` proof size at `P17` (R6811-1OOD-20 Opt B: `M = 22`, zero-midstate zero-RMFE tree + multi-segment sponge). -/ def pz6 : ℕ := 136728
+/-- The tape word of the log count. -/ def pL6 : ℕ := 17096
+/-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 4294967296
 
 theorem pz6_eq : pz6 = piLenOf P17 := Lvm6.piLen_P17.symm
 theorem pL6_eq : pL6 = posL pz6 := rfl
@@ -54,17 +54,17 @@ theorem pL6_eq : pL6 = posL pz6 := rfl
 /-- Level `i`'s rows: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
 def wB6 : ℕ → ℕ
   | 0 => 134217728
-  | 1 => 268435456
-  | 2 => 301989888
-  | 3 => 318767104
-  | _ => 327155712
+  | 1 => 402653184
+  | 2 => 469762048
+  | 3 => 486539264
+  | _ => 494927872
 
 /-- Level `i`'s cap: tape word `5 + off/8`, `off` its byte offset in `π` (`hdrLen P17 + bytesOf` of the items
-before `cap i`: 824, 59,968, 133,616, 159,216, 179,440 at `P17`, all `≡ 0 mod 8`; `frontD`). -/
+before `cap i`: all `≡ 0 mod 8`; `frontD`). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
-  | 1 => 7501
-  | 2 => 16707
+  | 1 => 5740
+  | 2 => 10236
   | 3 => 19907
   | _ => 22435
 
@@ -81,7 +81,7 @@ def frontIR6 : XIR := .seq (idxIR4 bX6 pL6) (.seq (chain6 P17) readsIR6)
 /-- The header word `b`. -/ def rB6 : ℕ := 236
 
 /-- **The output**: by `b` (tape word 6), the leaf witness or the node witness. -/
-def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD colB6 stride6))
+def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD treeColB6 treeStride6))
 
 /-- **The `S` branch** with the descent `descX`. -/
 def dec6 (descX : XIR) : XIR := .seq frontIR6 (.seq descX outIR6)
@@ -102,7 +102,7 @@ structure DescOk6 (descX : XIR) : Prop where
   wf : WF descX
   noLoopT : NoLoopT descX
   outs : ∀ t, outs descX t = 0
-  cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 43
+  cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 44
 
 /-! ## Structure -/
 
@@ -125,26 +125,26 @@ theorem noLoopT_outIR6 : NoLoopT outIR6 :=
 
 theorem wf_dec6 {descX : XIR} (hD : DescOk6 descX) : WF (dec6 descX) := ⟨wf_frontIR6, hD.wf, wf_outIR6⟩
 
-theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 356480057386 + 2 := by
+theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 1625409716266 + 2 := by
   simp only [readsIR6, cost, cost_read6IR]
   norm_num [readCost6]
 
-theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 7651169 := by
-  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num),
+theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 6455697 := by
+  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD treeColB6 treeStride6 t (by simp only [nD]; norm_num),
     blkSteps, List.length_cons, List.length_nil]
   simp only [nD]
   norm_num
 
-theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 629133 := by
+theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 594007 := by
   have h := outs_nodeOutIR t
-  simp only [outIR6, readAt, outs, outs_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num)]
+  simp only [outIR6, readAt, outs, outs_leafOutIR nD treeColB6 treeStride6 t (by simp only [nD]; norm_num)]
   simp only [nD]
   omega
 
-/-- **The `S` branch's cost**: the readers (`cost6_reads`), the descent within `descCost6 + 2^43` (`descCost6_le`), the
+/-- **The `S` branch's cost**: the readers (`cost6_reads`), the descent within `descCost6 + 2^44` (`descCost6_le`), the
 rest in `budget6`'s `x ≤ 2^44` and `8000 t`. -/
 theorem cost_dec6_le {descX : XIR} (hD : DescOk6 descX) (t : ℕ) :
-    cost (dec6 descX) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t := by
+    cost (dec6 descX) t ≤ 2 ^ 47 - 2 ^ 33 + 8000 * t := by
   have hr := cost_readsIR6 t
   have hd := hD.cost t
   have hc := cost_chain6 P17 t
@@ -154,13 +154,11 @@ theorem cost_dec6_le {descX : XIR} (hD : DescOk6 descX) (t : ℕ) :
   have e : cost (dec6 descX) t = cost (idxIR4 bX6 pL6) t + (cost (chain6 P17) t + cost readsIR6 t + 1) + 1 +
       (cost descX t + cost outIR6 t + 1) + 1 := rfl
   rw [e, cost_idxIR4, hr, cost_outIR6, hc]
-  have h47 : (2 : ℕ) ^ 47 - 2 ^ 32 = 140733193388032 := by norm_num
-  have h45 : (2 : ℕ) ^ 45 = 35184372088832 := by norm_num
-  have h43 : (2 : ℕ) ^ 43 = 8796093022208 := by norm_num
+  have h47 : (2 : ℕ) ^ 47 - 2 ^ 33 = 140728898420736 := by norm_num
+  have h44 : (2 : ℕ) ^ 44 = 17592186044416 := by norm_num
   have h11 : (2 : ℕ) ^ 11 = 2048 := by norm_num
   rw [h47]
-  rw [h45] at hdl
-  rw [h43] at hd
+  rw [h44] at hd
   rw [h11] at hn
   generalize descCost6 = D at hd hdl
   generalize nCh6 P17 = N at hn ⊢
@@ -202,10 +200,10 @@ theorem body_size_toProg (mem mpw : ℕ) (P : XIR) : (toProg mem mpw P).body.siz
   simp only [toProg, size_compile, sizeIR, initPs, blkSteps, List.length_cons, List.length_nil]
   rfl
 
-theorem sizeIR_readsIR6 : sizeIR readsIR6 = 13901 := by
+theorem sizeIR_readsIR6 : sizeIR readsIR6 = 15893 := by
   simp only [readsIR6, sizeIR, sizeIR_read6IR, readSize6]
 
-theorem sizeIR_outIR6 : sizeIR outIR6 = 23912 := by
+theorem sizeIR_outIR6 : sizeIR outIR6 = 20246 := by
   simp only [outIR6, readAt, sizeIR, blkSteps, List.length_cons, List.length_nil, sizeIR_nodeOutIR,
     sizeIR_leafOutIR]
   norm_num
@@ -231,8 +229,8 @@ theorem safe_dec6 {descX : XIR} (hD : DescOk6 descX) (c : Digest) (π : Proof) (
   · exact safe_chainIR c π L (hs_posL (hs.trans pz6_eq)) hq ht _ _ ⟨trivial, trivial⟩ wf_sd6
       (nw_sd6 _ (by decide) (by decide) (by decide))
 
-/-- What the `S` branch may cost under the fuel `2^47 + 8192 t` and the memory `2^31 + 3t`. -/
-theorem fuel_covers6 {dec : XIR} (h : ∀ t, cost dec t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (t : ℕ) :
+/-- What the `S` branch may cost under the fuel `2^47 + 8192 t` and the memory `2^32 + 3t`. -/
+theorem fuel_covers6 {dec : XIR} (h : ∀ t, cost dec t ≤ 2 ^ 47 - 2 ^ 33 + 8000 * t) (t : ℕ) :
     mem6 + mpwX * t + cost (extIRWith pz6 dec) t + 8 ≤ fuel6 t := by
   have := h t
   rw [cost_extIRWith]
