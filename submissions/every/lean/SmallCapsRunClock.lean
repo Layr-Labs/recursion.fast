@@ -16,12 +16,12 @@ theorem cost_ite_eq (r : Nat) (p q : XIR) (t : Nat) :
     cost (.ite r p q) t = max (cost p t) (cost q t) + 1 := rfl
 
 theorem boundedAssembly (p q f d o parse check w : XIR) (t : Nat)
-    (hp : cost p t ≤ 360000000000+2700*t) (hq : cost q t ≤ 360000000000+2700*t)
+    (hp : cost p t ≤ 380000000000+2700*t) (hq : cost q t ≤ 380000000000+2700*t)
     (hf : cost f t ≤ 23398) (hd : cost d t ≤ 43980465111040) (ho : cost o t ≤ 25000000)
     (hparse : cost parse t ≤ 40) (hc : cost check t = 5) (hw : cost w t ≤ 30+8*t) :
     mem6+mpwX*t+cost (.seq parse (.ite rIsK (.seq check (.ite rB0
       (.seq (.ite rIsSz p q) (.seq f (.seq d o))) (.blk []))) w)) t+8 ≤ fuel6 t := by
-  have front : max (cost p t) (cost q t) ≤ 360000000000+2700*t := max_le hp hq
+  have front : max (cost p t) (cost q t) ≤ 380000000000+2700*t := max_le hp hq
   have emp : cost (.blk []) t = 1 := rfl
   simp only [cost_seq_eq,cost_ite_eq,emp]
   have next : max ((max (cost p t) (cost q t)+1)+
@@ -40,9 +40,8 @@ theorem boundedAssembly (p q f d o parse check w : XIR) (t : Nat)
 attribute [local irreducible] cost layeredIR layeredDec
 
 theorem costLayered (t : Nat) : mem6+mpwX*t+cost (layeredIR descentBody) t+8 ≤ fuel6 t := by
-  have hp := front_cost_le (posL packedBytes) frontSlots.zipIdx compactCapBase t
-    (by rw [List.length_zipIdx,frontSlots_length])
-  have hf := front_cost_le (posL answerFallbackBytes) fallbackSlots capW6 t (by simp [fallbackSlots])
+  have hp := front_cost_le (posL packedBytes) recoverPacked packed_front compactCapBase t
+  have hf := front_cost_le (posL answerFallbackBytes) recoverFallback fallback_front capW6 t
   have hn : layeredFillTab.length = 1114 := by rw [layeredFillTab,List.length_map]; exact fill_ok.2.2.2.2.2.2
   have ff := cost_cpsIR t layeredFillTab
   rw [hn] at ff
