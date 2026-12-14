@@ -35,13 +35,13 @@ def ht6 : ℕ → ℕ
 /-- Level `i`'s cap level: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
   | 0 => 2
-  | 1 => 1
+  | 1 => 2
   | 2 => 2
   | _ => 5
 
-/-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 32 at levels 1–4 (256 bytes). -/
+/-- Level `i`'s leaf words: 32 at level 0 (256 bytes), 32 at level 1 (256 bytes), 64 at level 2 (512 bytes). -/
 def occ6 : ℕ → ℕ
-  | 0 => 46
+  | 0 => 32
   | 2 => 64
   | _ => 32
 
@@ -52,8 +52,8 @@ the zero row for an erasure). -/
 def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
   projectedRow (ht6 i) (lv6 i) 0 (occ6 i) L cap p
 
-/-- **The symbol of slot `s < 46`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `45 − j`). -/
-def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (45 - s) 0
+/-- **The symbol of slot `s < 32`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `31 − j`). -/
+def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (31 - s) 0
 
 /-- **The cap carried by `π`** at byte offset `off`: `2^lv` digests, node 0 first. -/
 def capOf6 (π : Proof) (off lv : ℕ) : List Digest :=
@@ -79,7 +79,7 @@ theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) 
 
 def readSize6 : Nat → Nat
   | 0 => 5048
-  | 1 => 4799
+  | 1 => 4550
   | 2 => 4052
   | 3 => 3305
   | _ => 3056
@@ -98,8 +98,8 @@ theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
   unfold occ6; split <;> omega
 
 def readCost6 : Nat → Nat
-  | 0 => 276926824462
-  | 1 => 65617264654
+  | 0 => 276192821262
+  | 1 => 62186323982
   | 2 => 13935968270
   | 3 => 11257905166
   | _ => 5200085006
@@ -112,7 +112,7 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
   rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,occ6,readCost6]
 
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 356480057386 := by
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 352315113514 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   decide
