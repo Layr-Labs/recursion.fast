@@ -36,7 +36,7 @@ r3mb = { path = "../../crates/r3mb" }
 
 [features]
 # R9: verify the shape of a `p17` build (`fs6::params::SHAPE`: H7 `P17S`, before H7 `P17`).
-p17 = ["fs6/p17"]
+p17 = ["fs6/p17", "r3core/p17", "r3typed/p17", "r3sponge/p17"]
 dev-final = ["fs6/dev-final"]
 
 [dev-dependencies]
