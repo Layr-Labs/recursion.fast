@@ -106,10 +106,10 @@ theorem VS6M_not_isF (sh : VShape) (F : ByteArray → List NV → Bool) (vk c : 
 
 /-! ## The decision at `P17H`: the opening at `P17H`'s levels
 
-`FB`'s opening `fWhirB` is `P17`'s ladder with literal rows (H7: P17S (C4″), fold grind 10, OOD grinds 16, 16, 16,
-13, heights 20, 18, 18, 15, 12). `fMidG` and
+`FB`'s opening `fWhirB` is `P17`'s ladder with literal rows (H7: P17S (C4″), fold grind 10, OOD grinds 14, 15, 16,
+13, heights 20, 18, 17, 15, 12). `fMidG` and
 `fFinG` are `fMidB` and `fFin` with the fold and OOD grinds and the final level's height, draws and openings as
-parameters (`fMidG 10 = fMidB`, `fFinG 10 10 12 10 29 2 = fFin` at P17S (C4″), both `rfl`), and `fWhirF` is the ladder at
+parameters (`fMidG 10 = fMidB`, `fFinG 10 13 12 10 28 2 = fFin` at P17S (C4″), both `rfl`), and `fWhirF` is the ladder at
 the final shape `P17H`'s rows `(i, ko, ℓ, h, h', kq, t, c, gQ)`: `(0, 17, 6, 22, 21, 10, 54, 5, 22)`,
 `(1, 13, 4, 21, 20, 5, 31, 6, 22)`, `(2, 9, 4, 20, 19, 3, 22, 6, 21)`, `(3, 5, 4, 19, 18, 2, 18, 6, 18)`, final
 `(h, c, t, gQ) = (18, 7, 15, 22)`; fold grind 10, OOD grind 18 (P17's). -/
@@ -132,25 +132,47 @@ theorem fMidG_P17 : fMidG 10 = fMidB := rfl
 /-- `finRowsOK` at a final level of `2^h` positions, `c` a draw, `t` openings. -/
 def finRowsOKG (h c t : ℕ) (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
   decide (∀ k : Fin t, foldRowF (FE2.ofK (kOfNat (posNF h c qv k))) 4 rs (laneF false π r r.os[(k : ℕ)]?) 0 =
-    fpolyEvalF 2 4 s (nwF (kOfNat (posNF h c qv k))))
+    fpolyEvalF 5 4 s (nwF (kOfNat (posNF h c qv k))))
 
-theorem finRowsOKG_P17 : finRowsOKG 12 10 29 = finRowsOK := rfl
+theorem finRowsOKG_P17 : finRowsOKG 13 9 31 = finRowsOK := rfl
 
 /-- `fFin` with the fold grind, the query grind, the height, the draw size, the openings and the extra draws as
 parameters. -/
 def fFinG (gF gQ h c t kq : ℕ) (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds gF 4) fun rs => VF.bind (fE2Reads 8) fun s => VF.bind (fGrp gQ kq) fun qv =>
-  VF.bind (fQuery 4 (posListF h c t qv)) fun r => fun π tr =>
+  VF.bind (fRounds gF 4) fun rs => VF.bind (fE2Reads 36) fun s => VF.bind (fGrp gQ kq) fun qv =>
+  VF.bind (fQuery 3 (posListF h c t qv)) fun r => fun π tr =>
     if finRowsOKG h c t π rs s qv r then
-      fSumP 2 (fun y => φ (alphasF 4 rs ++ y)) (mleLF 2 s) 2 [] (foldsCF 4 rs σ) π tr
+      fSumP 2 (fun y => φ (alphasF 4 rs ++ y)) (mleLF 5 s) 5 [] (foldsCF 4 rs σ) π tr
     else none
 
-theorem fFinG_P17 : fFinG 10 10 12 10 29 2 = fFin := rfl
+theorem fFinG_P17 : fFinG 10 13 13 9 31 3 = fFin := rfl
+
+/-- `novN` on `kmulB` (no out-of-line `FK.mul`). -/
+def novNB (W : List FK) (j : ℕ) : ℕ → FK
+  | 0 => 1
+  | k + 1 => kmulB (novNB W j k) (if j.testBit k then W.getD k 0 else 1)
+
+theorem novNB_eq (W : List FK) (j : ℕ) : ∀ k, novNB W j k = novN W j k
+  | 0 => rfl
+  | k + 1 => by rw [novNB, novN, novNB_eq W j k, kmulB_eq]
 
 /-- H3: the final polynomial's value at a point with a residual of `τ` variables (`fpolyEvalF` with the novel
 basis to `τ` bits: `2^τ` message coefficients, then the high part). -/
 def fpolyEvalG (τ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
-  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j τ)) (2 ^ τ) + highEvalF τ ℓ (s.drop (2 ^ τ)) W
+  let p := 1 <<< τ
+  sumR (fun j => let c := s.getD j 0; let k := novNB W j τ; ⟨kmulB c.re k, kmulB c.im k⟩) p +
+    highEvalF τ ℓ (s.drop p) W
+
+theorem mul_ofK_eq_mulK (a : FE2) (k : FK) : a * FE2.ofK k = FE2.mulK a k := by
+  apply FE2.toE2_injective
+  rw [toE2_mul', FE2.toE2_mulK, FE2.toE2_ofK]
+
+/-- `fpolyEvalG` as the plain sum (its products `FE2.mul`). -/
+theorem fpolyEvalG_def (τ ℓ : ℕ) (s : List FE2) (W : List FK) :
+    fpolyEvalG τ ℓ s W =
+      sumR (fun j => s.getD j 0 * FE2.ofK (novN W j τ)) (2 ^ τ) + highEvalF τ ℓ (s.drop (2 ^ τ)) W := by
+  simp only [fpolyEvalG, Nat.one_shiftLeft, novNB_eq, kmulB_eq, mul_ofK_eq_mulK]
+  rfl
 
 /-- H3: `finRowsOKG` with a residual of `τ` variables. -/
 def finRowsOKH (h c t τ : ℕ) (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
@@ -174,10 +196,10 @@ def fWhirF (f : List FE2 → FE2) (v : FE2) : VF Bool :=
       (fMidG 10 18 2 9 4 20 19 3 22 6 21 false (fFinH 10 18 3 19 6 18 2 6)))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
 
-/-- `fWhirB` is the same ladder at `P17`'s rows (P17S (C4″), H7: OOD grinds 16, 16, 16, 13). -/
-theorem fWhirB_G : fWhirB = fun f v => fMidG 10 16 0 17 6 20 18 19 117 6 14 true
-    (fMidG 10 16 1 13 4 18 18 7 56 7 18 false
-      (fMidG 10 16 2 9 4 18 15 3 28 7 20 false (fMidG 10 13 3 5 4 15 12 3 28 8 12 false (fFinG 10 10 12 10 29 2))))
+/-- `fWhirB` is the same ladder at `P17`'s rows (rf-l66, next-level OOD grinds 14, 14, 14). -/
+theorem fWhirB_G : fWhirB = fun f v => fMidB65 14 0 17 6 20 16 18 114 6 16 64 true
+    (fMidG 10 14 1 12 5 16 15 9 78 8 15 false
+      (fMidG 10 14 2 8 4 15 13 4 40 8 14 false (fFinG 10 13 13 9 31 3)))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v := rfl
 
 /-- `fRest6B` with the opening `fWhirF`. -/
