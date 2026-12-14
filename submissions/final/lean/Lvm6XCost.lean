@@ -53,23 +53,23 @@ theorem descCost6_mono (m : ℕ → ℕ) (hm : ∀ i < 5, m i ≤ 2 ^ ht6 i) :
     (descLvl_mono 3 (hm 3 (by norm_num)))) (descLvl_mono 4 (hm 4 (by norm_num)))
 
 theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 6000000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
 
 theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 4000000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
 
 theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 1900000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
 
 theorem descLvl_3 : descLvl 3 (2 ^ ht6 3) ≤ 850000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
 
 theorem descLvl_4 : descLvl 4 (2 ^ ht6 4) ≤ 380000000000 := by
-  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+  simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC]
   norm_num
 
 /-- **The descent fits `2^45`** (`≈ 2^43.45` at `P17`; `2^44.60` at `P18`). -/
