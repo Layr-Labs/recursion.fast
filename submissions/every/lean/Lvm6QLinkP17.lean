@@ -30,9 +30,9 @@ open Q
 /-- **The openings of `P17`'s plan**, written out. -/
 noncomputable def opensTabP17 : List Open6Q :=
   ([
-    ⟨961, 75, 368, 19, 21, 947, 6, 2, 32⟩,
-    ⟨2493, 45, 256, 18, 19, 2484, 6, 928, 128⟩,
-    ⟨3363, 29, 512, 15, 17, 3358, 7, 2469, 96⟩] : List Open6Q)
+    ⟨766, 75, 368, 20, 21, 752, 6, 2, 32⟩,
+    ⟨2373, 45, 256, 18, 19, 2364, 6, 733, 128⟩,
+    ⟨3243, 29, 512, 16, 17, 3238, 7, 2349, 96⟩] : List Open6Q)
 
 /-- **The openings of `P17`'s plan are `opensTabP17`.** -/
 theorem opens6_P17 : opens6 (lvOf P17) (itsOf P17) = opensTabP17 := by
