@@ -74,6 +74,7 @@ theorem qlen_tailP {t : ℕ → ℕ} {n n' m' : ℕ} (L : TailIface E2 n n' m') 
     (hL : L.t = t i) : QLen t (tailP L chalE2 ht wd i gO gQ vals) := by
   unfold tailP
   exact QLen.bind' (qlen_of_follows (follows_readFs _) (noOpn_rep _ _ fun _ h ↦ by cases h))
+    fun _ ↦ QLen.bind' (qlen_of_follows (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (noOpn_of _ rfl))
     fun _ ↦ QLen.bind' (qlen_of_follows (os := [.cap ht wd]) ⟨rfl, rfl⟩ (noOpn_of _ rfl))
     fun _ ↦ QLen.bind' (qlen_of_follows (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (noOpn_of _ rfl))
     fun _ ↦ QLen.bind' (qlen_of_follows (follows_grp _ _) (noOpn_grp _))
@@ -96,6 +97,7 @@ theorem qlen_ladP_finE {t : ℕ → ℕ} (pl : PLv) (i κ ℓ h kq t' c gq : ℕ
     QLen t (ladP chalE2 (.fin (finEOfI pl i κ ℓ h kq t' c gq hκ hℓ hℓ' hh hc hch ht)) w σ) :=
   QLen.bind' (qlen_of_follows (follows_roundsP (Params17.foldGrindAt i) ℓ) (noOpn_rounds ℓ)) fun _ ↦
     QLen.bind' (qlen_of_follows (follows_readFs (2 ^ κ + ℓ)) (noOpn_rep _ _ fun _ h ↦ by cases h))
+    fun _ ↦ QLen.bind' (qlen_of_follows (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (noOpn_of _ rfl))
     fun _ ↦ QLen.bind' (qlen_of_follows (follows_grp gq kq) (noOpn_grp _)) fun _ ↦
     QLen.bind' (show QLen t (VerifierProgram.queryOpenings i _) from
       ⟨List.length_ofFn.trans h4, fun _ ↦ trivial⟩) fun _ ↦
