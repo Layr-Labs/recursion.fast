@@ -7,14 +7,14 @@ namespace Multiproof.SmallCaps
 open RecursionFast
 
 def Restored (front raw : Proof) (opened : List ByteArray) : Prop :=
-  front.size = frontBytes ∧ opened.map ByteArray.size = [73200, 37440, 28768] ∧
+  front.size = frontBytes ∧ opened.map ByteArray.size = [75600, 37440, 29696] ∧
     raw = weave front opened.toArray
 
 theorem restored_contents {front raw : Proof} {opened : List ByteArray}
     (hr : Restored front raw opened) : ∃ a b c : ByteArray,
-      opened = [a,b,c] ∧ a.size = 73200 ∧ b.size = 37440 ∧ c.size = 28768 ∧
-      raw = front.extract 0 60064 ++ a ++ front.extract 60064 60576 ++ b ++
-        front.extract 60576 69216 ++ c ++ front.extract 69216 frontBytes := by
+      opened = [a,b,c] ∧ a.size = 75600 ∧ b.size = 37440 ∧ c.size = 29696 ∧
+      raw = front.extract 0 43912 ++ a ++ front.extract 43912 44360 ++ b ++
+        front.extract 44360 53000 ++ c ++ front.extract 53000 frontBytes := by
   obtain ⟨_, sizes, bytes⟩ := hr
   rcases opened with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, tail⟩⟩⟩⟩
   all_goals simp at sizes
@@ -28,9 +28,9 @@ theorem restored_size {front raw : Proof} {opened : List ByteArray} (hr : Restor
     raw.size = rawBytes := by
   obtain ⟨a,b,c,_,ha,hb,hc,he⟩ := restored_contents hr
   rw [he]
-  simp only [ByteArray.size_append, front_slice_size front hr.1 (by decide : 60064 ≤ frontBytes),
-    front_slice_size front hr.1 (by decide : 60576 ≤ frontBytes),
-    front_slice_size front hr.1 (by decide : 69216 ≤ frontBytes), front_slice_size front hr.1 le_rfl,
+  simp only [ByteArray.size_append, front_slice_size front hr.1 (by decide : 43912 ≤ frontBytes),
+    front_slice_size front hr.1 (by decide : 44360 ≤ frontBytes),
+    front_slice_size front hr.1 (by decide : 53000 ≤ frontBytes), front_slice_size front hr.1 le_rfl,
     ha, hb, hc]
   decide
 
@@ -43,9 +43,9 @@ theorem extract_middle (head piece tail : ByteArray) (off len : Nat) (h : off + 
   simp
 
 def chunks (front : ByteArray) (opened : List ByteArray) : List ByteArray :=
-  [front.extract 0 60064, opened.getD 0 ByteArray.empty, front.extract 60064 60576,
-   opened.getD 1 ByteArray.empty, front.extract 60576 69216, opened.getD 2 ByteArray.empty,
-   front.extract 69216 frontBytes]
+  [front.extract 0 43912, opened.getD 0 ByteArray.empty, front.extract 43912 44360,
+   opened.getD 1 ByteArray.empty, front.extract 44360 53000, opened.getD 2 ByteArray.empty,
+   front.extract 53000 frontBytes]
 
 def concat (parts : List ByteArray) : ByteArray := parts.foldr ByteArray.append ByteArray.empty
 
@@ -71,29 +71,29 @@ theorem concat_extract (parts : List ByteArray) {index off len : Nat} (hi : inde
 
 theorem restored_chunks {front raw : Proof} {opened : List ByteArray} (hr : Restored front raw opened) :
     raw = concat (chunks front opened) ∧
-    (chunks front opened).map ByteArray.size = [60064,73200,512,37440,8640,28768,360] := by
+    (chunks front opened).map ByteArray.size = [43912,75600,448,37440,8640,29696,360] := by
   obtain ⟨a,b,c,eq,ha,hb,hc,h⟩ := restored_contents hr
   subst opened
   refine ⟨?_, ?_⟩
   · rw [h]
     simp [concat, chunks, ByteArray.append_assoc]
   · simp only [chunks, List.getD_cons_zero, List.getD_cons_succ, List.map_cons, List.map_nil,
-      front_slice_size front hr.1 (by decide : 60064 ≤ frontBytes),
-      front_slice_size front hr.1 (by decide : 60576 ≤ frontBytes),
-      front_slice_size front hr.1 (by decide : 69216 ≤ frontBytes),
+      front_slice_size front hr.1 (by decide : 43912 ≤ frontBytes),
+      front_slice_size front hr.1 (by decide : 44360 ≤ frontBytes),
+      front_slice_size front hr.1 (by decide : 53000 ≤ frontBytes),
       front_slice_size front hr.1 le_rfl, ha, hb, hc]
     decide
 
 theorem restored_extract {front raw : Proof} {opened : List ByteArray} (hr : Restored front raw opened)
     {i off len : Nat} (hi : i < 7)
-    (hfit : off + len ≤ ([60064,73200,512,37440,8640,28768,360] : List Nat).getD i 0) :
-    let base := (([60064,73200,512,37440,8640,28768,360] : List Nat).take i).sum
+    (hfit : off + len ≤ ([43912,75600,448,37440,8640,29696,360] : List Nat).getD i 0) :
+    let base := (([43912,75600,448,37440,8640,29696,360] : List Nat).take i).sum
     raw.extract (base + off) (base + off + len) =
       ((chunks front opened).getD i ByteArray.empty).extract off (off + len) := by
   obtain ⟨hrw, hlen⟩ := restored_chunks hr
   have fitsIndex : i < (chunks front opened).length := by
     simpa [chunks] using hi
-  have lenEq : ([60064,73200,512,37440,8640,28768,360] : List Nat).getD i 0 =
+  have lenEq : ([43912,75600,448,37440,8640,29696,360] : List Nat).getD i 0 =
       ((chunks front opened)[i]'fitsIndex).size := by
     rw [← hlen, List.getD_eq_getElem _ _ (by simpa using fitsIndex), List.getElem_map]
   have fits : off + len ≤ ((chunks front opened)[i]'fitsIndex).size := lenEq ▸ hfit
@@ -105,8 +105,8 @@ theorem restored_extract {front raw : Proof} {opened : List ByteArray} (hr : Res
 
 /-- Each raw interval sourced from the proof prefix has a packed offset. -/
 def fieldSites : List (Nat × Nat × Nat × Nat) :=
-  [(0,0,60064,0), (2,133264,133776,60064),
-   (4,171216,179856,60576), (6,208624,rawBytes,69216)]
+  [(0,0,43912,0), (2,119512,119960,43912),
+   (4,157400,166040,44360), (6,195736,rawBytes,53000)]
 
 theorem field_restored_at {front raw : Proof} {opened : List ByteArray} (hr : Restored front raw opened)
     {i start stop dest off len : Nat} (mem : (i,start,stop,dest) ∈ fieldSites)
@@ -127,39 +127,39 @@ theorem field_restored_at {front raw : Proof} {opened : List ByteArray} (hr : Re
     rw [Nat.min_eq_left (by clear * - lo hi; omega)] at ex
     simpa only [eqoff, eqstart, eqend, Nat.zero_add, Nat.sub_zero] using ex
   · obtain ⟨rfl,rfl,rfl,rfl⟩ := h
-    have ex := restored_extract hr (i := 2) (off := off - 133264) (len := len) (by decide)
+    have ex := restored_extract hr (i := 2) (off := off - 119512) (len := len) (by decide)
       (by norm_num [List.getD_cons_succ, List.getD_cons_zero, rawBytes] at hi ⊢; omega)
     simp only [chunks, List.getD_cons_zero, List.getD_cons_succ, List.take_succ_cons,
       List.take_zero, List.sum_cons, List.sum_nil, Nat.reduceAdd] at ex
     rw [ByteArray.extract_extract] at ex
     try simp only [rawBytes, frontBytes] at hi ex ⊢
-    have eqoff : 133264 + (off - 133264) = off := Nat.add_sub_of_le lo
-    have eqstart : 60064 + (off - 133264) = 60064 + off - 133264 := by clear * - lo; omega
-    have eqend : 60064 + (off - 133264 + len) = 60064 + off - 133264 + len := by clear * - lo; omega
+    have eqoff : 119512 + (off - 119512) = off := Nat.add_sub_of_le lo
+    have eqstart : 43912 + (off - 119512) = 43912 + off - 119512 := by clear * - lo; omega
+    have eqend : 43912 + (off - 119512 + len) = 43912 + off - 119512 + len := by clear * - lo; omega
     rw [Nat.min_eq_left (by clear * - lo hi; omega)] at ex
     simpa only [eqoff, eqstart, eqend, Nat.zero_add, Nat.sub_zero] using ex
   · obtain ⟨rfl,rfl,rfl,rfl⟩ := h
-    have ex := restored_extract hr (i := 4) (off := off - 171216) (len := len) (by decide)
+    have ex := restored_extract hr (i := 4) (off := off - 157400) (len := len) (by decide)
       (by norm_num [List.getD_cons_succ, List.getD_cons_zero, rawBytes] at hi ⊢; omega)
     simp only [chunks, List.getD_cons_zero, List.getD_cons_succ, List.take_succ_cons,
       List.take_zero, List.sum_cons, List.sum_nil, Nat.reduceAdd] at ex
     rw [ByteArray.extract_extract] at ex
     try simp only [rawBytes, frontBytes] at hi ex ⊢
-    have eqoff : 171216 + (off - 171216) = off := Nat.add_sub_of_le lo
-    have eqstart : 60576 + (off - 171216) = 60576 + off - 171216 := by clear * - lo; omega
-    have eqend : 60576 + (off - 171216 + len) = 60576 + off - 171216 + len := by clear * - lo; omega
+    have eqoff : 157400 + (off - 157400) = off := Nat.add_sub_of_le lo
+    have eqstart : 44360 + (off - 157400) = 44360 + off - 157400 := by clear * - lo; omega
+    have eqend : 44360 + (off - 157400 + len) = 44360 + off - 157400 + len := by clear * - lo; omega
     rw [Nat.min_eq_left (by clear * - lo hi; omega)] at ex
     simpa only [eqoff, eqstart, eqend, Nat.zero_add, Nat.sub_zero] using ex
   · obtain ⟨rfl,rfl,rfl,rfl⟩ := h
-    have ex := restored_extract hr (i := 6) (off := off - 208624) (len := len) (by decide)
+    have ex := restored_extract hr (i := 6) (off := off - 195736) (len := len) (by decide)
       (by norm_num [List.getD_cons_succ, List.getD_cons_zero, rawBytes] at hi ⊢; omega)
     simp only [chunks, List.getD_cons_zero, List.getD_cons_succ, List.take_succ_cons,
       List.take_zero, List.sum_cons, List.sum_nil, Nat.reduceAdd] at ex
     rw [ByteArray.extract_extract] at ex
     try simp only [rawBytes, frontBytes] at hi ex ⊢
-    have eqoff : 208624 + (off - 208624) = off := Nat.add_sub_of_le lo
-    have eqstart : 69216 + (off - 208624) = 69216 + off - 208624 := by clear * - lo; omega
-    have eqend : 69216 + (off - 208624 + len) = 69216 + off - 208624 + len := by clear * - lo; omega
+    have eqoff : 195736 + (off - 195736) = off := Nat.add_sub_of_le lo
+    have eqstart : 53000 + (off - 195736) = 53000 + off - 195736 := by clear * - lo; omega
+    have eqend : 53000 + (off - 195736 + len) = 53000 + off - 195736 + len := by clear * - lo; omega
     rw [Nat.min_eq_left (by clear * - lo hi; omega)] at ex
     simpa only [eqoff, eqstart, eqend, Nat.zero_add, Nat.sub_zero] using ex
 theorem field_restored {front raw : Proof} {opened : List ByteArray} (hr : Restored front raw opened)
@@ -167,7 +167,7 @@ theorem field_restored {front raw : Proof} {opened : List ByteArray} (hr : Resto
     bytes = raw.extract off (off+len) ∧ off+len ≤ raw.size := by
   unfold readField at h
   dsimp only at h
-  let regions := [(0, 60064, 0), (133264, 133776, 60064), (171216, 179856, 60576), (208624, rawBytes, 69216)]
+  let regions := [(0, 43912, 0), (119512, 119960, 43912), (157400, 166040, 44360), (195736, rawBytes, 53000)]
   let check := fun (r : Nat × Nat × Nat) => r.1 ≤ off && off+len ≤ r.2.1
   cases hf : regions.find? check with
   | none =>
@@ -219,14 +219,14 @@ theorem payload_restored {front raw : Proof} {opened : List ByteArray} (hr : Res
     subst out
     rw [restored_size hr]
     refine ⟨?_, by simp [frames, rawBytes, ha, hb, hc]⟩
-  · have hx := restored_extract hr (i := 1) (off := 0) (len := 73200) (by decide) (by decide)
-    have full : a.extract 0 73200 = a := by rw [← ha, ByteArray.extract_zero_size]
+  · have hx := restored_extract hr (i := 1) (off := 0) (len := 75600) (by decide) (by decide)
+    have full : a.extract 0 75600 = a := by rw [← ha, ByteArray.extract_zero_size]
     simpa [chunks, frames, ha, full, rawBytes] using hx
   · have hx := restored_extract hr (i := 3) (off := 0) (len := 37440) (by decide) (by decide)
     have full : b.extract 0 37440 = b := by rw [← hb, ByteArray.extract_zero_size]
     simpa [chunks, frames, hb, full, rawBytes] using hx
-  · have hx := restored_extract hr (i := 5) (off := 0) (len := 28768) (by decide) (by decide)
-    have full : c.extract 0 28768 = c := by rw [← hc, ByteArray.extract_zero_size]
+  · have hx := restored_extract hr (i := 5) (off := 0) (len := 29696) (by decide) (by decide)
+    have full : c.extract 0 29696 = c := by rw [← hc, ByteArray.extract_zero_size]
     simpa [chunks, frames, hc, full, rawBytes] using hx
 
 end Multiproof.SmallCaps

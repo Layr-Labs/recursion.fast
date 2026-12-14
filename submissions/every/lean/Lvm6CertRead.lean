@@ -37,13 +37,13 @@ open Lvm6.X (lensD leafLsD stride6 piece6 pieces6 readTrace6 leftOf6 sigOf child
 /-- The number of lanes of the `STREAM` slot (`P17`: a slot is `2^18` words). -/
 abbrev nL : ℕ := 2 ^ 18
 
-/-- The stream lanes as the extractor reads them: window word `33 · 2^18 + u`. -/
-def Ws (q : Stack) (u : ℕ) : Word := Lvm6.X.stW q (33 * stride6 + u)
+/-- The stream lanes as the extractor reads them: window word `7 · 2^18 + u`. -/
+def Ws (q : Stack) (u : ℕ) : Word := Lvm6.X.stW q (7 * stride6 + u)
 
 /-- **The two stream-word readers agree.** -/
 theorem stW_bridge (q : Stack) (j : ℕ) : (Lvm6.Node.Asm.stW q j).val.toBitVec = Ws q j := by
   unfold Lvm6.Node.Asm.stW Ws Lvm6.X.stW
-  rw [show QD.streamIdx j = 33 * stride6 + j by simp only [QD.streamIdx, QD.recSlot, stride6]; omega]
+  rw [show QD.streamIdx j = 7 * stride6 + j by simp only [QD.streamIdx, QD.recSlot, stride6]; omega]
   rfl
 
 theorem wsS_eq (q : Stack) : Lvm6.Node.Asm.wsS q = (List.range nL).map (Ws q) :=
@@ -324,12 +324,12 @@ theorem sigV_bridge (q : Stack) (o t : ℕ) :
     Nat.add_assoc]
 
 /-- **`σ'`**: the extractor's reader is the node theorem's. -/
-theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (33 * stride6 + 2 ^ 17) = Lvm6.Node.Asm.σOfS q := by
+theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (7 * stride6 + 2 ^ 17) = Lvm6.Node.Asm.σOfS q := by
   rw [Lvm6.Node.Asm.σOfS]
   refine sigOf_eq_sigAt' fun t _ => ?_
   have := sigV_bridge q 0 t
   rw [Nat.add_zero, Nat.add_zero] at this
-  rw [this, Ws, QD.sB, show 33 * stride6 + (2 ^ 17 + t) = 33 * stride6 + 2 ^ 17 + t by ring]
+  rw [this, Ws, QD.sB, show 7 * stride6 + (2 ^ 17 + t) = 7 * stride6 + 2 ^ 17 + t by ring]
 
 /-! ## The readers -/
 
@@ -337,7 +337,7 @@ theorem sigOf_child (q : Stack) : sigOf (Lvm6.X.stW q) (33 * stride6 + 2 ^ 17) =
 theorem sigLeaf6_eq (q : Stack) : sigLeaf6 q = Lvm6.Node.Asm.σlOfS q := by
   rw [sigLeaf6, Lvm6.Node.Asm.σlOfS]
   refine sigOf_eq_sigAt' fun t _ => ?_
-  rw [sigV_bridge q 597 t, Ws, QD.sB, show 33 * stride6 + (2 ^ 17 + 597 + t) = 33 * stride6 + 2 ^ 17 + 597 + t by
+  rw [sigV_bridge q 597 t, Ws, QD.sB, show 7 * stride6 + (2 ^ 17 + 597 + t) = 7 * stride6 + 2 ^ 17 + 597 + t by
     ring]
 
 

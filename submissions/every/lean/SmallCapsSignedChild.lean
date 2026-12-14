@@ -27,10 +27,10 @@ theorem signedQueryCap :
     signedPlan.all (fun e => decide (e.len ≤ queryCap)) = true := by
   decide +kernel
 
-theorem physicalSize (ws : List Word) : (physicalTrace ws).length = 3836 := by
+theorem physicalSize (ws : List Word) : (physicalTrace ws).length = 3745 := by
   rw [physicalTrace, decode6_length, signedCount]
 
-theorem semanticSize (ws : List Word) : (semanticTrace ws).length = 3836 := by
+theorem semanticSize (ws : List Word) : (semanticTrace ws).length = 3745 := by
   rw [semanticTrace, Multiproof.Plan.toCanonical_length, rawCount]
 
 theorem cappedPhysical {ws : List Word} (size : hashedLen6 signedPlan ≤ 8*ws.length) :
@@ -69,7 +69,7 @@ theorem layeredChild_acc {Φ : Phases} {vk c : Digest} {ws : List Word} {σ : Si
     vs6_of_drive6 P17 simOK_P17 (F' := fun _ => true)
       (replay6 planOf_P17.2.1 h.link _) fun _ => ⟨hH, h.pow, h.dec⟩
   have size : π.size = rawBytes := canonicalProofSize h.link
-  have traceLen : tr.length = 3836 := semanticSize ws
+  have traceLen : tr.length = 3745 := semanticSize ws
   have ready := runSmallCaps_answer_seq (toV P17) (F6 Φ P17 vk) vk c π tr size traceLen run
   have order : physicalOrder tr = physicalTrace ws := by
     rw [show tr = semanticTrace ws from rfl, ← canonicalOrder_semantic,
