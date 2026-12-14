@@ -12,11 +12,11 @@ def projectField (l : Nat) (w : FK) : FK :=
 
 theorem projectedWord_bits (w : Word) :
     (projectedWord ⟨UInt64.ofBitVec w⟩).val.toBitVec = wordLabel w := by
-  change (((UInt64.ofBitVec w >>> 24) <<< 24) >>> 0).toBitVec = wordLabel w
+  change (((UInt64.ofBitVec w >>> 28) <<< 28) >>> 0).toBitVec = wordLabel w
   rw [UInt64.shiftRight_zero]
   simp only [UInt64.toBitVec_shiftLeft, UInt64.toBitVec_shiftRight, UInt64.toBitVec_ofBitVec]
-  change (w >>> ((24 : Word) % 64)) <<< ((24 : Word) % 64) = wordLabel w
-  rw [show (24 : Word) % 64 = 24 by decide]
+  change (w >>> ((28 : Word) % 64)) <<< ((28 : Word) % 64) = wordLabel w
+  rw [show (28 : Word) % 64 = 28 by decide]
   rfl
 
 theorem projectField_lane (ws : List Word) (l a b : Nat)
