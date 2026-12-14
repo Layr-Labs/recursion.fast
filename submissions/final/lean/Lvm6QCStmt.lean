@@ -95,7 +95,7 @@ def HarO {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (l
 def bl (l : List LEv) : List OEv := l.map OEv.b
 
 /-- The row width of commitment `i` (FORMAT6 v2.2.1, F1): `64` at level 0, `32` at levels `1–4`. -/
-def wdOf (i : ℕ) : ℕ := if i = 0 then 64 else 32
+def wdOf (i : ℕ) : ℕ := if i = 1 then 128 else 64
 
 /-- The lanes of one opening in the trace: the leaf entry and `ht − lv` node entries. -/
 def openStride (lev : Level) : ℕ := lev.leafB / 8 + 5 + 13 * (lev.ht - lev.lv)
