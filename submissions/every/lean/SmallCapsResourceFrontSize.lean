@@ -45,18 +45,18 @@ theorem sum_recovery_le (xs : List ((Nat × Nat) × Nat)) (n : Nat)
     rw [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-theorem sum_packed_recovery : (frontSlots.zipIdx.map fun x => recoveryCount x.1).sum ≤ 261000 := by
+theorem sum_packed_recovery : (frontSlots.zipIdx.map fun x => recoveryCount x.1).sum ≤ 268200 := by
   have h := sum_recovery_le frontSlots.zipIdx 30 (fun x _ => by
     unfold recoveryCount
     split_ifs <;> decide)
   rw [List.length_zipIdx,frontSlots_length] at h
   exact h.trans (by decide)
 
-theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).sum ≤ 110000 := by
+theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).sum ≤ 107300 := by
   have h := sum_recovery_le fallbackSlots 12 (fun x hx => by
     obtain ⟨j,_,rfl⟩ := List.mem_map.mp hx
     simp [recoveryCount])
-  rw [show fallbackSlots.length = 8697 by simp [fallbackSlots]] at h
+  rw [show fallbackSlots.length = 8937 by simp [fallbackSlots]] at h
   exact h.trans (by decide)
 
 theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat × Nat) × Nat)) :
@@ -64,7 +64,7 @@ theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat �
   have hchain := ShortFrontAligned.size_denseChain_le pos (nCh6 P17) chainTable
   rw [chainTable_length] at hchain
   have hmax := chainOK6_P17.nCh
-  have bound : nCh6 P17 ≤ 1020 := by rw [nCh6, msgs6, sched6_P17_eq]; decide +kernel
+  have bound : nCh6 P17 ≤ 1120 := by rw [nCh6, msgs6, sched6_P17_eq]; decide +kernel
   have index : sizeIR (idxIR4 bX6 pos) = 294 := by
     rw [show sizeIR (idxIR4 bX6 pos) = sizeIR (idxIR4 bX6 pL6) from rfl]
     exact sizeIR_idxIR6
