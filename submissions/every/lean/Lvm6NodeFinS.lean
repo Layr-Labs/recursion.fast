@@ -86,6 +86,52 @@ theorem hsA_layers6G_shape (κ q : ℕ) (claim : ClaimC) (gate : Cell) (hg : gat
   hsA_mono (hsA_laysG_shape κ gate hg (List.range 12) q claim) fun _ h ↦
     ⟨h.1, h.2 (Or.inr (by simp))⟩
 
+/-- **A multi-segment layer's body keeps the point's length and hands on an `lt` claim.** -/
+theorem hs_layBodyMulti_shape (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (z one : C2) (fs : List C2)
+    (dotG : List C2 → BM C2) :
+    Hs c M (layBodyMulti κ step q claim gate z one fs dotG) fun o ↦
+      o.point.length = claim.point.length ∧ ∃ pos β, o.w = .lt pos β := by
+  unfold layBodyMulti
+  iterate 9 refine hs_bind_n fun _ ↦ ?_
+  refine hs_bind (Lvm6.QK.hs_eqRounds6_len _ _ _) fun vp hvp ↦ ?_
+  iterate 9 refine hs_bind_n fun _ ↦ ?_
+  exact hs_pure ⟨hvp, _, _, rfl⟩
+
+/-- **A multi-segment layer keeps the point's length and hands on an `lt` claim** (gate on). -/
+theorem hsA_layer6MultiG_shape (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (hg : gate.val M = 1) :
+    HsA c M (layer6MultiG κ step q claim gate) fun o ↦
+      o.point.length = claim.point.length ∧ ∃ pos β, o.w = .lt pos β := by
+  unfold layer6MultiG
+  refine hsA_bind (hsA_of_hs (hs_g2Zero _)) fun z hz ↦ hsA_bind (hsA_of_hs (hs_g2One z)) fun one hone ↦ ?_
+  rw [hz, add_zero] at hone
+  cases hcw : claim.w with
+  | first rl =>
+    simp only [layWMulti]
+    exact hsA_bind_n fun _ ↦ hsA_bind_n fun _ ↦ hsA_of_hs (hs_layBodyMulti_shape κ step q claim gate z one _ _)
+  | lt pos β =>
+    simp only [layWMulti]
+    split_ifs
+    · exact hsA_bind_n fun _ ↦ hsA_bind_n fun _ ↦ hsA_bind_n fun _ ↦ hsA_bind_n fun _ ↦
+        hsA_of_hs (hs_layBodyMulti_shape κ step q claim gate z one _ _)
+    · exact hsA_failG hone hg
+
+theorem hsA_laysMultiG_shape (κ : ℕ) (gate : Cell) (hg : gate.val M = 1) :
+    ∀ (steps : List ℕ) (q : ℕ) (claim : ClaimC),
+      HsA c M (laysMultiG κ steps q claim gate) fun o ↦ o.point.length = claim.point.length ∧
+        ((∃ pos β, claim.w = .lt pos β) ∨ steps ≠ [] → ∃ pos β, o.w = .lt pos β)
+  | [], _, _ => hsA_pure ⟨rfl, fun h ↦ h.elim id fun h' ↦ absurd rfl h'⟩
+  | step :: steps, q, claim => by
+    simp only [laysMultiG]
+    refine hsA_bind (hsA_layer6MultiG_shape κ step q claim gate hg) fun o ho ↦ ?_
+    exact hsA_mono (hsA_laysMultiG_shape κ gate hg steps _ o) fun o2 h2 ↦
+      ⟨h2.1.trans ho.1, fun _ ↦ h2.2 (Or.inl ho.2)⟩
+
+theorem hsA_layers6MultiG_shape (κ q : ℕ) (claim : ClaimC) (gate : Cell) (hg : gate.val M = 1) :
+    HsA c M (layers6MultiG κ q claim gate) fun o ↦
+      o.point.length = claim.point.length ∧ ∃ pos β, o.w = .lt pos β :=
+  hsA_mono (hsA_laysMultiG_shape κ gate hg (List.range 3) q claim) fun _ h ↦
+    ⟨h.1, h.2 (Or.inr (by simp))⟩
+
 /-! ## The ends -/
 
 /-- **The tree end's slice point and slice** (`κ + 6`, `64` cells). -/
@@ -128,6 +174,26 @@ theorem hs_spEndG_shape (h q : ℕ) (claim : ClaimC) (gate : Cell) (hh : 4 ≤ h
   simp only [En.spEndG, hw]
   exact hs_spEndCore_shape h q claim pos β gate hh hpt
 
+/-- **The multi-segment sponge end's slice point and slice** (`h + 8`, `64` cells). -/
+theorem hs_spEndMultiCore_shape (h q : ℕ) (claim : ClaimC) (pos : List C2) (β : C2) (gate : Cell) (hh : 4 ≤ h)
+    (hpt : claim.point.length = h - 1) :
+    Hs c M (En.spEndMultiCore h q claim pos β gate) fun o ↦ o.2.1.length = h + 8 ∧ o.2.2.length = 64 := by
+  unfold En.spEndMultiCore
+  iterate 3 refine hs_bind_n fun _ ↦ ?_
+  refine hs_bind (hs_sc2 12 q _) fun lv hlv ↦ ?_
+  iterate 4 refine hs_bind_n fun _ ↦ ?_
+  have hl := sc2_len hlv
+  refine hs_pure ⟨?_, by simp [En.slC]⟩
+  simp only [List.length_append, List.length_take, List.length_drop, hl, hpt]
+  omega
+
+theorem hs_spEndMultiG_shape (h q : ℕ) (claim : ClaimC) (gate : Cell) (hh : 4 ≤ h)
+    (hpt : claim.point.length = h - 1) (hw : ∃ pos β, claim.w = .lt pos β) :
+    Hs c M (En.spEndMultiG h q claim gate) fun o ↦ o.2.1.length = h + 8 ∧ o.2.2.length = 64 := by
+  obtain ⟨pos, β, hw⟩ := hw
+  simp only [En.spEndMultiG, hw]
+  exact hs_spEndMultiCore_shape h q claim pos β gate hh hpt
+
 /-! ## The heads -/
 
 theorem hs_treeHeadG_shape (κ a : ℕ) (hκ : 2 ≤ κ) :
@@ -142,6 +208,12 @@ theorem hs_spHeadG_shape (h a : ℕ) :
     Hs c M (spHeadG h a) fun hd ↦ hd.r.length = h ∧ hd.v.length = 25 ∧ hd.sl.length = 6 := by
   unfold spHeadG
   iterate 6 refine hs_bind_n fun _ ↦ ?_
+  exact hs_pure ⟨by simp, by simp, by simp⟩
+
+theorem hs_spHeadGMulti_shape (h a : ℕ) :
+    Hs c M (spHeadGMulti h a) fun hd ↦ hd.r.length = h ∧ hd.v.length = 25 ∧ hd.sl.length = 8 := by
+  unfold spHeadGMulti
+  iterate 7 refine hs_bind_n fun _ ↦ ?_
   exact hs_pure ⟨by simp, by simp, by simp⟩
 
 /-! ## The batches, the link, the wiring -/
@@ -171,6 +243,20 @@ theorem hsA_spG6_shape (h a : ℕ) (hh : 5 ≤ h) (gate : Cell) (hg : gate.val M
     omega
   refine hsA_bind_n fun _ ↦ ?_
   exact hsA_bind (hsA_of_hs (hs_spEndG_shape h _ cl gate (by omega) hpt hcl.2)) fun en hen ↦
+    hsA_pure ⟨hen.1, hen.2, hhd.2.1⟩
+
+/-- **The multi-segment sponge batch's slice point, slice and scalars.** -/
+theorem hsA_spG6Multi_shape (h a : ℕ) (hh : 5 ≤ h) (gate : Cell) (hg : gate.val M = 1) :
+    HsA c M (spG6Multi h a gate) fun o ↦ o.pt.length = h + 8 ∧ o.s.length = 64 ∧ o.v.length = 25 := by
+  unfold spG6Multi
+  refine hsA_bind (hsA_of_hs (hs_spHeadGMulti_shape h a)) fun hd hhd ↦ ?_
+  refine hsA_bind (hsA_layers6MultiG_shape h _ _ gate hg) fun cl hcl ↦ ?_
+  have hpt : cl.point.length = h - 1 := by
+    rw [hcl.1]
+    simp only [claim0Multi, List.length_append, List.length_drop, List.length_take, hhd.1, hhd.2.2]
+    omega
+  refine hsA_bind_n fun _ ↦ ?_
+  exact hsA_bind (hsA_of_hs (hs_spEndMultiG_shape h _ cl gate (by omega) hpt hcl.2)) fun en hen ↦
     hsA_pure ⟨hen.1, hen.2, hhd.2.1⟩
 
 /-- **The link's four values.** -/
@@ -206,8 +292,8 @@ theorem hsA_node6E_shape (Ti : Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) 
     HsA c M (node6E Ti pubC ain yIn own ownY gate) OutShape := by
   unfold node6E
   refine hsA_bind (hsA_treeG6_shape 18 aTree (by norm_num) gate hg) fun t ht ↦ ?_
-  refine hsA_bind (hsA_spG6_shape 13 aSp (by norm_num) gate hg) fun s hs ↦ ?_
-  refine hsA_bind (hsA_of_hs (hs_ksLinkG6_shape 13 10 3533 7567 8032 aLink gate)) fun l hl ↦ ?_
+  refine hsA_bind (hsA_spG6Multi_shape 13 aSp (by norm_num) gate hg) fun s hs ↦ ?_
+  refine hsA_bind (hsA_of_hs (hs_ksLinkG6_shape 13 10 3390 7567 8032 aLink gate)) fun l hl ↦ ?_
   refine hsA_bind (hsA_of_hs (hs_ty6_shape Ti pubC ain yIn own ownY aTy gate)) fun y hy ↦ ?_
   exact hsA_pure ⟨ht.1, ht.2, hs.1, hs.2.1, hs.2.2, hl, hy⟩
 
