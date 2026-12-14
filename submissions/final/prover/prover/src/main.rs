@@ -25,7 +25,7 @@
 //!   lvm6-prover svcbench [GS] [LS] [--local]  WP-R0: one step's service-run oracle traffic, timed (`svcbench.rs`)
 //! Environment: LVM_THREADS (the pool's size; default leanVM's: the physical cores), LVM_CPU (dispatch.s: force a
 //! tier), LVM6_PI (w | skel, `stream.rs`), LVM6_PRF_KAT=0, LVM6_CONNS (oracle connections; default max(8, pool)).
-#![no_main]
+#![cfg_attr(not(test), no_main)]
 #![allow(dead_code)]
 
 mod format;
@@ -43,7 +43,9 @@ mod prove6;
 mod prove_b;
 mod setup;
 
+#[cfg(not(test))]
 use std::ffi::{CStr, c_char, c_int};
+#[cfg(not(test))]
 use std::io::Write;
 
 /// The CPU tier this build is (`build-asm.sh` sets `LVM_VARIANT` at compile time).
@@ -149,6 +151,7 @@ fn qpack(args: &[String]) -> i32 {
 
 /// The entry point: `main` of a plain build, `lvm_main_<tier>` behind `dispatch.s` (renamed by `build-asm.sh`).
 /// `argv` is read here, so no tier depends on std's own argument capture.
+#[cfg(not(test))]
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int {
     // `mem-reuse`: glibc malloc's parameters before the first allocation of note (mem.rs)
