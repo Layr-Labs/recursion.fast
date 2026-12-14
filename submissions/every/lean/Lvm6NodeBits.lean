@@ -52,8 +52,12 @@ def usedBits (k : ℕ) : ℕ := (opensP17.getD k default).per * (opensP17.getD k
 /-- The output cell of answer bit `n` of draw `q` of opening `k`: `Q_link`'s position-bit cell, or scratch. -/
 def posOut (k q n : ℕ) : ℕ :=
   let o := opensP17.getD k default
-  if n < usedBits k then bitBase6 opensP17 lay6 k + o.h * (q * o.per + n / o.h) + n % o.h
-  else lay6.bb + 5120 + 256 * k + q * (128 - usedBits k) + (n - usedBits k)
+  if n < usedBits k ∧ q * o.per + n / o.h < o.t then
+    bitBase6 opensP17 lay6 k + o.h * (q * o.per + n / o.h) + n % o.h
+  else if n < usedBits k then
+    lay6.bb + 4096 + 256 * k + (q * o.per + n / o.h - o.t) * o.h + n % o.h
+  else
+    lay6.bb + 5120 + 256 * k + q * (128 - usedBits k) + (n - usedBits k)
 
 /-- **`Q_link`'s position bits, opening `k`, answer lane `l`**: one row per draw. -/
 def posSpec6 (k l : ℕ) : BSpec :=
