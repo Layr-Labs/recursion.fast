@@ -52,28 +52,28 @@ open scoped ENNReal
 /-- The words of slots `base … base + 3` of row `x`, as lanes. -/
 def wordsAt (κ : ℕ) (q : Stack) (x base : ℕ) : ℕ → UInt64 := fun j ↦ K.lane (q (x + 2 ^ κ * (base + j)))
 
-/-- **Row `x`'s input lanes** (BLUEPRINT §2.3, the input map): `nodeLanes` of slots `0 … 7` on
-the parent rows `x < 2^(κ−1)`, `itemLanes` of slots `0 … 3` on the leaf rows. -/
+/-- **Row `x`'s input lanes** (BLUEPRINT §2.3, the input map): `nodeLanes` of slots `13 … 20` on
+the parent rows `x < 2^(κ−1)`, `itemLanes` of slots `13 … 16` on the leaf rows. -/
 def inTree (κ : ℕ) (q : Stack) (x : ℕ) : KeccakState :=
-  if x < 2 ^ (κ - 1) then nodeLanes (wordsAt κ q x 0) (wordsAt κ q x 4) else itemLanes (wordsAt κ q x 0)
+  if x < 2 ^ (κ - 1) then nodeLanes (wordsAt κ q x 13) (wordsAt κ q x 17) else itemLanes (wordsAt κ q x 13)
 
-/-- Row `x`'s committed middle state: slots `8 … 32`. -/
+/-- Row `x`'s committed middle state: slots `21 … 45`. -/
 def midTree (κ : ℕ) (q : Stack) (x : ℕ) : KeccakState :=
-  Vector.ofFn fun l : Fin 25 ↦ K.lane (q (x + 2 ^ κ * (8 + l)))
+  Vector.ofFn fun l : Fin 25 ↦ K.lane (q (x + 2 ^ κ * (21 + l)))
 
 /-- Row `x`'s output lane `m` (virtual): 12 rounds of the middle state. -/
 def outW (κ : ℕ) (q : Stack) (x m : ℕ) : K := laneWord (roundsFrom 12 12 (midTree κ q x)) m
 
 /-- **The tree relation with the committed middle state** (BLUEPRINT §2.3 v3, `TreeOk(q, h)` with
-(G) on slots `8 … 32`): what the tree batch's reduction proves. It implies WP S's `TreeOkAt`
+(G) on slots `21 … 45`): what the tree batch's reduction proves. It implies WP S's `TreeOkAt`
 (`Lvm6StmtTree`, whose outputs are `keccakF` of the input directly): `TreeOkGStmt`. -/
 structure TreeOkG (κ : ℕ) (q : Stack) (h : Digest) : Prop where
-  /-- (W) slots `0 … 3` of parent row `k ≠ 0` are row `2k`'s output lanes `0 … 3`. -/
-  wl : ∀ k, 1 ≤ k → k < 2 ^ (κ - 1) → ∀ m < 4, q (k + 2 ^ κ * m) = outW κ q (2 * k) m
-  /-- (W) slots `4 … 7` of every parent row (row 0 included) are row `2k + 1`'s. -/
-  wr : ∀ k < 2 ^ (κ - 1), ∀ m < 4, q (k + 2 ^ κ * (4 + m)) = outW κ q (2 * k + 1) m
-  /-- (R) row 0's slots `4 … 7` are the words of `h`. -/
-  root : ∀ m < 4, q (2 ^ κ * (4 + m)) = K.ofLane (dLane h m)
+  /-- (W) slots `13 … 16` of parent row `k ≠ 0` are row `2k`'s output lanes `0 … 3`. -/
+  wl : ∀ k, 1 ≤ k → k < 2 ^ (κ - 1) → ∀ m < 4, q (k + 2 ^ κ * (13 + m)) = outW κ q (2 * k) m
+  /-- (W) slots `17 … 20` of every parent row (row 0 included) are row `2k + 1`'s. -/
+  wr : ∀ k < 2 ^ (κ - 1), ∀ m < 4, q (k + 2 ^ κ * (17 + m)) = outW κ q (2 * k + 1) m
+  /-- (R) row 0's slots `17 … 20` are the words of `h`. -/
+  root : ∀ m < 4, q (2 ^ κ * (17 + m)) = K.ofLane (dLane h m)
   /-- (G) every row's middle state is 12 rounds of its input lanes. -/
   perm : ∀ x < 2 ^ κ, midTree κ q x = roundsFrom 0 12 (inTree κ q x)
 
@@ -103,13 +103,13 @@ def SlicesTrue6 (n : ℕ) (q : ℕ → K) (pt s : List E2) : Prop :=
     s.getD i 0 = ∑ x ∈ range (2 ^ n), eqAtF pt x * bitF ((q x).toBitVec.getLsbD i)
 
 /-- **The tree batch's column claims** (§6.2, after rows 2–4 and row 9): wiring
-`q̃((ρ, 0), slot m) = D⁰_m + eq(ρ, 0)·δ_m` and `q̃((ρ, 0), slot 4+m) = D¹_m`; root
-`q(row 0, slot 4+m) = h_m`; middle `q̃((u, ρ), ϱm) = c_out`. -/
+`q̃((ρ, 0), slot 13+m) = D⁰_m + eq(ρ, 0)·δ_m` and `q̃((ρ, 0), slot 17+m) = D¹_m`; root
+`q(row 0, slot 17+m) = h_m`; middle `q̃((u, ρ), ϱm) = c_out`. -/
 def treeCols (κ : ℕ) (h : Digest) (out : TreeOut) : List SClaim :=
-  (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF m 6,
+  (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (13 + m) 6,
       out.dd.getD m 0 + eqAtF out.ρ 0 * kF (out.δ.getD m 0))) ++
-    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (4 + m) 6, out.dd.getD (4 + m) 0)) ++
-    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (4 + m) 6, kF (K.ofLane (dLane h m)))) ++
+    (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (17 + m) 6, out.dd.getD (4 + m) 0)) ++
+    (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (17 + m) 6, kF (K.ofLane (dLane h m)))) ++
     [((out.u :: out.ρ) ++ out.hd.ϱm, out.hd.cout)]
 
 /-- **The claims the tree batch leaves**: the 13 column claims and the 64 slice claims. -/
@@ -161,14 +161,14 @@ def SpongeSpecStmt (h nt : ℕ) : Prop :=
 /-! ## The bridge to WP S's statement layer (`Lvm6StmtPhase`) -/
 
 /-- **The 13 column claims in FORMAT6 §6.5's order** (WP ORD; claims 2–14 once claim 0 and the
-ring claim 1 are placed): `c_out`, the eight wiring claims (slot `0 … 7`), the four root claims.
+ring claim 1 are placed): `c_out`, the eight wiring claims (slot `13 … 20`), the four root claims.
 `treeCols` with its last claim (`c_out`) moved to the front (`treeColsS_perm`). -/
 def treeColsS (κ : ℕ) (h : Digest) (out : TreeOut) : List SClaim :=
   ((out.u :: out.ρ) ++ out.hd.ϱm, out.hd.cout) ::
-    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF m 6,
+    ((List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (13 + m) 6,
         out.dd.getD m 0 + eqAtF out.ρ 0 * kF (out.δ.getD m 0))) ++
-      (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (4 + m) 6, out.dd.getD (4 + m) 0)) ++
-      (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (4 + m) 6, kF (K.ofLane (dLane h m)))))
+      (List.range 4).map (fun m ↦ (out.ρ ++ [0] ++ bitsF (17 + m) 6, out.dd.getD (4 + m) 0)) ++
+      (List.range 4).map (fun m ↦ (bitsF 0 κ ++ bitsF (17 + m) 6, kF (K.ofLane (dLane h m)))))
 
 theorem treeColsS_perm (κ : ℕ) (h : Digest) (out : TreeOut) :
     (treeColsS κ h out).Perm (treeCols κ h out) :=
