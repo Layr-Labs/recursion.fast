@@ -65,21 +65,45 @@ impl Stream {
     }
 }
 
+/// Cold fallback for streaming copies whose destination or byte length is not 64-byte aligned.
+///
+/// Keeping the head/tail `memcpy` calls out of line ensures aligned hot callers never emit
+/// `vzeroupper + callq memcpy(..., 0)` inside tight AVX-512 loops.
+#[cfg(target_arch = "x86_64")]
+#[cold]
+#[inline(never)]
+unsafe fn copy_unaligned_raw(dst: *mut u8, src: *const u8, bytes: usize) {
+    const LINE: usize = 64;
+    let head = dst.align_offset(LINE).min(bytes);
+    let body = (bytes - head) & !(LINE - 1);
+    let tail = bytes - head - body;
+    // SAFETY: the three runs partition `bytes`, which both pointers cover,
+    // and `dst + head` is line-aligned by construction.
+    unsafe {
+        if head != 0 {
+            std::ptr::copy_nonoverlapping(src, dst, head);
+        }
+        if body != 0 {
+            stream_lines(dst.add(head), src.add(head), body);
+        }
+        if tail != 0 {
+            std::ptr::copy_nonoverlapping(src.add(head + body), dst.add(head + body), tail);
+        }
+    }
+}
+
 /// # Safety
 /// `dst` and `src` must be valid for `bytes` and must not overlap.
-#[inline]
+#[inline(always)]
 unsafe fn copy_raw(dst: *mut u8, src: *const u8, bytes: usize) {
     #[cfg(target_arch = "x86_64")]
     {
-        const LINE: usize = 64;
-        let head = dst.align_offset(LINE).min(bytes);
-        let body = (bytes - head) & !(LINE - 1);
-        // SAFETY: the three runs partition `bytes`, which both pointers cover,
-        // and `dst + head` is line-aligned by construction.
-        unsafe {
-            std::ptr::copy_nonoverlapping(src, dst, head);
-            stream_lines(dst.add(head), src.add(head), body);
-            std::ptr::copy_nonoverlapping(src.add(head + body), dst.add(head + body), bytes - head - body);
+        if ((dst as usize) | bytes) & 63 == 0 {
+            // SAFETY: `dst` is 64-byte aligned and `bytes` is a multiple of 64.
+            unsafe { stream_lines(dst, src, bytes) };
+        } else {
+            // SAFETY: forwarded to the caller's obligation.
+            unsafe { copy_unaligned_raw(dst, src, bytes) };
         }
     }
     #[cfg(not(target_arch = "x86_64"))]
