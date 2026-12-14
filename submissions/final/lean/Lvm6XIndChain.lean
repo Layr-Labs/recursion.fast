@@ -214,9 +214,9 @@ agreeing with commitment 0's word on `526,650` columns and satisfying the claim 
 the output of the state before the descent. -/
 theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
     (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (529972 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
     ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card ∧
+      529972 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card ∧
       WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 5).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
       Inv (lvRun I Lv s₀ 5).M ∧ (lvRun I Lv s₀ 5).o = s₀.o := by
   obtain ⟨k0, k1, k2, k3, k4⟩ := ladD_ok

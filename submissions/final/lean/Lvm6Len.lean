@@ -62,9 +62,9 @@ theorem len6 (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
         try simp only [Option.some.injEq, Prod.mk.injEq] at hx'
         obtain ⟨-, rfl⟩ := hx'
         rw [List.length_drop, Array.length_toList] at hB
-        have hp : piLenOf P17 = 247528 := piLen_P17
+        have hp : piLenOf P17 = 248168 := piLen_P17
         have hsz : π.size = π.data.size := rfl
-        show π.size = 247528
+        show π.size = 248168
         unfold piLenOf at hp
         have h1 : V.hdrLen (toV P17) = hdrLen P17 := rfl
         rw [h1] at hle hB
