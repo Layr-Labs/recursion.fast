@@ -48,7 +48,7 @@ theorem coeffsAt_zero (N : ℕ) : ∀ (ℓ s : ℕ) (y : ℕ → BF64), (∀ j <
 theorem algebraMap_self_K (a : BF64) : algebraMap BF64 BF64 a = a := rfl
 
 /-- The novel-basis polynomial of `c` evaluates to `encN`. -/
-theorem encPoly_eval_K (c : Fin k → BF64) (i : ℕ) : (encPoly ptK c).eval (ptK i) = encN ptK c i :=
+theorem encPoly_eval_K {k : ℕ} (c : Fin k → BF64) (i : ℕ) : (encPoly ptK c).eval (ptK i) = encN ptK c i :=
   encPoly_eval ptK (i + 1) k c ⟨i, by omega⟩
 
 /-- `ptK` is injective on `range (2^ℓ)` for `ℓ ≤ 64`. -/
