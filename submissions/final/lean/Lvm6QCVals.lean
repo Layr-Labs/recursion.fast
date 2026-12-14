@@ -282,9 +282,9 @@ def entC (zk : Cell) : Option ℕ → Cell
   | none => zk
   | some a => kc a
 
-/-- **Lane `s` of an opened row** (level 0: `⟨word 63 − s, 0⟩`; else `⟨word 2s, word 2s + 1⟩`). -/
+/-- **Lane `s` of an opened row** (level 0: `⟨word 31 − s, 0⟩`; else `⟨word 2s, word 2s + 1⟩`). -/
 def laneC (zz : Bool) (zk : Cell) (r : List (Option ℕ)) (s : ℕ) : C2 :=
-  if zz then ⟨entC zk (r.getD (63 - s) none), zk⟩
+  if zz then ⟨entC zk (r.getD (31 - s) none), zk⟩
   else ⟨entC zk (r.getD (2 * s) none), entC zk (r.getD (2 * s + 1) none)⟩
 
 /-- The `2^ℓ` lanes of an opened row. -/
