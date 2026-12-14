@@ -28,7 +28,7 @@ use fiat_shamir::merkle::{Hash, MerklePath};
 use parallel::SendPtr;
 use primitives::field::F64;
 use primitives::hash::{LANES, OUT_LEN, RATE, STATE_LANES, hash_many, hash_many_from_state, zero_prefix_state};
-use primitives::{cast_slice, cast_slice_mut};
+use primitives::cast_slice;
 
 /// Nodes one climb takes at most: 32 KiB of digests, which stay in L1.
 const UNIT: usize = 1 << 10;
@@ -516,24 +516,29 @@ impl LeafHasher {
     }
 }
 
-/// A zeroed staging buffer.
-struct Tile([u64; STAGE_TILE_BYTES / 8]);
+/// An uninitialized staging buffer (only used prefix+row bytes are written per slot).
+struct Tile([core::mem::MaybeUninit<u64>; STAGE_TILE_BYTES / 8]);
 
 impl Tile {
     fn new() -> Self {
-        Self([0; STAGE_TILE_BYTES / 8])
+        Self([const { core::mem::MaybeUninit::uninit() }; STAGE_TILE_BYTES / 8])
     }
 
-    /// Lay each `row_bytes` row at the end of its own `image`-byte slot, and return the slots.
-    ///
-    /// The bytes before each row are never written, so they stay zero.
+    /// Lay each `row_bytes` row at the end of its own `image`-byte slot, zeroing its prefix, and return the slots.
     fn extend(&mut self, rows: &[u8], row_bytes: usize, image: usize) -> &[u8] {
-        let tile: &mut [u8] = cast_slice_mut(&mut self.0);
+        let pad = image - row_bytes;
         let n = rows.len() / row_bytes;
-        for (slot, row) in tile.chunks_exact_mut(image).zip(rows.chunks_exact(row_bytes)) {
-            slot[image - row_bytes..].copy_from_slice(row);
+        let tile_ptr = self.0.as_mut_ptr().cast::<u8>();
+        for (i, row) in rows.chunks_exact(row_bytes).enumerate() {
+            // SAFETY: `i * image + image <= n * image <= STAGE_TILE_BYTES` and `row.len() == row_bytes`.
+            unsafe {
+                let dst = tile_ptr.add(i * image);
+                core::ptr::write_bytes(dst, 0, pad);
+                core::ptr::copy_nonoverlapping(row.as_ptr(), dst.add(pad), row_bytes);
+            }
         }
-        &tile[..n * image]
+        // SAFETY: `0..n * image` was completely initialized by `write_bytes` + `copy_nonoverlapping`.
+        unsafe { core::slice::from_raw_parts(tile_ptr, n * image) }
     }
 }
 
