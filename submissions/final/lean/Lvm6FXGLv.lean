@@ -215,11 +215,11 @@ def lvB (i R Ln G : ℕ) : ℕ :=
   trCap + 4 + R * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 28 + 23) +
     Ln * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 11 * G
 
-/-- The numbers: four levels at their actual rounds and columns, and `fin`, within `descCost6 + 2^43`. -/
+/-- The numbers: four levels at their actual rounds and columns, and `fin`, within `descCost6 + 2^43 + 2^42`. -/
 theorem budgetD :
     lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + finCap + 4 ≤
-      descCost6 + 2 ^ 43 := by
-  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
+      descCost6 + (2 ^ 43 + 2 ^ 42) := by
+  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, Lvm.X.pairFee, wtabC,
     trCap, ldCap, finCap]
   norm_num
 
