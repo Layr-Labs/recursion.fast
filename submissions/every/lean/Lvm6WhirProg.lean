@@ -37,7 +37,7 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM
 open scoped ENNReal
 
 /-- PARAM's per-group escape cap. -/
-noncomputable abbrev εW : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+noncomputable abbrev εW : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 /-! ## A deployed level and its hypotheses -/
 
@@ -86,8 +86,8 @@ theorem midOK_EOf {pl : PLv} (hpl : roundsCheckOf pl = true) (i ko ℓ h κ' ℓ
     (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ (ko + 1) - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
     (hgap : 2 ^ h' * (2 ^ κ' - 1 + ℓ') < A' * A')
     (hadm : Lvm6.Params.admits ((jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')).choose 2 * (ko + 1)) (Lvm6.Params17.midOodGrind i) = true)
-    (hq : 8 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 +
-      8 * (t + 1) * jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ') * (2 ^ h) ^ t ≤ 7 * 2 ^ gQ * (2 ^ h) ^ t) :
+    (hq : 32 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 +
+      32 * (t + 1) * jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ') * (2 ^ h) ^ t ≤ 25 * 2 ^ gQ * (2 ^ h) ^ t) :
     MidOK chalE2 εW (midEOf pl i ko ℓ h κ' ℓ' h' kq t c gQ A' z hκ hko hℓ hℓ' hh hh' hc hch ht)
       ((lvOf pl i).2.2.2.1 - ℓ) (i + 1) (domE h' hh') (2 ^ κ' - 1 + ℓ') (wokE κ' ℓ') := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl hi5
@@ -129,8 +129,8 @@ theorem finOK_EOf {pl : PLv} (hpl : roundsCheckOf pl = true) (κ ℓ h kq t c gq
     (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (h4 : 4 < pl.length) (hgq : gq ≤ 64)
     (hN : roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ h)
     (hD : roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ κ - 1 + ℓ) (hk : (lvOf pl 4).2.2.1 = ℓ)
-    (hq : 8 * ((lvOf pl 4).2.2.2.1 - 1) ^ t * 2 ^ 128 + 8 * (t + 1) * 0 * (2 ^ h) ^ t ≤
-      7 * 2 ^ gq * (2 ^ h) ^ t) :
+    (hq : 32 * ((lvOf pl 4).2.2.2.1 - 1) ^ t * 2 ^ 128 + 32 * (t + 1) * 0 * (2 ^ h) ^ t ≤
+      25 * 2 ^ gq * (2 ^ h) ^ t) :
     FinOK chalE2 εW (finEOf pl κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht) ((lvOf pl 4).2.2.2.1 - ℓ) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl h4
   rw [hN, hD, hk] at h1
@@ -246,9 +246,9 @@ structure MidRow.Ok (pl : PLv) (r : MidRow) : Prop where
   hk : (lvOf pl r.i).2.2.1 = r.ℓ
   hgap : 2 ^ r.h' * (2 ^ r.κ' - 1 + r.ℓ') < r.A' * r.A'
   hadm : Lvm6.Params.admits ((jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ')).choose 2 * (r.ko + 1)) (Lvm6.Params17.midOodGrind r.i) = true
-  hq : 8 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
-    8 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
-      7 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t
+  hq : 32 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
+    32 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
+      25 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t
 
 instance (pl : PLv) (r : MidRow) : Decidable (r.Ok pl) :=
   decidable_of_iff (0 + r.ℓ' + r.κ' = r.ko + 1 ∧ r.ko + 1 < 64 ∧ 1 ≤ r.ℓ ∧ r.ℓ ≤ 64 ∧ r.h ≤ 64 ∧
@@ -257,9 +257,9 @@ instance (pl : PLv) (r : MidRow) : Decidable (r.Ok pl) :=
       roundD (lvOf pl r.i).1 (lvOf pl r.i).2.2.1 = 2 ^ (r.ko + 1) - 1 + r.ℓ ∧
       (lvOf pl r.i).2.2.1 = r.ℓ ∧ 2 ^ r.h' * (2 ^ r.κ' - 1 + r.ℓ') < r.A' * r.A' ∧
       Lvm6.Params.admits ((jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ')).choose 2 * (r.ko + 1)) (Lvm6.Params17.midOodGrind r.i) = true ∧
-      8 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
-        8 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
-          7 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t)
+      32 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
+        32 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
+          25 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t)
     ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q⟩,
       fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q⟩⟩
 
@@ -277,16 +277,16 @@ structure FinRow.Ok (pl : PLv) (r : FinRow) : Prop where
   hN : roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ r.h
   hD : roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ r.κ - 1 + r.ℓ
   hk : (lvOf pl 4).2.2.1 = r.ℓ
-  hq : 8 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-    7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t
+  hq : 32 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 32 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
+    25 * 2 ^ r.gq * (2 ^ r.h) ^ r.t
 
 instance (pl : PLv) (r : FinRow) : Decidable (r.Ok pl) :=
   decidable_of_iff (r.κ < 64 ∧ 1 ≤ r.ℓ ∧ r.ℓ ≤ 64 ∧ r.h ≤ 64 ∧ 0 < r.c ∧ r.c * r.h ≤ 128 ∧
       r.t ≤ (r.kq + 1) * r.c ∧ 4 < pl.length ∧ r.gq ≤ 64 ∧
       roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ r.h ∧
       roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ r.κ - 1 + r.ℓ ∧ (lvOf pl 4).2.2.1 = r.ℓ ∧
-      8 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-        7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t)
+      32 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 32 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
+        25 * 2 ^ r.gq * (2 ^ r.h) ^ r.t)
     ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩,
       fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩⟩
 
@@ -374,8 +374,8 @@ theorem finOK_EOfI {pl : PLv} (hpl : roundsCheckOf pl = true) (i κ ℓ h kq t c
     (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (hi : i < pl.length) (hgq : gq ≤ 64)
     (hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ h)
     (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ κ - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
-    (hq : 8 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 + 8 * (t + 1) * 0 * (2 ^ h) ^ t ≤
-      7 * 2 ^ gq * (2 ^ h) ^ t) :
+    (hq : 32 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 + 32 * (t + 1) * 0 * (2 ^ h) ^ t ≤
+      25 * 2 ^ gq * (2 ^ h) ^ t) :
     FinOK chalE2 εW (finEOfI pl i κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht) ((lvOf pl i).2.2.2.1 - ℓ) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl hi
   rw [hN, hD, hk] at h1
@@ -411,16 +411,16 @@ structure FinRowI.Ok (pl : PLv) (i : ℕ) (r : FinRow) : Prop where
   hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ r.h
   hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ r.κ - 1 + r.ℓ
   hk : (lvOf pl i).2.2.1 = r.ℓ
-  hq : 8 * ((lvOf pl i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-    7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t
+  hq : 32 * ((lvOf pl i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 32 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
+    25 * 2 ^ r.gq * (2 ^ r.h) ^ r.t
 
 instance (pl : PLv) (i : ℕ) (r : FinRow) : Decidable (FinRowI.Ok pl i r) :=
   decidable_of_iff (r.κ < 64 ∧ 1 ≤ r.ℓ ∧ r.ℓ ≤ 64 ∧ r.h ≤ 64 ∧ 0 < r.c ∧ r.c * r.h ≤ 128 ∧
       r.t ≤ (r.kq + 1) * r.c ∧ i < pl.length ∧ r.gq ≤ 64 ∧
       roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ r.h ∧
       roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ r.κ - 1 + r.ℓ ∧ (lvOf pl i).2.2.1 = r.ℓ ∧
-      8 * ((lvOf pl i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-        7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t)
+      32 * ((lvOf pl i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 32 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
+        25 * 2 ^ r.gq * (2 ^ r.h) ^ r.t)
     ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩,
       fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩⟩
 
@@ -462,32 +462,32 @@ theorem ladAt4_ok {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : 
 /-! ## The deployed three-level ladder -/
 
 theorem midRow_P17 : (List.range 2).map (midRow P17 Lvm6.Params17.levels) =
-    [⟨0, 17, 6, 21, 14, 4, 19, 12, 75, 6, 17, 95959 - 4⟩,
-     ⟨1, 13, 4, 19, 9, 5, 17, 7, 45, 6, 18, 8973 - 5⟩] := by decide +kernel
+    [⟨0, 16, 5, 19, 12, 5, 18, 18, 110, 6, 20, 34283 - 5⟩,
+     ⟨1, 11, 5, 18, 8, 4, 16, 5, 38, 7, 17, 4470 - 4⟩] := by decide +kernel
 
-theorem finRow_P17 : finRow P17 2 = ⟨9, 5, 17, 4, 29, 7, 16⟩ := by decide +kernel
+theorem finRow_P17 : finRow P17 2 = ⟨8, 4, 16, 3, 29, 8, 17⟩ := by decide +kernel
 
 private theorem mid0_valid : (midRow P17 Lvm6.Params17.levels 0).Ok Lvm6.Params17.levels := by decide +kernel
 private theorem mid1_valid : (midRow P17 Lvm6.Params17.levels 1).Ok Lvm6.Params17.levels := by decide +kernel
 private theorem fin_valid : FinRowI.Ok Lvm6.Params17.levels 2 (finRow P17 2) := by decide +kernel
 
-noncomputable def finD : FinLv E2 WtE (2 ^ 17) 5 :=
-  finEOfI Lvm6.Params17.levels 2 9 5 17 4 29 7 16
+noncomputable def finD : FinLv E2 WtE (2 ^ 16) 4 :=
+  finEOfI Lvm6.Params17.levels 2 8 4 16 3 29 8 17
     fin_valid.hκ fin_valid.hℓ fin_valid.hℓ' fin_valid.hh fin_valid.hc fin_valid.hch fin_valid.ht
 
-noncomputable def mid1 : MidLv E2 WtE (2 ^ 19) 4 (2 ^ 17) 5 :=
+noncomputable def mid1 : MidLv E2 WtE (2 ^ 18) 5 (2 ^ 16) 4 :=
   midAt P17 Lvm6.Params17.levels 1 mid1_valid
 
-noncomputable def mid0 : MidLv E2 WtE (2 ^ 21) 6 (2 ^ 19) 4 :=
+noncomputable def mid0 : MidLv E2 WtE (2 ^ 19) 5 (2 ^ 18) 5 :=
   midAt P17 Lvm6.Params17.levels 0 mid0_valid
 
-noncomputable def ladD : Lad E2 WtE (2 ^ 21) 6 :=
+noncomputable def ladD : Lad E2 WtE (2 ^ 19) 5 :=
   .mid mid0 (.mid mid1 (.fin finD))
 
-theorem ladD_ok : LadOK chalE2 εW ladD (750014 - 6) := by
+theorem ladD_ok : LadOK chalE2 εW ladD (263530 - 5) := by
   have h : roundsCheckOf Lvm6.Params17.levels = true := by decide +kernel
   exact ⟨midOK_At h 0 mid0_valid, midOK_At h 1 mid1_valid,
-    finOK_EOfI h 2 9 5 17 4 29 7 16 fin_valid.hκ fin_valid.hℓ fin_valid.hℓ' fin_valid.hh
+    finOK_EOfI h 2 8 4 16 3 29 8 17 fin_valid.hκ fin_valid.hℓ fin_valid.hℓ' fin_valid.hh
       fin_valid.hc fin_valid.hch fin_valid.ht fin_valid.hi fin_valid.hgq fin_valid.hN
       fin_valid.hD fin_valid.hk fin_valid.hq⟩
 
@@ -495,20 +495,20 @@ theorem ladD_ok : LadOK chalE2 εW ladD (750014 - 6) := by
 
 theorem ladD_i : ladD.i = 0 := rfl
 
-theorem ladD_dom : ladD.dom = domE 21 (by norm_num) := rfl
+theorem ladD_dom : ladD.dom = domE 19 (by norm_num) := rfl
 
-theorem ladD_d : ladD.d = 2 ^ 18 - 1 + 6 := rfl
+theorem ladD_d : ladD.d = 2 ^ 17 - 1 + 5 := rfl
 
-theorem ladD_word : ladD.word = wordE true 0 (0 + 6) 21 := rfl
+theorem ladD_word : ladD.word = wordE true 0 (0 + 5) 19 := rfl
 
 /-- The deployed levels as literal `midE`/`finE` applications (the rows of `midRow_P17`, `finRow_P17`). -/
-theorem mid0_eq : mid0 = midE 0 17 6 21 14 4 19 12 75 6 17 (95959 - 4) true (by norm_num) (by norm_num)
+theorem mid0_eq : mid0 = midE 0 16 5 19 12 5 18 18 110 6 20 (34283 - 5) true (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem mid1_eq : mid1 = midE 1 13 4 19 9 5 17 7 45 6 18 (8973 - 5) false (by norm_num) (by norm_num)
+theorem mid1_eq : mid1 = midE 1 11 5 18 8 4 16 5 38 7 17 (4470 - 4) false (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
 
-theorem finD_eq : finD = finEOfI Lvm6.Params17.levels 2 9 5 17 4 29 7 16
+theorem finD_eq : finD = finEOfI Lvm6.Params17.levels 2 8 4 16 3 29 8 17
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) := rfl
 
@@ -516,26 +516,25 @@ theorem finD_eq : finD = finEOfI Lvm6.Params17.levels 2 9 5 17 4 29 7 16
 
 /-! ## The opening -/
 
-/-- The first 24 entries of a list, padded with zeros (`M = 24`; the name is `P18`'s until the port's
-rename). -/
-def padD (y : List E2) : List E2 := List.ofFn fun i : Fin 24 ↦ y.getD i 0
+/-- The first 22 entries of a list, padded with zeros (`M = 22`). -/
+def padD (y : List E2) : List E2 := List.ofFn fun i : Fin 22 ↦ y.getD i 0
 
-/-- **The batched claim's weight** at level 0: `Φ(y) = cl(y[6..24) ++ y[..6))` (the lane bits are the
-stack index's top six bits, FORMAT6 §6.5 placement), read on the first 24 entries. -/
-noncomputable def w₀ (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 6) :=
-  (18, fun y ↦ cl.1 ((padD y).drop 6 ++ (padD y).take 6))
+/-- **The batched claim's weight** at level 0: `Φ(y) = cl(y[5..22) ++ y[..5))` (the lane bits are the
+stack index's top five bits, FORMAT6 §6.5 placement), read on the first 22 entries. -/
+noncomputable def w₀ (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 5) :=
+  (17, fun y ↦ cl.1 ((padD y).drop 5 ++ (padD y).take 5))
 
 /-- **The deployed opening program** of a batched claim (FORMAT6 §6.6 at `P17`). -/
 noncomputable def whirP (cl : (List E2 → E2) × E2) : VerifierProgram Bool :=
   ladP chalE2 ladD (w₀ cl) cl.2
 
 /-- **The deployed opening rejects from the descent invariant** at level 0's start agreement, for a
-claim whose weight is affine in each of its 24 variables (in the rotated order of `w₀`). -/
+claim whose weight is affine in each of its 22 variables (in the rotated order of `w₀`). -/
 noncomputable def whirSpecD (cl : (List E2 → E2) × E2)
-    (hma : MA 24 (w₀ cl).2) :
+    (hma : MA 22 (w₀ cl).2) :
     Spec (whirP cl) (fun h ↦ (commits h).length = 1 ∧
-      TViol (domE 21 (by norm_num)) (wordE true 0 (0 + 6) 21 (commits h)) (WtE.den (w₀ cl)) cl.2
-        (750014 - 6) (2 ^ 18 - 1 + 6) (fun _ ↦ True)) (fun b _ ↦ b = false) εW 0 0 :=
-  ladSpec ladD (750014 - 6) ladD_ok (w₀ cl) cl.2 ⟨rfl, hma⟩
+      TViol (domE 19 (by norm_num)) (wordE true 0 (0 + 5) 19 (commits h)) (WtE.den (w₀ cl)) cl.2
+        (263530 - 5) (2 ^ 17 - 1 + 5) (fun _ ↦ True)) (fun b _ ↦ b = false) εW 0 0 :=
+  ladSpec ladD (263530 - 5) ladD_ok (w₀ cl) cl.2 ⟨rfl, hma⟩
 
 end Lvm6.Whir
