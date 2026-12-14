@@ -93,9 +93,9 @@ theorem replay_header_key {prog : Shape → Digest → List UInt8 → VerifierPr
 
 theorem layered_queries (vk c : Digest) (p : Proof) (H : ByteArray → Digest) :
     ((fastVerifier vk c p).queries H).length ≤ qVlvm := by
-  unfold fastVerifier
-  split
-  · exact runSmallCaps_cost _ _ _ _ _
-  · simp [OProg.queries]
+  by_cases h : guard6 = true
+  · rw [fastVerifier_on h, layeredVS]
+    exact runSmallCaps_cost _ _ _ _ _
+  · simp [fastVerifier, dif_neg h, OProg.queries]
 
 end Multiproof.SmallCaps

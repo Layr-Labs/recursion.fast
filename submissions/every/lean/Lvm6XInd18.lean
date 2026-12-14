@@ -80,26 +80,26 @@ def SclOK (M : Mem) (a n : ℕ) (v : List E2) : Prop := ∀ k < n, rdE2 M (a + 2
 /-- **FrontA's cells** lie in `[regs, wB6 0)` (below every region the descent writes). -/
 def CellsOK (F : FrontA) : Prop :=
   (∀ i < 3, ∀ k < rndD i, regs ≤ F.ch i k ∧ F.ch i k + 4 ≤ wB6 0) ∧
-    (∀ i < 2, regs ≤ F.hi i ∧ F.hi i + 2 * rndD i + 1 ≤ wB6 0) ∧ regs ≤ F.s ∧ F.s + 2 * (2 ^ 9 + 5) + 1 ≤ wB6 0
+    (∀ i < 2, regs ≤ F.hi i ∧ F.hi i + 2 * rndD i + 1 ≤ wB6 0) ∧ regs ≤ F.s ∧ F.s + 2 * (2 ^ 8 + 5) + 1 ≤ wB6 0
 
 /-- **The heap the descent starts from** for the opening's witnesses: level 0's rows (W1's `wordE true 0`), levels
-1–4's words position-major at `wB6 i`, the challenge pairs, the high parts, the final scalars at FrontA's cells. -/
+1–2's words position-major at `wB6 i`, the challenge pairs, the high parts, the final scalars at FrontA's cells. -/
 structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
     (rs0 : List (Rnd E2)) (o0 : TailOut E2 mid0.L.ko mid0.L.t (2 ^ 21)) (rs1 : List (Rnd E2))
     (o1 : TailOut E2 mid1.L.ko mid1.L.t (2 ^ 19)) (rs2 : List (Rnd E2)) (sc : List E2) :
     Prop where
   rows0 : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-    (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
-    wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-    ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0
+    (∀ p < 2 ^ 21, c.2.2 p = List.replicate 0 0 ++ row p) ∧
+    wordE true 0 (0 + 5) 21 [c] = wordE true 0 (0 + 5) 21 cs ∧
+    ∀ p < 2 ^ 21, ∀ t < 32, rdK M (wB6 0 + 32 * p + t) = (row p).getD t 0
   w1 : HoldsW M (wB6 1) 19 (0 + 4) (mid1.word (cs.take (mid1.i + 1)))
   w2 : HoldsW M (wB6 2) 17 (0 + 5) (finD.word (cs.take (finD.i + 1)))
-  ch0 : ChOK M (F.ch 0) 6 rs0
+  ch0 : ChOK M (F.ch 0) 5 rs0
   ch1 : ChOK M (F.ch 1) 4 rs1
   ch2 : ChOK M (F.ch 2) 5 rs2
-  hi0 : SclOK M (F.hi 0) 6 o0.hi
+  hi0 : SclOK M (F.hi 0) 5 o0.hi
   hi1 : SclOK M (F.hi 1) 4 o1.hi
-  sc : SclOK M F.s (2 ^ 9 + 5) sc
+  sc : SclOK M F.s (2 ^ 8 + 5) sc
 
 theorem rdE2_agree {s₀ s : St} {b a : ℕ} (hA : Agree s₀ s b) (ha : regs ≤ a) (hb : a + 2 ≤ b) :
     rdE2 s.M a = rdE2 s₀.M a :=
@@ -132,13 +132,13 @@ theorem num {i : ℕ} (h1 : 1 ≤ i) (h5 : i < 3) :
   interval_cases i <;> decide +kernel
 
 theorem num_0 :
-    (∀ k ≤ 6, regs ≤ bfD 0 k ∧ bfD 0 k + bsz 21 0 6 k ≤ 2 ^ 31 ∧ wB6 0 + 96468992 ≤ bfD 0 k ∧
-      bfD 0 k + bsz 21 0 6 k ≤ colBD 0) ∧
-    (∀ k ≤ 6, ∀ k' ≤ 6, k ≠ k' → bfD 0 k + bsz 21 0 6 k ≤ bfD 0 k' ∨ bfD 0 k' + bsz 21 0 6 k' ≤ bfD 0 k) ∧
-    (∀ k ≤ 6, (tbD 0 + 2 * 6 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 6 k ≤ tbD 0) ∧
-      (tSD 0 + 2 * 6 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 6 k ≤ tSD 0)) ∧
-    wB6 0 + 96468992 ≤ tbD 0 ∧ tbD 0 + 2 * 6 ≤ tSD 0 ∧ tSD 0 + 2 * 6 ≤ colBD 0 ∧ regs ≤ wB6 0 ∧
-    ((gsD 0).map GroupX.nr).sum = 6 ∧ 67 ≤ ncD 0 6 ∧ wB6 0 + 96468992 ≤ bDep := by
+    (∀ k ≤ 5, regs ≤ bfD 0 k ∧ bfD 0 k + bsz 21 0 5 k ≤ 2 ^ 31 ∧ wB6 0 + 67108864 ≤ bfD 0 k ∧
+      bfD 0 k + bsz 21 0 5 k ≤ colBD 0) ∧
+    (∀ k ≤ 5, ∀ k' ≤ 5, k ≠ k' → bfD 0 k + bsz 21 0 5 k ≤ bfD 0 k' ∨ bfD 0 k' + bsz 21 0 5 k' ≤ bfD 0 k) ∧
+    (∀ k ≤ 5, (tbD 0 + 2 * 5 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 5 k ≤ tbD 0) ∧
+      (tSD 0 + 2 * 5 ≤ bfD 0 k ∨ bfD 0 k + bsz 21 0 5 k ≤ tSD 0)) ∧
+    wB6 0 + 67108864 ≤ tbD 0 ∧ tbD 0 + 2 * 5 ≤ tSD 0 ∧ tSD 0 + 2 * 5 ≤ colBD 0 ∧ regs ≤ wB6 0 ∧
+    ((gsD 0).map GroupX.nr).sum = 5 ∧ 64 ≤ ncD 0 5 ∧ wB6 0 + 67108864 ≤ bDep := by
   decide +kernel
 
 /-! ## Levels 1–4 after their start -/
@@ -247,11 +247,11 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
     (hG4 : ∀ x, regs ≤ x → (x < colBD 0 ∨ colBD 0 + 2 * strD 0 ≤ x) → rd s1.M x = rd s.M x)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {rs : List (Rnd E2)}
     (hrows : ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
-      wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-      ∀ p < 2 ^ 21, ∀ t < 46, rdK s.M (wB6 0 + 46 * p + t) = (row p).getD t 0)
-    (hch : ChOK s.M (F.ch 0) 6 rs) :
-    LvRun I 0 L s 21 (dD 0) (tbD 0) (tSD 0) 0 6 (ncD 0) 67 0 (domE 21 (by norm_num)) rs
+      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 0 0 ++ row p) ∧
+      wordE true 0 (0 + 5) 21 [c] = wordE true 0 (0 + 5) 21 cs ∧
+      ∀ p < 2 ^ 21, ∀ t < 32, rdK s.M (wB6 0 + 32 * p + t) = (row p).getD t 0)
+    (hch : ChOK s.M (F.ch 0) 5 rs) :
+    LvRun I 0 L s 21 (dD 0) (tbD 0) (tSD 0) 0 5 (ncD 0) 64 0 (domE 21 (by norm_num)) rs
       (mid0.word (cs.take (mid0.i + 1))) Tc := by
   have htr : semXIR I L.tr s = semXIR I (tr0IR 21 (wB6 0) (bfD 0) (F.ch 0) (tbD 0) (tSD 0)) s1 := by
     rw [htrE, semXIR_seq, hs1e]
@@ -264,20 +264,20 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
   have e20 : (2 : ℕ) ^ 21 = 2097152 := by norm_num
   have hc0 : colBD 0 = 1610612736 := rfl
   have hs0 : strD 0 = 2097152 := by norm_num [strD, ht6]
-  have e46 : 46 * 2 ^ 21 = 96468992 := by norm_num
+  have e46 : 32 * 2 ^ 21 = 67108864 := by norm_num
   obtain ⟨n1, n2, n3, -, n5, n6, -, -, -, -⟩ := num_0
   obtain ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, -, -, l12⟩ := layoutD (i := 0) (by norm_num)
   have hs1 : s1.M.size = s.M.size := by
     have := congrArg (fun t : St ↦ t.M.size) htr
     simp only [size_sem] at this
     exact this.symm
-  have hcF : ∀ k < 6, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ wB6 0 := fun k hk ↦ hF.1 0 (by norm_num) k hk
+  have hcF : ∀ k < 5, regs ≤ F.ch 0 k ∧ F.ch 0 k + 4 ≤ wB6 0 := fun k hk ↦ hF.1 0 (by norm_num) k hk
   obtain ⟨row, c, hc1, hcr, hweq, hrow⟩ := hrows
-  have hrow1 : ∀ p < 2 ^ 21, ∀ t < 46, rdK s1.M (wB6 0 + 46 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
+  have hrow1 : ∀ p < 2 ^ 21, ∀ t < 32, rdK s1.M (wB6 0 + 32 * p + t) = (row p).getD t 0 := fun p hp t ht ↦ by
     rw [← hrow p hp t ht]
     simp only [rdK]
     rw [hG4 _ (by omega) (Or.inl (by omega))]
-  have hch1 : ∀ k < 6, rdE2 s1.M (F.ch 0 k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
+  have hch1 : ∀ k < 5, rdE2 s1.M (F.ch 0 k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
       rdE2 s1.M (F.ch 0 k + 2) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).2 := fun k hk ↦ by
     obtain ⟨c1, c2⟩ := hcF k hk
     rw [rdE2_of_frame (hG4 _ c1 (Or.inl (by omega))) (hG4 _ (by omega) (Or.inl (by omega))),
@@ -295,8 +295,8 @@ theorem lvRunD_0 (I : Array Word) (F : FrontA) (hF : CellsOK F) (L : LevelX)
   rw [← htr] at t1 t2 t3 t4 t6
   have hM0 : 2 ^ 31 ≤ (semXIR I tr s).M.size := by rw [size_sem]; exact hsz
   refine lvRun_post I 0 ⟨tr, gsD 0, BD 0, colBD 0, strD 0⟩ s s1 (h := 21) rfl (by norm_num)
-    (fun x ↦ (∀ k ≤ 6, x < bfD 0 k ∨ bfD 0 k + bsz 21 0 6 k ≤ x) ∧
-      (x < tbD 0 ∨ tbD 0 + 2 * 6 ≤ x) ∧ (x < tSD 0 ∨ tSD 0 + 2 * 6 ≤ x))
+    (fun x ↦ (∀ k ≤ 5, x < bfD 0 k ∨ bfD 0 k + bsz 21 0 5 k ≤ x) ∧
+      (x < tbD 0 ∨ tbD 0 + 2 * 5 ≤ x) ∧ (x < tSD 0 ∨ tSD 0 + 2 * 5 ≤ x))
     hG2 hG3 (fun x _ hlx ↦ absurd hlx (Nat.not_lt_zero x)) t1 t2 t3 t4
     (fun x hx ho ↦ t6 x hx ho.1 ho.2.1 ho.2.2)
     (fun x (hx1 : colBD 0 ≤ x) _ ↦ ⟨fun k hk ↦ Or.inr (by have := (n1 k hk).2.2.2; omega), Or.inr (by omega),
@@ -345,7 +345,7 @@ theorem mach_of (I : Array Word) (F : FrontA) (hF : CellsOK F) (s₀ : St) (hM :
     (hH : ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
       RunMid mid0 l rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 →
       RunFin finD l2 rs2 sc → FrontHeap F s₀.M cs rs0 o0 rs1 o1 rs2 sc) :
-    Mach I (LvD F) 67 bDep s₀ cs l := by
+    Mach I (LvD F) 64 bDep s₀ cs l := by
   intro rs0 o0 l1 rs1 o1 l2 rs2 sc r0 r1 r2
   have H := hH rs0 o0 l1 rs1 o1 l2 rs2 sc r0 r1 r2
   have hw0 : wB6 0 = 134217728 := rfl
@@ -361,12 +361,12 @@ theorem mach_of (I : Array Word) (F : FrontA) (hF : CellsOK F) (s₀ : St) (hM :
     have hc3 : colBD 2 = 429400192 := rfl
     have hs3 : strD 2 = 131072 := by norm_num [strD, ht6]
     obtain ⟨hs1, hs2⟩ := hF.2.2
-    obtain ⟨a1, a2, a3, a4⟩ := startIR_cols I s₀ hM (κ := 9) (ℓ := 5) (sA := F.s) (colB := colBD 2)
+    obtain ⟨a1, a2, a3, a4⟩ := startIR_cols I s₀ hM (κ := 8) (ℓ := 5) (sA := F.s) (colB := colBD 2)
       (str := strD 2) (by omega) hs1 (by norm_num [hs3]) (by omega) (by omega) (by omega) (Or.inr (by omega))
       H.sc
     refine ⟨tbD 2, tSD 2, ncD 2, fun _ x ↦ sc.getD x 0, rep_start_2 sc, ?_⟩
     exact lvRunD I F hF (i := 2) (by norm_num) (by norm_num) (LvD F 2) rfl rfl (by decide) s₀ _ hsz _ rfl rfl a3 a4
-      (fun u i' x hx ↦ a1 u i' x (by have : dD 2 = 2 ^ 9 - 1 + 5 := rfl; omega)) a2 H.w2 H.ch2
+      (fun u i' x hx ↦ a1 u i' x (by have : dD 2 = 2 ^ 8 - 1 + 5 := rfl; omega)) a2 H.w2 H.ch2
   · intro U ⟨Tc', hR', hcols⟩ hA hI
     exact ⟨tbD 1, tSD 1, ncD 1, candC (kapD 1) Tc' o1.hi, rep_start_1 hR' o1.hi,
       glueRun I F hF (i := 1) (by norm_num) (by norm_num) rfl (by decide) s₀ _ hA hI (hS 1) hcols H.hi1 H.w1
@@ -385,34 +385,34 @@ theorem mach_of (I : Array Word) (F : FrontA) (hF : CellsOK F) (s₀ : St) (hM :
 
 /-! ## The output map -/
 
-/-- **`finX` writes `decD U`** from level 0's first 67 columns representing `U`. -/
-theorem finOut (F : FrontA) : FinOut finX (LvD F 0) 67 := by
+/-- **`finX` writes `decD U`** from level 0's first 64 columns representing `U`. -/
+theorem finOut (F : FrontA) : FinOut finX (LvD F 0) 64 := by
   intro I s U ⟨Tc, hR, hC⟩ hI hO hsz
   have hc0 : colBD 0 = 1610612736 := rfl
   have hs0 : strD 0 = 2097152 := by norm_num [strD, ht6]
-  have hst : stride6 = 262144 := rfl
+  have hst : stride6 = 131072 := rfl
   have hcb : colB6 = 67108864 := rfl
   have hreg : regs = 256 := rfl
   have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
   have e30 : (2 : ℕ) ^ 31 = 2147483648 := by norm_num
-  have hsrc : ∀ m < 34, regs ≤ colBD 0 + strD 0 * (2 * m) ∧ colBD 0 + strD 0 * (2 * m) + stride6 < 2 ^ 64 ∧
-      (colBD 0 + strD 0 * (2 * m) + stride6 ≤ colB6 ∨ colB6 + 34 * stride6 ≤ colBD 0 + strD 0 * (2 * m)) :=
+  have hsrc : ∀ m < 32, regs ≤ colBD 0 + strD 0 * (2 * m) ∧ colBD 0 + strD 0 * (2 * m) + stride6 < 2 ^ 64 ∧
+      (colBD 0 + strD 0 * (2 * m) + stride6 ≤ colB6 ∨ colB6 + 32 * stride6 ≤ colBD 0 + strD 0 * (2 * m)) :=
     fun m hm ↦ by rw [hs0]; omega
-  obtain ⟨-, -, f3, f4⟩ := finIR_sem I (fun m ↦ colBD 0 + strD 0 * (2 * m)) hsrc 34 le_rfl s hI (by omega)
+  obtain ⟨-, -, f3, f4⟩ := finIR_sem I (fun m ↦ colBD 0 + strD 0 * (2 * m)) hsrc 32 le_rfl s hI (by omega)
   refine ⟨f3, f4.trans hO, finIR_heapHolds I _ hsrc s hI (by omega) _ fun m hm r hr ↦ ?_⟩
-  let u : Fin (0 + 6) → Bool := fun i ↦ m.testBit i
-  have hu : bitsToNat u = m := bitsToNat_testBit (κ := 0 + 6) (by norm_num; omega)
-  have e1 : (fun i : Fin (0 + 6) ↦ (m * stride6 + r).testBit (18 + i)) = u := funext fun i ↦ by
-    rw [show 18 + (i : ℕ) = i + 18 by omega, ← Nat.testBit_div_two_pow,
-      show (m * stride6 + r) / 2 ^ 18 = m by rw [hst]; omega]
-  have e2 : bitsToNat (fun i : Fin 18 ↦ (m * stride6 + r).testBit i) = r := by
-    have : (fun i : Fin 18 ↦ (m * stride6 + r).testBit i) = fun i : Fin 18 ↦ r.testBit i := funext fun i ↦ by
-      have hr' : (m * stride6 + r) % 2 ^ 18 = r := by rw [hst]; omega
+  let u : Fin (0 + 5) → Bool := fun i ↦ m.testBit i
+  have hu : bitsToNat u = m := bitsToNat_testBit (κ := 0 + 5) (by norm_num; omega)
+  have e1 : (fun i : Fin (0 + 5) ↦ (m * stride6 + r).testBit (17 + i)) = u := funext fun i ↦ by
+    rw [show 17 + (i : ℕ) = i + 17 by omega, ← Nat.testBit_div_two_pow,
+      show (m * stride6 + r) / 2 ^ 17 = m by rw [hst]; omega]
+  have e2 : bitsToNat (fun i : Fin 17 ↦ (m * stride6 + r).testBit i) = r := by
+    have : (fun i : Fin 17 ↦ (m * stride6 + r).testBit i) = fun i : Fin 17 ↦ r.testBit i := funext fun i ↦ by
+      have hr' : (m * stride6 + r) % 2 ^ 17 = r := by rw [hst]; omega
       conv_rhs => rw [← hr']
       rw [Nat.testBit_mod_two_pow, decide_eq_true i.isLt, Bool.true_and]
     rw [this]
     exact bitsToNat_testBit (by rw [hst] at hr; omega)
-  have hc := hC u 0 (by rw [hu]; show 2 * m + 0 < 67; omega) r (by rw [hst] at hr; norm_num; omega)
+  have hc := hC u 0 (by rw [hu]; show 2 * m + 0 < 64; omega) r (by rw [hst] at hr; norm_num; omega)
   rw [hu, coord0_E2] at hc
   have hc2 : rdK s.M (colBD 0 + strD 0 * (2 * m) + r) = (Tc u r).re := hc
   simp only [stW]
@@ -445,7 +445,7 @@ def FrontIn (Φ : Phases) (fill : XIR) (F : FrontA) : Prop :=
 
 /-- **`DescIn` at `P17`** from the front's facts (EXG's levels and glue discharged). -/
 theorem descIn {Φ : Phases} {fill : XIR} {F : FrontA} (hFr : FrontIn Φ fill F) (hF : CellsOK F) :
-    DescIn Φ fill (LvD F) 67 bDep := by
+    DescIn Φ fill (LvD F) 64 bDep := by
   intro vk c π L x h hE hl N₀ cl h1
   obtain ⟨hI, hO, hH⟩ := hFr vk c π L x h hE hl N₀ cl h1
   have hsz : 2 ^ 31 ≤ (fillStG fill c π L).M.size := by

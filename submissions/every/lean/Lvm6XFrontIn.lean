@@ -203,13 +203,13 @@ theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR 
     rs.length = 5 ∧
     (∀ k < 5, ∃ c c' : E, h[N + 7 * k + 5]? = some (Ev.sample c) ∧ h[N + 7 * k + 6]? = some (Ev.sample c') ∧
       (rs.getD k default).α = e2OfE c ∧ (rs.getD k default).β = e2OfE c') ∧
-    (∀ k < 517, ∃ x, h[N + 7 * 5 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
+    (∀ k < 261, ∃ x, h[N + 7 * 5 + k]? = some (Ev.read x) ∧ sc.getD k 0 = e2OfE x) := by
   obtain ⟨l₁, l₃, l₄, hl, h1, h3⟩ := hR
   have a1 : l₁.length = 35 := (after_length _ (follows_roundsP finD.g 5) h1).trans length_rounds5
   obtain ⟨hlen, hr⟩ := roundsP_run 5 h1
-  have hnf : finD.Fv.nf = 517 := rfl
+  have hnf : finD.Fv.nf = 261 := rfl
   rw [hnf] at h3
-  obtain ⟨a3, hv⟩ := readFs_run 517 h3
+  obtain ⟨a3, hv⟩ := readFs_run 261 h3
   have hg : ∀ j, h[N + j]? = (l₁ ++ (l₃ ++ l₄))[j]? := fun j => by rw [← hl, List.getElem?_drop]
   refine ⟨hlen, fun k hk => ?_, fun k hk => ?_⟩
   · obtain ⟨c, c', b1, b2, b3, b4⟩ := hr k hk
@@ -232,8 +232,8 @@ def ChF (M : Mem) (i : ℕ) (rs : List (Rnd E2)) : Prop :=
 /-- Level `i`'s high parts (`glueIR_cols`' `hhi`). -/
 def HiF (M : Mem) (i : ℕ) (hi : List E2) : Prop := ∀ k < rndD i, rdE2 M (FDep.hi i + 2 * k) = hi.getD k 0
 
-/-- The final scalars at `P17` (`2^9 + 5 = 517`; `SF` at `P17`'s 8). -/
-def SF (M : Mem) (sc : List E2) : Prop := ∀ k < 517, rdE2 M (FDep.s + 2 * k) = sc.getD k 0
+/-- The final scalars at `P17` (`2^8 + 5 = 261`). -/
+def SF (M : Mem) (sc : List E2) : Prop := ∀ k < 261, rdE2 M (FDep.s + 2 * k) = sc.getD k 0
 
 /-- **The front's cells on every decomposition of the opening's log** `h.drop ND` into the levels' runs. -/
 def FrontSeg (M : Mem) (h : List Ev) : Prop :=
@@ -267,7 +267,7 @@ theorem mem_hi {i k : ℕ} (hi : i < 2) (hk : k < rndD i) :
     List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩⟩))))
 
 /-- `mem_s` (twin at `P17`). -/
-theorem mem_s {k : ℕ} (hk : k < 517) : (ND + baseD 2 + 7 * 5 + k, FDep.s + 2 * k) ∈ reqs := by
+theorem mem_s {k : ℕ} (hk : k < 261) : (ND + baseD 2 + 7 * 5 + k, FDep.s + 2 * k) ∈ reqs := by
   unfold reqs
   exact List.mem_append.2 (Or.inr (List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩))
 
