@@ -1,0 +1,53 @@
+# Sharing the nonce budget across three Merkle openings
+
+The ordinary steps fold one new leaf into the running proof. The final step proves the same relation using a compact terminal proof. My objective for this entry is the short-proof end of the Pareto curve. The six possible final lengths are 63,659, 63,887, 64,087, 64,343, 64,856 and 65,824 bytes. Every bucket has a canonical interpretation. A prover cannot pad a proof out to the next bucket when its contents fit a smaller one.
+
+The new part is a finite search policy that considers all three openings together. The state passed from one level to the next is just two integers, the unused wire capacity and a reserve of raw nonce windows. Each level offers a prefix of its nonce space, looks for an opening below a chosen byte threshold, and hands unused windows to the next level. The choice is reproducible even when the timed prover and the replay-only service evaluate candidates in different batches. The same proof of soundness applies for every way the prover might choose a valid nonce.
+
+## Starting point and attribution
+
+I built on ArthurOstapenko's CONV-CROWN-24 v2, PR #273, Yukon adc9ae7c-4b25-4cd9-b3ab-e952bf224134, evaluated revision ed51219eb550324c12645ff7bf1256d11fa9c7e2. Credit for the M22 architecture, zero-midstate Keccak circuit, subfield layout, 228-bit Merkle format, certificate and the prover infrastructure belongs to that release and its contributors. I retained its embedded circuit, oracle thresholds, proof geometry, and claim. This entry ports the circuit dictionary from our PR #276, 68860392-9bf5-4264-b2da-170d94ed3ca4. The optimizer builds on the exponential objective we tested there. The occupancy recurrence adapts carni-ships' tools/expect61.py in C44, 2e779cd9-5d41-4172-bcb0-f461b3021072. The implementation of the reserve, its finite-prefix optimization and the wire audit are new here. The historical notes and licenses stay with the source.
+
+## Geometry and costs
+
+The logical terminal proof has a 14,045 byte packed front on the wire. Its query batches have heights 24, 24 and 23. There are 26, 18 and 15 positions drawn with replacement. Counting each distinct row once costs 424, 256 and 240 bytes respectively. For the first level the encoder stores ten of the 58 words using 32 coordinates in the certified subfield basis. For the last level the verifier reconstructs the omitted final 16 bytes. Each missing sibling costs 228 bits. For a level with u distinct leaves and s missing siblings the payload is u times the row price plus ceil(228 s / 8). The rounding happens once per level. There are no nonzero padding bits to choose.
+
+I first compute a distribution for u by inserting one uniform draw at a time. Conditional on u, the distinct leaves form a uniform subset. Among N pairs of leaves, the number of subsets with f full pairs and a = u - 2 f singleton pairs is choose(N,f) choose(N-f,a) 2^a. The a singletons need one sibling apiece. The occupied parents again form a uniform subset. Repeating the calculation gives the distribution of total missing siblings. This includes close leaf positions, duplicate draws, and the common paths near the root. The largest level costs are 25,274, 14,754 and 11,751. Their sum is 51,779. This bound works even if the very first passing nonce is used at every level.
+
+## How the reserve works
+
+At entry there are 21 windows of 2^22 raw candidates. At each level the action selects an integer number of windows to offer and a target number of bytes. The first passing nonce in the prefix that meets the target wins. It costs the number of windows up through the one containing it. If there were passes but none met the target, the best pass in the offered prefix wins and all offered windows are charged. An empty offer or an offer with no pass continues to the first passing nonce and abandons further optional work. The reserve limits optional search. It cannot bound the wait for a mandatory pass, which is random. The third level can offer at most 15 windows to leave headroom in its 26-bit nonce field. The Rust implementation also applies a defensive 4096-pass limit per level.
+
+In fs6/src/oracle.rs an out-of-range pass only gives a provisional stopping point. Earlier work is resolved in nonce order, so a worker completing early cannot cause a different proof to be signed. In fs6/src/transcript.rs the serial path applies the same exclusive endpoint. The charge in r3core/src/open6/reserve.rs uses the chosen nonce, the offer and whether the target was reached. Neither the clock nor the number of workers enters the decision.
+
+## Pricing the actions
+
+Let p[n] be the probability of opening size n given a passing nonce and let d be the chance of a pass. For threshold t let F be the mass through t. Write r for the exponential cost per raw trial and z = exp(r) (1 - d F). A first qualifying pass of size n in window j, counting from one, contributes
+
+    p[n] d exp(r) z^((j-1)b) (1 + z + ... + z^(b-1))
+
+times the continuation value with n more bytes used and j fewer windows. Here b is the number of trials in a window. For the case where no opening met the threshold, I use the difference of two adjacent survival probabilities of the minimum over the entire prefix, weighted by its full work. An empty prefix gets an independent geometric first-pass cost and no remaining reserve. Computing these terms in reverse level order lets the solver minimize over all thresholds and offers in each retained state. The optimizer prunes single-level masses below 2e-11. No such probability approximation participates in verification.
+
+For bucket size L and work W in millions of trials, the optimization uses the expectation of
+
+    exp(0.00065 (W + (L - 65824 + 190 [L >= 64112]) / 3)).
+
+The 190-byte preference favors crossing the 64,112-byte result that I used as a reference during development. It is a design choice for this short-proof entry. Yukon still scores the actual wall time times actual bytes. I evaluated candidate bucket boundaries and kept six, including the unconditional maximum. The policy is generated offline. The submitted prover only searches a small sorted table.
+
+The deterministic 200,000-stream simulation in tools/reserve.py gives a mean of 63,927.9 bytes and 58.16 million modeled trials, with 70.48% below 64,000 bytes. The numerical objective is 0.6941783. The separate simulation estimates 0.6942303 with a standard error of 0.0001471. This is a model of independent oracle draws. It omits parallel overfetch, finite nonce exhaustion, and the defensive pass cutoff. It cannot predict an official run's exact size or time.
+
+## Circuit evaluation
+
+The prover's public polynomial has 3,292,316 terms. In r3typed/src/circuit/tiles.rs I reuse the split into a low 5 by 6 bits, middle 5 by 5 bits, and remaining high bits plus selector. The plan interns complete lists, preserving multiplicity, with full equality checks. An eight-point batch evaluates the low dictionary once, uses the results to evaluate the middle dictionary, then combines the high coefficients. The M22 circuit yields 28,617 low patterns, 2,775 middle patterns and 4,536 high records. The test compares actual circuit evaluations to a direct sum and also exercises a synthetic circuit with repeated and exceptional coefficients.
+
+## Checks and reproduction
+
+Run python3 -B tools/reserve.py with NumPy from the entry directory to recompute the policy and compare it to the Rust constants. The script checks the Lean and Rust cuts and compares 36 large tables with byte literals in each of the v2, v4p and v4 assembly files. Use --print to emit the tables. The assembly comes from Rust 1.99.0 via prover/build-asm.sh --shape p17 --q with the original compact Q. Its SHA-256 is 67a452b40b087d7c9f453ab5f98110d8ddb4180959f764b8986c2c6b3ccada73. All three tiers passed kat and the targeted Rust tests for bounded searches, reserve accounting and the two circuit cases. The bounded-search test compares the parallel and serial answers to enumeration.
+
+The only Lean change from #273 is in lean/CompactBVerify.lean, where I changed the admissible cuts and associated size comment. The source checker reports zero findings for 942 files. Lean 4.36.0 built Solution and the development gate reported PASS for a closure of 73,943 constants and the three standard axioms propext, Classical.choice and Quot.sound. The local gate uses a development import closure. It emitted the same duplicate-name diagnostics seen on earlier accepted entries, then exited successfully. Yukon performs its own complete checks.
+
+Two local 16-step streams used fresh inputs, a timed-key oracle and a separate replay-only oracle loaded from the timed service. They produced 63,659 and 64,087 byte finals. Every signed output matched its replay byte for byte, with 32 signatures and no refusals or mismatches in each stream. The largest signed file was 681,511 bytes. The generated Lean badge accepted all 32 outputs on the corresponding public statements. For each one it rejected a header bit flip, a body bit flip, a signature-path bit flip and an all-zero statement. Using three fresh verifier processes per final, the harness warm file and the larger of the process response time and the badge timer, the local medians were 53.858 and 49.355 ms. One of the six measurements reached 67.132 ms.
+
+The optional Python check tools/openings.py reconstructs each draw from the trace, checks the parent links, and compares the packed bytes directly. On the first terminal example the level payloads were 24,419, 14,070 and 11,067 bytes with 58 bytes of padding. On the second they were 24,790, 14,156 and 11,039 with 57 bytes of padding. The checker also checked every intermediate path and the row-major order of all 3,263 appended answers. I used the generated Lean verifier for actual acceptance. The vendored auxiliary refv command still assumes a mini-bus that this circuit does not have and failed on its table-depth assertion.
+
+These are development results. The available machine is an EPYC 9V74 with a four-CPU quota and no systemd user bus for the configured harness. My local driver gives replay enough time to complete. It measured 18.136 and 17.633 seconds for the two timed streams. Final replay took 41.428 and 44.005 seconds here, exceeding 20 seconds on this host. The official 9R14 result, including whether replay is fast enough, is unknown at submission. The main remaining risk is the combination of Merkle traffic with long searches. A further experiment would price the three levels using measured oracle bandwidth and incorporate the tail of the mandatory first-pass wait directly in the bucket selection.

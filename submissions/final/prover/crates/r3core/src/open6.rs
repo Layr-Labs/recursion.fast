@@ -20,6 +20,9 @@ use verifier::{K, Subspace};
 use crate::claim::{PClaim, RingMap, Weight};
 use crate::layout::{LANES, ROW_LOG, ROWS, STACK_LOG};
 
+/// Power-of-two lane stride of the stack (`32` for Strike 2B `M = 22, ROW_LOG = 17`, `64` otherwise).
+const PAD_LANES: usize = 1 << (STACK_LOG - ROW_LOG);
+
 #[inline]
 fn fs_f(x: F128) -> fs6::E {
     [x.c0, x.c1]
@@ -44,6 +47,8 @@ enum Store {
     Whole(Vec<F64>),
     /// `defer-deep`: the encode's state before its deep layers, which a read finishes on the rows it opens.
     Deferred(pcs::open6::Deferred),
+    /// Shape B transforms one representative per group of equal columns.
+    Distinct(pcs::open6::Deferred, SpongeColumns),
 }
 
 impl Store {
@@ -51,7 +56,7 @@ impl Store {
     fn into_words(self) -> Vec<F64> {
         match self {
             Store::Whole(w) => w,
-            Store::Deferred(d) => d.into_words(),
+            Store::Deferred(d) | Store::Distinct(d, _) => d.into_words(),
         }
     }
 }
@@ -70,11 +75,24 @@ impl Committed {
         Self { cw: Store::Whole(cw), rw, off, n, tree }
     }
 
+    /// True when opening needs the lane-major message (`LaneKeep::Nothing`).
+    fn needs_msg(&self) -> bool {
+        matches!(&self.cw, Store::Deferred(d) if d.needs_msg())
+    }
+
     /// The rows at the sorted, distinct `positions` (`rw` words each, back to back), if they are not kept whole.
-    fn opened_rows(&self, positions: &[usize]) -> Option<Vec<F64>> {
+    fn opened_rows(&self, msg: &[F64], positions: &[usize]) -> Option<Vec<F64>> {
         match &self.cw {
             Store::Whole(_) => None,
-            Store::Deferred(d) => Some(d.rows(positions)),
+            Store::Deferred(d) => Some(d.rows(msg, positions)),
+            Store::Distinct(d, sponge) => {
+                let mut rows = vec![F64::ZERO; positions.len() * 48];
+                let dynamic = d.rows(msg, positions);
+                for ((s, d), &pos) in dynamic.chunks_exact(32).zip(rows.chunks_exact_mut(48)).zip(positions) {
+                    expand_row(s, d, sponge.prefix(pos, 0));
+                }
+                Some(rows)
+            }
         }
     }
 
@@ -82,11 +100,11 @@ impl Committed {
     fn leaf(&self, p: usize, b: &mut Vec<u8>, read: Option<(&[usize], &[F64])>) {
         let row = match (&self.cw, read) {
             (Store::Whole(cw), _) => &cw[p * self.rw..][..self.rw],
-            (Store::Deferred(_), Some((positions, rows))) => {
+            (Store::Deferred(_) | Store::Distinct(..), Some((positions, rows))) => {
                 let k = positions.binary_search(&p).expect("an opened row was read");
                 &rows[k * self.rw..][..self.rw]
             }
-            (Store::Deferred(_), None) => panic!("a deferred codeword's rows are read first"),
+            (Store::Deferred(_) | Store::Distinct(..), None) => panic!("a deferred codeword's rows are read first"),
         };
         for w in &row[self.off..self.off + self.n] {
             b.extend_from_slice(&w.0.to_le_bytes());
@@ -133,14 +151,174 @@ fn codeword_buffer(n: usize, msg: usize) -> Vec<F64> {
 /// `LANES−1−t`, after `rw − LANES` zero lanes (`pcs::whir::commit`), so a leaf is slot 45 first, slot 0 last
 /// (FORMAT6 §5). R1's `commit0`.
 pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed {
+    commit0_impl(o, sh, q, cfg!(any(feature = "every", feature = "p17")))
+}
+
+/// Truncated-Merkle variant of [`commit0`] for Compact Shape B (`TruncatedDigest`).
+pub fn commit0_truncated(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed {
+    commit0_impl(o, sh, q, true)
+}
+
+/// Number of leading stack lanes that can be nonzero for `sh` (P17S: slots 43..45 are always zero; l54 also projects only the first 43).
+#[inline]
+fn live_lanes(sh: &fs6::params::Shape) -> usize {
+    if fs6::params::B_SWAP && *sh == fs6::params::PB {
+        42
+    } else if !cfg!(feature = "every") && sh.lanes == 46 && sh.log_blocks == 17 && sh.stack_log == 24 {
+        43
+    } else if sh.lanes == 26 && sh.stack_log == 23 {
+        25
+    } else {
+        sh.lanes
+    }
+}
+
+// B32. Slots 42..45 vanish. Ten other slots repeat one of three
+// sponge columns, each constant on aligned groups of 1024 coefficients.
+const REPRESENTATIVES: [usize; 32] = [
+    41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 25,
+    24, 23, 19, 18, 17, 16, 15, 11, 10, 9, 8, 7, 3, 2, 1, 0,
+];
+
+struct SpongeColumns {
+    ntt: AdditiveNttF64,
+    height: usize,
+    high: Vec<[F64; 3]>,
+}
+
+impl SpongeColumns {
+    fn new(height: usize, columns: [&[F64]; 3]) -> Self {
+        let ntt = AdditiveNttF64::standard(height);
+        let mut high = vec![[F64::ZERO; 3]; 1 << (height - 10)];
+        for (j, lane) in columns.iter().enumerate() {
+            for (i, block) in lane.chunks_exact(1024).enumerate() {
+                assert!(block.iter().all(|&x| x == block[0]));
+                high[i][j] = block[0];
+            }
+        }
+        // Replicate over the cosets and perform the seven high layers.
+        for i in 128..high.len() {
+            high[i] = high[i % 128];
+        }
+        for layer in height - 17..height - 10 {
+            for (b, block) in high.chunks_exact_mut(1 << (height - 10 - layer)).enumerate() {
+                let w = ntt.twiddle(layer, b);
+                let (lo, hi) = block.split_at_mut(block.len() / 2);
+                for (u, v) in lo.iter_mut().zip(hi) {
+                    for j in 0..3 {
+                        u[j] += w * v[j];
+                        v[j] += u[j];
+                    }
+                }
+            }
+        }
+        Self { ntt, height, high }
+    }
+
+    // For repeated coefficients the butterfly on (a,a) gives
+    // ((1+w)a, wa). Follow one path until log_rows layers remain.
+    fn prefix(&self, pos: usize, log_rows: usize) -> [F64; 3] {
+        let mut v = self.high[pos >> 10];
+        for bits in (log_rows + 1..=10).rev() {
+            let w = self.ntt.twiddle(self.height - bits, pos >> bits);
+            let f = if (pos >> (bits - 1)) & 1 == 0 { w + F64::ONE } else { w };
+            v = v.map(|x| x * f);
+        }
+        v
+    }
+
+    fn tile(&self, first: usize, src: &[F64], dst: &mut [F64]) {
+        let n = src.len() / 32;
+        assert!(n.is_power_of_two() && n <= 512 && first % n == 0 && dst.len() == n * 48);
+        let log = n.trailing_zeros() as usize;
+        let mut fixed = [[F64::ZERO; 3]; 512];
+        fixed[0] = self.prefix(first, log);
+        // Expand parents from the end to keep the live frontier in place.
+        for bits in (1..=log).rev() {
+            for i in (0..n >> bits).rev() {
+                let w = self.ntt.twiddle(self.height - bits, (first >> bits) + i);
+                let a = fixed[i];
+                let b = a.map(|x| x * w);
+                fixed[2 * i] = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+                fixed[2 * i + 1] = b;
+            }
+        }
+        for ((s, d), &f) in src.chunks_exact(32).zip(dst.chunks_exact_mut(48)).zip(&fixed) {
+            expand_row(s, d, f);
+        }
+    }
+}
+
+// Restore descending slots 45..0 after two alignment words.
+#[inline(always)]
+fn expand_row(s: &[F64], d: &mut [F64], [first, middle, last]: [F64; 3]) {
+    d[..6].fill(F64::ZERO);
+    d[6..21].copy_from_slice(&s[..15]);
+    d[21] = last;
+    d[22..25].copy_from_slice(&s[15..18]);
+    d[25..28].fill(middle);
+    d[28..33].copy_from_slice(&s[18..23]);
+    d[33..36].fill(first);
+    d[36..41].copy_from_slice(&s[23..28]);
+    d[41..44].fill(first);
+    d[44..].copy_from_slice(&s[28..]);
+}
+
+fn commit_distinct(o: &dyn Oracle, l: &fs6::params::Level, q: &[F64], r: usize, truncated: bool) -> Committed {
+    const N: usize = 1 << 17;
+    assert_eq!(l.ht as usize, 17 + r);
+    let lane = |i: usize| &q[i * N..][..N];
+    for i in [4, 5, 6, 12, 13] {
+        assert!(lane(i) == lane(14), "equal transposed sponge columns");
+    }
+    for i in [20, 21] {
+        assert!(lane(i) == lane(22), "equal transposed sponge columns");
+    }
+    assert!(q[42 * N..46 * N].iter().all(|&v| v == F64::ZERO));
+    let sponge = SpongeColumns::new(17 + r, [lane(14), lane(22), lane(26)]);
+    let mut msg = codeword_buffer(N * 32, N * 32);
+    parallel::chunks_mut(&mut msg, 64 * 32, |t, tile| {
+        for (j, &slot) in REPRESENTATIVES.iter().enumerate() {
+            for (row, &v) in tile.chunks_exact_mut(32).zip(&lane(slot)[64 * t..]) {
+                row[j] = v;
+            }
+        }
+    });
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
+    let sink = |first: usize, block: &[F64]| {
+        // Keep each 192 KiB expanded tile on its worker until hashing finishes.
+        thread_local! {
+            static TILE: std::cell::RefCell<Vec<F64>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        TILE.with_borrow_mut(|tile| {
+            tile.resize(512 * 48 + 8, F64::ZERO);
+            let pad = tile.as_ptr().align_offset(64);
+            for (i, rows) in block.chunks(512 * 32).enumerate() {
+                let k = rows.len() / 32;
+                let full = &mut tile[pad..][..k * 48];
+                sponge.tile(first + i * 512, rows, full);
+                let bytes = primitives::cast_slice::<F64, u8>(full);
+                merkle.sink_rows(o, first + i * 512, bytes, 384, 16, 368, k);
+            }
+        });
+    };
+    let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(16);
+    let d = pcs::open6::Deferred::encode_coset(msg, 32, r, held, &sink);
+    Committed { cw: Store::Distinct(d, sponge), rw: 48, off: 2, n: 46, tree: merkle.finish(o) }
+}
+
+fn commit0_impl(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64], truncated: bool) -> Committed {
     let l = &sh.levels[0];
     let (m, r) = (l.log_msg_cols as usize, l.log_inv_rate as usize);
-    // H6: the shape's own `M` and lanes (P17: `STACK_LOG`, `LANES`; shape B: 23, 18)
-    assert_eq!((m, q.len()), (ROW_LOG, 1 << sh.stack_log));
-    assert!(sh.lanes <= LANES && m + l.fold == sh.stack_log as usize);
+    // H6 / l18-k645: the shape's own `M`, `m`, and lanes (P17S: M=24, m=18, lanes=46; shape B: M=23, m=17, lanes=46)
+    assert_eq!(q.len(), 1 << sh.stack_log);
+    assert!(sh.lanes <= (1 << l.fold) && m + l.fold == sh.stack_log as usize);
     // `exact-rows`: a codeword row is the leaf's `lanes` words (was padded with zero lanes to a multiple of 8, which
-    // the interleaved NTT encoded as zeros and the leaves never read: P17S 46 of 48 words, shape B 18 of 24). The
+    // the interleaved NTT encoded as zeros and the leaves never read: P17S 46 of 48 words, shape B 46 of 64). The
     // NTT's columns are independent, so every leaf's words are the same.
+    if fs6::params::B_SWAP && *sh == fs6::params::PB && sh.lanes == 46 && m == 17 && r >= 5 {
+        return commit_distinct(o, l, q, r, truncated);
+    }
     let rw = sh.lanes;
     let z = rw - sh.lanes;
     let msg_len = (1usize << m) * rw;
@@ -149,34 +327,125 @@ pub fn commit0(o: &dyn Oracle, sh: &fs6::params::Shape, q: &[F64]) -> Committed 
         parallel::chunks_mut(dst, TILE * rw, |t, rows| {
             let c0 = t * TILE;
             let k = rows.len() / rw;
-            for j in 0..rw {
-                if j < z {
-                    for i in 0..k {
-                        rows[i * rw + j] = F64(0);
+            let mut j = 0usize;
+            while j < z {
+                for i in 0..k {
+                    rows[i * rw + j] = F64(0);
+                }
+                j += 1;
+            }
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            while j + 8 <= rw {
+                let mut i0 = 0usize;
+                while i0 + 8 <= k {
+                    let block: [core::arch::x86_64::__m512i; 8] = std::array::from_fn(|lane| {
+                        let slot = sh.lanes - 1 - (j + lane - z);
+                        primitives::simd::load(&q[c0 + i0 + (slot << m)..][..8], 0)
+                    });
+                    let cols = primitives::simd::transpose8(block);
+                    for (r, &v) in cols.iter().enumerate() {
+                        primitives::simd::store(&mut rows[(i0 + r) * rw + j..][..8], 0, v);
                     }
-                } else {
-                    let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
-                    for (i, &v) in src.iter().enumerate() {
-                        rows[i * rw + j] = v;
+                    i0 += 8;
+                }
+                for lane in 0..8 {
+                    let src = &q[c0 + ((sh.lanes - 1 - (j + lane - z)) << m)..][..k];
+                    for i in i0..k {
+                        rows[i * rw + j + lane] = src[i];
                     }
                 }
+                j += 8;
+            }
+            while j < rw {
+                let src = &q[c0 + ((sh.lanes - 1 - (j - z)) << m)..][..k];
+                for (i, &v) in src.iter().enumerate() {
+                    rows[i * rw + j] = v;
+                }
+                j += 1;
             }
         });
     };
-    if r <= 2 {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else if std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "inplace") {
-        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
-        fill_msg(&mut cw[..msg_len]);
-        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r)
-    } else {
+    if r <= 4 {
+        let rw8 = sh.lanes.next_multiple_of(8);
+        let z8 = rw8 - sh.lanes;
+        let live = live_lanes(sh);
+        let keep = match std::env::var("LVM6_L0_KEEP").as_deref() {
+            Ok("nothing") => pcs::open6::LaneKeep::Nothing,
+            _ => pcs::open6::LaneKeep::BeforeDeep,
+        };
+        encode_commit_lane_major(o, l, &q[..live << m], live, rw8, z8, sh.lanes, m + r, r, keep, truncated)
+    } else if r >= 5 || std::env::var("LVM6_B_MODE").is_ok_and(|v| v == "coset") {
         let mut msg = codeword_buffer(msg_len, msg_len);
         fill_msg(&mut msg);
-        let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(8);
-        encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held)
+        let held = std::env::var("LVM6_COSET_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(16);
+        encode_commit_coset(o, l, msg, rw, z, sh.lanes, m + r, r, held, truncated)
+    } else {
+        let mut cw = codeword_buffer((1usize << (m + r)) * rw, msg_len);
+        fill_msg(&mut cw[..msg_len]);
+        encode_commit_in_place_deferred(o, l, cw, rw, z, sh.lanes, m + r, r, truncated)
     }
+}
+
+/// Pruned bottom-level count for `InlineMerkle` on the local oracle (keeps bottom `skip` levels in L1 scratch,
+/// cutting DRAM Merkle writes by `2^skip`, and rebuilds opened subtrees on demand). Disabled on the service oracle.
+/// Override with `LVM6_MERKLE_SKIP=N` (`0` disables pruning for A/B testing).
+#[inline]
+fn merkle_skip(o: &dyn Oracle, l: &fs6::params::Level) -> usize {
+    if o.name() != "local" {
+        return 0;
+    }
+    let h = (l.ht - l.lv) as usize;
+    if let Ok(v) = std::env::var("LVM6_MERKLE_SKIP")
+        && let Ok(n) = v.parse::<usize>()
+    {
+        // Cap to 5 on small L2 (`ht <= 17`, `k = 256` rows per sink call) so `k >> skip >= 8`.
+        let max_s = if l.ht <= 17 { 5.min(h) } else { h };
+        return n.min(max_s);
+    }
+    if l.ht < 17 {
+        return 0;
+    }
+    // Match `k >> skip >= 8` (full 8-way AVX-512 in `InlineMerkle::sink_rows`, zero scalar fallback):
+    // - L2 (`log_msg_cols <= 8`, `k = 256` rows/coset): `skip = 5` -> `256 >> 5 = 8`.
+    // - PB L0 (`ht = 24, m = 16, rw = 58, k = 512`), PB L1 (`ht = 24, m = 12, k = 4096`),
+    //   P17_EVERY L0 (`ht = 21, m = 17, k = 1024`), L1 (`ht = 19, m = 13, k = 8192`): `skip = 6` -> `k >> 6 >= 8`.
+    if l.log_msg_cols <= 8 {
+        5.min(h)
+    } else if l.ht == 22 {
+        7.min(h)
+    } else if l.ht >= 19 {
+        6.min(h)
+    } else {
+        5.min(h)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_commit_lane_major(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    msg: &[F64],
+    n_lanes: usize,
+    rw: usize,
+    off: usize,
+    leaf_n: usize,
+    log_d: usize,
+    r: usize,
+    keep: pcs::open6::LaneKeep,
+    truncated: bool,
+) -> Committed {
+    let rows = 1usize << log_d;
+    assert_eq!((rows, (msg.len() / n_lanes) << r), (1usize << l.ht, rows), "a leaf per codeword row");
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
+    let sink = |first: usize, block: &[F64]| {
+        let k = block.len() / rw;
+        assert!(block.len() == k * rw && first + k <= rows);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * leaf_n, k);
+    };
+    let d = pcs::open6::Deferred::encode_lane_major(msg, n_lanes, rw, r, keep, &sink);
+    let tree = merkle.finish(o);
+    Committed { cw: Store::Deferred(d), rw, off, n: leaf_n, tree }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -189,21 +458,20 @@ fn encode_commit_in_place_deferred(
     n: usize,
     log_d: usize,
     r: usize,
+    truncated: bool,
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_in_place(cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
@@ -218,29 +486,26 @@ fn encode_commit_coset(
     log_d: usize,
     r: usize,
     held: usize,
+    truncated: bool,
 ) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // SAFETY: every element is written before it is read.
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     let d = pcs::open6::Deferred::encode_coset(msg, rw, r, held, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off, n, tree }
 }
 
 
 /// Level `i ≥ 1`: the low part of the folded lane, `2^k` interleaved lanes of `E`, lane `u` at bytes `16u` of the
 /// leaf (`pcs::whir::ligero_commit_ext`). R1's `commit_e`.
-fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -> Committed {
+fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128], truncated: bool) -> Committed {
     let l = &sh.levels[i];
     let (cols, k, r) = (l.log_msg_cols as usize, l.fold, l.log_inv_rate as usize);
     assert_eq!(p_low.len(), 1 << (cols + k));
@@ -250,7 +515,7 @@ fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -
     // `defer-deep`: the message is `p_low`'s words as they are (`E` = two `K` words, low first: what the copy into
     // the codeword's first rows wrote before), and the deep layers are not written back
     let words: &[F64] = primitives::cast_slice(p_low);
-    encode_commit_deferred(o, l, words, rw, cols + r, r)
+    encode_commit_deferred(o, l, words, rw, cols + r, r, truncated)
 }
 
 /// `fused-commit`: the in-place encode of `cw` (`2^log_d` rows of `rw` words, the message in its first
@@ -258,65 +523,62 @@ fn commit_e(o: &dyn Oracle, sh: &fs6::params::Shape, i: usize, p_low: &[F128]) -
 /// (leaf `p` = words `off .. off + n` of row `p`: the queries of [`Committed::build`], through the same oracle), then
 /// the levels above: the same commitment as the encode followed by `Committed::build`, without a second sweep of
 /// the codeword.
-#[allow(clippy::too_many_arguments)]
-fn encode_commit(o: &dyn Oracle, l: &fs6::params::Level, mut cw: Vec<F64>, rw: usize, off: usize, n: usize, log_d: usize, r: usize) -> Committed {
+#[allow(dead_code, clippy::too_many_arguments)]
+fn encode_commit(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    mut cw: Vec<F64>,
+    rw: usize,
+    off: usize,
+    n: usize,
+    log_d: usize,
+    r: usize,
+    truncated: bool,
+) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, cw.len()), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = if truncated {
+        fs6::merkle::InlineMerkle::new_truncated(l.ht, l.lv)
+    } else {
+        fs6::merkle::InlineMerkle::new(l.ht, l.lv)
+    };
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
-        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`); every row is handed
-        // over once, so the digests `first .. first + k` are this call's alone.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 8 * off, 8 * n);
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian, as `Committed::build`).
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 8 * off, 8 * n, k);
     };
     AdditiveNttF64::standard(log_d).encode_interleaved_in_place_with(&mut cw, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Whole(cw), rw, off, n, tree }
-}
-
-/// `no-zero-digests`: `rows` digests, not initialised.
-///
-/// # Safety
-/// The caller writes every element before reading it.
-unsafe fn uninit_digests(rows: usize) -> Vec<Digest> {
-    let mut v: Vec<Digest> = Vec::with_capacity(rows);
-    // SAFETY: the capacity holds `rows` elements; `[u8; 32]` has no invalid bit patterns, and the caller writes each
-    // element before reading it.
-    unsafe { v.set_len(rows) };
-    v
 }
 
 /// `defer-deep`: [`encode_commit`] of a message held apart, whose deep layers are not written back (leanVM's own
 /// `whir::ligero_commit_ext` under `primitives::REBUILD_OVER_STORE`): each finished block is hashed from the deep
 /// pass's scratch, and an opening finishes the deep layers again on the rows it reads. The same rows, so the same
 /// leaves and tree.
-fn encode_commit_deferred(o: &dyn Oracle, l: &fs6::params::Level, msg: &[F64], rw: usize, log_d: usize, r: usize) -> Committed {
+fn encode_commit_deferred(
+    o: &dyn Oracle,
+    l: &fs6::params::Level,
+    msg: &[F64],
+    rw: usize,
+    log_d: usize,
+    r: usize,
+    truncated: bool,
+) -> Committed {
     let rows = 1usize << log_d;
     assert_eq!((rows, msg.len() << r), (1usize << l.ht, rows * rw), "a leaf per codeword row");
-    // `no-zero-digests`: not zeroed (a serial 32 MiB `memset` at P17S level 0): the encode hands every row to the
-    // sink exactly once (`pcs::ntt::RowSink`), which writes its digest before the tree reads any.
-    // SAFETY: `Digest` is a byte array (any bytes are a value); every element is written before it is read (above).
-    let mut level0: Vec<Digest> = unsafe { uninit_digests(rows) };
-    let dst = parallel::SendPtr(level0.as_mut_ptr());
+    let merkle = fs6::merkle::InlineMerkle::new_pruned(l.ht, l.lv, truncated, merkle_skip(o, l));
     let sink = |first: usize, block: &[F64]| {
         let k = block.len() / rw;
         assert!(block.len() == k * rw && first + k <= rows);
         // SAFETY: as in `encode_commit`.
-        let (bytes, out) = unsafe {
-            (std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()), std::slice::from_raw_parts_mut(dst.add(first), k))
-        };
-        o.ask_rows_here(out, bytes, 8 * rw, 0, 8 * rw);
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 8 * block.len()) };
+        merkle.sink_rows(o, first, bytes, 8 * rw, 0, 8 * rw, k);
     };
     let d = pcs::open6::Deferred::encode(msg, rw, r, &sink);
-    let tree = Tree6::from_leaf_digests(o, l.ht, l.lv, level0);
+    let tree = merkle.finish(o);
     Committed { cw: Store::Deferred(d), rw, off: 0, n: rw, tree }
 }
 
@@ -324,12 +586,59 @@ fn encode_commit_deferred(o: &dyn Oracle, l: &fs6::params::Level, msg: &[F64], r
 pub fn commitment(tr: &mut Transcript, sh: &fs6::params::Shape, c0: &Committed, q: &[F64]) -> PClaim {
     tr.absorb_cap(c0.cap());
     tr.bind();
-    let mut z0 = vec![tr.ground(sh.levels[0].grind_ood)];
+    let mut z0 = vec![ground_pb(tr, sh, fs6::params::PbGroup::Ood(0), sh.levels[0].grind_ood)];
     z0.extend(tr.draws(sh.stack_log as usize - 1));
     let z0: Vec<F128> = z0.into_iter().map(|x| F128::new(x[0], x[1])).collect();
-    let y0 = primitives::multilinear::mle_eval_par(q, &z0);
+    let live_len = (live_lanes(sh) << (sh.levels[0].log_msg_cols as usize)).min(q.len());
+    let (y0, lanes) = primitives::multilinear::mle_eval_lanes(&q[..live_len], &z0, sh.levels[0].log_msg_cols as usize);
     tr.absorb_e(&[[y0.c0, y0.c1]]);
-    PClaim::point("0 ood", 0, z0, y0)
+    let mut claim = PClaim::point("0 ood", 0, z0, y0);
+    claim.lanes = Some(crate::claim::LaneValues::Point(lanes));
+    claim
+}
+
+/// L11a B_FRAC: `G` of a shape-B WHIR group at its fractional threshold ([`fs6::params::pb_t`]); otherwise (another
+/// shape, B_FRAC off, a grind-0 two-sample OOD group) at `2^(64−g)`.
+fn ground_pb(tr: &mut Transcript, sh: &fs6::params::Shape, k: fs6::params::PbGroup, g: u32) -> fs6::E {
+    match if *sh == fs6::params::PB { fs6::params::pb_t(k) } else { None } {
+        Some(t) => tr.ground_t(t),
+        None => tr.ground(g),
+    }
+}
+
+/// L11a B_FRAC: the query group's threshold of shape B's level `i` (`None`: `2^(64 − grind_query)`).
+fn query_t(sh: &fs6::params::Shape, i: usize) -> Option<u64> {
+    if *sh == fs6::params::PB { fs6::params::pb_t(fs6::params::PbGroup::Query(i)) } else { None }
+}
+
+/// L11a B_OOD2 (dev negative test): `LVM6_B_TAMPER_OOD=i:s` adds 1 to the absorbed answer of level `i`'s OOD sample `s`
+/// (the prover's own claims stay honest), so `V`'s terminal check must reject. Read only in a B_OOD2 build.
+fn ood_tamper(i: usize, s: usize) -> F128 {
+    let hit = fs6::params::B_OOD2
+        && std::env::var("LVM6_B_TAMPER_OOD").is_ok_and(|v| v == format!("{i}:{s}"));
+    if hit { F128::ONE } else { F128::ZERO }
+}
+
+/// §6.1 of shape B with B_OOD2 at level 0: `CAP(0)` · `B` · `G(g)`, `D(2M − 1 − m)` → `z₀`, `z₀'` (`z₀'` shares `z₀`'s
+/// first `m = B_OOD2_L0M` coordinates) · `E(2)` → `y₀, y₀'`. Returns claims 0 and 1. Without it, [`commitment`].
+pub fn commitment_b(tr: &mut Transcript, sh: &fs6::params::Shape, c0: &Committed, q: &[F64]) -> Vec<PClaim> {
+    if fs6::params::pb_ood_samples(0) == 1 {
+        return vec![commitment(tr, sh, c0, q)];
+    }
+    tr.absorb_cap(c0.cap());
+    tr.bind();
+    let mu = sh.stack_log as usize;
+    let m = fs6::params::B_OOD2_L0M;
+    let mut d = vec![tr.ground(sh.levels[0].grind_ood)];
+    d.extend(tr.draws(2 * mu - 1 - m));
+    let d: Vec<F128> = d.into_iter().map(|x| F128::new(x[0], x[1])).collect();
+    let z0 = d[..mu].to_vec();
+    let z1: Vec<F128> = z0[..m].iter().chain(&d[mu..]).copied().collect();
+    let live_len = (live_lanes(sh) << (sh.levels[0].log_msg_cols as usize)).min(q.len());
+    let (y0, y1) = primitives::multilinear::mle_eval_pair_par(&q[..live_len], &z0, &z1, m);
+    let (t0, t1) = (y0 + ood_tamper(0, 0), y1 + ood_tamper(0, 1));
+    tr.absorb_e(&[[t0.c0, t0.c1], [t1.c0, t1.c1]]);
+    vec![PClaim::point("0 ood", 0, z0, y0), PClaim::point("1 ood2", 0, z1, y1)]
 }
 
 // ------------------------------------------------------------------------------------------- the batched weight
@@ -377,6 +686,22 @@ fn block_weight(claim: &PClaim, scale: F128, maps: &[RingMap; 2]) -> Vec<F128> {
             parallel::chunks_mut(&mut t, 1 << 12, |_, ch| ch.iter_mut().for_each(|x| *x = scale * phi_by_tables(&tabs, *x)));
             t
         }
+        Weight::Points { off, mu, terms } => {
+            let base = off << mu;
+            let mut t = vec![F128::ZERO; 1 << mu];
+            for (offset, point, coef) in terms {
+                let s = scale * *coef;
+                if s.is_zero() {
+                    continue;
+                }
+                let eq = primitives::multilinear::eq_table(point);
+                let at = *offset - base;
+                for (o, e) in t[at..at + eq.len()].iter_mut().zip(eq) {
+                    *o += s * e;
+                }
+            }
+            t
+        }
         Weight::Dense { mu, fill, .. } => {
             let mut t = vec![F128::ZERO; 1 << mu];
             fill(scale, &mut t);
@@ -385,13 +710,13 @@ fn block_weight(claim: &PClaim, scale: F128, maps: &[RingMap; 2]) -> Vec<F128> {
     }
 }
 
-/// `w` in `Dense`'s layout (`w[r·64 + slot]` = weight at stack index `r + 2^19·slot`): `Σ_k λ₀^k W_k`.
+/// `w` in `Dense`'s layout (`w[r·PAD_LANES + slot]` = weight at stack index `r + 2^ROW_LOG·slot`): `Σ_k λ₀^k W_k`.
 fn batched_weight(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> (Vec<F128>, F128) {
     let mut w = vec![F128::ZERO; 1 << STACK_LOG];
     let (mut scale, mut target) = (F128::ONE, F128::ZERO);
-    // Point claims on whole slots (`μ ≥ 19`) factor as `eq_row(p[..19], r)·coef(slot)`: grouped by row point, one
-    // pass per group adds `eq_row[r]·coef[s]` (the wiring claims share `(ρ, 0)`, the root claims `0^19`).
-    let mut groups: Vec<(Vec<F128>, [F128; 64])> = Vec::new();
+    // Point claims on whole slots (`μ ≥ ROW_LOG`) factor as `eq_row(p[..ROW_LOG], r)·coef(slot)`: grouped by row
+    // point, one pass per group adds `eq_row[r]·coef[s]` (the wiring claims share `(ρ, 0)`, the root claims `0^ROW_LOG`).
+    let mut groups: Vec<(Vec<F128>, [F128; PAD_LANES])> = Vec::new();
     for c in claims {
         target += scale * c.batch_value(maps);
         if let Weight::Point { off, point } = &c.weight
@@ -401,12 +726,12 @@ fn batched_weight(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> (Vec
             let gi = match groups.iter().position(|(p, _)| p[..] == point[..ROW_LOG]) {
                 Some(i) => i,
                 None => {
-                    groups.push((point[..ROW_LOG].to_vec(), [F128::ZERO; 64]));
+                    groups.push((point[..ROW_LOG].to_vec(), [F128::ZERO; PAD_LANES]));
                     groups.len() - 1
                 }
             };
             let eq_hi = primitives::multilinear::eq_table(&point[ROW_LOG..]);
-            for s in 0..64usize {
+            for s in 0..PAD_LANES {
                 if s >> (mu - ROW_LOG) == off {
                     groups[gi].1[s] += scale * eq_hi[s & ((1 << (mu - ROW_LOG)) - 1)];
                 }
@@ -419,7 +744,7 @@ fn batched_weight(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> (Vec
         let base = off << mu;
         let (lo, hi) = (base, base + (1 << mu));
         let (s_lo, s_hi) = (lo >> ROW_LOG, (hi - 1) >> ROW_LOG);
-        parallel::chunks_mut(&mut w, 64, |r, row| {
+        parallel::chunks_mut(&mut w, PAD_LANES, |r, row| {
             for s in s_lo..=s_hi {
                 let x = r + (s << ROW_LOG);
                 if x >= lo && x < hi {
@@ -432,7 +757,7 @@ fn batched_weight(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> (Vec
     for (rp, coef) in &groups {
         let eq_row = primitives::multilinear::eq_table(rp);
         let coef: Vec<(usize, F128)> = coef.iter().enumerate().filter(|(_, c)| **c != F128::ZERO).map(|(s, &c)| (s, c)).collect();
-        parallel::chunks_mut(&mut w, 64, |r, row| {
+        parallel::chunks_mut(&mut w, PAD_LANES, |r, row| {
             if eq_row[r] != F128::ZERO {
                 let er = eq_row[r];
                 for &(s, c) in &coef {
@@ -466,6 +791,51 @@ impl FoldRound {
 fn x_constants(n: usize) -> Vec<K> {
     let roots = verifier::subspace_roots(n + 1);
     (0..n).map(|i| roots[i + 1] * roots[i].square().inv()).collect()
+}
+
+/// Fill unused shape-B assignment cells to make the signature half of STREAM
+/// equal to C1 + X*C0 + a constant in the additive NTT basis. C0 and C1 are
+/// the first two committed result lanes of this copy. Only the first 1194
+/// words of the signature lane are used by the circuit. In this range the
+/// odd coefficients of both result lanes are free (see NOTES).
+pub fn fill_signature_lane(com: &mut [F64], sig: &mut [F64]) {
+    const N: usize = 1 << 17;
+    const USED: usize = 2 * 597;
+    let (a, b) = com[..2 * N].split_at_mut(N);
+    assert_eq!(sig.len(), N);
+    assert_eq!(a[N - 1], F64::ZERO);
+    let mut lead = [F64::ONE; 18];
+    for (i, c) in x_constants(17).iter().enumerate() {
+        lead[i + 1] = lead[i] * F64(c.0);
+    }
+    let inv = lead.map(F64::inv);
+    // Accumulate X*C0 from high degree to low. For odd j, the leading
+    // coefficient of X*B_j fixes position j+1. All other terms have
+    // index <= j, so later choices cannot spoil an even position.
+    let mut prod = vec![F64::ZERO; N];
+    for j in (0..N - 1).rev() {
+        let t = j.trailing_ones() as usize;
+        if j < USED - 1 && j & 1 == 1 {
+            assert_eq!(a[j], F64::ZERO);
+            a[j] = (sig[j + 1] + b[j + 1] + prod[j + 1]) * inv[t];
+        }
+        if a[j] != F64::ZERO {
+            prod[j + 1] += a[j] * lead[t];
+            for k in 0..t {
+                prod[j & !((1 << k) - 1)] += a[j] * lead[k];
+            }
+        }
+    }
+    for j in (1..USED).step_by(2) {
+        assert_eq!(b[j], F64::ZERO);
+        b[j] = sig[j] + prod[j];
+    }
+    for j in 1..USED {
+        assert_eq!(sig[j], b[j] + prod[j]);
+    }
+    for j in USED..N {
+        sig[j] = b[j] + prod[j];
+    }
 }
 
 /// `X · H` in the novel basis (refv `arith::times_x_strided`).
@@ -568,24 +938,110 @@ fn draw_positions(tr: &mut Transcript, l: &fs6::params::Level) -> Vec<usize> {
     fs6::merkle::positions(&draws, l.ht, l.queries)
 }
 
-fn open_level(tr: &mut Transcript, cur: &Committed, pos: &[usize]) {
-    let mut sorted = pos.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    let rows = cur.opened_rows(&sorted);
+/// Prepare rows and (for pruned trees) the on-demand bottom-`skip` [`fs6::merkle::SubtreeCache`] for `pos`.
+fn prepare_open(
+    o: &dyn Oracle,
+    cur: &Committed,
+    msg: &[F64],
+    pos: &[usize],
+) -> (Vec<usize>, Option<Vec<F64>>, Option<fs6::merkle::SubtreeCache>) {
+    let skip = cur.tree.skip();
+    if skip == 0 {
+        let mut sorted = pos.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let rows = cur.opened_rows(msg, &sorted);
+        return (sorted, rows, None);
+    }
+    let mut subs: Vec<usize> = pos.iter().map(|&p| p >> skip).collect();
+    subs.sort_unstable();
+    subs.dedup();
+    let leaf_n = 1usize << skip;
+    let mut all_pos = Vec::with_capacity(subs.len() * leaf_n);
+    for &sub in &subs {
+        let base = sub << skip;
+        for j in 0..leaf_n {
+            all_pos.push(base + j);
+        }
+    }
+    let rows = cur.opened_rows(msg, &all_pos);
+    const { assert!(cfg!(target_endian = "little")) };
+    let cache = if let Some(ref r) = rows {
+        // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+        let bytes = unsafe { std::slice::from_raw_parts(r.as_ptr().cast::<u8>(), 8 * r.len()) };
+        let sub_bytes = leaf_n * 8 * cur.rw;
+        fs6::merkle::SubtreeCache::build_from_rows(
+            o,
+            skip,
+            cur.tree.truncated,
+            &subs,
+            8 * cur.rw,
+            8 * cur.off,
+            8 * cur.n,
+            &|i| &bytes[i * sub_bytes..(i + 1) * sub_bytes],
+        )
+    } else if let Store::Whole(ref cw) = cur.cw {
+        fs6::merkle::SubtreeCache::build_from_rows(
+            o,
+            skip,
+            cur.tree.truncated,
+            &subs,
+            8 * cur.rw,
+            8 * cur.off,
+            8 * cur.n,
+            &|i| {
+                let base = (subs[i] << skip) * cur.rw;
+                let slice = &cw[base..base + leaf_n * cur.rw];
+                // SAFETY: `F64` is `repr(transparent)` over `u64` (little-endian).
+                unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), 8 * slice.len()) }
+            },
+        )
+    } else {
+        unreachable!("Deferred Store always yields Some(rows)");
+    };
+    (all_pos, rows, Some(cache))
+}
+
+fn open_level(tr: &mut Transcript, cur: &Committed, msg: &[F64], pos: &[usize]) {
+    let o = tr.oracle();
+    let (sorted, rows, cache) = prepare_open(o, cur, msg, pos);
     let read = rows.as_deref().map(|r| (&sorted[..], r));
     for &p in pos {
-        tr.open(&cur.tree, &[p], &|p, b: &mut Vec<u8>| cur.leaf(p, b, read));
+        tr.open_cached(&cur.tree, &[p], &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), cache.as_ref());
     }
 }
 
-fn open_level_compact(tr: &mut Transcript, cur: &Committed, pos: &[usize], payload: &mut Vec<u8>) {
-    let mut sorted = pos.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    let rows = cur.opened_rows(&sorted);
+fn open_level_physical(tr: &mut Transcript, cur: &Committed, msg: &[F64], pos: &[usize]) {
+    let o = tr.oracle();
+    let (sorted, rows, cache) = prepare_open(o, cur, msg, pos);
     let read = rows.as_deref().map(|r| (&sorted[..], r));
-    tr.open_compact(&cur.tree, pos, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), payload);
+    tr.open_physical_cached(&cur.tree, pos, &|p, b: &mut Vec<u8>| cur.leaf(p, b, read), cache.as_ref());
+}
+
+fn open_level_compact(
+    tr: &mut Transcript,
+    cur: &Committed,
+    msg: &[F64],
+    pos: &[usize],
+    zeros: usize,
+    tail_omit: usize,
+    payload: &mut Vec<u8>,
+) {
+    let o = tr.oracle();
+    let (sorted, rows, cache) = prepare_open(o, cur, msg, pos);
+    let read = rows.as_deref().map(|r| (&sorted[..], r));
+    let word = |buf: &[u8], offset| F64(u64::from_le_bytes(buf[offset..offset + 8].try_into().unwrap()));
+    let constants = (zeros == 24 && !fs6::params::B_SWAP).then(|| [word(payload, 0), word(payload, 8)]);
+    let leaf = |p, b: &mut Vec<u8>| {
+        cur.leaf(p, b, read);
+        if let Some([ca, cb]) = constants {
+            // Check both dropped words against the full NTT result before packing.
+            let x = F64(p as u64);
+            assert_eq!(word(b, 144), ca + word(b, 128) + x * word(b, 136));
+            assert_eq!(word(b, 0), cb + word(b, 64) + x * word(b, 72));
+        }
+    };
+    tr.open_compact_cached(&cur.tree, pos, zeros, tail_omit, &leaf, payload, cache.as_ref());
 }
 
 // ------------------------------------------------------------------------- R5: leanVM's opening machinery
@@ -601,16 +1057,127 @@ pub struct Terms6 {
     pub target: F128,
 }
 
+/// C34: the batched weight on the transposed stack (`Lvm6SpongeTranspose.transposeBits`): `W'(x) = W(τ x)`, `τ` the
+/// conditional exchange of address bits. Regions, by the address's top bits: `[0, 2^21)` exchanges bits 10..14 with
+/// 17..21, `[2^21, 3·2^20)` bits 10..13 with 17..20, `[6·2^19, 7·2^19)` bits 11..13 with 17..19; the rest
+/// (`[7·2^19, 2^23)`) is unchanged. A point or ring term is cut where it crosses regions (its top coordinates
+/// become scalars) and its coordinates are exchanged inside a moved region; a lane term moves block by block.
+fn transpose_terms(terms: &mut Terms6) {
+    use pcs::open6::{LaneTerm, PointTerm, RingTerm};
+    /// `(region base, log size, first low bit, bits exchanged)` of the moved regions.
+    const MOVED: [(usize, usize, usize, usize); 3] = [(0, 21, 10, 4), (1 << 21, 20, 10, 3), (6 << 19, 19, 11, 2)];
+    const FIXED_FROM: usize = 7 << 19;
+    // the pieces `(offset, point, factor)` of `eq(point, ·)` on `[offset, offset + 2^|point|)`
+    fn pieces(offset: usize, point: &[F128], factor: F128, out: &mut Vec<(usize, Vec<F128>, F128)>) {
+        let size = 1usize << point.len();
+        // a term is an aligned block (`initial_basis6` asks the same of every term it is given)
+        assert!(offset.is_multiple_of(size) && offset + size <= 1 << 23, "an aligned block of the stack");
+        if offset >= FIXED_FROM {
+            out.push((offset, point.to_vec(), factor));
+            return;
+        }
+        if let Some(&(base, log, low, width)) = MOVED.iter().find(|r| r.0 <= offset && offset + size <= r.0 + (1 << r.1)) {
+            let mut moved = point.to_vec();
+            for bit in point.len()..log {
+                moved.push(if offset & (1 << bit) == 0 { F128::ZERO } else { F128::ONE });
+            }
+            for bit in low..low + width {
+                moved.swap(bit, bit + 17 - low);
+            }
+            out.push((base, moved, factor));
+            return;
+        }
+        // the block spans several regions: cut it on its top coordinate
+        let (top, rest) = point.split_last().expect("a block inside no region has a coordinate");
+        pieces(offset, rest, factor * (F128::ONE + *top), out);
+        pieces(offset + size / 2, rest, factor * *top, out);
+    }
+    for term in std::mem::take(&mut terms.points) {
+        let mut parts = Vec::new();
+        pieces(term.offset, &term.point, term.lambda, &mut parts);
+        terms.points.extend(parts.into_iter().map(|(offset, point, lambda)| PointTerm { offset, point, lambda }));
+    }
+    for term in std::mem::take(&mut terms.rings) {
+        let mut parts = Vec::new();
+        pieces(term.offset, &term.point, F128::ONE, &mut parts);
+        for (offset, point, factor) in parts {
+            let weights = if factor == F128::ONE {
+                term.weights
+            } else {
+                // `Phi(factor · e_idx)` by `F₂`-linearity on the coordinate basis
+                std::array::from_fn(|idx| {
+                    let scaled = pcs::open6::coordinate_basis(idx) * factor;
+                    let mut sum = F128::ZERO;
+                    for (limb, mut mask) in [scaled.c0, scaled.c1].into_iter().enumerate() {
+                        while mask != 0 {
+                            sum += term.weights[64 * limb + mask.trailing_zeros() as usize];
+                            mask &= mask - 1;
+                        }
+                    }
+                    sum
+                })
+            };
+            terms.rings.push(RingTerm { offset, point, weights });
+        }
+    }
+    for term in std::mem::take(&mut terms.lanes) {
+        // a lane's gamma index is its address bits 10..17
+        let Some(&(base, _, low, width)) = MOVED.iter().find(|r| r.0 <= term.lane << 17 && term.lane << 17 < r.0 + (1 << r.1)) else {
+            terms.lanes.push(term);
+            continue;
+        };
+        assert_eq!(term.gamma.len(), 128);
+        let (shift, mask) = (low - 10, (1usize << width) - 1);
+        let old = term.lane - (base >> 17);
+        for lane in 0..1usize << width {
+            let mut gamma = vec![F128::ZERO; 128];
+            let mut any = false;
+            for index in (0..128).filter(|index| (index >> shift) & mask == lane) {
+                let value = term.gamma[index];
+                any |= !value.is_zero();
+                gamma[index & !(mask << shift) | (old << shift)] = value;
+            }
+            if any {
+                terms.lanes.push(LaneTerm { lane: (base >> 17) + lane, gamma, low: term.low.clone(), lambda: term.lambda });
+            }
+        }
+    }
+}
+
 pub fn terms6(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> Terms6 {
-    terms6_where(claims, lambda0, maps, &|_| true)
+    terms6_where_for(ROW_LOG, LANES, claims, lambda0, maps, &|_| true)
+}
+
+/// [`terms6`] for an explicit L0 lane log-width `row_log` and committed lane count `max_lanes`.
+pub fn terms6_for(row_log: usize, max_lanes: usize, claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2]) -> Terms6 {
+    terms6_where_for(row_log, max_lanes, claims, lambda0, maps, &|_| true)
 }
 
 /// [`terms6`] over the claims `keep` selects (the others keep their power of `λ₀` but add nothing).
 pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep: &dyn Fn(&PClaim) -> bool) -> Terms6 {
+    terms6_where_for(ROW_LOG, LANES, claims, lambda0, maps, keep)
+}
+
+fn terms6_where_for(
+    row_log: usize,
+    max_lanes: usize,
+    claims: &[PClaim],
+    lambda0: F128,
+    maps: &[RingMap; 2],
+    keep: &dyn Fn(&PClaim) -> bool,
+) -> Terms6 {
     use pcs::open6::{DEGREE_E, PointTerm, RingTerm};
     let mut t = Terms6 { points: Vec::new(), lanes: Vec::new(), rings: Vec::new(), target: F128::ZERO };
     let mut index = LaneIndex::new();
     let mut scale = F128::ONE;
+    let low = pcs::open6::low_vars(row_log);
+    let (bl, nb) = (1usize << low, 1usize << (row_log - low));
+    // Accumulator for sub-block (`|point| < low`) or unaligned `Weight::Points` terms, keyed by global block `b`.
+    let mut small_blocks: std::collections::BTreeMap<usize, Vec<F128>> = std::collections::BTreeMap::new();
+    // rf-l67: collect the many short aligned result pieces by 1024-word block.
+    // A worker can build and normalize a whole block independently. Keep the
+    // original accumulator for unaligned terms and any overlapping claims.
+    let mut short = std::collections::BTreeMap::<usize, Vec<(usize, &[F128], F128)>>::new();
     let max_dense = claims.iter().filter(|c| keep(c)).filter_map(|c| match &c.weight {
         Weight::Dense { mu, .. } => Some(1usize << mu),
         _ => None,
@@ -635,22 +1202,133 @@ pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep:
                     std::array::from_fn(|w| scale * RingMap::apply(&coef, pcs::open6::coordinate_basis(w)));
                 t.rings.push(RingTerm { offset: off << point.len(), point: point.clone(), weights });
             }
+            Weight::Points { terms, .. } => {
+                for (offset, point, coef) in terms {
+                    let lambda = scale * *coef;
+                    if lambda.is_zero() {
+                        continue;
+                    }
+                    let m = point.len();
+                    if m >= low && offset.is_multiple_of(1usize << m) {
+                        t.points.push(PointTerm { offset: *offset, point: point.clone(), lambda });
+                    } else if m >= low && offset.is_multiple_of(bl) {
+                        // Block-aligned multi-block eq: every 2^low block shares `low = eq(point[..low])`.
+                        let eq_lo = primitives::multilinear::eq_table(&point[..low]);
+                        if let Some(&v0) = eq_lo.iter().find(|v| !v.is_zero()) {
+                            let inv = v0.inv();
+                            let inv8 = primitives::field::F128x8::splat(inv);
+                            let mut norm: Vec<F128> = unsafe { primitives::uninit_vec(bl) };
+                            for (dst, chunk) in norm.as_chunks_mut::<8>().0.iter_mut().zip(eq_lo.as_chunks::<8>().0) {
+                                *dst = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+                            }
+                            let hash = block_hash(&norm);
+                            let eq_hi = primitives::multilinear::eq_table(&point[low..]);
+                            let b0 = offset >> low;
+                            let mut cur_lane = usize::MAX;
+                            let mut cur_term = usize::MAX;
+                            for (h, &eh) in eq_hi.iter().enumerate() {
+                                let w = lambda * eh * v0;
+                                if w.is_zero() {
+                                    continue;
+                                }
+                                let b = b0 + h;
+                                let (lane, hb) = (b / nb, b % nb);
+                                if lane != cur_lane {
+                                    cur_lane = lane;
+                                    let bucket = index.entry((lane, hash)).or_default();
+                                    cur_term = match bucket.iter().copied().find(|&i| t.lanes[i].low == norm) {
+                                        Some(i) => i,
+                                        None => {
+                                            t.lanes.push(pcs::open6::LaneTerm {
+                                                lane,
+                                                low: norm.clone(),
+                                                gamma: vec![F128::ZERO; nb],
+                                                lambda: F128::ONE,
+                                            });
+                                            let i = t.lanes.len() - 1;
+                                            bucket.push(i);
+                                            i
+                                        }
+                                    };
+                                }
+                                t.lanes[cur_term].gamma[hb] += w;
+                            }
+                        }
+                    } else if row_log == 17 && low == 10 && m < low && terms.len() >= 4096 && offset.is_multiple_of(1 << m) {
+                        short.entry(offset >> low).or_default().push((offset & (bl - 1), point, lambda));
+                    } else {
+                        let eq = primitives::multilinear::eq_table(point);
+                        let mut pos = 0usize;
+                        while pos < eq.len() {
+                            let g = offset + pos;
+                            let b = g >> low;
+                            let in_b = g & (bl - 1);
+                            let take = (bl - in_b).min(eq.len() - pos);
+                            let blk = small_blocks.entry(b).or_insert_with(|| vec![F128::ZERO; bl]);
+                            for k in 0..take {
+                                blk[in_b + k] += lambda * eq[pos + k];
+                            }
+                            pos += take;
+                        }
+                    }
+                }
+            }
             Weight::Dense { off, mu, fill, support } => {
                 // `batch-zero`: every dense claim fills the one zeroed buffer, and the blocks it made nonzero are
                 // cleared after (was `vec![F128::ZERO; 2^mu]` a claim: one thread's memset of the reused heap, up to
                 // 128 MiB, ≈ 9 ms a node step and ≈ 21 ms in shape B; the mini-bus weights are sparse)
                 let w = &mut buf[..1 << mu];
-                let cands = dense_blocks(off << mu, w.len(), support.as_deref());
+                let cands = dense_blocks(row_log, off << mu, w.len(), support.as_deref());
                 match support {
                     // `sparse-support`: the fill writes only inside its support's blocks, and only they are read
-                    Some(_) => clear_blocks(off << mu, w, &cands),
+                    Some(_) => clear_blocks(row_log, off << mu, w, &cands),
                     None => parallel::chunks_mut(w, 1 << 14, |_, c| c.fill(F128::ZERO)),
                 }
                 fill(scale, w);
-                dense_lane_terms(off << mu, w, &cands, &mut t.lanes, &mut index);
+                dense_lane_terms(row_log, max_lanes, off << mu, w, &cands, &mut t.lanes, &mut index);
             }
         }
         scale *= lambda0;
+    }
+    let jobs: Vec<_> = short.into_iter().collect();
+    let built = parallel::map_collect(jobs.len(), |i| {
+        let (b, pieces) = &jobs[i];
+        let mut blk = vec![F128::ZERO; bl];
+        if let Some(prior) = small_blocks.get(b) {
+            blk.copy_from_slice(prior);
+        }
+        let mut tmp = [F128::ZERO; 512];
+        for &(at, pt, scalar) in pieces {
+            let len = 1 << pt.len();
+            primitives::multilinear::fill_eq_table(pt, scalar, &mut tmp[..len]);
+            for (dst, &v) in blk[at..at + len].iter_mut().zip(&tmp) {
+                *dst += v;
+            }
+        }
+        normalized_block(*b, blk)
+    });
+    for (b, _) in jobs {
+        small_blocks.remove(&b);
+    }
+    let other = small_blocks.into_iter().map(|(b, blk)| normalized_block(b, blk));
+    for (b, v0, blk, hash) in other.chain(built).flatten() {
+        let (lane, hb) = (b / nb, b % nb);
+        let bucket = index.entry((lane, hash)).or_default();
+        let i = match bucket.iter().copied().find(|&i| t.lanes[i].low == blk) {
+            Some(i) => i,
+            None => {
+                t.lanes.push(pcs::open6::LaneTerm {
+                    lane,
+                    low: blk,
+                    gamma: vec![F128::ZERO; nb],
+                    lambda: F128::ONE,
+                });
+                let i = t.lanes.len() - 1;
+                bucket.push(i);
+                i
+            }
+        };
+        t.lanes[i].gamma[hb] += v0;
     }
     t
 }
@@ -659,6 +1337,16 @@ pub fn terms6_where(claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2], keep:
 /// SipHash on the dispatcher). The hash is only a bucket: a term is found by comparing `N` exactly, so every
 /// block finds the same term, and a new `N` is appended in the same order, as before.
 type LaneIndex = std::collections::HashMap<(usize, u64), Vec<usize>>;
+
+fn normalized_block(b: usize, mut blk: Vec<F128>) -> Option<(usize, F128, Vec<F128>, u64)> {
+    let v0 = *blk.iter().find(|v| !v.is_zero())?;
+    let inv8 = primitives::field::F128x8::splat(v0.inv());
+    for chunk in blk.as_chunks_mut::<8>().0 {
+        *chunk = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+    }
+    let hash = block_hash(&blk);
+    Some((b, v0, blk, hash))
+}
 
 /// A cheap hash of a normalized block (`mem-reuse`; computed on the pool, used only as a bucket of [`LaneIndex`]).
 fn block_hash(n: &[F128]) -> u64 {
@@ -670,8 +1358,8 @@ fn block_hash(n: &[F128]) -> u64 {
 
 /// Zero the blocks `touched` (block indices as [`dense_blocks`] gives them) of `w`, the weight on stack words
 /// `[base, base + |w|)` (`batch-zero`; `zero-where-read`: before the fill).
-fn clear_blocks(base: usize, w: &mut [F128], touched: &[usize]) {
-    let low = pcs::open6::low_vars(ROW_LOG);
+fn clear_blocks(row_log: usize, base: usize, w: &mut [F128], touched: &[usize]) {
+    let low = pcs::open6::low_vars(row_log);
     let ptr = parallel::SendPtr(w.as_mut_ptr());
     let len = w.len();
     parallel::for_each(touched.len(), |k| {
@@ -686,8 +1374,8 @@ fn clear_blocks(base: usize, w: &mut [F128], touched: &[usize]) {
 /// `(lane, N)` to its term, across the claims). Returns the blocks (of `2^low_vars` words) with a nonzero word.
 /// The blocks (of `2^low_vars` words) of a dense weight on the stack words `[base, base + len)` that can be nonzero, in
 /// increasing order: all of them, or (`sparse-support`) those meeting the claim's support.
-fn dense_blocks(base: usize, len: usize, support: Option<&[(usize, usize)]>) -> Vec<usize> {
-    let low = pcs::open6::low_vars(ROW_LOG);
+fn dense_blocks(row_log: usize, base: usize, len: usize, support: Option<&[(usize, usize)]>) -> Vec<usize> {
+    let low = pcs::open6::low_vars(row_log);
     let (b0, b1) = (base >> low, (base + len - 1) >> low);
     match support {
         None => (b0..=b1).collect(),
@@ -706,9 +1394,17 @@ fn dense_blocks(base: usize, len: usize, support: Option<&[(usize, usize)]>) -> 
 
 /// A dense weight `w` on the stack words `[base, base + |w|)`, nonzero only in the blocks `cands` (in increasing order,
 /// [`dense_blocks`]), as lane terms (appended; `index` keys `(lane, N)` to its term, across the claims).
-fn dense_lane_terms(base: usize, w: &[F128], cands: &[usize], out: &mut Vec<pcs::open6::LaneTerm>, index: &mut LaneIndex) {
-    let low = pcs::open6::low_vars(ROW_LOG);
-    let (bl, nb) = (1usize << low, 1usize << (ROW_LOG - low));
+fn dense_lane_terms(
+    row_log: usize,
+    max_lanes: usize,
+    base: usize,
+    w: &[F128],
+    cands: &[usize],
+    out: &mut Vec<pcs::open6::LaneTerm>,
+    index: &mut LaneIndex,
+) {
+    let low = pcs::open6::low_vars(row_log);
+    let (bl, nb) = (1usize << low, 1usize << (row_log - low));
     let blocks = parallel::map_collect(cands.len(), |k| {
         let b = cands[k];
         let at = |x: usize| {
@@ -716,8 +1412,20 @@ fn dense_lane_terms(base: usize, w: &[F128], cands: &[usize], out: &mut Vec<pcs:
             if i >= base && i < base + w.len() { w[i - base] } else { F128::ZERO }
         };
         let v0 = (0..bl).map(at).find(|v| !v.is_zero())?;
+        let lo = b << low;
         let inv = v0.inv();
-        let n = (0..bl).map(|x| at(x) * inv).collect::<Vec<F128>>();
+        let n = if lo >= base && lo + bl <= base + w.len() && bl.is_multiple_of(8) {
+            let src = &w[lo - base..lo - base + bl];
+            let inv8 = primitives::field::F128x8::splat(inv);
+            // SAFETY: `F128` is plain and every chunk is written below.
+            let mut out: Vec<F128> = unsafe { primitives::uninit_vec(bl) };
+            for (dst, chunk) in out.as_chunks_mut::<8>().0.iter_mut().zip(src.as_chunks::<8>().0) {
+                *dst = (primitives::field::F128x8::from_array(chunk) * inv8).to_array();
+            }
+            out
+        } else {
+            (0..bl).map(|x| at(x) * inv).collect::<Vec<F128>>()
+        };
         let hash = block_hash(&n);
         Some((b, v0, n, hash))
     });
@@ -732,7 +1440,7 @@ fn dense_lane_terms(base: usize, w: &[F128], cands: &[usize], out: &mut Vec<pcs:
     let mut term = vec![usize::MAX; blocks.len()];
     for (k, (b, v0, n, hash)) in blocks.into_iter().enumerate() {
         let (lane, h) = (b / nb, b % nb);
-        assert!(lane < LANES, "a dense weight on an uncommitted lane");
+        assert!(lane < max_lanes, "a dense weight on an uncommitted lane");
         let i = if same[k] {
             term[lead[k]]
         } else {
@@ -756,7 +1464,7 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
     let kinds: [(&str, &dyn Fn(&PClaim) -> bool); 4] = [
         ("point", &|c| matches!(c.weight, Weight::Point { .. })),
         ("ring", &|c| matches!(c.weight, Weight::Ring { .. })),
-        ("dense", &|c| matches!(c.weight, Weight::Dense { .. })),
+        ("dense", &|c| matches!(c.weight, Weight::Dense { .. } | Weight::Points { .. })),
         ("all", &|_| true),
     ];
     for (name, keep) in kinds {
@@ -769,13 +1477,13 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
                 let base = off << mu;
                 for (j, &x) in bw.iter().enumerate() {
                     let i = base + j;
-                    w[(i & (ROWS - 1)) * 64 + (i >> ROW_LOG)] += x;
+                    w[(i & (ROWS - 1)) * PAD_LANES + (i >> ROW_LOG)] += x;
                 }
             }
             scale *= lambda0;
         }
-        let mut d = Dense { f: vec![F128::ZERO; 64 << ROW_LOG], w, stride: 64 };
-        parallel::chunks_mut(&mut d.f, 64, |c, row| {
+        let mut d = Dense { f: vec![F128::ZERO; PAD_LANES << ROW_LOG], w, stride: PAD_LANES };
+        parallel::chunks_mut(&mut d.f, PAD_LANES, |c, row| {
             for (l, x) in row.iter_mut().enumerate().take(LANES) {
                 *x = F128::new(q[c + (l << ROW_LOG)].0, 0);
             }
@@ -783,7 +1491,7 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
         let naive = d.table(&d.xf());
         drop(d);
         let t6 = terms6_where(claims, lambda0, maps, keep);
-        let mut l0 = pcs::open6::Level0::new(q[..LANES << ROW_LOG].to_vec(), STACK_LOG, ROW_LOG, &t6.points, &t6.lanes, &t6.rings);
+        let mut l0 = pcs::open6::Level0::new(q[..LANES << ROW_LOG].to_vec(), STACK_LOG, ROW_LOG, &t6.points, &t6.lanes, &t6.rings, false);
         let terms = l0.table();
         eprintln!(
             "cmp {name}: points {} lanes {} rings {}: {}",
@@ -796,13 +1504,24 @@ fn dev_compare(q: &[F64], claims: &[PClaim], lambda0: F128, maps: &[RingMap; 2])
 }
 
 fn dot_e(a: &[F128], b: &[F128]) -> F128 {
+    use primitives::field::{F128x8, Prod8};
     assert_eq!(a.len(), b.len());
     parallel::map_reduce(
         a.len().div_ceil(1 << 14),
         || F128::ZERO,
         |c| {
             let (lo, hi) = (c << 14, ((c + 1) << 14).min(a.len()));
-            a[lo..hi].iter().zip(&b[lo..hi]).fold(F128::ZERO, |s, (&x, &y)| s + x * y)
+            let (ac, ar) = a[lo..hi].as_chunks::<8>();
+            let (bc, br) = b[lo..hi].as_chunks::<8>();
+            let mut acc = Prod8::ZERO;
+            for (x, y) in ac.iter().zip(bc) {
+                acc ^= F128x8::from_array(x).mul_unreduced(F128x8::from_array(y));
+            }
+            let mut s = acc.reduce();
+            for (&x, &y) in ar.iter().zip(br) {
+                s += x * y;
+            }
+            s
         },
         |x, y| x + y,
     )
@@ -827,12 +1546,70 @@ pub fn open(
     if std::env::var("LVM6_OPEN").is_ok_and(|v| v == "naive") {
         return open_naive(tr, sh, q, c0, claims, check);
     }
-    open_impl(tr, sh, q, c0, claims, check, None)
+    open_impl(tr, sh, q, c0, claims, check, OpenMode::Raw)
+}
+
+/// Fast `P17` Steps 1..15 opening for `SmallCapsFallback` (`VSc6` in `CONV-CROWN-24`): takes the first passing
+/// query nonce per level (zero adaptive PoW overhead), records exact `physicalOrder` leaf + trimmed parent queries
+/// into `tr.trace` without writing to `tr.body`, and returns `(times, positions)` for `smallcaps::encode_fallback`.
+pub fn open_p17_fallback(
+    tr: &mut Transcript,
+    sh: &fs6::params::Shape,
+    q: Vec<F64>,
+    c0: Committed,
+    claims: &[PClaim],
+    check: bool,
+) -> (OpenTimes, Vec<Vec<usize>>) {
+    let mut positions = Vec::with_capacity(sh.levels.len());
+    let times = open_impl(tr, sh, q, c0, claims, check, OpenMode::Fallback(&mut positions));
+    (times, positions)
+}
+
+/// SmallCaps 3-level `P17_EVERY` opening (`MultiproofCodec.openCompressed`, Strike 2B `EVERY_PAYLOAD_CAP = 83,712`,
+/// `L0_LIM = 38,476`, `L1_CUM = 62,312`).
+pub fn open_every(
+    tr: &mut Transcript,
+    sh: &fs6::params::Shape,
+    q: Vec<F64>,
+    c0: Committed,
+    claims: &[PClaim],
+    check: bool,
+) -> (OpenTimes, Vec<u8>, Vec<Vec<usize>>) {
+    let mut payload = Vec::with_capacity(fs6::params::EVERY_PAYLOAD_CAP);
+    let mut positions = Vec::with_capacity(sh.levels.len());
+    let times = open_impl(
+        tr,
+        sh,
+        q,
+        c0,
+        claims,
+        check,
+        OpenMode::Compact(CompactCtx {
+            payload: &mut payload,
+            cap: fs6::params::EVERY_PAYLOAD_CAP,
+            every: true,
+            positions: Some(&mut positions),
+        }),
+    );
+    (times, payload, positions)
+}
+
+enum OpenMode<'a> {
+    Raw,
+    Fallback(&'a mut Vec<Vec<usize>>),
+    Compact(CompactCtx<'a>),
+}
+
+struct CompactCtx<'a> {
+    payload: &'a mut Vec<u8>,
+    cap: usize,
+    every: bool,
+    positions: Option<&'a mut Vec<Vec<usize>>>,
 }
 
 /// Compact Shape-B opening (`CompactBCodec.openCompressed`): draws positions with budget-cascading adaptive PoW
-/// across the 4 WHIR levels so the pruned 32-byte multiproof payload fits `payload_cap`, and zero-pads the
-/// returned payload buffer to `payload_cap`.
+/// across the WHIR levels so the pruned 228-bit multiproof payload fits `payload_cap`, and zero-pads the
+/// returned payload buffer to the least admissible size (`fs6::params::compact_payload_len`).
 pub fn open_compact(
     tr: &mut Transcript,
     sh: &fs6::params::Shape,
@@ -843,29 +1620,30 @@ pub fn open_compact(
     payload_cap: usize,
 ) -> (OpenTimes, Vec<u8>) {
     let mut payload = Vec::with_capacity(payload_cap);
-    let times = open_impl(tr, sh, q, c0, claims, check, Some((&mut payload, payload_cap)));
+    let times = open_impl(
+        tr,
+        sh,
+        q,
+        c0,
+        claims,
+        check,
+        OpenMode::Compact(CompactCtx { payload: &mut payload, cap: payload_cap, every: false, positions: None }),
+    );
     assert!(
         payload.len() <= payload_cap,
         "compact payload {} exceeds capacity {payload_cap}",
         payload.len()
     );
-    payload.resize(payload_cap, 0);
+    let len = if payload_cap == fs6::params::PB_COMPACT_PAYLOAD {
+        fs6::params::compact_payload_len(payload.len()).expect("within the capacity")
+    } else {
+        payload_cap
+    };
+    payload.resize(len, 0);
     (times, payload)
 }
 
-/// Budget-cascading `(reserve_after, max_tries)` per level for 4-level Shape B compact openings.
-fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize) {
-    if i + 1 == n_levels {
-        (rem, 100_000)
-    } else {
-        let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
-        };
-        (rem.saturating_sub(reserve), max_tries)
-    }
-}
+mod reserve;
 
 fn open_impl(
     tr: &mut Transcript,
@@ -874,42 +1652,75 @@ fn open_impl(
     c0: Committed,
     claims: &[PClaim],
     check: bool,
-    mut compact: Option<(&mut Vec<u8>, usize)>,
+    mut mode: OpenMode<'_>,
 ) -> OpenTimes {
     let o = tr.oracle();
     let mut times = OpenTimes::default();
     let t = std::time::Instant::now();
     assert!(claims.len() <= sh.j0, "more than J₀ stack claims");
+    assert!(!fs6::params::B_FRAC || *sh != fs6::params::PB || matches!(mode, OpenMode::Compact(_)), "B_FRAC: shape B opens compact");
     tr.bind();
-    let mut v = vec![tr.ground(sh.grind_batch)];
-    v.extend(tr.draws(32));
-    let v: Vec<F128> = v.into_iter().map(|x| F128::new(x[0], x[1])).collect();
-    let maps = [RingMap::from_draws(&v[0..16]), RingMap::from_draws(&v[16..32])];
-    let lambda0 = v[32];
+    let (maps, lambda0) = if *sh == fs6::params::PB {
+        // CONV-CROWN-24 Shape B (`ringPartB`): 17 draws = 1 sponge ring-switch map (`map = 1`) + `λ₀`.
+        let mut v = vec![ground_pb(tr, sh, fs6::params::PbGroup::Batch, sh.grind_batch)];
+        v.extend(tr.draws(16));
+        let v: Vec<F128> = v.into_iter().map(|x| F128::new(x[0], x[1])).collect();
+        let m = RingMap::from_draws(&v[0..16]);
+        ([m, m], v[16])
+    } else {
+        let mut v = vec![ground_pb(tr, sh, fs6::params::PbGroup::Batch, sh.grind_batch)];
+        v.extend(tr.draws(32));
+        let v: Vec<F128> = v.into_iter().map(|x| F128::new(x[0], x[1])).collect();
+        ([RingMap::from_draws(&v[0..16]), RingMap::from_draws(&v[16..32])], v[32])
+    };
     if std::env::var("LVM6_OPEN").is_ok_and(|v| v == "cmp") {
         dev_compare(&q, claims, lambda0, &maps);
     }
-    let t6 = terms6(claims, lambda0, &maps);
-    q.truncate(sh.lanes << ROW_LOG);
-    let mut level0 = Some(pcs::open6::Level0::new(q, sh.stack_log as usize, ROW_LOG, &t6.points, &t6.lanes, &t6.rings));
+    let l0_m = sh.levels[0].log_msg_cols as usize;
+    let mut t6 = terms6_for(l0_m, sh.lanes, claims, lambda0, &maps);
+    if fs6::params::B_SWAP && *sh == fs6::params::PB {
+        transpose_terms(&mut t6);
+    }
+    let keep_lanes = live_lanes(sh);
+    q.truncate(keep_lanes << l0_m);
+    let mut l0 = pcs::open6::Level0::new(q, sh.stack_log as usize, l0_m, &t6.points, &t6.lanes, &t6.rings, c0.needs_msg());
+    // The shape-B weights have been transposed. Reuse logical slots only for P17S.
+    for c in claims {
+        use crate::claim::LaneValues;
+        if fs6::params::B_SWAP && *sh == fs6::params::PB {
+            assert!(c.lanes.is_none());
+            continue;
+        }
+        match (&c.weight, &c.lanes) {
+            (_, None) => (),
+            (Weight::Point { point, off: 0 }, Some(LaneValues::Point(v))) if v.len() == keep_lanes => l0.reuse_point(point, v),
+            (Weight::Ring { point, off: 0, .. }, Some(LaneValues::Ring(v, x))) if v.len() == keep_lanes => l0.reuse_ring(point, v, x),
+            _ => panic!("lane projections must cover the live prefix"),
+        }
+    }
+    let mut level0 = Some(l0);
     let mut claim = t6.target;
     times.batch = t.elapsed().as_secs_f64();
 
     let mut cur = c0;
     let n_levels = sh.levels.len();
+    let mut remaining = reserve::RESERVE;
     let mut carried: Option<(Vec<F128>, Vec<F128>)> = None;
+    let mut l0_stack: Vec<F64> = Vec::new();
     let laps_on = std::env::var_os("LVM6_R5_LAPS").is_some();
     for (i, l) in sh.levels.iter().enumerate() {
         let t = std::time::Instant::now();
-        let mut lt = std::time::Instant::now();
+        let mut lt = laps_on.then(std::time::Instant::now);
         let mut laps: Vec<(&str, f64)> = Vec::new();
         let mut lap = |n: &'static str, laps: &mut Vec<(&str, f64)>| {
-            laps.push((n, lt.elapsed().as_secs_f64()));
-            lt = std::time::Instant::now();
+            if let Some(prev) = lt.as_mut() {
+                laps.push((n, prev.elapsed().as_secs_f64()));
+                *prev = std::time::Instant::now();
+            }
         };
         let mut round = |tb: pcs::open6::Table, claim: &mut F128| {
             tr.absorb_e(&tb.map(fs_f));
-            let alpha = f_of(tr.ground(l.grind_fold));
+            let alpha = f_of(ground_pb(tr, sh, fs6::params::PbGroup::Fold(i), l.grind_fold));
             let beta = f_of(tr.draw());
             *claim = FoldRound { alpha, beta }.next_claim(*claim, &tb);
             (alpha, beta)
@@ -920,7 +1731,9 @@ fn open_impl(
                     let (a, b) = round(l0.table(), &mut claim);
                     l0.fold(a, b);
                 }
-                l0.finish()
+                let (p, w, st) = l0.finish_with_stack();
+                l0_stack = st;
+                (p, w)
             }
             None => {
                 let (f, w) = carried.take().expect("a level's lane");
@@ -940,14 +1753,36 @@ fn open_impl(
         }
         if i + 1 == n_levels {
             tr.absorb_e(&f.iter().copied().map(fs_f).collect::<Vec<_>>());
-            if let Some((ref mut payload, cap)) = compact {
-                let rem = cap.saturating_sub(payload.len());
-                let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-                let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
-                open_level_compact(tr, &cur, &pos, payload);
-            } else {
-                let pos = draw_positions(tr, l);
-                open_level(tr, &cur, &pos);
+            if *sh == fs6::params::PB || *sh == fs6::params::P17_EVERY {
+                tr.bind();
+            }
+            match mode {
+                OpenMode::Compact(ref mut ctx) => {
+                    let used = ctx.payload.len();
+                    let rem = ctx.cap.saturating_sub(used);
+                    let zeros = 0;
+                    let tail_omit = if ctx.every { 0 } else { 16 };
+                    let pos = if ctx.every {
+                        let (target, max_tries) = (rem, 4_096);
+                        tr.draw_positions_adaptive_t(l, query_t(sh, i), zeros, tail_omit, target, max_tries).0
+                    } else {
+                        debug_assert_eq!(n_levels, 3);
+                        reserve::draw(tr, l, query_t(sh, i), zeros, tail_omit, i, rem, &mut remaining)
+                    };
+                    open_level_compact(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos, zeros, tail_omit, ctx.payload);
+                    if let Some(ref mut ps_out) = ctx.positions {
+                        ps_out.push(pos);
+                    }
+                }
+                OpenMode::Fallback(ref mut ps_out) => {
+                    let pos = draw_positions(tr, l);
+                    open_level_physical(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
+                    ps_out.push(pos);
+                }
+                OpenMode::Raw => {
+                    let pos = draw_positions(tr, l);
+                    open_level(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
+                }
             }
             f.truncate(1 << mu);
             let (mut fv, mut wv) = (f, w);
@@ -970,31 +1805,72 @@ fn open_impl(
             break;
         }
         let high = f.split_off(1 << mu);
-        let next = commit_e(o, sh, i + 1, &f);
+        let next = commit_e(o, sh, i + 1, &f, !matches!(mode, OpenMode::Raw));
         lap("commit", &mut laps);
         tr.absorb_e(&high.iter().copied().map(fs_f).collect::<Vec<_>>());
+        if *sh == fs6::params::P17_EVERY {
+            tr.bind();
+        }
         tr.absorb_cap(next.tree.cap());
         tr.bind();
         let nl = &sh.levels[i + 1];
-        let mut z = vec![f_of(tr.ground(nl.grind_ood))];
+        let mut z = vec![f_of(ground_pb(tr, sh, fs6::params::PbGroup::Ood(i + 1), nl.grind_ood))];
         z.extend(tr.draws(mu - 1).into_iter().map(f_of));
         let eqz = primitives::multilinear::eq_table(&z);
         let y = dot_e(&f, &eqz);
-        tr.absorb_e(&[fs_f(y)]);
+        // L11a B_OOD2: the second sample `z'` (`ν` more draws) and its answer, sent with the first
+        let ood2 = (fs6::params::pb_ood_samples(i + 1) == 2 && *sh == fs6::params::PB).then(|| {
+            let z2: Vec<F128> = tr.draws(mu).into_iter().map(f_of).collect();
+            let eqz2 = primitives::multilinear::eq_table(&z2);
+            let y2 = dot_e(&f, &eqz2);
+            tr.absorb_e(&[fs_f(y + ood_tamper(i + 1, 0)), fs_f(y2 + ood_tamper(i + 1, 1))]);
+            (eqz2, y2)
+        });
+        if ood2.is_none() {
+            tr.absorb_e(&[fs_f(y)]);
+        }
         lap("ood", &mut laps);
-        let (pos, lambda) = if let Some((ref mut payload, cap)) = compact {
-            let rem = cap.saturating_sub(payload.len());
-            let (target, max_tries) = compact_level_budget(i, n_levels, rem);
-            let (pos, _sz) = tr.draw_positions_adaptive(l, target, max_tries);
-            let lambda = f_of(tr.draw());
-            open_level_compact(tr, &cur, &pos, payload);
-            (pos, lambda)
-        } else {
-            let pos = draw_positions(tr, l);
-            let lambda = f_of(tr.draw());
-            open_level(tr, &cur, &pos);
-            (pos, lambda)
+        let (pos, lambda) = match mode {
+            OpenMode::Compact(ref mut ctx) => {
+                let used = ctx.payload.len();
+                let rem = ctx.cap.saturating_sub(used);
+                let zeros = 0;
+                let tail_omit = if !ctx.every && i == 0 { fs6::params::PB_L0_OMIT } else { 0 };
+                let pos = if ctx.every {
+                    let (target, max_tries) = match i {
+                        0 => (fs6::params::EVERY_L0_LIM, 2_048),
+                        1 => (fs6::params::EVERY_L1_CUM.saturating_sub(used), 2_048),
+                        _ => (rem, 4_096),
+                    };
+                    tr.draw_positions_adaptive_t(l, query_t(sh, i), zeros, tail_omit, target, max_tries).0
+                } else {
+                    debug_assert_eq!(n_levels, 3);
+                    reserve::draw(tr, l, query_t(sh, i), zeros, tail_omit, i, rem, &mut remaining)
+                };
+                let lambda = f_of(tr.draw());
+                open_level_compact(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos, zeros, tail_omit, ctx.payload);
+                if let Some(ref mut ps_out) = ctx.positions {
+                    ps_out.push(pos.clone());
+                }
+                (pos, lambda)
+            }
+            OpenMode::Fallback(ref mut ps_out) => {
+                let pos = draw_positions(tr, l);
+                let lambda = f_of(tr.draw());
+                open_level_physical(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
+                ps_out.push(pos.clone());
+                (pos, lambda)
+            }
+            OpenMode::Raw => {
+                let pos = draw_positions(tr, l);
+                let lambda = f_of(tr.draw());
+                open_level(tr, &cur, if i == 0 { &l0_stack } else { &[] }, &pos);
+                (pos, lambda)
+            }
         };
+        if i == 0 {
+            primitives::release::give(std::mem::take(&mut l0_stack));
+        }
         lap("open", &mut laps);
         // Glue (`pcs::whir::glue`): `λ`·(eq(z), y), `λ²`·(Σ_q λ^q X_·(x_q), Σ_q λ^q P_low(x_q)).
         let log_rate = l.ht as usize - mu;
@@ -1002,15 +1878,59 @@ fn open_impl(
         let l2 = lambda * lambda;
         if check {
             let one = pcs::open6::induce(mu, log_rate, &pos[..1], &[F128::ONE]);
-            let nb = novel_basis(&Subspace::new(mu).at(K(pos[0] as u64)), 1 << mu);
+            let nb = novel_basis(&Subspace::new(mu).at(verifier::K(verifier::subdomain::point(pos[0] as u64))), 1 << mu);
             assert!(one.iter().zip(&nb).all(|(&a, &b)| a == F128::new(b.0, 0)), "level {i}: induce = the novel basis");
         }
+        // L11a B_OOD2: `λ·eq(z) + λ²·eq(z') + λ³·(queries)`: the second OOD claim takes `λ²` and the query batch `λ³`
+        if let Some((eqz2, y2)) = &ood2 {
+            let l3 = l2 * lambda;
+            if check {
+                claim += lambda * y + l2 * *y2 + l3 * dot_e(&f, &basis);
+            }
+            parallel::chunks_mut(&mut w, 1 << 12, |c, out| {
+                let base = c << 12;
+                for (k, o) in out.iter_mut().enumerate() {
+                    *o += lambda * eqz[base + k] + l2 * eqz2[base + k] + l3 * basis[base + k];
+                }
+            });
+            if check {
+                assert_eq!(claim, dot_e(&f, &w), "level {i}: the glue keeps the claim (two OOD samples)");
+            }
+            lap("glue", &mut laps);
+            if laps_on {
+                eprintln!("r5 open level {i} laps {laps:?}"); // dev (R5)
+            }
+            carried = Some((f, w));
+            let done = std::mem::replace(&mut cur, next);
+            primitives::release::give(done.cw.into_words());
+            for lvl in done.tree.into_levels() {
+                if lvl.capacity() * 32 >= (1 << 20) {
+                    primitives::release::give(lvl);
+                }
+            }
+            times.levels.push(t.elapsed().as_secs_f64());
+            continue;
+        }
         // The running claim (never sent; tracked for `check` and kept right without it).
-        claim += lambda * y + l2 * dot_e(&f, &basis);
+        if check {
+            claim += lambda * y + l2 * dot_e(&f, &basis);
+        }
+        let lv = primitives::field::F128x8::splat(lambda);
+        let l2v = primitives::field::F128x8::splat(l2);
         parallel::chunks_mut(&mut w, 1 << 12, |c, out| {
-            for (j, x) in out.iter_mut().enumerate() {
-                let k = (c << 12) + j;
-                *x += lambda * eqz[k] + l2 * basis[k];
+            let base = c << 12;
+            let len = out.len();
+            let (oc, or) = out.as_chunks_mut::<8>();
+            let (ec, er) = eqz[base..base + len].as_chunks::<8>();
+            let (bc, br) = basis[base..base + len].as_chunks::<8>();
+            for ((o, e), b) in oc.iter_mut().zip(ec).zip(bc) {
+                let add = (lv.mul_unreduced(primitives::field::F128x8::from_array(e))
+                    ^ l2v.mul_unreduced(primitives::field::F128x8::from_array(b)))
+                .reduce_lanes();
+                *o = (primitives::field::F128x8::from_array(o) + add).to_array();
+            }
+            for ((o, &e), &b) in or.iter_mut().zip(er).zip(br) {
+                *o += lambda * e + l2 * b;
             }
         });
         if check {
@@ -1062,6 +1982,8 @@ fn open_naive(
     let o = tr.oracle();
     let mut times = OpenTimes::default();
     let t = std::time::Instant::now();
+    assert!(!fs6::params::B_OOD2, "LVM6_OPEN=naive has no B_OOD2");
+    assert!(!fs6::params::B_FRAC, "LVM6_OPEN=naive has no B_FRAC");
     assert!(claims.len() <= sh.j0, "more than J₀ stack claims");
     // §6.5.
     tr.bind();
@@ -1072,8 +1994,8 @@ fn open_naive(
     let lambda0 = v[32];
     let (w, target) = batched_weight(claims, lambda0, &maps);
     let m = ROW_LOG;
-    let mut d = Dense { f: vec![F128::ZERO; 64 << m], w, stride: 64 };
-    parallel::chunks_mut(&mut d.f, 64, |c, row| {
+    let mut d = Dense { f: vec![F128::ZERO; PAD_LANES << m], w, stride: PAD_LANES };
+    parallel::chunks_mut(&mut d.f, PAD_LANES, |c, row| {
         for (l, x) in row.iter_mut().enumerate().take(LANES) {
             *x = F128::new(q[c + (l << m)].0, 0);
         }
@@ -1109,8 +2031,11 @@ fn open_naive(
         if i + 1 == n_levels {
             let fin = d.f.clone();
             tr.absorb_e(&fin.iter().copied().map(fs_f).collect::<Vec<_>>());
+            if *sh == fs6::params::PB || *sh == fs6::params::P17_EVERY {
+                tr.bind();
+            }
             let pos = draw_positions(tr, l);
-            open_level(tr, &cur, &pos);
+            open_level(tr, &cur, &[], &pos);
             let (mut fv, mut wv) = (d.f[..1 << mu].to_vec(), d.w.clone());
             for _ in 0..sh.tail_rounds {
                 let (mut c0, mut c2) = (F128::ZERO, F128::ZERO);
@@ -1131,8 +2056,11 @@ fn open_naive(
             break;
         }
         let high = d.f.split_off(1 << mu);
-        let next = commit_e(o, sh, i + 1, &d.f);
+        let next = commit_e(o, sh, i + 1, &d.f, false);
         tr.absorb_e(&high.iter().copied().map(fs_f).collect::<Vec<_>>());
+        if *sh == fs6::params::P17_EVERY {
+            tr.bind();
+        }
         tr.absorb_cap(next.tree.cap());
         tr.bind();
         let nl = &sh.levels[i + 1];
@@ -1143,7 +2071,7 @@ fn open_naive(
         tr.absorb_e(&[fs_f(y)]);
         let pos = draw_positions(tr, l);
         let lambda = f_of(tr.draw());
-        open_level(tr, &cur, &pos);
+        open_level(tr, &cur, &[], &pos);
         // Glue (`pcs::whir::glue`): `λ`·(eq(z), y), `λ²`·(Σ_q λ^q X_·(x_q), Σ_q λ^q P_low(x_q)).
         let sub = Subspace::new(mu);
         let mut wq = lambda * lambda;

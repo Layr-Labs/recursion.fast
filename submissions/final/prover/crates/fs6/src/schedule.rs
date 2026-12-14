@@ -68,16 +68,117 @@ pub fn reduction_core(kappa: u32, top_bit: bool) -> Vec<Item> {
     v
 }
 
-/// §6.2: rows 1–5 (`K(4)`; `G(5), D(17)` → `ρ`; `E(8)`; `G(1)` → `u`; `E(21)`), then the core at `κ` with the top bit.
+/// Zero-RMFE Keccak reduction core (`D = 12, S = 2`, `packBits = 0`, `Lvm6Format.keccakCoreNoRmfe`):
+/// `G(3), D(5), E(1)`; 12 layers of `(κ + 1)` eq rounds `R(2,2)` · 11 plain `R(3,2)` · `E(3), G(2)`;
+/// 6 out rounds `R(2,2)`, `E(1)`; `6 + top` input rounds `R(2,2)`, `E(64)`.
+pub fn reduction_core_no_rmfe(kappa: u32, top_bit: bool) -> Vec<Item> {
+    let mut v = vec![G(3), D(5), E(1)];
+    for _ in 0..12 {
+        for _ in 0..kappa + 1 {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        v.extend([E(3), G(2)]);
+    }
+    for _ in 0..6 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(1));
+    for _ in 0..6 + usize::from(top_bit) {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(64));
+    v
+}
+
+/// Zero-midstate Zero-RMFE §6.2 tree core (`D = 24, S = 1`, `packBits = 0`, `Lvm6Format.keccakCoreNoRmfe1`):
+/// `G(3), D(4)` (5 `r_lane` coords only, no `c_st`), 24 layers × (`κ` eq `R(2, 2)` + 11 `R(3, 2)` + `E(3), G(2)`),
+/// no `outR`/`c_out`, 4 plain input rounds (`top` + 3 slot bits for slots `0..7`), `E(64)`.
+pub fn reduction_core_no_rmfe1(kappa: u32) -> Vec<Item> {
+    let mut v = vec![G(3), D(4)];
+    for _ in 0..24 {
+        for _ in 0..kappa as usize {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        v.extend([E(3), G(2)]);
+    }
+    for _ in 0..4 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(64));
+    v
+}
+
+/// Zero-midstate `16:1` packed RMFE §6.2 tree core (`D = 24, S = 1`, `Shape.tape`, `packBits = 4`,
+/// `Lvm6Format.keccakCoreTape`): `G(3), D(4)` (5 `r_lane` coords only, no `c_st`), 24 layers ×
+/// (`E(47), G(6)` + `(κ - 4)` eq `R(2, 2)` + 11 `R(3, 2)` + `E(3), G(2)`), no `outR`/`c_out`,
+/// 8 plain input rounds (4 low row bits + `top` + 3 slot bits for slots `0..7`), `E(64)`.
+pub fn reduction_core_tape(kappa: u32) -> Vec<Item> {
+    let mut v = vec![G(3), D(4)];
+    for _ in 0..24 {
+        v.extend([E(47), G(6)]);
+        for _ in 0..(kappa - 4) as usize {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        v.extend([E(3), G(2)]);
+    }
+    for _ in 0..8 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(64));
+    v
+}
+
+/// §6.2: rows 1–5 (`K(4)`; `G(5), D(16)` → `ρ`; `E(8)`; `G(1)` → `u`; `E(21)`), then the core at `κ`.
 pub fn tree_batch(sh: &Shape) -> Vec<Item> {
     let mut v = vec![K(4), G(5), D(sh.log_blocks as usize - 1), E(8), G(1), E(21)];
-    v.extend(reduction_core(sh.kappa, true));
+    if *sh == crate::params::P17_EVERY {
+        v.extend(reduction_core_tape(sh.kappa));
+    } else {
+        v.extend(reduction_core(sh.kappa, true));
+    }
     v
 }
 
 /// §6.3's core (`κ_s`, no top bit round).
+/// Zero-RMFE multi-segment §6.3 core (`D = 3, S = 8`, `slot_log = 8`, `packBits = 0`, `Lvm6Format.spongeCoreMulti`).
+pub fn sponge_core_multi(sh: &Shape) -> Vec<Item> {
+    let mut v = vec![G(4), D(7), E(1)];
+    for _ in 0..3 {
+        for _ in 0..sh.kappa_s + 3 {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        v.extend([E(3), G(2)]);
+    }
+    for _ in 0..8 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(1));
+    for _ in 0..8 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(64));
+    v
+}
+
+/// §6.3's core (`D = 3, S = 8` for `P17_EVERY`, `D = 12, S = 2` otherwise).
 pub fn sponge_core(sh: &Shape) -> Vec<Item> {
-    reduction_core(sh.kappa_s, false)
+    if *sh == crate::params::P17_EVERY {
+        sponge_core_multi(sh)
+    } else {
+        reduction_core(sh.kappa_s, false)
+    }
 }
 
 /// §6.5: `B`, `G(17), D(32)`: the two ring-switch maps (16 each, the ground draw first) and `λ₀`.
@@ -93,13 +194,22 @@ pub fn opening_level(sh: &Shape, i: usize) -> Vec<Item> {
         v.extend([E(4), G(l.grind_fold), D(1)]);
     }
     let d = l.position_draws();
+    let pre_cap_bind = *sh == crate::params::P17_EVERY;
     if i + 1 < sh.levels.len() {
         let nu = l.log_msg_cols as usize;
         // v2.2: the high part before the cap, a bind after it, and the OOD grind of the level the point binds (i + 1)
         let g_ood = sh.levels[i + 1].grind_ood;
-        v.extend([E(l.fold), Cap(i + 1), B, G(g_ood), D(nu - 1), E(1), G(l.grind_query), D(d - 1), D(1), Open(i)]);
+        v.push(E(l.fold));
+        if pre_cap_bind {
+            v.push(B);
+        }
+        v.extend([Cap(i + 1), B, G(g_ood), D(nu - 1), E(1), G(l.grind_query), D(d - 1), D(1), Open(i)]);
     } else {
-        v.extend([E(sh.final_coeffs), G(l.grind_query), D(d - 1), Open(i)]);
+        v.push(E(sh.final_coeffs));
+        if pre_cap_bind {
+            v.push(B);
+        }
+        v.extend([G(l.grind_query), D(d - 1), Open(i)]);
         for _ in 0..sh.tail_rounds {
             round(&mut v, 2, sh.grind_tail);
         }
@@ -127,6 +237,19 @@ pub fn sponge_link(sh: &Shape) -> Vec<Item> {
     v
 }
 
+/// Shape B's §6.3 link: [`sponge_link`] with `E(3)` (`link-in`: the verifier derives `in`).
+pub fn sponge_link_b(sh: &Shape) -> Vec<Item> {
+    if crate::params::B_NOLINK {
+        // `b1-link`: the coordinates only
+        return vec![G(1); sh.kappa_s as usize + 5];
+    }
+    let mut v = sponge_link(sh);
+    if crate::params::B_LINKIN {
+        *v.last_mut().unwrap() = E(3);
+    }
+    v
+}
+
 /// §6.4a (v2.3), the typed phases: `20 × G(1)` (`τ`); 20 eq-mode `R(2, 2)`; `E(3)`; `G(2)` (`γ`); 21 plain
 /// `R(2, 2)`; `E(4)`; `E(4)`; `sh.relayout` (19, `P17`: 18) plain `R(2, 2)`; `E(1)`; `2 × G(1)` (`κ`);
 /// `E(phiVars + 1)`; `G(6)` (`t`). 84 draws, 84 nonces, 3,488 bytes (`P17`: 83, 83, 3,448).
@@ -144,14 +267,20 @@ pub fn typed_phases(sh: &Shape) -> Vec<Item> {
     for _ in 0..sh.relayout {
         round(&mut v, 2, 2);
     }
-    v.extend([E(1), G(1), G(1), E(sh.phi_vars + 1), G(6)]);
+    if sh.relayout > 0 {
+        v.push(E(1));
+    }
+    v.extend([G(1), G(1), E(sh.phi_vars + 1), G(6)]);
     v
 }
 
 /// §6.4b (v2.3), the mini-bus: `G(16), D(4)` (`α₀ … α₃, β`); `E(2)` (roots); steps `k = 0 … 5`: `G(2)` (`λ_k`),
 /// `2k` eq-mode `R(4, 3)`, `E(4) × 3` (children), `G(2), D(1)` (`y_k`; the last step `G(3), D(1)`).
-/// 53 draws, 43 nonces, 3,448 bytes.
-pub fn mini_bus(_sh: &Shape) -> Vec<Item> {
+/// 53 draws, 43 nonces, 3,448 bytes. Empty for Strike 2A (`P17_EVERY`).
+pub fn mini_bus(sh: &Shape) -> Vec<Item> {
+    if *sh == crate::params::P17_EVERY {
+        return Vec::new();
+    }
     use crate::params::MB_STEPS;
     let mut v = vec![G(16), D(4), E(2)];
     for k in 0..MB_STEPS {
@@ -187,24 +316,58 @@ pub fn fixed_parts(sh: &Shape, with_sponge_core: bool) -> Vec<(String, Vec<Item>
 /// H6 shape B: `53 6C 76 6D 36 00 00 03`, version 3: the pure-node final proof (`params::PB`).
 pub const MAGIC_B: [u8; 8] = [0x53, 0x6C, 0x76, 0x6D, 0x36, 0x00, 0x00, 0x03];
 
-/// Shape B's §6.4a over `Q2 = Q ⊕ Q` (SPEC-B §2 row 6): `21 × G(1)`; 21 eq `R(2,2)`; `E(3)`; `G(2)`; 22 plain
-/// `R(2,2)`; `E(4)`; `E(4)`; 18 plain `R(2,2)`; `E(2)` (`S_A(r)`, `S_B(r)`); `2 × G(1)` (`κ`); `E(44)`, `G(6)` (fold 1);
-/// `E(44)`, `G(6)` (fold 2).
+/// Shape B's §6.4a over `Q2 = Q ⊕ Q` (Idea 024A: direct `S_flat` region claim, `h₁`/`h₂` line folds):
+/// `21 × G(1)`; 21 eq `R(2,2)`; `E(2)` with abc2; `G(2)`; 22 plain `R(2,2)`; `E(4)`; `E(1)`; `2 × G(1)` (`κ`);
+/// `E(44)`, `G(6)` (fold 1); `E(44)`, `G(6)` (fold 2). `one-fold` drops fold 2, `top3` sends fold 1's `E(41)`,
+/// `no-fold` drops fold 1.
+///
+/// L7/C12 ([`crate::params::B_HOTWIRE`]): after the zerocheck values the lookup's link group `G(4), D(13)` (`τ_hot ∈ E^12`, `γ_h`,
+/// `γ₂`) and the read sum `E(1)`; `γ`'s group draws the batching coefficient `ρ` too (`G(2), D(1)`); the 22 wiring
+/// rounds carry the index side in their first 12 variables; after the region sum the seeds' value `E(1)`.
 pub fn typed_phases_b(sh: &Shape) -> Vec<Item> {
-    use crate::params::{TY_X, TY_Y};
+    use crate::params::{B_HOTWIRE, G_HOT_LINK, HOT_M, HOT_W, TY_X, TY_Y};
     let mut v = vec![G(1); TY_X + 1];
     for _ in 0..TY_X + 1 {
         round(&mut v, 2, 2);
     }
-    v.extend([E(3), G(2)]);
+    // `abc2`: the verifier derives `abc₂`
+    v.push(E(if crate::params::B_ABC2 { 2 } else { 3 }));
+    if B_HOTWIRE {
+        v.extend([G(G_HOT_LINK), D(HOT_M + 1), E(1), G(2), D(1)]);
+    } else {
+        v.push(G(2));
+    }
+    const _: () = assert!(HOT_W <= TY_Y + 1);
     for _ in 0..TY_Y + 1 {
         round(&mut v, 2, 2);
     }
-    v.extend([E(4), E(4)]);
-    for _ in 0..sh.relayout {
-        round(&mut v, 2, 2);
+    v.extend([E(4), E(1)]);
+    if B_HOTWIRE {
+        v.push(E(1));
     }
-    v.extend([E(2), G(1), G(1), E(sh.phi_vars + 1), G(6), E(sh.phi_vars + 1), G(6)]);
+    // `κ`; `no-fold` (`params::B_NOFOLD`): no line fold, V checks the three Φ_Q claims directly
+    v.extend([G(1), G(1)]);
+    if !crate::params::B_NOFOLD {
+        // `top3`: h₁'s coefficients 0–40 (the verifier derives 41–43)
+        let h1_sent = if crate::params::B_TOP3 { sh.phi_vars - 2 } else { sh.phi_vars + 1 };
+        v.extend([E(h1_sent), G(6)]);
+    }
+    if !crate::params::B_ONEFOLD {
+        v.extend([E(sh.phi_vars + 1), G(6)]);
+    }
+    v
+}
+
+/// L7/C12: the Hotwire lookup's row side in shape B ([`crate::params::B_HOTWIRE`]), in the mini-bus's place: `G(1),
+/// D(3)` (the fresh one-hot coefficients `α₀ … α₃`), `HOT_M` eq-factored rounds `R(4, 3)`, `E(28)` (seven of each pointer
+/// chunk's eight bit-slices).
+pub fn hot_rows_b() -> Vec<Item> {
+    use crate::params::{G_HOT_ALPHA, G_HOT_ROW, HOT_BITS, HOT_D, HOT_M};
+    let mut v = vec![G(G_HOT_ALPHA), D(HOT_D - 1)];
+    for _ in 0..HOT_M {
+        round(&mut v, HOT_D, G_HOT_ROW);
+    }
+    v.push(E(HOT_BITS - HOT_D));
     v
 }
 
@@ -239,18 +402,92 @@ pub fn mini_bus_at(mu: usize) -> Vec<Item> {
 /// Shape B's mini-bus walk depth (the doubled tables: `⌈log₂ Σ (reads + seeds)·2^τ⌉`, P17's 12 plus one).
 pub const MB_DEPTH_B: usize = 13;
 
-/// Shape B's schedule in proof order (SPEC-B §2): `pB` (`E(43)`), §6.1, §6.3 caller/core/link at `κ_s = 14`,
-/// §6.4a over `Q2`, §6.4b at depth 13, §6.5, §6.6 levels 0–3.
+/// Shape B's unpacked multi-segment §6.3 core (`D = 3, S = 8`, `slot_log = 8`, `packBits = 0`):
+/// `E(1)` after the caller group and Y sum; 3 layers of `κ_s + 3` eq `R(2, 2)`, 11 plain `R(3, 2)`, `E(2), G(2)`;
+/// 8 middle and 8 input rounds, with the middle opening and input slice zero derived (`b1-mid`: no middle rounds).
+pub fn sponge_core_b(sh: &Shape) -> Vec<Item> {
+    let mut v = vec![E(1)];
+    for _ in 0..3 {
+        for _ in 0..sh.kappa_s + 3 {
+            round(&mut v, 2, 2);
+        }
+        for _ in 0..11 {
+            round(&mut v, 3, 2);
+        }
+        // `layer-t0`: the verifier derives `t₀`
+        v.extend([E(if crate::params::B_T0 { 2 } else { 3 }), G(2)]);
+    }
+    // `b1-mid`: `c_st` stays a weighted stack claim, no middle opening
+    if !crate::params::B_NOMID {
+        for _ in 0..8 {
+            round(&mut v, 2, 2);
+        }
+        // `cout`: the verifier derives `c_out`
+        if !crate::params::B_COUT {
+            v.push(E(1));
+        }
+    }
+    for _ in 0..8 {
+        round(&mut v, 2, 2);
+    }
+    v.push(E(if crate::params::B_SLICE0 { 63 } else { 64 }));
+    v
+}
+
+/// Shape B's §6.1: [`commitment`]; B_OOD2 at level 0: a second point (`M` further draws, or `M − m` with `m` shared
+/// coordinates) and its answer, `CAP(0) · B · G(g), D(2M − 1 − m) · E(2)`.
+pub fn commitment_b(sh: &Shape) -> Vec<Item> {
+    if crate::params::pb_ood_samples(0) == 1 {
+        return commitment(sh);
+    }
+    let m = sh.stack_log as usize;
+    vec![Cap(0), B, G(sh.levels[0].grind_ood), D(2 * m - 1 - crate::params::B_OOD2_L0M), E(2)]
+}
+
+/// Shape B's §6.6 level `i`: inserts a bind `B` right after `E(sh.final_coeffs)` on the final level so
+/// `G(grind_query)` hashes a single-permutation 40-byte query.
+pub fn opening_level_b(sh: &Shape, i: usize) -> Vec<Item> {
+    let l = &sh.levels[i];
+    let mut v = Vec::new();
+    for _ in 0..l.fold {
+        v.extend([E(4), G(l.grind_fold), D(1)]);
+    }
+    let d = l.position_draws();
+    if i + 1 < sh.levels.len() {
+        let nu = l.log_msg_cols as usize;
+        let g_ood = sh.levels[i + 1].grind_ood;
+        // B_OOD2: `s` OOD samples, `G(g), D(s·ν − 1), E(s)`
+        let s = crate::params::pb_ood_samples(i + 1);
+        v.extend([E(l.fold), Cap(i + 1), B, G(g_ood), D(s * nu - 1), E(s), G(l.grind_query), D(d - 1), D(1), Open(i)]);
+    } else {
+        v.extend([E(sh.final_coeffs), B, G(l.grind_query), D(d - 1), Open(i)]);
+        for _ in 0..sh.tail_rounds {
+            round(&mut v, 2, sh.grind_tail);
+        }
+    }
+    v
+}
+
+/// §6.5 for Shape B (`CONV-CROWN-24`, `Lvm6FormatP17B.ringPartB`): `B`, `G(gRing), D(16)` (1 sponge ring-switch map + `λ₀`).
+pub fn ring_switch_b(sh: &Shape) -> Vec<Item> {
+    vec![B, G(sh.grind_batch), D(16)]
+}
+
+/// Shape B's schedule in proof order (`Lvm6FormatP17B.sched6B`): `pB` (`E(43)`), §6.1, §6.3 caller/core(`D=3,S=8`)/link at `κ_s = 13`,
+/// §6.4a over `Q2`, empty `6.4mb` (zero Hotwire, zero mini-bus), §6.5 (`ring_switch_b`), §6.6 levels 0–2 (`opening_level_b`).
 pub fn fixed_parts_b(sh: &Shape) -> Vec<(String, Vec<Item>)> {
-    let mut v = vec![("pB".to_string(), vec![E(sh.phi_vars)]), ("6.1".to_string(), commitment(sh))];
-    v.push(("6.3caller".to_string(), sponge_caller(sh)));
-    v.push(("6.3core".to_string(), sponge_core(sh)));
-    v.push(("6.3link".to_string(), sponge_link(sh)));
+    let mut v = vec![("pB".to_string(), vec![E(sh.phi_vars)]), ("6.1".to_string(), commitment_b(sh))];
+    // The unpacked caller uses the core's original segment and lane draw.
+    let mut caller = vec![G(1); sh.kappa_s as usize];
+    caller.extend([G(4), D(7), E(1)]);
+    v.push(("6.3caller".to_string(), caller));
+    v.push(("6.3core".to_string(), sponge_core_b(sh)));
+    v.push(("6.3link".to_string(), sponge_link_b(sh)));
     v.push(("6.4ty".to_string(), typed_phases_b(sh)));
-    v.push(("6.4mb".to_string(), mini_bus_at(MB_DEPTH_B)));
-    v.push(("6.5".to_string(), ring_switch(sh)));
+    v.push(("6.4mb".to_string(), Vec::new()));
+    v.push(("6.5".to_string(), ring_switch_b(sh)));
     for i in 0..sh.levels.len() {
-        v.push((format!("6.6L{i}"), opening_level(sh, i)));
+        v.push((format!("6.6L{i}"), opening_level_b(sh, i)));
     }
     v
 }
@@ -313,7 +550,7 @@ pub fn tally_from(sh: &Shape, items: &[Item], mut pending: usize, mut in_group: 
                 pending += sh.levels[i].cap_bytes();
             }
             G(g) => {
-                if !(1..=32).contains(&g) {
+                if !(1..=32).contains(&g) && !(crate::params::B_OOD2 && g == 0) {
                     return Err(format!("item {k}: G({g})"));
                 }
                 t.body += 8;
@@ -537,4 +774,71 @@ pub fn hdr_ok(vk: &Digest, c: &Digest, x: &Hdr) -> bool {
 pub fn hdr_statement(x: &Hdr) -> Digest {
     let l = keccak256::hash(&[&[0x4Cu8][..], &x.h, &x.n.to_le_bytes()].concat());
     if x.b == 0 { l } else { keccak256::hash(&[&[0x4Eu8][..], &x.c_prev, &l].concat()) }
+}
+
+/// L7 (ShortFront regeneration, ported from L6): the logical CompactB front of shape B word by word: `None` for a data
+/// word (`HDR`, scalars, words, caps; always 8 bytes on the wire) and `Some(n)` for a nonce word of a `G(g)` group.
+/// The openings (`Open`) are the payload's, not the front's.
+pub fn front_words_b(sh: &Shape) -> Vec<Option<FrontNonce>> {
+    let mut w = vec![None; sh.hdr_len() / 8];
+    for (name, items) in fixed_parts_b(sh) {
+        let opening = name.starts_with("6.6L");
+        for (k, it) in items.iter().enumerate() {
+            match *it {
+                E(n) => w.extend(std::iter::repeat_n(None, 2 * n)),
+                K(n) => w.extend(std::iter::repeat_n(None, n)),
+                Cap(i) => w.extend(std::iter::repeat_n(None, sh.levels[i].cap_bytes() / 8)),
+                G(g) => {
+                    let prev_b = k > 0 && items[k - 1] == B;
+                    let query = opening && k > 0 && matches!(items[k - 1], E(n) if n == 1 || n == sh.final_coeffs)
+                        || opening && prev_b && k > 1 && items[k - 2] == E(sh.final_coeffs)
+                        // B_OOD2: the query group after a level's two OOD answers (`D, E(2), G`; a tail round's
+                        // `E(2)` follows a `G` or the openings)
+                        || crate::params::B_OOD2 && opening && k > 1 && items[k - 1] == E(2) && matches!(items[k - 2], D(_));
+                    let ood = opening && prev_b && !query;
+                    let first_fold = opening && k == 1;
+                    // the part's last ground group (the mini-bus's closing `G(3), D(1)`)
+                    let last = !items[k + 1..].iter().any(|x| matches!(x, G(_)));
+                    let idx = items[..k].iter().filter(|x| matches!(x, G(_))).count();
+                    w.push(Some(FrontNonce { part: name.clone(), g, query, ood, first_fold, last, idx }));
+                }
+                D(_) | B | Open(_) => {}
+            }
+        }
+    }
+    w
+}
+
+/// L7: a nonce word of the logical front ([`front_words_b`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrontNonce {
+    pub part: String,
+    pub g: u32,
+    /// §6.6's query grind (the step-16 adaptive PoW).
+    pub query: bool,
+    /// §6.6's OOD grind of the next level (after the bind `B`).
+    pub ood: bool,
+    /// §6.6's first fold round's grind.
+    pub first_fold: bool,
+    /// the part's last ground group.
+    pub last: bool,
+    /// the group's index among its part's ground groups.
+    pub idx: usize,
+}
+
+/// L7: the run-length `(count, width)` table of the short front from [`front_words_b`] and a nonce width rule: data
+/// words 8 bytes, a nonce `width(n)` bytes.
+pub fn short_front_widths_b(sh: &Shape, width: impl Fn(&FrontNonce) -> usize) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for w in front_words_b(sh) {
+        let b = match &w {
+            None => 8,
+            Some(n) => width(n),
+        };
+        match out.last_mut() {
+            Some((c, x)) if *x == b => *c += 1,
+            _ => out.push((1, b)),
+        }
+    }
+    out
 }

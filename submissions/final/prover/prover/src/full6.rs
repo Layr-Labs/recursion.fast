@@ -70,8 +70,18 @@ pub fn run(args: &[String]) -> i32 {
     assert!(has("tree"), "the tree batch is every proof's");
     let flags = args.get(5).map_or("", String::as_str);
     let flag = |f: &str| flags.split(',').any(|x| x == f);
-    let opts = Opts { sponge: has("sponge"), typed: has("typed"), mb: has("mb"), check: flag("check"), fin: None };
-    let parts = if parts_arg == "all" { "tree,sponge,typed,mb".to_string() } else { parts_arg.clone() };
+    let opts = Opts {
+        sponge: has("sponge"),
+        typed: has("typed"),
+        mb: !cfg!(any(feature = "every", feature = "p17")) && has("mb"),
+        check: flag("check"),
+        fin: None,
+    };
+    let parts = if parts_arg == "all" {
+        if cfg!(any(feature = "every", feature = "p17")) { "tree,sponge,typed".to_string() } else { "tree,sponge,typed,mb".to_string() }
+    } else {
+        parts_arg.clone()
+    };
     parallel::init();
     crate::oracle::install(Box::new(crate::oracle::Local::keyed(&KEY)));
     // `mem-reuse`: as the stream before `ready` (mem.rs; `thp-heap`: before `preload`)
@@ -131,8 +141,13 @@ pub fn run(args: &[String]) -> i32 {
         let t = Instant::now();
         let acc_b = pl.acc_out.clone().expect("accOut");
         assert_eq!(crate::prove6::child_acc_out(&sl), acc_b, "the leaf proof's accOut from its signed file");
-        crate::prove_b::prezero();
-        let p2 = crate::prove_b::prove_b(n as u64, &pl.h, &vk, &child, &sl, &pl.c, &acc_b, &sigma_leaf);
+        #[cfg(feature = "every")]
+        let p2: crate::prove6::Proved = unreachable!("shape B disabled in every build");
+        #[cfg(not(feature = "every"))]
+        let p2 = {
+            crate::prove_b::prezero();
+            crate::prove_b::prove_b(n as u64, &pl.h, &vk, &child, &sl, &pl.c, &acc_b, &sigma_leaf)
+        };
         let (_, sig2) = toy_sign(SIGN_SEED, &trace_digest(&p2.trace));
         let s2 = Signed { pi: p2.pi.clone(), tr: p2.trace.clone(), sig: sig2 };
         write(&out.join("node"), &p2, &s2, &parts, seed + 1, &vk, t.elapsed().as_secs_f64());
