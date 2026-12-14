@@ -23,6 +23,16 @@ open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanV
 open LeanVM.Protocol.Compile (Ev)
 open scoped ENNReal
 open Lvm6.X
+def occ6 : ℕ → ℕ
+  | 0 => 46
+  | _ => 32
+theorem occ6_le (i : ℕ) : occ6 i ≤ 46 := by unfold occ6; split <;> omega
+def rds : ℕ → ℕ
+  | 0 => 6
+  | _ => 4
+def lns : ℕ → ℕ
+  | 0 => 130
+  | _ => 256
 
 /-! ## From `Lvm6XRead` -/
 
