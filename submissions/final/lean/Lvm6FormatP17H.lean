@@ -29,6 +29,7 @@ def P17H : Shape :=
     tail := 6
     finalLen := 68
     gRing := 18
+    J₀ := 1024
     L₀ := 136
     qS := 3079
     piLen := 168024 }
@@ -63,8 +64,8 @@ theorem sched6_P17H_prefix :
 the grinds erased (level 3's fold rounds end at item 1,700; item 1,700 is `P17`'s high part `E 4` and `P17H`'s final
 polynomial `E 68`). So the read widths are `P17`'s up to read 4,181. -/
 theorem sched6_P17H_take :
-    ((sched6 P17H).map eraseG).take 1700 = ((sched6 P17).map eraseG).take 1700 ∧
-      (sched6 P17H).getD 1700 .B = .E 68 ∧ (sched6 P17).getD 1700 .B = .E 4 := by
+    ((sched6 P17H).map eraseG).take 1700 = ((sched6 P17historical).map eraseG).take 1700 ∧
+      (sched6 P17H).getD 1700 .B = .E 68 ∧ (sched6 P17historical).getD 1700 .B = .E 4 := by
   decide +kernel
 
 /-- **The caps and occupied words agree with `P17`'s at every colliding `(height, row width)`** (level 3
