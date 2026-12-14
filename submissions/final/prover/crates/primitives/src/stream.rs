@@ -65,21 +65,88 @@ impl Stream {
     }
 }
 
+/// Copy fewer than 64 bytes without touching either adjacent range.
+/// The caller supplies two disjoint regions valid for `n` bytes, 0 < n < 64.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+unsafe fn copy_edge(dst: *mut u8, src: *const u8, n: usize) {
+    debug_assert!((1..64).contains(&n));
+    #[cfg(target_feature = "avx512bw")]
+    unsafe {
+        use core::arch::x86_64::*;
+        let mask = (1u64 << n) - 1;
+        // SAFETY: masked-off bytes are neither read nor written.
+        let data = _mm512_maskz_loadu_epi8(mask, src.cast());
+        _mm512_mask_storeu_epi8(dst.cast(), mask, data);
+    }
+    #[cfg(not(target_feature = "avx512bw"))]
+    unsafe { std::ptr::copy_nonoverlapping(src, dst, n) }
+}
+
+/// Cached copy for short, disjoint runs. Keep the caller's vectors live across
+/// the transfer, including ragged rows. Unlike Stream, this needs no fence.
+///
+/// # Safety
+/// The ranges must be disjoint and valid for `bytes` bytes of plain data.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512bw"))]
+#[inline(always)]
+pub unsafe fn copy_cached(dst: *mut u8, src: *const u8, bytes: usize) {
+    use core::arch::x86_64::*;
+    // SAFETY: each iteration consumes only full lines inside both ranges.
+    unsafe {
+        let mut i = 0;
+        while bytes - i >= 256 {
+            for j in [0, 64, 128, 192] {
+                _mm512_storeu_si512(dst.add(i + j).cast(), _mm512_loadu_si512(src.add(i + j).cast()));
+            }
+            i += 256;
+        }
+        while bytes - i >= 64 {
+            _mm512_storeu_si512(dst.add(i).cast(), _mm512_loadu_si512(src.add(i).cast()));
+            i += 64;
+        }
+        if i < bytes {
+            copy_edge(dst.add(i), src.add(i), bytes - i);
+        }
+    }
+}
+
+/// On BW targets both ragged edges stay inline. On v2 keep libc calls cold.
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx512bw", inline(always))]
+#[cfg_attr(not(target_feature = "avx512bw"), cold, inline(never))]
+unsafe fn copy_unaligned_raw(dst: *mut u8, src: *const u8, bytes: usize) {
+    const LINE: usize = 64;
+    let head = dst.align_offset(LINE).min(bytes);
+    let body = (bytes - head) & !(LINE - 1);
+    let tail = bytes - head - body;
+    // SAFETY: the three runs partition `bytes`, which both pointers cover,
+    // and `dst + head` is line-aligned by construction.
+    unsafe {
+        if head != 0 {
+            copy_edge(dst, src, head);
+        }
+        if body != 0 {
+            stream_lines(dst.add(head), src.add(head), body);
+        }
+        if tail != 0 {
+            copy_edge(dst.add(head + body), src.add(head + body), tail);
+        }
+    }
+}
+
 /// # Safety
 /// `dst` and `src` must be valid for `bytes` and must not overlap.
-#[inline]
+#[inline(always)]
 unsafe fn copy_raw(dst: *mut u8, src: *const u8, bytes: usize) {
     #[cfg(target_arch = "x86_64")]
     {
-        const LINE: usize = 64;
-        let head = dst.align_offset(LINE).min(bytes);
-        let body = (bytes - head) & !(LINE - 1);
-        // SAFETY: the three runs partition `bytes`, which both pointers cover,
-        // and `dst + head` is line-aligned by construction.
-        unsafe {
-            std::ptr::copy_nonoverlapping(src, dst, head);
-            stream_lines(dst.add(head), src.add(head), body);
-            std::ptr::copy_nonoverlapping(src.add(head + body), dst.add(head + body), bytes - head - body);
+        if ((dst as usize) | bytes) & 63 == 0 {
+            // SAFETY: `dst` is 64-byte aligned and `bytes` is a multiple of 64.
+            unsafe { stream_lines(dst, src, bytes) };
+        } else {
+            // SAFETY: forwarded to the caller's obligation.
+            unsafe { copy_unaligned_raw(dst, src, bytes) };
         }
     }
     #[cfg(not(target_arch = "x86_64"))]

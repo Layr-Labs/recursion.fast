@@ -14,9 +14,12 @@
 //! `P(l, t) = sum_x lane(l, x) * K_t(x)` of a `K`-valued lane, the stack's or one derived from it, takes the lane's
 //! place in level 0's fold rounds.
 
+use std::cell::RefCell;
+use std::mem::MaybeUninit;
+
 use primitives::bit_fold::BitFold;
-use primitives::bits::bit_transpose_64bytes;
-use primitives::field::{Acc8, F64, F128, F128x8, Weights8, dot_base, msg_lone8_ext, xor_into8};
+use primitives::bits::bit_transpose_64bytes_into;
+use primitives::field::{Acc8, F64, F128, F128x8, Weights8, dot_base, dot_base4, dot_base8, msg_lone8_ext};
 
 use super::{RingSwitchOpen, StackClaim};
 use crate::ring_switch::{RingWeight, coordinate_basis};
@@ -30,11 +33,6 @@ pub(crate) mod six;
 pub(super) const LOW_VARS: usize = 10;
 /// Packing width: the bit rows of a block of words.
 const ROWS: usize = 64;
-
-/// `g * t`, elementwise.
-fn scale8(t: &[F128; 8], g: F128) -> [F128; 8] {
-    (F128x8::from_array(t) * F128x8::splat(g)).to_array()
-}
 
 /// What a weight does to one bit of the stack index.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -93,8 +91,34 @@ struct Pattern {
     factors: Vec<Factor>,
     claims: Vec<usize>,
     low: Low,
-    /// The blocks where some claim of the pattern is nonzero.
-    active: Vec<bool>,
+    /// Block-active bitmap where some claim of the pattern is nonzero (`n_blocks.div_ceil(64)` words).
+    active_bm: Vec<u64>,
+    /// Tight `[first, end)` range of active blocks (empty if none) for O(1) sweep skipping.
+    active_range: std::ops::Range<usize>,
+}
+
+/// Tight `[first, end)` range of set bits in a 64-bit word slice (empty `0..0` if all zero).
+#[inline]
+fn bitmap_range(words: &[u64]) -> (usize, usize) {
+    let mut first = None;
+    let mut end = 0usize;
+    for (w, &bits) in words.iter().enumerate() {
+        if bits != 0 {
+            if first.is_none() {
+                first = Some((w << 6) + bits.trailing_zeros() as usize);
+            }
+            end = (w << 6) + (64 - bits.leading_zeros() as usize);
+        }
+    }
+    (first.unwrap_or(0), end)
+}
+
+/// Hoisted toggle (`LVM6_BASIS_LIVE_BITMAP=1|0`, default `1`) for per-`(lane, slot)` live block-active
+/// bitmaps, live-only `Projection::finish`, and thread-local `PROJ_SCRATCH` reuse.
+#[inline]
+fn use_live_bitmap() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| std::env::var_os("LVM6_BASIS_LIVE_BITMAP").is_none_or(|v| v != "0"))
 }
 
 /// The table of `pi`: in vectors of eight for the lift, packed for the dot against a block.
@@ -115,16 +139,29 @@ impl Low {
     fn dot(&self, block: &[F64]) -> F128 {
         dot_base(&self.packed, block).reduce()
     }
+
+    /// Four simultaneous `sum_x blocks[j][x] * pi(x)`, sharing one weight-table scan.
+    fn dot4(&self, blocks: [&[F64]; 4]) -> [F128; 4] {
+        dot_base4(&self.packed, blocks).map(|u| u.reduce())
+    }
+
+    /// Eight simultaneous `sum_x blocks[j][x] * pi(x)`, sharing one weight-table scan.
+    fn dot8(&self, blocks: [&[F64]; 8]) -> [F128; 8] {
+        dot_base8(&self.packed, blocks).map(|u| u.reduce())
+    }
 }
 
 /// Adds each ring's pending fold of an ended run of equal blocks into its `sigma`, weighted by the run's mass.
-fn flush(folds: &mut [Option<[F128; ROWS]>], masses: &mut [F128], sigmas: &mut [F128]) {
+fn flush(folds: &mut [CachedFold], masses: &mut [F128], sigmas: &mut [F128]) {
     for ((fold, mass), sigma) in folds.iter_mut().zip(masses).zip(sigmas.as_chunks_mut::<ROWS>().0) {
-        if let Some(folded) = fold.take() {
+        if fold.valid && !mass.is_zero() {
+            let folded = &fold.words;
+            let m = F128x8::splat(*mass);
             for (s, v) in sigma.as_chunks_mut::<8>().0.iter_mut().zip(folded.as_chunks::<8>().0) {
-                xor_into8(s, &scale8(v, *mass));
+                *s = (F128x8::from_array(s) + F128x8::from_array(v) * m).to_array();
             }
         }
+        fold.valid = false;
         *mass = F128::ZERO;
     }
 }
@@ -156,8 +193,12 @@ pub(crate) struct Terms {
     lane_vars: usize,
     /// Bits of a block's low part.
     low_vars: usize,
+    /// Number of 64-bit bitmap words per claim (`n_blocks.div_ceil(64)`).
+    bm_words: usize,
     /// `gamma(h)` of every claim, `1 << (lane_vars - low_vars)` blocks each.
     gamma: Vec<F128>,
+    /// Per-claim block-active bitmap (`n_claims * bm_words` words; bit `h` set iff `gamma(c)[h] != 0`).
+    claim_active: Vec<u64>,
     /// The blocks a claim's `gamma` is nonzero on, widened to whole vectors.
     ranges: Vec<std::ops::Range<usize>>,
     patterns: Vec<Pattern>,
@@ -182,19 +223,127 @@ impl Terms {
         self.n_claims() + DEGREE_E * self.rings.len()
     }
 
-    /// The patterns and rings some term `live` marks needs.
-    fn live<'a>(&'a self, live: &[bool]) -> Live<'a> {
-        Live {
-            patterns: self
-                .patterns
-                .iter()
-                .filter(|pattern| pattern.claims.iter().any(|&c| live[c]))
-                .collect(),
-            rings: self
-                .rings
-                .iter()
-                .filter(|ring| live[ring.first..ring.first + DEGREE_E].contains(&true))
-                .collect(),
+    /// Locate the exact unscaled rank-one row factor, after any grouping of
+    /// claims sharing the same point within a lane. The slot factors stay in A.
+    pub(crate) fn point_column(&self, point: &[F128]) -> Option<usize> {
+        let x = point.get(..self.lane_vars)?;
+        let (lo, hi) = x.split_at(self.low_vars);
+        let factors: Vec<_> = lo.iter().copied().map(Factor::Eq).collect();
+        let p = self.patterns.iter().find(|p| p.factors == factors)?;
+        let gamma = primitives::multilinear::eq_table_serial(hi);
+        p.claims.iter().copied().find(|&c| self.gamma(c) == gamma.as_slice())
+    }
+
+    /// For a ring covering whole lanes its within-lane point determines
+    /// every coordinate projection, independently of the batching map.
+    pub(crate) fn ring_column(&self, point: &[F128]) -> Option<usize> {
+        let x = point.get(..self.lane_vars)?;
+        self.rings
+            .iter()
+            .find(|r| r.point.get(..self.lane_vars) == Some(x) && r.x_offset == 0)
+            .map(|r| r.first)
+    }
+
+    /// Populate per-claim nonzero ranges, per-claim block bitmaps, and pattern active bitmaps/ranges.
+    fn finalize_claims(&mut self) {
+        let n_blocks = 1usize << (self.lane_vars - self.low_vars);
+        let bm_words = n_blocks.div_ceil(64);
+        self.bm_words = bm_words;
+        let n_claims = self.gamma.len() / n_blocks;
+        self.ranges.clear();
+        self.ranges.reserve(n_claims);
+        self.claim_active.clear();
+        self.claim_active.resize(n_claims * bm_words, 0u64);
+        for (c, gamma) in self.gamma.chunks_exact(n_blocks).enumerate() {
+            let nonzero = |h: &usize| gamma[*h] != F128::ZERO;
+            let first = (0..n_blocks).find(nonzero).unwrap_or(0);
+            let end = (0..n_blocks).rfind(nonzero).map_or(0, |h| h + 1);
+            self.ranges.push(first / 8 * 8..end.next_multiple_of(8).min(n_blocks));
+            let bm = &mut self.claim_active[c * bm_words..(c + 1) * bm_words];
+            for (h, &g) in gamma.iter().enumerate() {
+                if g != F128::ZERO {
+                    bm[h >> 6] |= 1u64 << (h & 63);
+                }
+            }
+        }
+        for pattern in &mut self.patterns {
+            let mut pat_bm = vec![0u64; bm_words];
+            for &c in &pattern.claims {
+                let bm = &self.claim_active[c * bm_words..(c + 1) * bm_words];
+                for (dst, &src) in pat_bm.iter_mut().zip(bm) {
+                    *dst |= src;
+                }
+            }
+            let (first, end) = bitmap_range(&pat_bm);
+            pattern.active_range = first..end;
+            pattern.active_bm = pat_bm;
+        }
+    }
+
+    /// Populate `dst` with the patterns and rings some term `live` marks needs, reusing its buffers.
+    fn fill_live(&self, live: &[bool], use_bitmap: bool, dst: &mut Live) {
+        dst.n_patterns = 0;
+        dst.rings.clear();
+        let bm_words = self.bm_words;
+        let extra_words = bm_words.saturating_sub(4);
+        let inline_n = bm_words.min(4);
+        for (pat_idx, pattern) in self.patterns.iter().enumerate() {
+            if !pattern.claims.iter().any(|&c| live[c]) {
+                continue;
+            }
+            let slot_idx = dst.n_patterns;
+            if slot_idx == dst.patterns.len() {
+                dst.patterns.push(LivePattern::default());
+            }
+            let lp = &mut dst.patterns[slot_idx];
+            lp.pat_idx = pat_idx;
+            lp.claims.clear();
+            lp.active_bits = [0u64; 4];
+            lp.active_extra.clear();
+            if extra_words > 0 {
+                lp.active_extra.resize(extra_words, 0u64);
+            }
+            if use_bitmap {
+                for &c in &pattern.claims {
+                    if live[c] {
+                        lp.claims.push(c);
+                        let bm = &self.claim_active[c * bm_words..(c + 1) * bm_words];
+                        for w in 0..inline_n {
+                            lp.active_bits[w] |= bm[w];
+                        }
+                        for w in 4..bm_words {
+                            lp.active_extra[w - 4] |= bm[w];
+                        }
+                    }
+                }
+                let (first, end) = if extra_words == 0 {
+                    bitmap_range(&lp.active_bits[..inline_n])
+                } else {
+                    let (f0, e0) = bitmap_range(&lp.active_bits);
+                    let (f1, e1) = bitmap_range(&lp.active_extra);
+                    if e1 == 0 {
+                        (f0, e0)
+                    } else if e0 == 0 {
+                        (256 + f1, 256 + e1)
+                    } else {
+                        (f0, 256 + e1)
+                    }
+                };
+                lp.active_range = first..end;
+            } else {
+                lp.claims.extend_from_slice(&pattern.claims);
+                lp.active_bits[..inline_n].copy_from_slice(&pattern.active_bm[..inline_n]);
+                for w in 4..bm_words {
+                    lp.active_extra[w - 4] = pattern.active_bm[w];
+                }
+                lp.active_range = pattern.active_range.clone();
+            }
+            dst.n_patterns += 1;
+        }
+        for (r_idx, ring) in self.rings.iter().enumerate() {
+            if live[ring.first..ring.first + DEGREE_E].contains(&true) {
+                dst.rings.push(r_idx);
+            }
         }
     }
 
@@ -212,6 +361,17 @@ impl Terms {
         live: impl Fn(usize, usize) -> &'m [bool] + Sync,
         task: impl Fn(usize, std::ops::Range<usize>, &mut dyn FnMut(usize, usize, &[F64], &[bool])) + Sync,
     ) -> Vec<F128> {
+        self.project_rows_with(n_lanes, slots, use_live_bitmap(), live, task)
+    }
+
+    fn project_rows_with<'m>(
+        &self,
+        n_lanes: usize,
+        slots: usize,
+        use_bitmap: bool,
+        live: impl Fn(usize, usize) -> &'m [bool] + Sync,
+        task: impl Fn(usize, std::ops::Range<usize>, &mut dyn FnMut(usize, usize, &[F64], &[bool])) + Sync,
+    ) -> Vec<F128> {
         let n_terms = self.n_terms();
         let n_blocks = 1usize << (self.lane_vars - self.low_vars);
         // Enough tasks to balance the pool, each at least one sweep of blocks where the lane allows.
@@ -221,35 +381,49 @@ impl Terms {
         let parts = parallel::map_collect(n_lanes * n_ranges, |t| {
             let (lane, k) = (t / n_ranges, t % n_ranges);
             let blocks = k * per..((k + 1) * per).min(n_blocks);
-            let lives: Vec<Live> = (0..slots).map(|slot| self.live(live(lane, slot))).collect();
-            let mut projections: Vec<Option<Projection>> = (0..slots).map(|_| None).collect();
-            task(lane, blocks.clone(), &mut |slot, start, words, repeats| {
-                let live = &lives[slot];
-                if live.patterns.is_empty() && live.rings.is_empty() {
-                    return;
+            let run = |sc: &mut ProjScratch| {
+                if sc.slots.len() < slots {
+                    sc.slots.resize_with(slots, SlotState::default);
                 }
-                projections[slot]
-                    .get_or_insert_with(|| Projection::new(live, blocks.clone()))
-                    .feed(self, live, start, words, repeats);
-            });
-            // Only the slots that projected something, so the sum below skips the others.
-            let finish = |(projection, live): (Option<Projection>, &Live)| {
-                projection.map(|projection| {
-                    let mut row = vec![F128::ZERO; n_terms];
-                    projection.finish(self, live, &mut row);
-                    row
-                })
+                for slot in 0..slots {
+                    let st = &mut sc.slots[slot];
+                    self.fill_live(live(lane, slot), use_bitmap, &mut st.live);
+                    st.active = false;
+                }
+                task(lane, blocks.clone(), &mut |slot, start, words, repeats| {
+                    let st = &mut sc.slots[slot];
+                    if st.live.is_empty() {
+                        return;
+                    }
+                    if !st.active {
+                        st.proj.reset(&st.live, blocks.clone());
+                        st.active = true;
+                    }
+                    st.proj.feed(self, &st.live, start, words, repeats);
+                });
+                let mut out: Vec<(usize, Vec<F128>)> = Vec::new();
+                for (slot, st) in sc.slots[..slots].iter_mut().enumerate() {
+                    if st.active {
+                        let mut row = vec![F128::ZERO; n_terms];
+                        st.proj.finish(self, &st.live, &mut row);
+                        out.push((slot, row));
+                    }
+                }
+                out
             };
-            projections.into_iter().zip(&lives).map(finish).collect::<Vec<_>>()
+            if use_bitmap {
+                PROJ_SCRATCH.with_borrow_mut(run)
+            } else {
+                let mut fresh = ProjScratch::default();
+                run(&mut fresh)
+            }
         });
         let mut rows = vec![F128::ZERO; n_lanes * slots * n_terms];
         for (t, part) in parts.iter().enumerate() {
-            let lane_rows = rows[t / n_ranges * slots * n_terms..].chunks_exact_mut(n_terms);
-            for (rows, row) in lane_rows
-                .zip(part)
-                .filter_map(|(rows, row)| Some((rows, row.as_ref()?)))
-            {
-                rows.iter_mut().zip(row).for_each(|(r, &p)| *r += p);
+            let lane_base = (t / n_ranges) * slots * n_terms;
+            for (slot, row) in part {
+                let dst = &mut rows[lane_base + slot * n_terms..][..n_terms];
+                dst.iter_mut().zip(row).for_each(|(r, &p)| *r += p);
             }
         }
         rows
@@ -285,44 +459,56 @@ impl Terms {
         let rings: Vec<_> = self
             .rings
             .iter()
-            .map(|ring| {
+            .filter_map(|ring| {
                 let vars = ring.point.len().min(self.lane_vars);
-                let weights = *a[ring.first..]
+                let weights = a[ring.first..]
                     .first_chunk::<DEGREE_E>()
                     .expect("a ring claim has one term per coordinate");
-                let weight = RingWeight::new(weights, ring.point[..vars].to_vec()).fold();
-                (weight, ring.x_offset, 1usize << vars)
+                if weights.iter().all(|w| w.is_zero()) {
+                    return None;
+                }
+                let weight = RingWeight::new(*weights, ring.point[..vars].to_vec()).fold();
+                Some((weight, ring.x_offset, 1usize << vars))
             })
             .collect();
-        let n_patterns = self.patterns.len();
-        // SAFETY: the fill writes every element before it reads any.
-        let gs = unsafe {
-            primitives::filled_vec((1 << (self.lane_vars - self.low_vars)) * n_patterns, |gs| {
-                parallel::chunks_mut(gs, n_patterns.max(1), |h, row| {
-                    for (g, pattern) in row.iter_mut().zip(&self.patterns) {
-                        *g = pattern.claims.iter().map(|&c| a[c] * self.gamma(c)[h]).sum();
-                    }
-                });
+        // Most structural claims cover only a subset of the stack lanes. Select their
+        // nonzero coefficients before lifting this particular lane's block weights.
+        let patterns: Vec<_> = self
+            .patterns
+            .iter()
+            .filter_map(|pattern| {
+                let claims: Vec<_> = pattern
+                    .claims
+                    .iter()
+                    .filter_map(|&c| {
+                        let weight = a[c];
+                        (!weight.is_zero()).then(|| (weight, self.gamma(c)))
+                    })
+                    .collect();
+                (!claims.is_empty()).then_some((&pattern.low.table, claims))
             })
-        };
-        // SAFETY: the fill writes every element before it reads any.
+            .collect();
+        // SAFETY: each output entry receives a low-pattern sum (zero if none)
+        // before any ring contribution is added to it.
         unsafe {
             primitives::filled_vec(1 << self.lane_vars, |b| {
                 parallel::chunks_mut(b, block, |h, out| {
-                    let live = || {
-                        self.patterns
-                            .iter()
-                            .zip(&gs[h * n_patterns..][..n_patterns])
-                            .filter(|(_, g)| **g != F128::ZERO)
-                    };
+                    let live: Vec<_> = patterns
+                        .iter()
+                        .filter_map(|(table, claims)| {
+                            let weight: F128 = claims.iter().map(|(w, gamma)| *w * gamma[h]).sum();
+                            (!weight.is_zero()).then(|| (table.as_slice(), F128x8::splat(weight)))
+                        })
+                        .collect();
                     for (k, o) in out.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-                        let products = live().map(|(pattern, &g)| pattern.low.table[k].mul_unreduced(F128x8::splat(g)));
+                        let products = live.iter().map(|(table, w)| table[k].mul_unreduced(*w));
                         *o = products
                             .reduce(|acc, p| acc ^ p)
                             .map_or([F128::ZERO; 8], |acc| acc.reduce_lanes().to_array());
                     }
                     for (weight, offset, len) in &rings {
-                        let (lo, hi) = ((h * block).max(*offset), ((h + 1) * block).min(offset + len));
+                        let lo = (h * block).max(*offset);
+                        let hi = ((h + 1) * block).min(offset + len);
                         if lo < hi {
                             weight.add_chunk(lo - offset, &mut out[lo - h * block..hi - h * block]);
                         }
@@ -337,36 +523,133 @@ impl Terms {
 /// stay in L1 across the sweep while its words stay in L2.
 pub(crate) const SWEEP: usize = 32;
 
-/// The patterns and rings a projection computes.
-struct Live<'a> {
-    patterns: Vec<&'a Pattern>,
-    rings: Vec<&'a Ring>,
+/// One live pattern for a specific `(lane, slot)` projection, holding only its live claims and their
+/// OR-ed block-active bitmap so inactive sweeps and dead claims are skipped.
+#[derive(Default)]
+struct LivePattern {
+    pat_idx: usize,
+    claims: Vec<usize>,
+    /// Inline block-active bitmap covering blocks `0..256` (all P17S, Shape B, and small test lanes).
+    active_bits: [u64; 4],
+    /// Overflow bitmap words for `n_blocks > 256` (e.g. P18).
+    active_extra: Vec<u64>,
+    active_range: std::ops::Range<usize>,
+}
+
+impl LivePattern {
+    #[inline(always)]
+    fn word(&self, w: usize) -> u64 {
+        if w < 4 {
+            self.active_bits[w]
+        } else {
+            self.active_extra[w - 4]
+        }
+    }
+
+    #[inline(always)]
+    fn is_active(&self, h: usize) -> bool {
+        (self.word(h >> 6) >> (h & 63)) & 1 != 0
+    }
+
+    /// True iff at least one block in `blk_lo..blk_hi` (`0 < blk_hi - blk_lo <= 64`) is active.
+    #[inline(always)]
+    fn any_active_in(&self, blk_lo: usize, blk_hi: usize) -> bool {
+        if blk_hi <= self.active_range.start || blk_lo >= self.active_range.end {
+            return false;
+        }
+        let w0 = blk_lo >> 6;
+        let w1 = (blk_hi - 1) >> 6;
+        if w0 == w1 {
+            let len = blk_hi - blk_lo;
+            let mask = if len == 64 {
+                u64::MAX
+            } else {
+                ((1u64 << len) - 1) << (blk_lo & 63)
+            };
+            (self.word(w0) & mask) != 0
+        } else {
+            let m0 = u64::MAX << (blk_lo & 63);
+            let m1 = u64::MAX >> (63 - ((blk_hi - 1) & 63));
+            ((self.word(w0) & m0) | (self.word(w1) & m1)) != 0
+        }
+    }
+}
+
+/// The patterns and rings a projection computes (`'static` indices so buffers stay cached in `PROJ_SCRATCH`).
+#[derive(Default)]
+struct Live {
+    patterns: Vec<LivePattern>,
+    n_patterns: usize,
+    rings: Vec<usize>,
+}
+
+impl Live {
+    #[inline(always)]
+    fn patterns(&self) -> &[LivePattern] {
+        &self.patterns[..self.n_patterns]
+    }
+
+    #[inline(always)]
+    fn is_empty(&self) -> bool {
+        self.n_patterns == 0 && self.rings.is_empty()
+    }
 }
 
 /// `P(l, .)` of one lane over a range of its blocks, fed the blocks in order.
 ///
 /// A run of equal blocks shares its dots and its folds, a fold weighted by the run's `e_hi` mass, so its words are
 /// read once per run.
+#[derive(Default)]
 struct Projection {
     blocks: std::ops::Range<usize>,
     /// Each pattern's dot with every block of the range.
     q: Vec<F128>,
     sigmas: Vec<F128>,
     dots: Vec<Option<F128>>,
-    folds: Vec<Option<[F128; ROWS]>>,
+    folds: Vec<CachedFold>,
     masses: Vec<F128>,
 }
 
+// Keep the output in its eventual slot. Each miss overwrites all 64
+// entries, avoiding a 1 KiB copy on insertion and another on take.
+struct CachedFold {
+    valid: bool,
+    words: [F128; ROWS],
+}
+
+#[derive(Default)]
+struct SlotState {
+    live: Live,
+    proj: Projection,
+    active: bool,
+}
+
+#[derive(Default)]
+struct ProjScratch {
+    slots: Vec<SlotState>,
+}
+
+thread_local! {
+    static PROJ_SCRATCH: RefCell<ProjScratch> = RefCell::new(ProjScratch::default());
+}
+
 impl Projection {
-    fn new(live: &Live, blocks: std::ops::Range<usize>) -> Self {
-        Self {
-            q: vec![F128::ZERO; blocks.len() * live.patterns.len()],
-            sigmas: vec![F128::ZERO; ROWS * live.rings.len()],
-            dots: vec![None; live.patterns.len()],
-            folds: vec![None; live.rings.len()],
-            masses: vec![F128::ZERO; live.rings.len()],
-            blocks,
+    fn reset(&mut self, live: &Live, blocks: std::ops::Range<usize>) {
+        let np = live.patterns().len();
+        let nr = live.rings.len();
+        self.q.clear();
+        self.q.resize(blocks.len() * np, F128::ZERO);
+        self.sigmas.clear();
+        self.sigmas.resize(ROWS * nr, F128::ZERO);
+        self.dots.clear();
+        self.dots.resize(np, None);
+        self.folds.resize_with(nr, || CachedFold { valid: false, words: [F128::ZERO; ROWS] });
+        for fold in &mut self.folds {
+            fold.valid = false;
         }
+        self.masses.clear();
+        self.masses.resize(nr, F128::ZERO);
+        self.blocks = blocks;
     }
 
     /// Feeds `words`, which start at block `start` of the lane, with their repeat tags.
@@ -389,59 +672,136 @@ impl Projection {
         repeats: &[bool],
     ) {
         let low = terms.low_vars;
+        assert_eq!(1 << low, 8 * CHUNKS);
         let n_blocks = words.len() >> low;
         debug_assert!(self.blocks.start <= start && start + n_blocks <= self.blocks.end);
         let block = |h: usize| &words[h << low..][..1 << low];
         let repeat = |h: usize| repeats.get(h) == Some(&true);
         let range = self.blocks.len();
-        let mut cols = [[0u8; ROWS]; CHUNKS];
+        let base = start - self.blocks.start;
+        let mut cols = [MaybeUninit::<[u8; ROWS]>::uninit(); CHUNKS];
         for first in (0..n_blocks).step_by(SWEEP) {
             let blocks = first..(first + SWEEP).min(n_blocks);
-            for (p, (pattern, dot)) in live.patterns.iter().zip(&mut self.dots).enumerate() {
-                for h in blocks.clone() {
-                    if !repeat(h) {
+            let blk_lo = start + blocks.start;
+            let blk_hi = start + blocks.end;
+            let any_non_repeat = (blocks.start..blocks.end).any(|h| !repeat(h));
+            for (p, (lp, dot)) in live.patterns().iter().zip(&mut self.dots).enumerate() {
+                if !lp.any_active_in(blk_lo, blk_hi) {
+                    if any_non_repeat {
                         *dot = None;
                     }
-                    if pattern.active[start + h] {
-                        self.q[p * range + start + h - self.blocks.start] =
-                            *dot.get_or_insert_with(|| pattern.low.dot(block(h)));
+                    continue;
+                }
+                let pattern = &terms.patterns[lp.pat_idx];
+                let mut need_h = [0usize; SWEEP];
+                let mut n_need = 0usize;
+                let mut writes = [(0usize, Err(F128::ZERO)); SWEEP];
+                let mut n_writes = 0usize;
+                let mut cur: Option<Result<usize, F128>> = dot.map(Err);
+                for h in blocks.clone() {
+                    if !repeat(h) {
+                        cur = None;
+                    }
+                    if lp.is_active(start + h) {
+                        let src = *cur.get_or_insert_with(|| {
+                            let idx = n_need;
+                            need_h[idx] = h;
+                            n_need += 1;
+                            Ok(idx)
+                        });
+                        writes[n_writes] = (h, src);
+                        n_writes += 1;
                     }
                 }
+                if n_writes == 0 {
+                    *dot = cur.map(|src| match src {
+                        Err(v) => v,
+                        Ok(_) => unreachable!(),
+                    });
+                    continue;
+                }
+                let mut results = [F128::ZERO; SWEEP];
+                let mut i = 0;
+                while i + 8 <= n_need {
+                    let r = pattern.low.dot8([
+                        block(need_h[i]),
+                        block(need_h[i + 1]),
+                        block(need_h[i + 2]),
+                        block(need_h[i + 3]),
+                        block(need_h[i + 4]),
+                        block(need_h[i + 5]),
+                        block(need_h[i + 6]),
+                        block(need_h[i + 7]),
+                    ]);
+                    results[i..i + 8].copy_from_slice(&r);
+                    i += 8;
+                }
+                while i + 4 <= n_need {
+                    let r = pattern.low.dot4([
+                        block(need_h[i]),
+                        block(need_h[i + 1]),
+                        block(need_h[i + 2]),
+                        block(need_h[i + 3]),
+                    ]);
+                    results[i..i + 4].copy_from_slice(&r);
+                    i += 4;
+                }
+                while i < n_need {
+                    results[i] = pattern.low.dot(block(need_h[i]));
+                    i += 1;
+                }
+                let q_row = &mut self.q[p * range..][..range];
+                for &(h, src) in &writes[..n_writes] {
+                    q_row[base + h] = match src {
+                        Ok(idx) => results[idx],
+                        Err(v) => v,
+                    };
+                }
+                *dot = cur.map(|src| match src {
+                    Ok(idx) => results[idx],
+                    Err(v) => v,
+                });
+            }
+            if live.rings.is_empty() {
+                continue;
             }
             for h in blocks {
                 if !repeat(h) {
                     flush(&mut self.folds, &mut self.masses, &mut self.sigmas);
                 }
                 let mut transposed = false;
-                for ((ring, fold), mass) in live.rings.iter().zip(&mut self.folds).zip(&mut self.masses) {
+                for ((&r_idx, fold), mass) in live.rings.iter().zip(&mut self.folds).zip(&mut self.masses) {
+                    let ring = &terms.rings[r_idx];
                     let e_hi = ring.e_hi[start + h];
                     if e_hi == F128::ZERO {
                         continue;
                     }
                     *mass += e_hi;
-                    fold.get_or_insert_with(|| {
+                    if !fold.valid {
                         if !transposed {
                             for (col, group) in cols.iter_mut().zip(block(h).as_chunks::<8>().0) {
-                                bit_transpose_64bytes(&primitives::cast_slice::<F64, [u8; 64]>(group)[0], col);
+                                bit_transpose_64bytes_into(&primitives::cast_slice::<F64, [u8; 64]>(group)[0], col);
                             }
                             transposed = true;
                         }
-                        let mut folded = [F128::ZERO; ROWS];
-                        ring.fold.fold_columns(&cols, &mut folded);
-                        folded
-                    });
+                        // SAFETY: `assert_eq!(1 << low, 8 * CHUNKS)` ensures `block(h).as_chunks::<8>().0`
+                        // has length `CHUNKS`, so every element of `cols` is initialized once `transposed` is true.
+                        ring.fold
+                            .fold_columns(unsafe { &*cols.as_ptr().cast::<[[u8; ROWS]; CHUNKS]>() }, &mut fold.words);
+                        fold.valid = true;
+                    }
                 }
             }
         }
     }
 
     /// Adds the projection to `row`.
-    fn finish(mut self, terms: &Terms, live: &Live, row: &mut [F128]) {
+    fn finish(&mut self, terms: &Terms, live: &Live, row: &mut [F128]) {
         flush(&mut self.folds, &mut self.masses, &mut self.sigmas);
-        // `P(l, c) = sum_h gamma_c(h) * Q(h)` over the claim's blocks.
+        // `P(l, c) = sum_h gamma_c(h) * Q(h)` over the live claim's blocks.
         let mine = &self.blocks;
-        for (pattern, q) in live.patterns.iter().zip(self.q.chunks_exact(mine.len())) {
-            for &c in &pattern.claims {
+        for (lp, q) in live.patterns().iter().zip(self.q.chunks_exact(mine.len())) {
+            for &c in &lp.claims {
                 let range = terms.ranges[c].start.max(mine.start)..terms.ranges[c].end.min(mine.end);
                 if range.is_empty() {
                     continue;
@@ -456,7 +816,8 @@ impl Projection {
                 row[c] += g_r.iter().zip(q_r).fold(sum.reduce(), |sum, (&g, &q)| sum + g * q);
             }
         }
-        for (ring, sigma) in live.rings.iter().zip(self.sigmas.as_chunks::<ROWS>().0.iter()) {
+        for (&r_idx, sigma) in live.rings.iter().zip(self.sigmas.as_chunks::<ROWS>().0.iter()) {
+            let ring = &terms.rings[r_idx];
             for (slot, k) in row[ring.first..].iter_mut().zip(transpose_s_hat(sigma)) {
                 *slot += F128::from(k);
             }
@@ -492,7 +853,9 @@ pub(super) fn initial_basis(
     let mut terms = Terms {
         lane_vars,
         low_vars,
+        bm_words: 0,
         gamma: Vec::new(),
+        claim_active: Vec::new(),
         ranges: Vec::new(),
         patterns: Vec::new(),
         rings: Vec::new(),
@@ -520,23 +883,12 @@ pub(super) fn initial_basis(
                 low: Low::new(low),
                 factors: low.to_vec(),
                 claims: vec![c],
-                active: Vec::new(),
+                active_bm: Vec::new(),
+                active_range: 0..0,
             }),
         }
     }
-    let n_blocks = 1usize << (lane_vars - low_vars);
-    for gamma in terms.gamma.chunks_exact(n_blocks) {
-        let nonzero = |h: &usize| gamma[*h] != F128::ZERO;
-        let first = (0..n_blocks).find(nonzero).unwrap_or(0);
-        let end = (0..n_blocks).rfind(nonzero).map_or(0, |h| h + 1);
-        terms.ranges.push(first / 8 * 8..end.next_multiple_of(8).min(n_blocks));
-    }
-    let gamma = |c: usize| &terms.gamma[c * n_blocks..][..n_blocks];
-    for pattern in &mut terms.patterns {
-        pattern.active = (0..n_blocks)
-            .map(|h| pattern.claims.iter().any(|&c| gamma(c)[h] != F128::ZERO))
-            .collect();
-    }
+    terms.finalize_claims();
     for (i, weight) in rings.iter().enumerate() {
         let factors = point_factors(weight.point(), ring.offset, bits);
         let (low, rest) = factors.split_at(low_vars);
@@ -568,4 +920,108 @@ pub(super) fn initial_basis(
         }
     }
     InitialBasis { a, n_terms, terms }
+}
+
+#[cfg(test)]
+mod live_bitmap_tests {
+    use super::six::{LaneTerm, initial_basis6};
+    use super::*;
+
+    #[test]
+    fn live_bitmap_matches_dense_baseline_on_sparse_and_wide_lanes() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let next = |s: &mut u64| {
+            *s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = *s;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        };
+        let ext = |s: &mut u64| F128::new(next(s), next(s));
+
+        // Test both inline (`n_blocks <= 256`) and overflow (`n_blocks = 512 > 256`) bitmaps.
+        for &(lane_vars, n_lanes) in &[(15usize, 2usize), (17usize, 2usize), (19usize, 1usize)] {
+            let low_vars = lane_vars.min(LOW_VARS);
+            let block_len = 1usize << low_vars;
+            let n_blocks = 1usize << (lane_vars - low_vars);
+            let lane_len = 1usize << lane_vars;
+            let log_n = lane_vars + n_lanes.trailing_zeros() as usize;
+
+            let mut stack: Vec<F64> = (0..n_lanes * lane_len).map(|_| F64(next(&mut seed))).collect();
+            // Inject repeated blocks to exercise repeat-tracking across skipped sweeps.
+            for l in 0..n_lanes {
+                let base = l * lane_len;
+                for b in [5usize, 6, 7, 31, 32, 33, 63, 64] {
+                    if b < n_blocks {
+                        let (src, dst) = ((b - 1) * block_len, b * block_len);
+                        stack.copy_within(base + src..base + src + block_len, base + dst);
+                    }
+                }
+            }
+
+            // Build multiple claims sharing the SAME `low` table with sparse/disjoint `gamma` supports.
+            let shared_low_a: Vec<F128> = (0..block_len).map(|_| ext(&mut seed)).collect();
+            let shared_low_b: Vec<F128> = (0..block_len).map(|_| ext(&mut seed)).collect();
+            let mut lane_terms = Vec::new();
+            for c in 0..8usize {
+                let low = if c < 5 { shared_low_a.clone() } else { shared_low_b.clone() };
+                let mut gamma = vec![F128::ZERO; n_blocks];
+                if c != 4 {
+                    for h in 0..n_blocks {
+                        if (h / 16) % 4 == (c % 4) || (c == 0 && h == n_blocks - 1) {
+                            gamma[h] = ext(&mut seed);
+                        }
+                    }
+                }
+                lane_terms.push(LaneTerm {
+                    lane: c % n_lanes,
+                    low,
+                    gamma,
+                    lambda: ext(&mut seed),
+                });
+            }
+
+            let basis = initial_basis6(&stack, log_n, lane_vars, &[], &lane_terms, &[]);
+            let terms = &basis.terms;
+            let n_terms = terms.n_terms();
+            let slots = 3usize;
+            let live_masks: Vec<Vec<bool>> = (0..n_lanes * slots)
+                .map(|idx| (0..n_terms).map(|c| ((idx + c) % 3) == 0).collect())
+                .collect();
+
+            let run = |use_bm: bool| {
+                terms.project_rows_with(
+                    n_lanes,
+                    slots,
+                    use_bm,
+                    |l, s| &live_masks[l * slots + s],
+                    |l, blocks, feed| {
+                        let lane = &stack[l * lane_len..(l + 1) * lane_len];
+                        for start in blocks.clone().step_by(SWEEP) {
+                            let sweep = start..(start + SWEEP).min(blocks.end);
+                            let words = sweep.start << low_vars..sweep.end << low_vars;
+                            let reps = terms.lane_repeats(l, sweep.clone());
+                            for slot in 0..slots {
+                                feed(slot, start, &lane[words.clone()], if slot == 0 { reps } else { &[] });
+                            }
+                        }
+                    },
+                )
+            };
+
+            let dense = run(false);
+            let fast = run(true);
+            for l in 0..n_lanes {
+                for s in 0..slots {
+                    let mask = &live_masks[l * slots + s];
+                    let off = (l * slots + s) * n_terms;
+                    for c in 0..n_terms {
+                        if mask[c] {
+                            assert_eq!(fast[off + c], dense[off + c], "mismatch lane={l} slot={s} claim={c}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
