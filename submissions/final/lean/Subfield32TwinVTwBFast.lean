@@ -1,0 +1,2084 @@
+-- Fast specialized shape-B verifier (`FBcB`, `M = 22`, `26x26x24-TIGHT-b224`, zero transpose, zero mini-bus).
+import Lvm6VTwBFast
+import Subfield32TwinVTwBF
+
+set_option autoImplicit false
+
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop Lvm.M3
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Ty (TInst6 phiVarsE gTau gZero gGamma gWire gKappa selBitsE)
+open Finset
+
+def glueFB2 (ko t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (y : List FE2) : FE2 :=
+  φ y + lam * eqLF (ko + 1) zv y + lam * lam * eqLF (ko + 1) (zv.drop (ko + 1)) y +
+    lam * (psum lam (fun k => colGoB (ko + 1) (nwFH (kOfNat (pk k))) y) t).1
+
+theorem glueFB2_eq : glueFB2 = glueF2 := by
+  funext ko t φ zv lam pk y
+  simp only [glueFB2, glueF2, colGoB_eq, colGo_eq, nwFH_eq]
+
+def fMidBWS (TF TO TQ wd' i ko ℓ h h' kq t c : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+    (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
+  VF.bind (fRoundsT TF ℓ) fun rs =>
+  VF.bind (fTail2 ℓ h' wd' i TO ko TQ kq (posListF h c t) (valsMidFB z (ko + 1) ℓ h c t rs)) fun o =>
+  frest (glueFB2 ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
+    (gluedCF2 (foldsCF ℓ rs σ) o.y o.y' (o.qv.getD (kq + 1) 0) t o.c)
+
+theorem fMidBWS_eq : fMidBWS = fMidWS := by
+  funext TF TO TQ wd' i ko ℓ h h' kq t c z frest φ σ
+  simp only [fMidBWS, fMidWS, valsMidFB_eq, valsMidFH_eq, glueFB2_eq]
+
+def finRowsOKBW (ℓ h c t τ : ℕ) (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
+  decide (∀ k : Fin t, foldRowFB (FE2.ofK (kOfNat (posNF h c qv k))) ℓ rs (laneF64 false π r r.os[(k : ℕ)]?) 0 =
+    fpolyEvalB τ ℓ s (nwFH (kOfNat (posNF h c qv k))))
+
+theorem finRowsOKBW_eq : finRowsOKBW = finRowsOKW := by
+  funext ℓ h c t τ π rs s qv r
+  simp only [finRowsOKBW, finRowsOKW, foldRowFB_eq, nwFH_eq, fpolyEvalB_eq]
+
+def directDotB (φ : List FE2 → FE2) (s : List FE2) (τ : ℕ) : FE2 :=
+  sumR (fun j => m2B (φ (cubePtF τ j)) (s.getD j 0)) (2 ^ τ)
+
+theorem directDotB_eq : directDotB = directDotF := by
+  funext φ s τ
+  simp only [directDotB, directDotF, m2B_mul]
+
+def fFinBBWS (TF TQ i ℓ h c t kq τ : ℕ) (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
+  VF.bind (fRoundsT TF ℓ) fun rs => VF.bind (fE2Reads (2 ^ τ + ℓ)) fun s =>
+  VF.bind fSep fun _ => VF.bind (fGrpT TQ kq) fun qv =>
+  VF.bind (fQuery i (posListF h c t qv)) fun r => fun π tr =>
+    if finRowsOKBW ℓ h c t τ π rs s qv r then
+      some (decide (directDotB (fun y => φ (alphasF ℓ rs ++ y)) s τ = foldsCF ℓ rs σ), tr)
+    else none
+
+theorem fFinBBWS_eq : fFinBBWS = fFinBWS := by
+  funext TF TQ i ℓ h c t kq τ φ σ
+  simp only [fFinBBWS, fFinBWS, finRowsOKBW_eq, directDotB_eq]
+
+def fWhirPBB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
+  fMidBWS 1440448193316782 (2 ^ 64) 1895939900460 32 0 15 6 26 25 5 21 4 true
+    (fMidBWS 1441011088273138 (2 ^ 64) 857280676220 32 1 11 4 25 23 3 16 5 false
+      (fFinBBWS 1486794361297863 985385918172 2 4 23 5 14 2 8))
+    (fun y => f ((padFB y).drop 6 ++ (padFB y).take 6)) v
+
+theorem fWhirPBB_eq : fWhirPBB = fWhirPB := by
+  funext f v
+  simp only [fWhirPBB, fWhirPB, fLB1, fMidBWS_eq, fFinBBWS_eq]
+
+def fRestBB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClaim) (pwBS : FE2 → PwFn)
+    (pB : List FE2) (c0 c1 : FClaim) : VF Bool :=
+  VF.bind fSpongeBodyBB fun s =>
+  VF.bind (fTypedProgBBS i.Ti ev i.pwA pwBS (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2) pB) fun o =>
+  VF.guard (decide (2 + (c0 :: c1 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
+    (VF.bind (fRingPhaseBB P17B s.1 (sWOfF o) (c0 :: c1 :: (s.2 ++ tyF o))) fun cl => fWhirPBB cl.f cl.v)
+
+def fProgBB (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
+    (pwS : Hdr → List FE2 → FE2 → PwFn) (x : Hdr) : VF Bool :=
+  VF.bind (fE2Reads phiVarsE) fun pB => VF.bind fCommitBB fun c => fRestBB (iB x) ev (tyF x) (pwS x pB) pB c.1 c.2
+
+theorem fProgBB_eq (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
+    (pwS : Hdr → List FE2 → FE2 → PwFn)
+    (h : ∀ x pB y, (pwS x pB y).f = (iB x).pwB (pB.map FE2.toE2) (FE2.toE2 y)) :
+    fProgBB iB ev tyF pwS = fProgB iB ev tyF := by
+  funext x
+  unfold fProgBB fProgB fRestBB fRestB
+  have e : ∀ pB, (fun y => (pwS x pB y).f) = (fun y => (iB x).pwB (pB.map FE2.toE2) (FE2.toE2 y)) :=
+    fun pB => funext fun y => h x pB y
+  simp only [fTypedProgBBS_eq, e, fCommitBB_eq, fSpongeBodyBB_eq, fTypedProgBB_eq, fRingPhaseBB_eq, fWhirPBB_eq]
+
+def FBcB (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
+    (pwS : Hdr → List FE2 → FE2 → PwFn) (π : ByteArray) (acc : List NV) : Bool :=
+  match fProgBB iB ev tyF pwS (hdrView P17B (hdrBytesB π)) π acc.reverse with
+  | some (b, []) => b
+  | _ => false
+
+theorem FBcB_eq (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
+    (pwS : Hdr → List FE2 → FE2 → PwFn)
+    (h : ∀ x pB y, (pwS x pB y).f = (iB x).pwB (pB.map FE2.toE2) (FE2.toE2 y)) :
+    FBcB iB ev tyF pwS = FBc iB ev tyF := by
+  funext π acc
+  simp only [FBcB, FBc, fProgBB_eq iB ev tyF pwS h]
+  rfl
+
+/-! ## Fast factored terminal inner product `directDot8` (`V_16 << 64 ms`) -/
+
+section DirectDot8
+
+private theorem fk_add_self' (a : FK) : a + a = 0 := by
+  cases a with
+  | mk v => show FK.mk (v ^^^ v) = FK.mk 0; rw [UInt64.xor_self]
+
+private theorem fe2_add_self' (a : FE2) : a + a = 0 := by
+  cases a with
+  | mk re im => show FE2.mk (re + re) (im + im) = FE2.mk 0 0; rw [fk_add_self', fk_add_self']
+
+private theorem fe2_sub_eq_add' (a b : FE2) : a - b = a + b := by
+  linear_combination -fe2_add_self' b
+
+private theorem fe2_one_add_one (x : FE2) : (1 : FE2) + x + 1 = x := by
+  rw [add_right_comm, fe2_add_self', zero_add]
+
+/-- Specification of the terminal 256-point dot product on `lo ++ cubePtF 8 j ++ hi`. -/
+def dot8 (f : List FE2 → FE2) (lo hi s : List FE2) : FE2 :=
+  sumR (fun j => f (lo ++ cubePtF 8 j ++ hi) * s.getD j 0) 256
+
+private theorem sumR_add_fn (f g : ℕ → FE2) : ∀ n, sumR (fun j => f j + g j) n = sumR f n + sumR g n
+  | 0 => by simp [sumR]
+  | n + 1 => by rw [sumR, sumR, sumR, sumR_add_fn f g n]; ring
+
+private theorem sumR_mul_left (c : FE2) (f : ℕ → FE2) : ∀ n, sumR (fun j => c * f j) n = c * sumR f n
+  | 0 => by simp [sumR]
+  | n + 1 => by rw [sumR, sumR, sumR_mul_left c f n, mul_add]
+
+private theorem sumR_zero' : ∀ n, sumR (fun _ => (0 : FE2)) n = 0
+  | 0 => rfl
+  | n + 1 => by rw [sumR, sumR_zero' n, add_zero]
+
+private theorem dot8_add (f g : List FE2 → FE2) (lo hi s : List FE2) :
+    dot8 (fun x => f x + g x) lo hi s = dot8 f lo hi s + dot8 g lo hi s := by
+  unfold dot8
+  have h : (fun j => (f (lo ++ cubePtF 8 j ++ hi) + g (lo ++ cubePtF 8 j ++ hi)) * s.getD j 0) =
+      fun j => f (lo ++ cubePtF 8 j ++ hi) * s.getD j 0 + g (lo ++ cubePtF 8 j ++ hi) * s.getD j 0 :=
+    funext fun j => add_mul _ _ _
+  rw [h, sumR_add_fn]
+
+private theorem dot8_mul_left (c : FE2) (f : List FE2 → FE2) (lo hi s : List FE2) :
+    dot8 (fun x => c * f x) lo hi s = c * dot8 f lo hi s := by
+  unfold dot8
+  have h : (fun j => c * f (lo ++ cubePtF 8 j ++ hi) * s.getD j 0) =
+      fun j => c * (f (lo ++ cubePtF 8 j ++ hi) * s.getD j 0) :=
+    funext fun j => mul_assoc _ _ _
+  rw [h, sumR_mul_left]
+
+private theorem dot8_congr {f g : List FE2 → FE2} {lo hi s : List FE2}
+    (h : ∀ j < 256, f (lo ++ cubePtF 8 j ++ hi) = g (lo ++ cubePtF 8 j ++ hi)) :
+    dot8 f lo hi s = dot8 g lo hi s :=
+  sumR_congr' _ _ 256 fun j hj => by rw [h j hj]
+
+private theorem dot8_sumRangeFE2 (n : ℕ) (F : ℕ → List FE2 → FE2) (lo hi s : List FE2) :
+    dot8 (fun x => sumRangeFE2 n fun i => F i x) lo hi s = sumRangeFE2 n fun i => dot8 (F i) lo hi s := by
+  simp only [sumRangeFE2_eq, dot8, sumR_eq_sum']
+  simp_rw [Finset.sum_mul]
+  rw [Finset.sum_comm]
+
+private theorem dot8_list_sum {α : Type} (xs : List α) (F : α → List FE2 → FE2) (lo hi s : List FE2) :
+    dot8 (fun x => (xs.map fun a => F a x).sum) lo hi s = (xs.map fun a => dot8 (F a) lo hi s).sum := by
+  induction xs with
+  | nil =>
+    simp only [List.map_nil, List.sum_nil, dot8, zero_mul]
+    exact sumR_zero' 256
+  | cons a xs ih =>
+    simp only [List.map_cons, List.sum_cons]
+    rw [dot8_add, ih]
+
+private theorem alphasF_length : ∀ (n : ℕ) (rs : List RndF), (alphasF n rs).length = n
+  | 0, _ => rfl
+  | n + 1, rs => by simp [alphasF, alphasF_length n rs.tail]
+
+private theorem cubePtF_length (k j : ℕ) : (cubePtF k j).length = k := by
+  simp [cubePtF]
+
+private theorem cubePtF_eq_bitsF : ∀ (k j : ℕ), cubePtF k j = (bitsF j k : List FE2)
+  | 0, _ => rfl
+  | k + 1, j => by
+    rw [cubePtF, List.ofFn_succ, bitsF]
+    congr 1
+    · simp only [Fin.val_zero, Nat.testBit_zero]
+      by_cases h : j % 2 = 1 <;> simp [h]
+    · rw [← cubePtF_eq_bitsF k (j / 2), cubePtF]
+      refine congrArg List.ofFn (funext fun i => ?_)
+      simp only [Fin.val_succ, Nat.testBit_succ]
+
+private theorem cubePtF_split (a b hi lo : ℕ) (hlo : lo < 2 ^ a) :
+    cubePtF (a + b) (2 ^ a * hi + lo) = cubePtF a lo ++ cubePtF b hi := by
+  induction a generalizing lo with
+  | zero =>
+    have h0 : lo = 0 := by omega
+    subst h0
+    simp [cubePtF_eq_bitsF, bitsF]
+  | succ a ih =>
+    rw [Nat.succ_add, cubePtF_eq_bitsF, bitsF, cubePtF_eq_bitsF, bitsF, List.cons_append]
+    have hpow : 2 ^ (a + 1) = 2 * 2 ^ a := by rw [pow_succ, mul_comm]
+    have hmod : (2 ^ (a + 1) * hi + lo) % 2 = lo % 2 := by rw [hpow, mul_assoc]; omega
+    have hdiv : (2 ^ (a + 1) * hi + lo) / 2 = 2 ^ a * hi + lo / 2 := by rw [hpow, mul_assoc]; omega
+    rw [hmod, hdiv]
+    congr 1
+    rw [← cubePtF_eq_bitsF, ← cubePtF_eq_bitsF]
+    exact ih (lo / 2) (by rw [hpow] at hlo; omega)
+
+private theorem padFB_of_len22 (y : List FE2) (hy : y.length = 22) : padFB y = y := by
+  apply List.ext_getElem (by simp [padFB, hy])
+  intro i hi _
+  simp only [padFB, List.getElem_ofFn, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+  rfl
+
+private theorem getD_toArray (s : List FE2) (i : ℕ) : s.toArray.getD i 0 = s.getD i 0 := by
+  rw [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, ← Array.getElem?_toList]
+
+private theorem getD_ofFn {α : Type} (n : ℕ) (f : Fin n → α) (d : α) (i : ℕ) (hi : i < n) :
+    (Array.ofFn (n := n) f).getD i d = f ⟨i, hi⟩ := by
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by simp [hi]), Array.getElem_ofFn]; rfl
+
+/-! ### Zero-allocation register-only Array MLE/Nov folds & `foldHalve` -/
+
+@[inline] def mleStep (y a b : FE2) : FE2 := a + m2B y (b + a)
+
+def mleFold4 (y0 y1 y2 y3 : FE2) (off : ℕ) (sA : Array FE2) : FE2 :=
+  let a0 := mleStep y0 (sA.getD off 0) (sA.getD (off + 1) 0)
+  let a1 := mleStep y0 (sA.getD (off + 2) 0) (sA.getD (off + 3) 0)
+  let b0 := mleStep y1 a0 a1
+  let a2 := mleStep y0 (sA.getD (off + 4) 0) (sA.getD (off + 5) 0)
+  let a3 := mleStep y0 (sA.getD (off + 6) 0) (sA.getD (off + 7) 0)
+  let b1 := mleStep y1 a2 a3
+  let c0 := mleStep y2 b0 b1
+  let a4 := mleStep y0 (sA.getD (off + 8) 0) (sA.getD (off + 9) 0)
+  let a5 := mleStep y0 (sA.getD (off + 10) 0) (sA.getD (off + 11) 0)
+  let b2 := mleStep y1 a4 a5
+  let a6 := mleStep y0 (sA.getD (off + 12) 0) (sA.getD (off + 13) 0)
+  let a7 := mleStep y0 (sA.getD (off + 14) 0) (sA.getD (off + 15) 0)
+  let b3 := mleStep y1 a6 a7
+  let c1 := mleStep y2 b2 b3
+  mleStep y3 c0 c1
+
+def mleFold8 (y : List FE2) (sA : Array FE2) : FE2 :=
+  let (y0, r1) := match y with | a :: t => (a, t) | [] => (0, [])
+  let (y1, r2) := match r1 with | a :: t => (a, t) | [] => (0, [])
+  let (y2, r3) := match r2 with | a :: t => (a, t) | [] => (0, [])
+  let (y3, r4) := match r3 with | a :: t => (a, t) | [] => (0, [])
+  let (y4, r5) := match r4 with | a :: t => (a, t) | [] => (0, [])
+  let (y5, r6) := match r5 with | a :: t => (a, t) | [] => (0, [])
+  let (y6, r7) := match r6 with | a :: t => (a, t) | [] => (0, [])
+  let y7 := match r7 with | a :: _ => a | [] => 0
+  let p0 := mleStep y4 (mleFold4 y0 y1 y2 y3 0 sA) (mleFold4 y0 y1 y2 y3 16 sA)
+  let p1 := mleStep y4 (mleFold4 y0 y1 y2 y3 32 sA) (mleFold4 y0 y1 y2 y3 48 sA)
+  let q0 := mleStep y5 p0 p1
+  let p2 := mleStep y4 (mleFold4 y0 y1 y2 y3 64 sA) (mleFold4 y0 y1 y2 y3 80 sA)
+  let p3 := mleStep y4 (mleFold4 y0 y1 y2 y3 96 sA) (mleFold4 y0 y1 y2 y3 112 sA)
+  let q1 := mleStep y5 p2 p3
+  let r0 := mleStep y6 q0 q1
+  let p4 := mleStep y4 (mleFold4 y0 y1 y2 y3 128 sA) (mleFold4 y0 y1 y2 y3 144 sA)
+  let p5 := mleStep y4 (mleFold4 y0 y1 y2 y3 160 sA) (mleFold4 y0 y1 y2 y3 176 sA)
+  let q2 := mleStep y5 p4 p5
+  let p6 := mleStep y4 (mleFold4 y0 y1 y2 y3 192 sA) (mleFold4 y0 y1 y2 y3 208 sA)
+  let p7 := mleStep y4 (mleFold4 y0 y1 y2 y3 224 sA) (mleFold4 y0 y1 y2 y3 240 sA)
+  let q3 := mleStep y5 p6 p7
+  let r1 := mleStep y6 q2 q3
+  mleStep y7 r0 r1
+
+def mleFoldA (y : List FE2) : ℕ → ℕ → Array FE2 → FE2
+  | 0, off, sA => sA.getD off 0
+  | k + 1, off, sA =>
+    let a := mleFoldA y k off sA
+    let b := mleFoldA y k (off + (1 <<< k)) sA
+    a + m2B (y.getD k 0) (b - a)
+
+private theorem mleFold4_eq (y : List FE2) (off : ℕ) (sA : Array FE2) :
+    mleFold4 (y.getD 0 0) (y.getD 1 0) (y.getD 2 0) (y.getD 3 0) off sA = mleFoldA y 4 off sA := by
+  simp only [mleFold4, mleFoldA, mleStep, fe2_sub_eq_add',
+    show (1 <<< 0 : ℕ) = 1 from rfl, show (1 <<< 1 : ℕ) = 2 from rfl,
+    show (1 <<< 2 : ℕ) = 4 from rfl, show (1 <<< 3 : ℕ) = 8 from rfl, Nat.add_assoc]
+
+private theorem mleFold8_eq (y : List FE2) (sA : Array FE2) :
+    mleFold8 y sA = mleFoldA y 8 0 sA := by
+  have htail : ∀ (l : List FE2) (k : ℕ), l.tail.getD k 0 = l.getD (k + 1) 0 := fun l k => by
+    cases l <;> rfl
+  have hstep : ∀ k off, mleFoldA y (k + 1) off sA =
+      mleStep (y.getD k 0) (mleFoldA y k off sA) (mleFoldA y k (off + (1 <<< k)) sA) :=
+    fun _ _ => by simp only [mleFoldA, mleStep, fe2_sub_eq_add']
+  unfold mleFold8
+  dsimp only
+  simp only [show ∀ l : List FE2, (match l with | a :: t => (a, t) | [] => ((0 : FE2), [])).1 = l.getD 0 0 from
+      fun l => by cases l <;> rfl,
+    show ∀ l : List FE2, (match l with | a :: t => (a, t) | [] => ((0 : FE2), [])).2 = l.tail from
+      fun l => by cases l <;> rfl,
+    show ∀ l : List FE2, (match l with | a :: _ => a | [] => (0 : FE2)) = l.getD 0 0 from
+      fun l => by cases l <;> rfl,
+    htail, Nat.reduceAdd, mleFold4_eq,
+    hstep 7, hstep 6, hstep 5, hstep 4,
+    show (1 <<< 4 : ℕ) = 16 from rfl, show (1 <<< 5 : ℕ) = 32 from rfl,
+    show (1 <<< 6 : ℕ) = 64 from rfl, show (1 <<< 7 : ℕ) = 128 from rfl,
+    Nat.zero_add]
+
+/-- Halve an array of size `2 * half` by folding coordinate `0` at challenge `y`. -/
+def foldHalve (y : FE2) (half : ℕ) (a : Array FE2) : Array FE2 :=
+  Array.ofFn (n := half) fun u =>
+    let v0 := a.getD (2 * u.1) 0
+    let v1 := a.getD (2 * u.1 + 1) 0
+    v0 + m2B y (v1 + v0)
+
+private theorem getD_foldHalve (y : FE2) (half u : ℕ) (a : Array FE2) (hu : u < half) :
+    (foldHalve y half a).getD u 0 = a.getD (2 * u) 0 + y * (a.getD (2 * u + 1) 0 + a.getD (2 * u) 0) := by
+  unfold foldHalve
+  rw [getD_ofFn half _ 0 u hu]
+  dsimp only
+  rw [m2B_mul]
+
+private theorem sumR_foldHalve (y : FE2) (k : ℕ) (ys : List FE2) (a : Array FE2) :
+    sumR (fun j => a.getD j 0 * eqBitsF (k + 1) j (y :: ys)) (2 ^ (k + 1)) =
+      sumR (fun u => (foldHalve y (2 ^ k) a).getD u 0 * eqBitsF k u ys) (2 ^ k) := by
+  have heq_even : ∀ u, eqBitsF (k + 1) (2 * u) (y :: ys) = (1 - y) * eqBitsF k u ys := by
+    intro u
+    unfold eqBitsF
+    rw [prodLF]
+    have hb0 : (2 * u).testBit 0 = false := by simp [Nat.testBit_zero]
+    simp only [hb0, Bool.false_eq_true, ↓reduceIte, List.headD_cons, List.tail_cons]
+    refine congrArg (_ * ·) (prodLF_congr' k _ _ (fun i _ X => ?_) ys)
+    rw [Nat.testBit_succ, Nat.mul_div_cancel_left u (by norm_num)]
+  have heq_odd : ∀ u, eqBitsF (k + 1) (2 * u + 1) (y :: ys) = y * eqBitsF k u ys := by
+    intro u
+    unfold eqBitsF
+    rw [prodLF]
+    have hb0 : (2 * u + 1).testBit 0 = true := by simp [Nat.testBit_zero]
+    simp only [hb0, ↓reduceIte, List.headD_cons, List.tail_cons]
+    refine congrArg (_ * ·) (prodLF_congr' k _ _ (fun i _ X => ?_) ys)
+    rw [Nat.testBit_succ, show (2 * u + 1) / 2 = u by omega]
+  have hstep : ∀ (g : ℕ → FE2) (n : ℕ), sumR g (2 * n) = sumR (fun u => g (2 * u) + g (2 * u + 1)) n := by
+    intro g n
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [show 2 * (n + 1) = 2 * n + 1 + 1 by omega, sumR, sumR, sumR, ih]; ring
+  rw [pow_succ, mul_comm (2 ^ k) 2, hstep]
+  refine sumR_congr' _ _ (2 ^ k) fun u hu => ?_
+  rw [heq_even u, heq_odd u, getD_foldHalve y (2 ^ k) u a hu, fe2_sub_eq_add']
+  ring
+
+private theorem eqAtF_eq_eqPtFB_bitsF' : ∀ (xs : List FE2) (n : ℕ),
+    eqAtF xs n = eqPtFB (bitsF n xs.length) xs
+  | [], _ => rfl
+  | x :: xs, n => by
+    rw [List.length_cons, eqAtF_succ, bitsF, eqPtFB, m2B_mul, eqAtF_eq_eqPtFB_bitsF' xs (n / 2)]
+    congr 1
+    by_cases h : n % 2 = 1
+    · simp only [h, ↓reduceIte]; rw [fe2_add_self', zero_add]
+    · simp only [h, ↓reduceIte]; ring
+
+private theorem eqPtFB_cubePtF (k j : ℕ) (q : List FE2) (hq : q.length = k) :
+    eqPtFB q (cubePtF k j) = eqBitsF k j q := by
+  have go : ∀ (n off : ℕ) (l : List FE2), l.length = n →
+      eqPtFB l (List.ofFn fun i : Fin n => if j.testBit (off + i.1) then (1 : FE2) else 0) =
+      prodLF (fun i X => if j.testBit (off + i) then X else 1 - X) n l := by
+    intro n
+    induction n with
+    | zero => intro off l hl; cases l with | nil => rfl | cons _ _ => simp at hl
+    | succ n ih =>
+      intro off l hl
+      cases l with
+      | nil => simp at hl
+      | cons x xs =>
+        rw [List.ofFn_succ, eqPtFB, m2B_mul, prodLF]
+        simp only [Fin.val_zero, Fin.val_succ, Nat.add_zero, List.headD_cons, List.tail_cons]
+        have h1 : (1 + x + if j.testBit off then (1 : FE2) else 0) = if j.testBit off then x else 1 - x := by
+          cases j.testBit off
+          · simp [fe2_sub_eq_add']
+          · simp only [↓reduceIte]; exact fe2_one_add_one x
+        refine congrArg₂ (· * ·) h1 ?_
+        have hfn1 : (List.ofFn fun i : Fin n => if j.testBit (off + (i.1 + 1)) then (1 : FE2) else 0) =
+            (List.ofFn fun i : Fin n => if j.testBit (off + 1 + i.1) then (1 : FE2) else 0) :=
+          congrArg List.ofFn (funext fun i => by rw [show off + (i.1 + 1) = off + 1 + i.1 by omega])
+        rw [hfn1, ih (off + 1) xs (by simpa using hl)]
+        exact prodLF_congr' n _ _ (fun i _ X => by rw [show off + 1 + i = off + (i + 1) by omega]) _
+  simpa only [Nat.zero_add, cubePtF, eqBitsF] using go k 0 q hq
+
+private theorem sumR_eqBitsF_bitsF (k m : ℕ) (a : Array FE2) :
+    sumR (fun u => a.getD u 0 * eqBitsF k u (bitsF m k)) (2 ^ k) = a.getD (m % 2 ^ k) 0 := by
+  have h1 : ∀ u < 2 ^ k, eqBitsF k u (bitsF m k) = if u = m % 2 ^ k then 1 else 0 := by
+    intro u hu
+    have heq : eqAtF (cubePtF k u) m = eqPtFB (bitsF m k) (cubePtF k u) := by
+      simpa only [cubePtF_length] using eqAtF_eq_eqPtFB_bitsF' (cubePtF k u) m
+    rw [← eqPtFB_cubePtF k u (bitsF m k) (bitsF_length m k), ← heq,
+      cubePtF_eq_bitsF, eqAtF_mod (bitsF u k) m, bitsF_length,
+      eqAtF_bitsF_lt hu (Nat.mod_lt m (by positivity))]
+    simp only [eq_comm]
+  rw [sumR_congr' _ (fun u => a.getD u 0 * if u = m % 2 ^ k then 1 else 0) (2 ^ k) (fun u hu => by rw [h1 u hu]),
+    sumR_eq_sum', Finset.sum_eq_single (m % 2 ^ k)]
+  · simp
+  · intro u _ hne; simp [hne]
+  · intro hmem; exfalso; exact hmem (Finset.mem_range.mpr (Nat.mod_lt m (by positivity)))
+
+def foldHalveN : List FE2 → ℕ → Array FE2 → Array FE2
+  | [], _, a => a
+  | y :: ys, half, a => foldHalveN ys (half / 2) (foldHalve y half a)
+
+private theorem sumR_foldHalveN : ∀ (ys : List FE2) (k : ℕ) (zs : List FE2) (a : Array FE2),
+    sumR (fun j => a.getD j 0 * eqBitsF (ys.length + k) j (ys ++ zs)) (2 ^ (ys.length + k)) =
+      sumR (fun u => (foldHalveN ys (2 ^ (ys.length + k - 1)) a).getD u 0 * eqBitsF k u zs) (2 ^ k)
+  | [], k, zs, a => by simp [foldHalveN]
+  | y :: ys, k, zs, a => by
+    simp only [List.length_cons, List.cons_append, foldHalveN]
+    have hpow : ys.length + 1 + k - 1 = ys.length + k := by omega
+    rw [hpow, show ys.length + 1 + k = (ys.length + k) + 1 by omega, sumR_foldHalve]
+    cases ys with
+    | nil => simp [foldHalveN]
+    | cons y2 ys2 =>
+      have hdiv : 2 ^ ((y2 :: ys2).length + k) / 2 = 2 ^ ((y2 :: ys2).length + k - 1) := by
+        simp only [List.length_cons]
+        rw [show ys2.length + 1 + k = (ys2.length + k) + 1 by omega, pow_succ,
+          Nat.mul_div_cancel _ (by norm_num)]
+        simp
+      rw [hdiv]
+      exact sumR_foldHalveN (y2 :: ys2) k zs (foldHalve y (2 ^ ((y2 :: ys2).length + k)) a)
+
+private theorem getD_toArray_eq_headD_drop (s : List FE2) (off : ℕ) :
+    s.toArray.getD off 0 = (s.drop off).headD 0 := by
+  rw [getD_toArray, List.getD_eq_getElem?_getD]
+  cases h : s[off]? with
+  | none =>
+    have hle : s.length ≤ off := List.getElem?_eq_none_iff.mp h
+    rw [List.drop_eq_nil_of_le hle]; rfl
+  | some v =>
+    have hlt : off < s.length := by
+      by_contra hge
+      rw [List.getElem?_eq_none (by omega)] at h; cases h
+    have hv : s[off] = v := by rw [List.getElem?_eq_getElem hlt] at h; exact Option.some.inj h
+    rw [List.drop_eq_getElem_cons hlt, hv]; rfl
+
+theorem mleFoldA_eq (y : List FE2) : ∀ (k off : ℕ) (s : List FE2),
+    mleFoldA y k off s.toArray = mleFoldB y k (s.drop off)
+  | 0, off, s => getD_toArray_eq_headD_drop s off
+  | k + 1, off, s => by
+    rw [mleFoldA, mleFoldB, mleFoldA_eq y k off s, mleFoldA_eq y k (off + (1 <<< k)) s,
+      List.drop_drop, Nat.add_comm]
+
+def novFold4 (w0 w1 w2 w3 : FK) (off : ℕ) (sA : Array FE2) : FE2 :=
+  let a0 := sA.getD off 0 + FE2.mulK (sA.getD (off + 1) 0) w0
+  let a1 := sA.getD (off + 2) 0 + FE2.mulK (sA.getD (off + 3) 0) w0
+  let b0 := a0 + FE2.mulK a1 w1
+  let a2 := sA.getD (off + 4) 0 + FE2.mulK (sA.getD (off + 5) 0) w0
+  let a3 := sA.getD (off + 6) 0 + FE2.mulK (sA.getD (off + 7) 0) w0
+  let b1 := a2 + FE2.mulK a3 w1
+  let c0 := b0 + FE2.mulK b1 w2
+  let a4 := sA.getD (off + 8) 0 + FE2.mulK (sA.getD (off + 9) 0) w0
+  let a5 := sA.getD (off + 10) 0 + FE2.mulK (sA.getD (off + 11) 0) w0
+  let b2 := a4 + FE2.mulK a5 w1
+  let a6 := sA.getD (off + 12) 0 + FE2.mulK (sA.getD (off + 13) 0) w0
+  let a7 := sA.getD (off + 14) 0 + FE2.mulK (sA.getD (off + 15) 0) w0
+  let b3 := a6 + FE2.mulK a7 w1
+  let c1 := b2 + FE2.mulK b3 w2
+  c0 + FE2.mulK c1 w3
+
+def novFold8 (W : List FK) (sA : Array FE2) : FE2 :=
+  let (w0, r1) := match W with | a :: t => (a, t) | [] => (0, [])
+  let (w1, r2) := match r1 with | a :: t => (a, t) | [] => (0, [])
+  let (w2, r3) := match r2 with | a :: t => (a, t) | [] => (0, [])
+  let (w3, r4) := match r3 with | a :: t => (a, t) | [] => (0, [])
+  let (w4, r5) := match r4 with | a :: t => (a, t) | [] => (0, [])
+  let (w5, r6) := match r5 with | a :: t => (a, t) | [] => (0, [])
+  let (w6, r7) := match r6 with | a :: t => (a, t) | [] => (0, [])
+  let w7 := match r7 with | a :: _ => a | [] => 0
+  let p0 := novFold4 w0 w1 w2 w3 0 sA + FE2.mulK (novFold4 w0 w1 w2 w3 16 sA) w4
+  let p1 := novFold4 w0 w1 w2 w3 32 sA + FE2.mulK (novFold4 w0 w1 w2 w3 48 sA) w4
+  let q0 := p0 + FE2.mulK p1 w5
+  let p2 := novFold4 w0 w1 w2 w3 64 sA + FE2.mulK (novFold4 w0 w1 w2 w3 80 sA) w4
+  let p3 := novFold4 w0 w1 w2 w3 96 sA + FE2.mulK (novFold4 w0 w1 w2 w3 112 sA) w4
+  let q1 := p2 + FE2.mulK p3 w5
+  let r0 := q0 + FE2.mulK q1 w6
+  let p4 := novFold4 w0 w1 w2 w3 128 sA + FE2.mulK (novFold4 w0 w1 w2 w3 144 sA) w4
+  let p5 := novFold4 w0 w1 w2 w3 160 sA + FE2.mulK (novFold4 w0 w1 w2 w3 176 sA) w4
+  let q2 := p4 + FE2.mulK p5 w5
+  let p6 := novFold4 w0 w1 w2 w3 192 sA + FE2.mulK (novFold4 w0 w1 w2 w3 208 sA) w4
+  let p7 := novFold4 w0 w1 w2 w3 224 sA + FE2.mulK (novFold4 w0 w1 w2 w3 240 sA) w4
+  let q3 := p6 + FE2.mulK p7 w5
+  let r1 := q2 + FE2.mulK q3 w6
+  r0 + FE2.mulK r1 w7
+
+def novFoldA (W : List FK) : ℕ → ℕ → Array FE2 → FE2
+  | 0, off, sA => sA.getD off 0
+  | k + 1, off, sA =>
+    novFoldA W k off sA + FE2.mulK (novFoldA W k (off + (1 <<< k)) sA) (W.getD k 0)
+
+private theorem novFold4_eq (W : List FK) (off : ℕ) (sA : Array FE2) :
+    novFold4 (W.getD 0 0) (W.getD 1 0) (W.getD 2 0) (W.getD 3 0) off sA = novFoldA W 4 off sA := by
+  simp only [novFold4, novFoldA,
+    show (1 <<< 0 : ℕ) = 1 from rfl, show (1 <<< 1 : ℕ) = 2 from rfl,
+    show (1 <<< 2 : ℕ) = 4 from rfl, show (1 <<< 3 : ℕ) = 8 from rfl, Nat.add_assoc]
+
+private theorem novFold8_eq (W : List FK) (sA : Array FE2) :
+    novFold8 W sA = novFoldA W 8 0 sA := by
+  have htail : ∀ (l : List FK) (k : ℕ), l.tail.getD k 0 = l.getD (k + 1) 0 := fun l k => by
+    cases l <;> rfl
+  have hstep : ∀ k off, novFoldA W (k + 1) off sA =
+      novFoldA W k off sA + FE2.mulK (novFoldA W k (off + (1 <<< k)) sA) (W.getD k 0) :=
+    fun _ _ => rfl
+  unfold novFold8
+  dsimp only
+  simp only [show ∀ l : List FK, (match l with | a :: t => (a, t) | [] => ((0 : FK), [])).1 = l.getD 0 0 from
+      fun l => by cases l <;> rfl,
+    show ∀ l : List FK, (match l with | a :: t => (a, t) | [] => ((0 : FK), [])).2 = l.tail from
+      fun l => by cases l <;> rfl,
+    show ∀ l : List FK, (match l with | a :: _ => a | [] => (0 : FK)) = l.getD 0 0 from
+      fun l => by cases l <;> rfl,
+    htail, Nat.reduceAdd, novFold4_eq,
+    hstep 7, hstep 6, hstep 5, hstep 4,
+    show (1 <<< 4 : ℕ) = 16 from rfl, show (1 <<< 5 : ℕ) = 32 from rfl,
+    show (1 <<< 6 : ℕ) = 64 from rfl, show (1 <<< 7 : ℕ) = 128 from rfl,
+    Nat.zero_add]
+
+theorem novFoldA_eq (W : List FK) : ∀ (k off : ℕ) (s : List FE2),
+    novFoldA W k off s.toArray = novFoldB W k (s.drop off)
+  | 0, off, s => getD_toArray_eq_headD_drop s off
+  | k + 1, off, s => by
+    rw [novFoldA, novFoldB, novFoldA_eq W k off s, novFoldA_eq W k (off + (1 <<< k)) s,
+      List.drop_drop, Nat.add_comm]
+
+/-! ### Glue dot products (`eqLF` and `colGoB` over `pre ++ cubePtF 8 j`) -/
+
+private theorem prodLF_add (a : ℕ → FE2 → FE2) : ∀ (m n : ℕ) (y : List FE2),
+    prodLF a (m + n) y = prodLF a m y * prodLF (fun i => a (m + i)) n (y.drop m)
+  | 0, n, y => by simp [prodLF]
+  | m + 1, n, y => by
+    rw [Nat.succ_add, prodLF, prodLF, prodLF_add (fun i => a (i + 1)) m n y.tail, mul_assoc]
+    congr 1
+    have hdrop : y.tail.drop m = y.drop (m + 1) := by cases y <;> simp [List.drop_succ_cons]
+    have hfn : (fun i => a (m + i + 1)) = (fun i => a (m + 1 + i)) := funext fun i => by congr 1; omega
+    rw [hdrop, hfn]
+
+private theorem prodLF_append_left (a : ℕ → FE2 → FE2) : ∀ (m : ℕ) (p q : List FE2),
+    p.length = m → prodLF a m (p ++ q) = prodLF a m p
+  | 0, [], _, _ => rfl
+  | m + 1, x :: p, q, hp => by
+    simp only [List.cons_append, prodLF, List.headD_cons, List.tail_cons]
+    rw [prodLF_append_left _ m p q (by simpa using hp)]
+
+private theorem eqLF_append (a b : ℕ) (z p q : List FE2) (hp : p.length = a) :
+    eqLF (a + b) z (p ++ q) = eqLF a z p * eqLF b (z.drop a) q := by
+  unfold eqLF
+  rw [prodLF_add, prodLF_append_left _ a p q hp, List.drop_left' hp]
+  congr 1
+  refine prodLF_congr' b _ _ (fun i _ X => ?_) q
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+private theorem eqLF_cubePtF (k j : ℕ) (z : List FE2) :
+    eqLF k z (cubePtF k j) = eqBitsF k j z := by
+  unfold eqLF eqBitsF
+  have go : ∀ (n off : ℕ),
+      prodLF (fun i X => z.getD (off + i) 0 * X + (1 - z.getD (off + i) 0) * (1 - X)) n
+        (List.ofFn fun i : Fin n => if j.testBit (off + i.1) then (1 : FE2) else 0) =
+      prodLF (fun i X => if j.testBit (off + i) then X else 1 - X) n (z.drop off) := by
+    intro n
+    induction n with
+    | zero => intro off; rfl
+    | succ n ih =>
+      intro off
+      rw [List.ofFn_succ, prodLF, prodLF]
+      have hhd : (z.drop off).headD 0 = z.getD off 0 := by
+        rw [← getD_toArray_eq_headD_drop, getD_toArray]
+      have htl : (z.drop off).tail = z.drop (off + 1) := by
+        rw [List.tail_drop]
+      simp only [List.headD_cons, List.tail_cons, Nat.add_zero, Fin.val_zero, Fin.val_succ, hhd, htl]
+      have h1 : (z.getD off 0 * (if j.testBit off then (1 : FE2) else 0) +
+          (1 - z.getD off 0) * (1 - if j.testBit off then (1 : FE2) else 0)) =
+          if j.testBit off then z.getD off 0 else 1 - z.getD off 0 := by
+        cases j.testBit off <;> simp
+      refine congrArg₂ (· * ·) h1 ?_
+      have hfn3 : (List.ofFn fun i : Fin n => if j.testBit (off + (i.1 + 1)) then (1 : FE2) else 0) =
+          (List.ofFn fun i : Fin n => if j.testBit (off + 1 + i.1) then (1 : FE2) else 0) :=
+        congrArg List.ofFn (funext fun i => by rw [show off + (i.1 + 1) = off + 1 + i.1 by omega])
+      rw [hfn3]
+      refine (prodLF_congr' n _ _ (fun i _ X => by rw [show off + (i + 1) = off + 1 + i by omega]) _).trans ?_
+      rw [ih (off + 1)]
+      exact prodLF_congr' n _ _ (fun i _ X => by rw [show off + 1 + i = off + (i + 1) by omega]) _
+  simpa only [Nat.zero_add, List.drop_zero, cubePtF] using go k 0
+
+private theorem colGoB_append : ∀ (a b : ℕ) (W : List FK) (p q : List FE2),
+    p.length = a → colGoB (a + b) W (p ++ q) = colGoB a W p * colGoB b (W.drop a) q
+  | 0, b, W, [], q, _ => by simp [colGoB]
+  | a + 1, b, W, x :: p, q, hp => by
+    rw [Nat.succ_add, List.cons_append, colGoB, colGoB, m2B_mul, m2B_mul]
+    simp only [List.headD_cons, List.tail_cons]
+    rw [colGoB_append a b W.tail p q (by simpa using hp), mul_assoc]
+    have hdrop : W.tail.drop a = W.drop (a + 1) := by cases W <;> simp [List.drop_succ_cons]
+    rw [hdrop]
+
+private theorem colGoB_cubePtF (k j : ℕ) (W : List FK) :
+    colGoB k W (cubePtF k j) = FE2.ofK (novN W j k) := by
+  rw [colGoB_eq, colGo_eq]
+  unfold V.colLF
+  have go : ∀ (n : ℕ),
+      prodLF (fun i X => (1 - X) + FE2.mulK X (W.getD i 0)) n (cubePtF n j) = FE2.ofK (novN W j n) := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [prodLF_snoc', novN]
+      have hpre : prodLF (fun i X => (1 - X) + FE2.mulK X (W.getD i 0)) n (cubePtF (n + 1) j) =
+          prodLF (fun i X => (1 - X) + FE2.mulK X (W.getD i 0)) n (cubePtF n j) := by
+        have hlen : (cubePtF n j).length = n := cubePtF_length n j
+        have htake : (cubePtF (n + 1) j).take n = cubePtF n j := by
+          apply List.ext_getElem (by simp [cubePtF])
+          intro i hi _
+          simp only [cubePtF, List.getElem_take, List.getElem_ofFn]
+        have hsplit : cubePtF (n + 1) j = cubePtF n j ++ (cubePtF (n + 1) j).drop n := by
+          rw [← htake, List.take_append_drop]
+        rw [hsplit, prodLF_append_left _ n _ _ hlen]
+      rw [hpre, ih]
+      have hlast : (cubePtF (n + 1) j).getD n 0 = if j.testBit n then 1 else 0 := by
+        rw [cubePtF, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp), List.getElem_ofFn]
+        rfl
+      rw [hlast]
+      cases j.testBit n
+      · simp only [Bool.false_eq_true, ↓reduceIte, sub_zero, fe2MulK_eq, zero_mul, add_zero, mul_one]
+      · simp only [↓reduceIte, sub_self, zero_add, fe2MulK_eq, one_mul, ← FE2.algebraMap_eq_ofK, map_mul]
+  exact go k
+
+private theorem psum_linear (lam : FE2) (F : ℕ → ℕ → FE2) (s : List FE2) (N : ℕ) : ∀ t,
+    sumR (fun j => (psum lam (fun k => F k j) t).1 * s.getD j 0) N =
+      (psum lam (fun k => sumR (fun j => F k j * s.getD j 0) N) t).1 ∧
+    ∀ j, (psum lam (fun k => F k j) t).2 = (psum lam (fun k => sumR (fun j => F k j * s.getD j 0) N) t).2
+  | 0 => ⟨by simp [psum, sumR_zero'], fun _ => rfl⟩
+  | t + 1 => by
+    obtain ⟨h1, h2⟩ := psum_linear lam F s N t
+    refine ⟨?_, fun j => by simp only [psum, h2 j]⟩
+    simp only [psum, add_mul, sumR_add_fn, h1]
+    refine congrArg (_ + ·) ?_
+    have hpow : (fun j => (psum lam (fun k => F k j) t).2 * F t j * s.getD j 0) =
+        fun j => (psum lam (fun k => sumR (fun j => F k j * s.getD j 0) N) t).2 * (F t j * s.getD j 0) :=
+      funext fun j => by rw [h2 j, mul_assoc]
+    rw [hpow, sumR_mul_left]
+
+/-- `psum` on `m2B` (eliminates slow `FE2.mul`). -/
+def psumB (lam : FE2) (f : ℕ → FE2) : ℕ → FE2 × FE2
+  | 0 => (0, m2B lam lam)
+  | n + 1 => let r := psumB lam f n; (r.1 + m2B r.2 (f n), m2B r.2 lam)
+
+private theorem psumB_eq (lam : FE2) (f : ℕ → FE2) : ∀ n, psumB lam f n = psum lam f n
+  | 0 => by simp [psumB, psum, m2B_mul]
+  | n + 1 => by simp [psumB, psum, psumB_eq lam f n, m2B_mul]
+
+/-- Fast `eqLF` on `m2B` (`1 + z_i + y_i` in char 2). -/
+def eqLFB : ℕ → List FE2 → List FE2 → FE2
+  | 0, _, _ => 1
+  | n + 1, z, y => m2B (1 + z.headD 0 + y.headD 0) (eqLFB n z.tail y.tail)
+
+private theorem eqLFB_eq : ∀ (n : ℕ) (z y : List FE2), eqLFB n z y = eqLF n z y
+  | 0, _, _ => rfl
+  | n + 1, z, y => by
+    unfold eqLFB eqLF
+    rw [prodLF, m2B_mul, eqLFB_eq n z.tail y.tail]
+    have hhd : z.headD 0 = z.getD 0 0 := by cases z <;> rfl
+    have htl : ∀ i, z.tail.getD i 0 = z.getD (i + 1) 0 := fun i => by cases z <;> rfl
+    have hterm : 1 + z.headD 0 + y.headD 0 = z.getD 0 0 * y.headD 0 + (1 - z.getD 0 0) * (1 - y.headD 0) := by
+      rw [hhd, fe2_sub_eq_add', fe2_sub_eq_add']
+      exact (eqPt_term (z.getD 0 0) (y.headD 0)).symm
+    refine congrArg₂ (· * ·) hterm ?_
+    unfold eqLF
+    exact prodLF_congr' n _ _ (fun i _ X => by rw [htl i]) y.tail
+
+/-- Factored `glueFB2` terminal dot product (L0: `a = 8, t = 21`; L1: `a = 4, t = 16`). -/
+def glueDot8 (a t : ℕ) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (pre : List FE2) (sA : Array FE2) : FE2 :=
+  let e1 := m2B (eqLFB a zv pre) (mleFold8 (zv.drop a) sA)
+  let e2 := m2B (eqLFB a (zv.drop (a + 8)) pre) (mleFold8 ((zv.drop (a + 8)).drop a) sA)
+  let cols := (psumB lam (fun k =>
+    let W := nwFH (kOfNat (pk k))
+    m2B (colGoB a W pre) (novFold8 (W.drop a) sA)) t).1
+  m2B lam e1 + m2B (m2B lam lam) e2 + m2B lam cols
+
+theorem glueDot8_eq (a t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ)
+    (pre s : List FE2) (hpre : pre.length = a) :
+    directDotB (fun y => glueFB2 (a + 7) t φ zv lam pk (pre ++ y)) s 8 =
+      directDotB (fun y => φ (pre ++ y)) s 8 + glueDot8 a t zv lam pk pre s.toArray := by
+  have ha8 : a + 7 + 1 = a + 8 := by omega
+  simp only [directDotB, m2B_mul, glueFB2, ha8]
+  have hsplit : (fun j => (φ (pre ++ cubePtF 8 j) + lam * eqLF (a + 8) zv (pre ++ cubePtF 8 j) +
+      lam * lam * eqLF (a + 8) (zv.drop (a + 8)) (pre ++ cubePtF 8 j) +
+      lam * (psum lam (fun k => colGoB (a + 8) (nwFH (kOfNat (pk k))) (pre ++ cubePtF 8 j)) t).1) * s.getD j 0) =
+      fun j => (φ (pre ++ cubePtF 8 j) * s.getD j 0 +
+        lam * (eqLF (a + 8) zv (pre ++ cubePtF 8 j) * s.getD j 0)) +
+        (lam * lam * (eqLF (a + 8) (zv.drop (a + 8)) (pre ++ cubePtF 8 j) * s.getD j 0) +
+        lam * ((psum lam (fun k => colGoB (a + 8) (nwFH (kOfNat (pk k))) (pre ++ cubePtF 8 j)) t).1 * s.getD j 0)) :=
+    funext fun j => by ring
+  rw [hsplit, sumR_add_fn, sumR_add_fn, sumR_add_fn, sumR_mul_left, sumR_mul_left, sumR_mul_left]
+  have heq1 : sumR (fun j => eqLF (a + 8) zv (pre ++ cubePtF 8 j) * s.getD j 0) (2 ^ 8) =
+      eqLF a zv pre * mleFold8 (zv.drop a) s.toArray := by
+    rw [mleFold8_eq, mleFoldA_eq, List.drop_zero, mleFoldB_eq]
+    have h1 : (fun j => eqLF (a + 8) zv (pre ++ cubePtF 8 j) * s.getD j 0) =
+        fun j => eqLF a zv pre * (s.getD j 0 * eqBitsF 8 j (zv.drop a)) :=
+      funext fun j => by rw [eqLF_append a 8 zv pre _ hpre, eqLF_cubePtF]; ring
+    rw [h1, sumR_mul_left]
+  have heq2 : sumR (fun j => eqLF (a + 8) (zv.drop (a + 8)) (pre ++ cubePtF 8 j) * s.getD j 0) (2 ^ 8) =
+      eqLF a (zv.drop (a + 8)) pre * mleFold8 ((zv.drop (a + 8)).drop a) s.toArray := by
+    rw [mleFold8_eq, mleFoldA_eq, List.drop_zero, mleFoldB_eq]
+    have h2 : (fun j => eqLF (a + 8) (zv.drop (a + 8)) (pre ++ cubePtF 8 j) * s.getD j 0) =
+        fun j => eqLF a (zv.drop (a + 8)) pre * (s.getD j 0 * eqBitsF 8 j ((zv.drop (a + 8)).drop a)) :=
+      funext fun j => by rw [eqLF_append a 8 (zv.drop (a + 8)) pre _ hpre, eqLF_cubePtF]; ring
+    rw [h2, sumR_mul_left]
+  have hcol : sumR (fun j => (psum lam (fun k => colGoB (a + 8) (nwFH (kOfNat (pk k))) (pre ++ cubePtF 8 j)) t).1 * s.getD j 0) (2 ^ 8) =
+      (psumB lam (fun k => m2B (colGoB a (nwFH (kOfNat (pk k))) pre) (novFold8 ((nwFH (kOfNat (pk k))).drop a) s.toArray)) t).1 := by
+    rw [psumB_eq, (psum_linear lam (fun k j => colGoB (a + 8) (nwFH (kOfNat (pk k))) (pre ++ cubePtF 8 j)) s (2 ^ 8) t).1]
+    refine congrArg (fun f => (psum lam f t).1) (funext fun k => ?_)
+    rw [m2B_mul, novFold8_eq, novFoldA_eq, List.drop_zero, novFoldB_eq]
+    have hk : (fun j => colGoB (a + 8) (nwFH (kOfNat (pk k))) (pre ++ cubePtF 8 j) * s.getD j 0) =
+        fun j => colGoB a (nwFH (kOfNat (pk k))) pre * (s.getD j 0 * FE2.ofK (novN ((nwFH (kOfNat (pk k))).drop a) j 8)) :=
+      funext fun j => by rw [colGoB_append a 8 _ pre _ hpre, colGoB_cubePtF]; ring
+    rw [hk, sumR_mul_left]
+  rw [heq1, heq2, hcol]
+  simp only [glueDot8, eqLFB_eq, m2B_mul]
+  ring
+
+/-! ### `pcDot8`: point-claim dot product -/
+
+private theorem eqPtFB_append : ∀ (p x y : List FE2), p.length ≥ x.length →
+    eqPtFB p (x ++ y) = eqPtFB (p.take x.length) x * eqPtFB (p.drop x.length) y
+  | _, [], _, _ => by simp [eqPtFB]
+  | [], _ :: _, _, h => by simp at h
+  | a :: p, b :: x, y, h => by
+    simp only [List.cons_append, eqPtFB, m2B_mul, List.length_cons, List.take_succ_cons, List.drop_succ_cons]
+    rw [eqPtFB_append p x y (by simpa using h), mul_assoc]
+
+def pcDot8 (p lo hi : List FE2) (sA : Array FE2) : FE2 :=
+  m2B (m2B (eqPtFB (p.take 8) lo) (eqPtFB (p.drop 16) hi)) (mleFold8 ((p.drop 8).take 8) sA)
+
+theorem pcDot8_eq (p lo hi s : List FE2) (hp : p.length = 22) (hlo : lo.length = 8) (_hhi : hi.length = 6) :
+    pcDot8 p lo hi s.toArray = dot8 (fun x => eqPtFB p x) lo hi s := by
+  unfold pcDot8 dot8
+  rw [m2B_mul, m2B_mul, mleFold8_eq, mleFoldA_eq, List.drop_zero, mleFoldB_eq]
+  rw [← sumR_mul_left]
+  refine sumR_congr' _ _ 256 fun j _ => ?_
+  dsimp only
+  have h1 : eqPtFB p (lo ++ (cubePtF 8 j ++ hi)) =
+      eqPtFB (p.take 8) lo * eqPtFB ((p.drop 8).take 8) (cubePtF 8 j) * eqPtFB (p.drop 16) hi := by
+    rw [eqPtFB_append p lo _ (by omega), hlo,
+      eqPtFB_append (p.drop 8) (cubePtF 8 j) hi (by simp [cubePtF_length, hp]),
+      cubePtF_length, List.drop_drop, mul_assoc]
+  rw [List.append_assoc, h1, eqPtFB_cubePtF 8 j ((p.drop 8).take 8) (by simp [hp])]
+  ring
+
+def pcDot8Safe (p lo hi s : List FE2) (sA : Array FE2) : FE2 :=
+  if p.length = 22 then pcDot8 p lo hi sA else dot8 (fun x => eqPtFB p x) lo hi s
+
+theorem pcDot8Safe_eq (p lo hi s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
+    pcDot8Safe p lo hi s s.toArray = dot8 (fun x => eqPtFB p x) lo hi s := by
+  unfold pcDot8Safe
+  split_ifs with hp
+  · exact pcDot8_eq p lo hi s hp hlo hhi
+  · rfl
+
+/-! ### `ringDot8`: ring-switch claim dot product -/
+
+private theorem zip_foldl_eqPtFB : ∀ (a b : List FE2) (c : FE2),
+    (List.zip a b).foldl (fun prod (p : FE2 × FE2) => m2B prod (1 + p.1 + p.2)) c = c * eqPtFB a b
+  | [], _, c => by simp [eqPtFB]
+  | _ :: _, [], c => by simp [eqPtFB]
+  | x :: a, y :: b, c => by
+    simp only [List.zip_cons_cons, List.foldl_cons, eqPtFB]
+    rw [zip_foldl_eqPtFB a b, m2B_mul, m2B_mul, mul_assoc]
+
+def ringWeightDot8 (r cf lo hi : List FE2) (sA : Array FE2) : FE2 :=
+  (cf.foldl (fun (acc : FE2 × List FE2) c =>
+    (acc.1 + m2B c (pcDot8 acc.2 lo hi sA), acc.2.map FE2.sq)) (0, r)).1
+
+private theorem ringWeightDot8_go (lo hi s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
+    ∀ (cf : List FE2) (accD : FE2) (accF : List FE2 → FE2) (r : List FE2),
+      r.length = 22 → accD = dot8 accF lo hi s →
+      (cf.foldl (fun (acc : FE2 × List FE2) c =>
+        (acc.1 + m2B c (pcDot8 acc.2 lo hi s.toArray), acc.2.map FE2.sq)) (accD, r)).1 =
+      dot8 (fun x => (cf.foldl (fun (acc : FE2 × List FE2) c =>
+        (acc.1 + (List.zip acc.2 x).foldl (fun prod p => m2B prod (1 + p.1 + p.2)) c,
+          acc.2.map FE2.sq)) (accF x, r)).1) lo hi s
+  | [], accD, accF, _, _, hacc => hacc
+  | c :: cf, accD, accF, r, hr, hacc => by
+    simp only [List.foldl_cons]
+    refine ringWeightDot8_go lo hi s hlo hhi cf
+      (accD + m2B c (pcDot8 r lo hi s.toArray))
+      (fun x => accF x + (List.zip r x).foldl (fun prod p => m2B prod (1 + p.1 + p.2)) c)
+      (r.map FE2.sq) (by simp [hr]) ?_
+    rw [dot8_add, ← hacc, m2B_mul, pcDot8_eq r lo hi s hr hlo hhi, ← dot8_mul_left]
+    refine congrArg (_ + ·) ?_
+    exact dot8_congr fun j _ => (zip_foldl_eqPtFB r _ c).symm
+
+def ringDot8 (pt cf lo hi s : List FE2) (sA : Array FE2) : FE2 :=
+  if pt.length = 22 then ringWeightDot8 pt cf lo hi sA
+  else dot8 (fun x => m2B (eqEvalF [] (x.drop pt.length)) (ringWeightB pt (x.take pt.length) cf)) lo hi s
+
+theorem ringDot8_eq (c : SliceF) (f g lo hi s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
+    ringDot8 c.pt (ringCoefficientsB f g) lo hi s s.toArray = dot8 (ringOfFB c f g).f lo hi s := by
+  unfold ringDot8 ringOfFB
+  dsimp only
+  split_ifs with hpt
+  · unfold ringWeightDot8
+    have h0 : (0 : FE2) = dot8 (fun _ => 0) lo hi s := by
+      unfold dot8; simp [sumR_zero']
+    rw [ringWeightDot8_go lo hi s hlo hhi (ringCoefficientsB f g) 0 (fun _ => 0) c.pt hpt h0]
+    refine dot8_congr fun j _ => ?_
+    have hxlen : (lo ++ cubePtF 8 j ++ hi).length = 22 := by simp [hlo, hhi, cubePtF_length]
+    rw [hpt, List.drop_eq_nil_of_le (by omega), List.take_of_length_le (by omega), m2B_mul]
+    simp [eqEvalF, ringWeightB]
+  · rfl
+
+/-! ### `split53Dot8`: 13+9 split for `cOutBFB` and `cLinkBFB` Term A -/
+
+def split53Dot8 (fA fB : List FE2 → FE2) (lo hi : List FE2) (sA : Array FE2) : FE2 :=
+  let aArr := Array.ofFn (n := 32) fun jLo => fA (lo ++ cubePtF 5 jLo.1)
+  sumRangeFE2 8 fun jHi =>
+    let bVal := fB (cubePtF 3 jHi ++ hi)
+    m2B bVal (sumRangeFE2 32 fun jLo => m2B (aArr.getD jLo 0) (sA.getD (32 * jHi + jLo) 0))
+
+theorem split53Dot8_eq (fA fB : List FE2 → FE2) (lo hi s : List FE2)
+    (hlo : lo.length = 8) (_hhi : hi.length = 6) :
+    split53Dot8 fA fB lo hi s.toArray = dot8 (fun x => m2B (fA (x.take 13)) (fB (x.drop 13))) lo hi s := by
+  unfold split53Dot8 dot8
+  dsimp only
+  simp only [sumRangeFE2_eq, m2B_mul, sumR_eq_sum']
+  have h256 : (256 : ℕ) = 8 * 32 := rfl
+  rw [h256]
+  have hsum_mul : ∀ (g : ℕ → FE2), ∑ j ∈ Finset.range (8 * 32), g j =
+      ∑ jHi ∈ Finset.range 8, ∑ jLo ∈ Finset.range 32, g (32 * jHi + jLo) := by
+    intro g
+    have go : ∀ k, ∑ j ∈ Finset.range (k * 32), g j =
+        ∑ jHi ∈ Finset.range k, ∑ jLo ∈ Finset.range 32, g (32 * jHi + jLo) := by
+      intro k
+      induction k with
+      | zero => simp
+      | succ k ih =>
+        rw [Nat.succ_mul, Finset.sum_range_add, ih, Finset.sum_range_succ (fun jHi => ∑ jLo ∈ Finset.range 32, g (32 * jHi + jLo))]
+        refine congrArg (_ + ·) (Finset.sum_congr rfl fun jLo _ => by congr 1; ring)
+    exact go 8
+  rw [hsum_mul]
+  refine Finset.sum_congr rfl fun jHi hjHi => ?_
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun jLo hjLo => ?_
+  have hjLo' : jLo < 32 := Finset.mem_range.mp hjLo
+  have hcube : cubePtF 8 (32 * jHi + jLo) = cubePtF 5 jLo ++ cubePtF 3 jHi :=
+    cubePtF_split 5 3 jHi jLo hjLo'
+  have htake : (lo ++ cubePtF 8 (32 * jHi + jLo) ++ hi).take 13 = lo ++ cubePtF 5 jLo := by
+    rw [hcube, show lo ++ (cubePtF 5 jLo ++ cubePtF 3 jHi) ++ hi =
+      (lo ++ cubePtF 5 jLo) ++ (cubePtF 3 jHi ++ hi) by simp [List.append_assoc]]
+    rw [List.take_left' (by simp [hlo, cubePtF_length])]
+  have hdrop : (lo ++ cubePtF 8 (32 * jHi + jLo) ++ hi).drop 13 = cubePtF 3 jHi ++ hi := by
+    rw [hcube, show lo ++ (cubePtF 5 jLo ++ cubePtF 3 jHi) ++ hi =
+      (lo ++ cubePtF 5 jLo) ++ (cubePtF 3 jHi ++ hi) by simp [List.append_assoc]]
+    rw [List.drop_left' (by simp [hlo, cubePtF_length])]
+  have ha : (Array.ofFn (n := 32) fun i => fA (lo ++ cubePtF 5 i.1)).getD jLo 0 = fA (lo ++ cubePtF 5 jLo) := by
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by simp [hjLo']), Array.getElem_ofFn]; rfl
+  rw [htake, hdrop, ha, getD_toArray]
+  ring
+
+def cOutDot8 (r sl lo hi s : List FE2) (sA : Array FE2) : FE2 :=
+  if r.length = 13 then
+    split53Dot8 (fun u => eqPtFB r u) (fun v => VBMulti.midWt9FB (sl.take 3) (sl.drop 3) (v.take 9)) lo hi sA
+  else dot8 (cOutBFB r sl 0).f lo hi s
+
+theorem cOutDot8_eq (r sl lo hi s : List FE2) (v : FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
+    cOutDot8 r sl lo hi s s.toArray = dot8 (cOutBFB r sl v).f lo hi s := by
+  unfold cOutDot8 cOutBFB
+  dsimp only
+  split_ifs with hr
+  · rw [split53Dot8_eq _ _ lo hi s hlo hhi, hr]
+  · rfl
+
+/-! ### `laneDot8Safe`: lane-sum dot product via `foldHalveN` + `hiTab` -/
+
+private theorem bitsF_drop : ∀ (a b m : ℕ), ((bitsF m (a + b) : List FE2).drop a) = bitsF (m / 2 ^ a) b
+  | 0, b, m => by simp
+  | a + 1, b, m => by
+    rw [Nat.succ_add, bitsF, List.drop_succ_cons, bitsF_drop a b (m / 2),
+      Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+private theorem bitsF_take : ∀ (a b m : ℕ), ((bitsF m (a + b) : List FE2).take a) = bitsF m a
+  | 0, b, m => by simp [bitsF]
+  | a + 1, b, m => by
+    rw [Nat.succ_add, bitsF, List.take_succ_cons, bitsF_take a b (m / 2), bitsF]
+
+private theorem eqKernelAFB_getD_lt (p : List FE2) (i : ℕ) (hi : i < 2 ^ p.length) :
+    (eqKernelAFB p).getD i 0 = eqAtF p i := by
+  rw [eqKernelAFB_eq, eqKernelAF_getD]; simp only [hi, ↓reduceIte]
+
+def laneDot8Safe (lam p : List FE2) (base n w : ℕ) (lo hi : List FE2) (hiTab : Array FE2)
+    (s : List FE2) (sA : Array FE2) : FE2 :=
+  if 8 ≤ p.length ∧ p.length ≤ 16 ∧ p.length + w = 22 then
+    let r := 16 - p.length
+    let p2r := 2 ^ r
+    let eLo := eqPtFB (p.take 8) lo
+    let folded := foldHalveN (p.drop 8) 128 sA
+    m2B eLo (sumRangeFE2 n fun l =>
+      let m := base + l
+      let q := m / p2r
+      let eHi := if q < 64 then hiTab.getD q 0 else eqAtFB hi q
+      m2B (eqAtFB lam l) (m2B eHi (folded.getD (m % p2r) 0)))
+  else if p.length + w = 22 then
+    sumRangeFE2 n fun l => m2B (eqAtFB lam l) (pcDot8 (p ++ bitsF (base + l) w) lo hi sA)
+  else dot8 (laneSFB lam p base n w 0).f lo hi s
+
+theorem laneDot8Safe_eq (lam p : List FE2) (base n w : ℕ) (v : FE2) (lo hi : List FE2) (hiTab : Array FE2)
+    (s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) (hhiTab : hiTab = eqKernelAFB hi) :
+    laneDot8Safe lam p base n w lo hi hiTab s s.toArray = dot8 (laneSFB lam p base n w v).f lo hi s := by
+  unfold laneDot8Safe laneSFB
+  dsimp only
+  split_ifs with hmid hlen
+  · obtain ⟨hp8, hp16, hpw⟩ := hmid
+    rw [dot8_sumRangeFE2]
+    simp only [sumRangeFE2_eq, m2B_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    set m := base + l
+    set r := 16 - p.length
+    have hw : w = r + 6 := by omega
+    have hpc := pcDot8_eq (p ++ bitsF m w) lo hi s (by simp [bitsF_length, hpw]) hlo hhi
+    have hdot : dot8 (fun x => eqAtFB lam l * eqPtFB (p ++ bitsF m w) x) lo hi s =
+        eqAtFB lam l * pcDot8 (p ++ bitsF m w) lo hi s.toArray := by
+      rw [dot8_mul_left, ← hpc]
+    rw [hdot]
+    unfold pcDot8
+    rw [m2B_mul, m2B_mul]
+    have htake8 : (p ++ bitsF m w).take 8 = p.take 8 :=
+      List.take_append_of_le_length hp8
+    have hdrop16 : (p ++ bitsF m w).drop 16 = bitsF (m / 2 ^ r) 6 := by
+      rw [List.drop_append, List.drop_eq_nil_of_le hp16, List.nil_append, hw, bitsF_drop]
+    have hmid8 : ((p ++ bitsF m w).drop 8).take 8 = p.drop 8 ++ bitsF m r := by
+      rw [List.drop_append_of_le_length hp8, List.take_append,
+        List.take_of_length_le (by simp; omega)]
+      have hlen_d : 8 - (p.drop 8).length = r := by simp; omega
+      rw [hlen_d, hw, bitsF_take]
+    have heHi : (if m / 2 ^ r < 64 then hiTab.getD (m / 2 ^ r) 0 else eqAtFB hi (m / 2 ^ r)) =
+        eqPtFB (bitsF (m / 2 ^ r) 6) hi := by
+      rw [← hhi, ← eqAtF_eq_eqPtFB_bitsF' hi (m / 2 ^ r)]
+      split_ifs with hq
+      · rw [hhiTab, eqKernelAFB_getD_lt hi _ (by rw [hhi]; exact hq)]
+      · exact eqAtFB_eq hi (m / 2 ^ r)
+    have hfold : mleFold8 (p.drop 8 ++ bitsF m r) s.toArray =
+        (foldHalveN (p.drop 8) 128 s.toArray).getD (m % 2 ^ r) 0 := by
+      rw [mleFold8_eq, mleFoldA_eq, List.drop_zero, mleFoldB_eq]
+      have hlen8 : (p.drop 8).length + r = 8 := by simp; omega
+      have hsum1 : sumR (fun j => s.getD j 0 * eqBitsF 8 j (p.drop 8 ++ bitsF m r)) (2 ^ 8) =
+          sumR (fun j => s.toArray.getD j 0 * eqBitsF ((p.drop 8).length + r) j (p.drop 8 ++ bitsF m r))
+            (2 ^ ((p.drop 8).length + r)) := by
+        rw [hlen8]
+        exact sumR_congr' _ _ (2 ^ 8) fun j _ => by rw [getD_toArray]
+      rw [hsum1, sumR_foldHalveN (p.drop 8) r (bitsF m r) s.toArray, sumR_eqBitsF_bitsF]
+      rw [show 2 ^ ((p.drop 8).length + r - 1) = 128 by rw [hlen8]; norm_num]
+    rw [htake8, hdrop16, hmid8, heHi, hfold]
+    ring
+  · rw [dot8_sumRangeFE2]
+    simp only [sumRangeFE2_eq]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    rw [m2B_mul, pcDot8_eq _ lo hi s (by simp [bitsF_length, hlen]) hlo hhi, ← dot8_mul_left]
+    exact dot8_congr fun j _ => (m2B_mul _ _).symm
+  · rfl
+
+/-! ### `cMBDot8`: meet-in-the-middle 68-step `cmTabFB` dot product with static sparse `cmRHiConst` -/
+
+@[inline] def m2Bnz (w x : FE2) : FE2 :=
+  if w == 0 || x == 0 then 0 else m2B w x
+
+private theorem m2Bnz_eq (w x : FE2) : m2Bnz w x = w * x := by
+  unfold m2Bnz
+  by_cases hw : w = 0
+  · simp [hw]
+  · by_cases hx : x = 0 <;> simp [hw, hx, m2B_mul]
+
+def cmStepFB (ρ lam : List FE2) (y : FE2) (X L : ℕ) (nxt : Array FE2) : Array FE2 :=
+  let w00 := cmWF ρ lam y 0 0 0
+  let w01 := cmWF ρ lam y 0 0 1
+  let w02 := cmWF ρ lam y 0 1 0
+  let w03 := cmWF ρ lam y 0 1 1
+  let w10 := cmWF ρ lam y 1 0 0
+  let w11 := cmWF ρ lam y 1 0 1
+  let w12 := cmWF ρ lam y 1 1 0
+  let w13 := cmWF ρ lam y 1 1 1
+  Array.ofFn (n := 72) fun i =>
+    let q := i.1 / 4
+    let X' := X + i.1 / 2 % 2
+    let L' := L + i.1 % 2
+    let i00 := C44.cmIdx 0 0 q X' L' X L
+    let i01 := C44.cmIdx 0 1 q X' L' X L
+    let i10 := C44.cmIdx 1 0 q X' L' X L
+    let i11 := C44.cmIdx 1 1 q X' L' X L
+    if q % 2 == 0 then
+      m2Bnz w00 (nxt.getD i00 0) + m2Bnz w01 (nxt.getD i01 0) +
+        (m2Bnz w02 (nxt.getD i10 0) + m2Bnz w03 (nxt.getD i11 0))
+    else
+      m2Bnz w10 (nxt.getD i00 0) + m2Bnz w11 (nxt.getD i01 0) +
+        (m2Bnz w12 (nxt.getD i10 0) + m2Bnz w13 (nxt.getD i11 0))
+
+def cmApplyFB (ρ lam : List FE2) : List FE2 → ℕ → ℕ → Array FE2 → Array FE2
+  | [], _, _, acc => acc
+  | y :: Y, X, L, acc => cmStepFB ρ lam y X L (cmApplyFB ρ.tail lam.tail Y (X / 2) (L / 2) acc)
+
+private theorem cmIdx_lt_72 (a b idx X L : ℕ) (ha : a < 2) (hb : b < 2) (hidx : idx < 72) :
+    C44.cmIdx a b (idx / 4) (X + idx / 2 % 2) (L + idx % 2) X L < 72 := by
+  unfold C44.cmIdx C44.cmHalf
+  rcases (show a = 0 ∨ a = 1 by omega) with rfl | rfl <;>
+    rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> omega
+
+private theorem cmStepFB_eq_cmTabFB_cons (ρ lam : List FE2) (y : FE2) (Y : List FE2) (X L : ℕ) :
+    cmTabFB ρ lam (y :: Y) X L = cmStepFB ρ lam y X L (cmTabFB ρ.tail lam.tail Y (X / 2) (L / 2)) := by
+  rw [cmTabFB]
+  unfold cmStepFB
+  dsimp only
+  congr 1
+  funext i
+  have hws : ∀ k < 8,
+      (Array.ofFn (n := 8) fun k : Fin 8 => cmWF ρ lam y (k.1 / 4) (k.1 / 2 % 2) (k.1 % 2)).getD k 0 =
+        cmWF ρ lam y (k / 4) (k / 2 % 2) (k % 2) := fun k hk =>
+    getD_ofFn 8 _ 0 k hk
+  have hp : i.1 / 4 % 2 = 0 ∨ i.1 / 4 % 2 = 1 := by omega
+  rcases hp with h0 | h1
+  · simp only [h0, beq_self_eq_true, ↓reduceIte, m2B_mul, m2Bnz_eq]
+    rw [hws 0 (by norm_num), hws 1 (by norm_num), hws 2 (by norm_num), hws 3 (by norm_num)]
+  · simp only [h1, show (1 == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte, m2B_mul, m2Bnz_eq]
+    rw [hws 4 (by norm_num), hws 5 (by norm_num), hws 6 (by norm_num), hws 7 (by norm_num)]
+
+private theorem cmTabFB_append : ∀ (Y1 Y2 ρ lam : List FE2) (X L : ℕ),
+    cmTabFB ρ lam (Y1 ++ Y2) X L =
+      cmApplyFB ρ lam Y1 X L (cmTabFB (ρ.drop Y1.length) (lam.drop Y1.length) Y2 (X / 2 ^ Y1.length) (L / 2 ^ Y1.length))
+  | [], Y2, ρ, lam, X, L => by simp [cmApplyFB]
+  | y :: Y1, Y2, ρ, lam, X, L => by
+    simp only [List.cons_append, cmApplyFB, List.length_cons]
+    rw [cmStepFB_eq_cmTabFB_cons]
+    have h1 := cmTabFB_append Y1 Y2 ρ.tail lam.tail (X / 2) (L / 2)
+    have hρ : ρ.tail.drop Y1.length = ρ.drop (Y1.length + 1) := by cases ρ <;> simp [List.drop_succ_cons]
+    have hlam : lam.tail.drop Y1.length = lam.drop (Y1.length + 1) := by cases lam <;> simp [List.drop_succ_cons]
+    have hX : X / 2 / 2 ^ Y1.length = X / 2 ^ (Y1.length + 1) := by
+      rw [Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+    have hL : L / 2 / 2 ^ Y1.length = L / 2 ^ (Y1.length + 1) := by
+      rw [Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+    rw [hρ, hlam, hX, hL] at h1
+    rw [h1]
+
+private theorem getD_ofFn72 (f : Fin 72 → FE2) (idx : ℕ) (h : idx < 72) :
+    (Array.ofFn (n := 72) f).getD idx 0 = f ⟨idx, h⟩ := by
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by simp [h]), Array.getElem_ofFn]; rfl
+
+private theorem cmStepFB_linear (ρ lam : List FE2) (y : FE2) (X L : ℕ)
+    (n : ℕ) (A : ℕ → Array FE2) (acc : Array FE2)
+    (hacc : ∀ idx < 72, acc.getD idx 0 = sumR (fun j => (A j).getD idx 0) n) :
+    ∀ idx < 72, (cmStepFB ρ lam y X L acc).getD idx 0 =
+      sumR (fun j => (cmStepFB ρ lam y X L (A j)).getD idx 0) n := by
+  intro idx hidx
+  simp only [cmStepFB, getD_ofFn72 _ idx hidx, m2Bnz_eq]
+  split_ifs <;>
+  · rw [hacc _ (cmIdx_lt_72 0 0 idx X L (by norm_num) (by norm_num) hidx),
+        hacc _ (cmIdx_lt_72 0 1 idx X L (by norm_num) (by norm_num) hidx),
+        hacc _ (cmIdx_lt_72 1 0 idx X L (by norm_num) (by norm_num) hidx),
+        hacc _ (cmIdx_lt_72 1 1 idx X L (by norm_num) (by norm_num) hidx)]
+    simp_rw [← sumR_mul_left, ← sumR_add_fn]
+
+private theorem cmApplyFB_linear : ∀ (Y ρ lam : List FE2) (X L n : ℕ) (A : ℕ → Array FE2) (acc : Array FE2),
+    (∀ idx < 72, acc.getD idx 0 = sumR (fun j => (A j).getD idx 0) n) →
+    ∀ idx < 72, (cmApplyFB ρ lam Y X L acc).getD idx 0 =
+      sumR (fun j => (cmApplyFB ρ lam Y X L (A j)).getD idx 0) n
+  | [], _, _, _, _, _, _, _, hacc, idx, hidx => hacc idx hidx
+  | y :: Y, ρ, lam, X, L, n, A, acc, hacc, idx, hidx => by
+    simp only [cmApplyFB]
+    exact cmStepFB_linear ρ lam y X L n (fun j => cmApplyFB ρ.tail lam.tail Y (X / 2) (L / 2) (A j))
+      (cmApplyFB ρ.tail lam.tail Y (X / 2) (L / 2) acc)
+      (cmApplyFB_linear Y ρ.tail lam.tail (X / 2) (L / 2) n A acc hacc) idx hidx
+
+private theorem cmApplyFB_congr : ∀ (Y ρ lam : List FE2) (X L : ℕ) (A B : Array FE2),
+    (∀ idx < 72, A.getD idx 0 = B.getD idx 0) →
+    ∀ idx < 72, (cmApplyFB ρ lam Y X L A).getD idx 0 = (cmApplyFB ρ lam Y X L B).getD idx 0
+  | [], _, _, _, _, _, _, h, idx, hidx => h idx hidx
+  | y :: Y, ρ, lam, X, L, A, B, h, idx, hidx => by
+    simp only [cmApplyFB, cmStepFB, getD_ofFn72 _ idx hidx]
+    split_ifs <;>
+    · rw [cmApplyFB_congr Y ρ.tail lam.tail (X / 2) (L / 2) A B h _ (cmIdx_lt_72 0 0 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_congr Y ρ.tail lam.tail (X / 2) (L / 2) A B h _ (cmIdx_lt_72 0 1 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_congr Y ρ.tail lam.tail (X / 2) (L / 2) A B h _ (cmIdx_lt_72 1 0 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_congr Y ρ.tail lam.tail (X / 2) (L / 2) A B h _ (cmIdx_lt_72 1 1 idx X L (by norm_num) (by norm_num) hidx)]
+
+private theorem cmApplyFB_scale : ∀ (Y ρ lam : List FE2) (X L : ℕ) (c : FE2) (A : Array FE2),
+    ∀ idx < 72, (cmApplyFB ρ lam Y X L (Array.ofFn (n := 72) fun i => A.getD i.1 0 * c)).getD idx 0 =
+      (cmApplyFB ρ lam Y X L A).getD idx 0 * c
+  | [], _, _, _, _, c, A, idx, hidx => by simp [cmApplyFB, getD_ofFn72 _ idx hidx]
+  | y :: Y, ρ, lam, X, L, c, A, idx, hidx => by
+    simp only [cmApplyFB, cmStepFB, getD_ofFn72 _ idx hidx, m2Bnz_eq]
+    split_ifs <;>
+    · rw [cmApplyFB_scale Y ρ.tail lam.tail (X / 2) (L / 2) c A _ (cmIdx_lt_72 0 0 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_scale Y ρ.tail lam.tail (X / 2) (L / 2) c A _ (cmIdx_lt_72 0 1 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_scale Y ρ.tail lam.tail (X / 2) (L / 2) c A _ (cmIdx_lt_72 1 0 idx X L (by norm_num) (by norm_num) hidx),
+          cmApplyFB_scale Y ρ.tail lam.tail (X / 2) (L / 2) c A _ (cmIdx_lt_72 1 1 idx X L (by norm_num) (by norm_num) hidx)]
+      ring
+
+def arrAdd72 (a b : Array FE2) : Array FE2 :=
+  Array.ofFn (n := 72) fun i => a.getD i.1 0 + b.getD i.1 0
+
+def cmFoldBits (ρ lam : List FE2) : ℕ → ℕ → ℕ → (ℕ → Array FE2) → Array FE2
+  | 0, _, _, f => f 0
+  | k + 1, X, L, f =>
+    arrAdd72
+      (cmStepFB ρ lam 0 X L (cmFoldBits ρ.tail lam.tail k (X / 2) (L / 2) (fun u => f (2 * u))))
+      (cmStepFB ρ lam 1 X L (cmFoldBits ρ.tail lam.tail k (X / 2) (L / 2) (fun u => f (2 * u + 1))))
+
+private theorem sumR_even_odd (g : ℕ → FE2) : ∀ n,
+    sumR g (2 * n) = sumR (fun u => g (2 * u)) n + sumR (fun u => g (2 * u + 1)) n
+  | 0 => by simp [sumR]
+  | n + 1 => by
+    rw [show 2 * (n + 1) = 2 * n + 1 + 1 by omega, sumR, sumR, sumR, sumR, sumR_even_odd g n]
+    ring
+
+private theorem cmFoldBits_eq : ∀ (k : ℕ) (ρ lam : List FE2) (X L : ℕ) (f : ℕ → Array FE2),
+    ∀ idx < 72, (cmFoldBits ρ lam k X L f).getD idx 0 =
+      sumR (fun j => (cmApplyFB ρ lam (cubePtF k j) X L (f j)).getD idx 0) (2 ^ k)
+  | 0, ρ, lam, X, L, f, idx, _ => by
+    simp [cmFoldBits, cmApplyFB, cubePtF, sumR]
+  | k + 1, ρ, lam, X, L, f, idx, hidx => by
+    rw [cmFoldBits, arrAdd72, getD_ofFn72 _ idx hidx]
+    rw [cmStepFB_linear ρ lam 0 X L (2 ^ k)
+          (fun u => cmApplyFB ρ.tail lam.tail (cubePtF k u) (X / 2) (L / 2) (f (2 * u))) _
+          (cmFoldBits_eq k ρ.tail lam.tail (X / 2) (L / 2) (fun u => f (2 * u))) idx hidx,
+        cmStepFB_linear ρ lam 1 X L (2 ^ k)
+          (fun u => cmApplyFB ρ.tail lam.tail (cubePtF k u) (X / 2) (L / 2) (f (2 * u + 1))) _
+          (cmFoldBits_eq k ρ.tail lam.tail (X / 2) (L / 2) (fun u => f (2 * u + 1))) idx hidx]
+    rw [pow_succ, mul_comm (2 ^ k) 2, sumR_even_odd]
+    refine congrArg₂ (· + ·) ?_ ?_
+    · refine sumR_congr' _ _ (2 ^ k) fun u _ => ?_
+      rw [cubePtF_eq_bitsF (k + 1) (2 * u), bitsF_two_mul, ← cubePtF_eq_bitsF]; rfl
+    · refine sumR_congr' _ _ (2 ^ k) fun u _ => ?_
+      rw [cubePtF_eq_bitsF (k + 1) (2 * u + 1), bitsF_two_mul_add_one, ← cubePtF_eq_bitsF]; rfl
+
+/-- Constant high-4-bit `cmTabFB` table for `ρ.drop 12 = []`, `lam.drop 12 = []`, `X/4096 = 0`, `L/4096 = 0`. -/
+def cmRHiConst : Array (Array FE2) :=
+  Array.ofFn (n := 16) fun jHi => cmTabFB [] [] (cubePtF 4 jHi.1) 0 0
+
+/-- Sparse nonzero entries per state index `0..71` of `cmRHiConst`, computed once at start-up. -/
+def cmRHiSparse : Array (List (ℕ × FE2)) :=
+  Array.ofFn (n := 72) fun i =>
+    (List.range 16).filterMap fun jHi =>
+      let v := (cmRHiConst.getD jHi #[]).getD i.1 0
+      if v == 0 then none else some (jHi, v)
+
+def cmLeafSparse (sp : Array (List (ℕ × FE2))) (sA : Array FE2) (jLo : ℕ) : Array FE2 :=
+  Array.ofFn (n := 72) fun i =>
+    (sp.getD i.1 []).foldl (fun acc kv =>
+      if kv.2 == 1 then acc + sA.getD (16 * kv.1 + jLo) 0
+      else acc + m2B kv.2 (sA.getD (16 * kv.1 + jLo) 0)) 0
+
+private theorem list_range_sum_eq_sumR (f : ℕ → FE2) : ∀ n, ((List.range n).map f).sum = sumR f n
+  | 0 => rfl
+  | n + 1 => by
+    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
+      list_range_sum_eq_sumR f n, sumR]
+
+private theorem foldl_sparse_sum (f g : ℕ → FE2) : ∀ (xs : List ℕ) (acc : FE2),
+    ((xs.filterMap fun j => if f j == 0 then none else some (j, f j)).foldl
+      (fun a kv => if kv.2 == 1 then a + g kv.1 else a + m2B kv.2 (g kv.1)) acc) =
+    acc + (xs.map fun j => f j * g j).sum
+  | [], acc => by simp
+  | j :: xs, acc => by
+    simp only [List.filterMap_cons, List.map_cons, List.sum_cons]
+    by_cases h0 : f j = 0
+    · simp only [h0, beq_self_eq_true, ↓reduceIte, zero_mul, zero_add]
+      exact foldl_sparse_sum f g xs acc
+    · have hne : (f j == 0) = false := beq_false_of_ne h0
+      simp only [hne, Bool.false_eq_true, ↓reduceIte, List.foldl_cons]
+      rw [foldl_sparse_sum f g xs]
+      have hterm : (if f j == 1 then acc + g j else acc + m2B (f j) (g j)) = acc + f j * g j := by
+        by_cases h1 : f j = 1
+        · simp [h1]
+        · simp [beq_false_of_ne h1, m2B_mul]
+      rw [hterm, add_assoc]
+
+def cmTabDot8 (ρ lam lo : List FE2) (X L : ℕ) (sA : Array FE2) : FE2 :=
+  let leaf : ℕ → Array FE2 :=
+    if (ρ.drop 12).isEmpty && (lam.drop 12).isEmpty && X / 4096 == 0 && L / 4096 == 0 then
+      cmLeafSparse cmRHiSparse sA
+    else
+      let rHi : Array (Array FE2) := Array.ofFn (n := 16) fun jHi =>
+        cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 jHi.1) (X / 4096) (L / 4096)
+      fun jLo => Array.ofFn (n := 72) fun i =>
+        sumRangeFE2 16 fun jHi =>
+          m2B ((rHi.getD jHi #[]).getD i.1 0) (sA.getD (16 * jHi + jLo) 0)
+  let mid := cmFoldBits (ρ.drop 8) (lam.drop 8) 4 (X / 256) (L / 256) leaf
+  (cmApplyFB ρ lam lo X L mid).getD 0 0
+
+theorem cmTabDot8_eq (ρ lam lo hi s : List FE2) (X L : ℕ) (hlo : lo.length = 8) (_hhi : hi.length = 6) :
+    cmTabDot8 ρ lam lo X L s.toArray =
+      dot8 (fun x => (cmTabFB ρ lam ((x.take 22).take 16) X L).getD 0 0) lo hi s := by
+  unfold cmTabDot8 dot8
+  dsimp only
+  set leaf : ℕ → Array FE2 :=
+    if (ρ.drop 12).isEmpty && (lam.drop 12).isEmpty && X / 4096 == 0 && L / 4096 == 0 then
+      cmLeafSparse cmRHiSparse s.toArray
+    else
+      let rHi : Array (Array FE2) := Array.ofFn (n := 16) fun jHi =>
+        cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 jHi.1) (X / 4096) (L / 4096)
+      fun jLo => Array.ofFn (n := 72) fun i =>
+        sumRangeFE2 16 fun jHi =>
+          m2B ((rHi.getD jHi #[]).getD i.1 0) (s.toArray.getD (16 * jHi + jLo) 0) with hleaf
+  have hmid : ∀ idx < 72,
+      (cmFoldBits (ρ.drop 8) (lam.drop 8) 4 (X / 256) (L / 256) leaf).getD idx 0 =
+        sumR (fun jLo => (cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256) (leaf jLo)).getD idx 0) 16 :=
+    fun idx hidx => cmFoldBits_eq 4 (ρ.drop 8) (lam.drop 8) (X / 256) (L / 256) leaf idx hidx
+  rw [cmApplyFB_linear lo ρ lam X L 16
+    (fun jLo => cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256) (leaf jLo)) _ hmid 0 (by norm_num)]
+  have hinner : ∀ jLo < 16,
+      (cmApplyFB ρ lam lo X L (cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256) (leaf jLo))).getD 0 0 =
+        sumR (fun jHi => (cmTabFB ρ lam (lo ++ cubePtF 8 (16 * jHi + jLo)) X L).getD 0 0 * s.getD (16 * jHi + jLo) 0) 16 := by
+    intro jLo hjLo
+    have hleaf_eq : ∀ idx < 72, (leaf jLo).getD idx 0 =
+        sumR (fun jHi => (Array.ofFn (n := 72) fun i =>
+          (cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 jHi) (X / 4096) (L / 4096)).getD i.1 0 *
+            s.getD (16 * jHi + jLo) 0).getD idx 0) 16 := by
+      intro idx hidx
+      rw [hleaf]
+      split_ifs with hconst
+      · simp only [Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hconst
+        obtain ⟨⟨⟨hρ0, hlam0⟩, hX0⟩, hL0⟩ := hconst
+        rw [hρ0, hlam0, hX0, hL0]
+        unfold cmLeafSparse
+        rw [getD_ofFn72 _ idx hidx]
+        have hsp : cmRHiSparse.getD idx [] =
+            (List.range 16).filterMap fun jHi =>
+              let v := (cmRHiConst.getD jHi #[]).getD idx 0
+              if v == 0 then none else some (jHi, v) :=
+          getD_ofFn 72 _ [] idx hidx
+        rw [hsp, foldl_sparse_sum (fun jHi => (cmRHiConst.getD jHi #[]).getD idx 0)
+            (fun jHi => s.toArray.getD (16 * jHi + jLo) 0) (List.range 16) 0, zero_add,
+          list_range_sum_eq_sumR]
+        refine sumR_congr' _ _ 16 fun jHi hjHi => ?_
+        have hr : cmRHiConst.getD jHi #[] = cmTabFB [] [] (cubePtF 4 jHi) 0 0 :=
+          getD_ofFn 16 _ #[] jHi hjHi
+        rw [getD_ofFn72 _ idx hidx]
+        change (cmRHiConst.getD jHi #[]).getD idx 0 * s.toArray.getD (16 * jHi + jLo) 0 = _
+        rw [hr]
+        exact congrArg (_ * ·) (getD_toArray s (16 * jHi + jLo))
+      · simp only [getD_ofFn72 _ idx hidx, sumRangeFE2_eq, sumR_eq_sum', m2B_mul]
+        refine Finset.sum_congr rfl fun jHi hjHi => ?_
+        have hjHi' : jHi < 16 := Finset.mem_range.mp hjHi
+        have hr : (Array.ofFn (n := 16) fun j : Fin 16 =>
+            cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 j.1) (X / 4096) (L / 4096)).getD jHi #[] =
+            cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 jHi) (X / 4096) (L / 4096) :=
+          getD_ofFn 16 _ #[] jHi hjHi'
+        rw [hr]
+        exact congrArg (_ * ·) (getD_toArray s (16 * jHi + jLo))
+    have hstep1 := cmApplyFB_linear (cubePtF 4 jLo) (ρ.drop 8) (lam.drop 8) (X / 256) (L / 256) 16 _ _ hleaf_eq
+    rw [cmApplyFB_linear lo ρ lam X L 16 _ _ hstep1 0 (by norm_num)]
+    refine sumR_congr' _ _ 16 fun jHi _ => ?_
+    set A0 := cmTabFB (ρ.drop 12) (lam.drop 12) (cubePtF 4 jHi) (X / 4096) (L / 4096)
+    set c0 := s.getD (16 * jHi + jLo) 0
+    have hsc1 : ∀ idx < 72,
+        (cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256)
+          (Array.ofFn (n := 72) fun i => A0.getD i.1 0 * c0)).getD idx 0 =
+        (Array.ofFn (n := 72) fun i =>
+          (cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256) A0).getD i.1 0 * c0).getD idx 0 := by
+      intro idx hidx
+      rw [getD_ofFn72 _ idx hidx]
+      exact cmApplyFB_scale (cubePtF 4 jLo) (ρ.drop 8) (lam.drop 8) (X / 256) (L / 256) c0 A0 idx hidx
+    rw [cmApplyFB_congr lo ρ lam X L _ _ hsc1 0 (by norm_num),
+        cmApplyFB_scale lo ρ lam X L c0 _ 0 (by norm_num)]
+    refine congrArg (· * c0) ?_
+    have hcube := cubePtF_split 4 4 jHi jLo hjLo
+    have htab : cmTabFB ρ lam (lo ++ (cubePtF 4 jLo ++ cubePtF 4 jHi)) X L =
+        cmApplyFB ρ lam lo X L (cmApplyFB (ρ.drop 8) (lam.drop 8) (cubePtF 4 jLo) (X / 256) (L / 256) A0) := by
+      rw [cmTabFB_append lo (cubePtF 4 jLo ++ cubePtF 4 jHi) ρ lam X L, hlo]
+      rw [cmTabFB_append (cubePtF 4 jLo) (cubePtF 4 jHi) (ρ.drop 8) (lam.drop 8) (X / 2 ^ 8) (L / 2 ^ 8)]
+      simp only [cubePtF_length, List.drop_drop, Nat.div_div_eq_div_mul]
+      rfl
+    rw [show (16 : ℕ) = 2 ^ 4 by norm_num, hcube, htab]
+  rw [sumR_congr' _ _ 16 hinner]
+  simp only [sumR_eq_sum']
+  rw [Finset.sum_comm]
+  have h256 : (256 : ℕ) = 16 * 16 := rfl
+  rw [h256]
+  have hsplit16 : ∀ (g : ℕ → FE2), ∑ j ∈ Finset.range (16 * 16), g j =
+      ∑ jHi ∈ Finset.range 16, ∑ jLo ∈ Finset.range 16, g (16 * jHi + jLo) := by
+    intro g
+    have go : ∀ k, ∑ j ∈ Finset.range (k * 16), g j =
+        ∑ jHi ∈ Finset.range k, ∑ jLo ∈ Finset.range 16, g (16 * jHi + jLo) := by
+      intro k
+      induction k with
+      | zero => simp
+      | succ k ih =>
+        rw [Nat.succ_mul, Finset.sum_range_add, ih, Finset.sum_range_succ (fun jHi => ∑ jLo ∈ Finset.range 16, g (16 * jHi + jLo))]
+        refine congrArg (_ + ·) (Finset.sum_congr rfl fun jLo _ => by congr 1; ring)
+    exact go 16
+  rw [hsplit16]
+  refine Finset.sum_congr rfl fun jHi _ => Finset.sum_congr rfl fun jLo _ => ?_
+  have ht22 : ((lo ++ cubePtF 8 (16 * jHi + jLo) ++ hi).take 22).take 16 = lo ++ cubePtF 8 (16 * jHi + jLo) := by
+    rw [List.take_take, show min 16 22 = 16 by norm_num,
+      List.take_left' (by simp [hlo, cubePtF_length])]
+  rw [ht22]
+
+def cMBDot8 (ρ' lam lo hi : List FE2) (sA : Array FE2) : FE2 :=
+  let r12 := [ρ'.getD 12 0]
+  let coef := m2B (eqAtFB r12 0) (eqAtFB hi (SPB.streamSlotB 0)) +
+    m2B (eqAtFB r12 1) (eqAtFB hi (SPB.streamSlotB 1))
+  m2B coef (cmTabDot8 (ρ'.take 12) lam lo 3072 17 sA)
+
+theorem cMBDot8_eq (ρ' lam lo hi s : List FE2) (v : FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
+    cMBDot8 ρ' lam lo hi s.toArray = dot8 (cMBFB ρ' lam v).f lo hi s := by
+  unfold cMBDot8 cMBFB
+  dsimp only
+  rw [m2B_mul, cmTabDot8_eq (ρ'.take 12) lam lo hi s 3072 17 hlo hhi, ← dot8_mul_left]
+  refine dot8_congr fun j _ => ?_
+  have hxhi : ((lo ++ cubePtF 8 j ++ hi).take 22).drop 16 = hi := by
+    rw [List.take_of_length_le (by simp [hlo, hhi, cubePtF_length]),
+      List.drop_left' (by simp [hlo, cubePtF_length])]
+  rw [hxhi]; simp only [m2B_mul]
+
+/-! ### Single-pass `contShiftDot53` for `cLinkDot8` Term A -/
+
+private theorem mem_ivRows_contIvsB_lt (i : ℕ) (hi : i ∈ ivRows contIvsB) : 0 < i ∧ i < 8192 := by
+  unfold ivRows contIvsB at hi
+  simp only [List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false, List.mem_range'_1] at hi
+  rcases hi with ⟨p, hp, h1, h2⟩
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> omega
+
+private theorem list_sum_finset_comm (n : ℕ) (G : ℕ → ℕ → FE2) :
+    ∀ rows : List ℕ, (rows.map fun i => ∑ j ∈ Finset.range n, G i j).sum =
+      ∑ j ∈ Finset.range n, (rows.map fun i => G i j).sum
+  | [] => by simp
+  | i :: rows => by
+    simp only [List.map_cons, List.sum_cons, list_sum_finset_comm n G rows, Finset.sum_add_distrib]
+
+def contShiftDot53 (ρ : List FE2) (fB : List FE2 → FE2) (lo hi : List FE2) (sA : Array FE2) : FE2 :=
+  let bArr := Array.ofFn (n := 8) fun jHi => fB (cubePtF 3 jHi.1 ++ hi)
+  let w32 := Array.ofFn (n := 32) fun jLo =>
+    sumRangeFE2 8 fun jHi => m2B (bArr.getD jHi 0) (sA.getD (32 * jHi + jLo.1) 0)
+  let loR := eqKernelAFB (ρ.take 6)
+  let hiR := eqKernelAFB (ρ.drop 6)
+  let lo6 := eqKernelAFB (lo.take 6)
+  let e2 := eqKernelAFB (lo.drop 6)
+  let hiTot := Array.ofFn (n := 128) fun q => m2B (e2.getD (q.1 % 4) 0) (w32.getD (q.1 / 4) 0)
+  let A := sumRangeFE2 63 fun r => m2B (loR.getD (r + 1) 0) (lo6.getD r 0)
+  let B := m2B (loR.getD 0 0) (lo6.getD 63 0)
+  let F : ℕ → FE2 := fun i =>
+    m2B (m2B (loR.getD (i % 64) 0) (hiR.getD (i / 64) 0))
+        (m2B (lo6.getD ((i - 1) % 64) 0) (hiTot.getD ((i - 1) / 64) 0))
+  let blk : ℕ → FE2 := fun q =>
+    m2B (hiR.getD q 0) (m2B (hiTot.getD q 0) A + m2B (hiTot.getD (q - 1) 0) B)
+  let fast : ℕ → Bool := fun s => decide (0 < s ∧ s + 64 ≤ 8192)
+  contIvsB.foldl (fun acc p => acc + ivGo F blk fast p.2 p.1 p.2) 0
+
+theorem contShiftDot53_eq (ρ : List FE2) (fB : List FE2 → FE2) (lo hi s : List FE2)
+    (hρ : ρ.length = 13) (hlo : lo.length = 8) :
+    contShiftDot53 ρ fB lo hi s.toArray =
+      split53Dot8 (fun u => contShiftIvB contIvsB ρ u) fB lo hi s.toArray := by
+  unfold contShiftDot53
+  dsimp only
+  set bArr := Array.ofFn (n := 8) fun jHi => fB (cubePtF 3 jHi.1 ++ hi) with hbArr
+  set w32 := Array.ofFn (n := 32) fun jLo =>
+    sumRangeFE2 8 fun jHi => m2B (bArr.getD jHi 0) (s.toArray.getD (32 * jHi + jLo.1) 0) with hw32
+  set loR := eqKernelAFB (ρ.take 6) with hloR
+  set hiR := eqKernelAFB (ρ.drop 6) with hhiR
+  set lo6 := eqKernelAFB (lo.take 6) with hlo6
+  set e2 := eqKernelAFB (lo.drop 6) with he2
+  set hiTot := Array.ofFn (n := 128) fun q => m2B (e2.getD (q.1 % 4) 0) (w32.getD (q.1 / 4) 0) with hhiTot
+  set A := sumRangeFE2 63 fun r => m2B (loR.getD (r + 1) 0) (lo6.getD r 0) with hA
+  set B := m2B (loR.getD 0 0) (lo6.getD 63 0) with hB
+  set F : ℕ → FE2 := fun i =>
+    m2B (m2B (loR.getD (i % 64) 0) (hiR.getD (i / 64) 0))
+        (m2B (lo6.getD ((i - 1) % 64) 0) (hiTot.getD ((i - 1) / 64) 0)) with hF
+  set blk : ℕ → FE2 := fun q =>
+    m2B (hiR.getD q 0) (m2B (hiTot.getD q 0) A + m2B (hiTot.getD (q - 1) 0) B) with hblk
+  set fast : ℕ → Bool := fun s => decide (0 < s ∧ s + 64 ≤ 8192) with hfast
+  have hiv : contIvsB.foldl (fun acc p => acc + ivGo F blk fast p.2 p.1 p.2) 0 =
+      ((ivRows contIvsB).map F).sum := by
+    rw [foldl_add_sumF (fun p : ℕ × ℕ => ivGo F blk fast p.2 p.1 p.2), zero_add,
+      ivRows, List.flatMap, List.map_flatten, List.sum_flatten, List.map_map, List.map_map]
+    refine congrArg List.sum (List.map_congr_left fun p _ => ?_)
+    refine ivGo_eq F blk fast (fun st hst hf => ?_) p.2 p.1 p.2 le_rfl
+    simp only [hfast, decide_eq_true_eq] at hf
+    obtain ⟨q, rfl⟩ : ∃ q, st = 64 * q := ⟨st / 64, by omega⟩
+    have hq : 1 ≤ q := by omega
+    rw [Nat.mul_div_cancel_left q (by norm_num),
+      show List.range' (64 * q) 64 = [64 * q] ++ List.range' (64 * q + 1) 63 by
+        rw [List.range'_succ]; rfl,
+      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
+    have e0 : F (64 * q) = loR.getD 0 0 * hiR.getD q 0 * (lo6.getD 63 0 * hiTot.getD (q - 1) 0) := by
+      simp only [hF, m2B_mul]
+      have h1 : (64 * q) % 64 = 0 := by omega
+      have h2 : (64 * q) / 64 = q := by omega
+      have h3 : (64 * q - 1) % 64 = 63 := by omega
+      have h4 : (64 * q - 1) / 64 = q - 1 := by omega
+      rw [h1, h2, h3, h4]
+    have e1 : ((List.range' (64 * q + 1) 63).map F).sum = hiR.getD q 0 * (hiTot.getD q 0 * A) := by
+      rw [List.range'_eq_map_range, List.map_map, list_range_sum_eq_sumR, sumR_eq_sum',
+        hA, sumRangeFE2_eq, Finset.mul_sum, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun r hr => ?_
+      have hr' : r < 63 := Finset.mem_range.mp hr
+      simp only [Function.comp, hF, m2B_mul]
+      have h1 : (64 * q + 1 + r) % 64 = r + 1 := by omega
+      have h2 : (64 * q + 1 + r) / 64 = q := by omega
+      have h3 : (64 * q + 1 + r - 1) % 64 = r := by omega
+      have h4 : (64 * q + 1 + r - 1) / 64 = q := by omega
+      rw [h1, h2, h3, h4]
+      ring
+    rw [e0, e1, hblk, hB]
+    simp only [m2B_mul]
+    ring
+  rw [hiv]
+  have hF_eq : ∀ i ∈ ivRows contIvsB,
+      F i = ∑ jLo ∈ Finset.range 32,
+        w32.getD jLo 0 * (eqAtF ρ i * eqAtF (lo ++ cubePtF 5 jLo) (i - 1)) := by
+    intro i hiMem
+    obtain ⟨hi0, hiLt⟩ := mem_ivRows_contIvsB_lt i hiMem
+    have hρi : loR.getD (i % 64) 0 * hiR.getD (i / 64) 0 = eqAtF ρ i := by
+      have hsp := eqSp_eq ρ i
+      unfold eqSp at hsp
+      have hcond : 6 ≤ ρ.length ∧ i < 2 ^ ρ.length := ⟨by omega, by rw [hρ]; exact hiLt⟩
+      simp only [hcond, and_self, ↓reduceIte] at hsp
+      rw [hloR, hhiR, eqKernelAFB_eq, eqKernelAFB_eq, hsp]
+    set m := i - 1
+    have hmLt : m < 8192 := by omega
+    have hqLt : m / 64 < 128 := by omega
+    have hjLt : m / 256 < 32 := by omega
+    have hterm : ∀ jLo < 32,
+        eqAtF (lo ++ cubePtF 5 jLo) m =
+          lo6.getD (m % 64) 0 * e2.getD ((m / 64) % 4) 0 * (if jLo = m / 256 then 1 else 0) := by
+      intro jLo hjLo
+      rw [eqAtF_append, hlo, show (2 ^ 8 : ℕ) = 256 by norm_num, cubePtF_eq_bitsF,
+        eqAtF_bitsF_lt hjLo hjLt]
+      conv_lhs => arg 1; rw [← List.take_append_drop 6 lo]
+      rw [eqAtF_append, show (lo.take 6).length = 6 by simp [hlo], show (2 ^ 6 : ℕ) = 64 by norm_num]
+      rw [eqAtF_mod (lo.take 6) m, show (lo.take 6).length = 6 by simp [hlo], show (2 ^ 6 : ℕ) = 64 by norm_num,
+        eqAtF_mod (lo.drop 6) (m / 64), show (lo.drop 6).length = 2 by simp [hlo], show (2 ^ 2 : ℕ) = 4 by norm_num]
+      rw [hlo6, he2,
+        eqKernelAFB_getD_lt (lo.take 6) (m % 64) (by simp [hlo]; omega),
+        eqKernelAFB_getD_lt (lo.drop 6) ((m / 64) % 4) (by simp [hlo]; omega)]
+      simp only [eq_comm]
+    have hsum : (∑ jLo ∈ Finset.range 32,
+        w32.getD jLo 0 * (eqAtF ρ i * eqAtF (lo ++ cubePtF 5 jLo) m)) =
+        eqAtF ρ i * (lo6.getD (m % 64) 0 * (e2.getD ((m / 64) % 4) 0 * w32.getD (m / 256) 0)) := by
+      rw [Finset.sum_eq_single (m / 256)]
+      · rw [hterm (m / 256) hjLt]; simp only [↓reduceIte, mul_one]; ring
+      · intro jLo hjMem hne
+        rw [hterm jLo (Finset.mem_range.mp hjMem)]
+        simp only [hne, ↓reduceIte, mul_zero]
+      · intro hnot; exfalso; exact hnot (Finset.mem_range.mpr hjLt)
+    rw [hsum]
+    have hhiTot_get : hiTot.getD (m / 64) 0 = e2.getD ((m / 64) % 4) 0 * w32.getD (m / 256) 0 := by
+      rw [hhiTot, getD_ofFn 128 _ 0 (m / 64) hqLt]
+      dsimp only
+      rw [m2B_mul, show m / 64 / 4 = m / 256 by omega]
+    simp only [hF, m2B_mul]
+    rw [hρi, hhiTot_get]
+  rw [List.map_congr_left hF_eq, list_sum_finset_comm]
+  unfold split53Dot8
+  dsimp only
+  simp only [sumRangeFE2_eq, m2B_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun jLo hjLo => ?_
+  have hjLo' : jLo < 32 := Finset.mem_range.mp hjLo
+  have hcont : ((ivRows contIvsB).map fun i => w32.getD jLo 0 * (eqAtF ρ i * eqAtF (lo ++ cubePtF 5 jLo) (i - 1))).sum =
+      w32.getD jLo 0 * contShiftIvB contIvsB ρ (lo ++ cubePtF 5 jLo) := by
+    rw [List.sum_map_mul_left]
+    refine congrArg (w32.getD jLo 0 * ·) ?_
+    rw [contShiftIvB_eq, contShiftHB_eq, contShiftH_eq, contShiftFast_eq]
+    unfold contShiftF sumF
+    rw [foldl_add_sumF (fun x : FE2 => x), zero_add, List.map_id']
+  rw [hcont]
+  have hw_get : w32.getD jLo 0 =
+      ∑ jHi ∈ Finset.range 8, fB (cubePtF 3 jHi ++ hi) * s.toArray.getD (32 * jHi + jLo) 0 := by
+    rw [hw32, getD_ofFn 32 _ 0 jLo hjLo']
+    dsimp only
+    rw [sumRangeFE2_eq]
+    refine Finset.sum_congr rfl fun jHi hjHi => ?_
+    have hjHi' : jHi < 8 := Finset.mem_range.mp hjHi
+    rw [m2B_mul, hbArr, getD_ofFn 8 _ 0 jHi hjHi']
+  have ha_get : (Array.ofFn (n := 32) fun j : Fin 32 => contShiftIvB contIvsB ρ (lo ++ cubePtF 5 j.1)).getD jLo 0 =
+      contShiftIvB contIvsB ρ (lo ++ cubePtF 5 jLo) :=
+    getD_ofFn 32 _ 0 jLo hjLo'
+  rw [hw_get, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun jHi _ => ?_
+  rw [ha_get]; ring
+
+def cLinkDot8 (kc lo hi : List FE2) (hiTab : Array FE2) (s : List FE2) (sA : Array FE2) : FE2 :=
+  let tA := if (kc.take 13).length = 13 then
+      contShiftDot53 (kc.take 13) (fun v => (laneSFB (kc.drop 13) [] 200 25 9 0).f v) lo hi sA
+    else
+      split53Dot8 (fun u => contShiftIvB contIvsB (kc.take 13) u)
+        (fun v => (laneSFB (kc.drop 13) [] 200 25 9 0).f v) lo hi sA
+  let tB := laneDot8Safe (kc.drop 13) (kc.take 13) 0 25 9 lo hi hiTab s sA
+  let tC := cMBDot8 (kc.take 13) (kc.drop 13) lo hi sA
+  let tD := m2B (selXF 10 ((kc.take 13).take 12))
+    (laneDot8Safe (kc.drop 13) ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) 928 17 11 lo hi hiTab s sA)
+  tA + tB + tC + tD
+
+theorem cLinkDot8_eq (kc lo hi : List FE2) (hiTab : Array FE2) (s : List FE2)
+    (hlo : lo.length = 8) (hhi : hi.length = 6) (hhiTab : hiTab = eqKernelAFB hi) :
+    cLinkDot8 kc lo hi hiTab s s.toArray = dot8 (cLinkBFB kc).f lo hi s := by
+  unfold cLinkDot8 cLinkBFB
+  dsimp only
+  have hA : (if (kc.take 13).length = 13 then
+        contShiftDot53 (kc.take 13) (fun v => (laneSFB (kc.drop 13) [] 200 25 9 0).f v) lo hi s.toArray
+      else
+        split53Dot8 (fun u => contShiftIvB contIvsB (kc.take 13) u)
+          (fun v => (laneSFB (kc.drop 13) [] 200 25 9 0).f v) lo hi s.toArray) =
+      dot8 (fun x => m2B (contShiftIvB contIvsB (kc.take 13) (x.take 13))
+        ((laneSFB (kc.drop 13) [] 200 25 9 0).f (x.drop 13))) lo hi s := by
+    split_ifs with h13
+    · rw [contShiftDot53_eq _ _ lo hi s h13 hlo, split53Dot8_eq _ _ lo hi s hlo hhi]
+    · exact split53Dot8_eq _ _ lo hi s hlo hhi
+  have hB := laneDot8Safe_eq (kc.drop 13) (kc.take 13) 0 25 9 0 lo hi hiTab s hlo hhi hhiTab
+  have hC := cMBDot8_eq (kc.take 13) (kc.drop 13) lo hi s 0 hlo hhi
+  have hD : m2B (selXF 10 ((kc.take 13).take 12))
+      (laneDot8Safe (kc.drop 13) ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) 928 17 11 lo hi hiTab s s.toArray) =
+      dot8 (fun x => m2B (selXF 10 ((kc.take 13).take 12))
+        ((laneSFB (kc.drop 13) ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) 928 17 11 0).f x)) lo hi s := by
+    rw [m2B_mul, laneDot8Safe_eq _ _ _ _ _ _ lo hi hiTab s hlo hhi hhiTab, ← dot8_mul_left]
+    exact dot8_congr fun j _ => (m2B_mul _ _).symm
+  rw [hA, hB, hC, hD, ← dot8_add, ← dot8_add, ← dot8_add]
+
+/-! ### `regTotalDot8`: static pre-split region list + O(1) `l ≤ 8` fast path -/
+
+def regPieceListB (Ti : TInst6) (s : YSrc) (t : ℕ) : List (YSrc × YReg × ℕ) :=
+  (Ti.lay.yregs.filter fun reg => reg.src == s).flatMap fun reg =>
+    (regSplitB s t reg).filterMap fun p =>
+      match NodeB.vB t (PhB.pW Ti s p.base) with
+      | none => none
+      | some wb => some (s, p, wb)
+
+def regAllPiecesB (Ti : TInst6) (t : ℕ) : List (YSrc × YReg × ℕ) :=
+  regPieceListB Ti .com t ++ regPieceListB Ti .sflat t ++
+    regPieceListB Ti .sigma t ++ regPieceListB Ti .ks t
+
+/-- Deployed Shape-B active region pieces for copy 0 and copy 1, computed once at start-up. -/
+def baseAllPiecesB0 : List (YSrc × YReg × ℕ) := regAllPiecesB base6.Ti 0
+def baseAllPiecesB1 : List (YSrc × YReg × ℕ) := regAllPiecesB base6.Ti 1
+
+private theorem sum_filterMap_piece (Ti : TInst6) (s : YSrc) (t : ℕ) (r X : List FE2) :
+    ∀ ps : List YReg,
+      ((ps.filterMap fun p => match NodeB.vB t (PhB.pW Ti s p.base) with
+        | none => none | some wb => some (s, p, wb)).map
+          fun e => regTermF r X (wB Ti e.1 t) e.2.1).sum =
+      (ps.map (pieceTermB Ti s t r X)).sum
+  | [] => rfl
+  | p :: ps => by
+    simp only [List.filterMap_cons, List.map_cons, List.sum_cons, pieceTermB]
+    cases h : NodeB.vB t (PhB.pW Ti s p.base) with
+    | none => simp [sum_filterMap_piece Ti s t r X ps]
+    | some wb => simp [sum_filterMap_piece Ti s t r X ps]
+
+private theorem regPieceListB_sum (Ti : TInst6) (s : YSrc) (t : ℕ) (r X : List FE2) :
+    ((regPieceListB Ti s t).map fun e => regTermF r X (wB Ti e.1 t) e.2.1).sum = regSumFB Ti s t r X := by
+  unfold regPieceListB regSumFB
+  rw [List.flatMap, List.map_flatten, List.sum_flatten, List.map_map]
+  induction Ti.lay.yregs with
+  | nil => rfl
+  | cons reg regs ih =>
+    simp only [List.filter_cons, List.map_cons, List.sum_cons]
+    cases hs : (reg.src == s) with
+    | false => simpa using ih
+    | true =>
+      simp only [List.map_cons, List.sum_cons, Function.comp_apply, ↓reduceIte]
+      rw [sum_filterMap_piece, ih]
+
+private theorem regPieceListB_wb (Ti : TInst6) (s : YSrc) (t : ℕ) :
+    ∀ e ∈ regPieceListB Ti s t, wB Ti e.1 t e.2.1.base = e.2.2 := by
+  intro e he
+  unfold regPieceListB at he
+  rw [List.mem_flatMap] at he
+  obtain ⟨reg, _, hp⟩ := he
+  rw [List.mem_filterMap] at hp
+  obtain ⟨p, _, hopt⟩ := hp
+  cases hv : NodeB.vB t (PhB.pW Ti s p.base) with
+  | none => rw [hv] at hopt; cases hopt
+  | some wb =>
+    rw [hv] at hopt
+    have heq := Option.some.inj hopt
+    subst heq
+    simp [wB, hv]
+
+private theorem regAllPiecesB_wb (Ti : TInst6) (t : ℕ) :
+    ∀ e ∈ regAllPiecesB Ti t, wB Ti e.1 t e.2.1.base = e.2.2 := by
+  intro e he
+  unfold regAllPiecesB at he
+  simp only [List.mem_append] at he
+  rcases he with ((h | h) | h) | h
+  · exact regPieceListB_wb Ti .com t e h
+  · exact regPieceListB_wb Ti .sflat t e h
+  · exact regPieceListB_wb Ti .sigma t e h
+  · exact regPieceListB_wb Ti .ks t e h
+
+private theorem regAllPiecesB_sum (Ti : TInst6) (t : ℕ) (r X : List FE2) :
+    ((regAllPiecesB Ti t).map fun e => regTermF r X (wB Ti e.1 t) e.2.1).sum =
+      regSumFB Ti .com t r X + regSumFB Ti .sflat t r X +
+        regSumFB Ti .sigma t r X + regSumFB Ti .ks t r X := by
+  unfold regAllPiecesB
+  simp only [List.map_append, List.sum_append, regPieceListB_sum]
+
+private theorem wPre_pow2_eqPtFB : ∀ (a b : List FE2), a.length = b.length →
+    (wPre a b (2 ^ a.length)).1 = eqPtFB a b
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | x :: a, y :: b, h => by
+    have hl : a.length = b.length := by simpa using h
+    have hpow : 2 ^ (a.length + 1) = 2 * 2 ^ a.length := by rw [pow_succ, mul_comm]
+    simp only [List.length_cons, hpow, wPre, Nat.mul_div_cancel_left _ (by norm_num : 0 < 2),
+      Nat.mul_mod_right, show (0 : ℕ) ≠ 1 by decide, ↓reduceIte, add_zero, eqPtFB, m2B_mul]
+    rw [wPre_pow2_eqPtFB a b hl]
+    congr 1
+    linear_combination eqPt_term x y
+
+private theorem wPre_pow2_eqPtFB' (l : ℕ) (a b : List FE2) (ha : a.length = l) (hb : b.length = l) :
+    (wPre a b (2 ^ l)).1 = eqPtFB a b := by
+  subst ha
+  exact wPre_pow2_eqPtFB a b hb.symm
+
+def foldLadderGo : List FE2 → ℕ → Array FE2 → List (Array FE2)
+  | [], _, a => [a]
+  | y :: ys, half, a => a :: foldLadderGo ys (half / 2) (foldHalve y half a)
+
+private theorem getD_foldLadderGo : ∀ (ys : List FE2) (half k : ℕ) (a : Array FE2),
+    k ≤ ys.length → (foldLadderGo ys half a).getD k #[] = foldHalveN (ys.take k) half a
+  | ys, _, 0, _, _ => by cases ys <;> rfl
+  | [], _, _ + 1, _, hk => by simp at hk
+  | y :: ys, half, k + 1, a, hk => by
+    simp only [foldLadderGo, List.getD_cons_succ, List.take_succ_cons, foldHalveN]
+    exact getD_foldLadderGo ys (half / 2) k (foldHalve y half a) (by simpa using hk)
+
+def eqPreGo : List FE2 → List FE2 → FE2 → List FE2
+  | a :: as, b :: bs, acc => acc :: eqPreGo as bs (m2B acc (1 + a + b))
+  | _, _, acc => [acc]
+
+private theorem getD_eqPreGo : ∀ (as bs : List FE2) (acc : FE2) (l : ℕ),
+    l ≤ as.length → l ≤ bs.length → (eqPreGo as bs acc).getD l 0 = acc * eqPtFB (as.take l) (bs.take l)
+  | as, bs, acc, 0, _, _ => by cases as <;> cases bs <;> simp [eqPreGo, eqPtFB]
+  | [], _, _, _ + 1, ha, _ => by simp at ha
+  | _ :: _, [], _, _ + 1, _, hb => by simp at hb
+  | a :: as, b :: bs, acc, l + 1, ha, hb => by
+    simp only [eqPreGo, List.getD_cons_succ, List.take_succ_cons, eqPtFB, m2B_mul]
+    rw [getD_eqPreGo as bs (acc * (1 + a + b)) l (by simpa using ha) (by simpa using hb), mul_assoc]
+
+private theorem pieceDot8_pc_eq (t : ℕ) (ry lo hi s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6)
+    (e : YSrc × YReg × ℕ) (hwb : wB base6.Ti e.1 t e.2.1.base = e.2.2)
+    (hal : e.2.1.log ≤ ry.length ∧ e.2.1.log ≤ 22 ∧ e.2.1.base % 2 ^ e.2.1.log = 0 ∧ e.2.2 % 2 ^ e.2.1.log = 0) :
+    m2B (eqAtFB (ry.drop e.2.1.log) (e.2.1.base / 2 ^ e.2.1.log))
+      (pcDot8 (ry.take e.2.1.log ++ bitsF (e.2.2 / 2 ^ e.2.1.log) (22 - e.2.1.log)) lo hi s.toArray) =
+      dot8 (fun X => regTermF ry X (wB base6.Ti e.1 t) e.2.1) lo hi s := by
+  obtain ⟨hry, hl22, hbmod, hwbmod⟩ := hal
+  have hlen : (ry.take e.2.1.log ++ bitsF (e.2.2 / 2 ^ e.2.1.log) (22 - e.2.1.log)).length = 22 := by
+    simp [bitsF_length, hry, hl22]
+  rw [m2B_mul, eqAtFB_eq, pcDot8_eq _ lo hi s hlen hlo hhi, ← dot8_mul_left]
+  refine dot8_congr fun j _ => ?_
+  have hXlen : (lo ++ cubePtF 8 j ++ hi).length = 22 := by simp [hlo, hhi, cubePtF_length]
+  unfold regTermF
+  have hcond : e.2.1.log ≤ ry.length ∧ e.2.1.log ≤ (lo ++ cubePtF 8 j ++ hi).length ∧
+      e.2.1.base % 2 ^ e.2.1.log = 0 ∧ e.2.2 % 2 ^ e.2.1.log = 0 :=
+    ⟨hry, by rw [hXlen]; exact hl22, hbmod, hwbmod⟩
+  simp only [hwb, hcond, and_self, ↓reduceIte]
+  have htake : (ry.take e.2.1.log).length = e.2.1.log := by simp [hry]
+  have hXtake : ((lo ++ cubePtF 8 j ++ hi).take e.2.1.log).length = e.2.1.log := by
+    rw [List.length_take, hXlen]; omega
+  have hXdrop : ((lo ++ cubePtF 8 j ++ hi).drop e.2.1.log).length = 22 - e.2.1.log := by
+    rw [List.length_drop, hXlen]
+  have hwpre : (wPre (ry.take e.2.1.log) ((lo ++ cubePtF 8 j ++ hi).take e.2.1.log) (2 ^ e.2.1.log)).1 =
+      eqPtFB (ry.take e.2.1.log) ((lo ++ cubePtF 8 j ++ hi).take e.2.1.log) :=
+    wPre_pow2_eqPtFB' e.2.1.log _ _ htake hXtake
+  rw [hwpre, eqAtF_eq_eqPtFB_bitsF' ((lo ++ cubePtF 8 j ++ hi).drop e.2.1.log), hXdrop]
+  have hcat : eqPtFB (ry.take e.2.1.log ++ bitsF (e.2.2 / 2 ^ e.2.1.log) (22 - e.2.1.log))
+      (lo ++ cubePtF 8 j ++ hi) =
+      eqPtFB (ry.take e.2.1.log) ((lo ++ cubePtF 8 j ++ hi).take e.2.1.log) *
+      eqPtFB (bitsF (e.2.2 / 2 ^ e.2.1.log) (22 - e.2.1.log)) ((lo ++ cubePtF 8 j ++ hi).drop e.2.1.log) := by
+    have hsp := eqPtFB_append (ry.take e.2.1.log ++ bitsF (e.2.2 / 2 ^ e.2.1.log) (22 - e.2.1.log))
+      ((lo ++ cubePtF 8 j ++ hi).take e.2.1.log) ((lo ++ cubePtF 8 j ++ hi).drop e.2.1.log)
+      (by rw [hlen, hXtake]; exact hl22)
+    rw [List.take_append_drop, hXtake, List.take_left' htake, List.drop_left' htake] at hsp
+    exact hsp
+  rw [hcat]
+  ring
+
+def pieceDot8 (t : ℕ) (ry lo hi : List FE2) (hiTab eqPre : Array FE2) (lad : Array (Array FE2))
+    (s : List FE2) (sA : Array FE2) (e : YSrc × YReg × ℕ) : FE2 :=
+  let src := e.1; let p := e.2.1; let wb := e.2.2; let l := p.log
+  if l ≤ ry.length ∧ l ≤ 22 ∧ p.base % 2 ^ l = 0 ∧ wb % 2 ^ l = 0 then
+    if l ≤ 8 then
+      let q := wb / 65536
+      let eHi := if q < 64 then hiTab.getD q 0 else eqAtFB hi q
+      m2B (m2B (eqAtFB (ry.drop l) (p.base / 2 ^ l))
+               (m2B (eqPre.getD l 0) (eqAtFB (lo.drop l) (wb / 2 ^ l))))
+          (m2B eHi (sA.getD ((wb / 256) % 256) 0))
+    else if l ≤ 16 then
+      let q := wb / 65536
+      let eHi := if q < 64 then hiTab.getD q 0 else eqAtFB hi q
+      let fl := lad.getD (l - 8) #[]
+      m2B (m2B (eqAtFB (ry.drop l) (p.base / 2 ^ l)) (eqPre.getD 8 0))
+          (m2B eHi (fl.getD ((wb / 2 ^ l) % 2 ^ (16 - l)) 0))
+    else
+      m2B (eqAtFB (ry.drop l) (p.base / 2 ^ l))
+        (pcDot8 (ry.take l ++ bitsF (wb / 2 ^ l) (22 - l)) lo hi sA)
+  else
+    dot8 (fun X => regTermF ry X (wB base6.Ti src t) p) lo hi s
+
+theorem pieceDot8_eq (t : ℕ) (ry lo hi : List FE2) (hiTab eqPre : Array FE2) (lad : Array (Array FE2))
+    (s : List FE2) (hlo : lo.length = 8) (hhi : hi.length = 6)
+    (hhiTab : hiTab = eqKernelAFB hi)
+    (heqPre : eqPre = (eqPreGo ry lo 1).toArray)
+    (hlad : lad = (foldLadderGo ((ry.drop 8).take 8) 128 s.toArray).toArray)
+    (e : YSrc × YReg × ℕ) (hwb : wB base6.Ti e.1 t e.2.1.base = e.2.2) :
+    pieceDot8 t ry lo hi hiTab eqPre lad s s.toArray e =
+      dot8 (fun X => regTermF ry X (wB base6.Ti e.1 t) e.2.1) lo hi s := by
+  unfold pieceDot8
+  dsimp only
+  by_cases hal : e.2.1.log ≤ ry.length ∧ e.2.1.log ≤ 22 ∧ e.2.1.base % 2 ^ e.2.1.log = 0 ∧ e.2.2 % 2 ^ e.2.1.log = 0
+  · simp only [hal, and_self, ↓reduceIte]
+    by_cases hl8 : e.2.1.log ≤ 8
+    · simp only [hl8, ↓reduceIte]
+      obtain ⟨hry, hl22, hbmod, hwbmod⟩ := hal
+      have hXlen : ∀ j, (lo ++ cubePtF 8 j ++ hi).length = 22 := fun j => by simp [hlo, hhi, cubePtF_length]
+      have hterm : ∀ j < 256,
+          regTermF ry (lo ++ cubePtF 8 j ++ hi) (wB base6.Ti e.1 t) e.2.1 =
+            eqAtF (ry.drop e.2.1.log) (e.2.1.base / 2 ^ e.2.1.log) *
+            (eqPtFB (ry.take e.2.1.log) (lo.take e.2.1.log) * eqAtF (lo.drop e.2.1.log) (e.2.2 / 2 ^ e.2.1.log)) *
+            (eqAtF hi (e.2.2 / 65536) * (if j = (e.2.2 / 256) % 256 then (1 : FE2) else 0)) := by
+        intro j hj
+        unfold regTermF
+        have hcond : e.2.1.log ≤ ry.length ∧ e.2.1.log ≤ (lo ++ cubePtF 8 j ++ hi).length ∧
+            e.2.1.base % 2 ^ e.2.1.log = 0 ∧ e.2.2 % 2 ^ e.2.1.log = 0 :=
+          ⟨hry, by rw [hXlen j]; exact hl22, hbmod, hwbmod⟩
+        simp only [hwb, hcond, and_self, ↓reduceIte]
+        have htake : (lo ++ cubePtF 8 j ++ hi).take e.2.1.log = lo.take e.2.1.log := by
+          rw [List.append_assoc, List.take_append_of_le_length (by omega)]
+        have hdrop : (lo ++ cubePtF 8 j ++ hi).drop e.2.1.log = lo.drop e.2.1.log ++ cubePtF 8 j ++ hi := by
+          rw [List.append_assoc, List.drop_append_of_le_length (by omega), List.append_assoc]
+        rw [htake, hdrop]
+        have hwpre : (wPre (ry.take e.2.1.log) (lo.take e.2.1.log) (2 ^ e.2.1.log)).1 =
+            eqPtFB (ry.take e.2.1.log) (lo.take e.2.1.log) :=
+          wPre_pow2_eqPtFB' e.2.1.log _ _ (by simp [hry]) (by simp [hlo, hl8])
+        rw [hwpre, eqAtF_append, eqAtF_append]
+        have hldrop : (lo.drop e.2.1.log).length = 8 - e.2.1.log := by simp [hlo]
+        have hdiv8 : e.2.2 / 2 ^ e.2.1.log / 2 ^ (lo.drop e.2.1.log).length = e.2.2 / 256 := by
+          rw [hldrop, Nat.div_div_eq_div_mul, ← pow_add, show e.2.1.log + (8 - e.2.1.log) = 8 by omega]; rfl
+        have hdiv16 : e.2.2 / 2 ^ e.2.1.log / 2 ^ (lo.drop e.2.1.log ++ cubePtF 8 j).length = e.2.2 / 65536 := by
+          rw [List.length_append, hldrop, cubePtF_length, Nat.div_div_eq_div_mul, ← pow_add,
+            show e.2.1.log + (8 - e.2.1.log + 8) = 16 by omega]; rfl
+        rw [hdiv8, hdiv16, cubePtF_eq_bitsF]
+        have hbit : eqAtF (bitsF j 8 : List FE2) (e.2.2 / 256) =
+            if j = (e.2.2 / 256) % 256 then 1 else 0 := by
+          rw [eqAtF_mod (bitsF j 8) (e.2.2 / 256), bitsF_length,
+            eqAtF_bitsF_lt hj (Nat.mod_lt _ (by norm_num))]
+          simp only [show (2 ^ 8 : ℕ) = 256 by norm_num, eq_comm]
+        rw [hbit]
+        ring
+      have hePre : eqPre.getD e.2.1.log 0 = eqPtFB (ry.take e.2.1.log) (lo.take e.2.1.log) := by
+        rw [heqPre, getD_toArray, getD_eqPreGo ry lo 1 e.2.1.log hry (by omega), one_mul]
+      have heHi : (if e.2.2 / 65536 < 64 then hiTab.getD (e.2.2 / 65536) 0 else eqAtFB hi (e.2.2 / 65536)) =
+          eqAtF hi (e.2.2 / 65536) := by
+        split_ifs with hq
+        · rw [hhiTab, eqKernelAFB_getD_lt hi _ (by rw [hhi]; exact hq)]
+        · exact eqAtFB_eq hi _
+      unfold dot8
+      rw [sumR_congr' _ (fun j =>
+        eqAtF (ry.drop e.2.1.log) (e.2.1.base / 2 ^ e.2.1.log) *
+          (eqPtFB (ry.take e.2.1.log) (lo.take e.2.1.log) * eqAtF (lo.drop e.2.1.log) (e.2.2 / 2 ^ e.2.1.log)) *
+          (eqAtF hi (e.2.2 / 65536) * (if j = (e.2.2 / 256) % 256 then (1 : FE2) else 0)) * s.getD j 0) 256
+        fun j hj => by dsimp only; rw [hterm j hj]]
+      rw [heHi]
+      simp only [m2B_mul, eqAtFB_eq, sumR_eq_sum', getD_toArray, hePre]
+      symm
+      rw [Finset.sum_eq_single ((e.2.2 / 256) % 256)]
+      · simp only [↓reduceIte, mul_one]; ring
+      · intro j _ hne; simp [hne]
+      · intro hmem; exfalso; exact hmem (Finset.mem_range.mpr (Nat.mod_lt _ (by norm_num)))
+    · simp only [hl8, ↓reduceIte]
+      by_cases hl16 : e.2.1.log ≤ 16
+      · simp only [hl16, ↓reduceIte]
+        rw [← pieceDot8_pc_eq t ry lo hi s hlo hhi e hwb hal]
+        obtain ⟨hry, hl22, _, _⟩ := hal
+        set l := e.2.1.log
+        set m := e.2.2 / 2 ^ l
+        set k := l - 8
+        set r := 16 - l
+        have h22l : 22 - l = r + 6 := by omega
+        have htake8 : (ry.take l ++ bitsF m (22 - l)).take 8 = ry.take 8 := by
+          rw [List.take_append_of_le_length (by simp; omega), List.take_take, show min 8 l = 8 by omega]
+        have hdrop16 : (ry.take l ++ bitsF m (22 - l)).drop 16 = bitsF (e.2.2 / 65536) 6 := by
+          rw [List.drop_append, List.drop_eq_nil_of_le (by simp; omega), List.nil_append]
+          have hlen_t : 16 - (ry.take l).length = r := by simp [hry]; omega
+          rw [hlen_t, h22l, bitsF_drop, show m / 2 ^ r = e.2.2 / 65536 by
+            rw [Nat.div_div_eq_div_mul, ← pow_add, show l + r = 16 by omega]; rfl]
+        have hmid8 : ((ry.take l ++ bitsF m (22 - l)).drop 8).take 8 = (ry.drop 8).take k ++ bitsF m r := by
+          rw [List.drop_append_of_le_length (by simp; omega), List.take_append,
+            List.take_of_length_le (by simp; omega), List.drop_take]
+          have hlen_d : 8 - ((ry.drop 8).take (l - 8)).length = r := by simp; omega
+          rw [hlen_d, h22l, bitsF_take]
+        have hePre8 : eqPre.getD 8 0 = eqPtFB (ry.take 8) lo := by
+          rw [heqPre, getD_toArray, getD_eqPreGo ry lo 1 8 (by omega) (by omega), one_mul,
+            List.take_of_length_le (l := lo) (by omega)]
+        have heHi : (if e.2.2 / 65536 < 64 then hiTab.getD (e.2.2 / 65536) 0 else eqAtFB hi (e.2.2 / 65536)) =
+            eqPtFB (bitsF (e.2.2 / 65536) 6) hi := by
+          rw [← hhi, ← eqAtF_eq_eqPtFB_bitsF' hi (e.2.2 / 65536)]
+          split_ifs with hq
+          · rw [hhiTab, eqKernelAFB_getD_lt hi _ (by rw [hhi]; exact hq)]
+          · exact eqAtFB_eq hi _
+        have hlad_get : lad.getD k #[] = foldHalveN ((ry.drop 8).take k) 128 s.toArray := by
+          rw [hlad, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, ← List.getD_eq_getElem?_getD,
+            getD_foldLadderGo ((ry.drop 8).take 8) 128 k s.toArray (by simp; omega),
+            List.take_take, show min k 8 = k by omega]
+        have hfold : mleFold8 ((ry.drop 8).take k ++ bitsF m r) s.toArray =
+            (lad.getD k #[]).getD (m % 2 ^ r) 0 := by
+          rw [hlad_get, mleFold8_eq, mleFoldA_eq, List.drop_zero, mleFoldB_eq]
+          have hlen8 : ((ry.drop 8).take k).length + r = 8 := by simp; omega
+          have hsum1 : sumR (fun j => s.getD j 0 * eqBitsF 8 j ((ry.drop 8).take k ++ bitsF m r)) (2 ^ 8) =
+              sumR (fun j => s.toArray.getD j 0 * eqBitsF (((ry.drop 8).take k).length + r) j
+                ((ry.drop 8).take k ++ bitsF m r)) (2 ^ (((ry.drop 8).take k).length + r)) := by
+            rw [hlen8]
+            exact sumR_congr' _ _ (2 ^ 8) fun j _ => by rw [getD_toArray]
+          rw [hsum1, sumR_foldHalveN ((ry.drop 8).take k) r (bitsF m r) s.toArray, sumR_eqBitsF_bitsF]
+          rw [show 2 ^ (((ry.drop 8).take k).length + r - 1) = 128 by rw [hlen8]; norm_num]
+        unfold pcDot8
+        simp only [m2B_mul]
+        rw [htake8, hdrop16, hmid8, hePre8, heHi, hfold]
+        ring
+      · simp only [hl16, ↓reduceIte]
+        exact pieceDot8_pc_eq t ry lo hi s hlo hhi e hwb hal
+  · simp only [hal, ↓reduceIte]
+
+def regTotalDot8 (ry2 lo hi : List FE2) (hiTab : Array FE2) (s : List FE2) (sA : Array FE2) : FE2 :=
+  let rty := [ry2.getD yVars 0]
+  let ry := ry2.take yVars
+  let eqPre := (eqPreGo ry lo 1).toArray
+  let lad := (foldLadderGo ((ry.drop 8).take 8) 128 sA).toArray
+  let s0 := baseAllPiecesB0.foldl (fun acc e => acc + pieceDot8 0 ry lo hi hiTab eqPre lad s sA e) 0
+  let s1 := baseAllPiecesB1.foldl (fun acc e => acc + pieceDot8 1 ry lo hi hiTab eqPre lad s sA e) 0
+  m2B (eqAtFB rty 0) s0 + m2B (eqAtFB rty 1) s1
+
+theorem regTotalDot8_eq (ry2 lo hi : List FE2) (hiTab : Array FE2) (s : List FE2) (v : FE2)
+    (hlo : lo.length = 8) (hhi : hi.length = 6) (hhiTab : hiTab = eqKernelAFB hi) :
+    regTotalDot8 ry2 lo hi hiTab s s.toArray = dot8 (regionTotalF (regClaimBFF base6.Ti) ry2 v).f lo hi s := by
+  unfold regTotalDot8 regionTotalF regClaimBFF
+  dsimp only
+  simp only [m2B_mul, eqAtFB_eq, foldl_add_sumF, zero_add]
+  have hsum0 : (baseAllPiecesB0.map (pieceDot8 0 (ry2.take yVars) lo hi hiTab
+      (eqPreGo (ry2.take yVars) lo 1).toArray (foldLadderGo (((ry2.take yVars).drop 8).take 8) 128 s.toArray).toArray
+      s s.toArray)).sum =
+      dot8 (fun X => regSumFB base6.Ti .com 0 (ry2.take yVars) X +
+        regSumFB base6.Ti .sflat 0 (ry2.take yVars) X +
+        regSumFB base6.Ti .sigma 0 (ry2.take yVars) X +
+        regSumFB base6.Ti .ks 0 (ry2.take yVars) X) lo hi s := by
+    have hmap : baseAllPiecesB0.map (pieceDot8 0 (ry2.take yVars) lo hi hiTab
+        (eqPreGo (ry2.take yVars) lo 1).toArray (foldLadderGo (((ry2.take yVars).drop 8).take 8) 128 s.toArray).toArray
+        s s.toArray) =
+        baseAllPiecesB0.map (fun e => dot8 (fun X => regTermF (ry2.take yVars) X (wB base6.Ti e.1 0) e.2.1) lo hi s) :=
+      List.map_congr_left fun e he => pieceDot8_eq 0 (ry2.take yVars) lo hi hiTab _ _ s hlo hhi hhiTab rfl rfl e
+        (regAllPiecesB_wb base6.Ti 0 e he)
+    rw [hmap, ← dot8_list_sum]
+    exact dot8_congr fun j _ => regAllPiecesB_sum base6.Ti 0 (ry2.take yVars) _
+  have hsum1 : (baseAllPiecesB1.map (pieceDot8 1 (ry2.take yVars) lo hi hiTab
+      (eqPreGo (ry2.take yVars) lo 1).toArray (foldLadderGo (((ry2.take yVars).drop 8).take 8) 128 s.toArray).toArray
+      s s.toArray)).sum =
+      dot8 (fun X => regSumFB base6.Ti .com 1 (ry2.take yVars) X +
+        regSumFB base6.Ti .sflat 1 (ry2.take yVars) X +
+        regSumFB base6.Ti .sigma 1 (ry2.take yVars) X +
+        regSumFB base6.Ti .ks 1 (ry2.take yVars) X) lo hi s := by
+    have hmap : baseAllPiecesB1.map (pieceDot8 1 (ry2.take yVars) lo hi hiTab
+        (eqPreGo (ry2.take yVars) lo 1).toArray (foldLadderGo (((ry2.take yVars).drop 8).take 8) 128 s.toArray).toArray
+        s s.toArray) =
+        baseAllPiecesB1.map (fun e => dot8 (fun X => regTermF (ry2.take yVars) X (wB base6.Ti e.1 1) e.2.1) lo hi s) :=
+      List.map_congr_left fun e he => pieceDot8_eq 1 (ry2.take yVars) lo hi hiTab _ _ s hlo hhi hhiTab rfl rfl e
+        (regAllPiecesB_wb base6.Ti 1 e he)
+    rw [hmap, ← dot8_list_sum]
+    exact dot8_congr fun j _ => regAllPiecesB_sum base6.Ti 1 (ry2.take yVars) _
+  rw [hsum0, hsum1, ← dot8_mul_left, ← dot8_mul_left, ← dot8_add]
+  exact dot8_congr fun j _ => by ring
+
+/-! ### Fast `fWhirPBD`, `fRestBD`, `fProgBD`, `FBcBD` -/
+
+private theorem vf_bind_congr {α β : Type} (m : VF α) {f g : α → VF β} (h : ∀ a, f a = g a) :
+    VF.bind m f = VF.bind m g := congrArg (VF.bind m) (funext h)
+
+private theorem vf_guard_congr {α : Type} (b : Bool) {f g : VF α} (h : f = g) :
+    VF.guard b f = VF.guard b g := congrArg (VF.guard b) h
+
+def fWhirPBD (clDot8 : List FE2 → List FE2 → List FE2 → Array FE2 → FE2) (v : FE2) : VF Bool :=
+  VF.bind (fRoundsT 1440448193316782 6) fun rs0 =>
+  VF.bind (fTail2 6 25 32 0 (2 ^ 64) 15 1895939900460 5 (posListF 26 4 21) (valsMidFB true 16 6 26 4 21 rs0)) fun o0 =>
+  let α0 := alphasF 6 rs0
+  let lam0 := o0.qv.getD 6 0
+  let σ1 := gluedCF2 (foldsCF 6 rs0 v) o0.y o0.y' lam0 21 o0.c
+  VF.bind (fRoundsT 1441011088273138 4) fun rs1 =>
+  VF.bind (fTail2 4 23 32 1 (2 ^ 64) 11 857280676220 3 (posListF 25 5 16) (valsMidFB false 12 4 25 5 16 rs1)) fun o1 =>
+  let α1 := alphasF 4 rs1
+  let lam1 := o1.qv.getD 4 0
+  let σ2 := gluedCF2 (foldsCF 4 rs1 σ1) o1.y o1.y' lam1 16 o1.c
+  VF.bind (fRoundsT 1486794361297863 4) fun rs2 =>
+  VF.bind (fE2Reads 260) fun s =>
+  VF.bind fSep fun _ =>
+  VF.bind (fGrpT 985385918172 2) fun qv2 =>
+  VF.bind (fQuery 2 (posListF 23 5 14 qv2)) fun r2 => fun π tr =>
+    if finRowsOKBW 4 23 5 14 8 π rs2 s qv2 r2 then
+      let α2 := alphasF 4 rs2
+      let lo := α1 ++ α2
+      let sA := s.toArray
+      let g1 := glueDot8 4 16 o1.zv lam1 (posNF 25 5 o1.qv) α2 sA
+      let g0 := glueDot8 8 21 o0.zv lam0 (posNF 26 4 o0.qv) lo sA
+      let base := clDot8 lo α0 s sA
+      some (decide (base + g0 + g1 = foldsCF 4 rs2 σ2), tr)
+    else none
+
+theorem fWhirPBD_eq (f : List FE2 → FE2) (clDot8 : List FE2 → List FE2 → List FE2 → Array FE2 → FE2) (v : FE2)
+    (hdot : ∀ lo hi s, lo.length = 8 → hi.length = 6 → clDot8 lo hi s s.toArray = dot8 f lo hi s) :
+    fWhirPBD clDot8 v = fWhirPBB f v := by
+  unfold fWhirPBD fWhirPBB fMidBWS fFinBBWS
+  dsimp only
+  refine vf_bind_congr _ fun rs0 => vf_bind_congr _ fun o0 =>
+    vf_bind_congr _ fun rs1 => vf_bind_congr _ fun o1 =>
+    vf_bind_congr _ fun rs2 => vf_bind_congr _ fun s =>
+    vf_bind_congr _ fun _ => vf_bind_congr _ fun qv2 =>
+    vf_bind_congr _ fun r2 => funext fun π => funext fun tr => ?_
+  split_ifs with hok
+  · have hα0 : (alphasF 6 rs0).length = 6 := alphasF_length 6 rs0
+    have hα1 : (alphasF 4 rs1).length = 4 := alphasF_length 4 rs1
+    have hα2 : (alphasF 4 rs2).length = 4 := alphasF_length 4 rs2
+    have hlo : (alphasF 4 rs1 ++ alphasF 4 rs2).length = 8 := by simp [hα1, hα2]
+    have hg1 := glueDot8_eq 4 16
+      (fun y => glueFB2 15 21 (fun y' => f ((padFB (alphasF 6 rs0 ++ y')).drop 6 ++ (padFB (alphasF 6 rs0 ++ y')).take 6))
+        o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) (alphasF 4 rs1 ++ y))
+      o1.zv (o1.qv.getD 4 0) (posNF 25 5 o1.qv) (alphasF 4 rs2) s hα2
+    have hg0 := glueDot8_eq 8 21
+      (fun y' => f ((padFB (alphasF 6 rs0 ++ y')).drop 6 ++ (padFB (alphasF 6 rs0 ++ y')).take 6))
+      o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) (alphasF 4 rs1 ++ alphasF 4 rs2) s hlo
+    have hbase : directDotB (fun y => f ((padFB (alphasF 6 rs0 ++ (alphasF 4 rs1 ++ alphasF 4 rs2 ++ y))).drop 6 ++
+        (padFB (alphasF 6 rs0 ++ (alphasF 4 rs1 ++ alphasF 4 rs2 ++ y))).take 6)) s 8 =
+        dot8 f (alphasF 4 rs1 ++ alphasF 4 rs2) (alphasF 6 rs0) s := by
+      unfold directDotB dot8
+      refine sumR_congr' _ _ 256 fun j _ => ?_
+      dsimp only
+      have hlen22 : (alphasF 6 rs0 ++ (alphasF 4 rs1 ++ alphasF 4 rs2 ++ cubePtF 8 j)).length = 22 := by
+        simp [hα0, hα1, hα2, cubePtF_length]
+      rw [m2B_mul, padFB_of_len22 _ hlen22, List.drop_left' hα0, List.take_left' hα0]
+    have hassoc : (fun y => glueFB2 15 21
+        (fun y' => f ((padFB (alphasF 6 rs0 ++ y')).drop 6 ++ (padFB (alphasF 6 rs0 ++ y')).take 6))
+        o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) (alphasF 4 rs1 ++ (alphasF 4 rs2 ++ y))) =
+        (fun y => glueFB2 15 21
+        (fun y' => f ((padFB (alphasF 6 rs0 ++ y')).drop 6 ++ (padFB (alphasF 6 rs0 ++ y')).take 6))
+        o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) ((alphasF 4 rs1 ++ alphasF 4 rs2) ++ y)) :=
+      funext fun y => by rw [List.append_assoc]
+    have htot :
+        clDot8 (alphasF 4 rs1 ++ alphasF 4 rs2) (alphasF 6 rs0) s s.toArray +
+          glueDot8 8 21 o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) (alphasF 4 rs1 ++ alphasF 4 rs2) s.toArray +
+          glueDot8 4 16 o1.zv (o1.qv.getD 4 0) (posNF 25 5 o1.qv) (alphasF 4 rs2) s.toArray =
+        directDotB (fun y => glueFB2 11 16
+          (fun y1 => glueFB2 15 21
+            (fun y0 => f ((padFB (alphasF 6 rs0 ++ y0)).drop 6 ++ (padFB (alphasF 6 rs0 ++ y0)).take 6))
+            o0.zv (o0.qv.getD 6 0) (posNF 26 4 o0.qv) (alphasF 4 rs1 ++ y1))
+          o1.zv (o1.qv.getD 4 0) (posNF 25 5 o1.qv) (alphasF 4 rs2 ++ y)) s 8 := by
+      rw [hg1, hassoc, hg0, hbase, hdot _ _ _ hlo hα0]
+    rw [htot]
+  · rfl
+
+private theorem dot8_dotF_go (lo hi s : List FE2) :
+    ∀ (ws : List FE2) (cs : List FClaim) (accD : FE2) (accF : List FE2 → FE2),
+      accD = dot8 accF lo hi s →
+      dot8 (fun x => (List.zipWith (· * ·) ws (cs.map fun c => c.f x)).foldl (· + ·) (accF x)) lo hi s =
+        (List.zipWith (· * ·) ws (cs.map fun c => dot8 c.f lo hi s)).foldl (· + ·) accD := by
+  intro ws
+  induction ws with
+  | nil => intro cs accD accF hacc; exact hacc.symm
+  | cons w ws ih =>
+    intro cs accD accF hacc
+    cases cs with
+    | nil => exact hacc.symm
+    | cons c cs =>
+      simp only [List.map_cons, List.zipWith_cons_cons, List.foldl_cons]
+      refine ih cs (accD + w * dot8 c.f lo hi s) (fun x => accF x + w * c.f x) ?_
+      rw [dot8_add, dot8_mul_left, hacc]
+
+private theorem batch8_dot8 (γ : FE2) (c0 c1 c2 c3 c4 c5 c6 c7 : FClaim) (lo hi s : List FE2) :
+    dot8 (batchF γ [c0, c1, c2, c3, c4, c5, c6, c7]).f lo hi s =
+      dotF (powersF γ 8) [dot8 c0.f lo hi s, dot8 c1.f lo hi s, dot8 c2.f lo hi s, dot8 c3.f lo hi s,
+        dot8 c4.f lo hi s, dot8 c5.f lo hi s, dot8 c6.f lo hi s, dot8 c7.f lo hi s] := by
+  have h0 : (0 : FE2) = dot8 (fun _ => 0) lo hi s := by unfold dot8; simp [sumR_zero']
+  exact dot8_dotF_go lo hi s (powersF γ 8) [c0, c1, c2, c3, c4, c5, c6, c7] 0 (fun _ => 0) h0
+
+def fCommitBD : VF ((List FE2 × FE2) × (List FE2 × FE2)) :=
+  VF.bind (fCommit ((levsB P17B).getD 0 default).ht ((levsB P17B).getD 0 default).wd) fun _ =>
+  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
+  VF.bind (fGrp (P17B.lvl 0).gOod (2 * P17B.M - 1)) fun z =>
+  VF.bind fReadF fun y => VF.bind fReadF fun y' => VF.pure ((z.take P17B.M, y), (z.drop P17B.M, y'))
+
+def fRestBD (i : ProgB.InstB) (ev : List FE2 → FE2) (pwBS : FE2 → PwFn)
+    (pB : List FE2) (c0 c1 : List FE2 × FE2) : VF Bool :=
+  VF.bind (VBMulti.fSpCaller6MultiB 13) fun spO =>
+  VF.bind (fE2Samples gC1 (12 + 1 + 5)) fun kc =>
+  VF.bind (fTypedProgBBS i.Ti ev i.pwA pwBS (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2) pB) fun o =>
+  let s1 : SliceF := ⟨spO.2.2.2.pt ++ bitsF 0 1, spO.2.2.2.s⟩
+  let s2 : SliceF := sWOfF o
+  VF.guard (decide (2 + 6 ≤ P17B.J₀)) <|
+  VF.guard (decide (Params17BS.admitsT ((P17B.J₀ + 1) * P17B.L₀) Params17BS.batchT = true ∧
+      Params17BS.batchT ≤ 2 ^ 64 ∧ s1.pt.length = P17B.M ∧ s2.pt.length = P17B.M)) <|
+  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
+  VF.bind fRead fun _ =>
+  VF.bind (fSamples 17) fun as =>
+  VF.guard (powHeadT Params17BS.batchT as) <|
+  let ro := ringOutB1F as
+  let cf := ringCoefficientsB ro.1.1 ro.1.2
+  let vR1 := ringTargetB (FE2.ofK FK.x) (List.ofFn fun z : Fin 64 => s1.s.getD z 0) ro.1.1 ro.1.2
+  let vR2 := ringTargetB (FE2.ofK FK.x) (List.ofFn fun z : Fin 64 => s2.s.getD z 0) ro.1.1 ro.1.2
+  let clV := dotF (powersF ro.2 8) [c0.2, c1.2, vR1, vR2, spO.2.2.1.cout, spO.2.1.getD 0 0, 0, sumF o.rv]
+  let clDot8 : List FE2 → List FE2 → List FE2 → Array FE2 → FE2 := fun lo hi s sA =>
+    let hiTab := eqKernelAFB hi
+    let d0 := pcDot8Safe c0.1 lo hi s sA
+    let d1 := pcDot8Safe c1.1 lo hi s sA
+    let dr1 := ringDot8 s1.pt cf lo hi s sA
+    let dr2 := ringDot8 s2.pt cf lo hi s sA
+    let dOut := cOutDot8 spO.1 spO.2.2.1.sl lo hi s sA
+    let dLane := laneDot8Safe (spO.2.1.drop 1) spO.1 200 25 9 lo hi hiTab s sA
+    let dLink := cLinkDot8 kc lo hi hiTab s sA
+    let dReg := regTotalDot8 o.ry2 lo hi hiTab s sA
+    dotF (powersF ro.2 8) [d0, d1, dr1, dr2, dOut, dLane, dLink, dReg]
+  fWhirPBD clDot8 clV
+
+def fProgBD (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2)
+    (pwS : Hdr → List FE2 → FE2 → PwFn) (x : Hdr) : VF Bool :=
+  VF.bind (fE2Reads phiVarsE) fun pB => VF.bind fCommitBD fun c => fRestBD (iB x) ev (pwS x pB) pB c.1 c.2
+
+private theorem vf_bind_pure_left {α β : Type} (a : α) (f : α → VF β) :
+    VF.bind (VF.pure a) f = f a := rfl
+
+private theorem vf_bind_assoc {α β γ : Type} (m : VF α) (f : α → VF β) (g : β → VF γ) :
+    VF.bind (VF.bind m f) g = VF.bind m (fun a => VF.bind (f a) g) := by
+  funext π tr; unfold VF.bind; cases m π tr <;> rfl
+
+private theorem vf_bind_guard_left {α β : Type} (b : Bool) (m : VF α) (f : α → VF β) :
+    VF.bind (VF.guard b m) f = VF.guard b (VF.bind m f) := by
+  funext π tr; unfold VF.guard VF.bind; cases b <;> rfl
+
+theorem fProgBD_eq (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2)
+    (pwS : Hdr → List FE2 → FE2 → PwFn) :
+    fProgBD iB ev pwS = fProgBB iB ev tyFfastB pwS := by
+  funext x
+  unfold fProgBD fProgBB fCommitBD fCommitBB fRestBD fRestBB fSpongeBodyBB spSBFB
+    fRingPhaseBB claimOfBHFB tyFfastB claimsBFF
+  simp only [vf_bind_assoc, vf_bind_pure_left, vf_bind_guard_left]
+  refine vf_bind_congr _ fun pB =>
+    vf_bind_congr _ fun _ =>
+    vf_bind_congr _ fun _ =>
+    vf_bind_congr _ fun z =>
+    vf_bind_congr _ fun y =>
+    vf_bind_congr _ fun y' =>
+    vf_bind_congr _ fun spO =>
+    vf_bind_congr _ fun kc =>
+    vf_bind_congr _ fun o => ?_
+  dsimp only [List.length_cons, List.length_append, List.length_nil, List.take_succ_cons,
+    List.drop_succ_cons, List.drop_zero, List.take_zero, List.cons_append, List.nil_append]
+  refine vf_guard_congr _ <| vf_guard_congr _ <|
+    vf_bind_congr _ fun _ =>
+    vf_bind_congr _ fun _ =>
+    vf_bind_congr _ fun as =>
+    vf_guard_congr _ ?_
+  refine fWhirPBD_eq _ _ _ fun lo hi s hlo hhi => ?_
+  dsimp only [List.drop]
+  rw [batch8_dot8]
+  refine congrArg (dotF (powersF (ringOutB1F as).2 8)) ?_
+  simp only [List.cons.injEq, and_true]
+  exact ⟨pcDot8Safe_eq _ lo hi s hlo hhi,
+    pcDot8Safe_eq _ lo hi s hlo hhi,
+    ringDot8_eq ⟨spO.2.2.2.pt ++ bitsF 0 1, spO.2.2.2.s⟩ (ringOutB1F as).1.1 (ringOutB1F as).1.2 lo hi s hlo hhi,
+    ringDot8_eq (sWOfF o) (ringOutB1F as).1.1 (ringOutB1F as).1.2 lo hi s hlo hhi,
+    cOutDot8_eq spO.1 spO.2.2.1.sl lo hi s spO.2.2.1.cout hlo hhi,
+    laneDot8Safe_eq (spO.2.1.drop 1) spO.1 200 25 9 (spO.2.1.getD 0 0) lo hi (eqKernelAFB hi) s hlo hhi rfl,
+    cLinkDot8_eq kc lo hi (eqKernelAFB hi) s hlo hhi rfl,
+    regTotalDot8_eq o.ry2 lo hi (eqKernelAFB hi) s (sumF o.rv) hlo hhi rfl⟩
+
+/-- Fast shape-B verifier with factored terminal inner product (`directDot8`). -/
+def FBcBD (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2)
+    (pwS : Hdr → List FE2 → FE2 → PwFn) (π : ByteArray) (acc : List NV) : Bool :=
+  match fProgBD iB ev pwS (hdrView P17B (hdrBytesB π)) π acc.reverse with
+  | some (b, []) => b
+  | _ => false
+
+theorem FBcBD_eq (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2)
+    (pwS : Hdr → List FE2 → FE2 → PwFn)
+    (h : ∀ x pB y, (pwS x pB y).f = (iB x).pwB (pB.map FE2.toE2) (FE2.toE2 y)) :
+    FBcBD iB ev pwS = FBc iB ev tyFfastB := by
+  funext π acc
+  simp only [FBcBD, FBc, fProgBD_eq, fProgBB_eq iB ev tyFfastB pwS h]
+  rfl
+
+end DirectDot8
+
+end Lvm6.Subfield32.Fast

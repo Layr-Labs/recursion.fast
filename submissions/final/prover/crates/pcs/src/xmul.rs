@@ -30,7 +30,16 @@ impl Coef for F64 {
     }
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
-        std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        {
+            primitives::field::x8::F64x8::load(&v)
+                .mul_even(primitives::field::x8::F64x8::load(&k))
+                .to_array()
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+        {
+            std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        }
     }
 }
 
@@ -43,16 +52,15 @@ impl Coef for F128 {
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
         F128x8::from_array(&v)
-            .mul_base_unreduced(F64x8::from_array(&k))
-            .reduce_lanes()
+            .mul_base_even(F64x8::from_array(&k))
             .to_array()
     }
 }
 
 /// `A_t` for every `t < 64`.
 fn constants() -> &'static [F64; 64] {
-    static A: OnceLock<[F64; 64]> = OnceLock::new();
-    A.get_or_init(|| {
+    static A: [OnceLock<[F64; 64]>;2] = [const {OnceLock::new()};2];
+    A[usize::from(verifier::subdomain::active())].get_or_init(|| {
         let roots = crate::whir_induce::eval_sk_at_vks(63);
         let mut a = [F64::ONE; 64];
         for t in 1..64 {

@@ -1,19 +1,16 @@
--- New for H6 (shape B, helper L3): the computable twin of shape B's typed phase (`Lvm6PhBTySpec.typedProgB`): the
--- zerocheck over Q2 (21 τ), the wiring sumcheck over Q2 (22 rounds, no final check), the relayout split by `t_y`,
--- the three-claim fold (`Φ_Q` evaluated once, at the fold's line point, scaled by `facQ2`), the deferred wiring
--- check with copy B's PUB at `y_B`, the doubled mini-bus.
+-- Computable twin of shape B's typed phase (`Lvm6PhBTySpec.typedProgB`, `M = 22`, zero Hotwire,
+-- zero mini-bus, zero relayout): zerocheck over Q2 (21 τ), wiring sumcheck over Q2 (22 rounds),
+-- 3-claim accumulator check (`Φ_Q` evaluated three times), deferred wiring check.
 import Lvm6VTwBFold
-import Lvm6VTwBMb
 import Lvm6PhBTySpec
 
 /-!
-# Fast twin: the shape-B typed phase
+# Fast twin: the shape-B typed phase (`M = 22`, zero Hotwire)
 
-* `fZeroQ2`/`tw_zeroQ2`, `fWireSumQ2`/`tw_wireSumQ2` (with the length of `r_y ‖ t_y`), `fRelayQ2`/`tw_relayQ2`.
+* `fZeroQ2`/`tw_zeroQ2`.
 * `facQ2_toE2`, `virtBF`, `toE2_virtBF`.
-* `OutBF`, `outBD`; **`fTypedProgB`**, **`tw_typedProgB : TwinF outBD (typedProgB Ti pwA pwB tabs acc pB) (fTypedProgB …)`**
-  under the deployed layout facts (`Ti.Ok`, `TyLayOk Ti`, `StreamRegs6 Ti`), an evaluator `ev` of `Φ_Q`
-  (`PhiOk ev Ti.Q Ti.lay`), and copy B's public words `pwB (toE2 y) = pwBF y`.
+* `WireOutF`, `woD`, `fWireSumQ2`, `tw_wireSumQ2`.
+* `OutBF`, `outBD`, **`fTypedProgB`**, **`tw_typedProgB`**.
 -/
 
 set_option autoImplicit false
@@ -23,7 +20,7 @@ namespace Lvm6.V
 
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop Lvm.M3
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm6.Ty (TInst6 wGE virtE gTau gZero gGamma gWire relayRounds relayKernE)
+open Lvm6.Ty (TInst6 wGE virtE gTau gZero gGamma gWire)
 open Lvm6.QD (TyLayOk StreamRegs6)
 open Lvm6.Q2 (facQ2)
 
@@ -32,7 +29,8 @@ open Lvm6.Q2 (facQ2)
 /-- **Fast `PhB.zeroProgQ2`.** -/
 def fZeroQ2 : VF (List FE2 × List FE2) :=
   VF.bind (fE2Samples gTau PhB.xVars2) fun τ => VF.bind (fSumcheck gZero 0 3 (τ.map some)) fun rf =>
-  VF.bind (fE2Reads 3) fun v =>
+  VF.bind (fE2Reads 2) fun v2 =>
+  let v : List FE2 := [v2.getD 0 0, v2.getD 1 0, rf.2 + v2.getD 0 0 * v2.getD 1 0]
   VF.guard (decide (rf.2 = v.getD 0 0 * v.getD 1 0 + v.getD 2 0)) (VF.pure (rf.1, v))
 
 theorem tw_zeroQ2 : TwinF l2D PhB.zeroProgQ2 fZeroQ2 := by
@@ -41,52 +39,15 @@ theorem tw_zeroQ2 : TwinF l2D PhB.zeroProgQ2 fZeroQ2 := by
   have h := tw_sumcheck gZero 3 (τ.map some) 0
   rw [toE2_zero', List.map_map, show (Option.map FE2.toE2 ∘ some) = (some ∘ FE2.toE2) from rfl,
     ← List.map_map] at h
-  refine tw_bind h fun rf => tw_bind (tw_e2Reads 3) fun v => tw_guard _ _ ?_ (tw_pure rfl)
+  refine tw_bind h fun rf => tw_bind (tw_e2Reads 2) fun v2 => ?_
+  have hv : PhB.abc3 (scD rf).2 (v2.map FE2.toE2) =
+      ([v2.getD 0 0, v2.getD 1 0, rf.2 + v2.getD 0 0 * v2.getD 1 0] : List FE2).map FE2.toE2 := by
+    simp only [scD, PhB.abc3, List.map_cons, List.map_nil, toE2_getD, toE2_mul', toE2_add', toE2_zero']
+  rw [hv]
+  generalize ([v2.getD 0 0, v2.getD 1 0, rf.2 + v2.getD 0 0 * v2.getD 1 0] : List FE2) = v
+  refine tw_guard _ _ ?_ (tw_pure rfl)
   simp only [scD, ← toE2_getD, ← toE2_mul', ← toE2_add']
   exact toE2_eq_iff _ _
-
-/-! ## Wiring sumcheck over Q2 -/
-
-/-- **Fast `PhB.wireSumQ2`** (γ, 22 rounds, `vs`, `rv`; the final check deferred). -/
-def fWireSumQ2 (v : List FE2) : VF (FE2 × (List FE2 × FE2) × List FE2 × List FE2) :=
-  VF.bind (fE2Sample gGamma) fun γ =>
-  VF.bind (fSumcheck gWire (wBatchF γ v) 3 (List.replicate (yVars + 1) none)) fun rf =>
-  VF.bind (fE2Reads 4) fun vs => VF.bind (fE2Reads 4) fun rv => VF.pure (γ, rf, vs, rv)
-
-/-- The decoding of the wiring sumcheck's value. -/
-def wsD (r : FE2 × (List FE2 × FE2) × List FE2 × List FE2) : E2 × (List E2 × E2) × List E2 × List E2 :=
-  (FE2.toE2 r.1, scD r.2.1, r.2.2.1.map FE2.toE2, r.2.2.2.map FE2.toE2)
-
-theorem tw_wireSumQ2 (v : List FE2) (v' : List E2) (hv : v' = v.map FE2.toE2) :
-    TwinP (fun r => r.2.1.1.length = yVars + 1) wsD (PhB.wireSumQ2 v') (fWireSumQ2 v) := by
-  subst hv
-  unfold PhB.wireSumQ2 fWireSumQ2
-  refine tw_bindG (tw_e2Sample _) fun γ => ?_
-  beta_reduce
-  rw [← toE2_wBatchF]
-  exact twP_bind (tw_sumcheckPlainL _ _ _ _) fun rf hrf => tw_bindG (tw_e2Reads 4) fun vs =>
-    tw_bindG (tw_e2Reads 4) fun rv => twP_pure rfl hrf
-
-/-! ## Relayout over Q2 -/
-
-/-- **Fast `PhB.relayProgQ2 Ti ry t_y v_S`** (18 rounds, `S_A, S_B`, the kernel times the `t_y` split). -/
-def fRelayQ2 (Ti : TInst6) (ry : List FE2) (ty vS : FE2) : VF (List FE2 × List FE2) :=
-  VF.bind (fSumcheck gWire vS 3 (List.replicate relayRounds none)) fun rf => VF.bind (fE2Reads 2) fun s =>
-  VF.guard (decide (rf.2 = kernF Ti ry rf.1 * (eqAtF [ty] 0 * s.getD 0 0 + eqAtF [ty] 1 * s.getD 1 0)))
-    (VF.pure (rf.1, s))
-
-theorem tw_relayQ2 {Ti : TInst6} (hok : Ti.Ok) (hS : StreamRegs6 Ti) (ry : List FE2) (hry : ry.length = yVars)
-    (ty vS : FE2) (ry' : List E2) (ty' vS' : E2) (h1 : ry' = ry.map FE2.toE2) (h2 : ty' = FE2.toE2 ty)
-    (h3 : vS' = FE2.toE2 vS) : TwinF l2D (PhB.relayProgQ2 Ti ry' ty' vS') (fRelayQ2 Ti ry ty vS) := by
-  subst h1 h2 h3
-  unfold PhB.relayProgQ2 fRelayQ2
-  refine twP_bind (tw_sumcheckPlainL _ _ _ _) fun rf hrf => tw_bind (tw_e2Reads 2) fun s => ?_
-  refine tw_guard _ _ ?_ (tw_pure rfl)
-  refine Iff.trans (Eq.congr_right ?_) (toE2_eq_iff _ _)
-  simp only [scD]
-  rw [Lvm6.QD.relayKern_eq hok hS _ _ (by simp [hry]) (by simp [hrf])]
-  simp only [kernF, ← coe_tE, map_mul, map_add, map_eqAtF, map_eqEvalF, List.map_drop, List.map_take, map_getD,
-    List.map_cons, List.map_nil]
 
 /-! ## The copy factor and the deferred check's executable part -/
 
@@ -104,50 +65,113 @@ theorem toE2_virtBF {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (pwA : ℕ �
   simp only [virtBF, PhB.virtB, PhB.cB, toE2_add', toE2_mul', toE2_virtF hok hlay _ _ hry, hpw, toE2_eqAtF,
     List.map_cons, List.map_nil]
 
+/-- `PhB.wBitEval` in the word field (`W = h42` 16 bit-plane evaluation). -/
+def wBitEvalF (ry : List FE2) (ty : FE2) (ws : List FE2) : FE2 :=
+  ∑ t ∈ Finset.range 2, eqAtF [ty] t *
+    ∑ idx ∈ Finset.range 8, eqAtF (ry.drop 16) (NodeB.wHalfs.getD idx 0) * ws.getD (8 * t + idx) 0
+
+theorem toE2_wBitEvalF (ry : List FE2) (ty : FE2) (ws : List FE2) :
+    FE2.toE2 (wBitEvalF ry ty ws) = PhB.wBitEval (ry.map FE2.toE2) (FE2.toE2 ty) (ws.map FE2.toE2) := by
+  unfold wBitEvalF PhB.wBitEval PhB.cB
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [map_mul, map_sum, coe_tE, toE2_eqAtF]
+  simp only [List.map_cons, List.map_nil]
+  congr 1
+  refine Finset.sum_congr rfl fun idx _ => ?_
+  rw [toE2_mul', toE2_eqAtF, List.map_drop, toE2_getD]
+
+/-! ## Wiring sumcheck over Q2 (`43L` `W = h42`) -/
+
+/-- Output of `fWireSumQ2` in the word field. -/
+abbrev WireOutF : Type := FE2 × (List FE2 × FE2) × List FE2 × List FE2
+
+/-- Its decoding. -/
+def woD (r : WireOutF) : E2 × (List E2 × E2) × List E2 × List E2 :=
+  (FE2.toE2 r.1, scD r.2.1, r.2.2.1.map FE2.toE2, r.2.2.2.map FE2.toE2)
+
+/-- **Fast `PhB.wireSumQ2 v`**: `γ`, 22 plain rounds from `wBatch_γ(v)`, `E(4)` matrix values, `E(16)` `W` planes. -/
+def fWireSumQ2 (v : List FE2) : VF WireOutF :=
+  VF.bind (fE2Sample gGamma) fun γ =>
+  VF.bind (fSumcheck gWire (wBatchF γ v) 3 (List.replicate (yVars + 1) none)) fun rf =>
+  VF.bind (fE2Reads 4) fun vs => VF.bind (fE2Reads 16) fun ws =>
+  VF.pure (γ, rf, vs, ws)
+
+theorem tw_wireSumQ2 (v : List FE2) (v' : List E2) (hv : v' = v.map FE2.toE2) :
+    TwinP (fun r => r.2.1.1.length = yVars + 1) woD (PhB.wireSumQ2 v') (fWireSumQ2 v) := by
+  subst hv
+  unfold PhB.wireSumQ2 fWireSumQ2
+  refine tw_bindG (tw_e2Sample gGamma) fun γ => ?_
+  beta_reduce
+  rw [← toE2_wBatchF]
+  exact twP_bind (tw_sumcheckPlainL _ _ _ _) fun rf hrf => tw_bindG (tw_e2Reads 4) fun vs =>
+    tw_bindG (tw_e2Reads 16) fun ws => twP_pure (by simp only [woD, scD]) hrf
+
 /-! ## The typed phase -/
 
 /-- What the fast typed phase hands on (`PhB.OutB` in the word field). -/
 structure OutBF where
+  /-- The wiring point `r_y ‖ t_y`. -/
   ry2 : List FE2
+  /-- The algebraically recovered single committed non-`W` region sum. -/
   rv : List FE2
-  r : List FE2 × List FE2
-  cl : List FClaim
+  /-- The 16 claimed `W = h42` bit-plane evaluations at `r_y[0..16]`. -/
+  wSlices : List FE2
 
 /-- Its decoding. -/
-def outBD (o : OutBF) : PhB.OutB := ⟨o.ry2.map FE2.toE2, o.rv.map FE2.toE2, l2D o.r, o.cl.map FClaim.dec⟩
+def outBD (o : OutBF) : PhB.OutB :=
+  ⟨o.ry2.map FE2.toE2, o.rv.map FE2.toE2, o.wSlices.map FE2.toE2⟩
 
-/-- **Fast `PhB.typedProgB`** (`ev` evaluates `Φ_Q`; copy B's public words `pwBF y_B`). -/
-def fTypedProgB (Ti : TInst6) (ev : List FE2 → FE2) (pwA : ℕ → FK) (pwBF : FE2 → ℕ → FK) (tabs : List Tab)
+/-- **Fast `PhB.typedProgB`** (`ev` evaluates `Φ_Q`; algebraic `rv0` recovery with retained wiring guard). -/
+def fTypedProgB (Ti : TInst6) (ev : List FE2 → FE2) (pwA : ℕ → FK) (pwBF : FE2 → ℕ → FK)
     (acc : List FE2 × FE2) (pB : List FE2) : VF OutBF :=
-  VF.bind fZeroQ2 fun z => VF.bind (fWireSumQ2 z.2) fun w =>
-  VF.bind (fRelayQ2 Ti (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) (w.2.2.2.getD 1 0)) fun r =>
+  VF.bind fZeroQ2 fun z =>
+  VF.bind (fWireSumQ2 z.2) fun w =>
   VF.bind (fAccProgB ev (facQ2 (z.1.getD xVars 0) (w.2.1.1.getD yVars 0)) acc.2 acc.1 pB
       (z.1.take xVars ++ w.2.1.1.take yVars) w.2.2.1) fun yB =>
-  VF.guard (decide (w.2.1.2 = wGF w.1 w.2.2.1 * (sumF w.2.2.2 +
-      virtBF Ti pwA pwBF (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) yB)))
-    (VF.bind (fMiniBusB PhB.LB tabs) fun cl => VF.pure ⟨w.2.1.1, w.2.2.2, r, cl⟩)
+  let d := wGF w.1 w.2.2.1
+  let ry := w.2.1.1.take yVars
+  let ty := w.2.1.1.getD yVars 0
+  let virt := virtBF Ti pwA pwBF ry ty yB
+  let wEval := wBitEvalF ry ty w.2.2.2
+  let rv0 := w.2.1.2 * d⁻¹ + virt + wEval
+  VF.guard (decide (w.2.1.2 = d * (rv0 + wEval + virt)))
+    (VF.pure ⟨w.2.1.1, [rv0], w.2.2.2⟩)
 
-theorem tw_typedProgB {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (hS : StreamRegs6 Ti)
+theorem tw_typedProgB {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (_hS : StreamRegs6 Ti)
     {ev : List FE2 → FE2} (htab : PhiOk ev Ti.Q Ti.lay) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK)
-    (pwBF : FE2 → ℕ → FK) (hpw : ∀ y, pwB (FE2.toE2 y) = pwBF y) (tabs : List Tab) (acc : List FE2 × FE2)
+    (pwBF : FE2 → ℕ → FK) (hpw : ∀ y, pwB (FE2.toE2 y) = pwBF y) (acc : List FE2 × FE2)
     (pB : List FE2) (acc' : List E2 × E2) (pB' : List E2)
     (hacc : acc' = (acc.1.map FE2.toE2, FE2.toE2 acc.2)) (hpB : pB' = pB.map FE2.toE2) :
-    TwinF outBD (PhB.typedProgB Ti pwA pwB tabs acc' pB') (fTypedProgB Ti ev pwA pwBF tabs acc pB) := by
+    TwinF outBD (PhB.typedProgB Ti pwA pwB acc' pB') (fTypedProgB Ti ev pwA pwBF acc pB) := by
   subst hacc hpB
   unfold PhB.typedProgB fTypedProgB
   refine tw_bind tw_zeroQ2 fun z => ?_
   refine twP_bind (tw_wireSumQ2 z.2 _ rfl) fun w hw => ?_
   have hry : (w.2.1.1.take yVars).length = yVars := by simp [hw]
-  refine tw_bind (tw_relayQ2 hok hS _ hry _ _ _ _ _ (by simp [wsD, scD, List.map_take])
-    (toE2_getD _ _).symm (toE2_getD _ _).symm) fun r => ?_
   have hacc := tw_accProgB htab (facQ2 (z.1.getD xVars 0) (w.2.1.1.getD yVars 0)) acc.2 acc.1 pB
     (z.1.take xVars ++ w.2.1.1.take yVars) w.2.2.1
   rw [← facQ2_toE2, toE2_getD, toE2_getD, List.map_append, List.map_take, List.map_take] at hacc
   refine tw_bind hacc fun yB => ?_
-  refine tw_guard _ _ ?_ (tw_bind (tw_miniBusB _ _) fun cl => tw_pure rfl)
-  refine Iff.trans (Eq.congr_right ?_) (toE2_eq_iff _ _)
-  rw [toE2_mul', toE2_wGF, toE2_add', toE2_sumF, toE2_virtBF hok hlay pwA pwB pwBF hpw _ hry, toE2_getD,
-    List.map_take]
-  rfl
+  simp only [woD, scD]
+  have hd : FE2.toE2 (wGF w.1 w.2.2.1) = wGE (FE2.toE2 w.1) (w.2.2.1.map FE2.toE2) := toE2_wGF _ _
+  have hvirt : FE2.toE2 (virtBF Ti pwA pwBF (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) yB) =
+      PhB.virtB Ti pwA pwB ((w.2.1.1.map FE2.toE2).take yVars) ((w.2.1.1.map FE2.toE2).getD yVars 0) (FE2.toE2 yB) := by
+    rw [← List.map_take, ← toE2_getD]
+    exact toE2_virtBF hok hlay pwA pwB pwBF hpw _ hry _ _
+  have hwe : FE2.toE2 (wBitEvalF (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) w.2.2.2) =
+      PhB.wBitEval ((w.2.1.1.map FE2.toE2).take yVars) ((w.2.1.1.map FE2.toE2).getD yVars 0) (w.2.2.2.map FE2.toE2) := by
+    rw [← List.map_take, ← toE2_getD]
+    exact toE2_wBitEvalF _ _ _
+  have hrv : FE2.toE2 (w.2.1.2 * (wGF w.1 w.2.2.1)⁻¹ +
+        virtBF Ti pwA pwBF (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) yB +
+        wBitEvalF (w.2.1.1.take yVars) (w.2.1.1.getD yVars 0) w.2.2.2) =
+      FE2.toE2 w.2.1.2 * (wGE (FE2.toE2 w.1) (w.2.2.1.map FE2.toE2))⁻¹ +
+        PhB.virtB Ti pwA pwB ((w.2.1.1.map FE2.toE2).take yVars) ((w.2.1.1.map FE2.toE2).getD yVars 0) (FE2.toE2 yB) +
+        PhB.wBitEval ((w.2.1.1.map FE2.toE2).take yVars) ((w.2.1.1.map FE2.toE2).getD yVars 0) (w.2.2.2.map FE2.toE2) := by
+    rw [toE2_add', toE2_add', toE2_mul', FE2.toE2_inv, hd, hvirt, hwe]
+  refine tw_guard _ _ ?_ (tw_pure (by simp only [outBD, List.map_cons, List.map_nil, hrv]))
+  rw [← hrv, ← hd, ← hwe, ← hvirt, ← toE2_add', ← toE2_add', ← toE2_mul']
+  exact toE2_eq_iff _ _
 
 end Lvm6.V
