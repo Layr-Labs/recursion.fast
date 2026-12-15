@@ -17,6 +17,40 @@ use primitives::field::{F64, F128};
 pub use crate::stack_open::six::{LaneTerm, PointTerm, RingTerm, low_vars};
 pub use crate::tensor_algebra::DEGREE_E;
 
+/// Entry of X times a lane in the novel basis. Used for the rows where a
+/// carry crosses a 16-word boundary during the input opening.
+#[inline]
+pub fn shifted_word(lane: &[F64], c: usize) -> F64 {
+    crate::xmul::x_at(lane, c)
+}
+
+/// Unweighted coordinate projections of X times an even lane. The first
+/// sixteen rows are bit MLEs, one per low nibble, at all the other row
+/// coordinates. Row 16 is the same MLE of (X lane)[16 j].
+///
+/// For i != 0, t = v2(i) < 4, both operands of the recurrence in xmul.rs
+/// stay inside the same group of 16. Group by t and apply A_t *after*
+/// transposition, when the word bits are the bits of a base-field value.
+pub fn shifted_projection(s: &[[F128; 64]; 17], low: &[F128]) -> [F64; DEGREE_E] {
+    use crate::tensor_algebra::transpose_s_hat;
+    assert_eq!(low.len(), 16);
+    let mut out = transpose_s_hat(&s[16].map(|x| x * low[0]));
+    for t in 0..4 {
+        let step = 1 << t;
+        let mut sum = [F128::ZERO; 64];
+        for i in (step..16).step_by(2 * step) {
+            for (z, dst) in sum.iter_mut().enumerate() {
+                *dst += low[i] * (s[i - 1][z] + s[i + step - 1][z]);
+            }
+        }
+        let a = crate::xmul::coeff(step);
+        for (v, x) in out.iter_mut().zip(transpose_s_hat(&sum)) {
+            *v += x * a;
+        }
+    }
+    out
+}
+
 /// The `w`-th `F₂`-coordinate basis element of `E` (the order of a ring term's weights).
 pub fn coordinate_basis(w: usize) -> F128 {
     crate::ring_switch::coordinate_basis(w)
@@ -40,9 +74,49 @@ impl Level0 {
         points: &[PointTerm],
         lanes: &[LaneTerm],
         rings: &[RingTerm],
+        keep_stack: bool,
     ) -> Self {
         let basis = crate::stack_open::six::initial_basis6(&stack, log_n, lane_vars, points, lanes, rings);
-        Self(LaneRounds::new(stack, basis, 1 << lane_vars, false))
+        Self(LaneRounds::new(stack, basis, 1 << lane_vars, keep_stack))
+    }
+
+    /// Supply all original lanes evaluated at the row prefix of a point term.
+    /// The caller must use the very same stack and point as the opening.
+    pub fn reuse_point(&mut self, point: &[F128], lanes: &[F128]) {
+        let c = self.0.terms.point_column(point);
+        self.0.cache(c, 1, lanes.to_vec(), false);
+    }
+
+    /// Supply the corresponding 64 bit-slice evaluations for a ring term.
+    /// Transposition turns slices into the 128 unweighted coordinate columns.
+    pub fn reuse_ring(&mut self, point: &[F128], lanes: &[[F128; 64]], shifted: &[[F64; DEGREE_E]]) {
+        let c = self.0.terms.ring_column(point);
+        let values = lanes.iter().flat_map(crate::tensor_algebra::transpose_s_hat).map(F128::from).collect();
+        self.0.cache(c, DEGREE_E, values, false);
+        let products = shifted.as_flattened().iter().copied().map(F128::from).collect();
+        self.0.cache(c, DEGREE_E, products, true);
+    }
+
+    /// Reuse only complete first-round pairs of the EV544 tree ring.
+    /// The supplied point must match the opening's offset-zero ring.
+    /// Leave the cache empty for an unsuitable shape or support.
+    pub fn reuse_tree_prefix(&mut self, point: &[F128], lanes: &[[F128; 64]], shifted: &[[F64; DEGREE_E]]) {
+        const { assert!(DEGREE_E == 128); }
+        if point.len() != 22 || !point[21].is_zero() || lanes.len() != 16 || shifted.len() != 8 {
+            return;
+        }
+        let c = self.0.terms.ring_column(point);
+        if !self.0.tree_prefix(c) {
+            return;
+        }
+        let mut values = Vec::with_capacity(32 * DEGREE_E);
+        values.extend(lanes.iter().flat_map(crate::tensor_algebra::transpose_s_hat).map(F128::from));
+        values.resize(32 * DEGREE_E, F128::ZERO);
+        self.0.cache(c, DEGREE_E, values, false);
+        let mut products = Vec::with_capacity(16 * DEGREE_E);
+        products.extend(shifted.as_flattened().iter().copied().map(F128::from));
+        products.resize(16 * DEGREE_E, F128::ZERO);
+        self.0.cache(c, DEGREE_E, products, true);
     }
 
     pub fn table(&mut self) -> Table {
@@ -58,6 +132,11 @@ impl Level0 {
         let (p, w, _) = self.0.finish();
         (p, w)
     }
+
+    /// Same as [`Self::finish`], returning the lane-major `stack` buffer for [`Deferred::rows`] under `LaneKeep::Nothing`.
+    pub fn finish_with_stack(self) -> (Vec<F128>, Vec<F128>, Vec<F64>) {
+        self.0.finish()
+    }
 }
 
 /// A later level's dense fold rounds: lanes coefficient by coefficient (`f[c·stride + lane]`), the weight over the
@@ -66,7 +145,7 @@ pub struct Rounds(Dense);
 
 impl Rounds {
     pub fn new(f: Vec<F128>, w: Vec<F128>, stride: usize) -> Self {
-        Self(Dense { f, w, stride })
+        Self(Dense::new(f, w, stride))
     }
 
     pub fn table(&self) -> Table {
@@ -90,6 +169,14 @@ impl Rounds {
 /// of a codeword of `2^(log_msg_cols + log_inv_rate)` rows.
 pub fn induce(log_msg_cols: usize, log_inv_rate: usize, queries: &[usize], weights: &[F128]) -> Vec<F128> {
     crate::whir_induce::induce_basis_auto(log_msg_cols, log_inv_rate, queries, weights)
+}
+
+/// What [`Deferred::encode_lane_major`] retains of the codeword buffer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LaneKeep {
+    Whole,
+    BeforeDeep,
+    Nothing,
 }
 
 /// `defer-deep` (lvm6): an RS encode of a row-major message whose deep layers are not written back, as leanVM's own
@@ -124,6 +211,41 @@ impl Deferred {
         Self { ntt, codeword }
     }
 
+    /// Encode a lane-major message directly into a 64B-aligned codeword buffer (skipping row-major transpose).
+    pub fn encode_lane_major(
+        msg: &[F64],
+        n_lanes: usize,
+        num_ntts: usize,
+        log_inv_rate: usize,
+        keep: LaneKeep,
+        on_rows: &(dyn Fn(usize, &[F64]) + Sync),
+    ) -> Self {
+        let log_d = primitives::log2_strict_usize(msg.len() / n_lanes) + log_inv_rate;
+        let ntt = crate::ntt::AdditiveNttF64::standard(log_d);
+        let k = match keep {
+            LaneKeep::Whole => crate::ntt::Keep::Whole,
+            LaneKeep::BeforeDeep => crate::ntt::Keep::BeforeDeep,
+            LaneKeep::Nothing => crate::ntt::Keep::Nothing,
+        };
+        let codeword = ntt.encode_lane_major(msg, n_lanes, num_ntts, log_inv_rate, k, on_rows);
+        Self { ntt, codeword }
+    }
+
+    /// Encode an explicitly selected subset of lane blocks (`slots`, omitting identically-zero half-slots)
+    /// into a compact `BeforeDeepAligned` codeword buffer, handing finished compact rows to `on_rows`.
+    pub fn encode_lane_major_selected(
+        msg: &[F64],
+        msg_rows: usize,
+        slots: &[usize],
+        log_inv_rate: usize,
+        on_rows: &(dyn Fn(usize, &[F64]) + Sync),
+    ) -> Self {
+        let log_d = primitives::log2_strict_usize(msg_rows) + log_inv_rate;
+        let ntt = crate::ntt::AdditiveNttF64::standard(log_d);
+        let codeword = ntt.encode_lane_major_selected(msg, msg_rows, slots, log_inv_rate, on_rows);
+        Self { ntt, codeword }
+    }
+
     /// Encode `msg` `held` cosets at a time with deferred deep pass, keeping only `msg`.
     pub fn encode_coset(
         msg: Vec<F64>,
@@ -138,17 +260,28 @@ impl Deferred {
         Self { ntt, codeword }
     }
 
+    /// True when the codeword was encoded with [`LaneKeep::Nothing`] and [`Self::rows`] needs `msg`.
+    pub fn needs_msg(&self) -> bool {
+        matches!(self.codeword, crate::ntt::Codeword::Nothing(..))
+    }
+
     /// The rows at the sorted, distinct `positions`, `num_ntts` words each, back to back.
-    pub fn rows(&self, positions: &[usize]) -> Vec<F64> {
-        self.ntt.rows(&self.codeword, &[], positions)
+    /// `msg` is the lane-major message when encoded with [`LaneKeep::Nothing`] (unused otherwise).
+    pub fn rows(&self, msg: &[F64], positions: &[usize]) -> Vec<F64> {
+        self.ntt.rows(&self.codeword, msg, positions)
     }
 
     /// The buffer it keeps (the gathered passes' result, or a copy of the message), to be dropped or released.
     pub fn into_words(self) -> Vec<F64> {
         match self.codeword {
             crate::ntt::Codeword::Whole(w, _)
+            | crate::ntt::Codeword::WholeAligned(w, _, _)
             | crate::ntt::Codeword::BeforeDeep(w, _)
-            | crate::ntt::Codeword::RowsNothing(w, _) => w,
+            | crate::ntt::Codeword::BeforeDeepAligned(w, _, _) => w,
+            crate::ntt::Codeword::RowsWindow { msg, tail, .. } => {
+                primitives::release::give(msg);
+                tail
+            }
             crate::ntt::Codeword::Nothing(..) => Vec::new(),
         }
     }
