@@ -63,26 +63,26 @@ def foldRoundOK (κ R k Aend j m D B budget : ℕ) : Bool :=
 
 /-! ## The admission rule -/
 
-/-- A group of error `c/|E|` after a `g`-bit grind fits `εI = 7·2^-131`: `8 c ≤ 7·2^g`. -/
-def admits (c g : ℕ) : Bool := decide (8 * c ≤ 7 * 2 ^ g)
+/-- A group of error `c/|E|` after a `g`-bit grind fits `εI = 25·2^-133`: `32 c ≤ 25·2^g`. -/
+def admits (c g : ℕ) : Bool := decide (32 * c ≤ 25 * 2 ^ g)
 
-/-- The fold budget at grind `g ≥ 3`: `7·2^(g−3)` escapes out of `q`. -/
-def foldBudget (g : ℕ) : ℕ := 7 * 2 ^ (g - 3)
+/-- The fold budget at grind `g ≥ 5`: `25·2^(g−5)` escapes out of `q`. -/
+def foldBudget (g : ℕ) : ℕ := 25 * 2 ^ (g - 5)
 
 
 /-! ## The constants -/
 
-/-- `M`: the stack `q : cube(24) → K`. -/
-def stackLog : ℕ := 24
+/-- `M`: the stack `q : cube(22) → K`. -/
+def stackLog : ℕ := 22
 
-/-- Level 0's inverse-rate exponent (rate 1/4). -/
-def rate0 : ℕ := 3
+/-- Level 0's inverse-rate exponent (rate 1/64). -/
+def rate0 : ℕ := 6
 
-/-- Variables left after the last level (the final polynomial has `2^2 + 4` coefficients). -/
-def residualLog : ℕ := 9
+/-- Variables left after the last level (the final polynomial has `2^8 + 5` coefficients). -/
+def residualLog : ℕ := 8
 
-/-- Occupied lanes of a level-0 leaf. -/
-def leaf0Lanes : ℕ := 46
+/-- Occupied lanes of a level-0 leaf (`Mask26`: 26 active half-slots, dropping `{9, 11, 13, 15, 30, 31}`). -/
+def leaf0Lanes : ℕ := 26
 
 /-- Bound on the stacked claims `λ₀` batches (`J₀`): `V_S` must reject a proof that would batch more. -/
 def stackedClaims : ℕ := 64
@@ -95,40 +95,39 @@ def maxList0 : ℕ := 166
 
 /-- The WHIR levels `(κ, R, k, Aend, [(m, D, B)])`: message variables, rate exponent, fold rounds, final agreement, and Theorem 4.10's witness per round (leanVM's `foldTable` format). -/
 def levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=
-  [(18, 3, 6, 750014, [(69, 9122, 746767), (69, 9116, 746768), (69, 9111, 746769), (69, 9105, 746770), (69, 9100, 746771), (69, 9094, 746772)]),
-    (14, 5, 4, 95959, [(47, 11329, 94042), (47, 11176, 94043), (47, 11038, 94040), (47, 10912, 94048)]),
-    (9, 8, 5, 8973, [(9, 1100, 8953), (9, 1000, 8954), (9, 1000, 8955), (9, 1000, 8956), (9, 1000, 8957)])]
+  [(17, 6, 5, 1087314, [(16, 3300, 1051209), (16, 3300, 1051209), (16, 3300, 1051209), (16, 3300, 1051209), (16, 3300, 1051209)]),
+    (13, 8, 4, 144216, [(6, 1260, 131788), (6, 1260, 131788), (6, 1260, 131788), (6, 1260, 131788)]),
+    (8, 11, 5, 14888, [(4, 684, 11880), (4, 687, 11880), (4, 687, 11880), (4, 687, 11880), (4, 687, 11880)])]
 
 /-- Queries per level. -/
-def queries : List ℕ := [75, 45, 29]
+def queries : List ℕ := [37, 29, 22]
 
 /-- Merkle cap per level, as `log₂` of its digests. -/
-def logCaps : List ℕ := [2, 1, 2]
+def logCaps : List ℕ := [1, 1, 1]
 
 /-- Fold grind per level (every fold round of the level). -/
-def foldGrind : List ℕ := [9, 9, 9]
+def foldGrind : List ℕ := [11, 11, 11]
 
 /-- OOD grind per level (before the level's commitment's OOD point). -/
 def oodGrind : List ℕ := [17, 16, 16]
 
 /-- Deployed fold grind at the level index. -/
-def foldGrindAt (i : ℕ) : ℕ := if i ≤ 2 then 9 else 10
+def foldGrindAt (i : ℕ) : ℕ := if i ≤ 2 then 11 else 10
 
 /-- OOD grind of the transition from level `i` to level `i + 1`. -/
 def midOodGrind (i : ℕ) : ℕ := if i ≤ 1 then 16 else if i = 3 then 17 else 18
 
 /-- Query grind per level (the query message, with the next level's batching). -/
-def queryGrind : List ℕ := [17, 18, 16]
+def queryGrind : List ℕ := [20, 20, 20]
 
 /-- Level 0's batching grind (`λ₀` with the ring-switch map). -/
-def batchGrind : ℕ := 13
+def batchGrind : ℕ := 14
 
 /-- The declared verifier query bound. -/
 def qV : ℕ := 16384
 
-/-- `qS` (`FORMAT6.md` v2.2 §7): `2 + 3,868 + 298` and the `§T` draws (sponge 44, typed 84,
-mini-bus 53: WP S's `subT18`); `= Lvm6.qSOf Lvm6.P18` (F1's `qS_eq_params`). -/
-def qS : ℕ := 3836
+/-- `qS`: `= Lvm6.qSOf Lvm6.P17` (`Lvm6.qS_eq_params17`). -/
+def qS : ℕ := 2985
 
 /-- The other round groups `(c, g)`, in this order:
   0. tree: rho in E^17 (wiring identity, multilinear in rho) (×1)
@@ -141,13 +140,13 @@ def qS : ℕ := 3836
   7. tree: output-opening slot rounds (degree 2) + word (×6)
   8. tree: input-opening rounds: 4 low, top bit, 6 slot (degree 2) + 64 slices (×11)
   9. sponge: instance coordinates (caller, h = 13) (×13)
-  10. sponge: segment + lane point (r_seg, r_lane) (×1)
-  11. sponge: layer point s (pack product, degree 46) (×12)
-  12. sponge: pack + segment rounds (eq x degree 2) (×120)
-  13. sponge: position rounds (degree 3) (×132)
-  14. sponge: beta (t quadratic in beta) (×12)
-  15. sponge: output-opening slot rounds (degree 2) + word (×6)
-  16. sponge: input-opening rounds: 4 low, 6 slot (degree 2) + 64 slices (×10)
+  10. sponge: segment + lane point (r_seg in E^3, r_lane in E^5) (×1)
+  11. sponge: layer point s (pack product, degree 46) (×3)
+  12. sponge: pack + segment rounds (eq x degree 2) (×36)
+  13. sponge: position rounds (degree 3) (×33)
+  14. sponge: beta (t quadratic in beta) (×3)
+  15. sponge: output-opening slot rounds (degree 2) + word (×8)
+  16. sponge: input-opening rounds: 4 low, 8 slot (degree 2) + 64 slices (×12)
   17. sponge: link coordinates rho, lambda (h + 5) (×18)
   18. sponge: link shift rounds (degree 2) (×13)
   19. typed: zerocheck tau (per coordinate) (×20)
@@ -165,16 +164,16 @@ def qS : ℕ := 3836
   31. mini-bus: GKR y at the last step (2 step, read by the zerocheck) (×1)
   32. mini-bus: table sumcheck xi (B + 2, B = 0) (×1)
   33. mini-bus: table sumcheck rounds (degree <= 4, <= 13 rounds) (×13)
-  34. whir: tail sumcheck rounds (degree 2) (×2)
+  34. whir: tail sumcheck rounds (degree 2) (×9)
 -/
 def groups : List (ℕ × ℕ) :=
-  [(17, 5), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6), (32768, 16), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
+  [(17, 5), (1, 1), (6, 3), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (8, 4), (46, 6), (3, 2), (3, 2), (2, 2), (2, 2), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (3, 2), (8, 4), (2, 2), (2, 2), (1, 1), (45, 6), (32768, 16), (2, 2), (5, 3), (2, 2), (4, 3), (2, 2), (4, 3), (2, 2)]
 
 /-! ## The checks -/
 
 /-- Round `j`'s check at its level's fold budget. -/
 def levelRoundsOK (lv : ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) (g : ℕ) : Bool :=
-  decide (3 ≤ g) && lv.2.2.2.2.length == lv.2.2.1 &&
+  decide (5 ≤ g) && lv.2.2.2.2.length == lv.2.2.1 &&
     lv.2.2.2.2.zipIdx.all fun wi ↦
       foldRoundOK lv.1 lv.2.1 lv.2.2.1 lv.2.2.2.1 (wi.2 + 1) wi.1.1 wi.1.2.1 wi.1.2.2 (foldBudget g)
 
@@ -192,27 +191,27 @@ def listOf (lv : ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) : ℕ :=
   jl (roundN lv.1 lv.2.1) (lv.2.2.2.1 - lv.2.2.1) (roundD lv.1 lv.2.2.1)
 
 /-- The query message with `w` queries (leanVM `query_message_holds`, admission form):
-`8·(A−1)^w·2^128 + 8·(w+1)·ℓ'·n^w ≤ 7·2^g·n^w`. -/
+`32·(A−1)^w·2^128 + 32·(w+1)·ℓ'·n^w ≤ 25·2^g·n^w`. -/
 def queryMsgOK (κ R Aend w ℓ' g : ℕ) : Bool :=
   let n := roundN κ R
-  decide (8 * (Aend - 1) ^ w * qE + 8 * (w + 1) * ℓ' * n ^ w ≤ 7 * 2 ^ g * n ^ w)
+  decide (32 * (Aend - 1) ^ w * qE + 32 * (w + 1) * ℓ' * n ^ w ≤ 25 * 2 ^ g * n ^ w)
 
 /-- Level `i`'s queries clear the message, and one fewer would not (the count is leanVM's least). -/
 def queryOK (lv : ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) (w ℓ' g : ℕ) : Bool :=
   queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 w ℓ' g && decide (w ≤ roundN lv.1 lv.2.1) &&
     (w == 1 || !queryMsgOK lv.1 lv.2.1 lv.2.2.2.1 (w - 1) ℓ' g)
 
-/-- The ladder (leanVM `derive_ladder_shape`): level 0 folds 6 of `M`, later levels 4; the rate exponent
-rises by `k − 4` after level 0 and `k − 1` after; at most 5 variables remain. -/
+/-- The ladder (leanVM `derive_ladder_shape`): level 0 folds 6 of `M`, later levels 4/5; the rate exponent
+rises by `k − 3` after level 0 and `k − 1` after; at most 9 variables remain. -/
 def shapeOK : Bool :=
   match levels with
   | [] => false
   | l0 :: _ =>
-    decide (l0.1 + l0.2.2.1 = stackLog) && decide (l0.2.1 = rate0) && decide (l0.2.2.1 = 6) &&
+    decide (l0.1 + l0.2.2.1 = stackLog) && decide (l0.2.1 = rate0) && decide (l0.2.2.1 = 5) &&
     (List.zip levels levels.tail).zipIdx.all (fun p ↦
       let a := p.1.1; let b := p.1.2
       decide (b.2.2.1 = if p.2 = 0 then 4 else 5) && decide (a.1 = b.1 + b.2.2.1) &&
-        decide (b.2.1 = a.2.1 + a.2.2.1 - (if p.2 = 0 then 4 else 1))) &&
+        decide (b.2.1 = a.2.1 + a.2.2.1 - (if p.2 = 0 then 3 else 1))) &&
     decide ((levels.getLast?.map (·.1)) = some residualLog) && decide (residualLog ≤ 9) &&
     decide (5 < (levels.dropLast.getLast?.map (·.1)).getD 0)
 
@@ -243,34 +242,34 @@ theorem qV_ok : qV ≤ 2 ^ 16 ∧ qS * 3 / 2 ≤ qV := by decide
 
 open scoped NNReal
 
-/-- An admitted group's error is at most `εI = 7·2^-131`. -/
+/-- An admitted group's error is at most `εI = 25·2^-133`. -/
 theorem group_le_εI {c g : ℕ} (h : admits c g = true) :
-    (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) ≤ 7 * (2 : ℝ≥0)⁻¹ ^ 131 := by
-  have h' : 8 * c ≤ 7 * 2 ^ g := of_decide_eq_true h
-  have h2 : ((8 * c : ℕ) : ℝ≥0) ≤ ((7 * 2 ^ g : ℕ) : ℝ≥0) := by exact_mod_cast h'
+    (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) ≤ 25 * (2 : ℝ≥0)⁻¹ ^ 133 := by
+  have h' : 32 * c ≤ 25 * 2 ^ g := of_decide_eq_true h
+  have h2 : ((32 * c : ℕ) : ℝ≥0) ≤ ((25 * 2 ^ g : ℕ) : ℝ≥0) := by exact_mod_cast h'
   push_cast at h2
-  have hp : (0 : ℝ≥0) < (2 : ℝ≥0) ^ (131 + g) := pow_pos (by norm_num) _
+  have hp : (0 : ℝ≥0) < (2 : ℝ≥0) ^ (133 + g) := pow_pos (by norm_num) _
   rw [← mul_le_mul_iff_of_pos_right hp]
   have hx : ∀ e : ℕ, (2 : ℝ≥0)⁻¹ ^ e * 2 ^ e = 1 := fun e ↦ by
     rw [← mul_pow, inv_mul_cancel₀ (by norm_num), one_pow]
-  have h8 : (2 : ℝ≥0) ^ (131 + g) = 8 * 2 ^ (128 + g) := by
-    rw [show 131 + g = 3 + (128 + g) by omega, pow_add]; norm_num
-  have e1 : (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) * 2 ^ (131 + g) = 8 * c := by
-    rw [h8]
-    calc (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) * (8 * 2 ^ (128 + g))
-        = 8 * c * ((2 : ℝ≥0)⁻¹ ^ (128 + g) * 2 ^ (128 + g)) := by ring
-      _ = 8 * c := by rw [hx, mul_one]
-  have e2 : 7 * (2 : ℝ≥0)⁻¹ ^ 131 * 2 ^ (131 + g) = 7 * 2 ^ g := by
+  have h32 : (2 : ℝ≥0) ^ (133 + g) = 32 * 2 ^ (128 + g) := by
+    rw [show 133 + g = 5 + (128 + g) by omega, pow_add]; norm_num
+  have e1 : (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) * 2 ^ (133 + g) = 32 * c := by
+    rw [h32]
+    calc (c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) * (32 * 2 ^ (128 + g))
+        = 32 * c * ((2 : ℝ≥0)⁻¹ ^ (128 + g) * 2 ^ (128 + g)) := by ring
+      _ = 32 * c := by rw [hx, mul_one]
+  have e2 : 25 * (2 : ℝ≥0)⁻¹ ^ 133 * 2 ^ (133 + g) = 25 * 2 ^ g := by
     rw [pow_add]
-    calc 7 * (2 : ℝ≥0)⁻¹ ^ 131 * (2 ^ 131 * 2 ^ g)
-        = 7 * 2 ^ g * ((2 : ℝ≥0)⁻¹ ^ 131 * 2 ^ 131) := by ring
-      _ = 7 * 2 ^ g := by rw [hx, mul_one]
+    calc 25 * (2 : ℝ≥0)⁻¹ ^ 133 * (2 ^ 133 * 2 ^ g)
+        = 25 * 2 ^ g * ((2 : ℝ≥0)⁻¹ ^ 133 * 2 ^ 133) := by ring
+      _ = 25 * 2 ^ g := by rw [hx, mul_one]
   rw [e1, e2]
   exact h2
 
-/-- **The total**: `0 + (7·2^-131 + 2^-132) + 2^-139 ≤ 2^-128` (season 1's `εFS_le_of` premise). -/
+/-- **The total**: `0 + (25·2^-133 + 0) + 7·2^-133 ≤ 2^-128` (`εFS_le_of` premise with 228-bit Merkle). -/
 theorem ledger_total :
-    (0 : ℝ≥0) + (7 * (2 : ℝ≥0)⁻¹ ^ 131 + (2 : ℝ≥0)⁻¹ ^ 132) + (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
+    (0 : ℝ≥0) + (25 * (2 : ℝ≥0)⁻¹ ^ 133 + 0) + 7 * (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   rw [← NNReal.coe_le_coe]; push_cast; norm_num
 
 end Lvm6.Params17
