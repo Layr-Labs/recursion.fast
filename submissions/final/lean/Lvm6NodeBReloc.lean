@@ -1,16 +1,5 @@
--- New for H6 (shape B): the index map behind `viewB` (P17 word → B word) and the cell-reading law, for relocating
--- P17 facts on copy `t`'s view to the B stack (plan item A, LOG-L1 round 8).
+-- Relocation map behind `viewB` (`M = 21` `K`-words) with `B = 64` `com` repacking (`comBOpt`) and `W = h31` `13`-plane superposition.
 import Lvm6NodeBView
-
-/-!
-# Relocation: `viewB t q w = q (wB t w)` on the six mapped regions
-
-* `vB t w : Option ℕ`: the B word that `viewB t` reads at P17 word `w` (`none` outside the six regions: stream/C_rec
-  window, SP, com, Y, counts, X).
-* **`viewB_eq_vB`**: `viewB t q w = (vB t w).elim 0 q`; **`viewB_of_vB`**: `vB t w = some i → viewB t q w = q i`.
-* `vB_com`, `vB_rec`: the com region `[9·2^20, 10·2^20)` → `w − 9·2^20 + 2^20 t`; the C_rec window `33·2^18 + n`
-  (`n < 2^18`) → `n + 2^18 (14 + t)` (STREAM t).
--/
 
 set_option autoImplicit false
 
@@ -18,35 +7,78 @@ namespace Lvm6.NodeB
 
 open LeanVM.Parameters
 
-/-- The B word read by `viewB t` at P17 word `w` (`none`: read as `0`). -/
+/-- The B-stack `K`-word read by `viewB t` at P17/Leaf word `w` (`w ≥ 2^21 + 200*2^12`, i.e., `X`, `STREAM`, `Y`, `com`;
+`none` outside those regions — `SP` is never read by `Q0` or `Q1`). -/
 def vB (t w : ℕ) : Option ℕ :=
-  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then some (w - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t))
-  else if 17 * 2 ^ 19 ≤ w ∧ w < 18 * 2 ^ 19 then
-    some ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2)
-  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then some (w - 9 * 2 ^ 20 + 2 ^ 20 * t)
-  else if 40 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 then
-    some ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (w - 40 * 2 ^ 18) / 2 ^ 13))
-  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then some (w - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t))
-  else if 42 * 2 ^ 18 ≤ w ∧ w < 43 * 2 ^ 18 then
-    some ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (w - 42 * 2 ^ 18) / 2 ^ 10))
+  if 2 ^ 21 + 200 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 200 * 2 ^ 12 + 17 * 2 ^ 10 then
+    let u := w - (2 ^ 21 + 200 * 2 ^ 12)
+    some (u % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (704 + u / 2 ^ 10))
+  else if 45 * 2 ^ 16 ≤ w ∧ w < 46 * 2 ^ 16 then
+    some (stB t (w - 45 * 2 ^ 16))
+  else if 2 ^ 21 + 224 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 224 * 2 ^ 12 + 25 * 2 ^ 12 then
+    let u := w - (2 ^ 21 + 224 * 2 ^ 12)
+    some (u % 2 ^ 12 + 2 ^ 12 * t + 2 ^ 13 * (150 + u / 2 ^ 12))
+  else if 3 * 2 ^ 20 ≤ w ∧ w < 3 * 2 ^ 20 + 13 * 2 ^ 16 then
+    comBOpt t (w - 3 * 2 ^ 20)
   else none
 
-/-- **The cell-reading law of the view.** -/
-theorem viewB_eq_vB (t : ℕ) (q : Stack) (w : ℕ) : viewB t q w = (vB t w).elim 0 q := by
-  unfold viewB vB
-  split_ifs <;> rfl
+/-- **The cell-reading law of the view** on all non-`SP` addresses (`2^21 + 200*2^12 ≤ w`). -/
+theorem viewB_eq_vB_add_wViewB (t : ℕ) (q : Stack) {w : ℕ} (hsp : ¬ (2 ^ 21 ≤ w ∧ w < 2 ^ 21 + 200 * 2 ^ 12)) :
+    viewB t q w = (vB t w).elim 0 q + wViewB t q w := by
+  unfold viewB vB wViewB
+  rw [if_neg hsp]
+  by_cases hw : 3 * 2 ^ 20 ≤ w ∧ w < 3 * 2 ^ 20 + 13 * 2 ^ 16
+  · have h2 : ¬(2 ^ 21 + 200 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 200 * 2 ^ 12 + 17 * 2 ^ 10) := by omega
+    have h3 : ¬(45 * 2 ^ 16 ≤ w ∧ w < 46 * 2 ^ 16) := by omega
+    have h4 : ¬(2 ^ 21 + 224 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 224 * 2 ^ 12 + 25 * 2 ^ 12) := by omega
+    simp only [h2, h3, h4, hw, and_self, ↓reduceIte]
+  · simp only [hw, ↓reduceIte, add_zero]
+    split_ifs <;> rfl
 
-theorem viewB_of_vB {t : ℕ} (q : Stack) {w i : ℕ} (h : vB t w = some i) : viewB t q w = q i := by
-  rw [viewB_eq_vB, h]; rfl
+theorem wViewB_eq_zero_of_lt (t : ℕ) (q : Stack) {w : ℕ} (hw : w < 3 * 2 ^ 20) : wViewB t q w = 0 := by
+  unfold wViewB
+  rw [if_neg (by omega)]
 
-theorem vB_com (t : ℕ) {w : ℕ} (h1 : 9 * 2 ^ 20 ≤ w) (h2 : w < 10 * 2 ^ 20) :
-    vB t w = some (w - 9 * 2 ^ 20 + 2 ^ 20 * t) := by
+theorem viewB_eq_vB_of_range (t : ℕ) (q : Stack) {w : ℕ}
+    (hlo : 2 ^ 21 + 200 * 2 ^ 12 ≤ w) (hhi : w < 3 * 2 ^ 20) :
+    viewB t q w = (vB t w).elim 0 q := by
+  rw [viewB_eq_vB_add_wViewB t q (by omega), wViewB_eq_zero_of_lt t q hhi, add_zero]
+
+theorem viewB_rec (t : ℕ) (q : Stack) {n : ℕ} (hn : n < 2 ^ 16) :
+    viewB t q (45 * 2 ^ 16 + n) = q (stB t n) := by
+  rw [viewB_eq_vB_of_range t q (by omega) (by omega)]
   unfold vB
-  rw [if_neg (by omega), if_neg (by omega), if_pos ⟨h1, h2⟩]
+  rw [if_neg (by omega), if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+  rfl
 
-theorem vB_rec (t : ℕ) {n : ℕ} (hn : n < 2 ^ 18) :
-    vB t (33 * 2 ^ 18 + n) = some (n + 2 ^ 18 * (14 + t)) := by
+theorem comBOpt_lt {t u i : ℕ} (h : comBOpt t u = some i) : i < 2 ^ 21 := by
+  unfold comBOpt at h
+  cases hcp : comPage t (u / 64) with
+  | none => simp [hcp] at h
+  | some d =>
+    simp only [hcp] at h
+    split_ifs at h with hd
+    cases h; omega
+
+theorem vB_lt {t w i : ℕ} (ht : t < 2) (h : vB t w = some i) : i < 2 ^ 21 := by
+  unfold vB at h
+  dsimp only at h
+  split_ifs at h
+  · cases h; omega
+  · cases h; unfold stB SPB.streamSlotB; split_ifs <;> omega
+  · cases h; omega
+  · exact comBOpt_lt h
+
+theorem vB_rec (t : ℕ) {n : ℕ} (hn : n < 2 ^ 16) :
+    vB t (45 * 2 ^ 16 + n) = some (stB t n) := by
   unfold vB
-  rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+  rw [if_neg (by omega), if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+
+theorem stB_lt {t n : ℕ} (ht : t < 2) (hn : n < 2 ^ 16) : stB t n < 2 ^ 21 := by
+  unfold stB SPB.streamSlotB
+  split_ifs <;> omega
+
+theorem stB_add (t n x : ℕ) : stB t (n + x) = stB t n + x := by
+  unfold stB; omega
 
 end Lvm6.NodeB
