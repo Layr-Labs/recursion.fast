@@ -27,13 +27,23 @@ pub const DEGREE_E: usize = 128;
 ///
 /// `s_hat_u[w] = t_w` in the ring-switching construction.
 pub fn transpose_s_hat(s_hat_v: &[F128; PACKING_WIDTH]) -> [F64; DEGREE_E] {
+    // Group eight input elements at a time. The low and high halves
+    // each give eight little-endian rows. Transposing them puts bit
+    // j of row x in bit x of byte j, in the byte position of the group.
+    const { assert!(PACKING_WIDTH == 64 && DEGREE_E == 128) };
     let mut s_hat_u = [F64::ZERO; DEGREE_E];
-    for (i, elem) in s_hat_v.iter().enumerate() {
-        // Deposit bit w of elem into bit i of s_hat_u[w]; scan set bits only.
-        let mut bits = u128::from(*elem);
-        while bits != 0 {
-            s_hat_u[bits.trailing_zeros() as usize].0 |= 1u64 << i;
-            bits &= bits - 1;
+    for (group, rows) in s_hat_v.as_chunks::<8>().0.iter().enumerate() {
+        let words = rows.map(u128::from);
+        for (half, dst) in s_hat_u.chunks_exact_mut(64).enumerate() {
+            let mut block = [0u8; 64];
+            for (x, input) in block.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                *input = ((words[x] >> (64 * half)) as u64).to_le_bytes();
+            }
+            let mut cols = [0u8; 64];
+            primitives::bits::bit_transpose_64bytes(&block, &mut cols);
+            for (word, byte) in dst.iter_mut().zip(cols) {
+                word.0 |= u64::from(byte) << (8 * group);
+            }
         }
     }
     s_hat_u
