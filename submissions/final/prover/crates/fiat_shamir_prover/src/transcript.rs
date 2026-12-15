@@ -82,6 +82,30 @@ impl<F: Scalar, S: Search> ProverState<F, S> {
         }
     }
 
+    /// lvm6 `narrow` (`fs6::params::B_NARROW`): prove the section `f` so that its ground nonces fit their narrowed
+    /// fields (`fs6::Transcript::narrow_begin`). The least passing nonces are kept when they fit (almost always: the
+    /// same proof); otherwise the section is rewound and proved again with its first group's next passing nonce. `f`
+    /// must read its inputs only.
+    pub fn narrowed<T>(&mut self, mut f: impl FnMut(&mut Self) -> T) -> T {
+        const TRIES: usize = 16;
+        let Backend::Chain(c) = &mut self.fs else { panic!("narrow requires the v6 chain") };
+        assert!(c.ground.is_none(), "unconsumed ground challenge");
+        let mark = (c.t.mark(), self.stream.len(), self.merkle.len());
+        for attempt in 0..TRIES {
+            self.chain().unwrap().narrow_begin(attempt);
+            let out = f(self);
+            let Backend::Chain(c) = &mut self.fs else { unreachable!() };
+            assert!(c.ground.is_none(), "a narrowed section ends with its challenges consumed");
+            if !c.t.narrow_end() {
+                return out;
+            }
+            c.t.rewind(&mark.0);
+            self.stream.truncate(mark.1);
+            self.merkle.truncate(mark.2);
+        }
+        panic!("narrow: no attempt of the section fits its nonce fields");
+    }
+
     /// lvm6: the chain transcript of a [`Self::v6`] state, if it is one.
     pub fn chain(&mut self) -> Option<&mut fs6::Transcript<'static>> {
         match &mut self.fs {
@@ -103,6 +127,18 @@ impl<F: Scalar, S: Search> ProverState<F, S> {
             Backend::Sponge(fs) => fs.sample(),
             Backend::Chain(c) => F::from_limbs(c.sample()),
         }
+    }
+
+    /// An entire terminal point. Consume all its G(1) challenges together
+    /// so there is no partially committed point or outstanding ground draw.
+    pub fn terminal_g1(&mut self, count: usize) -> Vec<F> {
+        let Backend::Chain(c) = &mut self.fs else { panic!("terminal point requires the v6 chain") };
+        assert!(c.ground.is_none(), "unconsumed ground challenge");
+        c.t.terminal_g1(count)
+            .expect("bounded terminal G(1) nonce search exhausted")
+            .into_iter()
+            .map(F::from_limbs)
+            .collect()
     }
 
     pub fn sample_vec(&mut self, n: usize) -> Vec<F> {
