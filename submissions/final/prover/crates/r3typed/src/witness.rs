@@ -127,9 +127,20 @@ pub fn witness<'c>(circ: &'c Circuit, stack: &mut [F64], pub_words: &[u64]) -> R
 /// [`witness`] with the node's sponge link (R7): `cont_rows` is FORMAT6 §6.3's `contRows`. The caller writes
 /// `x_writes` into the stack and generates the sponge rows again.
 pub fn witness_linked<'c>(circ: &'c Circuit, stack: &mut [F64], pub_words: &[u64], link: Option<&SpongeLink>) -> Result<TypedWitness<'c>, WitnessError> {
-    let readd = readd_link(circ, stack);
+    witness_linked_at(circ, stack, 0, pub_words, link)
+}
+
+/// Like [`witness_linked`], operating on the upper stack slice `stack = &mut full_stack[base..]`.
+pub fn witness_linked_at<'c>(
+    circ: &'c Circuit,
+    stack: &mut [F64],
+    base: usize,
+    pub_words: &[u64],
+    link: Option<&SpongeLink>,
+) -> Result<TypedWitness<'c>, WitnessError> {
+    let readd = readd_link_at(circ, stack, base);
     let aux = Aux { bits: crate::circuit::aux_bits_of(circ), bout: crate::circuit::bout_of(circ), link, csum: crate::circuit::csum_of(circ), readd: readd.as_ref() };
-    witness_checked(circ, crate::circuit::pow_bits_of(circ), aux, stack, pub_words, false)
+    witness_checked_at(circ, crate::circuit::pow_bits_of(circ), aux, stack, base, pub_words, false)
 }
 
 /// The derived words of F2 (NODE3's export): `BITS` aux rows and `BOUT` lines.
@@ -161,15 +172,20 @@ pub struct Readd {
 /// The read rows of the blob's `MINIBUS` section and the seeded memory on `stack` (`STREAM` written), if the circuit
 /// in use has a `MINIBUS` section.
 pub fn readd_link(circ: &Circuit, stack: &[F64]) -> Option<Readd> {
+    readd_link_at(circ, stack, 0)
+}
+
+/// Like [`readd_link`], reading from the upper stack slice `stack = &full_stack[base..]`.
+pub fn readd_link_at(circ: &Circuit, stack: &[F64], base: usize) -> Option<Readd> {
     let pairs = readd_pairs(circ)?;
     let m = crate::circuit::minibus()?;
     let mut rd = Readd { pairs, ..Readd::default() };
-    for (limbs, base, stride, tau, v, _) in &m.seeds {
+    for (limbs, base_c, stride, tau, v, _) in &m.seeds {
         assert_eq!(*limbs, 1, "K cells");
         let step = primitives::field::g_pow(*stride);
-        let mut a = primitives::field::g_pow(*base);
+        let mut a = primitives::field::g_pow(*base_c);
         for x in 0..1usize << tau {
-            assert!(rd.mem.insert(a.0, stack[v[0] + x].0).is_none(), "a cell is seeded once");
+            assert!(rd.mem.insert(a.0, stack[v[0] + x - base].0).is_none(), "a cell is seeded once");
             a = a * step;
         }
     }
@@ -213,29 +229,225 @@ struct Cached {
     levels: Option<Levels>,
 }
 
-/// `row-stream` (made at [`prewarm`], untimed): the entries [`solve_z`]'s fast path sums, row after row in the plan's
-/// order (a [`RowFast`]'s `lo..hi` indexes `w`), each one word: bits 0–20 `y`, 21–22 the matrix (`0` A, `1` B, `2`
-/// the rest), 23–63 the index of its coefficient in `coefs` (`[c0, 0, c1, 0]`). A row's entries on its own `OUT`
-/// words are left out (the fast path skipped them), so the loop has no test but the matrix, and that one is a mask.
+/// `row-stream` (made at [`prewarm`], untimed): the entries [`solve_z`]'s fast path sums, split by coefficient class
+/// (`c = 1` and `c = Y` as 4-byte `u32`s `y | (o << 21)` accumulated with scalar XORs, skipping CLMUL + reduction;
+/// remaining entries as 8-byte `u64`s `y | (o << 21) | (ci << 23)`).
 #[derive(Default)]
 struct RowStream {
-    w: Vec<u64>,
+    ones: Vec<u32>,
+    ys: Vec<u32>,
+    others: Vec<u64>,
     coefs: Vec<[u64; 4]>,
+    direct: Vec<CompactRow>,
+    sparse: Vec<DirectRow>,
+}
+
+/// Direct evaluation of recurring rows in the serial child witness. One entry
+/// per step in the existing topological order. General uses the original
+/// solver, including its strict failure checks.
+#[derive(Clone, Copy)]
+enum DirectRow {
+    General,
+    Zero(u32),
+    Copy(u32, u32),
+    Sum(u32, u32, u32),
+    Product(u32, u32, u32, u32),
+    Scale(u32, u32, u32),
+    Affine(u32, u32, u32, u32),
+    SumE([u32; 2], [u32; 2], [u32; 2]),
+    ProductE([u32; 2], [u32; 2], [u32; 2], [u32; 2]),
+}
+
+impl DirectRow {
+    fn classify(step: &Step, f: &RowFast, rs: &RowStream) -> Self {
+        let Step::Row(_, dst) = step else { return Self::General };
+        let a = &rs.ones[f.one_lo as usize..f.one_hi as usize];
+        let b = &rs.ys[f.y_lo as usize..f.y_hi as usize];
+        let c = &rs.others[f.oth_lo as usize..f.oth_hi as usize];
+        // Entries are y | (column << 21) for columns A, B and C. The
+        // defining OUT terms have already been removed by row_stream.
+        let col = |v: u32| v >> 21;
+        let y = |v: u32| v & ((1 << 21) - 1);
+        match (f.solve, dst.as_slice()) {
+            (Solve::OneUnit, &[d]) if b.is_empty() => {
+                // Every operand below is in K, so no extension coordinate
+                // remains to check. Preserve the general path otherwise.
+                match (a, c) {
+                    ([], []) => Self::Zero(d),
+                    (&[p], []) if col(p) == 2 => Self::Copy(d, y(p)),
+                    (&[p, q], []) if [col(p), col(q)] == [2, 2] => Self::Sum(d, y(p), y(q)),
+                    (&[p, q, r], []) if [col(p), col(q), col(r)] == [0, 1, 2] => Self::Product(d, y(p), y(q), y(r)),
+                    (_, &[e]) if (e >> 21) & 3 == 2 && rs.coefs[(e >> 23) as usize][2] == 0 => {
+                        let Ok(k) = u32::try_from(e >> 23) else { return Self::General };
+                        match a {
+                            [] => Self::Scale(d, y(e as u32), k),
+                            &[p] if col(p) == 2 => Self::Affine(d, y(e as u32), k, y(p)),
+                            _ => Self::General,
+                        }
+                    }
+                    _ => Self::General,
+                }
+            }
+            (Solve::TwoUnit | Solve::TwoUnitSwap, &[d, e]) if c.is_empty() => {
+                let out = if matches!(f.solve, Solve::TwoUnit) { [d, e] } else { [e, d] };
+                let pair = |p, q| [y(p), y(q)];
+                match (a, b) {
+                    (&[p, q], &[u, v]) if [col(p), col(q), col(u), col(v)] == [2, 2, 2, 2] =>
+                        Self::SumE(out, pair(p, u), pair(q, v)),
+                    (&[p, q, r], &[u, v, w]) if [col(p), col(q), col(r), col(u), col(v), col(w)] == [0, 1, 2, 0, 1, 2] =>
+                        Self::ProductE(out, pair(p, u), pair(q, v), pair(r, w)),
+                    _ => Self::General,
+                }
+            }
+            _ => Self::General,
+        }
+    }
+
+    #[inline(always)]
+    fn execute(&self, z: &mut [F64], coefs: &[[u64; 4]]) -> bool {
+        let k = |i: u32| z[i as usize];
+        let pair = |[x, y]: [u32; 2]| F128::new(k(x).0, k(y).0);
+        let scale = |x, c: u32| k(x) * F64(coefs[c as usize][0]);
+        match *self {
+            Self::General => return false,
+            Self::Zero(d) => z[d as usize] = F64::ZERO,
+            Self::Copy(d, x) => z[d as usize] = k(x),
+            Self::Sum(d, x, y) => z[d as usize] = k(x) + k(y),
+            Self::Product(d, x, y, w) => z[d as usize] = k(x) * k(y) + k(w),
+            Self::Scale(d, x, c) => z[d as usize] = scale(x, c),
+            Self::Affine(d, x, c, w) => z[d as usize] = scale(x, c) + k(w),
+            Self::SumE([d, e], x, y) => {
+                let v = pair(x) + pair(y);
+                z[d as usize] = F64(v.c0);
+                z[e as usize] = F64(v.c1);
+            }
+            Self::ProductE([d, e], x, y, w) => {
+                let v = pair(x) * pair(y) + pair(w);
+                z[d as usize] = F64(v.c0);
+                z[e as usize] = F64(v.c1);
+            }
+        }
+        true
+    }
+}
+
+/// One 16-byte entry per step, in the existing topological order. The low
+/// 21 bits of the first word are a checked destination. For contiguous
+/// extension pairs the second coordinate follows the first in z. Keep
+/// irregular pairs verbatim in the sparse table.
+#[derive(Clone, Copy)]
+struct CompactRow([u32; 4]);
+
+impl CompactRow {
+    const MASK: u32 = (1 << 21) - 1;
+
+    fn pack(row: DirectRow, sparse: &mut Vec<DirectRow>) -> Self {
+        let adjacent = |[i, j]: [u32; 2]| i < Self::MASK && i + 1 == j;
+        let (tag, d, x, y, w) = match row {
+            DirectRow::General => (0, 0, 0, 0, 0),
+            DirectRow::Zero(d) => (1, d, 0, 0, 0),
+            DirectRow::Copy(d, x) => (2, d, x, 0, 0),
+            DirectRow::Sum(d, x, y) => (3, d, x, y, 0),
+            DirectRow::Product(d, x, y, w) => (4, d, x, y, w),
+            DirectRow::Scale(d, x, c) => (5, d, x, c, 0),
+            DirectRow::Affine(d, x, c, w) => (6, d, x, c, w),
+            DirectRow::SumE(d, x, y) if adjacent(d) && adjacent(x) && adjacent(y) =>
+                (7, d[0], x[0], y[0], 0),
+            DirectRow::ProductE(d, x, y, w) if adjacent(d) && adjacent(x) && adjacent(y) && adjacent(w) =>
+                (8, d[0], x[0], y[0], w[0]),
+            _ => {
+                let Ok(i) = u32::try_from(sparse.len()) else { return Self([0; 4]) };
+                sparse.push(row);
+                (9, 0, i, 0, 0)
+            }
+        };
+        if d > Self::MASK { return Self([0; 4]); }
+        Self([(tag << 21) | d, x, y, w])
+    }
+
+    #[inline(always)]
+    fn execute(self, z: &mut [F64], rs: &RowStream) -> bool {
+        let [head, x, y, w] = self.0;
+        let d = (head & Self::MASK) as usize;
+        let k = |i: u32| z[i as usize];
+        let pair = |i: u32| {
+            let a = i as usize;
+            let v = &z[a..a + 2];
+            F128::new(v[0].0, v[1].0)
+        };
+        match head >> 21 {
+            0 => return false,
+            1 => z[d] = F64::ZERO,
+            2 => z[d] = k(x),
+            3 => z[d] = k(x) + k(y),
+            4 => z[d] = k(x) * k(y) + k(w),
+            5 => z[d] = k(x) * F64(rs.coefs[y as usize][0]),
+            6 => z[d] = k(x) * F64(rs.coefs[y as usize][0]) + k(w),
+            7 => {
+                let v = pair(x) + pair(y);
+                z[d..d + 2].copy_from_slice(&[F64(v.c0), F64(v.c1)]);
+            }
+            8 => {
+                let v = pair(x) * pair(y) + pair(w);
+                z[d..d + 2].copy_from_slice(&[F64(v.c0), F64(v.c1)]);
+            }
+            9 => return Self::irregular(&rs.sparse[x as usize], z, &rs.coefs),
+            _ => unreachable!(),
+        }
+        true
+    }
+
+    #[inline(never)]
+    fn irregular(row: &DirectRow, z: &mut [F64], coefs: &[[u64; 4]]) -> bool {
+        row.execute(z, coefs)
+    }
 }
 
 impl RowStream {
-    /// The row sums `(A·z, B·z, rest·z)` of the entries `w`.
-    #[inline]
+    /// The row sums `(A·z, B·z, rest·z)` of row `f`.
     ///
     /// # Safety
-    /// `z` points to `2^Y_VARS` words, none of `w`'s written while this runs.
-    unsafe fn sums(&self, w: &[u64], z: *const F64) -> [F128; 3] {
+    /// `z` points to `2^Y_VARS` words, none of `f`'s entries' words written while this runs.
+    #[inline]
+    unsafe fn sums(&self, f: &RowFast, z: *const F64) -> [F128; 3] {
+        let mut c0 = [0u64; 4];
+        let mut c1 = [0u64; 4];
+        for &e in &self.ones[f.one_lo as usize..f.one_hi as usize] {
+            let y = (e & ((1 << 21) - 1)) as usize;
+            let o = ((e >> 21) & 3) as usize;
+            // SAFETY: every `y < 2^Y_VARS` checked at `prewarm`.
+            c0[o] ^= unsafe { (*z.add(y)).0 };
+        }
+        for &e in &self.ys[f.y_lo as usize..f.y_hi as usize] {
+            let y = (e & ((1 << 21) - 1)) as usize;
+            let o = ((e >> 21) & 3) as usize;
+            // SAFETY: every `y < 2^Y_VARS` checked at `prewarm`.
+            c1[o] ^= unsafe { (*z.add(y)).0 };
+        }
+        let mut out = [
+            F128::new(c0[0], c1[0]),
+            F128::new(c0[1], c1[1]),
+            F128::new(c0[2], c1[2]),
+        ];
+        let oth = &self.others[f.oth_lo as usize..f.oth_hi as usize];
+        if !oth.is_empty() {
+            let extra = unsafe { self.sums_other(oth, z) };
+            out[0] += extra[0];
+            out[1] += extra[1];
+            out[2] += extra[2];
+        }
+        out
+    }
+
+    #[inline]
+    unsafe fn sums_other(&self, w: &[u64], z: *const F64) -> [F128; 3] {
         #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl"))]
         // SAFETY: the target features are enabled at compile time; every index was checked at `prewarm` (`y < 2^21
         // = z.len()`, the coefficient index in `coefs`).
         unsafe {
             use core::arch::x86_64::*;
             let (mut a, mut b, mut c) = (_mm256_setzero_si256(), _mm256_setzero_si256(), _mm256_setzero_si256());
+            let mut has = 0u8;
             for &e in w {
                 let y = (e & ((1 << 21) - 1)) as usize;
                 let o = (e >> 21 & 3) as u32;
@@ -246,66 +458,120 @@ impl RowStream {
                 a = _mm256_mask_xor_epi64(a, _cvtu32_mask8(u32::from(o == 0) * 15), a, p);
                 b = _mm256_mask_xor_epi64(b, _cvtu32_mask8(u32::from(o == 1) * 15), b, p);
                 c = _mm256_mask_xor_epi64(c, _cvtu32_mask8(u32::from(o == 2) * 15), c, p);
+                has |= 1u8 << o;
             }
             let red = |v: __m256i| {
                 let mut q = [0u64; 4];
                 _mm256_storeu_si256(q.as_mut_ptr().cast(), v);
                 use primitives::field::gf2_64::reduce;
-                F128::new(reduce(u128::from(q[0]) | u128::from(q[1]) << 64), reduce(u128::from(q[2]) | u128::from(q[3]) << 64))
+                let c0 = reduce(u128::from(q[0]) | u128::from(q[1]) << 64);
+                let c1 = if (q[2] | q[3]) == 0 {
+                    0
+                } else {
+                    reduce(u128::from(q[2]) | u128::from(q[3]) << 64)
+                };
+                F128::new(c0, c1)
             };
-            [red(a), red(b), red(c)]
+            [
+                if (has & 1) != 0 { red(a) } else { F128::ZERO },
+                if (has & 2) != 0 { red(b) } else { F128::ZERO },
+                if (has & 4) != 0 { red(c) } else { F128::ZERO },
+            ]
         }
         #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512vl")))]
         {
-            let mut un = [primitives::field::F128Unreduced::ZERO; 3];
+            let mut uk = [0u128; 4];
+            let mut un = [primitives::field::F128Unreduced::ZERO; 4];
+            let mut has_k = 0u8;
+            let mut has_u = 0u8;
             for &e in w {
+                let o = (e >> 21 & 3) as usize;
                 let c = self.coefs[(e >> 23) as usize];
                 // SAFETY: forwarded to the caller
-                un[(e >> 21 & 3) as usize] ^= F128::new(c[0], c[2]).mul_base_unreduced(unsafe { *z.add((e & ((1 << 21) - 1)) as usize) });
+                let kv = unsafe { *z.add((e & ((1 << 21) - 1)) as usize) };
+                if c[2] == 0 {
+                    uk[o] ^= primitives::field::gf2_64::mul_wide(c[0], kv.0);
+                    has_k |= 1u8 << o;
+                } else {
+                    un[o] ^= F128::new(c[0], c[2]).mul_base_unreduced(kv);
+                    has_u |= 1u8 << o;
+                }
             }
-            un.map(primitives::field::F128Unreduced::reduce)
+            let finish = |o: usize| {
+                let mut v = if (has_u >> o) & 1 != 0 { un[o].reduce() } else { F128::ZERO };
+                if (has_k >> o) & 1 != 0 {
+                    v.c0 ^= primitives::field::gf2_64::reduce(uk[o]);
+                }
+                v
+            };
+            [finish(0), finish(1), finish(2)]
         }
     }
 }
 
-/// [`RowStream`] of the fast rows of `plan`, their `lo..hi` re-pointed into it.
-fn row_stream(circ: &Circuit, plan: &[Step], fast: &mut [RowFast]) -> RowStream {
+/// [`RowStream`] of the fast rows of `plan`, populating each [`RowFast`]'s class ranges.
+fn row_stream(circ: &Circuit, plan: &[Step], ranges: &[(u32, u32)], fast: &mut [RowFast]) -> RowStream {
     let mut rs = RowStream::default();
     let mut index: std::collections::HashMap<F128, u64> = std::collections::HashMap::new();
-    for (step, f) in plan.iter().zip(fast.iter_mut()) {
+    for (step, (&(lo, hi), f)) in plan.iter().zip(ranges.iter().zip(fast.iter_mut())) {
         let (Step::Row(_, ys), false) = (step, matches!(f.solve, Solve::Slow)) else { continue };
-        let lo = rs.w.len();
-        for e in &circ.ents[f.lo as usize..f.hi as usize] {
+        let one_lo = rs.ones.len() as u32;
+        let y_lo = rs.ys.len() as u32;
+        let oth_lo = rs.others.len() as u32;
+        for e in &circ.ents[lo as usize..hi as usize] {
             if e.o >= 2 && ys.contains(&e.y) {
                 continue;
             }
-            let ci = *index.entry(e.c).or_insert_with(|| {
-                rs.coefs.push([e.c.c0, 0, e.c.c1, 0]);
-                rs.coefs.len() as u64 - 1
-            });
-            assert!(u64::from(e.y) < 1 << 21 && (e.y as usize) < 1 << Y_VARS && ci < 1 << 40);
-            rs.w.push(u64::from(e.y) | u64::from(e.o.min(2)) << 21 | ci << 23);
+            assert!(u64::from(e.y) < 1 << 21 && (e.y as usize) < 1 << Y_VARS);
+            let yo = e.y | (u32::from(e.o.min(2)) << 21);
+            if e.c == F128::ONE {
+                rs.ones.push(yo);
+            } else if e.c == F128::Y {
+                rs.ys.push(yo);
+            } else {
+                let ci = *index.entry(e.c).or_insert_with(|| {
+                    rs.coefs.push([e.c.c0, 0, e.c.c1, 0]);
+                    rs.coefs.len() as u64 - 1
+                });
+                assert!(ci < 1 << 40);
+                rs.others.push(u64::from(yo) | ci << 23);
+            }
         }
-        (f.lo, f.hi) = (lo as u32, rs.w.len() as u32);
+        (f.one_lo, f.one_hi) = (one_lo, rs.ones.len() as u32);
+        (f.y_lo, f.y_hi) = (y_lo, rs.ys.len() as u32);
+        (f.oth_lo, f.oth_hi) = (oth_lo, rs.others.len() as u32);
     }
+    let mut sparse = Vec::new();
+    rs.direct = plan.iter().zip(fast.iter()).map(|(step, f)| {
+        CompactRow::pack(DirectRow::classify(step, f, &rs), &mut sparse)
+    }).collect();
+    rs.sparse = sparse;
     rs
 }
 
 /// `mem-reuse`: what [`solve_z`] needs of a `Step::Row(x, ys)` beyond the words, computed once at [`prewarm`]
-/// (untimed start-up): the row's entries `ents[lo..hi]` (no binary search per row) and the constants of its solve.
-/// The coefficients on the row's `OUT` words are constants of `Q`, so the inverse [`solve_k`] would take is one too;
-/// the fast path computes the same field operations on the same values as `solve_k`, in the same order.
+/// (untimed start-up): the row's coefficient-class entry ranges and solver constants.
 #[derive(Clone, Copy, Debug)]
 struct RowFast {
-    lo: u32,
-    hi: u32,
+    one_lo: u32,
+    one_hi: u32,
+    y_lo: u32,
+    y_hi: u32,
+    oth_lo: u32,
+    oth_hi: u32,
     solve: Solve,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Solve {
+    /// One `OUT` word with `c₀ = 1`: `y = v` (must be in `K`).
+    OneUnit,
     /// One `OUT` word: `y = v · c₀⁻¹` (must be in `K`).
     One(F128),
+    /// Two `OUT` words with `(c_a, c_b) = (1, Y)`: `y₀ = v.c0`, `y₁ = v.c1`.
+    TwoUnit,
+    /// Two `OUT` words with `(c_a, c_b) = (Y, 1)`: `y₀ = v.c1`, `y₁ = v.c0`.
+    TwoUnitSwap,
     /// Two: the 2×2 system of [`solve_k`] with its determinant's inverse.
     Two { a0: F64, a1: F64, b0: F64, b1: F64, di: F64 },
     /// Anything else (not a row, no or more than two `OUT` words, a zero coefficient or determinant): the original
@@ -313,43 +579,62 @@ enum Solve {
     Slow,
 }
 
-/// [`RowFast`] of every step of `plan` (`Slow` for steps that are not rows).
-fn row_fast(circ: &Circuit, plan: &[Step]) -> Vec<RowFast> {
-    plan.iter()
-        .map(|step| {
-            let Step::Row(x, ys) = step else { return RowFast { lo: 0, hi: 0, solve: Solve::Slow } };
-            let lo = circ.ents.partition_point(|e| e.x < *x);
-            let hi = circ.ents.partition_point(|e| e.x <= *x);
-            let mut cy = vec![F128::ZERO; ys.len()];
-            for e in &circ.ents[lo..hi] {
-                if e.o >= 2 {
-                    if let Some(i) = ys.iter().position(|&y| y == e.y) {
-                        cy[i] += e.c;
-                    }
+/// [`RowFast`] and `circ.ents` `(lo, hi)` ranges of every step of `plan` (`Slow` for steps that are not rows).
+fn row_fast(circ: &Circuit, plan: &[Step]) -> (Vec<RowFast>, Vec<(u32, u32)>) {
+    let mut fast = Vec::with_capacity(plan.len());
+    let mut ranges = Vec::with_capacity(plan.len());
+    for step in plan {
+        let Step::Row(x, ys) = step else {
+            fast.push(RowFast { one_lo: 0, one_hi: 0, y_lo: 0, y_hi: 0, oth_lo: 0, oth_hi: 0, solve: Solve::Slow });
+            ranges.push((0, 0));
+            continue;
+        };
+        let lo = circ.ents.partition_point(|e| e.x < *x);
+        let hi = circ.ents.partition_point(|e| e.x <= *x);
+        let mut cy = vec![F128::ZERO; ys.len()];
+        for e in &circ.ents[lo..hi] {
+            if e.o >= 2 {
+                if let Some(i) = ys.iter().position(|&y| y == e.y) {
+                    cy[i] += e.c;
                 }
             }
-            let solve = match cy[..] {
-                [c0] if !c0.is_zero() => Solve::One(c0.inv()),
-                [ca, cb] => {
-                    let (a0, a1, b0, b1) = (F64(ca.c0), F64(ca.c1), F64(cb.c0), F64(cb.c1));
-                    let det = a0 * b1 + a1 * b0;
-                    if det.is_zero() { Solve::Slow } else { Solve::Two { a0, a1, b0, b1, di: det.inv() } }
-                }
-                _ => Solve::Slow,
-            };
-            RowFast { lo: lo as u32, hi: hi as u32, solve }
-        })
-        .collect()
+        }
+        let solve = match cy[..] {
+            [c0] if c0 == F128::ONE => Solve::OneUnit,
+            [c0] if !c0.is_zero() => Solve::One(c0.inv()),
+            [ca, cb] if ca == F128::ONE && cb == F128::Y => Solve::TwoUnit,
+            [ca, cb] if ca == F128::Y && cb == F128::ONE => Solve::TwoUnitSwap,
+            [ca, cb] => {
+                let (a0, a1, b0, b1) = (F64(ca.c0), F64(ca.c1), F64(cb.c0), F64(cb.c1));
+                let det = a0 * b1 + a1 * b0;
+                if det.is_zero() { Solve::Slow } else { Solve::Two { a0, a1, b0, b1, di: det.inv() } }
+            }
+            _ => Solve::Slow,
+        };
+        fast.push(RowFast { one_lo: 0, one_hi: 0, y_lo: 0, y_hi: 0, oth_lo: 0, oth_hi: 0, solve });
+        ranges.push((lo as u32, hi as u32));
+    }
+    (fast, ranges)
 }
 
 static PLAN: std::sync::OnceLock<Option<Cached>> = std::sync::OnceLock::new();
+
+/// The circuit (its address) whose PoW bit words [`prewarm`] checked to be com words.
+static POW_CHECKED: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
 /// lvm6 `drop-q` ([`crate::circuit::release_tables`]): the plan's row arrays (its steps and their solve constants).
 pub(crate) fn release_plan(give: &dyn Fn(*mut u8, usize)) {
     if let Some(Some(c)) = PLAN.get() {
         give(c.plan.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.plan.as_slice()));
         give(c.fast.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.fast.as_slice()));
-        give(c.rs.w.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.w.as_slice()));
+        give(c.rs.ones.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.ones.as_slice()));
+        give(c.rs.ys.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.ys.as_slice()));
+        give(c.rs.others.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.others.as_slice()));
+        give(c.rs.coefs.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.coefs.as_slice()));
+        give(c.rs.direct.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.direct.as_slice()));
+        if !c.rs.sparse.is_empty() {
+            give(c.rs.sparse.as_ptr().cast_mut().cast(), std::mem::size_of_val(c.rs.sparse.as_slice()));
+        }
     }
 }
 
@@ -360,6 +645,16 @@ pub fn prewarm(cont_rows: &[usize]) -> f64 {
     let mut did = false;
     // `mem-reuse`: `Q`'s entries by `y`, for §6.4a's wiring weight (prove.rs)
     crate::prove::prewarm_by_y();
+    // the PoW bit words of the circuit in use are com words (so [`solve_z`] need not look each one up)
+    POW_CHECKED.get_or_init(|| {
+        let circ = crate::circuit::circuit();
+        for p in crate::circuit::pow_bits_of(circ) {
+            for i in 0..p.nb {
+                assert!(matches!(circ.src_of(p.bw + i), Some((Src::Com, _))), "PoW bit word {}: not a com word", p.bw + i);
+            }
+        }
+        circ as *const Circuit as usize
+    });
     PLAN.get_or_init(|| {
         did = true;
         let circ = crate::circuit::circuit();
@@ -368,8 +663,8 @@ pub fn prewarm(cont_rows: &[usize]) -> f64 {
         let rd = pairs.clone().map(|pairs| Readd { pairs, ..Readd::default() });
         let aux = Aux { bits: crate::circuit::aux_bits_of(circ), bout: crate::circuit::bout_of(circ), link: link.as_ref(), csum: crate::circuit::csum_of(circ), readd: rd.as_ref() };
         let built = solve_plan_aux(circ, aux).ok().map(|plan| {
-            let mut fast = row_fast(circ, &plan);
-            let rs = row_stream(circ, &plan, &mut fast);
+            let (mut fast, ranges) = row_fast(circ, &plan);
+            let rs = row_stream(circ, &plan, &ranges, &mut fast);
             let levels = level_schedule(circ, &aux, &plan, &fast);
             (plan, fast, rs, levels)
         });
@@ -438,7 +733,19 @@ fn witness_checked<'c>(
     pub_words: &[u64],
     check: bool,
 ) -> Result<TypedWitness<'c>, WitnessError> {
-    let (z, not_k, x_writes) = solve_z(circ, pow, aux, stack, pub_words, true)?;
+    witness_checked_at(circ, pow, aux, stack, 0, pub_words, check)
+}
+
+fn witness_checked_at<'c>(
+    circ: &'c Circuit,
+    pow: &[PowBits],
+    aux: Aux,
+    stack: &mut [F64],
+    base: usize,
+    pub_words: &[u64],
+    check: bool,
+) -> Result<TypedWitness<'c>, WitnessError> {
+    let (z, not_k, x_writes) = solve_z_at(circ, pow, aux, stack, base, pub_words, true)?;
     if let Some(&(x, y)) = not_k.first() {
         return Err(WitnessError::NotK { x, y });
     }
@@ -446,7 +753,7 @@ fn witness_checked<'c>(
         return Err(WitnessError::Relation { x });
     }
     for r in circ.regs_of(Src::Com) {
-        let lo = r.stack_idx(0);
+        let lo = r.stack_idx(0) - base;
         stack[lo..lo + r.len()].copy_from_slice(&z[r.base..r.base + r.len()]);
     }
     Ok(TypedWitness { circ, z, pub_words: pub_words.to_vec(), x_writes, checked: check })
@@ -462,26 +769,43 @@ fn solve_z(
     pub_words: &[u64],
     strict: bool,
 ) -> Result<(Vec<F64>, Vec<(u32, u32)>, Vec<(usize, F64)>), WitnessError> {
-    assert_eq!(stack.len(), 1 << r3core::layout::STACK_LOG);
+    solve_z_at(circ, pow, aux, stack, 0, pub_words, strict)
+}
+
+fn solve_z_at(
+    circ: &Circuit,
+    pow: &[PowBits],
+    aux: Aux,
+    stack: &[F64],
+    base: usize,
+    pub_words: &[u64],
+    strict: bool,
+) -> Result<(Vec<F64>, Vec<(u32, u32)>, Vec<(usize, F64)>), WitnessError> {
+    assert!(base + stack.len() <= 1 << r3core::layout::STACK_LOG);
     let mut z = ZEROED_Z.lock().ok().and_then(|mut p| p.pop()).filter(|z| z.len() == 1 << Y_VARS).unwrap_or_else(|| vec![F64::ZERO; 1 << Y_VARS]);
     for r in &circ.regs {
         let words = &mut z[r.base..r.base + r.len()];
         match r.src {
             Src::Ks | Src::Sflat | Src::Sigma => {
-                let lo = r.stack_idx(0);
+                let lo = r.stack_idx(0) - base;
                 words.copy_from_slice(&stack[lo..lo + r.len()]);
             }
             Src::Pub => words.iter_mut().enumerate().for_each(|(i, w)| *w = F64(pub_words.get(i).copied().unwrap_or(0))),
             Src::Qlt => words.iter_mut().enumerate().for_each(|(i, w)| *w = F64(circ.qlt_word(r.base + i))),
             Src::One => words.fill(F64::ONE),
-            Src::Com => words.fill(F64::ZERO),
+            // `z` is zero here (a `zeroed-z` table, untouched, or a fresh one): nothing to write
+            Src::Com => debug_assert!(words.iter().all(|w| w.0 == 0)),
         }
     }
+    // The PoW bit words are com words: checked once at [`prewarm`] for the circuit in use, here otherwise.
+    let pow_checked = std::ptr::eq(pow, crate::circuit::pow_bits_of(circ)) && POW_CHECKED.get().is_some_and(|&c| c == circ as *const Circuit as usize);
     for p in pow {
-        let v = stack[REC_BASE + p.w].0;
+        let v = stack[REC_BASE + p.w - base].0;
         for i in 0..p.nb {
             let y = p.bw + i;
-            assert!(matches!(circ.src_of(y), Some((Src::Com, _))), "PoW bit word {y}: not a com word");
+            if !pow_checked {
+                assert!(matches!(circ.src_of(y), Some((Src::Com, _))), "PoW bit word {y}: not a com word");
+            }
             z[y] = F64(v >> i & 1);
         }
     }
@@ -504,9 +828,20 @@ fn solve_z(
     // `par-solve`: the plan by dependency level when enabled (shape B's copies); else in the plan's order
     let levels = (strict && PAR_SOLVE.load(std::sync::atomic::Ordering::Relaxed) && !fast.is_empty()).then(|| cached_levels()).flatten();
     match levels {
+        None if !rs.direct.is_empty() => {
+            assert_eq!(rs.direct.len(), plan.len());
+            for (k, row) in rs.direct.iter().enumerate() {
+                if !row.execute(&mut z, rs)
+                    && run_step(circ, aux, stack, base, &mut z, &mut ycur, &mut not_k, &plan[k], Some(&fast[k]), rs)
+                    && strict
+                {
+                    break;
+                }
+            }
+        }
         None => {
             for (k_step, step) in plan.iter().enumerate() {
-                if run_step(circ, aux, stack, &mut z, &mut ycur, &mut not_k, step, fast.get(k_step), rs) && strict {
+                if run_step(circ, aux, stack, base, &mut z, &mut ycur, &mut not_k, step, fast.get(k_step), rs) && strict {
                     break;
                 }
             }
@@ -515,7 +850,7 @@ fn solve_z(
             'levels: for l in &lv.levels {
                 for &k in &lv.serial[l.serial.0 as usize..l.serial.1 as usize] {
                     let k = k as usize;
-                    if run_step(circ, aux, stack, &mut z, &mut ycur, &mut not_k, &plan[k], fast.get(k), rs) {
+                    if run_step(circ, aux, stack, base, &mut z, &mut ycur, &mut not_k, &plan[k], fast.get(k), rs) {
                         break 'levels;
                     }
                 }
@@ -523,7 +858,7 @@ fn solve_z(
                 if par.len() < PAR_MIN {
                     for &k in par {
                         let k = k as usize;
-                        if run_step(circ, aux, stack, &mut z, &mut ycur, &mut not_k, &plan[k], fast.get(k), rs) {
+                        if run_step(circ, aux, stack, base, &mut z, &mut ycur, &mut not_k, &plan[k], fast.get(k), rs) {
                             break 'levels;
                         }
                     }
@@ -601,6 +936,7 @@ fn run_step(
     circ: &Circuit,
     aux: Aux,
     stack: &[F64],
+    base: usize,
     z: &mut [F64],
     ycur: &mut [[u64; 25]],
     not_k: &mut Vec<(u32, u32)>,
@@ -616,16 +952,16 @@ fn run_step(
             let mut s: [u64; 25] = if !l.cont[r] {
                 [0; 25]
             } else if i == 0 {
-                std::array::from_fn(|lane| stack[y_idx(r - 1, lane)].0)
+                std::array::from_fn(|lane| stack[y_idx(r - 1, lane) - base].0)
             } else {
                 ycur[i - 1]
             };
             for lane in 0..MSG_LANES {
-                let m = l.xsrc[i][lane].map_or(stack[x_idx(i, lane)].0, |c| z[c as usize].0);
+                let m = l.xsrc[i][lane].map_or(stack[x_idx(i, lane) - base].0, |c| z[c as usize].0);
                 s[lane] ^= m;
             }
             for &(lane, a) in &l.xal[i] {
-                z[a as usize] = F64(l.xsrc[i][lane].map_or(stack[x_idx(i, lane)].0, |c| z[c as usize].0));
+                z[a as usize] = F64(l.xsrc[i][lane].map_or(stack[x_idx(i, lane) - base].0, |c| z[c as usize].0));
             }
             primitives::hash::keccak_f(&mut s);
             ycur[i] = s;
@@ -723,15 +1059,21 @@ fn run_step(
 #[inline]
 unsafe fn fast_row(z: *const F64, ys: &[u32], f: &RowFast, rs: &RowStream) -> Result<[Option<(u32, F64)>; 2], u32> {
     let (y0, y1) = (ys[0], ys.get(1).copied().unwrap_or(ys[0]));
-    // `row-stream`: the same three sums (field addition: any order), branch-free, products reduced once
+    // `row-stream`: the same three sums (field addition: any order), split by coeff class
     // SAFETY: forwarded to the caller
-    let [a, b, c] = unsafe { rs.sums(&rs.w[f.lo as usize..f.hi as usize], z) };
+    let [a, b, c] = unsafe { rs.sums(f, z) };
     let v = a * b + c;
     match f.solve {
+        Solve::OneUnit => match v.as_base() {
+            Some(w) => Ok([Some((y0, w)), None]),
+            None => Err(y0),
+        },
         Solve::One(inv) => match (v * inv).as_base() {
             Some(w) => Ok([Some((y0, w)), None]),
             None => Err(y0),
         },
+        Solve::TwoUnit => Ok([Some((y0, F64(v.c0))), Some((y1, F64(v.c1)))]),
+        Solve::TwoUnitSwap => Ok([Some((y0, F64(v.c1))), Some((y1, F64(v.c0)))]),
         Solve::Two { a0, a1, b0, b1, di } => {
             let (v0, v1) = (F64(v.c0), F64(v.c1));
             Ok([Some((y0, (v0 * b1 + v1 * b0) * di)), Some((y1, (a0 * v1 + a1 * v0) * di))])
