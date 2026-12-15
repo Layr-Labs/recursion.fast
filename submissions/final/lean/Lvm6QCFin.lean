@@ -250,7 +250,7 @@ def finGen {kq : ℕ} (nf t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM
   let rc := roundsCells ℓ a
   let sc := (List.range nf).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)
   let ao := finOpenAt nf kq ℓ a
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nf) j) gate >>= fun ps ↦
+  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nf + 9) j) gate >>= fun ps ↦
   fvG rc ps (openRows lev wdI (ao - 4) t) gate >>= fun fs ↦
   fpG sc ps gate >>= fun es ↦
   chkEqsG fs es gate >>= fun _ ↦
@@ -265,10 +265,11 @@ def finGen {kq : ℕ} (nf t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM
 
 theorem layFin_eq (nf kq t κ : ℕ) (lev : Level) (wdI g gq gT ℓ a : ℕ) :
     layFin nf kq t κ lev wdI g gq gT ℓ a = layRounds g ℓ a ++ (bl (layItems [.E nf] (a + 27 * ℓ)) ++
-      (bl (layItems [.G gq, .D kq] (a + 27 * ℓ + 2 * nf)) ++
+      ([.b (.d (a + 27 * ℓ + 2 * nf) 0)] ++ (bl (layItems [.G gq, .D kq] (a + 27 * ℓ + 2 * nf + 9)) ++
         ([.o (openRows lev wdI (finOpenAt nf kq ℓ a - 4) t)] ++
-          bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev))))) := by
-  simp only [layFin, layItems, bl, List.map_append, List.append_assoc, List.append_nil]
+          bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev)))))) := by
+  simp only [layFin, layItems, bl, List.map_append, List.map_cons, List.map_nil, List.append_assoc,
+    List.cons_append, List.nil_append, List.append_nil]
 
 /-- **CC-8 proved**: the final level's generator re-executes `finP` with the terminal check `chkE`. -/
 theorem finHar {n : ℕ} (Fv : Whir.FinIface E2 n) : FinHarStmt Fv (finGen Fv.nf Fv.t) := by
@@ -295,13 +296,14 @@ theorem finHar {n : ℕ} (Fv : Whir.FinIface E2 n) : FinHarStmt Fv (finGen Fv.nf
   unfold Whir.finP
   refine runsO_bind' (layFin_eq _ _ _ _ _ _ _ _ _ _ _) (runsO_roundsP M hg ℓ a) fun rs hrs ↦ ?_
   refine runsO_bind' rfl (runsO_readFs M Fv.nf (a + 27 * ℓ)) fun s hs ↦ ?_
-  refine runsO_bind' rfl (runsO_ground M hgq Fv.kq (a + 27 * ℓ + 2 * Fv.nf)) fun qv hqv ↦ ?_
+  refine runsO_bind' rfl (runsO_sep M (a + 27 * ℓ + 2 * Fv.nf)) fun _ _ ↦ ?_
+  refine runsO_bind' rfl (runsO_ground M hgq Fv.kq (a + 27 * ℓ + 2 * Fv.nf + 9)) fun qv hqv ↦ ?_
   refine runsO_bind' rfl (runsO_query M i _ _) fun rows hrows ↦ ?_
   have hlen : rs.length = ℓ := by rw [← hrs.length_eq]; simp [roundsCells]
   have hsv : ((List.range Fv.nf).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)).map (ev2 M) = s := by
     rw [hs, List.map_map]
     rfl
-  have hgv : Whir.fPos Fv qv = Fv.pos (fun j ↦ ev2 M (ansAt (a + 27 * ℓ + 2 * Fv.nf) j)) := by
+  have hgv : Whir.fPos Fv qv = Fv.pos (fun j ↦ ev2 M (ansAt (a + 27 * ℓ + 2 * Fv.nf + 9) j)) := by
     unfold Whir.fPos
     congr 1
     funext j
