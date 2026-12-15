@@ -40,8 +40,8 @@ succeeds after about `2^120` queries.
 * `v30_no_bool_kstate` (negative): under `logCap = 2^120` no boolean state is bounded at
   `errorCap`, even on short logs: `2^112 + 1` answers with distinct prefixes leave more than
   `2^128` bad answers for the next query. Under a guard of `2^96` a bounded state exists
-  (`2^-144`, paper), so a 120-bit-secure verifier would be certified at a 128-bit cap: hence
-  `logCap = 2^120`.
+  (`2^-144`, paper), so a 120-bit-secure verifier would be certified at a 128-bit cap. The
+  statement needs only a guard above `2^112 + 1`; whole-byte prefixes pin no tighter.
 * `bool30_below`, `v30_ks` (positive): its natural state is bounded at `2^-120` within the guard.
 Not shown: that no *potential* of `V30` exists at `errorCap` under `2^120` (the boolean negative
 is what is kernel-checked).
