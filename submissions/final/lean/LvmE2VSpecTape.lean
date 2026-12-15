@@ -443,7 +443,177 @@ theorem firstClaim_shapeE2 {P : ℕ} {inst lanesPt output : List E2} (hi : inst.
   · simp only [firstClaimSF]; simp [hi]
   · simp only [firstClaimSF, firstWeightsF, List.length_map, List.length_range]; rfl
 
+/-! ### K1z: the lane point `a ++ [0, 0, 0]` (two free coordinates, lanes 0–3) -/
+
+/-- Three zero coordinates select index `0` among the eight. -/
+theorem eqAtF_zeros3 {v : ℕ} (hv : v < 8) : eqAtF ([0, 0, 0] : List E2) v = if v = 0 then 1 else 0 := by
+  interval_cases v <;> simp [eqAtF_succ]
+
+/-- **The K1z lane point's eq table**: on the 32 lane indices, `a` on lanes `0–3`, zero above. -/
+theorem eqAtF_lanePt2 {a : List E2} (ha : a.length = 2) {l : ℕ} (hl : l < 32) :
+    eqAtF (a ++ [0, 0, 0]) l = if l < 4 then eqAtF a l else 0 := by
+  rw [eqAtF_append, ha, show (2 : ℕ) ^ 2 = 4 from rfl, eqAtF_zeros3 (by omega)]
+  by_cases h : l < 4
+  · rw [if_pos (by omega), if_pos h, mul_one]
+  · rw [if_neg (by omega), if_neg h, mul_zero]
+
+/-- A sum over the 25 lanes at the K1z lane point is a sum over lanes `0–3` at `a`. -/
+theorem sum25_lanePt2 {a : List E2} (ha : a.length = 2) (f : ℕ → E2) :
+    ∑ l ∈ range 25, eqAtF (a ++ [0, 0, 0]) l * f l = ∑ l ∈ range 4, eqAtF a l * f l := by
+  rw [show 25 = 4 + 21 from rfl, Finset.sum_range_add]
+  have h21 : ∑ x ∈ range 21, eqAtF (a ++ [0, 0, 0]) (4 + x) * f (4 + x) = 0 :=
+    Finset.sum_eq_zero fun x hx ↦ by
+      have hx' := Finset.mem_range.1 hx
+      rw [eqAtF_lanePt2 ha (by omega), if_neg (by omega), zero_mul]
+  rw [h21, add_zero]
+  exact Finset.sum_congr rfl fun l hl ↦ by
+    rw [eqAtF_lanePt2 ha (by have := Finset.mem_range.1 hl; omega), if_pos (Finset.mem_range.1 hl)]
+
+/-- **The first claim's sum at the K1z lane point**: the lanes `0–3` word claims at `inst`, combined at
+the two free coordinates `a`. -/
+theorem firstClaim_sumE2_two (P : ℕ) (I : ℕ → KeccakState) {inst a : List E2}
+    (hi : inst.length = P + 5) (ha : a.length = 2) (output : List E2) :
+    claimSumF (tapeStates P I 0) P
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).point
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).mu
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).weights =
+      ∑ l ∈ range 4, eqAtF a l * stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) l) := by
+  rw [firstClaim_sumE2 P I hi (by simp [ha]) output, sum25_lanePt2 ha]
+
+/-- The first claim's value at the K1z lane point: the outputs of lanes `0–3` at `a`. -/
+theorem firstClaim_value_two {inst a output : List E2} (ha : a.length = 2) (ho : output.length = 25) :
+    (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).value =
+      ∑ l ∈ range 4, eqAtF a l * output.getD l 0 := by
+  have hl : (a ++ [0, 0, 0]).length = 5 := by simp [ha]
+  simp only [firstClaimSF]
+  rw [eqKernelF_getD, if_pos (by decide), show Shape.tape.segments - 1 = 0 from rfl]
+  simp only [eqAtF_nil, zero_add, one_mul]
+  rw [← ho, dot_eqKernelF (a ++ [0, 0, 0]) output (by rw [hl, ho]; norm_num), ho, sum25_lanePt2 ha]
+
+/-- K1z's lanes' zero-test table: the mismatch of output lane `t` for `t < 4`, zero above. -/
+def laneDelta4 (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState) (t : ℕ) : E2 :=
+  if t < 4 then laneDelta P inst output I t else 0
+
+theorem laneDelta4_of_zeroOn_nil (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState)
+    (h : ZeroOnF (laneDelta4 P inst output I) [] 2) :
+    ∀ l < 4, stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) l) = output.getD l 0 := by
+  rw [zeroOnF_nil] at h
+  intro l hl
+  have := h l (by (clear * - l hl; norm_num; omega))
+  rw [laneDelta4, if_pos hl, laneDelta, if_pos (by omega)] at this
+  exact (add_eq_zero_iff_eq_neg.1 this).trans (CharTwo.neg_eq _)
+
+/-- **The K1z first claim is the 4-lane zero test at `a`** (two variables). -/
+theorem laneDelta4_zeroOn_of_first (P : ℕ) {inst a output : List E2} (I : ℕ → KeccakState)
+    (hi : inst.length = P + 5) (ha : a.length = 2) (ho : output.length = 25)
+    (htrue : ClaimTrueF (tapeStates P I 0) P (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0)) :
+    ZeroOnF (laneDelta4 P inst output I) a 2 := by
+  rw [zeroOnF_full _ ha]
+  rw [ClaimTrueF, firstClaim_sumE2_two P I hi ha output, firstClaim_value_two ha ho] at htrue
+  rw [show (2 : ℕ) ^ 2 = 4 from rfl,
+    Finset.sum_congr rfl fun l hl' ↦ by
+      rw [laneDelta4, if_pos (Finset.mem_range.1 hl'), laneDelta,
+        if_pos (by have := Finset.mem_range.1 hl'; omega), mul_add],
+    Finset.sum_add_distrib, ← htrue]
+  exact CharTwo.add_self_eq_zero _
+
+/-- Conversely, the 4-lane zero test at `a` makes the K1z first claim true. -/
+theorem firstClaim_two_true_of_zeroOn (P : ℕ) (I : ℕ → KeccakState) {inst a output : List E2}
+    (hi : inst.length = P + 5) (ha : a.length = 2) (ho : output.length = 25)
+    (hz : ZeroOnF (laneDelta4 P inst output I) a 2) :
+    ClaimTrueF (tapeStates P I 0) P (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0) := by
+  rw [zeroOnF_full _ ha, show (2 : ℕ) ^ 2 = 4 from rfl,
+    Finset.sum_congr rfl fun l hl' ↦ by
+      rw [laneDelta4, if_pos (Finset.mem_range.1 hl'), laneDelta,
+        if_pos (by have := Finset.mem_range.1 hl'; omega), mul_add],
+    Finset.sum_add_distrib] at hz
+  rw [ClaimTrueF, firstClaim_sumE2_two P I hi ha output, firstClaim_value_two ha ho,
+    add_eq_zero_iff_eq_neg.mp hz, CharTwo.neg_eq]
+
 end FirstClaim
+
+/-! ## K1b: layer 0's vacuous position rounds
+
+Under K1z, layer 0's position weights are `eq((r₀, r₁, 0, 0, 0), lane) · x^z`, zero from position `256` on
+(lanes `4 … 24`). The position rounds bind `j = 64·lane + z` lowest bit first, so rounds 9–11 (bits `b₂, b₃, b₄`)
+have a zero half at `1` (`FXF_one_eq_zero`) and keep the claim (`FXF_vacuous`, `FXF_vacuous3`). -/
+
+section VacuousRounds
+
+variable {F : Type} [Field F] [CharP F 2]
+
+/-- The equality weight at a point with coordinate `1` at position `|pre|` vanishes on every index whose bit
+there is `0`. -/
+theorem eqAtF_one_of_lt (pre post : List F) {j : ℕ} (hj : j < 2 ^ pre.length) :
+    eqAtF (pre ++ 1 :: post) j = 0 := by
+  rw [eqAtF_append, Nat.div_eq_of_lt hj, eqAtF_succ, if_neg (by norm_num), CharTwo.add_self_eq_zero,
+    zero_mul, mul_zero]
+
+/-- **The position weights vanish on the half at `1`** of a bit `b` when the weights vanish from `N ≤ 2^b` on. -/
+theorem WtF_one_eq_zero (w : List F) {N : ℕ} (hw : ∀ j, N ≤ j → w.getD j 0 = 0)
+    (pre post : List F) (hN : N ≤ 2 ^ pre.length) : WtF w (pre ++ 1 :: post) = 0 := by
+  unfold WtF
+  refine Finset.sum_eq_zero fun j _ ↦ ?_
+  by_cases hj : j < 2 ^ pre.length
+  · rw [eqAtF_one_of_lt pre post hj, zero_mul]
+  · rw [hw j (hN.trans (not_lt.1 hj)), mul_zero]
+
+/-- **K1b, the vacuous position round**: with the weights zero from `256` on, the position rounds' family at a
+bit `≥ 8` set to `1` is zero. -/
+theorem FXF_one_eq_zero (T : States) (P : ℕ) (s : F) (w : List F) (hw : ∀ j, 256 ≤ j → w.getD j 0 = 0)
+    (c : List F) (scale : F) (acc : List F) (h8 : 8 ≤ acc.length) :
+    FXF T P s w c scale (acc ++ [1]) = 0 := by
+  have h0 : ∀ u, phiF T P s w c ((acc ++ [1]) ++ bitsF u (11 - (acc ++ [1]).length)) = 0 := fun u ↦ by
+    rw [phiF, List.append_assoc, List.singleton_append, WtF_one_eq_zero w hw acc _
+      (le_trans (by norm_num) (Nat.pow_le_pow_right (by norm_num) h8)), zero_mul]
+  unfold FXF
+  rw [Finset.sum_eq_zero fun u _ ↦ h0 u, mul_zero]
+
+/-- K1b: a vacuous position round keeps the claim; its coordinate is `0`. -/
+theorem FXF_vacuous (T : States) (P : ℕ) (s : F) (w : List F) (hw : ∀ j, 256 ≤ j → w.getD j 0 = 0)
+    (c : List F) (scale : F) (acc : List F) (h8 : 8 ≤ acc.length) (h11 : acc.length < 11) :
+    FXF T P s w c scale acc = FXF T P s w c scale (acc ++ [0]) :=
+  (FXF_plainFamily P s w (fun _ : Unit ↦ T) c scale).vacuous () h11
+    (FXF_one_eq_zero T P s w hw c scale acc h8)
+
+/-- K1b: layer 0's three vacuous rounds: after the first eight challenges the claim is the family at
+`acc ++ [0, 0, 0]`. -/
+theorem FXF_vacuous3 (T : States) (P : ℕ) (s : F) (w : List F) (hw : ∀ j, 256 ≤ j → w.getD j 0 = 0)
+    (c : List F) (scale : F) (acc : List F) (h8 : acc.length = 8) :
+    FXF T P s w c scale acc = FXF T P s w c scale (acc ++ [0, 0, 0]) :=
+  (FXF_plainFamily P s w (fun _ : Unit ↦ T) c scale).vacuous_replicate () 3 acc (by omega)
+    (fun b hb hb11 ↦ FXF_one_eq_zero T P s w hw c scale b (by omega))
+
+/-- K1b: the vacuity hypothesis of `sumcheckVacSpec` for layer 0's position rounds. -/
+theorem FXF_vac_family {β : Type} (Tq : β → States) (P : ℕ) (s : F) (w : List F)
+    (hw : ∀ j, 256 ≤ j → w.getD j 0 = 0) (c : List F) (scale : F) :
+    ∀ q (b : List F), ([] : List F).length + 8 ≤ b.length → b.length < 11 →
+      FXF (Tq q) P s w c scale (b ++ [1]) = 0 :=
+  fun q b hb _ ↦ FXF_one_eq_zero (Tq q) P s w hw c scale b (by simpa using hb)
+
+end VacuousRounds
+
+/-- **K1z's first claim's weights vanish from `256` on** (lanes `≥ 4`; any `a` of at most two coordinates):
+layer 0's position rounds 9–11 are vacuous. -/
+theorem firstWeightsF_lanePt2 {a : List E2} (ha : a.length ≤ 2) (j : ℕ) (hj : 256 ≤ j) :
+    (firstWeightsF (a ++ [0, 0, 0])).getD j 0 = 0 := by
+  rw [firstWeightsF, List.getD_eq_getElem?_getD, List.getElem?_map]
+  by_cases h : j < keccakBits
+  · have h' : j < 1600 := h
+    rw [List.getElem?_range h, Option.map_some, Option.getD_some, eqKernelF_getD]
+    split_ifs with hlt
+    · have hlen : (a ++ [0, 0, 0]).length = a.length + 3 := by simp
+      rw [hlen] at hlt
+      have key : ∀ k, k ≤ 2 → j / 64 < 2 ^ (k + 3) →
+          eqAtF ([0, 0, 0] : List E2) (j / 64 / 2 ^ k) = 0 := by
+        intro k hk hk'
+        have hv : j / 64 / 2 ^ k < 8 ∧ j / 64 / 2 ^ k ≠ 0 := by
+          interval_cases k <;> norm_num at hk' ⊢ <;> omega
+        rw [eqAtF_zeros3 hv.1, if_neg hv.2]
+      rw [eqAtF_append, key a.length ha hlt, mul_zero, zero_mul]
+    · rw [zero_mul]
+  · rw [List.getElem?_eq_none (by simpa using not_lt.1 h)]
+    rfl
 
 
 open Classical in
