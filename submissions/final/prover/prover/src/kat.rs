@@ -89,7 +89,9 @@ fn fs6_kats() -> u32 {
     for (name, items) in fs6::schedule::fixed_parts(sh, false) {
         let (t, p) = fs6::schedule::tally_from(sh, &items, pending, true).unwrap();
         pending = p;
-        ok &= fs6::schedule::fs_len_ok(&t);
+        // R4 T24: the length rule is the shape's own (`P17S`: no chain query of 64, 144 or 256 bytes; `P18`'s list is
+        // `fs_len_ok`'s `{64, 256, 368}`)
+        ok &= if sh.log_blocks == 17 { fs6::schedule::fs_len_ok_for(sh, &t) } else { fs6::schedule::fs_len_ok(&t) };
         let _ = name;
         tot = (tot.0 + t.body, tot.1 + t.queries, tot.2 + t.nonces);
     }
@@ -100,17 +102,73 @@ fn fs6_kats() -> u32 {
     // H7 (`P17S` = C4″, `h7-work/SPEC-S.md` v2): fixed parts 214,888 / 3,790 / 391 with the same §T parts: 223,016 B,
     // 3,970, 561 (with the core: qS 4,270, |π| 247,528, 854 nonces; the trace stream's `B` 4,020).
     if sh.log_blocks == 17 {
+        // Includes both key walks. The separate sponge core is 23,688 bytes, 298 queries, 293 nonces.
         check(
-            ok && tot == (214_888 + 1_232 + 3_448 + 3_448, 3_790 + 44 + 83 + 53, 391 + 44 + 83 + 43)
-                && (sh.qs, sh.pi_len, sh.trace_rows) == (4_270, 247_528, 4_020)
-                && fs6::schedule::trace_len(sh) / 136 + 1 == sh.trace_rows,
-            "H7 P17S (C4″) schedule without §6.3's core: 223,016 B, 3,970 queries, 561 nonces, fsLenOK; qS 4,270, |π| 247,528, B 4,020",
+            ok && tot == (299_896, 4984, 863)
+                && (sh.qs, sh.pi_len, sh.trace_rows) == (5284, 324_408, 5099)
+                && (sh.lanes, sh.levels[0].leaf_bytes) == (28, 224)
+                && fs6::schedule::trace_len(sh) == 693_440
+                && fs6::schedule::trace_len(sh) / 136 + 1 == fs6::params::P17S_T24_TRACE_ROWS,
+            "R14 H18-3L step schedule, 5284 queries, 324408 bytes, 5099 trace rows",
             &mut fails,
         );
     } else {
         check(
             ok && tot == (205_472 + 1_232 + 3_488 + 3_448, 3_868 + 44 + 84 + 53, 404 + 44 + 84 + 43),
             "FORMAT6 v2.4 schedule without §6.3's core: 213,640 B, 4,049 queries, 575 nonces, fsLenOK",
+            &mut fails,
+        );
+    }
+    // L7: shape B's literals against its schedule in this build's variant (C12 `LVM6_B_HOTWIRE`):
+    // qS, raw |π|, the logical and short CompactB fronts, |π_16|, fsLenOK, and the ShortFront table's totals
+    if sh.log_blocks == 17 {
+        let pb = &fs6::params::PB;
+        let all: Vec<_> = fs6::schedule::fixed_parts_b(pb).into_iter().flat_map(|(_, v)| v).collect();
+        let (a, _) = fs6::schedule::tally_from(pb, &all, 0, false).unwrap();
+        let table = fs6::params::short_front_widths();
+        // L9 DIET / DIET-Wire: the wire front is the active codec's, not the ShortFront table's
+        let short: usize = if fs6::params::B_DIET {
+            fs6::diet::wire_len()
+        } else if fs6::params::B_WIRE_DIET {
+            fs6::diet::wire_diet_len()
+        } else {
+            table.iter().map(|&(c, w)| c * w).sum()
+        };
+        let logical: usize = table.iter().map(|&(c, _)| 8 * c).sum();
+        let diet = if fs6::params::B_DIET {
+            use fs6::diet::Word;
+            let l = fs6::diet::layout();
+            let bits: usize = l.iter().map(|w| if let Word::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == Word::Data).count();
+            format!(" (diet: H0 {} B, D {} scalars {} B, {data} data words, nonce stream {bits} bits {} B)",
+                8 * fs6::diet::HDR_CONST_WORDS.len(), fs6::diet::DERIVED, 16 * fs6::diet::DERIVED, bits.div_ceil(8))
+        } else if fs6::params::B_WIRE_DIET {
+            use fs6::diet::WireWord;
+            let l = fs6::diet::wire_diet_layout();
+            let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == WireWord::Data).count();
+            format!(" (wire-diet: {data} data words, 4 copy, 2 zero, nonce stream {bits} bits {} B)", bits.div_ceil(8))
+        } else {
+            String::new()
+        };
+        check(
+            (2 + a.queries, pb.hdr_len() + a.body) == (pb.qs, pb.pi_len)
+                && fs6::schedule::fs_len_ok_for(pb, &a)
+                && (logical, short) == (fs6::params::PB_COMPACT_FRONT, fs6::params::PB_COMPACT_SHORT_FRONT)
+                && fs6::params::PB_COMPACT_LEN == fs6::params::PB_COMPACT_SHORT_FRONT + fs6::params::PB_COMPACT_PAYLOAD,
+            &format!(
+                "shape B (hotwire {}{}): qS {}, nonces {}, raw |π| {}, logical front {}, short front {}{diet}, payload {}, CompactB |π| {}, fsLenOK",
+                fs6::params::B_HOTWIRE as u8,
+                // L9: the flags in force
+                [(fs6::params::B_C2, ", c2 1"), (fs6::params::B_DIET, ", diet 1"), (fs6::params::B_WIRE_DIET, ", wire-diet 1")].iter().filter(|x| x.0).map(|x| x.1).collect::<String>(),
+                pb.qs,
+                a.nonces,
+                pb.pi_len,
+                fs6::params::PB_COMPACT_FRONT,
+                fs6::params::PB_COMPACT_SHORT_FRONT,
+                fs6::params::PB_COMPACT_PAYLOAD,
+                fs6::params::PB_COMPACT_LEN
+            ),
             &mut fails,
         );
     }

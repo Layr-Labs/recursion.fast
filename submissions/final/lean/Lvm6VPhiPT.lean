@@ -311,14 +311,16 @@ theorem sumPre_eq : ∀ (ms : List FE2) (e : ℕ), e ≤ 2 ^ ms.length →
 /-- PHIV5: `clsCombF` with the fixed-word instance sum `Σ_{j<n} eq(XL, j)` in closed form (`sumPre`, `O(L)`
 products; was a kernel of `2^L`). -/
 def clsCombF2 (n : ℕ) (XL YL : List FE2) (XH YH V0 V1 V2 : FE2) : FE2 :=
-  let D0 := if XL.length = YL.length ∧ n ≤ 2 ^ XL.length then (wPreH (hzip XL YL) n).1
+  let px : ℕ := 1 <<< XL.length
+  let D0 := if XL.length = YL.length ∧ n ≤ px then (wPreH (hzip XL YL) n).1
     else dotN (eqAtF XL) (eqAtF YL) n
-  let D1 := if V1 = 0 then 0 else
+  let D1 : FE2 := if V1 = 0 then 0 else
     let XK := kerF XL
     let YK := kerF YL
+    let py : ℕ := 1 <<< YL.length
     ((List.range' 1 (n - 1)).map fun j =>
-      mulE (klF XK (2 ^ XL.length) XL j) (klF YK (2 ^ YL.length) YL (j - 1))).sum
-  let D2 := if V2 = 0 then 0 else if n ≤ 2 ^ XL.length then (sumPre XL n).1 else sumN (eqAtF XL) n
+      mulE (klF XK px XL j) (klF YK py YL (j - 1))).sum
+  let D2 := if V2 = 0 then 0 else if n ≤ px then (sumPre XL n).1 else sumN (eqAtF XL) n
   mulE XH (mulE YH (mulE D0 V0 + mulE D1 V1) + mulE D2 V2)
 
 theorem clsCombF2_eq (n : ℕ) (XL YL : List FE2) (XH YH V0 V1 V2 : FE2) :
@@ -333,7 +335,7 @@ theorem clsCombF2_eq (n : ℕ) (XL YL : List FE2) (XH YH V0 V1 V2 : FE2) :
     · split
       · rename_i h; rw [sumPre_eq _ _ h]; rfl
       · rfl
-  simp only [clsCombF2, clsCombF]
+  simp only [clsCombF2, clsCombF, Nat.one_shiftLeft]
   rw [hD2]
 
 /-- A class's value at a point (`ka`, `kb`: kernel tables of the slot and twin-word prefixes; `fcvR`, `fovR`,
@@ -459,7 +461,12 @@ structure AKS where
   s : ℕ
 
 /-- The constants of the stride `2^e` of a kind with `L` instance bits. -/
-def AKS.of (L e : ℕ) : AKS := ⟨e, 2 ^ e, e + L, 2 ^ (e + L), 2 ^ (11 - (e + L))⟩
+def AKS.of (L e : ℕ) : AKS := ⟨e, 1 <<< e, e + L, 1 <<< (e + L), 1 <<< (11 - (e + L))⟩
+
+/-- `AKS.of` with the powers (the shifts avoid the runtime's big-number `Nat.pow`). -/
+theorem AKS.of_fun (L : ℕ) : AKS.of L = fun e => ⟨e, 2 ^ e, e + L, 2 ^ (e + L), 2 ^ (11 - (e + L))⟩ := by
+  funext e
+  simp only [AKS.of, Nat.one_shiftLeft]
 
 theorem getD_map_of {α β : Type} (a : Array α) (f : α → β) (i : ℕ) (d : α) :
     (a.map f).getD i (f d) = f (a.getD i d) := by
@@ -490,6 +497,7 @@ theorem AK.valK2_eq (k : AK) (fa : ℕ → FE2) (m b : List FE2) (fw : ℕ → F
     (ka kb mt sm sb : Array (Array FE2 × ℕ)) (B11 : Array FE2) (MH BH : Array FE2 × ℕ) :
     k.valK2 fa m b fw ka kb mt sm sb B11 MH BH = k.valK fa m b fw ka kb mt sm sb B11 MH BH := by
   unfold AK.valK2 AK.valK
+  rw [AKS.of_fun]
   dsimp only
   rw [AK.valW2_eq k _ _ _ _ (fun i y => mulE (preT b kb mt B11 (k.ds.getD i 0) (y % 2 ^ k.ds.getD i 0))
     (sufT b sb BH (k.ds.getD i 0 + k.L) (y / 2 ^ (k.ds.getD i 0 + k.L)))) _ _ _ _ _ _ ?hw ?hfaw]
