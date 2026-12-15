@@ -286,3 +286,51 @@ fn a_broken_committed_state_is_rejected() {
 fn an_extent_too_large_to_address_is_refused() {
     Extent::new(0, 1 << 55);
 }
+
+/// Compare the shared physical storage and both sumchecks to a dense
+/// witness. Include disjoint pairs, isolated holes, a one-bit near miss,
+/// and copies at both ends of a segment.
+#[test]
+fn interior_zero_blocks_match_dense() {
+    let mut rng = Rng::new(1529);
+    for (depth, zero) in [(12, 0b1011_0111u64), (3, 0b1101_0011), (12, 0xff)] {
+        let shape = Shape::new(8 * BLOCK, depth);
+        let mut inputs = vec![[0u64; STATE_LANES]; shape.n()];
+        for (g, block) in inputs.chunks_exact_mut(BLOCK).enumerate() {
+            if zero >> g & 1 == 0 {
+                if g == 2 {
+                    block[BLOCK - 1][STATE_LANES - 1] = 1;
+                } else {
+                    for x in block.as_flattened_mut() { *x = rng.next_u64(); }
+                }
+            }
+        }
+        let mut committed = vec![primitives::field::F64(0); 1 << shape.stack_log()];
+        let shared = Witness::generate(shape, &inputs, &mut committed);
+        let reference = dense(shape, &inputs);
+        assert_eq!(shared.zero_blocks(), zero);
+        for g in 0..shape.n_blocks() {
+            for r in 0..=24 {
+                assert_eq!(shared.layer(r, g), reference.layer(r, g));
+            }
+            let lanes = crate::witness::block_lanes(depth, &inputs[g * BLOCK..][..BLOCK]);
+            for (s, lane) in lanes.chunks_exact(BLOCK).enumerate() {
+                let at = s * shape.n() + g * BLOCK;
+                assert!(committed[at..][..BLOCK].iter().zip(lane).all(|(a, b)| a.0 == *b));
+            }
+        }
+        let run = |w: &Witness| {
+            let mut ps = ProverState::from_label(LABEL);
+            let output = crate::OutputClaim::of_inputs(shape, &inputs, batch_instance(&mut ps, shape));
+            ps.add_scalars(&output.lanes);
+            let result = if depth == 3 {
+                w.prove_unpacked(&mut ps, &committed, &output)
+            } else {
+                (w.prove(&mut ps, &committed, &output), Vec::new())
+            };
+            (result, ps.into_proof())
+        };
+        assert!(run(&shared) == run(&reference));
+    }
+}
+
