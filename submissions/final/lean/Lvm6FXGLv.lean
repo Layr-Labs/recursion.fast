@@ -22,6 +22,20 @@ open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanV
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev)
 open Lvm6.X
+def kapD : ℕ → ℕ
+  | 0 => 18
+  | 1 => 14
+  | 2 => 10
+  | 3 => 6
+  | _ => 2
+
+/-- Level `i`'s fold rounds. -/
+def rndD : ℕ → ℕ
+  | 0 => 6
+  | _ => 4
+
+/-- Level `i`'s degree `2^κ − 1 + ℓ`. -/
+def dD (i : ℕ) : ℕ := 2 ^ kapD i - 1 + rndD i
 
 /-! ## Rows and layout at `P17H` -/
 
