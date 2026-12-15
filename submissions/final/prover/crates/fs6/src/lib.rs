@@ -3,16 +3,19 @@
 //! - [`codec`]: §1 (lanes, `K` words, `E` scalars, `χ`, the PoW lane).
 //! - [`oracle`]: the random oracle `O(q) = Keccak-256(k ‖ q)`, answered by the service or computed locally from
 //!   `oracle.key` (the bytes never depend on which), batched over connections.
-//! - [`transcript`]: §3–§4, the hash chain: `q₀`, seed, absorb, ground groups `G(g)` with the least nonce, further
+//! - [`transcript`]: §3–§4, the hash chain: `q₀`, seed, absorb, ground groups `G(g)` with deterministic nonce search, further
 //!   draws `D(k)`, the length rule, and the trace recorder (V's exact query sequence, for `SIGN`).
 //! - [`merkle`]: §5, leaf/node queries, caps, openings, positions, V's opening queries.
 //! - [`params`]: `params6.json` frozen as constants (no `f64` anywhere), the `Shape`s `P18` and `P17`, and the build's [`params::SHAPE`].
 //! - [`schedule`]: §6's item lists and their counts (`qS`, `|BODY|`, nonces, the length rule `fsLenOK`).
 //!
 //! Determinism (§9): every answer is a function of its query; batches and searches return the same bytes for any
-//! split, connection count or thread count; the nonce is the least passing one.
+//! split, connection count or thread count. Consecutive terminal G(1) point draws use the first complete
+//! nonce vector in lexicographic order.
 
 pub mod codec;
+pub mod diet;
+pub mod fixed;
 pub mod merkle;
 pub mod oracle;
 pub mod params;

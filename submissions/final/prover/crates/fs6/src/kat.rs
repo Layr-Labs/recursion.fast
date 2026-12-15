@@ -259,6 +259,27 @@ fn tree_cap_and_openings() {
     }
 }
 
+// Adapted from eylonyogev's PR 327. Only the historical fixtures use the
+// old 12x2 tree. Keep the deployed H19 schedule exactly as the prover reads it.
+fn counts_parts(sh: &Shape) -> Vec<(String, Vec<Item>)> {
+    let mut parts = schedule::fixed_parts(sh, true);
+    assert_eq!(parts[1].0, "6.2");
+    assert_eq!(parts[1].1, schedule::tree_batch(sh));
+    if *sh != P17S {
+        use crate::params::{P17F, P17F3, P17G, P17H};
+        assert!([P18, P17, P17H, P17G, P17F, P17F3].contains(sh), "unknown historical shape");
+        parts[1].1 = schedule::tree_batch_12x2(sh);
+    }
+    parts
+}
+
+fn legacy_trace_len(sh: &Shape) -> usize {
+    let items: Vec<_> = counts_parts(sh).into_iter().flat_map(|(_, v)| v).collect();
+    let (t, _) = schedule::tally_from(sh, &items, 0, false).unwrap();
+    let paths: usize = sh.levels.iter().map(|l| l.queries * (l.leaf_bytes + 64 * l.path())).sum();
+    1 + 40 * (2 + t.queries) + 7 + 32 + sh.hdr_len() + t.chain_lengths.iter().sum::<usize>() + paths
+}
+
 /// §6's table, §6.2's sub-counts, §6.3's core, §7's `qS` and `|π|`, and the length rule `fsLenOK` for `P18`.
 #[test]
 fn schedule_counts_p18() {
@@ -267,7 +288,7 @@ fn schedule_counts_p18() {
     let mut in_group = false;
     let mut total = schedule::Tally::default();
     let mut rows = Vec::new();
-    for (name, items) in schedule::fixed_parts(sh, true) {
+    for (name, items) in counts_parts(sh) {
         let (t, p) = schedule::tally_from(sh, &items, pending, in_group).unwrap();
         pending = p;
         in_group = true;
@@ -302,14 +323,14 @@ fn schedule_counts_p18() {
     assert_eq!((total.body, total.queries, total.nonces), (205_472, 3_868, 404));
     assert_eq!((total.draws, total.binds, total.opening_queries), (589, 6, 3_273));
     // §6.2: 512 bytes before row 6, 26,608 from row 6 on
-    let tb = schedule::tree_batch(sh);
+    let tb = schedule::tree_batch_12x2(sh);
     let (head, _) = schedule::tally_from(sh, &tb[..6], 16, true).unwrap();
     assert_eq!(head.body, 512);
     let (core, _) = schedule::tally_from(sh, &tb[6..], 0, true).unwrap();
     assert_eq!(core.body, 26_608);
     // §7 (v2.4, frozen): qS = 2 + 3,868 + 298 + 44 + 84 + 53 = 4,349; |π| = 824 + 229,160 + 1,232 + 3,488 + 3,448
     // = 238,152; nonces 404 + 293 + 44 + 84 + 43 = 868
-    let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
+    let all: Vec<Item> = counts_parts(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
     assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (4_349, 238_152, 868));
     assert_eq!(2 + total.queries + 298 + 44 + 84 + 53, 4_349);
@@ -320,7 +341,7 @@ fn schedule_counts_p18() {
     // §3: the δ group 88; bind queries after caps 4,128, 2,176, 1,120 (32 + 16ℓ + 32·2^c); ground queries after a
     // bind 40; every other chain query 32 or ≡ 8 (mod 16); the longest is the first bind, 4,128
     // v2.2's cost rule holds everywhere but §6.6 level 4's G(13) after the final E(12) (RT-transcript.md)
-    let exceptions: Vec<_> = schedule::fixed_parts(sh, true)
+    let exceptions: Vec<_> = counts_parts(sh)
         .iter()
         .flat_map(|(_, items)| schedule::bind_rule_exceptions(&schedule::tally_from(sh, items, 0, true).unwrap().0))
         .collect();
@@ -359,7 +380,7 @@ fn schedule_counts_p17() {
     let mut in_group = false;
     let mut total = schedule::Tally::default();
     let mut rows = Vec::new();
-    for (name, items) in schedule::fixed_parts(sh, true) {
+    for (name, items) in counts_parts(sh) {
         let (t, p) = schedule::tally_from(sh, &items, pending, in_group).unwrap();
         pending = p;
         in_group = true;
@@ -394,13 +415,13 @@ fn schedule_counts_p17() {
     assert_eq!((total.body, total.queries, total.nonces), (197_784, 3_626, 391));
     assert_eq!((total.draws, total.binds, total.opening_queries), (569, 6, 3_051));
     // §6.2: 512 bytes before row 6, 26,128 from row 6 on
-    let tb = schedule::tree_batch(sh);
+    let tb = schedule::tree_batch_12x2(sh);
     let (head, _) = schedule::tally_from(sh, &tb[..6], 16, true).unwrap();
     assert_eq!(head.body, 512);
     let (core, _) = schedule::tally_from(sh, &tb[6..], 0, true).unwrap();
     assert_eq!(core.body, 26_128);
     // §7: qS = 2 + 3,626 + 298 + 44 + 83 + 53 = 4,106; |π| = 824 + 221,472 + 1,232 + 3,448 + 3,448 = 230,424
-    let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
+    let all: Vec<Item> = counts_parts(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
     assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (4_106, 230_424, 854));
     assert_eq!((sh.qs, sh.pi_len), (4_106, 230_424));
@@ -410,7 +431,7 @@ fn schedule_counts_p17() {
     assert!(schedule::fs_len_ok(&a) && schedule::fs_len_ok_for(sh, &a), "fsLenOK over the whole schedule");
     assert!(4_106 * 3 / 2 <= sh.qv, "qS·3/2 within qV");
     // v2.6 §4: the bind rule holds everywhere but level 4's position group, G(18) on E(8) + its nonce = 136 bytes
-    let exceptions: Vec<_> = schedule::fixed_parts(sh, true)
+    let exceptions: Vec<_> = counts_parts(sh)
         .iter()
         .flat_map(|(_, items)| schedule::bind_rule_exceptions(&schedule::tally_from(sh, items, 0, true).unwrap().0))
         .collect();
@@ -445,7 +466,7 @@ fn schedule_counts_p17() {
 #[test]
 fn shape_counts_match_schedule() {
     for sh in [&P18, &P17, &P17S, &crate::params::P17H, &crate::params::P17G, &crate::params::P17F, &crate::params::P17F3] {
-        let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
+        let all: Vec<Item> = counts_parts(sh).into_iter().flat_map(|(_, v)| v).collect();
         let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
         assert_eq!((2 + a.queries, sh.hdr_len() + a.body), (sh.qs, sh.pi_len));
     }
@@ -453,15 +474,15 @@ fn shape_counts_match_schedule() {
     assert_eq!(SHAPE == P17S, cfg!(feature = "p17"));
 }
 
-/// H7 (`h7-work/SPEC-S.md` v2, C4″): `P17S`'s counts: `qS = 4,270`, `|π| = 247,528`, nonces, the trace stream's `hashedLen6`
+/// Four-level H19 `P17S` has `qS = 4,366`, `|π| = 246,040`, nonces, the trace stream's `hashedLen6`
 /// and `B`, the length rule, and `P17`/`P18`'s `B` (3,816 and 4,002, FORMAT6 v2.6/v2.5.1) from the same formula.
 #[test]
 fn p17s_counts() {
     use crate::params::PB;
-    assert_eq!(schedule::trace_len(&P18), 544_152);
-    assert_eq!(schedule::trace_len(&P17), 518_928);
+    assert_eq!(legacy_trace_len(&P18), 544_152);
+    assert_eq!(legacy_trace_len(&P17), 518_928);
     for sh in [&P18, &P17] {
-        assert_eq!(schedule::trace_len(sh) / 136 + 1, sh.trace_rows);
+        assert_eq!(legacy_trace_len(sh) / 136 + 1, sh.trace_rows);
     }
     let sh = &P17S;
     let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
@@ -473,37 +494,291 @@ fn p17s_counts() {
     for (name, items) in schedule::fixed_parts(sh, true) {
         let (t, p) = schedule::tally_from(sh, &items, pend, true).unwrap();
         pend = p;
+        if name == "6.2" {
+            // §6.2 includes rows 1–5 and the 24-layer tree core at κ = 18.
+            assert_eq!((t.body, t.queries, t.nonces), (49_792, 682, 662));
+        }
         eprintln!("P17S part {name}: body {} queries {} nonces {} draws {} binds {} items {:?}", t.body, t.queries, t.nonces, t.draws, t.binds,
             if name.starts_with("6.6") || name == "6.1" || name == "6.5" { format!("{items:?}") } else { String::new() });
     }
     eprintln!("P17S bind-rule exceptions {:?}", schedule::bind_rule_exceptions(&a));
     eprintln!("P17S max chain {}", a.chain_lengths.iter().max().unwrap());
     eprintln!("PB hashedLen {}", schedule::trace_len(&PB));
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body), (4270, 247_528));
+    let want = (4366, 246_040, 4059);
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, sh.trace_rows), want);
+    // R15Schedule.lean proves blocks_P17T24 and nonceCount_P17T24.
+    assert_eq!((l, a.nonces), (551_952, 1_158));
     assert_eq!(l / 136 + 1, sh.trace_rows);
     assert_eq!(PB.trace_rows, sh.trace_rows, "shape B's children are P17S proofs");
     assert!(schedule::fs_len_ok_for(sh, &a) && schedule::fs_len_ok(&a));
-    assert_eq!(sh.forbidden_lengths(), vec![64, 368, 256]);
-    // every part from §6.2 to §6.5 is P17's (§6.1 differs in its OOD grind)
+    assert_eq!(sh.forbidden_lengths(), vec![64, 224, 256]);
+    // Compare §6.2–6.5 with the same 24-layer core on the P17 geometry.
     let (p, q) = (schedule::fixed_parts(sh, true), schedule::fixed_parts(&P17, true));
     for i in 1..8 {
+        if p[i].0 == "6.5" && crate::params::S_J0 {
+            // m2a (d): §6.5 grinds the batch row at 12 (P17's 17); the part is otherwise P17's
+            let g = schedule::Item::G(P17.grind_batch);
+            let want: Vec<Item> = q[i].1.iter().map(|o| if *o == g { schedule::Item::G(sh.grind_batch) } else { *o }).collect();
+            assert_eq!((&p[i].0, &p[i].1), (&q[i].0, &want), "part {}", p[i].0);
+            continue;
+        }
         assert_eq!(p[i], q[i], "part {}", p[i].0);
     }
 }
 
-/// H6: shape B's literals against its schedule (SPEC-B §0: `|π| = 131,784`, `qS = 2,726`, 522 nonces), its length
-/// rule (leaf 144 B, node 64, `E`-leaf 256), and `mini_bus_at(12)` = P17's mini-bus.
+/// Shape B's literals against its schedule (`D = 3, S = 8`, unpacked `packBits = 0`, `lanes = 26`, 3-level B1 + Idea 024A + Idea 023: mini-bus `|π| = 105,264`, `qS = 2,258`, 301 nonces;
+/// H+ 102,696, 2,228, 264),
+/// its length rule (leaf 208 B, node 64, `E`-leaf 512), and `mini_bus_at(12)` = P17's mini-bus.
 #[test]
 fn shape_b_counts() {
     let sh = &crate::params::PB;
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
+    // L7/C12: the lookup trades the mini-bus's 51 nonces for 14 (link, `α`, 12 row rounds)
+    let hot = if crate::params::B_HOTWIRE { 51 - 14 } else { 0 };
+    let fold = usize::from(crate::params::B_ONEFOLD) + usize::from(crate::params::B_NOFOLD) + 8 * usize::from(crate::params::B_NOMID) + 14 * usize::from(crate::params::B_NOLINK);
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 301 - hot - fold));
+    let (dq, db) = (
+        crate::params::PB_DQ + crate::params::PB_C2_DQ + crate::params::PB_OOD2_DQ,
+        crate::params::PB_DB + crate::params::PB_C2_DB + crate::params::PB_OOD2_DB,
+    );
+    assert_eq!((sh.qs as isize - dq, sh.pi_len as isize - db), (2258, 105_264));
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
-    assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
+    assert_eq!(sh.forbidden_lengths(), if crate::params::B_C2 {
+        if crate::params::B_SWAP { vec![64, 8 * crate::params::PB_L0_WORDS, 256, 512, 237] } else { vec![64, 400, 256, 512] }
+    } else { vec![64, 208, 512] });
+    // L7: the generated ShortFront table is d1fe85b6's in the mini-bus build, and its totals are the fronts'
+    let table = crate::params::short_front_widths();
+    if !crate::params::B_HOTWIRE {
+        assert_eq!(table, crate::params::PB_COMPACT_FRONT_WIDTHS);
+    }
+    // L9 DIET / DIET-Wire: the wire front is the active codec's, not the ShortFront table's
+    let short = if crate::params::B_DIET {
+        crate::diet::wire_len()
+    } else if crate::params::B_WIRE_DIET {
+        crate::diet::wire_diet_len()
+    } else {
+        table.iter().map(|&(c, w)| c * w).sum::<usize>()
+    };
+    assert_eq!(short, crate::params::PB_COMPACT_SHORT_FRONT);
+    assert_eq!(table.iter().map(|&(c, _)| 8 * c).sum::<usize>(), crate::params::PB_COMPACT_FRONT);
+    if !crate::params::B_ONEFOLD {
+        assert_eq!(crate::diet::layout().len() * 8, crate::params::PB_COMPACT_FRONT);
+    }
     assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));
     assert_eq!((schedule::mb_grind_ab(12), schedule::mb_grind_ab(13)), (16, 17));
+}
+
+/// L18s: the text of the Lean entry's file `file` (`submissions/final/lean`, or `$LVM6_LEAN_DIR`).
+fn lean_file(file: &str) -> String {
+    let dir = std::env::var("LVM6_LEAN_DIR")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../lean").to_string());
+    let path = format!("{dir}/{file}");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e} (set LVM6_LEAN_DIR to the entry's lean/)"))
+}
+
+/// L18s: the decimal integers of `text` between its only `anchor` and the first `stop` after it.
+fn lean_nums(text: &str, anchor: &str, stop: &str) -> Vec<u64> {
+    assert_eq!(text.matches(anchor).count(), 1, "`{anchor}`: not exactly once");
+    let rest = &text[text.find(anchor).unwrap() + anchor.len()..];
+    let body = &rest[..rest.find(stop).unwrap_or_else(|| panic!("no `{stop}` after `{anchor}`"))];
+    body.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).map(|w| w.parse().unwrap()).collect()
+}
+
+/// L18s (Lean wiring of the slack package): the literals of the Lean verifier, read from its files
+/// (`Lvm6Params17BS`, `Lvm6Params17B`, `Lvm6FormatP17B`, `ShortFrontBDef`, `CompactBVerify`, `R15Terminal`), are this build's under
+/// the default `LVM6_B_SLACK=1`: the WHIR thresholds, ends, lists, fold rounds and queries, `J₀`, the lanes, `L₀`,
+/// `qS`, the raw `|π|`, the CompactB sizes and DIET-Wire v2's slot table `frontSpec`. Not compared here (decided in
+/// the Lean instead): the fold needs `foldNeed` (least budgets, `foldNeed_pred_fails`), the per-round witnesses, the
+/// grinds (`tBits` of the thresholds, `P17B_slackGrinds`) and the CompactB regions and frames.
+#[test]
+fn lean_l18s_literals() {
+    use crate::params::{self as p, PbGroup};
+    if !p::PB_SLACK_LADDER || !p::B_FRAC || !p::B_FOLDG || !p::B_WIRE_DIET {
+        // the Lean pins the default build only: nothing to compare in a build with a slack flag off
+        eprintln!("lean_l18s_literals: skipped (a slack flag is off; the Lean verifier pins the default build)");
+        return;
+    }
+    let u = |v: &[usize]| v.iter().map(|&x| x as u64).collect::<Vec<u64>>();
+    // `Params17BS.foldT`, `queryT`, `batchT`; two-sample OOD groups have no threshold
+    let bs = lean_file("Lvm6Params17BS.lean");
+    let fold: Vec<u64> = (0..3).map(|i| p::pb_t(PbGroup::Fold(i)).unwrap()).collect();
+    let query: Vec<u64> = (0..3).map(|i| p::pb_t(PbGroup::Query(i)).unwrap()).collect();
+    assert_eq!(fold, [5_369_172_065_944_906, 5_759_992_775_524_776, 5_203_990_085_931_360]);
+    assert_eq!(fold, lean_nums(&bs, "\ndef foldT : List ℕ :=", "\n"));
+    assert_eq!(query, [1_896_442_844_830, 13_258_827_647_987, 34_993_251_782_869]);
+    assert_eq!(query, lean_nums(&bs, "\ndef queryT : List ℕ :=", "\n"));
+    let batch = p::pb_t(PbGroup::Batch).unwrap();
+    assert_eq!(batch, 1_654_944_517_947_653);
+    assert_eq!(vec![batch], lean_nums(&bs, "\ndef batchT : ℕ :=", "\n"));
+    assert!((0..3).all(|i| p::pb_ood_samples(i) == 2 && p::pb_t(PbGroup::Ood(i)).is_none()));
+    // the ladder's ends, fold rounds and lists (`Params17BS.levels`, `lists_eq`), the queries, `J₀ = 10`
+    assert_eq!(p::PB_SLACK_ENDS.0, [1_052_893, 187_436, 24_640]);
+    assert_eq!(p::PB_SLACK_ENDS.1, [12, 12, 12]);
+    assert_eq!(p::PB_SLACK_LISTS, [857, 991, 829]);
+    assert_eq!(p::PB_J0, 10);
+    let lv = lean_nums(&bs, "\ndef levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=", "\n\n");
+    let (mut at, mut ends, mut folds) = (0usize, Vec::new(), Vec::new());
+    while at < lv.len() {
+        let k = lv[at + 2] as usize;
+        folds.push(k);
+        ends.push(lv[at + 3]);
+        at += 4 + 3 * k;
+    }
+    assert_eq!(at, lv.len());
+    assert_eq!(ends, p::PB_SLACK_ENDS.0);
+    assert_eq!(ends, p::PB.levels.iter().map(|l| l.agreement_end).collect::<Vec<_>>());
+    assert_eq!(folds, p::PB.levels.iter().map(|l| l.fold).collect::<Vec<_>>());
+    assert_eq!(u(&p::PB_SLACK_LISTS), lean_nums(&bs, "\ntheorem lists_eq : levels.map listOf =", ":="));
+    let queries: Vec<usize> = p::PB.levels.iter().map(|l| l.queries).collect();
+    assert_eq!(u(&queries), lean_nums(&bs, "\ndef queries : List ℕ :=", "\n"));
+    assert_eq!(vec![p::PB_J0 as u64], lean_nums(&bs, "\ndef stackedClaims : ℕ :=", "\n"));
+    // the schedule's grinds (`P17B_slackGrinds`: fold 12, OOD 0, query 24/21/20) and l54’s 46 committed lanes
+    let g: Vec<_> = p::PB.levels.iter().map(|l| (l.grind_fold, l.grind_ood, l.grind_query)).collect();
+    assert_eq!(g, [(12, 0, 24), (12, 0, 21), (12, 0, 20)]);
+    assert_eq!(p::PB.lanes, 46);
+    // `P17B`'s shape (`Lvm6FormatP17B`): lanes, per-level queries and folds, `J₀`, `qS`, `L₀`, the raw `|π|`
+    let fb = lean_file("Lvm6FormatP17B.lean");
+    let shape = &fb[fb.find("\ndef P17B : Shape :=").expect("`def P17B`")..];
+    let shape = &shape[..shape.find("\n\n").unwrap() + 1];
+    assert_eq!(vec![p::PB.lanes as u64], lean_nums(shape, "\n    lanes :=", "\n"));
+    let sl = lean_nums(shape, "\n    levels :=", "]");
+    assert_eq!(sl.len(), 8 * p::PB.levels.len());
+    let qf: Vec<(usize, usize)> = p::PB.levels.iter().map(|l| (l.queries, l.fold)).collect();
+    assert_eq!(qf, sl.chunks(8).map(|c| (c[3] as usize, c[4] as usize)).collect::<Vec<_>>());
+    assert_eq!(vec![p::PB_J0 as u64], lean_nums(shape, "\n    J₀ :=", "\n"));
+    assert_eq!(vec![p::PB.qs as u64], lean_nums(shape, "\n    qS :=", "\n"));
+    assert_eq!(vec![p::PB_LIST0 as u64], lean_nums(shape, "\n    L₀ :=", "\n"));
+    assert_eq!(vec![p::PB.pi_len as u64], lean_nums(shape, "\n    piLen :=", "\n"));
+    assert_eq!(vec![p::PB.qs as u64], lean_nums(&lean_file("Lvm6Params17B.lean"), "\ndef qS : ℕ :=", "\n"));
+    // the CompactB sizes (`logicalFrontB`, `shortFrontBytes`, `payloadBytes`, `pzBC`) and `qS`, the raw `|π|`
+    // (size audit `hot-zero`: the omitted pointer slice's 16 B)
+    let hz = if p::B_HOT_ZERO { 16 } else { 0 };
+    // `narrow`: 159 nonce bits fewer, the trailing stream 20 B shorter (and no pad bit)
+    let nw = if p::B_NARROW { 20 } else { 0 };
+    let nb = if p::B_NARROW { 159 } else { 0 };
+    assert_eq!(
+        (p::PB_COMPACT_FRONT, p::PB_COMPACT_SHORT_FRONT, p::PB_COMPACT_PAYLOAD, p::PB_COMPACT_LEN),
+        (16_520, 14_732 - hz - nw, 58_424, 73_156 - hz - nw)
+    );
+    assert_eq!((p::PB.qs, p::PB.pi_len), (2_201, 98_328));
+    let sf = lean_file("ShortFrontBDef.lean");
+    let abbrev = |n: &str| lean_nums(&sf, &format!("\nabbrev {n} : Nat :="), "\n");
+    assert_eq!(abbrev("logicalFrontB"), [p::PB_COMPACT_FRONT as u64]);
+    assert_eq!(abbrev("shortFrontBytes"), [p::PB_COMPACT_SHORT_FRONT as u64]);
+    let cv = lean_file("CompactBVerify.lean");
+    let terminal = lean_file("R15Terminal.lean");
+    assert!(cv.contains("\ndef payloadBytes : Nat := H19.payloadBytes\n"));
+    assert_eq!(lean_nums(&terminal, "\ndef payloadBytes : Nat :=", "\n"), [p::PB_COMPACT_PAYLOAD as u64]);
+    assert_eq!(lean_nums(&terminal, "\ndef shortFrontBytes : Nat :=", "\n"), [p::PB_COMPACT_SHORT_FRONT as u64]);
+    assert_eq!((p::PB_L0_WORDS, p::PB_L0_OMIT, p::PB_L0_WIRE), (46, 132, 236));
+    assert_eq!(p::PB.forbidden_lengths(), vec![64, 368, 256, 512, p::PB_L0_WIRE + 1]);
+    assert_eq!(lean_nums(&terminal, "\ntheorem size_expandRows (r : ByteArray) (h : r.size = ", ")"), [p::PB_L0_WIRE as u64]);
+    if p::B_VARLEN {
+        assert!(cv.contains("\ndef cutsBC : List Nat := H19.cutsBC\n"));
+        assert_eq!(lean_nums(&terminal, "\ndef cutsBC : List Nat :=", "\n"), u(p::PB_COMPACT_CUTS));
+        assert_eq!(p::PB_COMPACT_CUTS, &[0, 140, 224, 308, 392, 476, 560, 644, 728]);
+        let lengths: Vec<u64> = p::PB_COMPACT_CUTS.iter().map(|&cut| (p::PB_COMPACT_LEN - cut) as u64).collect();
+        assert_eq!(lean_nums(&terminal, "\ntheorem sizes : sizesBC = [", "]"), lengths);
+    }
+    // H19's fixed sponge lane tables live with the terminal decoder.
+    let hex = |anchor: &str| -> Vec<u64> {
+        assert_eq!(terminal.matches(anchor).count(), 1, "`{anchor}`: not exactly once");
+        let rest = &terminal[terminal.find(anchor).unwrap() + anchor.len()..];
+        rest[..rest.find(']').unwrap()].split("0x").skip(1).map(|w| u64::from_str_radix(&w[..16], 16).unwrap()).collect()
+    };
+    assert_eq!(hex("\ndef spongeStates : Array UInt64 := #["), crate::fixed::STATES);
+    assert_eq!(hex("\ndef basisScales : Array UInt64 := #["), crate::fixed::SCALES);
+    assert_eq!(hex("\ndef basisInverses : Array UInt64 := #["), crate::fixed::INVERSES);
+    // DIET-Wire v2's slot table (`ShortFrontBDef.denseWordsB`, `frontSpec`)
+    let slots = crate::diet::wire_diet_slots();
+    assert_eq!(slots.len(), 2_065);
+    assert_eq!(abbrev("denseWordsB"), [slots.len() as u64]);
+    let spec = lean_nums(&sf, "\ndef frontSpec : Array (Nat × Nat) := #[", "]");
+    let runs = wire_diet_runs();
+    assert_eq!(runs.len(), if p::B_HOT_ZERO { 432 } else { 430 });
+    assert_eq!(spec.chunks(2).map(|c| (c[0], c[1])).collect::<Vec<_>>(), runs);
+    // the nonce bits (`wireNonceBitsB`, `wireMainNonceBitsB`: slot widths 1..63; data and copies are 64, constants 65,
+    // zero words 0) and the main stream's zero pad bits (`wirePadBitsB`, checked by `expandFront`, `wirePad_eq`)
+    let bits: usize = slots.iter().filter(|s| (1..64).contains(&s.1)).map(|s| s.1).sum();
+    let main = bits - crate::diet::WIRE_HDR_NONCE_BITS + crate::diet::SELECTOR_BITS;
+    let pad = if p::B_NARROW { 0 } else { 1 };
+    assert_eq!((bits, main, 8 * main.div_ceil(8) - main), (1_299 - nb, 1_311 - nb, pad));
+    assert_eq!(crate::diet::WIRE_HDR_NONCE_BITS, 48);
+    assert_eq!(crate::diet::wire_diet_len(), p::PB_COMPACT_SHORT_FRONT);
+    // `narrow`: the query fields 29/28/28 bits; offsets move by the 154 bits narrowed before L0's
+    let (q0, q1, q2, nq): (usize, usize, usize, u64) = if p::B_NARROW { (29, 28, 28, 154) } else { (30, 30, 30, 0) };
+    assert_eq!(slots[1402], (117_621 - 8 * hz as u64 - nq, q0));
+    assert_eq!(slots[1456], (117_715 - 8 * hz as u64 - nq - (30 - q0) as u64, q1));
+    assert_eq!(slots[2024], (117_825 - 8 * hz as u64 - nq - (30 - q0 + 30 - q1) as u64, q2));
+    assert_eq!(slots.iter().filter(|s| (20..64).contains(&s.1)).count(), 3);
+    // Fill each field to its maximum, including the three G(1) roots.
+    let mut full = vec![0xff; p::PB_COMPACT_SHORT_FRONT];
+    full[0] = 0x53;
+    full[7] = 0x03;
+    *full.last_mut().unwrap() = 0xff >> pad;
+    let ds = 14_568 - hz; // the main stream's first byte (size audit `hot-zero`: 2 data words fewer)
+    let mut first = u64::from_le_bytes(full[ds..ds + 8].try_into().unwrap()) & (!0 << 60);
+    for (j, word) in [221usize, 221, 221, 1146, 1146, 1146].iter().enumerate() {
+        first |= ((*word - 193) as u64) << (10*j);
+    }
+    full[ds..ds + 8].copy_from_slice(&first.to_le_bytes());
+    let logical = crate::diet::unpack_wire(&full).unwrap();
+    // an early G(2) field holds `2^G2 − 1`; three selectors each add `2^G2`
+    let g2 = 1u64 << p::NARROW_G2_BITS;
+    for word in [221usize, 1146] {
+        assert_eq!(u64::from_le_bytes(logical[8*word..8*word+8].try_into().unwrap()), 4 * g2 - 1);
+    }
+    let mut overflow = logical.clone();
+    overflow[8*221] = (5 * g2 - 1) as u8;
+    assert!(std::panic::catch_unwind(|| crate::diet::pack_wire(&overflow)).is_err());
+    assert_eq!(crate::diet::pack_wire(&logical), full);
+    // Malformed selector codes still have deterministic, bounded semantics.
+    // Corrections follow Copy(924) and Copy(925), and arithmetic wraps.
+    assert_eq!(slots[924], slots[926]);
+    assert_eq!(slots[925], slots[927]);
+    for code in [0usize, 1, 731, 732, 733, 734, 1023] {
+        for shift in (0..60).step_by(10) {
+            let mut mutated = full.clone();
+            let tags = (!0u64 << 60) | ((code as u64) << shift);
+            mutated[ds..ds + 8].copy_from_slice(&tags.to_le_bytes());
+            let decoded = crate::diet::unpack_wire(&mutated).unwrap();
+            for k in [194, 924, 925, 926, 927, 1216] {
+                let got = u64::from_le_bytes(decoded[8*k..8*k+8].try_into().unwrap());
+                assert_eq!(got, if 193 + code == k { u64::MAX.wrapping_add(g2) } else { u64::MAX });
+            }
+            assert_eq!(&decoded[..824], &logical[..824]);
+            for cap in [189, 1393, 1447] {
+                assert_eq!(&decoded[8*cap..8*cap+32], &logical[8*cap..8*cap+32]);
+            }
+        }
+    }
+    let mut g1 = Vec::new();
+    for (i, word) in crate::schedule::front_words_b(&p::PB).into_iter().enumerate() {
+        let Some(n) = word else { continue };
+        if n.g != 1 {
+            continue;
+        }
+        let max = u64::from_le_bytes(logical[8*i..8*i+8].try_into().unwrap());
+        let run = matches!((n.part.as_str(), n.idx),
+            ("6.3caller", 0..=13) | ("6.3link", 0..=18) | ("6.4ty", 0..=20));
+        if run {
+            g1.push(max);
+            let len = match n.part.as_str() { "6.3caller" => 14, "6.3link" => 19, _ => 21 };
+            assert_eq!(max, if n.idx == 0 { 255 } else if n.idx + 11 >= len { 1 } else { 3 });
+        } else {
+            assert_eq!(max, if p::B_NARROW && n.part == "6.4ty" { 15 } else { 31 });
+        }
+    }
+    assert_eq!(g1.len(), 54);
+    assert_eq!(g1.iter().filter(|&&x| x == 255).count(), 3);
+    if pad > 0 {
+        *full.last_mut().unwrap() = 0xff;
+        assert!(crate::diet::unpack_wire(&full).is_none());
+    }
+    assert_eq!(abbrev("wireNonceBitsB"), [bits as u64]);
+    assert_eq!(abbrev("wireMainNonceBitsB"), [(main - crate::diet::SELECTOR_BITS) as u64]);
+    assert_eq!(abbrev("wirePadBitsB"), [(8 * main.div_ceil(8) - main) as u64]);
 }
 
 /// P17F: the final step's shapes read `P17`'s widths item for item (the union scheme's read rule), and their caps
@@ -511,7 +786,7 @@ fn shape_b_counts() {
 #[test]
 fn p17f_union_rules() {
     let widths = |sh: &Shape| -> Vec<usize> {
-        schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).flat_map(|it| match it {
+        counts_parts(sh).into_iter().flat_map(|(_, v)| v).flat_map(|it| match it {
             Item::E(k) => vec![16; k],
             Item::K(k) => vec![8; k],
             Item::G(_) => vec![8],
@@ -684,4 +959,270 @@ fn skeleton_matches_counts() {
     }
     let again = run();
     assert_eq!((again.0, again.1), (body, trace));
+}
+
+/// L7 (dev): every nonce word of shape B's front with its width in the shipped table and the generated rule's.
+#[test]
+#[ignore]
+fn short_front_dump() {
+    let sh = &crate::params::PB;
+    let words = schedule::front_words_b(sh);
+    let shipped: Vec<usize> =
+        crate::params::PB_COMPACT_FRONT_WIDTHS.iter().flat_map(|&(c, w)| std::iter::repeat_n(w, c)).collect();
+    println!("words {} shipped {}", words.len(), shipped.len());
+    for (i, (w, &b)) in words.iter().zip(&shipped).enumerate() {
+        match w {
+            None => assert_eq!(b, 8, "data word {i} at width {b}"),
+            Some(n) => println!("{i} {} g{} q{} o{} f{} l{} idx{} shipped {b} rule {}", n.part, n.g, n.query as u8, n.ood as u8, n.first_fold as u8, n.last as u8, n.idx, crate::params::short_front_width(n)),
+        }
+    }
+}
+
+/// L7 (dev): this build's generated ShortFront table, for `ShortFrontBDef.frontWidths`.
+#[test]
+#[ignore]
+fn short_front_table() {
+    println!("table {:?}", crate::params::short_front_widths());
+}
+
+/// DIET-Wire: this build's `(tag, arg)` run table, the form of `ShortFrontBDef.frontSpec`:
+/// `(0, count)` = `count` sequential Data words, `(1, count)` = `count` Zero words,
+/// `(2, srcDataWord)` = Copy of aligned Data word `srcDataWord`, `(3, bitWidth)` = Nonce of `bitWidth` bits,
+/// `(4, value)` = a constant header word.
+fn wire_diet_runs() -> Vec<(u64, u64)> {
+    use crate::diet::{self, WireWord};
+    let l = diet::wire_diet_layout();
+    let mut data_idx = vec![usize::MAX; l.len()];
+    let mut n_data = 0usize;
+    for (k, w) in l.iter().enumerate() {
+        if *w == WireWord::Data {
+            data_idx[k] = n_data;
+            n_data += 1;
+        }
+    }
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for w in &l {
+        match *w {
+            WireWord::Data => {
+                if let Some((0, c)) = runs.last_mut() {
+                    *c += 1;
+                } else {
+                    runs.push((0, 1));
+                }
+            }
+            WireWord::Const(val) => runs.push((4, val)),
+            WireWord::Zero | WireWord::Nonce(0) => {
+                if let Some((1, c)) = runs.last_mut() {
+                    *c += 1;
+                } else {
+                    runs.push((1, 1));
+                }
+            }
+            WireWord::Copy(src) => runs.push((2, data_idx[src] as u64)),
+            WireWord::Nonce(b) => runs.push((3, b as u64)),
+        }
+    }
+    runs
+}
+
+/// DIET-Wire (dev): prints [`wire_diet_runs`], the generated `ShortFrontBDef.frontSpec`.
+#[test]
+#[ignore]
+fn wire_diet_table() {
+    use crate::diet::{self, WireWord};
+    let l = diet::wire_diet_layout();
+    let runs = wire_diet_runs();
+    let n_data = l.iter().filter(|w| **w == WireWord::Data).count();
+    let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+    println!("runs_len {} n_data {} bits {} wire_len {}", runs.len(), n_data, bits, diet::wire_diet_len());
+    for chunk in runs.chunks(10) {
+        let s: Vec<String> = chunk.iter().map(|(t, a)| format!("({t}, {a})")).collect();
+        println!("  {},", s.join(", "));
+    }
+}
+
+/// L9 DIET: the diet's layout (H0's 7 words, D's 10 scalars, one field per nonce), its wire length, and `pack` and
+/// `unpack` as inverses on a synthetic logical front (random data, nonces at their fields' top bit, shape B's header
+/// constants, the derived slots zero as `unpack` writes them); `unpack` rejects a nonzero padding bit and a wrong length.
+#[test]
+fn diet_layout_and_round_trip() {
+    if crate::params::B_ONEFOLD {
+        return;
+    }
+    use crate::diet::{self, Word};
+    let l = diet::layout();
+    let count = |x: Word| l.iter().filter(|w| **w == x).count();
+    assert_eq!((count(Word::Const), count(Word::Derived)), (7, 2 * diet::DERIVED));
+    let nonces: Vec<usize> = l.iter().filter_map(|w| if let Word::Nonce(b) = w { Some(*b) } else { None }).collect();
+    assert_eq!(nonces.len(), 264);
+    let bits: usize = nonces.iter().sum();
+    assert_eq!(diet::wire_len(), 8 * count(Word::Data) + bits.div_ceil(8));
+    println!("diet: data words {}, nonce bits {bits} ({} B), wire front {}", count(Word::Data), bits.div_ceil(8), diet::wire_len());
+    // the nonce fields by grind and kind, with the ShortFront width they replace
+    let mut h: std::collections::BTreeMap<(bool, u32, usize, usize), usize> = Default::default();
+    for n in schedule::front_words_b(&crate::params::PB).into_iter().flatten() {
+        *h.entry((n.query, n.g, crate::params::short_front_width(&n), diet::nonce_bits(&n))).or_default() += 1;
+    }
+    for ((q, g, bytes, b), c) in h {
+        println!("diet nonces: {} g{g} x{c}: ShortFront {bytes} B, field {b} bits", if q { "query" } else { "one-shot" });
+    }
+    let vk: crate::Digest = std::array::from_fn(|i| i as u8 ^ 0x5a);
+    let mut front = Vec::with_capacity(8 * l.len());
+    for (k, w) in l.iter().enumerate() {
+        let r = schedule::mix(k as u64 ^ 0xd1e7);
+        let v = match *w {
+            Word::Data => r,
+            Word::Const => match k {
+                0 => u64::from_le_bytes(schedule::MAGIC_B),
+                1 => 1,
+                2 => 1 << 17,
+                _ => u64::from_le_bytes(vk[8 * (k - 11)..8 * (k - 10)].try_into().unwrap()),
+            },
+            Word::Derived => 0,
+            Word::Nonce(0) => 0,
+            Word::Nonce(b) => (1u64 << (b - 1)) | (r & ((1u64 << (b - 1)) - 1)),
+        };
+        front.extend_from_slice(&v.to_le_bytes());
+    }
+    let wire = diet::pack(&front);
+    assert_eq!(diet::unpack(&wire, &vk).as_deref(), Some(&front[..]));
+    if bits % 8 != 0 {
+        let mut t = wire.clone();
+        *t.last_mut().unwrap() ^= 0x80;
+        assert_eq!(diet::unpack(&t, &vk), None, "nonzero padding");
+    }
+    assert_eq!(diet::unpack(&wire[1..], &vk), None, "length");
+}
+
+/// DIET-Wire v2: sound wire layout, round-trip, tag/padding rejection,
+/// and slot-level equivalence to bit extraction.
+#[test]
+fn wire_diet_layout_and_round_trip() {
+    use crate::diet::{self, WireWord};
+    let fold = usize::from(crate::params::B_ONEFOLD);
+    let top3 = usize::from(crate::params::B_TOP3);
+    let l = diet::wire_diet_layout();
+    // `l12-derive` drops 12 words (`abc₂`, `c_out`, `in`, three `t₀`)
+    let der = if crate::params::B_ABC2 { 2 } else { 0 } + if crate::params::B_COUT { 2 } else { 0 } + if crate::params::B_LINKIN { 2 } else { 0 } + if crate::params::B_T0 { 6 } else { 0 } + if crate::params::B_SLICE0 { 2 } else { 0 };
+    // `no-fold` drops h₁'s 82 words (80 data, its 2 copy words) and t₁'s nonce
+    let nofold = crate::params::B_NOFOLD;
+    let (nf_words, nf_data, nf_copy, nf_nonce) = if nofold { (83, 80, 2, 1) } else { (0, 0, 0, 0) };
+    // `b1-mid` drops the middle opening's 8 rounds (32 data words, 8 nonces) before the typed phases
+    let nomid = crate::params::B_NOMID;
+    let (nm_words, nm_data, nm_nonce) = if nomid { (40, 32, 8) } else { (0, 0, 0) };
+    // `b1-link` drops the link's 14 shift rounds (56 data words, 14 nonces) and its `E(3)` (6 data words)
+    let nolink = crate::params::B_NOLINK;
+    let (nm_words, nm_data, nm_nonce) = if nolink { (nm_words + 76, nm_data + 62, nm_nonce + 14) } else { (nm_words, nm_data, nm_nonce) };
+    let nf_words = nf_words + nm_words;
+    let saved = 48 + 6 + if crate::params::B_HOTWIRE { 2 * crate::params::HOT_D } else { 0 };
+    // L18s B_OOD2: each second OOD answer adds two words (§6.1's before every index checked below)
+    let ood2 = (crate::params::PB_OOD2_DB / 8) as usize;
+    let o0 = 2 * crate::params::B_OOD2_L0 as usize;
+    assert_eq!(l.len(), 2429 - saved - 89 * fold - 6 * top3 - der - nf_words + ood2);
+    let n_data = l.iter().filter(|w| **w == WireWord::Data).count();
+    let n_const = l.iter().filter(|w| matches!(w, WireWord::Const(_))).count();
+    let n_zero = l.iter().filter(|w| **w == WireWord::Zero).count();
+    let n_copy = l.iter().filter(|w| matches!(w, WireWord::Copy(_))).count();
+    let nonces: Vec<usize> = l.iter().filter_map(|w| if let WireWord::Nonce(b) = w { Some(*b) } else { None }).collect();
+    let bits: usize = nonces.iter().sum();
+    let main_bits = bits - diet::WIRE_HDR_NONCE_BITS + diet::SELECTOR_BITS;
+    let high_words = 2 * usize::from(crate::params::B_SWAP);
+    // size audit `hot-zero`: the zero pointer slice's two words move from data to zero
+    let hz = 2 * usize::from(crate::params::B_HOT_ZERO);
+    assert_eq!(
+        (n_data, n_const, n_zero, n_copy, nonces.len()),
+        (2156 - saved - 88 * fold - 6 * top3 - der - nf_data - nm_data + ood2 + high_words - hz, 3, 2 - high_words + hz, 4 - nf_copy, 264 - fold - nf_nonce - nm_nonce)
+    );
+    assert_eq!(diet::wire_diet_len(), 8 + 8 * n_data + main_bits.div_ceil(8));
+    assert_eq!(diet::wire_diet_len(), crate::params::PB_WIRE_DIET_FRONT);
+    // HDR 0..3 are constants; HDR 3..103 sit at physical words 1..101 (bytes 8..808)
+    let slots = diet::wire_diet_slots();
+    assert_eq!(slots.len(), l.len());
+    assert_eq!(slots[0], (u64::from_le_bytes(schedule::MAGIC_B), 65));
+    assert_eq!(slots[1], (1, 65));
+    assert_eq!(slots[2], (1 << 17, 65));
+    for k in 3..103 {
+        assert_eq!(slots[k], (64 * (k - 2) as u64, 64));
+    }
+    let slack = crate::params::PB_SLACK_NONCE_DBITS != 0 || crate::params::PB_OOD2_DB != 0;
+    if crate::params::B_C2 && crate::params::B_ONEFOLD && crate::params::B_TOP3 && der == 14 && nofold && !nomid && !slack {
+        assert_eq!(bits, 1824);
+        assert_eq!(main_bits, 1776);
+        assert_eq!(diet::wire_diet_len(), 15_478);
+    }
+    if crate::params::B_C2 && crate::params::B_ONEFOLD && crate::params::B_TOP3 && der == 14 && nofold && nomid && !nolink && !slack {
+        assert_eq!(bits, 1776);
+        assert_eq!(main_bits, 1728);
+        assert_eq!(diet::wire_diet_len(), 15_216);
+    }
+    if crate::params::B_C2 && crate::params::B_ONEFOLD && crate::params::B_TOP3 && der == 14 && nofold && nomid && nolink && !slack {
+        assert_eq!(bits, 1692);
+        assert_eq!(main_bits, 1644);
+        assert_eq!(diet::wire_diet_len(), 14_710);
+    }
+    // Check exact indices for H+ build
+    if crate::params::B_HOTWIRE {
+        let zc = 1100 - 48 - if crate::params::B_COUT { 2 } else { 0 } - if crate::params::B_LINKIN { 2 } else { 0 } - if crate::params::B_T0 { 6 } else { 0 } - if crate::params::B_SLICE0 { 2 } else { 0 } - nm_words + o0;
+        assert_eq!(l[zc], WireWord::Copy(zc - 2));
+        assert_eq!(l[zc + 1], WireWord::Copy(zc - 1));
+        let h10 = 1343 - 48 - 6 - der - nm_words + o0;
+        if !nofold {
+            assert_eq!(l[h10], WireWord::Copy(101));
+            assert_eq!(l[h10 + 1], WireWord::Copy(102));
+        }
+        let l0_hi_zero = if crate::params::B_C2 { 1759 } else { 1748 } - saved - 89 * fold - 6 * top3 - der - nf_words + o0;
+        let last = if crate::params::B_SWAP { WireWord::Data } else { WireWord::Zero };
+        assert_eq!(l[l0_hi_zero], last);
+        assert_eq!(l[l0_hi_zero + 1], last);
+    }
+    // Synthetic logical front obeying the const/zero/copy invariants
+    let mut front_words = vec![0u64; l.len()];
+    for (k, w) in l.iter().enumerate() {
+        let r = schedule::mix(k as u64 ^ 0x51a7);
+        front_words[k] = match *w {
+            WireWord::Data => r,
+            WireWord::Const(val) => val,
+            WireWord::Zero => 0,
+            WireWord::Copy(src) => front_words[src],
+            WireWord::Nonce(0) => 0,
+            WireWord::Nonce(b) => (1u64 << (b - 1)) | (r & ((1u64 << (b - 1)) - 1)),
+        };
+    }
+    let mut front = Vec::with_capacity(8 * l.len());
+    for v in &front_words {
+        front.extend_from_slice(&v.to_le_bytes());
+    }
+    let wire = diet::pack_wire(&front);
+    assert_eq!((wire[0], wire[7]), (0x53, 0x03));
+    assert_eq!(diet::unpack_wire(&wire).as_deref(), Some(&front[..]));
+    // Verify slot-based bit extraction agrees word-for-word
+    for (k, &(arg, bit_width)) in slots.iter().enumerate() {
+        let got = if bit_width == 65 {
+            arg
+        } else {
+            let bit_off = arg as usize;
+            let mut v = 0u64;
+            for j in 0..bit_width {
+                let at = bit_off + j;
+                v |= u64::from((wire[at / 8] >> (at % 8)) & 1) << j;
+            }
+            v
+        };
+        assert_eq!(got, front_words[k], "slot mismatch at logical word {k}");
+    }
+    if main_bits % 8 != 0 {
+        let mut t = wire.clone();
+        *t.last_mut().unwrap() ^= 0x80;
+        assert_eq!(diet::unpack_wire(&t), None, "nonzero padding must reject");
+    }
+    assert_eq!(diet::unpack_wire(&wire[1..]), None, "wrong length must reject");
+    let mut bad0 = wire.clone();
+    bad0[0] ^= 1;
+    assert_eq!(diet::unpack_wire(&bad0), None, "wrong byte 0 must reject");
+    let mut bad7 = wire.clone();
+    bad7[7] ^= 1;
+    assert_eq!(diet::unpack_wire(&bad7), None, "wrong byte 7 must reject");
+    let mut longer = wire.clone();
+    longer.push(0);
+    assert_eq!(diet::unpack_wire(&longer), None, "extra byte must reject");
 }
