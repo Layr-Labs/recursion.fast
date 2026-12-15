@@ -26,22 +26,22 @@ open RecursionFast Lvm.X Multiproof.TruncatedMerkle
 
 /-- Level `i`'s tree height: `2^ht` positions. -/
 def ht6 : ℕ → ℕ
-  | 0 => 21
-  | 1 => 19
-  | 2 => 17
+  | 0 => 23
+  | 1 => 21
+  | 2 => 19
   | 3 => 17
   | _ => 16
 
 /-- Level `i`'s cap level: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
-  | 0 => 2
+  | 0 => 1
   | 1 => 1
-  | 2 => 2
+  | 2 => 1
   | _ => 5
 
-/-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 32 at levels 1–4 (256 bytes). -/
+/-- Level `i`'s leaf words: 32 at level 0 (256 bytes), 32 at level 1 (256 bytes), 64 at level 2 (512 bytes). -/
 def occ6 : ℕ → ℕ
-  | 0 => 46
+  | 0 => 26
   | 2 => 64
   | _ => 32
 
@@ -52,8 +52,8 @@ the zero row for an erasure). -/
 def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
   projectedRow (ht6 i) (lv6 i) 0 (occ6 i) L cap p
 
-/-- **The symbol of slot `s < 46`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `45 − j`). -/
-def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (45 - s) 0
+/-- **The symbol of slot `s < 32`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `31 − j`). -/
+def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (31 - s) 0
 
 /-- **The cap carried by `π`** at byte offset `off`: `2^lv` digests, node 0 first. -/
 def capOf6 (π : Proof) (off lv : ℕ) : List Digest :=
@@ -78,9 +78,9 @@ theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) 
   outs_projectedReadIR ..
 
 def readSize6 : Nat → Nat
-  | 0 => 5048
-  | 1 => 4799
-  | 2 => 4052
+  | 0 => 5795
+  | 1 => 5297
+  | 2 => 4799
   | 3 => 3305
   | _ => 3056
 
@@ -88,7 +88,7 @@ theorem sizeIR_read6IR (i bX pL capW wB : ℕ) : sizeIR (read6IR i bX pL capW wB
   rw [read6IR, size_projectedReadIR]
   rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,readSize6]
 
-theorem ht6_le (i : ℕ) : ht6 i ≤ 21 := by
+theorem ht6_le (i : ℕ) : ht6 i ≤ 23 := by
   unfold ht6; split <;> omega
 
 theorem lv6_le_ht6 (i : ℕ) : lv6 i ≤ ht6 i := by
@@ -98,21 +98,21 @@ theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
   unfold occ6; split <;> omega
 
 def readCost6 : Nat → Nat
-  | 0 => 276926824462
-  | 1 => 65617264654
-  | 2 => 13935968270
+  | 0 => 1268198146062
+  | 1 => 289916583950
+  | 2 => 66036695054
   | 3 => 11257905166
   | _ => 5200085006
 
 theorem cost_read6IR (i bX pL capW wB t : ℕ) :
     cost (read6IR i bX pL capW wB) t = readCost6 i := by
-  have h1 : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) (ht6_le i)
+  have h1 : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) (ht6_le i)
   have h2 := occ6_le i
   rw [read6IR, cost_projectedReadIR _ _ _ _ _ _ _ _ _ (by omega) (by decide) (by omega)]
   rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,occ6,readCost6]
 
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 356480057386 := by
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 1624151425066 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   decide
@@ -163,7 +163,7 @@ theorem read6IR_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (
     Inv (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M := by
   have hlh := lv6_le_ht6 i
   have hh := ht6_le i
-  have hh2 : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hh
+  have hh2 : 2 ^ ht6 i ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) hh
   have hcl' : ∀ q < 2 ^ ht6 i, q / 2 ^ (ht6 i - lv6 i) < cap.length := fun q hq => by
     rw [hcl, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.add_sub_cancel' hlh]
     exact hq
