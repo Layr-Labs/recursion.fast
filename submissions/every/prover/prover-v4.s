@@ -217723,33 +217723,53 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%rax, %r11
 	ja	.LBB543_40
 .LBB543_41:
-	movq	16(%rsp), %rdx
-	imulq	%r10, %rdx
-	leaq	(%rsi,%rdx,8), %rdx
 	movl	%r11d, %ebx
 	andl	$7, %ebx
-	leaq	(,%r11,8), %r12
-	xorl	%r13d, %r13d
-	xorl	%ebp, %ebp
-	.p2align	4
-.LBB543_42:
-	leal	(%r8,%r13), %r15d
+	movl	%r8d, %r15d
 	andl	$56, %r15d
 	orq	%rbx, %r15
 	jne	.LBB543_109
+	movq	16(%rsp), %rdx
+	imulq	%r10, %rdx
+	leaq	(%rsi,%rdx,8), %rdx
 	movq	128(%rsp), %r15
 	movq	184(%r15), %r15
-	imulq	%rbp, %r15
-	leaq	(%rdx,%r15,8), %r15
-	incq	%rbp
-	subq	%r11, %rax
-	vmovups	(%r9,%r13), %zmm0
-	#APP
-
-	vmovntdq	%zmm0, (%r15)
-
-	#NO_APP
+	shlq	$3, %r15
+	leaq	(,%r11,8), %r12
+	movq	%r9, %r13
+	leaq	(,%r11,4), %rbx
+	cmpq	%rax, %rbx
+	ja	.LBB543_42
+	.p2align	4
+.LBB543_42_u4:
+	subq	%rbx, %rax
+	vmovups	(%r13), %zmm0
+	vmovups	(%r13,%r12), %zmm1
 	addq	%r12, %r13
+	addq	%r12, %r13
+	vmovups	(%r13), %zmm2
+	vmovups	(%r13,%r12), %zmm3
+	addq	%r12, %r13
+	addq	%r12, %r13
+	vmovdqu64	%zmm0, (%rdx)
+	vmovdqu64	%zmm1, (%rdx,%r15)
+	addq	%r15, %rdx
+	addq	%r15, %rdx
+	vmovdqu64	%zmm2, (%rdx)
+	vmovdqu64	%zmm3, (%rdx,%r15)
+	addq	%r15, %rdx
+	addq	%r15, %rdx
+	cmpq	%rax, %rbx
+	jbe	.LBB543_42_u4
+	cmpq	%rax, %r11
+	ja	.LBB543_40
+	.p2align	4
+.LBB543_42:
+	subq	%r11, %rax
+	vmovups	(%r13), %zmm0
+	vmovdqu64	%zmm0, (%rdx)
+	addq	%r12, %r13
+	addq	%r15, %rdx
 	cmpq	%rax, %r11
 	jbe	.LBB543_42
 	jmp	.LBB543_40
