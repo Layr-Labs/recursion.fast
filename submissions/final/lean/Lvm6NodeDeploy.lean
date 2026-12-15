@@ -21,7 +21,7 @@ The text is the exporter's (`/home/devops/scratch-lvm6/LAY5/probe/exportN.tpl`, 
 with the tracing (`CT`, instance marks, classes) left out: the exporter should import this module instead of
 carrying its own copy, so the program it exports is `toProgramF nK 0 (famQ6 lay)`.
 
-* **`bOf B j = B + [0, 3072, 4096, 4608, 5120][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
+* **`bOf B j = B + [0, 2560, 4096, 5120, 5632][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
   `ccbC`'s `2^13` cells. It was an exporter-side constant only; here it is the argument `posGen (bOf B j)` of the
   circuit's definition (`levCall`, `ccGI`), so the circuit and the blob fix the same values. `bOf_blocks`: the
   five blocks (`128·(kq+1)` cells each) are disjoint and inside the region.
@@ -62,9 +62,9 @@ def nK : ℕ := X0 + 6 * 2 ^ 13
 /-! ### The `KS` alias parameters (WP KSA, RV4 B2; `Lvm6KSParams`, guarded by `Lvm6NodeKS.ksAliasB`) -/
 
 /-- **The deployed `C_main` targets** (PFW `KSTgt`; `P17`, P17-freeze §3.3 with `X` at slot 42): `Y` at slot 40
-(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 4019
+(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 4082
 (`B − 1`). (`Lvm6PlaceNode.ksTOf place17`.) -/
-def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 4019⟩
+def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 4082⟩
 /-- **The deployed alias cells**: `xs` 17 lanes × 912 rows (`2^10` a lane), `ys` 4 × 449 (`2^10`), `ysl` 4 × 400
 (`2^9`, from `ysC + 4·2^10`), `md` 4 single words. -/
 def ksCD : Lvm6.KSP.KSCells := ⟨xsC, ysC, ysC + 4 * 2 ^ 10, mdC, 17, 912, 10, 4, 449, 10, 400, 9⟩
@@ -174,19 +174,17 @@ structure LP where
   t : ℕ
   c : ℕ
 
-/-- Levels 0–3 (`midE i ko ℓ h … kq t c`), level 4 = the final level (`κ ℓ h kq t c = 2 4 12 2 29 10`; `ko`
-unused). (`Lvm6PlaceNode.lpOf P17`.) -/
+/-- Three mid levels precede the final level at index 3. Its parameters are
+`κ ℓ h kq t c = 5 4 13 3 31 9`. -/
 def lp : ℕ → LP
-  | 0 => ⟨17, 6, 20, 19, 117, 6⟩
-  | 1 => ⟨13, 4, 18, 7, 56, 7⟩
-  | 2 => ⟨9, 4, 18, 3, 28, 7⟩
-  | 3 => ⟨5, 4, 15, 3, 28, 8⟩
-  | _ => ⟨1, 4, 12, 2, 29, 10⟩
+  | 0 => ⟨17, 6, 20, 18, 114, 6⟩
+  | 1 => ⟨12, 5, 16, 9, 78, 8⟩
+  | 2 => ⟨8, 4, 15, 4, 40, 8⟩
+  | _ => ⟨4, 4, 13, 3, 31, 9⟩
 
-/-- Level `j`'s position-bit region: `128·draws` cells after the earlier levels'. -/
--- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2432, 1024, 640, 384, 384),
+-- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2560, 1024, 640, 512, 384),
 -- so the per-instance bit reads of `boolG`/`laneG` are aligned externals (`d = 3`).
-def bOf (B j : ℕ) : ℕ := B + [0, 3072, 4096, 4608, 5120].getD j 0
+def bOf (B j : ℕ) : ℕ := B + [0, 2560, 4096, 5120, 5632].getD j 0
 
 /-! ### Inputs: derived stream lanes and representative ones (computed once, `Inp`) -/
 
@@ -239,7 +237,7 @@ def mkInp (G : Geo) : Inp :=
   let busD := drawsIn G iBus iR
   let busS := scalarsIn G iBus iR
   { aRing := laneAt G iR
-    aLev := (List.range 5).map fun j ↦ laneAt G (iLev j)
+    aLev := (List.range 4).map fun j ↦ laneAt G (iLev j)
     z0 := drawsIn G 2 4
     y0 := y0
     svT := scalarsAt G (iS - 1)
@@ -308,16 +306,14 @@ def claimGs (I : Inp) (rp : RingPhC) : List (List C2 → Cell → BM C2) :=
 then the final level `finGen` whose weight gadget is `glueGW` ×4 over `wBatchG` (so the level-0 weight cell
 and the glue steps run inside `finGen`, at its `wG` call after `mleG`). -/
 def ccGI (I : Inp) (B : ℕ) (gate : Cell) : BM Unit :=
-  ringPhaseGen 17 I.svT I.svS I.vs I.aRing gate >>= fun rp ↦
+  ringPhaseGen 12 I.svT I.svS I.vs I.aRing gate >>= fun rp ↦
   levCall I B 0 gate >>= fun l0 ↦ levCall I B 1 gate >>= fun l1 ↦ levCall I B 2 gate >>= fun l2 ↦
-  levCall I B 3 gate >>= fun l3 ↦
   claimGlueG rp.val l0.1 l0.2.1 >>= fun s1 ↦ claimGlueG s1 l1.1 l1.2.1 >>= fun s2 ↦
-  claimGlueG s2 l2.1 l2.2.1 >>= fun s3 ↦ claimGlueG s3 l3.1 l3.2.1 >>= fun s4 ↦
+  claimGlueG s2 l2.1 l2.2.1 >>= fun s3 ↦
   let w0 := wBatchG (claimGs I rp) rp.lam
-  let w4 := glueGW (glueGW (glueGW (glueGW w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2)
-    l3.1 l3.2.1 l3.2.2
-  finGen 8 29 (posGen (bOf B 4) 12 10 2 29) (fun rc ↦ fvGen 12 4 2 rc) (fpGen 2 4) w4 10 2 2 4
-    (P17.lvl 4) 32 (I.aL 4) s4 gate >>= fun _ ↦ pure ()
+  let w3 := glueGW (glueGW (glueGW w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2
+  finGen 36 31 (posGen (bOf B 3) 13 9 3 31) (fun rc ↦ fvGen 13 4 5 rc) (fpGen 5 4) w3 10 2 5 4
+    (P17.lvl 3) 32 (I.aL 3) s3 gate >>= fun _ ↦ pure ()
 
 /-- **`ccG`** at the stream lanes of `P18` (`inpD`: LAY3's representative claim data; superseded by
 `ccGo`). -/
@@ -394,7 +390,7 @@ open Lvm6.Q (Layout6 qlink6 opensP17 qsig6)
 
 /-- `Q_link`'s layout (`m = 18`: the stream's `2^18` cells at `P17`; CD's `K = 6`, `aQ = 11`; `cp` = the child's statement cells, `Q_sig`'s `I.cL`).
 NODE3 F1 (N4-cells): `cp = pbC + 7`, `c'`'s first `PUB` lane (FORMAT6 §2: `magic, b, n, h₀₋₃, c'₀₋₃, vk₀₋₃, …`). -/
-def lay6 : Layout6 := ⟨sbC, pbC + 1, qtC, bbC, 18, 6, 11, pbC + 7⟩
+def lay6 : Layout6 := ⟨sbC, pbC + 1, qtC, bbC, 18, 7, 11, pbC + 7⟩
 
 /-- `Q_sig`'s walk over `σ'` (season 1's `sigIn` offsets; `KS` rows lane-split). NODE3 F1 (N4-cells): the key
 `vk = pbC + 11` and `cL = pbC + 7` are FORMAT6 §2's `PUB` lanes (season 1's order put them at `+2`, `+6`). -/
@@ -490,7 +486,7 @@ def progQ6 (lay : Lay) : Program := Lvm.VF.toProgramF nK 0 (famQ6 lay)
 end Cells
 
 /-- **LAY5's position-bit blocks** lie in `ccbC`'s `2^13` cells, in order and disjoint: level `j`'s block has
-`128·(kq_j + 1)` cells (`kq` = 18, 7, 3, 2, 2 at `P17`). -/
+`128·(kq_j + 1)` cells (`kq` = 19, 7, 4, 3, 2 at `P17`). -/
 theorem bOf_blocks : ∀ j < 5, bOf 0 j + 128 * ((lp j).kq + 1) ≤ (if j + 1 < 5 then bOf 0 (j + 1) else 2 ^ 13) := by
   decide
 
