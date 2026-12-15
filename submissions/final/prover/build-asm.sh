@@ -13,8 +13,8 @@
 #
 #   prover-v2.s   -C target-cpu=x86-64-v2                                           the portable fallback
 #   prover-v4.s   -C target-cpu=x86-64-v4 +pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi   the evaluation machine (Zen 4)
-#   prover-v4p.s  -C target-cpu=x86-64-v4 +pclmulqdq                                AVX-512 without GFNI/VPCLMUL
-#   dispatch.s    the hand-written `main` (season 1's, unchanged): cpuid/XCR0, then `lvm_main_<v>`
+#   prover-v4p.s  -C target-cpu=x86-64-v3 +pclmulqdq,+vpclmulqdq                   AVX2 middle tier
+#   dispatch.s    the hand-written `main`: cpuid/XCR0, then `lvm_main_<v>`
 #
 # Per tier: tools/asm-compat.py (the core's harness/tools/asm-compat.py, byte-identical), then tools/suffix-asm.py
 # (every defined symbol suffixed `_lvm_<v>`, `main` -> `lvm_main_<v>`, start-up code checked vector-free).
@@ -48,7 +48,7 @@ work=$(cd "$work" && pwd)
 
 flags_v2="-C target-cpu=x86-64-v2"
 flags_v4="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi"
-flags_v4p="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq"
+flags_v4p="-C target-cpu=x86-64-v3 -C target-feature=+pclmulqdq,+vpclmulqdq"
 remap="--remap-path-prefix=$here=lvm6/prover-src --remap-path-prefix=$HOME=~"
 feats=""; qlink=""
 [ "$shape" = p17 ] && feats="p17"
@@ -92,6 +92,7 @@ emit() {
 # phase +0.03–0.04 s a proof (h7-work/LOG-P.md, gate T). With 64-byte alignment a function's internal layout relative
 # to the cache line is fixed by its own code alone. Code placement only: the proofs are byte-identical.
 for v in $variants; do emit "$v"; done
+if [ "${LVM_EMIT_ONLY:-0}" = 1 ]; then exit 0; fi
 
 mkdir -p "$work/build"
 for f in "$work"/build/*.s; do
