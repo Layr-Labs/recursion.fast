@@ -210895,6 +210895,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	jne	.LBB594_1
 	cmpq	$0, %fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	jne	.LBB594_160
+	.p2align	5
 .LBB594_4:
 	movq	$-1, %fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	movq	%fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+24, %rbx
@@ -210916,6 +210917,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%rbx, %r15
 	cmpq	%rax, %r14
 	ja	.LBB594_7
+	.p2align	5
 .LBB594_8:
 	movq	%fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+16, %r12
 	movq	%r15, %rdi
@@ -210938,6 +210940,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	addq	$-64, %rdi
 	addq	%r14, %r15
 	decq	%r15
+	.p2align	5
 .LBB594_10:
 	movq	72(%rsp), %r12
 	vxorps	%xmm0, %xmm0, %xmm0
@@ -210945,9 +210948,11 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	vmovaps	%ymm0, (%rdi)
 	incq	%r15
 	movq	%r15, %rdx
+	.p2align	5
 .LBB594_11:
 	movq	%rdx, %fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+24
 	shlq	$3, %rdx
+	.p2align	5
 .LBB594_12:
 	cmpq	%rdx, %rcx
 	ja	.LBB594_158
@@ -210969,6 +210974,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%r8, 128(%rsp)
 	movq	%r13, 256(%rsp)
 	movq	%rdx, 224(%rsp)
+	.p2align	5
 .LBB594_16:
 	movq	%rsi, 48(%rsp)
 	leaq	1(%rsi), %rax
@@ -210993,6 +210999,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	168(%rsp), %rax
 	movq	128(%rsp), %r8
 	je	.LBB594_19
+	.p2align	5
 .LBB594_24:
 	movq	224(%rsp), %rdi
 	movq	176(%rsp), %rsi
@@ -211017,6 +211024,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%rbp, 152(%rsp)
 	movq	72(%rsp), %r12
 	jae	.LBB594_23
+	.p2align	5
 .LBB594_27:
 	decq	%rbp
 	movq	128(%r12), %rbx
@@ -211066,6 +211074,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	176(%rax), %r15
 	movq	184(%rax), %rax
 	movq	%rax, 32(%rsp)
+	.p2align	5
 .LBB594_29:
 	movq	112(%rsp), %rdx
 	testq	%rdx, %rdx
@@ -211094,6 +211103,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %r13
 	cmpq	%r13, %rbp
 	ja	.LBB594_26
+	.p2align	5
 .LBB594_34:
 	testq	%r15, %r15
 	je	.LBB594_167
@@ -211105,10 +211115,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	xorl	%edx, %edx
 	divq	%r15
 	jmp	.LBB594_38
+	.p2align	5
 .LBB594_36:
 	movl	%ebp, %eax
 	xorl	%edx, %edx
 	divl	%r15d
+	.p2align	5
 .LBB594_38:
 	movq	%rbp, %rax
 	subq	%rdx, %rax
@@ -211172,6 +211184,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%r13, %rbp
 	jbe	.LBB594_43
 	jmp	.LBB594_26
+	.p2align	5
 .LBB594_41:
 	addq	96(%rsp), %r12
 	imulq	64(%rsp), %rbx
@@ -211238,6 +211251,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	incq	%rcx
 	cmpq	%rax, %rcx
 	jne	.LBB594_51
+	.p2align	5
 .LBB594_104:
 	movq	96(%r12), %rbp
 	movq	120(%rsp), %rax
@@ -211254,6 +211268,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 .LBB594_136:
 	movq	128(%rsp), %r8
 	movq	192(%rsp), %rdx
+	.p2align	5
 .LBB594_105:
 	movzbl	15(%rsp), %eax
 	cmpq	120(%rsp), %rdx
@@ -211281,6 +211296,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	192(%r12), %rcx
 	testq	%rcx, %rcx
 	je	.LBB594_165
+	.p2align	5
 .LBB594_110:
 	movq	152(%r12), %rax
 	movq	%rax, %rdx
@@ -211302,6 +211318,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%r8, %rbx
 	movq	136(%rsp), %rax
 	ja	.LBB594_166
+	.p2align	5
 .LBB594_114:
 	cmpq	%rax, %rbx
 	ja	.LBB594_157
@@ -211322,12 +211339,14 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%rdi, %rsi
 	movq	%rbx, 48(%rsp)
 	jmpq	*%rax
+	.p2align	5
 .LBB594_116:
 	movl	$0, 96(%rsp)
 	jmp	.LBB594_126
 	.p2align	4
 .LBB594_117:
 	movq	8(%r12), %rsi
+	.p2align	5
 .LBB594_118:
 	testq	%rbp, %rbp
 	je	.LBB594_163
@@ -211341,10 +211360,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	xorl	%edx, %edx
 	divq	%rbp
 	jmp	.LBB594_122
+	.p2align	5
 .LBB594_120:
 	movl	%ebx, %eax
 	xorl	%edx, %edx
 	divl	%ebp
+	.p2align	5
 .LBB594_122:
 	movq	%rbx, %r15
 	subq	%rdx, %r15
@@ -211375,6 +211396,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	128(%rsp), %r8
 	movq	%rbx, %r13
 	movq	48(%rsp), %rbx
+	.p2align	5
 .LBB594_126:
 	movq	112(%r12), %rax
 	movq	120(%r12), %r14
@@ -211393,6 +211415,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	72(%rsp), %r12
 	movq	48(%rsp), %rbx
 	jae	.LBB594_136
+	.p2align	5
 .LBB594_128:
 	movq	128(%r12), %rax
 	movq	%rax, 16(%rsp)
@@ -211423,9 +211446,11 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %r15
 	cmpq	%r15, %rbp
 	jbe	.LBB594_151
+	.p2align	5
 .LBB594_150:
 	xorl	%ecx, %ecx
 	jmp	.LBB594_129
+	.p2align	5
 .LBB594_147:
 	movl	%ebx, %eax
 	xorl	%edx, %edx
@@ -211434,6 +211459,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %r15
 	cmpq	%r15, %rbp
 	ja	.LBB594_150
+	.p2align	5
 .LBB594_151:
 	movq	%r9, 272(%rsp)
 	movq	%r10, 56(%rsp)
@@ -211471,6 +211497,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	160(%rsp), %r14
 	movq	56(%rsp), %r10
 	movq	272(%rsp), %r9
+	.p2align	5
 .LBB594_129:
 	decq	%r14
 	addq	%r10, %r9
@@ -211500,6 +211527,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	jne	.LBB594_131
 	movq	176(%r12), %r15
 	movq	184(%r12), %rsi
+	.p2align	5
 .LBB594_131:
 	testq	%rbp, %rbp
 	je	.LBB594_162
@@ -211523,6 +211551,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %rbx
 	cmpq	%rbx, %rbp
 	ja	.LBB594_135
+	.p2align	5
 .LBB594_139:
 	testq	%r15, %r15
 	je	.LBB594_167
@@ -211534,10 +211563,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	xorl	%edx, %edx
 	divq	%r15
 	jmp	.LBB594_143
+	.p2align	5
 .LBB594_141:
 	movl	%ebp, %eax
 	xorl	%edx, %edx
 	divl	%r15d
+	.p2align	5
 .LBB594_143:
 	movq	%rbp, %rax
 	subq	%rdx, %rax
@@ -211598,6 +211629,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%rbx, %rbp
 	jbe	.LBB594_155
 	jmp	.LBB594_135
+	.p2align	5
 .LBB594_101:
 	xorl	%edx, %edx
 	divl	%r13d
@@ -211621,11 +211653,14 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	addq	%rdx, %rax
 	movq	%r10, 144(%rsp)
 	jmpq	*%rax
+	.p2align	5
 .LBB594_52:
 	movl	$0, 152(%rsp)
 	jmp	.LBB594_62
+	.p2align	5
 .LBB594_53:
 	movq	8(%r12), %r10
+	.p2align	5
 .LBB594_54:
 	testq	%rbx, %rbx
 	je	.LBB594_163
@@ -211639,10 +211674,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	xorl	%edx, %edx
 	divq	%rbx
 	jmp	.LBB594_58
+	.p2align	5
 .LBB594_56:
 	movl	%r8d, %eax
 	xorl	%edx, %edx
 	divl	%ebx
+	.p2align	5
 .LBB594_58:
 	movq	%r8, %r15
 	subq	%rdx, %r15
@@ -211680,6 +211717,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	72(%rsp), %r12
 	movq	128(%rsp), %r8
 	movq	16(%rsp), %r13
+	.p2align	5
 .LBB594_62:
 	movq	112(%r12), %rax
 	movq	120(%r12), %r14
@@ -211702,6 +211740,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	72(%rsp), %r12
 	movq	128(%rsp), %r8
 	jae	.LBB594_19
+	.p2align	5
 .LBB594_65:
 	movq	128(%r12), %rax
 	movq	%rax, 16(%rsp)
@@ -211731,9 +211770,11 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %r15
 	cmpq	%r15, %rbx
 	jbe	.LBB594_92
+	.p2align	5
 .LBB594_91:
 	xorl	%ecx, %ecx
 	jmp	.LBB594_66
+	.p2align	5
 .LBB594_88:
 	movl	%r15d, %eax
 	xorl	%edx, %edx
@@ -211741,6 +211782,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %r15
 	cmpq	%r15, %rbx
 	ja	.LBB594_91
+	.p2align	5
 .LBB594_92:
 	movq	%r10, 48(%rsp)
 	movq	%r14, 88(%rsp)
@@ -211778,6 +211820,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%r13, %rbp
 	movq	112(%rsp), %r13
 	movq	48(%rsp), %r10
+	.p2align	5
 .LBB594_66:
 	decq	%r14
 	addq	%r10, %r9
@@ -211806,6 +211849,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	jne	.LBB594_68
 	movq	176(%r12), %r15
 	movq	184(%r12), %rsi
+	.p2align	5
 .LBB594_68:
 	testq	%rbx, %rbx
 	je	.LBB594_162
@@ -211832,6 +211876,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	subq	%rdx, %rdi
 	cmpq	%rdi, %rbx
 	ja	.LBB594_64
+	.p2align	5
 .LBB594_73:
 	testq	%r15, %r15
 	je	.LBB594_167
@@ -211843,10 +211888,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	xorl	%edx, %edx
 	divq	%r15
 	jmp	.LBB594_77
+	.p2align	5
 .LBB594_75:
 	movl	%ebx, %eax
 	xorl	%edx, %edx
 	divl	%r15d
+	.p2align	5
 .LBB594_77:
 	movq	%rbx, %rax
 	subq	%rdx, %rax
@@ -211915,6 +211962,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%r13, %rbx
 	jbe	.LBB594_82
 	jmp	.LBB594_64
+	.p2align	5
 .LBB594_80:
 	movq	16(%rsp), %rax
 	imulq	64(%rsp), %rax
@@ -211968,10 +212016,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	cmpq	%r13, %rsi
 	movq	224(%rsp), %rdx
 	jne	.LBB594_16
+	.p2align	5
 .LBB594_20:
 	cmpb	$0, 14(%rsp)
 	je	.LBB594_22
 	sfence
+	.p2align	5
 .LBB594_22:
 	incq	%fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	addq	$280, %rsp
@@ -211990,6 +212040,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	.cfi_def_cfa_offset 8
 	vzeroupper
 	retq
+	.p2align	5
 .LBB594_98:
 	.cfi_def_cfa_offset 336
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.37(%rip), %rdi
@@ -211997,22 +212048,26 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movl	$39, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+	.p2align	5
 .LBB594_162:
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.93(%rip), %rdi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.361(%rip), %rdx
 	movl	$55, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+	.p2align	5
 .LBB594_167:
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.93(%rip), %rdi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.362(%rip), %rdx
 	movl	$55, %esi
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+	.p2align	5
 .LBB594_163:
 	leaq	.Lanon.baa642b0be7cfd5425019f26f79a1487.93(%rip), %rdi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.363(%rip), %rdx
 	movl	$55, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+	.p2align	5
 .LBB594_166:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.159(%rip), %rcx
 	xorl	%edi, %edi
@@ -212020,6 +212075,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%r8, %rdx
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
+	.p2align	5
 .LBB594_157:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.158(%rip), %rcx
 	xorl	%edi, %edi
@@ -212027,18 +212083,21 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	136(%rsp), %rdx
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
+	.p2align	5
 .LBB594_158:
 	movq	%rcx, %rsi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.129(%rip), %rcx
 	xorl	%edi, %edi
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core5slice5index16slice_index_fail_lvm_v4
+	.p2align	5
 .LBB594_161:
 	leaq	.Lanon.1e993aa86239057ab4793e3bdd04bacd.103(%rip), %rdi
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.155(%rip), %rdx
 	movl	$19, %esi
 	vzeroupper
 	callq	_RNvNtCsevLNFiNqfJP_4core9panicking9panic_fmt_lvm_v4
+	.p2align	5
 .LBB594_1:
 	cmpl	$1, %eax
 	jne	.LBB594_159
@@ -212053,12 +212112,15 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movb	$0, %fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+32
 	cmpq	$0, %fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF
 	je	.LBB594_4
+	.p2align	5
 .LBB594_160:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.121(%rip), %rdi
 	callq	_RNvNtCsevLNFiNqfJP_4core4cell22panic_already_borrowed_lvm_v4
+	.p2align	5
 .LBB594_159:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.65(%rip), %rdi
 	callq	_RNvNtNtCsgHYyB3hU8Ec_3std6thread5local18panic_access_error_lvm_v4
+	.p2align	5
 .LBB594_7:
 	movq	%fs:0, %rax
 	leaq	_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+8(%rax), %rdi
@@ -212075,10 +212137,12 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	movq	%r15, %rdx
 	movq	%fs:_RNvNCNKNvNvNtNtCs47hn4EmuhXk_16experimental_pcs3ntt7scratch12with_scratch7SCRATCH0023___RUST_STD_INTERNAL_VAL_lvm_v4@TPOFF+24, %r15
 	jmp	.LBB594_8
+	.p2align	5
 .LBB594_165:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.157(%rip), %rdi
 	vzeroupper
 	callq	_RNvNtNtCsevLNFiNqfJP_4core9panicking11panic_const23panic_const_div_by_zero_lvm_v4
+	.p2align	5
 .LBB594_164:
 	leaq	.Lanon.d6b497bda0de89fa12c80c19f81cef88.156(%rip), %rdi
 	vzeroupper
