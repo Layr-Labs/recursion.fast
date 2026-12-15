@@ -427,11 +427,11 @@ theorem capsSum_plain {l : List V.Item} (h : ∀ it ∈ l, plainB it = true) : (
 
 /-- A mid level's items before its position group. -/
 def Amid (j : ℕ) : List V.Item :=
-  rep (P17.lvl j).fold [.E 4, .G (P17.lvl j).gFold, .D 1] ++ [.E (P17.lvl j).fold, .cap (j + 1), .B,
+  rep (P17.lvl j).fold [.E 4, .G (P17.lvl j).gFold, .D 1] ++ [.E (P17.lvl j).fold, .B, .cap (j + 1), .B,
     .G (P17.lvl (j + 1)).gOod, .D (P17.nu (j + 1) - 1), .E 1]
 
 /-- The final level's items before its position group, and its tail rounds. -/
-def Afin : List V.Item := rep (P17.lvl 2).fold [.E 4, .G (P17.lvl 2).gFold, .D 1] ++ [.E P17.finalLen]
+def Afin : List V.Item := rep (P17.lvl 2).fold [.E 4, .G (P17.lvl 2).gFold, .D 1] ++ [.E P17.finalLen, .B]
 def Tfin : List V.Item := rep P17.tail (rnd 2 P17.gr.tail)
 
 theorem lp_mid {j : ℕ} (hj : j < 2) : P17.levelPart j =
@@ -448,19 +448,19 @@ theorem openPart_eq : P17.openPart =
   rw [Shape.openPart, show P17.levels.length = 3 from rfl]
   simp [List.range_succ]
 
-theorem lev0 : (P17.levs.getD 0 default).ht = 21 ∧ (P17.levs.getD 0 default).t = 75 ∧
-    V.Lev.per (P17.levs.getD 0 default) = 6 ∧ V.Lev.draws (P17.levs.getD 0 default) = 13 := by decide
-theorem lev1 : (P17.levs.getD 1 default).ht = 19 ∧ (P17.levs.getD 1 default).t = 45 ∧
-    V.Lev.per (P17.levs.getD 1 default) = 6 ∧ V.Lev.draws (P17.levs.getD 1 default) = 8 := by decide
-theorem lev2 : (P17.levs.getD 2 default).ht = 17 ∧ (P17.levs.getD 2 default).t = 29 ∧
-    V.Lev.per (P17.levs.getD 2 default) = 7 ∧ V.Lev.draws (P17.levs.getD 2 default) = 5 := by decide
+theorem lev0 : (P17.levs.getD 0 default).ht = 19 ∧ (P17.levs.getD 0 default).t = 110 ∧
+    V.Lev.per (P17.levs.getD 0 default) = 6 ∧ V.Lev.draws (P17.levs.getD 0 default) = 19 := by decide
+theorem lev1 : (P17.levs.getD 1 default).ht = 18 ∧ (P17.levs.getD 1 default).t = 38 ∧
+    V.Lev.per (P17.levs.getD 1 default) = 7 ∧ V.Lev.draws (P17.levs.getD 1 default) = 6 := by decide
+theorem lev2 : (P17.levs.getD 2 default).ht = 16 ∧ (P17.levs.getD 2 default).t = 29 ∧
+    V.Lev.per (P17.levs.getD 2 default) = 8 ∧ V.Lev.draws (P17.levs.getD 2 default) = 4 := by decide
 /-- W1's level positions (`posAt`), unfolded (`qPos`/`fPos` of `midE`/`finE`'s `posE2`). -/
-theorem posAt0 (E : List Ev) : posAt 0 E = List.ofFn fun k : Fin 75 ↦
-    (Whir.posE2 21 6 13 75 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (13 + 1)).getD k' 0) k : ℕ) := rfl
-theorem posAt1 (E : List Ev) : posAt 1 E = List.ofFn fun k : Fin 45 ↦
-    (Whir.posE2 19 6 8 45 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (8 + 1)).getD k' 0) k : ℕ) := rfl
+theorem posAt0 (E : List Ev) : posAt 0 E = List.ofFn fun k : Fin 110 ↦
+    (Whir.posE2 19 6 19 110 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (19 + 1)).getD k' 0) k : ℕ) := rfl
+theorem posAt1 (E : List Ev) : posAt 1 E = List.ofFn fun k : Fin 38 ↦
+    (Whir.posE2 18 7 6 38 (by norm_num) (by norm_num) (fun k' ↦ (lastS E (6 + 1)).getD k' 0) k : ℕ) := rfl
 theorem posAt2 (E : List Ev) : posAt 2 E = List.ofFn fun k : Fin 29 ↦
-    (Whir.posE2 17 7 5 29 (by norm_num) (by norm_num) (fun k' ↦ (lastS E 5).getD k' 0) k : ℕ) := rfl
+    (Whir.posE2 16 8 4 29 (by norm_num) (by norm_num) (fun k' ↦ (lastS E 4).getD k' 0) k : ℕ) := rfl
 
 section Levels
 
@@ -483,7 +483,7 @@ theorem rowsF_mid {j : ℕ} (hj : j < 2) {h c T d : ℕ} (hc : 0 < c) (hT : T �
         intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl | rfl <;> rfl) it hit
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
-      rcases hit with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+      rcases hit with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
   have hn := noRows_pc πW P17.levs τW _ hpc s
   have hcA := walk_caps πW P17.levs τW (Amid j) s
   have hsum : ((Amid j).map capsN).sum = 1 := by
@@ -507,7 +507,7 @@ theorem rowsF_fin (s : AS) (E : List Ev) (hq : qcount E = 2) (hcap : s.1.caps.le
         intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl | rfl <;> rfl) it hit
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
-      subst hit; rfl
+      rcases hit with rfl | rfl <;> rfl
   have hpt : ∀ it ∈ Tfin, pcB it = true :=
     allPc_rep _ _ (by
       intro x hx; simp only [rnd, List.mem_cons, List.not_mem_nil, or_false] at hx

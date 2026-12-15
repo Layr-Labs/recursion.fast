@@ -24,8 +24,8 @@ private theorem probe_shared_suffix (c : Digest) (p v : Proof) (L : Log)
     pack_word_at _ (by rw [Array.length_toList, ByteArray.size_data]; exact hvirt),
     pack_word_at _ (by rw [Array.length_toList, ByteArray.size_data]; exact hstop)]
   have cut : logicalFront + (8 * j - logicalFront) = 8 * j := by
-    change 9553 ≤ j at hstart
-    change 76424 + (8 * j - 76424) = 8 * j
+    change 10240 ≤ j at hstart
+    change 81920 + (8 * j - 81920) = 8 * j
     omega
   rw [← cut, ← List.drop_drop, tail, List.drop_drop]
 
@@ -86,8 +86,8 @@ theorem virtualOf_size {p : Proof} (s : St) (h : logicalFront ≤ p.size) :
     (virtualOf p s).size = p.size := by
   simp only [virtualOf, bArr, ByteArray.size, List.size_toArray, List.length_append,
     wordsBytes_length, prefixWords_length, List.length_drop, Array.length_toList]
-  change 8*9553+(p.size-76424) = p.size
-  change 76424 ≤ p.size at h
+  change 8*10240+(p.size-81920) = p.size
+  change 81920 ≤ p.size at h
   omega
 
 theorem virtualOf_tail (p : Proof) (s : St) :
@@ -118,8 +118,8 @@ theorem virtualOf_model (c : Digest) (p : Proof) (L : Log) (s : St)
     have hj : j < denseWords := by unfold j; omega
     have hw : j < ((virtualOf p s).size+7)/8 := by
       rw [virtualOf_size s h]
-      change j < 9553 at hj
-      change 76424 ≤ p.size at h
+      change j < 10240 at hj
+      change 81920 ≤ p.size at h
       omega
     rw [eq, getD_toArray, tape_getD_proof c (virtualOf p s) L hw,
       ← List.getD_eq_getElem _ 0, virtualOf_word h hj]

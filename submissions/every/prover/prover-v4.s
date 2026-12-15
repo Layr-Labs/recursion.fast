@@ -217728,15 +217728,15 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	leaq	(%rsi,%rdx,8), %rdx
 	movl	%r11d, %ebx
 	andl	$7, %ebx
+	movl	%r8d, %r15d
+	andl	$56, %r15d
+	orq	%rbx, %r15
+	jne	.LBB543_109
 	leaq	(,%r11,8), %r12
 	xorl	%r13d, %r13d
 	xorl	%ebp, %ebp
 	.p2align	4
 .LBB543_42:
-	leal	(%r8,%r13), %r15d
-	andl	$56, %r15d
-	orq	%rbx, %r15
-	jne	.LBB543_109
 	movq	128(%rsp), %r15
 	movq	184(%r15), %r15
 	imulq	%rbp, %r15
@@ -217746,7 +217746,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	vmovups	(%r9,%r13), %zmm0
 	#APP
 
-	vmovntdq	%zmm0, (%r15)
+	vmovdqu64	%zmm0, (%r15)
 
 	#NO_APP
 	addq	%r12, %r13
@@ -218176,15 +218176,15 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	leaq	(%r10,%rdx,8), %rdx
 	movl	%r9d, %r10d
 	andl	$7, %r10d
+	movl	%esi, %r15d
+	andl	$56, %r15d
+	orq	%r10, %r15
+	jne	.LBB543_109
 	leaq	(,%r9,8), %r11
 	xorl	%ebx, %ebx
 	xorl	%r14d, %r14d
 	.p2align	4
 .LBB543_92:
-	leal	(%rsi,%rbx), %r15d
-	andl	$56, %r15d
-	orq	%r10, %r15
-	jne	.LBB543_109
 	movq	184(%r13), %r15
 	imulq	%r14, %r15
 	leaq	(%rdx,%r15,8), %r15
@@ -218193,7 +218193,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	vmovups	(%rdi,%rbx), %zmm0
 	#APP
 
-	vmovntdq	%zmm0, (%r15)
+	vmovdqu64	%zmm0, (%r15)
 
 	#NO_APP
 	addq	%r11, %rbx
