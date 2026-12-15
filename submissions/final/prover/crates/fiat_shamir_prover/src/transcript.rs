@@ -105,6 +105,18 @@ impl<F: Scalar, S: Search> ProverState<F, S> {
         }
     }
 
+    /// An entire terminal point. Consume all its G(1) challenges together
+    /// so there is no partially committed point or outstanding ground draw.
+    pub fn terminal_g1(&mut self, count: usize) -> Vec<F> {
+        let Backend::Chain(c) = &mut self.fs else { panic!("terminal point requires the v6 chain") };
+        assert!(c.ground.is_none(), "unconsumed ground challenge");
+        c.t.terminal_g1(count)
+            .expect("bounded terminal G(1) nonce search exhausted")
+            .into_iter()
+            .map(F::from_limbs)
+            .collect()
+    }
+
     pub fn sample_vec(&mut self, n: usize) -> Vec<F> {
         (0..n).map(|_| self.sample()).collect()
     }
