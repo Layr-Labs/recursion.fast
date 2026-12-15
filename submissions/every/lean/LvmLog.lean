@@ -6,7 +6,7 @@ open RecursionFast
 
 abbrev Bad := Multiproof.TruncatedMerkle.Bad
 
-def badCount : Nat := fullBadCount + 2^122
+def badCount : Nat := fullBadCount + 3 * 2 ^ 124
 
 theorem not_bad_nil : ¬ Bad [] := Multiproof.TruncatedMerkle.not_bad_nil
 
@@ -20,7 +20,7 @@ theorem bad_step_frac {L : Log} {q : ByteArray}
   Multiproof.TruncatedMerkle.card_declared_bad h fresh hlen
 
 open scoped NNReal in
-theorem badCount_div_le : (badCount : ℝ≥0) / 2 ^ 256 ≤ (2 : ℝ≥0)⁻¹ ^ 133 := by
+theorem badCount_div_le : (badCount : ℝ≥0) / 2 ^ 256 ≤ 7 * (2 : ℝ≥0)⁻¹ ^ 133 := by
   unfold badCount fullBadCount
   rw [div_le_iff₀ (by positivity)]
   norm_num

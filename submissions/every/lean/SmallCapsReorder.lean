@@ -10,7 +10,7 @@ open RecursionFast Lvm Lvm.X Lvm6.X
 /-- Scratch region for the row-major view of the signed child trace. -/
 def canonicalBase : Nat := 2147352576
 
-def streamWords : Nat := 60048
+def streamWords : Nat := 50211
 
 def mkCopy (source dest width : Nat) : CopySpan :=
   ⟨tB6 + source, canonicalBase + dest, width⟩
@@ -30,10 +30,10 @@ instance goodSpanDec (lo hi : Nat) (span : CopySpan) : Decidable (goodSpan lo hi
   infer_instance
 
 def childCopies : List CopySpan :=
-  [unchanged 0 16154] ++ groupSpans 16154 75 46 19 ++
-  [unchanged 38504 38856] ++ groupSpans 38856 45 32 18 ++
-  [unchanged 51051 52266] ++ groupSpans 52266 29 64 15 ++
-  [unchanged 59922 streamWords]
+  [unchanged 0 16481] ++ groupSpans 16481 56 32 19 ++
+  [unchanged 32385 32728] ++ groupSpans 32728 38 32 17 ++
+  [unchanged 42532 43235] ++ groupSpans 43235 26 64 15 ++
+  [unchanged 50099 streamWords]
 
 def reorderChild : XIR := copySpans childCopies
 
@@ -48,9 +48,9 @@ theorem copySpans_good :
     (childCopies.all fun c => decide (goodSpan canonicalBase (canonicalBase+streamWords) c)) = true := by
   decide +kernel
 
-theorem copySpans_count : childCopies.length = 2823 := by decide +kernel
+theorem copySpans_count : childCopies.length = 2224 := by decide +kernel
 
-theorem reorderChild_size : sizeIR reorderChild ≤ 87514 := by
+theorem reorderChild_size : sizeIR reorderChild ≤ 68945 := by
   unfold reorderChild
   have count := copySpans_count
   have ht := copySpans_size childCopies
