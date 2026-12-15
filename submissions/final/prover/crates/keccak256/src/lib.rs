@@ -88,10 +88,81 @@ pub const PI: [usize; STATE_LANES] = {
 /// The padding's last bit as it sits in lane 16, the rate's last lane.
 pub const END_BIT: u64 = (PAD_LAST as u64) << 56;
 
+/// L8 (a): whether shape B's truncated node queries clear the low 28 bits of each child's word 3 (228-bit labels)
+/// instead of 24 (29-byte labels). On by default (this entry, `l8`); dev: the build-time variable `LVM6_B_LABEL228`
+/// (0 or 1), read by `fs6` too.
+pub const TRIM_LABEL228: bool = match option_env!("LVM6_B_LABEL228") {
+    None => true,
+    Some(v) => {
+        let b = v.as_bytes();
+        if b.len() == 1 && b[0] == b'1' {
+            true
+        } else if b.len() == 1 && b[0] == b'0' {
+            false
+        } else {
+            panic!("LVM6_B_LABEL228: 0 or 1")
+        }
+    }
+};
+
+/// H (bip224, PR 370's `Lvm.Bip` truncation): shape B's truncated Merkle trees clear bytes 24..27 of each child (the
+/// low 32 bits of word 3, `trimDigest224`) and tag every node query by its level's parity (`pathQueryBip`: `‖ 0x01`,
+/// 65 B, on even levels; `‖ 0x02 0x02`, 66 B, on odd levels; level 0 is the node right above the leaves), and their
+/// untagged leaves get a trailing `0x00`. Supersedes [`TRIM_LABEL228`] for those trees. On by default; dev: the
+/// build-time variable `LVM6_B_BIP224` (0 or 1), read by `fs6` too.
+pub const TRIM_BIP224: bool = match option_env!("LVM6_B_BIP224") {
+    None => true,
+    Some(v) => {
+        let b = v.as_bytes();
+        if b.len() == 1 && b[0] == b'1' {
+            true
+        } else if b.len() == 1 && b[0] == b'0' {
+            false
+        } else {
+            panic!("LVM6_B_BIP224: 0 or 1")
+        }
+    }
+};
+
+/// H (bip224): the tag bytes a truncated node query at `level` (0 = right above the leaves) ends with: none without
+/// [`TRIM_BIP224`], else `[0x01]` on even and `[0x02, 0x02]` on odd levels.
+pub const fn node_tag(level: usize) -> &'static [u8] {
+    if !TRIM_BIP224 {
+        &[]
+    } else if level % 2 == 0 {
+        &[0x01]
+    } else {
+        &[0x02, 0x02]
+    }
+}
+
+/// H (bip224): rate lane 12 of a keyed truncated node query's single block (`k ‖ l ‖ r` fill lanes 0..12): the
+/// [`node_tag`] bytes, then the first padding byte.
+pub const fn node_pad_word(level: usize) -> u64 {
+    let tag = node_tag(level);
+    let mut w = 0u64;
+    let mut i = 0;
+    while i < tag.len() {
+        w |= (tag[i] as u64) << (8 * i);
+        i += 1;
+    }
+    w | (PAD_FIRST as u64) << (8 * tag.len())
+}
+
+/// H (bip224): the tag byte appended to a truncated tree's raw (unprojected) leaf rows (`row ‖ 0x00`).
+pub const LEAF_TAG: u8 = 0x00;
+
 mod lanes;
 pub mod positions;
 
-pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_nonces_from_state, keccak_f_many};
+pub use lanes::window::{WindowRows, hash_windows, hash_windows_distinct32};
+pub use lanes::{
+    LANES, PowTemplate, digest_halves_from, distinct_query_237, first_nonce, first_pow_nonce, for_each_pow_nonce,
+    hash_distinct32_237, hash_many, hash_many_from_state, hash_many_keyed, hash_many_keyed_const,
+    hash_many_keyed_tag0, hash_nonces_from_state, hash_pairs_keyed_trimmed, keccak_f_many,
+};
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+pub use lanes::{permute8_tree_items, permute8_tree_nodes};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
 mod single_avx512;
@@ -399,6 +470,51 @@ mod tests {
             let top = u64::MAX - 3 * lanes - 1..u64::MAX;
             assert_eq!(top.clone().find(|&nonce| pass(nonce, 0xffff)), None);
             assert_eq!(first_nonce(&template, at, top, 2, 0xffff), None);
+        }
+    }
+
+    #[test]
+    fn aligned_pow_scan_preserves_hits_counts_and_stop_boundaries() {
+        use std::sync::atomic::AtomicU64;
+
+        for at in 0..16 {
+            let mut prefix = pattern(RATE + 8 * at);
+            let (block, rest) = prefix.split_at(RATE);
+            let mut absorbed = [0; STATE_LANES];
+            for (lane, word) in absorbed.iter_mut().zip(block.as_chunks::<8>().0) {
+                *lane = u64::from_le_bytes(*word);
+            }
+            keccak_f(&mut absorbed);
+            let template = PowTemplate::new(&absorbed, rest);
+
+            let range = u64::MAX - 137..u64::MAX;
+            let prefix_len = prefix.len();
+            let mask = 0x3f;
+            let expected: Vec<_> = range
+                .clone()
+                .filter_map(|nonce| {
+                    prefix.extend_from_slice(&nonce.to_le_bytes());
+                    let digest = hash(&prefix);
+                    prefix.truncate(prefix_len);
+                    let lane = u64::from_le_bytes(digest[16..24].try_into().unwrap());
+                    (lane & mask == 0).then_some((nonce, digest))
+                })
+                .collect();
+            let mut got = Vec::new();
+            let tested = template.for_each_until(range.clone(), mask, &AtomicU64::new(u64::MAX), |v, d| {
+                got.push((v, d));
+                false
+            });
+            assert_eq!(tested, 137);
+            assert_eq!(got, expected);
+
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(range.start + 1), |_, _| false);
+            assert_eq!(tested, (8 * LANES) as u64);
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(u64::MAX), |v, _| {
+                v == range.start + (8 * LANES) as u64 + 1
+            });
+            let groups = (8 * LANES + 2).div_ceil(LANES);
+            assert_eq!(tested, (groups * LANES) as u64);
         }
     }
 }

@@ -18,11 +18,15 @@ fn r6_outputs_and_output_claim() {
             })
         })
         .collect();
+    let fast = Tree::new_fast_digests(blocks.clone());
     let tree = Tree::new(blocks);
+    assert!(fast.inputs.is_empty() && fast.outputs.is_empty());
+    assert_eq!(fast.digests, tree.digests);
+    assert_eq!(fast.root(), tree.root());
     for row in 0..tree.rows() {
         let mut s = tree.inputs[row];
         primitives::hash::keccak_f(&mut s);
-        assert_eq!(tree.outputs[row], s, "row {row}");
+        assert_eq!(tree.output_row(row), s, "row {row}");
         assert_eq!(tree.digests[row], [s[0], s[1], s[2], s[3]], "row {row}");
     }
     for row in 1..tree.rows() / 2 {

@@ -443,6 +443,93 @@ theorem firstClaim_shapeE2 {P : ℕ} {inst lanesPt output : List E2} (hi : inst.
   · simp only [firstClaimSF]; simp [hi]
   · simp only [firstClaimSF, firstWeightsF, List.length_map, List.length_range]; rfl
 
+/-! ### K1z: the lane point `a ++ [0, 0, 0]` (two free coordinates, lanes 0–3) -/
+
+/-- Three zero coordinates select index `0` among the eight. -/
+theorem eqAtF_zeros3 {v : ℕ} (hv : v < 8) : eqAtF ([0, 0, 0] : List E2) v = if v = 0 then 1 else 0 := by
+  interval_cases v <;> simp [eqAtF_succ]
+
+/-- **The K1z lane point's eq table**: on the 32 lane indices, `a` on lanes `0–3`, zero above. -/
+theorem eqAtF_lanePt2 {a : List E2} (ha : a.length = 2) {l : ℕ} (hl : l < 32) :
+    eqAtF (a ++ [0, 0, 0]) l = if l < 4 then eqAtF a l else 0 := by
+  rw [eqAtF_append, ha, show (2 : ℕ) ^ 2 = 4 from rfl, eqAtF_zeros3 (by omega)]
+  by_cases h : l < 4
+  · rw [if_pos (by omega), if_pos h, mul_one]
+  · rw [if_neg (by omega), if_neg h, mul_zero]
+
+/-- A sum over the 25 lanes at the K1z lane point is a sum over lanes `0–3` at `a`. -/
+theorem sum25_lanePt2 {a : List E2} (ha : a.length = 2) (f : ℕ → E2) :
+    ∑ l ∈ range 25, eqAtF (a ++ [0, 0, 0]) l * f l = ∑ l ∈ range 4, eqAtF a l * f l := by
+  rw [show 25 = 4 + 21 from rfl, Finset.sum_range_add]
+  have h21 : ∑ x ∈ range 21, eqAtF (a ++ [0, 0, 0]) (4 + x) * f (4 + x) = 0 :=
+    Finset.sum_eq_zero fun x hx ↦ by
+      have hx' := Finset.mem_range.1 hx
+      rw [eqAtF_lanePt2 ha (by omega), if_neg (by omega), zero_mul]
+  rw [h21, add_zero]
+  exact Finset.sum_congr rfl fun l hl ↦ by
+    rw [eqAtF_lanePt2 ha (by have := Finset.mem_range.1 hl; omega), if_pos (Finset.mem_range.1 hl)]
+
+/-- **The first claim's sum at the K1z lane point**: the lanes `0–3` word claims at `inst`, combined at
+the two free coordinates `a`. -/
+theorem firstClaim_sumE2_two (P : ℕ) (I : ℕ → KeccakState) {inst a : List E2}
+    (hi : inst.length = P + 5) (ha : a.length = 2) (output : List E2) :
+    claimSumF (tapeStates P I 0) P
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).point
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).mu
+        (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).weights =
+      ∑ l ∈ range 4, eqAtF a l * stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) l) := by
+  rw [firstClaim_sumE2 P I hi (by simp [ha]) output, sum25_lanePt2 ha]
+
+/-- The first claim's value at the K1z lane point: the outputs of lanes `0–3` at `a`. -/
+theorem firstClaim_value_two {inst a output : List E2} (ha : a.length = 2) (ho : output.length = 25) :
+    (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0).value =
+      ∑ l ∈ range 4, eqAtF a l * output.getD l 0 := by
+  have hl : (a ++ [0, 0, 0]).length = 5 := by simp [ha]
+  simp only [firstClaimSF]
+  rw [eqKernelF_getD, if_pos (by decide), show Shape.tape.segments - 1 = 0 from rfl]
+  simp only [eqAtF_nil, zero_add, one_mul]
+  rw [← ho, dot_eqKernelF (a ++ [0, 0, 0]) output (by rw [hl, ho]; norm_num), ho, sum25_lanePt2 ha]
+
+/-- K1z's lanes' zero-test table: the mismatch of output lane `t` for `t < 4`, zero above. -/
+def laneDelta4 (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState) (t : ℕ) : E2 :=
+  if t < 4 then laneDelta P inst output I t else 0
+
+theorem laneDelta4_of_zeroOn_nil (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState)
+    (h : ZeroOnF (laneDelta4 P inst output I) [] 2) :
+    ∀ l < 4, stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) l) = output.getD l 0 := by
+  rw [zeroOnF_nil] at h
+  intro l hl
+  have := h l (by (clear * - l hl; norm_num; omega))
+  rw [laneDelta4, if_pos hl, laneDelta, if_pos (by omega)] at this
+  exact (add_eq_zero_iff_eq_neg.1 this).trans (CharTwo.neg_eq _)
+
+/-- **The K1z first claim is the 4-lane zero test at `a`** (two variables). -/
+theorem laneDelta4_zeroOn_of_first (P : ℕ) {inst a output : List E2} (I : ℕ → KeccakState)
+    (hi : inst.length = P + 5) (ha : a.length = 2) (ho : output.length = 25)
+    (htrue : ClaimTrueF (tapeStates P I 0) P (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0)) :
+    ZeroOnF (laneDelta4 P inst output I) a 2 := by
+  rw [zeroOnF_full _ ha]
+  rw [ClaimTrueF, firstClaim_sumE2_two P I hi ha output, firstClaim_value_two ha ho] at htrue
+  rw [show (2 : ℕ) ^ 2 = 4 from rfl,
+    Finset.sum_congr rfl fun l hl' ↦ by
+      rw [laneDelta4, if_pos (Finset.mem_range.1 hl'), laneDelta,
+        if_pos (by have := Finset.mem_range.1 hl'; omega), mul_add],
+    Finset.sum_add_distrib, ← htrue]
+  exact CharTwo.add_self_eq_zero _
+
+/-- Conversely, the 4-lane zero test at `a` makes the K1z first claim true. -/
+theorem firstClaim_two_true_of_zeroOn (P : ℕ) (I : ℕ → KeccakState) {inst a output : List E2}
+    (hi : inst.length = P + 5) (ha : a.length = 2) (ho : output.length = 25)
+    (hz : ZeroOnF (laneDelta4 P inst output I) a 2) :
+    ClaimTrueF (tapeStates P I 0) P (firstClaimSF Shape.tape inst [] (a ++ [0, 0, 0]) output 0) := by
+  rw [zeroOnF_full _ ha, show (2 : ℕ) ^ 2 = 4 from rfl,
+    Finset.sum_congr rfl fun l hl' ↦ by
+      rw [laneDelta4, if_pos (Finset.mem_range.1 hl'), laneDelta,
+        if_pos (by have := Finset.mem_range.1 hl'; omega), mul_add],
+    Finset.sum_add_distrib] at hz
+  rw [ClaimTrueF, firstClaim_sumE2_two P I hi ha output, firstClaim_value_two ha ho,
+    add_eq_zero_iff_eq_neg.mp hz, CharTwo.neg_eq]
+
 end FirstClaim
 
 
