@@ -34,7 +34,7 @@ structure FamOut where
 def famQ6o (lay : Lay) : BM FamOut :=
   node6E (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦
     layerLink >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
-      sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo o lay (mbTD lay) ccbC gateC >>= fun _ ↦ pure ⟨o, ps, so⟩
+      sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo o lay ccbC gateC >>= fun _ ↦ pure ⟨o, ps, so⟩
 
 /-! ## `BM`'s monad laws (as function equalities, so `simp` rewrites under binders without unfolding pointers) -/
 
