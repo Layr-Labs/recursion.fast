@@ -316,7 +316,7 @@ theorem hasOut_wtabNIR' (N tb : ℕ) : hasOut (wtabNIR N tb) = false := by
   simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, Lvm.X.mulK, Lvm.X.invK, hasOut]
 
 theorem hasOut_fwdNIR' (N ℓ tb : ℕ) : hasOut (fwdNIR N ℓ tb) = false := by
-  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaBody, Lvm.X.addK, Lvm.X.mulK, hasOut]
+  by_cases w : 25 ≤ N ∧ 6 ≤ ℓ <;> by_cases h : 2 ≤ ℓ <;> simp [fwdNIR, fStepN, flevelNIR, bundleN, warmN, alphaLow, w, h, alphaSelect, alphaReuse, fpairNBody, farithIR, alphaNIR, alphaScanBit, Lvm.X.addK, Lvm.X.mulK, hasOut]
 
 open Classical in
 /-- `sbSpec` is the listing of the flags' predicate. -/

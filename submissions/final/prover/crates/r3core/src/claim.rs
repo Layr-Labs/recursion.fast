@@ -16,6 +16,9 @@ pub enum Weight {
     /// (`μ = |point|`) are `slices`; after §6.5's group draws ring map `map` (0 = tree, 1 = sponge) the claim is
     /// `Σ_x Φ(eq(point, x))·q(x) = ring_target(slices)`. Its `PClaim::value` is unused (§6.5 computes it).
     Ring { off: usize, point: Vec<F128>, slices: Vec<F128>, map: usize },
+    /// A sum of aligned point claims `Σ_k coef_k · eq(point_k, ·)` at global stack offsets `offset_k`
+    /// (`offset_k % 2^|point_k| == 0`), all lying inside `[off·2^μ, (off+1)·2^μ)`.
+    Points { off: usize, mu: usize, terms: Vec<(usize, Vec<F128>, F128)> },
     /// Any other weight (region claims, sums of several lanes): `fill(scale, w)` ADDS `scale·W(x)` to `w[x]` for
     /// every `x < 2^μ` of the block (`w.len() == 2^μ`).
     /// `support` (`sparse-support`), when known: `(start, len)` ranges of the block outside which `fill` writes
@@ -28,9 +31,15 @@ impl Weight {
     pub fn block(&self) -> (usize, usize) {
         match self {
             Weight::Point { off, point } | Weight::Ring { off, point, .. } => (*off, point.len()),
-            Weight::Dense { off, mu, .. } => (*off, *mu),
+            Weight::Points { off, mu, .. } | Weight::Dense { off, mu, .. } => (*off, *mu),
         }
     }
+}
+
+/// Per-lane evaluations from the same stack, before applying slot weights.
+pub enum LaneValues {
+    Point(Vec<F128>),
+    Ring(Vec<[F128; 64]>, Vec<[F64; 128]>),
 }
 
 /// One stack claim, in §6.5's order when collected.
@@ -39,16 +48,27 @@ pub struct PClaim {
     pub label: String,
     pub value: F128,
     pub weight: Weight,
+    pub lanes: Option<LaneValues>,
 }
 
 impl PClaim {
     pub fn point(label: impl Into<String>, off: usize, point: Vec<F128>, value: F128) -> Self {
-        Self { label: label.into(), value, weight: Weight::Point { off, point } }
+        Self { lanes: None, label: label.into(), value, weight: Weight::Point { off, point } }
     }
 
     pub fn ring(label: impl Into<String>, off: usize, point: Vec<F128>, slices: Vec<F128>, map: usize) -> Self {
         assert_eq!(slices.len(), 64);
-        Self { label: label.into(), value: F128::ZERO, weight: Weight::Ring { off, point, slices, map } }
+        Self { lanes: None, label: label.into(), value: F128::ZERO, weight: Weight::Ring { off, point, slices, map } }
+    }
+
+    pub fn points(label: impl Into<String>, off: usize, mu: usize, value: F128, terms: Vec<(usize, Vec<F128>, F128)>) -> Self {
+        let lo = off << mu;
+        let hi = lo + (1usize << mu);
+        assert!(
+            terms.iter().all(|(o, p, _)| *o >= lo && *o + (1usize << p.len()) <= hi),
+            "every point term must lie inside the claim block"
+        );
+        Self { lanes: None, label: label.into(), value, weight: Weight::Points { off, mu, terms } }
     }
 
     pub fn dense(
@@ -58,7 +78,7 @@ impl PClaim {
         value: F128,
         fill: impl Fn(F128, &mut [F128]) + Send + Sync + 'static,
     ) -> Self {
-        Self { label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: None } }
+        Self { lanes: None, label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: None } }
     }
 
     /// [`PClaim::dense`] whose `fill` writes only inside the `(start, len)` ranges `support` of the block.
@@ -71,7 +91,7 @@ impl PClaim {
         fill: impl Fn(F128, &mut [F128]) + Send + Sync + 'static,
     ) -> Self {
         assert!(support.iter().all(|&(s, l)| s + l <= 1 << mu), "a support range outside the block");
-        Self { label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: Some(support) } }
+        Self { lanes: None, label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: Some(support) } }
     }
 
     /// The block's words of the stack.
@@ -88,6 +108,17 @@ impl PClaim {
             Weight::Point { point, .. } => {
                 let eq = eq_table(point);
                 dot_base(&eq, q) == self.value
+            }
+            Weight::Points { terms, .. } => {
+                let sum = terms.iter().fold(F128::ZERO, |acc, (offset, point, coef)| {
+                    if coef.is_zero() {
+                        acc
+                    } else {
+                        let eq = eq_table(point);
+                        acc + *coef * dot_base(&eq, &stack[*offset..*offset + eq.len()])
+                    }
+                });
+                sum == self.value
             }
             Weight::Dense { mu, fill, .. } => {
                 let mut w = vec![F128::ZERO; 1 << mu];
@@ -241,11 +272,33 @@ impl PClaim {
     /// The weight's multilinear extension at a stack point `z` (25 coordinates, row variables low): what
     /// `V_S` evaluates at WHIR's terminal point. For tests and for the opening's final assertion.
     pub fn weight_at(&self, z: &[F128], maps: &[RingMap; 2]) -> F128 {
+        if let Weight::Points { off, mu, terms } = &self.weight {
+            if terms.iter().all(|(o, p, _)| o.is_multiple_of(1usize << p.len())) {
+                return terms.iter().fold(F128::ZERO, |acc, (offset, point, coef)| {
+                    let m = point.len();
+                    acc + *coef * selector(*offset >> m, &z[m..]) * eq_eval(point, &z[..m])
+                });
+            }
+            let base = off << mu;
+            let mut w = vec![F128::ZERO; 1 << mu];
+            for (offset, point, coef) in terms {
+                if coef.is_zero() {
+                    continue;
+                }
+                let eq = eq_table(point);
+                let at = *offset - base;
+                for (o, e) in w[at..at + eq.len()].iter_mut().zip(eq) {
+                    *o += *coef * e;
+                }
+            }
+            return selector(*off, &z[*mu..]) * mle_ext(&w, &z[..*mu]);
+        }
         let (off, mu) = self.weight.block();
         let sel = selector(off, &z[mu..]);
         sel * match &self.weight {
             Weight::Point { point, .. } => eq_eval(point, &z[..mu]),
             Weight::Ring { point, map, .. } => RingMap::weight_at(&maps[*map].coefficients(), point, &z[..mu]),
+            Weight::Points { .. } => unreachable!(),
             Weight::Dense { mu, fill, .. } => {
                 let mut w = vec![F128::ZERO; 1 << mu];
                 fill(F128::ONE, &mut w);
