@@ -8,7 +8,7 @@ namespace Multiproof.TruncatedMerkle
 open RecursionFast Lvm Lvm.QLink
 
 def projectNat (l a : Nat) : Nat :=
-  if l = 3 then a / 2^24 * 2^24 else a
+  if l = 3 then a / 2^28 * 2^28 else a
 
 theorem projectLane_toNat (l : Nat) (a : Word) :
     (projectLane l a).toNat = projectNat l a.toNat := by

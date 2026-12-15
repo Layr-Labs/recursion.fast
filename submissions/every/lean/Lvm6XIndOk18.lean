@@ -24,8 +24,8 @@ open scoped NNReal ENNReal
 theorem partOk_cpsIR (tab : List (Bool × ℕ × ℕ)) : PartOk (cpsIR tab) (21 * tab.length + 4) :=
   ⟨wf_cpsIR tab, noLoopT_cpsIR tab, fun t ↦ outs_cpsIR t tab, fun t ↦ cost_cpsIR t tab⟩
 
-/-- **The fill block is a part within `23398` steps.** -/
-theorem partOk_fillIR : PartOk fillIR 23398 := by
+/-- **The fill block is a part within `12520` steps.** -/
+theorem partOk_fillIR : PartOk fillIR 12520 := by
   have hl := fill_ok.2.2.2.2.2.2
   unfold fillIR
   generalize fillTab = tab at hl ⊢
@@ -33,19 +33,19 @@ theorem partOk_fillIR : PartOk fillIR 23398 := by
   rw [hl] at h
   exact h
 
-/-- **The descent's cost at `P17`**, at every `t`: the five levels' `lvB` and `finCap`. -/
+/-- **The descent's cost at `P17`**, at every `t`: the three levels' `lvB` and `finCap`. -/
 theorem cost_desc_le (F : FrontA) (t : ℕ) : cost (descX6 (LvD F) finX) t ≤
-    lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 5 320 1 + finCap + 3 := by
+    lvB 0 5 124 5 + lvB 1 4 128 1 + lvB 2 5 320 1 + finCap + 3 := by
   have hg : ∀ i < 3, ∀ g ∈ (LvD F i).gs, GroupOk i g := fun i hi ↦ by
     have := groupOk hi; interval_cases i <;> exact this
   have hn : ∀ i < 3, ∀ g ∈ (LvD F i).gs, g.nr ≤ rds i := fun i hi ↦ by
     have := nrD hi; interval_cases i <;> exact this
-  have hf := finIR_part34 (fun m ↦ colBD 0 + strD 0 * (2 * m))
-  have c0 : cost (levelX 0 (LvD F 0)) t ≤ lvB 0 6 191 6 := by
+  have hf := finIR_part32 (fun m ↦ colBD 0 + strD 0 * (2 * m))
+  have c0 : cost (levelX 0 (LvD F 0)) t ≤ lvB 0 5 124 5 := by
     have h := cost_levelX_le' (trPart F (i := 0) (by norm_num)) (hg 0 (by norm_num)) (hn 0 (by norm_num)) t
-    have e1 : ((LvD F 0).gs.map GroupX.nr).sum = 6 := by simp [LvD, gsD, grpD]
-    have e2 : ((LvD F 0).gs.map fun g ↦ g.nr * g.n).sum = 191 := by simp [LvD, gsD, grpD]
-    have e3 : (LvD F 0).gs.length = 6 := by simp [LvD, gsD]
+    have e1 : ((LvD F 0).gs.map GroupX.nr).sum = 5 := by simp [LvD, gsD, grpD]
+    have e2 : ((LvD F 0).gs.map fun g ↦ g.nr * g.n).sum = 124 := by simp [LvD, gsD, grpD]
+    have e3 : (LvD F 0).gs.length = 5 := by simp [LvD, gsD]
     rw [e1, e2, e3] at h
     exact h
   have c1 : cost (levelX 1 (LvD F 1)) t ≤ lvB 1 4 128 1 := by
@@ -64,7 +64,7 @@ theorem cost_desc_le (F : FrontA) (t : ℕ) : cost (descX6 (LvD F) finX) t ≤
     exact h
   have cf : cost finX t ≤ finCap := hf.cost t
   rw [cost_descX6]
-  generalize lvB 0 6 191 6 = b0 at c0 ⊢
+  generalize lvB 0 5 124 5 = b0 at c0 ⊢
   generalize lvB 1 4 128 1 = b1 at c1 ⊢
   generalize lvB 2 5 320 1 = b2 at c2 ⊢
   generalize finCap = bf at cf ⊢
@@ -75,12 +75,12 @@ theorem descOk6_FDep : DescOk6 (.seq fillIR (descX6 (LvD FDep) finX)) :=
   descOk6_seq partOk_fillIR (descOk6 FDep) fun t ↦ by
     have h1 := cost_desc_le FDep t
     have h2 := budgetF
-    generalize lvB 0 6 191 6 = b0 at h1 h2
+    generalize lvB 0 5 124 5 = b0 at h1 h2
     generalize lvB 1 4 128 1 = b1 at h1 h2
     generalize lvB 2 5 320 1 = b2 at h1 h2
     generalize finCap = bf at h1 h2
     generalize descCost6 = dc at h2 ⊢
-    generalize (2 : ℕ) ^ 43 = e at h2 ⊢
+    generalize (2 : ℕ) ^ 44 = e at h2 ⊢
     generalize cost (descX6 (LvD FDep) finX) t = C at h1 ⊢
     omega
 
