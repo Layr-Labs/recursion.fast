@@ -23,20 +23,20 @@ attribute [local irreducible] entryK storeM
 
 theorem fwdNIR_nw_hi (N ℓ tb : ℕ) {r : ℕ} (hr : 187 ≤ r) : ¬ Writes (fwdNIR N ℓ tb) r := by
   intro hw
-  simp only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
+  by_cases wide : 25 ≤ N ∧ 6 ≤ ℓ <;> by_cases h : 2 ≤ ℓ <;> simp only [fwdNIR, fStepN, fPreN, flevelNIR, bundleN, groupLog, wide, and_true, true_and, warmN, alphaLow, rC4, rN4, fBase, h, alphaSelect, alphaReuse, Bool.false_eq_true, if_false, if_true, false_and, exists_false, fpairNBody, pairPs, alphaNIR, alphaScanBit, farithIR,
     addK, mulK, mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
-    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw <;>
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
-    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw <;>
   omega
 
 theorem bflyNIR_nw_hi (N ℓ tb : ℕ) {r : ℕ} (hr : 187 ≤ r) : ¬ Writes (bflyNIR N ℓ tb) r := by
   intro hw
-  simp only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK, mulK,
+  by_cases wide : 25 ≤ N ∧ 6 ≤ ℓ <;> by_cases h : 2 ≤ ℓ <;> simp only [bflyNIR, lvlNStep, levelNIR, bundleN, groupLog, wide, and_true, true_and, warmN, alphaLow, rC4, rN4, fBase, h, alphaSelect, alphaReuse, Bool.false_eq_true, if_false, if_true, false_and, exists_false, pairNBody, pairPs, alphaNIR, alphaScanBit, arithIR, addK, mulK,
     mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
-    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw <;>
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
-    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw <;>
   omega
 
 theorem nw_seq {p q : XIR} {r : ℕ} (hp : ¬ Writes p r) (hq : ¬ Writes q r) : ¬ Writes (.seq p q) r :=

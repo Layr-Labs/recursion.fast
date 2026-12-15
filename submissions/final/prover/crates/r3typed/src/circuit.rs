@@ -36,19 +36,20 @@ use r3core::layout;
 pub const X_VARS: usize = fs6::params::TY_X;
 /// `r_y`'s coordinates (words).
 pub const Y_VARS: usize = fs6::params::TY_Y;
-/// The relayout's rounds: `C_rec`'s window is `2^19` words (`P18`), `2^18` (`P17`): one stack slot.
-pub const REC_VARS: usize = fs6::params::TY_RELAYOUT;
-const _: () = assert!(REC_VARS == layout::ROW_LOG);
+/// `C_rec`'s window size in bits (`16` for Strike 2B `every`, `18` for P17, `19` for P18).
+pub const REC_VARS: usize = layout::STREAM_LOG;
+const _: () = assert!(REC_VARS == layout::STREAM_LOG);
 /// `Φ_Q`'s selector bits (`κ ∈ E^2`, four matrices).
 pub const SEL_BITS: usize = 2;
 /// `Φ_Q`'s variables: `2 + 20 + 21 = 43` (`HDR.accIn.pt ∈ E^43`).
 pub const PHI_VARS: usize = SEL_BITS + X_VARS + Y_VARS;
 const _: () = assert!(PHI_VARS == fs6::params::SHAPE.phi_vars);
 
-/// `C_rec`'s window on the stack: the block of `2^REC_VARS` words at block offset `REC_OFF` (slot 33, `STREAM`;
-/// STUB: CD fixes the window, FORMAT6 §6.4 "claims"). A `C_rec` word `w` is stack index `REC_BASE + w`.
-pub const REC_OFF: usize = layout::SLOT_STREAM;
-pub const REC_BASE: usize = REC_OFF << REC_VARS;
+/// `C_rec`'s window on the stack: the block of `2^REC_VARS` words at block offset `REC_OFF` (`45` at Strike 2B,
+/// `33` at legacy P17/P18). A `C_rec` word `w` is stack index `REC_BASE + w`.
+pub const REC_OFF: usize = layout::REC_OFF;
+pub const REC_BASE: usize = layout::STREAM_BASE;
+const _: () = assert!(REC_BASE == REC_OFF << REC_VARS);
 
 /// A region's source (Lean `YSrc`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -311,16 +312,24 @@ impl Circuit {
         parts.into_iter().fold(F128::ZERO, |a, b| a + b)
     }
 
-    /// `Φ_Q` at every point of `pts` in one pass over the entries (R5, PATCHES.md): what [`Circuit::phi_q`] gives
-    /// point by point. The points go eight to a vector (`F128x8`): the five `eq` tables are laid out index-major,
-    /// the points' values of one index side by side. The entries are sorted by `(x, o, y)`: a run of one `(x, o)`
-    /// sums `c·eq(y)` (two vector products an entry per eight points) and multiplies by `eq(o)·eq(x)` once; the pool
-    /// takes chunks of entries (a run cut by a chunk boundary is summed in both parts).
+    /// `Φ_Q` at every point, eight at a time. The by-y and run
+    /// implementations remain available for differential checks.
     pub fn phi_q_many(&self, pts: &[Vec<F128>]) -> Vec<F128> {
         if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "runs") {
             return self.phi_q_many_runs(pts);
         }
-        self.phi_q_many_by_y(pts)
+        if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "by_y") {
+            return self.phi_q_many_by_y(pts);
+        }
+        self.phi_q_many_tiles(pts)
+    }
+
+    /// Reuse both low-coordinate tiles and their middle-coordinate arrangements.
+    pub fn phi_q_many_tiles(&self, pts: &[Vec<F128>]) -> Vec<F128> {
+        if pts.is_empty() {
+            return Vec::new();
+        }
+        self.phi_plan().eval(pts)
     }
 
     /// H4: [`Circuit::phi_q_many`] with the entries grouped by `y` ([`PhiByY`], built once before `ready` by
@@ -373,8 +382,11 @@ impl Circuit {
         use primitives::field::Prod8 as Acc8;
         const RCH: usize = 1 << 11;
         let n_ch = by.runs.len().div_ceil(RCH);
+        if n_ch == 0 {
+            return vec![F128::ZERO; n];
+        }
         let parts = parallel::map_collect(n_ch * nv, |t| {
-            let (c, v) = (t / nv, t % nv);
+            let (v, c) = (t / n_ch, t % n_ch);
             let (wox, wxh, wyl, wyh) = (&sox[v], &sxh[v], &syl[v], &syh[v]);
             let runs = &by.runs[c * RCH..((c + 1) * RCH).min(by.runs.len())];
             let mut acc = Acc8::ZERO;
@@ -402,6 +414,9 @@ impl Circuit {
                 while i < keys.len() {
                     let hk = keys[i] >> PhiByY::OX_BITS;
                     let mut sum_u = Acc8::ZERO;
+                    let mut sum_y = F128x8::splat(F128::ZERO);
+                    let mut has_y = false;
+                    let mut has_u = false;
                     while i < keys.len() && keys[i] >> PhiByY::OX_BITS == hk {
                         // the entries of one `c` (adjacent): `c·Σ eq(o, x_low)`
                         let c0 = cs[i];
@@ -411,9 +426,25 @@ impl Circuit {
                             sum = sum + wox[(keys[i] & PhiByY::OX_MASK) as usize];
                             i += 1;
                         }
-                        sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                        if c0 == F128::Y {
+                            sum_y = sum_y + sum;
+                            has_y = true;
+                        } else if c0.c1 == 0 {
+                            sum_u ^= sum.mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c0)));
+                            has_u = true;
+                        } else if c0.c0 == 0 {
+                            sum_u ^= sum.mul_by_y().mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c1)));
+                            has_u = true;
+                        } else {
+                            sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                            has_u = true;
+                        }
                     }
-                    inner ^= sum_u.reduce_lanes().mul_unreduced(wxh[hk as usize]);
+                    let mut combined = if has_u { sum_u.reduce_lanes() } else { F128x8::splat(F128::ZERO) };
+                    if has_y {
+                        combined = combined + sum_y.mul_by_y();
+                    }
+                    inner ^= combined.mul_unreduced(wxh[hk as usize]);
                 }
                 // runs are in `y` order: sum `eq(y_low)·inner` over the runs of one `y_high`, then multiply by
                 // `eq(y_high)` once (exact)
@@ -434,7 +465,7 @@ impl Circuit {
         });
         let mut out = vec![F128::ZERO; n];
         for (t, p) in parts.into_iter().enumerate() {
-            let v = t % nv;
+            let v = t / n_ch;
             for (j, x) in p.into_iter().enumerate() {
                 if let Some(o) = out.get_mut(8 * v + j) {
                     *o += x;
@@ -444,9 +475,9 @@ impl Circuit {
         out
     }
 
-    /// H4: build [`PhiByY`] for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
+    /// H4: build [`PhiPlan`] and caches for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
     pub fn phi_prepare(&self) {
-        let _ = self.phi_by_y();
+        let _ = self.phi_plan();
         let _ = self.packed();
         let _ = self.phi_top();
     }
@@ -476,6 +507,13 @@ impl Circuit {
         let id = (self.ents.as_ptr() as usize, self.ents.len());
         let (p, l, by) = BY.get_or_init(|| (id.0, id.1, PhiByY::new(&self.ents)));
         if (*p, *l) == id { std::borrow::Cow::Borrowed(by) } else { std::borrow::Cow::Owned(PhiByY::new(&self.ents)) }
+    }
+
+    /// Nested tile plan for `Φ_Q`, cached for the circuit in use.
+    fn phi_plan(&self) -> std::borrow::Cow<'_, PhiPlan> {
+        let id = (self.ents.as_ptr() as usize, self.ents.len());
+        let (p, l, pl) = PLAN.get_or_init(|| (id.0, id.1, PhiPlan::new(&self.ents)));
+        if (*p, *l) == id { std::borrow::Cow::Borrowed(pl) } else { std::borrow::Cow::Owned(PhiPlan::new(&self.ents)) }
     }
 
     /// R5's form of [`Circuit::phi_q_many`] (runs of one `(x, o)`), kept as the dev reference (`LVM6_PHI=runs`).
@@ -822,6 +860,9 @@ impl PhiByY {
     }
 }
 
+mod tiles;
+use tiles::PhiPlan;
+
 /// `line-top`: [`Circuit::phi_top`]'s sums.
 #[derive(Clone, Debug)]
 pub struct PhiTop {
@@ -852,6 +893,59 @@ impl PhiTop {
             (c + pc, bits)
         });
         Self { c, bits }
+    }
+}
+
+/// `top3` (dev verifiers): `Q`'s constants for `Φ_Q∘ℓ`'s three leading coefficients, `M2_ij = Σ c·bit_i·bit_j`
+/// (`i < j`) beside [`PhiTop`]'s `Σ c` and `Σ c·bit_i` (Lean `Lvm6PhiTop3`).
+pub struct PhiTop3 {
+    pub c: F128,
+    pub bits: Vec<F128>,
+    pub pairs: Vec<Vec<F128>>,
+}
+
+impl PhiTop3 {
+    pub fn new(ents: &[Ent]) -> Self {
+        let n = PHI_VARS;
+        let (mut c, mut bits, mut pairs) = (F128::ZERO, vec![F128::ZERO; n], vec![vec![F128::ZERO; n]; n]);
+        for e in ents {
+            let w = u64::from(e.o) | u64::from(e.x) << SEL_BITS | u64::from(e.y) << (SEL_BITS + X_VARS);
+            c += e.c;
+            let on: Vec<usize> = (0..n).filter(|&i| w >> i & 1 == 1).collect();
+            for (k, &i) in on.iter().enumerate() {
+                bits[i] += e.c;
+                for &j in &on[k + 1..] {
+                    pairs[i][j] += e.c;
+                }
+            }
+        }
+        Self { c, bits, pairs }
+    }
+
+    /// `[h_(n−2), h_(n−1), h_n]` of `Φ_Q(a + t·(a + b))`.
+    pub fn top3(&self, a: &[F128], b: &[F128]) -> [F128; 3] {
+        let n = a.len();
+        let d: Vec<F128> = a.iter().zip(b).map(|(&x, &y)| x + y).collect();
+        let u: Vec<F128> = a.iter().map(|&x| F128::ONE + x).collect();
+        let (mut pre, mut suf) = (vec![F128::ONE; n + 1], vec![F128::ONE; n + 1]);
+        for i in 0..n {
+            pre[i + 1] = pre[i] * d[i];
+        }
+        for i in (0..n).rev() {
+            suf[i] = suf[i + 1] * d[i];
+        }
+        let (m0, m1) = (self.c, &self.bits);
+        let mut h1 = F128::ZERO;
+        let mut h2 = F128::ZERO;
+        for i in 0..n {
+            h1 += pre[i] * suf[i + 1] * (m0 * u[i] + m1[i]);
+            let mut mid = F128::ONE;
+            for j in i + 1..n {
+                h2 += pre[i] * mid * suf[j + 1] * (m0 * u[i] * u[j] + u[i] * m1[j] + u[j] * m1[i] + self.pairs[i][j]);
+                mid *= d[j];
+            }
+        }
+        [h2, h1, m0 * pre[n]]
     }
 }
 
@@ -1064,6 +1158,7 @@ type InUse = (Circuit, Vec<PowBits>, Vec<AuxBits>, Vec<BOut>);
 static TOP: OnceLock<(usize, usize, PhiTop)> = OnceLock::new();
 static PK: OnceLock<(usize, usize, PackedEnts)> = OnceLock::new();
 static BY: OnceLock<(usize, usize, PhiByY)> = OnceLock::new();
+static PLAN: OnceLock<(usize, usize, PhiPlan)> = OnceLock::new();
 
 /// lvm6 `drop-q`: hand the buffers of `Q`'s big tables (its entries, their packed form, the entries by `y` of
 /// `Φ_Q`'s evaluations and of the wiring weight, the witness plan's rows) to `give`, as `(address, bytes)`. Only

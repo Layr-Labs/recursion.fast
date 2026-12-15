@@ -15,6 +15,7 @@ steps (`≈ 2^43.48`), half of the declared fuel's constant `2^47`.
 Plumbing for the extractor's `Computes` proof: `wf_lamIR`, `wf_laneIR`, `noLoopT_*`, `outs_*`.
 -/
 
+set_option maxRecDepth 16000
 namespace Lvm6.FD
 
 open RecursionFast Lvm.X Lvm.Nb
@@ -22,9 +23,9 @@ open RecursionFast Lvm.X Lvm.Nb
 /-! ## The closed forms -/
 
 /-- Season 1's inverse NTT cost (`cost_bflyNIR`). -/
-def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 23)
+def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * (scanFee N ℓ + 23)
 /-- Season 1's forward NTT cost (`cost_fwdNIR`). -/
-def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 27)
+def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * (scanFee N ℓ + 27)
 /-- Season 1's basis table cost (`cost_wtabNIR`). -/
 def wtabC (N : ℕ) : ℕ := 29 + 13 * N + (N - 1) * (1077 + 45 * N)
 
@@ -111,17 +112,16 @@ theorem fd1_cost (N ℓ m B t : ℕ) (hN : ℓ + 1 ≤ N) (hN63 : N ≤ 63) (hm 
     norm_num
     ring
 
-/-- **`fd1_fuel0`**: level 0's six trees and 130 lane decodings fit `2^46` steps. -/
-theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 21) : 6 * lamCost 22 21 m + 130 * laneCost 22 21 m ≤ 2 ^ 46 := by
-  simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
-  norm_num
-  omega
-
 theorem lamCost_mono {N ℓ m m' : ℕ} (h : m ≤ m') : lamCost N ℓ m ≤ lamCost N ℓ m' := by
   simp only [lamCost]; omega
 
 theorem laneCost_mono {N ℓ m m' : ℕ} (h : m ≤ m') : laneCost N ℓ m ≤ laneCost N ℓ m' := by
   simp only [laneCost]; omega
+
+/-- **`fd1_fuel0`**: level 0's six trees and 130 lane decodings fit `2^46` steps. -/
+theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 21) : 6 * lamCost 22 21 m + 130 * laneCost 22 21 m ≤ 2 ^ 46 := by
+  exact (Nat.add_le_add (Nat.mul_le_mul_left 6 (lamCost_mono hm))
+    (Nat.mul_le_mul_left 130 (laneCost_mono hm))).trans (by decide +kernel)
 
 /-! ## Plumbing: well formed, no tape loop, no output -/
 
