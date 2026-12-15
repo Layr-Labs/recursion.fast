@@ -76,6 +76,12 @@ impl<'s> DeepPass<'s> {
                         let copy = |part: &mut [F64]| part.copy_from_slice(&msg[..part.len()]);
                         scratch.chunks_mut(block_len).for_each(copy);
                     }
+                    if out.is_none()
+                        && let Some(f) = sink
+                    {
+                        ntt.run_layers_with_sink(scratch, from, log_d, num_ntts, deep_start, outer, task, deep_block_words(), f);
+                        continue;
+                    }
                     ntt.run_layers(scratch, from, log_d, num_ntts, deep_start, outer, task, None);
                     if let Some(f) = sink {
                         f(task << log_task, scratch);
@@ -89,6 +95,27 @@ impl<'s> DeepPass<'s> {
                     }
                 }
             });
+        });
+    }
+
+    /// lvm6 `pipe2`: the rows of one task, as a log.
+    pub(super) fn log_task(&self) -> usize {
+        self.log_task
+    }
+
+    /// lvm6 `pipe2`: deferred task `task` of [`Self::in_place`] (its index in the whole domain), its rows `words`
+    /// (the buffer's, before the deep layers) finished in scratch and handed to the sink.
+    pub(super) fn deferred_task(&self, ntt: &AdditiveNttF64, words: &[F64], task: usize) {
+        let Plan {
+            log_d,
+            num_ntts,
+            deep_start,
+            ..
+        } = self.plan;
+        assert!(self.defer && words.len() == self.task_len);
+        let sink = self.sink.expect("a pipelined deep pass hands its rows over");
+        with_scratch(self.task_len, |scratch| {
+            ntt.run_layers_with_sink(scratch, Some(words), log_d, num_ntts, deep_start, self.outer, task, deep_block_words(), sink);
         });
     }
 
@@ -107,9 +134,10 @@ impl<'s> DeepPass<'s> {
             if self.defer {
                 // The rows are hashed from scratch and the buffer keeps its pre-deep state.
                 with_scratch(task_len, |scratch| {
-                    ntt.run_layers(scratch, Some(&*words), log_d, num_ntts, deep_start, outer, task, None);
                     if let Some(f) = sink {
-                        f(task << log_task, scratch);
+                        ntt.run_layers_with_sink(scratch, Some(&*words), log_d, num_ntts, deep_start, outer, task, deep_block_words(), f);
+                    } else {
+                        ntt.run_layers(scratch, Some(&*words), log_d, num_ntts, deep_start, outer, task, None);
                     }
                 });
             } else {
@@ -121,4 +149,10 @@ impl<'s> DeepPass<'s> {
             }
         });
     }
+}
+
+/// Cache-block threshold (in `F64` words) for `run_layers_with_sink` (default `2^15` words = 256 KiB).
+#[inline]
+fn deep_block_words() -> usize {
+    1 << 15
 }

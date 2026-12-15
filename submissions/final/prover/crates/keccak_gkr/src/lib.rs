@@ -111,6 +111,9 @@ mod basis;
 pub mod batch_bench;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
 mod clmul;
+pub mod darboux;
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+mod cycle;
 pub mod kernels;
 mod open;
 mod power;
@@ -134,6 +137,7 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+pub mod unpacked;
 
 #[cfg(test)]
 mod tests;
@@ -231,5 +235,21 @@ impl Witness {
             (shape.segments() > 1).then(|| open::open_outputs(ps, shape, instance, &first, committed_value, folded));
         let inputs = open::open_inputs(ps, self, committed, &claim);
         Openings { outputs, inputs }
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction (`D = 3, S = 8`).
+    pub fn prove_unpacked(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked(self, ps, committed, output)
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction with an explicit runtime [`unpacked::UnpackedMode`].
+    pub fn prove_unpacked_with(
+        &self,
+        ps: &mut ProverState,
+        committed: &[F64],
+        output: &OutputClaim,
+        mode: unpacked::UnpackedMode,
+    ) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked_with(self, ps, committed, output, mode)
     }
 }
