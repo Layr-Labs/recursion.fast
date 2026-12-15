@@ -1,89 +1,84 @@
-import Rate3PhiCorrection
-import Lvm6VPhiDiagData
-import PairPlainData0
-import PairPlainData1
-import PairPlainData2
-import PairPlainData3
-import PairPlainData4
-import PairPlainData5
-import PairPlainData6
-import PairEvenData0
-import PairEvenData1
-import PairEvenData2
-import PairEvenData3
-import PairEvenData4
-import PairOddData0
-import PairOddData1
-import PairOddData2
-import PairOddData3
+-- New for lvm6 (ST-4, STARTUP2 P4): the embedded class table. Goes into lean/ next to the generated
+-- `Lvm6DataPhi*.lean` (`python3 -I docs/lvm6/wp/ST4/phb.py <exporter .cls> <lean dir>`). Untrusted: `phiChk` checks it.
+import Lvm6VPhiLoad
+import Lvm6DataPhi
 
 namespace Lvm6.V
-open Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 
-def phiPlainTable6 : PT :=
-  let packed := hexToBytes (String.join [pairPlainHex0, pairPlainHex1, pairPlainHex2, pairPlainHex3, pairPlainHex4, pairPlainHex5, pairPlainHex6])
-  match expandRate3Block packed 3490478 with
-  | some table => PT.ofLines (phbLines table) 2
-  | none => PT.ofClsF #[] #[] 0
+/-! ## l44: strided runs that share an automaton are one run
 
-def phiEvenTable6 : PT :=
-  let packed := hexToBytes (String.join [pairEvenHex0, pairEvenHex1, pairEvenHex2, pairEvenHex3, pairEvenHex4])
-  match expandRate3Block packed 2410986 with
-  | some table => PT.ofLines (phbLines table) 0
-  | none => PT.ofClsF #[] #[] 0
+Two strided runs with the same `p`, `n` and stride `R` drive the same carry automaton (`runAuto2B` reads only
+`m[p, p + n)`, `b[0, n)` and `R`), and the automaton is linear in its states. The exporter emits one run per loop
+copy, so the deployed table has 114 runs on 43 automata. `mergeStr` rewrites the decoded table before anything reads
+it: every run is put on the widest row window (`hb = 20 - p - n`, `xr = 0`, rows absolute, the same slots `xh r`),
+and runs with equal `(p, n, R)` are joined (templates appended, atoms re-indexed, groups merged by their word).
+The joined run has the union of the entries, so `Φ_Q` is unchanged.
 
-def phiOddTable6 : PT :=
-  let packed := hexToBytes (String.join [pairOddHex0, pairOddHex1, pairOddHex2, pairOddHex3])
-  match expandRate3Block packed 1858303 with
-  | some table => PT.ofLines (phbLines table) 0
-  | none => PT.ofClsF #[] #[] 0
+Nothing here is trusted and nothing is proved about it: the table stays a hint, and the start-up check
+(`phiChkG`, through `guard6`) compares the entries of whatever table this definition yields with the circuit's,
+exactly as before. A wrong merge makes the guard fail and the verifier reject everything. -/
 
-def phiEven6 : GK := phiEvenTable6.gk.getD 0 default
-def phiOdd6 : GK := phiOddTable6.gk.getD 0 default
-def phiPair6 : PT := pairedTable phiPlainTable6 phiEven6 phiOdd6
+/-- A run on the widest row window: the same template slots `xh r`, its rows absolute. -/
+def SRunF.wide (F : SRunF) : SRunF :=
+  if F.p + F.n ≤ 20 then
+    let xo := 2 ^ F.hb * F.xr
+    ⟨F.p, F.n, F.R, 20 - (F.p + F.n), 0, F.tpl.map fun t => (t.1, t.2.1, t.2.2 + xo), F.grp⟩
+  else F
 
-def phiDiagEntries6 : List Q4 := diagGroups6.flatMap DiagGroup.ents
+/-- A group put into a list sorted by word; an equal word takes its atoms. -/
+def insGrp (g : ℕ × Array (ℕ × ℕ)) : List (ℕ × Array (ℕ × ℕ)) → List (ℕ × Array (ℕ × ℕ))
+  | [] => [g]
+  | h :: t => if g.1 < h.1 then g :: h :: t else if g.1 = h.1 then (h.1, h.2 ++ g.2) :: t else h :: insGrp g t
 
-def phiP6 : PT := addPhiEntries phiPair6 phiDiagEntries6
+/-- `B` joined to `A` (same `p`, `n`, `R`, `hb`, `xr`): templates appended, `B`'s atoms re-indexed. -/
+def SRunF.join (A B : SRunF) : SRunF :=
+  let k := A.tpl.size
+  ⟨A.p, A.n, A.R, A.hb, A.xr, A.tpl ++ B.tpl,
+    (B.grp.foldl (fun l g => insGrp (g.1, g.2.map fun ek => (ek.1 + k, ek.2)) l) A.grp.toList).toArray⟩
 
-def pairedOk6 : Bool := twinOK false phiEven6 && twinOK true phiOdd6
+/-- A run added to the joined runs (the first with its automaton and window takes it). -/
+def addRun (F : SRunF) : List SRunF → List SRunF
+  | [] => [F]
+  | G :: t =>
+    if G.p = F.p ∧ G.n = F.n ∧ G.R = F.R ∧ G.hb = F.hb ∧ G.xr = F.xr then G.join F :: t else G :: addRun F t
 
-def phiDiagValue6 (pt : List Lvm.FE2) : Lvm.FE2 :=
-  let a := pt.take 2
-  let m := (pt.drop 2).take 20
-  let b := pt.drop 22
-  let mh := kerF (m.drop 11)
-  let bh := kerF (b.drop 11)
-  (diagGroups6.map fun g => g.val (eqAtF a) m b mh bh).sum
+/-- **The strided runs, one per automaton.** -/
+def mergeStr (s : Array SRunF) : Array SRunF := (s.foldl (fun l F => addRun F.wide l) []).toArray
 
-theorem diagGroups6_bounds (g : DiagGroup) (h : g ∈ diagGroups6) : g.log ≤ 20 := by
-  simp only [diagGroups6, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl <;> decide
+/-! ## l44: affine kinds on the same instance window are one kind
 
-theorem phiDiagValue6_eq (pt : List Lvm.FE2) (hlen : pt.length = 43) :
-    phiDiagValue6 pt =
-      (phiDiagEntries6.map (qv (eqAtF (pt.take 2)) (eqAtF ((pt.drop 2).take 20)) (eqAtF (pt.drop 22)))).sum := by
-  unfold phiDiagValue6 phiDiagEntries6
-  rw [sum_map_flatMap]
-  refine congrArg List.sum (List.map_congr_left fun g hg => ?_)
-  have hk := diagGroups6_bounds g hg
-  apply DiagGroup.val_eq <;> simp [hlen] <;> omega
+An affine kind's value pays a fixed part per kind and point: the closed forms `AK.D` (one per word stride), their
+products with the four matrix weights, `AK.SF` and the stride constants. Its rows only add to a sum. Kinds with the
+same slot window and instance count `(a, L, n)` differ in their rows and in which word strides they use, so their
+rows can sit in one kind whose stride list is the union: 130 kinds become 47, with the same entries. `AK.okB` is a
+condition per row and entry, with the entry's own stride, so it is kept. As for the runs, the start-up check decides.
+-/
 
-def phiFast6 (pt : List Lvm.FE2) : Lvm.FE2 :=
-  if pt.length == 43 && pairedOk6 then
-    evalPaired phiPlainTable6 phiEven6 phiOdd6 pt + phiDiagValue6 pt
-  else phiP6.eval8 pt
+/-- The place of the stride `e` in `ds` (its size if it is not there, where `AK.e` reads `0`). -/
+def dsPos (ds : Array ℕ) (e : ℕ) : ℕ := ds.toList.idxOf e
 
-theorem phiFast6_eq : phiFast6 = phiP6.eval := by
-  funext pt
-  unfold phiFast6
-  split
-  · rename_i h
-    have hp : pt.length = 43 ∧ twinOK false phiEven6 = true ∧ twinOK true phiOdd6 = true := by
-      simpa [pairedOk6] using h
-    rw [evalPaired_eq _ _ _ hp.2.1 hp.2.2, phiDiagValue6_eq _ hp.1]
-    simpa only [PT.eval8_eq, phiP6, phiPair6] using
-      (eval8_addPhi phiPair6 phiDiagEntries6 pt hp.1).symm
-  · exact PT.eval8_eq _ _
+/-- `B` joined to `A` (same `a`, `L`, `n`): the strides' union, `B`'s rows appended with their strides re-indexed. -/
+def AK.join (A B : AK) : AK :=
+  let ds := B.ds.foldl (fun d e => if d.contains e then d else d.push e) A.ds
+  ⟨A.a, A.L, A.n, ds, A.rows ++ B.rows.map fun r =>
+    (r.1, r.2.map fun t => if t.fx then t else { t with ek := dsPos ds (B.ds.getD t.ek 0) })⟩
+
+/-- A kind added to the joined kinds (the first on its instance window takes it). -/
+def addKind (k : AK) : List AK → List AK
+  | [] => [k]
+  | g :: t => if g.a = k.a ∧ g.L = k.L ∧ g.n = k.n then g.join k :: t else g :: addKind k t
+
+/-- Every non-fixed entry names one of the kind's strides. -/
+def AK.plain (k : AK) : Bool := k.rows.toList.all fun r => r.2.toList.all fun t => t.fx || decide (t.ek < k.ds.size)
+
+/-- **The affine kinds, one per instance window.** A kind with a stride index past its list is kept apart. -/
+def mergeAk (s : Array AK) : Array AK :=
+  ((s.toList.filter AK.plain).foldl (fun l k => addKind k l) [] ++ s.toList.filter fun k => !k.plain).toArray
+
+/-- A table with its strided runs and its affine kinds joined. -/
+def PT.joined (P : PT) : PT := { P with str := mergeStr P.str, ak := mergeAk P.ak }
+
+/-- **The embedded class table `P6`** (decoded once, at first use; l44: its strided runs joined). -/
+def phiP6 : PT := (PT.ofHex Lvm6.Data.phiHex).joined
 
 end Lvm6.V
