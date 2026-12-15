@@ -186,7 +186,7 @@ has four fields, and `CertificateR declared S`
 | `qV ≤` | `2^16` | [`Certificate.lean#L123`](RecursionFast/Contract/Certificate.lean#L123) |
 | `fuel t ≤ extractorBudget t` | `2^48 + 2^16 · t` | [`Extractor.lean#L192-L193`](RecursionFast/Contract/Extractor.lean#L192-L193) |
 | `ext.body.size ≤ progCap` (statements) | `2^20` | [`Extractor.lean#L198-L199`](RecursionFast/Contract/Extractor.lean#L198-L199) |
-| `logCap` (queries for which `KS` is claimed) | `2^96` | [`Security.lean#L139-L141`](RecursionFast/Contract/Security.lean#L139-L141) |
+| `logCap` (queries for which `KS` is claimed) | `2^120` | [`Security.lean#L139-L141`](RecursionFast/Contract/Security.lean#L139-L141) |
 | `outCap` (extractor output words) | `2^24` | [`Extractor.lean#L195-L196`](RecursionFast/Contract/Extractor.lean#L195-L196) |
 | `queryCap`, `leafCap` | `2^20` bytes, `2^20` blocks | [`Relation.lean#L66-L70`](RecursionFast/Contract/Relation.lean#L66-L70) |
 

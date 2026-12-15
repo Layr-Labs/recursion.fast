@@ -53,13 +53,13 @@ log is the verifier's verdict in the game (`Library/KS.lean`, `prob_accept_eq_ve
   their square: among `Q` answers two agree on `t` given bits with probability about
   `Q² · 2^-t`, above `Q · ε` once `Q > ε · 2^t`. So no verifier that relies on a commitment's
   binding could meet the bound for every `Q`; under `logCap` such an event costs at most about
-  `logCap · 2^-t` per query, so at `logCap = 2^96` events of at least `224` bits are chargeable
-  at `errorCap` (birthday cost `2^112`), a full digest costs `2^-160`, and an honest Merkle
-  verifier comparing at most `2^15` digests per query about `2^-145`. At the caps the bound is
-  `2^96 · 2^-128 = 2^-32` at `2^96` queries and `2^-64` at `2^64`. Nothing is claimed
-  for `Q + qV > logCap`, and a `qV` above `logCap` makes `KS` vacuous (`Controls/Security.lean`,
-  `acceptAll_ks_above_logCap`). No conjunct excludes it here, by design:
-  `Certificate`'s cap `qV ≤ 2^16 < logCap` does.
+  `logCap · 2^-t` per query, so at `logCap = 2^120` events of at least `248` bits are chargeable
+  at `errorCap` (birthday cost `2^124`) and a full digest costs `2^-136`; an event with `k`
+  full-digest targets per query costs about `k · 2^-136`, within `errorCap` only for `k ≤ 2^8`, so
+  a verifier must count its targets per query. At the caps the bound is `2^120 · 2^-128 = 2^-8`
+  at `2^120` queries and `2^-64` at `2^64`. Nothing is claimed for `Q + qV > logCap`, and a `qV`
+  above `logCap` makes `KS` vacuous (`Controls/Security.lean`, `acceptAll_ks_above_logCap`). No
+  conjunct excludes it here, by design: `Certificate`'s cap `qV ≤ 2^16 < logCap` does.
 * **The extractor is efficient (`Computes`, `Extractor.lean`) only for tapes of at most `2^64`
   words, about `2^61` log entries, and proofs of at most 128 MiB**: beyond
   that `E` is unconstrained and may be a non-constructive choice (`Controls/Certificate.lean`,
@@ -137,8 +137,8 @@ noncomputable instance : Fintype Digest :=
 noncomputable def errorCap : ℝ≥0 := (2 : ℝ≥0)⁻¹ ^ 128
 
 /-- The most oracle queries, the adversary's and the verifier's together, for which knowledge
-soundness is claimed: `2^96`. -/
-def logCap : ℕ := 2 ^ 96
+soundness is claimed: `2^120`. -/
+def logCap : ℕ := 2 ^ 120
 
 open Classical in
 /-- **The probability that the program `p`, started with the table `L`, ends with an output `x`
