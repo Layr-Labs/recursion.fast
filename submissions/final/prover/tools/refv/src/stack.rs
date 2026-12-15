@@ -13,6 +13,8 @@ pub struct Commit {
     pub cap0: Vec<Digest>,
     pub z0: Vec<E>,
     pub y0: E,
+    /// L11a B_OOD2 at level 0: the second point and its answer (claim 1).
+    pub second: Option<(Vec<E>, E)>,
 }
 
 /// §6.1: `CAP(0)` · `B` · `G(g_ood[0])`, `D(M−1)` → `z₀ ∈ E^M` · `E(1)` → `y₀`. Claim 0: `q̃(z₀) = y₀`.
@@ -21,9 +23,18 @@ pub fn commit(ch: &mut VChain, sh: &Shape) -> Res<Commit> {
     let l0 = &sh.levels[0];
     let cap0 = ch.read_cap(l0.lv)?;
     ch.bind()?;
-    let z0 = ch.group(l0.grind_ood, sh.stack_log)?;
+    // L11a B_OOD2 at level 0 (shape B): `G(g), D(2M − 1 − m)` → `z₀`, `z₀'` (sharing `m` coordinates) · `E(2)`
+    if sh.magic == fs6::schedule::MAGIC_B && fs6::params::pb_ood_samples(0) == 2 {
+        let m = fs6::params::B_OOD2_L0M;
+        let d = ch.group(l0.grind_ood, 2 * sh.stack_log - m)?;
+        let z0 = d[..sh.stack_log].to_vec();
+        let z1: Vec<E> = z0[..m].iter().chain(&d[sh.stack_log..]).copied().collect();
+        let y = ch.read_e(2)?;
+        return Ok(Commit { cap0, z0, y0: y[0], second: Some((z1, y[1])) });
+    }
+    let z0 = ch.group_t(l0.grind_ood, crate::chain::pb_t(sh, fs6::params::PbGroup::Ood(0)), sh.stack_log)?;
     let y0 = ch.read_e(1)?[0];
-    Ok(Commit { cap0, z0, y0 })
+    Ok(Commit { cap0, z0, y0, second: None })
 }
 
 impl Commit {
@@ -31,6 +42,11 @@ impl Commit {
     pub fn claim(&self) -> StackClaim<'static> {
         let z = self.z0.clone();
         (Box::new(move |x| eq_eval(&z, x)), self.y0)
+    }
+
+    /// L11a B_OOD2 at level 0: claim 1, `eq(z₀', ·)` with value `y₀'`.
+    pub fn claim2(&self) -> Option<StackClaim<'static>> {
+        self.second.clone().map(|(z, y)| (Box::new(move |x: &[E]| eq_eval(&z, x)) as Box<dyn Fn(&[E]) -> E>, y))
     }
 }
 
@@ -47,7 +63,15 @@ pub struct Maps {
 pub fn maps(ch: &mut VChain, sh: &Shape) -> Res<Maps> {
     ch.phase(Part::Batch);
     ch.bind()?;
-    let v = ch.group(sh.grind_batch, 33)?;
+    // P17B has no tree part. Its one map is followed immediately by the batching scalar.
+    if sh.magic == fs6::schedule::MAGIC_B {
+        let v = ch.group_t(sh.grind_batch, crate::chain::pb_t(sh, fs6::params::PbGroup::Batch), 17)?;
+        return Ok(Maps {
+            tree_f: v[0..8].to_vec(), tree_g: v[8..16].to_vec(),
+            sponge_f: v[0..8].to_vec(), sponge_g: v[8..16].to_vec(), lambda0: v[16],
+        });
+    }
+    let v = ch.group_t(sh.grind_batch, crate::chain::pb_t(sh, fs6::params::PbGroup::Batch), 33)?;
     Ok(Maps {
         tree_f: v[0..8].to_vec(),
         tree_g: v[8..16].to_vec(),
@@ -72,7 +96,9 @@ pub fn placed<'a>(off: u64, mu: usize, w: impl Fn(&[E]) -> E + 'a) -> impl Fn(&[
 /// The batch: claim `k` has coefficient `λ₀^k`; the target and the basis WHIR evaluates at its terminal point.
 /// Rejects more than `J₀` claims.
 pub fn batch<'a>(sh: &Shape, lambda0: E, claims: Vec<StackClaim<'a>>) -> Res<(E, Box<dyn Fn(&[E]) -> E + 'a>)> {
-    require(claims.len() <= sh.j0, Reject::StackedClaims)?;
+    // m2a (dev, the claim-count negative control): `REFV_J0` lowers the bound this run checks
+    let j0 = std::env::var("REFV_J0").ok().map_or(sh.j0, |v| v.parse().expect("REFV_J0"));
+    require(claims.len() <= j0, Reject::StackedClaims)?;
     let scales = powers(lambda0, claims.len());
     let target = claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((_, v), &s)| acc + s * *v);
     let basis = move |x: &[E]| claims.iter().zip(&scales).fold(E::new(0, 0), |acc, ((w, _), &s)| acc + s * w(x));
