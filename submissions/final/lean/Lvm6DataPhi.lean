@@ -17,9 +17,11 @@ import Lvm6DataPhi14
 import Lvm6DataPhi15
 import Lvm6DataPhi16
 import Lvm6DataPhi17
+import Lvm6DataPhi18
+import Lvm6DataPhi19
 
 namespace Lvm6.Data
 
-def phiHex : String := phiHex0 ++ phiHex1 ++ phiHex2 ++ phiHex3 ++ phiHex4 ++ phiHex5 ++ phiHex6 ++ phiHex7 ++ phiHex8 ++ phiHex9 ++ phiHex10 ++ phiHex11 ++ phiHex12 ++ phiHex13 ++ phiHex14 ++ phiHex15 ++ phiHex16 ++ phiHex17
+def phiHex : String := phiHex0 ++ phiHex1 ++ phiHex2 ++ phiHex3 ++ phiHex4 ++ phiHex5 ++ phiHex6 ++ phiHex7 ++ phiHex8 ++ phiHex9 ++ phiHex10 ++ phiHex11 ++ phiHex12 ++ phiHex13 ++ phiHex14 ++ phiHex15 ++ phiHex16 ++ phiHex17 ++ phiHex18 ++ phiHex19
 
 end Lvm6.Data

@@ -202,7 +202,9 @@ impl Service {
 
     /// [`Self::sign`] that runs `sent` once the request is written (`trim-in-sign`).
     pub fn sign_then(&self, qs: &[&[u8]], sent: impl FnOnce()) -> (Vec<Digest>, Sig) {
-        let mut req = vec![0u8; 16];
+        // `sized-sign`: the request's exact size up front (no regrowth of a ~0.4 MB buffer on the clock)
+        let mut req = Vec::with_capacity(16 + qs.iter().map(|q| 4 + q.len()).sum::<usize>());
+        req.resize(16, 0);
         for q in qs {
             Self::push_item(&mut req, q);
         }
