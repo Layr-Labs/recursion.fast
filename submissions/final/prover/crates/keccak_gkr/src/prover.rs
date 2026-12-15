@@ -10,12 +10,20 @@
 //! are down to one row, which takes a pass over them per two rounds ([`Round::pass`]).
 
 use primitives::field::{F128, F128Unreduced};
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "gfni",
+    not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))
+))]
+use primitives::field::{F128x8, Prod8};
 use primitives::hash::positions::row_positions;
 use primitives::multilinear::{eq_table, interp, poly_eval};
 use primitives::transcript::ProverState;
 use verifier::keccak::{BITS, LOCAL_BITS, along, linear_transpose};
 
 use crate::basis::{PolyEval, add_mul};
+#[allow(unused_imports)]
 use crate::kernels::{GROUP, MIXED, PACKS, SKIP, SkipBlock, TERNARY, embed, mixed_points, products, slot};
 use crate::power::{Element, PowerField, get, set};
 use crate::protocol::{Claim, chi_weights, mu_at};
@@ -227,7 +235,7 @@ impl<'a> Layer<'a> {
     /// is the sum over the blocks it stands for.
     fn task_weights(&self, eq: &[F128]) -> Vec<F128> {
         let nb = self.witness.shape.n_blocks();
-        (0..self.n_tasks())
+        let mut weights: Vec<_> = (0..self.n_tasks())
             .map(|task| {
                 let (segment, g) = (task / self.held(), task % self.held());
                 let eq = &eq[nb * segment..][..nb];
@@ -237,7 +245,9 @@ impl<'a> Layer<'a> {
                     eq[g..].iter().sum()
                 }
             })
-            .collect()
+            .collect();
+        self.witness.merge_zero_weights(&mut weights, 0);
+        weights
     }
 
     /// Per pack `q` of a block, the coefficients of
@@ -265,26 +275,62 @@ impl<'a> Layer<'a> {
         use crate::products_gfni::ProductSums;
         let weights = self.task_weights(&eq_table(&claim.point[SKIP + 1..]));
         let kernel = ProductSums::new(&claim.weights);
-        let sums = parallel::map_reduce_with_state(
-            self.n_tasks(),
-            || (kernel.scratch(), LayerScratch::default()),
-            || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
-            |(scratch, layers), sums, task| {
-                let (_, _, block) = self.block(task, layers);
-                kernel.block_sums(scratch, block);
-                for (sum, v) in sums.iter_mut().zip(scratch.out.iter()) {
-                    *sum ^= weights[task].mul_unreduced(F128::from_limbs(*v));
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    *x ^= y;
-                }
-                a
-            },
-        );
-        let sums: Vec<F128> = sums.iter().map(|s| s.reduce()).collect();
-        crate::products_gfni::coefficients(&sums)
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+        let flat = {
+            use crate::products_gfni::WeightedAcc;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                WeightedAcc::zero,
+                |(scratch, layers), sums, task| {
+                    let w = weights[task];
+                    if w.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    kernel.block_sums_weighted(scratch, block, w, sums);
+                },
+                |mut a, b| {
+                    a.merge(&b);
+                    a
+                },
+            );
+            sums.unpack(&kernel)
+        };
+        #[cfg(not(all(target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
+        let flat = {
+            const VEC_LEN: usize = PAYLOAD_BITS / 8;
+            let sums = parallel::map_reduce_with_state(
+                self.n_tasks(),
+                || (kernel.scratch(), LayerScratch::default()),
+                || vec![Prod8::ZERO; VEC_LEN],
+                |(scratch, layers), sums, task| {
+                    let wt = weights[task];
+                    if wt.is_zero() {
+                        return;
+                    }
+                    let (_, _, block) = self.block(task, layers);
+                    let w = F128x8::splat(wt);
+                    kernel.block_sums(scratch, block);
+                    for (sum, chunk) in sums.iter_mut().zip(scratch.out.as_chunks::<8>().0) {
+                        let vals = std::array::from_fn(|k| F128::from_limbs(chunk[k]));
+                        *sum ^= w.mul_unreduced(F128x8::from_array(&vals));
+                    }
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        *x ^= y;
+                    }
+                    a
+                },
+            );
+            let mut flat = Vec::with_capacity(PAYLOAD_BITS);
+            for s in sums {
+                flat.extend_from_slice(&s.reduce_lanes().to_array());
+            }
+            flat
+        };
+        crate::products_gfni::coefficients(&flat)
     }
 
     /// [`Self::pack_products`] by digit buckets: the block's positions grouped by each digit of
@@ -307,6 +353,7 @@ impl<'a> Layer<'a> {
             },
             || vec![F128Unreduced::ZERO; PAYLOAD_BITS],
             |(payloads, rows, layers), sums, task| {
+                if weights[task].is_zero() { return; }
                 let (_, _, block) = self.block(task, layers);
                 for r in 0..5 {
                     for z in 0..64 {
@@ -363,49 +410,188 @@ impl<'a> Layer<'a> {
         claim: &Claim,
         weights: &[Element],
         field: &PowerField,
-        s: F128,
+        _s: F128,
         binary: &[F128; GROUP],
     ) -> Vec<F128> {
+        let zero = self.witness.zero_blocks();
+        let nb = self.witness.shape.n_blocks();
+        // Within an all-zero input block, every pack is the same in
+        // every round. Its extension at any mixed point has a zero
+        // difference factor. Binary points were handled by pack_products.
         let groups: Vec<Element> = eq_table(&claim.point[SKIP..])
-            .iter()
-            .map(|&e| field.to_poly(e))
+            .iter().enumerate()
+            .map(|(i, &e)| if zero != 0 && zero >> ((i / 2) & (nb - 1)) & 1 != 0 {
+                [0; 2]
+            } else {
+                field.to_poly(e)
+            })
             .collect();
-        let (nb, written) = (self.witness.shape.n_blocks(), self.witness.written());
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
-        let skip_weights = SkipBlock::prep_weights(weights);
-        let mixed = parallel::map_reduce_with_state(
-            self.rounds.len() * written,
-            || {
-                #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
-                let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
-                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
-                let sb = SkipBlock::new(weights);
-                (sb, LayerScratch::default())
-            },
-            || vec![[0u64; 5]; MIXED],
-            |(skip, layers), total, task| {
-                let (segment, g) = (task / written, task % written);
-                let (row, block) = (g + nb * segment, self.witness.layer_in(self.rounds[segment], g, layers));
-                skip.run(block);
-                for half in 0..2 {
-                    for (i, total) in total.iter_mut().enumerate() {
-                        add_mul(total, &skip.get(slot(half, i)), &groups[2 * row + half]);
+        let written = self.witness.written();
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "avx512bw",
+            target_feature = "avx512vbmi",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        ))]
+        let mixed = {
+            let total_tasks = self.rounds.len() * written;
+            if total_tasks >= 128 {
+                let skip_weights = crate::skip_gfni::batch4::SkipBlock4::prep_weights(weights);
+                let n_batches = total_tasks.div_ceil(4);
+                parallel::map_reduce_with_state(
+                    n_batches,
+                    || {
+                        let sb = crate::skip_gfni::batch4::SkipBlock4::with_weights(std::sync::Arc::clone(&skip_weights));
+                        (sb, [LayerScratch::default(), LayerScratch::default(), LayerScratch::default(), LayerScratch::default()])
+                    },
+                    crate::skip_gfni::batch4::MixedAcc4::zero,
+                    |(skip, [s0, s1, s2, s3]), total, batch| {
+                        // Reverse the middle of three scans: start with the end of the
+                        // preceding product pass, then leave its beginning hot for RowMaps.
+                        let base = (n_batches - 1 - batch) * 4;
+                        let mut gs = [[0u64; 2]; 8];
+                        let mut any = false;
+                        let mut valid_task = 0usize;
+                        let mut idxs = [0usize; 4];
+                        for b in 0..4 {
+                            let task = base + b;
+                            if task < total_tasks {
+                                let (segment, g) = (task / written, task % written);
+                                let row = g + nb * segment;
+                                let g0 = groups[2 * row];
+                                let g1 = groups[2 * row + 1];
+                                if g0 != [0; 2] || g1 != [0; 2] {
+                                    gs[2 * b] = g0;
+                                    gs[2 * b + 1] = g1;
+                                    any = true;
+                                }
+                                idxs[b] = task;
+                                valid_task = task;
+                            }
+                        }
+                        if !any {
+                            return;
+                        }
+                        for b in 0..4 {
+                            if base + b >= total_tasks {
+                                idxs[b] = valid_task;
+                            }
+                        }
+                        let b0 = self.witness.layer_in(self.rounds[idxs[0] / written], idxs[0] % written, s0);
+                        let b1 = self.witness.layer_in(self.rounds[idxs[1] / written], idxs[1] % written, s1);
+                        let b2 = self.witness.layer_in(self.rounds[idxs[2] / written], idxs[2] % written, s2);
+                        let b3 = self.witness.layer_in(self.rounds[idxs[3] / written], idxs[3] % written, s3);
+                        skip.run_and_accum4([b0, b1, b2, b3], gs, total);
+                    },
+                    |mut a, b| {
+                        a.merge(&b);
+                        a
+                    },
+                )
+                .finish()
+            } else {
+                let skip_weights = SkipBlock::prep_weights(weights);
+                parallel::map_reduce_with_state(
+                    total_tasks,
+                    || {
+                        let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                        (sb, LayerScratch::default())
+                    },
+                    crate::skip_gfni::MixedAcc::zero,
+                    |(skip, layers), total, task| {
+                        let task = total_tasks - 1 - task;
+                        let (segment, g) = (task / written, task % written);
+                        let row = g + nb * segment;
+                        if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                        let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                        skip.run_and_accum(block, groups[2 * row], groups[2 * row + 1], total);
+                    },
+                    |mut a, b| {
+                        a.merge(&b);
+                        a
+                    },
+                )
+                .finish()
+            }
+        };
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq",
+            not(all(target_feature = "avx512bw", target_feature = "avx512vbmi"))
+        ))]
+        let mixed = {
+            let skip_weights = SkipBlock::prep_weights(weights);
+            parallel::map_reduce_with_state(
+                self.rounds.len() * written,
+                || {
+                    let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                    (sb, LayerScratch::default())
+                },
+                crate::skip_gfni::MixedAcc::zero,
+                |(skip, layers), total, task| {
+                    let task = self.rounds.len() * written - 1 - task;
+                    let (segment, g) = (task / written, task % written);
+                    let row = g + nb * segment;
+                    if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                    let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                    skip.run_and_accum(block, groups[2 * row], groups[2 * row + 1], total);
+                },
+                |mut a, b| {
+                    a.merge(&b);
+                    a
+                },
+            )
+            .finish()
+        };
+        #[cfg(not(all(
+            target_arch = "x86_64",
+            target_feature = "avx512f",
+            target_feature = "gfni",
+            target_feature = "vpclmulqdq"
+        )))]
+        let mixed = {
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+            let skip_weights = SkipBlock::prep_weights(weights);
+            parallel::map_reduce_with_state(
+                self.rounds.len() * written,
+                || {
+                    #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
+                    let sb = SkipBlock::with_weights(std::sync::Arc::clone(&skip_weights));
+                    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni")))]
+                    let sb = SkipBlock::new(weights);
+                    (sb, LayerScratch::default())
+                },
+                || vec![[0u64; 5]; MIXED],
+                |(skip, layers), total, task| {
+                    let (segment, g) = (task / written, task % written);
+                    let row = g + nb * segment;
+                    if groups[2 * row] == [0; 2] && groups[2 * row + 1] == [0; 2] { return; }
+                    let block = self.witness.layer_in(self.rounds[segment], g, layers);
+                    skip.run(block);
+                    for half in 0..2 {
+                        if groups[2 * row + half] == [0; 2] { continue; }
+                        for (i, total) in total.iter_mut().enumerate() {
+                            add_mul(total, &skip.get(slot(half, i)), &groups[2 * row + half]);
+                        }
                     }
-                }
-            },
-            |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    for (x, y) in x.iter_mut().zip(y) {
-                        *x ^= y;
+                },
+                |mut a, b| {
+                    for (x, y) in a.iter_mut().zip(b) {
+                        for (x, y) in x.iter_mut().zip(y) {
+                            *x ^= y;
+                        }
                     }
-                }
-                a
-            },
-        );
-        let eval = PolyEval::new(s, 40);
+                    a
+                },
+            )
+        };
         let mut sums = vec![F128::ZERO; TERNARY];
         for (slot, p) in mixed_points().into_iter().enumerate() {
-            sums[p] = eval.eval(&mixed[slot]);
+            sums[p] = field.eval5(&mixed[slot]);
         }
         for (q, &value) in binary.iter().enumerate() {
             sums[ternary(q)] = value;
@@ -420,17 +606,18 @@ impl<'a> Layer<'a> {
     fn table(
         &self,
         round: &Round,
+        field: &PowerField,
+        kappa: F128,
         challenges: &[F128],
         point: &[F128],
         layout: Rows,
         table: &mut [u64],
         pads: &mut [u64],
     ) -> ((F128, F128), Option<Quad>) {
-        let field = round.field;
         let fold: Vec<Element> = eq_table(challenges).iter().map(|&e| field.to_poly(e)).collect();
         let fold: [[u64; GROUP]; 2] = std::array::from_fn(|k| std::array::from_fn(|q| fold[q][k]));
         #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        let row_maps = crate::table_maps::RowMaps::new(field, &fold);
+        let row_maps = crate::table_maps::RowMaps::new(field, &fold, round.field);
         // Rows of segments that do not exist are zero, and so is their product.
         table[self.rounds.len() * layout.live * ROW..layout.len() * ROW].fill(0);
         pads[self.rounds.len() * ROW..].fill(0);
@@ -475,9 +662,48 @@ impl<'a> Layer<'a> {
             segments: self.rounds.len(),
             ..layout
         };
-        round.pass(layout, table, pads, point, scratch, |(wide, layers), rows, segment, r| {
+        // In a uniform block, each bit plane is all zeroes or all ones.
+        // RMFE maps those packs to zero or kappa at s. Folding identical
+        // packs leaves the same value, in the basis of the table field.
+        let zero = self.witness.zero_blocks();
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        if let Some(plan) = &round.cycle {
+            // Complete segments only, with two consecutive blocks per quad.
+            return round.pass(layout, table, pads, point, None, || (vec![0; 4 * ROW], LayerScratch::default()),
+                |(raw, layers), rows, segment, r| {
+                    for (g, pair) in raw.chunks_exact_mut(2 * ROW).enumerate() {
+                        row_maps.rows(self.witness.layer_in(self.rounds[segment], r / 2 + g, layers), pair, 2);
+                    }
+                    plan.encode(raw, rows);
+                });
+        }
+        if zero == 0 {
+            return round.pass(layout, table, pads, point, None, scratch, |(wide, layers), rows, segment, r| {
+                for (g, rows) in rows.as_chunks_mut::<{ 2 * ROW }>().0.iter_mut().enumerate() {
+                    build(wide, self.witness.layer_in(self.rounds[segment], r / 2 + g, layers), rows);
+                }
+            });
+        }
+        let mut same = vec![0u64; self.rounds.len() * ROW];
+        let ones = round.field.to_poly(kappa);
+        for (row, &r) in same.chunks_exact_mut(ROW).zip(&self.rounds) {
+            let block = self.witness.layer(r, zero.trailing_zeros() as usize);
+            for j in 0..BITS {
+                let mask = words(block, j)[0];
+                row[j] = mask & ones[0];
+                row[BITS + j] = mask & ones[1];
+            }
+        }
+        round.pass(layout, table, pads, point, Some(self.witness), scratch, |(wide, layers), rows, segment, r| {
             for (g, rows) in rows.as_chunks_mut::<{ 2 * ROW }>().0.iter_mut().enumerate() {
-                build(wide, self.witness.layer_in(self.rounds[segment], r / 2 + g, layers), rows);
+                let index = r / 2 + g;
+                if zero >> index & 1 != 0 {
+                    for dst in rows.chunks_exact_mut(ROW) {
+                        dst.copy_from_slice(&same[segment * ROW..][..ROW]);
+                    }
+                } else {
+                    build(wide, self.witness.layer_in(self.rounds[segment], index, layers), rows);
+                }
             }
         })
     }
@@ -518,29 +744,52 @@ impl Quad {
     }
 }
 
+enum RoundEval<'a> {
+    Borrowed(&'a PolyEval),
+    Owned(PolyEval),
+}
+
+impl RoundEval<'_> {
+    #[inline(always)]
+    fn eval(&self, words: &[u64]) -> F128 {
+        match self {
+            Self::Borrowed(e) => e.eval(words),
+            Self::Owned(e) => e.eval(words),
+        }
+    }
+}
+
 /// What a round needs of the claim, by word as a table row is: the position weights, as the split constants a row
 /// is multiplied by, and each position's constant `kappa * (weights[j] + weights[j + 2])`.
 struct Round<'a> {
     field: &'a PowerField,
-    eval: PolyEval,
+    eval: RoundEval<'a>,
     weights: Vec<u64>,
     constant: Vec<u64>,
+    first_row: bool,
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+    cycle: Option<crate::cycle::Plan>,
 }
 
 impl<'a> Round<'a> {
-    /// `polys` are the claim's weights in the power basis.
+    /// Weight and constant pairs in the table basis.
     /// lvm6 `par-layer`: `consts[j]` is `kappa * (w[j] + w[j + 2 along])` in the power basis (made on the pool).
-    fn new(field: &'a PowerField, polys: &[Element], consts: &[Element], s: F128) -> Self {
+    fn new(field: &'a PowerField, pairs: &[(Element, Element)], eval: RoundEval<'a>) -> Self {
         let (mut weights, mut constant) = (vec![0u64; ROW], vec![0u64; ROW]);
         for j in 0..BITS {
-            set(&mut weights, BITS, j, &polys[j]);
-            set(&mut constant, BITS, j, &consts[j]);
+            set(&mut weights, BITS, j, &pairs[j].0);
+            set(&mut constant, BITS, j, &pairs[j].1);
         }
         Self {
             field,
-            eval: PolyEval::new(s, 48),
+            eval,
             weights: field.split_row(&weights, BITS),
+            // In the first digest-only layer chi's two cyclic neighbours stay in the
+            // same five-lane row. Check both coefficients before dropping a summand.
+            first_row: pairs[5 * 64..BITS].iter().all(|&(w, c)| w == [0; 2] && c == [0; 2]),
             constant,
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+            cycle: None,
         }
     }
 
@@ -551,11 +800,20 @@ impl<'a> Round<'a> {
     /// rows sum to its argument, they are [`PowerField::quad_sums`]'s: the values of the quad's two pairs, then
     /// what the round after takes ([`Quad`]).
     fn add(&self, sums: &mut Sums, rows: [&[u64]; 4], eq: F128) {
+        if eq.is_zero() {
+            return;
+        }
         // A lane is 64 positions, five lanes to a row.
-        let shifted: [_; BITS / 64] = std::array::from_fn(|i| (along(64 * i, 1), along(64 * i, 2)));
-        let terms = self
-            .field
-            .quad_sums(&self.weights, &self.constant, rows, BITS, 64, &shifted);
+        let terms = cfg_select! {
+            all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq") => {
+                if let Some(plan) = &self.cycle {
+                    plan.sums(rows)
+                } else {
+                    self.field.chi_quad(&self.weights, &self.constant, rows, self.first_row)
+                }
+            }
+            _ => { self.field.chi_quad(&self.weights, &self.constant, rows, self.first_row) }
+        };
         let weight = self.field.to_poly(eq);
         for (sum, term) in sums.0.iter_mut().zip(&terms) {
             add_mul(sum, term, &weight);
@@ -576,37 +834,74 @@ impl<'a> Round<'a> {
         dst: &mut [u64],
         pads: &[u64],
         point: &[F128],
+        initial: Option<&Witness>,
         scratch: impl Fn() -> S + Sync,
         write: impl Fn(&mut S, &mut [u64], usize, usize) + Sync,
     ) -> ((F128, F128), Option<Quad>) {
         let group = to.m.min(4);
-        let eq = eq_table(if group == 4 { &point[1..] } else { point });
+        let mut eq = eq_table(if group == 4 { &point[1..] } else { point });
+        if group == 4 && let Some(w) = initial {
+            w.merge_zero_weights(&mut eq, -1);
+        }
         // A task per group of rows written, the last of a segment filled with its padding row.
         let (tasks, groups) = (to.live.div_ceil(group), to.m / group);
         let ptr = parallel::SendPtr(dst[..to.len() * ROW].as_mut_ptr());
-        let mut sums = parallel::map_reduce_with_state(
-            to.segments * tasks,
-            || (scratch(), vec![0u64; group * ROW]),
-            Sums::default,
-            |(scratch, rows), sums, task| {
-                let (segment, t) = (task / tasks, task % tasks);
-                let n = (to.live - group * t).min(group);
-                write(scratch, &mut rows[..n * ROW], segment, group * t);
-                let row = |k: usize| {
-                    if k % group < n {
-                        &rows[k % group * ROW..][..ROW]
-                    } else {
-                        &pads[segment * ROW..][..ROW]
+        // Adaptive non-temporal streaming (matching `submissions/every`'s `Round::pass`): write directly into `dst`
+        // (zero scratch copy, zero `vmovntdq`/`sfence`) whenever the output table fits in cache.
+        let stream_nt = to.len() * ROW * 8 >= (24 << 20);
+        let mut sums = if stream_nt {
+            parallel::map_reduce_chunks_with_state(
+                to.segments * tasks,
+                || {
+                    // SAFETY: `u64` is plain; `write` overwrites `rows[..n * ROW]` before any read.
+                    let rows = unsafe { primitives::uninit_vec(group * ROW) };
+                    (scratch(), rows)
+                },
+                Sums::default,
+                |(st, rows), sums, lo, hi| {
+                    let stream = primitives::stream::Stream::new();
+                    for task in lo..hi {
+                        let (segment, t) = (task / tasks, task % tasks);
+                        let n = (to.live - group * t).min(group);
+                        write(st, &mut rows[..n * ROW], segment, group * t);
+                        let row = |k: usize| {
+                            if k % group < n {
+                                &rows[k % group * ROW..][..ROW]
+                            } else {
+                                &pads[segment * ROW..][..ROW]
+                            }
+                        };
+                        self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                        // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                        let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                        stream.copy(out, &rows[..n * ROW]);
                     }
-                };
-                self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
-                // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
-                let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
-                // Built in cache for the round values, then published: the next round reads them.
-                primitives::stream::Stream::new().copy(out, &rows[..n * ROW]);
-            },
-            Sums::merge,
-        );
+                },
+                Sums::merge,
+            )
+        } else {
+            parallel::map_reduce_with_state(
+                to.segments * tasks,
+                scratch,
+                Sums::default,
+                |scratch, sums, task| {
+                    let (segment, t) = (task / tasks, task % tasks);
+                    let n = (to.live - group * t).min(group);
+                    // SAFETY: each task owns its rows of `dst`, among the `to.len()` it holds.
+                    let out = unsafe { ptr.slice((to.live * segment + group * t) * ROW, n * ROW) };
+                    write(scratch, out, segment, group * t);
+                    let row = |k: usize| {
+                        if k % group < n {
+                            &out[k % group * ROW..][..ROW]
+                        } else {
+                            &pads[segment * ROW..][..ROW]
+                        }
+                    };
+                    self.add(sums, std::array::from_fn(row), eq[groups * segment + t]);
+                },
+                Sums::merge,
+            )
+        };
         // The groups of padding rows alone: each segment's padding row, once, at the sum of their weights.
         if tasks < groups {
             for (pad, eq) in pads.as_chunks::<ROW>().0.iter().zip(eq.chunks_exact(groups)) {
@@ -650,7 +945,18 @@ impl<'a> Round<'a> {
                 }
             }
         };
-        self.pass(to, dst, pads, point, || (), write)
+        self.pass(to, dst, pads, point, None, || (), write)
+    }
+
+    /// Final fold down to one row (`dst[..ROW]`): skips `rf_chi_quad`, `eq_table`, `PolyEval`, and pool dispatch.
+    fn fold_final(&self, src: &[u64], from: Rows, dst: &mut [u64], pads: &[u64], challenges: &[F128]) {
+        let eq: Vec<Element> = eq_table(challenges).iter().map(|&e| self.field.to_poly(e)).collect();
+        let row = |b: usize| from.row(src, pads, b / from.m, b % from.m);
+        let other = |b: usize| (row(b + 1), &eq[b + 1]);
+        match eq.len() {
+            2 => self.field.fold_row(&mut dst[..ROW], row(0), [other(0)], BITS),
+            _ => self.field.fold_row(&mut dst[..ROW], row(0), [other(0), other(1), other(2)], BITS),
+        }
     }
 }
 
@@ -700,23 +1006,53 @@ impl Rows {
 /// the variable being bound.
 /// lvm6 `par-layer`: pairs per task of a pooled local round.
 const LOCAL_CHUNK: usize = 64;
+/// n1: entries from which a local round is pooled (lvm6 `par-layer` used `4 * LOCAL_CHUNK`).
+const LOCAL_PAR_MIN: usize = usize::MAX;
 
+// The last six products per pair enter only a sum. Keep the four
+// coefficients in the unreduced basis until the end of the chunk.
 fn local_round(tables: &[[F128; 4]], kappa: F128) -> [F128; 4] {
-    let mut h = [F128::ZERO; 4];
-    for pair in tables.as_chunks::<2>().0 {
-        let [w, t0, t1, t2] = std::array::from_fn(|k| (pair[0][k], pair[0][k] + pair[1][k]));
-        let u = (kappa + t1.0, t1.1);
-        let a = [
-            kappa * t0.0 + u.0 * t2.0,
-            kappa * t0.1 + u.0 * t2.1 + u.1 * t2.0,
-            u.1 * t2.1,
-        ];
-        h[0] += w.0 * a[0];
-        h[1] += w.0 * a[1] + w.1 * a[0];
-        h[2] += w.0 * a[2] + w.1 * a[1];
-        h[3] += w.1 * a[2];
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+    let (tables, partial) = {
+        use primitives::field::x8::{F128x8 as Wide, Sum8};
+        let mut h = [Sum8::ZERO; 4];
+        let (chunks, rest) = tables.as_chunks::<16>();
+        let k = Wide::splat(kappa);
+        for rows in chunks {
+            // Runs are adjacent pairs [w,t0,t1,t2] followed by their partners.
+            let [w, x, y, z, w1, x1, y1, z1] = Wide::load_runs(rows.as_flattened().try_into().unwrap());
+            let (dw, dx, dy, dz) = (w + w1, x + x1, y + y1, z + z1);
+            let u = k + y;
+            let a = k * x + u * z;
+            let b = k * dx + u * dz + dy * z;
+            let c = dy * dz;
+            h[0] ^= w.mul_sum(a);
+            h[1] ^= w.mul_sum(b) ^ dw.mul_sum(a);
+            h[2] ^= w.mul_sum(c) ^ dw.mul_sum(b);
+            h[3] ^= dw.mul_sum(c);
+        }
+        (rest, h.map(Sum8::reduce))
+    };
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+    let partial = [F128::ZERO; 4];
+    if tables.is_empty() {
+        return partial;
     }
-    h
+    let mut h = [F128Unreduced::ZERO; 4];
+    for pair in tables.as_chunks::<2>().0 {
+        let [w, x, y, z] = pair[0];
+        let [w1, x1, y1, z1] = pair[1];
+        let (dw, dx, dy, dz) = (w + w1, x + x1, y + y1, z + z1);
+        let u = kappa + y;
+        let a = (kappa.mul_unreduced(x) ^ u.mul_unreduced(z)).reduce();
+        let b = (kappa.mul_unreduced(dx) ^ u.mul_unreduced(dz) ^ dy.mul_unreduced(z)).reduce();
+        let c = dy * dz;
+        h[0] ^= w.mul_unreduced(a);
+        h[1] ^= w.mul_unreduced(b) ^ dw.mul_unreduced(a);
+        h[2] ^= w.mul_unreduced(c) ^ dw.mul_unreduced(b);
+        h[3] ^= dw.mul_unreduced(c);
+    }
+    std::array::from_fn(|i| partial[i] + h[i].reduce())
 }
 
 /// The table the rounds after the bit-level ones fold, and the half they fold it into: reused
@@ -728,13 +1064,53 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    // The full T24 table and its fold buffer share one allocation. Each
+    // row is a whole number of cache lines, so align just the first row.
+    fn table_slack(shape: Shape) -> usize {
+        const { assert!(ROW.is_multiple_of(8)); }
+        if cfg!(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))
+            && shape.depth() == 24 && shape.n_blocks() == 512
+        {
+            7
+        } else {
+            0
+        }
+    }
+
     pub fn new(shape: Shape) -> Self {
         let rows = 1usize << (shape.y_vars() - SKIP);
-        // SAFETY: every pass writes the rows it reads.
-        let table = unsafe { primitives::uninit_vec(rows * ROW + rows * ROW / 2) };
+        // SAFETY: every pass writes the rows it reads. Slack is never read.
+        let table = unsafe { primitives::uninit_vec(rows * ROW + rows * ROW / 2 + Self::table_slack(shape)) };
         let pads = vec![0u64; ROW << shape.seg_log()];
         Self { table, pads }
     }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        primitives::release::give(std::mem::take(&mut self.table));
+    }
+}
+
+/// The sparse reduction field and byte tables are fixed across all
+/// challenges. The dynamic field is still built from the transcript.
+fn fixed_tables() -> (&'static PowerField, &'static PolyEval) {
+    const T: F128 = F128::new(0x2ecf5bb745ec6a45, 0x08e3172783a23f37);
+    static SPARSE: std::sync::OnceLock<PowerField> = std::sync::OnceLock::new();
+    static SPARSE_EVAL: std::sync::OnceLock<PolyEval> = std::sync::OnceLock::new();
+    let f = SPARSE.get_or_init(|| {
+        let f = PowerField::new(T).expect("degree 128");
+        assert_eq!(f.split(&[0, 1])[1], [0x87, 0]);
+        f
+    });
+    (f, SPARSE_EVAL.get_or_init(|| PolyEval::new(T, 48)))
+}
+
+pub fn prepare_public_tables() {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    let _ = fixed_tables();
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+    let _ = crate::cycle::sqrt(F128::ONE);
 }
 
 /// Prove one layer, as `crates/verifier`'s `keccak.rs` checks it: a claim on the states `step`
@@ -767,17 +1143,59 @@ pub fn prove_layer(
 
     // The packs of a group, from sums of bit-level products. A pack's own sum is its product
     // polynomial at `s`, over both groups of the block.
+    let at_s = evals_at(&per_pack, s);
     let binary: [F128; GROUP] = std::array::from_fn(|q| {
         let half = claim.point[SKIP];
-        (F128::ONE + half) * poly_eval(&per_pack[q], s) + half * poly_eval(&per_pack[GROUP + q], s)
+        (F128::ONE + half) * at_s[q] + half * at_s[GROUP + q]
     });
-    // The claim's weights in the power basis, which Skip and the later rounds share. lvm6 `par-layer`: on the pool,
-    // with the later rounds' constants (`Round::new`), one task per position (the same elements)
+    // Skip still sees powers of the actual transcript point s. In the
+    // table phase the byte maps can directly produce coefficients in a
+    // sparse, fixed power basis at no extra cost per witness position.
+    // This root of X^128 + X^7 + X^2 + X + 1 in the native tower field
+    // was obtained by factoring the polynomial via binary trace splits.
+    let (table_field, round_eval) = if cfg!(all(target_arch = "x86_64", target_feature = "avx2")) {
+        let (f, ev) = fixed_tables();
+        (f, RoundEval::Borrowed(ev))
+    } else {
+        (&field, RoundEval::Owned(PolyEval::new(s, 48)))
+    };
     let w = &claim.weights;
-    let (polys, consts): (Vec<Element>, Vec<Element>) =
-        parallel::map_collect(BITS, |j| (field.to_poly(w[j]), field.to_poly(kappa * (w[j] + w[along(j, 2)]))))
+    let ordinary = |round_eval| {
+        let (polys, rows): (Vec<Element>, Vec<(Element, Element)>) =
+            parallel::map_collect(BITS, |j| {
+                let a = field.to_poly(w[j]);
+                let b = if std::ptr::eq(table_field, &field) { a } else { table_field.to_poly(w[j]) };
+                let c = table_field.to_poly(kappa * (w[j] + w[along(j, 2)]));
+                (a, (b, c))
+            })
             .into_iter()
             .unzip();
+        (polys, Round::new(table_field, &rows, round_eval))
+    };
+    let (polys, round) = cfg_select! {
+        all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq") => {
+            // An affine coordinate change would translate implicit zero
+            // rows too. Use it only for large, fully populated segments.
+            if shape.n_blocks() >= 512 && witness.written() == shape.n_blocks()
+                && shape.segments().is_power_of_two() && witness.zero_blocks() == 0
+                && let Some(plan) = crate::cycle::Plan::new(table_field, w, kappa)
+            {
+                let polys = parallel::map_collect(BITS, |j| field.to_poly(w[j]));
+                let round = Round {
+                    field: table_field,
+                    eval: round_eval,
+                    weights: Vec::new(),
+                    constant: Vec::new(),
+                    first_row: false,
+                    cycle: Some(plan),
+                };
+                (polys, round)
+            } else {
+                ordinary(round_eval)
+            }
+        }
+        _ => { ordinary(round_eval) }
+    };
     let mut sums = tracing::info_span!("Skip").in_scope(|| layer.skip_sums(claim, &polys, &field, s, &binary));
     let mut point = Vec::with_capacity(claim.point.len());
     for i in 0..SKIP {
@@ -801,16 +1219,17 @@ pub fn prove_layer(
     // The groups, blocks and segments, on a table in the power basis. Each pass over it writes the rows after the
     // one or two variables bound since the last one, and sums the next round's values over them, or the next
     // two rounds'.
-    let round = Round::new(&field, &polys, &consts, s);
     let mut layout = Rows {
         m: 2 * shape.n_blocks(),
         live: 2 * witness.written(),
         segments: 1 << shape.seg_log(),
     };
-    let (mut src, mut dst) = scratch.table.split_at_mut(layout.m * layout.segments * ROW);
+    let words = layout.m * layout.segments * ROW;
+    let start = if Scratch::table_slack(shape) != 0 { scratch.table.as_ptr().align_offset(64) } else { 0 };
+    let (mut src, mut dst) = scratch.table[start..][..words + words / 2].split_at_mut(words);
     let pads = &mut scratch.pads;
     let (mut values, mut quad) = tracing::info_span!("Tables")
-        .in_scope(|| layer.table(&round, &point, &claim.point[SKIP + 1..], layout, src, pads));
+        .in_scope(|| layer.table(&round, &field, kappa, &point, &claim.point[SKIP + 1..], layout, src, pads));
     let tail = tracing::info_span!("Tail").entered();
     // The challenges bound since the table was last written.
     let mut bound = Vec::with_capacity(2);
@@ -818,6 +1237,13 @@ pub fn prove_layer(
         let coeffs = round_coefficients(values.0, values.1, value, claim.point[i]);
         let challenge = bind(ps, &coeffs, &mut value, &mut point);
         bound.push(challenge);
+        if i + 1 == claim.point.len() {
+            debug_assert!(quad.is_none());
+            round.fold_final(src, layout, dst, pads, &bound);
+            bound.clear();
+            src = dst;
+            break;
+        }
         if let Some(quad) = quad.take() {
             // The next round's values are known: its variable is bound in the same pass.
             values = quad.at(challenge);
@@ -834,7 +1260,13 @@ pub fn prove_layer(
     // The bit positions, in the standard basis. The cube's entries past the positions are zero,
     // so the tables hold only the positions, and a zero where a round's last pair needs one.
     // lvm6 `par-layer`: on the pool (the same elements)
-    let t0: Vec<F128> = parallel::map_collect(BITS, |j| field.to_field(&get(table, BITS, j)));
+    let original = || parallel::map_collect(BITS, |j| table_field.to_field(&get(table, BITS, j)));
+    let t0: Vec<F128> = cfg_select! {
+        all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq") => {
+            round.cycle.as_ref().map_or_else(original, |plan| plan.decode(table_field, table))
+        }
+        _ => { original() }
+    };
     let mut tables: Vec<[F128; 4]> = (0..BITS)
         .map(|j| [claim.weights[j], t0[j], t0[along(j, 1)], t0[along(j, 2)]])
         .collect();
@@ -845,7 +1277,9 @@ pub fn prove_layer(
         }
         // lvm6 `par-layer`: the first rounds' sums and folds on the pool, in chunks of `LOCAL_CHUNK` pairs (sums in
         // `E` are exact, so any order gives the same element)
-        let par = tables.len() >= 4 * LOCAL_CHUNK;
+        // n1 (experiment b): the pooled rounds only when a table is large; LOCAL_PAR_MIN = usize::MAX runs every
+        // round on this thread.
+        let par = tables.len() >= LOCAL_PAR_MIN;
         let coeffs = if par {
             let n = tables.len().div_ceil(2 * LOCAL_CHUNK);
             parallel::map_reduce(
@@ -879,6 +1313,43 @@ pub fn prove_layer(
         point,
         weights: linear_transpose(&chi_weights(&eq_table(&local), beta)),
     }
+}
+
+/// The values at `s` of product polynomials (`PRODUCT_BITS` coefficients, constant first).
+///
+/// n1: as dot products with the powers of `s`, eight lane-wise products at a time, summed unreduced and reduced once
+/// per polynomial (field arithmetic is exact: the same elements as Horner's rule gives).
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
+fn evals_at(polys: &[[F128; PRODUCT_BITS]], s: F128) -> Vec<F128> {
+    use primitives::field::x8::{F128x8, Sum8};
+    const N: usize = PRODUCT_BITS.div_ceil(8);
+    const TAIL: usize = PRODUCT_BITS - 8 * (N - 1);
+    let mut powers = [F128::ZERO; 8 * N];
+    let mut power = F128::ONE;
+    for p in powers.iter_mut().take(PRODUCT_BITS) {
+        *p = power;
+        power *= s;
+    }
+    let powers: [F128x8; N] = std::array::from_fn(|k| F128x8::load(powers[8 * k..8 * k + 8].try_into().expect("eight")));
+    polys
+        .iter()
+        .map(|c| {
+            let mut acc = Sum8::ZERO;
+            for (k, &pw) in powers.iter().enumerate().take(N - 1) {
+                acc ^= F128x8::load(c[8 * k..8 * k + 8].try_into().expect("eight")).mul_sum(pw);
+            }
+            // the last coefficients, padded with zeros (their powers are zero as well)
+            let mut last = [F128::ZERO; 8];
+            last[..TAIL].copy_from_slice(&c[8 * (N - 1)..]);
+            acc ^= F128x8::load(&last).mul_sum(powers[N - 1]);
+            acc.reduce()
+        })
+        .collect()
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq")))]
+fn evals_at(polys: &[[F128; PRODUCT_BITS]], s: F128) -> Vec<F128> {
+    polys.iter().map(|c| poly_eval(c, s)).collect()
 }
 
 /// Send a normalized round of the sumcheck over the packs and segments and bind its variable.
