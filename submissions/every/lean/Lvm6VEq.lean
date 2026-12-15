@@ -197,19 +197,12 @@ theorem climb_eq : ∀ (m : Nat) (d : Digest) (q off : Nat) (g : Option (Digest 
     · rw [if_pos (by omega), if_pos h]
       exact hg
     · rw [if_neg (by omega), if_neg h]
-      have hq : pathQuery d (dg ((bl π).drop off)) (q % 2) =
-          (if q % 2 = 0 then Lvm.digestBytes (Multiproof.TruncatedMerkle.trimDigest d) ++ π.extract off (off + 32)
-            else π.extract off (off + 32) ++ Lvm.digestBytes (Multiproof.TruncatedMerkle.trimDigest d)) := by
+      have hq : toQ (if q % 2 = 0 then d.toList ++ ((bl π).drop off).take 32
+          else ((bl π).drop off).take 32 ++ d.toList) =
+          (if q % 2 = 0 then Lvm.digestBytes d ++ π.extract off (off + 32)
+            else π.extract off (off + 32) ++ Lvm.digestBytes d) := by
         apply ba_ext
-        have b : (dg ((bl π).drop off)).toList = ((bl π).drop off).take 32 := by
-          apply List.ext_getElem
-          · rw [Vector.length_toList, List.length_take, length_drop_bl]
-            omega
-          · intro i hi hj
-            simp only [Vector.getElem_toList, dg, Vector.getElem_ofFn, List.getElem_take]
-            rw [List.getD_eq_getElem]
-        by_cases w : q % 2 = 0 <;>
-          simp only [pathQuery, w, ite_true, ite_false, bl_toQ, bl_append, bl_digestBytes, bl_extract', b]
+        split <;> simp only [bl_toQ, bl_append, bl_digestBytes, bl_extract']
       simp only [OProg.bind]
       rw [hq]
       refine congrArg (OProg.query _) (funext fun d' => ?_)
@@ -344,6 +337,7 @@ theorem VS6_eq (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bo
         rfl
       rw [hseed]
       refine congrArg (OProg.query _) (funext fun st => ?_)
+      rw [scheme6V_atS]
       refine sim_walk sh vk dec π sh.sched [] (fun ns => .ret (F π ns.acc && decide (π.size ≤ ns.off)))
         (fun _ acc => .ret (dec ((bl π).take (hdrLen sh)) acc)) ?_ ⟨hdrLen sh, ByteArray.empty, st, [], [], [], 0⟩ ?_
       rotate_left
