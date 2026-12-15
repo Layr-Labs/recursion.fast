@@ -1,32 +1,131 @@
--- Pruned 32-byte Merkle multiproof codec for Shape B (`CompactB`).
--- Decodes deduplicated leaf rows and pruned Merkle sibling digests from a byte stream,
--- replays all leaf and internal node oracle queries in level-major order, and proves
--- both a query-count bound and opening-by-opening `OProg.runLog` replay equivalence
--- with `Lvm6.V.openN` / `Lvm6.V.climbN`.
+-- Pruned 224-bit bipartite truncated Merkle multiproof codec for Shape B (`CompactB`).
+-- Decodes deduplicated leaf rows (with L0 zero-lane strip; each batch's rows start on a byte) and
+-- pruned 224-bit (28-byte aligned) truncated Merkle sibling labels from a byte-aligned stream using
+-- flat per-level association lists and direct 65/66-byte query construction, replays all tagged leaf
+-- (`row ++ [0x00]`) and bipartite internal node (`pair ++ [0x01]` even / `pair ++ [0x02, 0x02]` odd)
+-- oracle queries in exact level-major order using `Lvm.Bip.pathQueryBip`, and proves both a query-count
+-- bound and opening-by-opening `OProg.runLog` replay equivalence with `Lvm.Bip.climbNBip`.
 import Lvm6VDrive
-import Std.Data.HashMap
+import MultiproofCodec
+import BipartiteVReplay
 
 set_option autoImplicit false
 
 namespace Lvm6.CompactB
 
-open RecursionFast Lvm Lvm6.V
+open RecursionFast Lvm Lvm.FS Lvm6.V
+open Lvm.Bip (trimDigest224 pathQueryBip climbNBip)
 
-/-- Byte stream reader over the compact multiproof payload. -/
+/-- Bit stream reader over the compact multiproof payload. -/
 structure Reader where
   input : ByteArray
-  next : Nat
+  next : Nat  -- Absolute bit offset in the opening payload.
 
+/-- The bits of the cursor's byte from the cursor on are zero (trivially true at a byte
+boundary): the unused high bits that the prover's `pack228` leaves zero after a batch's last
+label. -/
+def Reader.slackZero (r : Reader) : Bool :=
+  r.next % 8 == 0 || r.input.get! (r.next / 8) >>> UInt8.ofNat (r.next % 8) == 0
+
+/-- `k` bytes of `a` from index `i` on are zero (bytes past the end read as zero). -/
+def zeroFrom (a : ByteArray) : Nat → Nat → Bool
+  | _, 0 => true
+  | i, k + 1 => if a.get! i = 0 then zeroFrom a (i + 1) k else false
+
+/-- The rest of the payload from the cursor on is zero: the cursor byte's unused high bits and
+every byte after it (the prover's zero padding after the last batch). -/
+def Reader.restZero (r : Reader) : Bool :=
+  r.slackZero && zeroFrom r.input ((r.next + 7) / 8) (r.input.size - (r.next + 7) / 8)
+
+/-- Take `n` whole bytes, starting at the first byte boundary at or after the cursor; the bits
+skipped to reach it must be zero (`slackZero`). -/
 def Reader.take (r : Reader) (n : Nat) : Option (ByteArray × Reader) :=
-  if r.next + n ≤ r.input.size then
-    some (r.input.extract r.next (r.next + n), { r with next := r.next + n })
+  let start := (r.next + 7) / 8
+  if start + n ≤ r.input.size ∧ r.slackZero then
+    some (r.input.extract start (start + n), { r with next := 8 * (start + n) })
   else none
 
-/-- Read a full 32-byte digest from the payload stream. -/
+/-- Read a 224-bit (28-byte aligned) truncated label at the cursor: bytes 0..23, then four zero
+bytes (indices 24..27), then bytes 28..31 (stored contiguously as 28 bytes on the wire). -/
 def Reader.digest (r : Reader) : Option (Digest × Reader) :=
-  if r.next + 32 ≤ r.input.size then
-    some (Lvm.digestAt r.input r.next, { r with next := r.next + 32 })
+  let start := r.next / 8
+  if r.next % 8 = 0 ∧ start + 28 ≤ r.input.size then
+    let a := r.input
+    let arr : Array UInt8 := #[
+      a.get! start, a.get! (start + 1), a.get! (start + 2), a.get! (start + 3),
+      a.get! (start + 4), a.get! (start + 5), a.get! (start + 6), a.get! (start + 7),
+      a.get! (start + 8), a.get! (start + 9), a.get! (start + 10), a.get! (start + 11),
+      a.get! (start + 12), a.get! (start + 13), a.get! (start + 14), a.get! (start + 15),
+      a.get! (start + 16), a.get! (start + 17), a.get! (start + 18), a.get! (start + 19),
+      a.get! (start + 20), a.get! (start + 21), a.get! (start + 22), a.get! (start + 23),
+      0, 0, 0, 0,
+      a.get! (start + 24), a.get! (start + 25), a.get! (start + 26), a.get! (start + 27)
+    ]
+    some (⟨arr, by simp [arr]⟩, { r with next := r.next + 224 })
   else none
+
+/-! ## Controls: the reader inverts the prover's aligned 224-bit (28-byte) packing -/
+
+/-- Two 28-byte labels packed back to back, followed by the next batch's first row byte (`0xA5`). -/
+private def ctlPayload : ByteArray := ⟨#[
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  25, 26, 27, 28,
+  101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
+  120, 121, 122, 123, 124, 125, 126, 127, 128,
+  165]⟩
+
+/-- The first 28-byte label (at bit 0) decodes with zero bytes at indices 24..27. -/
+theorem digest_ctl_first : (Reader.digest ⟨ctlPayload, 0⟩).map (fun p => (p.1.toList, p.2.next)) =
+    some ([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+      0, 0, 0, 0, 25, 26, 27, 28], 224) := by
+  decide +kernel
+
+/-- The second 28-byte label starts aligned at bit 224 (byte 28). -/
+theorem digest_ctl_second :
+    (Reader.digest ⟨ctlPayload, 224⟩).map (fun p => (p.1.toList, p.2.next)) =
+    some ([
+      101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
+      119, 120, 121, 122, 123, 124, 0, 0, 0, 0, 125, 126, 127, 128], 448) := by
+  decide +kernel
+
+/-- After two 28-byte labels the cursor (bit 448 = byte 56) is byte-aligned and reads `0xA5`. -/
+theorem take_ctl_aligned :
+    (Reader.take ⟨ctlPayload, 448⟩ 1).map (fun p => (p.1.data.toList, p.2.next)) =
+      some ([165], 456) := by
+  decide +kernel
+
+/-- One 28-byte label followed by two zero padding bytes. -/
+private def ctlEnd : ByteArray := ⟨#[
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  25, 26, 27, 28, 0, 0]⟩
+
+/-- After the last label, trailing zero padding bytes are accepted. -/
+theorem restZero_ctl_pad : Reader.restZero ⟨ctlEnd, 224⟩ = true := by decide +kernel
+
+/-- Negative: a nonzero byte after the last label is rejected. -/
+theorem restZero_ctl_byte : Reader.restZero ⟨ctlPayload, 224⟩ = false := by decide +kernel
+
+/-- Negative: a 28-byte label does not fit in the 1 byte remaining at bit 448. -/
+theorem digest_ctl_short : (Reader.digest ⟨ctlPayload, 448⟩).isNone = true := by decide +kernel
+
+/-- Control: `trimDigest224` forgets exactly bytes 24..27. -/
+theorem trimDigest224_ctl_zero :
+    trimDigest224 (((((Vector.replicate 32 (0 : UInt8)).set 24 0xFF).set 25 0xFF).set 26 0xFF).set 27 0xFF) =
+      trimDigest224 (Vector.replicate 32 0) := by
+  decide +kernel
+
+/-- Negative control: byte 28 stays in the 224-bit label. -/
+theorem trimDigest224_ctl_high :
+    trimDigest224 ((Vector.replicate 32 (0 : UInt8)).set 28 0x01) ≠
+      trimDigest224 (Vector.replicate 32 0) := by
+  decide +kernel
+
+/-- Negative control: byte 23 stays in the 224-bit label. -/
+theorem trimDigest224_ctl_low :
+    trimDigest224 ((Vector.replicate 32 (0 : UInt8)).set 23 0x80) ≠
+      trimDigest224 (Vector.replicate 32 0) := by
+  decide +kernel
 
 /-- One opening being reconstructed bottom-up. -/
 structure Prefix where
@@ -38,60 +137,184 @@ structure Prefix where
 def Prefix.key (level : Nat) (p : Prefix) : Nat :=
   p.position >>> level
 
-/-- Parent hash input matching `Lvm6.V.climbN` (`bit = false` -> `cur || sib`, `bit = true` -> `sib || cur`). -/
-def branchInput (bit : Bool) (cur sib : Digest) : ByteArray :=
-  if bit then Lvm.digestBytes sib ++ Lvm.digestBytes cur
-  else Lvm.digestBytes cur ++ Lvm.digestBytes sib
+/-- Direct 65/66-byte bipartite parent hash input (`trimDigest224 cur || sib` or `sib || trimDigest224 cur`,
+appending `[0x01]` on even `level` and `[0x02, 0x02]` on odd `level`). -/
+def branchInputBip (level : Nat) (bit : Bool) (cur sib : Digest) : ByteArray :=
+  if level % 2 = 0 then
+    if bit then
+      ⟨#[sib[0], sib[1], sib[2], sib[3], sib[4], sib[5], sib[6], sib[7],
+         sib[8], sib[9], sib[10], sib[11], sib[12], sib[13], sib[14], sib[15],
+         sib[16], sib[17], sib[18], sib[19], sib[20], sib[21], sib[22], sib[23],
+         sib[24], sib[25], sib[26], sib[27], sib[28], sib[29], sib[30], sib[31],
+         cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7],
+         cur[8], cur[9], cur[10], cur[11], cur[12], cur[13], cur[14], cur[15],
+         cur[16], cur[17], cur[18], cur[19], cur[20], cur[21], cur[22], cur[23],
+         (0 : UInt8), (0 : UInt8), (0 : UInt8), (0 : UInt8), cur[28], cur[29], cur[30], cur[31],
+         (1 : UInt8)]⟩
+    else
+      ⟨#[cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7],
+         cur[8], cur[9], cur[10], cur[11], cur[12], cur[13], cur[14], cur[15],
+         cur[16], cur[17], cur[18], cur[19], cur[20], cur[21], cur[22], cur[23],
+         (0 : UInt8), (0 : UInt8), (0 : UInt8), (0 : UInt8), cur[28], cur[29], cur[30], cur[31],
+         sib[0], sib[1], sib[2], sib[3], sib[4], sib[5], sib[6], sib[7],
+         sib[8], sib[9], sib[10], sib[11], sib[12], sib[13], sib[14], sib[15],
+         sib[16], sib[17], sib[18], sib[19], sib[20], sib[21], sib[22], sib[23],
+         sib[24], sib[25], sib[26], sib[27], sib[28], sib[29], sib[30], sib[31],
+         (1 : UInt8)]⟩
+  else
+    if bit then
+      ⟨#[sib[0], sib[1], sib[2], sib[3], sib[4], sib[5], sib[6], sib[7],
+         sib[8], sib[9], sib[10], sib[11], sib[12], sib[13], sib[14], sib[15],
+         sib[16], sib[17], sib[18], sib[19], sib[20], sib[21], sib[22], sib[23],
+         sib[24], sib[25], sib[26], sib[27], sib[28], sib[29], sib[30], sib[31],
+         cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7],
+         cur[8], cur[9], cur[10], cur[11], cur[12], cur[13], cur[14], cur[15],
+         cur[16], cur[17], cur[18], cur[19], cur[20], cur[21], cur[22], cur[23],
+         (0 : UInt8), (0 : UInt8), (0 : UInt8), (0 : UInt8), cur[28], cur[29], cur[30], cur[31],
+         (2 : UInt8), (2 : UInt8)]⟩
+    else
+      ⟨#[cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7],
+         cur[8], cur[9], cur[10], cur[11], cur[12], cur[13], cur[14], cur[15],
+         cur[16], cur[17], cur[18], cur[19], cur[20], cur[21], cur[22], cur[23],
+         (0 : UInt8), (0 : UInt8), (0 : UInt8), (0 : UInt8), cur[28], cur[29], cur[30], cur[31],
+         sib[0], sib[1], sib[2], sib[3], sib[4], sib[5], sib[6], sib[7],
+         sib[8], sib[9], sib[10], sib[11], sib[12], sib[13], sib[14], sib[15],
+         sib[16], sib[17], sib[18], sib[19], sib[20], sib[21], sib[22], sib[23],
+         sib[24], sib[25], sib[26], sib[27], sib[28], sib[29], sib[30], sib[31],
+         (2 : UInt8), (2 : UInt8)]⟩
+
+private theorem digest_toList_eq' (v : Digest) :
+    v.toList = [v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+                v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
+                v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23],
+                v[24], v[25], v[26], v[27], v[28], v[29], v[30], v[31]] := by
+  apply List.ext_getElem
+  · simp
+  · intro i hi _
+    have hi32 : i < 32 := by simpa using hi
+    simp only [Vector.getElem_toList]
+    interval_cases i <;> rfl
+
+private theorem trimDigest224_toList_eq (v : Digest) :
+    (trimDigest224 v).toList =
+      [v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+       v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
+       v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23],
+       0, 0, 0, 0, v[28], v[29], v[30], v[31]] := by
+  apply List.ext_getElem
+  · simp
+  · intro i hi _
+    have hi32 : i < 32 := by simpa using hi
+    simp only [Vector.getElem_toList, trimDigest224]
+    interval_cases i <;> simp
+
+/-- `branchInputBip` is `Lvm.Bip.pathQueryBip`. -/
+theorem branchInputBip_eq (level : Nat) (bit : Bool) (cur sib : Digest) :
+    branchInputBip level bit cur sib = pathQueryBip level cur sib (if bit then 1 else 0) := by
+  by_cases hl : level % 2 = 0 <;> cases bit <;>
+  · apply ByteArray.ext
+    apply Array.toList_inj.mp
+    simp only [branchInputBip, pathQueryBip, hl, ite_true, ite_false, show (1 : Nat) ≠ 0 by decide,
+      Lvm.FS.toQ, List.toList_toArray]
+    rw [trimDigest224_toList_eq, digest_toList_eq']
+    rfl
 
 /-- Sequential map over `OProg`. -/
 def mapO {α β : Type} (f : α → OProg β) : List α → OProg (List β)
   | [] => .ret []
   | x :: xs => (f x).bind fun y => (mapO f xs).bind fun ys => .ret (y :: ys)
 
-private def rowData (rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
-    (r : Reader) : Option (ByteArray × Std.HashMap Nat ByteArray × Reader) :=
-  match table.get? p with
-  | some row => if row.size = rowBytes then some (row, table, r) else none
-  | none => do
-    let (row, next) ← r.take rowBytes
-    if row.size = rowBytes then some (row, table.insert p row, next) else none
+/-- `OProg.bind` is associative. -/
+theorem OProg.bind_assoc' {α β γ : Type} (p : OProg α) (f : α → OProg β) (g : β → OProg γ) :
+    (p.bind f).bind g = p.bind fun a => (f a).bind g := by
+  induction p with
+  | ret a => rfl
+  | query q k ih => exact congrArg (OProg.query q) (funext ih)
 
-def readRowsAux (rowBytes : Nat) :
-    List Nat → Std.HashMap Nat ByteArray → Reader → Option (List (Nat × ByteArray) × Reader)
+/-- `mapO` with an accumulator: each query sits under one open `bind`, not one per element before it. -/
+def mapOAcc {α β : Type} (f : α → OProg β) : List β → List α → OProg (List β)
+  | acc, [] => .ret acc.reverse
+  | acc, x :: xs => (f x).bind fun y => mapOAcc f (y :: acc) xs
+
+theorem mapOAcc_eq {α β : Type} (f : α → OProg β) : ∀ (acc : List β) (xs : List α),
+    mapOAcc f acc xs = (mapO f xs).bind fun ys => .ret (acc.reverse ++ ys)
+  | acc, [] => by simp [mapOAcc, mapO, OProg.bind]
+  | acc, x :: xs => by
+    simp only [mapOAcc, mapO, OProg.bind_assoc', OProg.bind]
+    congr 1
+    funext y
+    rw [mapOAcc_eq f (y :: acc) xs, List.reverse_cons]
+    simp only [List.append_assoc, List.singleton_append]
+
+theorem OProg.bind_ret' {α : Type} (p : OProg α) : p.bind OProg.ret = p := by
+  induction p with
+  | ret a => rfl
+  | query q k ih => exact congrArg (OProg.query q) (funext ih)
+
+/-- The fast `mapO`. -/
+def mapOF {α β : Type} (f : α → OProg β) (xs : List α) : OProg (List β) := mapOAcc f [] xs
+
+theorem mapOF_eq {α β : Type} : @mapOF α β = @mapO α β := by
+  funext f xs
+  rw [mapOF, mapOAcc_eq]
+  exact OProg.bind_ret' _
+
+/-- Flat association-list lookup for small per-level tables (`≤ 64` entries). -/
+@[inline] def assocGet? {α : Type} (k : Nat) : List (Nat × α) → Option α
+  | [] => none
+  | (k', v) :: rest => if k' == k then some v else assocGet? k rest
+
+private def rowData (rowBytes zeros omitted : Nat) (restoreRow : Nat → ByteArray → ByteArray)
+    (p : Nat) (table : List (Nat × ByteArray)) (r : Reader) :
+    Option (ByteArray × List (Nat × ByteArray) × Reader) :=
+  match assocGet? p table with
+  | some row => if row.size = rowBytes then some (row, table, r) else none
+  | none =>
+    if zeros + omitted ≤ rowBytes then do
+      let (raw, next) ← r.take (rowBytes - zeros - omitted)
+      let body := if zeros = 0 then raw else ByteArray.mk (Array.replicate zeros 0) ++ raw
+      let row := if omitted = 0 then body else restoreRow p body
+      if row.size = rowBytes then some (row, (p, row) :: table, next) else none
+    else none
+
+def readRowsAux (rowBytes zeros omitted : Nat) (restoreRow : Nat → ByteArray → ByteArray) :
+    List Nat → List (Nat × ByteArray) → Reader → Option (List (Nat × ByteArray) × Reader)
   | [], _, r => some ([], r)
   | p :: ps, table, r => do
-    let (row, known, next) ← rowData rowBytes p table r
-    let (out, reader) ← readRowsAux rowBytes ps known next
+    let (row, known, next) ← rowData rowBytes zeros omitted restoreRow p table r
+    let (out, reader) ← readRowsAux rowBytes zeros omitted restoreRow ps known next
     pure ((p, row) :: out, reader)
 
 /-- Read one row at the first occurrence of its position and reuse it on repeats. -/
-def readRows (rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    Option (List (Nat × ByteArray) × Reader) :=
-  readRowsAux rowBytes ps {} r
+def readRows (rowBytes zeros omitted : Nat) (restoreRow : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (r : Reader) : Option (List (Nat × ByteArray) × Reader) :=
+  readRowsAux rowBytes zeros omitted restoreRow ps [] r
 
-/-- Collect all current-level digests keyed by `position >>> level`, verifying consistency on repeats. -/
-def rememberCurrent (level : Nat) (ps : List Prefix) : Option (Std.HashMap Nat Digest) := do
-  let mut known : Std.HashMap Nat Digest := {}
-  for p in ps do
+def rememberCurrentAux (level : Nat) :
+    List Prefix → List (Nat × Digest) → Option (List (Nat × Digest))
+  | [], known => some known
+  | p :: ps, known =>
     let key := p.key level
-    if let some old := known.get? key then
-      if old != p.current then
-        return ← none
-    else
-      known := known.insert key p.current
-  pure known
+    let digest := trimDigest224 p.current
+    match assocGet? key known with
+    | some old => if old != digest then none else rememberCurrentAux level ps known
+    | none => rememberCurrentAux level ps ((key, digest) :: known)
 
-private def siblingData (level : Nat) (p : Prefix) (known : Std.HashMap Nat Digest)
-    (r : Reader) : Option (Digest × Std.HashMap Nat Digest × Reader) :=
+/-- Collect all current-level trimmed digests keyed by `position >>> level`, verifying consistency on repeats. -/
+def rememberCurrent (level : Nat) (ps : List Prefix) : Option (List (Nat × Digest)) :=
+  rememberCurrentAux level ps []
+
+private def siblingData (level : Nat) (p : Prefix) (known : List (Nat × Digest))
+    (r : Reader) : Option (Digest × List (Nat × Digest) × Reader) :=
   let key := p.key level ^^^ 1
-  match known.get? key with
+  match assocGet? key known with
   | some d => some (d, known, r)
   | none => do
     let (d, next) ← r.digest
-    pure (d, known.insert key d, next)
+    pure (d, (key, d) :: known, next)
 
 def assignSiblings (level : Nat) :
-    List Prefix → Std.HashMap Nat Digest → Reader → Option (List (Prefix × Digest) × Reader)
+    List Prefix → List (Nat × Digest) → Reader → Option (List (Prefix × Digest) × Reader)
   | [], _, r => some ([], r)
   | p :: ps, table, r => do
     let (sibling, known, next) ← siblingData level p table r
@@ -104,10 +327,10 @@ def readSiblings (level : Nat) (ps : List Prefix) (r : Reader) :
   assignSiblings level ps known r
 
 def hashLeaf (p : Nat × ByteArray) : OProg Prefix :=
-  .query p.2 fun digest => .ret ⟨p.1, p.2, digest, []⟩
+  .query (p.2.push 0) fun digest => .ret ⟨p.1, p.2, digest, []⟩
 
 def hashParent (level : Nat) (p : Prefix × Digest) : OProg Prefix :=
-  .query (branchInput (p.1.position.testBit level) p.1.current p.2) fun digest =>
+  .query (branchInputBip level (p.1.position.testBit level) p.1.current p.2) fun digest =>
     .ret { p.1 with current := digest, siblingsRev := p.2 :: p.1.siblingsRev }
 
 def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefix × Reader))
@@ -116,14 +339,15 @@ def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefi
     match readSiblings level ps r with
     | none => .ret none
     | some (next, reader) =>
-      (mapO (hashParent level) next).bind fun hashed => climb left (level + 1) hashed reader
+      (mapOF (hashParent level) next).bind fun hashed => climb left (level + 1) hashed reader
 
-/-- Decode and authenticate a batch of `ps` openings of depth `depth` and leaf size `rowBytes`. -/
-def openCompressed (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    OProg (Option (List Prefix × Reader)) :=
-  match readRows rowBytes ps r with
+/-- Decode and authenticate a batch of `ps` openings of depth `depth`, leaf size `rowBytes`,
+`zeros` omitted leading zero bytes, and `omitted` recovered bytes per unique leaf row. -/
+def openCompressed (depth rowBytes zeros omitted : Nat) (restoreRow : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (r : Reader) : OProg (Option (List Prefix × Reader)) :=
+  match readRows rowBytes zeros omitted restoreRow ps r with
   | none => .ret none
-  | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
+  | some (rows, next) => (mapOF hashLeaf rows).bind fun heads => climb depth 0 heads next
 
 /-! ## Basic structural lemmas -/
 
@@ -172,18 +396,19 @@ theorem evalOracle_mapO {α β : Type} (H : ByteArray → Digest) (f : α → OP
     rw [hq, hf x, ih.1, he, List.length_cons, List.length_cons, ih.2]
     exact ⟨by omega, rfl⟩
 
-theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
+theorem readRowsAux_props (rowBytes zeros omitted : Nat) (restoreRow : Nat → ByteArray → ByteArray)
+    (ps : List Nat) (tbl : List (Nat × ByteArray))
     (r : Reader) (out : List (Nat × ByteArray)) (next : Reader)
-    (ok : readRowsAux rowBytes ps tbl r = some (out, next)) :
+    (ok : readRowsAux rowBytes zeros omitted restoreRow ps tbl r = some (out, next)) :
     out.map Prod.fst = ps ∧ ∀ x ∈ out, x.2.size = rowBytes := by
   induction ps generalizing tbl r out next with
   | nil => cases ok; exact ⟨rfl, by simp⟩
   | cons p ps ih =>
-    cases hrow : rowData rowBytes p tbl r with
+    cases hrow : rowData rowBytes zeros omitted restoreRow p tbl r with
     | none => simp [readRowsAux, hrow] at ok
     | some entry =>
       obtain ⟨row, known, reader⟩ := entry
-      cases htail : readRowsAux rowBytes ps known reader with
+      cases htail : readRowsAux rowBytes zeros omitted restoreRow ps known reader with
       | none => simp [readRowsAux, hrow, htail] at ok
       | some entry =>
         obtain ⟨os, r'⟩ := entry
@@ -192,27 +417,28 @@ theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Na
         obtain ⟨hp, hsz⟩ := ih known reader os r' htail
         have hrowSz : row.size = rowBytes := by
           unfold rowData at hrow
-          cases ht : tbl.get? p with
+          cases ht : assocGet? p tbl with
           | some prev =>
             simp only [ht] at hrow
             split at hrow
             · cases hrow; assumption
             · cases hrow
           | none =>
-            simp only [ht, bind, Option.bind] at hrow
-            cases htk : r.take rowBytes with
-            | none => simp [htk] at hrow
-            | some pair =>
-              simp only [htk] at hrow
-              split at hrow
-              · cases hrow; assumption
-              · cases hrow
+            simp only [ht] at hrow
+            split at hrow
+            · simp only [bind, Option.bind] at hrow
+              cases htk : r.take (rowBytes - zeros - omitted) with
+              | none => simp [htk] at hrow
+              | some pair =>
+                simp only [htk] at hrow
+                split_ifs at hrow <;> (cases hrow; assumption)
+            · cases hrow
         refine ⟨by simp [hp], fun x hx => ?_⟩
         rcases List.mem_cons.mp hx with rfl | hx'
         · exact hrowSz
         · exact hsz x hx'
 
-theorem assignSiblings_firsts (level : Nat) (ps : List Prefix) (tbl : Std.HashMap Nat Digest)
+theorem assignSiblings_firsts (level : Nat) (ps : List Prefix) (tbl : List (Nat × Digest))
     (r : Reader) (out : List (Prefix × Digest)) (next : Reader)
     (ok : assignSiblings level ps tbl r = some (out, next)) :
     out.map Prod.fst = ps := by
@@ -246,6 +472,7 @@ theorem climb_queries_le (H : ByteArray → Digest) :
   | 0, _, _, _ => by simp [climb, OProg.queries]
   | left + 1, level, ps, r => by
     unfold climb
+    rw [mapOF_eq]
     cases hs : readSiblings level ps r with
     | none => simp [OProg.queries]
     | some pair =>
@@ -262,15 +489,17 @@ theorem climb_queries_le (H : ByteArray → Digest) :
       have : ps.length + ps.length * left = ps.length * (left + 1) := by ring
       omega
 
-theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
-    ((openCompressed depth rowBytes ps r).queries H).length ≤ ps.length * (1 + depth) := by
+theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes zeros omitted : Nat)
+    (restoreRow : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader) :
+    ((openCompressed depth rowBytes zeros omitted restoreRow ps r).queries H).length ≤ ps.length * (1 + depth) := by
   unfold openCompressed
-  cases hr : readRows rowBytes ps r with
+  rw [mapOF_eq]
+  cases hr : readRows rowBytes zeros omitted restoreRow ps r with
   | none => simp [OProg.queries]
   | some pair =>
     obtain ⟨rows, next⟩ := pair
     have hlen : rows.length = ps.length := by
-      have := congrArg List.length (readRowsAux_props rowBytes ps {} r rows next hr).1
+      have := congrArg List.length (readRowsAux_props rowBytes zeros omitted restoreRow ps [] r rows next hr).1
       simpa using this
     rw [OProg.queries_bind]
     have hm := evalOracle_mapO H hashLeaf rows (fun _ => by simp [hashLeaf, OProg.queries])
@@ -280,21 +509,21 @@ theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : N
     have : ps.length + ps.length * depth = ps.length * (1 + depth) := by ring
     omega
 
-/-! ## `runLog` replay correspondence with `Lvm6.V.climbN` / `openN` -/
+/-! ## `runLog` replay correspondence with `Lvm.Bip.climbNBip` / `openNBip` -/
 
-/-- A climb of `n` steps starting at `level`, position `pos`, digest `cur`, along `sibs`, reaching `top`,
-replays against `L` (every parent query is answered by `L`). -/
+/-- A bipartite climb of `n` steps starting at `level`, position `pos`, digest `cur`, along `sibs`,
+reaching `top`, replays against `L` (every parent query is answered by `L`). -/
 def ClimbLog (L : Log) : Nat → Nat → Nat → Digest → List Digest → Digest → Prop
   | 0, _, _, cur, [], top => cur = top
   | n + 1, level, pos, cur, s :: ss, top =>
-    ∃ e, (L.find? fun x => x.1 = branchInput (pos.testBit level) cur s) = some e ∧
+    ∃ e, (L.find? fun x => x.1 = branchInputBip level (pos.testBit level) cur s) = some e ∧
       ClimbLog L n (level + 1) pos e.2 ss top
   | _, _, _, _, _, _ => False
 
 theorem ClimbLog.snoc {L : Log} :
     ∀ {n level pos cur ss mid s e},
       ClimbLog L n level pos cur ss mid →
-      (L.find? fun x => x.1 = branchInput (pos.testBit (level + n)) mid s) = some e →
+      (L.find? fun x => x.1 = branchInputBip (level + n) (pos.testBit (level + n)) mid s) = some e →
       ClimbLog L (n + 1) level pos cur (ss ++ [s]) e.2
   | 0, level, pos, cur, [], mid, s, e, h, he => by
     subst h
@@ -303,10 +532,10 @@ theorem ClimbLog.snoc {L : Log} :
     refine ⟨e₀, h0, ClimbLog.snoc hrest ?_⟩
     simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using he
 
-/-- A reconstructed `Prefix` at depth `level` replays cleanly in `L`. -/
+/-- A reconstructed `Prefix` at depth `level` replays cleanly in `L` under bipartite tagged queries. -/
 def PrefixOk (L : Log) (rowBytes level : Nat) (p : Prefix) : Prop :=
   p.row.size = rowBytes ∧ p.siblingsRev.length = level ∧
-    ∃ e₀, (L.find? fun x => x.1 = p.row) = some e₀ ∧
+    ∃ e₀, (L.find? fun x => x.1 = p.row.push 0) = some e₀ ∧
       ClimbLog L level 0 p.position e₀.2 p.siblingsRev.reverse p.current
 
 theorem mapO_runLog {α β : Type} (L : Log) (f : α → OProg β) :
@@ -334,6 +563,7 @@ theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
     exact ⟨rfl, hok⟩
   | left + 1, level, ps, r, out, r', hok, hrun => by
     unfold climb at hrun
+    rw [mapOF_eq] at hrun
     cases hs : readSiblings level ps r with
     | none => simp [hs, OProg.runLog] at hrun
     | some pair =>
@@ -381,18 +611,20 @@ theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
 
 /-- **Main replay theorem for `openCompressed`**: every accepted compact batch yields
 prefixes in exact query order whose leaves and Merkle paths replay in `L`. -/
-theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat) (r : Reader)
+theorem openCompressed_runLog_ok (L : Log) (depth rowBytes zeros omitted : Nat)
+    (restoreRow : Nat → ByteArray → ByteArray) (ps : List Nat) (r : Reader)
     (out : List Prefix) (r' : Reader)
-    (hrun : (openCompressed depth rowBytes ps r).runLog L = some (some (out, r'))) :
+    (hrun : (openCompressed depth rowBytes zeros omitted restoreRow ps r).runLog L = some (some (out, r'))) :
     out.map Prefix.position = ps ∧ ∀ p ∈ out, PrefixOk L rowBytes depth p := by
   unfold openCompressed at hrun
-  cases hr : readRows rowBytes ps r with
+  rw [mapOF_eq] at hrun
+  cases hr : readRows rowBytes zeros omitted restoreRow ps r with
   | none => simp [hr, OProg.runLog] at hrun
   | some pair =>
     obtain ⟨rows, next⟩ := pair
     rw [hr, OProg.runLog_bind] at hrun
     obtain ⟨heads, hmap, hclimb⟩ := Option.bind_eq_some_iff.mp hrun
-    obtain ⟨hpos0, hsz0⟩ := readRowsAux_props rowBytes ps {} r rows next hr
+    obtain ⟨hpos0, hsz0⟩ := readRowsAux_props rowBytes zeros omitted restoreRow ps [] r rows next hr
     have hf := mapO_runLog L hashLeaf rows heads hmap
     have hpos1 : heads.map Prefix.position = rows.map Prod.fst := by
       clear hclimb hr hpos0 hsz0 hmap hrun
@@ -422,52 +654,79 @@ theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat
     obtain ⟨hpos2, hok2⟩ := climb_runLog_ok L rowBytes depth 0 heads next out r' hok0 hclimb
     exact ⟨by rw [hpos2, hpos1, hpos0], by simpa using hok2⟩
 
-/-! ## Bridging `ClimbLog` to `Lvm6.V.climbN` -/
+/-! ## Bridging `ClimbLog` to `Lvm.Bip.climbNBip` -/
 
 theorem testBit_eq_div_mod (pos level : Nat) :
     (pos.testBit level = false ↔ (pos / 2 ^ level) % 2 = 0) := by
   simp [Nat.testBit, Nat.shiftRight_eq_div_pow]
 
-theorem climbN_of_ClimbLog (L : Log) (raw : ByteArray) :
+private theorem append_digestBytes_push1_eq_toQ (a b : Digest) :
+    (Lvm.digestBytes a ++ Lvm.digestBytes b).push 1 = FS.toQ ((a.toList ++ b.toList) ++ [1]) := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp [Lvm.digestBytes, FS.toQ, Vector.toList, ByteArray.data_push]
+
+private theorem append_digestBytes_push22_eq_toQ (a b : Digest) :
+    ((Lvm.digestBytes a ++ Lvm.digestBytes b).push 2).push 2 =
+      FS.toQ ((a.toList ++ b.toList) ++ [2, 2]) := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp [Lvm.digestBytes, FS.toQ, Vector.toList, ByteArray.data_push, List.append_assoc]
+
+theorem climbNBip_of_ClimbLog (L : Log) (raw : ByteArray) :
     ∀ (n level pos : Nat) (cur top : Digest) (sibs : List Digest) (off : Nat)
       (k : Digest → Nat → OProg Bool),
       ClimbLog L n level pos cur sibs top →
       off + 32 * n ≤ raw.size →
       (∀ j < n, raw.extract (off + 32 * j) (off + 32 * j + 32) = Lvm.digestBytes (sibs.getD j Lvm.zeroDigest)) →
-      (Lvm6.V.climbN raw n cur (pos / 2 ^ level) off k).runLog L = (k top (off + 32 * n)).runLog L
+      (climbNBip raw level n cur (pos / 2 ^ level) off k).runLog L = (k top (off + 32 * n)).runLog L
   | 0, level, pos, cur, top, sibs, off, k, hcl, _, _ => by
     cases sibs with
     | nil =>
       cases hcl
-      simp [Lvm6.V.climbN]
+      simp [climbNBip]
     | cons _ _ => exact False.elim hcl
   | n + 1, level, pos, cur, top, sibs, off, k, hcl, hsz, hex => by
     cases sibs with
     | nil => exact False.elim hcl
     | cons s ss =>
       obtain ⟨e, he, hrest⟩ := hcl
-      unfold Lvm6.V.climbN
+      unfold climbNBip
       rw [if_neg (by omega)]
+      dsimp only
       have hex0 : raw.extract off (off + 32) = Lvm.digestBytes s := by
         simpa using hex 0 (Nat.zero_lt_succ n)
-      have hq : (if (pos / 2 ^ level) % 2 = 0 then Lvm.digestBytes cur ++ raw.extract off (off + 32)
-          else raw.extract off (off + 32) ++ Lvm.digestBytes cur) =
-          branchInput (pos.testBit level) cur s := by
-        rw [hex0, branchInput]
+      have hq : (if level % 2 = 0 then
+            (if (pos / 2 ^ level) % 2 = 0 then
+              Lvm.digestBytes (trimDigest224 cur) ++ raw.extract off (off + 32)
+            else raw.extract off (off + 32) ++ Lvm.digestBytes (trimDigest224 cur)).push 1
+          else
+            ((if (pos / 2 ^ level) % 2 = 0 then
+              Lvm.digestBytes (trimDigest224 cur) ++ raw.extract off (off + 32)
+            else raw.extract off (off + 32) ++ Lvm.digestBytes (trimDigest224 cur)).push 2).push 2) =
+          branchInputBip level (pos.testBit level) cur s := by
+        rw [hex0, branchInputBip_eq]
         cases hb : pos.testBit level
-        · rw [if_pos ((testBit_eq_div_mod pos level).mp hb)]
-          rfl
+        · have h0 := (testBit_eq_div_mod pos level).mp hb
+          by_cases hl : level % 2 = 0
+          · simp only [h0, hl, ↓reduceIte, pathQueryBip, Bool.false_eq_true]
+            exact append_digestBytes_push1_eq_toQ (trimDigest224 cur) s
+          · simp only [h0, hl, ↓reduceIte, pathQueryBip, Bool.false_eq_true]
+            exact append_digestBytes_push22_eq_toQ (trimDigest224 cur) s
         · have hne : (pos / 2 ^ level) % 2 ≠ 0 := by
             intro h0
             have := (testBit_eq_div_mod pos level).mpr h0
             rw [hb] at this; cases this
-          rw [if_neg hne]
-          rfl
+          by_cases hl : level % 2 = 0
+          · simp only [hne, hl, ↓reduceIte, pathQueryBip, one_ne_zero]
+            exact append_digestBytes_push1_eq_toQ s (trimDigest224 cur)
+          · simp only [hne, hl, ↓reduceIte, pathQueryBip, one_ne_zero]
+            exact append_digestBytes_push22_eq_toQ s (trimDigest224 cur)
       simp only [OProg.runLog, hq, he, Option.bind_some]
       have hdiv : (pos / 2 ^ level) / 2 = pos / 2 ^ (level + 1) := by
         rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
       rw [hdiv]
-      have ih := climbN_of_ClimbLog L raw n (level + 1) pos e.2 top ss (off + 32) k hrest (by omega) (fun j hj => by
+      have ih := climbNBip_of_ClimbLog L raw n (level + 1) pos e.2 top ss (off + 32) k hrest (by omega) (fun j hj => by
         have h1 := hex (j + 1) (Nat.succ_lt_succ hj)
         have ha : off + 32 + 32 * j = off + 32 * (j + 1) := by omega
         rw [ha]
