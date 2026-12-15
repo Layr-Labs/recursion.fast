@@ -82,6 +82,82 @@ impl<F: Scalar, S: Search> ProverState<F, S> {
         }
     }
 
+    /// Save a v6 transcript checkpoint for local nonce-fit backtracking.
+    pub fn checkpoint(&self) -> fs6::transcript::Checkpoint {
+        match &self.fs {
+            Backend::Chain(c) => {
+                assert!(c.ground.is_none(), "checkpoint requires no pending grind");
+                c.t.checkpoint()
+            }
+            Backend::Sponge(_) => panic!("checkpoint requires v6 state"),
+        }
+    }
+
+    /// Restore a previously saved v6 transcript checkpoint.
+    pub fn restore(&mut self, cp: &fs6::transcript::Checkpoint) {
+        match &mut self.fs {
+            Backend::Chain(c) => {
+                c.ground = None;
+                c.t.restore(cp);
+            }
+            Backend::Sponge(_) => panic!("restore requires v6 state"),
+        }
+    }
+
+    /// v6 `G(bits)` starting from `min_nonce`; stores the challenge for the next `sample()` and returns the nonce.
+    pub fn grind_from(&mut self, bits: u32, min_nonce: u64) -> u64 {
+        match &mut self.fs {
+            Backend::Chain(c) => {
+                assert!(c.ground.is_none(), "a grind is followed by a challenge");
+                let (e, nonce) = c.t.ground_from(bits, min_nonce);
+                c.ground = Some(e);
+                nonce
+            }
+            Backend::Sponge(_) => panic!("grind_from requires v6 state"),
+        }
+    }
+
+    /// v6 `G(bits)` accepting only a nonce `< 2^max_bits`. Returns `true` if found (challenge ready for `sample()`).
+    pub fn try_grind_bounded(&mut self, bits: u32, max_bits: u32) -> bool {
+        match &mut self.fs {
+            Backend::Chain(c) => {
+                assert!(c.ground.is_none(), "a grind is followed by a challenge");
+                match c.t.try_ground_bounded(bits, max_bits) {
+                    Some(e) => {
+                        c.ground = Some(e);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Backend::Sponge(_) => panic!("try_grind_bounded requires v6 state"),
+        }
+    }
+
+    /// Send a round polynomial and grind from `min_nonce`, returning the passing nonce.
+    pub fn add_round_poly_from(&mut self, coeffs: &[F], eq: bool, min_nonce: u64) -> u64 {
+        assert!(coeffs.len() >= 2, "a round polynomial has at least two coefficients");
+        let fixed = usize::from(!eq);
+        for (i, &c) in coeffs.iter().enumerate() {
+            if i != fixed {
+                self.add_scalar(c);
+            }
+        }
+        self.grind_from(grinding_bits((coeffs.len() - 1 + usize::from(eq)) as u128), min_nonce)
+    }
+
+    /// Send a round polynomial and attempt a bounded grind `< 2^max_bits`.
+    pub fn try_add_round_poly_bounded(&mut self, coeffs: &[F], eq: bool, max_bits: u32) -> bool {
+        assert!(coeffs.len() >= 2, "a round polynomial has at least two coefficients");
+        let fixed = usize::from(!eq);
+        for (i, &c) in coeffs.iter().enumerate() {
+            if i != fixed {
+                self.add_scalar(c);
+            }
+        }
+        self.try_grind_bounded(grinding_bits((coeffs.len() - 1 + usize::from(eq)) as u128), max_bits)
+    }
+
     /// lvm6: the chain transcript of a [`Self::v6`] state, if it is one.
     pub fn chain(&mut self) -> Option<&mut fs6::Transcript<'static>> {
         match &mut self.fs {
