@@ -134,8 +134,7 @@ def groupAuxN : List Seg → List Row × Nat × List Block
   | .row r :: δ =>
     let g := groupAuxN δ
     if decide (glueCap ≤ g.2.1) then
-      let c := cutRun r g.1
-      (c.1, c.1.length, if c.2.isEmpty then g.2.2 else ⟨[], c.2⟩ :: g.2.2)
+      ([r], 1, if g.1.isEmpty then g.2.2 else ⟨[], g.1⟩ :: g.2.2)
     else (r :: g.1, g.2.1 + 1, g.2.2)
   | .blk B :: δ =>
     let g := groupAuxN δ
@@ -155,8 +154,7 @@ theorem groupAuxN_eq : ∀ δ : List Seg,
 def gStepN : Seg → List Row × Nat × List Block → List Row × Nat × List Block
   | .row r, g =>
     if decide (glueCap ≤ g.2.1) then
-      let c := cutRun r g.1
-      (c.1, c.1.length, if c.2.isEmpty then g.2.2 else ⟨[], c.2⟩ :: g.2.2)
+      ([r], 1, if g.1.isEmpty then g.2.2 else ⟨[], g.1⟩ :: g.2.2)
     else (r :: g.1, g.2.1 + 1, g.2.2)
   | .blk B, g => ([], 0, B :: (if g.1.isEmpty then g.2.2 else ⟨[], g.1⟩ :: g.2.2))
 

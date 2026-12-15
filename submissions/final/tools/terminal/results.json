@@ -1,0 +1,104 @@
+[
+  {
+    "seed": 871,
+    "bytes": 50815,
+    "front": 13357,
+    "payload": 37400,
+    "padding": 58,
+    "sha256": "bed736534ea614066b730b69464e1abd21d4fe607b8e304a9b3f646270b84e19",
+    "trees": [
+      {
+        "rows": 21,
+        "siblings": 431,
+        "payload": 17426,
+        "firstLabel": 21085,
+        "queryNonce": 9045379,
+        "gateNonce": 5168203
+      },
+      {
+        "rows": 16,
+        "siblings": 320,
+        "payload": 11296,
+        "firstLabel": 34879,
+        "queryNonce": 7935117,
+        "gateNonce": 13560203
+      },
+      {
+        "rows": 13,
+        "siblings": 247,
+        "payload": 8678,
+        "firstLabel": 45199,
+        "queryNonce": 10493992,
+        "gateNonce": 22569246
+      }
+    ]
+  },
+  {
+    "seed": 2147,
+    "bytes": 51199,
+    "front": 13357,
+    "payload": 37805,
+    "padding": 37,
+    "sha256": "40f56d0964e1c7b78c1baf5df03d141a4a77942aa4078d072fc6ba7bf75ee14b",
+    "trees": [
+      {
+        "rows": 21,
+        "siblings": 434,
+        "payload": 17493,
+        "firstLabel": 21085,
+        "queryNonce": 23577795,
+        "gateNonce": 2220186
+      },
+      {
+        "rows": 16,
+        "siblings": 327,
+        "payload": 11454,
+        "firstLabel": 34946,
+        "queryNonce": 65630532,
+        "gateNonce": 117366
+      },
+      {
+        "rows": 13,
+        "siblings": 255,
+        "payload": 8858,
+        "firstLabel": 45424,
+        "queryNonce": 9717252,
+        "gateNonce": 4279389
+      }
+    ]
+  },
+  {
+    "seed": 9034,
+    "bytes": 51127,
+    "front": 13357,
+    "payload": 37738,
+    "padding": 32,
+    "sha256": "2ff44020f823d8ceb76cda85f16919553c042e719b17d5ba48c917ccca83aa04",
+    "trees": [
+      {
+        "rows": 21,
+        "siblings": 439,
+        "payload": 17606,
+        "firstLabel": 21085,
+        "queryNonce": 6001914,
+        "gateNonce": 13741544
+      },
+      {
+        "rows": 16,
+        "siblings": 323,
+        "payload": 11364,
+        "firstLabel": 35059,
+        "queryNonce": 879223,
+        "gateNonce": 18521003
+      },
+      {
+        "rows": 13,
+        "siblings": 251,
+        "payload": 8768,
+        "firstLabel": 45447,
+        "queryNonce": 52634274,
+        "gateNonce": 31883157
+      }
+    ]
+  }
+]

@@ -791,10 +791,19 @@ theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
         by simp [WF, zB, cTmp], by simp +decide [WF, Prim.dst, zA, zB, zC]⟩
   · simp +decide [WF, Prim.dst, rA0]
 
+private theorem noOutputbfly (N ℓ tb : ℕ) : hasOutL (bflyNIR N ℓ tb) = false := by
+  by_cases w : 25 ≤ N ∧ 6 ≤ ℓ <;> by_cases h : 2 ≤ ℓ <;> simp only [hasOutL,bflyNIR,lvlNStep,levelNIR,
+    bundleN,warmN,alphaLow,alphaSelect,alphaReuse,pairNBody,alphaNIR,alphaScanBit,arithIR,addK,fwdNIR,fStepN,
+    flevelNIR,fpairNBody,farithIR,mulK,w,h,ite_true,ite_false,true_and,and_true] <;> rfl
+
+private theorem noOutputfwd (N ℓ tb : ℕ) : hasOutL (fwdNIR N ℓ tb) = false := by
+  by_cases w : 25 ≤ N ∧ 6 ≤ ℓ <;> by_cases h : 2 ≤ ℓ <;> simp only [hasOutL,bflyNIR,lvlNStep,levelNIR,
+    bundleN,warmN,alphaLow,alphaSelect,alphaReuse,pairNBody,alphaNIR,alphaScanBit,arithIR,addK,fwdNIR,fStepN,
+    flevelNIR,fpairNBody,farithIR,mulK,w,h,ite_true,ite_false,true_and,and_true] <;> rfl
+
 theorem hasOut_laneIRL (N ℓ m B : ℕ) : hasOutL (laneIR N ℓ m B) = false := by
   simp [hasOutL, laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
-    bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
-    flevelNIR, fpairNBody, farithIR]
+    noOutputbfly, noOutputfwd, addK]
 
 /-- The lane's front: zero, syndromes, correction leave `gIn` on `V` and `0` on the coset. -/
 theorem laneFrontL (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}

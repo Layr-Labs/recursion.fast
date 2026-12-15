@@ -93,16 +93,38 @@ pub struct Checkpoint {
     pub queries_end: usize,
 }
 
+/// L11a (study): every ground group `(part, BODY offset of its nonce, the query before the nonce, threshold T)` with
+/// `REFV_POW_LOG` set (the threshold-edge nonce tampers of `refv kat-slack`); `T = 2^(64−g)`, `u64::MAX` for `g = 0`.
+pub static POW_LOG: std::sync::Mutex<Vec<(Part, usize, Vec<u8>, u64)>> = std::sync::Mutex::new(Vec::new());
+
+fn pow_log(part: Part, off: usize, q: &[u8], t: u64) {
+    if std::env::var_os("REFV_POW_LOG").is_some() {
+        POW_LOG.lock().unwrap().push((part, off, q[..q.len() - 8].to_vec(), t));
+    }
+}
+
 pub struct VChain<'a> {
     ask: &'a mut dyn Ask,
     body: &'a [u8],
     off: usize,
+    /// CompactB (`CompactBVerify.lean`): the pruned multiproofs after the front, zero-padded; `None` for a raw proof.
+    payload: Option<&'a [u8]>,
+    poff: usize,
+    /// L8 (a): bits of `payload[poff]` already read by 228-bit labels (0 when byte-aligned).
+    pbit: usize,
     st: Digest,
     buf: Vec<u8>,
     in_group: bool,
     part: Part,
     pub stats: BTreeMap<Part, Stats>,
     pub checkpoints: Vec<Checkpoint>,
+    /// L9 DIET: `BODY` offsets of the derived scalars (`fs6::diet`), when the proof came in on the diet wire; empty
+    /// otherwise (a logical proof: every scalar is read and checked).
+    derived: Vec<usize>,
+    /// Derived scalars read (as placeholders) and not yet settled: `(buf offset, BODY offset)`, in read order.
+    pending: std::collections::VecDeque<(usize, usize)>,
+    /// Every settled scalar: `(BODY offset, value)` (the logical proof's bytes there, for [`crate::full`]).
+    pub settled: Vec<(usize, E)>,
 }
 
 impl<'a> VChain<'a> {
@@ -112,17 +134,129 @@ impl<'a> VChain<'a> {
             ask,
             body,
             off: 0,
+            payload: None,
+            poff: 0,
+            pbit: 0,
             st: [0; 32],
             buf: Vec::new(),
             in_group: false,
             part: Part::Seed,
             stats: BTreeMap::new(),
             checkpoints: Vec::new(),
+            derived: Vec::new(),
+            pending: Default::default(),
+            settled: Vec::new(),
         };
         let a0 = ch.ask_counted(&fs6::transcript::Q0)?;
         let seed = [&a0[..], hdr].concat();
         ch.st = ch.ask_counted(&seed)?;
         Ok(ch)
+    }
+
+    /// CompactB: `BODY` is the front only; the openings are read from `payload`.
+    pub fn set_payload(&mut self, payload: &'a [u8]) {
+        self.payload = Some(payload);
+    }
+
+    /// L9 DIET: the derived scalars' `BODY` offsets (`fs6::diet::derived_body_offsets`): each is a placeholder that the
+    /// walk must [`Self::settle`] before the next query.
+    pub fn set_derived(&mut self, offsets: Vec<usize>) {
+        self.derived = offsets;
+    }
+
+    /// L9 DIET: the value of a scalar the check after it pins. On the diet wire (the scalar was not sent: its slot
+    /// is the oldest pending placeholder) the value is `solve()` (the check solved for it; `None`, a zero coefficient,
+    /// rejects), written into the absorb buffer before the next query, so the transcript is the logical proof's; on a
+    /// logical proof it is `read`, and the caller's check then decides. Either way the caller runs its check.
+    pub fn settle(&mut self, read: E, solve: impl FnOnce() -> Option<E>) -> Res<E> {
+        if self.derived.is_empty() {
+            return Ok(read);
+        }
+        let (at, off) = self.pending.pop_front().expect("a settled scalar is a derived slot (fs6::diet)");
+        let v = solve().ok_or(Reject::Derived(self.part))?;
+        let mut b = Vec::with_capacity(16);
+        codec::put_e(&mut b, crate::fs_e(v));
+        self.buf[at..at + 16].copy_from_slice(&b);
+        self.settled.push((off, v));
+        Ok(v)
+    }
+
+    pub fn compact(&self) -> bool {
+        self.payload.is_some()
+    }
+
+    /// CompactB: `n` payload bytes (counted in the part's `BODY` bytes).
+    pub fn read_payload(&mut self, n: usize) -> Res<&'a [u8]> {
+        let p = self.payload.expect("a compact proof");
+        self.align_payload();
+        require(p.len() - self.poff >= n, Reject::BodyShort(self.part))?;
+        let b = &p[self.poff..self.poff + n];
+        self.poff += n;
+        self.cur().body += n;
+        Ok(b)
+    }
+
+    /// L8 (a): `CompactBCodec.Reader.take` rounds the bit cursor up to a byte (a new opening batch's rows).
+    fn align_payload(&mut self) {
+        if self.pbit != 0 {
+            self.poff += 1;
+            self.pbit = 0;
+        }
+    }
+
+    /// L8 (a): a 228-bit sibling label (`CompactBCodec.Reader.digest` of 62d0a5bc) at the bit cursor: bytes `0..24`,
+    /// the high nibble of byte 27, bytes `28..32`, little-endian bit fields; bytes `24..27` and byte 27's low nibble
+    /// are zero (the trimmed node query never reads them). The part's `BODY` counts each byte the label touches once.
+    pub fn read_label228(&mut self) -> Res<Digest> {
+        let p = self.payload.expect("a compact proof");
+        let start = 8 * self.poff + self.pbit;
+        let end = start + 228;
+        require(end <= 8 * p.len(), Reject::BodyShort(self.part))?;
+        let bits = |at: usize, n: usize| -> u8 {
+            let mut v = 0u8;
+            for k in 0..n {
+                let b = at + k;
+                v |= ((p[b / 8] >> (b % 8)) & 1) << k;
+            }
+            v
+        };
+        let mut d: Digest = [0; 32];
+        for (i, x) in d[..24].iter_mut().enumerate() {
+            *x = bits(start + 8 * i, 8);
+        }
+        d[27] = bits(start + 192, 4) << 4;
+        for (i, x) in d[28..].iter_mut().enumerate() {
+            *x = bits(start + 196 + 8 * i, 8);
+        }
+        self.cur().body += end.div_ceil(8) - start.div_ceil(8);
+        self.poff = end / 8;
+        self.pbit = end % 8;
+        Ok(d)
+    }
+
+    /// Experimental addressed CompactB. Read a 180-bit little-endian label.
+    pub fn read_label180(&mut self) -> Res<Digest> {
+        let p = self.payload.expect("a compact proof");
+        let start = 8 * self.poff + self.pbit;
+        let end = start + 180;
+        require(end <= 8 * p.len(), Reject::BodyShort(self.part))?;
+        let bits = |at: usize, n: usize| -> u8 {
+            let mut v = 0u8;
+            for k in 0..n {
+                let b = at + k;
+                v |= ((p[b / 8] >> (b % 8)) & 1) << k;
+            }
+            v
+        };
+        let mut d: Digest = [0; 32];
+        for (i, x) in d[..22].iter_mut().enumerate() {
+            *x = bits(start + 8 * i, 8);
+        }
+        d[22] = bits(start + 176, 4);
+        self.cur().body += end.div_ceil(8) - start.div_ceil(8);
+        self.poff = end / 8;
+        self.pbit = end % 8;
+        Ok(d)
     }
 
     pub fn part(&self) -> Part {
@@ -170,7 +304,13 @@ impl<'a> VChain<'a> {
 
     /// A prover message: read and absorbed.
     fn absorb(&mut self, n: usize) -> Res<&'a [u8]> {
+        let start = self.off;
         let b = self.take(n)?;
+        // L9 DIET: derived placeholders in this read wait for `settle`
+        for &d in self.derived.iter().filter(|&&d| d >= start && d < start + n) {
+            assert!(d + 16 <= start + n, "a derived scalar is read whole");
+            self.pending.push_back((self.buf.len() + d - start, d));
+        }
         self.buf.extend_from_slice(b);
         Ok(b)
     }
@@ -204,6 +344,7 @@ impl<'a> VChain<'a> {
     }
 
     fn chain_step(&mut self, q: &[u8]) -> Res<Digest> {
+        assert!(self.pending.is_empty(), "every derived scalar is settled before the next query (fs6::diet)");
         let a = self.ask_counted(q)?;
         let s = self.cur();
         s.chain_lengths.push(q.len());
@@ -224,15 +365,28 @@ impl<'a> VChain<'a> {
 
     /// `G(g)`: read the 8-byte nonce, absorb it last, draw; the PoW lane must be `< 2^(64−g)`. Returns `χ`.
     pub fn ground(&mut self, g: u32) -> Res<E> {
+        self.ground_t(g, None)
+    }
+
+    /// [`VChain::ground`]; L11a B_FRAC: with `Some(T)` the PoW lane must be `< T` (`g` is then `⌈64 − log₂ T⌉`,
+    /// recorded for the ShortFront's width rule only).
+    pub fn ground_t(&mut self, g: u32, t: Option<u64>) -> Res<E> {
+        let at = self.off;
         self.absorb(8)?;
         let n = self.buf.len();
         let s = self.cur();
         s.nonces += 1;
         s.ground_bufs.push((g, n));
         let q = [&self.st[..], &self.buf].concat();
+        let thr = t.unwrap_or(if g == 0 { u64::MAX } else { 1u64 << (64 - g) });
+        pow_log(self.part, at, &q, thr);
         let a = self.chain_step(&q)?;
         self.cur().draws += 1;
-        require(codec::pow_ok(&a, g), Reject::Pow(self.part))?;
+        let ok = match t {
+            Some(t) => codec::pow_ok_t(&a, t),
+            None => codec::pow_ok(&a, g),
+        };
+        require(ok, Reject::Pow(self.part))?;
         self.in_group = true;
         Ok(e_of(codec::chi(&a)))
     }
@@ -253,16 +407,36 @@ impl<'a> VChain<'a> {
 
     /// `G(g)`, `D(k − 1)`: `k` values, the ground draw first (a point, the positions' draws, a group's maps).
     pub fn group(&mut self, g: u32, k: usize) -> Res<Vec<E>> {
-        let mut v = vec![self.ground(g)?];
+        self.group_t(g, None, k)
+    }
+
+    /// [`VChain::group`] with [`VChain::ground_t`]'s threshold.
+    pub fn group_t(&mut self, g: u32, t: Option<u64>, k: usize) -> Res<Vec<E>> {
+        let mut v = vec![self.ground_t(g, t)?];
         v.extend(self.draws(k - 1)?);
         Ok(v)
     }
+}
+
+/// L11a B_FRAC: the fractional threshold of a shape-B WHIR group (`fs6::params::pb_t`), `None` at any other shape.
+pub fn pb_t(sh: &crate::shape::Shape, k: fs6::params::PbGroup) -> Option<u64> {
+    if sh.magic == fs6::schedule::MAGIC_B { fs6::params::pb_t(k) } else { None }
+}
+
+impl<'a> VChain<'a> {
 
     /// After the last item: `BODY` used up exactly (§2). Nothing absorbed is left unbound: the last item of the
     /// schedule is a draw.
     pub fn finish(mut self) -> Res<(BTreeMap<Part, Stats>, Vec<Checkpoint>)> {
         self.checkpoint();
         require(self.off == self.body.len(), Reject::BodyLeft(self.body.len() - self.off))?;
+        self.align_payload();
+        if let Some(p) = self.payload {
+            // CompactB: the payload's capacity after the last multiproof is zero padding
+            require(p[self.poff..].iter().all(|&b| b == 0), Reject::BodyLeft(p.len() - self.poff))?;
+            // l49: and the payload has the least admissible size holding its content (`CompactBVerify.tightBC`)
+            require(fs6::params::compact_payload_len(self.poff) == Some(p.len()), Reject::BodyLeft(p.len() - self.poff))?;
+        }
         assert!(self.buf.is_empty(), "the schedule ends on a draw");
         Ok((self.stats, self.checkpoints))
     }
