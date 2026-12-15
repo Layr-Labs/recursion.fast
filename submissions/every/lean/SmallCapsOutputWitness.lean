@@ -25,13 +25,13 @@ theorem layeredWitFits (x : Hdr) (q : Stack) :
     · rw [← storedLeft_stack q, ← sigOf_child q]
       let W := fun j => Ws q (physicalWord j)
       let tr := readTrace6 lensD W
-      have hraw : (Lvm6.X.reassemble6 leafLsD tr).size = 208984 := by
+      have hraw : (Lvm6.X.reassemble6 leafLsD tr).size = 136728 := by
         have b := rawChildProof_bytes W
         have c := congrArg List.length b
         rw [Array.length_toList, wordsBytes_length, segOut_length] at c
         rw [signed_segments.2.2.2.2.1] at c
         exact c
-      have hcanon : tr.length = 3836 := by
+      have hcanon : tr.length = 2985 := by
         change (readTrace6 lensD W).length = _
         rw [readTrace6,List.length_cons,List.length_map,length_walk]
         rw [lensD_blocks]
@@ -42,7 +42,7 @@ theorem layeredWitFits (x : Hdr) (q : Stack) :
       have bound := cappedPhysical (ws := Node.Asm.wsS q) (by
         rw [wsS_eq, List.length_map,List.length_range,signedGeometry]; decide)
       have len := physicalSize (Node.Asm.wsS q)
-      have sigEq := sigFit (33*stride6+2^17)
+      have sigEq := sigFit (45*2^16+31*2^11)
       unfold Signed.Fits
       refine ⟨?_,?_,?_,sigEq.1,sigEq.2.1,sigEq.2.2⟩
       · change (encodeFallback (Lvm6.X.reassemble6 leafLsD tr) tr).size < _
@@ -56,27 +56,29 @@ theorem layeredWitFits (x : Hdr) (q : Stack) :
         rw [← physicalStackTrace q,gear] at he
         exact (bound e he).trans_lt (by decide)
     · rw [← sigLeaf6_eq q]
-      have hh := sigFit (33*stride6+2^17+597)
+      have hh := sigFit (45*2^16+31*2^11+597)
       unfold Signed.Fits
       refine ⟨?_,by change 0 < 2^64; decide,fun _ he => False.elim (List.not_mem_nil he),hh.1,hh.2.1,hh.2.2⟩
       rw [WitnessSending.size_encode_leaf,hl]
       decide
 
 theorem heldLeaf {M : Mem} {q : Stack} (held : HeapHolds M q) :
-    xs6 nD (fun m r => rd M (colB6+m*stride6+r)) = blocksOf q := by
+    xs6 nD (fun m r => rd M (treeColB6+m*treeStride6+r)) = blocksOf q := by
   rw [← xs6_blocksOf q, show nD = 2^17 from rfl]
   refine xs6_congr fun m hm i hi => ?_
-  rw [Nat.add_assoc,held _ (by simp only [stride6]; omega),stW]
+  rw [show treeColB6+m*treeStride6+(2^17+i) = colB6+(m*treeStride6+(2^17+i))
+    by simp only [treeColB6,colB6,treeStride6]; ring,
+    held _ (by simp only [stride6,treeStride6]; omega),stW]
   congr 3
-  simp only [stride6]
+  simp only [treeStride6]
   ring
 
 theorem heldLeft {M : Mem} {q : Stack} (held : HeapHolds M q) :
     storedLeft (fun j => rd M (tB6+physicalWord j)) (fun j => rd M (tB6+j)) (sigOf (rd M) sB6) =
       childFromPhysical (Node.Asm.trOfS q) (Node.Asm.σOfS q) := by
   rw [← storedLeft_stack q]
-  have word (j : Nat) (hj : j < 2^18) : rd M (tB6+j) = Ws q j := by
-    rw [show tB6+j = colB6+(33*stride6+j) by simp only [tB6,colB6,stride6]; ring,
+  have word (j : Nat) (hj : j < 2^16) : rd M (tB6+j) = Ws q j := by
+    rw [show tB6+j = colB6+(45*2^16+j) by simp only [tB6,colB6]; ring,
       held _ (by simp only [stride6]; omega),Ws]
   have left : readTrace6 lensD (fun j => rd M (tB6+physicalWord j)) =
       readTrace6 lensD (fun j => Ws q (physicalWord j)) := by
@@ -93,18 +95,18 @@ theorem heldLeft {M : Mem} {q : Stack} (held : HeapHolds M q) :
     rw [← sigOf_child q]
     apply sigOf_congr
     intro j hj
-    rw [show sB6+j = colB6+(33*stride6+2^17+j) by simp only [sB6,colB6,stride6]; ring,
+    rw [show sB6+j = colB6+(45*2^16+31*2^11+j) by simp only [sB6,colB6]; ring,
       held _ (by simp only [stride6]; omega)]
   simp only [storedLeft,left,phys,sig]
 
 theorem heldRight {M : Mem} {q : Stack} (held : HeapHolds M q) :
-    rightOf nD (fun m r => rd M (colB6+m*stride6+r)) (sigOf (rd M) sLB6) =
+    rightOf nD (fun m r => rd M (treeColB6+m*treeStride6+r)) (sigOf (rd M) sLB6) =
       ⟨WitnessSending.encode (.leaf (blocksOf q)),[],Node.Asm.σlOfS q⟩ := by
   have sig : sigOf (rd M) sLB6 = Node.Asm.σlOfS q := by
     rw [← sigLeaf6_eq q]
     apply sigOf_congr
     intro j hj
-    rw [show sLB6+j = colB6+(33*stride6+2^17+597+j) by simp only [sLB6,colB6,stride6]; ring,
+    rw [show sLB6+j = colB6+(45*2^16+31*2^11+597+j) by simp only [sLB6,colB6]; ring,
       held _ (by simp only [stride6]; omega)]
   rw [rightOf,heldLeaf held,sig]
 
@@ -132,7 +134,7 @@ theorem layeredOut_held (I : Array Word) (s : St) (inv : Inv s.M)
     rw [size_sem]
     exact (show canonicalBase+streamWords ≤ mem6 by decide).trans room
   simp only [layeredOut,semXIR_seq,semXIR_ite]
-  change (if rd s1.M rB6 = 0 then semXIR I (leafOutIR nD colB6 stride6) s1
+  change (if rd s1.M rB6 = 0 then semXIR I (leafOutIR nD treeColB6 treeStride6) s1
     else semXIR I layeredNodeOut s1).o.toList = _
   by_cases b : x.b = 0
   · have zero : rd s1.M rB6 = 0 := by rw [show rd s1.M rB6 = _ from r1,hb,b]; rfl
