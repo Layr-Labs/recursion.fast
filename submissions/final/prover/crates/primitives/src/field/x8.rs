@@ -11,7 +11,7 @@ use core::ops::{Add, AddAssign, BitXor, BitXorAssign, Mul};
 
 use super::gf2_64::{F64, reduce};
 use super::gf2_64x2::F128;
-use super::gf2_64x2::x86_64::{fold, reduce_halves512, times_x512};
+use super::gf2_64x2::x86_64::{fold, reduce_halves512, reduce_lanes512, times_x512};
 use crate::simd::transpose8;
 
 /// Eight elements; register `k` is coefficient `k` of lanes `0..8`.
@@ -25,6 +25,11 @@ unsafe impl crate::Plain for F128x8 {}
 /// The sum over lanes of unreduced products, as four 128-bit partials per coefficient.
 #[derive(Clone, Copy, Debug)]
 pub struct Sum8([__m512i; 2]);
+
+/// Raw 3-ZMM unreduced dot-product accumulator (`[p0, p1, p01]`), deferring all `times_x512`
+/// and y-folding to [`Sum8Raw::reduce`] (Idea 098 Component 21A).
+#[derive(Clone, Copy, Debug)]
+pub struct Sum8Raw([__m512i; 3]);
 
 /// Eight `K` elements in one register.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +52,26 @@ fn xor(a: __m512i, b: __m512i) -> __m512i {
 fn vector(v: [i64; 8]) -> __m512i {
     // SAFETY: the module's cfg enables avx512f; the array is eight qwords.
     unsafe { _mm512_loadu_si512(v.as_ptr().cast()) }
+}
+
+/// Multiply eight `F64` lanes in `v` by `x` modulo `x^64 + x^4 + x^3 + x + 1` (`0x1B`), zero CLMULs.
+#[inline(always)]
+fn mul_x_f64x8(v: __m512i) -> __m512i {
+    // SAFETY: the module's cfg enables avx512f.
+    // Truth table `0x78` for `vpternlogq(A, B, C)`: `A ^ (B & C) = 0xF0 ^ (0xCC & 0xAA) = 0x78`.
+    unsafe {
+        let shl1 = _mm512_add_epi64(v, v);
+        let mask = _mm512_srai_epi64::<63>(v);
+        let poly = _mm512_set1_epi64(0x1B);
+        _mm512_ternarylogic_epi64::<0x78>(shl1, mask, poly)
+    }
+}
+
+/// Three-way XOR via a single `vpternlogq $0x96`.
+#[inline(always)]
+fn xor3_512(a: __m512i, b: __m512i, c: __m512i) -> __m512i {
+    // SAFETY: the module's cfg enables avx512f.
+    unsafe { _mm512_ternarylogic_epi64::<0x96>(a, b, c) }
 }
 
 /// # Safety
@@ -170,6 +195,24 @@ impl F128x8 {
         let (even, odd) = self.products(b);
         Sum8(std::array::from_fn(|k| xor(even[k], odd[k])))
     }
+
+    /// Karatsuba coefficient sum `c0 ^ c1` across all eight lanes, reusable across multiple `Sum8Raw` terms.
+    #[inline(always)]
+    pub fn karatsuba_sum(self) -> __m512i {
+        xor(self.0[0], self.0[1])
+    }
+
+    /// Three-way lane-wise addition `a + b + c` via two `vpternlogq $0x96`.
+    #[inline(always)]
+    pub fn xor3(a: Self, b: Self, c: Self) -> Self {
+        Self([xor3_512(a.0[0], b.0[0], c.0[0]), xor3_512(a.0[1], b.0[1], c.0[1])])
+    }
+
+    /// Multiply all eight `F128` lanes by the base-field generator `x ∈ K` (`0` CLMULs).
+    #[inline(always)]
+    pub fn mul_x(self) -> Self {
+        Self([mul_x_f64x8(self.0[0]), mul_x_f64x8(self.0[1])])
+    }
 }
 
 impl Add for F128x8 {
@@ -232,6 +275,104 @@ impl BitXorAssign for Sum8 {
     }
 }
 
+impl Sum8Raw {
+    // SAFETY: an all-zero bit pattern is a valid `__m512i`.
+    pub const ZERO: Self = Self(unsafe { std::mem::zeroed() });
+
+    /// Unreduced raw lane-sum `[p0, p1, p01]` of `a * b` using precomputed `a_s = a.c0 ^ a.c1`, `b_s = b.c0 ^ b.c1`.
+    #[inline(always)]
+    pub fn mul_presum(a: F128x8, a_s: __m512i, b: F128x8, b_s: __m512i) -> Self {
+        let [a0, a1] = a.0;
+        let [b0, b1] = b.0;
+        // SAFETY: the module's cfg enables avx512f and vpclmulqdq.
+        unsafe {
+            Self([
+                xor(
+                    _mm512_clmulepi64_epi128::<0x00>(a0, b0),
+                    _mm512_clmulepi64_epi128::<0x11>(a0, b0),
+                ),
+                xor(
+                    _mm512_clmulepi64_epi128::<0x00>(a1, b1),
+                    _mm512_clmulepi64_epi128::<0x11>(a1, b1),
+                ),
+                xor(
+                    _mm512_clmulepi64_epi128::<0x00>(a_s, b_s),
+                    _mm512_clmulepi64_epi128::<0x11>(a_s, b_s),
+                ),
+            ])
+        }
+    }
+
+    /// Accumulate `a * b` directly into `self` via 6 CLMULs + 3 `vpternlogq $0x96` (zero `times_x512`).
+    #[inline(always)]
+    pub fn add_mul_presum(&mut self, a: F128x8, a_s: __m512i, b: F128x8, b_s: __m512i) {
+        let [a0, a1] = a.0;
+        let [b0, b1] = b.0;
+        // SAFETY: the module's cfg enables avx512f and vpclmulqdq.
+        unsafe {
+            self.0[0] = xor3_512(
+                self.0[0],
+                _mm512_clmulepi64_epi128::<0x00>(a0, b0),
+                _mm512_clmulepi64_epi128::<0x11>(a0, b0),
+            );
+            self.0[1] = xor3_512(
+                self.0[1],
+                _mm512_clmulepi64_epi128::<0x00>(a1, b1),
+                _mm512_clmulepi64_epi128::<0x11>(a1, b1),
+            );
+            self.0[2] = xor3_512(
+                self.0[2],
+                _mm512_clmulepi64_epi128::<0x00>(a_s, b_s),
+                _mm512_clmulepi64_epi128::<0x11>(a_s, b_s),
+            );
+        }
+    }
+
+    /// Accumulate `a * b` directly into `self`.
+    #[inline(always)]
+    pub fn add_mul(&mut self, a: F128x8, b: F128x8) {
+        self.add_mul_presum(a, a.karatsuba_sum(), b, b.karatsuba_sum());
+    }
+
+    /// Reduce the accumulated raw Karatsuba partials once (horizontal lane fold + scalar `y`-fold).
+    #[inline]
+    pub fn reduce(self) -> F128 {
+        let [w0, w1, w01] = self.0.map(|s| {
+            // SAFETY: both are 64 bytes.
+            let words: [u64; 8] = unsafe { std::mem::transmute(s) };
+            let lo = words[0] ^ words[2] ^ words[4] ^ words[6];
+            let hi = words[1] ^ words[3] ^ words[5] ^ words[7];
+            (u128::from(hi) << 64) | u128::from(lo)
+        });
+        // Every term in `w1` is a 64x64 carry-less product (deg <= 126), so bit 127 is zero
+        // and `w1 << 1` is the exact `x * w1` y-folding term.
+        let c0 = w0 ^ w1;
+        let c1 = w01 ^ c0 ^ (w1 << 1);
+        F128::new(reduce(c0), reduce(c1))
+    }
+}
+
+impl BitXor for Sum8Raw {
+    type Output = Self;
+    #[inline(always)]
+    fn bitxor(self, rhs: Self) -> Self {
+        Self([
+            xor(self.0[0], rhs.0[0]),
+            xor(self.0[1], rhs.0[1]),
+            xor(self.0[2], rhs.0[2]),
+        ])
+    }
+}
+
+impl BitXorAssign for Sum8Raw {
+    #[inline(always)]
+    fn bitxor_assign(&mut self, rhs: Self) {
+        self.0[0] = xor(self.0[0], rhs.0[0]);
+        self.0[1] = xor(self.0[1], rhs.0[1]);
+        self.0[2] = xor(self.0[2], rhs.0[2]);
+    }
+}
+
 impl F64x8 {
     #[inline(always)]
     pub fn new(k: [F64; 8]) -> Self {
@@ -253,6 +394,17 @@ impl F64x8 {
     pub fn to_array(self) -> [F64; 8] {
         // SAFETY: both are 64 bytes.
         unsafe { std::mem::transmute(self.0) }
+    }
+
+    /// Multiply even lanes (`0, 2, 4, 6`) by `rhs`, leaving odd lanes (`1, 3, 5, 7`) unchanged.
+    #[inline(always)]
+    pub fn mul_even(self, rhs: Self) -> Self {
+        // SAFETY: the module's cfg enables avx512f and vpclmulqdq, and `f128x8` requires avx512bw with them.
+        Self(unsafe {
+            let prod = _mm512_clmulepi64_epi128::<0x00>(self.0, rhs.0);
+            let red = reduce_lanes512(prod, _mm512_bsrli_epi128::<8>(prod));
+            _mm512_mask_blend_epi64(0x55, self.0, red)
+        })
     }
 }
 
@@ -331,6 +483,23 @@ mod tests {
             assert_eq!((va.mul_sum(vb) ^ vb.mul_sum(va)).reduce(), F128::ZERO);
             assert_eq!(F128x8::splat(a[0]).to_array(), [a[0]; 8]);
 
+            // Idea 098 Component 21A: `Sum8Raw`, `mul_x`, and `xor3`.
+            let mut raw = Sum8Raw::ZERO;
+            raw.add_mul_presum(va, va.karatsuba_sum(), vb, vb.karatsuba_sum());
+            assert_eq!(raw.reduce(), dot);
+            let raw2 = Sum8Raw::mul_presum(va, va.karatsuba_sum(), vb, vb.karatsuba_sum());
+            assert_eq!(raw2.reduce(), dot);
+            raw ^= raw2;
+            assert_eq!(raw.reduce(), F128::ZERO);
+            assert_eq!(
+                va.mul_x().to_array(),
+                std::array::from_fn(|i| a[i].mul_base(F64::G))
+            );
+            assert_eq!(
+                F128x8::xor3(va, vb, va.mul_x()).to_array(),
+                std::array::from_fn(|i| a[i] + b[i] + a[i].mul_base(F64::G))
+            );
+
             let (even, odd) = F128x8::even_odd(va, vb);
             let both: Vec<F128> = a.iter().chain(&b).copied().collect();
             assert_eq!(even.to_array(), std::array::from_fn(|i| both[2 * i]));
@@ -349,6 +518,10 @@ mod tests {
             let want = std::array::from_fn(|i| c.mul_base(k[i]) + a[1].mul_base(k[i] * l[i]) + b[i].mul_base(l[i]));
             assert_eq!(acc.reduce().to_array(), want);
             assert_eq!((F64x8::new(k) * F64x8::splat(l[0])).to_array(), k.map(|k| k * l[0]));
+            assert_eq!(
+                F64x8::new(k).mul_even(F64x8::load(&l)).to_array(),
+                std::array::from_fn(|i| if i % 2 == 0 { k[i] * l[i] } else { k[i] })
+            );
         }
     }
 

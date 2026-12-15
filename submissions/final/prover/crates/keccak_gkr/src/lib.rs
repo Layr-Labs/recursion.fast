@@ -111,12 +111,15 @@ mod basis;
 pub mod batch_bench;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
 mod clmul;
+pub mod darboux;
 pub mod kernels;
 mod open;
 mod power;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
 mod products_gfni;
 mod protocol;
+#[cfg(any(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"), feature = "cycle-portable"))]
+mod cycle;
 mod prover;
 pub mod rmfe;
 #[cfg(all(
@@ -134,6 +137,7 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+pub mod unpacked;
 
 #[cfg(test)]
 mod tests;
@@ -232,4 +236,38 @@ impl Witness {
         let inputs = open::open_inputs(ps, self, committed, &claim);
         Openings { outputs, inputs }
     }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction (`D = 3, S = 8`).
+    pub fn prove_unpacked(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked(self, ps, committed, output)
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction with an explicit runtime [`unpacked::UnpackedMode`].
+    pub fn prove_unpacked_with(
+        &self,
+        ps: &mut ProverState,
+        committed: &[F64],
+        output: &OutputClaim,
+        mode: unpacked::UnpackedMode,
+    ) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked_with(self, ps, committed, output, mode)
+    }
+}
+
+/// Dev only (`cycle-portable`, never in a shipped build): the GKR layers of the tree batch as
+/// `tree::prove_tree_with` runs them (its start group, `first` on one segment, then
+/// `prover::prove_layer` per step), on any transcript, for the `cycle_ab` example's A/B. Returns the last
+/// claim's value and point.
+#[cfg(feature = "cycle-portable")]
+#[doc(hidden)]
+pub fn dev_tree_layers(ps: &mut ProverState, witness: &Witness, output: &OutputClaim) -> (F128, Vec<F128>) {
+    let shape = witness.shape;
+    ps.grind(fiat_shamir::grinding_bits(LANE_BITS as u128));
+    let r_lane = ps.sample_vec(LANE_BITS);
+    let mut claim = first(shape, output, Vec::new(), &r_lane);
+    let mut scratch = prover::Scratch::new(shape);
+    for step in 0..shape.depth() {
+        claim = prover::prove_layer(ps, witness, &mut scratch, step, &claim);
+    }
+    (claim.value, claim.point)
 }

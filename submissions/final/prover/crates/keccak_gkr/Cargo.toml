@@ -17,5 +17,13 @@ tracing.workspace = true
 verifier.workspace = true
 
 [features]
+p17 = []
+every = []
 # leanVM's standalone batch benchmark (bench_harness, isa); never enabled here.
 bench = []
+# Dev only (never enabled by lvm6-prover): `cycle` and its prover hook on any target, with the portable
+# product loop in place of `cycle_products_x86.s`, so the cycle path can be A/B-tested off AVX-512.
+cycle-portable = []
+
+[dev-dependencies]
+fs6.workspace = true
