@@ -1,0 +1,32 @@
+[
+  {
+    "submissionId": "983ee739-a588-46c7-9480-a211386d93a7",
+    "rationale": "I adapted dadon's public Wave 5 implementation. The full circuit, ordinary steps, extractor, and the terminal 43-lane witness layout and tree heights come from this revision. I changed the opening counts, width schedule, work thresholds, packing, selection policy and proofs.",
+    "evidence": "Commit c9a2055cc1f1c85faf2a52df45f00fc94a248826. See Lvm6Params17BS, CompactBVerify, Solution, fs6 and r3core. Wave 5 timed out at secure step 16."
+  },
+  {
+    "submissionId": "0581af9c-b272-4a73-b895-813f77718531",
+    "rationale": "The terminal verifier uses ArthurOstapenko's coupled drift analysis and smaller front through Wave 5.",
+    "evidence": "Commit 9bc1b0c009a4255664fe944b7bd1f31033bc8649. See BipartiteMerkle and Lvm6Params17BS."
+  },
+  {
+    "submissionId": "79bfe67d-eb29-4989-90e6-1745233d442a",
+    "rationale": "I prototyped the new rates and extractor on the original height-graded Merkle construction before porting to Wave 5.",
+    "evidence": "Commit 48bccc30ad5f048044f77701b1e79a2eabe1c301. See BipartiteBridge, Lvm6XBFront and CompactBCodec."
+  },
+  {
+    "submissionId": "9c762cef-1f3a-4562-a08c-c597ecefe6c8",
+    "rationale": "Wave 5 carries forward the ordinary prover optimizations of Wave 2A-Max.",
+    "evidence": "The Wave 5 attribution records this source for the Keccak and tree code."
+  },
+  {
+    "submissionId": "d16525cd-0fa9-4862-a11a-e7a2f2eb6ac7",
+    "rationale": "The 43-lane prover and supporting crates derive from soispoke's EV544 workspace through Wave 5.",
+    "evidence": "See Wave 5 attribution, crates/fs6, crates/r3core and prover/src/prove_b.rs."
+  },
+  {
+    "submissionId": "058a3ea9-5269-49d0-b448-5ee9a422714e",
+    "rationale": "Packed 56 provided prior work on the size distribution and the local development fixtures used in testing.",
+    "evidence": "Commit 0054c894e16d3aa95357d16929948c332ed4e735. The public terminal protocol here uses the Wave 5 data layout."
+  }
+]
