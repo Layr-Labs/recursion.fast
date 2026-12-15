@@ -1,21 +1,16 @@
--- New for H6 (shape B): the typed claims of shape B on the B stack (SPEC-B v1 §4 rows 32–39) and their truth from
--- `OutTrueB` (plan item B, LOG-L1). Copy `t`'s P17 words are relocated by the view's index map `vB t`, so no runtime
--- guard is needed: a P17 word outside the six mapped regions has weight 0, exactly as `viewB` reads it as 0.
+-- Shape B typed claims on the B stack (`M = 22`, zero Hotwire, zero mini-bus, direct `S_flat` region total).
 import Lvm6PhBTySpec
 import Lvm6NodeBReloc
 import Lvm6MultiaffPhases
 
 /-!
-# Shape B's typed claims on the stack
+# Shape B's typed claims on the stack (`M = 22`)
 
-* `pW Ti s y`: the P17 stack word of region word `y` of source `s` (`com`/`ks`: `C_main`; `σ′`: the `C_rec` window
-  at `recOff`, read as `0` beyond it).
-* `wtB t n X`: the B-stack weight of P17 word `n` of copy `t` (`eq(X, vB t n)`, `0` when unmapped).
-* **`regClaimB Ti s ry2 v`** (rows 34–36): `Σ_t eq([t_y], t)·Σ_{y, src y = s} eq(r_y, y)·eq(X, vB t (pW s y))`.
-* **`recClaimB t rr v`** (rows 32/33): the relayout point claim on STREAM t (block `(14 + t, 18)`).
-* **`claimsOnStackB Ti out`**: `[relayout A, relayout B, σ′, com, KS] ++ mini-bus claims`.
-* **`claimsB_of_outTrue`**: `OutTrueB` (and `|r| = 18`) ⇒ every claim holds on the B stack at 23 variables.
-* `claimsOnStackB_ma`: every weight is multiaffine.
+* `pW Ti s y`: the P17 stack word of region word `y` of source `s` (`com`/`ks`: `C_main`; `sflat`/`σ′`:
+  the `C_rec` window at `recOff = 45·2^16`, `2^16` words).
+* `wtB t n X`: copy `t`'s B-stack weight of P17 word `n`.
+* **`regClaimB Ti s ry2 v`**, **`regionTotalB`**, **`claimsOnStackB Ti out := [regionTotalB Ti out.ry2 (sumF out.rv)]`**.
+* **`holds_regionTotalB`**, **`claimsB_of_outTrue`**, **`isMA_regClaimB`**.
 -/
 
 set_option autoImplicit false
@@ -25,9 +20,8 @@ namespace Lvm6.PhB
 open Lvm (FE2 FK)
 open Lvm.Loop Lvm.Typed Lvm.E2V Lvm.E2T LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile
 open LeanVM.Protocol.Verifier
-open Lvm6.Ty (TInst6 regSumT regSumW zwE relayRounds recE L6 toPair recClaimG toPairG holds_recG holds_mainG
-  boolPt_eq_bitsF colOf colOf_getD regSumW_congr regSumW_mul sum_regSumW src?_mem kG_ofBF64 eqEvalF_bitsF)
-open Lvm6.Mb (ClaimE BClaimG eqAboveG kG)
+open Lvm6.Ty (TInst6 regSumT regSumW zwE L6 toPair
+  boolPt_eq_bitsF colOf regSumW_congr regSumW_mul sum_regSumW src?_mem kG_ofBF64)
 open Lvm6.NodeB (vB viewB viewB_eq_vB)
 open Finset
 
@@ -38,45 +32,41 @@ def pW (Ti : TInst6) (s : YSrc) (y : ℕ) : ℕ :=
   match s with
   | .com => Ti.comW y
   | .ks => Ti.ksW y
-  | .sigma => if Ti.sigmaW y < 2 ^ 18 then Ty.recOff + Ti.sigmaW y else 0
+  | .sflat => if Ti.sflatW y < 2 ^ 16 then Ty.recOff + Ti.sflatW y else 0
+  | .sigma => if Ti.sigmaW y < 2 ^ 16 then Ty.recOff + Ti.sigmaW y else 0
   | _ => 0
 
 /-- Copy `t`'s B-stack weight of P17 word `n`. -/
 def wtB (t n : ℕ) (X : List E2) : E2 := (vB t n).elim 0 fun i ↦ eqAtF X i
 
-/-- **A region claim of shape B** (rows 34–36): both copies, split by `t_y = ry2[21]`, at `r_y = ry2[0..21]`. -/
+/-- **A region claim of shape B**: both copies, split by `t_y = ry2[21]`, at `r_y = ry2[0..21]`. -/
 def regClaimB (Ti : TInst6) (s : YSrc) (ry2 : List E2) (v : E2) : Lvm6.StackClaim6 :=
   (fun X ↦ ∑ t ∈ range 2, cB (ry2.getD yVars 0) t * regSumT Ti (· == s) (fun y ↦ wtB t (pW Ti s y) X)
     (ry2.take yVars), v)
 
-/-- **The relayout point claim of copy `t`** (rows 32/33) on STREAM t. -/
-def recClaimB (t : ℕ) (rr : List E2) (v : E2) : Lvm6.StackClaim6 :=
-  recClaimG 18 ((14 + t) * 2 ^ 18) (BClaimG.point ⟨relayRounds, 0⟩ rr v).onStack
+/-- The single combined committed region claim (`com + sflat + sigma + ks`). -/
+def regionTotalB (Ti : TInst6) (ry2 : List E2) (v : E2) : Lvm6.StackClaim6 :=
+  (fun X ↦ (regClaimB Ti .com ry2 0).1 X + (regClaimB Ti .sflat ry2 0).1 X +
+    (regClaimB Ti .sigma ry2 0).1 X + (regClaimB Ti .ks ry2 0).1 X, v)
 
-/-- **Shape B's typed claims on the stack** (SPEC-B §4 rows 32–39). -/
 def claimsOnStackB (Ti : TInst6) (out : OutB) : List Lvm6.StackClaim6 :=
-  [recClaimB 0 out.r.1 (out.r.2.getD 0 0), recClaimB 1 out.r.1 (out.r.2.getD 1 0),
-    regClaimB Ti .sigma out.ry2 (out.rv.getD 2 0), regClaimB Ti .com out.ry2 (out.rv.getD 0 0),
-    regClaimB Ti .ks out.ry2 (out.rv.getD 3 0)] ++ out.cl
+  [regionTotalB Ti out.ry2 (sumF out.rv)]
 
-/-! ## The index map stays in the B stack -/
+/-! ## The index map stays in the B stack (`< 2^22`) -/
 
-theorem vB_lt {t w i : ℕ} (ht : t < 2) (h : vB t w = some i) : i < 2 ^ 23 := by
-  unfold vB at h
-  split_ifs at h <;> (obtain rfl := Option.some.inj h) <;> omega
+theorem vB_lt {t w i : ℕ} (ht : t < 2) (h : vB t w = some i) : i < 2 ^ 22 :=
+  NodeB.vB_lt ht h
 
-theorem viewB_ge (t : ℕ) (q : Lvm6.Stack) {n : ℕ} (hn : 2 ^ 24 ≤ n) : viewB t q n = 0 := by
+theorem viewB_ge (t : ℕ) (q : Lvm6.Stack) {n : ℕ} (hn : 2 ^ 22 ≤ n) : viewB t q n = 0 := by
   unfold viewB
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega)]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 theorem viewB_zero (t : ℕ) (q : Lvm6.Stack) : viewB t q 0 = 0 := by
   unfold viewB
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega)]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 /-- **The cube sum of one weight**: copy `t`'s weight of `n` against the stack reads the view at `n`. -/
-theorem sum_wtB {μ : ℕ} (hμ : 23 ≤ μ) {t : ℕ} (ht : t < 2) (n : ℕ) (q : Lvm6.Stack) :
+theorem sum_wtB {μ : ℕ} (hμ : 22 ≤ μ) {t : ℕ} (ht : t < 2) (n : ℕ) (q : Lvm6.Stack) :
     ∑ x ∈ range (2 ^ μ), wtB t n (bitsF x μ) * algebraMap K E2 (q x) = algebraMap K E2 (viewB t q n) := by
   rw [viewB_eq_vB]
   unfold wtB
@@ -94,7 +84,7 @@ theorem sum_wtB {μ : ℕ} (hμ : 23 ≤ μ) {t : ℕ} (ht : t < 2) (n : ℕ) (q
 /-! ## Region claims -/
 
 /-- **A region claim of shape B holds iff the copy-split region sum of the views is its value.** -/
-theorem holds_regClaimBG {μ : ℕ} (hμ : 23 ≤ μ) (Ti : TInst6) (s : YSrc) (ry2 : List E2) (v : E2)
+theorem holds_regClaimBG {μ : ℕ} (hμ : 22 ≤ μ) (Ti : TInst6) (s : YSrc) (ry2 : List E2) (v : E2)
     (q : Lvm6.Stack) :
     Lvm6.StackClaim6.Holds μ (regClaimB Ti s ry2 v) q ↔
       ∑ t ∈ range 2, cB (ry2.getD yVars 0) t * regSumT Ti (· == s)
@@ -117,19 +107,19 @@ theorem holds_regClaimBG {μ : ℕ} (hμ : 23 ≤ μ) (Ti : TInst6) (s : YSrc) (
   rw [sum_wtB hμ ht2]
 
 theorem holds_regClaimB (Ti : TInst6) (s : YSrc) (ry2 : List E2) (v : E2) (q : Lvm6.Stack) :
-    Lvm6.StackClaim6.Holds 23 (regClaimB Ti s ry2 v) q ↔
+    Lvm6.StackClaim6.Holds 22 (regClaimB Ti s ry2 v) q ↔
       ∑ t ∈ range 2, cB (ry2.getD yVars 0) t * regSumT Ti (· == s)
         (fun y ↦ algebraMap K E2 (viewB t q (pW Ti s y))) (ry2.take yVars) = v :=
   holds_regClaimBG le_rfl Ti s ry2 v q
 
 variable (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK)
 
-/-- Copy `t`'s word at a region word of source `s ∈ {com, ks, σ′}` is the view's at `pW s`. -/
-theorem zwE_view (pB : List E2) (q : Column 23 × Column 18) (t : ℕ) (s : YSrc)
-    (hs : s = .com ∨ s = .ks ∨ s = .sigma) {y : ℕ} (hy : Ti.src? y = some s) :
+/-- Copy `t`'s word at a region word of source `s ∈ {com, ks, sflat, σ′}` is the view's at `pW s`. -/
+theorem zwE_view (pB : List E2) (q : Column 22 × Column 16) (t : ℕ) (s : YSrc)
+    (hs : s = .com ∨ s = .ks ∨ s = .sflat ∨ s = .sigma) {y : ℕ} (hy : Ti.src? y = some s) :
     Ty.zwE (zzB Ti pwA pwB pB q t) y = algebraMap K E2 (viewB t (sOfB q) (pW Ti s y)) := by
   unfold zzB pOfB toPair Ty.zwE TInst6.zOf
-  rcases hs with rfl | rfl | rfl
+  rcases hs with rfl | rfl | rfl | rfl
   · simp only [hy, pW]
     rw [kG_ofBF64]
     congr 1
@@ -150,7 +140,18 @@ theorem zwE_view (pB : List E2) (q : Column 23 × Column 18) (t : ℕ) (s : YSrc
     rw [kG_ofBF64]
     congr 1
     unfold TInst6.comCell
-    by_cases h : Ti.sigmaW y < 2 ^ 18
+    by_cases h : Ti.sflatW y < 2 ^ 16
+    · have h' : Ti.sflatW y < 2 ^ L6.nuRec := h
+      rw [dif_pos h', if_pos h]
+      simp [colOf]
+    · have h' : ¬ Ti.sflatW y < 2 ^ L6.nuRec := h
+      rw [dif_neg h', if_neg h, viewB_zero]
+      rfl
+  · simp only [hy, pW]
+    rw [kG_ofBF64]
+    congr 1
+    unfold TInst6.comCell
+    by_cases h : Ti.sigmaW y < 2 ^ 16
     · have h' : Ti.sigmaW y < 2 ^ L6.nuRec := h
       rw [dif_pos h', if_pos h]
       simp [colOf]
@@ -159,8 +160,8 @@ theorem zwE_view (pB : List E2) (q : Column 23 × Column 18) (t : ℕ) (s : YSrc
       rfl
 
 /-- **The region values of `OutTrueB` are the claims' values.** -/
-theorem regB_eq (hTi : Ti.Ok) (pB : List E2) (q : Column 23 × Column 18) (s : YSrc)
-    (hs : s = .com ∨ s = .ks ∨ s = .sigma) (ry : List E2) (ty : E2) :
+theorem regB_eq (hTi : Ti.Ok) (pB : List E2) (q : Column 22 × Column 16) (s : YSrc)
+    (hs : s = .com ∨ s = .ks ∨ s = .sflat ∨ s = .sigma) (ry : List E2) (ty : E2) :
     regB Ti pwA pwB pB s ry ty q = ∑ t ∈ range 2, cB ty t * regSumT Ti (· == s)
       (fun y ↦ algebraMap K E2 (viewB t (sOfB q) (pW Ti s y))) ry := by
   have hc : ∀ t, regSumT Ti (· == s) (Ty.zwE (zzB Ti pwA pwB pB q t)) ry = regSumT Ti (· == s)
@@ -172,63 +173,29 @@ theorem regB_eq (hTi : Ti.Ok) (pB : List E2) (q : Column 23 × Column 18) (s : Y
   unfold regB
   rw [Finset.sum_range_succ, Finset.sum_range_one, hc 0, hc 1]
 
-/-! ## Relayout claims -/
-
-/-- **Copy `t`'s relayout claim holds** when its value is the view's `C_rec` at the point. -/
-theorem holds_recClaimBG {M : ℕ} (hM : 18 ≤ M) {t : ℕ} (hs : 14 + t < 2 ^ (M - 18)) (rr : List E2)
-    (hrr : rr.length = relayRounds) (v : E2)
-    (q : Lvm6.Stack) (hv : v = Lvm6.PhB.mleR rr (recE (toPair (viewB t q)).2)) :
-    Lvm6.StackClaim6.Holds M (recClaimB t rr v) q := by
-  unfold recClaimB
-  rw [holds_recG M 18 (14 + t) hM hs]
-  unfold ClaimE.Holds BClaimG.onStack BClaimG.point
-  dsimp only
-  rw [Fin.sum_univ_eq_sum_range (fun x ↦ eqAboveG ⟨relayRounds, 0⟩ (bitsF x relayRounds) *
-    eqEvalF rr ((bitsF x relayRounds).take relayRounds) *
-      algebraMap K E2 ((toPairG M 18 ((14 + t) * 2 ^ 18) q).2.values.getD x 0)) (2 ^ relayRounds), hv]
-  unfold Lvm6.PhB.mleR recE
-  refine Finset.sum_congr rfl fun x hx ↦ ?_
-  have hx' : x < 2 ^ 18 := Finset.mem_range.mp hx
-  have ha : eqAboveG ⟨relayRounds, 0⟩ (bitsF x relayRounds : List E2) = 1 := by
-    simp [eqAboveG, selPtF, eqEvalF]
-  have he : eqEvalF rr (bitsF x relayRounds) = eqAtF rr x := by rw [← eqEvalF_bitsF rr x, hrr]
-  have hw : (toPairG M 18 ((14 + t) * 2 ^ 18) q).2.values.getD x 0 = (toPair (viewB t q)).2.values.getD x 0 := by
-    unfold toPairG toPair
-    rw [colOf_getD _ hx', colOf_getD _ hx', NodeB.viewB_of_vB q (NodeB.vB_rec t hx')]
-    exact congrArg q (by ring)
-  rw [ha, one_mul, List.take_of_length_le (by simp), he, hw]
-
-theorem holds_recClaimB {t : ℕ} (ht : t < 2) (rr : List E2) (hrr : rr.length = relayRounds) (v : E2)
-    (q : Lvm6.Stack) (hv : v = Lvm6.PhB.mleR rr (recE (toPair (viewB t q)).2)) :
-    Lvm6.StackClaim6.Holds 23 (recClaimB t rr v) q :=
-  holds_recClaimBG (M := 23) (by norm_num) (by show 14 + t < 2 ^ 5; omega) rr hrr v q hv
-
-/-- A mini-bus claim on the B stack's column is a stack claim. -/
-theorem holds_clB (c : ClaimE) (q : Column 23 × Column 18) (h : ClaimE.Holds 23 c q.1) :
-    Lvm6.StackClaim6.Holds 23 c (sOfB q) := by
-  rw [holds_mainG 23 18 0 c (sOfB q)]
-  unfold ClaimE.Holds at h ⊢
-  rw [← h]
-  refine Finset.sum_congr rfl fun x _ ↦ ?_
-  unfold toPairG sOfB
-  rw [colOf_getD _ x.isLt]
-
 /-! ## All the typed claims -/
 
-/-- **`OutTrueB` gives every typed claim of shape B on the B stack.** -/
-theorem claimsB_of_outTrue (hTi : Ti.Ok) (pB : List E2) (out : OutB) (hr : out.r.1.length = relayRounds)
-    (q : Column 23 × Column 18) (h : OutTrueB Ti pwA pwB pB out q) :
-    ∀ c ∈ claimsOnStackB Ti out, Lvm6.StackClaim6.Holds 23 c (sOfB q) := by
-  obtain ⟨hA, hB, hcom, hsig, hks, hcl⟩ := h
+/-- One opening is equivalent to the exact committed term used by the wiring check. -/
+theorem holds_regionTotalB (hTi : Ti.Ok) (pB : List E2) (out : OutB) (q : Column 22 × Column 16) :
+    Lvm6.StackClaim6.Holds 22 (regionTotalB Ti out.ry2 (sumF out.rv)) (sOfB q) ↔
+      RegsB Ti pwA pwB pB (out.ry2.take yVars) (out.ry2.getD yVars 0) out.rv q := by
+  have part (s : YSrc) (hs : s = .com ∨ s = .ks ∨ s = .sflat ∨ s = .sigma) :
+      ∑ x : Fin (2 ^ 22), (regClaimB Ti s out.ry2 0).1 (Lvm6.boolPt 22 x) *
+          algebraMap K E2 (sOfB q x) =
+        regB Ti pwA pwB pB s (out.ry2.take yVars) (out.ry2.getD yVars 0) q :=
+    (holds_regClaimB Ti s out.ry2 _ (sOfB q)).mpr
+      (regB_eq Ti pwA pwB hTi pB q s hs _ _).symm
+  simp only [Lvm6.StackClaim6.Holds, regionTotalB, add_mul, Finset.sum_add_distrib, RegsB]
+  rw [part .com (by simp), part .sflat (by simp), part .sigma (by simp), part .ks (by simp)]
+  exact eq_comm
+
+theorem claimsB_of_outTrue (hTi : Ti.Ok) (pB : List E2) (out : OutB)
+    (q : Column 22 × Column 16) (h : OutTrueB Ti pwA pwB pB out q) :
+    ∀ c ∈ claimsOnStackB Ti out, Lvm6.StackClaim6.Holds 22 c (sOfB q) := by
   intro c hc
-  simp only [claimsOnStackB, List.cons_append, List.nil_append, List.mem_cons] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | hc
-  · exact holds_recClaimB (by norm_num) _ hr _ _ hA
-  · exact holds_recClaimB (by norm_num) _ hr _ _ hB
-  · rw [holds_regClaimB, hsig, regB_eq Ti pwA pwB hTi pB q .sigma (by simp)]
-  · rw [holds_regClaimB, hcom, regB_eq Ti pwA pwB hTi pB q .com (by simp)]
-  · rw [holds_regClaimB, hks, regB_eq Ti pwA pwB hTi pB q .ks (by simp)]
-  · exact holds_clB c q (hcl c hc)
+  simp only [claimsOnStackB, List.mem_singleton] at hc
+  subst hc
+  exact (holds_regionTotalB Ti pwA pwB hTi pB out q).mpr h
 
 /-! ## Multiaffinity -/
 
@@ -256,9 +223,5 @@ theorem isMA_regClaimB (s : YSrc) (ry2 : List E2) (v : E2) (ν : ℕ) : IsMA ν 
   unfold regClaimB
   dsimp only
   rw [Finset.sum_range_succ, Finset.sum_range_one]
-
-theorem isMA_recClaimB (t : ℕ) (rr : List E2) (v : E2) (ν : ℕ) : IsMA ν (recClaimB t rr v).1 := by
-  unfold recClaimB recClaimG BClaimG.onStack BClaimG.point
-  exact isMA_above ⟨18, (14 + t) * 2 ^ 18⟩ (fun ν' ↦ isMA_above ⟨relayRounds, 0⟩ (isMA_eqEvalF rr) ν') ν
 
 end Lvm6.PhB
