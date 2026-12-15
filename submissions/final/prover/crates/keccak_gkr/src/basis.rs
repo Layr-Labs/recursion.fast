@@ -16,6 +16,45 @@ fn xor2(a: &mut [u64; 2], b: &[u64; 2]) {
 /// The map from a field element to its coefficients on `1, s, ..., s^127`.
 pub struct PowerBasis {
     tables: Vec<[[u64; 2]; 256]>,
+    pub(crate) s128: F128,
+}
+
+/// The two value limbs and two coefficient limbs are separate streams.
+/// Clear one bit in every column, including the pivot, then restore the
+/// saved pivot. The inner loop is independent across consecutive words.
+#[repr(align(64))]
+struct Elim {
+    a: [u64; 128],
+    b: [u64; 128],
+    c: [u64; 128],
+    d: [u64; 128],
+}
+
+impl Elim {
+    fn half<const HIGH: bool>(&mut self) -> Option<()> {
+        let Self {a, b, c, d} = self;
+        for bit in 0..64 {
+            let r = (HIGH as usize) * 64 + bit;
+            let flag = 1u64 << bit;
+            let test = if HIGH { &*b } else { &*a };
+            let p = (r..128).find(|&j| test[j] & flag != 0)?;
+            let (x, y, u, v) = (a[p], b[p], c[p], d[p]);
+            // The old column r moves to p. The contents of r during the
+            // vector loop are immaterial, since we replace it afterwards.
+            (a[p], b[p], c[p], d[p]) = (a[r], b[r], c[r], d[r]);
+            for j in 0..128 {
+                let test = if HIGH { b[j] } else { a[j] };
+                let mask = 0u64.wrapping_sub((test & flag != 0) as u64);
+                // Once the first 64 pivots are set, a[p] is always zero.
+                if !HIGH { a[j] ^= x & mask; }
+                b[j] ^= y & mask;
+                c[j] ^= u & mask;
+                d[j] ^= v & mask;
+            }
+            (a[r], b[r], c[r], d[r]) = (x, y, u, v);
+        }
+        Some(())
+    }
 }
 
 impl PowerBasis {
@@ -24,38 +63,30 @@ impl PowerBasis {
         // Column `b` holds a combination of powers, as its bits beside its coefficients. Column
         // operations keep that so, and bring the bits to the identity: column `r` then holds the
         // coefficients of the element whose only bit is `r`.
-        let mut columns = vec![([0u64; 2], [0u64; 2]); 128];
+        let mut m = Elim {a:[0; 128], b:[0; 128], c:[0; 128], d:[0; 128]};
         let mut power = F128::ONE;
-        for (b, column) in columns.iter_mut().enumerate() {
-            *column = (power.to_limbs(), [0; 2]);
-            column.1[b / 64] = 1 << (b % 64);
+        for j in 0..128 {
+            [m.a[j], m.b[j]] = power.to_limbs();
+            if j < 64 { m.c[j] = 1 << j; } else { m.d[j] = 1 << (j - 64); }
             power *= s;
         }
-        for r in 0..128 {
-            let pivot = (r..128).find(|&b| columns[b].0[r / 64] >> (r % 64) & 1 == 1)?;
-            columns.swap(r, pivot);
-            let (pa, pi) = columns[r];
-            // Masked rather than branched on: whether a column has the bit is a coin flip.
-            for (b, column) in columns.iter_mut().enumerate() {
-                let mask = 0u64.wrapping_sub(column.0[r / 64] >> (r % 64) & u64::from(b != r));
-                for k in 0..2 {
-                    column.0[k] ^= pa[k] & mask;
-                    column.1[k] ^= pi[k] & mask;
-                }
-            }
-        }
+        m.half::<false>()?;
+        m.half::<true>()?;
         let tables = (0..16)
             .map(|k| {
                 let mut t = [[0u64; 2]; 256];
-                for byte in 1..256usize {
-                    let low = byte.trailing_zeros() as usize;
-                    t[byte] = t[byte & (byte - 1)];
-                    xor2(&mut t[byte], &columns[8 * k + low].1);
+                for bit in 0..8 {
+                    let j = k * 8 + bit;
+                    let n = 1 << bit;
+                    let (src, dst) = t.split_at_mut(n);
+                    for i in 0..n {
+                        dst[i] = [src[i][0] ^ m.c[j], src[i][1] ^ m.d[j]];
+                    }
                 }
                 t
             })
             .collect();
-        Some(Self { tables })
+        Some(Self { tables, s128: power })
     }
 
     pub fn to_poly(&self, a: F128) -> [u64; 2] {
