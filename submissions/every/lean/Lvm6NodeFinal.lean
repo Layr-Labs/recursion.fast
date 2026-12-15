@@ -28,14 +28,10 @@ open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
 open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink
 open Lvm6.Ty (TInst6 TGoodE NoE3 toPair L6)
-open Lvm6.Node.Dep Lvm6.Node.Mb
-open Lvm6.Node.Ti (tyBaseOf tiOfL tiOfL_τ tiOf6)
+open Lvm6.Node.Dep
+open Lvm6.Node.Ti (tyBaseOf tiOfL tiOf6)
 open Lvm6.V (TyBase6 staticOk6 staticOk6_ok StaticOk6 inst6 phasesV)
 open LeanVM.Parameters
-
-/-- **NODE5a's residual 2 at the deployed instance**: the instance's mini-bus tables are the circuit's. -/
-theorem mbT_tyBaseOf (lay : Lay) (P : Lvm6.V.PT) :
-    (tyBaseOf lay P).Ti.mbT = mbTD (tyBaseOf lay P).Ti.lay := rfl
 
 section Deployed
 
@@ -48,14 +44,14 @@ theorem decAt_deployed (x : Hdr) (q : Stack) (hb : x.b = 1) (hx : x.accIn.1.leng
   have hS := staticOk6_ok h
   have hok : (tiOfL lay).Ok := ⟨hS.lay, hS.one⟩
   have hA := hS.asm
-  have hg : TGoodE (tiOfL lay) L6 (tiOfL_τ lay) (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) := hr.2.1
+  have hg : TGoodE (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) := hr.2.1
   have hrow : ∀ blk ∈ (tiOfL lay).lay.aux, ∀ r ∈ blk.rows,
       ARowHolds (tiOfL lay).lay ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2) 0 r :=
-    fun _ hblk ↦ blkRows_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) hok hS.node.grd.noE3 hg hblk
+    fun _ hblk ↦ blkRows_of_tgoodE (tiOfL lay) L6 _ (toPair q) hok hS.node.grd.noE3 hg hblk
   have hrd := readdOk6 lay P h hA _ q hg
   have hQ : (tiOfL lay).Q = progQ6 (tiOfL lay).lay := rfl
   have hQ' : (tiOfL lay).Q = Lvm.VF.toProgramF nK 0 (famQ6 (tiOfL lay).lay) := hQ
-  have hOk := segs_of_tgoodE (famQ6 (tiOfL lay).lay) nK 0 (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) hQ'
+  have hOk := segs_of_tgoodE (famQ6 (tiOfL lay).lay) nK 0 (tiOfL lay) L6 _ (toPair q) hQ'
     hS.node.grd.wf hS.node.grd.twinsOk hS.node.grd.noE3 hok hrd hg
   set M := memTi (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) with hMdef
   have hfl : M.k (pbC + 1) = 1 := flag_cell hS.node.pub L6 x (toPair q) hb
@@ -74,8 +70,8 @@ theorem decAt_deployed (x : Hdr) (q : Stack) (hb : x.b = 1) (hx : x.accIn.1.leng
   exact Fin.dec_of_node_deployed h rfl hOk hin (wsOf_length M) (ginj6 hA) (le_max_left _ _) (le_max_right _ _)
     pow_inj1024 hfl hks.1 (sigBits6P hS.node.bits hrow) hfl hks.2 (sigBitsC6P hS.node.bits hrow)
     (projectedLinks6P hS.node.bits hrow)
-    (powRowsHold_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) hok hS.node.grd.noE3 hg hS.node.pow)
-    hx hr.2.2 (Fin.outShape_n6 hOk hgate) (mbT_tyBaseOf lay P)
+    (powRowsHold_of_tgoodE (tiOfL lay) L6 _ (toPair q) hok hS.node.grd.noE3 hg hS.node.pow)
+    hx hr.2.2 (Fin.outShape_n6 hOk hgate)
 
 /-- **`node6V` on the deployed circuit**, from the guard alone: the phases are V's (`phasesV` at the instance
 the guard builds), the relation `rest6`, the readers read the stack's `STREAM` slot. -/
