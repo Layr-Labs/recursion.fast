@@ -26,12 +26,12 @@ pub mod x4;
 pub mod x8;
 
 pub use f128x8::{
-    Acc8, F64x8, F128x8, Prod8, fold_lones8_ext, fold_pairs8_ext, msg_lone8_ext, msg_terms8_ext, mul_base_splat8,
+    Acc8, Dot8, Dot8Raw, F64x8, F128x8, Prod8, fold_lones8_ext, fold_pairs8_ext, msg_lone8_ext, msg_terms8_ext, mul_base_splat8,
     xor_into8,
 };
 pub use gf2_64::F64;
 use gf2_64::R64;
-pub use gf2_64x2::{F128, F128Unreduced, Weights8, dot_base, mul_unreduced4, mul2, mul4};
+pub use gf2_64x2::{F128, F128Unreduced, Weights8, dot_base, dot_base4, dot_base8, mul_unreduced4, mul2, mul4};
 
 // ---------------------------------------------------------------------------
 // leanVM g-power helpers: domain separators / opcodes as x^k, and the g-power
