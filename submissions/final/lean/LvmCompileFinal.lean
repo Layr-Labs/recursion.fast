@@ -340,7 +340,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rcases r with _ | ⟨rows, rest⟩
         · simp at hrun
         · simp only at hrun
-          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) ci ps body rest rows ho
+          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) (nodup_logical_of_not_bad hb) ci ps body rest rows ho
           have hans : answer h i ps = some rows := by
             unfold answer
             rw [hal, List.getElem?_map, hci, Option.map_some, Option.map_some, hrows]

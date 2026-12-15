@@ -1,12 +1,11 @@
--- New for lvm6 K1: the v6 Keccak layer (K0's normalized layer without the separator, `FORMAT6.md` §6.2 row 8)
--- in the doom calculus: `layerSpec6`, `layersSpec6` (the proofs of K0's `layerSpecE2N`/`layersSpecE2N`
--- with the separator's step removed).
+-- New for lvm6 (Strike 2B-RMFE): the v6 `16:1` packed RMFE Keccak layer (`Shape.tape`, `D = 24, S = 1`)
+-- in the doom calculus: `layerSpec6`, `layersSpec6` (from certified `wt-final-bridge/Lvm6KLayer.lean`).
 import Lvm6KProg
 
 /-!
-# The v6 layers
+# The v6 `16:1` packed RMFE layers (`Shape.tape`)
 
-`layer6Sh sh` is `layer6` at a GKR shape (`layer6 = layer6Sh Shape.v1`, `layer6_eq`). `layerSpec6`,
+`layer6Sh sh` is `layer6` at a GKR shape (`layer6 = layer6Sh Shape.tape`, `layers6_eq`). `layerSpec6`,
 `layersSpec6`: K0's statements for the program without `e2Sep` (groups `(46, 6)`, `(3, 2)` per round,
 `(2, 2)` for `β`; lead `0`).
 -/
@@ -38,7 +37,7 @@ def layers6Sh (sh : Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → Verifie
   | step :: steps, claim => layer6Sh sh logSteps step claim >>= fun c ↦ layers6Sh sh logSteps steps c
 
 theorem layers6_eq (logSteps : ℕ) : ∀ (steps : List ℕ) (claim : KClaim E2),
-    layers6 logSteps steps claim = layers6Sh Shape.v1 logSteps steps claim
+    layers6 logSteps steps claim = layers6Sh Shape.tape logSteps steps claim
   | [], _ => rfl
   | step :: steps, claim => by
     rw [layers6, layers6Sh]
@@ -47,9 +46,9 @@ theorem layers6_eq (logSteps : ℕ) : ∀ (steps : List ℕ) (claim : KClaim E2)
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
 
 open Classical in
-/-- **One normalized layer of the GKR at `E2`**: from doom of "the claim holds of the states after the
-round" to doom of "the next claim holds of the states before it". Lead `0`; groups `(46, 6)`, `(3, 2)` per
-round, `(2, 2)` for `β` with the follower's `T`. -/
+/-- **One normalized `16:1` packed RMFE layer of the GKR at `E2`**: from doom of "the claim holds
+of the states after the round" to doom of "the next claim holds of the states before it". Lead `0`;
+groups `(46, 6)`, `(3, 2)` per round, `(2, 2)` for `β` with the follower's `T`. -/
 noncomputable def layerSpec6 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
     (Tq : β → States) (step P : ℕ) (claim : KClaim E2) (hshape : ClaimShapeF P claim)
@@ -100,7 +99,7 @@ noncomputable def layerSpec6 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
   else Spec.dead.mono (fun _ h ↦ hlen h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 open Classical in
-/-- **The normalized layers at a shape at `E2`, from depth `d`** (the twin of `layersSpecE2`): lead `0`;
+/-- **The normalized layers at a shape at `E2`, from depth `d`**: lead `0`;
 each layer's groups `(46, 6)`, `(3, 2)`, `(2, 2)` at one candidate, the last one's follower lead `T`. -/
 noncomputable def layersSpec6 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop) (Iq : β → ℕ → ℕ → KeccakState) (P : ℕ)

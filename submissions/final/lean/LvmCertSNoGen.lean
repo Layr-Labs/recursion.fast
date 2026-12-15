@@ -12,7 +12,10 @@ open scoped NNReal ENNReal
 /-- The per-group error of `P_S` (lvm2 JB-VQP, J1: the exact budget, JB-L §1): `7·2^-131 = 2^-128 − 2^-131`.
 `C_main`'s Johnson query groups reach `2^-128.30`; the luck (`2^-132`) and the hash term (`2^-139`) fit the
 margin `2^-131`. Every other group is at most `2^-129` (`pow129_le_εS`). -/
-noncomputable abbrev εS : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+noncomputable abbrev εS : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
+
+theorem inv_pow_133_ne_top : (2 : ℝ≥0∞)⁻¹ ^ 133 ≠ ⊤ :=
+  ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr two_ne_zero)
 
 theorem inv_pow_131_ne_top : (2 : ℝ≥0∞)⁻¹ ^ 131 ≠ ⊤ :=
   ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr two_ne_zero)
@@ -23,22 +26,22 @@ theorem inv_pow_add2 (k : ℕ) : (2 : ℝ≥0∞)⁻¹ ^ k = (2 : ℝ≥0∞)⁻
 
 /-- Every group bounded by `2^-129` is within `εS`. -/
 theorem pow129_le_εS : (2 : ℝ≥0∞)⁻¹ ^ 129 ≤ εS := by
-  rw [inv_pow_add2 129]
-  show (2 : ℝ≥0∞)⁻¹ ^ 131 * 4 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
-  rw [mul_comm]
+  rw [inv_pow_add2 129, inv_pow_add2 131]
+  show (2 : ℝ≥0∞)⁻¹ ^ 133 * 4 * 4 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
+  rw [show (2 : ℝ≥0∞)⁻¹ ^ 133 * 4 * 4 = 16 * (2 : ℝ≥0∞)⁻¹ ^ 133 by ring]
   exact mul_le_mul' (by norm_num) le_rfl
 
-/-- `2^-128 = 7·2^-131 + 2^-131`. -/
-theorem inv_pow_128_eq : (2 : ℝ≥0∞)⁻¹ ^ 128 = 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 + (2 : ℝ≥0∞)⁻¹ ^ 131 := by
-  rw [inv_pow_add2 128, inv_pow_add2 130, show 128 + 2 + 2 = 131 + 1 from rfl]
-  rw [show (2 : ℝ≥0∞)⁻¹ ^ (131 + 1) * 4 * 4 = (2 : ℝ≥0∞)⁻¹ ^ (131 + 1) * 2 * 8 by ring,
-    pow_succ, mul_assoc ((2 : ℝ≥0∞)⁻¹ ^ 131), ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top]
+/-- `2^-128 = 25·2^-133 + 7·2^-133`. -/
+theorem inv_pow_128_eq : (2 : ℝ≥0∞)⁻¹ ^ 128 = 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 + 7 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
+  rw [inv_pow_add2 128, inv_pow_add2 130, inv_pow_add2 132, show 128 + 2 + 2 + 2 = 133 + 1 from rfl]
+  rw [show (2 : ℝ≥0∞)⁻¹ ^ (133 + 1) * 4 * 4 * 4 = (2 : ℝ≥0∞)⁻¹ ^ (133 + 1) * 2 * 32 by ring,
+    pow_succ, mul_assoc ((2 : ℝ≥0∞)⁻¹ ^ 133), ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top]
   ring
 
-/-- `x + 2^-131 ≤ 2^-128` gives `x ≤ εS` (JB-L's margin form of the Johnson groups). -/
-theorem le_εS_of_margin {x : ℝ≥0∞} (h : x + (2 : ℝ≥0∞)⁻¹ ^ 131 ≤ (2 : ℝ≥0∞)⁻¹ ^ 128) : x ≤ εS := by
+/-- `x + 7·2^-133 ≤ 2^-128` gives `x ≤ εS`. -/
+theorem le_εS_of_margin {x : ℝ≥0∞} (h : x + 7 * (2 : ℝ≥0∞)⁻¹ ^ 133 ≤ (2 : ℝ≥0∞)⁻¹ ^ 128) : x ≤ εS := by
   rw [inv_pow_128_eq] at h
-  exact (ENNReal.add_le_add_iff_right inv_pow_131_ne_top).1 h
+  exact (ENNReal.add_le_add_iff_right (ENNReal.mul_ne_top (by norm_num) inv_pow_133_ne_top)).1 h
 
 theorem εS_le_128 : εS ≤ (2 : ℝ≥0∞)⁻¹ ^ 128 := le_self_add.trans_eq inv_pow_128_eq.symm
 
