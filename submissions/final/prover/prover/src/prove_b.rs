@@ -223,7 +223,12 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
     let (body, trace) = ps.into_v6();
     assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
     assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
-    let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    // the short-nonce wire format (`fs6::short`): the front's short nonces cut to their widths; V rebuilds the front
+    let front = [hdr, body].concat();
+    let short = fs6::short::shrink(&front).unwrap_or_else(|(o, v)| {
+        panic!("shape B short format: the nonce {v} at front offset {o} is above its width")
+    });
+    let pi = [short, payload].concat();
+    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_SHORT_LEN, sh.qs), "shape B short: |π| = 113,176, qS = 3,120");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }

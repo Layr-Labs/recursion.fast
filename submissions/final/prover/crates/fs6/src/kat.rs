@@ -685,3 +685,63 @@ fn skeleton_matches_counts() {
     let again = run();
     assert_eq!((again.0, again.1), (body, trace));
 }
+
+/// The short format's layout at shape B: 518 short nonces (481 of one byte, 31 of two, 6 of three), the four position
+/// grinds in place; `|W| = 34,136`, `|NA| = 568`, the proof 113,176 bytes.
+#[test]
+fn short_layout_b() {
+    use crate::params::{PB, PB_COMPACT_FRONT, PB_COMPACT_PAYLOAD, PB_SHORT_FRONT, PB_SHORT_LEN};
+    use crate::short;
+    let all = short::nonces(&PB);
+    assert_eq!(all.len(), 522);
+    assert!(all.iter().all(|&(o, _, _)| o % 8 == 0 && o + 8 <= PB_COMPACT_FRONT));
+    assert!(all.windows(2).all(|w| w[0].0 + 8 <= w[1].0), "in order, disjoint");
+    let pos: Vec<u32> = all.iter().filter(|x| x.2).map(|x| x.1).collect();
+    assert_eq!(pos, PB.levels.iter().map(|l| l.grind_query).collect::<Vec<_>>(), "one position grind a level");
+    assert!(all.iter().all(|&(_, g, pos)| pos || short::width(g) < 8), "every other grind is short");
+    let l = short::layout_b();
+    let count = |w| l.shorts.iter().filter(|s| s.1 == w).count();
+    assert_eq!((l.shorts.len(), count(1), count(2), count(3)), (518, 481, 31, 6));
+    assert_eq!((l.w_len, l.na_len), (34_136, 568));
+    assert_eq!(l.short_front(), PB_SHORT_FRONT);
+    assert_eq!(PB_SHORT_LEN, 113_176);
+    assert_eq!(PB_COMPACT_FRONT + PB_COMPACT_PAYLOAD - PB_SHORT_LEN, 3_576);
+    // NA: no nonce straddles a word, none overlap, widest first
+    let mut cells = vec![false; l.na_len];
+    for &(_, w, at) in &l.shorts {
+        assert_eq!(at / 8, (at + w - 1) / 8);
+        for c in &mut cells[at..at + w] {
+            assert!(!std::mem::replace(c, true));
+        }
+    }
+    let by_at = { let mut v = l.shorts.clone(); v.sort_by_key(|s| s.2); v };
+    assert!(by_at.windows(2).all(|w| w[0].1 >= w[1].1 && (w[0].1 > w[1].1 || w[0].0 < w[1].0)));
+}
+
+/// `expand ∘ shrink` is the identity on fronts whose short nonces fit, `shrink ∘ expand` on short fronts with a zero
+/// padding, and a nonce one above its width is refused with its place.
+#[test]
+fn short_round_trip() {
+    use crate::params::PB_COMPACT_FRONT;
+    use crate::short;
+    let l = short::layout_b();
+    let mut z = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = || { z = schedule::mix(z); z };
+    for _ in 0..8 {
+        let mut front: Vec<u8> = (0..PB_COMPACT_FRONT).map(|_| next() as u8).collect();
+        for &(o, w, _) in &l.shorts {
+            let v = next() & ((1u64 << (8 * w)) - 1);
+            front[o..o + 8].copy_from_slice(&v.to_le_bytes());
+        }
+        let s = short::shrink(&front).expect("fits");
+        assert_eq!(s.len(), l.short_front());
+        assert_eq!(short::expand(&s), front);
+        assert_eq!(short::shrink(&short::expand(&s)).unwrap(), s);
+        // the largest value of every width fits; one more does not
+        let &(o, w, _) = &l.shorts[(next() % l.shorts.len() as u64) as usize];
+        front[o..o + 8].copy_from_slice(&((1u64 << (8 * w)) - 1).to_le_bytes());
+        assert!(short::shrink(&front).is_ok());
+        front[o..o + 8].copy_from_slice(&(1u64 << (8 * w)).to_le_bytes());
+        assert_eq!(short::shrink(&front), Err((o, 1u64 << (8 * w))));
+    }
+}

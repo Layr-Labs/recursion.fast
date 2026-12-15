@@ -8,6 +8,7 @@
 //! - [`merkle`]: §5, leaf/node queries, caps, openings, positions, V's opening queries.
 //! - [`params`]: `params6.json` frozen as constants (no `f64` anywhere), the `Shape`s `P18` and `P17`, and the build's [`params::SHAPE`].
 //! - [`schedule`]: §6's item lists and their counts (`qS`, `|BODY|`, nonces, the length rule `fsLenOK`).
+//! - [`short`]: shape B's short-nonce wire format (`CompactNCodec.lean`).
 //!
 //! Determinism (§9): every answer is a function of its query; batches and searches return the same bytes for any
 //! split, connection count or thread count; the nonce is the least passing one.
@@ -17,6 +18,7 @@ pub mod merkle;
 pub mod oracle;
 pub mod params;
 pub mod schedule;
+pub mod short;
 pub mod transcript;
 
 /// A 32-byte digest (an oracle answer).

@@ -1,5 +1,10 @@
 # half-leaf
 
+> **`short-nonces` (2026-12-15).** The final proof's 518 small grind nonces in 1, 2 or 3 bytes instead of 8:
+> |π_final| 116,752 → **113,176 B** (−3.06 %). A wire-format change of the final step only: `VSBshort` rebuilds the
+> compact proof and runs `VSBcompact`; the extractor's chain scan reads each cut nonce out of its packed tape word.
+> See `NOTES.md` § `short-nonces`. The sizes quoted below predate the compact format and this change.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:
