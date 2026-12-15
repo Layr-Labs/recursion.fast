@@ -9,3 +9,30 @@
 pub mod claim;
 pub mod layout;
 pub mod open6;
+
+/// One sponge input and the permutation actually computed from that input.
+/// The fields are private, so a consumer can reuse the output after comparing
+/// all input lanes. No witness-dependent data lives beyond the current solve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedSpongeRow {
+    input: [u64; 25],
+    output: [u64; 25],
+}
+
+impl LinkedSpongeRow {
+    pub fn new(input: [u64; 25]) -> Self {
+        let mut output = input;
+        primitives::hash::keccak_f(&mut output);
+        Self { input, output }
+    }
+
+    #[inline]
+    pub fn input(&self) -> &[u64; 25] {
+        &self.input
+    }
+
+    #[inline]
+    pub fn output(&self) -> &[u64; 25] {
+        &self.output
+    }
+}
