@@ -158,6 +158,24 @@ impl F128 {
         }
     }
 
+    /// Multiply by `g = x` in `K`: each coefficient shifts and folds bit 64 by `0x1B`.
+    #[inline(always)]
+    pub const fn mul_by_g(self) -> Self {
+        Self {
+            c0: mul_by_g(F64(self.c0)).0,
+            c1: mul_by_g(F64(self.c1)).0,
+        }
+    }
+
+    /// Multiply by `y` (with `y^2 = x*y + 1`): `(c0 + c1*y)*y = c1 + (c0 + x*c1)*y`.
+    #[inline(always)]
+    pub const fn mul_by_y(self) -> Self {
+        Self {
+            c0: self.c1,
+            c1: self.c0 ^ mul_by_g(F64(self.c1)).0,
+        }
+    }
+
     /// The Frobenius `self^(2^64)`, the conjugation of `F128/K`. The roots of `y^2 + x*y + 1` are
     /// `y` and `y + x`, so `c0 + c1·y ↦ (c0 + x·c1) + c1·y`: one shift-and-reduce and one XOR.
     #[inline]
@@ -385,6 +403,58 @@ pub fn dot_base(w: &[Weights8], k: &[F64]) -> F128Unreduced {
         .fold(F128Unreduced::ZERO, |acc, (w, k)| {
             (0..8).fold(acc, |acc, i| acc ^ w.get(i).mul_base_unreduced(k[i]))
         })
+}
+
+/// Four simultaneous mixed inner products sharing one packed weight table `w` (4× fewer weight loads).
+pub fn dot_base4(w: &[Weights8], ks: [&[F64]; 4]) -> [F128Unreduced; 4] {
+    for k in ks {
+        assert_eq!(k.len(), 8 * w.len());
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    // SAFETY: both features are enabled at compile time; all lengths match.
+    return unsafe { x86_64::dot_base4(w, ks) };
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
+    ks.map(|k| dot_base(w, k))
+}
+
+/// Eight simultaneous mixed inner products sharing one packed weight table `w` (8× fewer weight loads).
+pub fn dot_base8(w: &[Weights8], ks: [&[F64]; 8]) -> [F128Unreduced; 8] {
+    for k in ks {
+        assert_eq!(k.len(), 8 * w.len());
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    // SAFETY: both features are enabled at compile time; all lengths match.
+    return unsafe { x86_64::dot_base8(w, ks) };
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
+    ks.map(|k| dot_base(w, k))
+}
+
+/// The extension-field inner product `sum_i w_i * v_i`, unreduced (fused Karatsuba over `F128`:
+/// 6 CLMULs per 8 elements vs 8 for split `dot_base`, zero limb deinterleaving).
+#[inline]
+pub fn dot_ext(w: &[F128], v: &[F128]) -> F128Unreduced {
+    assert_eq!(w.len(), v.len());
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    if w.len().is_multiple_of(8) {
+        // SAFETY: both features are enabled at compile time; lengths match and divide by 8.
+        return unsafe { x86_64::dot_ext(w, v) };
+    }
+    w.iter()
+        .zip(v)
+        .fold(F128Unreduced::ZERO, |acc, (&a, &b)| acc ^ a.mul_unreduced(b))
+}
+
+/// Four simultaneous extension-field inner products sharing one weight scan (`w`).
+pub fn dot_ext4(w: &[F128], vs: [&[F128]; 4]) -> [F128Unreduced; 4] {
+    for v in vs {
+        assert_eq!(w.len(), v.len());
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    if w.len().is_multiple_of(8) {
+        // SAFETY: both features are enabled at compile time; lengths match and divide by 8.
+        return unsafe { x86_64::dot_ext4(w, vs) };
+    }
+    vs.map(|v| dot_ext(w, v))
 }
 
 /// An F128 value whose coefficients are not yet reduced modulo the base polynomial.
@@ -1017,13 +1087,15 @@ pub mod x86_64 {
     #[inline]
     #[target_feature(enable = "vpclmulqdq", enable = "avx512f")]
     pub fn dot_base(w: &[super::Weights8], k: &[F64]) -> F128Unreduced {
-        let xor = |x, y| _mm512_xor_si512(x, y);
         let mut acc = [_mm512_setzero_si512(); 2];
         for (b, w) in w.iter().enumerate() {
             let kv = crate::simd::load(&k[8 * b..], 0);
             let (lo, hi) = (crate::simd::load(&w.lo, 0), crate::simd::load(&w.hi, 0));
             let [e0, e1, o0, o1] = mul_by_pairs(lo, hi, kv);
-            acc = [xor(acc[0], xor(e0, o0)), xor(acc[1], xor(e1, o1))];
+            acc = [
+                _mm512_ternarylogic_epi64::<0x96>(acc[0], e0, o0),
+                _mm512_ternarylogic_epi64::<0x96>(acc[1], e1, o1),
+            ];
         }
         // Fold the four 128-bit lanes of each sum into one.
         let lanes = acc.map(|a| {
@@ -1032,6 +1104,173 @@ pub mod x86_64 {
             bits::<__m128i, [u64; 2]>(q)
         });
         F128Unreduced { coeffs: lanes }
+    }
+
+    /// Four simultaneous [`dot_base`] products sharing one `Weights8` table load.
+    #[cfg(all(target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    #[inline]
+    #[target_feature(enable = "vpclmulqdq", enable = "avx512f")]
+    pub fn dot_base4(w: &[super::Weights8], ks: [&[F64]; 4]) -> [F128Unreduced; 4] {
+        let mut acc = [[_mm512_setzero_si512(); 2]; 4];
+        for (b, w) in w.iter().enumerate() {
+            let (lo, hi) = (crate::simd::load(&w.lo, 0), crate::simd::load(&w.hi, 0));
+            let off = 8 * b;
+            for j in 0..4 {
+                let kv = crate::simd::load(&ks[j][off..], 0);
+                let [e0, e1, o0, o1] = mul_by_pairs(lo, hi, kv);
+                acc[j][0] = _mm512_ternarylogic_epi64::<0x96>(acc[j][0], e0, o0);
+                acc[j][1] = _mm512_ternarylogic_epi64::<0x96>(acc[j][1], e1, o1);
+            }
+        }
+        acc.map(|a| {
+            let lanes = a.map(|v| {
+                let half = _mm256_xor_si256(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64::<1>(v));
+                let q = _mm_xor_si128(_mm256_castsi256_si128(half), _mm256_extracti128_si256::<1>(half));
+                bits::<__m128i, [u64; 2]>(q)
+            });
+            F128Unreduced { coeffs: lanes }
+        })
+    }
+
+    /// Eight simultaneous [`dot_base`] products sharing one `Weights8` table load (16 acc ZMMs + 2 weight ZMMs <= 32).
+    #[cfg(all(target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    #[inline]
+    #[target_feature(enable = "vpclmulqdq", enable = "avx512f")]
+    pub fn dot_base8(w: &[super::Weights8], ks: [&[F64]; 8]) -> [F128Unreduced; 8] {
+        let mut acc = [[_mm512_setzero_si512(); 2]; 8];
+        for (b, w) in w.iter().enumerate() {
+            let (lo, hi) = (crate::simd::load(&w.lo, 0), crate::simd::load(&w.hi, 0));
+            let off = 8 * b;
+            for j in 0..8 {
+                let kv = crate::simd::load(&ks[j][off..], 0);
+                let [e0, e1, o0, o1] = mul_by_pairs(lo, hi, kv);
+                acc[j][0] = _mm512_ternarylogic_epi64::<0x96>(acc[j][0], e0, o0);
+                acc[j][1] = _mm512_ternarylogic_epi64::<0x96>(acc[j][1], e1, o1);
+            }
+        }
+        acc.map(|a| {
+            let lanes = a.map(|v| {
+                let half = _mm256_xor_si256(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64::<1>(v));
+                let q = _mm_xor_si128(_mm256_castsi256_si128(half), _mm256_extracti128_si256::<1>(half));
+                bits::<__m128i, [u64; 2]>(q)
+            });
+            F128Unreduced { coeffs: lanes }
+        })
+    }
+
+    #[cfg(all(target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    fn finish_karatsuba_zmm(a: [__m512i; 3]) -> F128Unreduced {
+        let [p0, p1, p01] = a.map(|v| {
+            let half = _mm256_xor_si256(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64::<1>(v));
+            _mm_xor_si128(_mm256_castsi256_si128(half), _mm256_extracti128_si256::<1>(half))
+        });
+        let [d0, d1] = fold(p0, p1, p01, |x, y| _mm_xor_si128(x, y), |p| times_x(p));
+        F128Unreduced {
+            coeffs: [bits::<__m128i, [u64; 2]>(d0), bits::<__m128i, [u64; 2]>(d1)],
+        }
+    }
+
+    /// Single extension-field inner product `sum_i w[i] * v[i]` via fused unreduced Karatsuba.
+    ///
+    /// # Safety
+    /// Callable only where vpclmulqdq and avx512f are enabled; `w.len() == v.len()` and divides by 8.
+    #[cfg(all(target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    #[inline]
+    #[target_feature(enable = "vpclmulqdq", enable = "avx512f")]
+    pub fn dot_ext(w: &[F128], v: &[F128]) -> F128Unreduced {
+        let mut acc = [_mm512_setzero_si512(); 3];
+        let wp = w.as_ptr();
+        let vp = v.as_ptr();
+        let n = w.len();
+        let mut off = 0usize;
+        while off < n {
+            // SAFETY: `off + 8 <= n`, both slices have length `n`.
+            let (w0, w1, v0, v1) = unsafe {
+                (
+                    _mm512_loadu_si512(wp.add(off).cast()),
+                    _mm512_loadu_si512(wp.add(off + 4).cast()),
+                    _mm512_loadu_si512(vp.add(off).cast()),
+                    _mm512_loadu_si512(vp.add(off + 4).cast()),
+                )
+            };
+            let w0x = _mm512_xor_si512(w0, _mm512_shuffle_epi32::<0x4E>(w0));
+            let w1x = _mm512_xor_si512(w1, _mm512_shuffle_epi32::<0x4E>(w1));
+            let v0x = _mm512_xor_si512(v0, _mm512_shuffle_epi32::<0x4E>(v0));
+            let v1x = _mm512_xor_si512(v1, _mm512_shuffle_epi32::<0x4E>(v1));
+            acc[0] = _mm512_ternarylogic_epi64::<0x96>(
+                acc[0],
+                _mm512_clmulepi64_epi128::<0x00>(w0, v0),
+                _mm512_clmulepi64_epi128::<0x00>(w1, v1),
+            );
+            acc[1] = _mm512_ternarylogic_epi64::<0x96>(
+                acc[1],
+                _mm512_clmulepi64_epi128::<0x11>(w0, v0),
+                _mm512_clmulepi64_epi128::<0x11>(w1, v1),
+            );
+            acc[2] = _mm512_ternarylogic_epi64::<0x96>(
+                acc[2],
+                _mm512_clmulepi64_epi128::<0x00>(w0x, v0x),
+                _mm512_clmulepi64_epi128::<0x00>(w1x, v1x),
+            );
+            off += 8;
+        }
+        finish_karatsuba_zmm(acc)
+    }
+
+    /// Four simultaneous extension-field inner products sharing one weight scan (12 acc ZMMs + 4 weight ZMMs).
+    ///
+    /// # Safety
+    /// Callable only where vpclmulqdq and avx512f are enabled; all slice lengths match and divide by 8.
+    #[cfg(all(target_feature = "vpclmulqdq", target_feature = "avx512f"))]
+    #[inline]
+    #[target_feature(enable = "vpclmulqdq", enable = "avx512f")]
+    pub fn dot_ext4(w: &[F128], vs: [&[F128]; 4]) -> [F128Unreduced; 4] {
+        let mut acc = [[_mm512_setzero_si512(); 3]; 4];
+        let wp = w.as_ptr();
+        let vps = vs.map(|s| s.as_ptr());
+        let n = w.len();
+        let mut off = 0usize;
+        while off < n {
+            // SAFETY: `off + 8 <= n`, all slices have length `n`.
+            let (w0, w1) = unsafe {
+                (
+                    _mm512_loadu_si512(wp.add(off).cast()),
+                    _mm512_loadu_si512(wp.add(off + 4).cast()),
+                )
+            };
+            let w0x = _mm512_xor_si512(w0, _mm512_shuffle_epi32::<0x4E>(w0));
+            let w1x = _mm512_xor_si512(w1, _mm512_shuffle_epi32::<0x4E>(w1));
+            for j in 0..4 {
+                // SAFETY: `off + 8 <= n`, `vps[j]` has length `n`.
+                let (v0, v1) = unsafe {
+                    (
+                        _mm512_loadu_si512(vps[j].add(off).cast()),
+                        _mm512_loadu_si512(vps[j].add(off + 4).cast()),
+                    )
+                };
+                let v0x = _mm512_xor_si512(v0, _mm512_shuffle_epi32::<0x4E>(v0));
+                let v1x = _mm512_xor_si512(v1, _mm512_shuffle_epi32::<0x4E>(v1));
+                acc[j][0] = _mm512_ternarylogic_epi64::<0x96>(
+                    acc[j][0],
+                    _mm512_clmulepi64_epi128::<0x00>(w0, v0),
+                    _mm512_clmulepi64_epi128::<0x00>(w1, v1),
+                );
+                acc[j][1] = _mm512_ternarylogic_epi64::<0x96>(
+                    acc[j][1],
+                    _mm512_clmulepi64_epi128::<0x11>(w0, v0),
+                    _mm512_clmulepi64_epi128::<0x11>(w1, v1),
+                );
+                acc[j][2] = _mm512_ternarylogic_epi64::<0x96>(
+                    acc[j][2],
+                    _mm512_clmulepi64_epi128::<0x00>(w0x, v0x),
+                    _mm512_clmulepi64_epi128::<0x00>(w1x, v1x),
+                );
+            }
+            off += 8;
+        }
+        acc.map(|a| finish_karatsuba_zmm(a))
     }
 
     /// The four products of `mul_by_pairs` on two lanes, for a machine with VPCLMULQDQ but no AVX-512.
@@ -1243,6 +1482,21 @@ mod tests {
             let k: [F64; 16] = std::array::from_fn(|_| F64(rng.ext().c0));
             let want = (0..16).map(|i| w[i].mul_base(k[i])).sum();
             assert_eq!(dot_base(&packed, &k).reduce(), want);
+        }
+    }
+
+    #[test]
+    fn batched_ext_dot_matches_scalar() {
+        let mut rng = Rng::new(11);
+        for _ in 0..200 {
+            let w: [F128; 24] = std::array::from_fn(|_| rng.ext());
+            let vs: [[F128; 24]; 4] = std::array::from_fn(|_| std::array::from_fn(|_| rng.ext()));
+            let want: [F128; 4] = std::array::from_fn(|j| (0..24).map(|i| w[i] * vs[j][i]).sum());
+            for j in 0..4 {
+                assert_eq!(dot_ext(&w, &vs[j]).reduce(), want[j]);
+            }
+            let got4 = dot_ext4(&w, [&vs[0], &vs[1], &vs[2], &vs[3]]).map(F128Unreduced::reduce);
+            assert_eq!(got4, want);
         }
     }
 
