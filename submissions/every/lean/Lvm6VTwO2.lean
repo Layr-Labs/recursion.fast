@@ -288,7 +288,7 @@ noncomputable def TailOutF.dec {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (
 openings, and the values `valsF` derives from the opened rows. -/
 def fTail (nh ht wd i gO ko gQ kq : ℕ) (psF : List FE2 → List ℕ)
     (valsF : ByteArray → List FE2 → List FE2 → RowsF → List FE2) : VF TailOutF :=
-  VF.bind (fE2Reads nh) fun hi => VF.bind (fCommit ht wd) fun _ => VF.bind fSep fun _ =>
+  VF.bind (fE2Reads nh) fun hi => VF.bind fSep fun _ => VF.bind (fCommit ht wd) fun _ => VF.bind fSep fun _ =>
   VF.bind (fGrp gO ko) fun zv => VF.bind fReadF fun y => VF.bind (fGrp gQ (kq + 1)) fun qv =>
   VF.bind (fQuery i (psF qv)) fun r => fun π tr => some (⟨hi, zv, y, qv, valsF π hi qv r⟩, tr)
 
@@ -301,7 +301,7 @@ theorem tw_tail {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (ht wd i gO gQ :
     TwinF (TailOutF.dec L) (Whir.tailP L Whir.chalE2 ht wd i gO gQ vals)
       (fTail L.nh ht wd i gO L.ko gQ L.kq psF valsF) := by
   unfold Whir.tailP fTail
-  refine tw_bind (tw_readFs L.nh) fun hi => tw_bind (tw_commit ht wd) fun _ => tw_bind tw_sep fun _ =>
+  refine tw_bind (tw_readFs L.nh) fun hi => tw_bind tw_sep fun _ => tw_bind (tw_commit ht wd) fun _ => tw_bind tw_sep fun _ =>
     tw_bind (tw_grp gO L.ko) fun zv => tw_bind tw_readF fun y => tw_bind (tw_grp gQ (L.kq + 1)) fun qv => ?_
   rw [hps qv]
   refine tw_bindR (twin_query i (psF qv)) fun π r rows hr tr => ?_
@@ -368,14 +368,14 @@ theorem tw_mid (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool) (hκ : 0 +
 
 /-! ## The final level -/
 
-noncomputable abbrev finLit : Whir.FinLv E2 Whir.WtE (2 ^ 17) 5 :=
-  Whir.finEOfI Params17.levels 2 9 5 17 4 29 7 16 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+noncomputable abbrev finLit : Whir.FinLv E2 Whir.WtE (2 ^ 17) 4 :=
+  Whir.finEOfI Params17.levels 2 9 4 17 4 29 7 16 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num)
 
 /-- The final level's row check in the word field. -/
 def finRowsOK (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
-  decide (∀ k : Fin 29, foldRowF (FE2.ofK (kOfNat (posNF 17 7 qv k))) 5 rs (laneF false π r r.os[(k : ℕ)]?) 0 =
-    fpolyEvalF 9 5 s (nwF (kOfNat (posNF 17 7 qv k))))
+  decide (∀ k : Fin 29, foldRowF (FE2.ofK (kOfNat (posNF 17 7 qv k))) 4 rs (laneF false π r r.os[(k : ℕ)]?) 0 =
+    fpolyEvalF 9 4 s (nwF (kOfNat (posNF 17 7 qv k))))
 
 set_option maxRecDepth 10000 in
 theorem finRowsOK_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) :
@@ -387,14 +387,14 @@ theorem finRowsOK_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : 
   rw [decide_eq_true_iff]
   refine forall_congr' fun k => ?_
   have hp := posE2_val 17 7 5 29 (by norm_num) (by norm_num) qv k
-  show _ ↔ Whir.fvE false 17 5 (by norm_num) (rs.map RndF.dec)
+  show _ ↔ Whir.fvE false 17 4 (by norm_num) (rs.map RndF.dec)
       (Whir.posE2 17 7 5 29 (by norm_num) (by norm_num) (fun i => (qv.map FE2.toE2).getD i 0)) (r.dec π) k =
-    (Whir.fpolyE 9 5 (s.map FE2.toE2) Whir.lane0).eval
+    (Whir.fpolyE 9 4 (s.map FE2.toE2) Whir.lane0).eval
       (Whir.domE 17 (by norm_num) (Whir.posE2 17 7 5 29 (by norm_num) (by norm_num)
         (fun i => (qv.map FE2.toE2).getD i 0) k))
-  rw [fvE_eq false 17 5 (by norm_num) rs _ (r.dec π) k (posNF 17 7 qv k) hp _
+  rw [fvE_eq false 17 4 (by norm_num) rs _ (r.dec π) k (posNF 17 7 qv k) hp _
     (fun s => laneVal_eq false π r k s), domE_eq 17 (by norm_num) _ _ hp,
-    fpolyEval_eq 9 5 (by norm_num) (by norm_num) s]
+    fpolyEval_eq 9 4 (by norm_num) (by norm_num) s]
   exact ⟨fun h => congrArg FE2.toE2 h, fun h => FE2.toE2_injective h⟩
 
 theorem finRowsOK_iff (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) :
@@ -405,38 +405,38 @@ theorem finRowsOK_iff (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : R
   rw [Whir.finD_eq]
   exact finRowsOK_iffL π rs s qv r
 
-/-- **The fast final level**: rounds, final polynomial, position group, openings, row check, tail sumcheck. -/
+/-- **The fast final level**: rounds, final polynomial, bind, position group, openings, row check, tail sumcheck. -/
 def fFin (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 9 5) fun rs => VF.bind (fE2Reads 517) fun s => VF.bind (fGrp 16 4) fun qv =>
+  VF.bind (fRounds 9 4) fun rs => VF.bind (fE2Reads 516) fun s => VF.bind fSep fun _ => VF.bind (fGrp 16 4) fun qv =>
   VF.bind (fQuery 2 (posListF 17 7 29 qv)) fun r => fun π tr =>
     if finRowsOK π rs s qv r then
-      fSumP 2 (fun y => φ (alphasF 5 rs ++ y)) (mleLF 9 s) 9 [] (foldsCF 5 rs σ) π tr
+      fSumP 2 (fun y => φ (alphasF 4 rs ++ y)) (mleLF 9 s) 9 [] (foldsCF 4 rs σ) π tr
     else none
 
-theorem tw_fin (w : Whir.WtE.Wt (0 + 5)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 9 5 w φ) :
+theorem tw_fin (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 9 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.fin Whir.finD) w (FE2.toE2 σ)) (fFin φ σ) := by
   rw [Whir.finD_eq, Whir.ladP]
   unfold Whir.finP fFin
   have hps : ∀ qv : List FE2, (List.ofFn fun k => (Whir.fPos finLit.Fv (qv.map FE2.toE2) k : ℕ)) =
       posListF 17 7 29 qv :=
     fun qv => congrArg List.ofFn (funext fun k => posE2_val 17 7 5 29 (by norm_num) (by norm_num) qv k)
-  refine tw_bind (tw_rounds 9 5) fun rs => tw_bind (tw_readFs 517) fun s => tw_bind (tw_grp 16 4) fun qv => ?_
+  refine tw_bind (tw_rounds 9 4) fun rs => tw_bind (tw_readFs 516) fun s => tw_bind tw_sep fun _ => tw_bind (tw_grp 16 4) fun qv => ?_
   rw [hps qv]
   refine tw_bindR (twin_query 2 (posListF 17 7 29 qv)) fun π r rows hr tr => ?_
   subst hr
   by_cases hok : finRowsOK π rs s qv r = true
   · rw [if_pos hok, if_pos ((finRowsOK_iffL π rs s qv r).mp hok)]
-    exact tw_sumP 2 (Whir.wFolds Whir.WtE 5 (rs.map RndF.dec) w).2 (Whir.mleL (Whir.msgOf 9 (s.map FE2.toE2)))
-      (fun y => φ (alphasF 5 rs ++ y)) (mleLF 9 s) (wFolds_val 5 rs w φ (MA_le 5 9 w.2 hw.1.2) hw.2)
-      (fun x => (toE2_mleLF 9 s x).symm) 9 [] (foldsCF 5 rs σ) [] _ rfl (foldsC_eq 5 rs σ) π tr
+    exact tw_sumP 2 (Whir.wFolds Whir.WtE 4 (rs.map RndF.dec) w).2 (Whir.mleL (Whir.msgOf 9 (s.map FE2.toE2)))
+      (fun y => φ (alphasF 4 rs ++ y)) (mleLF 9 s) (wFolds_val 4 rs w φ (MA_le 4 9 w.2 hw.1.2) hw.2)
+      (fun x => (toE2_mleLF 9 s x).symm) 9 [] (foldsCF 4 rs σ) [] _ rfl (foldsC_eq 4 rs σ) π tr
   · rw [if_neg hok, if_neg (fun h => hok ((finRowsOK_iffL π rs s qv r).mpr h)), replayP_fail]
     exact Option.Rel.none
 
-theorem tw_L1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 14 4 w φ) :
+theorem tw_L1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 13 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Whir.mid1 (.fin Whir.finD)) w (FE2.toE2 σ))
-      (fMid 1 13 4 19 17 5 7 45 6 18 false fFin φ σ) := by
+      (fMid 1 12 4 18 17 4 6 45 7 18 false fFin φ σ) := by
   rw [Whir.mid1_eq]
-  exact tw_mid 1 13 4 19 9 5 17 7 45 6 18 (8973 - 5) false
+  exact tw_mid 1 12 4 18 9 4 17 6 45 7 18 (8935 - 4) false
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) _ _ tw_fin w φ σ hw
 
@@ -444,9 +444,8 @@ theorem tw_L1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw :
 def clDec (f : List FE2 → FE2) (v : FE2) : (List E2 → E2) × E2 :=
   (fun x => FE2.toE2 (f (x.map FE2.ofE2)), FE2.toE2 v)
 
-/-- The first 24 entries of a word-field list, zero-padded (W1's `padD` in the word field; `M = 24`, the name is
-`P18`'s until the port's rename). -/
-def padF (y : List FE2) : List FE2 := List.ofFn fun i : Fin 24 => y.getD i 0
+/-- The first 22 entries of a word-field list, zero-padded (W1's `padD` in the word field; `M = 22`). -/
+def padF (y : List FE2) : List FE2 := List.ofFn fun i : Fin 22 => y.getD i 0
 
 theorem padD_map (x : List FE2) : Whir.padD (x.map FE2.toE2) = (padF x).map FE2.toE2 :=
   List.ext_getElem (by simp [Whir.padD, padF]) fun i _ _ => by
@@ -467,36 +466,36 @@ theorem MA_ofFn_getD' : ∀ (n : ℕ) (f : List E2 → E2), Whir.MA n f →
     · simp only [hc]
       exact MA_ofFn_getD' n (fun y => f (X :: y)) (h.2 X)
 
-/-- **The fast deployed opening** of a claim given in the word field (INT3: the claim is read on the first 24
+/-- **The fast deployed opening** of a claim given in the word field (the claim is read on the first 22
 entries, zero-padded, as W1's `w₀` reads it through `padD`). -/
 def fWhir (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMid 0 17 6 21 19 4 12 75 6 17 true
-    (fMid 1 13 4 19 17 5 7 45 6 18 false fFin)
-    (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
+  fMid 0 16 5 20 18 4 12 74 6 19 true
+    (fMid 1 12 4 18 17 4 6 45 7 18 false fFin)
+    (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 /-- **`fWhir` is a fast twin of W1's deployed opening `whirP`**, for a claim whose level-0 table `w₀` (the
-weight read on the first 24 entries, zero-padded, rotated) is affine in each of its 24 variables (`wokE`'s `MA`;
-`Whir.MA_w₀` gives it from S's `Multiaffine 24`). -/
-theorem tw_whirPw (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 24 (Whir.w₀ (clDec f v)).2) :
+weight read on the first 22 entries, zero-padded, rotated) is affine in each of its 22 variables (`wokE`'s `MA`;
+`Whir.MA_w₀` gives it from S's `Multiaffine 22`). -/
+theorem tw_whirPw (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 22 (Whir.w₀ (clDec f v)).2) :
     TwinF id (Whir.whirP (clDec f v)) (fWhir f v) := by
   have hval : ∀ x : List FE2, (Whir.w₀ (clDec f v)).2 (x.map FE2.toE2) =
-      FE2.toE2 ((fun y => f ((padF y).drop 6 ++ (padF y).take 6)) x) := fun x => by
-    show FE2.toE2 (f (((Whir.padD (x.map FE2.toE2)).drop 6 ++
-      (Whir.padD (x.map FE2.toE2)).take 6).map FE2.ofE2)) = _
+      FE2.toE2 ((fun y => f ((padF y).drop 5 ++ (padF y).take 5)) x) := fun x => by
+    show FE2.toE2 (f (((Whir.padD (x.map FE2.toE2)).drop 5 ++
+      (Whir.padD (x.map FE2.toE2)).take 5).map FE2.ofE2)) = _
     rw [padD_map]
     simp only [← List.map_drop, ← List.map_take, ← List.map_append, List.map_map, Function.comp_def,
       FE2.ofE2_toE2, List.map_id']
   unfold Whir.whirP Whir.ladD
   rw [Whir.mid0_eq]
-  exact tw_mid 0 17 6 21 14 4 19 12 75 6 17 (95959 - 4) true (by norm_num) (by norm_num) (by norm_num)
+  exact tw_mid 0 16 5 20 13 4 18 12 74 6 19 (47749 - 4) true (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_L1 (Whir.w₀ (clDec f v)) _ v ⟨⟨rfl, hma⟩, hval⟩
 
 /-- **`fWhir` is a fast twin of W1's deployed opening `whirP`**, for a claim whose weight is affine in each
-of its 24 variables (in `w₀`'s rotated order; `whirSpecD`'s hypothesis). -/
+of its 22 variables (in `w₀`'s rotated order; `whirSpecD`'s hypothesis). -/
 theorem tw_whirP (f : List FE2 → FE2) (v : FE2)
-    (hma : Whir.MA 24 fun y => (clDec f v).1 (y.drop 6 ++ y.take 6)) :
+    (hma : Whir.MA 22 fun y => (clDec f v).1 (y.drop 5 ++ y.take 5)) :
     TwinF id (Whir.whirP (clDec f v)) (fWhir f v) :=
-  tw_whirPw f v (MA_ofFn_getD' 24 _ hma)
+  tw_whirPw f v (MA_ofFn_getD' 22 _ hma)
 
 end Lvm6.V
