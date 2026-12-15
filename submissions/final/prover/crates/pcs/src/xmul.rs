@@ -30,7 +30,16 @@ impl Coef for F64 {
     }
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
-        std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        {
+            primitives::field::x8::F64x8::load(&v)
+                .mul_even(primitives::field::x8::F64x8::load(&k))
+                .to_array()
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+        {
+            std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        }
     }
 }
 
@@ -43,16 +52,15 @@ impl Coef for F128 {
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
         F128x8::from_array(&v)
-            .mul_base_unreduced(F64x8::from_array(&k))
-            .reduce_lanes()
+            .mul_base_even(F64x8::from_array(&k))
             .to_array()
     }
 }
 
 /// `A_t` for every `t < 64`.
 fn constants() -> &'static [F64; 64] {
-    static A: OnceLock<[F64; 64]> = OnceLock::new();
-    A.get_or_init(|| {
+    static A: [OnceLock<[F64; 64]>;2] = [const {OnceLock::new()};2];
+    A[usize::from(verifier::subdomain::active())].get_or_init(|| {
         let roots = crate::whir_induce::eval_sk_at_vks(63);
         let mut a = [F64::ONE; 64];
         for t in 1..64 {
@@ -99,6 +107,7 @@ pub(crate) fn exponents8(t0: usize) -> [usize; 8] {
 }
 
 /// `A_t` for each exponent.
+#[allow(dead_code)]
 #[inline(always)]
 pub(crate) fn multipliers8(t: [usize; 8]) -> [F64; 8] {
     let a = constants();
@@ -144,14 +153,51 @@ pub(crate) fn sums8<T: Coef>(block: &[T], q: usize, first: usize, outside: impl 
     (s, t0)
 }
 
+/// Bounds-check-free [`sums8`] for `q >= 1` when `block.len()` is a power of two >= 8, `q < block.len() / 8`,
+/// `t0 = 3 + q.trailing_zeros()`, and `far = 8 * q + (1 << t0) - 1 < block.len()`.
+///
+/// # Safety
+/// Caller must ensure `1 <= q`, `8 * q + 8 <= block.len()`, and `far < block.len()`.
+#[inline(always)]
+pub(crate) unsafe fn sums8_nonzero_with<T: Coef>(block: &[T], q: usize, far: usize) -> [T; 8] {
+    let base = 8 * q;
+    // SAFETY: caller guarantees `1 <= q`, `base + 8 <= block.len()`, and `far < block.len()`.
+    unsafe {
+        let s0 = *block.get_unchecked(base - 1) + *block.get_unchecked(far);
+        let b0 = *block.get_unchecked(base);
+        let b1 = *block.get_unchecked(base + 1);
+        let b2 = *block.get_unchecked(base + 2);
+        let b3 = *block.get_unchecked(base + 3);
+        let b4 = *block.get_unchecked(base + 4);
+        let b5 = *block.get_unchecked(base + 5);
+        let b6 = *block.get_unchecked(base + 6);
+        let b7 = *block.get_unchecked(base + 7);
+        [s0, b0 + b1, b1 + b3, b2 + b3, b3 + b7, b4 + b5, b5 + b7, b6 + b7]
+    }
+}
+
 /// [`mul_x`] over one block of one lane `h`: `out[i] = (X h)[first + i]` from `block[i] = h[first + i]`, `outside(c)`
 /// giving the coefficients outside the block that the first entry reads. The block's length is a power of two, at least
 /// 8, that divides `first`.
 pub(crate) fn mul_x_block<T: Coef>(block: &[T], first: usize, outside: impl Fn(usize) -> T, out: &mut [T]) {
-    debug_assert!(block.len() >= 8 && block.len().is_power_of_two() && first.is_multiple_of(block.len()));
-    for (q, out) in out.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-        let (s, t0) = sums8(block, q, first, &outside);
-        *out = T::scale8(s, multipliers8(exponents8(t0)));
+    let n = block.len();
+    assert!(n >= 8 && n.is_power_of_two() && out.len() == n && first.is_multiple_of(n));
+    let a = constants();
+    let out8 = out.as_chunks_mut::<8>().0;
+    let (s0, t0) = sums8(block, 0, first, &outside);
+    let mut mult = [F64::ONE; 8];
+    mult[2] = a[1];
+    mult[4] = a[2];
+    mult[6] = a[1];
+    mult[0] = a[t0];
+    out8[0] = T::scale8(s0, mult);
+    for (q, dst) in out8.iter_mut().enumerate().skip(1) {
+        let t = 3 + q.trailing_zeros() as usize;
+        let far = 8 * q + (1usize << t) - 1;
+        // SAFETY: `n` is a power of two >= 8 and `1 <= q < n / 8`, so `8 * q + 8 <= n` and `far < n`.
+        let s = unsafe { sums8_nonzero_with(block, q, far) };
+        mult[0] = a[t];
+        *dst = T::scale8(s, mult);
     }
 }
 
@@ -172,6 +218,34 @@ pub(crate) fn x_at<T: Coef>(h: &[T], c: usize) -> T {
         prev + h.get(c).copied().unwrap_or(T::ZERO)
     } else {
         (prev + far(h, c)).scale(coeff(c))
+    }
+}
+
+/// `(X^2 h)[c]` for one column, reading zero past `h`.
+#[inline]
+pub(crate) fn x2_at<T: Coef>(h: &[T], c: usize) -> T {
+    if c == 0 {
+        return T::ZERO;
+    }
+    let prev = x_at(h, c - 1);
+    if c & 1 == 1 {
+        prev + x_at(h, c)
+    } else {
+        (prev + x_at(h, c + (1usize << c.trailing_zeros()) - 1)).scale(coeff(c))
+    }
+}
+
+/// `(X^3 h)[c]` for one column, reading zero past `h`.
+#[inline]
+pub(crate) fn x3_at<T: Coef>(h: &[T], c: usize) -> T {
+    if c == 0 {
+        return T::ZERO;
+    }
+    let prev = x2_at(h, c - 1);
+    if c & 1 == 1 {
+        prev + x2_at(h, c)
+    } else {
+        (prev + x2_at(h, c + (1usize << c.trailing_zeros()) - 1)).scale(coeff(c))
     }
 }
 
