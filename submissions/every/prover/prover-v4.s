@@ -217728,30 +217728,61 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	leaq	(%rsi,%rdx,8), %rdx
 	movl	%r11d, %ebx
 	andl	$7, %ebx
-	leaq	(,%r11,8), %r12
-	xorl	%r13d, %r13d
-	xorl	%ebp, %ebp
-	.p2align	4
-.LBB543_42:
-	leal	(%r8,%r13), %r15d
+	movl	%r8d, %r15d
 	andl	$56, %r15d
 	orq	%rbx, %r15
 	jne	.LBB543_109
+	leaq	(,%r11,8), %r12
 	movq	128(%rsp), %r15
 	movq	184(%r15), %r15
-	imulq	%rbp, %r15
-	leaq	(%rdx,%r15,8), %r15
-	incq	%rbp
-	subq	%r11, %rax
-	vmovups	(%r9,%r13), %zmm0
+	shlq	$3, %r15
+	movq	%r9, %rbp
+	leaq	(,%r11,4), %rbx
+	cmpq	%rax, %rbx
+	ja	.LBB543_42_tail_chk
+	.p2align	4
+.LBB543_42:
+	leaq	(%rdx,%r15), %r13
+	vmovups	(%rbp), %zmm0
+	vmovups	(%rbp,%r12), %zmm1
+	vmovups	(%rbp,%r12,2), %zmm2
+	addq	%r12, %rbp
 	#APP
 
-	vmovntdq	%zmm0, (%r15)
+	vmovdqu64	%zmm0, (%rdx)
+	vmovdqu64	%zmm1, (%r13)
+	vmovdqu64	%zmm2, (%rdx,%r15,2)
 
 	#NO_APP
-	addq	%r12, %r13
-	cmpq	%rax, %r11
+	addq	%r15, %r13
+	vmovups	(%rbp,%r12,2), %zmm3
+	leaq	(%rbp,%r12,2), %rbp
+	addq	%r12, %rbp
+	#APP
+
+	vmovdqu64	%zmm3, (%r13,%r15)
+
+	#NO_APP
+	leaq	(%r13,%r15,2), %rdx
+	subq	%rbx, %rax
+	cmpq	%rax, %rbx
 	jbe	.LBB543_42
+.LBB543_42_tail_chk:
+	cmpq	%rax, %r11
+	ja	.LBB543_40
+	.p2align	4
+.LBB543_42_tail:
+	vmovups	(%rbp), %zmm0
+	#APP
+
+	vmovdqu64	%zmm0, (%rdx)
+
+	#NO_APP
+	addq	%r12, %rbp
+	addq	%r15, %rdx
+	subq	%r11, %rax
+	cmpq	%rax, %r11
+	jbe	.LBB543_42_tail
 	jmp	.LBB543_40
 .LBB543_19:
 	xorl	%r8d, %r8d
@@ -218176,29 +218207,60 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	leaq	(%r10,%rdx,8), %rdx
 	movl	%r9d, %r10d
 	andl	$7, %r10d
-	leaq	(,%r9,8), %r11
-	xorl	%ebx, %ebx
-	xorl	%r14d, %r14d
-	.p2align	4
-.LBB543_92:
-	leal	(%rsi,%rbx), %r15d
+	movl	%esi, %r15d
 	andl	$56, %r15d
 	orq	%r10, %r15
 	jne	.LBB543_109
+	leaq	(,%r9,8), %r11
 	movq	184(%r13), %r15
-	imulq	%r14, %r15
-	leaq	(%rdx,%r15,8), %r15
-	incq	%r14
-	subq	%r9, %rax
+	shlq	$3, %r15
+	xorl	%ebx, %ebx
+	leaq	(,%r9,4), %r10
+	cmpq	%rax, %r10
+	ja	.LBB543_92_tail_chk
+	.p2align	4
+.LBB543_92:
+	leaq	(%rdi,%rbx), %r14
+	vmovups	(%r14), %zmm0
+	vmovups	(%r14,%r11), %zmm1
+	vmovups	(%r14,%r11,2), %zmm2
+	addq	%r11, %r14
+	vmovups	(%r14,%r11,2), %zmm3
+	leaq	(%rdx,%r15), %r14
+	#APP
+
+	vmovdqu64	%zmm0, (%rdx)
+	vmovdqu64	%zmm1, (%r14)
+	vmovdqu64	%zmm2, (%rdx,%r15,2)
+
+	#NO_APP
+	addq	%r15, %r14
+	#APP
+
+	vmovdqu64	%zmm3, (%r14,%r15)
+
+	#NO_APP
+	leaq	(%r14,%r15,2), %rdx
+	leaq	(%rbx,%r11,4), %rbx
+	subq	%r10, %rax
+	cmpq	%rax, %r10
+	jbe	.LBB543_92
+.LBB543_92_tail_chk:
+	cmpq	%rax, %r9
+	ja	.LBB543_90
+	.p2align	4
+.LBB543_92_tail:
 	vmovups	(%rdi,%rbx), %zmm0
 	#APP
 
-	vmovntdq	%zmm0, (%r15)
+	vmovdqu64	%zmm0, (%rdx)
 
 	#NO_APP
 	addq	%r11, %rbx
+	addq	%r15, %rdx
+	subq	%r9, %rax
 	cmpq	%rax, %r9
-	jbe	.LBB543_92
+	jbe	.LBB543_92_tail
 	jmp	.LBB543_90
 	.p2align	4
 .LBB543_83:

@@ -106,27 +106,27 @@ theorem lowMsgF_sum_novelF {κ m : ℕ} (hκ : κ < 64) (hm : m ≤ 2 ^ κ) (c :
 end Msg
 
 /-- **W1's `decD` of a decoded level-0 tuple** reads its novel-basis coefficients. -/
-theorem decD_of_rep {Tc : CT E2 (0 + 6)} {U : Lvm6.Whir.Tup E2 (0 + 6)} (hR : RepT (2 ^ 18 - 1 + 6) Tc U)
+theorem decD_of_rep {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 17 - 1 + 5) Tc U)
     (x : ℕ) : Lvm6.Whir.decD U x =
-      (Tc (fun i ↦ x.testBit (18 + i)) (bitsToNat fun i : Fin 18 ↦ x.testBit i)).re := by
-  have hR' : ∀ u, U u = ∑ j : Fin (2 ^ 18 - 1 + 6 + 1), C (Tc u j) * (novM ptK j : E2[X]) := hR
-  set u : Fin (0 + 6) → Bool := fun i ↦ x.testBit (18 + i)
-  have hs : ∑ j ∈ range (2 ^ 18 + 6), C (Tc u j) * (novM ptK j : E2[X]) =
-      ∑ j ∈ range (2 ^ 18 + 6), C (Tc u j) * Lvm6.Whir.novelF j :=
+      (Tc (fun i ↦ x.testBit (17 + i)) (bitsToNat fun i : Fin 17 ↦ x.testBit i)).re := by
+  have hR' : ∀ u, U u = ∑ j : Fin (2 ^ 17 - 1 + 5 + 1), C (Tc u j) * (novM ptK j : E2[X]) := hR
+  set u : Fin (0 + 5) → Bool := fun i ↦ x.testBit (17 + i)
+  have hs : ∑ j ∈ range (2 ^ 17 + 5), C (Tc u j) * (novM ptK j : E2[X]) =
+      ∑ j ∈ range (2 ^ 17 + 5), C (Tc u j) * Lvm6.Whir.novelF j :=
     Finset.sum_congr rfl fun j hj ↦ by
       rw [novM_eq_novelF (F := E2) (lt_of_lt_of_le (mem_range.1 hj) (by norm_num))]
   simp only [Lvm6.Whir.decD]
-  rw [hR' u, Fin.sum_univ_eq_sum_range (fun j : ℕ ↦ C (Tc u j) * (novM ptK j : E2[X])) (2 ^ 18 - 1 + 6 + 1),
-    show 2 ^ 18 - 1 + 6 + 1 = 2 ^ 18 + 6 by norm_num, hs, lowMsgF_sum_novelF (by norm_num) (by norm_num)]
+  rw [hR' u, Fin.sum_univ_eq_sum_range (fun j : ℕ ↦ C (Tc u j) * (novM ptK j : E2[X])) (2 ^ 17 - 1 + 5 + 1),
+    show 2 ^ 17 - 1 + 5 + 1 = 2 ^ 17 + 5 by norm_num, hs, lowMsgF_sum_novelF (by norm_num) (by norm_num)]
 
 /-! ## The program -/
 
-/-- **`fin`**: slots `0 … k − 1`, slot `m` (`2^18` words at `P17`) from `src m` to `colB6 + m·2^18`. -/
+/-- **`fin`**: half-slots `0 … k − 1`, half-slot `m` (`2^17` words at `M = 22`) from `src m` to `colB6 + m·2^17`. -/
 def finIR (src : ℕ → ℕ) : ℕ → XIR
   | 0 => .blk []
   | k + 1 => .seq (finIR src k) (mcpIR stride6 (src k) 1 (colB6 + k * stride6))
 
-theorem finIR_part (src : ℕ → ℕ) : ∀ k, k ≤ 34 → PartOk (finIR src k) (k * (17 + 13 * stride6) + 1)
+theorem finIR_part (src : ℕ → ℕ) : ∀ k, k ≤ 32 → PartOk (finIR src k) (k * (17 + 13 * stride6) + 1)
   | 0, _ => ⟨by simp [finIR, WF], by simp [finIR, NoLoopT], fun _ ↦ by simp [finIR, outs],
       fun _ ↦ by simp [finIR, cost, blkSteps]⟩
   | k + 1, hk => by
@@ -138,15 +138,15 @@ theorem finIR_part (src : ℕ → ℕ) : ∀ k, k ≤ 34 → PartOk (finIR src k
       nlinarith
 
 /-- **`fin` within `finCap`.** -/
-theorem finIR_part34 (src : ℕ → ℕ) : PartOk (finIR src 34) finCap := by
-  obtain ⟨a, b, c, d⟩ := finIR_part src 34 le_rfl
+theorem finIR_part32 (src : ℕ → ℕ) : PartOk (finIR src 32) finCap := by
+  obtain ⟨a, b, c, d⟩ := finIR_part src 32 le_rfl
   exact ⟨a, b, c, fun t ↦ (d t).trans (by simp only [stride6, finCap]; norm_num)⟩
 
-/-- **The slot copies on the machine**: the sources lie outside the stack and stay below `2^64`. -/
+/-- **The half-slot copies on the machine**: the sources lie outside the stack and stay below `2^64`. -/
 theorem finIR_sem (I : Array Word) (src : ℕ → ℕ)
-    (hsrc : ∀ m < 34, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
-      (src m + stride6 ≤ colB6 ∨ colB6 + 34 * stride6 ≤ src m)) :
-    ∀ k ≤ 34, ∀ s : St, Inv s.M → colB6 + 34 * stride6 ≤ s.M.size →
+    (hsrc : ∀ m < 32, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
+      (src m + stride6 ≤ colB6 ∨ colB6 + 32 * stride6 ≤ src m)) :
+    ∀ k ≤ 32, ∀ s : St, Inv s.M → colB6 + 32 * stride6 ≤ s.M.size →
       (∀ m < k, ∀ r < stride6, rd (semXIR I (finIR src k) s).M (colB6 + m * stride6 + r) = rd s.M (src m + r)) ∧
       (∀ x, regs ≤ x → (x < colB6 ∨ colB6 + k * stride6 ≤ x) → rd (semXIR I (finIR src k) s).M x = rd s.M x) ∧
       Inv (semXIR I (finIR src k) s).M ∧ (semXIR I (finIR src k) s).o = s.o
@@ -158,9 +158,9 @@ theorem finIR_sem (I : Array Word) (src : ℕ → ℕ)
     obtain ⟨a1, a2, a3, a4⟩ := finIR_sem I src hsrc k (by omega) s hM hsz
     obtain ⟨r1, r2, r3⟩ := hsrc k (by omega)
     have z1 := size_sem I (finIR src k) s
-    have eS : stride6 = 262144 := rfl
+    have eS : stride6 = 131072 := rfl
     have eC : colB6 = 67108864 := rfl
-    have hk1 : k * stride6 + stride6 ≤ 34 * stride6 := by
+    have hk1 : k * stride6 + stride6 ≤ 32 * stride6 := by
       have := Nat.mul_le_mul_right stride6 hk; rwa [Nat.add_mul, Nat.one_mul] at this
     simp only [finIR, semXIR_seq]
     generalize semXIR I (finIR src k) s = s1 at a1 a2 a3 a4 z1
@@ -177,17 +177,17 @@ theorem finIR_sem (I : Array Word) (src : ℕ → ℕ)
     · rw [c2 x hx (by rw [Nat.add_mul, Nat.one_mul] at hx'; omega),
         a2 x hx (by rw [Nat.add_mul, Nat.one_mul] at hx'; omega)]
 
-/-- **`fin` puts the stack `q` at `colB6`** when slot `m`'s source holds `q`'s slot `m`. -/
+/-- **`fin` puts the stack `q` at `colB6`** when half-slot `m`'s source holds `q`'s half-slot `m`. -/
 theorem finIR_heapHolds (I : Array Word) (src : ℕ → ℕ)
-    (hsrc : ∀ m < 34, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
-      (src m + stride6 ≤ colB6 ∨ colB6 + 34 * stride6 ≤ src m))
-    (s : St) (hM : Inv s.M) (hsz : colB6 + 34 * stride6 ≤ s.M.size) (q : Stack)
-    (hq : ∀ m < 34, ∀ r < stride6, rd s.M (src m + r) = stW q (m * stride6 + r)) :
-    HeapHolds (semXIR I (finIR src 34) s).M q := by
-  obtain ⟨a1, -, -, -⟩ := finIR_sem I src hsrc 34 le_rfl s hM hsz
+    (hsrc : ∀ m < 32, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
+      (src m + stride6 ≤ colB6 ∨ colB6 + 32 * stride6 ≤ src m))
+    (s : St) (hM : Inv s.M) (hsz : colB6 + 32 * stride6 ≤ s.M.size) (q : Stack)
+    (hq : ∀ m < 32, ∀ r < stride6, rd s.M (src m + r) = stW q (m * stride6 + r)) :
+    HeapHolds (semXIR I (finIR src 32) s).M q := by
+  obtain ⟨a1, -, -, -⟩ := finIR_sem I src hsrc 32 le_rfl s hM hsz
   intro w hw
   have hs : 0 < stride6 := by simp only [stride6]; norm_num
-  have hm : w / stride6 < 34 := (Nat.div_lt_iff_lt_mul hs).2 hw
+  have hm : w / stride6 < 32 := (Nat.div_lt_iff_lt_mul hs).2 hw
   have hw' : w = w / stride6 * stride6 + w % stride6 := by
     rw [Nat.mul_comm]; exact (Nat.div_add_mod w stride6).symm
   rw [hw', ← Nat.add_assoc, a1 _ hm _ (Nat.mod_lt _ hs), hq _ hm _ (Nat.mod_lt _ hs)]

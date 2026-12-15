@@ -3,6 +3,7 @@
 -- (`docs/lvm6/stages/CB-circuit.md`). Season 1's builder (`Lvm.Loop.Build`, `BM`), its `E2` kit
 -- (`LvmE2QWKit`) and its gadget logic (`HsA`, `LvmE2QLSem`), as CA uses them.
 import Lvm6KStmt
+import Lvm6KMultiHead
 import Lvm6Format
 import Lvm6FormatP17
 import LvmE2QLSem
@@ -127,48 +128,77 @@ def Har {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (la
 
 /-! ## The phases' items (WP-S's lists at `κ`) -/
 
-/-- The tree batch's items for `2^κ` rows (§6.2 rows 1–10): `P18.treePart` at `κ`. -/
-def treeItems (κ : ℕ) : List Item := Shape.treePart { P18 with logN := κ - 1, κ := κ }
-
-/-- The reduction core of a batch of `2^κ` rows (§6.2 rows 6–10, `top` for the tree). -/
-def coreItems (κ : ℕ) (top : Bool) : List Item := P18.keccakCore κ top
+/-- The tree batch's items for `2^κ` rows (zero-midstate `16:1` RMFE `D = 24, S = 1`): `P18.treePart` at `κ, layers=24`. -/
+def treeItems (κ : ℕ) : List Item :=
+  Shape.treePart { P18 with logN := κ - 1, κ := κ, layers := 24, treeTape := true }
 
 /-- **§T, the sponge caller** (frozen by CB): `h` ground draws `G(1)`, the 25 output scalars. -/
 def spCallerItems (h : ℕ) : List Item := rep h [.G 1] ++ [.E 25]
-
-/-- The sponge caller and its core (§6.3). -/
-def spItems (h : ℕ) : List Item := spCallerItems h ++ coreItems h false
 
 /-- **§T, the sponge link** (frozen by CB): `hk + 5` ground draws `G(1)`, `hk` plain rounds
 `R(2, 2)`, the four values `E(4)` (season 1's `ksLinkProgE2`). -/
 def linkItems (hk : ℕ) : List Item := rep (hk + 5) [.G 1] ++ rep hk (rnd 2 2) ++ [.E 4]
 
-/-- The tree items at the node's shape `P17` (PORT17) are WP-S's. -/
+/-- The tree items at the node's shape `P17` are WP-S's. -/
 theorem treeItems_P17 : treeItems 18 = P17.treePart := rfl
 
-/-- The sponge core at `P17` is WP-S's. -/
-theorem coreItems_P17 : coreItems 13 false = P17.keccakCore P17.κs false := rfl
+end Lvm6.QK
+
+namespace Lvm6.KB
+
+open Lvm6 (Item rep rnd)
+
+/-- One unpacked multi-segment layer's items (`κ + 3` instance+segment rounds, 11 position rounds). -/
+def layerItemsB (κ : ℕ) : List Item :=
+  rep (κ + 3) (rnd 2 2) ++ rep 11 (rnd 3 2) ++ [.E 3, .G 2]
+
+/-- Multi-segment head items: `G(4) D(7)`, `c_st`, 3 unpacked layers, 8 slot rounds, `c_out`. -/
+def headCoreItemsB (κ : ℕ) : List Item :=
+  [.G 4, .D 7] ++ ([.E 1] ++ (rep 3 (layerItemsB κ) ++ (rep 8 (rnd 2 2) ++ [.E 1])))
+
+/-- Unpacked multi-segment sponge core items: head + 8 slot rounds + 64 slices. -/
+def coreItemsB (κ : ℕ) : List Item :=
+  headCoreItemsB κ ++ rep 8 (rnd 2 2) ++ [.E 64]
+
+/-- Multi-segment sponge caller + core items (`h` instance coords + 25 outputs + core). -/
+def spItemsB (h : ℕ) : List Item :=
+  rep h [.G 1] ++ [.E 25] ++ coreItemsB h
+
+theorem layerItemsB_eq (κ : ℕ) : layerItemsB κ =
+    rep (κ + 3) (rnd 2 2) ++ (rep 11 (rnd 3 2) ++ ([.E 3] ++ [.G 2])) := by
+  simp only [layerItemsB, List.append_assoc, List.cons_append, List.nil_append]
+
+theorem spItemsB_eq (h : ℕ) : spItemsB h =
+    rep h [.G 1] ++ ([.E 25] ++ (headCoreItemsB h ++ (rep 8 (rnd 2 2) ++ [.E 64]))) := by
+  simp only [spItemsB, coreItemsB, headCoreItemsB, List.append_assoc, List.cons_append, List.nil_append]
+
+end Lvm6.KB
+
+namespace Lvm6.QK
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.K
+open Lvm6 (Item rep rnd)
+
+/-- The multi-segment sponge items at `P17` (caller + core + link) match `P17.spongePart`. -/
+theorem spItemsB_P17 : Lvm6.KB.spItemsB 12 ++ linkItems 12 = P17.spongePart := by decide +kernel
 
 /-! ## What the gadgets hand on -/
 
-/-- **The tree gadget's outputs** (the cells of `TreeOut`'s fields that `treeCols` and the slice
-claims read): `δ` (`K` cells), `ρ`, `D⁰ D¹`, `u`, the middle opening's point and word, the slice
-point and the 64 slices. -/
+/-- **The tree gadget's outputs** (zero-midstate `D = 24, S = 1`): `δ` (`K` cells), `ρ`, `D⁰ D¹`,
+`u`, the slice point (`κ + 4` coords) and the 64 slices. -/
 structure TreeOutC where
   δ : List Cell
   ρ : List C2
   dd : List C2
   u : C2
-  ϱm : List C2
-  cout : C2
   pt : List C2
   s : List C2
 
 /-- The tree gadget's cells represent the program's output. -/
 def TreeRep (M : Mem) (o : TreeOutC) (out : Lvm6.K.TreeOut) : Prop :=
   o.δ.map (kv M) = out.δ ∧ o.ρ.map (ev2 M) = out.ρ ∧ o.dd.map (ev2 M) = out.dd ∧
-    ev2 M o.u = out.u ∧ o.ϱm.map (ev2 M) = out.hd.ϱm ∧ ev2 M o.cout = out.hd.cout ∧
-    o.pt.map (ev2 M) = out.en.pt ∧ o.s.map (ev2 M) = out.en.s
+    ev2 M o.u = out.u ∧ o.pt.map (ev2 M) = out.en.pt ∧ o.s.map (ev2 M) = out.en.s
 
 /-- **The sponge caller gadget's outputs**: `r`, the 25 output scalars, the middle opening's point
 and word, the slice point and the slices (what `SpongeClaims` reads). -/
@@ -206,10 +236,11 @@ def TreeHarStmt (G : ℕ → ℕ → Cell → BM TreeOutC) : Prop :=
   ∀ κ, 5 ≤ κ → ∀ (a : ℕ) (gate : Cell),
     Har gate (G κ a gate) (treeProg κ) (layItems (treeItems κ) a) TreeRep
 
-/-- **CB-2, the sponge caller** (statement): `G h a gate` re-executes `spCaller6 h`. -/
-def SpHarStmt (G : ℕ → ℕ → Cell → BM SpOutC) : Prop :=
+/-- **CB-2 multi-segment (`D = 3, S = 8`), the sponge caller** (statement):
+`G h a gate` re-executes `KB.spCaller6Multi h` on `KB.spItemsB h`. -/
+def SpHarMultiStmt (G : ℕ → ℕ → Cell → BM SpOutC) : Prop :=
   ∀ h, 5 ≤ h → ∀ (a : ℕ) (gate : Cell),
-    Har gate (G h a gate) (spCaller6 h) (layItems (spItems h) a) SpRep
+    Har gate (G h a gate) (Lvm6.KB.spCaller6Multi h) (layItems (Lvm6.KB.spItemsB h) a) SpRep
 
 /-- **CB-3, the sponge link** (statement): `G hk xl B K a gate` re-executes season 1's
 `ksLinkProgE2 hk xl rows` with `rows = [1, B) ∪ [K + 1, K + 32)` (`rowsBK B K`). -/
