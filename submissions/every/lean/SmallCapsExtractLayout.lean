@@ -11,10 +11,10 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 open ShortFrontAligned (recoverList denseBase)
 
 def localOffset (off : Nat) : Nat :=
-  if off < 60064 then off
-  else if off < 133776 then off - 73200
-  else if off < 179856 then off - 110640
-  else off - 139408
+  if off < 45976 then off
+  else if off < 81944 then off - 35520
+  else if off < 112472 then off - 61504
+  else off - 85440
 
 def compactMsg (p : Nat) : Nat × Nat :=
   let m := msg6 P17 p
@@ -29,16 +29,16 @@ def chainTable : List Word := (List.range (nCh6 P17+1)).flatMap chainEntry
 def recoverPacked : XIR := recoverList frontSlots.zipIdx
 
 def fallbackSlots : List ((Nat × Nat) × Nat) :=
-  (List.range 8697).map fun i => ((8*layoutWord i, 8), i)
+  (List.range 6411).map fun i => ((8*layoutWord i, 8), i)
 
 def recoverFallback : XIR := recoverList fallbackSlots
 
 def allowedMsg (m : Nat × Nat) : Prop :=
   m.2 = 0 ∨ (m.1 % 8 = 0 ∧ m.2 % 8 = 0 ∧
-    ((m.1+m.2 ≤ 60064) ∨
-      (133264 ≤ m.1 ∧ m.1+m.2 ≤ 133776) ∨
-      (171216 ≤ m.1 ∧ m.1+m.2 ≤ 179856) ∨
-      (208624 ≤ m.1 ∧ m.1+m.2 ≤ 208984)))
+    ((m.1+m.2 ≤ 45976) ∨
+      (81496 ≤ m.1 ∧ m.1+m.2 ≤ 81944) ∨
+      (107928 ≤ m.1 ∧ m.1+m.2 ≤ 112472) ∨
+      (136408 ≤ m.1 ∧ m.1+m.2 ≤ 136728)))
 
 instance (m : Nat × Nat) : Decidable (allowedMsg m) := by
   unfold allowedMsg
@@ -49,34 +49,34 @@ theorem msgs_kept : (msgs6 P17).all (fun m => decide (allowedMsg m)) = true := b
 
 theorem layoutWord_local {m : Nat × Nat} (kept : allowedMsg m) (nonzero : m.2 ≠ 0)
     {j : Nat} (hj : j < m.2/8) :
-    localOffset m.1 % 8 = 0 ∧ localOffset m.1/8+j < 8697 ∧
+    localOffset m.1 % 8 = 0 ∧ localOffset m.1/8+j < 6411 ∧
     layoutWord (localOffset m.1/8+j) = m.1/8+j := by
   obtain ⟨ha, hl, ranges⟩ := kept.resolve_left nonzero
   rcases ranges with h | h | h | h
-  · have h₁ : m.1 < 60064 := by omega
-    have h₂ : m.1 / 8+j < 7508 := by omega
+  · have h₁ : m.1 < 45976 := by omega
+    have h₂ : m.1 / 8+j < 5747 := by omega
     simp [localOffset, h₁, layoutWord, h₂, ha]
     omega
-  · have a : ¬ m.1 < 60064 := by omega
-    have b : m.1 < 133776 := by omega
-    have x : ¬ (m.1-73200)/8+j < 7508 := by omega
-    have y : (m.1-73200)/8+j < 7572 := by omega
+  · have a : ¬ m.1 < 45976 := by omega
+    have b : m.1 < 81944 := by omega
+    have x : ¬ (m.1-35520)/8+j < 5747 := by omega
+    have y : (m.1-35520)/8+j < 5803 := by omega
     simp [localOffset, a, b, layoutWord, x, y]
     omega
-  · have a : ¬ m.1 < 60064 := by omega
-    have b : ¬ m.1 < 133776 := by omega
-    have c : m.1 < 179856 := by omega
-    have x : ¬ (m.1-110640)/8+j < 7508 := by omega
-    have y : ¬ (m.1-110640)/8+j < 7572 := by omega
-    have z : (m.1-110640)/8+j < 8652 := by omega
+  · have a : ¬ m.1 < 45976 := by omega
+    have b : ¬ m.1 < 81944 := by omega
+    have c : m.1 < 112472 := by omega
+    have x : ¬ (m.1-61504)/8+j < 5747 := by omega
+    have y : ¬ (m.1-61504)/8+j < 5803 := by omega
+    have z : (m.1-61504)/8+j < 6371 := by omega
     simp [localOffset, a, b, c, layoutWord, x, y, z]
     omega
-  · have a : ¬ m.1 < 60064 := by omega
-    have b : ¬ m.1 < 133776 := by omega
-    have c : ¬ m.1 < 179856 := by omega
-    have x : ¬ (m.1-139408)/8+j < 7508 := by omega
-    have y : ¬ (m.1-139408)/8+j < 7572 := by omega
-    have z : ¬ (m.1-139408)/8+j < 8652 := by omega
+  · have a : ¬ m.1 < 45976 := by omega
+    have b : ¬ m.1 < 81944 := by omega
+    have c : ¬ m.1 < 112472 := by omega
+    have x : ¬ (m.1-85440)/8+j < 5747 := by omega
+    have y : ¬ (m.1-85440)/8+j < 5803 := by omega
+    have z : ¬ (m.1-85440)/8+j < 6371 := by omega
     simp [localOffset, a, b, c, layoutWord, x, y, z]
     omega
 
