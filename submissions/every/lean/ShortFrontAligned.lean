@@ -3,9 +3,9 @@ import Init.Data.UInt.Lemmas
 
 namespace ShortFrontAligned
 
-abbrev logicalFront : Nat := 76424
-abbrev physicalFront : Nat := 70464
-abbrev proofBytes : Nat := 184768
+abbrev logicalFront : Nat := 81920
+abbrev physicalFront : Nat := 75960
+abbrev proofBytes : Nat := 190264
 
 /-- A word bit is set for a position that omits the four upper zero bytes. -/
 def wordMask : Array UInt64 := #[
@@ -380,6 +380,14 @@ private theorem advance_9216_9553 : advance 9216 67834 337 = 70464 := by
   rw [advance_iter]
   decide
 
+private theorem advance_9553_10065 : advance 9553 70464 512 = 74560 := by
+  rw [advance_iter]
+  decide
+
+private theorem advance_10065_10240 : advance 10065 74560 175 = 75960 := by
+  rw [advance_iter]
+  decide
+
 theorem advance_from_zero_0 : advance 0 0 0 = 0 := rfl
 
 theorem advance_from_zero_103 : advance 0 0 103 = 824 := by
@@ -474,9 +482,17 @@ theorem advance_from_zero_9553 : advance 0 0 9553 = 70464 := by
   rw [show (9553 : Nat) = 9216 + 337 by rfl, advance_add, advance_from_zero_9216]
   exact advance_9216_9553
 
+theorem advance_from_zero_10065 : advance 0 0 10065 = 74560 := by
+  rw [show (10065 : Nat) = 9553 + 512 by rfl, advance_add, advance_from_zero_9553]
+  exact advance_9553_10065
+
+theorem advance_from_zero_10240 : advance 0 0 10240 = 75960 := by
+  rw [show (10240 : Nat) = 10065 + 175 by rfl, advance_add, advance_from_zero_10065]
+  exact advance_10065_10240
+
 theorem fixed_layout : (layout.map Prod.snd).sum = physicalFront := by
-  have sum := advance_sum 0 0 9553
-  rw [advance_from_zero_9553, Nat.zero_add] at sum
+  have sum := advance_sum 0 0 10240
+  rw [advance_from_zero_10240, Nat.zero_add] at sum
   exact sum.symm
 
 theorem layout_length : layout.length = logicalFront / 8 := plan_length _ _ _
@@ -490,7 +506,7 @@ private theorem valid_plan_at_finish (p : ByteArray) (word pos count : Nat)
 
 theorem layout_valid (p : ByteArray) (h : physicalFront ≤ p.size) :
     ∀ e ∈ layout, e.1 + e.2 ≤ p.size ∧ (e.2 = 1 ∨ e.2 = 2 ∨ e.2 = 4 ∨ e.2 = 8) :=
-  valid_plan_at_finish p 0 0 9553 (Nat.le_trans (Nat.le_of_eq advance_from_zero_9553) h)
+  valid_plan_at_finish p 0 0 10240 (Nat.le_trans (Nat.le_of_eq advance_from_zero_10240) h)
 
 attribute [local irreducible] layout
 
@@ -502,7 +518,7 @@ theorem expandFront_size (p : ByteArray) (h : physicalFront ≤ p.size) :
 
 attribute [local irreducible] expandFront
 
-theorem expand_size (p q : ByteArray) (h : expand p = some q) : q.size = 190728 := by
+theorem expand_size (p q : ByteArray) (h : expand p = some q) : q.size = 196224 := by
   unfold expand at h
   split at h
   · rename_i size

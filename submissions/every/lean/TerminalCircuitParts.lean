@@ -14,7 +14,7 @@ theorem terminalL3_geometry :
 
 theorem terminalL3_query :
     let l := Params17.levels.getD 2 (0, 0, 0, 0, [])
-    Params17.queryOK l 29 0 16 = true := by decide +kernel
+    Params17.queryOK l 29 0 17 = true := by decide +kernel
 
 theorem terminalL3_ledger :
     let l := Params17.levels.take 3

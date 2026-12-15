@@ -193,82 +193,6 @@ theorem fp_sumcheckE2 (g count : ℕ) (hc : 2 ≤ count) : ∀ (modes : List (Op
         fp_ret (P := fun rf : List E2 × E2 ↦ rf.1.length = (m :: ms).length) (c :: res.1, res.2)
           (by simp [hres])) rfl) rfl) (by simp [List.replicate_succ, List.append_assoc])
 
-/-! ## The GKR walk and the bus phase -/
-
-/-- **A step's operations** (`step ≥ 1`, at a point of `m` coordinates): `λ`, `m` rounds of `2^step + 1`
-coefficients, three children, `y` as one group. -/
-def stepOps (step m : ℕ) : List Op :=
-  gOps ++ (List.replicate m (rdOps (2 ^ step + 1))).flatten ++ List.replicate (3 * 2 ^ step) .rd ++
-    (gOps ++ List.replicate (step - 1) .smp)
-
-theorem fp_gkrStepG (gy step : ℕ) (hs : 1 ≤ step) (s : GkrStateG) :
-    FollowsP (fun s' : GkrStateG ↦ s'.point.length = step + s.point.length) (gkrStepG gy step s)
-      (stepOps step s.point.length) := by
-  obtain ⟨st, rfl⟩ : ∃ st, step = st + 1 := ⟨step - 1, by omega⟩
-  have hc : 2 ≤ 2 ^ (st + 1) + 1 := by have := Nat.one_le_two_pow (n := st + 1); omega
-  unfold gkrStepG
-  refine FollowsP.bind_eq (fp_e2Sample gLam) (fun lam _ ↦ FollowsP.bind_eq
-    (fp_sumcheckE2 gRd _ hc (s.point.map some) (polyEvalF s.values lam)) (fun rf hrf ↦
-      FollowsP.bind_eq (fp_e2Reads (2 ^ (st + 1))) (fun c0 _ ↦ FollowsP.bind_eq (fp_e2Reads (2 ^ (st + 1)))
-        (fun c1 _ ↦ FollowsP.bind_eq (fp_e2Reads (2 ^ (st + 1))) (fun c2 _ ↦ FollowsP.bind_eq (fp_require _)
-          (fun _ _ ↦ FollowsP.bind_eq (fp_e2SampleN gy st) (fun y hy ↦
-            fp_ret (P := fun s' : GkrStateG ↦ s'.point.length = st + 1 + s.point.length)
-              (⟨[c0, c1, c2].map (multilinearEvalF · y), y ++ rf.1⟩ : GkrStateG)
-              (by simp only [List.length_append, hy, hrf, List.length_map])) rfl) rfl) rfl) rfl) rfl) rfl) ?_
-  unfold stepOps
-  have e : List.replicate (3 * 2 ^ (st + 1)) Op.rd = List.replicate (2 ^ (st + 1)) .rd ++
-      (List.replicate (2 ^ (st + 1)) .rd ++ List.replicate (2 ^ (st + 1)) .rd) := by
-    simp only [List.replicate_append_replicate]; congr 1; ring
-  rw [e, List.length_map, Nat.add_sub_cancel]
-  simp only [List.append_assoc, List.nil_append, List.append_nil]
-
-/-- **The walk's operations** with `n` levels left at a point of `m` coordinates (`gkrLayersG`'s recursion). -/
-def layOps : ℕ → ℕ → List Op
-  | 0, _ => []
-  | 1, m => stepOps 1 m
-  | n + 2, m => if n % 2 = 1 then stepOps 1 m ++ layOps (n + 1) (1 + m) else stepOps 2 m ++ layOps n (2 + m)
-
-theorem fp_gkrLayersG : ∀ (n : ℕ) (s : GkrStateG),
-    FollowsP (fun s' : GkrStateG ↦ s'.point.length = n + s.point.length) (gkrLayersG n s) (layOps n s.point.length)
-  | 0, s => ⟨rfl, by simp⟩
-  | 1, s => by
-    unfold gkrLayersG layOps
-    exact fp_gkrStepG _ 1 le_rfl s
-  | n + 2, s => by
-    unfold gkrLayersG layOps
-    split
-    · refine FollowsP.bind (fp_gkrStepG _ 1 le_rfl s) fun s' hs' ↦ ?_
-      have h := fp_gkrLayersG (n + 1) s'
-      rw [hs'] at h
-      exact h.mono fun a ha ↦ by rw [ha]; omega
-    · refine FollowsP.bind (fp_gkrStepG _ 2 (by norm_num) s) fun s' hs' ↦ ?_
-      have h := fp_gkrLayersG n s'
-      rw [hs'] at h
-      exact h.mono fun a ha ↦ by rw [ha]; omega
-
-/-- The bus phase's operations at depth `μ`. -/
-def busOps (μ : ℕ) : List Op := gOps ++ List.replicate 4 .smp ++ [.rd, .rd] ++ layOps μ 0
-
-theorem fp_verifyGkrG (μ : ℕ) :
-    FollowsP (fun _ ↦ True) (verifyGkrGrandProductsG μ) ([.rd, .rd] ++ layOps μ 0) := by
-  unfold verifyGkrGrandProductsG
-  exact FollowsP.bind_eq fp_e2Read (fun shared _ ↦ FollowsP.bind_eq fp_e2Read (fun count _ ↦
-    FollowsP.bind_eq (fp_gkrLayersG μ ⟨[shared, shared, count], []⟩) (fun s _ ↦
-      fp_ret (P := fun _ ↦ True) (count, s.point, s.values) trivial) (List.append_nil _)) rfl) rfl
-
-theorem follows_lvmBusProgG (μ : ℕ) : Follows (lvmBusProgG μ) (busOps μ) := by
-  unfold lvmBusProgG
-  exact (FollowsP.bind_eq (fp_e2SampleN gAB 4) (fun ab _ ↦ FollowsP.bind_eq (fp_verifyGkrG μ) (fun r _ ↦
-    FollowsP.bind_eq (fp_require _) (fun _ _ ↦ fp_ret (P := fun _ ↦ True)
-      (⟨ab.take 4, ab.getD 4 0, r.2.1, r.2.2⟩ : LBusG) trivial) rfl) (List.append_nil _))
-    (by simp [busOps, List.append_assoc])).follows
-
-theorem follows_miniBusLProg6 (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (μ : ℕ) :
-    Follows (miniBusLProg6 L tabs μ) (busOps μ) := by
-  unfold miniBusLProg6
-  exact (FollowsP.bind_eq (FollowsP.ofFollows (follows_lvmBusProgG μ)) (fun b _ ↦
-    fp_ret (P := fun _ ↦ True) ((mbClaimsG L.nuMain tabs b).map (·.onStack)) trivial) (List.append_nil _)).follows
-
 /-! ## The typed phases -/
 
 /-- The zerocheck's operations. -/
@@ -296,16 +220,6 @@ theorem follows_wireProgE (Ti : TInst6) (pw : ℕ → Lvm.FK) (v : List E2) : Fo
     (fun rv _ ↦ FollowsP.bind_eq (fp_require _) (fun _ _ ↦ fp_ret (P := fun _ ↦ True) (rf.1, vs, rv) trivial) rfl)
     (List.append_nil _)) rfl) rfl
 
-/-- The relayout's operations. -/
-def relayOps : List Op := (List.replicate relayRounds (rdOps 3)).flatten ++ [.rd]
-
-theorem follows_relayProgE (Ti : TInst6) (ry : List E2) (vS : E2) : Follows (relayProgE Ti ry vS) relayOps := by
-  unfold relayProgE
-  have hs := fp_sumcheckE2 gWire 3 (by norm_num) (List.replicate relayRounds none) vS
-  rw [List.length_replicate] at hs
-  exact (FollowsP.bind_eq hs (fun rf _ ↦ FollowsP.bind_eq fp_e2Read (fun vR _ ↦ FollowsP.bind_eq (fp_require _)
-    (fun _ _ ↦ fp_ret (P := fun _ ↦ True) (rf.1, vR) trivial) rfl) rfl) rfl).follows
-
 /-- A23's operations with `n` scalars of `h`. -/
 def accOps (n : ℕ) : List Op := (List.replicate selBitsE gOps).flatten ++ (List.replicate n .rd ++ gOps)
 
@@ -319,8 +233,8 @@ theorem follows_accProgE (Q : Lvm.Loop.Program) (lay : Lvm.Typed.Lay) (yIn : E2)
     Follows (accProgE Q lay yIn a rxy vs) (accOps (phiVarsE + 1)) :=
   follows_accShape (phiVarsE + 1) _ _
 
-/-- **The typed phases' and the mini-bus's operations.** -/
-def typedOps : List Op := zeroOps ++ (wireOps ++ (relayOps ++ (accOps (phiVarsE + 1) ++ busOps miniDepth)))
+/-- **The typed phases' operations.** -/
+def typedOps : List Op := zeroOps ++ (wireOps ++ accOps (phiVarsE + 1))
 
 /-- An item that does not read the levels (not a cap, not a position group). -/
 def NoLev : Lvm6.V.Item → Bool
@@ -342,7 +256,7 @@ theorem typedOps_eq0 : typedOps = opsOf [] (subT17.typed ++ subT17.bus) := by de
 
 theorem subT17_noLev : ∀ it ∈ subT17.typed ++ subT17.bus, NoLev it = true := by decide +kernel
 
-/-- **They are FORMAT6 §6.4's** (`subT17`, FORMAT6 v2.6's lists: 18 relayout rounds). -/
+/-- **They are FORMAT6 §6.4's** (`subT17`). -/
 theorem typedOps_eq (levs : List Lvm6.V.Lev) : typedOps = opsOf levs (subT17.typed ++ subT17.bus) :=
   typedOps_eq0.trans (opsOf_noLev [] levs _ subT17_noLev)
 
@@ -353,11 +267,9 @@ theorem typedProgE_follows (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) 
   unfold typedProgE typedOps
   exact (FollowsP.bind_eq (FollowsP.ofFollows follows_zeroProgE) (fun z _ ↦ FollowsP.bind_eq
     (FollowsP.ofFollows (follows_wireProgE Ti pw z.2)) (fun w _ ↦ FollowsP.bind_eq
-      (FollowsP.ofFollows (follows_relayProgE Ti w.1 (w.2.2.getD 1 0))) (fun r _ ↦ FollowsP.bind_eq
-        (FollowsP.ofFollows (follows_accProgE Ti.Q Ti.lay acc.2 acc.1 (z.1 ++ w.1) w.2.1)) (fun _ _ ↦
-          FollowsP.bind_eq (FollowsP.ofFollows (follows_miniBusLProg6 L Ti.mbT miniDepth)) (fun cl _ ↦
-            fp_ret (P := fun _ ↦ True) (typedClaimsE Ti w.1 w.2.2 r.1 r.2 cl) trivial) (List.append_nil _))
-          rfl) rfl) rfl) rfl).follows
+      (FollowsP.ofFollows (follows_accProgE Ti.Q Ti.lay acc.2 acc.1 (z.1 ++ w.1) w.2.1)) (fun _ _ ↦
+        fp_ret (P := fun _ ↦ True) (typedClaimsE Ti w.1 w.2.2) trivial) (List.append_nil _))
+      rfl) rfl).follows
 
 /-- **The typed phase on the stack follows FORMAT6 §6.4** at a shape whose sub-schedules are `subT17`. -/
 theorem typedPhase6_follows (sh : Lvm6.Shape) (hsub : sh.subT = subT17) (i : TyInst6) :
