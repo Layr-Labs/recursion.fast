@@ -1,7 +1,8 @@
--- New for H6 (shape B, helper L1e): the composed specification of the shape-B program `ProgB.progB` (item 4, SIB;
--- twin of `spec6G`/`extChainG`): `p_B` read first (a commit-free prefix), §6.1 (`commitSpecB`), then either a good
--- candidate is already there (kept, and the ring/opening facts `RGB` are added) or doom runs sponge → typed → `J₀` →
--- §6.5 → §6.6 to rejection. Seam: `Whir.IDBc` (= `IDB` once L2's claim-0 fix lands).
+-- New for H6 (shape B, helper L1e; C12 H+: the pointer slice claim): the composed specification of the shape-B
+-- program `ProgB.progB` (item 4, SIB; twin of `spec6G`/`extChainG`): `p_B` read first (a commit-free prefix), §6.1
+-- (`commitSpecB`), then either a good candidate is already there (kept, and the ring/opening facts `RGB` are added)
+-- or doom runs sponge → typed → `J₀` → §6.5 → §6.6 to rejection. Seam: `Whir.IDBc` (= `IDB`); L14: the commitment's
+-- two OOD claims are tied as a pair (`JTB`, `TiedB`) and both lead the batch.
 import Lvm6VBCommit
 import Lvm6VBRing
 import Lvm6PhBSpecTyF
@@ -50,13 +51,33 @@ def RGB (h : List Ev) : Prop :=
     Whir.GWB cl h
 
 theorem P17B_M : P17B.M = 23 := rfl
-theorem P17B_L₀ : P17B.L₀ = 141 := rfl
+theorem P17B_L₀ : P17B.L₀ = 857 := rfl
 
 /-- **The sponge body's doom transfer** (WP S's `DoomSpec` form). -/
 theorem spongeDoomB : DoomSpec SPB.spongeBodyB SPB.SGoodB (fun o q ↦ o.Holds 23 q) :=
   K.doomSpec_of fun C hst hcard stk R ↦ ⟨SPB.bodySpecB hst hcard stk R⟩
 
-theorem jt_ofB {c0 : StackClaim6} {h : List Ev} (hj : JT IB P17B c0 h) : ∃ W, firstWord h = some W := by
+/-- **The pin, one commitment and both OOD claims tied** (`JT` for shape B's pair of claims). -/
+def JTB (c0 c1 : StackClaim6) (h : List Ev) : Prop :=
+  Whir.IDBc.pinned h ∧ (commits h).length = 1 ∧ Whir.TiedB c0 c1 h
+
+theorem jtB_append {c0 c1 : StackClaim6} {h₀ l : List Ev} (hl : commits l = []) (h : JTB c0 c1 h₀) :
+    JTB c0 c1 (h₀ ++ l) :=
+  ⟨Whir.IDBc.pinned_append h₀ l h.1,
+    (by rw [VerifierProgram.commits_app, hl, List.append_nil]; exact h.2.1),
+    Whir.TiedB.append l h.1 h.2.2⟩
+
+/-- A phase's doom transfer on the candidates, framed with `JTB c₀ c₁` (`phaseSpec`'s twin). -/
+noncomputable def phaseSpecB {α : Type} {p : VerifierProgram α} {Good : Stack → Prop}
+    {Holds : α → Stack → Prop} (hD : DoomSpec p Good Holds) (hnc : Stmt.noCommit p)
+    (c0 c1 : StackClaim6) (R : Stack → Prop) :
+    Spec p (fun h ↦ JTB c0 c1 h ∧ Doomed Whir.IDBc.cands (fun q ↦ Good q ∧ R q) h)
+      (fun out h ↦ Doomed Whir.IDBc.cands (fun q ↦ Holds out q ∧ R q) h ∧ JTB c0 c1 h) εI 0 0 :=
+  ((hD Whir.IDBc.cands R Whir.IDBc.pinned Whir.IDBc.cands_append Whir.IDBc.pinned_sub).some.frame (JTB c0 c1)
+    (fun h₀ l hr hj ↦ jtB_append (hnc h₀ l hr) hj)).mono (fun _ hp ↦ ⟨⟨hp.1.1, hp.2⟩, hp.1⟩)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+
+theorem jt_ofB {c0 c1 : StackClaim6} {h : List Ev} (hj : JTB c0 c1 h) : ∃ W, firstWord h = some W := by
   have h1 := hj.2.1
   unfold firstWord
   rcases hc : commits h with _ | ⟨c, cs⟩
@@ -68,43 +89,45 @@ section Chain
 variable (i : ProgB.InstB) (hs : PhB.StaticB i.Ti i.tabs i.acc) (pB : List E2) (hpB : pB.length = phiVarsE)
 
 /-- The typed phase on the candidates, framed with `JT c₀`. -/
-noncomputable def typedPhaseB (c0 : StackClaim6) (R : Stack → Prop) :
+noncomputable def typedPhaseB (c0 c1 : StackClaim6) (R : Stack → Prop) :
     Spec (PhB.typedProgB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)
-      (fun h ↦ JT IB P17B c0 h ∧ Doomed Whir.IDBc.cands
+      (fun h ↦ JTB c0 c1 h ∧ Doomed Whir.IDBc.cands
         (fun q ↦ PhB.TStackB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB q ∧ R q) h)
-      (fun out h ↦ Doomed Whir.IDBc.cands (fun q ↦ (∀ c ∈ tyOf i out, c.Holds 23 q) ∧ R q) h ∧
-        JT IB P17B c0 h) εI 0 0 :=
-  ((PhB.typedDoomB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB hs hpB Whir.IDBc.cands R (JT IB P17B c0)
+      (fun out h ↦ Doomed Whir.IDBc.cands
+        (fun q ↦ ((∀ c ∈ tyOf i out, c.Holds 23 q) ∧ out.ptr.Holds 23 q) ∧ R q) h ∧ JTB c0 c1 h) εI 0 0 :=
+  ((PhB.typedDoomB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB hs hpB Whir.IDBc.cands R (JTB c0 c1)
       (fun h₀ l hj ↦ Whir.IDBc.cands_append h₀ l hj.1) (fun h hj ↦ Whir.IDBc.pinned_sub h hj.1)
-      (fun _ hj ↦ jt_ofB hj) (PhB.typedProgB_retR i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)).frame
-    (JT IB P17B c0) (fun h₀ l hr hj ↦ jt_append (I := IB) P17B
+      (fun _ hj ↦ jt_ofB hj)).frame
+    (JTB c0 c1) (fun h₀ l hr hj ↦ jtB_append
       (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB h₀ l hr) hj)).mono
     (fun _ hp ↦ ⟨hp, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 open Classical in
 /-- **No good candidate ⟹ rejection** (shape B's `doomChain`). -/
-noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
-    Spec (ProgB.restB i (tyOf i) pB c0)
-      (fun h ↦ JT IB P17B c0 h ∧ Doomed Whir.IDBc.cands (GoodPB i pB) h) (fun b _ ↦ b = false) εI 0 0 :=
-  ((phaseSpec (I := IB) P17B spongeDoomB SPB.spongeBodyB_noCommit c0
+noncomputable def doomChainB (c0 c1 : StackClaim6) (h0 : c0.Multiaffine 23) (h1 : c1.Multiaffine 23) :
+    Spec (ProgB.restB i (tyOf i) pB c0 c1)
+      (fun h ↦ JTB c0 c1 h ∧ Doomed Whir.IDBc.cands (GoodPB i pB) h) (fun b _ ↦ b = false) εI 0 0 :=
+  ((phaseSpecB spongeDoomB SPB.spongeBodyB_noCommit c0 c1
       (fun q ↦ PhB.TStackB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB q)).retInv
     (fun s ↦ ∀ c ∈ s.claims, c.Multiaffine 23) spongeBodyB_ma.ret).bind' fun s ↦
   if hsc : ∀ c ∈ s.claims, c.Multiaffine 23 then
-  (((typedPhaseB i hs pB hpB c0 (fun q ↦ s.Holds 23 q)).retInv
+  (((typedPhaseB i hs pB hpB c0 c1 (fun q ↦ s.Holds 23 q)).retInv
     (fun o ↦ ∀ c ∈ tyOf i o, c.Multiaffine 23)
     (PhB.typedProgB_ma i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB 23).ret).mono
     (fun _ hp ↦ ⟨hp.1.2, hp.1.1.mono fun _ hq ↦ ⟨hq.2, hq.1⟩⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
   if hty : ∀ c ∈ tyOf i o, c.Multiaffine 23 then
-  ((Spec.require (c := 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
-      (Post := fun _ h ↦ ((Doomed Whir.IDBc.cands (fun q ↦ (∀ c ∈ tyOf i o, c.Holds 23 q) ∧ s.Holds 23 q) h ∧
-        JT IB P17B c0 h) ∧ 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀))
+  ((Spec.require (c := 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+      (Post := fun _ h ↦ ((Doomed Whir.IDBc.cands
+        (fun q ↦ ((∀ c ∈ tyOf i o, c.Holds 23 q) ∧ o.ptr.Holds 23 q) ∧ s.Holds 23 q) h ∧
+        JTB c0 c1 h) ∧ 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀))
       fun _ hp hc ↦ ⟨hp.1, hc⟩).bind' fun _ ↦
-    if hc : 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
-      (((ringSpecB P17B s.slices (c0 :: (s.claims ++ tyOf i o)) (by omega)
+    if hc : 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
+      (((ringSpecBH P17B s.slices o.ptr (c0 :: c1 :: (s.claims ++ tyOf i o)) (by omega)
           (fun c hc' ↦ by
             simp only [List.mem_cons, List.mem_append] at hc'
-            rcases hc' with rfl | hc' | hc'
+            rcases hc' with rfl | rfl | hc' | hc'
             · exact h0
+            · exact h1
             · exact hsc c hc'
             · exact hty c hc')
           Whir.IDBc.ball (fun h ↦ Whir.IDBc.pinned h ∧ (commits h).length = 1)
@@ -112,12 +135,12 @@ noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
           (fun h hp ↦ ⟨(Whir.IDBc.ball_card h hp.1).1, (Whir.IDBc.ball_card h hp.1).2⟩)).some.frame
         (fun h ↦ Whir.IDBc.pinned h ∧ (commits h).length = 1) (fun h₀ l hr hj ↦
           ⟨Whir.IDBc.pinned_append h₀ l hj.1, by
-            rw [VerifierProgram.commits_app, ringPhaseB_noCommit P17B _ _ h₀ l hr, List.append_nil]
+            rw [VerifierProgram.commits_app, ringPhaseB_noCommit P17B _ _ _ h₀ l hr, List.append_nil]
             exact hj.2⟩)).mono
-        (fun _ hp ↦ ⟨⟨⟨hp.1.2.1, hp.1.2.2.1⟩, (OpeningIface.doomed_ball hp.1.2.2.2 hp.1.1).mono
+        (fun _ hp ↦ ⟨⟨⟨hp.1.2.1, hp.1.2.2.1⟩, (Whir.TiedB.doomed_ball hp.1.2.2.2 hp.1.1).mono
           fun q hq ↦ by
-            obtain ⟨hsl, hst⟩ := hq
-            exact ⟨hst c0 (by simp), fun c hc' ↦ hst c (by simp [hc']), hsl,
+            obtain ⟨⟨hsl, hpt⟩, hst⟩ := hq
+            exact ⟨⟨hst c0 (by simp), hst c1 (by simp)⟩, ⟨fun c hc' ↦ hst c (by simp [hc']), hpt⟩, hsl,
               fun c hc' ↦ hst c (by simp [hc'])⟩⟩, ⟨hp.1.2.1, hp.1.2.2.1⟩⟩)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cl ↦
       if hcl : cl.Multiaffine 23 then
@@ -135,19 +158,19 @@ end Chain
 theorem extB_append {i : ProgB.InstB} {h₀ : List Ev} (l : List Ev) (h : ExtB i h₀) : ExtB i (h₀ ++ l) :=
   ⟨Whir.IDBc.pinned_append h₀ l h.1, by rw [Whir.IDBc.cands_append h₀ l h.1]; exact h.2⟩
 
-/-- `ExtB`, one commitment, claim 0 tied. -/
-def ExtTB (i : ProgB.InstB) (c0 : StackClaim6) (h : List Ev) : Prop :=
-  ExtB i h ∧ (commits h).length = 1 ∧ Whir.IDBc.Tied 23 c0 h
+/-- `ExtB`, one commitment, both OOD claims tied. -/
+def ExtTB (i : ProgB.InstB) (c0 c1 : StackClaim6) (h : List Ev) : Prop :=
+  ExtB i h ∧ (commits h).length = 1 ∧ Whir.TiedB c0 c1 h
 
-theorem extTB_append {i : ProgB.InstB} {c0 : StackClaim6} {h₀ l : List Ev} (hl : commits l = [])
-    (h : ExtTB i c0 h₀) : ExtTB i c0 (h₀ ++ l) :=
+theorem extTB_append {i : ProgB.InstB} {c0 c1 : StackClaim6} {h₀ l : List Ev} (hl : commits l = [])
+    (h : ExtTB i c0 c1 h₀) : ExtTB i c0 c1 (h₀ ++ l) :=
   ⟨extB_append l h.1, by rw [VerifierProgram.commits_app, hl, List.append_nil]; exact h.2.1,
-    OpeningIface.Tied.append l h.1.1 h.2.2⟩
+    Whir.TiedB.append l h.1.1 h.2.2⟩
 
 /-- A phase that commits nothing keeps `ExtTB`. -/
 noncomputable def extTBSpec {α : Type} (p : VerifierProgram α) (hnc : Stmt.noCommit p) (i : ProgB.InstB)
-    (c0 : StackClaim6) : Spec p (ExtTB i c0) (fun _ h ↦ ExtTB i c0 h) εI 0 0 :=
-  ((specTriv p).frame (ExtTB i c0) fun h₀ l hr h ↦ extTB_append (hnc h₀ l hr) h).mono
+    (c0 c1 : StackClaim6) : Spec p (ExtTB i c0 c1) (fun _ h ↦ ExtTB i c0 c1 h) εI 0 0 :=
+  ((specTriv p).frame (ExtTB i c0 c1) fun h₀ l hr h ↦ extTB_append (hnc h₀ l hr) h).mono
     (fun _ h ↦ ⟨trivial, h⟩) (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
 
 section ChainG
@@ -156,30 +179,31 @@ variable (i : ProgB.InstB) (pB : List E2)
 
 open Classical in
 /-- **The good-candidate branch with the ring's and the opening's facts** (`extChainG`'s twin). -/
-noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
-    Spec (ProgB.restB i (tyOf i) pB c0) (ExtTB i c0) (fun b h ↦ b = true → ExtB i h ∧ RGB h) εI 0 0 :=
-  ((extTBSpec SPB.spongeBodyB SPB.spongeBodyB_noCommit i c0).retInv
+noncomputable def extChainB (c0 c1 : StackClaim6) (h0 : c0.Multiaffine 23) (h1 : c1.Multiaffine 23) :
+    Spec (ProgB.restB i (tyOf i) pB c0 c1) (ExtTB i c0 c1) (fun b h ↦ b = true → ExtB i h ∧ RGB h) εI 0 0 :=
+  ((extTBSpec SPB.spongeBodyB SPB.spongeBodyB_noCommit i c0 c1).retInv
     (fun s ↦ ∀ c ∈ s.claims, c.Multiaffine 23) spongeBodyB_ma.ret).bind' fun s ↦
   if hsc : ∀ c ∈ s.claims, c.Multiaffine 23 then
-  (((extTBSpec _ (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB) i c0).retInv
+  (((extTBSpec _ (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB) i c0 c1).retInv
     (fun o ↦ ∀ c ∈ tyOf i o, c.Multiaffine 23)
     (PhB.typedProgB_ma i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB 23).ret).mono
     (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
   if hty : ∀ c ∈ tyOf i o, c.Multiaffine 23 then
-  ((Spec.require (c := 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
-      (Post := fun _ h ↦ ExtTB i c0 h ∧ 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+  ((Spec.require (c := 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
+      (Post := fun _ h ↦ ExtTB i c0 c1 h ∧ 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀)
       fun _ hp hc ↦ ⟨hp.1, hc⟩).bind' fun _ ↦
-    if hc : 1 + (c0 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
-      (((ringSpecBU P17B s.slices (c0 :: (s.claims ++ tyOf i o)) (by omega)
+    if hc : 2 + (c0 :: c1 :: (s.claims ++ tyOf i o)).length ≤ P17B.J₀ then
+      (((ringSpecBHU P17B s.slices o.ptr (c0 :: c1 :: (s.claims ++ tyOf i o)) (by omega)
           (fun c hc' ↦ by
             simp only [List.mem_cons, List.mem_append] at hc'
-            rcases hc' with rfl | hc' | hc'
+            rcases hc' with rfl | rfl | hc' | hc'
             · exact h0
+            · exact h1
             · exact hsc c hc'
             · exact hty c hc')
           Whir.IDBc.ball Whir.IDBc.pinned (fun h₀ l hp ↦ Whir.IDBc.ball_append h₀ l hp)
           (fun h hp ↦ ⟨(Whir.IDBc.ball_card h hp).1, (Whir.IDBc.ball_card h hp).2⟩)).frame
-        (ExtTB i c0) fun h₀ l hr hj ↦ extTB_append (ringPhaseB_noCommit P17B _ _ h₀ l hr) hj).mono
+        (ExtTB i c0 c1) fun h₀ l hr hj ↦ extTB_append (ringPhaseB_noCommit P17B _ _ _ h₀ l hr) hj).mono
         (fun _ hp ↦ ⟨hp.1.1.1, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cl ↦
       ((Whir.openGood_B cl).some.frame
         (fun h ↦ ExtB i h ∧ cl.Multiaffine 23 ∧ ∀ q ∈ Whir.IDBc.ball h, cl.Holds 23 q → q ∈ Whir.IDBc.cands h)
@@ -187,7 +211,7 @@ noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
           rw [Whir.IDBc.cands_append h₀ l h.1.1]
           exact h.2.2 q (by rwa [Whir.IDBc.ball_append h₀ l h.1.1] at hq) hcl⟩).mono
         (fun _ hp ↦ ⟨hp.2.2.1, hp.2.1, hp.1.1, fun q hq hcl ↦
-          (hp.2.2.2 q hq).1 ((hp.1.2 q hq hcl).2 c0 (by simp))⟩)
+          (hp.2.2.2 q hq).1 ⟨(hp.1.2 q hq hcl).2 c0 (by simp), (hp.1.2 q hq hcl).2 c1 (by simp)⟩⟩)
         (fun _ _ hp hb ↦ ⟨hp.2.1, cl, hp.2.2.1, hp.2.2.2, hp.1 hb⟩) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ hc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)
   else Spec.dead.mono (fun _ hp ↦ hty hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
@@ -197,18 +221,18 @@ end ChainG
 
 /-- **After `p_B` and the commitment**: a good candidate already (`extChainB`), or doom to rejection. -/
 noncomputable def restSpecB (i : ProgB.InstB) (hs : PhB.StaticB i.Ti i.tabs i.acc) (pB : List E2)
-    (hpB : pB.length = phiVarsE) (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
-    Spec (ProgB.restB i (tyOf i) pB c0)
-      (fun h ↦ Whir.IDBc.pinned h ∧ (commits h).length = 1 ∧ Whir.IDBc.Tied 23 c0 h)
+    (hpB : pB.length = phiVarsE) (c0 c1 : StackClaim6) (h0 : c0.Multiaffine 23) (h1 : c1.Multiaffine 23) :
+    Spec (ProgB.restB i (tyOf i) pB c0 c1)
+      (fun h ↦ Whir.IDBc.pinned h ∧ (commits h).length = 1 ∧ Whir.TiedB c0 c1 h)
       (fun b h ↦ b = true → ExtB i h ∧ RGB h) εI 0 0 := by
   classical
-  refine (Spec.exPre (ι := Bool) (Pre := casePre (ExtTB i c0)
-    (fun h ↦ JT IB P17B c0 h ∧ Doomed Whir.IDBc.cands (GoodPB i pB) h)) fun j ↦ ?_).mono (fun h hp ↦ ?_)
+  refine (Spec.exPre (ι := Bool) (Pre := casePre (ExtTB i c0 c1)
+    (fun h ↦ JTB c0 c1 h ∧ Doomed Whir.IDBc.cands (GoodPB i pB) h)) fun j ↦ ?_).mono (fun h hp ↦ ?_)
     (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   · cases j
-    · exact (doomChainB i hs pB hpB c0 h0).mono (fun _ h ↦ h) (fun b _ hb hb' ↦ by
+    · exact (doomChainB i hs pB hpB c0 c1 h0 h1).mono (fun _ h ↦ h) (fun b _ hb hb' ↦ by
         simp [hb] at hb') le_rfl le_rfl le_rfl
-    · exact extChainB i pB c0 h0
+    · exact extChainB i pB c0 c1 h0 h1
   · by_cases he : ExtB i h
     · exact ⟨true, he, hp.2.1, hp.2.2⟩
     · exact ⟨false, hp, fun q hq hg ↦ he ⟨hp.1, q, hq, pB, hpB, hg⟩⟩
@@ -223,10 +247,10 @@ noncomputable def specB (iB : Hdr → ProgB.InstB) (x : List UInt8)
       (fun h x hp ↦ by rw [VerifierProgram.commits_app, hp]; rfl) zero_le 42).mono
     (fun h hp ↦ by subst hp; rfl) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun pB ↦
   if hpB : pB.length = phiVarsE then
-    ((Whir.commitSpecB.retInv (fun c0 ↦ c0.Multiaffine 23) Whir.commitB_ma.ret).mono
-      (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun c0 ↦
-    if h0 : c0.Multiaffine 23 then
-      (restSpecB (iB (hdrView P17B x)) hs pB hpB c0 h0).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl
+    ((Whir.commitSpecB.retInv (fun c ↦ c.1.Multiaffine 23 ∧ c.2.Multiaffine 23) Whir.commitB_ma.ret).mono
+      (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun c ↦
+    if h0 : c.1.Multiaffine 23 ∧ c.2.Multiaffine 23 then
+      (restSpecB (iB (hdrView P17B x)) hs pB hpB c.1 c.2 h0.1 h0.2).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl
         le_rfl
     else Spec.dead.mono (fun _ hp ↦ h0 hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hpB hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
