@@ -64,13 +64,13 @@ theorem FinP.lay_of (q : FinP) {nf kq t κ g gq gT ℓ : ℕ} (h : FinIs q nf kq
 
 /-! ## The `P17` table (PF-4): `midP j` against W1's `mid_j`, `finPD` against `finD` -/
 
-theorem midIs0 : MidIs (midP 0) Whir.mid0.g 6 Whir.mid0.L.ko Whir.mid0.L.kq Whir.mid0.L.t Whir.mid0.gO
+theorem midIs0 : MidIs (midP 0) Whir.mid0.g 5 Whir.mid0.L.ko Whir.mid0.L.kq Whir.mid0.L.t Whir.mid0.gO
     Whir.mid0.gQ Whir.mid0.ht Whir.mid0.wd :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
-theorem midIs1 : MidIs (midP 1) Whir.mid1.g 4 Whir.mid1.L.ko Whir.mid1.L.kq Whir.mid1.L.t Whir.mid1.gO
+theorem midIs1 : MidIs (midP 1) Whir.mid1.g 5 Whir.mid1.L.ko Whir.mid1.L.kq Whir.mid1.L.t Whir.mid1.gO
     Whir.mid1.gQ Whir.mid1.ht Whir.mid1.wd :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
-theorem finIs : FinIs finPD 517 4 29 9 Whir.finD.g Whir.finD.gq 2 5 :=
+theorem finIs : FinIs finPD 260 3 29 8 Whir.finD.g Whir.finD.gq 2 4 :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- **N4-split's opening lanes are CC's** (`inpD.aL`). -/
@@ -79,11 +79,11 @@ theorem aO_eq : ∀ j ≤ jF, aO j = Dep.inpD.aL j :=
 
 /-- **`layO` is the CC part's level layouts at `inpD`** (`ccG_tail`'s). -/
 theorem layO_eq : layO =
-    (QC.layRounds (P17.lvl 0).gFold 6 (Dep.inpD.aL 0) ++ QC.layTail 6 17 12 75 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht
-        Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (Dep.inpD.aL 0 + 27 * 6)) ++
-    ((QC.layRounds (P17.lvl 1).gFold 4 (Dep.inpD.aL 1) ++ QC.layTail 4 13 7 45 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht
-        Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (Dep.inpD.aL 1 + 27 * 4)) ++
-    QC.layFin 517 4 29 9 (P17.lvl 2) 64 9 16 2 5 (Dep.inpD.aL 2)) := by
+    (QC.layRounds (P17.lvl 0).gFold 5 (Dep.inpD.aL 0) ++ QC.layTail 5 16 18 110 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht
+        Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (Dep.inpD.aL 0 + 27 * 5)) ++
+    ((QC.layRounds (P17.lvl 1).gFold 5 (Dep.inpD.aL 1) ++ QC.layTail 5 11 5 38 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht
+        Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (Dep.inpD.aL 1 + 27 * 5)) ++
+    QC.layFin 260 3 29 8 (P17.lvl 2) 32 9 17 2 4 (Dep.inpD.aL 2)) := by
   rw [layO, MidP.lay_of _ midIs0, MidP.lay_of _ midIs1,
     FinP.lay_of _ finIs, aO_eq 0 (by decide), aO_eq 1 (by decide),
     aO_eq jF le_rfl]
@@ -103,7 +103,7 @@ def ClaimsOk (M : Mem) (rp : QC.RingPhC) (sl : List SliceClaim) (st : List Stack
   ∃ Pre : Mem → Prop, Pre M ∧
     List.Forall₂ (fun G cl ↦ QC.ClaimAt Pre cl G) (Dep.claimGs Dep.inpD rp) (csOf M rp sl st) ∧
     (∀ M', Pre M' → ev2 M' rp.lam = ev2 M rp.lam) ∧
-    Whir.MA 24 (fun y ↦ (Ring.batch (ev2 M rp.lam) (csOf M rp sl st)).1 (y.drop 6 ++ y.take 6))
+    Whir.MA 22 (fun y ↦ (Ring.batch (ev2 M rp.lam) (csOf M rp sl st)).1 (y.drop 5 ++ y.take 5))
 
 section P18t
 
@@ -119,7 +119,7 @@ points' lengths, at most 7 typed claims and the input cells (`inpD.svT`, `svS`, 
 theorem htail_split {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (terminalCc Dep.inpD Dep.ccbC Dep.gateC) pc)
     (hg : Dep.gateC.val M = 1)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 4 ∧ os.2.2.2.pt.length = 12 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0 ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 (hdrOf6 πW).h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
@@ -158,13 +158,13 @@ shapes, `|ty| ≤ 7`, the input cells' values and `ClaimsOk`. -/
 theorem dec_of_node {tyOf : Hdr → Lvm6.Ty.TyInst6} {vk : Digest} {L : Lvm.M3.Lay} (hL : L = Lvm6.Ty.L6)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
-    (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
+    (hS : Runs M (layItems (KB.spItemsB 12) aSp) (KB.spCaller6Multi 12) Ps)
+    (hK : Runs M (layItems (linkItems 12) aLink) (ksLinkProgE2 12 10 (rowsBK2 3068 3471 3936)) Pl)
+    (hY : Runs M (layItems Lvm6.QD.tyItems aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (terminalCc Dep.inpD Dep.ccbC Dep.gateC) pc)
     (hg : Dep.gateC.val M = 1)
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 4 ∧ os.2.2.2.pt.length = 12 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0 ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 (hdrOf6 πW).h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
