@@ -144,6 +144,29 @@ theorem zeroAliveG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} (δ : β → ℕ
     rw [List.length_append, List.length_singleton] at this
     (clear * - g n acc hl this; omega)
 
+/-- K1z: the zero test's alive predicate read on the first `n` coordinates only. A group may draw more
+coordinates than the test uses; the later ones are drawn and ignored. -/
+def ZeroAliveTakeF {β : Type} (δ : β → ℕ → E2) (R : β → Prop) (n : ℕ) (acc : List E2) (q : β) : Prop :=
+  ZeroAliveF δ R n (acc.take n) q
+
+/-- **A coordinate's escape when only the first `n` are used**: below `n` coordinates it is
+`zeroAliveG_escape`; from the `n`-th on, an extra coordinate leaves the predicate unchanged, so a candidate
+that is not alive stays not alive (probability `0`). -/
+theorem zeroAliveTakeG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} (δ : β → ℕ → E2) (R : β → Prop)
+    (n : ℕ) (acc : List E2) (q : β) (hq : ¬ ZeroAliveTakeF δ R n acc q) :
+    avgE (fun c ↦ indE (powOK g c ∧ ZeroAliveTakeF δ R n (acc ++ [e2OfE c]) q)) ≤ errG g 1 := by
+  by_cases hl : acc.length < n
+  · have ht : ∀ c : E2, (acc ++ [c]).take n = acc.take n ++ [c] := fun c ↦ by
+      rw [List.take_of_length_le (by rw [List.length_append, List.length_singleton]; omega),
+        List.take_of_length_le hl.le]
+    simp only [ZeroAliveTakeF, ht]
+    exact zeroAliveG_escape hg δ R n (acc.take n) q hq
+  · have ht : ∀ c : E2, (acc ++ [c]).take n = acc.take n := fun c ↦
+      List.take_append_of_le_length (by omega)
+    simp only [ZeroAliveTakeF, ht]
+    exact (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hq h.2).trans
+      ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)
+
 variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
 
 /-- **`m + 1 ≤ n` zero-test coordinates at `E2`** (the twin of `zeroSpec`), carrying `R`: from doom of
