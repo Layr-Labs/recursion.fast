@@ -9,8 +9,8 @@ namespace Multiproof.SmallCaps
 open RecursionFast Lvm Lvm.X Lvm.T Lvm6 Lvm6.X
 
 theorem outsLayeredDec (t : Nat) : outs (layeredDec descentBody) t ≤ outCap := by
-  have p := front_outs_zero (posL packedBytes) frontSlots.zipIdx compactCapBase t
-  have f := front_outs_zero (posL answerFallbackBytes) fallbackSlots capW6 t
+  have p := front_outs_zero (posL packedBytes) recoverPacked packed_front compactCapBase t
+  have f := front_outs_zero (posL answerFallbackBytes) recoverFallback fallback_front capW6 t
   have j : outs layeredFill t = 0 := outs_cpsIR t _
   have d := descent_ok.outs t
   have o := (layered_out_bounds t).2
