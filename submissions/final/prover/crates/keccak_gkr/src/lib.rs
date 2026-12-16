@@ -117,6 +117,8 @@ mod power;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "gfni"))]
 mod products_gfni;
 mod protocol;
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+mod cycle;
 mod prover;
 pub mod rmfe;
 #[cfg(all(
@@ -134,11 +136,13 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+pub mod unpacked;
 
 #[cfg(test)]
 mod tests;
 
 pub use open::{Opening, Openings, WordOpening};
+pub use prover::prepare_public_tables;
 pub use witness::{Shape, Witness};
 
 /// A claim on the permutation's output, from outside the reduction: `lanes[l]` is lane `l` of
@@ -231,5 +235,10 @@ impl Witness {
             (shape.segments() > 1).then(|| open::open_outputs(ps, shape, instance, &first, committed_value, folded));
         let inputs = open::open_inputs(ps, self, committed, &claim);
         Openings { outputs, inputs }
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction for Shape B (`D = 3, S = 8`).
+    pub fn prove_unpacked(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked(self, ps, committed, output)
     }
 }
