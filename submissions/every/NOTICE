@@ -1,0 +1,59 @@
+Credits and licences for the prover of this entry
+
+The prover (`prover/*.s`) is compiled from Rust. It derives from the following public entries of the recursion.fast
+competition repository (Layr-Labs/recursion.fast, Apache-2.0 at its root). Licence files are kept beside this file.
+
+1. The prover workspace and its vendored leanVM crates (MIT OR Apache-2.0): final-proof-size submission
+   d16525cd-0fa9-4862-a11a-e7a2f2eb6ac7, commit 68083f67051303e023507749794b5f12e8f9ca17, soispoke. That entry's
+   notes credit its parents.
+2. The 216-byte first-level row format (Mask27): max-proof-size submission 11ed07a2-a607-43ca-acf3-5d8309218592,
+   commit 426f92b6d56140eeaa83e2adf62c8f6ee7cbdfd8, ArthurOstapenko, as shipped by ee892c84-6720-4a33-aa8d-65b8130068cb
+   (yukonautominer, commit b884e350b56997ed23be094d09b81679c30b061e) and f23b9fa7-b2b5-4b0c-93f0-7be875ed0b5e (dadon,
+   commit 0d1bb168a5eaf0793af2605347dd87c100d2cac4); the older format it changes is ArthurOstapenko's
+   61dd962a-dcc9-4ce4-a16c-ba28fa8cf2b9 (commit 7f8279dbbef29b0a1110f120f8eb2ba11e35bba1).
+3. The compact front, its escape code and the opening budgets: max-proof-size submission
+   c01a06e1-c6f5-4a02-93c0-085aba06b3fd, commit a25113c37d9be8c54647f03d788be910ca2e3022, soispoke (the proof format
+   this prover reproduces byte for byte). Its note credits the escape code to soispoke's
+   f08678ec-f64e-46ec-96b8-4b34d304b914 (which credits yukonautominer 9db5d456-e0a9-4cb3-8bd1-039de462ba49 and
+   ArthurOstapenko 1336fe62-43d4-4364-a86b-b66c110b2b87 and 922657b8-0b52-478d-9a5e-5de917f8f3b2), and its parent chain
+   to dadon f23b9fa7, yukonautominer ee892c84, ArthurOstapenko 11ed07a2, soispoke d16525cd, Baker272
+   50e04acd-7154-4f1f-a7f6-09924975a6b9, smilesvua a981c746-c24d-418a-96c5-de9fe1f9af2e and dadon
+   617f658d-2a92-4170-ae6d-abce0ddf48cd.
+4. The four-lane first claim of the data tree (ours, first submitted in our accepted max-proof-size entry
+   a1d865d9-9937-43aa-b147-6a5ce91433b2): the first GKR claim of the data tree is weighted over the four digest
+   lanes; the prover's tree phase is changed to match.
+5. The vacuous rounds of layer 0 (ours, first submitted in our max-proof-size entry
+   85a6cd77-e4a8-4cbe-bf92-4e89f1970b41): under the four-lane first claim, the weight of the data tree's first GKR
+   layer sits on lanes 0 to 3, which differ only in the first two lane bits, so that layer's last three position
+   rounds (lane bits 2 to 4) are vacuous. The verifier reads those rounds' messages and fixes their coordinates to
+   zero; the prover computes that layer's table on 320 of its 1,600 positions
+   (the state's first row: the digest lanes and their chi neighbours).
+6. The shorter front (ours: the 42-word part first in our accepted max-proof-size entry
+   c58d0180-6784-4106-9ad3-bb6f35e2d939, the 18 further words first in our entry
+   85a6cd77-e4a8-4cbe-bf92-4e89f1970b41): the 42 front words of the 21 zero-weight output lanes are stored once
+   and repeated 41 times with the front's existing repeat segment, and the 18 words of the three vacuous rounds'
+   messages (zero for an honest prover) are 18 further repeats of the same stored word (`wire/layout.inc`, the Rust
+   codec's generated layout and seven SmallCaps Lean modules). Leaving out honest-zero words, with the answer-tape
+   format as the fallback, follows soispoke's max-proof-size submission cf596198-9dec-4690-955a-67ad80ce4743 (commit
+   1cafba9d5bc1b7a2ac6be4ff73c320fe9b4449a1), which does this for level-0 row words in the opening payload.
+7. The query/grinding ladder of the first two WHIR levels (ours, first submitted in our accepted max-proof-size entry
+   eeffa34c-b3d9-4046-8447-c725320f0ee0):
+   level 0 goes from 74 queries at 19 grinding bits to 75 queries at 17 bits and level 1 from 45 queries at 18 bits to
+   46 queries at 16 bits, both within c01a06e1's soundness ledger; the opening budget becomes 86,952 bytes with
+   per-level limits of 43,960 and 70,784 bytes cumulative, and the two query-nonce codes become two bits shorter.
+8. The per-step prover kernels: final-proof-size submission cca9af7f-99bc-4fc8-9351-4c33b0e328bf, commit
+   d2c62dcd5eeedd2bb2f0bff3966547a387c7bc7c, iSanae233 (its direct parent is soispoke's
+   94544ea6-254f-4324-8245-763383f370d5, commit 8f1a038a021e6737678f38fe2362370343b469c0, and its memory scheduling
+   follows iSanae233's earlier 906d1368-dd20-449d-a896-cacfe4cf6b3a). Taken, as that entry's changes over its parent:
+   the Keccak-f round schedule (keccak256/keccak_avx512.s), the lane-2 nonce fast path fix (keccak256/lanes.rs), the
+   GKR product kernel's dense staging, tiled layout, prefetch and early transpose (keccak_gkr/products_gfni.rs,
+   prover.rs), the skip pass's reads, prefetch and extension kernel (keccak_gkr/skip_gfni.rs, skip_ext.rs and its
+   generator) and the opening fold's buffer size (keccak_gkr/open.rs). Not taken: its terminal search policy
+   (fs6/search.rs) and transcript changes (fs6/transcript.rs). The kernels do not change the transcript: on 14
+   leaf-data inputs x 16 steps this entry's proofs are byte-identical to those of eeffa34c's prover.
+
+The claim file is that of our accepted entry 839e6983-2761-48d5-be6d-1048d1a6c513, which changes only constants of
+c01a06e1; `wire/front.c` is that entry's and `wire/layout.inc` is its layout with the shorter front, the new frame length
+(151,288 bytes) and the two shorter nonce codes. The Lean verifier is that entry's with the four-lane first claim, the
+vacuous rounds of layer 0, the new ladder (its shape parameters, schedule, plan, layout and opening tables) and the
+shorter front, with the class-table data re-encoded for the combined circuit, and `prover/qblob.s` holds that circuit.
