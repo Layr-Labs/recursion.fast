@@ -13,6 +13,9 @@
 //! split, connection count or thread count; the nonce is the least passing one.
 
 pub mod codec;
+pub mod compact_e;
+pub mod diet;
+pub mod fixed;
 pub mod merkle;
 pub mod oracle;
 pub mod params;
