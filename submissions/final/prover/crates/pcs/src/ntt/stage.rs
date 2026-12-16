@@ -139,6 +139,33 @@ impl<'a> Stage<'a> {
         )))]
         fill_stage_tiles(stage, msg, t0, log_step, msg_rows, n_lanes, row_words, octet);
     }
+
+    /// Transpose ALL `row_words / 8` octets of a batch of [`BATCH`] consecutive residues from `t0` into a
+    /// contiguous row-major `stage` of `rows` rows × `BATCH * row_words` words (`stage[(i * BATCH + s) * row_words + lane]`).
+    #[inline]
+    pub(super) fn fill_rows(&self, stage: &mut [F64], t0: usize) {
+        let Self {
+            lanes: Lanes { words: msg, n_lanes },
+            log_step,
+            msg_rows,
+            row_words,
+        } = *self;
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        // SAFETY: AVX-512F is enabled at compile time.
+        unsafe {
+            fill_stage_rows(stage, msg, t0, log_step, msg_rows, n_lanes, row_words)
+        }
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")))]
+        // SAFETY: AVX2 is enabled at compile time.
+        unsafe {
+            fill_stage_rows(stage, msg, t0, log_step, msg_rows, n_lanes, row_words)
+        }
+        #[cfg(not(any(
+            all(target_arch = "x86_64", target_feature = "avx512f"),
+            all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f"))
+        )))]
+        fill_stage_rows(stage, msg, t0, log_step, msg_rows, n_lanes, row_words);
+    }
 }
 
 /// [`Stage::fill`], a target-feature function where AVX-512 or AVX2 is enabled, so its tiles move through registers.
@@ -239,6 +266,105 @@ fn fill_tile(stage: &mut [F64], tile: usize, msg: &[F64], src: [usize; 8], zeros
     for s in 0..8 {
         for k in 0..8 {
             stage[(tile + s) * 8 + k] = if zeros >> k & 1 == 1 {
+                F64::ZERO
+            } else {
+                msg[src[k] + s]
+            };
+        }
+    }
+}
+
+#[cfg_attr(
+    all(target_arch = "x86_64", target_feature = "avx512f"),
+    target_feature(enable = "avx512f"),
+    inline
+)]
+#[cfg_attr(
+    all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")),
+    target_feature(enable = "avx2"),
+    inline
+)]
+fn fill_stage_rows(
+    stage: &mut [F64],
+    msg: &[F64],
+    t0: usize,
+    log_step: usize,
+    msg_rows: usize,
+    n_lanes: usize,
+    row_words: usize,
+) {
+    let rows = stage.len() / (BATCH * row_words);
+    let pad = row_words - n_lanes;
+    for octet in 0..row_words / 8 {
+        let block = |k: usize| row_words - 1 - (8 * octet + k);
+        let pad_lines = (0..8).filter(|k| 8 * octet + k < pad).fold(0u8, |m, k| m | 1 << k);
+        for i in 0..rows {
+            let src: [usize; 8] = std::array::from_fn(|k| block(k) * msg_rows + t0 + (i << log_step));
+            fill_tile_strided(stage, i * BATCH * row_words + 8 * octet, row_words, msg, src, pad_lines);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+#[inline]
+#[target_feature(enable = "avx512f")]
+fn fill_tile_strided(stage: &mut [F64], dst: usize, stride: usize, msg: &[F64], src: [usize; 8], zeros: u8) {
+    use core::arch::x86_64::*;
+    use primitives::simd::{load, transpose8};
+    let r: [__m512i; 8] = std::array::from_fn(|k| {
+        if zeros >> k & 1 == 1 {
+            _mm512_setzero_si512()
+        } else {
+            load(&msg[src[k]..], 0)
+        }
+    });
+    let cols = transpose8(r);
+    for (s, col) in cols.into_iter().enumerate() {
+        // SAFETY: `dst + s * stride + 8 <= stage.len()`.
+        unsafe { _mm512_storeu_si512(stage.as_mut_ptr().add(dst + s * stride).cast(), col) };
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")))]
+#[inline]
+#[target_feature(enable = "avx2")]
+fn fill_tile_strided(stage: &mut [F64], dst: usize, stride: usize, msg: &[F64], src: [usize; 8], zeros: u8) {
+    use core::arch::x86_64::*;
+    use primitives::{load_at, store_at};
+    let r: [[__m256i; 2]; 8] = std::array::from_fn(|k| {
+        if zeros >> k & 1 == 1 {
+            [_mm256_setzero_si256(); 2]
+        } else {
+            [load_at(msg, src[k]), load_at(msg, src[k] + 4)]
+        }
+    });
+    for h in 0..2 {
+        for q in 0..2 {
+            let t = |k: usize| r[4 * q + k][h];
+            let (a0, a1) = (_mm256_unpacklo_epi64(t(0), t(1)), _mm256_unpackhi_epi64(t(0), t(1)));
+            let (a2, a3) = (_mm256_unpacklo_epi64(t(2), t(3)), _mm256_unpackhi_epi64(t(2), t(3)));
+            let cols = [
+                _mm256_permute2x128_si256::<0x20>(a0, a2),
+                _mm256_permute2x128_si256::<0x20>(a1, a3),
+                _mm256_permute2x128_si256::<0x31>(a0, a2),
+                _mm256_permute2x128_si256::<0x31>(a1, a3),
+            ];
+            for (i, col) in cols.into_iter().enumerate() {
+                store_at(stage, dst + (4 * h + i) * stride + 4 * q, col);
+            }
+        }
+    }
+}
+
+#[cfg(not(any(
+    all(target_arch = "x86_64", target_feature = "avx512f"),
+    all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f"))
+)))]
+#[inline(always)]
+fn fill_tile_strided(stage: &mut [F64], dst: usize, stride: usize, msg: &[F64], src: [usize; 8], zeros: u8) {
+    for s in 0..8 {
+        for k in 0..8 {
+            stage[dst + s * stride + k] = if zeros >> k & 1 == 1 {
                 F64::ZERO
             } else {
                 msg[src[k] + s]
