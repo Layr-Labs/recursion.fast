@@ -23,10 +23,10 @@ namespace Lvm6.Whir
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound
   LeanVM.Protocol.Whir Finset
 
-/-- **Lane `s` of an opened row**: level 0 reads `K` word `63 − s`, later levels the `E2` value of
+/-- **Lane `s` of an opened row**: level 0 reads `K` word `31 − s`, later levels the `E2` value of
 words `2s, 2s + 1` (low limb first). -/
 noncomputable def laneVal (z : Bool) (row : List K) (s : ℕ) : E2 :=
-  if z then algebraMap K E2 (row.getD (63 - s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
+  if z then algebraMap K E2 (row.getD (31 - s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
 
 /-- **The word of commitment `i`**, on `m` lane variables, `2^h` positions. -/
 noncomputable def wordE (z : Bool) (i m h : ℕ) (cs : List (ℕ × ℕ × Word)) : Wd E2 (2 ^ h) m :=
