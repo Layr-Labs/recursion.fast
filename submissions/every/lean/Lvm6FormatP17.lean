@@ -23,39 +23,42 @@ namespace Lvm6
 
 open RecursionFast LeanVM.Parameters
 
-/-- The sub-schedules of `P17` (P17-freeze §1.1): `subT18`'s, except the typed phases' relayout, 18 rounds
-(`C_rec` is one slot of `2^18` words): 83 draws and 174 scalars (FORMAT6 v2.6 §6.4a). The sponge lists are
-`subT18`'s by reference, so `Lvm6IntTies.subT18_sponge_eq` holds for them by `rfl`. -/
+/-- The sub-schedules of `P17` (Blueprint A-2): `κs = 12` sponge caller/link, typed phases without relayout,
+and empty mini-bus (`lv = [2, 2, 2]` uses an inline 2-bit 4-to-1 cap MUX). -/
 def subT17 : SubT where
-  spCaller := subT18.spCaller
-  spLink := subT18.spLink
+  spCaller := rep 12 [.G 1] ++ [.E 25]
+  spLink := rep 17 [.G 1] ++ rep 12 (rnd 2 2) ++ [.E 4]
   typed := rep 20 [.G 1] ++ rep 20 (rnd 2 2) ++ rnd 3 2 ++ rep 21 (rnd 2 2) ++ [.E 4, .E 4] ++
-    rep 18 (rnd 2 2) ++ [.E 1] ++ rep 2 [.G 1] ++ rnd 44 6
-  bus := subT18.bus
+    rep 2 [.G 1] ++ rnd 44 6
+  bus := []
 
-/-- **The port's shape** `P17` (FORMAT6 v2.6): `N★ = 2^17`, `κ = 18`, `κs = 13`, `M = 24`, 46 lanes, the five
-WHIR levels of v2.6 §5, `phiVars = 43`, the sub-schedules `subT17`; `qS = 4,106`, `|π| = 230,424`. -/
+/-- **The deployed shape** `P17` (R6811-1OOD-20 Opt B): `N★ = 2^17`, `κ = 18`, `κs = 12`, `M = 22`, 32 lanes,
+three WHIR levels `ht = 23, 21, 19` (`lv = [1, 1, 1]`, `ws = [37, 29, 22]`), `phiVars = 43`,
+zero-midstate zero-RMFE tree (`D = 24, S = 1`) and zero-RMFE multi-segment sponge (`D = 3, S = 8`),
+`qS = 2,985`, `|π| = 136,728`. -/
 def P17 : Shape where
   logN := 17
   κ := 18
-  κs := 13
-  M := 24
-  lanes := 46
+  κs := 12
+  M := 22
+  lanes := 32
   phiVars := 43
-  layers := 12
+  layers := 24
   prodLen := 47
   posRounds := 11
-  levels := [⟨21, 2, 368, 75, 6, 9, 17, 17⟩, ⟨19, 1, 256, 45, 4, 9, 16, 18⟩,
-    ⟨17, 2, 512, 29, 5, 9, 16, 16⟩]
-  finalLen := 517
-  tail := 9
-  gRing := 13
+  levels := [⟨23, 1, 256, 37, 5, 11, 17, 20⟩, ⟨21, 1, 256, 29, 4, 11, 16, 20⟩,
+    ⟨19, 1, 512, 22, 5, 11, 16, 20⟩]
+  finalLen := 261
+  tail := 8
+  gRing := 14
   J₀ := 64
-  L₀ := 80
+  L₀ := 96
   gr := grinds18
   subT := subT17
-  qS := 3836
-  piLen := 208984
+  qS := 2985
+  piLen := 136728
+  spMulti := true
+  treeNoRmfe := true
 
 /-! ## The counts of `P17` (kernel-checked against FORMAT6 v2.6 §6–§7 and `Lvm6.Params17`) -/
 
@@ -84,9 +87,9 @@ theorem sched6_P17 :
     sched6 P17 = V.sched17 (P17.spongePart ++ subT17.typed ++ subT17.bus) ∧ P17.levs = V.levs17 := by
   decide +kernel
 
-/-- `qS` is FORMAT6 v2.6 §7's `3,926 + Q_sp + Q_ty + Q_mb`, with the sponge core 298. -/
+/-- `qS` is `2,879 + Q_sp + Q_ty + Q_mb`, with the zero-midstate tree + zero-RMFE multi-segment sponge core. -/
 theorem qS_split_P17 :
-    qSOf P17 = 3656 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
+    qSOf P17 = 2879 + V.queriesOf P17.levs (subT17.spCaller ++ subT17.spLink) +
       V.queriesOf P17.levs subT17.typed + V.queriesOf P17.levs subT17.bus := by
   decide +kernel
 
@@ -104,7 +107,7 @@ theorem P17_params :
     P17.levels.map (·.gQuery) = Params17.queryGrind ∧
     [P17.gr.rho, P17.gr.u, P17.gr.seg, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta,
       P17.gr.outR, P17.gr.inR] = (Params17.groups.take 9).map (·.2) ∧
-    [P17.gr.seg, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta, P17.gr.outR, P17.gr.inR] =
+    [4, P17.gr.layer, P17.gr.eqR, P17.gr.posR, P17.gr.beta, P17.gr.outR, P17.gr.inR] =
       ((Params17.groups.drop 10).take 7).map (·.2) ∧
     P17.gr.tail = (Params17.groups.getD 34 (0, 0)).2 := by
   decide +kernel
