@@ -105,7 +105,7 @@ theorem emitLeftChild_sem (I : Array Word) (s : St) (inv : Inv s.M)
     rw [show src u.M apC canonicalBase j = rd u.M (canonicalBase+j) by
       apply src_apC
       rw [lanesD] at hj
-      change 2147352576+j < 2^40
+      change 4294836224+j < 2^40
       omega]
     exact reorderChild_view I s inv room (by rw [lanesD] at hj; exact hj)
   have tTrace : readTrace6 physicalLens (src v.M apC tB6) =
@@ -114,7 +114,7 @@ theorem emitLeftChild_sem (I : Array Word) (s : St) (inv : Inv s.M)
     intro j hj
     rw [physicalLens_size] at hj
     rw [src_apC _ (by simp only [tB6]; omega)]
-    exact kv0 _ (by change 256 ≤ 75759616+j; omega) (by simp only [canonicalBase,tB6]; omega)
+    exact kv0 _ (by change 256 ≤ 70057984+j; omega) (by simp only [canonicalBase,tB6]; omega)
   have sig : wsAt (rd w.M) sB6 597 = sigWords (sigOf (rd s.M) sB6) := by
     rw [sigWords_sigOf]
     unfold wsAt
