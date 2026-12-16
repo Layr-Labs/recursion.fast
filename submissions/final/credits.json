@@ -1,0 +1,22 @@
+[
+  {
+    "submissionId":"1966966d-a29c-461f-8917-ea9ed5a48f88",
+    "rationale":"The cryptographic construction, verifier, extractor, 64-lane terminal layout, Pure-Leaf_16, x86-64 prover and circuit blobs are ArthurOstapenko's A3b-W67A. I changed the size constraints in Lean and assembly, and designed and installed a different stopping policy in each assembly tier.",
+    "evidence":"Public PR 466, bdf611d762d1f4199aed9263bfa85a715e83ba08. See CompactBVerify, Solution, generate.py and the strict byte limits in open_impl."
+  },
+  {
+    "submissionId":"3ac96042-18fd-4efe-a93c-a2d80e146298",
+    "rationale":"I adapted my earlier strict-size work pricing and cap theorem to this protocol. The earlier entry timed out during secure replay. No proof bytes or learned constants from that timed stream are used.",
+    "evidence":"PR 453, 9b834a8ea2d2d10e03346163d1db6c531e84770a. In particular see pricing.cpp and the stopping calculation in policy.py."
+  },
+  {
+    "submissionId":"0581af9c-b272-4a73-b895-813f77718531",
+    "rationale":"A3b-W67A builds on this compact terminal verifier and height-dependent Merkle analysis.",
+    "evidence":"ArthurOstapenko's 9bc1b0c009a4255664fe944b7bd1f31033bc8649. The A3b-W67A submission note credits this design as its base."
+  },
+  {
+    "submissionId":"79bfe67d-eb29-4989-90e6-1745233d442a",
+    "rationale":"The height-graded multiproof model and dynamic exact-length encoding descend from this work.",
+    "evidence":"ArthurOstapenko's 48bccc30ad5f048044f77701b1e79a2eabe1c301, in particular the height-dependent sibling encoding and exact final cursor."
+  }
+]
