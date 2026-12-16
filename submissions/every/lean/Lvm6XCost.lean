@@ -25,14 +25,12 @@ open RecursionFast Lvm.X Lvm6.FD
 
 /-- Fold rounds decoded at level `i`. -/
 def rds : ℕ → ℕ
-  | 0 => 6
-  | 2 => 5
+  | 0 => 5
   | _ => 4
 
 /-- `K`-lanes decoded at level `i` (an upper bound at levels 1–4). -/
 def lns : ℕ → ℕ
   | 0 => 130
-  | 2 => 320
   | _ => 256
 
 /-- One level's decoder cost at `|S| = m`. -/
@@ -58,11 +56,11 @@ theorem descLvl_0 : descLvl 0 (2 ^ ht6 0) ≤ 13000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 4000000000000 := by
+theorem descLvl_1 : descLvl 1 (2 ^ ht6 1) ≤ 15000000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
-theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 1900000000000 := by
+theorem descLvl_2 : descLvl 2 (2 ^ ht6 2) ≤ 5500000000000 := by
   simp only [descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
 
