@@ -85,183 +85,242 @@ theorem nodeLoop_specStrided {c : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {le
       have : a + M.k (R + l + dot s (unflat dims jf)) + a = M.k (R + l + dot s (unflat dims jf)) + (a + a) := by ring
       rw [this, FK.add_self, add_zero]
 
-def capTplStrided (lenL row A lo rlo m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat) (sz : List Nat) :
+/-- Binary-tree inline MUX over `2^c` fixed `K` cells at `lo + 4 * idx` (`0 ≤ idx < 2^c`),
+selected by the `c` bits at `bt + y` (`0 ≤ y < c`, LSB first), placed starting at template row `base`.
+Emits `2 * (2 ^ c - 1)` rows and zero `.readd` rows. -/
+def muxBuild (bt : Nat) (sb : List Nat) : Nat → Nat → Nat → List LRow × Opd
+  | 0, lo, _ => ([], .abs ⟨.K, lo, []⟩)
+  | c + 1, lo, base =>
+    let r0 := muxBuild bt sb c lo base
+    let r1 := muxBuild bt sb c (lo + 4 * 2 ^ c) (base + r0.1.length)
+    let k := base + r0.1.length + r1.1.length
+    let b : Opd := .abs ⟨.K, bt + c, sb⟩
+    (r0.1 ++ r1.1 ++ [⟨.lin 1 0, .K, [r0.2, r1.2]⟩, ⟨.muladd, .K, [b, .cur k, r0.2]⟩], .cur (k + 1))
+
+theorem muxBuild_length (bt : Nat) (sb : List Nat) :
+    ∀ (c lo base : Nat), (muxBuild bt sb c lo base).1.length = 2 * (2 ^ c - 1)
+  | 0, _, _ => rfl
+  | c + 1, lo, base => by
+    simp only [muxBuild, List.length_append, List.length_cons, List.length_nil, muxBuild_length]
+    have hp : 1 ≤ 2 ^ c := Nat.one_le_two_pow
+    rw [Nat.pow_succ]; omega
+
+/-- One lane of a `2^c`-to-1 Merkle cap MUX (fixed cap cells at `lo + 4 * idx + l`, zero `.readd`). -/
+def capLaneN (c A lo : Nat) (answer : List Nat) (bt : Nat) (sb : List Nat) (g : Opd) (l : Nat) : List LRow :=
+  let base := 2 + l * (2 * 2 ^ c)
+  let r := muxBuild bt sb c (lo + l) base
+  let k := base + r.1.length
+  r.1 ++ [⟨.lin 1 0, .K, [r.2, .abs ⟨.K, A + l, answer⟩]⟩, ⟨.assert0, .K, [.cur k, g]⟩]
+
+theorem capLaneN_length (c A lo : Nat) (answer : List Nat) (bt : Nat) (sb : List Nat) (g : Opd) (l : Nat) :
+    (capLaneN c A lo answer bt sb g l).length = 2 * 2 ^ c := by
+  simp only [capLaneN, List.length_append, List.length_cons, List.length_nil, muxBuild_length]
+  have hp : 1 ≤ 2 ^ c := Nat.one_le_two_pow
+  omega
+
+/-- Inline `2^c`-to-1 Merkle cap check (for any `c : Nat`): row length check plus 4-lane binary MUX (zero `.readd`). -/
+def capTplStrided (lenL row A lo _rlo _m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat) (sz : List Nat) :
     List LRow :=
   let g : Opd := .abs ⟨.K, z, sz⟩
-  let e := 2 * c
-  [⟨.lin 0 (kOf row), .K, [.abs ⟨.K, lenL, s⟩, .abs ⟨.K, lenL, s⟩]⟩, ⟨.assert0, .K, [.cur 0, g]⟩,
-   ⟨.lin (gpow lo * (gpow 4 + 1) + 1) (gpow lo), .K, [.abs ⟨.K, bt, sb⟩, .abs ⟨.K, bt, sb⟩]⟩] ++
-  capChain bt sb c ++
-  [⟨.lin (gpow 1 + 1) 0, .K, [.cur e, .cur e]⟩, ⟨.lin (gpow 2 + 1) 0, .K, [.cur e, .cur e]⟩,
-   ⟨.lin (gpow 3 + 1) 0, .K, [.cur e, .cur e]⟩,
-   ⟨.readd rlo m, .K, [.cur e]⟩, ⟨.readd rlo m, .K, [.cur (e + 1)]⟩, ⟨.readd rlo m, .K, [.cur (e + 2)]⟩,
-   ⟨.readd rlo m, .K, [.cur (e + 3)]⟩,
-   ⟨.lin 1 0, .K, [.cur (e + 4), .abs ⟨.K, A, answer⟩]⟩, ⟨.assert0, .K, [.cur (e + 8), g]⟩,
-   ⟨.lin 1 0, .K, [.cur (e + 5), .abs ⟨.K, A + 1, answer⟩]⟩, ⟨.assert0, .K, [.cur (e + 10), g]⟩,
-   ⟨.lin 1 0, .K, [.cur (e + 6), .abs ⟨.K, A + 2, answer⟩]⟩, ⟨.assert0, .K, [.cur (e + 12), g]⟩,
-   ⟨.lin 1 0, .K, [.cur (e + 7), .abs ⟨.K, A + 3, answer⟩]⟩, ⟨.assert0, .K, [.cur (e + 14), g]⟩]
+  [⟨.lin 0 (kOf row), .K, [.abs ⟨.K, lenL, s⟩, .abs ⟨.K, lenL, s⟩]⟩, ⟨.assert0, .K, [.cur 0, g]⟩] ++
+    capLaneN c A lo answer bt sb g 0 ++ capLaneN c A lo answer bt sb g 1 ++
+    capLaneN c A lo answer bt sb g 2 ++ capLaneN c A lo answer bt sb g 3
+
+theorem capTplStrided_length (lenL row A lo rlo m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat)
+    (c z : Nat) (sz : List Nat) :
+    (capTplStrided lenL row A lo rlo m s answer bt sb c z sz).length = 2 + 8 * 2 ^ c := by
+  simp only [capTplStrided, List.length_append, List.length_cons, List.length_nil, capLaneN_length]
+  ring
 
 def capLoopStrided (dims : List Nat) (lenL row A lo rlo m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat)
     (sz : List Nat) : BM Unit := do
   let _ ← loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz)
   pure ()
 
-theorem capTpl_chainStrided (lenL row A lo rlo m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat)
-    (sz : List Nat) {i : Nat} (hi : i < 2 * (c - 1)) :
-    (capTplStrided lenL row A lo rlo m s answer bt sb c z sz).getD (3 + i) default = (capChain bt sb c).getD i default := by
-  simp only [capTplStrided]
-  exact getD_app2 (l₁ := [_, _, _]) (by rw [capChain_length]; exact hi)
+private theorem sel_fk (b u v : FK) (hb : b = 0 ∨ b = 1) :
+    b * (u + v) + u = if b = 1 then v else u := by
+  have h01 : (0 : FK) ≠ 1 := by decide
+  rcases hb with rfl | rfl
+  · simp [h01]
+  · rw [if_pos rfl, one_mul]
+    have : u + v + u = v + (u + u) := by ring
+    rw [this, FK.add_self, add_zero]
 
-/-- **A cap check**: with the gate `1`, Boolean cap bits and `GInj`, the leaf's length lane is the row
-length and the four answer lanes are the cap node's lanes `lo + 4 · idx + l`, `idx` the bits' number. -/
+private theorem muxBuild_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {tpl : List LRow}
+    {bt : Nat} {sb : List Nat} {jf : Nat}
+    (hR : ∀ t < tpl.length, LRel cx M (loop dims tpl p).1 jf t) (hjf : jf < 2 ^ dims.sum) :
+    ∀ (c lo base : Nat),
+      (∀ y < c, M.k (bt + y + dot sb (unflat dims jf)) = 0 ∨ M.k (bt + y + dot sb (unflat dims jf)) = 1) →
+      base + (muxBuild bt sb c lo base).1.length ≤ tpl.length →
+      (∀ i < (muxBuild bt sb c lo base).1.length,
+        tpl.getD (base + i) default = (muxBuild bt sb c lo base).1.getD i default) →
+      (muxBuild bt sb c lo base).2.val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (lo + 4 * bitSum M bt sb (unflat dims jf) c))
+  | 0, lo, _, _, _, _ => by
+    simp only [muxBuild, bitSum, List.range_zero, List.map_nil, List.sum_nil, Nat.mul_zero, Nat.add_zero]
+    rw [Opd.val_absK]
+    rfl
+  | c + 1, lo, base, hb, hfit, hslice => by
+    set r0 := muxBuild bt sb c lo base
+    set r1 := muxBuild bt sb c (lo + 4 * 2 ^ c) (base + r0.1.length)
+    set k := base + r0.1.length + r1.1.length
+    have hrows : (muxBuild bt sb (c + 1) lo base).1 =
+        r0.1 ++ r1.1 ++ [⟨.lin 1 0, .K, [r0.2, r1.2]⟩,
+          ⟨.muladd, .K, [.abs ⟨.K, bt + c, sb⟩, .cur k, r0.2]⟩] := rfl
+    have hout : (muxBuild bt sb (c + 1) lo base).2 = .cur (k + 1) := rfl
+    have hlen : (muxBuild bt sb (c + 1) lo base).1.length = r0.1.length + r1.1.length + 2 := by
+      rw [hrows, List.length_append, List.length_append, List.length_cons, List.length_cons, List.length_nil]
+    have hslice0 : ∀ i < r0.1.length, tpl.getD (base + i) default = r0.1.getD i default := by
+      intro i hi
+      rw [hslice i (by omega), hrows, List.append_assoc, List.getD_append _ _ _ _ hi]
+    have hslice1 : ∀ i < r1.1.length, tpl.getD (base + r0.1.length + i) default = r1.1.getD i default := by
+      intro i hi
+      rw [show base + r0.1.length + i = base + (r0.1.length + i) by omega,
+        hslice (r0.1.length + i) (by omega), hrows, getD_app2 hi]
+    have ih0 : r0.2.val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (lo + 4 * bitSum M bt sb (unflat dims jf) c)) :=
+      muxBuild_spec hR hjf c lo base (fun y hy => hb y (by omega))
+        (by change base + r0.1.length ≤ tpl.length; omega) hslice0
+    have ih1 : r1.2.val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (lo + 4 * 2 ^ c + 4 * bitSum M bt sb (unflat dims jf) c)) :=
+      muxBuild_spec hR hjf c (lo + 4 * 2 ^ c) (base + r0.1.length)
+        (fun y hy => hb y (by omega)) (by change base + r0.1.length + r1.1.length ≤ tpl.length; omega) hslice1
+    have h0' : (r0.1 ++ r1.1 ++ ([⟨.lin 1 0, .K, [r0.2, r1.2]⟩,
+        ⟨.muladd, .K, [.abs ⟨.K, bt + c, sb⟩, .cur k, r0.2]⟩] : List LRow)).getD (r0.1.length + r1.1.length + 0) default =
+        ⟨.lin 1 0, .K, [r0.2, r1.2]⟩ := getD_app3
+    have h1' : (r0.1 ++ r1.1 ++ ([⟨.lin 1 0, .K, [r0.2, r1.2]⟩,
+        ⟨.muladd, .K, [.abs ⟨.K, bt + c, sb⟩, .cur k, r0.2]⟩] : List LRow)).getD (r0.1.length + r1.1.length + 1) default =
+        ⟨.muladd, .K, [.abs ⟨.K, bt + c, sb⟩, .cur k, r0.2]⟩ := getD_app3
+    have hrk : (loop dims tpl p).1.tpl.getD k default = ⟨.lin 1 0, .K, [r0.2, r1.2]⟩ := by
+      show tpl.getD k default = _
+      rw [show k = base + (r0.1.length + r1.1.length) by omega,
+        hslice (r0.1.length + r1.1.length) (by omega), hrows]
+      simpa only [Nat.add_zero] using h0'
+    have hrk1 : (loop dims tpl p).1.tpl.getD (k + 1) default =
+        ⟨.muladd, .K, [.abs ⟨.K, bt + c, sb⟩, .cur k, r0.2]⟩ := by
+      show tpl.getD (k + 1) default = _
+      rw [show k + 1 = base + (r0.1.length + r1.1.length + 1) by omega,
+        hslice (r0.1.length + r1.1.length + 1) (by omega), hrows]
+      exact h1'
+    have e1 := lrel_lin hrk (hR k (by omega))
+    have e2 := lrel_muladd hrk1 (hR (k + 1) (by omega))
+    have vc : ∀ t, (Opd.cur t).val M (loop dims tpl p).1 jf = ((loop dims tpl p).1.cell t jf).val M :=
+      fun t => Opd.val_cur _ _ hjf t
+    have vb : (Opd.abs ⟨.K, bt + c, sb⟩).val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (bt + c + dot sb (unflat dims jf))) := by
+      rw [Opd.val_absK]; rfl
+    simp only [List.getD_cons_zero, List.getD_cons_succ, ofK_one, one_mul, ofK_zero, add_zero,
+      vc, vb, ih0, ih1] at e1 e2
+    rw [hout, vc, e2, e1, ← ofK_add, ← ofK_mul, ← ofK_add, sel_fk _ _ _ (hb c (by omega)), bitSum_succ]
+    split_ifs with hbit
+    · congr 2; ring
+    · simp
+
+private theorem capTplStrided_lane (lenL row A lo rlo m : Nat) (s answer : List Nat) (bt : Nat) (sb : List Nat)
+    (c z : Nat) (sz : List Nat) {l i : Nat} (hl : l < 4) (hi : i < 2 * 2 ^ c) :
+    (capTplStrided lenL row A lo rlo m s answer bt sb c z sz).getD (2 + l * (2 * 2 ^ c) + i) default =
+      (capLaneN c A lo answer bt sb (.abs ⟨.K, z, sz⟩) l).getD i default := by
+  let g : Opd := .abs ⟨.K, z, sz⟩
+  let h0 : List LRow := [⟨.lin 0 (kOf row), .K, [.abs ⟨.K, lenL, s⟩, .abs ⟨.K, lenL, s⟩]⟩, ⟨.assert0, .K, [.cur 0, g]⟩]
+  let L0 := capLaneN c A lo answer bt sb g 0
+  let L1 := capLaneN c A lo answer bt sb g 1
+  let L2 := capLaneN c A lo answer bt sb g 2
+  let L3 := capLaneN c A lo answer bt sb g 3
+  have hL0 : L0.length = 2 * 2 ^ c := capLaneN_length ..
+  have hL1 : L1.length = 2 * 2 ^ c := capLaneN_length ..
+  have hL2 : L2.length = 2 * 2 ^ c := capLaneN_length ..
+  have hL3 : L3.length = 2 * 2 ^ c := capLaneN_length ..
+  change (h0 ++ L0 ++ L1 ++ L2 ++ L3).getD (2 + l * (2 * 2 ^ c) + i) default = _
+  interval_cases l
+  · have he : 2 + 0 * (2 * 2 ^ c) + i = h0.length + i := by simp [h0]
+    rw [he, show h0 ++ L0 ++ L1 ++ L2 ++ L3 = h0 ++ L0 ++ (L1 ++ L2 ++ L3) by simp [List.append_assoc]]
+    exact getD_app2 (by rw [hL0]; exact hi)
+  · have he : 2 + 1 * (2 * 2 ^ c) + i = (h0 ++ L0).length + i := by simp [h0, hL0]; omega
+    rw [he, show h0 ++ L0 ++ L1 ++ L2 ++ L3 = (h0 ++ L0) ++ L1 ++ (L2 ++ L3) by simp [List.append_assoc]]
+    exact getD_app2 (by rw [hL1]; exact hi)
+  · have he : 2 + 2 * (2 * 2 ^ c) + i = (h0 ++ L0 ++ L1).length + i := by simp [h0, hL0, hL1]; omega
+    rw [he]
+    exact getD_app2 (by rw [hL2]; exact hi)
+  · have he : 2 + 3 * (2 * 2 ^ c) + i = (h0 ++ L0 ++ L1 ++ L2).length + i := by simp [h0, hL0, hL1, hL2]; omega
+    rw [he, List.getD_append_right _ _ _ _ (by omega), Nat.add_sub_cancel_left]
+
+/-- **A cap check**: with the gate `1` and Boolean cap bits, the leaf's length lane is the row length
+and the four answer lanes are the cap node's lanes `lo + 4 · idx + l`, `idx` the bits' number. -/
 theorem capLoop_specStrided {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row A lo rlo m bt c z : Nat}
     {s answer sb sz : List Nat}
     (h : SegsHold cx M p (capLoopStrided dims lenL row A lo rlo m s answer bt sb c z sz p).2)
     (hA : SegsAssert M p (capLoopStrided dims lenL row A lo rlo m s answer bt sb c z sz p).2) {jf : Nat} (hjf : jf < 2 ^ dims.sum)
-    (hc : 1 ≤ c) (hz : M.k (z + dot sz (unflat dims jf)) = 1)
+    (_hc : 1 ≤ c) (hz : M.k (z + dot sz (unflat dims jf)) = 1)
     (hb : ∀ y < c, M.k (bt + y + dot sb (unflat dims jf)) = 0 ∨ M.k (bt + y + dot sb (unflat dims jf)) = 1)
-    {N : Nat} (hinj : GInj N) (hN : cx.cells .K ≤ N) (hlo : lo + 4 * 2 ^ c ≤ N) :
+    {N : Nat} (_hinj : GInj N) (_hN : cx.cells .K ≤ N) (_hlo : lo + 4 * 2 ^ c ≤ N) :
     M.k (lenL + dot s (unflat dims jf)) = kOf row ∧ ∀ l < 4, M.k (A + l + dot answer (unflat dims jf)) =
       M.k (lo + 4 * bitSum M bt sb (unflat dims jf) c + l) := by
   simp only [capLoopStrided, hold_bind, assert_bind] at h hA
-  have hlen : (capTplStrided lenL row A lo rlo m s answer bt sb c z sz).length = 2 * c + 16 := by
-    simp [capTplStrided, capChain_length]; (clear * - hc; omega)
-  have hR := fun t (ht : t < 2 * c + 16) => loop_rel h.1 hjf (t := t) (by rw [hlen]; exact ht)
-  have hS := fun t (ht : t < 2 * c + 16) => loop_assert hA.1 hjf (t := t) (by rw [hlen]; exact ht)
-  generalize hJ : unflat dims jf = J at *
+  set tpl := capTplStrided lenL row A lo rlo m s answer bt sb c z sz
+  have hlen : tpl.length = 2 + 8 * 2 ^ c := capTplStrided_length ..
+  have hp2 : 1 ≤ 2 ^ c := Nat.one_le_two_pow
+  have hR : ∀ t < tpl.length, LRel cx M (loop dims tpl p).1 jf t := fun t ht => loop_rel h.1 hjf (t := t) ht
+  have hS : ∀ t < tpl.length, LAssert M (loop dims tpl p).1 jf t := fun t ht => loop_assert hA.1 hjf (t := t) ht
   have vK : ∀ (b : Nat) (st : List Nat),
-      (Opd.abs ⟨.K, b, st⟩).val M (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1 jf =
-        FE.ofK (M.k (b + dot st J)) := fun b st => by rw [Opd.val_absK]; show _ = FE.ofK (M.k (b + dot st J)); rw [← hJ]; rfl
-  have vc : ∀ t, (Opd.cur t).val M (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1 jf =
-      ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell t jf).val M := fun t => Opd.val_cur _ _ hjf t
-  have hzero : ∀ t, t + 1 < 2 * c + 16 →
-      (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.tpl.getD (t + 1) default =
-        ⟨.assert0, .K, [.cur t, .abs ⟨.K, z, sz⟩]⟩ →
-      ∀ X : FK, ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell t jf).val M = FE.ofK X → X = 0 := by
+      (Opd.abs ⟨.K, b, st⟩).val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (b + dot st (unflat dims jf))) := fun b st => by rw [Opd.val_absK]; rfl
+  have vc : ∀ t, (Opd.cur t).val M (loop dims tpl p).1 jf =
+      ((loop dims tpl p).1.cell t jf).val M := fun t => Opd.val_cur _ _ hjf t
+  have hzero : ∀ t, t + 1 < tpl.length →
+      (loop dims tpl p).1.tpl.getD (t + 1) default = ⟨.assert0, .K, [.cur t, .abs ⟨.K, z, sz⟩]⟩ →
+      ∀ X : FK, ((loop dims tpl p).1.cell t jf).val M = FE.ofK X → X = 0 := by
     intro t ht hr X hX
     have := lassert_of hr (hS (t + 1) ht)
     simp only [List.getD_cons_zero, List.getD_cons_succ, vK, vc, hX] at this
     exact gate_one this hz
-  refine ⟨?_, ?_⟩
-  · have h0 := lrel_lin (t := 0) rfl (hR 0 (by (clear * - hc; omega)))
+  refine ⟨?_, fun l hl => ?_⟩
+  · have h0r : (loop dims tpl p).1.tpl.getD 0 default =
+        ⟨.lin 0 (kOf row), .K, [.abs ⟨.K, lenL, s⟩, .abs ⟨.K, lenL, s⟩]⟩ := rfl
+    have h1r : (loop dims tpl p).1.tpl.getD 1 default = ⟨.assert0, .K, [.cur 0, .abs ⟨.K, z, sz⟩]⟩ := rfl
+    have h0 := lrel_lin h0r (hR 0 (by omega))
     simp only [List.getD_cons_zero, List.getD_cons_succ, vK, ofK_zero, zero_mul, add_zero] at h0
     rw [← ofK_add] at h0
-    exact char2_eq (hzero 0 (by (clear * - hc; omega)) rfl _ h0)
-  · -- the rows past the chain
-    have hpost : ∀ i, (capTplStrided lenL row A lo rlo m s answer bt sb c z sz).getD (2 * c + 1 + i) default =
-        ([⟨.lin (gpow 1 + 1) 0, .K, [.cur (2 * c), .cur (2 * c)]⟩, ⟨.lin (gpow 2 + 1) 0, .K, [.cur (2 * c), .cur (2 * c)]⟩,
-         ⟨.lin (gpow 3 + 1) 0, .K, [.cur (2 * c), .cur (2 * c)]⟩,
-         ⟨.readd rlo m, .K, [.cur (2 * c)]⟩, ⟨.readd rlo m, .K, [.cur (2 * c + 1)]⟩, ⟨.readd rlo m, .K, [.cur (2 * c + 2)]⟩,
-         ⟨.readd rlo m, .K, [.cur (2 * c + 3)]⟩,
-         ⟨.lin 1 0, .K, [.cur (2 * c + 4), .abs ⟨.K, A, answer⟩]⟩, ⟨.assert0, .K, [.cur (2 * c + 8), .abs ⟨.K, z, sz⟩]⟩,
-         ⟨.lin 1 0, .K, [.cur (2 * c + 5), .abs ⟨.K, A + 1, answer⟩]⟩, ⟨.assert0, .K, [.cur (2 * c + 10), .abs ⟨.K, z, sz⟩]⟩,
-         ⟨.lin 1 0, .K, [.cur (2 * c + 6), .abs ⟨.K, A + 2, answer⟩]⟩, ⟨.assert0, .K, [.cur (2 * c + 12), .abs ⟨.K, z, sz⟩]⟩,
-         ⟨.lin 1 0, .K, [.cur (2 * c + 7), .abs ⟨.K, A + 3, answer⟩]⟩, ⟨.assert0, .K, [.cur (2 * c + 14), .abs ⟨.K, z, sz⟩]⟩] :
-          List LRow).getD i default := by
-      intro i
-      have e : 2 * c + 1 + i = [(default : LRow), default, default].length + (capChain bt sb c).length + i := by
-        simp [capChain_length]; (clear * - hc; omega)
-      rw [e]; exact getD_app3
-    -- the address chain
-    have chain : ∀ y < c, ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell (2 * y + 2) jf).val M =
-        FE.ofK (gpow (lo + 4 * bitSum M bt sb J (y + 1))) := by
-      intro y
-      induction y with
-      | zero =>
-        intro _
-        have h2 := lrel_lin (t := 2) rfl (hR 2 (by (clear * - hc; omega)))
-        simp only [List.getD_cons_zero, List.getD_cons_succ, vK] at h2
-        rw [h2, ← ofK_mul, ← ofK_add, ← ofK_add]
-        refine congrArg FE.ofK ?_
-        rw [bitSum_succ, show bitSum M bt sb J 0 = 0 from rfl, Nat.zero_add, Nat.add_zero]
-        rcases hb 0 hc with h0 | h1
-        · simp only [Nat.add_zero] at h0; rw [h0]; simp [show (0 : FK) ≠ 1 from by decide, gpow]
-        · simp only [Nat.add_zero] at h1
-          rw [h1, if_pos rfl, mul_one]
-          have e : (1 : FK) + (gpow lo * (gpow 4 + 1) + 1) + gpow lo =
-              gpow lo * gpow 4 + ((1 + 1) + (gpow lo + gpow lo)) := by ring
-          rw [e, FK.add_self, FK.add_self, add_zero, add_zero, ← gpow_add]
-          simp
-      | succ y ih =>
-        intro hy
-        have ihv := ih (by (clear * - hy; omega))
-        obtain ⟨k1, k2⟩ := capChain_getD bt sb c y hy
-        have r1 := capTpl_chainStrided lenL row A lo rlo m s answer bt sb c z sz (i := 2 * y) (by (clear * - hc hy; omega))
-        have r2 := capTpl_chainStrided lenL row A lo rlo m s answer bt sb c z sz (i := 2 * y + 1) (by (clear * - hc hy; omega))
-        rw [k1] at r1; rw [k2] at r2
-        rw [show 3 + 2 * y = 2 * y + 3 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)] at r1
-        rw [show 3 + (2 * y + 1) = 2 * (y + 1) + 2 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)] at r2
-        have e1 := lrel_lin r1 (hR _ (by (clear * - hy; omega)))
-        have e2 := lrel_muladd r2 (hR _ (by (clear * - hy; omega)))
-        simp only [List.getD_cons_zero, List.getD_cons_succ, vK, vc, ofK_zero, add_zero] at e1 e2
-        rw [show 2 * (y + 1) = 2 * y + 2 by ring] at e1 e2
-        rw [show 2 * y + 2 + 1 = 2 * y + 3 by ring] at e2
-        rw [show 2 * (y + 1) + 2 = 2 * y + 2 + 2 by ring, e2, e1, ihv]
-        simp only [← ofK_mul, ← ofK_add]
-        refine congrArg FE.ofK ?_
-        have hsel := bit_select (gpow (lo + 4 * bitSum M bt sb J (y + 1))) (gpow (4 * 2 ^ (y + 1)))
-          (M.k (bt + (y + 1) + dot sb J)) (hb (y + 1) hy)
-        rw [add_zero] at hsel
-        rw [hsel, bitSum_succ (n := y + 1)]
-        split_ifs with hβ
-        · rw [← gpow_add]; exact congrArg gpow (by ring)
-        · simp
-    have hα0 := chain (c - 1) (by (clear * - hc; omega))
-    rw [show 2 * (c - 1) + 2 = 2 * c by (clear * - hc; omega), show c - 1 + 1 = c by (clear * - hc; omega)] at hα0
-    have hidx := bitSum_lt M bt sb J c
-    generalize bitSum M bt sb J c = idx at hα0 hidx ⊢
-    have hfour : lo + 4 * idx + 4 ≤ N := by
-      have : 4 * idx + 4 ≤ 4 * 2 ^ c := by (clear * - hidx; omega)
-      (clear * - hlo hidx; omega)
-    -- g^l·α
-    have sc : ∀ i < 3, ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell (2 * c + 1 + i) jf).val M = FE.ofK (gpow (lo + 4 * idx + (i + 1))) := by
+    exact char2_eq (hzero 0 (by omega) h1r _ h0)
+  · let base := 2 + l * (2 * 2 ^ c)
+    let r := muxBuild bt sb c (lo + l) base
+    let k := base + r.1.length
+    have hrl : r.1.length = 2 * (2 ^ c - 1) := muxBuild_length ..
+    have hbase : base + 2 * 2 ^ c ≤ tpl.length := by
+      rw [hlen]
+      have h1 : (l + 1) * (2 * 2 ^ c) ≤ 4 * (2 * 2 ^ c) := Nat.mul_le_mul_right _ (by omega)
+      have h2 : (l + 1) * (2 * 2 ^ c) = l * (2 * 2 ^ c) + 2 * 2 ^ c := by ring
+      unfold base; omega
+    have hslice : ∀ i < r.1.length, tpl.getD (base + i) default = r.1.getD i default := by
       intro i hi
-      have key : ∀ l, (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.tpl.getD (2 * c + 1 + i) default = ⟨.lin (gpow l + 1) 0, .K, [.cur (2 * c), .cur (2 * c)]⟩ →
-          l = i + 1 → ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell (2 * c + 1 + i) jf).val M = FE.ofK (gpow (lo + 4 * idx + (i + 1))) := by
-        intro l hr hl
-        have e := lrel_lin hr (hR _ (by (clear * - hi hl; omega)))
-        simp only [List.getD_cons_zero, List.getD_cons_succ, vc, hα0, ofK_zero, add_zero] at e
-        rw [e, ← ofK_mul, ← ofK_add, ← hl, ← gpow_scale l, add_zero]
-      interval_cases i
-      · exact key 1 (hpost 0) rfl
-      · exact key 2 (hpost 1) rfl
-      · exact key 3 (hpost 2) rfl
-    have vcur : ∀ i < 4, (Opd.cur (2 * c + i)).val M (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1 jf = FE.ofK (gpow (lo + 4 * idx + i)) := by
-      intro i hi
-      rw [vc]
-      rcases i with _ | i
-      · simpa using hα0
-      · have := sc i (by (clear * - hi; omega)); rw [show 2 * c + (i + 1) = 2 * c + 1 + i by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), this]
-    -- the reads
-    have rd : ∀ i < 4, ((loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.cell (2 * c + 4 + i) jf).val M = FE.ofK (M.k (lo + 4 * idx + i)) := by
-      intro i hi
-      have hr : (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.tpl.getD (2 * c + 4 + i) default = ⟨.readd rlo m, .K, [.cur (2 * c + i)]⟩ := by
-        rw [show 2 * c + 4 + i = 2 * c + 1 + (3 + i) by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
-        interval_cases i
-        · exact hpost 3
-        · exact hpost 4
-        · exact hpost 5
-        · exact hpost 6
-      exact lreadd_spec hr (hR _ (by (clear * - hi; omega))) hinj hN (by (clear * - hfour hi; omega))
-        (by rw [List.getD_cons_zero, vcur i hi]; rfl)
-    intro l hl
-    have hr1 : (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.tpl.getD (2 * c + 8 + 2 * l) default = ⟨.lin 1 0, .K, [.cur (2 * c + 4 + l), .abs ⟨.K, A + l, answer⟩]⟩ := by
-      rw [show 2 * c + 8 + 2 * l = 2 * c + 1 + (7 + 2 * l) by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
-      interval_cases l
-      · exact hpost 7
-      · exact hpost 9
-      · exact hpost 11
-      · exact hpost 13
-    have hr2 : (loop dims (capTplStrided lenL row A lo rlo m s answer bt sb c z sz) p).1.tpl.getD (2 * c + 8 + 2 * l + 1) default = ⟨.assert0, .K, [.cur (2 * c + 8 + 2 * l), .abs ⟨.K, z, sz⟩]⟩ := by
-      rw [show 2 * c + 8 + 2 * l + 1 = 2 * c + 1 + (8 + 2 * l) by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
-      interval_cases l
-      · exact hpost 8
-      · exact hpost 10
-      · exact hpost 12
-      · exact hpost 14
-    have e := lrel_lin hr1 (hR _ (by (clear * - hl; omega)))
-    simp only [List.getD_cons_zero, List.getD_cons_succ, vc, vK, rd l hl, ofK_one, one_mul, ofK_zero, add_zero] at e
+      have h1 := capTplStrided_lane lenL row A lo rlo m s answer bt sb c z sz hl (i := i) (by omega)
+      rw [h1]
+      exact List.getD_append _ _ _ _ hi
+    have hmux : r.2.val M (loop dims tpl p).1 jf =
+        FE.ofK (M.k (lo + l + 4 * bitSum M bt sb (unflat dims jf) c)) :=
+      muxBuild_spec hR hjf c (lo + l) base hb (by change base + r.1.length ≤ tpl.length; omega) hslice
+    have hkl : (loop dims tpl p).1.tpl.getD k default =
+        ⟨.lin 1 0, .K, [r.2, .abs ⟨.K, A + l, answer⟩]⟩ := by
+      show tpl.getD (base + r.1.length) default = _
+      rw [capTplStrided_lane lenL row A lo rlo m s answer bt sb c z sz hl (i := r.1.length) (by omega)]
+      simp only [capLaneN]
+      rw [List.getD_append_right _ _ _ _ (le_refl _), Nat.sub_self]
+      rfl
+    have hkl1 : (loop dims tpl p).1.tpl.getD (k + 1) default =
+        ⟨.assert0, .K, [.cur k, .abs ⟨.K, z, sz⟩]⟩ := by
+      have hk1 : k + 1 = base + (r.1.length + 1) := by unfold k; omega
+      show tpl.getD (k + 1) default = _
+      rw [hk1, capTplStrided_lane lenL row A lo rlo m s answer bt sb c z sz hl (i := r.1.length + 1) (by omega)]
+      simp only [capLaneN]
+      have hsub : (r.1.length + 1) - r.1.length = 1 := Nat.add_sub_cancel_left _ 1
+      change (r.1 ++ ([⟨.lin 1 0, .K, [r.2, .abs ⟨.K, A + l, answer⟩]⟩,
+        ⟨.assert0, .K, [.cur (base + r.1.length), .abs ⟨.K, z, sz⟩]⟩] : List LRow)).getD (r.1.length + 1) default = _
+      rw [List.getD_append_right _ _ _ _ (Nat.le_succ _), hsub]
+      rfl
+    have e := lrel_lin hkl (hR k (by omega))
+    simp only [List.getD_cons_zero, List.getD_cons_succ, vK, hmux, ofK_one, one_mul, ofK_zero, add_zero] at e
     rw [← ofK_add] at e
-    exact (char2_eq (hzero _ (by (clear * - hl; omega)) hr2 _ e)).symm
+    have hEq := (char2_eq (hzero k (by omega) hkl1 _ e)).symm
+    rw [hEq]
+    exact congrArg M.k (by omega)
 
 end Lvm.Loop.Build
