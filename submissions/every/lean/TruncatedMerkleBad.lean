@@ -81,7 +81,7 @@ theorem projectedBad_snoc_exposed {L : Log} {q : ByteArray} {a : Digest}
         exact Or.inr hit
 
 theorem card_added_bad {L : Log} {q : ByteArray} (old : ¬ ProjectedBad L) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => ProjectedBad (L ++ [(q,a)])).card ≤ 2^122 := by
+    (satisfying fun a : Digest => ProjectedBad (L ++ [(q,a)])).card ≤ 3 * 2 ^ 124 := by
   refine (Finset.card_le_card ?_).trans (card_projected_exposures L q hlen)
   intro a h
   exact (mem_satisfying (fun b : Digest => projectAnswer q b ∈ exposed L q) a).mpr
@@ -90,7 +90,7 @@ theorem card_added_bad {L : Log} {q : ByteArray} (old : ¬ ProjectedBad L) (hlen
 open Classical in
 theorem card_declared_bad {L : Log} {q : ByteArray} (old : ¬ Bad L)
     (fresh : q ∉ L.map Prod.fst) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => Bad (L ++ [(q,a)])).card ≤ Lvm.FS.fullBadCount + 2^122 := by
+    (satisfying fun a : Digest => Bad (L ++ [(q,a)])).card ≤ Lvm.FS.fullBadCount + 3 * 2 ^ 124 := by
   let regular : Finset Digest := satisfying fun a => Lvm.FS.FullBad (L ++ [(q,a)])
   let extra : Finset Digest := satisfying fun a => ProjectedBad (L ++ [(q,a)])
   have both : (satisfying fun a : Digest => Bad (L ++ [(q,a)])) = regular ∪ extra := by
@@ -104,8 +104,8 @@ theorem card_declared_bad {L : Log} {q : ByteArray} (old : ¬ Bad L)
     (Nat.add_le_add left (card_added_bad (fun h => old (Or.inr h)) hlen))
 
 theorem ledger_slack :
-    (7 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 131 + (2 : ℝ≥0)⁻¹ ^ 132 +
-      ((Lvm.FS.fullBadCount + 2^122 : Nat) : ℝ≥0) / 2^256 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
+    (25 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 133 + (0 : ℝ≥0) +
+      ((Lvm.FS.fullBadCount + 3 * 2 ^ 124 : Nat) : ℝ≥0) / 2 ^ 256 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   rw [div_eq_mul_inv]
   norm_num [Lvm.FS.fullBadCount, ← NNReal.coe_le_coe]
 
