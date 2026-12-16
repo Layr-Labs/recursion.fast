@@ -28,7 +28,12 @@ impl<'a> Window<'a> {
     pub(super) fn new(words: &'a mut [F64], num_ntts: usize, first_row: usize) -> Self {
         assert!(num_ntts > 0);
         assert_eq!(words.len() % num_ntts, 0);
-        let stream = words.len() >= STREAM_MIN_WORDS;
+        let min_words = match std::env::var("LVM6_NO_STREAM_L3").as_deref() {
+            Ok("0") => 1usize << 21, // force NT streaming even on 16–32 MiB single-coset windows (A/B)
+            Ok("1") => 1usize << 24, // keep up to 128 MiB write-back (A/B)
+            _ => STREAM_MIN_WORDS,
+        };
+        let stream = words.len() >= min_words;
         Self {
             words,
             num_ntts,
