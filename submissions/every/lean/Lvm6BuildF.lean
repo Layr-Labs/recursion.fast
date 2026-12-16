@@ -37,7 +37,8 @@ open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2
 def gStep : Seg → List Row × Nat × List Block → List Row × Nat × List Block
   | .row r, g =>
     if decide (glueCap ≤ g.2.1) then
-      ([r], 1, if g.1.isEmpty then g.2.2 else ⟨[], g.1⟩ :: g.2.2)
+      let c := cutRun r g.1
+      (c.1, c.1.length, if c.2.isEmpty then g.2.2 else ⟨[], c.2⟩ :: g.2.2)
     else (r :: g.1, g.2.1 + 1, g.2.2)
   | .blk B, g => ([], 0, B :: (if g.1.isEmpty then g.2.2 else ⟨[], g.1⟩ :: g.2.2))
 
