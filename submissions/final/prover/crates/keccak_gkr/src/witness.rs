@@ -7,11 +7,19 @@
 use std::marker::PhantomData;
 
 use parallel::SendPtr;
-use primitives::field::F64;
+use primitives::field::{F64, F128};
 use primitives::hash::positions::linear;
 use primitives::hash::{RC, ROUNDS, STATE_LANES};
 use primitives::stream::Stream;
 use verifier::keccak::{BITS, along};
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+core::arch::global_asm!(include_str!("fused_round_avx512.s"), options(att_syntax, raw));
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+unsafe extern "C" {
+    fn rf_fused_round(state_in: *const u64, state_out: *mut u64, linear_out: *mut u64);
+}
 
 /// Instances a block holds, and the words one position of a block takes.
 pub const BLOCK: usize = 512;
@@ -94,12 +102,39 @@ impl Shape {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExtentLayout {
+    Full25,
+    Packed13,
+    Rounds24,
+}
+
+impl ExtentLayout {
+    #[inline(always)]
+    fn n_rounds(self) -> usize {
+        match self {
+            Self::Full25 => ROUNDS + 1,
+            Self::Packed13 => ROUNDS / 2 + 1,
+            Self::Rounds24 => ROUNDS,
+        }
+    }
+
+    #[inline(always)]
+    fn slot_index(self, round: usize) -> Option<usize> {
+        match self {
+            Self::Full25 => Some(round),
+            Self::Packed13 => packed_round_slot(round),
+            Self::Rounds24 => round.checked_sub(1),
+        }
+    }
+}
+
 /// A run of blocks, round after round: block `first + i` of round `r` (the input state being
-/// round 0) is at word `(r * blocks + i) * BLOCK_LEN`.
+/// round 0) is at word `(idx * blocks + i) * BLOCK_LEN`.
 pub struct Extent {
     first: usize,
     blocks: usize,
-    packed: bool,
+    layout: ExtentLayout,
     words: crate::big::Words,
 }
 
@@ -108,7 +143,7 @@ pub struct Extent {
 pub struct Slot {
     base: SendPtr<u64>,
     stride: usize,
-    packed: bool,
+    layout: ExtentLayout,
 }
 
 #[inline(always)]
@@ -126,24 +161,33 @@ impl Extent {
     /// An extent for blocks `first .. first + blocks`, none of them written yet. A block is
     /// read only through a [`Witness`], whose builder vouches for the ones [`block`] wrote.
     pub fn new(first: usize, blocks: usize) -> Self {
-        Self::alloc(first, blocks, false)
+        Self::alloc(first, blocks, ExtentLayout::Full25)
     }
 
     /// Packed extent storing only the 13 non-derived rounds (`1, 2, 4, ..., 24`).
     fn new_packed(first: usize, blocks: usize) -> Self {
-        Self::alloc(first, blocks, true)
+        Self::alloc(first, blocks, ExtentLayout::Packed13)
     }
 
-    fn alloc(first: usize, blocks: usize, packed: bool) -> Self {
+    /// Compact 24-round extent storing rounds `1..=24` (omits unused round 0 for tree witnesses).
+    pub(crate) fn new_rounds24(first: usize, blocks: usize) -> Self {
+        Self::alloc(first, blocks, ExtentLayout::Rounds24)
+    }
+
+    /// Packed extent storing only the 13 non-derived rounds (`1, 2, 4, ..., 24`).
+    pub(crate) fn new_packed_pub(first: usize, blocks: usize) -> Self {
+        Self::new_packed(first, blocks)
+    }
+
+    fn alloc(first: usize, blocks: usize, layout: ExtentLayout) -> Self {
         // A wrapped length would leave `slot`'s offsets past the buffer.
         assert!(first.checked_add(blocks).is_some(), "an extent's blocks are indexable");
-        let n_rounds = if packed { ROUNDS / 2 + 1 } else { ROUNDS + 1 };
         let len = blocks
-            .checked_mul(n_rounds * BLOCK_LEN)
+            .checked_mul(layout.n_rounds() * BLOCK_LEN)
             .expect("an extent's words fit in memory");
         // SAFETY: nothing reads a block that `Witness::from_extents` was not told is written.
         let words = unsafe { crate::big::Words::uninit(len) };
-        Self { first, blocks, packed, words }
+        Self { first, blocks, layout, words }
     }
 
     pub fn end(&self) -> usize {
@@ -158,16 +202,12 @@ impl Extent {
             // SAFETY: the block's first round lies in the buffer.
             base: SendPtr(unsafe { self.words.as_mut_ptr().add((g - self.first) * BLOCK_LEN) }),
             stride: self.blocks * BLOCK_LEN,
-            packed: self.packed,
+            layout: self.layout,
         }
     }
 
     fn round(&self, round: usize, g: usize) -> &[u64] {
-        let idx = if self.packed {
-            packed_round_slot(round).expect("stored round in packed extent")
-        } else {
-            round
-        };
+        let idx = self.layout.slot_index(round).expect("stored round in extent");
         &self.words[(idx * self.blocks + g - self.first) * BLOCK_LEN..][..BLOCK_LEN]
     }
 }
@@ -176,6 +216,9 @@ pub struct Witness {
     pub shape: Shape,
     /// The first `written` blocks of the batch, in order. The others are all `padding`.
     extents: Vec<Extent>,
+    // A full sponge may have interior all-zero input blocks. These share
+    // one physical block in the extent, but keep their logical row numbers.
+    zero_blocks: u64,
     written: usize,
     padding: Option<Extent>,
     /// `derive-odd`: the written blocks' layers `3, 5, …, 23` are not stored; [`Self::layer_in`] makes each from
@@ -228,51 +271,63 @@ fn next_layer(prev: &[u64], round: usize, state: &mut [Word], out: &mut [Word]) 
     linear(state, out, xor);
 }
 
-/// [`next_layer`] with AVX-512F, a position's eight words to a register, in two sweeps of `prev` a row of lanes at
-/// a time: `chi` and `iota` summed into `theta`'s column parities, then `chi` and `iota` again, plus `theta`'s
-/// `d`, stored rotated by `rho` into their `pi` lanes. Nothing but `out` is stored. The same words.
+/// [`next_layer`] with AVX-512F, a position's eight words to a register: `[z][y][x]` sweep 1 computes
+/// `chi` + `iota` into contiguous `state[25 * z + 5 * y + x]` while accumulating each slice's 5 column
+/// parities in 5 ZMM registers (`c[z]` written once, no 20 KiB zero-init or RMW), then `[z][y][x]` sweep 2
+/// computes `theta`'s `d[0..5]` in 5 ZMM registers per `z` (eliminating the 20 KiB `d` array) and stores
+/// rotated by `rho` into their `pi` lanes.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
-fn next_layer(prev: &[u64], round: usize, _state: &mut [Word], out: &mut [Word]) {
+fn next_layer(prev: &[u64], round: usize, state: &mut [Word], out: &mut [Word]) {
     use core::arch::x86_64::*;
 
     use primitives::hash::{PI, RHO};
-    assert!(prev.len() >= BITS * BLOCK_WORDS && out.len() >= BITS);
+    assert!(prev.len() >= BITS * BLOCK_WORDS && state.len() >= BITS && out.len() >= BITS);
     let rc = RC[round - 2];
     // SAFETY: AVX-512F is enabled at compile time (cfg); every position read or written is below `BITS`, inside
-    // `prev` and `out` (asserted), and an unaligned load or store reads or writes its eight words.
+    // `prev`, `state` and `out` (asserted), and an unaligned load or store reads or writes its eight words.
     unsafe {
         let p = prev.as_ptr();
+        let sp = state.as_mut_ptr().cast::<u64>();
         let op = out.as_mut_ptr().cast::<u64>();
-        // Row `y`'s five `chi` outputs at slice `z`, `iota` applied.
-        let chi = |y: usize, z: usize| -> [__m512i; 5] {
-            let v: [__m512i; 5] = std::array::from_fn(|x| _mm512_loadu_si512(p.add(BLOCK_WORDS * (64 * (x + 5 * y) + z)).cast()));
-            // `a ^ (!b & c)`.
-            let mut s: [__m512i; 5] = std::array::from_fn(|x| _mm512_ternarylogic_epi64::<0xD2>(v[x], v[(x + 1) % 5], v[(x + 2) % 5]));
-            if y == 0 && rc >> z & 1 == 1 {
-                s[0] = _mm512_ternarylogic_epi64::<0x55>(s[0], s[0], s[0]);
+        let mut c = [core::mem::MaybeUninit::<[__m512i; 5]>::uninit(); 64];
+        for (z, cz) in c.iter_mut().enumerate() {
+            // Unroll `y = 0` to seed `col` directly and fold `iota` without branching inside `y = 1..5`.
+            let v0: [__m512i; 5] =
+                std::array::from_fn(|x| _mm512_loadu_si512(p.add(BLOCK_WORDS * (64 * x + z)).cast()));
+            let mut col: [__m512i; 5] =
+                std::array::from_fn(|x| _mm512_ternarylogic_epi64::<0xD2>(v0[x], v0[(x + 1) % 5], v0[(x + 2) % 5]));
+            if rc >> z & 1 == 1 {
+                col[0] = _mm512_ternarylogic_epi64::<0x55>(col[0], col[0], col[0]);
             }
-            s
-        };
-        // Column `x`'s parity at slice `z`: `c[z][x]` (by slice: a slice's five share no cache set with the lanes').
-        let mut c = [[_mm512_setzero_si512(); 5]; 64];
-        for y in 0..5 {
-            for (z, c) in c.iter_mut().enumerate() {
-                let s = chi(y, z);
+            let sz_base = 25 * z;
+            for x in 0..5 {
+                _mm512_storeu_si512(sp.add(BLOCK_WORDS * (sz_base + x)).cast(), col[x]);
+            }
+            for y in 1..5 {
+                let row = 5 * y;
+                let v: [__m512i; 5] =
+                    std::array::from_fn(|x| _mm512_loadu_si512(p.add(BLOCK_WORDS * (64 * (x + row) + z)).cast()));
                 for x in 0..5 {
-                    c[x] = _mm512_xor_si512(c[x], s[x]);
+                    let sx = _mm512_ternarylogic_epi64::<0xD2>(v[x], v[(x + 1) % 5], v[(x + 2) % 5]);
+                    col[x] = _mm512_xor_si512(col[x], sx);
+                    _mm512_storeu_si512(sp.add(BLOCK_WORDS * (sz_base + row + x)).cast(), sx);
                 }
             }
+            cz.write(col);
         }
-        // `theta`'s `d[z][x] = c[z][x - 1] + c[z - 1][x + 1]`.
-        let d: [[__m512i; 5]; 64] =
-            std::array::from_fn(|z| std::array::from_fn(|x| _mm512_xor_si512(c[z][(x + 4) % 5], c[(z + 63) % 64][(x + 1) % 5])));
-        for y in 0..5 {
-            for z in 0..64 {
-                let s = chi(y, z);
+        // SAFETY: the loop above initialized every `c[z]` for `z in 0..64`.
+        let c: &[[__m512i; 5]; 64] = &*c.as_ptr().cast();
+        for z in 0..64 {
+            let zp = (z + 63) & 63;
+            let d: [__m512i; 5] = std::array::from_fn(|x| _mm512_xor_si512(c[z][(x + 4) % 5], c[zp][(x + 1) % 5]));
+            let sz_base = 25 * z;
+            for y in 0..5 {
+                let row = 5 * y;
                 for x in 0..5 {
-                    let lane = x + 5 * y;
-                    let at = 64 * PI[lane] + (z + RHO[lane] as usize) % 64;
-                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s[x], d[z][x]));
+                    let s = _mm512_loadu_si512(sp.add(BLOCK_WORDS * (sz_base + row + x)).cast());
+                    let lane = x + row;
+                    let at = 64 * PI[lane] + ((z + RHO[lane] as usize) & 63);
+                    _mm512_storeu_si512(op.add(BLOCK_WORDS * at).cast(), _mm512_xor_si512(s, d[x]));
                 }
             }
         }
@@ -408,13 +463,433 @@ pub unsafe fn block(
 /// # Safety
 /// As [`block`]; with `input` false, nothing reads round 0 of `slot`, and with `odd` false, nothing reads a
 /// [`derived_round`] of it.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+fn with_state_pair<R>(f: impl FnOnce(&mut Vec<Word>, &mut Vec<Word>) -> R) -> R {
+    use std::cell::RefCell;
+    thread_local! {
+        static PAIR: RefCell<(Vec<Word>, Vec<Word>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+    }
+    PAIR.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let (state, u) = &mut *guard;
+        if state.len() < BITS {
+            state.resize(BITS, [0u64; BLOCK_WORDS]);
+        }
+        if u.len() < BITS {
+            u.resize(BITS, [0u64; BLOCK_WORDS]);
+        }
+        f(state, u)
+    })
+}
+
+/// First 12 rounds from four or eight raw bit columns, bypassing padded AoS construction.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+pub(crate) unsafe fn tree_prefix(
+    raw: &[u64],
+    slot: Slot,
+    mut emit: impl FnMut(usize, usize, &[u64; 64]),
+) {
+    debug_assert_eq!(slot.layout, ExtentLayout::Rounds24);
+    let k = raw.len() / BLOCK;
+    assert!(matches!(k, 4 | 8) && raw.len() == k * BLOCK);
+    with_state_pair(|state, u| {
+        let tag = if k == 4 { super::tree::TAG_ITEM } else { super::tree::TAG_NODE };
+        for z in 0..8 {
+            state[z] = [0u64.wrapping_sub(u64::from((tag >> z) & 1)); BLOCK_WORDS];
+        }
+        let mut rows = [0u64; 64];
+        for (c, col) in raw.chunks_exact(BLOCK).enumerate() {
+            for (w, src) in col.chunks_exact(64).enumerate() {
+                rows.copy_from_slice(src);
+                transpose64(&mut rows);
+                for z in 0..64 {
+                    state[8 + 64 * c + z][w] = rows[z];
+                }
+            }
+        }
+        let end = 8 + 64 * k;
+        state[end..].fill([0; BLOCK_WORDS]);
+        state[end] = [!0; BLOCK_WORDS];
+        state[16 * 64 + 63] = [!0; BLOCK_WORDS];
+        for round in 1..=12 {
+            let dst = unsafe { slot.base.add((round - 1) * slot.stride) };
+            debug_assert!((dst as usize).is_multiple_of(64));
+            unsafe {
+                rf_fused_round(state.as_ptr().cast(), u.as_mut_ptr().cast(), dst);
+            }
+            let mut m = RC[round - 1];
+            while m != 0 {
+                let z = m.trailing_zeros() as usize;
+                m &= m - 1;
+                u[z] = u[z].map(|w| !w);
+            }
+            std::mem::swap(state, u);
+            if round != 12 {
+                continue;
+            }
+            for lane in 0..STATE_LANES {
+                for w in 0..BLOCK_WORDS {
+                    for z in 0..64 {
+                        rows[z] = state[64 * lane + z][w];
+                    }
+                    transpose64(&mut rows);
+                    emit(lane, w, &rows);
+                }
+            }
+        }
+    });
+}
+
+/// Rounds `1..=12` of a tree block (`Rounds24` on AVX-512), writing rounds `1..=12` into `slot` and
+/// post-round-12 middle lanes via `commit_mid(lane, w, words64)`. Call [`TreeFill`] afterwards to fill
+/// rounds `13..=24` from the middle lanes stored in `stack[MID * n..]`.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+pub(crate) unsafe fn block_rounds_1_to_12(
+    inputs: &[[u64; STATE_LANES]],
+    slot: Slot,
+    mut commit_mid: impl FnMut(usize, usize, &[u64; 64]),
+) {
+    debug_assert_eq!(slot.layout, ExtentLayout::Rounds24);
+    with_state_pair(|state, u| {
+        let mut rows = [0u64; 64];
+        for lane in 0..STATE_LANES {
+            for w in 0..BLOCK_WORDS {
+                for (i, row) in rows.iter_mut().enumerate() {
+                    *row = inputs.get(64 * w + i).map_or(0, |x| x[lane]);
+                }
+                transpose64(&mut rows);
+                for z in 0..64 {
+                    state[64 * lane + z][w] = rows[z];
+                }
+            }
+        }
+        for round in 1..=12 {
+            let dst = unsafe { slot.base.add((round - 1) * slot.stride) };
+            debug_assert!((dst as usize).is_multiple_of(64));
+            unsafe {
+                rf_fused_round(state.as_ptr().cast(), u.as_mut_ptr().cast(), dst);
+            }
+            let mut m = RC[round - 1];
+            while m != 0 {
+                let z = m.trailing_zeros() as usize;
+                m &= m - 1;
+                u[z] = u[z].map(|w| !w);
+            }
+            std::mem::swap(state, u);
+        }
+        for lane in 0..STATE_LANES {
+            for w in 0..BLOCK_WORDS {
+                for z in 0..64 {
+                    rows[z] = state[64 * lane + z][w];
+                }
+                transpose64(&mut rows);
+                commit_mid(lane, w, &rows);
+            }
+        }
+    });
+}
+
+/// Rounds `13..=24` of a tree block (`Rounds24` on AVX-512), reading post-round-12 lanes directly from
+/// `mid_stack` (`stack[MID * n..]`) without an intermediate staging buffer.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+unsafe fn block_rounds_13_to_24(mid_stack: *const u64, n: usize, row_base: usize, slot: Slot) {
+    debug_assert_eq!(slot.layout, ExtentLayout::Rounds24);
+    with_state_pair(|state, u| {
+        let mut rows = [0u64; 64];
+        for lane in 0..STATE_LANES {
+            for w in 0..BLOCK_WORDS {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(mid_stack.add(lane * n + row_base + 64 * w), rows.as_mut_ptr(), 64);
+                }
+                transpose64(&mut rows);
+                for z in 0..64 {
+                    state[64 * lane + z][w] = rows[z];
+                }
+            }
+        }
+        for round in 13..=ROUNDS {
+            let dst = unsafe { slot.base.add((round - 1) * slot.stride) };
+            debug_assert!((dst as usize).is_multiple_of(64));
+            unsafe {
+                rf_fused_round(state.as_ptr().cast(), u.as_mut_ptr().cast(), dst);
+            }
+            if round < ROUNDS {
+                let mut m = RC[round - 1];
+                while m != 0 {
+                    let z = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    u[z] = u[z].map(|w| !w);
+                }
+                std::mem::swap(state, u);
+            }
+        }
+    });
+}
+
+/// Rounds `1..=24` of a zero-midstate tree block (`Rounds24` on AVX-512), reading raw input columns
+/// directly from `raw_stack` (`stack[0 .. 8 * n]`, 4 columns for leaves `row_base >= n/2` and 8 columns
+/// for parents `row_base < n/2`). Eliminates all committed midstate writes/reads and lets ALL 24 rounds
+/// overlap with `commit0` inside [`TreeFill`].
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+unsafe fn block_rounds_1_to_24_from_raw(raw_stack: *const u64, n: usize, row_base: usize, slot: Slot) {
+    debug_assert_eq!(slot.layout, ExtentLayout::Rounds24);
+    let leaf = row_base >= n / 2;
+    let k = if leaf { 4 } else { 8 };
+    let tag = if leaf { super::tree::TAG_ITEM } else { super::tree::TAG_NODE };
+    with_state_pair(|state, u| {
+        for z in 0..8 {
+            state[z] = [0u64.wrapping_sub(u64::from((tag >> z) & 1)); BLOCK_WORDS];
+        }
+        let mut rows = [0u64; 64];
+        for c in 0..k {
+            for w in 0..BLOCK_WORDS {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(raw_stack.add(c * n + row_base + 64 * w), rows.as_mut_ptr(), 64);
+                }
+                transpose64(&mut rows);
+                for z in 0..64 {
+                    state[8 + 64 * c + z][w] = rows[z];
+                }
+            }
+        }
+        let end = 8 + 64 * k;
+        state[end..].fill([0; BLOCK_WORDS]);
+        state[end] = [!0; BLOCK_WORDS];
+        state[16 * 64 + 63] = [!0; BLOCK_WORDS];
+        for round in 1..=ROUNDS {
+            let dst = unsafe { slot.base.add((round - 1) * slot.stride) };
+            debug_assert!((dst as usize).is_multiple_of(64));
+            unsafe {
+                rf_fused_round(state.as_ptr().cast(), u.as_mut_ptr().cast(), dst);
+            }
+            if round < ROUNDS {
+                let mut m = RC[round - 1];
+                while m != 0 {
+                    let z = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    u[z] = u[z].map(|w| !w);
+                }
+                std::mem::swap(state, u);
+            }
+        }
+    });
+}
+
+/// Deferred tree witness generator that runs concurrently with `commit0` and finishes any remaining
+/// blocks cooperatively on the thread pool via [`Self::claim_all`]:
+/// - `from_raw = false`: computes rounds `13..=24` from committed midstate `stack[MID * n..]` (`D = 12, S = 2`).
+/// - `from_raw = true`: computes ALL rounds `1..=24` from raw tree inputs `stack[0 .. 8 * n]` (Strike 2B `D = 24, S = 1`).
+pub struct TreeFill {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    slots: Vec<Slot>,
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    mid_stack: SendPtr<u64>,
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    n: usize,
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    from_raw: bool,
+    written: usize,
+    next: std::sync::atomic::AtomicUsize,
+    states: Vec<std::sync::atomic::AtomicU8>,
+}
+
+impl TreeFill {
+    pub fn empty() -> Self {
+        Self {
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            slots: Vec::new(),
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            mid_stack: SendPtr(std::ptr::null_mut()),
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            n: 0,
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            from_raw: false,
+            written: 0,
+            next: std::sync::atomic::AtomicUsize::new(0),
+            states: Vec::new(),
+        }
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[allow(dead_code)]
+    pub(crate) fn new(slots: Vec<Slot>, mid_stack: *const u64, n: usize) -> Self {
+        Self::new_with_pre(slots, mid_stack, n, 0)
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[allow(dead_code)]
+    pub(crate) fn new_with_pre(slots: Vec<Slot>, mid_stack: *const u64, n: usize, pre: usize) -> Self {
+        let written = slots.len();
+        let pre = pre.min(written);
+        let states = (0..written)
+            .map(|g| std::sync::atomic::AtomicU8::new(if g < pre { 2 } else { 0 }))
+            .collect();
+        Self {
+            slots,
+            mid_stack: SendPtr(mid_stack.cast_mut()),
+            n,
+            from_raw: false,
+            written,
+            next: std::sync::atomic::AtomicUsize::new(pre),
+            states,
+        }
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[allow(dead_code)]
+    pub(crate) fn new_from_raw(slots: Vec<Slot>, raw_stack: *const u64, n: usize) -> Self {
+        Self::new_from_raw_with_pre(slots, raw_stack, n, 0)
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[allow(dead_code)]
+    pub(crate) fn new_from_raw_with_pre(slots: Vec<Slot>, raw_stack: *const u64, n: usize, pre: usize) -> Self {
+        let written = slots.len();
+        let pre = pre.min(written);
+        let states = (0..written)
+            .map(|g| std::sync::atomic::AtomicU8::new(if g < pre { 2 } else { 0 }))
+            .collect();
+        Self {
+            slots,
+            mid_stack: SendPtr(raw_stack.cast_mut()),
+            n,
+            from_raw: true,
+            written,
+            next: std::sync::atomic::AtomicUsize::new(pre),
+            states,
+        }
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.next.load(std::sync::atomic::Ordering::Relaxed) >= self.written
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[inline]
+    unsafe fn fill_one(&self, g: usize) {
+        if self.from_raw {
+            unsafe { block_rounds_1_to_24_from_raw(self.mid_stack.0.cast_const(), self.n, g << 9, self.slots[g]) };
+        } else {
+            unsafe { block_rounds_13_to_24(self.mid_stack.0.cast_const(), self.n, g << 9, self.slots[g]) };
+        }
+        unsafe { core::arch::x86_64::_mm_sfence() };
+        self.states[g].store(2, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Ensure block `g` has all deferred rounds populated and fenced before returning.
+    #[inline]
+    pub fn ensure_block(&self, g: usize) {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        {
+            if g >= self.written {
+                return;
+            }
+            if self.states[g].load(std::sync::atomic::Ordering::Acquire) == 2 {
+                return;
+            }
+            if self.states[g]
+                .compare_exchange(
+                    0,
+                    1,
+                    std::sync::atomic::Ordering::AcqRel,
+                    std::sync::atomic::Ordering::Acquire,
+                )
+                .is_ok()
+            {
+                // SAFETY: `g` claimed exclusively via `0 -> 1` CAS.
+                unsafe { self.fill_one(g) };
+                return;
+            }
+            while self.states[g].load(std::sync::atomic::Ordering::Acquire) != 2 {
+                std::hint::spin_loop();
+            }
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        let _ = g;
+    }
+
+    /// Claim and execute blocks until all `written` blocks have their deferred rounds populated.
+    pub fn run_until_done(&self) {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        {
+            loop {
+                let g = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if g >= self.written {
+                    break;
+                }
+                if self.states[g]
+                    .compare_exchange(
+                        0,
+                        1,
+                        std::sync::atomic::Ordering::AcqRel,
+                        std::sync::atomic::Ordering::Acquire,
+                    )
+                    .is_ok()
+                {
+                    // SAFETY: `g` claimed exclusively via `0 -> 1` CAS; `mid_stack` and `slots[g]` outlive `TreeFill`.
+                    unsafe { self.fill_one(g) };
+                }
+            }
+        }
+    }
+
+    /// Pre-fill the first `pre` blocks in parallel on the thread pool.
+    pub fn fill_pre(&self, pre: usize) {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        {
+            let pre = pre.min(self.written);
+            if pre > 0 {
+                parallel::for_each(pre, |g| unsafe { self.fill_one(g) });
+            }
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        let _ = pre;
+    }
+
+    /// Finish any remaining blocks in parallel on the thread pool (caller must also join any background thread).
+    pub fn claim_all(&self) {
+        if !self.is_done() {
+            parallel::for_each(parallel::num_threads(), |_| self.run_until_done());
+        }
+        for g in 0..self.written {
+            self.ensure_block(g);
+        }
+    }
+}
+
 unsafe fn block_from(
     depth: usize,
     inputs: &[[u64; STATE_LANES]],
     slot: Option<Slot>,
     input: bool,
     odd: bool,
+    commit: impl FnMut(usize, usize, &[u64; 64]),
+) {
+    unsafe { block_from_core(depth, inputs, slot, input, odd, false, commit, |_, _, _| {}) }
+}
+
+/// Tree-witness block generation (`input = false`) that also emits post-round-24 output lanes
+/// `(lane, w, words64)` directly from the final round state without a second Keccak pass.
+pub(crate) unsafe fn block_from_with_output(
+    depth: usize,
+    inputs: &[[u64; STATE_LANES]],
+    slot: Option<Slot>,
+    odd: bool,
+    commit: impl FnMut(usize, usize, &[u64; 64]),
+    on_output: impl FnMut(usize, usize, &[u64; 64]),
+) {
+    unsafe { block_from_core(depth, inputs, slot, false, odd, true, commit, on_output) }
+}
+
+unsafe fn block_from_core(
+    depth: usize,
+    inputs: &[[u64; STATE_LANES]],
+    slot: Option<Slot>,
+    input: bool,
+    odd: bool,
+    emit_output: bool,
     mut commit: impl FnMut(usize, usize, &[u64; 64]),
+    mut on_output: impl FnMut(usize, usize, &[u64; 64]),
 ) {
     use std::cell::RefCell;
     thread_local! {
@@ -462,12 +937,10 @@ unsafe fn block_from(
         let stream = Stream::new();
         let store = |round: usize, words: &[Word]| {
             if let Some(slot) = slot {
-                let idx = if slot.packed {
-                    packed_round_slot(round)
-                } else if odd || !derived_round(round) {
-                    Some(round)
-                } else {
-                    None
+                let idx = match slot.layout {
+                    ExtentLayout::Packed13 => packed_round_slot(round),
+                    ExtentLayout::Rounds24 => round.checked_sub(1),
+                    ExtentLayout::Full25 => if odd || !derived_round(round) { Some(round) } else { None },
                 };
                 if let Some(idx) = idx {
                     // SAFETY: the slot holds a block of every stored round.
@@ -479,6 +952,48 @@ unsafe fn block_from(
         if input {
             store(0, state);
             lanes(0, state);
+        }
+        // Fast AVX-512 path using zero-copy `rf_fused_round` (`vmovntdq` directly into 64B-aligned `slot`) when all
+        // rounds `1..=last` are stored.
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        if let Some(sl) = slot
+            && odd
+            && matches!(sl.layout, ExtentLayout::Rounds24 | ExtentLayout::Full25)
+        {
+            for round in 1..=last {
+                let idx = sl.layout.slot_index(round).expect("round >= 1");
+                let dst = unsafe { sl.base.add(idx * sl.stride) };
+                debug_assert!((dst as usize).is_multiple_of(64));
+                unsafe {
+                    rf_fused_round(state.as_ptr().cast(), u.as_mut_ptr().cast(), dst);
+                }
+                let rc = RC[round - 1];
+                if round < last || emit_output {
+                    for z in 0..64 {
+                        if (rc >> z) & 1 == 1 {
+                            u[z] = u[z].map(|w| !w);
+                        }
+                    }
+                    std::mem::swap(state, u);
+                    if round.is_multiple_of(depth) && round < ROUNDS {
+                        lanes(round / depth, state);
+                    }
+                }
+            }
+            if emit_output {
+                let mut rows = [0u64; 64];
+                for lane in 0..STATE_LANES {
+                    for w in 0..BLOCK_WORDS {
+                        for z in 0..64 {
+                            rows[z] = state[64 * lane + z][w];
+                        }
+                        transpose64(&mut rows);
+                        on_output(lane, w, &rows);
+                    }
+                }
+            }
+            unsafe { core::arch::x86_64::_mm_sfence() };
+            return;
         }
         for round in 1..=last {
             let prev_committed = round > 1 && (round - 1).is_multiple_of(depth) && (round - 1) < ROUNDS;
@@ -496,7 +1011,7 @@ unsafe fn block_from(
             }
             store(round, u);
             let commit = round.is_multiple_of(depth) && round < ROUNDS;
-            if fast && !commit {
+            if fast && !commit && !(emit_output && round == last) {
                 continue;
             }
             for lane in 0..STATE_LANES {
@@ -512,6 +1027,18 @@ unsafe fn block_from(
             }
             if commit {
                 lanes(round / depth, state);
+            }
+        }
+        if emit_output {
+            let mut rows = [0u64; 64];
+            for lane in 0..STATE_LANES {
+                for w in 0..BLOCK_WORDS {
+                    for z in 0..64 {
+                        rows[z] = state[64 * lane + z][w];
+                    }
+                    transpose64(&mut rows);
+                    on_output(lane, w, &rows);
+                }
             }
         }
     });
@@ -632,15 +1159,102 @@ impl Witness {
     /// the last slot is zeroed, so a caller whose spare slots carry other columns (§cpu) passes
     /// the states' prefix alone. The blocks after the last input are run once, as the padding block.
     pub fn generate(shape: Shape, inputs: &[[u64; STATE_LANES]], committed: &mut [F64]) -> Self {
+        let nb = shape.n_blocks();
+        if nb <= 64 && nb > 1 && inputs.len() == shape.n() {
+            let mut mask = 0u64;
+            for (g, rows) in inputs.chunks_exact(BLOCK).enumerate() {
+                if rows.as_flattened().iter().all(|&x| x == 0) {
+                    mask |= 1 << g;
+                }
+            }
+            if mask.count_ones() >= 2 {
+                return Self::generate_shared(shape, inputs, committed, mask);
+            }
+        }
+        Self::generate_into(shape, inputs, Column::new(shape, committed), false)
+    }
+
+    /// Run one representative of the identical blocks. Every actual state,
+    /// including the middle lanes, is still in the committed column.
+    fn generate_shared(shape: Shape, inputs: &[[u64; STATE_LANES]], committed: &mut [F64], mask: u64) -> Self {
+        let first = mask.trailing_zeros() as usize;
+        let live: Vec<usize> = (0..shape.n_blocks()).filter(|&g| g == first || mask >> g & 1 == 0).collect();
+        let mut extent = Extent::new(0, live.len());
+        let slots: Vec<_> = (0..live.len()).map(|i| extent.slot(i)).collect();
         let column = Column::new(shape, committed);
-        Self::generate_into(shape, inputs, column, false)
+        parallel::for_each(live.len(), |i| {
+            let g = live[i];
+            let stream = Stream::new();
+            // SAFETY: task i owns physical slot i and logical block g.
+            unsafe {
+                block(shape.depth, &inputs[g * BLOCK..][..BLOCK], Some(slots[i]), |s, w, words| {
+                    column.write(&stream, s, g, 64 * w, words)
+                });
+            }
+        });
+        // The parallel pass has finished all writes to the representative.
+        parallel::chunks_mut(&mut committed[..shape.slots() * shape.n()], shape.n(), |_, slot| {
+            let src = first * BLOCK;
+            let mut rest = mask & (mask - 1);
+            while rest != 0 {
+                slot.copy_within(src..src + BLOCK, rest.trailing_zeros() as usize * BLOCK);
+                rest &= rest - 1;
+            }
+        });
+        Self {
+            shape,
+            extents: vec![extent],
+            written: shape.n_blocks(),
+            padding: None,
+            derived: false,
+            zero_blocks: mask,
+        }
+    }
+
+    pub(crate) fn zero_blocks(&self) -> u64 {
+        self.zero_blocks
+    }
+
+    /// Combine the equality weights of identical inputs within each
+    /// segment. A positive shift selects that many low bits of subgroups
+    /// per block. A negative one requires a whole aligned run of blocks.
+    pub(crate) fn merge_zero_weights(&self, eq: &mut [F128], shift: i32) {
+        let mask = self.zero_blocks;
+        if mask == 0 { return; }
+        assert!((-1..=3).contains(&shift));
+        let span = 1usize << (-shift).max(0);
+        let parts = 1usize << shift.max(0);
+        let width = self.shape.n_blocks() / span * parts;
+        debug_assert_eq!(eq.len() % width, 0);
+        let full = (1u64 << span) - 1;
+        for weights in eq.chunks_exact_mut(width) {
+            let mut first: Option<&mut F128> = None;
+            for (i, w) in weights.iter_mut().enumerate() {
+                let g = i / parts * span;
+                if (mask >> g) & full == full {
+                    if let Some(rep) = &mut first {
+                        **rep += *w;
+                        *w = F128::ZERO;
+                    } else {
+                        first = Some(w);
+                    }
+                }
+            }
+        }
     }
 
     /// lvm6 `placed-witness`: [`Self::generate`] that writes committed slots `skip..` to slots `to..` of `stack`
     /// and nothing else (the same words as `generate` followed by moving them there).
     pub fn generate_placed(shape: Shape, inputs: &[[u64; STATE_LANES]], stack: &mut [F64], skip: usize, to: usize) -> Self {
         let column = Column::placed(shape, stack, skip, to);
-        Self::generate_into(shape, inputs, column, true)
+        // On AVX-512, store all 24 rounds via `rf_fused_round` (`vmovntdq`, zero cache pollution, eliminates all
+        // `derive-odd` recomputations during §6.2 tree). Keep `derive-odd` on non-AVX-512 or when `LVM6_DERIVE_ODD=1`.
+        let derived = if cfg!(all(target_arch = "x86_64", target_feature = "avx512f")) {
+            std::env::var("LVM6_DERIVE_ODD").is_ok_and(|v| v == "1")
+        } else {
+            true
+        };
+        Self::generate_into(shape, inputs, column, derived)
     }
 
     fn generate_into(shape: Shape, inputs: &[[u64; STATE_LANES]], column: Column, derived: bool) -> Self {
@@ -651,6 +1265,8 @@ impl Witness {
         let input = column.skip < STATE_LANES;
         let mut extent = if derived && !input {
             Extent::new_packed(0, written)
+        } else if !input {
+            Extent::new_rounds24(0, written)
         } else {
             Extent::new(0, written)
         };
@@ -671,6 +1287,13 @@ impl Witness {
         });
         // SAFETY: the blocks below `written` were run into `extent` just above.
         let mut witness = unsafe { Self::from_extents(shape, vec![extent], written, padding.map(|(extent, _)| extent)) };
+        witness.derived = derived;
+        witness
+    }
+
+    /// Construct a `Witness` from a pre-populated single tree `Extent` (all `written == shape.n_blocks()` written).
+    pub(crate) unsafe fn from_tree_extent(shape: Shape, extent: Extent, written: usize, derived: bool) -> Self {
+        let mut witness = unsafe { Self::from_extents(shape, vec![extent], written, None) };
         witness.derived = derived;
         witness
     }
@@ -745,6 +1368,7 @@ impl Witness {
             written,
             padding,
             derived: false,
+            zero_blocks: 0,
         }
     }
 
@@ -772,16 +1396,26 @@ impl Witness {
         if !self.is_derived(round, g) {
             return self.stored(round, g);
         }
-        let (state, out) = scratch.buffers(cfg!(not(all(target_arch = "x86_64", target_feature = "avx512f"))));
+        let (state, out) = scratch.buffers(true);
         next_layer(self.stored(round - 1, g), round, state, out);
         out.as_flattened()
     }
 
+    #[inline(always)]
     fn stored(&self, round: usize, g: usize) -> &[u64] {
         if g >= self.written {
             let padding = self.padding.as_ref().expect("a block of the batch");
             return padding.round(round, padding.first);
         }
+        let mask = self.zero_blocks;
+        let g = if mask == 0 {
+            g
+        } else if mask >> g & 1 != 0 {
+            mask.trailing_zeros() as usize
+        } else {
+            // All marked predecessors except the first were omitted.
+            g - ((mask & (mask - 1)) & ((1u64 << g) - 1)).count_ones() as usize
+        };
         let extent = self.extents.iter().find(|e| g < e.end()).expect("a written block");
         extent.round(round, g)
     }

@@ -156,11 +156,35 @@ impl<'o> Transcript<'o> {
     /// `G(g)` where the prover also needs the challenge to be `usable` (e.g. leanVM's layer point `s ∉ K`): the
     /// least nonce whose draw passes the PoW and is usable. V checks only the PoW (it accepts any passing nonce).
     pub fn ground_with(&mut self, g: u32, usable: impl Fn(E) -> bool) -> E {
-        assert!((1..=32).contains(&g), "a group's grind is 1..=32 bits");
+        assert!((1..=32).contains(&g) || (crate::params::B_OOD2 && g == 0), "a group's grind is 1..=32 bits");
         let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
         prefix.extend_from_slice(&self.st);
         prefix.extend_from_slice(&self.buf);
-        let (nonce, a, asked) = least_nonce(self.o, &prefix, g, &usable);
+        // L11a B_OOD2: grind 0, the nonce is the constant 0 (one query)
+        let (nonce, a, asked) = match tamper::ground(self.o, &prefix, g) {
+            Some(t) => t,
+            None if g == 0 => {
+                let mut q = prefix.clone();
+                q.extend_from_slice(&0u64.to_le_bytes());
+                (0, oracle::ask(self.o, &q), 1)
+            }
+            None => least_nonce(self.o, &prefix, g, &usable),
+        };
+        self.candidates += asked;
+        self.absorb(&nonce.to_le_bytes());
+        prefix.extend_from_slice(&nonce.to_le_bytes());
+        self.nonces += 1;
+        self.in_group = true;
+        self.chain_step(prefix, a)
+    }
+
+    /// L11a B_FRAC: `G` at a fractional threshold `T`: the least nonce whose draw has PoW lane `< T`, absorbed last.
+    pub fn ground_t(&mut self, t: u64) -> E {
+        assert!(crate::params::B_FRAC && t >= 1 << 32, "a fractional threshold is a B_FRAC group's, at most 32 bits");
+        let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
+        prefix.extend_from_slice(&self.st);
+        prefix.extend_from_slice(&self.buf);
+        let (nonce, a, asked) = least_nonce_t(self.o, &prefix, t);
         self.candidates += asked;
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
@@ -200,13 +224,36 @@ impl<'o> Transcript<'o> {
     /// `OPEN(i)` of `tree` at `positions` (in drawn order, repeats included): each opening's leaf bytes and
     /// siblings go to `BODY` (not absorbed), and V's `1 + ht − lv` queries with their answers to the trace.
     pub fn open(&mut self, tree: &Tree6, positions: &[usize], leaf: &dyn Fn(usize, &mut Vec<u8>)) {
+        self.open_cached(tree, positions, leaf, None);
+    }
+
+    /// Same as [`Self::open`], supplying `cache` for a pruned [`Tree6`].
+    pub fn open_cached(
+        &mut self,
+        tree: &Tree6,
+        positions: &[usize],
+        leaf: &dyn Fn(usize, &mut Vec<u8>),
+        cache: Option<&merkle::SubtreeCache>,
+    ) {
         let mut b = Vec::new();
         for &p in positions {
             b.clear();
             leaf(p, &mut b);
-            tree.opening_trace(p, &b, &mut self.trace);
+            if tamper::open(tree.ht) {
+                // dev tamper: a wrong leaf byte, its opening's queries asked of the oracle (an honest trace of a
+                // wrong opening: V's path ends off the cap)
+                b[0] ^= 1;
+                let sib = tree.siblings_cached(p, cache);
+                merkle::opening_trace_asked(self.o, p, &b, &sib, &mut self.trace);
+                self.body.extend_from_slice(&b);
+                for s in sib {
+                    self.body.extend_from_slice(&s);
+                }
+                continue;
+            }
+            tree.opening_trace_cached(p, &b, &mut self.trace, cache);
             self.body.extend_from_slice(&b);
-            for s in tree.siblings(p) {
+            for s in tree.siblings_cached(p, cache) {
                 self.body.extend_from_slice(&s);
             }
         }
@@ -223,15 +270,45 @@ impl<'o> Transcript<'o> {
     }
 
     /// Compact `OPEN(i)` of `tree` at `positions` (`CompactBCodec.openCompressed`): writes deduplicated leaf rows
-    /// and pruned sibling digests to `payload` (NOT `self.body`), and appends the level-major queries to `self.trace`.
+    /// (stripping `zeros` known zero bytes and `tail_omit` trailing recoverable bytes) and pruned sibling digests
+    /// to `payload` (NOT `self.body`), and appends the level-major queries to `self.trace`.
     pub fn open_compact(
         &mut self,
         tree: &Tree6,
         positions: &[usize],
+        zeros: usize,
+        tail_omit: usize,
         leaf: &dyn Fn(usize, &mut Vec<u8>),
         payload: &mut Vec<u8>,
     ) {
-        tree.open_compact(positions, leaf, payload, &mut self.trace);
+        self.open_compact_cached(tree, positions, zeros, tail_omit, leaf, payload, None);
+    }
+
+    /// Same as [`Self::open_compact`], supplying `cache` for a pruned [`Tree6`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_compact_cached(
+        &mut self,
+        tree: &Tree6,
+        positions: &[usize],
+        zeros: usize,
+        tail_omit: usize,
+        leaf: &dyn Fn(usize, &mut Vec<u8>),
+        payload: &mut Vec<u8>,
+        cache: Option<&merkle::SubtreeCache>,
+    ) {
+        tree.open_compact_cached(positions, zeros, tail_omit, leaf, payload, &mut self.trace, cache);
+    }
+
+    /// Physical-order (`SmallCapsFallback`) truncated Merkle opening: records exact `physicalOrder` queries
+    /// to `self.trace` without writing to `self.body` or packing a compact payload.
+    pub fn open_physical_cached(
+        &mut self,
+        tree: &Tree6,
+        positions: &[usize],
+        leaf: &dyn Fn(usize, &mut Vec<u8>),
+        cache: Option<&merkle::SubtreeCache>,
+    ) {
+        tree.open_physical_cached(positions, leaf, &mut self.trace, cache);
     }
 
     /// Deterministic adaptive PoW position draw for compact multiproofs: scans PoW-passing nonces in increasing
@@ -240,42 +317,157 @@ impl<'o> Transcript<'o> {
     pub fn draw_positions_adaptive(
         &mut self,
         l: &crate::params::Level,
+        zeros: usize,
+        tail_omit: usize,
         target_bytes: usize,
         max_tries: usize,
     ) -> (Vec<usize>, usize) {
+        self.draw_positions_adaptive_t(l, None, zeros, tail_omit, target_bytes, max_tries)
+    }
+
+    /// [`Transcript::draw_positions_adaptive`]; L11a B_FRAC: with `Some(T)`, the PoW test is `lane < T` (the level's
+    /// `grind_query` is then `⌈64 − log₂ T⌉`, for the window size only).
+    pub fn draw_positions_adaptive_t(
+        &mut self,
+        l: &crate::params::Level,
+        t_pow: Option<u64>,
+        zeros: usize,
+        tail_omit: usize,
+        target_bytes: usize,
+        max_tries: usize,
+    ) -> (Vec<usize>, usize) {
+        let (p, sz, _) = self.draw_positions_until_t(l, t_pow, zeros, tail_omit, target_bytes, max_tries, u64::MAX);
+        (p, sz)
+    }
+
+    /// Same transcript as draw_positions_adaptive_t, with an exclusive
+    /// nonce bound on optional attempts. A pass is always required.
+    /// Return the committed nonce so the caller can debit a deterministic
+    /// budget independent of overfetch by either oracle implementation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_positions_until_t(
+        &mut self,
+        l: &crate::params::Level,
+        t_pow: Option<u64>,
+        zeros: usize,
+        tail_omit: usize,
+        target_bytes: usize,
+        max_tries: usize,
+        until: u64,
+    ) -> (Vec<usize>, usize, u64) {
         assert!((1..=32).contains(&l.grind_query), "a group's grind is 1..=32 bits");
+        let t_pow = t_pow.unwrap_or(1u64 << (64 - l.grind_query));
         assert!(max_tries >= 1);
+        let wire_leaf = l.leaf_bytes - zeros - tail_omit;
         let mut prefix = Vec::with_capacity(32 + self.buf.len() + 8);
         prefix.extend_from_slice(&self.st);
         prefix.extend_from_slice(&self.buf);
         let n_draws = l.position_draws();
+        let n_extra = n_draws.saturating_sub(1);
         let path = l.path();
-        let mut from = 0u64;
-        let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
-        for _ in 0..max_tries {
-            let (nonce, a0, asked) = next_pow_nonce(self.o, &prefix, from, l.grind_query);
-            self.candidates += asked;
-            from = nonce + 1;
+        let from = 0u64;
+        const MAX_DRAWS: usize = 32;
+        let eval_buf = |o: &dyn Oracle, a0: Digest, extra_out: &mut [Digest], pos_out: &mut [usize]| -> usize {
             let mut cur_st = a0;
-            let mut draws = Vec::with_capacity(n_draws);
-            let mut extra = Vec::with_capacity(n_draws.saturating_sub(1));
-            draws.push(codec::chi(&a0));
-            for _ in 1..n_draws {
-                cur_st = oracle::ask(self.o, &cur_st);
-                extra.push(cur_st);
-                draws.push(codec::chi(&cur_st));
+            if n_draws <= MAX_DRAWS {
+                let mut draws = [[0u64; 2]; MAX_DRAWS];
+                draws[0] = codec::chi(&a0);
+                for d in 1..n_draws {
+                    cur_st = oracle::ask(o, &cur_st);
+                    extra_out[d - 1] = cur_st;
+                    draws[d] = codec::chi(&cur_st);
+                }
+                merkle::positions_into(&draws[..n_draws], l.ht, pos_out);
+            } else {
+                let mut draws = Vec::with_capacity(n_draws);
+                draws.push(codec::chi(&a0));
+                for d in 1..n_draws {
+                    cur_st = oracle::ask(o, &cur_st);
+                    extra_out[d - 1] = cur_st;
+                    draws.push(codec::chi(&cur_st));
+                }
+                merkle::positions_into(&draws, l.ht, pos_out);
             }
-            let pos = merkle::positions(&draws, l.ht, l.queries);
-            let sz = merkle::compact_batch_bytes(&pos, path, l.leaf_bytes);
-            let take = best.as_ref().is_none_or(|b| sz < b.4);
-            if take {
-                best = Some((nonce, a0, extra, pos, sz));
+            merkle::compact_batch_bytes(pos_out, path, wire_leaf)
+        };
+        let (nonce, a0, extra, pos, sz) = if let Some((nonce, a0, cached, sz, asked)) = self.o.find_pow_matching_t(
+            &prefix,
+            from,
+            t_pow,
+            until,
+            max_tries,
+            target_bytes,
+            n_extra,
+            l.queries,
+            &eval_buf,
+        ) {
+            self.candidates += asked;
+            let (extra, pos) = cached.unwrap_or_else(|| {
+                let mut extra = vec![[0u8; 32]; n_extra];
+                let mut pos = vec![0usize; l.queries];
+                let _ = eval_buf(self.o, a0, &mut extra, &mut pos);
+                (extra, pos)
+            });
+            (nonce, a0, extra, pos, sz)
+        } else {
+            let eval_hit = |o: &dyn Oracle, nonce: u64, a0: Digest| -> (u64, Digest, Vec<Digest>, Vec<usize>, usize) {
+                let mut extra = vec![[0u8; 32]; n_extra];
+                let mut pos = vec![0usize; l.queries];
+                let sz = eval_buf(o, a0, &mut extra, &mut pos);
+                (nonce, a0, extra, pos, sz)
+            };
+            let mut best: Option<(u64, Digest, Vec<Digest>, Vec<usize>, usize)> = None;
+            if max_tries == 1 {
+                let (nonce, a0, asked) = next_pow_nonce_t(self.o, &prefix, from, t_pow);
+                self.candidates += asked;
+                best = Some(eval_hit(self.o, nonce, a0));
+            } else {
+                // Reuse each fetched nonce window across all passing nonces in strictly increasing order before
+                // asking the next window, preserving bit-identical nonce selection with `find_pow_matching`.
+                let g = l.grind_query;
+                let w = window(g);
+                let mut answers = vec![[0u8; 32]; w as usize];
+                let mut first = from;
+                let mut tries = 0usize;
+                'search: loop {
+                    let hits = std::sync::Mutex::new(Vec::<usize>::new());
+                    oracle::batch_nonces_then(self.o, &prefix, first, &mut answers, &|off, sub| {
+                        let mut local = Vec::new();
+                        for (i, a) in sub.iter().enumerate() {
+                            if codec::pow_ok_t(a, t_pow) {
+                                local.push(off + i);
+                            }
+                        }
+                        if !local.is_empty() {
+                            hits.lock().unwrap().extend(local);
+                        }
+                    });
+                    self.candidates += w;
+                    let mut hits = hits.into_inner().unwrap();
+                    hits.sort_unstable();
+                    for idx in hits {
+                        let nonce = first + idx as u64;
+                        if nonce >= until && best.is_some() {
+                            break 'search;
+                        }
+                        let cand = eval_hit(self.o, nonce, answers[idx]);
+                        let sz = cand.4;
+                        if best.as_ref().is_none_or(|b| sz < b.4) {
+                            best = Some(cand);
+                        }
+                        tries += 1;
+                        if sz <= target_bytes || tries >= max_tries || nonce >= until {
+                            break 'search;
+                        }
+                    }
+                    first += w;
+                    if first >= until && best.is_some() {
+                        break;
+                    }
+                }
             }
-            if sz <= target_bytes {
-                break;
-            }
-        }
-        let (nonce, a0, extra, pos, sz) = best.unwrap();
+            best.unwrap()
+        };
         self.absorb(&nonce.to_le_bytes());
         prefix.extend_from_slice(&nonce.to_le_bytes());
         self.nonces += 1;
@@ -285,7 +477,7 @@ impl<'o> Transcript<'o> {
             let q = self.st.to_vec();
             self.chain_step(q, a);
         }
-        (pos, sz)
+        (pos, sz, nonce)
     }
 
     /// `BODY` and the trace (V's queries in order, `q₀` and the seed first).
@@ -294,19 +486,19 @@ impl<'o> Transcript<'o> {
     }
 }
 
-/// The least `ν ≥ from` with `pow_ok(O(prefix ‖ LE64 ν), g)`: the nonce, its answer, and candidates hashed.
-fn next_pow_nonce(o: &dyn Oracle, prefix: &[u8], from: u64, g: u32) -> (u64, Digest, u64) {
-    if let Some((v, a, n)) = o.least_pow_nonce(prefix, from, g) {
+/// L11a B_FRAC: the least `ν ≥ from` with `pow_ok_t(O(prefix ‖ LE64 ν), T)`.
+fn next_pow_nonce_t(o: &dyn Oracle, prefix: &[u8], from: u64, t: u64) -> (u64, Digest, u64) {
+    if let Some((v, a, n)) = o.least_pow_nonce_t(prefix, from, t) {
         return (v, a, n);
     }
-    let w = window(g);
+    let w = window(codec::t_ceil_bits(t));
     let mut answers = vec![[0u8; 32]; w as usize];
     let mut first = from;
     let mut asked = 0u64;
     loop {
         let least = std::sync::atomic::AtomicUsize::new(usize::MAX);
         oracle::batch_nonces_then(o, prefix, first, &mut answers, &|off, sub| {
-            if let Some(i) = sub.iter().position(|a| codec::pow_ok(a, g)) {
+            if let Some(i) = sub.iter().position(|a| codec::pow_ok_t(a, t)) {
                 least.fetch_min(off + i, std::sync::atomic::Ordering::Relaxed);
             }
         });
@@ -317,6 +509,11 @@ fn next_pow_nonce(o: &dyn Oracle, prefix: &[u8], from: u64, g: u32) -> (u64, Dig
         }
         first += w;
     }
+}
+
+/// L11a B_FRAC: the least `ν ≥ 0` with `pow_ok_t(O(prefix ‖ LE64 ν), T)`: the nonce, its answer, candidates asked.
+pub fn least_nonce_t(o: &dyn Oracle, prefix: &[u8], t: u64) -> (u64, Digest, u64) {
+    next_pow_nonce_t(o, prefix, 0, t)
 }
 
 /// Candidates a window of the search asks: 64 up to `g = 8` (one round trip on the calling thread), then a
@@ -370,5 +567,123 @@ pub fn least_nonce(o: &dyn Oracle, prefix: &[u8], g: u32, usable: &dyn Fn(E) -> 
             return (first + (from + i) as u64, answers[from + i], first + w);
         }
         first += w;
+    }
+}
+
+/// m2a (dev, refv's negative controls on real proofs; never set in a timed run): one wrong prover message, the rest of
+/// the proof honest. `LVM6_TAMPER_GROUND=g:n`: the `n`-th ground draw of grind `g` (0-based, in transcript order)
+/// takes the least nonce that passes `g − 1` bits and fails `g` (so `V` must reject exactly at that group's PoW).
+/// `LVM6_TAMPER_OPEN=ht:n`: the `n`-th opening of a tree of height `ht` gets its leaf's byte 0 flipped, its queries
+/// asked of the oracle. Read once; unset, every call is one relaxed load.
+pub mod tamper {
+    use super::*;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn spec(var: &str) -> Option<(u32, usize)> {
+        let v = std::env::var(var).ok()?;
+        let (a, b) = v.split_once(':').unwrap_or_else(|| panic!("{var}: A:N"));
+        Some((a.parse().expect("A"), b.parse().expect("N")))
+    }
+    static G: OnceLock<Option<(u32, usize)>> = OnceLock::new();
+    static O: OnceLock<Option<(u32, usize)>> = OnceLock::new();
+    static GN: AtomicUsize = AtomicUsize::new(0);
+    static ON: AtomicUsize = AtomicUsize::new(0);
+
+    pub(super) fn ground(o: &dyn Oracle, prefix: &[u8], g: u32) -> Option<(u64, Digest, u64)> {
+        let (tg, tn) = (*G.get_or_init(|| spec("LVM6_TAMPER_GROUND")))?;
+        if tg != g || GN.fetch_add(1, Ordering::Relaxed) != tn {
+            return None;
+        }
+        let mut q = prefix.to_vec();
+        q.extend_from_slice(&[0; 8]);
+        let at = q.len() - 8;
+        for nu in 0u64.. {
+            q[at..].copy_from_slice(&nu.to_le_bytes());
+            let a = oracle::ask(o, &q);
+            if (g == 1 || codec::pow_ok(&a, g - 1)) && !codec::pow_ok(&a, g) {
+                eprintln!("LVM6_TAMPER_GROUND: ground #{tn} of grind {g}: nonce {nu} (PoW lane {:#018x}: passes {} bits, fails {g})", codec::pow_lane(&a), g - 1);
+                return Some((nu, a, nu + 1));
+            }
+        }
+        unreachable!()
+    }
+
+    pub(super) fn open(ht: u32) -> bool {
+        let Some((th, tn)) = *O.get_or_init(|| spec("LVM6_TAMPER_OPEN")) else { return false };
+        let hit = th == ht && ON.fetch_add(1, Ordering::Relaxed) == tn;
+        if hit {
+            eprintln!("LVM6_TAMPER_OPEN: opening #{tn} of a height-{ht} tree: leaf byte 0 flipped");
+        }
+        hit
+    }
+}
+
+#[cfg(test)]
+mod bounded_search {
+    use super::*;
+    use crate::oracle::Local;
+
+    struct Serial(Local);
+    impl Oracle for Serial {
+        fn name(&self) -> &'static str { "reference" }
+        fn ask(&self, q: &[u8]) -> Digest {
+            self.0.ask(q)
+        }
+    }
+
+    // Enumerate all qualifying hits at small difficulty, then repeat the
+    // search with ends on either side of a hit, ties, and early exhaustion.
+    #[test]
+    fn absolute_windows_agree() {
+        let mut l = crate::params::PB.levels[0];
+        l.grind_query = 9;
+        let threshold = 3u64 << 54;
+        let step = 40;
+        for seed in [0, 1, 23, 47] {
+            let loc = Local::keyed(&[seed; 32]);
+            let single = Serial(loc.clone());
+            let hdr = [9u8; 105];
+            let start = Transcript::start(&loc, &hdr).st;
+            let mut hits = Vec::new();
+            for v in 0u64..50_000 {
+                let mut query = start.to_vec();
+                query.extend_from_slice(&v.to_le_bytes());
+                let mut a = loc.ask(&query);
+                if !codec::pow_ok_t(&a, threshold) {
+                    continue;
+                }
+                let mut draws = vec![codec::chi(&a)];
+                for _ in 1..l.position_draws() {
+                    a = loc.ask(&a);
+                    draws.push(codec::chi(&a));
+                }
+                let pos = merkle::positions(&draws, l.ht, l.queries);
+                let score = merkle::compact_batch_bytes(&pos, l.path(), l.leaf_bytes - step);
+                hits.push((pos, score, v));
+                if hits.len() == 24 { break }
+            }
+            assert_eq!(hits.len(), 24);
+            let mut ends = vec![0, 1, 255, 256, 257, 1024, 4096, 4097, u64::MAX];
+            for i in [0, 1, 3, 11] {
+                ends.extend([hits[i].2, hits[i].2 + 1]);
+            }
+            for until in ends {
+                for maximum in [1, 2, 7, 23] {
+                    for bound in [0, hits[2].1, hits[5].1, usize::MAX] {
+                        let n = hits.partition_point(|t| t.2 < until).max(1).min(maximum);
+                        let expected = hits[..n].iter().find(|t| t.1 <= bound)
+                            .or_else(|| hits[..n].iter().min_by_key(|t| (t.1, t.2))).unwrap();
+                        let run = |o: &dyn Oracle| {
+                            let mut tr = Transcript::start(o, &hdr);
+                            let ans = tr.draw_positions_until_t(&l, Some(threshold), 0, step, bound, maximum, until);
+                            assert_eq!(&ans, expected);
+                            tr.finish()
+                        };
+                        assert_eq!(run(&loc), run(&single));
+                    }
+                }
+            }
+        }
     }
 }
