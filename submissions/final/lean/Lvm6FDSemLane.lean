@@ -793,7 +793,7 @@ theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
 
 theorem hasOut_laneIRL (N ℓ m B : ℕ) : hasOutL (laneIR N ℓ m B) = false := by
   simp [hasOutL, laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
-    bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
+    bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaScanBit, arithIR, addK, fwdNIR, fStepN,
     flevelNIR, fpairNBody, farithIR]
 
 /-- The lane's front: zero, syndromes, correction leave `gIn` on `V` and `0` on the coset. -/

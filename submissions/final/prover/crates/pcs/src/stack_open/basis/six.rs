@@ -61,31 +61,50 @@ pub(crate) fn initial_basis6(
     let mut terms = Terms {
         lane_vars,
         low_vars,
+        bm_words: 0,
         gamma: Vec::new(),
+        claim_active: Vec::new(),
         ranges: Vec::new(),
         patterns: Vec::new(),
         rings: Vec::new(),
         repeats: if low_vars == LOW_VARS { equal_blocks(stack) } else { Vec::new() },
     };
     let mut lanes: Vec<F128> = Vec::new();
-    for (c, claim) in points.iter().enumerate() {
+    // Deduplicate point claims sharing identical `factors[..lane_vars]` (same `low` and `mid`, hence same `gamma`
+    // and `pi`), accumulating their lane weights into one claim.
+    let mut point_keys: Vec<Vec<super::Factor>> = Vec::new();
+    let mut lane_tmp: Vec<F128> = Vec::with_capacity(n_lanes);
+    for claim in points {
         assert!(claim.offset.is_multiple_of(1 << claim.point.len()) && claim.offset + (1 << claim.point.len()) <= 1 << log_n);
         let factors = point_factors(&claim.point, claim.offset, bits);
         let (low, rest) = factors.split_at(low_vars);
         let (mid, lane) = rest.split_at(lane_vars - low_vars);
-        extend_table(&mut terms.gamma, mid);
-        let at = lanes.len();
-        extend_table(&mut lanes, lane);
-        lanes[at..].iter_mut().for_each(|l| *l *= claim.lambda);
-        match terms.patterns.iter_mut().find(|p| !p.factors.is_empty() && p.factors == low) {
-            Some(pattern) => pattern.claims.push(c),
-            None => terms.patterns.push(Pattern { low: Low::new(low), factors: low.to_vec(), claims: vec![c], active: Vec::new() }),
+        let key = &factors[..lane_vars];
+        if let Some(c) = point_keys.iter().position(|k| k.as_slice() == key) {
+            lane_tmp.clear();
+            extend_table(&mut lane_tmp, lane);
+            let dst = &mut lanes[c * n_lanes..(c + 1) * n_lanes];
+            for (d, &v) in dst.iter_mut().zip(&lane_tmp) {
+                *d += v * claim.lambda;
+            }
+        } else {
+            let c = point_keys.len();
+            point_keys.push(key.to_vec());
+            extend_table(&mut terms.gamma, mid);
+            let at = lanes.len();
+            extend_table(&mut lanes, lane);
+            lanes[at..].iter_mut().for_each(|l| *l *= claim.lambda);
+            match terms.patterns.iter_mut().find(|p| !p.factors.is_empty() && p.factors == low) {
+                Some(pattern) => pattern.claims.push(c),
+                None => terms.patterns.push(Pattern { low: Low::new(low), factors: low.to_vec(), claims: vec![c], active_bm: Vec::new(), active_range: 0..0 }),
+            }
         }
     }
+    let n_point_claims = point_keys.len();
     // Lane terms: a pattern per distinct `low` (no factors: never shared with a point claim's).
     let mut tables: Vec<(Vec<F128>, usize)> = Vec::new();
     for (k, claim) in lane_terms.iter().enumerate() {
-        let c = points.len() + k;
+        let c = n_point_claims + k;
         assert_eq!((claim.low.len(), claim.gamma.len()), (1 << low_vars, n_blocks));
         assert!(claim.lane < n_lanes);
         terms.gamma.extend_from_slice(&claim.gamma);
@@ -98,34 +117,26 @@ pub(crate) fn initial_basis6(
                     low: Low::from_table(&claim.low),
                     factors: Vec::new(),
                     claims: vec![c],
-                    active: Vec::new(),
+                    active_bm: Vec::new(),
+                    active_range: 0..0,
                 });
             }
         }
     }
-    let n_claims = points.len() + lane_terms.len();
-    for gamma in terms.gamma.chunks_exact(n_blocks) {
-        let nonzero = |h: &usize| gamma[*h] != F128::ZERO;
-        let first = (0..n_blocks).find(nonzero).unwrap_or(0);
-        let end = (0..n_blocks).rfind(nonzero).map_or(0, |h| h + 1);
-        terms.ranges.push(first / 8 * 8..end.next_multiple_of(8).min(n_blocks));
-    }
-    let gamma = |c: usize| &terms.gamma[c * n_blocks..][..n_blocks];
-    for pattern in &mut terms.patterns {
-        pattern.active = (0..n_blocks).map(|h| pattern.claims.iter().any(|&c| gamma(c)[h] != F128::ZERO)).collect();
-    }
+    let n_claims = n_point_claims + lane_terms.len();
+    terms.finalize_claims();
     for (i, ring) in rings.iter().enumerate() {
         assert!(ring.offset.is_multiple_of(1 << ring.point.len()) && ring.offset + (1 << ring.point.len()) <= 1 << log_n);
         let factors = point_factors(&ring.point, ring.offset, bits);
         let (low, rest) = factors.split_at(low_vars);
         let (mid, lane) = rest.split_at(lane_vars - low_vars);
-        terms.rings.push(Ring {
-            fold: BitFold::new(&table(low)),
-            e_hi: table(mid),
-            point: ring.point.clone(),
-            x_offset: ring.offset & (block - 1),
-            first: n_claims + DEGREE_E * i,
-        });
+        terms.rings.push(Ring::new(
+            BitFold::new(&table(low)),
+            table(mid),
+            ring.point.clone(),
+            ring.offset & (block - 1),
+            n_claims + DEGREE_E * i,
+        ));
         extend_table(&mut lanes, lane);
     }
 
