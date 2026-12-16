@@ -292,11 +292,11 @@ def FillGeo.base (fg : FillGeo) : ℕ → ℕ
 /-- **The requests** `(event index, cell)`, the cells `ch i k` (challenge pairs), `hi i` (high parts), `s` (final
 scalars). -/
 def reqsOf (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (ℕ × ℕ) :=
-  ((List.range 5).flatMap fun i ↦ (List.range (fg.rnd i)).flatMap fun k ↦
+  ((List.range 4).flatMap fun i ↦ (List.range (fg.rnd i)).flatMap fun k ↦
     [(fg.N + fg.base i + 7 * k + 5, ch i k), (fg.N + fg.base i + 7 * k + 6, ch i k + 2)]) ++
-  ((List.range 4).flatMap fun i ↦ (List.range (fg.rnd i)).map fun k ↦
+  ((List.range 3).flatMap fun i ↦ (List.range (fg.rnd i)).map fun k ↦
     (fg.N + fg.base i + 7 * fg.rnd i + k, hi i + 2 * k)) ++
-  ((List.range fg.nFin).map fun k ↦ (fg.N + fg.base 4 + 7 * fg.rnd 4 + k, s + 2 * k))
+  ((List.range fg.nFin).map fun k ↦ (fg.N + fg.base 3 + 7 * fg.rnd 3 + k, s + 2 * k))
 
 /-- **The copies** of the requests from the sources `srcs`. -/
 def fillTabOf (srcs : List Src) (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (Bool × ℕ × ℕ) :=
@@ -322,8 +322,8 @@ def openOpsOf (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ
   (List.replicate (rnd 0) roundOps).flatten ++ (tails 0 ++
   ((List.replicate (rnd 1) roundOps).flatten ++ (tails 1 ++
   ((List.replicate (rnd 2) roundOps).flatten ++ (tails 2 ++
-  ((List.replicate (rnd 3) roundOps).flatten ++ (tails 3 ++
-  ((List.replicate (rnd 4) roundOps).flatten ++ (List.replicate nFin .rd ++
-    ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 4] ++ sumOps nSum)))))))))))
+
+  ((List.replicate (rnd 3) roundOps).flatten ++ (List.replicate nFin .rd ++
+    ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 3] ++ sumOps nSum)))))))))
 
 end Lvm6.X
