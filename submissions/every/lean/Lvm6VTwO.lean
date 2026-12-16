@@ -335,8 +335,9 @@ theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List
   simp only [Polynomial.eval_smul, smul_eq_mul]
   rw [hre (fun j => (s.map FE2.toE2).getD j 0 * (Whir.novelF (F := E2) j).eval (FE2.toE2 (FE2.ofK a)))]
   refine Finset.sum_congr rfl fun j hj => ?_
+  have hj8 : j < 2 ^ κ := Finset.mem_range.mp hj
   rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, LeanVM.Protocol.Whir.eval_novel,
-    novN_eq a j κ hκ.le (Finset.mem_range.mp hj)]
+    novN_eq a j κ hκ.le hj8]
 
 /-! ## Lanes of an opened row -/
 
