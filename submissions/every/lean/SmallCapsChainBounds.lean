@@ -1,4 +1,5 @@
 import SmallCapsExtractChain
+import SmallCapsCheckpointChain
 import ShortFrontDenseShape
 
 namespace Multiproof.SmallCaps
