@@ -10,7 +10,7 @@ open RecursionFast Lvm.X
 already holds the projected child label, so the search itself stays unchanged. -/
 def eqProjectedWord : XIR :=
   .seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.seq (.input rKa rAd)
-    (.blk [.const rKc 24, .op .shr rKa rKa rKc, .op .shl rKa rKa rKc,
+    (.blk [.const rKc 28, .op .shr rKa rKa rKc, .op .shl rKa rKa rKc,
       .op .eq rH rKa rQ3, .op .and rFd rFd rH]))
 
 theorem eqProjectedWord_sem (I : Array Word) (s : St) (hM : Inv s.M) :
