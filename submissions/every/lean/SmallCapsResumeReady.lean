@@ -28,7 +28,7 @@ theorem descend_from_filled {SGood TGood : Hdr → Stack → Prop}
     (rows : RowsD filled.M h) (seg : FrontSeg filled.M h)
     (n0 : ∀ (cl : StackClaim6) (n : Nat) (b : Bool),
       (whirP cl).after (h.drop n) = some (.ret b) → n = ND)
-    (hsz : 2^31 ≤ filled.M.size) :
+    (hsz : 2^32 ≤ filled.M.size) :
     Descended (semXIR I descentBody filled) h := by
   obtain ⟨hx,hr⟩ := good
   obtain ⟨cl,ma,gw,tie⟩ := RG.mem_cands hr
@@ -36,7 +36,7 @@ theorem descend_from_filled {SGood TGood : Hdr → Stack → Prop}
   have first := n0 cl n true h1
   rw [first] at hs
   have mach := mach_of I FDep cellsOK filled invF hsz _ _ (frontHeap rows seg)
-  obtain ⟨U,hU,hA,hW,hRep,hI,hO⟩ := chainD I (LvD FDep) 67 bDep _ cl ma _ _ hs mach
+  obtain ⟨U,hU,hA,hW,hRep,hI,hO⟩ := chainD I (LvD FDep) 64 bDep _ cl ma _ _ hs mach
   obtain ⟨y1,y2,y3⟩ := finOut FDep I _ U hRep hI (hO.trans outF)
     (by rw [lvRun_size]; exact hsz)
   have program : semXIR I descentBody filled = semXIR I finX (lvRun I (LvD FDep) filled 3) :=
@@ -61,7 +61,7 @@ theorem continue_from_fill {SGood TGood : Hdr → Stack → Prop}
       ∀ (cl : StackClaim6) (n : Nat) (b : Bool), (whirP cl).after (h.drop n) = some (.ret b) → n = ND) :
     Descended (semXIR I descentBody (semXIR I F front)) h := by
   let filled := semXIR I F front
-  have hsz : 2^31 ≤ filled.M.size := by
+  have hsz : 2^32 ≤ filled.M.size := by
     change mem6 ≤ (semXIR I F front).M.size
     rw [size_sem I F front]
     exact room
@@ -73,7 +73,7 @@ theorem resume_ready {Φ : Phases} (hPF : PhasesFollow Φ P17)
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {p raw : Proof}
     {L : Log} {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (good : G6 SGood TGood x h)
+    (hs : raw.size = 118008) (good : G6 SGood TGood x h)
     (front : St) (fi : Inv front.M) (fo : front.o = #[]) (ready : FrontReady front.M raw L)
     (room : mem6 ≤ front.M.size) :
     let I := (extractorInput c p L).toArray

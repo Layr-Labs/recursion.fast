@@ -57,12 +57,12 @@ theorem ladP_mid_eq {n ℓ n' ℓ' : ℕ} (M : Whir.MidLv E2 Whir.WtE n ℓ n' �
     (fun ro ↦ Whir.ladP Whir.chalE2 rest (M.wGlue (Whir.wFolds Whir.WtE ℓ ro.1 w) ro.2)
       (Whir.gluedC (Whir.foldsC ℓ ro.1 σ) ro.2.y ro.2.lam ro.2.c))).symm
 
-/-- `finD`'s step of the ladder is CC-8's program at `finE2 6 4 17 2 21 7`. -/
+/-- `finD`'s step of the ladder is CC-8's program at `finE2 8 5 19 3 22 6`. -/
 theorem ladP_finD (w : Whir.WtE.Wt (0 + 5)) (σ : E2) :
     Whir.ladP Whir.chalE2 (.fin Whir.finD) w σ =
-      Whir.finP Whir.WtE Whir.chalE2 (Whir.finE2 9 5 17 4 29 7 (by norm_num) (by norm_num) (by norm_num)
-          (by norm_num) (by norm_num) (by norm_num) (by norm_num)) 9 16 2 5
-        (Whir.fvE false 17 5 (by norm_num)) (Whir.chkE 2 9) w σ := rfl
+      Whir.finP Whir.WtE Whir.chalE2 (Whir.finE2 8 5 23 2 15 5 (by norm_num) (by norm_num) (by norm_num)
+          (by norm_num) (by norm_num) (by norm_num) (by norm_num)) 12 19 2 5
+        (Whir.fvE false 23 5 (by norm_num)) (Whir.chkE 2 8) w σ := rfl
 
 /-! ## The final level at a memory -/
 
@@ -71,14 +71,14 @@ theorem ladP_finD (w : Whir.WtE.Wt (0 + 5)) (σ : E2) :
 theorem fin_hsA {c : Ctx} {M : Mem} (B : ℕ) (cs : List Ring.Claim) (Gs : List (List C2 → Cell → BM C2))
     (lam : E2) (lc : C2) (Pre : Mem → Prop) (hGs : List.Forall₂ (fun G cl ↦ QC.ClaimAt Pre cl G) Gs cs)
     (hlc : ∀ M, Pre M → ev2 M lc = lam)
-    (hma : Whir.MA 24 (fun y ↦ (Ring.batch lam cs).1 (y.drop 6 ++ y.take 6)))
+    (hma : Whir.MA 22 (fun y ↦ (Ring.batch lam cs).1 (y.drop 5 ++ y.take 5)))
     (rc0 rc1 : List QC.RndC) (oc0 oc1 : QC.TailOutC) (wss0 wss1 : List (List C2))
     (lev : Level) (wdI a : ℕ) (σc : C2) (gate : Cell) (hg : gate.val M = 1) :
-    HsA c M (QC.finGen 517 29 (QC.posGen B 17 7 4 29) (fun rc ↦ QC.fvGen 17 5 9 rc) QC.fpGenHorner9
-        (QC.wFinG Gs lc rc0 rc1 oc0 oc1 wss0 wss1) 9 2 9 5 lev wdI a σc gate)
-      fun _ ↦ ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 17 75 (2 ^ 21))
-        (o1 : Whir.TailOut E2 13 45 (2 ^ 19)), rs0.length = 6 → rs1.length = 4 → ∀ σ : E2,
-        QC.RunsO M (QC.layFin 517 4 29 9 lev wdI 9 16 2 5 a)
+    HsA c M (QC.finGen 261 15 (QC.posGen B 23 5 2 15) (fun rc ↦ QC.fvGen 23 5 8 rc) QC.fpGenHorner9
+        (QC.wFinG Gs lc rc0 rc1 oc0 oc1 wss0 wss1) 12 2 8 5 lev wdI a σc gate)
+      fun _ ↦ ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 16 30 (2 ^ 24))
+        (o1 : Whir.TailOut E2 12 21 (2 ^ 23)), rs0.length = 5 → rs1.length = 4 → ∀ σ : E2,
+        QC.RunsO M (QC.layFin 261 2 15 8 lev wdI 12 19 2 5 a)
           (Whir.ladP Whir.chalE2 (.fin Whir.finD) (QC.wFin lam cs rs0 rs1 o0 o1) σ)
           fun out ↦ (Pre M ∧ QC.LevRep M rc0 rc1 rs0 rs1 oc0 oc1 o0 o1 wss0 wss1) → ev2 M σc = σ → out = true := by
   refine QC.hsA_pi fun rs0 ↦ QC.hsA_pi fun rs1 ↦ QC.hsA_pi fun o0 ↦
@@ -86,7 +86,7 @@ theorem fin_hsA {c : Ctx} {M : Mem} (B : ℕ) (cs : List Ring.Claim) (Gs : List 
     QC.hsA_pi fun σ ↦ ?_
   rw [ladP_finD]
   exact QC.finG_har B cs Gs lam lc Pre hGs hlc hma rc0 rc1 rs0 rs1 oc0 oc1 o0 o1
-    wss0 wss1 hl0 hl1 9 16 2 2 (by norm_num) (by norm_num) (by norm_num) lev wdI a σ σc gate
+    wss0 wss1 hl0 hl1 12 19 2 2 (by norm_num) (by norm_num) (by norm_num) lev wdI a σ σc gate
     c M hg
 
 /-! ## The opening runs -/
@@ -99,17 +99,17 @@ def GlueStep {ko t n : ℕ} (M : Mem) (s s' : C2) (rc : List QC.RndC) (oc : QC.T
 /-- **The opening runs to `true`** on the levels' slots and the final level's, for the batch of `cs` at `λ`. -/
 theorem whir_runsO {M : Mem} (lam : E2) (cs : List Ring.Claim) (Pre : Mem → Prop) (hPre : Pre M)
     (rc0 rc1 : List QC.RndC) (oc0 oc1 : QC.TailOutC) (wss0 wss1 : List (List C2))
-    (hr0 : rc0.length = 6) (hr1 : rc1.length = 4)
+    (hr0 : rc0.length = 5) (hr1 : rc1.length = 4)
     (lay0 lay1 layF : List QC.OEv)
     (h0 : QC.RunsO M lay0 (Whir.levelP Whir.chalE2 Whir.mid0.L Whir.mid0.g Whir.mid0.gO Whir.mid0.gQ Whir.mid0.ht
-      Whir.mid0.wd Whir.mid0.i 6 Whir.mid0.vals) fun out ↦ QC.LevelRep M (rc0, oc0) out ∧ QC.WsRep M oc0.ps wss0 19)
+      Whir.mid0.wd Whir.mid0.i 5 Whir.mid0.vals) fun out ↦ QC.LevelRep M (rc0, oc0) out ∧ QC.WsRep M oc0.ps wss0 18)
     (h1 : QC.RunsO M lay1 (Whir.levelP Whir.chalE2 Whir.mid1.L Whir.mid1.g Whir.mid1.gO Whir.mid1.gQ Whir.mid1.ht
-      Whir.mid1.wd Whir.mid1.i 4 Whir.mid1.vals) fun out ↦ QC.LevelRep M (rc1, oc1) out ∧ QC.WsRep M oc1.ps wss1 15)
+      Whir.mid1.wd Whir.mid1.i 4 Whir.mid1.vals) fun out ↦ QC.LevelRep M (rc1, oc1) out ∧ QC.WsRep M oc1.ps wss1 14)
     (s0 s1 s2 : C2) (hs0 : ev2 M s0 = (Ring.batch lam cs).2)
-    (g0 : GlueStep (ko := 17) (t := 75) (n := 2 ^ 21) M s0 s1 rc0 oc0)
-    (g1 : GlueStep (ko := 13) (t := 45) (n := 2 ^ 19) M s1 s2 rc1 oc1)
-    (hF : ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 17 75 (2 ^ 21))
-        (o1 : Whir.TailOut E2 13 45 (2 ^ 19)), rs0.length = 6 → rs1.length = 4 → ∀ σ : E2,
+    (g0 : GlueStep (ko := 16) (t := 30) (n := 2 ^ 24) M s0 s1 rc0 oc0)
+    (g1 : GlueStep (ko := 12) (t := 21) (n := 2 ^ 23) M s1 s2 rc1 oc1)
+    (hF : ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 16 30 (2 ^ 24))
+        (o1 : Whir.TailOut E2 12 21 (2 ^ 23)), rs0.length = 5 → rs1.length = 4 → ∀ σ : E2,
         QC.RunsO M layF
           (Whir.ladP Whir.chalE2 (.fin Whir.finD) (QC.wFin lam cs rs0 rs1 o0 o1) σ)
           fun out ↦ (Pre M ∧ QC.LevRep M rc0 rc1 rs0 rs1 oc0 oc1 o0 o1 wss0 wss1) → ev2 M s2 = σ → out = true) :
@@ -122,7 +122,7 @@ theorem whir_runsO {M : Mem} (lam : E2) (cs : List Ring.Claim) (Pre : Mem → Pr
   refine QC.runsO_bind h1 fun ro1 hro1 ↦ ?_
   obtain ⟨⟨r0, t0⟩, w0⟩ := hro0
   obtain ⟨⟨r1, t1⟩, w1⟩ := hro1
-  have l0 : ro0.1.length = 6 := r0.length_eq.symm.trans hr0
+  have l0 : ro0.1.length = 5 := r0.length_eq.symm.trans hr0
   have l1 : ro1.1.length = 4 := r1.length_eq.symm.trans hr1
   refine QC.runsO_mono (hF ro0.1 ro1.1 ro0.2 ro1.2 l0 l1 _) fun b hb ↦
     hb ⟨hPre, ⟨r0, t0, w0⟩, ⟨r1, t1, w1⟩⟩ ?_
@@ -153,7 +153,7 @@ theorem htail_of_cc {M : Mem} {h : Digest} {c0 : StackClaim6} {Pt : K.TreeOut �
     (heR : QC.OEvMatch M (QC.layRing6 P17.gRing aR) (vr.map toEv))
     {layW : List QC.OEv} (hpW : QC.PowLayO M layW) {vo : List V.Val} (heW : QC.OEvMatch M layW (vo.map toEv))
     (hqW : RowsF FDep [] vo)
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 4 ∧ os.2.2.2.pt.length = 12 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
       [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
@@ -195,27 +195,27 @@ theorem lev_hsA {c : Ctx} {M : Mem} {n ℓ n' ℓ' : ℕ} (Mv : Whir.MidLv E2 Wh
 /-- Level 0 of the deployed circuit (`levCall … 0`) runs `mid0`'s `levelP`. -/
 theorem lev0_hsA {c : Ctx} {M : Mem} (I : Dep.Inp) (B : ℕ) (gate : Cell) (hg : gate.val M = 1) :
     HsA c M (Dep.levCall I B 0 gate) fun o ↦
-      QC.RunsO M (QC.layRounds (P17.lvl 0).gFold 6 (I.aL 0) ++ QC.layTail 6 17 12 75 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht
-          Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (I.aL 0 + 27 * 6))
+      QC.RunsO M (QC.layRounds (P17.lvl 0).gFold 5 (I.aL 0) ++ QC.layTail 5 16 5 30 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht
+          Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (I.aL 0 + 27 * 5))
         (Whir.levelP Whir.chalE2 Whir.mid0.L Whir.mid0.g Whir.mid0.gO Whir.mid0.gQ Whir.mid0.ht Whir.mid0.wd
-          Whir.mid0.i 6 Whir.mid0.vals)
-        fun out ↦ QC.LevelRep M (o.1, o.2.1) out ∧ QC.WsRep M o.2.1.ps o.2.2 19 :=
-  lev_hsA Whir.mid0 _ _ 19 (QC.posE2Har (Dep.bOf B 0) 21 6 12 75 (by norm_num) (by norm_num) (by norm_num)
+          Whir.mid0.i 5 Whir.mid0.vals)
+        fun out ↦ QC.LevelRep M (o.1, o.2.1) out ∧ QC.WsRep M o.2.1.ps o.2.2 18 :=
+  lev_hsA Whir.mid0 _ _ 18 (QC.posE2Har (Dep.bOf B 0) 24 5 5 30 (by norm_num) (by norm_num) (by norm_num)
       (by norm_num))
-    (fun c M rc rs h ↦ QC.valsGenW_ok true 21 6 18 (by norm_num) 75 c M rc rs h)
+    (fun c M rc rs h ↦ QC.valsGenW_ok true 24 5 17 (by norm_num) 30 c M rc rs h)
     (by decide) (by decide) (by decide) _ _ _ _ gate hg
 
 /-- Level 1 of the deployed circuit (`levCall … 1`) runs `mid1`'s `levelP`. -/
 theorem lev1_hsA {c : Ctx} {M : Mem} (I : Dep.Inp) (B : ℕ) (gate : Cell) (hg : gate.val M = 1) :
     HsA c M (Dep.levCall I B 1 gate) fun o ↦
-      QC.RunsO M (QC.layRounds (P17.lvl 1).gFold 4 (I.aL 1) ++ QC.layTail 4 13 7 45 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht
+      QC.RunsO M (QC.layRounds (P17.lvl 1).gFold 4 (I.aL 1) ++ QC.layTail 4 12 4 21 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht
           Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (I.aL 1 + 27 * 4))
         (Whir.levelP Whir.chalE2 Whir.mid1.L Whir.mid1.g Whir.mid1.gO Whir.mid1.gQ Whir.mid1.ht Whir.mid1.wd
           Whir.mid1.i 4 Whir.mid1.vals)
-        fun out ↦ QC.LevelRep M (o.1, o.2.1) out ∧ QC.WsRep M o.2.1.ps o.2.2 15 :=
-  lev_hsA Whir.mid1 _ _ 15 (QC.posE2Har (Dep.bOf B 1) 19 6 7 45 (by norm_num) (by norm_num) (by norm_num)
+        fun out ↦ QC.LevelRep M (o.1, o.2.1) out ∧ QC.WsRep M o.2.1.ps o.2.2 14 :=
+  lev_hsA Whir.mid1 _ _ 14 (QC.posE2Har (Dep.bOf B 1) 23 5 4 21 (by norm_num) (by norm_num) (by norm_num)
       (by norm_num))
-    (fun c M rc rs h ↦ QC.valsGenW_ok false 19 4 14 (by norm_num) 45 c M rc rs h)
+    (fun c M rc rs h ↦ QC.valsGenW_ok false 23 4 13 (by norm_num) 21 c M rc rs h)
     (by decide) (by decide) (by decide) _ _ _ _ gate hg
 
 /-! ## The deployed CC part at a memory -/
@@ -255,28 +255,28 @@ theorem ccG_tail {c : Ctx} {M : Mem} (I : Dep.Inp) (B : ℕ) (gate : Cell) (hg :
         QC.RunsO M (QC.layRing6 P17.gRing I.aRing) (ringPhase6 P17 sl st) fun out ↦
           sl.map (fun c ↦ List.ofFn c.s) = [I.svT.map (ev2 M), I.svS.map (ev2 M)] →
             st.map (·.2) = I.vs.map (ev2 M) → QC.RingPhRep sl st M rp out) ∧
-      QC.RunsO M (QC.layRounds (P17.lvl 0).gFold 6 (I.aL 0) ++ QC.layTail 6 17 12 75 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (I.aL 0 + 27 * 6))
-        (Whir.levelP Whir.chalE2 Whir.mid0.L Whir.mid0.g Whir.mid0.gO Whir.mid0.gQ Whir.mid0.ht Whir.mid0.wd Whir.mid0.i 6 Whir.mid0.vals)
-        (fun out ↦ QC.LevelRep M (l0.1, l0.2.1) out ∧ QC.WsRep M l0.2.1.ps l0.2.2 19) ∧ l0.1.length = 6 ∧
-      QC.RunsO M (QC.layRounds (P17.lvl 1).gFold 4 (I.aL 1) ++ QC.layTail 4 13 7 45 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (I.aL 1 + 27 * 4))
+      QC.RunsO M (QC.layRounds (P17.lvl 0).gFold 5 (I.aL 0) ++ QC.layTail 5 16 5 30 (P17.lvl 0) (QC.wdOf 0) Whir.mid0.ht Whir.mid0.wd (P17.lvl 1).lv Whir.mid0.gO Whir.mid0.gQ (I.aL 0 + 27 * 5))
+        (Whir.levelP Whir.chalE2 Whir.mid0.L Whir.mid0.g Whir.mid0.gO Whir.mid0.gQ Whir.mid0.ht Whir.mid0.wd Whir.mid0.i 5 Whir.mid0.vals)
+        (fun out ↦ QC.LevelRep M (l0.1, l0.2.1) out ∧ QC.WsRep M l0.2.1.ps l0.2.2 18) ∧ l0.1.length = 5 ∧
+      QC.RunsO M (QC.layRounds (P17.lvl 1).gFold 4 (I.aL 1) ++ QC.layTail 4 12 4 21 (P17.lvl 1) (QC.wdOf 1) Whir.mid1.ht Whir.mid1.wd (P17.lvl 2).lv Whir.mid1.gO Whir.mid1.gQ (I.aL 1 + 27 * 4))
         (Whir.levelP Whir.chalE2 Whir.mid1.L Whir.mid1.g Whir.mid1.gO Whir.mid1.gQ Whir.mid1.ht Whir.mid1.wd Whir.mid1.i 4 Whir.mid1.vals)
-        (fun out ↦ QC.LevelRep M (l1.1, l1.2.1) out ∧ QC.WsRep M l1.2.1.ps l1.2.2 15) ∧ l1.1.length = 4 ∧
-      GlueStep (ko := 17) (t := 75) (n := 2 ^ 21) M rp.val s1 l0.1 l0.2.1 ∧
-      GlueStep (ko := 13) (t := 45) (n := 2 ^ 19) M s1 s2 l1.1 l1.2.1 ∧
+        (fun out ↦ QC.LevelRep M (l1.1, l1.2.1) out ∧ QC.WsRep M l1.2.1.ps l1.2.2 14) ∧ l1.1.length = 4 ∧
+      GlueStep (ko := 16) (t := 30) (n := 2 ^ 24) M rp.val s1 l0.1 l0.2.1 ∧
+      GlueStep (ko := 12) (t := 21) (n := 2 ^ 23) M s1 s2 l1.1 l1.2.1 ∧
       ∀ (cs : List Ring.Claim) (Pre : Mem → Prop) (lam : E2),
         List.Forall₂ (fun G cl ↦ QC.ClaimAt Pre cl G) (Dep.claimGs I rp) cs → (∀ M, Pre M → ev2 M rp.lam = lam) →
-        Whir.MA 24 (fun y ↦ (Ring.batch lam cs).1 (y.drop 6 ++ y.take 6)) →
-        ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 17 75 (2 ^ 21))
-          (o1 : Whir.TailOut E2 13 45 (2 ^ 19)), rs0.length = 6 → rs1.length = 4 → ∀ σ : E2,
-          QC.RunsO M (QC.layFin 517 4 29 9 (P17.lvl 2) 64 9 16 2 5 (I.aL 2))
+        Whir.MA 22 (fun y ↦ (Ring.batch lam cs).1 (y.drop 5 ++ y.take 5)) →
+        ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 16 30 (2 ^ 24))
+          (o1 : Whir.TailOut E2 12 21 (2 ^ 23)), rs0.length = 5 → rs1.length = 4 → ∀ σ : E2,
+          QC.RunsO M (QC.layFin 261 2 15 8 (P17.lvl 2) 64 12 19 2 5 (I.aL 2))
             (Whir.ladP Whir.chalE2 (.fin Whir.finD) (QC.wFin lam cs rs0 rs1 o0 o1) σ)
             fun out ↦ (Pre M ∧ QC.LevRep M l0.1 l1.1 rs0 rs1 l0.2.1 l1.2.1 o0 o1 l0.2.2 l1.2.2) → ev2 M s2 = σ → out = true := by
   unfold terminalCc Dep.ccGI
   refine hsA_bind (ringPhase_runs I.svT I.svS I.vs I.aRing gate hg) fun rp hrp ↦ ?_
   refine hsA_bind (hsA_and (lev0_hsA I B gate hg) (levelGenW_len (c := c) _ _ _ _ _ _ _ _ _ _ _ gate)) fun l0 h0 ↦ ?_
   refine hsA_bind (hsA_and (lev1_hsA I B gate hg) (levelGenW_len (c := c) _ _ _ _ _ _ _ _ _ _ _ gate)) fun l1 h1 ↦ ?_
-  refine hsA_bind (glue_hsA (ko := 17) (t := 75) (n := 2 ^ 21) rp.val l0.1 l0.2.1) fun s1 g1 ↦ ?_
-  refine hsA_bind (glue_hsA (ko := 13) (t := 45) (n := 2 ^ 19) s1 l1.1 l1.2.1) fun s2 g2 ↦ ?_
+  refine hsA_bind (glue_hsA (ko := 16) (t := 30) (n := 2 ^ 24) rp.val l0.1 l0.2.1) fun s1 g1 ↦ ?_
+  refine hsA_bind (glue_hsA (ko := 12) (t := 21) (n := 2 ^ 23) s1 l1.1 l1.2.1) fun s2 g2 ↦ ?_
   refine hsA_bind (QC.hsA_pi fun cs ↦ QC.hsA_pi fun Pre ↦ QC.hsA_pi fun lam ↦ QC.hsA_pi fun hGs ↦
     QC.hsA_pi fun hlc ↦ QC.hsA_pi fun hma ↦ fin_hsA (Dep.bOf B 2) cs (Dep.claimGs I rp) lam rp.lam Pre hGs hlc
       hma l0.1 l1.1 l0.2.1 l1.2.1 l0.2.2 l1.2.2 (P17.lvl 2) 64 (I.aL 2) s2
@@ -287,17 +287,17 @@ cells and the placed claims, the claim chain starting at the ring phase's value 
 theorem whir_of_ring {M : Mem} {sl : List SliceClaim} {st : List StackClaim6} {rp : QC.RingPhC} {cl : StackClaim6}
     (hrep : QC.RingPhRep sl st M rp cl) (Pre : Mem → Prop) (hPre : Pre M)
     (rc0 rc1 : List QC.RndC) (oc0 oc1 : QC.TailOutC) (wss0 wss1 : List (List C2))
-    (hr0 : rc0.length = 6) (hr1 : rc1.length = 4)
+    (hr0 : rc0.length = 5) (hr1 : rc1.length = 4)
     (lay0 lay1 layF : List QC.OEv)
     (h0 : QC.RunsO M lay0 (Whir.levelP Whir.chalE2 Whir.mid0.L Whir.mid0.g Whir.mid0.gO Whir.mid0.gQ Whir.mid0.ht
-      Whir.mid0.wd Whir.mid0.i 6 Whir.mid0.vals) fun out ↦ QC.LevelRep M (rc0, oc0) out ∧ QC.WsRep M oc0.ps wss0 19)
+      Whir.mid0.wd Whir.mid0.i 5 Whir.mid0.vals) fun out ↦ QC.LevelRep M (rc0, oc0) out ∧ QC.WsRep M oc0.ps wss0 18)
     (h1 : QC.RunsO M lay1 (Whir.levelP Whir.chalE2 Whir.mid1.L Whir.mid1.g Whir.mid1.gO Whir.mid1.gQ Whir.mid1.ht
-      Whir.mid1.wd Whir.mid1.i 4 Whir.mid1.vals) fun out ↦ QC.LevelRep M (rc1, oc1) out ∧ QC.WsRep M oc1.ps wss1 15)
+      Whir.mid1.wd Whir.mid1.i 4 Whir.mid1.vals) fun out ↦ QC.LevelRep M (rc1, oc1) out ∧ QC.WsRep M oc1.ps wss1 14)
     (s1 s2 : C2)
-    (g0 : GlueStep (ko := 17) (t := 75) (n := 2 ^ 21) M rp.val s1 rc0 oc0)
-    (g1 : GlueStep (ko := 13) (t := 45) (n := 2 ^ 19) M s1 s2 rc1 oc1)
-    (hF : ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 17 75 (2 ^ 21))
-        (o1 : Whir.TailOut E2 13 45 (2 ^ 19)), rs0.length = 6 → rs1.length = 4 → ∀ σ : E2,
+    (g0 : GlueStep (ko := 16) (t := 30) (n := 2 ^ 24) M rp.val s1 rc0 oc0)
+    (g1 : GlueStep (ko := 12) (t := 21) (n := 2 ^ 23) M s1 s2 rc1 oc1)
+    (hF : ∀ (rs0 rs1 : List (Whir.Rnd E2)) (o0 : Whir.TailOut E2 16 30 (2 ^ 24))
+        (o1 : Whir.TailOut E2 12 21 (2 ^ 23)), rs0.length = 5 → rs1.length = 4 → ∀ σ : E2,
         QC.RunsO M layF
           (Whir.ladP Whir.chalE2 (.fin Whir.finD) (QC.wFin (ev2 M rp.lam)
             (placeRing (ringOf (sl.getD 0 ⟨[], 0⟩) (rp.ft.map (ev2 M)) (rp.gt.map (ev2 M)))

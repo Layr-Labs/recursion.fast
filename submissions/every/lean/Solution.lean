@@ -18,7 +18,7 @@ noncomputable def declared : Declared where
   ε := ((1 : ℝ≥0) / 340282366920938463463374607431768211456)
   δ := ((0 : ℝ≥0) / 1)
   qV := 16384
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
 /-- The submission: `Multiproof.SmallCaps.submissionLayered`. -/
 def submission : Submission := Multiproof.SmallCaps.submissionLayered

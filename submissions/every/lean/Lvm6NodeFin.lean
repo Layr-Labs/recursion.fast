@@ -33,9 +33,8 @@ structure LanesOf (I : Dep.Inp) : Prop where
   lev : ∀ j, I.aL j = Dep.inpD.aL j
 
 /-- **The deployed inputs keep `inpD`'s lanes** (`inpReal` is a record update of `inpD`). -/
-theorem lanesOf_inpReal (o : NodeOutE) (lay : Lvm.Typed.Lay) (z one : C2) (tv : List C2)
-    (mo : List (List (C2 × LeanVM.Protocol.Verifier.Placement × List C2)) × List C2) :
-    LanesOf (Dep.inpReal o lay z one tv mo) :=
+theorem lanesOf_inpReal (o : NodeOutE) (lay : Lvm.Typed.Lay) (z one : C2) (tv : List C2) :
+    LanesOf (Dep.inpReal o lay z one tv) :=
   ⟨by simp only [Dep.inpReal], fun _ ↦ by simp only [Dep.Inp.aL, Dep.inpReal]⟩
 
 /-- **CC's claim gadgets at `I` compute the placed claims at `M`**, and the batch at `M`'s `λ₀` is affine in its 24
@@ -43,7 +42,7 @@ variables (`ccG_tail`'s last hypotheses, `Pre := (· = M)`). -/
 structure ClaimsAt (I : Dep.Inp) (M : Mem) (rp : QC.RingPhC) (sl : List SliceClaim) (st : List StackClaim6) :
     Prop where
   gad : List.Forall₂ (fun G cl ↦ QC.ClaimAt (· = M) cl G) (Dep.claimGs I rp) (csOf M rp sl st)
-  ma : Whir.MA 24 (fun y ↦ (Ring.batch (ev2 M rp.lam) (csOf M rp sl st)).1 (y.drop 6 ++ y.take 6))
+  ma : Whir.MA 22 (fun y ↦ (Ring.batch (ev2 M rp.lam) (csOf M rp sl st)).1 (y.drop 5 ++ y.take 5))
 
 section P18t
 
@@ -58,7 +57,7 @@ cells, and the per-tuple facts at the commitment's claim `c0` only. -/
 theorem htail_fin {I : Dep.Inp} (hI : LanesOf I) {c : Ctx} {pc : Ptr}
     (hcc : Dep.OkAt c M (terminalCc I Dep.ccbC Dep.gateC) pc) (hg : Dep.gateC.val M = 1)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 4 ∧ os.2.2.2.pt.length = 12 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → ∀ ot os lk oy, Pt ot → Ps os → Pl lk →
       Py oy →
@@ -98,13 +97,13 @@ theorem dec_fin {I : Dep.Inp} (hI : LanesOf I) {tyOf : Hdr → Lvm6.Ty.TyInst6} 
     (hL : L = Lvm6.Ty.L6)
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
-    (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
+    (hS : Runs M (layItems (KB.spItemsB 12) aSp) (KB.spCaller6Multi 12) Ps)
+    (hK : Runs M (layItems (linkItems 12) aLink) (ksLinkProgE2 12 10 (rowsBK2 2257 3471 3936)) Pl)
+    (hY : Runs M (layItems Lvm6.QD.tyItems aTy)
       (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πW)).Ti L (tyOf (hdrOf6 πW)).pw (tyOf (hdrOf6 πW)).acc) Py)
     {c : Ctx} {pc : Ptr} (hcc : Dep.OkAt c M (terminalCc I Dep.ccbC Dep.gateC) pc)
     (hg : Dep.gateC.val M = 1)
-    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6)
+    (hsh : ∀ ot os, Pt ot → Ps os → ot.en.pt.length = 18 + 4 ∧ os.2.2.2.pt.length = 12 + 8)
     (hty : ∀ oy, Py oy → (Lvm6.Ty.claimsOnStack oy).length ≤ 7)
     (hval : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → ∀ ot os lk oy, Pt ot → Ps os → Pl lk →
       Py oy →

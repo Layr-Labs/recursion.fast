@@ -16,7 +16,7 @@ def queryCosts : Prims Nat where
   draw := fun _ _ => 1
   cap := fun _ _ => 0
   reset := 0
-  opn := fun _ => 2816
+  opn := fun _ => 3072
 
 def within (step : Step) (extra : Nat) : Prop :=
   ∀ H b k, (∀ s : Driver, ((k s).queries H).length ≤ b) →
@@ -67,10 +67,11 @@ theorem walk_within (packed : Proof) (levs : List Lev) (actions : List Lvm6.V.It
       · rename_i okay
         rw [OProg.queries_bind, List.length_append]
         have once := openCompressed_queries_le H (ht - capOfL levs ht wd)
-          (if i = 0 then 24 else 0) (8 * min (occL levs ht wd) wd) s.cursor.ps s.read
-        have bounded : s.cursor.ps.length * (ht - capOfL levs ht wd + 1) ≤ 2816 := by
+          0 (rowTailOf packed s.cursor.acc i).bytes
+          (8 * min (occL levs ht wd) wd) (rowTailOf packed s.cursor.acc i).fill s.cursor.ps s.read
+        have bounded : s.cursor.ps.length * (ht - capOfL levs ht wd + 1) ≤ 3072 := by
           have h₁ : s.cursor.ps.length ≤ 128 := by omega
-          have h₂ : ht - capOfL levs ht wd + 1 ≤ 22 := by omega
+          have h₂ : ht - capOfL levs ht wd + 1 ≤ 24 := by omega
           exact Nat.mul_le_mul h₁ h₂
         apply Nat.add_le_add (once.trans bounded)
         split

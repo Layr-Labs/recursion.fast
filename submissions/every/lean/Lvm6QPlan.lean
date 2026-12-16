@@ -145,7 +145,7 @@ def walkIt (lv : ℕ → Lv) (w : WS6) : It → List PE6 × WS6
                              pend := w.pend + 32 * 2 ^ (lv i).lv })
   | .G g => ([⟨.fs w.st g, 40 + w.pend⟩],
       { w.settle with i := w.i + 1, pend := 0, st := w.i, run := 1,
-                      ok := w.ok && decide (1 ≤ g) && decide (g ≤ 23) })
+                      ok := w.ok && decide (1 ≤ g) && decide (g ≤ 24) })
   | .B => ([⟨.fs w.st 0, 32 + w.pend⟩],
       { w.settle with i := w.i + 1, pend := 0, st := w.i, run := 0 })
   | .D k => ((List.range k).map (fun m => ⟨.fs (if m = 0 then w.st else w.i + m - 1) 0, 32⟩),

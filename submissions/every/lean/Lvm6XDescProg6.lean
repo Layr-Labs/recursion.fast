@@ -42,7 +42,7 @@ theorem semXIR_descX6 (I : Array Word) (Lv : ℕ → LevelX) (fin : XIR) (s : St
     semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 3) := by
   simp only [descX6, semXIR_seq, lvRun]
 
-theorem front6St_size (c : Digest) (π : Proof) (L : Log) : 2 ^ 31 ≤ (front6St c π L).M.size := by
+theorem front6St_size (c : Digest) (π : Proof) (L : Log) : 2 ^ 32 ≤ (front6St c π L).M.size := by
   simp only [front6St, size_sem, initSt, size_runPrims, Array.size_replicate, mem6]
   omega
 
@@ -59,10 +59,10 @@ def DescIn (Φ : Phases) (fill : XIR) (Lv : ℕ → LevelX) (n₀ b : ℕ) : Pro
           (LeanVM.Protocol.Compile.commits h) (h.drop N₀)
 
 /-- **The output map's fact** (EXG's `fin`): from level 0's first `n₀` columns representing a level-0 tuple `U` of
-degree `≤ 2^18 + 5`, the stack `decD U` at `colB6`, with `Inv` and no output. -/
+degree `≤ 2^17 + 4`, the stack `decD U` at `colB6`, with `Inv` and no output. -/
 def FinOut (fin : XIR) (L0 : LevelX) (n₀ : ℕ) : Prop :=
-  ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 6)), RepAt s.M L0 (2 ^ 18 - 1 + 6) n₀ U → Inv s.M →
-    s.o = #[] → 2 ^ 31 ≤ s.M.size →
+  ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 5)), RepAt s.M L0 (2 ^ 17 - 1 + 5) n₀ U → Inv s.M →
+    s.o = #[] → 2 ^ 32 ≤ s.M.size →
     Inv (semXIR I fin s).M ∧ (semXIR I fin s).o = #[] ∧ HeapHolds (semXIR I fin s).M (Whir.decD U)
 
 /-- **`DescProg6` from the descent's round induction** for the descent `fill ; descX6 Lv fin`, given the front's and
@@ -73,7 +73,7 @@ theorem descProg6_of {Φ : Phases} {fill : XIR} {Lv : ℕ → LevelX} {fin : XIR
   obtain ⟨N₀, -, h1, hs⟩ := hgw openKey_P17
   obtain ⟨hI, hO, hM⟩ := hD vk c π L x h hE hl N₀ cl h1
   obtain ⟨U, hU, hA, hW, hR, hI', hO'⟩ := chainD _ Lv n₀ b _ cl hma _ _ hs hM
-  have hsz : 2 ^ 31 ≤ (lvRun (extractorInput c π L).toArray Lv
+  have hsz : 2 ^ 32 ≤ (lvRun (extractorInput c π L).toArray Lv
       (semXIR (extractorInput c π L).toArray fill (front6St c π L)) 3).M.size := by
     simp only [lvRun, size_sem]; exact front6St_size c π L
   obtain ⟨y1, y2, y3⟩ := hF (extractorInput c π L).toArray _ U hR hI' (hO'.trans hO) hsz
