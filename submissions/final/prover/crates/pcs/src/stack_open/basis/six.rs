@@ -68,24 +68,41 @@ pub(crate) fn initial_basis6(
         repeats: if low_vars == LOW_VARS { equal_blocks(stack) } else { Vec::new() },
     };
     let mut lanes: Vec<F128> = Vec::new();
-    for (c, claim) in points.iter().enumerate() {
+    // Deduplicate point claims sharing identical `factors[..lane_vars]` (same `low` and `mid`, hence same `gamma`
+    // and `pi`), accumulating their lane weights into one claim.
+    let mut point_keys: Vec<Vec<super::Factor>> = Vec::new();
+    let mut lane_tmp: Vec<F128> = Vec::with_capacity(n_lanes);
+    for claim in points {
         assert!(claim.offset.is_multiple_of(1 << claim.point.len()) && claim.offset + (1 << claim.point.len()) <= 1 << log_n);
         let factors = point_factors(&claim.point, claim.offset, bits);
         let (low, rest) = factors.split_at(low_vars);
         let (mid, lane) = rest.split_at(lane_vars - low_vars);
-        extend_table(&mut terms.gamma, mid);
-        let at = lanes.len();
-        extend_table(&mut lanes, lane);
-        lanes[at..].iter_mut().for_each(|l| *l *= claim.lambda);
-        match terms.patterns.iter_mut().find(|p| !p.factors.is_empty() && p.factors == low) {
-            Some(pattern) => pattern.claims.push(c),
-            None => terms.patterns.push(Pattern { low: Low::new(low), factors: low.to_vec(), claims: vec![c], active: Vec::new() }),
+        let key = &factors[..lane_vars];
+        if let Some(c) = point_keys.iter().position(|k| k.as_slice() == key) {
+            lane_tmp.clear();
+            extend_table(&mut lane_tmp, lane);
+            let dst = &mut lanes[c * n_lanes..(c + 1) * n_lanes];
+            for (d, &v) in dst.iter_mut().zip(&lane_tmp) {
+                *d += v * claim.lambda;
+            }
+        } else {
+            let c = point_keys.len();
+            point_keys.push(key.to_vec());
+            extend_table(&mut terms.gamma, mid);
+            let at = lanes.len();
+            extend_table(&mut lanes, lane);
+            lanes[at..].iter_mut().for_each(|l| *l *= claim.lambda);
+            match terms.patterns.iter_mut().find(|p| !p.factors.is_empty() && p.factors == low) {
+                Some(pattern) => pattern.claims.push(c),
+                None => terms.patterns.push(Pattern { low: Low::new(low), factors: low.to_vec(), claims: vec![c], active: Vec::new(), active_range: 0..0 }),
+            }
         }
     }
+    let n_point_claims = point_keys.len();
     // Lane terms: a pattern per distinct `low` (no factors: never shared with a point claim's).
     let mut tables: Vec<(Vec<F128>, usize)> = Vec::new();
     for (k, claim) in lane_terms.iter().enumerate() {
-        let c = points.len() + k;
+        let c = n_point_claims + k;
         assert_eq!((claim.low.len(), claim.gamma.len()), (1 << low_vars, n_blocks));
         assert!(claim.lane < n_lanes);
         terms.gamma.extend_from_slice(&claim.gamma);
@@ -99,11 +116,12 @@ pub(crate) fn initial_basis6(
                     factors: Vec::new(),
                     claims: vec![c],
                     active: Vec::new(),
+                    active_range: 0..0,
                 });
             }
         }
     }
-    let n_claims = points.len() + lane_terms.len();
+    let n_claims = n_point_claims + lane_terms.len();
     for gamma in terms.gamma.chunks_exact(n_blocks) {
         let nonzero = |h: &usize| gamma[*h] != F128::ZERO;
         let first = (0..n_blocks).find(nonzero).unwrap_or(0);
@@ -113,6 +131,9 @@ pub(crate) fn initial_basis6(
     let gamma = |c: usize| &terms.gamma[c * n_blocks..][..n_blocks];
     for pattern in &mut terms.patterns {
         pattern.active = (0..n_blocks).map(|h| pattern.claims.iter().any(|&c| gamma(c)[h] != F128::ZERO)).collect();
+        let first = pattern.active.iter().position(|&a| a).unwrap_or(0);
+        let end = pattern.active.iter().rposition(|&a| a).map_or(0, |h| h + 1);
+        pattern.active_range = first..end;
     }
     for (i, ring) in rings.iter().enumerate() {
         assert!(ring.offset.is_multiple_of(1 << ring.point.len()) && ring.offset + (1 << ring.point.len()) <= 1 << log_n);
@@ -130,21 +151,29 @@ pub(crate) fn initial_basis6(
     }
 
     let n_terms = terms.n_terms();
+    let t_a = timers().then(std::time::Instant::now);
     let mut a = vec![F128::ZERO; n_lanes * n_terms];
-    for (l, row) in a.chunks_exact_mut(n_terms).enumerate() {
+    // `basis-par` (lvm6): every lane's row of `A` is a function of `lanes` and the ring weights alone, so the rows are
+    // filled on the pool (one task per lane row); the words are the serial loop's. `Phi` only reads `ring.weights`, so
+    // one `RingWeight` per ring serves every lane (the point is not cloned per lane).
+    let weights: Vec<RingWeight> = rings.iter().map(|ring| RingWeight::new(ring.weights, Vec::new())).collect();
+    let (lanes, terms_ref, weights) = (&lanes, &terms, &weights);
+    parallel::chunks_mut(&mut a, n_terms, |l, row| {
         let weight_of = |t: usize| lanes[(t << lane_bits) + l];
         for (c, slot) in row[..n_claims].iter_mut().enumerate() {
             *slot = weight_of(c);
         }
-        for (i, (ring, term)) in rings.iter().zip(&terms.rings).enumerate() {
+        for (i, (weight, term)) in weights.iter().zip(&terms_ref.rings).enumerate() {
             let s = weight_of(n_claims + i);
             if s != F128::ZERO {
-                let weight = RingWeight::new(ring.weights, ring.point.clone());
                 for (w, slot) in row[term.first..term.first + DEGREE_E].iter_mut().enumerate() {
                     *slot = weight.apply(coordinate_basis(w) * s);
                 }
             }
         }
+    });
+    if let Some(t) = t_a {
+        eprintln!("basis6 A: {} lanes x {} terms ({} rings) {:.3} ms", n_lanes, n_terms, rings.len(), t.elapsed().as_secs_f64() * 1e3);
     }
     InitialBasis { a, n_terms, terms }
 }
@@ -157,4 +186,10 @@ impl Low {
         let table = t.as_chunks::<8>().0.iter().map(F128x8::from_array).collect();
         Low { table, packed }
     }
+}
+
+/// Dev (`LVM6_BASIS_TIMERS`): print the time of the opening basis' `A` fill (stderr; changes no proof byte).
+fn timers() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LVM6_BASIS_TIMERS").is_some())
 }
