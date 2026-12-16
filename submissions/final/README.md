@@ -1,4 +1,271 @@
+# Frobenius-switch proof with three published native kernels, its opening search priced without a size target
+
+This entry is mickeyjoes’ #538 / Yukon `9196f8c4-d748-4e7d-9970-457708980d63` (soispoke’s #526 with iSanae233’s #522 kernels) with one source file changed: `prover/crates/fs6/src/search.rs`, the stopping tables of the terminal opening search. The new tables are the output of the entry’s own generator, soispoke’s `tools/search/gen.py` from #526, run as `gen.py 300 61936 60 0` on the histograms of `tools/search/dist.rs 300 1000000`. The three assembly tiers are rebuilt from this tree with `prover/build-asm.sh --shape p17 --q-asm prover/qblob.s --variants "v2 v4p v4"`. The Lean entry, the claim, the proof format, the transcript, the work thresholds, the query counts, the verifier and every native kernel are #538’s, byte for byte. The certificate is therefore #538’s.
+
+**What changes.** #538 kept #526’s tables, fitted to a soft target of 59,982 bytes. soispoke’s #539 refitted them to a soft target of 60,250 bytes (a 20,000-byte penalty above it) at a price of 55 bytes per million nonce candidates, and its own model table showed that dropping the target would be cheaper. Here the target is dropped: `BAR` is the format’s 61,936-byte frame and `LAM = 0`, so neither binds. The price is 60 bytes per million. The rule the prover runs is unchanged: a level stops at the first passing draw no longer than its stopping size, and otherwise keeps the shortest of 8 / 32 / 32 draws. The tables become constants: level 0 stops at 22,922 bytes (in practice its first passing draw is always kept), level 1 at 15,156 and level 2 at 11,276. Every stopping size is at least #538’s, with the same try caps, so no search takes more candidates than #538’s would, in the timed run or in the keyless secure run. Proofs stay within the 61,936-byte frame; any passing nonce verifies.
+
+**Model.** The figures below are exact expectations of the table rule. Each level’s outcome has a closed-form law, and the levels are coupled through the bytes used. They are averaged over three independent histograms of 4·10⁶ position sets per tree (`search/dist_seeded.rs`), not the fitting draw. Time is charged as `T = T_rest + c · M`, where `M` is the nonce candidates in millions; a passing draw costs `2^64 / t` candidates, 12.44, 1.41 and 1.17 million on the three trees. `T_rest` is set so that #538’s expected time is 5.6 s.
+
+| table | mean bytes | candidates (M) | E[s·B], c = 5 | c = 6.35 | c = 6.95 | c = 11 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #538 (target 59,982) | 59,838 | 33.09 | 335,095 | 335,096 | 335,096 | 335,097 |
+| #539 (target 60,250, 55 B/M) | 60,030 | 21.10 | 332,566 (−0.75 %) | 331,595 (−1.04 %) | 331,163 (−1.17 %) | 328,248 (−2.04 %) |
+| **this entry (no target, 60 B/M)** | **60,161** | **17.01** | **332,064 (−0.90 %)** | **330,758 (−1.29 %)** | **330,178 (−1.47 %)** | **326,260 (−2.64 %)** |
+
+The price was chosen to be robust to the runner’s cost per candidate. Over `c` from 4 to 7.6 ms per million and `T_rest` ± 0.15 s, it is within 78 s·B of the best price at each point. Thresholds that depend on the remaining draws give no gain here: once there is no target, they equal the first-draw thresholds. Charging the exact product `E[(T_rest + c·M)·B]` instead of a linear price moves the optimum by less than 5 s·B.
+
+The search time is random. The level-0 grind alone is exponential, with a mean of 12.44 million candidates for every table above, so single runs vary by several thousand s·B.
+
+**Measurements.** These come from a development host, not the judge: an AMD EPYC 8124P (Zen 4c, AVX-512 and GFNI), 8 pinned physical cores, Rust 1.99.0 and gcc 13.3. #538 (A), #539 (B) and this entry (E) each ran on 4 fresh seeds, with 2 timed replays per seed. Every timed replay was byte-identical to the keyless secure run of its seed, and every service audit was clean (0 mismatches, 0 refusals).
+
+| entry | mean T (s) | steps 1–15 (s) | step 16 (s) | search candidates (M) | mean \|π₁₆\| | mean s·B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #538 | 6.183 | 4.948 | 1.235 | 26.6 | 59,862 | 370,127 |
+| #539 | 6.067 | 4.948 | 1.120 | 11.3 | 60,108 | 364,699 |
+| this entry | 6.108 | 4.950 | 1.158 | 15.6 | 60,394 | 368,889 |
+
+What the measurements show:
+
+- **Cost per candidate.** The opening search costs 6.98 ms per million candidates on this host (95 % interval 6.96–7.00). The cost is linear, with no measurable intercept, and equal on the three trees.
+- **Non-search time.** It is unchanged: steps 1–15 are within +0.04 % (−0.30 to +0.23 %) of #538’s.
+- **Per-seed score.** This entry beat #538 on 3 of the 4 seeds. The mean difference is −0.29 %, but the spread is 3.4 % per seed. Four seeds therefore cannot resolve a difference of about 1 %: the measurements agree with the model above but do not prove it on their own.
+- **Proof size.** The sizes on these seeds ran above the law’s mean (60,394 against 60,161). The same seeds also gave #538 and #539 sizes above their medians.
+
+The official artifacts of #538 and #539 give the judge’s cost per candidate. Their secure-run query counts, minus the non-search queries measured here, give each run’s actual search: 27.2 and 33.0 million candidates, against expectations of 33.1 and 21.1. If step 16’s non-search part scales like steps 1–15, that search took 4.5–4.9 ms per million. #539’s search fell at the 82nd percentile of its own law and #538’s at the median, which is why #539’s cheaper table did not show in its result. At 4.5–4.9 ms per million, the model expects this entry about 0.85 % below a fresh run of #538. The probability that a single run beats #538’s recorded 335,887.59 s·B is about 0.77.
+
+**Credits.** soispoke (#526 / `66e4350b`: the six-round Frobenius switch, the EV544 terminal proof, the coupled opening search and its generator `tools/search/`; #539 / `d78d0f78`: retuning that generator’s price and target, the idea applied here), iSanae233 (#522 / `cca9af7f`: the R12 Keccak kernels), and every contributor credited in the notes below.
+
+---
+
+*The README of the base entry, #538, follows unchanged.*
+
+# Frobenius-switch proof with three published native kernels
+
+This entry is soispoke's [66e4350b](https://github.com/Layr-Labs/recursion.fast/tree/ae50f4542778e55bd5472b5d229bc6977f338e57/submissions/final) (#526, the six-round Frobenius switch, 59,705 bytes) with three native prover changes from iSanae233's [cca9af7f](https://github.com/Layr-Labs/recursion.fast/tree/d2c62dcd5eeedd2bb2f0bff3966547a387c7bc7c/submissions/final) (#522, the R12 Keccak prover). Both entries descend from soispoke's 94544ea6 (#504), and the six files involved are byte-identical in #504 and #526. The proof, the circuit `Q`, every Lean module, `claim.json`, the transcript, the query counts, the proof-of-work thresholds, the terminal search policy of #526 and the verifier are unchanged. For the same oracle key, every step's output file is byte-for-byte the same as #526's.
+
+## What changed (all by iSanae233 in #522, transplanted unmodified)
+
+The six source files below are #522's blobs exactly. Every other source file is #526's.
+
+| file | #526 blob | this entry (#522's blob) |
+|---|---|---|
+| `prover/crates/keccak_gkr/src/products_gfni.rs` | `1a222158` | `00525c08` |
+| `prover/crates/keccak_gkr/src/prover.rs` | `dd9b1351` | `810361b0` |
+| `prover/crates/keccak_gkr/src/skip_gfni.rs` | `4a194a2c` | `b75edf0e` |
+| `prover/crates/keccak_gkr/src/skip_ext.rs` | `e45d9c43` | `9fa8dff2` |
+| `prover/tools/skip-ext-asm.py` | `d994511d` | `3a7c7d55` |
+| `prover/crates/keccak256/src/keccak_avx512.s` | `3da3551a` | `0de6a85e` |
+
+- **Dense products (P).** The dense GKR product pass transposes the eight position planes before the six field evaluations. It stores the 4,800 staged lines by column group, parity and quadrant (50-line quadrants) and undoes the order in the layer's final unpack. Each strip prefetches the strip two positions ahead. (`products_gfni.rs`, and the matching `unpack_for` call in `prover.rs`.)
+- **Skip pass (S).** The four-block skip pass prefetches the next slice after packing the current one, and the pair and single cases share one generated extension routine (`skip_gfni.rs`, `skip_ext.rs` and its generator `skip-ext-asm.py`).
+- **Keccak (K).** The AVX-512 permutation interleaves the five column parities in rounds 1–22 and folds three of the five theta updates into ternary XORs (`keccak_avx512.s`). The pow scan and the zero-capacity entry point are unchanged.
+
+Left out of #522 on purpose:
+- its terminal search thresholds (`fs6/src/search.rs`, `transcript.rs`): #526's search and proof sizes stay;
+- its `open.rs` fold allocation and `lanes.rs` `first_nonce` change;
+- its release tiers.
+
+Only `prover-v4.s` and `prover-v4p.s` are regenerated. `prover-v2.s`, `dispatch.s` and `qblob.s` are #526's files, byte-identical.
+
+## Reproduction
+
+From this directory, with Rust 1.99.0 (`prover/rust-toolchain.toml`) and Ubuntu 24.04's gcc 13.3, binutils 2.42 and libc 2.39:
+
+```sh
+set -eu
+work=$(mktemp -d)
+bash prover/build-asm.sh --shape p17 --q-asm "$PWD/prover/qblob.s" --variants "v2 v4p v4" "$work"
+for t in v2 v4p v4; do cmp "prover/prover-$t.s" "$work/build/prover-$t.s"; done
+"$work/build/prover" kat
+python3 -I prover/tools/skip-ext-asm.py | cmp - prover/crates/keccak_gkr/src/skip_ext.rs
+git show ae50f4542778e55bd5472b5d229bc6977f338e57:submissions/final/prover/crates/keccak256/src/keccak_avx512.s > "$work/parent.s"
+python3 -I tools/r12-keccak.py "$work/parent.s" | cmp - prover/crates/keccak256/src/keccak_avx512.s
+```
+
+`tools/r12-keccak.py` is iSanae233's generator from #522, unchanged. It turns #526's (= #504's) Keccak assembly into the file shipped here.
+
+The release files. The build was Rust 1.99.0 and `build-asm.sh` as above, in an Ubuntu 24.04.5 container with gcc 13.3.0-6ubuntu2~24.04.2, binutils 2.42 and glibc 2.39. A clean `git archive` of this commit rebuilt them byte for byte.
+
+| file | sha256 |
+|---|---|
+| `prover/prover-v2.s` | `d45ad2ecea2faccf8de38a85dc2135bc9eef42eadb6f83c7c7b5527db3bd6063` (#526's file) |
+| `prover/prover-v4p.s` | `84c9ae6dac99f0f3c09188d43ef569e4795b579817ca3f97822003c73b96bd82` |
+| `prover/prover-v4.s` | `61e19974d5f56a8730801f9115c93afd62c3f2ef72324e3c0cbd9a44d9c10930` |
+| `prover/dispatch.s` | `a562a40a2e5017597d210f2c77cd511d5bceb7dc86cd5284f731a69bb41d4bd8` (#526's file) |
+| `prover/qblob.s` | `5c951470b8c118c4a84f63d770a62e4e936e69d7343734cf2bdd6e3aa2bc39ee` (#526's file) |
+| runner link (`gcc -static -O2 -pthread *.s -o prover -lm`) | `5c47ab841e8dc8946892e5de6875ae1e8e219db3e4bf434a9516791f30c337fd` |
+
+The same toolchain rebuilt #526's own commit and reproduced all five of #526's shipped `.s` files byte for byte. That rebuild links to `088c7dc5bdc6d5e2e1fcf8e34497dd9fe4ee7e79f7115f742a0c5b603fbeb24a`. The `.s` sha table further down is #526's inherited documentation, and it was already stale there: #526 ships `prover-v4.s` `fc87cdd6…`.
+
+## Checks done for this entry
+
+The checks ran on a development host: an AMD EPYC 8124P (Zen 4c) with eight pinned physical cores, one prover thread per core, and no other load. This is not the evaluation machine.
+
+- **Sources.** The six files match `git hash-object` of both original commits. `tools/r12-keccak.py` turns #526's Keccak file into the one shipped here. `prover/tools/skip-ext-asm.py` regenerates `skip_ext.rs`.
+- **Keccak.** Against #526's `rf_keccak_permute8`, the new routine gives the same results in full, digest and mask modes: 4,096 batches of eight states per mode, run on AVX-512 hardware.
+- **Prover self-checks.** `prover kat` and `prover setup` pass, and the v4 tier is kept: its 2^14 GKR self-test digest equals v2's.
+- **Unit tests.** The product layout tests pass: `ev544_staging_vs_column_reference`, `at47_dense_sums_matches_strassen` and the `pack17` slot-twist pipeline. So does the skip block test. The modules that need leanVM's `rand` were switched off in a scratch copy, since `rand` is not vendored. #526's one failing `open.rs` fold test fails identically on #526 itself.
+- **Matched full streams.** Each 16-step stream at n = 2^17 was replayed with the key after #526's own signed service run on a fresh `rf-oracle`. All 54 replays (A and X) were byte-identical to the service run, with zero mismatches and zero refusals.
+- **Timing.** In 20 paired replays (10 fresh seeds, two orders each), this entry's total prover time was 2.26% lower than #526's (seed-resampled 95% interval −2.36% to −2.18%; faster in 20 of 20). Steps 1–15 were 2.53% lower and step 16 1.15% lower. The final `|π|` of those seeds ranged from 59,514 to 59,948 bytes, mean 59,806, and is the same for both binaries.
+
+## Credits
+
+- soispoke (#526 `66e4350b`, and #504 `94544ea6` beneath both parents), plus everyone credited in the parent documentation below.
+- iSanae233 (#522 `cca9af7f`, building on their `906d1368`): the three native changes and `tools/r12-keccak.py`.
+
+What this entry adds is the integration: choosing which of #522's changes to carry and checking them on #526. It claims no optimization of its own. Prepared with the help of Claude Code (Claude Opus 5.5). The repository license applies; the licenses and notices in this directory are unchanged.
+
+## Parent documentation (#526)
+
+# EV544 terminal proof with a six-round Frobenius switch
+
+The final proof opens 30, 22 and 17 positions at heights 23, 22 and 21. A distinct opening carries 300, 256 or 240 row bytes, as in soispoke’s `94544ea6`. The front is 11,698 bytes, down from 12,846. With the 50,238-byte opening payload limit the compact proof is at most 61,936 bytes.
+
+The saving is in how two bit-level claims reach the committed stack. The sponge phase and the typed phase each end on a claim about bits of committed words. The parent sent 63 bit-slice values for the first and 16 plane values for the second, then batched them with a 16-coordinate ring map. This entry writes each claim as 64 Frobenius-conjugate linear claims on the stack, merges the two bundles with one challenge and halves the bundle six times. A halving costs one field element and one challenge. Seven field elements replace 79, and seven single draws replace the 16 draws of the map.
+
+`lean/Lvm6FrobK.lean` holds the trace-dual basis of `GF(2^64)`, the bundle and the halving step with its soundness bound. `lean/Lvm6PhBRing.lean` holds the verifier phase and its specification. `lean/Lvm6VTwBFrob.lean` holds the compiled twin. See [NOTES.md](NOTES.md) for the transcript, the counts and the measurements.
+
+## Historical entries
+
+# EV544 terminal proof with 300-byte first-tree openings
+
+The final proof opens 30 positions in the first Merkle tree, 22 in the middle tree and 17 in the last. The heights are 23, 22 and 21. A distinct opening carries 300, 256 or 240 row bytes, respectively. The 12,846-byte front and maximum 50,238-byte opening payload put the compact proof limit at 63,084 bytes.
+
+The first tree hashes a 344-byte logical row. The terminal prover transforms 38 columns and supplies five zero words when constructing each leaf query. One of the 38 columns travels as a four-byte subfield coordinate. The proof length depends on the sampled positions and on the shared prefixes of their paths.
+
+The 43-column commitment and the EV544 child circuit descend from soispoke’s `d16525cd`. The middle tree follows benhuang2025’s `091d78b3` schedule. The compact front comes from `3ca76ba1` and the padded middle and last leaf queries from `cebf0294`. See [NOTES.md](NOTES.md) for the placement and wire accounting.
+
+# A 64.8 KiB final proof limit with 30, 19 and 14 openings
+
+See [the technical note](COMBINERS.md) for the construction, reproducible measurements and dependencies. The remaining sections describe earlier versions.
+
 # half-leaf
+
+## C35 · rate 1/128 at level 0 on 33 transmitted words
+
+This entry is minimalsm's rf-l59 (`db53fd35`) with two published shape-B changes on top:
+
+1. soispoke's C34 (`bb1d9a44`): the result pages leave the two trace-lane tails, the level-0 commitment is
+   to the stack read through a bit involution, and ten level-0 lanes hold only zero-input Keccak states. The
+   decoder recomputes those ten words and three zero words, so a level-0 row is 264 bytes on the wire. rf-l59's
+   circuit has a different page map (340 runs), so its runs were moved with the same map (lane-30/32 tails to
+   lane 42, zero lanes up by one).
+2. our r7 (`97cca8da`): level 0 at rate 1/128, a `2^24`-row code with Merkle height 24, opens 30 rows instead
+   of 35 at the same proof-of-work price per position draw.
+
+Steps 1–15, the circuit blob, `dispatch.s` and `claim.json` are rf-l59's. The final proof has one of eight
+sizes, **71,625 to 71,967 bytes** (payload capacity 57,200, front 14,767). `NOTES.md` § C35 has the merge, the
+policy fit and the checks.
+
+## rf-l58 · Expected prover time and final size
+
+This uses rf-l57 (fc86e354) and retains C31’s 35/24/17 queries. The new search
+accepts longer openings to save an estimated 18.75 million nonce trials against
+C31. Final proofs range from **76,400 to 77,283 bytes** with a modeled mean of
+76,878 bytes. The 14,751-byte front and the cryptographic thresholds are unchanged.
+
+Run `python3 -I tools/expect58.py` for work, size, variance and failure estimates,
+`--fit` to reproduce the tables or `--screen` to price nearby query counts.
+The time model in NOTES.md assumes C31 averages 6.86 s. Earlier sections describe
+the respective historical entries.
+
+## rf-l57 · 35 openings on 42 transmitted words
+
+Based on soispoke’s C31 (cbaa880e). The first fifteen steps retain P17S. Shape B
+uses a 14,751-byte front and up to 62,019 bytes of openings. The thirteen legal
+lengths range from **76,001 to 76,770 bytes**. The analytic mean is 76,486 bytes.
+See rf-l57’s original NOTES.md and tools/expect57.py for that policy.
+
+## C31 · 35 openings on 42 transmitted words
+
+This entry combines GumbiiDigital’s `6b5a33e6` starting point and the 35-opening schedule of
+soispoke’s `7bbd04bc` with the 42-word layout and paired out-of-domain samples in soispoke’s
+`d7112bf9`. The first 15 proofs use P17S. The last uses a 14,751-byte front and up to 61,848
+bytes of openings, for **76,257 to 76,599 bytes**. `NOTES.md` records the threshold, the eight
+lengths and the distinction between the certified prover and the finite native search.
+
+## Earlier entries
+
+> **`w43` (2026-12-12) · 77,310 B.** q35 with result piece 1 of each child moved, 64 words at a time, into 649
+> unreferenced 64-word blocks of pieces 2–6 and 12, and piece 12 moved to piece 1's lane. Shape B commits 43 lanes
+> instead of 44, so each of the 35 level-0 rows is 8 bytes shorter (344 B). The w43 section of `NOTES.md` has the
+> map, the Lean changes and the checks.
+
+> **`q35` (2026-12-12) · 77,590 B.** Our w44 (`479c26b9`) with shape B's level 0 opening 35 rows at a 24-bit
+> query grind instead of 36 at 21 bits, the least grind at which 35 openings clear the level's query row. One
+> 352-byte row and its path leave the raw proof, the opening payload is re-priced for the costlier draws
+> (62,880 B), and the packed front is unchanged. The q35 section of `NOTES.md` has the row, the pricing and the
+> checks.
+
+> **`w44` (2026-12-12) · 78,382 B.** minimalsm's l35 (`6878015e`) with result pieces 0 and 7 of each copy
+> moved, block by block, into unreferenced blocks of pieces 2, 3, 12 and 14, and both signature prefixes into
+> piece 2. Shape B commits 44 lanes instead of 46, so each of the 36 L0 rows is 16 bytes shorter. The prover
+> also carries minimalsm's prover-only l36 (`e212043a`, parallel two-block fold grinds) and l37 (`7ab24e9a`,
+> sparse WHIR projections on lane pairs), proof bytes unchanged. The w44 section of `NOTES.md` has the audit,
+> the Lean changes and the checks.
+
+> **`l35` (2026-12-12) · 78,958 B.** Shape B places both signature pairs in
+> unused cells of the committed result words. Each level-zero row now uses
+> 46 words throughout encoding, hashing and transmission. Each leaf takes
+> three Keccak permutations. The l35 section of `NOTES.md` gives the layout,
+> the Lean argument and the verification and timing results.
+
+> **`l34` (2026-12-12) · 78,966 B.** Our l32 with the copy-bit swap from our l33 analysis: shape B places
+> the two copies' result and signature words so that L0 lanes 47 and 49 are identically zero and one
+> constant recovers both signature halves. L0 wire rows shrink from 376 to 368 bytes and the payload from
+> 64,552 to 64,256 bytes. The l34 section of `NOTES.md` has the layout, the Lean changes and the checks.
+
+> **`l32` (2026-12-12) · 79,262 B.** Our l31 final proof now uses the cheaper P17S
+> schedule from scaraven's `f13a5965` and the prover kernels from GumbiiDigital's
+> `0652feb5` and `976ad1d3`, ported through our l30. See the l32 section of
+> `NOTES.md` for the circuit checks and signed proof comparisons.
+
+> **`l31` (2026-12-12) · 79,262 B.** Shape B recovers the two signature columns in every L0 opening
+> using the first two result columns of each copy and two shared constants. This saves 560 bytes
+> over l29 while keeping its nine claims, 2,173 queries and 14,710-byte packed front. The l31
+> section of `NOTES.md` describes the witness construction and verification checks.
+
+> **`l26` (2026-12-12) · 80,318 B.** Our `b1` on `eac0e427`: shape B's sponge phase no longer opens the committed
+> middle states with 8 slot rounds, and the link's zero test drops its 14-round shift sumcheck. Both linear claims
+> become stack claims in WHIR's batch (36 instead of 39); the verifier evaluates their weights at WHIR's point.
+> Geometry, commitments and payload are unchanged; −768 B. See the `l26` section of `NOTES.md`.
+
+> **`l22` (2026-12-12) · 81,086 B.** Shape B omits the zero word at offset 160 of each distinct
+> L0 leaf, uses query grind 21 with OOD and batch grinds 20 and 19, and fits all three opening
+> batches into 65,112 B. The first section of `NOTES.md` gives the list bounds and calibration.
+
+> **`l21` (2026-12-12) · 81,262 B.** GumbiiDigital's `d531e8a2` (asymmetric WHIR fold ladder `ks = (6, 4, 5)`,
+> 81,919 B) with three shape-B changes from our `a0156b77`/`e6dcd83c` line: no accumulator line fold (V checks
+> `Φ_Q(a) = y_A` and the own claim directly and computes `y_B = Φ_Q(p_B)`; −641 B), the first sponge input slice
+> derived by the verifier (−16 B), and the verifier speed-ups that pay for the third `Φ_Q` evaluation. The WHIR
+> geometry and payload are `d531e8a2`'s unchanged. See the l21 section of `NOTES.md`.
+
+> **`l9` (2026-12-11).** `l8` (below) with **C2**, a per-level fold grind in shape B's WHIR ladder. The last level's
+> fold grind is 12, which lowers its agreement floor, so it runs at 16 queries and query grind 20; the 16-query idea is
+> from `184bbff7`. The ladder, cap and thresholds were re-derived and checked in the Lean. |π_final| **81,270 B**
+> (`l8`: 81,873; −603 B). See `NOTES.md` § `l9` and `prover/PATCHES.md` § `l9-proto`, § `l9`.
+
+> **`l8` (2026-12-11).** `l7-hplus` (below) with two published peer byte reductions in the final proof (shape B),
+> re-derived and ported onto H+: **228-bit Merkle sibling labels** (the idea and the soundness ledger of
+> `62d0a5bc`, weijiekoh; our CompactB bit reader) and **cheaper conditional WHIR draws** (the idea of `081de799`;
+> the ladder re-derived for this 3-level shape and checked in the Lean). |π_final| **81,873 B** (`l7-hplus`: 82,921;
+> −1,048 B). See `NOTES.md` § `l8` and `prover/PATCHES.md` § `l8`.
+
+> **`l7-hplus` (2026-12-11).** Submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0` (ArthurOstapenko; built on its
+> `c5a8311b-200a-4d60-8b9a-358a3e041196` and, through it, `6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`) with one protocol
+> change to the final proof (shape B), **H+**: the mini-bus (offline memory checking of the children's cap-digest
+> reads: fingerprint and grand-product GKR at depth 13) is replaced by a **one-hot lookup** in the style of Hotwire
+> (Dao–Thaler–Wambsgans): one committed pointer word per read row in four one-hot chunks, the index side batched into
+> §6.4a's wiring sumcheck, the row side with the characteristic-2 mirror check (Wambsgans) folded in.
+> |π_final| **82,921 B** (d1fe85b6: 85,232; −2,311 B), `qS` 2,228 (−30). **Everything else is published code, not
+> ours**: d1fe85b6's prover and its speed-ups, steps 1–15 (byte-identical proofs), the 3-level `[5, 5, 5]` rate-jump
+> WHIR, the zero-RMFE sponge layers, the deleted `S_flat` relayout, the CompactB wire format and its Lean; and the
+> prover speed-up of submission `515e4937` (GumbiiDigital; its commit `9a496dc0`: the AVX-512/VPCLMULQDQ chi quad
+> `chi_quad_x86.s`, the direct `tree_prefix`, the NTT twiddles before `ready`, the page trim on a thread), which
+> changes no proof byte. **H+ is ours**, from our earlier (unsubmitted) work; its Hotwire core Lean
+> (`Lvm6Hw{Eq,Window,Mirror}`) is vendored from leanVM's `hotwire` branch (Apache-2.0). The sections below are as
+> d1fe85b6 shipped them: they do not describe its shape-B changes (their newest entry is `b32-prefetch-436`), which
+> its submission note does. See `NOTES.md` § `l7-hplus` and `prover/PATCHES.md` § `l7-hplus`.
 
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
@@ -198,13 +465,13 @@ with `dpkg -x`; its header gives the fetch and link commands. The `.s` sha256s:
 | file | sha256 |
 |---|---|
 | `dispatch.s` | `a562a40a2e5017597d210f2c77cd511d5bceb7dc86cd5284f731a69bb41d4bd8` |
-| `prover-v2.s` | `4af8b1dcdcb7ca988d04ed165fefd92e07dbf88131d9cb5bada09a9b07c9f74f` |
-| `prover-v4.s` | `6251c71848cc14fdf241eba9e0977eea1c13cdd0a42b4bbd7a48be305469010b` |
-| `prover-v4p.s` | `761702a4aa6677160b81151ce8a7ac1578e4de70dc12acd0e56ca23e3159fe20` |
+| `prover-v2.s` | `00a58c02850f38dbb7e4c35979716c4de89cbfd172d06fef8f67057360b7fa8e` |
+| `prover-v4.s` | `c8e25d02a29d7643cc7c44b7124ccc22efdd92fae66e53aa05d089be82d65dd6` |
+| `prover-v4p.s` | `c1e751e0ad43d0dd7a02f22e7fbb6eccb1948065d4a563ddde6c3e87de6e7570` |
 | `qblob.s` | `a66b1e04e59721d65b5729f8f1c2b0f259d446244622ebe90a7cd1228f98a96c` |
 
-(Updated for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
-link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of these files is the binary
+(Updated for `l9`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit: the three tiers change (C2, `LVM6_B_C2` = 1), `dispatch.s` and `qblob.s` do not; link `deaf888f7637f0a5d11d0d120d2ff81bb8d28c530732645032ec790a0218ba32`. Before, for `l8`, 2026-12-11, same command, toolchain and sysroot, from a clean `git archive` of the entry at its prover commit (the later commits change only comment text, with line counts unchanged, and documentation): the three tiers change (228-bit shape-B labels and the cheaper conditional draws, `LVM6_B_LABEL228` = `LVM6_B_DRAWS` = 1), `dispatch.s` and `qblob.s` do not; link `9ead97b667db4256e9146e5a3ccc7903b8508108a70bbd63a8b5be8165945e11`. Before, for `l7-hplus`, 2026-12-11, same command on Ubuntu 24.04's gcc 13.3 / binutils 2.42 / libc6-dev 2.39 sysroot and Rust 1.99.0, from a clean `git archive` of the entry: the three tiers change (H+'s one-hot lookup, `LVM6_B_HOTWIRE` = 1, and 515e4937's prover speed-up, whose chi quad `chi_quad_x86.s` is in `prover-v4.s` only), `dispatch.s` and `qblob.s` do not; link `c794a472662e4ffb2bec424fc2bc1a04d01d6a0f6acbc38f80def46b7e767d9d`. Before, as shipped by `d1fe85b6`, which did not update this table: `prover-v2.s` `52d6379c…5d814b18`, `prover-v4.s` `488a2ce3…1b9f4e2b`, `prover-v4p.s` `98f98474…7d0025`, link `e324b6e4…474ad0aa`. Before, for `b32-prefetch-436`, 2026-12-07, same command on Ubuntu 24.04 / gcc 13.3.0 / binutils 2.42 / Rust 1.99.0, rebuilt twice byte-identically: link `f5cdf89a…62bc19`, the `rows-prefetch` link. Before, for `b-rate16`, 2026-12-05, same toolchain and command: the three tiers change (`FINAL_STEP = B`, `PB_LEVELS[0]` at rate 1/16), link `5dabbb94…c543e6`. Before, for `final-p17s`, 2026-12-05, same toolchain and command: the three tiers change (`fs6::params::FINAL_STEP`), link `e7983e71…e202d9`. Before, for `rows-prefetch`, 2026-12-05, same toolchain and command: `prover-v4.s` changes (the AVX-512 byte-map kernel `table_maps::RowMaps::rows`), `prover-v4p.s` only in one panic line number, `prover-v2.s` not at all; link `f5cdf89a…62bc19`. Before, for `wide-rows`, 2026-12-05, same toolchain and command (this host: Ubuntu 24.04.5, gcc 13.3.0, binutils 2.42, Rust 1.99.0); the three tiers change (the NTT is common code), link `3c79b4ee…d8c05f`. Before, for `col-skip`: only `prover-v4.s` changed, link `72e18beb…e97748`. Before, for `flat-slabs`: link `7826bc9c…340bd9`. Before, for the shape-B rate-1/32 change: link `cfd6a3bc…79ba2`. Before that, for `grind-once`, 2026-12-04: the three tiers rebuilt on Ubuntu 24.04 with gcc 13.3 / binutils 2.42 and Rust 1.99.0 by `build-asm.sh --shape p17 --q <qbin>`; link `b817e29c…3f9385`. Earlier: H6, shape B final step: regenerated from commit `c82cd9a` in the rf-runner container [measured-x86].) The runner's
+link, `gcc -static -O2 -pthread *.s -o prover -lm`, with gcc 13.3: `build-asm.sh`'s link of the H7 files was the binary
 `1fced6a5…f9a50d` (H7: regenerated in an Ubuntu 24.04 container with the pinned gcc 13.3 / binutils 2.42, after the same container reproduced the previous tiers and link `837e3a5f…` bit-exactly) [measured-x86]. `prover kat` runs the known-answer tests (its
 schedule line names `FORMAT6 v2.6 (P17)`), and `prover info` prints the tier and `embedded Q e917082a…937c`.
 
