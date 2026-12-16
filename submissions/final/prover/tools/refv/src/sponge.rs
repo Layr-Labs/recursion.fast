@@ -26,14 +26,8 @@ use r3sponge::prove::{block_m_on, block_x_on, block_y_on, x_point};
 
 const PACK_BITS: usize = 4;
 const STATE_LANES: usize = 25;
-const DEPTH: usize = 12;
-const SEGMENTS: usize = 2;
-const SLOT_BITS: usize = 6;
-/// leanVM's middle lane `l` at slot `MID + l`.
-const MID: usize = 25;
 /// FORMAT6 §6.2/§6.3 grinds.
 const G_POINT: u32 = 1;
-const G_LANE: u32 = 3;
 const G_S: u32 = 6;
 const G_ROUND: u32 = 2;
 const G_BETA: u32 = 2;
@@ -110,15 +104,15 @@ fn instance_weights(s: E) -> Vec<E> {
 }
 
 /// `L:keccak.rs:117` `verify_layer`, on the chain (R2's `crate::tree::verify_layer`, its rejections §6.3's).
-fn verify_layer(ch: &mut VChain, pack_bits: usize, step: usize, claim: &Claim) -> Res<Claim> {
+fn verify_layer(ch: &mut VChain, depth: usize, segments_n: usize, pack_bits: usize, step: usize, claim: &Claim) -> Res<Claim> {
     let product = ch.read_e(PRODUCT_BITS)?;
     let projected = E::sum((0..PRODUCT_BITS).map(|c| {
         E::sum((0..PACK).filter(|&i| RMFE_PROJECT[i] >> c & 1 == 1).map(|i| claim.mu[i])) * product[c]
     }));
     let segments = eq_table(&claim.point[pack_bits..]);
     let mut iota = ZERO;
-    for (segment, &weight) in segments.iter().enumerate().take(SEGMENTS) {
-        let constant = RC[DEPTH * (segment + 1) - step - 1];
+    for (segment, &weight) in segments.iter().enumerate().take(segments_n) {
+        let constant = RC[depth * (segment + 1) - step - 1];
         iota += weight * E::sum((0..64).filter(|z| constant >> z & 1 == 1).map(|z| claim.weights[z]));
     }
     req(projected + iota * E::sum(claim.mu.iter().copied()) == claim.value, SpongeCheck::Product(step))?;
@@ -142,6 +136,139 @@ fn verify_layer(ch: &mut VChain, pack_bits: usize, step: usize, claim: &Claim) -
     });
     let weights: Vec<E> = (0..BITS).map(|j| lane_weights[j / 64] * eq_z[j % 64]).collect();
     Ok(Claim { value: t[0] + beta * (t[1] + beta * t[2]), mu, point, weights: linear_transpose(&weights) })
+}
+
+/// Unpacked (`packBits = 0`, `κ = 1`) layer verifier for Shape B (`D = 3, S = 8`).
+fn verify_layer_unpacked(ch: &mut VChain, depth: usize, segments_n: usize, n_log: usize, step: usize, claim: &Claim) -> Res<Claim> {
+    let segments = eq_table(&claim.point[n_log..]);
+    let mut iota = ZERO;
+    for (segment, &weight) in segments.iter().enumerate().take(segments_n) {
+        let constant = RC[depth * (segment + 1) - step - 1];
+        iota += weight * E::sum((0..64).filter(|z| constant >> z & 1 == 1).map(|z| claim.weights[z]));
+    }
+    let equalities: Vec<_> = claim.point.iter().copied().map(Some).collect();
+    let (point, value) = sumcheck(ch, claim.value + iota, 3, &equalities)?;
+    let (local, value) = sumcheck(ch, value, 4, &[None; 11])?;
+    let mut t = ch.read_e(if fs6::params::B_T0 { 2 } else { 3 })?;
+    let (eq_z, eq_lane) = (eq_table(&local[..6]), eq_table(&local[6..]));
+    let at_local = E::sum(claim.weights.chunks(64).zip(&eq_lane).map(|(lane, &e)| e * dot(&eq_z, lane)));
+    if fs6::params::B_T0 {
+        // `layer-t0`: `t₀ = value·at_local⁻¹ + (1 + t₁)·t₂`, derived; the check below stays
+        let t0 = value * at_local.inv() + (ONE + t[0]) * t[1];
+        t.insert(0, t0);
+    }
+    // L9 DIET (D): `t₀ = value/at_local + (1 + t₁)·t₂`
+    let (t1, t2) = (t[1], t[2]);
+    t[0] = ch.settle(t[0], || (at_local != ZERO).then(|| value * at_local.inv() + (ONE + t1) * t2))?;
+    req(at_local * (t[0] + (ONE + t[1]) * t[2]) == value, SpongeCheck::Layer(step))?;
+
+    let beta = ch.ground(G_BETA)?;
+    let lane_weights: [E; STATE_LANES] = std::array::from_fn(|lane| {
+        let shifted = |k| eq_lane[along(64 * lane, k) / 64];
+        eq_lane[lane] + beta * (shifted(4) + beta * shifted(3))
+    });
+    let weights: Vec<E> = (0..BITS).map(|j| lane_weights[j / 64] * eq_z[j % 64]).collect();
+    Ok(Claim { value: t[0] + beta * (t[1] + beta * t[2]), mu: Vec::new(), point, weights: linear_transpose(&weights) })
+}
+
+/// `xy9` (Lean `Lvm6.KBB.cPowInvFK`, `rhoPowFK`): `C_pow⁻¹` and `ρ_m = x^(2^m)/(1 + x^(2^m))` in `K`, with
+/// `C_pow·eq(ρ, z) = x^z` for `z < 64` (`C_pow = 0xffff_ffff_ffff_ffff`; checked by [`xy9_consts_ok`]).
+const XY9_C_POW: u64 = 0xffff_ffff_ffff_ffff;
+const XY9_C_POW_INV: u64 = 0x1d3a_74e9_d3a7_4e9c;
+const XY9_RHO_POW: [u64; 6] = [
+    0xffff_ffff_ffff_fff7,
+    0x5555_5555_5555_5553,
+    0xbbbb_bbbb_bbbb_bbb5,
+    0xf4f4_f4f4_f4f4_f4fc,
+    0x53a7_53a7_53a7_53a1,
+    0xba74_e9d3_ba74_e9dd,
+];
+/// The tail's grind: a degree-4 batch (`fs6::params::grind_for(4) = 3`, Lean `gC4`).
+const G_BETA5: u32 = 3;
+
+/// `C_pow·C_pow⁻¹ = 1` and `C_pow·eq(ρ, z) = x^z` for every `z < 64` (Lean `cPowFK_mul_inv`, `cPowFK_mul_eqAtFK`).
+pub fn xy9_consts_ok() -> bool {
+    let k = |v: u64| E::from(K(v));
+    let rho: Vec<E> = XY9_RHO_POW.iter().map(|&v| k(v)).collect();
+    let eq = eq_table(&rho);
+    k(XY9_C_POW) * k(XY9_C_POW_INV) == ONE && (0..64).all(|z| k(XY9_C_POW) * eq[z] == k(1 << z))
+}
+
+/// `xy9`: `r_x ‖ r_y` split (Lean `kHead6Multi`: `rx = (sl.drop 3).take 3`, `ry = sl.drop 6`). Dev negative
+/// controls: with `REFV_XY9_SWAP` the two are exchanged, with `REFV_XY9_BETA` the tail batches with `β + 1`; either
+/// must reject an honest proof (`Sponge(Layer(0))`, `Sponge(Layer(1))`).
+fn xy9_split(r_xy: &[E]) -> (&[E], &[E]) {
+    if std::env::var_os("REFV_XY9_SWAP").is_some() { (&r_xy[3..], &r_xy[..3]) } else { (&r_xy[..3], &r_xy[3..]) }
+}
+
+/// `xy9`: lane `l = x + 5y` weighs `eq(r_x, x)·eq(r_y, y)` (Lean `firstWeightsXYF`).
+fn xy9_lanes(r_xy: &[E]) -> Vec<E> {
+    let (rx, ry) = xy9_split(r_xy);
+    let (ex, ey) = (eq_table(rx), eq_table(ry));
+    (0..STATE_LANES).map(|l| ex[l % 5] * ey[l / 5]).collect()
+}
+
+/// `xy9` (Lean `Lvm6.KBB.layer0Multi`, `layer6Multi`, `layerTailB5`): a layer of shape B's row-local core. The pack
+/// rounds as before; nine `(z, y)` rounds, at layer 0 in equality mode at `ρ ‖ r_y` on `value·C_pow⁻¹` with column
+/// weights `eq(r_x, x)`, later plain with the weights' columns at the bound point; `b₁ … b₄` read, `b₀` solved from
+/// `Σ_x wx_x·chi5(b)(x) = fin` (linear in `b₀`), the check, `β` (`G(3)`), the next claim `Σ_x β^x·b_x` on the weights
+/// `eq(p, 64y + z)·β^x` at bit `64(x + 5y) + z`, transposed through the linear layer.
+fn verify_layer_xy9(
+    ch: &mut VChain,
+    depth: usize,
+    segments_n: usize,
+    n_log: usize,
+    step: usize,
+    claim: &Claim,
+    r_xy: &[E],
+) -> Res<Claim> {
+    let segments = eq_table(&claim.point[n_log..]);
+    let mut iota = ZERO;
+    for (segment, &weight) in segments.iter().enumerate().take(segments_n) {
+        let constant = RC[depth * (segment + 1) - step - 1];
+        iota += weight * E::sum((0..64).filter(|z| constant >> z & 1 == 1).map(|z| claim.weights[z]));
+    }
+    let equalities: Vec<_> = claim.point.iter().copied().map(Some).collect();
+    let (point, value) = sumcheck(ch, claim.value + iota, 3, &equalities)?;
+    let (p, fin, wx): (Vec<E>, E, Vec<E>) = if step == 0 {
+        let (rx, ry) = xy9_split(r_xy);
+        let r: Vec<Option<E>> =
+            XY9_RHO_POW.iter().map(|&v| Some(E::from(K(v)))).chain(ry.iter().map(|&e| Some(e))).collect();
+        let (p, fin) = sumcheck(ch, value * E::from(K(XY9_C_POW_INV)), 3, &r)?;
+        (p, fin, eq_table(rx)[..5].to_vec())
+    } else {
+        let (p, fin) = sumcheck(ch, value, 4, &[None; 9])?;
+        let eq = eq_table(&p);
+        // `WtF5 w x p = Σ_{y<5, z<64} eq(p, 64y + z)·w[64(x + 5y) + z]`
+        let wx = (0..5)
+            .map(|x| E::sum((0..5).flat_map(|y| (0..64).map(move |z| (y, z))).map(|(y, z)| eq[64 * y + z] * claim.weights[64 * (x + 5 * y) + z])))
+            .collect();
+        (p, fin, wx)
+    };
+    let b4 = ch.read_e(4)?;
+    // `b5Of`: `b₀ = (fin + chi5Const0)·chi5Coeff0⁻¹` (`0⁻¹ = 0`)
+    let coeff0 = wx[0] + wx[3] * (ONE + b4[3]) + wx[4] * b4[0];
+    let const0 = wx[0] * ((ONE + b4[0]) * b4[1])
+        + wx[1] * (b4[0] + (ONE + b4[1]) * b4[2])
+        + wx[2] * (b4[1] + (ONE + b4[2]) * b4[3])
+        + wx[3] * b4[2]
+        + wx[4] * (b4[3] + b4[0]);
+    let b0 = if coeff0 == ZERO { ZERO } else { (fin + const0) * coeff0.inv() };
+    let b = [b0, b4[0], b4[1], b4[2], b4[3]];
+    let chi_sum = E::sum((0..5).map(|x| wx[x] * (b[x] + (ONE + b[(x + 1) % 5]) * b[(x + 2) % 5])));
+    req(chi_sum == fin, SpongeCheck::Layer(step))?;
+    let mut beta = ch.ground(G_BETA5)?;
+    if std::env::var_os("REFV_XY9_BETA").is_some() {
+        beta += ONE;
+    }
+    let eq = eq_table(&p);
+    let mut pw = [ONE; 5];
+    for x in 1..5 {
+        pw[x] = pw[x - 1] * beta;
+    }
+    let weights: Vec<E> = (0..BITS).map(|j| eq[64 * ((j / 64) / 5) + j % 64] * pw[(j / 64) % 5]).collect();
+    let value = b[0] + beta * (b[1] + beta * (b[2] + beta * (b[3] + beta * b[4])));
+    Ok(Claim { value, mu: Vec::new(), point, weights: linear_transpose(&weights) })
 }
 
 /// Counters of one sub-phase (C, the core, L), from refv's per-part `Stats`.
@@ -174,9 +301,12 @@ fn delta(a: &Stats, b: &Stats) -> PartCount {
 pub struct SpongeV {
     pub r: Vec<E>,
     pub v: Vec<E>,
+    pub caller_weights: Vec<E>,
     /// Claim 16: `sp̃((r, slot)) = c_out`.
     pub c_out_point: Vec<E>,
     pub c_out: E,
+    /// `b1-mid`: claim 2 is the middle states' weighted claim, `c_out_point = r ‖ r_seg ‖ r_lane`.
+    pub mid_claim: bool,
     /// Claim 15: the 64 slices of `SP` at `slice_point`.
     pub slice_point: Vec<E>,
     pub slices: Vec<E>,
@@ -185,6 +315,9 @@ pub struct SpongeV {
     pub rho_p: Vec<E>,
     /// `Y, in, M, X`.
     pub vals: Vec<E>,
+    /// `b1-link`: no shift rounds; the link is one zero-test claim (4) at `(ρ, λ)` (`rows`: `contRows`).
+    pub no_link: bool,
+    pub rows: Vec<usize>,
     /// Caller, core, link.
     pub counts: [PartCount; 3],
     /// H6: the placement (P17, or shape B's two halves at `κ_s = 14`).
@@ -218,36 +351,99 @@ pub fn verify_on(ch: &mut VChain, lay: &SpLay, rows: &[usize]) -> Res<SpongeV> {
     let s0 = snap(ch);
     // C1, C2.
     let r = point_groups(ch, SP_LOG)?;
-    let v = ch.read_e(STATE_LANES)?;
-    let s1 = snap(ch);
-    // The core (`L:keccak.rs:239` `verify_keccak`, one segment bit, two segments).
-    let pack_bits = SP_LOG - PACK_BITS;
-    let seg = ch.group(G_LANE, 1 + LANE_BITS)?;
-    let (r_seg, r_lane) = (seg[0], &seg[1..]);
-    let point = [&r[PACK_BITS..], &[r_seg][..]].concat();
-    let lanes = eq_table(r_lane);
+    let mut v = if lay.sp_depth == 3 { Vec::new() } else { ch.read_e(STATE_LANES)? };
+    let mut s1 = snap(ch);
+    // The core (`L:keccak.rs:239` `verify_keccak`, generic over `lay.sp_depth` / `lay.sp_slot_log`).
+    let depth = lay.sp_depth;
+    let unpacked = depth == 3;
+    let segments_n = 24 / depth;
+    let seg_log = segments_n.ilog2() as usize;
+    let slot_bits = lay.sp_slot_log;
+    // `xy9` (shape B, Lean `kHead6Multi`): the group draws `r_seg ‖ r_x ‖ r_y`; one scalar `c_tot` is the first claim
+    let xy9 = unpacked && lay.halves == 2 && fs6::params::B_XY9;
+    let lane_vars = if xy9 { 6 } else { LANE_BITS };
+    let g_lane = fs6::params::grind_for((seg_log + lane_vars) as u128);
+    let pack_bits = if unpacked { SP_LOG } else { SP_LOG - PACK_BITS };
+    let seg = ch.group(g_lane, seg_log + lane_vars)?;
+    let (r_seg, r_lane) = (&seg[..seg_log], &seg[seg_log..]);
+    let point = if unpacked { [&r[..], r_seg].concat() } else { [&r[PACK_BITS..], r_seg].concat() };
+    let lanes = if xy9 { xy9_lanes(r_lane) } else { eq_table(r_lane) };
     let weights: Vec<E> = (0..BITS).map(|j| lanes[j / 64] * E::from(K(1 << (j % 64)))).collect();
-    let last = r_seg * dot(&lanes[..STATE_LANES], &v);
-    let committed = ch.read_e(1)?[0];
-    let first = Claim { value: committed + last, mu: eq_table(&r[..PACK_BITS]), point, weights };
-    let mut claim = verify_layer(ch, pack_bits, 0, &first)?;
-    for step in 1..DEPTH {
-        claim = verify_layer(ch, pack_bits, step, &claim)?;
+    let seg_eq = eq_table(r_seg);
+    let (committed, first_value) = if xy9 {
+        assert!(xy9_consts_ok(), "xy9: C_pow, C_pow⁻¹ and ρ");
+        s1 = snap(ch);
+        let c_tot = ch.read_e(1)?[0];
+        (c_tot, c_tot)
+    } else {
+        let y = if unpacked {
+            v = ch.read_e(1)?;
+            s1 = snap(ch);
+            v[0]
+        } else {
+            dot(&lanes[..STATE_LANES], &v)
+        };
+        let last = seg_eq[segments_n - 1] * y;
+        let committed = ch.read_e(1)?[0];
+        (committed, committed + last)
+    };
+    let first = Claim {
+        value: first_value,
+        mu: if unpacked { Vec::new() } else { eq_table(&r[..PACK_BITS]) },
+        point,
+        weights,
+    };
+    let layer = |ch: &mut VChain, step: usize, claim: &Claim| -> Res<Claim> {
+        if xy9 {
+            verify_layer_xy9(ch, depth, segments_n, SP_LOG, step, claim, r_lane)
+        } else if unpacked {
+            verify_layer_unpacked(ch, depth, segments_n, SP_LOG, step, claim)
+        } else {
+            verify_layer(ch, depth, segments_n, pack_bits, step, claim)
+        }
+    };
+    let mut claim = layer(ch, 0, &first)?;
+    for step in 1..depth {
+        claim = layer(ch, step, &claim)?;
     }
-    // The middle opening (`open(first, 1, 1, committed)`).
-    let (slot, value) = sumcheck(ch, committed, 3, &[None; SLOT_BITS])?;
-    let eq_slot = eq_table(&slot);
-    let w0 = E::sum((0..STATE_LANES).map(|l| (ONE + r_seg) * eq_slot[MID + l] * first.weights[64 * l]));
-    let c_out = ch.read_e(1)?[0];
-    req(w0 * c_out == value, SpongeCheck::Middle)?;
-    let c_out_point = [&r[..], &slot].concat();
-    // The input opening: 4 instance rounds, `open(claim, 0, 2, ·)`.
-    let (low, value) = sumcheck(ch, claim.value, 3, &[None; PACK_BITS])?;
-    let (slot2, value) = sumcheck(ch, value, 3, &[None; SLOT_BITS])?;
+    let mid_claim = fs6::params::B_NOMID && unpacked;
+    let (c_out_point, c_out) = if mid_claim {
+        // `b1-mid`: no middle opening; claim 2 is `Σ_{m, l} eq(r_seg, m)·eq(r_lane, l)·sp̃(r, 25(m+1)+l) = c_st`
+        ([&r[..], r_seg, r_lane].concat(), committed)
+    } else {
+        // The middle opening (`open(first, 1, segments_n - 1, committed)`).
+        let (slot, value) = sumcheck(ch, committed, 3, &vec![None; slot_bits])?;
+        let eq_slot = eq_table(&slot);
+        let mut w0 = ZERO;
+        for m in 0..segments_n - 1 {
+            let base = STATE_LANES * (m + 1);
+            for l in 0..STATE_LANES {
+                w0 += seg_eq[m] * eq_slot[base + l] * first.weights[64 * l];
+            }
+        }
+        // `cout`: `c_out = value/w₀`, derived (`w₀ = 0` rejects)
+        let c_out = if fs6::params::B_COUT && unpacked {
+            req(w0 != ZERO, SpongeCheck::Middle)?;
+            value * w0.inv()
+        } else {
+            ch.read_e(1)?[0]
+        };
+        // L9 DIET (D): `c_out = value/w₀`
+        let c_out = ch.settle(c_out, || (w0 != ZERO).then(|| value * w0.inv()))?;
+        req(w0 * c_out == value, SpongeCheck::Middle)?;
+        ([&r[..], &slot].concat(), c_out)
+    };
+    // The input opening: unpacked skips the 4 low-bit rounds (`open(claim, 0, segments_n, ·)`).
+    let (low, value) = if unpacked {
+        (Vec::new(), claim.value)
+    } else {
+        sumcheck(ch, claim.value, 3, &[None; PACK_BITS])?
+    };
+    let (slot2, value) = sumcheck(ch, value, 3, &vec![None; slot_bits])?;
     let segs = eq_table(&claim.point[pack_bits..]);
     let eq_slot2 = eq_table(&slot2);
     let mut row = [ZERO; 64];
-    for (m, &sm) in segs.iter().enumerate().take(SEGMENTS) {
+    for (m, &sm) in segs.iter().enumerate().take(segments_n) {
         for (lane, w) in claim.weights.chunks(64).enumerate() {
             let scale = sm * eq_slot2[STATE_LANES * m + lane];
             for (o, &wz) in row.iter_mut().zip(w) {
@@ -255,30 +451,75 @@ pub fn verify_on(ch: &mut VChain, lay: &SpLay, rows: &[usize]) -> Res<SpongeV> {
             }
         }
     }
-    let slices = ch.read_e(64)?;
-    req(multilinear_eval(&claim.mu, &low) * dot(&row, &slices) == value, SpongeCheck::Input)?;
-    let slice_point = [&low[..], &claim.point[..pack_bits], &slot2[..]].concat();
+    let derive = unpacked && fs6::params::B_SLICE0;
+    let mut slices = ch.read_e(if derive { 63 } else { 64 })?;
+    if derive {
+        let rest = dot(&row[1..], &slices);
+        let s0 = if row[0] == ZERO { ZERO } else { (value + rest) * row[0].inv() };
+        slices.insert(0, s0);
+    } else if unpacked {
+        // L9 DIET (D): slice `j` from `Σ_z row_z·slice_z = value` (shape B is unpacked)
+        let j = fs6::diet::SLICE_DERIVED;
+        let rest = E::sum((0..64).filter(|&z| z != j).map(|z| row[z] * slices[z]));
+        slices[j] = ch.settle(slices[j], || (row[j] != ZERO).then(|| (value + rest) * row[j].inv()))?;
+    }
+    let lhs = if unpacked { dot(&row, &slices) } else { multilinear_eval(&claim.mu, &low) * dot(&row, &slices) };
+    req(lhs == value, SpongeCheck::Input)?;
+    let slice_point = if unpacked {
+        [&claim.point[..SP_LOG], &slot2[..]].concat()
+    } else {
+        [&low[..], &claim.point[..pack_bits], &slot2[..]].concat()
+    };
     let s2 = snap(ch);
+    if std::env::var_os("REFV_DUMP").is_some() {
+        // dev: the claims as derived here, in the form of the prover's `B-CLAIM` lines (`LVM6_B_CHECK`)
+        let h = |e: E| format!("{:016x}:{:016x}", e.c0, e.c1);
+        let sum = E::sum(slices.iter().copied());
+        eprintln!("B-CLAIM 1 sponge ring | s0 {} ssum {} p0 {} pl {}", h(slices[0]), h(sum), h(slice_point[0]), h(*slice_point.last().unwrap()));
+        eprintln!("B-CLAIM 2 sponge {} | v {}", if xy9 { "c_tot" } else { "c_st" }, h(c_out));
+    }
     // The link.
     let chal = point_groups(ch, SP_LOG + 5)?;
     let (rho, lambda) = (chal[..SP_LOG].to_vec(), chal[SP_LOG..].to_vec());
+    let no_link = fs6::params::B_NOLINK && unpacked;
+    let (rho_p, vals) = if no_link {
+        // `b1-link`: no shift rounds and no values; the zero test at `(ρ, λ)` is one deferred claim of value 0
+        (rho.clone(), Vec::new())
+    } else {
     let (rho_p, fin) = sumcheck(ch, ZERO, 3, &vec![None; SP_LOG])?;
-    let vals = ch.read_e(4)?;
+    let link_in = fs6::params::B_LINKIN && unpacked;
+    let mut vals = ch.read_e(if link_in { 3 } else { 4 })?;
     let sel = rho_p[r3core::layout::XL..HALF_LOG].iter().fold(ONE, |a, &x| a * x);
+    if link_in {
+        // `link-in`: `in = (fin + shift·Y)·eq⁻¹ + M + sel·X`, derived (`Y, M, X` sent); the check below stays
+        let (shift, eqv) = (cont_shift(rows, &rho, &rho_p), eq_eval(&rho, &rho_p));
+        let in_v = (fin + shift * vals[0]) * eqv.inv() + vals[1] + sel * vals[2];
+        vals.insert(1, in_v);
+    }
+    // L9 DIET (D): `in = (fin + shift·Y)/eq + M + sel·X`
+    let (shift, eqv) = (cont_shift(rows, &rho, &rho_p), eq_eval(&rho, &rho_p));
+    let (v0, v2, v3) = (vals[0], vals[2], vals[3]);
+    vals[1] = ch.settle(vals[1], || (eqv != ZERO).then(|| (fin + shift * v0) * eqv.inv() + v2 + sel * v3))?;
     let rhs = cont_shift(rows, &rho, &rho_p) * vals[0] + eq_eval(&rho, &rho_p) * (vals[1] + vals[2] + sel * vals[3]);
     req(fin == rhs, SpongeCheck::Link)?;
+    (rho_p, vals)
+    };
     let s3 = snap(ch);
     Ok(SpongeV {
         r,
         v,
+        caller_weights: lanes,
         c_out_point,
         c_out,
+        mid_claim,
         slice_point,
         slices,
         rho,
         lambda,
         rho_p,
         vals,
+        no_link,
+        rows: rows.to_vec(),
         counts: [delta(&s0, &s1), delta(&s1, &s2), delta(&s2, &s3)],
         lay: *lay,
     })
@@ -293,8 +534,157 @@ fn boxed(f: impl Fn(&[E]) -> E + 'static) -> Box<dyn Fn(&[E]) -> E> {
     Box::new(f)
 }
 
+/// Y1: the rows of each half whose `Y` is virtual (`r3core::layout::b::Y_VIRT`); the dev negative control
+/// `REFV_Y1_OLD` makes this walk use the parent's weights (every `Y` row stored), which must then differ from the
+/// prover's (`tools/vfront.sh`: `CLAIMS-DIFFER`).
+fn y1_virt() -> usize {
+    if std::env::var_os("REFV_Y1_OLD").is_some() { 0 } else { r3core::layout::b::Y_VIRT }
+}
+
+/// D2: whether this walk uses the pushed weights (the dev negative control `REFV_D2_OLD` keeps the weights of the
+/// logical stack, which must then differ from the prover's: `tools/vfront.sh` gives `CLAIMS-DIFFER`).
+fn d2_on() -> bool {
+    std::env::var_os("REFV_D2_OLD").is_none()
+}
+
+/// D2 (`.cache/h28/DESIGN.md`, Lean `Lvm6.Dup.set1`): coordinates 9 … 12 set to 1 (the rows `7680 … 8191` of a
+/// sub-slot of `2^13` words).
+fn d2_set(pt: &[E], at: &[(usize, E)]) -> Vec<E> {
+    let mut v = pt.to_vec();
+    at.iter().for_each(|&(i, x)| v[i] = x);
+    v
+}
+
+/// D2 (Lean `Dup.pushW`): a weight `W` on the logical stack (supported below sub-slot 225 on the duplicated rows) as
+/// a weight on the committed stack: `W(z) + z₉·z₁₀·z₁₁·W(z[9 … 12 := 1])`.
+pub fn d2_push_w(w: &dyn Fn(&[E]) -> E, pt: &[E]) -> E {
+    assert_eq!(pt.len(), 22);
+    w(pt) + pt[9] * pt[10] * pt[11] * w(&d2_set(pt, &[(9, ONE), (10, ONE), (11, ONE), (12, ONE)]))
+}
+
+/// D2 (Lean `Dup.cutW`): `W` cut to the sub-slots below 225 (slot bits `13 … 21`): `W(z) + z₂₁·W(z[21 := 1]) +
+/// (1 + z₂₁)·(z₁₈·z₁₉·z₂₀·W(z[18, 19, 20 := 1; 21 := 0]) + eq(bits(224, 8), z[13 … 20])·W(z[0 … 12] ‖ bits(224, 8) ‖ 0))`.
+pub fn d2_cut_w(w: &dyn Fn(&[E]) -> E, pt: &[E]) -> E {
+    assert_eq!(pt.len(), 22);
+    let bits224: Vec<E> = (0..8).map(|k| if 224usize >> k & 1 == 1 { ONE } else { ZERO }).collect();
+    let slot224 = [&pt[..13], &bits224[..], &[ZERO][..]].concat();
+    w(pt) + pt[21] * w(&d2_set(pt, &[(21, ONE)]))
+        + (ONE + pt[21])
+            * (pt[18] * pt[19] * pt[20] * w(&d2_set(pt, &[(18, ONE), (19, ONE), (20, ONE), (21, ZERO)]))
+                + eq_eval(&bits224, &pt[13..21]) * w(&slot224))
+}
+
+/// D2 (Lean `Dup.pushR`): any weight on the logical stack as a weight on the committed stack:
+/// `W(z) + z₉·z₁₀·z₁₁·cutW W (z[9 … 12 := 1])`.
+pub fn d2_push_r(w: &dyn Fn(&[E]) -> E, pt: &[E]) -> E {
+    assert_eq!(pt.len(), 22);
+    w(pt) + pt[9] * pt[10] * pt[11] * d2_cut_w(w, &d2_set(pt, &[(9, ONE), (10, ONE), (11, ONE), (12, ONE)]))
+}
+
+/// Y1 (dev): the closed forms of the Lean fast twins (`Lvm6VTwBSp.cOutBF`, `cLinkBF`: the old weight of `Y` on all
+/// rows, minus `Y`, plus its stored blocks `[3008, 3072)` and `[3072, 4096)` of each half, plus `S0` and the message
+/// of the next row; the link on the stored shifted rows, the tested rows' aligned blocks and three strided sums),
+/// term by term from their text, at a 22-coordinate point `x`. `sl = r_seg ‖ r_x ‖ r_y`, `kc = ρ ‖ λ`. Returns
+/// `(cOutBF.f x, cLinkBF.f x)`; [`SpongeV::dump_weights`] compares them with the deferred claims' weights.
+pub fn y1_closed_forms(r: &[E], sl: &[E], kc: &[E], x: &[E]) -> (E, E) {
+    assert_eq!((r.len(), sl.len(), kc.len(), x.len()), (13, 9, 18, 22));
+    let eq_pt = |a: &[E], b: &[E]| a.iter().zip(b).fold(ONE, |acc, (&p, &q)| acc * (ONE + p + q));
+    let bits = |v: usize, w: usize| -> Vec<E> { (0..w).map(|k| if v >> k & 1 == 1 { ONE } else { ZERO }).collect() };
+    let lw = |rxy: &[E], l: usize| eq_bits(&rxy[..3], l % 5) * eq_bits(&rxy[3..], l / 5);
+    let lane_xy = |rxy: &[E], p: &[E], base: usize, n: usize, w: usize, x: &[E]| {
+        E::sum((0..n).map(|l| lw(rxy, l) * eq_pt(&[p, &bits(base + l, w)[..]].concat(), x)))
+    };
+    let lane_s = |lam: &[E], p: &[E], base: usize, n: usize, w: usize, x: &[E]| {
+        E::sum((0..n).map(|l| eq_bits(lam, l) * eq_pt(&[p, &bits(base + l, w)[..]].concat(), x)))
+    };
+    let blk_pt = |a: &[E], pfx: usize, low: usize| [&a[..low], &bits(pfx, 13 - low)[..]].concat();
+    let half_sel = |a: &[E], x: &[E]| E::sum((0..2).map(|t| eq_bits(&a[12..13], t) * eq_bits(&x[16..22], 30 + t)));
+    // `contShiftF rows a b = Σ_{i ∈ rows} eq(a, i)·eq(b, i − 1)`
+    let shift = |rows: &[usize], a: &[E], b: &[E]| {
+        let (ta, tb) = (eq_table(a), eq_table(b));
+        E::sum(rows.iter().map(|&i| ta[i] * tb[i - 1]))
+    };
+    // `(cmTabF ρ lam Y X L).getD 0 0 = Σ_{x<X, l<L} eq(ρ, x)·eq(lam, l)·eq(Y, 17x + l)`
+    let cm0 = |rho: &[E], lam: &[E], y: &[E], xn: usize, ln: usize| {
+        let (tr, tl, ty) = (eq_table(rho), eq_table(lam), eq_table(y));
+        E::sum((0..xn).flat_map(|a| (0..ln).map(move |l| (a, l))).map(|(a, l)| tr[a] * tl[l] * ty[17 * a + l]))
+    };
+    let y_virt_rows: Vec<usize> = (1..1 + 3008).chain(4097..4097 + 3008).collect();
+    let y_store_rows: Vec<usize> =
+        [(3009, 34), (3472, 31), (3937, 31), (7105, 34), (7568, 31), (8033, 31)].iter().flat_map(|&(s, n)| s..s + n).collect();
+    let (rseg, rxy, x16) = (&sl[..3], &sl[3..], &x[..16]);
+    // cOutBF
+    let mid = E::sum((0..8).map(|m| {
+        eq_bits(rseg, m) * E::sum((0..STATE_LANES).map(|l| eq_bits(&x[13..22], STATE_LANES * (m + 1) + l) * lw(rxy, l)))
+    }));
+    let t1 = eq_pt(r, &x[..13]) * mid;
+    let e7 = eq_bits(rseg, 7);
+    let t2 = e7
+        * (lane_xy(rxy, r, 200, 25, 9, x)
+            + E::sum((0..2).map(|t| {
+                eq_bits(&r[6..], 47 + 64 * t) * lane_xy(rxy, &blk_pt(r, 47 + 64 * t, 6), 200, 25, 9, x)
+                    + eq_bits(&r[10..], 3 + 4 * t) * lane_xy(rxy, &blk_pt(r, 3 + 4 * t, 10), 200, 25, 9, x)
+            })));
+    let t3 = e7 * (shift(&y_virt_rows, &x[..13], r) * lane_xy(rxy, &[], 0, 25, 9, &x[13..]));
+    let t4 = e7
+        * (half_sel(r, x) * E::sum((0..MSG_LANES).map(|l| lw(rxy, l) * cm0(&r[..12], &bits(17 + l, 6), x16, 3008, 64))));
+    let c_out = t1 + t2 + t3 + t4;
+    // cLinkBF
+    let (rho, lam) = (&kc[..13], &kc[13..]);
+    let link_blocks = [(0, 0), (47, 6), (3008, 0), (3, 10), (4096, 0), (111, 6), (7104, 0), (7, 10)];
+    let a = shift(&y_store_rows, rho, &x[..13]) * lane_s(lam, &[], 200, 25, 9, &x[13..]);
+    let b = E::sum(link_blocks.iter().map(|&(pfx, low)| eq_bits(&rho[low..], pfx) * lane_s(lam, &blk_pt(rho, pfx, low), 0, 25, 9, x)));
+    let c = half_sel(rho, x)
+        * (cm0(&rho[..12], lam, x16, 3072, 17) + cm0(&rho[..12], lam, x16, 3009, 17) + cm0(&rho[..12], lam, x16, 1, 17));
+    let sel = rho[10] * rho[11];
+    let d = sel * lane_s(lam, &[&rho[..10], &rho[12..13]].concat(), 928, 17, 11, x);
+    (c_out, a + b + c + d)
+}
+
+/// Y1 (dev): a stack point both the prover (`LVM6_B_CHECK`, `prove_b`) and this walk derive from the sponge's
+/// challenges, to compare the two sides' claim weights as multilinear polynomials at one common point:
+/// `z_i = r_(i mod 13)·ρ_((7i + 3) mod 13) + λ_(i mod 5)`.
+pub fn weight_test_point(m: usize, r: &[E], rho: &[E], lambda: &[E]) -> Vec<E> {
+    (0..m).map(|i| r[i % 13] * rho[(7 * i + 3) % 13] + lambda[i % 5]).collect()
+}
+
+/// D2 (dev): a typed point (`r_y ‖ copy`, 22 coordinates) made of the sponge's challenges, for the region weights'
+/// cross-check: `y_i = ρ_(i mod 13)·λ_(i mod 5) + r_((5i + 1) mod 13)`.
+pub fn region_test_point(r: &[E], rho: &[E], lambda: &[E]) -> Vec<E> {
+    (0..22).map(|i| rho[i % 13] * lambda[i % 5] + r[(5 * i + 1) % 13]).collect()
+}
+
 impl SpongeV {
-    /// Claims 15, 16, 17–41, 42–45 of §6.5 (15 needs the sponge map), each placed on its block.
+    /// Y1, D2 (dev, `REFV_DUMP`): the weights of the three deferred sponge claims of shape B (ring, `c_tot`, link) at
+    /// [`weight_test_point`], in the form of the prover's `B-WEIGHT` lines. The ring map is not drawn yet at this
+    /// point of the walk: both sides use the stand-in `f = r[..8]`, `g = ρ[..8]`.
+    pub fn dump_weights(&self) {
+        if !(self.no_link && self.mid_claim && self.lay.halves == 2 && fs6::params::B_XY9) {
+            return;
+        }
+        let z = weight_test_point(self.lay.stack_log, &self.r, &self.rho, &self.lambda);
+        let maps = Maps { tree_f: Vec::new(), tree_g: Vec::new(), sponge_f: self.r[..8].to_vec(), sponge_g: self.rho[..8].to_vec(), lambda0: ZERO };
+        let h = |e: E| format!("{:016x}:{:016x}", e.c0, e.c1);
+        let mut got = Vec::new();
+        for (d, label) in self.deferred().into_iter().zip(["1 sponge ring", "2 sponge c_tot", "4 link zero"]) {
+            let (w, _) = d(&maps);
+            got.push(w(&z));
+            eprintln!("B-WEIGHT {label} | w {}", h(got[got.len() - 1]));
+        }
+        // the Lean twins' closed forms of the logical-stack weights (`cOutBF`, `cLinkBF`) at the same point, pushed
+        // whole (`pushR`; this walk pushes the `SP`/`Y` parts with `pushW` and leaves the stream and `X` parts)
+        let kc = [&self.rho[..], &self.lambda[..]].concat();
+        let sl = self.c_out_point[self.lay.sp_log..].to_vec();
+        let closed = |x: &[E]| y1_closed_forms(&self.r, &sl, &kc, x);
+        let (c_out, c_link) = if d2_on() {
+            (d2_push_r(&|x| closed(x).0, &z), d2_push_r(&|x| closed(x).1, &z))
+        } else {
+            closed(&z)
+        };
+        eprintln!("{}", if got[1..] == [c_out, c_link] { "FDEFS-MATCH (cOutBF, cLinkBF closed forms at the test point, pushed)" } else { "FDEFS-DIFFER" });
+    }
+
+    /// Shape B defers the ring, middle, Y and link claims (1–4). P17 uses §6.5 claims 15–45.
     pub fn deferred(&self) -> Vec<Deferred> {
         let mut d: Vec<Deferred> = Vec::new();
         let lay = self.lay;
@@ -303,32 +693,175 @@ impl SpongeV {
         let sp_off = lay.sp_off() as u64;
         // 15: the ring-switched input opening on SP.
         let (pt, s) = (self.slice_point.clone(), self.slices.clone());
+        // D2 (shape B; Lean `ProgB.ringOfD`): the ring claim is of the logical stack; on the committed stack its
+        // weight is pushed whole (`pushR`: it covers all 256 sub-slots of its block)
+        let d2 = lay.halves == 2 && d2_on();
         d.push(Box::new(move |m: &Maps| {
             let c = ring_coefficients(&m.sponge_f, &m.sponge_g);
             let target = ring_target(&s, &m.sponge_f, &m.sponge_g);
-            (boxed(placed(sp_off, SP_MU, move |x: &[E]| ring_weight(&pt, x, &c))), target)
+            let w = placed(sp_off, SP_MU, move |x: &[E]| ring_weight(&pt, x, &c));
+            if d2 { (boxed(move |x: &[E]| d2_push_r(&w, x)), target) } else { (boxed(w), target) }
         }));
         // 16: c_out.
         let (pt, val) = (self.c_out_point.clone(), self.c_out);
-        d.push(Box::new(move |_: &Maps| (boxed(placed(sp_off, SP_MU, move |x: &[E]| eq_eval(&pt, x))), val)));
-        // 17 + l: Ỹ_l(r) = v_l.
-        for l in 0..STATE_LANES {
-            let (r, vl) = (self.r.clone(), self.v[l]);
+        let ctot = self.mid_claim && lay.halves == 2 && fs6::params::B_XY9;
+        if ctot {
+            // unified `c_tot` (Lean `Lvm6PhBSp.cOutB`), on the whole stack: eq(r, x_{<SP_LOG})·Σ_{m<8, l<25}
+            // eq(r_seg, m)·eq(r_x, l mod 5)·eq(r_y, l div 5)·eq(x_{SP_LOG..SP_LOG+9}, 25(m+1)+l)
+            let m_log = lay.stack_log;
+            assert_eq!((lay.sp_base, m_log), (0, SP_LOG + 9), "xy9: SP at the stack's base, Y at sub-slots 200..225");
+            assert!((0..STATE_LANES).all(|l| lay.y_idx(0, l) == (200 + l) << SP_LOG));
             d.push(Box::new(move |_: &Maps| {
-                (boxed(placed(lay.y_off(l) as u64, Y_MU, move |x: &[E]| eq_eval(&r, x))), vl)
+                let (r, rest) = pt.split_at(SP_LOG);
+                let (r, seg_eq, lane_w) = (r.to_vec(), eq_table(&rest[..3]), xy9_lanes(&rest[3..]));
+                // Y1 (Lean `Lvm6PhBSp.cOutB` with the virtual `yOfB`), written from the definition: the middle
+                // states on every row; `Y` on sub-slot `200 + l` only for the rows `k` with `k mod 2^12 ≥ Y_VIRT`;
+                // for the other rows the weight `eq(r_seg, 7)·w_l·eq(r, k)` sits on `S0` of row `k + 1` (sub-slot `l`)
+                // and, for `l < 17`, on the stream word `17(k' + 1) + l` of the row's half
+                let (yv, half) = (y1_virt(), 1usize << HALF_LOG);
+                let eqr = eq_table(&r);
+                let (m_off, m_mu, m_base) = block_m_on(&lay);
+                let mut tm = vec![ZERO; 1 << m_mu];
+                for k in 0..lay.rows() {
+                    let (h, kp) = (k >> HALF_LOG, k & (half - 1));
+                    if kp < yv {
+                        for (l, &wl) in lane_w.iter().enumerate().take(MSG_LANES) {
+                            tm[lay.m_idx(h, kp + 1, l) - m_base] += seg_eq[7] * wl * eqr[k];
+                        }
+                    }
+                }
+                let fm = placed(m_off as u64, m_mu, move |x: &[E]| multilinear_eval(&tm, x));
+                let w = move |x: &[E]| {
+                    let ex = eq_table(&x[..SP_LOG]);
+                    let slot = &x[SP_LOG..m_log];
+                    let mid = eq_eval(&r, &x[..SP_LOG])
+                        * E::sum((0..7).flat_map(|m| (0..STATE_LANES).map(move |l| (m, l))).map(|(m, l)| {
+                            seg_eq[m] * lane_w[l] * eq_bits(slot, STATE_LANES * (m + 1) + l)
+                        }));
+                    let (mut stored, mut shifted) = (ZERO, ZERO);
+                    for k in 0..1usize << SP_LOG {
+                        if k & (half - 1) < yv {
+                            shifted += eqr[k] * ex[k + 1];
+                        } else {
+                            stored += eqr[k] * ex[k];
+                        }
+                    }
+                    let y_lanes = E::sum((0..STATE_LANES).map(|l| lane_w[l] * eq_bits(slot, 200 + l)));
+                    let s0_lanes = E::sum((0..STATE_LANES).map(|l| lane_w[l] * eq_bits(slot, l)));
+                    mid + seg_eq[7] * (stored * y_lanes + shifted * s0_lanes)
+                };
+                let f = placed(0, m_log, w);
+                // D2 (Lean `Lvm6PhBSp.cOutD`): the `SP`/`Y` part pushed (`pushW`), the message part as it is
+                if d2 {
+                    (boxed(move |x: &[E]| d2_push_w(&f, x) + fm(x)), val)
+                } else {
+                    (boxed(move |x: &[E]| f(x) + fm(x)), val)
+                }
             }));
+        } else if self.mid_claim {
+            // `b1-mid`: eq(r, x_{<SP_LOG})·Σ_{m<7, l<25} eq(r_seg, m)·eq(r_lane, l)·eq(x_{SP_LOG..}, 25(m+1)+l)
+            d.push(Box::new(move |_: &Maps| {
+                let (r, rest) = pt.split_at(SP_LOG);
+                let (r, seg_eq, lane_eq) = (r.to_vec(), eq_table(&rest[..3]), eq_table(&rest[3..]));
+                let w = move |x: &[E]| {
+                    eq_eval(&r, &x[..SP_LOG])
+                        * E::sum((0..7).flat_map(|m| (0..STATE_LANES).map(move |l| (m, l))).map(|(m, l)| {
+                            seg_eq[m] * lane_eq[l] * eq_bits(&x[SP_LOG..SP_MU], STATE_LANES * (m + 1) + l)
+                        }))
+                };
+                (boxed(placed(sp_off, SP_MU, w)), val)
+            }));
+        } else {
+            d.push(Box::new(move |_: &Maps| (boxed(placed(sp_off, SP_MU, move |x: &[E]| eq_eval(&pt, x))), val)));
+        }
+        if ctot {
+            // the output `Y` is inside `c_tot`
+        } else if lay.sp_depth == 3 {
+            let (r, val, weights) = (self.r.clone(), self.v[0], self.caller_weights.clone());
+            let (off, mu, base) = block_y_on(&lay);
+            d.push(Box::new(move |_: &Maps| {
+                let w = move |x: &[E]| eq_eval(&r, &x[..SP_LOG]) *
+                    E::sum((0..STATE_LANES).map(|l| {
+                        weights[l] * eq_bits(&x[SP_LOG..mu], (lay.y_idx(0, l) - base) >> SP_LOG)
+                    }));
+                (boxed(placed(off as u64, mu, w)), val)
+            }));
+        } else {
+            for l in 0..STATE_LANES {
+                let (r, vl) = (self.r.clone(), self.v[l]);
+                d.push(Box::new(move |_: &Maps| {
+                    (boxed(placed(lay.y_off(l) as u64, Y_MU, move |x: &[E]| eq_eval(&r, x))), vl)
+                }));
+            }
         }
         let om = eq_table(&self.lambda);
+        if self.no_link {
+            // `b1-link` (Lean `Lvm6PhBSp.cLinkB`): shifted `Y` (`contShift(ρ, z)`), `in`, `M`, `sel·X` at `ρ`, value 0
+            let (rho, rows) = (self.rho.clone(), self.rows.clone());
+            d.push(Box::new(move |_: &Maps| {
+                let sel = rho[r3core::layout::XL..HALF_LOG].iter().fold(ONE, |a, &x| a * x);
+                let (y_off, y_mu, y_base) = block_y_on(&lay);
+                let y0 = (lay.y_idx(0, 0) - y_base) >> SP_LOG;
+                // Y1 (Lean `Lvm6PhBSp.cLinkB` with the virtual `yOfB`), written from the definition: a row `i` whose
+                // predecessor has a virtual `Y` (`0 < i mod 2^12 ≤ Y_VIRT`) holds by definition and is left out of
+                // `Y` (shifted), `in` and `M`; every other row is tested as before
+                let (yv, half) = (y1_virt(), 1usize << HALF_LOG);
+                let by_def = move |i: usize| (1..=yv).contains(&(i & (half - 1)));
+                let rows_s: Vec<usize> = rows.iter().copied().filter(|&i| !by_def(i)).collect();
+                let (omy, rhy) = (om.clone(), rho.clone());
+                let fy = placed(y_off as u64, y_mu, move |x: &[E]| {
+                    cont_shift(&rows_s, &rhy, &x[..SP_LOG])
+                        * E::sum((0..STATE_LANES).map(|l| omy[l] * eq_bits(&x[SP_LOG..y_mu], y0 + l)))
+                });
+                let (omi, eqi) = (om.clone(), eq_table(&rho));
+                let fi = placed(sp_off, SP_MU, move |x: &[E]| {
+                    let ex = eq_table(&x[..SP_LOG]);
+                    E::sum((0..1usize << SP_LOG).filter(|&i| !by_def(i)).map(|i| eqi[i] * ex[i]))
+                        * E::sum((0..STATE_LANES).map(|l| omi[l] * eq_bits(&x[SP_LOG..SP_MU], l)))
+                });
+                let (m_off, m_mu, m_base) = block_m_on(&lay);
+                let eq1 = eq_table(&rho);
+                let mut t = vec![ZERO; 1 << m_mu];
+                for x in 0..lay.rows() {
+                    let (h, xp) = (x >> HALF_LOG, x & ((1 << HALF_LOG) - 1));
+                    if xp >= SPLIT || by_def(x) {
+                        continue;
+                    }
+                    for (l, &o) in om.iter().enumerate().take(MSG_LANES) {
+                        t[lay.m_idx(h, xp, l) - m_base] += o * eq1[x];
+                    }
+                }
+                let fm = placed(m_off as u64, m_mu, move |x: &[E]| multilinear_eval(&t, x));
+                let (x_off, x_mu, x_base) = block_x_on(&lay);
+                let xl = lay.x_log;
+                let x0 = (lay.x_idx(0, 0) - x_base) >> xl;
+                let (omx, xp) = (om.clone(), x_point(&lay, &rho));
+                let fx = placed(x_off as u64, x_mu, move |x: &[E]| {
+                    eq_eval(&xp, &x[..xl]) * E::sum((0..MSG_LANES).map(|l| omx[l] * eq_bits(&x[xl..x_mu], x0 + l)))
+                });
+                // D2 (Lean `Lvm6PhBSp.cLinkD`): the stored `Y` shifted and `in` pushed (`pushW`), `M` and `X` as they are
+                if d2 {
+                    (boxed(move |x: &[E]| d2_push_w(&|x| fy(x) + fi(x), x) + fm(x) + sel * fx(x)), ZERO)
+                } else {
+                    (boxed(move |x: &[E]| fy(x) + fi(x) + fm(x) + sel * fx(x)), ZERO)
+                }
+            }));
+            assert_eq!(d.len(), if ctot { 3 } else { 4 });
+            return d;
+        }
         let rho_p = self.rho_p.clone();
         // 42: eq(ρ', x)·eq(λ, l), l < 25, on Y's words x + 2^13·l.
         {
             let (off, mu, base) = block_y_on(&lay);
-            assert!((0..STATE_LANES).all(|l| lay.y_idx(0, l) - base == l << SP_LOG && lay.y_idx(5, l) - base == 5 + (l << SP_LOG)));
+            // L6: `Y` need not start its block (the leader's B: `Y` at sub-slot 200 of `SP`'s spare slots): lane `l`
+            // is the block's sub-block `y0 + l`
+            let y0 = (lay.y_idx(0, 0) - base) >> SP_LOG;
+            assert!((0..STATE_LANES).all(|l| lay.y_idx(0, l) - base == (y0 + l) << SP_LOG && lay.y_idx(5, l) - base == 5 + ((y0 + l) << SP_LOG)));
             let (om, rp, val) = (om.clone(), rho_p.clone(), self.vals[0]);
             d.push(Box::new(move |_: &Maps| {
                 let w = move |x: &[E]| {
                     eq_eval(&rp, &x[..SP_LOG])
-                        * E::sum((0..STATE_LANES).map(|l| om[l] * eq_bits(&x[SP_LOG..mu], l)))
+                        * E::sum((0..STATE_LANES).map(|l| om[l] * eq_bits(&x[SP_LOG..mu], y0 + l)))
                 };
                 (boxed(placed(off as u64, mu, w)), val)
             }));
@@ -369,16 +902,17 @@ impl SpongeV {
         {
             let (off, mu, base) = block_x_on(&lay);
             let xl = lay.x_log;
-            assert!((0..MSG_LANES).all(|l| lay.x_idx(7, l) - base == 7 + (l << xl)));
+            let x0 = (lay.x_idx(0, 0) - base) >> xl;
+            assert!((0..MSG_LANES).all(|l| lay.x_idx(7, l) - base == 7 + ((x0 + l) << xl)));
             let (xp, val) = (x_point(&lay, &rho_p), self.vals[3]);
             d.push(Box::new(move |_: &Maps| {
                 let w = move |x: &[E]| {
-                    eq_eval(&xp, &x[..xl]) * E::sum((0..MSG_LANES).map(|l| om[l] * eq_bits(&x[xl..mu], l)))
+                    eq_eval(&xp, &x[..xl]) * E::sum((0..MSG_LANES).map(|l| om[l] * eq_bits(&x[xl..mu], x0 + l)))
                 };
                 (boxed(placed(off as u64, mu, w)), val)
             }));
         }
-        assert_eq!(d.len(), 31);
+        assert_eq!(d.len(), if lay.sp_depth == 3 { 7 } else { 31 });
         d
     }
 }

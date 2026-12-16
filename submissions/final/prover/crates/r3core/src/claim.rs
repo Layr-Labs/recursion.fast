@@ -16,11 +16,25 @@ pub enum Weight {
     /// (`μ = |point|`) are `slices`; after §6.5's group draws ring map `map` (0 = tree, 1 = sponge) the claim is
     /// `Σ_x Φ(eq(point, x))·q(x) = ring_target(slices)`. Its `PClaim::value` is unused (§6.5 computes it).
     Ring { off: usize, point: Vec<F128>, slices: Vec<F128>, map: usize },
+    /// A sum of aligned point claims `Σ_k coef_k · eq(point_k, ·)` at global stack offsets `offset_k`
+    /// (`offset_k % 2^|point_k| == 0`), all lying inside `[off·2^μ, (off+1)·2^μ)`.
+    Points { off: usize, mu: usize, terms: Vec<(usize, Vec<F128>, F128)> },
     /// Any other weight (region claims, sums of several lanes): `fill(scale, w)` ADDS `scale·W(x)` to `w[x]` for
     /// every `x < 2^μ` of the block (`w.len() == 2^μ`).
     /// `support` (`sparse-support`), when known: `(start, len)` ranges of the block outside which `fill` writes
     /// nothing, so §6.5 looks for the nonzero blocks only there (was a read of all `2^μ` words, up to 128 MiB).
     Dense { off: usize, mu: usize, fill: Box<dyn Fn(F128, &mut [F128]) + Send + Sync>, support: Option<Vec<(usize, usize)>> },
+    /// Y1: the sum of a [`Weight::Points`] part (`terms`, global offsets as there) and a [`Weight::Dense`] part
+    /// (`fill` on the block, writing only inside `support`), one claim (shape B's `c_tot` with `Y` virtual on the
+    /// trace rows: the aligned middle states and stored `Y` rows are point terms, the next row's `S0` and message
+    /// cells are filled).
+    PointsDense {
+        off: usize,
+        mu: usize,
+        terms: Vec<(usize, Vec<F128>, F128)>,
+        fill: Box<dyn Fn(F128, &mut [F128]) + Send + Sync>,
+        support: Vec<(usize, usize)>,
+    },
 }
 
 impl Weight {
@@ -28,9 +42,15 @@ impl Weight {
     pub fn block(&self) -> (usize, usize) {
         match self {
             Weight::Point { off, point } | Weight::Ring { off, point, .. } => (*off, point.len()),
-            Weight::Dense { off, mu, .. } => (*off, *mu),
+            Weight::Points { off, mu, .. } | Weight::Dense { off, mu, .. } | Weight::PointsDense { off, mu, .. } => (*off, *mu),
         }
     }
+}
+
+/// Per-lane evaluations from the same stack, before applying slot weights.
+pub enum LaneValues {
+    Point(Vec<F128>),
+    Ring(Vec<[F128; 64]>, Vec<[F64; 128]>),
 }
 
 /// One stack claim, in §6.5's order when collected.
@@ -39,16 +59,32 @@ pub struct PClaim {
     pub label: String,
     pub value: F128,
     pub weight: Weight,
+    pub lanes: Option<LaneValues>,
+    /// D2 (shape B's three sponge claims): the claim is stated on the logical stack `q ∘ dup_addr`
+    /// (`layout::b::dup_addr`, Lean `Lvm6.Dup.dupS`): `Σ_x W(x)·q(dup_addr x) = value`. On the committed stack its
+    /// weight is the pushed one (Lean `Dup.pushR W`, which is `Dup.pushW W` for a weight that vanishes on the
+    /// duplicated rows of the sub-slots from 225 on): `W'(a) = [a not duplicated]·W(a) + [a + 4096 duplicated]·W(a + 4096)`.
+    pub dup: bool,
 }
 
 impl PClaim {
     pub fn point(label: impl Into<String>, off: usize, point: Vec<F128>, value: F128) -> Self {
-        Self { label: label.into(), value, weight: Weight::Point { off, point } }
+        Self { dup: false, lanes: None, label: label.into(), value, weight: Weight::Point { off, point } }
     }
 
     pub fn ring(label: impl Into<String>, off: usize, point: Vec<F128>, slices: Vec<F128>, map: usize) -> Self {
         assert_eq!(slices.len(), 64);
-        Self { label: label.into(), value: F128::ZERO, weight: Weight::Ring { off, point, slices, map } }
+        Self { dup: false, lanes: None, label: label.into(), value: F128::ZERO, weight: Weight::Ring { off, point, slices, map } }
+    }
+
+    pub fn points(label: impl Into<String>, off: usize, mu: usize, value: F128, terms: Vec<(usize, Vec<F128>, F128)>) -> Self {
+        let lo = off << mu;
+        let hi = lo + (1usize << mu);
+        assert!(
+            terms.iter().all(|(o, p, _)| *o >= lo && *o + (1usize << p.len()) <= hi),
+            "every point term must lie inside the claim block"
+        );
+        Self { dup: false, lanes: None, label: label.into(), value, weight: Weight::Points { off, mu, terms } }
     }
 
     pub fn dense(
@@ -58,7 +94,7 @@ impl PClaim {
         value: F128,
         fill: impl Fn(F128, &mut [F128]) + Send + Sync + 'static,
     ) -> Self {
-        Self { label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: None } }
+        Self { dup: false, lanes: None, label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: None } }
     }
 
     /// [`PClaim::dense`] whose `fill` writes only inside the `(start, len)` ranges `support` of the block.
@@ -71,7 +107,34 @@ impl PClaim {
         fill: impl Fn(F128, &mut [F128]) + Send + Sync + 'static,
     ) -> Self {
         assert!(support.iter().all(|&(s, l)| s + l <= 1 << mu), "a support range outside the block");
-        Self { label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: Some(support) } }
+        Self { dup: false, lanes: None, label: label.into(), value, weight: Weight::Dense { off, mu, fill: Box::new(fill), support: Some(support) } }
+    }
+
+    /// Y1: point terms plus a dense part writing only inside `support` (ranges of the block), one claim.
+    pub fn points_dense(
+        label: impl Into<String>,
+        off: usize,
+        mu: usize,
+        value: F128,
+        terms: Vec<(usize, Vec<F128>, F128)>,
+        support: Vec<(usize, usize)>,
+        fill: impl Fn(F128, &mut [F128]) + Send + Sync + 'static,
+    ) -> Self {
+        let lo = off << mu;
+        let hi = lo + (1usize << mu);
+        assert!(
+            terms.iter().all(|(o, p, _)| *o >= lo && *o + (1usize << p.len()) <= hi),
+            "every point term must lie inside the claim block"
+        );
+        assert!(support.iter().all(|&(s, l)| s + l <= 1 << mu), "a support range outside the block");
+        Self { dup: false, lanes: None, label: label.into(), value, weight: Weight::PointsDense { off, mu, terms, fill: Box::new(fill), support } }
+    }
+
+    /// D2: this claim, stated on the logical stack (see [`PClaim::dup`]).
+    pub fn on_dup(mut self) -> Self {
+        assert!(self.lanes.is_none(), "lane projections are of the committed stack");
+        self.dup = true;
+        self
     }
 
     /// The block's words of the stack.
@@ -83,16 +146,49 @@ impl PClaim {
     /// Dev oracle: does the claim hold on `stack` (the whole `2^25`-word stack)? For a ring claim: every one of
     /// the 64 slices.
     pub fn check(&self, stack: &[F64]) -> bool {
+        if self.dup {
+            // D2: the claim's own weight against the logical stack (by definition, not through the pushed weight)
+            let logical = crate::layout::b::dup_stack(stack, stack.len());
+            return self.check_on(&logical);
+        }
+        self.check_on(stack)
+    }
+
+    fn check_on(&self, stack: &[F64]) -> bool {
         let q = self.block(stack);
         match &self.weight {
             Weight::Point { point, .. } => {
                 let eq = eq_table(point);
                 dot_base(&eq, q) == self.value
             }
+            Weight::Points { terms, .. } => {
+                let sum = terms.iter().fold(F128::ZERO, |acc, (offset, point, coef)| {
+                    if coef.is_zero() {
+                        acc
+                    } else {
+                        let eq = eq_table(point);
+                        acc + *coef * dot_base(&eq, &stack[*offset..*offset + eq.len()])
+                    }
+                });
+                sum == self.value
+            }
             Weight::Dense { mu, fill, .. } => {
                 let mut w = vec![F128::ZERO; 1 << mu];
                 fill(F128::ONE, &mut w);
                 dot_base(&w, q) == self.value
+            }
+            Weight::PointsDense { mu, terms, fill, .. } => {
+                let mut w = vec![F128::ZERO; 1 << mu];
+                fill(F128::ONE, &mut w);
+                let sum = terms.iter().fold(dot_base(&w, q), |acc, (offset, point, coef)| {
+                    if coef.is_zero() {
+                        acc
+                    } else {
+                        let eq = eq_table(point);
+                        acc + *coef * dot_base(&eq, &stack[*offset..*offset + eq.len()])
+                    }
+                });
+                sum == self.value
             }
             Weight::Ring { point, slices, .. } => {
                 let eq = eq_table(point);
@@ -241,14 +337,82 @@ impl PClaim {
     /// The weight's multilinear extension at a stack point `z` (25 coordinates, row variables low): what
     /// `V_S` evaluates at WHIR's terminal point. For tests and for the opening's final assertion.
     pub fn weight_at(&self, z: &[F128], maps: &[RingMap; 2]) -> F128 {
+        if !self.dup {
+            return self.weight_at_plain(z, maps);
+        }
+        // D2: Lean's `Dup.pushR W` term by term (`Lvm6DupB.lean`), on `W`'s own multilinear extension:
+        // `W(z) + z₉z₁₀z₁₁·cutW W (set1 z)`,
+        // `cutW W z = W z + z₂₁·W(z[21 := 1]) + (1 + z₂₁)·(z₁₈z₁₉z₂₀·W(z[18, 19, 20 := 1; 21 := 0]) +
+        //   eq(bits 224 on 8, z[13 .. 21])·W(z[.. 13] ‖ bits 224 ‖ 0))`
+        assert_eq!(z.len(), crate::layout::b::STACK_LOG, "a duplicated claim is a claim of shape B's stack");
+        let w = |pt: &[F128]| self.weight_at_plain(pt, maps);
+        let set = |pt: &[F128], at: &[(usize, F128)]| {
+            let mut v = pt.to_vec();
+            at.iter().for_each(|&(i, x)| v[i] = x);
+            v
+        };
+        let (o, i) = (F128::ZERO, F128::ONE);
+        let s1 = set(z, &[(9, i), (10, i), (11, i), (12, i)]);
+        let bits224: Vec<F128> = (0..8).map(|k| if 224usize >> k & 1 == 1 { i } else { o }).collect();
+        let cut = {
+            let pt = &s1;
+            let at224 = [&pt[..13], &bits224[..], &[o][..]].concat();
+            w(pt) + pt[21] * w(&set(pt, &[(21, i)]))
+                + (i + pt[21])
+                    * (pt[18] * pt[19] * pt[20] * w(&set(pt, &[(18, i), (19, i), (20, i), (21, o)]))
+                        + eq_eval(&bits224, &pt[13..21]) * w(&at224))
+        };
+        w(z) + z[9] * z[10] * z[11] * cut
+    }
+
+    /// The claim's own weight (on the logical stack for a [`PClaim::dup`] claim) at a stack point.
+    pub fn weight_at_plain(&self, z: &[F128], maps: &[RingMap; 2]) -> F128 {
+        if let Weight::Points { off, mu, terms } = &self.weight {
+            if terms.iter().all(|(o, p, _)| o.is_multiple_of(1usize << p.len())) {
+                return terms.iter().fold(F128::ZERO, |acc, (offset, point, coef)| {
+                    let m = point.len();
+                    acc + *coef * selector(*offset >> m, &z[m..]) * eq_eval(point, &z[..m])
+                });
+            }
+            let base = off << mu;
+            let mut w = vec![F128::ZERO; 1 << mu];
+            for (offset, point, coef) in terms {
+                if coef.is_zero() {
+                    continue;
+                }
+                let eq = eq_table(point);
+                let at = *offset - base;
+                for (o, e) in w[at..at + eq.len()].iter_mut().zip(eq) {
+                    *o += *coef * e;
+                }
+            }
+            return selector(*off, &z[*mu..]) * mle_ext(&w, &z[..*mu]);
+        }
         let (off, mu) = self.weight.block();
         let sel = selector(off, &z[mu..]);
         sel * match &self.weight {
             Weight::Point { point, .. } => eq_eval(point, &z[..mu]),
             Weight::Ring { point, map, .. } => RingMap::weight_at(&maps[*map].coefficients(), point, &z[..mu]),
+            Weight::Points { .. } => unreachable!(),
             Weight::Dense { mu, fill, .. } => {
                 let mut w = vec![F128::ZERO; 1 << mu];
                 fill(F128::ONE, &mut w);
+                mle_ext(&w, &z[..*mu])
+            }
+            Weight::PointsDense { off, mu, terms, fill, .. } => {
+                let base = off << mu;
+                let mut w = vec![F128::ZERO; 1 << mu];
+                fill(F128::ONE, &mut w);
+                for (offset, point, coef) in terms {
+                    if coef.is_zero() {
+                        continue;
+                    }
+                    let eq = eq_table(point);
+                    let at = *offset - base;
+                    for (o, e) in w[at..at + eq.len()].iter_mut().zip(eq) {
+                        *o += *coef * e;
+                    }
+                }
                 mle_ext(&w, &z[..*mu])
             }
         }
