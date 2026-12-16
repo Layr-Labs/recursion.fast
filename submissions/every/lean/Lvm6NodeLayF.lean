@@ -1,6 +1,5 @@
 -- New for lvm6 (SU2, start-up): `nodeLayB3`'s fast twin. Additive: no definition or statement changes; the guard
 -- (`staticOk6`) calls `nodeLayB3F`, and `nodeLayB3F_eq` makes its facts `nodeLayB3`'s.
-import Lvm6NodeMbF
 import Lvm6NodeMaps
 import Lvm6NodeAux
 import Lvm6NodeBuildF
@@ -66,8 +65,7 @@ layout with the same regions (`pSC`). -/
 
 theorem ty6_congrY {Ti Ti' : TInst6} (h : Ti.lay.yregs = Ti'.lay.yregs) : Lvm6.QD.ty6 Ti = Lvm6.QD.ty6 Ti' := by
   funext pubC ain yIn own ownY a gate
-  simp only [Lvm6.QD.ty6, Lvm6.QD.wire6, Lvm6.QD.relay6, Lvm6.QD.pubBase, Lvm6.QD.sflatBase, Lvm6.QD.onesOf, h,
-    Lvm6.QD.qacc6]
+  simp only [Lvm6.QD.ty6, Lvm6.QD.wire6, Lvm6.QD.pubBase, Lvm6.QD.onesOf, h, Lvm6.QD.qacc6]
 
 theorem n6_congrY {lay lay' : Lay} (h : lay.yregs = lay'.yregs) : n6 lay = n6 lay' := by
   have hb : Lvm6.QD.pubBase (tiOf lay) = Lvm6.QD.pubBase (tiOf lay') := by

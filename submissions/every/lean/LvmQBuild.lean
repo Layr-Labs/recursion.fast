@@ -308,8 +308,8 @@ def loopP (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) : BM LoopOut
 /-! ## Programs -/
 
 /-- The longest glue run kept in one block (A23: no self-evaluation, so glue runs are no longer split
-by row shape as A20 required; a run is split only past `2^16` rows). -/
-def glueCap : Nat := 2 ^ 16
+by row shape as A20 required; split below `2^16` at a twin-safe boundary). -/
+def glueCap : Nat := 49152
 
 /-- Merge consecutive rows into glue blocks: the rows before the first loop block, and the blocks
 (a run longer than `glueCap` rows starts a new glue block). -/
