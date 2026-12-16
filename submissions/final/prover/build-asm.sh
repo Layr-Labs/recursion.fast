@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build-asm.sh [--variants "v2 v4p v4"] [--install DIR] [--q QBIN] [--shape p18|p17] WORK_DIR
+# build-asm.sh [--variants "v2 v4p v4"] [--install DIR] [--q QBIN | --q-asm QBLOB_S] [--shape p18|p17|every] WORK_DIR
 #
 # Emit the `lvm6-prover` binary of this workspace as GNU-as files, one per CPU tier, and link them exactly as the
 # runner does (PROVER.md §1): `gcc -static -O2 -pthread /build/*.s -o /build/prover -lm`, here in WORK_DIR/build.
@@ -13,8 +13,8 @@
 #
 #   prover-v2.s   -C target-cpu=x86-64-v2                                           the portable fallback
 #   prover-v4.s   -C target-cpu=x86-64-v4 +pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi   the evaluation machine (Zen 4)
-#   prover-v4p.s  -C target-cpu=x86-64-v4 +pclmulqdq                                AVX-512 without GFNI/VPCLMUL
-#   dispatch.s    the hand-written `main` (season 1's, unchanged): cpuid/XCR0, then `lvm_main_<v>`
+#   prover-v4p.s  -C target-cpu=x86-64-v3 +pclmulqdq,+vpclmulqdq                   AVX2 middle tier
+#   dispatch.s    the hand-written `main`: cpuid/XCR0, then `lvm_main_<v>`
 #
 # Per tier: tools/asm-compat.py (the core's harness/tools/asm-compat.py, byte-identical), then tools/suffix-asm.py
 # (every defined symbol suffixed `_lvm_<v>`, `main` -> `lvm_main_<v>`, start-up code checked vector-free).
@@ -31,35 +31,46 @@
 # H7: the `p17` feature now builds the shape `P17S` (`fs6::params::SHAPE`), whose qbin tag is 83 (0x53, 'S').
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variants="v2 v4p v4"; install=""; work=""; qbin=""; shape=p18
+variants="v2 v4p v4"; install=""; work=""; qbin=""; qasm=""; shape=p18
 while [ $# -gt 0 ]; do
   case "$1" in
     --variants) variants=$2; shift 2 ;;
     --install) install=$2; shift 2 ;;
     --q) qbin=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
+    --q-asm) qasm=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
     --shape) shape=$2; shift 2 ;;
     *) work=$1; shift ;;
   esac
 done
-[ -n "$work" ] || { echo "usage: build-asm.sh [--variants LIST] [--install DIR] [--q QBIN] [--shape p18|p17] WORK_DIR" >&2; exit 2; }
-case "$shape" in p18|p17) ;; *) echo "build-asm: --shape must be p18 or p17" >&2; exit 2 ;; esac
+[ -n "$work" ] || { echo "usage: build-asm.sh [--variants LIST] [--install DIR] [--q QBIN | --q-asm QBLOB_S] [--shape p18|p17|every] WORK_DIR" >&2; exit 2; }
+[ -z "$qbin" ] || [ -z "$qasm" ] || { echo "build-asm: pass at most one of --q and --q-asm" >&2; exit 2; }
+case "$shape" in p18|p17|every) ;; *) echo "build-asm: --shape must be p18, p17, or every" >&2; exit 2 ;; esac
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 
 flags_v2="-C target-cpu=x86-64-v2"
-flags_v4="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi"
-flags_v4p="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq"
+flags_v4="-C target-cpu=x86-64-v4 -C target-feature=+pclmulqdq,+vpclmulqdq,+gfni,+avx512vbmi,-fast-gather,+prefer-no-gather,+prefer-no-scatter"
+flags_v4p="-C target-cpu=x86-64-v3 -C target-feature=+pclmulqdq,+vpclmulqdq"
 remap="--remap-path-prefix=$here=lvm6/prover-src --remap-path-prefix=$HOME=~"
 feats=""; qlink=""
 [ "$shape" = p17 ] && feats="p17"
+[ "$shape" = every ] && feats="p17,every"
+has_q=""
 if [ -n "$qbin" ]; then
+  has_q=1
   # cargo links the final crate besides emitting its assembly: give that (discarded) link the data's object
   feats="embedded-q${feats:+,$feats}"
-  # the qbin's magic ends in its shape tag (0: P18, 83 = 0x53: P17S); refuse a qbin of another shape here, not at run time
+  # the qbin's magic ends in its shape tag (0: P18, 17 = 0x11: CONV-CROWN-24 / Strike 2B-RMFE P17); refuse a qbin of another shape here, not at run time
   tag=$(od -An -tu1 -j7 -N1 "$qbin" | tr -d ' ')
-  want=0; [ "$shape" = p17 ] && want=83
+  want=0; [ "$shape" = p17 ] && want=17; [ "$shape" = every ] && want=17
   [ "$tag" = "$want" ] || { echo "build-asm: $qbin has shape tag $tag, --shape $shape needs $want" >&2; exit 1; }
   python3 -I "$here/tools/qblob-asm.py" "$qbin" "$work/qblob.s"
+  as -o "$work/qblob.o" "$work/qblob.s"
+  qlink="-C link-arg=$work/qblob.o"
+elif [ -n "$qasm" ]; then
+  has_q=1
+  feats="embedded-q${feats:+,$feats}"
+  cp "$qasm" "$work/qblob.s"
   as -o "$work/qblob.o" "$work/qblob.s"
   qlink="-C link-arg=$work/qblob.o"
 fi
@@ -98,7 +109,7 @@ for f in "$work"/build/*.s; do
   [ -e "$f" ] || continue
   case "$(basename "$f")" in
     dispatch.s) ;;
-    qblob.s) [ -n "$qbin" ] || { echo "build-asm: $f is from an embedded-q build; move it away first" >&2; exit 1; } ;;
+    qblob.s) [ -n "$has_q" ] || { echo "build-asm: $f is from an embedded-q build; move it away first" >&2; exit 1; } ;;
     prover-*.s) case " $variants " in *" $(basename "$f" .s | sed 's/^prover-//') "*) ;; *)
       echo "build-asm: $f is from another variant set; move it away first (this script deletes nothing)" >&2; exit 1 ;; esac ;;
     *) echo "build-asm: unexpected $f in the build directory" >&2; exit 1 ;;
@@ -106,7 +117,7 @@ for f in "$work"/build/*.s; do
 done
 cp "$here/dispatch.s" "$work/build/dispatch.s"
 for v in $variants; do cp "$work/prover-$v.s" "$work/build/prover-$v.s"; done
-[ -z "$qbin" ] || cp "$work/qblob.s" "$work/build/qblob.s"
+[ -z "$has_q" ] || cp "$work/qblob.s" "$work/build/qblob.s"
 # The runner's link step, verbatim but for the directory. The runner's glob sorts in C order (dispatch.s,
 # prover-v2.s, prover-v4.s, prover-v4p.s); the link order changes the binary's layout, so sort in C order too.
 (cd "$work/build" && LC_ALL=C $gcc -static -O2 -pthread $(LC_ALL=C ls -d -- "$work"/build/*.s) -o "$work/build/prover" -lm)
@@ -114,7 +125,7 @@ if [ -n "$install" ]; then
   mkdir -p "$install"
   cp "$here/dispatch.s" "$install/dispatch.s"
   for v in $variants; do cp "$work/prover-$v.s" "$install/prover-$v.s"; done
-  [ -z "$qbin" ] || cp "$work/build/qblob.s" "$install/qblob.s"
+  [ -z "$has_q" ] || cp "$work/build/qblob.s" "$install/qblob.s"
 fi
 for f in $(LC_ALL=C ls -d -- "$work"/build/*.s); do
   echo "build-asm: $(basename "$f") $(wc -c < "$f") bytes, sha256 $(sha256sum "$f" | cut -d' ' -f1)"
