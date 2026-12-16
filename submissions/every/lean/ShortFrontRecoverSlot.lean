@@ -44,7 +44,7 @@ theorem saveRecovered_heap (I : Array Word) (s : St) (j : Nat) (read : XIR) (wor
   rw [rd_storeM inv1 ptr lo addressFit hi (by decide) (by decide) iTmp, val, old]
 
 theorem recoverSlot_heap (I : Array Word) (s : St) (j : Nat) (item : Nat × Nat)
-    (inv : Inv s.M) (fit : 5 + item.1 / 8 + 1 < 2^64)
+    (inv : Inv s.M) (fit : 5 + item.1 / 64 + 1 < 2^64)
     (addressFit : denseBase + j < 2^64) (memFit : denseBase + j < s.M.size)
     (i : Nat) (heap : regs ≤ i) :
     Lvm.X.rd (semXIR I (recoverSlot j item) s).M i =

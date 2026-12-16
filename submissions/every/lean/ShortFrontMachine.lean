@@ -13,11 +13,11 @@ def rDenseTmp : Nat := 213
 def rDenseAux : Nat := 214
 
 def maskWord (count dst : Nat) : XIR :=
-  .blk [.const rDenseTmp (toWord (256 ^ count - 1)), .op .and dst dst rDenseTmp]
+  .blk [.const rDenseTmp (toWord (2 ^ count - 1)), .op .and dst dst rDenseTmp]
 
 def alignPair (dst off : Nat) : XIR :=
-  .blk [.const rDenseTmp (toWord (8 * off)), .op .shr dst dst rDenseTmp,
-    .const rDenseTmp (toWord (64 - 8 * off)), .op .shl rDenseAux rDenseAux rDenseTmp,
+  .blk [.const rDenseTmp (toWord off), .op .shr dst dst rDenseTmp,
+    .const rDenseTmp (toWord (64 - off)), .op .shl rDenseAux rDenseAux rDenseTmp,
     .op .add dst dst rDenseAux]
 
 def joinedWord (off tape dst : Nat) : XIR :=
@@ -27,8 +27,8 @@ def joinedWord (off tape dst : Nat) : XIR :=
 
 /-- Read a packed value spanning at most two physical words, and clear unused bytes. -/
 def recoverWord (physical count dst : Nat) : XIR :=
-  let joined := joinedWord (physical % 8) (5 + physical / 8) dst
-  if count = 8 then joined else .seq joined (maskWord count dst)
+  let joined := joinedWord (physical % 64) (5 + physical / 64) dst
+  if count = 64 then joined else .seq joined (maskWord count dst)
 
 def recoverSlot (logical : Nat) (item : Nat × Nat) : XIR :=
   .seq (recoverWord item.1 item.2 rE)

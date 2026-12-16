@@ -23,11 +23,11 @@ def pathParentLane (P : List PE6) (lay : Layout6) (o : Open6Q) (row level lane :
 def projectionInput (P : List PE6) (lay : Layout6) (o : Open6Q) (x : Nat) : Nat :=
   entryAnswer (lay.sb + eLane6 P o.i0) o (x % o.t) (x / o.t) + 3
 
-/-- Bits 24–63 of the previous answer remain at their original lane offsets. -/
-def projectedWord (v : FK) : FK := ⟨(BOut.fld 24 40 24).word v.val⟩
+/-- Bits 28–63 of the previous answer remain at their original lane offsets. -/
+def projectedWord (v : FK) : FK := ⟨(BOut.fld 28 36 28).word v.val⟩
 
 def projectionSpec (P : List PE6) (lay : Layout6) (o : Open6Q) : BSpec :=
-  ⟨Nat.log2 (o.t * o.path) + 1, o.t * o.path, [.fld 24 40 24], true,
+  ⟨Nat.log2 (o.t * o.path) + 1, o.t * o.path, [.fld 28 36 28], true,
     projectionInput P lay o, fun _ x => projectionBase lay o + x,
     fun _ => (false, 0), 0, by intros; omega⟩
 
