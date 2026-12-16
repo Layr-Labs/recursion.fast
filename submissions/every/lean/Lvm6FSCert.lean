@@ -76,11 +76,11 @@ end NoGrind
 
 /-! ## The certificate -/
 
-/-- `εI = 7·2^-131`: every group's escape (PARAM). -/
-noncomputable abbrev εI6 : ℝ≥0 := 7 * (2 : ℝ≥0)⁻¹ ^ 131
+/-- `εI = 25·2^-133`: every group's escape (PARAM). -/
+noncomputable abbrev εI6 : ℝ≥0 := 25 * (2 : ℝ≥0)⁻¹ ^ 133
 
-/-- `εL = 2^-132`: the extractor's luck (PARAM: `logCap·2^-256 = 2^-160`). -/
-noncomputable abbrev εL6 : ℝ≥0 := (2 : ℝ≥0)⁻¹ ^ 132
+/-- `εL = 0`: the extractor's luck is empty (`BL _ _ := False`). -/
+noncomputable abbrev εL6 : ℝ≥0 := 0
 
 /-- **The extractor's obligations** for a scheme `S`, relation `R` and the programs' postcondition
 `Ext`: the luck `BL` and its rules (prover moves keep it out; a group escapes into it with
@@ -126,10 +126,10 @@ variable {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh :
   {hL : L ≤ εI6} {hng : ∀ x, (prog sh vk x).NoGrind} {X : Ext6 (schemeOf prog sh vk) R Ext}
 
 set_option maxRecDepth 4000 in
-/-- **The ledger**: `εFS (kcert6 …) = 0 + (7·2^-131 + 2^-132) + badCount/2^256 ≤ 2^-128`. -/
+/-- **The ledger**: `εFS (kcert6 …) = 0 + (25·2^-133 + 0) + badCount/2^256 ≤ 2^-128`. -/
 theorem εFS_kcert6 : Scheme.εFS (kcert6 prog sh vk SI hL hng X) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   Scheme.εFS_le_of _ (by
-    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128
+    show (0 : ℝ≥0) + (εI6 + εL6) + 7 * (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128
     exact Params17.ledger_total)
 
 /-- **Knowledge soundness of the compiled v6 verifier** in the contract's form: with `qV = 16384`
