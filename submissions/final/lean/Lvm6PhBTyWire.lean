@@ -1,20 +1,6 @@
--- New for H6 (shape B): the wiring over `Q2` (SPEC-B §2 row 6: `G(2)` γ, 22 plain rounds, `E(4)` matrix values,
--- `E(4)` region values). The final check `rf.2 = wGE γ vs · (Σ rv + virt)` is deferred (SPEC-B §3.3: copy B's PUB
--- holds `y_B = h₁(1)`, known after the fold), so `wireSumQ2` stops after the reads and leaves the sumcheck's end
--- claim in doom. The wiring algebra is restated for an entry list (`entsQ2 (entsE Q lay)` at 21/22 variables).
+-- Shape B wiring over `Q_two = Q0 ⊕ Q1` (`M = 21` `K`-words / `M_32 = 22` `GF(2^32)`-words, `W = h31` `E(13)`).
 import Lvm6PhBTyZero
 import Lvm6Q2Factor
-
-/-!
-# The wiring over `Q2`
-
-* Generic in an entry list `es` with `o < 4`, slots `< 2^xv`, words `< 2^n`: `valsES`, `vals3ES`, `matMleES`, `wireMES`,
-  `wireGES`; `polyLEF_wireGES`, **`wire_nil_ES`** (the cube sum is the batch of the three values), **`wireMES_vs`**.
-* At `Q2`: `z2 zz` (word `y'` of copy `y' / 2^21`), `entsQ2_fit`, **`vals3ES_Q2`** (the entry-sum values are the
-  zerocheck's `vals3Q2`).
-* **`wireSumQ2`**, **`wireSumSpecQ2`**: from doom of "the three values are true at `r_x`" to doom of "the
-  sumcheck's end value is `wireGES` at `(r_x, r_y)`" (lead 0, `errG gGamma 2`, `errG gWire 2`).
--/
 
 set_option autoImplicit false
 
@@ -26,9 +12,12 @@ open LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
 open Lvm6.Ty (gGamma gWire wBatchE wGE wBatchE_eq wGE_eq kE inOE colE colE_sum mleXE mleYE
   sum_slot_collapseE sum_k_collapseE sum_pos_collapseE sum_sel_filterE polyLEF_listSumE polyLEF_mleYE gamma_escapeE
   entsE entsE_fit selBitsE)
-open Lvm6.Q2 (entsQ2 copyB)
+open Lvm6.Q2 (entsTwo copyB)
 open Finset
 open scoped ENNReal
+
+/-- Number of `W = h31` scalar claims in `wireSumQ2` (`1` merged scalar `wEval`, replacing `E(13)`). -/
+abbrev nWPlanes : ℕ := 1
 
 /-! ## The wiring algebra for an entry list -/
 
@@ -43,6 +32,7 @@ def cE (e : EntT) : E2 := FE2.toE2 e.c
 def valsES (zw : ℕ → E2) (rx : List E2) (k : ℕ) : E2 :=
   (es.map fun e ↦ if inOE k e.o then eqAtF rx e.x * (cE e * zw e.y) else 0).sum
 
+/-- The three values `A`, `B`, `C = D + W` at `r_x`, as entry sums. -/
 def vals3ES (zw : ℕ → E2) (rx : List E2) : List E2 := [valsES es zw rx 0, valsES es zw rx 1, valsES es zw rx 2]
 
 /-- Matrix `o`'s extension at `(r_x, r_y)`. -/
@@ -105,21 +95,22 @@ theorem wireMES_vs (hes : ∀ e ∈ es, e.o < 4) (γ : E2) (rx ry vs : List E2)
 
 end ES
 
-/-! ## At `Q2` -/
+/-! ## At `Q_two = Q0 ⊕ Q1` -/
 
-/-- **The doubled word function**: word `y'` of copy `y' / 2^21`. -/
+/-- **The combined word function**: word `y'` of copy `y' / 2^21`. -/
 def z2 (zz : ℕ → ℕ → FK) (y : ℕ) : FK := zz (y / 2 ^ yVars) (y % 2 ^ yVars)
 
-theorem entsQ2_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
-    ∀ e ∈ entsQ2 (entsE Q lay), e.o < 4 ∧ e.x < 2 ^ xVars2 ∧ e.y < 2 ^ (yVars + 1) := by
+theorem entsTwo_fit (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1) :
+    ∀ e ∈ entsTwo (entsE Q0 lay0) (entsE Q1 lay1), e.o < 4 ∧ e.x < 2 ^ xVars2 ∧ e.y < 2 ^ (yVars + 1) := by
   intro e he
   rcases List.mem_append.mp he with he | he
-  · have := entsE_fit Q lay hlay e he
+  · have := entsE_fit Q0 lay0 h0 e he
     refine ⟨this.1, ?_, ?_⟩
     · have := this.2.1; rw [xVars2, pow_succ]; omega
     · have := this.2.2; rw [pow_succ]; omega
   · obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he
-    have := entsE_fit Q lay hlay e₀ he₀
+    have := entsE_fit Q1 lay1 h1 e₀ he₀
     refine ⟨this.1, ?_, ?_⟩
     · have hx := this.2.1
       show e₀.x + 2 ^ xVars < 2 ^ (xVars + 1)
@@ -128,107 +119,194 @@ theorem entsQ2_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
       show e₀.y + 2 ^ yVars < 2 ^ (yVars + 1)
       exact lt_of_lt_of_eq (Nat.add_lt_add_right hy _) (by rw [← mul_two, ← pow_succ])
 
-/-- **The entry-sum values at `Q2` are the zerocheck's** (`vals3Q2`). -/
-theorem valsES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) {k : ℕ} (hk : k < 3)
+/-- **The entry-sum values at `Q_two` are the zerocheck's** (`vals3Q2`). -/
+theorem valsES_Two (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1) (zz : ℕ → ℕ → FK) {k : ℕ} (hk : k < 3)
     (rx : List E2) (hrx : rx.length = xVars2) :
-    valsES (entsQ2 (entsE Q lay)) (Ty.zwE (z2 zz)) rx k = mleXE rx (colQ2 Q lay zz k) := by
-  have hfit := entsE_fit Q lay hlay
+    valsES (entsTwo (entsE Q0 lay0) (entsE Q1 lay1)) (Ty.zwE (z2 zz)) rx k = mleXE rx (colQ2 Q0 lay0 Q1 lay1 zz k) := by
+  have hfit0 := entsE_fit Q0 lay0 h0
+  have hfit1 := entsE_fit Q1 lay1 h1
   have hp : 0 < 2 ^ yVars := Nat.two_pow_pos _
   have hpx : 0 < 2 ^ xVars := Nat.two_pow_pos _
-  -- the right side split at the copy bit
-  have hR : mleXE rx (colQ2 Q lay zz k) =
-      (∑ x ∈ range (2 ^ xVars), eqAtF rx x * colE Q lay (zz 0) k x) +
-        ∑ x ∈ range (2 ^ xVars), eqAtF rx (x + 2 ^ xVars) * colE Q lay (zz 1) k x := by
+  have hR : mleXE rx (colQ2 Q0 lay0 Q1 lay1 zz k) =
+      (∑ x ∈ range (2 ^ xVars), eqAtF rx x * colE Q0 lay0 (zz 0) k x) +
+        ∑ x ∈ range (2 ^ xVars), eqAtF rx (x + 2 ^ xVars) * colE Q1 lay1 (zz 1) k x := by
     rw [mleXE, hrx, xVars2, pow_succ, mul_two, Finset.sum_range_add]
     refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun x hx ↦ ?_) (Finset.sum_congr rfl fun x hx ↦ ?_)
     · have hx' := Finset.mem_range.mp hx
-      rw [colQ2, Nat.div_eq_of_lt hx', Nat.mod_eq_of_lt hx']
+      rw [colQ2, Nat.div_eq_of_lt hx', Nat.mod_eq_of_lt hx']; rfl
     · have hx' := Finset.mem_range.mp hx
       rw [colQ2, add_comm (2 ^ xVars) x, Nat.add_div_right _ hpx, Nat.div_eq_of_lt hx', zero_add,
-        Nat.add_mod_right, Nat.mod_eq_of_lt hx']
-  have hcol : ∀ (t : ℕ) (w : ℕ → E2), ∑ x ∈ range (2 ^ xVars), w x * colE Q lay (zz t) k x =
-      ((entsE Q lay).map fun e ↦ if inOE k e.o then w e.x * (cE e * Ty.zwE (zz t) e.y) else 0).sum := by
-    intro t w
-    rw [← sum_slot_collapseE (entsE Q lay) (2 ^ xVars) (fun e he ↦ (hfit e he).2.1) (fun e ↦ inOE k e.o) w]
-    exact Finset.sum_congr rfl fun x _ ↦ by rw [colE_sum Q lay (zz t) hk x]; rfl
-  rw [hR, hcol 0 (fun x ↦ eqAtF rx x), hcol 1 (fun x ↦ eqAtF rx (x + 2 ^ xVars))]
-  unfold valsES entsQ2
+        Nat.add_mod_right, Nat.mod_eq_of_lt hx']; rfl
+  have hcol0 : ∀ w : ℕ → E2, ∑ x ∈ range (2 ^ xVars), w x * colE Q0 lay0 (zz 0) k x =
+      ((entsE Q0 lay0).map fun e ↦ if inOE k e.o then w e.x * (cE e * Ty.zwE (zz 0) e.y) else 0).sum := fun w ↦ by
+    rw [← sum_slot_collapseE (entsE Q0 lay0) (2 ^ xVars) (fun e he ↦ (hfit0 e he).2.1) (fun e ↦ inOE k e.o) w]
+    exact Finset.sum_congr rfl fun x _ ↦ by rw [colE_sum Q0 lay0 (zz 0) hk x]; rfl
+  have hcol1 : ∀ w : ℕ → E2, ∑ x ∈ range (2 ^ xVars), w x * colE Q1 lay1 (zz 1) k x =
+      ((entsE Q1 lay1).map fun e ↦ if inOE k e.o then w e.x * (cE e * Ty.zwE (zz 1) e.y) else 0).sum := fun w ↦ by
+    rw [← sum_slot_collapseE (entsE Q1 lay1) (2 ^ xVars) (fun e he ↦ (hfit1 e he).2.1) (fun e ↦ inOE k e.o) w]
+    exact Finset.sum_congr rfl fun x _ ↦ by rw [colE_sum Q1 lay1 (zz 1) hk x]; rfl
+  rw [hR, hcol0 (fun x ↦ eqAtF rx x), hcol1 (fun x ↦ eqAtF rx (x + 2 ^ xVars))]
+  unfold valsES entsTwo
   rw [List.map_append, List.sum_append, List.map_map]
   refine congrArg₂ (· + ·) ?_ ?_
   · refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
-    have hy := (hfit e he).2.2
+    have hy := (hfit0 e he).2.2
     simp only [Ty.zwE, z2, Nat.div_eq_of_lt hy, Nat.mod_eq_of_lt hy]
   · refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
-    have hy := (hfit e he).2.2
+    have hy := (hfit1 e he).2.2
     simp only [Function.comp_apply, copyB, cE, Ty.zwE, z2]
     rw [Nat.add_div_right _ hp, Nat.div_eq_of_lt hy, zero_add, Nat.add_mod_right, Nat.mod_eq_of_lt hy]
-    try rfl
+    rfl
 
-theorem vals3ES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) (rx : List E2)
+theorem vals3ES_Two (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1) (zz : ℕ → ℕ → FK) (rx : List E2)
     (hrx : rx.length = xVars2) :
-    vals3ES (entsQ2 (entsE Q lay)) (Ty.zwE (z2 zz)) rx = vals3Q2 Q lay zz rx := by
-  simp only [vals3ES, vals3Q2, valsES_Q2 Q lay hlay zz (by norm_num : 0 < 3) rx hrx,
-    valsES_Q2 Q lay hlay zz (by norm_num : 1 < 3) rx hrx, valsES_Q2 Q lay hlay zz (by norm_num : 2 < 3) rx hrx]
+    vals3ES (entsTwo (entsE Q0 lay0) (entsE Q1 lay1)) (Ty.zwE (z2 zz)) rx = vals3Q2 Q0 lay0 Q1 lay1 zz rx := by
+  simp only [vals3ES, vals3Q2, valsES_Two Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 0 < 3) rx hrx,
+    valsES_Two Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 1 < 3) rx hrx,
+    valsES_Two Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 2 < 3) rx hrx]
 
-/-! ## The wiring sumcheck over `Q2` -/
+/-! ## Folded 21-round wiring over `Q0 ⊕ Q1` (eliminates the 22nd copy-bit round `t_y`) -/
 
-/-- **The wiring over `Q2` without its final check**: `γ`, 22 plain rounds, the four matrix values, the four
-region values. Returns `(γ, (r_y, end value), vs, rv)`. -/
-def wireSumQ2 (v : List E2) : VerifierProgram (E2 × (List E2 × E2) × List E2 × List E2) :=
-  e2Sample gGamma >>= fun γ ↦ sumcheckE2 gWire (wBatchE γ v) 3 (List.replicate (yVars + 1) none) >>= fun rf ↦
-    e2Reads 4 >>= fun vs ↦ e2Reads 4 >>= fun rv ↦ pure (γ, rf, vs, rv)
+/-- **Folded 21-variable wiring summand**:
+`eq([t_x], 0) · wireGES(Q0, rx, pt) + eq([t_x], 1) · wireGES(Q1, rx, pt)` on `pt ∈ E2^21`. -/
+def wireGTwo21 (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (zz : ℕ → ℕ → FK) (γ : E2) (rx2 pt : List E2) : E2 :=
+  eqAtF [rx2.getD xVars 0] 0 * wireGES (entsE Q0 lay0) xVars (Ty.zwE (zz 0)) γ (rx2.take xVars) pt +
+  eqAtF [rx2.getD xVars 0] 1 * wireGES (entsE Q1 lay1) xVars (Ty.zwE (zz 1)) γ (rx2.take xVars) pt
+
+theorem polyLEF_wireGTwo21 (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (zz : ℕ → ℕ → FK) (γ : E2) (rx2 pre post : List E2) :
+    PolyLEF 2 fun x ↦ wireGTwo21 Q0 lay0 Q1 lay1 zz γ rx2 (pre ++ x :: post) :=
+  PolyLEF.add
+    (PolyLEF.const_mul (polyLEF_wireGES _ _ _ _ _ pre post) _)
+    (PolyLEF.const_mul (polyLEF_wireGES _ _ _ _ _ pre post) _)
+
+theorem valsES_split21 (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1) (zz : ℕ → ℕ → FK) {k : ℕ} (hk : k < 3)
+    (rx2 : List E2) (hrx : rx2.length = xVars2) :
+    mleXE rx2 (colQ2 Q0 lay0 Q1 lay1 zz k) =
+      eqAtF [rx2.getD xVars 0] 0 * valsES (entsE Q0 lay0) (Ty.zwE (zz 0)) (rx2.take xVars) k +
+      eqAtF [rx2.getD xVars 0] 1 * valsES (entsE Q1 lay1) (Ty.zwE (zz 1)) (rx2.take xVars) k := by
+  have hfit0 := entsE_fit Q0 lay0 h0
+  have hfit1 := entsE_fit Q1 lay1 h1
+  have hpx : 0 < 2 ^ xVars := Nat.two_pow_pos _
+  have htl : (rx2.take xVars).length = xVars := by simp [hrx, xVars2]
+  have hsp : rx2 = rx2.take xVars ++ [rx2.getD xVars 0] := by
+    rw [List.getD_eq_getElem _ _ (by rw [hrx, xVars2]; omega)]
+    conv_lhs => rw [← List.take_append_drop xVars rx2]
+    congr 1
+    rw [List.drop_eq_getElem_cons (by rw [hrx, xVars2]; omega), List.drop_eq_nil_of_le (by rw [hrx, xVars2])]
+  have heq0 : ∀ x < 2 ^ xVars, eqAtF rx2 x = eqAtF (rx2.take xVars) x * eqAtF [rx2.getD xVars 0] 0 := fun x hx ↦ by
+    conv_lhs => rw [hsp]
+    rw [eqAtF_append, eqAtF_mod (rx2.take xVars), htl, Nat.mod_eq_of_lt hx, Nat.div_eq_of_lt hx]
+  have heq1 : ∀ x < 2 ^ xVars, eqAtF rx2 (x + 2 ^ xVars) = eqAtF (rx2.take xVars) x * eqAtF [rx2.getD xVars 0] 1 :=
+    fun x hx ↦ by
+      conv_lhs => rw [hsp]
+      rw [eqAtF_append, eqAtF_mod (rx2.take xVars), htl, Nat.add_mod_right, Nat.mod_eq_of_lt hx,
+        Nat.add_div_right _ hpx, Nat.div_eq_of_lt hx, zero_add]
+  have hR : mleXE rx2 (colQ2 Q0 lay0 Q1 lay1 zz k) =
+      eqAtF [rx2.getD xVars 0] 0 * (∑ x ∈ range (2 ^ xVars), eqAtF (rx2.take xVars) x * colE Q0 lay0 (zz 0) k x) +
+      eqAtF [rx2.getD xVars 0] 1 * (∑ x ∈ range (2 ^ xVars), eqAtF (rx2.take xVars) x * colE Q1 lay1 (zz 1) k x) := by
+    rw [mleXE, hrx, xVars2, pow_succ, mul_two, Finset.sum_range_add, Finset.mul_sum, Finset.mul_sum]
+    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun x hx ↦ ?_) (Finset.sum_congr rfl fun x hx ↦ ?_)
+    · have hx' := Finset.mem_range.mp hx
+      rw [colQ2, Nat.div_eq_of_lt hx', Nat.mod_eq_of_lt hx', heq0 x hx']
+      simp only [qAt, layAt, ↓reduceIte]; ring
+    · have hx' := Finset.mem_range.mp hx
+      rw [colQ2, add_comm (2 ^ xVars) x, Nat.add_div_right _ hpx, Nat.div_eq_of_lt hx', zero_add,
+        Nat.add_mod_right, Nat.mod_eq_of_lt hx', heq1 x hx']
+      simp only [qAt, layAt, one_ne_zero, ↓reduceIte]; ring
+  have hcol0 : ∑ x ∈ range (2 ^ xVars), eqAtF (rx2.take xVars) x * colE Q0 lay0 (zz 0) k x =
+      valsES (entsE Q0 lay0) (Ty.zwE (zz 0)) (rx2.take xVars) k := by
+    rw [valsES, ← sum_slot_collapseE (entsE Q0 lay0) (2 ^ xVars) (fun e he ↦ (hfit0 e he).2.1) (fun e ↦ inOE k e.o)
+      (fun x ↦ eqAtF (rx2.take xVars) x)]
+    exact Finset.sum_congr rfl fun x _ ↦ by rw [colE_sum Q0 lay0 (zz 0) hk x]; rfl
+  have hcol1 : ∑ x ∈ range (2 ^ xVars), eqAtF (rx2.take xVars) x * colE Q1 lay1 (zz 1) k x =
+      valsES (entsE Q1 lay1) (Ty.zwE (zz 1)) (rx2.take xVars) k := by
+    rw [valsES, ← sum_slot_collapseE (entsE Q1 lay1) (2 ^ xVars) (fun e he ↦ (hfit1 e he).2.1) (fun e ↦ inOE k e.o)
+      (fun x ↦ eqAtF (rx2.take xVars) x)]
+    exact Finset.sum_congr rfl fun x _ ↦ by rw [colE_sum Q1 lay1 (zz 1) hk x]; rfl
+  rw [hR, hcol0, hcol1]
+
+/-- **Start identity of the 21-round folded wiring sumcheck**: the `2^21` cube sum equals `wBatchE γ (vals3Q2 ...)`. -/
+theorem wire_nil_Two21 (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1) (zz : ℕ → ℕ → FK) (γ : E2)
+    {rx2 : List E2} (hrx : rx2.length = xVars2) :
+    tCubeSumF yVars (wireGTwo21 Q0 lay0 Q1 lay1 zz γ rx2) [] =
+      wBatchE γ (vals3Q2 Q0 lay0 Q1 lay1 zz rx2) := by
+  have htl : (rx2.take xVars).length = xVars := by simp [hrx, xVars2]
+  rw [tCubeSumF_nil]
+  simp only [wireGTwo21, Finset.sum_add_distrib, ← Finset.mul_sum]
+  rw [← tCubeSumF_nil yVars (wireGES (entsE Q0 lay0) xVars (Ty.zwE (zz 0)) γ (rx2.take xVars)),
+      ← tCubeSumF_nil yVars (wireGES (entsE Q1 lay1) xVars (Ty.zwE (zz 1)) γ (rx2.take xVars)),
+      wire_nil_ES _ _ _ _ _ (entsE_fit Q0 lay0 h0) htl,
+      wire_nil_ES _ _ _ _ _ (entsE_fit Q1 lay1 h1) htl]
+  simp only [wBatchE_eq, vals3Q2, vals3ES, Finset.sum_range_succ, Finset.sum_range_zero, zero_add]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+  rw [valsES_split21 Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 0 < 3) rx2 hrx,
+      valsES_split21 Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 1 < 3) rx2 hrx,
+      valsES_split21 Q0 lay0 Q1 lay1 h0 h1 zz (by norm_num : 2 < 3) rx2 hrx]
+  simp only [List.getD_eq_getElem?_getD]
+  ring
+
+/-! ## The 21-round wiring sumcheck over `Q0 ⊕ Q1` -/
+
+/-- **The folded 21-round wiring over `Q0 ⊕ Q1` without its final check**: `γ`, 21 plain rounds,
+and `E(1)` merged `W = h31` scalar claim `wEval`. Returns `(γ, (r_y, end value), wEval)`. -/
+def wireSumQ2 (v : List E2) : VerifierProgram (E2 × (List E2 × E2) × E2) :=
+  e2Sample gGamma >>= fun γ ↦ sumcheckE2 gWire (wBatchE γ v) 3 (List.replicate yVars none) >>= fun rf ↦
+    e2Read >>= fun wEval ↦ pure (γ, rf, wEval)
 
 section Phase
 
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-variable (Q : Program) (lay : Lay) (zq : β → ℕ → ℕ → FK) (R : β → Prop)
+variable (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay) (zq : β → ℕ → ℕ → FK) (R : β → Prop)
 
-/-- The end claim of the wiring sumcheck over `Q2` for a candidate. -/
-def WireEndQ2 (γ : E2) (rx ry : List E2) (e : E2) (q : β) : Prop :=
-  e = wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx ry
+/-- The end claim of the 21-round folded wiring sumcheck over `Q0 ⊕ Q1` for a candidate. -/
+def WireEndQ2 (γ : E2) (rx2 ry : List E2) (e : E2) (q : β) : Prop :=
+  e = wireGTwo21 Q0 lay0 Q1 lay1 (zq q) γ rx2 ry
 
-/-- **The wiring sumcheck over `Q2`**: from doom of "the three values are true at `r_x`" to doom of "the end
-value is the summand at `(r_x, r_y)`"; lead `0`; groups `γ` (`errG gGamma 2`) and the rounds (`errG gWire 2`). -/
-noncomputable def wireSumSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (hlay : lay.Ok Q)
+/-- **The 21-round folded wiring sumcheck over `Q0 ⊕ Q1`**: from doom of "the three values are true at `r_x ‖ t_x`"
+to doom of "the end value is the folded summand at `(r_x ‖ t_x, r_y)`"; lead `0`. -/
+noncomputable def wireSumSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀)
+    (h0 : lay0.Ok Q0) (h1 : lay1.Ok Q1)
     (hγ : (L₀ : ℝ≥0∞) * errG gGamma 2 + 0 ≤ εmax) (hw : (L₀ : ℝ≥0∞) * errG gWire 2 + 0 ≤ εmax) (hT : T ≤ εmax)
-    (rx v : List E2) :
+    (rx2 v : List E2) :
     Spec (wireSumQ2 v)
-      (fun h ↦ rx.length = xVars2 ∧ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3Q2 Q lay (zq q) rx ∧ R q) h)
-      (fun w h ↦ w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧ w.2.2.2.length = 4 ∧
-        Doomed C (fun q ↦ WireEndQ2 Q lay zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) εmax 0 T := by
-  exact if hz : rx.length = xVars2 ∧ v.length = 3 then by
+      (fun h ↦ rx2.length = xVars2 ∧ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3Q2 Q0 lay0 Q1 lay1 (zq q) rx2 ∧ R q) h)
+      (fun w h ↦ w.2.1.1.length = yVars ∧
+        Doomed C (fun q ↦ WireEndQ2 Q0 lay0 Q1 lay1 zq w.1 rx2 w.2.1.1 w.2.1.2 q ∧ R q) h) εmax 0 T := by
+  exact if hz : rx2.length = xVars2 ∧ v.length = 3 then by
     unfold wireSumQ2
-    refine ((doomE2SampleSpec (T := 0) hst hcard (fun q ↦ v = vals3Q2 Q lay (zq q) rx ∧ R q)
+    refine ((doomE2SampleSpec (T := 0) hst hcard (fun q ↦ v = vals3Q2 Q0 lay0 Q1 lay1 (zq q) rx2 ∧ R q)
       (fun γ q ↦ wBatchE γ v =
-        tCubeSumF (yVars + 1) (wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx) [] ∧ R q)
+        tCubeSumF yVars (wireGTwo21 Q0 lay0 Q1 lay1 (zq q) γ rx2) [] ∧ R q)
       (errG gGamma 2) (fun q hq ↦ by
         by_cases hR : R q
-        · have hne : v ≠ vals3Q2 Q lay (zq q) rx := fun h ↦ hq ⟨h, hR⟩
+        · have hne : v ≠ vals3Q2 Q0 lay0 Q1 lay1 (zq q) rx2 := fun h ↦ hq ⟨h, hR⟩
           refine (avgE_mono fun c ↦ indE_mono fun h ↦ ⟨h.1, ?_⟩).trans
             (gamma_escapeE (by norm_num) hz.2 (by simp [vals3Q2]) hne)
-          rw [h.2.1, wire_nil_ES _ _ _ _ _ (entsQ2_fit Q lay hlay) hz.1, vals3ES_Q2 Q lay hlay _ rx hz.1]
+          rw [h.2.1, wire_nil_Two21 Q0 lay0 Q1 lay1 h0 h1 _ _ hz.1]
         · exact (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans
             ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hγ).mono
       (fun _ hp ↦ hp.2.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun γ ↦ ?_
     refine (sumcheckGSpec (T := 0) hst hcard R
-      (Fm := fun q acc ↦ tCubeSumF (yVars + 1) (wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx) acc)
-      (tCubeSumF_plainFamily (yVars + 1) 2 _ fun q pre post ↦ polyLEF_wireGES _ _ _ γ rx pre post)
-      (count := 3) (by norm_num) (by norm_num) (g := gWire) (by norm_num) hw (yVars + 1) [] _ (by simp)).bind'
+      (Fm := fun q acc ↦ tCubeSumF yVars (wireGTwo21 Q0 lay0 Q1 lay1 (zq q) γ rx2) acc)
+      (tCubeSumF_plainFamily yVars 2 _ fun q pre post ↦ polyLEF_wireGTwo21 Q0 lay0 Q1 lay1 (zq q) γ rx2 pre post)
+      (count := 3) (by norm_num) (by norm_num) (g := gWire) (by norm_num) hw yVars [] _ (by simp)).bind'
       fun rf ↦ ?_
-    exact if hry : rf.1.length = yVars + 1 then
-      ((e2ReadsSpec hst (fun q ↦ rf.2 = tCubeSumF (yVars + 1)
-          (wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx) ([] ++ rf.1) ∧ R q) zero_le 3).mono
-        (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun vs ↦
-      if hvs : vs.length = 4 then
-        ((e2ReadsSpec hst (fun q ↦ rf.2 = tCubeSumF (yVars + 1)
-            (wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx) ([] ++ rf.1) ∧ R q) hT 3).mono
-          (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun rv ↦
-        (Spec.ret (Post := fun w h ↦ w.2.1.1.length = yVars + 1 ∧ w.2.2.1.length = 4 ∧ w.2.2.2.length = 4 ∧
-            Doomed C (fun q ↦ WireEndQ2 Q lay zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) (γ, rf, vs, rv)).mono
-          (fun _ hp ↦ ⟨hry, hvs, hp.1, Doomed.mono hp.2 fun q ⟨hE, hR⟩ ↦
-            ⟨by rw [List.nil_append, tCubeSumF_full _ _ hry]; exact hE, hR⟩⟩)
-          (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-      else Spec.dead.mono (fun _ hp ↦ hvs hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
+    exact if hry : rf.1.length = yVars then
+      ((e2ReadSpec hst (fun q ↦ rf.2 = tCubeSumF yVars
+          (wireGTwo21 Q0 lay0 Q1 lay1 (zq q) γ rx2) ([] ++ rf.1) ∧ R q)
+          hT).mono
+        (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun wEval ↦
+      (Spec.ret (Post := fun w h ↦ w.2.1.1.length = yVars ∧
+          Doomed C (fun q ↦ WireEndQ2 Q0 lay0 Q1 lay1 zq w.1 rx2 w.2.1.1 w.2.1.2 q ∧ R q) h) (γ, rf, wEval)).mono
+        (fun _ hp ↦ ⟨hry, Doomed.mono hp fun q ⟨hE, hR⟩ ↦
+          ⟨by rw [List.nil_append, tCubeSumF_full _ _ hry]; exact hE, hR⟩⟩)
+        (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ hry hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
   else Spec.dead.mono (fun _ hp ↦ hz ⟨hp.1, hp.2.1⟩) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
 
