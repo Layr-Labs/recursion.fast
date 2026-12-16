@@ -31,7 +31,50 @@ def capsKept (i : Nat) : Bool :=
     let f := frontSlots.getD (j+k) (0,0)
     f.2 == 8 && f.1 == 8*(compactCapBase i-5+k)
 
-theorem caps_kept : (List.range 3).all capsKept = true := by decide +kernel
+private def checkRun8 : Nat → List (Nat × Nat) → Bool
+  | _, [] => true
+  | off, f :: fs => f.2 == 8 && f.1 == off && checkRun8 (off + 8) fs
+
+private theorem checkRun8_getD : ∀ (off : Nat) (xs : List (Nat × Nat)),
+    checkRun8 off xs = true → ∀ k < xs.length,
+      (xs.getD k (0, 0)).2 = 8 ∧ (xs.getD k (0, 0)).1 = off + 8 * k
+  | _, [], _, _, hk => absurd hk (Nat.not_lt_zero _)
+  | off, f :: fs, h, 0, _ => by
+    simp only [checkRun8, Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨h.1.1, by simpa using h.1.2⟩
+  | off, f :: fs, h, k + 1, hk => by
+    simp only [checkRun8, Bool.and_eq_true, beq_iff_eq] at h
+    have ih := checkRun8_getD (off + 8) fs h.2 k (by simpa using hk)
+    exact ⟨ih.1, by simp only [List.getD_cons_succ]; rw [ih.2]; omega⟩
+
+private def capsKeptFast (i : Nat) : Bool :=
+  let j := localOffset (8*(capW6 i-5))/8
+  let n := 4 * 2 ^ lv6 i
+  let sl := (frontSlots.drop j).take n
+  sl.length == n && checkRun8 (8*(compactCapBase i-5)) sl
+
+private theorem capsKept_of_fast (i : Nat) (h : capsKeptFast i = true) : capsKept i = true := by
+  simp only [capsKeptFast, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨hlen, hrun⟩ := h
+  unfold capsKept
+  rw [List.all_eq_true]
+  intro k hk
+  have hk' : k < 4 * 2 ^ lv6 i := List.mem_range.mp hk
+  have h1 := checkRun8_getD _ _ hrun k (by rw [hlen]; exact hk')
+  have hget : ((frontSlots.drop (localOffset (8*(capW6 i-5))/8)).take (4 * 2 ^ lv6 i)).getD k (0, 0) =
+      frontSlots.getD (localOffset (8*(capW6 i-5))/8 + k) (0, 0) := by
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take,
+      if_pos hk', List.getElem?_drop]
+  rw [hget] at h1
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  exact ⟨h1.1, by rw [h1.2, Nat.mul_add]⟩
+
+private theorem caps_kept_fast : (List.range 3).all capsKeptFast = true := by decide +kernel
+
+theorem caps_kept : (List.range 3).all capsKept = true := by
+  rw [List.all_eq_true]
+  intro i hi
+  exact capsKept_of_fast i (List.all_eq_true.mp caps_kept_fast i hi)
 
 def layeredReads (pos : Nat) (cap : Nat → Nat) : XIR :=
   .seq (read6IR 0 bX6 pos (cap 0) (wB6 0))
@@ -50,10 +93,10 @@ def fallbackFront : XIR := layeredFront (posL answerFallbackBytes) recoverFallba
 
 def layeredNodeOut : XIR :=
   .seq (emit6IR (toWord 1)) (.seq (tcp6IR 12 4) (.seq (leafStmtIR 8 7)
-    (.seq emitLeftChild (rightOutIR nD colB6 stride6 sLB6))))
+    (.seq emitLeftChild (rightOutIR nD treeColB6 treeStride6 sLB6))))
 
 def layeredOut : XIR :=
-  .seq (readAt rB6 6) (.ite rB6 layeredNodeOut (leafOutIR nD colB6 stride6))
+  .seq (readAt rB6 6) (.ite rB6 layeredNodeOut (leafOutIR nD treeColB6 treeStride6))
 
 def layeredDec (desc : XIR) : XIR :=
   .seq (.ite rIsSz compactFront fallbackFront) (.seq layeredFill (.seq desc layeredOut))
