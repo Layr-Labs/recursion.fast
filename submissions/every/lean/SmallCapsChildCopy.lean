@@ -56,19 +56,19 @@ theorem childCopy_matches {span : CopySpan} (hm : span ∈ childCopies)
     span.src+k = tB6 + physicalWord (span.dst-canonicalBase+k) := by
   simp only [childCopies, List.mem_append, List.mem_singleton, or_assoc] at hm
   rcases hm with rfl | h | rfl | h | rfl | h | rfl
-  · change k < 16154 at hk
+  · change k < 15221 at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o0) (by simp [opensConcrete]) h k hk
-  · change k < 352 at hk
+  · change k < 317 at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o1) (by simp [opensConcrete]) h k hk
-  · change k < 1215 at hk
+  · change k < 694 at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o2) (by simp [opensConcrete]) h k hk
-  · change k < 126 at hk
+  · change k < 112 at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
 

@@ -372,12 +372,12 @@ theorem toBF64_rowWordF (π : ByteArray) (r : RowsF) (o j : ℕ) :
         List.getElem?_eq_none (by simp; omega)
       simp [h1, h2, h3]
 
-/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `63 − s`, later levels
+/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `31 − s`, later levels
 the `E2` value of words `2s, 2s + 1`. -/
 @[inline] def laneF (z : Bool) (π : ByteArray) (r : RowsF) (oo : Option ℕ) (s : ℕ) : FE2 :=
   match oo with
   | none => 0
-  | some o => if z then FE2.ofK (rowWordF π r o (63 - s))
+  | some o => if z then FE2.ofK (rowWordF π r o (Whir.rowIdx s))
       else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
 
 theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
@@ -388,7 +388,7 @@ theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
     rw [hrow]
     cases z
     · exact QuadraticAlgebra.ext rfl rfl
-    · show algebraMap K E2 (([] : List K).getD (63 - s) 0) = FE2.toE2 0
+    · show algebraMap K E2 (([] : List K).getD (Whir.rowIdx s) 0) = FE2.toE2 0
       rw [List.getD_nil, map_zero]
       rfl
   · have hrow : (r.dec π).getD k [] = padRowOf kOfBytes r.wd r.oc (((bl π).drop o).take r.lb) := by

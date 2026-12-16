@@ -37,9 +37,9 @@ open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
 /-! ## The program -/
 
 /-- The agreement-set builder's budget for a round of `n` lanes at level `i` (affine: X8a F-X8a-1). -/
-def sbCap (i n : ℕ) : ℕ := 2 ^ 27 + n * 2 ^ (ht6 i + 13)
-/-- A lane loader's budget. -/ def ldCap : ℕ := 2 ^ 26
-/-- A level transition's budget. -/ def trCap : ℕ := 2 ^ 38
+def sbCap (i n : ℕ) : ℕ := 2 ^ 30 + n * 2 ^ (ht6 i + 13)
+/-- A lane loader's budget. -/ def ldCap : ℕ := 2 ^ 28
+/-- A level transition's budget. -/ def trCap : ℕ := 2 ^ 39
 /-- The level-0 map's budget. -/ def finCap : ℕ := 2 ^ 38
 
 /-- **One decoded round**: the builder `sb` of `S` (`|S| = m`), the loaders `ld`, `n` lanes. -/
@@ -233,11 +233,11 @@ theorem cost_groupX (N ℓ B colB str t : ℕ) (g : GroupX) (hnr : g.nr < 2 ^ 64
 /-- A group's cost at level `i`: per round the builder and `Λ`, per lane the loader, `laneIR` and the copy. -/
 theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr : g.nr ≤ rds i) (t : ℕ) :
     cost (groupX (ht6 i + 1) (ht6 i) B colB str g) t ≤
-      g.nr * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
+      g.nr * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.nr * g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
           2 ^ (ht6 i + 13)) + 10 := by
-  have h21 := ht6_le i
-  have hp : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) h21
+  have h23 := ht6_le i
+  have hp : 2 ^ ht6 i ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) h23
   have hr6 : rds i ≤ 6 := by unfold rds; split <;> omega
   have hl6 : lns i ≤ 320 := by unfold lns; split <;> omega
   have hn := h.n
@@ -249,7 +249,7 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
     have := h.ld.cost t; have := laneCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; omega
   have hR : cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
       g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3 ≤
-      (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
+      (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) := by
     have := Nat.mul_le_mul_left g.n hX; have := h.sb.cost t
     have := Nat.mul_add g.n (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i)
@@ -257,7 +257,7 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
     have := lamCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; simp only [sbCap] at *; omega
   calc 10 + g.nr * (cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
         g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3)
-      ≤ 10 + g.nr * ((lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
+      ≤ 10 + g.nr * ((lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13))) :=
         Nat.add_le_add_left (Nat.mul_le_mul_left _ hR) _
     _ = _ := by ring
@@ -265,7 +265,7 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
 /-- A level's groups. -/
 theorem cost_groupsX_le (i B colB str t : ℕ) : ∀ gs : List GroupX, (∀ g ∈ gs, GroupOk i g ∧ g.nr ≤ rds i) →
     cost (groupsX (ht6 i + 1) (ht6 i) B colB str gs) t ≤
-      (gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
+      (gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) +
         (gs.map fun g ↦ g.nr * g.n).sum * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 +
           13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) +
           11 * gs.length + 1
@@ -279,14 +279,14 @@ theorem cost_groupsX_le (i B colB str t : ℕ) : ∀ gs : List GroupX, (∀ g �
 
 /-- The part of level `i` outside the decoder. -/
 def exL (i : ℕ) : ℕ :=
-  trCap + rds i * (2 ^ 27 + 34) + lns i * (ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 4
+  trCap + rds i * (2 ^ 30 + 34) + lns i * (ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 4
 
 theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
     cost (levelX i L) t ≤ descLvl i (2 ^ ht6 i) + exL i := by
   have hnr : ∀ g ∈ L.gs, g.nr ≤ rds i := fun g hg ↦ le_trans
     (List.le_sum_of_mem (List.mem_map_of_mem (f := GroupX.nr) hg)) h.rounds
   have h1 := cost_groupsX_le i L.B L.colB L.str t L.gs fun g hg ↦ ⟨h.gs g hg, hnr g hg⟩
-  have h2 := Nat.mul_le_mul_right (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) h.rounds
+  have h2 := Nat.mul_le_mul_right (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 30 + 23) h.rounds
   have h3 := Nat.mul_le_mul_right (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
     2 ^ (ht6 i + 13)) h.lanes
   have h4 := h.tr.cost t
@@ -296,8 +296,8 @@ theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
   simp only [descLvl, exL]
   nlinarith
 
-/-- **The parts outside the decoder fit `2^43`.** -/
-theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + exL 4 + finCap + 5 ≤ 2 ^ 43 := by
+/-- **The parts outside the decoder fit `2^44`.** -/
+theorem exL_sum_le : exL 0 + exL 1 + exL 2 + finCap + 5 ≤ 2 ^ 45 := by
   simp only [exL, rds, lns, ht6, trCap, ldCap, finCap]
   norm_num
 
@@ -328,9 +328,11 @@ theorem computes6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 3, Level
 /-- The loader's size cap. -/ def ldSz : ℕ := 2 ^ 13
 /-- The transition's size cap. -/ def trSz : ℕ := 2 ^ 13
 /-- The level-0 map's size cap. -/ def finSz : ℕ := 2 ^ 13
-/-- Groups a level: six at level 0 (one a round), one at levels 1–4. -/
+/-- Groups a level: five at level 0 (one a round), one at levels 1–2. -/
 def gCap : ℕ → ℕ
-  | 0 => 6
+  | 0 => 5
+  | 1 => 2
+  | 2 => 3
   | _ => 1
 
 /-- Level `i`'s parts within their size caps. -/
@@ -360,17 +362,17 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
 
 /-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,754, 14,099, 13,444,
 12,789 at `P17` (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
-theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
-  have e0 : sizeIR (lamIR 22 21 0 0) = 16064 := by decide +kernel
-  have e1 : sizeIR (lamIR 20 19 0 0) = 14754 := by decide +kernel
-  have e2 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
+theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 18029 := by
+  have e0 : sizeIR (lamIR 25 24 0 0) = 18029 := by decide +kernel
+  have e1 : sizeIR (lamIR 24 23 0 0) = 17374 := by decide +kernel
+  have e2 : sizeIR (lamIR 24 23 0 0) = 17374 := by decide +kernel
   have e3 : sizeIR (lamIR 18 17 0 0) = 13444 := by decide +kernel
   have e4 : sizeIR (lamIR 17 16 0 0) = 12789 := by decide +kernel
   rw [sizeIR_lamIR_free]
   rcases i with _ | _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
   · exact e1.le.trans (by norm_num)
-  · exact e3.le.trans (by norm_num)
+  · exact e2.le.trans (by norm_num)
   · exact e3.le.trans (by norm_num)
   · exact e4.le.trans (by norm_num)
 
@@ -381,22 +383,22 @@ theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeI
 
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
-  have e0 : sizeIR (laneIR 22 21 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 20 19 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
+  have e0 : sizeIR (laneIR 25 24 0 0) = 1617 := by decide +kernel
+  have e1 : sizeIR (laneIR 24 23 0 0) = 1617 := by decide +kernel
+  have e2 : sizeIR (laneIR 24 23 0 0) = 1617 := by decide +kernel
   have e3 : sizeIR (laneIR 18 17 0 0) = 1617 := by decide +kernel
   have e4 : sizeIR (laneIR 17 16 0 0) = 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
   rcases i with _ | _ | _ | _ | i
   · exact e0.le
   · exact e1.le
-  · exact e3.le
+  · exact e2.le
   · exact e3.le
   · exact e4.le
 
 theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     (∀ g ∈ gs, sizeIR g.sb ≤ sbSz ∧ sizeIR g.ld ≤ ldSz) →
-    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 42330 + 1
+    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 44295 + 1
   | [], _ => by simp [groupsX, sizeIR, blkSteps]
   | g :: gs, h => by
     have hg := h g List.mem_cons_self
@@ -411,9 +413,9 @@ theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
     omega
 
 theorem sizeIR_levelX_le {i : ℕ} {L : LevelX} (h : LevelSz i L) :
-    sizeIR (levelX i L) ≤ trSz + gCap i * 42330 + 4 := by
+    sizeIR (levelX i L) ≤ trSz + gCap i * 44295 + 4 := by
   have h1 := sizeIR_groupsX_le i L.B L.colB L.str L.gs fun g hg ↦ ⟨h.sb g hg, h.ld g hg⟩
-  have h2 := Nat.mul_le_mul_right 42330 h.len
+  have h2 := Nat.mul_le_mul_right 44295 h.len
   have e : sizeIR (levelX i L) = sizeIR L.tr + (1 + sizeIR (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs) + 1)
     + 1 := rfl
   have := h.tr

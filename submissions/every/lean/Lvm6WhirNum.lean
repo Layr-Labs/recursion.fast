@@ -70,35 +70,35 @@ theorem parOf_ok {pl : PLv} (hpl : roundsCheckOf pl = true) {i s : ℕ} (hi : i 
 theorem two_pow_mul_inv_pow (m : ℕ) : (2 : ℝ≥0∞) ^ m * 2⁻¹ ^ m = 1 := by
   rw [← mul_pow, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_pow]
 
-/-- A deployed round's escape is exactly `εI = 7·2^-131`. -/
+/-- A deployed round's escape is exactly `εI = 25·2^-133`. -/
 theorem eRound_parOf {F : Type} [Fintype F] (hF : Fintype.card F = 2 ^ 128) (pl : PLv) (i s : ℕ) :
-    eRound F (Lvm6.Params17.foldGrindAt i) (parOf pl i s) = 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
-  by_cases hi : i ≤ 2
+    eRound F (Lvm6.Params17.foldGrindAt i) (parOf pl i s) = 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
+  by_cases hi : i = 0
   · simp only [parOf, Lvm6.Params17.foldGrindAt, if_pos hi]
-    have hb : ((Lvm6.Params.foldBudget 9 * 2 ^ 128 : ℕ) : ℝ≥0∞) = 7 * 2 ^ 6 * 2 ^ 128 := by
+    have hb : ((Lvm6.Params.foldBudget 11 * 2 ^ 128 : ℕ) : ℝ≥0∞) = 25 * 2 ^ 6 * 2 ^ 128 := by
       norm_num [Lvm6.Params.foldBudget]
     have hq : ((2 ^ 128 : ℕ) : ℝ≥0∞) = 2 ^ 128 := by norm_num
-    show (2 : ℝ≥0∞)⁻¹ ^ 9 * ((Lvm6.Params.foldBudget 9 * 2 ^ 128 : ℕ) : ℝ≥0∞) /
+    show (2 : ℝ≥0∞)⁻¹ ^ 11 * ((Lvm6.Params.foldBudget 11 * 2 ^ 128 : ℕ) : ℝ≥0∞) /
       (Fintype.card F : ℝ≥0∞) ^ 2 = _
     rw [hF, hb, hq, div_eq_mul_inv, ← pow_mul, ENNReal.inv_pow]
-    calc (2 : ℝ≥0∞)⁻¹ ^ 9 * (7 * 2 ^ 6 * 2 ^ 128) * 2⁻¹ ^ (128 * 2)
-        = 7 * ((2 : ℝ≥0∞) ^ 6 * 2⁻¹ ^ 6) * (2 ^ 128 * 2⁻¹ ^ 128) * 2⁻¹ ^ 131 := by ring
-      _ = 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by rw [two_pow_mul_inv_pow, two_pow_mul_inv_pow]; ring
+    calc (2 : ℝ≥0∞)⁻¹ ^ 11 * (25 * 2 ^ 6 * 2 ^ 128) * 2⁻¹ ^ (128 * 2)
+        = 25 * ((2 : ℝ≥0∞) ^ 6 * 2⁻¹ ^ 6) * (2 ^ 128 * 2⁻¹ ^ 128) * 2⁻¹ ^ 133 := by ring
+      _ = 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by rw [two_pow_mul_inv_pow, two_pow_mul_inv_pow]; ring
   · simp only [parOf, Lvm6.Params17.foldGrindAt, if_neg hi]
-    have hb : ((Lvm6.Params.foldBudget 10 * 2 ^ 128 : ℕ) : ℝ≥0∞) = 7 * 2 ^ 7 * 2 ^ 128 := by
+    have hb : ((Lvm6.Params.foldBudget 12 * 2 ^ 128 : ℕ) : ℝ≥0∞) = 25 * 2 ^ 7 * 2 ^ 128 := by
       norm_num [Lvm6.Params.foldBudget]
     have hq : ((2 ^ 128 : ℕ) : ℝ≥0∞) = 2 ^ 128 := by norm_num
-    show (2 : ℝ≥0∞)⁻¹ ^ 10 * ((Lvm6.Params.foldBudget 10 * 2 ^ 128 : ℕ) : ℝ≥0∞) /
+    show (2 : ℝ≥0∞)⁻¹ ^ 12 * ((Lvm6.Params.foldBudget 12 * 2 ^ 128 : ℕ) : ℝ≥0∞) /
       (Fintype.card F : ℝ≥0∞) ^ 2 = _
     rw [hF, hb, hq, div_eq_mul_inv, ← pow_mul, ENNReal.inv_pow]
-    calc (2 : ℝ≥0∞)⁻¹ ^ 10 * (7 * 2 ^ 7 * 2 ^ 128) * 2⁻¹ ^ (128 * 2)
-        = 7 * ((2 : ℝ≥0∞) ^ 7 * 2⁻¹ ^ 7) * (2 ^ 128 * 2⁻¹ ^ 128) * 2⁻¹ ^ 131 := by ring
-      _ = 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by rw [two_pow_mul_inv_pow, two_pow_mul_inv_pow]; ring
+    calc (2 : ℝ≥0∞)⁻¹ ^ 12 * (25 * 2 ^ 7 * 2 ^ 128) * 2⁻¹ ^ (128 * 2)
+        = 25 * ((2 : ℝ≥0∞) ^ 7 * 2⁻¹ ^ 7) * (2 ^ 128 * 2⁻¹ ^ 128) * 2⁻¹ ^ 133 := by ring
+      _ = 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by rw [two_pow_mul_inv_pow, two_pow_mul_inv_pow]; ring
 
-theorem εI_lt_one : 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 < 1 := by
-  calc 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 = 2⁻¹ ^ 131 * 7 := mul_comm _ _
-    _ < 2⁻¹ ^ 131 * 2 ^ 131 := ENNReal.mul_lt_mul_right (by simp) (by simp)
-          (by exact_mod_cast (by norm_num : (7 : ℕ) < 2 ^ 131))
+theorem εI_lt_one : 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 < 1 := by
+  calc 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 = 2⁻¹ ^ 133 * 25 := mul_comm _ _
+    _ < 2⁻¹ ^ 133 * 2 ^ 133 := ENNReal.mul_lt_mul_right (by simp) (by simp)
+          (by exact_mod_cast (by norm_num : (25 : ℕ) < 2 ^ 133))
     _ = 1 := by rw [mul_comm, two_pow_mul_inv_pow]
 
 /-- The threshold after `j > 0` rounds from round `t` is round `t + j − 1`'s. -/
@@ -117,7 +117,7 @@ theorem levelRounds_okOf {F : Type} [Fintype F] (hF : Fintype.card F = 2 ^ 128) 
     (∀ s, 1 ≤ s → s < 1 + (lvOf pl i).2.2.1 → RoundOK (Fintype.card F)
       (roundN (lvOf pl i).1 (lvOf pl i).2.1) (roundD (lvOf pl i).1 (lvOf pl i).2.2.1) (parOf pl i s)) ∧
     (∀ s, 1 ≤ s → s < 1 + (lvOf pl i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parOf pl i s) < 1) ∧
-    (∀ s, 1 ≤ s → s < 1 + (lvOf pl i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parOf pl i s) ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131) ∧
+    (∀ s, 1 ≤ s → s < 1 + (lvOf pl i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parOf pl i s) ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133) ∧
     (∀ s, 1 ≤ s → s + 1 < 1 + (lvOf pl i).2.2.1 → (parOf pl i s).A ≤ (parOf pl i (s + 1)).A - 1) ∧
     (0 < (lvOf pl i).2.2.1 → (lvOf pl i).2.2.2.1 - (lvOf pl i).2.2.1 ≤ (parOf pl i 1).A - 1) ∧
     aOut (fun s ↦ (parOf pl i s).A) ((lvOf pl i).2.2.2.1 - (lvOf pl i).2.2.1) 1 (lvOf pl i).2.2.1 =
@@ -151,7 +151,7 @@ theorem levelRounds_ok {F : Type} [Fintype F] (hF : Fintype.card F = 2 ^ 128) {i
     (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → RoundOK (Fintype.card F) (roundN (lvP i).1 (lvP i).2.1)
       (roundD (lvP i).1 (lvP i).2.2.1) (parP i s)) ∧
     (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parP i s) < 1) ∧
-    (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parP i s) ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131) ∧
+    (∀ s, 1 ≤ s → s < 1 + (lvP i).2.2.1 → eRound F (Lvm6.Params17.foldGrindAt i) (parP i s) ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133) ∧
     (∀ s, 1 ≤ s → s + 1 < 1 + (lvP i).2.2.1 → (parP i s).A ≤ (parP i (s + 1)).A - 1) ∧
     (0 < (lvP i).2.2.1 → (lvP i).2.2.2.1 - (lvP i).2.2.1 ≤ (parP i 1).A - 1) ∧
     aOut (fun s ↦ (parP i s).A) ((lvP i).2.2.2.1 - (lvP i).2.2.1) 1 (lvP i).2.2.1 =
