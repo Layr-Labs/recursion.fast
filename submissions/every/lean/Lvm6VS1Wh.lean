@@ -83,25 +83,37 @@ theorem glueFH_eq : glueFH = glueF := by
   simp only [glueFH, glueF, nwFH_eq, colGo_eq]
 
 /-- `fMid` over `valsMidFH` and `glueFH`. -/
-def fMidH (i ko ℓ h h' ℓ' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+def fMidH (gOd i ko ℓ h h' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
     (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds (Lvm6.Params17.foldGrindAt i) ℓ) fun rs =>
-  VF.bind (fTail ℓ h' (2 * 2 ^ ℓ') i (Lvm6.Params17.midOodGrind i) ko gQ kq (posListF h c t) (valsMidFH z (ko + 1) ℓ h c t rs)) fun o =>
+  VF.bind (fRounds 10 ℓ) fun rs =>
+  VF.bind (fTail ℓ h' 32 i gOd ko gQ kq (posListF h c t) (valsMidFH z (ko + 1) ℓ h c t rs)) fun o =>
   frest (glueFH ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
     (gluedCF (foldsCF ℓ rs σ) o.y (o.qv.getD (kq + 1) 0) t o.c)
 
 theorem fMidH_eq : fMidH = fMid := by
-  funext i ko ℓ h h' ℓ' kq t c gQ z frest φ σ
+  funext gOd i ko ℓ h h' kq t c gQ z frest φ σ
   simp only [fMidH, fMid, valsMidFH_eq, glueFH_eq]
 
-/-- **`fWhir` over `fMidH`.** -/
+def fMidH65 (gOd i ko ℓ h h' kq t c gQ wd : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+    (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
+  VF.bind (fRounds 10 ℓ) fun rs =>
+  VF.bind (fTail ℓ h' wd i gOd ko gQ kq (posListF h c t) (valsMidFH z (ko + 1) ℓ h c t rs)) fun o =>
+  frest (glueFH ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
+    (gluedCF (foldsCF ℓ rs σ) o.y (o.qv.getD (kq + 1) 0) t o.c)
+
+theorem fMidH65_eq : fMidH65 = fMid65 := by
+  funext gOd i ko ℓ h h' kq t c gQ wd z frest φ σ
+  simp only [fMidH65, fMid65, valsMidFH_eq, glueFH_eq]
+
+/-- **`fWhir` over `fMidH65`.** -/
 def fWhirH (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidH 0 17 6 21 19 4 12 75 6 17 true
-    (fMidH 1 13 4 19 17 5 7 45 6 18 false fFin)
+  fMidH65 14 0 17 6 20 16 18 114 6 16 64 true
+    (fMidH65 14 1 12 5 16 15 9 78 8 15 32 false
+      (fMidH65 14 2 8 4 15 13 4 40 8 14 32 false fFin))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
 
 theorem fWhirH_eq : fWhirH = fWhir := by
   funext f v
-  simp only [fWhirH, fWhir, fMidH_eq]
+  simp only [fWhirH, fWhir, fMidH65_eq]
 
 end Lvm6.V

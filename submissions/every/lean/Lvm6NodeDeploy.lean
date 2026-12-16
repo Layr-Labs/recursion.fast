@@ -13,9 +13,6 @@ import Lvm6NodeMbT
 import Lvm6NodeMbC
 import Lvm6QltF
 import Lvm6QLinkP17
-import TerminalHorner9
-import MultiproofCircuitLink
-import SmallCapsLayerStatic
 
 /-!
 # The deployed node circuit (`famQ6`, WP NODE3)
@@ -24,7 +21,7 @@ The text is the exporter's (`/home/devops/scratch-lvm6/LAY5/probe/exportN.tpl`, 
 with the tracing (`CT`, instance marks, classes) left out: the exporter should import this module instead of
 carrying its own copy, so the program it exports is `toProgramF nK 0 (famQ6 lay)`.
 
-* **`bOf B j = B + [0, 4096, 5120, 6144, 6656][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
+* **`bOf B j = B + [0, 2560, 4096, 5120, 5632][j]`** (LAY5, W3 lever 1): level `j`'s position-bit block inside
   `ccbC`'s `2^13` cells. It was an exporter-side constant only; here it is the argument `posGen (bOf B j)` of the
   circuit's definition (`levCall`, `ccGI`), so the circuit and the blob fix the same values. `bOf_blocks`: the
   five blocks (`128·(kq+1)` cells each) are disjoint and inside the region.
@@ -65,9 +62,9 @@ def nK : ℕ := X0 + 6 * 2 ^ 13
 /-! ### The `KS` alias parameters (WP KSA, RV4 B2; `Lvm6KSParams`, guarded by `Lvm6NodeKS.ksAliasB`) -/
 
 /-- **The deployed `C_main` targets** (PFW `KSTgt`; `P17`, P17-freeze §3.3 with `X` at slot 42): `Y` at slot 40
-(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 3532
+(`2^13` words a lane), `X` at slot 42 (`2^10` a lane); `ys` from row 7168, `ysl` from row 7680, `md` at row 4082
 (`B − 1`). (`Lvm6PlaceNode.ksTOf place17`.) -/
-def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 3532⟩
+def ksT : Lvm6.KSP.KSTgt := ⟨40 * 2 ^ 18, 42 * 2 ^ 18, 2 ^ 13, 2 ^ 10, 7168, 7680, 4082⟩
 /-- **The deployed alias cells**: `xs` 17 lanes × 912 rows (`2^10` a lane), `ys` 4 × 449 (`2^10`), `ysl` 4 × 400
 (`2^9`, from `ysC + 4·2^10`), `md` 4 single words. -/
 def ksCD : Lvm6.KSP.KSCells := ⟨xsC, ysC, ysC + 4 * 2 ^ 10, mdC, 17, 912, 10, 4, 449, 10, 400, 9⟩
@@ -177,19 +174,17 @@ structure LP where
   t : ℕ
   c : ℕ
 
-/-- Levels 0–3 (`midE i ko ℓ h … kq t c`), level 4 = the final level (`κ ℓ h kq t c = 2 4 16 2 18 8`; `ko`
-unused). (`Lvm6PlaceNode.lpOf P17`.) -/
+/-- Three mid levels precede the final level at index 3. Its parameters are
+`κ ℓ h kq t c = 5 4 13 3 31 9`. -/
 def lp : ℕ → LP
-  | 0 => ⟨17, 6, 21, 12, 75, 6⟩
-  | 1 => ⟨13, 4, 19, 7, 45, 6⟩
-  | 2 => ⟨9, 4, 18, 3, 28, 7⟩
-  | 3 => ⟨5, 4, 17, 2, 21, 7⟩
-  | _ => ⟨1, 4, 16, 2, 18, 8⟩
+  | 0 => ⟨17, 6, 20, 18, 114, 6⟩
+  | 1 => ⟨12, 5, 16, 9, 78, 8⟩
+  | 2 => ⟨8, 4, 15, 4, 40, 8⟩
+  | _ => ⟨4, 4, 13, 3, 31, 9⟩
 
-/-- Level `j`'s position-bit region: `128·draws` cells after the earlier levels'. -/
--- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2432, 1024, 640, 384, 384),
+-- LAY5 (W3 lever 1): level `j`'s bit block at an aligned offset (`128·draws` cells: 2560, 1024, 640, 512, 384),
 -- so the per-instance bit reads of `boolG`/`laneG` are aligned externals (`d = 3`).
-def bOf (B j : ℕ) : ℕ := B + [0, 4096, 5120, 6144, 6656].getD j 0
+def bOf (B j : ℕ) : ℕ := B + [0, 2560, 4096, 5120, 5632].getD j 0
 
 /-! ### Inputs: derived stream lanes and representative ones (computed once, `Inp`) -/
 
@@ -242,7 +237,7 @@ def mkInp (G : Geo) : Inp :=
   let busD := drawsIn G iBus iR
   let busS := scalarsIn G iBus iR
   { aRing := laneAt G iR
-    aLev := (List.range 5).map fun j ↦ laneAt G (iLev j)
+    aLev := (List.range 4).map fun j ↦ laneAt G (iLev j)
     z0 := drawsIn G 2 4
     y0 := y0
     svT := scalarsAt G (iS - 1)
@@ -278,7 +273,7 @@ def mbQs (I : Inp) (s : ℕ) : List (C2 × LeanVM.Protocol.Verifier.Placement ×
 /-- `levelGenW` at level `j`, the generator. -/
 def levCall (I : Inp) (B j : ℕ) (gate : Cell) : BM (List RndC × TailOutC × List (List C2)) :=
   let q := lp j
-  levelGenW q.ℓ q.ko q.t (posGen (bOf B j) q.h q.c q.kq q.t) (valsGenW (j == 0) q.h q.ℓ (q.ko + 1)) (P17.lvl j).gFold q.ℓ
+  levelGenW q.ℓ q.ko q.t (posGen (bOf B j) q.h q.c q.kq q.t) (valsGenW (j == 0) q.h q.ℓ (q.ko + 1)) 10 q.ℓ
     (P17.lvl j) (wdOf j) (P17.lvl (j + 1)).lv (I.aL j) gate
 
 /-- **Tree claims 2–14** (`K.treeColsS`, WP ORD's order): `(u, ρ, ϱm)`; `ρ ‖ 0 ‖ bits(m, 6)` for `m < 8` (the
@@ -306,21 +301,19 @@ def claimGs (I : Inp) (rp : RingPhC) : List (List C2 → Cell → BM C2) :=
   (List.range 3).map fun s ↦ Lvm6.Node.MbS.mbClaimFG 24 (mbQs I s)
 
 
-/-- The recursive check runs the ring phase and the three opening levels. -/
-def ccGI (I : Inp) (B : ℕ) (gate : Cell) : BM Unit := do
-  let rp ← ringPhaseGen P17.gRing I.svT I.svS I.vs I.aRing gate
-  let (r0, c0, p0) ← levCall I B 0 gate
-  let (r1, c1, p1) ← levCall I B 1 gate
-  let s1 ← claimGlueG rp.val r0 c0
-  let s2 ← claimGlueG s1 r1 c1
+/-- **The CC part of the node circuit at `P18`** (program order): the ring phase (CC-5′), the four mid levels
+(`levelGenW` with `posGen`/`valsGenW`), the claim chain (`claimGlueG` ×4 from the ring phase's value cell),
+then the final level `finGen` whose weight gadget is `glueGW` ×4 over `wBatchG` (so the level-0 weight cell
+and the glue steps run inside `finGen`, at its `wG` call after `mleG`). -/
+def ccGI (I : Inp) (B : ℕ) (gate : Cell) : BM Unit :=
+  ringPhaseGen 12 I.svT I.svS I.vs I.aRing gate >>= fun rp ↦
+  levCall I B 0 gate >>= fun l0 ↦ levCall I B 1 gate >>= fun l1 ↦ levCall I B 2 gate >>= fun l2 ↦
+  claimGlueG rp.val l0.1 l0.2.1 >>= fun s1 ↦ claimGlueG s1 l1.1 l1.2.1 >>= fun s2 ↦
+  claimGlueG s2 l2.1 l2.2.1 >>= fun s3 ↦
   let w0 := wBatchG (claimGs I rp) rp.lam
-  let w1 := glueGW w0 r0 c0 p0
-  let w2 := glueGW w1 r1 c1 p1
-  let lev := P17.lvl 2
-  let _ ← finGen P17.finalLen lev.nOpen (posGen (bOf B 2) lev.ht 7 4 lev.nOpen)
-    (fvGen lev.ht lev.fold P17.tail) fpGenHorner9 w2
-    lev.gFold 2 P17.tail lev.fold lev 64 (I.aL 2) s2 gate
-  pure ()
+  let w3 := glueGW (glueGW (glueGW w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2
+  finGen 36 31 (posGen (bOf B 3) 13 9 3 31) (fun rc ↦ fvGen 13 4 5 rc) (fpGen 5 4) w3 10 2 5 4
+    (P17.lvl 3) 32 (I.aL 3) s3 gate >>= fun _ ↦ pure ()
 
 /-- **`ccG`** at the stream lanes of `P18` (`inpD`: LAY3's representative claim data; superseded by
 `ccGo`). -/
@@ -397,7 +390,7 @@ open Lvm6.Q (Layout6 qlink6 opensP17 qsig6)
 
 /-- `Q_link`'s layout (`m = 18`: the stream's `2^18` cells at `P17`; CD's `K = 6`, `aQ = 11`; `cp` = the child's statement cells, `Q_sig`'s `I.cL`).
 NODE3 F1 (N4-cells): `cp = pbC + 7`, `c'`'s first `PUB` lane (FORMAT6 §2: `magic, b, n, h₀₋₃, c'₀₋₃, vk₀₋₃, …`). -/
-def lay6 : Layout6 := ⟨sbC, pbC + 1, qtC, bbC, 18, 6, 11, pbC + 7⟩
+def lay6 : Layout6 := ⟨sbC, pbC + 1, qtC, bbC, 18, 7, 11, pbC + 7⟩
 
 /-- `Q_sig`'s walk over `σ'` (season 1's `sigIn` offsets; `KS` rows lane-split). NODE3 F1 (N4-cells): the key
 `vk = pbC + 11` and `cL = pbC + 7` are FORMAT6 §2's `PUB` lanes (season 1's order put them at `+2`, `+6`). -/
@@ -461,13 +454,9 @@ def tiOf (lay : Lay) : Lvm6.Ty.TInst6 := ⟨toProgram 0 0 (pure ()), lay, [], id
 def pubCOf (lay : Lay) (y : ℕ) : Cell :=
   let l := y - pubBase (tiOf lay)
   if l < 103 then kc (sbC + hdrW l) else kc zC
-/-- The child stream groups its Merkle queries by depth. -/
-def layerLink : BM Unit :=
-  Multiproof.Plan.linkProgram Multiproof.SmallCaps.physicalPlan opensP17 lay6
-
 /-- **`Q_link`, `Q_sig` and the `σ_leaf` copy** (the exporter's `famM lay 3` after `node6E`). -/
 def famR : BM Unit :=
-  layerLink >>= fun _ ↦ (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦
+  qlink6 P6 opensP17 lay6 >>= fun _ ↦ (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦
     sigLeafCopy6 dstC (sgC + 597) (pbC + 1)
 
 /-- **The mini-bus's placement parameters** (MBT): the stream at `sbC`, `C_main` of `2^24` words, the count words
@@ -497,7 +486,7 @@ def progQ6 (lay : Lay) : Program := Lvm.VF.toProgramF nK 0 (famQ6 lay)
 end Cells
 
 /-- **LAY5's position-bit blocks** lie in `ccbC`'s `2^13` cells, in order and disjoint: level `j`'s block has
-`128·(kq_j + 1)` cells (`kq` = 18, 7, 3, 2, 2 at `P17`). -/
+`128·(kq_j + 1)` cells (`kq` = 19, 7, 4, 3, 2 at `P17`). -/
 theorem bOf_blocks : ∀ j < 5, bOf 0 j + 128 * ((lp j).kq + 1) ≤ (if j + 1 < 5 then bOf 0 (j + 1) else 2 ^ 13) := by
   decide
 
