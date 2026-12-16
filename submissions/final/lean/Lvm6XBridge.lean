@@ -19,7 +19,7 @@ namespace Lvm6.X
 
 open RecursionFast RecursionFast.Keccak Lvm.X LeanVM.Parameters
 
-/-- **S's stack as columns**: slot `s`'s word at heap row `r`. -/
+/-- **S's stack as columns**: tree slot `s`'s word at heap row `r`. -/
 def colsOf (k : ℕ) (q : Stack) : Cols := fun s r => (slot k q r s).toBitVec
 
 theorem u64_colsOf (k : ℕ) (q : Stack) (s r : ℕ) : u64 (colsOf k q s r) = slot k q r s := rfl
@@ -31,7 +31,7 @@ theorem xs6_colsOf (k : ℕ) (q : Stack) : xs6 (2 ^ k) (colsOf k q) = blocksOfAt
   rw [dLane_digW (by simp [blkW]) hj, dLane_ofWords _ hj]
   interval_cases j <;> rfl
 
-/-- At `N★ = 2^17` (PORT17; `blocksOf = blocksOfAt 17`), RV3 M5's form. -/
+/-- At `N★ = 2^17` (`blocksOf = blocksOfAt 17`), tree slots start at 0. -/
 theorem xs6_blocksOf (q : Stack) :
     xs6 (2 ^ 17) (fun s r => (K.lane (q (r + 2 ^ 18 * s))).toBitVec) = blocksOf q :=
   xs6_colsOf 17 q
@@ -48,11 +48,19 @@ theorem dLane_outD6 (k : ℕ) (q : Stack) (κ : ℕ) {m : ℕ} (hm : m < 4) :
 theorem colTreeOk_iff (k : ℕ) (q : Stack) (h : Digest) : ColTreeOk (2 ^ k) (colsOf k q) h ↔ TreeOkAt k q h := by
   constructor
   · intro H
-    exact ⟨fun r h1 h2 m hm => (H.wl r h1 h2 m hm).trans (dLane_outD6 k q _ hm),
-      fun r h2 m hm => (H.wr r h2 m hm).trans (dLane_outD6 k q _ hm), H.root⟩
+    refine ⟨fun r h1 h2 m hm => (H.wl r h1 h2 m hm).trans (dLane_outD6 k q _ hm),
+      fun r h2 m hm => ?_, fun m hm => ?_⟩
+    · have h0 := (H.wr r h2 m hm).trans (dLane_outD6 k q _ hm)
+      rwa [u64_colsOf] at h0
+    · have h0 := H.root m hm
+      rwa [u64_colsOf] at h0
   · intro H
-    exact ⟨fun r h1 h2 m hm => (H.left r h1 h2 m hm).trans (dLane_outD6 k q _ hm).symm,
-      fun r h2 m hm => (H.right r h2 m hm).trans (dLane_outD6 k q _ hm).symm, H.root⟩
+    refine ⟨fun r h1 h2 m hm => (H.left r h1 h2 m hm).trans (dLane_outD6 k q _ hm).symm,
+      fun r h2 m hm => ?_, fun m hm => ?_⟩
+    · have h0 := (H.right r h2 m hm).trans (dLane_outD6 k q _ hm).symm
+      rwa [u64_colsOf]
+    · have h0 := H.root m hm
+      rwa [u64_colsOf]
 
 /-- `colTree_sound` on S's stack: the blocks of a stack satisfying `TreeOkAt` have root `h`. -/
 theorem dataRoot_blocksOfAt {k : ℕ} {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
