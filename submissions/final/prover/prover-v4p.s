@@ -206292,7 +206292,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	vmovups	(%rdi,%r8), %zmm0
 	#APP
 
-	vmovntdq	%zmm0, (%r9)
+	vmovdqu64	%zmm0, (%r9)
 
 	#NO_APP
 	addq	%r12, %r9
@@ -207033,7 +207033,7 @@ _RNCNvMNtNtCs47hn4EmuhXk_16experimental_pcs3ntt8gatheredNtB4_12GatheredPass3run0
 	vmovups	(%rsi,%r8), %zmm0
 	#APP
 
-	vmovntdq	%zmm0, (%rdi)
+	vmovdqu64	%zmm0, (%rdi)
 
 	#NO_APP
 	leaq	(,%r13,8), %r10
