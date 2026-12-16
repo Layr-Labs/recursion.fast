@@ -1,12 +1,13 @@
-//! H6 shape B, the pure-node final proof (`h6-work/SPEC-B.md`): step 16 proves `c_16 = nodeStmt(c_15, L_16)` from two
-//! SNARK children, child A = step 15's P17 node proof (`prev.bin`), child B = a P17 leaf-mode proof of `L_16` made in
-//! this step. The proof has no data tree: its stack (`2^23` words, `r3core::layout::b`) holds both children's node
-//! blocks (`com`, `STREAM`, the sponge rows of two halves, `X`, the mini-bus counts), and `Q2 = Q ⊕ Q` checks both.
+//! EV544-C5-232221 Shape B, the pure-node final proof (`M = 22`, `sp_log = 13`, `60` half-slots, `zpB = 4`,
+//! `fold = [6, 4, 4]`, `ht = [23, 22, 21]`, `R = [7, 10, 13]`, 224-bit bipartite-parity `BipartiteMerkle`,
+//! `Subfield32` L0/L1/L2 domain, zero Hotwire, zero mini-bus, zero `SpongeTranspose`, `no-fold`):
+//! step 16 proves `c_16 = nodeStmt(c_15, L_16)` from two `EV-KING-544` (`d1341e7`) `P17` SNARK children:
+//! - child A = step 15's `P17` node proof (`prev.bin`, `VSc6` 284,936 B fallback format),
+//! - child B = a `P17` leaf-mode proof of `L_16` produced in this step.
 //!
-//! Each copy's blocks are made exactly as a P17 node step makes them, on a P17-shaped scratch stack (the same code:
-//! `write_stream`, the sponge rows at `κ_s = 13`, the typed witness with its `X` writes, the mini-bus witness), then
-//! moved to shape B's words (`layout::b::reloc`). The sponge rows are then generated again at `κ_s = 14` over both
-//! halves (the same rows, so `Y` is unchanged).
+//! Each copy's blocks (`com[0..14]`, `STREAM`, `Y`, `X`) are built on a `P17_EVERY` (`2^22`-word)
+//! scratch stack and copied contiguously into Shape B's `placeB` (`2^22`-word) stack, then the
+//! two-half `D = 3, S = 8` sponge witness (`SP` at half-slots `0..24`) is finished in place.
 
 use std::time::Instant;
 
@@ -21,17 +22,16 @@ use crate::keccak::{leaf_stmt, node_stmt};
 use crate::prove6::{Child, Proved, trace_stream, write_stream};
 use fs6::Digest;
 
-/// One copy's P17 node-step blocks: the scratch stack (P17 words) and the typed words `z`, and its mini-bus witness.
+/// One copy's `P17` node-step blocks: the `2^22`-word scratch stack, typed witness `z`, and sponge chain.
 struct CopyBlocks {
     stack: Vec<F64>,
     z: Vec<F64>,
-    mb: r3mb::MbWitness,
-    /// The copy's sponge rows (`Y` is in `stack`).
+    /// The copy's `2^12` sponge rows (`Y` is in `stack`).
     chain: r3sponge::SpongeChain,
 }
 
-/// A P17 node step's witness of `child` with `Q`'s public words `hdr_q` (P17's `HDR` with version 1's magic), up to
-/// (not including) the commitment: `prove6`'s node-mode witness code, on a zeroed scratch stack.
+/// Build one copy's `P17` node-step witness of `child` with `Q`'s public words `hdr_q` (version-1 magic)
+/// on a zeroed `2^22`-word scratch stack.
 fn copy_blocks(child: &Child, hdr_q: &[u8], mut stack: Vec<F64>) -> CopyBlocks {
     let circ = r3typed::circuit();
     assert_eq!(stack.len(), 1 << layout::STACK_LOG);
@@ -39,26 +39,31 @@ fn copy_blocks(child: &Child, hdr_q: &[u8], mut stack: Vec<F64>) -> CopyBlocks {
     assert_eq!(blocks, r3sponge::witness::TRACE_ROWS, "the child's trace stream has B = TRACE_ROWS blocks");
     write_stream(&mut stack, child);
     let rows = r3sponge::cont_rows();
-    // sponge-once: only `Y` of the copies is kept (`moved_words`), so leanVM's `SP` witness is never generated here
+    // Only `Y` of each copy is kept here; `SP` is generated once over the combined two-half batch.
     let mut chain = r3sponge::SpongeChain::run(&layout::SP17, &mut stack, &rows);
     let pubw = r3typed::pub_lanes(hdr_q);
     let link = r3typed::witness::sponge_link_kept(circ, &rows);
-    let w = r3typed::witness::witness_linked(circ, &mut stack, &pubw, link.as_deref()).unwrap_or_else(|e| panic!("shape B copy: typed witness: {e:?}"));
+    let w = r3typed::witness::witness_linked(circ, &mut stack, &pubw, link.as_deref())
+        .unwrap_or_else(|e| panic!("shape B copy: typed witness: {e:?}"));
     if !w.x_writes.is_empty() {
         w.x_writes.iter().for_each(|&(i, v)| stack[i] = v);
         chain.rerun(&mut stack);
+        #[cfg(debug_assertions)]
         for r in circ.regs_of(r3typed::circuit::Src::Ks) {
             for k in 0..r.len() {
-                assert_eq!(stack[r.stack_idx(k)], w.z[r.base + k], "ks word {} after the sponge rows", r.base + k);
+                debug_assert_eq!(
+                    stack[r.stack_idx(k)],
+                    w.z[r.base + k],
+                    "ks word {} after the sponge rows",
+                    r.base + k
+                );
             }
         }
     }
-    let mb = r3mb::export::witness_in_use(crate::prove6::MB_SEED, &stack);
-    mb.write(&mut stack);
-    CopyBlocks { stack, z: w.z, mb, chain }
+    CopyBlocks { stack, z: w.z, chain }
 }
 
-/// `zero-early`: a zeroed P17 stack made while the leaf proof of `L_16` is signed (the pool is idle then).
+/// `zero-early`: a zeroed `P17` stack made while the leaf proof of `L_16` is signed (the pool is idle then).
 static SPARE: std::sync::Mutex<Option<Vec<F64>>> = std::sync::Mutex::new(None);
 
 /// `zero-early`: zero a second copy stack now (the first is the leaf proof's `overlap` scratch, zero after its swap).
@@ -67,53 +72,46 @@ pub fn prezero() {
     *SPARE.lock().unwrap() = Some(s);
 }
 
-/// A zeroed P17 stack for a copy: the leaf proof's scratch, the spare, or a new one.
+/// A zeroed `P17` stack for a copy: the leaf proof's scratch, the spare, or a new one.
 fn copy_stack(first: bool) -> Vec<F64> {
     let got = if first { crate::prove6::kept_scratch() } else { SPARE.lock().unwrap().take() };
     got.unwrap_or_else(|| open6::zeroed_f64_par(1 << layout::STACK_LOG))
 }
 
-/// The P17 words of a node step's blocks that shape B keeps (`T`/`com`, `STREAM`, `Y`, `X`, the counts), in order.
-fn moved_words() -> Vec<usize> {
-    let p = layout::P17_PLACE;
-    let mut v: Vec<usize> = (p.stub_com..p.stub_com + (1 << 20)).collect();
-    v.extend(layout::idx(p.slot_stream, 0)..layout::idx(p.slot_stream + 1, 0));
-    for l in 0..25 {
-        v.extend((0..layout::SP_ROWS).map(|x| layout::y_idx(x, l)));
-    }
-    v.extend(p.x_base..p.x_base + layout::X_WORDS);
-    v.extend(p.mb_lo..p.mb_lo + 8192);
-    v
-}
-
-/// Shape B's proof of the step (`n·32` data bytes `xs`, data root `h`): child A (`prev`), child B (the leaf proof of
-/// `L_16`, signed), one `σ_leaf` for both copies.
-pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf: &Digest, acc_b: &r3typed::Acc, sigma_leaf: &crate::prove6::SigmaLeaf) -> Proved {
+/// CONV-CROWN-24 Shape B's proof of step 16: child A (`prev`), child B (the `P17` leaf proof of `L_16`, signed),
+/// and the shared `σ_leaf` for both copies.
+pub fn prove_b(
+    n: u64,
+    h: &Digest,
+    vk: &Digest,
+    a: &Child,
+    leaf: &Signed,
+    c_leaf: &Digest,
+    acc_b: &r3typed::Acc,
+    sigma_leaf: &crate::prove6::SigmaLeaf,
+) -> Proved {
     let sh = fs6::params::PB;
     assert_eq!(n, 1 << fs6::params::SHAPE.log_blocks);
+    assert!(!fs6::params::B_HOTWIRE && !fs6::params::B_SWAP, "CONV-CROWN-24 Shape B has no Hotwire or SpongeTranspose");
     fs6::set_v6(true);
     let o = crate::oracle::get();
     let circ = r3typed::circuit();
     let mut times: Vec<(&'static str, f64)> = Vec::new();
     let t = Instant::now();
 
-    // HDR (SPEC-B §1) and the copies' public words
+    // HDR (version-3 `MAGIC_B`, 824 B) and each copy's version-1 public header words (`Lvm6PhBProg`).
     let hdr = fs6::schedule::header_magic(&fs6::schedule::MAGIC_B, &fs6::params::SHAPE, 1, n, h, &a.c_prev, vk, Some(&a.acc_out.to_hdr()));
     let c = node_stmt(&a.c_prev, &leaf_stmt(h, n));
     let hdr_qa = fs6::schedule::hdr_pub(&hdr);
     let hdr_qb = fs6::schedule::header(&fs6::params::SHAPE, 1, n, h, c_leaf, vk, Some(&acc_b.to_hdr()));
     let child_b = Child { c_prev: *c_leaf, signed: leaf, sigma_leaf, acc_out: acc_b.clone() };
 
-    // the copies' blocks, moved to shape B's stack
-    // `overlap`: the two copies are independent; A's on a second thread while this one makes B's
-    // `zero-early`: the copies' stacks were zeroed before (the scratch) or while the leaf proof was signed
+    // Build both copies in parallel while zeroing Shape B's `2^22`-word stack on a third thread.
     let (sa, sb) = (copy_stack(true), copy_stack(false));
-    // `par-solve`: the copies' typed witnesses by dependency level, each level's rows on the pool (idle otherwise)
+    let prev_par_solve = r3typed::witness::par_solve_enabled();
     r3typed::witness::set_par_solve(true);
-    // `zero-beside`: shape B's stack zeroed on a third thread meanwhile (the copies' threads are its only other users)
     let (ca, cb, mut stack) = std::thread::scope(|sc| {
         let jz = sc.spawn(|| {
-            // `zeroed-z`: the copies' typed word tables first (each solve takes one if it is ready)
             (0..2).for_each(|_| r3typed::witness::give_zeroed_z(r3typed::witness::zeroed_z()));
             vec![F64(0); 1 << b::STACK_LOG]
         });
@@ -122,90 +120,320 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         let ca = ja.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         (ca, cb, jz.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
     });
-    r3typed::witness::set_par_solve(false);
+    r3typed::witness::set_par_solve(prev_par_solve);
     times.push(("witness.copies", t.elapsed().as_secs_f64()));
+
     let t = Instant::now();
-    let words = moved_words();
-    // `overlap`: the moves on the pool (`reloc` is one-to-one over both copies: every target is written once)
+    // Contiguous parallel copies from both `P17_EVERY` stacks into Shape B's `placeB` (`Lvm6NodeBView.viewB`).
     {
         struct Dst(*mut F64);
         unsafe impl Sync for Dst {}
-        let (dst, len) = (Dst(stack.as_mut_ptr()), stack.len());
-        const CH: usize = 1 << 14;
+        impl Dst {
+            #[inline(always)]
+            fn ptr(&self) -> *mut F64 {
+                self.0
+            }
+        }
+        let p = layout::P17_EVERY_PLACE;
+        let dst = Dst(stack.as_mut_ptr());
         let srcs = [&ca.stack, &cb.stack];
-        parallel::for_each(words.len().div_ceil(CH), |k| {
-            let dst = &dst;
-            for &i in &words[k * CH..((k + 1) * CH).min(words.len())] {
-                for (c, src) in srcs.iter().enumerate() {
-                    let j = b::reloc(c, i);
-                    assert!(j < len);
-                    // SAFETY: in bounds; `j` is this task's alone (`reloc` is injective, `words` has no repeats)
-                    unsafe { *dst.0.add(j) = src[i] };
-                }
+        let mut ops: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(2 * (b::COM_HALF_SLOTS + 1 + 25 + layout::MSG_LANES));
+        for c in 0..2 {
+            // `com`: interleaved half-slots `0..COM_HALF_SLOTS` (`comB c u = 2^21 + 2^16 * (2*(u/2^16) + c) + u%2^16`).
+            for k in 0..b::COM_HALF_SLOTS {
+                let off = k << b::ROW_LOG;
+                let dest = b::com_pos(c, off).expect("half-slot < COM_HALF_SLOTS is live in placeB");
+                ops.push((c, p.stub_com + off, dest, 1 << b::ROW_LOG));
+            }
+            debug_assert!(
+                srcs[c][p.stub_com + (b::COM_HALF_SLOTS << b::ROW_LOG)..p.stub_com + (1 << 20)]
+                    .iter()
+                    .all(|&v| v == F64::ZERO),
+                "copy {c}: P17 com half-slots {}..16 must be zero",
+                b::COM_HALF_SLOTS
+            );
+            // `STREAM` (`2^16` words: trace stream + `σ'` + `σ_leaf`) -> half-slot `30 + c`.
+            ops.push((c, p.stream_base, b::stream_base(c), 1 << p.stream_log));
+            // `Y`: 25 lanes × `2^12` words -> half `c` of `2^13`-row `Y` at sub-slots `200..224`.
+            for l in 0..25 {
+                let s0 = layout::y_idx(0, l);
+                let d0 = b::SP.y_idx(c << layout::HALF_LOG, l);
+                ops.push((c, s0, d0, layout::SP_ROWS));
+            }
+            // `X`: 17 lanes × `2^10` words -> half `c` of `2^11`-word `X` blocks `928..944`.
+            for l in 0..layout::MSG_LANES {
+                let s0 = layout::x_idx(0, l);
+                let d0 = b::SP.x_idx(c << layout::XL, l);
+                ops.push((c, s0, d0, 1 << layout::XL));
+            }
+        }
+        parallel::for_each(ops.len(), |idx| {
+            let (c, s0, d0, len) = ops[idx];
+            // SAFETY: all target ranges in `stack` are disjoint (`reloc_opt` is injective) and in bounds.
+            unsafe {
+                std::ptr::copy_nonoverlapping(srcs[c].as_ptr().add(s0), dst.ptr().add(d0), len);
             }
         });
     }
-    // dev: `LVM6_RELOC_CHECK=1` checks that claim
-    if std::env::var_os("LVM6_RELOC_CHECK").is_some() {
-        let mut seen = std::collections::HashSet::new();
-        assert!((0..2).all(|c| words.iter().all(|&i| seen.insert(b::reloc(c, i)))), "reloc is injective");
-    }
     #[cfg(debug_assertions)]
-    let y_before: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
-    // sponge-once: the halves' rows are the copies' P17 rows; `rerun` checks each against the stack (permuting any
-    // that differs), so this is `generate_on` without its permutations
+    let y_before: Vec<F64> = (0..25)
+        .flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l)))
+        .map(|(x, l)| stack[b::SP.y_idx(x, l)])
+        .collect();
+    // Combine the two `2^12`-row sponge chains into the `2^13`-row `D = 3, S = 8` batch and write `SP` (`0..200*2^13`).
     let mut chain = r3sponge::SpongeChain::joined(&b::SP, vec![ca.chain, cb.chain], &r3sponge::cont_rows_b());
     chain.rerun(&mut stack);
     let sp_w = chain.finish(&mut stack);
     #[cfg(debug_assertions)]
     {
-        let y_after: Vec<F64> = (0..25).flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l))).map(|(x, l)| stack[b::SP.y_idx(x, l)]).collect();
-        assert!(y_before == y_after, "the κ_s = 14 rows are the two halves' P17 rows");
+        let y_after: Vec<F64> = (0..25)
+            .flat_map(|l| (0..b::SP.rows()).map(move |x| (x, l)))
+            .map(|(x, l)| stack[b::SP.y_idx(x, l)])
+            .collect();
+        debug_assert_eq!(y_before, y_after, "two-half κ_s = 13 sponge rows must match both copies' P17 Y outputs");
+        debug_assert!(
+            stack[b::LANES << b::ROW_LOG..1 << b::STACK_LOG].iter().all(|&w| w == F64::ZERO),
+            "half-slots {}..64 of placeB must stay zero",
+            b::LANES
+        );
     }
-    let mb_w = r3mb::export::combine_b([ca.mb, cb.mb]);
-    let (za, zb) = (ca.z, cb.z);
+    let (mut za, mut zb) = (ca.z, cb.z);
     primitives::release::give(ca.stack);
     primitives::release::give(cb.stack);
     times.push(("witness.b", t.elapsed().as_secs_f64()));
 
-    // §6.1 (after p_B)
+    // D2: `sp_block` is the logical sponge block (the committed stack read through `layout::b::dup_addr`)
+    let (stack, planes, sp_block) = crate::relocated_b::place(stack);
+    // stage 3: the pages placed in the stream tails are stream words of the copies' views (dev control
+    // `LVM6_B_CHECK` with `LVM6_B_TAMPER=nomirror`: without it the region claim must fail natively)
+    if !(std::env::var_os("LVM6_B_CHECK").is_some() && std::env::var("LVM6_B_TAMPER").is_ok_and(|v| v == "nomirror")) {
+        crate::relocated_b::mirror_stream_tails(circ, &stack, [&mut za, &mut zb]);
+    }
+    let _domain = verifier::subdomain::enter(true);
+    // §6.1: 224-bit bipartite-parity Merkle tree on 60 occupied `2^16`-word lanes (`480 B` L0 row + `[0x00]` tag).
     let t = Instant::now();
-    let c0 = open6::commit0(o, &sh, &stack);
+    let c0 = open6::commit0_bipartite(o, &sh, &stack);
     times.push(("commit", t.elapsed().as_secs_f64()));
     let mut ps = ProverState::v6(fs6::Transcript::start(o, &hdr).forbid(sh.forbidden_lengths()));
     ps.add_scalars(&acc_b.pt);
-    let mut claims: Vec<PClaim> = vec![open6::commitment(ps.chain().unwrap(), &sh, &c0, &stack)];
+    let mut claims: Vec<PClaim> = open6::commitment_b(ps.chain().unwrap(), &sh, &c0, &stack);
 
-    // §6.3, §6.4a, §6.4b
+    // §6.3: unpacked `D = 3, S = 8` sponge (`κ_s = 13`, `b1-mid`, `b1-link`, `xy9`: ring, `c_tot`, link = 3 claims).
     let t = Instant::now();
-    claims.extend(r3sponge::prove_sponge_on(&b::SP, &mut ps, &sp_w, &stack).claims);
+    // D2: the sponge relation is of the logical stack; its three claims (ring, `c_tot`, link) are stated there
+    // (`PClaim::on_dup`) and enter the opening's batch with their weights pushed onto the committed cells
+    let sp_out = r3sponge::prove_sponge_on(&b::SP, &mut ps, &sp_w, &sp_block);
+    if std::env::var_os("LVM6_B_CHECK").is_some() {
+        // dev: the block the sponge phase proved on is the committed stack read through `dup_addr`, by definition
+        assert!(sp_block == b::dup_stack(&stack, 1 << 21), "D2: the logical sponge block is q ∘ dup_addr");
+    }
+    primitives::release::give(sp_block);
+    // dev (`check`): the point at which the sponge claims' weights are printed (`B-WEIGHT`; refv derives the same)
+    let sp_z: Vec<primitives::field::F128> =
+        (0..b::STACK_LOG).map(|i| sp_out.r[i % 13] * sp_out.rho[(7 * i + 3) % 13] + sp_out.lambda[i % 5]).collect();
+    let sp_map = r3core::claim::RingMap::from_draws(&[&sp_out.r[..8], &sp_out.rho[..8]].concat());
+    let sp_maps = [sp_map, sp_map];
+    // RF6: the input end is a bit claim on the logical sponge block (no slices sent, no slice claim)
+    let mut sp_bits = sp_out.input_bits.expect("RF6: the sponge core's input end");
+    sp_bits.dup = true;
+    claims.extend(sp_out.claims.into_iter().map(PClaim::on_dup));
     drop(sp_w);
     times.push(("6.3 sponge", t.elapsed().as_secs_f64()));
+
+    // §6.4a: typed phases over `Q2 = Q ⊕ Q` (`no-fold`, `t_y := t_x`: 21 wiring rounds, no matrix values, no `κ`;
+    // zero Hotwire, zero mini-bus, 1 region-sum claim).
     let t = Instant::now();
-    let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &stack, &a.acc_out, &acc_b);
-    claims.extend(ty.claims);
+    // dev negative test (as `LVM6_B_TAMPER_OOD`): `LVM6_B_TAMPER=vW` sends `v_W + 1` (the transcript stays
+    // consistent, the bundle and region claims are false: `V`'s terminal check must reject; with `LVM6_B_CHECK` the
+    // native claim check aborts here)
+    let tamper_vw = std::env::var("LVM6_B_TAMPER").is_ok_and(|v| v == "vW");
+    let plane_values = |r: &[primitives::field::F128]| {
+        let s = crate::relocated_b::plane_values(r, &planes);
+        let v = crate::relocated_b::plane_correction(r, &s);
+        (s, if tamper_vw { v + primitives::field::F128::ONE } else { v })
+    };
+    let ty = r3typed::prove::prove_typed_b(&mut ps, circ, &za, &zb, &a.acc_out, acc_b, None, &plane_values);
+    let region = crate::relocated_b::region_claim(circ, &ty.r_y, ty.claims[0].value, ty.v_w);
     primitives::release::give(za);
     primitives::release::give(zb);
     times.push(("6.4a typed", t.elapsed().as_secs_f64()));
-    let t = Instant::now();
-    claims.extend(r3mb::prove_minibus(&mut ps, &mb_w, &stack).claims);
-    drop(mb_w);
-    times.push(("6.4b mb", t.elapsed().as_secs_f64()));
-    assert_eq!(claims.len(), 40, "SPEC-B §4: 40 stack claims");
-    // `drop-q` (mem.rs): `Q`'s tables are dead in step 16 from here on
-    crate::mem::release_q();
 
+    // §6.4mb, RF6: the Frobenius bus. The sponge input claim (after its slot rounds) and the plane claim, each a
+    // bundle of 64 conjugate stack functionals, merged by `μ` and halved six times: one stack claim (two parts)
+    let t = Instant::now();
+    let mut w_bits = crate::relocated_b::plane_bits(&ty.r_y, &ty.w_slices);
+    if tamper_vw {
+        w_bits.value = ty.v_w;
+    }
+    assert_eq!(w_bits.value, ty.v_w, "the plane claim's value is the scalar the typed phase sent");
+    let fb = r3core::frob::bus(&mut ps, &sp_bits, &w_bits);
+    let [fb_sp, fb_w] = fb.claims;
+    claims.insert(2, fb_sp);
+    claims.insert(3, fb_w);
+    claims.push(region);
+    times.push(("6.4mb frob", t.elapsed().as_secs_f64()));
+    assert_eq!(r3core::claim::claim_count(&claims), fs6::params::PB_CLAIMS, "shape B produces six stack claims");
     let check = std::env::var_os("LVM6_B_CHECK").is_some();
+    // `Q`'s tables are dead from here on in step 16 (the dev check reads `Q`'s entries once more at the end).
+    if !check {
+        crate::mem::release_q();
+    }
+
     if check {
         let t = Instant::now();
         let bad = check_all(&claims, &stack);
         assert!(bad.is_empty(), "shape B's stack claims fail natively: {bad:?}");
+        // dev: what each claim says, for a verifier's walk to compare with what it derives (`refv verify-front`
+        // with `REFV_DUMP`): a ring claim's point ends and its slices (slice 0 is the verifier's), else the value
+        {
+            // D2: the relocated regions' weight at a typed test point and `sp_z` (a verifier's walk sums it word by
+            // word through Lean's `vB` and the Lean move tables): `ks`, `sflat` and `sigma` from the region list, and
+            // the whole region claim as `relocated_b::claims` builds it at that point
+            use r3typed::circuit::Src;
+            let h = |e: primitives::field::F128| format!("{:016x}:{:016x}", e.c0, e.c1);
+            let ry: Vec<primitives::field::F128> =
+                (0..22).map(|i| sp_out.rho[i % 13] * sp_out.lambda[i % 5] + sp_out.r[(5 * i + 1) % 13]).collect();
+            let regs = r3typed::prove::regions_b(circ);
+            let w = [Src::Ks, Src::Sflat, Src::Sigma]
+                .into_iter()
+                .fold(primitives::field::F128::ZERO, |a, s| a + r3typed::prove::region_weight_at_b(&regs, s, &ry, &sp_z));
+            eprintln!("B-WEIGHT region ks+sflat+sigma | w {}", h(w));
+            let [all, _] = crate::relocated_b::claims(circ, &ry, primitives::field::F128::ZERO, [primitives::field::F128::ZERO; 16]);
+            eprintln!("B-WEIGHT region all | w {}", h(all.weight_at(&sp_z, &sp_maps)));
+        }
+        for c in claims.iter().filter(|c| !c.joined) {
+            let h = |e: primitives::field::F128| format!("{:016x}:{:016x}", e.c0, e.c1);
+            match &c.weight {
+                r3core::claim::Weight::Ring { point, slices, .. } => {
+                    let sum = slices.iter().fold(primitives::field::F128::ZERO, |a, &x| a + x);
+                    eprintln!("B-CLAIM {} | s0 {} ssum {} p0 {} pl {}", c.label, h(slices[0]), h(sum), h(point[0]), h(*point.last().unwrap()));
+                }
+                _ => eprintln!("B-CLAIM {} | v {}", c.label, h(c.value)),
+            }
+            // Y1, D2: the sponge claims' weights on the committed stack at `sp_z` (a verifier's walk evaluates its
+            // own text of them there)
+            if c.label == "2 sponge c_tot" || c.label == "4 link zero" {
+                eprintln!("B-WEIGHT {} | w {}", c.label, h(c.weight_at(&sp_z, &sp_maps)));
+            }
+        }
+        // RF6: the Frobenius bundle. (1) Before its halvings, by definition on the committed stack: the 64 conjugate
+        // functionals `⟨C_k, q⟩ = υ_k·Σ_n eq(φ^k(r_sp), n)·q(dup_addr n) + φ^k(μ)·ϑ_k·Σ_u eq(φ^k(r_W), u)·q(42·2^16 + u)`
+        // are the values the prover folded, and `Σ_k ψ^k(⟨C_k, q⟩) = v_sp + μ·v_W`. (2) After them the claim
+        // `⟨C_fin, q⟩ = c_fin` holds (`check_all` above, both parts). (3) Controls: a changed `R_i` moves `c_fin` and
+        // not the weight; one committed word changed moves the bundle iff the bundle reads it.
+        {
+            use primitives::field::F128;
+            use r3core::frob;
+            let h = |e: F128| format!("{:016x}:{:016x}", e.c0, e.c1);
+            let logical = b::dup_stack(&stack, 1 << 21);
+            let lane = &stack[42 << b::ROW_LOG..43 << b::ROW_LOG];
+            for k in 0..64 {
+                let pk: Vec<F128> = sp_bits.point.iter().map(|&x| frob::phi_pow(x, k)).collect();
+                let pw: Vec<F128> = w_bits.point.iter().map(|&x| frob::phi_pow(x, k)).collect();
+                let by_def = fb.ups[k] * r3core::claim::dot_base(&primitives::multilinear::eq_table(&pk), &logical)
+                    + fb.the[k] * r3core::claim::dot_base(&primitives::multilinear::eq_table(&pw), lane);
+                assert_eq!(by_def, fb.t0[k], "RF6: conjugate {k} of the bundle, by definition on the stack");
+            }
+            assert_eq!(frob::psi_sum(&fb.t0), fb.c0, "RF6: the bundle identity before the halvings");
+            assert_eq!(fb.c0, sp_bits.value + fb.mu * ty.v_w, "RF6: the merged value is v_sp + μ·v_W");
+            assert_eq!(frob::fold_value(fb.c0, &fb.rs, &fb.lams), fb.c_fin);
+            for i in 0..frob::ROUNDS {
+                let mut bad = fb.rs;
+                bad[i] += F128::ONE;
+                assert_ne!(frob::fold_value(fb.c0, &bad, &fb.lams), fb.c_fin, "RF6 control: a changed R_{} moves the final value", i + 1);
+            }
+            let w_fin = claims[2].weight_at(&sp_z, &sp_maps) + claims[3].weight_at(&sp_z, &sp_maps);
+            eprintln!("B-FROB mu {} c0 {} cfin {}", h(fb.mu), h(fb.c0), h(fb.c_fin));
+            eprintln!("B-WEIGHT 2 frob bundle | w {}", h(w_fin));
+            let bundle = |st: &[F64]| claims[2].lhs(st) + claims[3].lhs(st) == claims[2].value;
+            assert!(bundle(&stack));
+            let mut st = stack.clone();
+            let mut flipped = |at: usize| -> bool {
+                st[at].0 ^= 1;
+                let r = bundle(&st);
+                st[at].0 ^= 1;
+                r
+            };
+            let row = 3600usize;
+            let got = [
+                flipped(b::SP.sp_idx(100, 80)),
+                flipped(b::SP.sp_idx(row, 80)),
+                flipped(b::SP.sp_idx(row + 4096, 80)),
+                flipped((42 << b::ROW_LOG) + 777),
+                flipped((33 << b::ROW_LOG) + 777),
+            ];
+            assert_eq!(got, [false, false, true, false, true], "RF6 controls: the bundle per changed word");
+            eprintln!("B-FROB-CONTROLS ok: 64 conjugates by definition, the identity, six R controls; a sponge cell, a twin cell and a plane word move the bundle, a duplicated cell and a result word do not");
+        }
+        // Y1 controls (dev): one stack word changed, the two sponge claims re-checked natively. `Y` of a virtual
+        // row `k` is read as `S0(k + 1, l) + M(k + 1, l)`, so (a) `S0` of row `k + 1` and (b) its message word move
+        // `c_tot` but not the link (the link of row `k + 1` holds by definition); (c) a stored `Y` cell whose
+        // successor continues moves both; (d) the old `Y` cell of a virtual row carries no sponge weight at all
+        {
+            let (k, l) = ((1usize << 12) + 1234, 5usize);
+            let holds = |st: &[F64]| -> [bool; 2] {
+                ["2 sponge c_tot", "4 link zero"].map(|label| claims.iter().find(|c| c.label == label).expect("the claim").check(st))
+            };
+            let mut st = stack.clone();
+            let mut flipped = |at: usize| -> [bool; 2] {
+                st[at].0 ^= 1;
+                let r = holds(&st);
+                st[at].0 ^= 1;
+                r
+            };
+            assert!(b::y_virtual(k) && !b::y_virtual((1 << 12) + 3010));
+            let got = [
+                flipped(b::SP.sp_idx(k + 1, l)),
+                flipped(b::SP.m_idx(k >> 12, (k & 0xfff) + 1, l)),
+                flipped(b::SP.y_idx((1 << 12) + 3010, l)),
+                flipped(b::SP.y_idx(k, l)),
+            ];
+            assert_eq!(got, [[false, true], [false, true], [false, false], [true, true]], "Y1 controls (c_tot, link) per changed word");
+            eprintln!("B-Y1-CONTROLS ok: S0 and M of a virtual row's successor move c_tot only; a stored Y cell moves both; a virtual row's Y cell neither");
+        }
+        // D2 controls (dev): one committed word changed, the three sponge claims (ring, `c_tot`, link) re-checked
+        // natively on the logical stack. A twin cell (half 0, rows `3584 … 4095`) is read twice, as itself and as
+        // the duplicated cell 4096 words up: (a) a middle state's twin moves the ring and `c_tot` (the link has no
+        // weight on middle states); (b) an input state's twin moves the ring and the link (`in` of two tested rows;
+        // `c_tot` reads `S0` only on the rows after a virtual one); (c) a stored `Y` twin moves `c_tot` and the ring
+        // (its block holds the rows of both copies' leaf signatures; the link shifts `Y` only into continuation rows,
+        // of which row 3601 is none); (d) the duplicated cell itself carries no sponge weight: it holds a `com` page
+        {
+            let holds = |st: &[F64]| -> [bool; 3] {
+                // RF6: the bundle (both parts) in the slice claim's place
+                let bundle = claims[2].lhs(st) + claims[3].lhs(st) == claims[2].value;
+                let [ctot, link] = ["2 sponge c_tot", "4 link zero"].map(|label| claims.iter().find(|c| c.label == label).expect("the claim").check(st));
+                [bundle, ctot, link]
+            };
+            assert_eq!(holds(&stack), [true; 3]);
+            let mut st = stack.clone();
+            let mut flipped = |at: usize| -> [bool; 3] {
+                st[at].0 ^= 1;
+                let r = holds(&st);
+                st[at].0 ^= 1;
+                r
+            };
+            let row = 3600usize;
+            assert!(b::dup_cell(b::SP.sp_idx(row + 4096, 80)) && !b::dup_cell(b::SP.sp_idx(row, 80)) && !b::y_virtual(row));
+            let got = [
+                flipped(b::SP.sp_idx(row, 80)),
+                flipped(b::SP.sp_idx(row, 5)),
+                flipped(b::SP.y_idx(row, 5)),
+                flipped(b::SP.sp_idx(row + 4096, 80)),
+            ];
+            assert_eq!(
+                got,
+                [[false, false, true], [false, true, false], [false, false, true], [true, true, true]],
+                "D2 controls (ring, c_tot, link) per changed word"
+            );
+            eprintln!("B-D2-CONTROLS ok: a twin cell moves the claims that read it (middle state: ring, c_tot; input state: ring, link; stored Y: ring, c_tot); a duplicated cell none");
+        }
         times.push(("check", t.elapsed().as_secs_f64()));
     }
 
-    // §6.5, §6.6 (CompactB pruned 32-byte multiproofs + Step-16 adaptive PoW)
+    // §6.5 & §6.6: 1-map ring switch (`17` draws) + CompactB 224-bit bipartite pruned multiproofs + L2 16-byte recovery.
     let t = Instant::now();
-    let n_claims = claims.len();
+    let n_claims = r3core::claim::claim_count(&claims);
     let (ot, payload) = open6::open_compact(
         ps.chain().unwrap(),
         &sh,
@@ -215,15 +443,61 @@ pub fn prove_b(n: u64, h: &Digest, vk: &Digest, a: &Child, leaf: &Signed, c_leaf
         check,
         fs6::params::PB_COMPACT_PAYLOAD,
     );
+    drop(_domain);
     times.push(("6.5 batch", ot.batch));
     for (i, s) in ot.levels.iter().enumerate() {
-        times.push((["6.6 L0", "6.6 L1", "6.6 L2", "6.6 L3+tail"][i.min(3)], *s));
+        times.push((["6.6 L0", "6.6 L1", "6.6 L2+tail"][i.min(2)], *s));
     }
     times.push(("open", t.elapsed().as_secs_f64()));
+
     let (body, trace) = ps.into_v6();
-    assert_eq!(hdr.len() + body.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact front");
-    assert_eq!(payload.len(), fs6::params::PB_COMPACT_PAYLOAD, "shape B compact payload");
-    let pi = [hdr, body, payload].concat();
-    assert_eq!((pi.len(), trace.len()), (fs6::params::PB_COMPACT_LEN, sh.qs), "shape B compact: |π| = 116,752, qS = 3,120");
+    if check {
+        // §6.4a as the verifier runs it, from the proof's bytes and the trace's answers (`Φ_Q` entry by entry): the
+        // point, the slices and the region total it derives are the stack claims' (which `check_all` holds to the stack)
+        let t = Instant::now();
+        let (off, len, q0) = r3typed::prove::typed_position_b();
+        let answers: Vec<Digest> = trace[q0..q0 + r3typed::prove::TYB_DRAWS].iter().map(|(_, a)| *a).collect();
+        let (pub_a, pub_b) = (r3typed::pub_lanes(&hdr_qa), r3typed::pub_lanes(&hdr_qb));
+        let v = r3typed::prove::check_typed_b(circ, &body[off..off + len], &answers, &pub_a, &pub_b, &a.acc_out, &acc_b.pt)
+            .unwrap_or_else(|e| panic!("shape B's typed phase fails natively: {e}"));
+        assert_eq!((&v.r_x, &v.r_y, v.gamma, v.wire_fin), (&ty.r_x, &ty.r_y, ty.gamma, ty.wire_fin), "§6.4a: the transcript's point");
+        assert_eq!(v.w_sent, vec![ty.v_w], "§6.4a: the planes' scalar v_W");
+        assert_eq!(v.y_b, acc_b.y, "§6.4a: y_B = Φ_Q(p_B)");
+        assert_eq!(v.region_total, ty.claims[0].value, "§6.4a: fin·d⁻¹ + virt is the regions' total");
+        let rv0 = v.region_total + v.w_sent[0];
+        assert_eq!(rv0, claims.last().unwrap().value, "§6.4a: the region stack claim's value");
+        // RF6: the bus as the verifier reads it, from its own `BODY` bytes and its draws' answers: `G(1)` (`μ`), then
+        // six `E(1), G(1)` (`R_i`, `λ_i`); the final value it folds from `v_sp + μ·v_W` is the bundle claim's
+        {
+            use primitives::field::F128;
+            let (boff, blen, bq, bn) = fs6::schedule::part_position_b(&sh, "6.4mb");
+            assert_eq!((blen, bn), (8 + 24 * r3core::frob::ROUNDS, 1 + r3core::frob::ROUNDS));
+            let chal = |k: usize| F128::from_limbs(fs6::codec::chi(&trace[bq + k].1));
+            let mu = chal(0);
+            let rs: [F128; r3core::frob::ROUNDS] = std::array::from_fn(|i| F128::from_limbs(fs6::codec::get_e(&body[boff + 8 + 24 * i..])));
+            let lams: [F128; r3core::frob::ROUNDS] = std::array::from_fn(|i| chal(1 + i));
+            assert_eq!((mu, rs, lams), (fb.mu, fb.rs, fb.lams), "§6.4mb: the transcript's challenges and messages");
+            let c_fin = r3core::frob::fold_value(sp_bits.value + mu * v.w_sent[0], &rs, &lams);
+            assert_eq!(c_fin, claims[2].value, "§6.4mb: the bundle claim's value from the proof's bytes");
+        }
+        // controls: a wiring round's message with one bit flipped moves the derived total (same draws: the answers
+        // are the trace's), and a wrong `accIn.y` is rejected
+        let mut bad = body[off..off + len].to_vec();
+        bad[len - 16 * r3typed::prove::TYB_PLANES - 8 - 32] ^= 1;
+        let vb = r3typed::prove::check_typed_b(circ, &bad, &answers, &pub_a, &pub_b, &a.acc_out, &acc_b.pt).expect("the control's walk");
+        assert!(vb.r_y == v.r_y && vb.d == v.d && vb.region_total != v.region_total, "§6.4a control: a changed round message");
+        let wrong = r3typed::Acc { pt: a.acc_out.pt.clone(), y: a.acc_out.y + primitives::field::F128::ONE };
+        assert!(
+            r3typed::prove::check_typed_b(circ, &body[off..off + len], &answers, &pub_a, &pub_b, &wrong, &acc_b.pt).is_err(),
+            "§6.4a control: a wrong accIn.y"
+        );
+        times.push(("check.typed", t.elapsed().as_secs_f64()));
+    }
+    let logical_front = [hdr, body].concat();
+    assert_eq!(logical_front.len(), fs6::params::PB_COMPACT_FRONT, "shape B compact logical front");
+    let short_front = fs6::params::pack_compact_front(&logical_front);
+    let pi = [short_front, payload].concat();
+    assert!(fs6::params::compact_len_ok(pi.len()), "shape B compact proof size {}", pi.len());
+    assert_eq!(trace.len(), sh.qs, "shape B query count");
     Proved { pi, trace, c, h: *h, acc_out: Some(ty.acc_out), claims: n_claims, times }
 }
