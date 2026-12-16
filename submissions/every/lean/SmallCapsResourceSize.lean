@@ -9,8 +9,8 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 open ShortFrontAligned (recoverList denseChain)
 
 theorem assembly_size (p q f d o w parse check : XIR)
-    (hp : sizeIR p ≤ 324500) (hq : sizeIR q ≤ 173500)
-    (hf : sizeIR f ≤ 23398) (hd : sizeIR d ≤ 380000) (ho : sizeIR o ≤ 145000)
+    (hp : sizeIR p ≤ 316500) (hq : sizeIR q ≤ 164700)
+    (hf : sizeIR f ≤ 12520) (hd : sizeIR d ≤ 340000) (ho : sizeIR o ≤ 145000)
     (hw : sizeIR w ≤ 40) (hparse : sizeIR parse ≤ 40) (hc : sizeIR check ≤ 5) :
     7 + sizeIR (.seq parse (.ite rIsK
       (.seq check (.ite rB0 (.seq (.ite rIsSz p q) (.seq f (.seq d o))) (.blk []))) w)) + 1 ≤ progCap := by
@@ -24,18 +24,18 @@ theorem witness_size_bound : sizeIR wIR ≤ 40 := by decide
 attribute [local irreducible] toProg layeredFillTab fillTab recoverPacked recoverFallback layeredFront
 attribute [local irreducible] sizeIR
 
-theorem compactFront_bound : sizeIR compactFront ≤ 324500 := by
+theorem compactFront_bound : sizeIR compactFront ≤ 316500 := by
     unfold compactFront recoverPacked
     exact (size_layeredFront (posL packedBytes) compactCapBase frontSlots.zipIdx).trans
       (Nat.add_le_add_right sum_packed_recovery 63500)
 
-theorem fallbackFront_bound : sizeIR fallbackFront ≤ 173500 := by
+theorem fallbackFront_bound : sizeIR fallbackFront ≤ 164700 := by
     unfold fallbackFront recoverFallback
     exact (size_layeredFront (posL answerFallbackBytes) capW6 fallbackSlots).trans
       (Nat.add_le_add_right sum_fallback_recovery 63500)
 
-theorem layeredFill_bound : sizeIR layeredFill ≤ 23398 := by
-  have n : layeredFillTab.length = 1114 := by
+theorem layeredFill_bound : sizeIR layeredFill ≤ 12520 := by
+  have n : layeredFillTab.length = 596 := by
     rw [layeredFillTab,List.length_map]
     exact fill_ok.2.2.2.2.2.2
   have f := sizeIR_cpsIR layeredFillTab
@@ -43,7 +43,7 @@ theorem layeredFill_bound : sizeIR layeredFill ≤ 23398 := by
   unfold layeredFill
   exact f
 
-theorem descentBody_bound : sizeIR descentBody ≤ 380000 := by
+theorem descentBody_bound : sizeIR descentBody ≤ 340000 := by
   unfold descentBody
   exact sizeIR_desc_tight FDep
 
