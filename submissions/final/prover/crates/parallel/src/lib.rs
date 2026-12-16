@@ -57,11 +57,13 @@ thread_local! {
 /// Only a worker that joined the open dispatch dereferences it, and the dispatcher waits for every such worker before returning, so the borrow outlives every call.
 /// Range-based (`f(start, end)`) so a reduction looks up its per-worker accumulator once per claim, not per item.
 struct Job {
+    subfield_domain: bool,
     f: NonNull<dyn Fn(usize, usize) + Sync>,
     n_tasks: usize,
 }
 
 /// Park state for one worker (slot 0, the dispatcher, never parks).
+#[repr(align(64))]
 struct Worker {
     /// "Currently parked", SeqCst-ordered against [`Pool::generation`].
     parked: AtomicBool,
@@ -98,6 +100,10 @@ struct Pool {
     entry: Line,
     /// Joined workers that finished draining; the dispatcher spins it up to the final joined count.
     exited: Line,
+    /// Count of workers currently in the park protocol (0 on the hot spinning path).
+    parked_count: Line,
+    /// Fast flag set when any task panics, avoiding `panic` mutex lock on the normal path.
+    has_panic: AtomicBool,
     /// Park flag and unpark handle per worker.
     workers: Vec<Worker>,
     /// Serializes dispatchers: one driver at a time.
@@ -148,6 +154,8 @@ fn pool() -> &'static Pool {
             counter: Line(AtomicUsize::new(0)),
             entry: Line(AtomicUsize::new(CLOSED)),
             exited: Line(AtomicUsize::new(0)),
+            parked_count: Line(AtomicUsize::new(0)),
+            has_panic: AtomicBool::new(false),
             workers: (0..n)
                 .map(|_| Worker {
                     parked: AtomicBool::new(false),
@@ -216,9 +224,11 @@ fn wait_for_dispatch(pool: &Pool, id: usize, last_generation: usize) -> usize {
         // Announce the intent to park, then re-check: park only if nothing
         // changed, else loop again.
         pool.workers[id].parked.store(true, Ordering::SeqCst);
+        pool.parked_count.fetch_add(1, Ordering::SeqCst);
         if pool.generation.load(Ordering::SeqCst) == last_generation {
             std::thread::park();
         }
+        pool.parked_count.fetch_sub(1, Ordering::SeqCst);
         pool.workers[id].parked.store(false, Ordering::SeqCst);
         spins = 0;
     }
@@ -234,6 +244,7 @@ fn drain(pool: &Pool) {
     let job = unsafe { (*pool.job.get()).as_ref().expect("drain without a published job") };
     // SAFETY: `job.f` borrows a `&dyn Fn` the blocked dispatcher keeps alive.
     let f = unsafe { job.f.as_ref() };
+    let _domain = verifier::subdomain::enter(job.subfield_domain);
     let task_count = job.n_tasks;
     let worker_count = num_threads();
     // Catch a task panic so it cannot unwind across `worker_main` (skipping the
@@ -256,6 +267,7 @@ fn drain(pool: &Pool) {
     }));
     if let Err(payload) = result {
         pool.panic.lock().unwrap().get_or_insert(payload); // keep the first
+        pool.has_panic.store(true, Ordering::Release);
     }
 }
 
@@ -318,19 +330,21 @@ pub fn for_each_chunk<F: Fn(usize, usize) + Sync>(n_tasks: usize, f: F) {
 
     // SAFETY: sole writer: the dispatch lock excludes other dispatchers, `entry` is closed since the
     // previous dispatch, and every worker that joined that one has exited.
-    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks }) };
+    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks, subfield_domain: verifier::subdomain::active() }) };
     pool.counter.store(0, Ordering::Relaxed);
     pool.exited.store(0, Ordering::Relaxed);
     // Open the dispatch: Release publishes the three writes above to every worker that joins.
     pool.entry.store(0, Ordering::Release);
     pool.generation.fetch_add(1, Ordering::SeqCst); // wake; SeqCst guards the park protocol
 
-    // Wake only the parked workers; the spinning ones see the bump for free.
-    for worker in &pool.workers[1..] {
-        if worker.parked.load(Ordering::SeqCst)
-            && let Some(t) = worker.handle.get()
-        {
-            t.unpark();
+    // Wake only if at least one worker is parked; the spinning ones see the bump for free.
+    if pool.parked_count.load(Ordering::SeqCst) != 0 {
+        for worker in &pool.workers[1..] {
+            if worker.parked.load(Ordering::SeqCst)
+                && let Some(t) = worker.handle.get()
+            {
+                t.unpark();
+            }
         }
     }
 
@@ -344,7 +358,12 @@ pub fn for_each_chunk<F: Fn(usize, usize) + Sync>(n_tasks: usize, f: F) {
 
     // Re-raise the first task panic after dropping the guard, so the lock
     // releases cleanly (no poison) and the pool stays usable.
-    let panicked = pool.panic.lock().unwrap().take();
+    let panicked = if pool.has_panic.load(Ordering::Acquire) {
+        pool.has_panic.store(false, Ordering::Relaxed);
+        pool.panic.lock().unwrap().take()
+    } else {
+        None
+    };
     drop(guard);
     if let Some(payload) = panicked {
         resume_unwind(payload);
@@ -705,6 +724,34 @@ where
         for i in start..end {
             fold(state, acc, i);
         }
+    });
+    slots
+        .into_iter()
+        .filter_map(|s| s.0)
+        .map(|(_, acc)| acc)
+        .fold(init_acc(), &combine)
+}
+
+/// Like [`map_reduce_with_state`], passing each worker's claimed `[start, end)` range at once so the caller can
+/// amortize per-range setup/teardown (such as one streaming-store `sfence`) across the whole claimed range.
+pub fn map_reduce_chunks_with_state<S, A, IS, IA, F, C>(
+    n_tasks: usize,
+    init_state: IS,
+    init_acc: IA,
+    fold_chunk: F,
+    combine: C,
+) -> A
+where
+    S: Send,
+    A: Send,
+    IS: Fn() -> S + Sync,
+    IA: Fn() -> A + Sync,
+    F: Fn(&mut S, &mut A, usize, usize) + Sync,
+    C: Fn(A, A) -> A,
+{
+    let slots = drain_into_slots(n_tasks, |slot, start, end| {
+        let (state, acc) = slot.get_or_insert_with(|| (init_state(), init_acc()));
+        fold_chunk(state, acc, start, end);
     });
     slots
         .into_iter()
