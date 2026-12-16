@@ -38,12 +38,12 @@ theorem node6V_Q (Φ : Phases) (rest : Hdr → Stack → Prop) (trOf : Stack →
     (h : ∀ x q, x.b = 1 → TreeOk q x.h → rest x q → NodeFacts6 Φ trOf σOf σlOf x q) :
     Stmt.node6V (fun _ => layeredVS Φ) rest (fun q => childFromPhysical (trOf q) (σOf q)) σlOf := by
   refine node6V_layered_of_child Φ rest trOf σOf σlOf fun x q hb ht hr ↦ ?_
-  obtain ⟨Ti, L, hτ, pw, p, ws, N, B, ks, Yl, Mx, X, hQ, hwf, htw, hE3, hok, hrd, hg, hin, hwl, hinj, hN, hNs,
+  obtain ⟨Ti, L, pw, p, ws, N, B, ks, Yl, Mx, X, hQ, hwf, htw, hE3, hok, hrd, hg, hin, hwl, hinj, hN, hNs,
     hinj', hfl, hks, hbits, hfl', hksL, hbitsL, hProj, hrows, hB, hout, hlink, hBL, hM, hmd, hdec, hvk, hcL, htr, hσ,
     hσl⟩ := h x q hb ht hr
   have hQ' : Ti.Q = Lvm.VF.toProgramF nK 0 (famQ6 Ti.lay) := hQ
   have hOk : OkAt (ctxOf Ti.Q) (memTi Ti L pw p) (famQ6 Ti.lay) ⟨nK, 0⟩ :=
-    segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L hτ pw p hQ' hwf htw hE3 hok hrd hg
+    segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L pw p hQ' hwf htw hE3 hok hrd hg
   have hl := famQ6_link hOk hin hProj hwl.ge hinj hN hNs hinj' hfl hks hbits hfl' hksL hbitsL
   have size : hashedLen6 P6 ≤ 8*ws.length := by rw [rawStreamSize, hwl]; decide
   have physSize : hashedLen6 signedPlan ≤ 8*ws.length := by rwa [signedGeometry, ← rawStreamSize]
