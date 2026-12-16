@@ -1,21 +1,10 @@
--- New for lvm6 K1: rows 6–9 of `FORMAT6.md` §6.2 (`kHead6`) in the doom calculus: the start group
--- `G(3) D(5)`, `c_st`, leanVM's first claim, 12 layers, the middle-state opening on slots `base + ℓ`.
+-- New for lvm6 (Strike 2B-RMFE): zero-midstate `16:1` packed RMFE tree head (`kHead6`, `Shape.tape`,
+-- `D = 24, S = 1`) in the doom calculus: lane group `G(3) D(4)` (`5` coordinates), packed first claim,
+-- 24 `Shape.tape` RMFE layers.
 import Lvm6KGroup
 import Lvm6KStmt
 import Lvm6KLayer
 import LvmE2VKec
-
-/-!
-# The head of a v6 Keccak reduction
-
-* the middle-state opening's algebra: `wmF` (slice-0 weight of slot `o`), `WmF`, `QmF`, `FmF`;
-  `FmF_nil` (before the slot rounds: `OpenTrueV`'s value with the middle state on slots `base + ℓ`),
-  `WmF_eq` (`midWt`), `QmF_full` (the column at `(inst, ϱ)`);
-* `grp_le`: a group of numerator `c` at `g` bits with one candidate fits `εS`;
-* **`headSpec`**: `kHead6 P base inst output` from doom of season 1's start claims
-  (`outClaimsTrueMidV`, `midAgreeV`) on any inputs `I` whose segment-1 lanes are the table's slots
-  `base + ℓ`, to doom of "the claim after the layers holds of `I` and the middle word claim holds".
--/
 
 set_option autoImplicit false
 
@@ -23,81 +12,13 @@ namespace Lvm6.K
 
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
-open LeanVM.Protocol.KeccakGkr (States Shape statesOfS laneWord segStateS)
+open LeanVM.Protocol.KeccakGkr (Shape statesOfS stAt sbit laneWord roundsFrom)
 open Lvm.E2V Lvm6.KPack
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
 
-/-! ## The middle-state opening's algebra -/
-
-/-- The slice-0 weight of slot `o` (`open(first, 1, 1, ·)` on slots `base + ℓ`). -/
-def wmF (base : ℕ) (rseg : E2) (rlane : List E2) (o : ℕ) : E2 :=
-  if base ≤ o ∧ o < base + 25 then (1 + rseg) * eqAtF rlane (o - base) else 0
-
-/-- The weights extended over the slot bits. -/
-def WmF (base : ℕ) (rseg : E2) (rlane pt : List E2) : E2 :=
-  ∑ o ∈ range (2 ^ 6), eqAtF pt o * wmF base rseg rlane o
-
-/-- The table's slots at the steps' point `inst`, extended over the slot bits. -/
-def QmF (h : ℕ) (col : ℕ → K) (inst pt : List E2) : E2 :=
-  ∑ o ∈ range (2 ^ 6), eqAtF pt o * stepMleK h inst (fun x ↦ col (x + 2 ^ h * o))
-
-/-- The middle-state opening's family. -/
-def FmF (h : ℕ) (col : ℕ → K) (inst : List E2) (base : ℕ) (rseg : E2) (rlane acc : List E2) : E2 :=
-  cubeSumF (fun pt ↦ WmF base rseg rlane pt * QmF h col inst pt) 6 acc
-
-theorem FmF_plain {β : Type} (h : ℕ) (col : β → ℕ → K) (inst : List E2) (base : ℕ) (rseg : E2)
-    (rlane : List E2) : PlainFamilyF (fun q acc ↦ FmF h (col q) inst base rseg rlane acc) 2 6 :=
-  cube_plainFamilyF (fun q pt ↦ WmF base rseg rlane pt * QmF h (col q) inst pt) 6
-    fun _ pre post ↦ polyLEF_mle_mul _ _ _ _ pre post
-
-/-- A sum over the 64 slots of a function supported on the window `base … base + 24`. -/
-theorem sum_window {base : ℕ} (hb : base + 25 ≤ 64) (f : ℕ → E2) :
-    ∑ o ∈ range (2 ^ 6), (if base ≤ o ∧ o < base + 25 then f o else 0) =
-      ∑ l ∈ range 25, f (base + l) := by
-  obtain ⟨m, hm⟩ : ∃ m, 2 ^ 6 = base + (25 + m) := ⟨39 - base, by norm_num; omega⟩
-  rw [hm, Finset.sum_range_add, Finset.sum_range_add]
-  have h1 : ∑ o ∈ range base, (if base ≤ o ∧ o < base + 25 then f o else 0) = 0 :=
-    Finset.sum_eq_zero fun o ho ↦ by rw [if_neg (by have := Finset.mem_range.1 ho; omega)]
-  have h3 : ∑ o ∈ range m, (if base ≤ base + (25 + o) ∧ base + (25 + o) < base + 25 then
-      f (base + (25 + o)) else 0) = 0 :=
-    Finset.sum_eq_zero fun o _ ↦ by rw [if_neg (by omega)]
-  rw [h1, h3, zero_add, add_zero]
-  exact Finset.sum_congr rfl fun l hl ↦ by
-    rw [if_pos (by have := Finset.mem_range.1 hl; omega)]
-
-theorem FmF_nil (h : ℕ) (col : ℕ → K) (inst : List E2) {base : ℕ} (hb : base + 25 ≤ 64)
-    (rseg : E2) (rlane : List E2) :
-    FmF h col inst base rseg rlane [] =
-      (1 + rseg) * ∑ l ∈ range 25, eqAtF rlane l * stepMleK h inst (fun x ↦ col (x + 2 ^ h * (base + l))) := by
-  rw [FmF, cubeSumF_nil]
-  have hu : ∀ u ∈ range (2 ^ 6), WmF base rseg rlane (bitsF u 6) * QmF h col inst (bitsF u 6) =
-      (if base ≤ u ∧ u < base + 25 then (1 + rseg) * eqAtF rlane (u - base) *
-        stepMleK h inst (fun x ↦ col (x + 2 ^ h * u)) else 0) := by
-    intro u hu
-    have hu' := Finset.mem_range.1 hu
-    rw [WmF, QmF, sum_eqAtF_bitsF hu', sum_eqAtF_bitsF hu', wmF]
-    split_ifs <;> simp
-  rw [Finset.sum_congr rfl hu, sum_window hb, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun l _ ↦ ?_
-  rw [Nat.add_sub_cancel_left]; ring
-
-theorem WmF_eq {base : ℕ} (hb : base + 25 ≤ 64) (rseg : E2) (rlane pt : List E2) :
-    WmF base rseg rlane pt = midWt base rseg rlane pt := by
-  rw [WmF, midWt]
-  have : ∀ o, eqAtF pt o * wmF base rseg rlane o =
-      if base ≤ o ∧ o < base + 25 then (1 + rseg) * (eqAtF pt o * eqAtF rlane (o - base)) else 0 := by
-    intro o; rw [wmF]; split_ifs <;> ring
-  rw [Finset.sum_congr rfl fun o _ ↦ this o, sum_window hb, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun l _ ↦ by rw [Nat.add_sub_cancel_left]
-
-theorem QmF_full {h : ℕ} (col : ℕ → K) {inst pt : List E2} (ha : inst.length = h)
-    (hpt : pt.length = 6) : QmF h col inst pt = stepMleK (h + 6) (inst ++ pt) col := by
-  rw [stepMleK, ← hpt, col_splitF ha, QmF, hpt]
-  rfl
-
-/-! ## Groups within `εS` -/
+/-! ## Groups within `εS` (also used by `Lvm6KMultiHead`) -/
 
 theorem errG_zero_one : errG 0 1 = ((2 : ℝ≥0∞) ^ 128)⁻¹ := by simp [errG]
 
@@ -114,127 +35,253 @@ theorem εS_lt_one : εS < 1 := by
 theorem grp_lt {c g : ℕ} (h : grpEps 1 c g ≤ epsS) : (2 : ℝ≥0∞)⁻¹ ^ g * ((c : ℕ) * errG 0 1) < 1 :=
   lt_of_le_of_lt ((le_of_eq (add_zero _).symm).trans (grp_le h)) εS_lt_one
 
-/-! ## The head in the doom calculus -/
+/-- Appending a `0` coordinate restricts a cube sum to its lower half. -/
+theorem sum_eqAtF_append_zero {n : ℕ} {p : List E2} (hp : p.length = n) (f : ℕ → E2) :
+    ∑ x ∈ range (2 ^ (n + 1)), eqAtF (p ++ [0]) x * f x = ∑ x ∈ range (2 ^ n), eqAtF p x * f x := by
+  have hs := col_splitF (h := n) (a := p) (s := [(0 : E2)]) hp f
+  simp only [List.length_singleton, pow_one] at hs
+  rw [hs, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [eqAtF]
+
+/-! ## `Shape.tape` indexing and the first claim -/
+
+theorem stAt_statesOfS_tape (P : ℕ) (I : ℕ → KeccakState) (d z i j : ℕ) :
+    stAt (statesOfS Shape.tape P (fun _ x ↦ I x) d) P z i j =
+      sbit (roundsFrom 0 (24 - d) (I (i + 16 * z))) j := by
+  have h := Nat.mod_add_div z (2 ^ P)
+  have e : i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P) = i + 16 * z := by
+    calc i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P)
+        = i + 16 * (z % 2 ^ P + 2 ^ P * (z / 2 ^ P)) := by rw [pow_add]; ring
+      _ = i + 16 * z := by rw [h]
+  show sbit (roundsFrom (24 * 0) (24 - d)
+    (I (i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P)))) j = _
+  rw [e, Nat.mul_zero]
+
+theorem firstClaimT_shape {P : ℕ} {inst lanesPt output : List E2} (hi : inst.length = P + 5) :
+    ClaimShapeF P (firstClaimT inst lanesPt output) := by
+  simp only [ClaimShapeF, firstClaimT, eqKernelF_length, List.length_take, List.length_drop, hi]
+  refine ⟨by norm_num, by omega, ?_⟩
+  rw [firstWeightsF, List.length_map, List.length_range]; rfl
+
+theorem firstClaimT_sum {F : Type} [Field F] [Algebra K F]
+    (P : ℕ) (I : ℕ → KeccakState) {inst lanesPt : List F}
+    (hi : inst.length = P + 5) (hl : lanesPt.length = 5) (output : List F) :
+    claimSumF (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P
+        (firstClaimT inst lanesPt output).point
+        (firstClaimT inst lanesPt output).mu
+        (firstClaimT inst lanesPt output).weights =
+      ∑ l ∈ range 25, eqAtF lanesPt l *
+        stepMleK (P + 5) inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) := by
+  have ht : (inst.take 4).length = 4 := by simp [hi]
+  have hd : (inst.drop 4).length = P + 1 := by simp [hi]
+  simp only [firstClaimT, claimSumF]
+  have hinner : ∀ z ∈ range (2 ^ (P + 1)), ∀ i ∈ range 16,
+      (eqKernelF (inst.take 4)).getD i 0 *
+        ∑ j ∈ range 1600, (firstWeightsF lanesPt).getD j 0 *
+          bitF (stAt (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P z i j) =
+      eqAtF (inst.take 4) i *
+        ∑ l ∈ range 25, eqAtF lanesPt l * kF (laneWord (roundsFrom 0 24 (I (i + 16 * z))) l) := by
+    intro z _ i hi'
+    have hi16 : i < 16 := Finset.mem_range.1 hi'
+    rw [eqKernelF_getD, ht, ite_eq_left (by omega)]
+    refine congrArg (eqAtF (inst.take 4) i * ·) ?_
+    have hbit : ∀ j ∈ range 1600,
+        (firstWeightsF lanesPt).getD j 0 *
+          bitF (stAt (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P z i j) =
+        (firstWeightsF lanesPt).getD j 0 *
+          bitF (sbit (roundsFrom 0 24 (I (i + 16 * z))) j) := fun j _ ↦ by
+      rw [stAt_statesOfS_tape, Nat.sub_zero]
+    rw [Finset.sum_congr rfl hbit]
+    exact sum_firstWeightsK hl (roundsFrom 0 24 (I (i + 16 * z)))
+  have h1 : ∑ z ∈ range (2 ^ (P + 1)), eqAtF (inst.drop 4) z *
+      ∑ i ∈ range 16, (eqKernelF (inst.take 4)).getD i 0 *
+        ∑ j ∈ range 1600, (firstWeightsF lanesPt).getD j 0 *
+          bitF (stAt (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P z i j) =
+      ∑ z ∈ range (2 ^ (P + 1)), eqAtF (inst.drop 4) z *
+        ∑ i ∈ range 16, eqAtF (inst.take 4) i *
+          ∑ l ∈ range 25, eqAtF lanesPt l * kF (laneWord (roundsFrom 0 24 (I (i + 16 * z))) l) :=
+    Finset.sum_congr rfl fun z hz ↦ congrArg _ (Finset.sum_congr rfl fun i hi' ↦ hinner z hz i hi')
+  rw [h1]
+  have hcol := col_splitF (h := 4) (a := inst.take 4) (s := inst.drop 4) ht
+    (fun x ↦ ∑ l ∈ range 25, eqAtF lanesPt l * kF (laneWord (roundsFrom 0 24 (I x)) l))
+  rw [List.take_append_drop, hd, show 4 + (P + 1) = P + 5 by omega,
+    show (2 : ℕ) ^ 4 = 16 by rfl] at hcol
+  rw [← hcol]
+  simp only [stepMleK, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun x _ ↦ by ring
+
+/-! ## Single-segment start mismatch table (`25` lanes in a `2^5` cube) -/
+
+/-- All 25 output lanes of `roundsFrom 0 24 (I ·)` match `output` at `inst`. -/
+def outClaimsTrue1 {F : Type} [Field F] [Algebra K F] (κ : ℕ) (I : ℕ → KeccakState)
+    (inst output : List F) : Prop :=
+  ∀ l < 25, stepMleK κ inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) = output.getD l 0
+
+/-- The 25 lane mismatches, padded to `32` (`2^5`). -/
+def startDelta1 {F : Type} [Field F] [Algebra K F] (κ : ℕ) (I : ℕ → KeccakState)
+    (inst output : List F) (l : ℕ) : F :=
+  if l < 25 then stepMleK κ inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) + output.getD l 0 else 0
+
+theorem claims_of_zeroOn1 {F : Type} [Field F] [Algebra K F] [CharP F 2]
+    (κ : ℕ) (I : ℕ → KeccakState) (inst output : List F)
+    (hz : ZeroOnF (startDelta1 κ I inst output) [] 5) :
+    outClaimsTrue1 κ I inst output := by
+  rw [zeroOnF_nil] at hz
+  intro l hl
+  have h := hz l (by omega)
+  rw [startDelta1, if_pos hl] at h
+  exact addF_eq_zero_iff.1 h
+
+theorem zeroOn_of_firstT {F : Type} [Field F] [Algebra K F] [CharP F 2]
+    (P : ℕ) (I : ℕ → KeccakState) {inst lanesPt output : List F}
+    (hi : inst.length = P + 5) (hl : lanesPt.length = 5) (ho : output.length = 25)
+    (htrue : ClaimTrueF (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P (firstClaimT inst lanesPt output)) :
+    ZeroOnF (startDelta1 (P + 5) I inst output) lanesPt 5 := by
+  rw [zeroOnF_full _ hl]
+  rw [ClaimTrueF, firstClaimT_sum P I hi hl] at htrue
+  have hdot : dotF ((eqKernelF lanesPt).take 25) output =
+      ∑ l ∈ range 25, eqAtF lanesPt l * output.getD l 0 := by
+    rw [dotF_eq _ _ (by simp [eqKernelF_length, hl, ho])]
+    simp only [List.length_take, eqKernelF_length, hl]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    have hl'' := Finset.mem_range.1 hl'
+    rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left (by omega),
+      ← List.getD_eq_getElem?_getD, eqKernelF_getD, hl, ite_eq_left (by omega)]
+  change dotF ((eqKernelF lanesPt).take 25) output = _ at htrue
+  rw [hdot] at htrue
+  rw [show 2 ^ 5 = 25 + 7 from rfl, Finset.sum_range_add]
+  have hzero : ∑ x ∈ range 7, eqAtF lanesPt (25 + x) * startDelta1 (P + 5) I inst output (25 + x) = 0 :=
+    Finset.sum_eq_zero fun x _ ↦ by rw [startDelta1, if_neg (by omega), mul_zero]
+  rw [hzero, add_zero]
+  have hsum : ∑ l ∈ range 25, eqAtF lanesPt l * startDelta1 (P + 5) I inst output l =
+      ∑ l ∈ range 25, eqAtF lanesPt l * stepMleK (P + 5) inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) +
+      ∑ l ∈ range 25, eqAtF lanesPt l * output.getD l 0 := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    rw [startDelta1, if_pos (Finset.mem_range.1 hl'), mul_add]
+  rw [hsum, ← htrue, CharTwo.add_self_eq_zero]
+
+/-! ## K1z: the first claim at the lane point `(r₀, r₁, 0, 0, 0)` (output lanes `0–3`) -/
+
+theorem eqAtF_zeros3T {v : ℕ} (hv : v < 8) : eqAtF ([0, 0, 0] : List E2) v = if v = 0 then 1 else 0 := by
+  interval_cases v <;> simp [eqAtF_succ]
+
+/-- On the 32 lane indices the K1z lane point's `eq` is `a`'s on lanes `0–3` and zero above. -/
+theorem eqAtF_lanePt2T {a : List E2} (ha : a.length = 2) {l : ℕ} (hl : l < 32) :
+    eqAtF (a ++ [0, 0, 0]) l = if l < 4 then eqAtF a l else 0 := by
+  rw [eqAtF_append, ha, show (2 : ℕ) ^ 2 = 4 from rfl, eqAtF_zeros3T (by omega)]
+  by_cases h : l < 4
+  · rw [if_pos (by omega), if_pos h, mul_one]
+  · rw [if_neg (by omega), if_neg h, mul_zero]
+
+/-- A sum over the 25 lanes at the K1z lane point is a sum over lanes `0–3` at `a`. -/
+theorem sum25_lanePt2T {a : List E2} (ha : a.length = 2) (f : ℕ → E2) :
+    ∑ l ∈ range 25, eqAtF (a ++ [0, 0, 0]) l * f l = ∑ l ∈ range 4, eqAtF a l * f l := by
+  rw [show 25 = 4 + 21 from rfl, Finset.sum_range_add]
+  have h21 : ∑ x ∈ range 21, eqAtF (a ++ [0, 0, 0]) (4 + x) * f (4 + x) = 0 :=
+    Finset.sum_eq_zero fun x hx ↦ by
+      have hx' := Finset.mem_range.1 hx
+      rw [eqAtF_lanePt2T ha (by omega), if_neg (by omega), zero_mul]
+  rw [h21, add_zero]
+  exact Finset.sum_congr rfl fun l hl ↦ by
+    rw [eqAtF_lanePt2T ha (by have := Finset.mem_range.1 hl; omega), if_pos (Finset.mem_range.1 hl)]
+
+/-- The digest lanes `0–3` of `roundsFrom 0 24 (I ·)` match `output` at `inst` (all the tree reads). -/
+def outClaimsTrue4 (κ : ℕ) (I : ℕ → KeccakState) (inst output : List E2) : Prop :=
+  ∀ l < 4, stepMleK κ inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) = output.getD l 0
+
+/-- The 4 digest-lane mismatches (`2^2`). -/
+def startDelta4 (κ : ℕ) (I : ℕ → KeccakState) (inst output : List E2) (l : ℕ) : E2 :=
+  if l < 4 then stepMleK κ inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) + output.getD l 0 else 0
+
+theorem claims_of_zeroOn4 (κ : ℕ) (I : ℕ → KeccakState) (inst output : List E2)
+    (hz : ZeroOnF (startDelta4 κ I inst output) [] 2) :
+    outClaimsTrue4 κ I inst output := by
+  rw [zeroOnF_nil] at hz
+  intro l hl
+  have h := hz l (by omega)
+  rw [startDelta4, if_pos hl] at h
+  exact addF_eq_zero_iff.1 h
+
+/-- **K1z zero test**: a true first claim at `a ++ [0, 0, 0]` puts the 4 digest-lane mismatches' MLE to zero at `a`. -/
+theorem zeroOn_of_firstT4 (P : ℕ) (I : ℕ → KeccakState) {inst a output : List E2}
+    (hi : inst.length = P + 5) (ha : a.length = 2) (ho : output.length = 25)
+    (htrue : ClaimTrueF (statesOfS Shape.tape P (fun _ x ↦ I x) 0) P
+      (firstClaimT inst (a ++ [0, 0, 0]) output)) :
+    ZeroOnF (startDelta4 (P + 5) I inst output) a 2 := by
+  have hl : (a ++ [0, 0, 0]).length = 5 := by simp [ha]
+  rw [zeroOnF_full _ ha]
+  rw [ClaimTrueF, firstClaimT_sum P I hi hl] at htrue
+  have hdot : dotF ((eqKernelF (a ++ [0, 0, 0])).take 25) output =
+      ∑ l ∈ range 25, eqAtF (a ++ [0, 0, 0]) l * output.getD l 0 := by
+    rw [dotF_eq _ _ (by simp [eqKernelF_length, hl, ho])]
+    simp only [List.length_take, eqKernelF_length, hl]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    have hl'' := Finset.mem_range.1 hl'
+    rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left (by omega),
+      ← List.getD_eq_getElem?_getD, eqKernelF_getD, hl, ite_eq_left (by omega)]
+  change dotF ((eqKernelF (a ++ [0, 0, 0])).take 25) output = _ at htrue
+  rw [hdot, sum25_lanePt2T ha, sum25_lanePt2T ha] at htrue
+  rw [show (2 : ℕ) ^ 2 = 4 from rfl]
+  have hsum : ∑ l ∈ range 4, eqAtF a l * startDelta4 (P + 5) I inst output l =
+      ∑ l ∈ range 4, eqAtF a l * stepMleK (P + 5) inst (fun x ↦ laneWord (roundsFrom 0 24 (I x)) l) +
+      ∑ l ∈ range 4, eqAtF a l * output.getD l 0 := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    rw [startDelta4, if_pos (Finset.mem_range.1 hl'), mul_add]
+  rw [hsum, ← htrue, CharTwo.add_self_eq_zero]
+
+/-! ## The zero-midstate `16:1` RMFE head in the doom calculus -/
 
 variable {β : Type} {C : List Ev → Set β} [Finite β]
 
-/-- What the head leaves: the lengths, and doom of "the claim after the layers holds of the inputs
-`I` and the middle word claim holds". -/
-abbrev HeadPost (P : ℕ) (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K) (R : β → Prop)
-    (inst : List E2) (out : HeadOut) (hist : List Ev) : Prop :=
-  out.sl.length = 6 ∧ ClaimShapeF P out.claim ∧ out.ϱm.length = 6 ∧
-    Doomed C (fun q ↦ ClaimTrueF (statesOfS Shape.v1 P (I q) 12) P out.claim ∧
-      stepMleK (P + 4 + 6) (inst ++ out.ϱm) (col q) = out.cout ∧ R q) hist
+/-- What the zero-midstate tree head leaves: `lanes.length = 5`, `ClaimShapeF P`, and doom of
+"the claim after 24 layers holds of the inputs `I`". -/
+abbrev HeadPost (P : ℕ) (I : β → ℕ → KeccakState) (R : β → Prop)
+    (out : TreeHeadOut) (hist : List Ev) : Prop :=
+  out.lanes.length = 5 ∧ ClaimShapeF P out.claim ∧
+    Doomed C (fun q ↦ ClaimTrueF (statesOfS Shape.tape P (fun _ x ↦ I q x) 24) P out.claim ∧ R q) hist
 
-/-- `kHead6` with `c_st`'s read and the layers' shape written out. -/
-def kHead6Flat (P base : ℕ) (inst output : List E2) : VerifierProgram HeadOut :=
-  gPoint gSeg 5 >>= fun sl ↦
-  VerifierProgram.readScalar >>= fun c ↦
-  layers6Sh Shape.v1 (Shape.v1.logSteps P) (List.range' 0 (11 + 1))
-    (firstClaimSF Shape.v1 inst (sl.take 1) (sl.drop 1) output (e2OfE c)) >>= fun claim ↦
-  sumcheckE2 gC2 (e2OfE c) 3 (List.replicate 6 none) >>= fun om ↦
-  e2Read >>= fun cout ↦
-  VerifierProgram.require (midWt base (sl.headD 0) (sl.drop 1) om.1 * cout = om.2) >>= fun _ ↦
-  pure ⟨sl, e2OfE c, claim, om.1, cout⟩
+def kHead6Flat (P : ℕ) (inst output : List E2) : VerifierProgram TreeHeadOut :=
+  gPoint gSeg 4 >>= fun lanes ↦
+  layers6Sh Shape.tape (Shape.tape.logSteps P) (List.range' 0 (23 + 1))
+    (firstClaimT inst (lanes.take 2 ++ [0, 0, 0]) output) >>=
+    fun claim ↦
+  pure ⟨lanes, claim⟩
 
-theorem kHead6_flat (P base : ℕ) (inst output : List E2) :
-    kHead6 P base inst output = kHead6Flat P base inst output := by
-  have h : List.range 12 = List.range' 0 (11 + 1) := by rw [List.range_eq_range']
-  simp only [kHead6, kHead6Flat, layers6_eq, h]
-  rfl
-
-theorem take_one_eq {sl : List E2} (h : sl.length = 6) : sl.take 1 = [sl.headD 0] := by
-  match sl, h with
-  | a :: _, _ => rfl
+theorem kHead6_flat (P : ℕ) (inst output : List E2) :
+    kHead6 (P + 5) inst output = kHead6Flat P inst output := by
+  have h : List.range 24 = List.range' 0 (23 + 1) := by rw [List.range_eq_range']
+  simp only [kHead6, kHead6Flat, h, layers6_eq, Shape.tape_logSteps]
 
 open Classical in
-/-- **Rows 6–9** (`kHead6`): from doom of the start claims at `inst` on the inputs `I` (segment 1's
-lanes are the table's slots `base + ℓ`) to `HeadPost`. Lead `0`; groups: the start `G(3) D(5)`
-(numerator 6), the layers', the six slot rounds `(2, 2)`; the follower's `T` after `c_out`. -/
+/-- **Zero-midstate `16:1` RMFE head (`kHead6 (P + 5)`, `Shape.tape`)**: from doom of
+`outClaimsTrue1 ∧ R` to `HeadPost`. -/
 noncomputable def headSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
-    (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K) (P base : ℕ) (hb : base + 25 ≤ 64)
-    (hI : ∀ q x, ∀ l < 25, laneWord (I q 1 x) l = col q (x + 2 ^ (P + 4) * (base + l)))
-    {inst output : List E2} (hi : inst.length = P + 4) (ho : output.length = 25) {T : ℝ≥0∞}
-    (hT : T ≤ εS) :
-    Spec (kHead6 P base inst output)
-      (Doomed C (fun q ↦ outClaimsTrueMidV (P + 4) (I q) inst output ∧
-        midAgreeV (P + 4) (I q) inst ∧ R q))
-      (HeadPost (C := C) P I col R inst) εS 0 T :=
-  Spec.congr (kHead6_flat P base inst output).symm <|
-  let δ : β → ℕ → E2 := fun q ↦ startDeltaV (P + 4) (I q) inst output
-  ((gPointSpec (T := 0) hst hcard (g := gSeg) (by norm_num) 5 (ZeroAliveF δ R 6) (errG 0 1)
-      (fun acc q hq ↦ zeroAliveG_escape (g := 0) (by norm_num) δ R 6 acc q hq)
+    (I : β → ℕ → KeccakState) (P : ℕ)
+    {inst output : List E2} (hi : inst.length = P + 5) (ho : output.length = 25) {T : ℝ≥0∞}
+    (hT : errG gC2 2 + T ≤ εS) :
+    Spec (kHead6 (P + 5) inst output)
+      (Doomed C (fun q ↦ outClaimsTrue4 (P + 5) (I q) inst output ∧ R q))
+      (HeadPost (C := C) P I R) εS 0 T :=
+  Spec.congr (kHead6_flat P inst output).symm <|
+  let δ : β → ℕ → E2 := fun q ↦ startDelta4 (P + 5) (I q) inst output
+  -- K1z: five coordinates drawn, the zero test reads the first two (`ZeroAliveTakeF … 2`).
+  ((gPointSpec (T := 0) hst hcard (g := gSeg) (by norm_num) 4 (ZeroAliveTakeF δ R 2) (errG 0 1)
+      (fun acc q hq ↦ zeroAliveTakeG_escape (g := 0) (by norm_num) δ R 2 acc q hq)
       εS_lt_one (grp_le (by unfold grpEps epsS; norm_num))).mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨_, hz, hR⟩ ↦ by
-      obtain ⟨h1, h2⟩ := claims_of_zeroOnV (P + 4) (I q) inst output hz
-      exact ⟨h1, h2, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun sl ↦
-  if hsl : sl.length = 6 then
-    have hs : (sl.take 1).length = 0 + 1 := by simp [hsl]
-    have hl : (sl.drop 1).length = 4 + 1 := by simp [hsl]
-    ((doomRead (T := 0) hst (fun q ↦ ZeroAliveF δ R 6 sl q) zero_le).mono (fun _ hd ↦ hd.2)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun c ↦
-    ((layersSpec6 (T := 0) Shape.v1_ok hst hcard
-        (fun q ↦ OpenTrueV (P + 4) (I q) inst (sl.take 1) (sl.drop 1) (e2OfE c) ∧ R q)
-        I P errG_c2' 11 0 rfl _ (firstClaimSV_shape (e2OfE c) hi hs)).mono
-      (fun _ hd ↦ Doomed.mono hd fun q ⟨hct, hop, hR⟩ ↦
-        ⟨hsl.le, by
-          have := zeroOn_of_firstV P (I q) hi hs hl ho _ hop hct
-          rwa [List.take_append_drop] at this, hR⟩)
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨_, hz, hR⟩ ↦ ⟨claims_of_zeroOn4 (P + 5) (I q) inst output hz, hR⟩)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun lanes ↦
+  if hl : lanes.length = 5 then
+    have ha : (lanes.take 2).length = 2 := by simp [hl]
+    ((layersSpec6 (T := T) Shape.tape_ok hst hcard R (fun q _ x ↦ I q x) P hT 23 0 rfl
+        (firstClaimT inst (lanes.take 2 ++ [0, 0, 0]) output) (firstClaimT_shape hi)).mono
+      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hct, hR⟩ ↦
+        ⟨ha.le, zeroOn_of_firstT4 P (I q) hi ha ho hct, hR⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun claim ↦
-    if hc : ClaimShapeF P claim then
-      let R' : β → Prop := fun q ↦ ClaimTrueF (statesOfS Shape.v1 P (I q) 12) P claim ∧ R q
-      ((sumcheckGSpec (T := 0) hst hcard R' (FmF_plain (P + 4) col inst base (sl.headD 0) (sl.drop 1))
-          (count := 3) (by norm_num) (by norm_num) (g := gC2) (by norm_num) errG_c2 6 [] (e2OfE c)
-          (by simp)).mono
-        (fun _ (hd : ClaimShapeF P claim ∧ Doomed C _ _) ↦ Doomed.mono hd.2 fun q ⟨hv, hct, hR⟩ ↦
-          ⟨hct, by
-            have hsum : ∑ l ∈ range 25, eqAtF (sl.drop 1) l *
-                stepMleK (P + 4) inst (fun x ↦ col q (x + 2 ^ (P + 4) * (base + l))) =
-                ∑ l ∈ range 25, eqAtF (sl.drop 1) l *
-                stepMleK (P + 4) inst (fun x ↦ laneWord (I q 1 x) l) :=
-              Finset.sum_congr rfl fun l hl' ↦ by
-                rw [show (fun x ↦ col q (x + 2 ^ (P + 4) * (base + l))) =
-                  (fun x ↦ laneWord (I q 1 x) l) from
-                    funext fun x ↦ (hI q x l (Finset.mem_range.1 hl')).symm]
-            rw [OpenTrueV, hv, FmF_nil (P + 4) (col q) inst hb, hsum, take_one_eq hsl]
-            simp [eqAtF], hR⟩)
-        (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun om ↦
-      if hom : om.1.length = 6 then
-        ((e2ReadSpec (T := T) hst _ hT).mono (fun _ hd ↦ hd.2) (fun _ _ h ↦ h) le_rfl le_rfl
-          le_rfl).bind' fun cout ↦
-        (Spec.require
-          (Pre := Doomed C (fun q ↦ om.2 = FmF (P + 4) (col q) inst base (sl.headD 0) (sl.drop 1)
-            ([] ++ om.1) ∧ R' q))
-          (Post := fun _ h ↦ Doomed C (fun q ↦ ClaimTrueF (statesOfS Shape.v1 P (I q) 12) P claim ∧
-            stepMleK (P + 4 + 6) (inst ++ om.1) (col q) = cout ∧ R q) h)
-          fun _ hd hcheck ↦ Doomed.mono hd fun q ⟨hct, hcol, hR⟩ ↦ ⟨by
-            rw [List.nil_append, FmF, cubeSumF_full _ hom, ← hcheck, WmF_eq hb,
-              QmF_full _ hi hom, hcol], hct, hR⟩).bind' fun _ ↦
-        (Spec.ret (Post := HeadPost (C := C) P I col R inst)
-          (⟨sl, e2OfE c, claim, om.1, cout⟩ : HeadOut)).mono
-          (fun _ hd ↦ ⟨hsl, hc, hom, hd⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-      else Spec.dead.mono (fun _ hd ↦ hom hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-    else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hsl hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
-end Lvm6.K
-
-/-! ## The tree batch's inputs -/
-
-namespace Lvm6.K
-
-open LeanVM.Parameters LeanVM.Semantics
-open LeanVM.Protocol.KeccakGkr (laneWord)
-
-/-- **The tree batch's GKR inputs**: segment 0 is the input map of the slots (`inTree`, not
-committed), segment 1 the committed middle state (`midTree`, slots `8 … 32`). -/
-def Itree (κ : ℕ) (q : Stack) (m x : ℕ) : KeccakState := if m = 0 then inTree κ q x else midTree κ q x
-
-theorem laneWord_Itree_one (κ : ℕ) (q : Stack) (x : ℕ) {l : ℕ} (hl : l < 25) :
-    laneWord (Itree κ q 1 x) l = q (x + 2 ^ κ * (8 + l)) := by
-  rw [Itree, if_neg one_ne_zero, laneWord, midTree, LeanVM.Protocol.KeccakGkr.lane_eq _ hl,
-    Vector.getElem_ofFn]
-  rfl
+    (Spec.ret (Post := HeadPost (C := C) P I R) (⟨lanes, claim⟩ : TreeHeadOut)).mono
+      (fun _ hd ↦ ⟨hl, hd.1, hd.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ hd ↦ hl hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 end Lvm6.K
