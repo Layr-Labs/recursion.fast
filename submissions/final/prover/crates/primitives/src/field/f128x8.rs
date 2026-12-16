@@ -23,11 +23,11 @@ use super::gf2_64x2::{F128, F128Unreduced};
     target_feature = "avx2",
     not(target_feature = "avx512f")
 ))]
-pub use avx2::{F64x8, F128x8, Prod8};
+pub use avx2::{Dot8, Dot8Raw, F64x8, F128x8, Prod8};
 #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
-pub use avx512::{Acc8, F64x8, F128x8};
+pub use avx512::{Acc8, Dot8, Dot8Raw, F64x8, F128x8};
 #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx2")))]
-pub use portable::{F64x8, F128x8, Prod8};
+pub use portable::{Dot8, Dot8Raw, F64x8, F128x8, Prod8};
 #[cfg(not(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f")))]
 pub use sum::Acc8;
 
@@ -99,6 +99,18 @@ mod portable {
             let (even, odd) = even_odd(&a.0, &b.0);
             (Self(even), Self(odd))
         }
+
+        /// Multiply every lane by `y` (`y^2 = x*y + 1`).
+        #[inline]
+        pub fn mul_by_y(self) -> Self {
+            Self(self.0.map(F128::mul_by_y))
+        }
+
+        /// True iff every lane is `F128::ZERO`.
+        #[inline]
+        pub fn is_all_zero(self) -> bool {
+            self.0.iter().all(|e| e.is_zero())
+        }
     }
 
     impl core::ops::Mul for F128x8 {
@@ -130,8 +142,20 @@ mod portable {
 
     impl F64x8 {
         #[inline]
+        pub fn splat(k: F64) -> Self {
+            Self([k; 8])
+        }
+
+        #[inline]
         pub fn from_array(k: &[F64; 8]) -> Self {
             Self(*k)
+        }
+
+        /// `([a0, a2, a4, a6, b0, b2, b4, b6], [a1, a3, a5, a7, b1, b3, b5, b7])`.
+        #[inline]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            let (even, odd) = even_odd(&a.0, &b.0);
+            (Self(even), Self(odd))
         }
     }
 
@@ -149,6 +173,18 @@ mod portable {
         #[inline]
         pub fn mul_base_unreduced(self, k: F64x8) -> Prod8 {
             Prod8(core::array::from_fn(|i| self.0[i].mul_base_unreduced(k.0[i])))
+        }
+
+        /// Multiply even lanes by `k` and leave odd lanes unchanged.
+        #[inline]
+        pub fn mul_base_even(self, k: F64x8) -> Self {
+            Self(core::array::from_fn(|i| {
+                if i % 2 == 0 {
+                    self.0[i].mul_base(k.0[i])
+                } else {
+                    self.0[i]
+                }
+            }))
         }
     }
 
@@ -201,6 +237,25 @@ mod portable {
             self
         }
     }
+
+    #[derive(Clone, Copy, Debug)]
+    pub struct Dot8(Prod8);
+
+    impl Dot8 {
+        pub const ZERO: Self = Self(Prod8::ZERO);
+
+        #[inline(always)]
+        pub fn add_mul(&mut self, a: F128x8, b: F128x8) {
+            self.0 ^= a.mul_unreduced(b);
+        }
+
+        #[inline]
+        pub fn reduce(self) -> F128 {
+            self.0.reduce()
+        }
+    }
+
+    pub type Dot8Raw = Dot8;
 }
 
 /// The dot-product accumulator on a target without the AVX-512 multiplier.
@@ -388,6 +443,18 @@ mod avx2 {
             }))
         }
 
+        /// Multiply even lanes by `k` and leave odd lanes unchanged.
+        #[inline(always)]
+        pub fn mul_base_even(self, k: F64x8) -> Self {
+            let mut arr = self.to_array();
+            let ks = [k.0[0].to_array(), k.0[1].to_array()];
+            for h in 0..2 {
+                arr[4 * h] = arr[4 * h].mul_base(ks[h][0]);
+                arr[4 * h + 2] = arr[4 * h + 2].mul_base(ks[h][2]);
+            }
+            Self::from_array(&arr)
+        }
+
         /// `([a0, a2, a4, a6, b0, b2, b4, b6], [a1, a3, a5, a7, b1, b3, b5, b7])`.
         #[inline(always)]
         pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
@@ -450,6 +517,35 @@ mod avx2 {
         pub fn halves(self) -> [F128x4; 2] {
             self.0
         }
+
+        /// Multiply every lane by `y` (`y^2 = x*y + 1`).
+        #[inline(always)]
+        pub fn mul_by_y(self) -> Self {
+            // SAFETY: the module's cfg enables avx2.
+            unsafe {
+                let zero = _mm256_setzero_si256();
+                let poly = _mm256_set1_epi64x(0x1B);
+                Self(self.0.map(|h| {
+                    let [c0, c1] = h.0;
+                    let carry = _mm256_cmpgt_epi64(zero, c1);
+                    let gx = _mm256_xor_si256(_mm256_slli_epi64::<1>(c1), _mm256_and_si256(carry, poly));
+                    F128x4([c1, _mm256_xor_si256(c0, gx)])
+                }))
+            }
+        }
+
+        /// True iff every lane is `F128::ZERO`.
+        #[inline(always)]
+        pub fn is_all_zero(self) -> bool {
+            // SAFETY: the module's cfg enables avx2.
+            unsafe {
+                let acc = _mm256_or_si256(
+                    _mm256_or_si256(self.0[0].0[0], self.0[0].0[1]),
+                    _mm256_or_si256(self.0[1].0[0], self.0[1].0[1]),
+                );
+                _mm256_testz_si256(acc, acc) != 0
+            }
+        }
     }
 
     impl core::ops::Add for F128x8 {
@@ -480,9 +576,30 @@ mod avx2 {
 
     impl F64x8 {
         #[inline(always)]
+        pub fn splat(k: F64) -> Self {
+            Self([F64x4::splat(k); 2])
+        }
+
+        #[inline(always)]
         pub fn from_array(k: &[F64; 8]) -> Self {
             let (halves, _) = k.as_chunks::<4>();
             Self([F64x4::load(&halves[0]), F64x4::load(&halves[1])])
+        }
+
+        /// `([a0, a2, a4, a6, b0, b2, b4, b6], [a1, a3, a5, a7, b1, b3, b5, b7])`.
+        #[inline(always)]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            let [a0, a1] = a.0.map(F64x4::to_array);
+            let [b0, b1] = b.0.map(F64x4::to_array);
+            let even = [
+                F64x4::new([a0[0], a0[2], a1[0], a1[2]]),
+                F64x4::new([b0[0], b0[2], b1[0], b1[2]]),
+            ];
+            let odd = [
+                F64x4::new([a0[1], a0[3], a1[1], a1[3]]),
+                F64x4::new([b0[1], b0[3], b1[1], b1[3]]),
+            ];
+            (Self(even), Self(odd))
         }
     }
 
@@ -530,6 +647,25 @@ mod avx2 {
             self
         }
     }
+
+    #[derive(Clone, Copy, Debug)]
+    pub struct Dot8(Prod8);
+
+    impl Dot8 {
+        pub const ZERO: Self = Self(Prod8::ZERO);
+
+        #[inline(always)]
+        pub fn add_mul(&mut self, a: F128x8, b: F128x8) {
+            self.0 ^= a.mul_unreduced(b);
+        }
+
+        #[inline]
+        pub fn reduce(self) -> F128 {
+            self.0.reduce()
+        }
+    }
+
+    pub type Dot8Raw = Dot8;
 }
 
 #[cfg(all(target_arch = "x86_64", target_feature = "vpclmulqdq", target_feature = "avx512f"))]
@@ -573,8 +709,28 @@ mod avx512 {
 
     impl F64x8 {
         #[inline(always)]
+        pub fn splat(k: F64) -> Self {
+            // SAFETY: the module is compiled only with avx512f enabled.
+            Self(unsafe { _mm512_set1_epi64(k.0 as i64) })
+        }
+
+        #[inline(always)]
         pub fn from_array(k: &[F64; 8]) -> Self {
             Self(load(k, 0))
+        }
+
+        /// `([a0, a2, a4, a6, b0, b2, b4, b6], [a1, a3, a5, a7, b1, b3, b5, b7])`.
+        #[inline(always)]
+        pub fn even_odd(a: Self, b: Self) -> (Self, Self) {
+            // SAFETY: the module is compiled only with avx512f enabled.
+            unsafe {
+                let e_idx = _mm512_setr_epi64(0, 2, 4, 6, 8, 10, 12, 14);
+                let o_idx = _mm512_setr_epi64(1, 3, 5, 7, 9, 11, 13, 15);
+                (
+                    Self(_mm512_permutex2var_epi64(a.0, e_idx, b.0)),
+                    Self(_mm512_permutex2var_epi64(a.0, o_idx, b.0)),
+                )
+            }
         }
     }
 
@@ -596,6 +752,18 @@ mod avx512 {
             Acc8 {
                 even: [e0, e1],
                 odd: [o0, o1],
+            }
+        }
+
+        /// Multiply even lanes by `k` and leave odd lanes unchanged: two carry-less multiplications and one reduction.
+        #[inline(always)]
+        pub fn mul_base_even(self, k: F64x8) -> Self {
+            // SAFETY: the module is compiled only with avx512f, avx512bw, and vpclmulqdq enabled.
+            unsafe {
+                let e0 = _mm512_clmulepi64_epi128::<0x00>(self.lo, k.0);
+                let e1 = _mm512_clmulepi64_epi128::<0x01>(self.lo, k.0);
+                let lo = reduce_lanes512(_mm512_unpacklo_epi64(e0, e1), _mm512_unpackhi_epi64(e0, e1));
+                Self { lo, hi: self.hi }
             }
         }
     }
@@ -670,6 +838,123 @@ mod avx512 {
         }
     }
 
+    /// Compact 2-ZMM unreduced dot-product accumulator (`even ^ odd` folded via `vpternlogq` on every term).
+    #[derive(Clone, Copy, Debug)]
+    pub struct Dot8([__m512i; 2]);
+
+    impl Dot8 {
+        pub const ZERO: Self = Self([from_words([0; 8]); 2]);
+
+        #[inline(always)]
+        pub fn add_mul(&mut self, a: F128x8, b: F128x8) {
+            // SAFETY: module cfg enables avx512f, avx512bw, and vpclmulqdq.
+            // Combine even and odd Karatsuba partials before y-folding so `times_x512` runs once instead of twice.
+            unsafe {
+                let alo_s = _mm512_xor_si512(a.lo, _mm512_shuffle_epi32::<0x4E>(a.lo));
+                let blo_s = _mm512_xor_si512(b.lo, _mm512_shuffle_epi32::<0x4E>(b.lo));
+                let ahi_s = _mm512_xor_si512(a.hi, _mm512_shuffle_epi32::<0x4E>(a.hi));
+                let bhi_s = _mm512_xor_si512(b.hi, _mm512_shuffle_epi32::<0x4E>(b.hi));
+                let p0 = _mm512_xor_si512(
+                    _mm512_clmulepi64_epi128::<0x00>(a.lo, b.lo),
+                    _mm512_clmulepi64_epi128::<0x00>(a.hi, b.hi),
+                );
+                let p1 = _mm512_xor_si512(
+                    _mm512_clmulepi64_epi128::<0x11>(a.lo, b.lo),
+                    _mm512_clmulepi64_epi128::<0x11>(a.hi, b.hi),
+                );
+                let p01 = _mm512_xor_si512(
+                    _mm512_clmulepi64_epi128::<0x00>(alo_s, blo_s),
+                    _mm512_clmulepi64_epi128::<0x00>(ahi_s, bhi_s),
+                );
+                let c0 = _mm512_xor_si512(p0, p1);
+                let tx = times_x512(p1);
+                self.0[0] = _mm512_xor_si512(self.0[0], c0);
+                self.0[1] = _mm512_ternarylogic_epi64::<0x96>(
+                    self.0[1],
+                    _mm512_xor_si512(p01, c0),
+                    tx,
+                );
+            }
+        }
+
+        #[inline]
+        pub fn reduce(self) -> F128 {
+            // SAFETY: module cfg enables avx512f.
+            unsafe { reduce_dot(self) }
+        }
+    }
+
+    impl F128x8 {
+        /// Karatsuba limb sums `(lo ^ swap64(lo), hi ^ swap64(hi))` reusable across multiple `Dot8Raw` terms.
+        #[inline(always)]
+        pub fn karatsuba_sum(self) -> [__m512i; 2] {
+            // SAFETY: module cfg enables avx512f.
+            unsafe {
+                [
+                    _mm512_xor_si512(self.lo, _mm512_shuffle_epi32::<0x4E>(self.lo)),
+                    _mm512_xor_si512(self.hi, _mm512_shuffle_epi32::<0x4E>(self.hi)),
+                ]
+            }
+        }
+    }
+
+    /// 3-ZMM unreduced dot-product accumulator deferring `times_x512` to `reduce()` (9 ops/term with presum).
+    #[derive(Clone, Copy, Debug)]
+    pub struct Dot8Raw([__m512i; 3]);
+
+    impl Dot8Raw {
+        pub const ZERO: Self = Self([from_words([0; 8]); 3]);
+
+        #[inline(always)]
+        pub fn add_mul_presum(&mut self, a: F128x8, a_s: [__m512i; 2], b: F128x8, b_s: [__m512i; 2]) {
+            // SAFETY: module cfg enables avx512f, avx512bw, and vpclmulqdq.
+            unsafe {
+                self.0[0] = _mm512_ternarylogic_epi64::<0x96>(
+                    self.0[0],
+                    _mm512_clmulepi64_epi128::<0x00>(a.lo, b.lo),
+                    _mm512_clmulepi64_epi128::<0x00>(a.hi, b.hi),
+                );
+                self.0[1] = _mm512_ternarylogic_epi64::<0x96>(
+                    self.0[1],
+                    _mm512_clmulepi64_epi128::<0x11>(a.lo, b.lo),
+                    _mm512_clmulepi64_epi128::<0x11>(a.hi, b.hi),
+                );
+                self.0[2] = _mm512_ternarylogic_epi64::<0x96>(
+                    self.0[2],
+                    _mm512_clmulepi64_epi128::<0x00>(a_s[0], b_s[0]),
+                    _mm512_clmulepi64_epi128::<0x00>(a_s[1], b_s[1]),
+                );
+            }
+        }
+
+        #[inline(always)]
+        pub fn add_mul(&mut self, a: F128x8, b: F128x8) {
+            self.add_mul_presum(a, a.karatsuba_sum(), b, b.karatsuba_sum());
+        }
+
+        #[inline]
+        pub fn reduce(self) -> F128 {
+            // SAFETY: module cfg enables avx512f and avx512bw.
+            unsafe {
+                let c0 = _mm512_xor_si512(self.0[0], self.0[1]);
+                let c1 = _mm512_ternarylogic_epi64::<0x96>(self.0[2], c0, times_x512(self.0[1]));
+                reduce_dot(Dot8([c0, c1]))
+            }
+        }
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    fn reduce_dot(dot: Dot8) -> F128 {
+        let coeffs = core::array::from_fn(|i| {
+            let a = dot.0[i];
+            let half = _mm256_xor_si256(_mm512_castsi512_si256(a), _mm512_extracti64x4_epi64::<1>(a));
+            let q = _mm_xor_si128(_mm256_castsi256_si128(half), _mm256_extracti128_si256::<1>(half));
+            [_mm_cvtsi128_si64(q) as u64, _mm_extract_epi64::<1>(q) as u64]
+        });
+        F128Unreduced::from_coeffs(coeffs).reduce()
+    }
+
     #[inline]
     #[target_feature(enable = "avx512f")]
     fn reduce_sum(acc: Acc8) -> F128 {
@@ -720,6 +1005,12 @@ mod avx512 {
             unsafe { load_planes(e) }
         }
 
+        /// Construct directly from pre-packed even (`lo`) and odd (`hi`) 4-lane `F128` vectors.
+        #[inline(always)]
+        pub const fn from_planes(lo: __m512i, hi: __m512i) -> Self {
+            Self { lo, hi }
+        }
+
         #[inline(always)]
         pub fn to_array(self) -> [F128; 8] {
             let mut out = [F128::ZERO; 8];
@@ -757,6 +1048,39 @@ mod avx512 {
             }
             // SAFETY: the module is compiled only with avx512f enabled.
             unsafe { kernel(a, b) }
+        }
+
+        /// Multiply every lane by `y` (`y^2 = x*y + 1`), with zero carry-less multiplications.
+        #[inline(always)]
+        pub fn mul_by_y(self) -> Self {
+            // SAFETY: the module is compiled only with avx512f enabled.
+            unsafe {
+                let zero = _mm512_setzero_si512();
+                let step = |v: __m512i| {
+                    let swapped = _mm512_shuffle_epi32::<0x4E>(v);
+                    let c1_hi = _mm512_unpacklo_epi64(zero, swapped);
+                    let shl1 = _mm512_slli_epi64::<1>(c1_hi);
+                    let msb = _mm512_srli_epi64::<63>(c1_hi);
+                    let t = _mm512_xor_si512(msb, _mm512_slli_epi64::<1>(msb));
+                    let poly = _mm512_xor_si512(t, _mm512_slli_epi64::<3>(t));
+                    _mm512_ternarylogic_epi64::<0x96>(swapped, shl1, poly)
+                };
+                Self {
+                    lo: step(self.lo),
+                    hi: step(self.hi),
+                }
+            }
+        }
+
+        /// True iff every lane is `F128::ZERO`, without unpacking planes.
+        #[inline(always)]
+        pub fn is_all_zero(self) -> bool {
+            // SAFETY: the module is compiled only with avx512f (which implies avx2/avx) enabled.
+            unsafe {
+                let acc = _mm512_or_si512(self.lo, self.hi);
+                let half = _mm256_or_si256(_mm512_castsi512_si256(acc), _mm512_extracti64x4_epi64::<1>(acc));
+                _mm256_testz_si256(half, half) != 0
+            }
         }
     }
 
@@ -906,9 +1230,28 @@ mod tests {
                 core::array::from_fn(|j| F128::from(k0[j] + k1[j]))
             );
             assert_eq!(F128x8::from(ka).to_array(), k0.map(F128::from));
+            assert_eq!(F128x8::from(F64x8::splat(k0[0])).to_array(), [F128::from(k0[0]); 8]);
+            let (ke, ko) = F64x8::even_odd(ka, kb);
+            assert_eq!(
+                F128x8::from(ke).to_array(),
+                core::array::from_fn(|j| F128::from(if j < 4 { k0[2 * j] } else { k1[2 * (j - 4)] }))
+            );
+            assert_eq!(
+                F128x8::from(ko).to_array(),
+                core::array::from_fn(|j| F128::from(if j < 4 { k0[2 * j + 1] } else { k1[2 * (j - 4) + 1] }))
+            );
+            assert_eq!(xa.mul_by_y().to_array(), x0.map(|x| x * F128::Y));
+            assert_eq!(x0.map(F128::mul_by_y), x0.map(|x| x * F128::Y));
+            assert_eq!(x0.map(F128::mul_by_g), x0.map(|x| x.mul_base(F64::G)));
+            assert!(F128x8::splat(F128::ZERO).is_all_zero());
+            assert!(!(xa + F128x8::splat(F128::ONE)).is_all_zero() || x0.iter().all(|&v| v == F128::ONE));
             assert_eq!(
                 xa.mul_base_unreduced(ka).reduce_lanes().to_array(),
                 core::array::from_fn(|j| x0[j].mul_base(k0[j]))
+            );
+            assert_eq!(
+                xa.mul_base_even(ka).to_array(),
+                core::array::from_fn(|j| if j % 2 == 0 { x0[j].mul_base(k0[j]) } else { x0[j] })
             );
 
             // Accumulation across calls sums before the one reduction.
