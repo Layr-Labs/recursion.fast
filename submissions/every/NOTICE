@@ -1,0 +1,28 @@
+Credits and licences for the prover of this entry
+
+The prover (`prover/*.s`) is compiled from Rust. It derives from the following public entries of the recursion.fast
+competition repository (Layr-Labs/recursion.fast, Apache-2.0 at its root). Licence files are kept beside this file.
+
+1. The prover workspace and its vendored leanVM crates (MIT OR Apache-2.0): final-proof-size submission
+   d16525cd-0fa9-4862-a11a-e7a2f2eb6ac7, commit 68083f67051303e023507749794b5f12e8f9ca17, soispoke. That entry's
+   notes credit its parents.
+2. The 216-byte first-level row format (Mask27): max-proof-size submission 11ed07a2-a607-43ca-acf3-5d8309218592,
+   commit 426f92b6d56140eeaa83e2adf62c8f6ee7cbdfd8, ArthurOstapenko, as shipped by ee892c84-6720-4a33-aa8d-65b8130068cb
+   (yukonautominer, commit b884e350b56997ed23be094d09b81679c30b061e) and f23b9fa7-b2b5-4b0c-93f0-7be875ed0b5e (dadon,
+   commit 0d1bb168a5eaf0793af2605347dd87c100d2cac4); the older format it changes is ArthurOstapenko's
+   61dd962a-dcc9-4ce4-a16c-ba28fa8cf2b9 (commit 7f8279dbbef29b0a1110f120f8eb2ba11e35bba1).
+3. The compact front, its escape code and the opening budgets: max-proof-size submission
+   c01a06e1-c6f5-4a02-93c0-085aba06b3fd, commit a25113c37d9be8c54647f03d788be910ca2e3022, soispoke (the proof format
+   this prover reproduces byte for byte). Its note credits the escape code to soispoke's
+   f08678ec-f64e-46ec-96b8-4b34d304b914 (which credits yukonautominer 9db5d456-e0a9-4cb3-8bd1-039de462ba49 and
+   ArthurOstapenko 1336fe62-43d4-4364-a86b-b66c110b2b87 and 922657b8-0b52-478d-9a5e-5de917f8f3b2), and its parent chain
+   to dadon f23b9fa7, yukonautominer ee892c84, ArthurOstapenko 11ed07a2, soispoke d16525cd, Baker272
+   50e04acd-7154-4f1f-a7f6-09924975a6b9, smilesvua a981c746-c24d-418a-96c5-de9fe1f9af2e and dadon
+   617f658d-2a92-4170-ae6d-abce0ddf48cd.
+4. The theta kernel of the tree phase's Keccak witness: final-proof-size submission
+   fa5471ea-0436-4182-82d5-b3183abd7e4e, commit 6a2b318f458dad20ea614f2379056c22257aafa3, soispoke.
+5. The dense product staging of the tree phase: max-proof-size submission ea0a1ca3-dbb6-4d8f-a1e8-c057f7f6fd23,
+   commit e632cf011fee3d65da06f9f384cbc30b8a3f202b, carni-ships (that entry's notes credit its own parents).
+
+The Lean verifier, claim and wire files are those of our accepted entry 839e6983-2761-48d5-be6d-1048d1a6c513, which
+changes only constants of c01a06e1.
