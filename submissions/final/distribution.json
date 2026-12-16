@@ -1,0 +1,18 @@
+{
+  "simulations": 200000,
+  "unresolved_before_window_cap": 163,
+  "completed_model_bytes": {
+    "mean": 51107.17473741099,
+    "median": 51127.0,
+    "p90": 51179.0,
+    "p99": 51192.0,
+    "max": 51199
+  },
+  "completed_model_windowed_trials": {
+    "mean": 34637343.42401057,
+    "median": 28770304.0,
+    "p90": 67174400.0,
+    "p99": 116457472.0,
+    "max": 219545600
+  }
+}

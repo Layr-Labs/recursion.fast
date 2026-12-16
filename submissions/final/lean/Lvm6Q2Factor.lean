@@ -29,22 +29,37 @@ open Lvm6.Ty (entsE PhiQFE PhiQE)
 /-- An entry of copy B: slot `x + 2^20`, word `y + 2^21`. -/
 def copyB (e : EntT) : EntT := ⟨e.o, e.x + 2 ^ xVars, e.y + 2 ^ yVars, e.c⟩
 
+/-- **Two-circuit combined entries**: copy 0 (`es0`) then copy 1 (`es1` shifted by `copyB`). -/
+def entsTwo (es0 es1 : List EntT) : List EntT := es0 ++ es1.map copyB
+
 /-- **The doubled entries**: copy A then copy B. -/
-def entsQ2 (es : List EntT) : List EntT := es ++ es.map copyB
+def entsQ2 (es : List EntT) : List EntT := entsTwo es es
 
 /-- An entry's index on `Φ_{Q2}`'s 45-variable cube: matrix (2 bits), slot (21 bits), word (22 bits). -/
 def idxQ2 (e : EntT) : ℕ := e.o + 4 * (e.x + 2 ^ (xVars + 1) * e.y)
 
+/-- `Φ` of two combined circuits' entries, at a point of 45 coordinates. -/
+def PhiTwoFE (es0 es1 : List EntT) (pt : List FE2) : FE2 :=
+  (entsTwo es0 es1).foldr (fun e acc ↦ e.c * eqWT pt (idxQ2 e) + acc) 0
+
+/-- **`Φ_{two}` over `E2`** (45 variables). -/
+def PhiTwoE (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay) (pt : List E2) : E2 :=
+  FE2.toE2 (PhiTwoFE (entsE Q0 lay0) (entsE Q1 lay1) (pt.map ofE2))
+
 /-- `Φ` of the doubled entries, at a point of 45 coordinates. -/
-def PhiQ2FE (es : List EntT) (pt : List FE2) : FE2 :=
-  (entsQ2 es).foldr (fun e acc ↦ e.c * eqWT pt (idxQ2 e) + acc) 0
+def PhiQ2FE (es : List EntT) (pt : List FE2) : FE2 := PhiTwoFE es es pt
 
 /-- **`Φ_{Q2}` over `E2`** (45 variables). -/
-def PhiQ2E (Q : Program) (lay : Lay) (pt : List E2) : E2 :=
-  FE2.toE2 (PhiQ2FE (entsE Q lay) (pt.map ofE2))
+def PhiQ2E (Q : Program) (lay : Lay) (pt : List E2) : E2 := PhiTwoE Q lay Q lay pt
+
+/-- Copy-0 selector factor `(1 + t_x)(1 + t_y) = eq([t_x], 0) · eq([t_y], 0)`. -/
+def fac0 {F : Type} [Field F] (tx ty : F) : F := (1 + tx) * (1 + ty)
+
+/-- Copy-1 selector factor `t_x · t_y = eq([t_x], 1) · eq([t_y], 1)`. -/
+def fac1 {F : Type} [Field F] (tx ty : F) : F := tx * ty
 
 /-- The copy factor `(1 + t_x)(1 + t_y) + t_x t_y` (`eq((t_x, t_y), (0,0)) + eq((t_x, t_y), (1,1))`). -/
-def facQ2 {F : Type} [Field F] (tx ty : F) : F := (1 + tx) * (1 + ty) + tx * ty
+def facQ2 {F : Type} [Field F] (tx ty : F) : F := fac0 tx ty + fac1 tx ty
 
 /-- The entries lie in `Q`'s cube: matrix `< 4`, slot `< 2^20`, word `< 2^21`. -/
 def EntsIn (es : List EntT) : Prop := ∀ e ∈ es, e.o < 4 ∧ e.x < 2 ^ xVars ∧ e.y < 2 ^ yVars
@@ -78,13 +93,20 @@ theorem eqAtF_copy (κx ry : List F) (tx ty : F) (hκx : κx.length = 22) (hry :
     eqAtF_split2 [tx] _ (by simpa using hb), eqAtF_split2 ry _ (by rw [hry]; exact hy)]
   ring
 
+/-- Copy-0 and copy-1 `eq` factors. -/
+theorem eq_fac0 (tx ty : F) : eqAtF [tx] 0 * eqAtF [ty] 0 = fac0 tx ty := by
+  simp [eqAtF_succ, fac0]
+
+theorem eq_fac1 (tx ty : F) : eqAtF [tx] 1 * eqAtF [ty] 1 = fac1 tx ty := by
+  simp [eqAtF_succ, fac1]
+
 /-- Two copies' weights add to the factor. -/
 theorem copies_sum (tx ty : F) : eqAtF [tx] 0 * eqAtF [ty] 0 + eqAtF [tx] 1 * eqAtF [ty] 1 = facQ2 tx ty := by
-  simp [eqAtF_succ, facQ2]
+  simp [eqAtF_succ, facQ2, fac0, fac1]
 
 /-- In characteristic 2 the factor is `1 + t_x + t_y`. -/
 theorem facQ2_char2 [CharP F 2] (tx ty : F) : facQ2 tx ty = 1 + tx + ty := by
-  unfold facQ2
+  unfold facQ2 fac0 fac1
   linear_combination (tx * ty) * CharTwo.two_eq_zero (R := F)
 
 end Alg
@@ -119,26 +141,64 @@ private theorem foldr_eq_sum {α : Type} (g : α → FE2) (l : List α) :
   | nil => rfl
   | cons a l ih => simp [ih]
 
+/-- **Two-circuit factor lemma**: `Φ_{two}(es0, es1)` at `κx ++ [tx] ++ ry ++ [ty]` splits into
+`fac0 tx ty · Φ(es0) + fac1 tx ty · Φ(es1)`. -/
+theorem phiTwo_factor (es0 es1 : List EntT) (h0 : EntsIn es0) (h1 : EntsIn es1)
+    (κx ry : List FE2) (tx ty : FE2) (hκx : κx.length = 22) (hry : ry.length = 21) :
+    PhiTwoFE es0 es1 (κx ++ [tx] ++ ry ++ [ty]) =
+      fac0 tx ty * es0.foldr (fun e acc ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e) + acc) 0 +
+      fac1 tx ty * es1.foldr (fun e acc ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e) + acc) 0 := by
+  unfold PhiTwoFE entsTwo
+  rw [foldr_eq_sum, foldr_eq_sum, foldr_eq_sum, List.map_append, List.sum_append, List.map_map]
+  have hA : (es0.map fun e ↦ e.c * eqWT (κx ++ [tx] ++ ry ++ [ty]) (idxQ2 e)).sum =
+      fac0 tx ty * (es0.map fun e ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e)).sum := by
+    rw [mul_comm, ← List.sum_map_mul_right, ← eq_fac0]
+    refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
+    rw [eqWT_copyA κx ry tx ty hκx hry e (h0 e he), mul_assoc]
+  have hB : (es1.map ((fun e ↦ e.c * eqWT (κx ++ [tx] ++ ry ++ [ty]) (idxQ2 e)) ∘ copyB)).sum =
+      fac1 tx ty * (es1.map fun e ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e)).sum := by
+    rw [mul_comm, ← List.sum_map_mul_right, ← eq_fac1]
+    refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
+    simp only [Function.comp_apply]
+    rw [show (copyB e).c = e.c from rfl, eqWT_copyB κx ry tx ty hκx hry e (h1 e he), mul_assoc]
+  rw [hA, hB]
+
+theorem PhiTwoFE_factor (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : EntsIn (entsE Q0 lay0)) (h1 : EntsIn (entsE Q1 lay1))
+    (κx ry : List FE2) (tx ty : FE2) (hκx : κx.length = 22) (hry : ry.length = 21) :
+    PhiTwoFE (entsE Q0 lay0) (entsE Q1 lay1) (κx ++ [tx] ++ ry ++ [ty]) =
+      fac0 tx ty * PhiQFE Q0 lay0 (κx ++ ry) + fac1 tx ty * PhiQFE Q1 lay1 (κx ++ ry) :=
+  phiTwo_factor _ _ h0 h1 κx ry tx ty hκx hry
+
+theorem PhiTwoE_factor (Q0 : Program) (lay0 : Lay) (Q1 : Program) (lay1 : Lay)
+    (h0 : EntsIn (entsE Q0 lay0)) (h1 : EntsIn (entsE Q1 lay1))
+    (κx ry : List E2) (tx ty : E2) (hκx : κx.length = 22) (hry : ry.length = 21) :
+    PhiTwoE Q0 lay0 Q1 lay1 (κx ++ [tx] ++ ry ++ [ty]) =
+      fac0 tx ty * PhiQE Q0 lay0 (κx ++ ry) + fac1 tx ty * PhiQE Q1 lay1 (κx ++ ry) := by
+  unfold PhiTwoE PhiQE
+  have hm : (κx ++ [tx] ++ ry ++ [ty]).map ofE2 = κx.map ofE2 ++ [ofE2 tx] ++ ry.map ofE2 ++ [ofE2 ty] := by
+    simp
+  have h := PhiTwoFE_factor Q0 lay0 Q1 lay1 h0 h1 (κx.map ofE2) (ry.map ofE2) (ofE2 tx) (ofE2 ty)
+    (by simp [hκx]) (by simp [hry])
+  have hr : ∀ y : E2, Lvm.FE2.toE2 (ofE2 y) = y := fun y ↦ Lvm.FE2.toE2_ofE2 y
+  have hf0 : Lvm.FE2.toE2 (fac0 (ofE2 tx) (ofE2 ty)) = fac0 tx ty := by
+    unfold fac0
+    rw [← Lvm.FE2.ringEquivE2_apply, map_mul, map_add, map_add, map_one,
+      Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply, hr, hr]
+  have hf1 : Lvm.FE2.toE2 (fac1 (ofE2 tx) (ofE2 ty)) = fac1 tx ty := by
+    unfold fac1
+    rw [← Lvm.FE2.ringEquivE2_apply, map_mul, Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply, hr, hr]
+  rw [hm, h, List.map_append, ← Lvm.FE2.ringEquivE2_apply, map_add, map_mul, map_mul,
+    Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply,
+    hf0, hf1]
+
 /-- **The factor lemma** (any entries in range): `Φ` of the doubled entries at `κx ++ [t_x] ++ r_y ++ [t_y]` is
 the factor times `Φ` of the entries at `κx ++ r_y` (`κx = κ ++ r_x`, 22 coordinates; `r_y`, 21). -/
 theorem phiQ2_factor (es : List EntT) (hes : EntsIn es) (κx ry : List FE2) (tx ty : FE2)
     (hκx : κx.length = 22) (hry : ry.length = 21) :
     PhiQ2FE es (κx ++ [tx] ++ ry ++ [ty]) =
       facQ2 tx ty * es.foldr (fun e acc ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e) + acc) 0 := by
-  unfold PhiQ2FE entsQ2
-  rw [foldr_eq_sum, foldr_eq_sum, List.map_append, List.sum_append, List.map_map]
-  have hA : (es.map fun e ↦ e.c * eqWT (κx ++ [tx] ++ ry ++ [ty]) (idxQ2 e)).sum =
-      (es.map fun e ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e)).sum * (eqAtF [tx] 0 * eqAtF [ty] 0) := by
-    rw [← List.sum_map_mul_right]
-    refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
-    rw [eqWT_copyA κx ry tx ty hκx hry e (hes e he), mul_assoc]
-  have hB : (es.map ((fun e ↦ e.c * eqWT (κx ++ [tx] ++ ry ++ [ty]) (idxQ2 e)) ∘ copyB)).sum =
-      (es.map fun e ↦ e.c * eqWT (κx ++ ry) (Lvm6.Ty.EntT.idxE e)).sum * (eqAtF [tx] 1 * eqAtF [ty] 1) := by
-    rw [← List.sum_map_mul_right]
-    refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
-    simp only [Function.comp_apply]
-    rw [show (copyB e).c = e.c from rfl, eqWT_copyB κx ry tx ty hκx hry e (hes e he), mul_assoc]
-  rw [hA, hB, ← mul_add, copies_sum, mul_comm]
+  rw [PhiQ2FE, phiTwo_factor es es hes hes κx ry tx ty hκx hry, ← add_mul, facQ2]
 
 /-- **At `Q`'s entries** (`Lvm6.Ty.PhiQFE`, the 43-variable `Φ_Q`). -/
 theorem PhiQ2FE_factor (Q : Program) (lay : Lay) (hin : EntsIn (entsE Q lay)) (κx ry : List FE2) (tx ty : FE2)
@@ -150,18 +210,7 @@ theorem PhiQ2FE_factor (Q : Program) (lay : Lay) (hin : EntsIn (entsE Q lay)) (�
 theorem PhiQ2E_factor (Q : Program) (lay : Lay) (hin : EntsIn (entsE Q lay)) (κx ry : List E2) (tx ty : E2)
     (hκx : κx.length = 22) (hry : ry.length = 21) :
     PhiQ2E Q lay (κx ++ [tx] ++ ry ++ [ty]) = facQ2 tx ty * PhiQE Q lay (κx ++ ry) := by
-  unfold PhiQ2E PhiQE
-  have hm : (κx ++ [tx] ++ ry ++ [ty]).map ofE2 = κx.map ofE2 ++ [ofE2 tx] ++ ry.map ofE2 ++ [ofE2 ty] := by
-    simp
-  have h := PhiQ2FE_factor Q lay hin (κx.map ofE2) (ry.map ofE2) (ofE2 tx) (ofE2 ty) (by simp [hκx])
-    (by simp [hry])
-  have hr : ∀ y : E2, Lvm.FE2.toE2 (ofE2 y) = y := fun y ↦ Lvm.FE2.toE2_ofE2 y
-  rw [hm, h, List.map_append, ← Lvm.FE2.ringEquivE2_apply, map_mul, Lvm.FE2.ringEquivE2_apply,
-    Lvm.FE2.ringEquivE2_apply]
-  congr 1
-  unfold facQ2
-  rw [← Lvm.FE2.ringEquivE2_apply, map_add, map_mul, map_mul, map_add, map_add, map_one,
-    Lvm.FE2.ringEquivE2_apply, Lvm.FE2.ringEquivE2_apply, hr, hr]
+  rw [PhiQ2E, PhiTwoE_factor Q lay Q lay hin hin κx ry tx ty hκx hry, ← add_mul, facQ2]
 
 /-- Entries of copy B are past copy A's cube in both slot and word (the two copies' cells do not meet). -/
 theorem copyB_apart (e : EntT) (he : e.x < 2 ^ xVars ∧ e.y < 2 ^ yVars) :
