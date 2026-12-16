@@ -29,13 +29,13 @@ open LeanVM.Protocol.Compile (Ev)
 /-! ## EXF's rows and cells as the descent reads them -/
 
 /-- **A level-`i ≥ 1` word from its committed rows**: 32 words a position, lane `s` = words `2s, 2s + 1`. -/
-theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h l : ℕ}
-    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zp6 i = 0) (ho : occ6 i = 2 * 2 ^ l)
+theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
+    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zp6 i = 0) (ho : occ6 i = 32)
     (hrow : ∀ p < 2 ^ h, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
       ((cs.getD i default).2.2 p).getD (zp6 i + t) 0) :
-    HoldsW M (wB6 i) h l (wordE false i l h (cs.take (i + 1))) := by
+    HoldsW M (wB6 i) h (0 + 4) (wordE false i (0 + 4) h (cs.take (i + 1))) := by
   intro p u
-  have hu : bitsToNat u < 2 ^ l := bitsToNat_lt u
+  have hu : bitsToNat u < 16 := bitsToNat_lt u
   have e : (cs.take (i + 1))[i]? = some (cs.getD i default) := by
     rw [List.getElem?_take, if_pos (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
   have hp := p.isLt
@@ -44,19 +44,41 @@ theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.
   rw [ho, hz] at a0 a1
   rw [Nat.zero_add (2 * bitsToNat u)] at a0
   rw [Nat.zero_add (2 * bitsToNat u + 1)] at a1
+  have e16 : (2 : ℕ) ^ (0 + 4) = 16 := by norm_num
   simp only [wordE, e, laneVal, Bool.false_eq_true, ↓reduceIte, hc1, Nat.mod_eq_of_lt hp]
-  rw [show wB6 i + 2 * (↑p * 2 ^ l + bitsToNat u) = wB6 i + (2 * 2 ^ l) * ↑p + 2 * bitsToNat u by ring,
-    ← a0, ← a1, show wB6 i + (2 * 2 ^ l) * ↑p + (2 * bitsToNat u + 1) = wB6 i + (2 * 2 ^ l) * ↑p + 2 * bitsToNat u + 1 by omega]
+  rw [show wB6 i + 2 * (↑p * 2 ^ (0 + 4) + bitsToNat u) = wB6 i + 32 * ↑p + 2 * bitsToNat u by rw [e16]; ring,
+    ← a0, ← a1, show wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
+  rfl
+
+theorem holdsW_rows5 {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
+    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zp6 i = 0) (ho : occ6 i = 64)
+    (hrow : ∀ p < 2 ^ h, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
+      ((cs.getD i default).2.2 p).getD (zp6 i + t) 0) :
+    HoldsW M (wB6 i) h (0 + 5) (wordE false i (0 + 5) h (cs.take (i + 1))) := by
+  intro p u
+  have hu : bitsToNat u < 32 := bitsToNat_lt u
+  have e : (cs.take (i + 1))[i]? = some (cs.getD i default) := by
+    rw [List.getElem?_take, if_pos (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+  have hp := p.isLt
+  have a0 := hrow p hp (2 * bitsToNat u) (by rw [ho]; omega)
+  have a1 := hrow p hp (2 * bitsToNat u + 1) (by rw [ho]; omega)
+  rw [ho, hz] at a0 a1
+  rw [Nat.zero_add (2 * bitsToNat u)] at a0
+  rw [Nat.zero_add (2 * bitsToNat u + 1)] at a1
+  have e32 : (2 : ℕ) ^ (0 + 5) = 32 := by norm_num
+  simp only [wordE, e, laneVal, Bool.false_eq_true, ↓reduceIte, hc1, Nat.mod_eq_of_lt hp]
+  rw [show wB6 i + 2 * (↑p * 2 ^ (0 + 5) + bitsToNat u) = wB6 i + 64 * ↑p + 2 * bitsToNat u by rw [e32]; ring,
+    ← a0, ← a1, show wB6 i + 64 * ↑p + (2 * bitsToNat u + 1) = wB6 i + 64 * ↑p + 2 * bitsToNat u + 1 by omega]
   rfl
 
 /-- **Level 0's rows**: the committed row with its 18 zero words made explicit (`tr0IR_sem`'s form). -/
 theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
-    (hc1 : (cs.getD 0 default).1 = 21) (hz : ∀ p, ∀ t < 18, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
-    (hrow : ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = ((cs.getD 0 default).2.2 p).getD (18 + t) 0) :
-    ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 21 ∧
-      (∀ p < 2 ^ 21, c.2.2 p = List.replicate 18 0 ++ row p) ∧
-      wordE true 0 (0 + 6) 21 [c] = wordE true 0 (0 + 6) 21 cs ∧
-      ∀ p < 2 ^ 21, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0 := by
+    (hc1 : (cs.getD 0 default).1 = 20) (hz : ∀ p, ∀ t < 18, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
+    (hrow : ∀ p < 2 ^ 20, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = ((cs.getD 0 default).2.2 p).getD (18 + t) 0) :
+    ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 20 ∧
+      (∀ p < 2 ^ 20, c.2.2 p = List.replicate 18 0 ++ row p) ∧
+      wordE true 0 (0 + 6) 20 [c] = wordE true 0 (0 + 6) 20 cs ∧
+      ∀ p < 2 ^ 20, ∀ t < 46, rdK M (wB6 0 + 46 * p + t) = (row p).getD t 0 := by
   let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop 18
   have hrow' : ∀ p, ∀ t < 46, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (18 + t) 0 := fun p t _ ↦ by
     simp only [row, List.getD_eq_getElem?_getD, List.getElem?_drop]
@@ -69,7 +91,7 @@ theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile
       rfl
     · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_replicate, hrow' q _ (by omega),
         show 18 + (k - 18) = k by omega]
-  refine ⟨row, (21, (cs.getD 0 default).2.1, fun p ↦ List.replicate 18 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
+  refine ⟨row, (20, (cs.getD 0 default).2.1, fun p ↦ List.replicate 18 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
     fun p hp t ht ↦ by rw [hrow p hp t ht, hrow' p t ht]⟩
   have e : cs[0]? = some (cs.getD 0 default) := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0]; rfl
@@ -80,20 +102,24 @@ theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile
 
 /-- **EXF's rows and cells are the descent's `FrontHeap`** on every decomposition of the opening's log. -/
 theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
-    ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
-      RunMid mid0 (h.drop ND) rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 →
-      RunFin finD l2 rs2 sc →
-      FrontHeap FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 sc := by
-  intro rs0 o0 l1 rs1 o1 l2 rs2 sc r0 r1 r2
-  obtain ⟨c0, c1, c2, i0, i1, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 sc r0 r1 r2
+    ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc,
+      RunMid mid0 (h.drop ND) rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunMid mid2 l2 rs2 o2 l3 →
+      RunFin finD l3 rs4 sc →
+      FrontHeap FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 o2 rs4 sc := by
+  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc r0 r1 r2 r4
+  obtain ⟨c0, c1, c2, c4, i0, i1, i2, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs4 sc r0 r1 r2 r4
   obtain ⟨hlen, hrows⟩ := hR
   obtain ⟨a1, -, a3, a4⟩ := hrows 0 (by norm_num)
   obtain ⟨b1, -, -, b4⟩ := hrows 1 (by norm_num)
   obtain ⟨d1, -, -, d4⟩ := hrows 2 (by norm_num)
+  obtain ⟨f1, -, -, f4⟩ := hrows 3 (by norm_num)
+
   exact ⟨rows0_bridge (by omega) a1 a3 a4,
-    holdsW_rows (i := 1) (h := 19) (by omega) b1 rfl rfl b4,
-    holdsW_rows (i := 2) (h := 17) (by omega) d1 rfl rfl d4,
-    c0, c1, c2, i0, i1, s0⟩
+    holdsW_rows5 (i := 1) (h := 16) (by omega) b1 rfl rfl b4,
+    holdsW_rows (i := 2) (h := 15) (by omega) d1 rfl rfl d4,
+    holdsW_rows (i := 3) (h := 13) (by omega) f1 rfl rfl f4,
+
+    c0, c1, c2, c4, i0, i1, i2, s0⟩
 
 /-- **`FDep`'s cells** lie in `[2^25, 2^26)`, below the rows of commitment 0. -/
 theorem cellsOK : CellsOK FDep := by
@@ -101,10 +127,10 @@ theorem cellsOK : CellsOK FDep := by
   have hreg : regs = 256 := rfl
   have hr : ∀ i, rndD i ≤ 6 := fun i ↦ by unfold rndD; split <;> omega
   refine ⟨fun i hi k hk ↦ ?_, fun i hi ↦ ?_, ?_, ?_⟩
-  · have := hr i; simp only [FDep]; omega
-  · have := hr i; simp only [FDep]; omega
-  · simp only [FDep]; omega
-  · simp only [FDep, hw0]; norm_num
+  · have := hr i; simp only [FDep, F17]; omega
+  · have := hr i; simp only [FDep, F17]; omega
+  · simp only [FDep, F17]; omega
+  · simp only [FDep, F17, hw0]; norm_num
 
 /-! ## The descent on an available log -/
 
@@ -130,7 +156,7 @@ theorem descendsD {Φ : Phases} (hPF : PhasesFollow Φ P17) (hw : Φ.whir = whir
   obtain ⟨fI, fO, -, fR, fS, fN⟩ := frontIn hPF hw hE hl hq ht hB
   have hN := fN cl N₀ true h1
   rw [hN] at hs
-  have hsz : 2 ^ 31 ≤ (fillSt c π L).M.size := by
+  have hsz : 2 ^ 30 ≤ (fillSt c π L).M.size := by
     simp only [fillSt, frontSt6, size_sem, initSt, size_runPrims, Array.size_replicate, mem6]
     omega
   have hM := mach_of (extractorInput c π L).toArray FDep cellsOK (fillSt c π L) fI hsz _ _ (frontHeap fR fS)
@@ -205,9 +231,9 @@ theorem descOk6_seq {p q : XIR} {c : ℕ} (hp : PartOk p c) (hq : DescOk6 q)
     fun t ↦ by show outs p t + outs q t = 0; rw [hp.outs t, hq.outs t],
     fun t ↦ by show cost p t + cost q t + 1 ≤ _; have := hp.cost t; have := hc t; omega⟩
 
-/-- The numbers of `budgetD` with the fill's `4960 + 1` steps. -/
+/-- The numbers of `budgetD` with the fill's `3742 + 1` steps. -/
 theorem budgetF :
-    lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 5 320 1 + finCap + 3 + 23399 ≤
+    lvB 0 6 191 6 + lvB 1 5 320 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + finCap + 4 + 3743 ≤
       descCost6 + 2 ^ 43 := by
   simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
     trCap, ldCap, finCap]
@@ -215,14 +241,17 @@ theorem budgetF :
 
 /-- `sizeIR` of a part followed by the descent, level by level (generic: no part is evaluated). -/
 theorem sizeIR_seq_descX6 (p : XIR) (L : ℕ → LevelX) (fin : XIR) :
-    sizeIR (.seq p (descX6 L fin)) = sizeIR p +
-      (sizeIR (levelX 2 (L 2)) + (sizeIR (levelX 1 (L 1)) + (sizeIR (levelX 0 (L 0)) + sizeIR fin + 1) + 1) + 1) + 1 := by
-  rw [descX6, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq]
+    sizeIR (.seq p (descX6 L fin)) = sizeIR p + (sizeIR (levelX 3 (L 3)) +
+      (sizeIR (levelX 2 (L 2)) + (sizeIR (levelX 1 (L 1)) + (sizeIR (levelX 0 (L 0)) + sizeIR fin + 1) + 1) + 1) +
+        1) + 1 := by
+  rw [descX6, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq]
 
-/-- **The size of `fillIR ; descX6 (LvD F) finX`** (`≤ 4960 + 472,477 + 1`). -/
+/-- **The size of `fillIR ; descX6 (LvD F) finX`** (`≤ 3742 + 472,477 + 1`). -/
 theorem sizeIR_F (F : FrontA) : sizeIR (.seq fillIR (descX6 (LvD F) finX)) ≤ 2 ^ 19 := by
   -- `rw` with `sizeIR_seq_descX6` and every size generalized: a `simp only [descX6, sizeIR]` here made the kernel
   -- evaluate `sizeIR fillIR` (the whole fill table, about a minute of replay).
+
+  have h3 : sizeIR (levelX 3 (LvD F 3)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have h2 : sizeIR (levelX 2 (LvD F 2)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have h1 : sizeIR (levelX 1 (LvD F 1)) ≤ 2 ^ 13 + 1 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
   have h0 : sizeIR (levelX 0 (LvD F 0)) ≤ 2 ^ 13 + 6 * 42330 + 4 := sizeIR_levelX_le (levelSz F (by norm_num))
@@ -234,6 +263,8 @@ theorem sizeIR_F (F : FrontA) : sizeIR (.seq fillIR (descX6 (LvD F) finX)) ≤ 2
   generalize sizeIR (levelX 0 (LvD F 0)) = c0 at h0 ⊢
   generalize sizeIR (levelX 1 (LvD F 1)) = c1 at h1 ⊢
   generalize sizeIR (levelX 2 (LvD F 2)) = c2 at h2 ⊢
+  generalize sizeIR (levelX 3 (LvD F 3)) = c3 at h3 ⊢
+
   omega
 
 variable {Φ : Phases} {SGood TGood : Hdr → Stack → Prop} (H : PhaseSpecs Φ Whir.I6 SGood TGood)
