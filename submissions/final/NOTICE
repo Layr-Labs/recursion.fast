@@ -1,0 +1,35 @@
+Credits and licences for this entry
+
+This entry combines two public final-proof-size entries (and adds two changes of our own, item 4) of the recursion.fast competition repository
+(Layr-Labs/recursion.fast, Apache-2.0 at its root). Licence files are kept beside this file.
+
+1. Everything outside the prover assembly - the Lean verifier and certificate (lean/), claim.json, the recursion
+   circuit Q (prover/qblob.s), the dispatcher (prover/dispatch.s), the proof format with the Frobenius-bundle front,
+   COMBINERS.md and tools/ - is soispoke's final-proof-size submission 66e4350b-036c-491a-b1bb-42c0ccc423db (commit
+   ae50f4542778e55bd5472b5d229bc6977f338e57), unchanged except for the two changes of item 4 (24 Lean modules,
+   prover/qblob.s). README.md and NOTES.md are that entry's, each below a new
+   first section; that entry's NOTES.md credits its parents.
+2. The prover (prover/prover-v2.s, prover-v4.s, prover-v4p.s) is compiled from that entry's Rust workspace (its
+   vendored leanVM crates are under MIT OR Apache-2.0) with the prover changes of iSanae233's final-proof-size
+   submission cca9af7f-99bc-4fc8-9351-4c33b0e328bf (commit d2c62dcd5eeedd2bb2f0bff3966547a387c7bc7c): the GKR product
+   and skip-pass kernels, the Keccak rounds, the opening and lane code, and its terminal search limits. Both entries
+   descend from soispoke's 94544ea6-254f-4324-8245-763383f370d5 (commit 8f1a038a021e6737678f38fe2362370343b469c0);
+   the changes were merged three-way against it. iSanae233's entry credits its own earlier
+   906d1368-dd20-449d-a896-cacfe4cf6b3a for the read-scheduling idea.
+3. mickeyjoes's final-proof-size submission 9196f8c4-d748-4e7d-9970-457708980d63 (commit
+   70b7b4b8cf36a38f9ec63b54daed7b8a567a48db) published a combination of the same two entries while this one was being
+   prepared. No code or data is taken from it; NOTES.md says how the two differ.
+4. Two changes to the first GKR layer of the recursion circuit's data tree, ours, first shipped in our accepted
+   max-proof-size entries a1d865d9-9937-43aa-b147-6a5ce91433b2 (the first) and 85a6cd77-e4a8-4cbe-bf92-4e89f1970b41
+   (both):
+   - The four-lane first claim: the first GKR claim of the data tree is weighted over the four digest lanes; the
+     prover's tree phase is changed to match.
+   - The vacuous rounds of layer 0: under the four-lane first claim, the weight of the data tree's first GKR layer
+     sits on lanes 0 to 3, which differ only in the first two lane bits, so that layer's last three position rounds
+     (lane bits 2 to 4) are vacuous. The verifier reads those rounds' messages and fixes their coordinates to zero;
+     the prover computes that layer's table on 320 of its 1,600 positions (the state's first row: the digest lanes and
+     their chi neighbours).
+   The Lean verifier carries these as 15 changed logic modules and re-encoded class-table data for the changed circuit
+   (24 files differ from 66e4350b's in all); prover/qblob.s holds the changed circuit; the prover's tree phase
+   (keccak_gkr/{prover,skip_gfni,tree}.rs) is changed in the three tiers. Of the shorter front of those max entries,
+   nothing is taken: this entry's final proof has no data-tree front.
