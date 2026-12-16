@@ -51,17 +51,17 @@ theorem firstCommit_append : ∀ {h : List Ev} (l : List Ev), commits h ≠ [] �
   | Ev.grind _ :: es, l, hc => by simp only [List.cons_append, firstCommit]; rw [firstCommit_append l (by simpa [commits] using hc)]
   | Ev.query _ :: es, l, hc => by simp only [List.cons_append, firstCommit]; rw [firstCommit_append l (by simpa [commits] using hc)]
 
-/-- The OOD point: the 24 draws after the commitment, its bind and the nonce. -/
-def oodZ (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 24).map evVal
+/-- The OOD point: the 22 draws after the commitment, its bind and the nonce. -/
+def oodZ (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 22).map evVal
 
 /-- The OOD value: the read after the point. -/
-def oodY (h : List Ev) : E2 := (h[firstCommit h + 27]?.map evVal).getD 0
+def oodY (h : List Ev) : E2 := (h[firstCommit h + 25]?.map evVal).getD 0
 
 /-- **Claim 0 of a history**: `q̃(z₀) = y₀`. -/
 def claim0 (h : List Ev) : StackClaim6 := (fun pt ↦ eqPt (oodZ h) pt, oodY h)
 
 /-- The history holds its OOD answer. -/
-def HasOod (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 28 ≤ h.length
+def HasOod (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 26 ≤ h.length
 
 theorem HasOod.append {h : List Ev} (hp : HasOod h) (l : List Ev) : HasOod (h ++ l) :=
   ⟨by rw [commits_app]; exact fun he ↦ hp.1 (List.append_eq_nil_iff.mp he).1, by
@@ -78,7 +78,7 @@ theorem claim0_append {h : List Ev} (hp : HasOod h) (l : List Ev) : claim0 (h ++
 
 theorem ballD_append {h : List Ev} (hc : commits h ≠ []) (l : List Ev) :
     ballD (h ++ l) = ballD h := by
-  have hw : wordE true 0 (0 + 6) 21 (commits (h ++ l)) = wordE true 0 (0 + 6) 21 (commits h) := by
+  have hw : wordE true 0 (0 + 5) 24 (commits (h ++ l)) = wordE true 0 (0 + 5) 24 (commits h) := by
     funext u p
     rw [commits_app]
     simp only [wordE]
@@ -88,7 +88,7 @@ theorem ballD_append {h : List Ev} (hc : commits h ≠ []) (l : List Ev) :
   simp only [ladD_word, hw]
 
 /-- **The candidates**: ball members satisfying claim 0 of the history. -/
-def candsD (h : List Ev) : Set Stack := {q | q ∈ ballD h ∧ (claim0 h).Holds 24 q}
+def candsD (h : List Ev) : Set Stack := {q | q ∈ ballD h ∧ (claim0 h).Holds 22 q}
 
 /-- **The pin**: the OOD answer is in the history and at most one candidate. -/
 def pinnedD (h : List Ev) : Prop := HasOod h ∧ (candsD h).Subsingleton
@@ -97,8 +97,8 @@ theorem candsD_append {h : List Ev} (hp : HasOod h) (l : List Ev) : candsD (h ++
   unfold candsD
   rw [ballD_append hp.1, claim0_append hp]
 
-theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 21 (by norm_num))
-    (wordE true 0 (0 + 6) 21 (commits h)) (750014 - 6) (2 ^ 18 - 1 + 6)) := by
+theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 24 (by norm_num))
+    (wordE true 0 (0 + 5) 24 (commits h)) (1529576 - 5) (2 ^ 17 - 1 + 5)) := by
   show ball ladD decD _ h = _
   unfold ball
   congr 1
@@ -106,8 +106,8 @@ theorem ballD_eq (h : List Ev) : ballD h = decD '' ↑(tupleList (domE 21 (by no
   simp only [Set.mem_setOf_eq, Finset.mem_coe, mem_tupleList]
   rfl
 
-/-- **The list bound** `L₀ = 80`. -/
-theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 80 := by
+/-- **The list bound** `L₀ = 96`. -/
+theorem ballD_card (h : List Ev) : (ballD h).Finite ∧ (ballD h).ncard ≤ 166 := by
   rw [ballD_eq]
   refine ⟨Set.Finite.image _ (Finset.finite_toSet _), (Set.ncard_image_le (Finset.finite_toSet _)).trans ?_⟩
   rw [Set.ncard_coe_finset]
@@ -121,7 +121,7 @@ noncomputable def ID : OpeningIface where
   pinned_append h l hp := ⟨hp.1.append l, by rw [candsD_append hp.1]; exact hp.2⟩
   pinned_sub _ hp := hp.2
   ball := ballD
-  L₀ := 80
+  L₀ := 166
   ball_card h _ := ballD_card h
   ball_append h l hp := ballD_append hp.1.1 l
   cands_append h l hp := candsD_append hp.1 l
@@ -162,30 +162,30 @@ theorem MA_eqPt_padN : ∀ (a : List E2), MA a.length fun y ↦ eqPt a (padN a.l
     · simp only [List.length_cons, padN_cons, eqPt_cons]
       exact MA_mul_const _ (MA_eqPt_padN a)
 
-theorem eqPt_rot (b p : List E2) (hb : b.length = 24) (hp : p.length = 24) :
-    eqPt b (p.drop 6 ++ p.take 6) = eqPt (b.drop 18 ++ b.take 18) p := by
+theorem eqPt_rot (b p : List E2) (hb : b.length = 22) (hp : p.length = 22) :
+    eqPt b (p.drop 5 ++ p.take 5) = eqPt (b.drop 17 ++ b.take 17) p := by
   unfold eqPt
-  conv_lhs => rw [← List.take_append_drop 18 b]
-  conv_rhs => rw [← List.take_append_drop 6 p]
+  conv_lhs => rw [← List.take_append_drop 17 b]
+  conv_rhs => rw [← List.take_append_drop 5 p]
   rw [List.zipWith_append (by simp [hb, hp]), List.zipWith_append (by simp [hb, hp]),
     List.prod_append, List.prod_append, mul_comm]
 
-theorem padD_eq_padN (y : List E2) : padD y = padN 24 y := rfl
+theorem padD_eq_padN (y : List E2) : padD y = padN 22 y := rfl
 
 /-- **A multiaffine claim (S's `Multiaffine`) gives a multiaffine level-0 table** (`wokE`'s `MA`). -/
-theorem MA_w₀ (cl : StackClaim6) (hcl : cl.Multiaffine 24) : MA 24 (w₀ cl).2 := by
-  have hfun : (w₀ cl).2 = fun y ↦ ∑ x : Fin (2 ^ 24), cl.1 (boolPt 24 x) *
-      eqPt ((boolPt 24 x).drop 18 ++ (boolPt 24 x).take 18) (padN 24 y) := by
+theorem MA_w₀ (cl : StackClaim6) (hcl : cl.Multiaffine 22) : MA 22 (w₀ cl).2 := by
+  have hfun : (w₀ cl).2 = fun y ↦ ∑ x : Fin (2 ^ 22), cl.1 (boolPt 22 x) *
+      eqPt ((boolPt 22 x).drop 17 ++ (boolPt 22 x).take 17) (padN 22 y) := by
     funext y
-    show cl.1 ((padD y).drop 6 ++ (padD y).take 6) = _
-    have hl : ((padD y).drop 6 ++ (padD y).take 6).length = 24 := by simp [padD]
+    show cl.1 ((padD y).drop 5 ++ (padD y).take 5) = _
+    have hl : ((padD y).drop 5 ++ (padD y).take 5).length = 22 := by simp [padD]
     rw [hcl _ hl]
     refine Finset.sum_congr rfl fun x _ ↦ ?_
     rw [eqPt_rot _ _ (by simp [boolPt]) (by simp [padD]), padD_eq_padN]
   rw [hfun]
   refine MA_sum _ _ fun x _ ↦ MA_mul_const _ ?_
-  have hlen : ((boolPt 24 x).drop 18 ++ (boolPt 24 x).take 18).length = 24 := by simp [boolPt]
-  have := MA_eqPt_padN ((boolPt 24 x).drop 18 ++ (boolPt 24 x).take 18)
+  have hlen : ((boolPt 22 x).drop 17 ++ (boolPt 22 x).take 17).length = 22 := by simp [boolPt]
+  have := MA_eqPt_padN ((boolPt 22 x).drop 17 ++ (boolPt 22 x).take 17)
   rwa [hlen] at this
 
 /-! ## S's `openSpec6` -/
@@ -193,7 +193,7 @@ theorem MA_w₀ (cl : StackClaim6) (hcl : cl.Multiaffine 24) : MA 24 (w₀ cl).2
 /-- **The seam per shape**: `ID` on shapes with `P17`'s opening constants, empty elsewhere. -/
 noncomputable def I6 (sh : Shape) : OpeningIface := if openKey sh = true then ID else Itriv
 
-theorem openKey_M {sh : Shape} (hk : openKey sh = true) : sh.M = 24 := by
+theorem openKey_M {sh : Shape} (hk : openKey sh = true) : sh.M = 22 := by
   simp only [openKey, Bool.and_eq_true, decide_eq_true_eq] at hk
   rw [hk.1.1.1.1.1.1]
   rfl
