@@ -1,16 +1,17 @@
--- New for H6 (shape B, helper L3): `MAOKB`, the multiaffinity the fast shape-B opening needs (the twin of P17's `MAOK`,
--- `Lvm6CertMA`): claim 0, the sponge body's claims, the typed stack claims (`claimsOnStackB`), and §6.5 keeps it.
-import Lvm6VTwBInst
+-- Multiaffinity of the shape-B phases (`MAOKB`, `M = 22`, zero Hotwire, 1 ring-switch map).
+import Lvm6VBRing
 import Lvm6PhBClaims
+import Lvm6PhBSpecTyF
 import Lvm6CertMA
 import Lvm6MultiaffSponge
 
 /-!
 # The multiaffinity of the shape-B phases (`MAOKB`)
 
-* `commitB_ma`, `spongeBodyB_ma`, `miniBusLProgB_ma`, `typedProgB_ma`, `claimOfB_mle`, `ringPhaseB_ma`.
-* **`maokB iB : MAOKB iB (fun x o ↦ claimsOnStackB (iB x).Ti o)`** (every instance map); **`VSBdep_spec :
-  VSBdep = VSBdepSpec`**.
+* `MAOKB iB tyC`
+* `commitB_ma`, `spongeBodyB_ma`, `spongeBodyD_ma` (`d2`: the claims on the committed stack), `ringPhaseB_ma`
+  (the typed phase's is `PhB.typedProgB_ma`).
+* **`maokB iB : MAOKB iB (fun x o ↦ claimsOnStackB (iB x).Ti o)`**.
 -/
 
 set_option autoImplicit false
@@ -19,15 +20,79 @@ namespace Lvm6
 
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Whir.Sound Lvm Lvm.E2V Finset
-open Lvm6.Ring Lvm6.Mb
+open Lvm6.Ring
 
-theorem commitB_ma : RetAll (fun c : StackClaim6 ↦ c.Multiaffine P17B.M) ProgB.commitB := by
+theorem commitB_ma :
+    RetAll (fun c : StackClaim6 × StackClaim6 ↦ c.1.Multiaffine P17B.M ∧ c.2.Multiaffine P17B.M)
+      ProgB.commitB := by
   unfold ProgB.commitB
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun y ↦ ?_) _)
-  exact eqClaim_multiaffine P17B.M z y
+  refine RetAll.bind (RetAll.of_forall (fun y' ↦ ?_) _)
+  exact ⟨eqClaim_multiaffine P17B.M (z.take P17B.M) y, eqClaim_multiaffine P17B.M (z.drop P17B.M) y'⟩
+
+theorem isMA_wYB (kc : List E2) : IsMA P17B.M (SPB.wYB kc) := by
+  unfold SPB.wYB
+  exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+
+theorem isMA_cInB (lk : SP.LinkOut) : IsMA P17B.M (SPB.cInB lk).1 := by
+  unfold SPB.cInB
+  dsimp only
+  exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+
+theorem isMA_cMB (lk : SP.LinkOut) : IsMA P17B.M (SPB.cMB lk).1 := by
+  unfold SPB.cMB
+  dsimp only
+  exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+
+theorem isMA_cXB (lk : SP.LinkOut) : IsMA P17B.M (SPB.cXB lk).1 := by
+  unfold SPB.cXB
+  dsimp only
+  exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+
+private theorem laneBlockMA {μ : ℕ} (sl p : List E2) (base : ℕ) :
+    IsMA μ (SPB.wLaneB sl p base) :=
+  isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+
+private theorem outWeightMA (μ : ℕ) (o : K.SpOut) : IsMA μ (SPB.cOutB o).1 := by
+  let r := o.1
+  let sl := o.2.2.1.sl
+  have hm : IsMA μ (SPB.wMidB r sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hn : IsMA μ (SPB.wNextB r sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hs : IsMA μ (SPB.wMsgB r sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  let block (t : ℕ) (x : List E2) :=
+    eqAtF (r.drop 6) (47 + 64 * t) * SPB.wLaneB (sl.drop 3) (SPB.blkPt r (47 + 64 * t) 6) 200 x +
+    eqAtF (r.drop 10) (3 + 4 * t) * SPB.wLaneB (sl.drop 3) (SPB.blkPt r (3 + 4 * t) 10) 200 x
+  have blocks (t : ℕ) : IsMA μ (block t) :=
+    ((laneBlockMA (sl.drop 3) (SPB.blkPt r (47 + 64 * t) 6) 200).smul (eqAtF (r.drop 6) (47 + 64 * t))).add
+      ((laneBlockMA (sl.drop 3) (SPB.blkPt r (3 + 4 * t) 10) 200).smul (eqAtF (r.drop 10) (3 + 4 * t)))
+  have hb : IsMA μ (fun x ↦ ∑ t ∈ range 2, block t x) :=
+    isMA_finsetSum _ _ fun t _ ↦ blocks t
+  let e := eqAtF (sl.take 3) 7
+  dsimp only [SPB.cOutB]
+  apply IsMA.add
+  · apply IsMA.add
+    · apply IsMA.add
+      · exact hm
+      · apply IsMA.smul
+        exact (laneBlockMA (sl.drop 3) r 200).add hb
+    · exact hn.smul e
+  · exact hs.smul e
+
+
+theorem isMA_cLinkB (kc : List E2) : IsMA P17B.M (SPB.cLinkB kc).1 := by
+  have hi : IsMA P17B.M (SPB.wInB kc) := by
+    unfold SPB.wInB
+    refine isMA_listSum _ _ fun b _ ↦ IsMA.smul _ ?_
+    exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hm (n : ℕ) : IsMA P17B.M (SPB.wMXB kc n) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  exact (((isMA_wYB kc).add hi).add (((hm _).add (hm _)).add (hm _))).add ((isMA_cXB _).smul _)
 
 theorem spongeBodyB_ma :
     RetAll (fun o : TreeOut ↦ ∀ c ∈ o.claims, c.Multiaffine P17B.M) SPB.spongeBodyB := by
@@ -36,61 +101,68 @@ theorem spongeBodyB_ma :
   refine RetAll.bind (RetAll.of_forall (fun lk ↦ ?_) _)
   show ∀ c ∈ (SPB.spSB o lk).claims, c.Multiaffine P17B.M
   intro c hc
-  simp only [SPB.spSB, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
-    List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | ⟨l, -, rfl⟩ | rfl | rfl | rfl | rfl
-  · exact eqClaim_multiaffine _ _ _
-  · exact eqClaim_multiaffine _ _ _
-  all_goals
-    refine IsMA.multiaffine ?_
-    dsimp only [SPB.cYB, SPB.cInB, SPB.cMB, SPB.cXB]
+  simp only [SPB.spSB, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · exact (outWeightMA _ _).multiaffine
+  · exact (isMA_cLinkB _).multiaffine
+
+/-! ### `d2`: the claims on the committed stack -/
+
+private theorem outPMA (μ : ℕ) (o : K.SpOut) : IsMA μ (SPB.cOutP o) := by
+  let r := o.1
+  let sl := o.2.2.1.sl
+  have hm : IsMA μ (SPB.wMidB r sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hn : IsMA μ (SPB.wNextB r sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  let block (t : ℕ) (x : List E2) :=
+    eqAtF (r.drop 6) (47 + 64 * t) * SPB.wLaneB (sl.drop 3) (SPB.blkPt r (47 + 64 * t) 6) 200 x +
+    eqAtF (r.drop 10) (3 + 4 * t) * SPB.wLaneB (sl.drop 3) (SPB.blkPt r (3 + 4 * t) 10) 200 x
+  have blocks (t : ℕ) : IsMA μ (block t) :=
+    ((laneBlockMA (sl.drop 3) (SPB.blkPt r (47 + 64 * t) 6) 200).smul (eqAtF (r.drop 6) (47 + 64 * t))).add
+      ((laneBlockMA (sl.drop 3) (SPB.blkPt r (3 + 4 * t) 10) 200).smul (eqAtF (r.drop 10) (3 + 4 * t)))
+  have hb : IsMA μ (fun x ↦ ∑ t ∈ range 2, block t x) :=
+    isMA_finsetSum _ _ fun t _ ↦ blocks t
+  let e := eqAtF (sl.take 3) 7
+  delta SPB.cOutP
+  beta_reduce
+  apply IsMA.add
+  · apply IsMA.add
+    · exact hm
+    · apply IsMA.smul
+      exact (laneBlockMA (sl.drop 3) r 200).add hb
+  · exact hn.smul e
+
+theorem isMA_cOutD (μ : ℕ) (o : K.SpOut) : IsMA μ (SPB.cOutD o).1 := by
+  have hs : IsMA μ (SPB.wMsgB o.1 o.2.2.1.sl) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  exact (Dup.isMA_pushW (outPMA μ o)).add (hs.smul (eqAtF (o.2.2.1.sl.take 3) 7))
+
+theorem isMA_cLinkD (kc : List E2) : IsMA P17B.M (SPB.cLinkD kc).1 := by
+  have hi : IsMA P17B.M (SPB.wInB kc) := by
+    unfold SPB.wInB
+    refine isMA_listSum _ _ fun b _ ↦ IsMA.smul _ ?_
     exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hm (n : ℕ) : IsMA P17B.M (SPB.wMXB kc n) :=
+    isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
+  have hp : IsMA P17B.M (SPB.cLinkP kc) := (isMA_wYB kc).add hi
+  exact ((Dup.isMA_pushW hp).add (((hm _).add (hm _)).add (hm _))).add ((isMA_cXB _).smul _)
 
-theorem miniBusLProgB_ma (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) :
-    RetAll (fun cl : List ClaimE ↦ ∀ c ∈ cl, ∀ ν, IsMA ν c.1) (MbB.miniBusLProgB L tabs) := by
-  unfold MbB.miniBusLProgB
-  refine RetAll.bind (RetAll.of_forall (fun b ↦ ?_) _)
-  show ∀ c ∈ (mbClaimsG L.nuMain tabs b).map (·.onStack), ∀ ν, IsMA ν c.1
-  intro c hc ν
-  obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
-  obtain ⟨s, -, rfl⟩ := List.mem_map.mp hc'
-  exact isMA_above _ (isMA_sumClaimG _ _ _) ν
-
-theorem typedProgB_ma (Ti : Ty.TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK) (tabs : List Lvm.M3.Tab)
-    (acc : List E2 × E2) (pB : List E2) :
-    RetAll (fun o : PhB.OutB ↦ ∀ c ∈ PhB.claimsOnStackB Ti o, c.Multiaffine P17B.M)
-      (PhB.typedProgB Ti pwA pwB tabs acc pB) := by
-  unfold PhB.typedProgB
-  refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun w ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun r ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun yB ↦ ?_) _)
-  refine RetAll.bind (RetAll.of_forall (fun _ ↦ ?_) _)
-  refine RetAll.bind (RetAll.mono (fun cl hcl ↦ ?_) (miniBusLProgB_ma PhB.LB tabs))
-  show ∀ c ∈ PhB.claimsOnStackB Ti ⟨w.2.1.1, w.2.2.2, r, cl⟩, c.Multiaffine P17B.M
+theorem spongeBodyD_ma :
+    RetAll (fun o : TreeOut ↦ ∀ c ∈ o.claims, c.Multiaffine P17B.M) SPB.spongeBodyD := by
+  unfold SPB.spongeBodyD
+  refine RetAll.bind (RetAll.of_forall (fun o ↦ ?_) _)
+  refine RetAll.bind (RetAll.of_forall (fun lk ↦ ?_) _)
+  show ∀ c ∈ (SPB.spSD o lk).claims, c.Multiaffine P17B.M
   intro c hc
-  simp only [PhB.claimsOnStackB, List.cons_append, List.nil_append, List.mem_cons] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | hc
-  · exact (PhB.isMA_recClaimB _ _ _ _).multiaffine
-  · exact (PhB.isMA_recClaimB _ _ _ _).multiaffine
-  · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
-  · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
-  · exact (PhB.isMA_regClaimB _ _ _ _ _).multiaffine
-  · exact (hcl c hc P17B.M).multiaffine
+  simp only [SPB.spSD, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · exact (isMA_cOutD _ _).multiaffine
+  · exact (isMA_cLinkD _).multiaffine
 
-theorem claimOfB_mle (M : ℕ) (s : SliceClaim) (st : List StackClaim6)
-    (o : ((List E2 × List E2) × (List E2 × List E2)) × E2) (hlen : s.pt.length = M)
-    (hst : ∀ c ∈ st, Claim.Mle M c) : Claim.Mle M (ProgB.claimOfB s st o) := by
-  refine mle_batch M _ _ fun c hc ↦ ?_
-  simp only [List.mem_append, List.mem_cons] at hc
-  rcases hc with hc | rfl | hc
-  · exact hst c (List.mem_of_mem_take hc)
-  · exact ringOf_mle M _ hlen _ _
-  · exact hst c (List.mem_of_mem_drop hc)
-
-theorem ringPhaseB_ma (sh : Shape) (s : SliceClaim) (st : List StackClaim6)
+theorem ringPhaseB_ma (sh : Shape) (hM : sh.M = 22) (s1 s2 : SliceClaim) (st : List StackClaim6)
     (hst : ∀ c ∈ st, c.Multiaffine sh.M) :
-    RetAll (fun c : StackClaim6 => c.Multiaffine sh.M) (ProgB.ringPhaseB sh s st) := by
+    RetAll (fun c : StackClaim6 => c.Multiaffine sh.M) (ProgB.ringPhaseB sh s1 s2 st) := by
   have hst' : ∀ c ∈ st, Claim.Mle sh.M c := fun c hc => (multiaffine_iff_mle sh.M c).mp (hst c hc)
   unfold ProgB.ringPhaseB
   refine RetAll.bind ?_
@@ -107,7 +179,8 @@ theorem ringPhaseB_ma (sh : Shape) (s : SliceClaim) (st : List StackClaim6)
     refine RetAll.bind ?_
     unfold VerifierProgram.require
     split
-    · exact (multiaffine_iff_mle sh.M _).mpr (claimOfB_mle sh.M s st (ringOut6 cs) hok.2.2 hst')
+    · exact (multiaffine_iff_mle sh.M _).mpr (claimOfBH_mleV sh.M hM s1 s2 st (ProgB.ringOutB1 cs)
+        (hok.2.2.1 s2 (by simp)) hst')
     · trivial
   · trivial
 
@@ -115,14 +188,23 @@ end Lvm6
 
 namespace Lvm6.V
 
+open LeanVM.Parameters LeanVM.Protocol.Compile
+
+/-- **The multiaffinity the fast shape-B opening needs** (on 22 variables). -/
+structure MAOKB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) : Prop where
+  commit : RetAll (fun c : StackClaim6 × StackClaim6 => c.1.Multiaffine P17B.M ∧ c.2.Multiaffine P17B.M)
+    ProgB.commitB
+  sponge : RetAll (fun t : Lvm6.TreeOut => ∀ c ∈ t.claims, c.Multiaffine P17B.M) SPB.spongeBodyD
+  typed : ∀ x pB, RetAll (fun o : PhB.OutB => ∀ c ∈ tyC x o, c.Multiaffine P17B.M)
+    (PhB.typedProgB (iB x).Ti (iB x).pwA ((iB x).pwB pB) (iB x).acc pB)
+  ring : ∀ s1 s2 st, (∀ c ∈ st, c.Multiaffine P17B.M) →
+    RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s1 s2 st)
+
 /-- **`MAOKB` at every instance map**, with the typed claims `claimsOnStackB`. -/
 theorem maokB (iB : Hdr → ProgB.InstB) : MAOKB iB (fun x o => PhB.claimsOnStackB (iB x).Ti o) where
   commit := commitB_ma
-  sponge := spongeBodyB_ma
-  typed := fun x pB => typedProgB_ma _ _ _ _ _ _
-  ring := ringPhaseB_ma P17B
-
-/-- **The deployed computable shape-B runner is the specified one** (no hypothesis left). -/
-theorem VSBdep_spec : VSBdep = VSBdepSpec := VSBdep_eq (maokB iBdep)
+  sponge := spongeBodyD_ma
+  typed := fun x pB => PhB.typedProgB_ma _ _ _ _ _ P17B.M
+  ring := ringPhaseB_ma P17B rfl
 
 end Lvm6.V
