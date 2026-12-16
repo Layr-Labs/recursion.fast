@@ -3,6 +3,7 @@
 use primitives::field::F64;
 use primitives::stream::Stream;
 
+use super::openings::{copy_f64_inline, use_pack9_ntt};
 use super::plan::Plan;
 use super::scratch::{Line, with_scratch};
 use super::source::Source;
@@ -76,11 +77,37 @@ pub(super) struct GatheredPass<'a> {
     /// `wide-rows`: adjacent residues one group takes (1, or a power of two whose rows fill whole cache lines).
     wide: usize,
     phase: usize,
+    /// Stage all octets of a `BATCH` into contiguous row-major tiles for contiguous 64B NT streaming writes.
+    staged_rows: bool,
+    /// Idea 059 Part A2: specialize Octet 0 `[0; 6] ++ [lane57, lane56]` for `num_ntts == 64 && n_lanes == 58`.
+    leading_two: bool,
+    /// Hoisted Pack-v9 toggle (`LVM6_PACK9_NTT=1`, default `0`) for inline AVX-512F gather/drain copies.
+    inline_copy: bool,
+}
+
+/// Hoisted env toggle for Idea 059 Part A2 (`leading_two` on `num_ntts == 64 && n_lanes == 58`).
+/// Default `0` (neutral on Step 16); opt-in with `LVM6_LEADING_TWO=1`.
+#[inline]
+fn use_leading_two() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| std::env::var("LVM6_LEADING_TWO").ok().as_deref() == Some("1"))
 }
 
 impl<'a> GatheredPass<'a> {
     /// The geometry of the pass over layers `layer..layer + g` of `plan`, reading `src` and writing `win`.
     pub(super) fn new(plan: &Plan, win: &Window, layer: usize, g: usize, src: Source<'a>) -> Self {
+        Self::new_inner(plan, win, layer, g, src, super::plan::l2_words(), use_leading_two())
+    }
+
+    fn new_inner(
+        plan: &Plan,
+        win: &Window,
+        layer: usize,
+        g: usize,
+        src: Source<'a>,
+        l2_words: usize,
+        allow_leading_two: bool,
+    ) -> Self {
         let (log_d, num_ntts) = (plan.log_d, win.num_ntts());
         // A group is 2^g rows, `step` rows apart, of a block of `block_rows` rows.
         let log_step = log_d - layer - g;
@@ -88,10 +115,25 @@ impl<'a> GatheredPass<'a> {
         // The blocks the buffer holds.
         let first_block = win.first_row() / block_rows;
         let blocks = first_block..first_block + (win.len() / num_ntts) / block_rows;
-        // A lane-major group is 64 lanes of a batch of residues, transposed into a stage: one line per residue in each row.
-        let staged = matches!(src, Source::Lanes(_));
+        // A lane-major group is either all octets packed row-contiguously (when `rows * BATCH * num_ntts <= L2_WORDS`)
+        // for full contiguous cache-line streaming, or 64 lanes (one octet) at a time when wider.
+        let staged = matches!(src, Source::Lanes(_) | Source::SelectedLanes(_));
+        let staged_rows = match src {
+            Source::Lanes(_) => num_ntts.is_multiple_of(8) && rows * BATCH * num_ntts <= l2_words,
+            Source::SelectedLanes(_) => rows * BATCH * num_ntts <= l2_words,
+            _ => false,
+        };
+        let leading_two = !staged_rows
+            && allow_leading_two
+            && matches!(src, Source::Lanes(lanes) if num_ntts == 64 && lanes.n_lanes == 58);
         let batch = if staged { BATCH } else { 1 };
-        let width = if staged { BATCH * 8 } else { num_ntts };
+        let width = if staged_rows {
+            BATCH * num_ntts
+        } else if staged {
+            BATCH * 8
+        } else {
+            num_ntts
+        };
         // A message that is not lane-major gathers into a stage of one group; replicas gather per block.
         let gathers = matches!(src, Source::Rows(_) | Source::InPlace);
         // `wide-rows`: rows `r .. r + wide` of a group index are adjacent in the buffer and pair with no row of each
@@ -102,12 +144,17 @@ impl<'a> GatheredPass<'a> {
         // The first group starts at residue `phase`, the residue whose rows start on a cache line (the buffer need
         // not); the `wide` residues left over at the ends, `0 .. phase` and `step − wide + phase .. step`, are
         // transformed one by one by the last task step.
-        let (wide, phase) = if gathers && !num_ntts.is_multiple_of(8) && win.stream() {
-            let w = 8 / (num_ntts & num_ntts.wrapping_neg()).min(8);
+        let (wide, phase) = if gathers && (!num_ntts.is_multiple_of(8) || num_ntts == 32) && win.stream() {
+            // Two 36-word rows suffice for alignment. Four cover an
+            // even number of vectors and still fit in 288 KiB per tile.
+            let w = if matches!(num_ntts, 32 | 36) && rows == 256 { 4 } else {
+                8 / (num_ntts & num_ntts.wrapping_neg()).min(8)
+            };
             let off = win.line_offset();
             let phase = (0..w).find(|&c| (off + (win.first_row() + c) * num_ntts).is_multiple_of(8));
+            let wide_cap = l2_words.max(1 << 16);
             match phase {
-                Some(c) if w <= step && rows * w * num_ntts <= super::plan::L2_WORDS => (w, c),
+                Some(c) if w <= step && rows * w * num_ntts <= wide_cap => (w, c),
                 _ => (1, 0),
             }
         } else {
@@ -121,9 +168,26 @@ impl<'a> GatheredPass<'a> {
             _ => None,
         };
         // Whole aligned cache lines in every row stream out a line at a time; other rows are stored whole.
-        let stream = win.streams_lines() || (wide > 1 && win.stream());
-        let piece = if staged || stream { 8 } else { width };
-        let piece_stride = if staged { num_ntts } else { piece };
+        // For `SelectedLanes` with `staged_rows`, `BATCH * num_ntts = 8 * num_ntts` is always a multiple of 8
+        // and `block_rows`, `r = 8*t`, and `step >= 8` are all multiples of 8, so every `dst + i*step*num_ntts`
+        // lands on a 64-byte boundary whenever `win.line_offset() == 0`.
+        let stream = win.streams_lines()
+            || (wide > 1 && win.stream())
+            || (staged_rows
+                && matches!(src, Source::SelectedLanes(_))
+                && win.stream()
+                && win.line_offset() == 0
+                && step.is_multiple_of(8)
+                && block_rows.is_multiple_of(8)
+                && win.first_row().is_multiple_of(8));
+        let piece = if staged_rows {
+            if stream { 8 } else { width }
+        } else if staged || stream {
+            8
+        } else {
+            width
+        };
+        let piece_stride = if staged && !staged_rows { num_ntts } else { piece };
         Self {
             src,
             staging,
@@ -143,6 +207,9 @@ impl<'a> GatheredPass<'a> {
             stream,
             wide,
             phase,
+            staged_rows,
+            leading_two,
+            inline_copy: use_pack9_ntt(),
         }
     }
 
@@ -150,17 +217,77 @@ impl<'a> GatheredPass<'a> {
     pub(super) fn run(&self, ntt: &AdditiveNttF64, win: &mut Window) {
         let base = win.base();
         let win = &*win;
-        parallel::for_each_chunk(self.step / (self.batch * self.wide), |lo, hi| {
+        parallel::for_each_chunk(self.tasks(), |lo, hi| self.run_range(ntt, win, base, lo, hi));
+    }
+
+    /// Shape B's terminal rows (43 columns less its zero lanes, `fs6::sub32_l0::PB_L0_LIVE_WORDS`) over a
+    /// sixteen-coset window: the message [`Self::shared_cosets`] reads.
+    fn shared_msg(&self) -> Option<&'a [F64]> {
+        match self.src {
+            Source::Rows(msg)
+                if self.layer == 7 && (37..=41).contains(&self.num_ntts) && self.g == 7
+                    && self.blocks.len() == 16 && self.first_block.is_multiple_of(16)
+                    && self.phase == 0 =>
+            {
+                Some(msg)
+            }
+            _ => None,
+        }
+    }
+
+    /// lvm6 `pipe2`: the tasks of [`Self::run`], residue ranges `t..t + 1` of [`Self::run_range`].
+    pub(super) fn tasks(&self) -> usize {
+        if self.shared_msg().is_some() {
+            self.step / self.wide
+        } else {
+            self.step / (self.batch * self.wide)
+        }
+    }
+
+    /// lvm6 `pipe2`: tasks `lo..hi` of [`Self::run`] on this thread, its streaming stores fenced before it returns.
+    pub(super) fn run_range(&self, ntt: &AdditiveNttF64, win: &Window, base: parallel::SendPtr<F64>, lo: usize, hi: usize) {
+        if let Some(msg) = self.shared_msg() {
+            self.shared_cosets(ntt, win, base, msg, lo, hi);
+            return;
+        }
+        {
             with_scratch(self.stage_len + self.group_len, |all| {
                 let (stage, scratch) = all.split_at_mut(self.stage_len);
                 // One fence at the end of the task covers all its streaming stores.
                 let stream = self.stream.then(Stream::new);
                 let stream = stream.as_ref();
                 for t in lo..hi {
+                    if let Source::SelectedLanes(sl) = self.src {
+                        let r = t * self.batch;
+                        super::stage::fill_selected_rows(stage, sl, r, self.step.trailing_zeros() as usize);
+                        for block in self.blocks.clone().rev() {
+                            let dst = win.row(self.block_rows, block, r);
+                            self.group(ntt, scratch, stream, win, base, block, r, Some(&*stage), dst, self.width);
+                        }
+                        continue;
+                    }
                     match &self.staging {
+                        Some(staging) if self.staged_rows => {
+                            let r = t * self.batch;
+                            staging.fill_rows(stage, r);
+                            for block in self.blocks.clone().rev() {
+                                let dst = win.row(self.block_rows, block, r);
+                                self.group(ntt, scratch, stream, win, base, block, r, Some(&*stage), dst, self.width);
+                            }
+                        }
                         Some(staging) => {
                             let r = t * self.batch;
-                            for octet in 0..self.num_ntts / 8 {
+                            let mut first = 0;
+                            if let Source::Lanes(lanes) = self.src {
+                                if self.num_ntts == 48 && lanes.n_lanes == 43 {
+                                    self.leading_three(ntt, stage, scratch, stream, win, base, r, lanes.words);
+                                    first = 1;
+                                } else if self.leading_two {
+                                    self.leading_two(ntt, stage, scratch, stream, win, base, r, lanes.words);
+                                    first = 1;
+                                }
+                            }
+                            for octet in first..self.num_ntts / 8 {
                                 staging.fill(stage, r, octet);
                                 for block in self.blocks.clone().rev() {
                                     let dst = win.row(self.block_rows, block, r) + 8 * octet;
@@ -182,7 +309,198 @@ impl<'a> GatheredPass<'a> {
                     }
                 }
             });
-        });
+        }
+    }
+
+    /// Across a sixteen-coset window, the first butterfly inputs are identical.
+    /// Traversing the window in Gray order changes the top by one precomputed
+    /// basis multiple of the bottom. Later layers still use absolute block indices.
+    ///
+    /// lvm6 `pipe2`: tasks `lo..hi` (one residue group of `wide` rows each) on this thread, its streaming stores
+    /// fenced before it returns; [`Self::run`] spreads them over the pool.
+    fn shared_cosets(&self, ntt: &AdditiveNttF64, win: &Window,
+                     base: parallel::SendPtr<F64>, msg: &[F64], lo: usize, hi: usize) {
+        let half = self.group_len / 2;
+        let width = self.width;
+        let origin = ntt.twiddle(self.layer, self.first_block);
+        let basis = std::array::from_fn::<_, 4, _>(|j| ntt.twiddle(self.layer, 1 << j));
+        {
+            with_scratch(8 * half, |buf| {
+                let (stage, rest) = buf.split_at_mut(self.group_len);
+                let (scratch, changes) = rest.split_at_mut(self.group_len);
+                let stream = self.stream.then(Stream::new);
+                for t in lo..hi {
+                    let r = t * self.wide;
+                    self.gather(stage, msg[r * self.num_ntts..].as_ptr(), width);
+                    let (u, v) = stage.split_at_mut(half);
+                    for (dst, twiddle) in changes.chunks_exact_mut(half).zip(basis) {
+                        for (out, &x) in dst.iter_mut().zip(v.iter()) {
+                            *out = x * twiddle;
+                        }
+                    }
+                    if self.first_block != 0 {
+                        for (out, &x) in u.iter_mut().zip(v.iter()) {
+                            *out += x * origin;
+                        }
+                    }
+                    for i in 0usize..16 {
+                        let block = self.first_block + (i ^ (i >> 1));
+                        let (top, bot) = scratch.split_at_mut(half);
+                        if i != 0 {
+                            let j = i.trailing_zeros() as usize;
+                            for (out, &delta) in u.iter_mut().zip(&changes[j * half..]) {
+                                *out += delta;
+                            }
+                        }
+                        top.copy_from_slice(u);
+                        for ((out, &x), &y) in bot.iter_mut().zip(u.iter()).zip(v.iter()) {
+                            *out = x + y;
+                        }
+                        ntt.run_layers(scratch, None, self.layer + self.g, width,
+                                       self.layer + 1, self.layer, block, None);
+                        self.drain(scratch, stream.as_ref(), base,
+                                   win.row(self.block_rows, block, r), width);
+                    }
+                }
+            });
+        }
+    }
+
+    /// The first P17S octet is [0, 0, 0, 0, 0, lane42, lane41, lane40].
+    /// Each column transforms independently and zero stays zero. Run just
+    /// three vectors of eight residues, transposing at the drain so that
+    /// both the deferred store and the deep pass see ordinary padded rows.
+    #[allow(clippy::too_many_arguments)]
+    fn leading_three(
+        &self,
+        ntt: &AdditiveNttF64,
+        stage: &mut [F64],
+        scratch: &mut [F64],
+        stream: Option<&Stream>,
+        win: &Window,
+        base: parallel::SendPtr<F64>,
+        r: usize,
+        msg: &[F64],
+    ) {
+        const WIDTH: usize = 3 * BATCH;
+        const { assert!(BATCH == 8) };
+        let (stage, spare) = stage.split_at_mut(WIDTH << self.g);
+        // g >= 1, so the unused five columns leave at least 80 words.
+        let tile = &mut spare[..64];
+        let scratch = &mut scratch[..stage.len()];
+        for (i, row) in stage.chunks_exact_mut(WIDTH).enumerate() {
+            for (j, col) in row.chunks_exact_mut(BATCH).enumerate() {
+                let start = (42 - j) * self.block_rows + r + i * self.step;
+                let src = &msg[start..][..BATCH];
+                if self.inline_copy {
+                    copy_f64_inline(col, src);
+                } else {
+                    col.copy_from_slice(src);
+                }
+            }
+        }
+        for block in self.blocks.clone().rev() {
+            let dst = win.row(self.block_rows, block, r);
+            ntt.run_layers(scratch, Some(stage), self.layer + self.g, WIDTH, self.layer, self.layer, block, None);
+            for (i, row) in scratch.chunks_exact(WIDTH).enumerate() {
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+                {
+                    use primitives::simd::{from_words, load, store, transpose8};
+                    let z = from_words([0; 8]);
+                    let cols = transpose8([z, z, z, z, z, load(row, 0), load(row, 1), load(row, 2)]);
+                    for (s, v) in cols.into_iter().enumerate() {
+                        store(tile, s, v);
+                    }
+                }
+                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+                for (s, line) in tile.chunks_exact_mut(8).enumerate() {
+                    line[..5].fill(F64::ZERO);
+                    line[5..].copy_from_slice(&[row[s], row[8 + s], row[16 + s]]);
+                }
+                for (s, line) in tile.chunks_exact(8).enumerate() {
+                    // SAFETY: r..r+8 are this task's residues below step.
+                    // This writes only their first octet, inside the block.
+                    // Streaming requires an aligned window. Each row and
+                    // the spare tile start on whole cache lines in that case.
+                    unsafe {
+                        let at = base.add(dst + (i * self.step + s) * self.num_ntts);
+                        match stream {
+                            Some(t) => t.copy_lines(at.cast::<Line>(), &primitives::cast_slice::<F64, Line>(line)[0]),
+                            None => at.copy_from_nonoverlapping(line.as_ptr(), 8),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first 58-lane (`num_ntts = 64`) Shape-B octet is [0, 0, 0, 0, 0, 0, lane57, lane56].
+    /// Each column transforms independently and zero stays zero. Run just
+    /// two vectors of eight residues (`WIDTH = 16`, exact `LANE_VECTORS = 2`),
+    /// transposing at the drain so that both the deferred store and the deep pass
+    /// see ordinary padded rows.
+    #[allow(clippy::too_many_arguments)]
+    fn leading_two(
+        &self,
+        ntt: &AdditiveNttF64,
+        stage: &mut [F64],
+        scratch: &mut [F64],
+        stream: Option<&Stream>,
+        win: &Window,
+        base: parallel::SendPtr<F64>,
+        r: usize,
+        msg: &[F64],
+    ) {
+        const WIDTH: usize = 2 * BATCH;
+        const { assert!(BATCH == 8) };
+        let (stage, spare) = stage.split_at_mut(WIDTH << self.g);
+        // g >= 1, so the unused six columns leave at least 96 words (64B aligned).
+        let tile = &mut spare[..64];
+        let scratch = &mut scratch[..stage.len()];
+        for (i, row) in stage.chunks_exact_mut(WIDTH).enumerate() {
+            for (j, col) in row.chunks_exact_mut(BATCH).enumerate() {
+                let start = (57 - j) * self.block_rows + r + i * self.step;
+                let src = &msg[start..][..BATCH];
+                if self.inline_copy {
+                    copy_f64_inline(col, src);
+                } else {
+                    col.copy_from_slice(src);
+                }
+            }
+        }
+        for block in self.blocks.clone().rev() {
+            let dst = win.row(self.block_rows, block, r);
+            ntt.run_layers(scratch, Some(stage), self.layer + self.g, WIDTH, self.layer, self.layer, block, None);
+            for (i, row) in scratch.chunks_exact(WIDTH).enumerate() {
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+                {
+                    use primitives::simd::{from_words, load, store, transpose8};
+                    let z = from_words([0; 8]);
+                    let cols = transpose8([z, z, z, z, z, z, load(row, 0), load(row, 1)]);
+                    for (s, v) in cols.into_iter().enumerate() {
+                        store(tile, s, v);
+                    }
+                }
+                #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+                for (s, line) in tile.chunks_exact_mut(8).enumerate() {
+                    line[..6].fill(F64::ZERO);
+                    line[6..].copy_from_slice(&[row[s], row[8 + s]]);
+                }
+                for (s, line) in tile.chunks_exact(8).enumerate() {
+                    // SAFETY: r..r+8 are this task's residues below step.
+                    // This writes only their first octet, inside the block.
+                    // Streaming requires an aligned window. Each row and
+                    // the spare tile start on whole cache lines in that case.
+                    unsafe {
+                        let at = base.add(dst + (i * self.step + s) * self.num_ntts);
+                        match stream {
+                            Some(t) => t.copy_lines(at.cast::<Line>(), &primitives::cast_slice::<F64, Line>(line)[0]),
+                            None => at.copy_from_nonoverlapping(line.as_ptr(), 8),
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Gather (if the rows come from a message) and transform the group of `width`-word rows from residue `r` on,
@@ -216,7 +534,7 @@ impl<'a> GatheredPass<'a> {
         match self.src {
             Source::Rows(msg) => Some(msg.as_ptr().wrapping_add(first)),
             Source::InPlace => Some(base.0.cast_const().wrapping_add(first)),
-            Source::Replicas | Source::Lanes(_) => None,
+            Source::Replicas | Source::Lanes(_) | Source::SelectedLanes(_) => None,
         }
     }
 
@@ -229,7 +547,12 @@ impl<'a> GatheredPass<'a> {
             // - The message and the buffer both cover every row addressed here.
             // - Tasks own disjoint residues, so no other task writes these rows.
             // - Block 0 is written last, after every read of the message in it.
-            dst.copy_from_slice(unsafe { std::slice::from_raw_parts(src.add(i * step * num_ntts), width) });
+            let s = unsafe { std::slice::from_raw_parts(src.add(i * step * num_ntts), width) };
+            if self.inline_copy {
+                copy_f64_inline(dst, s);
+            } else {
+                dst.copy_from_slice(s);
+            }
         }
     }
 
@@ -250,7 +573,7 @@ impl<'a> GatheredPass<'a> {
         dst: usize,
         width: usize,
     ) {
-        let (layer, g, num_ntts, step) = (self.layer, self.g, self.num_ntts, self.step);
+        let (layer, g) = (self.layer, self.g);
         if from.is_none() {
             // Replicas: each block transforms its own rows of the buffer.
             self.gather(
@@ -260,6 +583,13 @@ impl<'a> GatheredPass<'a> {
             );
         }
         ntt.run_layers(scratch, from, layer + g, width, layer, layer, block, None);
+        self.drain(scratch, stream, base, dst, width);
+    }
+
+    #[inline(always)]
+    fn drain(&self, scratch: &[F64], stream: Option<&Stream>, base: parallel::SendPtr<F64>,
+             dst: usize, width: usize) {
+        let (num_ntts, step) = (self.num_ntts, self.step);
         // The leftover residues of a `wide` pass are narrower than the pass's rows and stored whole.
         let (piece, piece_stride) = if width == self.width { (self.piece, self.piece_stride) } else { (width, width) };
         // Write the group back: scratch row `i` lands `i * step` rows after word `dst`, in pieces of `piece` words
@@ -273,9 +603,84 @@ impl<'a> GatheredPass<'a> {
                     let at = base.add(dst + i * step * num_ntts + k * piece_stride);
                     match stream {
                         Some(s) => s.copy_lines(at.cast::<Line>(), &primitives::cast_slice::<F64, Line>(piece)[0]),
+                        None if self.inline_copy => {
+                            copy_f64_inline(std::slice::from_raw_parts_mut(at, piece.len()), piece);
+                        }
                         None => at.copy_from_nonoverlapping(piece.as_ptr(), piece.len()),
                     }
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod leading_two_tests {
+    use primitives::field::F64;
+    use primitives::test_rng::Rng;
+
+    use super::super::plan::Plan;
+    use super::super::source::{Lanes, Source};
+    use super::super::twiddles::AdditiveNttF64;
+    use super::super::window::Window;
+    use super::GatheredPass;
+
+    #[test]
+    fn leading_two_matches_octet_stage_across_depths_and_windows() {
+        let mut rng = Rng::new(0x58_64_0059);
+        const N_LANES: usize = 58;
+        const NUM_NTTS: usize = 64;
+
+        for (log_rows, log_inv_rate, g) in [
+            (7usize, 2usize, 1usize),
+            (8, 2, 2),
+            (8, 2, 3),
+            (11, 2, 7),
+        ] {
+            let log_d = log_rows + log_inv_rate;
+            let ntt = AdditiveNttF64::standard(log_d);
+            let msg_rows = 1usize << log_rows;
+            let msg: Vec<F64> = (0..N_LANES * msg_rows).map(|_| F64(rng.next_u64())).collect();
+            let plan = Plan {
+                log_d,
+                num_ntts: NUM_NTTS,
+                start: log_inv_rate,
+                deep_start: log_inv_rate + g,
+                max_g: g,
+            };
+
+            // Test full multi-coset window AND single-coset shifted window (both aligned/streaming and plain).
+            for (held_cosets, first_coset, force_stream) in [
+                (1usize << log_inv_rate, 0usize, false),
+                (1usize, 2usize, false),
+                (1usize, 3usize, true),
+            ] {
+                let win_len = held_cosets * msg_rows * NUM_NTTS;
+                let mut raw_ref = vec![F64::ZERO; win_len + 8];
+                let mut raw_fast = vec![F64::ZERO; win_len + 8];
+                let pad_ref = raw_ref.as_ptr().align_offset(64);
+                let pad_fast = raw_fast.as_ptr().align_offset(64);
+                let mut win_ref = Window::new(&mut raw_ref[pad_ref..pad_ref + win_len], NUM_NTTS, first_coset * msg_rows);
+                let mut win_fast = Window::new(&mut raw_fast[pad_fast..pad_fast + win_len], NUM_NTTS, first_coset * msg_rows);
+
+                let src = Source::Lanes(Lanes { words: &msg, n_lanes: N_LANES });
+                // l2_words = 512 forces octet-by-octet mode (`staged_rows = false`) for every `g >= 1`.
+                let mut pass_ref = GatheredPass::new_inner(&plan, &win_ref, log_inv_rate, g, src, 512, false);
+                let mut pass_fast = GatheredPass::new_inner(&plan, &win_fast, log_inv_rate, g, src, 512, true);
+                assert!(!pass_ref.staged_rows && !pass_ref.leading_two);
+                assert!(!pass_fast.staged_rows && pass_fast.leading_two);
+                if force_stream {
+                    pass_ref.stream = true;
+                    pass_fast.stream = true;
+                }
+
+                pass_ref.run(&ntt, &mut win_ref);
+                pass_fast.run(&ntt, &mut win_fast);
+                assert_eq!(
+                    win_fast.words_mut(),
+                    win_ref.words_mut(),
+                    "leading_two mismatch at log_rows={log_rows}, rate={log_inv_rate}, g={g}, held={held_cosets}, first={first_coset}, stream={force_stream}"
+                );
             }
         }
     }
