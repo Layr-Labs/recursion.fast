@@ -183,7 +183,7 @@ theorem offset_base_value (j : Word) (fit : j.toNat < denseWords) :
   rw [BitVec.toNat_add, toNat_toWord (by decide), Nat.mod_eq_of_lt]
   · omega
   · change j.toNat + 33488896 < 2^64
-    change j.toNat < 9553 at fit
+    change j.toNat < 11819 at fit
     omega
 
 theorem address_index (address : Word) (h : 5 ≤ address.toNat) :
