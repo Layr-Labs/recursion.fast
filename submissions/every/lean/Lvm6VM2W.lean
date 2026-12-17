@@ -113,101 +113,17 @@ theorem fRingPhase6B_eq : fRingPhase6B = fRingPhase6 := by
   funext sh sl st
   simp only [fRingPhase6B, fRingPhase6, claimOf6FB_eq]
 
-/-! ## The mini-bus claims -/
+/-! ## The typed phase -/
 
 section MB
 
-open Lvm.M3 Lvm6.Mb
-open Lvm6.Ty (TInst6 TyInst6)
+open Lvm6.Ty (TyInst6)
 
-/-- `eqEvalF` on `m2B`. -/
-def eqEvalFB (left right : List FE2) : FE2 :=
-  (List.zipWith (fun x z ↦ 1 + x + z) left right).foldl (fun a b ↦ m2B a b) 1
-
-theorem eqEvalFB_eq : eqEvalFB = eqEvalF := by
-  funext left right
-  simp only [eqEvalFB, eqEvalF, m2B_mul]
-
-/-- `eqAboveFH` over `eqAtFB`. -/
-def eqAboveFB (p : Plc) (pt : List FE2) : FE2 := eqAtFB (pt.drop p.variableCount) (p.index >>> p.variableCount)
-
-theorem eqAboveFB_eq : eqAboveFB = eqAboveFH := by
-  funext p pt
-  simp only [eqAboveFB, eqAboveFH, eqAtFB_eq]
-
-/-- `mbClaimFH` on the twins. -/
-def mbClaimFB (nu : ℕ) (parts : List (FE2 × Plc × List FE2)) (v : FE2) : FClaim :=
-  ⟨fun x =>
-    let xt := x.take nu
-    m2B (eqAboveFB ⟨nu, 0⟩ x) (parts.foldl (fun acc p =>
-      acc + m2B (m2B p.1 (eqAboveFB p.2.1 xt)) (eqEvalFB p.2.2 (xt.take p.2.1.variableCount))) 0), v⟩
-
-theorem mbClaimFB_eq : mbClaimFB = mbClaimFH := by
-  funext nu parts v
-  simp only [mbClaimFB, mbClaimFH, eqAboveFB_eq, eqEvalFB_eq, m2B_mul]
-
-/-- `sidesF` over `eqAboveFB`. -/
-def sidesFB (tabs : List Tab) (alphas : List FE2) (β : FE2) (ζ : List FE2) : List (List (VBlockF × FE2)) :=
-  (sideBlocksF tabs (eqKernelF alphas) β).map fun bs =>
-    (stackBlocksF bs).map fun (b, off) => (b, eqAboveFB ⟨b.κ, off⟩ ζ)
-
-theorem sidesFB_eq : sidesFB = sidesF := by
-  funext tabs alphas β ζ
-  simp only [sidesFB, sidesF, eqAboveFB_eq, eqAboveFH_eq]
-
-/-- `bucketF` on `m2B`. -/
-def bucketFB (s : List (VBlockF × FE2)) (j : ℕ) : FormF :=
-  ((s.filter fun bw => bw.1.tab == j).reverse).flatMap fun bw => bw.1.form.map fun t => (t.1, m2B bw.2 t.2)
-
-theorem bucketFB_eq : bucketFB = bucketF := by
-  funext s j
-  simp only [bucketFB, bucketF, m2B_mul]
-
-/-- `busFinalF` over `sidesFB`, `bucketFB`. -/
-def busFinalFB (tabs : List Tab) (alphas : List FE2) (β : FE2) (ζ values : List FE2) : BusResF :=
-  let sides := sidesFB tabs alphas β ζ
-  ⟨ζ, (List.range tabs.length).map (fun j => sides.map fun s => bucketFB s j),
-    (List.range 3).map fun k => values.getD k 0 + 1 + sumF ((sides.getD k []).map (·.2))⟩
-
-theorem busFinalFB_eq : busFinalFB = busFinalF := by
-  funext tabs alphas β ζ values
-  simp only [busFinalFB, busFinalF, sidesFB_eq, bucketFB_eq]
-
-/-- `mbClaimsFH` over `busFinalFB`, `mbClaimFB`. -/
-def mbClaimsFB (nu : ℕ) (tabs : List Tab) (b : LBusF) : List FClaim :=
-  let r := busFinalFB tabs b.alphas b.beta b.point b.values
-  let pre := mbPre tabs r
-  (List.range 3).map fun s => mbClaimFB nu (mbPartsF tabs r s) (mbValueFH r s pre)
-
-theorem mbClaimsFB_eq : mbClaimsFB = mbClaimsFH := by
-  funext nu tabs b
-  simp only [mbClaimsFB, mbClaimsFH, mbClaimFB_eq, busFinalFB_eq]
-
-/-- `fMiniBus6H` over `mbClaimsFB`. -/
-def fMiniBus6B (L : Lay) (tabs : List Tab) (μ : ℕ) : VF (List FClaim) :=
-  VF.bind (fLvmBus μ) fun b => VF.pure (mbClaimsFB L.nuMain tabs b)
-
-theorem fMiniBus6B_eq : fMiniBus6B = fMiniBus6H := by
-  funext L tabs μ
-  simp only [fMiniBus6B, fMiniBus6H, mbClaimsFB_eq]
-
-/-- `fTypedProgEXH` over `fMiniBus6B`. -/
-def fTypedProgEXB (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (tab : List FE2 → FE2) (accP : List FE2)
-    (accY : FE2) : VF (List FClaim × List FClaim) :=
-  VF.bind fZero fun z => VF.bind (fWire Ti pw z.2) fun w => VF.bind (fRelay Ti w.1 (w.2.2.getD 1 0)) fun r =>
-  VF.bind (fAcc tab accY accP (z.1 ++ w.1) w.2.1) fun _ =>
-  VF.bind (fMiniBus6B L Ti.mbT Lvm6.Mb.miniDepth) fun cl => VF.pure (typedClaimsFX Ti w.1 w.2.2 r.1 r.2 cl)
-
-/-- **`fTypedPhase6XH` over `fTypedProgEXB`.** -/
+/-- **`fTypedPhase6XH` pass-through** (no mini-bus). -/
 def fTypedPhase6XB (sh : Lvm6.Shape) (i : TyInst6) (tab : List FE2 → FE2) : VF (List FClaim) :=
-  if sh.M = Lvm6.Ty.L6.nuMain then
-    VF.bind (fTypedProgEXB i.Ti Lvm6.Ty.L6 i.pw tab (i.acc.1.map FE2.ofE2) (FE2.ofE2 i.acc.2)) fun out =>
-      VF.pure (out.1.map recClaimF ++ out.2)
-  else fun _ _ => none
+  fTypedPhase6XH sh i tab
 
-theorem fTypedPhase6XB_eq : fTypedPhase6XB = fTypedPhase6XH := by
-  funext sh i tab
-  simp only [fTypedPhase6XB, fTypedPhase6XH, fTypedProgEXB, fTypedProgEXH, fMiniBus6B_eq]
+theorem fTypedPhase6XB_eq : fTypedPhase6XB = fTypedPhase6XH := rfl
 
 end MB
 
@@ -284,9 +200,9 @@ theorem fMidB_eq : fMidB = fMidH := by
 
 /-- **`fWhirH` over `fMidB`.** -/
 def fWhirB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 0 17 6 21 19 4 12 75 6 17 true
-    (fMidB 1 13 4 19 17 5 7 45 6 18 false fFinArray)
-    (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
+  fMidB 0 16 5 24 23 4 6 31 5 22 true
+    (fMidB 1 12 4 23 23 5 4 22 5 20 false fFinArray)
+    (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 theorem fWhirB_eq : fWhirB = fWhirH := by
   funext f v

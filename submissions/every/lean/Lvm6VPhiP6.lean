@@ -4,37 +4,33 @@ import PairPlainData0
 import PairPlainData1
 import PairPlainData2
 import PairPlainData3
-import PairPlainData4
-import PairPlainData5
-import PairPlainData6
 import PairEvenData0
 import PairEvenData1
 import PairEvenData2
 import PairEvenData3
 import PairEvenData4
+import PairEvenData5
+import PairEvenData6
 import PairOddData0
-import PairOddData1
-import PairOddData2
-import PairOddData3
 
 namespace Lvm6.V
 open Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 
 def phiPlainTable6 : PT :=
-  let packed := hexToBytes (String.join [pairPlainHex0, pairPlainHex1, pairPlainHex2, pairPlainHex3, pairPlainHex4, pairPlainHex5, pairPlainHex6])
-  match expandRate3Block packed 3490478 with
+  let packed := hexToBytes (String.join [pairPlainHex0, pairPlainHex1, pairPlainHex2, pairPlainHex3])
+  match expandRate3Block packed 1607047 with
   | some table => PT.ofLines (phbLines table) 2
   | none => PT.ofClsF #[] #[] 0
 
 def phiEvenTable6 : PT :=
-  let packed := hexToBytes (String.join [pairEvenHex0, pairEvenHex1, pairEvenHex2, pairEvenHex3, pairEvenHex4])
-  match expandRate3Block packed 2410986 with
+  let packed := hexToBytes (String.join [pairEvenHex0, pairEvenHex1, pairEvenHex2, pairEvenHex3, pairEvenHex4, pairEvenHex5, pairEvenHex6])
+  match expandRate3Block packed 3225455 with
   | some table => PT.ofLines (phbLines table) 0
   | none => PT.ofClsF #[] #[] 0
 
 def phiOddTable6 : PT :=
-  let packed := hexToBytes (String.join [pairOddHex0, pairOddHex1, pairOddHex2, pairOddHex3])
-  match expandRate3Block packed 1858303 with
+  let packed := hexToBytes (String.join [pairOddHex0])
+  match expandRate3Block packed 223515 with
   | some table => PT.ofLines (phbLines table) 0
   | none => PT.ofClsF #[] #[] 0
 
