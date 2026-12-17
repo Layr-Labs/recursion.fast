@@ -29,6 +29,30 @@ pub fn grinding_bits(numerator: u128) -> u32 {
     if fs6::v6() { fs6::params::grind_for(numerator) } else { verifier::grinding_bits(numerator) }
 }
 
+/// lvm6 patch (PATCHES.md, RF7): two sumchecks that ride a host's rounds. A round message is linear in its claim,
+/// so sumchecks that bind their variables to the same challenges can send the sum of their round polynomials; the
+/// host owns the transcript and asks the rider for each round's coefficients. Shape B's typed phase is the rider of
+/// its sponge core (`keccak_gkr::unpacked`): first a zerocheck in equality mode (its point `τ` given at
+/// [`Rider::start`]), then, from its three end values and a batching scalar `γ`, a plain quadratic sumcheck (the
+/// wiring).
+pub trait Rider<F> {
+    /// The zerocheck's equality point `τ`: the rider starts.
+    fn start(&mut self, tau: &[F]);
+    /// The zerocheck's next round: `(c₁, c₂)` of its normalised round polynomial `c₀ + c₁·T + c₂·T²` (the round's
+    /// equality factor left out; `c₀ = claim + τ_i·(c₁ + c₂)`).
+    fn zc_round(&mut self) -> [F; 2];
+    /// The challenge of the round last given (either sumcheck).
+    fn challenge(&mut self, c: F);
+    /// The zerocheck's three end values `A, B, C` (its end claim is `A·B + C`).
+    fn abc(&mut self) -> [F; 3];
+    /// `γ`: the second sumcheck starts on the claim `A + γ·B + γ²·C`.
+    fn gamma(&mut self, gamma: F);
+    /// The second sumcheck's next round: `(c₀, c₂)` of its plain quadratic (`c₁ = claim + c₂`).
+    fn wire_round(&mut self) -> [F; 2];
+    /// The second sumcheck's end value.
+    fn wire_end(&mut self) -> F;
+}
+
 use verifier::Digest;
 
 use keccak256::STATE_LANES;

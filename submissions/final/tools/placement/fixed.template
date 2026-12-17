@@ -1,0 +1,72 @@
+import Lvm6XP18
+
+set_option autoImplicit false
+set_option maxRecDepth 100000
+set_option maxHeartbeats 5000000
+namespace Lane34
+open Lvm6.X
+abbrev Check := ℕ × ℕ
+
+def fits : List Check → List Check → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | a::as, b::bs => if a == b then fits as bs else fits (a::as) bs
+termination_by _ ys => ys.length
+
+theorem fits_sound {xs ys : List Check} (h : fits xs ys = true) : ∀ e ∈ xs, e ∈ ys := by
+  induction ys generalizing xs with
+  | nil =>
+    cases xs with
+    | nil => simp
+    | cons => simp [fits] at h
+  | cons b bs ih =>
+    cases xs with
+    | nil => simp
+    | cons a as =>
+      rw [fits] at h
+      split at h
+      · rename_i heq
+        have hab : a = b := by simpa using heq
+        intro e he
+        rcases List.mem_cons.mp he with h1|h1
+        · exact List.mem_cons.mpr (.inl (h1.trans hab))
+        · exact List.mem_cons.mpr (.inr (ih h e h1))
+      · exact fun e he => List.mem_cons.mpr (.inr (ih h e he))
+
+/-- Skip the length word, the query and four answer words.
+The first query and tag take six words altogether. -/
+def lengths : List ℕ → ℕ → List Check
+  | [], _ => []
+  | n::ns, pos => (pos, n) :: lengths ns (pos + 5 + n / 8)
+
+def header : List Check := [(0, 0x754), (1, 0x00312f366d766c00)]
+def padding : List Check := [(68530,1)] ++
+  ((List.range 12).map fun i => (68531+i,0)) ++ [(68543,2^63)]
+def fixed : List Check := header ++ lengths lensD 6 ++ padding
+
+-- The tests below are extracted from the submitted Q circuit by residue.py.
+@@CHECKS@@
+
+def tests : List Check := distinctTests ++ List.replicate 975 (0,0x754)
+
+theorem coverage : fits distinctTests fixed = true := by
+  unfold fixed
+  rw [lensD_blocks]
+  decide +kernel
+
+theorem count : tests.length = 2048 := by decide +kernel
+
+/-- Every residual check follows from the stream's public framing, independently
+of query contents and answers. The assumption supplies exactly those fixed words. -/
+theorem all_residuals (stream : ℕ → ℕ)
+    (format : ∀ p ∈ fixed, stream p.1 = p.2) :
+    ∀ p ∈ tests, stream p.1 = p.2 := by
+  intro p hp
+  rcases List.mem_append.mp hp with h|h
+  · exact format p (fits_sound coverage p h)
+  · have h0 : p = (0,0x754) := (List.mem_replicate.mp h).2
+    subst p
+    exact format _ (by simp [fixed, header])
+end Lane34
+#print axioms Lane34.all_residuals
+#print axioms Lane34.count
