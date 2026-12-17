@@ -339,15 +339,15 @@ theorem tr0IR_part37 (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h 
   obtain ⟨w, n, o, -⟩ := tr0IR_part h base bf ch tb tS hh
   refine ⟨w, n, o, fun t ↦ ?_⟩
   have hp : 2 ^ h ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hh
-  have hp' : 2 ^ (h + (0 + 6)) ≤ 2 ^ 27 := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hp' : 2 ^ (h + (0 + 5)) ≤ 2 ^ 26 := Nat.pow_le_pow_right (by norm_num) (by omega)
   have e1 := cost_expIR h base (bf 0) t (by
-    have : (128 : ℕ) * 2 ^ 21 < 2 ^ 64 := by norm_num
+    have : (64 : ℕ) * 2 ^ 21 < 2 ^ 64 := by norm_num
     omega)
-  have c1 := cost_foldsIR_le h t 0 6 bf ch (by omega)
-  have c2 := (part_tabsIR 6 0 tb tS bf t 6).2.2.2
+  have c1 := cost_foldsIR_le h t 0 5 bf ch (by omega)
+  have c2 := (part_tabsIR 5 0 tb tS bf t 5).2.2.2
   simp only [tr0IR, trIR, cost]
   have e : (2 : ℕ) ^ 37 = 137438953472 := by norm_num
-  have e' : (2 : ℕ) ^ 27 = 134217728 := by norm_num
+  have e' : (2 : ℕ) ^ 26 = 67108864 := by norm_num
   have e'' : (2 : ℕ) ^ 21 = 2097152 := by norm_num
   rw [e]; rw [e'] at hp'; rw [e''] at hp
   omega
@@ -358,7 +358,7 @@ def trM (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb 
 
 /-- **Level 0's transition**: the glue, then `tr0IR`. -/
 def tr0M (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
-  .seq (glueIR κ' ℓ' 6 colB' str' hA colB str) (tr0IR h base bf ch tb tS)
+  .seq (glueIR κ' ℓ' 5 colB' str' hA colB str) (tr0IR h base bf ch tb tS)
 
 /-- **The final level's transition**: the start `s`, then `trIR`. -/
 def trF (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
@@ -380,7 +380,7 @@ theorem tr0M_part (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ �
     (hℓ' : ℓ' ≤ 6) (hh : h ≤ 21) : PartOk (tr0M κ' ℓ' colB' str' hA colB str h base bf ch tb tS) trCap := by
   have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
   have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have h1 := partOk_seq (glueIR_part κ' ℓ' 6 colB' str' hA colB str (by omega) (by norm_num))
+  have h1 := partOk_seq (glueIR_part κ' ℓ' 5 colB' str' hA colB str (by omega) (by norm_num))
     (tr0IR_part37 h base bf ch tb tS hh)
   refine ⟨h1.wf, h1.noLoopT, h1.outs, fun t ↦ (h1.cost t).trans ?_⟩
   have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
