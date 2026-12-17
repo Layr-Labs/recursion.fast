@@ -6,7 +6,7 @@ use primitives::log2_strict_usize;
 use super::deep::DeepPass;
 use super::gathered::GatheredPass;
 use super::plan::Plan;
-use super::source::{Lanes, Source};
+use super::source::{Lanes, SelectedLanes, Source};
 use super::twiddles::AdditiveNttF64;
 use super::window::Window;
 
@@ -36,20 +36,29 @@ pub(crate) enum Keep {
 pub(crate) enum Codeword {
     /// All of it.
     Whole(Vec<F64>, Plan),
+    /// All of it, starting at 64B-aligned word offset `off` inside the `Vec<F64>`.
+    WholeAligned(Vec<F64>, usize, Plan),
     /// The buffer as the gathered passes left it: the deep layers run again on each row read.
     /// After a deep-only encode of a separate message, just the message: every sub-block is a replica of it.
     BeforeDeep(Vec<F64>, Plan),
+    /// Same as [`Codeword::BeforeDeep`], starting at 64B-aligned word offset `off`.
+    BeforeDeepAligned(Vec<F64>, usize, Plan),
     /// No buffer: each row is recomputed from the message of this many lane-major lanes.
     Nothing(Plan, usize),
-    /// Row-major message only: queried deep sub-blocks are rebuilt on demand from the message.
-    RowsNothing(Vec<F64>, Plan),
+    /// The last window still holds its 64B-aligned gathered rows (`tail[pad..pad + len]`). Earlier windows were overwritten.
+    RowsWindow { msg: Vec<F64>, tail: Vec<F64>, pad: usize, len: usize, plan: Plan },
 }
 
 impl Codeword {
     /// The plan of the encode.
     pub(crate) fn plan(&self) -> &Plan {
         match self {
-            Self::Whole(_, plan) | Self::BeforeDeep(_, plan) | Self::Nothing(plan, _) | Self::RowsNothing(_, plan) => plan,
+            Self::Whole(_, plan)
+            | Self::WholeAligned(_, _, plan)
+            | Self::BeforeDeep(_, plan)
+            | Self::BeforeDeepAligned(_, _, plan)
+            | Self::Nothing(plan, _)
+            | Self::RowsWindow { plan, .. } => plan,
         }
     }
 }
@@ -115,23 +124,67 @@ impl AdditiveNttF64 {
         let log_d = log2_strict_usize(msg_rows) + log_inv_rate;
         let by_halves = keep == Keep::Nothing && Plan::new(log_d, num_ntts, log_inv_rate).rebuilds_from_lanes();
         let defer_deep = keep != Keep::Whole;
-        // The cosets one pass holds: half of them when the opening rebuilds the rows.
-        let held = (1usize << log_inv_rate) >> usize::from(by_halves);
-        let mut done = None;
-        // SAFETY: the fill writes every element before it reads any.
-        let data = unsafe {
-            primitives::filled_vec((held * msg_rows) * num_ntts, |data| {
-                for first in (0..1usize << log_inv_rate).step_by(held).rev() {
-                    let src = Source::Lanes(Lanes { words: msg, n_lanes });
-                    let mut win = Window::new(data, num_ntts, first * msg_rows);
-                    done = Some(self.transform(&mut win, log_inv_rate, src, Some(on_rows), defer_deep));
-                }
-            })
+        // The cosets one pass holds: when `Keep::Nothing` rebuilds from lanes, default to a single
+        // L3-resident coset (`held = 1`, e.g. 32 MiB at Strike 2B `M = 22, 32` lanes) unless overridden via
+        // `LVM6_L3_SINGLE_COSET` (`0` = half of all cosets; or explicit power-of-two coset count `1|2|4|8`).
+        let cosets = 1usize << log_inv_rate;
+        let held = if by_halves {
+            let one_coset_bytes = msg_rows * num_ntts * size_of::<F64>();
+            match std::env::var("LVM6_L3_SINGLE_COSET").ok().and_then(|v| v.parse::<usize>().ok()) {
+                Some(0) => cosets >> 1,
+                Some(h) if h.is_power_of_two() && h <= cosets => h,
+                _ if one_coset_bytes <= (32 << 20) => 1,
+                _ => cosets >> 1,
+            }
+        } else {
+            cosets
         };
+        let len = (held * msg_rows) * num_ntts;
+        // Allocate +8 words so `&mut raw[pad..pad + len]` is guaranteed 64-byte aligned (enabling `streams_lines()`).
+        // SAFETY: `F64` is plain; every word of `raw[pad..pad + len]` is written by `transform` before read.
+        let mut raw: Vec<F64> = unsafe { primitives::uninit_vec(len + 8) };
+        let pad = raw.as_ptr().align_offset(64);
+        assert!(pad <= 8);
+        let data = &mut raw[pad..pad + len];
+        let mut done = None;
+        for first in (0..1usize << log_inv_rate).step_by(held).rev() {
+            let src = Source::Lanes(Lanes { words: msg, n_lanes });
+            let mut win = Window::new(data, num_ntts, first * msg_rows);
+            done = Some(self.transform(&mut win, log_inv_rate, src, Some(on_rows), defer_deep));
+        }
         match done.expect("the encode runs") {
             (plan, true) if by_halves => Codeword::Nothing(plan, n_lanes),
-            (plan, true) => Codeword::BeforeDeep(data, plan),
-            (plan, false) => Codeword::Whole(data, plan),
+            (plan, true) => Codeword::BeforeDeepAligned(raw, pad, plan),
+            (plan, false) => Codeword::WholeAligned(raw, pad, plan),
+        }
+    }
+
+    /// Encode an explicitly selected subset of lane blocks (`slots`, omitting identically-zero half-slots)
+    /// into a compact `slots.len()`-word `BeforeDeepAligned` codeword buffer, handing each finished deep block
+    /// of compact rows to `on_rows`.
+    pub(crate) fn encode_lane_major_selected(
+        &self,
+        msg: &[F64],
+        msg_rows: usize,
+        slots: &[usize],
+        log_inv_rate: usize,
+        on_rows: &RowSink<'_>,
+    ) -> Codeword {
+        let num_ntts = slots.len();
+        assert!(num_ntts > 0 && log_inv_rate >= 1 && msg_rows.is_power_of_two());
+        let cosets = 1usize << log_inv_rate;
+        let len = (cosets * msg_rows) * num_ntts;
+        // Allocate +8 words so `&mut raw[pad..pad + len]` is guaranteed 64-byte aligned.
+        // SAFETY: `F64` is plain; every word of `raw[pad..pad + len]` is written by `transform` before read.
+        let mut raw: Vec<F64> = unsafe { primitives::uninit_vec(len + 8) };
+        let pad = raw.as_ptr().align_offset(64);
+        assert!(pad <= 8);
+        let data = &mut raw[pad..pad + len];
+        let src = Source::SelectedLanes(SelectedLanes { words: msg, msg_rows, slots });
+        let mut win = Window::new(data, num_ntts, 0);
+        match self.transform(&mut win, log_inv_rate, src, Some(on_rows), true) {
+            (plan, true) => Codeword::BeforeDeepAligned(raw, pad, plan),
+            (plan, false) => Codeword::WholeAligned(raw, pad, plan),
         }
     }
 
@@ -209,7 +262,7 @@ impl AdditiveNttF64 {
         }
     }
 
-    /// Encode a row-major message `held` cosets at a time with deferred deep pass, keeping only `msg`.
+    /// Encode a row-major message `held` cosets at a time with deferred deep pass, retaining the 64B-aligned last window.
     pub(crate) fn encode_rows_coset(
         &self,
         msg: Vec<F64>,
@@ -222,17 +275,32 @@ impl AdditiveNttF64 {
         let cosets = 1usize << log_inv_rate;
         let held = held.min(cosets).max(1);
         assert!(cosets.is_multiple_of(held), "held divides coset count");
+        let len = held * msg.len();
+        if let Some((tail, pad, plan)) = self.rows_coset_pipelined(&msg, num_ntts, log_inv_rate, held, on_rows) {
+            return if held == cosets {
+                Codeword::BeforeDeepAligned(tail, pad, plan)
+            } else {
+                Codeword::RowsWindow { msg, tail, pad, len, plan }
+            };
+        }
         let mut done = None;
-        // SAFETY: the transform writes every word of `buf` before reading it.
-        let mut buf: Vec<F64> = unsafe { primitives::uninit_vec(held * msg.len()) };
+        // Allocate +8 words for guaranteed 64B alignment (`streams_lines()` when `num_ntts % 8 == 0`).
+        // SAFETY: the transform writes every word of `raw[pad..pad + len]` before reading it.
+        let mut raw: Vec<F64> = unsafe { primitives::uninit_vec(len + 8) };
+        let pad = raw.as_ptr().align_offset(64);
+        assert!(pad <= 8);
+        let buf = &mut raw[pad..pad + len];
         for first in (0..cosets).step_by(held) {
-            let mut win = Window::new(&mut buf, num_ntts, first * msg_rows);
+            let mut win = Window::new(buf, num_ntts, first * msg_rows);
             done = Some(self.transform(&mut win, log_inv_rate, Source::Rows(&msg), Some(on_rows), true));
         }
-        drop(buf);
         let (plan, defer) = done.expect("the encode runs");
         assert!(defer && plan.single_gathered_pass(), "coset encode requires single gathered pass and deferred deep");
-        Codeword::RowsNothing(msg, plan)
+        if held == cosets {
+            Codeword::BeforeDeepAligned(raw, pad, plan)
+        } else {
+            Codeword::RowsWindow { msg, tail: raw, pad, len, plan }
+        }
     }
 
     /// Run layers `start..log_d` of a `2^log_d`-row transform in as few sweeps of the buffer as possible.
@@ -296,7 +364,12 @@ impl AdditiveNttF64 {
         // Only the first one reads the message.
         // A lane-major message is read by the first gathered pass, a batch of residues at a time.
         // Without such a pass, or with too few residues to batch, it is transposed into block 0 first.
-        if matches!(src, Source::Lanes(_)) && !plan.reads_lanes() {
+        let needs_transpose = match src {
+            Source::Lanes(_) => !plan.reads_lanes(),
+            Source::SelectedLanes(_) => !plan.reads_selected_lanes(),
+            _ => false,
+        };
+        if needs_transpose {
             assert_eq!(
                 win.len() / num_ntts,
                 1 << log_d,
@@ -328,6 +401,124 @@ impl AdditiveNttF64 {
         (plan, defer)
     }
 
+    /// lvm6 `pipe2`: [`Self::encode_rows_coset`]'s windows double-buffered, a window's deferred deep pass (bound by
+    /// the hasher) overlapped with the next window's gathered pass (bound by its streaming stores) in a second
+    /// buffer. Every window is transformed and handed to `on_rows` exactly as in the sequential loop, so the rows,
+    /// the tree and the kept last window are the same. Returns the buffer holding the last window, its pad and the
+    /// plan, or `None` (nothing done) when the plan has another shape.
+    fn rows_coset_pipelined(
+        &self,
+        msg: &[F64],
+        num_ntts: usize,
+        log_inv_rate: usize,
+        held: usize,
+        on_rows: &RowSink<'_>,
+    ) -> Option<(Vec<F64>, usize, Plan)> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let k_max = pipe2_k()?;
+        let msg_rows = msg.len() / num_ntts;
+        let cosets = 1usize << log_inv_rate;
+        let n_win = cosets / held;
+        let log_d = log2_strict_usize(msg_rows) + log_inv_rate;
+        let plan = Plan::new(log_d, num_ntts, log_inv_rate);
+        if n_win < 3 || !(plan.single_gathered_pass() && plan.fuses_rows() && plan.has_deep()) {
+            return None;
+        }
+        let len = held * msg.len();
+        // SAFETY: every word of a window is written by its gathered pass before any read.
+        let mut raws: [Vec<F64>; 2] = std::array::from_fn(|_| unsafe { primitives::uninit_vec(len + 8) });
+        let pads: [usize; 2] = std::array::from_fn(|b| raws[b].as_ptr().align_offset(64));
+        if pads.iter().any(|&p| p > 8) {
+            return None;
+        }
+        let ptrs: [parallel::SendPtr<F64>; 2] = std::array::from_fn(|b| parallel::SendPtr(raws[b][pads[b]..].as_mut_ptr()));
+        // Window `w` lives in buffer `w % 2`. Its passes only read its geometry and write through `base`.
+        let wins: Vec<Window> = (0..n_win)
+            .map(|w| {
+                // SAFETY: the buffer covers `len` words from its pad; windows sharing a buffer are never in use at the
+                // same time (window `w + 2` gathers only after window `w`'s deep pass is done).
+                let words = unsafe { std::slice::from_raw_parts_mut(ptrs[w % 2].0, len) };
+                Window::new(words, num_ntts, w * held * msg_rows)
+            })
+            .collect();
+        let start = log_inv_rate;
+        let gps: Vec<GatheredPass> = wins
+            .iter()
+            .map(|win| GatheredPass::new(&plan, win, start, plan.deep_start - start, Source::Rows(msg)))
+            .collect();
+        let dp = DeepPass::new(&plan, Some(on_rows), true);
+        let task_len = num_ntts << dp.log_task();
+        if len % task_len != 0 {
+            return None;
+        }
+        let g_tasks = gps[0].tasks();
+        let d_tasks = len / task_len;
+        let g_next: Vec<AtomicUsize> = (0..n_win).map(|_| AtomicUsize::new(0)).collect();
+        let g_done: Vec<AtomicUsize> = (0..n_win).map(|_| AtomicUsize::new(0)).collect();
+        let d_next = AtomicUsize::new(0);
+        let d_done: Vec<AtomicUsize> = (0..n_win).map(|_| AtomicUsize::new(0)).collect();
+        let g_win = AtomicUsize::new(0);
+        let active = AtomicUsize::new(0);
+        // A gathered task of the earliest window with tasks left whose buffer is free.
+        let try_gather = || -> bool {
+            loop {
+                let w = g_win.load(Ordering::Acquire);
+                if w >= n_win || (w >= 2 && d_done[w - 2].load(Ordering::Acquire) < d_tasks) {
+                    return false;
+                }
+                let t = g_next[w].fetch_add(1, Ordering::Relaxed);
+                if t >= g_tasks {
+                    let _ = g_win.compare_exchange(w, w + 1, Ordering::AcqRel, Ordering::Relaxed);
+                    continue;
+                }
+                gps[w].run_range(self, &wins[w], ptrs[w % 2], t, t + 1);
+                g_done[w].fetch_add(1, Ordering::Release);
+                return true;
+            }
+        };
+        parallel::for_each(4 * parallel::num_threads(), |_| {
+            loop {
+                if active.load(Ordering::Relaxed) < k_max {
+                    active.fetch_add(1, Ordering::Relaxed);
+                    let did = try_gather();
+                    active.fetch_sub(1, Ordering::Relaxed);
+                    if did {
+                        continue;
+                    }
+                }
+                let d = d_next.load(Ordering::Relaxed);
+                if d >= n_win * d_tasks {
+                    break;
+                }
+                let w = d / d_tasks;
+                if g_done[w].load(Ordering::Acquire) == g_tasks {
+                    if d_next.compare_exchange(d, d + 1, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+                        let local = d % d_tasks;
+                        // SAFETY: the window's gathered tasks are done (fenced, Release/Acquire on `g_done`), and its
+                        // buffer is not reused before every deep task of the window is done.
+                        let words = unsafe { std::slice::from_raw_parts(ptrs[w % 2].add(local * task_len).cast_const(), task_len) };
+                        let first_task = wins[w].first_row() >> dp.log_task();
+                        dp.deferred_task(self, words, first_task + local);
+                        d_done[w].fetch_add(1, Ordering::Release);
+                    }
+                    continue;
+                }
+                active.fetch_add(1, Ordering::Relaxed);
+                let did = try_gather();
+                active.fetch_sub(1, Ordering::Relaxed);
+                if !did {
+                    std::hint::spin_loop();
+                }
+            }
+        });
+        drop(gps);
+        drop(wins);
+        let last = (n_win - 1) % 2;
+        let tail = std::mem::take(&mut raws[last]);
+        primitives::release::give(std::mem::take(&mut raws[1 - last]));
+        Some((tail, pads[last], plan))
+    }
+
     /// Hand every row of the buffer to the sink, in parallel blocks of four a worker.
     fn hand_over(win: &mut Window, plan: &Plan, sink: &RowSink<'_>) {
         let (log_rows, first) = (plan.log_handover_rows(), win.first_row());
@@ -335,4 +526,14 @@ impl AdditiveNttF64 {
             sink(first + (i << log_rows), rows)
         });
     }
+}
+
+/// lvm6 `pipe2`: most workers gathering while deep tasks are ready (dev `LVM6_PIPE2=K`, `0` off).
+fn pipe2_k() -> Option<usize> {
+    static VAL: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *VAL.get_or_init(|| match std::env::var("LVM6_PIPE2").ok().and_then(|v| v.parse::<usize>().ok()) {
+        Some(0) => None,
+        Some(k) => Some(k),
+        None => Some(3),
+    })
 }

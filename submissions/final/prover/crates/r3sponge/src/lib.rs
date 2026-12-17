@@ -19,6 +19,6 @@
 pub mod prove;
 pub mod witness;
 
-pub use prove::{SpongeOut, Tamper, prove_sponge, prove_sponge_on, prove_sponge_with};
+pub use prove::{SpongeOut, Tamper, prove_sponge, prove_sponge_on, prove_sponge_ride, prove_sponge_with};
 pub use witness::{SpongeChain, SpongeWitness, cont_rows, cont_rows_b, cont_rows_stub, region_block, write_messages};
 
