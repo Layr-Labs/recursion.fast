@@ -24,19 +24,19 @@ namespace Lvm6.K
 
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 
-/-- The four shape constants `Shape.treePart` reads, at their `treeProg` values (`P18`: `κ = 19`,
-`logN = 18`, 12 layers, a 47-scalar product, 11 position rounds). -/
+/-- The five shape constants `Shape.treePart` reads, at their zero-midstate `16:1` RMFE `treeProg`
+values (`P17`: `κ = 18`, `logN = 17`, 24 layers, `prodLen = 47`, `treeTape = true`, 11 posRounds). -/
 def TreeShapeOK (sh : Lvm6.Shape) : Prop :=
-  sh.κ = sh.logN + 1 ∧ sh.layers = 12 ∧ sh.prodLen = 47 ∧ sh.posRounds = 11
+  sh.κ = sh.logN + 1 ∧ sh.layers = 24 ∧ sh.prodLen = 47 ∧ sh.treeTape = true ∧ sh.posRounds = 11
 
 instance (sh : Lvm6.Shape) : Decidable (TreeShapeOK sh) := by
   unfold TreeShapeOK; infer_instance
 
-/-- **The tree phase of `prog6`**: `treeProgS29`'s guard (`M = logN + 7`, `4 ≤ logN ≤ 28`) and the
+/-- **The tree phase of `prog6`**: `treeProgS29`'s guard (`M = logN + 5`, `4 ≤ logN ≤ 25`) and the
 four shape constants of `Shape.treePart`; then `treeProg (logN + 1)`, its output mapped by `toS`. -/
 def treeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VerifierProgram Lvm6.TreeOut :=
   if TreeShapeOK sh then
-    if sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 28 then
+    if sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25 then
       treeProg (sh.logN + 1) >>= fun out ↦ pure (toS (sh.logN + 1) x.h out)
     else VerifierProgram.fail
   else VerifierProgram.fail

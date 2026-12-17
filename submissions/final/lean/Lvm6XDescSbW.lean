@@ -182,8 +182,8 @@ theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) 
     rw [hH, hP, hP1]
     rw [hP1] at hd
     generalize 2 ^ k = H at hd ⊢
-    have h1 : (67 + 20 * (k + 1 + 1)) * H ≤ 507 * H := Nat.mul_le_mul_right H (by omega)
-    have h2 : (k + 1) * ((67 + 20 * (k + 1 + 1)) * H + 27) ≤ 21 * (507 * H + 27) :=
+    have h1 : (67 + 14 * (k + 1 + 1)) * H ≤ 507 * H := Nat.mul_le_mul_right H (by omega)
+    have h2 : (k + 1) * ((67 + 14 * (k + 1 + 1)) * H + 27) ≤ 21 * (507 * H + 27) :=
       Nat.mul_le_mul (by omega) (by omega)
     omega
 
