@@ -45,23 +45,23 @@ def cTiedP (o : K.SpOut) (l : ℕ) : StackClaim6 :=
 
 /-- Claim 42: `Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ') = Y`. -/
 def cYP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 13) l * eqPt (lk.2.1.1 ++ bitsF (pl.yIdx + l) (pl.M - pl.yLog)) pt,
+  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop pl.yLog) l * eqPt (lk.2.1.1 ++ bitsF (pl.yIdx + l) (pl.M - pl.yLog)) pt,
     lk.2.2.getD 0 0)
 
 /-- Claim 43: `Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', lane ℓ) = in` (lane `spIdx + ℓ`). -/
 def cInP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 13) l * eqPt (lk.2.1.1 ++ bitsF (pl.spIdx + l) (pl.M - pl.yLog)) pt,
+  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop pl.yLog) l * eqPt (lk.2.1.1 ++ bitsF (pl.spIdx + l) (pl.M - pl.yLog)) pt,
     lk.2.2.getD 1 0)
 
-/-- Claim 44: `Σ_{ℓ<17} eq(λ, ℓ)·Σ_{x<7168} eq(ρ', x)·M(x, ℓ) = M`, `M(x, ℓ)` the stream word `17x + ℓ`. -/
+/-- Claim 44: `Σ_{ℓ<17} eq(λ, ℓ)·Σ_{x<split} eq(ρ', x)·M(x, ℓ) = M`, `M(x, ℓ)` the stream word `17x + ℓ`. -/
 def cMP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ i ∈ range 17 ×ˢ range pl.split, eqAtF (lk.1.drop 13) i.1 * eqAtF lk.2.1.1 i.2 *
+  (fun pt ↦ ∑ i ∈ range 17 ×ˢ range pl.split, eqAtF (lk.1.drop pl.yLog) i.1 * eqAtF lk.2.1.1 i.2 *
       eqPt (bitsF (17 * i.2 + i.1 + pl.recOff) pl.M) pt,
     lk.2.2.getD 2 0)
 
 /-- Claim 45: `Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<xLog}) = X` (lane `xIdx + ℓ` of `2^xLog` words). -/
 def cXP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop 13) l *
+  (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop pl.yLog) l *
       eqPt (lk.2.1.1.take pl.xLog ++ bitsF (pl.xIdx + l) (pl.M - pl.xLog)) pt,
     lk.2.2.getD 3 0)
 
@@ -70,11 +70,11 @@ def spSP (o : K.SpOut) (lk : LinkOut) : TreeOut :=
   ⟨⟨o.2.2.2.pt ++ bitsF pl.spSel pl.spSelBits, fun z ↦ o.2.2.2.s.getD z 0⟩,
     cOutP pl o :: ((List.range 25).map (cTiedP pl o) ++ [cYP pl lk, cInP pl lk, cMP pl lk, cXP pl lk])⟩
 
-/-- The caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
+/-- The multi-segment caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
 def spongeBodyP : VerifierProgram TreeOut :=
-  K.spCaller6 pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
+  KB.spCaller6Multi pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
 
-/-! ## `place18` is today's sponge phase -/
+/-! ## `place17` is today's sponge phase -/
 
 theorem contRows6_eq : contRows6 = contRowsP place17 := rfl
 theorem cOut_eq : cOut = cOutP place17 := rfl
@@ -86,12 +86,12 @@ theorem cX_eq : cX = cXP place17 := rfl
 theorem spS_eq : spS = spSP place17 := rfl
 theorem spongeBody_eq : spongeBody = spongeBodyP place17 := rfl
 
-/-- **The `P17` constants** the sponge claims read (P17-freeze §2.2 §6.5, §3.3 with `X` at slot 42). -/
-theorem place17_sp : place17.spSel = 17 ∧ place17.spSelBits = 5 ∧ place17.yIdx = 40 * 32 ∧
-    place17.spIdx = 17 * 64 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 33 ∧ place17.M = 24 ∧
-    place17.xLog = 10 ∧ place17.xIdx = 42 * 2 ^ 8 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
-    contRowsP place17 = ((List.range (3533 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
-      (List.range 31).map (8032 + 1 + ·) := by
+/-- **The `P17` Strike 2B constants** the sponge claims read. -/
+theorem place17_sp : place17.spSel = 2 ∧ place17.spSelBits = 2 ∧ place17.yIdx = 736 ∧
+    place17.spIdx = 512 ∧ place17.M - place17.yLog = 10 ∧ place17.recOff = 2 ^ 16 * 45 ∧ place17.M = 22 ∧
+    place17.xLog = 10 ∧ place17.xIdx = 2848 ∧ place17.M - place17.xLog = 12 ∧ place17.yLog = 12 ∧
+    contRowsP place17 = ((List.range (3047 - 1)).map (· + 1) ++ (List.range 31).map (3471 + 1 + ·)) ++
+      (List.range 31).map (3936 + 1 + ·) := by
   refine ⟨by decide, rfl, by decide, by decide, rfl, by decide, rfl, rfl, by decide, rfl, rfl, rfl⟩
 
 /-- **The sponge phase serves `P17`** (`spongePhase6 P17` runs the body). -/
