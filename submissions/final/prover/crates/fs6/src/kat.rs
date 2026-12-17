@@ -444,16 +444,67 @@ fn schedule_counts_p17() {
 /// R9: the shape literals `qs`, `pi_len` of both shapes against the schedule, and the build's [`SHAPE`].
 #[test]
 fn shape_counts_match_schedule() {
-    for sh in [&P18, &P17, &P17S, &crate::params::P17H, &crate::params::P17G, &crate::params::P17F, &crate::params::P17F3] {
+    for sh in [&P18, &P17, &P17S, &crate::params::P17_EVERY, &crate::params::P17H, &crate::params::P17G, &crate::params::P17F, &crate::params::P17F3] {
         let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
         let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
         assert_eq!((2 + a.queries, sh.hdr_len() + a.body), (sh.qs, sh.pi_len));
     }
-    assert!(SHAPE == P18 || SHAPE == P17S);
-    assert_eq!(SHAPE == P17S, cfg!(feature = "p17"));
+    if cfg!(feature = "p17") {
+        assert_eq!(SHAPE, crate::params::P17_EVERY);
+    } else {
+        assert_eq!(SHAPE, P18);
+    }
 }
 
-/// H7 (`h7-work/SPEC-S.md` v2, C4″): `P17S`'s counts: `qS = 4,270`, `|π| = 247,528`, nonces, the trace stream's `hashedLen6`
+/// `EV-KING-544` (`P17_EVERY`) counts checked against `Lvm6FormatP17.lean` and `Lvm6VSched17.lean`.
+#[test]
+fn p17_every_counts() {
+    let sh = &crate::params::P17_EVERY;
+    let all: Vec<Item> = schedule::fixed_parts(sh, true).into_iter().flat_map(|(_, v)| v).collect();
+    let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
+    let l = schedule::trace_len(sh);
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body), (3_340, 178_056));
+    assert_eq!((sh.qs, sh.pi_len), (3_340, 178_056));
+    assert_eq!(l, 413_776);
+    assert!(schedule::fs_len_ok_for(sh, &a), "P17_EVERY chain lengths violate forbidden {:?}", sh.forbidden_lengths());
+    assert_eq!(sh.forbidden_lengths(), vec![64, 256]);
+    let mut pend = 0;
+    let mut in_group = false;
+    let mut parts = Vec::new();
+    for (name, items) in schedule::fixed_parts(sh, true) {
+        let (t, p) = schedule::tally_from(sh, &items, pend, in_group).unwrap();
+        pend = p;
+        for it in &items {
+            match it {
+                Item::G(_) => in_group = true,
+                Item::B => in_group = false,
+                _ => {}
+            }
+        }
+        parts.push((name, t.body, t.queries, t.nonces));
+    }
+    let want = [
+        ("6.1", 1_048, 23, 1),
+        ("6.2", 49_672, 679, 659),
+        ("6.3caller", 496, 12, 12),
+        ("6.3core", 5_520, 105, 98),
+        ("6.3link", 680, 29, 29),
+        ("6.4ty", 2_712, 65, 65),
+        ("6.4mb", 0, 0, 0),
+        ("6.5", 8, 34, 1),
+        ("6.6L0", 55_448, 1_227, 7),
+        ("6.6L1", 32_320, 706, 6),
+        ("6.6L2", 29_328, 458, 14),
+    ];
+    assert_eq!(parts, want.map(|(n, b, q, k)| (n.to_string(), b, q, k)));
+    let open_bytes: usize = sh.levels.iter().map(|lv| lv.queries * lv.opening_bytes()).sum();
+    assert_eq!(sh.pi_len - open_bytes, crate::params::EVERY_FRONT_RAW);
+    assert_eq!(sh.pi_len + 32 * sh.qs, crate::params::EVERY_FALLBACK_LEN);
+    eprintln!("P17_EVERY hashed_len = {l}, B = {}", l / 136 + 1);
+    assert_eq!(l / 136 + 1, sh.trace_rows, "trace_rows B mismatch against hashed_len");
+}
+
+/// Four-level `P17S` has `qS = 4,176`, `|π| = 262,920`, nonces, the trace stream's `hashedLen6`
 /// and `B`, the length rule, and `P17`/`P18`'s `B` (3,816 and 4,002, FORMAT6 v2.6/v2.5.1) from the same formula.
 #[test]
 fn p17s_counts() {
@@ -479,31 +530,171 @@ fn p17s_counts() {
     eprintln!("P17S bind-rule exceptions {:?}", schedule::bind_rule_exceptions(&a));
     eprintln!("P17S max chain {}", a.chain_lengths.iter().max().unwrap());
     eprintln!("PB hashedLen {}", schedule::trace_len(&PB));
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body), (4270, 247_528));
+    let want = (4176, 262_920, 4083);
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, sh.trace_rows), want);
     assert_eq!(l / 136 + 1, sh.trace_rows);
-    assert_eq!(PB.trace_rows, sh.trace_rows, "shape B's children are P17S proofs");
+    assert_eq!(PB.trace_rows, crate::params::P17_EVERY.trace_rows, "shape B's children are P17_EVERY proofs");
     assert!(schedule::fs_len_ok_for(sh, &a) && schedule::fs_len_ok(&a));
-    assert_eq!(sh.forbidden_lengths(), vec![64, 368, 256]);
+    assert_eq!(sh.forbidden_lengths(), vec![64, 368, 512, 256]);
     // every part from §6.2 to §6.5 is P17's (§6.1 differs in its OOD grind)
     let (p, q) = (schedule::fixed_parts(sh, true), schedule::fixed_parts(&P17, true));
     for i in 1..8 {
+        if p[i].0 == "6.5" && crate::params::S_J0 {
+            // m2a (d): §6.5 grinds the batch row at 12 (P17's 17); the part is otherwise P17's
+            let g = schedule::Item::G(P17.grind_batch);
+            let want: Vec<Item> = q[i].1.iter().map(|o| if *o == g { schedule::Item::G(sh.grind_batch) } else { *o }).collect();
+            assert_eq!((&p[i].0, &p[i].1), (&q[i].0, &want), "part {}", p[i].0);
+            continue;
+        }
         assert_eq!(p[i], q[i], "part {}", p[i].0);
     }
 }
 
-/// H6: shape B's literals against its schedule (SPEC-B §0: `|π| = 131,784`, `qS = 2,726`, 522 nonces), its length
-/// rule (leaf 144 B, node 64, `E`-leaf 256), and `mini_bus_at(12)` = P17's mini-bus.
+/// Shape B's literals against its schedule (`D = 3, S = 8`, unpacked `packBits = 0`, `lanes = 26`, 3-level B1 + Idea 024A + Idea 023: mini-bus `|π| = 105,264`, `qS = 2,258`, 301 nonces;
+/// H+ 102,696, 2,228, 264),
+/// its length rule (leaf 208 B, node 64, `E`-leaf 512), and `mini_bus_at(12)` = P17's mini-bus.
 #[test]
 fn shape_b_counts() {
     let sh = &crate::params::PB;
     let all: Vec<Item> = schedule::fixed_parts_b(sh).into_iter().flat_map(|(_, v)| v).collect();
     let (a, _) = schedule::tally_from(sh, &all, 0, false).unwrap();
-    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, 522));
-    assert_eq!((sh.qs, sh.pi_len), (2565, 123_096));
+    // RF6: seven more one-bit groups (the Frobenius bus), no slices, no ring map, no bind before the batch group
+    // RF7: the typed rounds ride the sponge core's (54 groups and 80 scalars fewer)
+    let ride = crate::params::B_RIDE7;
+    assert_eq!((2 + a.queries, sh.hdr_len() + a.body, a.nonces), (sh.qs, sh.pi_len, if ride { 156 } else { 210 }));
+    assert_eq!((sh.qs, sh.pi_len), if ride { (1_894, 80_856) } else { (1_948, 82_568) });
+    if ride {
+        let part = |n: &str| schedule::part_position_b(sh, n);
+        assert_eq!((part("6.3core").1, part("6.3core").3, part("6.4ty").1, part("6.4ty").3), (4_016, 96, 16, 0));
+    }
     assert!(schedule::fs_len_ok_for(sh, &a), "shape B's chain lengths avoid {:?}", sh.forbidden_lengths());
-    assert_eq!(sh.forbidden_lengths(), vec![64, 144, 256]);
-    assert_eq!(schedule::mini_bus_at(12), schedule::mini_bus(sh));
+    assert_eq!(sh.forbidden_lengths(), vec![64, 344, 256]);
+    let table = crate::params::short_front_widths();
+    assert_eq!(crate::diet::wire_diet_len(), crate::params::PB_COMPACT_SHORT_FRONT);
+    assert_eq!(table.iter().map(|&(c, _)| 8 * c).sum::<usize>(), crate::params::PB_COMPACT_FRONT);
     assert_eq!((schedule::mb_grind_ab(12), schedule::mb_grind_ab(13)), (16, 17));
+}
+
+/// Dev: where each part of shape B's schedule sits (`BODY` offset, bytes, first trace index, queries).
+#[test]
+#[ignore]
+fn shape_b_parts() {
+    let sh = &crate::params::PB;
+    for (name, _) in schedule::fixed_parts_b(sh) {
+        let (off, len, q0, qn) = schedule::part_position_b(sh, &name);
+        println!("part {name}: raw offset {} (BODY {off}), {len} B, first query {q0}, {qn} queries", sh.hdr_len() + off);
+    }
+}
+
+/// L18s: the text of the Lean entry's file `file` (`submissions/final/lean`, or `$LVM6_LEAN_DIR`).
+fn lean_file(file: &str) -> String {
+    let dir = std::env::var("LVM6_LEAN_DIR")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../lean").to_string());
+    let path = format!("{dir}/{file}");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e} (set LVM6_LEAN_DIR to the entry's lean/)"))
+}
+
+/// L18s: the decimal integers of `text` between its only `anchor` and the first `stop` after it.
+fn lean_nums(text: &str, anchor: &str, stop: &str) -> Vec<u64> {
+    assert_eq!(text.matches(anchor).count(), 1, "`{anchor}`: not exactly once");
+    let rest = &text[text.find(anchor).unwrap() + anchor.len()..];
+    let body = &rest[..rest.find(stop).unwrap_or_else(|| panic!("no `{stop}` after `{anchor}`"))];
+    body.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).map(|w| w.parse().unwrap()).collect()
+}
+
+/// L18s (Lean wiring of the slack package): the literals of the Lean verifier, read from its files
+/// (`Lvm6Params17BS`, `Lvm6Params17B`, `Lvm6FormatP17B`, `ShortFrontBDef`, `CompactBVerify`), are this build's under
+/// the default `LVM6_B_SLACK=1`: the WHIR thresholds, ends, lists, fold rounds and queries, `J₀`, the lanes, `L₀`,
+/// `qS`, the raw `|π|`, the CompactB sizes and DIET-Wire v2's slot table `frontSpec`. Not compared here (decided in
+/// the Lean instead): the fold needs `foldNeed` (least budgets, `foldNeed_pred_fails`), the per-round witnesses, the
+/// grinds (`tBits` of the thresholds, `P17B_slackGrinds`) and the CompactB regions and frames.
+#[test]
+fn lean_l18s_literals() {
+    use crate::params::{self as p, PbGroup};
+    // (logical front, wire front, qS, raw |π|, frontSpec runs, (nonce bits, main, pad)): RF7, else RF6
+    const RIDE: (usize, usize, usize, usize, usize, (usize, usize, usize)) = if crate::params::B_RIDE7 {
+        (11_560, 10_400, 1_894, 80_856, RIDE7_RUNS, (1_005, 957, 3))
+    } else {
+        (13_272, 11_698, 1_948, 82_568, 374, (1_274, 1_226, 6))
+    };
+    if !p::PB_SLACK_LADDER || !p::B_FRAC || !p::B_FOLDG || !p::B_WIRE_DIET {
+        // the Lean pins the default build only: nothing to compare in a build with a slack flag off
+        eprintln!("lean_l18s_literals: skipped (a slack flag is off; the Lean verifier pins the default build)");
+        return;
+    }
+    let u = |v: &[usize]| v.iter().map(|&x| x as u64).collect::<Vec<u64>>();
+    // `Params17BS.foldT`, `queryT`, `batchT`; two-sample OOD groups have no threshold
+    let bs = lean_file("Lvm6Params17BS.lean");
+    let fold: Vec<u64> = (0..3).map(|i| p::pb_t(PbGroup::Fold(i)).unwrap()).collect();
+    let query: Vec<u64> = (0..3).map(|i| p::pb_t(PbGroup::Query(i)).unwrap()).collect();
+    assert_eq!(fold, [5_771_603_405_950_538, 5_766_185_755_694_640, 6_008_715_251_124_900]);
+    assert_eq!(fold, lean_nums(&bs, "\ndef foldT : List ℕ :=", "\n"));
+    assert_eq!(query, [1_482_313_335_263, 17_786_047_535_697, 15_811_251_098_380]);
+    assert_eq!(query, lean_nums(&bs, "\ndef queryT : List ℕ :=", "\n"));
+    let batch = p::pb_t(PbGroup::Batch).unwrap();
+    assert_eq!(batch, 3_904_391_880_338_997);
+    assert_eq!(vec![batch], lean_nums(&bs, "\ndef batchT : ℕ :=", "\n"));
+    assert!((0..3).all(|i| p::pb_ood_samples(i) == 2 && p::pb_t(PbGroup::Ood(i)).is_none()));
+    assert_eq!(p::PB_SLACK_LISTS, [944, 1_029, 869]);
+    assert_eq!(p::PB_J0, 6);
+    let lv = lean_nums(&bs, "\ndef levels : List (ℕ × ℕ × ℕ × ℕ × List (ℕ × ℕ × ℕ)) :=", "\n\n");
+    let (mut at, mut ends, mut folds) = (0usize, Vec::new(), Vec::new());
+    while at < lv.len() {
+        let k = lv[at + 2] as usize;
+        folds.push(k);
+        ends.push(lv[at + 3]);
+        at += 4 + 3 * k;
+    }
+    assert_eq!(at, lv.len());
+    assert_eq!(ends, [745_553, 133_114, 24_534]);
+    assert_eq!(ends, p::PB.levels.iter().map(|l| l.agreement_end).collect::<Vec<_>>());
+    assert_eq!(folds, p::PB.levels.iter().map(|l| l.fold).collect::<Vec<_>>());
+    assert_eq!(u(&p::PB_SLACK_LISTS), lean_nums(&bs, "\ntheorem lists_eq : levels.map listOf =", ":="));
+    let queries: Vec<usize> = p::PB.levels.iter().map(|l| l.queries).collect();
+    assert_eq!(u(&queries), lean_nums(&bs, "\ndef queries : List ℕ :=", "\n"));
+    assert_eq!(vec![p::PB_J0 as u64], lean_nums(&bs, "\ndef stackedClaims : ℕ :=", "\n"));
+    let g: Vec<_> = p::PB.levels.iter().map(|l| (l.grind_fold, l.grind_ood, l.grind_query)).collect();
+    assert_eq!(g, [(12, 0, 24), (12, 0, 20), (12, 0, 21)]);
+    assert_eq!(p::PB.lanes, 43);
+    let fb = lean_file("Lvm6FormatP17B.lean");
+    let shape = &fb[fb.find("\ndef P17B : Shape :=").expect("`def P17B`")..];
+    let shape = &shape[..shape.find("\n\n").unwrap() + 1];
+    assert_eq!(vec![p::PB.lanes as u64], lean_nums(shape, "\n    lanes :=", "\n"));
+    let sl = lean_nums(shape, "\n    levels :=", "]");
+    assert_eq!(sl.len(), 8 * p::PB.levels.len());
+    let qf: Vec<(usize, usize)> = p::PB.levels.iter().map(|l| (l.queries, l.fold)).collect();
+    assert_eq!(qf, sl.chunks(8).map(|c| (c[3] as usize, c[4] as usize)).collect::<Vec<_>>());
+    assert_eq!(vec![p::PB_J0 as u64], lean_nums(shape, "\n    J₀ :=", "\n"));
+    assert_eq!(vec![p::PB.qs as u64], lean_nums(shape, "\n    qS :=", "\n"));
+    assert_eq!(vec![p::PB_LIST0 as u64], lean_nums(shape, "\n    L₀ :=", "\n"));
+    assert_eq!(vec![p::PB.pi_len as u64], lean_nums(shape, "\n    piLen :=", "\n"));
+    assert_eq!(vec![p::PB.qs as u64], lean_nums(&lean_file("Lvm6Params17B.lean"), "\ndef qS : ℕ :=", "\n"));
+    assert_eq!(
+        (p::PB_COMPACT_FRONT, p::PB_COMPACT_SHORT_FRONT, p::PB_COMPACT_PAYLOAD, p::PB_COMPACT_LEN),
+        (RIDE.0, RIDE.1, 50_980 - 240 * (crate::sub32_l0::PB_L0_ZERO_WORDS - 2), RIDE.1 + 50_980 - 240 * (crate::sub32_l0::PB_L0_ZERO_WORDS - 2))
+    );
+    assert_eq!((p::PB.qs, p::PB.pi_len), (RIDE.2, RIDE.3));
+    let sf = lean_file("ShortFrontBDef.lean");
+    let abbrev = |n: &str| lean_nums(&sf, &format!("\nabbrev {n} : Nat :="), "\n");
+    assert_eq!(abbrev("logicalFrontB"), [p::PB_COMPACT_FRONT as u64]);
+    assert_eq!(abbrev("shortFrontBytes"), [p::PB_COMPACT_SHORT_FRONT as u64]);
+    let cv = lean_file("CompactBVerify.lean");
+    assert!(p::compact_len_ok(p::PB_COMPACT_LEN - 1));
+    assert!(!p::compact_len_ok(p::PB_COMPACT_LEN + 1));
+    assert_eq!(lean_nums(&cv, "\ndef payloadBytes : Nat :=", "\n"), [p::PB_COMPACT_PAYLOAD as u64]);
+    let slots = crate::diet::wire_diet_slots();
+    assert_eq!(slots.len(), RIDE.0 / 8);
+    assert_eq!(abbrev("denseWordsB"), [slots.len() as u64]);
+    let spec = lean_nums(&sf, "\ndef frontSpec : Array (Nat × Nat) := #[", "]");
+    let runs = wire_diet_runs();
+    assert_eq!(runs.len(), RIDE.4);
+    assert_eq!(spec.chunks(2).map(|c| (c[0], c[1])).collect::<Vec<_>>(), runs);
+    let bits: usize = slots.iter().filter(|s| (1..64).contains(&s.1)).map(|s| s.1).sum();
+    let main = bits - crate::diet::WIRE_HDR_NONCE_BITS;
+    assert_eq!((bits, main, 8 * main.div_ceil(8) - main), RIDE.5);
+    assert_eq!(abbrev("wireNonceBitsB"), [bits as u64]);
+    assert_eq!(abbrev("wireMainNonceBitsB"), [main as u64]);
+    assert_eq!(abbrev("wirePadBitsB"), [(8 * main.div_ceil(8) - main) as u64]);
 }
 
 /// P17F: the final step's shapes read `P17`'s widths item for item (the union scheme's read rule), and their caps
@@ -684,4 +875,697 @@ fn skeleton_matches_counts() {
     }
     let again = run();
     assert_eq!((again.0, again.1), (body, trace));
+}
+
+/// L7 (dev): every nonce word of shape B's front with its width in the shipped table and the generated rule's.
+#[test]
+#[ignore]
+fn short_front_dump() {
+    let sh = &crate::params::PB;
+    let words = schedule::front_words_b(sh);
+    let shipped: Vec<usize> =
+        crate::params::PB_COMPACT_FRONT_WIDTHS.iter().flat_map(|&(c, w)| std::iter::repeat_n(w, c)).collect();
+    println!("words {} shipped {}", words.len(), shipped.len());
+    for (i, (w, &b)) in words.iter().zip(&shipped).enumerate() {
+        match w {
+            None => assert_eq!(b, 8, "data word {i} at width {b}"),
+            Some(n) => println!("{i} {} g{} q{} o{} f{} l{} idx{} shipped {b} rule {}", n.part, n.g, n.query as u8, n.ood as u8, n.first_fold as u8, n.last as u8, n.idx, crate::params::short_front_width(n)),
+        }
+    }
+}
+
+/// L7 (dev): this build's generated ShortFront table, for `ShortFrontBDef.frontWidths`.
+#[test]
+#[ignore]
+fn short_front_table() {
+    println!("table {:?}", crate::params::short_front_widths());
+}
+
+/// RF7: the number of runs of [`wire_diet_runs`] (`ShortFrontBDef.frontSpec`'s entries).
+const RIDE7_RUNS: usize = 277;
+
+/// DIET-Wire: this build's `(tag, arg)` run table, the form of `ShortFrontBDef.frontSpec`:
+/// `(0, count)` = `count` sequential Data words, `(1, count)` = `count` Zero words,
+/// `(2, srcDataWord)` = Copy of aligned Data word `srcDataWord`, `(3, bitWidth)` = Nonce of `bitWidth` bits,
+/// `(4, value)` = a constant header word.
+fn wire_diet_runs() -> Vec<(u64, u64)> {
+    use crate::diet::{self, WireWord};
+    let l = diet::wire_diet_layout();
+    let mut data_idx = vec![usize::MAX; l.len()];
+    let mut n_data = 0usize;
+    for (k, w) in l.iter().enumerate() {
+        if *w == WireWord::Data {
+            data_idx[k] = n_data;
+            n_data += 1;
+        }
+    }
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for w in &l {
+        match *w {
+            WireWord::Data => {
+                if let Some((0, c)) = runs.last_mut() {
+                    *c += 1;
+                } else {
+                    runs.push((0, 1));
+                }
+            }
+            WireWord::Const(val) => runs.push((4, val)),
+            WireWord::Zero | WireWord::Nonce(0) => {
+                if let Some((1, c)) = runs.last_mut() {
+                    *c += 1;
+                } else {
+                    runs.push((1, 1));
+                }
+            }
+            WireWord::Copy(src) => runs.push((2, data_idx[src] as u64)),
+            WireWord::Nonce(b) => runs.push((3, b as u64)),
+        }
+    }
+    runs
+}
+
+/// DIET-Wire (dev): prints [`wire_diet_runs`], the generated `ShortFrontBDef.frontSpec`.
+#[test]
+#[ignore]
+fn wire_diet_table() {
+    use crate::diet::{self, WireWord};
+    let l = diet::wire_diet_layout();
+    let runs = wire_diet_runs();
+    let n_data = l.iter().filter(|w| **w == WireWord::Data).count();
+    let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+    println!("runs_len {} n_data {} bits {} wire_len {}", runs.len(), n_data, bits, diet::wire_diet_len());
+    for chunk in runs.chunks(10) {
+        let s: Vec<String> = chunk.iter().map(|(t, a)| format!("({t}, {a})")).collect();
+        println!("  {},", s.join(", "));
+    }
+}
+
+/// L9 DIET: the diet's layout (H0's 7 words, D's 10 scalars, one field per nonce), its wire length, and `pack` and
+/// `unpack` as inverses on a synthetic logical front (random data, nonces at their fields' top bit, shape B's header
+/// constants, the derived slots zero as `unpack` writes them); `unpack` rejects a nonzero padding bit and a wrong length.
+#[test]
+fn diet_layout_and_round_trip() {
+    if crate::params::B_ONEFOLD {
+        return;
+    }
+    use crate::diet::{self, Word};
+    let l = diet::layout();
+    let count = |x: Word| l.iter().filter(|w| **w == x).count();
+    assert_eq!((count(Word::Const), count(Word::Derived)), (7, 2 * diet::DERIVED));
+    let nonces: Vec<usize> = l.iter().filter_map(|w| if let Word::Nonce(b) = w { Some(*b) } else { None }).collect();
+    assert_eq!(nonces.len(), 264);
+    let bits: usize = nonces.iter().sum();
+    assert_eq!(diet::wire_len(), 8 * count(Word::Data) + bits.div_ceil(8));
+    println!("diet: data words {}, nonce bits {bits} ({} B), wire front {}", count(Word::Data), bits.div_ceil(8), diet::wire_len());
+    // the nonce fields by grind and kind, with the ShortFront width they replace
+    let mut h: std::collections::BTreeMap<(bool, u32, usize, usize), usize> = Default::default();
+    for n in schedule::front_words_b(&crate::params::PB).into_iter().flatten() {
+        *h.entry((n.query, n.g, crate::params::short_front_width(&n), diet::nonce_bits(&n))).or_default() += 1;
+    }
+    for ((q, g, bytes, b), c) in h {
+        println!("diet nonces: {} g{g} x{c}: ShortFront {bytes} B, field {b} bits", if q { "query" } else { "one-shot" });
+    }
+    let vk: crate::Digest = std::array::from_fn(|i| i as u8 ^ 0x5a);
+    let mut front = Vec::with_capacity(8 * l.len());
+    for (k, w) in l.iter().enumerate() {
+        let r = schedule::mix(k as u64 ^ 0xd1e7);
+        let v = match *w {
+            Word::Data => r,
+            Word::Const => match k {
+                0 => u64::from_le_bytes(schedule::MAGIC_B),
+                1 => 1,
+                2 => 1 << 17,
+                _ => u64::from_le_bytes(vk[8 * (k - 11)..8 * (k - 10)].try_into().unwrap()),
+            },
+            Word::Derived => 0,
+            Word::Nonce(0) => 0,
+            Word::Nonce(b) => (1u64 << (b - 1)) | (r & ((1u64 << (b - 1)) - 1)),
+        };
+        front.extend_from_slice(&v.to_le_bytes());
+    }
+    let wire = diet::pack(&front);
+    assert_eq!(diet::unpack(&wire, &vk).as_deref(), Some(&front[..]));
+    if bits % 8 != 0 {
+        let mut t = wire.clone();
+        *t.last_mut().unwrap() ^= 0x80;
+        assert_eq!(diet::unpack(&t, &vk), None, "nonzero padding");
+    }
+    assert_eq!(diet::unpack(&wire[1..], &vk), None, "length");
+}
+
+/// DIET-Wire v2: sound wire layout, round-trip, tag/padding rejection,
+/// and slot-level equivalence to bit extraction.
+#[test]
+fn wire_diet_layout_and_round_trip() {
+    use crate::diet::{self, WireWord};
+    let l = diet::wire_diet_layout();
+    let ride = crate::params::B_RIDE7;
+    assert_eq!(l.len(), if ride { 1_445 } else { 1_659 });
+    let n_data = l.iter().filter(|w| **w == WireWord::Data).count();
+    let n_const = l.iter().filter(|w| matches!(w, WireWord::Const(_))).count();
+    let n_zero = l.iter().filter(|w| **w == WireWord::Zero).count();
+    let n_copy = l.iter().filter(|w| matches!(w, WireWord::Copy(_))).count();
+    let nonces: Vec<usize> = l.iter().filter_map(|w| if let WireWord::Nonce(b) = w { Some(*b) } else { None }).collect();
+    let bits: usize = nonces.iter().sum();
+    let main_bits = bits - diet::WIRE_HDR_NONCE_BITS;
+    // RF7: no copy rule (the zerocheck's round 0 rides a sponge round), 54 groups fewer
+    assert_eq!((n_data, n_const, n_zero, n_copy, nonces.len()), if ride { (1_284, 3, 2, 0, 156) } else { (1_442, 3, 2, 2, 210) });
+    assert_eq!((bits, main_bits), if ride { (1_005, 957) } else { (1_274, 1_226) });
+    assert_eq!(diet::wire_diet_len(), 8 + 8 * n_data + main_bits.div_ceil(8));
+    assert_eq!(diet::wire_diet_len(), crate::params::PB_WIRE_DIET_FRONT);
+    // HDR 0..3 are constants; HDR 3..103 sit at physical words 1..101 (bytes 8..808)
+    let slots = diet::wire_diet_slots();
+    assert_eq!(slots.len(), l.len());
+    assert_eq!(slots[0], (u64::from_le_bytes(schedule::MAGIC_B), 65));
+    assert_eq!(slots[1], (1, 65));
+    assert_eq!(slots[2], (1 << 17, 65));
+    for k in 3..103 {
+        assert_eq!(slots[k], (64 * (k - 2) as u64, 64));
+    }
+    // Synthetic logical front obeying the const/zero/copy invariants
+    let mut front_words = vec![0u64; l.len()];
+    for (k, w) in l.iter().enumerate() {
+        let r = schedule::mix(k as u64 ^ 0x51a7);
+        front_words[k] = match *w {
+            WireWord::Data => r,
+            WireWord::Const(val) => val,
+            WireWord::Zero => 0,
+            WireWord::Copy(src) => front_words[src],
+            WireWord::Nonce(0) => 0,
+            WireWord::Nonce(b) => (1u64 << (b - 1)) | (r & ((1u64 << (b - 1)) - 1)),
+        };
+    }
+    let mut front = Vec::with_capacity(8 * l.len());
+    for v in &front_words {
+        front.extend_from_slice(&v.to_le_bytes());
+    }
+    let wire = diet::pack_wire(&front);
+    assert_eq!((wire[0], wire[7]), (0x53, 0x03));
+    assert_eq!(diet::unpack_wire(&wire).as_deref(), Some(&front[..]));
+    // Verify slot-based bit extraction agrees word-for-word
+    for (k, &(arg, bit_width)) in slots.iter().enumerate() {
+        let got = if bit_width == 65 {
+            arg
+        } else {
+            let bit_off = arg as usize;
+            let mut v = 0u64;
+            for j in 0..bit_width {
+                let at = bit_off + j;
+                v |= u64::from((wire[at / 8] >> (at % 8)) & 1) << j;
+            }
+            v
+        };
+        assert_eq!(got, front_words[k], "slot mismatch at logical word {k}");
+    }
+    if main_bits % 8 != 0 {
+        let mut t = wire.clone();
+        *t.last_mut().unwrap() ^= 0x80;
+        assert_eq!(diet::unpack_wire(&t), None, "nonzero padding must reject");
+    }
+    assert_eq!(diet::unpack_wire(&wire[1..]), None, "wrong length must reject");
+    let mut bad0 = wire.clone();
+    bad0[0] ^= 1;
+    assert_eq!(diet::unpack_wire(&bad0), None, "wrong byte 0 must reject");
+    let mut bad7 = wire.clone();
+    bad7[7] ^= 1;
+    assert_eq!(diet::unpack_wire(&bad7), None, "wrong byte 7 must reject");
+    let mut longer = wire.clone();
+    longer.push(0);
+    assert_eq!(diet::unpack_wire(&longer), None, "extra byte must reject");
+}
+
+/// Comprehensive local verification of EV544-C5-232221 Step-16 224-bit bipartite-parity Merkle
+/// (`BipartiteMerkle.lean` & `CompactBCodec.lean`), `60L` `480 B` tagged0 leaf + Subfield32 `1u64 << 42`,
+/// `trimDigest224` + 28 B aligned wire codec, Keccak SIMD/scalar kernels, pruned `InlineMerkle` + `SubtreeCache`,
+/// exact Lean replay, and `Local == MockService` parity.
+#[test]
+fn bip224_merkle_wire_and_oracle_parity_480b() {
+    use crate::merkle::{
+        InlineMerkle, MerkleMode, SubtreeCache, Tree6, compact_batch_bytes_bits, node_query_bip224,
+        pack28, trim_digest224, unpack28,
+    };
+    use crate::oracle::{Local, Oracle};
+    use crate::params as p;
+
+    // 1. Exact `EV544-C5-232221` `Lvm6Params17BS` / `CompactBVerify` constants
+    assert_eq!(p::PB_POW.fold, [5_771_603_405_950_538, 5_766_185_755_694_640, 6_008_715_251_124_900]);
+    assert_eq!(p::PB_POW.query, [1_482_313_335_263, 17_786_047_535_697, 15_811_251_098_380]);
+    assert_eq!(p::PB_POW.batch, 3_904_391_880_338_997);
+    assert_eq!(p::PB.grind_batch, 13);
+    assert_eq!(p::PB_J0_BATCH_GRIND, 13);
+    assert!(p::B_LABEL224);
+    assert_eq!(crate::sub32_l0::PB_L0_SUB32_MASK, 1u64 << 42);
+    // stage 3: five zero lanes (half-slots 37 … 41); the numbers below follow the mask
+    let zl = crate::sub32_l0::PB_L0_ZERO_WORDS;
+    assert_eq!((crate::sub32_l0::PB_L0_ZERO_MASK, zl), (0x1Fu64 << 37, 5));
+    assert_eq!((p::PB_L0_OMIT, p::PB_L0_WIRE), (8 * zl + 4, 340 - 8 * zl));
+    assert_eq!((p::PB_L0_OMIT, p::PB_L0_WIRE), (44, 300));
+    let sf = if p::B_RIDE7 { 10_400 } else { 11_698 };
+    assert_eq!((p::PB_COMPACT_SHORT_FRONT, p::PB_COMPACT_PAYLOAD, p::PB_COMPACT_LEN), (sf, 50_980 - 240 * (zl - 2), sf + 50_980 - 240 * (zl - 2)));
+    assert_eq!(p::PB_COMPACT_CUTS, &[0, 1_512, 1_708, 1_932, 2_128, 2_380]);
+    for used in [0, 1, 49_999, p::PB_COMPACT_PAYLOAD] {
+        assert_eq!(p::compact_payload_len(used), Some(used));
+    }
+    assert_eq!(p::compact_payload_len(p::PB_COMPACT_PAYLOAD + 1), None);
+
+    // 2. `trim_digest224` + 28 B aligned wire roundtrip matching `CompactBCodec.lean` control vectors
+    let mut ctl_first = [0u8; 32];
+    for i in 0..24 {
+        ctl_first[i] = (i + 1) as u8;
+    }
+    ctl_first[24..28].copy_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
+    ctl_first[28..32].copy_from_slice(&[25, 26, 27, 28]);
+    let mut ctl_second = [0u8; 32];
+    for i in 0..24 {
+        ctl_second[i] = (101 + i) as u8;
+    }
+    ctl_second[24..28].copy_from_slice(&[0xFF, 0xAA, 0x55, 0x01]);
+    ctl_second[28..32].copy_from_slice(&[125, 126, 127, 128]);
+    let mut wire = Vec::new();
+    pack28(&ctl_first, &mut wire);
+    pack28(&ctl_second, &mut wire);
+    assert_eq!(wire.len(), 56);
+    let mut want_first = ctl_first;
+    trim_digest224(&mut want_first);
+    assert_eq!(&want_first[24..28], &[0, 0, 0, 0]);
+    assert_eq!(unpack28(&wire[0..28]), want_first);
+    let mut want_second = ctl_second;
+    trim_digest224(&mut want_second);
+    assert_eq!(unpack28(&wire[28..56]), want_second);
+    let w3_before = u64::from_le_bytes(ctl_first[24..32].try_into().unwrap());
+    let w3_after = u64::from_le_bytes(want_first[24..32].try_into().unwrap());
+    assert_eq!(w3_after, w3_before & keccak256::TRIM_MASK_224);
+
+    // 3. Keccak SIMD/scalar primitives match `Hasher` reference across specialized & boundary lengths (incl. 480 B!)
+    let k = key();
+    for &(len, stride, off) in &[
+        (64usize, 64usize, 0usize),
+        (104, 120, 8),
+        (232, 240, 8),
+        (256, 256, 0),
+        (464, 512, 48),
+        (480, 480, 0),
+        (480, 512, 16),
+        (480, 512, 32),
+        (480, 520, 32),
+        (504, 512, 8),
+    ] {
+        let n = 19usize;
+        let data: Vec<u8> = (0..n * stride + 64).map(|i| (i.wrapping_mul(37) ^ (i >> 4)) as u8).collect();
+        let mut got = vec![[0u8; 32]; n];
+        keccak256::hash_many_keyed_tagged0(&k, &data, stride, off, len, &mut got);
+        for i in 0..n {
+            let mut h = keccak256::Hasher::new();
+            h.update(&k);
+            h.update(&data[i * stride + off..][..len]);
+            h.update(&[0u8]);
+            assert_eq!(got[i], h.finalize(), "tagged0 len={len} stride={stride} off={off} i={i}");
+        }
+    }
+    for level in [0usize, 1, 2, 3, 22, 23] {
+        let n = 19usize;
+        let prev: Vec<[u8; 32]> = (0..2 * n)
+            .map(|i| std::array::from_fn(|j| (i * 31 + j * 17 + level * 7) as u8))
+            .collect();
+        let mut got = vec![[0u8; 32]; n];
+        keccak256::hash_pairs_keyed_bip224(&k, &prev, level, &mut got);
+        for i in 0..n {
+            let mut l = prev[2 * i];
+            let mut r = prev[2 * i + 1];
+            trim_digest224(&mut l);
+            trim_digest224(&mut r);
+            let mut h = keccak256::Hasher::new();
+            h.update(&k);
+            h.update(&l);
+            h.update(&r);
+            if level % 2 == 0 {
+                h.update(&[1u8]);
+            } else {
+                h.update(&[2u8, 2u8]);
+            }
+            assert_eq!(got[i], h.finalize(), "bip224 pair level={level} i={i}");
+        }
+    }
+
+    // 4. Mock service oracle (non-local path exercising default trait `ask_many_here`)
+    struct MockService(Local);
+    impl Oracle for MockService {
+        fn ask(&self, q: &[u8]) -> crate::Digest {
+            self.0.ask(q)
+        }
+        fn name(&self) -> &'static str {
+            "mock-service"
+        }
+    }
+    let loc = Local::keyed(&k);
+    let svc = MockService(Local::keyed(&k));
+
+    // 5. Full bipartite tree + pruned `InlineMerkle` (`skip = 0, 1, 2, 4, 5`) + `SubtreeCache` +
+    //    `open_compact_cached` exact Lean `CompactBCodec` verification on BOTH 480 B L0 (60L Subfield32) and 256 B L1/L2!
+    let ht = 8u32;
+    let lv = 0u32; // untrimmed 32-byte root!
+    let n_leaves = 1usize << ht;
+    for &(row_bytes, tail_omit) in &[(344usize, p::PB_L0_OMIT), (256usize, 0usize), (256usize, 16usize)] {
+        let mut data = vec![0u8; n_leaves * row_bytes];
+        for p_idx in 0..n_leaves {
+            let row = &mut data[p_idx * row_bytes..(p_idx + 1) * row_bytes];
+            if row_bytes == 344 {
+                for word_k in 0..43usize {
+                    let slot = 42 - word_k;
+                    let raw = (p_idx as u64).wrapping_mul(0x9E37_79B9) ^ ((word_k as u64) << 20) ^ 0x1234_5678;
+                    let w = if (crate::sub32_l0::PB_L0_ZERO_MASK >> slot) & 1 != 0 {
+                        0
+                    } else if (crate::sub32_l0::PB_L0_SUB32_MASK >> slot) & 1 != 0 {
+                        crate::sub32_l0::expand32(raw as u32)
+                    } else {
+                        raw
+                    };
+                    row[8 * word_k..8 * word_k + 8].copy_from_slice(&w.to_le_bytes());
+                }
+            } else {
+                for (j, b) in row.iter_mut().enumerate() {
+                    *b = ((p_idx * 29 + j * 13) ^ (j >> 2)) as u8;
+                }
+            }
+        }
+        // Build naive reference tree directly from `BipartiteMerkle.lean` formulas
+        let mut ref_lvls: Vec<Vec<crate::Digest>> = Vec::new();
+        let mut lvl0 = Vec::with_capacity(n_leaves);
+        for p_idx in 0..n_leaves {
+            let mut q = data[p_idx * row_bytes..(p_idx + 1) * row_bytes].to_vec();
+            q.push(0);
+            lvl0.push(loc.ask(&q));
+        }
+        ref_lvls.push(lvl0);
+        for level in 0..(ht - lv) as usize {
+            let prev = ref_lvls.last().unwrap();
+            let mut cur = Vec::with_capacity(prev.len() / 2);
+            for j in 0..prev.len() / 2 {
+                let q = node_query_bip224(level, &prev[2 * j], &prev[2 * j + 1], false);
+                assert_eq!(q.len(), if level % 2 == 0 { 65 } else { 66 });
+                cur.push(loc.ask(&q));
+            }
+            ref_lvls.push(cur);
+        }
+        let ref_root = ref_lvls.last().unwrap()[0];
+        assert_ne!(&ref_root[24..28], &[0, 0, 0, 0], "root digest must remain full 256-bit untrimmed");
+
+        // Compare `Tree6::build_rows_bip224` on `Local` vs `MockService` vs naive reference
+        let t_loc = Tree6::build_rows_bip224(&loc, ht, lv, &data, row_bytes, 0, row_bytes);
+        let t_svc = Tree6::build_rows_bip224(&svc, ht, lv, &data, row_bytes, 0, row_bytes);
+        assert_eq!(t_loc.cap(), &[ref_root]);
+        assert_eq!(t_svc.cap(), &[ref_root]);
+
+        let pos = vec![3usize, 2, 19, 3, 128, 129, 255, 0, 64, 65, 200];
+        let mut payload_loc = Vec::new();
+        let mut trace_loc = Vec::new();
+        t_loc.open_compact(
+            &pos,
+            0,
+            tail_omit,
+            &|p_idx, b| b.extend_from_slice(&data[p_idx * row_bytes..(p_idx + 1) * row_bytes]),
+            &mut payload_loc,
+            &mut trace_loc,
+        );
+        let wire_leaf = row_bytes - tail_omit;
+        assert_eq!(
+            payload_loc.len(),
+            compact_batch_bytes_bits(&pos, (ht - lv) as usize, wire_leaf, 224),
+            "compact_batch_bytes_bits must match exact emitted Bip224 payload length"
+        );
+
+        // Compare pruned `InlineMerkle` (`skip = 0, 1, 2, 4, 5`) + `SubtreeCache` against unpruned `t_loc`
+        for skip in [0usize, 1, 2, 4, 5] {
+            let im = InlineMerkle::new_pruned_mode(ht, lv, MerkleMode::Bip224, skip);
+            let chunk = 64usize;
+            for first in (0..n_leaves).step_by(chunk) {
+                im.sink_rows(&loc, first, &data[first * row_bytes..], row_bytes, 0, row_bytes, chunk);
+            }
+            let t_pruned = im.finish(&loc);
+            assert_eq!(t_pruned.cap(), &[ref_root], "pruned InlineMerkle skip={skip} root mismatch");
+            let cache = if skip > 0 {
+                let mut subs: Vec<usize> = pos.iter().map(|&p_idx| p_idx >> skip).collect();
+                subs.sort_unstable();
+                subs.dedup();
+                let leaf_n = 1usize << skip;
+                Some(SubtreeCache::build_from_rows_mode(
+                    &loc,
+                    skip,
+                    MerkleMode::Bip224,
+                    &subs,
+                    row_bytes,
+                    0,
+                    row_bytes,
+                    &|i| {
+                        let base = (subs[i] << skip) * row_bytes;
+                        &data[base..base + leaf_n * row_bytes]
+                    },
+                ))
+            } else {
+                None
+            };
+            let mut payload_p = Vec::new();
+            let mut trace_p = Vec::new();
+            t_pruned.open_compact_cached(
+                &pos,
+                0,
+                tail_omit,
+                &|p_idx, b| b.extend_from_slice(&data[p_idx * row_bytes..(p_idx + 1) * row_bytes]),
+                &mut payload_p,
+                &mut trace_p,
+                cache.as_ref(),
+            );
+            assert_eq!(payload_p, payload_loc, "pruned skip={skip} payload mismatch");
+            assert_eq!(trace_p, trace_loc, "pruned skip={skip} trace mismatch");
+        }
+
+        // Exact Lean `CompactBCodec.openCompressed` verifier replay of `(payload_loc, trace_loc)`
+        let mut cursor = 0usize;
+        let mut rows_dec = std::collections::HashMap::new();
+        for &p_idx in &pos {
+            rows_dec.entry(p_idx).or_insert_with(|| {
+                let w = &payload_loc[cursor..cursor + wire_leaf];
+                cursor += wire_leaf;
+                if row_bytes == 344 && tail_omit == p::PB_L0_OMIT {
+                    crate::sub32_l0::expand_l0_row(w)
+                } else if tail_omit == 16 {
+                    let mut full = w.to_vec();
+                    full.extend_from_slice(&data[(p_idx + 1) * row_bytes - 16..(p_idx + 1) * row_bytes]);
+                    full
+                } else {
+                    w.to_vec()
+                }
+            });
+        }
+        let mut tr_idx = 0usize;
+        let mut cur_nodes = std::collections::HashMap::new();
+        for &p_idx in &pos {
+            let mut lq = rows_dec[&p_idx].clone();
+            lq.push(0);
+            let (tq, ta) = &trace_loc[tr_idx];
+            tr_idx += 1;
+            assert_eq!(*tq, lq, "leaf query mismatch");
+            assert_eq!(*ta, loc.ask(&lq), "leaf oracle answer mismatch");
+            cur_nodes.insert(p_idx, *ta);
+        }
+        for level in 0..(ht - lv) as usize {
+            let mut known: std::collections::HashMap<usize, crate::Digest> = std::collections::HashMap::new();
+            for &p_idx in &pos {
+                let mut d = cur_nodes[&(p_idx >> level)];
+                trim_digest224(&mut d);
+                known.insert(p_idx >> level, d);
+            }
+            let mut sibs_for = Vec::with_capacity(pos.len());
+            for &p_idx in &pos {
+                let sk = (p_idx >> level) ^ 1;
+                let sib = *known.entry(sk).or_insert_with(|| {
+                    let d = unpack28(&payload_loc[cursor..cursor + 28]);
+                    cursor += 28;
+                    d
+                });
+                sibs_for.push(sib);
+            }
+            let mut next_nodes = std::collections::HashMap::new();
+            for (&p_idx, &sib) in pos.iter().zip(&sibs_for) {
+                let k_idx = p_idx >> level;
+                let q = node_query_bip224(level, &cur_nodes[&k_idx], &sib, k_idx & 1 == 1);
+                let (tq, ta) = &trace_loc[tr_idx];
+                tr_idx += 1;
+                assert_eq!(*tq, q, "internal query mismatch at level={level}");
+                assert_eq!(*ta, loc.ask(&q), "internal oracle answer mismatch at level={level}");
+                next_nodes.insert(k_idx >> 1, *ta);
+            }
+            cur_nodes = next_nodes;
+        }
+        assert_eq!(cursor, payload_loc.len(), "Lean decoder must consume exact payload");
+        assert_eq!(tr_idx, trace_loc.len(), "Lean decoder must consume exact trace");
+        for &p_idx in &pos {
+            assert_eq!(cur_nodes[&(p_idx >> (ht - lv))], ref_root, "untrimmed root must match cap");
+        }
+    }
+
+    // 6. `draw_positions_recall_t` bit-exact parity (`Local` vs `MockService`)
+    let lvl = p::Level {
+        ht: 16,
+        lv: 0,
+        leaf_bytes: 256,
+        queries: 14,
+        fold: 4,
+        log_msg_cols: 8,
+        log_inv_rate: 8,
+        agreement_end: 0,
+        grind_fold: 4,
+        grind_ood: 0,
+        grind_query: 10,
+    };
+    let hdr = [0xA7u8; 64];
+    let mut tr_loc = crate::Transcript::start(&loc, &hdr);
+    let mut tr_svc = crate::Transcript::start(&svc, &hdr);
+    let thresh = |h_rem: u64| if h_rem > 2048 { 6500 } else { 999_999 };
+    let r_loc = tr_loc.draw_positions_recall_t(&lvl, None, 0, 16, 224, 512, 4096, 0, &thresh);
+    let r_svc = tr_svc.draw_positions_recall_t(&lvl, None, 0, 16, 224, 512, 4096, 0, &thresh);
+    assert_eq!(r_loc, r_svc, "draw_positions_recall_t must be bit-identical between Local and MockService");
+    assert_eq!(tr_loc.finish(), tr_svc.finish());
+}
+
+#[test]
+fn graded_hash_matches_service_queries_and_exact_lengths() {
+    use crate::merkle::graded_batch_bytes;
+    use crate::oracle::{Local, Oracle};
+    struct Scalar([u8;32]);
+    impl Oracle for Scalar {
+        fn name(&self) -> &'static str { "scalar" }
+        fn ask(&self, q: &[u8]) -> Digest {
+            keccak256::Hasher::new().update(&self.0).update(q).finalize()
+        }
+    }
+    let key=key(); let local=Local::keyed(&key); let scalar=Scalar(key);
+    for count in [0, 1, 7, 8, 9, 15, 16, 25, 129] {
+        let first = 0x0080_fffe;
+        let tag = 0xe4;
+        use crate::sub32_l0::{PB_L0_LIVE_BYTES as ROW, PB_L0_ZERO_WORDS as ZERO};
+        assert_eq!(ROW, 8 * (43 - ZERO));
+        let data: Vec<u8> = (0..1 + count * 336).map(|i| (i ^ (i >> 7)) as u8).collect();
+        let compact = &data[1..1 + count * ROW];
+        let mut local_hash = vec![[0; 32]; count];
+        let mut service_hash = local_hash.clone();
+        local.terminal_live_rows(&mut local_hash, compact, tag, first);
+        scalar.terminal_live_rows(&mut service_hash, compact, tag, first);
+        // the same leaves as full 344-byte rows through the general position hash (the path an opening re-hashes)
+        let full: Vec<u8> = compact.chunks_exact(ROW).flat_map(|row| [&row[..8], &[0u8; 48][..8 * ZERO], &row[8..]].concat()).collect();
+        let mut full_hash = vec![[0; 32]; count];
+        local.position_rows(&mut full_hash, &full, 344, 0, 344, tag, first, None, 0);
+        assert_eq!(full_hash, local_hash);
+        // every zero-word count the keyed hash supports, vectors and scalar tail against the plain hash
+        for zero in 1..=6usize {
+            let rb = 8 * (43 - zero);
+            let rows = &data[..count * rb];
+            let mut got = vec![[0; 32]; count];
+            keccak256::hash_terminal_live_rows(&key, rows, zero, tag, first, &mut got);
+            for (i, row) in rows.chunks_exact(rb).enumerate() {
+                let query = [&row[..8], &[0u8; 48][..8 * zero], &row[8..], &[tag][..], &(first + i as u32).to_le_bytes()[..]].concat();
+                assert_eq!(got[i], scalar.ask(&query), "zero words {zero}, row {i} of {count}");
+            }
+        }
+        for (i, row) in compact.chunks_exact(ROW).enumerate() {
+            let mut query = Vec::from(&row[..8]);
+            query.extend_from_slice(&[0u8; 48][..8 * ZERO]);
+            query.extend_from_slice(&row[8..]);
+            assert_eq!(query.len(), 344);
+            query.push(tag);
+            query.extend_from_slice(&(first + i as u32).to_le_bytes());
+            assert_eq!(local_hash[i], scalar.ask(&query));
+            assert_eq!(service_hash[i], local_hash[i]);
+        }
+    }
+    for (len,stride,off) in [(344,384,40),(256,256,0),(64,64,0)] {
+        let data: Vec<u8> = (0..stride*33).map(|i| (i*37 + i/128) as u8).collect();
+        for width in [24,25,26,28,32] {
+            for n in [1,7,8,9,16,33] {
+                let mut out=vec![[0;32];n];
+                let mut expected=out.clone();
+                let pair=(len==64).then_some(width);
+                scalar.position_rows(&mut expected,&data,stride,off,len,0xf2,0x40102035,pair,0);
+                local.position_rows(&mut out,&data,stride,off,len,0xf2,0x40102035,pair,0);
+                assert_eq!(out,expected);
+                if len == 256 {
+                    // trees 1/2: the `key ‖ 0^104` block is shared (2 permutations per leaf)
+                    let pad = keccak256::POSITION_PAD;
+                    scalar.position_rows(&mut expected,&data,stride,off,len,0xe4,0x40102035,None,pad);
+                    local.position_rows(&mut out,&data,stride,off,len,0xe4,0x40102035,None,pad);
+                    assert_eq!(out,expected);
+                    let mut q = vec![0u8; pad];
+                    q.extend_from_slice(&data[off..off+len]);
+                    q.push(0xe4);
+                    q.extend_from_slice(&0x40102035u32.to_le_bytes());
+                    assert_eq!(q.len(), 365);
+                    assert_eq!(out[0], scalar.ask(&q));
+                }
+            }
+        }
+    }
+    let mut total=0;
+    for (i,(height,count,leaf)) in [(23,30,crate::params::PB_L0_WIRE),(22,22,256),(21,17,240)].into_iter().enumerate() {
+        let positions:Vec<usize>=(0..count).map(|j|(j<<height)/count).collect();
+        total+=graded_batch_bytes(i,&positions,leaf);
+        assert_eq!(graded_batch_bytes(i,&[4,4],leaf),graded_batch_bytes(i,&[4],leaf));
+    }
+    assert_eq!(total, crate::params::PB_COMPACT_PAYLOAD);
+}
+
+/// F2-chain: on shape B's transcript (header magic `MAGIC_B`) the pure grind chains take planned nonces that fit their
+/// DIET-Wire fields and pass their grinds; every other ground keeps the least passing nonce. Runs the schedule's items
+/// up to the end of §6.4a (all three chains) with dummy messages.
+#[test]
+fn f2_grind_chains_fit_their_fields() {
+    use crate::diet::{self, WireWord};
+    use crate::schedule::Item;
+    let sh = &crate::params::PB;
+    let o = crate::oracle::Local::keyed(&[7; 32]);
+    let widths: Vec<usize> = diet::wire_diet_layout().iter().filter_map(|w| if let WireWord::Nonce(b) = w { Some(*b) } else { None }).collect();
+    let chains = diet::grind_chains();
+    // RF6: with no slices after it, the sponge core's last slot round (`G(2)`) leads the chain of the link's and
+    // the typed phase's point groups (1 + 18 + 21)
+    // RF7: the caller's 14; layer 0's `β` with `τ'` and `μ` (7); `γ` with `ρ_w`; `β₁` with `ρ₂`; `β₂` with `ρ₃`;
+    // the link's 18 (`w_fin` precedes it)
+    if crate::params::B_RIDE7 {
+        assert_eq!(chains.iter().map(|c| c.len()).collect::<Vec<_>>(), [14, 7, 2, 2, 2, 18]);
+        assert_eq!(chains.iter().map(|c| c[0].1).collect::<Vec<_>>(), [1, 3, 2, 3, 3, 1]);
+    } else {
+        assert_eq!(chains.iter().map(|c| c.len()).collect::<Vec<_>>(), [14, 40]);
+        assert_eq!(chains[1][0].1, 2);
+    }
+    for seed in 0..4u8 {
+        let hdr = schedule::header_magic(&schedule::MAGIC_B, sh, 1, 1 << 17, &[seed; 32], &[1; 32], &[2; 32], None);
+        let mut t = Transcript::start(&o, &hdr);
+        let mut got: Vec<(u64, u32)> = Vec::new();
+        'parts: for (name, items) in schedule::fixed_parts_b(sh) {
+            for it in &items {
+                match *it {
+                    Item::E(n) => t.absorb_e(&vec![[seed as u64, got.len() as u64]; n]),
+                    Item::K(n) => t.absorb_k(&vec![got.len() as u64; n]),
+                    Item::Cap(i) => t.absorb_cap(&vec![[seed; 32]; sh.levels[i].cap_bytes() / 32]),
+                    Item::G(g) => {
+                        t.ground(g);
+                        let q = &t.trace_last_query();
+                        got.push((u64::from_le_bytes(q[q.len() - 8..].try_into().unwrap()), g));
+                    }
+                    Item::D(n) => {
+                        t.draws(n);
+                    }
+                    Item::B => t.bind(),
+                    Item::Open(_) => unreachable!(),
+                }
+            }
+            if name == "6.4ty" {
+                break 'parts;
+            }
+        }
+        for c in &chains {
+            for &(k, g) in c {
+                assert_eq!(got[k].1, g);
+                assert!(got[k].0 < 1 << widths[k], "seed {seed}: nonce {k} = {} in {} bits", got[k].0, widths[k]);
+            }
+        }
+    }
 }
