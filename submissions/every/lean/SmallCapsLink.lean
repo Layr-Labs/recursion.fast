@@ -8,7 +8,7 @@ namespace Multiproof.SmallCaps
 open RecursionFast Lvm Lvm.Replay Lvm.QLink Lvm.Loop Lvm.Loop.Build Lvm6 Lvm6.Q Multiproof.Plan
 
 noncomputable def semanticTrace (ws : List Word) : Trace :=
-  toCanonical planP17.length toSigned (decode6 signedPlan ws)
+  toCanonical Lvm6.Plan2.planP2.length toSigned (decode6 signedPlan ws)
 
 noncomputable def physicalTrace (ws : List Word) : Trace := decode6 signedPlan ws
 
@@ -20,7 +20,7 @@ theorem signedHeader (ws : List Word) :
     rw [opensConcrete] at ho
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
     rcases ho with rfl | rfl | rfl <;> decide +kernel
-  have hraw : 1 < planP17.length := by rw [rawCount]; decide
+  have hraw : 1 < Lvm6.Plan2.planP2.length := by rw [rawCount]; decide
   have hs : 1 < (physicalTrace ws).length := by
     unfold physicalTrace
     rw [decode6_length, signedCount]
@@ -43,7 +43,7 @@ theorem signedChildHeader (vk c : Digest) (ws : List Word) :
 
 theorem nodeParentEarlier :
     ∀ i < signedPlan.length, ∀ pd sh ht lvl cap,
-      (signedPlan.getD i default).k = .node pd sh ht lvl cap → parentEntry opensTabP17 i < i := by
+      (signedPlan.getD i default).k = .node pd sh ht lvl cap → parentEntry Lvm6.Plan2.opensTab2 i < i := by
   intro i hi pd sh ht lvl cap e
   obtain ⟨k, o, row, slot, h₀, h₁, h₂, h₃, h₄, ek, el, ep⟩ :=
     signedSites i hi (by rw [e]; rfl)
@@ -54,15 +54,15 @@ theorem nodeParentEarlier :
   exact (ep slotPos).1
 
 theorem signedStreamSound {lay : Layout6} {ws : List Word} {ctx : Ctx} {M : Mem}
-    (hQ : QOk6 signedPlan opensTabP17 lay) (hin : QIn6 signedPlan opensTabP17 lay ws M)
-    (hProj : ProjectedLinks signedPlan lay opensTabP17 M)
+    (hQ : QOk6 signedPlan Lvm6.Plan2.opensTab2 lay) (hin : QIn6 signedPlan Lvm6.Plan2.opensTab2 lay ws M)
+    (hProj : ProjectedLinks signedPlan lay Lvm6.Plan2.opensTab2 M)
     (hws : 2 ^ lay.m ≤ ws.length) {N : Nat} (hinj : GInj N)
     (hN : ctx.cells .K ≤ N) (hNs : lay.sb + 2 ^ lay.m ≤ N) {pt : Ptr}
-    (h : SegsHold ctx M pt (linkProgram signedPlan opensTabP17 lay pt).2)
-    (hA : SegsAssert M pt (linkProgram signedPlan opensTabP17 lay pt).2) :
+    (h : SegsHold ctx M pt (linkProgram signedPlan Lvm6.Plan2.opensTab2 lay pt).2)
+    (hA : SegsAssert M pt (linkProgram signedPlan Lvm6.Plan2.opensTab2 lay pt).2) :
     let c := Lvm.QSig.digAt M.k lay.cp
     (wordsBytes ws).take (hashedLen6 signedPlan) = tagTrace :: traceBytes (physicalTrace ws) ∧
-    LinkOk6 planP17 c (semanticTrace ws) ∧
+    LinkOk6 Lvm6.Plan2.planP2 c (semanticTrace ws) ∧
     PadOkB (wordsBytes ws) (hashedLen6 signedPlan) := by
   obtain ⟨lane, pad⟩ := linkProgram_lanes signedStream (by rw [signedCount]; decide) signedSites
     hQ hin hProj hws hinj hN hNs h hA
