@@ -93,7 +93,7 @@ theorem I6_P : Whir.I6 P17 = Whir.ID := if_pos openKey_P17
 
 /-- **The decoded tuple's stack is `pick6`**: on a pinned history, a level-0 tuple of the list satisfying a claim
 tied to the candidates decodes to the pinned candidate. -/
-theorem pick6_eq_decD {h : List Ev} {cl : StackClaim6} {U : Whir.Tup E2 (0 + 6)}
+theorem pick6_eq_decD {h : List Ev} {cl : StackClaim6} {U : Whir.Tup E2 (0 + 5)}
     (hp : (Whir.I6 P17).pinned h) (ht : BatchTie Whir.I6 P17 cl h) (hU : Whir.Back cl h U) :
     pick6 (Whir.I6 P17) h = Whir.decD U := by
   obtain ⟨hb, hcl⟩ := Whir.back_holds cl h U hU.1 hU.2.1 hU.2.2
@@ -105,7 +105,7 @@ history carries the opening's facts for a multiaffine claim `cl`, the state befo
 level-0 tuple of the list satisfying `cl` (from `colB6`), with `Inv` and no output. -/
 def DescProg6 (Φ : Phases) (descX : XIR) : Prop :=
   ∀ vk c π L x h, (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h ↦ (x, h)) c π L = some (x, h) → π.size = pz6 →
-    ∀ cl : StackClaim6, cl.Multiaffine 24 → Whir.GWDc P17 cl h →
+    ∀ cl : StackClaim6, cl.Multiaffine 22 → Whir.GWDc P17 cl h →
       ∃ U, Whir.Back cl h U ∧ Inv (preOut6 descX (extractorInput c π L)).M ∧
         (preOut6 descX (extractorInput c π L)).o = #[] ∧
         HeapHolds (preOut6 descX (extractorInput c π L)).M (Whir.decD U)
