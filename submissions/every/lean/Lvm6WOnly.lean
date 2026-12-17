@@ -85,6 +85,27 @@ noncomputable def kcertW (R : Digest → Wit → Prop) : KCert schemeW R where
   ext _ _ _ := .leaf []
   extract _ _ hp _ _ _ := by have := after_ret_false hp; cases this
 
+/-- From `.ret false` no step is taken. -/
+theorem steps_ret_false {W : CapI → LeanVM.Protocol.Compile.Word} {x y : PS × Bytes} (hx : x.1.p = .ret false)
+    (h : schemeW.Steps W x y) : y.1.p = .ret false := by
+  induction h with
+  | refl => exact hx
+  | tail _ hst ih => cases hst <;> simp_all
+
+/-- `schemeW`'s message format: its program reads no message. -/
+noncomputable def fmtW (R : Digest → Wit → Prop) : Scheme.Fmt (kcertW R) where
+  offs _ := []
+  N := 0
+  offs_le _ := le_rfl
+  N_le := by norm_num
+  capsOK := by
+    intro x st W m k hs hb caps ha _ hst
+    change (VerifierProgram.ret false).after st.h = some st.p at ha
+    have := steps_ret_false (x := (st, m)) (after_ret_false ha) hst
+    simp at this
+  start _ := by rintro (⟨k, hk⟩ | ⟨i, ps, k, hk⟩) <;> cases hk
+  short _ _ _ _ := ⟨fun _ => not_false, fun _ => not_false⟩
+
 theorem εFS_kcertW (R : Digest → Wit → Prop) : Scheme.εFS (kcertW R) ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold Scheme.εFS
   show (0 : ℝ≥0) + 0 + (badCount : ℝ≥0) / 2 ^ 256 ≤ _
@@ -101,7 +122,7 @@ def VSoff : SProg := fun _ _ _ => .ret false
 
 /-- **`SSound` with the SNARK branch off**, for every extractor. -/
 theorem sSound_off (E : Digest → Proof → Log → Option Wit) (vk : Digest) : SSound VSoff E vk :=
-  ⟨schemeW, kcertW (Rel (accV VSoff vk)), εFS_kcertW _,
+  ⟨schemeW, kcertW (Rel (accV VSoff vk)), ⟨fmtW _⟩, εFS_kcertW _,
     fun L c π _ h => by simp [VSoff, OProg.runLog] at h,
     fun L c π _ _ _ h => (schemeW_rejects c π L h).elim⟩
 

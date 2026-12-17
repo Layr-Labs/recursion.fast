@@ -1,0 +1,1355 @@
+//! FORMAT6 v2.4 §6.4a, prover side: rows 1–12 on the v6 transcript, exactly (Lean `Lvm6.Ty.typedProgE` up to the
+//! mini-bus: `zeroProgE`, `wireProgE`, `relayProgE`, `accProgE`), and §6.4's claims 1–4 (stack claims 46–49).
+//!
+//! | # | Items | here |
+//! |---|---|---|
+//! | 1 | 20 × `G(1)` | `τ` |
+//! | 2 | 20 × `R(2, 2)` eq mode (`c₁, c₂`) | [`zerocheck`] on `eq(τ, x)·(A·B + C)(x)`, normalized (the next claim is `q(c)`) |
+//! | 3 | `E(3)` | `A, B, C` at `r_x` |
+//! | 4 | `G(2)` | `γ` |
+//! | 5 | 21 × `R(2, 2)` plain (`c₀, c₂`) | [`product_sumcheck`] on `u(y)·z(y)`, `u = Σ_o g_o·M̃_o(r_x, ·)`, `g = (1, γ, γ², γ²)` |
+//! | 6 | `E(4)` | `v_A, v_B, v_D, v_W = M̃_o(r_x, r_y)` |
+//! | 7 | `E(4)` | `v_com, v_S, v_σ, v_KS`: `Σ_{y ∈ s} eq(r_y, y)·z(y)` |
+//! | 8 | 19 × `R(2, 2)` plain | [`product_sumcheck`] on `K(w)·S(w)`, `K(sflatW(y)) = eq(r_y, y)`, `S` = `C_rec`'s window |
+//! | 9 | `E(1)` | `v_R = S̃(r)` |
+//! | 10 | 2 × `G(1)` | `κ` |
+//! | 11 | `E(44)` | `h = Φ_Q ∘ line`, `line(t) = a + t·(a + b)`, `a = accIn.pt`, `b = κ ‖ r_x ‖ r_y` |
+//! | 12 | `G(6)` | `t`; `accOut = (line(t), h(t))` |
+
+use fiat_shamir::{ProverState, Search};
+use primitives::field::{F64, F128, F128x8, Prod8};
+use primitives::multilinear::{eq_table, poly_eval};
+use r3core::claim::PClaim;
+
+use crate::circuit::{Circuit, PHI_VARS, PackedEnts, REC_BASE, REC_OFF, REC_VARS, Src, X_VARS, Y_VARS, mat_weights};
+use crate::witness::TypedWitness;
+
+// ------------------------------------------------------------------------- `mem-reuse`: the passes over `Q` on the pool
+//
+// Rows 1–7 make four passes over `Q`'s 2.83 M entries (`M_o z`, the wiring weight `u`, `M̃_o(r_x, r_y)`, `z` over
+// `E`). Each output is a sum of the same field terms as before, each term the same expression on the same operands;
+// `F128` arithmetic is exact and its addition is XOR, so neither the split nor the summation order changes a bit.
+
+/// A raw pointer that pool tasks writing disjoint index ranges share.
+#[derive(Clone, Copy)]
+struct Shared(*mut F128);
+// SAFETY: every task writes only the indices of its own range ([`mat_abc_copies`]), and the vectors outlive the dispatch.
+unsafe impl Send for Shared {}
+unsafe impl Sync for Shared {}
+
+impl Shared {
+    /// Element `i`'s address (a method, so closures capture the whole `Shared`).
+    #[inline(always)]
+    fn at(&self, i: usize) -> *mut F128 {
+        // SAFETY: callers stay inside the vector (each its own range)
+        unsafe { self.0.add(i) }
+    }
+}
+
+
+/// `fused-sumcheck`: `(M_A z, M_B z, M_D z + M_W z)` of each of `zs` (copy `i`'s products at `i·2^X_VARS + x`), into
+/// three vectors of `zs.len()·2^X_VARS` (shape B's two copies without concatenating), each task zeroing its own range
+/// first (was a separate zeroing pass over the vectors). `ents` is sorted by `x`, so a task over an `x` range adds into
+/// its own slots only.
+///
+/// `relation-late`: panics unless `a[x]·b[x] + c[x] = 0` at every slot `x` (`A·B + C` of the circuit at the witness:
+/// the check [`crate::witness::first_violation_par`] makes, on the products §6.4a has computed anyway), so that no
+/// proof is made from a witness that is not one.
+///
+/// `zero-first`: each task then, while its range is in cache, checks the relation there if `check` (what
+/// `assert_relation` did in a pass of its own; the least failing slot panics, as there) and sums the zerocheck's
+/// first round over its pairs at `eqt = eq(τ_{>0}, ·)` ([`zc_sums`], a pass of its own before). Those are the same
+/// sums of the same elements, so the same `c₁`, `c₂`.
+fn mat_abc_copies(circ: &Circuit, zs: &[&[F64]], eqt: &[F128], check: bool) -> ([Vec<F128>; 3], [F128; 2]) {
+    let n = 1usize << X_VARS;
+    assert_eq!(eqt.len() * 2, zs.len() * n);
+    // SAFETY: the tasks' ranges cover `0..zs.len()·n`, and each task zeroes its range before reading it.
+    let mut m: [Vec<F128>; 3] = std::array::from_fn(|_| unsafe { primitives::uninit_vec(zs.len() * n) });
+    let p = [Shared(m[0].as_mut_ptr()), Shared(m[1].as_mut_ptr()), Shared(m[2].as_mut_ptr())];
+    // `packed-ents`: the entries 8 bytes each (`Circuit::packed`, made before `ready`); coefficients `1` and `Y` take
+    // no product: `1·k = (k, 0)` and `Y·k = (0, k)` limb by limb, as `mul_base` gives them
+    let pk = circ.packed();
+    let (ents, coefs) = (&pk.w, &pk.coefs);
+    let tasks = 256;
+    const { assert!((1usize << X_VARS) % (256 * 16) == 0) };
+    let (bad, sums) = parallel::map_reduce(
+        tasks * zs.len(),
+        || (None, [F128::ZERO; 2]),
+        |t| {
+            let p = &p;
+            let (copy, k) = (t / tasks, t % tasks);
+            let (z, at) = (zs[copy], copy * n);
+            let (x_lo, x_hi) = ((n * k / tasks) as u32, (n * (k + 1) / tasks) as u32);
+            let len = (x_hi - x_lo) as usize;
+            for q in p {
+                // SAFETY: `at + x_lo .. at + x_hi` is this task's own range of a live vector of length `zs.len()·n`
+                unsafe { std::slice::from_raw_parts_mut(q.at(at + x_lo as usize), len).fill(F128::ZERO) };
+            }
+            let lo = ents.partition_point(|&e| (e & PackedEnts::X_MASK) < u64::from(x_lo));
+            let hi = ents.partition_point(|&e| (e & PackedEnts::X_MASK) < u64::from(x_hi));
+            for &e in &ents[lo..hi] {
+                let (x, o, y, ci) = PackedEnts::unpack(e);
+                assert!(x < x_hi as usize);
+                let k = z[y];
+                let t = match ci {
+                    0 => F128::new(k.0, 0),
+                    1 => F128::new(0, k.0),
+                    _ => coefs[ci].mul_base(k),
+                };
+                // SAFETY: `x_lo ≤ x < x_hi ≤ n`: this task's own slot of a live vector
+                unsafe { *p[o.min(2)].at(at + x) += t };
+            }
+            // SAFETY: this task's own range, written above; no other task touches it during the dispatch.
+            let [a, b, c] = p.each_ref().map(|q| unsafe { std::slice::from_raw_parts(q.at(at + x_lo as usize), len) });
+            let bad = if check { (0..len).find(|&x| !(a[x] * b[x] + c[x]).is_zero()).map(|x| at + x_lo as usize + x) } else { None };
+            (bad, zc_pairs(a, b, c, &eqt[(at + x_lo as usize) / 2..][..len / 2], 0, len / 2))
+        },
+        |(p, s), (q, t)| {
+            let bad = match (p, q) {
+                (Some(p), Some(q)) => Some(p.min(q)),
+                (p, q) => p.or(q),
+            };
+            (bad, [s[0] + t[0], s[1] + t[1]])
+        },
+    );
+    if let Some(x) = bad {
+        panic!("typed witness: the relation fails at slot {x}");
+    }
+    (m, sums)
+}
+
+/// `Q`'s entries ordered by `y` (`o`, `x`, `c`; `starts[y]..starts[y+1]` are word `y`'s), for the wiring weight `u`.
+struct ByY {
+    circ: usize,
+    starts: Vec<u32>,
+    ents: Vec<(u8, u32, F128)>,
+}
+
+static BY_Y: std::sync::OnceLock<ByY> = std::sync::OnceLock::new();
+
+/// lvm6 `drop-q` ([`crate::circuit::release_tables`]): [`BY_Y`]'s buffers.
+pub(crate) fn release_by_y(give: &dyn Fn(*mut u8, usize)) {
+    if let Some(b) = BY_Y.get() {
+        give(b.starts.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.starts.as_slice()));
+        give(b.ents.as_ptr().cast_mut().cast(), std::mem::size_of_val(b.ents.as_slice()));
+    }
+}
+
+fn by_y_of(circ: &Circuit) -> ByY {
+    let ny = 1usize << Y_VARS;
+    let mut starts = vec![0u32; ny + 1];
+    for e in &circ.ents {
+        starts[e.y as usize + 1] += 1;
+    }
+    for y in 0..ny {
+        starts[y + 1] += starts[y];
+    }
+    let mut at = starts.clone();
+    let mut ents = vec![(0u8, 0u32, F128::ZERO); circ.ents.len()];
+    for e in &circ.ents {
+        let i = &mut at[e.y as usize];
+        ents[*i as usize] = (e.o, e.x, e.c);
+        *i += 1;
+    }
+    ByY { circ: circ as *const Circuit as usize, starts, ents }
+}
+
+/// Order the circuit in use's entries by `y` (untimed start-up: `prove6::preload` through `witness::prewarm`).
+pub(crate) fn prewarm_by_y() {
+    BY_Y.get_or_init(|| by_y_of(crate::circuit::circuit()));
+}
+
+/// `u(y) = Σ_{(o,x,y,c)} g_o·c·eqx(x)` on the pool, a task per range of `y`. `wire-first`: with `z`, each task also
+/// sums the wiring sumcheck's first round (`Σ u₀z₀`, `Σ (u₀+u₁)(z₀+z₁)`, [`sums_base`]) over its pairs while its `u`
+/// is in cache (a pass of its own before; the same sums of the same elements).
+fn wiring_u_par(circ: &Circuit, g: &[F128; 4], eqx: &[F128], z: Option<&[F64]>) -> (Vec<F128>, Option<[F128; 2]>) {
+    let local;
+    let by = match BY_Y.get().filter(|b| b.circ == circ as *const Circuit as usize) {
+        Some(b) => b,
+        None => {
+            local = by_y_of(circ);
+            &local
+        }
+    };
+    let ny = 1usize << Y_VARS;
+    // H4: every element is written by the pass below, so nothing is zeroed first
+    // SAFETY: each task writes every element of its own chunk of `u` once.
+    let mut u: Vec<F128> = unsafe { primitives::uninit_vec(ny) };
+    let pu = Shared(u.as_mut_ptr());
+    const CH: usize = 1 << 12;
+    let sums = parallel::map_reduce(
+        ny / CH,
+        || [F128::ZERO; 2],
+        |k| {
+            let pu = &pu;
+            // SAFETY: elements `k·CH .. (k+1)·CH` of the live `u` are this task's alone.
+            let chunk = unsafe { std::slice::from_raw_parts_mut(pu.at(k * CH), CH) };
+            for (j, uy) in chunk.iter_mut().enumerate() {
+                let y = k * CH + j;
+                // Speed-up (exact): `Σ_o g_o·(Σ c·eqx(x))`, the inner sum per `o` with no product when `c = 1`.
+                *uy = by_y_sums(by, y, eqx).into_iter().zip(g).fold(F128::ZERO, |s, (so, &go)| if so.is_zero() { s } else { s + go * so });
+            }
+            z.map_or([F128::ZERO; 2], |z| sums_base_pairs(chunk, &z[k * CH..][..CH], 0, CH / 2))
+        },
+        |a, b| [a[0] + b[0], a[1] + b[1]],
+    );
+    (u, z.map(|_| sums))
+}
+
+/// Word `y`'s `Σ c·eqx(x)` per `o` (no product when `c = 1`).
+#[inline(always)]
+fn by_y_sums(by: &ByY, y: usize, eqx: &[F128]) -> [F128; 4] {
+    let mut so = [F128::ZERO; 4];
+    for &(o, x, c) in &by.ents[by.starts[y] as usize..by.starts[y + 1] as usize] {
+        let e = eqx[x as usize];
+        so[o as usize] += if c == F128::ONE { e } else { c * e };
+    }
+    so
+}
+
+/// `M̃_o(r_x, r_y) = Σ_{(o,x,y,c)} c·eqx(x)·eqy(y)`, per `o`, on the pool. Speed-up (exact): by word `y`,
+/// `eqy(y)·Σ c·eqx(x)`, the same element as the sum of the entries' products.
+fn mats_par(circ: &Circuit, eqx: &[F128], eqy: &[F128]) -> [F128; 4] {
+    let local;
+    let by = match BY_Y.get().filter(|b| b.circ == circ as *const Circuit as usize) {
+        Some(b) => b,
+        None => {
+            local = by_y_of(circ);
+            &local
+        }
+    };
+    let ny = by.starts.len() - 1;
+    let tasks = 256;
+    parallel::fold_reduce(
+        tasks,
+        || [F128::ZERO; 4],
+        |acc, k| {
+            for y in ny * k / tasks..ny * (k + 1) / tasks {
+                if by.starts[y] == by.starts[y + 1] {
+                    continue;
+                }
+                let so = by_y_sums(by, y, eqx);
+                for o in 0..4 {
+                    if !so[o].is_zero() {
+                        acc[o] += eqy[y] * so[o];
+                    }
+                }
+            }
+        },
+        |mut a, b| {
+            for (a, b) in a.iter_mut().zip(b) {
+                *a += b;
+            }
+            a
+        },
+    )
+}
+
+/// FORMAT6 §6.4a's grinds (PARAM `g(c) = ⌈log₂(8c/7)⌉`; Lean `gTau … gT`).
+pub const G_TAU: u32 = 1;
+pub const G_ZERO: u32 = 2;
+pub const G_GAMMA: u32 = 2;
+pub const G_WIRE: u32 = 2;
+pub const G_KAPPA: u32 = 1;
+pub const G_T: u32 = 6;
+
+/// An accumulator `(pt, y)`: the claim `Φ_Q(pt) = y` (A23; `HDR.accIn`, `accOut`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Acc {
+    pub pt: Vec<F128>,
+    pub y: F128,
+}
+
+impl Acc {
+    /// The honest `accIn` at `b = 0` (FORMAT6 §2.1): `(0^43, Φ_Q(0^43))`.
+    /// `leaf-acc`: `Φ_Q(0^43)` is a constant of `Q`, computed once per circuit (the prover's `preload` asks for it
+    /// before `ready`, so step 1 does not evaluate it on the clock).
+    pub fn leaf(circ: &Circuit) -> Acc {
+        static LEAF: std::sync::Mutex<Option<(usize, F128)>> = std::sync::Mutex::new(None);
+        let pt = vec![F128::ZERO; PHI_VARS];
+        let key = circ as *const Circuit as usize;
+        let mut memo = LEAF.lock().unwrap();
+        let y = match *memo {
+            Some((k, y)) if k == key => y,
+            _ => {
+                let y = circ.phi_q(&pt);
+                *memo = Some((key, y));
+                y
+            }
+        };
+        Acc { y, pt }
+    }
+
+    /// `pt` then `y` as `HDR`'s `accIn` scalars (`fs6::schedule::header`'s `acc_in`).
+    pub fn to_hdr(&self) -> Vec<fs6::E> {
+        self.pt.iter().chain([&self.y]).map(|e| e.to_limbs()).collect()
+    }
+
+    pub fn from_hdr(v: &[fs6::E]) -> Acc {
+        assert_eq!(v.len(), PHI_VARS + 1);
+        Acc { pt: v[..PHI_VARS].iter().map(|&e| F128::from_limbs(e)).collect(), y: F128::from_limbs(v[PHI_VARS]) }
+    }
+}
+
+/// What §6.4a leaves.
+pub struct TypedOut {
+    /// Stack claims 46–49 in §6.4's order: the relayout's point claim on `C_rec`'s window, `σ′`'s region claim,
+    /// the committed block's (`T`), the `KS` aliases'.
+    pub claims: Vec<PClaim>,
+    pub acc_out: Acc,
+    pub tau: Vec<F128>,
+    pub r_x: Vec<F128>,
+    /// `A, B, C` at `r_x`.
+    pub abc: [F128; 3],
+    pub gamma: F128,
+    pub r_y: Vec<F128>,
+    /// `v_A, v_B, v_D, v_W`.
+    pub mats: [F128; 4],
+    /// `v_com, v_S, v_σ, v_KS`.
+    pub regions: [F128; 4],
+    /// The relayout's point `r ∈ E^REC_VARS` and `v_R`.
+    pub r: Vec<F128>,
+    pub v_r: F128,
+    pub kappa: [F128; 2],
+    /// `h₀ … h₄₃`.
+    pub h: Vec<F128>,
+    pub t: F128,
+    /// Seconds per phase: zerocheck (rows 1–3), wiring (4–7), relayout (8–9), A23 (10–12), claims.
+    pub times: Vec<(&'static str, f64)>,
+}
+
+/// §6.4a's scalars (`2·20 + 3 + 2·21 + 8 + 2·relayout + 1 + 44`: 176 at `P18`, 174 at `P17`) and draws
+/// (`20 + 20 + 1 + 21 + relayout + 3`: 84, 83), FORMAT6 v2.6 §6.4a.
+pub const TY_SENT: usize = 2 * X_VARS + 3 + 2 * Y_VARS + 8 + 2 * REC_VARS + 1 + PHI_VARS + 1;
+pub const TY_DRAWS: usize = 2 * X_VARS + 1 + Y_VARS + REC_VARS + 3;
+const _: () = assert!(fs6::params::SHAPE.log_blocks != 18 || (TY_SENT == 176 && TY_DRAWS == 84));
+const _: () = assert!(fs6::params::SHAPE.log_blocks != 17 || (TY_SENT == 174 && TY_DRAWS == 83));
+
+/// A test hook: add `delta` to the `index`-th scalar §6.4a sends (of `TY_SENT`, in `BODY` order), grinding on the
+/// altered bytes, so that a verifier must reject by a check rather than by a nonce.
+#[derive(Clone, Copy, Debug)]
+pub struct Tamper {
+    pub index: usize,
+    pub delta: F128,
+}
+
+struct Tx<'a, S> {
+    ps: &'a mut ProverState<F128, S>,
+    sent: usize,
+    tamper: &'a [Tamper],
+}
+
+impl<S: Search> Tx<'_, S> {
+    fn send(&mut self, x: F128) {
+        let x = self.tamper.iter().filter(|t| t.index == self.sent).fold(x, |x, t| x + t.delta);
+        self.sent += 1;
+        self.ps.add_scalar(x);
+    }
+
+    /// `G(g)`: the nonce, the ground draw.
+    fn ground(&mut self, g: u32) -> F128 {
+        self.ps.grind(g);
+        self.ps.sample()
+    }
+}
+
+/// §6.4a, rows 1–12. `stack` is the committed stack (`T` written by [`crate::witness::witness`]); `acc_in` is
+/// `HDR.accIn`.
+pub fn prove_typed<S: Search>(ps: &mut ProverState<F128, S>, w: &TypedWitness, stack: &[F64], acc_in: &Acc) -> TypedOut {
+    prove_typed_with(ps, w, stack, acc_in, &[])
+}
+
+#[doc(hidden)]
+pub fn prove_typed_with<S: Search>(
+    ps: &mut ProverState<F128, S>,
+    w: &TypedWitness,
+    stack: &[F64],
+    acc_in: &Acc,
+    tamper: &[Tamper],
+) -> TypedOut {
+    let circ = w.circ;
+    assert_eq!(acc_in.pt.len(), PHI_VARS);
+    let mut tx = Tx { ps, sent: 0, tamper };
+    let mut times = Vec::new();
+    let mut clock = std::time::Instant::now();
+    let mut lap = |name: &'static str| {
+        times.push((name, clock.elapsed().as_secs_f64()));
+        clock = std::time::Instant::now();
+    };
+
+    // rows 1–3: the zerocheck
+    let tau: Vec<F128> = (0..X_VARS).map(|_| tx.ground(G_TAU)).collect();
+    let ([ma, mb, mc], first) = mat_abc_copies(circ, &[&w.z], &eq_table(&tau[1..]), !w.checked);
+    let (r_x, abc) = zerocheck(&mut tx, ma, mb, mc, &tau, first);
+    tx.send(abc[0]);
+    tx.send(abc[1]);
+    tx.send(abc[2]);
+
+    lap("zerocheck");
+
+    // rows 4–7: the wiring
+    let gamma = tx.ground(G_GAMMA);
+    let g = mat_weights(gamma);
+    let eqx = eq_table(&r_x);
+    let (u, first) = wiring_u_par(circ, &g, &eqx, Some(&w.z));
+    let claim = abc[0] + gamma * abc[1] + g[2] * abc[2];
+    // `fused-sumcheck`: `z`'s words read as they are (was an `F128` copy of them)
+    let (r_y, _) = product_sumcheck_base(&mut tx, u, &w.z, claim, G_WIRE, first);
+    let eqy = eq_table(&r_y);
+    let mats = mats_par(circ, &eqx, &eqy);
+    drop(eqx);
+    // `fused-sumcheck`: each region's sum on the pool (the same element)
+    let reg_val = |s: Src| {
+        circ.regs_of(s).fold(F128::ZERO, |a, r| {
+            a + psum(r.len(), |lo, hi| [(r.base + lo..r.base + hi).fold(F128::ZERO, |a, y| a + eqy[y].mul_base(w.z[y]))])[0]
+        })
+    };
+    let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
+    mats.iter().chain(&regions).for_each(|&v| tx.send(v));
+
+    lap("wiring");
+
+    // rows 8–9: the relayout
+    let mut k = vec![F128::ZERO; 1 << REC_VARS];
+    for r in circ.regs_of(Src::Sflat) {
+        for i in 0..r.len() {
+            k[r.off + i] += eqy[r.base + i];
+        }
+    }
+    drop(eqy);
+    let s: Vec<F128> = stack[REC_BASE..REC_BASE + (1 << REC_VARS)].iter().map(|&k| F128::from(k)).collect();
+    let (r, v_r) = product_sumcheck(&mut tx, k, s, regions[1], G_WIRE);
+    tx.send(v_r);
+
+    lap("relayout");
+
+    // rows 10–12: A23
+    let kappa = [tx.ground(G_KAPPA), tx.ground(G_KAPPA)];
+    let b: Vec<F128> = kappa.iter().chain(&r_x).chain(&r_y).copied().collect();
+    let line = |t: F128| -> Vec<F128> { acc_in.pt.iter().zip(&b).map(|(&a, &b)| a + t * (a + b)).collect() };
+    // `line-top`: `h(1) = Φ_Q(κ, r_x, r_y) = Σ_o eq(κ, o)·M̃_o(r_x, r_y)`, the wiring's sums
+    let at_b = eq_table(&kappa).iter().zip(&mats).fold(F128::ZERO, |a, (&e, &m)| a + e * m);
+    let h = line_poly(circ, &acc_in.pt, &b, acc_in.y, at_b);
+    debug_assert_eq!(h[0], acc_in.y, "accIn is not on Φ_Q");
+    h.iter().for_each(|&c| tx.send(c));
+    let t = tx.ground(G_T);
+    let acc_out = Acc { pt: line(t), y: poly_eval(&h, t) };
+    assert_eq!(tx.sent, TY_SENT, "§6.4a sends 176 scalars (P18), 174 (P17)");
+
+    lap("a23");
+    let claims = claims(circ, &r_y, &regions, &r, v_r);
+    lap("claims");
+    if std::env::var_os("LVM6_R5_LAPS").is_some() {
+        eprintln!("r5 typed laps {times:?}"); // dev (R5): §6.4a's sub-phases
+    }
+    TypedOut { claims, acc_out, tau, r_x, abc, gamma, r_y, mats, regions, r, v_r, kappa, h, t, times }
+}
+
+/// §6.4's claims 1–4 (stack claims 46–49).
+pub fn claims(circ: &Circuit, r_y: &[F128], regions: &[F128; 4], r: &[F128], v_r: F128) -> Vec<PClaim> {
+    let mut v = vec![PClaim::point("46 typed relayout (C_rec)", REC_OFF, r.to_vec(), v_r)];
+    for (label, s, val) in [
+        ("47 typed sigma' region (C_rec)", Src::Sigma, regions[2]),
+        ("48 typed committed region (T)", Src::Com, regions[0]),
+        ("49 typed KS aliases region", Src::Ks, regions[3]),
+    ] {
+        v.push(region_claim(circ, label, s, r_y, val));
+    }
+    v
+}
+
+/// A region claim (Lean `regClaimE`) as a dense weight on the smallest aligned block holding its targets: the
+/// weight on the stack is the same as on the window.
+fn region_claim(circ: &Circuit, label: &str, s: Src, r_y: &[F128], value: F128) -> PClaim {
+    if circ.regs_of(s).next().is_none() {
+        // no region of `s` (CD's typed blob has no `sigma`, no `ks` yet): the zero weight, value `0` when honest
+        return PClaim::dense(label, REC_BASE, 0, value, |_, _: &mut [F128]| {});
+    }
+    let (off, mu) = circ.region_block(s);
+    let regs: Vec<_> = circ.regs_of(s).copied().collect();
+    let ry = r_y.to_vec();
+    let support = regs.iter().map(|g| (g.stack_idx(0) - (off << mu), 1usize << g.log)).collect();
+    PClaim::dense_on(label, off, mu, value, support, move |scale, wt: &mut [F128]| {
+        for g in &regs {
+            let hi = scale * crate::circuit::eq_bits(&ry[g.log..], g.base >> g.log);
+            let lo = eq_table(&ry[..g.log]);
+            let at = g.stack_idx(0) - (off << mu);
+            add_scaled_par(&mut wt[at..at + lo.len()], hi, &lo);
+        }
+    })
+}
+
+/// `region-par`: `w[i] += hi·lo[i]` on the pool (a region claim's fill, was one thread's loop; the same products).
+fn add_scaled_par(w: &mut [F128], hi: F128, lo: &[F128]) {
+    assert_eq!(w.len(), lo.len());
+    parallel::chunks_mut(w, 1 << 13, |c, out| {
+        for (o, &e) in out.iter_mut().zip(&lo[c << 13..]) {
+            *o += hi * e;
+        }
+    });
+}
+
+/// `Σ` over chunks of `n` items of `f(lo, hi)`, on the pool.
+fn psum<const N: usize>(n: usize, f: impl Fn(usize, usize) -> [F128; N] + Sync) -> [F128; N] {
+    const CH: usize = 1 << 12;
+    parallel::map_reduce(
+        n.div_ceil(CH),
+        || [F128::ZERO; N],
+        |c| f(c * CH, ((c + 1) * CH).min(n)),
+        |a, b| std::array::from_fn(|i| a[i] + b[i]),
+    )
+}
+
+/// `v[j] = v[2j] + r·(v[2j] + v[2j+1])`. R6: eight outputs at a time in leanVM's `F128x8` (the even and odd
+/// entries of sixteen), a pool task per 4,096 outputs; the same field elements.
+fn fold(v: &mut Vec<F128>, r: F128) {
+    let half = v.len() / 2;
+    if !PACKED || half % 8 != 0 {
+        let out = parallel::map_collect(half, |j| v[2 * j] + r * (v[2 * j] + v[2 * j + 1]));
+        *v = out;
+        return;
+    }
+    // H4: every output is written by the pass below (`half % 8 == 0`), so nothing is zeroed first
+    // SAFETY: `chunks_mut` hands out every element once and each chunk's eight-wide stores cover it.
+    let mut out: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let rr = F128x8::splat(r);
+    let src: &[F128] = v;
+    parallel::chunks_mut(&mut out, FOLD_CHUNK, |c, out| {
+        let src = &src[2 * c * FOLD_CHUNK..][..2 * out.len()];
+        for (o, s) in out.as_chunks_mut::<8>().0.iter_mut().zip(src.as_chunks::<16>().0) {
+            let (e, d) = pair8(s);
+            *o = (e + rr * (e + d)).to_array();
+        }
+    });
+    *v = out;
+}
+
+/// R6: the `F128x8` paths where leanVM's eight-lane kernel is the wide multiplier (AVX-512 with VPCLMULQDQ, the
+/// evaluation tier); elsewhere the scalar loops as before (the portable `F128x8` is slower there).
+const PACKED: bool = cfg!(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"));
+
+/// Outputs a task of [`fold`] writes.
+const FOLD_CHUNK: usize = 1 << 12;
+
+/// The even and odd entries of sixteen: `(v[2j], v[2j+1])` for `j < 8`, as `F128x8`.
+#[inline(always)]
+fn pair8(s: &[F128; 16]) -> (F128x8, F128x8) {
+    let (lo, hi) = s.split_at(8);
+    F128x8::even_odd(F128x8::from_array(lo.try_into().unwrap()), F128x8::from_array(hi.try_into().unwrap()))
+}
+
+/// Eight consecutive entries from `at`.
+#[inline(always)]
+fn load8(v: &[F128], at: usize) -> F128x8 {
+    F128x8::from_array(v[at..at + 8].try_into().unwrap())
+}
+
+/// A zero sum of unreduced products.
+#[inline(always)]
+fn zero8() -> Prod8 {
+    F128x8::splat(F128::ZERO).mul_unreduced(F128x8::splat(F128::ZERO))
+}
+
+/// Rows 1–2: the zerocheck of `Σ_x eq(τ, x)·(A(x)·B(x) + C(x)) = 0`, eq-mode rounds over `x`'s variables (low
+/// first), message `c₁, c₂` of `q(X) = Σ_{x'} eq(τ_{>i}, x')·(A·B + C)(r_{<i}, X, x')`; returns `r_x` and
+/// `Ã(r_x), B̃(r_x), C̃(r_x)`.
+fn zerocheck<S: Search>(
+    tx: &mut Tx<S>,
+    mut a: Vec<F128>,
+    mut b: Vec<F128>,
+    mut c: Vec<F128>,
+    tau: &[F128],
+    first: [F128; 2],
+) -> (Vec<F128>, [F128; 3]) {
+    let n = tau.len();
+    let mut claim = F128::ZERO;
+    let mut rs = Vec::with_capacity(n);
+    // `zero-first`: the first round's sums, from `mat_abc_copies`
+    let mut sums = first;
+    for i in 0..n {
+        // `zero-c0`: only `c₁`, `c₂` are summed; `c₀ = claim + τ_i·(c₁ + c₂)` (the round's identity
+        // `claim = (1 + τ_i)·g(0) + τ_i·g(1)`, exact in `E`), the same element the sum gave.
+        let [c1, c2] = sums;
+        let c0 = claim + tau[i] * (c1 + c2);
+        tx.send(c1);
+        tx.send(c2);
+        let r = tx.ground(G_ZERO);
+        claim = poly_eval(&[c0, c1, c2], r);
+        rs.push(r);
+        let half = a.len() / 2;
+        if PACKED && i + 1 < n && half % FUSE_MIN == 0 {
+            // `zero-fused`: one pass folds `A`, `B`, `C` and sums the next round's `c₁`, `c₂` on the folded values
+            // (the same elements as folding, then summing)
+            let eqt = eq_table(&tau[i + 2..]);
+            let (fa, fb, fc, next) = fold3_zc(&a, &b, &c, r, &eqt);
+            (a, b, c, sums) = (fa, fb, fc, next);
+        } else {
+            fold(&mut a, r);
+            fold(&mut b, r);
+            fold(&mut c, r);
+            if i + 1 < n {
+                sums = zc_sums(&a, &b, &c, &eq_table(&tau[i + 2..]));
+            }
+        }
+    }
+    debug_assert_eq!(claim, a[0] * b[0] + c[0]);
+    (rs, [a[0], b[0], c[0]])
+}
+
+/// A zerocheck round's `[c₁, c₂]`: `Σ_j eqt_j·((a₀+a₁)b₀ + a₀(b₀+b₁) + c₀ + c₁)`, `Σ_j eqt_j·(a₀+a₁)(b₀+b₁)` over
+/// the pairs `j`.
+fn zc_sums(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128]) -> [F128; 2] {
+    psum(a.len() / 2, |lo, hi| zc_pairs(a, b, c, eqt, lo, hi))
+}
+
+/// [`zc_sums`] over the pairs `lo .. hi`, on the calling thread.
+#[inline(always)]
+fn zc_pairs(a: &[F128], b: &[F128], c: &[F128], eqt: &[F128], lo: usize, hi: usize) -> [F128; 2] {
+    let mut s = [F128::ZERO; 2];
+    // R6: eight pairs at a time in `F128x8`, the `eq` products summed unreduced (the same sums).
+    let mid = if PACKED { lo + (hi - lo) / 8 * 8 } else { lo };
+    let mut acc = [zero8(), zero8()];
+    for j in (lo..mid).step_by(8) {
+        let (a0, a1) = pair8(a[2 * j..2 * j + 16].try_into().unwrap());
+        let (b0, b1) = pair8(b[2 * j..2 * j + 16].try_into().unwrap());
+        let (x0, x1) = pair8(c[2 * j..2 * j + 16].try_into().unwrap());
+        let (da, db) = (a0 + a1, b0 + b1);
+        let e = load8(eqt, j);
+        acc[0] ^= e.mul_unreduced(da * b0 + a0 * db + x0 + x1);
+        acc[1] ^= e.mul_unreduced(da * db);
+    }
+    for (s, acc) in s.iter_mut().zip(acc) {
+        *s += acc.reduce();
+    }
+    for j in mid..hi {
+        let (a0, a1, b0, b1, x0, x1) = (a[2 * j], a[2 * j + 1], b[2 * j], b[2 * j + 1], c[2 * j], c[2 * j + 1]);
+        let (da, db) = (a0 + a1, b0 + b1);
+        let e = eqt[j];
+        s[0] += e * (da * b0 + a0 * db + x0 + x1);
+        s[1] += e * (da * db);
+    }
+    s
+}
+
+/// `zero-fused`: [`fold`] of `a`, `b`, `c` by `r`, and [`zc_sums`] of the folded vectors at `eqt`, in one pass.
+fn fold3_zc(a: &[F128], b: &[F128], c: &[F128], r: F128, eqt: &[F128]) -> (Vec<F128>, Vec<F128>, Vec<F128>, [F128; 2]) {
+    let half = a.len() / 2;
+    assert!(half % FUSE_MIN == 0 && eqt.len() * 2 == half);
+    // SAFETY: the pass below writes every output (each task its own range, whole steps of sixteen).
+    let mut ao: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let mut bo: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let mut co: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let p = [Shared(ao.as_mut_ptr()), Shared(bo.as_mut_ptr()), Shared(co.as_mut_ptr())];
+    let rr = F128x8::splat(r);
+    let ch = FOLD_CHUNK.min(half);
+    let sums = parallel::map_reduce(
+        half / ch,
+        || [F128::ZERO; 2],
+        |k| {
+            let p = &p;
+            let mut acc = [zero8(), zero8()];
+            for o in (k * ch..(k + 1) * ch).step_by(16) {
+                let mut f = [[F128x8::splat(F128::ZERO); 2]; 3];
+                for (v, (src, dst)) in [a, b, c].into_iter().zip(p).enumerate() {
+                    f[v] = [fold8_e(src, o, rr), fold8_e(src, o + 8, rr)];
+                    // SAFETY: outputs `o .. o + 16` lie in this task's range of the live `half`-long vectors.
+                    unsafe {
+                        dst.at(o).cast::<[F128; 8]>().write(f[v][0].to_array());
+                        dst.at(o + 8).cast::<[F128; 8]>().write(f[v][1].to_array());
+                    }
+                }
+                let (a0, a1) = F128x8::even_odd(f[0][0], f[0][1]);
+                let (b0, b1) = F128x8::even_odd(f[1][0], f[1][1]);
+                let (x0, x1) = F128x8::even_odd(f[2][0], f[2][1]);
+                let (da, db) = (a0 + a1, b0 + b1);
+                let e = load8(eqt, o / 2);
+                acc[0] ^= e.mul_unreduced(da * b0 + a0 * db + x0 + x1);
+                acc[1] ^= e.mul_unreduced(da * db);
+            }
+            [acc[0].reduce(), acc[1].reduce()]
+        },
+        |x, y| [x[0] + y[0], x[1] + y[1]],
+    );
+    (ao, bo, co, sums)
+}
+
+/// Plain rounds of `Σ u(w)·s(w) = claim`, variables low first, message `c₀, c₂` (`c₁ = claim + c₂`), each with
+/// `G(g)`; returns the point and `s̃(point)`.
+fn product_sumcheck<S: Search>(tx: &mut Tx<S>, u: Vec<F128>, s: Vec<F128>, claim: F128, g: u32) -> (Vec<F128>, F128) {
+    product_sumcheck_in(tx, u, SVec::E(s), claim, g, None)
+}
+
+/// `fused-sumcheck`: [`product_sumcheck`] with `s` a vector of base-field words (`F128::from` of each), read as they
+/// are: no `F128` copy of it is written.
+/// `first`: the first round's sums, if the caller has them (`wire-first`).
+fn product_sumcheck_base<S: Search>(
+    tx: &mut Tx<S>,
+    u: Vec<F128>,
+    s: &[F64],
+    claim: F128,
+    g: u32,
+    first: Option<[F128; 2]>,
+) -> (Vec<F128>, F128) {
+    if !PACKED {
+        // SAFETY: `fill` writes each element before any read.
+        let mut z: Vec<F128> = unsafe { primitives::uninit_vec(s.len()) };
+        parallel::fill(&mut z, |i| F128::from(s[i]));
+        return product_sumcheck_in(tx, u, SVec::E(z), claim, g, first);
+    }
+    product_sumcheck_in(tx, u, SVec::B(s), claim, g, first)
+}
+
+/// The second factor of a product sumcheck: extension elements, or base-field words before the first fold.
+enum SVec<'a> {
+    E(Vec<F128>),
+    B(&'a [F64]),
+}
+
+/// `copies-sumcheck` (shape B's wiring): [`product_sumcheck_base`] of `u = [wa·u₀ ‖ wb·u₀]` and `s = [z_a ‖ z_b]`
+/// (`w = [wa, wb]`) without writing either: its rounds bind `y`'s low variables first and the copy bit last, so
+/// until the last round each half folds on its own (`u`'s halves stay `wa·u₀'`, `wb·u₀'`), and a round's sums are
+/// `wa·Σ(u₀', z_a') + wb·Σ(u₀', z_b')` (exact in `E`: the same elements as the sums over the halves). The last
+/// round's vectors are `[wa·ū, wb·ū]` and `[A, B]`. The same messages and challenges; the challenges returned.
+fn product_sumcheck_copies<S: Search>(
+    tx: &mut Tx<S>,
+    u0: Vec<F128>,
+    za: &[F64],
+    zb: &[F64],
+    w: [F128; 2],
+    mut claim: F128,
+    g: u32,
+) -> Vec<F128> {
+    assert!(za.len() == u0.len() && zb.len() == u0.len() && u0.len().is_power_of_two());
+    if !PACKED {
+        let n = u0.len();
+        let u: Vec<F128> = parallel::map_collect(2 * n, |i| if i < n { w[0] * u0[i] } else { w[1] * u0[i - n] });
+        drop(u0);
+        let z: Vec<F64> = parallel::map_collect(2 * n, |i| if i < n { za[i] } else { zb[i - n] });
+        return product_sumcheck_base(tx, u, &z, claim, g, None).0;
+    }
+    let n = u0.len().trailing_zeros() as usize;
+    let mut u = u0;
+    let (mut sa, mut sb): (Vec<F128>, Vec<F128>) = (Vec::new(), Vec::new());
+    let mut base = Some((za, zb));
+    let mut sums = [sums_base(&u, za), sums_base(&u, zb)];
+    let mut rs = Vec::with_capacity(n + 1);
+    let mut round = |tx: &mut Tx<S>, c0: F128, c2: F128, claim: &mut F128| {
+        let c1 = *claim + c2;
+        debug_assert_eq!(c0 + (c0 + c1 + c2), *claim, "copies sumcheck round");
+        tx.send(c0);
+        tx.send(c2);
+        let r = tx.ground(g);
+        *claim = poly_eval(&[c0, c1, c2], r);
+        rs.push(r);
+        r
+    };
+    for i in 0..n {
+        let c0 = w[0] * sums[0][0] + w[1] * sums[1][0];
+        let c2 = w[0] * sums[0][1] + w[1] * sums[1][1];
+        let r = round(tx, c0, c2, &mut claim);
+        let half = u.len() / 2;
+        if half % FUSE_MIN == 0 {
+            let (ab, bb) = match base.take() {
+                Some((a, b)) => (Words::B(a), Words::B(b)),
+                None => (Words::E(&sa), Words::E(&sb)),
+            };
+            let (uo, ao, bo, next) = fold3_sum(&u, &ab, &bb, r);
+            (u, sa, sb, sums) = (uo, ao, bo, next);
+        } else {
+            for (sv, z) in [(&mut sa, base.map(|b| b.0)), (&mut sb, base.map(|b| b.1))] {
+                match z {
+                    Some(z) => *sv = (0..half).map(|j| F128::from(z[2 * j]) + r.mul_base(z[2 * j] + z[2 * j + 1])).collect(),
+                    None => fold(sv, r),
+                }
+            }
+            base = None;
+            fold(&mut u, r);
+            if i + 1 < n {
+                sums = [sums_ext(&u, &sa), sums_ext(&u, &sb)];
+            }
+        }
+    }
+    // the copy bit: `[wa·ū, wb·ū]` against `[A, B]`
+    let (ua, ub, a, b) = (w[0] * u[0], w[1] * u[0], sa[0], sb[0]);
+    round(tx, ua * a, (ua + ub) * (a + b), &mut claim);
+    rs
+}
+
+/// `copies-sumcheck`: [`fold2_sum`] of `u` against two vectors at once (`u` folded once), with both sums.
+fn fold3_sum(u: &[F128], a: &Words<'_>, b: &Words<'_>, r: F128) -> (Vec<F128>, Vec<F128>, Vec<F128>, [[F128; 2]; 2]) {
+    let half = u.len() / 2;
+    assert!(half % FUSE_MIN == 0);
+    // SAFETY: the pass below writes every output (each task its own range, whole steps of sixteen).
+    let mut uo: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let mut ao: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let mut bo: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let (pu, pa, pb) = (Shared(uo.as_mut_ptr()), Shared(ao.as_mut_ptr()), Shared(bo.as_mut_ptr()));
+    let rr = F128x8::splat(r);
+    let ch = FOLD_CHUNK.min(half);
+    let sums = parallel::map_reduce(
+        half / ch,
+        || [[F128::ZERO; 2]; 2],
+        |c| {
+            let mut acc = [[zero8(), zero8()], [zero8(), zero8()]];
+            for k in (c * ch..(c + 1) * ch).step_by(16) {
+                let (u1, u2) = (fold8_e(u, k, rr), fold8_e(u, k + 8, rr));
+                let (ue, uod) = F128x8::even_odd(u1, u2);
+                // SAFETY: outputs `k .. k + 16` lie in this task's range of the live `half`-long vectors.
+                unsafe {
+                    pu.at(k).cast::<[F128; 8]>().write(u1.to_array());
+                    pu.at(k + 8).cast::<[F128; 8]>().write(u2.to_array());
+                }
+                for (s, (p, acc)) in [a, b].into_iter().zip([&pa, &pb].into_iter().zip(acc.iter_mut())) {
+                    let (s1, s2) = (s.fold8(k, rr), s.fold8(k + 8, rr));
+                    // SAFETY: as above.
+                    unsafe {
+                        p.at(k).cast::<[F128; 8]>().write(s1.to_array());
+                        p.at(k + 8).cast::<[F128; 8]>().write(s2.to_array());
+                    }
+                    let (se, so) = F128x8::even_odd(s1, s2);
+                    acc[0] ^= ue.mul_unreduced(se);
+                    acc[1] ^= (ue + uod).mul_unreduced(se + so);
+                }
+            }
+            acc.map(|a| [a[0].reduce(), a[1].reduce()])
+        },
+        |x, y| [[x[0][0] + y[0][0], x[0][1] + y[0][1]], [x[1][0] + y[1][0], x[1][1] + y[1][1]]],
+    );
+    (uo, ao, bo, sums)
+}
+
+/// `fused-sumcheck`: after a round's challenge, one pass folds `u` and `s` ([`fold`]'s `v[2j] + r·(v[2j] + v[2j+1])`)
+/// and sums the next round's `c₀ = Σ u₀s₀`, `c₂ = Σ (u₀+u₁)(s₀+s₁)` over the folded values (exact in `E`: the same
+/// elements as folding, then summing). Rounds whose folded vectors are short use the separate passes.
+fn product_sumcheck_in<S: Search>(
+    tx: &mut Tx<S>,
+    mut u: Vec<F128>,
+    s: SVec<'_>,
+    mut claim: F128,
+    g: u32,
+    first: Option<[F128; 2]>,
+) -> (Vec<F128>, F128) {
+    let n = u.len().trailing_zeros() as usize;
+    let (mut s, mut base) = match s {
+        SVec::E(v) => (v, None),
+        SVec::B(z) => (Vec::new(), Some(z)),
+    };
+    assert_eq!(u.len(), base.map_or(s.len(), |z| z.len()));
+    let mut rs = Vec::with_capacity(n);
+    let mut sums = match (first, base) {
+        (Some(f), _) => f,
+        (None, Some(z)) => sums_base(&u, z),
+        (None, None) => sums_ext(&u, &s),
+    };
+    for i in 0..n {
+        let [c0, c2] = sums;
+        let c1 = claim + c2;
+        debug_assert_eq!(c0 + (c0 + c1 + c2), claim, "product sumcheck round {i}");
+        tx.send(c0);
+        tx.send(c2);
+        let r = tx.ground(g);
+        claim = poly_eval(&[c0, c1, c2], r);
+        rs.push(r);
+        let half = u.len() / 2;
+        if PACKED && i + 1 < n && half % FUSE_MIN == 0 {
+            let (uo, so, next) = match base.take() {
+                Some(z) => fold2_sum(&u, &Words::B(z), r),
+                None => fold2_sum(&u, &Words::E(&s), r),
+            };
+            (u, s, sums) = (uo, so, next);
+        } else {
+            if let Some(z) = base.take() {
+                s = parallel::map_collect(half, |j| F128::from(z[2 * j]) + r.mul_base(z[2 * j] + z[2 * j + 1]));
+            } else {
+                fold(&mut s, r);
+            }
+            fold(&mut u, r);
+            if i + 1 < n {
+                sums = sums_ext(&u, &s);
+            }
+        }
+    }
+    debug_assert_eq!(claim, u[0] * s[0]);
+    (rs, s[0])
+}
+
+/// Outputs a fused pass needs a multiple of (sixteen per step, a whole number of steps per task).
+const FUSE_MIN: usize = 16;
+
+/// Round sums `[Σ u₀s₀, Σ (u₀+u₁)(s₀+s₁)]` over the pairs of `u`, `s`.
+fn sums_ext(u: &[F128], s: &[F128]) -> [F128; 2] {
+    psum(u.len() / 2, |lo, hi| {
+        let mut t = [F128::ZERO; 2];
+        // R6: eight pairs at a time in `F128x8`, summed unreduced (the same sums).
+        let mid = if PACKED { lo + (hi - lo) / 8 * 8 } else { lo };
+        let mut acc = [zero8(), zero8()];
+        for j in (lo..mid).step_by(8) {
+            let (u0, u1) = pair8(u[2 * j..2 * j + 16].try_into().unwrap());
+            let (s0, s1) = pair8(s[2 * j..2 * j + 16].try_into().unwrap());
+            acc[0] ^= u0.mul_unreduced(s0);
+            acc[1] ^= (u0 + u1).mul_unreduced(s0 + s1);
+        }
+        for (t, acc) in t.iter_mut().zip(acc) {
+            *t += acc.reduce();
+        }
+        for j in mid..hi {
+            let (u0, u1, s0, s1) = (u[2 * j], u[2 * j + 1], s[2 * j], s[2 * j + 1]);
+            t[0] += u0 * s0;
+            t[1] += (u0 + u1) * (s0 + s1);
+        }
+        t
+    })
+}
+
+/// [`sums_ext`] with `s` base-field words (`PACKED` only).
+fn sums_base(u: &[F128], s: &[F64]) -> [F128; 2] {
+    psum(u.len() / 2, |lo, hi| sums_base_pairs(u, s, lo, hi))
+}
+
+/// [`sums_base`] over the pairs `lo .. hi`, on the calling thread.
+#[inline(always)]
+fn sums_base_pairs(u: &[F128], s: &[F64], lo: usize, hi: usize) -> [F128; 2] {
+    let mut t = [F128::ZERO; 2];
+    let mid = if PACKED { lo + (hi - lo) / 8 * 8 } else { lo };
+    let mut acc = [zero8(), zero8()];
+    for j in (lo..mid).step_by(8) {
+        let (u0, u1) = pair8(u[2 * j..2 * j + 16].try_into().unwrap());
+        let (s0, s1) = pair8_base(s[2 * j..2 * j + 16].try_into().unwrap());
+        acc[0] ^= u0.mul_unreduced(s0);
+        acc[1] ^= (u0 + u1).mul_unreduced(s0 + s1);
+    }
+    for (t, acc) in t.iter_mut().zip(acc) {
+        *t += acc.reduce();
+    }
+    for j in mid..hi {
+        let (u0, u1, s0, s1) = (u[2 * j], u[2 * j + 1], F128::from(s[2 * j]), F128::from(s[2 * j + 1]));
+        t[0] += u0 * s0;
+        t[1] += (u0 + u1) * (s0 + s1);
+    }
+    t
+}
+
+/// A vector a fused pass folds: extension elements or base-field words.
+enum Words<'a> {
+    E(&'a [F128]),
+    B(&'a [F64]),
+}
+
+impl Words<'_> {
+    /// Outputs `at .. at + 8` of the fold by `r`.
+    #[inline(always)]
+    fn fold8(&self, at: usize, rr: F128x8) -> F128x8 {
+        let (e, d) = match self {
+            Words::E(v) => pair8(v[2 * at..2 * at + 16].try_into().unwrap()),
+            Words::B(v) => pair8_base(v[2 * at..2 * at + 16].try_into().unwrap()),
+        };
+        e + rr * (e + d)
+    }
+}
+
+/// The even and odd entries of sixteen base-field words, as `F128x8`.
+#[inline(always)]
+fn pair8_base(s: &[F64; 16]) -> (F128x8, F128x8) {
+    let lo: [F128; 8] = std::array::from_fn(|k| F128::from(s[k]));
+    let hi: [F128; 8] = std::array::from_fn(|k| F128::from(s[8 + k]));
+    F128x8::even_odd(F128x8::from_array(&lo), F128x8::from_array(&hi))
+}
+
+/// `fused-sumcheck`: `u`, `s` folded by `r` (each [`fold`]'s output) and the next round's [`sums_ext`] over them, in
+/// one pass on the pool (`PACKED`, the folded length a multiple of [`FUSE_MIN`]).
+fn fold2_sum(u: &[F128], s: &Words<'_>, r: F128) -> (Vec<F128>, Vec<F128>, [F128; 2]) {
+    let half = u.len() / 2;
+    assert!(half % FUSE_MIN == 0);
+    // SAFETY: the pass below writes every output (each task its own range, whole steps of sixteen).
+    let mut uo: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let mut so: Vec<F128> = unsafe { primitives::uninit_vec(half) };
+    let (pu, ps) = (Shared(uo.as_mut_ptr()), Shared(so.as_mut_ptr()));
+    let rr = F128x8::splat(r);
+    let ch = FOLD_CHUNK.min(half);
+    let sums = parallel::map_reduce(
+        half / ch,
+        || [F128::ZERO; 2],
+        |c| {
+            let mut acc = [zero8(), zero8()];
+            for b in (c * ch..(c + 1) * ch).step_by(16) {
+                let (ua, ub) = (fold8_e(u, b, rr), fold8_e(u, b + 8, rr));
+                let (sa, sb) = (s.fold8(b, rr), s.fold8(b + 8, rr));
+                // SAFETY: outputs `b .. b + 16` lie in this task's range of the live `half`-long vectors.
+                unsafe {
+                    pu.at(b).cast::<[F128; 8]>().write(ua.to_array());
+                    pu.at(b + 8).cast::<[F128; 8]>().write(ub.to_array());
+                    ps.at(b).cast::<[F128; 8]>().write(sa.to_array());
+                    ps.at(b + 8).cast::<[F128; 8]>().write(sb.to_array());
+                }
+                let (u0, u1) = F128x8::even_odd(ua, ub);
+                let (s0, s1) = F128x8::even_odd(sa, sb);
+                acc[0] ^= u0.mul_unreduced(s0);
+                acc[1] ^= (u0 + u1).mul_unreduced(s0 + s1);
+            }
+            [acc[0].reduce(), acc[1].reduce()]
+        },
+        |a, b| [a[0] + b[0], a[1] + b[1]],
+    );
+    (uo, so, sums)
+}
+
+/// Outputs `at .. at + 8` of [`fold`] of `v` by `r`.
+#[inline(always)]
+fn fold8_e(v: &[F128], at: usize, rr: F128x8) -> F128x8 {
+    let (e, d) = pair8(v[2 * at..2 * at + 16].try_into().unwrap());
+    e + rr * (e + d)
+}
+
+/// The coefficients (constant first) of the polynomial of degree `< n` through `(xs_i, ys_i)` (Newton's divided
+/// differences; the `xs` distinct).
+pub fn interpolate(xs: &[F128], ys: &[F128]) -> Vec<F128> {
+    let n = xs.len();
+    let mut d = ys.to_vec();
+    for k in 1..n {
+        for i in (k..n).rev() {
+            d[i] = (d[i] + d[i - 1]) * (xs[i] + xs[i - k]).inv();
+        }
+    }
+    // Horner on the Newton form: p = d_{n-1}; p = p·(X − x_k) + d_k
+    let mut p = vec![F128::ZERO; n];
+    for k in (0..n).rev() {
+        // p ← p·(X + x_k) + d_k
+        let mut q = vec![F128::ZERO; n];
+        for (j, &c) in p.iter().enumerate() {
+            if c.is_zero() {
+                continue;
+            }
+            if j + 1 < n {
+                q[j + 1] += c;
+            }
+            q[j] += c * xs[k];
+        }
+        q[0] += d[k];
+        p = q;
+    }
+    p
+}
+
+// ------------------------------------------------------------------------------------- accOut from a signed proof
+
+/// Where §6.4a sits in a proof of the build's shape (FORMAT6 §6's fixed schedule, from `fs6::schedule::fixed_parts`): its first
+/// `BODY` byte (offset in `π`, `HDR` included) and the trace index of its first query (`q₀` and the seed are
+/// entries 0 and 1).
+pub fn typed_position() -> (usize, usize) {
+    let sh = &fs6::params::SHAPE;
+    let (mut body, mut queries, mut pending, mut in_group) = (sh.hdr_len(), 2, 0, false);
+    for (name, items) in fs6::schedule::fixed_parts(sh, true) {
+        if name == "6.4ty" {
+            return (body, queries);
+        }
+        let (t, p) = fs6::schedule::tally_from(sh, &items, pending, in_group).expect("the fixed schedule");
+        body += t.body;
+        queries += t.queries;
+        pending = p;
+        for it in &items {
+            match it {
+                fs6::schedule::Item::G(_) => in_group = true,
+                fs6::schedule::Item::B => in_group = false,
+                _ => {}
+            }
+        }
+    }
+    panic!("no §6.4a in the schedule")
+}
+
+/// `accOut = (line(accIn.pt → κ ‖ r_x ‖ r_y, t), h(t))` of a child proof, from its signed proof alone: `accIn` from
+/// `HDR` (offset 120), `h₀ … h₄₃` from `BODY`, `κ`, `r_x`, `r_y`, `t` the `χ`s of its trace's answers (no check:
+/// the parent's circuit and the child's `V_S` check them).
+pub fn acc_out_from_proof(pi: &[u8], tr: &fs6::Trace) -> Acc {
+    let (body, q) = typed_position();
+    let acc_in = Acc::from_hdr(&(0..=PHI_VARS).map(|k| fs6::codec::get_e(&pi[120 + 16 * k..])).collect::<Vec<_>>());
+    let answers: Vec<fs6::Digest> = tr[q..q + TY_DRAWS].iter().map(|(_, a)| *a).collect();
+    acc_out_from_typed(&acc_in, &pi[body..], &answers)
+}
+
+/// [`acc_out_from_proof`] on §6.4a's own bytes: `body` from §6.4a's first byte on, `answers` its `TY_DRAWS` draws' answers.
+pub fn acc_out_from_typed(acc_in: &Acc, body: &[u8], answers: &[fs6::Digest]) -> Acc {
+    use fs6::schedule::Item;
+    let items = fs6::schedule::typed_phases(&fs6::params::SHAPE);
+    // the offset of the `E(44)` item (`h`) and the draws' order: τ (20), zerocheck (20), γ, wiring (21),
+    // relayout (19 at P18, 18 at P17), κ (2), t
+    let (mut off, mut h_off, mut draws) = (0, None, 0);
+    for it in &items {
+        match *it {
+            Item::E(n) => {
+                if n == PHI_VARS + 1 {
+                    h_off = Some(off);
+                }
+                off += 16 * n;
+            }
+            Item::G(_) => {
+                off += 8;
+                draws += 1;
+            }
+            _ => panic!("§6.4a has only E and G items"),
+        }
+    }
+    assert_eq!((draws, answers.len()), (TY_DRAWS, TY_DRAWS));
+    let h_off = h_off.expect("h");
+    let chi = |i: usize| F128::from_limbs(fs6::codec::chi(&answers[i]));
+    let h: Vec<F128> = (0..=PHI_VARS).map(|k| F128::from_limbs(fs6::codec::get_e(&body[h_off + 16 * k..]))).collect();
+    let (x0, y0) = (2 * X_VARS, 2 * X_VARS + 1);
+    let r0 = y0 + Y_VARS + REC_VARS;
+    let b: Vec<F128> = [chi(r0), chi(r0 + 1)].into_iter().chain((x0 - X_VARS..x0).map(chi)).chain((y0..y0 + Y_VARS).map(chi)).collect();
+    let t = chi(r0 + 2);
+    assert_eq!(r0 + 3, TY_DRAWS);
+    Acc { pt: acc_in.pt.iter().zip(&b).map(|(&a, &b)| a + t * (a + b)).collect(), y: poly_eval(&h, t) }
+}
+
+// ------------------------------------------------------------------------------------- H6: shape B's §6.4a over Q2
+
+/// H6 (`h6-work/SPEC-B.md` §3.3): a region of `Q2 = Q ⊕ Q` on shape B's stack: copy `c`'s word `base + i` (`base`
+/// carries the copy bit `2^21·c`) is stack word `stack0 + i`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegB {
+    pub src: Src,
+    pub base: usize,
+    pub log: usize,
+    pub stack0: usize,
+}
+
+/// `Q2`'s committed regions (`com`, `ks`, `sflat`, `sigma`) on shape B's stack: each of `Q`'s, per copy, at its
+/// relocated target (`r3core::layout::b::reloc`).
+pub fn regions_b(circ: &Circuit) -> Vec<RegB> {
+    let mut v = Vec::new();
+    for c in 0..2 {
+        for r in circ.regs.iter().filter(|r| r.src.committed()) {
+            let s0 = r3core::layout::b::reloc(c, r.stack_idx(0));
+            // a region maps onto one contiguous, aligned run of shape B's words
+            assert_eq!(r3core::layout::b::reloc(c, r.stack_idx(r.len() - 1)), s0 + r.len() - 1, "region {r:?} is contiguous");
+            assert_eq!(s0 % r.len(), 0, "region {r:?} stays aligned");
+            v.push(RegB { src: r.src, base: r.base + (c << Y_VARS), log: r.log, stack0: s0 });
+        }
+    }
+    v
+}
+
+/// `Q2`'s region weight of source `s` at a shape-B stack point `pt ∈ E^23` (Lean `regClaimE` over `Q2`).
+pub fn region_weight_at_b(regs: &[RegB], s: Src, ry: &[F128], pt: &[F128]) -> F128 {
+    use crate::circuit::{eq2, eq_bits};
+    assert_eq!((ry.len(), pt.len()), (Y_VARS + 1, r3core::layout::b::STACK_LOG));
+    regs.iter().filter(|g| g.src == s).fold(F128::ZERO, |a, g| {
+        a + eq2(&ry[..g.log], &pt[..g.log]) * eq_bits(&ry[g.log..], g.base >> g.log) * eq_bits(&pt[g.log..], g.stack0 >> g.log)
+    })
+}
+
+/// The smallest aligned block `(off, μ)` of shape B's stack holding `s`'s targets.
+pub fn region_block_b(regs: &[RegB], s: Src) -> (usize, usize) {
+    let rs: Vec<&RegB> = regs.iter().filter(|g| g.src == s).collect();
+    assert!(!rs.is_empty(), "no {s:?} region");
+    let lo = rs.iter().map(|g| g.stack0).min().unwrap();
+    let hi = rs.iter().map(|g| g.stack0 + (1 << g.log)).max().unwrap() - 1;
+    let mut mu = rs.iter().map(|g| g.log).max().unwrap();
+    while lo >> mu != hi >> mu {
+        mu += 1;
+    }
+    (lo >> mu, mu)
+}
+
+/// `F(t_x, t_y) = (1 − t_x)(1 − t_y) + t_x·t_y`: `M̃2_o(r_x, r_y) = F·M̃_o(r_x[..20], r_y[..21])`.
+pub fn copy_factor(tx: F128, ty: F128) -> F128 {
+    (F128::ONE + tx) * (F128::ONE + ty) + tx * ty
+}
+
+/// What shape B's §6.4a leaves.
+pub struct TypedOutB {
+    /// Stack claims 46a, 46b, 47, 48, 49 (SPEC-B §4 rows 32–36).
+    pub claims: Vec<PClaim>,
+    pub acc_out: Acc,
+    pub r_x: Vec<F128>,
+    pub r_y: Vec<F128>,
+    pub mats: [F128; 4],
+    pub regions: [F128; 4],
+    pub r: Vec<F128>,
+    pub s_ab: [F128; 2],
+    pub kappa: [F128; 2],
+    pub h1: Vec<F128>,
+    pub t1: F128,
+    pub h2: Vec<F128>,
+    pub t2: F128,
+    pub times: Vec<(&'static str, f64)>,
+}
+
+/// §6.4a's scalars at shape B (`2·21 + 3 + 2·22 + 8 + 2·18 + 2 + 2·44`) and draws (`21 + 21 + 1 + 22 + 18 + 4`).
+pub const TYB_SENT: usize = 2 * (X_VARS + 1) + 3 + 2 * (Y_VARS + 1) + 8 + 2 * REC_VARS + 2 + 2 * (PHI_VARS + 1);
+pub const TYB_DRAWS: usize = 2 * (X_VARS + 1) + 1 + (Y_VARS + 1) + REC_VARS + 4;
+
+/// `h = Φ_Q ∘ ℓ`, `ℓ(t) = a + t·(a + b)`, of degree `PHI_VARS`, by its coefficients. `ya = Φ_Q(a) = h(0)` and
+/// `yb = Φ_Q(b) = h(1)` are known to the caller.
+///
+/// `line-top` (PATCHES.md): `h` was interpolated from its values at `t = 0 … 43`, all by [`Circuit::phi_q_many`]
+/// (six vectors of eight points). Now `h(0)`, `h(1)` are given and the two leading coefficients come from
+/// [`Circuit::phi_top`]'s constants (`h_43 = Π d·Σ c`, `h_42 = Σ_i Π_{j≠i} d_j·(Σ c·(1 + a_i) + Σ c·bit_i)`,
+/// `d = a + b`), so only `t = 2 … 41` are evaluated (five vectors). `g = h + h_43·t^43 + h_42·t^42` has degree 41
+/// and is interpolated from `t = 0 … 41`. Every value is the same field element, so `h` is the same polynomial.
+/// Dev: `LVM6_PHI=line44` evaluates all 44 points as before.
+pub fn line_poly(circ: &Circuit, a: &[F128], b: &[F128], ya: F128, yb: F128) -> Vec<F128> {
+    let n = PHI_VARS;
+    assert_eq!((a.len(), b.len()), (n, n));
+    let line = |t: F128| -> Vec<F128> { a.iter().zip(b).map(|(&a, &b)| a + t * (a + b)).collect() };
+    if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "line44") {
+        let xs: Vec<F128> = (0..=n as u64).map(|i| F128::new(i, 0)).collect();
+        let ys = circ.phi_q_many(&xs.iter().map(|&t| line(t)).collect::<Vec<_>>());
+        return interpolate(&xs, &ys);
+    }
+    let top = circ.phi_top();
+    let d: Vec<F128> = a.iter().zip(b).map(|(&a, &b)| a + b).collect();
+    // Π_{j≠i} d_j by prefix and suffix products (no inverse: a `d_i` may be zero)
+    let mut pre = vec![F128::ONE; n + 1];
+    for i in 0..n {
+        pre[i + 1] = pre[i] * d[i];
+    }
+    let (mut suf, mut h_low) = (F128::ONE, F128::ZERO);
+    for i in (0..n).rev() {
+        h_low += pre[i] * suf * (top.c * (F128::ONE + a[i]) + top.bits[i]);
+        suf *= d[i];
+    }
+    let h_top = top.c * pre[n];
+    let xs: Vec<F128> = (0..n as u64 - 1).map(|i| F128::new(i, 0)).collect();
+    let mut ys = vec![ya, yb];
+    ys.extend(circ.phi_q_many(&xs[2..].iter().map(|&t| line(t)).collect::<Vec<_>>()));
+    for (y, &t) in ys.iter_mut().zip(&xs) {
+        let t42 = (0..n - 1).fold(F128::ONE, |p, _| p * t);
+        *y += t42 * (h_low + t * h_top);
+    }
+    let mut h = interpolate(&xs, &ys);
+    h.extend([h_low, h_top]);
+    h
+}
+
+/// One accumulator line fold: `h = Φ_Q ∘ ℓ`, `ℓ(t) = a + t·(a + b)` sent (`E(44)`), `t` (`G(6)`); returns
+/// `(h, t, (ℓ(t), h(t)))`. `ya`, `yb`: `Φ_Q(a)`, `Φ_Q(b)` (`line-top`).
+fn line_fold<S: Search>(tx: &mut Tx<S>, circ: &Circuit, a: &[F128], b: &[F128], ya: F128, yb: F128) -> (Vec<F128>, F128, Acc) {
+    let line = |t: F128| -> Vec<F128> { a.iter().zip(b).map(|(&a, &b)| a + t * (a + b)).collect() };
+    let h = line_poly(circ, a, b, ya, yb);
+    h.iter().for_each(|&c| tx.send(c));
+    let t = tx.ground(G_T);
+    let acc = Acc { pt: line(t), y: poly_eval(&h, t) };
+    (h, t, acc)
+}
+
+/// H6 shape B's §6.4a (SPEC-B §2 row 6, §3.3) over `Q2 = Q ⊕ Q`, without materializing `Q2`: `z_a`, `z_b` the
+/// copies' words (each copy's P17 witness), `stack` shape B's stack (the relayout windows `STREAM A`, `STREAM B`),
+/// `acc_a` = `HDR.accIn`, `acc_b` child B's `accOut` (its `pt` sent right after `HDR`).
+pub fn prove_typed_b<S: Search>(
+    ps: &mut ProverState<F128, S>,
+    circ: &Circuit,
+    z_a: &[F64],
+    z_b: &[F64],
+    stack: &[F64],
+    acc_a: &Acc,
+    acc_b: &Acc,
+) -> TypedOutB {
+    use r3core::layout::b;
+    assert_eq!((acc_a.pt.len(), acc_b.pt.len()), (PHI_VARS, PHI_VARS));
+    assert_eq!((z_a.len(), z_b.len()), (1 << Y_VARS, 1 << Y_VARS));
+    let mut tx = Tx { ps, sent: 0, tamper: &[] };
+    let mut times = Vec::new();
+    let mut clock = std::time::Instant::now();
+    let mut lap = |name: &'static str| {
+        times.push((name, clock.elapsed().as_secs_f64()));
+        clock = std::time::Instant::now();
+    };
+
+    // rows 1–3: the zerocheck over 2^21 slots (copy B's slots `x + 2^20`)
+    let tau: Vec<F128> = (0..X_VARS + 1).map(|_| tx.ground(G_TAU)).collect();
+    let ([ma, mb, mc], first) = mat_abc_copies(circ, &[z_a, z_b], &eq_table(&tau[1..]), true);
+    // `relation-late`: both copies' witnesses (`witness_linked`) are checked here
+    let (r_x, abc) = zerocheck(&mut tx, ma, mb, mc, &tau, first);
+    abc.iter().for_each(|&v| tx.send(v));
+    let t_x = r_x[X_VARS];
+    lap("zerocheck");
+
+    // rows 4–7: the wiring over 2^22 words; u = [(1 − t_x)·u₀ ‖ t_x·u₀]
+    let gamma = tx.ground(G_GAMMA);
+    let g = mat_weights(gamma);
+    let eqx = eq_table(&r_x[..X_VARS]);
+    let (u0, _) = wiring_u_par(circ, &g, &eqx, None);
+    let (wa, wb) = (F128::ONE + t_x, t_x);
+    let claim = abc[0] + gamma * abc[1] + g[2] * abc[2];
+    let r_y = product_sumcheck_copies(&mut tx, u0, z_a, z_b, [wa, wb], claim, G_WIRE);
+    let t_y = r_y[Y_VARS];
+    let eqy = eq_table(&r_y[..Y_VARS]);
+    let f = copy_factor(t_x, t_y);
+    let mats_q = mats_par(circ, &eqx, &eqy);
+    let mats = mats_q.map(|m| f * m);
+    drop(eqx);
+    let (ya, yb) = (F128::ONE + t_y, t_y);
+    let reg_val = |s: Src| {
+        // `fused-sumcheck`: each region's sum on the pool (the same element)
+        circ.regs_of(s).fold(F128::ZERO, |acc, r| {
+            acc + psum(r.len(), |lo, hi| {
+                [(r.base + lo..r.base + hi).fold(F128::ZERO, |acc, y| acc + eqy[y] * (ya * F128::from(z_a[y]) + yb * F128::from(z_b[y])))]
+            })[0]
+        })
+    };
+    let regions = [reg_val(Src::Com), reg_val(Src::Sflat), reg_val(Src::Sigma), reg_val(Src::Ks)];
+    mats.iter().chain(&regions).for_each(|&v| tx.send(v));
+    lap("wiring");
+
+    // rows 8–9: the relayout, `K(w)·S'(w)`, `S' = (1 − t_y)·S_A + t_y·S_B`; then `S_A(r)`, `S_B(r)`
+    let mut k = vec![F128::ZERO; 1 << REC_VARS];
+    for r in circ.regs_of(Src::Sflat) {
+        for i in 0..r.len() {
+            k[r.off + i] += eqy[r.base + i];
+        }
+    }
+    drop(eqy);
+    let (sa, sb) = (b::stream_base(0), b::stream_base(1));
+    let s: Vec<F128> = parallel::map_collect(1 << REC_VARS, |w| ya * F128::from(stack[sa + w]) + yb * F128::from(stack[sb + w]));
+    let (r, v_r) = product_sumcheck(&mut tx, k, s, regions[1], G_WIRE);
+    let s_a = primitives::multilinear::mle_eval(&stack[sa..sa + (1 << REC_VARS)], &r);
+    let s_b = primitives::multilinear::mle_eval(&stack[sb..sb + (1 << REC_VARS)], &r);
+    assert_eq!(ya * s_a + yb * s_b, v_r, "S'(r) splits into the two windows");
+    tx.send(s_a);
+    tx.send(s_b);
+    lap("relayout");
+
+    // rows 10–12: κ, the two line folds
+    let kappa = [tx.ground(G_KAPPA), tx.ground(G_KAPPA)];
+    let own: Vec<F128> = kappa.iter().chain(&r_x[..X_VARS]).chain(&r_y[..Y_VARS]).copied().collect();
+    // `line-top`: `Φ_Q(own) = Σ_o eq(κ, o)·M̃_o(r_x[..20], r_y[..21])`, the wiring's sums before the copy factor
+    let at_own = eq_table(&kappa).iter().zip(&mats_q).fold(F128::ZERO, |a, (&e, &m)| a + e * m);
+    let (h1, t1, acc_ab) = line_fold(&mut tx, circ, &acc_a.pt, &acc_b.pt, acc_a.y, acc_b.y);
+    debug_assert_eq!(h1[0], acc_a.y, "accIn is not on Φ_Q");
+    let (h2, t2, acc_out) = line_fold(&mut tx, circ, &acc_ab.pt, &own, acc_ab.y, at_own);
+    debug_assert_eq!(h2[0], acc_ab.y);
+    assert_eq!(tx.sent, TYB_SENT, "shape B's §6.4a sends 265 scalars");
+    lap("a23");
+
+    let regs = regions_b(circ);
+    let mut claims = vec![
+        PClaim::point("46a typed relayout (STREAM A)", sa >> REC_VARS, r.clone(), s_a),
+        PClaim::point("46b typed relayout (STREAM B)", sb >> REC_VARS, r.clone(), s_b),
+    ];
+    for (label, src, val) in [
+        ("47 typed sigma' region", Src::Sigma, regions[2]),
+        ("48 typed committed region", Src::Com, regions[0]),
+        ("49 typed KS aliases region", Src::Ks, regions[3]),
+    ] {
+        claims.push(region_claim_b(&regs, label, src, &r_y, val));
+    }
+    lap("claims");
+    TypedOutB { claims, acc_out, r_x, r_y, mats, regions, r, s_ab: [s_a, s_b], kappa, h1, t1, h2, t2, times }
+}
+
+/// A region claim of `Q2` (Lean `regClaimE`) as a dense weight on the smallest aligned block of shape B's stack.
+fn region_claim_b(regs: &[RegB], label: &str, s: Src, r_y: &[F128], value: F128) -> PClaim {
+    let (off, mu) = region_block_b(regs, s);
+    let rs: Vec<RegB> = regs.iter().filter(|g| g.src == s).copied().collect();
+    let ry = r_y.to_vec();
+    let support = rs.iter().map(|g| (g.stack0 - (off << mu), 1usize << g.log)).collect();
+    PClaim::dense_on(label, off, mu, value, support, move |scale, wt: &mut [F128]| {
+        for g in &rs {
+            let hi = scale * crate::circuit::eq_bits(&ry[g.log..], g.base >> g.log);
+            let lo = eq_table(&ry[..g.log]);
+            let at = g.stack0 - (off << mu);
+            add_scaled_par(&mut wt[at..at + lo.len()], hi, &lo);
+        }
+    })
+}
