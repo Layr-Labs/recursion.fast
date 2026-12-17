@@ -35,18 +35,18 @@ theorem submissionLayered_eq : submissionLayered = canonicalSubmission := by
 
 theorem expanded_accepts (guard : guard6 = true) {vk c : Digest} {π : Proof} {L : Log}
     (pass : (fastVerifier vk c π).runLog L = some true) :
-    ∃ raw, RawOf π raw ∧ (VSasm (Φ6 base6 guard) P17 vk c raw).runLog L = some true := by
+    ∃ raw, RawOf π raw ∧ (VSasm (Φ6 base6 guard) P17 vk c raw).runLog L = some true ∧
+      (π.size = packedBytes → fmAns (fsQ6 P17 raw) zeroDL L ckChain = some (ckOf π)) := by
   rw [fastVerifier_on guard,layeredVS] at pass
-  obtain ⟨raw,accepted,short,long⟩ := runSmallCaps_log (toV P17) _ (by decide) vk c π L pass
+  obtain ⟨raw,accepted,short,long⟩ := runSmallCaps_log _ (F6_valExt _ P17 vk) vk c π L pass
   have r : (VSasm (phasesV (inst6 base6 guard)) P17 vk c raw).runLog L = some true := accepted
   rw [VSasm_Φ6 base6 (show staticOk6 base6 = true from guard)] at r
-  refine ⟨raw,?_,r⟩
   by_cases size : π.size = packedBytes
-  · obtain ⟨front,op,expanded,restored⟩ := short size
-    exact .compact size expanded restored
+  · obtain ⟨front0,front,op,expanded,filled,restored,chain⟩ := short size
+    exact ⟨raw,.compact size expanded filled restored,r,fun _ => chain⟩
   · obtain ⟨h,eq⟩ := long size
     subst raw
-    exact .fallback h
+    exact ⟨_,.fallback h,r,fun hs => absurd hs size⟩
 
 theorem accepted_ex {S : Scheme} {c : Digest} {π : Proof} {L : Log} {x : S.Stmt} {h : List Ev}
     (hE : S.Ex (fun _ x h => (x, h)) c π L = some (x, h)) : S.ok c x = true := by
@@ -93,9 +93,9 @@ theorem replay_header_key {prog : Shape → Digest → List UInt8 → VerifierPr
 
 theorem layered_queries (vk c : Digest) (p : Proof) (H : ByteArray → Digest) :
     ((fastVerifier vk c p).queries H).length ≤ qVlvm := by
-  unfold fastVerifier
-  split
-  · exact runSmallCaps_cost _ _ _ _ _
-  · simp [OProg.queries]
+  by_cases h : guard6 = true
+  · rw [fastVerifier_on h, layeredVS]
+    exact runSmallCaps_cost _ _ _ _ _
+  · simp [fastVerifier, dif_neg h, OProg.queries]
 
 end Multiproof.SmallCaps

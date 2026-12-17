@@ -31,17 +31,25 @@ theorem ofLE_drop_div (xs : List UInt8) (n : Nat) (h : n ≤ xs.length) :
     Nat.div_eq_of_lt small, Nat.zero_add]
 
 private theorem trim_getFin (d : Digest) (i : Fin 32) :
-    (trimDigest d)[i] = if kept i then d[i] else 0 := by
+    (trimDigest d)[i] =
+      if i.val = 27 then trimByte27 (d[27]'(by decide))
+      else if kept i then d[i] else 0 := by
   have value := trimDigest_byte d i
   rw [digestEquiv_at (trimDigest d), digestEquiv_at d] at value
-  by_cases h : kept i
-  · rw [ite_eq_left h] at value ⊢
+  by_cases h27 : i.val = 27
+  · rw [ite_eq_left h27] at value ⊢
     exact UInt8.toFin_inj.mp value
-  · rw [ite_eq_right h] at value ⊢
-    exact UInt8.toFin_inj.mp value
+  · rw [ite_eq_right h27] at value ⊢
+    by_cases h : kept i
+    · rw [ite_eq_left h] at value ⊢
+      exact UInt8.toFin_inj.mp value
+    · rw [ite_eq_right h] at value ⊢
+      exact UInt8.toFin_inj.mp value
 
 private theorem trim_getElem (d : Digest) (i : Nat) (hi : i < 32) :
-    (trimDigest d)[i] = if i < 24 ∨ 27 ≤ i then d[i] else 0 := by
+    (trimDigest d)[i] =
+      if i = 27 then trimByte27 (d[27]'(by decide))
+      else if i < 24 ∨ 28 ≤ i then d[i] else 0 := by
   exact trim_getFin d ⟨i, hi⟩
 
 private theorem prefix_slice (d : Digest) (j : Nat) (hj : j < 3) :
@@ -51,26 +59,36 @@ private theorem prefix_slice (d : Digest) (j : Nat) (hj : j < 3) :
   · intro k hl hr
     simp only [List.length_take, List.length_drop, Vector.length_toList] at hl hr
     simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
-    rw [trim_getElem, ite_eq_left]
+    rw [trim_getElem, ite_eq_right (by omega), ite_eq_left]
     exact Or.inl (by omega)
 
 private theorem last_slice (d : Digest) :
-    ((trimDigest d).toList.drop 24).take 8 = [0,0,0] ++ d.toList.drop 27 := by
+    ((trimDigest d).toList.drop 24).take 8 =
+      [0, 0, 0, trimByte27 (d[27]'(by decide))] ++ d.toList.drop 28 := by
   apply List.ext_getElem
   · simp
   · intro k hl hr
     have hk : k < 8 := by simpa using hl
     simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
     rw [trim_getElem]
-    by_cases h : k < 3
-    · have no : ¬ (24 + k < 24 ∨ 27 ≤ 24+k) := by omega
-      rw [ite_eq_right no, List.getElem_append_left (show k < ([0,0,0] : List UInt8).length by simpa using h)]
+    by_cases h3 : k < 3
+    · have n27 : ¬ (24 + k = 27) := by omega
+      have no : ¬ (24 + k < 24 ∨ 28 ≤ 24 + k) := by omega
+      rw [ite_eq_right n27, ite_eq_right no,
+        List.getElem_append_left (show k < ([0, 0, 0, trimByte27 (d[27]'(by decide))] : List UInt8).length by simpa using (by omega : k < 4))]
       interval_cases k <;> rfl
-    · have yes : 24 + k < 24 ∨ 27 ≤ 24+k := Or.inr (by omega)
-      rw [ite_eq_left yes, List.getElem_append_right (show ([0,0,0] : List UInt8).length ≤ k by simpa using h)]
-      simp only [List.length_cons, List.length_nil, List.getElem_drop, Vector.getElem_toList]
-      congr 1
-      omega
+    · by_cases h27 : k = 3
+      · subst k
+        rw [ite_eq_left (by decide : 24 + 3 = 27),
+          List.getElem_append_left (by simp : 3 < ([0, 0, 0, trimByte27 (d[27]'(by decide))] : List UInt8).length)]
+        rfl
+      · have n27 : ¬ (24 + k = 27) := by omega
+        have yes : 24 + k < 24 ∨ 28 ≤ 24 + k := Or.inr (by omega)
+        rw [ite_eq_right n27, ite_eq_left yes,
+          List.getElem_append_right (show ([0, 0, 0, trimByte27 (d[27]'(by decide))] : List UInt8).length ≤ k by simpa using (by omega : 4 ≤ k))]
+        simp only [List.length_cons, List.length_nil, List.getElem_drop, Vector.getElem_toList]
+        congr 1
+        omega
 
 theorem packed_trim_early (d : Digest) {j : Nat} (hj : j < 3) :
     (packBytes (trimDigest d).toList).getD j 0 = (packBytes d.toList).getD j 0 := by
@@ -86,21 +104,40 @@ theorem packed_trim_last (d : Digest) :
   have whole : (d.toList.drop 24).take 8 = d.toList.drop 24 := List.take_of_length_le len.le
   rw [whole]
   have split : (d.toList.drop 24).drop 3 = d.toList.drop 27 := by simp [List.drop_drop]
-  have div : ofLE (d.toList.drop 27) = ofLE (d.toList.drop 24) / 2^24 := by
+  have div24 : ofLE (d.toList.drop 27) = ofLE (d.toList.drop 24) / 2^24 := by
     rw [← split]
     exact (ofLE_drop_div _ 3 (by omega : 3 ≤ (d.toList.drop 24).length)).symm
+  have cons27 : d.toList.drop 27 = d[27]'(by decide) :: d.toList.drop 28 := by
+    rw [List.drop_eq_getElem_cons (by simp : 27 < d.toList.length)]
+    simp
+  have drop27 : ofLE (d.toList.drop 27) = (d[27]'(by decide)).toNat + 256 * ofLE (d.toList.drop 28) := by
+    rw [cons27, ofLE_cons]
+  have div28 : ofLE (d.toList.drop 24) / 2^28 =
+      (d[27]'(by decide)).toNat / 16 + 16 * ofLE (d.toList.drop 28) := by
+    have h1 : ofLE (d.toList.drop 24) / 2^28 = ofLE (d.toList.drop 27) / 16 := by
+      rw [div24, Nat.div_div_eq_div_mul]
+      rfl
+    rw [h1, drop27, show (256 : Nat) * ofLE (d.toList.drop 28) = 16 * (16 * ofLE (d.toList.drop 28)) by omega,
+      Nat.add_mul_div_left _ _ (by decide : 0 < 16)]
   have fit : ofLE (d.toList.drop 24) < 2^64 := by
     have fit := ofLE_lt (d.toList.drop 24)
     rwa [len] at fit
-  have zeros : ofLE ([0,0,0] ++ d.toList.drop 27) = 2^24 * ofLE (d.toList.drop 27) := by
-    rw [ofLE_concat, show ofLE ([0,0,0] : List UInt8) = 0 from rfl, Nat.zero_add]
-    rfl
+  have zeros : ofLE ([0, 0, 0, trimByte27 (d[27]'(by decide))] ++ d.toList.drop 28) =
+      ofLE (d.toList.drop 24) / 2^28 * 2^28 := by
+    have hsplit : ([0, 0, 0, trimByte27 (d[27]'(by decide))] : List UInt8) ++ d.toList.drop 28 =
+        ([0, 0, 0] : List UInt8) ++ (trimByte27 (d[27]'(by decide)) :: d.toList.drop 28) := rfl
+    rw [hsplit, ofLE_concat, show ofLE ([0, 0, 0] : List UInt8) = 0 from rfl, Nat.zero_add,
+      ofLE_cons, trimByte27_toNat, div28]
+    change 2^24 * ((d[27]'(by decide)).toNat / 16 * 16 + 256 * ofLE (d.toList.drop 28)) = _
+    omega
+  have fit2 : ofLE (d.toList.drop 24) / 2^28 * 2^28 < 2^64 := by
+    have hle : ofLE (d.toList.drop 24) / 2^28 * 2^28 ≤ ofLE (d.toList.drop 24) := Nat.div_mul_le_self _ _
+    omega
   apply BitVec.eq_of_toNat_eq
-  simp only [zeros, div, wordLabel,
-    BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, toNat_toWord fit, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-  simp only [toWord, BitVec.toNat_ofNat]
-  norm_num
-  ring_nf
+  rw [zeros, toNat_toWord fit2]
+  simp only [wordLabel, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
+    toNat_toWord fit, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  exact (Nat.mod_eq_of_lt fit2).symm
 
 def projectLane (i : Nat) (w : Word) : Word :=
   if i = 3 then wordLabel w else w
@@ -115,9 +152,9 @@ theorem packed_trim_lane (d : Digest) (i : Nat) (hi : i < 4) :
     rw [ite_eq_right h]
     exact packed_trim_early d (by omega)
 
-theorem wordLabel_toNat (w : Word) : (wordLabel w).toNat = w.toNat / 2^24 * 2^24 := by
+theorem wordLabel_toNat (w : Word) : (wordLabel w).toNat = w.toNat / 2^28 * 2^28 := by
   simp only [wordLabel, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-  have h : w.toNat / 2^24 * 2^24 ≤ w.toNat := Nat.div_mul_le_self _ _
+  have h : w.toNat / 2^28 * 2^28 ≤ w.toNat := Nat.div_mul_le_self _ _
   exact Nat.mod_eq_of_lt (h.trans_lt w.isLt)
 
 theorem wordLabel_le (w : Word) : wordLabel w ≤ w := by
@@ -130,7 +167,7 @@ theorem wordLabel_le_mono {a b : Word} (h : a ≤ b) : wordLabel a ≤ wordLabel
 
 theorem wordLabel_idempotent (w : Word) : wordLabel (wordLabel w) = wordLabel w := by
   apply BitVec.eq_of_toNat_eq
-  rw [wordLabel_toNat, wordLabel_toNat, Nat.mul_div_cancel _ (by decide : 0 < 2^24)]
+  rw [wordLabel_toNat, wordLabel_toNat, Nat.mul_div_cancel _ (by decide : 0 < 2^28)]
 
 theorem wordLabel_lower_bound (q a : Word) (ht : wordLabel q = q) :
     a < q ↔ wordLabel a < q := by
