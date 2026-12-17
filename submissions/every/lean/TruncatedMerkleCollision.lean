@@ -28,27 +28,27 @@ theorem card_fiber_le {A B C : Type} [Fintype A] [Fintype C]
   intro a ha b hb h
   exact full a b ((mem_satisfying _ _ |>.mp ha).trans (mem_satisfying _ _ |>.mp hb).symm) h
 
-theorem card_last_three_bytes : Fintype.card (Fin 3 → Fin 256) = 2 ^ 24 := by
+theorem card_trailing_bits : Fintype.card ((Fin 3 → Fin 256) × Fin 16) = 2 ^ 28 := by
   simp
 
 attribute [local irreducible] Finset.univ
 
 open Classical in
 theorem card_trim_fiber (target : Digest) :
-    (satisfying fun a : Digest => trimDigest a = target).card ≤ 2 ^ 24 := by
-  exact (card_fiber_le (A := Digest) (B := Digest) (C := Fin 3 → Fin 256)
-    trimDigest trailingBytes target (fun _ _ => restore_injective)).trans card_last_three_bytes.le
+    (satisfying fun a : Digest => trimDigest a = target).card ≤ 2 ^ 28 := by
+  exact (card_fiber_le (A := Digest) (B := Digest) (C := (Fin 3 → Fin 256) × Fin 16)
+    trimDigest trailingBits target (fun _ _ => restore_injective)).trans card_trailing_bits.le
 
 open Classical in
 theorem card_project_fiber (q : ByteArray) (target : Digest) :
-    (satisfying fun a : Digest => projectAnswer q a = target).card ≤ 2 ^ 24 :=
+    (satisfying fun a : Digest => projectAnswer q a = target).card ≤ 2 ^ 28 :=
   card_trim_fiber target
 
 open Classical in
 /-- A projected preimage is referenced only as one of the children of a
-64-byte query. Clear the cap tag along with the other three high bytes. -/
+64-byte query. -/
 noncomputable def referenced (q : ByteArray) : Finset Digest :=
-  if q.size = 64 then {trimDigest (win q 0),trimDigest (win q 32)} else ∅
+  if q.size = 64 then {trimDigest (win q 0), trimDigest (win q 32)} else ∅
 
 theorem card_referenced (q : ByteArray) : (referenced q).card ≤ 2 := by
   classical
@@ -67,7 +67,7 @@ theorem card_exposed (L : Log) (q : ByteArray) :
   classical
   have ans : ((L.map fun e => projectAnswer e.1 e.2).toFinset).card ≤ L.length :=
     (List.toFinset_card_le _).trans (by simp)
-  have refs : (L.toFinset.biUnion fun e => referenced e.1).card ≤ L.length*2 :=
+  have refs : (L.toFinset.biUnion fun e => referenced e.1).card ≤ L.length * 2 :=
     (Finset.card_biUnion_le_card_mul _ _ _ fun e _ => card_referenced e.1).trans
       (Nat.mul_le_mul_right _ (List.toFinset_card_le L))
   have union := Finset.card_union_le ((L.map fun e => projectAnswer e.1 e.2).toFinset)
@@ -83,32 +83,29 @@ open Classical in
 theorem card_filter_mem_le {A B : Type} [Fintype A] (project : A → B)
     (values : Finset B) (k : Nat)
     (arity : ∀ b, (satisfying fun a => project a = b).card ≤ k) :
-    (satisfying fun a => project a ∈ values).card ≤ values.card*k := by
+    (satisfying fun a => project a ∈ values).card ≤ values.card * k := by
   let hits := values.biUnion (fun v => satisfying fun a => project a = v)
   have incl : (satisfying fun a => project a ∈ values) ⊆ hits := by
     intro a ha
     apply Finset.mem_biUnion.mpr
     have h : project a ∈ values := (mem_satisfying (fun x : A => project x ∈ values) a).mp ha
-    exact ⟨project a,h,by simp⟩
+    exact ⟨project a, h, by simp⟩
   exact (Finset.card_le_card incl).trans (Finset.card_biUnion_le_card_mul _ _ _ fun v _ => arity v)
 
 open Classical in
 theorem card_projected_exposures (L : Log) (q : ByteArray) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => projectAnswer q a ∈ exposed L q).card ≤ 2^122 := by
-  have cap : (exposed L q).card ≤ 2^98 := by
+    (satisfying fun a : Digest => projectAnswer q a ∈ exposed L q).card ≤ 3 * 2 ^ 124 := by
+  have cap : (exposed L q).card ≤ 3 * 2 ^ 96 := by
     have := card_exposed L q
     unfold logCap at hlen
     omega
   calc
-    _ ≤ (exposed L q).card * 2^24 :=
+    _ ≤ (exposed L q).card * 2 ^ 28 :=
       card_filter_mem_le (A := Digest) (B := Digest) (projectAnswer q) (exposed L q)
-        (2^24) (card_project_fiber q)
-    _ ≤ 2^122 := by
+        (2 ^ 28) (card_project_fiber q)
+    _ ≤ 3 * 2 ^ 124 := by
       calc
-        _ ≤ 2^98 * 2^24 := Nat.mul_le_mul_right _ cap
+        _ ≤ (3 * 2 ^ 96) * 2 ^ 28 := Nat.mul_le_mul_right _ cap
         _ = _ := by norm_num
-
-theorem projection_debt : ((2^122 : Nat) : ℝ≥0) / 2^256 = (2 : ℝ≥0)⁻¹ ^ 134 := by
-  norm_num
 
 end Multiproof.TruncatedMerkle
