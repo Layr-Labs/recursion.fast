@@ -253,6 +253,7 @@ fn lane_major_encode_matches_transpose_then_in_place() {
     let mut rng = Rng::new(0x7A5E);
     for (log_rows, log_inv_rate, n_lanes) in [
         (13usize, 2usize, 47usize),
+        (16, 2, 43),
         (14, 1, 40),
         (13, 1, 17),
         (12, 2, 64),
