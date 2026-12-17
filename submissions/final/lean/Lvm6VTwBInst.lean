@@ -1,59 +1,61 @@
--- New for H6 (shape B, helper L3): the deployed shape-B instance for `ProgB.progB` / `VSBc`: the doubled mini-bus
--- tables `tabsB` (the prover's `r3mb::tables_b`: the deployed P17 tables, every committed column relocated by the
--- view map `vB t`, C_rec columns at `recOff + off` first; copy B's separators `g^3 → g^5`, `g^4 → g^6`), the header
--- data (L1's `pwAOf`/`pwBOf`, `accFix`), the typed claims (`claimsOnStackB` and its twin `claimsBF`), and the
--- runner `VSBdep` at the deployed base `base6`.
-import Lvm6VTwBF
-import Lvm6VTwBTabs
+-- Deployed two-circuit shape-B instance (`A3b`: Copy 0 = `P17` (`base6.Ti` / `phiFast6`),
+-- Copy 1 = `Pure-Leaf_16` (`tiLeaf` / `phiFastLeaf`), zero `p_B`, zero `y_B`).
+import Lvm6VTwBMA
 import Lvm6VTwBClaims
 import Lvm6PhBProg
 import Lvm6VGuard6
 import Lvm6VPhiPT
-import Lvm6PhBTabRead
-
-/-!
-# The deployed shape-B instance and runner
-
-* `sepB`, `relocColB`, **`relocTabB t tb`**, **`tabsB`** (copy A's relocated tables, then copy B's).
-* **`iBdep x`** = `⟨base6.Ti, pwAOf, pwBOf, tabsB, accFix x⟩`, `tyCdep`, `tyFdep`, `tyFdep_dec`.
-* **`VSBdep := VSBc (guard6 && PhBTab.capInB) iBdep base6.P.eval8 tyFdep`** (computable; L1d's `capInB`: the
-  read tables' columns lie in `com`), `VSBdepSpec`.
--/
+import Lvm6LeafLink
 
 set_option autoImplicit false
 
 namespace Lvm6.V
 
-open RecursionFast LeanVM.Parameters Lvm Lvm.E2V Lvm.M3
+open RecursionFast LeanVM.Parameters Lvm Lvm.E2V
+open Lvm6.QD (TyLayOk StreamRegs6)
 
-/-- **The deployed shape-B instance** of a header. -/
+/-- `S_flat` identity hypothesis for a typed instance (independent of `sigmaW` offset). -/
+def SflatRegOk (Ti : Lvm6.Ty.TInst6) : Prop :=
+  ∃ bs, Ti.lay.yregs.filter (fun r ↦ r.src == .sflat) = [⟨bs, Lvm6.Ty.relayRounds, .sflat⟩] ∧
+    ∀ p < 2 ^ Lvm6.Ty.relayRounds, Ti.sflatW (bs + p) = p
+
+/-- **The instance facts the fast two-circuit typed phase needs** (`Ti0` + `Ti1`). -/
+structure InstOkB (i : ProgB.InstB) (ev0 ev1 : List FE2 → FE2) : Prop where
+  ok0 : i.Ti0.Ok
+  lay0 : PubLayOk i.Ti0
+  str0 : SflatRegOk i.Ti0
+  phi0 : PhiOk ev0 i.Ti0.Q i.Ti0.lay
+  ok1 : i.Ti1.Ok
+  lay1 : PubLayOk i.Ti1
+  str1 : SflatRegOk i.Ti1
+  phi1 : PhiOk ev1 i.Ti1.Q i.Ti1.lay
+
+/-- **The deployed shape-B instance** of a parent header `x` (`Ti0 = base6.Ti`, `Ti1 = tiLeaf`). -/
 def iBdep (x : Hdr) : ProgB.InstB :=
-  ⟨base6.Ti, PhB.pwAOf base6.Ti x, PhB.pwBOf base6.Ti x, tabsB, accFix x⟩
+  ⟨base6.Ti, Lvm6.Leaf.Asm.tiLeaf, PhB.pwAOf base6.Ti x, PhB.pwBOf Lvm6.Leaf.Asm.tiLeaf x, accFix x⟩
 
-/-- The typed stack claims (`claimsOnStackB`, SPEC-B §4 rows 32–39). -/
-noncomputable def tyCdep (_x : Hdr) (o : PhB.OutB) : List StackClaim6 := PhB.claimsOnStackB base6.Ti o
+/-- The typed stack claims (`claimsOnStackB` lifted to `M_32 = 22`). -/
+noncomputable def tyCdep (_x : Hdr) (o : PhB.OutB) : List StackClaim6 :=
+  PhB.claimsOnStackB base6.Ti Lvm6.Leaf.Asm.tiLeaf o
 
-/-- Their twin. -/
-def tyFdep (_x : Hdr) (o : OutBF) : List FClaim := claimsBF base6.Ti o
+/-- Their fast twin. -/
+def tyFdep (_x : Hdr) (o : OutBF) : List FClaim :=
+  claimsBF base6.Ti Lvm6.Leaf.Asm.tiLeaf o
 
 theorem tyFdep_dec (x : Hdr) (o : OutBF) : (tyFdep x o).map FClaim.dec = tyCdep x (outBD o) :=
-  claimsBF_dec _ _
+  claimsBF_dec _ _ _
 
-/-- **The guard gives the instance facts** at every header. -/
-theorem instOkB_dep (h : guard6 = true) (x : Hdr) : InstOkB (iBdep x) base6.P.eval8 :=
-  ⟨⟨(staticOk6_ok h).lay, (staticOk6_ok h).one⟩, (staticOk6_ok h).tyLay, (staticOk6_ok h).tyLay.1,
-    fun pt => (PT.eval8_eq _ pt).trans (phiChk_ok (staticOk6_ok h).lay (staticOk6_ok h).phi pt)⟩
-
-/-- **The deployed computable shape-B runner.** -/
-def VSBdep : Lvm.T.SProg := VSBc (guard6 && PhBTab.capInB) iBdep base6.P.eval8 tyFdep
-
-/-- The specified shape-B runner it equals (`VSBc_eq`, given the guard's facts). -/
-noncomputable def VSBdepSpec : Lvm.T.SProg := VSBspec (guard6 && PhBTab.capInB) iBdep tyCdep
-
-/-- **`VSBdep` is the specified runner**, given the multiaffinity `MAOKB` (L1's soundness side). -/
-theorem VSBdep_eq (hMA : MAOKB iBdep tyCdep) : VSBdep = VSBdepSpec :=
-  VSBc_eq _ iBdep tyCdep base6.P.eval8 tyFdep fun h => by
-    simp only [Bool.and_eq_true] at h
-    exact ⟨hMA, instOkB_dep h.1, tyFdep_dec⟩
+/-- **The two guards (`guard6` and `guardLeaf`) give the instance facts** (`phiFast6`, `phiFastLeaf`). -/
+theorem instOkB_dep_fast (h0 : guard6 = true) (h1 : Lvm6.Leaf.Asm.guardLeaf = true) (x : Hdr) :
+    InstOkB (iBdep x) phiFast6 phiFastLeaf := by
+  have hS0 := staticOk6_ok h0
+  have hS1 := Lvm6.Leaf.Asm.guardLeaf_ok h1
+  obtain ⟨bs0, _, hsf0, _, hsw0, _⟩ := hS0.tyLay.1
+  exact ⟨⟨hS0.lay, hS0.one⟩, pubLayOk_of_tyLayOk hS0.tyLay, ⟨bs0, hsf0, hsw0⟩,
+    fun pt => (congrFun phiFast6_eq pt).trans (phiChk_ok hS0.lay hS0.phi pt),
+    Lvm6.Leaf.Asm.tiLeafOf_ok hS1,
+    ⟨⟨Lvm6.Leaf.Asm.bsLeaf, hS1.sflatReg⟩, ⟨Lvm6.Leaf.Asm.bgLeaf, hS1.sigmaReg⟩, hS1.pubReg, hS1.noQlt⟩,
+    Lvm6.Leaf.Asm.sflatReg_tiLeafOf hS1,
+    fun pt => (congrFun phiFastLeaf_eq pt).trans (phiChk_ok hS1.lay hS1.phi pt)⟩
 
 end Lvm6.V

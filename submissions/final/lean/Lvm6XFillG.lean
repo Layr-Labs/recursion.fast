@@ -88,23 +88,33 @@ theorem cp1_consts : cost (cp1IR (false, 0, 0)) 0 ≤ 20 ∧ sizeIR (cp1IR (fals
     cost (XIR.blk []) 0 ≤ 4 ∧ sizeIR (XIR.blk []) ≤ 4 := by
   decide
 
-/-- **The copies' cost**: at most `21` steps a copy, plus `4`. -/
-theorem cost_cpsIR (t : ℕ) : ∀ tab, cost (cpsIR tab) t ≤ 21 * tab.length + 4
-  | [] => cp1_consts.2.2.1
+theorem cp1_exact : cost (cp1IR (false, 0, 0)) 0 = 10 ∧ sizeIR (cp1IR (false, 0, 0)) = 11 ∧
+    cost (XIR.blk []) 0 = 1 ∧ sizeIR (XIR.blk []) = 1 := by
+  decide
+
+theorem cost_cpsIR_exact (t : ℕ) : ∀ tab, cost (cpsIR tab) t = 11 * tab.length + 1
+  | [] => cp1_exact.2.2.1
   | e :: es => by
-    have h1 := cost_cpsIR t es
-    have h2 := cp1_consts.1
+    have h1 := cost_cpsIR_exact t es
+    have h2 := cp1_exact.1
     simp only [cpsIR, cost, cost_cp1IR, List.length_cons]
     omega
 
-/-- **The copies' size**: at most `21` statements a copy, plus `4`. -/
-theorem sizeIR_cpsIR : ∀ tab, sizeIR (cpsIR tab) ≤ 21 * tab.length + 4
-  | [] => cp1_consts.2.2.2
+theorem sizeIR_cpsIR_exact : ∀ tab, sizeIR (cpsIR tab) = 12 * tab.length + 1
+  | [] => cp1_exact.2.2.2
   | e :: es => by
-    have h1 := sizeIR_cpsIR es
-    have h2 := cp1_consts.2.1
+    have h1 := sizeIR_cpsIR_exact es
+    have h2 := cp1_exact.2.1
     simp only [cpsIR, sizeIR, sizeIR_cp1IR, List.length_cons]
     omega
+
+/-- **The copies' cost**: at most `21` steps a copy, plus `4`. -/
+theorem cost_cpsIR (t : ℕ) (tab : List (Bool × ℕ × ℕ)) : cost (cpsIR tab) t ≤ 21 * tab.length + 4 := by
+  rw [cost_cpsIR_exact]; omega
+
+/-- **The copies' size**: at most `21` statements a copy, plus `4`. -/
+theorem sizeIR_cpsIR (tab : List (Bool × ℕ × ℕ)) : sizeIR (cpsIR tab) ≤ 21 * tab.length + 4 := by
+  rw [sizeIR_cpsIR_exact]; omega
 
 /-- **One copy**: the destination gets `cpV`, every other cell `≥ regs` is kept. -/
 theorem cp1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) (e : Bool × ℕ × ℕ) (hd : regs ≤ e.2.2)
@@ -325,5 +335,209 @@ def openOpsOf (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ
   ((List.replicate (rnd 3) roundOps).flatten ++ (tails 3 ++
   ((List.replicate (rnd 4) roundOps).flatten ++ (List.replicate nFin .rd ++
     ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 4] ++ sumOps nSum)))))))))))
+
+/-! ## Linear-time sorted lookup for kernel `fillTab_facts` -/
+
+/-- Non-decreasing index check starting from `cur`. -/
+def idxMono {β : Type*} (cur : ℕ) : List (ℕ × β) → Bool
+  | [] => true
+  | (idx, _) :: qs => decide (cur ≤ idx) && idxMono idx qs
+
+theorem ge_of_idxMono {β : Type*} : ∀ {cur : ℕ} {qs : List (ℕ × β)},
+    idxMono cur qs = true → ∀ q ∈ qs, cur ≤ q.1
+  | _, [], _, _, hq => absurd hq List.not_mem_nil
+  | cur, (idx, v) :: qs, h, q, hq => by
+    simp only [idxMono, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact h.1
+    · exact h.1.trans (ge_of_idxMono h.2 q hq)
+
+/-- Single-pass linear lookup of a non-decreasing `(idx, val)` list against `xs` indexed from `cur`. -/
+def scanSorted {α β : Type*} (d : α) (xs : List α) (cur : ℕ) (qs : List (ℕ × β)) : List (α × β) :=
+  match xs, qs with
+  | _, [] => []
+  | [], qs => qs.map fun q => (d, q.2)
+  | x :: xs, (idx, v) :: qs =>
+    if idx = cur then (x, v) :: scanSorted d (x :: xs) cur qs
+    else if cur < idx then scanSorted d xs (cur + 1) ((idx, v) :: qs)
+    else (d, v) :: scanSorted d (x :: xs) cur qs
+termination_by xs.length + qs.length
+
+theorem scanSorted_eq {α β : Type*} (d : α) :
+    ∀ (xs : List α) (cur : ℕ) (qs : List (ℕ × β)),
+      idxMono cur qs = true →
+      scanSorted d xs cur qs = qs.map fun q => (xs.getD (q.1 - cur) d, q.2)
+  | [], cur, [], _ => by simp [scanSorted]
+  | [], cur, q :: qs, _ => by simp [scanSorted]
+  | x :: xs, cur, qs, h => by
+    induction qs with
+    | nil => simp [scanSorted]
+    | cons q qs ih =>
+      rcases q with ⟨idx, v⟩
+      simp only [idxMono, Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨hcur, hmono⟩ := h
+      rw [scanSorted]
+      by_cases heq : idx = cur
+      · subst heq
+        simp only [↓reduceIte, List.map_cons, Nat.sub_self, List.getD_cons_zero]
+        exact congrArg ((x, v) :: ·) (ih hmono)
+      · have hlt : cur < idx := by omega
+        rw [if_neg heq, if_pos hlt]
+        have hmono' : idxMono (cur + 1) ((idx, v) :: qs) = true := by
+          simp only [idxMono, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨by omega, hmono⟩
+        rw [scanSorted_eq d xs (cur + 1) ((idx, v) :: qs) hmono']
+        refine List.map_congr_left fun q' hq' => ?_
+        have hge := ge_of_idxMono hmono' q' hq'
+        have hsub : q'.1 - cur = (q'.1 - (cur + 1)) + 1 := by omega
+        rw [hsub, List.getD_cons_succ]
+
+theorem scanSorted_drop_eq {α β : Type*} (d : α) (xs : List α) (N : ℕ) (qs : List (ℕ × β))
+    (h : idxMono N qs = true) :
+    scanSorted d (xs.drop N) N qs = qs.map fun q => (xs.getD q.1 d, q.2) := by
+  rw [scanSorted_eq d (xs.drop N) N qs h]
+  refine List.map_congr_left fun q hq => ?_
+  have hge := ge_of_idxMono h q hq
+  rw [getD_eq_getD_drop xs d hge]
+
+/-- Resolve 3 monotone request segments against a pre-dropped source slice `slice = srcs.drop N`. -/
+def resolve3 (slice : List Src) (N : ℕ) (q1 q2 q3 : List (ℕ × ℕ)) : List (Src × ℕ) :=
+  scanSorted default slice N q1 ++ scanSorted default slice N q2 ++ scanSorted default slice N q3
+
+/-- Single-pass check of `cpOK`, `sortedLt`, `srcOKAt`, and `length` on resolved `(Src, dst)` pairs. -/
+def checkResolved (pz nCh len : ℕ) (ps : List (Src × ℕ)) : Bool :=
+  let tab := ps.flatMap fun p => cpOf p.1 p.2
+  tab.all (cpOK 33554432 67108864) &&
+    sortedLt (tab.map fun e => e.2.2) &&
+    ps.all (fun p => srcOKAt pz nCh p.1) &&
+    (tab.length == len)
+
+theorem checkResolved_spec {srcs slice : List Src} {N pz nCh len : ℕ} {q1 q2 q3 : List (ℕ × ℕ)}
+    (hdrop : srcs.drop N = slice)
+    (hm1 : idxMono N q1 = true) (hm2 : idxMono N q2 = true) (hm3 : idxMono N q3 = true)
+    (hchk : checkResolved pz nCh len (resolve3 slice N q1 q2 q3) = true) :
+    let qs := q1 ++ q2 ++ q3
+    let tab := qs.flatMap fun r => cpOf (srcs.getD r.1 default) r.2
+    tab.all (cpOK 33554432 67108864) = true ∧
+    sortedLt (tab.map fun e => e.2.2) = true ∧
+    qs.all (fun r => srcOKAt pz nCh (srcs.getD r.1 default)) = true ∧
+    tab.length = len := by
+  have hres : resolve3 slice N q1 q2 q3 = (q1 ++ q2 ++ q3).map fun r => (srcs.getD r.1 default, r.2) := by
+    rw [resolve3, ← hdrop, scanSorted_drop_eq _ srcs N q1 hm1, scanSorted_drop_eq _ srcs N q2 hm2,
+      scanSorted_drop_eq _ srcs N q3 hm3, List.map_append, List.map_append]
+  rw [hres] at hchk
+  simp only [checkResolved, List.flatMap_map, List.all_map, Function.comp_def, Bool.and_eq_true,
+    beq_iff_eq] at hchk
+  exact ⟨hchk.1.1.1, hchk.1.1.2, hchk.1.2, hchk.2⟩
+
+/-- Strictly increasing index check starting from `cur`. -/
+def idxStrict {β : Type*} (cur : ℕ) : List (ℕ × β) → Bool
+  | [] => true
+  | (idx, _) :: qs => decide (cur ≤ idx) && idxStrict (idx + 1) qs
+
+theorem ge_of_idxStrict {β : Type*} : ∀ {cur : ℕ} {qs : List (ℕ × β)},
+    idxStrict cur qs = true → ∀ q ∈ qs, cur ≤ q.1
+  | _, [], _, _, hq => absurd hq List.not_mem_nil
+  | cur, (idx, v) :: qs, h, q, hq => by
+    simp only [idxStrict, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact h.1
+    · have := ge_of_idxStrict h.2 q hq; omega
+
+def takeAt {α β : Type*} (x : α) (cur : ℕ) : List (ℕ × β) → Option (α × β) × List (ℕ × β)
+  | (idx, v) :: qs => if idx = cur then (some (x, v), qs) else (none, (idx, v) :: qs)
+  | [] => (none, [])
+
+/-- Single-pass structural linear lookup for a strictly increasing index list. -/
+def scanStrict {α β : Type*} (d : α) : List α → ℕ → List (ℕ × β) → List (α × β)
+  | [], _, qs => qs.map fun q => (d, q.2)
+  | x :: xs, cur, qs =>
+    match takeAt x cur qs with
+    | (some p, qs') => p :: scanStrict d xs (cur + 1) qs'
+    | (none, qs') => scanStrict d xs (cur + 1) qs'
+
+theorem scanStrict_eq {α β : Type*} (d : α) :
+    ∀ (xs : List α) (cur : ℕ) (qs : List (ℕ × β)),
+      idxStrict cur qs = true →
+      scanStrict d xs cur qs = qs.map fun q => (xs.getD (q.1 - cur) d, q.2)
+  | [], cur, qs, _ => by simp [scanStrict]
+  | x :: xs, cur, [], _ => by
+    simp only [scanStrict, takeAt]
+    exact scanStrict_eq d xs (cur + 1) [] rfl
+  | x :: xs, cur, (idx, v) :: qs, h => by
+    simp only [idxStrict, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨hcur, hstr⟩ := h
+    simp only [scanStrict, takeAt]
+    by_cases heq : idx = cur
+    · subst heq
+      simp only [↓reduceIte, List.map_cons, Nat.sub_self, List.getD_cons_zero]
+      rw [scanStrict_eq d xs (idx + 1) qs hstr]
+      refine congrArg ((x, v) :: ·) (List.map_congr_left fun q' hq' => ?_)
+      have hge := ge_of_idxStrict hstr q' hq'
+      have hsub : q'.1 - idx = (q'.1 - (idx + 1)) + 1 := by omega
+      rw [hsub, List.getD_cons_succ]
+    · simp only [if_neg heq]
+      have hstr' : idxStrict (cur + 1) ((idx, v) :: qs) = true := by
+        simp only [idxStrict, Bool.and_eq_true, decide_eq_true_eq]
+        exact ⟨by omega, hstr⟩
+      rw [scanStrict_eq d xs (cur + 1) ((idx, v) :: qs) hstr']
+      refine List.map_congr_left fun q' hq' => ?_
+      have hge := ge_of_idxStrict hstr' q' hq'
+      have hsub : q'.1 - cur = (q'.1 - (cur + 1)) + 1 := by omega
+      rw [hsub, List.getD_cons_succ]
+
+/-- Single-pass simultaneous linear lookup of 3 strictly increasing request lists against `xs`. -/
+def scanStrict3 {α β : Type*} (d : α) :
+    List α → ℕ → List (ℕ × β) → List (ℕ × β) → List (ℕ × β) →
+    List (α × β) × List (α × β) × List (α × β)
+  | [], _, q1, q2, q3 => (q1.map fun q => (d, q.2), q2.map fun q => (d, q.2), q3.map fun q => (d, q.2))
+  | x :: xs, cur, q1, q2, q3 =>
+    let (o1, q1') := takeAt x cur q1
+    let (o2, q2') := takeAt x cur q2
+    let (o3, q3') := takeAt x cur q3
+    let (r1, r2, r3) := scanStrict3 d xs (cur + 1) q1' q2' q3'
+    (match o1 with | some p => p :: r1 | none => r1,
+     match o2 with | some p => p :: r2 | none => r2,
+     match o3 with | some p => p :: r3 | none => r3)
+
+theorem scanStrict3_eq {α β : Type*} (d : α) :
+    ∀ (xs : List α) (cur : ℕ) (q1 q2 q3 : List (ℕ × β)),
+      scanStrict3 d xs cur q1 q2 q3 =
+        (scanStrict d xs cur q1, scanStrict d xs cur q2, scanStrict d xs cur q3)
+  | [], _, _, _, _ => rfl
+  | x :: xs, cur, q1, q2, q3 => by
+    simp only [scanStrict3, scanStrict]
+    rw [scanStrict3_eq d xs (cur + 1)]
+    cases takeAt x cur q1 with | mk o1 q1' =>
+    cases takeAt x cur q2 with | mk o2 q2' =>
+    cases takeAt x cur q3 with | mk o3 q3' =>
+    cases o1 <;> cases o2 <;> cases o3 <;> rfl
+
+/-- Single-traversal resolution of 3 strictly increasing request segments against `slice = srcs.drop N`. -/
+def resolve3Fast (slice : List Src) (N : ℕ) (q1 q2 q3 : List (ℕ × ℕ)) : List (Src × ℕ) :=
+  let (r1, r2, r3) := scanStrict3 default slice N q1 q2 q3
+  r1 ++ r2 ++ r3
+
+theorem checkResolvedFast_spec {srcs slice : List Src} {N pz nCh len : ℕ} {q1 q2 q3 : List (ℕ × ℕ)}
+    (hdrop : srcs.drop N = slice)
+    (hm1 : idxStrict N q1 = true) (hm2 : idxStrict N q2 = true) (hm3 : idxStrict N q3 = true)
+    (hchk : checkResolved pz nCh len (resolve3Fast slice N q1 q2 q3) = true) :
+    let qs := q1 ++ q2 ++ q3
+    let tab := qs.flatMap fun r => cpOf (srcs.getD r.1 default) r.2
+    tab.all (cpOK 33554432 67108864) = true ∧
+    sortedLt (tab.map fun e => e.2.2) = true ∧
+    qs.all (fun r => srcOKAt pz nCh (srcs.getD r.1 default)) = true ∧
+    tab.length = len := by
+  have hseg : ∀ q : List (ℕ × ℕ), idxStrict N q = true →
+      scanStrict default slice N q = q.map fun r => (srcs.getD r.1 default, r.2) := fun q hq => by
+    rw [← hdrop, scanStrict_eq _ _ N q hq]
+    refine List.map_congr_left fun r hr => ?_
+    rw [← getD_eq_getD_drop srcs default (ge_of_idxStrict hq r hr)]
+  have hres : resolve3Fast slice N q1 q2 q3 = (q1 ++ q2 ++ q3).map fun r => (srcs.getD r.1 default, r.2) := by
+    rw [resolve3Fast, scanStrict3_eq, hseg q1 hm1, hseg q2 hm2, hseg q3 hm3, List.map_append, List.map_append]
+  rw [hres] at hchk
+  simp only [checkResolved, List.flatMap_map, List.all_map, Function.comp_def, Bool.and_eq_true,
+    beq_iff_eq] at hchk
+  exact ⟨hchk.1.1.1, hchk.1.1.2, hchk.1.2, hchk.2⟩
 
 end Lvm6.X
