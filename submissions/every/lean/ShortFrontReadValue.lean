@@ -24,16 +24,16 @@ theorem physical_word_bits (c : Digest) (p : Proof) (L : Log) (index : Nat)
     pack_word_at _ (by rw [Array.length_toList, ByteArray.size_data]; exact h)]
   rfl
 
-theorem mask_word_eight (w : Word) : w &&& toWord (256 ^ 8 - 1) = w := by
-  rw [show toWord (256 ^ 8 - 1) = BitVec.allOnes 64 by decide]
+theorem mask_word_eight (w : Word) : w &&& toWord (2 ^ 64 - 1) = w := by
+  rw [show toWord (2 ^ 64 - 1) = BitVec.allOnes 64 by decide]
   exact BitVec.and_allOnes
 
 /-- The arithmetic performed by the dense-prefix input restoration. -/
 def restoredValue (I : Array Word) (pos width : Nat) : Word :=
-  let first := I.getD (5 + pos / 8) 0
-  let off := pos % 8
+  let first := I.getD (5 + pos / 64) 0
+  let off := pos % 64
   let joined := if off = 0 then first
-    else (first >>> (8 * off)) + (I.getD (5 + pos / 8 + 1) 0 <<< (64 - 8 * off))
-  joined &&& toWord (256 ^ width - 1)
+    else (first >>> (off)) + (I.getD (5 + pos / 64 + 1) 0 <<< (64 - off))
+  joined &&& toWord (2 ^ width - 1)
 
 end ShortFrontAligned

@@ -196,8 +196,8 @@ def Mach (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
     (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
   ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
     RunMid mid0 l rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunFin finD l2 rs2 sc →
-    FinIn I 2 (Lv 2) b (lvRun I Lv s₀ 0) finD (2 * 2 ^ 5) cs rs2 sc ∧
-    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 1) mid1 finD.Fv.d (2 * 2 ^ 5) (2 * 2 ^ 4) cs rs1 o1 ∧
+    FinIn I 2 (Lv 2) b (lvRun I Lv s₀ 0) finD (2 * 2 ^ 4) cs rs2 sc ∧
+    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 1) mid1 finD.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
     GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (lvRun I Lv s₀ 2) mid0 mid1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
 
 theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
@@ -208,11 +208,11 @@ theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
 
 /-- Chain the final level and two intermediate levels on the extractor's machine. -/
 theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
-    (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (750014 - 6) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
-    ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      750014 - 6 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 6) 21 cs)).card ∧
-      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 3).M (Lv 0) (2 ^ 18 - 1 + 6) n₀ U ∧
+    (hma : cl.Multiaffine 22) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (374305 - 5) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
+    ∃ U : Tup E2 (0 + 5), DegLE (2 ^ 17 - 1 + 5) U ∧
+      374305 - 5 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 5) 20 cs)).card ∧
+      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 3).M (Lv 0) (2 ^ 17 - 1 + 5) n₀ U ∧
       Inv (lvRun I Lv s₀ 3).M ∧ (lvRun I Lv s₀ 3).o = s₀.o := by
   obtain ⟨k0, k1, k2⟩ := ladD_ok
   have hw0 : mid0.WOK (w₀ cl) := ⟨rfl, MA_w₀ cl hma⟩
@@ -226,15 +226,15 @@ theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
   have hw2 := k1.hglue _ hw1 rs1 o1
   have g0 : Agree s₀ (lvRun I Lv s₀ 0) b := fun _ _ _ ↦ rfl
   obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := fin_step I 2 (Lv 2) (lvRun I Lv s₀ 0) finD k2 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ 9 - 1 + 5; norm_num) _ _ cs hw2 rs2 sc hG2 hA2 hC2 m2
+    (by show 1 ≤ 2 ^ 9 - 1 + 4; norm_num) _ _ cs hw2 rs2 sc hG2 hA2 hC2 m2
   have g1 : Agree s₀ (lvRun I Lv s₀ 1) b := g0.step hF2
   obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := mid_step I 1 (Lv 1) (lvRun I Lv s₀ 1) mid1 _ k1 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (13 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g1 hI2)
+    (by show 1 ≤ 2 ^ (12 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g1 hI2)
   have g2 : Agree s₀ (lvRun I Lv s₀ 2) b := g1.step hF1
   obtain ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0, -⟩ := mid_step I 0 (Lv 0) (lvRun I Lv s₀ 2) mid0 _ k0 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (17 + 1) - 1 + 6; norm_num) (w₀ cl) cl.2 cs hw0 rs0 o0 hG0 htf0 U1 hU1 hA1'
+    (by show 1 ≤ 2 ^ (16 + 1) - 1 + 5; norm_num) (w₀ cl) cl.2 cs hw0 rs0 o0 hG0 htf0 U1 hU1 hA1'
     hW1 (m0 U1 hR1 g2 hI1)
-  have e : mid0.word (cs.take (mid0.i + 1)) = wordE true 0 (0 + 6) 21 cs := ladD_word_take cs
+  have e : mid0.word (cs.take (mid0.i + 1)) = wordE true 0 (0 + 5) 20 cs := ladD_word_take cs
   rw [e] at hA0'
   exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans hO2)⟩
 
