@@ -16,21 +16,21 @@ def signedFrom (start : Nat) (remaining : List PE6) : List Open6Q → List PE6
     remaining.take gap ++ openingLayerEntries o ++
       signedFrom (o.i0 + count) (remaining.drop (gap + count)) rest
 
-noncomputable def signedPlan : List PE6 := signedFrom 0 planP17 opensTabP17
+noncomputable def signedPlan : List PE6 := signedFrom 0 Plan2.planP2 Plan2.opensTab2
 
-def physicalPlan : List PE6 := signedFrom 0 (planOf P17) opensP17
+def physicalPlan : List PE6 := signedFrom 0 Plan2.plan2S opensP17
 
 theorem physicalPlan_eq : physicalPlan = signedPlan := by
-  rw [physicalPlan, signedPlan, planOf_P17_eq, opensP17_eq]
+  rw [physicalPlan, signedPlan, Plan2.plan2S_eq, opensP17_eq]
 
 
-theorem signedCount : signedPlan.length = 3836 := by
+theorem signedCount : signedPlan.length = 3241 := by
   decide +kernel
 
-theorem signedGeometry : hashedLen6 signedPlan = 480384 := by
+theorem signedGeometry : hashedLen6 signedPlan = 398896 := by
   decide +kernel
 
-theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 3533 := by
+theorem signedWords : Lvm.KSponge.nBlk (hashedLen6 signedPlan) = 2934 := by
   rw [signedGeometry]
   decide +kernel
 
@@ -39,10 +39,10 @@ theorem signedStream : streamOkL6 signedPlan = true := by
   decide +kernel
 
 noncomputable def openMetadata : List (Nat × Nat × Nat) :=
-  opensTabP17.map fun o => (eLane6 signedPlan o.i0, o.t * 13, o.path)
+  Plan2.opensTab2.map fun o => (eLane6 signedPlan o.i0, o.t * 13, o.path)
 
 
-theorem signedQOk : qOkS6 signedPlan opensTabP17 17 6 11 = true := by
+theorem signedQOk : qOkS6 signedPlan Plan2.opensTab2 16 6 11 = true := by
   rw [qOkS6_eq_F]
   decide +kernel
 

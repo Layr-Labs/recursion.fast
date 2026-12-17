@@ -20,7 +20,7 @@ def checkRawLanes (p : List PE6) (o : Open6Q) : Bool :=
     rawStart base o (n / (1+o.path)) (n % (1+o.path))
   actual == expected
 
-theorem rawLanesChecked : opensTabP17.all (checkRawLanes planP17) = true := by
+theorem rawLanesChecked : Lvm6.Plan2.opensTab2.all (checkRawLanes Lvm6.Plan2.planP2) = true := by
   decide +kernel
 
 def outsideOpenings (i : Nat) : Bool := !(decide (inside o0 i) || decide (inside o1 i) || decide (inside o2 i))
@@ -29,8 +29,8 @@ def outsideOffset (n : Nat × Nat × Nat) : Bool :=
   !outsideOpenings n.1 || n.2.1 == n.2.2
 
 noncomputable def outsideOffsetsAgree : Bool :=
-  (List.zipWith (fun n pair => (n, pair)) (List.range (planP17.length+1))
-    ((offsL planP17 1).zip (offsL signedPlan 1))).all outsideOffset
+  (List.zipWith (fun n pair => (n, pair)) (List.range (Lvm6.Plan2.planP2.length+1))
+    ((offsL Lvm6.Plan2.planP2 1).zip (offsL signedPlan 1))).all outsideOffset
 
 theorem outsideOffsetsChecked : outsideOffsetsAgree = true := by
   decide +kernel
@@ -78,19 +78,19 @@ theorem checkRawLanes_at {P : List PE6} {o : Open6Q} (check : checkRawLanes P o 
   exact result
 
 
-theorem outsideOffset_agree {i : Nat} (hi : i ≤ planP17.length)
-    (outside : ∀ o ∈ opensTabP17, ¬inside o i) :
-    bOff6 planP17 i = bOff6 signedPlan i := by
+theorem outsideOffset_agree {i : Nat} (hi : i ≤ Lvm6.Plan2.planP2.length)
+    (outside : ∀ o ∈ Lvm6.Plan2.opensTab2, ¬inside o i) :
+    bOff6 Lvm6.Plan2.planP2 i = bOff6 signedPlan i := by
   have hs : i ≤ signedPlan.length := by rwa [signedCount, ← rawCount]
-  have h₁ : i < (offsL planP17 1).length := by rw [offsets_length]; omega
+  have h₁ : i < (offsL Lvm6.Plan2.planP2 1).length := by rw [offsets_length]; omega
   have h₂ : i < (offsL signedPlan 1).length := by rw [offsets_length]; omega
-  let a := (offsL planP17 1)[i]'h₁
+  let a := (offsL Lvm6.Plan2.planP2 1)[i]'h₁
   let b := (offsL signedPlan 1)[i]'h₂
-  have get : (List.range (planP17.length+1))[i]? = some i := List.getElem?_range (by omega)
-  have hz : ((offsL planP17 1).zip (offsL signedPlan 1))[i]? = some (a,b) :=
+  have get : (List.range (Lvm6.Plan2.planP2.length+1))[i]? = some i := List.getElem?_range (by omega)
+  have hz : ((offsL Lvm6.Plan2.planP2 1).zip (offsL signedPlan 1))[i]? = some (a,b) :=
     List.getElem?_zip_eq_some.mpr ⟨List.getElem?_eq_getElem h₁, List.getElem?_eq_getElem h₂⟩
-  have zipped : (List.zipWith (fun n pair => (n, pair)) (List.range (planP17.length+1))
-      ((offsL planP17 1).zip (offsL signedPlan 1)))[i]? = some (i,a,b) := by
+  have zipped : (List.zipWith (fun n pair => (n, pair)) (List.range (Lvm6.Plan2.planP2.length+1))
+      ((offsL Lvm6.Plan2.planP2 1).zip (offsL signedPlan 1)))[i]? = some (i,a,b) := by
     rw [List.getElem?_zipWith, get, hz]
   have checked := List.all_eq_true.mp outsideOffsetsChecked _ (List.mem_of_getElem? zipped)
   simp only [opensConcrete] at outside
@@ -106,10 +106,10 @@ theorem outsideOffset_agree {i : Nat} (hi : i ≤ planP17.length)
   exact checked
 
 def groupBase (o : Open6Q) : Nat :=
-  if o.i0 = 961 then 16154 else if o.i0 = 2493 then 38856 else 52266
+  if o.i0 = 862 then 14732 else if o.i0 = 2093 then 32116 else 43385
 
-theorem groupBase_correct {o : Open6Q} (ho : o ∈ opensTabP17) :
-    eLane6 planP17 o.i0 = groupBase o ∧ eLane6 signedPlan o.i0 = groupBase o := by
+theorem groupBase_correct {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) :
+    eLane6 Lvm6.Plan2.planP2 o.i0 = groupBase o ∧ eLane6 signedPlan o.i0 = groupBase o := by
   simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl <;> decide +kernel
 
@@ -137,23 +137,26 @@ def physicalWord (j : Nat) : Nat :=
   else if groupContains o2 j then mapGroupWord o2 j
   else j
 
-theorem physicalWord_at {o : Open6Q} (ho : o ∈ opensTabP17) {j : Nat}
+theorem physicalWord_at {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) {j : Nat}
     (h : groupContains o j) : physicalWord j = mapGroupWord o j := by
   simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl
   · simp [physicalWord, h]
   · have h0 : ¬groupContains o0 j := by
-      change ¬(16154 ≤ j ∧ j < 38504)
-      change 38856 ≤ j ∧ j < 51051 at h
+      unfold groupContains o1 groupBase rowStride at h
+      unfold groupContains o0 groupBase rowStride
+      norm_num at h ⊢
       omega
     simp [physicalWord, h0, h]
   · have h0 : ¬groupContains o0 j := by
-      change ¬(16154 ≤ j ∧ j < 38504)
-      change 52266 ≤ j ∧ j < 59922 at h
+      unfold groupContains o2 groupBase rowStride at h
+      unfold groupContains o0 groupBase rowStride
+      norm_num at h ⊢
       omega
     have h1 : ¬groupContains o1 j := by
-      change ¬(38856 ≤ j ∧ j < 51051)
-      change 52266 ≤ j ∧ j < 59922 at h
+      unfold groupContains o2 groupBase rowStride at h
+      unfold groupContains o1 groupBase rowStride
+      norm_num at h ⊢
       omega
     simp [physicalWord, h0, h1, h]
 
@@ -165,7 +168,7 @@ theorem rowWordBound (o : Open6Q) {row intra : Nat}
   rw [Nat.add_mul, Nat.one_mul] at e
   omega
 
-theorem groupWord_leaf {o : Open6Q} (ho : o ∈ opensTabP17) {row j : Nat} (hr : row < o.t)
+theorem groupWord_leaf {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) {row j : Nat} (hr : row < o.t)
     (hj : j < 5 + o.row/8) :
     physicalWord (rawStart (groupBase o) o row 0+j) =
       entryStart (groupBase o) o row 0+j := by
@@ -186,7 +189,7 @@ theorem groupWord_leaf {o : Open6Q} (ho : o ∈ opensTabP17) {row j : Nat} (hr :
   rw [shift, hd, hm, if_pos hj]
   rfl
 
-theorem groupWord_node {o : Open6Q} (ho : o ∈ opensTabP17) {row level j : Nat}
+theorem groupWord_node {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) {row level j : Nat}
     (hr : row < o.t) (hl : level < o.path) (hj : j < 13) :
     physicalWord (rawStart (groupBase o) o row (level+1)+j) =
       entryStart (groupBase o) o row (level+1)+j := by
@@ -218,72 +221,72 @@ theorem groupWord_node {o : Open6Q} (ho : o ∈ opensTabP17) {row level j : Nat}
 def wordsAt (p : List PE6) (i : Nat) : Nat :=
   if i = 0 then 6 else 5 + (p.getD i default).len / 8
 
-theorem rawGroupEnd {o : Open6Q} (ho : o ∈ opensTabP17) :
-    eLane6 planP17 (o.i0 + width o) = groupBase o + o.t*rowStride o := by
+theorem rawGroupEnd {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) :
+    eLane6 Lvm6.Plan2.planP2 (o.i0 + width o) = groupBase o + o.t*rowStride o := by
   simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl <;> decide +kernel
 
-theorem rawStream : streamOkL6 planP17 = true := by
-  rw [← planOf_P17_eq]
+theorem rawStream : streamOkL6 Lvm6.Plan2.planP2 = true := by
+  rw [← Lvm6.Plan2.plan2S_eq]
   exact streamOkP17
 
-theorem rawWordsAt_succ {i : Nat} (hi : i < planP17.length) :
-    eLane6 planP17 (i+1) = eLane6 planP17 i + wordsAt planP17 i := by
+theorem rawWordsAt_succ {i : Nat} (hi : i < Lvm6.Plan2.planP2.length) :
+    eLane6 Lvm6.Plan2.planP2 (i+1) = eLane6 Lvm6.Plan2.planP2 i + wordsAt Lvm6.Plan2.planP2 i := by
   by_cases eq : i = 0
   · subst i
     decide +kernel
   · rw [eLane6_succ rawStream (by omega) hi, wordsAt, if_neg eq]
     omega
 
-theorem word_outside_group {i j : Nat} (hi : i < planP17.length)
-    (bound : j < wordsAt planP17 i) {o : Open6Q} (ho : o ∈ opensTabP17)
-    (outside : ¬inside o i) : ¬groupContains o (eLane6 planP17 i+j) := by
+theorem word_outside_group {i j : Nat} (hi : i < Lvm6.Plan2.planP2.length)
+    (bound : j < wordsAt Lvm6.Plan2.planP2 i) {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2)
+    (outside : ¬inside o i) : ¬groupContains o (eLane6 Lvm6.Plan2.planP2 i+j) := by
   unfold inside at outside
   unfold groupContains
   have bounds := List.all_eq_true.mp opening_bounds o ho
   simp only [decide_eq_true_eq, signedCount] at bounds
-  have endpoint : o.i0 + width o ≤ planP17.length := by
+  have endpoint : o.i0 + width o ≤ Lvm6.Plan2.planP2.length := by
     rw [rawCount]
     exact bounds.2
   by_cases early : i < o.i0
-  · have hb := bOff6_mono planP17 (i := i+1) (j := o.i0) (by omega) (by omega)
+  · have hb := bOff6_mono Lvm6.Plan2.planP2 (i := i+1) (j := o.i0) (by omega) (by omega)
     have he := Nat.div_le_div_right (c := 8) hb
-    change eLane6 planP17 (i+1) ≤ eLane6 planP17 o.i0 at he
+    change eLane6 Lvm6.Plan2.planP2 (i+1) ≤ eLane6 Lvm6.Plan2.planP2 o.i0 at he
     rw [rawWordsAt_succ hi, (groupBase_correct ho).1] at he
     omega
   · have late : o.i0 + width o ≤ i := by omega
-    have hb := bOff6_mono planP17 (i := o.i0+width o) (j := i) late hi.le
+    have hb := bOff6_mono Lvm6.Plan2.planP2 (i := o.i0+width o) (j := i) late hi.le
     have he := Nat.div_le_div_right (c := 8) hb
-    change eLane6 planP17 (o.i0+width o) ≤ eLane6 planP17 i at he
+    change eLane6 Lvm6.Plan2.planP2 (o.i0+width o) ≤ eLane6 Lvm6.Plan2.planP2 i at he
     rw [rawGroupEnd ho] at he
     omega
 
-theorem physicalWord_unchanged {i j : Nat} (hi : i < planP17.length)
-    (bound : j < wordsAt planP17 i) (outside : ∀ o ∈ opensTabP17, ¬ inside o i) :
-    physicalWord (eLane6 planP17 i+j) = eLane6 signedPlan (toSigned i)+j := by
+theorem physicalWord_unchanged {i j : Nat} (hi : i < Lvm6.Plan2.planP2.length)
+    (bound : j < wordsAt Lvm6.Plan2.planP2 i) (outside : ∀ o ∈ Lvm6.Plan2.opensTab2, ¬ inside o i) :
+    physicalWord (eLane6 Lvm6.Plan2.planP2 i+j) = eLane6 signedPlan (toSigned i)+j := by
   have ha := word_outside_group hi bound (o := o0) (by simp [opensConcrete]) (outside _ (by simp [opensConcrete]))
   have hb := word_outside_group hi bound (o := o1) (by simp [opensConcrete]) (outside _ (by simp [opensConcrete]))
   have hc := word_outside_group hi bound (o := o2) (by simp [opensConcrete]) (outside _ (by simp [opensConcrete]))
   rw [toSigned_outside outside]
-  have eq : eLane6 planP17 i = eLane6 signedPlan i :=
+  have eq : eLane6 Lvm6.Plan2.planP2 i = eLane6 signedPlan i :=
     congrArg (fun k => k/8) (outsideOffset_agree hi.le outside)
   rw [← eq]
   simp [physicalWord, ha, hb, hc]
 
-theorem physicalWord_matches {i j : Nat} (hi : i < planP17.length)
-    (hj : j < wordsAt planP17 i) :
-    physicalWord (eLane6 planP17 i+j) = eLane6 signedPlan (toSigned i)+j := by
-  by_cases opened : ∃ o ∈ opensTabP17, inside o i
+theorem physicalWord_matches {i j : Nat} (hi : i < Lvm6.Plan2.planP2.length)
+    (hj : j < wordsAt Lvm6.Plan2.planP2 i) :
+    physicalWord (eLane6 Lvm6.Plan2.planP2 i+j) = eLane6 signedPlan (toSigned i)+j := by
+  by_cases opened : ∃ o ∈ Lvm6.Plan2.opensTab2, inside o i
   · obtain ⟨o, ho, therein⟩ := opened
     obtain ⟨row, slot, hr, hs, eq⟩ := rowCoordinates therein
     have lim : 1 ≤ o.i0 ∧ o.i0 + openWidths o ≤ signedPlan.length :=
       of_decide_eq_true (List.all_eq_true.mp opening_bounds o ho)
-    have boundRaw : o.i0 ≤ planP17.length := by
+    have boundRaw : o.i0 ≤ Lvm6.Plan2.planP2.length := by
       rw [rawCount]
       rw [signedCount] at lim
       omega
     have hLayout := List.all_eq_true.mp rawLanesChecked o ho
-    have lane := checkRawLanes_at hLayout hr hs boundRaw (by omega : o.i0 + Geometry.rowIndex (1+o.path) row slot ≤ planP17.length)
+    have lane := checkRawLanes_at hLayout hr hs boundRaw (by omega : o.i0 + Geometry.rowIndex (1+o.path) row slot ≤ Lvm6.Plan2.planP2.length)
     have hPhys := List.all_eq_true.mp lanesChecked o ho
     have address := (signedSameEntry i hi).1
     rw [eq, toSigned_at ho hr hs] at address
@@ -297,7 +300,7 @@ theorem physicalWord_matches {i j : Nat} (hi : i < planP17.length)
       omega
     have kind := opensOK_at rawOpenOK ho within
     rw [o.plan_getD hr (by omega)] at kind
-    have atIdx : (planP17.getD i default).len =
+    have atIdx : (Lvm6.Plan2.planP2.getD i default).len =
         if slot = 0 then o.row else 64 := by
       rw [eq, Geometry.rowIndex, kind]
       split <;> rfl
@@ -340,8 +343,8 @@ theorem entry_window {p : List PE6} (stream : streamOkL6 p = true)
     omega
 
 theorem canonicalWords_decode (ws : List Word) (size : hashedLen6 signedPlan ≤ 8*ws.length)
-    (rawSize : hashedLen6 planP17 ≤ 8*ws.length) :
-    decode6 planP17 (canonicalWords ws) = semanticTrace ws := by
+    (rawSize : hashedLen6 Lvm6.Plan2.planP2 ≤ 8*ws.length) :
+    decode6 Lvm6.Plan2.planP2 (canonicalWords ws) = semanticTrace ws := by
   apply canonicalEntries
   intro i hi
   have address := signedSameEntry i hi
@@ -349,7 +352,7 @@ theorem canonicalWords_decode (ws : List Word) (size : hashedLen6 signedPlan ≤
     constructor
     · intro z
       by_contra neg
-      by_cases opened : ∃ o ∈ opensTabP17, inside o i
+      by_cases opened : ∃ o ∈ Lvm6.Plan2.opensTab2, inside o i
       · obtain ⟨o, ho, b⟩ := opened
         obtain ⟨row, slot, hr, hs, ei⟩ := rowCoordinates b
         have start := (of_decide_eq_true (List.all_eq_true.mp opening_bounds o ho) :
@@ -363,20 +366,20 @@ theorem canonicalWords_decode (ws : List Word) (size : hashedLen6 signedPlan ≤
   obtain ⟨baseRaw, spanRaw⟩ := entry_window rawStream hi
   obtain ⟨baseSigned, spanSigned⟩ := entry_window signedStream address.1
   simp only [eqZero, address.2] at baseSigned spanSigned
-  have lenEq : wordsAt signedPlan (toSigned i) = wordsAt planP17 i := by omega
+  have lenEq : wordsAt signedPlan (toSigned i) = wordsAt Lvm6.Plan2.planP2 i := by omega
   rw [baseRaw, baseSigned, address.2]
   have fitRaw := hB6 (ws := ws) rawSize hi
   have fitSigned := hB6 (ws := ws) size address.1
   rw [wordsBytes_length, baseRaw] at fitRaw
   rw [wordsBytes_length, baseSigned, address.2] at fitSigned
-  apply entryWords_eq (n := wordsAt planP17 i) (by omega)
+  apply entryWords_eq (n := wordsAt Lvm6.Plan2.planP2 i) (by omega)
   · simp only [canonicalWords_length]
     omega
   · omega
   · intro j hj
     rw [canonicalWords_at _ (by omega), physicalWord_matches hi hj]
 
-theorem physicalWord_bounds {size j : Nat} (stream : 60048 ≤ size) (hj : j < size) :
+theorem physicalWord_bounds {size j : Nat} (stream : 49862 ≤ size) (hj : j < size) :
     physicalWord j < size := by
   unfold physicalWord
   split_ifs with h0 h1 h2
@@ -401,7 +404,7 @@ def logicalMem (M : Lvm.Loop.Mem) : Lvm.Loop.Mem :=
   { M with k := fun j => M.k (physicalWord j) }
 
 theorem logicalMem_view {M : Lvm.Loop.Mem} {ws : List Word}
-    (h : ∀ j < ws.length, M.k j = Lvm.QLink.laneK ws j) (enough : 60048 ≤ ws.length) :
+    (h : ∀ j < ws.length, M.k j = Lvm.QLink.laneK ws j) (enough : 49862 ≤ ws.length) :
     ∀ j < (canonicalWords ws).length, (logicalMem M).k j = Lvm.QLink.laneK (canonicalWords ws) j := by
   intro j hj
   rw [canonicalWords_length] at hj

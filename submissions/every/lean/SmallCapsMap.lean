@@ -14,11 +14,11 @@ instance insideDecidable (o : Open6Q) (i : Nat) : Decidable (inside o i) := by
   unfold inside
   infer_instance
 
-def o0 : Open6Q := ⟨961, 75, 368, 19, 21, 947, 6, 2, 32⟩
-def o1 : Open6Q := ⟨2493, 45, 256, 18, 19, 2484, 6, 928, 128⟩
-def o2 : Open6Q := ⟨3363, 29, 512, 15, 17, 3358, 7, 2469, 96⟩
+def o0 : Open6Q := ⟨862, 75, 216, 15, 20, 848, 6, 2, 32⟩
+def o1 : Open6Q := ⟨2093, 46, 256, 14, 18, 2085, 7, 830, 32⟩
+def o2 : Open6Q := ⟨2797, 29, 256, 14, 17, 2792, 7, 2071, 32⟩
 
-theorem opensConcrete : opensTabP17 = [o0, o1, o2] := rfl
+theorem opensConcrete : Lvm6.Plan2.opensTab2 = [o0, o1, o2] := rfl
 
 def sendWithin (o : Open6Q) (i : Nat) : Nat :=
   o.i0 + Geometry.toLayers o.t (1 + o.path) (i - o.i0)
@@ -29,27 +29,27 @@ def toSigned (i : Nat) : Nat :=
   else if inside o2 i then sendWithin o2 i
   else i
 
-theorem toSigned_inside {i : Nat} {o : Open6Q} (ho : o ∈ opensTabP17) (hi : inside o i) :
+theorem toSigned_inside {i : Nat} {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) (hi : inside o i) :
     toSigned i = sendWithin o i := by
   simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl
   · simp [toSigned, hi]
   · have h0 : ¬ inside o0 i := by
-      change ¬ (961 ≤ i ∧ i < 2461)
-      change 2493 ≤ i ∧ i < 3348 at hi
+      change ¬ (862 ≤ i ∧ i < 2062)
+      change 2093 ≤ i ∧ i < 2783 at hi
       omega
     simp [toSigned, h0, hi]
   · have h0 : ¬ inside o0 i := by
-      change ¬ (961 ≤ i ∧ i < 2461)
-      change 3363 ≤ i ∧ i < 3827 at hi
+      change ¬ (862 ≤ i ∧ i < 2062)
+      change 2797 ≤ i ∧ i < 3232 at hi
       omega
     have h1 : ¬ inside o1 i := by
-      change ¬ (2493 ≤ i ∧ i < 3348)
-      change 3363 ≤ i ∧ i < 3827 at hi
+      change ¬ (2093 ≤ i ∧ i < 2783)
+      change 2797 ≤ i ∧ i < 3232 at hi
       omega
     simp [toSigned, h0, h1, hi]
 
-theorem toSigned_outside {i : Nat} (hi : ∀ o ∈ opensTabP17, ¬ inside o i) :
+theorem toSigned_outside {i : Nat} (hi : ∀ o ∈ Lvm6.Plan2.opensTab2, ¬ inside o i) :
     toSigned i = i := by
   simp only [opensConcrete] at hi
   simp [toSigned, hi o0 (by simp), hi o1 (by simp), hi o2 (by simp)]
@@ -74,7 +74,7 @@ theorem lay_index_inside {o : Open6Q} {row slot : Nat}
     rw [Nat.add_mul, Nat.one_mul] at h
     omega
 
-theorem toSigned_at {o : Open6Q} (ho : o ∈ opensTabP17) {row slot : Nat}
+theorem toSigned_at {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) {row slot : Nat}
     (hr : row < o.t) (hs : slot ≤ o.path) :
     toSigned (o.i0 + Geometry.rowIndex (1 + o.path) row slot) =
       o.i0 + Geometry.layerIndex o.t row slot := by
@@ -92,21 +92,21 @@ theorem rowCoordinates {o : Open6Q} {i : Nat} (h : inside o i) :
   · rw [Geometry.rowIndex, Nat.div_add_mod', Nat.add_sub_of_le h.1]
 
 theorem signedReplaced :
-    signedPlan = replaceGroup (replaceGroup (replaceGroup planP17 o0) o1) o2 := by
+    signedPlan = replaceGroup (replaceGroup (replaceGroup Lvm6.Plan2.planP2 o0) o1) o2 := by
   exact Lvm6.Memo.eq_of_beq (by decide +kernel)
 
-theorem rawCount : planP17.length = 3836 := by decide +kernel
+theorem rawCount : Lvm6.Plan2.planP2.length = 3241 := by decide +kernel
 
-theorem rawOutside_same {i : Nat} (hi : ∀ o ∈ opensTabP17, ¬ inside o i) :
-    signedPlan.getD i default = planP17.getD i default := by
-  have h0 : o0.i0 + width o0 ≤ planP17.length := by rw [rawCount]; decide +kernel
-  have h1 : o1.i0 + width o1 ≤ (replaceGroup planP17 o0).length := by
+theorem rawOutside_same {i : Nat} (hi : ∀ o ∈ Lvm6.Plan2.opensTab2, ¬ inside o i) :
+    signedPlan.getD i default = Lvm6.Plan2.planP2.getD i default := by
+  have h0 : o0.i0 + width o0 ≤ Lvm6.Plan2.planP2.length := by rw [rawCount]; decide +kernel
+  have h1 : o1.i0 + width o1 ≤ (replaceGroup Lvm6.Plan2.planP2 o0).length := by
     rw [replace_length _ _ h0, rawCount]
     decide +kernel
-  have h2 : o2.i0 + width o2 ≤ (replaceGroup (replaceGroup planP17 o0) o1).length := by
+  have h2 : o2.i0 + width o2 ≤ (replaceGroup (replaceGroup Lvm6.Plan2.planP2 o0) o1).length := by
     rw [replace_length _ _ h1, replace_length _ _ h0, rawCount]
     decide +kernel
-  have one (P : List PE6) (o : Open6Q) (ho : o ∈ opensTabP17)
+  have one (P : List PE6) (o : Open6Q) (ho : o ∈ Lvm6.Plan2.opensTab2)
       (fit : o.i0 + width o ≤ P.length) : (replaceGroup P o).getD i default = P.getD i default := by
     have outside := hi o ho
     unfold inside at outside
@@ -116,13 +116,13 @@ theorem rawOutside_same {i : Nat} (hi : ∀ o ∈ opensTabP17, ¬ inside o i) :
   rw [signedReplaced, one _ o2 (by simp [opensConcrete]) h2,
     one _ o1 (by simp [opensConcrete]) h1, one _ o0 (by simp [opensConcrete]) h0]
 
-theorem rawOpenOK : opensOK planP17 opensTabP17 = true := by
-  rw [← planOf_P17_eq, ← opensP17_eq]
+theorem rawOpenOK : opensOK Lvm6.Plan2.planP2 Lvm6.Plan2.opensTab2 = true := by
+  rw [← Lvm6.Plan2.plan2S_eq, ← opensP17_eq]
   exact opensOKP17
 
-theorem signedSameEntry (i : Nat) (hi : i < planP17.length) :
-    toSigned i < signedPlan.length ∧ signedPlan.getD (toSigned i) default = planP17.getD i default := by
-  by_cases opened : ∃ o ∈ opensTabP17, inside o i
+theorem signedSameEntry (i : Nat) (hi : i < Lvm6.Plan2.planP2.length) :
+    toSigned i < signedPlan.length ∧ signedPlan.getD (toSigned i) default = Lvm6.Plan2.planP2.getD i default := by
+  by_cases opened : ∃ o ∈ Lvm6.Plan2.opensTab2, inside o i
   · obtain ⟨o, ho, h⟩ := opened
     obtain ⟨r, y, hr, hy, ei⟩ := rowCoordinates h
     have addr : toSigned i = o.i0 + Geometry.layerIndex o.t r y := by
@@ -141,33 +141,33 @@ theorem signedSameEntry (i : Nat) (hi : i < planP17.length) :
       rw [Nat.add_mul, Nat.one_mul] at hh
       omega), o.plan_getD hr (by omega)]
     rfl
-  · have outside : ∀ o ∈ opensTabP17, ¬ inside o i := fun o ho h => opened ⟨o, ho, h⟩
+  · have outside : ∀ o ∈ Lvm6.Plan2.opensTab2, ¬ inside o i := fun o ho h => opened ⟨o, ho, h⟩
     rw [toSigned_outside outside]
     exact ⟨by rw [signedCount, ← rawCount]; exact hi, rawOutside_same outside⟩
 
 noncomputable def referenceIndices (x : PE6 × Nat) : Bool :=
   let (entry, i) := x
   match entry.k with
-  | .fs st _ => decide (st < 3836 ∧ toSigned st = st)
+  | .fs st _ => decide (st < 3241 ∧ toSigned st = st)
   | .node pd _ _ _ cap =>
-    decide (pd < 3836 ∧ toSigned pd = pd ∧ i ≠ 0 ∧
-      toSigned (i - 1) = parentEntry opensTabP17 (toSigned i)) &&
+    decide (pd < 3241 ∧ toSigned pd = pd ∧ i ≠ 0 ∧
+      toSigned (i - 1) = parentEntry Lvm6.Plan2.opensTab2 (toSigned i)) &&
     match cap with
     | none => true
-    | some (ce, _, _) => decide (ce < 3836 ∧ toSigned ce = ce)
+    | some (ce, _, _) => decide (ce < 3241 ∧ toSigned ce = ce)
   | _ => true
 
-theorem referencesChecked : planP17.zipIdx.all referenceIndices = true := by
+theorem referencesChecked : Lvm6.Plan2.planP2.zipIdx.all referenceIndices = true := by
   decide +kernel
 
-theorem reference_at {i : Nat} (hi : i < planP17.length) :
-    referenceIndices (planP17.getD i default, i) = true := by
+theorem reference_at {i : Nat} (hi : i < Lvm6.Plan2.planP2.length) :
+    referenceIndices (Lvm6.Plan2.planP2.getD i default, i) = true := by
   apply (List.all_eq_true.mp referencesChecked)
   rw [List.mem_zipIdx_iff_getElem?]
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
 theorem signedScheduleMap :
-    ScheduleMap planP17 signedPlan toSigned (parentEntry opensTabP17) := by
+    ScheduleMap Lvm6.Plan2.planP2 signedPlan toSigned (parentEntry Lvm6.Plan2.opensTab2) := by
   refine ⟨fun i hi => (signedSameEntry i hi).1, fun i hi => (signedSameEntry i hi).2, ?_, ?_, ?_⟩
   · decide +kernel
   · intro i hi st g e

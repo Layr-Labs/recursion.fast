@@ -9,7 +9,7 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X Multiproof.Plan
 
 /-- The scatter used by the extractor implements the same word permutation
 as the verifier's canonical view. -/
-theorem groupCopy_matches {o : Lvm6.Q.Open6Q} (ho : o ∈ Lvm6.opensTabP17)
+theorem groupCopy_matches {o : Lvm6.Q.Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2)
     {span : CopySpan} (hm : span ∈ groupSpans (groupBase o) o.t (o.row/8) o.path)
     (k : Nat) (hk : k < span.len) :
     span.src+k = tB6 + physicalWord (span.dst-canonicalBase+k) := by
@@ -56,19 +56,19 @@ theorem childCopy_matches {span : CopySpan} (hm : span ∈ childCopies)
     span.src+k = tB6 + physicalWord (span.dst-canonicalBase+k) := by
   simp only [childCopies, List.mem_append, List.mem_singleton, or_assoc] at hm
   rcases hm with rfl | h | rfl | h | rfl | h | rfl
-  · change k < 16154 at hk
+  · simp only [unchanged, mkCopy] at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o0) (by simp [opensConcrete]) h k hk
-  · change k < 352 at hk
+  · simp only [unchanged, mkCopy] at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o1) (by simp [opensConcrete]) h k hk
-  · change k < 1215 at hk
+  · simp only [unchanged, mkCopy] at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
   · exact groupCopy_matches (o := o2) (by simp [opensConcrete]) h k hk
-  · change k < 126 at hk
+  · simp only [unchanged, mkCopy] at hk
     apply unchangedCopy_matches _ _ k hk
     all_goals simp [groupContains, groupBase, rowStride, o0, o1, o2] <;> omega
 
