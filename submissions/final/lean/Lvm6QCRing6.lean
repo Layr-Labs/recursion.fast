@@ -23,7 +23,7 @@ open Lvm6.Ring (ringTarget)
 
 /-- ASM's `placeRing` on any list. -/
 def placeC {α : Type} (rt rs : α) (st : List α) : List α :=
-  st.take 1 ++ rt :: (st.drop 1).take 13 ++ rs :: st.drop 14
+  st.take 1 ++ rt :: (st.drop 1).take 12 ++ rs :: st.drop 13
 
 theorem map_placeRing {β : Type} (f : StackClaim6 → β) (rt rs : StackClaim6) (st : List StackClaim6) :
     (placeRing rt rs st).map f = placeC (f rt) (f rs) (st.map f) := by

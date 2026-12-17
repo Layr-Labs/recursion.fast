@@ -17,3 +17,7 @@ pcs = { package = "experimental_pcs", path = "../pcs" }
 fiat_shamir = { package = "fiat_shamir_prover", path = "../fiat_shamir_prover" }
 fs6 = { path = "../fs6" }
 verifier.workspace = true
+
+[features]
+p17 = ["fs6/p17"]
+every = ["fs6/every"]
