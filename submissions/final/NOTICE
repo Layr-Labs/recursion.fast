@@ -1,0 +1,41 @@
+Credits and licences for this entry
+
+This entry is benhuang2025's final-proof-size submission 2af67520-f7f4-40a4-b77e-06f8817a322e (commit
+b5d773b5ffdc6a02e790b3427a8e9d07395f85fa) of the recursion.fast competition repository (Layr-Labs/recursion.fast,
+Apache-2.0 at its root), with one change of ours (item 4). Licence files are kept beside this file.
+
+1. Everything outside the files listed in item 4 is 2af67520's, byte for byte: the claim, the proof format, the
+   dispatcher (prover/dispatch.s), COMBINERS.md, tools/, the licence files, and the text of README.md and NOTES.md
+   below their new first sections. The prover tiers are compiled from that entry's Rust workspace (its vendored leanVM
+   crates are under MIT OR Apache-2.0) with its own build-asm.sh.
+2. The credits that 2af67520 declares carry over to this entry:
+   - 4a0fe615-a1b9-438b-a7b8-a49843d36597 (benhuang2025), its direct base: the level-1 Merkle label-width refit and
+     the direct placement of the step-16 copy stacks, with 2af67520's generalised shared first-layer coset walk on top.
+   - 6b003724-567c-45c9-9dbc-7c200e306267 (soispoke): shared sumcheck rounds in the final proof, the zero-column
+     projection skip in the opening prover, the stopping-search generator and settings, and iSanae233's R13.
+   - 0b50893c-45db-44c3-b61c-ef9b061c8940 (iSanae233, R13): the data tree's first claim evaluated on the four digest
+     lanes, the digest-only tree build, the smaller skip tables and the 64-coset terminal encoding. Its 64-coset
+     window is the size 2af67520's walk serves.
+3. The lineage declared by 6b003724 and 4a0fe615 carries through as well, in particular d78d0f78-e736-4d90-85b8-019bf7cd2a51
+   and 66e4350b-036c-491a-b1bb-42c0ccc423db (soispoke: the Frobenius-bundle terminal and the Lean verifier it is
+   built on), cca9af7f-99bc-4fc8-9351-4c33b0e328bf (iSanae233's R12 prover) with its source
+   906d1368-dd20-449d-a896-cacfe4cf6b3a, 94544ea6-254f-4324-8245-763383f370d5 (soispoke's EV544 recursive steps and
+   terminal), 659f6283-d236-4b70-8e82-b13eae012d0e and 8f97c89a-29fc-4364-a48e-a605184e64be (the label-width refit and
+   the direct placement, benhuang2025), and, through them, the entries those name: 0581af9c-b272-4a73-b895-813f77718531,
+   091d78b3-2a6c-4cf5-9d30-8ba1f174fab1, 1966966d-a29c-461f-8917-ea9ed5a48f88, 3ca76ba1-5469-4fcc-8cbd-ed7f70798f56,
+   4c256ede-25b9-4537-a1ae-40f76f4f01a9, 50e04acd-7154-4f1f-a7f6-09924975a6b9, 5cbea5bd-51ed-4a5b-b8dd-b50ea0d1539d,
+   79bfe67d-eb29-4989-90e6-1745233d442a, a50a449b-fbb0-4ee5-b0f2-282f3ccb7831, c48a819b-3803-4dc4-9b74-6320d487fb42 and
+   cebf0294-16a5-4788-bd0f-a510cbc952fe.
+4. The vacuous rounds of the data tree's first layer, ours, first shipped in our accepted max-proof-size entries
+   a1d865d9-9937-43aa-b147-6a5ce91433b2 and 85a6cd77-e4a8-4cbe-bf92-4e89f1970b41 and in our final-proof-size entry
+   3c792a10-0f9b-4347-8b0b-7a962cae39d1 (the four-lane first claim itself is already in 2af67520, through R13):
+   under the four-lane first claim, the weight of the data tree's first GKR layer sits on lanes 0 to 3, which differ only
+   in the first two lane bits, so that layer's last three position rounds (lane bits 2 to 4) are vacuous. The verifier
+   reads those rounds' messages and fixes their coordinates to zero; the prover computes that layer's table on 320 of
+   its 1,600 positions (the state's first row: the digest lanes and their chi neighbours). The files that differ from
+   2af67520's:
+   - lean/: 14 logic modules (Lvm6KHead, Lvm6KLayer, Lvm6KNoCommit, Lvm6KProg, Lvm6KS6, Lvm6NodeFinS, Lvm6QKFollow, Lvm6QKHead, Lvm6QKLay, Lvm6QKTree, Lvm6VM2K, Lvm6VTwH, Lvm6VTwL, LvmE2VZero) and the re-encoded class table (Lvm6VPhiP6, PairEvenData0 to
+     PairEvenData6, PairOddData0), 23 files in all;
+   - prover/qblob.s (the changed circuit data) and prover/prover-v2.s, prover-v4.s, prover-v4p.s (the three tiers,
+     whose tree phase is changed in keccak_gkr/{prover,tree}.rs).
+   claim.json and prover/dispatch.s are unchanged. The final proof is not touched: its shape has no data tree of its own.
