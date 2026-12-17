@@ -14,7 +14,7 @@ theorem descend_from_ready_front {Φ : Phases} (hPF : PhasesFollow Φ P17)
     (hw : Φ.whir = whirAt Whir.whirP)
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {p raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (hs : raw.size = 208984) (good : G6 SGood TGood x h)
+    (hs : raw.size = 176496) (good : G6 SGood TGood x h)
     (F : XIR) (s : St) (empty : s.o = #[]) (room : mem6 ≤ s.M.size)
     (ready :
       let I := (extractorInput c p L).toArray
@@ -36,7 +36,9 @@ theorem layeredDescends {Φ : Phases} (hPF : PhasesFollow Φ P17)
     (hw : Φ.whir = whirAt Whir.whirP)
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {p raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (input : RawOf p raw) (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c p L).length ≤ 2^64)
+    (input : RawOf p raw)
+    (ck : p.size = packedBytes → fmAns (fsQ6 P17 raw) zeroDL L ckChain = some (ckOf p))
+    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c p L).length ≤ 2^64)
     (noBad : ¬ Lvm.FS.Bad L) (good : G6 SGood TGood x h)
     (s : St) (inv : Inv s.M) (empty : s.o = #[]) (room : bX6+L.length+L.length ≤ s.M.size)
     (sel : rd s.M rIsSz ≠ 0 ↔ p.size = packedBytes) :
@@ -47,6 +49,6 @@ theorem layeredDescends {Φ : Phases} (hPF : PhasesFollow Φ P17)
     Descended after h :=
   descend_from_ready_front hPF hw (p := p) ex input.size good (.ite rIsSz compactFront fallbackFront)
     s empty ((show mem6 ≤ bX6+L.length+L.length by change 2147483648 ≤ 2147483648 + L.length + L.length; exact Nat.le_add_right_of_le (Nat.le_add_right _ _)).trans room)
-    (frontOfRaw input c L s hq ht (notStateHit_of_notBad6 noBad) (Lvm.FS.Scheme.nodup_logical_of_not_bad noBad) inv room sel)
+    (frontOfRaw input c L ck s hq ht (notStateHit_of_notBad6 noBad) (Lvm.FS.Scheme.nodup_logical_of_not_bad noBad) inv room sel)
 
 end Multiproof.SmallCaps
