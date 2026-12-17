@@ -215,13 +215,13 @@ def place17 : Place where
   xBase := 42 * 2 ^ 18
   xLog := 10
   xGrp := 9
-  B := 3533
+  B := 4020
   K₁ := 7567
   K₂ := 8032
   split := 7168
-  seeds := 83
-  reads := 32
-  readLeaves := 736
+  seeds := 101
+  reads := 40
+  readLeaves := 1152
 
 theorem place17_okB : place17.okB = true := by decide +kernel
 
