@@ -1,24 +1,14 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerLemma43.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerLemma43
-
   [CWYZ26], Lemma 4.3 with (4.6) and (4.7): every interpolant over the algebraic closure
   of a finite field has an excluded factorization, so the affine MCA and fold-round bounds hold
   unconditionally. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffExcluded
 import Lvm6AffReduction
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
-
 /-!
 # Lemma 4.3
-
 `lemma43`: for a finite field `F` of characteristic `p`, every nonzero `Q ∈ F̄[X, Y, Z]` with
 `deg_{Y,Z} Q ≤ D` and `deg_Z Q ≤ M` has an `ExcludedFactorization`. Factor `Q` into irreducibles;
 the factors without `Z` multiply to `C`, and each factor with `Z` is replaced by its Frobenius
@@ -26,19 +16,13 @@ reduction (`exists_reducedFactor`). The `(Y, Z)`-degrees add up to at most `yzDe
 (`yzDeg_prod`, `yzDeg_le_of_dvd`), the Frobenius exponents are at most `deg_Z Q ≤ M`, `C` vanishes
 on at most `deg_Y C` lines, and each reduced factor has at most `h (h - 1)` excluded lines
 (`card_excludedLines_le`).
-
 `card_excSet_le_nAff'` and `card_foldBad_le_nAff'`: the affine MCA count and the fold round's
 escape count, with no hypothesis beyond admissibility.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 section L43
-
 open Classical in
 /-- The lines on which a nonzero `c(X, Y) ∈ L[X][Y]` vanishes: at most `deg_Y c`. -/
 theorem card_lines_le {F L : Type*} [Field F] [Fintype F] [Field L] [Algebra F L]
@@ -58,16 +42,13 @@ theorem card_lines_le {F L : Type*} [Field F] [Fintype F] [Field L] [Algebra F L
           exact Prod.ext ((algebraMap F L).injective c0) ((algebraMap F L).injective c1)
     _ ≤ c.roots.card := Multiset.toFinset_card_le _
     _ ≤ c.natDegree := card_roots' c
-
 variable {F : Type*} [Field F] [Fintype F] {p : ℕ} [hp : Fact p.Prime] [CharP F p]
-
 /-- **[CWYZ26, Lemma 4.3]** over the algebraic closure of a finite field. -/
 theorem lemma43 (D M : ℕ) : Lemma43 F p D M := by
   classical
   intro Q hQ hsupp
   set L := AlgebraicClosure F
   have : CharP L p := charP_of_injective_algebraMap (algebraMap F L).injective p
-  -- Factors.
   set nf := UniqueFactorizationMonoid.factors Q
   set s := nf.toFinset
   have hirr : ∀ q ∈ s, Irreducible q := fun q hq ↦
@@ -93,7 +74,6 @@ theorem lemma43 (D M : ℕ) : Lemma43 F p D M := by
   choose! Rf κf hRirr hRd hR1 hRle hκ hcov using hred
   set r := sP.card
   set eq := sP.equivFin
-  -- The `Z`-free part.
   set Cf := ∏ q ∈ sZ, q
   have hCf0 : Cf ≠ 0 := prod_ne_zero_iff.mpr fun q hq ↦ hne q (mem_filter.mp hq).1
   have hCfZ : MvPolynomial.degreeOf 2 Cf = 0 := by
@@ -132,7 +112,6 @@ theorem lemma43 (D M : ℕ) : Lemma43 F p D M := by
   have hcY : c0.natDegree ≤ yzDeg Cf := by
     have := add_natDegree_coeff_le Cf 0 (by rw [hCt, coeff_C_zero]; exact hc0)
     simpa only [ge_iff_le, zero_add, c0] using this
-  -- Degree bookkeeping.
   have hQD : yzDeg Q ≤ D := yzDeg_le_iff.mpr fun m hm ↦ (hsupp m hm).1
   have hQM : MvPolynomial.degreeOf 2 Q ≤ M := by
     rw [MvPolynomial.degreeOf_le_iff]; exact fun m hm ↦ (hsupp m hm).2
@@ -169,7 +148,6 @@ theorem lemma43 (D M : ℕ) : Lemma43 F p D M := by
           exact sum_le_sum fun x _ ↦ hRle _ x.2
       _ ≤ D := hsum
   · intro α β P hQP
-    -- Some factor vanishes along the line.
     obtain ⟨u, hu⟩ := hassoc
     have hprod : MvPolynomial.aeval ![X, C α + C β * X, P] nf.prod = 0 := by
       have := congrArg (MvPolynomial.aeval ![X, C α + C β * X, P]) hu
@@ -195,19 +173,14 @@ theorem lemma43 (D M : ℕ) : Lemma43 F p D M := by
           ((iterateFrobeniusEquiv L p (κf q)).apply_symm_apply β)
   · simp only [hcpoly]
     exact card_lines_le hc0
-
 end L43
-
 section Final
-
 variable {F : Type*} [Field F] [Fintype F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι] [Fintype ρ]
-
 /-- **Affine MCA, counting form, unconditional** (Annex B, `thm:mca-affine`). -/
 theorem card_excSet_le_nAff' (p : ℕ) [Fact p.Prime] [CharP F p] (dom : ι ↪ F) {d A m D B : ℕ}
     (hadm : Admissible (Fintype.card ι) d A m D B) (f g : ρ → ι → F) :
     ((excSet dom f g d A).card : ℚ) ≤ nAff (Fintype.card F) (Fintype.card ι) d A m D B :=
   card_excSet_le_nAff_of_lemma43 dom hadm (lemma43 (p := p) D _) f g
-
 /-- **One affine fold round, unconditional** (Annex B, `lem:fold-list`, counting form). -/
 theorem card_foldBad_le_nAff' [DecidableEq F] (p : ℕ) [Fact p.Prime] [CharP F p] (dom : ι ↪ F) (f g : ρ → ι → F) {d A m D B : ℕ}
     (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
@@ -219,9 +192,6 @@ theorem card_foldBad_le_nAff' [DecidableEq F] (p : ℕ) [Fact p.Prime] [CharP F 
         2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) :=
   card_foldBad_le_nAff_of_lemma43 dom f g hgap hadm (lemma43 (p := p) D _) Λ₀ Λ₁ c hviol
     u₀ v c₀ c₁
-
 end Final
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

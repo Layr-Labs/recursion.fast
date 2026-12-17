@@ -1,12 +1,7 @@
--- New for H6 (shape B): the stack placement of the two copies of `Q` (SPEC-B v1 §3.1, §3.2), one record with a
--- decided interface. `Place.Ok` (`Lvm6Place`) pins `yLog + 6 = 19` (one κ_s = 13 sponge batch); shape B has one
--- κ_s = 14 batch over two halves of `2^13` rows, so it has its own interface `PlaceB.Ok`.
 import Lvm6Place
 import Lvm6FormatP17B
-
 /-!
 # The two-copy placement (`PlaceB`, `PlaceB.Ok`, `placeB`)
-
 | slots | block | `placeB` |
 |---|---|---|
 | 0–3, 4–7 | `com` of copy A, B | `comA = 0`, `comB = 2^20` (`comLog = 20`) |
@@ -15,21 +10,16 @@ import Lvm6FormatP17B
 | 14, 15 | `STREAM` A, B (`C_rec`, `2^18`) | `recA = 14`, `recB = 15` |
 | 16 | `X` (17 × `2^11`, lane group `2^5`), counts A at `+2^16`, counts B at `+2^16 + 8192` | |
 | 17 | zero (committed) | |
-
 Sponge rows: half `t` (row bit 13) is copy `t`; trace rows `[0, B)`, key walks from `split = 7168`
 (`K₁ = split + 399`, `K₂ = split + 864`), all `+ 8192·t`.
-
 * `PlaceB.blocks`: the nine blocks `(base, words)`; `PlaceB.Ok`: alignment, pairwise disjointness and bounds, the
   streams, the two sponge halves, the mini-bus counts, the selectors; `PlaceB.okB`, `PlaceB.ok_of_okB`.
 * **`placeB_ok`** (one `decide`), `placeB_offsets`, `placeB_fits : placeB.Fits P17B`.
 * **`PlaceB.copyView`**: each copy's blocks have `place17`'s sizes and alignments (`com` `2^20`, `STREAM` `2^18`
   with `σ′` at `2^17`, counts `cntLen`), so the copy's region claims are P17's at relocated bases.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 /-- **The two-copy placement** (SPEC-B §3). -/
 structure PlaceB where
   M : ℕ
@@ -72,27 +62,20 @@ structure PlaceB where
   reads : ℕ
   readLeaves : ℕ
   deriving DecidableEq, Repr
-
 namespace PlaceB
-
 variable (pl : PlaceB)
-
 /-- `C_rec`'s offset on the stack, per copy. -/
 def recOffA : ℕ := pl.recA * 2 ^ pl.slotLog
 def recOffB : ℕ := pl.recB * 2 ^ pl.slotLog
-
 /-- The count region of one copy: `2^12` finalize words, then 64 per read. -/
 def cntLen : ℕ := 2 ^ 12 + 64 * pl.reads
-
 /-- **The blocks** `(base, words)`: com A, com B, SP, Y, STREAM A, STREAM B, X, counts A, counts B. -/
 def blocks : List (ℕ × ℕ) :=
   [(pl.comA, 2 ^ pl.comLog), (pl.comB, 2 ^ pl.comLog), (pl.spOff, 2 ^ (pl.yLog + 6)), (pl.yBase, 25 * 2 ^ pl.yLog),
     (pl.recOffA, 2 ^ pl.relay), (pl.recOffB, 2 ^ pl.relay), (pl.xBase, 17 * 2 ^ pl.xLog),
     (pl.cntA, pl.cntLen), (pl.cntB, pl.cntLen)]
-
 /-- **The interface of the two-copy placement.** -/
 structure Ok : Prop where
-  -- 1. alignment (each copy's blocks as at `P17`)
   comAlA : 2 ^ pl.comLog ∣ pl.comA
   comAlB : 2 ^ pl.comLog ∣ pl.comB
   spAl : 2 ^ (pl.yLog + 6) ∣ pl.spOff
@@ -102,37 +85,31 @@ structure Ok : Prop where
   finAlB : 2 ^ 4 ∣ pl.cntB
   cntAlA : 2 ^ 6 ∣ pl.cntA + 2 ^ 12
   cntAlB : 2 ^ 6 ∣ pl.cntB + 2 ^ 12
-  -- 2. disjointness and bounds
   apart : pl.blocks.Pairwise Place.Apart
   inUsed : ∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog
   usedLe : pl.used ≤ pl.lanes
   lanesLe : pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M
   recW : pl.relay = pl.slotLog
-  -- 3. the streams (each child's: `P17`'s window)
   mFit : 17 * pl.split ≤ pl.sB
   sigFit : pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay
   sigLen : 2 * 597 ≤ 2 ^ pl.sigLog
   sigAl : 2 ^ pl.sigLog ∣ pl.sB
-  -- 4. the sponge: two halves of `2^hLog` rows, each P17's row map
   halves : pl.hLog + 1 = pl.yLog
   bLe : pl.B ≤ pl.split
   splitX : pl.split + 2 ^ (pl.xLog - 1) = 2 ^ pl.hLog
   k1 : pl.K₁ = pl.split + 399
   k2 : pl.K₂ = pl.split + 864
   k2Lt : pl.K₂ + 31 ≤ 2 ^ pl.hLog
-  -- 5. the mini-bus (per copy, P17's)
   finLen : 2 ^ 4 * pl.seeds ≤ 2 ^ 12
   leavesLo : 2 ^ 11 < 2 ^ 4 * pl.seeds + pl.readLeaves
   leavesHi : 2 ^ 4 * pl.seeds + pl.readLeaves ≤ 2 ^ 12
   cntGap : pl.cntA + pl.cntLen ≤ pl.cntB
-  -- 6. selectors
   spSelLt : pl.spOff / 2 ^ (pl.yLog + 6) < 2 ^ pl.spSelBits
   spBits : pl.spSelBits + pl.yLog + 6 = pl.M
   yIdxFit : pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)
   xLe : pl.xLog + pl.xGrp ≤ pl.M
   xGrpFit : 17 ≤ 2 ^ pl.xGrp
   recSel : pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay)
-
 /-- **`Ok` as one Boolean.** -/
 def okB : Bool :=
   decide (2 ^ pl.comLog ∣ pl.comA) && decide (2 ^ pl.comLog ∣ pl.comB) &&
@@ -150,7 +127,6 @@ def okB : Bool :=
   decide (pl.spOff / 2 ^ (pl.yLog + 6) < 2 ^ pl.spSelBits) && decide (pl.spSelBits + pl.yLog + 6 = pl.M) &&
   decide (pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.xLog + pl.xGrp ≤ pl.M) &&
   decide (17 ≤ 2 ^ pl.xGrp) && decide (pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay))
-
 theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
   simp only [okB, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩,
@@ -158,16 +134,12 @@ theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
     h30⟩, h31⟩, h32⟩, h33⟩, h34⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22,
     h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34⟩
-
 /-- **A two-copy placement fits a shape**: the stack, slots of `2^κ` words, the leaf's lanes, one sponge batch
 of `2^κs` rows. -/
 def Fits (sh : Shape) : Prop :=
   pl.M = sh.M ∧ pl.slotLog = sh.κ ∧ pl.lanes = sh.lanes ∧ pl.yLog = sh.κs
-
 instance (sh : Shape) : Decidable (pl.Fits sh) := by unfold Fits; infer_instance
-
 end PlaceB
-
 /-- **Shape B's placement** (SPEC-B v1 §3.1). -/
 def placeB : PlaceB where
   M := 23
@@ -199,21 +171,16 @@ def placeB : PlaceB where
   seeds := 101
   reads := 40
   readLeaves := 1152
-
 theorem placeB_okB : placeB.okB = true := by decide +kernel
-
 /-- **Shape B's placement meets the interface.** -/
 theorem placeB_ok : placeB.Ok := placeB.ok_of_okB placeB_okB
-
 theorem placeB_fits : placeB.Fits P17B := by decide
-
 /-- The stack offsets of SPEC-B §3.1, as numbers. -/
 theorem placeB_offsets :
     placeB.recOffA = 14 * 2 ^ 18 ∧ placeB.recOffB = 15 * 2 ^ 18 ∧ placeB.spOff / 2 ^ 20 = 2 ∧
       placeB.yBase / 2 ^ 19 = 6 ∧ placeB.yBase + 25 * 2 ^ 14 - 1 = 3555327 ∧ placeB.xBase / 2 ^ 16 = 64 ∧
       placeB.cntLen = 6656 ∧ placeB.cntLen ≤ 8192 := by
   decide
-
 /-- **Each copy has `place17`'s block sizes, stream window and mini-bus** (the copy's region claims are P17's at
 relocated bases), and the two halves together are the sponge batch. -/
 theorem placeB_copyView :
@@ -223,5 +190,4 @@ theorem placeB_copyView :
       placeB.readLeaves = place17.readLeaves ∧ placeB.hLog = place17.yLog ∧ placeB.cntLen = place17.cntLen ∧
       placeB.xLog = place17.xLog + 1 := by
   decide
-
 end Lvm6

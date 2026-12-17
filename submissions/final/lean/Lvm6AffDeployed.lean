@@ -1,62 +1,40 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerDeployed.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerDeployed
-
   A Boolean check of one fold round's interpolation parameters, as the Rust's `combiner_within`
   checks them, and its soundness: the parameters are admissible and the round's escape count
   `q · nAff + 2 L q²` is at most `budget · q²`.
 -/
-
-
 import Lvm6AffParams
-
 /-!
 # Checking a fold round
-
 Round `j` (`1 ≤ j ≤ k`) of a level with `κ` message variables, rate exponent `R`, `k` fold rounds
 and final threshold `Aend` is analysed (Annex B, `thm:rbr`) on `n = 2^(κ+R)` points at the level's
 final degree `d = 2^κ - 1 + k` and threshold `A = Aend - (k - j)` (`roundN`, `roundD`, `roundA`).
 `foldRoundOK κ R k Aend j m D B budget` checks, in natural numbers:
-
 * `Admissible n d A m D B` and `n d < (A - 1)²`;
 * `n (n - 1) / 2 ≤ q` with `q = 2^128` (`qE`), so `max(q, C(n, 2)) = q`;
 * `jl n B (d + 1) + 2 jl n (A - 1) d ≤ budget`;
 * `D² (A - B)² + 4 d² M² D³ n² ≤ (budget - jl n B (d + 1) - 2 jl n (A - 1) d) q (A - B)²`,
   `crates/pcs/src/whir_config/affine_mca.rs`, `combiner_within`, exactly.
-
 `foldRoundOK_sound`: a passing round has `Admissible`, `n d < (A - 1)²`, and the fold row `q · nAff + 2 jl n (A - 1) d q² ≤ budget q²`
 (in `ℚ`), which with `card_foldBad_le_nAff_of_lemma43` bounds the round's escapes `(α, β)` by
 `budget · q`, a probability of `budget / q`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset
-
 section
-
 /-- `|E| = 2^128`. -/
 abbrev qE : ℕ := 2 ^ 128
-
 /-- The block length `2^(κ + R)`. -/
 def roundN (κ R : ℕ) : ℕ := 2 ^ (κ + R)
-
 /-- The degree bound of every round of a level of `k` folds, `2^κ - 1 + k`. -/
 def roundD (κ k : ℕ) : ℕ := 2 ^ κ - 1 + k
-
 /-- Round `j`'s threshold `Aend - (k - j)`. -/
 def roundA (k Aend j : ℕ) : ℕ := Aend - (k - j)
-
 /-! ## Closed forms of the interpolation sums -/
-
 /-- Six times `Σ_{j ≤ N} (c - d j)(e - j)`, in closed form. -/
 def sixSum (c d e N : ℕ) : ℤ :=
   6 * c * e * (N + 1) + d * N * (N + 1) * (2 * N + 1) - 3 * (c + d * e) * N * (N + 1)
-
 /-- The closed form of `Σ_{j ≤ N} (c - d j)(e - j)` when every term is a product of naturals. -/
 theorem six_mul_sum_eq (c d e N : ℕ) (hc : d * N ≤ c) (he : N ≤ e) :
     6 * ((∑ j ∈ range (N + 1), (c - d * j) * (e - j) : ℕ) : ℤ) = sixSum c d e N := by
@@ -68,14 +46,12 @@ theorem six_mul_sum_eq (c d e N : ℕ) (hc : d * N ≤ c) (he : N ≤ e) :
     simp only [sixSum]
     push_cast
     ring
-
 /-- `Admissible`, with the interpolation sums in closed form. -/
 def admissibleFast (n d A m D B : ℕ) : Bool :=
   let M := bigM d A m D
   decide (1 ≤ d) && decide (A ≤ n) && decide (1 ≤ m) && decide (1 ≤ M) &&
     decide ((n : ℤ) * sixSum m 1 (D + 1) (min (m - 1) M) < sixSum (m * A - D) d (D + 1) M) &&
     decide (d + 1 < B) && decide (B < A) && decide (n * (d + 1) < B * B)
-
 theorem admissible_of_fast {n d A m D B : ℕ} (h : admissibleFast n d A m D B = true) :
     Admissible n d A m D B := by
   simp only [admissibleFast, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -112,7 +88,6 @@ theorem admissible_of_fast {n d A m D B : ℕ} (h : admissibleFast n d A m D B =
   have : 6 * ((equations n d A m D : ℕ) : ℤ) < 6 * ((unknowns d A m D : ℕ) : ℤ) := by
     rw [hU, hE]; exact hineq
   exact_mod_cast (lt_of_mul_lt_mul_left this (by norm_num))
-
 /-- **The check of one fold round**, as the Rust's `check_fold_round`. -/
 def foldRoundOK (κ R k Aend j m D B budget : ℕ) : Bool :=
   let n := roundN κ R
@@ -123,7 +98,6 @@ def foldRoundOK (κ R k Aend j m D B budget : ℕ) : Bool :=
     decide (jl n B (d + 1) + 2 * jl n (A - 1) d ≤ budget) &&
     decide (D ^ 2 * (A - B) ^ 2 + 4 * d ^ 2 * bigM d A m D ^ 2 * D ^ 3 * n ^ 2 ≤
       (budget - jl n B (d + 1) - 2 * jl n (A - 1) d) * qE * (A - B) ^ 2)
-
 /-- **Soundness of the round check**: admissibility, the Johnson hypothesis, and the fold row
 `q · nAff + 2 jl n (A - 1) d q² ≤ budget q²`. -/
 theorem foldRoundOK_sound {κ R k Aend j m D B budget : ℕ}
@@ -147,7 +121,6 @@ theorem foldRoundOK_sound {κ R k Aend j m D B budget : ℕ}
   have hmax : max qE (n.choose 2) = qE := by
     rw [Nat.choose_two_right]; exact max_eq_left hchoose
   have hAB : (0 : ℚ) < ((A - B : ℕ) : ℚ) := by exact_mod_cast Nat.sub_pos_of_lt hBA
-  -- `(D² + 4 d² M² D³ (n/(A-B))²) ≤ (budget - lB - 2 lA) q`.
   have hrest : nAffRest n d A m D B ≤ ((budget - lB - 2 * lA : ℕ) : ℚ) * qE := by
     unfold nAffRest
     have hc : ((D ^ 2 * (A - B) ^ 2 + 4 * d ^ 2 * M ^ 2 * D ^ 3 * n ^ 2 : ℕ) : ℚ) ≤
@@ -171,7 +144,5 @@ theorem foldRoundOK_sound {κ R k Aend j m D B budget : ℕ}
   have hmul := mul_le_mul_of_nonneg_left hrest hq
   push_cast at hmul ⊢
   linear_combination hmul
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

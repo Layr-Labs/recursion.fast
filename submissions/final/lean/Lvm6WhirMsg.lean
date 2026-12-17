@@ -1,16 +1,7 @@
--- New for lvm6 (WP W1). The messages of the deployed code over any field `F ⊇ K` (deployed: `E2`):
--- the novel-basis message polynomial, its range and injectivity, the low part `lowMsgF` modulo the
--- subspace polynomial `W_κ`, and the out-of-domain functional (the multilinear extension of the
--- message at a point) with its separation by Schwartz–Zippel. Ported from season 1's
--- `LvmNovelBasis` (`msgPoly`, `range_msgPoly`, `msgPoly_injective`; there over season 1's `E`) and
--- leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Tuple.lean` (`vanE`, `lowMsg`,
--- `msgPoly_lowMsg`, `lowMsg_msgPoly_add`) @ fdb317982, with the field a parameter.
 import LvmNovelBasis
 import Mathlib.Algebra.MvPolynomial.SchwartzZippel
-
 /-!
 # Messages, low parts and OOD functionals (W1)
-
 * `novelF j`, `msgPolyF κ g = Σ_u g(u)·X_⟨u⟩` over `F`; `range_msgPolyF`: the polynomials of degree
   `< 2^κ`; `msgPolyF_injective`.
 * `vanF κ` (monic, degree `2^κ`), `lowMsgF κ P`: the message of `P mod W_κ` (`F`-linear);
@@ -19,25 +10,18 @@ import Mathlib.Algebra.MvPolynomial.SchwartzZippel
   `totalDegree_mlePoly_le`; **`card_mle_eq_le`**: two distinct messages agree at at most
   `ν · |F|^(ν−1)` points.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Whir Polynomial Finset
-
 variable {F : Type} [Field F] [Algebra K F]
-
 /-! ## The message polynomial over `F` -/
-
 /-- The novel basis polynomial over `F`. -/
 noncomputable abbrev novelF (j : ℕ) : F[X] := (novel j).map (algebraMap K F)
-
 /-- **The message polynomial** `P_g = Σ_u g(u)·X_⟨u⟩` over `F`. -/
 noncomputable def msgPolyF (κ : ℕ) : ((Fin κ → Bool) → F) →ₗ[F] F[X] where
   toFun g := ∑ u, g u • novelF (bitsToNat u)
   map_add' g h := by simp only [Pi.add_apply, add_smul, Finset.sum_add_distrib]
   map_smul' c g := by simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.smul_sum,
     mul_smul]
-
 theorem novelF_mem_degreeLT {κ : ℕ} (hκ : κ ≤ 64) (u : Fin κ → Bool) :
     novelF (F := F) (bitsToNat u) ∈ degreeLT F (2 ^ κ) := by
   have hlt : bitsToNat u < 2 ^ 64 :=
@@ -46,12 +30,10 @@ theorem novelF_mem_degreeLT {κ : ℕ} (hκ : κ ≤ 64) (u : Fin κ → Bool) :
   refine lt_of_le_of_lt degree_le_natDegree ?_
   rw [natDegree_map, natDegree_novel hlt]
   exact_mod_cast bitsToNat_lt u
-
 theorem msgPolyF_single {κ : ℕ} (u : Fin κ → Bool) :
     msgPolyF (F := F) κ (Pi.single u 1) = novelF (bitsToNat u) := by
   simp only [msgPolyF, LinearMap.coe_mk, AddHom.coe_mk, Pi.single_apply, ite_smul, one_smul,
     zero_smul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-
 /-- The `X_j`, `j < 2^κ`, span exactly the polynomials of degree `< 2^κ` (for `κ ≤ 64`). -/
 theorem range_msgPolyF {κ : ℕ} (hκ : κ ≤ 64) :
     LinearMap.range (msgPolyF (F := F) κ) = degreeLT F (2 ^ κ) := by
@@ -96,7 +78,6 @@ theorem range_msgPolyF {κ : ℕ} (hκ : κ ≤ 64) :
       have := Submodule.add_mem _ (ih (by (clear * - hn hu hqdeg; omega)) hp')
         (Submodule.smul_mem _ c hq)
       rwa [sub_add_cancel] at this
-
 /-- The message polynomial is injective (for `κ ≤ 64`), by dimension count. -/
 theorem msgPolyF_injective {κ : ℕ} (hκ : κ ≤ 64) :
     Function.Injective (msgPolyF (F := F) κ) := by
@@ -118,44 +99,35 @@ theorem msgPolyF_injective {κ : ℕ} (hκ : κ ≤ 64) :
   have hinj := (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hrank).mpr hsurj
   intro a b hab
   exact hinj (Subtype.ext hab)
-
 /-- The message polynomial has degree below `2^κ`. -/
 theorem natDegree_msgPolyF_lt {κ : ℕ} (hκ : κ ≤ 64) (g : (Fin κ → Bool) → F) :
     (msgPolyF κ g).degree < (2 ^ κ : ℕ) := by
   have : msgPolyF κ g ∈ degreeLT F (2 ^ κ) :=
     (range_msgPolyF (F := F) hκ) ▸ LinearMap.mem_range_self _ g
   rwa [mem_degreeLT] at this
-
 /-! ## The low part -/
-
 /-- The subspace polynomial `W_κ` over `F`. -/
 noncomputable def vanF (κ : ℕ) : F[X] := (vanishing κ).map (algebraMap K F)
-
 theorem vanF_monic (κ : ℕ) : (vanF (F := F) κ).Monic :=
   Monic.map _ (monic_prod_of_monic _ _ fun _ _ ↦ monic_X_add_C _)
-
 theorem natDegree_vanF (κ : ℕ) : (vanF (F := F) κ).natDegree = 2 ^ κ := by
   rw [vanF, natDegree_map, natDegree_vanishing]
-
 theorem modByMonic_mem_rangeF {κ : ℕ} (hκ : κ ≤ 64) (P : F[X]) :
     P %ₘ vanF κ ∈ LinearMap.range (msgPolyF (F := F) κ) := by
   rw [range_msgPolyF hκ, mem_degreeLT]
   have := degree_modByMonic_lt P (vanF_monic (F := F) κ)
   rwa [degree_eq_natDegree (vanF_monic κ).ne_zero, natDegree_vanF] at this
-
 /-- **The message of the low part**, `F`-linear: `msgPolyF κ (lowMsgF κ P) = P mod W_κ`. -/
 noncomputable def lowMsgF (κ : ℕ) : F[X] →ₗ[F] ((Fin κ → Bool) → F) :=
   if hκ : κ ≤ 64 then
     (LinearEquiv.ofInjective (msgPolyF κ) (msgPolyF_injective hκ)).symm.toLinearMap ∘ₗ
       (modByMonicHom (vanF κ)).codRestrict _ (modByMonic_mem_rangeF hκ)
   else 0
-
 theorem msgPolyF_lowMsgF {κ : ℕ} (hκ : κ ≤ 64) (P : F[X]) :
     msgPolyF κ (lowMsgF κ P) = P %ₘ vanF κ := by
   simp only [lowMsgF, hκ, ↓reduceDIte, LinearMap.coe_comp, Function.comp_apply,
     LinearEquiv.coe_coe, LinearEquiv.ofInjective_symm_apply]
   rfl
-
 /-- **The low part of `P_g + W_κ·H` is `g`.** -/
 theorem lowMsgF_msgPolyF_add {κ : ℕ} (hκ : κ ≤ 64) (g : (Fin κ → Bool) → F) (H : F[X]) :
     lowMsgF κ (msgPolyF κ g + vanF κ * H) = g := by
@@ -168,29 +140,23 @@ theorem lowMsgF_msgPolyF_add {κ : ℕ} (hκ : κ ≤ 64) (g : (Fin κ → Bool)
     (modByMonic_eq_zero_iff_dvd (vanF_monic κ)).mpr (dvd_mul_right _ _)
   rw [← modByMonicHom_apply, map_add, modByMonicHom_apply, modByMonicHom_apply, h0, add_zero,
     (modByMonic_eq_self_iff (vanF_monic κ)).mpr hlt]
-
 /-- The low part of `W_κ·H` is zero. -/
 theorem lowMsgF_vanF_mul {κ : ℕ} (hκ : κ ≤ 64) (H : F[X]) : lowMsgF κ (vanF κ * H) = 0 := by
   have := lowMsgF_msgPolyF_add hκ (0 : (Fin κ → Bool) → F) H
   rwa [map_zero, zero_add] at this
-
 /-! ## The OOD functional: the multilinear extension -/
-
 /-- The multilinear extension of a message on `ν` variables. -/
 noncomputable def mlePoly {ν : ℕ} (g : (Fin ν → Bool) → F) : MvPolynomial (Fin ν) F :=
   ∑ x, MvPolynomial.C (g x) *
     ∏ i, (if x i then MvPolynomial.X i else 1 - MvPolynomial.X i)
-
 /-- The multilinear extension at a point, linear in the message. -/
 noncomputable def mleEval {ν : ℕ} (z : Fin ν → F) : ((Fin ν → Bool) → F) →ₗ[F] F where
   toFun g := MvPolynomial.eval z (mlePoly g)
   map_add' g h := by simp [mlePoly, add_mul, Finset.sum_add_distrib]
   map_smul' c g := by simp [mlePoly, Finset.mul_sum, mul_assoc]
-
 omit [Algebra K F] in
 theorem mlePoly_sub {ν : ℕ} (g h : (Fin ν → Bool) → F) : mlePoly (g - h) = mlePoly g - mlePoly h := by
   simp [mlePoly, sub_mul, Finset.sum_sub_distrib]
-
 omit [Algebra K F] in
 /-- The extension at a cube point is the message's value. -/
 theorem eval_mlePoly_bool {ν : ℕ} (g : (Fin ν → Bool) → F) (y : Fin ν → Bool) :
@@ -208,14 +174,12 @@ theorem eval_mlePoly_bool {ν : ℕ} (g : (Fin ν → Bool) → F) (y : Fin ν �
     rw [Finset.prod_eq_zero (Finset.mem_univ i), mul_zero]
     cases hx : x i <;> cases hy : y i <;> simp_all
   · simp
-
 omit [Algebra K F] in
 theorem mlePoly_ne_zero {ν : ℕ} {g : (Fin ν → Bool) → F} (hg : g ≠ 0) : mlePoly g ≠ 0 := by
   intro h
   apply hg
   funext y
   rw [← eval_mlePoly_bool g y, h, map_zero, Pi.zero_apply]
-
 omit [Algebra K F] in
 theorem totalDegree_mlePoly_le {ν : ℕ} (g : (Fin ν → Bool) → F) : (mlePoly g).totalDegree ≤ ν := by
   classical
@@ -230,7 +194,6 @@ theorem totalDegree_mlePoly_le {ν : ℕ} (g : (Fin ν → Bool) → F) : (mlePo
         · refine (MvPolynomial.totalDegree_sub _ _).trans
             (max_le (by simp) (MvPolynomial.totalDegree_X i).le)
     _ = ν := by simp
-
 /-- **OOD separation** (Schwartz–Zippel): two distinct messages on `ν = k + 1` variables have equal
 extensions at at most `(k + 1) · |F|^k` points. -/
 theorem card_mle_eq_le [Fintype F] [DecidableEq F] {k : ℕ} {g h : (Fin (k + 1) → Bool) → F} (hgh : g ≠ h) :
@@ -255,5 +218,4 @@ theorem card_mle_eq_le [Fintype F] [DecidableEq F] {k : ℕ} {g h : (Fin (k + 1)
           gcongr; exact_mod_cast totalDegree_mlePoly_le _
       _ = _ := by push_cast; ring
   exact_mod_cast le_of_mul_le_mul_right h1 hF
-
 end Lvm6.Whir

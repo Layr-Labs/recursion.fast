@@ -1,13 +1,7 @@
--- New for P17F (LEAN stream, X): the union extractor. One program for both shapes: the parse at `pz6` (`P17`'s
--- `S` branch `dec6 DD` unchanged), and on any other size a second parse at `pzG = 168,024` (`P17H`) into the final
--- shape's `S` branch `decG`. `computesU`, `sizeU`, `wBranchU`, `EXU_P17` (the `P17` side transfers to `EX6D`) and
--- `extEqG_at` (the `P17H` side from the heap fact) over any `decG = frontG ; descG ; outIR6` with `DecOkG`.
 import Lvm6XDom
 import Lvm6FormatP17H
-
 /-!
 # The union extractor `extXU`
-
 * **`extIRU DD decG`** `= parse pz6 ; if K then (if |π| = pz6 then dec6 DD else (parse pzG ; if |π| = pzG then decG))
   else W`. **`extXU`** `= toProg mem6 mpwX extIRU` (memory `2^30 + 3t`, as `extX6`).
 * **`EXU A DD decG`**: a `W` proof decoded; an `S` proof on the domain: `Eden … extIRU`; outside: `search A (hdrKey6 π)`.
@@ -18,41 +12,30 @@ import Lvm6FormatP17H
 * **`hdrTapeG`**, **`ExtSpec6G`**, **`preOutG`**, **`extEqG_at`**: on a `P17H` replay with `|π| = pzG`, on the domain,
   with the heap fact after `descG`, `EXU A DD decG c π L = some (ExtSpec6G I c x h)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb
 open LeanVM.Protocol.Compile (Ev)
 open Lvm Lvm.T Lvm.FS
 open RecursionFast.WitnessSending (decode)
-
 /-! ## The program -/
-
 /-- The `S` proof size at `P17H` (`piLen_P17H`). -/
 def pzG : ℕ := 168024
-
 /-- `pzG` is `P17H`'s proof length. -/
 theorem pzG_eq : pzG = piLenOf P17H := piLen_P17H.symm
-
 /-- **The `S` dispatch**: `P17`'s branch at `|π| = pz6`, else a parse at `pzG` and the final shape's branch. -/
 def decUIR (DD decG : XIR) : XIR :=
   .ite rIsSz (dec6 DD) (.seq (parseIR pzG) (.ite rIsSz decG (.blk [])))
-
 /-- **The union extractor's IR.** -/
 def extIRU (DD decG : XIR) : XIR := .seq (parseIR pz6) (.ite rIsK (decUIR DD decG) wIR)
-
 /-- **The union extractor program** (`2^30 + 3t` words). -/
 def extXU (DD decG : XIR) : XProg := toProg mem6 mpwX (extIRU DD decG)
-
 /-- **The union extractor's specification**: the denotation on the domain, the key search outside it, the decoder on
 a `W` proof. -/
 def EXU (A : Digest → Digest → Signed → Bool) (DD decG : XIR) (c : Digest) (π : Proof) (L : Log) : Option Wit :=
   if isS π = true then
     (if W.InDomW c π L then Eden mem6 mpwX (extIRU DD decG) c π L else search A (hdrKey6 π) c)
   else decode π
-
 /-- **The final shape's branch obligations.** -/
 structure DecOkG (decG : XIR) : Prop where
   wf : WF decG
@@ -61,37 +44,29 @@ structure DecOkG (decG : XIR) : Prop where
     Safe (extractorInput c π L).toArray (extractorInput c π L).length decG
   cost : ∀ t, cost decG t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t
   outs : ∀ t, outs decG t ≤ outCap
-
 /-! ## Structure, cost, size -/
-
 /-- The parse is well formed. -/
 theorem wf_parseIR (pz : ℕ) : WF (parseIR pz) := (wf_extIRWith (pz := pz) (dec := .blk []) (by simp [WF])).1
-
 /-- The `W` branch is well formed. -/
 theorem wf_wIR : WF wIR := (wf_extIRWith (pz := 0) (dec := .blk []) (by simp [WF])).2.2
-
 /-- The union program is well formed. -/
 theorem wf_extIRU {DD decG : XIR} (h6 : WF (dec6 DD)) (hG : WF decG) : WF (extIRU DD decG) :=
   ⟨wf_parseIR _, ⟨h6, wf_parseIR _, hG, by simp [WF]⟩, wf_wIR⟩
-
 /-- The parse costs `19` steps. -/
 theorem cost_parseIR (pz t : ℕ) : cost (parseIR pz) t = 19 := by
   simp only [parseIR, readAt, kindPs, cost, blkSteps, List.length_cons, List.length_nil]
   norm_num
-
 /-- The `W` branch's cost. -/
 theorem cost_wIR (t : ℕ) : cost wIR t = 23 + 8 * t := by
   simp +decide only [wIR, wPre, wCntPs, wBody, readAt, cost, blkSteps,
     List.length_cons, List.length_nil, Aff.eval, Nat.div_one, ↓reduceIte, Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub,
     Nat.zero_add, Nat.one_mul]
   omega
-
 /-- The union program's cost bound, by branch. -/
 theorem cost_extIRU (DD decG : XIR) (t : ℕ) :
     cost (extIRU DD decG) t =
       19 + (max (max (cost (dec6 DD) t) (19 + (max (cost decG t) (blkSteps 0) + 1) + 1) + 1) (23 + 8 * t) + 1) + 1 := by
   simp only [extIRU, decUIR, cost, cost_parseIR, cost_wIR, List.length_nil]
-
 /-- **The fuel covers the union program** when both branches are within `cost_dec6_le`'s bound. -/
 theorem fuel_coversU {DD decG : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
     (hG : ∀ t, cost decG t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (t : ℕ) :
@@ -103,11 +78,9 @@ theorem fuel_coversU {DD decG : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^ 47 - 
   simp only [mem6, mpwX, fuel6] at *
   generalize blkSteps 0 = z at e
   (clear * - a b e; omega)
-
 /-- The parse's size does not depend on the proof size. -/
 theorem sizeIR_parseIR (pz : ℕ) : sizeIR (parseIR pz) = sizeIR (parseIR 0) := by
   simp only [parseIR, readAt, kindPs, sizeIR, blkSteps, List.length_cons, List.length_nil]
-
 /-- **The union program's size** (`sizeIR (dec6 DD) + sizeIR decG` within `2^20 − 256`). -/
 theorem sizeU {DD decG : XIR} (h : sizeIR (dec6 DD) + sizeIR decG ≤ 2 ^ 20 - 256) :
     (extXU DD decG).body.size ≤ progCap := by
@@ -123,14 +96,12 @@ theorem sizeU {DD decG : XIR} (h : sizeIR (dec6 DD) + sizeIR decG ≤ 2 ^ 20 - 2
   rw [e]
   simp only [progCap]
   omega
-
 /-- `sizeIR (dec6 descX)` is the descent's and at most `112,285` more (`size_extX6`'s count). -/
 theorem sizeIR_dec6_le (descX : XIR) : sizeIR (dec6 descX) ≤ sizeIR descX + 112285 := by
   have hc := sizeIR_chain6_le
   rw [dec6, frontIR6, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_readsIR6, sizeIR_outIR6,
     sizeIR_idxIR6]
   omega
-
 /-- **`sizeU` at the deployed `P17` descent**: a final-shape branch of at most `400,000` statements fits. -/
 theorem sizeU_FDep {decG : XIR} (h : sizeIR decG ≤ 400000) :
     (extXU (.seq fillIR (descX6 (LvD FDep) finX)) decG).body.size ≤ progCap := by
@@ -140,14 +111,11 @@ theorem sizeU_FDep {decG : XIR} (h : sizeIR decG ≤ 400000) :
   generalize sizeIR (dec6 (.seq fillIR (descX6 (LvD FDep) finX))) = a at h1 ⊢
   generalize sizeIR (.seq fillIR (descX6 (LvD FDep) finX)) = b at h1 h2
   omega
-
 /-! ## The parse's flags -/
-
 /-- `toWord` is injective below `2^64`. -/
 theorem toWord_inj_lt {a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h : toWord a = BitVec.ofNat 64 b) : a = b := by
   have := congrArg BitVec.toNat h
   rwa [toNat_toWord ha, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hb] at this
-
 /-- **Off size `pzG`, or on a non-`S` first byte, the union program outputs what `extIR6 DD` does.** -/
 theorem o_extIRU (DD decG : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzG) :
@@ -169,7 +137,6 @@ theorem o_extIRU (DD decG : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
       rw [if_pos hzG]
       simp only [semXIR, runPrims_nil, parse_o]
     · rw [if_neg hz, if_neg hz]
-
 /-- **`EXU` at `|π| = pz6` is `EX6D`** (the `P17` side transfers). -/
 theorem EXU_P17 (A : Digest → Digest → Signed → Bool) (DD decG : XIR) {c : Digest} {π : Proof} {L : Log}
     (hs : π.size = pz6) : EXU A DD decG c π L = EX6D A DD c π L := by
@@ -187,7 +154,6 @@ theorem EXU_P17 (A : Digest → Digest → Signed → Bool) (DD decG : XIR) {c :
         omega]
     · rw [if_neg hD, if_neg hD]
   · rw [if_neg hS, if_neg hS]
-
 /-- **On a `W` proof the union program's denotation is the decoder's.** -/
 theorem edenU_W (DD decG : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64) (hW : isS π = false) :
     Eden mem6 mpwX (extIRU DD decG) c π L = decode π := by
@@ -206,14 +172,11 @@ theorem edenU_W (DD decG : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.si
   have hg : π.data.getD 0 0 = sByte := by
     rw [Array.getD_eq_getD_getElem?, h0]; exact hb
   simp [isS, hg] at hW
-
 /-- **The `W` branch.** -/
 theorem wBranchU (A : Digest → Digest → Signed → Bool) (DD decG : XIR) (c : Digest) (π : Proof) (L : Log)
     (hW : isS π = false) : EXU A DD decG c π L = decode π := by
   rw [EXU, if_neg (by simp [hW])]
-
 /-! ## Halting -/
-
 /-- **The union program halts within `fuel6` with at most `outCap` words** on the domain. -/
 theorem haltsU {DD decG : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (c : Digest) (π : Proof) (L : Log)
     (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
@@ -299,7 +262,6 @@ theorem haltsU {DD decG : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (c : Digest)
       have h3 := outs_dec6 hD inp.length
       simp only [Array.size_empty, Nat.zero_add] at this
       rw [Array.length_toList]; exact this.trans h3
-
 /-- **`computesU`**: the union extractor halts within `fuel6` with at most `outCap` words on the contract's domain,
 and its output denotes `EXU`. -/
 theorem computesU (A : Digest → Digest → Signed → Bool) {DD decG : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) :
@@ -313,9 +275,7 @@ theorem computesU (A : Digest → Digest → Signed → Bool) {DD decG : XIR} (h
   · rw [EXU, if_pos hS, if_pos ⟨h1, h2, h3⟩, Eden, ← hd]
   · rw [EXU, if_neg hS, ← edenU_W DD decG c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
       (by simpa using hS), Eden, ← hd]
-
 /-! ## The final shape's side -/
-
 /-- The header bytes `Ex` replays are the first `hdrLen` bytes of the proof (any shape). -/
 theorem Ex_hdrG {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool} {sh : Shape}
     {vk : Digest} {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
@@ -337,7 +297,6 @@ theorem Ex_hdrG {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Comp
     rfl
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-- **The replayed header's fields are on the tape** (any shape; `hdrTape6`'s twin). -/
 theorem hdrTapeG {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool} {sh : Shape}
     {vk : Digest} (c : Digest) (π : Proof) (L : Log) (x : List UInt8) (h : List Ev)
@@ -354,19 +313,15 @@ theorem hdrTapeG {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Com
     refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
     rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
     exact tape_digest (o := 56) (by norm_num) (by omega) hH (by simpa using h1)
-
 /-- **The extraction map at `P17H`** (`ExtSpec6`'s twin with `hdrView P17H`). -/
 noncomputable def ExtSpec6G (I : OpeningIface) : Digest → List UInt8 → List Ev → Wit :=
   fun _ x h => witOf6 (hdrView P17H x) (pick6 I h) (child6 (pick6 I h)) (sigLeaf6 (pick6 I h))
-
 /-- The final shape's branch with front `frontG` and descent `descG`. -/
 def decGOf (frontG descG : XIR) : XIR := .seq frontG (.seq descG outIR6)
-
 /-- **The state before the output on the final shape's branch**: both parses, the front, the descent. -/
 def preOutG (frontG descG : XIR) (inp : List Word) : St :=
   semXIR inp.toArray descG (semXIR inp.toArray frontG (semXIR inp.toArray (parseIR pzG)
     (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length)))))
-
 /-- **The final shape's output from the tape's header words**: on a `pzG`-byte `S` proof on the domain whose header
 fields `hdrView P17H x` are on the tape, when the state before the output holds `pick6 I h`, the union extractor
 returns `ExtSpec6G I c x h`. -/
@@ -414,7 +369,6 @@ theorem extEqG_tape (A : Digest → Digest → Signed → Bool) (DD : XIR) {fron
     (hdrView P17H x).n.toNat t12 t8 t7 (UInt64.toNat_lt _), hO, Array.toList_empty, List.nil_append,
     out_witOf6 hH]
   exact decodeWit_witWords _ (fits_witOf6 childFits6 _ _)
-
 /-- **`extEqG_at`** (`extEq6_at`'s twin): on a `P17H` replay of a `pzG`-byte `S` proof on the domain, when the state
 before the output holds `pick6 I h` (the descent's heap fact), the union extractor returns `ExtSpec6G I c x h`. -/
 theorem extEqG_at {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool} {vk : Digest}
@@ -427,7 +381,6 @@ theorem extEqG_at {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Co
     (hH : HeapHolds (preOutG frontG descG (extractorInput c π L)).M (pick6 I h)) :
     EXU A DD (decGOf frontG descG) c π L = some (ExtSpec6G I c x h) :=
   extEqG_tape A DD I h (hdrTapeG c π L x h hE) hS hlen hD hI hO hH
-
 /-- **`extEqG_at` against the ideal extractor**: on an available log of a knowledge certificate at `P17H` whose map is
 `ExtSpec6G I`, given the length and the descent's heap fact on the replayed history. -/
 theorem extEqG_ideal {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool}
@@ -445,5 +398,4 @@ theorem extEqG_ideal {prog : Shape → Digest → List UInt8 → LeanVM.Protocol
   obtain ⟨⟨x, h⟩, hp, rfl⟩ := Option.map_eq_some_iff.mp hw
   obtain ⟨hI, hO, hH⟩ := descends x h hp
   rw [extEqG_at A DD I hp hS hlen hD hI hO hH, hK]
-
 end Lvm6.X

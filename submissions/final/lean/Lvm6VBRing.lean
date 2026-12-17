@@ -1,39 +1,25 @@
--- New for H6 (shape B, helper L1e): T4' at shape B (twin of `ringSpec6_asm` for `ProgB.ringPhaseB`): one slice
--- set (the sponge's), its ring claim at index 1 of the batch (`claimOfB`: claim 0, the sponge ring claim, the rest),
--- the same 33 draws and grind; the count `(|st| + 3)·|E2|^32` per bad stack (one ring map instead of two), so the
--- escape computation of `ringSpec6v24` carries over verbatim.
 import Lvm6AsmRing
 import Lvm6VTwBProg
-
 /-!
 # `ringSpecB`
-
 * `placeRingB`, `card_badB_le`, `claimOfB_mleV`.
 * `ringSpecBv24` (season 1's doom shape), **`ringSpecB`** (list form: `G ∧ Doomed C (s.Holds ∧ ∀ c ∈ st, Holds)` ⇒
   multiaffine ∧ `Doomed C (out.Holds)`, `εI`, lead 0), **`ringSpecBU`** (the unconditional batching fact).
 * `ringPhaseB_follows`, `ringPhaseB_noCommit`, (`MAOKB` is L3's `Lvm6VTwBMA`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Whir.Sound Lvm Lvm.E2V Finset
 open Lvm6.Ring
 open scoped ENNReal
-
 /-! ## The count -/
-
 section CountB
-
 /-- §6.5's order at shape B: claim 0, the sponge ring claim, the rest. -/
 def placeRingB (rs : StackClaim6) (st : List StackClaim6) : List StackClaim6 := st.take 1 ++ rs :: st.drop 1
-
 theorem claimOfB_eq (s : SliceClaim) (st : List StackClaim6)
     (o : ((List E2 × List E2) × (List E2 × List E2)) × E2) :
     ProgB.claimOfB s st o = batch o.2 (placeRingB (ringOf s o.1.2.1 o.1.2.2) st) := rfl
-
 theorem mem_placeRingB {rs x : StackClaim6} {st : List StackClaim6} (hx : x ∈ placeRingB rs st) :
     x = rs ∨ x ∈ st := by
   unfold placeRingB at hx
@@ -42,25 +28,20 @@ theorem mem_placeRingB {rs x : StackClaim6} {st : List StackClaim6} (hx : x ∈ 
   · rcases List.mem_cons.mp h with h | h
     · exact Or.inl h
     · exact Or.inr (List.mem_of_mem_drop h)
-
 theorem placeRingB_mem {rs x : StackClaim6} {st : List StackClaim6} (hx : x ∈ st) : x ∈ placeRingB rs st := by
   unfold placeRingB
   rw [← List.take_append_drop 1 st] at hx
   rcases List.mem_append.mp hx with h | h
   · exact List.mem_append_left _ h
   · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)
-
 theorem rs_mem_placeRingB (rs : StackClaim6) (st : List StackClaim6) : rs ∈ placeRingB rs st :=
   List.mem_append_right _ List.mem_cons_self
-
 theorem length_placeRingB (rs : StackClaim6) (st : List StackClaim6) :
     (placeRingB rs st).length = st.length + 1 := by
   unfold placeRingB
   simp only [List.length_append, List.length_take, List.length_cons, List.length_drop]
   omega
-
 variable (M : ℕ)
-
 /-- **The count behind `ringSpecB`**: for a stack whose slice or stack claims are false, at most
 `(|st| + 3)·|E2|^32` challenge tuples make the batched claim true. -/
 theorem card_badB_le (s : SliceClaim) (st : List StackClaim6) (hlen : s.pt.length = M) (q : Stack)
@@ -123,7 +104,6 @@ theorem card_badB_le (s : SliceClaim) (st : List StackClaim6) (hlen : s.pt.lengt
     _ ≤ (2 ^ 128) ^ 32 * (st.length + 1) + 2 * (2 ^ 128) ^ 31 * 2 ^ 128 :=
         Nat.add_le_add_left (Nat.mul_le_mul_right _ hZ) _
     _ = (st.length + 3) * (2 ^ 128) ^ 32 := by ring
-
 /-- **The batched claim's weight is multiaffine** when the stacked claims' weights are. -/
 theorem claimOfB_mleV (s : SliceClaim) (st : List StackClaim6)
     (o : ((List E2 × List E2) × (List E2 × List E2)) × E2) (hlen : s.pt.length = M)
@@ -133,13 +113,9 @@ theorem claimOfB_mleV (s : SliceClaim) (st : List StackClaim6)
   rcases mem_placeRingB hc with rfl | hc'
   · exact ringOf_mle M _ hlen _ _
   · exact hst c hc'
-
 end CountB
-
 section DslB
-
 variable {β : Type}
-
 /-- **§6.5 in season 1's doom shape** (RS's `ringSpec6` for two maps): from doom of "the slice and
 stack claims hold, and `R`" to doom of "the batched claim holds, and `R`", lead `0`, the group's
 escape `L₀·2^-g·(|st| + 3)/2^128` charged at the nonce's boundary, at most `εI` by `ringOK`. The
@@ -272,9 +248,7 @@ theorem ringSpecBv24 [Finite β] {C : List Ev → Set β} {L₀ : ℕ} (hst : St
   exact ((doomSep6 (εmax := εI) (T := 0) hst hcard A).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h)
     le_rfl le_rfl le_rfl).bind' fun _ ↦
     (doomRead hst A he).bind' fun _ ↦ Spec.ofNoMove hnm.noMove he1 hesc
-
 end DslB
-
 /-- **T4' at shape B** (list form): §6.5 with one slice set transfers doom from the slice and stack claims to the
 batched claim, which is multiaffine. -/
 theorem ringSpecB (sh : Shape) (s : SliceClaim) (st : List StackClaim6) (hJ : st.length ≤ sh.J₀)
@@ -290,7 +264,6 @@ theorem ringSpecB (sh : Shape) (s : SliceClaim) (st : List StackClaim6) (hJ : st
     ringSpecBv24 hst hcard sh s st hJ le_rfl hma' stk (fun _ ↦ True)) C G hG hfin
   exact ⟨S.mono (fun _ h ↦ h) (fun out _ h ↦ ⟨(multiaffine_iff_mle sh.M out).mpr h.1, h.2⟩)
     le_rfl le_rfl le_rfl⟩
-
 open Classical in
 /-- **The ring phase at shape B without doom** (twin of `ringSpecU`): on any stable history set `C` with at most
 `L₀` members, the batched claim is multiaffine and every member satisfying it satisfies the slice and stack
@@ -308,24 +281,20 @@ noncomputable def ringSpecBU (sh : Shape) (s : SliceClaim) (st : List StackClaim
       exact ⟨(hcard h hg).1.subset hsub, (Set.ncard_le_ncard hsub (hcard h hg).1).trans (hcard h hg).2⟩)).some.mono
     (fun _ hg ↦ ⟨hg, fun _ hq ↦ hq.2⟩)
     (fun _ _ hp ↦ ⟨hp.1, fun q hq ho ↦ by_contra fun hn ↦ hp.2 q ⟨hq, hn⟩ ho⟩) le_rfl le_rfl le_rfl
-
 theorem ringOpsL (sh : Shape) (L : List V.Lev) : opsOf L sh.ringPart =
     [] ++ ([.smp] ++ ([.rd] ++ (List.replicate 33 .smp ++ ([] ++ [])))) := by
   simp only [opsOf, Shape.ringPart, V.Prims.walk, V.Prims.item, po_rep_draw]
   simp [PO, List.replicate_succ]
-
 theorem ringPhaseB_follows (sh : Shape) (L : List V.Lev) (s : SliceClaim) (st : List StackClaim6) :
     Follows (ProgB.ringPhaseB sh s st) (opsOf L sh.ringPart) := by
   rw [ringOpsL]
   exact Follows.bind' (follows_require _) fun _ ↦ Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦
     Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦ Follows.bind' (follows_sampleChallenges 33) fun _ ↦
       Follows.bind' (follows_require _) fun _ ↦ rfl
-
 theorem ringPhaseB_noCommit (sh : Shape) (s : SliceClaim) (st : List StackClaim6) :
     Stmt.noCommit (ProgB.ringPhaseB sh s st) := fun _ _ hr ↦
   VerifierProgram.NoCommit.reach_commits ((ringPhaseB_follows sh sh.levs s st).noCommit fun ht w hm ↦ by
     rw [ringOps] at hm; simp [List.mem_replicate] at hm) hr
-
 theorem retAll_require_bind {α : Type} {c : Prop} {inst : Decidable c} {f : Unit → VerifierProgram α} {Q : α → Prop}
     (h : c → RetAll Q (f ())) : RetAll Q (@VerifierProgram.require c inst >>= f) := by
   refine RetAll.bind ?_
@@ -334,5 +303,4 @@ theorem retAll_require_bind {α : Type} {c : Prop} {inst : Decidable c} {f : Uni
   · rename_i hc
     exact h hc
   · trivial
-
 end Lvm6

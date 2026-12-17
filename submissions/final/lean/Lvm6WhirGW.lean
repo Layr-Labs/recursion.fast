@@ -1,14 +1,7 @@
--- New for lvm6 (WP W2, second slice). The opening's unconditional specification for the extractor (ASM's
--- `Stmt.openGood6` on `lvm6/W2-asm`): from one commitment, on acceptance the history carries every level's
--- facts — the rounds' `GoodRs` (`Lvm6WhirExc`), the transitions' `OodOK`/`TailBackP`/values, the final
--- polynomial's agreement and claim — each attached to the run of its piece in the history (`OpenSem`). The
--- groups' escapes are the doom specification's (`eRound`, `eOod`, `eQry`, `eFin`, the terminal check's).
 import Lvm6WhirExc
 import Lvm6WhirCommit
-
 /-!
 # The opening for the extractor (W2)
-
 * `RunAt p N N' a h`: `p` ran on the events `[N, N')` of `h`, returning `a` (stable under extension);
   `ret_run_unique`: two returning runs of `p` that prefix the same list coincide (so `OpenSem`'s
   existential decomposition is the run's).
@@ -21,34 +14,25 @@ import Lvm6WhirCommit
   `b = true → OpenSem … (commits h) (h.drop N)`; **`openGood_W1`**: the deployed instance, the
   unfolded `Stmt.openGood6 GWD (whirAt whirP)`.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.Whir
 open scoped ENNReal
-
 /-! ## Runs in a history -/
-
 section Runs
-
 variable {α : Type}
-
 /-- **`p` ran on the events `[N, N')` of `h`**, returning `a`. -/
 def RunAt (p : VerifierProgram α) (N N' : ℕ) (a : α) (h : List Ev) : Prop :=
   N ≤ N' ∧ N' ≤ h.length ∧ p.after ((h.drop N).take (N' - N)) = some (.ret a)
-
 theorem RunAt.append {p : VerifierProgram α} {N N' : ℕ} {a : α} {h : List Ev} (r : RunAt p N N' a h)
     (l : List Ev) : RunAt p N N' a (h ++ l) := by
   obtain ⟨h1, h2, h3⟩ := r
   refine ⟨h1, by simp; omega, ?_⟩
   rwa [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
-
 theorem after_ret_append {p : VerifierProgram α} {l : List Ev} {a : α} (h : p.after l = some (.ret a))
     (e : Ev) (es : List Ev) : p.after (l ++ e :: es) = none := by
   rw [VerifierProgram.after_append, h]
   cases e <;> simp [VerifierProgram.after]
-
 /-- **Returning runs are prefix-free**: two returning runs of `p` that prefix the same list coincide. -/
 theorem ret_run_unique {p : VerifierProgram α} {l₁ l₂ l₁' l₂' : List Ev} {a a' : α}
     (h1 : p.after l₁ = some (.ret a)) (h1' : p.after l₁' = some (.ret a')) (he : l₁ ++ l₂ = l₁' ++ l₂') :
@@ -66,9 +50,7 @@ theorem ret_run_unique {p : VerifierProgram α} {l₁ l₂ l₁' l₂' : List Ev
       simpa using h1'
     · rw [after_ret_append h1' e es] at h1
       exact absurd h1 (by simp)
-
 variable {p : VerifierProgram α} {Pre : List Ev → Prop} {Post : α → List Ev → Prop} {ε L T : ℝ≥0∞}
-
 /-- **Record the run**: from start length `N`, the postcondition also gives the run on `[N, |h|)`. -/
 noncomputable def _root_.LeanVM.Protocol.Compile.Spec.runRec (S : Spec p Pre Post ε L T) (N : ℕ) :
     Spec p (fun h ↦ Pre h ∧ h.length = N) (fun a h ↦ Post a h ∧ RunAt p N h.length a h) ε L T :=
@@ -78,19 +60,16 @@ noncomputable def _root_.LeanVM.Protocol.Compile.Spec.runRec (S : Spec p Pre Pos
         rw [← hp.2]; simp
       refine ⟨by simp [← hp.2], le_rfl, ?_⟩
       rw [e]; exact ha
-
 /-- **Fix the start length**. -/
 noncomputable def _root_.LeanVM.Protocol.Compile.Spec.atLen
     (S : ∀ N, Spec p (fun h ↦ Pre h ∧ h.length = N) Post ε L T) : Spec p Pre Post ε L T :=
   (Spec.exPre (ι := ℕ) (Pre := fun N h ↦ Pre h ∧ h.length = N) S).mono
     (fun h hp ↦ ⟨h.length, hp, rfl⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Frame a fact every extension keeps.** -/
 noncomputable def _root_.LeanVM.Protocol.Compile.Spec.frameAll (S : Spec p Pre Post ε L T)
     (J : List Ev → Prop) (hJ : ∀ h l, J h → J (h ++ l)) :
     Spec p (fun h ↦ Pre h ∧ J h) (fun a h ↦ Post a h ∧ J h) ε L T :=
   S.frame J fun h₀ l _ hj ↦ hJ h₀ l hj
-
 /-- Any program, doom everywhere, potential `0` (ASM's `specTriv`). -/
 def specKeep (p : VerifierProgram α) {εmax : ℝ≥0∞} :
     Spec p (fun _ ↦ True) (fun _ _ ↦ True) εmax 0 0 where
@@ -109,7 +88,6 @@ def specKeep (p : VerifierProgram α) {εmax : ℝ≥0∞} :
   retDoom _ _ _ := by simp
   post _ _ _ := trivial
   bound _ _ _ _ := by simp
-
 open Classical in
 /-- **A terminal check, unconditionally**: from its doom form under `P`, on acceptance `P → Q`. -/
 noncomputable def chkU (q : VerifierProgram Bool) (P Q : Prop) {εmax : ℝ≥0∞}
@@ -119,37 +97,27 @@ noncomputable def chkU (q : VerifierProgram Bool) (P Q : Prop) {εmax : ℝ≥0�
     if hQ : Q then (specKeep q).mono (fun _ h ↦ h) (fun _ _ _ _ _ ↦ hQ) le_rfl le_rfl le_rfl
     else (hq hP).some.mono (fun _ _ ↦ hQ) (fun b _ hb hb' ↦ by simp [hb] at hb') le_rfl le_rfl le_rfl
   else (specKeep q).mono (fun _ h ↦ h) (fun _ _ _ _ hp ↦ absurd hp hP) le_rfl le_rfl le_rfl
-
 theorem take_commits_append {k : ℕ} {h : List Ev} (hk : k ≤ (commits h).length) (l : List Ev) :
     (commits (h ++ l)).take k = (commits h).take k := by
   rw [commits_app, List.take_append_of_le_length hk]
-
 theorem le_commits_append {k : ℕ} {h : List Ev} (hk : k ≤ (commits h).length) (l : List Ev) :
     k ≤ (commits (h ++ l)).length := by
   rw [commits_app, List.length_append]; omega
-
 end Runs
-
 /-! ## A level's transition -/
-
 section Tail
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n n' m' : ℕ} (L : TailIface F n n' m')
-
 /-- `TailBack` at the positions `ps` and `λ` (`TailBack L … v lam = TailBackP L … (L.pos v) lam`). -/
 def TailBackP (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ y : F) (A A' : ℕ) (hi : List F)
     (z : Fin (L.ko + 1) → F) (ps : Fin L.t → Fin n) (lam : F) : Prop :=
   ∀ U ∈ tupleList L.dom' g A' L.d', glued L W z lam ps U = gluedC σ y lam (qVals L f hi ps) →
     coefQ L W σ y z ps (qVals L f hi ps) U = 0 ∧ A ≤ (agree L.dom (L.cand hi U) f).card
-
 /-- **A transition's facts** on the tail's output: OOD separation of the next list, `TailBackP`, and the
 verifier's values are the folded word minus the high part at the positions. -/
 def TailFacts (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ : F) (A A' : ℕ)
     (o : TailOut F L.ko L.t n) : Prop :=
   OodOK L o.z g A' ∧ TailBackP L f g W σ o.y A A' o.hi o.z o.ps o.lam ∧ o.c = qVals L f o.hi o.ps
-
 variable (I : ChalIface F) {εmax : ℝ≥0∞}
-
 /-- **A level's interface, unconditionally**: from `i + 1` commitments, the tail returns with `i + 2` and
 `TailFacts` for the folded word `cur` and the next word `nxt`; the OOD group's escape `eOod`, the query
 group's `eQry` (`card_oodBad_le`, `card_tbad_le`: no doom). -/
@@ -238,15 +206,10 @@ noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
     · exact le_rfl
   · exact Spec.ret (Post := fun o h ↦ (commits h).length = i + 2 ∧
       TailFacts L (cur (commits h)) (nxt (commits h)) W σ A A' o) (o rows)
-
 end Tail
-
 /-! ## The ladder -/
-
 section Ladder
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F) (I : ChalIface F)
-
 /-- **The opening's facts for the extractor** on its local events `l`, the final commitments `cs`, from the
 first level's weight `w`, claim `σ` and start agreement `a`: per level, `l` splits into the runs of the level's
 pieces with their values, and the facts hold on them (rounds `GoodRs`; mid: `TailFacts`; final: the final
@@ -266,9 +229,7 @@ def OpenSem : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → ℕ
         TailFacts M.L (foldsQ M.L.dom ℓ rs (M.word (cs.take (M.i + 1)))) (rest.word (cs.take (M.i + 2)))
           (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) (aOut (fun t ↦ (M.par t).A) a M.t₀ ℓ) M.A' o ∧
         OpenSem rest (M.wGlue (wFolds WI ℓ rs w) o) (gluedC (foldsC ℓ rs σ) o.y o.lam o.c) M.A' cs l₄
-
 variable {WI I} {εmax : ℝ≥0∞}
-
 theorem split_runs {α : Type} {p : VerifierProgram α} {N N' : ℕ} {a : α} {h : List Ev}
     (r : RunAt p N N' a h) :
     h.drop N = (h.drop N).take (N' - N) ++ h.drop N' ∧ p.after ((h.drop N).take (N' - N)) = some (.ret a) := by
@@ -276,7 +237,6 @@ theorem split_runs {α : Type} {p : VerifierProgram α} {N N' : ℕ} {a : α} {h
   refine ⟨?_, h3⟩
   conv_lhs => rw [← List.take_append_drop (N' - N) (h.drop N)]
   rw [List.drop_drop, show N + (N' - N) = N' by omega]
-
 /-- **The ladder, unconditionally** (W2): from `lad.i + 1` commitments at length `N`, on acceptance the
 opening's facts `OpenSem` hold on the events from `N`; every group escapes within `εmax` (`LadOK`). -/
 noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : ℕ) → LadOK I εmax lad a →
@@ -419,19 +379,15 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
     obtain ⟨e1, a1⟩ := split_runs hr1
     obtain ⟨e2, a2⟩ := split_runs hr2
     exact ⟨rs, _, _, e1, a1, hg1, o, _, _, e2, a2, htf, hq hb⟩
-
 end Ladder
-
 /-! ## The deployed instance -/
-
 /-- **The extractor's facts at a shape** (ASM's `GW` of `Stmt.openGood6`): at `P17`'s opening constants, the
 history splits at `N₀` after one commitment, the rest is an accepting run of `whirP cl` for some claim
-`cl`, and `OpenSem` holds on it (level 0 from W1's start agreement `528103 − 6`); elsewhere `True`. -/
+`cl`, and `OpenSem` holds on it (level 0 from W1's start agreement `529622 − 6`); elsewhere `True`. -/
 def GWD (sh : Shape) (h : List Ev) : Prop :=
   openKey sh = true → ∃ N₀ cl, (commits (h.take N₀)).length = 1 ∧
     (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) (commits h) (h.drop N₀)
-
+    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (529622 - 6) (commits h) (h.drop N₀)
 /-- **`Stmt.openGood6 GWD (whirAt whirP)`** (unfolded; ASM's `Stmt.openGood6` is on `lvm6/W2-asm`): from
 one commitment the deployed opening accepts only on histories with `GWD`, each group's escape at most `εI`. -/
 theorem openGood_W1 : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ (commits h).length = 1)
@@ -448,24 +404,21 @@ theorem openGood_W1 : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ 
         refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
         have hi : ladD.i + 1 = 1 := rfl
         rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
+    exact (((ladSpecU ladD (529622 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
       le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
         (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
           (fun b h hp hb _ ↦ ⟨N, cl, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
   · have e : whirAt whirP sh cl = .fail := ite_eq_right hk
     rw [e]
     exact ⟨Spec.fail⟩
-
 /-- **`GWD` at a given claim** (RG's F-RG-1): the opening's facts for the claim `cl` it was run on, so that the
 extractor can match them with the ring phase's batched claim (ASM's `Stmt.openGoodC`). -/
 def GWDc (sh : Shape) (cl : StackClaim6) (h : List Ev) : Prop :=
   openKey sh = true → ∃ N₀, (commits (h.take N₀)).length = 1 ∧
     (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) (commits h) (h.drop N₀)
-
+    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (529622 - 6) (commits h) (h.drop N₀)
 theorem GWDc.gwD {sh : Shape} {cl : StackClaim6} {h : List Ev} (hc : GWDc sh cl h) : GWD sh h :=
   fun hk ↦ let ⟨N, h1, h2, h3⟩ := hc hk; ⟨N, cl, h1, h2, h3⟩
-
 /-- **`Stmt.openGoodC GWDc (whirAt whirP)`** (unfolded): `openGood_W1` with the claim as a parameter. -/
 theorem openGood_W1C : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ (commits h).length = 1)
     (fun b h ↦ b = true → GWDc sh cl h) Lvm6.εI 0 0) := by
@@ -481,12 +434,11 @@ theorem openGood_W1C : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦
         refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
         have hi : ladD.i + 1 = 1 := rfl
         rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
+    exact (((ladSpecU ladD (529622 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
       le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
         (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
           (fun b h hp hb _ ↦ ⟨N, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
   · have e : whirAt whirP sh cl = .fail := ite_eq_right hk
     rw [e]
     exact ⟨Spec.fail⟩
-
 end Lvm6.Whir

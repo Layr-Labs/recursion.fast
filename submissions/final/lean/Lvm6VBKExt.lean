@@ -1,31 +1,20 @@
--- New for H6 (shape B, helper L1f): the B opening facts on available version-3 logs of the final certificate
--- `K3 … KB` (the analogue of `ext_of_avail3`): `final_good` at `K3`, `Ex3_on` to shape B's replay, and `SIB`'s
--- post-condition (`ExtB`'s pinned history and `RGB`'s tied multiaffine claim with `GWB`), `IDB = IDBc` by `rfl`.
 import Lvm6VBK
 import Lvm6UnionBExtB
-
 /-!
 # The B opening facts on available logs
-
 * `ext_of_availG` (any program with B's specification), **`ext_of_availB`**: on a version-3 proof, an available log of `K3 … KB` whose replay is `(x, h)` gives
   `IDB.pinned h` and a tied multiaffine claim with `GWB`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.VB
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.T Lvm6.Cert
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open scoped NNReal ENNReal
-
 section Gen
-
 variable (P : List UInt8 → VerifierProgram Bool)
   (SI : ∀ x, Spec (P x) (fun h ↦ h = []) (fun b h ↦ b = true → ExtB (V.iBdep (hdrView P17B x)) h ∧ RGB h)
     ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0)
   (hF : ∀ x, Follows (P x) (opsOf (levsB P17B) (sched6B P17B))) (hB : V.staticOk6 V.base6 = true) (vk : Digest)
-
 /-- **On an available version-3 log, the replayed history carries the B opening facts** (any program `P` with
 shape B's specification, following B's operations). -/
 theorem ext_of_availG (L : Log) (c : Digest) (π : Proof) (x : List UInt8) (h : List Ev) (hb : isB π = true)
@@ -55,9 +44,7 @@ theorem ext_of_availG (L : Log) (c : Digest) (π : Proof) (x : List UInt8) (h : 
     exact hBd (Or.inl hD)
   obtain ⟨⟨hp, -⟩, hrg⟩ := (SI x).post (VerifierProgram.reach_nil_iff.2 hr) ha hD rfl
   exact ⟨hp, hrg⟩
-
 end Gen
-
 /-- **`ext_of_availG` at shape B's certificate `KB`.** -/
 theorem ext_of_availB (hB : V.staticOk6 V.base6 = true) (vk : Digest) (L : Log) (c : Digest) (π : Proof)
     (x : List UInt8) (h : List Ev) (hb : isB π = true)
@@ -67,5 +54,4 @@ theorem ext_of_availB (hB : V.staticOk6 V.base6 = true) (vk : Digest) (L : Log) 
     Whir.IDB.pinned h ∧ ∃ cl : StackClaim6, cl.Multiaffine 23 ∧
       (∀ q ∈ Whir.IDB.ball h, cl.Holds 23 q → q ∈ Whir.IDB.cands h) ∧ Whir.GWB cl h :=
   ext_of_availG P₂ (SIB hB) followsP₂ hB vk L c π x h hb hμ hacc hE
-
 end Lvm6.VB

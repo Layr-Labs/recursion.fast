@@ -1,26 +1,17 @@
--- Vendored for lvm6 (WP M1) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerFoldRel.lean` @ fdb317982 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerFoldRel
-
   The fold round's escape count relativised to a predicate on pairs of tuples, pulled back to the
   fold's tuples through the pairs near them.
 -/
-
 import Lvm6AffFold
 import Lvm6AffLemma43
-
 /-!
 # An affine fold round, relativised
-
 `card_foldBad_le` (`lem:fold-list`) counts the challenges `(α, β)` after which some tuple of
 `lst(fold; A, d)` satisfies the new claim, when every pair of `lst(f, g; A − 1, d)` violates the
 old one. The agreement-set extractor's invariant only asks this of the pairs satisfying a
 predicate `Bp` (those whose descent is bad), and of the fold's tuples all of whose near pairs
 satisfy it:
-
 * `NearPair dom f g d S p`: both halves of `p` have degree at most `d` and agree with `(f, g)` on
   all of `S` but at most one point, the agreement loss of `thm:mca-affine`.
 * `foldBadR`: the challenges after which a tuple `P` of the fold's list, every near pair of whose
@@ -30,18 +21,12 @@ satisfy it:
   pairs, `P`'s MCA witness is a near pair, so it satisfies `Bp`, and the count is
   `card_foldBad_le`'s over the pairs satisfying `Bp`.
 * `card_foldBadR_le_nAff'`: with the unconditional MCA count, `nAff + 2 jl n (A − 1) d |F|`.
-
 With `Bp` true this is `card_foldBad_le`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {F : Type*} [Field F] [Fintype F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι] [Fintype ρ]
-
 open Classical in
 /-- **A near pair**: `p = (F, G)` has both halves of degree at most `d`, and agrees with `(f, g)`
 on all of `S` but at most one point. -/
@@ -49,7 +34,6 @@ def NearPair (dom : ι ↪ F) (f g : ρ → ι → F) (d : ℕ) (S : Finset ι)
     (p : (ρ → F[X]) × (ρ → F[X])) : Prop :=
   DegLE d p.1 ∧ DegLE d p.2 ∧
     (S.filter fun x ↦ ∃ r, (p.1 r).eval (dom x) ≠ f r x ∨ (p.2 r).eval (dom x) ≠ g r x).card ≤ 1
-
 open Classical in
 /-- **The fold round's relativised escapes**: the challenges `(α, β)` after which some tuple of
 `lst(fold; A, d)`, every near pair of whose agreement set satisfies `Bp`, satisfies the new
@@ -60,9 +44,7 @@ noncomputable def foldBadR (dom : ι ↪ F) (f g : ρ → ι → F) (A d : ℕ)
   univ.filter fun t ↦ ∃ P ∈ tupleList dom (foldW dom f g t.1 t.2) A d,
     (∀ p, NearPair dom f g d (agree dom P (foldW dom f g t.1 t.2)) p → Bp p) ∧
       ClaimHolds Λ₀ Λ₁ t.1 t.2 c u₀ v c₀ c₁ P
-
 variable [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ}
-
 /-- **`lem:fold-list`, relativised.** Let every pair of `lst(f, g; A - 1, d)` satisfying `Bp`
 violate the claim `Λ₀ F + Λ₁ G = c`. For every table `u₀ v c₀ c₁`, at most
 `|excSet(g, f)| + 2 jl n (A - 1) d |F|` challenges `(α, β)` let a tuple of `lst(fold; A, d)`, all
@@ -140,7 +122,6 @@ theorem card_foldBadR_le (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
         gcongr
         exact (card_filter_le _ _).trans (card_pairList_le_jl dom f g (A - 1) d hgap)
     _ = _ := by ring
-
 /-- **One affine fold round, relativised and unconditional**: at most
 `nAff + 2 jl n (A - 1) d |F|` escapes. -/
 theorem card_foldBadR_le_nAff' (p : ℕ) [Fact p.Prime] [CharP F p] {m D B : ℕ}
@@ -157,6 +138,5 @@ theorem card_foldBadR_le_nAff' (p : ℕ) [Fact p.Prime] [CharP F p] {m D B : ℕ
       ≤ ((excSet dom g f d A).card : ℚ) +
           2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by exact_mod_cast h
     _ ≤ _ := by gcongr
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

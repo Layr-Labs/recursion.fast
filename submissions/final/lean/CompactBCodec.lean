@@ -1,53 +1,37 @@
--- Pruned 32-byte Merkle multiproof codec for Shape B (`CompactB`).
--- Decodes deduplicated leaf rows and pruned Merkle sibling digests from a byte stream,
--- replays all leaf and internal node oracle queries in level-major order, and proves
--- both a query-count bound and opening-by-opening `OProg.runLog` replay equivalence
--- with `Lvm6.V.openN` / `Lvm6.V.climbN`.
 import Lvm6VDrive
 import Std.Data.HashMap
-
 set_option autoImplicit false
-
 namespace Lvm6.CompactB
-
 open RecursionFast Lvm Lvm6.V
-
 /-- Byte stream reader over the compact multiproof payload. -/
 structure Reader where
   input : ByteArray
   next : Nat
-
 def Reader.take (r : Reader) (n : Nat) : Option (ByteArray × Reader) :=
   if r.next + n ≤ r.input.size then
     some (r.input.extract r.next (r.next + n), { r with next := r.next + n })
   else none
-
 /-- Read a full 32-byte digest from the payload stream. -/
 def Reader.digest (r : Reader) : Option (Digest × Reader) :=
   if r.next + 32 ≤ r.input.size then
     some (Lvm.digestAt r.input r.next, { r with next := r.next + 32 })
   else none
-
 /-- One opening being reconstructed bottom-up. -/
 structure Prefix where
   position : Nat
   row : ByteArray
   current : Digest
   siblingsRev : List Digest
-
 def Prefix.key (level : Nat) (p : Prefix) : Nat :=
   p.position >>> level
-
 /-- Parent hash input matching `Lvm6.V.climbN` (`bit = false` -> `cur || sib`, `bit = true` -> `sib || cur`). -/
 def branchInput (bit : Bool) (cur sib : Digest) : ByteArray :=
   if bit then Lvm.digestBytes sib ++ Lvm.digestBytes cur
   else Lvm.digestBytes cur ++ Lvm.digestBytes sib
-
 /-- Sequential map over `OProg`. -/
 def mapO {α β : Type} (f : α → OProg β) : List α → OProg (List β)
   | [] => .ret []
   | x :: xs => (f x).bind fun y => (mapO f xs).bind fun ys => .ret (y :: ys)
-
 private def rowData (rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArray)
     (r : Reader) : Option (ByteArray × Std.HashMap Nat ByteArray × Reader) :=
   match table.get? p with
@@ -55,7 +39,6 @@ private def rowData (rowBytes : Nat) (p : Nat) (table : Std.HashMap Nat ByteArra
   | none => do
     let (row, next) ← r.take rowBytes
     if row.size = rowBytes then some (row, table.insert p row, next) else none
-
 def readRowsAux (rowBytes : Nat) :
     List Nat → Std.HashMap Nat ByteArray → Reader → Option (List (Nat × ByteArray) × Reader)
   | [], _, r => some ([], r)
@@ -63,12 +46,10 @@ def readRowsAux (rowBytes : Nat) :
     let (row, known, next) ← rowData rowBytes p table r
     let (out, reader) ← readRowsAux rowBytes ps known next
     pure ((p, row) :: out, reader)
-
 /-- Read one row at the first occurrence of its position and reuse it on repeats. -/
 def readRows (rowBytes : Nat) (ps : List Nat) (r : Reader) :
     Option (List (Nat × ByteArray) × Reader) :=
   readRowsAux rowBytes ps {} r
-
 /-- Collect all current-level digests keyed by `position >>> level`, verifying consistency on repeats. -/
 def rememberCurrent (level : Nat) (ps : List Prefix) : Option (Std.HashMap Nat Digest) := do
   let mut known : Std.HashMap Nat Digest := {}
@@ -80,7 +61,6 @@ def rememberCurrent (level : Nat) (ps : List Prefix) : Option (Std.HashMap Nat D
     else
       known := known.insert key p.current
   pure known
-
 private def siblingData (level : Nat) (p : Prefix) (known : Std.HashMap Nat Digest)
     (r : Reader) : Option (Digest × Std.HashMap Nat Digest × Reader) :=
   let key := p.key level ^^^ 1
@@ -89,7 +69,6 @@ private def siblingData (level : Nat) (p : Prefix) (known : Std.HashMap Nat Dige
   | none => do
     let (d, next) ← r.digest
     pure (d, known.insert key d, next)
-
 def assignSiblings (level : Nat) :
     List Prefix → Std.HashMap Nat Digest → Reader → Option (List (Prefix × Digest) × Reader)
   | [], _, r => some ([], r)
@@ -97,19 +76,15 @@ def assignSiblings (level : Nat) :
     let (sibling, known, next) ← siblingData level p table r
     let (out, reader) ← assignSiblings level ps known next
     pure ((p, sibling) :: out, reader)
-
 def readSiblings (level : Nat) (ps : List Prefix) (r : Reader) :
     Option (List (Prefix × Digest) × Reader) := do
   let known ← rememberCurrent level ps
   assignSiblings level ps known r
-
 def hashLeaf (p : Nat × ByteArray) : OProg Prefix :=
   .query p.2 fun digest => .ret ⟨p.1, p.2, digest, []⟩
-
 def hashParent (level : Nat) (p : Prefix × Digest) : OProg Prefix :=
   .query (branchInput (p.1.position.testBit level) p.1.current p.2) fun digest =>
     .ret { p.1 with current := digest, siblingsRev := p.2 :: p.1.siblingsRev }
-
 def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefix × Reader))
   | 0, _, ps, r => .ret (some (ps, r))
   | left + 1, level, ps, r =>
@@ -117,16 +92,13 @@ def climb : Nat → Nat → List Prefix → Reader → OProg (Option (List Prefi
     | none => .ret none
     | some (next, reader) =>
       (mapO (hashParent level) next).bind fun hashed => climb left (level + 1) hashed reader
-
 /-- Decode and authenticate a batch of `ps` openings of depth `depth` and leaf size `rowBytes`. -/
 def openCompressed (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
     OProg (Option (List Prefix × Reader)) :=
   match readRows rowBytes ps r with
   | none => .ret none
   | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
-
 /-! ## Basic structural lemmas -/
-
 theorem OProg.runLog_bind {α β : Type} (L : Log) (p : OProg α) (f : α → OProg β) :
     (p.bind f).runLog L = (p.runLog L).bind fun a => (f a).runLog L := by
   induction p with
@@ -136,24 +108,20 @@ theorem OProg.runLog_bind {α β : Type} (L : Log) (p : OProg α) (f : α → OP
     cases L.find? fun e => e.1 = q with
     | none => rfl
     | some e => exact ih e.2
-
 /-- Pure evaluation of an `OProg` under an oracle `H`. -/
 def evalOracle {γ : Type} (H : ByteArray → Digest) : OProg γ → γ
   | .ret a => a
   | .query q k => evalOracle H (k (H q))
-
 theorem evalOracle_bind {α β : Type} (H : ByteArray → Digest) (p : OProg α) (f : α → OProg β) :
     evalOracle H (p.bind f) = evalOracle H (f (evalOracle H p)) := by
   induction p with
   | ret a => rfl
   | query q k ih => exact ih (H q)
-
 theorem OProg.queries_bind {α β : Type} (H : ByteArray → Digest) (p : OProg α) (f : α → OProg β) :
     ((p.bind f).queries H).length = (p.queries H).length + ((f (evalOracle H p)).queries H).length := by
   induction p with
   | ret a => simp [OProg.bind, OProg.queries, evalOracle]
   | query q k ih => simp [OProg.bind, OProg.queries, evalOracle, ih]; omega
-
 theorem evalOracle_mapO {α β : Type} (H : ByteArray → Digest) (f : α → OProg β) (xs : List α)
     (hf : ∀ x, ((f x).queries H).length = 1) :
     ((mapO f xs).queries H).length = xs.length ∧
@@ -171,7 +139,6 @@ theorem evalOracle_mapO {α β : Type} (H : ByteArray → Digest) (f : α → OP
       simp only [mapO, evalOracle_bind, evalOracle]
     rw [hq, hf x, ih.1, he, List.length_cons, List.length_cons, ih.2]
     exact ⟨by omega, rfl⟩
-
 theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Nat ByteArray)
     (r : Reader) (out : List (Nat × ByteArray)) (next : Reader)
     (ok : readRowsAux rowBytes ps tbl r = some (out, next)) :
@@ -211,7 +178,6 @@ theorem readRowsAux_props (rowBytes : Nat) (ps : List Nat) (tbl : Std.HashMap Na
         rcases List.mem_cons.mp hx with rfl | hx'
         · exact hrowSz
         · exact hsz x hx'
-
 theorem assignSiblings_firsts (level : Nat) (ps : List Prefix) (tbl : Std.HashMap Nat Digest)
     (r : Reader) (out : List (Prefix × Digest)) (next : Reader)
     (ok : assignSiblings level ps tbl r = some (out, next)) :
@@ -230,16 +196,13 @@ theorem assignSiblings_firsts (level : Nat) (ps : List Prefix) (tbl : Std.HashMa
         simp [assignSiblings, hsib, htail] at ok
         obtain ⟨rfl, rfl⟩ := ok
         simp [ih known reader os r' htail]
-
 theorem readSiblings_firsts (level : Nat) (ps : List Prefix) (r : Reader)
     (out : List (Prefix × Digest)) (next : Reader)
     (ok : readSiblings level ps r = some (out, next)) :
     out.map Prod.fst = ps := by
   obtain ⟨known, _, h⟩ := Option.bind_eq_some_iff.mp ok
   exact assignSiblings_firsts level ps known r out next h
-
 /-! ## Query count bound -/
-
 theorem climb_queries_le (H : ByteArray → Digest) :
     ∀ (left level : Nat) (ps : List Prefix) (r : Reader),
       ((climb left level ps r).queries H).length ≤ ps.length * left
@@ -261,7 +224,6 @@ theorem climb_queries_le (H : ByteArray → Digest) :
       rw [hm.1, hlen]
       have : ps.length + ps.length * left = ps.length * (left + 1) := by ring
       omega
-
 theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : Nat) (ps : List Nat) (r : Reader) :
     ((openCompressed depth rowBytes ps r).queries H).length ≤ ps.length * (1 + depth) := by
   unfold openCompressed
@@ -279,9 +241,7 @@ theorem openCompressed_queries_le (H : ByteArray → Digest) (depth rowBytes : N
     rw [hm.1, hlen]
     have : ps.length + ps.length * depth = ps.length * (1 + depth) := by ring
     omega
-
 /-! ## `runLog` replay correspondence with `Lvm6.V.climbN` / `openN` -/
-
 /-- A climb of `n` steps starting at `level`, position `pos`, digest `cur`, along `sibs`, reaching `top`,
 replays against `L` (every parent query is answered by `L`). -/
 def ClimbLog (L : Log) : Nat → Nat → Nat → Digest → List Digest → Digest → Prop
@@ -290,7 +250,6 @@ def ClimbLog (L : Log) : Nat → Nat → Nat → Digest → List Digest → Dige
     ∃ e, (L.find? fun x => x.1 = branchInput (pos.testBit level) cur s) = some e ∧
       ClimbLog L n (level + 1) pos e.2 ss top
   | _, _, _, _, _, _ => False
-
 theorem ClimbLog.snoc {L : Log} :
     ∀ {n level pos cur ss mid s e},
       ClimbLog L n level pos cur ss mid →
@@ -302,13 +261,11 @@ theorem ClimbLog.snoc {L : Log} :
   | n + 1, level, pos, cur, s₀ :: ss, mid, s, e, ⟨e₀, h0, hrest⟩, he => by
     refine ⟨e₀, h0, ClimbLog.snoc hrest ?_⟩
     simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using he
-
 /-- A reconstructed `Prefix` at depth `level` replays cleanly in `L`. -/
 def PrefixOk (L : Log) (rowBytes level : Nat) (p : Prefix) : Prop :=
   p.row.size = rowBytes ∧ p.siblingsRev.length = level ∧
     ∃ e₀, (L.find? fun x => x.1 = p.row) = some e₀ ∧
       ClimbLog L level 0 p.position e₀.2 p.siblingsRev.reverse p.current
-
 theorem mapO_runLog {α β : Type} (L : Log) (f : α → OProg β) :
     ∀ (xs : List α) (ys : List β),
       (mapO f xs).runLog L = some ys →
@@ -321,7 +278,6 @@ theorem mapO_runLog {α β : Type} (L : Log) (f : α → OProg β) :
     simp [OProg.runLog] at hret
     subst hret
     exact .cons hy (mapO_runLog L f xs ys' hys)
-
 theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
     ∀ (left level : Nat) (ps : List Prefix) (r : Reader) (out : List Prefix) (r' : Reader),
       (∀ p ∈ ps, PrefixOk L rowBytes level p) →
@@ -378,7 +334,6 @@ theorem climb_runLog_ok (L : Log) (rowBytes : Nat) :
       obtain ⟨hpos', hok'⟩ := climb_runLog_ok L rowBytes left (level + 1) hashed reader out r' hnextOk hrest
       refine ⟨hpos'.trans hpos, ?_⟩
       simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hok'
-
 /-- **Main replay theorem for `openCompressed`**: every accepted compact batch yields
 prefixes in exact query order whose leaves and Merkle paths replay in `L`. -/
 theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat) (r : Reader)
@@ -421,13 +376,10 @@ theorem openCompressed_runLog_ok (L : Log) (depth rowBytes : Nat) (ps : List Nat
       exact hmem hf hsz0
     obtain ⟨hpos2, hok2⟩ := climb_runLog_ok L rowBytes depth 0 heads next out r' hok0 hclimb
     exact ⟨by rw [hpos2, hpos1, hpos0], by simpa using hok2⟩
-
 /-! ## Bridging `ClimbLog` to `Lvm6.V.climbN` -/
-
 theorem testBit_eq_div_mod (pos level : Nat) :
     (pos.testBit level = false ↔ (pos / 2 ^ level) % 2 = 0) := by
   simp [Nat.testBit, Nat.shiftRight_eq_div_pow]
-
 theorem climbN_of_ClimbLog (L : Log) (raw : ByteArray) :
     ∀ (n level pos : Nat) (cur top : Digest) (sibs : List Digest) (off : Nat)
       (k : Digest → Nat → OProg Bool),
@@ -474,5 +426,4 @@ theorem climbN_of_ClimbLog (L : Log) (raw : ByteArray) :
         simpa using h1)
       have hend : off + 32 + 32 * n = off + 32 * (n + 1) := by omega
       rwa [hend] at ih
-
 end Lvm6.CompactB

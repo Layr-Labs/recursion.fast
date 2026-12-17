@@ -1,6 +1,3 @@
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBComplete.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Nat.Cast.Order.Field
 import LvmJBClearedJet
@@ -19,35 +16,20 @@ import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Algebra.Polynomial.Bivariate
 import Mathlib.FieldTheory.Finite.Extension
--- (GOLF2 import pruning: dropped LvmJBMutual: unused by this module.)
-
--- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmNodeSoundTOff`, outside its import closure.)
-
--- ===== merged from `LvmJBColumnBound` (GOLF module merge: `LvmJBColumnBound.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBColumnBound.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # The coordinate polynomials `ĝ_x` and the column bound
-
 For each coordinate `x` of the evaluation domain the branch argument compares the
 cleared jet with the received word:
-
   `ĝ_x = γ̂(dom x - x₀) - ξ^(2k) · (u₀ x + Z · u₁ x)  ∈  A = F[Z][T]`.
-
 By construction `ĝ_x` vanishes at a branch point `(z, t_z)` exactly when the proximate
 `p_z` agrees with the word at `x` (`clearedJet_spec_exp`), so `ĝ_x` converts the
 agreement pattern into an algebraic incidence between `H` and `ĝ_x`.
-
 Two things are needed about it, and both are here.
-
 * **Size.**  `size_ghat_exp`: the `T`-degree and `Z`-height of `ĝ_x` are `O(r)` — a direct
   consequence of the ledger estimate.  With `mα = 1, mR = 0` for the `T`-degree and
   `mα = 0, mR = D_Z` for the `Z`-height this reads `O(r·D_Y)` and `O(r·D_Z)`, and it is
   what turns the column bound into `O(r·D_Y·D_Z)` rather than something involving `D_X`.
-
 * **Divisibility.**  `dvd_of_resultant_eq_zero`: for an irreducible primitive branch
   factor `H`, a vanishing resultant forces `H ∣ ĝ_x` outright.  This is what upgrades the
   conclusion of the incidence count — "the resultant vanishes at more than `r`
@@ -56,21 +38,14 @@ Two things are needed about it, and both are here.
   common factor there, and primality of `H` in the UFD `F[Z][T]` brings the divisibility
   back down without any denominator bookkeeping.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 /-! ### Size calculus -/
-
 namespace SizeSystem
-
 variable {A : Type*} [CommRing A] (SS : SizeSystem A)
-
 theorem sub {g h : A} {m : ℕ} (hg : SS.P g m) (hh : SS.P h m) : SS.P (g - h) m := by
   rw [sub_eq_add_neg]
   exact SS.add hg (SS.neg hh)
-
 /-- Evaluating a polynomial of degree at most `r` costs `r` times the size of the
 argument. -/
 theorem eval_le {γ : A[X]} {r mγ mw : ℕ} (hdeg : γ.natDegree ≤ r)
@@ -82,20 +57,14 @@ theorem eval_le {γ : A[X]} {r mγ mw : ℕ} (hdeg : γ.natDegree ≤ r)
   refine SS.mono (SS.mul (hc i) (SS.pow hw i)) ?_
   have : i * mw ≤ r * mw := Nat.mul_le_mul_right _ hik
   omega
-
 end SizeSystem
-
 /-! ### The coordinate polynomials -/
-
 section Ghat
-
 variable {A : Type*} [CommRing A]
-
 /-- The coordinate polynomial with an explicit clearing exponent: the cleared jet
 evaluated at the coordinate, minus the correspondingly cleared received value. -/
 def ghatExp (γ : A[X]) (ξ : A) (E : ℕ) (w val : A) : A :=
   γ.eval w - ξ ^ E * val
-
 /-- Size bound for a coordinate polynomial with an arbitrary clearing exponent. -/
 theorem size_ghat_exp (SS : SizeSystem A) {γ : A[X]} {ξ w val : A}
     {r E mγ mw mξ mval m : ℕ}
@@ -105,15 +74,10 @@ theorem size_ghat_exp (SS : SizeSystem A) {γ : A[X]} {ξ w val : A}
     SS.P (ghatExp γ ξ E w val) m := by
   refine SS.sub (SS.mono (SS.eval_le hdeg hc hw) h1)
     (SS.mono (SS.mul (SS.pow hξ _) hval) h2)
-
 end Ghat
-
 /-! ### Sizes of the structural constants -/
-
 section Slice
-
 variable {A : Type*} [CommRing A]
-
 /-- The `U = 0` slice of `P`, evaluated at `a₀`, costs one coefficient size plus `d`
 substitutions. -/
 theorem size_slice_eval (SS : SizeSystem A) (P : A[X][X]) (a₀ : A) {d mR mα : ℕ}
@@ -131,7 +95,6 @@ theorem size_slice_eval (SS : SizeSystem A) (P : A[X][X]) (a₀ : A) {d mR mα :
   refine SS.mono (SS.mul (hP j) (SS.pow ha j)) ?_
   have : j * mα ≤ d * mα := Nat.mul_le_mul_right _ hjd
   omega
-
 /-- Sharp size of the simple-root coefficient: the first Hasse derivative lowers the
 `Y`-degree by one, so evaluating it costs only `d-1` powers of the initial root. -/
 theorem size_xi_refined (SS : SizeSystem A) (R₀ : A[X][X]) (a₀ : A) {d mR mα : ℕ}
@@ -144,18 +107,12 @@ theorem size_xi_refined (SS : SizeSystem A) (R₀ : A[X][X]) (a₀ : A) {d mR m�
       rw [hasseDeriv_coeff, ← nsmul_eq_mul]
     rw [hc, Polynomial.coeff_smul]
     exact SS.nsmul (hR (j + 1) 0) _
-
 end Slice
-
 /-! ### From a vanishing resultant to divisibility -/
-
 section Divisibility
-
 variable {Rz : Type*} [CommRing Rz] [IsDomain Rz] [UniqueFactorizationMonoid Rz]
   [Nonempty (NormalizedGCDMonoid Rz)]
-
 /-- **A vanishing resultant against an irreducible primitive factor forces divisibility.**
-
 This is the exact converse the incidence count needs.  Over the fraction field a zero
 resultant means the two polynomials are not coprime (`resultant_eq_zero_iff`); Gauss's
 lemma keeps `H` irreducible there, so `H` divides `g` in `Frac(Rz)[T]`; clearing the
@@ -180,7 +137,6 @@ theorem dvd_of_resultant_eq_zero (H g : Rz[X]) (hprim : H.IsPrimitive)
     · exact hdvd
     · exact ((resultant_eq_zero_iff.mp h0).2 (hirrK.coprime_iff_not_dvd.mpr hdvd)).elim
   obtain ⟨q', hq'⟩ := hdvdK
-  -- Clear the denominator of the cofactor.
   obtain ⟨b, hb, hbq⟩ :=
     IsLocalization.integerNormalization_spec (nonZeroDivisors Rz) (S := K) q'
   set q := IsLocalization.integerNormalization (nonZeroDivisors Rz) (S := K) q' with hq
@@ -191,7 +147,6 @@ theorem dvd_of_resultant_eq_zero (H g : Rz[X]) (hprim : H.IsPrimitive)
     rw [Polynomial.map_mul, Polynomial.map_mul, hbq, hsmul, map_C, hq']
     ring
   have hHq : H * q = C b * g := Polynomial.map_injective φ hinj hmul
-  -- `H` is prime, and cannot divide a nonzero constant.
   have hprime : Prime H := UniqueFactorizationMonoid.irreducible_iff_prime.mp hirr
   have hdvdmul : H ∣ C b * g := ⟨q, hHq.symm⟩
   rcases hprime.dvd_or_dvd hdvdmul with hcb | hg
@@ -201,36 +156,21 @@ theorem dvd_of_resultant_eq_zero (H g : Rz[X]) (hprim : H.IsPrimitive)
     simp only [natDegree_C] at this
     omega
   · exact hg
-
 end Divisibility
-
 end JBAgreement
 end
--- ===== end of `LvmJBColumnBound` =====
-
--- ===== merged from `LvmJBSharpClearedJet` (GOLF module merge: `LvmJBSharpClearedJet.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBSharpClearedJet.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Sharp cleared Newton jets
-
 This file instantiates the derivative-sensitive ledger and clears the `r`-jet with
 the common exponent `2*r`.  If `slope` bounds both the derivative-sensitive base and
 the simple-root coefficient, every coefficient of the cleared jet has size at most
 `2*r*slope`.  This is the local estimate behind the sharp `4*r` skeleton capacity.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section
-
 variable {A : Type*} [CommRing A] [IsDomain A]
-
 /-- A cleared jet with the sharp derivative-sensitive size bound. -/
 theorem exists_sharpClearedJet {Idx : Type*} [Nonempty Idx]
     (SS : Idx → SizeSystem A) (R₀ : A[X][X]) (a₀ : A) (d r : ℕ)
@@ -362,94 +302,66 @@ theorem exists_sharpClearedJet {Idx : Type*} [Nonempty Idx]
     rcases Nat.eq_zero_or_pos i with rfl | hipos
     · rw [hcoeff0, if_pos rfl, hc, ← pow_mul, sub_self]
     · rw [hcoeffs i hipos (by omega), if_neg (by omega), sub_zero]
-
 end
-
 end JBAgreement
 end
--- ===== end of `LvmJBSharpClearedJet` =====
-
--- ===== merged from `LvmJBBranch` (GOLF module merge: `LvmJBBranch.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBBranch.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # §3: the branch argument
-
 This file assembles the finite-jet argument for a single branch.  The input is a
 separable branch `R₀` (recentered at a good slice `x₀`, over `A = F[Z][T]` with the
 free initial root `T`), an irreducible fiber factor `H`, and the proximates it
 explains; the output is a set of more than `k` *good coordinates* at which every
 proximate simultaneously matches the received word.
-
 Two refinements over the naive assembly make the statement general enough to cover the
 inseparable case (§6.6) with no separability hypothesis anywhere:
-
 * **The jet order `κ` and the code dimension `k` are decoupled.**  For an inseparable
   factor the machinery runs on the separable core with proximates `q_z = p_z^{p^f}`;
   `κ = k·p^f` is a conservative truncation order, while the incidence count only needs
   `k` good coordinates because final interpolation happens *after* untwisting each
   coordinate value.  Quantitatively this supports the `η³` bound: the column
   bound is `(2κ+1)·deg_Y(S)·D_Z ≈ 2k·deg_Y(P)·D_Z`, with the `p^f` cancelling.
-
 * **The word value is `w₀ + Z^M·w₁`.**  In the separable case `M = 1`; for the
   inseparable case `M = p^f` and `w_i = u_i^{p^f}`, which is how the affine structure
   survives the Frobenius twist.
-
 * **The fiber factor `H` is an input**, not `R₀`'s own fiber: the fiber of an
   irreducible branch need not be irreducible, so the caller selects (by pigeonhole) an
   irreducible factor of it vanishing on the bucket.  The full fiber is still what the
   cleared-jet specialisation kills, and that is derived from `hroot` internally.
-
 The argument: `exists_sharpClearedJet` (the Newton-skeleton estimate) →
 `clearedJet_spec_exp` (the
 specialised jet is the proximate) → row bound `n - e` and resultant column bound →
 `card_exceptional_ge` → `dvd_of_resultant_eq_zero` at each exceptional coordinate.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section Assembly
-
 variable {F : Type*} [Field F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- The two size systems on `A = F[Z][T]` used simultaneously: the `Z`-height and the
 `T`-degree.  Indexing them by `Bool` lets one application of `exists_sharpClearedJet` deliver
 both bounds for the *same* cleared jet. -/
 noncomputable def sizePair (F : Type*) [Field F] : Bool → SizeSystem (F[X][X]) :=
   fun b => cond b (degreeSizeSystem (F[X])) (heightSizeSystem F)
-
 /-- The twisted coordinate value `w₀ x + Z^M · w₁ x`, as an element of `A = F[Z][T]`. -/
 noncomputable def wordVal (M : ℕ) (a b : F) : F[X][X] :=
   C (Polynomial.C a + Polynomial.X ^ M * Polynomial.C b)
-
 /-- A scalar of `F`, as an element of `A = F[Z][T]`. -/
 noncomputable def scal (a : F) : F[X][X] := C (Polynomial.C a)
-
 @[simp] lemma spec_scal (z t a : F) : spec z t (scal a) = a := by
   simp [spec, scal]
-
 @[simp] lemma spec_wordVal (M : ℕ) (z t a b : F) :
     spec z t (wordVal M a b) = a + z ^ M * b := by
   rw [wordVal, spec_apply, eval₂_C]
   simp
   ring
-
 lemma natDegree_scal_le (a : F) : (scal a).natDegree ≤ 0 := le_of_eq (natDegree_C _)
-
 lemma natDegree_wordVal_le (M : ℕ) (a b : F) : (wordVal M a b).natDegree ≤ 0 :=
   le_of_eq (natDegree_C _)
-
 lemma isHeightLE_scal (a : F) : IsHeightLE (scal a) 0 := by
   intro i
   rw [scal, coeff_C]
   split_ifs <;> simp
-
 lemma isHeightLE_wordVal (M : ℕ) (a b : F) : IsHeightLE (wordVal M a b) M := by
   intro i
   rw [wordVal, coeff_C]
@@ -458,14 +370,11 @@ lemma isHeightLE_wordVal (M : ℕ) (a b : F) : IsHeightLE (wordVal M a b) M := b
     refine le_trans (natDegree_mul_le) ?_
     simp
   · simp
-
 lemma isHeightLE_X : IsHeightLE (X : F[X][X]) 0 := by
   intro i
   rw [coeff_X]
   split_ifs <;> simp
-
 lemma natDegree_X_le_one : (X : F[X][X]).natDegree ≤ 1 := natDegree_X_le
-
 /-- Irreducible polynomials of positive degree over `F[Z]` are primitive. -/
 theorem isPrimitive_of_irreducible {H : F[X][X]} (hirr : Irreducible H)
     (hdeg : 1 ≤ H.natDegree) : H.IsPrimitive := by
@@ -480,7 +389,6 @@ theorem isPrimitive_of_irreducible {H : F[X][X]} (hirr : Irreducible H)
     have : H.natDegree = 0 := by
       rw [he, natDegree_mul hC0 he0, natDegree_C, natDegree_eq_zero_of_isUnit hu]
     omega
-
 /-- The incidence/divisibility endgame, abstracted from the construction of the
 coordinate polynomials.  Its capacity is the exact resultant rectangle
 `gT * hH + dH * gZ`. -/
@@ -566,7 +474,6 @@ theorem exists_goodCoords_of_coordinatePolynomials [Fintype F] [DecidableEq F]
   have hne : spec z ((q z).eval x₀) ξ₀ ^ E ≠ 0 := pow_ne_zero _ (hxi z hz)
   have hsub0 := (mul_eq_zero.mp h.symm).resolve_left hne
   exact sub_eq_zero.mp hsub0
-
 /-- **Sharp branch argument.**  The derivative-sensitive Newton ledger permits the
 common clearing exponent `2κ`.  Consequently the coordinate polynomial has bidegree
 at most `(2κ dY, 2κ dZ + M)`, and the exact resultant rectangle is
@@ -710,52 +617,34 @@ theorem exists_goodCoords_sharp [Fintype F] [DecidableEq F]
     (2 * κ * dY) (2 * κ * dZ + M)
     (sharpFiberCapacity κ dY dZ M dH hH) hHT hHZ g hspec hgT hgZ ?_ hcount
   simp [sharpFiberCapacity]
-
 end Assembly
-
 end JBAgreement
 end
--- ===== end of `LvmJBBranch` =====
-
--- ===== merged from `LvmJBSwap` (GOLF module merge: `LvmJBSwap.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBSwap.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Variable swaps, and degree bounds for factors
-
 The branch-selection argument (§6.2) factors the Guruswami–Sudan interpolant
 `Q ∈ F[Z][X][Y]` and runs the jet machinery on one prime factor.  All the size data of
 the factor — its `Y`-degree, its `X`-degree, its `Z`-height — must be inherited from
 `Q`.  For the `Y`-degree this is `natDegree_le_of_dvd`; for the other two variables it
 is the same statement *after moving the variable to the outside*, which is what the
 swap homomorphism of this file does.
-
 `swap : R[X][Y] →+* R[Y][X]` exchanges the two polynomial layers.  It is a ring
 homomorphism and an involution, hence injective; therefore divisibility transports
 along it, and the inner degree of a factor is bounded by the inner degree of the
 multiple.  Composing a `map` of the inner swap with an outer swap bubbles the innermost
 variable of a triple tower to the outside (`zOut`).
-
 The degree characterisations `isHeightLE_iff_natDegree_swap_le` and
 `natDegree_swap_le_iff` translate between coefficientwise bounds (the form used by the
 jet machinery) and outer `natDegree` bounds (the form `natDegree_le_of_dvd` provides).
 -/
-
 namespace JBAgreement
-
 open Polynomial
-
 variable {R : Type*} [CommSemiring R]
-
 /-! ### The swap homomorphism -/
-
 /-- Exchange the two variables of `R[X][Y]`. -/
 noncomputable def swap (R : Type*) [CommSemiring R] : R[X][X] →+* R[X][X] :=
   eval₂RingHom (eval₂RingHom (C.comp C) X) (C X)
-
 theorem swap_monomial_monomial (n m : ℕ) (a : R) :
     swap R (monomial n (monomial m a)) = monomial m (monomial n a) := by
   unfold swap
@@ -766,7 +655,6 @@ theorem swap_monomial_monomial (n m : ℕ) (a : R) :
         rw [C_mul]; ring
     _ = monomial m (C a * X ^ n) := by rw [C_mul_X_pow_eq_monomial]
     _ = monomial m (monomial n a) := by rw [C_mul_X_pow_eq_monomial]
-
 /-- The coefficient formula: `swap` transposes the coefficient matrix. -/
 theorem coeff_coeff_swap (p : R[X][X]) (i j : ℕ) :
     ((swap R p).coeff i).coeff j = (p.coeff j).coeff i := by
@@ -785,25 +673,20 @@ theorem coeff_coeff_swap (p : R[X][X]) (i j : ℕ) :
           simp only [coeff_monomial_apply]
           split_ifs with h1 h2 h2 <;>
             simp_all [coeff_monomial_apply, eq_comm]
-
 /-- `swap` is an involution. -/
 theorem swap_swap (p : R[X][X]) : swap R (swap R p) = p := by
   apply Polynomial.ext; intro i
   apply Polynomial.ext; intro j
   rw [coeff_coeff_swap, coeff_coeff_swap]
-
 theorem swap_injective : Function.Injective (swap R) := by
   intro p q h
   rw [← swap_swap (R := R) p, h, swap_swap]
-
 @[simp] theorem swap_eq_zero_iff {p : R[X][X]} : swap R p = 0 ↔ p = 0 := by
   constructor
   · intro h
     exact swap_injective (R := R) (a₂ := 0) (by simpa using h)
   · rintro rfl; exact map_zero _
-
 /-! ### Degree characterisations -/
-
 /-- Coefficientwise inner-degree bounds are outer-degree bounds after swapping. -/
 theorem natDegree_swap_le_iff {p : R[X][X]} {m : ℕ} :
     (swap R p).natDegree ≤ m ↔ ∀ j, (p.coeff j).natDegree ≤ m := by
@@ -822,18 +705,13 @@ theorem natDegree_swap_le_iff {p : R[X][X]} {m : ℕ} :
     apply Polynomial.ext; intro j
     rw [coeff_coeff_swap]
     simp [coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt (h j) him)]
-
 /-- The height predicate of `Height.lean` is the swapped outer degree. -/
 theorem isHeightLE_iff_natDegree_swap_le {p : R[X][X]} {m : ℕ} :
     IsHeightLE p m ↔ (swap R p).natDegree ≤ m :=
   ⟨fun h => natDegree_swap_le_iff.mpr h, fun h => natDegree_swap_le_iff.mp h⟩
-
 /-! ### Degree bounds for factors, two variables -/
-
 section TwoVar
-
 variable {F : Type*} [Field F]
-
 /-- The `Z`-height of a factor is at most the `Z`-height of the multiple.  Stated for
 `F[Z][T]`; `IsHeightLE` is the coefficientwise `Z`-degree bound. -/
 theorem isHeightLE_of_dvd {p q : F[X][X]} {m : ℕ} (hdvd : p ∣ q) (hq : q ≠ 0)
@@ -842,29 +720,21 @@ theorem isHeightLE_of_dvd {p q : F[X][X]} {m : ℕ} (hdvd : p ∣ q) (hq : q ≠
   refine le_trans (natDegree_le_of_dvd ?_ ?_) hht
   · exact map_dvd (swap F) hdvd
   · simpa using hq
-
 end TwoVar
-
 /-! ### Degree bounds for factors, three variables
-
 For `P ∣ Q` in `F[Z][X][Y]`, three bounds are inherited: the `Y`-degree (outer, no swap
 needed), the `X`-degree (one outer swap), and the `Z`-height (bubble `Z` to the outside:
 an inner swap under `map`, then an outer swap). -/
-
 section ThreeVar
-
 variable {F : Type*} [Field F]
-
 /-- Move the innermost variable of `F[Z][X][Y]` to the outside. -/
 noncomputable def zOut (F : Type*) [Field F] : F[X][X][X] →+* F[X][X][X] :=
   (swap (F[X])).comp (mapRingHom (swap F))
-
 theorem zOut_injective : Function.Injective (zOut F) := by
   unfold zOut
   rw [RingHom.coe_comp]
   exact Function.Injective.comp (swap_injective (R := F[X]))
     (map_injective _ (swap_injective (R := F)))
-
 theorem coeff_coeff_coeff_zOut (P : F[X][X][X]) (d j i : ℕ) :
     (((zOut F P).coeff d).coeff j).coeff i = (((P.coeff j).coeff i)).coeff d := by
   unfold zOut
@@ -872,7 +742,6 @@ theorem coeff_coeff_coeff_zOut (P : F[X][X][X]) (d j i : ℕ) :
   rw [coeff_coeff_swap]
   rw [coe_mapRingHom, coeff_map]
   rw [coeff_coeff_swap]
-
 /-- The three-variable height characterisation: coefficientwise `Z`-degree bounds are
 outer degree bounds after `zOut`. -/
 theorem natDegree_zOut_le_iff {P : F[X][X][X]} {m : ℕ} :
@@ -893,7 +762,6 @@ theorem natDegree_zOut_le_iff {P : F[X][X][X]} {m : ℕ} :
     apply Polynomial.ext; intro i
     rw [coeff_coeff_coeff_zOut]
     simp [coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt (h j i) hdm)]
-
 /-- **`Z`-heights pass to factors** in `F[Z][X][Y]`. -/
 theorem heightZ_of_dvd {P Q : F[X][X][X]} {m : ℕ} (hdvd : P ∣ Q) (hQ : Q ≠ 0)
     (h : ∀ j i, ((Q.coeff j).coeff i).natDegree ≤ m) :
@@ -902,7 +770,6 @@ theorem heightZ_of_dvd {P Q : F[X][X][X]} {m : ℕ} (hdvd : P ∣ Q) (hQ : Q ≠
   refine le_trans (natDegree_le_of_dvd (map_dvd (zOut F) hdvd) ?_) h
   intro h0
   exact hQ (zOut_injective (by simpa using h0))
-
 /-- **`X`-degrees pass to factors** in `F[Z][X][Y]`. -/
 theorem degX_of_dvd {P Q : F[X][X][X]} {m : ℕ} (hdvd : P ∣ Q) (hQ : Q ≠ 0)
     (h : ∀ j, (Q.coeff j).natDegree ≤ m) :
@@ -910,58 +777,35 @@ theorem degX_of_dvd {P Q : F[X][X][X]} {m : ℕ} (hdvd : P ∣ Q) (hQ : Q ≠ 0)
   rw [← natDegree_swap_le_iff] at h ⊢
   refine le_trans (natDegree_le_of_dvd (map_dvd (swap (F[X])) hdvd) ?_) h
   simpa using hQ
-
 end ThreeVar
-
 end JBAgreement
 end
--- ===== end of `LvmJBSwap` =====
-
--- ===== merged from `LvmJBFrobenius` (GOLF module merge: `LvmJBFrobenius.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBFrobenius.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # §6.6: the inseparable case, by separable extraction and pointwise untwisting
-
 In positive characteristic an irreducible factor `P` of the interpolant can be
 inseparable in `Y`: `∂_Y P = 0`, which kills the simple-root value `ξ` and with it the
 whole jet recursion.  The classical remedy extracts the separable core,
-
   `P = S(X, Y^{p^f}, Z)`,   `∂_Y S ≠ 0`,   `S` irreducible,
-
 and this file provides that extraction (`exists_expand_eq`) together with the two facts
 that make the extracted data usable downstream:
-
 * **root transfer** — a `Y`-root `π` of a specialisation of `P` becomes the root
   `π^{p^f}` of the same specialisation of `S` (`expand`/`eval` commutation); and
-
 * **pointwise untwisting** — over the *finite* field `F` the map `c ↦ c^{p^f}` is
   injective, so any identity between `p^f`-th powers of field elements descends.
-
 The second point is what keeps the quantitative side intact.  Running the machinery on
 `S` uses the conservative jet order `κ = k·p^f` (the proximates become
 `q_z = p_z^{p^f}`), but the final interpolation happens *after* untwisting each
 coordinate value, so it still uses exactly `k` coordinates; and the column bound is
-
   `(2κ+1)·deg_Y S·D_Z = (2k·p^f+1)·(deg_Y P/p^f)·D_Z ≈ 2k·deg_Y P·D_Z` —
-
 the factor `p^f` cancels.  The `η³` exponent is therefore unaffected by inseparability;
 no separability hypothesis survives into the final theorem.
 -/
-
 namespace JBAgreement
-
 open Polynomial
-
 /-! ### Separable extraction -/
-
 section Extract
-
 variable {R : Type*} [CommRing R] [IsDomain R]
-
 /-- `expand` preserves and reflects invertibility. -/
 theorem isUnit_expand_iff {n : ℕ} (hn : 0 < n) {f : R[X]} :
     IsUnit (expand R n f) ↔ IsUnit f := by
@@ -981,7 +825,6 @@ theorem isUnit_expand_iff {n : ℕ} (hn : 0 < n) {f : R[X]} :
     have hfC : f = C (f.coeff 0) := eq_C_of_natDegree_eq_zero hdeg
     rw [hfC, expand_C]
     rwa [hfC] at h
-
 /-- Irreducibility descends along `expand`. -/
 theorem irreducible_of_irreducible_expand {n : ℕ} (hn : 0 < n) {f : R[X]}
     (h : Irreducible (expand R n f)) : Irreducible f := by
@@ -993,9 +836,7 @@ theorem irreducible_of_irreducible_expand {n : ℕ} (hn : 0 < n) {f : R[X]}
     rcases h.isUnit_or_isUnit hexp with hu | hu
     · exact Or.inl ((isUnit_expand_iff hn).mp hu)
     · exact Or.inr ((isUnit_expand_iff hn).mp hu)
-
 variable (p : ℕ) [hp : Fact p.Prime] [CharP R p]
-
 /-- **Separable extraction.**  An irreducible polynomial of positive degree over a
 domain of characteristic `p` is `expand (p^f)` of an irreducible *separable* polynomial
 (nonzero derivative), of positive degree, with the degrees related by `p^f`. -/
@@ -1031,30 +872,20 @@ theorem exists_expand_eq :
       · -- Already separable.
         exact ⟨0, P, by rw [pow_zero, expand_one], hder, hPirr, hPdeg, by
           rw [pow_zero, mul_one]⟩
-
 end Extract
-
 /-! ### Root transfer -/
-
 section Roots
-
 variable {A B : Type*} [CommRing A] [CommRing B]
-
 /-- A root of a mapped `expand` is a power-root of the mapped base: if
 `P = expand N S` and `π` annihilates `P` under the coefficient map `φ`, then `π^N`
 annihilates `S` under `φ`. -/
 theorem eval_map_expand_eq (φ : A →+* B) (S : A[X]) (N : ℕ) (π : B) :
     ((expand A N S).map φ).eval π = (S.map φ).eval (π ^ N) := by
   rw [map_expand, expand_eval]
-
 end Roots
-
 /-! ### Pointwise untwisting over a field of characteristic `p` -/
-
 section Untwist
-
 variable {F : Type*} [Field F] (p : ℕ) [hp : Fact p.Prime] [CharP F p]
-
 /-- Frobenius powers are injective on a field. -/
 theorem pow_char_pow_injective (f : ℕ) :
     Function.Injective (fun c : F => c ^ p ^ f) := by
@@ -1064,68 +895,47 @@ theorem pow_char_pow_injective (f : ℕ) :
     simpa using sub_eq_zero.mpr h
   have := pow_eq_zero_iff (pow_ne_zero f hp.out.ne_zero) |>.mp hsub
   exact sub_eq_zero.mp this
-
 /-- The twisted affine value: `(a + z·b)^{p^f} = a^{p^f} + z^{p^f}·b^{p^f}`. -/
 theorem add_mul_pow_char_pow (f : ℕ) (a b z : F) :
     (a + z * b) ^ p ^ f = a ^ p ^ f + z ^ p ^ f * b ^ p ^ f := by
   rw [add_pow_char_pow (a) (z * b) p f, mul_pow]
-
 end Untwist
-
 end JBAgreement
 end
--- ===== end of `LvmJBFrobenius` =====
-
--- ===== merged from `LvmJBSelect` (GOLF module merge: `LvmJBSelect.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBSelect.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # §6.2: branch selection from the Guruswami–Sudan interpolant
-
 The only assumption of the end-to-end theorem is Guruswami–Sudan: a nonzero
 `Q ∈ F[Z][X][Y]` of controlled degrees with `Q(X, p_z(X), z) = 0` for every parameter
 `z ∈ S`.  This file derives, from that data alone, the entire branch package the jet
 machinery consumes:
-
 1. **Prime selection.**  Factor `Q` into primes.  For every `z` at which the
    specialisation `Q_z` is nonzero (all but `≤ D_Z` many), the linear factor
    `Y - p_z(X)` is prime, so it divides some prime factor of positive `Y`-degree.
-
 2. **Separable extraction** (§6.6).  Each relevant prime `P` is `expand (p^f)` of an
    irreducible *separable* `S_P`; the proximate of `S_P` at `z` is `p_z^{p^f}`.  No
    separability assumption remains.
-
 3. **The good slice.**  For each `S_P` the resultant `r_P = Res_Y(S_P, ∂_Y S_P)` is a
    *nonzero* polynomial in `(Z, X)` (Gauss's lemma moves irreducibility to the fraction
    field of `F[Z][X]`, where separability gives coprimality).  A slice `x₀` avoiding
    the `≤ 2·D_Y·D_X` roots in `X` of all the `r_P` exists whenever
    `2·D_Y·D_X < |F|`; at such a slice, `ξ(z, t_z) ≠ 0` fails for at most
    `ht(r_P) ≤ 2·D_Y·D_Z` many `z` per branch (`ringHom_resultant_eq_zero_of_common_root`).
-
 4. **Fiber factoring and weighted selection.**  The fiber `S_P(x₀, T, Z)` is nonzero and
    factors into primes of `F[Z][T]`; each surviving `z` kills a positive-degree prime
    factor of its branch's fiber (the degree-zero factors account for `≤ D_Y·D_Z` bad
    `z`).  There are at most `D_Y` labels `(P, H)` altogether, so some label carries a
    enough surviving parameters for its exact sharp capacity — the bucket handed to
    `exists_goodCoords_sharp`.
-
 The output collects every hypothesis of the branch argument, together with the twist
 data `N = p^f` used by the Frobenius untwisting in the endgame.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 /-! ### Generic helpers -/
-
 theorem multiset_sum_le_of_le {s t : Multiset ℕ} (h : s ≤ t) : s.sum ≤ t.sum := by
   obtain ⟨u, rfl⟩ := Multiset.le_iff_exists_add.mp h
   simp
-
 /-- Sum over the deduplicated support is at most the multiset sum. -/
 theorem toFinset_sum_le_multiset_sum {α : Type*} [DecidableEq α] (s : Multiset α)
     (f : α → ℕ) : ∑ a ∈ s.toFinset, f a ≤ (s.map f).sum := by
@@ -1134,7 +944,6 @@ theorem toFinset_sum_le_multiset_sum {α : Type*} [DecidableEq α] (s : Multiset
     rfl
   rw [h1]
   exact multiset_sum_le_of_le (Multiset.map_le_map s.dedup_le)
-
 /-- Irreducible polynomials of positive degree over a domain are primitive. -/
 theorem isPrimitive_of_irreducible' {R : Type*} [CommRing R] [IsDomain R] {H : R[X]}
     (hirr : Irreducible H) (hdeg : 1 ≤ H.natDegree) : H.IsPrimitive := by
@@ -1149,7 +958,6 @@ theorem isPrimitive_of_irreducible' {R : Type*} [CommRing R] [IsDomain R] {H : R
     have : H.natDegree = 0 := by
       rw [he, natDegree_mul hC0 he0, natDegree_C, natDegree_eq_zero_of_isUnit hu]
     omega
-
 /-- The `Z`-height version of the Sylvester bound: if all coefficients of `H` and `g`
 (as polynomials over `F[Z][X]`) have `Z`-height at most `a` and `b` respectively, then
 the resultant has `Z`-height at most `n·a + m·b`. -/
@@ -1183,7 +991,6 @@ theorem isHeightLE_resultant {F : Type*} [CommRing F] (H g : (F[X][X])[X]) {a b 
         refine IsHeightLE.mul ?_ ih
         rcases lt_or_ge (x : ℕ) m with hxm | hxm
         · rw [if_pos hxm]
-          -- a `g`-column
           have : ∃ i : Fin m, Fin.castAdd n i = x := ⟨⟨x, hxm⟩, by simp [Fin.castAdd]⟩
           obtain ⟨i, rfl⟩ := this
           simp only [sylvester, Matrix.of_apply, Fin.addCases_left]
@@ -1214,7 +1021,6 @@ theorem isHeightLE_resultant {F : Type*} [CommRing F] (H g : (F[X][X])[X]) {a b 
       simp [Fin.natAdd]
     simp only [h1, h2, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   (clear * - hsum; omega)
-
 /-- Roots in `F` of a nonzero `F[Z]`-polynomial, as a Finset, number at most its
 degree. -/
 theorem card_le_natDegree_of_eval_eq_zero {F : Type*} [Field F] [DecidableEq F]
@@ -1224,26 +1030,18 @@ theorem card_le_natDegree_of_eval_eq_zero {F : Type*} [Field F] [DecidableEq F]
     (card_roots' c))
   intro x hx
   simpa [Multiset.mem_toFinset, mem_roots, hc] using h x hx
-
-
-
 /-! ### The selection theorem -/
-
 section Selection
-
 variable {F : Type*} [Field F] [Fintype F]
-
 set_option maxHeartbeats 3200000 in
 open scoped Classical in
 /-- **§6.2 + §6.6: branch selection.**
-
 From the Guruswami–Sudan data alone — a nonzero interpolant `Q` with degree bounds
 `(dX, dY, dZ)` and `Q(X, p_z(X), z) = 0` on `S` — produce a bucket: a subset
 `S' ⊆ S` of size `> e + 1`, a separable irreducible branch `Sf` with a Frobenius twist
 `N = p^f`, a good slice `x₀`, and an irreducible fiber factor `H`, such that every
 `z ∈ S'` lies on the branch (with proximate `p_z^N`), is unramified at the slice, and
 kills `H`.
-
 Requires `2·dY·dX < |F|` (room for the slice).  The parameter threshold uses the
 sharp total capacity `4k·dYdZ+dY`.  The binder `cols` is the number of columns
 charged by the selector, not the evaluation-domain size. -/
@@ -1273,7 +1071,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
   set pc := ringChar F with hpc
   haveI hpcP : Fact pc.Prime := ⟨CharP.char_is_prime F pc⟩
   have hpc1 : 1 ≤ pc := hpcP.out.one_lt.le
-  -- ### 1. Factor the interpolant.
   obtain ⟨fs, hfsP, hfsA⟩ := UniqueFactorizationMonoid.exists_prime_factors Q hQ0
   obtain ⟨u, hu⟩ := hfsA
   have hfs0 : (0 : (F[X][X])[X]) ∉ fs := fun h => (hfsP 0 h).ne_zero rfl
@@ -1302,7 +1099,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     refine le_trans ?_ hdegsum
     exact Multiset.single_le_sum (fun x _ => Nat.zero_le x) _
       (Multiset.mem_map_of_mem natDegree hP)
-  -- ### 2. Bad parameters where the specialisation dies.
   obtain ⟨j₀, hj₀⟩ : ∃ j, Q.coeff j ≠ 0 := by
     exact ⟨Q.natDegree, by simpa only [coeff_natDegree] using leadingCoeff_ne_zero.mpr hQ0⟩
   obtain ⟨i₀, hi₀⟩ : ∃ i, (Q.coeff j₀).coeff i ≠ 0 := by
@@ -1314,7 +1110,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     refine le_trans (card_le_natDegree_of_eval_eq_zero hi₀ _ ?_) (hQZ j₀ i₀)
     intro z hz
     exact (Finset.mem_filter.mp hz).2
-  -- ### 3. Choose a prime factor for every surviving parameter.
   have hQzne : ∀ z : F, c₀.eval z ≠ 0 → Q.map (mapRingHom (evalRingHom z)) ≠ 0 := by
     intro z hcz h0
     apply hcz
@@ -1343,7 +1138,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
         exact u.isUnit.map (mapRingHom (mapRingHom (evalRingHom z)))
     · exact ⟨0, fun h1 h2 => absurd ⟨h1, h2⟩ hz⟩
   choose Pz hPz using hPzchoice
-  -- ### 4. Separable extraction for every prime.
   have hextc : ∀ P : (F[X][X])[X], ∃ (fe : ℕ) (Sf : (F[X][X])[X]),
       (Prime P → 1 ≤ P.natDegree →
         (P = expand _ (pc ^ fe) Sf ∧ Sf.derivative ≠ 0 ∧ Irreducible Sf ∧
@@ -1361,7 +1155,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     intro P hP
     rw [hPSdef, Finset.mem_filter, Multiset.mem_toFinset] at hP
     exact ⟨hP.1, hfsP P hP.1, hP.2⟩
-  -- Facts about the extracted branches.
   have hSf : ∀ P ∈ PS, P = expand _ (pc ^ fe P) (Sfc P) ∧ (Sfc P).derivative ≠ 0 ∧
       Irreducible (Sfc P) ∧ 1 ≤ (Sfc P).natDegree ∧
       (Sfc P).natDegree * pc ^ fe P = P.natDegree := by
@@ -1409,7 +1202,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       · simp
     have := (hSfZ P hP (j + 1)).mul h1
     simpa using this
-  -- ### 5. Discriminants are nonzero.
   set rr : (F[X][X])[X] → F[X][X] := fun P =>
     resultant (Sfc P) (derivative (Sfc P)) (Sfc P).natDegree
       (derivative (Sfc P)).natDegree with hrr
@@ -1443,7 +1235,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       rw [h0, map_zero]
     have := (resultant_eq_zero_iff.mp hres0).2
     exact this hcop
-  -- ### 6. The good slice.
   set badX : Finset F := PS.biUnion (fun P =>
     univ.filter (fun x₀ : F => (rr P).eval (C x₀) = 0)) with hbadXdef
   have hbadXP : ∀ P ∈ PS,
@@ -1496,7 +1287,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     rw [Finset.mem_sdiff] at hx₀mem
     exact hx₀mem.2 (Finset.mem_biUnion.mpr ⟨P, hP, Finset.mem_filter.mpr
       ⟨Finset.mem_univ _, h0⟩⟩)
-  -- ### 7. Fiber factorisations.
   have hgchoice : ∀ P : (F[X][X])[X], ∃ gs : Multiset (F[X][X]),
       (P ∈ PS → ((∀ g ∈ gs, Prime g) ∧ Associated gs.prod (fiberAt x₀ (Sfc P)))) := by
     intro P
@@ -1517,12 +1307,10 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
   have hgs0 : ∀ P ∈ PS, (0 : F[X][X]) ∉ gsc P := by
     intro P hP h
     exact (((hgsc P hP).1) 0 h).ne_zero rfl
-  -- The prime factors of the fiber divide it.
   have hgdvd : ∀ P ∈ PS, ∀ g ∈ gsc P, g ∣ fiberAt x₀ (Sfc P) := by
     intro P hP g hg
     obtain ⟨v, hv⟩ := (hgsc P hP).2
     exact dvd_trans (Multiset.dvd_prod hg) (Dvd.intro _ hv)
-  -- ### 8. Labels and their count.
   set LBL : Finset ((F[X][X])[X] × F[X][X]) :=
     PS.biUnion (fun P =>
       ((gsc P).toFinset.filter (fun H => 1 ≤ H.natDegree)).image (fun H => (P, H)))
@@ -1555,9 +1343,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     refine le_trans (Finset.card_biUnion_le) ?_
     refine le_trans (Finset.sum_le_sum (fun P hP =>
       le_trans (Finset.card_image_le) (hLBLcount P hP))) hdegSf_sum
-  -- Exact degree and height sums for the fiber labels.  These are the data needed
-  -- for degree-weighted selection; applying `dY` and `dZ` to every label separately
-  -- would lose an avoidable factor of `dY`.
   have hPdeg_sum : ∑ P ∈ PS, P.natDegree ≤ dY := by
     have hsub : PS ⊆ fs.toFinset := Finset.filter_subset _ _
     exact le_trans
@@ -1642,7 +1427,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     rw [hLBLdef, Finset.sum_biUnion hLBLpairwise]
     refine le_trans (Finset.sum_le_sum (hcapP k)) ?_
     exact sum_sharpFactorCapacity_uniform_height_le PS natDegree hPdeg_sum
-  -- ### 9. Bad parameters from degree-zero fiber factors and from ramification.
   set SbadFib : Finset F := PS.biUnion (fun P =>
     ((gsc P).toFinset.filter (fun g => g.natDegree = 0)).biUnion (fun g =>
       univ.filter (fun z : F => (g.coeff 0).eval z = 0))) with hSbadFibdef
@@ -1651,8 +1435,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
         univ.filter (fun z : F => (g.coeff 0).eval z = 0))).card ≤ dZ := by
     intro P hP
     refine le_trans (Finset.card_biUnion_le) ?_
-    -- Each degree-zero prime factor contributes at most its `Z`-degree, and those
-    -- `Z`-degrees sum to at most the fiber height.
     have hterm : ∀ g ∈ (gsc P).toFinset.filter (fun g => g.natDegree = 0),
         (univ.filter (fun z : F => (g.coeff 0).eval z = 0)).card
           ≤ (swap F g).natDegree := by
@@ -1669,7 +1451,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
         exact (Finset.mem_filter.mp hz).2
       · exact natDegree_swap_le_iff.mp le_rfl 0
     refine le_trans (Finset.sum_le_sum hterm) ?_
-    -- Sum of swapped degrees over the factors is the swapped degree of the fiber.
     have hsum : ∑ g ∈ (gsc P).toFinset.filter (fun g => g.natDegree = 0),
         (swap F g).natDegree ≤ ((gsc P).map (fun g => (swap F g).natDegree)).sum := by
       refine le_trans (Finset.sum_le_sum_of_subset_of_nonneg
@@ -1740,7 +1521,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       _ = 2 * dZ * ∑ P ∈ PS, (Sfc P).natDegree := by rw [← Finset.mul_sum]
       _ ≤ 2 * dZ * dY := Nat.mul_le_mul_left _ hdegSf_sum
       _ = 2 * (dY * dZ) := by ring
-  -- ### 10. The surviving parameters and their labels.
   set S₂ : Finset F := S \ (SbadQ ∪ SbadFib ∪ SbadDisc) with hS₂def
   have hS₂card : dY * (e + 2) + cols * (4 * k * (dY * dZ) + dY) / slack
       < S₂.card := by
@@ -1754,7 +1534,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       have := Finset.le_card_sdiff (SbadQ ∪ SbadFib ∪ SbadDisc) S
       omega
     omega
-  -- Basic membership facts for survivors.
   have hS₂S : S₂ ⊆ S := Finset.sdiff_subset
   have hS₂c₀ : ∀ z ∈ S₂, c₀.eval z ≠ 0 := by
     intro z hz h0
@@ -1766,7 +1545,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     obtain ⟨hPfs, hdvd⟩ := hPz z (hS₂S hz) (hS₂c₀ z hz)
     rw [hPSdef, Finset.mem_filter, Multiset.mem_toFinset]
     refine ⟨hPfs, ?_⟩
-    -- The specialisation is nonzero, so the divisibility forces positive degree.
     have hmapne : (Pz z).map (mapRingHom (evalRingHom z)) ≠ 0 := by
       intro h0
       apply hQzne z (hS₂c₀ z hz)
@@ -1785,7 +1563,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       rw [natDegree_X_sub_C] at h2
       omega
     exact le_trans h1 (natDegree_map_le)
-  -- The branch root property for survivors.
   have hSfroot : ∀ z ∈ S₂,
       ((Sfc (Pz z)).map (mapRingHom (evalRingHom z))).eval
         ((p z) ^ (pc ^ fe (Pz z))) = 0 := by
@@ -1801,12 +1578,10 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
           (eval_map_expand_eq _ _ _ _).symm
       _ = ((Pz z).map (mapRingHom (evalRingHom z))).eval (p z) := by rw [← hexp]
       _ = 0 := hev
-  -- The fiber kill for survivors.
   have hfibkill : ∀ z ∈ S₂,
       spec z (((p z) ^ (pc ^ fe (Pz z))).eval x₀) (fiberAt x₀ (Sfc (Pz z))) = 0 := by
     intro z hz
     rw [spec_fiberAt, ← eval_eval_map_eq, hSfroot z hz, eval_zero]
-  -- The unramifiedness for survivors.
   have hxine : ∀ z ∈ S₂,
       eval₂ (chi z x₀) (((p z) ^ (pc ^ fe (Pz z))).eval x₀)
         (derivative (Sfc (Pz z))) ≠ 0 := by
@@ -1824,7 +1599,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       ⟨Pz z, hPzmem z hzS₂, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩)
     · rw [← chi_apply]
       exact hres
-  -- The fiber-factor label for survivors.
   have hlabchoice : ∀ z : F, ∃ Hl : F[X][X], z ∈ S₂ →
       (Hl ∈ gsc (Pz z) ∧ 1 ≤ Hl.natDegree ∧
         spec z (((p z) ^ (pc ^ fe (Pz z))).eval x₀) Hl = 0) := by
@@ -1846,7 +1620,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
         Multiset.prod_eq_zero_iff.mp hprodzero
       obtain ⟨g, hg, hg0⟩ := Multiset.mem_map.mp h0mem
       refine ⟨g, fun _ => ⟨hg, ?_, hg0⟩⟩
-      -- Positive degree, else `z` would be a bad parameter.
       apply Nat.one_le_iff_ne_zero.mpr
       intro hdeg0
       have hgC : g = C (g.coeff 0) := eq_C_of_natDegree_eq_zero hdeg0
@@ -1866,7 +1639,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, heval⟩
     · exact ⟨0, fun h => absurd h hz⟩
   choose Hlab hHlab using hlabchoice
-  -- ### 11. Degree-weighted factor selection.
   set lab : F → ((F[X][X])[X] × F[X][X]) := fun z => (Pz z, Hlab z) with hlabdef
   have hmapsto : ∀ z ∈ S₂, lab z ∈ LBL := by
     intro z hz
@@ -1895,7 +1667,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     have := (Finset.mem_filter.mp hz).2
     rw [hlabdef] at this
     exact ⟨congrArg Prod.fst this, congrArg Prod.snd this⟩
-  -- The selected label's data.
   have hPselPS : Psel ∈ PS := by
     rw [hLBLdef] at hlabmem
     obtain ⟨P, hP, hPl⟩ := Finset.mem_biUnion.mp hlabmem
@@ -1913,7 +1684,6 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
     rw [← h1, ← h2]
     exact hHfmem
   obtain ⟨hexpSel, hderSel, hirrSel, hdeg1Sel, hdegeqSel⟩ := hSf Psel hPselPS
-  -- ### 12. Package the output.
   refine ⟨S', pc ^ fe Psel, (Sfc Psel).natDegree, Sfc Psel, x₀, Hsel,
     Finset.Subset.trans hS'S₂ hS₂S, ?_, ⟨fe Psel, rfl⟩, hdeg1Sel, le_rfl, ?_, hSfZ Psel hPselPS,
     ((hgsc Psel hPselPS).1 Hsel hHselmem.1).irreducible, hHselmem.2, ?_, ?_, ?_, ?_, ?_⟩
@@ -1945,64 +1715,44 @@ theorem exists_bucket_sharp (S : Finset F) (p : F → F[X])
       rwa [hPzz] at this
     · have := (hHlab z hz₂).2.2
       rwa [hPzz, hHz] at this
-
 end Selection
-
 end JBAgreement
 end
--- ===== end of `LvmJBSelect` =====
-
--- ===== merged from `LvmJBEndToEnd` (GOLF module merge: `LvmJBEndToEnd.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBEndToEnd.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # The end-to-end theorem: correlated agreement from Guruswami–Sudan alone
-
 `correlatedAgreement_of_GS_sharp` is the deliverable: BCIKS correlated agreement in the
 Johnson regime, together with Haböck's mutual strengthening, assuming **only** the
 Guruswami–Sudan interpolant.  Everything between GS and the conclusion — branch
 selection, the inseparable case, the good slice, the finite jet with its ledger, the
 resultant counting, the incidence argument, interpolation and the affine endgame — is
 proved.
-
 **Assumed** (the hypotheses named `Q`, `hQ0`, `hQY`, `hQX`, `hQZ`, `hGS`): a nonzero
 trivariate interpolant of `Y`-degree ≤ `dY`, `X`-degree ≤ `dX`, `Z`-height ≤ `dZ`,
 vanishing on the graph of every proximate.  This is exactly the output of
 Guruswami–Sudan interpolation applied over `F[Z]` to the line `u₀ + Z·u₁`; `GS.lean`
 constructs it for the unconditional theorem.
-
 **Numeric side conditions** (not assumptions, part of the theorem):
 * `2·dY·dX < |F|` — room for the good slice; the standard field-size requirement, also
   present in BCIKS (their error term carries a `1/q`).
 * the weighted threshold `hS`, whose leading factor capacity is linear in `dY·dZ`
   and therefore has size `O_ρ(n/η³)`.
-
 The flow: `exists_bucket_sharp` (§6.2/§6.6) → `recenter` → `exists_goodCoords_sharp` (§1–§3 via
 the ledger) → Frobenius untwisting → Lagrange → §4.  The mutual clause is
 `mutual_correlatedAgreement` applied to the produced pair.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section EndToEnd
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- The total exact factor capacity after summing all fiber factors. -/
 def sharpGSBound (k dY dZ : ℕ) : ℕ := 4 * k * (dY * dZ) + dY
-
 /-- **The affine bucket.**  The shared core of the end-to-end theorems: from the GS
 data, a pair `(v₀, v₁)` of dimension-`k` polynomials and a sub-bucket `S' ⊆ S` with
 `|S'| > e + 1` on which *the chosen proximates are exactly the line*:
 `p z = v₀ + z·v₁`.  Everything downstream (plain CA, per-line mutual CA, and the
 strong mutual CA of `StrongMutual.lean`) is endgame bookkeeping on this output.
-
 Hypotheses:
 * `hpdeg`, `hprox` — for each `z ∈ S` a proximate `p z` with natural degree `< k` within
   distance `e` of the line point `u₀ + z·u₁`;
@@ -2010,7 +1760,6 @@ Hypotheses:
   `X`-degree ≤ `dX`, `Z`-height ≤ `dZ`, with `Q(X, p_z(X), z) = 0` for `z ∈ S`;
 * `hfield` — the field is large enough for a good slice;
 * `hslack`, `hS` — the weighted threshold, of size `O_ρ(n/η³)`.
-
 Conclusion: a single pair `(v₀, v₁)` of dimension-`k` polynomials with
 * **correlated agreement**: `(u₀, u₁)` differs from `(v₀, v₁)` on at most `e`
   coordinates, and
@@ -2037,7 +1786,6 @@ theorem exists_affine_bucket_of_GS_sharp
     ∃ (v₀ v₁ : F[X]) (S' : Finset F), S' ⊆ S ∧ e + 1 < S'.card ∧
       v₀.natDegree < k ∧ v₁.natDegree < k ∧
       ∀ z ∈ S', p z = v₀ + C z * v₁ := by
-  -- ### The bucket.
   obtain ⟨S', N, d', Sf, x₀, H, hS'S, hS'card, ⟨f, hNf⟩, hd'1, hSfd', hd'N, hSfZ,
     hirrH, hHdeg, hHd', hHZ, hHZexact, hcount, hper⟩ :=
     exists_bucket_sharp S p Q hQ0 dX dY dZ hQY hQX hQZ hGS hfield k
@@ -2047,7 +1795,6 @@ theorem exists_affine_bucket_of_GS_sharp
   have hN1 : 1 ≤ N := by
     rw [hNf]
     exact Nat.one_le_pow _ _ hpcP.out.pos
-  -- ### The twisted data.
   set κ := k * N with hκ
   set q : F → F[X] := fun z => (p z) ^ N with hq
   set w₀ : ι → F := fun x => (u₀ x) ^ N with hw₀
@@ -2059,7 +1806,6 @@ theorem exists_affine_bucket_of_GS_sharp
     intro a b z
     rw [hNf]
     exact add_mul_pow_char_pow pc f a b z
-  -- The twisted proximity: the disagreement sets are literally equal.
   have hproxT : ∀ z ∈ S',
       (disagree (fun x => w₀ x + z ^ N * w₁ x) (RSeval dom (q z))).card ≤ e := by
     intro z hz
@@ -2075,7 +1821,6 @@ theorem exists_affine_bucket_of_GS_sharp
         exact hne (hFrobinj heq)
     rw [hset]
     exact hprox z (hS'S hz)
-  -- ### The recentered branch and its inputs.
   set R₀ := recenter x₀ Sf with hR₀
   have hqdeg : ∀ z ∈ S', (q z).natDegree ≤ κ := by
     intro z hz
@@ -2092,12 +1837,10 @@ theorem exists_affine_bucket_of_GS_sharp
     rw [hR₀, xi_recenter, spec_fiberAt, hasseDeriv_one']
     exact (hper z hz).2.1
   have hH0 : ∀ z ∈ S', spec z ((q z).eval x₀) H = 0 := fun z hz => (hper z hz).2.2
-  -- ### The counting hypothesis for the bucket.
   have hcountB : (Fintype.card ι - k) *
       sharpFiberCapacity κ d' dZ N H.natDegree (swap F H).natDegree <
         (Fintype.card ι - e - k) * S'.card := by
     simpa [hκ] using hcount
-  -- ### The good coordinates.
   have hκ1 : 1 ≤ κ := by
     rw [hκ]
     exact Nat.mul_pos (by omega) hN1
@@ -2111,7 +1854,6 @@ theorem exists_affine_bucket_of_GS_sharp
       S' q hqdeg hproxT hroot hxiB H hH0 hirrH hHdeg
         H.natDegree (swap F H).natDegree le_rfl hHZexact
     simpa using hcountB
-  -- ### Untwist the coordinate values.
   have hgood' : ∀ x ∈ I, ∀ z ∈ S', (p z).eval (dom x) = u₀ x + z * u₁ x := by
     intro x hx z hz
     have h1 := hgood x hx z hz
@@ -2120,7 +1862,6 @@ theorem exists_affine_bucket_of_GS_sharp
     show ((p z).eval (dom x)) ^ N = (u₀ x + z * u₁ x) ^ N
     rw [htwist, ← eval_pow]
     exact h1
-  -- ### Lagrange interpolation through `k` good coordinates.
   obtain ⟨T, hTI, hTcard⟩ := Finset.exists_subset_card_eq (n := k) (s := I) (by omega)
   set v₀ : F[X] := Lagrange.interpolate T dom u₀ with hv₀
   set v₁ : F[X] := Lagrange.interpolate T dom u₁ with hv₁
@@ -2155,41 +1896,24 @@ theorem exists_affine_bucket_of_GS_sharp
         Lagrange.eval_interpolate_at_node _ hinj hxT]
       exact hgood' x (hTI hxT) z hz
   exact ⟨v₀, v₁, S', hS'S, by omega, hdeg₀, hdeg₁, hpz⟩
-
 end EndToEnd
-
 /-! ### The eta-cubed size of the sharp factor capacity -/
-
 end JBAgreement
 end
--- ===== end of `LvmJBEndToEnd` =====
-
--- ===== merged from `LvmJBScalarExtension` (GOLF module merge: `LvmJBScalarExtension.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBScalarExtension.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Removing the slice field-size condition by scalar extension
-
 The good slice may be selected after embedding the finite base field into a larger
 finite extension.  The branch argument then returns an affine bucket over the
 extension.  This file records the essential descent step: two distinct parameters
 from the base field force the two affine polynomials to have base-field coefficients.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section Descent
-
 variable {F K : Type*} [Field F] [Field K]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- An affine bucket obtained after scalar extension descends to the base field.
-
 The extension bucket is assumed to use parameters in the image of `φ`.  Since it has
 at least two elements, two distinct parameters determine `v₀` and `v₁`; solving the
 two affine equations expresses them as maps of polynomials over `F`. -/
@@ -2265,24 +1989,18 @@ theorem descend_affine_bucket [DecidableEq F] [DecidableEq K]
   apply Polynomial.map_injective φ hφ
   rw [hp z hzS hzK, Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C,
     hmapw₀, hmapw₁]
-
 end Descent
-
 section Lift
-
 variable {F K : Type*} [Field F] [Field K]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- Extend a polynomial family from `F` to `K`, using `invFun` away from the image.
 Only values on the image are used by the scalar-extension argument. -/
 noncomputable def extendPolyFamily (φ : F →+* K) (p : F → F[X]) : K → K[X] :=
   fun z => (p (Function.invFun φ z)).map φ
-
 @[simp] theorem extendPolyFamily_apply (φ : F →+* K) (hφ : Function.Injective φ)
     (p : F → F[X]) (z : F) :
     extendPolyFamily φ p (φ z) = (p z).map φ := by
   simp [extendPolyFamily, Function.leftInverse_invFun hφ z]
-
 /-- Specializing a trivariate polynomial commutes with scalar extension. -/
 theorem eval_map_trivariate (φ : F →+* K) (Q : (F[X][X])[X]) (p : F[X]) (z : F) :
     (((Q.map (mapRingHom (mapRingHom φ))).map
@@ -2301,9 +2019,7 @@ theorem eval_map_trivariate (φ : F →+* K) (Q : (F[X][X])[X]) (p : F[X]) (z : 
   rw [hspec]
   exact Polynomial.map_mapRingHom_eval_map φ
     (Q.map (mapRingHom (evalRingHom z))) p
-
 variable [DecidableEq F] [Fintype K] [DecidableEq K]
-
 /-- A sharp affine bucket after passing to any sufficiently large finite scalar
 extension and descending it to the base field. -/
 theorem exists_affine_bucket_of_GS_sharp_scalarExtension
@@ -2394,9 +2110,7 @@ theorem exists_affine_bucket_of_GS_sharp_scalarExtension
         intro z hzS hzK
         rw [← hpK_apply]
         exact hpKaff (φ z) hzK)
-
 /-- **Sharp correlated agreement with no base-field size assumption.**
-
 The proof passes to the canonical finite extension of degree `2*dY*dX+1`, applies
 `exists_affine_bucket_of_GS_sharp_scalarExtension`, and descends the affine bucket.
 Thus the former good-slice condition is an internal construction, not a hypothesis. -/
@@ -2446,99 +2160,68 @@ theorem exists_affine_bucket_of_GS_sharp_noFieldSize
       (le_trans hpowbase hpowstep)
   exact exists_affine_bucket_of_GS_sharp_scalarExtension φ hφ dom hdom u₀ u₁ k e hk
     S p hpdeg hprox Q hQ0 dX dY dZ hQY hQX hQZ hGS hfieldK hslack hS
-
 end Lift
-
 end JBAgreement
 end
--- ===== end of `LvmJBScalarExtension` =====
-
--- ===== merged from `LvmJBGS` (GOLF module merge: `LvmJBGS.lean` is now a stub importing `LvmJBComplete`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBGS.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Guruswami–Sudan: interpolation with multiplicities, and the root property
-
 This file removes the last assumption of the development: it *proves* the
 Guruswami–Sudan input consumed by `correlatedAgreement_of_GS_sharp`.
-
 ## Multiplicity via the Taylor shift
-
 `vanishesTo m x₀ y₀ Q` says every coefficient of the shifted polynomial
 `Q(X + x₀, Y + y₀)` in bidegree `(i, j)` with `i + j < m` vanishes.  Two facts make
 this the right definition here:
-
 * it is preserved by *any* coefficient homomorphism (`vanishesTo_map`), so the
   vanishing conditions imposed over `F[Z]` at the moving point `(dom x, u₀x + Z·u₁x)`
   specialise for free to every `z`; and
-
 * it yields the divisibility that drives the root count: if `p(x₀) = y₀`, then
   `(X - x₀)^m ∣ Q(X, p(X))` (`pow_dvd_eval_of_vanishesTo`) — each monomial of the
   shifted polynomial contributes `(X-x₀)^i · (p - y₀)^j` with `i + j ≥ m`.
-
 ## Interpolation without linear algebra
-
 Over the *finite* field `F` the existence of a nonzero interpolant needs no rank
 argument: the map sending a coefficient vector to its tuple of constraint values is
 additive, so as soon as the constraint space is smaller than the coefficient space it
 is not injective, and the difference of two colliding vectors assembles into a nonzero
 `Q` with all constraints zero (`exists_interpolant`).
-
 The support is the Guruswami–Sudan triangle `{(a,b) : b ≤ dY, a + w·b ≤ D}` — the
 weighted-degree shape is what reaches the Johnson radius (a rectangular support loses
 a factor `√2`) — and the coefficients are polynomials in `Z` of degree `≤ dZ`.  The
 counting hypothesis is the standard one, `(number of constraints) < (number of coefficients)`, in closed
 form.
-
 ## The root property
-
 `eval_map_eq_zero_of_agreements` : if `p` has degree at most the interpolation
 weight `w` and agrees with the specialised
 word on more than `D/m` points, then `Q_z(X, p(X)) = 0` — i.e. `(Y - p) ∣ Q_z`.  The
 divisibilities `(X - x₀)^m` at the (distinct) agreement points multiply up by pairwise
 coprimality and overwhelm the weighted degree `D` of `Q_z(X, p(X))`.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 /-! ### The Taylor shift and vanishing to order `m` -/
-
 section Shift
-
 variable {A B : Type*} [CommRing A] [CommRing B]
-
 /-- The `X`-shift `X ↦ X + x₀` on `A[X]`. -/
 noncomputable def xShift (x₀ : A) : A[X] →+* A[X] :=
   eval₂RingHom (C : A →+* A[X]) (X + C x₀)
-
 @[simp] lemma xShift_apply (x₀ : A) (p : A[X]) : xShift x₀ p = p.comp (X + C x₀) := rfl
-
 @[simp] lemma xShift_zero (p : A[X]) : xShift (0 : A) p = p := by
   have h : xShift (0 : A) = RingHom.id A[X] := by
     refine ringHom_ext ?_ ?_ <;> simp [xShift]
   rw [h]
   rfl
-
 /-- The bivariate Taylor shift `Q(X, Y) ↦ Q(X + x₀, Y + y₀)` on `A[X][Y]`. -/
 noncomputable def shift2 (x₀ y₀ : A) (Q : (A[X])[X]) : (A[X])[X] :=
   ((Q.map (xShift x₀)).comp (X + C (C y₀)))
-
 /-- Vanishing to order `m` at `(x₀, y₀)`: all Taylor coefficients of total degree
 `< m` vanish. -/
 def vanishesTo (m : ℕ) (x₀ y₀ : A) (Q : (A[X])[X]) : Prop :=
   ∀ i j, i + j < m → ((shift2 x₀ y₀ Q).coeff j).coeff i = 0
-
 /-- The Taylor shift is additive. -/
 lemma shift2_sub (x₀ y₀ : A) (Q Q' : (A[X])[X]) :
     shift2 x₀ y₀ (Q - Q') = shift2 x₀ y₀ Q - shift2 x₀ y₀ Q' := by
   unfold shift2
   rw [Polynomial.map_sub, sub_comp]
-
 /-- The Taylor shift commutes with coefficient homomorphisms. -/
 lemma shift2_map (φ : A →+* B) (x₀ y₀ : A) (Q : (A[X])[X]) :
     shift2 (φ x₀) (φ y₀) (Q.map (mapRingHom φ))
@@ -2554,14 +2237,12 @@ lemma shift2_map (φ : A →+* B) (x₀ y₀ : A) (Q : (A[X])[X]) :
   rw [hmap]
   congr 1
   simp
-
 /-- Vanishing specialises along any coefficient homomorphism. -/
 lemma vanishesTo_map (φ : A →+* B) {m : ℕ} {x₀ y₀ : A} {Q : (A[X])[X]}
     (h : vanishesTo m x₀ y₀ Q) :
     vanishesTo m (φ x₀) (φ y₀) (Q.map (mapRingHom φ)) := by
   intro i j hij
   rw [shift2_map, coeff_map, coe_mapRingHom, coeff_map, h i j hij, map_zero]
-
 /-- Un-shifting: mapping the Taylor shift by `X ↦ X - x₀` recovers the `Y`-shift
 alone. -/
 lemma map_xShift_neg_shift2 (x₀ y₀ : A) (Q : (A[X])[X]) :
@@ -2578,20 +2259,17 @@ lemma map_xShift_neg_shift2 (x₀ y₀ : A) (Q : (A[X])[X]) :
   rw [Polynomial.map_add, map_C, Polynomial.map_X]
   congr 1
   simp [xShift]
-
 /-- **The multiplicity divisibility.**  If `Q` vanishes to order `m` at `(x₀, y₀)` and
 `p(x₀) = y₀`, then `(X - x₀)^m` divides `Q(X, p(X))`. -/
 theorem pow_dvd_eval_of_vanishesTo {m : ℕ} {x₀ y₀ : A} {Q : (A[X])[X]}
     (hV : vanishesTo m x₀ y₀ Q) {p : A[X]} (hp : p.eval x₀ = y₀) :
     ((X : A[X]) - C x₀) ^ m ∣ Q.eval p := by
   set Qh := shift2 x₀ y₀ Q with hQh
-  -- Un-shift: `Q.eval p` in terms of the shifted polynomial.
   have hunshift : Q.eval p = ((Qh.map (xShift (-x₀))).eval (p - C y₀)) := by
     rw [hQh, map_xShift_neg_shift2, eval_comp]
     congr 1
     rw [eval_add, eval_C, eval_X, sub_add_cancel]
   rw [hunshift]
-  -- Expand as a sum over `Y`-coefficients and divide each term.
   rw [eval_eq_sum_range]
   refine Finset.dvd_sum fun j _ => ?_
   rw [coeff_map]
@@ -2619,17 +2297,10 @@ theorem pow_dvd_eval_of_vanishesTo {m : ℕ} {x₀ y₀ : A} {Q : (A[X])[X]}
       calc ((X : A[X]) - C x₀) ^ m ∣ (p - C y₀) ^ m := pow_dvd_pow_of_dvd hpy m
         _ ∣ (p - C y₀) ^ j := pow_dvd_pow _ hj
     exact Dvd.dvd.mul_left h2 _
-
 end Shift
-
-
-
 /-! ### Heights of the shifted polynomial -/
-
 section Heights
-
 variable {F : Type*} [Field F]
-
 /-- The two-layer height system on `F[Z][X][Y]`: every `(Y,X)`-coefficient has
 `Z`-degree at most the size. -/
 noncomputable def heightSizeSystem₂ (F : Type*) [CommRing F] :
@@ -2657,7 +2328,6 @@ noncomputable def heightSizeSystem₂ (F : Type*) [CommRing F] :
   mul := fun {g h m m'} h₁ h₂ j => by
     rw [coeff_mul]
     exact IsHeightLE.sum _ _ fun p _ => (h₁ p.1).mul (h₂ p.2)
-
 /-- The `X`-shift by a scalar preserves two-layer heights. -/
 theorem heightLE₂_map_xShift {W : (F[X][X])[X]} {d : ℕ} (v : F)
     (hW : ∀ j, IsHeightLE (W.coeff j) d) :
@@ -2667,7 +2337,6 @@ theorem heightLE₂_map_xShift {W : (F[X][X])[X]} {d : ℕ} (v : F)
   have hx : xShift (C v) = shiftZ v := rfl
   rw [hx]
   exact isHeightLE_shiftZ v (hW j)
-
 /-- Composition with `Y + y₀` (`y₀` of `Z`-degree ≤ 1) raises two-layer heights by the
 `Y`-degree. -/
 theorem heightLE₂_comp {W : (F[X][X])[X]} {d dY : ℕ} {y₀ : F[X]}
@@ -2706,7 +2375,6 @@ theorem heightLE₂_comp {W : (F[X][X])[X]} {d dY : ℕ} {y₀ : F[X]}
     refine (heightSizeSystem₂ F).mono ((heightSizeSystem₂ F).mul hC hpow) ?_
     omega
   exact hsum
-
 /-- **Heights of the Taylor shift.**  At a scalar `X`-point and a `Z`-degree-1
 `Y`-point, the shifted polynomial's coefficients have `Z`-degree at most `dZ + dY`. -/
 theorem heightLE₂_shift2 {Q : (F[X][X])[X]} {dY dZ : ℕ} (v : F) {y₀ : F[X]}
@@ -2716,33 +2384,25 @@ theorem heightLE₂_shift2 {Q : (F[X][X])[X]} {dY dZ : ℕ} (v : F) {y₀ : F[X]
   unfold shift2
   refine heightLE₂_comp (heightLE₂_map_xShift v hQZ) ?_ hy
   exact le_trans (natDegree_map_le) hQY
-
 end Heights
-
 /-! ### Interpolation -/
-
 section Interpolation
-
 variable {F : Type*} [Field F]
 variable {ι : Type*}
-
 /-- The coefficient index for weighted interpolation: the Guruswami–Sudan
 triangle `{(b,a) : a + w·b ≤ D}`
 thickened by the `Z`-box. -/
 abbrev gsIdx (w D dY dZ : ℕ) : Type :=
   (b : Fin (dY + 1)) × (Fin (D + 1 - w * b) × Fin (dZ + 1))
-
 /-- The constraint index: a point, a Taylor bidegree `(i,j)` with `i + j < m`, and a
 `Z`-coefficient slot. -/
 abbrev gsCon (ι : Type*) (m dY dZ : ℕ) : Type _ :=
   ι × ((j : Fin m) × Fin (m - j)) × Fin (dZ + dY + 1)
-
 /-- Assembling a coefficient vector into a polynomial. -/
 noncomputable def gsAssemble (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) :
     (F[X][X])[X] :=
   ∑ v : gsIdx w D dY dZ,
     monomial (v.1 : ℕ) (monomial (v.2.1 : ℕ) (monomial (v.2.2 : ℕ) (q v)))
-
 /-- Coefficient extraction: the assembly is coefficientwise. -/
 theorem gsAssemble_coeff (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F)
     (v : gsIdx w D dY dZ) :
@@ -2770,13 +2430,11 @@ theorem gsAssemble_coeff (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F)
     · simp [coeff_monomial, h1]
   · intro h
     exact absurd (Finset.mem_univ v) h
-
 /-- The assembly is subtractive. -/
 theorem gsAssemble_sub (w D dY dZ : ℕ) (q q' : gsIdx w D dY dZ → F) :
     gsAssemble w D dY dZ (q - q')
       = gsAssemble w D dY dZ q - gsAssemble w D dY dZ q' := by
   simp [gsAssemble, Pi.sub_apply, map_sub, Finset.sum_sub_distrib]
-
 /-- `Y`-degree of the assembly. -/
 theorem gsAssemble_natDegree (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) :
     (gsAssemble w D dY dZ q).natDegree ≤ dY := by
@@ -2784,7 +2442,6 @@ theorem gsAssemble_natDegree (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) :
   refine le_trans (natDegree_monomial_le _) ?_
   have := v.1.isLt
   omega
-
 /-- Weighted `X`-degree of the assembly. -/
 theorem gsAssemble_coeff_natDegree (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) (b : ℕ) :
     ((gsAssemble w D dY dZ q).coeff b).natDegree ≤ D - w * b := by
@@ -2798,7 +2455,6 @@ theorem gsAssemble_coeff_natDegree (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F)
     rw [← h]
     (clear * - h2; omega)
   · simp
-
 /-- `Z`-heights of the assembly. -/
 theorem gsAssemble_isHeightLE (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) (b : ℕ) :
     IsHeightLE ((gsAssemble w D dY dZ q).coeff b) dZ := by
@@ -2816,35 +2472,27 @@ theorem gsAssemble_isHeightLE (w D dY dZ : ℕ) (q : gsIdx w D dY dZ → F) (b :
       (clear * - this; omega)
     · simp
   · simp
-
 /-- The moving word point over `F[Z]`. -/
 noncomputable def wordZ (u₀ u₁ : ι → F) (x : ι) : F[X] :=
   C (u₀ x) + X * C (u₁ x)
-
 lemma wordZ_natDegree_le (u₀ u₁ : ι → F) (x : ι) : (wordZ u₀ u₁ x).natDegree ≤ 1 := by
   unfold wordZ
   refine le_trans (natDegree_add_le _ _) (max_le (by simp) ?_)
   refine le_trans (natDegree_mul_le) ?_
   simp
-
 lemma wordZ_eval (u₀ u₁ : ι → F) (x : ι) (z : F) :
     (wordZ u₀ u₁ x).eval z = u₀ x + z * u₁ x := by
   unfold wordZ
   simp
   ring
-
 section Finite
-
 variable [Fintype F] [Fintype ι] [DecidableEq ι]
-
 /-- **Existence of the Guruswami–Sudan interpolant.**
-
 Over the finite field `F`, as soon as the constraint count is smaller than the
 coefficient count (hypothesis `hcnt`, stated in doubled closed form), there is a
 *nonzero* `Q ∈ F[Z][X][Y]` with `Y`-degree ≤ `dY`, weighted `X`-degrees
 (`deg_X Q_b ≤ D - k·b`), `Z`-height ≤ `dZ`, vanishing to order `m` at every point
 `(dom x, u₀ x + Z·u₁ x)`.
-
 No rank computation: the constraint map is subtractive, and a counting collision
 provides the interpolant. -/
 theorem exists_interpolant (dom : ι → F) (u₀ u₁ : ι → F) (w m D dY dZ : ℕ)
@@ -2863,7 +2511,6 @@ theorem exists_interpolant (dom : ι → F) (u₀ u₁ : ι → F) (w m D dY dZ 
     funext con
     simp only [hφ, Pi.sub_apply]
     rw [gsAssemble_sub, shift2_sub, coeff_sub, coeff_sub, coeff_sub]
-  -- The two cardinalities, in doubled closed form.
   have hIdx2 : 2 * Fintype.card (gsIdx w D dY dZ)
       = ((dY + 1) * (2 * (D + 1)) - w * (dY * (dY + 1))) * (dZ + 1) := by
     have h1 : Fintype.card (gsIdx w D dY dZ)
@@ -2888,7 +2535,6 @@ theorem exists_interpolant (dom : ι → F) (u₀ u₁ : ι → F) (w m D dY dZ 
       rw [Finset.sum_congr rfl h3, Finset.sum_const, Finset.card_range, smul_eq_mul]
     have h4 : (∑ b ∈ Finset.range (dY + 1), b) * 2 = (dY + 1) * dY :=
       Finset.sum_range_id_mul_two (dY + 1)
-    -- Combine.
     have h5 : 2 * (∑ b ∈ Finset.range (dY + 1), (D + 1 - w * b))
         = (dY + 1) * (2 * (D + 1)) - w * (dY * (dY + 1)) := by
       have e1 : 2 * ((∑ b ∈ Finset.range (dY + 1), (D + 1 - w * b))
@@ -2944,7 +2590,6 @@ theorem exists_interpolant (dom : ι → F) (u₀ u₁ : ι → F) (w m D dY dZ 
       _ = Fintype.card ι * (m * (m + 1)) * (dZ + dY + 1) := by rw [h2]
   have hcards : Fintype.card (gsCon ι m dY dZ) < Fintype.card (gsIdx w D dY dZ) := by
     omega
-  -- Non-injectivity over the finite field.
   have hnoninj : ¬ Function.Injective φ := by
     intro hinj
     have h1 := Fintype.card_le_of_injective φ hinj
@@ -2983,11 +2628,8 @@ theorem exists_interpolant (dom : ι → F) (u₀ u₁ : ι → F) (w m D dY dZ 
         simpa [hφ, hc] using this
       · exact coeff_eq_zero_of_natDegree_lt (by omega)
     exact Polynomial.ext hcoeffs
-
 end Finite
-
 /-! ### The root property -/
-
 /-- **The Guruswami–Sudan root property.**  If the specialised interpolant vanishes to
 order `m` at `(x₀, p(x₀))` for every `x₀` in a set `T` of size `> D/m`, and the
 degree of `p` is at most the interpolation weight `w`, then `Q_z(X, p(X)) = 0`. -/
@@ -3004,7 +2646,6 @@ theorem eval_map_eq_zero_of_agreements
   set R : F[X] := Qz.eval p with hR
   rw [← not_ne_iff]
   intro hR0
-  -- Each agreement point contributes an `m`-fold factor.
   have hdvd1 : ∀ x₀ ∈ T, ((X : F[X]) - C x₀) ^ m ∣ R := by
     intro x₀ hx₀
     exact pow_dvd_eval_of_vanishesTo (hvan x₀ hx₀) rfl
@@ -3013,7 +2654,6 @@ theorem eval_map_eq_zero_of_agreements
     intro a _ b _ hab
     exact (isCoprime_X_sub_C_of_isUnit_sub
       (by simpa using sub_ne_zero.mpr hab)).pow
-  -- Degrees.
   have hdegprod : (∏ x₀ ∈ T, ((X : F[X]) - C x₀) ^ m).natDegree = T.card * m := by
     rw [natDegree_prod]
     · have h1 : ∀ x₀ ∈ T, (((X : F[X]) - C x₀) ^ m).natDegree = m := by
@@ -3043,41 +2683,29 @@ theorem eval_map_eq_zero_of_agreements
   rw [hdegprod] at h6
   have h7 : m * T.card = T.card * m := by ring
   omega
-
 end Interpolation
-
 end JBAgreement
 end
--- ===== end of `LvmJBGS` =====
-
 /-!
 # The unconditional theorem
-
 `correlatedAgreement_unconditional_sharp_noFieldSize` constructs the
 Guruswami–Sudan interpolant, uses the derivative-sensitive ledger, and selects the
 good slice after finite scalar extension.  Its only hypotheses are the words, the
 per-parameter proximity, and explicitly checkable numeric conditions on
 `(m, D, dY, dZ)`:
-
 * `hkdY`, `hcnt` — interpolation at degree cap `k - 1` is solvable (more
   coefficients than constraints);
 * `hroot` — the agreement overwhelms the weighted degree (`D < m·(n-e)`);
 * `hslack`, `hS` — positivity of the agreement slack and the weighted threshold.
-
 The proof constructs a large enough extension internally and descends its affine
 bucket, so there is no base-field size condition.  No real-valued relaxation is
 defined in this module.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section Unconditional
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- **The Guruswami–Sudan package, for a given family of proximates.**  Here `k`
 is the code dimension, so the interpolant is weighted by the degree cap `k - 1`.
 It derives the root property at every parameter of `S` and is shared by the
@@ -3125,16 +2753,11 @@ theorem exists_gs_for
     exact hV
   · calc D < m * (Fintype.card ι - e) := hroot
       _ ≤ m * T.card := Nat.mul_le_mul_left _ hTcard
-
 end Unconditional
-
 /-! ### Johnson-regime feasibility -/
-
 section Johnson
-
 set_option maxHeartbeats 1600000 in
 /-- **Feasibility of the Guruswami–Sudan parameters in the Johnson regime.**
-
 Under the (√-free, squared) Johnson condition `k·n ≤ (t - 4ηn)²` with
 `t ≥ 4ηn`, `ηn ≥ 1`, `η ≤ 1/4`, the parameters
 `m = ⌈t/(2ηn)⌉`, `D = m·t - 1`, `dY = ⌊D/k⌋`, `dZ = (m+1)(dY+1)` satisfy every
@@ -3172,7 +2795,6 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
       mul_le_mul hsN hsN hsub0 hN0.le
     exact le_of_mul_le_mul_right (hJ'.trans h3) hN0
   have h2ηN : (0 : ℝ) < 2 * η * n := by positivity
-  -- The multiplicity.
   obtain ⟨m, hm_lb, hm_ub⟩ : ∃ m : ℕ,
       (t : ℝ) / (2 * η * n) ≤ (m : ℝ) ∧ (m : ℝ) < (t : ℝ) / (2 * η * n) + 1 :=
     ⟨⌈(t : ℝ) / (2 * η * n)⌉₊, Nat.le_ceil _, Nat.ceil_lt_add_one (by positivity)⟩
@@ -3184,14 +2806,12 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
   have ht1 : 1 ≤ t := by exact_mod_cast le_trans (by norm_num : (1:ℝ) ≤ 4) hT4
   have hmt1 : 1 ≤ m * t := Nat.one_le_iff_ne_zero.mpr
     (Nat.mul_ne_zero (by (clear * - hm1; omega)) (by (clear * - ht1; omega)))
-  -- The weighted degree.
   obtain ⟨D, hDdef⟩ : ∃ D : ℕ, D = m * t - 1 := ⟨_, rfl⟩
   have hDlt : D < m * t := by (clear * - hmt1 hDdef; omega)
   have hD1 : (D : ℝ) = (m : ℝ) * t - 1 := by
     rw [hDdef]
     push_cast [Nat.cast_sub hmt1]
     ring
-  -- The `Y`-degree.
   obtain ⟨dY, hdYdef⟩ : ∃ dY : ℕ, dY = D / k := ⟨_, rfl⟩
   have hkdY : k * dY ≤ D := by
     rw [hdYdef, mul_comm]
@@ -3202,7 +2822,6 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
     have h3 : k * (D / k + 1) = k * (D / k) + k := by ring
     rw [hdYdef, h3]
     (clear * - hDdef h1 h2 h3; omega)
-  -- `t ≥ k + 4ηn`, hence `D ≥ k` and `dY ≥ 1`.
   have hTk : (k : ℝ) + 4 * η * n ≤ (t : ℝ) := by
     have h1 : (k : ℝ) ≤ (t : ℝ) - 4 * η * n := by
       by_contra hlt
@@ -3222,9 +2841,7 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
   have hdY1 : 1 ≤ dY := by
     rw [hdYdef]
     exact (Nat.one_le_div_iff (by (clear * - hk1; omega))).mpr hDk
-  -- The `Z`-degree.
   obtain ⟨dZ, hdZdef⟩ : ∃ dZ : ℕ, dZ = (m + 1) * (dY + 1) := ⟨_, rfl⟩
-  -- ### The counting inequality.
   have hcnt : n * (m * (m + 1)) * (dZ + dY + 1)
       < ((dY + 1) * (2 * (D + 1)) - k * (dY * (dY + 1))) * (dZ + 1) := by
     have hfac : (dY + 1) * (2 * (D + 1)) - k * (dY * (dY + 1))
@@ -3284,7 +2901,6 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
                 (clear * - hDdef hkdY; omega)
       _ = ((dY + 1) * (2 * (D + 1)) - k * (dY * (dY + 1))) * (dZ + 1) := by
           rw [hfac]
-  -- ### The size bounds.
   have hmT : (m : ℝ) * t ≤ (t : ℝ) ^ 2 / (2 * η * n) + t := by
     have h2 : (m : ℝ) * t ≤ ((t : ℝ) / (2 * η * n) + 1) * t :=
       mul_le_mul_of_nonneg_right hm_ub.le hT0.le
@@ -3353,9 +2969,7 @@ theorem johnson_params_degreeCap (k n t : ℕ) (η : ℝ)
           field_simp
   exact ⟨m, D, dY, dZ, hm1, hkdY, hDlt, hdY1, hdZdef, hcnt, hdYreal, hdZreal, hDreal,
     le_of_lt hm_ub⟩
-
 end Johnson
-
 /-- The explicit `|S|`-threshold of the Johnson-regime theorem.  The
 interpolation bounds use the degree cap `w = k - 1`, while the weighted selector
 and agreement slack use the code dimension `k`.  The incidence term contains
@@ -3366,12 +2980,9 @@ noncomputable def johnsonThreshold (k n e : ℕ) (η : ℝ) : ℝ :=
     (n - k : ℕ) * (4 * k * (3 * n / (4 * w * η) * (n / (w * η ^ 2)))
       + 3 * n / (4 * w * η)) / ((n - e - k : ℕ) : ℝ)
     + n / (w * η ^ 2) + 3 * (3 * n / (4 * w * η) * (n / (w * η ^ 2))) + 1
-
 section Final
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 set_option maxHeartbeats 1600000 in
 /-- **The Johnson numeric package.**  From the real-parameter Johnson hypotheses and
 the threshold bound, all sharp `ℕ`-side conditions (with `n` the domain size and
@@ -3391,15 +3002,12 @@ theorem johnson_numeric (k n e cS : ℕ) (η : ℝ)
       D < m * (n - e) ∧ 1 ≤ n - e - k ∧
       dY * (e + 2) + (n - k) * (4 * k * (dY * dZ) + dY) / (n - e - k) +
         dZ + 3 * (dY * dZ) < cS := by
-  -- Notation.
   let w := k - 1
   have hw1 : 1 ≤ w := by simp [w]; (clear * - hk2; omega)
   have htn : n - e ≤ n := Nat.sub_le _ _
-  -- The Guruswami–Sudan parameters.
   obtain ⟨m, D, dY, dZ, hm1, hkdY, hDlt, hdY1, hdZdef, hcnt, hdYreal, hdZreal, hDreal, -⟩ :=
     johnson_params_degreeCap w n (n - e) η hw1 hη hη4 hηn ht4 htn
       (by simpa [w] using hJ)
-  -- Real abbreviations and positivity.
   have hW1 : (1 : ℝ) ≤ (w : ℝ) := by exact_mod_cast hw1
   have hW0 : (0 : ℝ) < (w : ℝ) := lt_of_lt_of_le one_pos hW1
   have hηn4 : η * (n : ℝ) ≤ 1 / 4 * (n : ℝ) :=
@@ -3407,7 +3015,6 @@ theorem johnson_numeric (k n e cS : ℕ) (η : ℝ)
   have hN4 : (4 : ℝ) ≤ (n : ℝ) := by linarith only [hηn4, hηn]
   have hN0 : (0 : ℝ) < (n : ℝ) := lt_of_lt_of_le four_pos hN4
   have hT4 : (4 : ℝ) ≤ ((n - e : ℕ) : ℝ) := by linarith only [ht4, hηn]
-  -- `n - e ≥ k + 4`, so `s ≥ 4`.
   have hsub0 : (0 : ℝ) ≤ ((n - e : ℕ) : ℝ) - 4 * η * (n) := sub_nonneg.mpr ht4
   have hTN' : ((n - e : ℕ) : ℝ) ≤ (n : ℝ) := by
     exact_mod_cast htn
@@ -3441,7 +3048,6 @@ theorem johnson_numeric (k n e cS : ℕ) (η : ℝ)
   have hs0 : (0 : ℝ) < (s : ℝ) := by
     have : (3 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs1
     linarith only [this]
-  -- The real bounds on the weighted threshold.
   have hY0 : (0 : ℝ) ≤ 3 * (n : ℝ) / (4 * w * η) := by positivity
   have hZ0 : (0 : ℝ) ≤ (n : ℝ) / (w * η ^ 2) := by positivity
   have hdY0 : (0 : ℝ) ≤ (dY : ℝ) := Nat.cast_nonneg _
@@ -3455,7 +3061,6 @@ theorem johnson_numeric (k n e cS : ℕ) (η : ℝ)
     push_cast
     have hk : (0 : ℝ) ≤ 4 * k := by positivity
     exact add_le_add (mul_le_mul_of_nonneg_left hYZ hk) hdYreal
-  -- The real threshold dominates the exact natural weighted threshold.
   have hSnat : dY * (e + 2) + (n - k) * (4 * k * (dY * dZ) + dY) / s +
       dZ + 3 * (dY * dZ) < cS := by
     have hchain : ((dY * (e + 2) + (n - k) * (4 * k * (dY * dZ) + dY) / s +
@@ -3487,11 +3092,8 @@ theorem johnson_numeric (k n e cS : ℕ) (η : ℝ)
         dZ + 3 * (dY * dZ) : ℕ) : ℝ) < (cS : ℝ) := by
       linarith only [hchain, hS]
     exact_mod_cast h7
-  -- Conclude.
   have hroot : D < m * (n - e) := hDlt
   exact ⟨m, D, dY, dZ, by simpa [w] using hkdY,
     by simpa [w] using hcnt, hroot, by (clear * - hs1; omega), by simpa [hsdef] using hSnat⟩
-
 end Final
-
 end JBAgreement

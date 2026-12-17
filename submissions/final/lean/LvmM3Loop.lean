@@ -1,66 +1,40 @@
--- new for lvm (WP-9): the LoopIR tables (WP-10, `LvmLoopTable`) as tables of the lvm M3 instance
--- (`LvmM3Inst`), and the bus hypotheses of WP-10's `loopir_sound` (`LvmLoopSound.lean:348`) from
--- `M3Holds` through `mem_lookup` (`LvmBusIMem`).
--- (DIET: `constraints_fixIn`, used nowhere, moved verbatim to `lean-s1-parked/LvmM3LoopOff.lean`.)
 import LvmLoopSound
 import LvmM3LoopTab
 import LvmM3Inst
-
--- (GOLF2: 38 declarations that `certified` does not use moved verbatim to `LvmMPCertOff`, outside its import closure.)
-
--- ===== merged from `LvmBusIMem` (GOLF module merge: `LvmBusIMem.lean` is now a stub importing `LvmM3Loop`) =====
 section
--- new for lvm (WP-9): leanerVM's `lookup_sound` (adapted in `LvmBusILookup`) applied to the
--- `M3Holds` clauses `Balanced` and `CountsNonzero` of the lvm instance (`LvmM3Inst`), the way
--- leanerVM `Arithmetization/Bus.lean`@25da57d32 applies it to leanISA's memory channel.
-
 /-!
 # The memory bus: a balanced bus with nonzero counts reads only seeded keys
-
 On the lvm instance (`Lvm.M3.inst`) every flush is a memory message (`Tab.flushes`): a read's pull
 `⟨k, c⟩` and push `⟨k, g·c⟩`, a seed's push `⟨k, 1⟩` and finalize `⟨k, f⟩`. **`mem_lookup`**: if
 the bus is balanced (`M3Instance.Balanced`, a permutation counted in `ℕ`), every read count is
 nonzero (`M3Instance.CountsNonzero`, the read-count columns being the instance's count columns),
 the count columns are inside their tables and there are fewer than `2^64 - 1` reads, then the key
 (every coordinate but the count, `keyT`) of every read tuple is the key of a seed tuple.
-
 This is leanerVM's `lookup_sound` with the messages the evaluated sixteen-coordinate tuples, the
 reads the read pulls, the seeds the seed pushes and the finalizes the finalize pulls (whose keys
 are their seeds' at the same row). The `M3Holds` tuples are rearranged into that shape:
 `flushTuples .push` is, table by table, the bumped reads then the seeds (`push_perm`), and
 `flushTuples .pull` the reads then the finalizes (`pull_perm`).
 -/
-
 namespace Lvm.M3
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Arithmetization CompPoly CMlPolynomialEval
-
 /-! ## Tuples -/
-
 /-- The key of a tuple: every coordinate but the count (coordinate `2`). -/
 def keyT (t : Vector K 16) : Vector K 16 := Vector.ofFn fun k ↦ if k.val = 2 then 0 else t[k]
-
 /-- The push of a read: the count multiplied by `g`. -/
 def bumpT (t : Vector K 16) : Vector K 16 := Vector.ofFn fun k ↦ if k.val = 2 then g * t[k] else t[k]
-
 /-- The count of a tuple. -/
 def cntT (t : Vector K 16) : K := t[2]
-
 theorem keyT_bumpT (t : Vector K 16) : keyT (bumpT t) = keyT t := by
   apply Vector.ext; intro k hk; simp only [keyT, bumpT, Vector.getElem_ofFn]; split <;> simp_all
-
 theorem cntT_bumpT (t : Vector K 16) : cntT (bumpT t) = g * cntT t := by
   simp [cntT, bumpT]
-
 /-- A tuple of polynomials evaluated at a row. -/
 noncomputable def evalV {w : ℕ} (r : Fin w → K) (v : Vector (MvPolynomial (Fin w) K) 16) :
     Vector K 16 :=
   v.map (MvPolynomial.eval r)
-
 namespace Tab
-
 variable (t : Tab)
-
 theorem evalV_bumpVec (r : Fin t.w → K) (rd : Key × ℕ) :
     evalV r (t.bumpVec rd) = bumpT (evalV r (t.readVec rd)) := by
   apply Vector.ext; intro k hk
@@ -70,7 +44,6 @@ theorem evalV_bumpVec (r : Fin t.w → K) (rd : Key × ℕ) :
     simp [bumpVec, readVec, Key.vec, CPoly.eval_toMv, CPoly.evalB, CPoly.var, FK.toBF64_x]
   · simp only [h2, bumpVec, readVec, Key.vec, Vector.getElem_ofFn, ↓reduceIte, Fin.getElem_fin,
       Vector.getElem_map]
-
 theorem keyT_finVec (r : Fin t.w → K) (s : Key × ℕ) :
     keyT (evalV r (t.finVec s)) = keyT (evalV r (t.seedVec s)) := by
   apply Vector.ext; intro k hk
@@ -78,42 +51,31 @@ theorem keyT_finVec (r : Fin t.w → K) (s : Key × ℕ) :
   by_cases h : k = 2
   · simp only [h, ↓reduceIte]
   · simp only [h, ↓reduceIte, Fin.getElem_fin, Vector.getElem_map, Vector.getElem_ofFn]
-
 theorem cntT_readVec (r : Fin t.w → K) (rd : Key × ℕ) :
     cntT (evalV r (t.readVec rd)) = CPoly.ext r rd.2 := by
   simp [cntT, evalV, readVec, Key.vec, CPoly.eval_toMv, CPoly.evalB, CPoly.var]
-
 end Tab
-
 /-! ## The tuples of the instance, table by table -/
-
 section Tuples
-
 variable (L : Lay) (tabs : List Tab) (hτ : ∀ t ∈ tabs, t.τ ≤ L.μ) (q : Column L.μ)
-
 /-- The tuples of a list of flush vectors of table `j`, on every row. -/
 noncomputable def partT (j : Fin tabs.length)
     (vs : List (Vector (MvPolynomial (Fin (tabs.get j).w) K) 16)) : List (Vector K 16) :=
   vs.flatMap fun v ↦ ((inst L tabs hτ).executed j).map fun x ↦ evalV ((inst L tabs hτ).row q j x) v
-
 /-- Every read tuple (the reads' pulls). -/
 noncomputable def readTuples : List (Vector K 16) :=
   (List.finRange tabs.length).flatMap fun j ↦
     partT L tabs hτ q j ((tabs.get j).reads.map (tabs.get j).readVec)
-
 /-- Every seed tuple (the seeds' pushes). -/
 noncomputable def seedTuples : List (Vector K 16) :=
   (List.finRange tabs.length).flatMap fun j ↦
     partT L tabs hτ q j ((tabs.get j).seeds.map (tabs.get j).seedVec)
-
 /-- Every finalize tuple. -/
 noncomputable def finTuples : List (Vector K 16) :=
   (List.finRange tabs.length).flatMap fun j ↦
     partT L tabs hτ q j ((tabs.get j).seeds.map (tabs.get j).finVec)
-
 /-- The number of reads: `Σ_t |reads t| · 2^τ`. -/
 def nReads (tabs : List Tab) : ℕ := (tabs.map fun t ↦ t.reads.length * 2 ^ t.τ).sum
-
 theorem flatMap_append_perm {α β : Type} (l : List α) (A B : α → List β) :
     (l.flatMap fun a ↦ A a ++ B a).Perm (l.flatMap A ++ l.flatMap B) := by
   induction l with
@@ -122,7 +84,6 @@ theorem flatMap_append_perm {α β : Type} (l : List α) (A B : α → List β) 
     simp only [List.flatMap_cons, List.append_assoc]
     refine List.Perm.append_left _ ?_
     exact (List.Perm.append_left _ ih).trans (List.perm_append_comm_assoc _ _ _)
-
 theorem flushTuples_push :
     (inst L tabs hτ).flushTuples q .push = (List.finRange tabs.length).flatMap fun j ↦
       partT L tabs hτ q j ((tabs.get j).reads.map (tabs.get j).bumpVec) ++
@@ -134,7 +95,6 @@ theorem flushTuples_push :
     reduceCtorEq, decide_false, decide_true, List.filter_false, List.filter_true, List.map_nil,
     List.nil_append, List.append_nil, List.flatMap_map, List.flatMap_append]
   simp only [partT, List.flatMap_map, evalV]
-
 theorem flushTuples_pull :
     (inst L tabs hτ).flushTuples q .pull = (List.finRange tabs.length).flatMap fun j ↦
       partT L tabs hτ q j ((tabs.get j).reads.map (tabs.get j).readVec) ++
@@ -146,14 +106,12 @@ theorem flushTuples_pull :
     reduceCtorEq, decide_false, decide_true, List.filter_false, List.filter_true, List.map_nil,
     List.nil_append, List.append_nil, List.flatMap_map, List.flatMap_append]
   simp only [partT, List.flatMap_map, evalV]
-
 theorem partT_bump (j : Fin tabs.length) :
     partT L tabs hτ q j ((tabs.get j).reads.map (tabs.get j).bumpVec) =
       (partT L tabs hτ q j ((tabs.get j).reads.map (tabs.get j).readVec)).map bumpT := by
   simp only [partT, List.flatMap_map, List.map_flatMap, List.map_map]
   refine List.flatMap_congr fun r _ ↦ List.map_congr_left fun x _ ↦ ?_
   exact (tabs.get j).evalV_bumpVec _ r
-
 theorem length_readTuples : (readTuples L tabs hτ q).length = nReads tabs := by
   have hex : ∀ j : Fin tabs.length, ((inst L tabs hτ).executed j).length = 2 ^ (tabs.get j).τ := by
     intro j
@@ -170,11 +128,8 @@ theorem length_readTuples : (readTuples L tabs hτ q).length = nReads tabs := by
   conv_rhs => rw [← List.ofFn_get tabs]
   rw [List.map_ofFn]
   rfl
-
 end Tuples
-
 /-! ## The lookup -/
-
 /-- **The memory bus reads only seeded keys.** On the lvm instance, a balanced bus with nonzero
 read counts (the clauses `Balanced`, `CountsNonzero` of `M3Holds`), count columns inside their
 tables and fewer than `2^64 - 1` reads: every read tuple's key is a seed tuple's key. -/
@@ -216,14 +171,10 @@ theorem mem_lookup (L : Lay) (tabs : List Tab) (hτ : ∀ t ∈ tabs, t.τ ≤ L
     have hxr : x.val < (inst L tabs hτ).rows j := by simp [inst]
     exact hcnt j _ hmem x hxr
   · rw [length_readTuples]; exact hlen
-
 end Lvm.M3
 end
--- ===== end of `LvmBusIMem` =====
-
 /-!
 # The LoopIR tables in the M3 instance, and the bus bridge to `loopir_sound`
-
 **Tables.** `lvmTabs Q pl groups arrs aux` lists the tables of the lvm instance: one per LoopIR piece
 (`pieceTab`, piece `n` is table `n`), one per input array (`InArr.tab`), then auxiliary tables
 (`BITS`; they read, they seed nothing). A piece's columns are its shape's committed columns,
@@ -231,37 +182,27 @@ placed by `pl n`, then its fixed columns (derived: `Q.fval`); its constraints, r
 WP-10's (`Shape.constraints`, `readFlushes`, `seedFlush`/`finFlush`) with variables renamed to
 column indices. An input array of type `τ` seeds, at row `x`, the input cell `base + stride·x`
 of memory `τ` with its value columns (one or three limbs); its address column is fixed.
-
 **The witness on the stack** (`witOf`, `inKOf`, `inEOf`): piece `n`'s committed value of a
 variable at row `x` is its column's cell; input cell `e` is the value of the input array row that
 seeds it (`0` if none does).
-
 **The bridge** (`loop_bus`): `M3Holds` of the instance (its `Balanced` and `CountsNonzero`
 clauses), the input arrays' layout facts (`InOk`), count columns inside the widths and fewer than
 `2^64 - 1` reads give WP-10's `hbus` verbatim; `loop_ginj` gives its `hinj` when the program has at
 most `2^64 - 1` cells of each memory; `inKOf_size`/`inEOf_size` its `hsz`.
 -/
-
 namespace Lvm.M3
-
 open LeanVM.Parameters LeanVM.Protocol CompPoly CMlPolynomialEval
 open Lvm.Loop
-
 /-! ## Facts the instance needs -/
-
 section Bridge
-
 variable (Q : Program) (pl : ℕ → Var → Bool × ℕ) (groups : List Grp) (arrs : List InArr) (aux : List Tab) (L : Lay)
   (hτ : ∀ t ∈ lvmTabs Q pl groups arrs aux, t.τ ≤ L.μ)
-
 /-- **The lvm M3 instance.** -/
 noncomputable abbrev lvmInst : M3Instance := inst L (lvmTabs Q pl groups arrs aux) hτ
-
 /-- Where piece `n` sits: its group and row offset (the first member naming it). -/
 def loc (groups : List Grp) (n : ℕ) : Option (ℕ × ℕ) :=
   (List.range groups.length).findSome? fun i ↦
     ((groups.getD i default).mem.find? fun m ↦ m.1 == n).map fun m ↦ (i, m.2)
-
 /-- **The LoopIR witness on the stack**: piece `n`'s committed variable `u` at row `x` is its
 column's cell in its group's table, at the piece's offset (`0` past the tables). -/
 noncomputable def witOf (q : Column L.μ) : Witness := fun n x u ↦
@@ -275,38 +216,27 @@ noncomputable def witOf (q : Column L.μ) : Witness := fun n x u ↦
       else 0
     else 0
   | none => 0
-
 end Bridge
-
 /-! ## `g`-power injectivity -/
-
 /-! ## Messages as tuples -/
-
 theorem keyT_coord {t t' : Vector K 16} (h : keyT t = keyT t') (k : ℕ) (hk : k < 16) (hk2 : k ≠ 2) :
     t[k] = t'[k] := by
   have := congrArg (·[k]) h
   simpa [keyT, hk2] using this
-
 /-! ## Fixed variables of the flushes are columns -/
-
 /-- The fixed variables of a polynomial are among the shape's columns. -/
 def FixIn (σ : Loop.Shape) (P : Poly2) : Prop :=
   ∀ m ∈ P, ∀ y ∈ m.vars, ∀ c, y = .fix c → y ∈ shapeVars σ
-
 theorem fixIn_var_nonfix (σ : Loop.Shape) (u : Var) (hu : ∀ c, u ≠ .fix c) : FixIn σ (Poly2.var u) := by
   intro m hm y hy c hc
   simp [Poly2.var] at hm; subst hm; simp at hy; subst hy; exact absurd hc (hu c)
-
 theorem fixIn_var_fix (σ : Loop.Shape) (c : FCol) (hc : c ∈ σ.fcols) : FixIn σ (Poly2.var (.fix c)) := by
   intro m hm y hy c' _
   simp [Poly2.var] at hm; subst hm; simp at hy; subst hy
   exact List.mem_append_right _ (List.mem_map_of_mem hc)
-
 section Bridge2
-
 variable (Q : Program) (pl : ℕ → Var → Bool × ℕ) (groups : List Grp) (arrs : List InArr) (aux : List Tab) (L : Lay)
   (hτ : ∀ t ∈ lvmTabs Q pl groups arrs aux, t.τ ≤ L.μ)
-
 /-- The groups' facts: members are pieces of the group's shape inside its rows, members are
 disjoint and cover the rows, every piece is in exactly one group, at one offset. -/
 structure GrpOk (Q : Program) (groups : List Grp) : Prop where
@@ -325,20 +255,15 @@ structure GrpOk (Q : Program) (groups : List Grp) : Prop where
     (n, off) ∈ groups[i].mem → (n, off') ∈ groups[i'].mem → i = i' ∧ off = off'
   /-- No member is listed twice (a group's fixed columns sum over its members). -/
   nodup : ∀ g ∈ groups, g.mem.Nodup
-
 theorem evalB_var (u : ℕ → K) (i : ℕ) : CPoly.evalB u (CPoly.var i) = u i := by
   simp [CPoly.evalB, CPoly.var]
-
 /-! ## The constraints: `loopir_sound`'s `hcons` -/
-
 theorem fixIn_append {σ : Loop.Shape} {P R : Poly2} (hP : FixIn σ P) (hR : FixIn σ R) :
     FixIn σ (P ++ R) := fun m hm ↦ by
   rcases List.mem_append.mp hm with h | h
   · exact hP m h
   · exact hR m h
-
 theorem fixIn_nil (σ : Loop.Shape) : FixIn σ [] := fun m hm ↦ by simp at hm
-
 theorem fixIn_prod (σ : Loop.Shape) (la lb l : ℕ) :
     FixIn σ (prodPoly (Var.arg 0) (Var.arg 1) la lb l) := by
   intro m hm y hy c hc
@@ -346,12 +271,10 @@ theorem fixIn_prod (σ : Loop.Shape) (la lb l : ℕ) :
   obtain ⟨_, -, rfl⟩ := hm
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
   rcases hy with rfl | rfl <;> cases hc
-
 theorem fixIn_limb (σ : Loop.Shape) (o n l : ℕ) : FixIn σ (limbPoly (Var.arg o) n l) := by
   unfold limbPoly; split
   · exact fixIn_var_nonfix σ _ (fun c h ↦ by cases h)
   · exact fixIn_nil σ
-
 theorem fixIn_limbFix (σ : Loop.Shape) (c : FCol) (hc : c ∈ σ.fcols) (o n l : ℕ) :
     FixIn σ (limbFix c (Var.arg o) n l) := by
   unfold limbFix; split
@@ -362,9 +285,6 @@ theorem fixIn_limbFix (σ : Loop.Shape) (c : FCol) (hc : c ∈ σ.fcols) (o n l 
     · exact List.mem_append_right _ (List.mem_map_of_mem hc)
     · cases hc'
   · exact fixIn_nil σ
-
 end Bridge2
-
 /-! ## Non-vacuity -/
-
 end Lvm.M3

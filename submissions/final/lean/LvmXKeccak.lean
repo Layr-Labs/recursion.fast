@@ -1,25 +1,17 @@
--- New for lvm (WP-13a, extractor): the leaf statement `leafStmt h n` on the extractor machine.
--- Bit lemmas adapted from `flock-recursive` `FRKeccakBits.lean` (`blockLane_bit`, rf-k kk/base) and
--- `FRKeccakLanes.lean` (`outBytes_getElem`, `toUInt8_shiftRight_getLsbD`, rf-k-LC kk/LC cb7f6fb);
--- `packBytes_append8` restated from `FRXChainFlock.lean` (rf-k kk/base) with a bit-level proof.
 import LvmXLookup
 import RecursionFast.Library.KeccakFast
-
 /-!
 # `leafStmtIR`: the leaf statement `Keccak-256(0x4C ‖ h ‖ enc64 n)` on the extractor machine
-
 The program reads the four packed words of `h` (tape words `hW … hW+3`) and the word of `n` (tape word
 `nW`), builds the one padded sponge block of the 41-byte message in the 25 lane registers `128 … 152`
 (lane `j` of `0x4C ‖ h ‖ enc64 n ‖ 0x01 ‖ 0⁹³ ‖ 0x80` is `(P_{j−1} >> 56) | (P_j << 8)` of the packed
 words `P`), runs the 24 rounds of `Keccak-f[1600]` (θ, ρπ, χ as one block, ι with the round constant;
 rotations by constant shifts and `or`, `¬` as `⊕` all-ones, `RecursionFast.Keccak.roundF` lane for lane),
 and outputs lanes `0 … 3`.
-
 Registers: lanes `A` `128 … 152`, ρπ's `B` `160 … 184`, θ's `C` `192 … 196` and `D` `200 … 204`,
 scratch `208`, `209`, all-ones `210`, the round constant `211`, the input words `212 … 216`, the 34
 shift amounts at `217 … 250` (`KcKR`); `readAt`'s address `rA = 64`. No store, no loop; every other
 cell is unchanged (`leafStmtIR_frame`).
-
 * `kcEval`: a block on the register file as a function (`rd_runPrims_kcEval`), so one `simp` per
   phase evaluates it; `kc_theta_run`, `kc_rhoPi_run`, `kc_chi_run`, `kc_iota_run`: each phase is `KeccakFast`'s
   (`KcHoldsA`/`KcHoldsB`: the registers hold an `S25`); `kcRoundsIR_sem`: the rounds are `l.foldl roundF`.
@@ -28,24 +20,17 @@ cell is unchanged (`leafStmtIR_frame`).
 * **`leafStmtIR_sem`**, `wf_leafStmtIR`, `noLoopT_leafStmtIR`, `outs_leafStmtIR`,
   `cost_leafStmtIR`, `sizeIR_leafStmtIR`.
 -/
-
 namespace Lvm.X
-
 open RecursionFast RecursionFast.Keccak
-
 /-! ## Blocks on the register file -/
-
 /-- One statement on a register file. -/
 def kcStep (R : ℕ → Word) : Prim → ℕ → Word
   | .op o d a b => upd R d (o.eval (R a) (R b))
   | .const d w => upd R d w
-
 /-- A block on a register file. -/
 def kcEval (ps : List Prim) (R : ℕ → Word) : ℕ → Word := ps.foldl kcStep R
-
 theorem kc_upd_apply (R : ℕ → Word) (d : ℕ) (v : Word) (i : ℕ) :
     upd R d v i = if i = d then v else R i := rfl
-
 theorem rd_run_kcStep (M : Mem) (p : Prim) (h : p.dst < M.size) : rd (p.run M) = kcStep (rd M) p := by
   funext i
   cases p with
@@ -61,10 +46,8 @@ theorem rd_run_kcStep (M : Mem) (p : Prim) (h : p.dst < M.size) : rd (p.run M) =
     by_cases hi : i = d
     · subst hi; simp [h]
     · simp [hi, Ne.symm hi]
-
 theorem kc_size_run_prim (M : Mem) (p : Prim) : (p.run M).size = M.size := by
   cases p <;> simp [Prim.run]
-
 /-- **A block is its register-file function** when every destination is a cell. -/
 theorem rd_runPrims_kcEval : ∀ (ps : List Prim) (M : Mem), (∀ p ∈ ps, p.dst < M.size) →
     rd (runPrims ps M) = kcEval ps (rd M)
@@ -74,10 +57,8 @@ theorem rd_runPrims_kcEval : ∀ (ps : List Prim) (M : Mem), (∀ p ∈ ps, p.ds
       rw [kc_size_run_prim]; exact h q (List.mem_cons_of_mem _ hq)),
       rd_run_kcStep M p (h p List.mem_cons_self)]
     rfl
-
 theorem kcEval_append (ps qs : List Prim) (R : ℕ → Word) :
     kcEval (ps ++ qs) R = kcEval qs (kcEval ps R) := List.foldl_append
-
 theorem kcEval_frame : ∀ (ps : List Prim) (R : ℕ → Word) {i : ℕ}, (∀ p ∈ ps, p.dst ≠ i) →
     kcEval ps R i = R i
   | [], _, _, _ => rfl
@@ -86,21 +67,15 @@ theorem kcEval_frame : ∀ (ps : List Prim) (R : ℕ → Word) {i : ℕ}, (∀ p
     rw [kcEval_frame ps _ (fun q hq => h q (List.mem_cons_of_mem _ hq))]
     have := h p List.mem_cons_self
     cases p <;> simp only [kcStep, upd, Prim.dst] at this ⊢ <;> simp [Ne.symm this]
-
 /-! ## Machine operations on constants -/
-
 theorem kc_eval_shl (a : Word) (k : ℕ) :
     XOp.shl.eval a (BitVec.ofNat 64 k) = a <<< (k % 2 ^ 64 % 64) := by
   simp [XOp.eval]
-
 theorem kc_eval_shr (a : Word) (k : ℕ) :
     XOp.shr.eval a (BitVec.ofNat 64 k) = a >>> (k % 2 ^ 64 % 64) := by
   simp [XOp.eval]
-
 theorem kc_eval_and (a b : Word) : XOp.and.eval a b = a &&& b := rfl
-
 /-! ## The program -/
-
 /-- θ: the column parities `C`, `D[x] = C[x−1] ⊕ rot(C[x+1], 1)`, `A ⊕= D`. -/
 def kcThetaPs : List Prim :=
   [.op .xor 192 128 133, .op .xor 192 192 138, .op .xor 192 192 143, .op .xor 192 192 148,
@@ -120,7 +95,6 @@ def kcThetaPs : List Prim :=
    .op .xor 144 144 201, .op .xor 145 145 202, .op .xor 146 146 203, .op .xor 147 147 204,
    .op .xor 148 148 200, .op .xor 149 149 201, .op .xor 150 150 202, .op .xor 151 151 203,
    .op .xor 152 152 204]
-
 /-- ρ and π: `B[j] := rot(A[π⁻¹ j], ρ[π⁻¹ j])`. -/
 def kcRhoPiPs : List Prim :=
   [.op .or 160 128 128, .op .shl 208 134 239, .op .shr 209 134 228, .op .or 161 208 209,
@@ -142,7 +116,6 @@ def kcRhoPiPs : List Prim :=
    .op .shl 208 142 236, .op .shr 209 142 231, .op .or 182 208 209, .op .shl 208 143 237,
    .op .shr 209 143 230, .op .or 183 208 209, .op .shl 208 149 218, .op .shr 209 149 249,
    .op .or 184 208 209]
-
 /-- χ: `A[i] := B[i] ⊕ (¬B[i+1] ∧ B[i+2])` within rows, `¬` as `⊕` all-ones. -/
 def kcChiPs : List Prim :=
   [.op .xor 208 161 210, .op .and 208 208 162, .op .xor 128 160 208, .op .xor 208 162 210,
@@ -164,21 +137,16 @@ def kcChiPs : List Prim :=
    .op .and 208 208 183, .op .xor 149 181 208, .op .xor 208 183 210, .op .and 208 208 184,
    .op .xor 150 182 208, .op .xor 208 184 210, .op .and 208 208 180, .op .xor 151 183 208,
    .op .xor 208 180 210, .op .and 208 208 181, .op .xor 152 184 208]
-
 /-- θ, ρπ and χ of a round. -/
 def kcRoundPs : List Prim := kcThetaPs ++ kcRhoPiPs ++ kcChiPs
-
 /-- ι: the round constant into lane 0. -/
 def kcIotaPs (c : UInt64) : List Prim := [.const 211 c.toBitVec, .op .xor 128 128 211]
-
 /-- One round. -/
 def kcRoundIR (c : UInt64) : XIR := .seq (.blk kcRoundPs) (.blk (kcIotaPs c))
-
 /-- The rounds with the constants `l`. -/
 def kcRoundsIR : List UInt64 → XIR
   | [] => .blk []
   | c :: l => .seq (kcRoundIR c) (kcRoundsIR l)
-
 /-- The constants and the absorbed block. -/
 def kcInitPs : List Prim :=
   [.const 217 (BitVec.ofNat 64 1), .const 218 (BitVec.ofNat 64 2),
@@ -206,16 +174,13 @@ def kcInitPs : List Prim :=
    .const 136 0, .const 137 0, .const 138 0, .const 139 0, .const 140 0, .const 141 0,
    .const 142 0, .const 143 0, .const 144 0x8000000000000000, .const 145 0, .const 146 0,
    .const 147 0, .const 148 0, .const 149 0, .const 150 0, .const 151 0, .const 152 0]
-
 /-- **The leaf statement**: read `h` (tape words `hW … hW+3`) and `n` (tape word `nW`), absorb,
 permute, output lanes `0 … 3`. -/
 def leafStmtIR (hW nW : ℕ) : XIR :=
   .seq (readAt 212 hW) (.seq (readAt 213 (hW + 1)) (.seq (readAt 214 (hW + 2))
     (.seq (readAt 215 (hW + 3)) (.seq (readAt 216 nW) (.seq (.blk kcInitPs)
       (.seq (kcRoundsIR rc.toList) (.seq (.out 128) (.seq (.out 129) (.seq (.out 130) (.out 131))))))))))
-
 /-! ## The phases against `KeccakFast` -/
-
 /-- The lane registers `128 …` hold `s`. -/
 def KcHoldsA (R : ℕ → Word) (s : S25) : Prop :=
   R 128 = s.a0.toBitVec ∧ R 129 = s.a1.toBitVec ∧ R 130 = s.a2.toBitVec ∧ R 131 = s.a3.toBitVec ∧
@@ -226,7 +191,6 @@ def KcHoldsA (R : ℕ → Word) (s : S25) : Prop :=
     R 144 = s.a16.toBitVec ∧ R 145 = s.a17.toBitVec ∧ R 146 = s.a18.toBitVec ∧
     R 147 = s.a19.toBitVec ∧ R 148 = s.a20.toBitVec ∧ R 149 = s.a21.toBitVec ∧
     R 150 = s.a22.toBitVec ∧ R 151 = s.a23.toBitVec ∧ R 152 = s.a24.toBitVec
-
 /-- The registers `160 …` hold `s`. -/
 def KcHoldsB (R : ℕ → Word) (s : S25) : Prop :=
   R 160 = s.a0.toBitVec ∧ R 161 = s.a1.toBitVec ∧ R 162 = s.a2.toBitVec ∧ R 163 = s.a3.toBitVec ∧
@@ -237,7 +201,6 @@ def KcHoldsB (R : ℕ → Word) (s : S25) : Prop :=
     R 176 = s.a16.toBitVec ∧ R 177 = s.a17.toBitVec ∧ R 178 = s.a18.toBitVec ∧
     R 179 = s.a19.toBitVec ∧ R 180 = s.a20.toBitVec ∧ R 181 = s.a21.toBitVec ∧
     R 182 = s.a22.toBitVec ∧ R 183 = s.a23.toBitVec ∧ R 184 = s.a24.toBitVec
-
 /-- The constant registers: the shift amounts and all-ones. -/
 def KcKR (R : ℕ → Word) : Prop :=
   R 217 = BitVec.ofNat 64 1 ∧ R 218 = BitVec.ofNat 64 2 ∧ R 219 = BitVec.ofNat 64 3 ∧
@@ -252,17 +215,14 @@ def KcKR (R : ℕ → Word) : Prop :=
     R 244 = BitVec.ofNat 64 54 ∧ R 245 = BitVec.ofNat 64 55 ∧ R 246 = BitVec.ofNat 64 56 ∧
     R 247 = BitVec.ofNat 64 58 ∧ R 248 = BitVec.ofNat 64 61 ∧ R 249 = BitVec.ofNat 64 62 ∧
     R 250 = BitVec.ofNat 64 63 ∧ R 210 = BitVec.allOnes 64
-
 theorem kc_kr_frame {R R' : ℕ → Word} (h : ∀ i, i = 210 ∨ 217 ≤ i → R' i = R i) (hK : KcKR R) :
     KcKR R' := by
   simp only [KcKR] at hK ⊢
   simp (disch := omega) only [h]
   exact hK
-
 theorem kc_kr_kcEval {ps : List Prim} (hps : ∀ p ∈ ps, p.dst < 210 ∨ p.dst = 211) {R : ℕ → Word}
     (hK : KcKR R) : KcKR (kcEval ps R) :=
   kc_kr_frame (fun _ hi => kcEval_frame ps R fun p hp he => by have := hps p hp; (clear * - hi he this; omega)) hK
-
 theorem kc_theta_run (R : ℕ → Word) (s : S25) (hA : KcHoldsA R s) (hK : KcKR R) :
     KcHoldsA (kcEval kcThetaPs R) (thetaF s) := by
   simp only [KcHoldsA, KcKR] at hA hK
@@ -273,7 +233,6 @@ theorem kc_theta_run (R : ℕ → Word) (s : S25) (hA : KcHoldsA R s) (hK : KcKR
     UInt64.toBitVec_shiftLeft, UInt64.toBitVec_shiftRight, UInt64.toBitVec_ofNat,
     BitVec.ofNat_eq_ofNat, BitVec.reduceMod, BitVec.shiftLeft_eq', BitVec.ushiftRight_eq',
     BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod, and_self]
-
 theorem kc_rhoPi_run (R : ℕ → Word) (s : S25) (hA : KcHoldsA R s) (hK : KcKR R) :
     KcHoldsB (kcEval kcRhoPiPs R) (piF (rhoF s)) := by
   simp only [KcHoldsA, KcKR] at hA hK
@@ -286,7 +245,6 @@ theorem kc_rhoPi_run (R : ℕ → Word) (s : S25) (hA : KcHoldsA R s) (hK : KcKR
     BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod, BitVec.umod_self, Nat.zero_mod,
     BitVec.ushiftRight_zero, BitVec.or_self, UInt64.shiftLeft_zero,
     UInt64.sub_zero, and_self]
-
 theorem kc_chi_run (R : ℕ → Word) (s : S25) (hB : KcHoldsB R s) (hK : KcKR R) :
     KcHoldsA (kcEval kcChiPs R) (chiF s) := by
   simp only [KcHoldsB, KcKR] at hB hK
@@ -294,28 +252,23 @@ theorem kc_chi_run (R : ℕ → Word) (s : S25) (hB : KcHoldsB R s) (hK : KcKR R
   simp only [kc_upd_apply, ↓reduceIte, Nat.reduceEqDiff, eval_xor, kc_eval_and, hB, hK,
     BitVec.xor_allOnes]
   simp only [chiF, UInt64.toBitVec_xor, UInt64.toBitVec_and, UInt64.toBitVec_not, and_self]
-
 theorem kc_iota_run (R : ℕ → Word) (s : S25) (c : UInt64) (hA : KcHoldsA R s) :
     KcHoldsA (kcEval (kcIotaPs c) R) (iotaF s c) := by
   simp only [KcHoldsA] at hA
   simp only [KcHoldsA, kcIotaPs, kcEval, List.foldl, kcStep]
   simp only [kc_upd_apply, ↓reduceIte, Nat.reduceEqDiff, eval_xor, hA]
   simp only [iotaF, UInt64.toBitVec_xor, and_self]
-
 theorem kcThetaPs_dst : ∀ p ∈ kcThetaPs, 128 ≤ p.dst ∧ (p.dst < 210 ∨ p.dst = 211) := by decide
 theorem kcRhoPiPs_dst : ∀ p ∈ kcRhoPiPs, 128 ≤ p.dst ∧ (p.dst < 210 ∨ p.dst = 211) := by decide
 theorem kcChiPs_dst : ∀ p ∈ kcChiPs, 128 ≤ p.dst ∧ (p.dst < 210 ∨ p.dst = 211) := by decide
-
 theorem kcRoundPs_dst : ∀ p ∈ kcRoundPs, 128 ≤ p.dst ∧ (p.dst < 210 ∨ p.dst = 211) := by
   simp only [kcRoundPs, List.mem_append]
   rintro p ((h | h) | h)
   · exact kcThetaPs_dst p h
   · exact kcRhoPiPs_dst p h
   · exact kcChiPs_dst p h
-
 theorem kcIotaPs_dst (c : UInt64) : ∀ p ∈ kcIotaPs c, 128 ≤ p.dst ∧ (p.dst < 210 ∨ p.dst = 211) := by
   simp [kcIotaPs, Prim.dst]
-
 /-- **A round** on the register file is `roundF`. -/
 theorem kc_round_run (R : ℕ → Word) (s : S25) (c : UInt64) (hA : KcHoldsA R s) (hK : KcKR R) :
     KcHoldsA (kcEval (kcIotaPs c) (kcEval kcRoundPs R)) (roundF s c) ∧
@@ -326,16 +279,12 @@ theorem kc_round_run (R : ℕ → Word) (s : S25) (c : UInt64) (hA : KcHoldsA R 
   rw [kcRoundPs, kcEval_append, kcEval_append]
   exact ⟨kc_iota_run _ _ c (kc_chi_run _ _ (kc_rhoPi_run _ _ (kc_theta_run R s hA hK) k1) k2),
     kc_kr_kcEval (fun p hp => (kcIotaPs_dst c p hp).2) k3⟩
-
 /-! ## The rounds on the machine -/
-
 theorem kc_blk_rd {ps : List Prim} (hps : ∀ p ∈ ps, p.dst < 256) (I : Array Word) (st : St)
     (hs : regs ≤ st.M.size) : rd (semXIR I (.blk ps) st).M = kcEval ps (rd st.M) :=
   rd_runPrims_kcEval ps st.M fun p hp => by have := hps p hp; simp only [regs] at hs; (clear * - hs this; omega)
-
 theorem kc_blk_o (ps : List Prim) (I : Array Word) (st : St) : (semXIR I (.blk ps) st).o = st.o :=
   rfl
-
 /-- **The rounds** run `l.foldl roundF` on the lanes, keep the constants and output nothing. -/
 theorem kcRoundsIR_sem (I : Array Word) : ∀ (l : List UInt64) (st : St) (S : S25),
     regs ≤ st.M.size → KcHoldsA (rd st.M) S → KcKR (rd st.M) →
@@ -358,9 +307,7 @@ theorem kcRoundsIR_sem (I : Array Word) : ∀ (l : List UInt64) (st : St) (S : S
     have ih := kcRoundsIR_sem I l _ (roundF S c) (by rw [size_sem, size_sem]; exact hs) hr.1 hr.2
     rw [e1, List.foldl_cons, ih.2, kc_blk_o, kc_blk_o]
     exact ⟨ih.1, rfl⟩
-
 /-! ## The absorbed block -/
-
 /-- The absorbed block of `0x4C ‖ h ‖ enc64 n` from the packed words `w₀ … w₃` of `h` and the word
 `wn` of `n`: lane `j < 17` is `(P_{j−1} >> 56) | (P_j << 8)` of the packed words `P` of the padded
 message after its first byte. -/
@@ -369,9 +316,7 @@ def kcS0 (w0 w1 w2 w3 wn : Word) : S25 :=
    .ofBitVec (w2 >>> 56 ||| w3 <<< 8), .ofBitVec (w3 >>> 56 ||| wn <<< 8),
    .ofBitVec (wn >>> 56 ||| 0x100), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .ofBitVec 0x8000000000000000,
    0, 0, 0, 0, 0, 0, 0, 0⟩
-
 theorem kcInitPs_dst : ∀ p ∈ kcInitPs, 128 ≤ p.dst ∧ p.dst < 251 := by decide
-
 /-- **The init block** sets the constants and absorbs the block of the input registers. -/
 theorem kc_init_run (R : ℕ → Word) :
     KcHoldsA (kcEval kcInitPs R) (kcS0 (R 212) (R 213) (R 214) (R 215) (R 216)) ∧
@@ -380,9 +325,7 @@ theorem kc_init_run (R : ℕ → Word) :
   simp only [kc_upd_apply, ↓reduceIte, Nat.reduceEqDiff, eval_or, kc_eval_shl, kc_eval_shr,
     Nat.reduceMod, Nat.reducePow]
   simp
-
 /-! ## Packed words bit by bit -/
-
 /-- Bit `z` of packed word `j` is bit `z % 8` of byte `8 j + z / 8`. -/
 theorem kc_getLsbD_packBytes (l : List UInt8) (j : ℕ) {z : ℕ} (hz : z < 64) :
     ((packBytes l).getD j 0).getLsbD z = (l.getD (8 * j + z / 8) 0).toBitVec.getLsbD (z % 8) := by
@@ -393,10 +336,8 @@ theorem kc_getLsbD_packBytes (l : List UInt8) (j : ℕ) {z : ℕ} (hz : z < 64) 
     show (256 : ℕ) ^ (z / 8) = 2 ^ (8 * (z / 8)) by rw [pow_mul]; norm_num, Nat.testBit_div_two_pow,
     show z % 8 + 8 * (z / 8) = z by (clear * -; omega), BitVec.testBit_toNat]
   simp [show z % 8 < 8 by (clear * -; omega)]
-
 theorem kc_getLsbD_byte (t : UInt8) (z : ℕ) : t.toBitVec.getLsbD z = t.toNat.testBit z := by
   rw [← UInt8.toNat_toBitVec, BitVec.testBit_toNat]
-
 /-- **Packed words after one leading byte**: word `j` of `t :: s` is `t` or the top byte of word
 `j − 1` of `s`, then word `j` of `s` shifted by one byte. -/
 theorem kc_packBytes_cons1 (t : UInt8) (s : List UInt8) (j : ℕ) :
@@ -424,7 +365,6 @@ theorem kc_packBytes_cons1 (t : UInt8) (s : List UInt8) (j : ℕ) :
         (lt_of_lt_of_le t.toNat_lt (Nat.pow_le_pow_right (by norm_num) (by (clear * - hz hz8; omega))))]
       simp
     · rw [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_of_ge _ (56 + z) (by (clear * - hz hz8; omega)), Bool.false_or]
-
 /-- Packed words of `a ++ b` with `|a| = 8k`: `a`'s, then `b`'s (restated from `FRXChainFlock`). -/
 theorem kc_packBytes_append_getD (a b : List UInt8) {k : ℕ} (ha : a.length = 8 * k) (j : ℕ) :
     (packBytes (a ++ b)).getD j 0 =
@@ -436,7 +376,6 @@ theorem kc_packBytes_append_getD (a b : List UInt8) {k : ℕ} (ha : a.length = 8
   · rw [kc_getLsbD_packBytes _ _ hz, kc_getLsbD_packBytes _ _ hz,
       List.getD_append_right _ _ _ _ (by omega), ha,
       show 8 * j + z / 8 - 8 * k = 8 * (j - k) + z / 8 by (clear * - hz hj; omega)]
-
 private theorem kc_lane_term (b : UInt8) {q r : ℕ} (k : ℕ) {s : ℕ} (hr : r < 8) (hs : s = 8 * k) :
     (!decide (8 * q + r < s) && (decide (8 * q + r - s < 64) && b.toBitVec.getLsbD (8 * q + r - s))) =
       (decide (q = k) && b.toBitVec.getLsbD r) := by
@@ -449,7 +388,6 @@ private theorem kc_lane_term (b : UInt8) {q r : ℕ} (k : ℕ) {s : ℕ} (hr : r
   · simp only [show ¬ (8 * q + r < 8 * k) by omega, decide_false, Bool.not_false, Bool.true_and,
       BitVec.getLsbD_of_ge _ _ (show 8 ≤ 8 * q + r - 8 * k by omega), Bool.and_false,
       show q ≠ k by omega, Bool.false_and]
-
 /-- Bit `z` of lane `i` of a block is bit `z % 8` of its byte `8 i + z / 8` (`FRKeccakBits`). -/
 theorem kc_blockLane_bit (arr : Array UInt8) (i : ℕ) {z : ℕ} (hz : z < 64) :
     (blockLane arr i).toBitVec.getLsbD z = (arr.getD (8 * i + z / 8) 0).toBitVec.getLsbD (z % 8) := by
@@ -474,7 +412,6 @@ theorem kc_blockLane_bit (arr : Array UInt8) (i : ℕ) {z : ℕ} (hz : z < 64) :
   interval_cases q <;> simp only [Nat.add_zero, Nat.mul_zero, Nat.zero_add, Nat.reduceMul,
     Nat.reduceEqDiff, decide_true, decide_false,
     Bool.false_and, Bool.true_and, Bool.false_or, Bool.or_false]
-
 /-- **A rate lane of a byte array is its packed word.** -/
 theorem kc_laneAt_eq (p : ByteArray) (o : ℕ) (h8 : o % 8 = 0) (ho : o < 136) :
     laneAt p o = .ofBitVec ((packBytes p.data.toList).getD (o / 8) 0) := by
@@ -491,12 +428,9 @@ theorem kc_laneAt_eq (p : ByteArray) (o : ℕ) (h8 : o % 8 = 0) (ho : o < 136) :
   have hk : 8 * (o / 8) + z / 8 < rate := by simp only [rate]; (clear * - h8 ho hz; omega)
   simp only [List.drop_zero, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
     List.getElem?_take, hk, ite_true, List.getD_eq_getElem?_getD]
-
 /-! ## The sponge of the leaf message -/
-
 /-- The padding of a 41-byte message: `0x01`, 93 zeros, `0x80`. -/
 def kcPad2 : List UInt8 := 0x01 :: (List.replicate 93 0 ++ [0x80])
-
 theorem kc_packBytes_kcPad2 (k : ℕ) :
     (packBytes kcPad2).getD k 0 = if k = 0 then 1 else if k = 11 then 0x0080000000000000 else 0 := by
   have e : packBytes kcPad2 = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0080000000000000] := by decide
@@ -505,21 +439,18 @@ theorem kc_packBytes_kcPad2 (k : ℕ) :
   · interval_cases k <;> rfl
   · rw [List.getD_eq_default _ _ (by simp; (clear * - hk; omega))]
     simp only [show k ≠ 0 by (clear * - hk; omega), show k ≠ 11 by (clear * - hk; omega), ↓reduceIte]
-
 theorem kc_packBytes_enc64 (n : ℕ) : (packBytes (enc64 n)).getD 0 0 = toWord n := by
   have e := RecursionFast.packBytes_append8 [] (enc64_length n)
   rw [List.append_nil] at e
   rw [e, ofLE_enc64]
   apply BitVec.eq_of_toNat_eq
   simp [toWord]
-
 /-- The leaf message padded: `0x4C`, then `h ‖ enc64 n ‖ 0x01 ‖ 0⁹³ ‖ 0x80`. -/
 theorem kc_pad_leaf (h : Digest) (n : ℕ) :
     pad (tagLeaf :: h.toList ++ enc64 n) = tagLeaf :: (h.toList ++ (enc64 n ++ kcPad2)) := by
   have hl : (tagLeaf :: h.toList ++ enc64 n).length = 41 := by simp [enc64_length]
   simp only [pad, hl, rate, kcPad2]
   simp
-
 /-- The packed words of the padded message after its first byte. -/
 theorem kc_packBytes_tail (h : Digest) (n : ℕ) (k : ℕ) :
     (packBytes (h.toList ++ (enc64 n ++ kcPad2))).getD k 0 =
@@ -540,9 +471,7 @@ theorem kc_packBytes_tail (h : Digest) (n : ℕ) (k : ℕ) :
       · by_cases h7 : k = 16
         · subst h7; simp
         · simp only [h6, h7, ↓reduceIte, show k - 4 - 1 ≠ 0 by omega, show k - 4 - 1 ≠ 11 by (clear * - h7; omega)]
-
 theorem kc_ofBitVec_zero : UInt64.ofBitVec 0 = 0 := rfl
-
 /-- **The absorbed block** of the leaf message is `kcS0` of the packed words. -/
 theorem kc_absorb_eq (h : Digest) (n : ℕ) :
     xorBlock zeroS (padB ⟨(tagLeaf :: h.toList ++ enc64 n).toArray⟩) 0 =
@@ -557,21 +486,17 @@ theorem kc_absorb_eq (h : Digest) (n : ℕ) :
   simp (disch := decide) only [hL, Nat.reduceMul, Nat.zero_add, Nat.reduceDiv, kc_packBytes_cons1,
     kc_packBytes_tail, Nat.reduceEqDiff, Nat.reduceLT, ↓reduceIte, Nat.reduceSub]
   simp [tagLeaf]
-
 /-! ## The output words -/
-
 /-- Byte `e` of the output of a state (`FRKeccakLanes`). -/
 theorem kc_outBytes_getElem (s : S25) (e : ℕ) (he : e < 32) :
     (outBytes s)[e] = (s.toVec[e / 8]'(by omega) >>> (8 * (e % 8)).toUInt64).toUInt8 := by
   interval_cases e <;> rfl
-
 /-- Byte `q` of a lane, bit `b` (`FRKeccakLanes`). -/
 theorem kc_toUInt8_shiftRight_getLsbD (u : UInt64) {q b : ℕ} (hq : q < 8) (hb : b < 8) :
     ((u >>> (8 * q).toUInt64).toUInt8).toBitVec.getLsbD b = u.toBitVec.getLsbD (8 * q + b) := by
   simp only [UInt64.toBitVec_toUInt8, BitVec.getLsbD_setWidth, decide_eq_true hb, Bool.true_and,
     UInt64.toBitVec_shiftRight]
   interval_cases q <;> simp
-
 /-- **The packed digest of a state is its lanes `0 … 3`.** -/
 theorem kc_packBytes_outBytes (S : S25) :
     packBytes (outBytes S).toList = [S.a0.toBitVec, S.a1.toBitVec, S.a2.toBitVec, S.a3.toBitVec] := by
@@ -585,7 +510,6 @@ theorem kc_packBytes_outBytes (S : S25) :
     kc_outBytes_getElem _ _ (by (clear * - hj hz; omega)), kc_toUInt8_shiftRight_getLsbD _ (by (clear * -; omega)) (by (clear * -; omega))]
   simp only [show (8 * j + z / 8) / 8 = j by (clear * - hz; omega), show 8 * ((8 * j + z / 8) % 8) + z % 8 = z by (clear * - hz; omega)]
   interval_cases j <;> rfl
-
 /-- **The leaf statement** is the permuted `kcS0` (through `KeccakFast.digestB_eq`). -/
 theorem leafStmt_kc (h : Digest) (n : ℕ) :
     leafStmt h n = outBytes (keccakFF (kcS0 ((packBytes h.toList).getD 0 0)
@@ -602,35 +526,28 @@ theorem leafStmt_kc (h : Digest) (n : ℕ) :
     rw [e]; rfl
   show outBytes (loopB _ zeroS 0 ((padB _).size / rate)) = _
   rw [hs, loopB.eq_2, loopB.eq_1, kc_absorb_eq]
-
 /-! ## The program's shape -/
-
 theorem lo_kcRoundsIR : ∀ l, Lo (kcRoundsIR l)
   | [] => by simp [kcRoundsIR, Lo]
   | c :: l => by
     simp only [kcRoundsIR, kcRoundIR, Lo]
     exact ⟨⟨fun p hp => by have := kcRoundPs_dst p hp; simp only [regs]; (clear * - this; omega),
       fun p hp => by have := kcIotaPs_dst c p hp; simp only [regs]; (clear * - this; omega)⟩, lo_kcRoundsIR l⟩
-
 theorem wf_kcRoundsIR : ∀ l, WF (kcRoundsIR l)
   | [] => by simp [kcRoundsIR, WF]
   | c :: l => by
     simp only [kcRoundsIR, kcRoundIR, WF]
     exact ⟨⟨fun p hp => by have := (kcRoundPs_dst p hp).1; (clear * - this; omega),
       fun p hp => by have := (kcIotaPs_dst c p hp).1; (clear * - this; omega)⟩, wf_kcRoundsIR l⟩
-
 theorem noLoopT_kcRoundsIR : ∀ l, NoLoopT (kcRoundsIR l)
   | [] => trivial
   | _ :: l => ⟨⟨trivial, trivial⟩, noLoopT_kcRoundsIR l⟩
-
 theorem outs_kcRoundsIR (t : ℕ) : ∀ l, outs (kcRoundsIR l) t = 0
   | [] => rfl
   | _ :: l => by simp only [kcRoundsIR, kcRoundIR, outs, outs_kcRoundsIR t l]
-
 theorem kcRoundPs_length : kcRoundPs.length = 213 := by
   simp only [kcRoundPs, List.length_append]
   rfl
-
 theorem cost_kcRoundsIR (t : ℕ) : ∀ l, cost (kcRoundsIR l) t = 430 * l.length + 1
   | [] => rfl
   | c :: l => by
@@ -638,7 +555,6 @@ theorem cost_kcRoundsIR (t : ℕ) : ∀ l, cost (kcRoundsIR l) t = 430 * l.lengt
       List.length_cons, List.length_nil, blkSteps]
     simp
     omega
-
 theorem sizeIR_kcRoundsIR : ∀ l, sizeIR (kcRoundsIR l) = 430 * l.length + 1
   | [] => rfl
   | c :: l => by
@@ -646,43 +562,33 @@ theorem sizeIR_kcRoundsIR : ∀ l, sizeIR (kcRoundsIR l) = 430 * l.length + 1
       List.length_cons, List.length_nil, blkSteps]
     simp
     omega
-
 theorem kcInitPs_length : kcInitPs.length = 72 := rfl
-
 theorem rc_toList_length : rc.toList.length = 24 := rfl
-
 theorem lo_leafStmtIR (hW nW : ℕ) : Lo (leafStmtIR hW nW) := by
   simp only [leafStmtIR, readAt, Lo, List.mem_singleton, forall_eq, Prim.dst, rA, regs,
     lo_kcRoundsIR, and_true]
   exact ⟨by decide, by decide, by decide, by decide, by decide,
     fun p hp => by have := kcInitPs_dst p hp; show p.dst < 256; (clear * - this; omega)⟩
-
 theorem wf_leafStmtIR (hW nW : ℕ) : WF (leafStmtIR hW nW) := by
   simp only [leafStmtIR, readAt, WF, List.mem_singleton, forall_eq, Prim.dst, rA,
     wf_kcRoundsIR, and_true]
   exact ⟨by decide, by decide, by decide, by decide, by decide,
     fun p hp => by have := (kcInitPs_dst p hp).1; show 4 ≤ p.dst; (clear * - this; omega)⟩
-
 theorem noLoopT_leafStmtIR (hW nW : ℕ) : NoLoopT (leafStmtIR hW nW) := by
   simp only [leafStmtIR, readAt, NoLoopT, noLoopT_kcRoundsIR, and_self]
-
 theorem outs_leafStmtIR (hW nW : ℕ) : ∀ t, outs (leafStmtIR hW nW) t = 4 := by
   intro t
   simp only [leafStmtIR, readAt, outs, outs_kcRoundsIR]
-
 theorem cost_leafStmtIR (hW nW : ℕ) : ∀ t, cost (leafStmtIR hW nW) t = 10493 := by
   intro t
   simp only [leafStmtIR, readAt, cost, cost_kcRoundsIR, rc_toList_length, kcInitPs_length,
     List.length_singleton, blkSteps]
   simp
-
 theorem sizeIR_leafStmtIR (hW nW : ℕ) : sizeIR (leafStmtIR hW nW) = 10493 := by
   simp only [leafStmtIR, readAt, sizeIR, sizeIR_kcRoundsIR, rc_toList_length, kcInitPs_length,
     List.length_singleton, blkSteps]
   simp
-
 /-! ## The headline -/
-
 /-- `readAt d pos` on the register file. -/
 theorem kc_readAt (I : Array Word) (st : St) (hs : regs ≤ st.M.size) {d pos : ℕ} (hd : d < regs)
     (hp : pos < 2 ^ 64) :
@@ -700,21 +606,15 @@ theorem kc_readAt (I : Array Word) (st : St) (hs : regs ≤ st.M.size) {d pos : 
   rw [rd_run_kcStep _ _ (by simp only [size_runPrims, Prim.dst]; simp only [regs] at hs hd; (clear * - hs hd; omega)),
     e2, e1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hp]
   rfl
-
--- Not a `rfl` lemma on purpose: as a definitional `simp` step the kernel would re-check the whole
--- program's unfolding (deep recursion through the 24 rounds).
 theorem kc_sem_seq (I : Array Word) (p q : XIR) (st : St) :
     semXIR I (.seq p q) st = semXIR I q (semXIR I p st) := by
   simp only [semXIR]
-
 theorem kc_sem_out (I : Array Word) (v : ℕ) (st : St) :
     semXIR I (.out v) st = ⟨st.M, st.o.push (rd st.M v)⟩ := rfl
-
 theorem kc_outs4 (I : Array Word) (st : St) (a b c d : ℕ) :
     (semXIR I (.seq (.out a) (.seq (.out b) (.seq (.out c) (.out d)))) st).o.toList =
       st.o.toList ++ [rd st.M a, rd st.M b, rd st.M c, rd st.M d] := by
   simp [semXIR]
-
 /-- **The leaf statement on the machine**: from tape words `hW … hW+3` holding the packed `h` and
 tape word `nW` holding `n`, `leafStmtIR` outputs the four packed words of `leafStmt h n`, and leaves
 every heap cell alone. -/
@@ -762,7 +662,6 @@ theorem leafStmtIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {hW nW : ℕ} (h
     kc_packBytes_outBytes, List.append_assoc, List.cons_append, List.nil_append]
   obtain ⟨a0, a1, a2, a3, -⟩ := hR.1
   rw [a0, a1, a2, a3]
-
 /-- The registers the program writes: `rA = 64` and `128 … 250`. -/
 theorem writes_kcRoundsIR : ∀ (l : List UInt64) {y : ℕ}, Writes (kcRoundsIR l) y → 128 ≤ y ∧ y < 251
   | [], _, h => by simp [kcRoundsIR, Writes] at h
@@ -772,7 +671,6 @@ theorem writes_kcRoundsIR : ∀ (l : List UInt64) {y : ℕ}, Writes (kcRoundsIR 
     · have := kcRoundPs_dst p hp; omega
     · have := kcIotaPs_dst c p hp; omega
     · exact writes_kcRoundsIR l h
-
 theorem not_writes_leafStmtIR {hW nW y : ℕ} (h64 : y ≠ 64) (hy : y < 128 ∨ 251 ≤ y) :
     ¬ Writes (leafStmtIR hW nW) y := by
   have hI : ¬ ∃ p ∈ kcInitPs, p.dst = y := fun ⟨p, hp, he⟩ => by
@@ -783,7 +681,6 @@ theorem not_writes_leafStmtIR {hW nW y : ℕ} (h64 : y ≠ 64) (hy : y < 128 ∨
   simp only [leafStmtIR, readAt, Writes, List.mem_singleton, exists_eq_left, hc, rA, hI, hR,
     or_false, not_or]
   (clear * - h64 hy; omega)
-
 /-- **Register frame**: every cell but `rA = 64` and the registers `128 … 250` is unchanged (the
 parse, walk, sort and lookup registers `65 … 127` included). -/
 theorem leafStmtIR_frame (I : Array Word) (s : St) (hM : Inv s.M) (hW nW : ℕ) :
@@ -792,5 +689,4 @@ theorem leafStmtIR_frame (I : Array Word) (s : St) (hM : Inv s.M) (hW nW : ℕ) 
   by_cases hr : y < regs
   · exact frame I _ s (wf_leafStmtIR hW nW) hM y hr (not_writes_leafStmtIR h64 hy)
   · exact hframe I _ s (lo_leafStmtIR hW nW) y (by (clear * - hr; omega))
-
 end Lvm.X

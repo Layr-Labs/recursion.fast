@@ -1,22 +1,14 @@
--- New for lvm6 (WP NODE5a). The root claims' values (tree claims 11–14): the child header's root lanes, at the
--- header `F6` replays, are the stream cells `hdrLaneC (3 + m)` (`RootLanes`), from `LinkOk6` and the stream cells.
 import Lvm6NodeFinC
 import Lvm6NodeTailHH
-
 /-!
 # The root lanes (WP NODE5a)
-
 **`rootLanes_hdr`**: `RootLanes M (hdrOf6 πW).h` from `LinkOk6` and the stream cells (`QIn6.stream`), as N4-tail's
 `tyIn_hdr` reads the header's words: lane `l < 103` of `HDR` is the cell `sbC + hdrW l` (`le8_hdr`); the root `h`
 is `HDR`'s bytes 24–55 (`hdrView`), its lane `m` the word of bytes `24 + 8m …` (`byteOf_dLane`, `byteOf_le8`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Hdr
-
 open RecursionFast LeanVM.Parameters Lvm Lvm.Loop Lvm6.Q
-
 /-- **The root lanes are the stream's header cells.** -/
 theorem rootLanes_hdr {M : Mem} {ws : List Word} {c : Digest} (hL : LinkOk6 P6 c (decode6 P6 ws))
     (hs : ∀ j < 2 ^ Dep.lay6.m, M.k (Dep.lay6.sb + j) = QLink.laneK ws j) :
@@ -52,5 +44,4 @@ theorem rootLanes_hdr {M : Mem} {ws : List Word} {c : Digest} (hL : LinkOk6 P6 c
     dite_true, Option.getD_some, getD_drop']
   congr 1
   omega
-
 end Lvm6.Node.Hdr

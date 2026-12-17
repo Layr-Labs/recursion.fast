@@ -1,12 +1,6 @@
--- New for H6 (shape B): the sponge link at κ_s = hh + 1 over two halves of `2^hh` rows (H6-LOG G2; SPEC-B §3.2).
--- Half `t` (row bit `hh`) carries child `t`: its rows below the split `2^hh − 2^xl` take their message lanes from
--- child `t`'s stream `M t`, the rows from the split from `X` at `j' + 2^xl·t`. V's selector of the rows from the
--- split is `Π_{xl ≤ j < hh} ρ'_j` (bit `hh` free): `ksLinkProgE2H`. At shape B, `hh = 13`, `xl = 10`.
 import LvmE2VKS
-
 /-!
 # The two-half `KS` link (`ksLinkProgE2H`, `ksLinkSpecE2H`)
-
 * `msgH hh xl M X`: the message table of the two halves (`M t x l`: child `t`'s stream, row `x < split`;
   `X j l`: `X`'s row `j = j' + 2^xl·t`, `2^(xl+1)` rows).
 * `selXHF hh xl pt = Π_{xl ≤ j < hh} pt_j`.
@@ -18,11 +12,8 @@ import LvmE2VKS
   the errors of `ksLinkSpecE2`. The proof runs `ksLinkSpecE2`'s argument at `xl := hh + 1` (no split: the whole
   table is "`X`"), then splits the table with `msgH_mle`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.KsH
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
 open Lvm.E2V
@@ -30,18 +21,14 @@ open Lvm.KG (SpongeLink ksMsg ksSplitN)
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
-
 /-! ## Definitions -/
-
 /-- **The two halves' message table**: row `k = x + 2^hh·t`, lane `l`: `M t x l` below the split, else `X`'s row
 `x − split + 2^xl·t`. -/
 def msgH (hh xl : ℕ) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (k l : ℕ) : K :=
   if k % 2 ^ hh < ksSplitN hh xl then M (k / 2 ^ hh) (k % 2 ^ hh) l
   else X (k % 2 ^ hh - ksSplitN hh xl + 2 ^ xl * (k / 2 ^ hh)) l
-
 /-- **The two-half selector** `Π_{xl ≤ j < hh} pt_j` (bit `hh` free). -/
 def selXHF {F : Type} [Field F] (hh xl : ℕ) (pt : List F) : F := selXF xl (pt.take hh)
-
 /-- **The two-half `KS` link at `E2`**: `ksLinkProgE2 (hh + 1)` with the selector `selXHF hh xl`. -/
 def ksLinkProgE2H (hh xl : ℕ) (rows : List ℕ) : VerifierProgram (List E2 × (List E2 × E2) × List E2) :=
   e2Samples gC1 (hh + 1 + 5) >>= fun kchal ↦
@@ -52,7 +39,6 @@ def ksLinkProgE2H (hh xl : ℕ) (rows : List ℕ) : VerifierProgram (List E2 × 
       eqEvalF (kchal.take (hh + 1)) kshift.1 * (vals.getD 1 0 + vals.getD 2 0 +
         selXHF hh xl kshift.1 * vals.getD 3 0)) >>= fun _ ↦
   pure (kchal, kshift, vals)
-
 /-- **The four claims at `ρ'`** of the two-half link (SPEC-B §4 claims 42–45). -/
 def KsClaimsE2H (hh xl : ℕ) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K)
     (lam rho' vals : List E2) : Prop :=
@@ -62,19 +48,14 @@ def KsClaimsE2H (hh xl : ℕ) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ 
     ∑ x ∈ range (ksSplitN hh xl), eqAtF (rho'.take hh) x * kF (M t x l) ∧
   vals.getD 3 0 = ∑ l ∈ range 17, eqAtF lam l *
     stepMleF (xl + 1) (rho'.take xl ++ [rho'.getD hh 0]) (fun j ↦ X j l)
-
 /-! ## The split of the message table -/
-
 section Alg
-
 variable {F : Type} [Field F] [Algebra K F]
-
 omit [Algebra K F] in
 theorem eqAtF_cat (a b : List F) {u : ℕ} (hu : u < 2 ^ a.length) (v : ℕ) :
     eqAtF (a ++ b) (u + 2 ^ a.length * v) = eqAtF a u * eqAtF b v := by
   rw [eqAtF_append, eqAtF_mod a (u + _), Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hu,
     Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hu, zero_add]
-
 /-- Half `t`'s rows: `M t` below the split, the selector times `X` from it. -/
 theorem half_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l t : ℕ)
     {a : List F} (ha : a.length = hh) :
@@ -99,7 +80,6 @@ theorem half_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K)
       Nat.div_eq_of_lt hlt, zero_add, if_neg (show ¬ ksSplitN hh xl + j < ksSplitN hh xl by omega),
       Nat.add_sub_cancel_left, eqAtF_split hxl ha hj']
     ring
-
 /-- `X`'s two halves on `xl + 1` variables. -/
 theorem xhalves_mle (xl : ℕ) (X : ℕ → K) {b : List F} (hb : b.length = xl) (c : F) :
     ∑ t ∈ range 2, eqAtF [c] t * ∑ j ∈ range (2 ^ xl), eqAtF b j * kF (X (j + 2 ^ xl * t)) =
@@ -116,7 +96,6 @@ theorem xhalves_mle (xl : ℕ) (X : ℕ → K) {b : List F} (hb : b.length = xl)
     have h := eqAtF_cat b [c] hj' 1
     rw [mul_one, hb] at h
     rw [add_comm (2 ^ xl) j, h, mul_one]; ring
-
 /-- **The two halves' message table at `ρ'`** (lane `l`): `M`'s closed form over the halves, plus the selector
 times `X`'s extension at `ρ'_{<xl} ‖ ρ'_hh`. -/
 theorem msgH_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l : ℕ)
@@ -155,20 +134,13 @@ theorem msgH_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K)
     half_mle hh xl hxl M X l 0 ha, half_mle hh xl hxl M X l 1 ha, htk]
   simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, mul_zero, add_zero, mul_one]
   ring
-
 end Alg
-
 /-! ## The no-split instance of `ksMsg` -/
-
 theorem ksSplitN_self (hk : ℕ) : ksSplitN hk hk = 0 := by simp [ksSplitN]
-
 theorem ksMsg_self (hk : ℕ) (M T : ℕ → ℕ → K) : ksMsg (ksSplitN hk hk) M T = T := by
   funext i l; simp [ksMsg, ksSplitN_self]
-
 /-! ## The specification -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
 /-- **The two-half `KS` link** (`ksLinkSpecE2` at κ_s = `hh + 1` with two halves): from doom of the sponge link
 with the two halves' messages and `R` to doom of the four claims `KsClaimsE2H` at `ρ'` and `R`. Lead `0`; the
 coordinates `c = 1`, the shift rounds `c = 2`, the follower's `T` after the four scalars. -/
@@ -181,7 +153,6 @@ theorem ksLinkSpecE2H (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hh xl
       (fun out hist ↦ out.2.1.1.length = hh + 1 ∧ Doomed C (fun q ↦
         KsClaimsE2H hh xl (ks q) (Y q) (M q) (X q) (out.1.drop (hh + 1)) out.2.1.1 out.2.2 ∧ R q) hist)
       εS 0 T) := by
-  -- the whole table as `X` (no split): `xl' = (hh + 1)`
   let M0 : β → ℕ → ℕ → K := fun _ _ _ ↦ 0
   let T' : β → ℕ → ℕ → K := fun q ↦ msgH hh xl (M q) (X q)
   have h0 : 0 ∉ rows := fun h ↦ by have := hrows 0 h; omega
@@ -243,5 +214,4 @@ theorem ksLinkSpecE2H (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hh xl
         le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
-
 end Lvm6.KsH

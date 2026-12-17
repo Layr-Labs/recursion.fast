@@ -1,13 +1,7 @@
--- New for H6 (shape B): the wiring over `Q2` (SPEC-B §2 row 6: `G(2)` γ, 22 plain rounds, `E(4)` matrix values,
--- `E(4)` region values). The final check `rf.2 = wGE γ vs · (Σ rv + virt)` is deferred (SPEC-B §3.3: copy B's PUB
--- holds `y_B = h₁(1)`, known after the fold), so `wireSumQ2` stops after the reads and leaves the sumcheck's end
--- claim in doom. The wiring algebra is restated for an entry list (`entsQ2 (entsE Q lay)` at 21/22 variables).
 import Lvm6PhBTyZero
 import Lvm6Q2Factor
-
 /-!
 # The wiring over `Q2`
-
 * Generic in an entry list `es` with `o < 4`, slots `< 2^xv`, words `< 2^n`: `valsES`, `vals3ES`, `matMleES`, `wireMES`,
   `wireGES`; `polyLEF_wireGES`, **`wire_nil_ES`** (the cube sum is the batch of the three values), **`wireMES_vs`**.
 * At `Q2`: `z2 zz` (word `y'` of copy `y' / 2^21`), `entsQ2_fit`, **`vals3ES_Q2`** (the entry-sum values are the
@@ -15,11 +9,8 @@ import Lvm6Q2Factor
 * **`wireSumQ2`**, **`wireSumSpecQ2`**: from doom of "the three values are true at `r_x`" to doom of "the
   sumcheck's end value is `wireGES` at `(r_x, r_y)`" (lead 0, `errG gGamma 2`, `errG gWire 2`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.PhB
-
 open Lvm (FE2 FK)
 open Lvm.Loop Lvm.Typed Lvm.E2V Lvm.E2T LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile
 open LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
@@ -29,40 +20,29 @@ open Lvm6.Ty (gGamma gWire wBatchE wGE wBatchE_eq wGE_eq kE inOE colE colE_sum m
 open Lvm6.Q2 (entsQ2 copyB)
 open Finset
 open scoped ENNReal
-
 /-! ## The wiring algebra for an entry list -/
-
 section ES
-
 variable (es : List EntT) (xv : ℕ)
-
 /-- An entry's coefficient in `E2`. -/
 def cE (e : EntT) : E2 := FE2.toE2 e.c
-
 /-- Value `k` (`A`, `B`, `C = D + W`) at `r_x`, as an entry sum. -/
 def valsES (zw : ℕ → E2) (rx : List E2) (k : ℕ) : E2 :=
   (es.map fun e ↦ if inOE k e.o then eqAtF rx e.x * (cE e * zw e.y) else 0).sum
-
 def vals3ES (zw : ℕ → E2) (rx : List E2) : List E2 := [valsES es zw rx 0, valsES es zw rx 1, valsES es zw rx 2]
-
 /-- Matrix `o`'s extension at `(r_x, r_y)`. -/
 def matMleES (o : ℕ) (rxy : List E2) : E2 :=
   ((es.filter fun e ↦ e.o == o).map fun e ↦ cE e * eqAtF rxy (e.x + 2 ^ xv * e.y)).sum
-
 /-- The four matrices batched by `γ` at `(r_x, pt)`. -/
 def wireMES (γ : E2) (rx pt : List E2) : E2 :=
   (es.map fun e ↦ γ ^ kE e.o * (cE e * eqAtF (rx ++ pt) (e.x + 2 ^ xv * e.y))).sum
-
 /-- The wiring's summand. -/
 def wireGES (zw : ℕ → E2) (γ : E2) (rx pt : List E2) : E2 := wireMES es xv γ rx pt * mleYE pt zw
-
 theorem polyLEF_wireGES (zw : ℕ → E2) (γ : E2) (rx pre post : List E2) :
     PolyLEF 2 fun x ↦ wireGES es xv zw γ rx (pre ++ x :: post) := by
   refine PolyLEF.mul ?_ (polyLEF_mleYE pre post zw)
   refine polyLEF_listSumE 1 _ _ fun e _ ↦ PolyLEF.const_mul (PolyLEF.const_mul ?_ _) _
   have := polyLEF_eqAtF (rx ++ pre) post (e.x + 2 ^ xv * e.y)
   simpa only [List.append_assoc] using this
-
 /-- **The wiring's start**: the cube sum of the summand is the batch of the three values. -/
 theorem wire_nil_ES (zw : ℕ → E2) (γ : E2) (n : ℕ)
     (hfit : ∀ e ∈ es, e.o < 4 ∧ e.x < 2 ^ xv ∧ e.y < 2 ^ n) {rx : List E2} (hrx : rx.length = xv) :
@@ -93,7 +73,6 @@ theorem wire_nil_ES (zw : ℕ → E2) (γ : E2) (n : ℕ)
     · ring
   rw [Finset.sum_congr rfl hu]
   exact sum_pos_collapseE es EntT.y (2 ^ n) hy _
-
 /-- **The batched matrices are the four matrix values batched**, when they are true. -/
 theorem wireMES_vs (hes : ∀ e ∈ es, e.o < 4) (γ : E2) (rx ry vs : List E2)
     (hV : ∀ o < 4, vs.getD o 0 = matMleES es xv o (rx ++ ry)) : wireMES es xv γ rx ry = wGE γ vs := by
@@ -102,14 +81,10 @@ theorem wireMES_vs (hes : ∀ e ∈ es, e.o < 4) (γ : E2) (rx ry vs : List E2)
   simp only [matMleES]
   rw [sum_sel_filterE (fun o ↦ γ ^ kE o) _ _ hes]
   rfl
-
 end ES
-
 /-! ## At `Q2` -/
-
 /-- **The doubled word function**: word `y'` of copy `y' / 2^21`. -/
 def z2 (zz : ℕ → ℕ → FK) (y : ℕ) : FK := zz (y / 2 ^ yVars) (y % 2 ^ yVars)
-
 theorem entsQ2_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
     ∀ e ∈ entsQ2 (entsE Q lay), e.o < 4 ∧ e.x < 2 ^ xVars2 ∧ e.y < 2 ^ (yVars + 1) := by
   intro e he
@@ -127,7 +102,6 @@ theorem entsQ2_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
     · have hy := this.2.2
       show e₀.y + 2 ^ yVars < 2 ^ (yVars + 1)
       exact lt_of_lt_of_eq (Nat.add_lt_add_right hy _) (by rw [← mul_two, ← pow_succ])
-
 /-- **The entry-sum values at `Q2` are the zerocheck's** (`vals3Q2`). -/
 theorem valsES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) {k : ℕ} (hk : k < 3)
     (rx : List E2) (hrx : rx.length = xVars2) :
@@ -135,7 +109,6 @@ theorem valsES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ 
   have hfit := entsE_fit Q lay hlay
   have hp : 0 < 2 ^ yVars := Nat.two_pow_pos _
   have hpx : 0 < 2 ^ xVars := Nat.two_pow_pos _
-  -- the right side split at the copy bit
   have hR : mleXE rx (colQ2 Q lay zz k) =
       (∑ x ∈ range (2 ^ xVars), eqAtF rx x * colE Q lay (zz 0) k x) +
         ∑ x ∈ range (2 ^ xVars), eqAtF rx (x + 2 ^ xVars) * colE Q lay (zz 1) k x := by
@@ -163,30 +136,23 @@ theorem valsES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ 
     simp only [Function.comp_apply, copyB, cE, Ty.zwE, z2]
     rw [Nat.add_div_right _ hp, Nat.div_eq_of_lt hy, zero_add, Nat.add_mod_right, Nat.mod_eq_of_lt hy]
     try rfl
-
 theorem vals3ES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) (rx : List E2)
     (hrx : rx.length = xVars2) :
     vals3ES (entsQ2 (entsE Q lay)) (Ty.zwE (z2 zz)) rx = vals3Q2 Q lay zz rx := by
   simp only [vals3ES, vals3Q2, valsES_Q2 Q lay hlay zz (by norm_num : 0 < 3) rx hrx,
     valsES_Q2 Q lay hlay zz (by norm_num : 1 < 3) rx hrx, valsES_Q2 Q lay hlay zz (by norm_num : 2 < 3) rx hrx]
-
 /-! ## The wiring sumcheck over `Q2` -/
-
 /-- **The wiring over `Q2` without its final check**: `γ`, 22 plain rounds, the four matrix values, the four
 region values. Returns `(γ, (r_y, end value), vs, rv)`. -/
 def wireSumQ2 (v : List E2) : VerifierProgram (E2 × (List E2 × E2) × List E2 × List E2) :=
   e2Sample gGamma >>= fun γ ↦ sumcheckE2 gWire (wBatchE γ v) 3 (List.replicate (yVars + 1) none) >>= fun rf ↦
     e2Reads 4 >>= fun vs ↦ e2Reads 4 >>= fun rv ↦ pure (γ, rf, vs, rv)
-
 section Phase
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
 variable (Q : Program) (lay : Lay) (zq : β → ℕ → ℕ → FK) (R : β → Prop)
-
 /-- The end claim of the wiring sumcheck over `Q2` for a candidate. -/
 def WireEndQ2 (γ : E2) (rx ry : List E2) (e : E2) (q : β) : Prop :=
   e = wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 (zq q))) γ rx ry
-
 /-- **The wiring sumcheck over `Q2`**: from doom of "the three values are true at `r_x`" to doom of "the end
 value is the summand at `(r_x, r_y)`"; lead `0`; groups `γ` (`errG gGamma 2`) and the rounds (`errG gWire 2`). -/
 noncomputable def wireSumSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (hlay : lay.Ok Q)
@@ -231,7 +197,5 @@ noncomputable def wireSumSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤
       else Spec.dead.mono (fun _ hp ↦ hvs hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
     else Spec.dead.mono (fun _ hp ↦ hry hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
   else Spec.dead.mono (fun _ hp ↦ hz ⟨hp.1, hp.2.1⟩) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 end Phase
-
 end Lvm6.PhB

@@ -1,23 +1,16 @@
--- New for lvm2 (WP JB-L, J2): the fold rounds, the end of the final level's fold rounds, the root and the batching
--- step with the relativised doom `ViolR` (twins of `LvmWhirFolds`, `LvmWhirLevelFinal.resC_of_afterFold`,
--- `LvmWhirStart.levelPre_zero` and `LvmWhirSpec.card_batch_bad_le`).
 /-
   LeanVM.Protocol.Whir.Sound (lvm2: the fold rounds with the relativised doom)
 -/
-
 import LvmWhirPathR
 import LvmWhirFolds
 import LvmWhirSpec
-
 /-!
 # The fold rounds, relativised
-
 The twins of `FoldInv`, `FoldMid`, `foldRoundsSpec` (`LvmWhirFolds`) and `LevelPre`, `AfterFold`
 (`LvmWhirDefs`, `LvmWhirLevelMid`) with the doom `ViolR P Gd s.folds …` (every member of the list
 that is on no path of a good candidate violates the running claim) in place of `Viol`. The fold
 step's count is `card_foldStep_bad_le`'s (`card_foldStep_bad_le_R`), so the escape is `eFold P ℓ`
 as before.
-
 * `goodRes_or_resC`: after the final level's fold rounds, **every residual of the right length is
   good (`GoodRes`) or in the residual's doom (`ResC`)**: if its encoding is in the folded word's
   list, it is tracked (and violates the claim) or on the path of a good candidate.
@@ -26,39 +19,29 @@ as before.
   (a root member is a candidate's encoding, on that candidate's path only).
 * `card_batch_bad_le_R`: the batching step counts the non-good candidates only.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir LeanVM.Protocol.EndToEnd VerifierProgram Finset
-
 section
-
 variable (μ ℓ₀ : ℕ) (w : List E → E) (i : ℕ) (P : LevelCode) (ℓ pre : ℕ) (Gd : Set (Column μ))
-
 /-- **The fold invariant, relativised**, after the challenges `lf` of level `i`. -/
 def FoldInvR (s : WhirStateT) (lf : List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   s.folds.length = pre + lf.length ∧ lf.length ≤ ℓ ∧ P.κ + pre + ℓ = μ ∧ GluedOK μ s ∧
     QuadOK s.quad s.target ∧
     ViolR P Gd s.folds (rowsOf (ℓ - lf.length) (foldsN lf (laneO i cs P.n))) (runW w ℓ₀ s) s.target
-
 /-- The relativised doom right after a fold challenge, before the next round polynomial. -/
 def FoldMidR (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   s.folds.length = pre + lf.length ∧ lf.length < ℓ ∧ P.κ + pre + ℓ = μ ∧ GluedOK μ s ∧
     ViolR P Gd (s.folds ++ [c])
       (rowsOf (ℓ - (lf.length + 1)) (foldsN (lf ++ [c]) (laneO i cs P.n)))
       (fun r ↦ runW w ℓ₀ s (c :: r)) (polyEval s.quad c)
-
 /-- **The relativised doom at the start of level `i`** and the commitments' shape. -/
 def LevelPreR (s : WhirStateT) (cs : List (ℕ × ℕ × Word)) : Prop :=
   FoldInvR μ ℓ₀ w i P ℓ pre Gd s [] cs ∧ ShapeOK i P ℓ cs
-
 /-- After the fold rounds: the relativised invariant with all `ℓ` challenges. -/
 def AfterFoldR (r : WhirStateT × List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   (FoldInvR μ ℓ₀ w i P ℓ pre Gd r.1 r.2 cs ∧ ShapeOK i P ℓ cs) ∧ r.2.length = ℓ
-
 variable {μ ℓ₀ w i P ℓ pre Gd}
-
 open Classical in
 /-- One round's escape: at most `2·listMax + 2^(ℓ−1)·mcaMax` challenges break the invariant. -/
 theorem card_foldBad_le_eFoldR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s : WhirStateT)
@@ -84,7 +67,6 @@ theorem card_foldBad_le_eFoldR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ �
     rwa [foldsN, List.foldl_append, List.foldl_cons, List.foldl_nil]
   · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num)
       (by (clear * - hlf hlen hm1; omega)))) _
-
 open Classical in
 /-- The escape count as the calculus averages it. -/
 theorem avg_foldBad_leR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s : WhirStateT)
@@ -96,7 +78,6 @@ theorem avg_foldBad_leR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s :
   rw [eFold, ENNReal.div_eq_inv_mul]
   gcongr
   exact_mod_cast card_foldBad_le_eFoldR hw hℓ₀ s lf hlf cs hI
-
 /-- After the round polynomial: the relativised invariant with one more challenge. -/
 theorem foldInvR_step (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × ℕ × Word))
     (quad : List E) (hmid : FoldMidR μ ℓ₀ w i P ℓ pre Gd s lf c cs)
@@ -112,9 +93,7 @@ theorem foldInvR_step (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × 
       fun g hgm ↦ (hg g hgm).1)
     rw [hfun, List.length_append, List.length_singleton]
     exact hviol
-
 variable (μ ℓ₀ w i P ℓ pre Gd)
-
 /-- **The fold rounds' specification, relativised** (`foldRoundsSpec` with `FoldInvR`). -/
 noncomputable def foldRoundsSpecR {εmax : ENNReal}
     (V : List (ℕ × ℕ × Word) → List (ℕ × ℕ × Word)) (X : CInv) (hw : IsMultiaffine μ w)
@@ -147,9 +126,7 @@ noncomputable def foldRoundsSpecR {εmax : ENNReal}
           (fun h hp ↦ ⟨⟨foldInvR_step s lf c (V (commits h)) quad hp.2.1.1 hp.1, hp.2.1.2⟩, by
             simp; omega⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).mono
       (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl
-
 variable {μ ℓ₀ w i P ℓ pre Gd}
-
 /-- **The end of the final level's fold rounds**: every residual of the right length is good
 (its encoding is in the folded word's list and it is the path of a good candidate) or in the
 residual's doom `ResC`. -/
@@ -174,11 +151,8 @@ theorem goodRes_or_resC {r : WhirStateT × List E} {res : List E} {cs : List (�
       rw [decode_enc P (fun _ ↦ resMsg res)] at hp
       exact ⟨q, hq, fun x ↦ by simpa using hp Fin.elim0 x⟩
   · exact Or.inr ⟨⟨hres, ⟨h1, h2, h3, h4, h5⟩, hsh, hlf⟩, Or.inr hmem⟩
-
 end
-
 /-! ## The root -/
-
 /-- **The root's relation, relativised**: the shape of `WhirPreUd`, and every candidate of the
 root's word that is not good violates the claim `(w, t)`. -/
 def WhirPreR (cfg : UdConfig) (P₀ : LevelCode) (Good : Column cfg.μ → Prop) (w : List E → E)
@@ -187,7 +161,6 @@ def WhirPreR (cfg : UdConfig) (P₀ : LevelCode) (Good : Column cfg.μ → Prop)
     (∃ W, cs[cfg.c₀]? = some (P₀.κ + P₀.R, 2 ^ laneBits, W) ∧ WellShaped (2 ^ laneBits) W) ∧
     ∀ q ∈ Candidates cfg.μ P₀.R P₀.thr (wordOf cs cfg.c₀), ¬ Good q →
       ¬ StackClaim.Holds cfg.μ (w, t) q
-
 /-- **The stacked opening's relation, relativised**: the shape of `StackedPreUd`, and every
 candidate of the root's word that is not good violates one of the claims. -/
 def StackedPreR (cfg : UdConfig) (P₀ : LevelCode) (Good : Column cfg.μ → Prop)
@@ -196,7 +169,6 @@ def StackedPreR (cfg : UdConfig) (P₀ : LevelCode) (Good : Column cfg.μ → Pr
     (∃ W, cs[cfg.c₀]? = some (P₀.κ + P₀.R, 2 ^ laneBits, W) ∧ WellShaped (2 ^ laneBits) W) ∧
     ∀ q ∈ Candidates cfg.μ P₀.R P₀.thr (wordOf cs cfg.c₀), ¬ Good q →
       ∃ c ∈ claims, ¬ StackClaim.Holds cfg.μ c q
-
 /-- **The starting doom, relativised**: from `WhirPreR` and the first round polynomial,
 `LevelPreR` of level `0` on the opening's view for the good root set (a member of the root's list
 is the encoding of a candidate, on no path but its own). -/
@@ -236,13 +208,11 @@ theorem levelPre_zeroR {cfg : UdConfig} (P₀ : LevelCode) (hκ : P₀.κ = cfg.
   have hrun : runW w laneBits ⟨t, quad, [], []⟩ = fun r ↦ w (rotL laneBits r) := by
     funext r
     simp [runW]
-  -- The member is `q`'s encoding, on `q`'s path only: `q` is not good.
   have hgood : ¬ Good q := fun hg ↦ htr q ⟨hqc, hg⟩ (by
     rw [hdec]
     exact (pathAt_rootMsg_iff hμ q q).mpr rfl)
   rw [hdec, hrun, claimSum_encStack hμ]
   exact hcand q hqc hgood
-
 open Classical in
 /-- **The batching step, relativised**: at most `(J − 1)·listMax₀` challenges `ρ` let a candidate
 that is not good satisfy the batched claim when every such candidate violates one of the claims. -/
@@ -260,7 +230,6 @@ theorem card_batch_bad_le_R {μ R : ℕ} (P₀ : LevelCode) (hκ : P₀.κ = μ 
   set P₀ : LevelCode := ⟨μ - laneBits, R', h64, hκ1, hR1, thr, lM, mM, facts⟩
   set L := iList (rsCode (domain (μ - laneBits) R' h64) (2 ^ (μ - laneBits))) P₀.thr
     (laneWord μ R' W₀)
-  -- The discrepancy of a candidate.
   let d : Column μ → Fin claims.length → E := fun q k ↦
     (∑ j : Fin (2 ^ μ), claims[k].1 (boolPoint μ j) * ofK (q.values.getD j 0)) - claims[k].2
   have hhold : ∀ ρ q, StackClaim.Holds μ (fun point ↦ dot (powers ρ claims.length)
@@ -294,5 +263,4 @@ theorem card_batch_bad_le_R {μ R : ℕ} (P₀ : LevelCode) (hκ : P₀.κ = μ 
       obtain ⟨q, hq, hng, hqV, -⟩ := hρ.2
       exact absurd ⟨q, hq, hng, hqV⟩ hex
   · exact Nat.mul_le_mul_right _ (P₀.card_iList_le _)
-
 end LeanVM.Protocol.Whir.Sound

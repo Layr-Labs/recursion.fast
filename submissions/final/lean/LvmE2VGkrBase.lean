@@ -1,57 +1,38 @@
--- New for lvm2 S1 (E2-F, E2F-V): the Keccak GKR's list algebra, linear transpose and RMFE embedding over a
--- field `F` of characteristic two (`LvmKeccakMultilinear`'s `eqKernel`/`dot`, `LvmKeccakLinear`'s transpose,
--- `LvmKeccakRmfe`'s `embP`/`projE`), generic in `F`, for `LvmE2VProg`'s `E2` layer.
 import LvmE2VProg
 import LvmE2VWireKer
 import LvmKeccakCallerTape
 import LvmQKeccakConst
-
 /-!
 # The GKR's base algebra over `F`
-
 * bits: `bitF_xor`, `bitF_and`, `bitF_not`; lists: `sumF_filterMap_range`, `sumF_zip_filterMap`,
   `powersF_getD`, `eqKernelF_getD`, `dot_eqKernelF`, `sum_eqAtF`;
 * the transpose: `linearTransposeF_getD`, `linearTransposeF_length`, **`transpose_bitsF`**;
 * the RMFE: `embPF`, `projF`, **`projF_bilin`**, `instWeightsF_getD`, **`projected_eqF`**.
-
 The RMFE identity is the `Bool`-level kernel check `rmfeOk_at` (`LvmKeccakRmfeLit`, field
 independent); over `F` (characteristic two) a coefficient of a product of `0/1` polynomials is the
 parity of the carry-less product's.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier Finset Polynomial
 open LeanVM.Protocol.KeccakGkr (Lb chiB colB thetaB iotaB rhoPiSrc rhoPiDst rhoPiSrc_lt rhoPiDst_lt
   rhoPiSrc_dst rhoPiDst_src parityL mulGF2 xorL bitsFrom bitsFrom_getD rmfeOk_at)
-
 /-- `LvmE2VProg`'s tables (`Lvm.*`, `LvmDecideKeccak`) are the verifier language's. -/
 theorem rmfeEmbed_eqV : Lvm.rmfeEmbed = LeanVM.Protocol.Verifier.rmfeEmbed := congrArg Prod.fst Lvm.Q1.rmfe_eq_V
-
 theorem rmfeProject_eqV : Lvm.rmfeProject = LeanVM.Protocol.Verifier.rmfeProject :=
   congrArg Prod.snd Lvm.Q1.rmfe_eq_V
-
 theorem keccakPi_eqV : Lvm.keccakPi = LeanVM.Parameters.keccakPi := rfl
 theorem keccakRho_eqV : Lvm.keccakRho = LeanVM.Parameters.keccakRho := rfl
 theorem keccakAlong_eqV : Lvm.keccakAlong = LeanVM.Protocol.Verifier.keccakAlong := rfl
 theorem keccakRC_eqV : Lvm.keccakRC = LeanVM.Parameters.keccakRC := rfl
-
 section
-
 variable {F : Type} [Field F]
-
 /-! ## Bits -/
-
 @[simp] theorem bitF_true : (bitF true : F) = 1 := rfl
 @[simp] theorem bitF_false : (bitF false : F) = 0 := rfl
-
 theorem bitF_and (a b : Bool) : (bitF (a && b) : F) = bitF a * bitF b := by
   cases a <;> cases b <;> simp [bitF]
-
 /-! ## Lists -/
-
 theorem sumF_filterMap_range (n : ℕ) (p : ℕ → Prop) [DecidablePred p] (f : ℕ → F) :
     sumF ((List.range n).filterMap fun b ↦ if p b then some (f b) else none) =
       ∑ b ∈ range n, if p b then f b else 0 := by
@@ -61,12 +42,10 @@ theorem sumF_filterMap_range (n : ℕ) (p : ℕ → Prop) [DecidablePred p] (f :
   | succ n ih =>
     rw [List.range_succ, List.filterMap_append, List.sum_append, ih, Finset.sum_range_succ]
     by_cases h : p n <;> simp [h]
-
 theorem list_sum_getDF (l : List F) : l.sum = ∑ i ∈ range l.length, l.getD i 0 := by
   induction l with
   | nil => simp
   | cons x l ih => rw [List.sum_cons, ih, List.length_cons, Finset.sum_range_succ']; simp [add_comm]
-
 theorem sumF_zip_filterMap (p : ℕ → Prop) [DecidablePred p] :
     ∀ (l₁ : List F) (l₂ : List ℕ), l₁.length = l₂.length →
       sumF ((List.zip l₁ l₂).filterMap fun x ↦ if p x.2 then some x.1 else none) =
@@ -84,24 +63,19 @@ theorem sumF_zip_filterMap (p : ℕ → Prop) [DecidablePred p] :
         add_zero]
   | [], _ :: _, h => by simp at h
   | _ :: _, [], h => by simp at h
-
 theorem powersFromF_getD (acc base : F) : ∀ (n b : ℕ), b < n →
     (powersFromF acc base n).getD b 0 = acc * base ^ b
   | n + 1, 0, _ => by simp [powersFromF]
   | n + 1, b + 1, h => by
     rw [powersFromF, List.getD_cons_succ, powersFromF_getD _ base n b (by omega), pow_succ]
     ring
-
 theorem powersF_getD (base : F) {n b : ℕ} (h : b < n) : (powersF base n).getD b 0 = base ^ b := by
   rw [powersF, powersFromF_getD 1 base n b h, one_mul]
-
 /-! ## `eq_kernel` and `dot` -/
-
 theorem eqKernelF_append (pt : List F) (r : F) :
     eqKernelF (pt ++ [r]) = (eqKernelF pt).map (· * (1 + r)) ++ (eqKernelF pt).map (· * r) := by
   unfold eqKernelF
   rw [List.foldl_concat]
-
 theorem eqKernelF_length : ∀ pt : List F, (eqKernelF pt).length = 2 ^ pt.length := by
   intro pt
   induction pt using List.reverseRecOn with
@@ -110,12 +84,10 @@ theorem eqKernelF_length : ∀ pt : List F, (eqKernelF pt).length = 2 ^ pt.lengt
     rw [eqKernelF_append, List.length_append, List.length_map, List.length_map, ih,
       List.length_append, List.length_singleton, pow_succ]
     ring
-
 theorem getD_map_mulF (l : List F) (c : F) (w : ℕ) :
     (l.map (· * c)).getD w 0 = l.getD w 0 * c := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[w]? <;> simp
-
 /-- **`eq_kernel` lists the equality weights.** -/
 theorem eqKernelF_getD : ∀ (pt : List F) (w : ℕ),
     (eqKernelF pt).getD w 0 = if w < 2 ^ pt.length then eqAtF pt w else 0 := by
@@ -143,7 +115,6 @@ theorem eqKernelF_getD : ∀ (pt : List F) (w : ℕ),
           eqAtF_mod pt (w - 2 ^ pt.length), ← Nat.mod_eq_sub_mod (by omega)]
         simp [eqAtF]
       · rw [ite_eq_right hw2, ite_eq_right (by rw [pow_succ] at hw2; omega), zero_mul]
-
 theorem dotF_eq : ∀ (a b : List F), a.length = b.length →
     dotF a b = ∑ j ∈ range a.length, a.getD j 0 * b.getD j 0 := by
   intro a b h
@@ -157,7 +128,6 @@ theorem dotF_eq : ∀ (a b : List F), a.length = b.length →
     · simp only [List.zipWith_cons_cons, List.sum_cons, List.length_cons, Finset.sum_range_succ']
       rw [ih b (by simpa using h)]
       simp [add_comm]
-
 /-- **The verifier's `dot(eq[:n], w)`**: the equality-weighted sum of `w`. -/
 theorem dot_eqKernelF (pt w : List F) (hn : w.length ≤ 2 ^ pt.length) :
     dotF ((eqKernelF pt).take w.length) w = ∑ j ∈ range w.length, eqAtF pt j * w.getD j 0 := by
@@ -167,23 +137,17 @@ theorem dot_eqKernelF (pt w : List F) (hn : w.length ≤ 2 ^ pt.length) :
   have hj' := Finset.mem_range.1 hj
   rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hj', ← List.getD_eq_getElem?_getD,
     eqKernelF_getD, ite_eq_left (by omega)]
-
 /-! ## The linear map's transpose -/
-
 /-- A θ column sum. -/
 def colLF (v : ℕ → F) (x z : ℕ) : F := ∑ y ∈ range 5, v (64 * (x + 5 * y) + z)
-
 /-- θ on vectors. -/
 def thetaLF (v : ℕ → F) (p : ℕ) : F :=
   v p + colLF v ((p / 64 % 5 + 4) % 5) (p % 64) + colLF v ((p / 64 % 5 + 1) % 5) ((p % 64 + 63) % 64)
-
 /-- `L = π ∘ ρ ∘ θ` on vectors. -/
 def LlinF (v : ℕ → F) (j : ℕ) : F := thetaLF v (rhoPiSrc j)
-
 /-- The transpose of θ. -/
 def thetaTF (g : ℕ → F) (p : ℕ) : F :=
   g p + colLF g ((p / 64 % 5 + 1) % 5) (p % 64) + colLF g ((p / 64 % 5 + 4) % 5) ((p % 64 + 1) % 64)
-
 theorem sum_regroupF (G : ℕ → F) :
     ∑ p ∈ range 1600, G p = ∑ x ∈ range 5, ∑ z ∈ range 64, ∑ y ∈ range 5, G (64 * (x + 5 * y) + z) := by
   rw [show 1600 = 25 * 64 from rfl, sum_range_mulB]
@@ -192,7 +156,6 @@ theorem sum_regroupF (G : ℕ → F) :
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun z _ ↦ Finset.sum_congr rfl fun y _ ↦ ?_
   congr 1; ring
-
 theorem sum_colF (g : ℕ → F) (H : ℕ → ℕ → F) :
     ∑ p ∈ range 1600, g p * H (p / 64 % 5) (p % 64) =
       ∑ x ∈ range 5, ∑ z ∈ range 64, H x z * colLF g x z := by
@@ -204,7 +167,6 @@ theorem sum_colF (g : ℕ → F) (H : ℕ → ℕ → F) :
   have h1 : (64 * (x + 5 * y) + z) / 64 % 5 = x := by omega
   have h2 : (64 * (x + 5 * y) + z) % 64 = z := by omega
   rw [h1, h2, mul_comm]
-
 theorem sum_permF (n : ℕ) (σ τ : ℕ → ℕ) (hσ : ∀ x < n, σ x < n) (hτ : ∀ x < n, τ x < n)
     (hστ : ∀ x < n, σ (τ x) = x) (hτσ : ∀ x < n, τ (σ x) = x) (G : ℕ → F) :
     ∑ x ∈ range n, G (σ x) = ∑ x ∈ range n, G x :=
@@ -212,7 +174,6 @@ theorem sum_permF (n : ℕ) (σ τ : ℕ → ℕ) (hσ : ∀ x < n, σ x < n) (h
     (fun x hx ↦ by simpa using hτ x (by simpa using hx))
     (fun x hx ↦ hτσ x (by simpa using hx)) (fun x hx ↦ hστ x (by simpa using hx))
     fun _ _ ↦ rfl
-
 theorem theta_transposeF (g v : ℕ → F) :
     ∑ p ∈ range 1600, g p * thetaLF v p = ∑ p ∈ range 1600, thetaTF g p * v p := by
   simp only [thetaLF, thetaTF, mul_add, add_mul, Finset.sum_add_distrib]
@@ -247,16 +208,13 @@ theorem theta_transposeF (g v : ℕ → F) :
     have e2 : ((z + 1) % 64 + 63) % 64 = z := by omega
     rw [e1, e2, mul_comm]
   rw [t2, t3]
-
 theorem array_getD_toArrayF (l : List F) (i : ℕ) : l.toArray.getD i 0 = l.getD i 0 := by
   simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
-
 theorem setIfInBounds_getDF (a : Array F) (i p : ℕ) (x : F) :
     (a.setIfInBounds i x).getD p 0 = if i = p ∧ i < a.size then x else a.getD p 0 := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   split_ifs <;> simp_all
   omega
-
 theorem flatMap_getDF (G : ℕ → ℕ → F) (m : ℕ) :
     ∀ (n x z : ℕ), x < n → z < m →
       ((List.range n).flatMap fun x ↦ (List.range m).map (G x)).getD (m * x + z) 0 = G x z
@@ -272,14 +230,11 @@ theorem flatMap_getDF (G : ℕ → ℕ → F) (m : ℕ) :
       subst this
       rw [List.getD_append_right _ _ _ _ (by rw [hlen]; nlinarith), hlen]
       simp [Nat.mul_comm, hz, List.getD_eq_getElem?_getD]
-
 theorem flatMap_lengthF (G : ℕ → ℕ → F) (m n : ℕ) :
     ((List.range n).flatMap fun x ↦ (List.range m).map (G x)).length = n * m := by
   simp [List.length_flatMap, List.sum_replicate]
-
 /-- θ's input weights after ρπ. -/
 def gOfF (w : List F) (p : ℕ) : F := w.getD (rhoPiDst p) 0
-
 theorem inner_loopF (W : ℕ → F) (lane : ℕ) (g : Array F) :
     ∀ Z, ((List.range Z).foldl (fun g z ↦ g.setIfInBounds (64 * lane + z) (W z)) g).size =
         g.size ∧
@@ -293,7 +248,6 @@ theorem inner_loopF (W : ℕ → F) (lane : ℕ) (g : Array F) :
     refine ⟨by simp [hs], fun p ↦ ?_⟩
     rw [setIfInBounds_getDF, hg p, hs]
     split_ifs <;> first | rfl | (exfalso; omega) | (congr 1; omega)
-
 theorem outer_loopF (w : List F) :
     ∀ L, L ≤ 25 →
       ((List.range L).foldl (fun g lane ↦ (List.range 64).foldl (fun g z ↦
@@ -327,7 +281,6 @@ theorem outer_loopF (w : List F) :
       by_cases h2 : p < 64 * L
       · rw [ite_eq_left h2, ite_eq_left (by omega)]
       · rw [ite_eq_right h2, ite_eq_right (by omega)]
-
 theorem columns_getDF (A : Array F) {x z : ℕ} (hx : x < 5) (hz : z < 64) :
     ((List.range 5).flatMap fun x ↦ (List.range 64).map fun z ↦
         sumF ((List.range 5).map fun y ↦ A.getD (64 * (x + 5 * y) + z) 0)).toArray.getD
@@ -336,7 +289,6 @@ theorem columns_getDF (A : Array F) {x z : ℕ} (hx : x < 5) (hz : z < 64) :
     sumF ((List.range 5).map fun y ↦ A.getD (64 * (x + 5 * y) + z) 0)) 64 5 x z hx hz]
   rw [sumF_map_range]
   rfl
-
 theorem transposeList_getDF (A : Array F) (g : ℕ → F) (hA : ∀ p < 1600, A.getD p 0 = g p)
     {p : ℕ} (hp : p < 1600) :
     ((List.range 25).flatMap fun lane ↦ (List.range 64).map fun z ↦
@@ -359,18 +311,15 @@ theorem transposeList_getDF (A : Array F) (g : ℕ → F) (hA : ∀ p < 1600, A.
     exact hA _ (by omega)
   rw [hcol _ _ (by omega) (Nat.mod_lt _ (by omega)), hcol _ _ (by omega) (Nat.mod_lt _ (by omega))]
   rfl
-
 /-- **`linear_transpose` in closed form.** -/
 theorem linearTransposeF_getD (w : List F) {p : ℕ} (hp : p < 1600) :
     (linearTransposeF w).getD p 0 = thetaTF (gOfF w) p := by
   obtain ⟨-, hg⟩ := outer_loopF w 25 le_rfl
   exact transposeList_getDF _ (gOfF w) (fun q hq ↦ by rw [hg, ite_eq_left (by omega)]) hp
-
 theorem linearTransposeF_length (w : List F) : (linearTransposeF w).length = 1600 := by
   unfold linearTransposeF
   simp only []
   rw [flatMap_lengthF]
-
 /-- **The transpose.** -/
 theorem transposeF (w : List F) (v : ℕ → F) :
     ∑ j ∈ range 1600, w.getD j 0 * LlinF v j =
@@ -385,32 +334,24 @@ theorem transposeF (w : List F) (v : ℕ → F) :
   rw [h1, theta_transposeF]
   refine Finset.sum_congr rfl fun p hp ↦ ?_
   rw [linearTransposeF_getD w (Finset.mem_range.1 hp)]
-
 /-! ## Characteristic two -/
-
 variable [CharP F 2]
-
 theorem bitF_xor (a b : Bool) : (bitF (a ^^ b) : F) = bitF a + bitF b := by
   cases a <;> cases b <;> simp [bitF, CharTwo.add_self_eq_zero]
-
 theorem bitF_not (a : Bool) : (bitF (!a) : F) = 1 + bitF a := by
   cases a <;> simp [bitF, CharTwo.add_self_eq_zero]
-
 theorem bitF_colB (f : ℕ → Bool) (x z : ℕ) :
     (bitF (colB f x z) : F) = colLF (fun p ↦ bitF (f p)) x z := by
   simp only [colB, bitF_xor, colLF, Finset.sum_range_succ, Finset.sum_range_zero]
   ring_nf
-
 theorem bitF_Lb (f : ℕ → Bool) (j : ℕ) : (bitF (Lb f j) : F) = LlinF (fun p ↦ bitF (f p)) j := by
   simp only [Lb, thetaB, bitF_xor, bitF_colB, LlinF, thetaLF]
-
 /-- The transpose on bits. -/
 theorem transpose_bitsF (w : List F) (f : ℕ → Bool) :
     ∑ j ∈ range 1600, w.getD j 0 * bitF (Lb f j) =
       ∑ j ∈ range 1600, (linearTransposeF w).getD j 0 * bitF (f j) := by
   simp only [bitF_Lb]
   exact transposeF w _
-
 /-- The equality weights sum to one. -/
 theorem sum_eqAtF : ∀ pt : List F, ∑ w ∈ range (2 ^ pt.length), eqAtF pt w = 1
   | [] => by simp
@@ -423,20 +364,16 @@ theorem sum_eqAtF : ∀ pt : List F, ∑ w ∈ range (2 ^ pt.length), eqAtF pt w
     have h4 : (2 * w + 1) / 2 = w := by omega
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false]
     rw [← add_mul, add_assoc, CharTwo.add_self_eq_zero, add_zero, one_mul]
-
 /-! ## The RMFE over `F` -/
-
 /-- A binary polynomial, coefficient list lowest first, over `F`. -/
 noncomputable def polyOfBitsF : List Bool → F[X]
   | [] => 0
   | b :: l => C (bitF b) + X * polyOfBitsF l
-
 theorem coeff_polyOfBitsF : ∀ (l : List Bool) (c : ℕ),
     (polyOfBitsF l : F[X]).coeff c = bitF (l.getD c false)
   | [], c => by simp [polyOfBitsF]
   | b :: l, 0 => by simp [polyOfBitsF]
   | b :: l, c + 1 => by simp [polyOfBitsF, coeff_polyOfBitsF l c]
-
 theorem polyOfBitsF_xorL : ∀ A B : List Bool,
     (polyOfBitsF (xorL A B) : F[X]) = polyOfBitsF A + polyOfBitsF B
   | [], l => by simp [xorL, polyOfBitsF]
@@ -444,54 +381,44 @@ theorem polyOfBitsF_xorL : ∀ A B : List Bool,
   | x :: xs, y :: ys => by
     simp only [xorL, polyOfBitsF, polyOfBitsF_xorL xs ys, bitF_xor, C_add]
     ring
-
 theorem polyOfBitsF_mulGF2 : ∀ A B : List Bool,
     (polyOfBitsF (mulGF2 A B) : F[X]) = polyOfBitsF A * polyOfBitsF B
   | [], B => by simp [mulGF2, polyOfBitsF]
   | a :: A, B => by
     rw [mulGF2, polyOfBitsF_xorL]
     cases a <;> simp [polyOfBitsF, polyOfBitsF_mulGF2 A B] <;> ring
-
 /-- `emb_a` over `F`. -/
 noncomputable def embPF (a : ℕ) : F[X] := polyOfBitsF (bitsFrom (rmfeEmbed.getD a 0) 24)
-
 theorem embPF_coeff (a c : ℕ) :
     (embPF a : F[X]).coeff c = if c < 24 then bitF ((rmfeEmbed.getD a 0).testBit c) else 0 := by
   rw [embPF, coeff_polyOfBitsF, bitsFrom_getD]
   by_cases h : c < 24 <;> simp [h]
-
 theorem embPF_natDegree (a : ℕ) : (embPF a : F[X]).natDegree ≤ 23 := by
   rw [natDegree_le_iff_coeff_eq_zero]
   intro c hc
   rw [embPF_coeff, ite_eq_right (by exact_mod_cast (show ¬ c < 24 by omega))]
-
 /-- The projection to bit `mask`. -/
 noncomputable def projF (mask : ℕ) (P : F[X]) : F :=
   ∑ c ∈ range 47, if mask.testBit c then P.coeff c else 0
-
 theorem projF_add (mask : ℕ) (P Q : F[X]) : projF mask (P + Q) = projF mask P + projF mask Q := by
   simp only [projF, coeff_add, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun c _ ↦ ?_
   split_ifs <;> simp
-
 theorem projF_C_mul (mask : ℕ) (a : F) (P : F[X]) : projF mask (C a * P) = a * projF mask P := by
   simp only [projF, coeff_C_mul, Finset.mul_sum]
   refine Finset.sum_congr rfl fun c _ ↦ ?_
   split_ifs <;> simp
-
 theorem projF_sum {ι : Type} (mask : ℕ) (s : Finset ι) (P : ι → F[X]) :
     projF mask (∑ i ∈ s, P i) = ∑ i ∈ s, projF mask (P i) := by
   classical
   induction s using Finset.induction_on with
   | empty => simp [projF]
   | insert a s ha ih => rw [Finset.sum_insert ha, projF_add, ih, Finset.sum_insert ha]
-
 theorem sum_bitF_xor (f : ℕ → Bool) (n : ℕ) :
     ∑ c ∈ range n, (bitF (f c) : F) = bitF ((List.range n).foldl (fun acc c ↦ acc ^^ f c) false) := by
   induction n with
   | zero => simp
   | succ n ih => rw [Finset.sum_range_succ, ih, List.range_succ, List.foldl_concat, bitF_xor]
-
 /-- **The embedding lemma over `F`**. -/
 theorem projF_embP_mul {i a b : ℕ} (hi : i < 16) (ha : a < 16) (hb : b < 16) :
     projF (rmfeProject.getD i 0) (embPF a * embPF b : F[X]) = if i = a ∧ a = b then 1 else 0 := by
@@ -520,7 +447,6 @@ theorem projF_embP_mul {i a b : ℕ} (hi : i < 16) (ha : a < 16) (hb : b < 16) :
       simp [h3, h1]
   · have : (a == b) = false := by simpa using h2
     simp [this, h2]
-
 /-- **Bilinearity** over `F`. -/
 theorem projF_bilin {i : ℕ} (hi : i < 16) (u v : ℕ → F) :
     projF (rmfeProject.getD i 0)
@@ -545,17 +471,14 @@ theorem projF_bilin {i : ℕ} (hi : i < 16) (u v : ℕ → F) :
     · rw [ite_eq_right hai]
       exact Finset.sum_eq_zero fun b _ ↦ by simp [Ne.symm hai]
   rw [Finset.sum_congr rfl h, Finset.sum_ite_eq' (range 16) i, ite_eq_left (Finset.mem_range.2 hi)]
-
 theorem embPF_eval (a : ℕ) (s : F) :
     (embPF a).eval s = ∑ b ∈ range 24, if (rmfeEmbed.getD a 0).testBit b then s ^ b else 0 := by
   rw [eval_eq_sum_range' (n := 24) (by have := embPF_natDegree (F := F) a; omega)]
   refine Finset.sum_congr rfl fun b hb ↦ ?_
   rw [embPF_coeff, ite_eq_left (Finset.mem_range.1 hb)]
   cases (rmfeEmbed.getD a 0).testBit b <;> simp
-
 theorem instWeightsF_length (s : F) : (instWeightsF s).length = 16 := by
   simp [instWeightsF, rmfeEmbed_eqV, LeanVM.Protocol.KeccakGkr.rmfeEmbed_length]
-
 /-- **The instance weights at `s`** are `emb_a(s)`. -/
 theorem instWeightsF_getD (s : F) {a : ℕ} (ha : a < 16) :
     (instWeightsF s).getD a 0 = (embPF a).eval s := by
@@ -566,7 +489,6 @@ theorem instWeightsF_getD (s : F) {a : ℕ} (ha : a < 16) :
   rw [sumF_filterMap_range, show embedBits = 24 from rfl]
   refine Finset.sum_congr rfl fun b hb ↦ ?_
   rw [powersF_getD s (Finset.mem_range.1 hb)]
-
 /-- **The verifier's projected value** over `F`. -/
 theorem projected_eqF (mu product : List F) (hmu : mu.length = 16) (G : F[X])
     (hG : ∀ c < 47, product.getD c 0 = G.coeff c) :
@@ -591,7 +513,5 @@ theorem projected_eqF (mu product : List F) (hmu : mu.length = 16) (G : F[X])
   refine Finset.sum_congr rfl fun i _ ↦ ?_
   rw [projF, Finset.mul_sum]
   rfl
-
 end
-
 end Lvm.E2V

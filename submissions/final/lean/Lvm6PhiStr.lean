@@ -1,13 +1,7 @@
--- New for lvm6 (WP STR, PHI-decision v2 A4): the strided-read kind of `Φ_Q`'s class evaluator. A loop reads
--- stream words at a stride that is not a power of two (Q_link's node checks: 13 per path level, `posStride6` per
--- position); entry by entry each read costs about 3 products. A run sums every iteration of such reads with
--- season 1's carry automaton (`LvmWiringK.runAuto_eq`, at `FE2` through `runAuto2`).
 import LvmE2VPhiTEq
 import LvmE2VWireAlg
-
 /-!
 # Strided runs of `Φ_Q`
-
 * **`SRun`**: atoms `(c, o, x₀)` grouped by their initial word `s`; iteration `j < 2^n` of an atom is the entry
   `(c, o, x₀ + 2^p·j, s + R·j)` (`SRun.ents`). The bits `[p, p + n)` of every `x₀` are zero (`SRun.okB`).
 * **`SRun.valW`**: the initial states `(s, Σ_atoms c·eq(κ, o)·eq(m_lo, x₀)·eq(m_hi, x₀))`, `n` automaton steps
@@ -16,13 +10,9 @@ import LvmE2VWireAlg
 * **`SRun.valW_eq`**: with the weights the `eq` functions, the run's value is the sum of its entries' values
   `c·eq(κ, o)·eq(m, x)·eq(b, y)` (PHIV's `qv`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open Lvm Lvm.E2V Lvm.Typed.K Lvm.Typed.KT
-
 /-- **A strided run**: `n` iteration bits at slot bit `p`, word stride `R`; per initial word `s` (strictly
 increasing) its atoms `(c, o, x₀)`. -/
 structure SRun where
@@ -31,53 +21,42 @@ structure SRun where
   R : ℕ
   grp : Array (ℕ × Array (FE2 × ℕ × ℕ))
   deriving Inhabited
-
 /-- **The run's entries** `(c, o, x, y)`. -/
 def SRun.ents (r : SRun) : List (FE2 × ℕ × ℕ × ℕ) :=
   r.grp.toList.flatMap fun g => g.2.toList.flatMap fun a =>
     (List.range (2 ^ r.n)).map fun j => (a.1, a.2.1, a.2.2 + 2 ^ r.p * j, g.1 + r.R * j)
-
 /-- **The run's check**: increasing initial words, free iteration bits, the bits inside the point. -/
 def SRun.okB (r : SRun) : Bool :=
   decide (r.p + r.n ≤ 20) && decide (r.n ≤ 21) &&
     decide ((r.grp.toList.map (·.1)).Pairwise (· < ·)) &&
     r.grp.toList.all fun g => g.2.toList.all fun a => a.2.2 / 2 ^ r.p % 2 ^ r.n == 0
-
 /-- The automaton's slot coordinates `p, …, p + n − 1`. -/
 def SRun.xs (r : SRun) : Array ℕ := (Array.range r.n).map (r.p + ·)
-
 /-- The initial states: per group its word and its atoms' summed weight. -/
 def SRun.init (r : SRun) (fa fl fh : ℕ → FE2) : Array (ℕ × FE2) :=
   r.grp.map fun g => (g.1, g.2.foldl (fun s a => s + a.1 * (fa a.2.1 *
     (fl (a.2.2 % 2 ^ r.p) * fh (a.2.2 / 2 ^ (r.p + r.n))))) 0)
-
 /-- **The run's value** with its weights: `fa` the matrix's, `fl`/`fh` the slot bits below `p` and from
 `p + n`, `fy` the word bits from `n`; `m`, `b` the slot and word coordinates. -/
 def SRun.valW (r : SRun) (fa fl fh fy : ℕ → FE2) (m b : List FE2) : FE2 :=
   (runAuto2 ⟨#[], m.toArray, b.toArray⟩ r.xs r.R (r.init fa fl fh)).foldl (fun s cv => s + cv.2 * fy cv.1) 0
-
 /-- **The run's value** at the point's parts (`eq` evaluated directly). -/
 def SRun.val (r : SRun) (fa : ℕ → FE2) (m b : List FE2) : FE2 :=
   r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b
-
 /-! ## Correctness -/
-
 theorem foldl_sumF {α : Type} (f : α → FE2) : ∀ (l : List α) (s : FE2),
     l.foldl (fun s c => s + f c) s = s + (l.map f).sum
   | [], s => by simp
   | c :: l, s => by rw [List.foldl_cons, foldl_sumF f l, List.map_cons, List.sum_cons, add_assoc]
-
 theorem sum_map_flatMapF {α β : Type} (l : List α) (f : α → List β) (g : β → FE2) :
     ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum := by
   induction l with
   | nil => rfl
   | cons a l ih => rw [List.flatMap_cons, List.map_append, List.sum_append, ih, List.map_cons, List.sum_cons]
-
 theorem eqWG_eqAtF : ∀ (l : List FE2) (x : ℕ), eqWG l x = eqAtF l x
   | [], _ => rfl
   | r :: rs, x => by
     simp only [eqWG, eqAtF_succ, eqWG_eqAtF rs, kt_sub2]
-
 theorem xs_map (r : SRun) (m : List FE2) (h : r.p + r.n ≤ m.length) :
     r.xs.toList.map (fun i => m.toArray.getD i 0) = (m.drop r.p).take r.n := by
   apply List.ext_getElem (by simp [SRun.xs]; omega)
@@ -87,7 +66,6 @@ theorem xs_map (r : SRun) (m : List FE2) (h : r.p + r.n ≤ m.length) :
     List.getElem_take, List.getElem_drop, Array.getD_eq_getD_getElem?, List.getElem?_toArray]
   rw [List.getElem?_eq_getElem (by omega)]
   rfl
-
 theorem sub_take (b : List FE2) (n : ℕ) (h : n ≤ b.length) : sub b.toArray 0 n = b.take n := by
   apply List.ext_getElem (by simp [sub]; omega)
   intro k h1 h2
@@ -96,14 +74,12 @@ theorem sub_take (b : List FE2) (n : ℕ) (h : n ≤ b.length) : sub b.toArray 0
     Array.getD_eq_getD_getElem?, List.getElem?_toArray]
   rw [List.getElem?_eq_getElem (by omega)]
   rfl
-
 /-- The word point split at bit `n`. -/
 theorem eq_ysplit (b : List FE2) (n y : ℕ) (h : n ≤ b.length) :
     eqAtF (b.take n) (y % 2 ^ n) * eqAtF (b.drop n) (y / 2 ^ n) = eqAtF b y := by
   have hl : (b.take n).length = n := by simp [h]
   conv_rhs => rw [← List.take_append_drop n b]
   rw [eqAtF_append, hl, eqAtF_mod (b.take n) y, hl]
-
 /-- The slot point split at bits `p` and `p + n`, at an iteration `j` on free bits. -/
 theorem eq_xsplit (m : List FE2) (p n x₀ j : ℕ) (h : p + n ≤ m.length) (hx : x₀ / 2 ^ p % 2 ^ n = 0)
     (hj : j < 2 ^ n) :
@@ -123,10 +99,8 @@ theorem eq_xsplit (m : List FE2) (p n x₀ j : ℕ) (h : p + n ≤ m.length) (hx
       Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hj, Nat.add_zero]
   conv_rhs => rw [← List.take_append_drop p m, eqAtF_append, hp, eqAtF_mod (m.take p), hp, h2, h3,
     ← List.take_append_drop n (m.drop p), eqAtF_append, hn, eqAtF_mod ((m.drop p).take n), hn, h4, h5, hd]
-
 section
 variable (r : SRun) (fa : ℕ → FE2) (m b : List FE2)
-
 /-- **A run is the sum of its entries.** -/
 theorem SRun.valW_eq (hok : r.okB = true) (hm : m.length = 20) (hb : b.length = 21) :
     r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b =
@@ -155,7 +129,5 @@ theorem SRun.valW_eq (hok : r.okB = true) (hm : m.length = 20) (hb : b.length = 
   simp only [Function.comp_apply, eqWG_eqAtF]
   rw [← eq_xsplit m r.p r.n a.2.2 j (by omega) (hfree g hg a ha) hj', ← eq_ysplit b r.n (g.1 + r.R * j) (by omega)]
   ring
-
 end
-
 end Lvm6.V

@@ -1,47 +1,29 @@
--- lvm6 X2: the generic column reads' semantics (`readGIR_sem`), moved verbatim out of season 1's
--- `LvmMPXNodeSem` (section `LvmMPXReadSem`, parked in `lean-s1-parked/` with the chain table it also held),
--- so that the v6 extractor reads its five Merkle trees without the parked node cone. Text unchanged.
 import LvmMPXRead
 import LvmXRead1
-
 section
--- New for lvm2 roll 11 (M′, R11-X, `ext_eqM20` step (ii)): the semantics of the generic column reads `readGIR`.
--- Adapted from `LvmXRead.lean` (`cr_zero_sem`, `cr_copy_sem`) and `LvmXRead1.lean` (`cr1_capLd_sem`, `cr1_pos_sem`,
--- `cr1_posLoop`, `read1IR_sem4`, `read1IR_sem`) at a generic tree: `nPos` positions, `D` steps below the cap, rows of
--- `z` zero words and `occ` leaf words.
-
 /-!
 # `readGIR_sem`: the generic column reads compute `readRowG`
-
 After the index (`idxIR4`), `readGIR bX pL capW wB (2^ht) (ht − lv) z occ` stores `readRowG ht lv z occ L cap p` at
 `wB + (z + occ) p + t` (`p < 2^ht`, `t < z + occ`); the index and the heap outside `[wB, wB + (z + occ) 2^ht)` are
 kept. `readRowG` is the first-preimage reading of WP-5's `leafBytes` under `⟨ht, z + occ, lv, cap⟩`: `z` zero words,
 then the leaf's first `occ` words.
 -/
-
 namespace Lvm.X
-
 open RecursionFast
-
 attribute [local irreducible] entryK storeM
-
 /-! ## The pure reading -/
-
 /-- The leaf bytes the log holds under the cap `cap` of a tree of height `ht` with a cap at level `lv`
 (`none`: an erasure); WP-5's `leafBytes L ⟨ht, _, lv, cap⟩ p`. -/
 def xLeafBytesG (ht lv : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : Option (List UInt8) :=
   (cap[p % 2 ^ ht / 2 ^ (ht - lv)]?).bind fun v =>
     (xDescend L (ht - lv) v (p % 2 ^ ht)).bind fun d => (xFindA L d).map fun e => xQb e.1
-
 /-- **The row the log holds** at position `p`: `z` zero words, then the leaf's first `occ` words; an erasure reads
 as the row of the empty byte string. -/
 def readRowG (ht lv z occ : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
   List.replicate z 0 ++ xRowOf decLE occ ((xLeafBytesG ht lv L cap p).getD [])
-
 @[simp] theorem readRowG_length (ht lv z occ : ℕ) (L : Log) (cap : List Digest) (p : ℕ) :
     (readRowG ht lv z occ L cap p).length = z + occ := by
   simp [readRowG, xRowOf]
-
 theorem readRowG_getD (ht lv z occ : ℕ) (L : Log) (cap : List Digest) (p : ℕ) {t : ℕ} (ht' : t < z + occ) :
     (readRowG ht lv z occ L cap p).getD t 0 = if t < z then 0 else
       decLE ((((xLeafBytesG ht lv L cap p).getD []).drop (8 * (t - z))).take 8) := by
@@ -53,27 +35,22 @@ theorem readRowG_getD (ht lv z occ : ℕ) (L : Log) (cap : List Digest) (p : ℕ
   · simp only [List.length_replicate] at h1; (clear * - h2 h1; omega)
   · simp only [List.length_replicate] at h1; omega
   · simp
-
 /-- The reading at position `p` under the cap node `p / 2^D`, `D` steps down (`none` past the cap). -/
 def crRdG (D : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : Option (List UInt8) :=
   (cap[p / 2 ^ D]?).bind fun v => crRdN D L v p
-
 theorem crRdG_eq {D : ℕ} {L : Log} {cap : List Digest} {p : ℕ} (hpc : p / 2 ^ D < cap.length) :
     crRdG D L cap p = crRdN D L (cap[p / 2 ^ D]'hpc) p := by
   unfold crRdG
   rw [List.getElem?_eq_getElem hpc]
   rfl
-
 /-- On a position of the tree, the leaf bytes are the machine's reading. -/
 theorem xLeafBytesG_eq {ht lv : ℕ} {L : Log} {cap : List Digest} {p : ℕ} (hp : p < 2 ^ ht) :
     xLeafBytesG ht lv L cap p = crRdG (ht - lv) L cap p := by
   unfold xLeafBytesG crRdG crRdN
   rw [Nat.mod_eq_of_lt hp]
-
 /-- **Row word `t` of a reading** as the machine stores it: `z` zero words, then the leaf words. -/
 def crGRowW (z : ℕ) (o : Option (List UInt8)) (t : ℕ) : Word :=
   if t < z then 0 else crLeafW o (t - z)
-
 /-- **The stored word as a `K` element is the row's word.** -/
 theorem crGRowW_readRowG {ht lv z occ : ℕ} (L : Log) (cap : List Digest) {p : ℕ} (hp : p < 2 ^ ht)
     {t : ℕ} (ht' : t < z + occ) :
@@ -82,9 +59,7 @@ theorem crGRowW_readRowG {ht lv z occ : ℕ} (L : Log) (cap : List Digest) {p : 
   split_ifs
   · rfl
   · rw [wK_crLeafW]
-
 /-! ## The cap node -/
-
 /-- **The cap node's words**: after `crCapGPs capW D ; crLd4`, `rQ0 … rQ3` hold `cap[p / 2^D]`. -/
 theorem crG_capLd_sem (I : Array Word) (s : St) (hM : Inv s.M) {capW D : ℕ} {cap : List Digest}
     (hD : D < 64) (hcw : capW + 4 * cap.length < 2 ^ 62)
@@ -114,13 +89,10 @@ theorem crG_capLd_sem (I : Array Word) (s : St) (hM : Inv s.M) {capW D : ℕ} {c
     ← hcap _ he 0 (by decide), ← hcap _ he 1 (by decide), ← hcap _ he 2 (by decide),
     ← hcap _ he 3 (by decide)]
   simp only [Nat.add_zero]
-
 /-! ## The row: zero prefix and copy -/
-
 theorem crG_wf_zero (z : ℕ) : WF (crZeroG z) := by
   simp +decide only [crZeroG, crZeroBody, WF, Writes, Prim.dst, crV, crWA, crNw, crCw, cTmp, regs,
     List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false, and_true]
-
 /-- The registers the zero prefix keeps. -/
 theorem crG_zero_nw (z : ℕ) {r : ℕ} (hr : r = crX ∨ r = crQe ∨ r = crP ∨ r = crTA ∨ r = cr8) :
     ¬ Writes (crZeroG z) r := by
@@ -128,7 +100,6 @@ theorem crG_zero_nw (z : ℕ) {r : ℕ} (hr : r = crX ∨ r = crQe ∨ r = crP �
   simp +decide only [crZeroG, crZeroBody, Writes, Prim.dst, crV, crWA, crNw, crCw, cTmp, crX, crQe,
     crP, crTA, cr8, List.mem_cons, List.mem_nil_iff, exists_eq_or_imp, exists_eq_left, or_false,
     not_or, exists_false, not_false_eq_true, and_self]
-
 /-- **The row's zero prefix**: from `crWA = a`, cells `a … a + z − 1` get `0`; every other heap cell is kept;
 `crWA` ends at `a + z`. -/
 theorem crZeroG_sem (I : Array Word) (s : St) (hM : Inv s.M) {z a : ℕ} (ha : regs ≤ a)
@@ -214,12 +185,9 @@ theorem crZeroG_sem (I : Array Word) (s : St) (hM : Inv s.M) {z a : ℕ} (ha : r
   have hfin := loopK_run I crZeroBody P s0 hM0 (c := crCw) (n := crNw) (K := z)
     (by decide) (by decide) (by decide) n0 (by (clear * - ha ha2; omega)) h0 hstep
   exact ⟨hfin.2.2.2.2.1, hfin.2.2.2.2.2, hfin.1, hfin.2.2.2.1⟩
-
-
 /-- What the copy stores at row cell `i`: `0` in the first `z` cells, then copy word `i − z`. -/
 def crCpRowG (I : Array Word) (x : Word) (ql z i : ℕ) : Word :=
   if i < z then 0 else crCpW I x ql (i - z)
-
 /-- **The copy**: from `crX = x`, `crQe = ql`, `crWA = a`, cells `a … a + z + occ − 1` get `crCpRowG I x ql z ·`
 (`z` zero words, then copy words `0 … occ − 1`); every other heap cell is kept; `crWA` ends at `a + z + occ`. -/
 theorem crCopyG_sem (I : Array Word) (s : St) (hM : Inv s.M) {x : Word} {ql z occ a : ℕ}
@@ -230,7 +198,6 @@ theorem crCopyG_sem (I : Array Word) (s : St) (hM : Inv s.M) {x : Word} {ql z oc
     (∀ y, regs ≤ y → (y < a ∨ a + (z + occ) ≤ y) → rd (semXIR I (crCopyG z occ) s).M y = rd s.M y) ∧
     Inv (semXIR I (crCopyG z occ) s).M ∧ rd (semXIR I (crCopyG z occ) s).M crWA = toWord (a + (z + occ)) ∧
     rd (semXIR I (crCopyG z occ) s).M crP = rd s.M crP := by
-  -- the zero prefix
   obtain ⟨z1, z2, hMz, az⟩ := crZeroG_sem I s hM (z := z) ha (by (clear * - ho ha2; omega)) (by (clear * - ho hsz; omega)) hA
   have fz : ∀ r, (r = crX ∨ r = crQe ∨ r = crP ∨ r = crTA ∨ r = cr8) →
       rd (semXIR I (crZeroG z) s).M r = rd s.M r := fun r hr =>
@@ -242,7 +209,6 @@ theorem crCopyG_sem (I : Array Word) (s : St) (hM : Inv s.M) {x : Word} {ql z oc
   have hX1 : rd s1.M crX = x := (fz _ (.inl rfl)).trans hX
   have hQ1 : rd s1.M crQe = toWord ql := (fz _ (.inr (.inl rfl))).trans hQ
   have hP1 : rd s1.M crP = rd s.M crP := fz _ (.inr (.inr (.inl rfl)))
-  -- the copy of `occ` words to `a + z`
   have hs := hMz.1
   have h1 : rd s1.M cOne = 1 := hMz.2 0 (by decide)
   simp only [regs] at hs
@@ -309,14 +275,11 @@ theorem crCopyG_sem (I : Array Word) (s : St) (hM : Inv s.M) {x : Word} {ql z oc
   · rw [d5]
     show rd (entryK crCw crNw (toWord occ) s0.M) crP = rd s.M crP
     rw [hE _ (by decide) (by decide), p0, hP1]
-
 section PosG
-
 variable {nPos D z occ : ℕ}
 variable {c : Digest} {π : Proof} {L : Log} {bX pL : ℕ}
 variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
-
 /-- **One position**: the row of position `p` at `a … a + z + occ − 1`; `crP := p + 1`,
 `crWA := a + (z + occ)`; every other heap cell kept. -/
 theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -338,7 +301,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   have hpc : p / 2 ^ D < cap.length := hcl p hp
   have hs := hM.1
   simp only [regs] at hs
-  -- the cap node
   have wf1 : WF (.seq (.blk (crCapGPs capW D)) crLd4) := ⟨by simp +decide only [crCapGPs, WF,
     Prim.dst, crK, crB, crTA, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq,
     or_false, and_true], cr_wf_ld4⟩
@@ -356,7 +318,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   have hsz1 := size_sem I (.seq (.blk (crCapGPs capW D)) crLd4) s
   rw [crPosG, semXIR_seq]
   generalize semXIR I (.seq (.blk (crCapGPs capW D)) crLd4) s = s1 at q1 hH1 f1 hM1 hsz1
-  -- `crOk := 1`, the height count
   have wf2 : WF (.blk [.const crOk 1, .const crNH (toWord D)]) := by simp +decide only [WF,
     Prim.dst, crOk, crNH, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false,
     and_true]
@@ -385,7 +346,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   have hH2 : ∀ y, regs ≤ y → rd s2.M y = rd s.M y := fun y hy => by
     rw [r2 y (by simp only [crOk, regs] at *; (clear * - hy; omega)) (by simp only [crNH, regs] at *; (clear * - hy; omega)),
       hH1 y hy]
-  -- the height loop
   have hE : ∀ i, i ≠ crHc → i ≠ cTmp → rd (entryK crHc crNH (toWord D) s2.M) i = rd s2.M i :=
     fun i h1 h2 => entryK_frame _ (Ne.symm h1) (Ne.symm h2)
   have hcnt : rd (entryK crHc crNH (toWord D) s2.M) crHc = toWord D :=
@@ -434,7 +394,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   rw [semXIR_seq, e]
   generalize iterL (semXIR I (crNode bX pL)) crHc D ⟨entryK crHc crNH (toWord D) s2.M, s2.o⟩ = s3
     at n1 n2 hH3 hP3 hA3 hsz3
-  -- the leaf
   obtain ⟨ql, hql, c1, c2⟩ := cr_leaf_semN hbX hbX2 hpL hD hX s3 n2 (fun a' ha' => by
     rw [hH3 _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega)), hXs a' ha']) n1
   have hH4 := hframeK I (crLeaf bX pL) s3 cr_loK_leaf
@@ -448,7 +407,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   have hsz4 := size_sem I (crLeaf bX pL) s3
   rw [semXIR_seq]
   generalize semXIR I (crLeaf bX pL) s3 = s4 at c1 c2 hH4 hP4 hA4 hM4 hsz4
-  -- the copy
   obtain ⟨k1, k2, k3, k4, k5⟩ := crCopyG_sem I s4 hM4 hql ho ha ha2 (by (clear * - hsz hsz1 hsz2 hsz3 hsz4; omega)) rfl c1 hA4
   rw [semXIR_seq]
   generalize semXIR I (crCopyG z occ) s4 = s5 at k1 k2 k3 k4 k5
@@ -468,7 +426,6 @@ theorem crPosG_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (
   · rw [r6 _ (by decide), k4]
   · simp only [semXIR, runPrims, List.foldl, Prim.run]
     rw [rd_set_self (by simp only [crP]; (clear * - hs5; omega)), k5, hP4, hc5, add_one_toWord]
-
 /-- **The position loop**: `m` positions from `j` fill their rows (`z` zero words, then the leaf words) at
 `wB + (z + occ) q`. -/
 theorem crPosG_loop (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -526,7 +483,6 @@ theorem crPosG_loop (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL 
           rw [Nat.add_assoc, ← e1]
           exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by (clear * - j m nPos D z occ c π L bX pL capW wB cap s y; omega))) _
       rw [d2 _ hy1 h2, dk _ (hy _ hy1), b2 _ hy1 h3]
-
 /-- **The column reads on a sorted index**: `readGIR bX pL capW wB nPos D z occ` stores at `wB + (z + occ) p + t`
 row word `t` of the reading at position `p < nPos` and keeps every heap cell outside `[wB, wB + (z + occ) nPos)`. -/
 theorem readGIR_sem4 (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -603,9 +559,7 @@ theorem readGIR_sem4 (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL
   rw [d2 y hy1 (by (clear * - hy2; omega))]
   show rd (entryK crCp crNp (toWord (nPos)) s0.M) y = _
   rw [hHE y hy1]
-
 end PosG
-
 /-- **The column reads** of a tree of height `ht` with its cap at level `lv` (`2^ht` positions, `ht − lv` steps):
 row word `t` of position `p` is `readRowG ht lv z occ L cap p`'s word `t`; the index and the heap outside the rows
 are kept. -/
@@ -642,6 +596,5 @@ theorem readGIR_sem {bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hp
   refine ⟨fun p hp t ht'' => ?_, w2, fun a _ => w2 _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega))
     (.inr (by (clear * - hwB2; omega))), w3⟩
   rw [rdK, w1 p hp t ht'', crGRowW_readRowG L cap hp ht'']
-
 end Lvm.X
 end

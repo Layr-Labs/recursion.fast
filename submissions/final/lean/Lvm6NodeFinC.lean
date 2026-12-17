@@ -1,14 +1,10 @@
--- New for lvm6 (WP NODE5a). CC's 53 claim gadgets at the deployed inputs `inpReal` compute the placed claims
--- (`ClaimsAt`), and the input cells hold the slice and stacked values (`hval`), from the families' representations.
 import Lvm6NodeFin
 import Lvm6MultiaffPhases
 import Lvm6MultiaffSponge
 import Lvm6NodeMbS
 import Lvm6NodeTail
-
 /-!
 # CC's claims at the deployed inputs (WP NODE5a)
-
 At `I = inpReal o lay z one tv mo` (the cells of `node6E`'s output `o`, CC's `0`/`1` cells, `ccPre`'s tree values
 `tv`, `mbPre`'s mini-bus parts and values `mo`):
 * **`claimsAt_real`**: `ClaimsAt I M rp sl st` for the placed claims of the represented outputs (`TreeRep`, `SpRep`,
@@ -20,19 +16,13 @@ At `I = inpReal o lay z one tv mo` (the cells of `node6E`'s output `o`, CC's `0`
   `ccPre`'s values, `mbPre`'s values, claim 0's value (`Claim0At.v`) and the root lanes (`RootLanes`).
 * **`hs_ccPre`**: `ccPre`'s HAR (`0`, `1`, `D⁰_m + eq(ρ, 0)·δ_m`). `hsh_real`, `hty_real`: `hsh`, `hty`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Fin
-
 open RecursionFast Lvm Lvm.Replay Lvm6.Q Lvm6.QK Lvm6.Node Lvm6.Node.Split
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V LeanVM.Parameters
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Residual facts, by name -/
-
 /-- **The lengths of `node6E`'s output cells** (the tree's and the sponge core's slice points and slices, the
 caller's scalars, the link's values, the wiring's point). -/
 structure OutShape (o : NodeOutE) : Prop where
@@ -43,46 +33,37 @@ structure OutShape (o : NodeOutE) : Prop where
   spV : o.sp.v.length = 25
   vals : o.link.vals.length = 4
   ry : o.ty.wire.ry.length = Lvm.Typed.yVars
-
 /-- **Claim 0 at the cells** (`commit6`'s output): its point is `z₀`'s cells, its value `y₀`'s. -/
 structure Claim0At (M : Mem) (c0 : StackClaim6) : Prop where
   w : ∀ X, eqPt (Dep.inpD.z0.map (ev2 M)) X = c0.1 X
   v : [c0.2] = Dep.inpD.y0.map (ev2 M)
-
 /-- **The root claims' values** (tree claims 11–14): the child header's root lanes are the cells `hdrLaneC (3 + m)`. -/
 def RootLanes (M : Mem) (h : Digest) : Prop :=
   ∀ m < 4, K.ofLane (dLane h m) = kv M (Dep.hdrLaneC (3 + m))
-
 /-! ## Helpers -/
-
 theorem forall₂_app {α β : Type} {R : α → β → Prop} {l₁ l₂ : List α} {m₁ m₂ : List β}
     (h₁ : List.Forall₂ R l₁ m₁) (h₂ : List.Forall₂ R l₂ m₂) : List.Forall₂ R (l₁ ++ l₂) (m₁ ++ m₂) := by
   induction h₁ with
   | nil => exact h₂
   | cons h _ ih => exact .cons h ih
-
 theorem forall₂_map_map {α β γ : Type} {R : β → γ → Prop} (l : List α) (f : α → β) (g : α → γ)
     (h : ∀ a ∈ l, R (f a) (g a)) : List.Forall₂ R (l.map f) (l.map g) := by
   induction l with
   | nil => exact .nil
   | cons a l ih => exact .cons (h a List.mem_cons_self) (ih fun b hb ↦ h b (List.mem_cons_of_mem _ hb))
-
 theorem bitsF_hi (a k n : ℕ) : (E2V.bitsF (a * 2 ^ k) (k + n) : List E2) = E2V.bitsF 0 k ++ E2V.bitsF a n := by
   rw [← List.take_append_drop k (E2V.bitsF (a * 2 ^ k) (k + n) : List E2), Mb.bitsF_take _ _ _ (by omega),
     Mb.bitsF_drop _ _ _ (by omega), Nat.add_sub_cancel_left, Nat.mul_div_cancel _ (by positivity),
     show a * 2 ^ k = 0 + 2 ^ k * a by ring, Ty.bitsF_add_mul]
-
 theorem ofFn_getD {α : Type} {n : ℕ} (l : List α) (d : α) (hl : l.length = n) :
     List.ofFn (fun i : Fin n ↦ l.getD i d) = l := by
   subst hl
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp [List.getD_eq_getElem _ _ h2]
-
 theorem four_getD {α : Type} (l : List α) (d : α) (hl : l.length = 4) :
     [l.getD 0 d, l.getD 1 d, l.getD 2 d, l.getD 3 d] = l := by
   rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨e, _ | ⟨f, l⟩⟩⟩⟩⟩ <;> simp_all
-
 /-- `placeRing` on the stacked claims: claim 0, the tree's ring claim, the 13 tree claims, the sponge's ring claim,
 the rest. -/
 theorem csOf_eq (M : Mem) (rp : QC.RingPhC) (sa sb : SliceClaim) (c0 : StackClaim6) (t s : TreeOut)
@@ -98,12 +79,9 @@ theorem csOf_eq (M : Mem) (rp : QC.RingPhC) (sa sb : SliceClaim) (c0 : StackClai
     exact List.drop_left' ht
   simp only [csOf, placeRing, e1, e2, e3, List.getD_cons_zero, List.getD_cons_succ, List.singleton_append,
     List.cons_append, List.nil_append, List.append_assoc]
-
 theorem toS_claims_len (h : Digest) (ot : K.TreeOut) : (K.toS 18 h ot).claims.length = 13 := by
   simp [K.toS, K.treeColsS]
-
 /-! ## `ccPre` -/
-
 /-- **`ccPre`'s cells**: a zero, a one, and tree claims 3–6's values `D⁰_m + eq(ρ, 0)·δ_m`. -/
 theorem hs_ccPre (o : NodeOutE) : Hs c M (Dep.ccPre o) fun pr ↦ ev2 M pr.1 = 0 ∧ ev2 M pr.2.1 = 1 ∧
     pr.2.2.map (ev2 M) = (List.range 4).map fun m ↦
@@ -117,9 +95,7 @@ theorem hs_ccPre (o : NodeOutE) : Hs c M (Dep.ccPre o) fun pr ↦ ev2 M pr.1 = 0
         fun m _ ↦ hs_mono (hs_g2Mul _ _ _) fun r hr ↦ ?_) fun tv htv ↦
         hs_pure ⟨QC.ev2_of_zero hz, ev2_one' hone, htv⟩
   rw [ev2_mul hr, he]
-
 /-! ## The claims -/
-
 /-- **Tree claims 2–14** (`treeClaimGs`): the point `(u, ρ, ϱm)`, `ρ ‖ 0 ‖ bits(m, 6)` as `ρ ‖ bits(2m, 7)`, and
 the root claims' `bits(0, 18) ‖ bits(4 + m, 6)` as `bits((4 + m)·2^18, 24)`. -/
 theorem tree_ok {I : Dep.Inp} {ot : K.TreeOut} (h : Digest)
@@ -142,12 +118,10 @@ theorem tree_ok {I : Dep.Inp} {ot : K.TreeOut} (h : Digest)
   · refine (QC.eqBitsClaim_ok (· = M) [] [] ((4 + m) * 2 ^ 18) 24 0 (fun _ _ ↦ rfl)).congr fun X ↦ ?_
     show eqPt ([] ++ E2V.bitsF ((4 + m) * 2 ^ 18) 24) X = eqPt (E2V.bitsF 0 18 ++ E2V.bitsF (4 + m) 6) X
     rw [List.nil_append, show (24 : ℕ) = 18 + 6 from rfl, bitsF_hi]
-
 /-- The typed claims of `node6E_har` at the cells `o`. -/
 noncomputable abbrev tyClaims (Ti : Ty.TInst6) (L : Lvm.M3.Lay) (M : Mem) (o : NodeOutE) : Ty.OpenClaimsE :=
   Ty.typedClaimsE Ti (o.ty.wire.ry.map (ev2 M)) (o.ty.wire.rv.map (ev2 M)) (o.ty.relay.rr.map (ev2 M))
     (ev2 M o.ty.relay.vR) ((Mb.mbClaimsG L.nuMain Ti.mbT (QD.busOf M o.ty.mb)).map (·.onStack))
-
 /-- **CC's 53 claim gadgets at the deployed inputs compute the placed claims**, and the batch is affine in its 24
 variables. -/
 theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} {tv : List C2}
@@ -165,7 +139,6 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
     (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6) (rp : QC.RingPhC) :
     ClaimsAt (Dep.inpReal o Ti.lay z one tv mo) M rp [(K.toS 18 h ot).slices, (SP.spS os lk).slices]
       (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) (Ty.claimsOnStack (tyClaims Ti L M o))) := by
-  -- the record's fields
   have eZ0 : (Dep.inpReal o Ti.lay z one tv mo).z0 = Dep.inpD.z0 := by simp only [Dep.inpReal]
   have eTX : (Dep.inpReal o Ti.lay z one tv mo).treeX = o.tree.pt := by simp only [Dep.inpReal]
   have eP2 : (Dep.inpReal o Ti.lay z one tv mo).tPt2 = (o.tree.u :: o.tree.ρ) ++ o.tree.ϱm := by
@@ -184,7 +157,6 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
   have eKQ : (Dep.inpReal o Ti.lay z one tv mo).ksQs = QC.regQs (Dep.regsOf Ti.lay .ks) := by
     simp only [Dep.inpReal]
   have eMB : (Dep.inpReal o Ti.lay z one tv mo).mbP = mo.1 := by simp only [Dep.inpReal]
-  -- the representations
   obtain ⟨-, hρ, -, hu, hϱ, -, hpT, -⟩ := hT
   obtain ⟨hr, -, hϱs, -, hpS, -⟩ := hS
   obtain ⟨hkc, hsft, -, -⟩ := hK
@@ -215,17 +187,14 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
       (by rw [eTR, hρ])) (.cons ?_ (.cons ?_ (forall₂_app (forall₂_map_map _ _ _ fun l _ ↦ ?_)
         (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_
           (forall₂_map_map _ _ _ fun s hs ↦ ?_))))))))))))))
-    -- claim 0
     · rw [eZ0]
       exact hc0w
-    -- the tree's ring claim
     · have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv mo).treeX rp.ft rp.gt ot.en.pt
         (List.ofFn (K.toS 18 h ot).slices.s) (rp.ft.map (ev2 M)) (rp.gt.map (ev2 M))
         (fun _ hM ↦ by rw [hM]; exact ⟨hTX, rfl, rfl⟩)
       refine hR.congr fun X ↦ ?_
       show _ = (Ring.ringClaim ot.en.pt.length ot.en.pt _ [] _ _).1 X
       rw [hpt'] <;> rfl
-    -- the sponge's ring claim
     · have hSX : (Dep.inpReal o Ti.lay z one tv mo).spX.map (ev2 M) = (SP.spS os lk).slices.pt := by
         rw [eSX, List.map_append, hpS, QC.bitC_map hz hone] <;> rfl
       have hR := QC.ringClaim_ok (· = M) 24 (Dep.inpReal o Ti.lay z one tv mo).spX rp.fs rp.gs
@@ -234,25 +203,19 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
       refine hR.congr fun X ↦ ?_
       show _ = (Ring.ringClaim (SP.spS os lk).slices.pt.length (SP.spS os lk).slices.pt _ [] _ _).1 X
       rw [hps'] <;> rfl
-    -- claim 16
     · exact QC.cOut_ok (· = M) os _ (fun _ hM ↦ by rw [hM]; rw [eRS, eRM, List.map_append, hr, hϱs])
-    -- claims 17–41
     · exact QC.cTied_ok (· = M) os l _ (fun _ hM ↦ by rw [hM]; rw [eRS, hr])
-    -- claims 42–45
     · exact QC.cY_ok (· = M) lk _ _ (fun _ hM ↦ by rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, hsft]⟩)
     · exact QC.cIn_ok (· = M) lk _ _ (fun _ hM ↦ by rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, hsft]⟩)
     · exact QC.cM_ok (· = M) lk _ _ (fun _ hM ↦ by rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, hsft]⟩)
     · exact QC.cX_ok (· = M) lk _ _ (fun _ hM ↦ by
         rw [hM]; exact ⟨by rw [eLL, List.map_drop, hkc], by rw [eRP, List.map_take, hsft]⟩)
-    -- claim 46
     · exact QC.relayClaim_ok (· = M) _ _ _ (fun _ hM ↦ by rw [hM]; rw [eRR])
-    -- claim 47
     · have hg := QC.sigClaim_ok (· = M) Ti hok bg hfσ hwσ (Dep.inpReal o Ti.lay z one tv mo).rY
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 2 0)
         (by rw [List.length_map, hry]; decide) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← hσb, ← eSB] at hg
       exact hg
-    -- claims 48, 49
     · have hg := QC.regClaim_ok (· = M) Ti .com Ti.comW _ hcom (Dep.inpReal o Ti.lay z one tv mo).rY
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 0 0) (hlog .com) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← eCQ] at hg
@@ -261,7 +224,6 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
         (o.ty.wire.ry.map (ev2 M)) ((o.ty.wire.rv.map (ev2 M)).getD 3 0) (hlog .ks) (fun _ hM ↦ by rw [hM]; rw [eRY])
       rw [← eKQ] at hg
       exact hg
-    -- claims 50–52
     · have hp : QC.partsV M (Dep.mbQs (Dep.inpReal o Ti.lay z one tv mo) s) =
           Mb.mbPartsG Ti.mbT (Mb.busResG Ti.mbT (QD.busOf M o.ty.mb)) s := by
         have gd : ∀ (l : List (List (C2 × LeanVM.Protocol.Verifier.Placement × List C2))) (i : ℕ),
@@ -307,9 +269,7 @@ theorem claimsAt_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : 
         unfold Mb.mbClaimsG at hc'
         obtain ⟨s, -, rfl⟩ := List.mem_map.mp hc'
         exact isMA_above _ (isMA_sumClaimG _ _ _)
-
 /-! ## The values, the shapes, the typed count -/
-
 /-- **`hval` at the deployed inputs**: the slice values are the cells `o.tree.s`, `o.sp.s`; the stacked claims'
 values are `inpReal`'s `vs` (claim 0's `y₀`, the tree's, the sponge's, the typed values, the mini-bus values). -/
 theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} {tv : List C2}
@@ -345,7 +305,6 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
     show [List.ofFn fun i : Fin 64 ↦ ot.en.s.getD i 0, List.ofFn fun i : Fin 64 ↦ os.2.2.2.s.getD i 0] = _
     rw [ofFn_getD _ _ (by rw [← hsT, List.length_map, hsh.treeS]), ofFn_getD _ _ (by rw [← hsS, List.length_map,
       hsh.spS]), hsT, hsS]
-  -- the tree's values
   have eT : (K.toS 18 h ot).claims.map (·.2) = ([o.tree.cout] ++ tv ++
       ((List.range 4).map fun m ↦ o.tree.dd.getD (4 + m) z) ++
       ((List.range 4).map fun m ↦ (⟨Dep.hdrLaneC (3 + m), z.re⟩ : C2))).map (ev2 M) := by
@@ -362,7 +321,6 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
     · refine List.map_congr_left fun m hm ↦ ?_
       simp only [Function.comp_apply]
       rw [eK, hroot m (List.mem_range.mp hm)]
-  -- the sponge's values
   have eS : (SP.spS os lk).claims.map (·.2) = ([o.sp.cout] ++ o.sp.v ++ o.link.vals).map (ev2 M) := by
     have hv25 : (List.range 25).map (fun l ↦ os.2.1.getD l 0) = os.2.1 := by
       have hl : os.2.1.length = 25 := by rw [← hv, List.length_map, hsh.spV]
@@ -374,7 +332,6 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
     simp only [SP.spS, SP.cOut, SP.cTied, SP.cY, SP.cIn, SP.cM, SP.cX, Function.comp_def, List.map_cons,
       List.map_append, List.map_map, List.map_nil, List.cons_append, List.nil_append, List.append_assoc]
     rw [hv25, hv4, ← hcs, ← hv, ← hvals]
-  -- the typed values
   have eY : (Ty.claimsOnStack (tyClaims Ti L M o)).map (·.2) = ([o.ty.relay.vR, o.ty.wire.rv.getD 2 z,
       o.ty.wire.rv.getD 0 z, o.ty.wire.rv.getD 3 z] ++ mo.2).map (ev2 M) := by
     simp only [tyClaims, Ty.claimsOnStack, Ty.typedClaimsE, Mb.mbClaimsG, List.map_cons, List.map_nil,
@@ -383,7 +340,6 @@ theorem vals_real {o : NodeOutE} {Ti : Ty.TInst6} {L : Lvm.M3.Lay} {z one : C2} 
   rw [eVS]
   simp only [stackedOf, List.map_cons, List.map_append, eT, eS, eY, List.append_assoc, List.singleton_append,
     List.cons_append, List.map_nil, List.nil_append, ← h0]
-
 /-- **`hsh` from the cells' lengths.** -/
 theorem hsh_real {o : NodeOutE} (hsh : OutShape o) {ot : K.TreeOut} {os : K.SpOut} (hT : TreeRep M o.tree ot)
     (hS : SpRep M o.sp os) : ot.en.pt.length = 18 + 6 ∧ os.2.2.2.pt.length = 13 + 6 := by
@@ -391,10 +347,8 @@ theorem hsh_real {o : NodeOutE} (hsh : OutShape o) {ot : K.TreeOut} {os : K.SpOu
   obtain ⟨-, -, -, -, hpS, -⟩ := hS
   rw [← hpT, ← hpS, List.length_map, List.length_map]
   exact ⟨hsh.treePt, hsh.spPt⟩
-
 /-- **`hty`**: at most 7 typed claims (four, and the mini-bus's three). -/
 theorem hty_real (Ti : Ty.TInst6) (L : Lvm.M3.Lay) (o : NodeOutE) :
     (Ty.claimsOnStack (tyClaims Ti L M o)).length ≤ 7 := by
   rw [tyClaims, typed_len, mbClaims_len] <;> omega
-
 end Lvm6.Node.Fin

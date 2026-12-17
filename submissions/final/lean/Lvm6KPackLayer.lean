@@ -1,38 +1,27 @@
--- New for lvm6 K0: roll #34's Keccak GKR layer at `E2` (`LvmE2VProg.verifyKeccakLayerE2`,
--- `LvmE2VGkrSpec.layerSpecE2`/`layersSpecE2`) with the normalized pack rounds of leanVM #767 (`Lvm6KPack`), as
--- leanVM formal's `verifyKeccakLayerPacked` (`Protocol/Verifier/KeccakPack.lean`, `fdb317982`) reads it.
 import LvmE2VGkrSpec
 import Lvm6KPack
-
 /-!
 # The normalized Keccak layer at `E2`
-
 `verifyKeccakLayerE2N` is `crates/verifier/src/keccak.rs:120-207` (`verify_keccak_layer`) on season 1's `E2`
 transcript (ground challenges with their nonces, the separator after `U`): the product polynomial and its check,
 `s`, the pack and segment rounds **normalized** (`packRoundsN`), the eleven position rounds, `t`, the final check
 `dot(eq, w) · (κ t0 + (κ + t1) t2) = value` with **no scale factor**, `β`, the next claim. It differs from #34's
 `verifyKeccakLayerE2` only in those two places.
-
 * **`layerSpecE2N`**: from doom of "the claim holds of the states after the round" to doom of "the next claim
   holds of the states before it", the groups of #34's `layerSpecE2` (`(46, 6)`, `(3, 2)` per round, `(2, 2)`);
   the pack rounds through `packGNSpec` on `FPF_eqFamily` (unchanged: `FPF` is the normalized family), the
   position rounds on `FXF … 1`;
 * **`layersSpecE2N`**: the layers of a shape from depth `d` (the twin of `layersSpecE2`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.KPack
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (States Shape afterRoundS statesOfS)
 open Lvm.E2V
 open Lvm.ASM (εS)
 open scoped ENNReal
-
 /-! ## The programs -/
-
 /-- A normalized layer's tail: `t`, the final check (no scale), `β`, the next claim. -/
 def layerTailE2N (claim : KClaim E2) (s : E2) (point : List E2) (lv : List E2 × E2) :
     VerifierProgram (KClaim E2) :=
@@ -43,7 +32,6 @@ def layerTailE2N (claim : KClaim E2) (s : E2) (point : List E2) (lv : List E2 ×
   e2Sample gC2 >>= fun beta ↦
   pure ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), instWeightsF s, point,
     linearTransposeF (batchWF lv.1 beta)⟩
-
 /-- **One normalized layer of the GKR at the shape `sh`** at `E2` (`verifyKeccakLayerPacked`). -/
 def verifyKeccakLayerE2N (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) :
     VerifierProgram (KClaim E2) :=
@@ -55,15 +43,12 @@ def verifyKeccakLayerE2N (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) 
   packRoundsN gC3 claim.point (polyEvalF product s) >>= fun vp ↦
   sumcheckE2 gC3 vp.1 4 (List.replicate keccakLocalBits none) >>= fun lv ↦
   layerTailE2N claim s vp.2 lv
-
 /-- The normalized layers (`keccakLayersE2` with `verifyKeccakLayerE2N`). -/
 def keccakLayersE2N (sh : Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
   | [], claim => pure claim
   | step :: steps, claim =>
     verifyKeccakLayerE2N sh logSteps step claim >>= fun claim ↦ keccakLayersE2N sh logSteps steps claim
-
 /-! ## The specifications -/
-
 /-- **The final check, normalized**. -/
 theorem final_checkFN (T : States) (P : ℕ) (s : E2) (w c L : List E2) (value : E2)
     (t : List E2) (hL : L.length = 11) (hw : w.length = 1600)
@@ -74,9 +59,7 @@ theorem final_checkFN (T : States) (P : ℕ) (s : E2) (w c L : List E2) (value :
         (sumF (instWeightsF s) + t.getD 1 0) * t.getD 2 0) = value) :
     value = 1 * phiF T P s w c L :=
   final_checkF T P s w c L 1 value t hL hw ht (by rw [one_mul]; exact hc)
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
 open Classical in
 /-- The tail of a normalized layer at `E2`. -/
 noncomputable def tailSpecE2N (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
@@ -113,7 +96,6 @@ noncomputable def tailSpecE2N (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
             Doomed.mono hd fun q ⟨htrue, hR⟩ ↦
               ⟨htrue.trans (batch_eqF (Tq q) P s point res2.1 hres2 b).symm, hR⟩⟩)
           (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **One normalized layer of the GKR at `E2`**: from doom of "the claim holds of the states after the
 round" to doom of "the next claim holds of the states before it". Lead `0`; groups `(46, 6)`, `(3, 2)` per
@@ -167,7 +149,6 @@ noncomputable def layerSpecE2N {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
     else Spec.dead.mono (fun _ h ↦ hres (h.1.trans hshape.2.1)) (fun _ _ h ↦ h) le_rfl le_rfl
       le_rfl
   else Spec.dead.mono (fun _ h ↦ hlen h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **The normalized layers at a shape at `E2`, from depth `d`** (the twin of `layersSpecE2`): lead `0`;
 each layer's groups `(46, 6)`, `(3, 2)`, `(2, 2)` at one candidate, the last one's follower lead `T`. -/
@@ -197,5 +178,4 @@ noncomputable def layersSpecE2N {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
       (layersSpecE2N hsh hst hcard R Iq P hβ n (d + 1) (by omega) c hc).mono
         (fun _ h' ↦ h'.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ h' ↦ hc h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 end Lvm6.KPack

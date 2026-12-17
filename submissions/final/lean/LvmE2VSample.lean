@@ -1,19 +1,13 @@
--- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statements 4 and 5: the `E2` front's reads and ground challenges
--- (`e2Read`, `e2Sample`), their doom rules (`doomE2Sample`, `coordG`) and the grinding twins of the
--- sumcheck-round rules (`sumcheckRoundG`, `packRoundG`).
 import LvmE2VBaseLemmas
 import LvmKeccakRounds
-
 /-!
 # Reads and ground challenges at `E2`
-
 The verifier language reads and samples `E` (24 B) values. The `E2` front (frozen transcript S2GF):
 * **`e2Read`**: a 16-B scalar; in the language a read whose lanes 0–1 are the value (`e2OfE`);
 * **`e2Sample g`** (statement 4): the challenge's own 8-B nonce (a read, so every ground challenge
   is its own group), the answer `c`, the proof of work `powOK g c` (lane 2 `< 2^(64−g)`), the value
   `e2OfE c`;
 * `e2Sep`: the separator (one sample, value discarded), before the first `E2` nonce and after `U`.
-
 **Escapes.** `errG g d = 2^-g · d / 2^128` (`grpEpsE L₀ d g = L₀ · errG g d`):
 * **`sampleG_escape`**: two distinct `E2` polynomials of degree `≤ d` agree at an accepted
   challenge with probability `≤ errG g d` (from `sz_escape_grind`);
@@ -23,54 +17,42 @@ The verifier language reads and samples `E` (24 B) values. The `E2` front (froze
 * **`sumcheckRoundG`**, **`packRoundG`** (statement 5): plain and equality-mode rounds at `E2`, each
   challenge at `L₀ · errG g d` (`L₀ · errG g (d + 1)`), the twins of `sumcheckSpec`/`packSpec`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
 open Polynomial
 open scoped ENNReal
-
 /-! ## The programs -/
-
 /-- **An `E2` scalar** (16 B): lanes 0–1 of a read. -/
 def e2Read : VerifierProgram E2 := VerifierProgram.readScalar >>= fun x ↦ pure (e2OfE x)
-
 /-- `n` `E2` scalars. -/
 def e2Reads : ℕ → VerifierProgram (List E2)
   | 0 => pure []
   | n + 1 => e2Read >>= fun x ↦ e2Reads n >>= fun xs ↦ pure (x :: xs)
-
 /-- **Statement 4: a ground `E2` challenge** with `g` bits of proof of work: its nonce (one read),
 the answer `c`, `powOK g c`, the value `e2OfE c`. -/
 def e2Sample (g : ℕ) : VerifierProgram E2 :=
   VerifierProgram.readScalar >>= fun _ ↦ VerifierProgram.sampleChallenge >>= fun c ↦
     VerifierProgram.require (powOK g c) >>= fun _ ↦ pure (e2OfE c)
-
 /-- `n` ground challenges in a row, each with its own nonce (S2GF: consecutive challenges such as the
 coordinates of `r` each take a nonce, E2-G0 §1.2). -/
 def e2Samples (g : ℕ) : ℕ → VerifierProgram (List E2)
   | 0 => pure []
   | n + 1 => e2Sample g >>= fun x ↦ e2Samples g n >>= fun xs ↦ pure (x :: xs)
-
 /-- **The separator**: one sample, its value discarded (S2GF: before the first `E2` nonce, after `U`). -/
 def e2Sep : VerifierProgram Unit := VerifierProgram.sampleChallenge >>= fun _ ↦ pure ()
-
 /-- A round's message at `E2` (`sumcheckRoundPoly`): plain mode reads `c₀` and `count − 2` more, the
 linear coefficient derived; equality mode reads `count − 1`, the constant derived. -/
 def roundPolyE2 (count : ℕ) (claim : E2) : Option E2 → VerifierProgram (List E2)
   | none => e2Read >>= fun c0 ↦ e2Reads (count - 2) >>= fun tail ↦
       pure (c0 :: (claim + sumF tail) :: tail)
   | some r => e2Reads (count - 1) >>= fun tail ↦ pure ((claim + r * sumF tail) :: tail)
-
 /-- **The sumcheck at `E2`** (`sumcheck`): per round the message, then a ground challenge (`g` bits). -/
 def sumcheckE2 (g : ℕ) (claim : E2) (count : ℕ) : List (Option E2) → VerifierProgram (List E2 × E2)
   | [] => pure ([], claim)
   | mode :: modes =>
     roundPolyE2 count claim mode >>= fun msg ↦ e2Sample g >>= fun c ↦
       sumcheckE2 g (polyEvalF msg c) count modes >>= fun res ↦ pure (c :: res.1, res.2)
-
 /-- **The equality-mode rounds at `E2`** (`keccakPackRounds`): the value scaled by `1 + r + c`. -/
 def packRoundsE2 (g : ℕ) : List E2 → E2 → E2 → VerifierProgram (E2 × E2 × List E2)
   | [], value, scale => pure (value, scale, [])
@@ -78,15 +60,11 @@ def packRoundsE2 (g : ℕ) : List E2 → E2 → E2 → VerifierProgram (E2 × E2
     roundPolyE2 3 value (some r) >>= fun msg ↦ e2Sample g >>= fun c ↦
       packRoundsE2 g rs ((1 + r + c) * polyEvalF msg c) (scale * (1 + r + c)) >>= fun res ↦
         pure (res.1, res.2.1, c :: res.2.2)
-
 /-! ## Escapes -/
-
 /-- **A ground group's per-candidate unit**: `2^-g · d / 2^128`. -/
 noncomputable def errG (g d : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞)⁻¹ ^ g * (d * ((2 : ℝ≥0∞) ^ 128)⁻¹)
-
 /-- `L₀ · errG g c` is E2-S's table entry `grpEpsE L₀ c g`. -/
 theorem errG_grpEpsE (L₀ g c : ℕ) : (L₀ : ℝ≥0∞) * errG g c = grpEpsE L₀ c g := rfl
-
 /-- **Statement 4 (`sampleG_escape`)**: two distinct `E2` polynomials of degree `≤ d` agree at an
 accepted challenge with probability `≤ 2^-g · d / 2^128` (the joint probability over `E`). -/
 theorem sampleG_escape {g : ℕ} (hg : g ≤ 64) {p q : E2[X]} (hne : p ≠ q) {d : ℕ}
@@ -97,7 +75,6 @@ theorem sampleG_escape {g : ℕ} (hg : g ≤ 64) {p q : E2[X]} (hne : p ≠ q) {
   refine (avgE_mono fun c ↦ indE_mono fun hc ↦ ⟨hc.1, ?_⟩).trans (sz_escape_grind hg hsub hdeg)
   rw [eval_sub, sub_eq_zero]
   exact hc.2
-
 /-- A message that agrees with a polynomial function of degree `≤ d` everywhere, and the escape of
 its ground challenge when it does not (the twin of `msg_escape`): `w · msg` against `w · f`. -/
 theorem msgG_escape {g : ℕ} (hg : g ≤ 64) {msg : List E2} {d : ℕ} (hd : msg.length - 1 ≤ d)
@@ -120,7 +97,6 @@ theorem msgG_escape {g : ℕ} (hg : g ≤ 64) {msg : List E2} {d : ℕ} (hd : ms
   have h2 : (Q * P).natDegree ≤ d + k := natDegree_mul_le.trans (by (clear * - Q P d k g msg hP hQ; omega))
   refine (avgE_mono fun c ↦ indE_mono fun hc ↦ ⟨hc.1, ?_⟩).trans (sampleG_escape hg hne'' h1 h2)
   rw [eval_mul, eval_mul, eval_listPolyF, ← hwQ, ← hfP]; exact hc.2
-
 /-- The escape of a plain round's ground challenge (the twin of `plain_escape`). -/
 theorem plainG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} {Fm : β → List E2 → E2} {d N : ℕ}
     (hF : PlainFamilyF Fm d N) (R : β → Prop) {acc msg : List E2} (hacc : acc.length < N)
@@ -135,7 +111,6 @@ theorem plainG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} {Fm : β → List E2
     exact hc.2.1
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 /-- The escape of an equality-mode round's ground challenge (the twin of `eq_escape`): the value
 `(1 + r + c)·msg(c)` against `(1 + r + c)·scale·Fm(acc ++ [c])`, degree `d + 1`. -/
 theorem eqG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} {Fm : β → List E2 → E2} {r : List E2} {d : ℕ}
@@ -155,16 +130,12 @@ theorem eqG_escape {g : ℕ} (hg : g ≤ 64) {β : Type} {Fm : β → List E2 �
     rw [hc.2.1]; ring
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 section Reads
-
 variable {β : Type} {C : List Ev → Set β} {εmax T : ℝ≥0∞}
-
 /-- An `E2` scalar keeps doom. -/
 noncomputable def e2ReadSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) :
     Spec e2Read (Doomed C A) (fun _ h ↦ Doomed C A h) εmax 0 T :=
   (doomRead hst A hT).bind' fun x ↦ Spec.ret (Post := fun _ h ↦ Doomed C A h) (e2OfE x)
-
 /-- `n + 1` `E2` scalars keep doom; lead `0`. -/
 noncomputable def e2ReadsSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) :
     (n : ℕ) → Spec (e2Reads (n + 1)) (Doomed C A)
@@ -178,14 +149,12 @@ noncomputable def e2ReadsSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εm
         (e2ReadsSpec hst A hT n).bind' fun xs ↦
           (Spec.ret (x :: xs)).mono (fun _ h ↦ ⟨by simp [h.1], h.2⟩) (fun _ _ h ↦ h) le_rfl
             le_rfl le_rfl
-
 /-- `n` `E2` scalars keep doom; lead `T`. -/
 noncomputable def e2ReadsSpecT (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) :
     (n : ℕ) → Spec (e2Reads n) (Doomed C A) (fun xs h ↦ xs.length = n ∧ Doomed C A h) εmax T T
   | 0 => (Spec.ret (Post := fun xs h ↦ xs.length = 0 ∧ Doomed C A h) []).mono
       (fun _ h ↦ ⟨rfl, h⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   | n + 1 => (e2ReadsSpec hst A hT n).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 /-- **A round's message at `E2`** (the twin of `roundSpec`): the reads keep doom and the message
 passes the round's check. Lead `0`. -/
 noncomputable def roundSpecE2 (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) (count : ℕ)
@@ -207,13 +176,9 @@ noncomputable def roundSpecE2 (hst : Stable C) (A : β → Prop) (hT : T ≤ εm
         (Spec.ret ((claim + r * sumF tail) :: tail)).mono
           (fun _ h ↦ ⟨by simp [h.1]; omega, split_someF r claim tail, h.2⟩) (fun _ _ h ↦ h)
           le_rfl le_rfl le_rfl
-
 end Reads
-
 section Doom
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- The witness of `doomE2Sample`: the nonce (`doomRead`, follower `L₀ · e + T`), the answer
 (`doomSample` on "accepted and alive"), the proof of work (`Spec.require`), the value. -/
 noncomputable def doomE2SampleSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ}
@@ -227,7 +192,6 @@ noncomputable def doomE2SampleSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard 
       (Spec.require (Post := fun _ h ↦ Doomed C (A' (e2OfE c)) h)
         (fun _ hd hp q hq ha ↦ hd q hq ⟨hp, ha⟩)).bind' fun _ ↦
         Spec.ret (Post := fun y h ↦ Doomed C (A' y) h) (e2OfE c)
-
 /-- **Statement 4, the doom rule of a ground challenge**: from doom of `A`, to doom of `A' y` at the
 challenge `y`, when each candidate not alive becomes alive at an accepted answer with probability
 `≤ e`. Lead `0` (the nonce is a move); the group (answer and follower) is `L₀ · e + T ≤ εmax`. -/
@@ -237,7 +201,6 @@ theorem doomE2Sample (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g :
     (he : (L₀ : ℝ≥0∞) * e + T ≤ εmax) :
     Nonempty (Spec (e2Sample g) (Doomed C A) (fun y h ↦ Doomed C (A' y) h) εmax 0 T) :=
   ⟨doomE2SampleSpec hst hcard A A' e hesc he⟩
-
 /-- The witness of `coordG`, by recursion on `n` (the twin of `doomSampleN`). -/
 noncomputable def coordGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ}
     (A : List E2 → β → Prop) (e : ℝ≥0∞)
@@ -257,7 +220,6 @@ noncomputable def coordGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
           le_rfl zero_le le_rfl).bind' fun xs ↦
           (Spec.ret (x :: xs)).mono (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩)
             (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 5 (`coordG`)**: `n + 1` ground coordinates, the alive predicate on the coordinates
 drawn after `acc`, each escaping at `e` per candidate. Lead `0`; each group `L₀ · e + T ≤ εmax`. -/
 theorem coordG (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ} (A : List E2 → β → Prop)
@@ -267,7 +229,6 @@ theorem coordG (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ} 
     Nonempty (Spec (e2Samples g (n + 1)) (Doomed C (A acc))
       (fun l h ↦ l.length = n + 1 ∧ Doomed C (A (acc ++ l)) h) εmax 0 T) :=
   ⟨coordGSpec hst hcard A e hesc he n acc⟩
-
 /-- The witness of `sumcheckRoundG` (the twin of `sumcheckSpec`). -/
 noncomputable def sumcheckGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
     {Fm : β → List E2 → E2} {d N : ℕ} (hF : PlainFamilyF Fm d N) {count : ℕ} (hc : 2 ≤ count)
@@ -304,7 +265,6 @@ noncomputable def sumcheckGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤
       exact (Spec.ret (c :: res.1, res.2)).mono
         (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 5 (`sumcheckRoundG`)**: plain rounds at `E2` (the twin of `sumcheckSpec`): from doom
 of `claim = Fm q acc` to doom of `final = Fm q (acc ++ point)`; each challenge escapes at
 `L₀ · 2^-g · d / 2^128`. Lead `T` (`0` when a round is left). -/
@@ -318,7 +278,6 @@ theorem sumcheckRoundG (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R
       (fun res h ↦ res.1.length = n ∧ Doomed C (fun q ↦ res.2 = Fm q (acc ++ res.1) ∧ R q) h)
       εmax T T) :=
   ⟨sumcheckGSpec hst hcard R hF hc hcd hg he n acc claim hN⟩
-
 /-- The witness of `packRoundG` (the twin of `packSpec`). -/
 noncomputable def packGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
     {Fm : β → List E2 → E2} {r : List E2} {d : ℕ} (hF : EqFamilyF Fm r d) (hd : 2 ≤ d) {g : ℕ}
@@ -369,7 +328,6 @@ noncomputable def packGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       · exact (Spec.ret (res.1, res.2.1, c :: res.2.2)).mono
           (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 5 (`packRoundG`)**: the equality-mode rounds at `E2` (the twin of `packSpec`), at the
 point `r`, `rs = r.drop acc.length` left: from doom of `value = scale · Fm q acc` to doom of
 `value' = scale' · Fm q (acc ++ point)`; each challenge escapes at `L₀ · 2^-g · (d + 1) / 2^128`. -/
@@ -382,7 +340,5 @@ theorem packRoundG (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : �
       (fun res h ↦ res.2.2.length = rs.length ∧
         Doomed C (fun q ↦ res.1 = res.2.1 * Fm q (acc ++ res.2.2) ∧ R q) h) εmax T T) :=
   ⟨packGSpec hst hcard R hF hd hg he rs acc value scale hrs⟩
-
 end Doom
-
 end Lvm.E2V

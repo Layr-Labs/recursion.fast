@@ -1,39 +1,21 @@
--- WP-6 (UD). Section "One coordinate" is ported from leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/Fold.lean` (leanVM `0b850750`): `fold`, `foldBad`,
--- `McaBad`, `card_foldBad_le_of_mca` and their lemmas, without the ArkLib Johnson and exact-line
--- parts and without `foldMany` (unused downstream). The unique-decoding counts are new; their line
--- bound is `LvmUdBW.lineBad_cover` (after flock-recursive `mca_ud_line`).
 import LvmRS
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.ComputeDegree
-
--- ===== merged from `LvmUdBW` (GOLF module merge: `LvmUdBW.lean` is now a stub importing `LvmMcaUd`) =====
 section
--- WP-6 (UD). Ported from flock-recursive `FRProximityFold.lean` sections `G6_FRProximityBW` and
--- `G6_FRProximityLine` (branch kk/base `c52529eb`): `mul_mem_degreeLT`, `poly_eq_zero_of_vanish`,
--- `bw_unique`, `polyOf`, `colPoly`, `rowPoly`, `bwRes`, `bwMap`, `bw_exists`, `bw_E_ne`,
--- `bw_few_zero_cols`, `line_eq_root`, `mca_ud_line_cover`. Changes: positions are any finite type
--- `ι` with an embedding `domain : ι ↪ F` (FR: `Fin n` and an injective `x`); the line is
--- `u₀ + z u₁` (FR: `u₀ + z (u₁ − u₀)`); the threshold is an agreement count `A` (FR: `n − e`).
-
 /-!
 # Correlated agreement on lines in the unique-decoding range (Berlekamp–Welch with a variable)
-
 Generic over a field `F`, a finite position type `ι` (`n = |ι|`), `domain : ι ↪ F`, the code
 `C = RS[F, domain, k]` and an error bound `e` with `2e + k ≤ n` (`2e < d = n − k + 1`).
-
 For words `u₀ u₁ : ι → F`, `lineBad C e u₀ u₁` is the set of `z` for which `u₀ + z u₁` agrees with
 a codeword `w` on at least `n − e` positions but **no** pair `v₀ v₁ ∈ C` has joint agreement with
 `(u₀, u₁)` exactly equal to that agreement set. **`lineBad_cover`**: that set is covered by a
 finite set of at most `lineMca n k e = k e + n` elements. No threshold on the number of close `z`
 is needed; the bound holds in every field.
-
 The proof (Berlekamp–Welch with a variable `Z`, solved by counting rather than by a rank argument
 over `F(Z)`; FR's argument):
-
 1. **Interpolation** (`bw_exists`). With `a := n − k − e ≥ e`, there are coefficient arrays
    `E` (`X`-degree `≤ a`, `Z`-degree `≤ e`) and `N` (`X`-degree `< n − e`, `Z`-degree `≤ e + 1`),
    not both zero, with `N(x_j, Z) = E(x_j, Z) · (u₀_j + Z u₁_j)` in `F[Z]` for every `j`:
@@ -47,15 +29,10 @@ over `F(Z)`; FR's argument):
    nonzero affine function of `z` at each position: at most `n` further values of `z` add an
    agreement. For every other close `z` the agreement set is exactly the joint one.
 -/
-
 namespace LeanVM.Protocol.Whir.Ud
-
 open Polynomial Finset
-
 variable {F : Type*} [Field F] {ι : Type*} [Fintype ι]
-
 /-! ## Degree facts and Berlekamp–Welch uniqueness -/
-
 /-- `deg p ≤ a`, `deg q < b` give `deg (p q) < a + b`. -/
 theorem mul_mem_degreeLT {a b : ℕ} {p q : F[X]} (hp : p ∈ degreeLT F (a + 1))
     (hq : q ∈ degreeLT F b) : p * q ∈ degreeLT F (a + b) := by
@@ -67,7 +44,6 @@ theorem mul_mem_degreeLT {a b : ℕ} {p q : F[X]} (hp : p ∈ degreeLT F (a + 1)
   have h2 := (natDegree_lt_iff_degree_lt hq0).2 (mem_degreeLT.1 hq)
   rw [mem_degreeLT, ← natDegree_lt_iff_degree_lt (mul_ne_zero hp0 hq0), natDegree_mul hp0 hq0]
   omega
-
 omit [Fintype ι] in
 /-- A polynomial of degree `< m` vanishing at `m` of the points `domain j` is zero. -/
 theorem poly_eq_zero_of_vanish (domain : ι ↪ F) {m : ℕ} {p : F[X]}
@@ -76,7 +52,6 @@ theorem poly_eq_zero_of_vanish (domain : ι ↪ F) {m : ℕ} {p : F[X]}
   have hk : ((m : ℕ) : WithBot ℕ) ≤ (S.card : WithBot ℕ) := by exact_mod_cast hS
   exact Polynomial.eq_of_degrees_lt_of_eval_index_eq S (domain.injective.injOn)
     ((mem_degreeLT.1 hp).trans_le hk) (by simp) fun j hj ↦ by simp [h j hj]
-
 omit [Fintype ι] in
 /-- **Berlekamp–Welch uniqueness** (FR `bw_unique`): if `N(x_j) = E(x_j) · u_j` at every
 position, `deg E ≤ a`, `deg N < a + k`, `deg P < k`, and `u_j = P(x_j)` on a set `S` of `a + k`
@@ -88,78 +63,60 @@ theorem bw_unique (domain : ι ↪ F) {a k : ℕ} {E N P : F[X]}
   rw [← sub_eq_zero]
   refine poly_eq_zero_of_vanish domain (sub_mem hN (mul_mem_degreeLT hE hP)) S hS fun j hj ↦ ?_
   rw [eval_sub, eval_mul, hEN, hagree j hj, sub_self]
-
 /-! ## Coefficient arrays as polynomials -/
-
 /-- The polynomial `Σ_{a<m} d_a X^a`. -/
 noncomputable def polyOf {m : ℕ} (d : Fin m → F) : F[X] := ∑ a : Fin m, C (d a) * X ^ (a : ℕ)
-
 omit [Fintype ι] in
 theorem polyOf_mem {m : ℕ} (d : Fin m → F) : polyOf d ∈ degreeLT F m :=
   mem_degreeLT.2 (degree_sum_fin_lt d)
-
 omit [Fintype ι] in
 theorem eval_polyOf {m : ℕ} (d : Fin m → F) (y : F) :
     (polyOf d).eval y = ∑ a, d a * y ^ (a : ℕ) := by
   simp [polyOf, eval_finsetSum]
-
 omit [Fintype ι] in
 theorem coeff_polyOf {m : ℕ} (d : Fin m → F) (a : Fin m) : (polyOf d).coeff a = d a := by
   simp [polyOf, finsetSum_coeff, coeff_X_pow, Fin.val_inj]
-
 omit [Fintype ι] in
 theorem polyOf_add {m : ℕ} (d d' : Fin m → F) : polyOf (d + d') = polyOf d + polyOf d' := by
   simp [polyOf, add_mul, sum_add_distrib]
-
 omit [Fintype ι] in
 theorem polyOf_smul {m : ℕ} (c : F) (d : Fin m → F) : polyOf (c • d) = C c * polyOf d := by
   simp [polyOf, mul_sum, mul_assoc]
-
 /-- `B(y, Z) = Σ_a y^a B_a(Z)` for the coefficient array `B a b` of `X^a Z^b`. -/
 noncomputable def colPoly {m T : ℕ} (B : Fin m → Fin T → F) (y : F) : F[X] :=
   ∑ a : Fin m, C (y ^ (a : ℕ)) * polyOf (B a)
-
 /-- `B(X, z)`. -/
 noncomputable def rowPoly {m T : ℕ} (B : Fin m → Fin T → F) (z : F) : F[X] :=
   polyOf fun a ↦ (polyOf (B a)).eval z
-
 omit [Fintype ι] in
 theorem eval_colPoly {m T : ℕ} (B : Fin m → Fin T → F) (y z : F) :
     (colPoly B y).eval z = (rowPoly B z).eval y := by
   simp [colPoly, rowPoly, eval_polyOf, eval_finsetSum, mul_comm]
-
 omit [Fintype ι] in
 theorem coeff_colPoly {m T : ℕ} (B : Fin m → Fin T → F) (y : F) (t : Fin T) :
     (colPoly B y).coeff t = (polyOf fun a ↦ B a t).eval y := by
   simp only [colPoly, finsetSum_coeff, coeff_C_mul, coeff_polyOf, eval_polyOf]
   exact sum_congr rfl fun a _ ↦ mul_comm _ _
-
 omit [Fintype ι] in
 theorem colPoly_mem {m T : ℕ} (B : Fin m → Fin T → F) (y : F) : colPoly B y ∈ degreeLT F T :=
   sum_mem fun a _ ↦ by rw [← smul_eq_C_mul]; exact Submodule.smul_mem _ _ (polyOf_mem _)
-
 omit [Fintype ι] in
 theorem colPoly_add {m T : ℕ} (B B' : Fin m → Fin T → F) (y : F) :
     colPoly (B + B') y = colPoly B y + colPoly B' y := by
   simp [colPoly, polyOf_add, mul_add, sum_add_distrib]
-
 omit [Fintype ι] in
 theorem colPoly_smul {m T : ℕ} (c : F) (B : Fin m → Fin T → F) (y : F) :
     colPoly (c • B) y = C c * colPoly B y := by
   simp only [colPoly, Pi.smul_apply, polyOf_smul, mul_sum]
   exact sum_congr rfl fun _ _ ↦ by ring
-
 omit [Fintype ι] in
 theorem colPoly_zero {m T : ℕ} (y : F) : colPoly (0 : Fin m → Fin T → F) y = 0 := by
   simpa using colPoly_smul (0 : F) (0 : Fin m → Fin T → F) y
-
 /-! ## The Berlekamp–Welch system with a variable `Z` -/
-
 /-- The residual `N(x_j, Z) − E(x_j, Z) (u₀_j + Z u₁_j)` at position `j`. -/
 noncomputable def bwRes {m m' T T' : ℕ} (domain : ι ↪ F) (u₀ u₁ : ι → F)
     (E : Fin m → Fin T → F) (N : Fin m' → Fin T' → F) (j : ι) : F[X] :=
   colPoly N (domain j) - colPoly E (domain j) * (C (u₀ j) + X * C (u₁ j))
-
 /-- The residuals' first `T + 1` coefficients, an `F`-linear map of `(E, N)`. -/
 noncomputable def bwMap (domain : ι ↪ F) (u₀ u₁ : ι → F) (m m' T : ℕ) :
     ((Fin m → Fin T → F) × (Fin m' → Fin (T + 1) → F)) →ₗ[F] (ι → Fin (T + 1) → F) where
@@ -173,7 +130,6 @@ noncomputable def bwMap (domain : ι ↪ F) (u₀ u₁ : ι → F) (m m' T : ℕ
     simp only [bwRes, Prod.smul_fst, Prod.smul_snd, colPoly_smul, Pi.smul_apply, smul_eq_mul,
       RingHom.id_apply]
     rw [← coeff_C_mul]; exact congrArg (fun (p : F[X]) ↦ p.coeff t) (by ring)
-
 omit [Fintype ι] in
 theorem bwRes_mem {m m' T : ℕ} (domain : ι ↪ F) (u₀ u₁ : ι → F) (E : Fin m → Fin T → F)
     (N : Fin m' → Fin (T + 1) → F) (j : ι) : bwRes domain u₀ u₁ E N j ∈ degreeLT F (T + 1) := by
@@ -182,7 +138,6 @@ theorem bwRes_mem {m m' T : ℕ} (domain : ι ↪ F) (u₀ u₁ : ι → F) (E :
   refine mul_mem_degreeLT ?_ (colPoly_mem E _)
   rw [degreeLT_succ_eq_degreeLE, mem_degreeLE]
   compute_degree!
-
 /-- **Step 1** (`bw_exists`): with `2e + k ≤ n` the system has a nonzero solution with
 `X`-degrees `≤ n − k − e`, `< n − e` and `Z`-degrees `≤ e`, `≤ e + 1`. -/
 theorem bw_exists (domain : ι ↪ F) (u₀ u₁ : ι → F) {k e : ℕ}
@@ -211,7 +166,6 @@ theorem bw_exists (domain : ι ↪ F) (u₀ u₁ : ι → F) {k e : ℕ}
   by_cases ht : t < e + 2
   · exact congrFun (congrFun (LinearMap.mem_ker.1 hp) j) ⟨t, ht⟩
   · exact hres t (by omega)
-
 /-- **Step 2a**: a solution with `E = 0` and `m' ≤ n` is zero. -/
 theorem bw_E_ne (domain : ι ↪ F) {u₀ u₁ : ι → F} {m m' T T' : ℕ}
     (hm' : m' ≤ Fintype.card ι) {E : Fin m → Fin T → F} {N : Fin m' → Fin T' → F}
@@ -226,7 +180,6 @@ theorem bw_E_ne (domain : ι ↪ F) {u₀ u₁ : ι → F} {m m' T T' : ℕ}
   have h0 := poly_eq_zero_of_vanish domain (polyOf_mem _) univ (by simpa using hm')
     fun j _ ↦ hj j
   simpa [coeff_polyOf] using congrArg (fun p ↦ p.coeff a) h0
-
 omit [Fintype ι] in
 /-- **Step 2b** (`bw_few_zero_cols`): for `E ≠ 0` of `X`-degree `< m`, `E(x_j, Z) = 0` at fewer
 than `m` positions. -/
@@ -246,36 +199,27 @@ theorem bw_few_zero_cols (domain : ι ↪ F) {m T : ℕ} {E : Fin m → Fin T �
   rw [card_image_of_injective _ domain.injective] at h1
   have := (natDegree_lt_iff_degree_lt hp0).2 (mem_degreeLT.1 (polyOf_mem fun a ↦ E a b))
   omega
-
 /-! ## The bad set of a line -/
-
 variable [DecidableEq F]
-
 /-- The positions where two single words agree. -/
 def wAgree (u w : ι → F) : Finset ι := univ.filter fun j ↦ u j = w j
-
 /-- The positions where `u₀ = v₀` and `u₁ = v₁` (the joint agreement of two pairs of words). -/
 def wAgree₂ (u₀ u₁ v₀ v₁ : ι → F) : Finset ι := univ.filter fun j ↦ u₀ j = v₀ j ∧ u₁ j = v₁ j
-
 omit [Field F] in
 @[simp] theorem mem_wAgree {u w : ι → F} {j : ι} : j ∈ wAgree u w ↔ u j = w j := by
   simp [wAgree]
-
 omit [Field F] in
 @[simp] theorem mem_wAgree₂ {u₀ u₁ v₀ v₁ : ι → F} {j : ι} :
     j ∈ wAgree₂ u₀ u₁ v₀ v₁ ↔ u₀ j = v₀ j ∧ u₁ j = v₁ j := by
   simp [wAgree₂]
-
 /-- The **bad set** of the line `u₀ + z u₁` (FR `lineBad`, direction form): the `z` for which
 `u₀ + z u₁` agrees with a codeword `w` on at least `n − e` positions, but no pair of codewords has
 joint agreement with `(u₀, u₁)` equal to that agreement set. -/
 def lineBad (C : Submodule F (ι → F)) (e : ℕ) (u₀ u₁ : ι → F) : Set F :=
   {z | ∃ w ∈ C, Fintype.card ι - e ≤ (wAgree (u₀ + z • u₁) w).card ∧
     ¬ ∃ v₀ ∈ C, ∃ v₁ ∈ C, wAgree₂ u₀ u₁ v₀ v₁ = wAgree (u₀ + z • u₁) w}
-
 /-- The count the proof gives: `k e + n`. -/
 def lineMca (n k e : ℕ) : ℕ := k * e + n
-
 omit [Fintype ι] [DecidableEq F] in
 /-- At a position where `(u₀, u₁) ≠ (v₀, v₁)`, `u₀ + z u₁ = v₀ + z v₁` holds only at
 `z = (v₀ − u₀) / (u₁ − v₁)`. -/
@@ -287,7 +231,6 @@ theorem line_eq_root {a₀ a₁ b₀ b₁ z : F} (hne : ¬ (a₀ = b₀ ∧ a₁
     exact ⟨by rw [h1] at h; linear_combination h, h1⟩
   · field_simp
     linear_combination h
-
 /-- **The line cover** (FR `mca_ud_line_cover`, direction form): for any field `F`, any
 `domain : ι ↪ F` and `2e + k ≤ n`, the bad set of every line is contained in a finite set of at
 most `k e + n` elements. -/
@@ -296,10 +239,8 @@ theorem lineBad_cover [DecidableEq ι] (domain : ι ↪ F) {k e : ℕ}
     ∃ B : Finset F, B.card ≤ lineMca (Fintype.card ι) k e ∧
       lineBad (rsCode domain k) e u₀ u₁ ⊆ B := by
   set n := Fintype.card ι with hn
-  -- step 1: the interpolating pair
   obtain ⟨E, N, hne, hres⟩ := bw_exists domain u₀ u₁ h
   have hE := bw_E_ne domain (by omega) hne hres
-  -- step 2: `k` positions where `E(x_j, Z) ≠ 0`, and the interpolated line
   have hfew := bw_few_zero_cols domain hE (univ.filter fun j ↦ colPoly E (domain j) = 0)
     fun j hj ↦ (mem_filter.1 hj).2
   obtain ⟨J, hJA, hJ⟩ : ∃ J ⊆ univ.filter (fun j ↦ ¬ colPoly E (domain j) = 0), J.card = k := by
@@ -310,7 +251,6 @@ theorem lineBad_cover [DecidableEq ι] (domain : ι ↪ F) {k e : ℕ}
     omega
   obtain ⟨v₀, hv₀, hv₀J⟩ := exists_mem_rsCode_eqOn domain J hJ.le u₀
   obtain ⟨v₁, hv₁, hv₁J⟩ := exists_mem_rsCode_eqOn domain J hJ.le u₁
-  -- the cover
   let S₁ := J.biUnion fun j ↦ (colPoly E (domain j)).roots.toFinset
   let S₂ := univ.image fun j ↦ (v₀ j - u₀ j) / (u₁ j - v₁ j)
   refine ⟨S₁ ∪ S₂, ?_, ?_⟩
@@ -329,7 +269,6 @@ theorem lineBad_cover [DecidableEq ι] (domain : ι ↪ F) {k e : ℕ}
   refine ⟨v₀, hv₀, v₁, hv₁, ?_⟩
   set uz := u₀ + z • u₁
   have hVz : v₀ + z • v₁ ∈ rsCode domain k := add_mem hv₀ (Submodule.smul_mem _ _ hv₁)
-  -- step 3: `w` is the line's codeword at `z`
   have hwV : w = v₀ + z • v₁ := by
     obtain ⟨P, hP, hPw⟩ := mem_rsCode_iff_eval.1 hw
     have hspec : ∀ j, (rowPoly N z).eval (domain j) = (rowPoly E z).eval (domain j) * uz j :=
@@ -349,7 +288,6 @@ theorem lineBad_cover [DecidableEq ι] (domain : ι ↪ F) {k e : ℕ}
     rw [hNE, eval_mul] at h1
     rw [← hPw j, show P.eval (domain j) = uz j from mul_left_cancel₀ hEz h1]
     simp [uz, hv₀J j hj, hv₁J j hj]
-  -- step 4: the agreement set is the joint one
   rw [hwV]
   ext j
   simp only [mem_wAgree₂, mem_wAgree, uz, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
@@ -358,20 +296,15 @@ theorem lineBad_cover [DecidableEq ι] (domain : ι ↪ F) {k e : ℕ}
   · intro hj
     by_contra hnj
     exact hz2 (mem_image.2 ⟨j, mem_univ _, (line_eq_root hnj hj).symm⟩)
-
 end LeanVM.Protocol.Whir.Ud
 end
--- ===== end of `LvmUdBW` =====
-
 /-!
 # Folding preserves lists in the unique-decoding range (per fold challenge)
-
 leanVM's WHIR round-by-round analysis (`Whir/Sound/Code.lean`, `card_foldStep_bad_le`) folds one
 coordinate per sumcheck round, and consumes, per level code, a list bound and a count of the
 challenges at which folding creates a list member that is not the fold of one
 (`foldBad`, Annex B `lem:fold-list`). This module proves both in the unique-decoding range
 `n + k ≤ 2 A` for `RS[F, domain, k]` at agreement threshold `A`:
-
 * `card_mcaBad_le_ud`: the MCA event of a pair of rows has at most `mcaUd n k A = k (n − A) + n`
   challenges (`McaBad ⊆ lineBad`, then `lineBad_cover`);
 * `card_foldBad_le_ud`: **the fold-list count**, at most `|ρ| · mcaUd n k A` challenges for a word
@@ -382,66 +315,51 @@ challenges at which folding creates a list member that is not the fold of one
 * `card_foldLuck_le`: per fold challenge, at most `n` challenges make a column on which two
   interleaved words differ agree after the fold (the extractor's luck, BLUEPRINT §6.2).
 -/
-
 namespace LeanVM.Protocol.Whir
-
 open Finset
-
 variable {F : Type*} [Field F] {ι ρ σ : Type*}
-
 /-! ## One coordinate (leanVM `ToArkLib/Whir/Fold`) -/
-
 /-- **The fold at `s`** of an interleaved word with rows `Bool × ρ`:
 `fold s O u = (1 - s) O (false, u) + s O (true, u)`. -/
 def fold (s : F) (O : Bool × ρ → ι → F) : ρ → ι → F :=
   fun u x ↦ (1 - s) * O (false, u) x + s * O (true, u) x
-
 /-- The fold on the affine line through `O (false, u)` in direction `O (true, u) - O (false, u)`. -/
 theorem fold_apply_eq_line (s : F) (O : Bool × ρ → ι → F) (u : ρ) (x : ι) :
     fold s O u x = O (false, u) x + s * (O (true, u) x - O (false, u) x) := by
   simp only [fold]; ring
-
 /-- A folded row is a linear combination of the two rows. -/
 theorem fold_apply_eq_smul (s : F) (O : Bool × ρ → ι → F) (u : ρ) :
     fold s O u = (1 - s) • O (false, u) + s • O (true, u) := by
   funext x; simp [fold]
-
 /-- Folding keeps interleaved codewords of a linear code. -/
 theorem isInterleavedCodeword_fold (C : Submodule F (ι → F)) {U : Bool × ρ → ι → F}
     (hU : IsInterleavedCodeword C U) (s : F) : IsInterleavedCodeword C (fold s U) := fun u ↦ by
   rw [fold_apply_eq_smul]
   exact C.add_mem (C.smul_mem _ (hU _)) (C.smul_mem _ (hU _))
-
 /-- Folding keeps agreement on a set. -/
 theorem AgreeOn.fold {O U : Bool × ρ → ι → F} {S : Finset ι} (h : AgreeOn O U S) (s : F) :
     AgreeOn (Whir.fold s O) (Whir.fold s U) S := fun u x hx ↦ by
   simp only [Whir.fold, h (false, u) x hx, h (true, u) x hx]
-
 /-- **Folding commutes with decoding** (Annex B, `fact:fold-decode`): for a linear encoder
 applied row by row, the fold of the encoded word is the encoding of the folded messages. -/
 theorem fold_encoder (enc : (σ → F) →ₗ[F] (ι → F)) (s : F) (g : Bool × ρ → σ → F) :
     fold s (fun r ↦ enc (g r)) = fun u ↦ enc (fold s g u) := by
   funext u
   rw [fold_apply_eq_smul, fold_apply_eq_smul, map_add, map_smul, map_smul]
-
 /-- **The decoded message of a fold.** For an injective linear encoder, a row of the fold of an
 encoded word decodes to the fold of the messages. -/
 theorem eq_fold_of_encoder (enc : (σ → F) →ₗ[F] (ι → F)) (henc : Function.Injective enc)
     (s : F) (g : Bool × ρ → σ → F) (u : ρ) {m : σ → F}
     (hm : fold s (fun r ↦ enc (g r)) u = enc m) : m = fold s g u :=
   henc (hm.symm.trans (congrFun (fold_encoder enc s g) u))
-
 section List
-
 variable [Fintype F] [Fintype ι] [Fintype ρ]
-
 /-- **The fold of a list member is in the list of the fold.** -/
 theorem fold_mem_iList (C : Submodule F (ι → F)) {A : ℕ} {O U : Bool × ρ → ι → F}
     (hU : U ∈ iList C A O) (s : F) : fold s U ∈ iList C A (fold s O) := by
   rw [mem_iList] at hU ⊢
   obtain ⟨hcw, S, hS, hagree⟩ := hU
   exact ⟨isInterleavedCodeword_fold C hcw s, S, hS, hagree.fold s⟩
-
 /-- **The inclusion that always holds** (Annex B, `lem:fold-list`, `⊇`): the fold of the list is
 contained in the list of the fold. -/
 theorem image_fold_iList_subset [DecidableEq F] [DecidableEq ι] (C : Submodule F (ι → F))
@@ -450,18 +368,15 @@ theorem image_fold_iList_subset [DecidableEq F] [DecidableEq ι] (C : Submodule 
   intro V hV
   obtain ⟨U, hU, rfl⟩ := Finset.mem_image.mp hV
   exact fold_mem_iList C hU s
-
 /-- The challenges at which folding the list differs from the list of the fold: the bad event of
 Annex B, `lem:fold-list`. -/
 noncomputable def foldBad [DecidableEq F] [DecidableEq ι] (C : Submodule F (ι → F)) (A : ℕ)
     (O : Bool × ρ → ι → F) : Finset F :=
   univ.filter fun s ↦ iList C A (fold s O) ≠ (iList C A O).image (fold s)
-
 theorem mem_foldBad [DecidableEq F] [DecidableEq ι] (C : Submodule F (ι → F)) (A : ℕ)
     (O : Bool × ρ → ι → F) (s : F) :
     s ∈ foldBad C A O ↔ iList C A (fold s O) ≠ (iList C A O).image (fold s) := by
   simp [foldBad]
-
 /-- A challenge is good as soon as every member of the list of the fold is a fold of a member of
 the list. -/
 theorem not_mem_foldBad_of_subset [DecidableEq F] [DecidableEq ι] (C : Submodule F (ι → F))
@@ -472,14 +387,12 @@ theorem not_mem_foldBad_of_subset [DecidableEq F] [DecidableEq ι] (C : Submodul
   refine Finset.Subset.antisymm (fun V hV ↦ ?_) (image_fold_iList_subset C A O s)
   obtain ⟨W, hW, rfl⟩ := h V hV
   exact Finset.mem_image_of_mem _ hW
-
 /-- **The MCA event** for the affine line `u₀ + s u₁` at threshold `A` (Annex B, the event of
 `thm:mca-udr` and `thm:mca-johnson`): on some set of at least `A` coordinates the combination
 agrees with a codeword while the pair does not agree with the interleaved code. -/
 def McaBad (C : Submodule F (ι → F)) (A : ℕ) (u₀ u₁ : ι → F) (s : F) : Prop :=
   ∃ S : Finset ι, A ≤ S.card ∧ (∃ c ∈ C, ∀ x ∈ S, u₀ x + s * u₁ x = c x) ∧
     ¬ ∃ c₀ ∈ C, ∃ c₁ ∈ C, ∀ x ∈ S, u₀ x = c₀ x ∧ u₁ x = c₁ x
-
 open Classical in
 /-- **The fold-list lemma, the Annex's argument** (Annex B, `lem:fold-list`, count form). For a
 linear code in which codewords agreeing on `A` coordinates are equal, if every pair of words has
@@ -525,18 +438,12 @@ theorem card_foldBad_le_of_mca [DecidableEq F] [DecidableEq ι] (C : Submodule F
     rw [← hagree u x hx]
     exact ((hWagree.fold s) u x hx).symm
   · simpa using Finset.sum_le_card_nsmul univ (fun u ↦ (ex u).card) E fun u _ ↦ hmca _ _
-
 end List
-
 /-! ## The unique-decoding counts -/
-
 section UniqueDecoding
-
 variable [Fintype ι] [DecidableEq ι] [DecidableEq F]
-
 /-- The MCA count of a pair of rows in the unique-decoding range: `k (n − A) + n`. -/
 def mcaUd (n k A : ℕ) : ℕ := k * (n - A) + n
-
 omit [DecidableEq ι] in
 /-- The MCA event at threshold `A ≤ n` is inside the exact-agreement bad set of the line at
 `e = n − A`. -/
@@ -551,7 +458,6 @@ theorem mcaBad_mem_lineBad (C : Submodule F (ι → F)) {A : ℕ} (hAn : A ≤ F
     exact hS.trans (card_le_card hsub)
   · rintro ⟨v₀, hv₀, v₁, hv₁, heq⟩
     exact hno ⟨v₀, hv₀, v₁, hv₁, fun x hx ↦ Ud.mem_wAgree₂.1 (heq ▸ hsub hx)⟩
-
 open Classical in
 /-- **The MCA count of a pair of rows** in the unique-decoding range `n + k ≤ 2 A`: at most
 `k (n − A) + n` challenges `s`. -/
@@ -568,14 +474,12 @@ theorem card_mcaBad_le_ud [Fintype F] (domain : ι ↪ F) {k A : ℕ}
     obtain ⟨S, hS, -⟩ := h
     have : S.card ≤ Fintype.card ι := card_le_univ _
     omega
-
 omit [DecidableEq ι] [DecidableEq F] in
 /-- Codewords of `RS[F, domain, k]` agreeing on `A` coordinates are equal when `n + k ≤ 2 A`. -/
 theorem uniq_of_ud (domain : ι ↪ F) {k A : ℕ} (hA : Fintype.card ι + k ≤ 2 * A) :
     ∀ c ∈ rsCode domain k, ∀ c' ∈ rsCode domain k, ∀ S : Finset ι, A ≤ S.card →
       (∀ x ∈ S, c x = c' x) → c = c' := fun _ hc _ hc' S hS h ↦
   eq_of_mem_code_of_agreeOn domain hc hc' S (le_card_of_ud hA hS) h
-
 /-- **The fold-list count in the unique-decoding range**: for `n + k ≤ 2 A`, every interleaved
 word with rows `Bool × ρ` has at most `|ρ| · (k (n − A) + n)` challenges `s` with
 `Λ(fold s O) ≠ fold s '' Λ(O)`. -/
@@ -583,15 +487,10 @@ theorem card_foldBad_le_ud [Fintype F] [Fintype ρ] (domain : ι ↪ F) {k A : �
     (hA : Fintype.card ι + k ≤ 2 * A) (O : Bool × ρ → ι → F) :
     (foldBad (rsCode domain k) A O).card ≤ Fintype.card ρ * mcaUd (Fintype.card ι) k A :=
   card_foldBad_le_of_mca _ (uniq_of_ud domain hA) (card_mcaBad_le_ud domain hA) O
-
 end UniqueDecoding
-
 /-! ## The per-level hypothesis of the WHIR analysis -/
-
 section Facts
-
 variable [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι]
-
 /-- **The code facts a WHIR level needs** (leanVM `Whir/Sound/Code.lean`, `LevelCode`, with its
 Johnson-specific parameters replaced by fields): codewords agreeing on `k` coordinates are equal,
 the threshold is at least `k`, every list has at most `listMax` members, and every word with rows
@@ -606,7 +505,6 @@ structure CodeFacts (C : Submodule F (ι → F)) (k thr listMax mcaMax : ℕ) : 
   /-- **The fold-list count** (`LevelCode.card_foldBad_le`). -/
   card_foldBad_le : ∀ (ρ : Type) [Fintype ρ] (O : Bool × ρ → ι → F),
     (foldBad C thr O).card ≤ Fintype.card ρ * mcaMax
-
 /-- **The unique-decoding instance**: for `k ≤ n` and `n + k ≤ 2 A`, `RS[F, domain, k]` at
 threshold `A` has `listMax = 1` and `mcaMax = k (n − A) + n`. -/
 theorem codeFacts_ud (domain : ι ↪ F) {k A : ℕ} (hk : k ≤ Fintype.card ι)
@@ -616,25 +514,21 @@ theorem codeFacts_ud (domain : ι ↪ F) {k A : ℕ} (hk : k ≤ Fintype.card ι
   k_le_thr := by omega
   card_iList_le _ _ O := card_iList_le_one domain hA O
   card_foldBad_le _ _ O := card_foldBad_le_ud domain hA O
-
 /-- The unique-decoding threshold of the level code with `2^κ` messages on `2^(κ+R)` points:
 `2^(κ+R−1) + 2^(κ−1)`, the least `A` with `n + k ≤ 2 A`. -/
 def udThr (κ R : ℕ) : ℕ := 2 ^ (κ + R - 1) + 2 ^ (κ - 1)
-
 /-- `n + k = 2 · udThr` for `κ ≥ 1`. -/
 theorem two_mul_udThr {κ R : ℕ} (hκ : 1 ≤ κ) : 2 * udThr κ R = 2 ^ (κ + R) + 2 ^ κ := by
   obtain ⟨a, rfl⟩ : ∃ a, κ = a + 1 := ⟨κ - 1, by omega⟩
   rw [udThr, show a + 1 + R - 1 = a + R by omega, show a + 1 - 1 = a by omega,
     show a + 1 + R = a + R + 1 by omega, pow_succ, pow_succ]
   ring
-
 /-- The threshold is at most the block length. -/
 theorem udThr_le {κ : ℕ} (R : ℕ) (hκ : 1 ≤ κ) : udThr κ R ≤ 2 ^ (κ + R) := by
   have h := two_mul_udThr (R := R) hκ
   have hle : 2 ^ κ ≤ 2 ^ (κ + R) := Nat.pow_le_pow_right (by norm_num) (by omega)
   generalize 2 ^ (κ + R) = X at h hle
   omega
-
 /-- **The query factor**: `(udThr − 1)/n < (1 + 2^-R)/2`, as `2^(R+1) (udThr − 1) < (2^R + 1) n`
 (the per-query escape `((thr − 1)/n)^t` of leanVM's `eQuery` against BLUEPRINT §3.1's
 `((1 + 2^-R)/2)^t`). -/
@@ -652,10 +546,8 @@ theorem udThr_query {κ R : ℕ} (hκ : 1 ≤ κ) :
     _ = 2 ^ R * (2 ^ (κ + R) + 2 ^ κ) := by rw [h]
     _ ≤ (2 ^ R + 1) * 2 ^ (κ + R) := by
         rw [add_mul, one_mul, mul_add, show 2 ^ R * 2 ^ κ = 2 ^ (κ + R) by rw [← pow_add, add_comm]]
-
 /-- The MCA count of the level code: `2^κ (2^(κ+R) − udThr) + 2^(κ+R)`. -/
 def udMca (κ R : ℕ) : ℕ := mcaUd (2 ^ (κ + R)) (2 ^ κ) (udThr κ R)
-
 /-- **The unique-decoding level code**: `RS[F, domain, 2^κ]` on `2^(κ+R)` points at threshold
 `udThr κ R` has `listMax = 1`, `mcaMax = udMca κ R`. -/
 theorem codeFacts_udLevel {κ R : ℕ} (hκ : 1 ≤ κ) (domain : Fin (2 ^ (κ + R)) ↪ F) :
@@ -665,13 +557,9 @@ theorem codeFacts_udLevel {κ R : ℕ} (hκ : 1 ≤ κ) (domain : Fin (2 ^ (κ +
   have h := codeFacts_ud domain (k := 2 ^ κ) (A := udThr κ R) (by rw [hn]; exact hk)
     (by rw [hn, two_mul_udThr hκ])
   rwa [hn] at h
-
 end Facts
-
 /-! ## Controls -/
-
 section Controls
-
 /-- **The MCA counts of BLUEPRINT §3.1's levels** (`C_main` levels 0–3, then `C_rec`):
 `udMca κ R = 2^κ e + n` with `n = 2^(κ+R)`, `e = n − udThr κ R`. -/
 theorem udMca_levels : udMca 20 1 = 2 ^ 39 + 2 ^ 21 ∧ udMca 16 2 = 3 * 2 ^ 31 + 2 ^ 18 ∧
@@ -679,7 +567,6 @@ theorem udMca_levels : udMca 20 1 = 2 ^ 39 + 2 ^ 21 ∧ udMca 16 2 = 3 * 2 ^ 31 
     udMca 13 2 = 3 * 2 ^ 25 + 2 ^ 15 := by
   simp only [udMca, mcaUd, udThr]
   norm_num
-
 /-- **The fold escape numerators** `2 · listMax + 2^(ℓ−1) · mcaMax` of those levels (leanVM `eFold`
 times `|E| = 2^192`, `ℓ = 6, 4, 4, 4` and `6`): below `2^45, 2^36, 2^29, 2^22, 2^32`, so the fold
 escapes are at most `2^-147, 2^-156, 2^-163, 2^-170, 2^-160`. -/
@@ -688,7 +575,6 @@ theorem eFold_num_levels : 2 * 1 + 2 ^ 5 * udMca 20 1 < 2 ^ 45 ∧
     2 * 1 + 2 ^ 3 * udMca 8 4 < 2 ^ 22 ∧ 2 * 1 + 2 ^ 5 * udMca 13 2 < 2 ^ 32 := by
   simp only [udMca, mcaUd, udThr]
   norm_num
-
 /-- **Negative control of `card_iList_le_one`**: without `n + k ≤ 2 A` the list can have two
 members. With `n = 2`, `k = 1`, `A = 1` (`n + k = 3 > 2 A`), the word `(0, 1)` is close to both
 constant codewords `(0, 0)` and `(1, 1)`. -/
@@ -703,7 +589,6 @@ theorem two_le_card_iList_not_ud [Fintype F] (domain : Fin 2 ↪ F) :
   · refine (mem_iList _ _ _ _).mpr ⟨fun _ ↦ hconst 1, {1}, by simp, fun _ x hx ↦ ?_⟩
     rw [Finset.mem_singleton.mp hx]; rfl
   · exact zero_ne_one (congrFun (congrFun h ()) 0)
-
 /-- **Positive control of `McaBad`**: the event happens in the unique-decoding range. With `n = 2`,
 `k = 1`, `A = 2` (`n + k ≤ 2 A`), the line through `(0, 1)` in direction `(1, 0)` is the constant
 codeword `(1, 1)` at `s = 1`, while `(0, 1)` agrees with no constant codeword on both positions. -/
@@ -721,22 +606,16 @@ theorem mcaBad_ud_example (domain : Fin 2 ↪ F) :
     rw [← hpc, hp0, Polynomial.eval_C] at e0 e1
     simp only [Matrix.cons_val_zero, Matrix.cons_val_one] at e0 e1
     exact zero_ne_one (e0.trans e1.symm)
-
 end Controls
-
 /-! ## The extractor's luck, per fold challenge -/
-
 section Luck
-
 variable [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι] [Fintype ρ]
-
 omit [Fintype F] [DecidableEq ι] in
 /-- Folding never shrinks the agreement set. -/
 theorem agreeSet_subset_agreeSet_fold (O U : Bool × ρ → ι → F) (s : F) :
     agreeSet O U ⊆ agreeSet (fold s O) (fold s U) :=
   (agreeOn_iff_subset_agreeSet _ _ _).mp
     (((agreeOn_iff_subset_agreeSet O U _).mpr subset_rfl).fold s)
-
 omit [Fintype ι] [DecidableEq ι] [Fintype F] [DecidableEq F] [Fintype ρ] in
 /-- A fold `(1 − s) a₀ + s a₁ = (1 − s) b₀ + s b₁` of two differing pairs pins `s`. -/
 theorem fold_root {a₀ a₁ b₀ b₁ s : F} (hne : ¬ (a₀ = b₀ ∧ a₁ = b₁))
@@ -749,7 +628,6 @@ theorem fold_root {a₀ a₁ b₀ b₁ s : F} (hne : ¬ (a₀ = b₀ ∧ a₁ = 
     exact hne ⟨sub_eq_zero.mp h0, sub_eq_zero.mp h1⟩
   · rw [eq_div_iff hc]
     linear_combination (-1 : F) * h
-
 /-- **The luck count**: at most `n` challenges `s` make a column on which `O` and `U` differ agree
 after the fold (for each such column some row pair differs, and `(1 − s) D₀ + s D₁ = 0` with
 `(D₀, D₁) ≠ 0` has at most one root). -/
@@ -757,7 +635,6 @@ theorem card_foldLuck_le (O U : Bool × ρ → ι → F) :
     (univ.filter fun s ↦ ¬ agreeSet (fold s O) (fold s U) ⊆ agreeSet O U).card ≤
       Fintype.card ι := by
   classical
-  -- the root of column `x`, read off a row pair `u` that differs at `x`
   let root : ι → F := fun x ↦
     if h : ∃ u, ¬ (O (false, u) x = U (false, u) x ∧ O (true, u) x = U (true, u) x) then
       (O (false, h.choose) x - U (false, h.choose) x) /
@@ -776,14 +653,11 @@ theorem card_foldLuck_le (O U : Bool × ρ → ι → F) :
   simp only [fold] at hfx
   simp only [root, hex, ↓reduceDIte]
   exact (fold_root hex.choose_spec hfx).symm
-
 omit [Fintype F] [DecidableEq ι] in
 /-- Off the luck event the agreement set of the fold is that of the word. -/
 theorem agreeSet_fold_eq {O U : Bool × ρ → ι → F} {s : F}
     (hs : agreeSet (fold s O) (fold s U) ⊆ agreeSet O U) :
     agreeSet (fold s O) (fold s U) = agreeSet O U :=
   Finset.Subset.antisymm hs (agreeSet_subset_agreeSet_fold O U s)
-
 end Luck
-
 end LeanVM.Protocol.Whir

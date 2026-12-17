@@ -1,51 +1,34 @@
--- New for H6 (L2, shape B): the WHIR opening seam at shape B over L1's ladder `ladB` (level 0 folds 5 lane bits at height
--- 22, `κ = 18`; levels 1–3 `P17H`'s): the decoding of a level-0 tuple to a stack of `2^23` words (`decDB`), the weight
--- of a batched claim on 23 variables (`w₀B`), the opening program `whirPB`, its `stackedSpec` form `openSpecDB`, the
--- level-0 ball `ballDB` (degree `≤ 2^18 + 4`, agreement `≥ 1,507,524`, `L₀ = 141`), and the candidate seam
--- **`IDB : OpeningIface`**. Twins of `Lvm6WhirOpen`/`Lvm6FWOpen` at fold 5.
 import Lvm6VBWhir
 import Lvm6FWOpen
 import Lvm6VBOod
-
 /-!
 # The opening seam at shape B
-
 * `padDB`, **`w₀B`** (`(18, fun y ↦ cl(y[5..23) ++ y[..5)))`), `MA_w₀B`, **`whirPB cl = ladP chalE2 ladB (w₀B cl) cl.2`**.
 * `decDB` (word `x = r + 2^18·slot`, `slot < 32`), `idxDB`, `decDB_idxDB`, `den_w₀B`, `hholdDB`, **`openSpecDB`**.
 * `ballDB`, `ballDB_append`, `candsDB`, `pinnedDB`, `ballDB_card` (`≤ 141`), **`IDB`**.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front Polynomial Finset
 open scoped ENNReal
-
 /-- The level-0 point padded to the 23 stack variables. -/
 def padDB (y : List E2) : List E2 := List.ofFn fun i : Fin 23 ↦ y.getD i 0
-
 /-- **The batched claim's weight at shape B's level 0**: `Φ(y) = cl(y[5..23) ++ y[..5))` (the lane bits are the stack
 index's top five bits). -/
 noncomputable def w₀B (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 5) :=
   (18, fun y ↦ cl.1 ((padDB y).drop 5 ++ (padDB y).take 5))
-
 /-- **The shape-B opening program** of a batched claim. -/
 noncomputable def whirPB (cl : (List E2 → E2) × E2) : VerifierProgram Bool :=
   ladP chalE2 Lvm6.ladB (w₀B cl) cl.2
-
 theorem ladB_word : Lvm6.ladB.word = wordE true 0 (0 + 5) 23 := rfl
-
 theorem ladB_ok' : LadOK chalE2 εW Lvm6.ladB (1507529 - 5) := Lvm6.ladB_ok
-
 /-- **The stack a shape-B level-0 tuple decodes to**: word `x = r + 2^18·slot` is the `K` part of
 `lowMsg_18(U_slot)(r)` (bits `0..17` of `x` are `r`, bits `18..22` the slot). -/
 noncomputable def decDB (U : Tup E2 (0 + 5)) : Stack := fun x ↦
   (lowMsgF 18 (U fun i ↦ x.testBit (18 + i)) fun i ↦ x.testBit i).re
-
 /-- **The level-0 ball at shape B** of a history. -/
 def ballDB (h : List Ev) : Set Stack :=
   {q | q ∈ ball Lvm6.ladB decDB (1507529 - 5) h}
-
 theorem eqPt_rotB (b p : List E2) (hb : b.length = 23) (hp : p.length = 23) :
     eqPt b (p.drop 5 ++ p.take 5) = eqPt (b.drop 18 ++ b.take 18) p := by
   unfold eqPt
@@ -53,9 +36,7 @@ theorem eqPt_rotB (b p : List E2) (hb : b.length = 23) (hp : p.length = 23) :
   conv_rhs => rw [← List.take_append_drop 5 p]
   rw [List.zipWith_append (by simp [hb, hp]), List.zipWith_append (by simp [hb, hp]),
     List.prod_append, List.prod_append, mul_comm]
-
 theorem padDB_eq_padN (y : List E2) : padDB y = padN 23 y := rfl
-
 /-- **A multiaffine claim on 23 variables gives a multiaffine level-0 table** (`wokE 18 5`'s `MA`). -/
 theorem MA_w₀B (cl : StackClaim6) (hcl : cl.Multiaffine 23) : MA 23 (w₀B cl).2 := by
   have hfun : (w₀B cl).2 = fun y ↦ ∑ x : Fin (2 ^ 23), cl.1 (boolPt 23 x) *
@@ -71,12 +52,10 @@ theorem MA_w₀B (cl : StackClaim6) (hcl : cl.Multiaffine 23) : MA 23 (w₀B cl)
   have hlen : ((boolPt 23 x).drop 18 ++ (boolPt 23 x).take 18).length = 23 := by simp [boolPt]
   have := MA_eqPt_padN ((boolPt 23 x).drop 18 ++ (boolPt 23 x).take 18)
   rwa [hlen] at this
-
 /-- The stack index of a lane and a message point. -/
 noncomputable def idxDB : (Fin (0 + 5) → Bool) × (Fin 18 → Bool) ≃ Fin (2 ^ 23) :=
   (Equiv.prodComm _ _).trans <| (Equiv.sumArrowEquivProdArrow _ _ _).symm.trans <|
     (Equiv.arrowCongr finSumFinEquiv (Equiv.refl Bool)).trans (bitsEquiv 23)
-
 theorem testBit_idxDB (p : (Fin (0 + 5) → Bool) × (Fin 18 → Bool)) (i : Fin 23) :
     (idxDB p : ℕ).testBit i = Fin.append p.2 p.1 i := by
   rw [← bitsEquiv_symm_apply]
@@ -88,7 +67,6 @@ theorem testBit_idxDB (p : (Fin (0 + 5) → Bool) × (Fin 18 → Bool)) (i : Fin
     exact congrArg (Sum.elim c u) (finSumFinEquiv_symm_apply_castAdd a)
   · simp only [Fin.append_right]
     exact congrArg (Sum.elim c u) (finSumFinEquiv_symm_apply_natAdd b)
-
 theorem boolPt_idxDB (p : (Fin (0 + 5) → Bool) × (Fin 18 → Bool)) :
     boolPt 23 (idxDB p) = bl p.2 ++ bl p.1 := by
   rw [Lvm6.Whir.boolPt_eq, bl, bl, ← List.ofFn_fin_append]
@@ -97,7 +75,6 @@ theorem boolPt_idxDB (p : (Fin (0 + 5) → Bool) × (Fin 18 → Bool)) :
   rw [testBit_idxDB]
   refine Fin.addCases (m := 18) (n := 5) (fun a ↦ ?_) (fun b ↦ ?_) i <;>
     simp [Fin.append_left, Fin.append_right]
-
 theorem decDB_idxDB (U : Tup E2 (0 + 5)) (p : (Fin (0 + 5) → Bool) × (Fin 18 → Bool)) :
     decDB U (idxDB p) = (lowMsgF 18 (U p.1) p.2).re := by
   have e1 : (fun i : Fin (0 + 5) ↦ (idxDB p : ℕ).testBit (18 + i)) = p.1 := by
@@ -110,7 +87,6 @@ theorem decDB_idxDB (U : Tup E2 (0 + 5)) (p : (Fin (0 + 5) → Bool) × (Fin 18 
     rwa [Fin.val_castAdd, Fin.append_left] at this
   show (lowMsgF 18 (U fun i ↦ (idxDB p : ℕ).testBit (18 + i)) fun i ↦ (idxDB p : ℕ).testBit i).re = _
   rw [e1, e2]
-
 theorem den_w₀B (cl : StackClaim6) (U : Tup E2 (0 + 5)) :
     WtE.den (w₀B cl) U = ∑ u : Fin (0 + 5) → Bool, ∑ c : Fin 18 → Bool,
       cl.1 ((bl u ++ bl c).drop 5 ++ (bl u ++ bl c).take 5) * lowMsgF 18 (U u) c := by
@@ -122,8 +98,6 @@ theorem den_w₀B (cl : StackClaim6) (U : Tup E2 (0 + 5)) :
       simp only [padDB, List.getElem_ofFn]
       rw [List.getD_eq_getElem _ _ h2]
   simp only [w₀B, hp]
-
-
 /-- The word of commitment `0` at height 22 reads `K` values. -/
 theorem wordE_im22B (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 5) → Bool) (p : Fin (2 ^ 23)) :
     (wordE true 0 (0 + 5) 23 cs u p).im = 0 := by
@@ -131,7 +105,6 @@ theorem wordE_im22B (cs : List (ℕ × ℕ × Word)) (u : Fin (0 + 5) → Bool) 
   split
   · simp [laneVal, QuadraticAlgebra.algebraMap_im]
   · rfl
-
 /-- A shape B ball tuple's lanes have `K` coefficients. -/
 theorem lane_lifts22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
@@ -149,7 +122,6 @@ theorem lane_lifts22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     have := hx u
     rw [show domE 23 (by norm_num) x = algebraMap K E2 (K.ofBits x) from rfl] at this
     rw [this, wordE_im22B]
-
 /-- On the shape B ball, the decoding is exact. -/
 theorem algebraMap_re_lowMsgF22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
@@ -159,7 +131,6 @@ theorem algebraMap_re_lowMsgF22B (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0
   obtain ⟨Q, hQ⟩ := Polynomial.mem_lifts _ |>.mp (lane_lifts22B cs U hU hag u)
   rw [← hQ, lowMsgF_map (by norm_num)]
   rfl
-
 /-- **On the shape B ball the weight `w₀B cl` is the claim.** -/
 theorem hholdDB (cl : StackClaim6) (cs : List (ℕ × ℕ × Word)) (U : Tup E2 (0 + 5))
     (hU : DegLE (2 ^ 18 - 1 + 5) U)
@@ -171,7 +142,6 @@ theorem hholdDB (cl : StackClaim6) (cs : List (ℕ × ℕ × Word)) (U : Tup E2 
   have hlen : (bl u).length = 5 := by simp [bl]
   rw [boolPt_idxDB, decDB_idxDB, algebraMap_re_lowMsgF22B cs U hU hag u c,
     List.drop_left' hlen, List.take_left' hlen]
-
 /-- **The final shape's opening in S's `stackedSpec` form** (`I.ball := ballDB`). -/
 theorem openSpecDB (cl : StackClaim6) (hma : MA 23 (w₀B cl).2) :
     Nonempty (Spec (whirPB cl)
@@ -179,9 +149,7 @@ theorem openSpecDB (cl : StackClaim6) (hma : MA 23 (w₀B cl).2) :
       (fun b _ ↦ b = false) Lvm6.εI 0 0) :=
   openSpecL Lvm6.ladB (1507529 - 5) ladB_ok' decDB (fun q ↦ cl.Holds 23 q) (w₀B cl) cl.2 ⟨rfl, hma⟩
     fun cs U hU hag hW ↦ hholdDB cl cs U hU hag hW
-
 /-! ## The seam -/
-
 /-- The shape B ball depends only on the first commitment. -/
 theorem ballDB_append {h : List Ev} (hc : commits h ≠ []) (l : List Ev) :
     ballDB (h ++ l) = ballDB h := by
@@ -193,18 +161,14 @@ theorem ballDB_append {h : List Ev} (hc : commits h ≠ []) (l : List Ev) :
   show ball Lvm6.ladB decDB _ (h ++ l) = ball Lvm6.ladB decDB _ h
   unfold ball
   simp only [ladB_word, hw]
-
 /-- **The candidates at shape B**: ball members satisfying claim 0 of the history. -/
 def candsDB (h : List Ev) : Set Stack := {q | q ∈ ballDB h ∧ (claim0B h).Holds 23 q}
-
 /-- **The pin at shape B**: the OOD answer is in the history and at most one candidate. -/
 def pinnedDB (h : List Ev) : Prop := HasOodB h ∧ (candsDB h).Subsingleton
-
 /-- The shape B candidates are fixed once the OOD answer is in. -/
 theorem candsDB_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : candsDB (h ++ l) = candsDB h := by
   unfold candsDB
   rw [ballDB_append hp.1, claim0B_append hp]
-
 /-- The shape B ball as the decoded Johnson list. -/
 theorem ballDB_eq (h : List Ev) : ballDB h = decDB '' ↑(tupleList (domE 23 (by norm_num))
     (wordE true 0 (0 + 5) 23 (commits h)) (1507529 - 5) (2 ^ 18 - 1 + 5)) := by
@@ -213,7 +177,6 @@ theorem ballDB_eq (h : List Ev) : ballDB h = decDB '' ↑(tupleList (domE 23 (by
   congr 1
   ext U
   simp only [Set.mem_setOf_eq, Finset.mem_coe, mem_tupleList]
-
 /-- **The list bound** `L₀ = 141`. -/
 theorem ballDB_card (h : List Ev) : (ballDB h).Finite ∧ (ballDB h).ncard ≤ 141 := by
   rw [ballDB_eq]
@@ -221,7 +184,6 @@ theorem ballDB_card (h : List Ev) : (ballDB h).Finite ∧ (ballDB h).ncard ≤ 1
   rw [Set.ncard_coe_finset]
   refine (card_tupleList_le_jl _ _ _ _ (by norm_num)).trans ?_
   decide +kernel
-
 /-- **The candidate seam at shape B.** -/
 noncomputable def IDB : OpeningIface where
   cands := candsDB
@@ -234,6 +196,4 @@ noncomputable def IDB : OpeningIface where
   ball_append h l hp := ballDB_append hp.1.1 l
   cands_append h l hp := candsDB_append hp.1 l
   cands_sub _ _ hq := hq.1
-
-
 end Lvm6.Whir

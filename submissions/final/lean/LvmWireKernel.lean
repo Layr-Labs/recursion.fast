@@ -1,21 +1,11 @@
--- New for lvm2 (WP T-K): the tape's wiring kernels `ι`, `MS` and the threshold sum, their verifier
--- evaluators (automata over the bits) and the multilinear-extension lemmas (BLUEPRINT2 §1.2 T3,
--- "Closed forms"). Pattern: v1's `LvmShift` (adapted from flock-recursive `FRShift.lean`).
 import LvmShift
-
--- (GOLF2: 16 declarations that `certified` does not use moved verbatim to `LvmE2QNodeChkGOff`, outside its import closure.)
-
 /-!
 # The wiring kernels
-
 The tape's GKR ends at the input claim `C_in = Σ_i ι(i)·⟨ω, in(i)⟩` with
-
 * `iota ρ μ i = eq(ρ, i ≫ 4)·μ[i & 15]` (`ρ` the last pack point, `μ` the sixteen slot weights;
   `μ` is not a tensor, so the low four bits of `i` are one digit of sixteen values).
-
 The wiring sumcheck (T3) needs three closed forms, generic in a row offset `base` (a multiple of
 `2^w`) and a width `w ≥ 4` (`|σ| = w`, `|ρ| ≥ w − 4`):
-
 * **`sum_msK`**: `MS_w^base(σ; t) = Σ_{x<2^w} eq(σ, x)·ι(base + x + 1)·[x + 1 ≤ t]` for `t < 2^w` is
   `msEval`, a four-state automaton over the bits, low bit first, state `(c, s)` = (carry of the
   `+1`, "the low bits of `x + 1` exceed those of `t`"); the low four bits are one sixteen-valued
@@ -28,56 +18,40 @@ The wiring sumcheck (T3) needs three closed forms, generic in a row offset `base
   `sum_range_iota_succ`: `Σ_{i=1}^{t} ι(i) = thrEval − ι(0)` (T3's `const`).
 * `sum_eqAt_lowPad`: a table supported on `x < 2^w` has the extension of its low part times
   `eq(σ_{≥w}, 0)` (T3's factor `e'`).
-
 For the circuit (T-Q), `msEvalA` and `thrEvalA` take the bits of `t` as field elements (`bitsE`)
 and use no comparison on `t` (`msEvalA_bitsE`, `thrEvalA_bitsE`).
-
 All of it is over `E`, characteristic two; the verifier's `FE` twins are T-V's.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.WK
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier LeanVM.Protocol.KeccakGkr Finset
-
 /-! ## The weight `ι` and the kernels -/
-
 /-- The input claim's row weight `ι(i) = eq(ρ, i ≫ 4)·μ[i & 15]`. -/
 def iota (ρ μ : List E) (i : ℕ) : E := eqAt ρ (i / 16) * μ.getD (i % 16) 0
-
 /-- The equality weight of one bit. -/
 def eqBit (a : E) (b : Bool) : E := if b then a else 1 + a
-
 /-- `MS`'s kernel on the cube: `ι(base + x + 1)·[x + 1 ≤ t]` (`K_ch` at `base = 0`, `t = m`). -/
 def msK (ρ μ : List E) (base t x : ℕ) : E := if x + 1 ≤ t then iota ρ μ (base + x + 1) else 0
-
 /-- The interval kernel `ι(base + x + 1)·[a ≤ x + 1 ≤ b]` (one interval of `cont` in `K_ks`). -/
 def msIntK (ρ μ : List E) (base a b x : ℕ) : E :=
   if a ≤ x + 1 ∧ x + 1 ≤ b then iota ρ μ (base + x + 1) else 0
-
 /-- The unshifted kernel `ι(base + x)` (`I_ks` at `base = 2^20`). -/
 def ikK (ρ μ : List E) (base x : ℕ) : E := iota ρ μ (base + x)
-
 /-! ## The `MS` automaton -/
-
 /-- The automaton's value vector, `v c s` for the carry `c` and the strict flag `s`. -/
 structure MS4 where
   v00 : E
   v01 : E
   v10 : E
   v11 : E
-
 /-- Entry `(c, s)`. -/
 def MS4.get (q : MS4) : Bool → Bool → E
   | false, false => q.v00
   | false, true => q.v01
   | true, false => q.v10
   | true, true => q.v11
-
 /-- The strict flag after a bit: `[y₀ + s > t₀]` for the output bit `y₀` and `t`'s bit `t₀`. -/
 def nextS (y0 s tb : Bool) : Bool := if tb then y0 && s else y0 || s
-
 /-- One bit `(σ_k, ρ_k, t_k)` of `MS`, from the value vector `q` of the higher bits: the input bit
 `b` has weight `eq(σ_k, b)`, the output bit `y₀ = b ⊕ c` weight `eq(ρ_k, y₀)`, the carry becomes
 `b ∧ c`. -/
@@ -85,13 +59,11 @@ def msStep (a r : E) (tb : Bool) (q : MS4) : MS4 :=
   let f : Bool → Bool → E := fun c s =>
     (1 + a) * eqBit r c * q.get false (nextS c s tb) + a * eqBit r (!c) * q.get c (nextS (!c) s tb)
   ⟨f false false, f false true, f true false, f true true⟩
-
 /-- The automaton over the high bits, highest bit innermost; at the top no carry is left and the
 strict flag needs `1 ≤ t ≫ |σ|`. -/
 def msTail : List E → List E → ℕ → MS4
   | a :: σ, r :: ρ, t => msStep a r (t % 2 == 1) (msTail σ ρ (t / 2))
   | _, _, t => ⟨1, if 1 ≤ t then 1 else 0, 0, 0⟩
-
 /-- **`MS_w^base(σ; t)`, the verifier's evaluator** (`w = |σ|`): the low digit `d = x mod 16` gives
 `y = (d + 1) mod 16`, carry `[d = 15]`, flag `[y > t mod 16]`; the high bits run `msTail`; the bits
 of `base` above `w` give `eq(ρ_{≥ w−4}, base / 2^w)`. About `16 + 8(w − 4)` products. -/
@@ -100,9 +72,7 @@ def msEval (ρ μ σ : List E) (base t : ℕ) : E :=
   eqAt (ρ.drop (σ.length - 4)) (base / 2 ^ σ.length) *
     sumE ((List.range 16).map fun d =>
       eqAt (σ.take 4) d * μ.getD ((d + 1) % 16) 0 * q.get (d == 15) (decide (t % 16 < (d + 1) % 16)))
-
 /-! ## The threshold automaton and `Ĩ` -/
-
 /-- The two-state threshold automaton (`(s = false, s = true)`) over the bits of the pack index. -/
 def thrTail : List E → ℕ → E × E
   | r :: ρ, t =>
@@ -112,34 +82,27 @@ def thrTail : List E → ℕ → E × E
       (1 + r) * (if nextS false s tb then q.2 else q.1) + r * (if nextS true s tb then q.2 else q.1)
     (g false, g true)
   | [], t => (1, if 1 ≤ t then 1 else 0)
-
 /-- **`Σ_{i ≤ t} ι(i)`, the verifier's evaluator**: the low digit `d` with flag `[d > t mod 16]`. -/
 def thrEval (ρ μ : List E) (t : ℕ) : E :=
   let q := thrTail ρ (t / 16)
   sumE ((List.range 16).map fun d => μ.getD d 0 * (if t % 16 < d then q.2 else q.1))
-
 /-- **`Σ_{x<2^w} eq(σ, x)·ι(base + x)`, the verifier's evaluator** (`w = |σ|`). -/
 def ikEval (ρ μ σ : List E) (base : ℕ) : E :=
   sumE ((List.range 16).map fun d => eqAt (σ.take 4) d * μ.getD d 0) *
     eqEval (ρ.take (σ.length - 4)) (σ.drop 4) * eqAt (ρ.drop (σ.length - 4)) (base / 2 ^ σ.length)
-
 /-! ## Arithmetic twins for the circuit: `t` as field bits -/
-
 /-- `msStep` with `t`'s bit as a field element (`0` or `1`): a selection by `tb`. -/
 def msStepA (a r tb : E) (q : MS4) : MS4 :=
   let q1 := msStep a r true q
   let q0 := msStep a r false q
   ⟨tb * q1.v00 + (1 + tb) * q0.v00, tb * q1.v01 + (1 + tb) * q0.v01,
     tb * q1.v10 + (1 + tb) * q0.v10, tb * q1.v11 + (1 + tb) * q0.v11⟩
-
 /-- `msTail` on `t`'s bits (as many as `σ`'s coordinates; nothing above them). -/
 def msTailA : List E → List E → List E → MS4
   | a :: σ, r :: ρ, b :: tb => msStepA a r b (msTailA σ ρ tb)
   | _, _, _ => ⟨1, 0, 0, 0⟩
-
 /-- `[u < e]` for the four low bits `tb4` of `u`: `Σ_{j<e} eq(tb4, j)`. -/
 def ltE (tb4 : List E) (e : ℕ) : E := sumE ((List.range e).map (eqAt tb4))
-
 /-- `msEval` on `t`'s bits `tb` (`|tb| = |σ|`) with the top factor `cTop` given:
 `q(c, s) = q(c, 0) + s·(q(c, 1) + q(c, 0))`, the flag `[t mod 16 < e]` as `ltE`. -/
 def msEvalA (ρ μ σ tb : List E) (cTop : E) : E :=
@@ -147,61 +110,50 @@ def msEvalA (ρ μ σ tb : List E) (cTop : E) : E :=
   let A : ℕ → E := fun d => eqAt (σ.take 4) d * μ.getD ((d + 1) % 16) 0
   cTop * (sumE ((List.range 15).map A) * q.v00 + A 15 * q.v10 +
     (q.v01 + q.v00) * sumE ((List.range 15).map fun d => A d * ltE (tb.take 4) (d + 1)))
-
 /-- `thrTail` on the bits of `t` (as many as `ρ`'s coordinates). -/
 def thrTailA : List E → List E → E × E
   | r :: ρ, b :: tb =>
     let q := thrTailA ρ tb
-    -- t's bit 1: s' = y₀ ∧ s; bit 0: s' = y₀ ∨ s
     let g1 : Bool → E := fun s =>
       (1 + r) * (if nextS false s true then q.2 else q.1) + r * (if nextS true s true then q.2 else q.1)
     let g0 : Bool → E := fun s =>
       (1 + r) * (if nextS false s false then q.2 else q.1) + r * (if nextS true s false then q.2 else q.1)
     (b * g1 false + (1 + b) * g0 false, b * g1 true + (1 + b) * g0 true)
   | _, _ => (1, 0)
-
 /-- `thrEval` on `t`'s bits `tb` (`|tb| = |ρ| + 4`). -/
 def thrEvalA (ρ μ tb : List E) : E :=
   let q := thrTailA ρ (tb.drop 4)
   sumE ((List.range 16).map fun d => μ.getD d 0) * q.1 +
     (q.2 + q.1) * sumE ((List.range 16).map fun d => μ.getD d 0 * ltE (tb.take 4) d)
-
 /-! ## Semantics of the automata (proof help) -/
-
 /-- What `msTail σ ρ t` computes in state `(c, s)`:
 `Σ_x eq(σ, x)·eq(ρ, x + c)·[x + c < 2^|σ|]·[x + c + s ≤ t]`. -/
 def msSem (σ ρ : List E) (c s : Bool) (t : ℕ) : E :=
   ∑ x ∈ range (2 ^ σ.length),
     if x + c.toNat < 2 ^ σ.length ∧ x + c.toNat + s.toNat ≤ t then eqAt σ x * eqAt ρ (x + c.toNat)
     else 0
-
 /-- What `thrTail ρ t` computes in state `s`: `Σ_y eq(ρ, y)·[y + s ≤ t]`. -/
 def thrSem (ρ : List E) (s : Bool) (t : ℕ) : E :=
   ∑ y ∈ range (2 ^ ρ.length), if y + s.toNat ≤ t then eqAt ρ y else 0
-
 theorem eqAt_cons_bit (r : E) (ρ : List E) (y : ℕ) (b : Bool) :
     eqAt (r :: ρ) (2 * y + b.toNat) = eqBit r b * eqAt ρ y := by
   cases b
   · rw [Bool.toNat_false, add_zero, eqAt_cons, if_neg (by (clear * - y; omega)), show 2 * y / 2 = y by (clear * - y; omega)]; rfl
   · rw [Bool.toNat_true, eqAt_cons, if_pos (by (clear * - y; omega)), show (2 * y + 1) / 2 = y by (clear * - y; omega)]; rfl
-
 /-- The comparison passes to the high bits through the strict flag. -/
 theorem le_iff_nextS (y0 s : Bool) (y t : ℕ) :
     2 * y + y0.toNat + s.toNat ≤ t ↔ y + (nextS y0 s (t % 2 == 1)).toNat ≤ t / 2 := by
   rcases Nat.mod_two_eq_zero_or_one t with h | h <;> cases y0 <;> cases s <;>
     simp [nextS, h] <;> (clear * - y t h; omega)
-
 theorem ite_mul_congr {P Q : Prop} [Decidable P] [Decidable Q] (hPQ : P ↔ Q) (X Y k : E)
     (hXY : X = k * Y) : (if P then X else 0) = k * (if Q then Y else 0) := by
   by_cases hq : Q
   · rw [if_pos (hPQ.2 hq), if_pos hq, hXY]
   · rw [if_neg (fun hp ↦ hq (hPQ.1 hp)), if_neg hq, mul_zero]
-
 theorem msStep_get (a r : E) (tb : Bool) (q : MS4) (c s : Bool) :
     (msStep a r tb q).get c s = eqBit a false * eqBit r c * q.get false (nextS c s tb) +
       eqBit a true * eqBit r (!c) * q.get c (nextS (!c) s tb) := by
   cases c <;> cases s <;> rfl
-
 /-- One term of `msSem` on `a :: σ` at the input `2y + b`: the output bit is `b ⊕ c`, the carry
 `b ∧ c`. -/
 theorem msSem_term (a r : E) (σ ρ : List E) (n y t : ℕ) (b c s : Bool) :
@@ -220,7 +172,6 @@ theorem msSem_term (a r : E) (σ ρ : List E) (n y t : ℕ) (b c s : Bool) :
     · rintro ⟨h1, h2⟩; refine ⟨by cases b <;> cases c <;> simp at h1 ⊢ <;> (clear * - h1; omega), by (clear * - h2; omega)⟩
   · rw [hsplit, eqAt_cons_bit, eqAt_cons_bit]
     ring
-
 theorem msTail_get : ∀ (σ ρ : List E), σ.length = ρ.length → ∀ (t : ℕ) (c s : Bool),
     (msTail σ ρ t).get c s = msSem σ ρ c s t
   | [], [], _, t, c, s => by
@@ -241,7 +192,6 @@ theorem msTail_get : ∀ (σ ρ : List E), σ.length = ρ.length → ∀ (t : �
     · have := msSem_term a r σ ρ σ.length y t true c s
       simp only [Bool.toNat_true, Bool.true_xor, Bool.true_and] at this
       rw [this]
-
 theorem thrTail_get : ∀ (ρ : List E) (t : ℕ) (s : Bool),
     (if s then (thrTail ρ t).2 else (thrTail ρ t).1) = thrSem ρ s t
   | [], t, s => by
@@ -267,7 +217,6 @@ theorem thrTail_get : ∀ (ρ : List E) (t : ℕ) (s : Bool),
     simp only [h0, h1, ← Finset.mul_sum]
     rw [← thrSem, ← thrSem, ← e0, ← e1]
     cases s <;> simp only [thrTail, eqBit] <;> simp
-
 /-- `ι` at a row of an aligned block: the low digit, the low `w − 4` pack bits, and `base`'s bits. -/
 theorem iota_block (ρ μ : List E) (w base y : ℕ) (h4 : 4 ≤ w) (hρ : w - 4 ≤ ρ.length)
     (hb : 2 ^ w ∣ base) (hy : y < 2 ^ w) :
@@ -292,9 +241,7 @@ theorem iota_block (ρ μ : List E) (w base y : ℕ) (h4 : 4 ≤ w) (hρ : w - 4
   conv_lhs => rw [← List.take_append_drop v ρ]
   rw [eqAt_append, hlen, eqAt_mod (ρ.take v), hlen, e2, e4]
   ring
-
 /-! ## The closed forms -/
-
 /-- **`MS`'s extension is the automaton** (`K̃_ch`, and the ends of `K̃_ks`'s intervals). -/
 theorem sum_msK (ρ μ σ : List E) (base t : ℕ) (h4 : 4 ≤ σ.length) (hρ : σ.length - 4 ≤ ρ.length)
     (hb : 2 ^ σ.length ∣ base) (ht : t < 2 ^ σ.length) :
@@ -343,13 +290,11 @@ theorem sum_msK (ρ μ σ : List E) (base t : ℕ) (h4 : 4 ≤ σ.length) (hρ :
   simp only [hq, msSem, hσh, Finset.mul_sum]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun d hd ↦ Finset.sum_congr rfl fun x' hx' ↦ key d hd x' hx'
-
 /-- `sum_msK` at `base = 0` (`K̃_ch(σ) = MS_20^0(σ; m)`). -/
 theorem sum_msK_zero (ρ μ σ : List E) (t : ℕ) (h4 : 4 ≤ σ.length) (hρ : σ.length - 4 ≤ ρ.length)
     (ht : t < 2 ^ σ.length) :
     ∑ x ∈ range (2 ^ σ.length), eqAt σ x * msK ρ μ 0 t x = msEval ρ μ σ 0 t :=
   sum_msK ρ μ σ 0 t h4 hρ (dvd_zero _) ht
-
 /-- **An interval `[a, b]` is a difference of two `MS`** (`1 ≤ a ≤ b < 2^w`). -/
 theorem sum_msIntK (ρ μ σ : List E) (base a b : ℕ) (h4 : 4 ≤ σ.length)
     (hρ : σ.length - 4 ≤ ρ.length) (hb : 2 ^ σ.length ∣ base) (ha : 1 ≤ a) (hab : a ≤ b)
@@ -362,7 +307,6 @@ theorem sum_msIntK (ρ μ σ : List E) (base a b : ℕ) (h4 : 4 ≤ σ.length)
     split_ifs <;> first | (exfalso; omega) | ring
   simp only [hk, mul_sub, Finset.sum_sub_distrib]
   rw [sum_msK ρ μ σ base b h4 hρ hb hbw, sum_msK ρ μ σ base (a - 1) h4 hρ hb (by (clear * - ha hab hbw; omega))]
-
 /-- **`Ĩ`'s closed form** (`Ĩ_ks(σ')` at `w = 15`, `base = 2^20`). -/
 theorem sum_ikK (ρ μ σ : List E) (base : ℕ) (h4 : 4 ≤ σ.length) (hρ : σ.length - 4 ≤ ρ.length)
     (hb : 2 ^ σ.length ∣ base) :
@@ -393,7 +337,6 @@ theorem sum_ikK (ρ μ σ : List E) (base : ℕ) (h4 : 4 ≤ σ.length) (hρ : �
   refine Finset.sum_congr rfl fun d hd ↦ ?_
   rw [Finset.sum_mul]
   exact Finset.sum_congr rfl fun x' hx' ↦ key d hd x' hx'
-
 /-- **The threshold sum** `Σ_{i ≤ t} ι(i)` is the two-state automaton. -/
 theorem thrEval_eq (ρ μ : List E) (t : ℕ) (ht : t < 2 ^ (ρ.length + 4)) :
     ∑ i ∈ range (t + 1), iota ρ μ i = thrEval ρ μ t := by
@@ -420,13 +363,10 @@ theorem thrEval_eq (ρ μ : List E) (t : ℕ) (ht : t < 2 ^ (ρ.length + 4)) :
     split_ifs <;> first | (exfalso; omega) | ring
   · simp only [hs, decide_false, Bool.toNat_false, add_zero]
     split_ifs <;> first | (exfalso; omega) | ring
-
 /-- `Σ_{i=1}^{t} ι(i) = thrEval − ι(0)` (T3's `const` at `t = m`). -/
 theorem sum_range_iota_succ (ρ μ : List E) (t : ℕ) (ht : t < 2 ^ (ρ.length + 4)) :
     ∑ i ∈ range t, iota ρ μ (i + 1) = thrEval ρ μ t - iota ρ μ 0 := by
   rw [← thrEval_eq ρ μ t ht, Finset.sum_range_succ']
   ring
-
 /-! ## The circuit's twins agree on bits -/
-
 end Lvm.WK

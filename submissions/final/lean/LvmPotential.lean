@@ -1,21 +1,13 @@
--- WP-5 (FS). New for lvm (BLUEPRINT §7.3): the potential of the compiled verifier and its `step`
--- law. The shape (`1` on a bad log, else a sum over the forest's frontier) follows FR's `muG`
--- (`FRSoundnessDefs`); the per-node charge is leanVM's `esc` of the node's open group.
 import LvmCompileCert
-
 /-!
 # The potential
-
 For a knowledge certificate `K` and a node `I` (its group started at `I.st.hb`), the **group
 term** is the escape probability of the open group from the node, for doom (charged when the group
 started in doom) and for luck (charged when it started not lucky):
-
 `gterm I = [D hb]·esc_D(h, p) + [¬B hb]·esc_{¬B}(h, p)`.
-
 A node **leaves the frontier** when it continues its group (`Cont`: openings reach a challenge)
 and its continuation, the query of its own answer, has been asked: its charge has passed to the
 child. **`μ L = 1`** on a bad log, else **`S L = Σ_j term L j`**, the charge of each node.
-
 **`mu_step`** (the `step` law at `ε + εB + badCount/2^256`): a fresh query is
 * the continuation of a frontier node: its charge `g` moves to the child, whose average over the
   answer is `g` (a martingale: `esc` at a challenge is the average, `chal_sum`);
@@ -24,45 +16,33 @@ child. **`μ L = 1`** on a bad log, else **`S L = Σ_j term L j`**, the charge o
 * anything else: no change;
 and at most `badCount` answers make the log bad (charge `1`).
 -/
-
 namespace Lvm.FS
-
 open LeanVM.Parameters LeanVM.Protocol.Compile RecursionFast
 open scoped NNReal
-
 namespace Scheme
-
 variable {S : Scheme} {R : Digest → Wit → Prop}
-
 open Classical in
 /-- **The group term of a node.** -/
 noncomputable def gterm (K : KCert S R) (I : S.NI) : ℝ≥0 :=
   (if (K.cert I.x).D I.st.hb then escR (K.cert I.x).D I.st.h I.st.p else 0) +
   (if ¬ K.B I.x I.st.hb then escR (fun h => ¬ K.B I.x h) I.st.h I.st.p else 0)
-
 open Classical in
 /-- The charge of node `j` with state `I` in the log `L`: `0` once its continuation is asked. -/
 noncomputable def contrib (K : KCert S R) (L : Log) (j : ℕ) (I : S.NI) : ℝ≥0 :=
   if S.Cont I ∧ ∃ e, L[j]? = some e ∧ toQ e.2.toList ∈ L.map Prod.fst then 0 else gterm K I
-
 open Classical in
 /-- The charge of entry `j`: its node's, `0` if it is no node. -/
 noncomputable def term (K : KCert S R) (L : Log) (j : ℕ) : ℝ≥0 :=
   if h : ∃ I, S.IsNode L j I then contrib K L j h.choose else 0
-
 /-- The sum of the charges. -/
 noncomputable def sumT (K : KCert S R) (L : Log) : ℝ≥0 :=
   ∑ j ∈ Finset.range L.length, term K L j
-
 open Classical in
 /-- **The potential.** -/
 noncomputable def μ (K : KCert S R) (L : Log) : ℝ≥0 := if Bad L then 1 else sumT K L
-
 /-- The error of the compiled verifier's knowledge state. -/
 noncomputable def εFS (K : KCert S R) : ℝ≥0 := K.ε + K.εB + (badCount : ℝ≥0) / 2 ^ 256
-
 /-! ## Programs after histories -/
-
 theorem after_append {α : Type} (p : VerifierProgram α) (h l : List Ev) :
     p.after (h ++ l) = (p.after h).bind fun p' => p'.after l := by
   induction h generalizing p with
@@ -70,14 +50,11 @@ theorem after_append {α : Type} (p : VerifierProgram α) (h l : List Ev) :
   | cons e h ih =>
     cases p <;> cases e <;> simp only [List.cons_append, VerifierProgram.after, ih,
       Option.bind_none] <;> split_ifs <;> simp
-
 theorem after_nil {α : Type} (p : VerifierProgram α) : p.after [] = some p := by
   cases p <;> rfl
-
 theorem after_snoc {P p : VerifierProgram Bool} {h : List Ev} (hp : P.after h = some p) (e : Ev) :
     P.after (h ++ [e]) = p.after [e] := by
   rw [after_append, hp, Option.bind_some]
-
 theorem boundary_snoc_read (h : List Ev) (x : E) : Boundary (h ++ [Ev.read x]) := by
   cases h with
   | nil => simp [Boundary]
@@ -86,7 +63,6 @@ theorem boundary_snoc_read (h : List Ev) (x : E) : Boundary (h ++ [Ev.read x]) :
     simp only [List.cons_append]
     rw [← List.cons_append, List.getLast?_concat]
     trivial
-
 theorem boundary_snoc_commit (h : List Ev) (ht w : ℕ) (word : Word) :
     Boundary (h ++ [Ev.commit ht w word]) := by
   cases h with
@@ -96,14 +72,11 @@ theorem boundary_snoc_commit (h : List Ev) (ht w : ℕ) (word : Word) :
     simp only [List.cons_append]
     rw [← List.cons_append, List.getLast?_concat]
     trivial
-
 /-- The program state of an interactive state is reachable. -/
 def Inv (P : VerifierProgram Bool) (s : PS) : Prop := P.Reachable s.h ∧ P.after s.h = some s.p
-
 /-- The group of an interactive state started at a reachable boundary and reached it by openings. -/
 def BdryOK (P : VerifierProgram Bool) (s : PS) : Prop :=
   ∃ pb, P.Reachable s.hb ∧ P.after s.hb = some pb ∧ Boundary s.hb ∧ Opens (pb, s.hb) (s.p, s.h)
-
 theorem steps_inv {P : VerifierProgram Bool} {W : CapI → Word}
     (hW : ∀ ci, WellShaped ci.wd (W ci)) {s : PS} {m : Bytes} (hs : Inv P s) :
     ∀ y : PS × Bytes, S.Steps W (s, m) y → Inv P y.1 ∧ (y.2.length < m.length → BdryOK P y.1) := by
@@ -133,7 +106,6 @@ theorem steps_inv {P : VerifierProgram Bool} {W : CapI → Word}
       refine ⟨⟨VerifierProgram.Reachable.query hr ha hr', ha'⟩, fun hlt => ?_⟩
       obtain ⟨pb, h1, h2, h3, h4⟩ := hbd hlt
       exact ⟨pb, h1, h2, h3, h4.tail (OpenStep.mk hr')⟩
-
 /-- **A node's state is reachable.** -/
 theorem node_inv {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) : Inv (S.P I.x) I.st := by
   induction h with
@@ -144,9 +116,7 @@ theorem node_inv {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) : Inv (S.P 
     have ha' := after_snoc ha (Ev.sample (S.chal a))
     simp only [VerifierProgram.after] at ha'
     exact ⟨VerifierProgram.Reachable.sample _ hr ha, ha'⟩
-
 /-! ## Group bounds -/
-
 theorem escD_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgram Bool}
     (hr : (S.P x).Reachable hb) (hbd : Boundary hb) (ha : (S.P x).after hb = some pb)
     (hg : (∃ k, pb = .sample k) ∨ (∃ i ps k, pb = .query i ps k)) (hD : (K.cert x).D hb) :
@@ -154,7 +124,6 @@ theorem escD_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgra
   have h1 := (K.cert x).group hr hbd ha hg hD
   rw [← coe_escR] at h1
   exact ENNReal.coe_le_coe.mp (h1.trans (K.cert_ε x hb hr hbd hD))
-
 theorem escB_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgram Bool}
     (hr : (S.P x).Reachable hb) (hbd : Boundary hb) (ha : (S.P x).after hb = some pb)
     (hg : (∃ k, pb = .sample k) ∨ (∃ i ps k, pb = .query i ps k)) (hB : ¬ K.B x hb) :
@@ -162,7 +131,6 @@ theorem escB_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgra
   have h1 := K.B_group hr hbd ha hg hB
   rw [← coe_escR] at h1
   exact ENNReal.coe_le_coe.mp h1
-
 /-- An escape probability at a point where the group has ended inside the predicate is `0`. -/
 theorem escR_end_zero {G : List Ev → Prop} {h : List Ev} {p : VerifierProgram Bool}
     (hg : ¬ ((∃ k, p = .sample k) ∨ (∃ i ps k, p = .query i ps k))) (hG : G h) : escR G h p = 0 := by
@@ -175,7 +143,6 @@ theorem escR_end_zero {G : List Ev → Prop} {h : List Ev} {p : VerifierProgram 
   | read k => simp [escR, hG]
   | grind b k => simp [escR, hG]
   | commit ht w k => simp [escR, hG]
-
 open Classical in
 /-- **A group started at a reachable boundary** charges at most `ε + εB`. -/
 theorem group_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgram Bool}
@@ -194,10 +161,8 @@ theorem group_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgr
   · exact zero_le
   · exact (escB_le K hr hbd ha hg hB).trans le_add_self
   · rw [escR_end_zero (G := fun h => ¬ K.B x h) hg hB]; exact zero_le
-
 theorem card_E_nnreal : (Fintype.card E : ℝ≥0) = 2 ^ 192 := by
   rw [BF64.card_ext3]; norm_num
-
 open Classical in
 /-- **The martingale**: a child's group term, summed over the answer, is the group's escape
 at the challenge. -/
@@ -219,31 +184,24 @@ theorem sum_child (K : KCert S R) (x : S.Stmt) (k : E → VerifierProgram Bool) 
     simp only [hD, hB, ite_true, ite_false, not_true_eq_false, not_false_eq_true, add_zero,
       zero_add, Finset.sum_const_zero, mul_zero, Finset.sum_add_distrib, mul_add] <;>
     simp only [mul_assoc] <;> simp only [← mul_assoc ((2 : ℝ≥0) ^ 192), hinv, one_mul]
-
 /-! ## Terms -/
-
 theorem contrib_le_gterm (K : KCert S R) (L : Log) (j : ℕ) (I : S.NI) :
     contrib K L j I ≤ gterm K I := by
   unfold contrib; split_ifs <;> simp
-
 theorem term_of_node (K : KCert S R) {L : Log} {j : ℕ} {I : S.NI} (hb : ¬ Bad L)
     (h : S.IsNode L j I) : term K L j = contrib K L j I := by
   unfold term
   rw [dite_eq_left ⟨I, h⟩, S.isNode_unique hb (Exists.choose_spec ⟨I, h⟩) h]
-
 theorem term_of_not_node (K : KCert S R) {L : Log} {j : ℕ} (h : ¬ ∃ I, S.IsNode L j I) :
     term K L j = 0 := by
   unfold term; rw [dite_eq_right h]
-
 open Classical in
 /-- The charge an old entry gives up when the fresh query `q` is its continuation. -/
 noncomputable def tdrop (K : KCert S R) (L : Log) (q : ByteArray) (j : ℕ) : ℝ≥0 :=
   if ∃ I, S.IsNode L j I ∧ S.Cont I ∧ ∃ e, L[j]? = some e ∧ toQ e.2.toList = q then term K L j
   else 0
-
 theorem tdrop_le (K : KCert S R) (L : Log) (q : ByteArray) (j : ℕ) : tdrop K L q j ≤ term K L j := by
   unfold tdrop; split_ifs <;> simp
-
 /-- **An old entry's charge** after a fresh good answer, plus what it gave up, is its old charge. -/
 theorem term_old (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
     (hb : ¬ Bad (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) {j : ℕ} (hj : j < L.length) :
@@ -284,18 +242,14 @@ theorem term_old (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
     unfold tdrop
     rw [ite_eq_right (fun ⟨I, hI, _⟩ => hn ⟨I, hI⟩)]
     simp
-
 /-! ## The laws -/
-
 theorem mu_empty (K : KCert S R) : μ K [] = 0 := by
   unfold μ; rw [ite_eq_right not_bad_nil]; simp [sumT]
-
 theorem mu_lt_one {K : KCert S R} {L : Log} (h : μ K L < 1) : ¬ Bad L ∧ sumT K L < 1 := by
   unfold μ at h
   by_cases hb : Bad L
   · rw [ite_eq_left hb] at h; exact absurd h (lt_irrefl _)
   · rw [ite_eq_right hb] at h; exact ⟨hb, h⟩
-
 /-- The sum over a log with one more good entry. -/
 theorem sumT_good (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
     (hb : ¬ Bad (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) :
@@ -306,7 +260,6 @@ theorem sumT_good (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
     ← Finset.sum_add_distrib]
   congr 1
   exact Finset.sum_congr rfl fun j hj => term_old K hb hq (Finset.mem_range.mp hj)
-
 /-- **The `step` law.** -/
 theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCap)
     (hμ : μ K L < 1) (hq : q ∉ L.map Prod.fst) :
@@ -325,12 +278,10 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
     have h1 := sumT_good K ha hq
     rw [← hXD, add_right_comm] at h1
     exact add_right_cancel h1
-  -- the bound from any upper bound `newF` of the new entry's charge
   suffices hsuff : ∀ newF : Digest → ℝ≥0,
       (∀ a, ¬ Bad (L ++ [(q, a)]) → term K (L ++ [(q, a)]) L.length ≤ newF a) →
       ∑ a, newF a ≤ 2 ^ 256 * (D + K.ε + K.εB) →
       ∑ a : Digest, μ K (L ++ [(q, a)]) ≤ (sumT K L + εFS K) * 2 ^ 256 by
-    -- the cases of the fresh query
     by_cases hseed : ∃ x, S.SeedQ L q x
     · obtain ⟨x, hx⟩ := hseed
       refine hsuff (fun _ => gterm K (S.seedNI x)) (fun a ha => ?_) ?_
@@ -414,7 +365,5 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
         have h256 : (2 : ℝ≥0) ^ 256 ≠ 0 := by positivity
         field_simp
         ring
-
 end Scheme
-
 end Lvm.FS

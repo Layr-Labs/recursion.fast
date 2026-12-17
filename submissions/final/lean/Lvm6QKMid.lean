@@ -1,11 +1,6 @@
--- New for lvm6 (WP CB). The middle-state opening of a Keccak batch in the node circuit (FORMAT6 §6.2
--- row 9, §6.3): 6 plain rounds over the slot bits, `c_out`, and the check `midWt·c_out = final`,
--- with its HAR (gated assertion).
 import Lvm6QKHead
-
 /-!
 # The middle-state opening (generator and HAR)
-
 * **`midProg base rseg rlane cst`**: row 9 of `kHead6` (`base = 8` for the tree, `25` for the
   sponge): `sumcheckE2 gC2 cst 3` over 6 slot bits, `E(1)` = `c_out`, `require (midWt …·c_out =
   final)`.
@@ -15,30 +10,22 @@ import Lvm6QKHead
 * **`treeMid_har`**: with the lane table representing `eqKernelF r_lane`, the gadget re-executes
   `midProg` (its check included) and hands on the slot point and `c_out`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QK
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.K Lvm6.KPack
 open Lvm6 (Item rep rnd)
 open Finset
-
 variable {c : Ctx} {M : Mem}
-
 /-- **Row 9**: the middle-state opening and its check. -/
 def midProg (base : ℕ) (rseg : E2) (rlane : List E2) (cst : E2) : VerifierProgram (List E2 × E2) :=
   sumcheckE2 gC2 cst 3 (List.replicate 6 none) >>= fun om ↦ e2Read >>= fun cout ↦
   VerifierProgram.require (midWt base rseg rlane om.1 * cout = om.2) >>= fun _ ↦ pure (om.1, cout)
-
 /-- Its items. -/
 def midItems : List Item := rep 6 (rnd 2 2) ++ [.E 1]
-
 theorem layEnd_rep6 (q : ℕ) : layEnd (rep 6 (rnd 2 2)) q = q + 84 := by
   simp only [rep, rnd, List.replicate, List.flatten, List.append_eq, List.cons_append,
     List.nil_append, List.append_nil, layEnd]
-
 /-- **The middle-state opening gadget.** -/
 def treeMidG (base q : ℕ) (cst seg : C2) (lanes : List C2) (gate : Cell) : BM (List C2 × C2) :=
   sc2 6 q cst >>= fun om ↦
@@ -47,21 +34,17 @@ def treeMidG (base q : ℕ) (cst seg : C2) (lanes : List C2) (gate : Cell) : BM 
   g2Dot z ((List.range 25).map fun l ↦ (tab.getD (base + l) default, lanes.getD l default)) >>= fun s ↦
   g2One seg >>= fun seg1 ↦ g2Mul seg1 s z >>= fun w ↦ g2Mul w cout om.2 >>= fun e ↦
   g2Assert e gate >>= fun _ ↦ pure (om.1, cout)
-
 theorem hs_and {α : Type} {m : BM α} {P Q : α → Prop} (hP : Hs c M m P) (hQ : Hs c M m Q) :
     Hs c M m fun a ↦ P a ∧ Q a := fun p h ↦ ⟨hP p h, hQ p h⟩
-
 theorem lsum_range' (f : ℕ → E2) (n : ℕ) : ((List.range n).map f).sum = ∑ i ∈ range n, f i := by
   induction n with
   | zero => simp
   | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, ih, sum_range_succ]; simp
-
 theorem ev2_getD {l : List C2} {L : List E2} (h : l.map (ev2 M) = L) {i : ℕ} (hi : i < L.length) :
     ev2 M (l.getD i default) = L.getD i 0 := by
   have hl : i < l.length := by rw [← h, List.length_map] at hi; exact hi
   rw [← h, List.getD_eq_getElem _ _ hl, List.getD_eq_getElem _ _ (by simpa using hl),
     List.getElem_map]
-
 /-- **The middle-state gadget re-executes row 9**, its check included. -/
 theorem treeMid_har (base q : ℕ) (hb : base + 25 ≤ 64) (cst seg : C2) (lanes : List C2)
     (rlane : List E2) (hrl : rlane.length = 5) (hlan : lanes.map (ev2 M) = eqKernelF rlane)
@@ -80,7 +63,6 @@ theorem treeMid_har (base q : ℕ) (hb : base + 25 ≤ 64) (cst seg : C2) (lanes
     hsA_bind (hsA_g2Assert e gate hg) fun _ hE ↦ hsA_pure ?_
   rw [hz, add_zero] at hone
   have htab' := eqTab_ev2 hone _ htab
-  -- the check: `w·c_out = final`
   have hchk : ev2 M w * ev2 M (ld2 (q + 84)) = ev2 M om.2 := by
     have h0 : w.val M * (ld2 (q + 84)).val M = om.2.val M := by
       rw [he] at hE
@@ -114,5 +96,4 @@ theorem treeMid_har (base q : ℕ) (hb : base + 25 ≤ 64) (cst seg : C2) (lanes
       eqKernelF_getD, eqKernelF_getD, if_pos (by rw [hlen]; norm_num; omega),
       if_pos (by rw [hrl]; norm_num; omega)]
   rw [hsum]
-
 end Lvm6.QK

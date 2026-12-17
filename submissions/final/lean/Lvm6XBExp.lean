@@ -1,61 +1,41 @@
--- New for H6 (L2, shape B): level 0's `K → E2` expansion at shape B's leaf (SPEC-B §5: 18 `K` words a position, word
--- `t` = slot `17 − t`; the WHIR word reads the row padded to 64 words, `replicate 46 0 ++ row`, lane `s` at `63 − s`, so
--- W1's `laneVal` is unchanged, on 5 lane variables). The twin of `Lvm6XDescExp`/`Lvm6XDescL0` (`P17`: 46 words, 64
--- lanes) with the constants of a fold-5 level 0; the registers keep their `P17` names (`x92` holds `36`, `x36` `28`).
 import Lvm6XDescL0
-
 /-!
 # Level 0's expansion at shape B
-
 * **`getD_pad_shiftB`**: `(replicate 46 z ++ r).getD (63 − s) z = r.getD (17 − s) z` for `s < 18`.
 * **`expIRB h base buf`**: zero `[buf, buf + 64·2^h)`, then for `p < 2^h`, `s < 18`: `M[buf + 64 p + 2 s] :=
   M[base + 18 p + 17 − s]`. **`expIRB_sem`**, **`cost_expIRB`**, **`expIR_holdsB`**, **`expIR_holds_wordEB`** (W1's
   word `wordE true 0 5 h cs` position-major over 5 lane variables).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
 open Lvm6.X
-
 attribute [local irreducible] entryK storeM
-
 theorem getD_pad_shiftB {α : Type} (r : List α) (z : α) {s : ℕ} (hs : s < 18) :
     (List.replicate 46 z ++ r).getD (63 - s) z = r.getD (17 - s) z := by
   rw [show 63 - s = 46 + (17 - s) by omega, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
     List.getElem?_append_right (by simp)]
   simp
-
 /-! ## The program -/
-
-
 /-- One slot: `M[xD] := M[xS]`, `xS −= 1`, `xD += 2`. -/
 def expInB : XIR := .seq (sIR [.ld xV xS]) (.seq (.store xD xV) (sIR [.op .sub xS xS cOne, .op .add xD xD x2]))
-
 /-- One position: 18 slots, then the pointers to the next position (`xS += 36`, `xD += 28`). -/
 def expOutB : XIR := .seq (sIR [.cst xN2 (toWord 18)])
   (.seq (.loopK xC2 xN2 (toWord 18) expInB) (sIR [.op .add xS xS x92, .op .add xD xD x36]))
-
 /-- The prologue. -/
 def expPreB (h base buf : ℕ) : List SOp := [.cst xS (toWord (base + 17)), .cst xD (toWord buf), .cst x2 (toWord 2),
   .cst x92 (toWord 36), .cst x36 (toWord 28), .cst xN1 (toWord (2 ^ h))]
-
 /-- **Level 0's expansion**: `2^h` positions of 18 `K` words at `base` to `E2` lanes at `buf` (32 lanes each). -/
 def expIRB (h base buf : ℕ) : XIR :=
   .seq (zeroIR (64 * 2 ^ h) buf) (.seq (sIR (expPreB h base buf)) (.loopK xC1 xN1 (toWord (2 ^ h)) expOutB))
-
 theorem cost_expIRB (h base buf t : ℕ) (hh : 64 * 2 ^ h < 2 ^ 64) :
     cost (expIRB h base buf) t = 37 + 903 * 2 ^ h := by
   have h1 : 2 ^ h < 2 ^ 64 := by omega
   simp only [expIRB, expOutB, expInB, expPreB, cost, cost_sIR, sCost, cost_zeroIR _ _ t hh, toNat_toWord h1,
     toNat_toWord (show 18 < 2 ^ 64 by norm_num)]
   ring
-
 theorem ok_expPreB (h base buf : ℕ) : ∀ o ∈ expPreB h base buf, o.Ok := by
   simp +decide [expPreB, SOp.Ok, regs, xS, xD, x2, x92, x36, xN1]
-
 theorem wf_expIRB (h base buf : ℕ) : WF (expIRB h base buf) := by
   refine ⟨wf_zeroIR .., wf_sIR _ (ok_expPreB h base buf), ⟨by decide, by decide, by decide⟩, by decide, ?_, ?_⟩
   · simp +decide [expOutB, expInB, Writes, writes_sIR_iff, SOp.Wr, SOp.dst, SOp.isMul, xN2, xS, xD, xV, xC1, xC2,
@@ -65,9 +45,7 @@ theorem wf_expIRB (h base buf : ℕ) : WF (expIRB h base buf) := by
     · simp +decide [expInB, Writes, writes_sIR_iff, SOp.Wr, SOp.dst, SOp.isMul, xS, xD, xV, xC2, cTmp]
     · exact ⟨wf_sIR _ (by simp +decide [SOp.Ok, Trk, regs, xV, xS]), by simp only [WF]; decide,
         wf_sIR _ (by simp +decide [SOp.Ok, Trk, regs, xS, xD, x2, cOne])⟩
-
 /-! ## The slot loop -/
-
 /-- **The slot loop**: `M[D + 2 s] := M[A − s]` for `s < 18`; `xS = A − 18`, `xD = D + 36`. -/
 theorem expInner_semB (I : Array Word) (s : St) (hM : Inv s.M) {A D : ℕ} (hS : rd s.M xS = toWord A)
     (hD : rd s.M xD = toWord D) (h2 : rd s.M x2 = toWord 2) (hN : rd s.M xN2 = toWord 18) (hA : A < 2 ^ 64)
@@ -155,9 +133,7 @@ theorem expInner_semB (I : Array Word) (s : St) (hM : Inv s.M) {A D : ℕ} (hS :
     (by norm_num) h0 hstep
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := hfin
   exact ⟨f1, f2, f3, f4.trans (by norm_num), f5, f6, f7, f8, fun x hx hx' ↦ f9 x hx (by omega)⟩
-
 /-! ## The positions -/
-
 theorem expPre_runB (H f : ℕ → Word) (h base buf : ℕ) :
     sLd H (expPreB h base buf) f ∧ sRun H (expPreB h base buf) f xS = toWord (base + 17) ∧
       sRun H (expPreB h base buf) f xD = toWord buf ∧ sRun H (expPreB h base buf) f x2 = toWord 2 ∧
@@ -166,7 +142,6 @@ theorem expPre_runB (H f : ℕ → Word) (h base buf : ℕ) :
   refine ⟨by simp [expPreB, sLd, SOp.LdOk], ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [↓reduceIte, Nat.reduceEqDiff, expPreB, sRun, SOp.step, Function.update_apply, xS, xD, x2, x92, x36,
       xN1]
-
 theorem expC_runB (H f : ℕ → Word) {A D : ℕ} (hS : f xS = toWord A) (hD : f xD = toWord D) (h92 : f x92 = toWord 36)
     (h36 : f x36 = toWord 28) :
     sLd H [.op .add xS xS x92, .op .add xD xD x36] f ∧
@@ -179,7 +154,6 @@ theorem expC_runB (H f : ℕ → Word) {A D : ℕ} (hS : f xS = toWord A) (hD : 
   refine ⟨by simp [sLd, SOp.LdOk], ?_, ?_⟩ <;>
     simp only [↓reduceIte, Nat.reduceEqDiff, sRun, SOp.step, Function.update_apply, xS, xD, x92, x36, hS, hD, h92,
       h36, add_toWord]
-
 /-- **Level 0's expansion on the machine**: lane `k` of position `p` (two words at `buf + 2 (32 p + k)`) is
 `(M[base + 18 p + 17 − k], 0)` for `k < 18` and `(0, 0)` for the padding lanes; the heap outside
 `[buf, buf + 64·2^h)` is kept. -/
@@ -201,12 +175,10 @@ theorem expIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (
       ∀ x, regs ≤ x → (x < buf ∨ buf + 64 * 2 ^ h ≤ x) → rd s'.M x = rd s.M x by
     exact ⟨H.1, ho, H.2.1, H.2.2⟩
   simp only [s', expIRB, semXIR_seq]
-  -- the zero fill
   obtain ⟨c1, c2, c3⟩ := zeroIR_sem I s hM (n := 64 * 2 ^ h) (dst := buf) (by omega)
     (by simp only [regs]; omega) hbuf2 hsz
   have z1 := size_sem I (zeroIR (64 * 2 ^ h) buf) s
   generalize semXIR I (zeroIR (64 * 2 ^ h) buf) s = s1 at c1 c2 c3 z1
-  -- the prologue
   obtain ⟨p0, p1, p2, p3, p4, p5, p6⟩ := expPre_runB (rd s1.M) (rd s1.M) h base buf
   obtain ⟨a1, a2, a3, -⟩ := sIR_sem I (rd s1.M) (expPreB h base buf) s1 (rd s1.M) c3 (ok_expPreB h base buf)
     (fun _ _ ↦ rfl) (fun _ _ ↦ rfl) p0
@@ -220,7 +192,6 @@ theorem expIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (
   generalize semXIR I (sIR (expPreB h base buf)) s1 = s0 at a1 a2 a3 z2 q1 q2 q3 q4 q5 q6
   have hS0 : ∀ x, regs ≤ x → (x < buf ∨ buf + 64 * 2 ^ h ≤ x) → rd s0.M x = rd s.M x := fun x hx hx' ↦ by
     rw [a2 x hx, c2 x hx hx']
-  -- the position loop
   let Q : ℕ → St → Prop := fun p t ↦ Inv t.M ∧ t.M.size = s.M.size ∧ rd t.M xS = toWord (base + 18 * p + 17) ∧
     rd t.M xD = toWord (buf + 64 * p) ∧ rd t.M x2 = toWord 2 ∧ rd t.M x92 = toWord 36 ∧ rd t.M x36 = toWord 28 ∧
     (∀ p' < p, ∀ k < 18, rd t.M (buf + 64 * p' + 2 * k) = rd s.M (base + 18 * p' + 17 - k)) ∧
@@ -303,13 +274,9 @@ theorem expIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (
     rw [← Nat.add_assoc] at e
     rw [f9 _ (by simp only [regs]; omega) (by omega), a2 _ (by simp only [regs]; omega), e]
   · rw [f9 x hx (by omega), hS0 x hx hx']
-
-
-
 theorem getD_replicate_ltB {α : Type} (r : List α) (z : α) {k : ℕ} (hk : k < 46) :
     (List.replicate 46 z ++ r).getD k z = z := by
   interval_cases k <;> rfl
-
 /-- **Level 0's expansion is W1's word, position-major.** -/
 theorem expIR_holdsB (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (hb : regs ≤ base)
     (hb2 : base + 18 * 2 ^ h < 2 ^ 64) (hbuf : regs ≤ buf) (hbuf2 : buf + 64 * 2 ^ h < 2 ^ 64)
@@ -334,7 +301,6 @@ theorem expIR_holdsB (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ}
     rw [if_neg hk] at e0
     simp only [rdK, e0, e1]
     rfl
-
 /-- **W1's level-0 word** (`wordE true 0 5 h cs`), position-major after `expIRB`, when commitment `0` has height `h`
 and row `p` is V1's padded row of X2's 18 words. -/
 theorem expIR_holds_wordEB (I : Array Word) (s : St) (hM : Inv s.M) {h base buf : ℕ} (hb : regs ≤ base)
@@ -349,7 +315,4 @@ theorem expIR_holds_wordEB (I : Array Word) (s : St) (hM : Inv s.M) {h base buf 
   rw [H p u, Lvm6.Whir.wordE, hc]
   dsimp only
   rw [hc1, Nat.mod_eq_of_lt p.2, hcr p p.2]
-
-
-
 end Lvm6.XB

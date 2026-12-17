@@ -1,14 +1,7 @@
--- lvm6 DP6 (F-X8b-2): the opening read backwards, per level and per round, against the descent's decoder. Per
--- round, the decoded tuple *is* the backward chain's (FD1 on the first `d + 3` agreement positions recovers every
--- near tuple of that set: `descend6_near`), so the descent needs no MCA condition (`GoodL`), only W1's `ClaimBack`;
--- per level, `LvBack` exposes the start tuple's facts at every level of the ladder (`lvBack_of_open`, openBack's
--- proof). New.
 import Lvm6XDesc
 import Lvm6WhirBack
-
 /-!
 # The backward chain, exposed per level and per round
-
 * **`descend6_near`** (one round): if `T` is a near tuple of `Q` on `agree P (fold Q)` (W1's `NearT`: degree `≤ d`,
   at most one column lost) and `Tc` holds `P`'s coefficients, the descent's step `stepD` holds `T`'s coefficients.
   Uniqueness per round: the decoded tuple is every such `T`, so two near tuples of one agreement set coincide
@@ -21,18 +14,12 @@ import Lvm6WhirBack
   claim). **`lvBack_of_open`**: `OpenSem` gives `LvBack` (openBack's proof, per level). **`openBack_of_lvBack`**:
   `LvBack` gives openBack's first-level tuple (so `LvBack` keeps all of openBack's content).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open Polynomial Finset Lvm.Nb Lvm.X Lvm6.FD Lvm6.Whir LeanVM.Protocol.Whir.AffineCombiner
-
 section
-
 variable {F : Type} [Field F] [Algebra BF64 F] {ι : Type} [Fintype ι]
   (b : Module.Basis ι BF64 F) {ℓ : ℕ} {dom : Fin (2 ^ ℓ) ↪ F}
-
 /-- **One round, against a near tuple**: FD1 on the first `d + 3` positions where the decoded folded tuple `P`
 agrees with the fold returns the coefficients of any near tuple `T` of `Q` on that agreement set. -/
 theorem descend6_near {m N d : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ)
@@ -71,7 +58,6 @@ theorem descend6_near {m N d : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hd :
   have hx := hdec x (by omega)
   simp only [x.2, ↓reduceDIte] at hx
   simp only [stepD, hx]
-
 include b in
 /-- **Uniqueness per round**: two near tuples of `Q` on the agreement set of a tuple `P` with the fold (at least
 `d + 3` columns) coincide (both are the decoder's output; `ℓ + 1 ≤ 64` for FD1). -/
@@ -88,20 +74,17 @@ theorem nearT_unique {m d : ℕ} (hℓ : ℓ + 1 ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ
   have h2 := descend6_near b (N := ℓ + 1) le_rfl hℓ hd hdom hR hA hT'
   funext v
   rw [h1 v, h2 v]
-
 omit [Algebra BF64 F] in
 /-- The pairs of the rounds, head first. -/
 theorem headD_map_ab (rs : List (Rnd F)) :
     (rs.map fun r ↦ (r.α, r.β)).headD (0, 0) = ((rs.headD default).α, (rs.headD default).β) := by
   cases rs <;> rfl
-
 theorem descD_succ_map {m N d j : ℕ} (rs : List (Rnd F)) (Q : Wd F (2 ^ ℓ) (m + (j + 1))) (Tc : CT F m) :
     descD b N d dom (j + 1) (rs.map fun r ↦ (r.α, r.β)) Q Tc =
       stepD b N d dom Q ((rs.headD default).α, (rs.headD default).β)
         (descD b N d dom j (rs.tail.map fun r ↦ (r.α, r.β))
           (foldQ dom (rs.headD default).α (rs.headD default).β Q) Tc) := by
   cases rs <;> rfl
-
 /-- **A level's rounds, backwards, on the descent's decoder**: from `GoodRs` (one `ClaimBack` a round, thresholds
 `≥ d + 3`) and a start tuple `P` held as coefficients `Tc` with W1's start facts, the level's decoded coefficients
 hold a tuple `T` of degree `≤ d` agreeing with the level's word on `a` columns and satisfying the level's claim. -/
@@ -131,27 +114,19 @@ theorem roundsBackD [Fintype F] [DecidableEq F] {Ar : ℕ → ℕ} {N d : ℕ} (
     · have h1 := card_le_agree_of_nearT dom hN'
       have h2 := ha (Nat.succ_pos j)
       omega
-
 end
-
 end Lvm6.X
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.Whir
 open scoped ENNReal
-
 section Ladder
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {WI : WtIface F} {I : ChalIface F} {εmax : ℝ≥0∞}
-
 /-- **A level's start facts** for a start tuple `P` (one lane): degree, agreement with the word folded by the level's
 rounds at the level's output threshold, the folded claim. -/
 def StartOK {n ℓ : ℕ} (dom : Fin n ↪ F) (d : ℕ) (Ar : ℕ → ℕ) (t₀ : ℕ) (Q : Wd F n (0 + ℓ))
     (W : Tup F (0 + ℓ) →ₗ[F] F) (σ : F) (a : ℕ) (rs : List (Rnd F)) (P : Tup F 0) : Prop :=
   DegLE d P ∧ aOut Ar a t₀ ℓ ≤ (agree dom P (foldsQ dom ℓ rs Q)).card ∧ foldsW ℓ rs W P = foldsC ℓ rs σ
-
 /-- **The opening backwards, per level**: each level's rounds `GoodRs` and its start facts (final level: the final
 polynomial; mid level: the candidate `cand hi U` of **every** tuple `U` of the next level's list satisfying the
 next level's claim), the next level likewise. -/
@@ -169,7 +144,6 @@ def LvBack : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → ℕ 
         WI.den (M.wGlue (wFolds WI ℓ rs w) o) U = gluedC (foldsC ℓ rs σ) o.y o.lam o.c →
         StartOK M.L.dom M.L.d (fun t ↦ (M.par t).A) M.t₀ (M.word (cs.take (M.i + 1))) (WI.den w) σ a rs
           (M.L.cand o.hi U)
-
 /-- **`OpenSem` gives the per-level facts** (openBack's proof, without the backward composition). -/
 theorem lvBack_of_open : ∀ {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ), LadOK I εmax lad a →
     ∀ (w : WI.Wt (0 + ℓ)) (σ : F) (cs : List (ℕ × ℕ × Word)) (l : List Ev), lad.WOK w →
@@ -196,7 +170,6 @@ theorem lvBack_of_open : ∀ {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ), Lad
       exact sub_eq_zero.mp hq0
     rw [den_wFolds] at hWc
     exact ⟨M.L.cand_deg U o.hi hU, hA, hWc⟩
-
 /-- **The per-level facts give openBack's first-level tuple** (W1's `roundsBack` per level, last level first). -/
 theorem openBack_of_lvBack : ∀ {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ), LadOK I εmax lad a →
     ∀ (w : WI.Wt (0 + ℓ)) (σ : F) (cs : List (ℕ × ℕ × Word)), LvBack lad w σ a cs →
@@ -212,7 +185,5 @@ theorem openBack_of_lvBack : ∀ {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ),
     obtain ⟨U, hU, hUa, hUw⟩ := openBack_of_lvBack rest M.A' hrest _ _ cs hb'
     obtain ⟨hP, hA, hC⟩ := hS U hU hUa hUw
     exact roundsBack M.L.dom ℓ M.t₀ rs _ _ σ a hG h.hchain h.ha (M.L.cand o.hi U) hP hA hC
-
 end Ladder
-
 end Lvm6.Whir

@@ -1,61 +1,43 @@
--- New for lvm6 (WP CA). The replay argument of season 1's `LvmReplay.drive_replayP`, re-done for the
--- plan-driven program `drive6` (no schedule walk inside the program: the plan is data).
 import Lvm6QPlan
 import LvmReplayBase
-
 /-!
 # A linked trace replays the plan-driven program (CA-1)
-
 **`replay6`**: if every link of the plan points backwards (`refsOK`, decided per `Shape`) and the
 trace meets its plan (`LinkOk6`, what `Q_link` asserts), then `drive6` on the proof the trace
 carries (`reassemble6`) asks exactly the trace's queries, in order, and returns `F tr`:
 `runSeq tr (drive6 P c (reassemble6 P tr) F) = some (F tr)`.
-
 The proof walks the plan with the cursor at the length of the contributions so far (`bodyTo`); at
 each entry the query `mkQ` builds is the trace's (`mkQ_eq`), and the cap check after it
 holds (`postOK_eq`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Q
-
 open RecursionFast Lvm Lvm.Replay
-
 /-! ## Prefixes of a trace -/
-
 theorem getD_take_lt (tr : Trace) {k j : ℕ} (h : j < k) (d : ByteArray × Digest) :
     (tr.take k).getD j d = tr.getD j d := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_take, if_pos h]
-
 theorem aOf_take (tr : Trace) {k j : ℕ} (h : j < k) : aOf (tr.take k) j = aOf tr j := by
   simp only [aOf, getD_take_lt tr h]
-
 theorem qOf_take (tr : Trace) {k j : ℕ} (h : j < k) : qOf (tr.take k) j = qOf tr j := by
   simp only [qOf, getD_take_lt tr h]
-
 theorem posOf_take (tr : Trace) {k pd : ℕ} (h : pd < k) (sh hh : ℕ) :
     posOf (tr.take k) pd sh hh = posOf tr pd sh hh := by
   simp only [posOf, aOf_take tr h]
-
 theorem take_succ_eq (tr : Trace) {k : ℕ} (hk : k < tr.length) :
     tr.take (k + 1) = tr.take k ++ [(qOf tr k, aOf tr k)] := by
   rw [List.take_succ, List.getElem?_eq_getElem hk]
   simp only [Option.toList_some, qOf, aOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk,
     Option.getD_some]
-
 theorem drop_eq_cons (tr : Trace) {k : ℕ} (hk : k < tr.length) :
     tr.drop k = (qOf tr k, aOf tr k) :: tr.drop (k + 1) := by
   rw [List.drop_eq_getElem_cons hk]
   simp only [qOf, aOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-
 /-! ## The body as a growing prefix -/
-
 theorem bodyTo_succ (tr : Trace) (P : List PE6) (k : ℕ) :
     bodyTo tr P (k + 1) = bodyTo tr P k ++ contrib6 tr k (P.getD k default) := by
   simp only [bodyTo, List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
     List.append_nil]
-
 theorem bodyTo_prefix (tr : Trace) (P : List PE6) (k : ℕ) :
     ∀ m, ∃ R, bodyTo tr P (k + m) = bodyTo tr P k ++ R
   | 0 => ⟨[], by simp⟩
@@ -63,7 +45,6 @@ theorem bodyTo_prefix (tr : Trace) (P : List PE6) (k : ℕ) :
     obtain ⟨R, hR⟩ := bodyTo_prefix tr P k m
     exact ⟨R ++ contrib6 tr (k + m) (P.getD (k + m) default), by
       rw [← Nat.add_assoc, bodyTo_succ, hR, List.append_assoc]⟩
-
 /-- At entry `k < n`, the rest of the body starts with entry `k`'s contribution. -/
 theorem body_at (tr : Trace) (P : List PE6) {k : ℕ} (hk : k < P.length) :
     ∃ R, (bl (reassemble6 P tr)).drop (bodyTo tr P k).length = contrib6 tr k (P.getD k default) ++ R := by
@@ -71,25 +52,17 @@ theorem body_at (tr : Trace) (P : List PE6) {k : ℕ} (hk : k < P.length) :
   rw [show k + 1 + (P.length - (k + 1)) = P.length by omega, bodyTo_succ] at hR
   refine ⟨R, ?_⟩
   rw [reassemble6, bl_mk, hR, List.append_assoc, List.drop_left]
-
 /-! ## Byte facts -/
-
 theorem bl_size (b : ByteArray) : (bl b).length = b.size := (size_bl b).symm
-
 theorem take_drop_eq (l : List UInt8) (n : ℕ) : l.take n ++ l.drop n = l := List.take_append_drop n l
-
 theorem ba_of_bl {a b : ByteArray} (h : bl a = bl b) : a = b := ba_ext h
-
 /-- The bytes `[a, a + n)` of `π`, inside the body read at `a` (season 1's `bl_extract_body`). -/
 theorem bl_extract_body {π : ByteArray} {a : ℕ} {c rest : List UInt8} (h : (bl π).drop a = c ++ rest)
     {n : ℕ} (hn : c.length = n) : bl (π.extract a (a + n)) = c := by
   rw [bl_extract, h, Nat.add_sub_cancel_left, List.take_left' hn]
-
 /-! ## Each entry's query is the trace's -/
-
 section
 variable {P : List PE6} {c : Digest} {tr : Trace}
-
 theorem mkQ_eq (hR : refsOK P = true) (hL : LinkOk6 P c tr) {k : ℕ} (hk : k < P.length) :
     mkQ c (reassemble6 P tr) (bodyTo tr P k).length (tr.take k) k (P.getD k default) =
       (qOf tr k, (bodyTo tr P (k + 1)).length) := by
@@ -154,7 +127,6 @@ theorem mkQ_eq (hR : refsOK P = true) (hL : LinkOk6 P c tr) {k : ℕ} (hk : k < 
         rw [show (bl (qOf tr k)).drop 32 ++ (bl (qOf tr k)).drop 32 =
           (bl (qOf tr k)).take 32 ++ (bl (qOf tr k)).drop 32 by rw [e2], take_drop_eq]
       · exact take_drop_eq _ _
-
 theorem postOK_eq (hR : refsOK P = true) (hL : LinkOk6 P c tr) {k : ℕ} (hk : k < P.length) :
     postOK (tr.take k ++ [(qOf tr k, aOf tr k)]) k (P.getD k default) = true := by
   have hkt : k < tr.length := hL.1 ▸ hk
@@ -178,7 +150,6 @@ theorem postOK_eq (hR : refsOK P = true) (hL : LinkOk6 P c tr) {k : ℕ} (hk : k
   | q0 => rfl
   | seed => rfl
   | leaf => rfl
-
 /-- The replay, from entry `k` on. -/
 theorem replay_from (hR : refsOK P = true) (hL : LinkOk6 P c tr) (F : Trace → Bool) :
     ∀ m k, k + m = P.length →
@@ -201,13 +172,10 @@ theorem replay_from (hR : refsOK P = true) (hL : LinkOk6 P c tr) (F : Trace → 
     simp only [drv, OProg.runSeq, mkQ_eq hR hL hk, if_true, postOK_eq hR hL hk]
     rw [← take_succ_eq tr hkt]
     exact replay_from hR hL F m (k + 1) (by omega)
-
 /-- **A linked trace replays the plan-driven program** (CA-1). -/
 theorem replay6 (hR : refsOK P = true) (hL : LinkOk6 P c tr) (F : Trace → Bool) :
     OProg.runSeq tr (drive6 P c (reassemble6 P tr) F) = some (F tr) := by
   have := replay_from hR hL F P.length 0 (by omega)
   simpa [drive6, bodyTo] using this
-
 end
-
 end Lvm6.Q

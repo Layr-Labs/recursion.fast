@@ -1,30 +1,16 @@
--- Compact Shape-B verifier (`VSBcompact`) over pruned 32-byte Merkle multiproofs.
--- Splits a compact proof `π` of size `pzBC = frontBytes + payloadBytes` into `front`
--- (the 5 non-opening segments of `P17B`) and `payload` (the pruned multiproof stream),
--- decodes and verifies the 4 WHIR opening batches via `openCompressed`, weaves back the
--- canonical unpacked `raw` proof of size `pzB`, and runs `FBcB`.
--- Proves: `VSBcompact_off`, `queries_VSBcompact`, and `VSBcompact_replays`.
 import CompactBCodec
 import Lvm6VTwBDep
 import Lvm6VBFin
-
 set_option autoImplicit false
-
 namespace Lvm6.CompactB
-
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V
-
 /-! ## Compact layout constants for `P17B` (`lv = [0, 1, 0, 0]`) -/
-
 /-- Exact concatenated byte length of the 5 non-opening segments of `P17B`. -/
 def frontBytes : Nat := 38280
-
 /-- Fixed compact payload capacity for the 4 pruned WHIR opening batches (multiple of 8). -/
 def payloadBytes : Nat := 78472
-
 /-- Fixed compact proof size `|π_compact| = frontBytes + payloadBytes`. -/
 def pzBC : Nat := frontBytes + payloadBytes
-
 /-- The 5 non-opening segments `(rawStart, rawStop, frontDest)` of `P17B`. -/
 def regions : List (Nat × Nat × Nat) :=
   [(0, 35824, 0),
@@ -32,13 +18,10 @@ def regions : List (Nat × Nat × Nat) :=
    (100064, 100480, 36240),
    (119040, 120424, 36656),
    (135656, 135896, 38040)]
-
 /-- The 4 opening frames `(rawStart, rawBytes)` of `P17B`. -/
 def frames : Array (Nat × Nat) :=
   #[(35824, 37840), (74080, 25984), (100480, 18560), (120424, 15232)]
-
 def frameSizes : List Nat := [37840, 25984, 18560, 15232]
-
 /-- Read `[off, off + size)` of the virtual raw proof from `front`. -/
 def readField (front : ByteArray) (off size : Nat) : Option ByteArray :=
   match regions.find? fun (start, stop, _) => decide (start ≤ off ∧ off + size ≤ stop) with
@@ -46,7 +29,6 @@ def readField (front : ByteArray) (off size : Nat) : Option ByteArray :=
   | some (start, _, dest) =>
     let pos := dest + (off - start)
     if pos + size ≤ front.size then some (front.extract pos (pos + size)) else none
-
 /-- Check that `top` matches the cap entry in `front` at `(co, ht, lv, p)`. -/
 def capHitFront (front : ByteArray) (co ht lv p : Nat) (top : Digest) : Bool :=
   let idx := p % 2 ^ ht / 2 ^ (ht - lv)
@@ -55,15 +37,12 @@ def capHitFront (front : ByteArray) (co ht lv p : Nat) (top : Digest) : Bool :=
     | none => false
     | some bytes => decide (bytes = Lvm.digestBytes top)
   else false
-
 /-- Re-encode one opening (`row ++ siblings` in leaf-to-cap order). -/
 def encodeOpening (p : Prefix) : ByteArray :=
   p.siblingsRev.reverse.foldl (fun acc d => acc ++ Lvm.digestBytes d) p.row
-
 /-- Re-encode a batch of openings back-to-back. -/
 def encodeOpenings (ps : List Prefix) : ByteArray :=
   ps.foldl (fun acc p => acc ++ encodeOpening p) ByteArray.empty
-
 /-- Weave `front` and the 4 reconstructed opening blobs into the canonical `pzB`-byte `raw` proof. -/
 def weave (front : ByteArray) (op : Array ByteArray) : ByteArray :=
   front.extract 0 35824 ++ op.getD 0 ByteArray.empty ++
@@ -71,17 +50,13 @@ def weave (front : ByteArray) (op : Array ByteArray) : ByteArray :=
   front.extract 36240 36656 ++ op.getD 2 ByteArray.empty ++
   front.extract 36656 38040 ++ op.getD 3 ByteArray.empty ++
   front.extract 38040 38280
-
 /-! ## Compact driver -/
-
 structure Driver where
   cursor : NS
   read : Reader
   openings : Array ByteArray
-
 abbrev Decoded := Proof × Array ByteArray × List NV
 abbrev StepC := Driver → (Driver → OProg (Option Decoded)) → OProg (Option Decoded)
-
 def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
   skip := fun s k => k s
   seq := fun a b s k => a s fun s' => b s' k
@@ -150,13 +125,11 @@ def primsC (front : ByteArray) (levs : List Lev) : Prims StepC where
                 k { cursor := updated, read := next, openings := s.openings.push output }
             else .ret none
     | _, _ => .ret none
-
 def finishC (front : ByteArray) (F : ByteArray → List NV → Bool) (s : Driver) : OProg (Option Decoded) :=
   if s.openings.toList.map ByteArray.size ≠ frameSizes ∨ s.cursor.off ≠ XB.pzB then .ret none
   else
     let raw := weave front s.openings
     .ret (if F raw s.cursor.acc then some (raw, s.openings, s.cursor.acc) else none)
-
 def verifyCompactWith (sh : VShape) (F : ByteArray → List NV → Bool)
     (vk c : Digest) (front payload : Proof) : OProg (Option Decoded) :=
   if front.size = frontBytes ∧ V.hdrLen sh ≤ frontBytes then
@@ -170,7 +143,6 @@ def verifyCompactWith (sh : VShape) (F : ByteArray → List NV → Bool)
           (primsC front sh.levs).walk sh.levs sh.sched initial (finishC front F)
     else .ret none
   else .ret none
-
 /-- Compact Shape-B runner (before `b = 1` wrapper). -/
 def VSBcompactRaw : Lvm.T.SProg := fun vk c π =>
   if flagB = true then
@@ -181,12 +153,9 @@ def VSBcompactRaw : Lvm.T.SProg := fun vk c π =>
         fun res => .ret res.isSome
     else .ret false
   else .ret false
-
 /-- **The deployed compact Shape-B verifier** (`b = 1` wrapper around `VSBcompactRaw`). -/
 def VSBcompact : Lvm.T.SProg := VB.bOneB VSBcompactRaw
-
 /-! ## 1. Guard-off rejection -/
-
 theorem VSBcompact_off (h : ¬ V.guard6 = true) : VSBcompact = W.VSoff := by
   funext vk c π
   have hfl : flagB = false := by
@@ -198,22 +167,17 @@ theorem VSBcompact_off (h : ¬ V.guard6 = true) : VSBcompact = W.VSoff := by
   split
   · simp [hfl]
   · rfl
-
 /-! ## 2. Query count bound (`≤ qVlvm`) -/
-
 def qItemC (levs : List Lev) : Item → Nat
   | .E _ | .K _ | .cap _ => 0
   | .G _ | .B => 1
   | .D k => k
   | .pos i _ => 1 + (levs.getD i default).cnts.tail.length
   | .«open» _ => 1600
-
 def qSchedC (levs : List Lev) (s : List Item) : Nat :=
   (s.map (qItemC levs)).sum
-
 theorem qSchedC_P17B : 2 + qSchedC (levsB P17B) (sched6B P17B) ≤ qVlvm := by
   decide +kernel
-
 private theorem queries_rep_le (H : ByteArray → Digest) (P : Prims StepC)
     (hseq : P.seq = fun a b s k => a s fun s' => b s' k)
     (hskip : P.skip = fun s k => k s)
@@ -226,7 +190,6 @@ private theorem queries_rep_le (H : ByteArray → Digest) (P : Prims StepC)
     have h1 := hf s (fun s' => P.rep f m s' k) (m * c + B) (fun s' => queries_rep_le H P hseq hskip f c hf m s' k B hk)
     have h2 : c + (m * c + B) = (m + 1) * c + B := by ring
     omega
-
 private theorem queries_draw_le (H : ByteArray → Digest) (front : ByteArray) (levs : List Lev)
     (chk : Nat → Bool) (upd : List Nat → Nat → List Nat) (s : Driver) (k : Driver → OProg (Option Decoded)) (B : Nat)
     (hk : ∀ s', ((k s').queries H).length ≤ B) :
@@ -238,7 +201,6 @@ private theorem queries_draw_le (H : ByteArray → Digest) (front : ByteArray) (
     · rw [if_pos hc]; rw [Nat.add_comm 1 B]; exact Nat.succ_le_succ (hk _)
     · rw [if_neg hc]; simp [OProg.queries]
   · simp [OProg.queries]
-
 private theorem queries_rd_le (H : ByteArray → Digest) (front : ByteArray) (levs : List Lev)
     (w : Nat) (s : Driver) (k : Driver → OProg (Option Decoded)) (B : Nat)
     (hk : ∀ s', ((k s').queries H).length ≤ B) :
@@ -247,7 +209,6 @@ private theorem queries_rd_le (H : ByteArray → Digest) (front : ByteArray) (le
   cases readField front s.cursor.off w with
   | none => simp [OProg.queries]
   | some bs => exact hk _
-
 private theorem queries_posRest_le (H : ByteArray → Digest) (front : ByteArray) (levs : List Lev) (ht : Nat) :
     ∀ (cs : List Nat) (s : Driver) (k : Driver → OProg (Option Decoded)) (B : Nat),
       (∀ s', ((k s').queries H).length ≤ B) →
@@ -259,7 +220,6 @@ private theorem queries_posRest_le (H : ByteArray → Digest) (front : ByteArray
       (fun s' => (primsC front levs).posRest ht cs s' k) (cs.length + B)
       (fun s' => queries_posRest_le H front levs ht cs s' k B hk)
     exact h1.trans (by omega)
-
 theorem queries_itemC_le (H : ByteArray → Digest) (front : ByteArray) (levs : List Lev)
     (item : Item) (s : Driver) (k : Driver → OProg (Option Decoded)) (B : Nat)
     (hk : ∀ s', ((k s').queries H).length ≤ B) :
@@ -327,7 +287,6 @@ theorem queries_itemC_le (H : ByteArray → Digest) (front : ByteArray) (levs : 
               · simp [OProg.queries]
               · exact hk _
             · simp [OProg.queries]
-
 theorem queries_walkC_le (H : ByteArray → Digest) (front : ByteArray) (levs : List Lev) :
     ∀ (sched : List Item) (s : Driver) (k : Driver → OProg (Option Decoded)) (B : Nat),
       (∀ s', ((k s').queries H).length ≤ B) →
@@ -340,7 +299,6 @@ theorem queries_walkC_le (H : ByteArray → Digest) (front : ByteArray) (levs : 
       (fun s' => (primsC front levs).walk levs rest s' k) (qSchedC levs rest + B)
       (fun s' => queries_walkC_le H front levs rest s' k B hk)
     exact Nat.le_trans h1 (by simp [qSchedC, Nat.add_assoc])
-
 theorem queries_VSBcompact (H : ByteArray → Digest) (vk c : Digest) (π : Proof) :
     ((VSBcompact vk c π).queries H).length ≤ qVlvm := by
   unfold VSBcompact VB.bOneB VSBcompactRaw
@@ -371,23 +329,17 @@ theorem queries_VSBcompact (H : ByteArray → Digest) (vk c : Digest) (π : Proo
       · simp [OProg.queries]
     · simp [OProg.queries]
   · simp [OProg.queries]
-
 /-! ## 3. Replay theorem (`VSBcompact_replays`) -/
-
 /-- `raw` agrees with `front` on all 5 non-opening segments. -/
 def FrontMatches (front raw : ByteArray) : Prop :=
   front.size = frontBytes ∧ raw.size = XB.pzB ∧
     ∀ r ∈ regions, raw.extract r.1 r.2.1 = front.extract r.2.2 (r.2.2 + (r.2.1 - r.1))
-
 /-- `raw` agrees with `ops` on all 4 opening frames. -/
 def FramesMatch (ops : Array ByteArray) (raw : ByteArray) : Prop :=
   ops.toList.map ByteArray.size = frameSizes ∧
     ∀ i < 4, ∀ f, frames[i]? = some f → raw.extract f.1 (f.1 + f.2) = ops[i]!
-
 /-! ### ByteArray `extract` helpers -/
-
 theorem digestBytes_size' (d : Digest) : (Lvm.digestBytes d).size = 32 := d.size_toArray
-
 theorem ByteArray.extract_extract (b : ByteArray) (a c d e : Nat) (h : c + e ≤ d - a) (h2 : d ≤ b.size) :
     (b.extract a d).extract c (c + e) = b.extract (a + c) (a + c + e) := by
   apply ByteArray.ext
@@ -398,7 +350,6 @@ theorem ByteArray.extract_extract (b : ByteArray) (a c d e : Nat) (h : c + e ≤
   rw [hm, List.drop_drop]
   have ha : a + c + e - (a + c) = e := by omega
   rw [ha]
-
 theorem ByteArray.extract_append_left_exact (a b : ByteArray) (s e : Nat) (he : e ≤ a.size) :
     (a ++ b).extract s e = a.extract s e := by
   apply ByteArray.ext
@@ -410,7 +361,6 @@ theorem ByteArray.extract_append_left_exact (a b : ByteArray) (s e : Nat) (he : 
   · rw [List.drop_append_of_le_length hle, List.take_append_of_le_length (by rw [List.length_drop]; omega)]
   · have hze : e - s = 0 := by omega
     rw [hze, List.take_zero, List.take_zero]
-
 theorem ByteArray.extract_append_right_exact (a b : ByteArray) (s e : Nat) (hs : a.size ≤ s) :
     (a ++ b).extract s e = b.extract (s - a.size) (e - a.size) := by
   apply ByteArray.ext
@@ -423,31 +373,25 @@ theorem ByteArray.extract_append_right_exact (a b : ByteArray) (s e : Nat) (hs :
   rw [hnil, List.nil_append, hal]
   have hd : e - s = (e - a.size) - (s - a.size) := by omega
   rw [hd]
-
 theorem ByteArray.extract_self (a : ByteArray) : a.extract 0 a.size = a := by
   apply ByteArray.ext
   apply Array.ext'
   simp [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
-
 theorem ByteArray.append_assoc' (a b c : ByteArray) : (a ++ b) ++ c = a ++ (b ++ c) := by
   apply ByteArray.ext; apply Array.ext'
   simp [ByteArray.data_append, Array.toList_append, List.append_assoc]
-
 theorem ByteArray.extract_mid (pre mid suf : ByteArray) :
     (pre ++ mid ++ suf).extract pre.size (pre.size + mid.size) = mid := by
   rw [ByteArray.extract_append_left_exact (pre ++ mid) suf _ _ (by simp [ByteArray.size_append])]
   rw [ByteArray.extract_append_right_exact pre mid _ _ (le_refl _)]
   simp [ByteArray.extract_self]
-
 theorem ByteArray.extract_prefix (pre suf : ByteArray) :
     (pre ++ suf).extract 0 pre.size = pre := by
   rw [ByteArray.extract_append_left_exact pre suf 0 pre.size (le_refl _), ByteArray.extract_self]
-
 theorem ByteArray.extract_suffix (pre suf : ByteArray) :
     (pre ++ suf).extract pre.size (pre.size + suf.size) = suf := by
   rw [ByteArray.extract_append_right_exact pre suf _ _ (le_refl _)]
   simp [ByteArray.extract_self]
-
 theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
     (hf : front.size = frontBytes) (ho : ops.toList.map ByteArray.size = frameSizes) :
     FrontMatches front (weave front ops) ∧ FramesMatch ops (weave front ops) := by
@@ -542,7 +486,6 @@ theorem weave_matches (front : ByteArray) (ops : Array ByteArray)
       have hp : (f0 ++ o0 ++ f1 ++ o1 ++ f2 ++ o2 ++ f3).size = 120424 := by
         simp only [ByteArray.size_append, sf0, so0, sf1, so1, sf2, so2, sf3]
       rw [hw, ← hp, show (15232 : Nat) = o3.size from so3.symm, ByteArray.extract_mid]
-
 theorem readField_eq_raw {front raw : ByteArray} (hM : FrontMatches front raw) {off size : Nat} {bs : ByteArray}
     (hr : readField front off size = some bs) :
     off + size ≤ raw.size ∧ raw.extract off (off + size) = bs := by
@@ -576,7 +519,6 @@ theorem readField_eq_raw {front raw : ByteArray} (hM : FrontMatches front raw) {
         simpa [Nat.add_assoc] using this
       exact ⟨by rw [hM.2.1]; omega, by rw [← hex1, heq, hex2]⟩
     · cases hr
-
 theorem digestAt_eq_of_extract {b : ByteArray} {off : Nat} {d : Digest}
     (hsz : off + 32 ≤ b.size) (heq : b.extract off (off + 32) = Lvm.digestBytes d) :
     Lvm.digestAt b off = d := by
@@ -594,7 +536,6 @@ theorem digestAt_eq_of_extract {b : ByteArray} {off : Nat} {d : Digest}
     rw [getElem!_pos d.toArray.toList i (by simp [d.size_toArray]; omega)]
     rfl
   rw [Lvm.digestAt, Vector.getElem_ofFn, ← h2, h1, h3]
-
 theorem capHit_of_capHitFront {front raw : ByteArray} (hM : FrontMatches front raw)
     {co ht lv p : Nat} {top : Digest} (hc : capHitFront front co ht lv p top = true) :
     Lvm6.V.capHit raw co ht lv p top = true := by
@@ -613,9 +554,7 @@ theorem capHit_of_capHitFront {front raw : ByteArray} (hM : FrontMatches front r
       unfold Lvm6.V.capHit
       simp [hlt, hd]
   · cases hc
-
 /-! ### `encodeOpening` / `encodeOpenings` extraction helpers -/
-
 theorem foldl_append_size (acc : ByteArray) (ds : List Digest) :
     (ds.foldl (fun a d => a ++ Lvm.digestBytes d) acc).size = acc.size + 32 * ds.length := by
   induction ds generalizing acc with
@@ -623,7 +562,6 @@ theorem foldl_append_size (acc : ByteArray) (ds : List Digest) :
   | cons d ds ih =>
     simp only [List.foldl_cons, ih, ByteArray.size_append, digestBytes_size', List.length_cons]
     omega
-
 theorem foldl_append_prefix (acc : ByteArray) (ds : List Digest) :
     (ds.foldl (fun a d => a ++ Lvm.digestBytes d) acc).extract 0 acc.size = acc := by
   induction ds generalizing acc with
@@ -639,7 +577,6 @@ theorem foldl_append_prefix (acc : ByteArray) (ds : List Digest) :
         (by rw [foldl_append_size]; omega)
       simpa using this
     rw [← h2, h1, ByteArray.extract_append_left_exact _ _ _ _ (le_refl _), ByteArray.extract_self]
-
 theorem foldl_append_at (acc : ByteArray) (ds : List Digest) :
     ∀ j < ds.length,
       (ds.foldl (fun a d => a ++ Lvm.digestBytes d) acc).extract (acc.size + 32 * j) (acc.size + 32 * j + 32) =
@@ -671,20 +608,16 @@ theorem foldl_append_at (acc : ByteArray) (ds : List Digest) :
       have ha : acc.size + 32 + 32 * j = acc.size + 32 * (j + 1) := by omega
       rw [ha] at h1
       simpa using h1
-
 theorem encodeOpening_size (p : Prefix) :
     (encodeOpening p).size = p.row.size + 32 * p.siblingsRev.length := by
   unfold encodeOpening
   rw [foldl_append_size, List.length_reverse]
-
 theorem ByteArray.append_empty_left (a : ByteArray) : ByteArray.empty ++ a = a := by
   apply ByteArray.ext; apply Array.ext'
   simp [Array.toList_append]
-
 theorem ByteArray.append_empty_right (a : ByteArray) : a ++ ByteArray.empty = a := by
   apply ByteArray.ext; apply Array.ext'
   simp [Array.toList_append]
-
 theorem foldl_openings_append (acc : ByteArray) (ps : List Prefix) :
     ps.foldl (fun a q => a ++ encodeOpening q) acc =
       acc ++ encodeOpenings ps := by
@@ -695,7 +628,6 @@ theorem foldl_openings_append (acc : ByteArray) (ps : List Prefix) :
     simp only [List.foldl_cons]
     rw [ih (acc ++ encodeOpening p), ih (ByteArray.empty ++ encodeOpening p),
         ByteArray.append_empty_left, ByteArray.append_assoc']
-
 theorem openN_of_prefixes (L : Log) (front raw : ByteArray) (hM : FrontMatches front raw)
     (co ht lv lb : Nat) :
     ∀ (ps : List Prefix) (off : Nat) (k : Nat → List Nat → OProg Bool),
@@ -776,13 +708,10 @@ theorem openN_of_prefixes (L : Log) (front raw : ByteArray) (hM : FrontMatches f
       simp only [Function.comp_apply, Nat.succ_eq_add_one]
       ring
     rw [hlen, hrange]; rfl
-
 /-! ### Step-by-step walk replay from `primsC` to `PN` -/
-
 /-- `ops` is a prefix of `opsAll`. -/
 def IsPrefixArr (ops opsAll : Array ByteArray) : Prop :=
   ops.size ≤ opsAll.size ∧ ∀ i < ops.size, ops[i]! = opsAll[i]!
-
 theorem IsPrefixArr.push_eq {ops opsAll : Array ByteArray} {x : ByteArray}
     (hp : IsPrefixArr (ops.push x) opsAll) :
     IsPrefixArr ops opsAll ∧ ops.size < opsAll.size ∧ opsAll[ops.size]! = x := by
@@ -799,7 +728,6 @@ theorem IsPrefixArr.push_eq {ops opsAll : Array ByteArray} {x : ByteArray}
     rw [getElem!_pos (ops.push x) i (by simp [Array.size_push]; omega),
         getElem!_pos ops i hi, Array.getElem_push_lt hi]
   rw [← h2]; exact h1
-
 /-- Continuation invariant: whenever the compact continuation accepts some `(raw, opsAll, acc)`,
 it satisfies `FrontMatches`, `FramesMatch`, `IsPrefixArr`, and the unpacked continuation accepts on `raw`. -/
 def ContSim (L : Log) (front : ByteArray) (kc : Driver → OProg (Option Decoded))
@@ -808,7 +736,6 @@ def ContSim (L : Log) (front : ByteArray) (kc : Driver → OProg (Option Decoded
     (kc s).runLog L = some (some (raw, opsAll, acc)) →
     FrontMatches front raw ∧ FramesMatch opsAll raw ∧ IsPrefixArr s.openings opsAll ∧
       (kn raw s.cursor).runLog L = some true
-
 private theorem sim_rep (L : Log) (front : ByteArray) (P : Prims StepC) (Q : ByteArray → Prims NStep)
     (hseqP : P.seq = fun a b s k => a s fun s' => b s' k)
     (hskipP : P.skip = fun s k => k s)
@@ -822,7 +749,6 @@ private theorem sim_rep (L : Log) (front : ByteArray) (P : Prims StepC) (Q : Byt
   | m + 1, kc, kn, h => by
     simp only [Prims.rep, hseqP, hseqQ]
     exact hstep _ _ (sim_rep L front P Q hseqP hskipP hseqQ hskipQ fc fn hstep m kc kn h)
-
 private theorem sim_rd (L : Log) (front : ByteArray) (levs : List Lev) (w : Nat)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
     (hk : ContSim L front kc kn) :
@@ -840,7 +766,6 @@ private theorem sim_rd (L : Log) (front : ByteArray) (levs : List Lev) (w : Nat)
     simp only [PN]
     rw [if_neg (by omega), hex]
     exact hkn
-
 private theorem sim_draw (L : Log) (front : ByteArray) (levs : List Lev)
     (chk : Nat → Bool) (upd : List Nat → Nat → List Nat)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
@@ -862,7 +787,6 @@ private theorem sim_draw (L : Log) (front : ByteArray) (levs : List Lev)
       exact hkn
     · simp [OProg.runLog] at hrest
   · simp [OProg.runLog] at hrun
-
 private theorem sim_posRest (L : Log) (front : ByteArray) (levs : List Lev) (ht : Nat) :
     ∀ cs kc kn, ContSim L front kc kn →
       ContSim L front (fun s => (primsC front levs).posRest ht cs s kc)
@@ -871,7 +795,6 @@ private theorem sim_posRest (L : Log) (front : ByteArray) (levs : List Lev) (ht 
   | c :: cs, kc, kn, h => by
     simp only [Prims.posRest, primsC, PN]
     exact sim_draw L front levs tt (addPs ht c) _ _ (sim_posRest L front levs ht cs kc kn h)
-
 private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : Item)
     (kc : Driver → OProg (Option Decoded)) (kn : ByteArray → NS → OProg Bool)
     (hk : ContSim L front kc kn) :
@@ -980,7 +903,6 @@ private theorem sim_item (L : Log) (front : ByteArray) (levs : List Lev) (it : I
                 rw [hlenEq, ← hOutRec]
                 exact hkn
             · simp [OProg.runLog] at hcont
-
 theorem sim_walk (L : Log) (front : ByteArray) (levs : List Lev) :
     ∀ sched kc kn, ContSim L front kc kn →
       ContSim L front (fun s => (primsC front levs).walk levs sched s kc)
@@ -989,7 +911,6 @@ theorem sim_walk (L : Log) (front : ByteArray) (levs : List Lev) :
   | it :: rest, kc, kn, h => by
     simp only [Prims.walk, primsC, PN]
     exact sim_item L front levs it _ _ (sim_walk L front levs rest kc kn h)
-
 /-- Helper: replay `verifyCompactWith` for an abstract decision function `F` (avoids unfolding `FBcB`). -/
 theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool) (vk c : Digest) (π : Proof)
     (dec : Decoded) (hszπ : π.size = pzBC) (hb1 : (Lvm.u64At π 8 == 1) = true)
@@ -1105,7 +1026,6 @@ theorem verifyCompactWith_replays (L : Log) (F : ByteArray → List NV → Bool)
       exact hdrive
     · simp [OProg.runLog] at hver
   · simp [OProg.runLog] at hver
-
 /-- **Main replay theorem for `VSBcompact`**: every proof accepted by `VSBcompact` on log `L`
 has exact size `pzBC` and yields a canonical unpacked `raw` proof of size `pzB` sharing the
 exact same 5 front segments and accepted by `VSBdeployed` on the same log `L`. -/
@@ -1141,5 +1061,4 @@ theorem VSBcompact_replays (L : Log) (vk c : Digest) (π : Proof)
       · simp [OProg.runLog] at hacc
     · simp [OProg.runLog] at hacc
   · simp [OProg.runLog] at hacc
-
 end Lvm6.CompactB

@@ -1,25 +1,17 @@
--- New for lvm6 K1: T2 `treeSpec` — the tree batch (`FORMAT6.md` §6.2 rows 1–10) in the doom calculus,
--- assembled from the front (`Lvm6KFront`), the head (`headSpec`) and the input end (`treeEndSpec`).
 import Lvm6KFront
 import Lvm6KEnd
 import Lvm6KBridge
-
 /-!
 # `treeSpec`
-
 **`treeSpec (κ) (h5 : 5 ≤ κ) (h29 : κ ≤ 29) : TreeSpecStmt κ`.** The bound `κ ≤ 29` is the wiring point's
 group: `ρ ∈ E^(κ−1)` at grind 5 fits `εS` iff `8·(κ−1) ≤ 7·2^5` (`P18` has `κ = 19`).
-
 Steps (`κ = P + 4`, `N = P + 3`): `δ` (moves); `ρ` (`gPointSpec`, alive `AliveR`, from `TreeOkG ∧ R` by
 `treeOkG_of_aliveR`); `D^b` (moves); `u` (`doomE2SampleSpec`, `aliveU_escape`); `o₄ … o₂₄` (moves);
 `headSpec` at slots `8 + ℓ` on the inputs `Itree`; `treeEndSpec`; the claims `treeCols` from `WireOk`,
 `RootOk` (`stepMle_boolpt`) and the middle word claim.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.K
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (Shape statesOfS laneWord segStateS roundsFrom)
@@ -28,9 +20,7 @@ open Lvm.ASM (εS)
 open RecursionFast
 open Finset
 open scoped ENNReal
-
 variable {β : Type} {C : List Ev → Set β} [Finite β]
-
 /-- `n + 1` `K` words keep doom; lead `0`. -/
 noncomputable def kReadsSpec (hst : Stable C) (A : β → Prop) {T : ℝ≥0∞} (hT : T ≤ εS) :
     (n : ℕ) → Spec (kReads (n + 1)) (Doomed C A) (fun xs h ↦ xs.length = n + 1 ∧ Doomed C A h) εS 0 T
@@ -43,14 +33,12 @@ noncomputable def kReadsSpec (hst : Stable C) (A : β → Prop) {T : ℝ≥0∞}
       ((kReadsSpec hst A hT n).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl).bind'
         fun xs ↦ (Spec.ret (x.limb 0 :: xs)).mono (fun _ h ↦ ⟨by simp [h.1], h.2⟩)
           (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- The wiring point's group fits `εS` for `κ ≤ 29`. -/
 theorem grp_rho {c : ℕ} (hc : c ≤ 28) : grpEps 1 c 5 ≤ epsS := by
   unfold grpEps epsS
   have : (c : ℚ) ≤ 28 := by exact_mod_cast hc
   calc (1 : ℚ) * c / 2 ^ (128 + 5) ≤ 1 * 28 / 2 ^ (128 + 5) := by gcongr
     _ ≤ 7 / 2 ^ 131 := by norm_num
-
 /-- `treeProg (P + 4)` with the arithmetic done. -/
 def treeProgFlat (P : ℕ) : VerifierProgram TreeOut :=
   kReads (3 + 1) >>= fun δ ↦
@@ -61,18 +49,14 @@ def treeProgFlat (P : ℕ) : VerifierProgram TreeOut :=
   kHead6 P 8 (u :: ρ) (oLow u dd ++ o') >>= fun hd ↦
   treeEnd6 P hd.claim >>= fun en ↦
   pure ⟨δ, ρ, dd, u, oLow u dd ++ o', hd, en⟩
-
 theorem treeProg_flat (P : ℕ) : treeProg (P + 4) = treeProgFlat P := rfl
-
 theorem outW_segState {κ : ℕ} (Q : Stack) (x l : ℕ) :
     laneWord (segStateS Shape.v1 (Itree κ Q) 1 12 x) l = outW κ Q x l := by
   simp [segStateS, Itree, outW, Shape.v1]
   rfl
-
 theorem oLow_append_getD (u : E2) (dd o' : List E2) {m : ℕ} (hm : m < 4) :
     (oLow u dd ++ o').getD m 0 = (oLow u dd).getD m 0 := by
   rw [List.getD_append _ _ _ _ (by simp [oLow, hm])]
-
 theorem treeCols_inv {P : ℕ} {Q : Stack} {h : Digest} {out : TreeOut}
     (hc : ∀ c ∈ treeCols (P + 4) h out, ColTrue (P + 4 + 6) Q c) :
     WireOk (P + 3 + 1) Q out.δ out.ρ out.dd ∧ RootOk (P + 3 + 1) Q h ∧
@@ -98,7 +82,6 @@ theorem treeCols_inv {P : ℕ} {Q : Stack} {h : Digest} {out : TreeOut}
   have := hB m hm
   rw [stepMle_boolpt Q (Nat.two_pow_pos _) (by omega), zero_add] at this
   exact kF_inj this
-
 open Classical in
 /-- **T2 at `2^(P+4)` rows.** -/
 noncomputable def treeSpecW (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (stk : β → Stack)
@@ -157,15 +140,12 @@ noncomputable def treeSpecW (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1
   else Spec.dead.mono (fun _ hd' ↦ hdd hd'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd' ↦ hρ hd'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd' ↦ hδ hd'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- **T2, `treeSpec`**: the tree batch for `5 ≤ κ ≤ 29` (`P18`: `κ = 19`). -/
 theorem treeSpec (κ : ℕ) (h5 : 5 ≤ κ) (h29 : κ ≤ 29) : TreeSpecStmt κ := by
   intro β _ C hst hcard stk h R T hT
   obtain ⟨P, rfl⟩ : ∃ P, κ = P + 4 := ⟨κ - 4, by omega⟩
   exact ⟨treeSpecW hst hcard stk h R hT P (by omega) (by omega)⟩
-
 /-! ## In WP S's form (`Stmt.treeSpec`) -/
-
 /-- The tree phase in WP S's form for the shapes `treeSpec` covers (`M = logN + 7`,
 `4 ≤ logN ≤ 28`; `P18`: `logN = 18`). Versioned addition to `treeProgS` (whose bridge assumes
 `treeSpec` at every `κ`; the wiring group fits `εS` only for `κ ≤ 29`). -/
@@ -173,7 +153,6 @@ def treeProgS29 (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VerifierProgram Lvm6.TreeOut 
   if sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 28 then
     treeProg (sh.logN + 1) >>= fun out ↦ pure (toS (sh.logN + 1) x.h out)
   else VerifierProgram.fail
-
 /-- **T2 in WP S's form**: `Stmt.treeSpec treeProgS29`. -/
 theorem treeSpecS : Stmt.treeSpec treeProgS29 := by
   intro sh x
@@ -192,5 +171,4 @@ theorem treeSpecS : Stmt.treeSpec treeProgS29 := by
   · simp only [treeProgS29, if_neg hs]
     intro C R G _ _
     exact ⟨Spec.fail⟩
-
 end Lvm6.K

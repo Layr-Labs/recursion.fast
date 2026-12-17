@@ -1,7 +1,3 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- New for lvm2 (WP AC-THM). STATEMENT FROZEN 2026-11-13; proved [AC-THM-INC-A] with `Lvm6AffHF`.
--- Not imported by any submission root until the integration roll. Part of the bespoke replacement for
--- ArkLib's incidence count; see `Lvm6AffIncid` and docs/lvm2/stages/AC-THM.md §2.
 import Mathlib.RingTheory.Nullstellensatz
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.RingTheory.MvPolynomial.Basic
@@ -9,15 +5,10 @@ import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
 import Lvm6AffHF
-
 /-! # Refined Bézout on a curve of `K³` (affine Hilbert functions) -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner.Incid
-
 open MvPolynomial Finset
-
 variable {K : Type*} [Field K]
-
 /-- `K[Y, V, Z]_{≤ t}` has dimension `C(t + 3, 3)`: `6 · dim = (t + 1)(t + 2)(t + 3)`. -/
 theorem six_mul_finrank_restrictTotalDegree (t : ℕ) :
     6 * Module.finrank K (restrictTotalDegree (Fin 3) K t) = (t + 1) * (t + 2) * (t + 3) := by
@@ -53,7 +44,6 @@ theorem six_mul_finrank_restrictTotalDegree (t : ℕ) :
       rw [h]; ring_nf
     rw [h6]
     ring
-
 /-- The second difference of `dim K[Y, V, Z]_{≤ s}`, with slack: the Hilbert function of a complete
 intersection of degrees `a`, `b` is at most `a b (s + 2)`. -/
 theorem finrank_restrictTotalDegree_second_diff {a b s : ℕ} (h : a + b ≤ s) :
@@ -76,7 +66,6 @@ theorem finrank_restrictTotalDegree_second_diff {a b s : ℕ} (h : a + b ≤ s) 
   refine Nat.le_of_mul_le_mul_left ?_ (Nat.succ_pos 5)
   rw [Nat.mul_add, Nat.mul_add, Nat.mul_add, h0, h1, h2, h3, ← key]
   exact Nat.le_add_right _ _
-
 /-- **Refined Bézout on a curve of `K³`** [AC-THM-INC-A]. Let `r` be irreducible with `r ∤ G`. Every
 finite set of points on `G' = 0` that lie on the saturation `(r, G) : G'^∞` (every `y` with
 `G'^N y ∈ (r, G)` for some `N` vanishes there) has at most `deg r · deg G · deg G'` points. In
@@ -112,7 +101,6 @@ theorem card_le_of_sat (r G G' : MvPolynomial (Fin 3) K) (hr : Irreducible r) (h
     exact ⟨N + 1, by rw [pow_succ, mul_assoc]; exact hN⟩
   have hIJ : Ideal.span {r, G} ≤ HF.sat (Ideal.span {r, G}) G' := fun y hy =>
     ⟨0, by rw [pow_zero, one_mul]; exact hy⟩
-  -- `J = (r, G) : G'^∞`; Hilbert functions of `J` and `J + (G')` (`HF.card_le_of_hilbert`).
   refine HF.card_le_of_hilbert (s₁ := r.totalDegree + b)
     (fun t => Module.finrank K (restrictTotalDegree (Fin 3) K t))
     (fun t => Module.finrank K (HF.low (HF.sat (Ideal.span {r, G}) G') t))
@@ -137,5 +125,4 @@ theorem card_le_of_sat (r G G' : MvPolynomial (Fin 3) K) (hr : Irreducible r) (h
     obtain ⟨c, rfl⟩ := Ideal.mem_span_singleton'.1 hy₂
     rw [eval_add, eval_mul, (hS x hx).1, mul_zero, add_zero]
     exact (hS x hx).2 y₁ hy₁
-
 end LeanVM.Protocol.Whir.AffineCombiner.Incid

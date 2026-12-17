@@ -1,7 +1,3 @@
--- new for lvm (AC-S, BLUEPRINT §12.6 `accSpec`): phase 3b of the lvm instance from the table seam
--- (WP-2's `TablePost`, with `AccOk acc_in` carried in the candidates) to WP-9b's `TablePostC`; then
--- with the bus and table phases (WP-9b's `lbusTableSpec`), as WP-9b's `lbusTableCheckSpec` composes
--- them with `tableCheckSpec` (`LvmM3Mid`). The good-branch lemma follows WP-9b's `derived_holds`.
 import LvmM3Mid
 import LvmAccSpec
 import LvmDecide
@@ -10,21 +6,13 @@ import LvmM3FidFix
 import LvmQLinkArith
 import LvmM3FidFixC
 import LvmM3FidNative
-
--- ===== merged from `LvmAccSpecPhi` (GOLF module merge: `LvmAccSpecPhi.lean` is now a stub importing `LvmAccSpecT`) =====
 section
--- new for lvm (AC-S, BLUEPRINT §12.2): `Φ` as a multilinear extension. Built on WP-10's `Loop.mle`
--- rules (`mle_split`, `mle_congr`, `mle_const`, `mle_eq_sum`), WP-9b's `toExt3_mle_fixed` and
--- `FixOk`, QL's `eqKernel_getD` (`LvmQLinkArith`) and AC-V's `fixColsR`/`PhiC` (`LvmDecide*`).
-
 /-!
 # `Φ` is a multilinear polynomial in `D = τ* + dk` variables
-
 BLUEPRINT §12.2: `Φ(x, k) = F_k(x mod 2^{τ_k})` for `k < nFix`, `0` otherwise, on `{0,1}^D`
 (`x` the low `τ*` bits). Its extension is `Φ̃(p, κ) = Σ_k eq(κ, k)·F̃_k(p.take τ_k)`, which is how
 AC-V's executable `PhiC` computes it (one sweep of the closed forms, then a dot product with
 `eqKernel κ`).
-
 * `PhiF cs τs pt`: that evaluator over any column list (`PhiC P (M3.real P tabs) pub = PhiF
   (fixColsR …) P.tableRounds`, `phiC_real`); `phiCells`: `Φ`'s cells;
 * **`phiF_eq_mle`**: when every closed form is its cells' extension and `nFix ≤ 2^dk`, `PhiF` is
@@ -34,19 +22,14 @@ AC-V's executable `PhiC` computes it (one sweep of the closed forms, then a dot 
   instance, from WP-9b's `FixOk` of the sumcheck tables;
 * **`lineDeg_phiE`**: `Φ̃ ∘ line` has degree at most `D` (`lineDeg_mle`).
 -/
-
 namespace Lvm.Acc
-
 open LeanVM.Parameters LeanVM.Protocol CompPoly CMlPolynomialEval Finset
 open Lvm.Loop (mle eqW)
 open Lvm.M3 (FixCol fixColsR fixValsR sumcheckTabs Tab ColSrc FixOk fixedColumn)
 open LeanVM.Protocol.EndToEnd.Front (vecOf)
 open LeanVM.Protocol.KeccakGkr (eqAt eqAt_cons eqKernel_length eqKernel_getD)
-
 /-! ## Sums of lists -/
-
 theorem foldl_add_sum (l : List FE) (a : FE) : l.foldl (· + ·) a = a + l.sum := Lvm.M3.foldl_add_acc l a
-
 /-- `dot` of a long list with a short one: the sum over the short one. -/
 theorem dot_eq_sum_fe : ∀ (l r : List FE), r.length ≤ l.length →
     Lvm.dot l r = ∑ j ∈ range r.length, l.getD j 0 * r.getD j 0
@@ -57,27 +40,22 @@ theorem dot_eq_sum_fe : ∀ (l r : List FE), r.length ≤ l.length →
     simp only [Lvm.dot, List.zipWith_cons_cons, List.foldl_cons, zero_add, foldl_add_sum] at ih ⊢
     rw [ih, List.length_cons, Finset.sum_range_succ']
     simp [add_comm]
-
 /-- **`dot (eqKernel κ) v`** is the `eq(κ, ·)`-weighted sum of `v`. -/
 theorem dot_eqKernel_fe (κ v : List FE) (hv : v.length ≤ 2 ^ κ.length) :
     Lvm.dot (Lvm.eqKernel κ) v = ∑ j ∈ range v.length, eqW κ j * v.getD j 0 := by
   rw [dot_eq_sum_fe _ _ (by rw [Lvm.Q1.eqKernel_length_lk]; exact hv)]
   refine Finset.sum_congr rfl fun j hj ↦ ?_
   rw [Lvm.Q1.eqKernel_getD κ (lt_of_lt_of_le (mem_range.mp hj) hv)]
-
 /-! ## `Φ` over a column list -/
-
 /-- **`Φ̃` over a column list** (AC-V's `PhiC`): the closed forms at `p.take τ_k`, `p` the first
 `τs` coordinates, dotted with `eq(κ, ·)`, `κ` the rest. -/
 def PhiF (cs : List FixCol) (τs : ℕ) (pt : List FE) : FE :=
   Lvm.dot (Lvm.eqKernel (pt.drop τs)) (cs.map fun c ↦ c.ev ((pt.take τs).take c.τ))
-
 /-- **`Φ`'s cells**: cell `x + 2^τs·k` is column `k`'s cell `x mod 2^{τ_k}`, `0` past the columns. -/
 def phiCells (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs : ℕ) (n : ℕ) : FK :=
   match cs[n / 2 ^ τs]? with
   | some c => cell c ((n % 2 ^ τs) % 2 ^ c.τ)
   | none => 0
-
 /-- A column read modulo `2^τ` has the extension of its first `2^τ` cells at the first `τ`
 coordinates. -/
 theorem mle_mod (r : List FE) {τ : ℕ} (hτ : τ ≤ r.length) (u : ℕ → FE) :
@@ -90,7 +68,6 @@ theorem mle_mod (r : List FE) {τ : ℕ} (hτ : τ ≤ r.length) (u : ℕ → FE
       rw [ht] at hx
       rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx]]
   exact Lvm.Loop.mle_const _ _
-
 /-- **`Φ̃` is the multilinear extension of `Φ`'s cells**, when every closed form is its cells'
 extension at its height (`hev`, WP-9b's `FixOk`), every height is at most `τs`, and the columns
 fit `2^dk`. -/
@@ -130,15 +107,12 @@ theorem phiF_eq_mle (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : 
           simp only [phiCells, hdiv x hx, List.getElem?_eq_none (show cs.length ≤ y by omega),
             Lvm.M3.ofK_zero']]
       exact Lvm.Loop.mle_const _ _
-
 /-- `Φ`'s fixed column on `D = τs + dk` variables. -/
 def phiCol (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : ℕ) : Column (τs + dk) :=
   fixedColumn (τs + dk) (phiCells cs cell τs)
-
 /-- `Φ̃` read over `E` (the DSL's evaluator: the executable one through `FE.toExt3`). -/
 def phiE (cs : List FixCol) (τs : ℕ) (pt : List E) : E :=
   FE.toExt3 (PhiF cs τs (pt.map FE.ofExt3))
-
 /-- **`Φ̃` over `E` is `eval₂Mle` of `Φ`'s column** (CompPoly's multilinear extension). -/
 theorem phiE_eq_eval₂Mle (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : ℕ)
     (hτ : ∀ c ∈ cs, c.τ ≤ τs)
@@ -147,7 +121,6 @@ theorem phiE_eq_eval₂Mle (cs : List FixCol) (cell : FixCol → ℕ → FK) (τ
     phiE cs τs pt = eval₂Mle (phiCol cs cell τs dk).values (algebraMap K E) (vecOf (τs + dk) pt) := by
   rw [phiE, phiF_eq_mle cs cell τs dk hτ hev hn _ (by simpa using hpt), phiCol,
     ← Lvm.M3.toExt3_mle_fixed, LeanVM.Protocol.EndToEnd.Front.toList_vecOf _ hpt]
-
 /-- **`Φ̃ ∘ line` has degree at most `D`** (BLUEPRINT §12.6, the `t` step's `D/|E|`). -/
 theorem lineDeg_phiE (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : ℕ)
     (hτ : ∀ c ∈ cs, c.τ ≤ τs)
@@ -157,15 +130,12 @@ theorem lineDeg_phiE (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk :
   obtain ⟨g, hg, hgv⟩ := lineDeg_mle (phiCol cs cell τs dk) a b ha hb
   refine ⟨g, hg, fun t ↦ ?_⟩
   rw [hgv, phiE_eq_eval₂Mle cs cell τs dk hτ hev hn _ (by rw [length_line, ha, hb, min_self])]
-
 /-! ## The real instance: `PhiC = eval₂Mle Φ` -/
-
 /-- A fixed column's cells, read off the tables (`0` if the column is not fixed). -/
 def cellOf (T : List Tab) (c : FixCol) : ℕ → FK :=
   match T[c.tab]?.bind fun t ↦ t.cols[c.col]? with
   | some (.fix f _) => f
   | _ => fun _ ↦ 0
-
 /-- Every column of `fixCols` is a fixed column of its table, with the table's height and the
 column's closed form. -/
 theorem mem_fixColsR {T : List Tab} {pubTab : ℕ} {c : FixCol} (hc : c ∈ fixColsR T pubTab) :
@@ -185,7 +155,6 @@ theorem mem_fixColsR {T : List Tab} {pubTab : ℕ} {c : FixCol} (hc : c ∈ fixC
     have hcell : cellOf T ⟨j, t.τ, i, e⟩ = f := by simp [cellOf, ht, hs]
     rw [hcell]
     exact List.mem_of_getElem? hs
-
 /-- `FixOk` of the tables gives every column of `fixCols` its cells' extension. -/
 theorem fixCols_ev {T : List Tab} (pubTab : ℕ) (hfix : FixOk T) :
     ∀ c ∈ fixColsR T pubTab, ∀ r : List FE, r.length = c.τ →
@@ -193,18 +162,15 @@ theorem fixCols_ev {T : List Tab} (pubTab : ℕ) (hfix : FixOk T) :
   intro c hc r hr
   obtain ⟨t, ht, hτ, hm⟩ := mem_fixColsR hc
   exact hfix t ht _ _ hm r (hτ ▸ hr)
-
 theorem fixCols_τ {T : List Tab} (pubTab τs : ℕ) (hτ : ∀ t ∈ T, t.τ ≤ τs) :
     ∀ c ∈ fixColsR T pubTab, c.τ ≤ τs := by
   intro c hc
   obtain ⟨t, ht, he, -⟩ := mem_fixColsR hc
   exact he ▸ hτ t ht
-
 /-- The executable `PhiC` of the real instance is `PhiF` of its `fixCols`. -/
 theorem phiC_real (P : Params) (tabs : Pub → List Tab) (pub : Pub) (pt : List FE) :
     PhiC P (M3.real P tabs) pub pt = PhiF (fixColsR (sumcheckTabs (tabs pub)) P.pubTab) P.tableRounds pt :=
   rfl
-
 /-- **`PhiC = eval₂Mle Φ`** (BLUEPRINT §12.6) for the real instance: from WP-9b's `FixOk` of the
 sumcheck tables, their heights at most `tableRounds`, and `nFix ≤ 2^accLog`, at a point of
 `tableRounds + accLog` coordinates (`= accVars` under `fitsR`). -/
@@ -218,9 +184,7 @@ theorem phiC_eq_eval₂Mle (P : Params) (tabs : Pub → List Tab) (pub : Pub)
         (cellOf (sumcheckTabs (tabs pub))) P.tableRounds P.accLog).values (algebraMap K E)
         (vecOf _ pt) :=
   phiE_eq_eval₂Mle _ _ _ _ (fixCols_τ _ _ hτ) (fixCols_ev _ hfix) hn pt hpt
-
 /-! ## The instance's `AccHyp`: the fold identity -/
-
 /-- `dot` of a long list with a short one over `E`. -/
 theorem dot_eq_sum_e : ∀ (l r : List E), r.length ≤ l.length →
     Verifier.dot l r = ∑ j ∈ range r.length, l.getD j 0 * r.getD j 0
@@ -235,18 +199,15 @@ theorem dot_eq_sum_e : ∀ (l r : List E), r.length ≤ l.length →
     simp only [Verifier.dot, List.zipWith_cons_cons, zero_add, hf, List.sum_cons] at ih ⊢
     rw [ih, List.length_cons, Finset.sum_range_succ']
     simp [add_comm]
-
 /-- **`dot (eqKernel κ) v` over `E`** is the `eq(κ, ·)`-weighted sum of `v`. -/
 theorem dot_eqKernel_e (κ v : List E) (hv : v.length ≤ 2 ^ κ.length) :
     Verifier.dot (Verifier.eqKernel κ) v = ∑ j ∈ range v.length, eqAt κ j * v.getD j 0 := by
   rw [dot_eq_sum_e _ _ (by rw [eqKernel_length]; exact hv)]
   refine Finset.sum_congr rfl fun j hj ↦ ?_
   rw [eqKernel_getD, if_pos (lt_of_lt_of_le (mem_range.mp hj) hv)]
-
 theorem toExt3_sum (s : Finset ℕ) (f : ℕ → FE) :
     FE.toExt3 (∑ k ∈ s, f k) = ∑ k ∈ s, FE.toExt3 (f k) :=
   map_sum FE.ringEquivExt3 f s
-
 /-- The executable equality weight read over `E`. -/
 theorem toExt3_eqW : ∀ (l : List E) (w : ℕ), FE.toExt3 (eqW (l.map FE.ofExt3) w) = eqAt l w
   | [], _ => by simp [eqW]
@@ -255,14 +216,12 @@ theorem toExt3_eqW : ∀ (l : List E) (w : ℕ), FE.toExt3 (eqW (l.map FE.ofExt3
     split_ifs
     · simp
     · rw [FE.toExt3_sub, FE.toExt3_one, FE.toExt3_ofExt3, CharTwo.sub_eq_add]
-
 /-- The fixed claims' errors: claim value minus closed form at the table point, `0` past the
 columns. -/
 def deltaOf (cs : List FixCol) (vs r : List E) (w : ℕ) : E :=
   if h : w < cs.length then
     vs.getD w 0 - FE.toExt3 ((cs[w]'h).ev ((r.map FE.ofExt3).take (cs[w]'h).τ))
   else 0
-
 /-- **The instance's `AccHyp`**: `Φ = phiE cs τs` (the executable `PhiC`), `y_own = dot (eqKernel κ) vs`
 (the sent evaluations of `fixCols`), `b(κ) = r ++ κ` with `|r| = τs`, `|a| = D = τs + dk`. -/
 theorem accHyp_phi (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : ℕ)
@@ -291,68 +250,48 @@ theorem accHyp_phi (cs : List FixCol) (cell : FixCol → ℕ → FK) (τs dk : �
     have hw' := mem_range.mp hw
     rw [FE.toExt3_mul, toExt3_eqW, deltaOf, dif_pos hw', mul_sub,
       List.getD_eq_getElem (cs.map _) _ (by simpa using hw'), List.getElem_map]
-
 end Lvm.Acc
 end
--- ===== end of `LvmAccSpecPhi` =====
-
--- ===== merged from `LvmAccSpecRet` (GOLF module merge: `LvmAccSpecRet.lean` is now a stub importing `LvmAccSpecT`) =====
 section
--- new for lvm (AC-S): what the table phase returns, for phase 3b's claim lookups. Adapted from
--- WP-16b's `retOK_tableTermsClaims`/`retOK_tableSumcheckClaims` (lvm/CERT `LvmCertSMid3Tab`), with
--- the sumcheck point kept and the columns' order tracked; WP-9b's `base_eq` (`LvmM3FidFixC`).
-
 /-!
 # The table phase's claims: one per column, in column order, at prefixes of one point
-
 Phase 3b (AC-N's DSL instance in `midS`) reads a fixed column's sent evaluation as the first claim
 on its global column (`find?`) and the table point as the longest claim point. Both read the
 claims the table sumcheck returned; **`retOK_lvmBusTableProg`**: every return `cl` of WP-9b's
 `lvmBusTableProg` on tables `T` has
-
 * strictly increasing columns (`Pairwise (· < ·)`), so a column has at most one claim;
 * every claim on global column `base_j + i` (`i < w_j`) at `pt.take τ_j`, for one point `pt` of
   `max τ` coordinates;
 * a claim at `pt` itself when some table of maximal height has a column.
 -/
-
 namespace Lvm.Acc
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Sound
 open Lvm.M3 (Tab vTable vTables vLayout busResV lvmBusTableProg)
-
 /-- Table `k`'s first global column, continued past the last table. -/
 def bnd (T : List Tab) (k : ℕ) : ℕ := globalColumnCount + ((T.map (·.w)).take k).sum
-
 theorem bnd_succ (T : List Tab) {k : ℕ} (hk : k < T.length) :
     bnd T (k + 1) = bnd T k + T[k].w := by
   rw [bnd, bnd, List.sum_take_succ _ _ (by simpa using hk), List.getElem_map]; ring
-
 theorem base_bnd (T : List Tab) {k : ℕ} (hk : k < T.length) :
     (globalColumnBases (vTables T)).getD k 0 = bnd T k := Lvm.M3.base_eq T hk
-
 /-- A claim of table `j`'s column `i` at `pt.take τ_j`. -/
 def ClaimOf (T : List Tab) (pt : List E) (c : ColumnClaim) : Prop :=
   ∃ j i, ∃ hj : j < T.length, i < T[j].w ∧ c.column = bnd T j + i ∧ c.point = pt.take T[j].τ
-
 /-- **The shape of the table phase's claims.** -/
 def ClaimShape (T : List Tab) (cl : List ColumnClaim) : Prop :=
   (cl.map (·.column)).Pairwise (· < ·) ∧
     ∃ pt : List E, pt.length = (T.map (·.τ)).foldl max 0 ∧ (∀ c ∈ cl, ClaimOf T pt c) ∧
       ((∃ t ∈ T, t.τ = (T.map (·.τ)).foldl max 0 ∧ 0 < t.w) → ∃ c ∈ cl, c.point = pt)
-
 /-- The rows of the table loop from table `k` on. -/
 def RowsFrom (T : List Tab) (k : ℕ) (rows : List (Verifier.Table × ℕ × List Verifier.Form × E)) : Prop :=
   ∀ m (hm : m < rows.length), ∃ hk : k + m < T.length,
     rows[m].1 = vTable (k + m) T[k + m] ∧ rows[m].2.1 = T[k + m].τ
-
 theorem rowsFrom_tail {T : List Tab} {k : ℕ} {r : Verifier.Table × ℕ × List Verifier.Form × E}
     {rows : List (Verifier.Table × ℕ × List Verifier.Form × E)} (h : RowsFrom T k (r :: rows)) :
     RowsFrom T (k + 1) rows := fun m hm ↦ by
   obtain ⟨hk, h1, h2⟩ := h (m + 1) (by simp; omega)
   exact ⟨by omega, by simpa [Nat.add_assoc, Nat.add_comm 1 m] using h1,
     by simpa [Nat.add_assoc, Nat.add_comm 1 m] using h2⟩
-
 /-- New claims of one row: columns `base + i`, increasing. -/
 theorem pairwise_newCols (base : ℕ) (evs : List E) (pt : List E) (h : ℕ) :
     ((evs.zipIdx.map fun (x : E × ℕ) ↦ (⟨base + x.2, pt.take h, x.1⟩ : ColumnClaim)).map
@@ -362,7 +301,6 @@ theorem pairwise_newCols (base : ℕ) (evs : List E) (pt : List E) (h : ℕ) :
   simp only [List.length_map, List.length_zipIdx] at hi hj
   simp [List.getElem_map, List.getElem_zipIdx]
   omega
-
 open LeanVM.Protocol.Compile in
 /-- **The table loop's returns** (adapted from WP-16b's `retOK_tableTermsClaims`). -/
 theorem retOK_terms (T : List Tab) (cp fp pt : List E) (F : Prop) :
@@ -414,7 +352,6 @@ theorem retOK_terms (T : List Tab) (cp fp pt : List E) (F : Prop) :
             simp [List.getElem?_eq_getElem h0, List.getD_eq_getElem _ _ h0]
           · exact List.take_of_length_le hle
         · exact .inr ⟨m, by simpa using hm, by simpa using hle, by simpa using hwp⟩
-
 theorem length_tableWeights (hs : List ℕ) (e p : List E) :
     (Verifier.tableWeights hs e p).length = hs.length := by
   unfold Verifier.tableWeights
@@ -426,11 +363,9 @@ theorem length_tableWeights (hs : List ℕ) (e p : List E) :
   induction l with
   | nil => intro w hw; exact hw
   | cons x l ih => intro w hw; exact ih _ (by simp [hw])
-
 theorem getElem_vTables' (T : List Tab) (m : ℕ) (hm : m < (vTables T).length) :
     (vTables T)[m] = vTable m (T[m]'(by simpa using hm)) := by
   simp [vTables, List.getElem_zipIdx]
-
 open LeanVM.Protocol.Compile in
 /-- The table sumcheck's returns (adapted from WP-16b's `retOK_tableSumcheckClaims`). -/
 theorem retOK_tsc (T : List Tab) (forms : List (List Verifier.Form)) (cp fp eqp : List E)
@@ -462,7 +397,6 @@ theorem retOK_tsc (T : List Tab) (forms : List (List Verifier.Form)) (cp fp eqp 
       simpa [vTable, Table.width] using htw
   · obtain ⟨final, cl⟩ := y
     refine RetOK.bind_true fun _ ↦ RetOK.ret ⟨hy.1, ch.reverse, by simp [hx], hy.2.1, hy.2.2⟩
-
 open LeanVM.Protocol.Compile in
 /-- **Every return of WP-9b's bus and table phases has `ClaimShape`.** -/
 theorem retOK_lvmBusTableProg (T : List Tab) (μ : ℕ) :
@@ -474,23 +408,13 @@ theorem retOK_lvmBusTableProg (T : List Tab) (μ : ℕ) :
   refine (retOK_tsc T _ _ _ _ _ (by simp [Lvm.M3.busResV, Lvm.M3.busFinalV])).bind
     fun cl hcl ↦ RetOK.ret ?_
   simpa [Lvm.M3.busResV, Lvm.M3.busFinalV, ClaimShape] using hcl
-
 end Lvm.Acc
 end
--- ===== end of `LvmAccSpecRet` =====
-
--- ===== merged from `LvmAccSpecL` (GOLF module merge: `LvmAccSpecL.lean` is now a stub importing `LvmAccSpecT`) =====
 section
--- new for lvm (AC-S): phase 3b of the lvm instance on the wire (AC-N's proposed DSL instance, its
--- bodies), and why its pass means the table seam's fixed claims hold. The proof pattern of the
--- last step is WP-9b's `derived_holds` (`LvmM3FidFixC`).
-
 /-!
 # Phase 3b of the lvm instance
-
 Over `E` (executable forms through `FE.toExt3`/`FE.ofExt3`, as WP-9b's `fixedEvalV`), on the claims `cl`
 the table phase returned, for the sumcheck tables `T`:
-
 * `claimAt cl n`: the first claim on global column `n`; `gcol T c`: a `fixCols` column's number;
 * `pubOkV`: `PUB`'s value column (table `pubTab`, column 0) has `pubEval` of the header lanes;
 * `yOwnV`: `dot (eqKernel κ) (v_fix)`; `tablePointV`: the longest claim point (AC-V's `tablePoint`);
@@ -500,49 +424,37 @@ the table phase returned, for the sumcheck tables `T`:
 * **`holds_of_good`**: if the phase's checks can all pass (`AccGood`: the `PUB` check, and every
   fixed claim's error `δ_k` zero), every fixed column's claim of the table seam holds of every stack.
 -/
-
 namespace Lvm.Acc
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Verifier CompPoly CMlPolynomialEval
 open Lvm.M3 (Tab ColSrc FixCol fixColsR sumcheckTabs vTables Lay inst colOfL FixOk pubEval)
 open LeanVM.Protocol.Compile (VerifierProgram)
-
 /-! ## The definitions (AC-N's proposal, relayed 2026-11-10) -/
-
 /-- The first claim on global column `n` (the default claim if none). -/
 def claimAt (cl : List ColumnClaim) (n : ℕ) : ColumnClaim := (cl.find? (·.column == n)).getD default
-
 /-- A `fixCols` column's global number. -/
 def gcol (T : List Tab) (c : FixCol) : ℕ := (globalColumnBases (vTables T)).getD c.tab 0 + c.col
-
 /-- **`PUB`'s check**: the claim on table `pubTab`'s column 0 has the header lanes' extension at
 its point (AC-V's `pubCheckR` over `E`). -/
 def pubOkV (T : List Tab) (pubTab : ℕ) (pub : Pub) (cl : List ColumnClaim) : Bool :=
   let c := claimAt cl ((globalColumnBases (vTables T)).getD pubTab 0 + 0)
   decide (c.value = FE.toExt3 (pubEval pub.hdrLanes (c.point.map FE.ofExt3)))
-
 /-- **`y_own(κ)`**: `dot (eqKernel κ)` of the claims on the `fixCols` columns. -/
 def yOwnV (T : List Tab) (pubTab : ℕ) (cl : List ColumnClaim) (κ : List E) : E :=
   Verifier.dot (Verifier.eqKernel κ) ((fixColsR T pubTab).map fun c ↦ (claimAt cl (gcol T c)).value)
-
 /-- **The table point**: the longest claim point (AC-V's `tablePoint`). -/
 def tablePointV (cl : List ColumnClaim) : List E :=
   cl.foldl (fun r c ↦ if r.length < c.point.length then c.point else r) []
-
 /-- **`Φ̃` over `E`**: the executable `PhiC` of the real instance through `toExt3`. -/
 def PhiV (P : Params) (tabs : Pub → List Tab) (pub : Pub) (p : List E) : E :=
   FE.toExt3 (PhiC P (M3.real P tabs) pub (p.map FE.ofExt3))
-
 /-- **Phase 3b of the lvm instance** on the claims `cl` of the table phase. -/
 def accProgV (P : Params) (tabs : Pub → List Tab) (pub : Pub) (cl : List ColumnClaim) :
     VerifierProgram Unit :=
   let T := sumcheckTabs (tabs pub)
   accProg P.accLog accVars (pubOkV T P.pubTab pub cl) (FE.toExt3 pub.accIn.y)
     (pub.accIn.pt.map FE.toExt3) (yOwnV T P.pubTab cl) (fun κ ↦ tablePointV cl ++ κ) (PhiV P tabs pub)
-
 theorem phiV_eq (P : Params) (tabs : Pub → List Tab) (pub : Pub) :
     PhiV P tabs pub = phiE (fixColsR (sumcheckTabs (tabs pub)) P.pubTab) P.tableRounds := rfl
-
 /-- **`AccOk acc_in` over `E`** is the executable one. -/
 theorem accOk_iff (P : Params) (tabs : Pub → List Tab) (pub : Pub) :
     AccOk P (M3.real P tabs) pub pub.accIn = true ↔
@@ -552,9 +464,7 @@ theorem accOk_iff (P : Params) (tabs : Pub → List Tab) (pub : Pub) :
   rw [AccOk, hb, PhiV, List.map_map]
   simp only [Function.comp_def, FE.ofExt3_toExt3, List.map_id']
   exact FE.toExt3_inj.symm
-
 /-! ## Reading the claims -/
-
 /-- **One claim per column**: in a list with strictly increasing columns, the first claim on a
 member's column is the member. -/
 theorem claimAt_eq : ∀ {cl : List ColumnClaim}, (cl.map (·.column)).Pairwise (· < ·) →
@@ -569,7 +479,6 @@ theorem claimAt_eq : ∀ {cl : List ColumnClaim}, (cl.map (·.column)).Pairwise 
     · have hlt := hp.1 c.column (List.mem_map_of_mem hc)
       rw [show (d.column == c.column) = false by simp; omega]
       exact claimAt_eq hp.2 hc
-
 /-- The longest point of claims that are prefixes of `pt`, one of them `pt` itself, is `pt`. -/
 theorem tablePointV_eq {cl : List ColumnClaim} {pt : List E}
     (hpre : ∀ c ∈ cl, ∃ m, c.point = pt.take m) (hfull : ∃ c ∈ cl, c.point = pt) :
@@ -599,7 +508,6 @@ theorem tablePointV_eq {cl : List ColumnClaim} {pt : List E}
       exact ⟨h1, fun d hd ↦ (List.mem_cons.mp hd).elim (fun h ↦ h ▸ h3) (h2 d), by omega⟩
     · obtain ⟨h1, h2, h3⟩ := ih r hl' hr
       exact ⟨h1, fun d hd ↦ (List.mem_cons.mp hd).elim (fun h ↦ by subst h; omega) (h2 d), h3⟩
-
 /-- A fixed column outside `PUB`'s value column is listed in `fixCols`. -/
 theorem mem_fixColsR_of {T : List Tab} {pubTab j i : ℕ} {t : Tab} {f : ℕ → FK} {ev : List FE → FE}
     (ht : T[j]? = some t) (hc : t.cols[i]? = some (.fix f ev)) (hn : ¬ (j = pubTab ∧ i = 0)) :
@@ -609,14 +517,10 @@ theorem mem_fixColsR_of {T : List Tab} {pubTab j i : ℕ} {t : Tab} {f : ℕ →
   refine List.mem_filterMap.mpr ⟨(.fix f ev, i), List.mem_zipIdx_iff_getElem?.mpr hc, ?_⟩
   simp only
   rw [ite_eq_right_iff.mpr (by simp at hn ⊢; omega)]
-
 end Lvm.Acc
 end
--- ===== end of `LvmAccSpecL` =====
-
 /-!
 # `accSpec`: phase 3b replaces the fixed-column check
-
 * `AccInst P T pub`: the facts of the tables and the header the phase needs (`FixOk`, heights,
   `nFix ≤ 2^accLog`, `tableRounds + accLog = accVars`, `|acc_in.pt| = accVars`, `PUB`'s closed form);
 * **`holds_of_good`**: if the phase's checks can all pass (`pubOkV` and every `δ_k = 0`), every
@@ -627,15 +531,12 @@ end
 * **`lbusTableAccProg`/`lbusTableAccSpec`**: V_S phases 2–3b (bus, table sumcheck, phase 3b, the
   claims returned), from the commitment's doom of the `AccOk`-candidates to `TablePostC`.
 -/
-
 namespace Lvm.Acc
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr CompPoly CMlPolynomialEval
 open Lvm.M3 (Tab ColSrc FixCol fixColsR sumcheckTabs vTables vLayout busResV Lay inst colOfL FixOk
   pubEval TablePostC lvmBusTableProg)
 open scoped ENNReal
-
 /-- **What phase 3b needs of the tables `T` (the sumcheck tables of `tabs pub`) and the header.**
 All but `pubEv` follow from `fitsR` and `MidHyp`; `pubEv` is the real `PUB` array's closed form. -/
 structure AccInst (P : Params) (T : List Tab) (pub : Pub) : Prop where
@@ -648,16 +549,12 @@ structure AccInst (P : Params) (T : List Tab) (pub : Pub) : Prop where
   acc : pub.accIn.pt.length = accVars
   pubEv : ∀ t f e, T[P.pubTab]? = some t → t.cols[0]? = some (.fix f e) →
     ∀ r : List FE, r.length = t.τ → e r = pubEval pub.hdrLanes r
-
 /-- The sent evaluations of `fixCols` as the phase reads them. -/
 def vsOf (T : List Tab) (pubTab : ℕ) (cl : List Verifier.ColumnClaim) : List E :=
   (fixColsR T pubTab).map fun c ↦ (claimAt cl (gcol T c)).value
-
 /-! ## The good branch: every fixed claim holds -/
-
 theorem colOfL_eq (L : Lay) (T : List Tab) (hτL : ∀ t ∈ T, t.τ ≤ L.μ) (c : (inst L T hτL).ColumnId) :
     colOfL L T hτL c = (Verifier.globalColumnBases (vTables T)).getD c.1.val 0 + c.2.val := rfl
-
 /-- **If phase 3b's checks can all pass, every fixed column's claim of the table seam holds.** -/
 theorem holds_of_good {L : Lay} {T : List Tab} {hτL : ∀ t ∈ T, t.τ ≤ L.μ} {P : Params} {pub : Pub}
     {cl : List Verifier.ColumnClaim} (H : AccInst P T pub) (hsh : ClaimShape T cl)
@@ -680,11 +577,9 @@ theorem holds_of_good {L : Lay} {T : List Tab} {hτL : ∀ t ∈ T, t.τ ≤ L.�
     · exact absurd rfl hfo
   have hcolq : (inst L T hτL).column q ⟨⟨j, hj⟩, ⟨i, hi⟩⟩ = Lvm.M3.fixedColumn T[j].τ f := by
     simp [M3Instance.column, inst, Tab.fixedOf, htj, hcol]
-  -- the claim the phase reads is the seam's
   set n := colOfL L T hτL ⟨⟨j, hj⟩, ⟨i, hi⟩⟩ with hn
   have hca : claimAt cl n = ⟨n, pt.toList, v⟩ := claimAt_eq hsh.1 hc
   obtain ⟨ptS, hptS, hof, hfull⟩ := hsh.2
-  -- its point is the sumcheck point's prefix, and the phase's table point is the sumcheck point
   obtain ⟨j', i', hj'', hi', hcn, hpt⟩ := hof _ hc
   have hji : j = j' ∧ i = i' := by
     have h1 := Lvm.M3.colLoc_colOfL L T hτL ⟨⟨j, hj⟩, ⟨i, hi⟩⟩
@@ -703,7 +598,6 @@ theorem holds_of_good {L : Lay} {T : List Tab} {hτL : ∀ t ∈ T, t.τ ≤ L.�
       obtain ⟨_, _, hk, -, -, hp⟩ := hof d hd; exact ⟨_, hp⟩)
     (hfull (by obtain ⟨t, ht, h1, h2⟩ := H.full; exact ⟨t, ht, by rw [h1, H.rounds], h2⟩))
   have hlen : pt.toList.length = T[j].τ := by simp; rfl
-  -- the value is the closed form at the point
   have hv : v = FE.toExt3 (ev (pt.toList.map FE.ofExt3)) := by
     by_cases hp : j = P.pubTab ∧ i = 0
     · obtain ⟨hp1, hp2⟩ := hp
@@ -727,28 +621,20 @@ theorem holds_of_good {L : Lay} {T : List Tab} {hτL : ∀ t ∈ T, t.τ ≤ L.�
   show eval₂Mle ((inst L T hτL).column q ⟨⟨j, hj⟩, ⟨i, hi⟩⟩).values (algebraMap K E) pt = v
   rw [hcolq, hv, hfx, Lvm.M3.toExt3_mle_fixed]
   rfl
-
 /-! ## The phase's specification on the table seam -/
-
 /-- The candidates, when `A` holds (`A` a property of the statement: `AccOk acc_in`). -/
 def candsA {α : Type} (cands : Word → Set α) (A : Prop) : Word → Set α := fun W ↦ {o | o ∈ cands W ∧ A}
-
 theorem candsA_finite {α : Type} {cands : Word → Set α} (hf : ∀ W, (cands W).Finite) (A : Prop) :
     ∀ W, (candsA cands A W).Finite := fun W ↦ (hf W).subset (Set.sep_subset (cands W) fun _ ↦ A)
-
 theorem candsA_ncard {α : Type} {cands : Word → Set α} {L₀ : ℕ} (hf : ∀ W, (cands W).Finite)
     (hc : ∀ W, (cands W).ncard ≤ L₀) (A : Prop) : ∀ W, (candsA cands A W).ncard ≤ L₀ :=
   fun W ↦ (Set.ncard_le_ncard (Set.sep_subset (cands W) fun _ ↦ A) (hf W)).trans (hc W)
-
 /-- **`AccOk acc_in` over `E`** (`accOk_iff`: the executable one). -/
 def AccOkE (P : Params) (tabs : Pub → List Tab) (pub : Pub) : Prop :=
   PhiV P tabs pub (pub.accIn.pt.map FE.toExt3) = FE.toExt3 pub.accIn.y
-
 section Inst
-
 variable (L : Lay) (P : Params) (tabs : Pub → List Tab) (pub : Pub)
   (hτL : ∀ t ∈ sumcheckTabs (tabs pub), t.τ ≤ L.μ)
-
 /-- The phase's table point has `tableRounds` coordinates. -/
 theorem length_tablePointV {T : List Tab} {cl : List Verifier.ColumnClaim} (H : AccInst P T pub)
     (hs : ClaimShape T cl) : (tablePointV cl).length = P.tableRounds := by
@@ -756,7 +642,6 @@ theorem length_tablePointV {T : List Tab} {cl : List Verifier.ColumnClaim} (H : 
   rw [tablePointV_eq (fun d hd ↦ by obtain ⟨_, _, hk, -, -, hp⟩ := hof d hd; exact ⟨_, hp⟩)
     (hfull (by obtain ⟨t, ht, h1, h2⟩ := H.full; exact ⟨t, ht, by rw [h1, H.rounds], h2⟩)),
     hptS, H.rounds]
-
 /-- **The instance's `AccHyp`** (`accHyp_phi` at the claims' values and table point). -/
 theorem accHypV {cl : List Verifier.ColumnClaim} (H : AccInst P (sumcheckTabs (tabs pub)) pub)
     (hs : ClaimShape (sumcheckTabs (tabs pub)) cl) :
@@ -770,7 +655,6 @@ theorem accHypV {cl : List Verifier.ColumnClaim} (H : AccInst P (sumcheckTabs (t
     (by rw [List.length_map, H.acc, H.vars]) (length_tablePointV P pub H hs) (by simp [vsOf])
   rw [H.vars] at h
   exact h
-
 /-- **`accSpec`** (BLUEPRINT §12.6, replaces WP-9b's `tableCheckSpec`): phase 3b of the lvm
 instance, from the table seam of the candidates meeting `AccOk acc_in` (with the claims' shape,
 a return fact of the table phase) to the doom of the committed claims of all candidates
@@ -804,11 +688,8 @@ noncomputable def accSpecT (H : AccInst P (sumcheckTabs (tabs pub)) pub)
         · exact .inl hg)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hs hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Inst
-
 /-! ## V_S phases 2–3b -/
-
 /-- **V_S phases 2–3b** on the program objects (BLUEPRINT §12.4): the bus phase, the table sumcheck,
 phase 3b (in place of WP-9b's `require (tableCheckVB)`), the claims. -/
 def lbusTableAccProg (P : Params) (tabs : Pub → List Tab) (pub : Pub) (μ : ℕ) :
@@ -816,13 +697,10 @@ def lbusTableAccProg (P : Params) (tabs : Pub → List Tab) (pub : Pub) (μ : �
   (lvmBusTableProg (vTables (sumcheckTabs (tabs pub))) (vLayout (sumcheckTabs (tabs pub))) μ
       (busResV (sumcheckTabs (tabs pub)))).bind fun cl ↦
     (accProgV P tabs pub cl).bind fun _ ↦ VerifierProgram.ret cl
-
 section Phase
-
 variable (L : Lay) (P : Params) (tabs : Pub → List Tab) (pub : Pub)
   (hτL : ∀ t ∈ sumcheckTabs (tabs pub), t.τ ≤ L.μ) (hsc : Lvm.M3.AllSc (sumcheckTabs (tabs pub)))
   (cands : Word → Set (∀ i, TheOracle (inst L (sumcheckTabs (tabs pub)) hτL) i)) {εmax : ℝ≥0∞}
-
 /-- **V_S phases 2–3b of the lvm instance** (WP-9b's `lbusTableCheckSpec` with `accSpec` in place of
 `tableCheckSpec`): from the commitment's doom of the candidates meeting `AccOk acc_in` to the
 committed claims' doom of all candidates (`TablePostC`). `Ta` is phase 3b's lead
@@ -850,7 +728,5 @@ noncomputable def lbusTableAccSpec (H : AccInst P (sumcheckTabs (tabs pub)) pub)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind fun _ ↦
       Spec.ret (Post := TablePostC (inst L (sumcheckTabs (tabs pub)) hτL) cands ()
         (colOfL L (sumcheckTabs (tabs pub)) hτL)) cl
-
 end Phase
-
 end Lvm.Acc

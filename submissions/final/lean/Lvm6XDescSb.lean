@@ -1,11 +1,6 @@
--- lvm6 X8a (X7b §3 items 1–2): toward `sbIR` meeting `SbOkW` with `S = sbSpec`: the
--- listing loop writes the first `d + 3` zero flags (`scanIR_sem`), the lane loop runs `occ ≤ K` lanes
--- (`loopK_runLe`, `laneB_sem`). New.
 import Lvm6XDescSbL
-
 /-!
 # The builder meets `SbOkW`
-
 * **`take_filter_succ`**: the first `k` of a filtered range, one position further.
 * **`scanIR_sem`**: from flags `flag[j] = 0 ↔ G j`, the listing loop writes `((range 2^ℓ).filter G).take (d + 3)`
   at `sA B` and no other heap word.
@@ -13,17 +8,11 @@ import Lvm6XDescSbL
   pieces of `sbIR_okW` (`sbPro_run`, `sbSpec_eq`, the `of_heap` transfers); **`sbSpec_eq_agreeS`**. X8a's assembled
   `sbIR_okW` (prologue, table, flags, lane loop, listing) hit a `whnf` heartbeat timeout and is not in this module.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
-
 attribute [local irreducible] entryK storeM
-
 /-! ## The listing -/
-
 theorem take_filter_succ (g : ℕ → Bool) (k j : ℕ) :
     ((List.range (j + 1)).filter g).take k =
       if g j = true ∧ (((List.range j).filter g).take k).length < k then
@@ -37,7 +26,6 @@ theorem take_filter_succ (g : ℕ → Bool) (k j : ℕ) :
     · have e : k - ((List.range j).filter g).length = 0 := by omega
       rw [e, List.take_zero, List.append_nil]
   · simp [List.filter_cons, hg]
-
 /-- The listing's prologue. -/
 def scPre (ℓ B d : ℕ) : List SOp := [.cst bF (toWord (flA B ℓ)), .cst bJ (toWord 0), .cst bCnt (toWord 0),
   .cst bS (toWord (sA B)), .cst bDm (toWord (d + 3)), .cst bZ0 (toWord 0), .cst bN2 (toWord (2 ^ ℓ))]
@@ -47,16 +35,13 @@ def scA : List SOp := [.ld bf bF, .op .eq bz bf bZ0, .op .ltu bl bCnt bDm, .op .
 def scInc : List SOp := [.op .add bS bS cOne, .op .add bCnt bCnt cOne]
 /-- The position step. -/
 def scB : List SOp := [.op .add bF bF cOne, .op .add bJ bJ cOne]
-
 theorem scanIR_eq (ℓ B d : ℕ) : scanIR ℓ B d = .seq (sIR (scPre ℓ B d)) (.loopK bC2 bN2 (toWord (2 ^ ℓ))
     (.seq (sIR scA) (.seq (.ite bz (.seq (.store bS bJ) (sIR scInc)) (.blk [])) (sIR scB)))) := rfl
-
 theorem ok_scPre (ℓ B d : ℕ) : ∀ o ∈ scPre ℓ B d, o.Ok := by
   simp +decide [scPre, SOp.Ok, Trk, regs, bF, bJ, bCnt, bS, bDm, bZ0, bN2]
 theorem ok_scA : ∀ o ∈ scA, o.Ok := by simp +decide [scA, SOp.Ok, Trk, regs, bf, bF, bz, bZ0, bl, bCnt, bDm]
 theorem ok_scInc : ∀ o ∈ scInc, o.Ok := by simp +decide [scInc, SOp.Ok, Trk, regs, bS, bCnt, cOne]
 theorem ok_scB : ∀ o ∈ scB, o.Ok := by simp +decide [scB, SOp.Ok, Trk, regs, bF, bJ, cOne]
-
 theorem scPre_run (H f : ℕ → Word) (ℓ B d : ℕ) :
     sLd H (scPre ℓ B d) f ∧ sRun H (scPre ℓ B d) f bF = toWord (flA B ℓ) ∧ sRun H (scPre ℓ B d) f bJ = toWord 0 ∧
       sRun H (scPre ℓ B d) f bCnt = toWord 0 ∧ sRun H (scPre ℓ B d) f bS = toWord (sA B) ∧
@@ -65,12 +50,10 @@ theorem scPre_run (H f : ℕ → Word) (ℓ B d : ℕ) :
   refine ⟨by simp [scPre, sLd, SOp.LdOk], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [↓reduceIte, Nat.reduceEqDiff, scPre, sRun, SOp.step, Function.update_apply, bF, bJ, bCnt, bS, bDm,
       bZ0, bN2]
-
 /-- The test word: `(flag = 0) ∧ (cnt < d + 3)`. -/
 theorem and01 (p q : Prop) [Decidable p] [Decidable q] :
     XOp.and.eval (if p then (1 : Word) else 0) (if q then 1 else 0) = 0 ↔ ¬ (p ∧ q) := by
   by_cases hp : p <;> by_cases hq : q <;> simp [hp, hq, XOp.eval] <;> decide
-
 theorem scA_run (H f : ℕ → Word) {F c dm : ℕ} (hF : f bF = toWord F) (hZ : f bZ0 = toWord 0)
     (hC : f bCnt = toWord c) (hD : f bDm = toWord dm) (hF2 : F < 2 ^ 64) (hFr : regs ≤ F) (hc : c < 2 ^ 64)
     (hdm : dm < 2 ^ 64) :
@@ -92,7 +75,6 @@ theorem scA_run (H f : ℕ → Word) {F c dm : ℕ} (hF : f bF = toWord F) (hZ :
       show XOp.ltu.eval (toWord c) (toWord dm) = if c < dm then 1 else 0 by
         simp only [XOp.eval, toWord_lt_toWord hc hdm]]
     exact and01 _ _
-
 theorem scInc_run (H f : ℕ → Word) {S c : ℕ} (hS : f bS = toWord S) (hC : f bCnt = toWord c) (h1 : f cOne = 1) :
     sLd H scInc f ∧ sRun H scInc f bS = toWord (S + 1) ∧ sRun H scInc f bCnt = toWord (c + 1) := by
   replace hS : f 203 = toWord S := hS
@@ -101,7 +83,6 @@ theorem scInc_run (H f : ℕ → Word) {S c : ℕ} (hS : f bS = toWord S) (hC : 
   refine ⟨by simp [sLd, scInc, SOp.LdOk], ?_, ?_⟩ <;>
     simp only [↓reduceIte, Nat.reduceEqDiff, sRun, scInc, SOp.step, Function.update_apply, bS, bCnt, cOne, hS, hC,
       h1, add_one_toWord]
-
 theorem scB_run (H f : ℕ → Word) {F j : ℕ} (hF : f bF = toWord F) (hJ : f bJ = toWord j) (h1 : f cOne = 1) :
     sLd H scB f ∧ sRun H scB f bF = toWord (F + 1) ∧ sRun H scB f bJ = toWord (j + 1) := by
   replace hF : f 197 = toWord F := hF
@@ -110,7 +91,6 @@ theorem scB_run (H f : ℕ → Word) {F j : ℕ} (hF : f bF = toWord F) (hJ : f 
   refine ⟨by simp [sLd, scB, SOp.LdOk], ?_, ?_⟩ <;>
     simp only [↓reduceIte, Nat.reduceEqDiff, sRun, scB, SOp.step, Function.update_apply, bF, bJ, cOne, hF, hJ,
       h1, add_one_toWord]
-
 theorem getD_append_one (L : List ℕ) (j i : ℕ) (hi : i < L.length + 1) :
     (L ++ [j]).getD i 0 = if i < L.length then L.getD i 0 else j := by
   split_ifs with h
@@ -118,7 +98,6 @@ theorem getD_append_one (L : List ℕ) (j i : ℕ) (hi : i < L.length + 1) :
   · have e : i = L.length := by omega
     subst e
     simp [List.getD_eq_getElem?_getD]
-
 /-- **The listing**: from flags `flag[j] = 0 ↔ G j`, it writes the first `d + 3` positions with `G` at `sA B`. -/
 theorem scanIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d : ℕ} (g : ℕ → Bool) (hB : regs ≤ B)
     (hE : fdEnd B ℓ < 2 ^ 64) (hsz : fdEnd B ℓ ≤ s.M.size) (hd : d + 3 ≤ 2 ^ ℓ)
@@ -175,7 +154,6 @@ theorem scanIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d : ℕ} (g :
     have rz := a1' bz (trkB (by decide) (by decide))
     have nA : ∀ r, Trk r → r ≠ bf → r ≠ bz → r ≠ bl → rd (semXIR I (sIR scA) t).M r = rd t.M r :=
       fun r hr h1 h2 h3 ↦ by rw [a1' r hr, sRun_frame _ _ _ _ (by simp [scA, SOp.dst]; omega)]
-    -- the flag of `j` is `t`'s, which is `s`'s
     have hfl : rd t.M (flA B ℓ + j) = rd s.M (flA B ℓ + j) := i10 _ (by simp only [regs]; omega) (by omega)
     generalize semXIR I (sIR scA) t = t1 at a1' a2' a3' z1' rz nA
     rw [semXIR_seq, semXIR_ite]
@@ -183,7 +161,6 @@ theorem scanIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d : ℕ} (g :
     have eL : L (j + 1) = ((List.range (j + 1)).filter g).take (d + 3) := rfl
     have eLj : L j = ((List.range j).filter g).take (d + 3) := rfl
     rw [← eL, ← eLj] at hLs
-    -- after the branch: `t2`, with the count, the list and the heap
     obtain ⟨t2, ht2, hM2, z2, r2, c2, s2, l2, f2⟩ : ∃ t2, (if rd t1.M bz = 0 then semXIR I (.blk []) t1 else
         semXIR I (.seq (.store bS bJ) (sIR scInc)) t1) = t2 ∧ Inv t2.M ∧ t2.M.size = s.M.size ∧
         (∀ r, Trk r → r ≠ bS → r ≠ bCnt → rd t2.M r = rd t1.M r) ∧
@@ -273,15 +250,11 @@ theorem scanIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d : ℕ} (g :
     ((a1 _ (trkB (by decide) (by decide))).trans p7) hL h0 hstep
   obtain ⟨f1, -, -, -, -, -, -, -, f9, f10⟩ := hfin
   exact ⟨f1, f9, f10⟩
-
 /-! ## The builder -/
-
 /-- **The builder's precondition**: the round register holds `r`, the heap outside the scratch is `M₀`'s. -/
 def PreB (M₀ : Mem) (B ℓ r : ℕ) (s : St) : Prop := rd s.M xR = toWord r ∧ SrcEq M₀ B ℓ s.M
-
 theorem ok_sbPro (tS : ℕ) : ∀ o ∈ sbPro tS, o.Ok := by
   simp +decide [sbPro, SOp.Ok, Trk, regs, bT, bU, bBase, bOcc, bQ, xR, cOne]
-
 theorem sbPro_run (H f : ℕ → Word) {tS r : ℕ} (hR : f xR = toWord r) (h1 : f cOne = 1)
     (hT : r + r + tS + 1 < 2 ^ 64) (hTr : regs ≤ r + r + tS) :
     sLd H (sbPro tS) f ∧ sRun H (sbPro tS) f bBase = H (r + r + tS) ∧
@@ -298,26 +271,20 @@ theorem sbPro_run (H f : ℕ → Word) {tS r : ℕ} (hR : f xR = toWord r) (h1 :
     try omega
   all_goals simp only [↓reduceIte, Nat.reduceEqDiff, sRun, sbPro, SOp.step, Function.update_apply, bT, bU, bBase,
     bOcc, bQ, xR, cOne, hR, h1, add_toWord, add_one_toWord, t0, t1]
-
 theorem SrcEq.of_heap {M₀ M M' : Mem} {B ℓ : ℕ} (h : SrcEq M₀ B ℓ M) (hh : ∀ x, regs ≤ x → rd M' x = rd M x) :
     SrcEq M₀ B ℓ M' := fun x hx hx' ↦ (hh x hx).trans (h x hx hx')
-
 theorem TabOk.of_heap {N B ℓ : ℕ} {M M' : Mem} (h : TabOk N B ℓ M) (hB : regs ≤ B)
     (hh : ∀ x, regs ≤ x → rd M' x = rd M x) : TabOk N B ℓ M' := fun v hv i hi ↦ by
   have := h v hv i hi
   simp only [rdK] at this ⊢
   rw [hh _ (le_trans hB (by simp only [tbA', yA]; omega)), this]
-
 theorem FlagInv.of_heap {M₀ M M' : Mem} {N ℓ B colB str d tS r q : ℕ} (h : FlagInv M₀ N ℓ B colB str d tS r q M)
     (hB : regs ≤ B) (hh : ∀ x, regs ≤ x → rd M' x = rd M x) : FlagInv M₀ N ℓ B colB str d tS r q M' :=
   fun j hj ↦ by rw [hh _ (le_trans hB (by simp only [flA, yA]; omega))]; exact h j hj
-
 theorem hasOut_wtabNIR' (N tb : ℕ) : hasOut (wtabNIR N tb) = false := by
   simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, Lvm.X.mulK, Lvm.X.invK, hasOut]
-
 theorem hasOut_fwdNIR' (N ℓ tb : ℕ) : hasOut (fwdNIR N ℓ tb) = false := by
   simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaBody, Lvm.X.addK, Lvm.X.mulK, hasOut]
-
 open Classical in
 /-- `sbSpec` is the listing of the flags' predicate. -/
 theorem sbSpec_eq (M₀ : Mem) (N ℓ colB str d tS r : ℕ) :
@@ -325,7 +292,6 @@ theorem sbSpec_eq (M₀ : Mem) (N ℓ colB str d tS r : ℕ) :
       ((List.range (2 ^ ℓ)).filter fun j ↦ decide (GoodB M₀ N ℓ colB str d tS r j)).take (d + 3) := by
   unfold sbSpec
   exact congrArg (List.take (d + 3)) (List.filter_congr fun j _ ↦ decide_eq_decide.2 Iff.rfl)
-
 open Classical in
 /-- **The bridge to X6b's extractor**: `sbSpec` is `agreeS ℓ (d + 1) good` for any `good` that agrees with `GoodB`
 below `2^ℓ` (for the descent, `goodAt d Tc W` once the columns hold `Tc` and the table names `W`). -/
@@ -336,5 +302,4 @@ theorem sbSpec_eq_agreeS (M : Mem) (N ℓ colB str d tS r : ℕ) {good : ℕ →
   rw [sbSpec_eq, agreeS]
   congr 1
   exact List.filter_congr fun j hj ↦ decide_eq_decide.2 (hg j (List.mem_range.1 hj))
-
 end Lvm6.X

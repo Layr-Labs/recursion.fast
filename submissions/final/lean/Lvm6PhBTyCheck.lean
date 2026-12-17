@@ -1,11 +1,6 @@
--- New for H6 (shape B): the algebra of the deferred wiring check over `Q2` and the matrix values handed to the
--- three-claim fold: `Q2`'s matrix extensions are `facQ2 t_x t_y` times `Q`'s (`matMleES_Q2`), and the wiring's
--- summand at the end point is `wGE γ vs` times the two copies' `z̃` combined by the copy bit (`wireCheckQ2`).
 import Lvm6PhBTyWire
-
 /-!
 # The deferred wiring check over `Q2`
-
 * `eqAtF_copyXY`: an entry's weight on the 43-variable point `r_x ‖ t_x ‖ r_y ‖ t_y` at copy `b`;
 * **`matMleES_Q2`**: `matMleES (entsQ2 (entsE Q lay)) 21 o (r_x ‖ t_x ‖ r_y ‖ t_y) = facQ2 t_x t_y · matMleE Q lay o
   (r_x ‖ r_y)`;
@@ -13,17 +8,13 @@ import Lvm6PhBTyWire
 * **`wireCheckQ2`**: with true matrix values, the wiring summand at `(r_x ‖ t_x, r_y ‖ t_y)` is
   `wGE γ vs · (eq([t_y], 0)·z̃₀(r_y) + eq([t_y], 1)·z̃₁(r_y))`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.PhB
-
 open Lvm (FE2 FK)
 open Lvm.Loop Lvm.Typed Lvm.E2V LeanVM.Parameters
 open Lvm6.Ty (mleYE wGE matMleE entsE entsE_fit)
 open Lvm6.Q2 (entsQ2 copyB facQ2 copies_sum eqAtF_split2)
 open Finset
-
 /-- An entry's weight at copy `b` on `r_x ‖ t_x ‖ r_y ‖ t_y`. -/
 theorem eqAtF_copyXY (rx ry : List E2) (tx ty : E2) (hrx : rx.length = xVars) (hry : ry.length = yVars)
     {x y : ℕ} (hx : x < 2 ^ xVars) (hy : y < 2 ^ yVars) (b : ℕ) (hb : b < 2) :
@@ -36,7 +27,6 @@ theorem eqAtF_copyXY (rx ry : List E2) (tx ty : E2) (hrx : rx.length = xVars) (h
   rw [e1, List.append_assoc, eqAtF_split2 _ _ hx', eqAtF_split2 [tx] _ (by simpa using hb),
     eqAtF_split2 ry _ (by rw [hry]; exact hy), ← hrx, eqAtF_split2 _ _ hx']
   ring
-
 /-- **`Q2`'s matrix extensions are the copy factor times `Q`'s.** -/
 theorem matMleES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (o : ℕ) (rx ry : List E2) (tx ty : E2)
     (hrx : rx.length = xVars) (hry : ry.length = yVars) :
@@ -59,7 +49,6 @@ theorem matMleES_Q2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (o : ℕ) (rx ry
     simp only [mul_one] at h
     simp only [Function.comp_apply, copyB, cE]
     rw [h]; ring
-
 /-- **The doubled `z̃` at the copy bit.** -/
 theorem mleYE_Q2 (zz : ℕ → ℕ → FK) (ry : List E2) (ty : E2) (hry : ry.length = yVars) :
     mleYE (ry ++ [ty]) (Ty.zwE (z2 zz)) =
@@ -82,7 +71,6 @@ theorem mleYE_Q2 (zz : ℕ → ℕ → FK) (ry : List E2) (ty : E2) (hry : ry.le
     simp only [Ty.zwE, z2]
     rw [Nat.add_div_right _ hp, Nat.div_eq_of_lt hy', zero_add, Nat.add_mod_right, Nat.mod_eq_of_lt hy']
     ring
-
 /-- **The deferred wiring check's algebra**: with true matrix values at `(r_x ‖ t_x, r_y ‖ t_y)`, the summand is
 `wGE γ vs` times the copies' `z̃` combined by the copy bit. -/
 theorem wireCheckQ2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → ℕ → FK) (γ : E2) (rx ry vs : List E2)
@@ -91,5 +79,4 @@ theorem wireCheckQ2 (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (zz : ℕ → �
     wireGES (entsQ2 (entsE Q lay)) xVars2 (Ty.zwE (z2 zz)) γ (rx ++ [tx]) (ry ++ [ty]) =
       wGE γ vs * (eqAtF [ty] 0 * mleYE ry (Ty.zwE (zz 0)) + eqAtF [ty] 1 * mleYE ry (Ty.zwE (zz 1))) := by
   rw [wireGES, wireMES_vs _ _ (fun e he ↦ (entsQ2_fit Q lay hlay e he).1) γ _ _ vs hV, mleYE_Q2 zz ry ty hry]
-
 end Lvm6.PhB

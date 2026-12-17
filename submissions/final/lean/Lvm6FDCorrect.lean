@@ -1,15 +1,9 @@
--- lvm6 X1 (BLUEPRINT §3 `FD1`): correctness of the pure decoder. New; the dual-code step uses
--- Mathlib's `Lagrange.coeff_eq_sum`.
 import Lvm6FDTree
-
 /-!
 # `FD1` is correct
-
 **`fd1_correct`**: if `y` agrees with `Enc(c)` on the `k + 2` positions `S` except possibly at one
 (`OneErr`), `fd1` returns `c` (zero-padded to `2^ℓ`).
-
 The steps, with `Λ = lamPoly S ℓ`, `T = S.toFinset`, `f = encPoly ptK c`:
-
 * `Λ` vanishes on `V ∖ S` and nowhere else on `ptK [0, 2^N)` (`lamPoly_eval_out`,
   `lamPoly_eval_ne`); its degree is `2^ℓ − |T|` (`natDegree_lamPoly`).
 * The dual multipliers: `Λ(ptK i) · Π_{j ∈ T∖i} (ptK i − ptK j) = c_V` for `i ∈ T`, with
@@ -21,26 +15,19 @@ The steps, with `Λ = lamPoly S ℓ`, `T = S.toFinset`, `f = encPoly ptK c`:
   `ptK [0, 2^(ℓ+1))` (`extend_eval`) and `fCos` is `f` on the coset; the coset's inverse NTT gives
   `f`'s coefficients, unique since the novel basis is triangular (`encPoly_ne_zero`).
 -/
-
 namespace Lvm6.FD
-
 open Lvm.Nb Lvm.X Finset Polynomial
-
 /-! ## `Λ` -/
-
 section Lam
 variable (S : List ℕ) (ℓ : ℕ)
-
 theorem eval_lamPoly (x : BF64) :
     (lamPoly S ℓ).eval x = ∏ j ∈ range (2 ^ ℓ), if j ∈ S then 1 else x - ptK j := by
   simp only [lamPoly, eval_prod]
   refine prod_congr rfl fun j _ => ?_
   split_ifs <;> simp
-
 theorem lamPoly_eval_out {j : ℕ} (hj : j < 2 ^ ℓ) (hjS : j ∉ S) : (lamPoly S ℓ).eval (ptK j) = 0 := by
   rw [eval_lamPoly]
   exact prod_eq_zero (mem_range.2 hj) (by simp [hjS])
-
 theorem lamPoly_eval_ne (hℓ : ℓ ≤ 64) {i : ℕ} (hi : i < 2 ^ 64) (h : i ∈ S ∨ 2 ^ ℓ ≤ i) :
     (lamPoly S ℓ).eval (ptK i) ≠ 0 := by
   rw [eval_lamPoly]
@@ -51,7 +38,6 @@ theorem lamPoly_eval_ne (hℓ : ℓ ≤ 64) {i : ℕ} (hi : i < 2 ^ 64) (h : i �
     have hij : i ≠ j := by rintro rfl; rcases h with h | h <;> [exact hjS h; omega]
     have h64 : j < 2 ^ 64 := hj'.trans_le (Nat.pow_le_pow_right (by norm_num) hℓ)
     exact sub_ne_zero.2 fun e => hij (ptK_injOn64 (Set.mem_Iio.2 hi) (Set.mem_Iio.2 h64) e)
-
 theorem natDegree_lamPoly (hS : ∀ j ∈ S, j < 2 ^ ℓ) :
     (lamPoly S ℓ).natDegree = 2 ^ ℓ - S.toFinset.card := by
   classical
@@ -65,10 +51,8 @@ theorem natDegree_lamPoly (hS : ∀ j ∈ S, j < 2 ^ ℓ) :
   have := card_filter_add_card_filter_not (s := range (2 ^ ℓ)) (fun j => j ∈ S)
   rw [e2, card_range] at this
   omega
-
 /-- `c_V`: the product of the nonzero points of `V = ptK [0, 2^ℓ)`. -/
 noncomputable def cV : BF64 := ∏ c ∈ (range (2 ^ ℓ)).erase 0, ptK c
-
 theorem prod_erase_eq_cV {i : ℕ} (hi : i < 2 ^ ℓ) :
     ∏ j ∈ (range (2 ^ ℓ)).erase i, (ptK i - ptK j) = cV ℓ := by
   rw [cV]
@@ -83,19 +67,15 @@ theorem prod_erase_eq_cV {i : ℕ} (hi : i < 2 ^ ℓ) :
     have := congrArg (fun z => i ^^^ z) h
     simpa [← Nat.xor_assoc] using this
   · rw [ptK_xor, CharTwo.sub_eq_add]
-
 theorem pt_lt64 (hℓ : ℓ ≤ 64) {j : ℕ} (hj : j < 2 ^ ℓ) : j < 2 ^ 64 :=
   hj.trans_le (Nat.pow_le_pow_right (by norm_num) hℓ)
-
 theorem injOn_S (hℓ : ℓ ≤ 64) (hS : ∀ j ∈ S, j < 2 ^ ℓ) : Set.InjOn ptK (S.toFinset : Set ℕ) :=
   fun a ha b hb e => ptK_injOn64 (Set.mem_Iio.2 (pt_lt64 ℓ hℓ (hS a (by simpa using ha))))
     (Set.mem_Iio.2 (pt_lt64 ℓ hℓ (hS b (by simpa using hb)))) e
-
 theorem prodS_ne (hℓ : ℓ ≤ 64) (hS : ∀ j ∈ S, j < 2 ^ ℓ) {i : ℕ} (hi : i ∈ S) :
     ∏ j ∈ S.toFinset.erase i, (ptK i - ptK j) ≠ 0 :=
   prod_ne_zero_iff.2 fun j hj => sub_ne_zero.2 fun e => (mem_erase.1 hj).1
     (injOn_S S ℓ hℓ hS (by simpa using (mem_erase.1 hj).2) (by simpa using hi) e.symm)
-
 /-- **The dual multipliers**: `Λ(ptK i) · Π_{j ∈ S∖i} (ptK i − ptK j) = c_V` for `i ∈ S`. -/
 theorem lam_mul_prod_eq (hS : ∀ j ∈ S, j < 2 ^ ℓ) {i : ℕ} (hi : i ∈ S) :
     (lamPoly S ℓ).eval (ptK i) * ∏ j ∈ S.toFinset.erase i, (ptK i - ptK j) = cV ℓ := by
@@ -119,7 +99,6 @@ theorem lam_mul_prod_eq (hS : ∀ j ∈ S, j < 2 ^ ℓ) {i : ℕ} (hi : i ∈ S)
   · refine disjoint_left.2 fun j h1 h2 => ?_
     simp only [mem_filter, mem_erase, List.mem_toFinset] at h1 h2
     exact h1.2 h2.2
-
 /-- **The dual code** (generalised RS on `S` with multipliers `Λ/c_V`): `Σ_{i ∈ S} F(ptK i) Λ(ptK i)
 = 0` for `deg F < |S| − 1`. -/
 theorem dual_sum (hℓ : ℓ ≤ 64) (hS : ∀ j ∈ S, j < 2 ^ ℓ) (F : BF64[X])
@@ -134,11 +113,8 @@ theorem dual_sum (hℓ : ℓ ≤ 64) (hS : ∀ j ∈ S, j < 2 ^ ℓ) (F : BF64[X
     rw [← lam_mul_prod_eq S ℓ hS hi']
     field_simp [prodS_ne S ℓ hℓ hS hi']
   rw [sum_congr rfl e, ← mul_sum, ← hc, mul_zero]
-
 end Lam
-
 /-! ## Uniqueness of novel-basis coefficients on the coset -/
-
 theorem encPoly_pad {n k : ℕ} (hk : k ≤ n) (c : Fin k → BF64) :
     encPoly ptK (fun x : Fin n => if h : (x : ℕ) < k then c ⟨x, h⟩ else 0) = encPoly ptK c := by
   let g : ℕ → BF64[X] := fun x =>
@@ -151,7 +127,6 @@ theorem encPoly_pad {n k : ℕ} (hk : k ≤ n) (c : Fin k → BF64) :
   rw [e1, e2]
   exact (sum_subset (range_subset_range.2 hk) fun x _ hx => by
     simp [g, show ¬ x < k from fun h => hx (mem_range.2 h)]).symm
-
 /-- The coset's inverse NTT returns the novel-basis coefficients of a message of length
 `k ≤ 2^ℓ`. -/
 theorem coset_coeffs {N ℓ k : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hk : k ≤ 2 ^ ℓ)
@@ -190,11 +165,8 @@ theorem coset_coeffs {N ℓ k : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hk 
       simp [encPoly, sub_mul, sum_sub_distrib], hpoly, sub_self]
   have := congrFun hwc ⟨x, hx⟩
   simpa [hw, hcp] using this
-
 /-! ## The main theorem -/
-
 theorem two_eq_zero_K : (2 : BF64) = 0 := CharTwo.two_eq_zero
-
 /-- **`fd1_correct`**: with at most one error on the `k + 2` positions `S`, `FD1` returns the
 message (zero-padded to `2^ℓ`). -/
 theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k → BF64}
@@ -219,7 +191,6 @@ theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k
   have hL0 : ∀ j < 2 ^ ℓ, j ∉ S → L.eval (ptK j) = 0 := fun j hj hjS => lamPoly_eval_out S ℓ hj hjS
   have hLne : ∀ j ∈ S, L.eval (ptK j) ≠ 0 := fun j hj =>
     lamPoly_eval_ne S ℓ hℓ64 (pt_lt64 ℓ hℓ64 (hSn j hj)) (Or.inl hj)
-  -- the dual sums
   have d0 : ∑ j ∈ S.toFinset, f.eval (ptK j) * L.eval (ptK j) = 0 :=
     dual_sum S ℓ hℓ64 hSn f (by rw [hT]; exact hfdeg.trans_le (by exact_mod_cast (by omega : k ≤ k + 2 - 1)))
   have d1 : ∑ j ∈ S.toFinset, (f * X).eval (ptK j) * L.eval (ptK j) = 0 := by
@@ -230,7 +201,6 @@ theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k
     · rw [degree_mul_X, degree_eq_natDegree hf0]
       have := (natDegree_lt_iff_degree_lt hf0).2 hfdeg
       exact_mod_cast (by omega : f.natDegree + 1 < k + 2 - 1)
-  -- the syndromes
   have hs0 : syn0 N ℓ S y = ∑ j ∈ S.toFinset, y j * L.eval (ptK j) := by
     rw [syn0, ← List.sum_toFinset _ hnd]
     exact sum_congr rfl fun j hj => by rw [hlam j (by have := hSn j (by simpa using hj); omega)]
@@ -265,7 +235,6 @@ theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k
       _ = D * ptK e := by
           rw [sum_add_distrib, d1', zero_add, hsumδ, hD]
           split_ifs <;> ring
-  -- `gIn` is `f·Λ` on `V`
   have hg : ∀ j < 2 ^ ℓ, gIn N ℓ S y j = (f * L).eval (ptK j) := by
     by_cases hD0 : D = 0
     · have hnc : ∀ j, ¬ corrAt N ℓ S y j := fun j hc => hc.1 (hs0D.trans hD0)
@@ -300,7 +269,6 @@ theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k
         split_ifs with hjS
         · rw [he j hjS hje, hfe]
         · rw [hL0 j hj hjS, mul_zero]
-  -- `deg (f·Λ) < 2^ℓ`
   have hgdeg : (f * L).degree < (2 ^ ℓ : ℕ) := by
     rcases eq_or_ne f 0 with hf0 | hf0
     · rw [hf0, zero_mul, degree_zero]; exact WithBot.bot_lt_coe _
@@ -323,17 +291,14 @@ theorem fd1_correct {N ℓ k : ℕ} {S : List ℕ} {y : ℕ → BF64} {c : Fin k
   rw [if_neg (by omega), Nat.add_sub_cancel_left, coeffsAt_zero N ℓ 0 _ hfc0 x hx, sub_zero, Nat.zero_add,
     coeffsAt_congr N ℓ (2 ^ ℓ) _ (fun j => f.eval (ptK (2 ^ ℓ + j))) (fun j hj => hfc j hj) x hx]
   exact coset_coeffs hN hN64 (by omega) c hx
-
 /-- Non-vacuity with a nonzero message and a real error: the constant message `1` (`k = 1`) on
 `S = [0, 1, 2]`, with the value at position `2` wrong. -/
 theorem oneErr_example1 :
     OneErr 2 1 [0, 1, 2] (fun j => if j = 2 then 0 else 1) (fun _ => 1) := by
   refine ⟨by decide, rfl, by decide, 2, fun j hj hj2 => ?_⟩
   simp [encN, novelX, bitProd, bitSel, hj2]
-
 /-- `FD1` corrects that error: the decoded message is `1`. -/
 theorem fd1_example1 : fd1 3 2 [0, 1, 2] (fun j => if j = 2 then 0 else 1) 0 = 1 := by
   rw [fd1_correct (k := 1) (c := fun _ => 1) (by norm_num) (by norm_num) oneErr_example1 0 (by norm_num)]
   rfl
-
 end Lvm6.FD

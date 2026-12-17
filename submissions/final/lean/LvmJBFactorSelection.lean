@@ -1,32 +1,23 @@
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBFactorSelection.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
 import LvmJBCounting
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-
 /-!
 # Sharp degree-weighted factor selection
-
 The Newton-skeleton ledger assigns a factor of original `Y`-degree `r` and
 `Z`-height `h` the capacity `4 * k * (r * h) + r`.  Summing the exact capacities
 before applying the global degree and height bounds gives
 `4 * k * (dY * dZ) + dY`.
 -/
-
 namespace JBAgreement
-
 open Finset
 open scoped BigOperators
-
 /-- The sharp Newton-skeleton capacity.  A common clearing exponent `2 * κ` gives
 `T`-degree at most `2κd` and `Z`-height at most `2κh`; intersecting with a fiber
 factor of bidegree `(dH,hH)` gives this rectangle. -/
 def sharpFiberCapacity (κ d h N dH hH : ℕ) : ℕ :=
   (2 * κ * d) * hH + dH * (2 * κ * h + N)
-
 /-- Sharp fiber capacities add before applying the factor's degree and height bounds. -/
 theorem sum_sharpFiberCapacity_le {β : Type*} [DecidableEq β] (P : Finset β)
     (degree height : β → ℕ) {κ d h N : ℕ}
@@ -45,7 +36,6 @@ theorem sum_sharpFiberCapacity_le {β : Type*} [DecidableEq β] (P : Finset β)
             rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
     _ ≤ (2 * κ * d) * h + d * (2 * κ * h + N) := Nat.add_le_add h₁ h₂
     _ = 4 * κ * (d * h) + d * N := by ring
-
 /-- The Frobenius cancellation in natural-number form.  If the separable factor has
 degree `d`, the original factor has degree `r = d*N`, and the jet order is `k*N`, then
 the sharp capacity is charged only once to `r`. -/
@@ -54,10 +44,8 @@ theorem sharp_extractedCapacity_le {k d h N r : ℕ} (hr : d * N = r) :
   subst r
   ring_nf
   exact le_rfl
-
 /-- The total sharp algebraic capacity assigned to an original factor. -/
 def sharpFactorCapacity (k h r : ℕ) : ℕ := 4 * k * (r * h) + r
-
 /-- Summing sharp capacities over factors uses their exact individual `Z`-heights.
 This is the algebraic source of `4*k*dY*dZ + dY`. -/
 theorem sum_sharpFactorCapacity_le {β : Type*} [DecidableEq β] (P : Finset β)
@@ -81,7 +69,6 @@ theorem sum_sharpFactorCapacity_le {β : Type*} [DecidableEq β] (P : Finset β)
           rw [Finset.sum_add_distrib, ← Finset.mul_sum]
     _ ≤ 4 * k * (dY * dZ) + dY :=
       Nat.add_le_add (Nat.mul_le_mul_left _ hcross) hdegree
-
 /-- Uniform-height specialization used when each extracted branch inherits the same
 global `Z`-height bound, while the original branch degrees still add to `dY`. -/
 theorem sum_sharpFactorCapacity_uniform_height_le {β : Type*} [DecidableEq β]
@@ -99,7 +86,6 @@ theorem sum_sharpFactorCapacity_uniform_height_le {β : Type*} [DecidableEq β]
           ring
     _ ≤ (4 * k * dZ + 1) * dY := Nat.mul_le_mul_left _ hdegree
     _ = 4 * k * (dY * dZ) + dY := by ring
-
 /-- Finite sums of natural-number quotients are bounded by the quotient of the sum. -/
 theorem sum_div_le_div_sum {β : Type*} [DecidableEq β] (P : Finset β)
     (f : β → ℕ) (s : ℕ) :
@@ -109,17 +95,14 @@ theorem sum_div_le_div_sum {β : Type*} [DecidableEq β] (P : Finset β)
   | @insert b P hb ih =>
       rw [Finset.sum_insert hb, Finset.sum_insert hb]
       exact (Nat.add_le_add_left ih _).trans (Nat.add_div_le_add_div _ _ _)
-
 /-- Per-label bucket threshold, combining the minimum useful bucket size with the
 incidence quotient for that label's exact capacity. -/
 def incidenceThreshold (n slack e capacity : ℕ) : ℕ :=
   e + 2 + n * capacity / slack
-
 theorem incidenceThreshold_min (n slack e capacity : ℕ) :
     e + 1 ≤ incidenceThreshold n slack e capacity := by
   unfold incidenceThreshold
   exact (show e + 1 ≤ e + 2 by omega).trans (Nat.le_add_right _ _)
-
 theorem incidenceThreshold_incidence {n slack e capacity : ℕ} (hslack : 0 < slack) :
     n * capacity < slack * incidenceThreshold n slack e capacity := by
   have hq := Nat.lt_mul_div_succ (n * capacity) hslack
@@ -127,7 +110,6 @@ theorem incidenceThreshold_incidence {n slack e capacity : ℕ} (hslack : 0 < sl
     unfold incidenceThreshold
     omega
   exact hq.trans_le (Nat.mul_le_mul_left slack hle)
-
 /-- Closed bound for the sum of all per-label incidence thresholds. -/
 theorem sum_incidenceThreshold_le {β : Type*} [DecidableEq β] (P : Finset β)
     (capacity : β → ℕ) (n slack e : ℕ) :
@@ -142,7 +124,6 @@ theorem sum_incidenceThreshold_le {β : Type*} [DecidableEq β] (P : Finset β)
       Nat.add_le_add_left hdiv _
     _ = P.card * (e + 2) + n * (∑ b ∈ P, capacity b) / slack := by
       rw [Finset.mul_sum]
-
 /-- Weighted pigeonhole: some fiber is larger than its assigned capacity whenever the
 sum of capacities is smaller than the source set. -/
 theorem exists_weighted_bucket {α β : Type*} [DecidableEq α] [DecidableEq β]
@@ -169,7 +150,6 @@ theorem exists_weighted_bucket {α β : Type*} [DecidableEq α] [DecidableEq β]
   have := Finset.sum_le_sum fun b hb => hle b hb
   rw [← hcard] at this
   exact (not_le_of_gt hweight) this
-
 /-- Weighted selection in the form required by the branch-incidence argument.  The
 per-factor threshold simultaneously dominates `e + 1` and is large enough for that
 factor's individual column bound. -/
@@ -186,5 +166,4 @@ theorem exists_weighted_incidence_bucket {α β : Type*} [DecidableEq α] [Decid
   obtain ⟨b, hb, hbucket⟩ := exists_weighted_bucket S label P threshold hlabel hsum
   refine ⟨b, hb, (hmin b hb).trans_lt hbucket, (hinc b hb).trans ?_⟩
   exact Nat.mul_lt_mul_of_pos_left hbucket hslack
-
 end JBAgreement

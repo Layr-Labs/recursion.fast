@@ -1,12 +1,8 @@
--- lvm6 A0: the witness-sending-only submission on the season-1 frame, at the v6 relation.
 import LvmCertSGen
 import Lvm6VWFast
-
 /-!
 # The `W`-only submission (S branch off)
-
 The season-1 frame `subWith VS E ext` (`LvmCertSGen`) with:
-
 * the verifier runs as `Lvm6VTw.VwithT VSoff`, proved equal to `Vwith VSoff` (`submissionW_eq`);
 * **`VSoff`**: the SNARK branch rejects every proof (`.ret false`, no query);
 * **`schemeW`**: a compiled scheme whose header parser accepts no proof, with the trivial knowledge
@@ -16,24 +12,18 @@ The season-1 frame `subWith VS E ext` (`LvmCertSGen`) with:
   being the v6 `Wit.leaf xs` through the Library's encoding;
 * **`EW`**: the program's denotation on the contract's domain, outside it `decode π` for a `W`
   proof and nothing for an `S` proof.
-
 `certifiedW` is the certificate against `claim.json`'s numbers (`certificateR_claim`): knowledge
 error `2^-128` per query (the Fiat–Shamir bound of the empty scheme), perfect completeness of the
 witness-sending prover for every leaf `|xs| ≤ leafCap` and every accepted node, `qV = 16384`, fuel
 `2^46 + 2^13 t`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.W
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X
 open RecursionFast.WitnessSending (encode decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open scoped NNReal ENNReal
-
 /-! ## The scheme that accepts nothing, and its certificate -/
-
 /-- A compiled scheme whose header parser rejects every proof. -/
 def schemeW : Scheme where
   Stmt := List UInt8
@@ -49,13 +39,11 @@ def schemeW : Scheme where
   decK := kOfBytes
   chal := chalOf
   chal_sum := chalOf_sum
-
 theorem after_ret_false {h : List Ev} {p : VerifierProgram Bool}
     (hp : (VerifierProgram.ret false : VerifierProgram Bool).after h = some p) : p = .ret false := by
   cases h with
   | nil => simpa [VerifierProgram.after] using hp.symm
   | cons e es => cases e <;> simp [VerifierProgram.after] at hp
-
 /-- The empty doom certificate of `.ret false`. -/
 noncomputable def certW : Cert (VerifierProgram.ret false : VerifierProgram Bool) where
   D _ := False
@@ -65,7 +53,6 @@ noncomputable def certW : Cert (VerifierProgram.ret false : VerifierProgram Bool
   commit _ _ _ _ hD := hD.elim
   group _ _ _ _ hD := hD.elim
   final _ _ hD := hD
-
 /-- **The trivial knowledge certificate** of `schemeW`, for any relation. -/
 noncomputable def kcertW (R : Digest → Wit → Prop) : KCert schemeW R where
   cert _ := certW
@@ -84,35 +71,27 @@ noncomputable def kcertW (R : Digest → Wit → Prop) : KCert schemeW R where
     rcases hk with ⟨k, hk⟩ | ⟨i, ps, k, hk⟩ <;> cases hk
   ext _ _ _ := .leaf []
   extract _ _ hp _ _ _ := by have := after_ret_false hp; cases this
-
 theorem εFS_kcertW (R : Digest → Wit → Prop) : Scheme.εFS (kcertW R) ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold Scheme.εFS
   show (0 : ℝ≥0) + 0 + (badCount : ℝ≥0) / 2 ^ 256 ≤ _
   rw [zero_add, zero_add]
   exact badCount_div_le.trans (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by norm_num))
-
 /-- `schemeW`'s compiled verifier accepts nothing. -/
 theorem schemeW_rejects (c : Digest) (π : Proof) (L : Log) : (schemeW.V c π).runLog L ≠ some true := by
   rw [Scheme.runLog_V]
   simp [schemeW]
-
 /-- **The SNARK branch off.** -/
 def VSoff : SProg := fun _ _ _ => .ret false
-
 /-- **`SSound` with the SNARK branch off**, for every extractor. -/
 theorem sSound_off (E : Digest → Proof → Log → Option Wit) (vk : Digest) : SSound VSoff E vk :=
   ⟨schemeW, kcertW (Rel (accV VSoff vk)), εFS_kcertW _,
     fun L c π _ h => by simp [VSoff, OProg.runLog] at h,
     fun L c π _ _ _ h => (schemeW_rejects c π L h).elim⟩
-
 /-! ## The extractor -/
-
 /-- The SNARK decoder: nothing. -/
 def decW : XIR := .blk []
-
 /-- The SNARK proof size the parse tests (irrelevant: both branches are `decW`-free). -/
 def pzW : ℕ := 0
-
 theorem decOk_decW : DecOk pzW decW where
   pz_lt := by decide
   wf := by simp [decW, WF]
@@ -120,30 +99,23 @@ theorem decOk_decW : DecOk pzW decW where
   cost := fun t => by simp [decW, cost, blkSteps, decBudget, fuelBase, fuelPerWord]; omega
   outs := fun t => by simp [decW, outs]
   size := by simp [decW, sizeIR, blkSteps]
-
 /-- **The extractor program.** -/
 def extW : XProg := extWith pzW decW
-
 /-- The contract's `Computes` domain. -/
 def InDomW (c : Digest) (π : Proof) (L : Log) : Prop :=
   π.size ≤ 8 * outCap ∧ (∀ e ∈ L, e.1.size < 2 ^ 64) ∧ (extractorInput c π L).length ≤ 2 ^ 64
-
 instance (c : Digest) (π : Proof) (L : Log) : Decidable (InDomW c π L) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-
 /-- **The extractor specification**: the denotation on the domain; outside it a `W` proof decoded
 and nothing for an `S` proof. -/
 def EW (c : Digest) (π : Proof) (L : Log) : Option Wit :=
   if InDomW c π L then Eden memX mpwX (extIRWith pzW decW) c π L
   else if isS π then none else decode π
-
 theorem computesW : Computes extW EW fuel := fun c π L h1 h2 h3 => by
   obtain ⟨o, ho, hl, hd⟩ := computesWith decOk_decW c π L h1 h2 h3
   exact ⟨o, ho, hl, hd.trans (if_pos ⟨h1, h2, h3⟩).symm⟩
-
 theorem lowByte (w : Word) : (w &&& 0xFF).toNat = w.toNat % 256 := by
   rw [BitVec.toNat_and, show (0xFF : Word).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-
 /-- The low byte of tape word 5 is the proof's first byte. -/
 theorem tape_byte0 (c : Digest) (π : Proof) (L : Log) {b : UInt8} (h0 : π.data[0]? = some b) :
     ((extractorInput c π L).getD 5 0).toNat % 256 = b.toNat := by
@@ -162,7 +134,6 @@ theorem tape_byte0 (c : Digest) (π : Proof) (L : Log) {b : UInt8} (h0 : π.data
     rw [List.getD_eq_getElem?_getD, Array.getElem?_toList, h0, Option.getD_some]
   rw [h1] at hw
   rw [← hw, Nat.toUInt8_eq, UInt8.toNat_ofNat']
-
 theorem parse_isK (pz : ℕ) (I : Array Word) (s : St) (hM : Inv s.M) :
     rd (semXIR I (parseIR pz) s).M rIsK = (if I.getD 5 0 &&& 0xFF = kindS then 1 else 0) := by
   have hs := hM.1
@@ -170,7 +141,6 @@ theorem parse_isK (pz : ℕ) (I : Array Word) (s : St) (hM : Inv s.M) :
   simp only [parseIR, readAt, kindPs, semXIR, runPrims, List.foldl, Prim.run, rA, rLen, rK, rB0,
     rIsK, rIsSz]
   simp (disch := first | decide | (clear * - s hs; omega) | (simp only [size_set]; (clear * - s hs; omega))) [rd_set_self, rd_set_ne, XOp.eval]
-
 /-- **The extractor on a `W` proof** is the witness-sending decoder, on every log. -/
 theorem eden_W (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64) (hW : isS π = false) :
     Eden memX mpwX (extIRWith pzW decW) c π L = decode π := by
@@ -213,25 +183,20 @@ theorem eden_W (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64) (hW 
         have hg : π.data.getD 0 0 = b := by rw [Array.getD_eq_getD_getElem?, h]; rfl
         simp [isS, hg, hb] at hW
     simp [semXIR, hpo, WitnessSending.decode, he, packBytes]
-
 /-- **`EW` on a `W` proof** is the witness-sending decoder, on every log. -/
 theorem EW_W (c : Digest) (π : Proof) (L : Log) (hW : isS π = false) : EW c π L = decode π := by
   by_cases hD : InDomW c π L
   · rw [EW, if_pos hD]
     exact eden_W c π L (lt_of_le_of_lt hD.1 (by simp only [outCap]; norm_num)) hW
   · rw [EW, if_neg hD, if_neg (by simp [hW])]
-
 /-! ## The submission and its certificate -/
-
 /-- **The `W`-only submission**: `subWith VSoff EW extW` with its verifier run as the byte-level
 twin `VwithT VSoff` (`Lvm6VWFast`; `VwithT_eq`: the same function as `Vwith VSoff`). -/
 def submissionW : Submission := { subWith VSoff EW extW with V := Lvm6.VTw.VwithT VSoff }
-
 /-- The twin changes nothing: `submissionW` is `subWith VSoff EW extW`. -/
 theorem submissionW_eq : submissionW = subWith VSoff EW extW := by
   simp only [submissionW, Lvm6.VTw.VwithT_eq]
   rfl
-
 /-- The certificate of `subWith VSoff EW extW` against `claim.json`'s numbers. -/
 theorem certifiedW0 :
     CertificateR ⟨(1 : ℝ≥0) / 340282366920938463463374607431768211456, (0 : ℝ≥0) / 1, 16384,
@@ -239,12 +204,10 @@ theorem certifiedW0 :
   certificateR_claim _ _ _
     ⟨fun H vk c π _ => by simp [VSoff, OProg.queries], computesW, size_extWith decOk_decW.size,
       fun c π L h => EW_W c π L h, fun vk => sSound_off EW vk⟩
-
 /-- **The certificate of the `W`-only submission** against `claim.json`'s numbers. -/
 theorem certifiedW :
     CertificateR ⟨(1 : ℝ≥0) / 340282366920938463463374607431768211456, (0 : ℝ≥0) / 1, 16384,
       fun t => 70368744177664 + 8192 * t⟩ submissionW := by
   rw [submissionW_eq]
   exact certifiedW0
-
 end Lvm6.W

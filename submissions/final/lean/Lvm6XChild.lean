@@ -1,16 +1,9 @@
--- lvm6 X2 (BLUEPRINT v3 §2.1, §3 step 3; FORMAT6 v2 §T `STREAM` map, §8): the node witness's two children read
--- off the decoded `STREAM` window. The right child (the witness-sending leaf `⟨encode (leaf xs), [], σ_leaf⟩`)
--- and both signatures are output here, with exact cost; the left child's trace and proof are specified (season 1's
--- stream reading and length-classifier reassembly, made generic in the schedule's lengths) for the next part.
 import Lvm6XLeaf
-
 /-!
 # The children of the node witness
-
 `STREAM` (slots 33–34) decoded is a table of `2^20` words, word `w = r + 2^19 (slot − 33)`; the extractor holds
 it as `W : ℕ → Word` (FORMAT6 v2 §T). Three base offsets are `Shape` constants (CD): the trace stream `tB`, the
 child's signature `sB` and the leaf signature `sLB` (`σ'` and `σ_leaf` adjacent: `sLB = sB + 597`).
-
 * **`sigOf W b`**: the signature in `readSig`'s order at `b` (index, 133 chain values, 16 path digests, 4 words
   each); **`sigWords_sigOf`**: its output words are the 597 words verbatim, so any 597 words denote a signature.
 * **`outCpIR src n`**: output `n` consecutive heap words; `outCpIR_sem`, `cost_outCpIR` (`12 + 8n`).
@@ -26,25 +19,19 @@ child's signature `sB` and the leaf signature `sLB` (`σ'` and `σ_leaf` adjacen
   32-byte state. **`leftOf6`**, **`nodeWit6`**: the node witness `node c' L ⟨π', tr', σ'⟩ (rightOf n q σ_leaf)`;
   **`witWords_nodeWit6`**: its words, in output order.
 -/
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X
-
 /-! ## Signatures in the window -/
-
 /-- **The signature at word `b`** of the window, in `readSig`'s order. -/
 def sigOf (W : ℕ → Word) (b : ℕ) : Sig :=
   ⟨(W b).toNat, (List.range wotsLen).map fun e => digW (wsAt W (b + 1 + 4 * e) 4),
     (List.range sigHeight).map fun e => digW (wsAt W (b + 1 + 4 * wotsLen + 4 * e) 4)⟩
-
 theorem flatMap_wsAt4 (W : ℕ → Word) (u : ℕ) :
     ∀ k, (List.range k).flatMap (fun e => wsAt W (u + 4 * e) 4) = wsAt W u (4 * k)
   | 0 => rfl
   | k + 1 => by
     rw [List.range_succ, List.flatMap_append, flatMap_wsAt4 W u k, List.flatMap_singleton,
       show 4 * (k + 1) = 4 * k + 4 by ring, wsAt_add]
-
 /-- **A signature's words are the window's 597 words.** -/
 theorem sigWords_sigOf (W : ℕ → Word) (b : ℕ) : sigWords (sigOf W b) = wsAt W b 597 := by
   have e1 : (List.range wotsLen).flatMap (fun e => packBytes (digW (wsAt W (b + 1 + 4 * e) 4)).toList) =
@@ -60,42 +47,30 @@ theorem sigWords_sigOf (W : ℕ → Word) (b : ℕ) : sigWords (sigOf W b) = wsA
   rw [show 597 = 1 + 532 + 64 from rfl, wsAt_add, wsAt_add, show b + 1 + 532 = b + 533 by ring,
     show wsAt W b 1 = [W b] by simp [wsAt]]
   simp
-
 /-! ## The contiguous output copy -/
-
 /-- The value. -/ def rCV : ℕ := 246
 /-- The source pointer. -/ def rCP : ℕ := 247
 /-- The count. -/ def rCN : ℕ := 248
 /-- The loop counter. -/ def rCC : ℕ := 249
-
 /-- One word: output `M[p]`, `p += 1`. -/
 def cpBody : XIR := .seq (.load rCV rCP) (.seq (.out rCV) (.blk [.op .add rCP rCP cOne]))
-
 /-- **Output `n` heap words** from `src`. -/
 def outCpIR (src n : ℕ) : XIR :=
   .seq (.blk [.const rCP (toWord src), .const rCN (toWord n)]) (.loopK rCC rCN (toWord n) cpBody)
-
 theorem wf_outCpIR (src n : ℕ) : WF (outCpIR src n) := by
   simp +decide [outCpIR, cpBody, WF, Writes, Prim.dst, rCV, rCP, rCN, rCC, regs, cTmp]
-
 theorem noLoopT_outCpIR (src n : ℕ) : NoLoopT (outCpIR src n) := by
   simp [outCpIR, cpBody, NoLoopT]
-
 theorem sizeIR_outCpIR (src n : ℕ) : sizeIR (outCpIR src n) = 20 := by
   simp [outCpIR, cpBody, sizeIR, blkSteps]
-
 /-- **The exact cost**: `12 + 8n` steps. -/
 theorem cost_outCpIR (src n t : ℕ) (hn : n < 2 ^ 64) : cost (outCpIR src n) t = 12 + 8 * n := by
   simp [outCpIR, cpBody, cost, blkSteps, toNat_toWord hn]
   ring
-
 theorem outs_outCpIR (src n t : ℕ) (hn : n < 2 ^ 64) : outs (outCpIR src n) t = n := by
   simp [outCpIR, cpBody, outs, toNat_toWord hn]
-
 section Sem
-
 variable (I : Array Word)
-
 /-- **The copy's run**: it appends the `n` heap words from `src` and writes registers only. -/
 theorem outCpIR_sem (s : St) (hM : Inv s.M) {src n : ℕ} (hsrcr : regs ≤ src) (hsrc : src + n < 2 ^ 64) :
     (semXIR I (outCpIR src n) s).o.toList = s.o.toList ++ wsAt (rd s.M) src n ∧
@@ -161,20 +136,15 @@ theorem outCpIR_sem (s : St) (hM : Inv s.M) {src n : ℕ} (hsrcr : regs ≤ src)
     (by decide) (by decide) (by decide) n0 hn h0 hstep
   obtain ⟨f1, -, f3, f4⟩ := hfin
   exact ⟨f4, f3, f1⟩
-
 end Sem
-
 /-! ## The right child -/
-
 /-- **The right child** of the node witness (BLUEPRINT §2.1): the witness-sending leaf proof of the extracted data,
 the empty trace, the leaf signature. -/
 def rightOf (n : ℕ) (q : Cols) (σ : Sig) : Signed := ⟨WitnessSending.encode (.leaf (xs6 n q)), [], σ⟩
-
 theorem length_leafWords (n : ℕ) (q : Cols) : (leafWords n q).length = 2 + 4 * n := by
   simp only [leafWords, List.length_cons, List.length_flatMap, List.length_range, blkW, List.length_nil,
     List.map_const', List.sum_replicate, smul_eq_mul]
   ring
-
 /-- **The right child's words**: the proof's length `16 + 32n` and its words (the leaf witness's), the empty
 trace, the signature. -/
 theorem signedWords_rightOf (n : ℕ) (q : Cols) (σ : Sig) :
@@ -183,31 +153,25 @@ theorem signedWords_rightOf (n : ℕ) (q : Cols) (σ : Sig) :
     wordsBytes_length, length_leafWords, logWords, List.length_nil, List.flatMap_nil, List.cons_append,
     List.append_assoc, List.singleton_append]
   rw [show 8 * (2 + 4 * n) = 16 + 32 * n by ring]
-
 /-- **The right child's output**: `16 + 32n`, the leaf witness from the columns at `colB` (stride `S`), `0`, then
 the 597 window words of `σ_leaf` from `sLB`. -/
 def rightOutIR (n colB S sLB : ℕ) : XIR :=
   .seq (.blk [.const rLV (toWord (16 + 32 * n))]) (.seq (.out rLV) (.seq (leafOutIR n colB S)
     (.seq (.blk [.const rLV 0]) (.seq (.out rLV) (outCpIR sLB 597)))))
-
 theorem wf_rightOutIR (n colB S sLB : ℕ) : WF (rightOutIR n colB S sLB) :=
   ⟨by simp +decide [WF, Prim.dst, rLV], trivial, wf_leafOutIR n colB S, by simp +decide [WF, Prim.dst, rLV],
     trivial, wf_outCpIR sLB 597⟩
-
 theorem noLoopT_rightOutIR (n colB S sLB : ℕ) : NoLoopT (rightOutIR n colB S sLB) :=
   ⟨trivial, trivial, noLoopT_leafOutIR n colB S, trivial, trivial, noLoopT_outCpIR sLB 597⟩
-
 /-- **The exact cost**: `4819 + 28 n` steps. -/
 theorem cost_rightOutIR (n colB S sLB t : ℕ) (hn : n < 2 ^ 64) :
     cost (rightOutIR n colB S sLB) t = 4819 + 28 * n := by
   simp [rightOutIR, cost, cost_leafOutIR n colB S t hn, cost_outCpIR sLB 597 t (by norm_num), blkSteps]
   omega
-
 theorem outs_rightOutIR (n colB S sLB t : ℕ) (hn : n < 2 ^ 64) :
     outs (rightOutIR n colB S sLB) t = 601 + 4 * n := by
   simp only [rightOutIR, outs, outs_leafOutIR n colB S t hn, outs_outCpIR sLB 597 t (by norm_num)]
   omega
-
 /-- **The right child's run**: it appends `signedWords (rightOf n q (sigOf M sLB))` for the columns
 `q m r = M[colB + m·S + r]`, and writes registers only. -/
 theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : ℕ} (hcol : regs ≤ colB)
@@ -220,7 +184,6 @@ theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : 
   simp only [regs] at hs
   rw [signedWords_rightOf, sigWords_sigOf]
   simp only [rightOutIR, semXIR_seq]
-  -- the length word
   have hM1 := inv_sem I (P := .blk [.const rLV (toWord (16 + 32 * n))]) (by simp +decide [WF, Prim.dst, rLV]) hM
   have k1 : ∀ x, regs ≤ x → rd (semXIR I (.blk [.const rLV (toWord (16 + 32 * n))]) s).M x = rd s.M x :=
     fun x hx => by
@@ -235,14 +198,12 @@ theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : 
   have e2 : semXIR I (.out rLV) s1 = ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ := by
     simp only [semXIR, v1]
   rw [e2]
-  -- the leaf witness
   obtain ⟨l1, l2, l3⟩ := leafOutIR_sem I ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ hM1 hcol hS
   dsimp only at l1 l2 l3
   generalize semXIR I (leafOutIR n colB S) ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ = s2 at l1 l2 l3
   have hcolr : ∀ m r, rd s1.M (colB + m * S + r) = rd s.M (colB + m * S + r) :=
     fun m r => k1 _ (by simp only [regs] at hcol ⊢; omega)
   simp only [hcolr] at l1
-  -- the zero word
   have hs2 := l3.1
   simp only [regs] at hs2
   have hM3 := inv_sem I (P := .blk [.const rLV 0]) (by simp +decide [WF, Prim.dst, rLV]) l3
@@ -257,7 +218,6 @@ theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : 
   generalize semXIR I (.blk [.const rLV 0]) s2 = s3 at hM3 k3 v3 o3
   have e4 : semXIR I (.out rLV) s3 = ⟨s3.M, s3.o.push 0⟩ := by simp only [semXIR, v3]
   rw [e4]
-  -- the signature
   obtain ⟨c1, c2, c3⟩ := outCpIR_sem I ⟨s3.M, s3.o.push 0⟩ hM3 hslr hsl
   dsimp only at c1 c2 c3
   have hsig : wsAt (rd s3.M) sLB 597 = wsAt (rd s.M) sLB 597 := by
@@ -268,15 +228,12 @@ theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : 
   refine ⟨?_, fun x hx => (c2 x hx).trans ((k3 x hx).trans ((l2 x hx).trans (k1 x hx))), c3⟩
   rw [c1, Array.toList_push, o3, l1, Array.toList_push, o1, hsig]
   simp [toWord_zero', witWords_xs6]
-
 /-! ## The left child (specification) -/
-
 /-- **The trace on the stream lanes `W`** (FORMAT6 v2 §T, with the tag byte; season 1's `readTraceL` with the
 schedule's query lengths `lens` of entries `1 … qS − 1`): `q₀` from lane 1's bytes 1–7 and lanes 2–5, then each
 entry `|q|, q, a` from lane 6 on at its static lane (the length lanes are not read). -/
 def readTrace6 (lens : List ℕ) (W : ℕ → Word) : Trace :=
   q0Ent W :: (walk 6 lens).map fun x => entAt W x.1 x.2
-
 /-- One entry's contribution to the proof after the previous answer `prev`: a node query its half that is not
 `prev`, a leaf query (a length in `leafLs`) its bytes, any other query its message after the 32-byte state. -/
 def piece6 (leafLs : List ℕ) (prev : Digest) (e : ByteArray × Digest) : List UInt8 :=
@@ -284,28 +241,23 @@ def piece6 (leafLs : List ℕ) (prev : Digest) (e : ByteArray × Digest) : List 
     (if e.1.data.toList.take 32 = prev.toList then e.1.data.toList.drop 32 else e.1.data.toList.take 32)
   else if e.1.data.toList.length ∈ leafLs then e.1.data.toList
   else e.1.data.toList.drop 32
-
 /-- The contributions of a run of entries. -/
 def pieces6 (leafLs : List ℕ) : Digest → Trace → List UInt8
   | _, [] => []
   | prev, e :: tr => piece6 leafLs prev e ++ pieces6 leafLs e.2 tr
-
 /-- **The proof a trace spells** (FORMAT6 v2.5 §3, §6): `HDR` from the seed `a₀ ‖ HDR` (its first 32 bytes
 dropped), then every later entry's contribution; `q₀` contributes nothing. -/
 def reassemble6 (leafLs : List ℕ) : Trace → Proof
   | _ :: sd :: tr => bArr (sd.1.data.toList.drop 32 ++ pieces6 leafLs sd.2 tr)
   | _ => bArr []
-
 /-- **The left child**: the proof the stream's trace spells, the trace, the signature `σ'` at `sB`. The stream's
 lanes are window words from `tB`. -/
 def leftOf6 (lens leafLs : List ℕ) (W : ℕ → Word) (tB sB : ℕ) : Signed :=
   ⟨reassemble6 leafLs (readTrace6 lens fun u => W (tB + u)), readTrace6 lens (fun u => W (tB + u)), sigOf W sB⟩
-
 /-- **The node witness** of BLUEPRINT §2.1 from the child's statement `c'`, the leaf statement `L`, the decoded tree
 columns `q` and the decoded window `W`. -/
 def nodeWit6 (lens leafLs : List ℕ) (c' L : Digest) (n : ℕ) (q : Cols) (W : ℕ → Word) (tB sB sLB : ℕ) : Wit :=
   .node c' L (leftOf6 lens leafLs W tB sB) (rightOf n q (sigOf W sLB))
-
 /-- **The node witness's words**, in output order: tag, `c'`, `L`, the left child, the right child. -/
 theorem witWords_nodeWit6 (lens leafLs : List ℕ) (c' L : Digest) (n : ℕ) (q : Cols) (W : ℕ → Word)
     (tB sB sLB : ℕ) :
@@ -313,5 +265,4 @@ theorem witWords_nodeWit6 (lens leafLs : List ℕ) (c' L : Digest) (n : ℕ) (q 
       packBytes L.toList ++ signedWords (leftOf6 lens leafLs W tB sB) ++
       (toWord (16 + 32 * n) :: leafWords n q ++ [toWord 0] ++ wsAt W sLB 597) := by
   rw [nodeWit6, witWords, signedWords_rightOf, sigWords_sigOf]
-
 end Lvm6.X

@@ -1,40 +1,27 @@
--- New for P17F (LEAN stream, milestone 3): the two-shape certificate's soundness obligation `SSound VScU EX vk`
--- with the guard on: the union scheme, its knowledge certificate `KU`, the refinement and the extraction. The
--- `P17` side is proved here from the deployed certificate's lemmas through the union scheme's congruence; the
--- final shape's side takes the verifier twin's refinement and the extractor's facts as hypotheses.
 import Lvm6UnionRef
 import Lvm6UnionExtA
 import Lvm6FWSpecs
 import Lvm6FWGW
 import Lvm6FWPhases
-
 set_option autoImplicit false
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X LeanVM.Parameters
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.X (ExtSpec6 pick6 EX6D EX6 G6)
 open scoped NNReal ENNReal
-
 section Asm
-
 variable (hB : V.staticOk6 V.base6 = true)
-
 /-- The two-shape phases at the deployed base. -/
 noncomputable abbrev ΦU : Phases := Φ6U V.base6 hB
-
 /-- The node theorem at the deployed base (`node6V_Φ6` along `base6_eq`). -/
 theorem node6V_base6 : Stmt.node6V (VSasm (V.Φ6 V.base6 hB)) (Node.Asm.rest6 V.base6 hB)
     (Node.childOf6 Node.Asm.trOfS Node.Asm.σOfS) Node.Asm.σlOfS := by
   revert hB
   rw [V.base6_eq]
   exact V.node6V_Φ6 V.phiP6
-
 /-- At the deployed base with the guard on, today's `S` branch is `VSasm (Φ6 base6 hB) P17`. -/
 theorem VSc6_asm : VSc6 = VSasm (V.Φ6 V.base6 hB) P17 := by
   rw [VSc6_eq, VSF6_on hB]
-
 /-- **The extraction into the two-shape relation.** -/
 theorem hextU (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
     (hok : (schemeU (ΦU hB) vk).ok c x = true)
@@ -43,21 +30,17 @@ theorem hextU (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
   have := extractU (VS := VSasm (V.Φ6 V.base6 hB)) (node6V_base6 hB) hok hE
   rw [← VSc6_asm hB] at this
   exact Rel_mono vk c _ this
-
 /-- **The two-shape knowledge certificate** at the deployed base. -/
 noncomputable def KU (vk : Digest) : KCert (schemeU (ΦU hB) vk) (Rel (accV VScU vk)) :=
   kcertU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB))
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hextU hB vk)
-
 theorem εFS_KU (vk : Digest) : Scheme.εFS (KU hB vk) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   εFS_kcertU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB))
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hextU hB vk)
-
 /-- `P17`'s scheme at the two-shape phases is `Φ6`'s. -/
 theorem schemeOf_ΦU (vk : Digest) : schemeOf (prog6 (ΦU hB)) P17 vk = schemeOf (prog6 (V.Φ6 V.base6 hB)) P17 vk := by
   unfold schemeOf
   rw [prog6_Φ6U_P17]
-
 /-- **Refinement off version 2**: today's branch accepting gives the union scheme accepting. -/
 theorem refA (vk : Digest) (L : Log) (c : Digest) (π : Proof) (hS : isS π = true) (hf : V.isF π = false)
     (h : (VScU vk c π).runLog L = some true) : ((schemeU (ΦU hB) vk).V c π).runLog L = some true := by
@@ -65,13 +48,11 @@ theorem refA (vk : Digest) (L : Log) (c : Digest) (π : Proof) (hS : isS π = tr
   have hr := refines6_asm (V.Φ6 V.base6 hB) P17 vk L c π hS h
   rw [V_congrA (ΦU hB) (V.phasesFollowWU17 _) vk c π hf, schemeOf_ΦU]
   exact hr
-
 /-- The union scheme accepting off version 2 is `Φ6`'s `P17` scheme accepting. -/
 theorem accA (vk : Digest) (L : Log) (c : Digest) (π : Proof) (hf : V.isF π = false)
     (h : ((schemeU (ΦU hB) vk).V c π).runLog L = some true) :
     ((schemeOf (prog6 (V.Φ6 V.base6 hB)) P17 vk).V c π).runLog L = some true := by
   rwa [V_congrA (ΦU hB) (V.phasesFollowWU17 _) vk c π hf, schemeOf_ΦU] at h
-
 /-- The union replay off version 2 is `Φ6`'s `P17` replay. -/
 theorem exA (vk : Digest) (c : Digest) (π : Proof) (hf : V.isF π = false) (L : Log) :
     (schemeU (ΦU hB) vk).Ex (fun (_ : Digest) (x : List UInt8) (h : List Ev) => (x, h)) c π L =
@@ -80,7 +61,6 @@ theorem exA (vk : Digest) (c : Digest) (π : Proof) (hf : V.isF π = false) (L :
   rw [Ex_congrA (ΦU hB) (V.phasesFollowWU17 _) vk c π hf (fun _ x h => (x, h)) L]
   unfold schemeOf
   rw [prog6_Φ6U_P17]
-
 /-- `ExtU` at a `P17` statement is the deployed `G6`. -/
 theorem G6_of_ExtU {x : List UInt8} {h : List Ev} (hx : shOf x = P17)
     (hE : ExtU Whir.I6U (fun _ q => SP.SGood6 q) (fun x q => Ty.TGood6 (V.inst6 V.base6 hB x) q) Whir.GWDcU x h) :
@@ -97,7 +77,6 @@ theorem G6_of_ExtU {x : List UInt8} {h : List Ev} (hx : shOf x = P17)
     refine ⟨cl, hm, ?_, ?_⟩
     · unfold BatchTie at hb ⊢; rw [hI] at hb; exact hb
     · rw [hW] at hg; exact hg
-
 /-- The union replay's statement is the proof's header. -/
 theorem Ex_hdrU {Φ : Phases} {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeU Φ vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
@@ -117,22 +96,18 @@ theorem Ex_hdrU {Φ : Phases} {vk c : Digest} {π : Proof} {L : Log} {x : List U
     rfl
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-- The union replay's header passes the union check. -/
 theorem Ex_okU {Φ : Phases} {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeU Φ vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) : (schemeU Φ vk).ok c x = true :=
   X.Ex_ok hE
-
 /-- **The header key is the scheme's key** on every union replay. -/
 theorem hdrKey6_of_ExU {Φ : Phases} {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeU Φ vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) : X.hdrKey6 π = vk := by
   obtain ⟨rfl, -⟩ := Ex_hdrU hE
   exact (hdrView_okU (Ex_okU hE)).2.2
-
 /-- The statement's shape on a version-2 / other proof. -/
 theorem shOf_take (π : Proof) : shOf (π.data.toList.take 824) = if V.isF π = true then P17H else P17 := by
   rw [shOf, isFH_take π 824 (by norm_num)]
-
 /-- **Extraction off version 2**: the deployed extractor's argument through the union scheme. -/
 theorem extA (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
     (hEA : ∀ c π L, π.size = X.pz6 → EX c π L = EX6D (accV VScU) DD c π L)
@@ -161,7 +136,5 @@ theorem extA (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
   · left
     rw [X.EX6D_out _ _ hS hD, hdrKey6_of_ExU hp]
     exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩
-
 end Asm
-
 end Lvm6.Cert

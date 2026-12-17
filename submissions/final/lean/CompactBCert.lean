@@ -1,13 +1,8 @@
--- Compact Shape-B extractor (`frontIRBC`, `fillIRBC`, `descBcC`, `extXU3C`, `EXU3C`) and
--- full end-to-end `CertificateR declared6 submissionCompact` for `VSBcompact`.
 import CompactBVerify
 import Lvm6CertB
 import Lvm6VBFin
-
 set_option autoImplicit false
-
 namespace Lvm6.CompactB
-
 open RecursionFast Lvm Lvm.T Lvm.FS Lvm.X Lvm.Nb Lvm6.FD Lvm6.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
@@ -19,69 +14,50 @@ open Lvm6.Cert (VScU3 scheme3 schemeBU ΦU K0 K1 K3 εFS_K3 V3_off V3_v2 V3_on E
   esc_of_forall commitsIn_of_follows)
 open Lvm6.VB (P₂ ok₂ SIB followsP₂ qlenAll_P₂ hdrB_of_ok ok_schemeBU hngOf K0_εB_eq)
 open scoped NNReal ENNReal
-
 /-! ## Offset mapping from raw `P17B` (`pzB`) to compact front (`frontBytes`) -/
-
 /-- Map a raw `P17B` byte offset in one of the 5 non-opening regions to its compact offset in `front`. -/
 def mapRawOff (off : Nat) : Nat :=
   match regions.find? fun (start, stop, _) => decide (start ≤ off ∧ off < stop) with
   | some (start, _, dest) => dest + (off - start)
   | none => off
-
 /-- True when `[off, off + size)` lies inside a single non-opening region, with `off` and `size` 8-byte aligned. -/
 def inRegion8 (off size : Nat) : Bool :=
   regions.any fun (start, stop, _) =>
     decide (start ≤ off ∧ off + size ≤ stop ∧ off % 8 = 0 ∧ size % 8 = 0)
-
 /-- The tape word of the log count on a `pzBC`-byte proof (`posL pzBC = 14,599`). -/
 def pLBC : Nat := 14599
-
 theorem pLBC_eq : pLBC = posL pzBC := rfl
-
 /-- Compact cap tape words `5 + mapRawOff (8 * (capWB i - 5)) / 8`. -/
 def capWBC : Nat → Nat
   | 0 => 194
   | 1 => 4471
   | 2 => 4527
   | _ => 4579
-
 /-- Compact chain table entry: maps every message offset through `mapRawOff`. -/
 def tabEntBC (p : Nat) : List Word :=
   if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msgB p).2), toWord (5 + mapRawOff (msgB p).1 / 8), 0, 0]
-
 def tabBC : List Word := (List.range (nChB + 1)).flatMap tabEntBC
-
 def chainBC : XIR := chainIR pLBC nChB tabBC sd6
-
 def readsIRBC : XIR :=
   .seq (XB.readGB 0 bXB pLBC (capWBC 0) (wBB 0))
     (.seq (XB.readGB 1 bXB pLBC (capWBC 1) (wBB 1))
       (.seq (XB.readGB 2 bXB pLBC (capWBC 2) (wBB 2))
         (XB.readGB 3 bXB pLBC (capWBC 3) (wBB 3))))
-
 def frontIRBC : XIR := .seq (idxIR4 bXB pLBC) (.seq chainBC readsIRBC)
-
 /-- Map a `fillTabB` copy entry: memory copies (`true`) stay unchanged; proof-tape copies (`false`) remap through `mapRawOff`. -/
 def mapFillEnt (e : Bool × Nat × Nat) : Bool × Nat × Nat :=
   if e.1 then e
   else (false, 5 + mapRawOff (8 * (e.2.1 - 5)) / 8, e.2.2)
-
 def fillTabBC : List (Bool × Nat × Nat) := fillTabB.map mapFillEnt
-
 def fillIRBC : XIR := cpsIR fillTabBC
-
 def descBcC : XIR := .seq fillIRBC (descB FDep)
-
 /-! ## Decided static facts of the compact front & fill -/
-
 theorem msgsB_inRegion : msgsB.all (fun m => inRegion8 m.1 m.2) = true := by
   unfold msgsB inRegion8
   decide +kernel
-
 theorem srcsB_inRegion :
     XB.srcsB.all (fun s => match s with | .rd off w => inRegion8 off w | _ => true) = true := by
   decide +kernel
-
 theorem fillReqs_inRegion :
     reqsB.all (fun r =>
       match XB.srcsB.getD r.1 default with
@@ -95,7 +71,6 @@ theorem fillReqs_inRegion :
   | some s =>
     have hmem := List.mem_of_getElem? h
     exact List.all_eq_true.mp srcsB_inRegion s hmem
-
 theorem mapRawOff_le (off : Nat) : mapRawOff off ≤ max off frontBytes := by
   unfold mapRawOff
   cases hf : regions.find? (fun (s, e, _) => decide (s ≤ off ∧ off < e)) with
@@ -110,7 +85,6 @@ theorem mapRawOff_le (off : Nat) : mapRawOff off ≤ max off frontBytes := by
       simp only [regions, List.mem_cons, List.not_mem_nil, or_false] at hm
       rcases hm with hE | hE | hE | hE | hE <;> cases hE <;> decide
     exact le_trans (by omega) (le_max_right _ _)
-
 theorem fillTabBC_facts :
     fillTabBC.all (cpOK 33554432 67108864) = true ∧
     (fillTabBC.map fun e => e.2.2) = (fillTabB.map fun e => e.2.2) ∧
@@ -146,9 +120,7 @@ theorem fillTabBC_facts :
     intro ⟨b, src, dst⟩ _
     cases b <;> rfl
   · rw [fillTabBC, List.length_map]; exact fill_okB.2.2.2.2.2.2
-
 theorem tabEntBC_length (p : Nat) : (tabEntBC p).length = 4 := by unfold tabEntBC; split <;> rfl
-
 theorem tabBC_length : tabBC.length = 4 * (nChB + 1) := by
   have h : ∀ n : Nat, ((List.range n).flatMap tabEntBC).length = 4 * n := fun n => by
     rw [List.length_flatMap]
@@ -156,13 +128,10 @@ theorem tabBC_length : tabBC.length = 4 * (nChB + 1) := by
     simp only [e, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
     ring
   exact h _
-
 theorem tabBC_getD {p k : Nat} (hp : p ≤ nChB) (hk : k < 4) :
     tabBC.getD (4 * p + k) 0 = (tabEntBC p).getD k 0 :=
   getD_flatMap4 tabEntBC tabEntBC_length _ p k (by omega) hk
-
 /-! ## Compact front-to-raw extraction bridge -/
-
 /-- Clean region-mapping spec for any positive-size slice `[off, off + size)` in a single non-opening region. -/
 theorem mapRawOff_spec_pos {off size : Nat} (h : inRegion8 off size = true) (hpos : 0 < size) :
     ∃ r ∈ regions, r.1 ≤ off ∧ off + size ≤ r.2.1 ∧ off % 8 = 0 ∧ size % 8 = 0 ∧
@@ -197,7 +166,6 @@ theorem mapRawOff_spec_pos {off size : Nat} (h : inRegion8 off size = true) (hpo
   refine ⟨(start, stop, dest), hmem, h1, h2, h3, h4, hmap, ?_, ?_⟩
   · rw [hmap]; omega
   · rw [hmap]; unfold frontBytes at *; omega
-
 theorem extract_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
     (hM : FrontMatches (π.extract 0 frontBytes) raw) {off size : Nat}
     (hreg : inRegion8 off size = true) (hpos : 0 < size) :
@@ -224,7 +192,6 @@ theorem extract_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
     simp only [Nat.zero_add] at hb
     rw [ha, hb]
   rw [hmap, ← hex2, ← heq, hex1]
-
 theorem tape_word_eq_of_front {c : Digest} {π raw : Proof} {L : Log}
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
     {off size : Nat} (hreg : inRegion8 off size = true) (hpos : 0 < size)
@@ -258,9 +225,7 @@ theorem tape_word_eq_of_front {c : Digest} {π raw : Proof} {L : Log}
     rw [← ha2, ← hn] at he
     exact he.symm
   rw [hπ1, hr1, hex]
-
 /-! ## Compact front & fill semantics -/
-
 theorem tabWBC (c : Digest) (π raw : Proof) (L : Log)
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw) :
     TabW (extractorInput c π L).toArray (XB.fsQB raw) nChB tabBC := by
@@ -317,7 +282,6 @@ theorem tabWBC (c : Digest) (π raw : Proof) (L : Log)
           tape_getD_proof c raw L (by rw [hM.2.1]; rw [ha, hn] at hol; omega),
           ← List.getD_eq_getElem _ 0,
           extract_words raw (by rw [hM.2.1]; rw [ha, hn] at hol; omega) (by omega)]
-
 theorem chainBC_sem (c : Digest) (π raw : Proof) (L : Log)
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
@@ -341,7 +305,6 @@ theorem chainBC_sem (c : Digest) (π raw : Proof) (L : Log)
   have hg : (scanC (XB.fsQB raw) nChB zeroDL L).2.2.getD p default = a := by
     rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
   rw [chainBC, hans p hpl m hm, hg]
-
 theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
@@ -390,24 +353,17 @@ theorem read_stepBC {c : Digest} {π raw : Proof} {L : Log}
     (by simp [bXB]) (by simp [pLBC]) c π L (by rw [hπ]; rfl) hq ht s hInv hsz s₂ hInv₂ (by rw [hsz₂]; omega) hX₂
     (capOf6_length _ _ _) n2 hcap n3 n4
   exact ⟨r1, r2, fun a ha => (r3 a ha).trans (hX₂ a ha), r4, by rw [size_sem, hsz₂]⟩
-
 /-! ## Compact union extractor (`extIRU3C`, `extXU3C`, `EXU3C`) -/
-
 def elseBC (decB : XIR) : XIR := .seq (parseIR pzBC) (.ite rIsSz decB (.blk []))
-
 def decUIR3C (DD decG decB : XIR) : XIR :=
   .ite rIsSz (dec6 DD) (.seq (parseIR pzG) (.ite rIsSz decG (elseBC decB)))
-
 def extIRU3C (DD decG decB : XIR) : XIR := .seq (parseIR pz6) (.ite rIsK (decUIR3C DD decG decB) wIR)
-
 def extXU3C (DD decG decB : XIR) : XProg := toProg mem6 mpwX (extIRU3C DD decG decB)
-
 def EXU3C (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) :
     Option Wit :=
   if isS π = true then
     (if W.InDomW c π L then Eden mem6 mpwX (extIRU3C DD decG decB) c π L else search A (hdrKey6 π) c)
   else decode π
-
 structure DecOkBC (decB : XIR) : Prop where
   wf : WF decB
   safe : ∀ c (π : Proof) (L : Log), π.size = pzBC → (∀ e ∈ L, e.1.size < 2 ^ 64) →
@@ -415,35 +371,25 @@ structure DecOkBC (decB : XIR) : Prop where
     Safe (extractorInput c π L).toArray (extractorInput c π L).length decB
   cost : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t
   outs : ∀ t, outs decB t ≤ outCap
-
 def frontStBC (inp : List Word) : St :=
   semXIR inp.toArray frontIRBC (semXIR inp.toArray (parseIR pzBC) (semXIR inp.toArray (parseIR pzG)
     (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length)))))
-
 def preOutBC (frontB descB : XIR) (inp : List Word) : St :=
   semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzBC)
     (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
-
 def fillStBC (c : Digest) (π : Proof) (L : Log) : St :=
   semXIR (extractorInput c π L).toArray fillIRBC (frontStBC (extractorInput c π L))
-
 theorem hasOut_frontIRBC : hasOut frontIRBC = false := by
   simp only [frontIRBC, readsIRBC, XB.readGB, chainBC, chainIR, hasOut, hasOut_storesIR]
   decide
-
 theorem wf_chainBC : WF chainBC := wf_chainIR _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
-
 theorem wf_readsIRBC : WF readsIRBC := ⟨wf_readGIR .., wf_readGIR .., wf_readGIR .., wf_readGIR ..⟩
-
 theorem noLoopT_readsIRBC : NoLoopT readsIRBC :=
   ⟨noLoopT_readGIR .., noLoopT_readGIR .., noLoopT_readGIR .., noLoopT_readGIR ..⟩
-
 theorem wf_frontIRBC : WF frontIRBC := ⟨wf_idxIR4 _ _, wf_chainBC, wf_readsIRBC⟩
-
 theorem cost_readsIRBC (t : Nat) : cost readsIRBC t = 2373284003896 + 3 := by
   simp only [readsIRBC, cost, XB.cost_readGB]
   norm_num [htB, XB.lvB, occB]
-
 theorem descOkGBcC : XB.DescOkGB descBcC := by
   have hp : PartOk fillIRBC 4834 := by
     have hl := fillTabBC_facts.2.2
@@ -454,7 +400,6 @@ theorem descOkGBcC : XB.DescOkGB descBcC := by
     norm_num at h
     exact h
   exact XB.descOkGB FDep hp (by norm_num)
-
 theorem decOkBC_main : DecOkBC (XB.decBOf frontIRBC descBcC) where
   wf := ⟨wf_frontIRBC, descOkGBcC.wf, XB.wf_nodeOutIRB⟩
   safe c π L hs hq ht := by
@@ -482,7 +427,6 @@ theorem decOkBC_main : DecOkBC (XB.decBOf frontIRBC descBcC) where
     simp only [XB.decBOf, frontIRBC, readsIRBC, XB.readGB, chainBC, outs, outs_idxIR4, outs_readGIR, descOkGBcC.outs,
       outs_chainIR _ _ t _ (show outs sd6 t = 0 by simp [sd6, outs]), outCap]
     omega
-
 theorem sizeIR_decBC : sizeIR (XB.decBOf frontIRBC descBcC) ≤ 373114 := by
   have h1 : sizeIR fillIRBC ≤ 4834 := by
     have h := sizeIR_cpsIR fillTabBC
@@ -509,11 +453,9 @@ theorem sizeIR_decBC : sizeIR (XB.decBOf frontIRBC descBcC) ≤ 373114 := by
   generalize sizeIR chainBC = c at hc ⊢
   generalize sizeIR descBcC = d at hdesc ⊢
   omega
-
 theorem wf_extIRU3C {DD decG decB : XIR} (h6 : WF (dec6 DD)) (hG : WF decG) (hB : WF decB) :
     WF (extIRU3C DD decG decB) :=
   ⟨wf_parseIR _, ⟨h6, wf_parseIR _, hG, wf_parseIR _, hB, by simp [WF]⟩, wf_wIR⟩
-
 theorem fuel_coversU3C {DD decG decB : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
     (hG : ∀ t, cost decG t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (hB : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
     (t : Nat) : mem6 + mpwX * t + cost (extIRU3C DD decG decB) t + 8 ≤ fuel6 t := by
@@ -522,7 +464,6 @@ theorem fuel_coversU3C {DD decG decB : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 
   simp only [extIRU3C, decUIR3C, elseBC, cost, cost_parseIR, cost_wIR, List.length_nil, mem6, mpwX, fuel6] at *
   generalize blkSteps 0 = z at e
   (clear * - a b b' e; omega)
-
 theorem sizeU3C_gen {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + sizeIR decB ≤ 2 ^ 20 - 512) :
     (extXU3C DD decG decB).body.size ≤ progCap := by
   rw [extXU3C, body_size_toProg]
@@ -539,7 +480,6 @@ theorem sizeU3C_gen {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + s
   rw [e]
   simp only [progCap]
   omega
-
 theorem sizeU3C :
     (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)).body.size ≤ progCap := by
   refine sizeU3C_gen ?_
@@ -559,12 +499,10 @@ theorem sizeU3C :
   generalize sizeIR XG.descG = gd at h3 h4 h4e
   generalize sizeIR (XB.decBOf frontIRBC descBcC) = decb at h5 ⊢
   omega
-
 theorem o_elseBC (decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     (h : I.getD 4 0 ≠ BitVec.ofNat 64 pzBC) : (semXIR I (elseBC decB) s).o = s.o := by
   rw [elseBC, semXIR_seq, semXIR_ite, parse_regs pzBC I s hM, if_neg h, if_pos rfl]
   simp only [semXIR, runPrims_nil, parse_o]
-
 theorem o_extIRU3C (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzBC) :
     (semXIR I (extIRU3C DD decG decB) s).o = (semXIR I (extIRU DD decG) s).o := by
@@ -586,7 +524,6 @@ theorem o_extIRU3C (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
         simp only [semXIR, runPrims_nil]
       · rw [if_neg hz2, if_neg hz2]
     · rw [if_neg hz, if_neg hz]
-
 theorem EXU3C_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) {c : Digest} {π : Proof} {L : Log}
     (hπ : π.size < 2 ^ 64) (hs : π.size ≠ pzBC) : EXU3C A DD decG decB c π L = EXU A DD decG c π L := by
   unfold EXU3C EXU
@@ -601,11 +538,9 @@ theorem EXU3C_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR
         exact hs (toWord_inj_lt hπ (by simp only [pzBC, frontBytes, payloadBytes]; norm_num) he)]
     · rw [if_neg hD, if_neg hD]
   · rw [if_neg hS, if_neg hS]
-
 theorem wBranchU3C (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log)
     (hW : isS π = false) : EXU3C A DD decG decB c π L = decode π := by
   rw [EXU3C, if_neg (by simp [hW])]
-
 theorem edenU3C_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64)
     (hW : isS π = false) : Eden mem6 mpwX (extIRU3C DD decG decB) c π L = decode π := by
   rw [← edenU_W DD decG c π L hπ hW, Eden, Eden, den, den]
@@ -623,7 +558,6 @@ theorem edenU3C_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ 
   have hg : π.data.getD 0 0 = sByte := by
     rw [Array.getD_eq_getD_getElem?, h0]; exact hb
   simp [isS, hg] at hW
-
 theorem haltsU3C {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB : DecOkBC decB) (c : Digest)
     (π : Proof) (L : Log) (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
@@ -729,7 +663,6 @@ theorem haltsU3C {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB :
       have h3' := outs_dec6 hD inp.length
       simp only [Array.size_empty, Nat.zero_add] at this
       rw [Array.length_toList]; exact this.trans h3'
-
 theorem computesU3C (A : Digest → Digest → Signed → Bool) :
     Computes (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
       (EXU3C A DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)) fuel6 := by
@@ -742,7 +675,6 @@ theorem computesU3C (A : Digest → Digest → Signed → Bool) :
   · rw [EXU3C, if_pos hS, if_pos ⟨h1, h2, h3⟩, Eden, ← hd]
   · rw [EXU3C, if_neg hS, ← edenU3C_W _ _ _ c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
       (by simpa using hS), Eden, ← hd]
-
 theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR) {frontB descB : XIR} (q : Stack)
     {c : Digest} {π : Proof} {L : Log} (x : Hdr)
     (hT : HdrTape (extractorInput c π L).toArray x) (hS : isS π = true)
@@ -791,9 +723,7 @@ theorem extEqBC_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR)
   rw [(XB.nodeOutIRB_sem inp.toArray _ hI x.c' x.h x.n.toNat t12 t8 t7 (UInt64.toNat_lt _)).1, hO, Array.toList_empty,
     List.nil_append, XB.out_witOfB hH]
   exact XB.decodeWit_witOfB x q
-
 /-! ## Compact front + fill + descent on `(c, π, L)` matching `raw` -/
-
 theorem front_semBC {c : Digest} {π raw : Proof} {L : Log}
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) :
@@ -886,7 +816,6 @@ theorem front_semBC {c : Digest} {π raw : Proof} {L : Log}
     have hr : regs ≤ ansB + 4 * p + m := by simp only [ansB, regs]; omega
     rw [k1 _ hr (by simp only [wBB] at hy ⊢; omega), f0 _ hr (Or.inl hy)]
     exact cA p hp a ha m hm
-
 theorem req_smpBC {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {raw : Proof} {L : Log} {h : List Ev}
     (hf : List.Forall₂ (XB.EvSrcB S raw L) XB.srcsB h)
     (hfill : ∀ e ∈ fillTabBC, rd M e.2.2 = cpV I Mf e)
@@ -921,7 +850,6 @@ theorem req_smpBC {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {raw :
   | rd off w => intro hev; exact hev.elim
   | cap => intro hev; exact hev.elim
   | opn => intro hev; exact hev.elim
-
 theorem req_rdBC {Mf M : Mem} {S : Scheme} {c : Digest} {π raw : Proof} {L : Log} {h : List Ev}
     (hS : S.decE = Lvm.FS.eOfBytes) (hπ : π.size = pzBC)
     (hM : FrontMatches (π.extract 0 frontBytes) raw)
@@ -992,7 +920,6 @@ theorem req_rdBC {Mf M : Mem} {S : Scheme} {c : Digest} {π raw : Proof} {L : Lo
   | smp p => intro hev; exact hev.elim
   | cap => intro hev; exact hev.elim
   | opn => intro hev; exact hev.elim
-
 set_option maxRecDepth 8000 in
 theorem descendsBC (Φ : Phases) (vk : Digest) (P₂' : List UInt8 → VerifierProgram Bool)
     (ok₂' : Digest → List UInt8 → Bool) {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8} {h : List Ev}
@@ -1055,9 +982,7 @@ theorem descendsBC (Φ : Phases) (vk : Digest) (P₂' : List UInt8 → VerifierP
     simp only [preOutBC, descBcC, semXIR_seq, fillStBC, frontStBC]
   rw [hpre, descB, XGB.semXIR_descX6]
   exact ⟨y1, y2, y3⟩
-
 /-! ## Compact knowledge certificate and final `CertificateR` -/
-
 theorem extractB_compact (hB : V.staticOk6 V.base6 = true) (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
     (hok : ok₂ vk c x = true) (hE : Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h) :
     Rel (accV (VScU3 VSBcompact) vk) c (witOfB (hdrView P17B x) (pick6 Whir.IDB h)) := by
@@ -1066,7 +991,6 @@ theorem extractB_compact (hB : V.staticOk6 V.base6 = true) (vk : Digest) {c : Di
   have hpick : pick6 Whir.IDB h = q := Cert.pick6_eq (I := Whir.IDBc) hp hq
   rw [hpick]
   exact NodeB.nodeB hB hcap VSBcompact vk c (hdrView P17B x) q hc hvk hb hx ⟨pB, hlen, hS, hTG, hA⟩
-
 set_option maxRecDepth 4000 in
 /-- Abstracted over `P` (like `Lvm6.VB.KBg`) so Lean never unfolds `progB` during elaboration. -/
 noncomputable def KBcompactG (P : List UInt8 → VerifierProgram Bool)
@@ -1082,7 +1006,6 @@ noncomputable def KBcompactG (P : List UInt8 → VerifierProgram Bool)
     εI6_add_εL6_lt_one (fun _ (x : List UInt8) h ↦ witOfB (hdrView P17B x) (pick6 Whir.IDB h))
     (fun {c x _} hok _ _ hE _ _ ↦ extractB_compact hB vk ((ok_schemeBU (ΦU hB) vk P (ok₂ vk) c x).symm.trans hok)
       (And.left hE))
-
 theorem ext_of_avail_compactG (P : List UInt8 → VerifierProgram Bool)
     (SI : ∀ x, Spec (P x) (fun h ↦ h = []) (fun b h ↦ b = true → Lvm6.VB.ExtB (V.iBdep (hdrView P17B x)) h ∧ Lvm6.VB.RGB h)
       ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0)
@@ -1115,7 +1038,6 @@ theorem ext_of_avail_compactG (P : List UInt8 → VerifierProgram Bool)
     exact hBd (Or.inl hD)
   obtain ⟨⟨hp, -⟩, hrg⟩ := (SI x).post (VerifierProgram.reach_nil_iff.2 hr) ha hD rfl
   exact ⟨hp, hrg⟩
-
 theorem hdr824_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
     (hM : FrontMatches (π.extract 0 frontBytes) raw) :
     π.data.toList.take 824 = raw.data.toList.take 824 := by
@@ -1125,7 +1047,6 @@ theorem hdr824_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
   rw [hmap, Nat.zero_add] at hex
   have := congrArg (fun b : ByteArray => b.data.toList) hex
   simpa [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop] using this
-
 theorem hdrTapeBC {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8}
     (hπ : π.size = pzBC) (hM : FrontMatches (π.extract 0 frontBytes) raw)
     (hx : x = raw.data.toList.take (V.hdrLen (toV P17))) :
@@ -1144,34 +1065,29 @@ theorem hdrTapeBC {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8}
     refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
     rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
     exact X.tape_digest (o := 56) (by norm_num) (by rw [hhl]; decide) hH (by simpa using h1)
-
 theorem hdrKey6_eq_of_front {π raw : Proof} (hπ : π.size = pzBC)
     (hM : FrontMatches (π.extract 0 frontBytes) raw) :
     X.hdrKey6 π = X.hdrKey6 raw := by
   unfold X.hdrKey6
   have hhl : hdrLen P17 = 824 := rfl
   rw [hhl, hdr824_eq_of_front hπ hM]
-
 /-- **The compact Shape-B submission** (`P17` + compact `P17B` with pruned 32-byte multiproofs). -/
 def submissionCompact : Submission :=
   { submissionOf (VScU3 VSBcompact)
       (EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
       (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)) with
     V := VTw.VwithS (VScU3 VSBcompact) }
-
 theorem submissionCompact_eq :
     submissionCompact = submissionOf (VScU3 VSBcompact)
       (EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC))
       (extXU3C DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC)) := by
   simp only [submissionCompact, VTw.VwithS_eq, VTw.VwithT_eq]; rfl
-
 theorem hEA_U3C :
     ∀ c π L, π.size = X.pz6 →
       EXU3C (accV (VScU3 VSBcompact)) DD (decGOf frontIRG XG.descG) (XB.decBOf frontIRBC descBcC) c π L =
         EX6D (accV (VScU3 VSBcompact)) DD c π L := fun c π L hs => by
   rw [EXU3C_eq _ _ _ _ (by rw [hs]; simp only [X.pz6]; norm_num) (by rw [hs]; simp only [X.pz6, pzBC, frontBytes, payloadBytes]; omega)]
   exact X.EXU_P17 _ _ _ hs
-
 /-- **End-to-end `CertificateR` for `submissionCompact`** (abstracted over `P` so Lean never unfolds `progB`). -/
 theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
     (hSIB : ∀ hB : V.staticOk6 V.base6 = true, ∀ x,
@@ -1285,9 +1201,7 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
     · simp only [submissionOf, declared6]; push_cast; norm_num
     · simp [submissionOf, declared6, fuel6]
     · simp only [declared6, extractorBudget]; omega
-
 /-- **End-to-end `CertificateR` for `submissionCompact`.** -/
 theorem certifiedCompact : CertificateR declared6 submissionCompact :=
   certifiedCompactG P₂ SIB followsP₂ qlenAll_P₂ (fun hB vk => Lvm6.VB.refB (ΦU hB) vk)
-
 end Lvm6.CompactB

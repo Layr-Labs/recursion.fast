@@ -1,75 +1,51 @@
--- New for lvm2 (roll 8 = B1, B1-K): the compiler of `Φ_Q`'s terms (`CTerm`, with their operand classes) to the
--- compiled evaluator `LvmWiringK.Comp`: K1 terms (and K2's shifted half, the sub-cubes of splits and the points)
--- become atoms, K3 terms become carry-automaton passes. Static; run once per program.
 import LvmWiringK
 import Std.Data.HashMap
-
 /-!
 # The compiler `compileT`
-
 A term `w · eq(κ, o) · Σ_{jf < 2^l} eq(r_x, x0 + jf) · eq(r_y, f(jf))` (with `x0` aligned to `2^l`) is cut into
 pieces, each one of:
-
 * **an atom** `w · K · eq(κ, o) · eq(r_x[l:], x0 ≫ l) · eq_{¬M}(r_y, y0)`, where the kernel `K` is a product of
   one-bit factors over the iteration bits (`KF.pair` for a bit that `f` copies to `y` bit `j`, `KF.fixX` for a bit
   fixed by a sub-cube, `KF.succ` for K2's shifted field) and `M` the set of `y` bits the kernel reads; a point is
   an atom with the empty kernel, `x = x0 + jf` and `y = f(jf)`;
 * **a pass member** (K3, `f` affine but not a bit injection): the automaton runs over the longest run of
   iteration bits whose coefficients are `R·2^k`; the other free bits are enumerated into the initial states.
-
 The `x` and `y` keys are looked up in `eq` tables over the complement of the kernel's bits, cut at
 `xCut`/`yCut` so that each table has at most `2^11` entries. Atoms are sorted by their keys, so `evalRuns` pays one
 product per distinct key prefix.
-
 **`compileT_eq`** (statement, L-A): on well-formed terms (`TermWF`), `evalC (compileT ts) pt` is the sum of the
 terms' sums.
 -/
-
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
-
 namespace Lvm.Typed.K
-
 open Lvm.Loop
-
 variable {𝔽 : Type} [CommRing 𝔽] [CharP 𝔽 2] [Nontrivial 𝔽] [KRing 𝔽] [BEq 𝔽] [LawfulBEq 𝔽]
-
 /-! ## A term's sum (the semantics the compiler preserves) -/
-
 /-- `eq(pt, idx)` of a term's entry at `jf`, weighted: the term's contribution at one iteration. -/
 def termAt (t : CTerm) (pt : List FE) (jf : ℕ) : FE := t.wAt jf * eqW pt (t.at jf).idx
-
 /-- The proof-side twin of `termAt` over a value ring (S2GT-W). -/
 def termAtG (t : CTerm) (pt : List 𝔽) (jf : ℕ) : 𝔽 := KRing.ofE (t.wAt jf) * eqWG pt (t.at jf).idx
-
 /-- **A term's sum** over its iterations. -/
 def termSum (t : CTerm) (pt : List FE) : FE :=
   (List.range (2 ^ t.l)).foldr (fun jf acc ↦ termAt t pt jf + acc) 0
-
 /-- The proof-side twin of `termSum` over a value ring (S2GT-W). -/
 def termSumG (t : CTerm) (pt : List 𝔽) : 𝔽 :=
   (List.range (2 ^ t.l)).foldr (fun jf acc ↦ termAtG t pt jf + acc) 0
-
 /-- **A well-formed term**: matrix `o < 4`; its slots `x0 + jf` aligned and below `2^xVars`. -/
 def TermWF (t : CTerm) : Prop := t.o < 4 ∧ t.x0 % 2 ^ t.l = 0 ∧ t.x0 + 2 ^ t.l ≤ 2 ^ xVars
-
 /-- The check of `TermWF`. -/
 def termWFB (t : CTerm) : Bool := decide (t.o < 4) && t.x0 % 2 ^ t.l == 0 && decide (t.x0 + 2 ^ t.l ≤ 2 ^ xVars)
-
 /-! ## Bit helpers -/
-
 /-- `log₂` of a power of two. -/
 def log2 (c : ℕ) : ℕ := Nat.log2 c
-
 /-- Whether `c` is a power of two. -/
 def isPow2 (c : ℕ) : Bool := c != 0 && c &&& (c - 1) == 0
-
 /-- Whether `u0 + Σ bit_i·c_i` (over the listed coefficients) is a bit injection: the nonzero coefficients are
 distinct powers of two, none overlapping `u0`. -/
 def injOk (u0 : ℕ) (cs : List ℕ) : Bool :=
   (cs.foldl (fun (acc : Option ℕ) c ↦ acc.bind fun u ↦
     if c == 0 then some u else if isPow2 c && u &&& c == 0 then some (u ||| c) else none) (some u0)).isSome
-
 /-- The maximal runs of bits in `[0, N)` outside `mask`, cut at the multiples of `cut`: `(lo, n)`. -/
 def runsOut (N cut : ℕ) (mask : ℕ → Bool) : List (ℕ × ℕ) := Id.run do
   let mut out : Array (ℕ × ℕ) := #[]
@@ -85,20 +61,16 @@ def runsOut (N cut : ℕ) (mask : ℕ → Bool) : List (ℕ × ℕ) := Id.run do
       out := out.push (lo, e - lo)
       b := e
   return out.toList
-
 /-! ## The compiler's state -/
-
 /-- `x` tables are cut at `2^10`, `y` tables at `2^11`. -/
 abbrev xCut : ℕ := 10
 /-- The `y` cut. -/
 abbrev yCut : ℕ := 11
-
 /-- A table key for the compiler's dedup. -/
 inductive TKey where
   | eqx (bits : List ℕ)
   | eqy (bits : List ℕ)
   deriving BEq, Hashable, Inhabited
-
 /-- The compiler's state: tables, kernels, atoms, pass members. -/
 structure CS where
   /-- The table recipes so far (`0`: one, `1`: `κ`'s masks, `2`: the kernels, `3`/`4`: the memoised `x`/`y`
@@ -123,9 +95,7 @@ structure CS where
   /-- The pass members, by pass key `(xs, R, limb)`. -/
   pm : Std.HashMap (List ℕ × ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ × FE)) := {}
   deriving Inhabited
-
 namespace CS
-
 /-- The id of an `eq` table. -/
 def tab (s : CS) (k : TKey) : CS × ℕ :=
   match s.tix[k]? with
@@ -135,31 +105,26 @@ def tab (s : CS) (k : TKey) : CS × ℕ :=
       | .eqx bs => TRec.eqx bs
       | .eqy bs => TRec.eqy bs
     ({ s with tabs := s.tabs.push r, tix := s.tix.insert k s.tabs.size }, s.tabs.size)
-
 /-- The id of a kernel. -/
 def ker (s : CS) (fs : List KF) : CS × ℕ :=
   match s.kix[fs]? with
   | some i => (s, i)
   | none => ({ s with kers := s.kers.push fs, kix := s.kix.insert fs s.kers.size }, s.kers.size)
-
 /-- `a₀, b₀, a₁, b₁, …` (the longer list's tail at the end). -/
 def interleave {α : Type} : List α → List α → List α
   | a :: as, b :: bs => a :: b :: interleave as bs
   | as, [] => as
   | [], bs => bs
-
 /-- The memo index of an `x` key list. -/
 def memoX (s : CS) (ks : List (ℕ × ℕ)) : CS × ℕ :=
   match s.xmi[ks]? with
   | some i => (s, i)
   | none => ({ s with xm := s.xm.push ks, xmi := s.xmi.insert ks s.xm.size }, s.xm.size)
-
 /-- The memo index of a `y` key list. -/
 def memoY (s : CS) (ks : List (ℕ × ℕ)) : CS × ℕ :=
   match s.ymi[ks]? with
   | some i => (s, i)
   | none => ({ s with ym := s.ym.push ks, ymi := s.ymi.insert ks s.ym.size }, s.ym.size)
-
 /-- The keys of value `v` on the bits of `[0, N)` outside `mask` (`eqx` if `isX`): the bits below `cut`, then
 those above (each group one table, `pext`-indexed). -/
 def rangeKeys (s : CS) (isX : Bool) (N cut : ℕ) (mask : ℕ → Bool) (v : ℕ) : CS × List (ℕ × ℕ) :=
@@ -168,7 +133,6 @@ def rangeKeys (s : CS) (isX : Bool) (N cut : ℕ) (mask : ℕ → Bool) (v : ℕ
   groups.foldl (fun (acc : CS × List (ℕ × ℕ)) bs ↦
     let (s', t) := acc.1.tab (if isX then .eqx bs else .eqy bs)
     (s', acc.2 ++ [(t, pext v bs)])) (s, [])
-
 /-- Add an atom: kernel `fs`, selector `o`, the `x` value off the bits `< xm` (or every bit for a point), the
 `y` value off the kernel's `y` bits `ym`, weight `w`; with `lim = some e` a merged `E` cell (the limb factor at
 `y` bits `e, e+1`, which the words leave `0`). -/
@@ -180,11 +144,8 @@ def addAtom (s : CS) (fs : List KF) (o : ℕ) (xm : ℕ) (x : ℕ) (ym : List �
   let (s, kid) := if fs.isEmpty then (s, 0) else s.ker fs
   let (s, xk) := s.rangeKeys true xVars xCut (fun b ↦ b < xm) x
   let (s, yk) := s.rangeKeys false yVars yCut (fun b ↦ ym.contains b) y
-  -- levels: kernel, selector, then the ranges high first, `x` and `y` interleaved (padded to a common depth
-  -- by `padTo`)
   let kk : ℕ × ℕ := if fs.isEmpty then (0, 0) else (2, kid)
   { s with atoms := s.atoms.push ⟨(([kk, (1, 1 <<< o)] : List (ℕ × ℕ)) ++ interleave xk.reverse yk.reverse).toArray, w⟩ }
-
 /-- Add a pass member: automaton bits `xs` with stride `R`, initial state `st`, selector `o`, the `x` value off
 the automaton's bits, weight `w`. A merged `E` cell (`lim = some e`) stays merged when the automaton stops below
 bit `e`; else its three limbs are added. -/
@@ -196,11 +157,8 @@ def addMember (s : CS) (xs : List ℕ) (R st o x : ℕ) (w : FE) (lim : Option �
     if xs.length ≤ e then push (xs, R, some e) [(st, w)]
     else push (xs, R, none) [(st, w), (st + 2 ^ e, w * FE.y), (st + 2 * 2 ^ e, w * FE.y * FE.y)]
   | none => push (xs, R, none) [(st, w)]
-
 end CS
-
 /-! ## Pieces of a term -/
-
 /-- An affine map on a sub-cube: the iteration bits `< l` not in `fix` are free; `fix` fixes the others. -/
 structure SubAff where
   /-- `log₂` of the iterations. -/
@@ -212,13 +170,11 @@ structure SubAff where
   /-- The free bits and their coefficients. -/
   free : List (ℕ × ℕ)
   deriving Inhabited
-
 /-- The sub-cube of `a` fixing `fix` (the fixed bits' coefficients fold into `y0`). -/
 def subAff (l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) : SubAff :=
   let isFix (i : ℕ) : Bool := fix.any (·.1 == i)
   ⟨l, fix, a.y0 + (fix.map fun (i, b) ↦ if b then a.coef.getD i 0 else 0).sum,
     ((List.range l).filter (!isFix ·)).map fun i ↦ (i, a.coef.getD i 0)⟩
-
 /-- The longest run of free bits with coefficients `R·2^k` (consecutive iteration bits): `(bits, R)`. -/
 def autoRun (free : List (ℕ × ℕ)) : List ℕ × ℕ := Id.run do
   let fa := free.toArray
@@ -233,7 +189,6 @@ def autoRun (free : List (ℕ × ℕ)) : List ℕ × ℕ := Id.run do
       best := ((List.range (j - i)).map (b0 + ·), c0)
     i := j
   return best
-
 /-- **A sub-cube's pieces**: an atom if it is a bit injection, else pass members (the automaton over
 `autoRun`, the other free bits enumerated). `o`, `w`, `x0` are the term's. -/
 def CS.addSub (s : CS) (o : ℕ) (w : FE) (x0 : ℕ) (q : SubAff) (lim : Option ℕ := none) : CS :=
@@ -249,11 +204,9 @@ def CS.addSub (s : CS) (o : ℕ) (w : FE) (x0 : ℕ) (q : SubAff) (lim : Option 
       let bs := (List.range inner.length).filter m.testBit
       let ds := bs.map fun k ↦ inner.getD k (0, 0)
       s.addMember xs R (q.y0 + (ds.map (·.2)).sum) o (x0 + fixX + (ds.map (2 ^ ·.1)).sum) w lim) s
-
 /-- The points of a term: one atom per iteration. -/
 def CS.addPoints (s : CS) (t : CTerm) (lim : Option ℕ := none) : CS :=
   (List.range (2 ^ t.l)).foldl (fun s jf ↦ s.addAtom [] t.o 0 (t.x0 + jf) [] (t.cls.at jf) t.w lim) s
-
 /-- **A term with varying weights**: the aligned sub-cubes `k0 + [0, 2^a)` on which word and weight are constant
 (recursive halving); each is an atom whose kernel fixes the high iteration bits (a point when `a = 0`). -/
 def CS.addVarying (s : CTerm → CS → CS) (t : CTerm) (s0 : CS) : CS :=
@@ -271,7 +224,6 @@ def CS.addVarying (s : CTerm → CS → CS) (t : CTerm) (s0 : CS) : CS :=
           s.addAtom fs t.o t.l t.x0 [] (t.cls.at k0) w
       else go fuel (k0 + 2 ^ (a - 1)) (a - 1) (go fuel k0 (a - 1) s)
   go (t.l + 1) 0 t.l s0
-
 /-- K2's shifted half is a product kernel when `sh` copies the field `[p, p + n)` to `y` bits `[q, q + n)` and the
 other bits inject: `some (q, pairs)`. -/
 def shiftOk (l p n : ℕ) (sh : Aff) : Option (ℕ × List (ℕ × ℕ)) :=
@@ -283,7 +235,6 @@ def shiftOk (l p n : ℕ) (sh : Aff) : Option (ℕ × List (ℕ × ℕ)) :=
     if fieldOk && q + n ≤ yVars && injOk sh.y0 (others.map (·.2) ++ (List.range n).map fun k ↦ 2 ^ (q + k)) then
       some (q, others)
     else none
-
 /-- Whether the parts of a split are disjoint and cover the cube (so the first match is the only one). -/
 def splitOk (l : ℕ) (parts : List (List (ℕ × Bool) × Aff)) : Bool :=
   let ok1 := parts.all fun pq ↦ pq.1.all (·.1 < l) && (pq.1.map (·.1)).Nodup
@@ -293,7 +244,6 @@ def splitOk (l : ℕ) (parts : List (List (ℕ × Bool) × Aff)) : Bool :=
     a.any fun (k, v) ↦ b.any fun (k', v') ↦ k == k' && v != v'
   let cover := (parts.map fun pq ↦ 2 ^ (l - pq.1.length)).sum == 2 ^ l
   ok1 && disj && cover
-
 /-- **A term's pieces.** Ill-formed terms (`TermWF` fails) are not compiled (their check fails anyway). -/
 def CS.addTerm (s : CS) (t : CTerm) (lim : Option ℕ := none) : CS :=
   if !termWFB t then s else
@@ -310,7 +260,6 @@ def CS.addTerm (s : CS) (t : CTerm) (lim : Option ℕ := none) : CS :=
     let field := (List.range n).map fun k ↦ (p + k, false)
     let s := s.addSub t.o t.w t.x0 (subAff t.l ini field) lim
     if n == 1 then
-      -- field bit `1`: `sh` at the iteration with the bit cleared
       let sh' : Aff := ⟨sh.y0, (List.range t.l).map fun i ↦ if i == p then 0 else sh.coef.getD i 0⟩
       s.addSub t.o t.w t.x0 (subAff t.l sh' [(p, true)]) lim
     else
@@ -321,19 +270,16 @@ def CS.addTerm (s : CS) (t : CTerm) (lim : Option ℕ := none) : CS :=
           pairs.map fun (i, c) ↦ KF.pair i (log2 c)
         s.addAtom fs t.o t.l t.x0 ((List.range n).map (q + ·) ++ pairs.map fun (_, c) ↦ log2 c) sh.y0 t.w lim
       | none =>
-        -- the shifted half as points (iterations with the field `≥ 1`)
         (List.range (2 ^ t.l)).foldl (fun s jf ↦
           if (jf / 2 ^ p) % 2 ^ n == 0 then s
           else s.addAtom [] t.o 0 (t.x0 + jf) [] (sh.at (jf - 2 ^ p)) t.w lim) s
   | .point _ => s.addPoints t lim
-
 /-- The class with every word moved by `d`. -/
 def _root_.Lvm.Typed.OpClass.addY (d : ℕ) : OpClass → OpClass
   | .aff a => .aff ⟨a.y0 + d, a.coef⟩
   | .shift p n sh ini => .shift p n ⟨sh.y0 + d, sh.coef⟩ ⟨ini.y0 + d, ini.coef⟩
   | .split ps => .split (ps.map fun (f, a) ↦ (f, ⟨a.y0 + d, a.coef⟩))
   | .point ys => .point (ys.map (· + d))
-
 /-- **A merged `E` cell**: three consecutive terms of a row, the limbs `m < 3` of one cell (words `+ m·2^e`,
 weights `w·y^m`), whose limb-0 words leave bits `e, e+1` at `0`: its limb bit `e`. The words are checked at every
 iteration (L-A: `addY` alone does not move a `point` class's missing entries nor a `split`'s uncovered iterations). -/
@@ -349,7 +295,6 @@ def limbOf (t0 t1 t2 : CTerm) : Option ℕ :=
       t1.cls == OpClass.addY d t0.cls && t2.cls == OpClass.addY (2 * d) t0.cls &&
       (List.range (2 ^ t0.l)).all (fun jf ↦ (t0.cls.at jf >>> e) % 4 == 0 &&
         t1.cls.at jf == t0.cls.at jf + d && t2.cls.at jf == t0.cls.at jf + 2 * d) then some e else none
-
 /-- The terms with the `E` cells merged: `(term, limb)`. -/
 def mergeLimbs (ts : Array CTerm) : Array (CTerm × Option ℕ) := Id.run do
   let mut out : Array (CTerm × Option ℕ) := Array.mkEmpty ts.size
@@ -364,7 +309,6 @@ def mergeLimbs (ts : Array CTerm) : Array (CTerm × Option ℕ) := Id.run do
       out := out.push (t0, none)
       i := i + 1
   return out
-
 /-- **Geometric runs** (B1-Q's `BITS` word and output rows: `Σ_z coef(z)·β_z` with `coef(z) = x^{z+k}`):
 `2^b` consecutive terms of a row, equal but in their first word (`y0 + z·2^q`, bits `[q, q + b)` of `y0` zero) and
 their weight (`w·g^z`, `g ∈ K`), bit injections: one atom whose kernel carries `KF.ypow (q + i) (g^(2^i))`. -/
@@ -386,7 +330,6 @@ def geoOf (ts : Array CTerm) (i : ℕ) : Option (ℕ × ℕ × FK) := Id.run do
     injOk a.y0 (a.coef ++ (List.range b).map fun k ↦ 2 ^ (q + k))
   let b := ((List.range 7).reverse.find? ok).getD 0
   return if b == 0 then none else some (q, b, g)
-
 /-- The terms with the geometric runs taken out: `(rest, runs)`, a run `(first term, q, b, g)`. -/
 def mergeGeo (ts : Array CTerm) : Array CTerm × Array (CTerm × ℕ × ℕ × FK) := Id.run do
   let mut rest : Array CTerm := #[]
@@ -401,7 +344,6 @@ def mergeGeo (ts : Array CTerm) : Array CTerm × Array (CTerm × ℕ × ℕ × F
       rest := rest.push (ts.getD i default)
       i := i + 1
   return (rest, runs)
-
 /-- A geometric run's atom. -/
 def CS.addGeo (s : CS) (r : CTerm × ℕ × ℕ × FK) : CS :=
   let (t, q, b, g) := r
@@ -409,7 +351,6 @@ def CS.addGeo (s : CS) (r : CTerm × ℕ × ℕ × FK) : CS :=
   let pairs := ((List.range t.l).map fun i ↦ (i, a.coef.getD i 0)).filter fun (_, c) ↦ c != 0 && log2 c < yVars
   let fs := pairs.map (fun (i, c) ↦ KF.pair i (log2 c)) ++ (List.range b).map fun k ↦ KF.ypow (q + k) (g ^ (2 ^ k))
   s.addAtom fs t.o t.l t.x0 (pairs.map (fun (_, c) ↦ log2 c) ++ (List.range b).map (q + ·)) a.y0 t.w
-
 /-- **Slot-run merging**: affine terms equal but in their slot and first word, at slots `x0 + m·2^l` (`m < 2^k`,
 `x0` aligned to `2^(l+k)`) with words `y0 + m·d`, are one term over `l + k` iteration bits (the slot's next bits
 are the iteration's: `x0 + m·2^l + jf`). Unrolled rows (B1-Q's 64 booleanity rows of a `BITS` chunk, a gadget's
@@ -439,7 +380,6 @@ def runMerge (ps : Array (CTerm × Option ℕ)) : Array (CTerm × Option ℕ) :=
           (List.range (2 ^ k)).all fun m ↦
             let (x', y', _) := g.getD (i + m) (0, 0, 0)
             x' == x0 + m * 2 ^ t.l && y' ≥ y0 && y' == y0 + m * d
-      -- only when the merged map stays a bit injection (else the automaton would cost more than the atoms)
       let k1 (k : ℕ) : Bool := injOk y0 (a.coef ++ (List.range k).map (d * 2 ^ ·))
       let k := ((List.range 13).reverse.find? fun k ↦ ok k && k1 k).getD 0
       if k == 0 then out := out.push (t, lim)
@@ -447,9 +387,7 @@ def runMerge (ps : Array (CTerm × Option ℕ)) : Array (CTerm × Option ℕ) :=
         out := out.push ({ t with l := t.l + k, cls := .aff ⟨y0, a.coef ++ (List.range k).map (d * 2 ^ ·)⟩ }, lim)
       i := i + 2 ^ k
   return out
-
 /-! ## Sorting and the result -/
-
 /-- Lexicographic order on keys. -/
 def keysLt (a b : Array (ℕ × ℕ)) : Bool := Id.run do
   for i in [0:min a.size b.size] do
@@ -460,12 +398,10 @@ def keysLt (a b : Array (ℕ × ℕ)) : Bool := Id.run do
     if x.2 < y.2 then return true
     if x.2 > y.2 then return false
   return a.size < b.size
-
 /-- Lexicographic order on keys, level `kl` (the selector) compared last. -/
 def keysLtK (kl : ℕ) (a b : Array (ℕ × ℕ)) : Bool :=
   let perm (k : Array (ℕ × ℕ)) : Array (ℕ × ℕ) := (k.extract 0 kl ++ k.extract (kl + 1) k.size).push (k.getD kl (0, 0))
   keysLt (perm a) (perm b)
-
 /-- **Merge atoms**: equal keys add their weights (zero sums drop: characteristic-2 cancellations); then atoms
 equal but in the selector, with equal weights, merge their selector masks (level `kl`). Sorted at the end. -/
 def mergeAtoms (kl : ℕ) (as : Array Atom) : Array Atom := Id.run do
@@ -490,11 +426,9 @@ def mergeAtoms (kl : ℕ) (as : Array Atom) : Array Atom := Id.run do
       else m2 := m2.push a
     | none => m2 := m2.push a
   return m2.qsort fun a b ↦ keysLt a.keys b.keys
-
 /-- Pad every atom's keys with trivial keys to depth `D`. -/
 def padTo (D : ℕ) (as : Array Atom) : Array Atom :=
   as.map fun a ↦ ⟨a.keys ++ Array.replicate (D - a.keys.size) (0, 0), a.w⟩
-
 /-- The products of flat code (a weighted leaf, a keyed close). -/
 def codeCost (c : Code) : ℕ := Id.run do
   let mut n := 0
@@ -502,7 +436,6 @@ def codeCost (c : Code) : ℕ := Id.run do
     let o := c.op.getD k 0
     if (o == 2 && c.wi.getD k 0 != 0) || (o == 1 && c.ta.getD k 0 != 0) then n := n + 1
   return n
-
 /-- The automaton's products from the sorted distinct initial states (`autoStepP`'s count), and the final states'
 count. -/
 def simAuto (R n : ℕ) (st0 : Array ℕ) : ℕ × ℕ := Id.run do
@@ -537,7 +470,6 @@ def simAuto (R n : ℕ) (st0 : Array ℕ) : ℕ × ℕ := Id.run do
         out := out.push ta; i := i + 1; j := j + 1
     st := out
   return (cost, st.size)
-
 /-- **A pass from its members** `(state, o, x, w)`, or their points when the simulated automaton costs more
 (B1-P1P2 §3: "a group is enumerated as points when that is cheaper"). The finish tables cover `y`'s bits past
 `n` (and past the limb bits of a merged cell). -/
@@ -547,7 +479,6 @@ def CS.mkPass (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array
   let sts := (raw.map (·.1)).qsort (· < ·)
   let dst := sts.foldl (fun (a : Array ℕ) c ↦ if a.back? == some c then a else a.push c) #[]
   let (ca, nf) := simAuto R n dst
-  -- the points' exact cost: their atoms alone, merged and sorted, as code
   let pts (s : CS) : CS := raw.foldl (fun s (st, o, x, w) ↦
       (List.range (2 ^ n)).foldl (fun s j ↦
         let xx := x + ((List.range n).map fun k ↦ if j.testBit k then 2 ^ xs.getD k 0 else 0).sum
@@ -570,7 +501,6 @@ def CS.mkPass (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array
   let D := mem.foldl (fun d a ↦ max d a.keys.size) 0
   let ms := mergeAtoms 1 (padTo D mem)
   (s, some ⟨xs.toArray, R, ms, D, fin, lim, initCodeG ms D, none⟩)
-
 /-- **The compiler.** -/
 def compileT (ts : Array CTerm) : Comp :=
   let (rest, geos) := mergeGeo ts
@@ -585,26 +515,16 @@ def compileT (ts : Array CTerm) : Comp :=
   let code := atomCodeG as D
   { tabs, atoms := as, depth := D, passes := ps.map (fun p ↦ { p with fcode := fuse tabs p.code }), code,
     fcode := fuse tabs code }
-
-
-
-
 /-! ## L-A: the proof of `compileT_eq` -/
-
 open private Array.qpartition.loop from Init.Data.Array.QSort.Basic
-
 open private Array.qsort.sort from Init.Data.Array.QSort.Basic
-
 /-! ## `Array.qsort`: permutation, size and sortedness -/
-
 /-- `w` is `v` with the positions in `[lo, hi]` permuted among themselves. -/
 def qs_R {α : Type} {n : ℕ} (lo hi : ℕ) (v w : Vector α n) : Prop :=
   w.toList.Perm v.toList ∧ (∀ j (hj : j < n), (j < lo ∨ hi < j) → w[j] = v[j]) ∧
     (∀ j (hj : j < n), lo ≤ j → j ≤ hi → ∃ j', ∃ hj' : j' < n, lo ≤ j' ∧ j' ≤ hi ∧ w[j] = v[j'])
-
 theorem qs_R_refl {α : Type} {n : ℕ} (lo hi : ℕ) (v : Vector α n) : qs_R lo hi v v :=
   ⟨List.Perm.refl _, fun _ _ _ ↦ rfl, fun j hj h1 h2 ↦ ⟨j, hj, h1, h2, rfl⟩⟩
-
 theorem qs_R_trans {α : Type} {n : ℕ} {lo hi : ℕ} {u v w : Vector α n} (h₁ : qs_R lo hi u v)
     (h₂ : qs_R lo hi v w) : qs_R lo hi u w := by
   obtain ⟨p1, f1, m1⟩ := h₁
@@ -613,7 +533,6 @@ theorem qs_R_trans {α : Type} {n : ℕ} {lo hi : ℕ} {u v w : Vector α n} (h�
   obtain ⟨j', hj', a1, a2, e⟩ := m2 j hj h1 h2
   obtain ⟨j'', hj'', b1, b2, e'⟩ := m1 j' hj' a1 a2
   exact ⟨j'', hj'', b1, b2, e.trans e'⟩
-
 theorem qs_R_mono {α : Type} {n : ℕ} {lo hi lo' hi' : ℕ} {v w : Vector α n} (h : qs_R lo' hi' v w)
     (hl : lo ≤ lo') (hh : hi' ≤ hi) : qs_R lo hi v w := by
   obtain ⟨p, f, m⟩ := h
@@ -622,7 +541,6 @@ theorem qs_R_mono {α : Type} {n : ℕ} {lo hi lo' hi' : ℕ} {v w : Vector α n
   · obtain ⟨j', hj', a1, a2, e⟩ := m j hj hin.1 hin.2
     exact ⟨j', hj', by (exact (Nat.le_trans hl a1)), by (exact (Nat.le_trans a2 hh)), e⟩
   · exact ⟨j, hj, h1, h2, f j hj (by (exact (Nat.lt_or_ge j lo').imp_right (fun h => Nat.lt_of_not_le fun h' => hin ⟨h, h'⟩)))⟩
-
 theorem qs_R_swap {α : Type} {n : ℕ} {lo hi : ℕ} (v : Vector α n) (i k : ℕ) (hi' : i < n) (hk : k < n)
     (h1 : lo ≤ i) (h2 : i ≤ hi) (h3 : lo ≤ k) (h4 : k ≤ hi) : qs_R lo hi v (v.swap i k hi' hk) := by
   refine ⟨(Vector.swap_perm hi' hk).toList, fun j hj h ↦ ?_, fun j hj a1 a2 ↦ ?_⟩
@@ -633,7 +551,6 @@ theorem qs_R_swap {α : Type} {n : ℕ} {lo hi : ℕ} (v : Vector α n) (i k : �
     · exact ⟨k, hk, h3, h4, rfl⟩
     · exact ⟨i, hi', h1, h2, rfl⟩
     · exact ⟨j, hj, a1, a2, rfl⟩
-
 /-- The postcondition of a partition of `[lo, hi]` of `as`. -/
 def qs_part {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : ℕ) (hhi : hi < n) (as : Vector α n)
     (r : {m // lo ≤ m ∧ m ≤ hi} × Vector α n) : Prop :=
@@ -642,12 +559,10 @@ def qs_part {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : ℕ) (hhi :
       lt r.2[j] (r.2[r.1.1]'(Nat.lt_of_le_of_lt r.1.2.2 hhi)) = true) ∧
     (∀ j (hj : j < n), r.1.1 < j → j ≤ hi →
       lt r.2[j] (r.2[r.1.1]'(Nat.lt_of_le_of_lt r.1.2.2 hhi)) = false)
-
 theorem qs_part_of_R {α : Type} {n : ℕ} {lt : α → α → Bool} {lo hi : ℕ} {hhi : hi < n}
     {u v : Vector α n} {r : {m // lo ≤ m ∧ m ≤ hi} × Vector α n} (h : qs_R lo hi u v)
     (hp : qs_part lt lo hi hhi v r) : qs_part lt lo hi hhi u r :=
   ⟨qs_R_trans h hp.1, hp.2⟩
-
 theorem qs_loop_part {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : ℕ) (hhi : hi < n) (pivot : α)
     (as : Vector α n) (i k : ℕ) (ilo : lo ≤ i) (ik : i ≤ k) (w : k ≤ hi) (hpiv : as[hi] = pivot)
     (h1 : ∀ j (hj : j < n), lo ≤ j → j < i → lt as[j] pivot = true)
@@ -696,7 +611,6 @@ theorem qs_loop_part {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : �
       · exact h2 j hj (by (exact (Nat.le_of_lt a1))) (by (exact (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_ne a2 e) (Nat.not_lt.mp h))))
 termination_by hi - k
 decreasing_by all_goals omega
-
 theorem qs_loop_lt_hi {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : ℕ) (hhi : hi < n) (pivot : α)
     (as : Vector α n) (i k : ℕ) (ilo : lo ≤ i) (ik : i ≤ k) (w : k ≤ hi)
     (h : i < k ∨ ∃ j, ∃ hj : j < n, k ≤ j ∧ j < hi ∧ lt as[j] pivot = false) :
@@ -721,14 +635,12 @@ theorem qs_loop_lt_hi {α : Type} {n : ℕ} (lt : α → α → Bool) (lo hi : �
     rcases h with h | ⟨j, hj, a1, a2, a3⟩ <;> (first | exact (Nat.lt_of_lt_of_le h w) | exact (Nat.lt_of_le_of_lt (Nat.le_trans ik a1) a2))
 termination_by hi - k
 decreasing_by all_goals omega
-
 theorem qs_R_ite_swap {α : Type} {n : ℕ} {lo hi : ℕ} {v w : Vector α n} (h : qs_R lo hi v w) (c : Prop)
     [Decidable c] (i k : ℕ) (hi' : i < n) (hk : k < n) (h1 : lo ≤ i) (h2 : i ≤ hi) (h3 : lo ≤ k)
     (h4 : k ≤ hi) : qs_R lo hi v (if c then w.swap i k hi' hk else w) := by
   split_ifs
   · exact qs_R_trans h (qs_R_swap w i k hi' hk h1 h2 h3 h4)
   · exact h
-
 theorem qs_ite_swap_not_lt {α : Type} {n : ℕ} (lt : α → α → Bool)
     (hasymm : ∀ a b, lt a b = true → lt b a = false) (v : Vector α n) (a b : ℕ) (ha : a < n)
     (hb : b < n) (hab : a ≠ b) :
@@ -740,7 +652,6 @@ theorem qs_ite_swap_not_lt {α : Type} {n : ℕ} (lt : α → α → Bool)
     exact hasymm _ _ hc
   · rw [ite_eq_right hc]
     simpa only [Bool.not_eq_true] using hc
-
 theorem qs_qpartition_part {α : Type} {n : ℕ} (lt : α → α → Bool) (as : Vector α n) (lo hi : ℕ)
     (w : lo ≤ hi) (hlo : lo < n) (hhi : hi < n) :
     qs_part lt lo hi hhi as (Array.qpartition as lt lo hi w hlo hhi) := by
@@ -750,7 +661,6 @@ theorem qs_qpartition_part {α : Type} {n : ℕ} (lt : α → α → Bool) (as :
     (fun j _ a b ↦ absurd b (by (exact (Nat.not_lt.mpr a)))) (fun j _ a b ↦ absurd b (by (exact (Nat.not_lt.mpr a)))))
   refine qs_R_ite_swap (qs_R_ite_swap (qs_R_ite_swap (qs_R_refl lo hi as) _ _ _ _ _ ?_ ?_ ?_ ?_)
     _ _ _ _ _ ?_ ?_ ?_ ?_) _ _ _ _ _ ?_ ?_ ?_ ?_ <;> first | exact Nat.le_refl _ | exact w | omega
-
 theorem qs_qpartition_lt_hi {α : Type} {n : ℕ} (lt : α → α → Bool)
     (hasymm : ∀ a b, lt a b = true → lt b a = false) (as : Vector α n) (lo hi : ℕ)
     (w : lo ≤ hi) (hlo : lo < n) (hhi : hi < n) (h : lo < hi) :
@@ -761,7 +671,6 @@ theorem qs_qpartition_lt_hi {α : Type} {n : ℕ} (lt : α → α → Bool)
   right
   exact ⟨(lo + hi) / 2, by (exact Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul (by rw [Nat.two_mul]; exact Nat.add_le_add_right (Nat.le_of_lt h) hi)) hhi), by (exact (Nat.le_div_iff_mul_le (by decide)).2 (by rw [Nat.mul_two]; exact Nat.add_le_add_left (Nat.le_of_lt h) lo)), by (exact Nat.div_lt_of_lt_mul (by rw [Nat.two_mul]; exact Nat.add_lt_add_right h hi)),
     qs_ite_swap_not_lt lt hasymm _ _ _ _ _ (by (exact Nat.ne_of_lt (Nat.div_lt_of_lt_mul (by rw [Nat.two_mul]; exact Nat.add_lt_add_right h hi))))⟩
-
 theorem qs_sort_R {α : Type} (lt : α → α → Bool) {n : ℕ} (as : Vector α n) (lo hi : ℕ) (w : lo ≤ hi)
     (hlo : lo < n) (hhi : hi < n) : qs_R lo hi as (Array.qsort.sort lt as lo hi w hlo hhi) := by
   rw [Array.qsort.sort.eq_def]
@@ -779,7 +688,6 @@ theorem qs_sort_R {α : Type} (lt : α → α → Bool) {n : ℕ} (as : Vector �
   · exact qs_R_refl _ _ _
 termination_by hi - lo
 decreasing_by all_goals omega
-
 theorem qs_sort_sorted {α : Type} (lt : α → α → Bool)
     (htrans : ∀ a b c, lt a b = true → lt b c = true → lt a c = true)
     (hasymm : ∀ a b, lt a b = true → lt b a = false) {n : ℕ} (as : Vector α n) (lo hi : ℕ)
@@ -820,20 +728,17 @@ theorem qs_sort_sorted {α : Type} (lt : α → α → Bool)
   · omega
 termination_by hi - lo
 decreasing_by all_goals omega
-
 theorem qs_qsort_perm {α : Type} (as : Array α) (lt : α → α → Bool) :
     (as.qsort lt).toList.Perm as.toList := by
   unfold Array.qsort
   split
   · exact List.Perm.refl _
   · exact (qs_sort_R lt as.toVector _ _ _ _ _).1
-
 theorem qs_qsort_size {α : Type} (as : Array α) (lt : α → α → Bool) : (as.qsort lt).size = as.size := by
   unfold Array.qsort
   split
   · rfl
   · simp only [zero_le, inf_of_le_left, min_self, sup_of_le_right, Vector.size_toArray]
-
 theorem qs_qsort_sorted {α : Type} (as : Array α) (lt : α → α → Bool)
     (htrans : ∀ a b c, lt a b = true → lt b c = true → lt a c = true)
     (hasymm : ∀ a b, lt a b = true → lt b a = false) :
@@ -848,9 +753,7 @@ theorem qs_qsort_sorted {α : Type} (as : Array α) (lt : α → α → Bool)
     simp only [Array.length_toList, Vector.size_toArray] at hi hj
     simp only [Array.getElem_toList, Vector.getElem_toArray]
     exact qs_sort_sorted lt htrans hasymm as.toVector _ _ _ _ _ i j hi hj (by (first | exact Nat.le_trans (Nat.min_le_left _ _) (Nat.zero_le _) | exact Nat.le_trans (Nat.le_sub_one_of_lt hj) (Nat.le_trans (Nat.le_of_eq (Nat.min_self _).symm) (Nat.le_max_right _ _)))) hij (by (first | exact Nat.le_trans (Nat.min_le_left _ _) (Nat.zero_le _) | exact Nat.le_trans (Nat.le_sub_one_of_lt hj) (Nat.le_trans (Nat.le_of_eq (Nat.min_self _).symm) (Nat.le_max_right _ _))))
-
 /-! ## `keysLt` is the strict lexicographic order on `List (ℕ × ℕ)` -/
-
 /-- The body of `keysLt`'s loop, verbatim. -/
 def qs_kbody (a b : Array (ℕ × ℕ)) (i : ℕ) (_s : Option Bool × Unit) :
     Id (ForInStep (Option Bool × Unit)) :=
@@ -861,7 +764,6 @@ def qs_kbody (a b : Array (ℕ × ℕ)) (i : ℕ) (_s : Option Bool × Unit) :
   else if x.2 < y.2 then pure (ForInStep.done (some true, ()))
   else if x.2 > y.2 then pure (ForInStep.done (some false, ()))
   else pure (ForInStep.yield (none, ()))
-
 theorem qs_keysLt_eq (a b : Array (ℕ × ℕ)) :
     keysLt a b = (match (forIn (m := Id) [:min a.size b.size] ((none : Option Bool), ())
       (qs_kbody a b)).run.1 with
@@ -872,7 +774,6 @@ theorem qs_keysLt_eq (a b : Array (ℕ × ℕ)) :
   unfold qs_kbody
   generalize (forIn (m := Id) [:min a.size b.size] ((none : Option Bool), ()) _).run = r
   rcases r with ⟨_ | _, _⟩ <;> rfl
-
 theorem qs_kres (a b : Array (ℕ × ℕ)) (k : ℕ) : ∀ s, s + k = min a.size b.size →
     ((match (forIn (m := Id) (List.range' s k) ((none : Option Bool), ()) (qs_kbody a b)).run.1 with
       | some r => r
@@ -911,29 +812,24 @@ theorem qs_kres (a b : Array (ℕ × ℕ)) (k : ℕ) : ∀ s, s + k = min a.size
     have e : a[s] = b[s] := Prod.ext (by (exact (Nat.le_antisymm (Nat.not_lt.mp h2) (Nat.not_lt.mp h1)))) (by (exact (Nat.le_antisymm (Nat.not_lt.mp h4) (Nat.not_lt.mp h3))))
     simp only [e, lt_self_iff_false, ↓reduceIte, gt_iff_lt, Id.run_pure, and_false, or_self, true_and,
         false_or]
-
 theorem qs_keysLt_iff (a b : Array (ℕ × ℕ)) :
     keysLt a b = true ↔ List.Lex (Prod.Lex (· < ·) (· < ·)) a.toList b.toList := by
   rw [qs_keysLt_eq, Std.Legacy.Range.forIn_eq_forIn_range']
   have := qs_kres a b (min a.size b.size) 0 (by (exact Nat.zero_add _))
   simpa only [Std.Legacy.Range.size, tsub_zero, add_tsub_cancel_right, Nat.div_one, List.drop_zero] using this
-
 theorem qs_prodLex_trans {x y z : ℕ × ℕ} (h₁ : Prod.Lex (· < ·) (· < ·) x y)
     (h₂ : Prod.Lex (· < ·) (· < ·) y z) : Prod.Lex (· < ·) (· < ·) x z := by
   rw [Prod.lex_def] at *
   (rcases h₁ with h | ⟨e, h⟩ <;> rcases h₂ with h' | ⟨e', h'⟩ <;> first | exact Or.inl (Nat.lt_trans h h') | exact Or.inl (Nat.lt_of_lt_of_le h (Nat.le_of_eq e')) | exact Or.inl (Nat.lt_of_le_of_lt (Nat.le_of_eq e) h') | exact Or.inr ⟨e.trans e', Nat.lt_trans h h'⟩)
-
 theorem qs_keysLt_trans (a b c : Array (ℕ × ℕ)) :
     keysLt a b = true → keysLt b c = true → keysLt a c = true := by
   simp only [qs_keysLt_iff]
   exact fun h₁ h₂ ↦ List.lex_trans qs_prodLex_trans h₁ h₂
-
 theorem qs_keysLt_asymm (a b : Array (ℕ × ℕ)) : keysLt a b = true → keysLt b a = false := by
   intro h
   rw [qs_keysLt_iff] at h
   rw [Bool.eq_false_iff, ne_eq, qs_keysLt_iff]
   exact List.lex_asymm (fun {x y} h₁ h₂ ↦ by rw [Prod.lex_def] at h₁ h₂; (rcases h₁ with h | ⟨e, h⟩ <;> rcases h₂ with h' | ⟨e', h'⟩ <;> first | exact Nat.lt_asymm h h' | exact Nat.ne_of_lt h e'.symm | exact Nat.ne_of_lt h' e.symm)) h
-
 theorem qs_sorted_head (l : List Atom) (h : l.Pairwise fun a b ↦ keysLt b.keys a.keys = false)
     (hne : ∀ a ∈ l, 0 < a.keys.size) :
     l.Pairwise fun a b ↦ (a.keys.getD 0 (0,0)).1 < (b.keys.getD 0 (0,0)).1 ∨
@@ -953,70 +849,56 @@ theorem qs_sorted_head (l : List Atom) (h : l.Pairwise fun a b ↦ keysLt b.keys
     Option.getD_some]
   simp only [Array.getElem_toList, Prod.lex_def] at h0
   (clear * - hA hB h0; omega)
-
 theorem qs_keysLtK_trans (kl : ℕ) (a b c : Array (ℕ × ℕ)) :
     keysLtK kl a b = true → keysLtK kl b c = true → keysLtK kl a c = true :=
   qs_keysLt_trans _ _ _
-
 theorem qs_keysLtK_asymm (kl : ℕ) (a b : Array (ℕ × ℕ)) :
     keysLtK kl a b = true → keysLtK kl b a = false :=
   qs_keysLt_asymm _ _
-
 /-- The use in `mergeAtoms`: the final sort is sorted. -/
 example (m2 : Array Atom) :
     (m2.qsort fun a b ↦ keysLt a.keys b.keys).toList.Pairwise
       fun a b ↦ keysLt b.keys a.keys = false :=
   qs_qsort_sorted m2 _ (fun a b c ↦ qs_keysLt_trans a.keys b.keys c.keys)
     (fun a b ↦ qs_keysLt_asymm a.keys b.keys)
-
-
 /-! ## Semantics -/
-
 /-- `eq(pt, idx)` of the entry `(o, x, y)`. -/
 def ct_E (pt : List 𝔽) (o x y : ℕ) : 𝔽 := eqWG pt (o + 4 * (x + 2 ^ xVars * y))
-
 /-- With a merged `E` cell (`lim = some e`): the three limbs `y + m·2^e`, weights `y^m`. -/
 def ct_EL (pt : List 𝔽) (lim : Option ℕ) (o x y : ℕ) : 𝔽 :=
   match lim with
   | none => ct_E pt o x y
   | some e => ct_E pt o x y + KRing.ofE FE.y * ct_E pt o x (y + 2 ^ e) +
     KRing.ofE FE.y * KRing.ofE FE.y * ct_E pt o x (y + 2 * 2 ^ e)
-
 /-- A term with its limb merge: the sum it stands for. -/
 def ct_pairSum (pt : List 𝔽) (p : CTerm × Option ℕ) : 𝔽 :=
   ((List.range (2 ^ p.1.l)).map fun jf ↦ KRing.ofE (p.1.wAt jf) * ct_EL pt p.2 p.1.o (p.1.x0 + jf) (p.1.cls.at jf)).sum
-
 /-- A limb merge is valid: constant weight, the limb bits free in every word. -/
 def ct_LimOk (t : CTerm) : Option ℕ → Prop
   | none => True
   | some e => t.wv = [] ∧ e + 1 < yVars ∧ ∀ jf < 2 ^ t.l, (t.cls.at jf >>> e) % 4 = 0
-
 /-- The affine map of an `aff` class (`default` otherwise). -/
 def ct_affOf : OpClass → Aff
   | .aff a => a
   | _ => default
-
 /-- A geometric run's sum. -/
 def ct_geoSum (pt : List 𝔽) (r : CTerm × ℕ × ℕ × FK) : 𝔽 :=
   let (t, q, b, g) := r
   let a := ct_affOf t.cls
   ((List.range (2 ^ b)).map fun z ↦ ((List.range (2 ^ t.l)).map fun jf ↦
     KRing.ofE t.w * KRing.ofE (FE.ofK (g ^ z)) * ct_E pt t.o (t.x0 + jf) (a.at jf + z * 2 ^ q)).sum).sum
-
 /-- A geometric run is valid (what `geoOf` checks). -/
 def ct_GeoOk (r : CTerm × ℕ × ℕ × FK) : Prop :=
   let (t, q, b, _) := r
   ∃ a, t.cls = .aff a ∧ t.wv = [] ∧ TermWF t ∧ a.coef.length = t.l ∧
     injOk a.y0 (a.coef ++ (List.range b).map fun k ↦ 2 ^ (q + k)) = true ∧
     (a.y0 >>> q) % 2 ^ b = 0 ∧ q + b ≤ yVars
-
 /-- A pass member's sum: `(st, o, x, w)` over the automaton's `2^n` steps. -/
 def ct_memSem (pt : List 𝔽) (key : List ℕ × ℕ × Option ℕ) (m : ℕ × ℕ × ℕ × FE) : 𝔽 :=
   ((List.range (2 ^ key.1.length)).map fun j ↦
     KRing.ofE m.2.2.2 * ct_EL pt key.2.2 m.2.1
       (m.2.2.1 + ((List.range key.1.length).map fun k ↦ if j.testBit k then 2 ^ key.1.getD k 0 else 0).sum)
       (m.1 + key.2.1 * j)).sum
-
 /-- A pass member is valid. -/
 def ct_MemOk (key : List ℕ × ℕ × Option ℕ) (m : ℕ × ℕ × ℕ × FE) : Prop :=
   m.2.1 < 4 ∧ key.1.Pairwise (· < ·) ∧ (∀ b ∈ key.1, b < xVars) ∧ (∀ b ∈ key.1, m.2.2.1.testBit b = false) ∧
@@ -1024,13 +906,10 @@ def ct_MemOk (key : List ℕ × ℕ × Option ℕ) (m : ℕ × ℕ × ℕ × FE)
     (match key.2.2 with
      | none => True
      | some e => key.1.length ≤ e ∧ e + 1 < yVars ∧ ∀ j < 2 ^ key.1.length, ((m.1 + key.2.1 * j) >>> e) % 4 = 0)
-
 /-! ## The compiler state's invariants -/
-
 /-- The masks' value. -/
 def ct_kapV (P : PtG 𝔽) (m : ℕ) : 𝔽 :=
   ((List.range 4).map fun o ↦ if m.testBit o then eqWG (sub P.kap 0 2) o else 0).sum
-
 /-- **Tables consistent with a state**: every key the state can have made has its value. -/
 def ct_Cons (P : PtG 𝔽) (s : CS) (T : Array (Array 𝔽)) : Prop :=
   keyValG T (0, 0) = 1 ∧
@@ -1040,21 +919,17 @@ def ct_Cons (P : PtG 𝔽) (s : CS) (T : Array (Array 𝔽)) : Prop :=
     keyValG T (t, v) = eqWG (bits.map fun b ↦ P.rx.getD b 0) v) ∧
   (∀ (t : ℕ) (bits : List ℕ), s.tabs[t]? = some (.eqy bits) → ∀ v < 2 ^ bits.length,
     keyValG T (t, v) = eqWG (bits.map fun b ↦ P.ry.getD b 0) v)
-
 /-- A bit list of one table group: sorted, inside `[0, cut)` or `[cut, N)`. -/
 def ct_GrpOk (N cut : ℕ) (bits : List ℕ) : Prop :=
   bits.Pairwise (· < ·) ∧ ((∀ b ∈ bits, b < cut) ∨ (∀ b ∈ bits, cut ≤ b ∧ b < N))
-
 /-- The recipe of a table key. -/
 def ct_rec : TKey → TRec
   | .eqx bs => .eqx bs
   | .eqy bs => .eqy bs
-
 /-- An atom's keys are well shaped: a selector `(1, m < 16)` at level 1, trivial keys `(0, 0)`. -/
 def ct_AtomOk (a : Atom) : Prop :=
   2 ≤ a.keys.size ∧ (a.keys.getD 1 (0, 0)).1 = 1 ∧ (a.keys.getD 1 (0, 0)).2 < 16 ∧
     ∀ k ∈ a.keys, k.1 = 0 → k.2 = 0
-
 /-- **The state invariant.** -/
 structure ct_WF (s : CS) : Prop where
   size : 5 ≤ s.tabs.size
@@ -1066,48 +941,36 @@ structure ct_WF (s : CS) : Prop where
   kix : ∀ (fs : List KF) (i : ℕ), s.kix[fs]? = some i → s.kers[i]? = some fs
   atoms : ∀ a ∈ s.atoms, ct_AtomOk a
   pm : ∀ (k : List ℕ × ℕ × Option ℕ) (ms : Array (ℕ × ℕ × ℕ × FE)), s.pm[k]? = some ms → ∀ m ∈ ms, ct_MemOk k m
-
 /-- `s'` extends `s`: its tables and kernels start with `s`'s. -/
 def ct_Le (s s' : CS) : Prop :=
   (∀ (i : ℕ) (r : TRec), s.tabs[i]? = some r → s'.tabs[i]? = some r) ∧
     (∀ (i : ℕ) (fs : List KF), s.kers[i]? = some fs → s'.kers[i]? = some fs)
-
 /-- The atoms' sum. -/
 def ct_aSum (T : Array (Array 𝔽)) (s : CS) : 𝔽 := (s.atoms.toList.map (atomVal T)).sum
-
 /-- The pass members' sum. -/
 def ct_pmSum (pt : List 𝔽) (s : CS) : 𝔽 :=
   (s.pm.toList.map fun km ↦ (km.2.toList.map (ct_memSem pt km.1)).sum).sum
-
 /-- **A step adds `V`**: invariants kept, the state extended, and every consistent table sees `V` more. -/
 def ct_Adds (pt : List 𝔽) (s s' : CS) (V : 𝔽) : Prop :=
   ct_WF s' ∧ ct_Le s s' ∧ ∀ T, ct_Cons (PtG.ofList pt) s' T →
     ct_aSum T s' + ct_pmSum pt s' = ct_aSum T s + ct_pmSum pt s + V
-
 /-! ## Framework lemmas (C7) -/
-
 theorem ct_Le_refl (s : CS) : ct_Le s s := ⟨fun _ _ h ↦ h, fun _ _ h ↦ h⟩
-
 theorem ct_Le_trans {s₁ s₂ s₃ : CS} (h₁ : ct_Le s₁ s₂) (h₂ : ct_Le s₂ s₃) : ct_Le s₁ s₃ :=
   ⟨fun i r h ↦ h₂.1 i r (h₁.1 i r h), fun i fs h ↦ h₂.2 i fs (h₁.2 i fs h)⟩
-
 theorem ct_Cons_mono {P : PtG 𝔽} {s s' : CS} {T : Array (Array 𝔽)} (h : ct_Le s s') (hc : ct_Cons P s' T) :
     ct_Cons P s T :=
   ⟨hc.1, hc.2.1, fun i fs hi ↦ hc.2.2.1 i fs (h.2 i fs hi), fun t bits ht ↦ hc.2.2.2.1 t bits (h.1 t _ ht),
     fun t bits ht ↦ hc.2.2.2.2 t bits (h.1 t _ ht)⟩
-
 theorem ct_Adds_trans {pt : List 𝔽} {s₁ s₂ s₃ : CS} {V₁ V₂ : 𝔽} (h₁ : ct_Adds pt s₁ s₂ V₁)
     (h₂ : ct_Adds pt s₂ s₃ V₂) : ct_Adds pt s₁ s₃ (V₁ + V₂) := by
   refine ⟨h₂.1, ct_Le_trans h₁.2.1 h₂.2.1, fun T hT ↦ ?_⟩
   rw [h₂.2.2 T hT, h₁.2.2 T (ct_Cons_mono h₂.2.1 hT)]
   ring
-
 theorem ct_Adds_refl {pt : List 𝔽} {s : CS} (h : ct_WF s) : ct_Adds pt s s 0 :=
   ⟨h, ct_Le_refl s, fun _ _ ↦ by ring⟩
-
 theorem ct_Adds_congr {pt : List 𝔽} {s s' : CS} {V V' : 𝔽} (h : ct_Adds pt s s' V) (e : V = V') :
     ct_Adds pt s s' V' := e ▸ h
-
 /-- A fold of steps. -/
 theorem ct_Adds_foldl {α : Type} (pt : List 𝔽) (f : CS → α → CS) (v : α → 𝔽) (P : α → Prop)
     (hf : ∀ s a, ct_WF s → P a → ct_Adds pt s (f s a) (v a)) :
@@ -1120,7 +983,6 @@ theorem ct_Adds_foldl {α : Type} (pt : List 𝔽) (f : CS → α → CS) (v : �
     have h1 := hf s a hs (hl a (by simp only [List.mem_cons, true_or]))
     have h2 := ih (f s a) h1.1 (fun b hb ↦ hl b (by simp only [List.mem_cons, hb, or_true]))
     simpa only [List.foldl_cons, List.map_cons, List.sum_cons] using ct_Adds_trans h1 h2
-
 /-- The empty state. -/
 theorem ct_WF_empty : ct_WF ({} : CS) := by
   refine ⟨by simp only [List.size_toArray, List.length_cons, List.length_nil, zero_add, Nat.reduceAdd, Std.le_refl], by simp only [List.size_toArray, List.length_cons, List.length_nil, zero_add, Nat.reduceAdd, Nat.ofNat_pos, getElem?_pos, List.getElem_toArray, List.getElem_cons_zero], by simp only [List.size_toArray, List.length_cons, List.length_nil, zero_add, Nat.reduceAdd, Nat.one_lt_ofNat, getElem?_pos, List.getElem_toArray, List.getElem_cons_succ, List.getElem_cons_zero], ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1136,18 +998,13 @@ theorem ct_WF_empty : ct_WF ({} : CS) := by
   · intro fs i h; simp only [Std.HashMap.not_mem_empty, not_false_eq_true, getElem?_neg, reduceCtorEq] at h
   · intro a ha; simp only [List.mem_toArray, List.not_mem_nil] at ha
   · intro k ms h; simp only [Std.HashMap.not_mem_empty, not_false_eq_true, getElem?_neg, reduceCtorEq] at h
-
 theorem ct_pmSum_empty (pt : List 𝔽) : ct_pmSum pt ({} : CS) = 0 := by
   simp only [ct_pmSum, Std.HashMap.toList_empty, List.map_nil, List.sum_nil]
-
 theorem ct_aSum_empty (T : Array (Array 𝔽)) : ct_aSum T ({} : CS) = 0 := by
   simp only [ct_aSum, List.map_nil, List.sum_nil]
-
 /-! ## Shared algebra and state operations (C0; black boxes for C1–C6) -/
-
 /-- `eq` on the listed coordinates of `r` at the bits of `v`. -/
 def ct_eqOn (r : Array 𝔽) (bits : List ℕ) (v : ℕ) : 𝔽 := (bits.map fun b ↦ eq1G (r.getD b 0) (v.testBit b)).prod
-
 theorem c0a_eqW_range (r : Array 𝔽) (n : ℕ) : ∀ (lo v : ℕ),
     eqWG ((List.range n).map fun k ↦ r.getD (lo + k) 0) v =
       ((List.range n).map fun k ↦ eq1G (r.getD (lo + k) 0) (v.testBit k)).prod := by
@@ -1166,28 +1023,22 @@ theorem c0a_eqW_range (r : Array 𝔽) (n : ℕ) : ∀ (lo v : ℕ),
             Nat.testBit_div_two]; congr 2; ((simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done)))
     rw [e1, e2, ih (lo + 1) (v / 2), Nat.testBit_zero]
     by_cases h : v % 2 = 1 <;> simp only [h, ↓reduceIte, add_zero, Array.getD_eq_getD_getElem?, eq1G, decide_true, decide_false, Bool.false_eq_true]
-
 theorem ct_eqW_sub (r : Array 𝔽) (n v : ℕ) : eqWG (sub r 0 n) v = ct_eqOn r (List.range n) v := by
   simpa only [sub, zero_add, Array.getD_eq_getD_getElem?, ct_eqOn] using c0a_eqW_range r n 0 v
-
 theorem ct_eqOn_append (r : Array 𝔽) (A B : List ℕ) (v : ℕ) :
     ct_eqOn r (A ++ B) v = ct_eqOn r A v * ct_eqOn r B v := by
   simp only [ct_eqOn, Array.getD_eq_getD_getElem?, List.map_append, List.prod_append]
-
 theorem ct_eqOn_perm (r : Array 𝔽) {A B : List ℕ} (h : A.Perm B) (v : ℕ) : ct_eqOn r A v = ct_eqOn r B v :=
   (h.map _).prod_eq
-
 theorem ct_eqOn_congr (r : Array 𝔽) (A : List ℕ) (v v' : ℕ) (h : ∀ b ∈ A, v.testBit b = v'.testBit b) :
     ct_eqOn r A v = ct_eqOn r A v' := by
   unfold ct_eqOn
   rw [List.map_congr_left (fun b hb ↦ by rw [h b hb])]
-
 theorem c0a_sub_self (L : List 𝔽) : sub L.toArray 0 L.length = L := by
   apply List.ext_getElem (by simp only [sub, zero_add, Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.length_map, List.length_range])
   intro i h1 h2
   simp only [sub, zero_add, Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.getElem_map,
       List.getElem_range, List.getElem?_eq_getElem h2, Option.getD_some]
-
 /-- `eq` of `pt` at an entry index splits into the selector, the slot and the word (bits of the word past
 `yVars` are ignored). -/
 theorem ct_E_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (o x y : ℕ) (ho : o < 4)
@@ -1216,7 +1067,6 @@ theorem ct_E_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (o x y
   rw [show (4 : ℕ) = 2 ^ A.length by rw [hAl]; rfl, tab_eqW_append _ _ _ _ (by rw [hAl]; (exact ho)), ← hBl,
     tab_eqW_append _ _ _ _ (by rw [hBl]; exact hx)]
   ring
-
 /-- The sum over the cube of a product of one-bit factors. -/
 theorem ct_sum_prod_bits (l : ℕ) (f : ℕ → Bool → 𝔽) :
     ((List.range (2 ^ l)).map fun jf ↦ ((List.range l).map fun i ↦ f i (jf.testBit i)).prod).sum =
@@ -1248,44 +1098,34 @@ theorem ct_sum_prod_bits (l : ℕ) (f : ℕ → Bool → 𝔽) :
       rw [Nat.testBit_two_pow_add_gt (List.mem_range.1 hi)]
     rw [e1, e2, List.sum_map_mul_right, List.sum_map_mul_right, ih]
     ring
-
 /-- The selector key's value. -/
 theorem ct_kapV_single (P : PtG 𝔽) (o : ℕ) (ho : o < 4) : ct_kapV P (1 <<< o) = eqWG (sub P.kap 0 2) o := by
   simp only [ct_kapV, Nat.one_shiftLeft, Nat.testBit_two_pow]
   interval_cases o <;> simp only [decide_eq_true_eq, List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.map_cons, ↓reduceIte, zero_ne_one, OfNat.zero_ne_ofNat, List.map_nil, List.sum_cons, List.sum_nil, add_zero, one_ne_zero, OfNat.one_ne_ofNat, zero_add, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, Nat.reduceEqDiff, Nat.succ_ne_self]
-
 /-- The kernel of an atom with its limb factor. -/
 def ct_limFs (fs : List KF) : Option ℕ → List KF
   | some e => fs ++ [KF.limb e]
   | none => fs
-
 /-- The kernel's `y` bits with the limb bits. -/
 def ct_limYm (ym : List ℕ) : Option ℕ → List ℕ
   | some e => ym ++ [e, e + 1]
   | none => ym
-
 /-- The `x` bits an atom keys: those at or above `xm`. -/
 def ct_xFree (xm : ℕ) : List ℕ := (List.range xVars).filter fun b ↦ !decide (b < xm)
-
 /-- The `y` bits an atom keys: those not in `ym`. -/
 def ct_yFree (ym : List ℕ) : List ℕ := (List.range yVars).filter fun b ↦ !ym.contains b
-
 theorem c0b_eqOn_perm (r : Array 𝔽) {A B : List ℕ} (h : A.Perm B) (v : ℕ) : ct_eqOn r A v = ct_eqOn r B v :=
   (h.map _).prod_eq
-
 theorem c0b_kapV_single (P : PtG 𝔽) (o : ℕ) (ho : o < 4) : ct_kapV P (1 <<< o) = eqWG (sub P.kap 0 2) o := by
   interval_cases o <;> simp +decide only [ct_kapV, Nat.shiftLeft_zero, List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.map_cons, ↓reduceIte, List.map_nil, List.sum_cons, List.sum_nil, add_zero, Nat.reduceShiftLeft, zero_add]
-
 instance c0b_lawfulBEq_TKey : LawfulBEq TKey where
   eq_of_beq {a b} h := by
     cases a <;> cases b <;> simp only [BEq.beq] at h <;> unfold instBEqTKey.beq at h <;> simp_all
   rfl {a} := by cases a <;> simp only [BEq.beq] <;> unfold instBEqTKey.beq <;> simp
-
 theorem c0b_get_push {α : Type} (a : Array α) (x y : α) (i : ℕ) (h : a[i]? = some y) : (a.push x)[i]? = some y := by
   have hi : i < a.size := by
     by_contra hc; rw [Array.getElem?_eq_none (by (exact (Nat.not_lt.mp hc)))] at h; exact absurd h (by simp only [reduceCtorEq, not_false_eq_true])
   rw [Array.getElem?_push, ite_eq_right_iff.mpr (fun h' ↦ absurd h' (by (exact (Nat.ne_of_lt hi)))), h]
-
 theorem c0b_tab_new (s : CS) (hs : ct_WF s) (k : TKey)
     (hk : match k with | .eqx bs => ct_GrpOk xVars xCut bs | .eqy bs => ct_GrpOk yVars yCut bs) (r : TRec)
     (hr : r = ct_rec k) :
@@ -1323,7 +1163,6 @@ theorem c0b_tab_new (s : CS) (hs : ct_WF s) (k : TKey)
       rw [← eq_of_beq he]
       simp only [Array.size_push, lt_add_iff_pos_right, Order.lt_one_iff, getElem?_pos, Array.getElem_push_eq]
     · exact c0b_get_push _ _ _ _ (hs.tix k' i hk')
-
 theorem ct_tab (s : CS) (hs : ct_WF s) (k : TKey)
     (hk : match k with | .eqx bs => ct_GrpOk xVars xCut bs | .eqy bs => ct_GrpOk yVars yCut bs) :
     ct_WF (s.tab k).1 ∧ ct_Le s (s.tab k).1 ∧ (s.tab k).1.atoms = s.atoms ∧ (s.tab k).1.pm = s.pm ∧
@@ -1344,7 +1183,6 @@ theorem ct_tab (s : CS) (hs : ct_WF s) (k : TKey)
     | eqy bs =>
       obtain ⟨h1, h2, h3, h4⟩ := c0b_tab_new s hs (.eqy bs) hk _ rfl
       exact ⟨h1, h2, rfl, rfl, rfl, h3, h4⟩
-
 theorem ct_ker (s : CS) (hs : ct_WF s) (fs : List KF) :
     ct_WF (s.ker fs).1 ∧ ct_Le s (s.ker fs).1 ∧ (s.ker fs).1.atoms = s.atoms ∧ (s.ker fs).1.pm = s.pm ∧
       (s.ker fs).1.tabs = s.tabs ∧ (s.ker fs).1.kers[(s.ker fs).2]? = some fs := by
@@ -1362,19 +1200,16 @@ theorem ct_ker (s : CS) (hs : ct_WF s) (fs : List KF) :
       rw [← eq_of_beq he]
       simp only [Array.size_push, lt_add_iff_pos_right, Order.lt_one_iff, getElem?_pos, Array.getElem_push_eq]
     · exact c0b_get_push _ _ _ _ (hs.kix fs' i hk')
-
 theorem c0b_pextGo_succ (v : ℕ) : ∀ (bs : List ℕ) (k : ℕ), pextGo v (k + 1) bs = 2 * pextGo v k bs
   | [], _ => rfl
   | b :: bs, k => by
     simp only [pextGo]
     rw [c0b_pextGo_succ v bs (k + 1)]
     split <;> simp only [Nat.shiftLeft_eq, pow_succ, one_mul, zero_add]; ring
-
 theorem c0b_pext_cons (v b : ℕ) (bs : List ℕ) :
     pext v (b :: bs) = (if v.testBit b then 1 else 0) + 2 * pext v bs := by
   simp only [pext, pextGo, c0b_pextGo_succ]
   split <;> simp only [Nat.shiftLeft_zero, Nat.add_left_cancel_iff]
-
 theorem c0b_pext_lt (v : ℕ) : ∀ bs : List ℕ, pext v bs < 2 ^ bs.length
   | [] => by simp only [pext, pextGo, List.length_nil, pow_zero, Order.lt_one_iff]
   | b :: bs => by
@@ -1382,7 +1217,6 @@ theorem c0b_pext_lt (v : ℕ) : ∀ bs : List ℕ, pext v bs < 2 ^ bs.length
     have := c0b_pext_lt v bs
     simp only [List.length_cons, pow_succ]
     split <;> (first | (rw [Nat.add_comm, Nat.mul_comm _ 2]; exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.mul_le_mul_left 2 this)) | (rw [Nat.zero_add, Nat.mul_comm _ 2]; exact Nat.mul_lt_mul_of_pos_left this (by decide)))
-
 theorem c0b_eqW_pext (r : Array 𝔽) (v : ℕ) :
     ∀ bs : List ℕ, eqWG (bs.map fun b ↦ r.getD b 0) (pext v bs) = ct_eqOn r bs v
   | [] => by simp only [Array.getD_eq_getD_getElem?, List.map_nil, eqWG, ct_eqOn, List.prod_nil]
@@ -1398,7 +1232,6 @@ theorem c0b_eqW_pext (r : Array 𝔽) (v : ℕ) :
     · have h1 : (1 + 2 * pext v bs) % 2 = 1 := by (exact Nat.add_mul_mod_self_left 1 2 _)
       have h2 : (1 + 2 * pext v bs) / 2 = pext v bs := by (rw [Nat.add_mul_div_left _ _ (by decide : 0 < 2)]; exact Nat.zero_add _)
       simp only [ite_true, h1, h2, ih]
-
 theorem c0b_prod_filter_ne {α : Type} (f : List α → 𝔽) (hf : f [] = 1) :
     ∀ G : List (List α), ((G.filter (!·.isEmpty)).map f).prod = (G.map f).prod
   | [] => rfl
@@ -1406,15 +1239,12 @@ theorem c0b_prod_filter_ne {α : Type} (f : List α → 𝔽) (hf : f [] = 1) :
     cases g with
     | nil => simp only [List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, c0b_prod_filter_ne f hf G, List.map_cons, hf, List.prod_cons, one_mul]
     | cons a g => simp only [List.isEmpty_cons, Bool.not_false, List.filter_cons_of_pos, List.map_cons, List.prod_cons, c0b_prod_filter_ne f hf G]
-
 /-- The hypothesis of `ct_tab`. -/
 def c0b_hk (k : TKey) : Prop := match k with | .eqx bs => ct_GrpOk xVars xCut bs | .eqy bs => ct_GrpOk yVars yCut bs
-
 /-- `rangeKeys`'s step. -/
 def c0b_rkF (isX : Bool) (v : ℕ) (acc : CS × List (ℕ × ℕ)) (bs : List ℕ) : CS × List (ℕ × ℕ) :=
   let (s', t) := acc.1.tab (if isX then .eqx bs else .eqy bs)
   (s', acc.2 ++ [(t, pext v bs)])
-
 theorem c0b_keyVal (P : PtG 𝔽) (s : CS) (T : Array (Array 𝔽)) (hc : ct_Cons P s T) (isX : Bool) (t : ℕ)
     (bs : List ℕ) (v : ℕ) (ht : s.tabs[t]? = some (ct_rec (if isX then .eqx bs else .eqy bs))) :
     keyValG T (t, pext v bs) = ct_eqOn (if isX then P.rx else P.ry) bs v := by
@@ -1423,7 +1253,6 @@ theorem c0b_keyVal (P : PtG 𝔽) (s : CS) (T : Array (Array 𝔽)) (hc : ct_Con
     rw [hc.2.2.2.2 t bs ht _ (c0b_pext_lt v bs), c0b_eqW_pext]
   · simp only [ite_true, ct_rec] at ht ⊢
     rw [hc.2.2.2.1 t bs ht _ (c0b_pext_lt v bs), c0b_eqW_pext]
-
 theorem c0b_rk_fold (P : PtG 𝔽) (isX : Bool) (v : ℕ) :
     ∀ (G : List (List ℕ)) (s : CS) (acc : List (ℕ × ℕ)), ct_WF s →
       (∀ bs ∈ G, c0b_hk (if isX then .eqx bs else .eqy bs)) →
@@ -1453,7 +1282,6 @@ theorem c0b_rk_fold (P : PtG 𝔽) (isX : Bool) (v : ℕ) :
     · intro T hT
       simp only [List.map_cons, List.prod_cons]
       rw [g7 T hT, c0b_keyVal P q.1 T (ct_Cons_mono g2 hT) isX q.2 bs v h7]
-
 theorem c0b_grp (N cut : ℕ) (mask : ℕ → Bool) :
     ∀ bs ∈ [((List.range N).filter (!mask ·)).filter (· < cut), ((List.range N).filter (!mask ·)).filter (· ≥ cut)].filter
       (!·.isEmpty), ct_GrpOk N cut bs := by
@@ -1467,7 +1295,6 @@ theorem c0b_grp (N cut : ℕ) (mask : ℕ → Bool) :
   · refine ⟨hsort.filter _, Or.inr fun b hb ↦ ?_⟩
     simp only [List.mem_filter, List.mem_range] at hb
     exact ⟨by simpa only [ge_iff_le, decide_eq_true_eq] using hb.2, hb.1.1⟩
-
 theorem c0b_rangeKeys (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (isX : Bool) (N cut : ℕ) (mask : ℕ → Bool) (v : ℕ)
     (hG : ∀ bs, ct_GrpOk N cut bs → c0b_hk (if isX then .eqx bs else .eqy bs)) :
     ct_WF (s.rangeKeys isX N cut mask v).1 ∧ ct_Le s (s.rangeKeys isX N cut mask v).1 ∧
@@ -1491,7 +1318,6 @@ theorem c0b_rangeKeys (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (isX : Bool) (N cut
   have := List.filter_append_perm (fun b ↦ decide (b < cut)) ((List.range N).filter fun b ↦ !mask b)
   rwa [List.filter_congr (p := fun b ↦ !decide (b < cut)) (q := fun b ↦ decide (b ≥ cut)) (by intro x _; by_cases h : x < cut <;> simp only [h, decide_true, Bool.not_true, ge_iff_le, false_eq_decide_iff, not_le, decide_false, Bool.not_false, true_eq_decide_iff]; (exact (Nat.not_lt.mp h)))]
     at this
-
 theorem ct_rangeKeysX (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (mask : ℕ → Bool) (v : ℕ) :
     ct_WF (s.rangeKeys true xVars xCut mask v).1 ∧ ct_Le s (s.rangeKeys true xVars xCut mask v).1 ∧
       (s.rangeKeys true xVars xCut mask v).1.atoms = s.atoms ∧ (s.rangeKeys true xVars xCut mask v).1.pm = s.pm ∧
@@ -1500,7 +1326,6 @@ theorem ct_rangeKeysX (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (mask : ℕ → Boo
         ((s.rangeKeys true xVars xCut mask v).2.map (keyValG T)).prod =
           ct_eqOn P.rx ((List.range xVars).filter fun b ↦ !mask b) v :=
   c0b_rangeKeys P s hs true xVars xCut mask v (fun _ h ↦ h)
-
 theorem ct_rangeKeysY (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (mask : ℕ → Bool) (v : ℕ) :
     ct_WF (s.rangeKeys false yVars yCut mask v).1 ∧ ct_Le s (s.rangeKeys false yVars yCut mask v).1 ∧
       (s.rangeKeys false yVars yCut mask v).1.atoms = s.atoms ∧ (s.rangeKeys false yVars yCut mask v).1.pm = s.pm ∧
@@ -1509,14 +1334,12 @@ theorem ct_rangeKeysY (P : PtG 𝔽) (s : CS) (hs : ct_WF s) (mask : ℕ → Boo
         ((s.rangeKeys false yVars yCut mask v).2.map (keyValG T)).prod =
           ct_eqOn P.ry ((List.range yVars).filter fun b ↦ !mask b) v :=
   c0b_rangeKeys P s hs false yVars yCut mask v (fun _ h ↦ h)
-
 def c0b_atomCore (s : CS) (fs : List KF) (o xm x : ℕ) (ym : List ℕ) (y : ℕ) (w : FE) : CS :=
   let q1 := if fs.isEmpty then (s, 0) else s.ker fs
   let q2 := q1.1.rangeKeys true xVars xCut (fun b ↦ b < xm) x
   let q3 := q2.1.rangeKeys false yVars yCut (fun b ↦ ym.contains b) y
   let kk : ℕ × ℕ := if fs.isEmpty then (0, 0) else (2, q1.2)
   { q3.1 with atoms := q3.1.atoms.push ⟨(([kk, (1, 1 <<< o)] : List (ℕ × ℕ)) ++ CS.interleave q2.2.reverse q3.2.reverse).toArray, w⟩ }
-
 theorem c0b_interleave_perm {α : Type} : ∀ (a b : List α), (CS.interleave a b).Perm (a ++ b)
   | [], [] => by simp only [CS.interleave, List.append_nil, List.Perm.refl]
   | [], _ :: _ => by simp only [CS.interleave, List.nil_append, List.Perm.refl]
@@ -1524,17 +1347,14 @@ theorem c0b_interleave_perm {α : Type} : ∀ (a b : List α), (CS.interleave a 
   | x :: xs, y :: ys => by
     simp only [CS.interleave, List.cons_append]
     exact List.Perm.cons x ((List.Perm.cons y (c0b_interleave_perm xs ys)).trans List.perm_middle.symm)
-
 theorem c0b_foldl_mul (f : ℕ × ℕ → 𝔽) : ∀ (l : List (ℕ × ℕ)) (w : 𝔽),
     l.foldl (fun acc k ↦ acc * f k) w = w * (l.map f).prod
   | [], w => by simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one]
   | k :: l, w => by simp only [List.foldl_cons, c0b_foldl_mul f l, List.map_cons, List.prod_cons]; ring
-
 theorem c0b_atomVal (T : Array (Array 𝔽)) (l : List (ℕ × ℕ)) (w : FE) :
     atomVal T ⟨l.toArray, w⟩ = KRing.ofE w * (l.map (keyValG T)).prod := by
   simp only [atomVal, List.foldl_toArray']
   exact c0b_foldl_mul _ l _
-
 /-- Pushing a well-shaped atom. -/
 theorem c0b_atom_push (pt : List 𝔽) (s s3 : CS) (hs3 : ct_WF s3) (hle : ct_Le s s3) (hat : s3.atoms = s.atoms)
     (hpm : s3.pm = s.pm) (keys : List (ℕ × ℕ)) (w : FE) (V : 𝔽) (hok : ct_AtomOk ⟨keys.toArray, w⟩)
@@ -1551,7 +1371,6 @@ theorem c0b_atom_push (pt : List 𝔽) (s s3 : CS) (hs3 : ct_WF s3) (hle : ct_Le
     have e2 : ct_pmSum pt { s3 with atoms := s3.atoms.push ⟨keys.toArray, w⟩ } = ct_pmSum pt s := by
       simp only [ct_pmSum, hpm]
     rw [e1, e2]; ring
-
 /-- The kernel step of an atom. -/
 theorem c0b_kerStep (s : CS) (hs : ct_WF s) (fs : List KF) :
     ct_WF (if fs.isEmpty then (s, 0) else s.ker fs).1 ∧ ct_Le s (if fs.isEmpty then (s, 0) else s.ker fs).1 ∧
@@ -1562,10 +1381,8 @@ theorem c0b_kerStep (s : CS) (hs : ct_WF s) (fs : List KF) :
   · obtain ⟨h1, h2, h3, h4, -, h6⟩ := ct_ker s hs fs
     exact ⟨h1, h2, h3, h4, fun _ ↦ h6⟩
   · exact ⟨hs, ct_Le_refl s, rfl, rfl, fun h' ↦ absurd h' (by simp only [Bool.true_eq_false, not_false_eq_true])⟩
-
 theorem c0b_shift_lt (o : ℕ) (ho : o < 4) : 1 <<< o < 16 := by
   interval_cases o <;> decide
-
 theorem c0b_addAtomCore (pt : List 𝔽) (s : CS) (hs : ct_WF s) (fs : List KF) (o xm x : ℕ) (ym : List ℕ) (y : ℕ)
     (w : FE) (ho : o < 4) :
     ct_Adds pt s (c0b_atomCore s fs o xm x ym y w)
@@ -1605,7 +1422,6 @@ theorem c0b_addAtomCore (pt : List 𝔽) (s : CS) (hs : ct_WF s) (fs : List KF) 
       List.map_append, List.prod_append, b6 T hT2, c6 T hT, List.map_nil, List.prod_nil]
     simp only [ct_xFree, ct_yFree]
     ring
-
 /-- **An atom.** -/
 theorem ct_addAtom (pt : List 𝔽) (s : CS) (hs : ct_WF s) (fs : List KF) (o xm x : ℕ) (ym : List ℕ) (y : ℕ)
     (w : FE) (lim : Option ℕ) (ho : o < 4) :
@@ -1616,7 +1432,6 @@ theorem ct_addAtom (pt : List 𝔽) (s : CS) (hs : ct_WF s) (fs : List KF) (o xm
     cases lim <;> rfl
   rw [e]
   exact c0b_addAtomCore pt s hs _ o xm x _ y w ho
-
 theorem c0b_filter_key {K β : Type} [BEq K] [Hashable K] [LawfulBEq K] (m : Std.HashMap K β) (k : K) :
     (m.toList.filter fun x ↦ k == x.1) = match m[k]? with | some v => [(k, v)] | none => [] := by
   have hmem : ∀ x ∈ m.toList.filter (fun x ↦ k == x.1), x.1 = k ∧ m[k]? = some x.2 := by
@@ -1653,7 +1468,6 @@ theorem c0b_filter_key {K β : Type} [BEq K] [Hashable K] [LawfulBEq K] (m : Std
       have := List.rel_of_pairwise_cons hpw (a' := b) (by simp only [List.mem_cons, true_or])
       rw [h1, h2] at this
       simp only [BEq.rfl, Bool.true_eq_false] at this
-
 /-- The sum over a hash map of arrays after an insert. -/
 theorem c0b_sum_insert {K α : Type} [BEq K] [Hashable K] [LawfulBEq K] (m : Std.HashMap K (Array α))
     (F : K → α → 𝔽) (k : K) (a : Array α) :
@@ -1665,14 +1479,12 @@ theorem c0b_sum_insert {K α : Type} [BEq K] [Hashable K] [LawfulBEq K] (m : Std
   rw [← hp, c0b_filter_key, List.filter_congr (q := fun x : K × Array α ↦ !(k == x.1)) (by intro x _; simp only [beq_iff_eq, decide_not, Bool.decide_eq_true])]
   rw [Std.HashMap.getD_eq_getD_getElem?]
   cases m[k]? <;> simp only [hg, List.map_cons, List.sum_cons, Option.getD_none, Array.toList_empty, List.map_nil, List.sum_nil, add_zero, List.nil_append, Option.getD_some, List.cons_append] <;> ring
-
 theorem c0b_fold_push (o x : ℕ) : ∀ (ms : List (ℕ × FE)) (A : Array (ℕ × ℕ × ℕ × FE)),
     (ms.foldl (fun a (p : ℕ × FE) ↦ a.push (p.1, o, x, p.2)) A).toList = A.toList ++ ms.map fun p ↦ (p.1, o, x, p.2)
   | [], A => by simp only [List.foldl_nil, List.map_nil, List.append_nil]
   | p :: ms, A => by
     simp only [List.foldl_cons, c0b_fold_push o x ms, Array.toList_push, List.map_cons, List.append_assoc,
       List.singleton_append]
-
 /-- Inserting pass members. -/
 theorem c0b_push (pt : List 𝔽) (s : CS) (hs : ct_WF s) (key : List ℕ × ℕ × Option ℕ) (o x : ℕ)
     (ms : List (ℕ × FE)) (hms : ∀ p ∈ ms, ct_MemOk key (p.1, o, x, p.2)) :
@@ -1707,7 +1519,6 @@ theorem c0b_push (pt : List 𝔽) (s : CS) (hs : ct_WF s) (key : List ℕ × ℕ
     rw [e]
     simp only [ct_aSum]
     ring
-
 theorem c0b_memSem_limb (pt : List 𝔽) (xs : List ℕ) (R st o x e : ℕ) (w : FE) :
     ct_memSem pt (xs, R, some e) (st, o, x, w) =
       ct_memSem pt (xs, R, none) (st, o, x, w) + ct_memSem pt (xs, R, none) (st + 2 ^ e, o, x, w * FE.y) +
@@ -1720,7 +1531,6 @@ theorem c0b_memSem_limb (pt : List 𝔽) (xs : List ℕ) (R st o x e : ℕ) (w :
   rw [show st + 2 ^ e + R * j = st + R * j + 2 ^ e by ring, show st + 2 * 2 ^ e + R * j = st + R * j + 2 * 2 ^ e by ring,
     map_mul, map_mul, map_mul]
   ring
-
 /-- **A pass member.** -/
 theorem ct_addMember (pt : List 𝔽) (s : CS) (hs : ct_WF s) (xs : List ℕ) (R st o x : ℕ) (w : FE)
     (lim : Option ℕ) (hok : ct_MemOk (xs, R, none) (st, o, x, w))
@@ -1744,37 +1554,28 @@ theorem ct_addMember (pt : List 𝔽) (s : CS) (hs : ct_WF s) (xs : List ℕ) (R
         [(st, w), (st + 2 ^ e, w * FE.y), (st + 2 * 2 ^ e, w * FE.y * FE.y)] (by simp only [List.mem_cons, List.not_mem_nil, or_false, hnone, implies_true])) ?_
       rw [c0b_memSem_limb]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, add_assoc]
-
 /-! ## The merge loops as folds -/
-
 /-- One step of a merge loop: merge `a` into the last atom `b` (by `H b a`) if `C b a`, else push it. -/
 def c4_mstep (C : Atom → Atom → Bool) (H : Atom → Atom → Atom → Atom) (m : Array Atom) (a : Atom) : Array Atom :=
   match m.back? with
   | some b => if C b a then m.modify (m.size - 1) (H b a) else m.push a
   | none => m.push a
-
 /-- The first merge: equal keys add weights. -/
 def c4_C1 (b a : Atom) : Bool := b.keys == a.keys
-
 def c4_H1 (_ a : Atom) (b : Atom) : Atom := { keys := b.keys, w := b.w + a.w }
-
 /-- The keys without the selector level. -/
 def c4_wo (k : Array (ℕ × ℕ)) : Array (ℕ × ℕ) := k.extract 0 1 ++ k.extract (1 + 1)
-
 /-- The second merge: equal but the selector, equal weights, disjoint masks. -/
 def c4_C3 (b a : Atom) : Bool :=
   c4_wo b.keys == c4_wo a.keys && b.w == a.w && (b.keys.getD 1 (0, 0)).2 &&& (a.keys.getD 1 (0, 0)).2 == 0
-
 def c4_H3 (b a : Atom) (b1 : Atom) : Atom :=
   { keys := b1.keys.set! 1 (1, (b.keys.getD 1 (0, 0)).2 ||| (a.keys.getD 1 (0, 0)).2), w := b1.w }
-
 theorem c4_forIn_arr {α β : Type} (xs : Array α) (init : β) (B : α → β → Id (ForInStep β))
     (F : β → α → β) (hB : ∀ a b, B a b = pure (ForInStep.yield (F b a))) :
     forIn xs init B = pure (xs.foldl F init) := by
   have : B = fun a b ↦ pure (ForInStep.yield (F b a)) := funext fun a ↦ funext fun b ↦ hB a b
   subst this
   simp only [Array.forIn_pure_yield_eq_foldl]
-
 theorem c4_mergeAtoms_eq (as : Array Atom) :
     mergeAtoms 1 as = ((Array.filter (fun a ↦ !a.w == 0)
       ((as.qsort fun a b ↦ keysLtK 1 a.keys b.keys).foldl (c4_mstep c4_C1 c4_H1) #[])).foldl
@@ -1793,7 +1594,6 @@ theorem c4_mergeAtoms_eq (as : Array Atom) :
       · rfl
       · exact (apply_ite (fun x : Array Atom ↦ (pure (ForInStep.yield x) : Id _)) _ _ _).symm)]
   rfl
-
 theorem c4_modify_last (m : Array Atom) (b : Atom) (g : Atom → Atom) (h : m.back? = some b) :
     ∃ l, m.toList = l ++ [b] ∧ (m.modify (m.size - 1) g).toList = l ++ [g b] := by
   have h' : m.toList.getLast? = some b := by rw [Array.getLast?_toList]; exact h
@@ -1806,7 +1606,6 @@ theorem c4_modify_last (m : Array Atom) (b : Atom) (g : Atom → Atom) (h : m.ba
       List.getElem_append_right, tsub_self, List.getElem_cons_zero, List.append_cancel_left_eq,
       List.cons.injEq, List.drop_eq_nil_iff, List.length_append, List.length_cons, List.length_nil,
       zero_add, and_self]
-
 /-- **A merge loop** keeps a key property `Q` and the sum of `V`, if each merge does. -/
 theorem c4_fold (Q : Atom → Prop) (V : Atom → 𝔽) (C : Atom → Atom → Bool) (H : Atom → Atom → Atom → Atom)
     (hH : ∀ b a, Q b → Q a → C b a = true → Q (H b a b) ∧ V (H b a b) = V b + V a) :
@@ -1848,9 +1647,7 @@ theorem c4_fold (Q : Atom → Prop) (V : Atom → 𝔽) (C : Atom → Atom → B
     obtain ⟨h1, h2⟩ := ih _ hstep.1 hl'
     refine ⟨h1, ?_⟩
     rw [h2, hstep.2]; simp only [List.map_cons, List.sum_cons]; ring
-
 /-! ## Atom values -/
-
 theorem c4_atomVal (T : Array (Array 𝔽)) (a : Atom) :
     atomVal T a = KRing.ofE a.w * (a.keys.toList.map (keyValG T)).prod := by
   unfold atomVal
@@ -1859,7 +1656,6 @@ theorem c4_atomVal (T : Array (Array 𝔽)) (a : Atom) :
   induction a.keys.toList generalizing w with
   | nil => simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one]
   | cons k ks ih => simp only [List.foldl_cons, List.map_cons, List.prod_cons]; rw [ih]; ring
-
 theorem c4_kapV_or (P : PtG 𝔽) (x y : ℕ) (h : x &&& y = 0) :
     ct_kapV P (x ||| y) = ct_kapV P x + ct_kapV P y := by
   unfold ct_kapV
@@ -1871,7 +1667,6 @@ theorem c4_kapV_or (P : PtG 𝔽) (x y : ℕ) (h : x &&& y = 0) :
   simp only [Nat.testBit_and, Nat.zero_testBit, Bool.and_eq_false_iff] at this
   rw [Nat.testBit_or]
   rcases this with h1 | h1 <;> simp only [h1, Bool.false_or, Bool.false_eq_true, ↓reduceIte, zero_add, Bool.or_false, add_zero]
-
 theorem c4_split (T : Array (Array 𝔽)) (k : Array (ℕ × ℕ)) (hk : 1 < k.size) :
     (k.toList.map (keyValG T)).prod = keyValG T (k.getD 1 (0, 0)) * ((c4_wo k).toList.map (keyValG T)).prod := by
   rcases k with ⟨_ | ⟨x0, _ | ⟨x1, r⟩⟩⟩
@@ -1884,24 +1679,19 @@ theorem c4_split (T : Array (Array 𝔽)) (k : Array (ℕ × ℕ)) (hk : 1 < k.s
       Nat.reduceAdd, Nat.reduceSubDiff, List.drop_succ_cons, List.take_length, List.append_toArray,
       List.cons_append, List.nil_append]
     ring
-
 theorem c4_wo_set (k : Array (ℕ × ℕ)) (x : ℕ × ℕ) : c4_wo (k.set! 1 x) = c4_wo k := by
   rcases k with ⟨_ | ⟨x0, _ | ⟨x1, r⟩⟩⟩ <;> simp only [c4_wo, Array.set!_eq_setIfInBounds, List.setIfInBounds_toArray, List.set_nil, Array.setIfInBounds_empty, List.size_toArray, List.length_nil, Order.lt_one_iff, Array.extract_of_size_lt, Array.extract_zero, Nat.reduceAdd, Array.append_empty, List.set_cons_succ, List.length_cons, zero_add, List.extract_toArray, List.extract, tsub_zero, List.drop_zero, List.take_succ_cons, List.take_nil, Nat.one_le_ofNat, Nat.sub_eq_zero_of_le, List.drop_succ_cons, List.drop_nil, Array.append_eq_toArray_iff, Array.toList_extract, List.append_nil, List.set_cons_zero, List.take_zero, Nat.reduceSubDiff, List.take_length, List.append_toArray, List.cons_append, List.nil_append]
-
 /-! ## The merges keep the shape and the sum -/
-
 /-- The kept shape: depth `D`, the selector, the other keys of an input atom. -/
 def c4_Q (as : Array Atom) (D : ℕ) (a : Atom) : Prop :=
   a.keys.size = D ∧ (a.keys.getD 1 (0, 0)).1 = 1 ∧ (a.keys.getD 1 (0, 0)).2 < 16 ∧
     ∃ b ∈ as, ∀ i, i ≠ 1 → a.keys.getD i (0, 0) = b.keys.getD i (0, 0)
-
 theorem c4_one_lt (k : Array (ℕ × ℕ)) (h : (k.getD 1 (0, 0)).1 = 1) : 1 < k.size := by
   by_contra hc
   have : k.getD 1 (0, 0) = (0, 0) := by
     simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (Nat.le_of_not_lt hc), Option.getD_none]
   rw [this] at h
   exact absurd h (by decide)
-
 theorem c4_step1 (T : Array (Array 𝔽)) (as : Array Atom) (D : ℕ) (b a : Atom) (hb : c4_Q as D b)
     (_ : c4_Q as D a) (hc : c4_C1 b a = true) :
     c4_Q as D (c4_H1 b a b) ∧ atomVal T (c4_H1 b a b) = atomVal T b + atomVal T a := by
@@ -1909,7 +1699,6 @@ theorem c4_step1 (T : Array (Array 𝔽)) (as : Array Atom) (D : ℕ) (b a : Ato
   have hk : b.keys = a.keys := by simpa only [c4_C1, beq_iff_eq] using hc
   simp only [c4_atomVal, c4_H1, hk, map_add]
   ring
-
 theorem c4_step3 (P : PtG 𝔽) (T : Array (Array 𝔽)) (hk : ∀ m < 16, keyValG T (1, m) = ct_kapV P m)
     (as : Array Atom) (D : ℕ) (b a : Atom) (hb : c4_Q as D b) (ha : c4_Q as D a) (hc : c4_C3 b a = true) :
     c4_Q as D (c4_H3 b a b) ∧ atomVal T (c4_H3 b a b) = atomVal T b + atomVal T a := by
@@ -1941,7 +1730,6 @@ theorem c4_step3 (P : PtG 𝔽) (T : Array (Array 𝔽)) (hk : ∀ m < 16, keyVa
     rw [c4_split T _ (by rw [hsz]; exact hbl), c4_split T _ hbl, c4_split T _ hal, c4_wo_set, hset, hbk, hak,
       ← h1, ← h2, hk _ h16, hk _ hb16, hk _ ha16, c4_kapV_or P _ _ h3]
     ring
-
 theorem c4_filter (T : Array (Array 𝔽)) (l : List Atom) :
     ((l.filter fun a ↦ !a.w == 0).map (atomVal T)).sum = (l.map (atomVal T)).sum := by
   induction l with
@@ -1953,7 +1741,6 @@ theorem c4_filter (T : Array (Array 𝔽)) (l : List Atom) :
         List.sum_cons, ih]
       rw [c4_atomVal, this, map_zero, zero_mul, zero_add]
     · simp only [h, Bool.not_false, List.filter_cons_of_pos, List.map_cons, List.sum_cons, ih]
-
 theorem c4_pad_getD (k : Array (ℕ × ℕ)) (n i : ℕ) :
     (k ++ Array.replicate n (0, 0)).getD i (0, 0) = k.getD i (0, 0) := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_append]
@@ -1961,11 +1748,9 @@ theorem c4_pad_getD (k : Array (ℕ × ℕ)) (n i : ℕ) :
   · rfl
   · rw [Array.getElem?_eq_none (Nat.le_of_not_lt h), Array.getElem?_replicate]
     split_ifs <;> rfl
-
 theorem c4_perm (Q : Atom → Prop) (V : Atom → 𝔽) (xs ys : Array Atom) (h : xs.toList.Perm ys.toList)
     (hQ : ∀ x ∈ ys, Q x) : (∀ x ∈ xs, Q x) ∧ (xs.toList.map V).sum = (ys.toList.map V).sum :=
   ⟨fun x hx ↦ hQ x (Array.mem_toList_iff.1 (h.mem_iff.1 (Array.mem_toList_iff.2 hx))), (h.map V).sum_eq⟩
-
 /-- **The final atoms** (C4): padding and merging keep the sum and the keys but the selector level; the result is
 sorted. -/
 theorem ct_mergeAtoms (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0, 0) = 1)
@@ -1976,7 +1761,6 @@ theorem ct_mergeAtoms (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0
         (a.keys.getD 1 (0, 0)).2 < 16 ∧ ∃ b ∈ as, ∀ i, i ≠ 1 → a.keys.getD i (0, 0) = b.keys.getD i (0, 0)) ∧
       ((mergeAtoms 1 (padTo D as)).toList.map (atomVal T)).sum = (as.toList.map (atomVal T)).sum ∧
       (mergeAtoms 1 (padTo D as)).toList.Pairwise fun a b ↦ keysLt b.keys a.keys = false := by
-  -- padding
   have hQp : ∀ x ∈ padTo D as, c4_Q as D x := by
     intro x hx
     obtain ⟨a, ha, rfl⟩ := Array.mem_map.1 hx
@@ -1994,25 +1778,20 @@ theorem ct_mergeAtoms (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0
   rw [c4_mergeAtoms_eq]
   set lt1 : Atom → Atom → Bool := fun a b ↦ keysLtK 1 a.keys b.keys
   set lt : Atom → Atom → Bool := fun a b ↦ keysLt a.keys b.keys
-  -- the first sort
   obtain ⟨hQ1, hV1⟩ := c4_perm (c4_Q as D) (atomVal T) _ _ (qs_qsort_perm (padTo D as) lt1) hQp
-  -- the weight merge
   rw [← Array.foldl_toList]
   obtain ⟨hQ2, hV2⟩ := c4_fold (c4_Q as D) (atomVal T) c4_C1 c4_H1 (c4_step1 T as D)
     ((padTo D as).qsort lt1).toList #[] (by simp only [List.mem_toArray, List.not_mem_nil, IsEmpty.forall_iff, implies_true]) (fun a ha ↦ hQ1 a (Array.mem_toList_iff.1 ha))
-  -- the filter and the mask merge
   rw [← Array.foldl_toList]
   obtain ⟨hQ3, hV3⟩ := c4_fold (c4_Q as D) (atomVal T) c4_C3 c4_H3 (c4_step3 P T hk as D)
     (Array.filter (fun a ↦ !a.w == 0)
       (List.foldl (c4_mstep c4_C1 c4_H1) #[] ((padTo D as).qsort lt1).toList)).toList #[] (by simp only [List.mem_toArray, List.not_mem_nil, IsEmpty.forall_iff, implies_true])
     (fun a ha ↦ hQ2 a (Array.mem_of_mem_filter (Array.mem_toList_iff.1 ha)))
-  -- the final sort
   obtain ⟨hQ4, hV4⟩ := c4_perm (c4_Q as D) (atomVal T) _ _ (qs_qsort_perm _ lt) hQ3
   refine ⟨hQ4, ?_, qs_qsort_sorted _ lt (fun a b c ↦ qs_keysLt_trans a.keys b.keys c.keys)
     (fun a b ↦ qs_keysLt_asymm a.keys b.keys)⟩
   rw [hV4, hV3, Array.toList_filter, c4_filter, hV2, hV1, hVp]
   simp only [List.map_nil, List.sum_nil, zero_add]
-
 /-- The trivial keys of merged atoms (from `ct_mergeAtoms`). -/
 theorem ct_mergeAtoms_h0 (as : Array Atom) (D : ℕ) (ha : ∀ a ∈ as, ct_AtomOk a)
     (h : ∀ a ∈ mergeAtoms 1 (padTo D as), a.keys.size = D ∧ (a.keys.getD 1 (0, 0)).1 = 1 ∧
@@ -2035,7 +1814,6 @@ theorem ct_mergeAtoms_h0 (as : Array Atom) (D : ℕ) (ha : ∀ a ∈ as, ct_Atom
       exact (ha b hb).2.2.2 _ hmem hk0
     · rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by (exact (Nat.not_lt.mp hib)))]
       rfl
-
 theorem c0a_foldl_max (l : List Atom) : ∀ (d : ℕ),
     d ≤ l.foldl (fun d a ↦ max d a.keys.size) d ∧ ∀ a ∈ l, a.keys.size ≤ l.foldl (fun d a ↦ max d a.keys.size) d := by
   induction l with
@@ -2048,20 +1826,15 @@ theorem c0a_foldl_max (l : List Atom) : ∀ (d : ℕ),
     rcases ha with rfl | ha
     · exact le_trans (le_max_right _ _) h1
     · exact h2 a ha
-
 /-- A bound by the fold of `max`. -/
 theorem ct_le_foldl_max (as : Array Atom) : ∀ a ∈ as, a.keys.size ≤ as.foldl (fun d a ↦ max d a.keys.size) 0 := by
   intro a ha
   rw [← Array.foldl_toList]
   exact (c0a_foldl_max as.toList 0).2 a (Array.mem_toList_iff.2 ha)
-
 /-! ## The pieces (C1–C6) -/
-
 /-- Whether iteration `jf` lies in the sub-cube fixing `fix`. -/
 def ct_inFix (fix : List (ℕ × Bool)) (jf : ℕ) : Bool := fix.all fun bv ↦ jf.testBit bv.1 == bv.2
-
 /-! ### Bits -/
-
 theorem c1_testBit_add_two_pow (u k j : ℕ) (hk : u.testBit k = false) :
     (u + 2 ^ k).testBit j = (u.testBit j || decide (j = k)) := by
   have h1 : u = 2 ^ k * (u / 2 ^ k) + u % 2 ^ k := (Nat.div_add_mod u (2 ^ k)).symm
@@ -2088,17 +1861,14 @@ theorem c1_testBit_add_two_pow (u k j : ℕ) (hk : u.testBit k = false) :
       have : (u / 2 ^ k + 1) / 2 = u / 2 ^ k / 2 := by (rw [Nat.add_div (by decide : 0 < 2), h2]; rfl)
       simp only [this, Nat.add_eq_left, Nat.add_eq_zero_iff, one_ne_zero, and_false, decide_false,
           Bool.or_false]
-
 theorem c1_isPow2 (c : ℕ) (h : isPow2 c = true) : c = 2 ^ log2 c := by
   simp only [isPow2, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   obtain ⟨k, hk⟩ := Nat.ne_zero_and_sub_one_eq_zero_iff_isPowerOfTwo.mp h
   subst hk
   simp only [log2, Nat.log2_two_pow]
-
 theorem c1_pow2_bit (c : ℕ) (h : isPow2 c = true) : c.testBit (log2 c) = true := by
   have : ∀ k, c = 2 ^ k → c.testBit k = true := fun k hk ↦ by rw [hk]; exact Nat.testBit_two_pow_self
   exact this _ (c1_isPow2 c h)
-
 theorem c1_testBit_mod4 (v e : ℕ) (h : (v >>> e) % 4 = 0) :
     v.testBit e = false ∧ v.testBit (e + 1) = false := by
   have h0 := Nat.testBit_shiftRight (i := e) v (j := 0)
@@ -2107,7 +1877,6 @@ theorem c1_testBit_mod4 (v e : ℕ) (h : (v >>> e) % 4 = 0) :
   rw [← h0, ← h1, Nat.testBit_add_one, Nat.testBit_zero, Nat.testBit_zero]
   generalize v >>> e = n at *
   constructor <;> simp only [decide_eq_false_iff_not] <;> (first | (rw [← Nat.mod_mod_of_dvd n (by decide : 2 ∣ 4), h]; decide) | (rw [← Nat.mod_mul_right_div_self n 2 2]; rw [show 2 * 2 = 4 from rfl, h]; decide))
-
 theorem c1_limb_bits (v0 e m : ℕ) (h : (v0 >>> e) % 4 = 0) (hm : m < 4) (j : ℕ) :
     (v0 + m * 2 ^ e).testBit j =
       if j = e then m.testBit 0 else if j = e + 1 then m.testBit 1 else v0.testBit j := by
@@ -2140,12 +1909,10 @@ theorem c1_limb_bits (v0 e m : ℕ) (h : (v0 >>> e) % 4 = 0) (hm : m < 4) (j : �
     · simp only [show e + (d + 2) ≠ e by (exact Nat.ne_of_gt (Nat.lt_add_of_pos_right (Nat.succ_pos _))),
         show e + (d + 2) ≠ e + 1 by (exact Nat.ne_of_gt (Nat.add_lt_add_left (Nat.succ_lt_succ (Nat.succ_pos d)) e)), ite_false,
         show ¬ (d + 2 < 2) by (exact (Nat.not_lt.mpr (Nat.le_add_left 2 d))), Nat.zero_testBit]
-
 /-- A number with prescribed bits below `n`. -/
 def c1_ofBits (h : ℕ → Bool) : ℕ → ℕ
   | 0 => 0
   | n + 1 => 2 ^ n * (if h n then 1 else 0) + c1_ofBits h n
-
 theorem c1_ofBits_spec (h : ℕ → Bool) (n : ℕ) :
     c1_ofBits h n < 2 ^ n ∧ ∀ i, (c1_ofBits h n).testBit i = (decide (i < n) && h i) := by
   induction n with
@@ -2168,7 +1935,6 @@ theorem c1_ofBits_spec (h : ℕ → Bool) (n : ℕ) :
         · have : ¬ (n + (d + 1) < n + 1) := by (exact Nat.not_lt.2 (Nat.add_le_add_left (Nat.succ_le_succ (Nat.zero_le d)) n))
           simp only [this, decide_false, Bool.false_and]
           split <;> simp only [Nat.testBit_add_one, Nat.reduceDiv, Nat.zero_testBit]
-
 theorem c1_injOk_cons (U c : ℕ) (cs : List ℕ) :
     injOk U (c :: cs) = if c = 0 then injOk U cs else (isPow2 c && U &&& c == 0) && injOk (U ||| c) cs := by
   have hnone : ∀ (f : Option ℕ → ℕ → Option ℕ), (∀ c, f none c = none) → ∀ cs : List ℕ,
@@ -2187,7 +1953,6 @@ theorem c1_injOk_cons (U c : ℕ) (cs : List ℕ) :
     · rw [if_neg h1, hnone _ (fun _ ↦ rfl)]
       simp only [Bool.not_eq_true] at h1
       simp only [Option.isSome_none, h1, Bool.and_eq_true, beq_iff_eq, Bool.false_and]
-
 theorem c1_injOk_mem : ∀ (cs : List ℕ) (U : ℕ), injOk U cs = true → ∀ c ∈ cs, c ≠ 0 →
     isPow2 c = true ∧ U &&& c = 0 := by
   intro cs
@@ -2221,10 +1986,8 @@ theorem c1_injOk_mem : ∀ (cs : List ℕ) (U : ℕ), injOk U cs = true → ∀ 
         intro j
         simp only [Nat.testBit_and, Nat.testBit_or]
         cases U.testBit j <;> simp only [Bool.false_or, Bool.false_and, Bool.true_or, Bool.and_self]
-
 /-- The word on the free bits: `Σ_{(i,c) ∈ F} bit_i(jf)·c`. -/
 def c1_S (F : List (ℕ × ℕ)) (jf : ℕ) : ℕ := (F.map fun p ↦ if jf.testBit p.1 then p.2 else 0).sum
-
 theorem c1_step (U u c : ℕ) (b : Bool) (hp : isPow2 c = true) (hU : U &&& c = 0)
     (huU : ∀ k, u.testBit k = true → U.testBit k = true) :
     (∀ k, (u + if b then c else 0).testBit k = true → (U ||| c).testBit k = true) ∧
@@ -2252,7 +2015,6 @@ theorem c1_step (U u c : ℕ) (b : Bool) (hp : isPow2 c = true) (hU : U &&& c = 
   · rw [huU k h]; rfl
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     rw [h.2, c1_pow2_bit c hp, Bool.or_true]
-
 theorem c1_bit_miss (jf : ℕ) : ∀ (F : List (ℕ × ℕ)) (u U : ℕ), injOk U (F.map (·.2)) = true →
     (∀ k, u.testBit k = true → U.testBit k = true) → ∀ j, (∀ p ∈ F, p.2 ≠ 2 ^ j) →
     (u + c1_S F jf).testBit j = u.testBit j := by
@@ -2279,7 +2041,6 @@ theorem c1_bit_miss (jf : ℕ) : ∀ (F : List (ℕ × ℕ)) (u U : ℕ), injOk 
         apply hj p (List.mem_cons_self ..)
         rw [hjl]; exact c1_isPow2 _ hU.1.1
       simp only [this, decide_false, Bool.and_false, Bool.or_false]
-
 theorem c1_bit_hit (jf : ℕ) : ∀ (F : List (ℕ × ℕ)) (u U : ℕ), injOk U (F.map (·.2)) = true →
     (∀ k, u.testBit k = true → U.testBit k = true) → ∀ p ∈ F, p.2 ≠ 0 →
     (u + c1_S F jf).testBit (log2 p.2) = jf.testBit p.1 := by
@@ -2321,9 +2082,7 @@ theorem c1_bit_hit (jf : ℕ) : ∀ (F : List (ℕ × ℕ)) (u U : ℕ), injOk U
           rw [hqe, Nat.testBit_two_pow_self, c1_pow2_bit _ hU.1.1] at this
           simp only [Bool.or_true, Bool.and_self, Bool.true_eq_false] at this
       · exact ih _ _ hU.2 h1 p hp hp0
-
 /-! ### Lists -/
-
 theorem c1_kerVal_eq (P : PtG 𝔽) (fs : List KF) : kerValG P fs = (fs.map (kfValG P)).prod := by
   have : ∀ (c : 𝔽) (fs : List KF), fs.foldl (fun acc f ↦ acc * kfValG P f) c = c * (fs.map (kfValG P)).prod := by
     intro c fs
@@ -2331,9 +2090,7 @@ theorem c1_kerVal_eq (P : PtG 𝔽) (fs : List KF) : kerValG P fs = (fs.map (kfV
     | nil => simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one]
     | cons f fs ih => rw [List.foldl_cons, ih, List.map_cons, List.prod_cons, mul_assoc]
   rw [kerValG, this, one_mul]
-
 @[to_additive]
-
 theorem c1_prod_range_ite {M : Type} [CommMonoid M] (k : ℕ) (x : M) :
     ∀ l, ((List.range l).map fun i ↦ if (k == i) = true then x else 1).prod = if k < l then x else 1 := by
   intro l
@@ -2350,9 +2107,7 @@ theorem c1_prod_range_ite {M : Type} [CommMonoid M] (k : ℕ) (x : M) :
       · simp only [h, ↓reduceIte, beq_iff_eq, List.map_cons, h', List.map_nil, List.prod_cons,
           List.prod_nil, mul_one,
           show ¬k < l + 1 by (exact (Nat.not_lt.mpr (Nat.lt_of_le_of_ne (Nat.not_lt.mp h) (Ne.symm h'))))]
-
 @[to_additive c1_regroup_sum]
-
 theorem c1_regroup {β M : Type} [CommMonoid M] (l : ℕ) (φ : ℕ × β → M) :
     ∀ (L : List (ℕ × β)), (∀ p ∈ L, p.1 < l) →
       ((List.range l).map fun i ↦ ((L.filter fun p ↦ p.1 == i).map φ).prod).prod = (L.map φ).prod := by
@@ -2369,7 +2124,6 @@ theorem c1_regroup {β M : Type} [CommMonoid M] (l : ℕ) (φ : ℕ × β → M)
     simp only [h1]
     rw [List.prod_map_mul, c1_prod_range_ite, ih (fun p hp ↦ h p (List.mem_cons_of_mem _ hp)),
       if_pos (h a (List.mem_cons_self ..)), List.map_cons, List.prod_cons]
-
 theorem c1_filter_single {β : Type} (L : List (ℕ × β)) (hn : (L.map (·.1)).Nodup) (p : ℕ × β) (hp : p ∈ L) :
     (L.filter fun q ↦ q.1 == p.1) = [p] := by
   induction L with
@@ -2390,13 +2144,11 @@ theorem c1_filter_single {β : Type} (L : List (ℕ × β)) (hn : (L.map (·.1))
         exact hn.1 ⟨p, hp, he.symm⟩
       rw [hne]
       exact ih hn.2 hp
-
 theorem c1_filter_nil {β : Type} (L : List (ℕ × β)) (i : ℕ) (h : ∀ q ∈ L, q.1 ≠ i) :
     (L.filter fun q ↦ q.1 == i) = [] := by
   rw [List.filter_eq_nil_iff]
   intro q hq
   simpa only [beq_iff_eq, ne_eq] using h q hq
-
 theorem c1_inFix_prod (jf : ℕ) (fix : List (ℕ × Bool)) :
     (if ct_inFix fix jf = true then (1 : 𝔽) else 0) =
       (fix.map fun p ↦ if jf.testBit p.1 = p.2 then (1 : 𝔽) else 0).prod := by
@@ -2407,13 +2159,10 @@ theorem c1_inFix_prod (jf : ℕ) (fix : List (ℕ × Bool)) :
     simp only [ct_inFix, List.all_cons, Bool.and_eq_true, beq_iff_eq]
     by_cases h1 : jf.testBit a.1 = a.2 <;> by_cases h2 : (fix.all fun bv ↦ jf.testBit bv.1 == bv.2) = true <;>
       simp only [h1, h2, and_self, ↓reduceIte, mul_one, Bool.false_eq_true, and_false, mul_zero, and_true]
-
 theorem c1_inFix_iff (jf : ℕ) (fix : List (ℕ × Bool)) :
     ct_inFix fix jf = true ↔ ∀ q ∈ fix, jf.testBit q.1 = q.2 := by
   simp only [ct_inFix, List.all_eq_true, beq_iff_eq, Prod.forall, Bool.forall_bool]
-
 /-! ### The kernel: the sum over the sub-cube of the per-bit factors -/
-
 theorem c1_core (P : PtG 𝔽) (l : ℕ) (fix : List (ℕ × Bool)) (prs : List (ℕ × ℕ))
     (hfk : ∀ p ∈ fix, p.1 < l) (hpk : ∀ p ∈ prs, p.1 < l) (hfn : (fix.map (·.1)).Nodup)
     (hpn : (prs.map (·.1)).Nodup) (hdis : ∀ p ∈ fix, ∀ q ∈ prs, p.1 ≠ q.1) :
@@ -2474,9 +2223,7 @@ theorem c1_core (P : PtG 𝔽) (l : ℕ) (fix : List (ℕ × Bool)) (prs : List 
   rw [c1_regroup l _ fix hfk, c1_regroup l _ prs hpk, c1_kerVal_eq, List.map_append, List.prod_append,
     List.map_map, List.map_map]
   rfl
-
 /-! ### The sub-cube -/
-
 theorem c1_mk (l : ℕ) (fix : List (ℕ × Bool)) (hfk : ∀ p ∈ fix, p.1 < l) (hfn : (fix.map (·.1)).Nodup)
     (g : ℕ → Bool) :
     ∃ jf < 2 ^ l, ct_inFix fix jf = true ∧ ∀ i < l, (∀ q ∈ fix, q.1 ≠ i) → jf.testBit i = g i := by
@@ -2508,7 +2255,6 @@ theorem c1_mk (l : ℕ) (fix : List (ℕ × Bool)) (hfk : ∀ p ∈ fix, p.1 < l
     have h2 : (fix.any fun q ↦ q.1 == i) = false := by
       rw [List.any_eq_false]; intro q hq; simp only [beq_iff_eq, hn q hq, not_false_eq_true]
     simp only [h, h1, h2, Bool.false_eq_true, ite_false]
-
 theorem c1_sum_range_ext (h : ℕ → ℕ) (n : ℕ) (hz : ∀ i, n ≤ i → h i = 0) :
     ∀ d, ((List.range (n + d)).map h).sum = ((List.range n).map h).sum := by
   intro d
@@ -2518,7 +2264,6 @@ theorem c1_sum_range_ext (h : ℕ → ℕ) (n : ℕ) (hz : ∀ i, n ≤ i → h 
     rw [← Nat.add_assoc, List.range_succ, List.map_append, List.sum_append, ih]
     simp only [List.map_cons,
         hz (n + d) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (exact (Nat.le_add_right n d)))), List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-
 theorem c1_sum_filter_eq {α : Type} (L : List α) (p : α → Bool) (h : α → ℕ) :
     ((L.filter p).map h).sum = (L.map fun i ↦ if p i = true then h i else 0).sum := by
   induction L with
@@ -2526,7 +2271,6 @@ theorem c1_sum_filter_eq {α : Type} (L : List α) (p : α → Bool) (h : α →
   | cons a L ih =>
     rw [List.filter_cons]
     split <;> simp_all only [List.map_cons, List.sum_cons, ↓reduceIte, Nat.add_left_cancel_iff, Bool.not_eq_true, Bool.false_eq_true, zero_add]
-
 theorem c1_sum_filter_split {α : Type} (L : List α) (p : α → Bool) (h : α → ℕ) :
     (L.map h).sum = ((L.filter p).map h).sum + ((L.filter fun x ↦ !p x).map h).sum := by
   induction L with
@@ -2534,7 +2278,6 @@ theorem c1_sum_filter_split {α : Type} (L : List α) (p : α → Bool) (h : α 
   | cons a L ih =>
     rw [List.filter_cons, List.filter_cons]
     cases hp : p a <;> simp only [List.map_cons, List.sum_cons, ih, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true] <;> ((simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done))
-
 theorem c1_at (l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) (hfk : ∀ p ∈ fix, p.1 < l)
     (hfn : (fix.map (·.1)).Nodup) (jf : ℕ) (hjf : jf < 2 ^ l) (hin : ct_inFix fix jf = true) :
     a.at jf = (subAff l a fix).y0 + c1_S (subAff l a fix).free jf := by
@@ -2572,9 +2315,7 @@ theorem c1_at (l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) (hfk : ∀ p ∈ fi
     have h1 : isFix i = false := by
       rw [List.any_eq_false]; intro q hq; simpa only [beq_iff_eq] using hA q hq
     simp only [h1, Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD, List.map_nil, List.sum_nil]
-
 /-! ### The `x` and `y` factors -/
-
 theorem c1_eqOn_x (r : Array 𝔽) (x0 l jf : ℕ) (hx : x0 % 2 ^ l = 0) (hl : l ≤ xVars) (hjf : jf < 2 ^ l) :
     ct_eqOn r (List.range xVars) (x0 + jf) = ct_eqOn r (List.range l) jf * ct_eqOn r (ct_xFree l) x0 := by
   have hperm : (List.range xVars).Perm (List.range l ++ ct_xFree l) := by
@@ -2601,7 +2342,6 @@ theorem c1_eqOn_x (r : Array 𝔽) (x0 l jf : ℕ) (hx : x0 % 2 ^ l = 0) (hl : l
     rw [hk', Nat.testBit_two_pow_mul_add _ hjf]
     conv_rhs => rw [hk, Nat.testBit_two_pow_mul_add _ (Nat.two_pow_pos l)]
     simp only [hb.2, ↓reduceIte]
-
 theorem c1_eqOn_y (r : Array 𝔽) (M : List ℕ) (hM : M.Nodup) (hMr : ∀ j ∈ M, j < yVars) (v y0 : ℕ)
     (hv : ∀ j < yVars, j ∉ M → v.testBit j = y0.testBit j) :
     ct_eqOn r (List.range yVars) v = ct_eqOn r M v * ct_eqOn r (ct_yFree M) y0 := by
@@ -2624,7 +2364,6 @@ theorem c1_eqOn_y (r : Array 𝔽) (M : List ℕ) (hM : M.Nodup) (hMr : ∀ j �
   have := List.contains_iff_mem.mpr hm
   rw [hb.2] at this
   exact Bool.false_ne_true this
-
 /-- `addSub`'s injective case (C1). -/
 theorem ct_addSub_inj (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (o : ℕ) (w : FE) (x0 l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) (lim : Option ℕ)
@@ -2657,7 +2396,6 @@ theorem ct_addSub_inj (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s 
   have hl : l ≤ xVars := by
     have h2 : 2 ^ l ≤ 2 ^ xVars := by (exact (Nat.le_trans (Nat.le_add_left (2 ^ l) x0) hxl))
     exact (Nat.pow_le_pow_iff_right (by norm_num)).mp h2
-  -- the free bits
   have hFkeys : F.map (·.1) = (List.range l).filter (fun i ↦ !fix.any (·.1 == i)) := by
     simp only [hF, subAff, List.getD_eq_getElem?_getD, List.map_map, Function.comp_def, List.map_id_fun',
         id_eq]
@@ -2724,7 +2462,6 @@ theorem ct_addSub_inj (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s 
     obtain ⟨i, c⟩ := p
     simp only [Function.comp_apply]
     rw [hv _ hp]
-  -- the kernel
   set prs := pairs.map fun p ↦ (p.1, log2 p.2) with hprs
   have hcore := c1_core P l fix prs hfk
     (by
@@ -2854,7 +2591,6 @@ theorem ct_addSub_inj (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s 
       List.prod_append, ← c1_kerVal_eq]
     simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one, kfValG]
     ring
-
 theorem c2_loop {β : Type} (f : Unit → β → Id (ForInStep β)) (μ : β → ℕ) (P Q : β → Prop)
     (h : ∀ b, P b → match (f () b).run with
       | .done b' => Q b'
@@ -2869,11 +2605,9 @@ theorem c2_loop {β : Type} (f : Unit → β → Id (ForInStep β)) (μ : β →
     rcases hf : (f () b).run with b' | b' <;> intro this
     · simp only [Id.run] at hf ⊢; rw [hf]; exact this
     · simp only [Id.run] at hf ⊢; rw [hf]; exact ih _ (hm ▸ this.2) b' this.1 rfl
-
 /-- What `autoRun` returns: a run of consecutive free bits `b0 + t` with coefficients `R·2^t`. -/
 def c2_RunOk (free : List (ℕ × ℕ)) (best : List ℕ × ℕ) : Prop :=
   ∃ b0 n, best.1 = (List.range n).map (b0 + ·) ∧ ∀ t < n, (b0 + t, best.2 * 2 ^ t) ∈ free
-
 theorem c2_autoRun (free : List (ℕ × ℕ)) : c2_RunOk free (autoRun free) := by
   unfold autoRun
   refine c2_loop _ (fun st : (List ℕ × ℕ) × ℕ => free.toArray.size - st.2) (fun st : (List ℕ × ℕ) × ℕ => c2_RunOk free st.1)
@@ -2927,25 +2661,20 @@ theorem c2_autoRun (free : List (ℕ × ℕ)) : c2_RunOk free (autoRun free) := 
     · simp only [hc, ↓reduceIte, Bool.false_eq_true]
       exact ⟨hb, by (exact Nat.sub_lt_sub_left hi hin1)⟩
   · simp only [hi, ↓reduceIte]; exact hb
-
 def c2_cp : Option Bool → Bool → Bool
   | none, _ => true
   | some b, v => b == v
-
 def c2_cs {V M : Type} [AddCommMonoid V] [AddCommMonoid M] : List (V × Option Bool) → (V → M) → M
   | [], F => F 0
   | (g, none) :: G, F => c2_cs G F + c2_cs G (fun v => F (g + v))
   | (_, some false) :: G, F => c2_cs G F
   | (g, some true) :: G, F => c2_cs G (fun v => F (g + v))
-
 def c2_ok : List (Option Bool) → ℕ → Bool
   | [], _ => true
   | s :: S, n => c2_cp s (decide (n % 2 = 1)) && c2_ok S (n / 2)
-
 def c2_vs {V : Type} [AddCommMonoid V] : List V → ℕ → V
   | [], _ => 0
   | g :: G, n => (if n % 2 = 1 then g else 0) + c2_vs G (n / 2)
-
 theorem c2_sum_range_two_mul {M : Type} [AddCommMonoid M] (H : ℕ → M) (N : ℕ) :
     ((List.range (2 * N)).map H).sum = ((List.range N).map fun x => H (2 * x) + H (2 * x + 1)).sum := by
   induction N with
@@ -2955,7 +2684,6 @@ theorem c2_sum_range_two_mul {M : Type} [AddCommMonoid M] (H : ℕ → M) (N : �
     simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil,
       add_zero] at ih ⊢
     rw [ih, add_assoc]
-
 theorem c2_cs_enum {V M : Type} [AddCommMonoid V] [AddCommMonoid M] :
     ∀ (G : List (V × Option Bool)) (F : V → M),
     ((List.range (2 ^ G.length)).map fun n =>
@@ -2981,11 +2709,9 @@ theorem c2_cs_enum {V M : Type} [AddCommMonoid V] [AddCommMonoid M] :
       simp only [zero_ne_one, decide_false, beq_false, Bool.not_true, Bool.false_and, Bool.false_eq_true,
           ↓reduceIte, List.map_const', List.length_range, List.sum_replicate, nsmul_zero, decide_true,
           BEq.rfl, Bool.true_and, zero_add]
-
 theorem c2_cs_congr {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (G : List (V × Option Bool))
     (F F' : V → M) (h : ∀ v, F v = F' v) : c2_cs G F = c2_cs G F' := by
   rw [funext h]
-
 theorem c2_cs_perm {V M : Type} [AddCommMonoid V] [AddCommMonoid M] {G G' : List (V × Option Bool)}
     (h : G.Perm G') : ∀ F : V → M, c2_cs G F = c2_cs G' F := by
   induction h with
@@ -3001,7 +2727,6 @@ theorem c2_cs_perm {V M : Type} [AddCommMonoid V] [AddCommMonoid M] {G G' : List
     rcases st with _ | _ | _ <;> rcases st' with _ | _ | _ <;> simp only [c2_cs, add_left_comm g g'] <;>
       abel
   | trans _ _ ih1 ih2 => intro F; rw [ih1, ih2]
-
 theorem c2_cs_append {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (A B : List (V × Option Bool)) :
     ∀ F : V → M, c2_cs (A ++ B) F = c2_cs A (fun u => c2_cs B (fun v => F (u + v))) := by
   induction A with
@@ -3010,7 +2735,6 @@ theorem c2_cs_append {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (A B : Lis
     intro F
     obtain ⟨g, st⟩ := p
     rcases st with _ | _ | _ <;> simp only [List.cons_append, c2_cs, ih, add_assoc]
-
 theorem c2_cs_fixed {V M : Type} [AddCommMonoid V] [AddCommMonoid M] {ι : Type} (c : ι → V)
     (L : List (ι × Bool)) : ∀ F : V → M,
     c2_cs (L.map fun p => (c p.1, some p.2)) F = F ((L.map fun p => if p.2 then c p.1 else 0).sum) := by
@@ -3020,7 +2744,6 @@ theorem c2_cs_fixed {V M : Type} [AddCommMonoid V] [AddCommMonoid M] {ι : Type}
     intro F
     obtain ⟨i, b⟩ := p
     cases b <;> simp only [List.map_cons, c2_cs, ih, Bool.false_eq_true, ↓reduceIte, List.sum_cons, zero_add]
-
 theorem c2_ok_iff : ∀ (S : List (Option Bool)) (n : ℕ),
     c2_ok S n = true ↔ ∀ k < S.length, c2_cp (S.getD k none) (n.testBit k) = true := by
   intro S
@@ -3040,7 +2763,6 @@ theorem c2_ok_iff : ∀ (S : List (Option Bool)) (n : ℕ),
       refine ⟨by simpa only [List.getD_eq_getElem?_getD, List.length_cons, lt_add_iff_pos_left, Order.lt_add_one_iff, zero_le, getElem?_pos, List.getElem_cons_zero, Option.getD_some, Nat.testBit_zero] using h 0 (by (exact (Nat.succ_pos S.length))), fun k hk => ?_⟩
       simpa only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ,
           Nat.testBit_add_one] using h (k + 1) (by (exact (Nat.add_lt_add_right hk 1)))
-
 theorem c2_vs_eq {V : Type} [AddCommMonoid V] : ∀ (G : List V) (n : ℕ),
     c2_vs G n = ((List.range G.length).map fun k => if n.testBit k then G.getD k 0 else 0).sum := by
   intro G
@@ -3052,11 +2774,9 @@ theorem c2_vs_eq {V : Type} [AddCommMonoid V] : ∀ (G : List V) (n : ℕ),
     simp only [List.getD_eq_getElem?_getD, Nat.testBit_zero, decide_eq_true_eq, List.length_cons,
         lt_add_iff_pos_left, Order.lt_add_one_iff, zero_le, getElem?_pos, List.getElem_cons_zero,
         Option.getD_some, Nat.succ_eq_add_one, Nat.testBit_add_one, List.getElem?_cons_succ]
-
 def c2_stat : List (ℕ × Bool) → ℕ → Option Bool
   | [], _ => none
   | (i, b) :: fix, k => if i = k then some b else c2_stat fix k
-
 theorem c2_stat_some : ∀ (fix : List (ℕ × Bool)) (k : ℕ) (b : Bool), c2_stat fix k = some b → (k, b) ∈ fix := by
   intro fix
   induction fix with
@@ -3068,7 +2788,6 @@ theorem c2_stat_some : ∀ (fix : List (ℕ × Bool)) (k : ℕ) (b : Bool), c2_s
     split_ifs at h with hik
     · cases h; subst hik; simp only [List.mem_cons, true_or]
     · exact List.mem_cons_of_mem _ (ih k b h)
-
 theorem c2_stat_mem : ∀ (fix : List (ℕ × Bool)), (fix.map (·.1)).Nodup → ∀ (k : ℕ) (b : Bool),
     (k, b) ∈ fix → c2_stat fix k = some b := by
   intro fix
@@ -3085,7 +2804,6 @@ theorem c2_stat_mem : ∀ (fix : List (ℕ × Bool)), (fix.map (·.1)).Nodup →
         rintro rfl; exact hn.1 ⟨(i, b), h, rfl⟩
       simp only [hik, ↓reduceIte]
       exact ih hn.2 k b h
-
 theorem c2_stat_none : ∀ (fix : List (ℕ × Bool)) (k : ℕ),
     c2_stat fix k = none ↔ (fix.any (·.1 == k)) = false := by
   intro fix
@@ -3099,7 +2817,6 @@ theorem c2_stat_none : ∀ (fix : List (ℕ × Bool)) (k : ℕ),
     · simp only [hik, ↓reduceIte, reduceCtorEq, BEq.rfl, Bool.true_or, Bool.true_eq_false]
     · simp only [hik, ↓reduceIte, ih, List.any_eq_false, beq_iff_eq, Prod.forall, Bool.forall_bool,
         Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq, not_false_eq_true, true_and]
-
 theorem c2_perm_idx (l : ℕ) (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix, bv.1 < l) ∧ (fix.map (·.1)).Nodup) :
     ((List.range l).map fun k => (k, c2_stat fix k)).Perm
       (fix.map (fun p => (p.1, some p.2)) ++
@@ -3127,7 +2844,6 @@ theorem c2_perm_idx (l : ℕ) (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix
       obtain ⟨p, -, rfl⟩ := hx
       obtain ⟨k, -, rfl⟩ := hy
       simp only [Prod.mk.injEq, reduceCtorEq, and_false] at hxy
-
 theorem c2_perm_free (FB xs : List ℕ) (hFB : FB.Nodup) (hxs : xs.Nodup) (hxsF : ∀ b ∈ xs, b ∈ FB) :
     (FB.filter (fun i => !xs.contains i) ++ xs).Perm FB := by
   have h1 : (FB.filter (fun i => xs.contains i)).Perm xs := by
@@ -3138,12 +2854,10 @@ theorem c2_perm_free (FB xs : List ℕ) (hFB : FB.Nodup) (hxs : xs.Nodup) (hxsF 
   have h2 := List.filter_append_perm (fun i => !xs.contains i) FB
   simp only [Bool.not_not] at h2
   exact (List.Perm.append_left _ h1.symm).trans h2
-
 theorem c2_getD_map_range {α : Type} (f : ℕ → α) (l k : ℕ) (d : α) (hk : k < l) :
     ((List.range l).map f).getD k d = f k := by
   simp only [List.getD_eq_getElem?_getD, List.length_map, List.length_range, hk, getElem?_pos,
       List.getElem_map, List.getElem_range, Option.getD_some]
-
 theorem c2_inFix_eq (l : ℕ) (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix, bv.1 < l) ∧ (fix.map (·.1)).Nodup)
     (jf : ℕ) : ct_inFix fix jf = c2_ok ((List.range l).map (c2_stat fix)) jf := by
   rw [Bool.eq_iff_iff, c2_ok_iff, ct_inFix, List.all_eq_true]
@@ -3161,13 +2875,11 @@ theorem c2_inFix_eq (l : ℕ) (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix
     rw [c2_getD_map_range _ _ _ _ (hfix.1 bv hbv), c2_stat_mem fix hfix.2 bv.1 bv.2 hbv] at this
     simp only [c2_cp, beq_iff_eq] at this
     simp only [this, BEq.rfl]
-
 theorem c2_ok_none {α : Type} : ∀ (L : List α) (n : ℕ), c2_ok (L.map fun _ => (none : Option Bool)) n = true := by
   intro L
   induction L with
   | nil => intro n; rfl
   | cons a L ih => intro n; simp only [List.map_cons, c2_ok, c2_cp, Bool.true_and, ih]
-
 theorem c2_vs_map {V : Type} [AddCommMonoid V] (c : ℕ → V) (L : List ℕ) (n : ℕ) :
     c2_vs (L.map c) n = ((List.range L.length).map fun k => if n.testBit k then c (L.getD k 0) else 0).sum := by
   rw [c2_vs_eq, List.length_map]
@@ -3176,7 +2888,6 @@ theorem c2_vs_map {V : Type} [AddCommMonoid V] (c : ℕ → V) (L : List ℕ) (n
   rw [List.mem_range] at hk
   simp only [List.getD_eq_getElem?_getD, List.length_map, hk, getElem?_pos, List.getElem_map,
       Option.getD_some]
-
 /-- A sum over the cube with all free entries: the plain enumeration. -/
 theorem c2_cs_free {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (c : ℕ → V) (L : List ℕ) (F : V → M) :
     c2_cs (L.map fun k => (c k, (none : Option Bool))) F =
@@ -3189,7 +2900,6 @@ theorem c2_cs_free {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (c : ℕ →
   have e1 : ((fun p : V × Option Bool => p.2) ∘ fun k => (c k, (none : Option Bool))) = fun _ => none := rfl
   have e2 : ((fun p : V × Option Bool => p.1) ∘ fun k => (c k, (none : Option Bool))) = c := rfl
   rw [e1, e2, c2_ok_none, c2_vs_map]; rfl
-
 /-- **The re-indexing**: the sub-cube's iterations are the fixed bits' values, the inner bits and the run. -/
 theorem c2_reindex {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (c : ℕ → V) (F : V → M) (l : ℕ)
     (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix, bv.1 < l) ∧ (fix.map (·.1)).Nodup) (xs : List ℕ)
@@ -3242,13 +2952,11 @@ theorem c2_reindex {V M : Type} [AddCommMonoid V] [AddCommMonoid M] (c : ℕ →
   with_reducible congr 1
   refine List.map_congr_left fun j _ => ?_
   rw [add_assoc]
-
 theorem c2_prod_sum {α : Type} (L : List α) (f : α → ℕ × ℕ) :
     (L.map f).sum = ((L.map fun x => (f x).1).sum, (L.map fun x => (f x).2).sum) := by
   induction L with
   | nil => rfl
   | cons x L ih => simp only [List.map_cons, List.sum_cons, ih]; rfl
-
 theorem c2_bits_sum : ∀ (l jf : ℕ), jf < 2 ^ l →
     ((List.range l).map fun k => if jf.testBit k then 2 ^ k else 0).sum = jf := by
   intro l
@@ -3263,7 +2971,6 @@ theorem c2_bits_sum : ∀ (l jf : ℕ), jf < 2 ^ l →
     simp only [e, List.sum_map_mul_left]
     rw [ih (jf / 2) (by rw [pow_succ] at h; (exact Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm] at h; exact h))), Nat.testBit_zero]
     split_ifs with h1 <;> simp only [decide_eq_true_eq] at h1 <;> (first | (rw [pow_zero, ← h1]; exact Nat.mod_add_div jf 2) | (rw [Nat.zero_add]; have := Nat.mod_add_div jf 2; rw [Nat.mod_two_ne_one.1 h1, Nat.zero_add] at this; exact this))
-
 theorem c2_sum_range_le {M : Type} [AddCommMonoid M] (f : ℕ → M) (N N' : ℕ) (hN : N ≤ N')
     (h : ∀ k, N ≤ k → k < N' → f k = 0) : ((List.range N').map f).sum = ((List.range N).map f).sum := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hN
@@ -3273,7 +2980,6 @@ theorem c2_sum_range_le {M : Type} [AddCommMonoid M] (f : ℕ → M) (N N' : ℕ
   simp only [List.mem_map, List.mem_range, Function.comp] at hx
   obtain ⟨k, hk, rfl⟩ := hx
   exact h _ (by (exact (Nat.le_add_right N k))) (by (exact (Nat.add_lt_add_left hk N)))
-
 theorem c2_at_eq (a : Aff) (l jf : ℕ) (h : jf < 2 ^ l) :
     a.at jf = a.y0 + ((List.range l).map fun k => if jf.testBit k then a.coef.getD k 0 else 0).sum := by
   rw [Aff.at]
@@ -3288,13 +2994,10 @@ theorem c2_at_eq (a : Aff) (l jf : ℕ) (h : jf < 2 ^ l) :
   rw [← c2_sum_range_le _ a.coef.length (max a.coef.length l) (le_max_left _ _)
       (fun k hk1 hk2 => h0 k (Or.inr (by (exact hk1)))),
     ← c2_sum_range_le _ l (max a.coef.length l) (le_max_right _ _) (fun k hk1 hk2 => h0 k (Or.inl (by (exact hk1))))]
-
 /-- The free bits of the sub-cube. -/
 def c2_FB (l : ℕ) (fix : List (ℕ × Bool)) : List ℕ := (List.range l).filter (fun i => !fix.any (·.1 == i))
-
 /-- The inner (enumerated) bits. -/
 def c2_IB (l : ℕ) (fix : List (ℕ × Bool)) (xs : List ℕ) : List ℕ := (c2_FB l fix).filter (fun i => !xs.contains i)
-
 /-- The re-indexing on words: the slot and the word with coefficients `κ`. -/
 theorem c2_reindex2 {M : Type} [AddCommMonoid M] (κ : ℕ → ℕ) (F : ℕ × ℕ → M) (l : ℕ)
     (fix : List (ℕ × Bool)) (hfix : (∀ bv ∈ fix, bv.1 < l) ∧ (fix.map (·.1)).Nodup) (xs : List ℕ)
@@ -3329,13 +3032,11 @@ theorem c2_reindex2 {M : Type} [AddCommMonoid M] (κ : ℕ → ℕ) (F : ℕ × 
     with_reducible congr 1
     simp only [c2_prod_sum, apply_ite Prod.fst, apply_ite Prod.snd, Prod.fst_zero, Prod.snd_zero,
       Prod.mk_add_mk]
-
 theorem c2_sum_filter (L : List ℕ) (p : ℕ → Bool) (f : ℕ → ℕ) :
     ((L.filter p).map f).sum = (L.map fun k => if p k then f k else 0).sum := by
   induction L with
   | nil => rfl
   | cons x L ih => by_cases hp : p x <;> simp only [hp, List.filter_cons_of_pos, List.map_cons, List.sum_cons, ih, ↓reduceIte, Nat.add_left_cancel_iff, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, zero_add]
-
 theorem c2_ds (L : List ℕ) (h : ℕ → ℕ) (f : ℕ × ℕ → ℕ) (m : ℕ) :
     ((((List.range (L.map fun i => (i, h i)).length).filter m.testBit).map
       fun k => (L.map fun i => (i, h i)).getD k (0, 0)).map f).sum =
@@ -3346,7 +3047,6 @@ theorem c2_ds (L : List ℕ) (h : ℕ → ℕ) (f : ℕ × ℕ → ℕ) (m : ℕ
   rw [List.mem_range] at hk
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map, Function.comp_apply, hk, getElem?_pos,
       Option.map_some, Option.getD_some]
-
 theorem c2_sum_zero {A B : ℕ} {G : ℕ → ℕ → ℕ}
     (h : ((List.range A).map fun m => ((List.range B).map fun j => G m j).sum).sum = 0) :
     ∀ m < A, ∀ j < B, G m j = 0 := by
@@ -3355,7 +3055,6 @@ theorem c2_sum_zero {A B : ℕ} {G : ℕ → ℕ → ℕ}
   have h1 := h _ (List.mem_map.mpr ⟨m, List.mem_range.mpr hm, rfl⟩)
   rw [List.sum_eq_zero_iff] at h1
   exact h1 _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
-
 theorem c2_sum_ite_zero {α : Type} (L : List α) (p : α → Prop) [DecidablePred p] (f : α → ℕ)
     (h : ∀ x ∈ L, p x → f x = 0) : (L.map fun x => if p x then f x else 0).sum = 0 := by
   rw [List.sum_eq_zero_iff]
@@ -3364,7 +3063,6 @@ theorem c2_sum_ite_zero {α : Type} (L : List α) (p : α → Prop) [DecidablePr
   split_ifs with hp
   · exact h x hx hp
   · rfl
-
 theorem c2_sum_single (g : ℕ → ℕ) (b : ℕ) : ∀ N, b < N →
     ((List.range N).map fun k => if k = b then g k else 0).sum = g b := by
   intro N
@@ -3379,7 +3077,6 @@ theorem c2_sum_single (g : ℕ → ℕ) (b : ℕ) : ∀ N, b < N →
       subst hbN
       rw [c2_sum_ite_zero _ _ _ (fun k hk hkb => absurd hkb (by simp only [List.mem_range] at hk; (exact (Nat.ne_of_lt hk))))]
       simp only [List.map_cons, ↓reduceIte, List.map_nil, List.sum_cons, List.sum_nil, add_zero, zero_add]
-
 theorem c2_testBit_add (x0 y l b : ℕ) (hx : x0 % 2 ^ l = 0) (hy : y < 2 ^ l) (hb : b < l) :
     (x0 + y).testBit b = y.testBit b := by
   have h1 := Nat.testBit_mod_two_pow (x0 + y) l b
@@ -3388,7 +3085,6 @@ theorem c2_testBit_add (x0 y l b : ℕ) (hx : x0 % 2 ^ l = 0) (hy : y < 2 ^ l) (
   rw [h2] at h1
   simp only [hb, decide_true, Bool.true_and] at h1
   exact h1.symm
-
 /-- `addSub`'s carry-automaton case (C2). -/
 theorem ct_addSub_K3 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (o : ℕ) (w : FE) (x0 l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) (lim : Option ℕ)
@@ -3413,7 +3109,6 @@ theorem ct_addSub_K3 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s :
     rw [hfree, List.filter_map]; rfl
   have hy0 : (subAff l a fix).y0 = a.y0 + (fix.map fun p => if p.2 then a.coef.getD p.1 0 else 0).sum := rfl
   have hfixq : (subAff l a fix).fix = fix := rfl
-  -- the run
   have hxlen : xs.length = n := by rw [hxs0]; simp only [List.length_map, List.length_range]
   have hxget : ∀ t < n, xs.getD t 0 = b0 + t := by
     intro t ht; rw [hxs0]; simp only [List.getD_eq_getElem?_getD, List.length_map, List.length_range, ht, getElem?_pos, List.getElem_map, List.getElem_range, Option.getD_some, Nat.add_left_cancel_iff]
@@ -3459,11 +3154,9 @@ theorem ct_addSub_K3 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s :
     have hj0 : (0 : ℕ) < 2 ^ xs.length := Nat.two_pow_pos _
     have hz : ∀ (g : ℕ → ℕ), ((List.range xs.length).map fun t => if (0 : ℕ).testBit t then g t else 0).sum = 0 :=
       fun g => by simp only [Nat.zero_testBit, Bool.false_eq_true, ↓reduceIte, List.map_const', List.length_range, List.sum_replicate, nsmul_zero]
-    -- the slot offset is below `2^l`
     have hB := c2_sum_zero (((hR (fun _ => 0) (fun u : ℕ × ℕ => if u.1 < 2 ^ l then 0 else 1)).symm.trans
       (c2_sum_ite_zero _ _ _ (fun jf hjf _ => by simp only [List.mem_range.mp hjf, ↓reduceIte])))) m hm 0 hj0
     simp only [hz, add_zero, ite_eq_left_iff, not_lt, one_ne_zero, imp_false, not_le] at hB
-    -- the run's bits are clear in the slot
     have hT : ∀ b ∈ xs, ((fix.map fun x : ℕ × Bool => if x.2 = true then 2 ^ x.1 else 0).sum +
         ((List.range (c2_IB l fix xs).length).map fun k =>
           if m.testBit k = true then 2 ^ (c2_IB l fix xs).getD k 0 else 0).sum).testBit b = false := by
@@ -3539,7 +3232,6 @@ theorem ct_addSub_K3 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s :
     refine List.map_congr_left fun j hj => ?_
     rw [hxsY j (List.mem_range.mp hj)]
     simp only [add_assoc]
-
 /-- **A sub-cube's pieces** (C1: the injective atom; C2: the pass members). -/
 theorem ct_addSub (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (o : ℕ) (w : FE) (x0 l : ℕ) (a : Aff) (fix : List (ℕ × Bool)) (lim : Option ℕ)
@@ -3554,28 +3246,23 @@ theorem ct_addSub (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS
   cases hinj : injOk (subAff l a fix).y0 ((subAff l a fix).free.map (·.2))
   · exact ct_addSub_K3 pt hpt s hs o w x0 l a fix lim ho hx hxl hfix hlim hinj
   · exact ct_addSub_inj pt hpt s hs o w x0 l a fix lim ho hx hxl hfix hlim hinj
-
 /-! ## C6 generic helpers -/
-
 theorem c6_FE_eq_of_beq {a b : FE} (h : (a == b) = true) : a = b := by
   obtain ⟨a0, a1, a2⟩ := a; obtain ⟨b0, b1, b2⟩ := b
   have h' : ((a0 == b0 && a1 == b1) && a2 == b2) = true := h
   simp only [Bool.and_eq_true] at h'
   obtain ⟨⟨h1, h2⟩, h3⟩ := h'
   rw [eq_of_beq h1, eq_of_beq h2, eq_of_beq h3]
-
 theorem c6_lsum {M : Type*} [AddCommMonoid M] (f : ℕ → M) (n : ℕ) :
     ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
   induction n with
   | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, Finset.range_zero, Finset.sum_empty]
   | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-
 theorem c6_lprod {M : Type*} [CommMonoid M] (f : ℕ → M) (n : ℕ) :
     ((List.range n).map f).prod = ∏ i ∈ Finset.range n, f i := by
   induction n with
   | zero => simp only [List.range_zero, List.map_nil, List.prod_nil, Finset.range_zero, Finset.prod_empty]
   | succ n ih => rw [List.range_succ, List.map_append, List.prod_append, ih, Finset.prod_range_succ]; simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one]
-
 theorem c6_lprod_filter {M : Type*} [CommMonoid M] (P : ℕ → Bool) (f : ℕ → M) (n : ℕ) :
     (((List.range n).filter P).map f).prod = ∏ i ∈ Finset.range n, if P i = true then f i else 1 := by
   induction n with
@@ -3583,7 +3270,6 @@ theorem c6_lprod_filter {M : Type*} [CommMonoid M] (P : ℕ → Bool) (f : ℕ �
   | succ n ih =>
     rw [List.range_succ, List.filter_append, List.map_append, List.prod_append, ih, Finset.prod_range_succ]
     cases h : P n <;> simp only [h, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, List.filter_nil, List.map_nil, List.prod_nil, mul_one, ↓reduceIte, List.filter_cons_of_pos, List.map_cons, List.prod_cons]
-
 theorem c6_lsum_filter {M : Type*} [AddCommMonoid M] (P : ℕ → Bool) (f : ℕ → M) (n : ℕ) :
     (((List.range n).filter P).map f).sum = ∑ i ∈ Finset.range n, if P i = true then f i else 0 := by
   induction n with
@@ -3591,7 +3277,6 @@ theorem c6_lsum_filter {M : Type*} [AddCommMonoid M] (P : ℕ → Bool) (f : ℕ
   | succ n ih =>
     rw [List.range_succ, List.filter_append, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
     cases h : P n <;> simp only [h, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, List.filter_nil, List.map_nil, List.sum_nil, add_zero, ↓reduceIte, List.filter_cons_of_pos, List.map_cons, List.sum_cons]
-
 theorem c6_sum_prod_bits {R : Type*} [CommSemiring R] (l : ℕ) (f : ℕ → Bool → R) :
     ∑ jf ∈ Finset.range (2 ^ l), ∏ i ∈ Finset.range l, f i (jf.testBit i) =
       ∏ i ∈ Finset.range l, (f i false + f i true) := by
@@ -3611,7 +3296,6 @@ theorem c6_sum_prod_bits {R : Type*} [CommSemiring R] (l : ℕ) (f : ℕ → Boo
       apply Finset.prod_congr rfl; intro i hi
       rw [Finset.mem_range] at hi
       rw [Nat.testBit_two_pow_add_gt hi]
-
 theorem c6_tb_add {x j L : ℕ} (hx : x % 2 ^ L = 0) (hj : j < 2 ^ L) (i : ℕ) :
     (x + j).testBit i = if i < L then j.testBit i else x.testBit i := by
   obtain ⟨m, rfl⟩ := Nat.dvd_of_mod_eq_zero hx
@@ -3621,32 +3305,26 @@ theorem c6_tb_add {x j L : ℕ} (hx : x % 2 ^ L = 0) (hj : j < 2 ^ L) (i : ℕ) 
   split_ifs with h
   · rfl
   · rw [h0, if_neg h]
-
 theorem c6_eqOn_range (r : Array 𝔽) (N v : ℕ) :
     ct_eqOn r (List.range N) v = ∏ i ∈ Finset.range N, eq1G (r.getD i 0) (v.testBit i) :=
   c6_lprod _ _
-
 theorem c6_eqOn_filter (r : Array 𝔽) (N : ℕ) (P : ℕ → Bool) (v : ℕ) :
     ct_eqOn r ((List.range N).filter P) v =
       ∏ i ∈ Finset.range N, if P i = true then eq1G (r.getD i 0) (v.testBit i) else 1 :=
   c6_lprod_filter _ _ _
-
 theorem c6_prod_lt {M : Type*} [CommMonoid M] {N L : ℕ} (h : L ≤ N) (f : ℕ → M) :
     ∏ i ∈ Finset.range N, (if i < L then f i else 1) = ∏ i ∈ Finset.range L, f i := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
   rw [Finset.prod_range_add]
   rw [Finset.prod_congr rfl (fun i hi ↦ if_pos (Finset.mem_range.mp hi)),
     Finset.prod_congr rfl (fun i _ ↦ if_neg (by (exact (Nat.not_lt.mpr (Nat.le_add_right L i))) : ¬ L + i < L)), Finset.prod_const_one, mul_one]
-
 theorem c6_foldl_mul {α : Type} (g : α → 𝔽) (fs : List α) (a : 𝔽) :
     fs.foldl (fun acc f ↦ acc * g f) a = a * (fs.map g).prod := by
   induction fs generalizing a with
   | nil => simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one]
   | cons f fs ih => simp only [List.foldl_cons, ih, List.map_cons, List.prod_cons]; ring
-
 theorem c6_kerVal (P : PtG 𝔽) (fs : List KF) : kerValG P fs = (fs.map (kfValG P)).prod := by
   rw [kerValG, c6_foldl_mul, one_mul]
-
 theorem c6_eqW_map (f : ℕ → 𝔽) (n u : ℕ) :
     eqWG ((List.range n).map f) u = ∏ k ∈ Finset.range n, eq1G (f k) (u.testBit k) := by
   induction n generalizing f u with
@@ -3659,7 +3337,6 @@ theorem c6_eqW_map (f : ℕ → 𝔽) (n u : ℕ) :
     · apply Finset.prod_congr rfl; intro k _
       simp only [Function.comp_apply, Nat.succ_eq_add_one, Nat.testBit_add_one]
     · simp only [eq1G, Nat.testBit_zero, decide_eq_true_eq]
-
 theorem c6_limb_tb {y e m : ℕ} (hy : (y >>> e) % 4 = 0) (hm : m < 4) (b : ℕ) :
     (y + m * 2 ^ e).testBit b =
       if b = e then m.testBit 0 else if b = e + 1 then m.testBit 1 else y.testBit b := by
@@ -3680,7 +3357,6 @@ theorem c6_limb_tb {y e m : ℕ} (hy : (y >>> e) % 4 = 0) (hm : m < 4) (b : ℕ)
       · subst h3; simp only [add_lt_iff_neg_left, not_lt_zero, ↓reduceIte, add_tsub_cancel_left, Order.lt_two_iff, Std.le_refl, Nat.add_eq_left, one_ne_zero, Nat.add_left_cancel_iff]
       · simp only [h1, ↓reduceIte, show ¬(b - e < 2) by (intro h4; have h5 := Nat.not_lt.1 h1; rcases Nat.lt_succ_iff_lt_or_eq.1 h4 with h6 | h6; exact h2 (Nat.le_antisymm (Nat.sub_eq_zero_iff_le.1 (Nat.lt_one_iff.1 h6)) h5); exact h3 (by rw [← Nat.sub_add_cancel h5, h6, Nat.add_comm])), Nat.testBit_shiftRight,
           h2, h3]
-
 theorem c6_prod_two {N e : ℕ} (h : e + 1 < N) (g : ℕ → 𝔽) :
     ∏ i ∈ Finset.range N, g i =
       g e * g (e + 1) * ∏ i ∈ Finset.range N, (if i = e ∨ i = e + 1 then 1 else g i) := by
@@ -3692,7 +3368,6 @@ theorem c6_prod_two {N e : ℕ} (h : e + 1 < N) (g : ℕ → 𝔽) :
   rw [← hs, ← Finset.prod_mul_distrib]
   apply Finset.prod_congr rfl; intro i _
   split_ifs <;> simp only [mul_one, one_mul]
-
 theorem c6_limb_eqOn (r : Array 𝔽) {N e y m : ℕ} (he : e + 1 < N) (hy : (y >>> e) % 4 = 0) (hm : m < 4) :
     ct_eqOn r (List.range N) (y + m * 2 ^ e) =
       eq1G (r.getD e 0) (m.testBit 0) * eq1G (r.getD (e + 1) 0) (m.testBit 1) *
@@ -3708,7 +3383,6 @@ theorem c6_limb_eqOn (r : Array 𝔽) {N e y m : ℕ} (he : e + 1 < N) (hy : (y 
     · subst h2; simp only [Nat.add_eq_left, one_ne_zero, Nat.add_left_cancel_iff, or_true, ↓reduceIte, List.nil_append, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_true, Bool.not_true, Bool.false_eq_true]
     · simp only [h1, h2, or_self, ↓reduceIte, Array.getD_eq_getD_getElem?, List.nil_append,
         List.contains_eq_mem, List.mem_cons, List.not_mem_nil, decide_false, Bool.not_false]
-
 /-- `ct_EL` split into the selector, the slot, the limb factor and the word off the limb bits. -/
 theorem c6_EL_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (lim : Option ℕ) (o x y : ℕ)
     (ho : o < 4) (hx : x < 2 ^ xVars)
@@ -3745,7 +3419,6 @@ theorem c6_EL_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (lim 
     have b3 : Nat.testBit 2 1 = true := by decide
     simp only [limbValG, eq1G, b0, b0', b1, b1', b2, b3, if_true, if_false, Bool.false_eq_true]
     ring
-
 /-- **A point** atom. -/
 theorem c6_point (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (o x y : ℕ)
     (w : FE) (lim : Option ℕ) (ho : o < 4) (hx : x < 2 ^ xVars)
@@ -3755,7 +3428,6 @@ theorem c6_point (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS)
   rw [c6_EL_split pt hpt lim o x y ho hx hl]
   have : ct_xFree 0 = List.range xVars := by simp only [ct_xFree, not_lt_zero, decide_false, Bool.not_false, List.filter_true]
   rw [this]; ring
-
 /-- **The points** of a term. -/
 theorem c6_addPoints (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t)
@@ -3767,18 +3439,14 @@ theorem c6_addPoints (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s :
     (fun jf ↦ jf < 2 ^ t.l)
     (fun s jf hs hjf ↦ c6_point pt hpt s hs t.o _ _ t.w lim ht.1 (by have := ht.2.2; (exact (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hjf t.x0) this)))
       (fun e he ↦ ⟨(hl e he).1, (hl e he).2 jf hjf⟩)) _ s hs (fun jf hjf ↦ List.mem_range.mp hjf)
-
 theorem c6_eq1_sum (r : 𝔽) : eq1G r false + eq1G r true = 1 := by simp only [eq1G, Bool.false_eq_true, ↓reduceIte, sub_add_cancel]
-
 theorem c6_prod_eq1_cube (r : Array 𝔽) (a : ℕ) :
     ∑ j ∈ Finset.range (2 ^ a), ∏ i ∈ Finset.range a, eq1G (r.getD i 0) (j.testBit i) = 1 := by
   rw [c6_sum_prod_bits a (fun i b ↦ eq1G (r.getD i 0) b)]
   simp only [Array.getD_eq_getD_getElem?, c6_eq1_sum, Finset.prod_const_one]
-
 theorem c6_le_of_pow {a b c : ℕ} (h : c + 2 ^ a ≤ 2 ^ b) : a ≤ b := by
   have : 2 ^ a ≤ 2 ^ b := by (exact (Nat.le_trans (Nat.le_add_left (2 ^ a) c) h))
   exact (Nat.pow_le_pow_iff_right (by norm_num)).mp this
-
 /-- The sub-cube `k0 + [0, 2^a)` of the slots: the fixed bits' factors times the high slot bits. -/
 theorem c6_cubeX (P : PtG 𝔽) (x0 l k0 a : ℕ) (hx : x0 % 2 ^ l = 0) (hxl : x0 + 2 ^ l ≤ 2 ^ xVars)
     (hk : k0 % 2 ^ a = 0) (hkl : k0 + 2 ^ a ≤ 2 ^ l) :
@@ -3809,7 +3477,6 @@ theorem c6_cubeX (P : PtG 𝔽) (x0 l k0 a : ℕ) (hx : x0 % 2 ^ l = 0) (hxl : x
   rw [Finset.sum_congr rfl (fun j _ ↦ c6_prod_lt (show a ≤ xVars by (exact (Nat.le_trans hal hlx))) _), c6_prod_eq1_cube, one_mul,
     c6_prod_lt hlx, c6_kerVal, List.map_map, c6_lprod_filter, ct_xFree, c6_eqOn_filter]
   rfl
-
 /-- **The halving recursion** of a term with varying weights. -/
 theorem c6_go (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (t : CTerm) (ht : TermWF t) :
     ∀ (fuel k0 a : ℕ) (s : CS), ct_WF s → a < fuel → k0 % 2 ^ a = 0 → k0 + 2 ^ a ≤ 2 ^ t.l →
@@ -3826,7 +3493,6 @@ theorem c6_go (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (t : CTerm)
     by_cases hsame : (((List.range (2 ^ a)).all fun j ↦ t.cls.at (k0 + j) == t.cls.at k0 &&
         t.wAt (k0 + j) == t.wAt k0) || a == 0) = true
     · rw [if_pos hsame]
-      -- word and weight are constant on the sub-cube
       have hconst : ∀ j < 2 ^ a, t.cls.at (k0 + j) = t.cls.at k0 ∧ t.wAt (k0 + j) = t.wAt k0 := by
         intro j hj
         rcases Bool.or_eq_true_iff.mp hsame with h | h
@@ -3880,22 +3546,18 @@ theorem c6_go (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (t : CTerm)
       with_reducible congr 1
       apply Finset.sum_congr rfl; intro j _
       simp only [add_assoc]
-
 /-! ## Splits -/
-
 theorem c6_sum_swap {M : Type*} [AddCommMonoid M] {α : Type} (L : List α) (N : ℕ) (f : α → ℕ → M) :
     (L.map fun a ↦ ((List.range N).map (f a)).sum).sum =
       ((List.range N).map fun j ↦ (L.map fun a ↦ f a j).sum).sum := by
   induction L with
   | nil => simp only [List.map_nil, List.sum_nil, List.map_const', List.length_range, List.sum_replicate, nsmul_zero]
   | cons a L ih => simp only [List.map_cons, List.sum_cons, ih, List.sum_map_add]
-
 theorem c6_inFix_mem {fix : List (ℕ × Bool)} {jf : ℕ} (h : ct_inFix fix jf = true) :
     ∀ bv ∈ fix, jf.testBit bv.1 = bv.2 := by
   intro bv hbv
   have := List.all_eq_true.mp h bv hbv
   simpa only [beq_iff_eq] using this
-
 theorem c6_pw_eq {α : Type} (M : α → Bool) :
     ∀ (L : List α), L.Pairwise (fun a b ↦ ¬(M a = true ∧ M b = true)) →
       ∀ a ∈ L, ∀ b ∈ L, M a = true → M b = true → a = b := by
@@ -3912,7 +3574,6 @@ theorem c6_pw_eq {α : Type} (M : α → Bool) :
     · rcases List.mem_cons.mp hb with rfl | hb'
       · exact absurd ⟨hmb, hma⟩ (hp.1 a ha')
       · exact ih hp.2 a ha' b hb' hma hmb
-
 theorem c6_sum_find {α : Type} {M : Type*} [AddCommMonoid M] (P : α → Bool) (f : α → M) :
     ∀ (L : List α), L.Pairwise (fun a b ↦ ¬(P a = true ∧ P b = true)) → ∀ q, L.find? P = some q →
       (L.map fun a ↦ if P a = true then f a else 0).sum = f q := by
@@ -3934,7 +3595,6 @@ theorem c6_sum_find {α : Type} {M : Type*} [AddCommMonoid M] (P : α → Bool) 
       simp only [List.map_cons, ha, ↓reduceIte, List.sum_cons, h0, add_zero]
     · rw [List.find?_cons_of_neg ha] at hq
       simp only [List.map_cons, ha, Bool.false_eq_true, ↓reduceIte, List.sum_cons, ih hp.2 q hq, zero_add]
-
 theorem c6_cnt_le {α : Type} (P : α → Bool) :
     ∀ (L : List α), L.Pairwise (fun a b ↦ ¬(P a = true ∧ P b = true)) →
       (L.map fun a ↦ if P a = true then (1 : ℕ) else 0).sum ≤ 1 := by
@@ -3953,11 +3613,9 @@ theorem c6_cnt_le {α : Type} (P : α → Bool) :
         simp only [this, Bool.false_eq_true, ↓reduceIte]
       simp only [List.map_cons, ha, ↓reduceIte, List.sum_cons, h0, add_zero, Std.le_refl]
     · simpa only [List.map_cons, ha, Bool.false_eq_true, ↓reduceIte, List.sum_cons, zero_add] using ih hp.2
-
 /-- The factor of bit `i` of the sub-cube's indicator. -/
 def c6_g (fix : List (ℕ × Bool)) (i : ℕ) (b : Bool) : ℕ :=
   (fix.map fun bv ↦ if bv.1 = i then (if b = bv.2 then 1 else 0) else 1).prod
-
 theorem c6_inFix_eq_prod (fix : List (ℕ × Bool)) (l : ℕ) (hfix : ∀ bv ∈ fix, bv.1 < l) (jf : ℕ) :
     (if ct_inFix fix jf = true then (1 : ℕ) else 0) = ∏ i ∈ Finset.range l, c6_g fix i (jf.testBit i) := by
   induction fix with
@@ -3971,7 +3629,6 @@ theorem c6_inFix_eq_prod (fix : List (ℕ × Bool)) (l : ℕ) (hfix : ∀ bv ∈
     have hc : ct_inFix (bv :: fix) jf = ((jf.testBit bv.1 == bv.2) && ct_inFix fix jf) := rfl
     rw [hc]
     by_cases hA : jf.testBit bv.1 = bv.2 <;> cases h2' : ct_inFix fix jf <;> simp only [hA, BEq.rfl, Bool.and_false, Bool.false_eq_true, ↓reduceIte, mul_zero, Bool.and_self, mul_one, Bool.and_true, beq_iff_eq]
-
 theorem c6_g_one (fix : List (ℕ × Bool)) (i : ℕ) (b : Bool) (h : i ∉ fix.map (·.1)) : c6_g fix i b = 1 := by
   unfold c6_g
   apply List.prod_eq_one
@@ -3979,7 +3636,6 @@ theorem c6_g_one (fix : List (ℕ × Bool)) (i : ℕ) (b : Bool) (h : i ∉ fix.
   obtain ⟨bv, hbv, rfl⟩ := List.mem_map.mp hx
   have : bv.1 ≠ i := fun e ↦ h (List.mem_map.mpr ⟨bv, hbv, e⟩)
   simp only [this, ↓reduceIte]
-
 theorem c6_g_sum (fix : List (ℕ × Bool)) (hnd : (fix.map (·.1)).Nodup) (i : ℕ) :
     c6_g fix i false + c6_g fix i true = if i ∈ fix.map (·.1) then 1 else 2 := by
   induction fix with
@@ -4006,7 +3662,6 @@ theorem c6_g_sum (fix : List (ℕ × Bool)) (hnd : (fix.map (·.1)).Nodup) (i : 
       by_cases hi : i ∈ List.map (fun x ↦ x.1) fix
       · rw [if_pos hi, if_pos (this.mpr hi)]
       · rw [if_neg hi, if_neg (fun h ↦ hi (this.mp h))]
-
 theorem c6_prod_two_pow (l : ℕ) (K : List ℕ) (hnd : K.Nodup) (hK : ∀ k ∈ K, k < l) :
     ∏ i ∈ Finset.range l, (if i ∈ K then (1 : ℕ) else 2) = 2 ^ (l - K.length) := by
   rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const]
@@ -4017,7 +3672,6 @@ theorem c6_prod_two_pow (l : ℕ) (K : List ℕ) (hnd : K.Nodup) (hK : ∀ k ∈
     exact ⟨fun h ↦ h.2, fun h ↦ ⟨hK i h, h⟩⟩
   rw [h2, List.toFinset_card_of_nodup hnd, Finset.card_range] at h1
   (first | exact (Nat.sub_eq_of_eq_add' h1.symm).symm | exact (Nat.sub_eq_of_eq_add (by rw [Nat.add_comm]; exact h1.symm)).symm)
-
 theorem c6_cube_card (fix : List (ℕ × Bool)) (l : ℕ) (hfix : ∀ bv ∈ fix, bv.1 < l)
     (hnd : (fix.map (·.1)).Nodup) :
     ∑ jf ∈ Finset.range (2 ^ l), (if ct_inFix fix jf = true then (1 : ℕ) else 0) = 2 ^ (l - fix.length) := by
@@ -4026,7 +3680,6 @@ theorem c6_cube_card (fix : List (ℕ × Bool)) (l : ℕ) (hfix : ∀ bv ∈ fix
   intro k hk
   obtain ⟨bv, hbv, rfl⟩ := List.mem_map.mp hk
   exact hfix bv hbv
-
 theorem c6_all_one (N : ℕ) (f : ℕ → ℕ) (h1 : ∀ i < N, f i ≤ 1) (hs : ∑ i ∈ Finset.range N, f i = N) :
     ∀ i < N, f i = 1 := by
   intro i hi
@@ -4035,7 +3688,6 @@ theorem c6_all_one (N : ℕ) (f : ℕ → ℕ) (h1 : ∀ i < N, f i ≤ 1) (hs :
     Finset.sum_lt_sum (fun j hj ↦ h1 j (Finset.mem_range.mp hj))
       ⟨i, Finset.mem_range.mpr hi, by have := h1 i hi; (exact (Nat.lt_of_le_of_ne this hne))⟩
   simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one] at hlt; (exact absurd hs (Nat.ne_of_lt hlt))
-
 /-- **A split** whose parts are disjoint and cover the cube. -/
 theorem c6_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t) (parts : List (List (ℕ × Bool) × Aff)) (hc : t.cls = .split parts)
@@ -4058,7 +3710,6 @@ theorem c6_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS)
     simp only at e1 e2
     subst he
     exact hne (e1.symm.trans e2)
-  -- every iteration lies in exactly one part
   have hcnt : ∀ jf < 2 ^ t.l, (parts.map fun q ↦ if ct_inFix q.1 jf = true then (1 : ℕ) else 0).sum = 1 := by
     apply c6_all_one (2 ^ t.l) _ (fun jf _ ↦ c6_cnt_le _ parts (hpw jf))
     rw [← c6_lsum, ← c6_sum_swap]
@@ -4105,12 +3756,9 @@ theorem c6_split (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS)
     have hm' : ct_inFix q.1 jf = true := List.find?_some (p := fun (q : List (ℕ × Bool) × Aff) ↦ ct_inFix q.1 jf) hq
     rw [c6_sum_find (fun pq ↦ ct_inFix pq.1 jf) (fun pq ↦ KRing.ofE t.w * ct_EL pt lim t.o (t.x0 + jf) (pq.2.at jf))
       parts (hpw jf) q hq, hat q (List.mem_of_find?_eq_some hq) jf hjf' hm']
-
 /-! ## Shifts -/
-
 theorem c6_tbF (jf p n k : ℕ) : (jf / 2 ^ p % 2 ^ n).testBit k = (decide (k < n) && jf.testBit (k + p)) := by
   rw [Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow]
-
 theorem c6_F_zero (jf p n : ℕ) :
     jf / 2 ^ p % 2 ^ n = 0 ↔ ct_inFix ((List.range n).map fun k ↦ (p + k, false)) jf = true := by
   simp only [ct_inFix, List.all_map, List.all_eq_true, List.mem_range, Function.comp, beq_iff_eq]
@@ -4126,7 +3774,6 @@ theorem c6_F_zero (jf p n : ℕ) :
     by_cases hk : k < n
     · simp only [hk, decide_true, Bool.true_and]; rw [add_comm]; exact h k hk
     · simp only [hk, decide_false, Bool.false_and]
-
 theorem c6_sub_tb {jf p n : ℕ} (hF : jf / 2 ^ p % 2 ^ n ≠ 0) (i : ℕ) :
     (jf - 2 ^ p).testBit i =
       if p ≤ i ∧ i < p + n then (jf / 2 ^ p % 2 ^ n - 1).testBit (i - p) else jf.testBit i := by
@@ -4149,7 +3796,6 @@ theorem c6_sub_tb {jf p n : ℕ} (hF : jf / 2 ^ p % 2 ^ n ≠ 0) (i : ℕ) :
   · by_cases h2 : i - p < n
     · simp only [h1, ↓reduceIte, h2, show p ≤ i ∧ i < p + n by (exact ⟨Nat.not_lt.1 h1, by have h3 := Nat.add_lt_add_left h2 p; rw [Nat.add_sub_cancel' (Nat.not_lt.1 h1)] at h3; exact h3⟩), and_self]
     · simp only [h1, ↓reduceIte, h2, show ¬(p ≤ i ∧ i < p + n) by (first | exact fun hh => h2 (Nat.sub_lt_left_of_lt_add hh.1 hh.2) | exact fun hh => h2 ((Nat.sub_lt_iff_lt_add' hh.1).2 hh.2))]
-
 theorem c6_sum_range_ext {M : Type*} [AddCommMonoid M] (f : ℕ → M) (K N : ℕ) (hK : ∀ i, K ≤ i → f i = 0)
     (hN : ∀ i, N ≤ i → f i = 0) : ∑ i ∈ Finset.range K, f i = ∑ i ∈ Finset.range N, f i := by
   rcases le_total K N with h | h
@@ -4157,7 +3803,6 @@ theorem c6_sum_range_ext {M : Type*} [AddCommMonoid M] (f : ℕ → M) (K N : �
       (fun i _ hi ↦ hK i (by simpa only [Finset.mem_range, not_lt] using hi))
   · exact (Finset.sum_subset (Finset.range_subset_range.mpr h)
       (fun i _ hi ↦ hN i (by simpa only [Finset.mem_range, not_lt] using hi))).symm
-
 theorem c6_at_eq (a : Aff) {jf N : ℕ} (h : jf < 2 ^ N) :
     a.at jf = a.y0 + ∑ i ∈ Finset.range N, if jf.testBit i then a.coef.getD i 0 else 0 := by
   rw [Aff.at, c6_lsum]
@@ -4166,11 +3811,9 @@ theorem c6_at_eq (a : Aff) {jf N : ℕ} (h : jf < 2 ^ N) :
   · intro i hi; simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none, ite_self]
   · intro i hi
     rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le h (Nat.pow_le_pow_right (by norm_num) hi))]; rfl
-
 theorem c6_cls_shift {t : CTerm} {p n : ℕ} {sh ini : Aff} (hc : t.cls = .shift p n sh ini) (jf : ℕ) :
     t.cls.at jf = if jf / 2 ^ p % 2 ^ n = 0 then ini.at jf else sh.at (jf - 2 ^ p) := by
   rw [hc]; rfl
-
 theorem c6_shift_sum (pt : List 𝔽) (t : CTerm) (lim : Option ℕ) {p n : ℕ} {sh ini : Aff}
     (hc : t.cls = .shift p n sh ini) :
     ((List.range (2 ^ t.l)).map fun jf ↦ KRing.ofE t.w * ct_EL pt lim t.o (t.x0 + jf) (t.cls.at jf)).sum =
@@ -4183,7 +3826,6 @@ theorem c6_shift_sum (pt : List 𝔽) (t : CTerm) (lim : Option ℕ) {p n : ℕ}
   apply List.map_congr_left; intro jf _
   rw [c6_cls_shift hc]
   split_ifs <;> simp only [add_zero, zero_add]
-
 /-- K2's field-zero half. -/
 theorem c6_shift0 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t) {p n : ℕ} {sh ini : Aff} (hc : t.cls = .shift p n sh ini)
@@ -4212,7 +3854,6 @@ theorem c6_shift0 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS
     by_cases h : jf / 2 ^ p % 2 ^ n = 0
     · rw [if_pos h, if_pos ((c6_F_zero jf p n).mp h)]
     · rw [if_neg h, if_neg (fun h' ↦ h ((c6_F_zero jf p n).mpr h'))]
-
 /-- K2's shifted half with a one-bit field. -/
 theorem c6_shift1 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t) {p : ℕ} {sh ini : Aff} (hc : t.cls = .shift p 1 sh ini)
@@ -4262,7 +3903,6 @@ theorem c6_shift1 (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS
     by_cases h : ct_inFix [(p, true)] jf = true
     · rw [if_pos h, if_neg ((hF jf).mp h), hat jf hjf' h]
     · rw [if_neg h, if_pos (by by_contra h'; exact h ((hF jf).mpr h'))]
-
 /-- K2's shifted half as points. -/
 theorem c6_shiftPts (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t) {p n : ℕ} {sh ini : Aff} (hc : t.cls = .shift p n sh ini)
@@ -4281,9 +3921,7 @@ theorem c6_shiftPts (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : 
     refine c6_point pt hpt s hs t.o _ _ t.w lim ht.1 (by have := ht.2.2; (exact (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hjf t.x0) this))) (fun e he ↦ ⟨(hL e he).1, ?_⟩)
     have := (hL e he).2 jf hjf
     rwa [c6_cls_shift hc, if_neg h] at this
-
 /-! ## Injective affine words -/
-
 theorem c6_tb_add_pow {x m : ℕ} (hx : x.testBit m = false) (b : ℕ) :
     (x + 2 ^ m).testBit b = (decide (b = m) || x.testBit b) := by
   have hd : x = 2 ^ m * (x / 2 ^ m) + x % 2 ^ m := (Nat.div_add_mod _ _).symm
@@ -4315,7 +3953,6 @@ theorem c6_tb_add_pow {x m : ℕ} (hx : x.testBit m = false) (b : ℕ) :
       rw [Nat.testBit_add_one, Nat.testBit_add_one, show (2 * h + 1) / 2 = h by (rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by decide : 0 < 2)]; exact Nat.zero_add _),
         show 2 * h / 2 = h by (exact Nat.mul_div_cancel_left h (by decide))]
       simp only [h1, ↓reduceIte, show b ≠ m by (intro e; rw [e, Nat.sub_self] at hk; exact absurd hk.symm (Nat.succ_ne_zero k)), decide_false, Bool.false_or]
-
 theorem c6_pow2 {c : ℕ} (h : isPow2 c = true) : c = 2 ^ log2 c := by
   simp only [isPow2, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   obtain ⟨h0, h1⟩ := h
@@ -4331,7 +3968,6 @@ theorem c6_pow2 {c : ℕ} (h : isPow2 c = true) : c = 2 ^ log2 c := by
   simp only [Nat.testBit_and, Nat.zero_testBit] at this
   rw [hk c hle hlt, hk (c - 1) (by (exact Nat.le_sub_one_of_lt (Nat.lt_of_le_of_ne hle (Ne.symm hne)))) (by (exact (Nat.lt_of_le_of_lt (Nat.sub_le c 1) hlt)))] at this
   exact absurd this (by decide)
-
 theorem c6_injOk_cons (u c : ℕ) (cs : List ℕ) :
     injOk u (c :: cs) =
       if c = 0 then injOk u cs else if isPow2 c = true ∧ u &&& c = 0 then injOk (u ||| c) cs else false := by
@@ -4353,7 +3989,6 @@ theorem c6_injOk_cons (u c : ℕ) (cs : List ℕ) :
         simp only [Option.bind_some, beq_iff_eq, h0, if_false, Bool.and_eq_true]
         rw [if_neg h1]
       rw [this, hnone]; rfl
-
 theorem c6_inj_props : ∀ (cs : List ℕ) (u : ℕ), injOk u cs = true →
     ∀ c ∈ cs, c ≠ 0 → isPow2 c = true ∧ u &&& c = 0 := by
   intro cs
@@ -4379,17 +4014,14 @@ theorem c6_inj_props : ∀ (cs : List ℕ) (u : ℕ), injOk u cs = true →
           revert this
           cases u.testBit i <;> cases c'.testBit i <;> cases c.testBit i <;> decide
       · rw [if_neg h1] at h; exact absurd h (by simp only [Bool.false_eq_true, not_false_eq_true])
-
 theorem c6_tb_add_ite {x m : ℕ} (hx : x.testBit m = false) (β : Bool) (b : ℕ) :
     (x + if β = true then 2 ^ m else 0).testBit b = ((β && decide (b = m)) || x.testBit b) := by
   cases β
   · simp only [Bool.false_eq_true, ↓reduceIte, add_zero, Bool.false_and, Bool.false_or]
   · simp only [↓reduceIte, c6_tb_add_pow hx, Bool.true_and]
-
 theorem c6_eqOn_cons (r : Array 𝔽) (b : ℕ) (Z : List ℕ) (v : ℕ) :
     ct_eqOn r (b :: Z) v = eq1G (r.getD b 0) (v.testBit b) * ct_eqOn r Z v := by
   simp only [ct_eqOn, Array.getD_eq_getD_getElem?, List.map_cons, List.prod_cons]
-
 /-- **The `eq` of an injective affine word**: the bits hit by a coefficient are the selector bits. -/
 theorem c6_inj_eqOn (r : Array 𝔽) : ∀ (L : List (ℕ × Bool)) (u u' : ℕ) (Z : List ℕ),
     injOk u (L.map (·.1)) = true → Z.Nodup → (∀ b, u'.testBit b = true → u.testBit b = true) →
@@ -4487,7 +4119,6 @@ theorem c6_inj_eqOn (r : Array 𝔽) : ∀ (L : List (ℕ × Bool)) (u u' : ℕ)
           rw [hself] at hoff ⊢
           rw [ct_eqOn_congr r _ _ _ hoff]
       · rw [if_neg h1] at hinj; exact absurd hinj (by simp only [Bool.false_eq_true, not_false_eq_true])
-
 /-- A hit bit of an injective affine word is set. -/
 theorem c6_inj_tb : ∀ (L : List (ℕ × Bool)) (u u' b : ℕ),
     injOk u (L.map (·.1)) = true → (∀ b, u'.testBit b = true → u.testBit b = true) →
@@ -4547,9 +4178,7 @@ theorem c6_inj_tb : ∀ (L : List (ℕ × Bool)) (u u' b : ℕ),
             simp only [this, decide_true, Bool.and_self, Bool.true_or]
           · exact Or.inr h
       · rw [if_neg h1] at hinj; exact absurd hinj (by simp only [Bool.false_eq_true, not_false_eq_true])
-
 /-! ## The shifted field's sum -/
-
 theorem c6_prod_field {M : Type*} [CommMonoid M] {p n l : ℕ} (h : p + n ≤ l) (g : ℕ → M) :
     ∏ i ∈ Finset.range l, (if p ≤ i ∧ i < p + n then g i else 1) = ∏ k ∈ Finset.range n, g (p + k) := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
@@ -4560,7 +4189,6 @@ theorem c6_prod_field {M : Type*} [CommMonoid M] {p n l : ℕ} (h : p + n ≤ l)
       (p ≤ p + i ∧ p + i < p + n))),
     Finset.prod_congr rfl (fun i _ ↦ if_neg (by (exact fun hc => (Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_add_right (p + n) i) hc.2)).elim) : ¬ (p ≤ p + n + i ∧ p + n + i < p + n)))]
   simp only [Finset.prod_const_one, one_mul, mul_one]
-
 theorem c6_sum_field {M : Type*} [AddCommMonoid M] {p n l : ℕ} (h : p + n ≤ l) (g : ℕ → M) :
     ∑ i ∈ Finset.range l, (if p ≤ i ∧ i < p + n then g i else 0) = ∑ k ∈ Finset.range n, g (p + k) := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
@@ -4571,7 +4199,6 @@ theorem c6_sum_field {M : Type*} [AddCommMonoid M] {p n l : ℕ} (h : p + n ≤ 
       (p ≤ p + i ∧ p + i < p + n))),
     Finset.sum_congr rfl (fun i _ ↦ if_neg (by (exact fun hc => (Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_add_right (p + n) i) hc.2)).elim) : ¬ (p ≤ p + n + i ∧ p + n + i < p + n)))]
   simp only [Finset.sum_const_zero, zero_add, add_zero]
-
 theorem c6_indic (jf p n l : ℕ) (h : p + n ≤ l) (u : ℕ) (hu : u < 2 ^ n) :
     ∏ i ∈ Finset.range l, (if p ≤ i ∧ i < p + n then
         (if jf.testBit i = u.testBit (i - p) then (1 : 𝔽) else 0) else 1) =
@@ -4591,7 +4218,6 @@ theorem c6_indic (jf p n l : ℕ) (h : p + n ≤ l) (u : ℕ) (hu : u < 2 ^ n) :
     · rintro rfl k hk
       rw [c6_tbF]; simp only [Finset.mem_range.mp hk, decide_true, add_comm, Bool.true_and]
   simp only [hiff]
-
 /-- **The field's sum**: the indicator of the field value expanded into one-bit factors. -/
 theorem c6_engine {p n l : ℕ} (h : p + n ≤ l) (A : ℕ → 𝔽) (gg : ℕ → Bool → 𝔽) :
     ∑ jf ∈ Finset.range (2 ^ l), A (jf / 2 ^ p % 2 ^ n) *
@@ -4618,9 +4244,7 @@ theorem c6_engine {p n l : ℕ} (h : p + n ≤ l) (A : ℕ → 𝔽) (gg : ℕ �
   · simp only [h1, and_self, if_true, mul_one]
     cases u.testBit (i - p) <;> simp only [↓reduceIte, Bool.true_eq_false, add_zero, Bool.false_eq_true, zero_add]
   · simp only [h1, if_false, one_mul]
-
 /-! ## K2's successor atom -/
-
 theorem c6_shiftOk_dec {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)}
     (hso : shiftOk l p n sh = some (q, others)) :
     (∀ k < n, sh.coef.getD (p + k) 0 = 2 ^ (q + k)) ∧ q + n ≤ yVars ∧
@@ -4634,15 +4258,12 @@ theorem c6_shiftOk_dec {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)}
   simp only [Option.some.injEq, Prod.mk.injEq] at hso
   obtain ⟨rfl, rfl⟩ := hso
   exact ⟨h2.1.1, h2.1.2, rfl, h2.2⟩
-
 /-- The selectors of the shifted word: the other bits of `jf`, then the field value `v` (`= F − 1`). -/
 def c6_Lw (others : List (ℕ × ℕ)) (q n jf v : ℕ) : List (ℕ × Bool) :=
   others.map (fun x ↦ (x.2, jf.testBit x.1)) ++ (List.range n).map fun k ↦ (2 ^ (q + k), v.testBit k)
-
 theorem c6_Lw_fst (others : List (ℕ × ℕ)) (q n jf v : ℕ) :
     (c6_Lw others q n jf v).map (·.1) = others.map (·.2) ++ (List.range n).map fun k ↦ 2 ^ (q + k) := by
   simp only [c6_Lw, List.map_append, List.map_map, Function.comp_def]
-
 theorem c6_Y_eq {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} (hpn : p + n ≤ l)
     (hfield : ∀ k < n, sh.coef.getD (p + k) 0 = 2 ^ (q + k))
     (hoth : others = ((List.range l).filter (fun i ↦ decide (i < p) || decide (i ≥ p + n))).map
@@ -4671,7 +4292,6 @@ theorem c6_Y_eq {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} (hpn : p
     rw [this]
   · have hO : (decide (i < p) || decide (i ≥ p + n)) = true := by simp only [ge_iff_le, Bool.or_eq_true, decide_eq_true_eq]; (exact (Nat.lt_or_ge i p).imp_right (fun h => Nat.not_lt.1 fun h' => h1 ⟨h, h'⟩))
     simp only [h1, if_false, hO, if_true, add_zero]
-
 theorem c6_avoid {Y e b : ℕ} (hY : (Y >>> e) % 4 = 0) (hb : Y.testBit b = true) : b ≠ e ∧ b ≠ e + 1 := by
   have key : ∀ j < 2, Y.testBit (e + j) = false := by
     intro j hj
@@ -4682,18 +4302,15 @@ theorem c6_avoid {Y e b : ℕ} (hY : (Y >>> e) % 4 = 0) (hb : Y.testBit b = true
   constructor
   · intro h; subst h; have := key 0 (by norm_num); simp only [add_zero] at this; rw [this] at hb; exact absurd hb (by decide)
   · intro h; subst h; have := key 1 (by norm_num); rw [this] at hb; exact absurd hb (by decide)
-
 theorem c6_mem_yFree {ym : List ℕ} {b : ℕ} : b ∈ ct_yFree ym ↔ b < yVars ∧ b ∉ ym := by
   simp only [ct_yFree, List.contains_eq_mem, List.mem_filter, List.mem_range, Bool.not_eq_eq_eq_not,
       Bool.not_true, decide_eq_false_iff_not]
-
 theorem c6_mem_Z {lim : Option ℕ} {b : ℕ} :
     b ∈ ct_yFree (ct_limYm [] lim) ↔ b < yVars ∧ ∀ e, lim = some e → b ≠ e ∧ b ≠ e + 1 := by
   rw [c6_mem_yFree]
   cases lim with
   | none => simp only [ct_limYm, List.not_mem_nil, not_false_eq_true, and_true, reduceCtorEq, ne_eq, IsEmpty.forall_iff, implies_true]
   | some e => simp only [ct_limYm, List.nil_append, List.mem_cons, List.not_mem_nil, or_false, not_or, Option.some.injEq, ne_eq, forall_eq']
-
 theorem c6_two_pow_lt {k n : ℕ} (hk : k < n) (hn : 2 ≤ n) : 2 ^ k + 1 < 2 ^ n := by
   have h1 : 2 ^ k ≤ 2 ^ (n - 1) := Nat.pow_le_pow_right (by norm_num) (by (exact Nat.le_sub_one_of_lt hk))
   have h2 : 2 ^ n = 2 * 2 ^ (n - 1) := by rw [← pow_succ']; with_reducible congr 1; (exact (Nat.sub_add_cancel (Nat.le_of_succ_le hn)).symm)
@@ -4701,7 +4318,6 @@ theorem c6_two_pow_lt {k n : ℕ} (hk : k < n) (hn : 2 ≤ n) : 2 ^ k + 1 < 2 ^ 
     calc 2 = 2 ^ 1 := by norm_num
       _ ≤ 2 ^ (n - 1) := Nat.pow_le_pow_right (by norm_num) (by (exact Nat.le_sub_of_add_le hn))
   (rw [h2, Nat.two_mul]; exact Nat.add_lt_add_of_le_of_lt h1 (Nat.lt_of_lt_of_le (by decide) h3))
-
 /-- The field's `y` bits avoid the limb bits. -/
 theorem c6_qZ {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} {lim : Option ℕ} (hpn : p + n ≤ l) (hn : 2 ≤ n)
     (hfield : ∀ k < n, sh.coef.getD (p + k) 0 = 2 ^ (q + k)) (hqn : q + n ≤ yVars)
@@ -4729,7 +4345,6 @@ theorem c6_qZ {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} {lim : Opt
     apply List.mem_append_right
     exact List.mem_map.mpr ⟨k, List.mem_range.mpr hk, by rw [hF0]; simp only [add_tsub_cancel_right, Nat.testBit_two_pow_self]⟩
   exact c6_avoid (hlimbY e he _ hjf0 hFne) htb
-
 /-- The paired `y` bits avoid the limb bits. -/
 theorem c6_pZ {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} {lim : Option ℕ} (hpn : p + n ≤ l) (hn : 2 ≤ n)
     (hfield : ∀ k < n, sh.coef.getD (p + k) 0 = 2 ^ (q + k))
@@ -4777,7 +4392,6 @@ theorem c6_pZ {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} {lim : Opt
     simp only [htbj, decide_true, Bool.or_true]
     rw [← hc2]
   exact c6_avoid (hlimbY e he _ hjf0 hFne) htb
-
 theorem c6_ym_iff {n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)}
     (hinj : injOk sh.y0 (others.map (·.2) ++ (List.range n).map fun k ↦ 2 ^ (q + k)) = true)
     {b : ℕ} (hb : b < yVars) :
@@ -4795,7 +4409,6 @@ theorem c6_ym_iff {n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)}
       · rw [he]; unfold log2; rw [Nat.log2_two_pow]; exact hb
       · rw [he]; unfold log2; rw [Nat.log2_two_pow]
     · exact Or.inl ⟨k, hk, Nat.pow_right_injective (le_refl 2) he⟩
-
 theorem c6_Zrest {n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} (lim : Option ℕ)
     (hinj : injOk sh.y0 (others.map (·.2) ++ (List.range n).map fun k ↦ 2 ^ (q + k)) = true) :
     ct_yFree (ct_limYm ((List.range n).map (fun x ↦ q + x) ++
@@ -4819,7 +4432,6 @@ theorem c6_Zrest {n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} (lim : Opti
   | some e =>
     simp only [ct_limYm]
     rw [List.contains_append, List.nil_append, Bool.not_or]
-
 theorem c6_xsplit (P : PtG 𝔽) {x0 l jf : ℕ} (hx : x0 % 2 ^ l = 0) (hxl : x0 + 2 ^ l ≤ 2 ^ xVars) (hjf : jf < 2 ^ l) :
     ct_eqOn P.rx (List.range xVars) (x0 + jf) =
       (∏ i ∈ Finset.range l, eq1G (P.rx.getD i 0) (jf.testBit i)) * ct_eqOn P.rx (ct_xFree l) x0 := by
@@ -4828,7 +4440,6 @@ theorem c6_xsplit (P : PtG 𝔽) {x0 l jf : ℕ} (hx : x0 % 2 ^ l = 0) (hxl : x0
   rw [h, c6_kerVal, List.map_map, c6_lprod_filter]
   simp only [ge_iff_le, zero_le, decide_true, ↓reduceIte, Function.comp_apply, kfValG,
       Array.getD_eq_getD_getElem?]
-
 /-- One iteration of K2's shifted half, in the successor kernel's factors. -/
 theorem c6_succ_summand (P : PtG 𝔽) {l p n q : ℕ} {sh : Aff} {others : List (ℕ × ℕ)} (Z : List ℕ) (hZnd : Z.Nodup)
     (hZ : ∀ b ∈ Z, b < yVars) (hpn : p + n ≤ l)
@@ -4851,7 +4462,6 @@ theorem c6_succ_summand (P : PtG 𝔽) {l p n q : ℕ} {sh : Aff} {others : List
   rw [c6_Y_eq hpn hfield hoth hjf hF,
     c6_inj_eqOn P.ry _ sh.y0 sh.y0 Z (by rw [c6_Lw_fst]; exact hinj) hZnd (fun _ h ↦ h), c6_Lw_fst]
   set F := jf / 2 ^ p % 2 ^ n with hFdef
-  -- the field's `y` factors
   have hfy : (((List.range n).map fun k ↦ (2 ^ (q + k), (F - 1).testBit k)).map fun cb : ℕ × Bool ↦
       if cb.1 ≠ 0 ∧ log2 cb.1 ∈ Z then eq1G (P.ry.getD (log2 cb.1) 0) cb.2 else 1).prod =
       eqWG ((List.range n).map fun k ↦ P.ry.getD (q + k) 0) (F - 1) := by
@@ -4861,7 +4471,6 @@ theorem c6_succ_summand (P : PtG 𝔽) {l p n q : ℕ} {sh : Aff} {others : List
     have hl2 : log2 (2 ^ (q + k)) = q + k := by unfold log2; exact Nat.log2_two_pow
     simp only [Function.comp, hl2]
     rw [if_pos ⟨(Nat.two_pow_pos _).ne', hqZ k hk'⟩]
-  -- the other bits' `y` factors
   have hoy : ((others.map fun x ↦ (x.2, jf.testBit x.1)).map fun cb : ℕ × Bool ↦
       if cb.1 ≠ 0 ∧ log2 cb.1 ∈ Z then eq1G (P.ry.getD (log2 cb.1) 0) cb.2 else 1).prod =
       ∏ i ∈ Finset.range l, if (decide (i < p) || decide (i ≥ p + n)) = true then
@@ -4871,7 +4480,6 @@ theorem c6_succ_summand (P : PtG 𝔽) {l p n q : ℕ} {sh : Aff} {others : List
     conv_lhs => rw [hoth]
     rw [List.map_map, c6_lprod_filter]
     rfl
-  -- the field's `x` factors
   have hfx : (∏ i ∈ Finset.range l, eq1G (P.rx.getD i 0) (jf.testBit i)) =
       eqWG ((List.range n).map fun k ↦ P.rx.getD (p + k) 0) F *
         ∏ i ∈ Finset.range l, (if p ≤ i ∧ i < p + n then 1 else eq1G (P.rx.getD i 0) (jf.testBit i)) := by
@@ -4913,19 +4521,16 @@ theorem c6_succ_summand (P : PtG 𝔽) {l p n q : ℕ} {sh : Aff} {others : List
       simp only [hiff]
   rw [← hcomb]
   ring
-
 theorem c6_kerVal_limFs (P : PtG 𝔽) (fs : List KF) (lim : Option ℕ) :
     kerValG P (ct_limFs fs lim) = kerValG P fs * kerValG P (ct_limFs [] lim) := by
   cases lim with
   | none => simp only [kerValG, ct_limFs, List.foldl_nil, mul_one]
   | some e => simp only [ct_limFs, c6_kerVal, List.map_append, List.map_cons, List.map_nil, List.prod_append, List.prod_cons, List.prod_nil, mul_one, List.nil_append]
-
 theorem c6_sum_A (xs ys : List 𝔽) (n : ℕ) (hx : xs.length = n) (hy : ys.length = n) :
     ∑ u ∈ Finset.range (2 ^ n), (if u = 0 then 0 else eqWG xs u * eqWG ys (u - 1)) = succValG xs ys := by
   rw [succVal_eq xs ys (by rw [hx, hy]), c6_lsum, hx,
     show 2 ^ n = (2 ^ n - 1) + 1 by have := Nat.two_pow_pos n; (exact (Nat.sub_add_cancel this).symm), Finset.sum_range_succ']
   simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, add_tsub_cancel_right, add_zero]
-
 theorem c6_pairs_ker (P : PtG 𝔽) (l p n : ℕ) (coef : List ℕ) (others : List (ℕ × ℕ))
     (hoth : others = ((List.range l).filter (fun i ↦ decide (i < p) || decide (i ≥ p + n))).map
         (fun i ↦ (i, coef.getD i 0))) :
@@ -4952,7 +4557,6 @@ theorem c6_pairs_ker (P : PtG 𝔽) (l p n : ℕ) (coef : List ℕ) (others : Li
       have h2' : (2 : 𝔽) = 0 := CharTwo.two_eq_zero
       linear_combination (P.rx.getD i 0 * P.ry.getD (log2 (coef.getD i 0)) 0) * h2'
     · simp only [eq1G, Bool.false_eq_true, ↓reduceIte, Array.getD_eq_getD_getElem?, mul_one, sub_add_cancel]
-
 /-- **K2's successor atom.** -/
 theorem c6_shiftSucc (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) (t : CTerm)
     (lim : Option ℕ) (ht : TermWF t) {p n : ℕ} {sh ini : Aff} {q : ℕ} {others : List (ℕ × ℕ)}
@@ -5026,9 +4630,7 @@ theorem c6_shiftSucc (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s :
     simp only [kfValG, List.map_map, Function.comp_def]
   rw [hks]
   ring
-
 /-! ## The target -/
-
 /-- **A term's pieces** (C6). -/
 theorem ct_addTerm (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (t : CTerm) (lim : Option ℕ) (ht : TermWF t) (hl : ct_LimOk t lim) :
@@ -5120,15 +4722,12 @@ theorem ct_addTerm (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : C
     refine ct_Adds_congr (c6_go pt hpt t ht (t.l + 1) 0 t.l s hs (by (exact (Nat.lt_succ_self t.l))) (by simp only [Nat.zero_mod]) (by simp only [zero_add, Std.le_refl])) ?_
     rw [ct_pairSum, c6_lsum]
     simp only [zero_add, ct_EL]
-
 /-! ## `ct_addGeo` -/
-
 theorem c5a_isPow2 {c : ℕ} (h : isPow2 c = true) : c = 2 ^ log2 c := by
   unfold isPow2 at h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   obtain ⟨k, rfl⟩ := Nat.ne_zero_and_sub_one_eq_zero_iff_isPowerOfTwo.mp h
   simp only [log2, Nat.log2_two_pow]
-
 theorem c5a_injOk_cons (u c : ℕ) (cs : List ℕ) :
     injOk u (c :: cs) =
       if c = 0 then injOk u cs else if isPow2 c && u &&& c == 0 then injOk (u ||| c) cs else false := by
@@ -5145,7 +4744,6 @@ theorem c5a_injOk_cons (u c : ℕ) (cs : List ℕ) :
     by_cases h1 : (isPow2 c && u &&& c == 0) = true
     · rw [if_pos h1, if_pos h1]
     · rw [if_neg h1, if_neg h1, hnone]; rfl
-
 theorem c5a_testBit_add_pow {u e : ℕ} (hu : u.testBit e = false) (j : ℕ) :
     (u + 2 ^ e).testBit j = (u.testBit j || decide (j = e)) := by
   have hB : u % 2 ^ (e + 1) < 2 ^ e := by
@@ -5177,7 +4775,6 @@ theorem c5a_testBit_add_pow {u e : ℕ} (hu : u.testBit e = false) (j : ℕ) :
           Bool.or_true]
   · simp only [show j ≠ e by (exact (Nat.ne_of_gt (Nat.lt_of_succ_le (Nat.not_lt.mp hj)))), decide_false,
       Bool.or_false]
-
 theorem c5a_injOk_mono {u u' : ℕ} {cs : List ℕ} (h : injOk u cs = true)
     (hs : ∀ j, u'.testBit j = true → u.testBit j = true) : injOk u' cs = true := by
   induction cs generalizing u u' with
@@ -5204,14 +4801,12 @@ theorem c5a_injOk_mono {u u' : ℕ} {cs : List ℕ} (h : injOk u cs = true)
         rcases hj with hj | hj
         · exact Or.inl (hs j hj)
         · exact Or.inr hj
-
 theorem c5a_at_cons (u c : ℕ) (cs : List ℕ) (J : ℕ) :
     Aff.at ⟨u, c :: cs⟩ J = Aff.at ⟨u + (if J.testBit 0 then c else 0), cs⟩ (J / 2) := by
   unfold Aff.at
   simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, List.sum_cons,
     List.getD_cons_zero, List.getD_cons_succ, Function.comp_def, Nat.testBit_div_two]
   ring
-
 theorem c5a_inj_at {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J j : ℕ) :
     (Aff.at ⟨u, cs⟩ J).testBit j = true ↔
       u.testBit j = true ∨ ∃ i < cs.length, J.testBit i = true ∧ cs.getD i 0 = 2 ^ j := by
@@ -5272,7 +4867,6 @@ theorem c5a_inj_at {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J j : ℕ)
           · rintro rfl; rfl
         rw [hce]
         exact or_assoc
-
 theorem c5a_inj_pow {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) :
     ∀ i < cs.length, cs.getD i 0 ≠ 0 → cs.getD i 0 = 2 ^ log2 (cs.getD i 0) ∧
       u.testBit (log2 (cs.getD i 0)) = false := by
@@ -5304,7 +4898,6 @@ theorem c5a_inj_pow {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) :
           refine ⟨h2, ?_⟩
           simp only [Nat.testBit_or, Bool.or_eq_false_iff] at h3
           exact h3.1
-
 theorem c5a_inj_ne {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) :
     ∀ i i', i < i' → i' < cs.length → cs.getD i 0 ≠ 0 → cs.getD i 0 ≠ cs.getD i' 0 := by
   induction cs generalizing u with
@@ -5335,7 +4928,6 @@ theorem c5a_inj_ne {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) :
           rw [hcp] at h3
           simp only [log2, Nat.log2_two_pow, Nat.testBit_two_pow_self, Bool.or_true, Bool.true_eq_false] at h3
         · simpa only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, ne_eq] using ih h i i' (by (exact (Nat.lt_of_succ_le (Nat.le_of_lt_succ hii)))) (by simpa only [List.length_cons, Order.lt_add_one_iff, Order.add_one_le_iff] using hi) (by simpa only [List.getD_eq_getElem?_getD, ne_eq, List.getElem?_cons_succ] using hne)
-
 theorem c5a_inj_log_inj {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) {i i' : ℕ} (hi : i < cs.length)
     (hi' : i' < cs.length) (hne : cs.getD i 0 ≠ 0) (hne' : cs.getD i' 0 ≠ 0)
     (hl : log2 (cs.getD i 0) = log2 (cs.getD i' 0)) : i = i' := by
@@ -5346,7 +4938,6 @@ theorem c5a_inj_log_inj {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) {i i' 
   rcases Nat.lt_or_gt_of_ne hii with hii | hii
   · exact c5a_inj_ne h i i' hii hi' hne heq
   · exact c5a_inj_ne h i' i hii hi hne' heq.symm
-
 theorem c5a_inj_bit {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J : ℕ) {i : ℕ} (hi : i < cs.length)
     (hne : cs.getD i 0 ≠ 0) : (Aff.at ⟨u, cs⟩ J).testBit (log2 (cs.getD i 0)) = J.testBit i := by
   obtain ⟨hp, hu⟩ := c5a_inj_pow h i hi hne
@@ -5359,7 +4950,6 @@ theorem c5a_inj_bit {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J : ℕ) 
       exact this ▸ hJ
   · intro hJ
     exact Or.inr ⟨i, hi, hJ, hp⟩
-
 theorem c5a_inj_free {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J j : ℕ)
     (hj : ∀ i < cs.length, cs.getD i 0 ≠ 0 → log2 (cs.getD i 0) ≠ j) :
     (Aff.at ⟨u, cs⟩ J).testBit j = u.testBit j := by
@@ -5369,7 +4959,6 @@ theorem c5a_inj_free {u : ℕ} {cs : List ℕ} (h : injOk u cs = true) (J j : �
     · exact h1
     · exact absurd (by rw [heq]; simp only [log2, Nat.log2_two_pow]) (hj i hi (by rw [heq]; positivity))
   · exact Or.inl
-
 theorem c5a_bin_sum (b z : ℕ) : ((List.range b).map fun k ↦ if z.testBit k then 2 ^ k else 0).sum = z % 2 ^ b := by
   induction b with
   | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, pow_zero, Nat.mod_one]
@@ -5377,7 +4966,6 @@ theorem c5a_bin_sum (b z : ℕ) : ((List.range b).map fun k ↦ if z.testBit k t
     rw [List.range_succ, List.map_append, List.sum_append, ih, Nat.mod_pow_succ]
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.testBit_eq_decide_div_mod_eq]
     rcases Nat.mod_two_eq_zero_or_one (z / 2 ^ b) with h | h <;> simp only [h, zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte, add_zero, mul_zero, decide_true, mul_one, Nat.add_left_cancel_iff]
-
 theorem c5a_pow_bin (g : FK) (b z : ℕ) :
     FE.ofK (g ^ (z % 2 ^ b)) = ((List.range b).map fun k ↦ if z.testBit k then FE.ofK (g ^ 2 ^ k) else 1).prod := by
   induction b with
@@ -5387,36 +4975,30 @@ theorem c5a_pow_bin (g : FK) (b z : ℕ) :
     simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one, Nat.testBit_eq_decide_div_mod_eq]
     rw [show ∀ x y : FK, FE.ofK (x * y) = FE.ofK x * FE.ofK y from fun x y ↦ map_mul FE.ofKRingHom x y]
     rcases Nat.mod_two_eq_zero_or_one (z / 2 ^ b) with h | h <;> simp only [h, mul_zero, pow_zero, show FE.ofK 1 = 1 from rfl, mul_one, zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte, decide_true]
-
 theorem c5a_sum_mul_left (L : List ℕ) (c : 𝔽) (f : ℕ → 𝔽) :
     (L.map fun x ↦ c * f x).sum = c * (L.map f).sum := by
   induction L with
   | nil => simp only [List.map_nil, List.sum_nil, mul_zero]
   | cons x L ih => simp only [List.map_cons, List.sum_cons, ih, mul_add]
-
 theorem c5a_kerVal (P : PtG 𝔽) (fs : List KF) : kerValG P fs = (fs.map (kfValG P)).prod := by
   have : ∀ acc, fs.foldl (fun acc f ↦ acc * kfValG P f) acc = acc * (fs.map (kfValG P)).prod := by
     induction fs with
     | nil => simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one, implies_true]
     | cons f fs ih => intro acc; simp only [List.foldl_cons, ih, mul_assoc, List.map_cons, List.prod_cons]
   rw [kerValG, this, one_mul]
-
 /-- The pairs of a geometric run's atom (`CS.addGeo`). -/
 def c5a_pairs (l : ℕ) (coef : List ℕ) : List (ℕ × ℕ) :=
   ((List.range l).map fun i ↦ (i, coef.getD i 0)).filter fun x ↦ x.2 != 0 && decide (log2 x.2 < yVars)
-
 theorem c5a_prod_filter (L : List ℕ) (c : ℕ → ℕ) (p : ℕ × ℕ → Bool) (φ : ℕ × ℕ → 𝔽) :
     (((L.map fun i ↦ (i, c i)).filter p).map φ).prod = (L.map fun i ↦ if p (i, c i) then φ (i, c i) else 1).prod := by
   induction L with
   | nil => simp only [List.map_nil, List.filter_nil, List.prod_nil]
   | cons x L ih =>
     by_cases h : p (x, c x) <;> simp only [List.map_cons, h, List.filter_cons_of_pos, List.prod_cons, ih, ↓reduceIte, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, one_mul]
-
 theorem c5a_prod_pairs (l : ℕ) (coef : List ℕ) (φ : ℕ × ℕ → 𝔽) :
     ((c5a_pairs l coef).map φ).prod = ((List.range l).map fun i ↦
       if (coef.getD i 0 != 0 && decide (log2 (coef.getD i 0) < yVars)) then φ (i, coef.getD i 0) else 1).prod :=
   c5a_prod_filter _ _ _ _
-
 theorem c5a_mem_pairs {l : ℕ} {coef : List ℕ} {x : ℕ × ℕ} (hx : x ∈ c5a_pairs l coef) :
     x.1 < l ∧ x.2 = coef.getD x.1 0 ∧ x.2 ≠ 0 ∧ log2 x.2 < yVars := by
   unfold c5a_pairs at hx
@@ -5424,11 +5006,9 @@ theorem c5a_mem_pairs {l : ℕ} {coef : List ℕ} {x : ℕ × ℕ} (hx : x ∈ c
     decide_eq_true_eq] at hx
   obtain ⟨⟨i, hi, rfl⟩, h1, h2⟩ := hx
   exact ⟨hi, rfl, h1, h2⟩
-
 theorem c5a_testBit_lo_hi {l jf : ℕ} (hjf : jf < 2 ^ l) (z i : ℕ) :
     (jf + 2 ^ l * z).testBit i = if i < l then jf.testBit i else z.testBit (i - l) := by
   rw [Nat.add_comm, Nat.testBit_two_pow_mul_add _ hjf]
-
 theorem c5a_at_append (a : Aff) (l q b jf z : ℕ) (hlen : a.coef.length = l) (hjf : jf < 2 ^ l) (hz : z < 2 ^ b) :
     a.at jf + z * 2 ^ q = Aff.at ⟨a.y0, a.coef ++ (List.range b).map fun k ↦ 2 ^ (q + k)⟩ (jf + 2 ^ l * z) := by
   unfold Aff.at
@@ -5460,7 +5040,6 @@ theorem c5a_at_append (a : Aff) (l q b jf z : ℕ) (hlen : a.coef.length = l) (h
       2 ^ q * ((List.range b).map fun k ↦ if z.testBit k then 2 ^ k else 0).sum from List.sum_map_mul_left _ _ _,
     c5a_bin_sum, Nat.mod_eq_of_lt hz]
   ring
-
 theorem c5a_x_split (r : Array 𝔽) (l x0 jf : ℕ) (hx : x0 % 2 ^ l = 0) (hxl : x0 + 2 ^ l ≤ 2 ^ xVars)
     (hjf : jf < 2 ^ l) :
     ct_eqOn r (List.range xVars) (x0 + jf) =
@@ -5492,7 +5071,6 @@ theorem c5a_x_split (r : Array 𝔽) (l x0 jf : ℕ) (hx : x0 % 2 ^ l = 0) (hxl 
     obtain ⟨k, -, rfl⟩ := List.mem_map.mp hj
     rw [hb, hb0]
     simp only [add_lt_iff_neg_left, not_lt_zero, ↓reduceIte, add_tsub_cancel_left]
-
 theorem c5a_y_split (r : Array 𝔽) (a : Aff) (l q b jf z : ℕ) (hlen : a.coef.length = l)
     (hinj : injOk a.y0 (a.coef ++ (List.range b).map fun k ↦ 2 ^ (q + k)) = true) (hqb : q + b ≤ yVars)
     (hjf : jf < 2 ^ l) (hz : z < 2 ^ b) :
@@ -5601,7 +5179,6 @@ theorem c5a_y_split (r : Array 𝔽) (a : Aff) (l q b jf z : ℕ) (hlen : a.coef
     refine c5a_inj_free hinj J j fun i hi hne heq ↦ hj2 ?_
     rw [← heq]
     exact hmem_ym i hi hne (by rw [heq]; exact hj.1)
-
 /-- **A geometric run's atom** (C5). -/
 theorem ct_addGeo (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (r : CTerm × ℕ × ℕ × FK) (hr : ct_GeoOk r) :
@@ -5667,7 +5244,6 @@ theorem ct_addGeo (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS
   simp only [hf2, hh2, Function.comp_def]
   rw [hC]
   ring
-
 theorem c5a_loop {β : Type} (f : Unit → β → Id (ForInStep β)) (P Q : β → Prop) (μ : β → ℕ)
     (hstep : ∀ s, P s → ∀ s', f () s = ForInStep.yield s' → P s' ∧ μ s' < μ s)
     (hdone : ∀ s, P s → ∀ s', f () s = ForInStep.done s' → Q s')
@@ -5681,7 +5257,6 @@ theorem c5a_loop {β : Type} (f : Unit → β → Id (ForInStep β)) (P Q : β �
     | yield s' =>
       obtain ⟨hP, hμ⟩ := hstep s hs s' hf
       exact ih _ (h ▸ hμ) s' hP rfl
-
 theorem c5a_FE_beq {a b : FE} (h : (a == b) = true) : a = b := by
   obtain ⟨a0, a1, a2⟩ := a
   obtain ⟨b0, b1, b2⟩ := b
@@ -5689,13 +5264,11 @@ theorem c5a_FE_beq {a b : FE} (h : (a == b) = true) : a = b := by
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
   rfl
-
 theorem c5a_find_getD (p : ℕ → Bool) (L : List ℕ) (h : (L.find? p).getD 0 ≠ 0) :
     p ((L.find? p).getD 0) = true := by
   cases hf : L.find? p with
   | none => simp only [hf, Option.getD_none, ne_eq, not_true_eq_false] at h
   | some b => simpa only [Option.getD_some] using List.find?_some hf
-
 /-- What `geoOf` checks when it finds a run. -/
 theorem c5a_geoOf_some (ts : Array CTerm) (i q b : ℕ) (g : FK) (h : geoOf ts i = some (q, b, g)) :
     ∃ a, (ts.getD i default).cls = .aff a ∧ (ts.getD i default).wv = [] ∧
@@ -5739,12 +5312,10 @@ theorem c5a_geoOf_some (ts : Array CTerm) (i q b : ℕ) (g : FK) (h : geoOf ts i
     obtain ⟨⟨⟨⟨⟨⟨⟨⟨hz1, -⟩, -⟩, ho⟩, hx⟩, hl⟩, hwv⟩, hcls⟩, hw⟩ := hall z hz
     exact ⟨hz1, ho, hx, hl, hwv, hcls, by simpa only [Array.getD_eq_getD_getElem?] using hw⟩
   | _ => simp only [reduceCtorEq] at h
-
 theorem c5a_termSum_eq (t : CTerm) (pt : List 𝔽) :
     termSumG t pt = ((List.range (2 ^ t.l)).map (termAtG t pt)).sum := by
   unfold termSumG
   rw [List.sum, List.foldr_map]
-
 theorem c5a_termAt_member (t t0 : CTerm) (a : Aff) (q z : ℕ) (g : FK) (pt : List 𝔽) (jf : ℕ)
     (ho : t.o = t0.o) (hx : t.x0 = t0.x0) (hwv : t.wv = []) (hc : t.cls = .aff ⟨a.y0 + z * 2 ^ q, a.coef⟩)
     (hw : t.w = t0.w * FE.ofK (g ^ z)) :
@@ -5753,7 +5324,6 @@ theorem c5a_termAt_member (t t0 : CTerm) (a : Aff) (q z : ℕ) (g : FK) (pt : Li
   rw [hwv, hc, hw, ho, hx]
   simp only [List.isEmpty_nil, ite_true, OpClass.at, Aff.at, map_mul]
   rw [Nat.add_right_comm a.y0]
-
 theorem c5a_run_sum (ts : Array CTerm) (i q b : ℕ) (g : FK) (pt : List 𝔽) (h : geoOf ts i = some (q, b, g)) :
     ((List.range (2 ^ b)).map fun z ↦ termSumG (ts.getD (i + z) default) pt).sum =
       ct_geoSum pt (ts.getD i default, q, b, g) := by
@@ -5764,7 +5334,6 @@ theorem c5a_run_sum (ts : Array CTerm) (i q b : ℕ) (g : FK) (pt : List 𝔽) (
   obtain ⟨-, ho, hx, hl, hwv, hc, hw⟩ := hm z (List.mem_range.mp hz)
   rw [c5a_termSum_eq, hl]
   exact congrArg List.sum <| List.map_congr_left fun jf _ ↦ c5a_termAt_member _ _ a q z g pt jf ho hx hwv hc hw
-
 theorem c5a_take_add {α : Type} [Inhabited α] (ts : Array α) (f : α → 𝔽) (i : ℕ) :
     ∀ n, i + n ≤ ts.size → ((ts.toList.take (i + n)).map f).sum =
       ((ts.toList.take i).map f).sum + ((List.range n).map fun z ↦ f (ts.getD (i + z) default)).sum := by
@@ -5779,10 +5348,8 @@ theorem c5a_take_add {α : Type} [Inhabited α] (ts : Array α) (f : α → 𝔽
     have hlt : i + n < ts.toList.length := by simp only [Array.length_toList]; (exact hn)
     rw [List.getElem?_eq_getElem hlt]
     simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by simpa only [Array.length_toList] using hlt)]
-
 theorem c5a_termWF_of (t : CTerm) (h : termWFB t = true) : TermWF t := by
   simpa only [TermWF, termWFB, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, and_assoc] using h
-
 /-- **The geometric runs** (C5). -/
 theorem ct_mergeGeo (pt : List 𝔽) (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) :
     (∀ t ∈ (mergeGeo ts).1, TermWF t) ∧ (∀ r ∈ (mergeGeo ts).2, ct_GeoOk r) ∧
@@ -5851,9 +5418,7 @@ theorem ct_mergeGeo (pt : List 𝔽) (ts : Array CTerm) (hwf : ∀ t ∈ ts, Ter
       refine ⟨hrest, hruns, ?_⟩
       rw [← hsum, hi', ← Array.length_toList, List.take_length]
   · exact ⟨Nat.zero_le _, by simp only [List.mem_toArray, List.not_mem_nil, IsEmpty.forall_iff, implies_true], by simp only [List.mem_toArray, List.not_mem_nil, IsEmpty.forall_iff, implies_true], by simp only [List.take_zero, List.map_nil, List.sum_nil, add_zero]⟩
-
 /-! ## General helpers -/
-
 /-- `FE`'s custom `==` is lawful. -/
 instance c5b_lawfulBEq_FE : LawfulBEq FE where
   eq_of_beq {a b} h := by
@@ -5867,7 +5432,6 @@ instance c5b_lawfulBEq_FE : LawfulBEq FE where
     obtain ⟨a0, a1, a2⟩ := a
     change (a0 == a0 && a1 == a1 && a2 == a2) = true
     simp
-
 theorem c5b_while {β : Type} (f : Unit → β → Id (ForInStep β)) (μ : β → ℕ) (P Q : β → Prop)
     (h : ∀ b, P b → match (f () b).run with
       | .done b' => Q b'
@@ -5882,7 +5446,6 @@ theorem c5b_while {β : Type} (f : Unit → β → Id (ForInStep β)) (μ : β �
     rcases hf : (f () b).run with b' | b' <;> intro this
     · simp only [Id.run] at hf ⊢; rw [hf]; exact this
     · simp only [Id.run] at hf ⊢; rw [hf]; exact ih _ (hm ▸ this.2) b' this.1 rfl
-
 theorem c5b_forIn_list {α β : Type} (l : List α) (f : α → β → Id (ForInStep β)) (I : ℕ → β → Prop)
     (h : ∀ j (hj : j < l.length) b, I j b → ∃ b', f l[j] b = pure (.yield b') ∧ I (j + 1) b')
     (b : β) (hb : I 0 b) : I l.length (forIn l b f).run := by
@@ -5893,7 +5456,6 @@ theorem c5b_forIn_list {α β : Type} (l : List α) (f : α → β → Id (ForIn
     simp only [List.getElem_cons_zero] at hb'
     rw [List.forIn_cons, hb']
     exact ih (fun j b ↦ I (j + 1) b) (fun j hj b hb ↦ h (j + 1) (by simp only [List.length_cons, Order.lt_add_one_iff, Order.add_one_le_iff]; (exact hj)) b hb) b' hI
-
 theorem c5b_sum_getD {α : Type} (a : Array α) (d : α) (f : α → 𝔽) :
     (a.toList.map f).sum = ((List.range a.size).map fun j ↦ f (a.getD j d)).sum := by
   have : (List.range a.size).map (fun j ↦ a.getD j d) = a.toList := by
@@ -5905,31 +5467,25 @@ theorem c5b_sum_getD {α : Type} (a : Array α) (d : α) (f : α → 𝔽) :
       rfl
   rw [← this, List.map_map]
   rfl
-
 theorem c5b_foldr_sum (l : List ℕ) (f : ℕ → 𝔽) :
     l.foldr (fun jf acc ↦ f jf + acc) 0 = (l.map f).sum := by
   induction l with
   | nil => rfl
   | cons a l ih => simp only [List.foldr_cons, ih, List.map_cons, List.sum_cons]
-
 theorem c5b_termSum (t : CTerm) (pt : List 𝔽) :
     termSumG t pt = ((List.range (2 ^ t.l)).map fun jf ↦ KRing.ofE (t.wAt jf) * ct_E pt t.o (t.x0 + jf) (t.cls.at jf)).sum := by
   unfold termSumG
   rw [c5b_foldr_sum]
   rfl
-
 theorem c5b_pairSum_none (pt : List 𝔽) (t : CTerm) : ct_pairSum pt (t, none) = termSumG t pt := by
   rw [c5b_termSum]
   rfl
-
 theorem c5b_pow2 {d : ℕ} (h : isPow2 d = true) : 2 ^ log2 d = d := by
   unfold isPow2 at h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   obtain ⟨k, rfl⟩ := (Nat.and_sub_one_eq_zero_iff_isPowerOfTwo h.1).1 h.2
   simp only [log2, Nat.log2_two_pow]
-
 /-! ## The limb merge -/
-
 theorem c5b_limbOf {t0 t1 t2 : CTerm} {e : ℕ} (h : limbOf t0 t1 t2 = some e) :
     t0.wv = [] ∧ t1.wv = [] ∧ t2.wv = [] ∧ t1.o = t0.o ∧ t2.o = t0.o ∧ t1.x0 = t0.x0 ∧ t2.x0 = t0.x0 ∧
       t1.l = t0.l ∧ t2.l = t0.l ∧ t1.w = t0.w * FE.y ∧ t2.w = t0.w * FE.y * FE.y ∧ e + 1 < yVars ∧
@@ -5949,7 +5505,6 @@ theorem c5b_limbOf {t0 t1 t2 : CTerm} {e : ℕ} (h : limbOf t0 t1 t2 = some e) :
   refine ⟨h01, h02, h03, ho1, ho2, hx1, hx2, hl1, hl2, hw1, hw2, he, fun jf hjf ↦ ?_⟩
   obtain ⟨⟨a, b⟩, c⟩ := hall jf hjf
   exact ⟨a, b, c⟩
-
 theorem c5b_limb_sum (pt : List 𝔽) {t0 t1 t2 : CTerm} {e : ℕ} (h : limbOf t0 t1 t2 = some e) :
     termSumG t0 pt + termSumG t1 pt + termSumG t2 pt = ct_pairSum pt (t0, some e) := by
   obtain ⟨h01, h02, h03, ho1, ho2, hx1, hx2, hl1, hl2, hw1, hw2, -, hall⟩ := c5b_limbOf h
@@ -5963,11 +5518,9 @@ theorem c5b_limb_sum (pt : List 𝔽) {t0 t1 t2 : CTerm} {e : ℕ} (h : limbOf t
   simp only [CTerm.wAt, h01, h02, h03, List.isEmpty_nil, ite_true, ho1, ho2, hx1, hx2, hw1, hw2, hy1, hy2,
     map_mul]
   ring
-
 theorem c5b_limb_ok {t0 t1 t2 : CTerm} {e : ℕ} (h : limbOf t0 t1 t2 = some e) : ct_LimOk t0 (some e) := by
   obtain ⟨h01, -, -, -, -, -, -, -, -, -, -, he, hall⟩ := c5b_limbOf h
   exact ⟨h01, he, fun jf hjf ↦ (hall jf hjf).1⟩
-
 /-- **The limb merge** (C5). -/
 theorem ct_mergeLimbs (pt : List 𝔽) (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) :
     (∀ p ∈ mergeLimbs ts, TermWF p.1 ∧ ct_LimOk p.1 p.2) ∧
@@ -6018,9 +5571,7 @@ theorem ct_mergeLimbs (pt : List 𝔽) (ts : Array CTerm) (hwf : ∀ t ∈ ts, T
       refine ⟨hok, ?_⟩
       rw [← hsum, c5b_sum_getD ts default, show i = ts.size by (exact (Nat.le_antisymm hi (Nat.not_lt.mp hlt)))]
   · exact ⟨Nat.zero_le _, by simp only [Array.mkEmpty_eq, List.mem_toArray, List.not_mem_nil, IsEmpty.forall_iff, implies_true], by simp only [Array.getD_eq_getD_getElem?, List.range_zero, List.map_nil, List.sum_nil, Array.mkEmpty_eq, Array.toList_empty]⟩
-
 /-! ## The slot-run merge: algebra -/
-
 theorem c5b_bits_sum (d : ℕ) : ∀ (k m : ℕ), m < 2 ^ k →
     ((List.range k).map fun j ↦ if m.testBit j then d * 2 ^ j else 0).sum = d * m := by
   intro k
@@ -6044,7 +5595,6 @@ theorem c5b_bits_sum (d : ℕ) : ∀ (k m : ℕ), m < 2 ^ k →
     · simp only [Nat.testBit_zero, h, decide_true, ite_true, pow_zero, mul_one]
       conv_rhs => rw [hm2, h]
       ring
-
 theorem c5b_aff_ext (y0 d k m jf L : ℕ) (coef : List ℕ) (hc : coef.length = L) (hm : m < 2 ^ k)
     (hjf : jf < 2 ^ L) :
     Aff.at ⟨y0, coef ++ (List.range k).map (d * 2 ^ ·)⟩ (2 ^ L * m + jf) = Aff.at ⟨y0 + m * d, coef⟩ jf := by
@@ -6074,7 +5624,6 @@ theorem c5b_aff_ext (y0 d k m jf L : ℕ) (coef : List ℕ) (hc : coef.length = 
       List.getElem?_range hj, Option.map_some, Option.getD_some]
   rw [h1, h2, c5b_bits_sum d k m hm]
   ring
-
 theorem c5b_sum_split (N : ℕ) (F : ℕ → 𝔽) : ∀ M : ℕ, ((List.range (N * M)).map F).sum =
     ((List.range M).map fun m ↦ ((List.range N).map fun jf ↦ F (N * m + jf)).sum).sum := by
   intro M
@@ -6084,7 +5633,6 @@ theorem c5b_sum_split (N : ℕ) (F : ℕ → 𝔽) : ∀ M : ℕ, ((List.range (
     rw [Nat.mul_succ, List.range_add, List.map_append, List.sum_append, ih, List.range_succ, List.map_append,
       List.sum_append, List.map_map]
     simp only [Function.comp_def, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-
 /-- A term, well-formed with a constant weight: the members of a merged run. -/
 theorem c5b_pairSum_merge (pt : List 𝔽) (t : CTerm) (lim : Option ℕ) (k d y0 : ℕ) (coef : List ℕ)
     (hwv : t.wv = []) (hc : coef.length = t.l) (G : ℕ → CTerm)
@@ -6109,7 +5657,6 @@ theorem c5b_pairSum_merge (pt : List 𝔽) (t : CTerm) (lim : Option ℕ) (k d y
   rw [c5b_aff_ext y0 d k m jf t.l coef hc hm hjf]
   congr 2
   ring
-
 theorem c5b_merge_ok (t : CTerm) (lim : Option ℕ) (k d y0 : ℕ) (coef : List ℕ)
     (hwv : t.wv = []) (hc : coef.length = t.l) (G : ℕ → CTerm)
     (hG : ∀ m < 2 ^ k, (G m).wv = [] ∧ (G m).l = t.l ∧ (G m).o = t.o ∧ (G m).w = t.w ∧
@@ -6134,9 +5681,7 @@ theorem c5b_merge_ok (t : CTerm) (lim : Option ℕ) (k d y0 : ℕ) (coef : List 
     simp only [OpClass.at] at this ⊢
     rw [← hj, c5b_aff_ext y0 d k _ _ t.l coef hc hm (Nat.mod_lt _ hpos)]
     exact this
-
 /-! ## The slot-run merge: the loops -/
-
 /-- `runMerge`'s first loop (the buckets and the terms passed through). -/
 def c5b_ph1 (ps : Array (CTerm × Option ℕ)) :
     Std.HashMap (ℕ × FE × ℕ × List ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ)) × Array (CTerm × Option ℕ) :=
@@ -6150,10 +5695,8 @@ def c5b_ph1 (ps : Array (CTerm × Option ℕ)) :
         pure (ForInStep.yield (r.1.insert key ((r.1.getD key #[]).push (t.x0, a.y0, i)), r.2))
       else pure (ForInStep.yield (r.1, r.2.push (t, lim)))
     | _ => pure (ForInStep.yield (r.1, r.2.push (t, lim))))
-
 /-- The words' step at position `i` of a sorted bucket. -/
 def c5b_d (g : Array (ℕ × ℕ × ℕ)) (i : ℕ) : ℕ := (g.getD (i + 1) (0, 0, 0)).2.1 - (g.getD i (0, 0, 0)).2.1
-
 /-- `runMerge`'s `ok k` at position `i` of a sorted bucket. -/
 def c5b_ok (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i k : ℕ) : Bool :=
   (g.getD i (0, 0, 0)).1 % 2 ^ ((ps.getD (g.getD i (0, 0, 0)).2.2 default).1.l + k) == 0 &&
@@ -6163,26 +5706,21 @@ def c5b_ok (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i
       (g.getD (i + m) (0, 0, 0)).1 == (g.getD i (0, 0, 0)).1 + m * 2 ^ (ps.getD (g.getD i (0, 0, 0)).2.2 default).1.l &&
         (g.getD (i + m) (0, 0, 0)).2.1 ≥ (g.getD i (0, 0, 0)).2.1 &&
         (g.getD (i + m) (0, 0, 0)).2.1 == (g.getD i (0, 0, 0)).2.1 + m * c5b_d g i
-
 /-- `runMerge`'s affine map at position `i` of a sorted bucket. -/
 def c5b_a (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i : ℕ) : Aff :=
   match (ps.getD (g.getD i (0, 0, 0)).2.2 default).1.cls with | .aff a => a | _ => default
-
 /-- `runMerge`'s `k1 k` at position `i` of a sorted bucket. -/
 def c5b_k1 (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i k : ℕ) : Bool :=
   injOk (g.getD i (0, 0, 0)).2.1 ((c5b_a ps g i).coef ++ (List.range k).map (c5b_d g i * 2 ^ ·))
-
 /-- The run's exponent `k` at position `i` of a sorted bucket. -/
 def c5b_k (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i : ℕ) : ℕ :=
   ((List.range 13).reverse.find? fun k ↦ c5b_ok ps g i k && c5b_k1 ps g i k).getD 0
-
 /-- The merged term at position `i` of a sorted bucket. -/
 def c5b_merged (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (i : ℕ) : CTerm :=
   { (ps.getD (g.getD i (0, 0, 0)).2.2 default).1 with
     l := (ps.getD (g.getD i (0, 0, 0)).2.2 default).1.l + c5b_k ps g i,
     cls := .aff ⟨(g.getD i (0, 0, 0)).2.1,
       (c5b_a ps g i).coef ++ (List.range (c5b_k ps g i)).map (c5b_d g i * 2 ^ ·)⟩ }
-
 /-- `runMerge`'s inner loop on one (sorted) bucket. -/
 def c5b_inner (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ)) (out0 : Array (CTerm × Option ℕ)) :
     Array (CTerm × Option ℕ) :=
@@ -6194,18 +5732,15 @@ def c5b_inner (ps : Array (CTerm × Option ℕ)) (g : Array (ℕ × ℕ × ℕ))
         pure (ForInStep.yield (r.1.push (c5b_merged ps g r.2, (ps.getD (g.getD r.2 (0, 0, 0)).2.2 default).2),
           r.2 + 2 ^ c5b_k ps g r.2))
     else pure (ForInStep.done r))).1
-
 /-- `runMerge`'s second loop. -/
 def c5b_ph2 (ps : Array (CTerm × Option ℕ))
     (grp : Std.HashMap (ℕ × FE × ℕ × List ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ))) (out0 : Array (CTerm × Option ℕ)) :
     Array (CTerm × Option ℕ) :=
   Id.run (forIn grp.toList out0 fun x r ↦
     pure (ForInStep.yield (c5b_inner ps (x.2.qsort fun a b ↦ a.1 < b.1) r)))
-
 theorem c5b_runMerge_eq (ps : Array (CTerm × Option ℕ)) :
     runMerge ps = c5b_ph2 ps (c5b_ph1 ps).1 (c5b_ph1 ps).2 := by
   delta runMerge c5b_ph1 c5b_ph2 c5b_inner c5b_merged c5b_k c5b_k1 c5b_a c5b_ok c5b_d; dsimp only; rfl
-
 theorem c5b_forIn_range {β : Type} (n : ℕ) (f : ℕ → β → Id (ForInStep β)) (I : ℕ → β → Prop)
     (h : ∀ j < n, ∀ b, I j b → ∃ b', f j b = pure (.yield b') ∧ I (j + 1) b') (b : β) (hb : I 0 b) :
     I n (forIn [0:n] b f).run := by
@@ -6216,16 +5751,13 @@ theorem c5b_forIn_range {β : Type} (n : ℕ) (f : ℕ → β → Id (ForInStep 
     simpa only [one_mul, zero_add] using h j (by (rw [Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one] at hj; exact hj)) b hb) b hb
   simpa only [Std.Legacy.Range.size, tsub_zero, add_tsub_cancel_right, Nat.div_one,
       List.length_range'] using this
-
 /-- A bucket entry `(x0, y0, ix)` of key `K = (o, w, l, coef, lim)`: term `ix` is affine with these data. -/
 def c5b_Ent (ps : Array (CTerm × Option ℕ)) (K : ℕ × FE × ℕ × List ℕ × Option ℕ) (e : ℕ × ℕ × ℕ) : Prop :=
   ∃ t : CTerm, ps.getD e.2.2 default = (t, K.2.2.2.2) ∧ (t, K.2.2.2.2) ∈ ps ∧ t.cls = .aff ⟨e.2.1, K.2.2.2.1⟩ ∧
     t.x0 = e.1 ∧ t.o = K.1 ∧ t.w = K.2.1 ∧ t.l = K.2.2.1 ∧ t.wv = [] ∧ K.2.2.2.1.length = K.2.2.1
-
 /-- The buckets' sum. -/
 def c5b_G (f : ℕ × ℕ × ℕ → 𝔽) (m : Std.HashMap (ℕ × FE × ℕ × List ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ))) : 𝔽 :=
   (m.toList.map fun kg ↦ (kg.2.toList.map f).sum).sum
-
 theorem c5b_G_insert (f : ℕ × ℕ × ℕ → 𝔽)
     (m : Std.HashMap (ℕ × FE × ℕ × List ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ))) (K : ℕ × FE × ℕ × List ℕ × Option ℕ)
     (e : ℕ × ℕ × ℕ) : c5b_G f (m.insert K ((m.getD K #[]).push e)) = c5b_G f m + f e := by
@@ -6255,16 +5787,13 @@ theorem c5b_G_insert (f : ℕ × ℕ × ℕ → 𝔽)
     have hQ := Std.HashMap.toList_insert_perm (m := m) (k := K) (v := g)
     rw [((hE.toList_perm.trans hQ).map _).sum_eq, List.map_cons, List.sum_cons, hd]
     ring
-
 /-- Well-formed with a valid limb merge. -/
 def c5b_Good (p : CTerm × Option ℕ) : Prop := TermWF p.1 ∧ ct_LimOk p.1 p.2
-
 theorem c5b_find_getD {p : ℕ → Bool} {l : List ℕ} (h : (l.find? p).getD 0 ≠ 0) :
     p ((l.find? p).getD 0) = true := by
   rcases hf : l.find? p with _ | k
   · rw [hf] at h; exact absurd rfl h
   · simpa only [Option.getD_some] using List.find?_some hf
-
 theorem c5b_ok_spec {ps : Array (CTerm × Option ℕ)} {g : Array (ℕ × ℕ × ℕ)} {i : ℕ} (hk : c5b_k ps g i ≠ 0) :
     (g.getD i (0, 0, 0)).1 % 2 ^ ((ps.getD (g.getD i (0, 0, 0)).2.2 default).1.l + c5b_k ps g i) = 0 ∧
       i + 2 ^ c5b_k ps g i ≤ g.size ∧
@@ -6280,10 +5809,8 @@ theorem c5b_ok_spec {ps : Array (CTerm × Option ℕ)} {g : Array (ℕ × ℕ ×
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true, List.mem_range] at h'
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h'
   exact ⟨h1, h2, h3, fun m hm ↦ ⟨(h4 m hm).1.1, (h4 m hm).2⟩⟩
-
 theorem c5b_getD_mem {α : Type} (g : Array α) (d : α) (i : ℕ) (h : i < g.size) : g.getD i d ∈ g := by
   simp only [Array.getD_eq_getD_getElem?, h, getElem?_pos, Option.getD_some, Array.getElem_mem]
-
 theorem c5b_step0 (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, c5b_Good p)
     (K : ℕ × FE × ℕ × List ℕ × Option ℕ) (g : Array (ℕ × ℕ × ℕ)) (hg : ∀ e ∈ g, c5b_Ent ps K e) (i : ℕ)
     (hlt : i < g.size) (hk : (c5b_k ps g i == 0) = true) :
@@ -6294,7 +5821,6 @@ theorem c5b_step0 (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀
   rw [hk]
   obtain ⟨t, hpt, htm, -⟩ := hg _ (c5b_getD_mem g (0, 0, 0) i hlt)
   refine ⟨by simpa only [pow_zero, Order.add_one_le_iff] using hlt, by rw [hpt]; exact hwf _ htm, by simp only [Array.getD_eq_getD_getElem?, pow_zero, List.range_one, List.map_cons, add_zero, List.map_nil, List.sum_cons, List.sum_nil]⟩
-
 theorem c5b_step1 (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, c5b_Good p)
     (K : ℕ × FE × ℕ × List ℕ × Option ℕ) (g : Array (ℕ × ℕ × ℕ)) (hg : ∀ e ∈ g, c5b_Ent ps K e) (i : ℕ)
     (hlt : i < g.size) (hk : ¬ (c5b_k ps g i == 0) = true) :
@@ -6347,7 +5873,6 @@ theorem c5b_step1 (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀
     intro m hm
     rw [List.mem_range] at hm
     rw [← (hG m hm).2.2.2.2.2.2.1]
-
 theorem c5b_inner_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, c5b_Good p)
     (K : ℕ × FE × ℕ × List ℕ × Option ℕ) (g : Array (ℕ × ℕ × ℕ)) (hg : ∀ e ∈ g, c5b_Ent ps K e)
     (out0 : Array (CTerm × Option ℕ)) (hout : ∀ p ∈ out0, c5b_Good p) :
@@ -6398,7 +5923,6 @@ theorem c5b_inner_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf 
   · simp only [hlt, ite_false, Id.run_pure]
     refine ⟨hok, ?_⟩
     rw [hsum, c5b_sum_getD g (0, 0, 0), show i = g.size by (exact (Nat.le_antisymm hi (Nat.not_lt.mp hlt)))]
-
 theorem c5b_ph2_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, c5b_Good p)
     (grp : Std.HashMap (ℕ × FE × ℕ × List ℕ × Option ℕ) (Array (ℕ × ℕ × ℕ)))
     (hgrp : ∀ K g, grp[K]? = some g → ∀ e ∈ g, c5b_Ent ps K e)
@@ -6425,7 +5949,6 @@ theorem c5b_ph2_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : 
     simp only [Option.toList_some, List.map_append, List.map_cons, List.map_nil, List.sum_append,
       List.sum_cons, List.sum_nil, add_zero]
     ring
-
 theorem c5b_ph1_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, c5b_Good p) :
     (∀ p ∈ (c5b_ph1 ps).2, c5b_Good p) ∧ (∀ K g, (c5b_ph1 ps).1[K]? = some g → ∀ e ∈ g, c5b_Ent ps K e) ∧
       (ps.toList.map (ct_pairSum pt)).sum = ((c5b_ph1 ps).2.toList.map (ct_pairSum pt)).sum +
@@ -6487,7 +6010,6 @@ theorem c5b_ph1_spec (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : 
     · refine ⟨(grp, out.push (t, lim)), ?_, hgood', hgrp, hpush.symm⟩
       simp only [hc, hcond, Bool.false_eq_true, ↓reduceIte]
   all_goals exact ⟨(grp, out.push (t, lim)), by simp only [hc], hgood', hgrp, hpush.symm⟩
-
 /-- **The slot-run merge** (C5). -/
 theorem ct_runMerge (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : ∀ p ∈ ps, TermWF p.1 ∧ ct_LimOk p.1 p.2) :
     (∀ p ∈ runMerge ps, TermWF p.1 ∧ ct_LimOk p.1 p.2) ∧
@@ -6496,11 +6018,8 @@ theorem ct_runMerge (pt : List 𝔽) (ps : Array (CTerm × Option ℕ)) (hwf : �
   obtain ⟨h4, h5⟩ := c5b_ph2_spec pt ps hwf _ h2 _ h1
   rw [c5b_runMerge_eq]
   exact ⟨h4, by rw [h3, h5]⟩
-
 /-! ## Black boxes requested from the lead (NEED) -/
-
 /-! ## Bits -/
-
 theorem c3_tb_add_mul (Y m e k : ℕ) (hY : (Y >>> e) % 2 ^ k = 0) (hm : m < 2 ^ k) (i : ℕ) :
     (Y + m * 2 ^ e).testBit i = if e ≤ i ∧ i < e + k then m.testBit (i - e) else Y.testBit i := by
   have hq : Y >>> e = 2 ^ k * (Y >>> e / 2 ^ k) := by
@@ -6521,7 +6040,6 @@ theorem c3_tb_add_mul (Y m e k : ℕ) (hY : (Y >>> e) % 2 ^ k = 0) (hm : m < 2 ^
   · by_cases h2 : i - e < k
     · simp only [h1, ↓reduceIte, h2, show e ≤ i ∧ i < e + k by (exact ⟨Nat.not_lt.1 h1, by have h3 := Nat.add_lt_add_left h2 e; rw [Nat.add_sub_cancel' (Nat.not_lt.1 h1)] at h3; exact h3⟩), and_self]
     · simp only [h1, ↓reduceIte, h2, show ¬(e ≤ i ∧ i < e + k) by (first | exact fun hh => h2 (Nat.sub_lt_left_of_lt_add hh.1 hh.2) | exact fun hh => h2 ((Nat.sub_lt_iff_lt_add' hh.1).2 hh.2))]
-
 theorem c3_tb_add_pow (x b : ℕ) (hx : x.testBit b = false) (c : Bool) (i : ℕ) :
     (x + if c then 2 ^ b else 0).testBit i = if i = b then c else x.testBit i := by
   have hY : (x >>> b) % 2 ^ 1 = 0 := by
@@ -6537,18 +6055,13 @@ theorem c3_tb_add_pow (x b : ℕ) (hx : x.testBit b = false) (c : Bool) (i : ℕ
     cases c <;> simp only [and_self, ↓reduceIte, Bool.false_eq_true, Nat.testBit_zero, Nat.zero_mod, zero_ne_one, decide_false, Nat.mod_succ, decide_true]
   · have h1 : ¬ (b ≤ i ∧ i < b + 1) := by (exact fun hc => (Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_of_lt_succ hc.2) (Nat.lt_of_le_of_ne hc.1 (Ne.symm h)))).elim)
     simp only [h1, h, ↓reduceIte]
-
 /-! ## `eqOn` -/
-
 theorem c3_eqOn_split (r : Array 𝔽) (L : List ℕ) (p : ℕ → Bool) (v : ℕ) :
     ct_eqOn r L v = ct_eqOn r (L.filter p) v * ct_eqOn r (L.filter fun b ↦ !p b) v := by
   rw [← ct_eqOn_append, ct_eqOn_perm r (List.filter_append_perm p L)]
-
 theorem c3_eqOn_nil (r : Array 𝔽) (v : ℕ) : ct_eqOn r [] v = 1 := by simp only [ct_eqOn, Array.getD_eq_getD_getElem?, List.map_nil, List.prod_nil]
-
 theorem c3_eqOn_cons (r : Array 𝔽) (b : ℕ) (L : List ℕ) (v : ℕ) :
     ct_eqOn r (b :: L) v = eq1G (r.getD b 0) (v.testBit b) * ct_eqOn r L v := by simp only [ct_eqOn, Array.getD_eq_getD_getElem?, List.map_cons, List.prod_cons]
-
 theorem c3_eqOn_list (r : Array 𝔽) (l : List ℕ) (X : ℕ) :
     ∀ j, (∀ k < l.length, X.testBit (l.getD k 0) = j.testBit k) →
       ct_eqOn r l X = eqWG (l.map fun b ↦ r.getD b 0) j := by
@@ -6562,13 +6075,10 @@ theorem c3_eqOn_list (r : Array 𝔽) (l : List ℕ) (X : ℕ) :
     simp only [List.getD_cons_zero, Nat.testBit_zero] at h0
     rw [h0]
     by_cases hj : j % 2 = 1 <;> simp only [eq1G, hj, decide_true, ↓reduceIte, Array.getD_eq_getD_getElem?, decide_false, Bool.false_eq_true]
-
 theorem c3_eqOn_perm_ext (r : Array 𝔽) (A B : List ℕ) (hA : A.Nodup) (hB : B.Nodup)
     (h : ∀ b, b ∈ A ↔ b ∈ B) (v : ℕ) : ct_eqOn r A v = ct_eqOn r B v :=
   ct_eqOn_perm r ((List.perm_ext_iff_of_nodup hA hB).mpr h) v
-
 /-! ## `pext` -/
-
 theorem c3_pextGo (v : ℕ) (l : List ℕ) : ∀ k, pextGo v k l = 2 ^ k * pextGo v 0 l := by
   induction l with
   | nil => intro k; simp only [pextGo, mul_zero]
@@ -6577,20 +6087,17 @@ theorem c3_pextGo (v : ℕ) (l : List ℕ) : ∀ k, pextGo v k l = 2 ^ k * pextG
     simp only [pextGo]
     rw [ih (k + 1), ih 1]
     split <;> simp only [Nat.shiftLeft_eq, one_mul, pow_succ, pow_zero, mul_one] <;> ring
-
 theorem c3_pext_cons (v b : ℕ) (l : List ℕ) :
     pext v (b :: l) = 2 ^ 1 * pext v l + (if v.testBit b then 1 else 0) := by
   simp only [pext, pextGo]
   rw [c3_pextGo v l 1]
   split <;> (simp only [Nat.shiftLeft_eq, pow_zero, mul_one, pow_one, zero_add, add_zero]; try ring)
-
 theorem c3_pext_lt (v : ℕ) (l : List ℕ) : pext v l < 2 ^ l.length := by
   induction l with
   | nil => simp only [pext, pextGo, List.length_nil, pow_zero, Order.lt_one_iff]
   | cons b l ih =>
     rw [c3_pext_cons]; simp only [List.length_cons, pow_succ]
     split <;> (rw [Nat.pow_zero, Nat.one_mul, Nat.mul_comm _ 2]; first | exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.mul_le_mul_left 2 ih) | exact Nat.mul_lt_mul_of_pos_left ih (by decide))
-
 theorem c3_pext_testBit (v : ℕ) (l : List ℕ) : ∀ k < l.length, (pext v l).testBit k = v.testBit (l.getD k 0) := by
   induction l with
   | nil => intro k hk; simp only [List.length_nil, not_lt_zero] at hk
@@ -6602,13 +6109,10 @@ theorem c3_pext_testBit (v : ℕ) (l : List ℕ) : ∀ k < l.length, (pext v l).
     · simp only [show ¬ k + 1 < 1 by (exact (Nat.not_lt.mpr (Nat.le_add_left 1 k))), ite_false,
         Nat.add_sub_cancel, List.getD_cons_succ]
       exact ih k (by simp only [List.length_cons, Order.lt_add_one_iff, Order.add_one_le_iff] at hk; (exact hk))
-
 /-! ## The `x` value of a member's step -/
-
 /-- The `x` value of step `j` (as in `mkPass` and `ct_memSem`). -/
 def c3_xx (xs : List ℕ) (x j : ℕ) : ℕ :=
   x + ((List.range xs.length).map fun k ↦ if j.testBit k then 2 ^ xs.getD k 0 else 0).sum
-
 theorem c3_xx_cons (b : ℕ) (xs : List ℕ) (x j : ℕ) :
     c3_xx (b :: xs) x j = c3_xx xs (x + if j.testBit 0 then 2 ^ b else 0) (j / 2) := by
   simp only [c3_xx, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, List.sum_cons,
@@ -6619,7 +6123,6 @@ theorem c3_xx_cons (b : ℕ) (xs : List ℕ) (x j : ℕ) :
   intro k _
   simp only [List.getD_eq_getElem?_getD, Function.comp_apply, Nat.succ_eq_add_one, List.getElem?_cons_succ,
       Nat.testBit_div_two]
-
 theorem c3_xx_bits (xs : List ℕ) (hnd : xs.Nodup) :
     ∀ x j, (∀ b ∈ xs, x.testBit b = false) →
       (∀ b, b ∉ xs → (c3_xx xs x j).testBit b = x.testBit b) ∧
@@ -6648,14 +6151,12 @@ theorem c3_xx_bits (xs : List ℕ) (hnd : xs.Nodup) :
         simp only [↓reduceIte, Nat.testBit_zero]
       · simp only [List.getD_cons_succ]
         rw [ih2 k (by simp only [List.length_cons, Order.lt_add_one_iff, Order.add_one_le_iff] at hk; (exact hk)), Nat.testBit_div_two]
-
 theorem c3_xx_lt (xs : List ℕ) (hnd : xs.Nodup) (hlt : ∀ b ∈ xs, b < xVars) (x j : ℕ)
     (hx : ∀ b ∈ xs, x.testBit b = false) (hxv : x < 2 ^ xVars) : c3_xx xs x j < 2 ^ xVars := by
   apply Nat.lt_pow_two_of_testBit
   intro i hi
   rw [(c3_xx_bits xs hnd x j hx).1 i (fun h ↦ by have := hlt i h; (exact absurd this (Nat.not_lt.mpr hi)))]
   exact Nat.testBit_lt_two_pow (lt_of_lt_of_le hxv (Nat.pow_le_pow_right (by (decide)) hi))
-
 theorem c3_xpart (r : Array 𝔽) (xs : List ℕ) (hsort : xs.Pairwise (· < ·)) (hlt : ∀ b ∈ xs, b < xVars)
     (x j : ℕ) (hx : ∀ b ∈ xs, x.testBit b = false) :
     ct_eqOn r (List.range xVars) (c3_xx xs x j) =
@@ -6672,9 +6173,7 @@ theorem c3_xpart (r : Array 𝔽) (xs : List ℕ) (hsort : xs.Pairwise (· < ·)
       simp only [List.mem_filter, List.mem_range, List.contains_iff_mem]
       exact ⟨fun h ↦ h.2, fun h ↦ ⟨hlt b h, h⟩⟩)]
     exact c3_eqOn_list r xs _ j h2
-
 /-! ## The `y` side -/
-
 theorem c3_limb_split (r : Array 𝔽) (y e m : ℕ) (he : e + 1 < yVars) (hy : (y >>> e) % 4 = 0) (hm : m < 4) :
     ct_eqOn r (List.range yVars) (y + m * 2 ^ e) =
       ct_eqOn r (ct_yFree [e, e + 1]) y * (eq1G (r.getD e 0) (m.testBit 0) * eq1G (r.getD (e + 1) 0) (m.testBit 1)) := by
@@ -6696,19 +6195,16 @@ theorem c3_limb_split (r : Array 𝔽) (y e m : ℕ) (he : e + 1 < yVars) (hy : 
       (exact ⟨fun hh => hh.2, fun hh => ⟨hh.elim (fun e' => by rw [e']; exact Nat.lt_of_succ_lt he) (fun e' => by rw [e']; exact he), hh⟩⟩))]
     simp only [c3_eqOn_cons, c3_eqOn_nil, mul_one, hb]
     simp only [Array.getD_eq_getD_getElem?, Std.le_refl, lt_add_iff_pos_right, Order.lt_two_iff, zero_le, and_self, ↓reduceIte, tsub_self, Nat.testBit_zero, le_add_iff_nonneg_right, add_lt_add_iff_left, add_tsub_cancel_left]
-
 theorem c3_kerVal_lim (P : PtG 𝔽) (lim : Option ℕ) :
     kerValG P (ct_limFs [] lim) = match lim with
       | none => 1
       | some e => limbValG (P.ry.getD e 0) (P.ry.getD (e + 1) 0) := by
   cases lim <;> simp only [kerValG, kfValG, Array.getD_eq_getD_getElem?, ct_limFs, List.foldl_nil, List.nil_append, List.foldl_cons, one_mul]
-
 /-- The limb bits of a word are free. -/
 def c3_limOk (lim : Option ℕ) (y : ℕ) : Prop :=
   match lim with
   | none => True
   | some e => e + 1 < yVars ∧ (y >>> e) % 4 = 0
-
 /-- The atom of one entry, as `ct_addAtom` gives it for a point. -/
 theorem c3_EL (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (o x y : ℕ) (lim : Option ℕ) (ho : o < 4)
     (hx : x < 2 ^ xVars) (hl : c3_limOk lim y) :
@@ -6735,20 +6231,16 @@ theorem c3_EL (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (o x y : �
     have t21 : Nat.testBit 2 1 = true := by decide
     simp only [eq1G, limbValG, t00, t01, t10, t11, t20, t21, Bool.false_eq_true, ↓reduceIte]
     ring
-
 /-- The `y` bits a pass masks: the automaton's and the limb bits. -/
 def c3_masked (n : ℕ) (lim : Option ℕ) (b : ℕ) : Bool :=
   b < n || (match lim with | some e => b == e || b == e + 1 | none => false)
-
 /-- The finish bits. -/
 def c3_free (n : ℕ) (lim : Option ℕ) : List ℕ := (List.range yVars).filter (!c3_masked n lim ·)
-
 /-- The limb bits lie past the automaton's. -/
 def c3_limLe (lim : Option ℕ) (n : ℕ) : Prop :=
   match lim with
   | none => True
   | some e => n ≤ e
-
 theorem c3_ypart (r : Array 𝔽) (n : ℕ) (lim : Option ℕ) (hn : n ≤ yVars) (hne : c3_limLe lim n) (Y : ℕ) :
     ct_eqOn r (ct_yFree (ct_limYm [] lim)) Y = eqWG (sub r 0 n) (Y % 2 ^ n) * ct_eqOn r (c3_free n lim) Y := by
   unfold ct_yFree
@@ -6764,19 +6256,15 @@ theorem c3_ypart (r : Array 𝔽) (n : ℕ) (lim : Option ℕ) (hn : n ≤ yVars
   · apply c3_eqOn_perm_ext r _ _ (((List.nodup_range).filter _).filter _) ((List.nodup_range).filter _)
     intro b
     cases lim <;> simp only [c3_limLe, ct_limYm, List.contains_eq_mem, List.not_mem_nil, decide_false, Bool.not_false, List.filter_true, List.mem_filter, List.mem_range, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, not_lt, c3_masked, Bool.or_false, List.nil_append, List.mem_cons, or_false, Bool.decide_or, Bool.not_or, List.filter_filter, Bool.and_eq_true, beq_eq_false_iff_ne, ne_eq] at hne ⊢
-
 /-! ## Folds -/
-
 theorem c3_foldl_inv {α β : Type} (f : β → α → β) (P : β → Prop) (h : ∀ b a, P b → P (f b a)) :
     ∀ (l : List α) (b : β), P b → P (l.foldl f b) := by
   intro l
   induction l with
   | nil => intro b hb; exact hb
   | cons a l ih => intro b hb; exact ih _ (h b a hb)
-
 theorem c3_tab_pm (s : CS) (k : TKey) : (s.tab k).1.pm = s.pm := by
   unfold CS.tab; split <;> rfl
-
 theorem c3_rangeKeys_pm (s : CS) (isX : Bool) (N cut : ℕ) (mask : ℕ → Bool) (v : ℕ) :
     (s.rangeKeys isX N cut mask v).1.pm = s.pm := by
   unfold CS.rangeKeys
@@ -6785,20 +6273,16 @@ theorem c3_rangeKeys_pm (s : CS) (isX : Bool) (N cut : ℕ) (mask : ℕ → Bool
     simp only
     rw [c3_tab_pm, hb]
   · rfl
-
 theorem c3_addAtom_pm (s : CS) (fs : List KF) (o xm x : ℕ) (ym : List ℕ) (y : ℕ) (w : FE) (lim : Option ℕ) :
     (s.addAtom fs o xm x ym y w lim).pm = s.pm := by
   have hk : ∀ fs : List KF, (s.ker fs).1.pm = s.pm := fun fs ↦ by unfold CS.ker; split <;> rfl
   unfold CS.addAtom
   cases lim <;> simp only <;> rw [c3_rangeKeys_pm, c3_rangeKeys_pm] <;> split <;> simp only [hk]
-
 /-! ## The points branch -/
-
 /-- `mkPass`'s points. -/
 def c3_pts (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE)) : CS :=
   raw.foldl (fun s m ↦ (List.range (2 ^ xs.length)).foldl (fun s j ↦
     s.addAtom [] m.2.1 0 (c3_xx xs m.2.2.1 j) [] (m.1 + R * j) m.2.2.2 lim) s) s
-
 theorem c3_pts_pm (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE)) :
     (c3_pts s xs R lim raw).pm = s.pm := by
   unfold c3_pts
@@ -6808,7 +6292,6 @@ theorem c3_pts_pm (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : A
   apply c3_foldl_inv _ (fun s' : CS ↦ s'.pm = s.pm) _ _ _ hb
   intro b' j hb'
   rw [c3_addAtom_pm, hb']
-
 theorem c3_pts_adds (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE))
     (hraw : ∀ m ∈ raw, ct_MemOk (xs, R, lim) m) :
@@ -6831,9 +6314,7 @@ theorem c3_pts_adds (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : 
   have hxf : ct_xFree 0 = List.range xVars := by simp only [ct_xFree, not_lt_zero, decide_false, Bool.not_false, List.filter_true]
   rw [hxf]
   ring
-
 /-! ## The finish sum -/
-
 omit [KRing 𝔽] [BEq 𝔽] [LawfulBEq 𝔽] in
 theorem c3_finLoop (TL TH : Array 𝔽) (bl bh : List ℕ)
     (body : ForInStep (𝔽 × 𝔽 × ℕ) → ℕ × 𝔽 → Id (ForInStep (𝔽 × 𝔽 × ℕ)))
@@ -6863,14 +6344,12 @@ theorem c3_finLoop (TL TH : Array 𝔽) (bl bh : List ℕ)
     split_ifs with hk
     · rw [hk]; ring
     · ring
-
 omit [KRing 𝔽] [BEq 𝔽] [LawfulBEq 𝔽] in
 theorem c3_foldl_sum (g : ℕ → 𝔽) (l : List (ℕ × 𝔽)) (c : 𝔽) :
     l.foldl (fun acc (cv : ℕ × 𝔽) ↦ acc + cv.2 * g cv.1) c = c + (l.map fun cv ↦ cv.2 * g cv.1).sum := by
   induction l generalizing c with
   | nil => simp only [List.foldl_nil, List.map_nil, List.sum_nil, add_zero]
   | cons a l ih => simp only [List.foldl_cons, List.map_cons, List.sum_cons]; rw [ih]; ring
-
 theorem la2_pextGo_run (v : ℕ) : ∀ (n b k : ℕ),
     pextGo v k ((List.range n).map (b + ·)) = 2 ^ k * ((v >>> b) % 2 ^ n) := by
   intro n
@@ -6886,7 +6365,6 @@ theorem la2_pextGo_run (v : ℕ) : ∀ (n b k : ℕ),
       rw [Nat.pow_succ', Nat.mod_mul, Nat.mul_comm 2]
     rw [h1, Nat.testBit, Nat.shiftLeft_eq, one_mul]
     rcases Nat.mod_two_eq_zero_or_one (v >>> b) with h | h <;> simp only [Nat.one_and_eq_mod_two, h, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, pow_succ, zero_add, Nat.reduceBNe] <;> ring
-
 theorem la2_pextR (bs : List ℕ) (v : ℕ) : pextR (runOf bs) (2 ^ bs.length - 1) v bs = pext v bs := by
   cases bs with
   | nil => simp only [pextR, runOf, Nat.shiftRight_zero, List.length_nil, pow_zero, tsub_self, Nat.and_zero, pext, pextGo]
@@ -6898,7 +6376,6 @@ theorem la2_pextR (bs : List ℕ) (v : ℕ) : pextR (runOf bs) (2 ^ bs.length - 
       rw [Nat.and_two_pow_sub_one_eq_mod, pext, h', la2_pextGo_run]
       simp only [List.length_cons, List.length_map, List.length_range, pow_zero, one_mul]
     · rfl
-
 omit [KRing 𝔽] [BEq 𝔽] [LawfulBEq 𝔽] in
 theorem c3_finSum (T : Array (Array 𝔽)) (p : Pass) (fs : Array (ℕ × 𝔽)) :
     finSumG T p fs = (fs.toList.map fun cv ↦ cv.2 * finValG T p cv.1).sum := by
@@ -6922,9 +6399,7 @@ theorem c3_finSum (T : Array (Array 𝔽)) (p : Pass) (fs : Array (ℕ × 𝔽))
     simp only [finSumG, h2', ↓reduceIte, Id.run]
     show fs.foldl (fun acc (cv : ℕ × 𝔽) ↦ acc + cv.2 * finValG T p cv.1) 0 = _
     rw [← Array.foldl_toList, c3_foldl_sum, zero_add]
-
 /-! ## Merging keeps the state-weighted sums -/
-
 theorem c3_drop1 (a : Atom) (h1 : (a.keys.getD 1 (0, 0)).1 = 1)
     (h2 : ∀ i, 2 ≤ i → (a.keys.getD i (0, 0)).1 = 0 → (a.keys.getD i (0, 0)).2 = 0) :
     ∀ k ∈ a.keys.toList.drop 1, k.1 = 0 → k.2 = 0 := by
@@ -6936,35 +6411,28 @@ theorem c3_drop1 (a : Atom) (h1 : (a.keys.getD 1 (0, 0)).1 = 1)
   rcases i with _ | i
   · rw [h1] at hk0; exact absurd hk0 (by decide)
   · exact h2 _ (by (exact Nat.add_le_add_left (Nat.succ_le_succ (Nat.zero_le i)) 1)) hk0
-
 /-- The tables with table `0` replaced by `h` on `[0, N)`. -/
 def c3_Th (T : Array (Array 𝔽)) (h : ℕ → 𝔽) (N : ℕ) : Array (Array 𝔽) := T.set! 0 ((Array.range N).map h)
-
 theorem c3_Th_ne (T : Array (Array 𝔽)) (h : ℕ → 𝔽) (N : ℕ) (k : ℕ × ℕ) (hk : k.1 ≠ 0) :
     keyValG (c3_Th T h N) k = keyValG T k := by
   simp only [keyValG, c3_Th, Array.set!_eq_setIfInBounds, Array.getD_eq_getD_getElem?,
       Array.getElem?_setIfInBounds_ne (Ne.symm hk)]
-
 theorem c3_Th_zero (T : Array (Array 𝔽)) (h : ℕ → 𝔽) (N : ℕ) (hT : 0 < T.size) (v : ℕ) (hv : v < N) :
     keyValG (c3_Th T h N) (0, v) = h v := by
   simp only [keyValG, c3_Th, Array.set!_eq_setIfInBounds, Array.getD_eq_getD_getElem?,
       Array.size_setIfInBounds, hT, getElem?_pos, Array.getElem_setIfInBounds_self, Option.getD_some,
       Array.size_map, Array.size_range, hv, Array.getElem_map, Array.getElem_range]
-
 theorem c3_atomVal_eq (T : Array (Array 𝔽)) (a : Atom) : atomVal T a = runs_valFrom T 0 a := by
   unfold atomVal runs_valFrom
   rw [List.drop_zero, Array.foldl_toList]
-
 theorem c3_foldl_prod (T : Array (Array 𝔽)) (l : List (ℕ × ℕ)) (c : 𝔽) :
     l.foldl (fun acc k ↦ acc * keyValG T k) c = c * (l.map (keyValG T)).prod := by
   induction l generalizing c with
   | nil => simp only [List.foldl_nil, List.map_nil, List.prod_nil, mul_one]
   | cons k l ih => simp only [List.foldl_cons, List.map_cons, List.prod_cons]; rw [ih]; ring
-
 theorem c3_foldl_congr (T T' : Array (Array 𝔽)) (l : List (ℕ × ℕ)) (h : ∀ k ∈ l, keyValG T k = keyValG T' k)
     (c : 𝔽) : l.foldl (fun acc k ↦ acc * keyValG T k) c = l.foldl (fun acc k ↦ acc * keyValG T' k) c := by
   rw [c3_foldl_prod, c3_foldl_prod, List.map_congr_left h]
-
 theorem c3_atomVal_Th (T : Array (Array 𝔽)) (hT : keyValG T (0, 0) = 1) (hTs : 0 < T.size) (h : ℕ → 𝔽)
     (hh : h 0 = 1) (N : ℕ) (hN : 0 < N) (a : Atom) (hs : 0 < a.keys.size) (ha0 : (a.keys.getD 0 (0, 0)).1 = 0)
     (haN : (a.keys.getD 0 (0, 0)).2 < N) (hd : ∀ k ∈ a.keys.toList.drop 1, k.1 = 0 → k.2 = 0) :
@@ -6981,14 +6449,12 @@ theorem c3_atomVal_Th (T : Array (Array 𝔽)) (hT : keyValG T (0, 0) = 1) (hTs 
       rw [this, c3_Th_zero T h N hTs 0 hN, hh, hT]
     · exact c3_Th_ne T h N k hk0
   rw [c3_atomVal_eq, runs_valFrom_succ _ _ _ hs, hk0, hr]
-
 theorem c3_lin (l : List Atom) (V : Atom → 𝔽) (f : Atom → ℕ) (g : ℕ → 𝔽) :
     (l.map fun a ↦ V a * g (f a)).sum = (l.map fun a ↦ V a * (1 + g (f a) - g 0)).sum -
       (l.map fun a ↦ V a * 1).sum + g 0 * (l.map fun a ↦ V a * 1).sum := by
   induction l with
   | nil => simp only [List.map_nil, List.sum_nil, mul_one, sub_self, mul_zero, add_zero]
   | cons a l ih => simp only [List.map_cons, List.sum_cons]; rw [ih]; ring
-
 /-- The merged atoms' properties used by the pass. -/
 theorem c3_merged (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0, 0) = 1)
     (hk : ∀ m < 16, keyValG T (1, m) = ct_kapV P m) (as : Array Atom) (D : ℕ)
@@ -7008,7 +6474,6 @@ theorem c3_merged (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0, 0)
     intro i hi
     rw [hkeys i (by (exact (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide : 1 < 2) hi))))]
     exact h2 b hb i hi
-
 theorem c3_merge_g (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0, 0) = 1)
     (hk : ∀ m < 16, keyValG T (1, m) = ct_kapV P m) (as : Array Atom) (D : ℕ)
     (hD : ∀ a ∈ as, a.keys.size ≤ D)
@@ -7054,40 +6519,31 @@ theorem c3_merge_g (P : PtG 𝔽) (T : Array (Array 𝔽)) (hT : keyValG T (0, 0
     simpa only [mul_comm] using e
   rw [c3_lin _ _ (fun a ↦ (a.keys.getD 0 (0, 0)).2) g, c3_lin as.toList _ (fun a ↦ (a.keys.getD 0 (0, 0)).2) g,
     key (fun v ↦ 1 + g v - g 0) (by ring), key (fun _ ↦ 1) rfl]
-
 /-! ## The pass branch: `mkPass`'s pieces -/
-
 /-- The finish groups. -/
 def c3_groups (n : ℕ) (lim : Option ℕ) : List (List ℕ) :=
   [(c3_free n lim).filter (· < yCut), (c3_free n lim).filter (· ≥ yCut)].filter (!·.isEmpty)
-
 /-- A step of the finish tables' fold. -/
 def c3_finStep (n : ℕ) (acc : CS × Array (ℕ × List ℕ)) (bs : List ℕ) : CS × Array (ℕ × List ℕ) :=
   let (s', t) := acc.1.tab (.eqy bs)
   (s', acc.2.push (t, bs.map (· - n)))
-
 /-- The finish tables. -/
 def c3_fin (s : CS) (n : ℕ) (G : List (List ℕ)) : CS × Array (ℕ × List ℕ) := G.foldl (c3_finStep n) (s, #[])
-
 /-- A step of the members' fold. -/
 def c3_memStep (xs : List ℕ) (acc : CS × Array Atom) (m : ℕ × ℕ × ℕ × FE) : CS × Array Atom :=
   match m with
   | (st, o, x, w) =>
     let (s', xk) := acc.1.rangeKeys true xVars xCut (fun b ↦ xs.contains b) x
     (s', acc.2.push ⟨(#[(0, st), (1, 1 <<< o)] ++ xk.reverse.toArray), w⟩)
-
 /-- The members' atoms. -/
 def c3_mem (s : CS) (xs : List ℕ) (raw : Array (ℕ × ℕ × ℕ × FE)) : CS × Array Atom :=
   raw.foldl (c3_memStep xs) (s, #[])
-
 /-- The members' depth. -/
 def c3_D (mem : Array Atom) : ℕ := mem.foldl (fun d a ↦ max d a.keys.size) 0
-
 /-- The pass. -/
 def c3_pass (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (fin : Array (ℕ × List ℕ)) (mem : Array Atom) : Pass :=
   ⟨xs.toArray, R, mergeAtoms 1 (padTo (c3_D mem) mem), c3_D mem, fin, lim,
     initCodeG (mergeAtoms 1 (padTo (c3_D mem) mem)) (c3_D mem), none⟩
-
 theorem c3_cases (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE)) :
     s.mkPass xs R lim raw = (c3_pts s xs R lim raw, none) ∨
     s.mkPass xs R lim raw =
@@ -7096,7 +6552,6 @@ theorem c3_cases (s : CS) (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Ar
           (c3_mem (c3_fin s xs.length (c3_groups xs.length lim)).1 xs raw).2)) := by
   unfold CS.mkPass
   exact ite_eq_or_eq _ _ _
-
 theorem c3_fin_spec (n : ℕ) : ∀ (G : List (List ℕ)) (s0 : CS) (acc : Array (ℕ × List ℕ)), ct_WF s0 →
     (∀ bs ∈ G, ct_GrpOk yVars yCut bs) →
     ct_WF (G.foldl (c3_finStep n) (s0, acc)).1 ∧ ct_Le s0 (G.foldl (c3_finStep n) (s0, acc)).1 ∧
@@ -7126,18 +6581,15 @@ theorem c3_fin_spec (n : ℕ) : ∀ (G : List (List ℕ)) (s0 : CS) (acc : Array
       rcases htb with rfl | htb
       · exact hle.1 _ _ htab1
       · exact htabs tb htb
-
 /-- A member and its atom. -/
 def c3_MemRel (P : PtG 𝔽) (xs : List ℕ) (s : CS) (m : ℕ × ℕ × ℕ × FE) (a : Atom) : Prop :=
   ∃ xk : List (ℕ × ℕ), a = ⟨#[(0, m.1), (1, 1 <<< m.2.1)] ++ xk.reverse.toArray, m.2.2.2⟩ ∧ (∀ k ∈ xk, 5 ≤ k.1) ∧
     ∀ T, ct_Cons P s T →
       (xk.map (keyValG T)).prod = ct_eqOn P.rx ((List.range xVars).filter fun b ↦ !xs.contains b) m.2.2.1
-
 theorem c3_MemRel_mono (P : PtG 𝔽) (xs : List ℕ) {s s' : CS} (h : ct_Le s s') (m : ℕ × ℕ × ℕ × FE) (a : Atom)
     (hr : c3_MemRel P xs s m a) : c3_MemRel P xs s' m a := by
   obtain ⟨xk, ha, h5, hv⟩ := hr
   exact ⟨xk, ha, h5, fun T hT ↦ hv T (ct_Cons_mono h hT)⟩
-
 theorem c3_mem_spec (P : PtG 𝔽) (xs : List ℕ) : ∀ (L : List (ℕ × ℕ × ℕ × FE)) (s0 : CS) (acc : Array Atom),
     ct_WF s0 →
     ct_WF (L.foldl (c3_memStep xs) (s0, acc)).1 ∧ ct_Le s0 (L.foldl (c3_memStep xs) (s0, acc)).1 ∧
@@ -7164,7 +6616,6 @@ theorem c3_mem_spec (P : PtG 𝔽) (xs : List ℕ) : ∀ (L : List (ℕ × ℕ �
       ⟨(#[(0, st), (1, 1 <<< o)] ++ xk.reverse.toArray), w⟩ :: l, by rw [hl]; simp only [List.append_toArray, List.cons_append, List.nil_append, Array.toList_push, List.append_assoc], ?_⟩
     refine List.Forall₂.cons ?_ hF
     exact c3_MemRel_mono P xs hle _ _ ⟨xk, rfl, h51, hv1⟩
-
 theorem c3_forall2_mem {α β : Type} (R : α → β → Prop) :
     ∀ (L : List α) (l : List β), List.Forall₂ R L l → ∀ b ∈ l, ∃ a ∈ L, R a b := by
   intro L l h
@@ -7177,15 +6628,12 @@ theorem c3_forall2_mem {α β : Type} (R : α → β → Prop) :
     · exact ⟨_, by simp only [List.mem_cons, true_or], hab⟩
     · obtain ⟨a, ha, h⟩ := ih b hb
       exact ⟨a, by simp only [List.mem_cons, ha, or_true], h⟩
-
 theorem c3_shl_lt (o : ℕ) (ho : o < 4) : 1 <<< o < 16 := by
   rw [Nat.shiftLeft_eq, one_mul]
   calc 2 ^ o < 2 ^ 4 := Nat.pow_lt_pow_right (by (decide)) ho
     _ = 16 := by norm_num
-
 theorem c3_memAtom_keys (st q : ℕ) (xk : List (ℕ × ℕ)) :
     (#[(0, st), (1, q)] ++ xk.reverse.toArray) = ((0, st) :: (1, q) :: xk.reverse).toArray := by simp only [List.append_toArray, List.cons_append, List.nil_append]
-
 theorem c3_memAtom_props (P : PtG 𝔽) (xs : List ℕ) (s : CS) (m : ℕ × ℕ × ℕ × FE) (a : Atom)
     (hr : c3_MemRel P xs s m a) (ho : m.2.1 < 4) :
     2 ≤ a.keys.size ∧ (a.keys.getD 1 (0, 0)).1 = 1 ∧ (a.keys.getD 1 (0, 0)).2 < 16 ∧
@@ -7205,7 +6653,6 @@ theorem c3_memAtom_props (P : PtG 𝔽) (xs : List ℕ) (s : CS) (m : ℕ × ℕ
     have := h5 k this
     simp only [Option.getD_some] at hi0
     (exact (Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_trans this (Nat.le_of_eq hi0)) (by decide : 0 < 5))).elim)
-
 theorem c3_forall2_sum (P : PtG 𝔽) (xs : List ℕ) (s : CS) (T : Array (Array 𝔽)) (hC : ct_Cons P s T)
     (G : ℕ → 𝔽) : ∀ (L : List (ℕ × ℕ × ℕ × FE)) (l : List Atom), List.Forall₂ (c3_MemRel P xs s) L l →
       (∀ m ∈ L, m.2.1 < 4) →
@@ -7230,9 +6677,7 @@ theorem c3_forall2_sum (P : PtG 𝔽) (xs : List ℕ) (s : CS) (T : Array (Array
         ct_kapV_single P _ ho']
     simp only [List.map_cons, List.sum_cons]
     rw [ih (fun m' hm' ↦ ho m' (by simp only [List.mem_cons, hm', or_true])), hhead]
-
 /-! ## The finish value -/
-
 theorem c3_prod_filter_ne (r : Array 𝔽) (Y : ℕ) (l : List (List ℕ)) :
     ((l.filter (!·.isEmpty)).map fun bs ↦ ct_eqOn r bs Y).prod = (l.map fun bs ↦ ct_eqOn r bs Y).prod := by
   induction l with
@@ -7243,7 +6688,6 @@ theorem c3_prod_filter_ne (r : Array 𝔽) (Y : ℕ) (l : List (List ℕ)) :
         List.filter_cons_of_neg, ih, List.map_cons, c3_eqOn_nil, List.prod_cons, one_mul]
     · simp only [List.isEmpty_cons, Bool.not_false, List.filter_cons_of_pos, List.map_cons, List.prod_cons,
         ih]
-
 theorem c3_groups_prod (r : Array 𝔽) (n : ℕ) (lim : Option ℕ) (Y : ℕ) :
     ((c3_groups n lim).map fun bs ↦ ct_eqOn r bs Y).prod = ct_eqOn r (c3_free n lim) Y := by
   unfold c3_groups
@@ -7251,7 +6695,6 @@ theorem c3_groups_prod (r : Array 𝔽) (n : ℕ) (lim : Option ℕ) (Y : ℕ) :
   have : (c3_free n lim).filter (fun b ↦ decide (b ≥ yCut)) = (c3_free n lim).filter fun b ↦ !decide (b < yCut) :=
     List.filter_congr (fun b _ ↦ by by_cases h : b < yCut <;> (simp only [ge_iff_le, h, decide_true, Bool.not_true, decide_eq_false_iff_not, not_le, decide_false, Bool.not_false, decide_eq_true_eq]; try (exact (Nat.not_lt.mp h))))
   simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one, this]
-
 theorem c3_groups_ge (n : ℕ) (lim : Option ℕ) : ∀ bs ∈ c3_groups n lim, ∀ b ∈ bs, n ≤ b ∧ b ∈ c3_free n lim := by
   intro bs hbs b hb
   unfold c3_groups at hbs
@@ -7262,7 +6705,6 @@ theorem c3_groups_ge (n : ℕ) (lim : Option ℕ) : ∀ bs ∈ c3_groups n lim, 
   unfold c3_free c3_masked at hbf
   simp only [List.mem_filter, Bool.not_or, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hbf
   (exact Nat.not_lt.1 hbf.2.1)
-
 theorem c3_groups_grp (n : ℕ) (lim : Option ℕ) : ∀ bs ∈ c3_groups n lim, ct_GrpOk yVars yCut bs := by
   intro bs hbs
   unfold c3_groups at hbs
@@ -7273,7 +6715,6 @@ theorem c3_groups_grp (n : ℕ) (lim : Option ℕ) : ∀ bs ∈ c3_groups n lim,
   · exact ⟨hs.filter _, Or.inl fun b hb ↦ by simpa only [decide_eq_true_eq] using (List.mem_filter.mp hb).2⟩
   · exact ⟨hs.filter _, Or.inr fun b hb ↦ ⟨by simpa only [ge_iff_le, decide_eq_true_eq] using (List.mem_filter.mp hb).2,
       hlt b (List.mem_filter.mp hb).1⟩⟩
-
 theorem c3_finVal (P : PtG 𝔽) (T : Array (Array 𝔽)) (p : Pass) (n : ℕ) (lim : Option ℕ) (s : CS)
     (hC : ct_Cons P s T) (L : List (ℕ × List ℕ)) (hL : L.map (·.2) = c3_groups n lim)
     (hfin : p.fin.toList = L.map (fun tb ↦ (tb.1, tb.2.map (· - n))))
@@ -7309,19 +6750,15 @@ theorem c3_finVal (P : PtG 𝔽) (T : Array (Array 𝔽)) (p : Pass) (n : ℕ) (
   rw [← Array.foldl_toList, hfin]
   rw [hgen L (fun _ h ↦ h) 1, one_mul, ← c3_groups_prod P.ry n lim Y, ← hL, List.map_map]
   rfl
-
 /-! ## A member's value -/
-
 /-- The automaton's sum from initial state `s` with finish `F` (`runAuto_eq`'s right side). -/
 def c3_G (P : PtG 𝔽) (xs : List ℕ) (R : ℕ) (F : ℕ → 𝔽) (s : ℕ) : 𝔽 :=
   ((List.range (2 ^ xs.length)).map fun j ↦ eqWG (xs.map fun i ↦ P.rx.getD i 0) j *
     eqWG (sub P.ry 0 xs.length) ((s + R * j) % 2 ^ xs.length) * F ((s + R * j) / 2 ^ xs.length)).sum
-
 theorem c3_len_le (xs : List ℕ) (hsort : xs.Pairwise (· < ·)) (hlt : ∀ b ∈ xs, b < xVars) : xs.length ≤ xVars := by
   have hnd : xs.Nodup := hsort.imp (fun h ↦ Nat.ne_of_lt h)
   have := (hnd.subperm (l₂ := List.range xVars) (fun b hb ↦ List.mem_range.mpr (hlt b hb))).length_le
   simpa only [ge_iff_le, List.length_range] using this
-
 theorem c3_member (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (xs : List ℕ) (R : ℕ) (lim : Option ℕ)
     (F : ℕ → 𝔽) (hF : ∀ Y, F (Y / 2 ^ xs.length) = ct_eqOn (PtG.ofList pt).ry (c3_free xs.length lim) Y)
     (m : ℕ × ℕ × ℕ × FE) (hm : ct_MemOk (xs, R, lim) m) :
@@ -7357,9 +6794,7 @@ theorem c3_member (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (xs : L
   unfold c3_G
   rw [List.map_congr_left hj, List.sum_map_mul_left]
   ring
-
 /-! ## The pass branch -/
-
 theorem c3_fin_spec' (s : CS) (hs : ct_WF s) (n : ℕ) (lim : Option ℕ) :
     ct_WF (c3_fin s n (c3_groups n lim)).1 ∧ ct_Le s (c3_fin s n (c3_groups n lim)).1 ∧
       (c3_fin s n (c3_groups n lim)).1.atoms = s.atoms ∧ (c3_fin s n (c3_groups n lim)).1.pm = s.pm ∧
@@ -7370,7 +6805,6 @@ theorem c3_fin_spec' (s : CS) (hs : ct_WF s) (n : ℕ) (lim : Option ℕ) :
   have h6' : (c3_fin s n (c3_groups n lim)).2.toList =
       (#[] : Array (ℕ × List ℕ)).toList ++ L.map (fun tb ↦ (tb.1, tb.2.map (· - n))) := h6
   exact ⟨h1, h2, h3, h4, L, h5, by simpa only [List.nil_append] using h6', h7⟩
-
 theorem c3_mem_spec' (P : PtG 𝔽) (xs : List ℕ) (s : CS) (hs : ct_WF s) (raw : Array (ℕ × ℕ × ℕ × FE)) :
     ct_WF (c3_mem s xs raw).1 ∧ ct_Le s (c3_mem s xs raw).1 ∧ (c3_mem s xs raw).1.atoms = s.atoms ∧
       (c3_mem s xs raw).1.pm = s.pm ∧
@@ -7380,13 +6814,11 @@ theorem c3_mem_spec' (P : PtG 𝔽) (xs : List ℕ) (s : CS) (hs : ct_WF s) (raw
   obtain ⟨h1, h2, h3, h4, l, h5, h6⟩ := c3_mem_spec P xs raw.toList s #[] hs
   rw [h5]
   exact ⟨h1, h2, h3, h4, by simpa only [Array.foldl_toList, List.nil_append] using h6⟩
-
 theorem c3_lim_match (P : PtG 𝔽) (lim : Option ℕ) (v : 𝔽) :
     (match lim with
       | some e => v * limbValG (P.ry.getD e 0) (P.ry.getD (e + 1) 0)
       | none => v) = v * kerValG P (ct_limFs [] lim) := by
   rw [c3_kerVal_lim]; cases lim <;> simp only [mul_one]
-
 theorem c3_pass_value (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (xs : List ℕ) (R : ℕ)
     (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE)) (hraw : ∀ m ∈ raw, ct_MemOk (xs, R, lim) m)
     (fin : Array (ℕ × List ℕ)) (mem : Array Atom) (s1 s2 : CS) (hle : ct_Le s1 s2)
@@ -7450,9 +6882,7 @@ theorem c3_pass_value (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (xs
   split
   · rw [← hfinal, c3_kerVal_lim]
   · rw [← hfinal, c3_kerVal_lim, mul_one]
-
 /-! ## The target -/
-
 /-- **A pass** (C3): the members become atoms (points) or one pass whose value is their sum. -/
 theorem ct_mkPass (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s)
     (xs : List ℕ) (R : ℕ) (lim : Option ℕ) (raw : Array (ℕ × ℕ × ℕ × FE))
@@ -7485,7 +6915,6 @@ theorem ct_mkPass (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS
     refine ⟨hw2, ct_Le_trans hle1 hle2, hpm2.trans hpm1, fun T hT ↦ ?_⟩
     have haS : ct_aSum T s2 = ct_aSum T s := by unfold ct_aSum; rw [hat2, hat1]
     rw [haS, c3_pass_value pt hpt xs R lim raw hraw fin mem s1 s2 hle2 T hT L hL hfin htabs hF2]
-
 theorem c0a_final_get (s : CS) (hs : 5 ≤ s.tabs.size) (i : ℕ) :
     (((s.tabs.set! 2 (.ker s.kers)).set! 3 (.prod s.xm)).set! 4 (.prod s.ym))[i]? =
       if i = 4 then some (.prod s.ym) else if i = 3 then some (.prod s.xm) else if i = 2 then some (.ker s.kers)
@@ -7498,7 +6927,6 @@ theorem c0a_final_get (s : CS) (hs : 5 ≤ s.tabs.size) (i : ℕ) :
   by_cases h2 : i = 2
   · subst h2; simp only [OfNat.ofNat_eq_ofNat, Nat.reduceEqDiff, ↓reduceIte, Nat.succ_ne_self, ite_eq_left_iff, not_lt, reduceCtorEq, imp_false, not_le]; (exact (Nat.lt_of_lt_of_le (by decide : 2 < 5) hs))
   simp only [Ne.symm h4, ↓reduceIte, Ne.symm h3, Ne.symm h2, h4, h3, h2]
-
 /-- **The final tables are consistent** (C7, with the tables lemmas). -/
 theorem ct_final_Cons (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s : CS) (hs : ct_WF s) :
     ct_Cons (PtG.ofList pt) s
@@ -7535,14 +6963,12 @@ theorem ct_final_Cons (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) (s 
       exact ht)
     unfold keyValG
     exact tab_tabsAt_eqy _ rs t hi bits h hgrp.1 hgrp.2 v hv
-
 /-- The pass fold's step (as `compileT` has it after `simp only [compileT]`). -/
 def ct_pf (acc : CS × Array Pass) (x : (List ℕ × ℕ × Option ℕ) × Array (ℕ × ℕ × ℕ × FE)) : CS × Array Pass :=
   ((acc.1.mkPass x.1.1 x.1.2.1 x.1.2.2 x.2).1,
     match (acc.1.mkPass x.1.1 x.1.2.1 x.1.2.2 x.2).2 with
     | some p => acc.2.push p
     | none => acc.2)
-
 /-- The pass fold (C7): every member is accounted for, by a pass or by atoms. -/
 theorem ct_passFold (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) :
     ∀ (L : List ((List ℕ × ℕ × Option ℕ) × Array (ℕ × ℕ × ℕ × FE))) (s : CS) (ps : Array Pass),
@@ -7581,9 +7007,7 @@ theorem ct_passFold (pt : List 𝔽) (hpt : pt.length = 2 + xVars + yVars) :
       simp only [Array.toList_push, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
         List.sum_nil, add_zero] at e1 e2 ⊢
       linear_combination e1 + e2
-
 /-! ## The assembly -/
-
 /-- `compileT`'s last step (LA2): the comp of the state and passes after the pass fold. -/
 def la2_tail (r : CS × Array Pass) : Comp :=
   { tabs := ((r.1.tabs.set! 2 (.ker r.1.kers)).set! 3 (.prod r.1.xm)).set! 4 (.prod r.1.ym),
@@ -7596,7 +7020,6 @@ def la2_tail (r : CS × Array Pass) : Comp :=
     fcode := fuse (((r.1.tabs.set! 2 (.ker r.1.kers)).set! 3 (.prod r.1.xm)).set! 4 (.prod r.1.ym))
       (atomCodeG (mergeAtoms 1 (padTo (r.1.atoms.foldl (fun d a ↦ max d a.keys.size) 0) r.1.atoms))
         (r.1.atoms.foldl (fun d a ↦ max d a.keys.size) 0)) }
-
 /-- A pass with its fused initial code runs as the pass. -/
 theorem la2_runPassF (P : PtG 𝔽) (rs : Array TRec) (T : Array (Array 𝔽)) (p : Pass) :
     runPassFG P T (flatTabsG rs T) { p with fcode := fuse rs p.code } = runPass P T p := by
@@ -7604,7 +7027,6 @@ theorem la2_runPassF (P : PtG 𝔽) (rs : Array TRec) (T : Array (Array 𝔽)) (
   cases h : fuse rs p.code with
   | none => rfl
   | some fc => simp only [runF_fuse rs T p.code fc h]; rfl
-
 /-- The tail's value: the atoms' code plus the passes, fused or not. -/
 theorem la2_evalC_tail (pt : List 𝔽) (r : CS × Array Pass) :
     evalCG (la2_tail r) pt =
@@ -7632,7 +7054,6 @@ theorem la2_evalC_tail (pt : List 𝔽) (r : CS × Array Pass) :
   | cons p l ih =>
     simp only [List.foldl_cons, List.map_cons, List.sum_cons]
     rw [ih]; ring
-
 /-- **The compiler is exact** (statement): on well-formed terms, the compiled evaluator is the terms' sum at
 every point of `phiVars` coordinates. Owner L-A. -/
 theorem compileT_eqG (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) (pt : List 𝔽)
@@ -7687,12 +7108,10 @@ theorem compileT_eqG (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) (pt : Lis
   simp only [List.map_nil, List.sum_nil, add_zero]
   rw [← hpm, e3, e2]
   ring
-
 /-- A term's sum is its twin's at `FE`. -/
 theorem termSum_eqG (t : CTerm) (pt : List FE) : termSum t pt = termSumG t pt := by
   unfold termSum termSumG termAt termAtG
   simp only [eqW_eqG, ofE_FE]
-
 /-- **The compiler is exact** (statement): on well-formed terms, the compiled evaluator is the terms' sum at
 every point of `phiVars` coordinates. Owner L-A. (S2GT-W: the instance `𝔽 = FE` of `compileT_eqG`.) -/
 theorem compileT_eq (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) (pt : List FE)
@@ -7700,5 +7119,4 @@ theorem compileT_eq (ts : Array CTerm) (hwf : ∀ t ∈ ts, TermWF t) (pt : List
     evalC (compileT ts) pt = (ts.toList.map fun t ↦ termSum t pt).sum := by
   rw [evalC_eqG, compileT_eqG ts hwf pt hpt]
   exact congrArg List.sum (List.map_congr_left fun t _ ↦ (termSum_eqG t pt).symm)
-
 end Lvm.Typed.K

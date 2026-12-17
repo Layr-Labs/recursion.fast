@@ -1,15 +1,10 @@
--- WP-5 (FS). New for lvm (BLUEPRINT §7.3, A8). After FR's `FRLog` (`Bad`, `bad_step_le`), with
--- every 32-byte window of every query as the referenced digests.
 import LvmCompile
-
 /-!
 # The bad events of a log
-
 A digest a query *references* is any of its 32-byte windows (`InWins`), for a query of at most
 `queryCap` bytes (no verifier asks a longer one). This covers, at once, a Fiat–Shamir state (the
 window at offset `0`), a cap node absorbed in a message (BLUEPRINT A8), and the two children of a
 Merkle node query.
-
 * **`Bad L`**: a repeated query, a collision (two entries, one answer), or a **window hit**: an
   answer equal to a window of a query asked before it or by the same entry.
 * **`bad_step_le`**: on a log with no bad event, at most `|L| + (|L| + 1)·2^20` of the `2^256`
@@ -17,32 +12,24 @@ Merkle node query.
   below `logCap` (a per-query charge of `badCount / 2^256 < 2^-139`).
 * `not_bad_of_append`: a prefix of a log without bad events has none.
 -/
-
 namespace Lvm.FS
-
 open LeanVM.Parameters LeanVM.Protocol.Compile RecursionFast
 open scoped NNReal
-
 /-- `v` is a 32-byte window of the query `q`, of at most `queryCap` bytes. -/
 def InWins (v : Digest) (q : ByteArray) : Prop :=
   q.size ≤ queryCap ∧ ∃ k, k + 32 ≤ q.size ∧ v = win q k
-
 /-- *Window hit*: an answer equal to a window of a query asked before it or by the same entry. -/
 def WinHit (L : Log) : Prop :=
   ∃ i j : ℕ, ∃ (hij : i ≤ j) (hj : j < L.length), InWins L[j].2 (L[i]'(by omega)).1
-
 /-- **The bad events of a log**: a repeated query, a collision, a window hit. -/
 def Bad (L : Log) : Prop := ¬ (L.map Prod.fst).Nodup ∨ ¬ (L.map Prod.snd).Nodup ∨ WinHit L
-
 /-- The bad-answer count below `logCap`. -/
 def badCount : ℕ := 2 ^ 96 + 2 ^ 116
-
 theorem not_bad_nil : ¬ Bad [] := by
   rintro (h | h | ⟨i, j, -, hj, -⟩)
   · exact h List.nodup_nil
   · exact h List.nodup_nil
   · simp at hj
-
 /-- A prefix of a log without bad events has none. -/
 theorem not_bad_of_append {L L₂ : Log} (h : ¬ Bad (L ++ L₂)) : ¬ Bad L := by
   rintro (h1 | h2 | ⟨i, j, hij, hj, hm⟩)
@@ -50,11 +37,9 @@ theorem not_bad_of_append {L L₂ : Log} (h : ¬ Bad (L ++ L₂)) : ¬ Bad L := 
   · exact h (Or.inr (Or.inl fun hn => h2 (by rw [List.map_append] at hn; exact hn.of_append_left)))
   · refine h (Or.inr (Or.inr ⟨i, j, hij, by simp; (clear * - hj; omega), ?_⟩))
     rwa [List.getElem_append_left hj, List.getElem_append_left (by (clear * - i L j hij hj; omega))]
-
 /-- The windows of a query, as a finite set. -/
 def winsF (q : ByteArray) : Finset Digest :=
   if q.size ≤ queryCap then (Finset.range (q.size - 31)).image (win q) else ∅
-
 theorem mem_winsF {v : Digest} {q : ByteArray} : v ∈ winsF q ↔ InWins v q := by
   unfold winsF InWins
   split_ifs with h
@@ -64,14 +49,12 @@ theorem mem_winsF {v : Digest} {q : ByteArray} : v ∈ winsF q ↔ InWins v q :=
     · rintro ⟨-, k, hk, rfl⟩; exact ⟨k, by (clear * - hk; omega), rfl⟩
   · simp only [Finset.notMem_empty, false_iff]
     rintro ⟨h', -⟩; exact h h'
-
 theorem card_winsF_le (q : ByteArray) : (winsF q).card ≤ 2 ^ 20 := by
   unfold winsF
   split_ifs with h
   · refine Finset.card_image_le.trans ?_
     simp only [Finset.card_range]; unfold queryCap at h; (clear * - q h; omega)
   · simp
-
 set_option linter.constructorNameAsVariable false in
 open Classical in
 /-- **The bad answers of a fresh query**: at most `|L| + (|L| + 1)·2^20`. -/
@@ -134,18 +117,15 @@ theorem bad_step_le {L : Log} {q : ByteArray} (hb : ¬ Bad L) (hq : q ∉ L.map 
     _ ≤ A.card + B.card + B'.card :=
       (Finset.card_union_le _ _).trans (Nat.add_le_add_right (Finset.card_union_le _ _) _)
     _ ≤ L.length + (L.length + 1) * 2 ^ 20 := by nlinarith
-
 open Classical in
 /-- **`bad_step_frac`**: below `logCap`, at most `badCount` answers are bad. -/
 theorem bad_step_frac {L : Log} {q : ByteArray} (hb : ¬ Bad L) (hq : q ∉ L.map Prod.fst)
     (hl : L.length < logCap) :
     (Finset.univ.filter fun a : Digest => Bad (L ++ [(q, a)])).card ≤ badCount :=
   (bad_step_le hb hq).trans (by unfold logCap at hl; unfold badCount; nlinarith)
-
 /-- The hash term is below `2^-139`. -/
 theorem badCount_div_le : (badCount : ℝ≥0) / 2 ^ 256 ≤ (2 : ℝ≥0)⁻¹ ^ 139 := by
   unfold badCount
   rw [div_le_iff₀ (by positivity)]
   norm_num
-
 end Lvm.FS

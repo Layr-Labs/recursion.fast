@@ -1,41 +1,28 @@
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBRecenter.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
 import LvmJBClearedJet
-
 /-!
 # Recentering: from the interpolant's coordinates to the jet's
-
 The Guruswami–Sudan interpolant and its factors live in `F[Z][X][Y]`.  The jet
 machinery lives in `(F[Z][T])[U][Y]`: coefficients in `A = F[Z][T]` (the free initial
 root `T` adjoined), recentered at the slice `U = X - x₀`.  This file is the bridge.
-
 * `recenter x₀` — the ring homomorphism performing `X ↦ U + x₀` and embedding `F[Z]`
   into `F[Z][T]`; it factors as a shift inside `F[Z][X]` followed by the constant
   embedding (`innerRecenter_eq`), which is what makes its size bounds one-liners.
 * `fiberAt x₀` — the fiber map `W ↦ W(x₀, T, Z) ∈ F[Z][T]`, a coefficientwise
   evaluation, so its degree and height bounds are immediate.
 * `chi z x₀` — the specialisation `F[Z][X] → F` at `(Z, X) = (z, x₀)`.
-
 The commutation lemmas (`jetConst_recenter`, `xi_recenter`, `spec_fiberAt`,
 `eval_eval_map_eq`, `eval_recenter_spec`) say that the structural constants of the
 recentered branch are the fibers of the original one and that all evaluation routes to
 `F` agree; each is an instance of "two ring homomorphisms agree on generators".
-
 `ringHom_resultant_eq_zero_of_common_root` generalises the §2 specialisation lemma to
 an arbitrary coefficient homomorphism.  Instantiated at `chi z x₀` it is the
 discriminant argument: at a good slice `x₀`, only `O(deg·height)` many `z` can make the
 branch and its `Y`-derivative share a root.
 -/
-
 namespace JBAgreement
-
 open Polynomial
-
 variable {F : Type*} [Field F]
-
 /-! ### Two-level homomorphism extensionality -/
-
 /-- Two ring homomorphisms out of `R[X][Y]` agreeing on constants and on the two
 variables agree. -/
 theorem ringHom_ext₂ {R S : Type*} [CommSemiring R] [Semiring S] {f g : R[X][X] →+* S}
@@ -46,39 +33,30 @@ theorem ringHom_ext₂ {R S : Type*} [CommSemiring R] [Semiring S] {f g : R[X][X
   have hcomp : f.comp (C : R[X] →+* R[X][X]) = g.comp (C : R[X] →+* R[X][X]) :=
     ringHom_ext hC hX
   exact RingHom.congr_fun hcomp q
-
 /-! ### The recentering homomorphisms -/
-
 /-- The recentering shift inside `F[Z][X]`: `X ↦ X + x₀`. -/
 noncomputable def shiftZ (x₀ : F) : F[X][X] →+* F[X][X] :=
   eval₂RingHom (C : F[X] →+* F[X][X]) (X + C (C x₀))
-
 /-- The inner recentering `F[Z][X] → (F[Z][T])[U]`: constants via `C ∘ C`, and
 `X ↦ U + x₀`. -/
 noncomputable def innerRecenter (x₀ : F) : F[X][X] →+* (F[X][X])[X] :=
   eval₂RingHom ((C : F[X][X] →+* (F[X][X])[X]).comp (C : F[X] →+* F[X][X]))
     (X + C (C (C x₀)))
-
 /-- Recentering `F[Z][X][Y] → ((F[Z][T])[U])[Y]`: apply `innerRecenter` to every
 `Y`-coefficient. -/
 noncomputable def recenter (x₀ : F) : (F[X][X])[X] →+* ((F[X][X])[X])[X] :=
   mapRingHom (innerRecenter x₀)
-
 /-- The fiber map `W ↦ W(x₀, T, Z)`: evaluate every `Y`-coefficient at `X = x₀`,
 leaving a polynomial in `T` (the old `Y`) over `F[Z]`. -/
 noncomputable def fiberAt (x₀ : F) : (F[X][X])[X] →+* (F[X])[X] :=
   mapRingHom (evalRingHom (C x₀))
-
 /-- The point specialisation `F[Z][X] → F` at `Z = z`, `X = x₀`. -/
 noncomputable def chi (z x₀ : F) : F[X][X] →+* F :=
   (evalRingHom z).comp (evalRingHom (C x₀))
-
 @[simp] lemma fiberAt_coeff (x₀ : F) (W : (F[X][X])[X]) (j : ℕ) :
     (fiberAt x₀ W).coeff j = (W.coeff j).eval (C x₀) := by
   simp [fiberAt, coeff_map]
-
 lemma chi_apply (z x₀ : F) (c : F[X][X]) : chi z x₀ c = (c.eval (C x₀)).eval z := rfl
-
 /-- The inner recentering is the shift followed by the constant embedding into
 `F[Z][T]`-coefficients. -/
 theorem innerRecenter_eq (x₀ : F) :
@@ -88,9 +66,7 @@ theorem innerRecenter_eq (x₀ : F) :
   · intro a
     simp [innerRecenter, shiftZ]
   · simp [innerRecenter, shiftZ]
-
 /-! ### Commutation with the structural constants -/
-
 /-- The obstruction constant of the recentered branch is the fiber. -/
 theorem jetConst_recenter (x₀ : F) (W : (F[X][X])[X]) :
     jetConst (recenter x₀ W) (X : F[X][X]) = fiberAt x₀ W := by
@@ -105,7 +81,6 @@ theorem jetConst_recenter (x₀ : F) (W : (F[X][X])[X]) :
     · simp [recenter, innerRecenter, fiberAt]
   have := RingHom.congr_fun hhom W
   simpa [jetConst] using this
-
 /-- The simple-root value of the recentered branch is the fiber of the `Y`-derivative
 (a Hasse derivative, so valid in every characteristic). -/
 theorem xi_recenter (x₀ : F) (W : (F[X][X])[X]) :
@@ -114,14 +89,12 @@ theorem xi_recenter (x₀ : F) (W : (F[X][X])[X]) :
     simp [recenter]
   rw [xi, hcomm]
   exact jetConst_recenter x₀ (hasseDeriv 1 W)
-
 /-- Specialising the fiber is the two-variable point evaluation. -/
 theorem spec_fiberAt (z x₀ t : F) (W : (F[X][X])[X]) :
     spec z t (fiberAt x₀ W) = eval₂ (chi z x₀) t W := by
   rw [spec_apply, fiberAt]
   rw [coe_mapRingHom, eval₂_map]
   rfl
-
 /-- The two evaluation routes agree: substitute `Y := π` then evaluate at `x₀`, or
 specialise `(Z, X) ↦ (z, x₀)` and evaluate `Y` at `π(x₀)`. -/
 theorem eval_eval_map_eq (z x₀ : F) (W : (F[X][X])[X]) (π : F[X]) :
@@ -139,7 +112,6 @@ theorem eval_eval_map_eq (z x₀ : F) (W : (F[X][X])[X]) (π : F[X]) :
       = (evalRingHom x₀) (eval₂ (mapRingHom (evalRingHom z)) π W) from rfl, h4]
   congr 1
   refine ringHom_ext₂ ?_ ?_ ?_ <;> simp [chi]
-
 /-- **Transport of roots to the recentered branch.**  If `π` is a `Y`-root of the
 `z`-specialised `W`, then the shifted `π ∘ (X + x₀)` is a `Y`-root of the
 `(z,t)`-specialised recentered branch — for every `t`, because the recentered branch
@@ -166,9 +138,7 @@ theorem eval_recenter_spec (z x₀ t : F) (W : (F[X][X])[X]) (π : F[X])
   have hev : (V.map τ).eval (τ π) = τ (V.eval π) := by
     rw [eval_map, eval₂_hom]
   rw [hev, hW, map_zero]
-
 /-! ### Sizes of the recentered branch -/
-
 /-- The shift preserves `Z`-heights. -/
 theorem isHeightLE_shiftZ (x₀ : F) {c : F[X][X]} {d : ℕ} (hc : IsHeightLE c d) :
     IsHeightLE (shiftZ x₀ c) d := by
@@ -187,7 +157,6 @@ theorem isHeightLE_shiftZ (x₀ : F) {c : F[X][X]} {d : ℕ} (hc : IsHeightLE c 
       split_ifs <;> simp
     simpa using hbase.pow m
   simpa using h1.mul h2
-
 /-- The `Y`-`U`-coefficients of the recentered branch: constants in `T`, of the same
 `Z`-height. -/
 theorem recenter_coeff_coeff (x₀ : F) (W : (F[X][X])[X]) (j i : ℕ) :
@@ -195,13 +164,11 @@ theorem recenter_coeff_coeff (x₀ : F) (W : (F[X][X])[X]) (j i : ℕ) :
       = C ((shiftZ x₀ (W.coeff j)).coeff i) := by
   rw [recenter, coe_mapRingHom, coeff_map, innerRecenter_eq]
   rw [RingHom.comp_apply, coe_mapRingHom, coeff_map]
-
 /-- Branch input: the recentered branch has `T`-degree-zero coefficients. -/
 theorem recenter_coeff_natDegree (x₀ : F) (W : (F[X][X])[X]) (j i : ℕ) :
     (((recenter x₀ W).coeff j).coeff i).natDegree ≤ 0 := by
   rw [recenter_coeff_coeff]
   simp
-
 /-- Branch input: the recentered branch inherits `Z`-heights. -/
 theorem recenter_coeff_isHeightLE (x₀ : F) (W : (F[X][X])[X]) {dZ : ℕ}
     (hW : ∀ j, IsHeightLE (W.coeff j) dZ) (j i : ℕ) :
@@ -212,14 +179,11 @@ theorem recenter_coeff_isHeightLE (x₀ : F) (W : (F[X][X])[X]) {dZ : ℕ}
   split_ifs with h
   · exact isHeightLE_shiftZ x₀ (hW j) i
   · simp
-
 /-- Branch input: the recentered branch has the same `Y`-degree bound. -/
 theorem recenter_natDegree_le (x₀ : F) (W : (F[X][X])[X]) {d : ℕ}
     (hW : W.natDegree ≤ d) : (recenter x₀ W).natDegree ≤ d :=
   le_trans (natDegree_map_le) hW
-
 /-! ### Sizes and nonvanishing of the fiber -/
-
 /-- Evaluating at a scalar point does not raise the `Z`-degree. -/
 theorem natDegree_eval_C_le {r : F[X][X]} {d : ℕ} (hr : IsHeightLE r d) (x₀ : F) :
     (r.eval (C x₀)).natDegree ≤ d := by
@@ -230,25 +194,21 @@ theorem natDegree_eval_C_le {r : F[X][X]} {d : ℕ} (hr : IsHeightLE r d) (x₀ 
     simp [natDegree_pow]
   have h3 := hr i
   omega
-
 /-- The fiber inherits the `T`-degree bound from the `Y`-degree. -/
 theorem fiberAt_natDegree_le (x₀ : F) (W : (F[X][X])[X]) {d : ℕ}
     (hW : W.natDegree ≤ d) : (fiberAt x₀ W).natDegree ≤ d :=
   le_trans (natDegree_map_le) hW
-
 /-- The fiber inherits `Z`-heights. -/
 theorem fiberAt_isHeightLE (x₀ : F) (W : (F[X][X])[X]) {dZ : ℕ}
     (hW : ∀ j, IsHeightLE (W.coeff j) dZ) : IsHeightLE (fiberAt x₀ W) dZ := by
   intro j
   rw [fiberAt_coeff]
   exact natDegree_eval_C_le (hW j) x₀
-
 /-- **The fiber of an irreducible branch is nonzero.**  If it vanished, the constant
 `X - x₀` would divide the branch, contradicting irreducibility in `Y`-degree `≥ 1`. -/
 theorem fiberAt_ne_zero (x₀ : F) {W : (F[X][X])[X]} (hirr : Irreducible W)
     (hdeg : 1 ≤ W.natDegree) : fiberAt x₀ W ≠ 0 := by
   intro h0
-  -- All `Y`-coefficients vanish at `x₀`, so `X - x₀` divides them all.
   have hdvd : (C ((X : F[X][X]) - C (C x₀)) : (F[X][X])[X]) ∣ W := by
     rw [C_dvd_iff_dvd_coeff]
     intro j
@@ -272,9 +232,7 @@ theorem fiberAt_ne_zero (x₀ : F) {W : (F[X][X])[X]} (hirr : Irreducible W)
       rw [he, natDegree_mul hC0 he0]
       rw [natDegree_C, natDegree_eq_zero_of_isUnit hu]
     omega
-
 /-! ### The generalised specialisation lemma for resultants -/
-
 /-- **Common roots kill the resultant, under any coefficient homomorphism.**
 Generalises `eval_resultant_eq_zero_of_common_root` from `evalRingHom z` to an
 arbitrary `χ : A →+* F`; the proof is the same Bezout evaluation. -/
@@ -288,5 +246,4 @@ theorem ringHom_resultant_eq_zero_of_common_root {A B : Type*} [CommRing A]
   rw [eval₂_add, eval₂_mul, eval₂_mul, hHt, hgt, zero_mul, zero_mul, add_zero,
     eval₂_C] at hmap
   exact hmap.symm
-
 end JBAgreement

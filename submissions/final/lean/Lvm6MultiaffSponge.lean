@@ -1,28 +1,20 @@
--- New for lvm6 (WP MA): the sponge phase's claims are multiaffine (W1 F-3), WP SPH's `spongePhase6`.
 import Lvm6MultiaffBase
 import Lvm6SpProg
-
 /-!
 # The sponge phase's claims are multiaffine
-
 **`spongePhase6_ma`** is the unfolded body of WP ASM's `Stmt.spongeMA` at `SP.spongePhase6`: every
 claim `spS` returns (`c_out`, the 25 tied lanes, `Y`, `in`, the stream `M`, `X`) is an `eqPt` claim
 or a finite sum of scalar multiples of `eqPt` claims (`isMA_finsetSum`). The statement quantifies
 over the members of the list, so it does not depend on the claims' order.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open LeanVM.Parameters LeanVM.Protocol.EndToEnd.Front Lvm.E2V Finset
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
 /-- The three parts of `IsMA (μ + 1) f`. -/
 theorem IsMA.parts {μ : ℕ} {f : List E2 → E2} (h : IsMA (μ + 1) f) :
     (∀ t p, p.length = μ → f (t :: p) = (1 + t) * f (0 :: p) + t * f (1 :: p)) ∧
       IsMA μ (fun p ↦ f (0 :: p)) ∧ IsMA μ (fun p ↦ f (1 :: p)) := h
-
 /-- A finite sum of multiaffine functions. -/
 theorem isMA_finsetSum {ι : Type} (s : Finset ι) : ∀ {μ : ℕ} (F : ι → List E2 → E2),
     (∀ i ∈ s, IsMA μ (F i)) → IsMA μ (fun p ↦ ∑ i ∈ s, F i p)
@@ -32,7 +24,6 @@ theorem isMA_finsetSum {ι : Type} (s : Finset ι) : ∀ {μ : ℕ} (F : ι → 
       (h i hi).parts.2.1, isMA_finsetSum s (fun i p ↦ F i (1 :: p)) fun i hi ↦ (h i hi).parts.2.2⟩
     rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i hi ↦ (h i hi).parts.1 t p hp
-
 /-- **The sponge phase's claims are multiaffine** (`Stmt.spongeMA SP.spongePhase6`). -/
 theorem spongePhase6_ma :
     ∀ sh x, RetAll (fun o : TreeOut ↦ ∀ c ∈ o.claims, c.Multiaffine sh.M) (SP.spongePhase6 sh x) := by
@@ -54,5 +45,4 @@ theorem spongePhase6_ma :
       dsimp only [SP.cY, SP.cIn, SP.cM, SP.cX]
       exact isMA_finsetSum _ _ fun _ _ ↦ (isMA_eqPt _ _).smul _
   · trivial
-
 end Lvm6

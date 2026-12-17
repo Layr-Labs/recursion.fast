@@ -1,16 +1,10 @@
--- New for H6 (shape B, helper L1e): the typed phase of shape B at the stack level (item 2; twin of `typedSpecOne`/
--- `typedSpec6`): from doom of the typed relation on a B stack to doom of the typed stack claims `claimsOnStackB`
--- (SPEC-B §4 rows 32–39) on 23 variables; the schedule (`typedProgB` follows `subTB.typed ++ subTB.bus`, and
--- returns a relayout point of 18 coordinates); the multiaffinity of the typed stack claims.
 import Lvm6PhBClaims
 import Lvm6TyFollows
 import Lvm6Fold3F
 import Lvm6KBridge
 import Lvm6FormatP17B
-
 /-!
 # The typed phase of shape B on the stack
-
 * `toPairBS q` (the candidate pair of a B stack: `C_main` = the stack, `C_rec` zero), `holds_sOfB_toPairBS`.
 * `errsB_at : TErrsB 1 εI 0` (every group admitted at one candidate).
 * `StaticB Ti tabs acc` (the static facts `typedSpecInB` asks), **`TStackB`** (the typed relation on a stack).
@@ -19,11 +13,8 @@ import Lvm6FormatP17B
 * `typedOpsB`, `typedOpsB_eq`, **`typedProgB_fp`** (`FollowsP (|r| = 18)`), **`typedProgB_follows`**,
   `typedProgB_retR`, `typedProgB_nc`, **`typedProgB_ma`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.PhB
-
 open Lvm (FE2 FK)
 open Lvm.Loop Lvm.Typed Lvm.E2V Lvm.E2T LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile
 open LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
@@ -34,12 +25,9 @@ open Lvm6.Mb (ClaimE gLam gRd gY gYl)
 open Lvm6.MbB (miniBusLProgB lvmBusProgGB miniDepthB gABB)
 open Lvm.M3 (Tab inst KeysOk AllSc LayOk FixOk)
 open scoped ENNReal
-
 /-! ## The pair of a stack -/
-
 /-- **The candidate pair of a B stack** (`C_main` = the stack's `2^23` words; `C_rec` is not read: zero). -/
 def toPairBS (q : Lvm6.Stack) : Column 23 × Column 18 := (colOf 23 q, colOf 18 fun _ ↦ 0)
-
 theorem holds_sOfB_toPairBS (c : Lvm6.StackClaim6) (q : Lvm6.Stack) :
     Lvm6.StackClaim6.Holds 23 c (sOfB (toPairBS q)) ↔ Lvm6.StackClaim6.Holds 23 c q := by
   unfold Lvm6.StackClaim6.Holds
@@ -47,9 +35,7 @@ theorem holds_sOfB_toPairBS (c : Lvm6.StackClaim6) (q : Lvm6.Stack) :
     unfold sOfB toPairBS
     exact colOf_getD q x.isLt
   simp only [this]
-
 /-! ## The typed claims give `OutTrueB` (the direction doom needs) -/
-
 theorem holds_recClaimB_iff {t : ℕ} (ht : t < 2) (rr : List E2) (hrr : rr.length = relayRounds) (v : E2)
     (q : Lvm6.Stack) :
     Lvm6.StackClaim6.Holds 23 (recClaimB t rr v) q ↔ v = Lvm6.PhB.mleR rr (recE (toPair (NodeB.viewB t q)).2) := by
@@ -64,7 +50,6 @@ theorem holds_recClaimB_iff {t : ℕ} (ht : t < 2) (rr : List E2) (hrr : rr.leng
     rw [← h]; exact key
   · intro h
     rw [h]; exact key
-
 theorem holds_clB_rev (c : ClaimE) (q : Column 23 × Column 18) (h : Lvm6.StackClaim6.Holds 23 c (sOfB q)) :
     ClaimE.Holds 23 c q.1 := by
   rw [holds_mainG 23 18 0 c (sOfB q)] at h
@@ -73,7 +58,6 @@ theorem holds_clB_rev (c : ClaimE) (q : Column 23 × Column 18) (h : Lvm6.StackC
   refine Finset.sum_congr rfl fun x _ ↦ ?_
   unfold toPairG sOfB
   rw [colOf_getD _ x.isLt]
-
 /-- **The typed stack claims give `OutTrueB`** (converse of `claimsB_of_outTrue`). -/
 theorem outTrue_of_claimsB (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK) (hTi : Ti.Ok) (pB : List E2)
     (out : OutB) (hr : out.r.1.length = relayRounds) (q : Column 23 × Column 18)
@@ -89,9 +73,7 @@ theorem outTrue_of_claimsB (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ �
     exact ((holds_regClaimB Ti .sigma out.ry2 _ _).mp hsig).symm
   · rw [regB_eq Ti pwA pwB hTi pB q .ks (by simp)]
     exact ((holds_regClaimB Ti .ks out.ry2 _ _).mp hks).symm
-
 /-! ## The errors -/
-
 theorem errsB_at : TErrsB 1 Lvm6.Ty.εI 0 := by
   have hg : ∀ {c g : ℕ}, Lvm6.Params.admits c g = true → ((1 : ℕ) : ℝ≥0∞) * errG g c ≤ Lvm6.Ty.εI := fun h ↦ by
     rw [Nat.cast_one, one_mul]; exact Lvm6.Ty.errG_le_εI h
@@ -100,9 +82,7 @@ theorem errsB_at : TErrsB 1 Lvm6.Ty.εI 0 := by
   exact ⟨hg0 (by decide), hg0 (by decide), hg0 (by decide), hg0 (by decide), Lvm6.Ty.errG_le_εI (by decide),
     Lvm6.Ty.errG_le_εI (by decide), hg0 (by decide), hg0 (by decide), hg0 (by decide), hg0 (by decide),
     hg0 (by decide)⟩
-
 /-! ## The relation on a stack -/
-
 /-- The static facts of a shape-B typed instance (`typedSpecInB`'s hypotheses). -/
 structure StaticB (Ti : TInst6) (tabs : List Tab) (acc : List E2 × E2) : Prop where
   hτ : ∀ t ∈ tabs, t.τ ≤ LB.μ
@@ -115,18 +95,14 @@ structure StaticB (Ti : TInst6) (tabs : List Tab) (acc : List E2 × E2) : Prop w
   fix : FixOk tabs
   lin : Lvm6.Mb.mbLinB6 tabs = true
   μBus : (inst LB tabs hτ).μBus = miniDepthB
-
 /-- **The typed relation of shape B on a stack**: both copies' wiring relations and the doubled mini-bus on its
 pair, and `acc_A` true. -/
 def TStackB (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK) (tabs : List Tab) (acc : List E2 × E2)
     (pB : List E2) (q : Lvm6.Stack) : Prop :=
   (∃ hτ : ∀ t ∈ tabs, t.τ ≤ LB.μ, TGoodB Ti pwA pwB tabs hτ pB (toPairBS q)) ∧ AccOkA Ti acc
-
 section Spec
-
 variable (Ti : TInst6) (pwA : ℕ → FK) (pwB : E2 → ℕ → FK) (tabs : List Tab) (acc : List E2 × E2)
   (pB : List E2)
-
 open Classical in
 /-- The typed phase on one subsingleton candidate set of stacks. -/
 noncomputable def typedSpecOneB (hs : StaticB Ti tabs acc) (hpB : pB.length = phiVarsE) (R : Lvm6.Stack → Prop)
@@ -145,7 +121,6 @@ noncomputable def typedSpecOneB (hs : StaticB Ti tabs acc) (hpB : pB.length = ph
     (fun out h hD q hqS hq ↦ hD (toPairBS q) ⟨q, hqS, rfl⟩ ⟨hq.1, q, hqS, rfl, hq.2⟩) le_rfl le_rfl le_rfl
   obtain ⟨q', hq'S, hq'p, hRq'⟩ := hA.2.1
   exact hp.2 q' hq'S ⟨⟨⟨hs.hτ, by rw [hq'p]; exact hA.1⟩, hA.2.2⟩, hRq'⟩
-
 open Classical in
 /-- **The typed phase of shape B at the stack level** (`typedSpec6`'s twin): on candidate sets fixed and
 subsingleton along `G`, on histories with a commitment, doom of `TStackB ∧ R` becomes doom of "every typed stack
@@ -171,7 +146,5 @@ noncomputable def typedDoomB (hs : StaticB Ti tabs acc) (hpB : pB.length = phiVa
     (fun l a ha ↦ hr l a ha)).mono (fun h hp ↦ ⟨hp.1, hsub h hp.1, hW h hp.1, hp.2⟩)
     (fun out h hp q hq hA ↦ hp.1 q hq ⟨outTrue_of_claimsB Ti pwA pwB hs.ok pB out hp.2 (toPairBS q)
       (fun c hc ↦ (holds_sOfB_toPairBS c q).mpr (hA.1 c hc)), hA.2⟩) le_rfl le_rfl le_rfl
-
 end Spec
-
 end Lvm6.PhB

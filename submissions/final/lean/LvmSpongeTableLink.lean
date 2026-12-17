@@ -1,22 +1,13 @@
--- New for lvm (WP-8): the KS sponge link as a doom specification (BLUEPRINT §4.2): V_S's `M3.v0` KS link
--- (`ksLink0`, `contShift`) on leanVM's DSL.
 import LvmSpongeTable
 import LvmChainTable
 import LvmShift
 import LvmKeccakCaller
-
--- ===== merged from `LvmChainTableLinkMath` (GOLF module merge: `LvmChainTableLinkMath.lean` is now a stub importing `LvmSpongeTableLink`) =====
 section
--- New for lvm (WP-8): the algebra of the CH link (BLUEPRINT §4.1): V_S's `M3.v0` link formulas over `E`,
--- the zero-test tables and the identities the link's specification (`LvmChainTableLink`) needs.
-
 /-!
 # The `CH` link: formulas and identities
-
 The link `in_{x+1} = Pad43(Y_x)` (`x + 1 < 2^h`) is checked bitwise on lanes `0 … 7` by a zero test
 at `(ρ, λ, ζ) ∈ E^h × E^3 × E^6` and a shift sumcheck, and on lanes `8 … 24` (constants) by a zero
 test riding on the shift sumcheck's challenges. With `ω(l, p) = eq(λ, l)·eq(ζ, p)`:
-
 * `padWeightE`, `padConstE`, `chShiftTargetE`, `chSc2TargetE`, `wtE`: V_S's `padWeight`,
   `padConst`, `chShiftTarget0`, `chSc2Target0`, `wt` (`LvmDecideV0`) over `E`, with `eqAt` for the
   verifier's `eq` tables;
@@ -27,62 +18,45 @@ test riding on the shift sumcheck's challenges. With `ω(l, p) = eq(λ, l)·eq(�
 * the sumcheck families `Fsh` (shift, `h` rounds) and `G2` (the `Y` lane, 2 rounds) and their ends
   (`Fsh_end`, `G2_nil`, `G2_end`) in the slices at `(ρ', λ, 0, 0, 0)` and `(ρ', μ, sel(ys/4))`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.KG
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier LeanVM.Protocol.KeccakGkr
 open LeanVM.Protocol.EndToEnd LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete
 open LeanVM.Protocol.Ring Finset
-
 /-! ## V_S's link formulas over `E` -/
-
 /-- `ρ`, `λ`, `ζ` from the link's `h + 9` challenges. -/
 def chRho (h : ℕ) (chal : List E) : List E := chal.take h
 /-- The lane challenges `λ` (3). -/
 def chLam (h : ℕ) (chal : List E) : List E := (chal.drop h).take 3
 /-- The bit challenges `ζ` (6). -/
 def chZeta (h : ℕ) (chal : List E) : List E := chal.drop (h + 3)
-
 /-- `ω(l, p) = eq(λ, l)·eq(ζ, p)`. -/
 def omegaE (lam zeta : List E) (l p : ℕ) : E := eqAt lam l * eqAt zeta p
-
 /-- The weight of bit `q` of `Y` lane `m` through `Pad43` (V_S's `padWeight`). -/
 def padWeightE (lam zeta : List E) (m q : ℕ) : E :=
   if q ≤ 55 then omegaE lam zeta m (q + 8) else omegaE lam zeta (m + 1) (q - 56)
-
 /-- The constant bits of `Pad43`'s lanes `0 … 7` (V_S's `padConst`): `0x43`, and `0x01` at bit 8
 of lane 4. -/
 def padConstE (lam zeta : List E) : E :=
   (∑ p ∈ range 8, if (0x43 : ℕ).testBit p then omegaE lam zeta 0 p else 0) + omegaE lam zeta 4 8
-
 /-- The shift sumcheck's claim `C·(1 + eq(ρ, 1^h))` (V_S's `chShiftTarget0`). -/
 def chShiftTargetE (h : ℕ) (chal : List E) : E :=
   padConstE (chLam h chal) (chZeta h chal) * (1 + prodE (chRho h chal))
-
 /-- The two-round sumcheck's claim `f₁ + S(ρ, ρ')·Σ_p eq(ζ, p) inS_p` (V_S's `chSc2Target0`). -/
 def chSc2TargetE (h : ℕ) (chal : List E) (shift : List E × E) (inS : List E) : E :=
   shift.2 + shiftEvalE (chRho h chal) shift.1 *
     ∑ p ∈ range 64, eqAt (chZeta h chal) p * inS.getD p 0
-
 /-- `W̃(μ, q) = Σ_m eq(μ, m)·W(m, q)` (V_S's `wt`). -/
 def wtE (lam zeta mu : List E) (q : ℕ) : E := ∑ m ∈ range 4, eqAt mu m * padWeightE lam zeta m q
-
 /-- The point of the `in` slices: `(ρ', λ, 0, 0, 0)` (slots `0 … 7`). -/
 def chInPt (h : ℕ) (chal : List E) (shift : List E × E) : List E :=
   shift.1 ++ chLam h chal ++ [0, 0, 0]
-
 /-- The point of the `Y` slices: `(ρ', μ, sel(ys / 4))` (slots `ys … ys + 3`). -/
 def chYPt (ys : ℕ) (shift sc2 : List E × E) : List E := shift.1 ++ sc2.1 ++ selectorPoint (ys / 4) 4
-
 /-! ## The `Pad43` weights -/
-
 theorem bitE_add_eq_zero {a b : Bool} (h : bitE a + bitE b = 0) : a = b := by
   cases a <;> cases b <;> simp_all [bitE]
-
 theorem bitE_add_self (a : Bool) : bitE a + bitE a = 0 := CharTwo.add_self_eq_zero _
-
 /-- **The `Pad43` weights**: the link's lanes `0 … 7` weighted by `ω` are the constant bits plus
 the `Y` bits through `padWeightE`. -/
 theorem padSum_eq (lam zeta : List E) (y : ℕ → Bool) :
@@ -134,32 +108,24 @@ theorem padSum_eq (lam zeta : List E) (y : ℕ → Bool) :
     simp [F, pad43Bit, bitE]
   rw [h1, h2, h3, padConstE]
   ring
-
 /-! ## The zero-test tables -/
-
 variable (h ys : ℕ) (col : ℕ → K)
-
 /-- The link's mismatch at row `x`, lane `l < 8`, bit `p` (rows `x + 1 < 2^h`). -/
 def linkD (x l p : ℕ) : E :=
   if x + 1 < 2 ^ h then
     bitE ((col (x + 1 + 2 ^ h * l)).toBitVec.getLsbD p) + bitE (pad43Bit (yBits h ys col x) (64 * l + p))
   else 0
-
 /-- The link's zero-test table on `h + 9` bits: row low, then lane (3 bits), then bit (6). -/
 def linkDelta (w : ℕ) : E := linkD h ys col (w % 2 ^ h) (w / 2 ^ h % 8) (w / 2 ^ h / 8)
-
 /-- The constant lanes' zero-test table on `h + 5` bits: row low, then lane. -/
 def constDelta (w : ℕ) : E :=
   if 8 ≤ w / 2 ^ h ∧ w / 2 ^ h < 25 then
     ofK (col (w % 2 ^ h + 2 ^ h * (w / 2 ^ h))) + ofK (K.ofLane (padConstLane (w / 2 ^ h)))
   else 0
-
 theorem idx_div {x t : ℕ} (hx : x < 2 ^ h) : (x + 2 ^ h * t) / 2 ^ h = t := by
   rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos h), Nat.div_eq_of_lt hx, zero_add]
-
 theorem idx_mod {x t : ℕ} (hx : x < 2 ^ h) : (x + 2 ^ h * t) % 2 ^ h = x := by
   rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx]
-
 /-- **A vanishing link table is the link** on lanes `0 … 7`. -/
 theorem linkBits_of_zero (hz : ZeroOn (linkDelta h ys col) [] (h + 9)) : LinkBits h ys col := by
   rw [zeroOn_nil] at hz
@@ -176,9 +142,7 @@ theorem linkBits_of_zero (hz : ZeroOn (linkDelta h ys col) [] (h + 9)) : LinkBit
     rw [Nat.add_mul_div_left _ _ (by decide), Nat.div_eq_of_lt hl, Nat.zero_add]
   simp only [linkDelta, idx_div h hx', idx_mod h hx', e1, e2, linkD, if_pos hx] at this
   exact bitE_add_eq_zero this
-
 theorem ofK_injective' : Function.Injective (ofK : K → E) := (algebraMap K E).injective
-
 /-- **A vanishing constant table is the constant lanes.** -/
 theorem const_of_zero (hz : ZeroOn (constDelta h col) [] (h + 5)) : ConstLanes h col := by
   rw [zeroOn_nil] at hz
@@ -191,11 +155,9 @@ theorem const_of_zero (hz : ZeroOn (constDelta h col) [] (h + 5)) : ConstLanes h
       _ ≤ 2 ^ h * 32 := Nat.mul_le_mul_left _ (Nat.le_trans h25 (by decide)))
   simp only [constDelta, idx_div h hx, idx_mod h hx, h8, h25, and_self, if_true] at this
   exact ofK_injective' (add_eq_zero_iff_E.1 this)
-
 /-- The constant lanes' claims at `ρ'`: `in_t(ρ') = c_t` for `t = 8 … 24` (V_S's 17 word claims). -/
 def ConstClaims (pt : List E) : Prop :=
   ∀ t, 8 ≤ t → t < 25 → stepMle h pt (fun x ↦ col (x + 2 ^ h * t)) = ofK (K.ofLane (padConstLane t))
-
 /-- The constant claims make the constant table's extension vanish at `ρ'`. -/
 theorem constZero_of_claims {pt : List E} (hpt : pt.length = h) (hc : ConstClaims h col pt) :
     ZeroOn (constDelta h col) pt (h + 5) := by
@@ -216,31 +178,24 @@ theorem constZero_of_claims {pt : List E} (hpt : pt.length = h) (hc : ConstClaim
     rw [Finset.sum_congr rfl fun x _ ↦ mul_add _ _ _, Finset.sum_add_distrib, h1, h2]
     exact CharTwo.add_self_eq_zero _
   · simp
-
 /-! ## The shift sumcheck -/
-
 variable (lam zeta : List E)
-
 /-- `A(k) = Σ_{l<8, p<64} ω(l,p)·bit_p(in_k[l])`. -/
 def linkA (k : ℕ) : E :=
   ∑ l ∈ range 8, ∑ p ∈ range 64, omegaE lam zeta l p * bitE ((col (k + 2 ^ h * l)).toBitVec.getLsbD p)
-
 /-- `B(k) = Σ_{m<4, q<64} W(m,q)·bit_q(Y_k[m])`. -/
 def linkB (k : ℕ) : E :=
   ∑ m ∈ range 4, ∑ q ∈ range 64, padWeightE lam zeta m q * bitE (yBits h ys col k (64 * m + q))
-
 /-- The shift sumcheck's family: `Σ_k S(ρ, k)·A(k) + Eq'(ρ, k)·B(k)` over the rows not bound. -/
 noncomputable def Fsh (rho : List E) (acc : List E) : E :=
   cubeSum (fun pt ↦ (∑ k ∈ range (2 ^ h), eqAt pt k * shiftK rho k) *
       (∑ k ∈ range (2 ^ h), eqAt pt k * linkA h col lam zeta k) +
     (∑ k ∈ range (2 ^ h), eqAt pt k * maskK rho k) *
       (∑ k ∈ range (2 ^ h), eqAt pt k * linkB h ys col lam zeta k)) h acc
-
 theorem Fsh_plain {β : Type} (cq : β → ℕ → K) (rho : List E) :
     PlainFamily (fun q acc ↦ Fsh h ys (cq q) lam zeta rho acc) 2 h :=
   cube_plainFamily _ h fun _ pre post ↦ PolyLE.add (polyLE_mle_mul _ _ _ _ pre post)
     (polyLE_mle_mul _ _ _ _ pre post)
-
 /-- The family before the rounds: the sum over the rows. -/
 theorem Fsh_nil (rho : List E) :
     Fsh h ys col lam zeta rho [] = ∑ k ∈ range (2 ^ h),
@@ -249,14 +204,12 @@ theorem Fsh_nil (rho : List E) :
   refine Finset.sum_congr rfl fun u hu ↦ ?_
   have hu' := Finset.mem_range.1 hu
   rw [sum_eqAt_bitsE hu', sum_eqAt_bitsE hu', sum_eqAt_bitsE hu', sum_eqAt_bitsE hu']
-
 /-- Three nested sums in the other order. -/
 theorem sum_comm3 {a b c : ℕ} (g : ℕ → ℕ → ℕ → E) :
     ∑ x ∈ range a, ∑ l ∈ range b, ∑ p ∈ range c, g x l p =
       ∑ p ∈ range c, ∑ l ∈ range b, ∑ x ∈ range a, g x l p := by
   rw [Finset.sum_congr rfl fun x _ ↦ Finset.sum_comm, Finset.sum_comm,
     Finset.sum_congr rfl fun p _ ↦ Finset.sum_comm]
-
 /-- The link table's extension at `(ρ, λ, ζ)`, regrouped: row, then lane, then bit. -/
 theorem linkDelta_sum {rho : List E} (hr : rho.length = h) (hl : lam.length = 3)
     (hz : zeta.length = 6) :
@@ -284,7 +237,6 @@ theorem linkDelta_sum {rho : List E} (hr : rho.length = h) (hl : lam.length = 3)
     show (l + 2 ^ 3 * p) / 8 = p from (Nat.add_mul_div_left l p (by decide : 0 < 8)).trans
       (by rw [Nat.div_eq_of_lt hl'', Nat.zero_add]), omegaE]
   ring
-
 /-- **The link table's extension is the shift sumcheck's claim plus its target.** -/
 theorem linkDelta_eq {rho : List E} (hr : rho.length = h) (hl : lam.length = 3)
     (hz : zeta.length = 6) :
@@ -305,7 +257,6 @@ theorem linkDelta_eq {rho : List E} (hr : rho.length = h) (hl : lam.length = 3)
       ring
     · simp [linkD, hx]
   rw [Finset.sum_congr rfl hrow, Finset.mul_sum, ← Finset.sum_add_distrib]
-  -- the shifted `A` terms: row `x + 1` under `maskK` is row `k` under `shiftK`
   have hp := Nat.two_pow_pos h
   obtain ⟨M, hM⟩ : ∃ M, 2 ^ h = M + 1 := ⟨2 ^ h - 1, by omega⟩
   have hA : ∑ x ∈ range (2 ^ h), maskK rho x * linkA h col lam zeta (x + 1) =
@@ -322,7 +273,6 @@ theorem linkDelta_eq {rho : List E} (hr : rho.length = h) (hl : lam.length = 3)
   rw [Finset.sum_congr rfl this, Finset.sum_add_distrib, hA, Finset.sum_add_distrib,
     Finset.sum_add_distrib, Finset.sum_add_distrib]
   ring
-
 /-- **The shift sumcheck's claim at `(ρ, λ, ζ)` is the zero test**: if the claim holds, the link
 table's extension vanishes there. -/
 theorem zero_of_shiftClaim {chal : List E} (hc : chal.length = h + 9)
@@ -338,17 +288,13 @@ theorem zero_of_shiftClaim {chal : List E} (hc : chal.length = h + 9)
   conv_lhs => rw [hsplit]
   rw [linkDelta_eq h ys col _ _ hr hl hz, ← H, chShiftTargetE]
   exact CharTwo.add_self_eq_zero _
-
 /-! ## The ends of the two sumchecks -/
-
 /-- Slice `q` of `Y` lane `m` at the rows' point `pt`. -/
 def ysl (pt : List E) (m q : ℕ) : E :=
   ∑ x ∈ range (2 ^ h), eqAt pt x * bitE ((col (x + 2 ^ h * (ys + m))).toBitVec.getLsbD q)
-
 theorem eqAt_000 (t : ℕ) (ht : t < 8) : eqAt [0, 0, 0] t = if t = 0 then 1 else 0 := by
   have := eqAt_bitsE_lt (m := 3) (z := 0) (w := t) (by norm_num) (by simpa using ht)
   simpa [bitsE] using this
-
 /-- **The `in` slices at `(ρ', λ, 0, 0, 0)`**: the lanes `0 … 7` weighted by `eq(λ, ·)`. -/
 theorem sliceExt_in {pt : List E} (hpt : pt.length = h) (hl : lam.length = 3) (p : ℕ) :
     sliceExt h col (pt ++ lam ++ [0, 0, 0]) p = ∑ l ∈ range 8, eqAt lam l *
@@ -366,7 +312,6 @@ theorem sliceExt_in {pt : List E} (hpt : pt.length = h) (hl : lam.length = 3) (p
   · intro t ht h0
     rw [eqAt_000 t (by simpa using ht), if_neg h0, zero_mul]
   · simp
-
 /-- **The `Y` slices at `(ρ', μ, sel(ys / 4))`**: the lanes `ys … ys + 3` weighted by `eq(μ, ·)`. -/
 theorem sliceExt_y {pt mu : List E} (hpt : pt.length = h) (hmu : mu.length = 2)
     (hys : ys % 4 = 0) (hys' : ys / 4 < 16) (q : ℕ) :
@@ -395,7 +340,6 @@ theorem sliceExt_y {pt mu : List E} (hpt : pt.length = h) (hmu : mu.length = 2)
   refine Finset.sum_congr rfl fun m hm ↦ ?_
   have hm' := Finset.mem_range.1 hm
   rw [ysl, show m + 2 ^ 2 * (ys / 4) = ys + m by omega]
-
 /-- `B` at the rows' point: the `Y` slices weighted by `W`. -/
 theorem linkB_mle (pt : List E) :
     ∑ k ∈ range (2 ^ h), eqAt pt k * linkB h ys col lam zeta k =
@@ -408,7 +352,6 @@ theorem linkB_mle (pt : List E) :
   · have := Finset.mem_range.1 hq
     simp only [yBits, show (64 * m + q) / 64 = m by omega, show (64 * m + q) % 64 = q by omega]
     ring
-
 /-- `A` at the rows' point: the `in` slices weighted by `eq(ζ, ·)`. -/
 theorem linkA_mle {pt : List E} (hpt : pt.length = h) (hl : lam.length = 3) :
     ∑ k ∈ range (2 ^ h), eqAt pt k * linkA h col lam zeta k =
@@ -417,7 +360,6 @@ theorem linkA_mle {pt : List E} (hpt : pt.length = h) (hl : lam.length = 3) :
   rw [sum_comm3]
   refine Finset.sum_congr rfl fun p _ ↦ Finset.sum_congr rfl fun l _ ↦
     Finset.sum_congr rfl fun x _ ↦ by ring
-
 /-- **The shift sumcheck's end** at `ρ'`. -/
 theorem Fsh_end {rho pt : List E} (hr : rho.length = h) (hpt : pt.length = h)
     (hl : lam.length = 3) :
@@ -427,18 +369,15 @@ theorem Fsh_end {rho pt : List E} (hr : rho.length = h) (hpt : pt.length = h)
           ∑ m ∈ range 4, ∑ q ∈ range 64, padWeightE lam zeta m q * ysl h ys col pt m q := by
   rw [Fsh, cubeSum_full _ hpt, ← hr, sum_shiftK rho pt (by rw [hr, hpt]),
     sum_maskK rho pt (by rw [hr, hpt]), hr, linkA_mle h col lam zeta hpt hl, linkB_mle]
-
 /-- The `Y` lane sumcheck's family (2 rounds over the lane `m` of `Y`). -/
 noncomputable def G2 (rho pt : List E) (acc : List E) : E :=
   cubeSum (fun mpt ↦ eqMaskedE rho pt * ∑ q ∈ range 64,
     (∑ m ∈ range 4, eqAt mpt m * padWeightE lam zeta m q) *
       (∑ m ∈ range 4, eqAt mpt m * ysl h ys col pt m q)) 2 acc
-
 theorem G2_plain {β : Type} (cq : β → ℕ → K) (rho pt : List E) :
     PlainFamily (fun q acc ↦ G2 h ys (cq q) lam zeta rho pt acc) 2 2 :=
   cube_plainFamily _ 2 fun _ pre post ↦ PolyLE.const_mul (PolyLE.sum _ fun _ _ ↦
     polyLE_mle_mul _ _ _ _ pre post) _
-
 theorem G2_nil (rho pt : List E) :
     G2 h ys col lam zeta rho pt [] = eqMaskedE rho pt *
       ∑ m ∈ range 4, ∑ q ∈ range 64, padWeightE lam zeta m q * ysl h ys col pt m q := by
@@ -451,53 +390,36 @@ theorem G2_nil (rho pt : List E) :
   have e2 := sum_eqAt_bitsE hm' (fun m' ↦ ysl h ys col pt m' q)
   rw [show (2 : ℕ) ^ 2 = 4 from rfl] at e1 e2
   rw [e1, e2]
-
 theorem G2_end (rho pt : List E) {mu : List E} (hmu : mu.length = 2) :
     G2 h ys col lam zeta rho pt mu = eqMaskedE rho pt * ∑ q ∈ range 64,
       wtE lam zeta mu q * ∑ m ∈ range 4, eqAt mu m * ysl h ys col pt m q := by
   rw [G2, cubeSum_full _ hmu]
   rfl
-
 end Lvm.KG
 end
--- ===== end of `LvmChainTableLinkMath` =====
-
--- ===== merged from `LvmChainTableLink` (GOLF module merge: `LvmChainTableLink.lean` is now a stub importing `LvmSpongeTableLink`) =====
 section
--- New for lvm (WP-8): the CH link as a doom specification (BLUEPRINT §4.1, §7.2 `linkSpec`). The
--- sumcheck with a riding zero test (`sumcheckZSpec`) is leanVM's `sumcheckSpec` (`LvmKeccakRounds`)
--- with the zero test of `zeroOn_escape` carried along the rounds.
-
 /-!
 # The `CH` link
-
 `chLinkProg` is V_S's phase 5 (`LvmDecide`, with `M3.v0`'s `chShiftTarget0`, `chSc2Target0`,
 `chLink0`) on leanVM's DSL, read for read and sample for sample:
-
 ```
 chal ← h + 9 challenges (ρ, λ, ζ);  shift ← h plain rounds of degree 2 on chShiftTarget;
 inS ← 64 scalars;  ringIn ← ringSwitch (ρ', λ, 0, 0, 0) inS;
 sc2 ← 2 plain rounds on chSc2Target;  yS ← 64 scalars;  ringY ← ringSwitch (ρ', μ, sel(ys/4)) yS;
 5 challenges (unused);  require sc2.2 = Eq'(ρ, ρ')·Σ_q W̃(μ, q)·yS_q
 ```
-
 **`chLinkSpec`**: from doom of `LinkBits ∧ ConstLanes ∧ R` (the link `in_{x+1} = Pad43(Y_x)` on every
 row but the last, A9) to doom of the two ring claims (`RingColTrue`), the 17 constant-lane claims
 at `ρ'` (`ConstClaims`) and `R`. Groups: `ρλζ`, `(h + 9)·L₀/|E|` (lead); each shift round
 `L₀·2/|E|`, the constant lanes' zero test riding on the same challenges; each ring switch
 `6·L₀/|E|`; each `Y`-lane round `L₀·2/|E|`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.KG
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.KeccakGkr
 open LeanVM.Protocol.EndToEnd LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset
 open scoped ENNReal
-
 /-! ## The program -/
-
 /-- What the `CH` link returns. -/
 structure ChLinkOut where
   /-- `ρ ‖ λ ‖ ζ`. -/
@@ -514,7 +436,6 @@ structure ChLinkOut where
   yS : List E
   /-- Their ring switch. -/
   ringY : E × (List E → E)
-
 /-- **The `CH` link** (V_S phase 5, `M3.v0`). -/
 def chLinkProg (h ys : ℕ) : VerifierProgram ChLinkOut :=
   VerifierProgram.sampleChallenges (h + 9) >>= fun chal ↦
@@ -528,15 +449,11 @@ def chLinkProg (h ys : ℕ) : VerifierProgram ChLinkOut :=
   VerifierProgram.require (sc2.2 = eqMaskedE (chRho h chal) shift.1 *
     ∑ q ∈ range 64, wtE (chLam h chal) (chZeta h chal) sc2.1 q * yS.getD q 0) >>= fun _ ↦
   VerifierProgram.ret ⟨chal, shift, inS, ringIn, sc2, yS, ringY⟩
-
 /-- Characteristic two moves a summand across. -/
 theorem char2_move {a b c : E} (h : a + b = c) : a = b + c := by
   linear_combination h - b * CharTwo.two_eq_zero (R := E)
-
 /-! ## A sumcheck with a riding zero test -/
-
 variable {β : Type} {C : List Ev → Set β}
-
 /-- The escape of a round's challenge when a zero test rides on it. -/
 theorem zplain_escape {F : β → List E → E} {d N : ℕ} (hF : PlainFamily F d N) (hd : 1 ≤ d)
     (κ : β → ℕ → E) (nZ : ℕ) (R : β → Prop) {acc msg : List E} (hacc : acc.length < N)
@@ -554,9 +471,7 @@ theorem zplain_escape {F : β → List E → E} {d N : ℕ} (hF : PlainFamily F 
       (plain_escape hF (fun _ ↦ True) hacc hdm q hm)
   · exact (avgE_mono fun c ↦ indE_mono fun hc ↦ hc.2.1).trans
       ((zeroOn_escape (κ q) haccZ hZ).trans (errE_mono hd))
-
 variable [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- **Plain sumcheck rounds with a riding zero test** (leanVM's `sumcheckSpec` with
 `ZeroOn (κ q) acc nZ` carried): from doom of `claim = F q acc ∧ ZeroOn κ acc ∧ R` to doom of
 `final = F q (acc ++ point) ∧ ZeroOn κ (acc ++ point) ∧ R`; each challenge at `L₀·d/|E|`. -/
@@ -598,7 +513,6 @@ noncomputable def sumcheckZSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤
         exact (Spec.ret (c :: res.1, res.2)).mono
           (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- Challenges nobody uses keep doom; the lead is the follower's. -/
 noncomputable def samplesKeep (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (A : β → Prop)
     (n : ℕ) : Spec (VerifierProgram.sampleChallenges n) (Doomed C A) (fun _ h ↦ Doomed C A h)
@@ -606,15 +520,12 @@ noncomputable def samplesKeep (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L
   (doomSampleN hst hcard (fun _ q ↦ A q) (fun _ ↦ 0)
       (fun _ q hq ↦ avgE_le_of_le fun _ ↦ (indE_of_not hq).le) n []).mono (fun _ h ↦ h)
     (fun _ _ h ↦ h.2) le_rfl (by simp) le_rfl
-
 /-! ## The specification -/
-
 /-- The postcondition of the `CH` link. -/
 def ChLinkPost (h : ℕ) (col : β → ℕ → K) (R : β → Prop) (out : ChLinkOut) (hist : List Ev) :
     Prop :=
   out.shift.1.length = h ∧ Doomed C (fun q ↦ RingColTrue h (col q) out.ringIn ∧
     RingColTrue h (col q) out.ringY ∧ ConstClaims h (col q) out.shift.1 ∧ R q) hist
-
 /-- **The `CH` link**, round by round: from doom of the link (`LinkBits`, `ConstLanes`) and `R` to
 doom of the two ring-switched slice claims, the 17 constant-lane claims at `ρ'`, and `R`. -/
 noncomputable def chLinkSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (h ys : ℕ)
@@ -712,14 +623,10 @@ noncomputable def chLinkSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       else Spec.dead.mono (fun _ hd ↦ hi hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Lvm.KG
 end
--- ===== end of `LvmChainTableLink` =====
-
 /-!
 # The `KS` sponge link
-
 For every row `i < 2^hk` and lane `l < 25`: `in_i[l] = cont_i·Y_{i−1}[l] + [l < 17]·Msg_l[i]`, where
 `Msg_l[i]` is `C_rec`'s stream column `M_l` below the split `s = 2^hk − 2^xl` and `C_main`'s `X_l` (17 columns
 of `2^xl` rows) from it, and `cont_i = [i ∈ rows]` (V_S's `contRows`, `0 ∉ rows`). This is
@@ -727,53 +634,39 @@ of `2^xl` rows) from it, and `cont_i = [i ∈ rows]` (V_S's `contRows`, `0 ∉ r
 split 15,360 and the selector `x₁₃x₁₂x₁₁x₁₀`; v1's layout is `xl = hk − 1`, split `2^(hk−1)`, selector `x_{hk−1}`.)
 The rows from the split are the subcube whose coordinates `xl … hk − 1` are all one, so their weight at `ρ'`
 is `sel(ρ') · eq(ρ'_{<xl}, ·)` with `sel(ρ') = Π_{j ≥ xl} ρ'_j` (`selX`, `eqAt_split`).
-
 `ksLinkProg` is V_S's phase 7, read for read:
-
 ```
 kchal ← hk + 5 challenges (ρ, λ);  kshift ← hk plain rounds of degree 2 on the claim 0;
 vals ← 4 scalars (Y_ω(ρ'), in_ω(ρ'), M_ω(ρ') on the rows below the split, X_ω(ρ'_{<xl}));
 require f = Sc(ρ, ρ')·Y_ω + eq(ρ, ρ')·(in_ω + M_ω + sel(ρ')·X_ω)
 ```
-
 **`ksLinkSpec`**: from doom of `SpongeLink ∧ R` to doom of the four combined claims (`KsClaims`)
 and `R`. `contShiftE_eq` proves V_S's `contShift` (a sum over the rows of `cont`) is the shifted
 kernel's extension. Groups: `ρλ`, `(hk + 5)·L₀/|E|`; each round `L₀·2/|E|`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.KG
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.KeccakGkr
 open LeanVM.Protocol.EndToEnd LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete
 open Finset
 open scoped ENNReal
-
 /-! ## V_S's formulas over `E` -/
-
 /-- V_S's `contShift`: `Sc(ρ, ρ') = Σ_{i ∈ rows} eq(ρ, i)·eq(ρ', i − 1)`. -/
 def contShiftE (rows : List ℕ) (rho rho' : List E) : E :=
   (rows.map fun i ↦ eqAt rho i * eqAt rho' (i - 1)).sum
-
 /-- The message lane `l` of row `i`: `M` below the split `s`, `X` (indexed from the split) from it. -/
 def ksMsg (s : ℕ) (M X : ℕ → ℕ → K) (i l : ℕ) : K := if i < s then M i l else X (i - s) l
-
 /-- The split of `2^hk` rows when `X` has `2^xl`: `2^hk − 2^xl`. -/
 def ksSplitN (hk xl : ℕ) : ℕ := 2 ^ hk - 2 ^ xl
-
 theorem ksSplitN_add {hk xl : ℕ} (hxl : xl ≤ hk) : ksSplitN hk xl + 2 ^ xl = 2 ^ hk := by
   have := Nat.pow_le_pow_right two_pos hxl
   unfold ksSplitN; (clear * - this; omega)
-
 /-- **V_S's selector** of the rows from the split: `Π_{j ≥ xl} ρ'_j`. -/
 def selX (xl : ℕ) (pt : List E) : E := (pt.drop xl).prod
-
 /-- **The sponge link** on every row (`SpongeRel.link`, `cont i = [i ∈ rows]`). -/
 def SpongeLink (hk : ℕ) (rows : List ℕ) (ks : ℕ → K) (Y msg : ℕ → ℕ → K) : Prop :=
   ∀ i < 2 ^ hk, ∀ l < 25,
     ks (i + 2 ^ hk * l) = (if i ∈ rows then Y (i - 1) l else 0) + (if l < 17 then msg i l else 0)
-
 /-- **The `KS` link** (V_S phase 7, `M3.v0`; `X` on `2^xl` rows). -/
 def ksLinkProg (hk xl : ℕ) (rows : List ℕ) :
     VerifierProgram (List E × (List E × E) × List E) :=
@@ -785,7 +678,6 @@ def ksLinkProg (hk xl : ℕ) (rows : List ℕ) :
       eqEval (kchal.take hk) kshift.1 * (vals.getD 1 0 + vals.getD 2 0 +
         selX xl kshift.1 * vals.getD 3 0)) >>= fun _ ↦
   VerifierProgram.ret (kchal, kshift, vals)
-
 /-- **The four combined claims** at `ρ'` (V_S's `yC`, `inC`, `mC`, `xC`): `M`'s on the rows below the split
 (`eq(ρ', ·)` cut at `2^hk − 2^xl`), `X`'s at `ρ'_{<xl}`. -/
 def KsClaims (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam rho' vals : List E) : Prop :=
@@ -793,12 +685,9 @@ def KsClaims (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam rho
   vals.getD 1 0 = ∑ l ∈ range 25, eqAt lam l * stepMle hk rho' (fun x ↦ ks (x + 2 ^ hk * l)) ∧
   vals.getD 2 0 = ∑ l ∈ range 17, eqAt lam l * ∑ x ∈ range (ksSplitN hk xl), eqAt rho' x * ofK (M x l) ∧
   vals.getD 3 0 = ∑ l ∈ range 17, eqAt lam l * stepMle xl (rho'.take xl) (fun x ↦ X x l)
-
 /-! ## `contShift` is the shifted kernel's extension -/
-
 /-- The shifted continuation kernel on the cube: `Sc(ρ, k) = [k + 1 ∈ rows]·eq(ρ, k + 1)`. -/
 def scK (rows : List ℕ) (rho : List E) (k : ℕ) : E := if k + 1 ∈ rows then eqAt rho (k + 1) else 0
-
 theorem contShiftE_eq (n : ℕ) {rows : List ℕ} (hnd : rows.Nodup)
     (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ n) (rho rho' : List E) :
     contShiftE rows rho rho' = ∑ k ∈ range (2 ^ n), eqAt rho' k * scK rows rho k := by
@@ -823,11 +712,8 @@ theorem contShiftE_eq (n : ℕ) {rows : List ℕ} (hnd : rows.Nodup)
     have := hrows i (List.mem_toFinset.1 hi)
     simp only [show i - 1 + 1 = i by (clear * - this; omega)]
     ring
-
 /-! ## The zero test and the sumcheck family -/
-
 variable (hk xl : ℕ) (rows : List ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam : List E)
-
 /-- The sponge link's zero-test table on `hk + 5` bits: row low, lane high. -/
 def ksDelta (w : ℕ) : E :=
   if w / 2 ^ hk < 25 then
@@ -835,14 +721,10 @@ def ksDelta (w : ℕ) : E :=
       (if w % 2 ^ hk ∈ rows then ofK (Y (w % 2 ^ hk - 1) (w / 2 ^ hk)) else 0) +
       (if w / 2 ^ hk < 17 then ofK (ksMsg (ksSplitN hk xl) M X (w % 2 ^ hk) (w / 2 ^ hk)) else 0)
   else 0
-
 theorem ofK_add' (a b : K) : ofK (a + b) = ofK a + ofK b := map_add (algebraMap K E) a b
-
 theorem ofK_zero' : ofK (0 : K) = 0 := map_zero (algebraMap K E)
-
 theorem char2_sum3 {a b c : E} (h : a + b + c = 0) : a = b + c := by
   linear_combination h - (b + c) * CharTwo.two_eq_zero (R := E)
-
 /-- A vanishing table is the sponge link. -/
 theorem spongeLink_of_zero (hz : ZeroOn (ksDelta hk xl rows ks Y M X) [] (hk + 5)) :
     SpongeLink hk rows ks Y (ksMsg (ksSplitN hk xl) M X) := by
@@ -858,26 +740,22 @@ theorem spongeLink_of_zero (hz : ZeroOn (ksDelta hk xl rows ks Y M X) [] (hk + 5
   apply ofK_injective'
   rw [ofK_add', apply_ite ofK, apply_ite ofK, ofK_zero']
   exact char2_sum3 this
-
 /-- `Y_ω(k)`, `in_ω(k)`, `Msg_ω(k)`: the lanes combined by `eq(λ, ·)`. -/
 def yOm (k : ℕ) : E := ∑ l ∈ range 25, eqAt lam l * ofK (Y k l)
 /-- `in_ω(k)`. -/
 def inOm (k : ℕ) : E := ∑ l ∈ range 25, eqAt lam l * ofK (ks (k + 2 ^ hk * l))
 /-- `Msg_ω(k)`. -/
 def msgOm (k : ℕ) : E := ∑ l ∈ range 17, eqAt lam l * ofK (ksMsg (ksSplitN hk xl) M X k l)
-
 /-- The `KS` link sumcheck's family. -/
 noncomputable def Fks (rho acc : List E) : E :=
   cubeSum (fun pt ↦ (∑ k ∈ range (2 ^ hk), eqAt pt k * scK rows rho k) *
       (∑ k ∈ range (2 ^ hk), eqAt pt k * yOm Y lam k) +
     (∑ k ∈ range (2 ^ hk), eqAt pt k * eqAt rho k) *
       (∑ k ∈ range (2 ^ hk), eqAt pt k * (inOm hk ks lam k + msgOm hk xl M X lam k))) hk acc
-
 theorem Fks_plain {β : Type} (kq : β → ℕ → K) (Yq Mq Xq : β → ℕ → ℕ → K) (rho : List E) :
     PlainFamily (fun q acc ↦ Fks hk xl rows (kq q) (Yq q) (Mq q) (Xq q) lam rho acc) 2 hk :=
   cube_plainFamily _ hk fun _ pre post ↦ PolyLE.add (polyLE_mle_mul _ _ _ _ pre post)
     (polyLE_mle_mul _ _ _ _ pre post)
-
 /-- One row of the table, its lanes combined by `eq(λ, ·)`. -/
 theorem ksDelta_row (hl : lam.length = 5) {x : ℕ} (hx : x < 2 ^ hk) :
     ∑ o ∈ range (2 ^ lam.length), eqAt lam o * ksDelta hk xl rows ks Y M X (x + 2 ^ hk * o) =
@@ -905,7 +783,6 @@ theorem ksDelta_row (hl : lam.length = 5) {x : ℕ} (hx : x < 2 ^ hk) :
       Finset.sum_eq_zero (s := range 8) fun o _ ↦ if_neg (by (clear * -; omega)), add_zero]
     exact Finset.sum_congr rfl fun o ho ↦ if_pos (Finset.mem_range.1 ho)
   rw [hY, hM, inOm, add_assoc]
-
 /-- **The zero test at `(ρ, λ)` is the claim `0`.** -/
 theorem ks_zero_of_claim (h0 : 0 ∉ rows) (hrows : ∀ i ∈ rows, i < 2 ^ hk) {kchal : List E}
     (hc : kchal.length = hk + 5)
@@ -951,9 +828,7 @@ theorem ks_zero_of_claim (h0 : 0 ∉ rows) (hrows : ∀ i ∈ rows, i < 2 ^ hk) 
     split_ifs <;> simp
   rw [hshift, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun x _ ↦ by ring
-
 /-! ## The end of the sumcheck -/
-
 /-- `eq` at the all-ones index of a point is the product of its coordinates. -/
 theorem eqAt_ones : ∀ pt : List E, eqAt pt (2 ^ pt.length - 1) = pt.prod
   | [] => by simp
@@ -967,7 +842,6 @@ theorem eqAt_ones : ∀ pt : List E, eqAt pt (2 ^ pt.length - 1) = pt.prod
       rw [e, Nat.add_mul_div_left _ _ (by decide), hM, Nat.add_sub_cancel, show 1 / 2 = 0 from rfl,
         Nat.zero_add]
     rw [eqAt_cons, List.length_cons, List.prod_cons, pow_succ, hm, hd, eqAt_ones rs, if_pos rfl]
-
 /-- **A row from the split**: `eq(pt, 2^hk − 2^xl + j) = eq(pt_{<xl}, j)·sel(pt)`. -/
 theorem eqAt_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List E} (hpt : pt.length = hk) {j : ℕ}
     (hj : j < 2 ^ xl) : eqAt pt (ksSplitN hk xl + j) = eqAt (pt.take xl) j * selX xl pt := by
@@ -984,7 +858,6 @@ theorem eqAt_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List E} (hpt : pt.lengt
   conv_lhs => rw [← List.take_append_drop xl pt]
   rw [eqAt_append, ht, hw, eqAt_mod (pt.take xl), ht, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hj,
     Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hj, zero_add, ← hd, eqAt_ones, selX]
-
 /-- **The messages split at `2^hk − 2^xl`**: `M` on the rows below, `X` (its `xl` low coordinates) times the
 selector on the rows from it. -/
 theorem msgOm_mle (hxl : xl ≤ hk) {pt : List E} (hpt : pt.length = hk) :
@@ -1002,7 +875,6 @@ theorem msgOm_mle (hxl : xl ≤ hk) {pt : List E} (hpt : pt.length = hk) :
     simp only [msgOm, ksMsg, if_neg (show ¬ ksSplitN hk xl + j < ksSplitN hk xl by (clear * -; omega)),
       Nat.add_sub_cancel_left, eqAt_split hxl hpt hj']
     ring
-
 /-- **The cut at the split** (char 2): the extension over all `2^hk` rows plus `sel(pt)` times the rows from the
 split at `pt_{<xl}` is the extension over the rows below the split (V_S's `M` claim, KS14). -/
 theorem cut_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List E} (hpt : pt.length = hk) (F : ℕ → E) :
@@ -1018,7 +890,6 @@ theorem cut_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List E} (hpt : pt.length
       exact CharTwo.add_self_eq_zero _
   rw [show range (2 ^ hk) = range (ksSplitN hk xl + 2 ^ xl) by rw [ksSplitN_add hxl],
     Finset.sum_range_add, Finset.mul_sum, add_assoc, ← Finset.sum_add_distrib, hz, add_zero]
-
 /-- **The `KS` link sumcheck's end** at `ρ'`, in V_S's closed forms. -/
 theorem Fks_end (hxl : xl ≤ hk) (hnd : rows.Nodup) (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hk)
     {rho pt : List E} (hr : rho.length = hk) (hpt : pt.length = hk) :
@@ -1051,11 +922,8 @@ theorem Fks_end (hxl : xl ≤ hk) (hnd : rows.Nodup) (hrows : ∀ i ∈ rows, 1 
     msgOm_mle hk xl M X lam hxl hpt, hm, hm]
   simp only [stepMle]
   ring
-
 /-! ## The specification -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- **The `KS` sponge link**, round by round: from doom of the sponge link and `R` to doom of the
 four combined claims at `ρ'` and `R`. Lead `(hk + 5)·L₀/|E|`. -/
 noncomputable def ksLinkSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (hk xl : ℕ)
@@ -1098,5 +966,4 @@ noncomputable def ksLinkSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
         le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Lvm.KG

@@ -1,6 +1,3 @@
--- New for lvm6 (WP SPH): the sponge phase `SP.spongePhase6` meets ASM's obligations: its doom transfer
--- `Stmt.spongeSpec6` (K1's `spongeSpec6` for the caller and core, season 1's `ksLinkSpecE2` for the
--- link), `PhasesFollow.sponge` against `Shape.spongePart`, and `Stmt.noCommit`.
 import Lvm6SpProg
 import Lvm6PlaceSp
 import Lvm6AsmSpec
@@ -12,10 +9,8 @@ import Lvm6KS6
 import LvmE2VKS
 import Lvm6MultiaffPhases
 import Lvm6MultiaffSponge
-
 /-!
 # The sponge phase: specification, schedule, no commitment
-
 * Placements on the stack (FORMAT6 v2.6 §6.3, §6.5, §T; P17-freeze §3.3 with `X` at slot 42): `spOf q` (the
   sponge block `SP`, slots 34–35, from `2^19·17`), `yOf q ℓ` (`Y`'s lane `ℓ`, slot 40), `mOf q` (the stream words
   of slot 33, `17x + ℓ + 2^18·33`), `xOf q` (`X`, slot 42, words `ℓ·2^10 + i`). **`placements_place17`**: each is
@@ -34,32 +29,23 @@ import Lvm6MultiaffSponge
 * **`phases6_follows`**, **`phases6_specs`**: ASM's `PhasesFollow` and `PhaseSpecs` for `phases6` from
   the typed, ring and opening owners' facts only (commitment, tree and sponge are discharged here).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.SP
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
 open LeanVM.Protocol.KeccakGkr (RegionValid)
 open Lvm.E2V Lvm6.K
 open Lvm.ASM (εS)
 open Finset
-
 /-! ## Placements and the sponge relation -/
-
 /-- The sponge block `SP` (slots 34–35, `2^19` words from `2^19·17`; its word `x + 2^13·ℓ`). -/
 def spOf (q : Stack) (x : ℕ) : K := q (x + 2 ^ 19 * 17)
-
 /-- `Y`'s lane `l` at row `x` (slot 40, word `x + 2^13·l`). -/
 def yOf (q : Stack) (l x : ℕ) : K := q (x + 2 ^ 13 * (40 * 32 + l))
-
 /-- The message lanes below the split: stream word `17x + l` (slot 33, `2^18` words). -/
 def mOf (q : Stack) (x l : ℕ) : K := q (17 * x + l + 2 ^ 18 * 33)
-
 /-- `X(i, l)`, the message lanes from the split (slot 42, word `l·2^10 + i`). -/
 def xOf (q : Stack) (i l : ℕ) : K := q (i + 2 ^ 10 * (42 * 2 ^ 8 + l))
-
 /-- **The placements are the record's** (`place17`): `SP` at `spOff`, `Y`'s lane `ℓ` at `2^yLog·(yIdx + ℓ)`, the
 stream at `recOff`, `X`'s lane `ℓ` at `2^xLog·(xIdx + ℓ)`; `SP`'s lane `ℓ` (claim 43) at `2^yLog·(spIdx + ℓ)`. -/
 theorem placements_place17 (q : Stack) :
@@ -77,25 +63,20 @@ theorem placements_place17 (q : Stack) :
   · rw [yOf, hyl, hy]
   · rw [mOf, hrec]; norm_num
   · rw [xOf, hxl, hx]
-
 /-- The sponge link on the stack (season 1's `SpongeLink` over `contRows6`). -/
 def LinkRel (q : Stack) : Prop :=
   Lvm.KG.SpongeLink 13 contRows6 (spOf q) (fun i l ↦ yOf q l i)
     (Lvm.KG.ksMsg (Lvm.KG.ksSplitN 13 10) (mOf q) (xOf q))
-
 /-- **The sponge relation** of the stack (`ASM`'s `SGood`). -/
 def SGood6 (q : Stack) : Prop :=
   RegionValid 13 (spOf q) ∧ Lvm.KG.OutRel 13 25 (spOf q) (yOf q) ∧ LinkRel q
-
 /-! ## The continuation rows -/
-
 /-- The continuation rows of any placement lie in `[1, 2^13)` when the row ranges end below `2^13`. -/
 theorem contRowsP_bounds (pl : Place) (hB : pl.B ≤ 2 ^ 13) (hK₁ : pl.K₁ + 32 ≤ 2 ^ 13)
     (hK₂ : pl.K₂ + 32 ≤ 2 ^ 13) : ∀ i ∈ contRowsP pl, 1 ≤ i ∧ i < 2 ^ 13 := by
   intro i hi
   simp only [contRowsP, List.mem_append, List.mem_map, List.mem_range] at hi
   rcases hi with (⟨a, ha, rfl⟩ | ⟨a, ha, rfl⟩) | ⟨a, ha, rfl⟩ <;> omega
-
 /-- The continuation rows of any placement are distinct when the three row ranges are in order. -/
 theorem contRowsP_nodup (pl : Place) (h₁ : pl.B ≤ pl.K₁ + 1) (h₂ : pl.K₁ + 31 ≤ pl.K₂) :
     (contRowsP pl).Nodup := by
@@ -116,36 +97,28 @@ theorem contRowsP_nodup (pl : Place) (h₁ : pl.B ≤ pl.K₁ + 1) (h₂ : pl.K�
     simp only [List.mem_append, List.mem_map, List.mem_range] at ha hb
     obtain ⟨y, hy, rfl⟩ := hb
     rcases ha with ⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩ <;> omega
-
 theorem contRows6_bounds : ∀ i ∈ contRows6, 1 ≤ i ∧ i < 2 ^ 13 := by
   rw [contRows6_eq]
   exact contRowsP_bounds place17 (by decide) (by decide) (by decide)
-
 theorem contRows6_nodup : contRows6.Nodup := by
   rw [contRows6_eq]
   exact contRowsP_nodup place17 (by decide) (by decide)
-
 /-! ## Claims at `m` variables -/
-
 theorem stepMleF_eq (w : ℕ) (pt : List E2) (f : ℕ → K) : stepMleF w pt f = stepMleK w pt f := rfl
-
 theorem eqPtN {m : ℕ} {p : List E2} (hp : p.length = m) (x : ℕ) : eqPt p (boolPt m x) = eqAtF p x := by
   have e := K.eqPt_boolPt p x
   rwa [hp] at e
-
 theorem stepMleN {m : ℕ} {p : List E2} (hp : p.length = m) (q : Stack) :
     ∑ x : Fin (2 ^ m), eqPt p (boolPt m x) * algebraMap K E2 (q x) = stepMleK m p q := by
   rw [Fin.sum_univ_eq_sum_range (fun x ↦ eqPt p (boolPt m x) * algebraMap K E2 (q x))]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
   rw [eqPtN hp]
-
 /-- A point claim at `m` variables. -/
 theorem pt_holds {m : ℕ} {p : List E2} (hp : p.length = m) {v : E2} {q : Stack}
     (hH : StackClaim6.Holds m (fun pt ↦ eqPt p pt, v) q) : stepMleK m p q = v := by
   unfold StackClaim6.Holds at hH
   dsimp only at hH
   rw [← hH, stepMleN hp]
-
 /-- A combination of point claims at `m` variables. -/
 theorem sum_holds {m : ℕ} {ι : Type} (s : Finset ι) (a : ι → E2) (p : ι → List E2)
     (hp : ∀ i ∈ s, (p i).length = m) {v : E2} {q : Stack}
@@ -159,7 +132,6 @@ theorem sum_holds {m : ℕ} {ι : Type} (s : Finset ι) (a : ι → E2) (p : ι 
   refine Finset.sum_congr rfl fun i hi ↦ ?_
   rw [← stepMleN (hp i hi), Finset.mul_sum]
   exact Finset.sum_congr rfl fun x _ ↦ by ring
-
 /-- **A block claim**: the high coordinates are the block index's bits. -/
 theorem sum_block {h k o : ℕ} {a : List E2} (ha : a.length = h) (ho : o < 2 ^ k) (G : ℕ → E2) :
     ∑ n ∈ range (2 ^ (h + k)), eqAtF (a ++ bitsF o k) n * G n =
@@ -168,21 +140,17 @@ theorem sum_block {h k o : ℕ} {a : List E2} (ha : a.length = h) (ho : o < 2 ^ 
   rw [bitsF_length] at e
   rw [e]
   exact sum_eqAtF_bitsF ho (fun o ↦ ∑ x ∈ range (2 ^ h), eqAtF a x * G (x + 2 ^ h * o))
-
 theorem blockN {m h k o : ℕ} {a : List E2} (ha : a.length = h) (hk : h + k = m) (ho : o < 2 ^ k)
     (q : ℕ → K) : stepMleK m (a ++ bitsF o k) q = stepMleK h a (fun x ↦ q (x + 2 ^ h * o)) := by
   unfold stepMleK
   rw [← hk]
   exact sum_block ha ho (fun n ↦ kF (q n))
-
 theorem stepMleK_bits {m w : ℕ} (hw : w < 2 ^ m) (q : ℕ → K) :
     stepMleK m (bitsF w m : List E2) q = kF (q w) := by
   unfold stepMleK
   exact sum_eqAtF_bitsF hw (fun n ↦ kF (q n))
-
 theorem ksSplit_eq : Lvm.KG.ksSplitN 13 10 = 7168 := by
   unfold Lvm.KG.ksSplitN; norm_num
-
 /-- **S's sponge claims give K1's and the link's** at `P17`'s 24 stack variables (lengths from the caller's and
 the link's output). -/
 theorem claims_of_holds {o : K.SpOut} (hs : K.SpongeShape 13 o) {lk : LinkOut}
@@ -255,11 +223,8 @@ theorem claims_of_holds {o : K.SpOut} (hs : K.SpongeShape 13 o) {lk : LinkOut}
         (List.mem_map.2 ⟨l, List.mem_range.2 hl, rfl⟩))))
     rw [blockN (m := 24) hr rfl (by norm_num; omega)] at h
     exact h
-
 /-! ## The doom transfer -/
-
 variable {β : Type} [Finite β] {C : List Ev → Set β}
-
 open Classical in
 /-- **The sponge body in season 1's doom shape**: K1's caller and core with the link relation
 carried, the link with the caller's claims carried, then the placement. -/
@@ -284,7 +249,6 @@ noncomputable def bodySpec (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1)
         ⟨(claims_of_holds hs hd.1 hH).1, (claims_of_holds hs hd.1 hH).2, hR⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **ASM's sponge obligation**: `Stmt.spongeSpec6 spongePhase6` with the relation `SGood6`. -/
 theorem spongeSpecS6 : Stmt.spongeSpec6 spongePhase6 (fun _ q ↦ SGood6 q) := by
   intro sh x
@@ -294,20 +258,16 @@ theorem spongeSpecS6 : Stmt.spongeSpec6 spongePhase6 (fun _ q ↦ SGood6 q) := b
     exact K.doomSpec_of fun {β} _ C hst hcard stk R ↦ ⟨bodySpec hst hcard stk R⟩
   · intro C R G _ _
     exact ⟨Spec.fail⟩
-
 /-! ## The schedule and no commitment -/
-
 theorem spongePart_P18 : P18.spongePart = QK.spItems 13 ++ QK.linkItems 13 := by
   simp only [Shape.spongePart, QK.spItems, QK.spCallerItems, QK.coreItems, QK.linkItems,
     List.append_assoc]
   rfl
-
 theorem spongeBody_follows (L : List V.Lev) :
     Follows spongeBody (opsOf L (QK.spItems 13 ++ QK.linkItems 13)) := by
   rw [opsOf_append, ← List.append_nil (opsOf L (QK.linkItems 13))]
   exact Follows.bind' (QK.spCaller6_follows L 13 (by norm_num)) fun _ ↦
     Follows.bind' (QK.ksLink_follows L 13 10 contRows6) fun _ ↦ rfl
-
 /-- **ASM's `PhasesFollow.sponge`**: the sponge phase follows `Shape.spongePart` at every shape. -/
 theorem spongePhase6_follows (sh : Shape) (x : Hdr) :
     Follows (spongePhase6 sh x) (opsOf sh.levs sh.spongePart) := by
@@ -316,7 +276,6 @@ theorem spongePhase6_follows (sh : Shape) (x : Hdr) :
   · rw [hs.2, spongePart_P18]
     exact spongeBody_follows sh.levs
   · trivial
-
 /-- **The sponge phase commits nothing.** -/
 theorem spongePhase6_noCommit (sh : Shape) (x : Hdr) : Stmt.noCommit (spongePhase6 sh x) := by
   have h : (spongePhase6 sh x).NoCommit := by
@@ -328,7 +287,6 @@ theorem spongePhase6_noCommit (sh : Shape) (x : Hdr) : Stmt.noCommit (spongePhas
         nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦ nc_ret _
     · trivial
   exact fun _ _ hl ↦ h.reach_commits hl
-
 /-- `PhasesFollow.sponge` for ASM's `phases6`. -/
 theorem phases6_sponge_follows
     (typed : Shape → Hdr → VerifierProgram (List StackClaim6))
@@ -336,7 +294,6 @@ theorem phases6_sponge_follows
     (whir : Shape → StackClaim6 → VerifierProgram Bool) (sh : Shape) (x : Hdr) :
     Follows ((phases6 typed ring whir).sponge sh x) (opsOf sh.levs sh.spongePart) :=
   spongePhase6_follows sh x
-
 /-- `PhaseSpecs.sponge` and `PhaseSpecs.ncSponge` for ASM's `phases6`. -/
 theorem phases6_sponge_spec
     (typed : Shape → Hdr → VerifierProgram (List StackClaim6))
@@ -345,7 +302,6 @@ theorem phases6_sponge_spec
     Stmt.spongeSpec6 (phases6 typed ring whir).sponge (fun _ q ↦ SGood6 q) ∧
       ∀ sh x, Stmt.noCommit ((phases6 typed ring whir).sponge sh x) :=
   ⟨spongeSpecS6, spongePhase6_noCommit⟩
-
 /-- **`PhasesFollow` for `phases6`** from the typed, ring and opening phases' facts. -/
 theorem phases6_follows {typed : Shape → Hdr → VerifierProgram (List StackClaim6)}
     {ring : Shape → List SliceClaim → List StackClaim6 → VerifierProgram StackClaim6}
@@ -355,7 +311,6 @@ theorem phases6_follows {typed : Shape → Hdr → VerifierProgram (List StackCl
     (hw : ∀ cl, Follows (whir sh cl) (opsOf sh.levs sh.openPart)) :
     PhasesFollow (phases6 typed ring whir) sh :=
   ⟨commit6_follows sh, treeProgS6_follows sh, spongePhase6_follows sh, hty, hr, hw⟩
-
 /-- **`PhaseSpecs` for `phases6`** (sponge relation `SGood6`) from the commitment's, typed, ring
 and opening phases' statements; the multiaffinity of the commitment's, tree's and sponge's claims is
 WP MA's (`commit6_ma`, `treeProgS6_ma`, `spongePhase6_ma`), the typed phases' a hypothesis (WP MA's
@@ -371,5 +326,4 @@ theorem phases6_specs {typed : Shape → Hdr → VerifierProgram (List StackClai
     PhaseSpecs (phases6 typed ring whir) I (fun _ q ↦ SGood6 q) TGood :=
   ⟨hc, treeSpecS6, spongeSpecS6, hty, hr, ho, hL, treeProgS6_noCommit, spongePhase6_noCommit,
     ncT, ncR, commit6_ma, treeProgS6_ma, spongePhase6_ma, maT⟩
-
 end Lvm6.SP

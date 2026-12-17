@@ -1,70 +1,47 @@
--- New for H6 (L2, shape B): the final union scheme of `P17` and shape B over the deployed scheme `schemeU`, its
--- knowledge certificate by cases (`kcert3`: the deployed `P17` certificate into the final relation off version 3,
--- shape B's on it), and the soundness of the final `S` branch `VScU3 VSB` (`VSB` on version 3, the deployed `VSc6`
--- otherwise) from shape B's obligations. `P17H` is dropped: its level-0 key `(22, 64)` collides with shape B's
--- (`levsB`, occupied words 46 vs 18), and the stream's last step is shape B. Version-2 statements fail the header
--- check (`schemeU1`), so the union scheme never accepts them. Off version 3 every step is the deployed argument
--- (`refA`, `extA`) through congruences; the extraction re-runs `final_law`/`final_good` at the final certificate.
 import Lvm6UnionBV
 import Lvm6UnionBCongr
 import Lvm6UnionSnd
 import Lvm6FormatP17B
-
 /-!
 # The final certificate (P17 + B)
-
 * `levs3` (`P17`'s and `levsB P17B`), **`schemeU1`** (`schemeU` whose check rejects version 2), `r3`,
   **`scheme3 Φ vk P₂ ok₂`** (`UB.mk3` over `schemeU1` at `isBH`), **`schemeBU Φ vk P₂ ok₂`**.
 * `caps3_P17`, `caps3_P17B` (kernel), `agree3A`, `agree3B`; **`V3_off`**, **`V3_v2`**, **`V3_on`**, `Ex3_off`, `Ex3_on`.
 * **`K1`** (the deployed `P17` certificate `kcertU` into the final relation, on `schemeU1`), **`K3`**, `εFS_K3`.
 * `ext_of_avail3`, **`extA3`**, **`sSoundU3_on`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.X (ExtSpec6 pick6 EX6D EX6 G6)
 open scoped NNReal ENNReal
-
 /-! ## The scheme -/
-
 /-- The final union's levels: `P17`'s, then shape B's (`levsB`; the colliding key `(19, 32)` agrees). -/
 def levs3 : List V.Lev := P17.levs ++ levsB P17B
-
 /-- **The deployed scheme without version 2**: `schemeU` whose header check rejects version-2 statements. -/
 def schemeU1 (Φ : Phases) (vk : Digest) : Scheme :=
   { schemeU Φ vk with ok := fun c x => !V.isFH x && (schemeU Φ vk).ok c x }
-
 /-- The final read widths: `sched6B P17B`'s on version 3, `schemeU`'s otherwise. -/
 def r3 (Φ : Phases) (vk : Digest) (x : List UInt8) : Option (ℕ → ℕ) :=
   if isBH x then some (V.rwOf (sched6B P17B)) else (schemeU Φ vk).rwX x
-
 /-- **The final union scheme**: `schemeU1 Φ vk` off version 3, the program `P₂` with the check `ok₂` on it. -/
 def scheme3 (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool) :
     Scheme :=
   UB.mk3 (schemeU1 Φ vk) isBH P₂ ok₂ (V.capOfL levs3) (V.occL levs3) (r3 Φ vk)
-
 /-- **Shape B's scheme in the union's statement format**: `levsB P17B`'s caps and occupied words, `sched6B P17B`'s
 widths. -/
 def schemeBU (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool) :
     Scheme :=
   UB.mkB (schemeU1 Φ vk) P₂ ok₂ (V.capOfL (levsB P17B)) (V.occL (levsB P17B))
     (fun _ => some (V.rwOf (sched6B P17B)))
-
 theorem caps3_P17 : capsAgree levs3 P17.levs (opsOf P17.levs (sched6 P17)) = true := by
   unfold levs3; decide +kernel
-
 theorem caps3_P17B : capsAgree levs3 (levsB P17B) (opsOf (levsB P17B) (sched6B P17B)) = true := by
   unfold levs3; decide +kernel
-
 section Agree
-
 variable (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
-
 /-- **Off versions 2 and 3, `scheme3` agrees with `schemeU1`** at `P17`'s committed shapes. -/
 theorem agree3A (x : List UInt8) (hb : isBH x = false) :
     Scheme.AgreeOn ((scheme3 Φ vk P₂ ok₂).atS x) ((schemeU1 Φ vk).atS x)
@@ -81,7 +58,6 @@ theorem agree3A (x : List UInt8) (hb : isBH x = false) :
     rfl
   cap ht w hm := ((capsAgree_mem caps3_P17 hm).1).trans (capsAgree_mem caps_P17_union hm).1.symm
   occ ht w hm := ((capsAgree_mem caps3_P17 hm).2).trans (capsAgree_mem caps_P17_union hm).2.symm
-
 /-- **On version 3, `scheme3` agrees with shape B's scheme** at `levsB P17B`'s committed shapes. -/
 theorem agree3B (x : List UInt8) (hb : isBH x = true) :
     Scheme.AgreeOn ((scheme3 Φ vk P₂ ok₂).atS x) ((schemeBU Φ vk P₂ ok₂).atS x)
@@ -97,19 +73,14 @@ theorem agree3B (x : List UInt8) (hb : isBH x = true) :
     rfl
   cap ht w hm := (capsAgree_mem caps3_P17B hm).1
   occ ht w hm := (capsAgree_mem caps3_P17B hm).2
-
 end Agree
-
 /-! ## Congruences -/
-
 theorem isBH_of_hdr {π : Proof} {x body : List UInt8} (e : V.hdr6 (toV P17) π = some (x, body)) :
     isBH x = isB π := by
   rw [hdr6_some e, isBH_take π 824 (by norm_num)]
-
 theorem isFH_of_hdr {π : Proof} {x body : List UInt8} (e : V.hdr6 (toV P17) π = some (x, body)) :
     V.isFH x = V.isF π := by
   rw [hdr6_some e, isFH_take π 824 (by norm_num)]
-
 /-- Every program commits at shapes in the trivial set. -/
 theorem commitsIn_true : ∀ p : VerifierProgram Bool, CommitsIn (fun _ _ => True) p
   | .ret _ => trivial
@@ -119,12 +90,10 @@ theorem commitsIn_true : ∀ p : VerifierProgram Bool, CommitsIn (fun _ _ => Tru
   | .grind _ k => commitsIn_true k
   | .commit _ _ k => ⟨trivial, commitsIn_true k⟩
   | .query _ _ k => fun r => commitsIn_true (k r)
-
 /-- `schemeU1` and `schemeU` agree everywhere but the header check. -/
 theorem agreeU1 (Φ : Phases) (vk : Digest) (x : List UInt8) :
     Scheme.AgreeOn ((schemeU1 Φ vk).atS x) ((schemeU Φ vk).atS x) (fun _ _ => True) :=
   ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
-
 /-- **Off version 2, `schemeU1`'s compiled verifier is `schemeU`'s.** -/
 theorem VU1_off (Φ : Phases) (vk c : Digest) (π : Proof) (hf : V.isF π = false) :
     (schemeU1 Φ vk).V c π = (schemeU Φ vk).V c π := by
@@ -141,7 +110,6 @@ theorem VU1_off (Φ : Phases) (vk c : Digest) (π : Proof) (hf : V.isF π = fals
     · refine congrArg (OProg.query _) (funext fun a₀ => congrArg (OProg.query _) (funext fun st => ?_))
       exact Scheme.runW_congr (agreeU1 Φ vk x) _ (commitsIn_true _) 0 st [] [] body (by simp)
     · rfl
-
 /-- **Off version 2, `schemeU1`'s specification extractor is `schemeU`'s.** -/
 theorem ExU1_off (Φ : Phases) (vk : Digest) {W' : Type} (ext : Digest → List UInt8 → List Ev → W') (c : Digest)
     (π : Proof) (L : Log) (hf : V.isF π = false) : (schemeU1 Φ vk).Ex ext c π L = (schemeU Φ vk).Ex ext c π L := by
@@ -159,7 +127,6 @@ theorem ExU1_off (Φ : Phases) (vk : Digest) {W' : Type} (ext : Digest → List 
       rw [Scheme.trun_congr (agreeU1 Φ vk x) L _ (commitsIn_true _) e₁.2 [] [] body [] (by simp)]
       try rfl
     · rfl
-
 /-- The deployed `P17` program commits at `P17`'s shapes on a version-1 statement. -/
 theorem commitsU1 (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (x : List UInt8)
     (hf : V.isFH x = false) :
@@ -167,7 +134,6 @@ theorem commitsU1 (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (x : 
   show CommitsIn _ ((schemeU Φ vk).P x)
   rw [schemeU_P, progU, shOf, hf]
   exact commitsIn_of_follows _ _ (prog6_sched Φ hF17 vk x) fun _ _ h => h
-
 theorem agreeOff (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) (π : Proof) (hb : isB π = false) (hf : V.isF π = false) :
     ∀ x body, (schemeU1 Φ vk).hdr π = some (x, body) → isBH x = false ∧ ∃ K : ℕ → ℕ → Prop,
@@ -176,13 +142,11 @@ theorem agreeOff (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (P₂ 
   have hxb : isBH x = false := by rw [isBH_of_hdr e]; exact hb
   have hxf : V.isFH x = false := by rw [isFH_of_hdr e]; exact hf
   exact ⟨hxb, _, commitsU1 Φ hF17 vk x hxf, agree3A Φ vk P₂ ok₂ x hxb⟩
-
 /-- **Off versions 2 and 3, `scheme3`'s compiled verifier is `schemeU`'s.** -/
 theorem V3_off (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) (c : Digest) (π : Proof) (hb : isB π = false) (hf : V.isF π = false) :
     (scheme3 Φ vk P₂ ok₂).V c π = (schemeU Φ vk).V c π :=
   (UB.V_mk3_off c π (agreeOff Φ hF17 vk P₂ ok₂ π hb hf)).trans (VU1_off Φ vk c π hf)
-
 /-- **Off versions 2 and 3, `scheme3`'s specification extractor is `schemeU`'s.** -/
 theorem Ex3_off (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) {W' : Type} (ext : Digest → List UInt8 → List Ev → W') (c : Digest)
@@ -192,7 +156,6 @@ theorem Ex3_off (Φ : Phases) (hF17 : PhasesFollow Φ P17) (vk : Digest) (P₂ :
     unfold scheme3
     exact UB.Ex_mk3_off ext c π L (agreeOff Φ hF17 vk P₂ ok₂ π hb hf)
   exact h1.trans (ExU1_off Φ vk ext c π L hf)
-
 /-- **On version 2, `scheme3` rejects** (its header check fails). -/
 theorem V3_v2 (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
     (c : Digest) (π : Proof) (hf : V.isF π = true) : (scheme3 Φ vk P₂ ok₂).V c π = OProg.ret false := by
@@ -208,7 +171,6 @@ theorem V3_v2 (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram
       show ((if isBH x = true then _ else (!V.isFH x && _)) && _) = false
       rw [hxb, hfx]; rfl
     rw [hpre]; rfl
-
 theorem agreeOn (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
     (ok₂ : Digest → List UInt8 → Bool) (hFB : ∀ x, isBH x = true → CommitsIn
       (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P₂ x)) (π : Proof) (hb : isB π = true) :
@@ -217,14 +179,12 @@ theorem agreeOn (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgr
   intro x body e
   have hxb : isBH x = true := by rw [isBH_of_hdr e]; exact hb
   exact ⟨hxb, _, hFB x hxb, agree3B Φ vk P₂ ok₂ x hxb⟩
-
 /-- **On version 3, `scheme3`'s compiled verifier is shape B's.** -/
 theorem V3_on (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
     (hFB : ∀ x, isBH x = true → CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P₂ x))
     (c : Digest) (π : Proof) (hb : isB π = true) :
     (scheme3 Φ vk P₂ ok₂).V c π = (schemeBU Φ vk P₂ ok₂).V c π :=
   UB.V_mk3_on c π (agreeOn Φ vk P₂ ok₂ hFB π hb)
-
 /-- **On version 3, `scheme3`'s specification extractor is shape B's.** -/
 theorem Ex3_on (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
     (hFB : ∀ x, isBH x = true → CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P₂ x))
@@ -232,14 +192,10 @@ theorem Ex3_on (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgra
     (scheme3 Φ vk P₂ ok₂).Ex ext c π L = (schemeBU Φ vk P₂ ok₂).Ex ext c π L := by
   unfold scheme3 schemeBU
   exact UB.Ex_mk3_on ext c π L (agreeOn Φ vk P₂ ok₂ hFB π hb)
-
 /-! ## The certificate -/
-
 section Snd
-
 variable (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (P₂ : List UInt8 → VerifierProgram Bool)
   (ok₂ : Digest → List UInt8 → Bool)
-
 /-- The deployed node theorem's extraction, into the final relation. -/
 theorem hext3 (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
     (hok : (schemeU (ΦU hB) vk).ok c x = true)
@@ -248,12 +204,10 @@ theorem hext3 (vk : Digest) {c : Digest} {x : List UInt8} {h : List Ev}
   have := extractU (VS := VSasm (V.Φ6 V.base6 hB)) (node6V_base6 hB) hok hE
   rw [← VSc6_asm hB] at this
   exact Rel_mono3 VSB vk c _ this
-
 /-- The deployed two-shape certificate (`kcertU` at the deployed phases) into the final relation. -/
 noncomputable def K0 (vk : Digest) : KCert (schemeU (ΦU hB) vk) (Rel (accV (VScU3 VSB) vk)) :=
   kcertU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB))
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hext3 hB VSB vk)
-
 set_option maxRecDepth 4000 in
 /-- **The deployed certificate on `schemeU1`** (its check is stronger, so extraction carries over). -/
 noncomputable def K1 (vk : Digest) : KCert (schemeU1 (ΦU hB) vk) (Rel (accV (VScU3 VSB) vk)) :=
@@ -263,21 +217,17 @@ noncomputable def K1 (vk : Digest) : KCert (schemeU1 (ΦU hB) vk) (Rel (accV (VS
       have h' : (!V.isFH x && (schemeU (ΦU hB) vk).ok c x) = true := hok
       simp only [Bool.and_eq_true] at h'
       exact h'.2) hr ha hB' hB'' hD⟩
-
 theorem εFS_K0 (vk : Digest) : Scheme.εFS (K0 hB VSB vk) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   εFS_kcertU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB))
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hext3 hB VSB vk)
-
 theorem K1_ε (vk : Digest) : (K1 hB VSB vk).ε = (K0 hB VSB vk).ε := rfl
 theorem K1_εB (vk : Digest) : (K1 hB VSB vk).εB = (K0 hB VSB vk).εB := rfl
 theorem K1_ext (vk : Digest) : (K1 hB VSB vk).ext = (K0 hB VSB vk).ext := rfl
 theorem K1_B (vk : Digest) : (K1 hB VSB vk).B = (K0 hB VSB vk).B := rfl
-
 /-- **The final knowledge certificate**: the deployed one off version 3, `KB` on it. -/
 noncomputable def K3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk))) :
     KCert (scheme3 (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)) :=
   UB.kcert3 (K1 hB VSB vk) KB
-
 /-- **The final error**: within `2^-128` when shape B's bounds are within the deployed certificate's. -/
 theorem εFS_K3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     (h1 : KB.ε ≤ (K0 hB VSB vk).ε) (h2 : KB.εB ≤ (K0 hB VSB vk).εB) :
@@ -285,7 +235,6 @@ theorem εFS_K3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel
   have h := εFS_K0 hB VSB vk
   unfold Scheme.εFS at h
   exact (UB.εFS_kcert3_le (K1 hB VSB vk) KB (le_of_eq (K1_ε hB VSB vk)) h1 (le_of_eq (K1_εB hB VSB vk)) h2).trans h
-
 /-- The final extraction map off version 3 is the deployed one's. -/
 theorem K3_ext_off (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     (c : Digest) (x : List UInt8) (h : List Ev) (hx : isBH x = false) :
@@ -298,7 +247,6 @@ theorem K3_ext_off (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (
     rw [K1_ext]; rfl
   unfold K3
   rw [e, e2]
-
 /-- **On an available log of the final certificate, a version-1 replay satisfies `ExtU`.** -/
 theorem ext_of_avail3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev} (hb : isB π = false) (hf : V.isF π = false)
@@ -324,7 +272,6 @@ theorem ext_of_avail3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂
     exact hBd (Or.inl hD)
   exact (SIU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB)) vk x).post
     (VerifierProgram.reach_nil_iff.2 hr) ha hD rfl
-
 /-- **Extraction off versions 2 and 3** at the final certificate (`extA`'s argument). -/
 theorem extA3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     (EX : Digest → Proof → Log → Option Wit)
@@ -363,7 +310,6 @@ theorem extA3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (
     have hk : X.hdrKey6 π = vk := hdrKey6_of_ExU hp
     rw [X.EX6D_out _ _ hS hD, hk]
     exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩
-
 /-- **Soundness of the final `S` branch with the guard on**, from the deployed extractor's `P17` side (searching
 under the final acceptance) and shape B's obligations: a certificate `KB` of `schemeBU` within the deployed bounds,
 the schedule `followsB`, the refinement `refB`, and the extraction `extB` on version 3. -/
@@ -398,7 +344,5 @@ theorem sSoundU3_on (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
       · rw [V3_v2 (ΦU hB) vk P₂ ok₂ c π hf] at hacc
         cases L <;> simp [OProg.runLog] at hacc
     · exact extB L c π hS hb hl hμ hacc
-
 end Snd
-
 end Lvm6.Cert

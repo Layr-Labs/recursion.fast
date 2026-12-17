@@ -1,37 +1,26 @@
--- New for P17F (LEAN stream, X): the fill block at the final shape `P17H` and the front's cells on the `schemeGM`
--- history (twin of `Lvm6XFill17`/`Lvm6XFill18`/`Lvm6XFrontIn`, namespace `Lvm6.XG`): `fillIR` copies the opening's
--- round challenges, high parts and final scalars into `FDep`'s cells; `fill_front`, `frontIn`.
 import Lvm6FXGFront
 import Lvm6FWFollow
-
 /-!
 # The fill block and the front's cells at `P17H`
-
 * `tails17` (`P17H`'s tails), `opsG`, **`opsDG_eq`** (`Whir.opsDG = opsG`), `ND = 4983`, `tlD`, `baseD`, `reqs`,
   `fillTab`, **`fillIR`**, `reqOK`, **`fill_ok`** (decided: the copies' ranges and distinct destinations, the requests'
   sources, the counts, 236 copies), `cost_fillIR`, `sizeIR_fillIR` (`≤ 4,960`).
 * `ev_at`, `n0_eq`, `req_smp`, `req_rd`, `fin_seg`, **`FrontSeg`**, **`RowsD`**, `frontSeg_of`, **`fillSt`**,
   **`fill_front`**, **`frontIn`** (as at `P17`, on the `schemeGM` history).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XG
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open LeanVM.Parameters (E E2 e2OfE)
 open Lvm6.X
 open Lvm6.Cert (schemeGM)
-
 /-! ## The fill block -/
-
 /-- **The tails at `P17H`**: `(nh, ht, ko, kq)` per level. -/
 def tails17 : ℕ → List Op
   | 0 => tailOps 6 21 32 17 10 0
   | 1 => tailOps 4 20 32 13 5 1
   | _ => tailOps 4 19 32 9 3 2
-
 /-- **The opening's operations of a four-level ladder** (`openOpsOf` with levels 0–2 then the final level 3, its
 openings at commitment 3). -/
 def openOpsOf4 (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ) : List Op :=
@@ -40,27 +29,20 @@ def openOpsOf4 (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : �
   ((List.replicate (rnd 2) roundOps).flatten ++ (tails 2 ++
   ((List.replicate (rnd 3) roundOps).flatten ++ (List.replicate nFin .rd ++
     ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 3] ++ sumOps nSum)))))))))
-
 /-- **The opening's operations at `P17H`** (final polynomial 68 scalars, 3 position draws, 6 tail rounds). -/
 def opsG : List Op := openOpsOf4 rndD tails17 68 2 6
-
 /-- **W1's opening at `P17H` (`opsDG`) is `opsG`.** -/
 theorem opsDG_eq : opsDG = opsG := rfl
-
 /-- The events of tail `i`. -/
 def tlD (i : ℕ) : ℕ := (tails17 i).length
-
 /-- Level `i`'s first event in the opening's log. -/
 def baseD : ℕ → ℕ
   | 0 => 0
   | i + 1 => baseD i + 7 * rndD i + tlD i
-
 /-- The opening's first event in the history at `P17H`. -/
 def ND : ℕ := 4983
-
 /-- `ND` is the history's events before the opening. -/
 theorem ND_eq' : ND = (opsOf P17H.levs (sched6 P17H)).length - opsG.length := by decide +kernel
-
 /-- **The requests** at `P17H`: `(event index, cell)`. -/
 def reqs : List (ℕ × ℕ) :=
   ((List.range 4).flatMap fun i ↦ (List.range (rndD i)).flatMap fun k ↦
@@ -68,33 +50,27 @@ def reqs : List (ℕ × ℕ) :=
   ((List.range 3).flatMap fun i ↦ (List.range (rndD i)).map fun k ↦
     (ND + baseD i + 7 * rndD i + k, FDep.hi i + 2 * k)) ++
   ((List.range 68).map fun k ↦ (ND + baseD 3 + 7 * 4 + k, FDep.s + 2 * k))
-
 /-- **The copies** at `P17H`. -/
 def fillTab : List (Bool × ℕ × ℕ) := reqs.flatMap fun r ↦ cpOf (srcsD.getD r.1 default) r.2
-
 /-- **The fill block** at `P17H`. -/
 def fillIR : XIR := cpsIR fillTab
-
 /-- A request's source at `P17H`: a draw inside the chain, or a 16-byte read of π, word-aligned. -/
 def reqOK (r : ℕ × ℕ) : Bool :=
   match srcsD.getD r.1 default with
   | .smp p => decide (p < nCh6 P17H)
   | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pzG)
   | _ => false
-
 /-- The decided facts of the copies. -/
 theorem fillTab_facts : fillTab.all (cpOK 33554432 67108864) = true ∧
     sortedLt (fillTab.map fun e ↦ e.2.2) = true ∧ reqs.all reqOK = true ∧ fillTab.length = 236 ∧
     0 < opsG.length ∧ opsG.length ≤ (opsOf P17H.levs (sched6 P17H)).length := by
   decide +kernel
-
 /-- **The fill block's static facts at `P17H`.** -/
 theorem fill_ok : fillTab.all (cpOK 33554432 67108864) = true ∧ (fillTab.map fun e ↦ e.2.2).Nodup ∧
     reqs.all reqOK = true ∧ srcsD.length = (opsOf P17H.levs (sched6 P17H)).length ∧
     0 < opsG.length ∧ opsG.length ≤ (opsOf P17H.levs (sched6 P17H)).length ∧ fillTab.length = 236 := by
   obtain ⟨a, b, c, d, e, f⟩ := fillTab_facts
   exact ⟨a, nodup_of_sortedLt b, c, length_srcsOp _ _ _ _ _ _ _ _, e, f, d⟩
-
 /-- `wf_fillIR` (twin at `P17H`). -/
 theorem wf_fillIR : WF fillIR := by unfold fillIR; generalize fillTab = tab; exact wf_cpsIR tab
 /-- `noLoopT_fillIR` (twin at `P17H`). -/
@@ -103,30 +79,25 @@ theorem noLoopT_fillIR : NoLoopT fillIR := by unfold fillIR; generalize fillTab 
 theorem outs_fillIR (t : ℕ) : outs fillIR t = 0 := by unfold fillIR; exact outs_cpsIR t fillTab
 /-- `hasOut_fillIR` (twin at `P17H`). -/
 theorem hasOut_fillIR : hasOut fillIR = false := by unfold fillIR; exact hasOut_cpsIR fillTab
-
 /-- **The fill block's cost at `P17H`**: at most `4,960` steps. -/
 theorem cost_fillIR (t : ℕ) : cost fillIR t ≤ 4960 := by
   have h := cost_cpsIR t fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
   exact h
-
 /-- **The fill block's size at `P17H`**: at most `4,960` statements. -/
 theorem sizeIR_fillIR : sizeIR fillIR ≤ 4960 := by
   have h := sizeIR_cpsIR fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
   exact h
-
 /-! ## Events and their sources -/
-
 /-- An event of the `P17H` replay satisfies its source. -/
 theorem ev_at {S : Scheme} {π : Proof} {L : Log} {h : List Ev} (hf : List.Forall₂ (EvSrc S P17H π L) srcsD h)
     {n : ℕ} {e : Ev} (he : h[n]? = some e) : EvSrc S P17H π L (srcsD.getD n default) e := by
   obtain ⟨a, ha, hR⟩ := forall₂_getElem? hf n e he
   rw [List.getD_eq_getElem?_getD, ha, Option.getD_some]
   exact hR
-
 /-- **The opening starts at `ND`.** -/
 theorem n0_eq {S : Scheme} {π : Proof} {L : Log} {h : List Ev} (hf : List.Forall₂ (EvSrc S P17H π L) srcsD h)
     {cl : StackClaim6} {N₀ : ℕ} {b : Bool} (hN : (Whir.whirPG cl).after (h.drop N₀) = some (.ret b)) : N₀ = ND := by
@@ -137,13 +108,9 @@ theorem n0_eq {S : Scheme} {π : Proof} {L : Log} {h : List Ev} (hf : List.Foral
   rw [opsDG_eq] at h1
   rw [ND_eq']
   omega
-
 /-! ## The values the cells receive -/
-
 section Values
-
 variable {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {π : Proof} {L : Log} {h : List Ev}
-
 /-- A request's cell after the fill, from a draw: the challenge's `E2` lanes. -/
 theorem req_smp (hI : I = (extractorInput c π L).toArray) (hf : List.Forall₂ (EvSrc S P17H π L) srcsD h)
     (hfill : ∀ e ∈ fillTab, rd M e.2.2 = cpV I Mf e)
@@ -178,7 +145,6 @@ theorem req_smp (hI : I = (extractorInput c π L).toArray) (hf : List.Forall₂ 
   | rd off w => intro hev; exact hev.elim
   | cap => intro hev; exact hev.elim
   | opn => intro hev; exact hev.elim
-
 /-- A request's cell after the fill, from a read: the scalar's `E2` lanes. -/
 theorem req_rd (hI : I = (extractorInput c π L).toArray) (hS : S.decE = Lvm.FS.eOfBytes) (hs : π.size = pzG)
     (hf : List.Forall₂ (EvSrc S P17H π L) srcsD h) (hfill : ∀ e ∈ fillTab, rd M e.2.2 = cpV I Mf e)
@@ -221,11 +187,8 @@ theorem req_rd (hI : I = (extractorInput c π L).toArray) (hS : S.decE = Lvm.FS.
   | smp p => intro hev; exact hev.elim
   | cap => intro hev; exact hev.elim
   | opn => intro hev; exact hev.elim
-
 end Values
-
 /-! ## The opening's runs -/
-
 /-- **The final level at offset `N`**: the rounds' challenges and the final scalars are events of `h`. -/
 theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR : RunFinE finG (h.drop N) rs sc) :
     rs.length = 4 ∧
@@ -249,12 +212,9 @@ theorem fin_seg {h : List Ev} {N : ℕ} {rs : List (Rnd E2)} {sc : List E2} (hR 
     rw [show N + 7 * 4 + k = N + (28 + k) by ring, hg, List.getElem?_append_right (by omega), a1,
       Nat.add_sub_cancel_left, List.getElem?_append_left (by omega)]
     exact b1
-
 /-! ## The cells, as EXG's levels read them -/
-
 /-- The final scalars at `P17H` (`2^6 + 4 = 68`; `SF` at `P17`'s 8). -/
 def SFH (M : Mem) (sc : List E2) : Prop := ∀ k < 68, Lvm6.X.rdE2 M (FDep.s + 2 * k) = sc.getD k 0
-
 /-- **The front's cells on every decomposition of the opening's log** `h.drop ND` into the levels' runs. -/
 def FrontSeg (M : Mem) (h : List Ev) : Prop :=
   ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
@@ -262,7 +222,6 @@ def FrontSeg (M : Mem) (h : List Ev) : Prop :=
     RunFinE finG l3 rs3 sc →
     ChF M 0 rs0 ∧ ChF M 1 rs1 ∧ ChF M 2 rs2 ∧ ChF M 3 rs3 ∧
       HiF M 0 o0.hi ∧ HiF M 1 o1.hi ∧ HiF M 2 o2.hi ∧ SFH M sc
-
 /-- **The committed rows** at `wB6 i` (`front6_heap`'s). -/
 def RowsD (M : Mem) (h : List Ev) : Prop :=
   (commits h).length = 4 ∧
@@ -270,7 +229,6 @@ def RowsD (M : Mem) (h : List Ev) : Prop :=
       (∀ p, ∀ t < zp6 i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ ht6 i, ∀ t < occ6 i, rdK M (wB6 i + occ6 i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zp6 i + t) 0
-
 /-- `mem_ch` (twin at `P17H`). -/
 theorem mem_ch {i k : ℕ} (hi : i < 4) (hk : k < rndD i) :
     (ND + baseD i + 7 * k + 5, FDep.ch i k) ∈ reqs ∧ (ND + baseD i + 7 * k + 6, FDep.ch i k + 2) ∈ reqs := by
@@ -278,26 +236,21 @@ theorem mem_ch {i k : ℕ} (hi : i < 4) (hk : k < rndD i) :
   constructor <;>
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inl (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_flatMap.2 ⟨k, List.mem_range.2 hk, by simp⟩⟩))))
-
 /-- `mem_hi` (twin at `P17H`). -/
 theorem mem_hi {i k : ℕ} (hi : i < 3) (hk : k < rndD i) :
     (ND + baseD i + 7 * rndD i + k, FDep.hi i + 2 * k) ∈ reqs := by
   unfold reqs
   exact List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inr (List.mem_flatMap.2 ⟨i, List.mem_range.2 hi,
     List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩⟩))))
-
 /-- `mem_s` (twin at `P17H`). -/
 theorem mem_s {k : ℕ} (hk : k < 68) : (ND + baseD 3 + 7 * 4 + k, FDep.s + 2 * k) ∈ reqs := by
   unfold reqs
   exact List.mem_append.2 (Or.inr (List.mem_map.2 ⟨k, List.mem_range.2 hk, rfl⟩))
-
 section Levels
-
 variable {M : Mem} {h : List Ev}
   (hS : ∀ n dst, (n, dst) ∈ reqs → ∀ cc, h[n]? = some (Ev.sample cc) → Lvm6.X.rdE2 M dst = e2OfE cc)
   (hR : ∀ n dst, (n, dst) ∈ reqs → ∀ x, h[n]? = some (Ev.read x) → Lvm6.X.rdE2 M dst = e2OfE x)
 include hS
-
 /-- `chF_of` (twin at `P17H`). -/
 theorem chF_of {i : ℕ} (hi : i < 4) {rs : List (Rnd E2)} (hl : rs.length = rndD i)
     (hr : ∀ k < rndD i, ∃ c c' : E, h[ND + baseD i + 7 * k + 5]? = some (Ev.sample c) ∧
@@ -310,7 +263,6 @@ theorem chF_of {i : ℕ} (hi : i < 4) {rs : List (Rnd E2)} (hl : rs.length = rnd
     rw [show ((0 : E2), (0 : E2)) = (fun r : Rnd E2 ↦ (r.α, r.β)) default from rfl, List.getD_map]
   rw [e]
   exact ⟨by rw [hS _ _ m1 c b1, b3], by rw [hS _ _ m2 c' b2, b4]⟩
-
 omit hS in
 include hR in
 /-- `hiF_of` (twin at `P17H`). -/
@@ -319,7 +271,6 @@ theorem hiF_of {i : ℕ} (hi : i < 3) {hs : List E2}
     HiF M i hs := fun k hk => by
   obtain ⟨x, b1, b2⟩ := hh k hk
   rw [hR _ _ (mem_hi hi hk) x b1, b2]
-
 include hR in
 /-- **A mid level**: from its run at `ND + baseD i`, its cells, and the next level's start. -/
 theorem mid_level {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : ℕ} (hi : i < 3) (hℓ : ℓ = rndD i)
@@ -331,7 +282,6 @@ theorem mid_level {n ℓ n' ℓ' : ℕ} (Md : MidLv E2 WtE n ℓ n' ℓ') {i : �
   subst hℓ
   refine ⟨?_, chF_of hS (by omega) e2 e3, hiF_of hR hi fun k hk => e4 k (by omega)⟩
   rw [e1, hT, show baseD (i + 1) = baseD i + 7 * rndD i + tlD i from rfl, ← Nat.add_assoc, ← Nat.add_assoc]
-
 include hR in
 /-- `fin_level` (twin at `P17H`). -/
 theorem fin_level {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finG (h.drop (ND + baseD 3)) rs sc) :
@@ -340,7 +290,6 @@ theorem fin_level {rs : List (Rnd E2)} {sc : List E2} (hRun : RunFinE finG (h.dr
   refine ⟨chF_of hS (by norm_num) e1 e2, fun k hk => ?_⟩
   obtain ⟨x, b1, b2⟩ := e3 k hk
   rw [hR _ _ (mem_s hk) x b1, b2]
-
 include hR in
 /-- **`FrontSeg`** from the requests' cells. -/
 theorem frontSeg_of : FrontSeg M h := by
@@ -363,15 +312,11 @@ theorem frontSeg_of : FrontSeg M h := by
   rw [q3] at r3
   obtain ⟨c3, s3⟩ := fin_level hS hR r3
   exact ⟨c0, c1, c2, c3, h0, h1, h2, s3⟩
-
 end Levels
-
 /-! ## The fill on the front -/
-
 /-- The state after the parse, the front and the fill. -/
 def fillSt (c : Digest) (π : Proof) (L : Log) : St :=
   semXIR (extractorInput c π L).toArray fillIR (frontStG (extractorInput c π L))
-
 /-- `notin_dsts` (twin at `P17H`). -/
 theorem notin_dsts {y : ℕ} (hy : y < 33554432 ∨ 67108864 ≤ y) : y ∉ fillTab.map fun e ↦ e.2.2 := by
   intro hm
@@ -379,7 +324,6 @@ theorem notin_dsts {y : ℕ} (hy : y < 33554432 ∨ 67108864 ≤ y) : y ∉ fill
   have := List.all_eq_true.1 fill_ok.1 e he
   simp only [cpOK, Bool.and_eq_true, decide_eq_true_eq] at this
   omega
-
 /-- **`fill_front`**: after `parseIR ; frontIR6 ; fillIR` on the tape of an accepted `S` proof of `pz6` bytes, a log
 with no state hit and the tape's size facts: `Inv`, no output, the heap outside `[2^25, 2^26)` as the front left it,
 the committed rows, the front's cells on every decomposition of the opening's log, and the opening starts at `ND`. -/
@@ -418,7 +362,6 @@ theorem fill_front {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen 
     rw [hfr _ (by simp only [regs]; omega) (Or.inr (by omega))]
   · exact frontSeg_of (fun n dst hr cc he => req_smp rfl hfor f1 m4 hr he)
       (fun n dst hr x he => req_rd rfl rfl hs hfor f1 hr he)
-
 /-- **`frontIn`**: `fill_front` under `¬ Bad L` (no state hit) for phases with the deployed opening. -/
 theorem frontIn {Φ : Phases} (hF : PhasesFollow Φ P17H) (hw : Φ.whir = whirAtU)
     {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
@@ -430,5 +373,4 @@ theorem frontIn {Φ : Phases} (hF : PhasesFollow Φ P17H) (hw : Φ.whir = whirAt
     RowsD (fillSt c π L).M h ∧ FrontSeg (fillSt c π L).M h ∧
     ∀ (cl : StackClaim6) (N₀ : ℕ) (b : Bool), (Whir.whirPG cl).after (h.drop N₀) = some (.ret b) → N₀ = ND :=
   fill_front hF (fun cl ↦ by rw [hw]; exact qlen_whirAtU_P17H cl) hE hs hq ht (notStateHit_of_notBad6 hB)
-
 end Lvm6.XG

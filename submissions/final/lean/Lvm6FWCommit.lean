@@ -1,36 +1,25 @@
--- New for P17F (LEAN stream, W): T3a `commitSpec6` for the two-shape seam `I6U` (twin of `Lvm6WhirCommit` at the
--- final shape `P17H`): the same §6.1 program (`P17H`'s OOD grind is 18, `M = 24`), its ball the `P17H` ball (at most
--- `136` members), the pin's collision `C(136, 2)·24` points per `|E2|^23`, admitted at grind 18.
 import Lvm6WhirCommit
 import Lvm6FWOpen
-
 /-!
 # `commitSpec6` for `I6U`
-
 * `ballCG`, `GoodWG`, `card_collide_leG`, `eOodG` (`≤ εI`), `grpE_good_leG`: the pin at `P17H`.
 * `commitSpecKeyG`: §6.1 at a `P17H`-keyed shape is pinned, one commitment, claim 0 tied (seam `IDG`).
 * **`commitSpec6_U : Stmt.commitSpec6 I6U commit6`**.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Verifier
   Lvm.E2V Finset
 open scoped ENNReal
-
 /-- The level-0 ball of a list of commitments. -/
 noncomputable def ballCG (cs : List (ℕ × ℕ × Word)) : Set Stack :=
   decD '' ↑(tupleList (domE 22 (by norm_num)) (wordE true 0 (0 + 6) 22 cs) (1060198 - 6)
     (2 ^ 18 - 1 + 6))
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem ballDG_ballCG (h : List Ev) : ballDG h = ballCG (commits h) := ballDG_eq h
-
 /-- No two distinct ball members have the same value under `w`. -/
 def GoodWG (w : List E2 → E2) (cs : List (ℕ × ℕ × Word)) : Prop :=
   ∀ q ∈ ballCG cs, ∀ q' ∈ ballCG cs, q ≠ q' → evalS w q ≠ evalS w q'
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem tabQ_neG {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ ballCG cs) (hq' : q' ∈ ballCG cs)
     (hne : q ≠ q') : tabQ q ≠ tabQ q' := by
@@ -41,11 +30,9 @@ theorem tabQ_neG {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ bal
   funext x
   rw [decD_periodic U x, decD_periodic U' x]
   exact (algebraMap K E2).injective (congrFun ht _)
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem ballCG_finite (cs : List (ℕ × ℕ × Word)) : (ballCG cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem ballCG_card (cs : List (ℕ × ℕ × Word)) : (ballCG_finite cs).toFinset.card ≤ 136 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballCG_finite cs)]
@@ -55,7 +42,6 @@ theorem ballCG_card (cs : List (ℕ × ℕ × Word)) : (ballCG_finite cs).toFins
   rw [Set.ncard_coe_finset]
   refine (card_tupleList_le_jl _ _ _ _ (by norm_num)).trans ?_
   decide +kernel
-
 open Classical in
 /-- **The pin's bad points**: at most `C(136, 2)·24·|E2|^23`. -/
 theorem card_collide_leG (cs : List (ℕ × ℕ × Word)) :
@@ -102,17 +88,14 @@ theorem card_collide_leG (cs : List (ℕ × ℕ × Word)) :
     _ ≤ Nat.choose 136 2 * (24 * Fintype.card E2 ^ 23) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballCG_card cs))
     _ = _ := by ring
-
 /-- The OOD group's escape at `P17H`. -/
 noncomputable def eOodG : ℝ≥0∞ :=
   (2 : ℝ≥0∞)⁻¹ ^ 18 * ((Nat.choose 136 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem eOodG_le : eOodG ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
   unfold eOodG
   rw [card_E2]
   exact adm_le (by decide +kernel)
-
 open Classical in
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 theorem grpE_good_leG (cs : List (ℕ × ℕ × Word)) :
@@ -132,7 +115,6 @@ theorem grpE_good_leG (cs : List (ℕ × ℕ × Word)) :
           · exact_mod_cast card_collide_leG cs
       _ = _ := by rw [← mul_assoc, ennr_div_pow _ hq]
   · exact Or.inr hl
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 noncomputable def cGrp0G : Spec (grp6 18 23) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ ((commits h).length = 1 ∧ GoodWG (fun pt ↦ eqPt (List.ofFn (gv (k := 24) z)) pt)
@@ -145,7 +127,6 @@ noncomputable def cGrp0G : Spec (grp6 18 23) (fun h ↦ (commits h).length = 1)
     (fun _ _ _ _ _ ha ↦ by
       obtain ⟨x, c, cs, -, hl, rfl⟩ := grp6_run ha
       simp [hl])
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 noncomputable def cGrpG : Spec (grp6 18 23) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ (commits h).length = 1 ∧ GoodWG (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
@@ -153,32 +134,27 @@ noncomputable def cGrpG : Spec (grp6 18 23) (fun h ↦ (commits h).length = 1)
       obtain ⟨⟨hl, hg⟩, hz⟩ := hp
       rw [ofFn_gv hz] at hg
       exact ⟨hl, hg⟩) le_rfl le_rfl le_rfl
-
 /-- The `P17H` twin of the namesake in `Lvm6WhirCommit`. -/
 noncomputable def cReadG (z : List E2) : Spec e2Read
     (fun h ↦ (commits h).length = 1 ∧ GoodWG (fun pt ↦ eqPt z pt) (commits h))
     (fun _ h ↦ (commits h).length = 1 ∧ GoodWG (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   readFSpec chalE2 (εmax := Lvm6.εI)
     (Inv := fun cs ↦ cs.length = 1 ∧ GoodWG (fun pt ↦ eqPt z pt) cs) (by positivity)
-
 /-- The core's postcondition: one commitment, and claim 0's weight separates the ball. -/
 def CorePostG (c₀ : StackClaim6) (h : List Ev) : Prop :=
   (commits h).length = 1 ∧ ∃ z : List E2, ∃ y : E2, c₀ = (fun pt ↦ eqPt z pt, y) ∧
     GoodWG (fun pt ↦ eqPt z pt) (commits h)
-
 /-- The §6.1 program with `P17H`'s OOD constants (grind 18). H7: `Lvm6WhirCommit.commitPD` is at P17S (C4″)'s grind
 16, so `P17H`'s keeps its own copy (the old `commitPD`). -/
 noncomputable def commitPDG (ht wd : ℕ) : VerifierProgram StackClaim6 :=
   VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 18 23 >>= fun z ↦
     e2Read >>= fun y ↦ pure (fun pt ↦ eqPt z pt, y)
-
 /-- The core: one commitment, and no two ball members with the same value of claim 0. -/
 noncomputable def commitCoreG (ht wd : ℕ) :
     Spec (commitPDG ht wd) (fun h ↦ h = []) CorePostG Lvm6.εI 0 0 :=
   (cCommit ht wd).bind' fun _ ↦ cSep.bind' fun _ ↦ cGrpG.bind' fun z ↦ (cReadG z).bind' fun y ↦
     (Spec.ret (Post := CorePostG) (fun pt ↦ eqPt z pt, y)).mono
       (fun _ hp ↦ ⟨hp.1, z, y, rfl, hp.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **§6.1 at a keyed shape**: pinned, one commitment, claim 0 tied. -/
 noncomputable def commitSpecKeyG (ht wd : ℕ) :
     Spec (commitPDG ht wd) (fun h ↦ h = [])
@@ -201,8 +177,6 @@ noncomputable def commitSpecKeyG (ht wd : ℕ) :
         exact hg q (hb ▸ hq.1) q' (hb ▸ hq'.1) hne (e1.trans e2.symm)
       · rw [hcl]
         exact ⟨fun hh ↦ ⟨hqb, hh⟩, fun hh ↦ hh.2⟩) le_rfl le_rfl le_rfl
-
-
 /-- §6.1 at a shape with `P17H`'s opening constants is `commitPDG` (OOD grind 18, `M = 24`). -/
 theorem commit6_keyG {sh : Shape} (hk : openKeyG sh = true) :
     commit6 sh = commitPDG (sh.levs.getD 0 default).ht (sh.levs.getD 0 default).wd := by
@@ -213,7 +187,6 @@ theorem commit6_keyG {sh : Shape} (hk : openKeyG sh = true) :
     rfl
   unfold commit6 commitPDG
   rw [hM, hg]
-
 /-- **T3a `commitSpec6` for the two-shape seam**: ASM's §6.1 program meets `commitSpec6` with `I6U`. -/
 theorem commitSpec6_U : Stmt.commitSpec6 I6U commit6 := fun sh ↦ by
   by_cases hk : openKey sh = true
@@ -226,5 +199,4 @@ theorem commitSpec6_U : Stmt.commitSpec6 I6U commit6 := fun sh ↦ by
       exact ⟨commitSpecKeyG _ _⟩
     · rw [I6U_triv hk hg]
       exact ⟨commitSpecTriv sh⟩
-
 end Lvm6.Whir

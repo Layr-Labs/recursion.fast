@@ -1,23 +1,14 @@
--- New for lvm6 (WP W1). The OOD, query and final-query escapes of the deployed levels are at most
--- `εI = 7·2^-131` when PARAM admits their rows (`Lvm6Params.listOK`'s `C(ℓ, 2)·(κ + k)` at the OOD
--- grind, `queryMsgOK`'s `8(A−1)^w 2^128 + 8(w+1)ℓ' n^w ≤ 7·2^g n^w` at the query grind), for the
--- `TailIface`/`FinIface` instances of `Lvm6WhirCode` at `|E2| = 2^128`.
 import Lvm6WhirCode
 import Lvm6WhirNum
-
 /-!
 # The deployed groups' escapes (W1)
-
 * `adm_le`: an admitted row `8c ≤ 7·2^g` has `2^-g · c / 2^128 ≤ εI` (from `Params.group_le_εI`).
 * `qry_le`: the query message's form `2^-g ((w+1)ℓ'/2^128 + ((A−1)/n)^w) ≤ εI` from `queryMsgOK`.
 * **`eOod_tailE2_le`**, **`eQry_tailE2_le`**, **`eFin_finE2_le`**.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters
 open scoped ENNReal NNReal
-
 /-- An admitted row's escape is at most `εI`. -/
 theorem adm_le {c g : ℕ} (h : Lvm6.Params.admits c g = true) :
     (2 : ℝ≥0∞)⁻¹ ^ g * (c : ℝ≥0∞) / ((2 ^ 128 : ℕ) : ℝ≥0∞) ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
@@ -29,7 +20,6 @@ theorem adm_le {c g : ℕ} (h : Lvm6.Params.admits c g = true) :
   refine le_of_eq_of_le ?_ hc
   rw [div_eq_mul_inv, show ((2 ^ 128 : ℕ) : ℝ≥0∞) = 2 ^ 128 by norm_num, ENNReal.inv_pow, pow_add]
   ring
-
 set_option maxRecDepth 4000 in
 /-- **The query message's escape** from PARAM's integer form (`B = A − 1`). -/
 theorem qry_le {n w ℓ' B g : ℕ} (hn : 0 < n)
@@ -73,7 +63,6 @@ theorem qry_le {n w ℓ' B g : ℕ} (hn : 0 < n)
     ENNReal.toReal_div, ENNReal.toReal_natCast]
   simp only [Nat.cast_pow, Nat.cast_ofNat]
   exact key
-
 /-- **The OOD group's escape** at a deployed level, from PARAM's admitted row `C(L', 2)·(ko + 1)`. -/
 theorem eOod_tailE2_le {ko ℓ h κ' ℓ' h' kq t c : ℕ} {hκ : 0 + ℓ' + κ' = ko + 1}
     {hko : ko + 1 < 64} {hℓ : 1 ≤ ℓ} {hℓ' : ℓ ≤ 64} {hh : h ≤ 64} {hh' : h' ≤ 64} {hc : 0 < c}
@@ -84,7 +73,6 @@ theorem eOod_tailE2_le {ko ℓ h κ' ℓ' h' kq t c : ℕ} {hκ : 0 + ℓ' + κ'
   unfold eOod
   rw [card_E2]
   exact adm_le hadm
-
 /-- **The query message's escape** at a deployed level, from PARAM's `queryMsgOK` form. -/
 theorem eQry_tailE2_le {ko ℓ h κ' ℓ' h' kq t c : ℕ} {hκ : 0 + ℓ' + κ' = ko + 1}
     {hko : ko + 1 < 64} {hℓ : 1 ≤ ℓ} {hℓ' : ℓ ≤ 64} {hh : h ≤ 64} {hh' : h' ≤ 64} {hc : 0 < c}
@@ -95,7 +83,6 @@ theorem eQry_tailE2_le {ko ℓ h κ' ℓ' h' kq t c : ℕ} {hκ : 0 + ℓ' + κ'
   unfold eQry
   rw [card_E2]
   exact qry_le (by positivity) hq
-
 /-- **The final position group's escape**, from PARAM's `queryMsgOK` form with no next list. -/
 theorem eFin_finE2_le {κ ℓ h kq t c : ℕ} {hκ : κ < 64} {hℓ : 1 ≤ ℓ} {hℓ' : ℓ ≤ 64} {hh : h ≤ 64}
     {hc : 0 < c} {hch : c * h ≤ 128} {ht : t ≤ (kq + 1) * c} (g A : ℕ)
@@ -104,5 +91,4 @@ theorem eFin_finE2_le {κ ℓ h kq t c : ℕ} {hκ : κ < 64} {hℓ : 1 ≤ ℓ}
   have := qry_le (n := 2 ^ h) (by positivity) hq
   simp only [mul_zero, Nat.cast_zero, ENNReal.zero_div, zero_add] at this
   exact this
-
 end Lvm6.Whir

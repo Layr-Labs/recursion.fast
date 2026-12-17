@@ -1,13 +1,7 @@
--- New for lvm6 (WP CB-E). The weight algebra of the two Keccak input ends (FORMAT6 §6.2 row 10,
--- §6.3) in CB's circuit form: the claim's weights after a layer are product weights through the
--- transpose, so the ends' slice weights are lane forms of three rotated sums of the slices.
 import Lvm6QKLayAlg
-
 /-!
 # The input ends' weight algebra (CB-E)
-
 A claim after a layer carries `W = Lᵀ(batchWF p β)` (`WRep.lt`). Here, over a field or at `E2`:
-
 * `batchW_eq`, `laneWB` (the 25 lane weights of the batch) are CB-L's (`Lvm6QKLayAlg`).
 * **`laneForm_pairs`**: a lane form (`laneFormF`) is a sum over 11 fixed (lane, shift) pairs.
 * The slice vectors of the byte shift: `uHi s z = s_{z−8}` (`z ≥ 8`), `uLo s z = s_{z+56}`
@@ -20,21 +14,14 @@ A claim after a layer carries `W = Lᵀ(batchWF p β)` (`WRep.lt`). Here, over a
   `X(o) = laneForm(rotSum uHi)(o) + laneForm(rotSum uLo)(o+1)`, `LD = laneForm(rotSum uS)`.
 * **`spSum`**: the sponge's: `(1+r)·Σ_ℓ eq(ϱ, ℓ)·LD(ℓ) + r·Σ_ℓ eq(ϱ, 25+ℓ)·LD(ℓ)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QK.En
-
 open Lvm Lvm.E2V Lvm.Q1 Finset
 open Lvm6.K
 open LeanVM.Parameters (E2)
-
 section
-
 variable {F : Type} [Field F]
-
 /-! ## Lane forms, slice vectors, rotated sums -/
-
 /-- The 11 (lane weight, shift) pairs of lane `ℓ`'s form. -/
 def lanePairs (l : ℕ) : List (ℕ × ℕ) :=
   (Lvm.keccakPi l, Lvm.Q1.rho l) ::
@@ -42,25 +29,19 @@ def lanePairs (l : ℕ) : List (ℕ × ℕ) :=
         Lvm.Q1.rho ((l % 5 + 1) % 5 + 5 * y))) ++
       (List.range 5).map (fun y ↦ (Lvm.keccakPi ((l % 5 + 4) % 5 + 5 * y),
         (Lvm.Q1.rho ((l % 5 + 4) % 5 + 5 * y) + 1) % 64)))
-
 theorem laneForm_pairs (B : List F) (R : ℕ → F) (l : ℕ) :
     laneFormF B R l = ((lanePairs l).map fun p ↦ B.getD p.1 0 * R p.2).sum := by
   simp only [laneFormF, lanePairs, sumF_eq_sum, List.map_cons, List.map_append, List.map_map,
     List.sum_cons, List.sum_append, Function.comp_def, add_assoc]
-
 /-- The high part of the byte shift: `s_{z−8}` for `z ≥ 8`. -/
 def uHi (s : List F) (z : ℕ) : F := if 8 ≤ z then s.getD (z - 8) 0 else 0
-
 /-- The low part of the byte shift: `s_{z+56}` for `z < 8`. -/
 def uLo (s : List F) (z : ℕ) : F := if z < 8 then s.getD (z + 56) 0 else 0
-
 /-- The slices unshifted. -/
 def uS (s : List F) (z : ℕ) : F := s.getD z 0
-
 theorem rotSum_mod' (u A : ℕ → F) (t : ℕ) : rotSumG u A (t % 64) = rotSumG u A t := by
   unfold rotSumG
   exact congrArg sumF (List.map_congr_left fun z _ ↦ by rw [Nat.add_mod_mod])
-
 theorem rot_hi (s : List F) (A : ℕ → F) (t : ℕ) :
     rotSumG (uHi s) A t = ∑ i ∈ range 56, s.getD i 0 * A ((i + 8 + t) % 64) := by
   have h := Finset.sum_range_add (fun z ↦ uHi s z * A ((z + t) % 64)) 8 56
@@ -71,7 +52,6 @@ theorem rot_hi (s : List F) (A : ℕ → F) (t : ℕ) :
   rw [rotSumG, sumF_map_range, h, h0, zero_add]
   refine Finset.sum_congr rfl fun i _ ↦ ?_
   rw [uHi, if_pos (by omega), show 8 + i - 8 = i by omega, show 8 + i + t = i + 8 + t by omega]
-
 theorem rot_lo (s : List F) (A : ℕ → F) (t : ℕ) :
     rotSumG (uLo s) A t = ∑ i ∈ range 8, s.getD (56 + i) 0 * A ((i + t) % 64) := by
   have h := Finset.sum_range_add (fun z ↦ uLo s z * A ((z + t) % 64)) 8 56
@@ -81,7 +61,6 @@ theorem rot_lo (s : List F) (A : ℕ → F) (t : ℕ) :
   rw [rotSumG, sumF_map_range, h, h0, add_zero]
   refine Finset.sum_congr rfl fun i hi ↦ ?_
   rw [uLo, if_pos (Finset.mem_range.mp hi), Nat.add_comm i 56]
-
 /-- **The unshifted table from the two shifted ones.** -/
 theorem rot_s (s : List F) (A : ℕ → F) (t : ℕ) :
     rotSumG (uS s) A t = rotSumG (uHi s) A ((t + 56) % 64) + rotSumG (uLo s) A ((t + 56) % 64) := by
@@ -93,14 +72,12 @@ theorem rot_s (s : List F) (A : ℕ → F) (t : ℕ) :
     rw [uS, show (i + 8 + (t + 56) % 64) % 64 = (i + t) % 64 by omega]
   · refine Finset.sum_congr rfl fun i _ ↦ ?_
     rw [uS, show (i + (t + 56) % 64) % 64 = (56 + i + t) % 64 by omega]
-
 /-- **A lane of `Lᵀ(prodWG A B)` against a slice vector** (`lane_dotG` as a `Finset` sum). -/
 theorem ld (A : ℕ → F) (B : List F) (u : ℕ → F) {l : ℕ} (hl : l < 25) :
     ∑ z ∈ range 64, u z * (linearTransposeF (prodWG A B)).getD (64 * l + z) 0 =
       laneFormF B (rotSumG u A) l := by
   rw [← sumF_map_range]
   exact lane_dotG A u B hl
-
 theorem sum_ite_lt (f : ℕ → F) {n m : ℕ} (h : n ≤ m) :
     ∑ o ∈ range m, (if o < n then f o else 0) = ∑ o ∈ range n, f o := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
@@ -109,7 +86,6 @@ theorem sum_ite_lt (f : ℕ → F) {n m : ℕ} (h : n ≤ m) :
   have h2 : ∑ x ∈ range k, (if n + x < n then f (n + x) else 0) = 0 :=
     Finset.sum_eq_zero fun x _ ↦ if_neg (by omega)
   rw [Finset.sum_range_add, h1, h2, add_zero]
-
 theorem sum_ite_mid (g : ℕ → F) :
     ∑ o ∈ range 64, (if 8 ≤ o ∧ o < 33 then g o else 0) = ∑ l ∈ range 25, g (8 + l) := by
   have h := Finset.sum_range_add (fun o ↦ if 8 ≤ o ∧ o < 33 then g o else 0) 8 56
@@ -121,14 +97,10 @@ theorem sum_ite_mid (g : ℕ → F) :
   by_cases hx : x < 25
   · rw [if_pos ⟨by omega, by omega⟩, if_pos hx]
   · rw [if_neg (by omega), if_neg hx]
-
 theorem sum_range_two (f : ℕ → F) : ∑ m ∈ range 2, f m = f 0 + f 1 := by
   simp [Finset.sum_range_succ]
-
 end
-
 /-! ## The byte shift's pull-back against the slices -/
-
 theorem shW_dot (w s : List E2) (o : ℕ) :
     ∑ z ∈ range 64, shW w o z * s.getD z 0 =
       ∑ z ∈ range 64, uHi s z * w.getD (64 * o + z) 0 +
@@ -150,17 +122,13 @@ theorem shW_dot (w s : List E2) (o : ℕ) :
   · rw [shW, if_neg (by omega), uLo, if_pos (Finset.mem_range.mp hx),
       show 64 * (o + 1) + (56 + x) - 56 = 64 * (o + 1) + x by omega, show x + 56 = 56 + x by omega]
     ring
-
 /-! ## The two check sums -/
-
 /-- Slot `o`'s shifted lane pair: lane `o` against `uHi`, lane `o + 1` against `uLo`. -/
 def XF (A : ℕ → E2) (B s : List E2) (o : ℕ) : E2 :=
   laneFormF B (rotSumG (uHi s) A) o + laneFormF B (rotSumG (uLo s) A) (o + 1)
-
 theorem eqAt_kernel {ϱs : List E2} (hϱ : ϱs.length = 6) {o : ℕ} (ho : o < 64) :
     Lvm.E2V.eqAtF ϱs o = (eqKernelF ϱs).getD o 0 := by
   rw [eqKernelF_getD, hϱ, if_pos (lt_of_lt_of_eq ho (by norm_num))]
-
 /-- **The tree end's check sum** as lane forms of the three rotated sums. -/
 theorem treeSum (A : ℕ → E2) (B : List E2) (rseg rtop ϱtop : E2) (ϱs s : List E2)
     (hϱ : ϱs.length = 6) :
@@ -241,7 +209,6 @@ theorem treeSum (A : ℕ → E2) (B : List E2) (rseg rtop ϱtop : E2) (ϱs s : L
     ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum, sum_ite_lt _ (show 8 ≤ 64 by norm_num),
     sum_ite_lt _ (show 4 ≤ 64 by norm_num), sum_ite_mid]
   simp only [Nat.add_sub_cancel_left]
-
 /-- **The sponge end's check sum** as lane forms of the rotated sum. -/
 theorem spSum (A : ℕ → E2) (B : List E2) (rseg : E2) (ϱs s : List E2) (hϱ : ϱs.length = 6) :
     ∑ z ∈ range 64, spWt rseg (linearTransposeF (prodWG A B)) ϱs z * s.getD z 0 =
@@ -267,5 +234,4 @@ theorem spSum (A : ℕ → E2) (B : List E2) (rseg : E2) (ϱs s : List E2) (hϱ 
   have hl' := Finset.mem_range.mp hl
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ld A B (uS s) hl']
   ring
-
 end Lvm6.QK.En

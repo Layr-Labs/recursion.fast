@@ -1,11 +1,6 @@
--- New for lvm6 (WP N4-split). V1's transcript values against the stream lanes: the driver's walk (`accOf`)
--- split into per-part segments, and the values of every plain item (`E`, `K`, `G`, `D`, `B`) equal the cells
--- at the circuit's lanes (`layItems`), by a simulation against CA's plan walk.
 import Lvm6NodeChildOk
-
 /-!
 # V1's values are the stream lanes (WP N4-split, generic part)
-
 * **Segments.** `accOf` is `Prims.walk` of the driver's primitives `PA` (answers read from the trace). Every
   primitive only prepends to the transcript (`AccL`), so the walk of `a ++ b` reads `segV a s` then
   `segV b (nxt a s)` (`segV_append`): `segV its s` are the values the items `its` add from the state `s`.
@@ -17,66 +12,47 @@ import Lvm6NodeChildOk
   are not openings, the slots' grinds pass (`PowLay`, from `PowLanes6`), and the simulation continues
   after the items with `w.i + queriesOf its` and `pendL its`. `simCap`: a cap moves the cursor only.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Split
-
 open RecursionFast Lvm Lvm.Replay Lvm6.Q Lvm6.QK Lvm6.Node
 open Lvm.QLink (lw laneK slenS)
-
 /-! ## Segments of the driver's transcript -/
-
 section Seg
-
 variable (π : ByteArray) (L : List V.Lev) (tr : Trace)
-
 /-- The state with its transcript cleared. -/
 def clr (s : AS) : AS := ({ s.1 with acc := [] }, s.2)
-
 /-- **`f` only prepends to the transcript.** -/
 def AccL (f : AS → AS) : Prop :=
   ∀ s : AS, f s = ({ (f (clr s)).1 with acc := (f (clr s)).1.acc ++ s.1.acc }, (f (clr s)).2)
-
 theorem accL_id : AccL (PA π L tr).skip := by
   rintro ⟨⟨⟩, n⟩; rfl
-
 theorem clr_upd (p : AS) (l : List V.NV) : clr ({ p.1 with acc := l }, p.2) = clr p := rfl
-
 theorem accL_seq {f g : AS → AS} (hf : AccL f) (hg : AccL g) : AccL ((PA π L tr).seq f g) := by
   intro s
   show g (f s) = ({ (g (f (clr s))).1 with acc := (g (f (clr s))).1.acc ++ s.1.acc }, (g (f (clr s))).2)
   rw [hf s, hg ({ (f (clr s)).1 with acc := (f (clr s)).1.acc ++ s.1.acc }, (f (clr s)).2), clr_upd,
     hg (f (clr s))]
   simp only [List.append_assoc]
-
 theorem accL_rd (w : ℕ) : AccL ((PA π L tr).rd w) := by
   rintro ⟨⟨⟩, n⟩; rfl
-
 theorem accL_draw (chk : ℕ → Bool) (upd : List ℕ → ℕ → List ℕ) : AccL ((PA π L tr).draw chk upd) := by
   rintro ⟨⟨⟩, n⟩; rfl
-
 theorem accL_cap (ht w : ℕ) : AccL ((PA π L tr).cap ht w) := by
   rintro ⟨⟨⟩, n⟩; rfl
-
 theorem accL_reset : AccL (PA π L tr).reset := by
   rintro ⟨⟨⟩, n⟩; rfl
-
 theorem accL_opn (i : ℕ) : AccL ((PA π L tr).opn i) := by
   rintro ⟨⟨off, buf, st, caps, ps, acc, nr⟩, n⟩
   simp only [PA, clr]
   cases caps[i]? with
   | none => rfl
   | some c => rfl
-
 theorem accL_rep {f : AS → AS} (hf : AccL f) : ∀ m, AccL (V.Prims.rep (PA π L tr) f m)
   | 0 => accL_id π L tr
   | m + 1 => accL_seq π L tr hf (accL_rep hf m)
-
 theorem accL_posRest (ht : ℕ) : ∀ cs, AccL (V.Prims.posRest (PA π L tr) ht cs)
   | [] => accL_id π L tr
   | _ :: cs => accL_seq π L tr (accL_draw π L tr _ _) (accL_posRest ht cs)
-
 theorem accL_item (it : V.Item) : AccL (V.Prims.item (PA π L tr) L it) := by
   cases it with
   | E k => exact accL_rep π L tr (accL_rd π L tr 16) k
@@ -89,28 +65,21 @@ theorem accL_item (it : V.Item) : AccL (V.Prims.item (PA π L tr) L it) := by
     exact accL_seq π L tr (accL_reset π L tr) (accL_seq π L tr (accL_rd π L tr 8)
       (accL_seq π L tr (accL_draw π L tr _ _) (accL_posRest π L tr _ _)))
   | «open» i => exact accL_opn π L tr i
-
 theorem accL_walk : ∀ its : List V.Item, AccL (V.Prims.walk (PA π L tr) L its)
   | [] => accL_id π L tr
   | it :: its => accL_seq π L tr (accL_item π L tr it) (accL_walk its)
-
 /-- The state after the items `its`. -/
 def nxt (its : List V.Item) (s : AS) : AS := V.Prims.walk (PA π L tr) L its s
-
 /-- **The values the items `its` add** from the state `s`, oldest first. -/
 def segV (its : List V.Item) (s : AS) : List V.Val :=
   ((V.Prims.walk (PA π L tr) L its (clr s)).1.acc.map (V.NV.val π)).reverse
-
 theorem nxt_append : ∀ (a b : List V.Item) (s : AS), nxt π L tr (a ++ b) s = nxt π L tr b (nxt π L tr a s)
   | [], _, _ => rfl
   | it :: a, b, s => nxt_append a b (V.Prims.item (PA π L tr) L it s)
-
 theorem nxt_cons (it : V.Item) (b : List V.Item) (s : AS) : nxt π L tr (it :: b) s = nxt π L tr b (nxt π L tr [it] s) :=
   nxt_append π L tr [it] b s
-
 theorem clr_nxt (its : List V.Item) (s : AS) : clr (nxt π L tr its s) = clr (nxt π L tr its (clr s)) := by
   rw [nxt, accL_walk π L tr its s]; rfl
-
 theorem segV_append (a b : List V.Item) (s : AS) :
     segV π L tr (a ++ b) s = segV π L tr a s ++ segV π L tr b (nxt π L tr a s) := by
   have e := nxt_append π L tr a b (clr s)
@@ -118,19 +87,13 @@ theorem segV_append (a b : List V.Item) (s : AS) :
   rw [segV, e, accL_walk π L tr b, List.map_append, List.reverse_append]
   rw [segV, segV, clr_nxt]
   rfl
-
 theorem segV_cons (it : V.Item) (b : List V.Item) (s : AS) :
     segV π L tr (it :: b) s = segV π L tr [it] s ++ segV π L tr b (nxt π L tr [it] s) :=
   segV_append π L tr [it] b s
-
 end Seg
-
 /-! ## The values of one item -/
-
 section Items
-
 variable (π : ByteArray) (L : List V.Lev) (tr : Trace)
-
 theorem rep_rd (w : ℕ) : ∀ (m : ℕ) (t : AS),
     (V.Prims.rep (PA π L tr) ((PA π L tr).rd w) m t).1.acc =
       ((List.range m).map fun j ↦ V.NV.rd (t.1.off + w * j) w).reverse ++ t.1.acc ∧
@@ -151,7 +114,6 @@ theorem rep_rd (w : ℕ) : ∀ (m : ℕ) (t : AS),
       simp only [aRd, Nat.mul_zero, Nat.add_zero, List.singleton_append]
       rfl
     · rw [h2]; simp only [aRd]; ring
-
 theorem rep_draw (chk : ℕ → Bool) (upd : List ℕ → ℕ → List ℕ) : ∀ (m : ℕ) (t : AS),
     (V.Prims.rep (PA π L tr) ((PA π L tr).draw chk upd) m t).1.acc =
       ((List.range m).map fun j ↦ V.NV.draw (aOf tr (t.2 + j))).reverse ++ t.1.acc ∧
@@ -173,12 +135,9 @@ theorem rep_draw (chk : ℕ → Bool) (upd : List ℕ → ℕ → List ℕ) : �
       rfl
     · rw [h2]; rfl
     · rw [h3]; omega
-
 theorem segV_one (it : V.Item) (s : AS) :
     segV π L tr [it] s = ((V.Prims.item (PA π L tr) L it (clr s)).1.acc.map (V.NV.val π)).reverse := rfl
-
 theorem nxt_one (it : V.Item) (s : AS) : nxt π L tr [it] s = V.Prims.item (PA π L tr) L it s := rfl
-
 /-- `E k`: `k` reads of 16 bytes. -/
 theorem item_E (k : ℕ) (s : AS) :
     segV π L tr [.E k] s = (List.range k).map (fun j ↦ V.NV.val π (.rd (s.1.off + 16 * j) 16)) ∧
@@ -190,7 +149,6 @@ theorem item_E (k : ℕ) (s : AS) :
   show ((V.Prims.rep (PA π L tr) ((PA π L tr).rd 16) k (clr s)).1.acc.map (V.NV.val π)).reverse = _
   rw [a1]
   simp [clr, List.map_reverse]
-
 /-- `K k`: `k` reads of 8 bytes. -/
 theorem item_K (k : ℕ) (s : AS) :
     segV π L tr [.K k] s = (List.range k).map (fun j ↦ V.NV.val π (.rd (s.1.off + 8 * j) 8)) ∧
@@ -202,7 +160,6 @@ theorem item_K (k : ℕ) (s : AS) :
   show ((V.Prims.rep (PA π L tr) ((PA π L tr).rd 8) k (clr s)).1.acc.map (V.NV.val π)).reverse = _
   rw [a1]
   simp [clr, List.map_reverse]
-
 /-- `D k`: `k` draws. -/
 theorem item_D (k : ℕ) (s : AS) :
     segV π L tr [.D k] s = (List.range k).map (fun j ↦ V.NV.val π (.draw (aOf tr (s.2 + j)))) ∧
@@ -214,19 +171,16 @@ theorem item_D (k : ℕ) (s : AS) :
   show ((V.Prims.rep (PA π L tr) ((PA π L tr).draw V.tt V.keepPs) k (clr s)).1.acc.map (V.NV.val π)).reverse = _
   rw [a1]
   simp [clr, List.map_reverse]
-
 /-- `G g`: the nonce, then one draw. -/
 theorem item_G (g : ℕ) (s : AS) :
     segV π L tr [.G g] s = [V.NV.val π (.rd s.1.off 8), V.NV.val π (.draw (aOf tr s.2))] ∧
       (nxt π L tr [.G g] s).1.off = s.1.off + 8 ∧ (nxt π L tr [.G g] s).2 = s.2 + 1 :=
   ⟨rfl, rfl, rfl⟩
-
 /-- `B`: one draw. -/
 theorem item_B (s : AS) :
     segV π L tr [.B] s = [V.NV.val π (.draw (aOf tr s.2))] ∧
       (nxt π L tr [.B] s).1.off = s.1.off ∧ (nxt π L tr [.B] s).2 = s.2 + 1 :=
   ⟨rfl, rfl, rfl⟩
-
 /-- `cap i`: the cap's shape; the cursor moves past its bytes. -/
 theorem item_cap (i : ℕ) (s : AS) :
     segV π L tr [.cap i] s = [.cap (L.getD i default).ht (L.getD i default).wd] ∧
@@ -234,20 +188,15 @@ theorem item_cap (i : ℕ) (s : AS) :
         s.1.off + 32 * 2 ^ V.capOfL L (L.getD i default).ht (L.getD i default).wd ∧
       (nxt π L tr [.cap i] s).2 = s.2 :=
   ⟨rfl, rfl, rfl⟩
-
 end Items
-
 /-! ## Bytes and lanes -/
-
 section Codec
-
 /-- Byte `i < 8` of lane `j` of the stream. -/
 theorem wordsBytes_getD {ws : List Word} {j i : ℕ} (hj : j < ws.length) (hi : i < 8) :
     (wordsBytes ws).getD (8 * j + i) 0 = (wordBytes (ws.getD j 0)).getD i 0 := by
   rw [← Lvm.VEq.getD_drop_bytes, Lvm.QLink.wordsBytes_drop, List.drop_eq_getElem_cons hj,
     Lvm.QLink.wordsBytes_cons, List.getD_append _ _ _ _ (by rw [wordBytes_length]; exact hi),
     List.getD_eq_getElem ws 0 hj]
-
 /-- **A word of the stream read as `K`.** -/
 theorem kOf_lane {ws : List Word} {j : ℕ} (hj : j < ws.length) {l : List UInt8}
     (h : ∀ i < 8, l.getD i 0 = (wordsBytes ws).getD (8 * j + i) 0) :
@@ -264,29 +213,21 @@ theorem kOf_lane {ws : List Word} {j : ℕ} (hj : j < ws.length) {l : List UInt8
   simp only [Fin.sum_univ_eight, Fin.val_zero, Fin.val_one, Fin.val_two]
   norm_num
   omega
-
 end Codec
-
 /-! ## The slots' events -/
-
 section Ev
-
 variable {M : Lvm.Loop.Mem} {ws : List Word} (hM : ∀ j < ws.length, M.k j = laneK ws j)
 include hM
-
 theorem lk_lane {j : ℕ} (hj : j < ws.length) : lk M j = FK.toBF64 (laneK ws j) := by
   simp only [lk, hM j hj]
-
 theorem kToNat_lk {j : ℕ} (hj : j < ws.length) : LeanVM.Protocol.Verifier.kToNat (lk M j) = lw ws j := by
   rw [lk_lane hM hj]; rfl
-
 /-- Limb `l` of a scalar whose bytes are those of lane `a + l`. -/
 theorem limb_lane {B : List UInt8} {a : ℕ} (l : Fin 3) (ha : a + l < ws.length)
     (h : ∀ i < 8, B.getD (8 * l + i) 0 = (wordsBytes ws).getD (8 * (a + l) + i) 0) :
     (Lvm.FS.eOfBytes B).limb l = lk M (a + l) := by
   rw [Lvm6.V.limb_eOfBytes, lk_lane hM ha]
   exact kOf_lane ha fun i hi ↦ by rw [Lvm.VEq.getD_drop_bytes]; exact h i hi
-
 /-- A scalar read: its 16 bytes are lanes `a, a + 1`. -/
 theorem evm_e {a : ℕ} (ha : a + 2 ≤ ws.length) {B : List UInt8}
     (h : ∀ i < 16, B.getD i 0 = (wordsBytes ws).getD (8 * a + i) 0) :
@@ -300,7 +241,6 @@ theorem evm_e {a : ℕ} (ha : a + 2 ≤ ws.length) {B : List UInt8}
   show LeanVM.Parameters.e2OfE _ = ev2 M (Lvm.Q2.ld2 a)
   rw [ev2_ld2]
   exact congrArg₂ (fun x y ↦ (⟨x, y⟩ : LeanVM.Parameters.E2)) h0 h1
-
 /-- A word read (a `K` word or a nonce): its 8 bytes are lane `a`. -/
 theorem evm_k {a : ℕ} (ha : a < ws.length) {B : List UInt8}
     (h : ∀ i < 8, B.getD i 0 = (wordsBytes ws).getD (8 * a + i) 0) :
@@ -309,7 +249,6 @@ theorem evm_k {a : ℕ} (ha : a < ws.length) {B : List UInt8}
     have := h i hi; simpa using this
   simp only [Fin.val_zero, Nat.add_zero] at h0
   exact h0
-
 /-- A draw: the answer's bytes are lanes `a, a + 1, a + 2`. -/
 theorem evm_d {a g : ℕ} (ha : a + 3 ≤ ws.length) {B : List UInt8}
     (h : ∀ i < 24, B.getD i 0 = (wordsBytes ws).getD (8 * a + i) 0) :
@@ -322,16 +261,11 @@ theorem evm_d {a g : ℕ} (ha : a + 3 ≤ ws.length) {B : List UInt8}
   · have := hl 0; simpa using this
   · have := hl 1; simpa using this
   · have := hl 2; simpa using this
-
 end Ev
-
 /-! ## Stream bytes: the proof's and the answers' -/
-
 section Stream
-
 variable {P : List PE6} {ws : List Word} (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
 include hS hw
-
 /-- **The proof's bytes in a chain entry's buffer are the stream's**: byte `y` of entry `n`'s message
 (the query after its 32-byte state) is stream byte `8 · eLane6 n + 40 + y`. -/
 theorem pi_getD {n : ℕ} (h1 : 1 ≤ n) (hn : n < P.length) {st g : ℕ} (hk : (P.getD n default).k = .fs st g)
@@ -349,25 +283,18 @@ theorem pi_getD {n : ℕ} (h1 : 1 ≤ n) (hn : n < P.length) {st g : ℕ} (hk : 
     List.getD_eq_getElem?_getD, List.getElem?_take_of_lt (by omega), List.getElem?_drop,
     ← List.getD_eq_getElem?_getD, bOff6_eq hS h1 hn.le]
   congr 1; omega
-
 /-- The answer of entry `m` is stream bytes `8 · ansLane6 m …`. -/
 theorem ans_getD {m : ℕ} (hm : m < P.length) {x : ℕ} (hx : x < 32) :
     (aOf (decode6 P ws) m).toList.getD x 0 = (wordsBytes ws).getD (8 * ansLane6 P m + x) 0 := by
   rw [aOf_lanes6 hS hw hm, ← Lvm.QLink.wordsBytes_slice, List.getD_eq_getElem?_getD,
     List.getElem?_take_of_lt (by omega), List.getElem?_drop, ← List.getD_eq_getElem?_getD]
-
 end Stream
-
 /-! ## CA's walk -/
-
 section Walk
-
 variable (lv : ℕ → Lv)
-
 theorem walk_cons (w : WS6) (x : It) (R : List It) :
     walk lv w (x :: R) = ((walkIt lv w x).1 ++ (walk lv (walkIt lv w x).2 R).1, (walk lv (walkIt lv w x).2 R).2) :=
   rfl
-
 /-- **Lookahead**: with bytes pending and a walk that ends well, the next entry is a chain query holding them. -/
 theorem first_fs : ∀ (R : List It) (w : WS6), (walk lv w R).2.ok = true → (walk lv w R).2.pend = 0 →
     0 < w.pend → ∃ st g len es, (walk lv w R).1 = ⟨.fs st g, len⟩ :: es ∧ 32 + w.pend ≤ len
@@ -397,75 +324,57 @@ theorem first_fs : ∀ (R : List It) (w : WS6), (walk lv w R).2.ok = true → (w
       · simp at this
       · simp only [Bool.and_eq_true, beq_iff_eq] at this
         omega
-
 theorem drop_step {P : List PE6} {w : WS6} {x : It} {R : List It} (h : P.drop w.i = (walk lv w (x :: R)).1)
     (hl : w.i + (walkIt lv w x).1.length = (walkIt lv w x).2.i) :
     P.drop (walkIt lv w x).2.i = (walk lv (walkIt lv w x).2 R).1 := by
   rw [← hl, ← List.drop_drop, h, walk_cons, List.drop_left]
-
 theorem getD_of_drop {P : List PE6} {n : ℕ} {e : PE6} {es : List PE6} (h : P.drop n = e :: es) :
     n < P.length ∧ P.getD n default = e := by
   have h0 : (P.drop n)[0]? = some e := by rw [h]; rfl
   rw [List.getElem?_drop, Nat.add_zero] at h0
   refine ⟨(List.getElem?_eq_some_iff.mp h0).1, ?_⟩
   rw [List.getD_eq_getElem?_getD, h0]; rfl
-
 theorem getD_of_drop' {P : List PE6} {n : ℕ} {es rest : List PE6} (h : P.drop n = es ++ rest) {j : ℕ}
     (hj : j < es.length) : n + j < P.length ∧ P.getD (n + j) default = es.getD j default := by
   have h0 : (P.drop n)[j]? = some (es[j]) := by rw [h, List.getElem?_append_left hj, List.getElem?_eq_getElem hj]
   rw [List.getElem?_drop] at h0
   refine ⟨(List.getElem?_eq_some_iff.mp h0).1, ?_⟩
   rw [List.getD_eq_getElem?_getD, h0, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-
 end Walk
-
 /-! ## The simulation -/
-
 theorem getD_take_drop (l : List UInt8) (o n i : ℕ) (hi : i < n) : ((l.drop o).take n).getD i 0 = l.getD (o + i) 0 := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi, List.getElem?_drop, ← List.getD_eq_getElem?_getD]
-
 theorem forall₂_range {α β : Type} {R : α → β → Prop} {f : ℕ → α} {g : ℕ → β} {k : ℕ}
     (h : ∀ j < k, R (f j) (g j)) : List.Forall₂ R ((List.range k).map f) ((List.range k).map g) := by
   rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
   exact fun j hj ↦ h j (List.mem_range.mp hj)
-
 /-- The items without caps, positions or openings. -/
 def plainB : V.Item → Bool
   | .E _ | .K _ | .G _ | .D _ | .B => true
   | _ => false
-
 theorem layItems_cons (it : V.Item) (its : List V.Item) (a : ℕ) :
     layItems (it :: its) a = layItems [it] a ++ layItems its (layEnd [it] a) := by
   cases it <;> simp [layItems, layEnd]
-
 theorem layEnd_cons (it : V.Item) (its : List V.Item) (a : ℕ) :
     layEnd (it :: its) a = layEnd its (layEnd [it] a) := by
   cases it <;> rfl
-
 theorem pendL_cons (L : List V.Lev) (it : V.Item) (its : List V.Item) (n : ℕ) :
     pendL L (it :: its) n = pendL L its (pendL L [it] n) := by
   cases it <;> rfl
-
 theorem queriesOf_cons (L : List V.Lev) (it : V.Item) (its : List V.Item) :
     V.queriesOf L (it :: its) = V.queriesI L it + V.queriesOf L its := by
   simp [V.queriesOf]
-
 section Sim
-
 variable (P : List PE6) (ws : List Word) (lv : ℕ → Lv) (L : List V.Lev) (M : Lvm.Loop.Mem)
-
 local notation "τP" => decode6 P ws
 local notation "πP" => reassemble6 P (decode6 P ws)
-
 /-- **The simulation relation** before the items whose CA items are `R`: V1 is at entry `w.i`, its cursor
 is the body before `w.i` plus the pending bytes, the plan from `w.i` on is CA's walk of `R`, which ends well. -/
 def Inv (w : WS6) (s : AS) (R : List It) : Prop :=
   s.2 = w.i ∧ 2 ≤ w.i ∧ s.1.off = (bodyTo (decode6 P ws) P w.i).length + w.pend ∧ w.pend % 8 = 0 ∧
     P.drop w.i = (walk lv w R).1 ∧ (walk lv w R).2.ok = true ∧ (walk lv w R).2.pend = 0
-
 /-- **The circuit's lane** at `w`: entry `w.i`'s buffer, after the pending bytes. -/
 def laneW (w : WS6) : ℕ := eLane6 P w.i + 5 + w.pend / 8
-
 /-- **What the simulation gives** for the items `its` from `(w, s)`, before the CA items `R`. -/
 def SimC (its : List V.Item) (w : WS6) (s : AS) (R : List It) : Prop :=
   Inv P ws lv (walk lv w (its.flatMap (itOfs lv))).2 (nxt πP L τP its s) R ∧
@@ -474,10 +383,8 @@ def SimC (its : List V.Item) (w : WS6) (s : AS) (R : List It) : Prop :=
     layEnd its (laneW P w) = laneW P (walk lv w (its.flatMap (itOfs lv))).2 ∧
     (walk lv w (its.flatMap (itOfs lv))).2.i = w.i + V.queriesOf L its ∧
     (walk lv w (its.flatMap (itOfs lv))).2.pend / 8 = pendL L its (w.pend / 8)
-
 variable {P ws} (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
   {M} (hM : ∀ j < ws.length, M.k j = laneK ws j) (hpow : PowLanes6 P ws)
-
 include hS hw hM in
 /-- `E k`. -/
 theorem sim_E (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.E k) ++ R)) :
@@ -518,7 +425,6 @@ theorem sim_E (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (i
   · simp only [layEnd, laneW]; omega
   · simp [V.queriesOf, V.queriesI]
   · simp only [pendL]; omega
-
 include hS hw hM in
 /-- `K k`. -/
 theorem sim_K (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.K k) ++ R)) :
@@ -559,7 +465,6 @@ theorem sim_K (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (i
   · simp only [layEnd, laneW]; omega
   · simp [V.queriesOf, V.queriesI]
   · simp only [pendL]; omega
-
 include hw in
 /-- A chain entry's contribution is its message. -/
 theorem contrib_len {n : ℕ} (hn : n < P.length) {st g len : ℕ} (hg : P.getD n default = ⟨.fs st g, len⟩) :
@@ -571,7 +476,6 @@ theorem contrib_len {n : ℕ} (hn : n < P.length) {st g len : ℕ} (hg : P.getD 
   rw [List.length_drop, bl_qOf6 P ws hn, List.length_take, List.length_drop, hg]
   simp only at hB ⊢
   omega
-
 include hS hw hM hpow in
 /-- `G g`: the nonce, then the ground draw (its grind from `PowLanes6`). -/
 theorem sim_G (g : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.G g) ++ R)) :
@@ -624,7 +528,6 @@ theorem sim_G (g : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (i
     rw [hsucc]; simp only [laneW]; omega
   · show w.i + 1 = w.i + V.queriesOf L [.G g]; simp [V.queriesOf, V.queriesI]
   · show 0 / 8 = pendL L [.G g] (w.pend / 8); simp [pendL]
-
 include hS hw hM in
 /-- `B`: one draw (no grind). -/
 theorem sim_B {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv .B ++ R)) :
@@ -665,7 +568,6 @@ theorem sim_B {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv .B
     rw [hsucc]; simp only [laneW]; omega
   · show w.i + 1 = w.i + V.queriesOf L [.B]; simp [V.queriesOf, V.queriesI]
   · show 0 / 8 = pendL L [.B] (w.pend / 8); simp [pendL]
-
 include hS hw hM in
 /-- `D k`: `k` further draws (nothing pending, no grind). -/
 theorem sim_D (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.D k) ++ R)) :
@@ -737,7 +639,6 @@ theorem sim_D (k : ℕ) {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (i
     rw [hel k le_rfl]; simp only [laneW]; omega
   · show w.i + k = w.i + V.queriesOf L [.D k]; simp [V.queriesOf, V.queriesI]
   · show w.pend / 8 = pendL L [.D k] (w.pend / 8); rw [hp0]; rfl
-
 /-- **A cap**: the cursor moves past its bytes, the value is its shape (no slot). -/
 theorem sim_cap (i : ℕ) (hcap : V.capOfL L (L.getD i default).ht (L.getD i default).wd = (lv i).lv)
     {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.cap i) ++ R)) :
@@ -753,7 +654,6 @@ theorem sim_cap (i : ℕ) (hcap : V.capOfL L (L.getD i default).ht (L.getD i def
       (bodyTo τP P w.i).length + (w.pend + 32 * 2 ^ (lv i).lv)
     ring
   · show (w.pend + 32 * 2 ^ (lv i).lv) % 8 = 0; omega
-
 include hS hw hM hpow in
 theorem sim_item (it : V.Item) (hp : plainB it = true) {w : WS6} {s : AS} {R : List It}
     (h : Inv P ws lv w s (itOfs lv it ++ R)) : SimC P ws lv L M [it] w s R := by
@@ -764,7 +664,6 @@ theorem sim_item (it : V.Item) (hp : plainB it = true) {w : WS6} {s : AS} {R : L
   | D k => exact sim_D lv L hS hw hM k h
   | B => exact sim_B lv L hS hw hM h
   | _ => simp [plainB] at hp
-
 include hS hw hM hpow in
 /-- **The simulation over plain items.** -/
 theorem simPart : ∀ (its : List V.Item), (∀ it ∈ its, plainB it = true) → ∀ {w : WS6} {s : AS} {R : List It},
@@ -799,7 +698,5 @@ theorem simPart : ∀ (its : List V.Item), (∀ it ∈ its, plainB it = true) �
       · exact p2 a g hm
     · have hq1 : V.queriesOf L [it] = V.queriesI L it := by simp [V.queriesOf]
       rw [q2, q1, hq1]; omega
-
 end Sim
-
 end Lvm6.Node.Split

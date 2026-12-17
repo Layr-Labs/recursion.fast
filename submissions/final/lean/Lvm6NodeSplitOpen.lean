@@ -1,41 +1,29 @@
--- New for lvm6 (WP N4-split, phase 3). The opening's slot facts: V1's opening-phase values (`segO`) match CC's
--- opening slots `layMid₀ ++ … ++ layFin` (`PowLayO`, `OEvMatch`), N4-tail's `htail_of_cc` `hpW heW`.
 import Lvm6NodeSplitTail
-
 /-!
 # The opening's slots (WP N4-split, phase 3)
-
 * **Generic in the plan** (`P`, `lv`, `L`): `SimO its w s R lay w'` (the simulation `Inv` carried over the items
   `its`, their values matching the opening slots `lay`, grinds passing). `simO_plain` lifts `simPart` to the
   opening slots (`bl`), `simO_cap` a cap (slot `.c ht wd`), `simO_pos` a position group (`G g, D (d−1)`), and
   **`simO_open`** an opening: CA's entries `openPlan6` (leaf, `path` nodes, per opening) put opening `k`'s leaf
   at lane `laneW w − 4 + k · openStride`, so V1's rows (`padRowOf` of the leaf bytes) are `rowsOf M (openRows …)`.
-* **Per level** (`LvOk j`, decided once for the five levels of `P17`): `simO_mid` (rounds, high part, cap, bind,
+* **Per level** (`LvOk j`, decided once for the four levels of `P17`): `simO_mid` (rounds, high part, cap, bind,
   OOD group, `y`, query group, `λ`, openings) against `layMid j a`, `simO_fin` against `layF a`.
 * **`open_slots`**: `PowLayO M layO ∧ OEvMatch M layO ((segO ws).map toEv)`, `layO = layMid 0 a₀ ++ … ++ layF a₄`
   at the lanes `aO j` (`aO 0 = partLane preO`, then each level's end).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Split
-
 open RecursionFast Lvm Lvm.Replay Lvm6.Q Lvm6.QK Lvm6.Node
 open Lvm.QLink (lw laneK slenS)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm.Loop LeanVM.Parameters
-
 /-! ## Caps' shapes -/
-
 /-- The shape a cap item records. -/
 def capSh (L : List V.Lev) : V.Item → List (ℕ × ℕ)
   | .cap i => [((L.getD i default).ht, (L.getD i default).wd)]
   | _ => []
-
 section CapsSh
-
 variable (π : ByteArray) (L : List V.Lev) (tr : Trace)
-
 theorem item_capsSh (it : V.Item) (s : AS) :
     (nxt π L tr [it] s).1.caps.map (·.2) = s.1.caps.map (·.2) ++ capSh L it := by
   rw [nxt_one]
@@ -59,36 +47,26 @@ theorem item_capsSh (it : V.Item) (s : AS) :
     show ((PA π L tr).opn i s).1.caps.map (·.2) = _
     simp only [PA]
     split <;> simp [capSh] <;> rfl
-
 theorem walk_capsSh : ∀ (its : List V.Item) (s : AS),
     (nxt π L tr its s).1.caps.map (·.2) = s.1.caps.map (·.2) ++ its.flatMap (capSh L)
   | [], _ => by simp; rfl
   | it :: its, s => by
     rw [nxt_cons, walk_capsSh its, item_capsSh, List.flatMap_cons, List.append_assoc]
-
 theorem posRest_off (ht : ℕ) : ∀ cs s, (V.Prims.posRest (PA π L tr) ht cs s).1.off = s.1.off
   | [], _ => rfl
   | _ :: cs, s => posRest_off ht cs _
-
 end CapsSh
-
 /-! ## The opening slots along a simulation -/
-
 section SimO
-
 variable (P : List PE6) (ws : List Word) (lv : ℕ → Lv) (L : List V.Lev) (M : Mem)
-
 set_option hygiene false in
 local notation "τP" => decode6 P ws
 set_option hygiene false in
 local notation "πP" => reassemble6 P (decode6 P ws)
-
 /-- **The simulation over `its`, against opening slots `lay`**, from `(w, s)` to `w'`. -/
 def SimO (its : List V.Item) (w : WS6) (s : AS) (R : List It) (lay : List QC.OEv) (w' : WS6) : Prop :=
   Inv P ws lv w' (nxt πP L τP its s) R ∧ QC.OEvMatch M lay ((segV πP L τP its s).map toEv) ∧ QC.PowLayO M lay
-
 variable {P ws lv L M}
-
 theorem simO_append {a b : List V.Item} {w w1 w2 : WS6} {s : AS} {R : List It} {la lb : List QC.OEv}
     (ha : SimO P ws lv L M a w s (b.flatMap (itOfs lv) ++ R) la w1)
     (hb : SimO P ws lv L M b w1 (nxt πP L τP a s) R lb w2) :
@@ -100,13 +78,10 @@ theorem simO_append {a b : List V.Item} {w w1 w2 : WS6} {s : AS} {R : List It} {
   rcases List.mem_append.mp hm with hm | hm
   · exact p1 x g hm
   · exact p2 x g hm
-
 theorem simO_eq {its : List V.Item} {w w' : WS6} {s : AS} {R : List It} {l l' : List QC.OEv} (h : l = l')
     (hs : SimO P ws lv L M its w s R l w') : SimO P ws lv L M its w s R l' w' := h ▸ hs
-
 variable (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
   (hM : ∀ j < ws.length, M.k j = laneK ws j) (hpow : PowLanes6 P ws)
-
 include hS hw hM hpow in
 /-- **Plain items** on the opening slots (`bl` of their `layItems`). -/
 theorem simO_plain (its : List V.Item) (hp : ∀ it ∈ its, plainB it = true) {w : WS6} {s : AS} {R : List It}
@@ -115,7 +90,6 @@ theorem simO_plain (its : List V.Item) (hp : ∀ it ∈ its, plainB it = true) {
       layEnd its (laneW P w) = laneW P (walk lv w (its.flatMap (itOfs lv))).2 := by
   obtain ⟨i1, e1, -, p1, l1, -, -⟩ := simPart lv L hS hw hM hpow its hp h
   exact ⟨⟨i1, oevMatch_bl e1, powLayO_bl p1⟩, l1⟩
-
 /-- **A cap**: the value `.cap ht wd`, the slot `.c ht wd`. -/
 theorem simO_cap (i : ℕ) (hcap : V.capOfL L (L.getD i default).ht (L.getD i default).wd = (lv i).lv)
     {w : WS6} {s : AS} {R : List It} (h : Inv P ws lv w s (itOfs lv (.cap i) ++ R)) :
@@ -128,18 +102,14 @@ theorem simO_cap (i : ℕ) (hcap : V.capOfL L (L.getD i default).ht (L.getD i de
   · rw [hv]
     exact List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil
   · intro a g hm; simp at hm
-
 end SimO
-
 /-! ## The entries of an opening -/
-
 theorem len_flatMap_range {α : Type} (g : ℕ → List α) (c : ℕ) (hg : ∀ k, (g k).length = c) :
     ∀ t, ((List.range t).flatMap g).length = t * c
   | 0 => by simp
   | t + 1 => by
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.length_append,
       len_flatMap_range g c hg t, hg, Nat.succ_mul]
-
 theorem getD_flatMap_range {α : Type} [Inhabited α] (g : ℕ → List α) (c : ℕ) (hg : ∀ k, (g k).length = c) :
     ∀ (t k m : ℕ), k < t → m < c → ((List.range t).flatMap g).getD (k * c + m) default = (g k).getD m default
   | 0, _, _, hk, _ => absurd hk (Nat.not_lt_zero _)
@@ -153,19 +123,14 @@ theorem getD_flatMap_range {α : Type} [Inhabited α] (g : ℕ → List α) (c :
     · have hk' : k = t := by omega
       subst hk'
       rw [List.getD_append_right _ _ _ _ (by rw [hlen]; omega), hlen, Nat.add_sub_cancel_left]
-
 section Open
-
 variable {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem}
-
 set_option hygiene false in
 local notation "τP" => decode6 P ws
 set_option hygiene false in
 local notation "πP" => reassemble6 P (decode6 P ws)
-
 variable (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
   (hM : ∀ j < ws.length, M.k j = laneK ws j)
-
 include hw in
 theorem contrib_leaf {n : ℕ} (hn : n < P.length) {len : ℕ} (hg : P.getD n default = ⟨.leaf, len⟩) :
     (bodyTo τP P (n + 1)).length = (bodyTo τP P n).length + len := by
@@ -176,7 +141,6 @@ theorem contrib_leaf {n : ℕ} (hn : n < P.length) {len : ℕ} (hg : P.getD n de
   rw [bl_qOf6 P ws hn, List.length_take, List.length_drop, hg]
   simp only at hB ⊢
   omega
-
 include hw in
 theorem contrib_node {n : ℕ} (hn : n < P.length) {pd sh h lvl : ℕ} {cap : Option (ℕ × ℕ × ℕ)}
     (hg : P.getD n default = ⟨.node pd sh h lvl cap, 64⟩) :
@@ -188,7 +152,6 @@ theorem contrib_node {n : ℕ} (hn : n < P.length) {pd sh h lvl : ℕ} {cap : Op
     rw [bl_qOf6 P ws hn, List.length_take, List.length_drop, hg]; simp only at hB ⊢; omega
   simp only [contrib6]
   split <;> simp [hq]
-
 include hS hw in
 /-- A leaf entry's contribution is its query: byte `y` is stream byte `8 · eLane6 n + 8 + y`. -/
 theorem pi_leaf {n : ℕ} (h1 : 1 ≤ n) (hn : n < P.length) {len : ℕ} (hg : P.getD n default = ⟨.leaf, len⟩)
@@ -204,7 +167,6 @@ theorem pi_leaf {n : ℕ} (h1 : 1 ≤ n) (hn : n < P.length) {len : ℕ} (hg : P
   rw [← Lvm.VEq.getD_drop_bytes, hR, hc, List.getD_append _ _ _ _ hlen, hq,
     List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hy, List.getElem?_drop,
     ← List.getD_eq_getElem?_getD, bOff6_eq hS h1 hn.le]
-
 include hS hw in
 /-- The lanes and body bytes of `k` openings (a leaf of `lf` bytes, `p` nodes each). -/
 theorem open_geo {n0 : ℕ} (h1 : 1 ≤ n0) {es rest : List PE6} {lf p t : ℕ} (hd : P.drop n0 = es ++ rest)
@@ -265,25 +227,18 @@ theorem open_geo {n0 : ℕ} (h1 : 1 ≤ n0) {es rest : List PE6} {lf p t : ℕ} 
     have m2 : (k + 1) * (lf + 32 * p) = k * (lf + 32 * p) + (lf + 32 * p) := Nat.succ_mul _ _
     rw [e3, b1, b2, ih1, ih2, m1, m2]
     constructor <;> omega
-
 end Open
-
 /-! ## An opening -/
-
 section OpenStep
-
 variable {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem}
-
 set_option hygiene false in
 local notation "τP" => decode6 P ws
 set_option hygiene false in
 local notation "πP" => reassemble6 P (decode6 P ws)
-
 theorem inv_congr {w : WS6} {s s' : AS} {R : List It} (h2 : s'.2 = s.2) (ho : s'.1.off = s.1.off)
     (h : Inv P ws lv w s R) : Inv P ws lv w s' R := by
   obtain ⟨a, b, c, d, e, f, g⟩ := h
   exact ⟨h2.trans a, b, ho.trans c, d, e, f, g⟩
-
 /-- The entries of `openPlan6`: a leaf, then `path` nodes, per opening. -/
 theorem openPlan6_entries (Lv0 : Lv) (pd0 ce co : ℕ) :
     (openPlan6 Lv0 pd0 ce co).length = Lv0.t * (1 + Lv0.path) ∧
@@ -300,10 +255,8 @@ theorem openPlan6_entries (Lv0 : Lv) (pd0 ce co : ℕ) :
     simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_map,
       List.getElem?_range (show m' < Lv0.path by omega), Option.map_some, Option.getD_some]
     exact ⟨_, _, _, _, _, rfl⟩
-
 variable (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
   (hM : ∀ j < ws.length, M.k j = laneK ws j)
-
 include hS hw hM in
 /-- **An opening** of commitment `i` (its cap of shape `(ht, wd)` read, `t` positions): the value
 `.rows i ps r` with `r` the rows the opening slot reads at lane `laneW w − 4` (`openRows lev wd`). -/
@@ -341,7 +294,6 @@ theorem simO_open (i : ℕ) {lev : Level} {wd o : ℕ} {w : WS6} {s : AS} {R : L
       rw [hdrop, show itOfs lv (.open i) ++ R = It.open i :: R from rfl, walk_cons, hwi]
     have geo := open_geo hS hw (n0 := w.i) (by omega) hdrop' hlenE hes
     obtain ⟨gE, gB⟩ := geo Lv0.t le_rfl
-    -- V1's side
     have hpe' : Lv0.path = (L.getD i default).ht - V.capOfL L (L.getD i default).ht wd := by
       rw [hcl, hht]; rfl
     have hopn : opnB L (L.getD i default).ht wd = Lv0.leaf + 32 * Lv0.path := by
@@ -379,7 +331,6 @@ theorem simO_open (i : ℕ) {lev : Level} {wd o : ℕ} {w : WS6} {s : AS} {R : L
       simp only [List.length_map, List.length_range] at hk1
       rw [hps] at hk1
       simp only [List.getElem_map, List.getElem_range, Function.comp]
-      -- one row
       have hm8 : min (V.occL L (L.getD i default).ht wd) wd = lev.leafB / 8 := by
         rw [hlev.1, ← hlf]; omega
       simp only [Lvm.FS.padRowOf, hm8, QC.openRow, List.map_append, List.map_replicate, List.map_map]
@@ -389,7 +340,6 @@ theorem simO_open (i : ℕ) {lev : Level} {wd o : ℕ} {w : WS6} {s : AS} {R : L
         intro jj hjj
         simp only [List.mem_range] at hjj
         simp only [Function.comp, QC.lw]
-        -- the entry `w.i + k (1 + Lv0.path)` is the `k`-th leaf
         obtain ⟨gEk, gBk⟩ := geo k hk1.le
         obtain ⟨e, he, hl, -⟩ := hes k hk1 0 (by omega)
         have hl' := hl rfl; subst hl'
@@ -420,7 +370,6 @@ theorem simO_open (i : ℕ) {lev : Level} {wd o : ℕ} {w : WS6} {s : AS} {R : L
       rw [gE]
       simp only [QC.openStride, hlev.1, hlev.2.1, hlev.2.2, Lv.path]
       ring_nf
-
 include hS hw hM in
 /-- **A position group** `pos i g` as `G g, D (d − 1)` (values, cursor and entry). -/
 theorem simO_pos (hpow : PowLanes6 P ws) (i g : ℕ) {w : WS6} {s : AS} {R : List It}
@@ -453,11 +402,8 @@ theorem simO_pos (hpow : PowLanes6 P ws) (i g : ℕ) {w : WS6} {s : AS} {R : Lis
     rw [n1, nxt_cons πP L τP (.G g) [.D ((lv i).d - 1)] s, (item_D πP L τP _ _).2.2, (item_G πP L τP g s).2.2, hd]
     omega
   exact ⟨⟨inv_congr h2 hoff i1, by rw [hseg]; exact e1, p1⟩, l1⟩
-
 end OpenStep
-
 /-! ## One level, generic in its parameters -/
-
 /-- **A mid level's parameters** (FORMAT6 §6.6 `levelPart j`; CC's `layRounds`, `layTail`). -/
 structure MidP where
   /-- The level's index. -/
@@ -479,25 +425,19 @@ structure MidP where
   /-- This commitment's width and level. -/
   wdI : ℕ
   lev : Level
-
 /-- The rounds and the high part (plain). -/
 def MidP.pre (q : MidP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.ℓ]
-
 /-- The bind, the OOD group and `y` (plain). -/
 def MidP.ood (q : MidP) : List V.Item := [.B, .G q.gO, .D q.ko, .E 1]
-
 /-- **The level's items** (V1's schedule). -/
 def MidP.items (q : MidP) : List V.Item :=
   q.pre ++ ([.cap (q.j + 1)] ++ (q.ood ++ ([.pos q.j q.gQ] ++ ([.D 1] ++ [.open q.j]))))
-
 /-- **The level's opening slots** from lane `a` (CC's `layRounds`, `layTail`). -/
 def MidP.lay (q : MidP) (a : ℕ) : List QC.OEv :=
   QC.layRounds q.g q.ℓ a ++ QC.layTail q.ℓ q.ko q.kq q.t q.lev q.wdI q.ht q.wd q.lvN q.gO q.gQ (a + 27 * q.ℓ)
-
 /-- The lane after the level (after its openings). -/
 def MidP.aEnd (q : MidP) (a : ℕ) : ℕ :=
   QC.tailOpenAt q.ℓ q.ko q.kq q.lvN (a + 27 * q.ℓ) + q.t * QC.openStride q.lev
-
 /-- **What a mid level's parameters must meet** against V1's levels `L` and CA's `lv`. -/
 structure MidOk (L : List V.Lev) (lv : ℕ → Lv) (q : MidP) : Prop where
   draws : V.Lev.draws (L.getD q.j default) = (lv q.j).d
@@ -517,15 +457,12 @@ structure MidOk (L : List V.Lev) (lv : ℕ → Lv) (q : MidP) : Prop where
   wdN : (L.getD (q.j + 1) default).wd = q.wd
   capN : V.capOfL L q.ht q.wd = (lv (q.j + 1)).lv
   lvN : (lv (q.j + 1)).lv = q.lvN
-
 theorem layEnd_append : ∀ (l₁ l₂ : List V.Item) (a : ℕ), layEnd (l₁ ++ l₂) a = layEnd l₂ (layEnd l₁ a)
   | [], _, _ => rfl
   | it :: its, l₂, a => by
     rw [List.cons_append, layEnd_cons, layEnd_append its l₂, layEnd_cons it its]
-
 theorem rep_cons (n : ℕ) (l : List V.Item) : rep (n + 1) l = l ++ rep n l := by
   simp [rep, List.replicate_succ]
-
 theorem layRounds_eq (g : ℕ) : ∀ ℓ a, QC.layRounds g ℓ a = QC.bl (layItems (rep ℓ [.E 4, .G g, .D 1]) a) ∧
     layEnd (rep ℓ [.E 4, .G g, .D 1]) a = a + 27 * ℓ
   | 0, a => ⟨rfl, rfl⟩
@@ -538,14 +475,11 @@ theorem layRounds_eq (g : ℕ) : ∀ ℓ a, QC.layRounds g ℓ a = QC.bl (layIte
       rfl
     · show layEnd _ (a + 4 * 2 + 10 + 9 * 1) = _
       rw [h2]; ring
-
 theorem layItems_GD_succ (g k b : ℕ) : layItems [.G g, .D (k + 1)] b =
     layItems [.G g, .D k] b ++ layItems [.D 1] (layEnd [.G g, .D k] b) := by
   simp [layItems, layEnd, List.range_succ]
-
 theorem layItems_B_cons (r : List V.Item) (x : ℕ) : layItems (.B :: r) x = [.d x 0] ++ layItems r (x + 9) := rfl
 theorem layEnd_B_cons (r : List V.Item) (x : ℕ) : layEnd (.B :: r) x = layEnd r (x + 9) := rfl
-
 /-- **CC's level slots, piece by piece** (the lanes of the pieces as `layEnd`s). -/
 theorem MidP.lay_eq (q : MidP) (a : ℕ) : q.lay a =
     QC.bl (layItems q.pre a) ++ ([.c q.ht q.wd] ++ (QC.bl (layItems q.ood (layEnd q.pre a + 4 * 2 ^ q.lvN)) ++
@@ -565,7 +499,6 @@ theorem MidP.lay_eq (q : MidP) (a : ℕ) : q.lay a =
     MidP.pre, layItems_append, r2, MidP.ood, layItems_B_cons, layEnd_B_cons]
   simp only [QC.bl, List.map_append, List.append_assoc, List.map_cons, List.map_nil, List.cons_append,
     List.nil_append]
-
 /-- **CC's level end lane** is the pieces'. -/
 theorem MidP.aEnd_eq (q : MidP) (a : ℕ) : q.aEnd a = layEnd [.D 1] (layEnd [.G q.gQ, .D q.kq]
     (layEnd q.ood (layEnd q.pre a + 4 * 2 ^ q.lvN))) + q.t * QC.openStride q.lev := by
@@ -573,7 +506,6 @@ theorem MidP.aEnd_eq (q : MidP) (a : ℕ) : q.aEnd a = layEnd [.D 1] (layEnd [.G
   rw [MidP.aEnd, MidP.pre, layEnd_append, r2]
   simp only [MidP.ood, layEnd, QC.tailOpenAt]
   ring
-
 /-- **A final level's parameters** (`levelPart` of the last level; CC's `layFin`). -/
 structure FinP where
   j : ℕ
@@ -587,13 +519,11 @@ structure FinP where
   κ : ℕ
   wdI : ℕ
   lev : Level
-
 def FinP.pre (q : FinP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.nf]
 def FinP.tl (q : FinP) : List V.Item := rep q.κ (rnd 2 q.gT)
 def FinP.items (q : FinP) : List V.Item := q.pre ++ ([.pos q.j q.gq] ++ ([.open q.j] ++ q.tl))
 def FinP.lay (q : FinP) (a : ℕ) : List QC.OEv :=
   QC.layFin q.nf q.kq q.t q.κ q.lev q.wdI q.g q.gq q.gT q.ℓ a
-
 structure FinOk (L : List V.Lev) (lv : ℕ → Lv) (q : FinP) : Prop where
   draws : V.Lev.draws (L.getD q.j default) = (lv q.j).d
   kq : q.kq + 1 = (lv q.j).d
@@ -608,7 +538,6 @@ structure FinOk (L : List V.Lev) (lv : ℕ → Lv) (q : FinP) : Prop where
   levLeaf : q.lev.leafB = (lv q.j).leaf
   levHt : q.lev.ht = (lv q.j).ht
   levLv : q.lev.lv = (lv q.j).lv
-
 theorem FinP.lay_eq (q : FinP) (a : ℕ) : q.lay a =
     QC.bl (layItems q.pre a) ++ (QC.bl (layItems [.G q.gq, .D q.kq] (layEnd q.pre a)) ++
       ([.o (QC.openRows q.lev q.wdI (layEnd [.G q.gq, .D q.kq] (layEnd q.pre a) - 4) q.t)] ++
@@ -622,32 +551,25 @@ theorem FinP.lay_eq (q : FinP) (a : ℕ) : q.lay a =
   rw [hpre, FinP.lay, QC.layFin, r1, f1, show [V.Item.E q.nf, .G q.gq, .D q.kq] =
     [V.Item.E q.nf] ++ [.G q.gq, .D q.kq] from rfl, layItems_append, f2, FinP.pre, layItems_append, r2]
   simp only [QC.bl, List.map_append, List.append_assoc, FinP.tl]
-
 section Level
-
 variable {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem}
-
 set_option hygiene false in
 local notation "τP" => decode6 P ws
 set_option hygiene false in
 local notation "πP" => reassemble6 P (decode6 P ws)
-
 variable (hS : streamOkL6 P = true) (hw : hashedLen6 P ≤ 8 * ws.length)
   (hM : ∀ j < ws.length, M.k j = laneK ws j) (hpow : PowLanes6 P ws)
-
 theorem capsSh_plain {its : List V.Item} (h : ∀ it ∈ its, plainB it = true) : its.flatMap (capSh L) = [] := by
   rw [List.flatMap_eq_nil_iff]
   intro it hit
   have := h it hit
   cases it <;> simp_all [plainB, capSh]
-
 theorem caps_at {l : List (ℕ × ℕ × ℕ)} {j : ℕ} {x : ℕ × ℕ} (h : (l.map (·.2))[j]? = some x) :
     ∃ o, l[j]? = some (o, x) := by
   rw [List.getElem?_map] at h
   cases hl : l[j]? with
   | none => rw [hl] at h; simp at h
   | some y => rw [hl] at h; simp at h; exact ⟨y.1, by rw [← h]⟩
-
 theorem pre_plain (ℓ g e : ℕ) : ∀ it ∈ rep ℓ [V.Item.E 4, .G g, .D 1] ++ [.E e], plainB it = true := by
   intro it hit
   rcases List.mem_append.mp hit with hit | hit
@@ -656,7 +578,6 @@ theorem pre_plain (ℓ g e : ℕ) : ∀ it ∈ rep ℓ [V.Item.E 4, .G g, .D 1] 
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> rfl
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hit; subst hit; rfl
-
 include hS hw hM hpow in
 /-- **One mid level** (generic): V1's values of `q.items` match CC's slots `q.lay (laneW w)`, the simulation
 reaches the level's end lane `q.aEnd`, and the level's cap shape is recorded. -/
@@ -696,7 +617,6 @@ theorem simO_mid (q : MidP) (hq : MidOk L lv q) {w : WS6} {s : AS} {R : List It}
   obtain ⟨S5, l5⟩ := simO_plain hS hw hM hpow (L := L) [V.Item.D 1] (by intro it hit; simp at hit; subst hit; rfl) h4
   have h5 := S5.1
   rw [show [V.Item.open q.j].flatMap (itOfs lv) ++ R = itOfs lv (.open q.j) ++ R by simp] at h5
-  -- the opening: positions and cap
   have hps : (nxt πP L τP [V.Item.D 1] (nxt πP L τP [V.Item.pos q.j q.gQ] (nxt πP L τP q.ood
       (nxt πP L τP [.cap (q.j + 1)] (nxt πP L τP q.pre s))))).1.ps.length = (lv q.j).t := by
     rw [nxt_one]
@@ -733,7 +653,6 @@ theorem simO_mid (q : MidP) (hq : MidOk L lv q) {w : WS6} {s : AS} {R : List It}
   · have e := walk_capsSh πP L τP q.items s
     rw [e]
     simp [MidP.items, List.flatMap_append, capsSh_plain hpp, capsSh_plain hop, capSh, ← hq.htN, ← hq.wdN]
-
 include hS hw hM hpow in
 /-- **The final level** (generic). -/
 theorem simO_fin (q : FinP) (hq : FinOk L lv q) {w : WS6} {s : AS} {R : List It}
@@ -779,11 +698,8 @@ theorem simO_fin (q : FinP) (hq : FinOk L lv q) {w : WS6} {s : AS} {R : List It}
   have T := simO_append S1 (simO_append S2 (simO_append S3 S4))
   refine ⟨_, simO_eq ?_ T⟩
   rw [q.lay_eq, l1, l2, ← hq.tv, ← l3]
-
 end Level
-
 /-! ## At `P17` (the instances, last) -/
-
 /-- Mid level `j`'s parameters at `P17`. -/
 def midP (j : ℕ) : MidP where
   j := j
@@ -799,10 +715,8 @@ def midP (j : ℕ) : MidP where
   lvN := (P17.lvl (j + 1)).lv
   wdI := QC.wdOf j
   lev := P17.lvl j
-
 /-- The final level's index and parameters at `P17`. -/
 def jF : ℕ := P17.levels.length - 1
-
 def finPD : FinP where
   j := jF
   g := (P17.lvl jF).gFold
@@ -815,63 +729,48 @@ def finPD : FinP where
   κ := P17.tail
   wdI := QC.wdOf jF
   lev := P17.lvl jF
-
 theorem midOk (j : ℕ) (hj : j < jF) : MidOk P17.levs (lvOf P17) (midP j) := by
-  have hj' : j < 4 := hj
+  have hj' : j < 3 := hj
   interval_cases j <;>
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
-
 theorem finOk : FinOk P17.levs (lvOf P17) finPD :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide⟩
-
 theorem levelPart_mid (j : ℕ) (hj : j < jF) : P17.levelPart j = (midP j).items := by
   rw [lp_mid hj]
   simp [Amid, MidP.items, MidP.pre, MidP.ood, midP]
-
 theorem levelPart_finD : P17.levelPart jF = finPD.items := by
-  rw [show jF = 4 from rfl, lp_fin]
+  rw [show jF = 3 from rfl, lp_fin]
   simp [Afin, Tfin, FinP.items, FinP.pre, FinP.tl, finPD, jF]
   rfl
-
 /-- The opening's lanes: after the ring part, then each level's end. -/
 def aO : ℕ → ℕ
   | 0 => layEnd P17.ringPart aRing
   | j + 1 => (midP j).aEnd (aO j)
-
 /-- **The opening's slots at `P17`** (CC's `layRounds`/`layTail` per mid level, `layFin`). -/
 def layO : List QC.OEv :=
-  (midP 0).lay (aO 0) ++ ((midP 1).lay (aO 1) ++ ((midP 2).lay (aO 2) ++ ((midP 3).lay (aO 3) ++
-    finPD.lay (aO jF))))
-
+  (midP 0).lay (aO 0) ++ ((midP 1).lay (aO 1) ++ ((midP 2).lay (aO 2) ++ finPD.lay (aO jF)))
 theorem inv_app_nil {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {w : WS6} {s : AS} {R : List It}
     (h : Inv P ws lv w s R) : Inv P ws lv w s (R ++ []) := by rw [List.append_nil]; exact h
-
 theorem simO_app_nil {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem} {its : List V.Item}
     {w w' : WS6} {s : AS} {R : List It} {lay : List QC.OEv} (h : SimO P ws lv L M its w s R lay w') :
     SimO P ws lv L M its w s (R ++ []) lay w' := by rw [List.append_nil]; exact h
-
 theorem simO_R {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem} {its : List V.Item}
     {w w' : WS6} {s : AS} {R R' : List It} {lay : List QC.OEv} (hR : R = R') (h : SimO P ws lv L M its w s R lay w') :
     SimO P ws lv L M its w s R' lay w' := hR ▸ h
-
 theorem simO_nil {P : List PE6} {ws : List Word} {lv : ℕ → Lv} {L : List V.Lev} {M : Mem} {w : WS6} {s : AS}
     {R : List It} (h : Inv P ws lv w s R) : SimO P ws lv L M [] w s R [] w :=
   ⟨h, List.Forall₂.nil, fun _ _ h ↦ absurd h List.not_mem_nil⟩
-
 section Slots
-
 variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Mem}
   (hM : ∀ j < ws.length, M.k j = laneK ws j) (hpow : PowLanes6 P6 ws)
-
 include hw hM hpow in
 /-- **The opening's slot facts** (`htail_of_cc`'s `hpW`, `heW` at `layW = layO`). -/
 theorem open_slots : QC.PowLayO M layO ∧ QC.OEvMatch M layO ((segO ws).map toEv) := by
   have hS := streamOkP17
   obtain ⟨-, -, -, w, hI, hL⟩ := split6 hw hM hpow
   rw [its17, List.flatMap_append] at hI
-  -- the ring part
   obtain ⟨⟨I0, -, -⟩, l0⟩ := simO_plain hS hw hM hpow (L := P17.levs) (M := M) P17.ringPart
     (by intro it hit; simp only [Shape.ringPart, List.mem_cons, List.not_mem_nil, or_false] at hit
         rcases hit with rfl | rfl | rfl <;> rfl) hI
@@ -880,9 +779,9 @@ theorem open_slots : QC.PowLayO M layO ∧ QC.OEvMatch M layO ((segO ws).map toE
       stAt ws preO := (stAt_append ws preR _).symm
   rw [hst] at I0
   have hop : P17.openPart = (midP 0).items ++ ((midP 1).items ++ ((midP 2).items ++
-      ((midP 3).items ++ finPD.items))) := by
+      finPD.items)) := by
     rw [openPart_eq, levelPart_mid 0 (by decide), levelPart_mid 1 (by decide), levelPart_mid 2 (by decide),
-      levelPart_mid 3 (by decide), show (4 : ℕ) = jF from rfl, levelPart_finD]
+      show (3 : ℕ) = jF from rfl, levelPart_finD]
   rw [hop] at I0
   simp only [List.flatMap_append] at I0
   have c0 : ((stAt ws preO).1.caps.map (·.2)) = [((P17.levs.getD 0 default).ht, (P17.levs.getD 0 default).wd)] := by
@@ -904,29 +803,22 @@ theorem open_slots : QC.PowLayO M layO ∧ QC.OEvMatch M layO ((segO ws).map toE
     (by rw [c1, c0]; rfl)
   obtain ⟨w3, T2, a3, c3⟩ := simO_mid hS hw hM hpow (midP 2) (midOk 2 (by decide)) T1.1
     (by rw [c2, c1, c0]; rfl)
-  obtain ⟨w4, T3, a4, c4⟩ := simO_mid hS hw hM hpow (midP 3) (midOk 3 (by decide)) T2.1
+  obtain ⟨w5, T4⟩ := simO_fin hS hw hM hpow finPD finOk (R := []) (inv_app_nil T2.1)
     (by rw [c3, c2, c1, c0]; rfl)
-  obtain ⟨w5, T4⟩ := simO_fin hS hw hM hpow finPD finOk (R := []) (inv_app_nil T3.1)
-    (by rw [c4, c3, c2, c1, c0]; rfl)
-  have T0' := simO_R (R' := ((midP 1).items ++ ((midP 2).items ++ ((midP 3).items ++ finPD.items))).flatMap
+  have T0' := simO_R (R' := ((midP 1).items ++ ((midP 2).items ++ finPD.items)).flatMap
     (itOfs (lvOf P17)) ++ []) (by simp only [List.flatMap_append, List.append_nil]) T0
-  have T1' := simO_R (R' := ((midP 2).items ++ ((midP 3).items ++ finPD.items)).flatMap
+  have T1' := simO_R (R' := ((midP 2).items ++ finPD.items).flatMap
     (itOfs (lvOf P17)) ++ []) (by simp only [List.flatMap_append, List.append_nil]) T1
-  have T2' := simO_R (R' := ((midP 3).items ++ finPD.items).flatMap (itOfs (lvOf P17)) ++ [])
-    (by simp only [List.flatMap_append, List.append_nil]) T2
-  have T := simO_append T0' (simO_append T1' (simO_append T2' (simO_append (simO_app_nil T3) T4)))
+  have T := simO_append T0' (simO_append T1' (simO_append (simO_app_nil T2) T4))
   rw [← l0] at T a1
   rw [show layEnd P17.ringPart (partLane preR) = aO 0 from rfl] at T a1
   rw [a1, show (midP 0).aEnd (aO 0) = aO 1 from rfl] at T a2
   rw [a2, show (midP 1).aEnd (aO 1) = aO 2 from rfl] at T a3
-  rw [a3, show (midP 2).aEnd (aO 2) = aO 3 from rfl] at T a4
-  rw [a4, show (midP 3).aEnd (aO 3) = aO jF from rfl] at T
+  rw [a3, show (midP 2).aEnd (aO 2) = aO jF from rfl] at T
   obtain ⟨-, e, p⟩ := T
   refine ⟨p, ?_⟩
   unfold segO segAt
   rw [hop]
   exact e
-
 end Slots
-
 end Lvm6.Node.Split

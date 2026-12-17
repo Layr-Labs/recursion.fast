@@ -1,7 +1,5 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/BusGkr.lean` (formal rev 40f877dc) as `LvmFrontBusGkr` for lvm (WP-2).
 /-
   LeanVM.Protocol.EndToEnd.Front.BusGkr
-
   The verifier program's grand-product walk (`verify_gkr_grand_products`) specified on the oracle
   protocol's relations: each layer step from doom on the layer relation to doom on the step's
   output relation, through the combiner, the rounds, the descendants and the combination
@@ -11,55 +9,40 @@ import LvmFrontBusSpec
 import LvmLayoutArith
 import LvmVCore
 import LvmGrandProductSecurity
-
--- ===== merged from `LvmFrontBusGkrArk` (GOLF module merge: `LvmFrontBusGkrArk.lean` is now a stub importing `LvmFrontBusGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/BusGkrArk.lean` (formal rev 40f877dc) as `LvmFrontBusGkrArk` for lvm (WP-2).
 /-
   LeanVM.Protocol.EndToEnd.Front.BusGkrArk
-
   The grand product's relations, step by step, as the verifier program's doom needs them.
 -/
-
 /-!
 # The grand product's relations, step by step
-
 The verifier program's doom is stated on the grand product's relations (`familyT`'s stages,
 `childRelT`, `stepOutT`, `layerRel`, `relOut`), and needs:
-
 * `familyT_consistent'`, `familyT_sound'`: the layer's tracked family is consistent and sound;
 * `card_interpNext_le'`: a combination challenge restores `childRelT` at one value at most;
 * `interpDone_mem_stepOutT_iff'`: the interpolated statement is in the step's output relation
   exactly when the statement before it is in `childRelT` after all the challenges;
 * `stepOutT_constTrack_iff`: inside the argument, the step's output relation is the next layer's
   relation; `stepOutT_progTrack_iff`: at the last step, it is the argument's output relation.
-
 lvm (WP-2): the first four restated private facts of leanVM's `GrandProductSecurity`; lvm's
 `LvmGrandProductSecurity` makes them public, so here they are the same facts under the primed
 names the bus phase uses. The `SampleableType` and `OracleInterface` instance arguments (VCVio,
 ArkLib) are dropped: no statement here uses them.
 -/
-
 namespace LeanVM.Protocol.Gkr
-
 open CompPoly CMlPolynomialEval
-
 section
-
 variable {F : Type} [Field F] [Finite F] {X : Type} {ι : Type} {O : ι → Type}
   (nside μ : ℕ) (leaves : X → (∀ i, O i) → Fin nside → CMlPolynomialEval F μ)
   (riders : X → (∀ i, O i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval F τ)) (ρ m : ℕ)
-
 /-- The honest polynomials of the tracked family are consistent. -/
 theorem familyT_consistent' (T : RiderTrack μ riders ρ m) :
     (familyT nside μ leaves riders ρ m T).Consistent m :=
   familyT_consistent nside μ leaves riders ρ m T
-
 /-- The tracked family's invariant is sound. -/
 theorem familyT_sound' (T : RiderTrack μ riders ρ m) :
     (familyT nside μ leaves riders ρ m T).Sound m :=
   familyT_sound nside μ leaves riders ρ m T
-
 /-- A statement outside the relation after `i` combination challenges is inside it after one more
 at one challenge at most. -/
 theorem card_interpNext_le' (T : RiderTrack μ riders ρ m) {i : ℕ}
@@ -68,7 +51,6 @@ theorem card_interpNext_le' (T : RiderTrack μ riders ρ m) {i : ℕ}
     Nat.card {c // ((interpNext nside ρ m s c, o), ()) ∈
       childRelT nside μ leaves riders ρ m T (i + 1)} ≤ 1 :=
   card_interpNext_le nside μ leaves riders ρ m T s o hs
-
 /-- The interpolated statement is in the step's output relation exactly when the statement before
 it is in the relation after all `ρ` combination challenges. -/
 theorem interpDone_mem_stepOutT_iff' (T : RiderTrack μ riders ρ m)
@@ -76,13 +58,11 @@ theorem interpDone_mem_stepOutT_iff' (T : RiderTrack μ riders ρ m)
     ((interpDone nside ρ m s, o), ()) ∈ stepOutT nside μ leaves riders ρ m T ↔
       ((s, o), ()) ∈ childRelT nside μ leaves riders ρ m T ρ :=
   interpDone_mem_stepOutT_iff nside μ leaves riders ρ m T s o
-
 /-- Inside the argument, a step's output relation is the next layer's relation. -/
 theorem stepOutT_constTrack_iff (s : LayerStmt X F nside (m + ρ)) (o : ∀ i, O i) :
     ((s, o), ()) ∈ stepOutT nside μ leaves riders ρ m (constTrack μ riders ρ m) ↔
       ((s, o), ()) ∈ layerRel nside μ leaves riders (m + ρ) :=
   Iff.rfl
-
 /-- At the last step, a step's output relation is the argument's output relation, across the
 equality of layers. -/
 theorem stepOutT_progTrack_iff (h : m + ρ = μ) (s : LayerStmt X F nside (m + ρ)) (o : ∀ i, O i) :
@@ -96,25 +76,19 @@ theorem stepOutT_progTrack_iff (h : m + ρ = μ) (s : LayerStmt X F nside (m + �
   refine and_congr (forall_congr' fun t ↦ ?_) Iff.rfl
   subst h
   simp
-
 end
 end LeanVM.Protocol.Gkr
 end
--- ===== end of `LvmFrontBusGkrArk` =====
-
 /-! lvm (WP-2): `children_keep` and `lambda_escape` are proved from the reflection and count the
 source's typed securities `childrenSecurity` and `lambdaSecurity` were built from
 (`Gkr.combineCheck_sound`, `Gkr.card_lambda_le`), the statements unchanged. -/
-
 /-!
 # The grand-product walk on doom
-
 The verifier program's `gkrStep step s` (`crates/verifier/src/bus.rs:23-46` at leanVM
 `40f877dc`) is one layer step of the oracle protocol's
 `layerStep` (`LeanVM.Protocol.ToArkLib.GrandProduct`) at radix `2 ^ step`: both draw the
 combiner first. Its state `s` (`GkrState`: three values, the point) is the protocol's layer
 statement (`layerStmtOf`), and its doom is stated on the protocol's relations:
-
 * before: doom on the layer relation (`layerRel`);
 * after the combiner: doom on stage `0` of the layer's tracked family (`familyT`), the combiner
   charged `L₀ · 2 / |E|` (`lambda_escape`);
@@ -125,38 +99,29 @@ statement (`layerStmtOf`), and its doom is stated on the protocol's relations:
 * after the step: doom on the step's output relation `stepOutT`
   (`interpDone_mem_stepOutT_iff'`), which is the next layer's relation inside the walk and the
   argument's output relation after the last step (`layersPre_of_stepPost`).
-
 The wire's state and the protocol's statement agree because the program computes what the
 protocol's verdicts compute: `polyEval` of the values at the combiner is `powerBatch`
 (`polyEval_eq_powerBatch`), the products of the descendants are the check's
 (`prodE_eq_prod`), and `multilinear_eval` of each tree's descendants at the combination challenges
 is the interpolated value (`multilinearEval_eq_evalMle`).
 -/
-
 namespace LeanVM.Protocol.EndToEnd.Front
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open CompPoly CMlPolynomialEval
 open scoped NNReal ENNReal
-
 section
-
 /-! ## The wire's arithmetic is the protocol's -/
-
 /-- Three values as the protocol's family of three. -/
 def valuesFn (vals : List E) : Fin 3 → E := fun t ↦ vals.getD t 0
-
 /-- Horner on the three values at the combiner is the protocol's batch by powers. -/
 theorem polyEval_eq_powerBatch (vals : List E) (hlen : vals.length = 3) (l : E) :
     polyEval vals l = powerBatch (valuesFn vals) l := by
   rw [polyEval_eq_sum_range, hlen, powerBatch, ← Fin.sum_univ_eq_sum_range]
   rfl
-
 /-- The product `reduce(mul, values)` is the list's product. -/
 theorem prodE_eq_prod (l : List E) : prodE l = l.prod := by
   unfold prodE
   rw [List.prod_eq_foldl]
-
 /-- The product of a list of `n` values is the product over its vector. -/
 theorem prod_eq_prod_vecOf {n : ℕ} (l : List E) (hlen : l.length = n) :
     l.prod = ∏ c : Fin n, (vecOf n l)[c] := by
@@ -167,29 +132,22 @@ theorem prod_eq_prod_vecOf {n : ℕ} (l : List E) (hlen : l.length = n) :
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp
-
 /-- The vector of a list of the right length lists back to it. -/
 theorem toList_vecOf {n : ℕ} (l : List E) (hlen : l.length = n) : (vecOf n l).toList = l := by
   subst hlen
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp [vecOf]
-
 /-! ## The wire's state as the protocol's statement -/
-
 section State
-
 variable {X : Type} (data : X)
-
 /-- The protocol's layer statement of the wire's GKR state: the public data, the point, the three
 values. -/
 def layerStmtOf (m : ℕ) (s : GkrState) : Gkr.LayerStmt X E 3 m :=
   (data, (vecOf m s.point, valuesFn s.values))
-
 /-- The descendants' message of the wire's three lists. -/
 def childrenOf (ρ : ℕ) (children : List (List E)) : Fin 3 → CMlPolynomialEval E ρ :=
   fun t ↦ vecOf (2 ^ ρ) (children.getD t [])
-
 /-- The point of `m + ρ` coordinates the wire's `y ++ x` gives is the protocol's `(u, χ)`. -/
 theorem vecOf_append {ρ m : ℕ} (y x : List E) (hy : y.length = ρ) :
     vecOf (m + ρ) (y ++ x) = Vector.cast (Nat.add_comm ρ m) (vecOf ρ y ++ vecOf m x) := by
@@ -199,7 +157,6 @@ theorem vecOf_append {ρ m : ℕ} (y x : List E) (hy : y.length = ρ) :
   split_ifs with h
   · simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show k < y.length by (clear * - hy h; omega))]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_append_right (show y.length ≤ k by (clear * - hy h; omega)), hy]
-
 /-- **The wire's step output is the protocol's interpolated statement**: the point `y ++ x`, and
 each tree's `multilinear_eval` of its descendants at `y`. -/
 theorem interpDone_eq {ρ m : ℕ} (x y : List E) (children : List (List E))
@@ -214,32 +171,24 @@ theorem interpDone_eq {ρ m : ℕ} (x y : List E) (children : List (List E))
   rw [List.getD_eq_getElem _ _ (by simpa using ht), List.getElem_map, childrenOf,
     List.getD_eq_getElem _ _ ht, ← multilinearEval_eq_evalMle,
     toList_vecOf _ (hch _ (List.getElem_mem ht)), toList_vecOf _ hy]
-
 end State
-
 /-! ## The combination challenges -/
-
 section Interp
-
 variable {I : M3Instance} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, TheOracle I i) → Fin 3 → CMlPolynomialEval E μ)
   (riders : X → (∀ i, TheOracle I i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E τ))
   (cands : Word → Set (∀ i, TheOracle I i)) {ρ m : ℕ} (T : Gkr.RiderTrack μ riders ρ m)
-
 /-- The error of a challenge restoring a relation at one value at most, over at most `L₀`
 candidates: `L₀ / |E|`. -/
 noncomputable def unitError (L₀ : ℕ) : ℝ≥0∞ := L₀ * (Fintype.card E : ℝ≥0∞)⁻¹
-
 /-- The lead of `n` combination challenges before a follower of lead `T`. -/
 noncomputable def interpLead (L₀ : ℕ) : ℕ → ℝ≥0∞ → ℝ≥0∞
   | 0, T => T
   | n + 1, T => unitError L₀ + interpLead L₀ n T
-
 theorem interpLead_eq (L₀ n : ℕ) (T : ℝ≥0∞) : interpLead L₀ n T = n * unitError L₀ + T := by
   induction n with
   | zero => simp [interpLead]
   | succ n ih => rw [interpLead, ih]; push_cast; ring
-
 open Classical in
 /-- A combination challenge escapes doom on `childRelT` with probability at most `L₀ / |E|`. -/
 theorem interp_escape_le {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
@@ -268,9 +217,7 @@ theorem interp_escape_le {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
         gcongr
         exact_mod_cast (le_of_eq (by congr)).trans h1
     _ = (Fintype.card E : ℝ≥0∞)⁻¹ := mul_one _
-
 variable {εmax T' : ℝ≥0∞}
-
 /-- **The combination challenges** (`samples(step)` after the descendants): from doom on
 `childRelT … i` at the challenges `pre` so far, to doom on `childRelT … (i + n)`, each challenge
 charged `L₀ / |E|`. -/
@@ -298,29 +245,22 @@ noncomputable def interpSpec {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
             rw [show i + 1 + n = i + (n + 1) by omega, Vector.toList_push,
               List.append_assoc] at h2
             exact h2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Interp
-
 /-! ## A layer step -/
-
 section Step
-
 variable {I : M3Instance} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, TheOracle I i) → Fin 3 → CMlPolynomialEval E μ)
   (riders : X → (∀ i, TheOracle I i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E τ))
   (cands : Word → Set (∀ i, TheOracle I i)) (data : X) {ρ m : ℕ}
   (T : Gkr.RiderTrack μ riders ρ m)
-
 /-- The doom before a step: doom on the layer relation at the wire's state. -/
 def StepPre (s : GkrState) (h : List Ev) : Prop :=
   s.point.length = m ∧ s.values.length = 3 ∧
     HDoom cands (Gkr.layerRel 3 μ leaves riders m) (layerStmtOf data m s) h
-
 /-- The doom after a step: doom on the step's output relation at the wire's new state. -/
 def StepPost (s : GkrState) (h : List Ev) : Prop :=
   s.point.length = m + ρ ∧ s.values.length = 3 ∧
     HDoom cands (Gkr.stepOutT 3 μ leaves riders ρ m T) (layerStmtOf data (m + ρ) s) h
-
 /-- The layer's family has the wire's equality-mode domains. -/
 theorem weights_eq_wireDomain (s : GkrState) (hs : s.point.length = m) (l : E) (k : ℕ)
     (hk : k < (s.point.map some).length) :
@@ -330,7 +270,6 @@ theorem weights_eq_wireDomain (s : GkrState) (hs : s.point.length = m) (l : E) (
   simp only [Gkr.weights, SumcheckRound.normalizedWeights, zero_add, hk', ↓reduceDIte,
     wireDomain, List.getElem_map, layerStmtOf, vecOf, Vector.getElem_ofFn]
   simp [List.getD_eq_getElem?_getD, show k < s.point.length by (clear * - hs hk'; omega)]
-
 /-- **The descendants keep doom**: values that pass the check carry doom on the sumcheck's last
 stage to doom on `childRelT … 0`. -/
 theorem children_keep {C : Set (∀ i, TheOracle I i)}
@@ -339,7 +278,6 @@ theorem children_keep {C : Set (∀ i, TheOracle I i)}
     (ch : Fin 3 → CMlPolynomialEval E ρ) (hc : Gkr.combineCheck 3 ρ m st ch = true) :
     RelDoom C (Gkr.childRelT 3 μ leaves riders ρ m T 0) (Gkr.childNext 3 ρ m st ch) :=
   say_keep (fun o hout ↦ Gkr.combineCheck_sound 3 μ leaves riders ρ m T st o ch hc hout) hpre
-
 /-- The wire's check of the descendants is the protocol's. -/
 theorem combineCheck_eq (st : SumcheckRound.Stmt (Gkr.LayerX X E 3 m) E m)
     (children : List (List E)) (hc : children.length = 3)
@@ -354,17 +292,14 @@ theorem combineCheck_eq (st : SumcheckRound.Stmt (Gkr.LayerX X E 3 m) E m)
   show (children.map prodE).getD t 0 = ∏ c : Fin (2 ^ ρ), (vecOf (2 ^ ρ) (children.getD t []))[c]
   rw [List.getD_eq_getElem _ _ (by simpa using ht), List.getElem_map, prodE_eq_prod,
     List.getD_eq_getElem _ _ ht, prod_eq_prod_vecOf _ (hch _ (List.getElem_mem ht))]
-
 /-- The error of a combiner over at most `L₀` candidates: `L₀ · 2 / |E|` (three trees). -/
 noncomputable def lambdaError (L₀ : ℕ) : ℝ≥0∞ :=
   L₀ * ((((3 - 1 : ℕ) : ℝ≥0) / (Nat.card E : ℝ≥0) : ℝ≥0) : ℝ≥0∞)
-
 /-- The doom after the combiner that starts a step at radix `2 ^ ρ'` from layer `m'`. -/
 def LambdaDoom {ρ' m' : ℕ} (T' : Gkr.RiderTrack μ riders ρ' m') (W : Word)
     (ls : Gkr.LayerStmt X E 3 m') (c : E) : Prop :=
   RelDoom (cands W) (SumcheckRound.rel (Gkr.familyT 3 μ leaves riders ρ' m' T') 0)
     (Gkr.lambdaNext 3 m' ls c)
-
 open Classical in
 /-- **A combiner escapes** doom on the layer relation with probability at most `L₀ · 2 / |E|`. -/
 theorem lambda_escape {ρ' m' : ℕ} (T' : Gkr.RiderTrack μ riders ρ' m') (hm : m' + ρ' ≤ μ)
@@ -382,16 +317,13 @@ theorem lambda_escape {ρ' m' : ℕ} (T' : Gkr.RiderTrack μ riders ρ' m') (hm 
       exact fun _ _ h ↦ by
         have hval := congrArg Subtype.val h
         exact Subtype.ext hval) hR
-
 variable {εmax T' : ℝ≥0∞}
-
 /-- A specification from a precondition that cannot hold. -/
 def specOfFalse {α : Type} {p : VerifierProgram α} {Pre : List Ev → Prop} {Post : α → List Ev
     → Prop}
     {L T : ℝ≥0∞} (h : ∀ h, Pre h → False) : Spec p Pre Post εmax L T :=
   (Spec.dead (p := p) (Post := Post) (εmax := εmax) (L := L) (T := T)).mono (fun h' hp ↦ h h' hp)
     (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **A layer step** of the wire's GKR walk at radix `2 ^ ρ` from layer `m`: from doom on the
 layer relation to doom on the step's output relation. The combiner, drawn first, is charged
@@ -475,33 +407,24 @@ noncomputable def stepSpec {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
       by have := Nat.one_le_two_pow (n := ρ); have := hp.2.1; omega,
       by have := Nat.one_le_two_pow (n := ρ); have := hp.1; omega⟩
   else specOfFalse fun _ hp ↦ hs ⟨hp.1, hp.2.1⟩
-
 end Step
-
 /-! ## The walk -/
-
 section Walk
-
 variable {I : M3Instance} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, TheOracle I i) → Fin 3 → CMlPolynomialEval E μ)
   (riders : X → (∀ i, TheOracle I i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E τ))
   (cands : Word → Set (∀ i, TheOracle I i)) (data : X)
-
 /-- The radix exponent of the next step with `n` layers left: `1` when `n` is odd, `2`
 otherwise (`bus.rs:22`, the protocol's odd first step and radix-four steps). -/
 def ρOf (n : ℕ) : ℕ := if n % 2 = 1 then 1 else 2
-
 theorem ρOf_le {n : ℕ} (hn : n ≠ 0) : ρOf n ≤ n := by
   unfold ρOf; split_ifs <;> omega
-
 theorem ρOf_le_two (n : ℕ) : ρOf n ≤ 2 := by
   unfold ρOf; split_ifs <;> omega
-
 /-- The rider tracker of the next step: progressive at the last step, constant before. -/
 def trackOf (n m : ℕ) (h : m + n = μ) : Gkr.RiderTrack μ riders (ρOf n) m :=
   if hl : n = ρOf n then Gkr.progTrack μ riders (ρOf n) m (by omega)
   else Gkr.constTrack μ riders (ρOf n) m
-
 /-- **The walk's doom** with `n` layers left at layer `m`: on the argument's output relation
 when none is left; on the layer relation otherwise, where the next step starts. -/
 def LayersPre (n m : ℕ) (_h : m + n = μ) (s : GkrState) (hist : List Ev) : Prop :=
@@ -509,13 +432,10 @@ def LayersPre (n m : ℕ) (_h : m + n = μ) (s : GkrState) (hist : List Ev) : Pr
     s.point.length = μ ∧ s.values.length = 3 ∧
       HDoom cands (Gkr.relOut 3 μ leaves riders) (layerStmtOf data μ s) hist
   else StepPre (m := m) leaves riders cands data s hist
-
 /-- The lead of the walk with `n` layers left: the next step's combiner, if there is one. -/
 noncomputable def nextError (L₀ n : ℕ) : ℝ≥0∞ := if n = 0 then 0 else lambdaError L₀
-
 theorem nextError_le (L₀ n : ℕ) : nextError L₀ n ≤ lambdaError L₀ := by
   unfold nextError; split_ifs <;> simp
-
 /-- The doom after a step is the walk's doom with the layers it leaves: the argument's output
 relation after the last step, the next layer's relation before. -/
 theorem layersPre_of_stepPost (n m : ℕ) (h : m + n = μ) (hn : n ≠ 0) (s : GkrState)
@@ -542,18 +462,14 @@ theorem layersPre_of_stepPost (n m : ℕ) (h : m + n = μ) (hn : n ≠ 0) (s : G
     rw [dite_eq_right hlast] at hR
     exact ⟨hl, hv, W, hW, fun o ho hin ↦ hR o ho
       ((Gkr.stepOutT_constTrack_iff 3 μ leaves riders (ρOf n) m _ o).mpr hin)⟩
-
 theorem interpLead_mono (L₀ : ℕ) {ρ : ℕ} (hρ : ρ ≤ 2) {x y : ℝ≥0∞} (hxy : x ≤ y) :
     interpLead L₀ ρ x ≤ interpLead L₀ 2 y := by
   rw [interpLead_eq, interpLead_eq]
   gcongr
-
 theorem roundError_mono (L₀ : ℕ) {a b : ℕ} (hab : a ≤ b) : roundError L₀ a ≤ roundError L₀ b := by
   unfold roundError
   gcongr
-
 variable {εmax : ℝ≥0∞}
-
 open Classical in
 /-- **The walk's next step** with `n ≠ 0` layers left: radix `2 ^ ρOf n`, from the walk's doom to
 the walk's doom with `n - ρOf n` layers left. -/
@@ -574,7 +490,6 @@ noncomputable def walkStepSpec {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
     (fun hist hp ↦ by unfold LayersPre at hp; simpa [hn] using hp)
     (fun s' hist hp ↦ layersPre_of_stepPost leaves riders cands data n m h hn s' hist hp)
     le_rfl le_rfl le_rfl
-
 /-- The walk's doom depends on the layer counts, not on how they are written. -/
 theorem layersPre_congr {n n' m m' : ℕ} (hn : n = n') (hm : m = m') {h : m + n = μ}
     {h' : m' + n' = μ} {s : GkrState} {hist : List Ev}
@@ -582,7 +497,6 @@ theorem layersPre_congr {n n' m m' : ℕ} (hn : n = n') (hm : m = m') {h : m + n
     LayersPre leaves riders cands data n' m' h' s hist := by
   subst hn hm
   exact hp
-
 /-- **The wire's GKR walk** (`gkrLayers`, the `while layer > 0` loop of
 `verify_gkr_grand_products`, `bus.rs:20-48`) with `n` layers left at layer `m`: from the
 walk's doom to doom on the argument's output relation. Its lead is the first step's combiner. -/
@@ -624,8 +538,6 @@ noncomputable def gkrLayersSpec {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite)
                 hp)
               (fun _ _ h ↦ h) le_rfl (le_of_eq (by rw [hρ]; rfl)) le_rfl).mono
             (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp [nextError]) le_rfl))
-
 end Walk
-
 end
 end LeanVM.Protocol.EndToEnd.Front

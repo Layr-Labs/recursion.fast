@@ -1,15 +1,7 @@
--- New for lvm6 (WP W1, second slice). The ladder of WHIR levels as one specification of the
--- verifier language, after leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Spec.lean`
--- (`LadderOK`, `whirLevelsG`, `levelsSpec`) @ fdb317982. Changed: the levels are a dependent
--- list (`Lad`: each level has its own column count, lane count and code facts `TailIface`), the
--- verifier's weight is data (`WtIface`) whose meaning the specification tracks, and the descent
--- predicate is `True` (the opening's precondition is doom over the whole level-0 ball).
 import Lvm6WhirFinal
 import LvmFrontMech
-
 /-!
 # The ladder of levels (W1)
-
 * `MidLv F WI n ℓ n' ℓ'`: a level with a next one: its interface `L` (`TailIface`), grinds, round
   parameters, the commitment index `i`, the next threshold `A'`, the verifier's values `vals` and
   glue `wGlue`, the level's word `word` (read from the commitments) and the weights it admits
@@ -25,17 +17,12 @@ import LvmFrontMech
 * **`openSpecL`**: the opening in doom form: if no decoding of a tuple of the first level's ball
   (degree `≤ d`, agreement `≥ a` with the level's word) satisfies the claim, the program rejects.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front
 open scoped ENNReal
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
-
 /-! ## The levels -/
-
 /-- **A level with a next one** (`n` columns, `ℓ` lane variables; the next `n'`, `ℓ'`). -/
 structure MidLv (F : Type) [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F)
     (n ℓ n' ℓ' : ℕ) where
@@ -59,7 +46,6 @@ structure MidLv (F : Type) [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F
   word : List (ℕ × ℕ × Word) → Wd F n (0 + ℓ)
   /-- The weights (as the verifier holds them) the level admits. -/
   WOK : WI.Wt (0 + ℓ) → Prop
-
 /-- **The final level** (`n` columns, `ℓ` lane variables). -/
 structure FinLv (F : Type) [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F) (n ℓ : ℕ) where
   Fv : FinIface F n
@@ -72,48 +58,36 @@ structure FinLv (F : Type) [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F
   chk : WI.Wt 0 → F → List F → VerifierProgram Bool
   word : List (ℕ × ℕ × Word) → Wd F n (0 + ℓ)
   WOK : WI.Wt (0 + ℓ) → Prop
-
 /-- **The ladder of levels.** -/
 inductive Lad (F : Type) [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F) :
     ℕ → ℕ → Type 1 where
   | fin {n ℓ : ℕ} (V : FinLv F WI n ℓ) : Lad F WI n ℓ
   | mid {n ℓ n' ℓ' : ℕ} (M : MidLv F WI n ℓ n' ℓ') (rest : Lad F WI n' ℓ') : Lad F WI n ℓ
-
 variable {WI : WtIface F}
-
 namespace Lad
-
 variable {n ℓ : ℕ}
-
 /-- The first level's domain. -/
 def dom : Lad F WI n ℓ → (Fin n ↪ F)
   | .fin V => V.Fv.dom
   | .mid M _ => M.L.dom
-
 /-- The first level's degree. -/
 def d : Lad F WI n ℓ → ℕ
   | .fin V => V.Fv.d
   | .mid M _ => M.L.d
-
 /-- The first level's commitment index. -/
 def i : Lad F WI n ℓ → ℕ
   | .fin V => V.i
   | .mid M _ => M.i
-
 /-- The first level's word. -/
 def word : Lad F WI n ℓ → List (ℕ × ℕ × Word) → Wd F n (0 + ℓ)
   | .fin V => V.word
   | .mid M _ => M.word
-
 /-- The weights the first level admits. -/
 def WOK : Lad F WI n ℓ → WI.Wt (0 + ℓ) → Prop
   | .fin V => V.WOK
   | .mid M _ => M.WOK
-
 end Lad
-
 variable (I : ChalIface F)
-
 /-- **The ladder's program**: each level's rounds and interface, the weight and the claim as the
 verifier computes them; the final level's tail. -/
 def ladP : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → VerifierProgram Bool
@@ -121,11 +95,8 @@ def ladP : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → Verifi
   | _, ℓ, .mid M rest, w, σ =>
     roundsP I M.g ℓ >>= fun rs ↦ tailP M.L I M.ht M.wd M.i M.gO M.gQ (M.vals rs) >>= fun o ↦
       ladP rest (M.wGlue (wFolds WI ℓ rs w) o) (gluedC (foldsC ℓ rs σ) o.y o.lam o.c)
-
 /-! ## The hypotheses -/
-
 variable (εmax : ℝ≥0∞)
-
 /-- **A level's hypotheses**, from threshold `a`, the next level's index `i'`, domain `dom'`,
 degree `d'`, word `word'` and admitted weights `WOK'`. -/
 structure MidOK {n ℓ n' ℓ' : ℕ} (M : MidLv F WI n ℓ n' ℓ') (a i' : ℕ) (dom' : Fin n' ↪ F)
@@ -162,7 +133,6 @@ structure MidOK {n ℓ n' ℓ' : ℕ} (M : MidLv F WI n ℓ n' ℓ') (a i' : ℕ
   /-- The verifier's glue means `glued` on admitted weights. -/
   den_wGlue : ∀ w, M.WOK w → ∀ rs (o : TailOut F M.L.ko M.L.t n),
     WI.den (M.wGlue (wFolds WI ℓ rs w) o) = glued M.L (WI.den (wFolds WI ℓ rs w)) o.z o.lam o.ps
-
 /-- **The final level's hypotheses**, from threshold `a`. -/
 structure FinOK {n ℓ : ℕ} (V : FinLv F WI n ℓ) (a : ℕ) : Prop where
   hg : V.g ≤ I.gmax
@@ -182,16 +152,12 @@ structure FinOK {n ℓ : ℕ} (V : FinLv F WI n ℓ) (a : ℕ) : Prop where
     (fun b _ ↦ b = false) εmax 0 0)
   heF : eFin V.Fv V.gq (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) < 1
   heFT : eFin V.Fv V.gq (aOut (fun s ↦ (V.par s).A) a V.t₀ ℓ) ≤ εmax
-
 /-- **The ladder's hypotheses** from threshold `a` at its first level. -/
 def LadOK : {n ℓ : ℕ} → Lad F WI n ℓ → ℕ → Prop
   | _, _, .fin V, a => FinOK I εmax V a
   | _, _, .mid M rest, a => MidOK I εmax M a rest.i rest.dom rest.d rest.WOK ∧ LadOK rest M.A'
-
 /-! ## The specification -/
-
 variable {I εmax}
-
 /-- **The ladder of WHIR levels, with the descent invariant** (BLUEPRINT T3, W1; leanVM
 `levelsSpec`): from the descent invariant (predicate `True`) for the first level's word at `a`,
 with an admitted weight, every group escapes within `εmax` and the program rejects. -/
@@ -226,16 +192,13 @@ noncomputable def ladSpec : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
       refine ⟨by rw [hl, h.hi'], ?_⟩
       rw [h.den_wGlue w hw rs o, h.hdom', h.hd']
       exact hT.mono le_rfl le_rfl fun _ _ _ ↦ trivial
-
 /-! ## The opening in doom form -/
-
 /-- **The first level's ball**: the objects decoded (`dec`, e.g. the stack a tuple's low part
 reads) from the tuples of degree `≤ d` that agree with the first level's word (`lad.word`, read
 from the history's commitments) on at least `a` columns. -/
 def ball {Stk : Type} {n ℓ : ℕ} (lad : Lad F WI n ℓ) (dec : Tup F (0 + ℓ) → Stk) (a : ℕ)
     (h : List Ev) : Set Stk :=
   dec '' {U | DegLE lad.d U ∧ a ≤ (agree lad.dom U (lad.word (commits h))).card}
-
 /-- **The opening in doom form** (S's `stackedSpec` shape with the ball as the candidates): if the
 weight `w` and claim `σ` on a tuple of the ball imply `Holds` of its decoding (`hhold`), then from
 "no object of the ball satisfies `Holds`" on a history whose commitments end at the first
@@ -251,5 +214,4 @@ theorem openSpecL {Stk : Type} {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ) (h
   ⟨(ladSpec lad a hok w σ hw).mono (fun _ hp ↦ ⟨hp.1, fun U hU hag _ hWU ↦
     hp.2 (dec U) ⟨U, ⟨hU, hag⟩, rfl⟩ (hhold _ U hU hag hWU)⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
     le_rfl⟩
-
 end Lvm6.Whir

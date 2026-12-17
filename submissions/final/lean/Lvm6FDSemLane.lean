@@ -1,25 +1,16 @@
--- lvm6 X1 (BLUEPRINT §3 `FD1`): `laneIR` decodes one lane. New; on season 1's `bflyNIR_sem`,
--- `fwdNIR_sem` (`LvmMPXNtt4`).
 import Lvm6FDSemBase
-
 /-!
 # `laneIR` computes `fd1`
-
 * `zeroGIR_sem`: the lane workspace `[gA, gA + 2n)` is zeroed;
 * `synIR_sem`: `G[j] = y_j Λ_j` on `S`, and the syndromes `s₀`, `s₁` (list order) in `zS0`, `zS1`;
 * `corrIR_sem`: the correction `G[s₁/s₀] += s₀` when `s₀ ≠ 0` and `s₁/s₀ < n`: `G = gIn` on `V`;
 * `cosIR_sem`: `G = 0` on `V` and `G · Λ⁻¹` on the coset;
 * **`laneIR_sem`** (frozen statement): with season 1's NTTs in between, `fd1` at `outA`.
 -/
-
 namespace Lvm6.FD
-
 open RecursionFast Lvm.X Lvm.Nb
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Proof helpers -/
-
 /-- Does the program contain an output statement? -/
 def hasOutL : XIR → Bool
   | .out _ => true
@@ -28,12 +19,10 @@ def hasOutL : XIR → Bool
   | .loopK _ _ _ b => hasOutL b
   | .loopT _ _ _ b => hasOutL b
   | _ => false
-
 theorem iterL_oL {f : St → St} {c : ℕ} (hf : ∀ s, (f s).o = s.o) :
     ∀ k s, (iterL f c k s).o = s.o
   | 0, _ => rfl
   | k + 1, s => (iterL_oL hf k _).trans (hf s)
-
 /-- A program without output statements leaves the output unchanged. -/
 theorem sem_oL (I : Array Word) : ∀ (P : XIR) (s : St), hasOutL P = false → (semXIR I P s).o = s.o
   | .blk _, _, _ => rfl
@@ -53,32 +42,24 @@ theorem sem_oL (I : Array Word) : ∀ (P : XIR) (s : St), hasOutL P = false → 
     simp only [semXIR]; exact iterL_oL (fun s' => sem_oL I b s' h) _ _
   | .loopT c n cap b, s, h => by
     simp only [semXIR]; exact iterL_oL (fun s' => sem_oL I b s' h) _ _
-
 theorem wK_zeroL : wK 0 = 0 := rfl
-
 theorem semXIR_nilL (I : Array Word) (s : St) : semXIR I (.blk []) s = s := by
   rw [semBlk]; rfl
-
 theorem wK_eq_zeroL {w : Word} : wK w = 0 ↔ w = 0 :=
   ⟨fun h => by simpa [wK] using congrArg BF64.toBitVec h, fun h => h ▸ rfl⟩
-
 theorem toWord_toNatL (u : Word) : toWord u.toNat = u :=
   BitVec.eq_of_toNat_eq (by rw [toNat_toWord u.isLt])
-
 theorem bflyNIR_nwAL (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
   simp only [bflyNIR, lvlNStep]
   exact nw_seq (nw_blk (by simp +decide [Prim.dst, rLv, rTr, rN3, rA0]))
     (nw_loopK (by decide) (by decide) (nw_seq (levelNIR_nw (Or.inl rfl) ℓ)
       (nw_blk (by simp +decide [Prim.dst, rLv, uT1, rTr, rA0]))))
-
 theorem fwdNIR_nwAL (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
   simp only [fwdNIR, fStepN]
   exact nw_seq (nw_blk (by simp +decide [Prim.dst, rKf, rTbf, rN3, rA0]))
     (nw_loopK (by decide) (by decide) (nw_seq (nw_blk (by simp +decide [fPreN, Prim.dst, rLv, uT1, rTr, rA0]))
       (nw_seq (flevelNIR_nw (Or.inl rfl) ℓ) (nw_blk (by simp +decide [Prim.dst, rKf, rA0])))))
-
 /-! ## Zeroing the lane workspace -/
-
 theorem zeroGIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64) :
     (∀ i < 2 ^ (ℓ + 1), rd (semXIR I (zeroGIR ℓ B) s).M (gA B ℓ + i) = 0) ∧
@@ -152,22 +133,17 @@ theorem zeroGIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB :
     (fun j s' hj i1 i2 i3 => hb j s' hj i1 i2 i3)
   obtain ⟨⟨_, _, f3, f4⟩, f5, _⟩ := hfin
   exact ⟨fun i hi => f3 i hi, fun x hx hx2 => f4 x hx hx2, f5⟩
-
 /-! ## The syndromes -/
-
 theorem regs_neL {x : ℕ} (hx : regs ≤ x) : x ≠ zI ∧ x ≠ zA ∧ x ≠ zB ∧ x ≠ zC ∧ x ≠ zT ∧ x ≠ zU ∧
     x ≠ zV ∧ x ≠ zW ∧ x ≠ zS0 ∧ x ≠ zS1 ∧ x ≠ zK ∧ x ≠ zD ∧ x ≠ zE ∧ x ≠ zC1 ∧ x ≠ cTmp ∧
     (x < 5 ∨ 9 ≤ x) ∧ (x < 5 ∨ 12 ≤ x) := by
   simp only [regs, zI, zA, zB, zC, zT, zU, zV, zW, zS0, zS1, zK, zD, zE, zC1, cTmp] at *
   omega
-
 theorem take_succL {S : List ℕ} {i : ℕ} (hi : i < S.length) :
     S.take (i + 1) = S.take i ++ [S.getD i 0] := by
   rw [List.take_succ, List.getElem?_eq_getElem hi, List.getD_eq_getElem _ _ hi]; rfl
-
 theorem getD_memL {S : List ℕ} {i : ℕ} (hi : i < S.length) : S.getD i 0 ∈ S := by
   rw [List.getD_eq_getElem _ _ hi]; exact List.getElem_mem hi
-
 theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ} {a b : BF64}
     (hB : 256 ≤ B) (hsz : B + 4096 + 11 * 2 ^ ℓ ≤ s'.M.size) (h64 : B + 4096 + 11 * 2 ^ ℓ < 2 ^ 64)
     (hi : i < 2 ^ ℓ) (hj : j < 2 ^ ℓ) (r1 : rd s'.M zC = toWord (B + 4096 + i))
@@ -187,13 +163,11 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
   have hEn : ∀ {u : ℕ}, u < 256 → u ≠ B + 4096 + 2 * 2 ^ ℓ + j := fun hu => Nat.ne_of_lt (Nat.lt_of_lt_of_le hu rE)
   rw [synBody, semXIR_seq]
   simp only [yA, tA, gA]
-  -- s1: zI := S[i]
   obtain ⟨c1, hM1⟩ := load_hp I s' i1 (d := zI) (p := zC) (by decide) (by decide) r1 (by omega)
   have z1 := size_sem I (.load zI zC) s'
   generalize semXIR I (.load zI zC) s' = s1 at c1 hM1 z1 ⊢
   have hI1 : rd s1.M zI = toWord j := by rw [c1, if_pos rfl, v1]
   rw [semXIR_seq]
-  -- s2: the addresses
   set b2 : List Prim := [.const zD (toWord (B + 4096 + 2 ^ ℓ)), .op .add zA zD zI,
     .const zD (toWord (B + 4096 + 4 * 2 ^ ℓ)), .op .add zB zD zI,
     .const zD (toWord (B + 4096 + 2 * 2 ^ ℓ)), .op .add zE zD zI]
@@ -212,17 +186,14 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
   have z2 := size_sem I (.blk b2) s1
   generalize semXIR I (.blk b2) s1 = s2 at hM2 e2 t2 z2 ⊢
   rw [semXIR_seq]
-  -- s3: zU := y_j
   obtain ⟨c3, hM3⟩ := load_hp I s2 hM2 (d := zU) (p := zA) (by decide) (by decide) t2.1 (by omega)
   have z3 := size_sem I (.load zU zA) s2
   generalize semXIR I (.load zU zA) s2 = s3 at c3 hM3 z3 ⊢
   rw [semXIR_seq]
-  -- s4: zV := Λ_j
   obtain ⟨c4, hM4⟩ := load_hp I s3 hM3 (d := zV) (p := zB) (by decide) (by decide)
     (by rw [c3, if_neg (by decide)]; exact t2.2.1) (by omega)
   have z4 := size_sem I (.load zV zB) s3
   generalize semXIR I (.load zV zB) s3 = s4 at c4 hM4 z4 ⊢
-  -- heap through s1 … s4
   have hh2 : ∀ x, regs ≤ x → rd s2.M x = rd s'.M x := fun x hx => by
     have h := regs_neL hx
     rw [e2 _ h.2.2.2.2.2.2.2.2.2.2.2.1 h.2.1 h.2.2.1 h.2.2.2.2.2.2.2.2.2.2.2.2.1, c1, if_neg h.1]
@@ -238,7 +209,6 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
     rw [rdK, c4, if_pos rfl, ← rdK, rdK_eq (hh3 _ hR4),
       hTj]
   rw [semXIR_seq]
-  -- s5: zW := y_j Λ_j
   have w5 := mulK_sem (I := I) (s := s4) hM4 (d := zW) (a := zU) (b := zV) (by decide) (by decide)
     (by decide) (by decide)
   have e5 : ∀ r, (r < 5 ∨ 9 ≤ r) → r ≠ zW → rd (semXIR I (mulK zW zU zV) s4).M r = rd s4.M r :=
@@ -248,7 +218,6 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
   rw [u4, v4] at w5
   generalize semXIR I (mulK zW zU zV) s4 = s5 at w5 e5 hM5 z5 ⊢
   rw [semXIR_seq]
-  -- s6: G[j] := zW
   have zE5 : rd s5.M zE = toWord (B + 4096 + 2 * 2 ^ ℓ + j) := by
     rw [e5 _ (by decide) (by decide), c4, if_neg (by decide), c3, if_neg (by decide), t2.2.2]
   have hsz5 : s5.M.size = s'.M.size := by
@@ -257,7 +226,6 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
     rE (by omega) (by omega)
   generalize semXIR I (.store zE zW) s5 = s6 at c6 hM6 ⊢
   rw [semXIR_seq]
-  -- s7: s₀ += zW
   set b7 : List Prim := [.op .xor zS0 zS0 zW]
   have hM7 := inv_sem I (P := .blk b7) (by simp +decide [b7, WF, Prim.dst, zS0]) hM6
   have e7 : ∀ r, r ≠ zS0 → rd (semXIR I (.blk b7) s6).M r = rd s6.M r :=
@@ -269,7 +237,6 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
     rfl
   generalize semXIR I (.blk b7) s6 = s7 at hM7 e7 t7 ⊢
   rw [semXIR_seq]
-  -- s8: zU := zW · ptK j
   have u8 := mulK_sem (I := I) (s := s7) hM7 (d := zU) (a := zW) (b := zI) (by decide) (by decide)
     (by decide) (by decide)
   have e8 : ∀ r, (r < 5 ∨ 9 ≤ r) → r ≠ zU → rd (semXIR I (mulK zU zW zI) s7).M r = rd s7.M r :=
@@ -284,14 +251,12 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
     rfl
   rw [zW7, zI7] at u8
   generalize semXIR I (mulK zU zW zI) s7 = s8 at u8 e8 hM8 ⊢
-  -- s9: s₁ += zU, zC += 1
   set b9 : List Prim := [.op .xor zS1 zS1 zU, .op .add zC zC cOne]
   have hM9 := inv_sem I (P := .blk b9) (by simp +decide [b9, WF, Prim.dst, zS1, zC]) hM8
   have e9 : ∀ r, r ≠ zS1 → r ≠ zC → rd (semXIR I (.blk b9) s8).M r = rd s8.M r :=
     fun r h1 h2 => rdBlk_nw I _ _ (by simp [b9, Prim.dst]; exact ⟨Ne.symm h1, Ne.symm h2⟩)
   have hz8 := hM8.1; simp only [regs] at hz8
   have hone : rd s8.M cOne = 1 := hM8.2 0 (by decide)
-  -- the registers' path back to `s'`
   have back : ∀ r, r ≠ zI → r ≠ zA → r ≠ zB → r ≠ zE → r ≠ zD → r ≠ zU → r ≠ zV → r ≠ zW →
       r ≠ zS0 → r ≠ cTmp → (r < 5 ∨ 9 ≤ r) → r ≠ B + 4096 + 2 * 2 ^ ℓ + j → rd s8.M r = rd s'.M r := by
     intro r h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
@@ -327,7 +292,6 @@ theorem synBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {ℓ B i j : ℕ
       regs_neL hx
     rw [e9 _ n10 n4]
     exact back _ n1 n2 n3 n13 n12 n6 n7 n8 n9 n15 n16 hxj
-
 theorem synIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {S : List ℕ}
     {y L : ℕ → BF64} (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
     (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
@@ -413,9 +377,7 @@ theorem synIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {S : Li
   refine ⟨fun k hk => ?_, by rw [f2, List.take_length], by rw [f3, List.take_length],
     fun x hx hx2 => f5 x hx hx2, f6⟩
   rw [f4 k hk, List.take_length]
-
 /-! ## The correction -/
-
 /-- The correcting store: `G[k] += s₀` at `k = zU < n`. -/
 theorem corrFixL (I : Array Word) (t : St) (ht : Inv t.M) {ℓ B k : ℕ} (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ t.M.size) (h64 : fdEnd B ℓ < 2 ^ 64) (hk : k < 2 ^ ℓ)
@@ -471,7 +433,6 @@ theorem corrFixL (I : Array Word) (t : St) (ht : Inv t.M) {ℓ B k : ℕ} (hB : 
   · rw [c7 _ (by simp only [cTmp]; omega), if_pos rfl, t6, c5, if_pos rfl, c5, if_neg (by decide),
       e4 zS0 (by decide) (by decide), e4 (G + k) (by simp only [zD]; omega) (by simp only [zA]; omega)]
   · rw [c7 _ (by simp only [regs, cTmp] at *; omega), if_neg hx2, hh6 x hx]
-
 theorem corrIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {base : ℕ → BF64}
     {s0v s1v : BF64} (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
     (h0 : rdK s.M zS0 = s0v) (h1 : rdK s.M zS1 = s1v)
@@ -558,9 +519,7 @@ theorem corrIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {base 
     rw [if_pos hz3, semXIR_nilL]
     refine ⟨fun j hj => ?_, fun x hx _ => hh3 x hx, hM3⟩
     rw [rdK_eq (hh3 _ (hgr _)), hG j hj, if_neg (fun h => hn h.2.1), add_zero]
-
 /-! ## `f` on the coset -/
-
 theorem cosBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {a1 a2 a3 : ℕ} {e l : BF64}
     (r1 : regs ≤ a1) (r2 : regs ≤ a2) (r3 : regs ≤ a3) (b1 : a1 + 1 < 2 ^ 64) (b2 : a2 + 1 < 2 ^ 64)
     (b3 : a3 + 1 < 2 ^ 64) (z1 : a1 < s'.M.size) (z2 : a2 < s'.M.size) (h12 : a1 ≠ a2)
@@ -625,7 +584,6 @@ theorem cosBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {a1 a2 a3 : ℕ}
     fun r h1 h2 h3 => rdBlk_nw I _ _ (by simp [b6, Prim.dst, Ne.symm h1, Ne.symm h2, Ne.symm h3])
   have hz5 := hM5.1; simp only [regs] at hz5
   have hone : rd s5.M cOne = 1 := hM5.2 0 (by decide)
-  -- registers from `s5` back to `s'`
   have back : ∀ r, r ≠ zU → r ≠ zW → r ≠ zE → r ≠ cTmp → (r < 5 ∨ 9 ≤ r) → r ≠ a1 → r ≠ a2 →
       rd s5.M r = rd s'.M r := fun r g1 g2 g3 g4 g5 g6 g7 => by
     rw [c5 _ g4, if_neg g7, f4 _ g5 g3, c3, if_neg g2, c2, if_neg g1, c1 _ g4, if_neg g6]
@@ -655,7 +613,6 @@ theorem cosBody_semL (I : Array Word) (s' : St) (i1 : Inv s'.M) {a1 a2 a3 : ℕ}
   · have h := regs_neL hx
     rw [e6 _ h.2.1 h.2.2.1 h.2.2.2.1, back _ h.2.2.2.2.2.1 h.2.2.2.2.2.2.2.1 h.2.2.2.2.2.2.2.2.2.2.2.2.1
       h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 g1 g2]
-
 theorem cosIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {E Li : ℕ → BF64}
     (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
     (hE : ∀ i < 2 ^ (ℓ + 1), rdK s.M (gA B ℓ + i) = E i)
@@ -752,9 +709,7 @@ theorem cosIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {E Li :
   · rw [f5 i h, if_pos h, if_pos h]
   · obtain ⟨i', rfl⟩ := Nat.exists_eq_add_of_le (not_lt.1 h)
     rw [← Nat.add_assoc, f6 i' (by omega), if_pos (by omega), if_neg h, Nat.add_sub_cancel_left]
-
 /-! ## One lane -/
-
 theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
   refine ⟨?_, ?_, ?_, ?_, wf_bflyNIR N _ _, wf_fwdNIR N _ _, ?_, ?_, wf_bflyNIR N _ _⟩
   · refine ⟨by simp +decide [WF, Prim.dst, zA, zV, zN1], ⟨by decide, by decide, by decide⟩, by decide,
@@ -790,12 +745,10 @@ theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
     · exact ⟨by simp [WF, zA, cTmp], by simp [WF, zU], by simp [WF, zW], wf_mulK _ _ _ (by decide),
         by simp [WF, zB, cTmp], by simp +decide [WF, Prim.dst, zA, zB, zC]⟩
   · simp +decide [WF, Prim.dst, rA0]
-
 theorem hasOut_laneIRL (N ℓ m B : ℕ) : hasOutL (laneIR N ℓ m B) = false := by
   simp [hasOutL, laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
     bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
     flevelNIR, fpairNBody, farithIR]
-
 /-- The lane's front: zero, syndromes, correction leave `gIn` on `V` and `0` on the coset. -/
 theorem laneFrontL (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
     (hN : ℓ + 1 ≤ N) (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size)
@@ -850,7 +803,6 @@ theorem laneFrontL (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S :
     rw [← Nat.add_assoc] at e
     exact wK_eq_zeroL.1 e
   · rw [zf3 x hx (by rcases hx2 with h | h <;> [left; right] <;> omega), zf2 x hx hx2, zf1 x hx hx2]
-
 /-- The lane's tail: season 1's NTTs and the coset step, from `gIn` on `V` and `0` on the coset. -/
 theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
     (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ t.M.size)
@@ -977,7 +929,6 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
     rfl
   · rw [nf9 x hx (by rw [hp] at hx2; rcases hx2 with h | h <;> [left; right] <;> omega), e8 x (hrA x hx),
       F7 x hx hx2]
-
 theorem laneIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
     (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size)
     (h64 : fdEnd B ℓ < 2 ^ 64) (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
@@ -1019,5 +970,4 @@ theorem laneIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S :
     rcases hx2 with h | h
     · exact Or.inl h
     · exact Or.inr (by show B + 4096 + 2 * 2 ^ ℓ + 2 ^ (ℓ + 1) ≤ x; have : B + 4096 + 4 * 2 ^ ℓ ≤ x := h; omega))]
-
 end Lvm6.FD

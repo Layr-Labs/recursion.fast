@@ -1,43 +1,27 @@
--- New for H6 (L2, shape B): the shape-B descent's level 0 on the machine. L1's ladder `ladB` is `P17H`'s below level 0
--- (`ladB_eq`, by `rfl`), so levels 1–3 reuse `Lvm6.XG`'s facts verbatim; level 0 folds five lane bits (`midB0`),
--- expands 18-word rows, and its last decoder round leaves 32 columns. The twins of `Lvm6FXGInd`'s level-0 pieces
--- (`grpsOK`, `glueD`, `lvRunD_0`, `rep_start_0`, `FrontHeap`, `mach_of`) and `Lvm6FXGDesc`'s `Mach`/`chainD`.
 import Lvm6WOBOpen
 import Lvm6XBDesc
 import Lvm6XBOut
-
 /-!
 # Level 0 of the shape-B descent
-
 * **`midB0`**, **`ladB_eq`** (`ladB = .mid midB0 (.mid midG1 (.mid midG2 (.fin finG)))`, `rfl`).
 * `ncB0` (`2, 4, 8, 16, 32, 32`), **`grpsOKB0`**, `layB0`, `numB0`.
 * **`glueDB0`**, **`lvRunD_0B`**, **`rep_start_0B`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev)
 open Lvm6.X
-
 /-! ## The ladder -/
-
 /-- **Shape B's level 0** of the ladder `ladB`. -/
 noncomputable def midB0 : MidLv E2 WtE (2 ^ 23) 5 (2 ^ 22) 4 := Lvm6.midB0L
-
 /-- **`ladB` in terms of `midB0`, `midB1`, `midB2`, `finB`.** -/
 theorem ladB_eq : Lvm6.ladB = .mid midB0 (.mid Lvm6.midB1 (.mid Lvm6.midB2 (.fin Lvm6.finB))) := rfl
-
 theorem midB0_word : midB0.word = wordE true 0 (0 + 5) 23 := rfl
-
 /-! ## Level 0's groups -/
-
 /-- The columns of level 0's round `r` at shape B (the last round leaves `32` columns). -/
 def ncB0 (r : ℕ) : ℕ := if r = 5 then 32 else 2 * 2 ^ r
-
 /-- **`GrpsOK` at shape B's level 0** from X9's round tables and the agreement fact. -/
 theorem grpsOKB0 {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 ^ 31 ≤ sz)
     (hT : TabW M₀ 5 0 (XGB.tbD 0) (XGB.tSD 0) (XGB.bfD 0) 5)
@@ -54,7 +38,6 @@ theorem grpsOKB0 {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 
     refine grpOK_of hT hbf (by norm_num) rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz)
       (by decide) (fun j hj ↦ ?_) (fun j hj ↦ hL' _ _ (by simp only [grpB0] at hj ⊢; omega)) <;>
     simp only [grpB0] at hj <;> interval_cases j <;> decide +kernel
-
 /-- **Level 0's layout facts at shape B** (`XGB.layoutD 0`'s with five rounds). -/
 theorem layB0 :
     XGB.ht6 0 + 1 ≤ 64 ∧ regs ≤ XGB.BD 0 ∧ fdEnd (XGB.BD 0) (XGB.ht6 0) < 2 ^ 64 ∧
@@ -62,7 +45,6 @@ theorem layB0 :
       fdEnd (XGB.BD 0) (XGB.ht6 0) ≤ XGB.colBD 0 ∧ 2 ^ XGB.ht6 0 ≤ XGB.strD 0 ∧ regs ≤ XGB.tbD 0 ∧ regs ≤ XGB.tSD 0 ∧
       XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 + 1 < XGB.BD 0 ∧ XGB.colBD 0 + XGB.strD 0 * 67 ≤ 2 ^ 31 := by
   decide +kernel
-
 /-- **Level 0's buffers and tables at shape B** (`XGB.num_0`'s with five folds and 18-word rows). -/
 theorem numB0 :
     (∀ k ≤ 5, regs ≤ XGB.bfD 0 k ∧ XGB.bfD 0 k + bsz 23 0 5 k ≤ 2 ^ 31 ∧ XGB.wB6 0 + 150994944 ≤ XGB.bfD 0 k ∧
@@ -74,9 +56,7 @@ theorem numB0 :
     XGB.wB6 0 + 150994944 ≤ XGB.tbD 0 ∧ XGB.tbD 0 + 2 * 5 ≤ XGB.tSD 0 ∧ XGB.tSD 0 + 2 * 5 ≤ XGB.colBD 0 ∧
     regs ≤ XGB.wB6 0 ∧ (gsB0.map GroupX.nr).sum = 5 ∧ 32 ≤ ncB0 5 := by
   decide +kernel
-
 /-! ## The glue and the transition at level 0 -/
-
 /-- **The glue at shape B's level 0**: from level 1's first 32 columns representing `Tc'` and the high part at
 `F.hi 0` (five scalars), the start columns hold `candC (kapD 0) Tc' hv`; the heap outside them is kept. -/
 theorem glueDB0 (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s : St) (hM : Inv s.M)
@@ -119,21 +99,18 @@ theorem glueDB0 (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s : St) (hM 
     simp only [dB, rndB] at hx; rw [g0] at hx this; omega
   rw [g0]
   exact a1 u i' x hx'
-
 /-- **Level 0 starts from `midB0`'s candidate.** -/
 theorem rep_start_0B {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 14 - 1 + 4) Tc U)
     (hi : List E2) : RepT (dB 0) (candC (kapD 0) Tc hi) (midB0.L.cand hi U) :=
   rep_cand (ko := 17) (ℓ := 5) (h := 23) (κ' := 14) (ℓ' := 4) (h' := 22) (kq := 8) (t := 43) (c := 5)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) hR hi
-
 /-- Level 0's word at shape B reads commitment `0` only. -/
 theorem midB0_word_take (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) :
     midB0.word (cs.take (midB0.i + 1)) = wordE true 0 (0 + 5) 23 cs := by
   funext u p
   show wordE true 0 (0 + 5) 23 (cs.take 1) u p = wordE true 0 (0 + 5) 23 cs u p
   simp only [wordE, List.getElem?_take, Nat.zero_lt_one, ite_true]
-
 /-- **Level 0**: the glue's facts at `s1`, the committed rows of commitment 0 and the challenges in `s` give
 `LvRun` (X9's `tr0IR`: the expansion, the folds, the tables). -/
 theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX)
@@ -200,9 +177,7 @@ theorem lvRunD_0B (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (L : LevelX
       Or.inr (by omega)⟩) (show regs ≤ XGB.colBD 0 by omega) (fun x hx ↦ absurd hx (Nat.not_lt_zero x))
     (fun k hk ↦ by have := (n1 k hk).2.1; omega) (by norm_num) l1 l4 l2 l3 l5 l6 l7 l8 l9 (Nat.zero_le _)
     (fun hL' ↦ grpsOKB0 _ hM0 t2 hL') numB0.2.2.2.2.2.2.2.1 numB0.2.2.2.2.2.2.2.2
-
 /-! ## The level-0 map at shape B -/
-
 /-- **W1's `decDB` of a decoded level-0 tuple** reads its novel-basis coefficients (`decD_of_rep` at fold 5). -/
 theorem decDB_of_rep {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 18 - 1 + 5) Tc U)
     (x : ℕ) : Lvm6.Whir.decDB U x =
@@ -217,14 +192,12 @@ theorem decDB_of_rep {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : R
   rw [hR' u, Fin.sum_univ_eq_sum_range (fun j : ℕ ↦ Polynomial.C (Tc u j) * (novM ptK j : Polynomial E2))
     (2 ^ 18 - 1 + 5 + 1), show 2 ^ 18 - 1 + 5 + 1 = 2 ^ 18 + 5 by norm_num, hs,
     lowMsgF_sum_novelF (by norm_num) (by norm_num)]
-
 /-- **The output map's fact at shape B**: from level 0's first `n₀` columns representing a level-0 tuple `U` of
 degree `≤ 2^18 + 4`, the stack `decDB U`'s slots 0–15 at `colB6`, with `Inv` and no output. -/
 def FinOutB (fin : XIR) (L0 : LevelX) (n₀ : ℕ) : Prop :=
   ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 5)), RepAt s.M L0 (2 ^ 18 - 1 + 5) n₀ U → Inv s.M →
     s.o = #[] → 2 ^ 31 ≤ s.M.size →
     Inv (semXIR I fin s).M ∧ (semXIR I fin s).o = #[] ∧ HeapHoldsB (semXIR I fin s).M (Whir.decDB U)
-
 /-- **`finXB` writes `decDB U`'s slots 0–15** from level 0's first 32 columns representing `U`. -/
 theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
   intro I s U ⟨Tc, hR, hC⟩ hI hO hsz
@@ -269,9 +242,7 @@ theorem finOutB (F : FrontA) : FinOutB finXB (LvB F 0) 32 := by
   have hc2 : rdK s.M (XGB.colBD 0 + XGB.strD 0 * (2 * m) + r) = (Tc u r).re := hc
   rw [decDB_of_rep hR, e1, e2]
   exact congrArg BF64.toBitVec hc2
-
 /-! ## The descent's inputs and the chain of the four levels at shape B -/
-
 /-- **The heap the shape-B descent starts from**: level 0's 18-word rows (W1's `wordE true 0 (0 + 5)` of the 64-word
 padded rows), levels 1–3's words at `wB6 i`, the challenge pairs (five at level 0), the high parts, the final
 scalars. -/
@@ -295,7 +266,6 @@ structure FrontHeapB (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Pro
   hi1 : SclOK M (F.hi 1) 4 o1.hi
   hi2 : SclOK M (F.hi 2) 4 o2.hi
   sc : SclOK M F.s (2 ^ 6 + 4) sc
-
 /-- **The shape-B descent's machine inputs** (`XGB.Mach` with level 0 `midB0`). -/
 def MachB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
     (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
@@ -306,7 +276,6 @@ def MachB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
     XGB.GlueIn I 2 (Lv 2) (Lv 3) s₀ b b (XGB.lvRun I Lv s₀ 1) Lvm6.midB2 Lvm6.finB.Fv.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs2 o2 ∧
     XGB.GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (XGB.lvRun I Lv s₀ 2) Lvm6.midB1 Lvm6.midB2.L.d (2 * 2 ^ 4) (2 * 2 ^ 4) cs rs1 o1 ∧
     XGB.GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (XGB.lvRun I Lv s₀ 3) midB0 Lvm6.midB1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
-
 /-- **The four levels chained at shape B** (the ladder `ladB`): from the opening's facts for a claim multiaffine in
 its 23 variables and the machine's inputs, after level 0 the first `n₀` columns represent a level-0 tuple of degree
 `≤ 2^18 + 4` agreeing with commitment 0's word on `1,507,524` columns and satisfying the claim. -/
@@ -349,7 +318,6 @@ theorem chainDB (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St
   have e : midB0.word (cs.take (midB0.i + 1)) = wordE true 0 (0 + 5) 23 cs := midB0_word_take cs
   rw [e] at hA0'
   exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans (hO2.trans hO3))⟩
-
 /-- **The shape-B descent's machine inputs** from the front's heap facts, for every decomposition of the log
 (`XGB.mach_of` with level 0 at fold 5). -/
 theorem mach_ofB (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s₀ : St) (hM : Inv s₀.M)
@@ -399,5 +367,4 @@ theorem mach_ofB (I : Array Word) (F : FrontA) (hF : XGB.CellsOK F) (s₀ : St) 
       ⟨row, c, hc1, hcr, hweq, fun p hp t ht ↦ by
         rw [← hrow p hp t ht]; simp only [rdK]; rw [hA _ (by omega) (by omega)]⟩
       (H.ch0.agree hA fun k hk ↦ by have := hF.1 0 (by norm_num) k (by show k < 6; omega); omega)
-
 end Lvm6.XB

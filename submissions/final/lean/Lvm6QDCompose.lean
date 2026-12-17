@@ -1,12 +1,7 @@
--- New for lvm6 (WP CD). The typed family composed: the node circuit's re-execution of the child's
--- whole `typedProgE` (zerocheck, wiring, relayout, A23 with the tie, the mini-bus) from the five
--- HARs, with the returned claims in terms of the gadgets' cells.
 import Lvm6QDWire
 import Lvm6QDMb
-
 /-!
 # The typed phases composed (`ty6`, `ty6_har`)
-
 `ty6 Ti pubC ain yIn own ownY a gate` runs `zero6`, `wire6`, `relay6`, `qacc6`, `mb6` on the lanes
 `layItems (tyItems ++ mbItems) a` (each phase from the previous one's `layEnd`). **`ty6_har`**:
 with the gate on, where the rows and gated assertions hold, (i) the child's `accOut` is the
@@ -14,46 +9,34 @@ node's `accIn` cells (the tie), and (ii) under the promise `Φ_Q(own) = ownY`, Y
 pw (ain, yIn)` returns on every matching event list with grinds passing, and its claims are
 `typedClaimsE` of the gadgets' cells and the mini-bus's claims (`mbClaimsG`) of the walk's cells.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QD
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm.Typed
 open Lvm6 (Item rep rnd)
 open Lvm6.QK
 open Lvm6.Ty (TInst6 typedProgE typedClaimsE zeroProgE wireProgE relayProgE accProgE phiVarsE PhiQE)
 open Lvm6.Mb (LBusG lvmBusProgG miniBusLProg6 mbClaimsG miniDepth)
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Shapes of the gadgets' outputs -/
-
 theorem hs_bind_t {α β : Type} {m : BM α} {f : α → BM β} {P : β → Prop} (hf : ∀ a, Hs c M (f a) P) :
     Hs c M (m >>= f) P := hs_bind (hs_true m) fun a _ ↦ hf a
-
 theorem hs_eqRounds6_len : ∀ (q : ℕ) (value : C2) (rs : List C2),
     Hs c M (eqRounds6 q value rs) (fun o ↦ o.2.length = rs.length)
   | _, _, [] => hs_pure rfl
   | q, value, r :: rs => hs_bind_t fun rc ↦ hs_bind (hs_eqRounds6_len (q + 14) rc.2 rs) fun res hres ↦
       hs_pure (by simp [hres])
-
 /-- The zerocheck's `A, B, C` cells. -/
 def abcC (a : ℕ) : List C2 := [ld2 (zAbc a), ld2 (zAbc a + 2), ld2 (zAbc a + 4)]
-
 theorem hs_zero6_shape (a : ℕ) (gate : Cell) :
     Hs c M (zero6 a gate) (fun o ↦ o.abc = abcC a ∧ o.rx.length = xVars) := by
   unfold zero6
   refine hs_bind_t fun z ↦ hs_bind (hs_eqRounds6_len _ z (tauC a)) fun rf hrf ↦ ?_
   refine hs_bind_t fun _ ↦ hs_bind_t fun _ ↦ hs_bind_t fun _ ↦ hs_pure ⟨rfl, ?_⟩
   simpa [tauC] using hrf
-
 /-- The wiring's matrix-value and region-value cells. -/
 def vsC (a : ℕ) : List C2 := (List.range 4).map fun i ↦ ld2 (a + 304 + 2 * i)
-
 def rvC (a : ℕ) : List C2 := (List.range 4).map fun i ↦ ld2 (a + 312 + 2 * i)
-
 theorem hs_wire6_shape (Ti : TInst6) (pubC : ℕ → Cell) (v : List C2) (a : ℕ) (gate : Cell) :
     Hs c M (wire6 Ti pubC v a gate) (fun o ↦ o.vs = vsC a ∧ o.rv = rvC a ∧ o.ry.length = yVars) := by
   unfold wire6
@@ -62,25 +45,20 @@ theorem hs_wire6_shape (Ti : TInst6) (pubC : ℕ → Cell) (v : List C2) (a : �
   have hl : rf.1.length = yVars := by rw [hrf.1]; simp [sc2Ans]
   repeat refine hs_bind_t fun _ ↦ ?_
   exact hs_pure ⟨rfl, rfl, hl⟩
-
 theorem hsA_and {α : Type} {m : BM α} {P Q : α → Prop} (h1 : HsA c M m P) (h2 : HsA c M m Q) :
     HsA c M m fun o ↦ P o ∧ Q o := fun p hh ha ↦ ⟨h1 p hh ha, h2 p hh ha⟩
-
 /-! ## The composed gadget -/
-
 /-- The phases' first lanes. -/
 def aW (a : ℕ) : ℕ := layEnd zeroItems a
 def aR (a : ℕ) : ℕ := layEnd wireItems (aW a)
 def aA (a : ℕ) : ℕ := layEnd relayItems (aR a)
 def aM (a : ℕ) : ℕ := layEnd accItems (aA a)
-
 /-- What the composed gadget hands on. -/
 structure TyOutC where
   zero : ZeroOutC
   wire : WireOutC
   relay : RelayOutC
   mb : MbOutC
-
 /-- **The typed phases in the node circuit.** -/
 def ty6 (Ti : TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2) (a : ℕ)
     (gate : Cell) : BM TyOutC :=
@@ -88,11 +66,9 @@ def ty6 (Ti : TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : Li
     relay6 Ti wo.ry (wo.rv.getD 1 (ld2 0)) (aR a) gate >>= fun ro ↦
       qacc6 Ti.Q Ti.lay ain yIn (zo.rx ++ wo.ry) wo.vs own ownY (aA a) gate >>= fun _ ↦
         mb6 (aM a) gate >>= fun mo ↦ pure ⟨zo, wo, ro, mo⟩
-
 /-- The mini-bus walk's result as the program's record. -/
 def busOf (M : Mem) (o : MbOutC) : LBusG :=
   ⟨o.alphas.map (ev2 M), ev2 M o.beta, o.point.map (ev2 M), o.values.map (ev2 M)⟩
-
 /-- **The typed phases composed** (CD-1 … CD-5 along `typedProgE`). -/
 theorem ty6_har (Ti : TInst6) (hok : Ti.Ok) (hlay : TyLayOk Ti) (L : Lvm.M3.Lay) (pubC : ℕ → Cell)
     (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2) (hain : ain.length = phiVarsE)
@@ -144,5 +120,4 @@ theorem ty6_har (Ti : TInst6) (hok : Ti.Ok) (hlay : TyLayOk Ti) (L : Lvm.M3.Lay)
   subst h1 h2 h3 h4
   rw [hr.1, hr.2, hw.2.2]
   rfl
-
 end Lvm6.QD

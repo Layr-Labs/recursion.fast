@@ -1,15 +1,8 @@
--- lvm6 EXI (DP6 §2 item 4): the round induction of a level. The machine's columns are, exactly, the `K`-coordinates
--- of the descent's decoded tuples (`colsL_descD`: FD1 reads only the listed positions, the builder's list is the
--- extractor's `S`); the backward chain (`roundsBackD`) gives every round's list its `d + 3` positions
--- (`lens_back`); hence a level run on the machine ends with columns representing the backward chain's tuple
--- (`levelX_back`). New.
 import Lvm6XDescLv
 import Lvm6XDescBack
 import Lvm6XDescGood
-
 /-!
 # A level's rounds, by induction
-
 * **`fd1_congr`**: FD1 reads its lane only on `S`. **`coord_fd1F`**: a `K`-coordinate of `fd1F` is FD1 on that
   coordinate of the lane.
 * **`ColsRep d C Tc`**: column `2⟨u⟩ + i` of `C` holds coordinate `i` of `Tc u` (first `d + 1` coefficients).
@@ -25,16 +18,11 @@ import Lvm6XDescGood
   and whose columns represent a start tuple `P` with W1's start facts ends with columns representing a tuple `T` of
   degree `≤ d` agreeing with the level's word on `a` columns and satisfying the level's claim (`roundsBackD`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
-
 /-! ## FD1 on the listed positions -/
-
 /-- **FD1 reads its lane only on `S`.** -/
 theorem fd1_congr {N ℓ : ℕ} {S : List ℕ} {y y' : ℕ → BF64} (h : ∀ j ∈ S, y j = y' j) (x : ℕ) :
     fd1 N ℓ S y x = fd1 N ℓ S y' x := by
@@ -59,31 +47,24 @@ theorem fd1_congr {N ℓ : ℕ} {S : List ℕ} {y y' : ℕ → BF64} (h : ∀ j 
     rw [e1, e2]
   unfold fd1 fCos gEval
   rw [hg]
-
 /-- **A `K`-coordinate of `fd1F`** is FD1 on that coordinate of the lane. -/
 theorem coord_fd1F {N ℓ : ℕ} (S : List ℕ) (v : ℕ → E2) (x : ℕ) (i : Fin 2) :
     basisE2.coord i (fd1F basisE2 N ℓ S v x) = fd1 N ℓ S (fun j ↦ basisE2.coord i (v j)) x := by
   rw [fd1F, Module.Basis.coord_apply]
   exact congrFun (basisE2.repr_sum_self _) i
-
 /-! ## Columns representing coefficient tuples -/
-
 /-- **`C` represents `Tc`**: column `2⟨u⟩ + i` holds coordinate `i` of `Tc u` (first `d + 1` coefficients). -/
 def ColsRep {m : ℕ} (d : ℕ) (C : ℕ → ℕ → BF64) (Tc : CT E2 m) : Prop :=
   ∀ (u : Fin m → Bool) (i : Fin 2), ∀ x < d + 1, C (2 * bitsToNat u + i) x = basisE2.coord i (Tc u x)
-
 /-- **The first `n` columns of `C` represent `Tc`** (a level may decode only some lanes in its last round). -/
 def ColsRepN {m : ℕ} (d n : ℕ) (C : ℕ → ℕ → BF64) (Tc : CT E2 m) : Prop :=
   ∀ (u : Fin m → Bool) (i : Fin 2), 2 * bitsToNat u + i < n → ∀ x < d + 1,
     C (2 * bitsToNat u + i) x = basisE2.coord i (Tc u x)
-
 theorem ColsRepN.mono {m d n n' : ℕ} {C : ℕ → ℕ → BF64} {Tc : CT E2 m} (hn : n ≤ n')
     (h : ColsRepN d n' C Tc) : ColsRepN d n C Tc := fun u i hq ↦ h u i (by omega)
-
 theorem ColsRepN.full {m d n : ℕ} {C : ℕ → ℕ → BF64} {Tc : CT E2 m} (hn : 2 * 2 ^ m ≤ n)
     (h : ColsRepN d n C Tc) : ColsRep d C Tc := fun u i ↦
   h u i (by have := bitsToNat_lt u; have := i.2; omega)
-
 /-- The zero-padded forward NTT of a column is `encN` of its first `d + 1` entries. -/
 theorem fwdRun_cols {N ℓ d : ℕ} (hN : ℓ ≤ N) (hN64 : N ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ) (f : ℕ → BF64) {j : ℕ}
     (hj : j < 2 ^ ℓ) :
@@ -97,7 +78,6 @@ theorem fwdRun_cols {N ℓ d : ℕ} (hN : ℓ ≤ N) (hN64 : N ≤ 64) (hd : d +
   show fwdRun ptK N ℓ g j = _
   rw [e1, encN_pad g hd (fun x hx ↦ if_neg (by omega))]
   exact congrArg (fun c : Fin (d + 1) → BF64 ↦ encN ptK c j) (funext fun x ↦ if_pos x.2)
-
 open Classical in
 /-- **The builder's list is the extractor's `S`** on columns representing `Tc`, for the round's folded word `W`
 held position-major at the `tS` entry. -/
@@ -139,9 +119,7 @@ theorem sbList_eq_agreeS {M₀ : Mem} {N ℓ d tS r m buf : ℕ} {W : Wd E2 (2 ^
     have eq : q = 2 * bitsToNat u + ((⟨q % 2, Nat.mod_lt _ (by norm_num)⟩ : Fin 2) : ℕ) := by
       simp only [hu]; omega
     rw [eq, hE, hV, hg u]
-
 /-! ## The round tables of a level -/
-
 /-- **The round tables of a level of `j` rounds** (top-down, like `descD`): round `j − 1` reads the unfolded word
 `Q` at the `tb` entry (`2·2^(m+j)` words a row) and its fold by the first pair of `ch` at the `tS` entry. -/
 def TblOK (M₀ : Mem) (ℓ tb tS : ℕ) (dom : Fin (2 ^ ℓ) ↪ E2) (m : ℕ) :
@@ -151,13 +129,11 @@ def TblOK (M₀ : Mem) (ℓ tb tS : ℕ) (dom : Fin (2 ^ ℓ) ↪ E2) (m : ℕ) 
       HoldsW M₀ (tbBase M₀ tS j) ℓ (m + j) (foldQ dom (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 Q) ∧
       tbOcc M₀ tS j = 2 * 2 ^ (m + j)) ∧
     TblOK M₀ ℓ tb tS dom m j ch.tail (foldQ dom (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 Q)
-
 theorem chainW_head {M : Mem} {h : ℕ} {hh : h ≤ 64} {m : ℕ} :
     ∀ {j : ℕ} {bf : ℕ → ℕ} {l : List (E2 × E2)} {W : Wd E2 (2 ^ h) (m + j)},
       ChainW M h hh m j bf l W → HoldsW M (bf 0) h (m + j) W
   | 0, _, _, _, hc => hc
   | _ + 1, _, _, _, hc => hc.1
-
 /-- **The tables from the transition**: the fold chain's buffers and the table entries (`TabW.entries`). -/
 theorem tblOK_of_chain {M : Mem} {ℓ : ℕ} (hh : ℓ ≤ 64) {tb tS m : ℕ} :
     ∀ (j : ℕ) (bf : ℕ → ℕ) (l : List (E2 × E2)) (W : Wd E2 (2 ^ ℓ) (m + j)), ChainW M ℓ hh m j bf l W →
@@ -176,7 +152,6 @@ theorem tblOK_of_chain {M : Mem} {ℓ : ℕ} (hh : ℓ ≤ 64) {tb tS m : ℕ} :
       refine ⟨?_, f2, ?_, f4⟩
       · rw [f1, show j + 1 - 1 - r = (j - 1 - r) + 1 by omega]
       · rw [f3, show j + 1 - r = (j - r) + 1 by omega]
-
 theorem tblOK_succ_map {M₀ : Mem} {ℓ tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ E2} {m j : ℕ} {rs : List (Rnd E2)}
     {Q : Wd E2 (2 ^ ℓ) (m + (j + 1))} (h : TblOK M₀ ℓ tb tS dom m (j + 1) (rs.map fun r ↦ (r.α, r.β)) Q) :
     (HoldsW M₀ (tbBase M₀ tb j) ℓ (m + j + 1) Q ∧ tbOcc M₀ tb j = 2 * 2 ^ (m + j + 1) ∧
@@ -185,9 +160,7 @@ theorem tblOK_succ_map {M₀ : Mem} {ℓ tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ E
     TblOK M₀ ℓ tb tS dom m j (rs.tail.map fun r ↦ (r.α, r.β))
       (foldQ dom (rs.headD default).α (rs.headD default).β Q) := by
   cases rs <;> exact h
-
 /-! ## The machine's columns are the descent's coefficients -/
-
 /-- **`colsL j` represents the descent's output**: with the round tables `TblOK` and start columns representing
 `Tc`, the machine's columns after `j` rounds represent `descD j ch Q Tc` (exactly: FD1 reads the unfolded word only
 on the builder's list, which is the extractor's `S`). -/
@@ -213,9 +186,7 @@ theorem colsL_descD {M₀ : Mem} {N ℓ d tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ 
       rw [Nat.add_zero]; exact h2.1
     · show ysF M₀ tb j (2 * bitsToNat v + 1) p = basisE2.coord 1 (Q v ⟨p, hp'⟩)
       exact h2.2
-
 /-! ## Every round's list has `d + 3` positions -/
-
 /-- **The lists' lengths from the backward chain**: under W1's per-round facts and a start tuple with its start
 facts (`roundsBackD`'s hypotheses), the builder's list of every round has `d + 3` positions. -/
 theorem lens_back {M₀ : Mem} {N ℓ d tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ E2} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64)
@@ -250,9 +221,7 @@ theorem lens_back {M₀ : Mem} {N ℓ d tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ E2
         (w := foldQ dom (rs.headD default).α (rs.headD default).β Q) (fun i h ↦ by
         have hR' : ∀ u, T₁ u = _ := hR₁
         simp only [goodAt, mem_agree, hR', eval_dom hdom, wAtN, h, ↓reduceDIte]) (by omega)).2.1
-
 /-! ## The level theorem -/
-
 /-- **A group's layout facts** (X9's `GrpOK` without the agreement conjunct). -/
 def GrpLay (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (nc : ℕ → ℕ) (sz : ℕ) (g : GroupX) (r : ℕ) : Prop :=
   ∃ K, g.sb = sbIR N ℓ B colB str d tS K ∧ g.ld = ldF tb B ℓ ∧ g.m = d + 3 ∧ K < 2 ^ 64 ∧
@@ -264,12 +233,10 @@ def GrpLay (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (nc : ℕ → ℕ) (sz 
         tbBase M₀ tS (r + j) + q + tbOcc M₀ tS (r + j) * p < B) ∧
       (∀ q < g.n, regs ≤ tbBase M₀ tb (r + j) + q ∧
         ∀ p < 2 ^ ℓ, tbBase M₀ tb (r + j) + q + tbOcc M₀ tb (r + j) * p < B)
-
 /-- **Every group's layout facts.** -/
 def GrpsLay (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (nc : ℕ → ℕ) (sz : ℕ) : List GroupX → ℕ → Prop
   | [], _ => True
   | g :: gs, r => GrpLay M₀ N ℓ B colB str d tb tS nc sz g r ∧ GrpsLay M₀ N ℓ B colB str d tb tS nc sz gs (r + g.nr)
-
 theorem grpOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ → ℕ} {sz : ℕ} {g : GroupX} {r : ℕ}
     (C₀ : ℕ → ℕ → BF64) (h : GrpLay M₀ N ℓ B colB str d tb tS nc sz g r)
     (hl : ∀ j < g.nr, (sbList M₀ N ℓ d tS (r + j) (colsL M₀ N ℓ d tb tS C₀ (r + j))).length = d + 3) :
@@ -278,7 +245,6 @@ theorem grpOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ →
   refine ⟨K, a1, a2, a3, a4, a5, a6, a7, fun j hj ↦ ?_⟩
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := hR j hj
   exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, hl j hj⟩
-
 theorem grpsOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ → ℕ} {sz : ℕ} (C₀ : ℕ → ℕ → BF64) :
     ∀ (gs : List GroupX) (r : ℕ), GrpsLay M₀ N ℓ B colB str d tb tS nc sz gs r →
       (∀ k, r ≤ k → k < r + (gs.map GroupX.nr).sum →
@@ -291,7 +257,6 @@ theorem grpsOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ �
     rw [e] at hl
     exact ⟨grpOK_of_lay C₀ h1 fun j hj ↦ hl (r + j) (by omega) (by omega),
       grpsOK_of_lay C₀ gs (r + g.nr) h2 fun k hk1 hk2 ↦ hl k (by omega) (by omega)⟩
-
 /-- **The level theorem**: a level run from a transition whose round tables are `TblOK` for the rounds `rs` of the
 level's word `Q`, whose layout gives `GrpsOK` once every round's list has `d + 3` positions (`GrpsLay` with `grpsOK_of_lay`, or
 EXG's `grpsOK`), and whose columns represent the coefficients `Tc` of a start tuple `P`
@@ -337,5 +302,4 @@ theorem levelX_back (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS 
   rw [← hcols u k x hx]
   rw [hJ] at hQL
   exact hQL.1 _ hq x hx
-
 end Lvm6.X

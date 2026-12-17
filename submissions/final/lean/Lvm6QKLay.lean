@@ -1,16 +1,10 @@
--- New for lvm6 (WP CB-L). One normalized Keccak GKR layer in the node circuit (FORMAT6 §6.2 row 8,
--- K0's `layer6`) as a straight-line `BM` gadget, its HAR (`LayerHarStmt layer6G`), and the 12
--- layers chained (`layers6G`, the HAR of `layers6 κ (List.range 12)`).
 import Lvm6QKLayKit
-
 /-!
 # One Keccak layer (generator and HAR)
-
 Lanes of a layer from `q` (`P18.layer κ` = `E(47) G(6) (κ−3)×R(2,2) 11×R(3,2) E(3) G(2)`): the
 product at `q + 2k`; `s` at `lA q + 1`; the pack rounds from `lB q`; the position rounds from
 `lC κ q`; `t₀ t₁ t₂` at `lD κ q`; `β` at `lE κ q + 1`. The next layer starts at
 `layEnd (P18.layer κ) q` (`296 + 14(κ − 3)` lanes on).
-
 * **`layBody`**: the layer on a claim whose seven iota weights `W(2^i − 1)` are `fs` and whose
   final-check weight is computed by `dotG`: the asserted product check
   `projected + ι·Σμ = value`, `instWeightsF s`, Horner, `eqRounds6`, `sc4 11`, the asserted final
@@ -23,21 +17,15 @@ product at `q + 2k`; `s` at `lA q + 1`; the pack rounds from `lB q`; the positio
   lanes after the last; **`layers6G_runs`**: it re-executes `layers6 κ (List.range 12)` on
   `rep 12 (P18.layer κ)` and hands on an `lt` claim with 11 position cells.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QK
-
 open LeanVM.Parameters (E2)
 open LeanVM.Protocol.KeccakGkr (Shape)
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.K Lvm6.KPack
 open Lvm.Q1 (iotaPos)
 open Lvm6 (Item rep rnd)
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Lanes and the program side -/
-
 /-- The nonce lane of `s` (its answer one lane on). -/
 abbrev lA (q : ℕ) : ℕ := layEnd [.E 47] q
 /-- The first pack round. -/
@@ -48,12 +36,10 @@ abbrev lC (κ q : ℕ) : ℕ := layEnd (rep (κ - 3) (rnd 2 2)) (lB q)
 abbrev lD (κ q : ℕ) : ℕ := layEnd (rep 11 (rnd 3 2)) (lC κ q)
 /-- The nonce lane of `β`. -/
 abbrev lE (κ q : ℕ) : ℕ := layEnd [.E 3] (lD κ q)
-
 theorem lay_layer (κ : ℕ) : P18.layer κ =
     [.E 47] ++ ([.G 6] ++ (rep (κ - 3) (rnd 2 2) ++ (rep 11 (rnd 3 2) ++ ([.E 3] ++ [.G 2])))) := by
   simp only [Lvm6.Shape.layer, List.append_assoc]
   rfl
-
 /-- A `require` that holds reads nothing (its decision procedure taken from the program). -/
 theorem runs_require' {c : Prop} {inst : Decidable c} (hc : c) :
     Runs M [] (@LeanVM.Protocol.Compile.VerifierProgram.require c inst) fun _ ↦ True :=
@@ -61,7 +47,6 @@ theorem runs_require' {c : Prop} {inst : Decidable c} (hc : c) :
     cases he
     exact ⟨(), by simp [LeanVM.Protocol.Compile.VerifierProgram.require, hc,
       LeanVM.Protocol.Compile.VerifierProgram.after], trivial⟩
-
 /-- **The layer's tail on the stream** (`t₀ t₁ t₂` from `r`, the final check, `β`). -/
 theorem runs_layerTail (M : Mem) (cl : KClaim E2) (s : E2) (pt' lpv : List E2) (fin : E2) (r : ℕ)
     (hB : dotF ((eqKernelF lpv).take LeanVM.Protocol.Verifier.keccakBits) cl.weights *
@@ -81,7 +66,6 @@ theorem runs_layerTail (M : Mem) (cl : KClaim E2) (s : E2) (pt' lpv : List E2) (
     fun β hβ ↦ runs_pure ?_
   subst hβ
   rfl
-
 /-- **`layer6` on the stream**, from the two checks and the two sumchecks' runs. -/
 theorem runs_layer6 (M : Mem) (κ step q : ℕ) (cl : KClaim E2)
     (hA : projectedF cl (scal M q 47) + iotaSF Shape.v1 κ step cl * sumF cl.mu = cl.value)
@@ -114,22 +98,17 @@ theorem runs_layer6 (M : Mem) (κ step q : ℕ) (cl : KClaim E2)
   obtain rfl : lv = (lpv, fin) := Prod.ext hlv.1 hlv.2
   have hT := runs_layerTail M cl (ev2 M (ld2 (lA q + 1))) pt' lpv fin (lD κ q) hB
   exact hT
-
 /-! ## Lengths of the round gadgets' outputs -/
-
 theorem hs_eqRounds6_len : ∀ (q : ℕ) (value : C2) (rs : List C2),
     Hs c M (eqRounds6 q value rs) fun o ↦ o.2.length = rs.length
   | _, _, [] => hs_pure rfl
   | q, value, r :: rs => hs_bind (hs_eqRound6 q value r) fun rc _ ↦
     hs_bind (hs_eqRounds6_len (q + 14) rc.2 rs) fun res hres ↦ hs_pure (by simp [hres])
-
 theorem hs_sc4_len : ∀ (R q : ℕ) (claim : C2), Hs c M (sc4 R q claim) fun o ↦ o.1.length = R
   | 0, _, _ => hs_pure rfl
   | R + 1, q, claim => hs_bind (hs_sc4Round q claim) fun rc _ ↦
     hs_bind (hs_sc4_len R (q + 16) rc.2) fun res hres ↦ hs_pure (by simp [hres])
-
 /-! ## The layer's body -/
-
 /-- **The layer on a claim** whose iota weights are `fs` and whose final-check weight is `dotG`. -/
 def layBody (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (z one : C2) (fs : List C2)
     (dotG : List C2 → BM C2) : BM ClaimC :=
@@ -154,10 +133,8 @@ def layBody (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (z one : C2) (fs : 
   g2Mul dot m lc.2 >>= fun e2 ↦ g2Assert e2 gate >>= fun _ ↦
   g2Mul β t2 t1 >>= fun tt ↦ g2Mul β tt t0 >>= fun v' ↦
   pure ⟨v', mu', vp.2, .lt lc.1 β⟩
-
 /-- An `lt` claim with 11 position cells. -/
 abbrev LtS (w : WRep) : Prop := ∃ pos β, w = .lt pos β ∧ pos.length = 11
-
 /-- **The body re-executes `layer6`**, both checks included. -/
 theorem layBody_har (κ : ℕ) (hκ : 5 ≤ κ) (step : ℕ) (hstep : step < 12) (q : ℕ) (claim : ClaimC)
     (gate : Cell) (hg : gate.val M = 1) (hpt : claim.point.length = κ - 3) (cl : KClaim E2)
@@ -219,9 +196,7 @@ theorem layBody_har (κ : ℕ) (hκ : 5 ≤ κ) (step : ℕ) (hstep : step < 12)
     (ev2 M (ld2 (lD κ q + 2)) + ev2 M (ld2 (lE κ q + 1)) * ev2 M (ld2 (lD κ q + 4)))
   rw [hv', htt]
   ring
-
 /-! ## The layer gadget -/
-
 /-- The layer on the two kinds of carried weights. -/
 def layW (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (z one : C2) : WRep → BM ClaimC
   | .first rl =>
@@ -233,11 +208,9 @@ def layW (κ step q : ℕ) (claim : ClaimC) (gate : Cell) (z one : C2) : WRep �
       g2EqTab z [one] (pos.take 6) >>= fun A ↦ ltIotaG z B A >>= fun fs ↦
         layBody κ step q claim gate z one fs (ltDotG z one B (pos.take 6))
     else failG claim one gate
-
 /-- **The layer gadget** (`G κ step q claim gate` of `LayerHarStmt`). -/
 def layer6G (κ step q : ℕ) (claim : ClaimC) (gate : Cell) : BM ClaimC :=
   g2Zero (ld2 q) >>= fun z ↦ g2One z >>= fun one ↦ layW κ step q claim gate z one claim.w
-
 /-- **The layer gadget re-executes `layer6`** and hands on an `lt` claim with 11 position cells. -/
 theorem layer6G_har' (κ : ℕ) (hκ : 5 ≤ κ) (step : ℕ) (hstep : step < 12) (q : ℕ) (claim : ClaimC)
     (gate : Cell) (hg : gate.val M = 1) (hpt : claim.point.length = κ - 3) (cl : KClaim E2)
@@ -275,24 +248,19 @@ theorem layer6G_har' (κ : ℕ) (hκ : 5 ≤ κ) (step : ℕ) (hstep : step < 12
       · rw [hfs, hW, List.map_take]
       · rw [hd, hW, List.map_take]
     · exact hsA_failG hone hg
-
 /-- **CB-L: the frozen one-layer statement holds of `layer6G`.** -/
 theorem layer6G_har : LayerHarStmt layer6G :=
   fun κ hκ step hstep q claim gate _ _ hg hpt cl hrep ↦
     hsA_mono (layer6G_har' κ hκ step hstep q claim gate hg hpt cl hrep) fun _ h ↦
       runs_mono h fun _ ⟨h1, h2, pos, β, h3, _⟩ ↦ ⟨h1, h2, pos, β, h3⟩
-
 /-! ## The 12 layers -/
-
 /-- The layers `steps`, each `layEnd (P18.layer κ)` lanes after the last. -/
 def laysG (κ : ℕ) : List ℕ → ℕ → ClaimC → Cell → BM ClaimC
   | [], _, claim, _ => pure claim
   | step :: steps, q, claim, gate =>
     layer6G κ step q claim gate >>= fun o ↦ laysG κ steps (layEnd (P18.layer κ) q) o gate
-
 /-- **The 12 layers** of a batch (steps `0 … 11`), lanes from `q`. -/
 def layers6G (κ q : ℕ) (claim : ClaimC) (gate : Cell) : BM ClaimC := laysG κ (List.range 12) q claim gate
-
 theorem laysG_runs (κ : ℕ) (hκ : 5 ≤ κ) : ∀ (steps : List ℕ) (q : ℕ) (claim : ClaimC) (gate : Cell),
     (∀ s ∈ steps, s < 12) → gate.val M = 1 → claim.point.length = κ - 3 →
       ∀ cl : KClaim E2, ClaimRep M claim cl →
@@ -316,7 +284,6 @@ theorem laysG_runs (κ : ℕ) (hκ : 5 ≤ κ) : ∀ (steps : List ℕ) (q : ℕ
     rw [List.length_cons, rep_succ, layItems_append]
     simp only [layers6]
     exact runs_bind ho fun cl' hcl' ↦ h2 cl' hcl'
-
 /-- **The 12 layers re-execute `layers6 κ (List.range 12)`** and hand on an `lt` claim. -/
 theorem layers6G_runs (κ : ℕ) (hκ : 5 ≤ κ) (q : ℕ) (claim : ClaimC) (gate : Cell) (hg : gate.val M = 1)
     (hpt : claim.point.length = κ - 3) (cl : KClaim E2) (hrep : ClaimRep M claim cl) :
@@ -325,5 +292,4 @@ theorem layers6G_runs (κ : ℕ) (hκ : 5 ≤ κ) (q : ℕ) (claim : ClaimC) (ga
         (fun cl' ↦ ClaimRep M o cl' ∧ o.point.length = κ - 3 ∧ LtS o.w) :=
   hsA_mono (laysG_runs κ hκ (List.range 12) q claim gate (fun _ hs ↦ List.mem_range.mp hs) hg hpt cl hrep)
     fun _ h ↦ runs_mono h fun _ ⟨h1, h2, h3⟩ ↦ ⟨h1, h2, h3 (Or.inr (by simp))⟩
-
 end Lvm6.QK

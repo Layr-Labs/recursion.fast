@@ -1,14 +1,9 @@
--- New for lvm (WP-16a): the input map of the assembled node program (BLUEPRINT A19) and Q_link's
--- position `BITS` classes (WP-11b-QL §2, A20).
 import LvmQLinkMain
 import LvmQSigLeaf
-
 /-!
 # The input map and the position `BITS` classes
-
 The node program's `K` input cells, in order (every region an input array, the arrays tiling
 `[0, nK)`, WP-9b's `inOkB`):
-
 | region | cells | array |
 |---|---|---|
 | stream `Σ` (lane `j` at `j`) | `17·2^rl` | 17-bundle, stride 17, aliased on `C_rec` columns 0–16 |
@@ -19,7 +14,6 @@ The node program's `K` input cells, in order (every region an input array, the a
 | `PUB` (`pb`) | `2^10` | public: the header's 615 lanes (`b, vk, c_L, s, n, h, σ_leaf`) |
 | `QLT` (`qt`) | `2^aQT` | public: Q_link's static table `qltData` |
 | `BITS` outputs (`ob`) | `2^bo` | written: Q_sig's regions, the position bits, fields and spares, `s'`'s bits, the PoW fields, the lane classes' spares (`nsB … spEnd`) |
-
 `Q_sig`'s flag, `vk`, `c_L`, `σ_leaf` are `PUB` lanes `0`, `1`, `5`, `18`; Q_link's flag is `PUB`
 lane `0`. The position classes (`posSpecs`; lvm2 EV-DIET B: one class per answer lane, shared by all
 openings): an opening's row per positions answer and lane `l` writes the bits of the lane that belong to
@@ -30,13 +24,9 @@ region spare cells, `spOf`): its `laneOuts`. Lane `l`'s class has the rows of ev
 lane (in `opens` order) and the union of their outputs (`lnOuts`); a row's output that is not one of its
 opening's goes to a spare cell of its own (`posOc`, the region `nsB` after the PoW fields).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QAsm
-
 open Lvm Lvm.Replay Lvm.Loop Lvm.Loop.Build Lvm.QLink Lvm.QSig Lvm.Bits Lvm.BitsTab
-
 /-- The configuration of a parameter set's node program. -/
 structure QCfg where
   /-- The parameter record. -/
@@ -54,17 +44,12 @@ structure QCfg where
   aQT : Nat
   /-- The BITS output region's log-size. -/
   bo : Nat
-
 /-- `P20`'s node program. -/
 def cfg20 : QCfg := ⟨P20, 14, 20, 11, 8, 18, 10, 13, 15⟩
-
 /-- `P8`'s node program (the test parameter set; `readd` region 2^17 lanes: the stream passes 2^16). -/
 def cfg8 : QCfg := ⟨P8, 14, 9, 11, 5, 17, 8, 13, 16⟩
-
 section Regions
-
 variable (C : QCfg)
-
 /-- The stream's cells. -/
 def nStream : Nat := 17 * 2 ^ C.rl
 /-- `σ'`. -/
@@ -92,7 +77,6 @@ def qtB : Nat := pbB C + 2 ^ 10
 def obB : Nat := qtB C + 2 ^ C.aQT
 /-- The `K` input cells. -/
 def nK : Nat := obB C + 2 ^ C.bo
-
 /-! Q_sig's output regions (sizes as `SigRegLt`), then the position bits, fields and spares (then `s'`'s
 bits `bsB`, the PoW fields `pwB` and the lane classes' spares `nsB`, below). -/
 def biB : Nat := obB C
@@ -113,10 +97,8 @@ def bbN : Nat := ((opens C.p).map fun o => padT o.L.t * o.L.height).sum
 def flB : Nat := bbB C + bbN C
 /-- The spare cells (fields of the positions past `t` in an opening's last answer). -/
 def spB : Nat := flB C + 2 * 2 ^ C.pa
-
 /-- **Q_link's layout** in the node program. -/
 def lay : Layout := ⟨0, pbB C, qtB C, bbB C, C.m, C.K, C.aQ, flB C, C.pa⟩
-
 /-- **Q_sig's input cells** in the node program. -/
 def sigIn : SigIn where
   flag := pbB C
@@ -142,14 +124,11 @@ def sigIn : SigIn where
   bls := blsB C
   xs := xsB C
   ln := C.ln
-
 /-- The node's own leaf walk's `BITS` outputs (lvm2 σ_LEAF): the upper half of the `BITS` region (`idx` 18, `md` 256,
 `cs` 10, step inputs 3,192, chain ends 1,064, path halves 256). -/
 def lbB : Nat := obB C + 2 ^ (C.bo - 1)
-
 /-- The leaf walk's first `KS` row: its 447 rows end at the split (`ksSplit − 447`). -/
 def w2Row : Nat := ksSplit C.p - 447
-
 /-- **The node's own leaf walk's input cells** (lvm2 σ_LEAF; `md` is set by `qsigS`): `σ_leaf` at `σ'`'s region's
 word `2^10` (`C_main`: the stream block's column 17 from row `2^10`), its `KS` rows `w2Row …` (messages: those stream
 rows; digests: the `ys` region's rows from `w2Row`); flag, `vk` and the unused header fields as `sigIn`'s. -/
@@ -166,11 +145,9 @@ def sigInL : SigIn :=
     be := lbB C + 3476
     bp := lbB C + 4540
     xs := 17 * w2Row C }
-
 /-- Variant C (DEV): the specialised leaf walk's first `KS` row (its padded steps, key leaf and path end at the
 split). -/
 def w2RowC : Nat := ksSplit C.p - (nStepRowsC + 48)
-
 /-- **Variant C's input cells** (DEV): `sigInL`'s with the rows from `w2RowC`, the step inputs' outputs from
 `lbB + 18` (padded per group), then the chain ends and path halves. -/
 def sigInLC : SigIn :=
@@ -182,23 +159,18 @@ def sigInLC : SigIn :=
     bp := lbB C + 18 + gBxC 3 + 1064
     xs := 17 * w2RowC C }
 end Regions
-
 /-! ## The position classes -/
-
 /-- An opening's positions answers. -/
 def nAns (o : OpenInfo) : Nat := (o.L.t + 7) / 8
-
 /-- The rows of an opening's position classes: every padded position (Q_link's bit region holds
 `padT t` positions; the padded chunks' loops read their bits too, INB), 8 per row. Rows past `nAns`
 read the stream lanes after the positions answers (any word: their bits are bits). -/
 def nRows (o : OpenInfo) : Nat := (padT o.L.t + 7) / 8
-
 /-- The fields of position `i < 8` of an answer (`s = i·H`): `(lane, z, m, d)` of `lo` and of `hi`. -/
 def fields (H i : Nat) : (Nat × Nat × Nat × Nat) × (Nat × Nat × Nat × Nat) :=
   let s := i * H
   let m₁ := if s / 64 = (s + H - 1) / 64 then H - 1 else 64 - s % 64
   ((s / 64, s % 64, m₁, 0), ((s + m₁) / 64, (s + m₁) % 64, H - m₁, m₁))
-
 /-- The field outputs of lane `l`'s row: the fields of the positions with a part in the lane (`lo`
 before `hi`, positions in order), tagged `(out, kind, i)`, kind `1` field `lo` of position `i`, `2` its
 `hi`. -/
@@ -207,27 +179,21 @@ def laneFlds (H l : Nat) : List (BOut × Nat × Nat) :=
     let f := fields H i
     (if f.1.1 = l then [(.fld f.1.2.1 f.1.2.2.1 f.1.2.2.2, 1, i)] else []) ++
     (if f.2.1 = l then [(.fld f.2.2.1 f.2.2.2.1 f.2.2.2.2, 2, i)] else [])
-
 /-- The outputs of lane `l`'s row: the bits `n ∈ [64 l, min (64 l + 64) (8 H))`, then the fields
 (`laneFlds`). Each output is tagged: `(out, kind, n or i)` with kind `0` bit `n`, `1` field `lo` of
 position `i`, `2` its `hi`. -/
 def laneOuts (H l : Nat) : List (BOut × Nat × Nat) :=
   ((List.range 64).filter (fun z => 64 * l + z < 8 * H)).map (fun z => (.bit z, 0, 64 * l + z)) ++
     laneFlds H l
-
 /-- The number of bit outputs of lane `l`'s row (`laneOuts`' first outputs). -/
 def laneBits (H l : Nat) : Nat := min 64 (8 * H - 64 * l)
-
 /-- The lanes an opening's position bits occupy (`8 H ≤ 192`: lanes `0..2`). -/
 def nLanes (H : Nat) : Nat := (8 * H + 63) / 64
-
 /-- An opening's spare cells: two fields per row position past `t`, the bits of the row positions past
 `padT t`. -/
 def spOf (o : OpenInfo) : Nat := 2 * (8 * nRows o - o.L.t) + o.L.height * (8 * nRows o - padT o.L.t)
-
 /-- The spare cells before opening `k`. -/
 def spBefore (p : Params) (k : Nat) : Nat := (((opens p).take k).map spOf).sum
-
 /-- The cell of output `(kind, v)` of answer `x` of opening `k` (`o` its info). -/
 def posCell (C : QCfg) (k : Nat) (o : OpenInfo) (x : Nat) : BOut × Nat × Nat → Nat
   | (_, 0, n) =>
@@ -238,24 +204,19 @@ def posCell (C : QCfg) (k : Nat) (o : OpenInfo) (x : Nat) : BOut × Nat × Nat �
     let j := 8 * x + i
     if j < o.L.t then flB C + (if kind = 1 then 0 else 2 ^ C.pa) + posIdx C.p k j
     else spB C + spBefore C.p k + 2 * (j - o.L.t) + (kind - 1)
-
 /-- `⌈log₂ n⌉`. -/
 def clog2 (n : Nat) : Nat := if n ≤ 1 then 0 else (n - 1).log2 + 1
-
 /-- The bit outputs of the child's chain start `s'` (lvm2 S2: the wiring target's `⟨ω, Pad43(s')⟩`):
 256 cells after the spares, bit `z` of lane `l` at `bsB + 64 l + z`. -/
 def bsB (C : QCfg) : Nat := spB C + spBefore C.p (opens C.p).length
-
 /-- **The `s'` bit class** (lvm2 S2; replaces v1's byte shifts, which served only the deleted `CH`
 start claims): 4 rows, row `l` reads the stream lane `hd + 9 + l` (the child's header lane `s_l`),
 outputs its 64 bits (`.bit z`). -/
 def sSpec (C : QCfg) (pl : Nat → Bool × Nat) : BSpec :=
   ⟨2, 4, (List.range 64).map BOut.bit, true, fun x => (sigIn C).hd + 9 + x, fun j x => bsB C + 64 * x + j, pl,
     64, by intros; omega⟩
-
 /-- The PoW fields (PI-GRIND): one `K` cell per opening after `s'`'s 256 bits. -/
 def pwB (C : QCfg) : Nat := bsB C + 256
-
 /-- **The PoW class** (PI-GRIND; T-Q step B): one row per opening `x` (`opens`: `C_rec`'s level, then
 `C_main`'s), reading lane 2 of its PoW challenge's answer (the entry before its first positions entry) and
 writing the field of its low `64 − g` bits at `pwB + x`: the circuit asserts that the lane equals it, so the
@@ -264,9 +225,7 @@ def powSpec (C : QCfg) (pl : Nat → Bool × Nat) : BSpec :=
   ⟨clog2 (opens C.p).length, (opens C.p).length, [BOut.fld 0 (64 - C.p.grind) 0], true,
     fun x => ansLane C.p (((opens C.p).getD x default).pe - 1) + 2, fun _ x => pwB C + x, pl, 0,
     fun _ h => absurd h (Nat.not_lt_zero _)⟩
-
 /-! ## The lane classes (lvm2 EV-DIET B)
-
 Lane `l`'s class: the rows of every opening whose positions use lane `l` (`lnOps`, in `opens` order;
 `nRows o` rows each), the outputs `lnOuts` (bits `0 … nb − 1`, `nb` the most bits any of them has in the
 lane, then every field output of theirs once). Output `j` of a row of opening `k` goes to `posCell` of the
@@ -274,27 +233,21 @@ opening's output with the same word function (`laneOuts` has no two outputs with
 to the row's spare cell `sb + j − laneBits` (`posOc`): a row of `o` has `|lnOuts| − laneBits` spare cells
 from `sb`, the openings' rows one after the other from `spBase l` (`posRowsAux`), the classes one after
 the other from `nsB` (after the PoW fields). -/
-
 /-- The openings whose positions use lane `l`, with their index (in `opens` order). -/
 def lnOps (p : Params) (l : Nat) : List (Nat × OpenInfo) :=
   ((List.range (opens p).length).map fun k => (k, (opens p).getD k default)).filter
     fun ko => decide (l < nLanes ko.2.L.height)
-
 /-- The number of lane classes: the most lanes an opening uses. -/
 def nPosCls (C : QCfg) : Nat := ((opens C.p).map fun o => nLanes o.L.height).foldl max 0
-
 /-- `u` appended unless present. -/
 def addNew (a : List BOut) (u : BOut) : List BOut := if u ∈ a then a else a ++ [u]
-
 /-- The bit outputs of lane `l`'s class: the most bits any of its openings has in the lane. -/
 def lnBits (p : Params) (l : Nat) : Nat := ((lnOps p l).map fun ko => laneBits ko.2.L.height l).foldl max 0
-
 /-- **Lane `l`'s class outputs**: `bit 0 … bit (lnBits − 1)`, then the field outputs of its openings,
 each once, in order of first appearance. -/
 def lnOuts (p : Params) (l : Nat) : List BOut :=
   (List.range (lnBits p l)).map BOut.bit ++
     (lnOps p l).foldl (fun a ko => (laneFlds ko.2.L.height l).foldl (fun a e => addNew a e.1) a) []
-
 /-- The rows of a lane class from spare cell `b` on (`u` the class's outputs): per opening `(k, o)` of
 `ops`, its rows `(k, o, x, sb)`, `x < nRows o`, `sb` the row's first spare cell (`u − laneBits` per row). -/
 def posRowsAux (u l : Nat) : Nat → List (Nat × OpenInfo) → List (Nat × OpenInfo × Nat × Nat)
@@ -302,30 +255,24 @@ def posRowsAux (u l : Nat) : Nat → List (Nat × OpenInfo) → List (Nat × Ope
   | b, (k, o) :: r =>
     (List.range (nRows o)).map (fun x => (k, o, x, b + x * (u - laneBits o.L.height l))) ++
       posRowsAux u l (b + nRows o * (u - laneBits o.L.height l)) r
-
 /-- The spare cells of a lane class's rows (`posRowsAux`). -/
 def spTot (u l : Nat) (ops : List (Nat × OpenInfo)) : Nat :=
   (ops.map fun ko => nRows ko.2 * (u - laneBits ko.2.L.height l)).sum
-
 /-- The lane classes' spare cells: after the PoW fields. -/
 def nsB (C : QCfg) : Nat := pwB C + (opens C.p).length
-
 /-- Where lane class `l`'s spare cells start. -/
 def spBase (C : QCfg) : Nat → Nat
   | 0 => nsB C
   | l + 1 => spBase C l + spTot (lnOuts C.p l).length l (lnOps C.p l)
-
 /-- **Lane class `l`'s rows** `(k, o, x, sb)`. -/
 def posRows (C : QCfg) (l : Nat) : List (Nat × OpenInfo × Nat × Nat) :=
   posRowsAux (lnOuts C.p l).length l (spBase C l) (lnOps C.p l)
-
 /-- **Output `j`'s cell at a class row** `r = (k, o, x, sb)` of lane `l` (`U` the class's outputs): the
 `posCell` of the opening's output with `U[j]`'s word function, else the spare cell `sb + j − laneBits`. -/
 def posOc (C : QCfg) (l : Nat) (U : List BOut) (r : Nat × OpenInfo × Nat × Nat) (j : Nat) : Nat :=
   match (laneOuts r.2.1.L.height l).find? (fun e => e.1 == U.getD j (.bit 0)) with
   | some e => posCell C r.1 r.2.1 r.2.2.1 e
   | none => r.2.2.2 + (j - laneBits r.2.1.L.height l)
-
 theorem filter_range_lt : ∀ (n m : Nat),
     (List.range n).filter (fun z => decide (z < m)) = List.range (min n m)
   | 0, m => by simp
@@ -335,7 +282,6 @@ theorem filter_range_lt : ∀ (n m : Nat),
     · rw [show min (n + 1) m = min n m + 1 by (clear * - n m h; omega), List.range_succ, show min n m = n by (clear * - n m h; omega)]
       simp [h]
     · rw [show min (n + 1) m = min n m by (clear * - n m h; omega)]; simp [h]
-
 /-- The bit outputs of lane `l`'s row: `bit 0 … bit (laneBits − 1)`. -/
 theorem laneOuts_bits (H l : Nat) :
     ((List.range 64).filter (fun z => decide (64 * l + z < 8 * H))).map
@@ -345,7 +291,6 @@ theorem laneOuts_bits (H l : Nat) :
     rw [← filter_range_lt]
     congr 1; funext y; exact decide_eq_decide.mpr (by (clear * - l y H; omega))
   rw [hf]; rfl
-
 theorem mem_posRowsAux (u l : Nat) :
     ∀ (b : Nat) (ops : List (Nat × OpenInfo)) {r : Nat × OpenInfo × Nat × Nat}, r ∈ posRowsAux u l b ops →
       (r.1, r.2.1) ∈ ops ∧ r.2.2.1 < nRows r.2.1 ∧ b ≤ r.2.2.2 ∧
@@ -363,29 +308,23 @@ theorem mem_posRowsAux (u l : Nat) :
       (clear * - this; omega)
     · obtain ⟨h1, h2, h3, h4⟩ := mem_posRowsAux u l _ ops h
       exact ⟨List.mem_cons_of_mem _ h1, h2, by (clear * - h3; omega), by unfold spTot at h4; (clear * - h4; omega)⟩
-
 /-- **Shared bit addresses** (lvm2 EVD2): every opening of lane `l`'s class has a padded position count
 `≡ 0 (mod 8)`, so each row's bit outputs below its opening's `laneBits` sit at consecutive cells
 (`posOc_bit`); the first `lnMin` of them (the fewest bits an opening has in the lane) share one address
 column. -/
 def lnShB (p : Params) (l : Nat) : Bool := (lnOps p l).all fun ko => padT ko.2.L.t % 8 == 0
-
 /-- The fewest bits an opening of lane `l`'s class has in the lane (`64` if none). -/
 def lnMin (p : Params) (l : Nat) : Nat := ((lnOps p l).map fun ko => laneBits ko.2.L.height l).foldl min 64
-
 /-- The number of lane `l`'s outputs whose addresses are shared. -/
 def lnSh (p : Params) (l : Nat) : Nat := if lnShB p l then min (lnMin p l) (lnBits p l) else 0
-
 theorem foldl_min_le_init : ∀ (L : List Nat) (a : Nat), L.foldl min a ≤ a
   | [], _ => le_refl _
   | b :: L, a => le_trans (foldl_min_le_init L (min a b)) (min_le_left a b)
-
 theorem foldl_min_le : ∀ {L : List Nat} {x : Nat} (a : Nat), x ∈ L → L.foldl min a ≤ x
   | b :: L, x, a, h => by
     rcases List.mem_cons.mp h with rfl | h
     · exact le_trans (foldl_min_le_init L _) (min_le_right a x)
     · exact foldl_min_le (L := L) (min a b) h
-
 theorem find?_bit {H l j : Nat} (hj : j < laneBits H l) :
     (laneOuts H l).find? (fun e => e.1 == BOut.bit j) = some (.bit j, 0, 64 * l + j) := by
   have hm : ((BOut.bit j, 0, 64 * l + j) : BOut × Nat × Nat) ∈ laneOuts H l := by
@@ -406,7 +345,6 @@ theorem find?_bit {H l j : Nat} (hj : j < laneBits H l) :
       rw [List.mem_append] at he
       rcases he with he | he <;> split at he <;> simp only [List.mem_singleton, List.not_mem_nil] at he <;>
         (subst he; simp at hp)
-
 /-- A class row's bit output `j` (its opening has the bit, `padT ≡ 0 (mod 8)`) is at `bitBase + 8 H x + 64 l + j`. -/
 theorem posOc_bit (C : QCfg) (l : Nat) {r : Nat × OpenInfo × Nat × Nat} (hx : r.2.2.1 < nRows r.2.1)
     (hpad : padT r.2.1.L.t % 8 = 0) {j : Nat} (hj : j < laneBits r.2.1.L.height l)
@@ -422,12 +360,10 @@ theorem posOc_bit (C : QCfg) (l : Nat) {r : Nat × OpenInfo × Nat × Nat} (hx :
   simp only [posCell]
   rw [if_pos (by (clear * - hx hpad hq; omega)), Nat.mul_add]
   (clear * - hr; omega)
-
 theorem lnOuts_bit {p : Params} {l j : Nat} (hj : j < lnBits p l) : (lnOuts p l).getD j (.bit 0) = .bit j := by
   unfold lnOuts
   rw [List.getD_append _ _ _ _ (by simpa using hj)]
   simp [hj]
-
 attribute [local irreducible] Lvm.schedule in
 /-- **The shared outputs' cells are consecutive** at every row of lane `l`'s class. -/
 theorem posOc_sh (C : QCfg) (l : Nat) : ∀ j < lnSh C.p l, ∀ y < (posRows C l).length,
@@ -447,7 +383,6 @@ theorem posOc_sh (C : QCfg) (l : Nat) : ∀ j < lnSh C.p l, ∀ y < (posRows C l
     rw [posOc_bit C l hx h (by (clear * - hj hm; omega)) (lnOuts_bit (by (clear * - hj; omega))), posOc_bit C l hx h (by (clear * - hj hm; omega)) (lnOuts_bit (by (clear * - hj; omega)))]
     (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
   · (clear * - hj; omega)
-
 /-- **Lane class `l`**: row `y` is the class row `r = posRows[y]`, reading the opening's answer lane
 `ansLane (pe + x) + l`, writing `lnOuts` to `posOc`; placed by `bpl l`. -/
 def posSpec (C : QCfg) (bpl : Nat → Nat → Bool × Nat) (l : Nat) : BSpec :=
@@ -455,11 +390,9 @@ def posSpec (C : QCfg) (bpl : Nat → Nat → Bool × Nat) (l : Nat) : BSpec :=
   let R := posRows C l
   ⟨clog2 R.length, R.length, U, true, fun y => ansLane C.p ((R.getD y default).2.1.pe + (R.getD y default).2.2.1) + l,
     fun j y => posOc C l U (R.getD y default) j, bpl l, lnSh C.p l, posOc_sh C l⟩
-
 /-- **The position classes**: one per lane `l < nPosCls` (`posSpec`). -/
 def posSpecs (C : QCfg) (bpl : Nat → Nat → Bool × Nat) : List BSpec :=
   (List.range (nPosCls C)).map (posSpec C bpl)
-
 section
 variable (C : QCfg) (bpl : Nat → Nat → Bool × Nat) (l : Nat)
 attribute [local irreducible] Lvm.schedule in
@@ -474,8 +407,6 @@ theorem posSpec_oc (j y : Nat) : (posSpec C bpl l).oc j y = posOc C l (lnOuts C.
   dsimp only [posSpec]
 theorem posSpec_pl : (posSpec C bpl l).pl = bpl l := rfl
 end
-
 /-- The end of the lane classes' spare cells. -/
 def spEnd (C : QCfg) : Nat := spBase C (nPosCls C)
-
 end Lvm.QAsm

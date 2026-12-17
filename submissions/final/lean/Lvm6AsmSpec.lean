@@ -1,21 +1,14 @@
--- New for lvm6 (WP ASM): the composed whole-program specification of `prog6` from the phase
--- specifications (season 1's sequential composition `Spec.bind`, frame `Spec.frame`), its
--- certificate (F1's `kcert6`, `sound6`) and the refinement of V1's executable front.
 import Lvm6AsmRing
 import Lvm6FSCert
-
 /-!
 # The composed specification of `prog6`
-
 BLUEPRINT v3 §5 (T2–T5, T7). The phases' specifications are WP S's frozen `Prop`s, taken as
 hypotheses where a phase is still being proved:
-
 * `Stmt.commitSpec6 I Φ.commit` (T3a: pinned, one commitment, `Tied c₀`), `Stmt.treeSpec Φ.tree`
   (T2), **`Stmt.spongeSpec6`** (new here: the sponge batch in the same `DoomSpec` shape, relation
   `SGood`), `Stmt.typedSpecE Φ.typed TGood` (T4, typed phases and mini-bus), `Stmt.ringSpec6 Φ.ring`
   (T4', list form), `Stmt.openSpec6 I Φ.whir` (T3), `Stmt.noCommit` of the tree, sponge, typed and
   ring programs, and `(I sh).L₀ ≤ sh.L₀` (`CAND-decision.md`).
-
 **`spec6`**: from the empty history, `prog6 Φ sh vk x` accepts only on histories where some candidate
 the pinned history binds satisfies the good relation `GoodAll` (`TreeOkAt ∧ SGood ∧ TGood` for the
 header view), every group's escape at most `εI`, lead `0`. Proof (`CAND-decision.md` §4): after the
@@ -24,7 +17,6 @@ then the doom transfers of tree → sponge → typed run on `cands`, framed with
 commitment, `Tied c₀`; kept by `noCommit`), `doomed_ball` moves doom to the list with claim 0,
 `batchJ` runs the ring phase on `ball` (framed with pinned and the commitment count), and the
 opening rejects from one commitment and doom over `ball` (`doomChain`).
-
 **`spec6G`** (W2, RG): the same with `RG` in the postcondition, run in the `ExtAll` branch by
 `extChainG`: the ring phase's unconditional batching fact (`ringSpecU`, from `Stmt.ringSpec6` at its
 own count: the batched claim is multiaffine and, by claim 0 and `Tied c₀`, every list member
@@ -35,17 +27,12 @@ satisfying it is a candidate) and the opening's facts `GWc sh cl` for that claim
 **`refines6_asm`**: V1's front `VS6` with the decision `F6 := replay prog6` refines
 `schemeOf prog6` (`VS6_refines` and `replay_refines`), so `Stmt.refines6 (VSasm Φ) (prog6 Φ)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open LeanVM.Parameters LeanVM.Protocol.Compile Lvm.FS RecursionFast Lvm.T
 open LeanVM.Protocol.EndToEnd.Front (Doomed)
 open scoped ENNReal NNReal
-
 /-! ## A trivial specification -/
-
 /-- Any program, doom everywhere, potential `0`: the specification that carries a framed
 invariant and nothing else. -/
 def specTriv {α : Type} (p : VerifierProgram α) {εmax : ℝ≥0∞} :
@@ -65,44 +52,35 @@ def specTriv {α : Type} (p : VerifierProgram α) {εmax : ℝ≥0∞} :
   retDoom _ _ _ := by simp
   post _ _ _ := trivial
   bound _ _ _ _ := by simp
-
 /-! ## The new phase statement and the good relation -/
-
 /-- **The sponge batch's doom transfer** (§6.3, same shape as `Stmt.treeSpec`): from the sponge
 relation `SGood x` (CB's `SpongeClaims`/`OutRel` placed on the stack, CD) to its slice and stack
 claims. -/
 def Stmt.spongeSpec6 (spongeProg : Shape → Hdr → VerifierProgram TreeOut)
     (SGood : Hdr → Stack → Prop) : Prop :=
   ∀ sh x, DoomSpec (spongeProg sh x) (SGood x) (fun o q ↦ o.Holds sh.M q)
-
 /-- **The good relation** of a header view: the tree relation for its root, the sponge's, the
 typed phases'. -/
 def GoodAll (SGood TGood : Hdr → Stack → Prop) (sh : Shape) (x : Hdr) (q : Stack) : Prop :=
   TreeOkAt sh.logN q x.h ∧ SGood x q ∧ TGood x q
-
 /-- **What an accepting history gives the extractor**: it is pinned and one of its candidates is
 good for the header's view. -/
 def ExtAll (I : Shape → OpeningIface) (SGood TGood : Hdr → Stack → Prop) (sh : Shape)
     (x : List UInt8) (h : List Ev) : Prop :=
   (I sh).pinned h ∧ ∃ q ∈ (I sh).cands h, GoodAll SGood TGood sh (hdrView sh x) q
-
 /-- **Claim 0 is multiaffine** (W1 F-3; WP MA's `commit6_ma`): every claim the commitment
 returns (`RetAll`, WP MA's `Lvm6MultiaffBase`). -/
 def Stmt.commitMA (commitProg : Shape → VerifierProgram StackClaim6) : Prop :=
   ∀ sh, RetAll (fun c0 : StackClaim6 ↦ c0.Multiaffine sh.M) (commitProg sh)
-
 /-- **The tree's stack claims are multiaffine** (WP MA's `treeProgS6_ma`). -/
 def Stmt.treeMA (treeProg : Shape → Hdr → VerifierProgram TreeOut) : Prop :=
   ∀ sh x, RetAll (fun o : TreeOut ↦ ∀ c ∈ o.claims, c.Multiaffine sh.M) (treeProg sh x)
-
 /-- **The sponge's stack claims are multiaffine** (WP MA, once SPH's sponge phase exists). -/
 def Stmt.spongeMA (spongeProg : Shape → Hdr → VerifierProgram TreeOut) : Prop :=
   ∀ sh x, RetAll (fun o : TreeOut ↦ ∀ c ∈ o.claims, c.Multiaffine sh.M) (spongeProg sh x)
-
 /-- **The typed phases' stack claims are multiaffine** (WP MA's `typedPhase6_ma_at`). -/
 def Stmt.typedMA (typedProg : Shape → Hdr → VerifierProgram (List StackClaim6)) : Prop :=
   ∀ sh x, RetAll (fun ty : List StackClaim6 ↦ ∀ c ∈ ty, c.Multiaffine sh.M) (typedProg sh x)
-
 /-- The phase statements `spec6` assembles (`CAND-decision.md`). -/
 structure PhaseSpecs (Φ : Phases) (I : Shape → OpeningIface) (SGood TGood : Hdr → Stack → Prop) :
     Prop where
@@ -126,7 +104,6 @@ structure PhaseSpecs (Φ : Phases) (I : Shape → OpeningIface) (SGood TGood : H
   maTree : Stmt.treeMA Φ.tree
   maSponge : Stmt.spongeMA Φ.sponge
   maTyped : Stmt.typedMA Φ.typed
-
 /-- The list `ringSpec6` receives is multiaffine when each phase's claims are (WP MA). -/
 theorem stackedOf_ma {μ : ℕ} {c0 : StackClaim6} {t s : TreeOut} {ty : List StackClaim6}
     (h0 : c0.Multiaffine μ) (ht : ∀ c ∈ t.claims, c.Multiaffine μ)
@@ -139,22 +116,17 @@ theorem stackedOf_ma {μ : ℕ} {c0 : StackClaim6} {t s : TreeOut} {ty : List St
   · exact ht c hc
   · exact hs c hc
   · exact hty c hc
-
 section Chain
-
 variable {Φ : Phases} {I : Shape → OpeningIface} {SGood TGood : Hdr → Stack → Prop}
   (H : PhaseSpecs Φ I SGood TGood) (sh : Shape)
-
 /-- What the commitment establishes and every later phase keeps: pinned, one commitment, `Tied c₀`. -/
 def JT (I : Shape → OpeningIface) (sh : Shape) (c0 : StackClaim6) (h : List Ev) : Prop :=
   (I sh).pinned h ∧ (commits h).length = 1 ∧ (I sh).Tied sh.M c0 h
-
 theorem jt_append {c0 : StackClaim6} {h₀ l : List Ev} (hl : commits l = []) (h : JT I sh c0 h₀) :
     JT I sh c0 (h₀ ++ l) :=
   ⟨(I sh).pinned_append h₀ l h.1,
     (by rw [VerifierProgram.commits_app, hl, List.append_nil]; exact h.2.1),
     OpeningIface.Tied.append l h.1 h.2.2⟩
-
 /-- A phase's doom transfer on the candidates, framed with `JT c₀`. -/
 noncomputable def phaseSpec {α : Type} {p : VerifierProgram α} {Good : Stack → Prop}
     {Holds : α → Stack → Prop} (hD : DoomSpec p Good Holds) (hnc : Stmt.noCommit p)
@@ -164,7 +136,6 @@ noncomputable def phaseSpec {α : Type} {p : VerifierProgram α} {Good : Stack �
   ((hD (I sh).cands R (I sh).pinned (I sh).cands_append (I sh).pinned_sub).some.frame (JT I sh c0)
     (fun h₀ l hr hj ↦ jt_append sh (hnc h₀ l hr) hj)).mono (fun _ hp ↦ ⟨⟨hp.1.1, hp.2⟩, hp.1⟩)
     (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- `batchJ`: the `J₀` check, then the ring phase on the list (at most two slice sets), framed with
 the pin and the commitment count. -/
 noncomputable def batchSpec (sl : List SliceClaim) (st : List StackClaim6) (hsl : sl.length ≤ 2)
@@ -187,7 +158,6 @@ noncomputable def batchSpec (sl : List SliceClaim) (st : List StackClaim6) (hsl 
             exact hj.2⟩)).mono
         (fun _ hp ↦ ⟨⟨hp.1.1.1, hp.1.2⟩, hp.1.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ hc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **No candidate good ⟹ rejection**: tree, sponge, typed phases on `cands`, `doomed_ball`,
 `batchJ` and the opening on `ball`; each phase's claims are multiaffine (`Spec.retInv` with
@@ -228,22 +198,18 @@ noncomputable def doomChain (x : Hdr) (c0 : StackClaim6) (h0 : c0.Multiaffine sh
   else Spec.dead.mono (fun _ hp ↦ hty hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hs hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ ht hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 theorem extAll_append (x : List UInt8) (h₀ l : List Ev) (h : ExtAll I SGood TGood sh x h₀) :
     ExtAll I SGood TGood sh x (h₀ ++ l) :=
   ⟨(I sh).pinned_append h₀ l h.1, by rw [(I sh).cands_append h₀ l h.1]; exact h.2⟩
-
 /-- **A good candidate stays**: any program keeps `ExtAll`. -/
 noncomputable def extSpec {α : Type} (p : VerifierProgram α) (x : List UInt8) :
     Spec p (ExtAll I SGood TGood sh x) (fun _ h ↦ ExtAll I SGood TGood sh x h) εI 0 0 :=
   ((specTriv p).frame (ExtAll I SGood TGood sh x) fun h₀ l _ h ↦ extAll_append sh x h₀ l h).mono
     (fun _ h ↦ ⟨trivial, h⟩) (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
-
 /-- The two cases after the commitment. -/
 def casePre (A B : List Ev → Prop) : Bool → List Ev → Prop
   | true => A
   | false => B
-
 /-- **After the commitment**: a good candidate already, or doom of the good relation. -/
 noncomputable def restSpec (x : List UInt8) (c0 : StackClaim6) (h0 : c0.Multiaffine sh.M) :
     Spec (rest6 Φ sh (hdrView sh x) c0)
@@ -260,7 +226,6 @@ noncomputable def restSpec (x : List UInt8) (c0 : StackClaim6) (h0 : c0.Multiaff
   · by_cases he : ExtAll I SGood TGood sh x h
     · exact ⟨true, he⟩
     · exact ⟨false, hp, fun q hq hg ↦ he ⟨hp.1, q, hq, hg⟩⟩
-
 open Classical in
 /-- **The composed specification of `prog6`** (T2–T4' assembled into `kcert6`'s shape). -/
 noncomputable def spec6 (vk : Digest) (x : List UInt8) :
@@ -270,25 +235,20 @@ noncomputable def spec6 (vk : Digest) (x : List UInt8) :
     if h0 : c0.Multiaffine sh.M then
       (restSpec H sh x c0 h0).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ h0 hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Chain
-
 /-! ## The extractor's conjunct outside the doom (W2; X6b F-X6b-2/F-X6b-3)
-
 The extractor (X5's `SFront6.goodL`) needs facts about the opening's challenges on every accepting
 available log: every fold pair outside the MCA exceptional set of its word, the claim back through every
 fold, the level transitions' agreement. An accepting available log runs the `ExtAll` branch of
 `restSpec` (the doom branch rejects), where `extSpec` carried nothing about the opening. `spec6G` runs
 the opening's unconditional specification there (`Stmt.openGood6`, no doom precondition), so `kcert6`'s
 `Ext` is `ExtAll ∧ GW`. The doom branch and every group's escape are `spec6`'s. -/
-
 /-- **T3 with the extractor's facts** (W1/W2): from one commitment, the opening accepts only on
 histories where `GW sh` holds, each group's escape at most `εI`; no doom precondition. -/
 def Stmt.openGood6 (GW : Shape → List Ev → Prop)
     (whirProg : Shape → StackClaim6 → VerifierProgram Bool) : Prop :=
   ∀ sh cl, Nonempty (Spec (whirProg sh cl) (fun h ↦ (commits h).length = 1)
     (fun b h ↦ b = true → GW sh h) εI 0 0)
-
 /-- **T3 with the extractor's facts, indexed by the opening's claim** (RG): `Stmt.openGood6` whose
 facts may name the claim `cl` the opening was run on, so the extractor can match them with the ring
 phase's output. W1's `openGood_W1` proves it for `GWDc sh cl h` (`GWD` with the existential `cl`
@@ -297,14 +257,11 @@ def Stmt.openGoodC (GWc : Shape → StackClaim6 → List Ev → Prop)
     (whirProg : Shape → StackClaim6 → VerifierProgram Bool) : Prop :=
   ∀ sh cl, Nonempty (Spec (whirProg sh cl) (fun h ↦ (commits h).length = 1)
     (fun b h ↦ b = true → GWc sh cl h) εI 0 0)
-
 /-- A claim-free `Stmt.openGood6` is a `Stmt.openGoodC`. -/
 theorem Stmt.openGoodC_of {GW : Shape → List Ev → Prop}
     {whirProg : Shape → StackClaim6 → VerifierProgram Bool} (HG : Stmt.openGood6 GW whirProg) :
     Stmt.openGoodC (fun sh _ h ↦ GW sh h) whirProg := HG
-
 /-! ### RG: the ring phase's unconditional batching fact (W1 F-W2-4) -/
-
 open Classical in
 /-- **The ring phase without doom** (RG's ring step; from `Stmt.ringSpec6` alone, same group, same
 escape): on any history set `C` stable under `G` with at most `L₀` members, the batched claim is
@@ -327,7 +284,6 @@ noncomputable def ringSpecU {ringProg : Shape → List SliceClaim → List Stack
       exact ⟨(hcard h hg).1.subset hsub, (Set.ncard_le_ncard hsub (hcard h hg).1).trans (hcard h hg).2⟩)).some.mono
     (fun _ hg ↦ ⟨hg, fun _ hq ↦ hq.2⟩)
     (fun _ _ hp ↦ ⟨hp.1, fun q hq ho ↦ by_contra fun hn ↦ hp.2 q ⟨hq, hn⟩ ho⟩) le_rfl le_rfl le_rfl
-
 /-- **RG for the deployed ring phase** (`ringPhase6`, §6.5 at v2.4): `ringSpecU` at
 `ringSpec6_asm`. -/
 noncomputable def ringPhase6U (sh : Shape) (sl : List SliceClaim) (st : List StackClaim6)
@@ -337,55 +293,44 @@ noncomputable def ringPhase6U (sh : Shape) (sl : List SliceClaim) (st : List Sta
     Spec (ringPhase6 sh sl st) G (fun out h ↦ out.Multiaffine sh.M ∧ ∀ q ∈ C h, out.Holds sh.M q →
       (∀ c ∈ sl, c.Holds sh.M q) ∧ ∀ c ∈ st, c.Holds sh.M q) εI 0 0 :=
   ringSpecU ringSpec6_asm sh sl st hsl hc hma C G hC hcard
-
 /-- **The batching tie**: every list member that satisfies `cl` is a candidate (with `Tied c₀`, from
 claim 0 of the batch). -/
 def BatchTie (I : Shape → OpeningIface) (sh : Shape) (cl : StackClaim6) (h : List Ev) : Prop :=
   ∀ q ∈ (I sh).ball h, cl.Holds sh.M q → q ∈ (I sh).cands h
-
 /-- **RG**: the opening ran on a multiaffine claim `cl` tied to the candidates, and its facts
 `GWc sh cl` hold. -/
 def RG (I : Shape → OpeningIface) (GWc : Shape → StackClaim6 → List Ev → Prop) (sh : Shape)
     (h : List Ev) : Prop :=
   ∃ cl : StackClaim6, cl.Multiaffine sh.M ∧ BatchTie I sh cl h ∧ GWc sh cl h
-
 theorem batchTie_append {I : Shape → OpeningIface} {sh : Shape} {cl : StackClaim6} {h₀ : List Ev}
     (l : List Ev) (hp : (I sh).pinned h₀) (ht : BatchTie I sh cl h₀) : BatchTie I sh cl (h₀ ++ l) := by
   intro q hq hcl
   rw [(I sh).cands_append h₀ l hp]
   exact ht q (by rwa [(I sh).ball_append h₀ l hp] at hq) hcl
-
 /-- What `descends` uses: a list member satisfying the opening's claim is the pinned candidate. -/
 theorem RG.mem_cands {I : Shape → OpeningIface} {GWc : Shape → StackClaim6 → List Ev → Prop}
     {sh : Shape} {h : List Ev} (hr : RG I GWc sh h) :
     ∃ cl : StackClaim6, cl.Multiaffine sh.M ∧ GWc sh cl h ∧
       ∀ q ∈ (I sh).ball h, cl.Holds sh.M q → q ∈ (I sh).cands h :=
   let ⟨cl, hm, ht, hg⟩ := hr; ⟨cl, hm, hg, ht⟩
-
 section ChainG
-
 variable {Φ : Phases} {I : Shape → OpeningIface} {SGood TGood : Hdr → Stack → Prop}
   (H : PhaseSpecs Φ I SGood TGood) {GWc : Shape → StackClaim6 → List Ev → Prop}
   (HG : Stmt.openGoodC GWc Φ.whir) (sh : Shape)
-
 /-- The `ExtAll` branch's frame: a good candidate and one commitment. -/
 def ExtC (I : Shape → OpeningIface) (SGood TGood : Hdr → Stack → Prop) (sh : Shape) (x : List UInt8)
     (h : List Ev) : Prop :=
   ExtAll I SGood TGood sh x h ∧ (commits h).length = 1
-
 theorem extC_append (x : List UInt8) {h₀ l : List Ev} (hl : commits l = [])
     (h : ExtC I SGood TGood sh x h₀) : ExtC I SGood TGood sh x (h₀ ++ l) :=
   ⟨extAll_append sh x h₀ l h.1, by rw [VerifierProgram.commits_app, hl, List.append_nil]; exact h.2⟩
-
 /-- `ExtC` with claim 0 tied to the candidates (RG). -/
 def ExtT (I : Shape → OpeningIface) (SGood TGood : Hdr → Stack → Prop) (sh : Shape) (x : List UInt8)
     (c0 : StackClaim6) (h : List Ev) : Prop :=
   ExtC I SGood TGood sh x h ∧ (I sh).Tied sh.M c0 h
-
 theorem extT_append (x : List UInt8) (c0 : StackClaim6) {h₀ l : List Ev} (hl : commits l = [])
     (h : ExtT I SGood TGood sh x c0 h₀) : ExtT I SGood TGood sh x c0 (h₀ ++ l) :=
   ⟨extC_append sh x hl h.1, OpeningIface.Tied.append l h.1.1.1 h.2⟩
-
 /-- A phase that commits nothing keeps `ExtT`. -/
 noncomputable def extTSpec {α : Type} (p : VerifierProgram α) (hnc : Stmt.noCommit p) (x : List UInt8)
     (c0 : StackClaim6) :
@@ -393,7 +338,6 @@ noncomputable def extTSpec {α : Type} (p : VerifierProgram α) (hnc : Stmt.noCo
   ((specTriv p).frame (ExtT I SGood TGood sh x c0) fun h₀ l hr h ↦
     extT_append sh x c0 (hnc h₀ l hr) h).mono
     (fun _ h ↦ ⟨trivial, h⟩) (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **The `ExtAll` branch with the opening's and the ring's facts**: the phases keep `ExtT` (their
 claims multiaffine by `PhaseSpecs.ma*`), the ring phase runs `ringSpecU` on `ball` (claim 0 is the
@@ -434,7 +378,6 @@ noncomputable def extChainG (x : List UInt8) (c0 : StackClaim6) (h0 : c0.Multiaf
   else Spec.dead.mono (fun _ hp ↦ hty hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hs hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ ht hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **After the commitment, with the opening's and the ring's facts**: `restSpec`'s two cases, the
 `ExtAll` one by `extChainG`. -/
 noncomputable def restSpecG (x : List UInt8) (c0 : StackClaim6) (h0 : c0.Multiaffine sh.M) :
@@ -452,7 +395,6 @@ noncomputable def restSpecG (x : List UInt8) (c0 : StackClaim6) (h0 : c0.Multiaf
   · by_cases he : ExtAll I SGood TGood sh x h
     · exact ⟨true, ⟨he, hp.2.1⟩, hp.2.2⟩
     · exact ⟨false, hp, fun q hq hg ↦ he ⟨hp.1, q, hq, hg⟩⟩
-
 open Classical in
 /-- **The composed specification with the extractor's conjuncts**: `spec6` whose postcondition also
 carries `RG` (the opening's claim multiaffine and tied to the candidates, the opening's facts `GWc`
@@ -464,24 +406,17 @@ noncomputable def spec6G (vk : Digest) (x : List UInt8) :
     if h0 : c0.Multiaffine sh.M then
       (restSpecG H HG sh x c0 h0).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ h0 hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end ChainG
-
-
 /-! ## The certificate -/
-
 theorem εI6_eq : ((εI6 : ℝ≥0) : ℝ≥0∞) = εI := by
   simp [εI6, εI, ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_inv, ENNReal.inv_pow]
-
 theorem zero_le_εI6 : (0 : ℝ≥0∞) ≤ (εI6 : ℝ≥0) := zero_le
-
 /-- **`kcert6`'s hypothesis `SI`** for `schemeOf prog6`. -/
 noncomputable def SI6 {Φ : Phases} {I : Shape → OpeningIface} {SGood TGood : Hdr → Stack → Prop}
     (H : PhaseSpecs Φ I SGood TGood) (sh : Shape) (vk : Digest) (x : List UInt8) :
     Spec ((schemeOf (prog6 Φ) sh vk).P x) (fun h ↦ h = [])
       (fun b h ↦ b = true → ExtAll I SGood TGood sh x h) ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0 :=
   (spec6 H sh vk x).mono (fun _ h ↦ h) (fun _ _ h ↦ h) εI6_eq.ge le_rfl le_rfl
-
 /-- **T5 for the composed scheme**: `kcert6` on `schemeOf prog6` at a shape `sh` whose phases follow its
 schedule (PORT17 W1: any shape; before, `P18`). -/
 noncomputable def kcertAsm {Φ : Phases} {sh : Shape} {I : Shape → OpeningIface}
@@ -490,7 +425,6 @@ noncomputable def kcertAsm {Φ : Phases} {sh : Shape} {I : Shape → OpeningIfac
     (X : Ext6 (schemeOf (prog6 Φ) sh vk) R (ExtAll I SGood TGood sh)) :
     KCert (schemeOf (prog6 Φ) sh vk) R :=
   kcert6 (prog6 Φ) sh vk (SI6 H sh vk) zero_le_εI6 (prog6_noGrind Φ hF vk) X
-
 /-- **`Open6.sound` for `prog6`**: the phase statements, the schedule, the extractor's obligations
 and `ExtEq6` give the certificate (F1's `sound6`). -/
 theorem sound_asm {VS : Shape → SProg} {EX : Digest → RecursionFast.Proof → Log → Option Wit}
@@ -504,7 +438,6 @@ theorem sound_asm {VS : Shape → SProg} {EX : Digest → RecursionFast.Proof �
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K :=
   sound6 (Ext := fun _ ↦ ExtAll I SGood TGood sh) (fun vk ↦ SI6 H sh vk) zero_le_εI6
     (fun vk ↦ prog6_noGrind Φ hF vk) X hE
-
 /-- **`kcert6`'s hypothesis `SI` with the extractor's conjuncts**: `Ext x h = ExtAll … ∧ RG I GWc sh h`. -/
 noncomputable def SI6G {Φ : Phases} {I : Shape → OpeningIface} {SGood TGood : Hdr → Stack → Prop}
     (H : PhaseSpecs Φ I SGood TGood) {GWc : Shape → StackClaim6 → List Ev → Prop}
@@ -512,7 +445,6 @@ noncomputable def SI6G {Φ : Phases} {I : Shape → OpeningIface} {SGood TGood :
     Spec ((schemeOf (prog6 Φ) sh vk).P x) (fun h ↦ h = [])
       (fun b h ↦ b = true → ExtAll I SGood TGood sh x h ∧ RG I GWc sh h) ((εI6 : ℝ≥0) : ℝ≥0∞) 0 0 :=
   (spec6G H HG sh vk x).mono (fun _ h ↦ h) (fun _ _ h ↦ h) εI6_eq.ge le_rfl le_rfl
-
 /-- **T5 with the extractor's conjuncts**: `kcert6` on `schemeOf prog6` at a shape `sh`, the extractor's
 `Ext` being `ExtAll ∧ RG I GWc sh` (so `SFront6.goodL` may take `G x h := RG I GWc sh h`, which names the
 opening's claim, its facts `GWc sh cl h` and its tie to the candidates). -/
@@ -524,7 +456,6 @@ noncomputable def kcertAsmG {Φ : Phases} {sh : Shape} {I : Shape → OpeningIfa
     (X : Ext6 (schemeOf (prog6 Φ) sh vk) R (fun x h ↦ ExtAll I SGood TGood sh x h ∧ RG I GWc sh h)) :
     KCert (schemeOf (prog6 Φ) sh vk) R :=
   kcert6 (prog6 Φ) sh vk (SI6G H HG sh vk) zero_le_εI6 (prog6_noGrind Φ hF vk) X
-
 /-- **`Open6.sound` for `prog6` with the extractor's conjuncts** (`sound_asm` with
 `Ext = ExtAll ∧ RG`). -/
 theorem sound_asmG {VS : Shape → SProg} {EX : Digest → RecursionFast.Proof → Log → Option Wit}
@@ -539,22 +470,17 @@ theorem sound_asmG {VS : Shape → SProg} {EX : Digest → RecursionFast.Proof �
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K :=
   sound6 (Ext := fun _ x h ↦ ExtAll I SGood TGood sh x h ∧ RG I GWc sh h)
     (fun vk ↦ SI6G H HG sh vk) zero_le_εI6 (fun vk ↦ prog6_noGrind Φ hF vk) X hE
-
 /-! ## The executable front refines `schemeOf prog6` -/
-
 /-- **V1's decision for `prog6`**: replay `prog6` on the transcript read off `π`. -/
 def F6 (Φ : Phases) (sh : Shape) (vk : Digest) (π : ByteArray) (acc : List V.NV) : Bool :=
   V.replay (prog6 Φ sh vk ((Lvm.Replay.bl π).take (V.hdrLen (toV sh))))
     (acc.map (V.NV.val π)).reverse
-
 /-- **`V_S` for `prog6`**: V1's front with the decision `F6`. -/
 def VSasm (Φ : Phases) (sh : Shape) : SProg := fun vk c π ↦ V.VS6 (toV sh) (F6 Φ sh vk) vk c π
-
 /-- **T7 `refines6` for `prog6`** (V1's `VS6_refines`, `replay_refines`). -/
 theorem refines6_asm (Φ : Phases) : Stmt.refines6 (VSasm Φ) (prog6 Φ) := by
   intro sh vk L c π _ h
   rw [VSasm, V.VS6_refines (toV sh) vk (fun x acc ↦ V.replay (prog6 Φ sh vk x) acc.reverse)
     (F6 Φ sh vk) (fun _ _ ↦ rfl)] at h
   exact V.replay_refines (toV sh) vk (prog6 Φ sh vk) L c π h
-
 end Lvm6

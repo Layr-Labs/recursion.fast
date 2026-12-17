@@ -1,42 +1,27 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerFactor.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; the imports
--- `ArkLib.ToMathlib.RingTheory.Nullstellensatz.{AgreementIncidence,PrincipalOpen}` dropped (nothing here uses them;
--- the incidence count they fed now comes from `Lvm6AffIncid`, imported by `Lvm6AffFactorCount`); nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerFactor
-
   The non-persistent pairs whose candidate is a simple root of one factor `R` of the
   interpolant: at most `4 d² e² h³ (n / (A - B))²` of them ([CWYZ26], Claims 4.8 and
   4.9). Candidate for ArkLib.
 -/
-
-
 import Lvm6AffChart
 import Lvm6AffCore
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.RingTheory.MvPolynomial.Tower
-
 /-!
 # One factor of the interpolant
-
 [CWYZ26], Claims 4.8 and 4.9, for one factor `R ∈ L[X, Y, Z]` whose monomials
 `X^i Y^t Z^j` have `t + j ≤ h`, and a Frobenius power `e = p^κ` (`p` the characteristic of `L`).
 A pair `(α, β) ∈ F²` is counted (`factorPairs`) when some `P` of degree at most `d` agrees with
 `f + (α + β x) g` on at least `A` points, is not persistent, and is a simple root of `R` along
 the line: `R(X, α' + β' X, P(X^e)) = 0 ≠ ∂_Z R(X, α' + β' X, P(X^e))` for `e`-th roots `α'`, `β'`
 of `α`, `β` in `L` ([CWYZ26], (4.7)).
-
 `card_factorPairs_le`: at most `h (2 e d h n / (A - B))² = 4 d² e² h³ (n / (A - B))²` such pairs,
 if `d + 1 < B < A ≤ n`.
-
 The proof is the paper's, in the coordinates `(Y, V, Z)` of its Claim 4.9, over
 `k = AlgebraicClosure L(T₀)`:
-
 * A counted triple gives the point `y = (α' + β' T₀, β', P(T₀^e))` of the surface
   `R(T₀, Y, Z) = 0` (`chartA R 0 0`), off the separant `S = ∂_Z R(T₀, Y, Z)` (`chartA R 0 1`).
 * Hensel's numerators `N_n` (`AffineCombinerHensel`) give the Taylor coefficients of `P` at
@@ -54,15 +39,10 @@ The proof is the paper's, in the coordinates `(Y, V, Z)` of its Claim 4.9, over
   Claim 4.8 with Bézout for the cuts) bounds the remaining points by
   `deg(surface) · (n · deg(cut) / (A - B))²`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial Polynomial.UniversalHenselNumerator
-
 section
-
 /-! ## Linear algebra over an extension -/
-
 /-- A linear system over `L` with a nonzero solution over an extension has one over `L`. -/
 theorem exists_ne_zero_mulVec_of_map {L k : Type*} [Field L] [Field k] [Algebra L k]
     {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n] [DecidableEq m] (M : Matrix m n L)
@@ -87,19 +67,13 @@ theorem exists_ne_zero_mulVec_of_map {L k : Type*} [Field L] [Field k] [Algebra 
   simp only [Matrix.map_mul, ← Matrix.mulVec_mulVec, hMv, Matrix.mulVec_zero] at this
   rw [Matrix.map_one _ (map_zero _) (map_one _), Matrix.one_mulVec] at this
   exact this.symm
-
-
 /-! ## The agreement cuts -/
-
 section Cut
-
 variable {F L : Type*} [Field F] [Field L] [Algebra F L] {ι : Type*}
   (dom : ι ↪ F) (f g : ι → L) (R : MvPolynomial (Fin 3) L) (e d h : ℕ)
-
 /-- Hensel's numerators of the chart, with outer-degree cap `h`. -/
 noncomputable def chartN (n : ℕ) : ChartRing L :=
   numerators (chartRs R) (chartA R 0 1) h n
-
 /-- **The agreement cut at `x`**: `S^(2ed-1)` times `P̂(x) - f(x) - ((Y - V T₀)^e + V^e x) g(x)`,
 with `P̂ = Z + Σ_{1 ≤ j ≤ d} (N_{ej} / S^(2ej-1)) (X - T₀^e)^j`. -/
 noncomputable def chartCut (x : ι) : ChartRing L :=
@@ -110,7 +84,6 @@ noncomputable def chartCut (x : ι) : ChartRing L :=
       ((MvPolynomial.X 0 - MvPolynomial.X 1 * MvPolynomial.C RatFunc.X) ^ e +
         MvPolynomial.X 1 ^ e * MvPolynomial.C (algebraMap L (RatFunc L) (pt dom x))) *
       MvPolynomial.C (algebraMap L (RatFunc L) (g x)))
-
 /-- **Degree of the cuts**: at most `2 e d h`. -/
 theorem totalDegree_chartCut_le {R : MvPolynomial (Fin 3) L} {h : ℕ}
     (hR : ∀ m ∈ R.support, m 1 + m 2 ≤ h) (hd : 1 ≤ d) (he : 1 ≤ e) (hh : 1 ≤ h) (x : ι) :
@@ -125,7 +98,6 @@ theorem totalDegree_chartCut_le {R : MvPolynomial (Fin 3) L} {h : ℕ}
   have hspow (k : ℕ) : (s ^ k).totalDegree ≤ k * (h - 1) :=
     (MvPolynomial.totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ hs)
   have hE : 2 ≤ 2 * e * d := Nat.mul_le_mul (Nat.mul_le_mul_left 2 he) hd
-  -- Every term has degree at most `M (h - 1) + e`.
   have hbound : M * (h - 1) + e ≤ 2 * e * d * h := by
     have h1 : M * (h - 1) ≤ 2 * e * d * (h - 1) := Nat.mul_le_mul_right _ (Nat.sub_le _ _)
     have h2 : 2 * e * d * (h - 1) + 2 * e * d = 2 * e * d * h := by
@@ -182,17 +154,14 @@ theorem totalDegree_chartCut_le {R : MvPolynomial (Fin 3) L} {h : ℕ}
   refine le_trans ?_ hbound
   refine (MvPolynomial.totalDegree_sub _ _).trans (max_le ?_ hT3)
   exact (MvPolynomial.totalDegree_add _ _).trans (max_le hT1 hT2)
-
 variable {k : Type*} [Field k] [Algebra (RatFunc L) k] [Algebra L k]
   [IsScalarTower L (RatFunc L) k]
-
 /-- The polynomial read off the chart at `z`:
 `P̂_z = z₂ + Σ_{1 ≤ j ≤ d} (N_{ej}(z) / S(z)^(2ej-1)) (X - T₀^e)^j`. -/
 noncomputable def hatP (z : Fin 3 → k) : k[X] :=
   C (z 2) + ∑ j ∈ Icc 1 d, C (MvPolynomial.aeval z (chartN R h (e * j)) /
     MvPolynomial.aeval z (chartA R 0 1) ^ (2 * e * j - 1)) *
       (X - C (algebraMap (RatFunc L) k RatFunc.X ^ e)) ^ j
-
 /-- **The cut at a point off the separant**:
 `cut_x(z) = S(z)^(2ed-1) (P̂_z(x) - f(x) - ((z₀ - z₁ T₀)^e + z₁^e x) g(x))`. -/
 theorem aeval_chartCut (z : Fin 3 → k) (hs : MvPolynomial.aeval z (chartA R 0 1) ≠ 0)
@@ -229,21 +198,15 @@ theorem aeval_chartCut (z : Fin 3 → k) (hs : MvPolynomial.aeval z (chartA R 0 
     field_simp
   rw [hsum]
   ring
-
 end Cut
-
 /-! ## Points of counted triples -/
-
 section Genuine
-
 variable {L : Type*} [Field L] (R : MvPolynomial (Fin 3) L) (e d h : ℕ)
   {k : Type*} [Field k] [Algebra (RatFunc L) k] [Algebra L k] [IsScalarTower L (RatFunc L) k]
-
 /-- **The chart point of a triple**: `(α' + β' T₀, β', P(T₀^e))`. -/
 noncomputable def chartPoint (α' β' : L) (P : L[X]) : Fin 3 → k :=
   ![algebraMap L k α' + algebraMap L k β' * algebraMap (RatFunc L) k RatFunc.X,
     algebraMap L k β', (P.map (algebraMap L k)).eval (algebraMap (RatFunc L) k RatFunc.X ^ e)]
-
 /-- Evaluating at `T₀`: `L[X] → k` is injective. -/
 theorem eval₂_T₀_eq (Q : L[X]) :
     Q.eval₂ (algebraMap L k) (algebraMap (RatFunc L) k RatFunc.X) =
@@ -256,13 +219,11 @@ theorem eval₂_T₀_eq (Q : L[X]) :
       RatFunc.algebraMap_X, RingHom.map_mul, RingHom.map_pow,
           IsScalarTower.algebraMap_apply L (RatFunc L) k]
     rfl
-
 theorem eval₂_T₀_ne_zero {Q : L[X]} (hQ : Q ≠ 0) :
     Q.eval₂ (algebraMap L k) (algebraMap (RatFunc L) k RatFunc.X) ≠ 0 := by
   rw [eval₂_T₀_eq]
   exact (map_ne_zero_iff _ (algebraMap (RatFunc L) k).injective).mpr
     ((map_ne_zero_iff _ (RatFunc.algebraMap_injective L)).mpr hQ)
-
 omit [IsScalarTower L (RatFunc L) k] in
 /-- **A polynomial identity along the line, at `T₀`**: `Q(T₀, z₀, z₂)` is
 `Q(X, α' + β' X, P(X^e))` evaluated at `T₀`. -/
@@ -280,14 +241,12 @@ theorem aeval_chartPoint_line (Q : MvPolynomial (Fin 3) L) (α' β' : L) (P : L[
       Matrix.cons_val_zero, coe_eval₂RingHom, eval₂_X, chartPoint, eval_map, Matrix.cons_val,
       Fin.mk_one, Matrix.cons_val_one, eval₂_add, eval₂_C, eval₂_mul, Fin.reduceFinMk, eval₂_comp,
       eval₂_X_pow]
-
 /-- On a counted triple, the chart point lies on the surface `R(T₀, Y, Z) = 0`. -/
 theorem aeval_chartA_zero_chartPoint {α' β' : L} {P : L[X]}
     (hroot : MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ e)] R = 0) :
     MvPolynomial.aeval (chartPoint (k := k) e α' β' P) (chartA R 0 0) = 0 := by
   rw [(aeval_chartA_zero R _).1]
   simp only [aeval_chartPoint_line, hroot, eval₂_zero]
-
 /-- On a simple root, the chart point is off the separant. -/
 theorem aeval_chartA_one_chartPoint_ne_zero {α' β' : L} {P : L[X]}
     (hsimple : MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ e)]
@@ -296,27 +255,20 @@ theorem aeval_chartA_one_chartPoint_ne_zero {α' β' : L} {P : L[X]}
   rw [(aeval_chartA_zero R _).2]
   simp only [aeval_chartPoint_line]
   exact eval₂_T₀_ne_zero hsimple
-
 end Genuine
-
 /-! ## The Taylor coefficients of a counted triple -/
-
 section Taylor
-
 /-- Composition commutes with evaluation of a polynomial over polynomials. -/
 theorem eval_map_compRingHom {K : Type*} [CommRing K] (Φ : Polynomial K[X]) (E q : K[X]) :
     (Φ.map (compRingHom q)).eval (E.comp q) = (Φ.eval E).comp q := by
   rw [eval_map, ← coe_compRingHom_apply, eval₂_hom, coe_compRingHom_apply]
-
 theorem sum_Icc_one_eq {M : Type*} [AddCommMonoid M] (f : ℕ → M) (d : ℕ) :
     ∑ j ∈ Icc 1 d, f j = ∑ i ∈ range d, f (i + 1) := by
   induction d with
   | zero => simp only [Order.lt_one_iff, Icc_eq_empty_of_lt, sum_empty, range_zero]
   | succ d ih => rw [Finset.sum_Icc_succ_top (by omega), ih, sum_range_succ]
-
 variable {L : Type*} [Field L] (R : MvPolynomial (Fin 3) L) (e d h : ℕ)
   {k : Type*} [Field k] [Algebra (RatFunc L) k] [Algebra L k] [IsScalarTower L (RatFunc L) k]
-
 /-- **The chart reconstructs the candidate** ([CWYZ26, Claim 4.9]): at the chart point of a simple
 root `P(X^e)` of `R` along the line, `P̂ = P`. Hensel's numerators are the coefficients of
 `P((T₀ + W)^e) - P(T₀^e) = P(T₀^e + W^e) - P(T₀^e)`, whose coefficient of `W^(ej)` is the
@@ -340,7 +292,6 @@ theorem hatP_eq {p κ : ℕ} [hp : Fact p.Prime] [CharP k p] (he : e = p ^ κ)
   set ε : k[X] := C sz⁻¹ * E.comp q
   have hz2 : z 2 = τ.coeff 0 := by simp only [chartPoint, eval_map_algebraMap, Fin.isValue,
       Matrix.cons_val, taylor_coeff_zero, z, τ, r, T, Pk]
-  -- `R(T₀ + W, z₀ + z₁ W, z₂ + E(W)) = 0`.
   have hRE : Rsz.eval E = 0 := by
     have h1 : Rsz.eval E =
         MvPolynomial.aeval ![C T + X, C (z 0) + C (z 1) * X, C (z 2) + E] R := by
@@ -381,7 +332,6 @@ theorem hatP_eq {p κ : ℕ} [hp : Fact p.Prime] [CharP k p] (he : e = p ^ κ)
           Fin.reduceFinMk, Matrix.cons_val, map_comp, Polynomial.map_pow, map_X]
         exact hPk
     rw [h1, ← h2, hroot, map_zero]
-  -- Hensel's numerators at `z` are the coefficients of `ε(w) = E(s² w) / s`.
   have h01 : (Rsz.coeff 1).coeff 0 = sz := by simp only [AlgHom.toRingHom_eq_coe, coeff_map,
       coe_mapRingHom, RingHom.coe_coe, chartA, Rsz, sz]
   have hdeg : Rsz.natDegree ≤ h := natDegree_map_le.trans (natDegree_chartRs_le R hR)
@@ -395,7 +345,6 @@ theorem hatP_eq {p κ : ℕ} [hp : Fact p.Prime] [CharP k p] (he : e = p ^ κ)
       rw [← mul_assoc, ← C_mul, mul_inv_cancel₀ hs, C_1, one_mul]
     rw [this, eval_map_compRingHom, hRE, zero_comp]
   have hN := eq_numerators_of_root Rsz sz hs h01 hdeg hh ε hε0 hroot'
-  -- `N_{ej}(z) / s^(2ej-1) = τ_j`.
   have hcoeff : ∀ j ∈ Icc 1 d,
       MvPolynomial.aeval z (chartN R h (e * j)) / sz ^ (2 * e * j - 1) = τ.coeff j := by
     intro j hj
@@ -413,7 +362,6 @@ theorem hatP_eq {p κ : ℕ} [hp : Fact p.Prime] [CharP k p] (he : e = p ^ κ)
       rw [Nat.mul_assoc]; omega
     rw [hpow]
     field_simp
-  -- Taylor: `P = Σ_j τ_j (X - T₀^e)^j`.
   have hτdeg : τ.natDegree < d + 1 := by
     rw [natDegree_taylor]; exact Nat.lt_succ_of_le (natDegree_map_le.trans hP)
   rw [hatP, sum_congr rfl fun j hj ↦ by rw [hcoeff j hj], hz2]
@@ -422,8 +370,6 @@ theorem hatP_eq {p κ : ℕ} [hp : Fact p.Prime] [CharP k p] (he : e = p ^ κ)
     sum_range_succ']
   rw [sum_Icc_one_eq, add_comm]
   simp only [map_pow, pow_zero, mul_one, r, T]
-
 end Taylor
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

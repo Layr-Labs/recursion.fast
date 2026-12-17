@@ -1,27 +1,11 @@
--- New for lvm (WP-13a), after FR's `FRXOut` (`trSeg`, `pSeg` and `logWords_trSeg`, `proof_words`;
--- rf-k/submissions/flock-recursive/lean@kk/base): lvm's trace and proof as output segments.
 import LvmXOut
 import LvmSchedLit
 import LvmXLookup
-
--- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmXOutSegOff`, outside its import closure.)
-
--- ===== merged from `LvmXSeg` (GOLF module merge: `LvmXSeg.lean` is now a stub importing `LvmXOutSeg`) =====
 section
--- adapted from rf-k/submissions/flock-recursive/lean/FRXOut.lean@kk/base
--- (8bff272b; section `G6_FRNodeReadS`: `Seg`, `segOut`, `segLen`, `catL`; section `G6_FRXOut`: the
--- compiler `segIR` and its proofs), with FR's helpers `LoKSg`, `hframeKSg`, `entryK_countSg`,
--- `inv_entryKSg`, `inv_decSSg`, `shr_toWordSg`, `shl_toWordSg`, `and_one_toWordSg` from `FRXRead.lean@kk/base`
--- and `noW_lo` from `FRXNd4.lean@kk/base`. Changes for lvm (WP-13a): namespace `Lvm.X`; FR's
--- position-bit sibling `sib` (and `sibW`, `sibHit`, `sibH`, `sibP`, `sibIR`) is replaced by the
--- compare-based `sibc`; new: the contiguous address shape `apC`, the cost/size/output bounds.
-
 /-!
 # Output segments and their compiled code: `Seg`, `segOut`, `segIR`
-
 A small language of **segments** (`Seg`) says which words an output program emits, read from a
 word source `W` at a base offset `b`:
-
 * `wd x`: the constant word `x`; `cp o n`: the `n` words `W (b + o + j)`;
 * `rep c s x`: `x` at the bases `b + s j`, `j < c`; `cat`, `nil`;
 * `shw o`, `sh8 o`: shifted words (`(W o >>> 8) + (W (o + 1) <<< 56)`, `W o >>> 8`);
@@ -30,29 +14,21 @@ word source `W` at a base offset `b`:
   `W (b + o)` has the left half `W (b + o + 1 … b + o + 4)` and the right half
   `W (b + o + 5 … b + o + 8)`; the previous entry's answer is `W (b + o − 4 … b + o − 1)`. If the
   left half is that answer, the sibling is the right half, else the left half.
-
 `segOut W κ b s` is the list a segment denotes. A segment is compiled to `XIR` (`segIR ap d`), with
 no store: every word is read from the heap by one computed load (`ldw ap`) at
-
 `addrW ap R n = R + (((n >>> 1) &&& m₁) <<< st) + ((n >>> s₃) <<< s₄) + (n &&& 1)`
-
 (`ap = (m₁, s₃, s₄, st)`); `apC` is the contiguous shape (`addrW_apC`: `R + n`). The base offset of
 a segment is register `oBd d` at nesting depth `d`; a `rep` at depth `d` counts in `oCd d` and
 moves the base of depth `d + 1`.
-
 * **`segIR_sem`**: from a state in context (`Ctx`: the heap is `M₀`'s, `oR = R`, the kind flag),
   the compiled segment appends `segOut (src M₀ ap R) κ b s` to the output;
 * `wf_segIR`, `loK_segIR` (no store), `noLoopT_segIR`, `ctx_segIR` (the context is kept);
 * `cost_segIR`, `outs_segIR` (syntactic bounds `segCost`, `segOuts`), `sizeIR_segIR` (exact,
   `segSize`).
 -/
-
 namespace Lvm.X
-
 open RecursionFast
-
 /-! ## Specification: segments -/
-
 /-- An output segment over a word source. -/
 inductive Seg where
   /-- Nothing. -/
@@ -73,7 +49,6 @@ inductive Seg where
   | kite (a b : Seg)
   /-- One Merkle sibling chosen by comparison, for the node query entry at `b + o` (`segOut`). -/
   | sibc (o : ℕ)
-
 /-- **The words a segment denotes**, from base `b`, for the kind flag `κ`. -/
 def segOut (W : ℕ → Word) (κ : Bool) : ℕ → Seg → List Word
   | _, .nil => []
@@ -88,7 +63,6 @@ def segOut (W : ℕ → Word) (κ : Bool) : ℕ → Seg → List Word
     if (List.range 4).map (fun j => W (b + o + 1 + j)) = (List.range 4).map (fun j => W (b + o - 4 + j))
     then (List.range 4).map (fun j => W (b + o + 5 + j))
     else (List.range 4).map (fun j => W (b + o + 1 + j))
-
 /-- The number of words a segment denotes. -/
 def segLen (κ : Bool) : Seg → ℕ
   | .nil => 0
@@ -98,7 +72,6 @@ def segLen (κ : Bool) : Seg → ℕ
   | .rep c _ x => c * segLen κ x
   | .kite x y => if κ then segLen κ x else segLen κ y
   | .sibc _ => 4
-
 theorem segOut_length (W : ℕ → Word) (κ : Bool) : ∀ (s : Seg) (b : ℕ),
     (segOut W κ b s).length = segLen κ s
   | .nil, _ => rfl
@@ -111,16 +84,12 @@ theorem segOut_length (W : ℕ → Word) (κ : Bool) : ∀ (s : Seg) (b : ℕ),
   | .sh8 _, _ => rfl
   | .kite x y, b => by cases κ <;> simp [segOut, segLen, segOut_length W _ x, segOut_length W _ y]
   | .sibc o, b => by simp only [segOut, segLen]; split <;> simp
-
 theorem flatMap_single {α β : Type} (l : List α) (f : α → β) : l.flatMap (fun x => [f x]) = l.map f := by
   induction l with
   | nil => rfl
   | cons a l ih => simp [List.flatMap_cons, ih]
-
 attribute [local irreducible] entryK storeM runPrims
-
 /-! ## Registers -/
-
 /-- The source index. -/ def oU : ℕ := 200
 /-- The source base `R`. -/ def oR : ℕ := 201
 /-- The word read or emitted. -/ def oX : ℕ := 202
@@ -138,49 +107,39 @@ attribute [local irreducible] entryK storeM runPrims
 /-- A `rep`'s counter at depth `d`. -/ def oCd (d : ℕ) : ℕ := 226 + 3 * d
 /-- A `rep`'s count at depth `d`. -/ def oNd (d : ℕ) : ℕ := 227 + 3 * d
 /-- The base at depth `d`. -/ def oBd (d : ℕ) : ℕ := 228 + 3 * d
-
 /-! ## Specification: the address block and the compiled segments -/
-
 /-- An address shape `(m₁, s₃, s₄)` at row shift `st`. -/
 structure AP where
   m1 : ℕ
   s3 : ℕ
   s4 : ℕ
   st : ℕ
-
 /-- **The address of source word `x`** from the base `R`, as the machine computes it. -/
 def addrW (ap : AP) (R x : Word) : Word :=
   XOp.add.eval (XOp.add.eval (XOp.add.eval R
     (XOp.shl.eval (XOp.and.eval (XOp.shr.eval x (toWord 1)) (toWord ap.m1)) (toWord ap.st)))
     (XOp.shl.eval (XOp.shr.eval x (toWord ap.s3)) (toWord ap.s4))) (XOp.and.eval x 1)
-
 /-- **The source**: word `n` is the heap word at `addrW ap R n`. -/
 def src (M : Mem) (ap : AP) (R : ℕ) (n : ℕ) : Word := rd M (addrW ap (toWord R) (toWord n)).toNat
-
 /-- **The contiguous shape**: `addrW apC R n = R + n` (`addrW_apC`, for `R + n < 2^40`). -/
 def apC : AP := ⟨1099511627775, 63, 0, 1⟩
-
 /-- The address block: `oAd := addrW ap oR oU`. -/
 def ldPs (ap : AP) : List Prim :=
   [.const oK (toWord 1), .op .shr oT1 oU oK, .const oK (toWord ap.m1), .op .and oT1 oT1 oK,
    .const oK (toWord ap.st), .op .shl oT1 oT1 oK, .const oK (toWord ap.s3), .op .shr oT2 oU oK,
    .const oK (toWord ap.s4), .op .shl oT2 oT2 oK, .op .and oT3 oU cOne, .op .add oAd oR oT1,
    .op .add oAd oAd oT2, .op .add oAd oAd oT3]
-
 /-- **One source word**: `oX := M[addrW ap oR oU]`. -/
 def ldw (ap : AP) : XIR := .seq (.blk (ldPs ap)) (.load oX oAd)
-
 /-- **A copy** of `n` source words from `rb + o`. -/
 def cpIR (ap : AP) (rb o n : ℕ) : XIR :=
   .seq (.blk [.const oK (toWord o), .op .add oU rb oK, .const oNp (toWord n)])
     (.loopK oCp oNp (toWord n) (.seq (ldw ap) (.seq (.out oX) (.blk [.op .add oU oU cOne]))))
-
 /-- **One comparison**: source words `rb + oa` and `rb + ob`, their equality and-ed into `oFl`. -/
 def cmpW (ap : AP) (rb oa ob : ℕ) : XIR :=
   .seq (.blk [.const oK (toWord oa), .op .add oU rb oK])
     (.seq (ldw ap) (.seq (.blk [.op .or oY oX oX, .const oK (toWord ob), .op .add oU rb oK])
       (.seq (ldw ap) (.blk [.op .eq oB2 oX oY, .op .and oFl oFl oB2]))))
-
 /-- **One sibling chosen by comparison** (`Seg.sibc`) from base register `rb`: the four words
 `o + 1 + j` against `o − 4 + j`, then the right half (`o + 5`) if all are equal, else the left
 half (`o + 1`). -/
@@ -189,7 +148,6 @@ def sibcIR (ap : AP) (rb o : ℕ) : XIR :=
     (.seq (cmpW ap rb (o - 4) (o + 1)) (.seq (cmpW ap rb (o - 3) (o + 2))
       (.seq (cmpW ap rb (o - 2) (o + 3)) (.seq (cmpW ap rb (o - 1) (o + 4))
         (.ite oFl (cpIR ap rb (o + 5) 4) (cpIR ap rb (o + 1) 4))))))
-
 /-- **A compiled segment** at depth `d` (base register `oBd d`). -/
 def segIR (ap : AP) : ℕ → Seg → XIR
   | _, .nil => .blk []
@@ -208,13 +166,11 @@ def segIR (ap : AP) : ℕ → Seg → XIR
       (.seq (ldw ap) (.seq (.blk [.const oK (toWord 8), .op .shr oX oX oK]) (.out oX)))
   | d, .kite x y => .ite oKF (segIR ap d x) (segIR ap d y)
   | d, .sibc o => sibcIR ap (oBd d) o
-
 /-- The `rep` nesting depth. -/
 def depthSeg : Seg → ℕ
   | .cat x y | .kite x y => max (depthSeg x) (depthSeg y)
   | .rep _ _ x => depthSeg x + 1
   | _ => 0
-
 /-- The counts fit a word with room (`< 2^32`), and a sibling's entry has a previous answer
 (`4 ≤ o`). -/
 def okSeg : Seg → Bool
@@ -223,7 +179,6 @@ def okSeg : Seg → Bool
   | .cp _ n => decide (n < 2 ^ 32)
   | .sibc o => decide (4 ≤ o)
   | _ => true
-
 /-- **The machine's context** for a segment: the heap is `M₀`'s, `oR = R`, the kind flag is `κ`. -/
 structure Ctx (M₀ : Mem) (R : ℕ) (κ : Bool) (s : St) : Prop where
   inv : Inv s.M
@@ -231,12 +186,9 @@ structure Ctx (M₀ : Mem) (R : ℕ) (κ : Bool) (s : St) : Prop where
   heap : ∀ y, regs ≤ y → rd s.M y = rd M₀ y
   r : rd s.M oR = toWord R
   k : rd s.M oKF = 0 ↔ κ = false
-
 /-- The registers a segment at depth `d` keeps: `oR`, `oKF`, the outer `rep`s' and its base. -/
 def Prot (d r : ℕ) : Prop := r = oR ∨ r = oKF ∨ (226 ≤ r ∧ r < 226 + 3 * d) ∨ r = 228 + 3 * d
-
 /-! ## Specification: cost, size and output bounds -/
-
 /-- **The step bound** of a compiled segment (`cost_segIR`). -/
 def segCost : Seg → ℕ
   | .nil => 1
@@ -248,7 +200,6 @@ def segCost : Seg → ℕ
   | .sh8 _ => 39
   | .kite x y => max (segCost x) (segCost y) + 1
   | .sibc _ => 457
-
 /-- **The compiled size** of a segment (`sizeIR_segIR`). -/
 def segSize : Seg → ℕ
   | .nil => 1
@@ -259,7 +210,6 @@ def segSize : Seg → ℕ
   | .shw _ => 79
   | .sh8 _ => 39
   | .sibc _ => 399
-
 /-- **The output bound** of a compiled segment (`outs_segIR`). -/
 def segOuts : Seg → ℕ
   | .nil => 0
@@ -269,9 +219,7 @@ def segOuts : Seg → ℕ
   | .cp _ n => n
   | .rep c _ x => c * segOuts x
   | .sibc _ => 4
-
 /-! ## Proof helpers: words (FR's `FRXRead`) -/
-
 theorem shr_toWordSg {a k : ℕ} (ha : a < 2 ^ 64) (hk : k < 64) :
     XOp.shr.eval (toWord a) (toWord k) = toWord (a / 2 ^ k) := by
   apply BitVec.eq_of_toNat_eq
@@ -279,7 +227,6 @@ theorem shr_toWordSg {a k : ℕ} (ha : a < 2 ^ 64) (hk : k < 64) :
   rw [BitVec.toNat_ushiftRight, toNat_toWord ha, toNat_toWord (by (clear * - hk; omega) : k < 2 ^ 64),
     Nat.mod_eq_of_lt hk, toNat_toWord (lt_of_le_of_lt (Nat.div_le_self _ _) ha),
     Nat.shiftRight_eq_div_pow]
-
 theorem shl_toWordSg {a k : ℕ} (hk : k < 64) (hb : a * 2 ^ k < 2 ^ 64) :
     XOp.shl.eval (toWord a) (toWord k) = toWord (a * 2 ^ k) := by
   apply BitVec.eq_of_toNat_eq
@@ -287,14 +234,12 @@ theorem shl_toWordSg {a k : ℕ} (hk : k < 64) (hb : a * 2 ^ k < 2 ^ 64) :
   have ha : a < 2 ^ 64 := lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (by positivity)) hb
   rw [BitVec.toNat_shiftLeft, toNat_toWord ha, toNat_toWord (by (clear * - hk; omega) : k < 2 ^ 64),
     Nat.mod_eq_of_lt hk, toNat_toWord hb, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hb]
-
 theorem and_one_toWordSg {a : ℕ} (ha : a < 2 ^ 64) :
     XOp.and.eval (toWord a) 1 = toWord (a % 2) := by
   apply BitVec.eq_of_toNat_eq
   simp only [XOp.eval]
   rw [BitVec.toNat_and, toNat_toWord ha, show (1 : Word).toNat = 2 ^ 1 - 1 from rfl,
     Nat.and_two_pow_sub_one_eq_mod, toNat_toWord (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - a; omega)))]
-
 theorem and_mask_toWord {a m k : ℕ} (ha : a < 2 ^ 64) (hm : m + 1 = 2 ^ k) (hk : k ≤ 64) :
     XOp.and.eval (toWord a) (toWord m) = toWord (a % 2 ^ k) := by
   have hk' : 2 ^ k ≤ 2 ^ 64 := Nat.pow_le_pow_right (by norm_num) hk
@@ -302,12 +247,9 @@ theorem and_mask_toWord {a m k : ℕ} (ha : a < 2 ^ 64) (hm : m + 1 = 2 ^ k) (hk
   simp only [XOp.eval]
   rw [BitVec.toNat_and, toNat_toWord ha, toNat_toWord (by (clear * - hm hk'; omega)), show m = 2 ^ k - 1 by (clear * - hm hk'; omega),
     Nat.and_two_pow_sub_one_eq_mod, toNat_toWord (lt_of_lt_of_le (Nat.mod_lt _ (by positivity)) hk')]
-
 theorem toNat_toWord_le (n : ℕ) : (toWord n).toNat ≤ n := by
   simp only [toWord, BitVec.toNat_ofNat]; exact Nat.mod_le _ _
-
 /-! ## The contiguous shape -/
-
 /-- **`apC` is contiguous**: source word `n` sits at `R + n`. -/
 theorem addrW_apC {R n : ℕ} (h : R + n < 2 ^ 40) : addrW apC (toWord R) (toWord n) = toWord (R + n) := by
   have hn : n < 2 ^ 64 := by (clear * - n R h; omega)
@@ -320,11 +262,9 @@ theorem addrW_apC {R n : ℕ} (h : R + n < 2 ^ 40) : addrW apC (toWord R) (toWor
     shl_toWordSg (by norm_num) (by norm_num), and_one_toWordSg hn, add_toWord, add_toWord, add_toWord]
   congr 1
   (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - R n; omega))
-
 /-- **The contiguous source** is the heap from `R`. -/
 theorem src_apC (M : Mem) {R n : ℕ} (h : R + n < 2 ^ 40) : src M apC R n = rd M (R + n) := by
   rw [src, addrW_apC h, toNat_toWord (by (clear * - R n h; omega))]
-
 /-- `apC`'s addresses from a heap base `R` stay in the heap. -/
 theorem hA_apC {R : ℕ} (h1 : regs ≤ R) (h2 : R < 2 ^ 62) : ∀ x, regs ≤ (addrW apC (toWord R) x).toNat := by
   intro x
@@ -355,9 +295,7 @@ theorem hA_apC {R : ℕ} (h1 : regs ≤ R) (h2 : R < 2 ^ 62) : ∀ x, regs ≤ (
   simp only [regs] at h1 ⊢
   rw [Nat.mod_eq_of_lt (by (clear * - R A B C h1 h2 hR e1 e2 e3; omega)), Nat.mod_eq_of_lt (by (clear * - h1 h2 hR e1 e2; omega)), Nat.mod_eq_of_lt (by (clear * - h1 h2 hR e1; omega))]
   (clear * - R A B C h1 h2 hR e1 e2 e3; omega)
-
 /-! ## Proof helpers: what the code writes -/
-
 /-- The cells a program names as destinations, as a list. -/
 def wrL : XIR → List ℕ
   | .blk ps => ps.map Prim.dst
@@ -367,7 +305,6 @@ def wrL : XIR → List ℕ
   | .seq p q | .ite _ p q => wrL p ++ wrL q
   | .loopK c _ _ b => c :: cTmp :: wrL b
   | .loopT c _ _ b => c :: wrL b
-
 theorem writes_wrL : ∀ (P : XIR) (r : ℕ), Writes P r → r ∈ wrL P
   | .blk ps, r, ⟨p, hp, he⟩ => List.mem_map.2 ⟨p, hp, he⟩
   | .load _ _, _, h | .input _ _, _, h | .store _ _, _, h => List.mem_singleton.2 h
@@ -382,33 +319,27 @@ theorem writes_wrL : ∀ (P : XIR) (r : ℕ), Writes P r → r ∈ wrL P
     rcases h with rfl | h
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (writes_wrL b r h)
-
 /-- Leaf code writes only leaf registers (and the compiler's `cTmp`). -/
 def LW (r : ℕ) : Prop := r = cTmp ∨ (200 ≤ r ∧ r ≤ 224 ∧ r ≠ 201 ∧ r ≠ 209)
-
 /-- The registers a segment at depth `d` may write: the leaf registers, and the `rep` registers
 from depth `d` on. -/
 def OW (d r : ℕ) : Prop :=
   LW r ∨ ∃ e, d ≤ e ∧ (r = 226 + 3 * e ∨ r = 227 + 3 * e ∨ r = 231 + 3 * e)
-
 theorem lw_cpIR (ap : AP) (rb o n r : ℕ) (h : Writes (cpIR ap rb o n) r) : LW r := by
   have := writes_wrL _ _ h
   simp only [cpIR, ldw, ldPs, wrL, List.map_cons, List.map_nil, Prim.dst, List.cons_append,
     List.nil_append, List.append_nil, List.mem_cons, List.mem_nil_iff, or_false] at this
   simp only [LW, oK, oT1, oT2, oT3, oAd, oX, oU, oNp, oCp, cTmp] at this ⊢; (clear * - this; omega)
-
 theorem lw_cmpW (ap : AP) (rb oa ob r : ℕ) (h : Writes (cmpW ap rb oa ob) r) : LW r := by
   have := writes_wrL _ _ h
   simp only [cmpW, ldw, ldPs, wrL, List.map_cons, List.map_nil, Prim.dst, List.cons_append,
     List.nil_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_append] at this
   simp only [LW, oK, oT1, oT2, oT3, oAd, oX, oU, oY, oB2, oFl, cTmp] at this ⊢; (clear * - this; omega)
-
 theorem lw_sibcIR (ap : AP) (rb o r : ℕ) (h : Writes (sibcIR ap rb o) r) : LW r := by
   rcases h with ⟨p, hp, rfl⟩ | h | h | h | h | h | h
   · simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
     subst hp; simp [LW, Prim.dst, oFl]
   all_goals first | exact lw_cmpW _ _ _ _ _ h | exact lw_cpIR _ _ _ _ _ h
-
 theorem ow_segIR (ap : AP) : ∀ (seg : Seg) (d r : ℕ), Writes (segIR ap d seg) r → OW d r
   | .nil, _, _, h => by simp [segIR, Writes] at h
   | .cat x y, d, r, h => h.elim (ow_segIR ap x d r) (ow_segIR ap y d r)
@@ -441,17 +372,13 @@ theorem ow_segIR (ap : AP) : ∀ (seg : Seg) (d r : ℕ), Writes (segIR ap d seg
     · rcases hp with rfl | rfl
       · exact .inl (.inr (by simp [Prim.dst, oK]))
       · exact .inr ⟨d, le_rfl, by simp [Prim.dst, oBd]; (clear * - d; omega)⟩
-
 theorem not_ow_prot {d r : ℕ} (hp : Prot d r) (hw : OW d r) : False := by
   simp only [Prot, OW, LW, oR, oKF, cTmp] at hp hw
   rcases hw with h | ⟨e, he, h⟩ <;> omega
-
 /-- **A segment keeps its protected registers.** -/
 theorem noW_segIR (ap : AP) (seg : Seg) (d r : ℕ) (hp : Prot d r) : ¬ Writes (segIR ap d seg) r :=
   fun h => not_ow_prot hp (ow_segIR ap seg d r h)
-
 /-! ## Proof helpers: heap frames of store-free code (FR's `FRXRead`) -/
-
 /-- No store, no tape-length loop, register destinations; `loopK` counters registers. -/
 def LoKSg : XIR → Prop
   | .blk ps => ∀ p ∈ ps, p.dst < regs
@@ -462,14 +389,12 @@ def LoKSg : XIR → Prop
   | .ite _ p q => LoKSg p ∧ LoKSg q
   | .loopK c _ _ b => c < regs ∧ LoKSg b
   | _ => False
-
 theorem iterL_hframeSg {f : St → St} {c : ℕ} (hc : c < regs)
     (hf : ∀ s, ∀ x, regs ≤ x → rd (f s).M x = rd s.M x) :
     ∀ k s, ∀ x, regs ≤ x → rd (iterL f c k s).M x = rd s.M x
   | 0, _, _, _ => rfl
   | k + 1, s, x, hx => (iterL_hframeSg hc hf k _ x hx).trans
       ((rd_decS (by (clear * - c x hc hx; omega)) _).trans (hf s x hx))
-
 /-- **Heap frame** for `LoKSg` code. -/
 theorem hframeKSg (I : Array Word) : ∀ (P : XIR) (s : St), LoKSg P → ∀ x, regs ≤ x →
     rd (semXIR I P s).M x = rd s.M x
@@ -488,7 +413,6 @@ theorem hframeKSg (I : Array Word) : ∀ (P : XIR) (s : St), LoKSg P → ∀ x, 
     exact entryK_frame _ (by have := h.1; (clear * - c x hx this; omega)) (by (clear * - x hx; (try simp only [cTmp, regs] at *); omega))
   | .store .., _, h, _, _ => h.elim
   | .loopT .., _, h, _, _ => h.elim
-
 /-- The count of a `loopK` whose count register holds `K`. -/
 theorem entryK_countSg {c n : ℕ} {K : Word} {M : Mem} (hM : Inv M) (hc : 4 < c) (hcr : c < regs)
     (hn : n ≠ c) (hN : rd M n = K) : rd (entryK c n K M) c = K := by
@@ -500,28 +424,22 @@ theorem entryK_countSg {c n : ℕ} {K : Word} {M : Mem} (hM : Inv M) (hc : 4 < c
   rw [h1, h2, rd_set_self (by (clear * - hs; (try simp only [size_set, cTmp, regs] at *); omega))]
   have : XOp.ltu.eval K K = 0 := by simp [XOp.eval]
   rw [this, if_pos rfl, rd_set_ne (by simp only [cTmp]; (clear * - hc; omega)), h2]
-
 theorem inv_entryKSg {c n : ℕ} {K : Word} {M : Mem} (hM : Inv M) (hc : 4 < c) :
     Inv (entryK c n K M) :=
   inv_of_frame hM (size_entryK ..) fun i hi =>
     entryK_frame _ (by (clear * - hc hi; omega)) (by simp only [cTmp]; (clear * - hi; omega))
-
 theorem inv_decSSg {c : ℕ} {s : St} (hM : Inv s.M) (hc : 4 ≤ c) : Inv (decS c s).M :=
   inv_of_frame hM (size_decS ..) fun i hi => rd_decS (by (clear * - hc hi; omega)) _
-
 /-! ## Proof helpers: well formed, no store, the context -/
-
 theorem wf_ldw (ap : AP) : WF (ldw ap) := by
   simp +decide only [ldw, ldPs, WF, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, List.mem_cons,
     List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false, and_true]
-
 theorem wf_cpIR (ap : AP) (rb o n : ℕ) : WF (cpIR ap rb o n) := by
   refine ⟨by simp +decide only [WF, Prim.dst, oK, oU, oNp, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true], ⟨by simp [oCp, oNp, cTmp], by simp [oCp, regs], fun h => ?_,
     wf_ldw ap, trivial, by simp +decide only [WF, Prim.dst, oU]⟩⟩
   have := writes_wrL _ _ h
   simp [wrL, ldw, ldPs, Prim.dst, oCp, oK, oT1, oT2, oT3, oAd, oX, oU] at this
-
 theorem wf_cmpW (ap : AP) (rb oa ob : ℕ) : WF (cmpW ap rb oa ob) :=
   ⟨by simp +decide only [WF, Prim.dst, oK, oU, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false, and_true], wf_ldw ap,
@@ -529,11 +447,9 @@ theorem wf_cmpW (ap : AP) (rb oa ob : ℕ) : WF (cmpW ap rb oa ob) :=
     forall_eq, or_false, and_true], wf_ldw ap,
    by simp +decide only [WF, Prim.dst, oB2, oFl, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false, and_true]⟩
-
 theorem wf_sibcIR (ap : AP) (rb o : ℕ) : WF (sibcIR ap rb o) :=
   ⟨by simp +decide only [WF, Prim.dst, oFl, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp,
     forall_eq, or_false], wf_cmpW .., wf_cmpW .., wf_cmpW .., wf_cmpW .., wf_cpIR .., wf_cpIR ..⟩
-
 theorem wf_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), depthSeg seg + d ≤ 9 → WF (segIR ap d seg)
   | .nil, _, _ => by simp +decide only [segIR, WF]
   | .cat x y, d, h => ⟨wf_segIR ap x d (by simp [depthSeg] at h; (clear * - x d y h; omega)),
@@ -562,16 +478,13 @@ theorem wf_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), depthSeg seg + d ≤ 9 �
     · simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
       rcases hp with rfl | rfl <;> simp [Prim.dst, oK, oCd, oBd] at he
       all_goals (clear * - x d he; omega)
-
 theorem loK_ldw (ap : AP) : LoKSg (ldw ap) := by
   simp +decide only [ldw, ldPs, LoKSg, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, regs, List.mem_cons,
     List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false, and_true]
-
 theorem loK_cpIR (ap : AP) (rb o n : ℕ) : LoKSg (cpIR ap rb o n) :=
   ⟨by simp +decide only [LoKSg, Prim.dst, oK, oU, oNp, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true], by simp [oCp, regs], loK_ldw ap, trivial,
     by simp +decide only [LoKSg, Prim.dst, oU, regs]⟩
-
 theorem loK_cmpW (ap : AP) (rb oa ob : ℕ) : LoKSg (cmpW ap rb oa ob) :=
   ⟨by simp +decide only [LoKSg, Prim.dst, oK, oU, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true], loK_ldw ap,
@@ -579,12 +492,10 @@ theorem loK_cmpW (ap : AP) (rb oa ob : ℕ) : LoKSg (cmpW ap rb oa ob) :=
     forall_eq_or_imp, forall_eq, or_false, and_true], loK_ldw ap,
    by simp +decide only [LoKSg, Prim.dst, oB2, oFl, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false, and_true]⟩
-
 theorem loK_sibcIR (ap : AP) (rb o : ℕ) : LoKSg (sibcIR ap rb o) :=
   ⟨by simp +decide only [LoKSg, Prim.dst, oFl, regs, List.mem_cons, List.mem_nil_iff,
     forall_eq_or_imp, forall_eq, or_false], loK_cmpW .., loK_cmpW .., loK_cmpW .., loK_cmpW ..,
     loK_cpIR .., loK_cpIR ..⟩
-
 theorem loK_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), depthSeg seg + d ≤ 9 → LoKSg (segIR ap d seg)
   | .nil, _, _ => by simp +decide only [segIR, LoKSg]
   | .cat x y, d, h => ⟨loK_segIR ap x d (by simp [depthSeg] at h; (clear * - x d y h; omega)),
@@ -606,20 +517,16 @@ theorem loK_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), depthSeg seg + d ≤ 9 
     exact ⟨by simp +decide only [LoKSg, Prim.dst, oBd, oNd, regs, List.mem_cons, List.mem_nil_iff,
       forall_eq_or_imp, forall_eq, or_false]; (clear * - d x h; omega), by simp [oCd, regs]; (clear * - d x h; omega),
       loK_segIR ap x (d + 1) (by (clear * - x d h; omega)), by simp [LoKSg, Prim.dst, oK, oBd, regs]; (clear * - d x h; omega)⟩
-
 theorem noLoopT_cpIR (ap : AP) (rb o n : ℕ) : NoLoopT (cpIR ap rb o n) := by
   simp [cpIR, ldw, NoLoopT]
-
 theorem noLoopT_sibcIR (ap : AP) (rb o : ℕ) : NoLoopT (sibcIR ap rb o) := by
   simp [sibcIR, cmpW, cpIR, ldw, NoLoopT]
-
 theorem noLoopT_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), NoLoopT (segIR ap d seg)
   | .nil, _ | .wd _, _ | .shw _, _ | .sh8 _, _ => by simp [segIR, ldw, NoLoopT]
   | .cat x y, d | .kite x y, d => ⟨noLoopT_segIR ap x d, noLoopT_segIR ap y d⟩
   | .cp .., _ => noLoopT_cpIR ..
   | .sibc .., _ => noLoopT_sibcIR ..
   | .rep c s x, d => ⟨trivial, noLoopT_segIR ap x (d + 1), trivial⟩
-
 theorem ctx_sem {M₀ : Mem} {R : ℕ} {κ : Bool} (I : Array Word) {P : XIR} (hL : LoKSg P) (hw : WF P)
     (h1 : ¬ Writes P oR) (h2 : ¬ Writes P oKF) {s : St} (hc : Ctx M₀ R κ s) : Ctx M₀ R κ (semXIR I P s) where
   inv := inv_sem I hw hc.inv
@@ -627,15 +534,12 @@ theorem ctx_sem {M₀ : Mem} {R : ℕ} {κ : Bool} (I : Array Word) {P : XIR} (h
   heap y hy := (hframeKSg I P s hL y hy).trans (hc.heap y hy)
   r := (frame I P s hw hc.inv oR (by simp [oR, regs]) h1).trans hc.r
   k := by rw [frame I P s hw hc.inv oKF (by simp [oKF, regs]) h2]; exact hc.k
-
 /-- **A segment keeps the context.** -/
 theorem ctx_segIR {M₀ : Mem} {R : ℕ} {κ : Bool} (I : Array Word) (ap : AP) (seg : Seg) (d : ℕ)
     (hd : depthSeg seg + d ≤ 9) {s : St} (hc : Ctx M₀ R κ s) : Ctx M₀ R κ (semXIR I (segIR ap d seg) s) :=
   ctx_sem I (loK_segIR ap seg d hd) (wf_segIR ap seg d hd) (noW_segIR ap seg d _ (.inl rfl))
     (noW_segIR ap seg d _ (.inr (.inl rfl))) hc
-
 /-! ## Proof helpers: loops that emit -/
-
 theorem iterL_emit (I : Array Word) {b : XIR} {c K : ℕ} (Q : ℕ → St → Prop) (out : ℕ → List Word)
     (hf : ∀ j s, j < K → Q j s → (semXIR I b s).o.toList = s.o.toList ++ out j ∧
       Q (j + 1) (decS c (semXIR I b s))) :
@@ -649,7 +553,6 @@ theorem iterL_emit (I : Array Word) {b : XIR} {c K : ℕ} (Q : ℕ → St → Pr
     rw [iterL, g1, show (decS c (semXIR I b s)).o = (semXIR I b s).o from rfl, h1, List.range_succ_eq_map,
       List.flatMap_cons, List.flatMap_map, List.append_assoc, Nat.add_zero]
     simp only [Nat.add_assoc, Nat.add_comm 1, Nat.succ_eq_add_one, Nat.add_zero]
-
 /-- **A counted loop that emits** `out j` in iteration `j`, under an invariant `Q`. -/
 theorem loopK_emit (I : Array Word) {c n K : ℕ} {b : XIR} (Q : ℕ → St → Prop) (out : ℕ → List Word)
     (s : St) (hM : Inv s.M) (hc : 4 < c) (hcr : c < regs) (hn : n ≠ c) (hK : K < 2 ^ 64)
@@ -666,7 +569,6 @@ theorem loopK_emit (I : Array Word) {c n K : ℕ} {b : XIR} (Q : ℕ → St → 
       iterL (semXIR I b) c K ⟨entryK c n (toWord K) s.M, s.o⟩ := by
     simp only [semXIR]; rw [e]
   rw [e2]; exact this
-
 theorem ctx_decS {M₀ : Mem} {R : ℕ} {κ : Bool} {c : ℕ} (hc4 : 4 ≤ c) (hc : c < regs) (h1 : c ≠ oR)
     (h2 : c ≠ oKF) {s : St} (h : Ctx M₀ R κ s) : Ctx M₀ R κ (decS c s) where
   inv := inv_decSSg h.inv hc4
@@ -674,7 +576,6 @@ theorem ctx_decS {M₀ : Mem} {R : ℕ} {κ : Bool} {c : ℕ} (hc4 : 4 ≤ c) (h
   heap y hy := (rd_decS (by omega) s).trans (h.heap y hy)
   r := (rd_decS h1 s).trans h.r
   k := by rw [rd_decS h2]; exact h.k
-
 theorem ctx_entryK {M₀ : Mem} {R : ℕ} {κ : Bool} {c n : ℕ} {K : Word} (hc4 : 4 < c) (hc : c < regs)
     (h1 : c ≠ oR) (h2 : c ≠ oKF) {s : St} (h : Ctx M₀ R κ s) : Ctx M₀ R κ ⟨entryK c n K s.M, s.o⟩ where
   inv := inv_entryKSg h.inv hc4
@@ -682,11 +583,8 @@ theorem ctx_entryK {M₀ : Mem} {R : ℕ} {κ : Bool} {c n : ℕ} {K : Word} (hc
   heap y hy := (entryK_frame _ (by omega) (by (clear * - hy; (try simp only [cTmp, regs] at *); omega))).trans (h.heap y hy)
   r := (entryK_frame _ h1 (by simp [cTmp, oR])).trans h.r
   k := by rw [show rd (entryK c n K s.M) oKF = rd s.M oKF from entryK_frame _ h2 (by simp [cTmp, oKF])]; exact h.k
-
 /-! ## Proof helpers: one source word -/
-
 theorem one_cOne {M : Mem} (h : Inv M) : rd M cOne = 1 := h.2 0 (by decide)
-
 /-- **The address block reads the source word** at `addrW ap rR rU`. -/
 theorem ldw_sem (I : Array Word) (ap : AP) (s : St) (hM : Inv s.M)
     (hA : regs ≤ (addrW ap (rd s.M oR) (rd s.M oU)).toNat) :
@@ -710,13 +608,9 @@ theorem ldw_sem (I : Array Word) (ap : AP) (s : St) (hM : Inv s.M)
   · simp only [ldw, semXIR]
     rw [rd_set_self (by rw [size_runPrims]; simp only [oX]; (clear * - hs; omega)), hv, hh _ (by simp only [regs]; omega)]
   · simp only [ldw, semXIR]
-
 theorem nw_of {P : XIR} {i : ℕ} (h : i ∉ wrL P) : ¬ Writes P i := fun hw => h (writes_wrL P i hw)
-
 theorem loK_blk {ps : List Prim} (h : ∀ p ∈ ps, p.dst < regs) : LoKSg (.blk ps) := h
-
 theorem wf_blk' {ps : List Prim} (h : ∀ p ∈ ps, 4 ≤ p.dst) : WF (.blk ps) := h
-
 /-- The source word at the address of a register value. -/
 theorem ldw_src (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
     (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) (s : St) (hc : Ctx M₀ R κ s) {u : ℕ}
@@ -726,18 +620,15 @@ theorem ldw_src (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
   obtain ⟨h1, h2⟩ := ldw_sem I ap s hc.inv hA'
   refine ⟨?_, h2⟩
   rw [h1, hc.heap _ hA', hc.r, hu]; rfl
-
 theorem ctx_ldw (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool} {s : St} (hc : Ctx M₀ R κ s) :
     Ctx M₀ R κ (semXIR I (ldw ap) s) :=
   ctx_sem I (loK_ldw ap) (wf_ldw ap) (nw_of (by simp [wrL, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oR]))
     (nw_of (by simp [wrL, ldw, ldPs, Prim.dst, oK, oT1, oT2, oT3, oAd, oX, oKF])) hc
-
 theorem ldw_keep (I : Array Word) (ap : AP) (s : St) (hM : Inv s.M) {r : ℕ} (hr : r < regs)
     (h : r ∉ [oK, oT1, oT2, oT3, oAd, oX]) : rd (semXIR I (ldw ap) s).M r = rd s.M r :=
   frame I _ s (wf_ldw ap) hM r hr (nw_of (by
     simp only [List.mem_cons, List.mem_nil_iff, or_false, not_or] at h
     simp [wrL, ldw, ldPs, Prim.dst, h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2, eq_comm]))
-
 /-- **The copy loop** emits `n` source words from `b + o` (`b` in `rb`). -/
 theorem cpIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
     (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) {rb o n b : ℕ} (hrb : rb ≠ oK) (hn : n < 2 ^ 64)
@@ -794,28 +685,21 @@ theorem cpIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
         simp only [semXIR, runPrims, List.foldl, Prim.run]
         rw [rd_set_self (by simp only [oU]; (clear * - hs2; omega)), u2, q2, one_cOne k2.inv, add_one_toWord, Nat.add_assoc])
   rw [this.1, flatMap_single]
-
 theorem ctx_blk {M₀ : Mem} {R : ℕ} {κ : Bool} {ps : List Prim}
     (h : ∀ p ∈ ps, 4 ≤ p.dst ∧ p.dst < regs ∧ p.dst ≠ oR ∧ p.dst ≠ oKF) {s : St} (hc : Ctx M₀ R κ s) :
     Ctx M₀ R κ ⟨runPrims ps s.M, s.o⟩ :=
   ctx_sem (P := .blk ps) #[] (fun p hp => (h p hp).2.1) (fun p hp => (h p hp).1)
     (fun ⟨p, hp, he⟩ => (h p hp).2.2.1 he) (fun ⟨p, hp, he⟩ => (h p hp).2.2.2 he) hc
-
 theorem semXIR_blk (I : Array Word) (ps : List Prim) (s : St) : semXIR I (.blk ps) s = ⟨runPrims ps s.M, s.o⟩ :=
   rfl
-
 theorem shr_c (x : Word) (k : ℕ) (hk : k < 64) : XOp.shr.eval x (toWord k) = x >>> k := by
   simp only [XOp.eval]; congr 1; rw [toNat_toWord (by (clear * - k hk; omega)), Nat.mod_eq_of_lt hk]
-
 theorem shl_c (x : Word) (k : ℕ) (hk : k < 64) : XOp.shl.eval x (toWord k) = x <<< k := by
   simp only [XOp.eval]; congr 1; rw [toNat_toWord (by (clear * - k hk; omega)), Nat.mod_eq_of_lt hk]
-
 theorem keep_of (I : Array Word) {P : XIR} {s : St} (hw : WF P) (hM : Inv s.M) {r : ℕ} (hr : r < regs)
     (h : r ∉ wrL P) : rd (semXIR I P s).M r = rd s.M r :=
   frame I P s hw hM r hr (nw_of h)
-
 /-! ## Proof helpers: the sibling by comparison -/
-
 /-- **One comparison** and-s `src (b + ob) = src (b + oa)` into `oFl` and keeps the context, the
 output and the base register. -/
 theorem cmpW_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
@@ -885,7 +769,6 @@ theorem cmpW_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
   · simp only [runPrims, List.foldl, Prim.run]
     simp (disch := first | decide | (simp only [size_set, oB2, oX, oY, oFl] at *; omega)) only [rd_set_self, rd_set_ne]
     rw [l4, y4, y3, f4, f3]
-
 /-- The comparisons' conjunction is `0` exactly when the left half is not the previous answer. -/
 theorem flag4 (W : ℕ → Word) (b o : ℕ) :
     XOp.and.eval (XOp.and.eval (XOp.and.eval (XOp.and.eval 1
@@ -908,7 +791,6 @@ theorem flag4 (W : ℕ → Word) (b o : ℕ) :
   simp only [XOp.eval]
   by_cases h0 : x0 = y0 <;> by_cases h1 : x1 = y1 <;> by_cases h2 : x2 = y2 <;> by_cases h3 : x3 = y3 <;>
     simp +decide [h0, h1, h2, h3]
-
 /-- **The sibling by comparison** emits `segOut … (.sibc o)` (`b` in `rb`). -/
 theorem sibcIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
     (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) (s : St) (hc : Ctx M₀ R κ s) {rb b o : ℕ}
@@ -949,9 +831,7 @@ theorem sibcIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
   · rw [if_pos (key.2 hq), if_neg hq,
       cpIR_sem I ap hA (by simp only [oK]; (clear * - hrb hrr; omega)) (by norm_num) _ c4 b4, hO]
     simp only [Nat.add_assoc]
-
 /-! ## The headline: a compiled segment emits its words -/
-
 /-- **A compiled segment emits its words** (`segOut` over the source `src M₀ ap R`). -/
 theorem segIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
     (hA : ∀ x, regs ≤ (addrW ap (toWord R) x).toNat) :
@@ -1086,9 +966,7 @@ theorem segIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
         simp (disch := first | decide | (simp only [size_set, oBd, oK] at *; omega)) only [rd_set_self, rd_set_ne]
         rw [k2, add_toWord]; congr 1; ring)
     rw [this.1, segOut]
-
 /-! ## Cost, size and output bounds -/
-
 /-- **The step bound**: a compiled segment's `cost` is at most `segCost` (on every tape). -/
 theorem cost_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), cost (segIR ap d seg) t ≤ segCost seg
   | .nil, _, _ => by simp [segIR, cost, segCost, blkSteps]
@@ -1114,7 +992,6 @@ theorem cost_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), cost (segIR ap d seg
   | .sh8 _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
   | .sibc _, _, _ => by
     simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
-
 /-- **The compiled size** of a segment is `segSize`. -/
 theorem sizeIR_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), sizeIR (segIR ap d seg) = segSize seg
   | .nil, _ => by simp [segIR, sizeIR, segSize, blkSteps]
@@ -1129,7 +1006,6 @@ theorem sizeIR_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), sizeIR (segIR ap d s
   | .shw _, _ => by simp [segIR, ldw, ldPs, sizeIR, segSize, blkSteps]
   | .sh8 _, _ => by simp [segIR, ldw, ldPs, sizeIR, segSize, blkSteps]
   | .sibc _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, sizeIR, segSize, blkSteps]
-
 /-- **The output bound**: a compiled segment's `outs` is at most `segOuts`. -/
 theorem outs_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), outs (segIR ap d seg) t ≤ segOuts seg
   | .nil, _, _ => by simp [segIR, outs, segOuts]
@@ -1151,16 +1027,11 @@ theorem outs_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), outs (segIR ap d seg
   | .shw _, _, _ => by simp [segIR, ldw, outs, segOuts]
   | .sh8 _, _, _ => by simp [segIR, ldw, outs, segOuts]
   | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, outs, segOuts, toNat_toWord]
-
 /-! ## Non-vacuity of `sibc` -/
-
 end Lvm.X
 end
--- ===== end of `LvmXSeg` =====
-
 /-!
 # The child's trace and proof as output segments
-
 `trSegL` and `pSegL` (`LvmXSeg.Seg`) emit, over the stream's lanes, the trace's words and the
 reassembled proof's words: per block a constant length word and a copy (`trSegL`), per block the
 messages, rows and compared siblings (`pSegL`); an opening is a `rep` over its positions, a
@@ -1168,29 +1039,21 @@ messages, rows and compared siblings (`pSegL`); an opening is a `rep` over its p
 **`segOut_pSegL`**: `segOut W κ 0 pSegL = pWords W`. **`readTraceL_congr`**: the trace reads
 lanes below `T` only.
 -/
-
 namespace Lvm.X
-
 open RecursionFast Lvm
-
 /-! ## Walks -/
-
 /-- A block's query lengths. -/
 def lensB (b : Blk) : List ℕ := b.queries.map Prod.snd
-
 /-- The lanes of a run of entries. -/
 def lanesOf (l : List ℕ) : ℕ := (l.map fun len => 5 + len / 8).sum
-
 /-- One opened position's lanes: the leaf entry and `path` node entries. -/
 def opS (row path : ℕ) : ℕ := 5 + row / 8 + 13 * path
-
 theorem walk_append : ∀ (u : ℕ) (l₁ l₂ : List ℕ),
     walk u (l₁ ++ l₂) = walk u l₁ ++ walk (u + lanesOf l₁) l₂
   | _, [], _ => by simp [lanesOf, walk]
   | u, len :: r, l₂ => by
     simp only [List.cons_append, walk, walk_append _ r l₂, lanesOf, List.map_cons, List.sum_cons]
     congr 3; (clear * - u len r; omega)
-
 theorem walk_rep64 : ∀ (w path : ℕ),
     walk w (List.replicate path 64) = (List.range path).map fun h => (w + 13 * h, 64)
   | _, 0 => rfl
@@ -1199,10 +1062,8 @@ theorem walk_rep64 : ∀ (w path : ℕ),
     simp only [List.map_cons, List.map_map, Function.comp_def, Nat.mul_zero, Nat.add_zero]
     congr 1
     exact List.map_congr_left fun h _ => by simp only [Prod.mk.injEq, and_true]; (clear * - w h; omega)
-
 theorem lanesOf_pos (row path : ℕ) : lanesOf (row :: List.replicate path 64) = opS row path := by
   simp [lanesOf, opS, List.map_replicate, List.sum_replicate]; ring
-
 theorem walk_reps (row path : ℕ) : ∀ (u t : ℕ),
     walk u (List.replicate t (row :: List.replicate path 64)).flatten =
       (List.range t).flatMap fun j => walk (u + opS row path * j) (row :: List.replicate path 64)
@@ -1213,11 +1074,9 @@ theorem walk_reps (row path : ℕ) : ∀ (u t : ℕ),
     simp only [Nat.mul_zero, Nat.add_zero]
     congr 1
     exact List.flatMap_congr fun j _ => by congr 1; rw [Nat.succ_eq_add_one]; ring
-
 theorem lensB_opn (t row path : ℕ) :
     lensB (.opn t row path) = (List.replicate t (row :: List.replicate path 64)).flatten := by
   simp [lensB, Blk.queries, List.map_flatten, List.map_replicate]
-
 theorem lanes_eq (b : Blk) : b.lanes = lanesOf (lensB b) := by
   cases b with
   | one c len => simp [Blk.lanes, lensB, Blk.queries, lanesOf] <;> omega
@@ -1232,26 +1091,21 @@ theorem lanes_eq (b : Blk) : b.lanes = lanesOf (lensB b) := by
       have := lanesOf_pos row path
       simp only [lanesOf] at this
       rw [this, opS]; ring
-
 /-! ## The trace's segment -/
-
 /-- A block's trace segment at lane `u`. -/
 def blkTSeg (u : ℕ) : Blk → Seg
   | .one _ len => .cat (.wd (toWord len)) (.cp (u + 1) (len / 8 + 4))
   | .opn t row path => .rep t (opS row path)
       (.cat (.cat (.wd (toWord row)) (.cp (u + 1) (row / 8 + 4)))
         (.rep path 13 (.cat (.wd (toWord 64)) (.cp (u + 6 + row / 8) 12))))
-
 /-- The blocks' trace segments from lane `u`. -/
 def blkTSegs : ℕ → List Blk → Seg
   | _, [] => .nil
   | u, b :: bs => .cat (blkTSeg u b) (blkTSegs (u + b.lanes) bs)
-
 /-- **The trace's segment**: the count, `q₀`'s entry, the blocks from lane 6. -/
 def trSegL : Seg :=
   .cat (.wd (toWord (qS pX))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4)
     (blkTSegs 6 (blocks pX)))))
-
 theorem segOut_blkTSeg (W : ℕ → Word) (κ : Bool) (b u : ℕ) (blk : Blk) :
     segOut W κ b (blkTSeg u blk) = (walk (b + u) (lensB blk)).flatMap fun x => entW W x.1 x.2 := by
   cases blk with
@@ -1272,7 +1126,6 @@ theorem segOut_blkTSeg (W : ℕ → Word) (κ : Bool) (b u : ℕ) (blk : Blk) :
       (List.flatMap_congr fun h _ => ?_)
     simp only [List.cons.injEq, true_and]
     exact List.map_congr_left fun k _ => by congr 1 <;> (clear * - b A h u row k; omega)
-
 theorem segOut_blkTSegs (W : ℕ → Word) (κ : Bool) (b : ℕ) : ∀ (u : ℕ) (bs : List Blk),
     segOut W κ b (blkTSegs u bs) =
       (walk (b + u) (bs.flatMap lensB)).flatMap fun x => entW W x.1 x.2
@@ -1280,9 +1133,7 @@ theorem segOut_blkTSegs (W : ℕ → Word) (κ : Bool) (b : ℕ) : ∀ (u : ℕ)
   | u, blk :: bs => by
     rw [blkTSegs, segOut, segOut_blkTSeg, segOut_blkTSegs W κ b _ bs, List.flatMap_cons,
       walk_append, List.flatMap_append, lanes_eq, Nat.add_assoc]
-
 /-! ## The proof's segment -/
-
 /-- A block's proof segment at lane `u`. -/
 def blkPSeg (u : ℕ) : Blk → Seg
   | .one .seed len => .cp (u + 5) ((len - 32) / 8)
@@ -1290,52 +1141,42 @@ def blkPSeg (u : ℕ) : Blk → Seg
   | .one _ _ => .nil
   | .opn t row path => .rep t (opS row path)
       (.cat (.cp (u + 1) (row / 8)) (.rep path 13 (.sibc (u + 5 + row / 8))))
-
 /-- The blocks' proof segments from lane `u`. -/
 def blkPSegs : ℕ → List Blk → Seg
   | _, [] => .nil
   | u, b :: bs => .cat (blkPSeg u b) (blkPSegs (u + b.lanes) bs)
-
 /-- **The proof's segment**: `'S' ‖ 0⁷`, then the blocks' contributions. -/
 def pSegL : Seg := .cat (.wd (toWord 0x53)) (blkPSegs 6 (blocks pX))
-
 /-- A block the extractor can reassemble: a seed or FS query (not a node's or a leaf's length), or
 an opening whose rows have a leaf length (`leafLens`). -/
 def blkOk : Blk → Bool
   | .one .seed len | .one .fs len => len != 64 && !decide (len ∈ leafLens)
   | .one _ _ => false
   | .opn _ row _ => decide (row ∈ leafLens)
-
 /-! The static facts of the segments per block: the kernel checks `okSeg` block by block
 (`blocks_segs`) instead of evaluating the segments; the depths are bounded for every block list. -/
-
 private theorem okSeg_blkTSeg (u : ℕ) (b : Blk) : okSeg (blkTSeg u b) = okSeg (blkTSeg 0 b) := by
   cases b <;> simp [blkTSeg, okSeg]
-
 private theorem okSeg_blkPSeg (u : ℕ) (b : Blk) : okSeg (blkPSeg u b) = okSeg (blkPSeg 0 b) := by
   cases b with
   | one c len => cases c <;> simp [blkPSeg, okSeg]
   | opn t row path =>
     simp only [blkPSeg, okSeg]
     rw [decide_eq_true (by (clear * - u row; omega) : 4 ≤ u + 5 + row / 8), decide_eq_true (by (clear * - row; omega) : 4 ≤ 5 + row / 8)]
-
 private theorem okSeg_blkTSegs : ∀ (u : ℕ) (bs : List Blk),
     okSeg (blkTSegs u bs) = bs.all fun b => okSeg (blkTSeg 0 b)
   | _, [] => rfl
   | u, b :: bs => by rw [blkTSegs, okSeg, okSeg_blkTSeg, okSeg_blkTSegs _ bs, List.all_cons]
-
 private theorem okSeg_blkPSegs : ∀ (u : ℕ) (bs : List Blk),
     okSeg (blkPSegs u bs) = bs.all fun b => okSeg (blkPSeg 0 b)
   | _, [] => rfl
   | u, b :: bs => by rw [blkPSegs, okSeg, okSeg_blkPSeg, okSeg_blkPSegs _ bs, List.all_cons]
-
 private theorem depthSeg_blkTSegs : ∀ (u : ℕ) (bs : List Blk), depthSeg (blkTSegs u bs) ≤ 2
   | _, [] => by simp [blkTSegs, depthSeg]
   | u, b :: bs => by
     rw [blkTSegs, depthSeg]
     refine max_le ?_ (depthSeg_blkTSegs _ bs)
     cases b <;> simp [blkTSeg, depthSeg]
-
 private theorem depthSeg_blkPSegs : ∀ (u : ℕ) (bs : List Blk), depthSeg (blkPSegs u bs) ≤ 2
   | _, [] => by simp [blkPSegs, depthSeg]
   | u, b :: bs => by
@@ -1344,19 +1185,15 @@ private theorem depthSeg_blkPSegs : ∀ (u : ℕ) (bs : List Blk), depthSeg (blk
     cases b with
     | one c len => cases c <;> simp [blkPSeg, depthSeg]
     | opn t row path => simp [blkPSeg, depthSeg]
-
 private theorem blocks_segs : (blocks pX).all (fun b => blkOk b && okSeg (blkTSeg 0 b) &&
     okSeg (blkPSeg 0 b)) = true := by
   rw [blocks, schedule, phases_P20_lit]; decide +kernel
-
 theorem blocks_ok : (blocks pX).all blkOk = true :=
   List.all_eq_true.mpr fun b hb => by
     have := List.all_eq_true.mp blocks_segs b hb
     simp only [Bool.and_eq_true] at this
     exact this.1.1
-
 /-! ## The trace reads lanes below `T` only -/
-
 theorem walk_lt : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, u ≤ x.1 ∧ x.1 + 5 + x.2 / 8 ≤ u + lanesOf l
   | _, [], x, hx => by cases hx
   | u, len :: r, x, hx => by
@@ -1364,7 +1201,6 @@ theorem walk_lt : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, u ≤ x.1 �
     · simp only [lanesOf, List.map_cons, List.sum_cons]; (clear * - u len r; omega)
     · have := walk_lt _ r x hx
       simp only [lanesOf, List.map_cons, List.sum_cons] at this ⊢; (clear * - u x len r this; omega)
-
 theorem entAt_congr {W W' : ℕ → Word} {u len : ℕ} (h : ∀ v < u + 5 + len / 8, W v = W' v) :
     entAt W u len = entAt W' u len := by
   have e1 : wsAt W (u + 1) (len / 8) = wsAt W' (u + 1) (len / 8) :=
@@ -1372,9 +1208,7 @@ theorem entAt_congr {W W' : ℕ → Word} {u len : ℕ} (h : ∀ v < u + 5 + len
   have e2 : wsAt W (u + 1 + len / 8) 4 = wsAt W' (u + 1 + len / 8) 4 :=
     List.map_congr_left fun j hj => h _ (by simp at hj; (clear * - hj; omega))
   simp only [entAt, e1, e2]
-
 /-! ## Static facts of the two segments -/
-
 theorem segs_ok : okSeg trSegL = true ∧ depthSeg trSegL ≤ 2 ∧ okSeg pSegL = true ∧
     depthSeg pSegL ≤ 2 := by
   have h := List.all_eq_true.mp blocks_segs
@@ -1388,5 +1222,4 @@ theorem segs_ok : okSeg trSegL = true ∧ depthSeg trSegL ≤ 2 ∧ okSeg pSegL 
     exact ⟨trivial, fun b hb => (h b hb).2⟩
   · simp only [pSegL, depthSeg]
     simpa using depthSeg_blkPSegs 6 (blocks pX)
-
 end Lvm.X

@@ -1,11 +1,6 @@
--- New for lvm6 (WP CD). The child's wiring sumcheck in the node circuit (`wire6`, CD-2): `γ`, the
--- 21 plain rounds (CB's `sc2`), the matrix and region values, and `virt(r_y)` from the child's
--- `PUB` cells (one region of `2^10` words, an `eq` table over 10 coordinates) and the `1` words.
 import Lvm6QDRelay
-
 /-!
 # The wiring (generator and HAR)
-
 * **`virt_eq`**: under `Ti.Ok` and `TyLayOk Ti`, `virtE Ti pw r_y = eq(r_y^{≥10}, pb / 2^10)·
   Σ_{j<2^10} eq(r_y^{<10}, j)·pw(pb + j) + Σ_{one regions R} eq(r_y^{≥log R}, base R / 2^{log R})`
   (no `QLT` region; a `1` region's inner sum is `1`).
@@ -13,20 +8,15 @@ import Lvm6QDRelay
   matrix values at `a + 304`, region values at `a + 312`; `virt` (`pubDot6`, `onesSum6`); the gated
   check `final = (v_A + γv_B + γ²(v_D + v_W))·(Σ rv + virt)`. **`wire6_har : WireHarStmt wire6`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QD
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm.Typed Finset
 open Lvm6 (Item rep rnd)
 open Lvm6.QK
 open Lvm6.Ty (TInst6 wireProgE virtE wBatchE wGE regSumW regSumT gGamma gWire)
 open Lvm6.Mb (kG)
-
 /-! ## `toE2` as a ring map -/
-
 /-- `toE2` as a ring homomorphism. -/
 def toE2Hom : FE2 →+* E2 where
   toFun := FE2.toE2
@@ -34,15 +24,12 @@ def toE2Hom : FE2 →+* E2 where
   map_mul' := FE2.fe2_mul_eq
   map_zero' := FE2.toE2_zero
   map_add' := FE2.toE2_add
-
 theorem toE2_eqAtF : ∀ (pt : List FE2) (w : ℕ), FE2.toE2 (E2V.eqAtF pt w) = E2V.eqAtF (pt.map FE2.toE2) w
   | [], _ => by simp [E2V.eqAtF]
   | r :: rs, w => by
     rw [List.map_cons, E2V.eqAtF, E2V.eqAtF, FE2.fe2_mul_eq, toE2_eqAtF rs]
     split_ifs <;> simp
-
 /-! ## Blocks of an aligned region -/
-
 theorem eqAtF_block (ry : List E2) {b log i : ℕ} (hal : b % 2 ^ log = 0) (hi : i < 2 ^ log)
     (hlog : log ≤ ry.length) :
     E2V.eqAtF ry (b + i) = E2V.eqAtF (ry.take log) i * E2V.eqAtF (ry.drop log) (b / 2 ^ log) := by
@@ -55,7 +42,6 @@ theorem eqAtF_block (ry : List E2) {b log i : ℕ} (hal : b % 2 ^ log = 0) (hi :
     rw [hk, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hi, add_zero,
       Nat.mul_div_cancel_left _ (by positivity)]
   rw [h1, h2]
-
 theorem yregsSorted_fits : ∀ (l : List YReg), yregsSorted l = true → ∀ r ∈ l, r.base + 2 ^ r.log ≤ 2 ^ yVars
   | [], _, r, hr => by simp at hr
   | [x], h, r, hr => by
@@ -69,7 +55,6 @@ theorem yregsSorted_fits : ∀ (l : List YReg), yregsSorted l = true → ∀ r �
     rcases List.mem_cons.mp hr with rfl | hr
     · exact le_trans h1 (le_trans (Nat.le_add_right _ _) hy)
     · exact yregsSorted_fits (y :: l) h2 r hr
-
 theorem ok_log {Ti : TInst6} (hok : Ti.Ok) : ∀ r ∈ Ti.lay.yregs, r.log ≤ yVars := by
   intro r hr
   have h := hok.1
@@ -77,7 +62,6 @@ theorem ok_log {Ti : TInst6} (hok : Ti.Ok) : ∀ r ∈ Ti.lay.yregs, r.log ≤ y
   have := yregsSorted_fits _ (by tauto) r hr
   have h2 : 2 ^ r.log ≤ 2 ^ yVars := by omega
   exact (Nat.pow_le_pow_iff_right (by norm_num)).mp h2
-
 /-- A region's `eq` sum against `f`, split at the region's alignment. -/
 theorem region_sum (ry : List E2) (hry : ry.length = yVars) (b log : ℕ) (hal : b % 2 ^ log = 0)
     (hlog : log ≤ yVars) (f : ℕ → E2) :
@@ -87,10 +71,8 @@ theorem region_sum (ry : List E2) (hry : ry.length = yVars) (b log : ℕ) (hal :
   rw [lsum_range, Finset.mul_sum]
   refine Finset.sum_congr rfl fun j hj ↦ ?_
   rw [eqAtF_block ry hal (Finset.mem_range.mp hj) (by omega)]; ring
-
 /-- The `1` regions. -/
 def onesOf (Ti : TInst6) : List YReg := Ti.lay.yregs.filter fun r ↦ r.src == .one
-
 /-- **`virt` under CD's layout.** -/
 theorem virt_eq {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (pw : ℕ → FK) (ry : List E2)
     (hry : ry.length = yVars) :
@@ -119,20 +101,16 @@ theorem virt_eq {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (pw : ℕ → FK
   have h1 : ∑ j ∈ range (2 ^ R.log), E2V.eqAtF (ry.take R.log) j = 1 := by
     have := sum_eqAtF (ry.take R.log); rwa [hl] at this
   rw [hs, h1, mul_one]
-
 /-! ## Gadgets -/
-
 /-- `Σ_{j<2^10} eq(lo, j)·pub_j` (the `eq` table, then the dot with the `PUB` cells as `K` values). -/
 def pubDot6 (z o : C2) (lo : List C2) (pc : ℕ → Cell) : BM C2 :=
   g2EqTab z [o] lo >>= fun tab ↦
     g2Dot z ((List.range (2 ^ 10)).map fun j ↦ (tab.getD j z, kC2 (pc j) z.re))
-
 /-- `Σ_R eq(r_y^{≥log R}, base R / 2^{log R})` over the `1` regions. -/
 def onesSum6 (z o : C2) (ry : List C2) : List YReg → BM C2
   | [] => pure z
   | R :: Rs => g2Sel z o (ry.drop R.log) (R.base / 2 ^ R.log) >>= fun s ↦
       onesSum6 z o ry Rs >>= fun t ↦ g2Add s t
-
 theorem hs_onesSum6 {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val M = 1) (ry : List C2) :
     ∀ Rs : List YReg, Hs c M (onesSum6 z o ry Rs) (fun s ↦ ev2 M s =
       (Rs.map fun R ↦ E2V.eqAtF ((ry.map (ev2 M)).drop R.log) (R.base / 2 ^ R.log)).sum)
@@ -140,12 +118,10 @@ theorem hs_onesSum6 {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.va
   | R :: Rs => hs_bind (hs_g2Sel hz ho _ _) fun s hs ↦ hs_bind (hs_onesSum6 hz ho ry Rs) fun t ht ↦
       hs_mono (hs_g2Add _ _) fun r hr ↦ by
         rw [ev2_add hr, hs, ht, List.map_cons, List.sum_cons, List.map_drop]
-
 theorem getD_map_val (M : Mem) (l : List C2) (z : C2) (j : ℕ) :
     (l.getD j z).val M = (l.map (C2.val M)).getD j (z.val M) := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[j]? <;> rfl
-
 theorem hs_pubDot6 {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val M = 1) (lo : List C2)
     (hlo : lo.length = 10) (pc : ℕ → Cell) :
     Hs c M (pubDot6 z o lo pc) (fun s ↦ ev2 M s =
@@ -164,7 +140,6 @@ theorem hs_pubDot6 {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val
     simp only [toE2Hom, RingHom.coe_mk, MonoidHom.coe_mk, OneHom.coe_mk, toE2_eqAtF, List.map_map]
     congr 1
     simp only [kG, kC2, C2.val, hz']; rfl
-
 /-- **The wiring gadget.** -/
 def wire6 (Ti : TInst6) (pubC : ℕ → Cell) (v : List C2) (a : ℕ) (gate : Cell) : BM WireOutC :=
   g2Zero (ld2 a) >>= fun z ↦ g2Const 1 (ld2 a) >>= fun o ↦
@@ -179,7 +154,6 @@ def wire6 (Ti : TInst6) (pubC : ℕ → Cell) (v : List C2) (a : ℕ) (gate : Ce
   pubDot6 z o (rf.1.take 10) (fun j ↦ pubC (pubBase Ti + j)) >>= fun pd ↦ g2Mul sel pd z >>= fun pv ↦
   onesSum6 z o rf.1 (onesOf Ti) >>= fun ones ↦ g2Add pv ones >>= fun virt ↦ g2Add srv virt >>= fun zt ↦
   g2Mul wg zt z >>= fun m ↦ g2Add rf.2 m >>= fun d ↦ g2Assert d gate >>= fun _ ↦ pure ⟨rf.1, vs, rv⟩
-
 /-- **CD-2**: `wire6` re-executes the wiring. -/
 theorem wire6_har : WireHarStmt wire6 := by
   intro Ti hok hlay pubC v hv a gate c M hg
@@ -245,5 +219,4 @@ theorem wire6_har : WireHarStmt wire6 := by
   · rw [hres.1, hres.2, hvs, hrv, hfin]; rfl
   · rw [hvs, scal, List.map_map]; rfl
   · rw [hrv, scal, List.map_map]; rfl
-
 end Lvm6.QD

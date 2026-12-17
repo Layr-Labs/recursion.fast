@@ -1,11 +1,6 @@
--- New for H6 (shape B, helper L1d): the per-copy read→seed fact of the doubled mini-bus, on copy `t`'s P17 view
--- (`viewB t q`), in the form `readdOk_of_chk6`'s `hbus` takes. Needs the run-time Boolean `capInB` (every deployed
--- cap read block lies inside the `com` region, where `viewB t` is the relocation `vB t`).
 import Lvm6PhBTabStatic
-
 /-!
 # Copy `t`'s reads read copy `t`'s seeds, on the view
-
 * `colInB`, **`capInB : Bool`** (cheap: the deployed tables' first two columns of every read table lie in
   `[9·2^20, 10·2^20)`); `capIn_of`: its meaning at each cap read `k`.
 * `mbRead_tabsB` (B stack): under `LayOk`/`M3Holds` of `V.tabsB`, copy `t`'s read row `x` of cap read `k` reads a
@@ -14,27 +9,20 @@ import Lvm6PhBTabStatic
   `M3Holds (inst LB V.tabsB tabsB_τL) () (stackOf LB (toPairB q).1 (toPairB q).2)` — exactly `readdOk_of_chk6`'s
   `hbus` at `mbPar6 layQ6`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.PhBTab
-
 open Lvm Lvm.M3 LeanVM.Protocol LeanVM.Parameters Lvm6.Node.Mb Lvm6.MbB Lvm6.NodeB Lvm6.Ty
 open Lvm6.Ty.TInst6 (comCell)
 open Lvm6.Node.Asm (comCell_main6)
-
 attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
-
 /-- A committed `C_main` column of height `2^τ` inside the `com` region. -/
 def colInB (τ : ℕ) : ColSrc → Bool
   | .com false off => decide (9 * 2 ^ 20 ≤ off) && decide (off + 2 ^ τ ≤ 10 * 2 ^ 20)
   | _ => true
-
 /-- **The run-time Boolean of the per-copy split**: every deployed read table's address and value columns lie in the
 `com` region (the P17 cap words are `com` words). -/
 def capInB : Bool :=
   V.base6.Ti.mbT.all fun t ↦ !t.seeds.isEmpty || (t.cols.take 2).all (colInB t.τ)
-
 theorem capIn_of (h : capInB = true) {k : ℕ} (hk : k < capTaus6.length) :
     (9 * 2 ^ 20 ≤ alignW P6 capTaus6[k] (wa6 k) ∧ alignW P6 capTaus6[k] (wa6 k) + 2 ^ capTaus6[k] ≤ 10 * 2 ^ 20) ∧
     (9 * 2 ^ 20 ≤ alignW P6 capTaus6[k] (wv6 k) ∧ alignW P6 capTaus6[k] (wv6 k) + 2 ^ capTaus6[k] ≤ 10 * 2 ^ 20) := by
@@ -45,20 +33,15 @@ theorem capIn_of (h : capInB = true) {k : ℕ} (hk : k < capTaus6.length) :
   simp only [QTyped.readTab, List.isEmpty_nil, Bool.not_true, Bool.false_or, List.take_succ_cons,
     List.take_zero, List.all_cons, List.all_nil, colInB, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at hm
   exact ⟨hm.1, hm.2⟩
-
 /-! ## Copy `t` on the B stack -/
-
 theorem getD_capTaus {k : ℕ} (hk : k < capTaus6.length) : capTaus6.getD k 0 = capTaus6[k] := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]; rfl
-
 theorem τ_capTaus {k : ℕ} (hk : k < capTaus6.length) : capTaus6[k] ≤ 6 :=
   mbStatic6.τle _ (List.getElem_mem hk)
-
 theorem alignW_waB {t : ℕ} (ht : t < 2) (wa : ℕ → ℕ) {k : ℕ} (hk : k < capTaus6.length) :
     alignW (parB P6 t) capTaus6[k] (waB P6 wa t k) = relW t (alignW P6 capTaus6[k] (wa k)) := by
   unfold waB; rw [getD_capTaus hk]
   exact alignW_parB P6 t (relW_align ht (τ_capTaus hk) (alignW_ok P6 ((τ_capTaus hk).trans (by decide)) _).1)
-
 /-- **Copy `t`'s reads read copy `t`'s seeds** on the B stack (L3's tables). -/
 theorem mbRead_tabsB {t : ℕ} (ht : t < 2) (qm : Column PhB.LB.nuMain) (qr : Column PhB.LB.nuRec)
     (hM : M3Holds (inst PhB.LB V.tabsB tabsB_τL) () (Lvm6.Mb.stackOf PhB.LB qm qr))
@@ -85,13 +68,10 @@ theorem mbRead_tabsB {t : ℕ} (ht : t < 2) (qm : Column PhB.LB.nuMain) (qr : Co
   rw [alignW_waB ht wa6 hk] at h1
   rw [alignW_waB ht wv6 hk] at h2
   exact ⟨i, hi, x', hx', h1, h2⟩
-
 /-! ## On the view -/
-
 theorem comCellG_B (q : Stack) {w : ℕ} (hw : w < 2 ^ 23) :
     Lvm6.Mb.comCellG PhB.LB (toPairB q).1 (toPairB q).2 false w = q w := by
   simp only [Lvm6.Mb.comCellG, toPairB, colOf, Bool.false_eq_true, if_false, dif_pos hw, Vector.getElem_ofFn]
-
 /-- A `com` block of the view is the relocated block of the B stack. -/
 theorem view_com {t : ℕ} (q : Stack) {a τ x : ℕ} (h1 : 9 * 2 ^ 20 ≤ a) (h2 : a + 2 ^ τ ≤ 10 * 2 ^ 20) (hx : x < 2 ^ τ) :
     viewB t q (a + x) = q (relW t a + x) := by
@@ -99,7 +79,6 @@ theorem view_com {t : ℕ} (q : Stack) {a τ x : ℕ} (h1 : 9 * 2 ^ 20 ≤ a) (h
   generalize 2 ^ τ = d at h2 hx'
   rw [viewB_of_vB q (vB_com t (by omega) (by omega)), relW, vB_com t h1 (by omega), Option.getD_some]
   exact congrArg q (by omega)
-
 /-- **The per-copy mini-bus fact on the view** (`readdOk_of_chk6`'s `hbus` at `mbPar6 layQ6`). -/
 theorem hbus_view (hG : capInB = true) {t : ℕ} (ht : t < 2) (q : Stack)
     (hM : M3Holds (inst PhB.LB V.tabsB tabsB_τL) () (Lvm6.Mb.stackOf PhB.LB (toPairB q).1 (toPairB q).2)) :
@@ -140,5 +119,4 @@ theorem hbus_view (hG : capInB = true) {t : ℕ} (ht : t < 2) (q : Stack)
   refine ⟨?_, ?_⟩
   · rw [comCell_main6 _ (by omega), ea, h1]
   · rw [comCell_main6 _ (by omega), ev, h2, comCell_main6 _ hS, est, Nat.add_assoc]
-
 end Lvm6.PhBTab

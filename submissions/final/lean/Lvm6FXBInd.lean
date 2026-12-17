@@ -1,36 +1,25 @@
--- Shape B at rate 1/32: the twin (namespace `Lvm6.XGB`) of `Lvm6FXGInd` with level 0 at height 23.
--- New for P17F (LEAN stream, X): the descent's machine inputs at the final shape `P17H` from the front's heap facts
--- (twin of `Lvm6XInd18`'s descent part, namespace `Lvm6.XG`): `lvRun_post`, `FrontHeap` at `ladG`, the layout numbers,
--- the levels' inputs (`lvRunD`, `glueD`, `lvRunD_0`, `glueRun`), `mach_of` and the output map `finOut`.
 import Lvm6FXBLv
 import Lvm6XInd18
-
 /-!
 # The descent's inputs at `P17H`
-
 * **`CellsOK F`**, **`FrontHeap F M cs …`** (the rows of the five commitments at `P17H`'s heights, the challenge pairs,
   the high parts, the final scalars), **`bDep = 452,984,832`** (levels 4–1 write nothing below it).
 * **`num`**, **`num_0`** (the layout at `P17H`, decided), **`lvRunD`**, **`glueD`**, **`lvRunD_0`**, **`glueRun`**,
   **`mach_of`** (`FrontHeap` for every decomposition of the log ⟹ `Mach … (LvD F) 67 bDep`).
 * **`FinOut`** (heap of `2^31` words), **`finOut`**: `finX` writes `decD U` from level 0's first 67 columns.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XGB
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev)
 open Lvm6.X
-
 /-- **The output map's fact** at `P17H` (heap of `2^31` words): from level 0's first `n₀` columns representing a
 level-0 tuple `U` of degree `≤ 2^18 + 5`, the stack `decD U` at `colB6`, with `Inv` and no output. -/
 def FinOut (fin : XIR) (L0 : LevelX) (n₀ : ℕ) : Prop :=
   ∀ (I : Array Word) (s : St) (U : Whir.Tup E2 (0 + 6)), RepAt s.M L0 (2 ^ 18 - 1 + 6) n₀ U → Inv s.M →
     s.o = #[] → 2 ^ 31 ≤ s.M.size →
     Inv (semXIR I fin s).M ∧ (semXIR I fin s).o = #[] ∧ HeapHolds (semXIR I fin s).M (Whir.decD U)
-
 /-- **A level's `LvRun`** from the start program's facts at `s1`, the transition's facts (chain, tables, `Inv`,
 output, frame `Out`) and the disjointness of the start columns and of `[regs, lo)` from the transition's writes. -/
 theorem lvRun_post (I : Array Word) (i : ℕ) (L : LevelX) (s s1 : St) {h d tb tS J : ℕ} {nc : ℕ → ℕ}
@@ -64,20 +53,16 @@ theorem lvRun_post (I : Array Word) (i : ℕ) (L : LevelX) (s s1 : St) {h d tb t
   show wK (rd (semXIR I L.tr s).M (L.colB + L.str * (2 * bitsToNat u + i') + x)) = _
   rw [hT5 _ (by omega) (hcolO _ (by omega) (by omega))]
   exact hG3 u i' x hx
-
 /-- Levels 3–1 write nothing below `bDep` (the rows of commitments 0–3 and the front's cells lie below it). -/
 def bDep : ℕ := 704643072
-
 /-- **The challenge pairs** of a level's `J` rounds at the cells `c k`. -/
 def ChOK (M : Mem) (c : ℕ → ℕ) (J : ℕ) (rs : List (Rnd E2)) : Prop :=
   ∀ k < J, rdE2 M (c k) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).1 ∧
     rdE2 M (c k + 2) = ((rs.map fun r ↦ (r.α, r.β)).getD k (0, 0)).2
-
 /-- **FrontA's cells** lie in `[regs, wB6 0)` (below every region the descent writes). -/
 def CellsOK (F : FrontA) : Prop :=
   (∀ i < 4, ∀ k < rndD i, regs ≤ F.ch i k ∧ F.ch i k + 4 ≤ wB6 0) ∧
     (∀ i < 3, regs ≤ F.hi i ∧ F.hi i + 2 * rndD i + 1 ≤ wB6 0) ∧ regs ≤ F.s ∧ F.s + 2 * (2 ^ 6 + 4) + 1 ≤ wB6 0
-
 /-- **The heap the descent starts from** for the opening's witnesses: level 0's rows (W1's `wordE true 0`), levels
 1–3's words position-major at `wB6 i`, the challenge pairs, the high parts, the final scalars at FrontA's cells. -/
 structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
@@ -100,14 +85,12 @@ structure FrontHeap (F : FrontA) (M : Mem) (cs : List (ℕ × ℕ × LeanVM.Prot
   hi1 : SclOK M (F.hi 1) 4 o1.hi
   hi2 : SclOK M (F.hi 2) 4 o2.hi
   sc : SclOK M F.s (2 ^ 6 + 4) sc
-
 /-- `ChOK.agree` (twin at `P17H`). -/
 theorem ChOK.agree {s₀ s : St} {b J : ℕ} {c : ℕ → ℕ} {rs : List (Rnd E2)} (h : ChOK s₀.M c J rs)
     (hA : Agree s₀ s b) (hc : ∀ k < J, regs ≤ c k ∧ c k + 4 ≤ b) : ChOK s.M c J rs := fun k hk ↦ by
   obtain ⟨c1, c2⟩ := hc k hk
   rw [rdE2_agree hA c1 (by omega), rdE2_agree hA (by omega) (by omega)]
   exact h k hk
-
 /-- `num` (twin at `P17H`). -/
 theorem num {i : ℕ} (h1 : 1 ≤ i) (h5 : i < 4) :
     rndD i = 4 ∧ ((gsD i).map GroupX.nr).sum = 4 ∧ 2 * 2 ^ 4 ≤ ncD i 4 ∧ 1 ≤ dD i ∧
@@ -121,7 +104,6 @@ theorem num {i : ℕ} (h1 : 1 ≤ i) (h5 : i < 4) :
     colBD i + 2 * strD i ≤ 2 ^ 31 ∧ bfD i 0 = wB6 i ∧ wB6 i + 2 * 2 ^ (ht6 i + (0 + 4)) ≤ bDep ∧
     wB6 0 ≤ wB6 i := by
   interval_cases i <;> decide +kernel
-
 /-- `num_0` (twin at `P17H`). -/
 theorem num_0 :
     (∀ k ≤ 6, regs ≤ bfD 0 k ∧ bfD 0 k + bsz 22 0 6 k ≤ 2 ^ 31 ∧ wB6 0 + 192937984 ≤ bfD 0 k ∧
@@ -132,7 +114,6 @@ theorem num_0 :
     wB6 0 + 192937984 ≤ tbD 0 ∧ tbD 0 + 2 * 6 ≤ tSD 0 ∧ tSD 0 + 2 * 6 ≤ colBD 0 ∧ regs ≤ wB6 0 ∧
     ((gsD 0).map GroupX.nr).sum = 6 ∧ 67 ≤ ncD 0 6 ∧ wB6 0 + 192937984 ≤ bDep := by
   decide +kernel
-
 /-- **Levels 1–3**: the start program's facts at `s1` and the level's word and challenges in `s` give `LvRun`. -/
 theorem lvRunD (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1 ≤ i) (h5 : i < 4) (L : LevelX)
     (hL : L = ⟨L.tr, gsD i, BD i, colBD i, strD i⟩) {h : ℕ} (hh : ht6 i = h) (hh64 : h ≤ 64)
@@ -188,7 +169,6 @@ theorem lvRunD (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1 
     (fun x hx ↦ ⟨fun k k1 k2 ↦ Or.inl (by have := (n7 k k2 k1).1; omega), Or.inl (by omega), Or.inl (by omega)⟩)
     (fun k hk ↦ by have := (n5 k hk).2.1; omega) (by norm_num) l1 l4 l2 l3 l5 l6 l7 l8 l9 n12
     (fun hL' ↦ grpsOK h1 h5 _ hM0 (by rw [n1]; exact t2) (fun r hr ↦ hL' r (by rw [n1] at hr; exact hr))) n2 n3
-
 /-- **The glue at level `i < 3`**: from level `i + 1`'s first 32 columns representing `Tc'` and the high part at
 `F.hi i`, the start columns hold `candC (kapD i) Tc' hv`; the heap outside them is kept. -/
 theorem glueD (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (hi : i < 3) (s : St) (hM : Inv s.M)
@@ -223,13 +203,11 @@ theorem glueD (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (hi : i <
     simp only [dD] at hx; rw [g0] at hx this; omega
   rw [g0]
   exact a1 u i' x hx'
-
 /-- **Level 0**: the glue's facts at `s1`, the committed rows of commitment 0 and the challenges in `s` give
 `LvRun` (X9's `tr0IR`: the expansion, the folds, the tables). -/
 theorem lvRun_size (I : Array Word) (Lv : ℕ → LevelX) (s₀ : St) : ∀ j, (lvRun I Lv s₀ j).M.size = s₀.M.size
   | 0 => rfl
   | j + 1 => by simp only [lvRun, size_sem]; exact lvRun_size I Lv s₀ j
-
 /-- **A mid level `1 ≤ i < 3`'s inputs** from the front's facts (below `bDep`, still the front's) and the next level's
 columns. -/
 theorem glueRun (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 3) {h : ℕ}
@@ -255,10 +233,8 @@ theorem glueRun (I : Array Word) (F : FrontA) (hF : CellsOK F) {i : ℕ} (h1 : 1
   exact lvRunD I F hF h1 (by omega) (LvD F i) hL rfl hh64 s _ hsz _ htrE rfl g3 g4 g1 g2
     (hW.of_frame fun x hx1 hx2 ↦ hA x (by omega) (by omega))
     (hch.agree hA fun k hk ↦ by have := hF.1 i (by omega) k (by rw [n1]; exact hk); omega)
-
 /-- `semXIR_descX6` (twin). -/
 theorem semXIR_descX6 (I : Array Word) (Lv : ℕ → LevelX) (fin : XIR) (s : St) :
     semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 4) := by
   simp only [descX6, semXIR_seq, lvRun]
-
 end Lvm6.XGB

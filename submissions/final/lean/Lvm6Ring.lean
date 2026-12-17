@@ -1,13 +1,7 @@
--- New for lvm6 (WP RS): ring switching and the stacked-claim batch as a specification of season 1's
--- DSL. The program and claims transcribe leanVM fdb317982 `crates/verifier/src/{ring_switch,lib}.rs`
--- (`ring_switch`, step 7 of `walk`, `verify_stacked_opening`); the group escape follows leanVM's
--- `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/RingSwitch.lean` (`escRet_ring_le`, `ringSpec`).
 import Lvm6RingMap
 import LvmE2VSample
-
 /-!
 # Ring switching and the stacked claim (BLUEPRINT T4', `ringSpec6`)
-
 leanVM's verifier ends its reduction phases with `ring_switch` and `verify_stacked_opening`: one
 grind, sixteen challenges `f_0..f_7, g_0..g_7`, then the batching challenge `λ₀`; the 64 slice claims
 of `q_keccak` become the ring claim `(eq_above · W, T)` on the stack, and the ring claim and the other
@@ -15,7 +9,6 @@ stack claims (the column claims, the OOD claim) are batched by `powers(λ₀, n)
 for the opening. In v6 the grind is season 1's in-challenge form: a nonce, then the first answer
 carries `powOK g` in lane 2 (`e2Sample`), and the further sixteen answers are plain draws; every value
 is the answer's lanes 0–1 (`e2OfE`).
-
 * `Claim`, `Claim.Holds`, `batch`, `block`, `ringClaim`, `stackClaim`, `ringProg`: the transcriptions.
 * **`card_stackBad_le`**: for one stack whose slices or claims are false, at most `(n + 1)·|E2|^16` of
   the `|E2|^17` challenge triples `(f, g, λ₀)` make the stack claim true, `n = |cs| + 1` claims
@@ -27,63 +20,47 @@ is the answer's lanes 0–1 (`e2OfE`).
   doom of "stack claim true, `R`"; lead `0` (the nonce is a move), the group's escape
   `grpEpsE L₀ (|cs| + 2) g = L₀ · 2^-g · (|cs| + 2)/2^128` charged at the nonce's boundary.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Ring
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Whir.Sound Lvm Lvm.E2V Finset
 open scoped ENNReal
-
 /-! ## Specification -/
-
 /-- A stack claim at `E2` (`lib.rs` `StackClaim`): the weight on the stack's point, the value. -/
 abbrev Claim : Type := (List E2 → E2) × E2
-
 /-- The claim holds of a stack `q` of `M` variables: `Σ_u W(u) · q(u) = v` over the cube. -/
 def Claim.Holds (M : ℕ) (c : Claim) (q : (Fin M → Bool) → K) : Prop :=
   ∑ u : Fin M → Bool, c.1 (List.ofFn (bitV u)) * ofK2 (q u) = c.2
-
 instance (M : ℕ) (c : Claim) (q : (Fin M → Bool) → K) : Decidable (c.Holds M q) :=
   inferInstanceAs (Decidable (_ = _))
-
 /-- `verify_stacked_opening`: weights and values combined by `powers(λ, n)`. -/
 def batch (lam : E2) (cs : List Claim) : Claim :=
   (fun x ↦ dotF (powersF lam cs.length) (cs.map fun c ↦ c.1 x),
     dotF (powersF lam cs.length) (cs.map (·.2)))
-
 /-- The block of the stack at selector bits `off` (`q_keccak`'s placement): low variables its own. -/
 def block {μ a : ℕ} (off : Fin a → Bool) (q : (Fin (μ + a) → Bool) → K) : (Fin μ → Bool) → K :=
   fun u ↦ q (Fin.append u off)
-
 /-- `lib.rs` step 7: the ring claim on the stack, `eq_above(x) · ring_weight(x[..μ])`, target
 `ring_target`. -/
 def ringClaim (μ : ℕ) (r sv off f g : List E2) : Claim :=
   (fun x ↦ eqEvalF off (x.drop μ) * ringWeight r (x.take μ) (ringCoefficients f g),
     ringTarget genE2 sv f g)
-
 /-- The opening's one claim: the ring claim first, then `cs`, batched by `λ₀ = out.2.2`. -/
 def stackClaim (μ : ℕ) (r sv off : List E2) (cs : List Claim) (out : List E2 × List E2 × E2) :
     Claim :=
   batch out.2.2 (ringClaim μ r sv off out.1 out.2.1 :: cs)
-
 /-- The group: a nonce, 17 answers (`f`, `g`, `λ₀`), `powOK g` on the first. -/
 def ringProg (g : ℕ) : VerifierProgram (List E2 × List E2 × E2) :=
   VerifierProgram.readScalar >>= fun _ ↦ VerifierProgram.sampleChallenges 17 >>= fun cs ↦
     VerifierProgram.require (powOK g (cs.headD 0)) >>= fun _ ↦
       pure ((cs.take 8).map e2OfE, ((cs.drop 8).take 8).map e2OfE, e2OfE (cs.getD 16 0))
-
 /-! ## Proof helpers: claims as defects -/
-
 /-- The defect of a claim on a stack: `Σ_u W(u) q(u) - v`. -/
 def defect (M : ℕ) (c : Claim) (q : (Fin M → Bool) → K) : E2 :=
   ∑ u : Fin M → Bool, c.1 (List.ofFn (bitV u)) * ofK2 (q u) - c.2
-
 theorem holds_iff_defect (M : ℕ) (c : Claim) (q : (Fin M → Bool) → K) :
     c.Holds M q ↔ defect M c q = 0 := by
   rw [Claim.Holds, defect, sub_eq_zero]
-
 private theorem foldl_dot_powers (lam : E2) : ∀ (l : List E2) (acc s : E2),
     (List.zipWith (· * ·) (powersFromF acc lam l.length) l).foldl (· + ·) s =
       s + acc * polyEvalF l lam
@@ -92,19 +69,15 @@ private theorem foldl_dot_powers (lam : E2) : ∀ (l : List E2) (acc s : E2),
     rw [List.length_cons, powersFromF, List.zipWith_cons_cons, List.foldl_cons,
       foldl_dot_powers lam l, polyEvalF_cons]
     ring
-
 /-- `dot(powers(λ, n), l) = Σ_j λ^j l_j`, Horner's form. -/
 theorem dotF_powersF (lam : E2) (l : List E2) : dotF (powersF lam l.length) l = polyEvalF l lam := by
   rw [dotF, powersF, foldl_dot_powers, zero_add, one_mul]
-
 theorem batch_fst (lam : E2) (cs : List Claim) (x : List E2) :
     (batch lam cs).1 x = polyEvalF (cs.map fun c ↦ c.1 x) lam := by
   rw [batch, ← dotF_powersF, List.length_map]
-
 theorem batch_snd (lam : E2) (cs : List Claim) :
     (batch lam cs).2 = polyEvalF (cs.map (·.2)) lam := by
   rw [batch, ← dotF_powersF, List.length_map]
-
 /-- **The batch's defect is the batch polynomial of the defects.** -/
 theorem defect_batch (M : ℕ) (lam : E2) (cs : List Claim) (q : (Fin M → Bool) → K) :
     defect M (batch lam cs) q = polyEvalF (cs.map fun c ↦ defect M c q) lam := by
@@ -121,7 +94,6 @@ theorem defect_batch (M : ℕ) (lam : E2) (cs : List Claim) (q : (Fin M → Bool
     rw [Finset.sum_congr rfl fun x _ ↦ e x, Finset.sum_add_distrib, ← Finset.sum_mul,
       List.map_cons, List.map_cons, polyEvalF_cons, polyEvalF_cons, ← ih, defect]
     ring
-
 theorem polyEvalF_eq_zero_of_forall (lam : E2) :
     ∀ l : List E2, (∀ x ∈ l, x = 0) → polyEvalF l lam = 0
   | [], _ => rfl
@@ -129,7 +101,6 @@ theorem polyEvalF_eq_zero_of_forall (lam : E2) :
     rw [polyEvalF_cons, polyEvalF_eq_zero_of_forall lam l fun x hx ↦ h x (by simp [hx]),
       h c (by simp)]
     ring
-
 /-- A batch polynomial with a nonzero coefficient vanishes at `|l| - 1` points at most. -/
 theorem card_polyEvalF_zero_le (l : List E2) (h : ∃ x ∈ l, x ≠ 0) :
     (univ.filter fun lam : E2 ↦ polyEvalF l lam = 0).card ≤ l.length - 1 := by
@@ -152,30 +123,22 @@ theorem card_polyEvalF_zero_le (l : List E2) (h : ∃ x ∈ l, x ≠ 0) :
       rw [Polynomial.IsRoot.def, eval_listPolyF]; exact hy))
   exact ((Finset.card_le_card hsub).trans (Multiset.toFinset_card_le _)).trans
     ((Polynomial.card_roots' _).trans (natDegree_listPolyF l))
-
 /-! ## Proof helpers: the ring claim on the stack -/
-
 section Split
-
 variable {μ a : ℕ}
-
 theorem ofFn_split {α : Type} (y : Fin (μ + a) → α) :
     List.ofFn y = List.ofFn (fun i ↦ y (Fin.castAdd a i)) ++ List.ofFn (fun j ↦ y (Fin.natAdd μ j)) :=
   List.ofFn_add
-
 theorem take_ofFn_split {α : Type} (y : Fin (μ + a) → α) :
     (List.ofFn y).take μ = List.ofFn (fun i ↦ y (Fin.castAdd a i)) := by
   rw [ofFn_split, List.take_left' (by simp)]
-
 theorem drop_ofFn_split {α : Type} (y : Fin (μ + a) → α) :
     (List.ofFn y).drop μ = List.ofFn (fun j ↦ y (Fin.natAdd μ j)) := by
   rw [ofFn_split, List.drop_left' (by simp)]
-
 theorem eqP_split (y z : Fin (μ + a) → E2) :
     eqP y z = eqP (fun i ↦ y (Fin.castAdd a i)) (fun i ↦ z (Fin.castAdd a i)) *
       eqP (fun j ↦ y (Fin.natAdd μ j)) (fun j ↦ z (Fin.natAdd μ j)) := by
   rw [eqP, eqP, eqP, Fin.prod_univ_add]
-
 /-- `eq` at two cube points is the indicator of their equality. -/
 theorem eqP_bitV {n : ℕ} (u w : Fin n → Bool) :
     eqP (bitV u : Fin n → E2) (bitV w) = if u = w then 1 else 0 := by
@@ -191,21 +154,17 @@ theorem eqP_bitV {n : ℕ} (u w : Fin n → Bool) :
     refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
     simp only [bitV]
     cases hu : u i <;> cases hw : w i <;> simp_all <;> linear_combination h2
-
 /-- A sum over the cube of `μ + a` variables, by its low and high halves. -/
 theorem sum_cube_split {M : Type} [AddCommMonoid M] (G : (Fin (μ + a) → Bool) → M) :
     ∑ u, G u = ∑ v : Fin μ → Bool, ∑ w : Fin a → Bool, G (Fin.append v w) := by
   rw [← (Fin.appendEquiv μ a).sum_comp, Fintype.sum_prod_type]
   rfl
-
 theorem bitV_append_castAdd (v : Fin μ → Bool) (w : Fin a → Bool) :
     (fun i ↦ (bitV (Fin.append v w) : Fin (μ + a) → E2) (Fin.castAdd a i)) = bitV v := by
   funext i; simp [bitV]
-
 theorem bitV_append_natAdd (v : Fin μ → Bool) (w : Fin a → Bool) :
     (fun j ↦ (bitV (Fin.append v w) : Fin (μ + a) → E2) (Fin.natAdd μ j)) = bitV w := by
   funext j; simp [bitV]
-
 /-- The ring claim's weight at a cube point: the selector times `Φ(eq(r, low))`. -/
 theorem ringClaim_cube (r : Fin μ → E2) (sv : List E2) (off : Fin a → Bool) (f g : Fin 8 → E2)
     (v : Fin μ → Bool) (w : Fin a → Bool) :
@@ -215,7 +174,6 @@ theorem ringClaim_cube (r : Fin μ → E2) (sv : List E2) (off : Fin a → Bool)
   simp only [ringClaim]
   rw [take_ofFn_split, drop_ofFn_split, bitV_append_castAdd, bitV_append_natAdd, eqEvalF_ofFn,
     eqP_bitV, ringWeight_ofFn, frobPhi_eqP]
-
 /-- **The ring claim paired with a stack** is `Σ_v Φ(eq(r, v)) q_block(v)`. -/
 theorem pair_ringClaim (r : Fin μ → E2) (sv : List E2) (off : Fin a → Bool) (f g : Fin 8 → E2)
     (q : (Fin (μ + a) → Bool) → K) :
@@ -228,7 +186,6 @@ theorem pair_ringClaim (r : Fin μ → E2) (sv : List E2) (off : Fin a → Bool)
   simp only [ringClaim_cube, ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_eq]
   simp [block]
-
 /-- The ring claim's defect: the honest value minus the target. -/
 theorem defect_ringClaim (r : Fin μ → E2) (sv : Fin 64 → E2) (off : Fin a → Bool)
     (f g : Fin 8 → E2) (q : (Fin (μ + a) → Bool) → K) :
@@ -238,11 +195,8 @@ theorem defect_ringClaim (r : Fin μ → E2) (sv : Fin 64 → E2) (off : Fin a �
         ringTarget genE2 (List.ofFn sv) (List.ofFn f) (List.ofFn g) := by
   rw [defect, pair_ringClaim, ring_complete]
   rfl
-
 end Split
-
 /-! ## Load-bearing lemmas -/
-
 /-- **Completeness**: honest slices and claims give a true stack claim at every challenge. -/
 theorem stackClaim_complete {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2) (off : Fin a → Bool)
     (cs : List Claim) (q : (Fin (μ + a) → Bool) → K) (hs : ∀ i, sliceExt (block off q) r i = sv i)
@@ -256,7 +210,6 @@ theorem stackClaim_complete {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2
   · rw [defect_ringClaim, ringTarget_eq, sub_eq_zero]
     exact Finset.sum_congr rfl fun i _ ↦ by rw [hs i]
   · exact (holds_iff_defect _ _ _).mp (hc c hc')
-
 /-- **The opening's evaluation of the ring claim's weight** is the multilinear extension of its cube
 values. -/
 theorem ringClaim_weight_mle {μ a : ℕ} (r : Fin μ → E2) (sv : List E2) (off : Fin a → Bool)
@@ -279,13 +232,10 @@ theorem ringClaim_weight_mle {μ a : ℕ} (r : Fin μ → E2) (sv : List E2) (of
   rw [Finset.sum_congr rfl fun v _ ↦ hsel v, ← Finset.mul_sum, ringWeight_mle]
   simp only [ringClaim]
   rw [take_ofFn_split, drop_ofFn_split, eqEvalF_ofFn]
-
-
 /-- A claim's weight is the multilinear extension of its cube values (what the opening evaluates
 at its point). -/
 def Claim.Mle (M : ℕ) (c : Claim) : Prop :=
   ∀ x : Fin M → E2, c.1 (List.ofFn x) = ∑ u : Fin M → Bool, c.1 (List.ofFn (bitV u)) * eqP (bitV u) x
-
 /-- **The batch keeps multilinear weights.** -/
 theorem mle_batch (M : ℕ) (lam : E2) : ∀ cs : List Claim, (∀ c ∈ cs, c.Mle M) →
     (batch lam cs).Mle M
@@ -297,7 +247,6 @@ theorem mle_batch (M : ℕ) (lam : E2) : ∀ cs : List Claim, (∀ c ∈ cs, c.M
     simp only [List.map_cons, polyEvalF_cons]
     rw [ih, hc, Finset.sum_mul, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun u _ ↦ by rw [add_mul, mul_right_comm]
-
 /-- The ring claim's weight is multilinear (`ringClaim_weight_mle`), so the stack claim's is too
 when the claims `cs` are. -/
 theorem mle_stackClaim {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2) (off : Fin a → Bool)
@@ -308,7 +257,6 @@ theorem mle_stackClaim {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2) (of
   rcases List.mem_cons.mp hc with rfl | hc
   · exact fun x ↦ ringClaim_weight_mle r _ off f g x
   · exact hcs c hc
-
 /-- The challenges of a product, split by the first coordinate. -/
 private theorem card_filter_prod_fst {α γ : Type} [Fintype α] [Fintype γ] (P : α × γ → Prop)
     [DecidablePred P] :
@@ -316,7 +264,6 @@ private theorem card_filter_prod_fst {α γ : Type} [Fintype α] [Fintype γ] (P
   rw [Finset.card_filter, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
   rw [Finset.card_filter]
-
 /-- **The field-level count behind `ringSpec6`**: for a stack whose slices or claims are false, at
 most `(|cs| + 2)·|E2|^16` of the challenge triples `(f, g, λ₀)` make the stack claim true. -/
 theorem card_stackBad_le {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2) (off : Fin a → Bool)
@@ -379,13 +326,9 @@ theorem card_stackBad_le {μ a : ℕ} (r : Fin μ → E2) (sv : Fin 64 → E2) (
     _ ≤ (2 ^ 128) ^ 16 * cs.length + 2 * (2 ^ 128) ^ 15 * 2 ^ 128 :=
         Nat.add_le_add_left (Nat.mul_le_mul_right _ hbad) _
     _ = (cs.length + 2) * (2 ^ 128) ^ 16 := by ring
-
 /-! ## The group in the DSL -/
-
 section Dsl
-
 variable {β : Type}
-
 /-- A doom postcondition read at the base history: along a run with no commitment the candidates
 do not change (`Stable`). -/
 theorem escRet_doomed_stable {α : Type} {C : List Ev → Set β} (hst : Stable C)
@@ -413,11 +356,9 @@ theorem escRet_doomed_stable {α : Type} {C : List Ev → Set β} (hst : Stable 
     split
     · exact escRet_doomed_stable hst A' h₀ _ _ (by rw [commits_append_query, hl])
     · rfl
-
 /-- The 17 answers as `E2` challenges `(f, g, λ₀)`. -/
 def outOf (c : Fin 17 → E) : (Fin 8 → E2) × (Fin 8 → E2) × E2 :=
   (fun i ↦ e2OfE (c ⟨i, by omega⟩), fun j ↦ e2OfE (c ⟨8 + j, by omega⟩), e2OfE (c 16))
-
 theorem ringOut_ofFn (c : Fin 17 → E) :
     ((((List.ofFn c).take 8).map e2OfE, (((List.ofFn c).drop 8).take 8).map e2OfE,
         e2OfE ((List.ofFn c).getD 16 0)) : List E2 × List E2 × E2) =
@@ -430,7 +371,6 @@ theorem ringOut_ofFn (c : Fin 17 → E) :
     intro i h1 h2
     simp [outOf]
   · simp [outOf]
-
 /-- **The product-set count of the group**: the accepted answer lists whose challenges lie in `B`
 are at most `2^(64-g) · |K|^16 · |B|`. -/
 theorem card_powOK_outOf_le {g : ℕ} (hg : g ≤ 64)
@@ -489,12 +429,10 @@ theorem card_powOK_outOf_le {g : ℕ} (hg : g ≤ 64)
   calc _ ≤ Y.card * Ks.card := h1
     _ ≤ (univ.filter B).card * (2 ^ (64 - g) * (2 ^ 64) ^ 16) := Nat.mul_le_mul hY hK
     _ = _ := by ring
-
 private theorem two_inv_pow_mul_two_pow (m n : ℕ) :
     (2 : ℝ≥0∞)⁻¹ ^ (m + n) * 2 ^ m = 2⁻¹ ^ n := by
   rw [pow_add, mul_comm ((2 : ℝ≥0∞)⁻¹ ^ m), mul_assoc, ← mul_pow,
     ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top, one_pow, mul_one]
-
 /-- The group's escape in the certificate's units. -/
 private theorem escape_arith (L n g : ℕ) (hg : g ≤ 64) :
     (Fintype.card E : ℝ≥0∞)⁻¹ ^ 17 *
@@ -510,7 +448,6 @@ private theorem escape_arith (L n g : ℕ) (hg : g ≤ 64) :
   calc _ = (L : ℝ≥0∞) * (n * (((2 : ℝ≥0∞) ^ 192)⁻¹ ^ 17 *
           (2 ^ (64 - g) * (2 ^ 64) ^ 16 * (2 ^ 128) ^ 16))) := by ring
     _ = _ := by rw [key]; ring
-
 /-- **T4' (`ringSpec6`)**: the group of a nonce and 17 answers turns doom of "the 64 slice claims
 and the claims `cs` are true, and `R`" into doom of "the stack claim is true, and `R`"; lead `0`,
 the group's escape `L₀ · 2^-g · (|cs| + 2)/2^128` charged at the nonce's boundary. -/
@@ -560,7 +497,6 @@ theorem ringSpec6 {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} 
       simp only [G, VerifierProgram.require]
       split_ifs <;> simp_all [VerifierProgram.bind, VerifierProgram.retExp]
     rw [hin, retExp_sampleN]
-    -- each accepted bad answer list is bad for some candidate
     have hcover : ∀ f : Fin 17 → E, G (List.ofFn f) ≤ ∑ q ∈ hfin.toFinset,
         (if powOK g (f 0) ∧ A' (List.ofFn (outOf f).1, List.ofFn (outOf f).2.1, (outOf f).2.2) q
           then 1 else 0 : ℝ≥0∞) := by
@@ -578,7 +514,6 @@ theorem ringSpec6 {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} 
             ℝ≥0∞)) (fun _ _ ↦ zero_le) (hfin.mem_toFinset.2 hq))
         rw [if_pos ⟨hp, hA⟩]
       · exact zero_le
-    -- one candidate's count
     have hone : ∀ q ∈ C h₀, (univ.filter fun f : Fin 17 → E ↦ powOK g (f 0) ∧
         A' (List.ofFn (outOf f).1, List.ofFn (outOf f).2.1, (outOf f).2.2) q).card ≤
           2 ^ (64 - g) * (2 ^ 64) ^ 16 * ((cs.length + 2) * (2 ^ 128) ^ 16) := by
@@ -619,7 +554,5 @@ theorem ringSpec6 {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} 
           exact_mod_cast hcard h₀
       _ = grpEpsE L₀ (cs.length + 2) g := escape_arith L₀ (cs.length + 2) g hg
   exact ⟨(doomRead hst A he).bind' fun _ ↦ Spec.ofNoMove hnm.noMove he1 hesc⟩
-
 end Dsl
-
 end Lvm6.Ring

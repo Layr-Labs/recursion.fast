@@ -1,34 +1,21 @@
--- New for H6 (L2, shape B): the shape-B front on the machine: the chain scan over `msgsB` realises the first-match
--- chain (`chainB_sem`), and after the three parses and `frontIRB` the four commitments' rows sit at `wBB i` and the
--- chain's answers at `ansB + 4p` (`front_semB`); with the replayed history (`front_histB`), the rows are the history's
--- commitments and the answer cells its samples (`front_heapB`). Twins of `Lvm6XChain`/`Lvm6FXFront`/`Lvm6FXGFront`.
 import Lvm6XBHist
-
 /-!
 # The front at shape B on the machine
-
 * `tabEntB_length`, `tabB_getD`, `msgB_ok`, `msgB_cap`, `fsQB_data`, `stateIn_fsQB`, `tabWB`, **`chainB_sem`**.
 * `readGB_sem`; `frontStB`, `hasOut_frontIRB`, `read_stepB`, **`front_semB`**, **`front_heapB`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T Lvm6.FD
 open Lvm6.X
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open LeanVM.Parameters (E2 e2OfE)
-
 /-- The static facts of B's chain, as one proposition. -/
 abbrev ChainOKB : Prop := msgsB.all msgOkB = true ∧ nChB = 675 ∧ pzB < 2 ^ 32
-
 theorem tabEntB_length (p : ℕ) : (tabEntB p).length = 4 := by unfold tabEntB; split <;> rfl
-
 theorem tabB_getD {p k : ℕ} (hp : p ≤ nChB) (hk : k < 4) :
     (tabB).getD (4 * p + k) 0 = (tabEntB p).getD k 0 :=
   getD_flatMap4 (tabEntB) (tabEntB_length) _ p k (by omega) hk
-
 theorem msgB_ok (hok : ChainOKB) {p : ℕ} (hp0 : 0 < p) (hpN : p < nChB) :
     (msgB p).1 % 8 = 0 ∧ (msgB p).2 % 8 = 0 ∧ (msgB p).1 + (msgB p).2 ≤ pzB ∧
       32 + (msgB p).2 ≤ queryCap := by
@@ -37,7 +24,6 @@ theorem msgB_ok (hok : ChainOKB) {p : ℕ} (hp0 : 0 < p) (hpN : p < nChB) :
   rw [msgB, List.getD_eq_getElem _ _ hl]
   simp only [msgOkB, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
-
 theorem msgB_cap (hok : ChainOKB) (p : ℕ) : 32 + (msgB p).2 ≤ queryCap := by
   rw [msgB]
   by_cases h : p - 1 < (msgsB).length
@@ -46,13 +32,11 @@ theorem msgB_cap (hok : ChainOKB) (p : ℕ) : 32 + (msgB p).2 ≤ queryCap := by
     simp only [msgOkB, Bool.and_eq_true, decide_eq_true_eq] at h'
     exact h'.2
   · rw [List.getD_eq_default _ _ (by omega)]; decide
-
 theorem fsQB_data {π : Proof} (p : ℕ) (hp0 : 0 < p) (d : Digest) :
     (fsQB π p d).data.toList =
       d.toList ++ (π.extract (msgB p).1 ((msgB p).1 + (msgB p).2)).data.toList := by
   rw [fsQB, if_neg (by omega), ByteArray.data_append, Array.toList_append]
   rfl
-
 /-- Every query after `q₀` carries its state. -/
 theorem stateIn_fsQB (hok : ChainOKB) (π : Proof) {p : ℕ} (hp0 : 0 < p) (d : Digest) :
     stateIn (fsQB π p d) = some d := by
@@ -70,7 +54,6 @@ theorem stateIn_fsQB (hok : ChainOKB) (π : Proof) {p : ℕ} (hp0 : 0 < p) (d : 
   refine congrArg some (Vector.ext fun i hi => ?_)
   rw [Vector.getElem_ofFn, List.getD_eq_getElem _ _ (by omega), List.getElem_of_eq hd,
     List.getElem_append_left (by simp; omega), Vector.getElem_toList]
-
 /-- **The table realises the chain's targets** on every proof of the shape's size. -/
 theorem tabWB (hok : ChainOKB) (c : Digest) (π : Proof) (L : Log) (hs : π.size = pzB) :
     TabW (extractorInput c π L).toArray (fsQB π) (nChB) (tabB) := by
@@ -108,9 +91,7 @@ theorem tabWB (hok : ChainOKB) (c : Digest) (π : Proof) (L : Log) (hs : π.size
         show 5 + 8 * a / 8 + (j - 4) = 5 + (a + (j - 4)) by omega,
         tape_getD_proof c π L (by rw [hs]; omega), ← List.getD_eq_getElem _ 0,
         extract_words π (by rw [hs]; omega) (by omega)]
-
 /-! ## The scan at a shape -/
-
 /-- **`chain6_sem`**: on a proof of the shape's size and a log with no state hit, the scan's answers at
 `ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
 theorem chainB_sem (hok : ChainOKB) (c : Digest) (π : Proof) (L : Log)
@@ -133,8 +114,6 @@ theorem chainB_sem (hok : ChainOKB) (c : Digest) (π : Proof) (L : Log)
   have hg : (scanC (fsQB π) (nChB) zeroDL L).2.2.getD p default = a := by
     rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
   rw [chainB, hans p hpl m hm, hg]
-
-
 /-- **The reads of level `i` at shape B compute the committed rows** (`readG_sem`'s twin with `occB`). -/
 theorem readGB_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
     (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8 = pL)
@@ -167,25 +146,18 @@ theorem readGB_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (h
     (by have := occB_le i; omega) hcap hwB (by simpa using hwB2)
   simp only [Nat.zero_add] at r
   exact r
-
 /-! ## The machine -/
-
 /-- **The state after the three parses and the shape-B front** (`preOutB frontIRB descB inp` runs `descB` from it). -/
 def frontStB (inp : List Word) : St :=
   semXIR inp.toArray frontIRB (semXIR inp.toArray (parseIR pzB) (semXIR inp.toArray (parseIR pzG)
     (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length)))))
-
 theorem preOutB_eq (descB : XIR) (inp : List Word) :
     preOutB frontIRB descB inp = semXIR inp.toArray descB (frontStB inp) := rfl
-
 theorem hasOut_frontIRB : hasOut frontIRB = false := by
   simp only [frontIRB, readsIRB, readGB, chainB, chainIR, hasOut, hasOut_storesIR]
   decide
-
 section Machine
-
 variable {c : Digest} {π : Proof} {L : Log}
-
 /-- One level's reads at shape B from a state that holds the index. -/
 theorem read_stepB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (s : St) (hM : Inv s.M)
@@ -218,7 +190,6 @@ theorem read_stepB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (by simp [bXB]) (by simp [pLB]) c π L (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
     (capOf6_length _ _ _) n2 hcap n3 n4
   exact ⟨r1, r2, fun a ha => (r3 a ha).trans (hX₂ a ha), r4, by rw [size_sem, hsz₂]⟩
-
 /-- **The front's machine facts at shape B**: after both parses and the front, `Inv`, no output, the five levels'
 rows at `wBB i`, the chain's answers at `ansB + 4p`. -/
 theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
@@ -255,7 +226,6 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   have hlog := log_le_input c π L
   have hsz : bXB + L.length + L.length ≤ s₀.M.size := by
     rw [hz₀]; simp only [mem6, bXB, mpwX]; omega
-  -- the index, the chain
   have hM₁ := inv_sem (extractorInput c π L).toArray (wf_idxIR4 bXB pLB) hM₀
   have hz₁ := size_sem (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀
   obtain ⟨cA, cK⟩ := chainB_sem chainOKB c π L hs hq ht hS _ hM₁
@@ -270,7 +240,6 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     cK _ (by simp only [regs, bXB]; omega) (Or.inr (by simp only [chEnd, bXB]; omega))
   generalize semXIR (extractorInput c π L).toArray (chainB)
     (semXIR (extractorInput c π L).toArray (idxIR4 bXB pLB) s₀) = s₂ at cA cK hM₂ hz₂ hX₂ ⊢
-  -- the four reads
   obtain ⟨a0, f0, x0, m0, z0⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 0) (by norm_num) s₂ hM₂ hz₂ hX₂
   generalize semXIR (extractorInput c π L).toArray (readGB 0 bXB pLB (capWB 0) (wBB 0)) s₂ = t0
     at a0 f0 x0 m0 z0 ⊢
@@ -283,7 +252,6 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   obtain ⟨a3, f3, -, m3, -⟩ := read_stepB hs hq ht s₀ hM₀ hsz (i := 3) (by norm_num) t2 m2 z2 x2
   generalize semXIR (extractorInput c π L).toArray (readGB 3 bXB pLB (capWB 3) (wBB 3)) t2 = t3
     at a3 f3 m3 ⊢
-  -- below `wBB k`, the later reads keep the heap
   have k1 : ∀ y, regs ≤ y → y < wBB 1 → rd t3.M y = rd t0.M y := fun y hy hy' => by
     rw [f3 y hy (Or.inl (by simp only [wBB] at hy' ⊢; omega)),
       f2 y hy (Or.inl (by simp only [wBB] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
@@ -315,10 +283,7 @@ theorem front_semB (hs : π.size = pzB) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     have hr : regs ≤ ansB + 4 * p + m := by simp only [ansB, regs]; omega
     rw [k1 _ hr (by simp only [wBB] at hy ⊢; omega), f0 _ hr (Or.inl hy)]
     exact cA p hp a ha m hm
-
-
 end Machine
-
 /-- **The shape-B front on the history** (`front6_heap`'s twin): on a `pzB`-byte proof whose `schemeBU` replay
 returns `(x, h)` for a program following B's operations: `Inv`, no output, the four commitments' rows at `wBB i`, the
 history's samples at the chain's answer cells. -/
@@ -358,6 +323,4 @@ theorem front_heapB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierP
     rw [w0, show ansB + 4 * (j + 2) + 1 = ansB + 4 * (j + 2) + 1 from rfl, w1,
       wK_packBytes6 _ (by omega), wK_packBytes6 _ (by omega)]
     rfl
-
-
 end Lvm6.XB

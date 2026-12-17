@@ -1,42 +1,30 @@
--- New for P17H (LEAN stream, V goal 1): the magic-parametrized walk scheme and its executable driver `VS6M`
--- (`VS6_eq`/`replay_refines` at a magic `m`; at `m := magic6` they are today's).
 import Lvm6P17FV
 import Lvm6VReplay
 import Lvm6VS1Drv
-
 /-!
 # The walk scheme at a magic
-
 * **`V.scheme6VM m sh vk dec`**: `scheme6V` with the header check at the magic `m` (`scheme6VM_magic6`).
 * **`V.schemePM m sh vk prog`**: `schemeP`'s form (the program `prog` in place of the walk).
 * **`V.VS6M_eq`**: the fast driver at the magic `m` is the compiled walk scheme at `m` (`VS6_eq`'s proof through
   `walkH_eq`). **`V.VS6M_refines`** on every log.
 * **`V.replay_refinesM`**: the walk with the decision "replay `prog`" refines `prog` (`replay_refines`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
 /-- **The walk scheme at the magic `m`**: `scheme6V` with `ok` the header check `hdrOkWithM m`. -/
 def scheme6VM (m : List UInt8) (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) : Scheme :=
   { scheme6V sh vk dec with ok := fun c x => hdrOkWithM m leafStmt nodeStmt sh.nStar vk c ⟨x.toArray⟩ }
-
 /-- At today's magic the scheme is `scheme6V`. -/
 theorem scheme6VM_magic6 (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) :
     scheme6VM magic6 sh vk dec = scheme6V sh vk dec := rfl
-
 /-- **The scheme at the magic `m` with the program `prog`** in place of the walk (`schemeP`'s form). -/
 def schemePM (m : List UInt8) (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) : Scheme :=
   { scheme6VM m sh vk (fun x acc => replay (prog x) acc.reverse) with P := prog }
-
 /-- At today's magic it is `schemeP`. -/
 theorem schemePM_magic6 (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) :
     schemePM magic6 sh vk prog = schemeP sh vk prog := rfl
-
 /-- **The fast driver at the magic `m` is the compiled walk scheme at `m`**, for every decision whose executable
 form agrees with it on the transcript read off `π` (`VS6_eq` at a magic). -/
 theorem VS6M_eq (m : List UInt8) (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool)
@@ -88,21 +76,16 @@ theorem VS6M_eq (m : List UInt8) (sh : VShape) (vk : Digest) (dec : List UInt8 �
       rw [hF, isEmpty_drop_bl]
     · rw [if_neg hok, if_neg hok]
   · rw [if_neg h, if_neg h]
-
 /-- **On every log** the fast driver at the magic `m` and the compiled walk scheme at `m` agree. -/
 theorem VS6M_refines (m : List UInt8) (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool)
     (F : ByteArray → List NV → Bool)
     (hF : ∀ π acc, F π acc = dec ((bl π).take (hdrLen sh)) (acc.map (NV.val π))) (L : Log) (c : Digest)
     (π : Proof) : (VS6M m sh F vk c π).runLog L = ((scheme6VM m sh vk dec).V c π).runLog L := by
   rw [VS6M_eq m sh vk dec F hF]
-
 end Lvm6.V
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
 /-- **The walk at the magic `m` refines every program** (`replay_refines` at a magic). -/
 theorem replay_refinesM (m : List UInt8) (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool)
     (Lg : Log) (c : Digest) (π : Proof)
@@ -142,5 +125,4 @@ theorem replay_refinesM (m : List UInt8) (sh : VShape) (vk : Digest) (prog : Lis
           exact rsim_walk (scheme6VM m sh vk (fun x acc => replay (prog x) acc.reverse)) Lg (prog x) sh.levs
             sh.sched _ (kgood_final _ Lg (prog x)) [] [] (prog x) _ _ [] [] body (fun _ => rfl) h
     · simp at h
-
 end Lvm6.V

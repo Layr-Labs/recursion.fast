@@ -1,14 +1,6 @@
--- New for lvm6 (WP W2, X6b's F-X6b-2/F-X6b-3). The fold rounds with the extractor's facts carried as a
--- separate conjunct, with or without the opening's doom: the pair avoids the MCA exceptional set of the
--- round's word (`NoExc`, X4's `GoodL` per round) and the claim goes back through the fold (`ClaimBack`,
--- the backward step of the descent). Both are priced at W1's existing per-round count `N` (`RoundOK`):
--- `lem:fold-list`'s count already covers the exceptional pairs (X6b's `card_foldBadR_union_le` and
--- `foldEsc_subset_foldBadR`, `lvm6/X6b` 139c94d1, ported here under W1 names), so the ledger is unchanged.
 import Lvm6WhirFinal
-
 /-!
 # The fold rounds with the extractor's conjunct (W2)
-
 * `NoExc dom Q d A α β`: `(α, β) ∉ excSet(G, F; d, A)` for the halves of `Q` (X4's `GoodL`, one round).
 * `ClaimBack dom Q W σ A d α β u₀ w c₀ c₁`: every tuple of degree `≤ d` agreeing with the fold on `≥ A`
   columns and satisfying the folded claim has a near tuple of `Q` on that agreement set satisfying `(W, σ)`.
@@ -27,20 +19,14 @@ import Lvm6WhirFinal
 * `GoodLv`: X4's `GoodL` shape (start agreement `a`, round `s` of `j` at `a − (j − 1 − s)`) on `Rnd`s;
   **`goodRs_goodLv`**: `GoodRs` at W1's thresholds gives `GoodLv` at the level's last threshold.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner Polynomial
 open scoped ENNReal
-
 /-! ## The count (after X6b's `Lvm6XDescW`) -/
-
 section Price
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι]
   [Fintype ρ]
-
 omit [DecidableEq F] [DecidableEq ι] in
 open Classical in
 /-- `foldBadR` grows with its predicate. -/
@@ -51,7 +37,6 @@ theorem foldBadR_mono (dom : ι ↪ F) (f g : ρ → ι → F) (A d : ℕ) (Λ�
   rw [foldBadR, mem_filter] at ht ⊢
   obtain ⟨hu, P, hP, hn, hc⟩ := ht
   exact ⟨hu, P, hP, fun p hp ↦ h p (hn p hp), hc⟩
-
 /-- **`lem:fold-list` with the exceptional pairs** (X6b's `card_foldBadR_union_le`): `card_foldBadR_le`'s count
 also covers `excSet(g, f)`. -/
 theorem card_foldBadR_exc_le (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ}
@@ -131,7 +116,6 @@ theorem card_foldBadR_exc_le (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ
         gcongr
         exact (card_filter_le _ _).trans (card_pairList_le_jl dom f g (A - 1) d hgap)
     _ = _ := by ring
-
 omit [DecidableEq F] [DecidableEq ι] in
 /-- A higher threshold has fewer exceptional pairs. -/
 theorem excSet_anti (dom : ι ↪ F) (f g : ρ → ι → F) {d A A' : ℕ} (h : A ≤ A') :
@@ -140,25 +124,18 @@ theorem excSet_anti (dom : ι ↪ F) (f g : ρ → ι → F) {d A A' : ℕ} (h :
   rw [mem_excSet] at hp ⊢
   obtain ⟨P, hP, hA, hw⟩ := hp
   exact ⟨P, hP, h.trans hA, hw⟩
-
 end Price
-
 /-! ## The round's facts -/
-
 section Facts
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n m : ℕ} (dom : Fin n ↪ F)
-
 /-- **The round's MCA condition** (X4's `GoodL`, one round): `(α, β)` is not exceptional for the halves
 `G = Q(1, ·)`, `F = Q(0, ·)` of `Q` at threshold `A`. -/
 def NoExc (Q : Wd F n (m + 1)) (d A : ℕ) (α β : F) : Prop :=
   (α, β) ∉ excSet dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d A
-
 omit [DecidableEq F] in
 theorem NoExc.mono {Q : Wd F n (m + 1)} {d A A' : ℕ} {α β : F} (h : NoExc dom Q d A α β) (hA : A ≤ A') :
     NoExc dom Q d A' α β :=
   fun hm ↦ h (excSet_anti dom _ _ hA hm)
-
 /-- **The claim goes back through the fold**: every tuple of degree `≤ d` agreeing with the fold on `≥ A`
 columns and satisfying the folded claim has a near tuple of `Q` on that agreement set (`NearT`: degree `≤ d`,
 agreement loss one) satisfying `(W, σ)`. -/
@@ -167,15 +144,12 @@ def ClaimBack (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (A d
   ∀ P : Tup F m, DegLE d P → A ≤ (agree dom P (foldQ dom α β Q)).card →
     foldFn W α P = foldClaim σ α β u₀ w c₀ c₁ →
     ∃ T, NearT dom Q d (agree dom P (foldQ dom α β Q)) T ∧ W T = σ
-
 /-- **The extractor's facts of a round** `r` on the word `Q` with the claim `(W, σ)` at threshold `A`. -/
 abbrev RGood (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (A d : ℕ) (r : Rnd F) : Prop :=
   NoExc dom Q d A r.α r.β ∧ ClaimBack dom Q W σ A d r.α r.β r.u₀ r.w r.c₀ r.c₁
-
 /-- The violating pairs (the predicate of `foldBadR` whose complement is `ClaimBack`). -/
 def violP (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (p : Tup F m × Tup F m) : Prop :=
   (W ∘ₗ inlT) p.1 + (W ∘ₗ inrT) p.2 ≠ σ
-
 omit [DecidableEq F] in
 theorem claimBack_of_not_mem (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (A d : ℕ)
     (u₀ w c₀ c₁ : F) (t : F × F)
@@ -195,7 +169,6 @@ theorem claimBack_of_not_mem (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F
     simpa only [LinearMap.coe_comp, Function.comp_apply] using heq
   · rw [ClaimHolds, ← foldClaim, ← hc, foldFn_apply]
     simp only [LinearMap.coe_comp, Function.comp_apply]
-
 omit [DecidableEq F] in
 /-- W1's round escape is among `lem:fold-list`'s relativised pairs (X6b's `foldEsc_subset_foldBadR`). -/
 theorem foldEsc_sub_foldBadR (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (A d : ℕ)
@@ -214,7 +187,6 @@ theorem foldEsc_sub_foldBadR (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F
   · exact hpull hag _ (nearT_joinT dom (P := p.1) (G := p.2) hnear)
   · rw [ClaimHolds, ← foldClaim, ← hc, foldFn_apply]
     simp only [LinearMap.coe_comp, Function.comp_apply]
-
 open Classical in
 /-- **The round's bad pairs, with or without doom** (the escape set `foldBadR ∪ excSet`): at most `N`. With
 `b = true` this is X6b's `card_foldEsc_union_excSet_le` plus `ClaimBack`; with `b = false` it needs no
@@ -280,16 +252,11 @@ theorem card_rbad_le {d : ℕ} {p : RoundPar} (hp : RoundOK (Fintype.card F) n d
       · exact huv.1
       · exact huv.2
   exact_mod_cast (Nat.cast_le.mpr hinj).trans hS
-
 end Facts
-
 /-! ## The rounds with the conjunct -/
-
 section Rounds
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (I : ChalIface F) {n m : ℕ} (dom : Fin n ↪ F)
   {εmax : ℝ≥0∞}
-
 /-- **One fold round with the extractor's conjunct** (`b = true`: `roundSpecJ`'s doom as well): from `J` (and,
 when `b`, `TViol` at `A − 1`) to `J`, (when `b`) the doom at `A`, and **`RGood` unconditionally**; the escape
 is `eRound g p`, as `roundSpecJ`'s. -/
@@ -326,7 +293,6 @@ noncomputable def roundSpecU (J : List (ℕ × ℕ × Word) → Prop) (b : Bool)
         RGood dom (Qf (commits h)) W σ p.A d r)
       ⟨u₀, w, c₀, c₁, v.getD 0 0, v.getD 1 0⟩).mono (fun h hG ↦ hG) (fun _ _ h ↦ h) le_rfl le_rfl
       le_rfl
-
 /-- **The extractor's facts of a level's rounds**: round `s ∈ [t, t + j)` at threshold `Ar s` on the word folded
 by the earlier rounds, with the claim folded likewise (`RGood`, first round first). -/
 def GoodRs (Ar : ℕ → ℕ) (d : ℕ) : (j t : ℕ) → List (Rnd F) → Wd F n (m + j) → (Tup F (m + j) →ₗ[F] F) →
@@ -338,7 +304,6 @@ def GoodRs (Ar : ℕ → ℕ) (d : ℕ) : (j t : ℕ) → List (Rnd F) → Wd F 
         (foldFn W (rs.headD default).α)
         (foldClaim σ (rs.headD default).α (rs.headD default).β (rs.headD default).u₀ (rs.headD default).w
           (rs.headD default).c₀ (rs.headD default).c₁)
-
 omit [DecidableEq F] in
 theorem goodRs_succ (Ar : ℕ → ℕ) (d j t : ℕ) (rs : List (Rnd F)) (Q : Wd F n (m + (j + 1)))
     (W : Tup F (m + (j + 1)) →ₗ[F] F) (σ : F) :
@@ -347,7 +312,6 @@ theorem goodRs_succ (Ar : ℕ → ℕ) (d j t : ℕ) (rs : List (Rnd F)) (Q : Wd
         (foldFn W (rs.headD default).α)
         (foldClaim σ (rs.headD default).α (rs.headD default).β (rs.headD default).u₀ (rs.headD default).w
           (rs.headD default).c₀ (rs.headD default).c₁) := Iff.rfl
-
 /-- **The fold rounds of a level with the extractor's conjunct**: `roundsSpecJ` with its doom under `b = true`,
 and `GoodRs` at W1's thresholds `(par s).A` **unconditionally**; escapes as `roundsSpecJ`'s. -/
 noncomputable def roundsSpecU (J : List (ℕ × ℕ × Word) → Prop) (b : Bool) (g : ℕ) (hg : g ≤ I.gmax) {d : ℕ}
@@ -386,9 +350,7 @@ noncomputable def roundsSpecU (J : List (ℕ × ℕ × Word) → Prop) (b : Bool
             GoodRs dom (fun s ↦ (par s).A) d (j + 1) t rs (Qf (commits h)) W σ)
           (r :: rs)).mono (fun _ hv ↦ ⟨hv.1.1, hv.2.1, (goodRs_succ dom _ d j t (r :: rs) _ W σ).2
             ⟨hv.1.2, hv.2.2⟩⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-! ## X4's `GoodL` shape -/
-
 /-- **X4's `GoodL` on rounds**: start agreement `a`, round `s` of `j` outside the exceptional pairs at
 threshold `a − (j − 1 − s)` (first round first). `GoodL d dom j (rs.map fun r ↦ (r.α, r.β)) Q a` is this
 (`List.headD` of the map is the map of `headD`; `default : Rnd F` has `α = β = 0`). -/
@@ -397,7 +359,6 @@ def GoodLv (d : ℕ) : (j : ℕ) → List (Rnd F) → Wd F n (m + j) → ℕ →
   | j + 1, rs, Q, a =>
     GoodLv d j rs.tail (foldQ dom (rs.headD default).α (rs.headD default).β Q) a ∧
       NoExc dom Q d (a - j) (rs.headD default).α (rs.headD default).β
-
 omit [DecidableEq F] in
 /-- **`GoodRs` gives X4's `GoodL`** whenever every round's threshold is at most the level's start agreement
 less the rounds after it. -/
@@ -413,7 +374,6 @@ theorem goodRs_goodLv {Ar : ℕ → ℕ} {d : ℕ} : ∀ (j t : ℕ) (rs : List 
       omega
     · have := hA t le_rfl (by omega)
       omega
-
 /-- Thresholds increasing by at least one per round. -/
 theorem add_le_of_step {Ar : ℕ → ℕ} {t j : ℕ}
     (hstep : ∀ s, t ≤ s → s + 1 < t + j → Ar s + 1 ≤ Ar (s + 1)) :
@@ -424,7 +384,6 @@ theorem add_le_of_step {Ar : ℕ → ℕ} {t j : ℕ}
     have := hstep (s + k) (by omega) (by omega)
     rw [show s + (k + 1) = s + k + 1 by omega]
     omega
-
 omit [DecidableEq F] in
 /-- **At the level's last threshold**: with W1's thresholds increasing by at least one per round, `GoodRs`
 gives X4's `GoodL` at start agreement `Ar (t + j − 1)` (W1's `aOut` for `j > 0`). -/
@@ -435,7 +394,6 @@ theorem goodRs_goodLv_last {Ar : ℕ → ℕ} {d j t : ℕ}
   goodRs_goodLv dom j t rs Q W σ _ (fun s h1 h2 ↦ by
     have := add_le_of_step hstep (t + j - 1 - s) s h1 (by omega)
     rwa [show s + (t + j - 1 - s) = t + j - 1 by omega] at this) hG
-
 /-- W1's chain (`(par s).A ≤ (par (s + 1)).A − 1`) with `RoundOK` (so `2 ≤ A`) is a step of at least one. -/
 theorem step_of_chain {q d : ℕ} {par : ℕ → RoundPar} {t j : ℕ}
     (hpar : ∀ s, t ≤ s → s < t + j → RoundOK q n d (par s))
@@ -450,15 +408,10 @@ theorem step_of_chain {q d : ℕ} {par : ℕ → RoundPar} {t j : ℕ}
     rw [this] at hp
     simp at hp
   omega
-
 end Rounds
-
 /-! ## The level transitions and the final level (F-X6b-3) -/
-
 section Trans
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n n' m' : ℕ} (L : TailIface F n n' m')
-
 /-- **The transition fact** at a level's query group `(v, λ)` (F-X6b-3): every member `U` of the next level's
 list (degree `≤ d'`, agreement `≥ A'` with the next word `g`) satisfying the glued claim has a zero discrepancy
 (`W (φ U) = σ`, `ood z U = y`, `φ U` = `f − hp` at the positions) and its candidate `cand hi U` agrees with the
@@ -469,7 +422,6 @@ def TailBack (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ y : F
     glued L W z lam (L.pos v) U = gluedC σ y lam (qVals L f hi (L.pos v)) →
     coefQ L W σ y z (L.pos v) (qVals L f hi (L.pos v)) U = 0 ∧
       A ≤ (agree L.dom (L.cand hi U) f).card
-
 open Classical in
 /-- **The transition's bad values** (no doom; the OOD group's `OodOK` only): at most `card_qryBad_le`'s count. A
 member with a nonzero discrepancy has at most `t + 1` roots `λ`; members with zero discrepancy share the OOD
@@ -588,7 +540,6 @@ theorem card_tbad_le (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (
         push_cast
         ring
     _ ≤ _ := by gcongr
-
 /-- **The final level's agreement** (F-X6b-3 at `P^fin`): W1's position fact and the row check (every
 position in the agreement of the final polynomial with the folded word) give agreement `≥ A`. -/
 theorem agree_of_posOK {Fv : FinIface F n} {A : ℕ} {P : Tup F 0}
@@ -597,7 +548,5 @@ theorem agree_of_posOK {Fv : FinIface F n} {A : ℕ} {P : Tup F 0}
   by_contra hlt
   obtain ⟨k, hk⟩ := h (by omega)
   exact hk (hin k)
-
 end Trans
-
 end Lvm6.Whir

@@ -1,13 +1,8 @@
--- New for lvm6 (WP LEN, F-X8b-1): the bytes an accepting compiled run consumes, counted from the
--- operations the program follows (`Follows`) with each operation's width.
 import Lvm6AsmProg
-
 /-!
 # The body length of an accepting run (LEN)
-
 `Follows p os` fixes the kinds of the transcript operations but not how many positions a query
 opens. Here:
-
 * **`QLen t p`**: every query of `p` to commitment `i` opens `t i` positions. A program following an
   operation list without openings has it for every `t` (`qlen_of_follows`); it composes through
   `bind` (`QLen.bind`).
@@ -19,15 +14,10 @@ opens. Here:
   exactly `opB S.capOf S.occ t (shapes of caps) ws os` bytes of its body, when the scheme's read
   widths from the history's read index on are `ws`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open RecursionFast LeanVM.Parameters LeanVM.Protocol.Compile Lvm.FS
-
 /-! ## `QLen`: the number of positions each query opens -/
-
 /-- **Every query to commitment `i` opens `t i` positions.** -/
 def QLen {α : Type} (t : ℕ → ℕ) : VerifierProgram α → Prop
   | .ret _ => True
@@ -37,14 +27,10 @@ def QLen {α : Type} (t : ℕ → ℕ) : VerifierProgram α → Prop
   | .sample k => ∀ c, QLen t (k c)
   | .commit _ _ k => QLen t k
   | .query i ps k => ps.length = t i ∧ ∀ r, QLen t (k r)
-
 /-- An operation list without openings. -/
 def NoOpn (os : List Op) : Prop := ∀ i, Op.opn i ∉ os
-
 section QLen
-
 variable {α β : Type} {t : ℕ → ℕ}
-
 theorem QLen.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (hp : QLen t p)
     (hf : ∀ a, QLen t (f a)) : QLen t (p.bind f) := by
   induction p with
@@ -55,19 +41,15 @@ theorem QLen.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (hp :
   | sample k ih => exact fun c ↦ ih c (hp c)
   | commit _ _ _ ih => exact ih hp
   | query i ps k ih => exact ⟨hp.1, fun r ↦ ih r (hp.2 r)⟩
-
 theorem QLen.bind' {p : VerifierProgram α} {f : α → VerifierProgram β} (hp : QLen t p)
     (hf : ∀ a, QLen t (f a)) : QLen t (p >>= f) :=
   QLen.bind hp hf
-
 theorem NoOpn.tail {o : Op} {os : List Op} (h : NoOpn (o :: os)) : NoOpn os :=
   fun i hi ↦ h i (List.mem_cons_of_mem _ hi)
-
 theorem NoOpn.tail' {os : List Op} (h : NoOpn os) : NoOpn os.tail := by
   cases os with
   | nil => exact h
   | cons o os => exact h.tail
-
 /-- **A program following an operation list without openings asks no query.** -/
 theorem qlen_of_follows : ∀ {p : VerifierProgram α} {os : List Op}, Follows p os → NoOpn os →
     QLen t p
@@ -85,25 +67,19 @@ theorem qlen_of_follows : ∀ {p : VerifierProgram α} {os : List Op}, Follows p
     | cons o os =>
       have h2 : o = .opn i := by simpa using h1
       exact ho i (h2 ▸ List.mem_cons_self)
-
 theorem qlen_ite {c : Prop} [Decidable c] {p q : VerifierProgram α} (hp : c → QLen t p)
     (hq : ¬ c → QLen t q) : QLen t (if c then p else q) := by
   split
   · exact hp ‹_›
   · exact hq ‹_›
-
 end QLen
-
 /-- An operation list without openings, as a Boolean. -/
 def noOpnB (os : List Op) : Bool := os.all fun o ↦ match o with | .opn _ => false | _ => true
-
 theorem noOpn_of (os : List Op) (h : noOpnB os = true) : NoOpn os := by
   intro i hi
   have := List.all_eq_true.1 h _ hi
   simp at this
-
 /-! ## Counting bytes -/
-
 /-- **The bytes of an operation list** (see the module docstring); `cs` holds the shapes
 `(ht, w, lv)` of the commitments so far, `ws` the widths of the reads to come. -/
 def opB (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ) : List (ℕ × ℕ × ℕ) → List ℕ → List Op → ℕ
@@ -115,14 +91,10 @@ def opB (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ) : List (ℕ × ℕ × �
     (match cs[i]? with
       | some (ht, w, lv) => t i * (8 * min (oc ht w) w + 32 * (ht - lv))
       | none => 0) + opB cO oc t cs ws os
-
 /-- The shape of a commitment record. -/
 def shp (ci : CapI) : ℕ × ℕ × ℕ := (ci.ht, ci.wd, ci.lv)
-
 namespace Len
-
 variable (S : Scheme) (L : Log)
-
 theorem climb_len : ∀ (n : ℕ) (d : Digest) (q : ℕ) (body : Bytes) (top : Digest) (rest : Bytes),
     (Scheme.climb n d q body).runLog L = some (some (top, rest)) → body.length = 32 * n + rest.length
   | 0, d, q, body, top, rest, h => by
@@ -139,7 +111,6 @@ theorem climb_len : ∀ (n : ℕ) (d : Digest) (q : ℕ) (body : Bytes) (top : D
       have := climb_len n e.2 (q / 2) (body.drop 32) top rest h
       rw [List.length_drop] at this
       omega
-
 theorem openOne_len (ci : CapI) (p : ℕ) (body : Bytes) (r : List K) (rest : Bytes)
     (h : (S.openOne ci p body).runLog L = some (some (r, rest))) :
     body.length = S.lb ci + 32 * (ci.ht - ci.lv) + rest.length := by
@@ -162,7 +133,6 @@ theorem openOne_len (ci : CapI) (p : ℕ) (body : Bytes) (r : List K) (rest : By
         rw [List.length_drop] at this
         omega
       · simp at h
-
 theorem openAll_len (ci : CapI) : ∀ (ps : List ℕ) (body : Bytes) (rows : List (List K)) (rest : Bytes),
     (S.openAll ci ps body).runLog L = some (some (rows, rest)) →
     body.length = ps.length * (S.lb ci + 32 * (ci.ht - ci.lv)) + rest.length
@@ -187,10 +157,8 @@ theorem openAll_len (ci : CapI) : ∀ (ps : List ℕ) (body : Bytes) (rows : Lis
         have e2 := openAll_len ci ps rest₁ rs rest₂ h2
         rw [List.length_cons, e1, e2]
         ring
-
 theorem getD_tail (ws : List ℕ) (k : ℕ) : ws.tail.getD k 8 = ws.getD (k + 1) 8 := by
   cases ws <;> simp
-
 /-- **An accepting run consumes `opB` bytes**: if `trun` accepts a program that follows `os`, whose
 queries open `t i` positions, and the reads from the history's index on take the widths `ws`, the
 body has `opB S.capOf S.occ t (shapes of caps) ws os` bytes. -/
@@ -296,7 +264,5 @@ theorem trun_len (t : ℕ → ℕ) : ∀ (p : VerifierProgram Bool) (os : List O
           simp only [opB, hm]
           rw [e2, e1, hq1]
           simp only [Scheme.lb]
-
 end Len
-
 end Lvm6

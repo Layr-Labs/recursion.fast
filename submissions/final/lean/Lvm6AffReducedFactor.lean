@@ -1,36 +1,24 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerReducedFactor.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`, ArkLib `Data.Polynomial.*` -> `Lvm6AffPoly*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerReducedFactor
-
   [CWYZ26], Lemma 4.3 for one irreducible factor: its Frobenius reduction `R` (the
   paper's `R_i`, `Q_i(X^e, Y^e, Z) = R_i^e`), and the bound `h (h - 1)` on the lines along which
   `R` and `∂_Z R` have a common root. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffYZDegree
 import Lvm6AffPolyFrob
 import Lvm6AffPolyFracRes
 import Lvm6AffPolyResDeg
 import Lvm6AffPolyResSpec
 import Mathlib.FieldTheory.Perfect
-
 /-!
 # The Frobenius reduction of a factor
-
 Let `L` be a perfect field of characteristic `p` and `q ∈ L[X, Y, Z]` irreducible with positive
 `Z`-degree. In the nested form `L[X][Y][Z]`, ArkLib's Frobenius contraction writes
 `q = G(X, Y, Z^e)`, `e = p^κ`, with `G` irreducible and `∂_Z G ≠ 0`. The reduced factor `R` is
 `G` with every coefficient replaced by its `e`-th root (`exists_reducedFactor`):
-
 * `R` is irreducible, `∂_Z R ≠ 0`, `1 ≤ yzDeg R ≤ yzDeg q` and `e ≤ deg_Z q`;
 * if `q(X, α + β X, P) = 0` and `α'^e = α`, `β'^e = β`, then `R(X, α' + β' X, P(X^e)) = 0`, as
   `R(X, α' + β' X, P(X^e))^e = q(X, α + β X, P)(X^e)`.
-
 `card_excludedLines_le`: for an irreducible `R` with `∂_Z R ≠ 0`, at most `h (h - 1)` pairs
 `(α, β) ∈ F²` (`h = yzDeg R`) have a root `P(X^e)` of `R(X, α' + β' X, Z)` at which
 `∂_Z R(X, α' + β' X, Z)` also vanishes: the resultant `Res_Z(R, ∂_Z R) ∈ L[X][Y]` is nonzero
@@ -38,17 +26,11 @@ Let `L` be a perfect field of characteristic `p` and `q ∈ L[X, Y, Z]` irreduci
 (`map_resultant_eq_zero_of_common_root`), and has `Y`-degree at most `(2b - 1)h - b² ≤ h (h - 1)`
 (`natDegree_resultant_derivative_padded_le_of_coeff_add_le`).
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Polynomial
-
 section
-
 variable {L : Type*} [Field L]
-
 /-! ## Ring homs out of `L[X][Y][Z]` -/
-
 theorem nested_ringHom_ext {S : Type*} [Semiring S] {f g : L[X][X][X] →+* S}
     (h0 : ∀ c : L, f (C (C (C c))) = g (C (C (C c)))) (h1 : f (C (C X)) = g (C (C X)))
     (h2 : f (C X) = g (C X)) (h3 : f X = g X) : f = g := by
@@ -59,7 +41,6 @@ theorem nested_ringHom_ext {S : Type*} [Semiring S] {f g : L[X][X][X] →+* S}
       Polynomial.ringHom_ext (fun c ↦ h0 c) h1
     exact congrArg (fun φ : L[X] →+* S ↦ φ b) this
   exact congrArg (fun φ : L[X][X] →+* S ↦ φ a) hC
-
 theorem trivEval_X_eq (y z : L[X]) (A : L[X][X][X]) :
     trivEval X y z A = (A.map (evalRingHom y)).eval z := by
   rw [eval_map]
@@ -68,7 +49,6 @@ theorem trivEval_X_eq (y z : L[X]) (A : L[X][X][X]) :
         coe_evalRingHom, eval_X])
     simp only [coe_eval₂RingHom, eval₂_C, eval₂_C_X, coe_evalRingHom, eval_C]
   simp only [trivEval, coe_eval₂RingHom, this]
-
 /-- `trivEval` commutes with every ring endomorphism of `L[X]` fixing `L`. -/
 theorem map_trivEval (φ : L[X] →+* L[X]) (hφ : ∀ c, φ (C c) = C c) (x y z : L[X])
     (A : L[X][X][X]) : φ (trivEval x y z A) = trivEval (φ x) (φ y) (φ z) A := by
@@ -78,15 +58,11 @@ theorem map_trivEval (φ : L[X] →+* L[X]) (hφ : ∀ c, φ (C c) = C c) (x y z
       (by simp only [trivEval, RingHom.coe_comp, coe_eval₂RingHom, Function.comp_apply, eval₂_C,
           eval₂_X]) (by simp [trivEval])
   exact congrArg (fun ψ : L[X][X][X] →+* L[X] ↦ ψ A) this
-
 theorem trivEval_expand (x y z : L[X]) (e : ℕ) (A : L[X][X][X]) :
     trivEval x y z (expand _ e A) = trivEval x y (z ^ e) A := by
   simp only [trivEval, coe_eval₂RingHom, expand_eq_comp_X_pow, eval₂_comp, eval₂_X_pow]
-
 /-! ## The reduction -/
-
 variable {p : ℕ} [Fact p.Prime] [CharP L p] [PerfectRing L p]
-
 /-- **The Frobenius reduction of an irreducible factor** ([CWYZ26, Lemma 4.3, (4.6), (4.7)]). -/
 theorem exists_reducedFactor (q : MvPolynomial (Fin 3) L) (hq : Irreducible q)
     (hZ : 0 < MvPolynomial.degreeOf 2 q) :
@@ -98,7 +74,6 @@ theorem exists_reducedFactor (q : MvPolynomial (Fin 3) L) (hq : Irreducible q)
   classical
   set A := trivEquiv L q with hA
   have hAirr : Irreducible A := (MulEquiv.irreducible_iff (trivEquiv L).toMulEquiv).mpr hq
-  -- `A` has positive degree in `Z`.
   have hApos : 0 < A.natDegree := by
     obtain ⟨m, hm, hm2⟩ : ∃ m ∈ q.support, 0 < m 2 := by
       by_contra h
@@ -118,7 +93,6 @@ theorem exists_reducedFactor (q : MvPolynomial (Fin 3) L) (hq : Irreducible q)
   set Ψ : L[X][X][X] ≃+* L[X][X][X] := mapEquiv (mapEquiv (mapEquiv σ))
   set R := (trivEquiv L).symm (Ψ G) with hRdef
   have hRt : trivEquiv L R = Ψ G := by simp only [hRdef, AlgEquiv.apply_symm_apply]
-  -- Coefficients.
   have hcoeffR : ∀ m, R.coeff m = σ (((G.coeff (m 2)).coeff (m 1)).coeff (m 0)) := by
     intro m
     rw [← coeff_trivEquiv, hRt]
@@ -204,7 +178,5 @@ theorem exists_reducedFactor (q : MvPolynomial (Fin 3) L) (hq : Irreducible q)
       simp only [coe_compRingHom, X_comp, add_comp, C_comp, mul_comp, pow_comp, cmp]
     rw [hqP, map_zero, ← hRfrob, hfrob] at hqfrob
     exact pow_eq_zero_iff he0.ne' |>.mp hqfrob.symm
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

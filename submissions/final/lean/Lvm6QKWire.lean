@@ -1,46 +1,32 @@
--- New for lvm6 (WP CB, CB-4). The node's sponge block as a sponge table: from K1's `OutRel 13 25`
--- and the sponge link over CB-3's rows (`rowsBK2 B 7567 8032`), the trace digest of the child's
--- stream (with CA's `LaneLink6` and padding) and `Q_sig`'s two `KS` hypotheses (`SigKSin` for `σ'`,
--- `SigKSinC` for `σ_leaf`). Season 1's parked `traceDigest_of_goodKP`/`sigKSin_of_goodKP`, re-instantiated.
 import Lvm6QKLink
 import Lvm6QLinkBridge
 import Lvm6QSig
 import Lvm6QFormat
 import Lvm6P17Memo
 import LvmKeccakCaller
-
 /-!
 # CB-4: the sponge row map and what it proves
-
 The node's sponge block has `2^13` rows (FORMAT6 v2.5.1 §T): the split is `7,168 = 2^13 − 2^10`
 (`xl = 10`); rows `i < 7,168` absorb stream words `17 i … 17 i + 16` (`M`), rows from it absorb
 `X` (`σ'`'s walk at `X` rows `0 … 448`, `σ_leaf`'s at `512 … 911`). The continuation rows are
 `rowsBK2 B K₁ K₂` with `K₁ = 7,567` (`σ'`'s key leaf, `X` rows `399 … 430`) and `K₂ = 8,032`
 (`σ_leaf`'s, `X` rows `864 … 895`, `nStepRowsC = 352`).
-
 * **`spongeRel6`**: `OutRel` and `SpongeLink` give season 1's `SpongeRel` (`cont i = [i ∈ rows]`).
 * **`blocks_P18`** (in `Lvm6P18Park` since INT11): at `P18` (FORMAT6 v2.5.2, `qS = 4,349`) the stream hashes `L = 544,152`
   bytes in `B = 4,002` blocks (kernel `decide` over CA's plan of WP-S's `sched6`); **`blocks_P17`**: at the
-  node's shape `P17` (FORMAT6 v2.6, `qS = 4,270`), `L = 546,688` bytes in `B = 4,020` blocks.
+  node's shape `P17` (rf-l66, `qS = 4,176`), `L = 555,152` bytes in `B = 4,083` blocks.
 * **`traceDigest6`**: rows `0 … B − 1`, `B = nBlk (hashedLen6 P) ≤ 7,168`, output the child's
   trace digest `traceDigest (decode6 P ws)` at row `B − 1`.
 * **`sigKSin6`**, **`sigKSinC6`**: with `Q_sig`'s input arrays holding `X`'s rows and its digest
   cells holding the output lanes of the matching rows, `SigKSin I v` and `SigKSinC Il v` hold.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QK.W
-
 open RecursionFast Lvm Lvm.Replay Lvm.QLink Lvm.QSig Lvm.KG Lvm6.Q
 open LeanVM.Parameters LeanVM.Protocol
-
 /-! ## The rows -/
-
 theorem split6 : ksSplitN 13 10 = 7168 := by decide
-
 theorem nStepRowsC_eq : nStepRowsC = 352 := by decide
-
 /-- **The node's continuation rows**: the trace `[1, B)`, `σ'`'s key leaf, `σ_leaf`'s key leaf. -/
 theorem mem_rows6 {B i : ℕ} :
     i ∈ rowsBK2 B 7567 8032 ↔ (1 ≤ i ∧ i < B) ∨ (7568 ≤ i ∧ i < 7599) ∨ (8033 ≤ i ∧ i < 8064) := by
@@ -51,13 +37,11 @@ theorem mem_rows6 {B i : ℕ} :
     · exact Or.inl (Or.inl ⟨i - 1, by omega, by omega⟩)
     · exact Or.inl (Or.inr ⟨i - 7568, by omega, by omega⟩)
     · exact Or.inr ⟨i - 8033, by omega, by omega⟩
-
 /-- **`B` at `P17`** (FORMAT6 v2.6 §6.3; P17-freeze §1.3). -/
-theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 546688 ∧
-    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4020 := by
+theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 555152 ∧
+    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4083 := by
   rw [Lvm6.planOf_P17_eq]
   decide +kernel
-
 /-- **K1's sponge relations are a sponge table.** -/
 theorem spongeRel6 {ks : ℕ → K} {Yl msg : ℕ → ℕ → K} {rows : List ℕ} (hout : OutRel 13 25 ks Yl)
     (hlink : SpongeLink 13 rows ks (fun i l ↦ Yl l i) msg) (h0 : 0 ∉ rows) :
@@ -65,13 +49,10 @@ theorem spongeRel6 {ks : ℕ → K} {Yl msg : ℕ → ℕ → K} {rows : List �
   out i hi l hl := hout l hl i hi
   link i hi l hl := by simpa using hlink i hi l hl
   cont0 := by simpa using h0
-
 /-! ## The trace digest -/
-
 theorem byteW_lane6 (x : K) {k : ℕ} (hk : k < 8) :
     (x.lane >>> (8 * k).toUInt64).toUInt8 = (x.toBitVec.toNat / 256 ^ k).toUInt8 :=
   Lvm.Wots.byteW_toNat _ hk
-
 /-- **Byte `p` of the stream is byte `p mod 136` of row `p / 136`** (below the split). -/
 theorem msgBytes_stream6 {M X : ℕ → ℕ → K} {ws : List Word}
     (hM : ∀ i < 7168, ∀ l < 17, (M i l).toBitVec.toNat = lw ws (17 * i + l)) {p : ℕ} (hp : p / 136 < 7168) :
@@ -83,11 +64,8 @@ theorem msgBytes_stream6 {M X : ℕ → ℕ → K} {ws : List Word}
   rw [byte_of_lane _ _ _ hb, toUInt8_mod, ← hM _ hp _ hl]
   simp only [msgBytes, ksMsg, if_pos hp]
   exact byteW_lane6 _ hb
-
 theorem padAt_eq6 (L p : ℕ) : Lvm.QLink.padAt L p = Lvm.KSponge.padAt L p := rfl
-
 theorem nBlk_eq6 (L : ℕ) : Lvm.QLink.nBlk L = Lvm.KSponge.nBlk L := rfl
-
 /-- **CB-4, the trace digest**: row `B − 1` of the node's sponge block outputs the child's trace
 digest. -/
 theorem traceDigest6 {B : ℕ} (hB : B ≤ 7168) {ks : ℕ → K} {Yl M X : ℕ → ℕ → K}
@@ -119,9 +97,7 @@ theorem traceDigest6 {B : ℕ} (hB : B ≤ 7168) {ks : ℕ → K} {Yl M X : ℕ 
     rw [show p / RecursionFast.Keccak.rate = p / 136 from rfl,
       show p % RecursionFast.Keccak.rate = p % 136 from rfl, msgBytes_stream6 hM (by omega),
       List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-
 /-! ## `Q_sig`'s `KS` hypotheses -/
-
 /-- **Four cells holding a row's output lanes 0–3 are its digest.** -/
 theorem digAt_of_cells6 {v : ℕ → FK} {a : ℕ} {Yt : ℕ → ℕ → K} {i : ℕ}
     (h : ∀ l < 4, v (a + l) = FK.ofBF64 (Yt i l)) : digAt v a = Lvm.KSponge.stDigest (yState Yt i) := by
@@ -131,7 +107,6 @@ theorem digAt_of_cells6 {v : ℕ → FK} {a : ℕ} {Yt : ℕ → ℕ → K} {i :
   simp only [yState, Vector.getElem_ofFn]
   rw [h _ (by omega)]
   rfl
-
 /-- A row from the split absorbs the `X` cells. -/
 theorem xorMsg_cells6 {M X : ℕ → ℕ → K} {v : ℕ → FK} {f : ℕ → ℕ} {i : ℕ} (hi : 7168 ≤ i)
     (h : ∀ l < 17, v (f l) = FK.ofBF64 (X (i - 7168) l)) (a : RecursionFast.Keccak.State) :
@@ -146,9 +121,7 @@ theorem xorMsg_cells6 {M X : ℕ → ℕ → K} {v : ℕ → FK} {f : ℕ → �
     rw [h _ (by omega)]
     rfl
   simp only [Lvm.KSponge.xorMsg, e]
-
 variable {B : ℕ} {ks : ℕ → K} {Yl M X : ℕ → ℕ → K} {v : ℕ → FK}
-
 /-- **CB-4, `σ'`'s `KS` rows** (`X` rows `0 … 448` at sponge rows `7,168 + r`). -/
 theorem sigKSin6 (hB : B ≤ 7168) (hout : OutRel 13 25 ks Yl)
     (hlink : SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (ksMsg 7168 M X)) {I : SigIn}
@@ -188,7 +161,6 @@ theorem sigKSin6 (hB : B ≤ 7168) (hout : OutRel 13 25 ks Yl)
     have := hyc (t + 1) (by omega) l hl
     rw [show 7168 + 430 + (t + 1) = 7168 + (431 + t) by omega] at this
     exact this
-
 /-- **CB-4, `σ_leaf`'s `KS` rows** (`X` rows `512 … 911` at sponge rows `7,680 + r`). -/
 theorem sigKSinC6 (hB : B ≤ 7168) (hout : OutRel 13 25 ks Yl)
     (hlink : SpongeLink 13 (rowsBK2 B 7567 8032) ks (fun i l ↦ Yl l i) (ksMsg 7168 M X)) {Il : SigIn}
@@ -229,5 +201,4 @@ theorem sigKSinC6 (hB : B ≤ 7168) (hout : OutRel 13 25 ks Yl)
     have := hyc (t + 1) (by omega) l hl
     rw [show 7680 + 383 + (t + 1) = 7680 + (352 + 32 + t) by omega] at this
     exact this
-
 end Lvm6.QK.W

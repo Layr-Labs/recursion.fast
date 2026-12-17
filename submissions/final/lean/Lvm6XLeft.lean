@@ -1,15 +1,9 @@
--- lvm6 X3 (extractor): the left child's output from the `STREAM` window (FORMAT6 v2.5.2 §T: slot 33, stride 1,
--- `tB = 0`, `sB = 2^18`). New; the output segments and their compiled code are season 1's (`LvmXOutSeg`: `Seg`,
--- `segIR`, `segIR_sem`), the segments are generic in the trace's query lengths.
 import Lvm6XChild
 import LvmXOutSeg
-
 /-!
 # The left child's signed file
-
 The left child is `⟨reassemble6 leafLs tr', tr', σ'⟩` with `tr' = readTrace6 lens (W (tB + ·))` and `σ' = sigOf W sB`
 (`leftOf6`). Its words are one segment over the stream lanes (season 1's `Seg`), then `σ'`'s 597 words:
-
 * **`trSeg6 lens`**: the trace: its count, `q₀`'s entry (`7`, lane 1 shifted, lanes 2–5), then each entry's length
   (static) and its query's and answer's lanes (`trSegs6`); **`logWords_readTrace6`**.
 * **`pSeg6 leafLs lens`**: the proof: the seed's message (`HDR`, the seed's query after its 32-byte state), then per
@@ -25,15 +19,10 @@ The left child is `⟨reassemble6 leafLs tr', tr', σ'⟩` with `tr' = readTrace
   `signedWords (leftOf6 lens leafLs (rd M) tB sB)`; **`cost_leftOutIR`** (exact: `4795 + segCost sg`; `okX` admits
   `rep`, `cost_segIR_okX` is exact for it).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X
-
 /-! ## Segments with exact cost -/
-
 /-- The segments the left child uses: no `kite` or `shw`; counts below `2^32`; a sibling after an answer. -/
 def okX : Seg → Bool
   | .nil | .wd _ | .sh8 _ => true
@@ -42,7 +31,6 @@ def okX : Seg → Bool
   | .rep c _ x => decide (c < 2 ^ 32) && okX x
   | .sibc o => decide (4 ≤ o)
   | _ => false
-
 theorem okSeg_of_okX : ∀ (s : Seg), okX s = true → okSeg s = true
   | .nil, _ => rfl
   | .cat x y, h => by
@@ -57,7 +45,6 @@ theorem okSeg_of_okX : ∀ (s : Seg), okX s = true → okSeg s = true
   | .sh8 _, _ => rfl
   | .kite _ _, h => by simp [okX] at h
   | .sibc _, h => h
-
 /-- **The exact cost** of such a segment is `segCost`. -/
 theorem cost_segIR_okX (ap : AP) (t : ℕ) : ∀ (s : Seg) (d : ℕ), okX s = true → cost (segIR ap d s) t = segCost s
   | .nil, _, _ => by simp [segIR, cost, segCost, blkSteps]
@@ -78,50 +65,36 @@ theorem cost_segIR_okX (ap : AP) (t : ℕ) : ∀ (s : Seg) (d : ℕ), okX s = tr
   | .sh8 _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
   | .kite _ _, _, h => by simp [okX] at h
   | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
-
 /-! ## The segments -/
-
 /-- An entry's trace words at lane `u`: its length, its query's and answer's lanes. -/
 def entSeg (u len : ℕ) : Seg := .cat (.wd (toWord len)) (.cp (u + 1) (len / 8 + 4))
-
 /-- The trace words of the entries from lane `u`. -/
 def trSegs6 : ℕ → List ℕ → Seg
   | _, [] => .nil
   | u, len :: r => .cat (entSeg u len) (trSegs6 (u + 5 + len / 8) r)
-
 /-- **The trace's segment**: the count, `q₀`'s entry, the entries from lane 6. -/
 def trSeg6 (lens : List ℕ) : Seg :=
   .cat (.wd (toWord (lens.length + 1))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4) (trSegs6 6 lens))))
-
 /-- An entry's proof words at lane `u`, by its length: a node's sibling, a leaf's lanes, a message's lanes. -/
 def pieceSeg (leafLs : List ℕ) (u len : ℕ) : Seg :=
   if len = 64 then .sibc u else if len ∈ leafLs then .cp (u + 1) (len / 8) else .cp (u + 5) ((len - 32) / 8)
-
 /-- The proof words of the entries from lane `u`. -/
 def pSegs6 (leafLs : List ℕ) : ℕ → List ℕ → Seg
   | _, [] => .nil
   | u, len :: r => .cat (pieceSeg leafLs u len) (pSegs6 leafLs (u + 5 + len / 8) r)
-
 /-- **The proof's segment**: the seed's message (lane 6's entry after its state), then the later entries. -/
 def pSeg6 (leafLs : List ℕ) : List ℕ → Seg
   | [] => .nil
   | len :: r => .cat (.cp (6 + 5) ((len - 32) / 8)) (pSegs6 leafLs (6 + 5 + len / 8) r)
-
 /-- **The left child's segment**: the proof's byte length, the proof, the trace. -/
 def leftSeg (leafLs lens : List ℕ) : Seg :=
   .cat (.wd (toWord (8 * segLen false (pSeg6 leafLs lens)))) (.cat (pSeg6 leafLs lens) (trSeg6 lens))
-
 /-! ## Their words -/
-
 section Words
-
 variable (W : ℕ → Word)
-
 theorem segOut_cp0 (o n : ℕ) : segOut W false 0 (.cp o n) = wsAt W o n := by
   simp only [segOut, wsAt, Nat.zero_add]
-
 theorem segOut_cat (x y : Seg) : segOut W false 0 (.cat x y) = segOut W false 0 x ++ segOut W false 0 y := rfl
-
 theorem trW6 : ∀ (u : ℕ) (r : List ℕ), (∀ len ∈ r, len % 8 = 0) →
     ((walk u r).map fun x => entAt W x.1 x.2).flatMap
         (fun e => bytesWords e.1.data.toList ++ packBytes e.2.toList) = segOut W false 0 (trSegs6 u r)
@@ -131,14 +104,12 @@ theorem trW6 : ∀ (u : ℕ) (r : List ℕ), (∀ len ∈ r, len % 8 = 0) →
     rw [entryWords_entAt W u len (h8 len (by simp)), trW6 _ r (fun l hl => h8 l (List.mem_cons_of_mem _ hl))]
     simp only [trSegs6, entSeg, segOut, entW, wsAt, Nat.zero_add, List.cons_append, List.nil_append,
       List.append_assoc]
-
 /-- **The trace's words.** -/
 theorem logWords_readTrace6 (lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 0) :
     logWords (readTrace6 lens W) = segOut W false 0 (trSeg6 lens) := by
   rw [logWords, readTrace6, List.flatMap_cons, entryWords_q0, trW6 W 6 lens h8]
   simp only [trSeg6, segOut, List.length_cons, List.length_map, length_walk, wsAt, Nat.zero_add,
     List.cons_append, List.nil_append]
-
 /-- One entry's contribution, after the previous entry's answer (lanes `u − 4 … u − 1`). -/
 theorem piece6_entAt (leafLs : List ℕ) (u len : ℕ) (h8 : len % 8 = 0) :
     piece6 leafLs (digW (wsAt W (u - 4) 4)) (entAt W u len) =
@@ -170,7 +141,6 @@ theorem piece6_entAt (leafLs : List ℕ) (u len : ℕ) (h8 : len % 8 = 0) :
     · simp only [hL, ↓reduceIte, segOut_cp0]
       rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_drop, wsAt_drop]
       congr 2 <;> omega
-
 theorem pieces6_walk (leafLs : List ℕ) : ∀ (u : ℕ) (r : List ℕ), 4 ≤ u → (∀ len ∈ r, len % 8 = 0) →
     pieces6 leafLs (digW (wsAt W (u - 4) 4)) ((walk u r).map fun x => entAt W x.1 x.2) =
       wordsBytes (segOut W false 0 (pSegs6 leafLs u r))
@@ -181,7 +151,6 @@ theorem pieces6_walk (leafLs : List ℕ) : ∀ (u : ℕ) (r : List ℕ), 4 ≤ u
     simp only [walk, List.map_cons]
     rw [pieces6, hn, pieces6_walk leafLs _ r (by omega) (fun l hl => h8 l (List.mem_cons_of_mem _ hl)),
       piece6_entAt W leafLs u len (h8 len (by simp)), pSegs6, segOut_cat, wordsBytes_append]
-
 /-- **The proof's words**: the reassembled proof is the proof segment's words. -/
 theorem reassemble6_words (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 0) :
     (reassemble6 leafLs (readTrace6 lens W)).data.toList = wordsBytes (segOut W false 0 (pSeg6 leafLs lens)) := by
@@ -200,7 +169,6 @@ theorem reassemble6_words (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len %
         show 6 + 5 + len0 / 8 - 4 = 6 + 1 + len0 / 8 by omega]
       rfl
     rw [bArr_data, hs, hp, pSeg6, segOut_cat, segOut_cp0, wordsBytes_append]
-
 /-- **The left child's words** from the segment (the proof's length, the proof, the trace). -/
 theorem segOut_leftSeg (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 0) :
     segOut W false 0 (leftSeg leafLs lens) =
@@ -208,9 +176,7 @@ theorem segOut_leftSeg (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 
   rw [logWords_readTrace6 W lens h8, bytesWords, reassemble6_words W leafLs lens h8, packBytes_wordsBytes,
     wordsBytes_length, segOut_length]
   simp only [leftSeg, segOut, List.cons_append, List.nil_append]
-
 end Words
-
 /-- The trace reads lanes below `6 + lanesOf lens` only. -/
 theorem readTrace6_congr {W W' : ℕ → Word} (lens : List ℕ) (h : ∀ v < 6 + lanesOf lens, W v = W' v) :
     readTrace6 lens W = readTrace6 lens W' := by
@@ -221,90 +187,69 @@ theorem readTrace6_congr {W W' : ℕ → Word} (lens : List ℕ) (h : ∀ v < 6 
   rw [readTrace6, readTrace6, hq]
   congr 1
   exact List.map_congr_left fun x hx => entAt_congr fun v hv => h v (by have := walk_lt 6 lens x hx; omega)
-
 /-! ## Compressed segments (F-X5): runs of equal lengths and repeated patterns as `rep`s
-
 A **run** `(c, len)` is `c` entries of length `len`; a **block** `(t, rs)` is `t` repetitions of the runs `rs`.
 `blksF f u bs` emits, from lane `u`, a unit `f v len` per entry at its lane `v` (`entSeg` for the trace,
 `pieceSeg` for the proof), as a `rep` per run and a `rep` per block (a count of `1` emits the body once, `rep1`).
 **`segOut_blksF`**: it denotes the unrolled `segsF f u (blkLens bs)`, for a unit `f` whose words shift with the base
 (`Shift f`). -/
-
 /-- The unrolled units of the entries from lane `u`. -/
 def segsF (f : ℕ → ℕ → Seg) : ℕ → List ℕ → Seg
   | _, [] => .nil
   | u, len :: r => .cat (f u len) (segsF f (u + 5 + len / 8) r)
-
 theorem trSegs6_eq : ∀ (u : ℕ) (r : List ℕ), trSegs6 u r = segsF entSeg u r
   | _, [] => rfl
   | u, len :: r => by rw [trSegs6, segsF, trSegs6_eq _ r]
-
 theorem pSegs6_eq (leafLs : List ℕ) : ∀ (u : ℕ) (r : List ℕ), pSegs6 leafLs u r = segsF (pieceSeg leafLs) u r
   | _, [] => rfl
   | u, len :: r => by rw [pSegs6, segsF, pSegs6_eq leafLs _ r]
-
 /-- `x` `c` times at stride `s`; once without a loop. -/
 def rep1 (c s : ℕ) (x : Seg) : Seg := if c = 1 then x else .rep c s x
-
 /-- The entries of the runs `rs`. -/
 def runLens (rs : List (ℕ × ℕ)) : List ℕ := rs.flatMap fun r => List.replicate r.1 r.2
-
 /-- The runs from lane `u`, one `rep` each. -/
 def runsF (f : ℕ → ℕ → Seg) : ℕ → List (ℕ × ℕ) → Seg
   | _, [] => .nil
   | u, r :: rs => .cat (rep1 r.1 (5 + r.2 / 8) (f u r.2)) (runsF f (u + r.1 * (5 + r.2 / 8)) rs)
-
 /-- The entries of the blocks `bs`. -/
 def blkLens (bs : List (ℕ × List (ℕ × ℕ))) : List ℕ :=
   bs.flatMap fun b => (List.replicate b.1 (runLens b.2)).flatten
-
 /-- **The blocks from lane `u`**, one `rep` each over its runs. -/
 def blksF (f : ℕ → ℕ → Seg) : ℕ → List (ℕ × List (ℕ × ℕ)) → Seg
   | _, [] => .nil
   | u, b :: bs => .cat (rep1 b.1 (lanesOf (runLens b.2)) (runsF f u b.2))
       (blksF f (u + b.1 * lanesOf (runLens b.2)) bs)
-
 theorem lanesOf_append (l₁ l₂ : List ℕ) : lanesOf (l₁ ++ l₂) = lanesOf l₁ + lanesOf l₂ := by
   simp only [lanesOf, List.map_append, List.sum_append]
-
 theorem lanesOf_replicate (c len : ℕ) : lanesOf (List.replicate c len) = c * (5 + len / 8) := by
   simp only [lanesOf, List.map_replicate, List.sum_replicate, smul_eq_mul]
-
 theorem lanesOf_flatten_replicate (L : List ℕ) : ∀ t, lanesOf (List.replicate t L).flatten = t * lanesOf L
   | 0 => by simp [lanesOf]
   | t + 1 => by rw [List.replicate_succ, List.flatten_cons, lanesOf_append, lanesOf_flatten_replicate L t]; ring
-
 section Comp
-
 variable (W : ℕ → Word)
-
 /-- A unit whose words shift with the base. -/
 def Shift (f : ℕ → ℕ → Seg) : Prop := ∀ b u len, segOut W false b (f u len) = segOut W false 0 (f (b + u) len)
-
 theorem shift_entSeg : Shift W entSeg := fun b u len => by
   simp only [entSeg, segOut, Nat.zero_add, List.cons_append, List.nil_append, List.cons.injEq, true_and]
   exact List.map_congr_left fun j _ => by rw [Nat.add_assoc b u 1]
-
 theorem shift_pieceSeg (leafLs : List ℕ) : Shift W (pieceSeg leafLs) := fun b u len => by
   unfold pieceSeg
   split_ifs
   · simp only [segOut, Nat.zero_add, Nat.add_assoc]
   · simp only [segOut, Nat.zero_add, Nat.add_assoc]
   · simp only [segOut, Nat.zero_add, Nat.add_assoc]
-
 theorem segOut_rep_succ (b c s : ℕ) (x : Seg) :
     segOut W false b (.rep (c + 1) s x) = segOut W false b x ++ segOut W false (b + s) (.rep c s x) := by
   simp only [segOut]
   rw [List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map, Nat.mul_zero, Nat.add_zero]
   congr 1
   exact List.flatMap_congr fun j _ => by congr 1; simp only [Nat.succ_eq_add_one]; ring
-
 theorem segOut_rep1 (b c s : ℕ) (x : Seg) : segOut W false b (rep1 c s x) = segOut W false b (.rep c s x) := by
   unfold rep1
   split_ifs with h
   · subst h; rw [segOut_rep_succ]; simp [segOut]
   · rfl
-
 theorem segOut_segsF_append (f : ℕ → ℕ → Seg) : ∀ (u : ℕ) (l₁ l₂ : List ℕ),
     segOut W false 0 (segsF f u (l₁ ++ l₂)) =
       segOut W false 0 (segsF f u l₁) ++ segOut W false 0 (segsF f (u + lanesOf l₁) l₂)
@@ -314,21 +259,18 @@ theorem segOut_segsF_append (f : ℕ → ℕ → Seg) : ∀ (u : ℕ) (l₁ l₂
     simp only [lanesOf, List.map_cons, List.sum_cons]
     rw [show u + 5 + len / 8 + (List.map (fun len => 5 + len / 8) r).sum =
       u + (5 + len / 8 + (List.map (fun len => 5 + len / 8) r).sum) by omega]
-
 theorem segOut_segsF_shift {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (b u : ℕ) (L : List ℕ),
     segOut W false b (segsF f u L) = segOut W false 0 (segsF f (b + u) L)
   | _, _, [] => rfl
   | b, u, len :: r => by
     rw [segsF, segsF, segOut, segOut, hf, segOut_segsF_shift hf b _ r,
       show b + (u + 5 + len / 8) = b + u + 5 + len / 8 by omega]
-
 theorem segOut_rep_run {f : ℕ → ℕ → Seg} (hf : Shift W f) (u len : ℕ) : ∀ (c b : ℕ),
     segOut W false b (.rep c (5 + len / 8) (f u len)) = segOut W false 0 (segsF f (b + u) (List.replicate c len))
   | 0, _ => by simp [segOut, segsF]
   | c + 1, b => by
     rw [segOut_rep_succ, segOut_rep_run hf u len c, hf, List.replicate_succ, segsF, segOut,
       show b + (5 + len / 8) + u = b + u + 5 + len / 8 by omega]
-
 theorem segOut_runsF {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (rs : List (ℕ × ℕ)) (b u : ℕ),
     segOut W false b (runsF f u rs) = segOut W false 0 (segsF f (b + u) (runLens rs))
   | [], _, _ => rfl
@@ -336,7 +278,6 @@ theorem segOut_runsF {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (rs : List
     have e : runLens (r :: rs) = List.replicate r.1 r.2 ++ runLens rs := by simp [runLens]
     rw [runsF, segOut, segOut_rep1, segOut_rep_run W hf, segOut_runsF hf rs, e, segOut_segsF_append,
       lanesOf_replicate, show b + (u + r.1 * (5 + r.2 / 8)) = b + u + r.1 * (5 + r.2 / 8) by omega]
-
 theorem segOut_rep_blk {f : ℕ → ℕ → Seg} (hf : Shift W f) (u : ℕ) (rs : List (ℕ × ℕ)) : ∀ (t b : ℕ),
     segOut W false b (.rep t (lanesOf (runLens rs)) (runsF f u rs)) =
       segOut W false 0 (segsF f (b + u) (List.replicate t (runLens rs)).flatten)
@@ -344,7 +285,6 @@ theorem segOut_rep_blk {f : ℕ → ℕ → Seg} (hf : Shift W f) (u : ℕ) (rs 
   | t + 1, b => by
     rw [segOut_rep_succ, segOut_rep_blk hf u rs t, segOut_runsF W hf, List.replicate_succ, List.flatten_cons,
       segOut_segsF_append, show b + lanesOf (runLens rs) + u = b + u + lanesOf (runLens rs) by omega]
-
 /-- **The blocks denote the unrolled units.** -/
 theorem segOut_blksF {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (bs : List (ℕ × List (ℕ × ℕ))) (u : ℕ),
     segOut W false 0 (blksF f u bs) = segOut W false 0 (segsF f u (blkLens bs))
@@ -353,22 +293,17 @@ theorem segOut_blksF {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (bs : List
     have e : blkLens (b :: bs) = (List.replicate b.1 (runLens b.2)).flatten ++ blkLens bs := by simp [blkLens]
     rw [blksF, segOut, segOut_rep1, segOut_rep_blk W hf, segOut_blksF hf bs, e, segOut_segsF_append,
       lanesOf_flatten_replicate, Nat.zero_add]
-
 end Comp
-
 /-- **The compressed proof segment**: the seed's message, then the blocks' pieces. -/
 def pSegB (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
   .cat (.cp (6 + 5) ((len0 - 32) / 8)) (blksF (pieceSeg leafLs) (6 + 5 + len0 / 8) bs)
-
 /-- **The compressed trace segment**: the count, `q₀`'s entry, the seed's entry, the blocks' entries. -/
 def trSegB (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
   .cat (.wd (toWord ((len0 :: blkLens bs).length + 1))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4)
     (.cat (entSeg 6 len0) (blksF entSeg (6 + 5 + len0 / 8) bs)))))
-
 /-- **The compressed left segment**: the proof's byte length, the proof, the trace. -/
 def leftSegB (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
   .cat (.wd (toWord (8 * segLen false (pSegB leafLs len0 bs)))) (.cat (pSegB leafLs len0 bs) (trSegB len0 bs))
-
 /-- **`segOut_leftSegB`**: the compressed segment denotes `leftSeg` of the unrolled lengths. -/
 theorem segOut_leftSegB (W : ℕ → Word) (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) :
     segOut W false 0 (leftSegB leafLs len0 bs) = segOut W false 0 (leftSeg leafLs (len0 :: blkLens bs)) := by
@@ -380,17 +315,13 @@ theorem segOut_leftSegB (W : ℕ → Word) (leafLs : List ℕ) (len0 : ℕ) (bs 
   have hl : segLen false (pSegB leafLs len0 bs) = segLen false (pSeg6 leafLs (len0 :: blkLens bs)) := by
     rw [← segOut_length (fun _ => 0) false _ 0, ← segOut_length (fun _ => 0) false _ 0, hp]
   rw [leftSegB, leftSeg, segOut_cat, segOut_cat, segOut_cat, segOut_cat, ht, hp, hl]
-
 /-! ## The program -/
-
 /-- The source base `oR := tB`, the segment base `0`, the kind flag `0`. -/
 def leftPre (tB : ℕ) : XIR := .blk [.const oR (toWord tB), .const (oBd 0) (toWord 0), .const oKF 0]
-
 /-- **The left child's output**: the segment `sg` over the stream from `tB` (at `P18` the compressed
 `leftSegB`, which denotes `leftSeg`), then `σ'`'s 597 words from `sB`. -/
 def leftOutIR (sg : Seg) (tB sB : ℕ) : XIR :=
   .seq (leftPre tB) (.seq (segIR apC 0 sg) (outCpIR sB 597))
-
 /-- **`leftOutIR_sem`**: for a segment `sg` that denotes `leftSeg leafLs lens`, the program appends the left child's
 signed file `signedWords (leftOf6 …)` and writes registers only. -/
 theorem leftOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {sg : Seg} {lens leafLs : List ℕ} {tB sB : ℕ}
@@ -435,9 +366,7 @@ theorem leftOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {sg : Seg} {lens 
     readTrace6_congr lens fun v hv => src_apC s.M (by omega)
   rw [c1, e2, o0, hsig, hsg, segOut_leftSeg _ leafLs lens fun len h => (hl len h).1, htr']
   simp only [signedWords, leftOf6, sigWords_sigOf, List.append_assoc]
-
 /-! ## The exact cost -/
-
 /-- **The exact cost**: the setup, the segment, `σ'`'s copy. -/
 theorem cost_leftOutIR (sg : Seg) (tB sB t : ℕ) (hX : okX sg = true) :
     cost (leftOutIR sg tB sB) t = 4795 + segCost sg := by
@@ -445,5 +374,4 @@ theorem cost_leftOutIR (sg : Seg) (tB sB t : ℕ) (hX : okX sg = true) :
     cost_outCpIR sB 597 t (by norm_num), blkSteps, List.length_cons, List.length_nil]
   have h5 : (if 0 + 1 + 1 + 1 = 0 then 1 else 2 * (0 + 1 + 1 + 1) - 1) = 5 := rfl
   omega
-
 end Lvm6.X

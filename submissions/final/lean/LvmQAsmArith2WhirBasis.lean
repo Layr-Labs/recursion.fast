@@ -1,17 +1,7 @@
--- New for lvm (HAR-WH): the claim batching of a stacked opening, part 3: the claims as trie terms
--- and the batched basis `Σ_i s^i · onStack_i(x)` (`basisG`, `basisG_spec`); with `targetG`
--- (`LvmQAsmArith2WhirBasis0`) the two values `verifyStackedOpening` batches.
 import LvmQAsmArith2WhirG
-
--- ===== merged from `LvmQAsmArith2WhirBasis0` (GOLF module merge: `LvmQAsmArith2WhirBasis0.lean` is now a stub importing `LvmQAsmArith2WhirBasis`) =====
 section
--- New for lvm (HAR-WH): the claim batching of a stacked opening, part 1: pointer-free gadget specs
--- (`Hs`), the binary trie over static selector keys (`trieG`), memoised `eq` chains (`chainG`), the
--- batched target (`targetG`), `F`'s `dot (powers s n)` as a running sum (`bsum`).
-
 /-!
 # Claim batching, part 1: trie, chains, target
-
 * **`Hs c M m P`**: wherever the gadget `m` is placed, if its rows hold its output satisfies `P`
   (`hs_bind`, `hs_pure`, `hs_mono`, `hs_mulAdd`, `hs_lin`): the specs below need no pointer.
 * **Terms** `TC = (scale cell, key, leaf cell)`, value `scale · Π_j f(key_j, x_{n−1−j}) · leaf`
@@ -25,41 +15,28 @@ section
 * **`targetG`**: `Σ_i s^i v_i`, one `mulAdd` per claim. `targetG_spec`; `dot_powers_bsum`:
   `F`'s `dot (powers s |w|) w` is `bsum s 0 w`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 /-! ## Pointer-free specs -/
-
 /-- Wherever `m` is placed, if its rows hold, its output satisfies `P`. -/
 def Hs (c : Ctx) (M : Mem) {α : Type} (m : BM α) (P : α → Prop) : Prop :=
   ∀ p : Ptr, SegsHold c M p (m p).2 → P (m p).1
-
 variable {c : Ctx} {M : Mem}
-
 theorem hs_bind {α β : Type} {m : BM α} {f : α → BM β} {P : α → Prop} {Q : β → Prop}
     (hm : Hs c M m P) (hf : ∀ a, P a → Hs c M (f a) Q) : Hs c M (m >>= f) Q := by
   intro p h
   rw [hold_bind] at h
   exact hf _ (hm p h.1) _ h.2
-
 theorem hs_pure {α : Type} {a : α} {P : α → Prop} (h : P a) : Hs c M (pure a) P := fun _ _ => h
-
 theorem hs_mono {α : Type} {m : BM α} {P Q : α → Prop} (h : Hs c M m P) (hPQ : ∀ a, P a → Q a) :
     Hs c M m Q := fun p hp => hPQ _ (h p hp)
-
 theorem hs_mulAdd (τ : Ty) (a b d : Cell) :
     Hs c M (mulAdd τ a b d) (fun r => r.val M = a.val M * b.val M + d.val M) := fun _ h => mulAdd_spec h
-
 theorem hs_lin (τ : Ty) (k k' : FK) (a b : Cell) :
     Hs c M (lin τ k k' a b) (fun r => r.val M = a.val M + FE.ofK k * b.val M + FE.ofK k') :=
   fun _ h => lin_spec h
-
 /-! ## Terms and the trie -/
-
 /-- A term: scale cell, key (top coordinate first), leaf cell. -/
 structure TC where
   /-- The scale. -/
@@ -68,34 +45,27 @@ structure TC where
   key : List Bool
   /-- The leaf (the weight over the coordinates below the key). -/
   lf : Cell
-
 /-- The factor of a fixed coordinate: `y` for bit 1, `1 + y` for bit 0. -/
 def fb (b : Bool) (y : FE) : FE := if b then y else 1 + y
-
 /-- The product of a key's factors, the first bit at coordinate `n − 1`. -/
 def kprod (X : Nat → FE) : Nat → List Bool → FE
   | _, [] => 1
   | 0, _ :: _ => 1
   | n + 1, b :: bs => fb b (X n) * kprod X n bs
-
 /-- A term's value below coordinate `n`. -/
 def tval (M : Mem) (X : Nat → FE) (n : Nat) (t : TC) : FE := t.sc.val M * kprod X n t.key * t.lf.val M
-
 /-- The terms whose key ends here. -/
 def here (ts : List TC) : List TC := ts.filter fun t => t.key.isEmpty
-
 /-- The terms whose key continues with bit `b`, the bit removed. -/
 def sub (b : Bool) (ts : List TC) : List TC := ts.filterMap fun t => match t.key with
   | b' :: r => if b' = b then some ⟨t.sc, r, t.lf⟩ else none
   | [] => none
-
 /-- `w + Σ_t scale·leaf`, one row per term. -/
 def hereG : Cell → List TC → BM Cell
   | w, [] => pure w
   | w, t :: ts => do
     let w' ← mulAdd .E t.sc t.lf w
     hereG w' ts
-
 /-- A trie node: `(1 + x) V₀ + x V₁` from the children (`b₀`/`b₁`: the child is empty). -/
 def node (xc z : Cell) : Bool → Bool → BM Cell → BM Cell → BM Cell
   | true, true, _, _ => pure z
@@ -110,7 +80,6 @@ def node (xc z : Cell) : Bool → Bool → BM Cell → BM Cell → BM Cell
     let v1 ← m1
     let u ← add v0 v1
     mulAdd .E xc u v0
-
 /-- **The trie** of the terms below coordinate `n` (coordinate `i` in the `E` cell `xb + i`). -/
 def trieG (xb : Nat) (z : Cell) : Nat → List TC → BM Cell
   | 0, ts => hereG z ts
@@ -118,7 +87,6 @@ def trieG (xb : Nat) (z : Cell) : Nat → List TC → BM Cell
     let w ← node (ec (xb + n)) z (sub false ts).isEmpty (sub true ts).isEmpty
       (trieG xb z n (sub false ts)) (trieG xb z n (sub true ts))
     hereG w (here ts)
-
 theorem hereG_spec : ∀ (ts : List TC) (w : Cell), Hs c M (hereG w ts)
     (fun r => r.val M = w.val M + (ts.map fun t => t.sc.val M * t.lf.val M).sum)
   | [], w => hs_pure (by simp)
@@ -127,7 +95,6 @@ theorem hereG_spec : ∀ (ts : List TC) (w : Cell), Hs c M (hereG w ts)
     refine hs_bind (hs_mulAdd _ _ _ _) fun w' hw' => hs_mono (hereG_spec ts w') fun r hr => ?_
     rw [hr, hw', List.map_cons, List.sum_cons]
     ring
-
 theorem node_spec {xc z : Cell} (hz : z.val M = 0) {b0 b1 : Bool} {m0 m1 : BM Cell} {A0 A1 : FE}
     (h0 : Hs c M m0 (fun v => v.val M = A0)) (h1 : Hs c M m1 (fun v => v.val M = A1))
     (e0 : b0 = true → A0 = 0) (e1 : b1 = true → A1 = 0) :
@@ -144,7 +111,6 @@ theorem node_spec {xc z : Cell} (hz : z.val M = 0) {b0 b1 : Bool} {m0 m1 : BM Ce
     rw [hw, hv, hz, e0 rfl]
     ring
   · exact hs_pure (by rw [hz, e0 rfl, e1 rfl]; ring)
-
 theorem here_nil (sc lf : Cell) (ts : List TC) : here (⟨sc, [], lf⟩ :: ts) = ⟨sc, [], lf⟩ :: here ts := rfl
 theorem here_cons (sc lf : Cell) (b : Bool) (r : List Bool) (ts : List TC) :
     here (⟨sc, b :: r, lf⟩ :: ts) = here ts := rfl
@@ -155,7 +121,6 @@ theorem sub_ft (sc lf : Cell) (r : List Bool) (ts : List TC) :
     sub true (⟨sc, false :: r, lf⟩ :: ts) = sub true ts := rfl
 theorem sub_tf (sc lf : Cell) (r : List Bool) (ts : List TC) :
     sub false (⟨sc, true :: r, lf⟩ :: ts) = sub false ts := rfl
-
 theorem sum_split (X : Nat → FE) (n : Nat) : ∀ ts : List TC,
     (ts.map (tval M X (n + 1))).sum = ((here ts).map fun t => t.sc.val M * t.lf.val M).sum +
       (1 + X n) * ((sub false ts).map (tval M X n)).sum + X n * ((sub true ts).map (tval M X n)).sum
@@ -175,10 +140,8 @@ theorem sum_split (X : Nat → FE) (n : Nat) : ∀ ts : List TC,
           List.sum_cons, List.sum_cons, ih]
         simp only [tval, kprod, fb, if_true]
         ring
-
 theorem sum_nil_of_isEmpty {ts : List TC} {g : TC → FE} (h : ts.isEmpty = true) : (ts.map g).sum = 0 := by
   rw [List.isEmpty_iff] at h; subst h; rfl
-
 /-- **The trie**: its cell is `Σ_t tval t` (coordinate `i` in the `E` cell `xb + i`). -/
 theorem trieG_spec {xb : Nat} {z : Cell} (hz : z.val M = 0) : ∀ (n : Nat) (ts : List TC),
     Hs c M (trieG xb z n ts) (fun r => r.val M = (ts.map (tval M (fun i => M.e (xb + i)) n)).sum)
@@ -196,19 +159,14 @@ theorem trieG_spec {xb : Nat} {z : Cell} (hz : z.val M = 0) : ∀ (n : Nat) (ts 
     rw [hr, hw, sum_split]
     simp only [Cell.val_E]
     ring
-
 /-! ## Memoised `eq` chains -/
-
 /-- The memo: prefixes and their chain cells. -/
 abbrev Memo := List (List Cell × Cell)
-
 /-- `Π_{i<n} (1 + z_i + x_i)`. -/
 def cv (M : Mem) (X : Nat → FE) (l : List Cell) (n : Nat) : FE :=
   ∏ i ∈ Finset.range n, (1 + (l.getD i default).val M + X i)
-
 /-- Every memo entry holds its prefix's chain. -/
 def MemoOk (M : Mem) (X : Nat → FE) (memo : Memo) : Prop := ∀ e ∈ memo, e.2.val M = cv M X e.1 e.1.length
-
 /-- **The chain of the first `n` cells of `zl`**, from the memo or extended from the chain of
 the first `n − 1` (`o` holds `1`, `z` holds `0`). -/
 def chainG (xb : Nat) (z o : Cell) (zl : List Cell) : Nat → Memo → BM (Memo × Cell)
@@ -221,13 +179,11 @@ def chainG (xb : Nat) (z o : Cell) (zl : List Cell) : Nat → Memo → BM (Memo 
       let f ← lin .E 1 1 (zl.getD n default) (ec (xb + n))
       let c' ← mulAdd .E r.2 f z
       pure ((zl.take (n + 1), c') :: r.1, c')
-
 theorem cv_take (X : Nat → FE) (l : List Cell) {m n : Nat} (h : n ≤ m) :
     cv M X (l.take m) n = cv M X l n := by
   refine Finset.prod_congr rfl fun i hi => ?_
   have hi' : i < m := lt_of_lt_of_le (Finset.mem_range.mp hi) h
   simp [List.getD_eq_getElem?_getD, List.getElem?_take, hi']
-
 theorem chainG_spec {xb : Nat} {z o : Cell} {zl : List Cell} (hz : z.val M = 0) (ho : o.val M = 1) :
     ∀ (n : Nat) (memo : Memo), n ≤ zl.length → MemoOk M (fun i => M.e (xb + i)) memo →
       Hs c M (chainG xb z o zl n memo)
@@ -254,14 +210,11 @@ theorem chainG_spec {xb : Nat} {z o : Cell} {zl : List Cell} (hz : z.val M = 0) 
       · rw [hc', hf, hv, hz, cv, cv, Finset.prod_range_succ, ofK_one]
         simp only [Cell.val_E]
         ring
-
 /-! ## The batched target -/
-
 /-- `Σ_j s^(i+j) w_j`. -/
 def bsum (s : FE) : Nat → List FE → FE
   | _, [] => 0
   | i, w :: ws => s ^ i * w + bsum s (i + 1) ws
-
 theorem zip_powersFrom (s : FE) : ∀ (ws : List FE) (i : Nat) (a : FE),
     (List.zipWith (· * ·) (powersFrom (s ^ i) s ws.length) ws).foldl (· + ·) a = a + bsum s i ws
   | [], _, a => by simp [bsum, powersFrom]
@@ -269,28 +222,23 @@ theorem zip_powersFrom (s : FE) : ∀ (ws : List FE) (i : Nat) (a : FE),
     simp only [List.length_cons, powersFrom, List.zipWith_cons_cons, List.foldl_cons, bsum]
     rw [← pow_succ, zip_powersFrom s ws (i + 1)]
     ring
-
 /-- **`F`'s batched sum**: `dot (powers s |w|) w = Σ_j s^j w_j`. -/
 theorem dot_powers_bsum (s : FE) (ws : List FE) : Lvm.dot (powers s ws.length) ws = bsum s 0 ws := by
   have := zip_powersFrom s ws 0 0
   rw [pow_zero, zero_add] at this
   exact this
-
 /-- The claim's value is its value cell's. -/
 theorem cval_value (cc : CClaim) : (cc.val M).2.value = cc.value.val M := by
   rcases cc with ⟨com, cw, v⟩
   cases cw <;> rfl
-
 /-- `acc + Σ_j s^(i+j) v_j` over the claims' value cells (`sp + i + j` holds `s^(i+j)`). -/
 def targetGo (sp : Nat) : Nat → List CClaim → Cell → BM Cell
   | _, [], acc => pure acc
   | i, cc :: cl, acc => do
     let a ← mulAdd .E (ec (sp + i)) cc.value acc
     targetGo sp (i + 1) cl a
-
 /-- `Σ_i s^i v_i` over the claims' value cells (`sp + i` holds `s^i`). -/
 def targetG (cl : List CClaim) (sp : Nat) (z : Cell) : BM Cell := targetGo sp 0 cl z
-
 theorem targetGo_spec {sp N : Nat} {s : FE} (hs : ∀ i < N, M.e (sp + i) = s ^ i) :
     ∀ (cl : List CClaim) (i : Nat) (acc : Cell), i + cl.length ≤ N →
       Hs c M (targetGo sp i cl acc)
@@ -303,7 +251,6 @@ theorem targetGo_spec {sp N : Nat} {s : FE} (hs : ∀ i < N, M.e (sp + i) = s ^ 
       hs_mono (targetGo_spec hs cl (i + 1) a (by (clear * - i cl N hN; omega))) fun r hr => ?_
     rw [hr, ha, List.map_cons, bsum, Cell.val_E, hs i (by (clear * - i N cl hN; omega))]
     ring
-
 theorem targetG_spec {cl : List CClaim} {sp : Nat} {z : Cell} {p : Ptr} (h : SegsHold c M p (targetG cl sp z p).2)
     (hz : z.val M = 0) (s : FE) (hs : ∀ i < cl.length, M.e (sp + i) = s ^ i) :
     (targetG cl sp z p).1.val M = Lvm.dot (powers s cl.length) (cl.map fun cc => (cc.val M).2.value) := by
@@ -312,46 +259,29 @@ theorem targetG_spec {cl : List CClaim} {sp : Nat} {z : Cell} {p : Ptr} (h : Seg
   have hl : cl.length = (cl.map fun cc => (cc.val M).2.value).length := by simp
   rw [hl, dot_powers_bsum]
   exact congrArg (bsum s 0) (List.map_congr_left fun cc _ => (cval_value cc).symm)
-
 end Lvm.Har
 end
--- ===== end of `LvmQAsmArith2WhirBasis0` =====
-
--- ===== merged from `LvmQAsmArith2WhirBasis1` (GOLF module merge: `LvmQAsmArith2WhirBasis1.lean` is now a stub importing `LvmQAsmArith2WhirBasis`) =====
 section
--- New for lvm (HAR-WH): the claim batching of a stacked opening, part 2: the ring-switching leaf
--- `ringWeight pt x cs` with the coefficients given as cells (QA2's `ringWeightG` with the 64
--- coefficients copied instead of computed from the challenges; its proof adapted from
--- `LvmQRingWeight.ringWeight_eq`).
-
 /-!
 # Claim batching, part 2: the ring leaf
-
 `ringLeaf vc pt cs xb z`: copies of the point cells `pt` (contiguous), QA2's factor tables
 `fChunks` (`66·vc` rows) over the point and the coordinates `x_n` in the `E` cells `xb + n`
 (`n < vc`, chunks `binDec 64 vc 0`: the binary digits of `vc`), copies of the 64 coefficient cells,
 QA2's products `pChunks` (`64·vc` rows), the sum of the 64 products (65 rows).
 `ringLeaf_spec`: the cell is `F`'s `ringWeight (vs M pt) ys (vs M cs)` for `ys = x.take vc`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Loop.QRing
-
 variable {c : Ctx} {M : Mem}
-
 /-- Copies of the cells at consecutive `E` cells from the pointer. -/
 def copyN : List Cell → BM Unit
   | [] => pure ()
   | a :: cs => do
     let _ ← lin .E 0 0 a a
     copyN cs
-
 theorem linE_adv (k k' : FK) (a b : Cell) (p : Ptr) : p.adv (lin .E k k' a b p).2 = ⟨p.k, p.e + 1⟩ := by
   simp [lin, rowRes, Ptr.adv, segsW, Seg.w, Row.w, Row.writes]
-
 theorem copyN_adv : ∀ (cs : List Cell) (p : Ptr), p.adv (copyN cs p).2 = ⟨p.k, p.e + cs.length⟩
   | [], p => by simp [copyN, pure_apply]
   | a :: cs, p => by
@@ -359,7 +289,6 @@ theorem copyN_adv : ∀ (cs : List Cell) (p : Ptr), p.adv (copyN cs p).2 = ⟨p.
     rw [bind_adv_eq rfl (linE_adv _ _ _ _ _), copyN_adv cs, List.length_cons]
     simp only [Ptr.mk.injEq, true_and]
     (clear * - p cs; omega)
-
 theorem copyN_spec : ∀ (cs : List Cell) (p : Ptr), SegsHold c M p (copyN cs p).2 →
     ∀ k < cs.length, M.e (p.e + k) = (cs.getD k default).val M
   | [], _, _, k, hk => by simp at hk
@@ -375,12 +304,10 @@ theorem copyN_spec : ∀ (cs : List Cell) (p : Ptr), SegsHold c M p (copyN cs p)
       simp only at e
       rw [show p.e + (k + 1) = p.e + 1 + k by ring, e]
       simp
-
 /-- The binary digits of `n` from weight `2^k` (at most `fuel` of them), as exponents. -/
 def binDec : Nat → Nat → Nat → List Nat
   | 0, _, _ => []
   | f + 1, n, k => if n = 0 then [] else (if n % 2 = 1 then [k] else []) ++ binDec f (n / 2) (k + 1)
-
 /-- QA2's `ringWeightG` with the 64 coefficients copied from the cells `cs`. -/
 def ringWeightC (bs : List Nat) (cs : List Cell) (r0 rp0 z : Nat) : BM Nat := do
   let Fs ← fChunks r0 rp0 0 bs
@@ -390,18 +317,15 @@ def ringWeightC (bs : List Nat) (cs : List Cell) (r0 rp0 z : Nat) : BM Nat := do
   let q ← copy (ec z)
   let _ ← linL [6] 1 0 (eA (p.e - 64) [1]) (eA q.n [1])
   pure (q.n + 64)
-
 /-- **The ring leaf**: `ringWeight pt x cs` over the first `vc` coordinates `x_n = M.e (xb + n)`. -/
 def ringLeaf (vc : Nat) (pt cs : List Cell) (xb z : Nat) : BM Cell := do
   let p ← getPtr
   copyN pt
   let w ← ringWeightC (binDec 64 vc 0) cs p.e xb z
   pure (ec w)
-
 theorem getD_map_val (l : List Cell) {n : Nat} (hn : n < l.length) :
     (vs M l).getD n 0 = (l.getD n default).val M := by
   simp [vs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hn]
-
 theorem ringWeightC_spec {bs : List Nat} {cs : List Cell} {r0 rp0 z : Nat} {R R' : Nat → FE}
     (hcs : cs.length = 64) (hz : M.e z = 0)
     (hrv : ∀ n < sz bs, M.e (r0 + n) = R n) (hrpv : ∀ n < sz bs, M.e (rp0 + n) = R' n)
@@ -461,7 +385,6 @@ theorem ringWeightC_spec {bs : List Nat} {cs : List Cell} {r0 rp0 z : Nat} {R R'
       (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
   rw [show p.e + 130 * sz bs + 128 = p.e + 66 * sz bs + 64 + 64 * sz bs + 1 + 63 by ring,
     hacc 63 (by norm_num)]
-
 /-- **The ring leaf**: `F`'s `ringWeight (vs M pt) ys (vs M cs)` for `ys` the first `vc`
 coordinates (`ys_n = M.e (xb + n)`). -/
 theorem ringLeaf_spec {vc xb z : Nat} {pt cs : List Cell} (hz : M.e z = 0) (hpt : pt.length = vc)
@@ -489,17 +412,12 @@ theorem ringLeaf_spec {vc xb z : Nat} {pt cs : List Cell} (hz : M.e z = 0) (hpt 
   rw [hl2, hl3]
   refine Finset.sum_congr rfl fun i hi => ?_
   rw [getD_map_val cs (by rw [hcs]; exact Finset.mem_range.mp hi)]
-
 end Lvm.Har
 end
--- ===== end of `LvmQAsmArith2WhirBasis1` =====
-
 /-!
 # Claim batching, part 3: the basis
-
 Every claim becomes trie terms (`TC`, `LvmQAsmArith2WhirBasis0`) of value
 `scale · Π_{i ∈ [k, ν)} f(bit_i, x_i) · leaf`:
-
 * a point claim `(blk, z)`: one term, scale `s^i`; the bits are `eqAbove`'s selector bits on
   `[vc, ν)` and, below `vc`, the maximal suffix of `z` made of the constant cells `z` (bit 0) and
   `o` (bit 1) (`ncPre`, `bitP`); the leaf is the memoised chain `Π_{i<k} (1 + z_i + x_i)`
@@ -508,7 +426,6 @@ Every claim becomes trie terms (`TC`, `LvmQAsmArith2WhirBasis0`) of value
   `ringWeight pt (x.take vc) cs` (`ringLeaf`);
 * a sum claim `(nu, parts)`: one term per part, scale `s^i · c_j` (one row), bits 0 on `[nu, ν)`
   then the part's as for a point claim.
-
 `partW_eq` is the algebra (`eqAbove`, `eqEval` as products of the factors `f(bit, x_i)`); the
 terms' sum is `F`'s `dot (powers s n) (claims.map (·.onStack.1 x))` (`claimTerms_spec`,
 `basisG_spec`). **Rows** (`E·E` `mulAdd` unless noted): `targetG` 1 per claim; `basisG`: per term
@@ -516,29 +433,21 @@ terms' sum is `F`'s `dot (powers s n) (claims.map (·.onStack.1 x))` (`claimTerm
 node 1, per two-child node 2 (`E lin` + `mulAdd`); per ring claim `vc` + 64 copies (`E lin`),
 `130·vc + 1` loop rows + 65 (QA2's `fChunks`/`pChunks`, 64-sum).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Loop.QRing
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Keys -/
-
 /-- The length of `l` without its maximal suffix of constant cells (`z` or `o`). -/
 def ncPre (z o : Cell) : List Cell → Nat
   | [] => 0
   | a :: l => if ncPre z o l = 0 ∧ (a = z ∨ a = o) then 0 else ncPre z o l + 1
-
 theorem ncPre_le (z o : Cell) : ∀ l : List Cell, ncPre z o l ≤ l.length
   | [] => le_rfl
   | a :: l => by
     have := ncPre_le z o l
     simp only [ncPre, List.length_cons]
     split_ifs <;> omega
-
 theorem ncPre_const (z o : Cell) : ∀ (l : List Cell) (i : Nat), ncPre z o l ≤ i → i < l.length →
     l.getD i default = z ∨ l.getD i default = o
   | [], _, _, hi => by simp at hi
@@ -551,21 +460,17 @@ theorem ncPre_const (z o : Cell) : ∀ (l : List Cell) (i : Nat), ncPre z o l �
     · rcases i with _ | i
       · (clear * - hk; omega)
       · simpa using ncPre_const z o l i (by (clear * - hk; omega)) (by simpa using hi)
-
 /-- Bit `i` of the selector above a block (`eqAbove`'s `selectorPoint`). -/
 def selbit (blk : Placement) (i : Nat) : Bool :=
   (blk.index >>> blk.variableCount >>> (i - blk.variableCount)) % 2 == 1
-
 /-- The bit of coordinate `i` of a part of a claim on `nu` variables: 0 above `nu`, the selector
 on `[vc, nu)`, the constant cell below. -/
 def bitP (z o : Cell) (nu : Nat) (blk : Placement) (zl : List Cell) (i : Nat) : Bool :=
   if nu ≤ i then false else if blk.variableCount ≤ i then selbit blk i else zl.getD i default == o
-
 /-- The key of the coordinates `[k, n)`, the top one first. -/
 def keyOf (bit : Nat → Bool) : Nat → Nat → List Bool
   | 0, _ => []
   | n + 1, k => if n < k then [] else bit n :: keyOf bit n k
-
 theorem kprod_keyOf (X : Nat → FE) (bit : Nat → Bool) (k : Nat) :
     ∀ n, kprod X n (keyOf bit n k) = ∏ i ∈ Finset.Ico k n, fb (bit i) (X i)
   | 0 => by simp [keyOf, kprod]
@@ -575,22 +480,17 @@ theorem kprod_keyOf (X : Nat → FE) (bit : Nat → Bool) (k : Nat) :
     · rw [Finset.Ico_eq_empty_of_le (by (clear * - n k h; omega)), Finset.prod_empty]; rfl
     · rw [kprod, kprod_keyOf X bit k n, Finset.prod_Ico_succ_top (by (clear * - k n h; omega))]
       ring
-
 /-! ## The algebra -/
-
 theorem eOfNat_zero : eOfNat 0 = 0 := rfl
 theorem eOfNat_one : eOfNat 1 = 1 := rfl
-
 theorem eOfNat_bit (b : Nat) (y : FE) : 1 + eOfNat (b % 2) + y = fb (b % 2 == 1) y := by
   rcases Nat.mod_two_eq_zero_or_one b with h | h <;> rw [h]
   · simp [fb, eOfNat_zero]
   · simp only [eOfNat_one, fb, beq_self_eq_true, if_true]
     rw [CharTwo.add_self_eq_zero, zero_add]
-
 theorem getD_take' {α : Type} (l : List α) (d : α) {i m : Nat} (hi : i < m) :
     (l.take m).getD i d = l.getD i d := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_take, hi]
-
 /-- **`eqAbove` as a product** of the factors `f(bit_i, y_i)` over `[vc, |ys|)`. -/
 theorem eqAbove_prod (blk : Placement) (ys : List FE) (Y : Nat → FE) (hv : blk.variableCount ≤ ys.length)
     (hy : ∀ i < ys.length, ys.getD i 0 = Y i) :
@@ -602,32 +502,23 @@ theorem eqAbove_prod (blk : Placement) (ys : List FE) (Y : Nat → FE) (hv : blk
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj', Option.map_some,
     Option.getD_some, List.getD_eq_getElem?_getD, List.getElem?_drop, ← List.getD_eq_getElem?_getD,
     hy _ (by (clear * - hv hj'; omega)), eOfNat_bit, selbit, Nat.add_sub_cancel_left]
-
 /-- The point `x` as a list. -/
 def xsOf (M : Mem) (ν xb : Nat) : List FE := (List.range ν).map fun i => M.e (xb + i)
-
 theorem xs_length (ν xb : Nat) : (xsOf M ν xb).length = ν := by simp [xsOf]
-
 theorem xs_getD {ν xb i : Nat} (hi : i < ν) : (xsOf M ν xb).getD i 0 = M.e (xb + i) := by
   simp [xsOf, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]
-
 /-- The selector-and-point part of a part's weight on `nu` variables. -/
 def partW (M : Mem) (ν xb nu : Nat) (blk : Placement) (zl : List Cell) : FE :=
   blk.eqAbove ((xsOf M ν xb).take nu) * eqEval (vs M zl) (((xsOf M ν xb).take nu).take blk.variableCount)
-
 /-- The zero selector bits above `nu`. -/
 def e0f (M : Mem) (ν xb nu : Nat) : FE := ∏ i ∈ Finset.Ico nu ν, (1 + M.e (xb + i))
-
 theorem bitP_hi {z o : Cell} {nu : Nat} {blk : Placement} {zl : List Cell} {i : Nat} (h : nu ≤ i) :
     bitP z o nu blk zl i = false := by simp [bitP, h]
-
 theorem bitP_mid {z o : Cell} {nu : Nat} {blk : Placement} {zl : List Cell} {i : Nat} (h : ¬ nu ≤ i)
     (h' : blk.variableCount ≤ i) : bitP z o nu blk zl i = selbit blk i := by simp [bitP, h, h']
-
 theorem bitP_lo {z o : Cell} {nu : Nat} {blk : Placement} {zl : List Cell} {i : Nat} (h : ¬ nu ≤ i)
     (h' : ¬ blk.variableCount ≤ i) : bitP z o nu blk zl i = (zl.getD i default == o) := by
   simp [bitP, h, h']
-
 /-- **A part's weight as a product**: the key's factors on `[k, ν)` times the chain below `k`. -/
 theorem partW_eq {ν xb nu : Nat} {z o : Cell} {blk : Placement} {zl : List Cell}
     (hz : z.val M = 0) (ho : o.val M = 1)
@@ -671,20 +562,16 @@ theorem partW_eq {ν xb nu : Nat} {z o : Cell} {blk : Placement} {zl : List Cell
   rw [partW, e3, ← e2, ← e1, ← Finset.prod_Ico_consecutive _ hk (le_trans hvc hnu),
     ← Finset.prod_Ico_consecutive _ hvc hnu]
   ring
-
 /-! ## Terms of the claims -/
-
 /-- The term of a part (a point claim, or a part of a sum claim on `nu` variables). -/
 def partTerm (ν xb : Nat) (z o sc : Cell) (nu : Nat) (blk : Placement) (zl : List Cell) (memo : Memo) :
     BM (Memo × TC) := do
   let r ← chainG xb z o zl (ncPre z o zl) memo
   pure (r.1, ⟨sc, keyOf (bitP z o nu blk zl) ν (ncPre z o zl), r.2⟩)
-
 /-- The term of a ring claim. -/
 def ringTerm (ν xb : Nat) (z sc : Cell) (blk : Placement) (pt cs : List Cell) : BM TC := do
   let lf ← ringLeaf blk.variableCount pt cs xb z.n
   pure ⟨sc, keyOf (selbit blk) ν blk.variableCount, lf⟩
-
 /-- The terms of a sum claim's parts (scale `sc · c_j`). -/
 def partsTerms (ν xb : Nat) (z o sc : Cell) (nu : Nat) :
     List (Cell × Placement × List Cell) → Memo → BM (Memo × List TC)
@@ -694,7 +581,6 @@ def partsTerms (ν xb : Nat) (z o sc : Cell) (nu : Nat) :
     let r ← partTerm ν xb z o sc' nu x.2.1 x.2.2 memo
     let r' ← partsTerms ν xb z o sc nu ps r.1
     pure (r'.1, r.2 :: r'.2)
-
 /-- The terms of a claim (scale cell `sc`). -/
 def oneClaim (ν xb : Nat) (z o sc : Cell) (cc : CClaim) (memo : Memo) : BM (Memo × List TC) :=
   match cc.cw with
@@ -705,7 +591,6 @@ def oneClaim (ν xb : Nat) (z o sc : Cell) (cc : CClaim) (memo : Memo) : BM (Mem
     let t ← ringTerm ν xb z sc blk pt cs
     pure (memo, [t])
   | .sum nu parts => partsTerms ν xb z o sc nu parts memo
-
 /-- The terms of the claims from index `i` (scale cells `sp + i`). -/
 def claimTerms (ν xb : Nat) (z o : Cell) (sp : Nat) : Nat → List CClaim → Memo → BM (Memo × List TC)
   | _, [], memo => pure (memo, [])
@@ -713,7 +598,6 @@ def claimTerms (ν xb : Nat) (z o : Cell) (sp : Nat) : Nat → List CClaim → M
     let r ← oneClaim ν xb z o (ec (sp + i)) cc memo
     let r' ← claimTerms ν xb z o sp (i + 1) cl r.1
     pure (r'.1, r.2 ++ r'.2)
-
 /-- Static well-formedness of one claim. -/
 def WF1 (ν : Nat) (cc : CClaim) : Bool :=
   match cc.cw with
@@ -722,20 +606,15 @@ def WF1 (ν : Nat) (cc : CClaim) : Bool :=
       decide (cs.length = 64) && decide (sz (binDec 64 blk.variableCount 0) = blk.variableCount)
   | .sum nu parts => decide (nu ≤ ν) &&
       parts.all fun x => decide (x.2.1.variableCount ≤ nu) && decide (x.2.2.length = x.2.1.variableCount)
-
 /-- Static well-formedness of the claims for a stack of `ν` variables (cheap to decide on ≈ 3 k claims). -/
 def ClaimsWF (ν : Nat) (cl : List CClaim) : Bool := cl.all (WF1 ν)
-
 /-- The batched weight `Σ_i s^i · onStack_i(x)` at the point in the `E` cells `xb + i`, `i < ν`. -/
 def basisG (ν : Nat) (cl : List CClaim) (sp xb : Nat) (z o _g : Cell) : BM Cell := do
   let r ← claimTerms ν xb z o sp 0 cl []
   trieG xb z ν r.2
-
 /-! ## Specs -/
-
 section
 variable {ν xb : Nat} {z o : Cell}
-
 theorem partTerm_spec (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} {nu : Nat} {blk : Placement}
     {zl : List Cell} {memo : Memo} (hm : MemoOk M (fun i => M.e (xb + i)) memo)
     (hzl : zl.length = blk.variableCount) (hvc : blk.variableCount ≤ nu) (hnu : nu ≤ ν) :
@@ -744,10 +623,8 @@ theorem partTerm_spec (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} {nu : Na
   hs_bind (chainG_spec hz ho _ memo (ncPre_le z o zl) hm) fun r ⟨hm', hv⟩ => hs_pure ⟨hm', by
     rw [tval, kprod_keyOf, hv, ← partW_eq hz ho hzl hvc hnu]
     ring⟩
-
 theorem zval_e (hz : z.val M = 0) (hzE : z.ty = .E) : M.e z.n = 0 := by
   rw [← hz]; rcases z with ⟨ty, n⟩; cases hzE; rfl
-
 theorem ringTerm_spec (hz : z.val M = 0) (hzE : z.ty = .E) {sc : Cell} {blk : Placement} {pt cs : List Cell}
     (hvc : blk.variableCount ≤ ν) (hpt : pt.length = blk.variableCount) (hcs : cs.length = 64)
     (hbs : sz (binDec 64 blk.variableCount 0) = blk.variableCount) :
@@ -760,7 +637,6 @@ theorem ringTerm_spec (hz : z.val M = 0) (hzE : z.ty = .E) {sc : Cell} {blk : Pl
     rw [tval, kprod_keyOf, hlf, eqAbove_prod blk _ (fun i => M.e (xb + i)) (by rw [xs_length]; exact hvc)
       (fun i hi => xs_getD (by rwa [xs_length] at hi)), xs_length]
     ring)
-
 theorem partsTerms_spec (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} {nu : Nat} (hnu : nu ≤ ν) :
     ∀ (ps : List (Cell × Placement × List Cell)) (memo : Memo),
       (ps.all fun x => decide (x.2.1.variableCount ≤ nu) && decide (x.2.2.length = x.2.1.variableCount)) = true →
@@ -779,10 +655,8 @@ theorem partsTerms_spec (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} {nu : 
         hs_pure ⟨hm'', ?_⟩
     rw [List.map_cons, List.sum_cons, hv, hv', hsc, hz, List.map_cons, List.sum_cons]
     ring
-
 theorem sumE_eq (l : List FE) : sumE l = l.sum := by
   rw [sumE, foldl_add_id, zero_add]
-
 /-- A sum claim's weight on the stack. -/
 theorem sum_onStack (nu : Nat) (parts : List (Cell × Placement × List Cell)) (com : Com) (v : Cell)
     (xs : List FE) :
@@ -794,7 +668,6 @@ theorem sum_onStack (nu : Nat) (parts : List (Cell × Placement × List Cell)) (
   rcases x with ⟨k, blk, zl⟩
   simp only [Function.comp_apply]
   ring
-
 theorem oneClaim_spec (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) {sc : Cell} {cc : CClaim}
     {memo : Memo} (hwf : WF1 ν cc = true) (hm : MemoOk M (fun i => M.e (xb + i)) memo) :
     Hs c M (oneClaim ν xb z o sc cc memo) (fun r => MemoOk M (fun i => M.e (xb + i)) r.1 ∧
@@ -826,7 +699,6 @@ theorem oneClaim_spec (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) {s
       Finset.prod_congr rfl fun i _ => by simp [selbit, fb]
     rw [e0]
     exact congrArg (_ * ·) (congrArg (_ * ·) (congrArg List.sum (List.map_congr_left fun x _ => rfl)))
-
 theorem claimTerms_spec (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) {sp N : Nat} {s : FE}
     (hs : ∀ j < N, M.e (sp + j) = s ^ j) :
     ∀ (cl : List CClaim) (i : Nat) (memo : Memo), cl.all (WF1 ν) = true →
@@ -844,9 +716,7 @@ theorem claimTerms_spec (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) 
       hs_bind (claimTerms_spec hz ho hzE hs cl (i + 1) r.1 hwf.2 hm' (by (clear * - hN; omega))) fun r' ⟨hm'', hv'⟩ =>
         hs_pure ⟨hm'', ?_⟩
     rw [List.map_append, List.sum_append, hv, hv', List.map_cons, bsum, Cell.val_E, hs i (by (clear * - hN; omega))]
-
 end
-
 /-- **The batched basis**: the cell is `F`'s `dot (powers s n) (claims.map (·.onStack.1 x))`. -/
 theorem basisG_spec {ν : Nat} {cl : List CClaim} {sp xb : Nat} {z o g : Cell} {p : Ptr}
     (h : SegsHold c M p (basisG ν cl sp xb z o g p).2) (hwf : ClaimsWF ν cl = true)
@@ -862,5 +732,4 @@ theorem basisG_spec {ν : Nat} {cl : List CClaim} {sp xb : Nat} {z o g : Cell} {
   show _ = Lvm.dot (powers s cl.length) (cl.map fun cc => (cc.val M).2.onStack.1 (xsOf M ν xb))
   have hl : cl.length = (cl.map fun cc => (cc.val M).2.onStack.1 (xsOf M ν xb)).length := by simp
   rw [hl, dot_powers_bsum]
-
 end Lvm.Har

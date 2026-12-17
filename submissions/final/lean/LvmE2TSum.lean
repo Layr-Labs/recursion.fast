@@ -1,11 +1,7 @@
--- New for lvm2 E2-FT (stage S2GT, E2F-T): equality-mode sumcheck rounds at `E2` with grinding (the twin of
--- `LvmTypedSpecP.eqSumcheckSpec`), and the cube sums over a field (`tCubeSumF`, `eqCubeSumF`) with their families.
 import LvmE2VSample
 import LvmE2VWireAlg
-
 /-!
 # Equality-mode rounds at `E2`, cube sums over a field
-
 * **`eqfG_escape`**, **`eqSumcheckGSpec`**: `sumcheckE2 g claim count (rs.map some)` (the zerocheck's rounds at
   `E2`), from doom of `claim = Fm q acc` to doom of `final = Fm q (acc ++ point)`, each challenge escaping at
   `L₀·errG g d` (`LvmTypedSpecP.eqSumcheckSpec` with `e2Sample`).
@@ -13,21 +9,14 @@ import LvmE2VWireAlg
   over the coordinates left; `_full`, and the plain and equality families (`tCubeSumF_plainFamily`,
   `eqCubeSumF_eqFamily`) when the summand has degree `d` in each coordinate.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2T
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
 open Lvm.E2V Polynomial Finset
 open scoped ENNReal
-
 /-! ## Equality-mode rounds at `E2` -/
-
 section Eq
-
 variable {β : Type} {C : List Ev → Set β} {εmax T : ℝ≥0∞}
-
 /-- **The escape of an equality-mode round's ground challenge**: the message against the family's next claim, a
 polynomial identity of degree `d`, at `errG g d`. -/
 theorem eqfG_escape {g : ℕ} (hg : g ≤ 64) {Fm : β → List E2 → E2} {r : List E2} {d : ℕ}
@@ -43,9 +32,7 @@ theorem eqfG_escape {g : ℕ} (hg : g ≤ 64) {Fm : β → List E2 → E2} {r : 
     exact hc.2.1
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 variable [Finite β] {L₀ : ℕ}
-
 /-- **Equality-mode rounds at `E2`** (`sumcheckE2 g claim count (rs.map some)`) at the point `r`, from the
 challenges `acc` drawn (`rs = r.drop acc.length` left): from doom of `claim = Fm q acc` to doom of
 `final = Fm q (acc ++ point)`, each ground challenge escaping at `L₀·errG g d`. Lead `T`. -/
@@ -93,41 +80,30 @@ noncomputable def eqSumcheckGSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard �
       · exact (Spec.ret (c :: res.1, res.2)).mono
           (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Eq
-
 /-! ## Cube sums over a field -/
-
 section Field
-
 variable {F : Type} [Field F]
-
 /-- `Σ_u g (acc ++ bits u)` over the cube of the `n − |acc|` coordinates left. -/
 def tCubeSumF (n : ℕ) (g : List F → F) (acc : List F) : F :=
   ∑ u ∈ range (2 ^ (n - acc.length)), g (acc ++ bitsF u (n - acc.length))
-
 /-- `Σ_u eq(r_{≥|acc|}, u)·g (acc ++ bits u)` over the cube of the `n − |acc|` coordinates left. -/
 def eqCubeSumF (r : List F) (n : ℕ) (g : List F → F) (acc : List F) : F :=
   ∑ u ∈ range (2 ^ (n - acc.length)), eqAtF (r.drop acc.length) u * g (acc ++ bitsF u (n - acc.length))
-
 theorem tCubeSumF_nil (n : ℕ) (g : List F → F) :
     tCubeSumF n g [] = ∑ u ∈ range (2 ^ n), g (bitsF u n) := by
   simp [tCubeSumF]
-
 theorem tCubeSumF_full (n : ℕ) (g : List F → F) {acc : List F} (h : acc.length = n) :
     tCubeSumF n g acc = g acc := by
   simp [tCubeSumF, h, bitsF]
-
 theorem eqCubeSumF_nil (r : List F) (n : ℕ) (g : List F → F) :
     eqCubeSumF r n g [] = ∑ u ∈ range (2 ^ n), eqAtF r u * g (bitsF u n) := by
   simp [eqCubeSumF]
-
 theorem eqCubeSumF_full (r : List F) (n : ℕ) (g : List F → F) {acc : List F} (h : acc.length = n)
     (hr : r.length = n) : eqCubeSumF r n g acc = g acc := by
   simp only [eqCubeSumF, h, Nat.sub_self, pow_zero, Finset.range_one, Finset.sum_singleton, bitsF,
     List.append_nil]
   rw [List.drop_eq_nil_of_le (by (clear * - F r n acc hr; omega)), eqAtF_nil, one_mul]
-
 /-- **A cube sum is a plain family** when its summand has degree `d` in each coordinate. -/
 theorem tCubeSumF_plainFamily {β : Type} (n d : ℕ) (G : β → List F → F)
     (hG : ∀ q pre post, PolyLEF d fun x ↦ G q (pre ++ x :: post)) :
@@ -145,7 +121,6 @@ theorem tCubeSumF_plainFamily {β : Type} (n d : ℕ) (G : β → List F → F)
     refine Finset.sum_congr rfl fun u _ ↦ ?_
     rw [bitsF_two_mul, bitsF_two_mul_add_one]
     simp only [List.append_assoc, List.singleton_append]
-
 /-- **An equality cube sum is an equality family** at `r` (`|r| = n`) when its summand has degree `d` in each
 coordinate. -/
 theorem eqCubeSumF_eqFamily {β : Type} (r : List F) (n d : ℕ) (hr : r.length = n) (G : β → List F → F)
@@ -172,7 +147,5 @@ theorem eqCubeSumF_eqFamily {β : Type} (r : List F) (n d : ℕ) (hr : r.length 
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false, List.append_assoc,
       List.singleton_append]
     ring
-
 end Field
-
 end Lvm.E2T

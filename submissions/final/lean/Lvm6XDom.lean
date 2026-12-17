@@ -1,20 +1,13 @@
--- lvm6 C4 (CERT-plan §1 link 9, §2 C4): the extractor specification split at the contract's `Computes` domain,
--- as season 1 (`LvmXTop.EX`: `EdX` on `InDomE`, `EoutX` outside) and A0 (`Lvm6WOnly.EW`) do. On the domain an `S`
--- proof gets the program's denotation (`EX6`'s branch); outside it, the search of `LvmXSearch` under the key in
--- the proof's header. `open6XD`: `open6XC`'s conclusions in `Open6D`'s form, without `hlog`.
 import Lvm6CertOpen
 import Lvm6XIndOk18
 import Lvm6VHdr
 import LvmXSearch
-
 /-!
 # The extractor's domain split: `EX6D`, `open6XD`
-
 **Why.** `open6XC` needs `hlog`: every available log has entries below `2^64` bytes and a tape of at most `2^64`
 words. `Avail` bounds the log only by `logCap = 2^96` entries, so `hlog` is false. The contract's `Computes` asks
 for the program's output only on its domain (`W.InDomW`: `|π| ≤ 8·outCap`, entries below `2^64` bytes, tape at most
 `2^64` words), so the specification may differ from the denotation outside it.
-
 * **`EX6D A descX`**: a `W` proof decoded; an `S` proof on the domain: `Eden mem6 mpwX (extIR6 descX)` (`EX6`'s
   branch); an `S` proof outside it: `search A (hdrKey6 π) c`, the first witness of `Rel (A vk) c` under the key
   `vk` in π's header. `EX6D_dom`: on the domain `EX6D A descX = EX6 descX`.
@@ -26,23 +19,17 @@ for the program's output only on its domain (`W.InDomW`: `|π| ≤ 8·outCap`, e
   disjunct (`extEq6_at` with `descendsD`, whose tape facts are now `InDomW`'s); outside it the left one
   (`final_law` gives a witness, `search_spec_acc` finds one).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev)
 open Lvm Lvm.T Lvm.FS
 open RecursionFast.WitnessSending (decode)
 open scoped NNReal ENNReal
-
 /-! ## The specification -/
-
 /-- **The key in π's header**: `hdrView`'s `vk` of the first `hdrLen P17` bytes. -/
 def hdrKey6 (π : Proof) : Digest := (hdrView P17 (π.data.toList.take (hdrLen P17))).vk
-
 /-- **The extractor specification, split at the contract's domain**: a `W` proof decoded; an `S` proof on the
 domain: the program's denotation; outside it: the search of `Rel (A vk) c` under the header's key `vk`. -/
 def EX6D (A : Digest → Digest → Signed → Bool) (descX : XIR) (c : Digest) (π : Proof) (L : Log) :
@@ -50,37 +37,28 @@ def EX6D (A : Digest → Digest → Signed → Bool) (descX : XIR) (c : Digest) 
   if isS π = true then
     (if W.InDomW c π L then Eden mem6 mpwX (extIR6 descX) c π L else search A (hdrKey6 π) c)
   else decode π
-
 section Spec
-
 variable (A : Digest → Digest → Signed → Bool) (descX : XIR)
-
 /-- On the domain, `EX6D` is `EX6`. -/
 theorem EX6D_dom {c : Digest} {π : Proof} {L : Log} (hD : W.InDomW c π L) :
     EX6D A descX c π L = EX6 descX c π L := by
   by_cases hS : isS π = true
   · rw [EX6D, if_pos hS, if_pos hD, EX6, if_pos hS]
   · rw [EX6D, if_neg hS, EX6, if_neg hS]
-
 /-- Outside the domain, an `S` proof is searched. -/
 theorem EX6D_out {c : Digest} {π : Proof} {L : Log} (hS : isS π = true) (hD : ¬ W.InDomW c π L) :
     EX6D A descX c π L = search A (hdrKey6 π) c := by
   rw [EX6D, if_pos hS, if_neg hD]
-
 /-- **The `W` branch** (`XOpen6D.wBranch`). -/
 theorem wBranch6D (c : Digest) (π : Proof) (L : Log) (hW : isS π = false) : EX6D A descX c π L = decode π := by
   rw [EX6D, if_neg (by simp [hW])]
-
 /-- **`computes6` for `EX6D`**: the same program, the same fuel; `Computes` reads only the domain. -/
 theorem computes6D (hD : DescOk6 descX) : Computes (extX6 descX) (EX6D A descX) fuel6 :=
   fun c π L h1 h2 h3 => by
     obtain ⟨o, ho, hl, hd⟩ := computes6 hD c π L h1 h2 h3
     exact ⟨o, ho, hl, hd.trans (EX6D_dom A descX ⟨h1, h2, h3⟩).symm⟩
-
 end Spec
-
 /-! ## The header key of an accepted proof -/
-
 /-- The replayed header passes the scheme's check. -/
 theorem Ex_ok {S : Scheme} {c : Digest} {π : Proof} {L : Log} {x : S.Stmt} {h : List Ev}
     (hE : S.Ex (fun _ x h => (x, h)) c π L = some (x, h)) : S.ok c x = true := by
@@ -102,7 +80,6 @@ theorem Ex_ok {S : Scheme} {c : Digest} {π : Proof} {L : Log} {x : S.Stmt} {h :
       exact hp.1
     · rw [if_neg hp] at hE
       cases hE
-
 /-- **The header key is the scheme's key** on every replayed log. -/
 theorem hdrKey6_of_Ex {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool}
     {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
@@ -114,14 +91,11 @@ theorem hdrKey6_of_Ex {prog : Shape → Digest → List UInt8 → LeanVM.Protoco
     rw [List.length_take, Array.length_toList]
     exact Nat.min_eq_left hH'
   exact (hdrView_okV vk c _ hlen hok).2.2
-
 /-- A signed proof `accV VS` accepts is within the search's bounds. -/
 theorem sFits_accV {VS : SProg} {vk c : Digest} {p : Signed} (h : accV VS vk c p = true) : SFits p :=
   sFits_of_acc (S := submissionOf VS (fun _ _ _ => none) (extX6 (.blk []))) (show qVlvm ≤ qMax by decide)
     (by rw [submissionOf_acc]; exact h)
-
 /-! ## `ext_eq6` on one log -/
-
 /-- **`ext_eq6A` for one available log**: the descent's fact for this log gives `EX6 = Eideal` on it. -/
 theorem extEq6_at {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool}
     {vk : Digest} {R : Digest → Wit → Prop} (K : KCert (schemeOf prog P17 vk) R) (I : OpeningIface)
@@ -140,7 +114,6 @@ theorem extEq6_at {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Co
   obtain ⟨t6, t7, t8, t12⟩ := hdrTape6 c π L x h hp
   rw [EX6, if_pos hS, Eden, den, extIR6, hK]
   set inp := extractorInput c π L
-  -- the parse takes the `S` branch at `|π| = pz6`
   have hreg : regs ≤ mem6 := by simp only [regs, mem6]; norm_num
   have h0 : Inv (initSt (mem6 + mpwX * inp.length)).M := inv_initSt (Nat.le_add_right_of_le hreg)
   have hk5 := Lvm6.W.parse_isK pz6 inp.toArray _ h0
@@ -169,15 +142,11 @@ theorem extEq6_at {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Co
     (hdrView P17 x).n.toNat t12 t8 t7 (UInt64.toNat_lt _), hO, Array.toList_empty, List.nil_append,
     out_witOf6 hH]
   exact decodeWit_witWords _ (fits_witOf6 childFits6 _ _)
-
 /-! ## The extractor's obligations at `P17` -/
-
 section Assembly
-
 variable {Φ : Phases} {SGood TGood : Hdr → Stack → Prop} (H : PhaseSpecs Φ Whir.I6 SGood TGood)
   (HG : Stmt.openGoodC Whir.GWDc Φ.whir) (hPF : PhasesFollow Φ P17) {VS : Shape → SProg}
   (Xe : ∀ vk, Ext6 (schemeOf (prog6 Φ) P17 vk) (Rel (accV (VS P17) vk)) (G6 SGood TGood))
-
 include H HG hPF in
 /-- **The extractor's obligations at `P17`** for `front6 ; fillIR ; descX6 (LvD FDep) finX` with the
 specification `EX6D (accV (VS P17))`: `open6XC`'s conclusions without `hlog` (only the deployed opening `hw` and
@@ -204,7 +173,6 @@ theorem open6XD (hw : Φ.whir = whirAt Whir.whirP) (hX : ∀ vk, (Xe vk).ext = E
   wBranch := wBranch6D _ _
   computes := computes6D _ _ descOk6_FDep
   size := size_extX6 (sizeIR_F FDep)
-
 include H HG hPF in
 /-- **`Open6D` at `P17`**: `open6XD` with the verifier's two obligations (`queries`, `refines`). -/
 theorem open6D (hw : Φ.whir = whirAt Whir.whirP) (hX : ∀ vk, (Xe vk).ext = ExtSpec6 (Whir.I6 P17))
@@ -213,7 +181,5 @@ theorem open6D (hw : Φ.whir = whirAt Whir.whirP) (hX : ∀ vk, (Xe vk).ext = Ex
     Open6D VS (prog6 Φ) (EX6D (accV (VS P17)) (.seq fillIR (descX6 (LvD FDep) finX)))
       (extX6 (.seq fillIR (descX6 (LvD FDep) finX))) :=
   { open6XD H HG hPF Xe hw hX with queries := hq, refines := hr }
-
 end Assembly
-
 end Lvm6.X

@@ -1,21 +1,13 @@
--- New for lvm6 (WP CC8). The final WHIR level in the node circuit (CC-8 of `Lvm6QCFinStmt`): the
--- generator `finGen` and its HAR `finHar`, with the gadgets it places itself: the claim folded by
--- the level's rounds (`foldsCG`), the row check (`chkEqsG`), the tail sumcheck (season 1's `sc2`,
--- re-executing W1's `sumP`), the final message's multilinear extension at the tail point (`mleG`)
--- and the terminal check `wC · m̃(τ) = claim`.
 import Lvm6QCFinStmt
 import Lvm6QCWhir
 import Lvm6QKRound
 import LvmE2QWKitSem
 import LvmWhirCode
-
 /-!
 # The final level (generator and HAR)
-
 Every gadget here is one generator call per instance with no instance constant in its body
 (PHI-decision §3.2 item 4): a round's claim fold `foldCG`, a row check `chkEqG`, a fold step of the
 message table `mleStep`; lanes enter as stream cells (`ld2`), the rest as cells.
-
 * `roundPoly_ev2`, **`sc2_runsSum`**: `sc2 R q claim` re-executes W1's `sumP` (`R(2, g)` rounds,
   `c₁ = claim + c₂` in characteristic 2), for any `Φ`, `M` and start claim equal to the cell's.
 * `foldCG`, `foldsCG`, `hs_foldsCG`: `foldClaim` per round, `foldsC` over the rounds' cells.
@@ -23,28 +15,20 @@ message table `mleStep`; lanes enter as stream cells (`ld2`), the rest as cells.
 * `mleL_succ`, `mleG`, `hs_mleG`: `mleL (s ∘ bitsToNat)` at `τ`, by folding the table `τ_0` first.
 * `finGen`; **`finHar Fv : FinHarStmt Fv (finGen Fv.nf Fv.t)`** (CC-8).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QC
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.Whir
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.QK
 open Lvm6 (Item Level rep rnd)
-
 variable {c : Ctx} {M : Mem}
-
 theorem two_E2 : (2 : E2) = 0 := CharTwo.two_eq_zero
-
 theorem ev2_of_zero {z : C2} (hz : z.val M = 0) : ev2 M z = 0 := by
   show FE2.ringEquivE2 (z.val M) = 0
   rw [hz, map_zero]
-
 /-- A cell assertion pulls through any family of postconditions. -/
 theorem hsA_pi {α : Type} {ι : Sort _} {m : BM α} {P : ι → α → Prop}
     (h : ∀ i, HsA c M m (P i)) : HsA c M m fun o ↦ ∀ i, P i o :=
   fun p hh ha i ↦ h i p hh ha
-
 theorem ev2_getD {z : C2} (hz2 : ev2 M z = 0) : ∀ (l : List C2) (j : ℕ),
     ev2 M (l.getD j z) = (l.map (ev2 M)).getD j 0
   | [], j => by simp [hz2]
@@ -52,7 +36,6 @@ theorem ev2_getD {z : C2} (hz2 : ev2 M z = 0) : ∀ (l : List C2) (j : ℕ),
     cases j with
     | zero => rfl
     | succ j => exact ev2_getD hz2 l j
-
 theorem getD_of_map {l : List C2} {n : ℕ} {G : ℕ → FE2} (hl : l.map (C2.val M) = (List.range n).map G)
     {j : ℕ} (hj : j < n) (d : C2) : (l.getD j d).val M = G j := by
   have hlen : l.length = n := by simpa using congrArg List.length hl
@@ -60,9 +43,7 @@ theorem getD_of_map {l : List C2} {n : ℕ} {G : ℕ → FE2} (hl : l.map (C2.va
   simp only [List.getElem_map, List.getElem_range] at h
   rw [List.getD_eq_getElem _ _ (by omega)]
   exact h
-
 /-! ## The tail sumcheck -/
-
 theorem roundPoly_ev2 {claim c0 c2 r x : C2}
     (hx : x.val M = scStep2 (c0.val M) (c2.val M) (r.val M) (claim.val M)) :
     Whir.roundPoly (ev2 M claim) (ev2 M c0) (ev2 M c2) (ev2 M r) = ev2 M x := by
@@ -70,7 +51,6 @@ theorem roundPoly_ev2 {claim c0 c2 r x : C2}
     simp only [ev2, hx, scStep2, FE2.toE2_add, FE2.fe2_mul_eq]
   rw [e, Whir.roundPoly]
   linear_combination (-(ev2 M c0) - ev2 M c2) * ev2 M r * two_E2
-
 /-- **`sc2` re-executes W1's tail sumcheck** `sumP` from the claim the cell holds: the challenges
 are the answers' lanes, the terminal check reads the final claim cell. -/
 theorem sc2_runsSum {g : ℕ} (hg : g ≤ 64) : ∀ (R q : ℕ) (claim : C2),
@@ -99,7 +79,6 @@ theorem sc2_runsSum {g : ℕ} (hg : g ≤ 64) : ∀ (R q : ℕ) (claim : C2),
     refine runsO_mono (hres Φ Mf (τ ++ [ev2 M (ld2 (q + 5))]) _) fun b hb hcl ↦ ?_
     rw [hb (by rw [hcl, hc0, hc2]; exact roundPoly_ev2 h2), h1]
     simp only [List.map_cons, List.append_assoc, List.singleton_append]
-
 /-- `sc2 R q claim`'s challenges are `R` cells (with `sc2_runsSum`, for `finHar`'s `WAt` at the tail point). -/
 theorem sc2_runsSumL {g : ℕ} (hg : g ≤ 64) (R q : ℕ) (claim : C2) :
     Hs c M (sc2 R q claim) fun o ↦ o.1.length = R ∧ ∀ (Φ Mf : List E2 → E2) (τ : List E2) (cl : E2),
@@ -108,15 +87,12 @@ theorem sc2_runsSumL {g : ℕ} (hg : g ≤ 64) (R q : ℕ) (claim : C2) :
           b = decide (Φ (τ ++ o.1.map (ev2 M)) * Mf (τ ++ o.1.map (ev2 M)) = ev2 M o.2) :=
   fun p hp ↦ ⟨by rw [(hs_sc2 (c := c) (M := M) R q claim p hp).1]; simp [sc2Ans],
     sc2_runsSum hg R q claim p hp⟩
-
 /-! ## The claim through the rounds -/
-
 /-- **One round's claim fold** (`foldClaim`, characteristic 2):
 `α·(α·w + σ + u₀) + β·(α·(c₁ + c₀) + c₀) + u₀`. -/
 def foldCG (σ : C2) (r : RndC) : BM C2 :=
   g2Add σ r.u₀ >>= fun a1 ↦ g2Mul r.α r.w a1 >>= fun a2 ↦ g2Add r.c₁ r.c₀ >>= fun d ↦
     g2Mul r.α d r.c₀ >>= fun b1 ↦ g2Mul r.β b1 r.u₀ >>= fun b2 ↦ g2Mul r.α a2 b2
-
 theorem hs_foldCG (σ : C2) (r : RndC) : Hs c M (foldCG σ r) fun x ↦ ∀ rr, RndRep M r rr →
     ev2 M x = Whir.foldClaim (ev2 M σ) rr.α rr.β rr.u₀ rr.w rr.c₀ rr.c₁ := by
   refine hs_bind (hs_g2Add _ _) fun a1 h1 ↦ hs_bind (hs_g2Mul _ _ _) fun a2 h2 ↦
@@ -127,12 +103,10 @@ theorem hs_foldCG (σ : C2) (r : RndC) : Hs c M (foldCG σ r) fun x ↦ ∀ rr, 
     ← hc1, ← hα, ← hβ]
   simp only [Whir.foldClaim]
   linear_combination (ev2 M r.α * ev2 M r.u₀ + ev2 M r.α * ev2 M r.β * ev2 M r.c₀) * two_E2
-
 /-- The claim folded by the rounds' cells, first round first. -/
 def foldsCG : C2 → List RndC → BM C2
   | σ, [] => pure σ
   | σ, r :: rc => foldCG σ r >>= fun σ' ↦ foldsCG σ' rc
-
 theorem hs_foldsCG : ∀ (rc : List RndC) (σ : C2), Hs c M (foldsCG σ rc) fun x ↦
     ∀ rs, RndsRep M rc rs → ev2 M x = Whir.foldsC rs.length rs (ev2 M σ)
   | [], σ => hs_pure fun rs hr ↦ by cases hr; rfl
@@ -141,17 +115,13 @@ theorem hs_foldsCG : ∀ (rc : List RndC) (σ : C2), Hs c M (foldsCG σ rc) fun 
     | cons hr1 hr2 =>
       rw [hx _ hr2, h' _ hr1]
       rfl
-
 /-! ## The row check -/
-
 /-- `x = y` asserted (`x + y = 0`). -/
 def chkEqG (x y : C2) (gate : Cell) : BM Unit := g2Add x y >>= fun d ↦ g2Assert d gate
-
 /-- Pairwise asserted equality. -/
 def chkEqsG : List C2 → List C2 → Cell → BM Unit
   | x :: xs, y :: ys, gate => chkEqG x y gate >>= fun _ ↦ chkEqsG xs ys gate
   | _, _, _ => pure ()
-
 theorem hsA_chkEqsG {gate : Cell} (hg : gate.val M = 1) : ∀ xs ys : List C2,
     HsA c M (chkEqsG xs ys gate) fun _ ↦ xs.length = ys.length → xs.map (ev2 M) = ys.map (ev2 M)
   | [], [] => hsA_pure fun _ ↦ rfl
@@ -166,13 +136,10 @@ theorem hsA_chkEqsG {gate : Cell} (hg : gate.val M = 1) : ∀ xs ys : List C2,
       congr 1
       linear_combination h3 - fe2_add_self (y.val M)
     · simp only [List.map_cons, hxy, h (by simpa using hl)]
-
 /-! ## The message's multilinear extension -/
-
 theorem mleL_zero (f : ℕ → E2) (y : List E2) :
     Whir.mleL (κ := 0) (fun u ↦ f (bitsToNat u)) y = f 0 := by
   simp [Whir.mleL, Whir.prodL, bitsToNat]
-
 /-- **One variable of the multilinear extension**: the table folded by the first coordinate. -/
 theorem mleL_succ (κ : ℕ) (f : ℕ → E2) (y : List E2) :
     Whir.mleL (κ := κ + 1) (fun u ↦ f (bitsToNat u)) y =
@@ -201,17 +168,14 @@ theorem mleL_succ (κ : ℕ) (f : ℕ → E2) (y : List E2) :
   simp only [Bool.toNat_false, Bool.toNat_true, Bool.false_eq_true, ↓reduceIte, zero_add]
   rw [add_comm 1 (2 * bitsToNat u)]
   ring
-
 /-- One fold step of the table at `r`: `r·(t_{2j} + t_{2j+1}) + t_{2j}`. -/
 def mleStep (z r : C2) (tab : List C2) (j : ℕ) : BM C2 :=
   g2Add (tab.getD (2 * j) z) (tab.getD (2 * j + 1) z) >>= fun d ↦ g2Mul r d (tab.getD (2 * j) z)
-
 /-- **The multilinear extension of a table of `2^κ` cells** at `τ` (`z` a zero cell). -/
 def mleG (z : C2) : ℕ → List C2 → List C2 → BM C2
   | 0, tab, _ => pure (tab.getD 0 z)
   | κ + 1, tab, τ => mapB (mleStep z (τ.headD z) tab) (List.range (2 ^ κ)) >>= fun tab' ↦
       mleG z κ tab' τ.tail
-
 theorem hs_mleG {z : C2} (hz : z.val M = 0) : ∀ (κ : ℕ) (tab τ : List C2) (f : ℕ → E2),
     (∀ j, j < 2 ^ κ → ev2 M (tab.getD j z) = f j) →
     Hs c M (mleG z κ tab τ) fun o ↦
@@ -236,9 +200,7 @@ theorem hs_mleG {z : C2} (hz : z.val M = 0) : ∀ (κ : ℕ) (tab τ : List C2) 
       linear_combination (ev2 M (τ.headD z) * ev2 M (tab.getD (2 * j) z)) * two_E2
     · have htl : (τ.map (ev2 M)).tail = τ.tail.map (ev2 M) := by cases τ <;> rfl
       rw [ho, mleL_succ, htl]
-
 /-! ## The final level -/
-
 /-- **The final level's generator**: the rounds' cells, the scalars, the positions (`posG` on the
 query group's answers), the row check (`fvG` against `fpG`, asserted pairwise), the claim folded by
 the rounds, the tail sumcheck from it, the message's extension and the weight cell `wG` at the tail
@@ -262,14 +224,12 @@ def finGen {kq : ℕ} (nf t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM
   g2Mul wv mv sr.2 >>= fun e ↦
   g2Assert e gate >>= fun _ ↦
   pure ⟨rc, sc, ps, sr.1⟩
-
 theorem layFin_eq (nf kq t κ : ℕ) (lev : Level) (wdI g gq gT ℓ a : ℕ) :
     layFin nf kq t κ lev wdI g gq gT ℓ a = layRounds g ℓ a ++ (bl (layItems [.E nf] (a + 27 * ℓ)) ++
       (bl (layItems [.G gq, .D kq] (a + 27 * ℓ + 2 * nf)) ++
         ([.o (openRows lev wdI (finOpenAt nf kq ℓ a - 4) t)] ++
           bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev))))) := by
   simp only [layFin, layItems, bl, List.map_append, List.append_assoc, List.append_nil]
-
 /-- **CC-8 proved**: the final level's generator re-executes `finP` with the terminal check `chkE`. -/
 theorem finHar {n : ℕ} (Fv : Whir.FinIface E2 n) : FinHarStmt Fv (finGen Fv.nf Fv.t) := by
   intro fv posG fvG fpG ℓ w Pre wG hpos hfv hfp hw g gq gT i κ hg hgq hgT hwκ lev wdI a σ σc gate c M hgate
@@ -291,7 +251,6 @@ theorem finHar {n : ℕ} (Fv : Whir.FinIface E2 n) : FinHarStmt Fv (finGen Fv.nf
       hw c M hP _ rs hr hl sr.1 (hsrl.trans hwκ.symm) gate hgate) fun wv hwv ↦ ?_
   refine hsA_bind (hsA_of_hs (hs_g2Mul wv mv sr.2)) fun e he ↦ ?_
   refine hsA_bind (hsA_g2Assert e gate hgate) fun _ hE ↦ hsA_pure ?_
-  -- the program
   unfold Whir.finP
   refine runsO_bind' (layFin_eq _ _ _ _ _ _ _ _ _ _ _) (runsO_roundsP M hg ℓ a) fun rs hrs ↦ ?_
   refine runsO_bind' rfl (runsO_readFs M Fv.nf (a + 27 * ℓ)) fun s hs ↦ ?_
@@ -335,5 +294,4 @@ theorem finHar {n : ℕ} (Fv : Whir.FinIface E2 n) : FinHarStmt Fv (finGen Fv.nf
   have h0 : ev2 M wv * ev2 M mv + ev2 M sr.2 = 0 := by
     rw [← ev2_mul he, ev2_of_zero hE]
   linear_combination h0 - ev2 M sr.2 * two_E2
-
 end Lvm6.QC

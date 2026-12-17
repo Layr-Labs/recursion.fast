@@ -1,50 +1,33 @@
--- New for lvm6 (WP CLG, second slice). Claim 44's gadget (FORMAT6 §6.5: the sponge link's stream
--- claim `Σ_{ℓ<17, x<7168} eq(λ, ℓ)·eq(ρ', x)·M(x, ℓ)`, `M(x, ℓ)` the stream word `17x + ℓ`): the
--- weight's extension at the point by a carry recursion over the point's 19 low coordinates.
 import Lvm6QCFinC
-
 /-!
 # Claim 44 (CLG)
-
 `F(c, X, L) = Σ_{x<X, ℓ<L} eq(ρ, x)·eq(λ, ℓ)·eq(Y, 17x + ℓ + c)` satisfies, with `Y = y :: Y'` and
 `x = 2x' + a`, `ℓ = 2ℓ' + b` (`cmF_cons`):
-
 `F(c, X, L) = Σ_{a,b ∈ {0,1}} h_ρ(a)·h_λ(b)·e(y, (a+b+c) mod 2)·F'((17a+b+c)/2, ⌊(X+1−a)/2⌋, ⌊(L+1−b)/2⌋)`
-
 (`h_ρ(a)` the low coordinate's factor, `1` once `ρ` is exhausted), and at `Y = []` it is
 `(Σ_{x<X} eq(ρ, x))·(Σ_{ℓ<L} eq(λ, ℓ))` (`cmF_nil`, CLG's `ltS`). Carries stay `≤ 17` and the bounds at
 level `k` are `⌊X/2^k⌋ + {0, 1}`, so each level is a table of `18·2·2 = 72` cells (`cmTab`), each
 cell four products of the next level's table (`cmEntryG`). The weight of claim 44 at `pt` is
 `eq(pt_{19..25}, 33)·F(0, 7168, 17)` at `Y = pt_{<19}` (`cMW_eq`).
-
 **Gadget** `cMG` (one instance), **`cM_ok : ClaimAt Pre (SP.cM lk) (cMG lc ρc)`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QC
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm6.QK
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## The recursion -/
-
 /-- `F(c, X, L) = Σ_{x<X, ℓ<L} eq(ρ, x)·eq(λ, ℓ)·eq(Y, 17x + ℓ + c)`. -/
 noncomputable def cmF (ρ lam Y : List E2) (c X L : ℕ) : E2 :=
   ∑ x ∈ Finset.range X, ∑ l ∈ Finset.range L,
     E2V.eqAtF ρ x * E2V.eqAtF lam l * E2V.eqAtF Y (17 * x + l + c)
-
 theorem cmF_congr (ρ lam Y : List E2) {c c' X X' L L' : ℕ} (h1 : c = c') (h2 : X = X') (h3 : L = L') :
     cmF ρ lam Y c X L = cmF ρ lam Y c' X' L' := by
   subst h1 h2 h3; rfl
-
 /-- The low coordinate's factor at bit `a` (`1` once the point is exhausted). -/
 def cmHd : List E2 → ℕ → E2
   | [], _ => 1
   | r :: _, a => if a = 1 then r else 1 + r
-
 theorem eqAtF_two (ρ : List E2) (x a : ℕ) (ha : a < 2) :
     E2V.eqAtF ρ (2 * x + a) = cmHd ρ a * E2V.eqAtF ρ.tail x := by
   cases ρ with
@@ -55,10 +38,8 @@ theorem eqAtF_two (ρ : List E2) (x a : ℕ) (ha : a < 2) :
     by_cases h : a = 1
     · rw [if_pos (by omega), if_pos h]
     · rw [if_neg (by omega), if_neg h]
-
 /-- `⌊(X + 1 − a)/2⌋`: the bound on `x'` for `x = 2x' + a < X`. -/
 def cmHalf (X a : ℕ) : ℕ := (X + 1 - a) / 2
-
 theorem sum_par (g : ℕ → E2) (X : ℕ) :
     ∑ x ∈ Finset.range X, g x = ∑ x ∈ Finset.range (cmHalf X 0), g (2 * x + 0) +
       ∑ x ∈ Finset.range (cmHalf X 1), g (2 * x + 1) := by
@@ -70,7 +51,6 @@ theorem sum_par (g : ℕ → E2) (X : ℕ) :
       show (2 * n + 1 + 1) / 2 = n + 1 by omega, show (2 * n + 1) / 2 = n by omega,
       Finset.sum_range_succ]
     ring
-
 theorem sum2_par (g : ℕ → ℕ → E2) (X L : ℕ) :
     ∑ x ∈ Finset.range X, ∑ l ∈ Finset.range L, g x l =
       ∑ x ∈ Finset.range (cmHalf X 0), ∑ l ∈ Finset.range (cmHalf L 0), g (2 * x + 0) (2 * l + 0) +
@@ -79,11 +59,9 @@ theorem sum2_par (g : ℕ → ℕ → E2) (X L : ℕ) :
       ∑ x ∈ Finset.range (cmHalf X 1), ∑ l ∈ Finset.range (cmHalf L 1), g (2 * x + 1) (2 * l + 1)) := by
   rw [sum_par (fun x ↦ ∑ l ∈ Finset.range L, g x l) X]
   simp only [sum_par (g _) L, Finset.sum_add_distrib]
-
 /-- The weight of branch `(a, b)` at carry `c`. -/
 def cmW (ρ lam : List E2) (y : E2) (c a b : ℕ) : E2 :=
   cmHd ρ a * cmHd lam b * (if (a + b + c) % 2 = 1 then y else 1 + y)
-
 theorem cmF_cons (ρ lam Y : List E2) (y : E2) (c X L : ℕ) :
     cmF ρ lam (y :: Y) c X L =
       cmW ρ lam y c 0 0 * cmF ρ.tail lam.tail Y ((17 * 0 + 0 + c) / 2) (cmHalf X 0) (cmHalf L 0) +
@@ -110,7 +88,6 @@ theorem cmF_cons (ρ lam Y : List E2) (y : E2) (c X L : ℕ) :
   rw [cmF, sum2_par (fun x l ↦ E2V.eqAtF ρ x * E2V.eqAtF lam l * E2V.eqAtF (y :: Y) (17 * x + l + c))]
   rw [key 0 0 (by norm_num) (by norm_num), key 0 1 (by norm_num) (by norm_num),
     key 1 0 (by norm_num) (by norm_num), key 1 1 (by norm_num) (by norm_num)]
-
 theorem cmF_nil (ρ lam : List E2) (c X L : ℕ) :
     cmF ρ lam [] c X L = ltS (fpE ρ []) X * ltS (fpE lam []) L := by
   have h0 : ∀ n, E2V.eqAtF ([] : List E2) n = 1 := fun _ ↦ rfl
@@ -118,17 +95,13 @@ theorem cmF_nil (ρ lam : List E2) (c X L : ℕ) :
   refine Finset.sum_congr rfl fun x _ ↦ Finset.sum_congr rfl fun l _ ↦ ?_
   rw [termP_fpE, termP_fpE, h0, h0, h0]
   ring
-
 /-! ## The level tables -/
-
 /-- Entry `j` of a level's table: carry `j/4`, bounds `X + (j/2 mod 2)`, `L + (j mod 2)`. -/
 noncomputable def cmTab (ρ lam Y : List E2) (X L j : ℕ) : E2 :=
   cmF ρ lam Y (j / 4) (X + j / 2 % 2) (L + j % 2)
-
 /-- Where branch `(a, b)` of a state lands in the next level's table (base `X/2`, `L/2`). -/
 def cmIdx (a b c X' L' X L : ℕ) : ℕ :=
   (17 * a + b + c) / 2 * 4 + (cmHalf X' a - X / 2) * 2 + (cmHalf L' b - L / 2)
-
 theorem cmTab_cons (ρ lam Y : List E2) (y : E2) (X L i : ℕ) :
     cmTab ρ lam (y :: Y) X L i =
       cmW ρ lam y (i / 4) 0 0 * cmTab ρ.tail lam.tail Y (X / 2) (L / 2)
@@ -155,7 +128,6 @@ theorem cmTab_cons (ρ lam Y : List E2) (y : E2) (X L i : ℕ) :
   show cmF ρ lam (y :: Y) (i / 4) (X + i / 2 % 2) (L + i % 2) = _
   rw [cmF_cons, e 0 0 (by norm_num) (by norm_num), e 0 1 (by norm_num) (by norm_num),
     e 1 0 (by norm_num) (by norm_num), e 1 1 (by norm_num) (by norm_num)]
-
 theorem cmIdx_lt {a b i X L : ℕ} (ha : a < 2) (hb : b < 2) (hi : i < 72) :
     cmIdx a b (i / 4) (X + i / 2 % 2) (L + i % 2) X L < 72 := by
   unfold cmIdx
@@ -166,9 +138,7 @@ theorem cmIdx_lt {a b i X L : ℕ} (ha : a < 2) (hb : b < 2) (hi : i < 72) :
   generalize cmHalf (L + i % 2) b = hL at *
   generalize (17 * a + b + i / 4) / 2 = q at *
   omega
-
 /-! ## Gadgets -/
-
 theorem hs_mapB_eq {f : ℕ → BM C2} {g : ℕ → E2} : ∀ (l : List ℕ),
     (∀ i ∈ l, Hs c M (f i) fun o ↦ ev2 M o = g i) →
       Hs c M (mapB f l) fun os ↦ os.map (ev2 M) = l.map g
@@ -176,7 +146,6 @@ theorem hs_mapB_eq {f : ℕ → BM C2} {g : ℕ → E2} : ∀ (l : List ℕ),
   | i :: l, h => hs_bind (h i (List.mem_cons_self ..)) fun o ho ↦
       hs_bind (hs_mapB_eq l fun j hj ↦ h j (List.mem_cons_of_mem _ hj)) fun os hos ↦
         hs_pure (by rw [List.map_cons, List.map_cons, ho, hos])
-
 theorem ev2_getD_tab {l : List C2} {g : ℕ → E2} {n j : ℕ} (h : l.map (ev2 M) = (List.range n).map g)
     (hj : j < n) (z : C2) : ev2 M (l.getD j z) = g j := by
   have hl : l.length = n := by simpa using congrArg List.length h
@@ -184,21 +153,17 @@ theorem ev2_getD_tab {l : List C2} {g : ℕ → E2} {n j : ℕ} (h : l.map (ev2 
   simp only [List.getElem?_map, List.getElem?_range hj, List.getElem?_eq_getElem (hl ▸ hj),
     Option.map_some, Option.some.injEq] at h2
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl ▸ hj), Option.getD_some, h2]
-
 /-- The low coordinate's two factors as cells (`(1, 1)` once the point is exhausted). -/
 def cmHdC (one : C2) : List C2 → BM (C2 × C2)
   | [] => pure (one, one)
   | r :: _ => g2One r >>= fun r1 ↦ pure (r1, r)
-
 theorem hs_cmHdC {one : C2} (hone : ev2 M one = 1) : ∀ ρc : List C2, Hs c M (cmHdC one ρc) fun p ↦
     ev2 M p.1 = cmHd (ρc.map (ev2 M)) 0 ∧ ev2 M p.2 = cmHd (ρc.map (ev2 M)) 1
   | [] => hs_pure ⟨by simp [cmHd, hone], by simp [cmHd, hone]⟩
   | r :: _ => hs_bind (hs_g2One r) fun r1 h1 ↦ hs_pure ⟨by simp [cmHd, ev2_onePlus h1], by simp [cmHd]⟩
-
 /-- Branch `(a, b)`'s weight cell at parity `e mod 2`. -/
 def cmSel (z : C2) (ws : List (C2 × C2)) (a b e : ℕ) : C2 :=
   if e % 2 = 1 then (ws.getD (2 * a + b) (z, z)).2 else (ws.getD (2 * a + b) (z, z)).1
-
 /-- **One table entry** (one instance per entry): four products of the next level's table. -/
 def cmEntryG (z : C2) (ws : List (C2 × C2)) (nxt : List C2) (X L i : ℕ) : BM C2 :=
   g2Mul (cmSel z ws 0 0 (0 + 0 + i / 4)) (nxt.getD (cmIdx 0 0 (i / 4) (X + i / 2 % 2) (L + i % 2) X L) z)
@@ -209,7 +174,6 @@ def cmEntryG (z : C2) (ws : List (C2 × C2)) (nxt : List C2) (X L i : ℕ) : BM 
       (nxt.getD (cmIdx 1 0 (i / 4) (X + i / 2 % 2) (L + i % 2) X L) z) t2 >>= fun t3 ↦
     g2Mul (cmSel z ws 1 1 (1 + 1 + i / 4))
       (nxt.getD (cmIdx 1 1 (i / 4) (X + i / 2 % 2) (L + i % 2) X L) z) t3
-
 /-- **One level** (one instance per coordinate of `Y`): the eight branch weights, then 72 entries. -/
 def cmLevelG (z one : C2) (ρc lc : List C2) (y : C2) (X L : ℕ) (nxt : List C2) : BM (List C2) :=
   cmHdC one ρc >>= fun hr ↦ cmHdC one lc >>= fun hl ↦ g2One y >>= fun y1 ↦
@@ -221,7 +185,6 @@ def cmLevelG (z one : C2) (ρc lc : List C2) (y : C2) (X L : ℕ) (nxt : List C2
     g2Mul u11 y1 z >>= fun w110 ↦ g2Mul u11 y z >>= fun w111 ↦
     mapB (cmEntryG z [(w000, w001), (w010, w011), (w100, w101), (w110, w111)] nxt X L)
       (List.range 72)
-
 theorem hs_cmLevelG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) (ρc lc : List C2) (y : C2)
     (X L : ℕ) (nxt : List C2) (Y : List E2)
     (hn : nxt.map (ev2 M) = (List.range 72).map
@@ -271,7 +234,6 @@ theorem hs_cmLevelG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) (ρc 
     ev2_getD_tab hn (cmIdx_lt (by norm_num) (by norm_num) hi') z,
     ev2_getD_tab hn (cmIdx_lt (by norm_num) (by norm_num) hi') z, cmTab_cons]
   ring
-
 /-- **The tables** (recursion on `Y`'s cells): at `Y = []` the four products `ltS·ltS`. -/
 def cmTabG (z one : C2) : List C2 → List C2 → List C2 → ℕ → ℕ → BM (List C2)
   | ρc, lc, [], X, L => fpG z ρc [] >>= fun fr ↦ fpG z lc [] >>= fun fl ↦
@@ -283,7 +245,6 @@ def cmTabG (z one : C2) : List C2 → List C2 → List C2 → ℕ → ℕ → BM
         if j / 2 % 2 = 1 then (if j % 2 = 1 then p11 else p10) else (if j % 2 = 1 then p01 else p00))
   | ρc, lc, y :: Y, X, L => cmTabG z one ρc.tail lc.tail Y (X / 2) (L / 2) >>= fun nxt ↦
       cmLevelG z one ρc lc y X L nxt
-
 theorem hs_cmTabG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) :
     ∀ (Yc ρc lc : List C2) (X L : ℕ), Hs c M (cmTabG z one ρc lc Yc X L) fun t ↦
       t.map (ev2 M) = (List.range 72).map (cmTab (ρc.map (ev2 M)) (lc.map (ev2 M)) (Yc.map (ev2 M)) X L)
@@ -309,9 +270,7 @@ theorem hs_cmTabG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) :
   | y :: Y, ρc, lc, X, L =>
     hs_bind (hs_cmTabG hz hone Y ρc.tail lc.tail (X / 2) (L / 2)) fun nxt hn ↦
       hs_cmLevelG hz hone ρc lc y X L nxt _ (by rw [hn, List.map_tail, List.map_tail])
-
 /-! ## Claim 44 -/
-
 /-- **Claim 44's weight in closed form on any shape**: the stream words `17x + ℓ` of `C_rec`'s window
 `⟨r, 2^r·s⟩` (`x < X`, `17·X ≤ 2^r`) on a stack of `2^M` words: `eq(pt_{r..M}, s)·F(0, X, 17)` at
 `Y = pt_{<r}`. -/
@@ -332,36 +291,30 @@ theorem cMW_eqG (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (lam ρ pt : List E2) :
     eqAtF_aligned (m := r) (Nat.mul_mod_right _ _) hlt, Nat.mul_div_cancel_left _ (Nat.two_pow_pos r),
     add_zero]
   ring
-
 /-- **Claim 44's weight in closed form** (`P17`): `eq(pt_{18..24}, 33)·F(0, 7168, 17)` at `Y = pt_{<18}`. -/
 theorem cMW_eq (lam ρ pt : List E2) :
     ∑ i ∈ Finset.range 17 ×ˢ Finset.range 7168, E2V.eqAtF lam i.1 * E2V.eqAtF ρ i.2 *
       eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ 18 * 33) 24) pt =
     E2V.eqAtF ((pt.take 24).drop 18) 33 * cmTab ρ lam ((pt.take 24).take 18) 7168 17 0 :=
   cMW_eqG 24 18 33 7168 (by norm_num) lam ρ pt
-
 theorem cM_weight (lk : SP.LinkOut) (pt : List E2) :
     (SP.cM lk).1 pt = E2V.eqAtF ((pt.take 24).drop 18) 33 *
       cmTab lk.2.1.1 (lk.1.drop 13) ((pt.take 24).take 18) 7168 17 0 := by
   rw [← cMW_eq]
   unfold SP.cM
   dsimp only
-
 /-- **Claim 44's gadget on any shape** (one instance): the selector bits `s` on `M − r` bits, the tables over
 `r` coordinates, `X` rows, entry `0`. -/
 def cMGG (M r s X : ℕ) (lc ρc : List C2) (x : List C2) (gate : Cell) : BM C2 :=
   g2Zero ⟨gate, gate⟩ >>= fun z ↦ g2Const 1 z >>= fun one ↦
     eqAtG z one ((x.take M).drop r) s >>= fun sv ↦
       cmTabG z one ρc lc ((x.take M).take r) X 17 >>= fun t ↦ g2Mul sv (t.getD 0 z) z
-
 /-- **Claim 44's gadget** (one instance, `P17`): the selector bits `33`, the tables, entry `0`. -/
 def cMG (lc ρc : List C2) (x : List C2) (gate : Cell) : BM C2 :=
   g2Zero ⟨gate, gate⟩ >>= fun z ↦ g2Const 1 z >>= fun one ↦
     eqAtG z one ((x.take 24).drop 18) 33 >>= fun s ↦
       cmTabG z one ρc lc ((x.take 24).take 18) 7168 17 >>= fun t ↦ g2Mul s (t.getD 0 z) z
-
 theorem cMG_eq_G : cMG = cMGG 24 18 33 7168 := rfl
-
 /-- **Claim 44 on any shape**: the weight `Σ_{ℓ<17, x<X} eq(λ, ℓ)·eq(ρ', x)·[stack word 17x + ℓ + 2^r·s]` on
 `2^M` words. -/
 theorem cM_okG (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (Pre : Mem → Prop) (lam ρ : List E2) (v : E2)
@@ -378,11 +331,9 @@ theorem cM_okG (M r s X : ℕ) (hX : 17 * X ≤ 2 ^ r) (Pre : Mem → Prop) (lam
       eqPt (E2V.bitsF (17 * i.2 + i.1 + 2 ^ r * s) M) (x.map (ev2 Mm))
   rw [cMW_eqG M r s X hX, ev2_mul ho, ev2_of_zero hz, add_zero, hs, ev2_getD_tab ht (by norm_num) z, hl, hr]
   simp only [List.map_take, List.map_drop]
-
 /-- **Claim 44** (`Σ_{ℓ<17, x<7168} eq(λ, ℓ)·eq(ρ', x)·[stream word 17x + ℓ]`): `λ`, `ρ'` as cells. -/
 theorem cM_ok (Pre : Mem → Prop) (lk : SP.LinkOut) (lc ρc : List C2)
     (h : ∀ M, Pre M → lc.map (ev2 M) = lk.1.drop 13 ∧ ρc.map (ev2 M) = lk.2.1.1) :
     ClaimAt Pre (SP.cM lk) (cMG lc ρc) :=
   cM_okG 24 18 33 7168 (by norm_num) Pre _ _ _ lc ρc h
-
 end Lvm6.QC

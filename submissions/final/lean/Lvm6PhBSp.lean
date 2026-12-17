@@ -1,59 +1,42 @@
--- New for H6 (shape B): the sponge phase of the pure-node proof (SPEC-B v1 §2 rows 3–5, §3.2, §4 claims 1–31): K1's
--- caller and core at `h = 14` (`spCaller6 14`, the generic `spongeSpec6 14 25`), the two-half link
--- `ksLinkProgE2H 13 10 (rowsH 13 contRows6)`, the output placed on shape B's stack of `2^23` words.
 import Lvm6SpPhase
 import Lvm6KsHHalf
 import Lvm6Q2Place
-
 /-!
 # The shape-B sponge phase
-
 Placements (SPEC-B §3.1; `Lvm6Q2Place.placeB`): `SP` (slots 8–11) word `x + 2^14·ℓ` at `x + 2^14·ℓ + 2^20·2`;
 `Y` lane `ℓ` of row `x` at `x + 2^14·(192 + ℓ)`; child `t`'s stream word `17x + ℓ` at `17x + ℓ + 2^18·(14 + t)`;
 `X(i, ℓ)` at `i + 2^11·(2^11 + ℓ)` (`i = i′ + 1024·t`).
-
 * `SGoodB q`: `RegionValid 14` and `OutRel 14 25` on `SP`/`Y`, `SpongeLink 14 contRowsB` with `msgH 13 10`.
 * `spSB o lk`: the slices at `(pt, bits 2 on 3)` and claims 1–31 of SPEC-B §4 at 23 variables.
 * **`claims_of_holdsB`**, **`bodySpecB`**: from doom of `SGoodB ∧ R` to doom of "the claims hold ∧ R" (lead 0,
   `εS`); the core at `h = 14` is K1's generic `spongeSpec6 14 25`.
 * `spongeBodyB_follows` against `P17B.spongePart`, `spongeBodyB_noCommit`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.SPB
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
 open LeanVM.Protocol.KeccakGkr (RegionValid)
 open Lvm.E2V Lvm6.K Lvm6.SP Lvm6.KsH
 open Lvm.ASM (εS)
 open Finset
-
 /-! ## Placements and the relation -/
-
 /-- `SP` (slots 8–11, `2^20` words from `2^21`; word `x + 2^14·ℓ`). -/
 def spOfB (q : Stack) (x : ℕ) : K := q (x + 2 ^ 20 * 2)
-
 /-- `Y`'s lane `l` at row `x` (word `x + 2^14·(192 + l)`, from `3·2^20`). -/
 def yOfB (q : Stack) (l x : ℕ) : K := q (x + 2 ^ 14 * (192 + l))
-
 /-- Child `t`'s stream word `17x + l` (slot `14 + t`). -/
 def mOfB (q : Stack) (t x l : ℕ) : K := q (17 * x + l + 2 ^ 18 * (14 + t))
-
 /-- `X(i, l)` (slot 16, word `l·2^11 + i`). -/
 def xOfB (q : Stack) (i l : ℕ) : K := q (i + 2 ^ 11 * (2 ^ 11 + l))
-
 /-- The continuation rows of both halves. -/
 def contRowsB : List ℕ := rowsH 13 contRows6
-
 theorem contRowsB_bounds : ∀ i ∈ contRowsB, 1 ≤ i ∧ i < 2 ^ 14 := by
   intro i hi
   simp only [contRowsB, rowsH, List.mem_append, List.mem_map] at hi
   rcases hi with h | ⟨r, hr, rfl⟩
   · have := contRows6_bounds i h; omega
   · have := contRows6_bounds r hr; omega
-
 theorem contRowsB_nodup : contRowsB.Nodup := by
   unfold contRowsB rowsH
   refine List.nodup_append.2 ⟨contRows6_nodup, contRows6_nodup.map fun a b h ↦ by simpa using h, ?_⟩
@@ -63,57 +46,44 @@ theorem contRowsB_nodup : contRowsB.Nodup := by
   have h1 := contRows6_bounds a ha
   have h2 := contRows6_bounds r hr
   omega
-
 /-- The two-half sponge link on the stack. -/
 def LinkRelB (q : Stack) : Prop :=
   Lvm.KG.SpongeLink 14 contRowsB (spOfB q) (fun i l ↦ yOfB q l i) (msgH 13 10 (mOfB q) (xOfB q))
-
 /-- **The sponge relation of a shape-B stack.** -/
 def SGoodB (q : Stack) : Prop :=
   RegionValid 14 (spOfB q) ∧ Lvm.KG.OutRel 14 25 (spOfB q) (yOfB q) ∧ LinkRelB q
-
 /-! ## The program and its output -/
-
 /-- Claim 2: `sp̃(r, ϱm) = c_out` (SP, selector 2 on 3 bits). -/
 def cOutB (o : K.SpOut) : StackClaim6 :=
   (fun pt ↦ eqPt (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3) pt, o.2.2.1.cout)
-
 /-- Claims `3 + ℓ`: `Ỹ_ℓ(r) = v_ℓ` (block `192 + ℓ` of `2^14` words). -/
 def cTiedB (o : K.SpOut) (l : ℕ) : StackClaim6 :=
   (fun pt ↦ eqPt (o.1 ++ bitsF (192 + l) 9) pt, o.2.1.getD l 0)
-
 /-- Claim 28 (link `Y`). -/
 def cYB (lk : LinkOut) : StackClaim6 :=
   (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 14) l * eqPt (lk.2.1.1 ++ bitsF (192 + l) 9) pt, lk.2.2.getD 0 0)
-
 /-- Claim 29 (link `in`, SP lane `ℓ`: block `128 + ℓ`). -/
 def cInB (lk : LinkOut) : StackClaim6 :=
   (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 14) l * eqPt (lk.2.1.1 ++ bitsF (128 + l) 9) pt, lk.2.2.getD 1 0)
-
 /-- Claim 30 (link `M`): `Σ_ℓ ω_ℓ Σ_t eq(ρ'_13, t) Σ_{x<7168} eq(ρ'_{<13}, x)·M_t(x, ℓ)` at the stream words. -/
 def cMB (lk : LinkOut) : StackClaim6 :=
   (fun pt ↦ ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 7168), eqAtF (lk.1.drop 14) i.1 *
       (eqAtF [lk.2.1.1.getD 13 0] i.2.1 * eqAtF (lk.2.1.1.take 13) i.2.2) *
       eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 18 * (14 + i.2.1)) 23) pt,
     lk.2.2.getD 2 0)
-
 /-- Claim 31 (link `X`): `Σ_ℓ ω_ℓ X̃_ℓ(ρ'_{<10} ‖ ρ'_13)` (block `2^11 + ℓ` of `2^11` words). -/
 def cXB (lk : LinkOut) : StackClaim6 :=
   (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop 14) l *
       eqPt (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0] ++ bitsF (2 ^ 11 + l) 12) pt,
     lk.2.2.getD 3 0)
-
 /-- **The shape-B sponge output**: the slices at `(pt, bits 2 on 3)` and claims 2–31 (SPEC-B §4 order). -/
 def spSB (o : K.SpOut) (lk : LinkOut) : TreeOut :=
   ⟨⟨o.2.2.2.pt ++ bitsF 2 3, fun z ↦ o.2.2.2.s.getD z 0⟩,
     cOutB o :: ((List.range 25).map (cTiedB o) ++ [cYB lk, cInB lk, cMB lk, cXB lk])⟩
-
 /-- **The shape-B sponge body**: the caller and core at `h = 14`, the two-half link, the placement. -/
 def spongeBodyB : VerifierProgram TreeOut :=
   K.spCaller6 14 >>= fun o ↦ ksLinkProgE2H 13 10 contRowsB >>= fun lk ↦ pure (spSB o lk)
-
 /-! ## The claims -/
-
 /-- **The shape-B sponge claims give K1's and the two-half link's** at 23 stack variables. -/
 theorem claims_of_holdsB {o : K.SpOut} (hs : K.SpongeShape 14 o) {lk : LinkOut}
     (hρ : lk.2.1.1.length = 14) {q : Stack} (hH : (spSB o lk).Holds 23 q) :
@@ -188,11 +158,8 @@ theorem claims_of_holdsB {o : K.SpOut} (hs : K.SpongeShape 14 o) {lk : LinkOut}
         (List.mem_map.2 ⟨l, List.mem_range.2 hl, rfl⟩))))
     rw [blockN (m := 23) hr rfl (by norm_num; omega)] at h
     exact h
-
 /-! ## The doom transfer -/
-
 variable {β : Type} [Finite β] {C : List Ev → Set β}
-
 open Classical in
 /-- **The shape-B sponge body**: K1's caller and core at `h = 14` with the link relation carried, the two-half link
 with the caller's claims carried, then the placement. -/
@@ -217,9 +184,7 @@ noncomputable def bodySpecB (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1
         ⟨(claims_of_holdsB hs hd.1 hH).1, (claims_of_holdsB hs hd.1 hH).2, hR⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-! ## The schedule and no commitment -/
-
 theorem ksLinkH_follows (L : List V.Lev) (hh xl : ℕ) (rows : List ℕ) :
     Follows (ksLinkProgE2H hh xl rows) (opsOf L (QK.linkItems (hh + 1))) := by
   refine QK.FollowsQ.follows (Q := fun _ ↦ True) ?_
@@ -228,18 +193,15 @@ theorem ksLinkH_follows (L : List V.Lev) (hh xl : ℕ) (rows : List ℕ) :
   exact QK.FollowsQ.bind (QK.fq_e2Samples L _ 1 _) fun _ _ ↦
     QK.FollowsQ.bind (QK.fq_sumcheck L _ 2 3 (by norm_num) (hh + 1) _)
     fun _ _ ↦ (QK.fq_e2Reads L 4).bind_nil fun _ _ ↦ QK.fq_req_ret _ trivial
-
 /-- Shape B's sponge items: the caller and core at `h = 14`, the link at `h = 14`. -/
 theorem spongePart_P17B : P17B.spongePart = QK.spItems 14 ++ QK.linkItems 14 := by
   simp only [Shape.spongePart, QK.spItems, QK.spCallerItems, QK.coreItems, QK.linkItems, List.append_assoc]
   rfl
-
 /-- **The shape-B sponge body follows `P17B.spongePart`** (at any level list, e.g. `levsB P17B`). -/
 theorem spongeBodyB_follows (L : List V.Lev) : Follows spongeBodyB (opsOf L P17B.spongePart) := by
   rw [spongePart_P17B, opsOf_append, ← List.append_nil (opsOf L (QK.linkItems 14))]
   exact Follows.bind' (QK.spCaller6_follows L 14 (by norm_num)) fun _ ↦
     Follows.bind' (ksLinkH_follows L 13 10 contRowsB) fun _ ↦ rfl
-
 /-- **The shape-B sponge body commits nothing.** -/
 theorem spongeBodyB_noCommit : Stmt.noCommit spongeBodyB := by
   have h : spongeBodyB.NoCommit := by
@@ -249,5 +211,4 @@ theorem spongeBodyB_noCommit : Stmt.noCommit spongeBodyB := by
     exact nc_bind' (nc_e2Samples _ _) fun _ ↦ nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦
       nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦ nc_ret _
   exact fun _ _ hl ↦ h.reach_commits hl
-
 end Lvm6.SPB

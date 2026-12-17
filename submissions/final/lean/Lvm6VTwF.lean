@@ -1,11 +1,3 @@
--- New for lvm6 (WP V1c): the fast decision `F` of `prog6` assembled from the phase twins, and `F = F6`.
--- The deployed phases: `commit6`, K2's `treeProgS6`, SPH's `spongePhase6`, Y1's `typedPhase6` at an instance map (fast: PHIV's factored region claims, `fTypedPhase6X`),
--- ASM's `batchJ` and `ringPhase6`, W1's `whirP`. The fast typed phase evaluates `Φ_Q` with PHIV's `PT.eval`, which
--- `ptCheck` licenses (`phiOk_pt`); the fast opening needs the batched claim multiaffine (`tw_whirP`'s `hma`), here
--- a hypothesis on the phases (`MAOK`: the same facts W1's `openSpecD` asks).
--- C1 (2026-11-23): `MAOK` restated over S's `Multiaffine sh.M` (MA's theorems; `MAW` was unprovable: no `padD`, tails
--- of every length); the twins take `sh.M = P17.M` (PORT17 L1; was `P18.M`) and read the opening's hypothesis by
--- `Whir.MA_w₀` (`tw_whirPw`).
 import Lvm6VTwC
 import Lvm6VPhiPT
 import Lvm6VPhiReg
@@ -13,10 +5,8 @@ import Lvm6VTwO2
 import Lvm6AsmSpec
 import Lvm6MultiaffBase
 import Lvm6WhirIface
-
 /-!
 # The fast decision `F`
-
 * `retAll_replayP`, **`tw_bindRA`** (a bind whose first value carries a `RetAll` property of the program).
 * `MAW c` (W1's `MA 24` of the rotated weight; no longer used); **`MAOK inst`**: every phase's claims are
   multiaffine on `sh.M` variables (S's `Multiaffine`), and the ring phase keeps it.
@@ -24,16 +14,11 @@ import Lvm6WhirIface
 * `fRest6`, `fProg6`; **`tw_prog6`**: `TwinF id (prog6 (phasesV inst) sh vk x) (fProg6 …)`.
 * **`F`**, **`F_eq`**: `F … π acc = F6 (phasesV inst) sh vk π acc`, so `VS6` with `F` is `VSasm` (`F_VS`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
 /-! ## Binds with a property of the specification's value -/
-
 theorem retAll_replayP {α : Type} {Q : α → Prop} :
     ∀ (p : VerifierProgram α) (tr : List Val) (r : α × List Val), RetAll Q p → replayP p tr = some r → Q r.1 := by
   intro p
@@ -90,7 +75,6 @@ theorem retAll_replayP {α : Type} {Q : α → Prop} :
         · exact ih rr tr r (hQ rr) h
         · cases h
       | _ => cases h
-
 theorem tw_bindRA {α β α' β' : Type} {d : β → α} {R' : ByteArray → β' → α' → Prop} {Q : α → Prop}
     {p : VerifierProgram α} {fp : VF β} {f : α → VerifierProgram α'} {fg : β → VF β'} (hp : TwinF d p fp)
     (hR : RetAll Q p) (hf : ∀ b, Q (d b) → Twin R' (f (d b)) (fg b)) : Twin R' (p >>= f) (VF.bind fp fg) := by
@@ -110,16 +94,12 @@ theorem tw_bindRA {α β α' β' : Type} {d : β → α} {R' : ByteArray → β'
       rw [hrest, ← hd]
       rw [← hd] at hQ
       exact hf b.1 hQ π b.2
-
 /-! ## The deployed phases and the multiaffinity they owe -/
-
 /-- W1's multiaffinity of a claim's weight in the opening's rotated order (C1: no longer in `MAOK`). -/
 def MAW (c : StackClaim6) : Prop := Whir.MA 24 fun y => c.1 (y.drop 6 ++ y.take 6)
-
 /-- The phases of `prog6` at a typed instance map. -/
 noncomputable def phasesV (inst : Hdr → Ty.TyInst6) : Phases :=
   phases6 (fun sh x => Ty.typedPhase6 sh (inst x)) ringPhase6 (fun _ cl => Whir.whirP cl)
-
 /-- **The multiaffinity the fast opening needs** (W1's `openSpecD` asks the same, through `MA_w₀`): every phase's
 claims are multiaffine on `sh.M` variables (S's `Multiaffine`), and the ring phase keeps it. -/
 structure MAOK (inst : Hdr → Ty.TyInst6) : Prop where
@@ -129,19 +109,15 @@ structure MAOK (inst : Hdr → Ty.TyInst6) : Prop where
   typed : ∀ sh x, RetAll (fun ty : List StackClaim6 => ∀ c ∈ ty, c.Multiaffine sh.M) (Ty.typedPhase6 sh (inst x))
   ring : ∀ sh sl st, (∀ c ∈ st, c.Multiaffine sh.M) →
     RetAll (fun c : StackClaim6 => c.Multiaffine sh.M) (ringPhase6 sh sl st)
-
 /-! ## The fast program -/
-
 /-- The fast tree phase as a `PhF`. -/
 def fTreePh (sh : Lvm6.Shape) (x : Hdr) : VF PhF := VF.bind (fTreeProgS6 sh x) fun t => VF.pure (treePhF t)
-
 theorem tw_treePh (sh : Lvm6.Shape) (x : Hdr) : TwinF PhF.dec (K.treeProgS6 sh x) (fTreePh sh x) := by
   have h := tw_bind (f := pure) (fg := fun t => VF.pure (treePhF t)) (tw_treeProgS6 sh x)
     (fun t => tw_pure (treePhF_dec t))
   intro π tr
   have h2 := h π tr
   rwa [show (K.treeProgS6 sh x >>= pure) = K.treeProgS6 sh x from VerifierProgram.bind_ret _] at h2
-
 /-- **The fast program after the commitment** (`rest6`). -/
 def fRest6 (inst : Hdr → Ty.TyInst6) (P : PT) (sh : Lvm6.Shape) (x : Hdr) (c0 : FClaim) : VF Bool :=
   VF.bind (fTreePh sh x) fun t =>
@@ -149,15 +125,12 @@ def fRest6 (inst : Hdr → Ty.TyInst6) (P : PT) (sh : Lvm6.Shape) (x : Hdr) (c0 
   VF.bind (fTypedPhase6X sh (inst x) P.eval) fun ty =>
   VF.guard (decide ([t.1, s.1].length + (c0 :: (t.2 ++ (s.2 ++ ty))).length ≤ sh.J₀))
     (VF.bind (fRingPhase6 sh [t.1, s.1] (c0 :: (t.2 ++ (s.2 ++ ty)))) fun cl => fWhir cl.f cl.v)
-
 /-- **The fast program** on the header view `x`. -/
 def fProg6 (inst : Hdr → Ty.TyInst6) (P : PT) (sh : Lvm6.Shape) (x : Hdr) : VF Bool :=
   VF.bind (fCommit6 sh) fun c0 => fRest6 inst P sh x c0
-
 theorem stacked_dec (c0 : FClaim) (t s : PhF) (ty : List FClaim) :
     stackedOf c0.dec t.dec s.dec (ty.map FClaim.dec) = (c0 :: (t.2 ++ (s.2 ++ ty))).map FClaim.dec := by
   simp [stackedOf, PhF.dec, List.map_append]
-
 theorem tw_rest6 (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, ptCheck P (Ty.entsE (inst x).Ti.Q (inst x).Ti.lay) = true)
     (hreg : ∀ x, regsOkB (inst x).Ti = true) (hMA : MAOK inst)
@@ -186,7 +159,6 @@ theorem tw_rest6 (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk 
   refine tw_bindRA hring (hMA.ring sh _ _ hst) fun cl hcl => ?_
   rw [hM] at hcl
   exact tw_whirPw cl.f cl.v (Whir.MA_w₀ cl.dec hcl)
-
 theorem tw_prog6 (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, ptCheck P (Ty.entsE (inst x).Ti.Q (inst x).Ti.lay) = true)
     (hreg : ∀ x, regsOkB (inst x).Ti = true) (hMA : MAOK inst)
@@ -194,22 +166,17 @@ theorem tw_prog6 (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk 
     TwinF id (prog6 (phasesV inst) sh vk x) (fProg6 inst P sh (hdrView sh x)) := by
   unfold prog6 fProg6
   exact tw_bindRA (tw_commit6 sh) (hMA.commit sh) fun c0 h0 => tw_rest6 inst P hlay hpt hreg hMA sh hM _ c0 h0
-
 /-! ## The decision -/
-
 /-- The header bytes of `π`. -/
 def hdrBytes (sh : Lvm6.Shape) (π : ByteArray) : List UInt8 := bl (π.extract 0 (hdrLen (toV sh)))
-
 theorem hdrBytes_eq (sh : Lvm6.Shape) (π : ByteArray) : hdrBytes sh π = (bl π).take (hdrLen (toV sh)) := by
   rw [hdrBytes, bl_extract, List.drop_zero, Nat.sub_zero]
-
 /-- **The fast decision**: the fast program on the driver's transcript (oldest first), accepting when it returns
 `true` with the transcript used up. -/
 def F (inst : Hdr → Ty.TyInst6) (P : PT) (sh : Lvm6.Shape) (π : ByteArray) (acc : List NV) : Bool :=
   match fProg6 inst P sh (hdrView sh (hdrBytes sh π)) π acc.reverse with
   | some (b, []) => b
   | _ => false
-
 /-- **`F` is the decision of `prog6`** (`F6`, ASM). -/
 theorem F_eq (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, ptCheck P (Ty.entsE (inst x).Ti.Q (inst x).Ti.lay) = true)
@@ -233,7 +200,6 @@ theorem F_eq (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (ins
     simp only [id] at hb hrest
     subst hb hrest
     cases b2 <;> rfl
-
 /-- **`V_S` with `F` is ASM's `VSasm`** on the deployed phases. -/
 theorem F_VS (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, ptCheck P (Ty.entsE (inst x).Ti.Q (inst x).Ti.lay) = true)
@@ -243,5 +209,4 @@ theorem F_VS (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (ins
   unfold VSasm
   rw [show F inst P sh = F6 (phasesV inst) sh vk from funext fun π' => funext fun acc =>
     F_eq inst P hlay hpt hreg hMA sh hM vk π' acc]
-
 end Lvm6.V

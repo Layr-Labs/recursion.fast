@@ -1,24 +1,14 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerHensel.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`, ArkLib `Data.Polynomial.*` -> `Lvm6AffPoly*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerHensel
-
   Hensel lifting with cleared denominators ([CWYZ26], Lemma 3.11): ArkLib's universal
   numerators are the Taylor coefficients of every simple root, and have degree at most
   `1 + (2n - 1)(h - 1)`. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffPolyHensel
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Tactic
-
 /-!
 # Hensel numerators
-
 Let `Rs : A[W][U]` be a polynomial in a root increment `U` (outer variable) with coefficients in
 `A[W]`, `W` a parameter increment, and write `A_{a,b}` for the coefficient of `W^a U^b` and
 `s = A_{0,1}` for the separant. ArkLib's `Polynomial.UniversalHenselNumerator.numerators Rs s d`
@@ -26,26 +16,18 @@ Let `Rs : A[W][U]` be a polynomial in a root increment `U` (outer variable) with
 It is [CWYZ26], Lemma 3.11, after the substitution `W = s² w`, `U = s ε(w)`, which
 clears every denominator: a root `E(W) = Σ e_i W^i` of `Rs(W, E(W)) = 0` gives
 `ε(w) = E(s² w)/s`, `ε_i = e_i s^(2i-1)`.
-
 * `eq_numerators_of_root` (correctness, over a field): if `s ≠ 0`, `deg_U Rs ≤ d`, `1 ≤ d`,
   `ε(0) = 0` and `Rs(s² w, s ε(w)) = 0`, then `ε_n = N_n` for every `n ≥ 1`.
 * `totalDegree_numerators_le` (degrees, coefficients in `MvPolynomial σ K`): if
   `deg A_{a,b} + b ≤ h` for `b ≤ d`, `deg s ≤ h - 1`, `d ≤ h` and `1 ≤ h`, then
   `deg N_n ≤ 1 + (2n - 1)(h - 1)`, the bound of Lemma 3.11.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial Polynomial.UniversalHenselNumerator
-
 section
-
 /-! ## Correctness -/
-
 section Correctness
-
 variable {K : Type*} [Field K]
-
 /-- Scaling the variable scales the coefficients: `(p (c X))_a = c^a p_a`. -/
 theorem coeff_comp_C_mul_X (p : K[X]) (c : K) (a : ℕ) :
     (p.comp (C c * X)).coeff a = c ^ a * p.coeff a := by
@@ -56,7 +38,6 @@ theorem coeff_comp_C_mul_X (p : K[X]) (c : K) (a : ℕ) :
   · ring
   · rw [coeff_eq_zero_of_natDegree_lt (by simp_all only [mem_range, Order.lt_add_one_iff, not_le]),
       mul_zero]
-
 /-- Two polynomials without constant term that agree below `n` have equal `b`-th powers below
 `n + b - 1`. -/
 theorem coeff_pow_eq_of_agree {ε π : K[X]} (hε : ε.coeff 0 = 0) (hπ : π.coeff 0 = 0) {n : ℕ}
@@ -77,7 +58,6 @@ theorem coeff_pow_eq_of_agree {ε π : K[X]} (hε : ε.coeff 0 = 0) (hπ : π.co
     rwa [← pow_add, add_comm (b - 1), geom_sum₂_mul] at this
   have := (X_pow_dvd_iff.mp hdvd) m (by omega)
   rwa [coeff_sub, sub_eq_zero] at this
-
 /-- The coefficients of `Rs(s² w, s ε(w))`. -/
 theorem coeff_eval_scaled (Rs : Polynomial K[X]) (s : K) {d : ℕ} (hd : Rs.natDegree ≤ d)
     (ε : K[X]) (n : ℕ) :
@@ -91,7 +71,6 @@ theorem coeff_eval_scaled (Rs : Polynomial K[X]) (s : K) {d : ℕ} (hd : Rs.natD
   refine sum_congr rfl fun a _ ↦ ?_
   rw [coeff_comp_C_mul_X, mul_pow, ← C_pow, coeff_C_mul]
   ring
-
 /-- **Correctness of the Hensel numerators** ([CWYZ26, Lemma 3.11], uniqueness): if
 `s = A_{0,1} ≠ 0` and `ε` without constant term satisfies `Rs(s² w, s ε(w)) = 0`, then
 `ε_n = N_n` for every `n ≥ 1`. -/
@@ -118,7 +97,6 @@ theorem eq_numerators_of_root (Rs : Polynomial K[X]) (s : K) (hs : s ≠ 0)
       have hit : i ≤ t := by omega
       simp only [hc, hit, prior, and_self, ↓reduceIte]
       exact ih i hi (by omega)
-  -- Termwise: `A s^(2a+b) (ε^b)_(n-a) = s² (A s^(2a+b-2) (π^b)_(n-a)) + [a = 0, b = 1] s² ε_n`.
   have hterm : ∀ a ∈ range (t + 1 + 1), ∀ b ∈ range (d + 1),
       (Rs.coeff b).coeff a * s ^ (2 * a + b) * (ε ^ b).coeff (t + 1 - a) =
         s ^ 2 * residualTerm Rs s (t + 1) a b prior +
@@ -164,15 +142,10 @@ theorem eq_numerators_of_root (Rs : Polynomial K[X]) (s : K) (hs : s ≠ 0)
       residualTerm Rs s (t + 1) a b prior) = 0 := by linear_combination -hsum
   have := (mul_eq_zero.mp this).resolve_left hs2
   linear_combination this
-
 end Correctness
-
 /-! ## Degrees -/
-
 section Degrees
-
 variable {σ K : Type*} [Field K]
-
 /-- The coefficients of a power of a prefix without constant term: a nonzero coefficient at `m`
 of `π^b` has `b ≤ m` and degree at most `b + (2m - b)(h - 1)`, when every nonzero coefficient
 `π_i` has `1 ≤ i` and degree at most `1 + (2i - 1)(h - 1)`. -/
@@ -191,7 +164,6 @@ theorem totalDegree_coeff_pow_le (π : Polynomial (MvPolynomial σ K)) (h : ℕ)
   | succ b ih =>
     intro m hm
     rw [pow_succ, coeff_mul] at hm ⊢
-    -- Every nonzero term `(π^b)_i π_j` has `b ≤ i`, `1 ≤ j` and the degree bound.
     have hterm : ∀ x ∈ antidiagonal m, (π ^ b).coeff x.1 * π.coeff x.2 ≠ 0 →
         b + 1 ≤ m ∧ ((π ^ b).coeff x.1 * π.coeff x.2).totalDegree ≤
           b + 1 + (2 * m - (b + 1)) * (h - 1) := by
@@ -210,7 +182,6 @@ theorem totalDegree_coeff_pow_le (π : Polynomial (MvPolynomial σ K)) (h : ℕ)
     by_cases hy0 : (π ^ b).coeff y.1 * π.coeff y.2 = 0
     · rw [hy0, MvPolynomial.totalDegree_zero]; exact Nat.zero_le _
     · exact (hterm y hy hy0).2
-
 /-- **Degree of the Hensel numerators** ([CWYZ26, Lemma 3.11]): if `deg A_{a,b} + b ≤ h` for
 `b ≤ d`,
 `deg s ≤ h - 1`, `d ≤ h` and `1 ≤ h`, then `deg N_n ≤ 1 + (2n - 1)(h - 1)` for `n ≥ 1`. -/
@@ -241,7 +212,6 @@ theorem totalDegree_numerators_le (Rs : Polynomial (Polynomial (MvPolynomial σ 
   by_cases hz : (π ^ b).coeff (t + 1 - a) = 0
   · rw [hz, mul_zero, MvPolynomial.totalDegree_zero]; exact Nat.zero_le _
   obtain ⟨hbm, hdeg⟩ := totalDegree_coeff_pow_le π h hπ b _ hz
-  -- `2a + b ≥ 2`: the terms `(0, 0)` and `(0, 1)` vanish.
   have hab : 2 ≤ 2 * a + b := by
     rcases Nat.eq_zero_or_pos a with ha0 | ha0
     · subst ha0
@@ -269,8 +239,6 @@ theorem totalDegree_numerators_le (Rs : Polynomial (Polynomial (MvPolynomial σ 
         · have : h = (h - 1) + 1 := by omega
           rw [show 2 * (t + 1) - 1 = (2 * (t + 1) - 2) + 1 by omega, add_mul, one_mul]
           omega
-
 end Degrees
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

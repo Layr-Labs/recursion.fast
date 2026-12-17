@@ -1,25 +1,14 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- New for lvm2 (WP AC-THM). STATEMENT FROZEN 2026-11-13; proved [AC-THM-INC-B].
--- Not imported by any submission root until the integration roll. Part of the bespoke replacement for
--- ArkLib's incidence count; see `Lvm6AffIncid` and docs/lvm2/stages/AC-THM.md §2.
 import Mathlib.RingTheory.Nullstellensatz
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-
 /-! # No isolated points on a cylinder curve of `K³` -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner.Incid
-
 open MvPolynomial Finset
-
 variable {K : Type*} [Field K]
-
 section Jet
-
 variable {σ : Type*} {R : Type*} [CommRing R] [Algebra K R]
-
 /-- If `f ≡ x` modulo `I`, then `aeval f q ≡ q(x)` modulo `I`. -/
 theorem aeval_sub_algebraMap_mem (I : Ideal R) (x : σ → K) (f : σ → R)
     (hf : ∀ j, f j - algebraMap K R (x j) ∈ I) (q : MvPolynomial σ K) :
@@ -37,9 +26,7 @@ theorem aeval_sub_algebraMap_mem (I : Ideal R) (x : σ → K) (f : σ → R)
     simp only [map_mul, aeval_X, eval_X]
     convert h using 1
     ring
-
 variable [DecidableEq σ]
-
 /-- First-order Taylor expansion of `aeval` in the direction of the variable `i`. -/
 theorem aeval_update_add (p : MvPolynomial σ K) (f : σ → R) (i : σ) (δ : R) :
     ∃ q : R, aeval (Function.update f i (f i + δ)) p =
@@ -62,7 +49,6 @@ theorem aeval_update_add (p : MvPolynomial σ K) (f : σ → R) (i : σ) (δ : R
       simp only [map_mul, map_add, aeval_X, Function.update_of_ne hj, pderiv_mul, pderiv_X,
         Pi.single_eq_of_ne hj, map_zero, ha]
       ring
-
 /-- **Hensel jet.** A simple root of `p` in the direction `i` lifts to a root of `p` modulo
 `I ^ (n + 1)` (linear Newton iteration with the fixed inverse `∂_i p(x)⁻¹`). -/
 theorem exists_jet (I : Ideal R) (x : σ → K) (f : σ → R)
@@ -108,9 +94,7 @@ theorem exists_jet (I : Ideal R) (x : σ → K) (f : σ → R)
       rw [← pow_succ] at h
       convert h using 1
       ring
-
 end Jet
-
 /-- Peeling `s` off `s^N u ≡ b g (mod s^{N+1})` over a domain, when `g(0) ≠ 0`. -/
 theorem coeff_zero_eq_mul_of_X_pow_dvd {D : Type*} [CommRing D] [IsDomain D]
     {u b g : Polynomial D} {N : ℕ} (hg : g.coeff 0 ≠ 0)
@@ -136,7 +120,6 @@ theorem coeff_zero_eq_mul_of_X_pow_dvd {D : Type*} [CommRing D] [IsDomain D]
   rw [hb', mul_assoc, ← mul_sub, Polynomial.coeff_X_pow_mul', ite_eq_left le_rfl, Nat.sub_self,
     Polynomial.coeff_sub, Polynomial.mul_coeff_zero, sub_eq_zero] at hN
   exact ⟨b'.coeff 0, hN⟩
-
 /-- `aeval` commutes with a ring hom that is compatible with the scalars. -/
 theorem map_aeval_of_algebraMap {σ : Type*} {A B : Type*} [CommRing A] [CommRing B] [Algebra K A]
     [Algebra K B] (π : A →+* B) (hπ : ∀ a : K, π (algebraMap K A a) = algebraMap K B a)
@@ -145,7 +128,6 @@ theorem map_aeval_of_algebraMap {σ : Type*} {A B : Type*} [CommRing A] [CommRin
   | C a => simp only [aeval_C, hπ]
   | add p q hp hq => simp only [map_add, hp, hq]
   | mul_X p j hp => simp only [map_mul, hp, aeval_X]
-
 /-- A polynomial free of the variable `1` does not see coordinate `1`. -/
 theorem aeval_eq_of_vfree {A : Type*} [CommRing A] [Algebra K A] {p : MvPolynomial (Fin 3) K}
     (hV : ∀ m ∈ p.support, m 1 = 0) {g g' : Fin 3 → A} (h : ∀ i, i ≠ 1 → g i = g' i) :
@@ -155,7 +137,6 @@ theorem aeval_eq_of_vfree {A : Type*} [CommRing A] [Algebra K A] {p : MvPolynomi
   rintro rfl
   obtain ⟨m, hm, him⟩ := (mem_vars_iff_mem_support 1).mp hi
   exact Finsupp.mem_support_iff.mp him (hV m hm)
-
 /-- **No isolated points on a cylinder curve** [AC-THM-INC-B]. Let `r` not involve `V` (coordinate `1`)
 and be simple in `Z` at `x`: `r(x) = 0 ≠ ∂_Z r(x)`. If `G(x) = 0` and `H(x) ≠ 0`, then `r = G = 0`
 has a second point off `H = 0`. Proof: otherwise, by the Nullstellensatz (Rabinowitsch),
@@ -169,7 +150,6 @@ theorem exists_ne_of_isolated [IsAlgClosed K] (r G H : MvPolynomial (Fin 3) K)
     ∃ y : Fin 3 → K, y ≠ x ∧ eval y r = 0 ∧ eval y G = 0 ∧ eval y H ≠ 0 := by
   by_contra hne
   push Not at hne
-  -- Nullstellensatz: `(X j - x j) H` vanishes on `r = G = 0`.
   have hnull : ∀ j : Fin 3, ∃ N : ℕ, ((X j - C (x j)) * H) ^ N ∈ Ideal.span {r, G} := by
     intro j
     have hmem : (X j - C (x j)) * H ∈ vanishingIdeal K (zeroLocus K (Ideal.span {r, G})) := by
@@ -189,7 +169,6 @@ theorem exists_ne_of_isolated [IsAlgClosed K] (r G H : MvPolynomial (Fin 3) K)
   obtain ⟨N', hN'⟩ := hnull 1
   obtain ⟨c, d, hcd⟩ := Ideal.mem_span_pair.mp hN
   obtain ⟨c', d', hcd'⟩ := Ideal.mem_span_pair.mp hN'
-  -- The jet `ζ(s)` of `r(x₀ + s, x₁, ζ) = 0` in `K[t][s]`.
   let f : Fin 3 → Polynomial (Polynomial K) :=
     ![Polynomial.C (Polynomial.C (x 0)) + Polynomial.X, Polynomial.C (Polynomial.C (x 1)),
       Polynomial.C (Polynomial.C (x 2))]
@@ -251,7 +230,6 @@ theorem exists_ne_of_isolated [IsAlgClosed K] (r G H : MvPolynomial (Fin 3) K)
     rw [← hφψ]
     exact Polynomial.X_dvd_iff.mp ((dvd_pow_self _ (Nat.succ_ne_zero N)).trans hφr)
   have hψH : ψ H ≠ 0 := fun h ↦ hH (by rw [← hψx, h, Polynomial.eval_zero])
-  -- The `t`-identity: `G(x₀, x₁ + t, x₂) ≠ 0`.
   have hψG : ψ G ≠ 0 := by
     intro h0
     have hX : ψ (X 1 - C (x 1)) = Polynomial.X := by
@@ -261,7 +239,6 @@ theorem exists_ne_of_isolated [IsAlgClosed K] (r G H : MvPolynomial (Fin 3) K)
     rw [map_add, map_mul, map_mul, hψr, h0, mul_zero, mul_zero, add_zero, map_pow, map_mul,
       hX] at h
     exact pow_ne_zero N' (mul_ne_zero Polynomial.X_ne_zero hψH) h.symm
-  -- The `s`-identity, peeled.
   have hX0 : φ (X 0 - C (x 0)) = Polynomial.X := by
     simp only [Fin.isValue, map_add, map_sub, aeval_X, Matrix.cons_val_zero, algHom_C,
       Polynomial.algebraMap_apply, Polynomial.algebraMap_eq, add_sub_cancel_left, φ]
@@ -275,5 +252,4 @@ theorem exists_ne_of_isolated [IsAlgClosed K] (r G H : MvPolynomial (Fin 3) K)
   have h := congrArg (Polynomial.eval 0) he
   rw [hψx, Polynomial.eval_mul, hψx, hG, mul_zero, map_pow] at h
   exact pow_ne_zero N hH h
-
 end LeanVM.Protocol.Whir.AffineCombiner.Incid

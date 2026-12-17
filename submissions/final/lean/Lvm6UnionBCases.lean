@@ -1,14 +1,6 @@
--- New for H6 (L2, shape B): the knowledge certificate of a statement-dispatched scheme, by cases. A scheme whose
--- program and header check are `S`'s on statements outside a predicate `p` and another program's (with its own header
--- check) on `p`'s statements gets the knowledge certificate of both, with the larger of the two escape bounds and the
--- larger luck bound (P17F Stage 0 (a): a max, not a sum; the potential charges each node its own statement's group).
--- `KCert` reads a scheme only through `Stmt`, `P` and `ok`, so the certificate holds for every record update of the
--- other fields (`capOf`, `occ`, `rwX`, …) by definitional unfolding.
 import LvmPotential
-
 /-!
 # `KCert` by cases
-
 * **`ifS S p P₂ ok₂`**: `S` with `P x := if p x then P₂ x else S.P x` and the same dispatch for `ok`;
   **`altS S P₂ ok₂`**: `S` with `P := P₂`, `ok := ok₂`.
 * **`certIf b c₁ c₂ : Cert (if b then P₂ else P₁)`**.
@@ -16,31 +8,23 @@ import LvmPotential
   `ε = max`, `εB = max`, `B`, `ext` by cases. **`kcertIf_ε`**, **`kcertIf_εB`**, **`kcertIf_ext`**,
   **`εFS_kcertIf_le`**: `εFS ≤ e + eB + badCount / 2^256` when both certificates' bounds are within `e`, `eB`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.UB
-
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open scoped NNReal ENNReal
-
 variable {R : Digest → Wit → Prop}
-
 /-- **The dispatched scheme**: `S` off `p`, the program `P₂` with the header check `ok₂` on `p`. -/
 def ifS (S : Scheme) (p : S.Stmt → Bool) (P₂ : S.Stmt → VerifierProgram Bool) (ok₂ : Digest → S.Stmt → Bool) :
     Scheme :=
   { S with P := fun x => if p x then P₂ x else S.P x, ok := fun c x => if p x then ok₂ c x else S.ok c x }
-
 /-- **The other branch as a scheme**: `S` with the program `P₂` and the header check `ok₂`. -/
 def altS (S : Scheme) (P₂ : S.Stmt → VerifierProgram Bool) (ok₂ : Digest → S.Stmt → Bool) : Scheme :=
   { S with P := P₂, ok := ok₂ }
-
 /-- **A doom certificate by cases.** -/
 def certIf {P₁ P₂ : VerifierProgram Bool} : (b : Bool) → Cert P₁ → Cert P₂ → Cert (if b then P₂ else P₁)
   | true, _, c₂ => c₂
   | false, c₁, _ => c₁
-
 /-- **The knowledge certificate of the dispatched scheme**, by cases. -/
 noncomputable def kcertIf {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → VerifierProgram Bool}
     {ok₂ : Digest → S.Stmt → Bool} (K₁ : KCert S R) (K₂ : KCert (altS S P₂ ok₂) R) : KCert (ifS S p P₂ ok₂) R where
@@ -103,20 +87,16 @@ noncomputable def kcertIf {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → 
     cases b
     · exact K₁.extract hok hr ha hB hB' hD
     · exact K₂.extract hok hr ha hB hB' hD
-
 theorem kcertIf_ε {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → VerifierProgram Bool}
     {ok₂ : Digest → S.Stmt → Bool} (K₁ : KCert S R) (K₂ : KCert (altS S P₂ ok₂) R) :
     (kcertIf (p := p) K₁ K₂).ε = max K₁.ε K₂.ε := rfl
-
 theorem kcertIf_εB {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → VerifierProgram Bool}
     {ok₂ : Digest → S.Stmt → Bool} (K₁ : KCert S R) (K₂ : KCert (altS S P₂ ok₂) R) :
     (kcertIf (p := p) K₁ K₂).εB = max K₁.εB K₂.εB := rfl
-
 /-- **The extraction map by cases.** -/
 theorem kcertIf_ext {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → VerifierProgram Bool}
     {ok₂ : Digest → S.Stmt → Bool} (K₁ : KCert S R) (K₂ : KCert (altS S P₂ ok₂) R) (c : Digest) (x : S.Stmt)
     (h : List Ev) : (kcertIf (p := p) K₁ K₂).ext c x h = if p x then K₂.ext c x h else K₁.ext c x h := rfl
-
 /-- **The error of the certificate by cases is within the common bounds** (a max, not a sum). -/
 theorem εFS_kcertIf_le {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → VerifierProgram Bool}
     {ok₂ : Digest → S.Stmt → Bool} (K₁ : KCert S R) (K₂ : KCert (altS S P₂ ok₂) R) {e eB : ℝ≥0}
@@ -127,5 +107,4 @@ theorem εFS_kcertIf_le {S : Scheme} {p : S.Stmt → Bool} {P₂ : S.Stmt → Ve
   gcongr
   · exact max_le h1 h2
   · exact max_le h3 h4
-
 end Lvm6.UB

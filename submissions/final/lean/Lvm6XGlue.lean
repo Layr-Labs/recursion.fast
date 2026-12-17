@@ -1,15 +1,8 @@
--- lvm6 EXG (DP6 §2 item 2, the program): the level glue. A mid level's descent starts from the coefficients of
--- `cand hi U` (`Lvm6XGlueRep.candC`): `glueIR` scatters the previous (next-in-the-ladder) level's decoded columns
--- into the interleaved order (`scpIR`, one copy per source column) and copies the high part `hi`; the final level
--- starts from `fpolyE κ ℓ s`, whose coefficients are `s` (`startIR`). Semantics, exact cost, size; the glue is the
--- first part of the level's transition (`trM`, `tr0M`, `trF`), within `trCap` and `trSz`. New.
 import Lvm6XGlueCp
 import Lvm6XGlueRep
 import Lvm6XDescLv
-
 /-!
 # The level glue
-
 * **`lanesG κ' ℓ' colB' str' colB str k`**: source column `p < k` (lane `p / 2`, coordinate `p % 2`), its `2^κ'`
   low coefficients to `colB + str·(p % 2) + p / 2 + 2^ℓ'·y` (`scpIR`). **`pairG n src colB str`**: `n` `E2` scalars
   at `src + 2k` to the coordinate rows `colB + k`, `colB + str + k` (two `mcpIR`).
@@ -22,38 +15,27 @@ import Lvm6XDescLv
 * **`trM`/`tr0M`/`trF`**: glue then X9's transition (`trIR`; level 0 `tr0IR`; the final level `startIR ; trIR`);
   `PartOk … trCap` (`trM_part`, `tr0M_part`, `trF_part`) and `≤ trSz` statements.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-
 /-! ## The programs -/
-
 /-- Source columns `p < k` scattered into the interleaved start columns. -/
 def lanesG (κ' ℓ' colB' str' colB str : ℕ) : ℕ → XIR
   | 0 => .blk []
   | p + 1 => .seq (lanesG κ' ℓ' colB' str' colB str p)
       (scpIR (2 ^ κ') (colB' + str' * p) (2 ^ ℓ') (colB + str * (p % 2) + p / 2))
-
 /-- `n` `E2` scalars at `src + 2k` into the coordinate rows `colB + k` and `colB + str + k`. -/
 def pairG (n src colB str : ℕ) : XIR := .seq (mcpIR n src 2 colB) (mcpIR n (src + 1) 2 (colB + str))
-
 /-- **The glue of a mid level**: the previous level's `2·2^ℓ'` decoded columns (from `colB'`, stride `str'`),
 interleaved, then the high part `hi` (`ℓ` scalars at `hA`) above `2^κ`, `κ = ℓ' + κ'`. -/
 def glueIR (κ' ℓ' ℓ colB' str' hA colB str : ℕ) : XIR :=
   .seq (lanesG κ' ℓ' colB' str' colB str (2 * 2 ^ ℓ')) (pairG ℓ hA (colB + 2 ^ (ℓ' + κ')) str)
-
 /-- **The final level's start**: the `2^κ + ℓ` scalars `s` at `sA`. -/
 def startIR (κ ℓ sA colB str : ℕ) : XIR := pairG (2 ^ κ + ℓ) sA colB str
-
 /-! ## Structure, cost, size -/
-
 theorem partOk_seq {P Q : XIR} {a b : ℕ} (hP : PartOk P a) (hQ : PartOk Q b) : PartOk (.seq P Q) (a + b + 1) :=
   ⟨⟨hP.wf, hQ.wf⟩, ⟨hP.noLoopT, hQ.noLoopT⟩, fun t ↦ by simp only [outs, hP.outs, hQ.outs, Nat.add_zero],
     fun t ↦ by have := hP.cost t; have := hQ.cost t; simp only [cost]; omega⟩
-
 theorem lanesG_part (κ' ℓ' colB' str' colB str : ℕ) (hn : 2 ^ κ' < 2 ^ 64) :
     ∀ k, PartOk (lanesG κ' ℓ' colB' str' colB str k) (1 + k * (17 + 13 * 2 ^ κ')) ∧
       ∀ t, cost (lanesG κ' ℓ' colB' str' colB str k) t = 1 + k * (17 + 13 * 2 ^ κ')
@@ -67,51 +49,39 @@ theorem lanesG_part (κ' ℓ' colB' str' colB str : ℕ) (hn : 2 ^ κ' < 2 ^ 64)
       ring
     exact ⟨⟨⟨ih.wf, wf_scpIR ..⟩, ⟨ih.noLoopT, noLoopT_scpIR ..⟩,
       fun t ↦ by simp only [lanesG, outs, ih.outs, outs_scpIR, Nat.add_zero], fun t ↦ (hc t).le⟩, hc⟩
-
 theorem pairG_cost (n src colB str t : ℕ) (hn : n < 2 ^ 64) : cost (pairG n src colB str) t = 33 + 26 * n := by
   simp only [pairG, cost, cost_mcpIR _ _ _ _ t hn]
   ring
-
 theorem pairG_part (n src colB str : ℕ) (hn : n < 2 ^ 64) : PartOk (pairG n src colB str) (33 + 26 * n) :=
   ⟨⟨wf_mcpIR .., wf_mcpIR ..⟩, ⟨noLoopT_mcpIR .., noLoopT_mcpIR ..⟩,
     fun t ↦ by simp only [pairG, outs, outs_mcpIR, Nat.add_zero], fun t ↦ (pairG_cost n src colB str t hn).le⟩
-
 /-- **The glue's exact cost.** -/
 theorem cost_glueIR (κ' ℓ' ℓ colB' str' hA colB str t : ℕ) (hn : 2 ^ κ' < 2 ^ 64) (hℓ : ℓ < 2 ^ 64) :
     cost (glueIR κ' ℓ' ℓ colB' str' hA colB str) t = 35 + 26 * ℓ + 2 * 2 ^ ℓ' * (17 + 13 * 2 ^ κ') := by
   simp only [glueIR, cost, (lanesG_part κ' ℓ' colB' str' colB str hn _).2 t, pairG_cost _ _ _ _ t hℓ]
   ring
-
 theorem glueIR_part (κ' ℓ' ℓ colB' str' hA colB str : ℕ) (hn : 2 ^ κ' < 2 ^ 64) (hℓ : ℓ < 2 ^ 64) :
     PartOk (glueIR κ' ℓ' ℓ colB' str' hA colB str) (35 + 26 * ℓ + 2 * 2 ^ ℓ' * (17 + 13 * 2 ^ κ')) := by
   have h := partOk_seq ((lanesG_part κ' ℓ' colB' str' colB str hn (2 * 2 ^ ℓ')).1)
     (pairG_part ℓ hA (colB + 2 ^ (ℓ' + κ')) str hℓ)
   refine ⟨h.wf, h.noLoopT, h.outs, fun t ↦ (cost_glueIR κ' ℓ' ℓ colB' str' hA colB str t hn hℓ).le⟩
-
 /-- **The final start's exact cost.** -/
 theorem cost_startIR (κ ℓ sA colB str t : ℕ) (hn : 2 ^ κ + ℓ < 2 ^ 64) :
     cost (startIR κ ℓ sA colB str) t = 33 + 26 * (2 ^ κ + ℓ) := pairG_cost _ _ _ _ t hn
-
 theorem sizeIR_lanesG (κ' ℓ' colB' str' colB str : ℕ) :
     ∀ k, sizeIR (lanesG κ' ℓ' colB' str' colB str k) = 1 + 31 * k
   | 0 => by simp [lanesG, sizeIR, blkSteps]
   | k + 1 => by
     simp only [lanesG, sizeIR, sizeIR_lanesG κ' ℓ' colB' str' colB str k, sizeIR_scpIR]
     ring
-
 theorem sizeIR_pairG (n src colB str : ℕ) : sizeIR (pairG n src colB str) = 61 := rfl
-
 theorem sizeIR_glueIR (κ' ℓ' ℓ colB' str' hA colB str : ℕ) :
     sizeIR (glueIR κ' ℓ' ℓ colB' str' hA colB str) = 63 + 62 * 2 ^ ℓ' := by
   simp only [glueIR, sizeIR, sizeIR_lanesG, sizeIR_pairG]
   ring
-
 theorem sizeIR_startIR (κ ℓ sA colB str : ℕ) : sizeIR (startIR κ ℓ sA colB str) = 61 := rfl
-
 /-! ## Semantics -/
-
 theorem hasOut_scpIR (n src str dst : ℕ) : hasOut (scpIR n src str dst) = false := rfl
-
 /-- Two interleaved target cells of distinct source columns differ. -/
 theorem cellG_ne {S n str p p' y y' : ℕ} (hp : p < 2 * S) (hp' : p' < 2 * S) (hy : y < n) (hy' : y' < n)
     (hstr : S * n ≤ str) (hne : p ≠ p') :
@@ -133,18 +103,15 @@ theorem cellG_ne {S n str p p' y y' : ℕ} (hp : p < 2 * S) (hp' : p' < 2 * S) (
     simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (show p / 2 < S by omega),
       Nat.mod_eq_of_lt (show p' / 2 < S by omega)] at e
     omega
-
 /-- A target cell lies in the start columns' two rows. -/
 theorem cellG_lt {S n str p y : ℕ} (hp : p < 2 * S) (hy : y < n) (hstr : S * n ≤ str) :
     str * (p % 2) + p / 2 + S * y < 2 * str := by
   have b1 : S * y + S ≤ S * n := by
     have := Nat.mul_le_mul_left S (show y + 1 ≤ n by omega); rwa [Nat.mul_succ] at this
   rcases Nat.mod_two_eq_zero_or_one p with h1 | h1 <;> rw [h1] <;> omega
-
 /-- A source cell lies in the source columns. -/
 theorem srcG_lt {str' p y n P : ℕ} (hp : p < P) (hy : y < n) (hn : n ≤ str') : str' * p + y < str' * P := by
   have := Nat.mul_le_mul_left str' (show p + 1 ≤ P by omega); rw [Nat.mul_succ] at this; omega
-
 /-- **The scattered lanes**: source column `p < k` is at `colB + str·(p % 2) + p / 2 + S·y`, `y < 2^κ'`; the heap
 outside the two target rows is kept. -/
 theorem lanesG_sem (I : Array Word) {κ' ℓ' colB' str' colB str : ℕ}
@@ -196,7 +163,6 @@ theorem lanesG_sem (I : Array Word) {κ' ℓ' colB' str' colB str : ℕ}
         exact a2 _ (by simp only [regs] at hC' ⊢; omega) fun p' _ y' hy' ↦ by
           have := htg y' hy'; have := cellG_lt (S := 2 ^ ℓ') (p := p') (by omega) hy' hstr; omega
     · rw [b2 x hx (fun i hi ↦ hx' k (by omega) i hi), a2 x hx fun p hp y hy ↦ hx' p (by omega) y hy]
-
 /-- **The pairs**: `n` scalars at `src + 2k` into the rows `colB + k`, `colB + str + k`. -/
 theorem pairG_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src colB str : ℕ} (hC : regs ≤ colB)
     (hsrc : regs ≤ src) (hn : n ≤ str) (h64 : colB + str + n < 2 ^ 64) (h64s : src + 2 * n + 1 < 2 ^ 64)
@@ -222,14 +188,11 @@ theorem pairG_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src colB str : ℕ
   · rw [b2 _ (by simp only [regs]; omega) (by omega), a1 k hk]
   · rw [b1 k hk, a2 _ (by simp only [regs]; omega) (by omega)]
   · rw [b2 x hx h2, a2 x hx h1]
-
 theorem bitsToNat_fin0 (u : Fin 0 → Bool) : bitsToNat u = 0 := by simp [bitsToNat]
-
 theorem coord_rdE2 (M : Mem) (a : ℕ) (i : Fin 2) : basisE2.coord i (rdE2 M a) = rdK M (a + i) := by
   match i with
   | 0 => show basisE2.coord 0 (rdE2 M a) = rdK M (a + 0); rw [coord0_E2]; rfl
   | 1 => show basisE2.coord 1 (rdE2 M a) = rdK M (a + 1); rw [coord1_E2]; rfl
-
 /-- **The glue on the machine**: from the previous level's decoded columns (lane `u`, coordinate `i` at
 `colB' + str'·(2⟨u⟩ + i)`, as `goodB_iff_goodAt` reads them) and the high part at `hA`, the start columns hold
 `candC κ Tc hi`; the heap outside `[colB, colB + 2 str)` is kept. -/
@@ -292,7 +255,6 @@ theorem glueIR_cols (I : Array Word) (s : St) (hM : Inv s.M) {κ' ℓ' ℓ colB'
           show hA + 1 + 2 * (x - 2 ^ (ℓ' + κ')) = hA + 2 * (x - 2 ^ (ℓ' + κ')) + 1 by omega]
         exact congrArg wK (a2' _ (by simp only [regs] at hA0 ⊢; omega) (by omega))
   · rw [b2 x hx (by omega) (by omega), a2' x hx hx']
-
 /-- **The final start on the machine**: the start columns hold `s` (`2^κ + ℓ` scalars at `sA`). -/
 theorem startIR_cols (I : Array Word) (st : St) (hM : Inv st.M) {κ ℓ sA colB str : ℕ} (hC : regs ≤ colB)
     (hsA : regs ≤ sA) (hstr : 2 ^ κ + ℓ ≤ str) (h64 : colB + 3 * str < 2 ^ 64)
@@ -315,9 +277,7 @@ theorem startIR_cols (I : Array Word) (st : St) (hM : Inv st.M) {κ ℓ sA colB 
     exact congrArg wK c1
   · rw [h, Nat.mul_one, rdK, rdK, show sA + 2 * x + 1 = sA + 1 + 2 * x by omega]
     exact congrArg wK c2
-
 /-! ## The transitions with the glue -/
-
 /-- X9's transition within `2^37` (`h + (m + j) ≤ 27`, `j ≤ 6`). -/
 theorem trIR_part37 (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m + j) ≤ 27) (hj : j ≤ 6) :
     PartOk (trIR h m j bf ch tb tS) (2 ^ 37) := by
@@ -332,7 +292,6 @@ theorem trIR_part37 (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + 
   have e' : (2 : ℕ) ^ 27 = 134217728 := by norm_num
   rw [e]; rw [e'] at this
   omega
-
 /-- Level 0's transition within `2^37`. -/
 theorem tr0IR_part37 (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h ≤ 21) :
     PartOk (tr0IR h base bf ch tb tS) (2 ^ 37) := by
@@ -351,19 +310,15 @@ theorem tr0IR_part37 (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h 
   have e'' : (2 : ℕ) ^ 21 = 2097152 := by norm_num
   rw [e]; rw [e'] at hp'; rw [e''] at hp
   omega
-
 /-- **A mid level's transition** (levels 1–3): the glue, then X9's `trIR`. -/
 def trM (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (glueIR κ' ℓ' ℓ colB' str' hA colB str) (trIR h 0 ℓ bf ch tb tS)
-
 /-- **Level 0's transition**: the glue, then `tr0IR`. -/
 def tr0M (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (glueIR κ' ℓ' 6 colB' str' hA colB str) (tr0IR h base bf ch tb tS)
-
 /-- **The final level's transition**: the start `s`, then `trIR`. -/
 def trF (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (startIR κ ℓ sA colB str) (trIR h 0 ℓ bf ch tb tS)
-
 theorem trM_part (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
     (hℓ' : ℓ' ≤ 6) (hℓ : ℓ ≤ 6) (hc : h + ℓ ≤ 27) : PartOk (trM κ' ℓ' ℓ colB' str' hA colB str h bf ch tb tS) trCap := by
   have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
@@ -375,7 +330,6 @@ theorem trM_part (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → 
   simp only [trCap]
   norm_num at this ⊢
   omega
-
 theorem tr0M_part (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
     (hℓ' : ℓ' ≤ 6) (hh : h ≤ 21) : PartOk (tr0M κ' ℓ' colB' str' hA colB str h base bf ch tb tS) trCap := by
   have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
@@ -387,7 +341,6 @@ theorem tr0M_part (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ �
   simp only [trCap]
   norm_num at this ⊢
   omega
-
 theorem trF_part (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ ≤ 20) (hℓ : ℓ ≤ 6)
     (hc : h + ℓ ≤ 27) : PartOk (trF κ ℓ sA colB str h bf ch tb tS) trCap := by
   have hn : 2 ^ κ ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
@@ -397,25 +350,21 @@ theorem trF_part (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ
   simp only [trCap]
   norm_num at hn ⊢
   omega
-
 theorem sizeIR_trM_le (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6)
     (hℓ : ℓ ≤ 6) : sizeIR (trM κ' ℓ' ℓ colB' str' hA colB str h bf ch tb tS) ≤ trSz := by
   have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
   simp only [trM, sizeIR, sizeIR_glueIR, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
   norm_num at hS ⊢
   omega
-
 theorem sizeIR_tr0M_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6) :
     sizeIR (tr0M κ' ℓ' colB' str' hA colB str h base bf ch tb tS) ≤ trSz := by
   have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
   simp only [tr0M, tr0IR, sizeIR, sizeIR_glueIR, sizeIR_expIR, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
   norm_num at hS ⊢
   omega
-
 theorem sizeIR_trF_le (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ : ℓ ≤ 6) :
     sizeIR (trF κ ℓ sA colB str h bf ch tb tS) ≤ trSz := by
   simp only [trF, sizeIR, sizeIR_startIR, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
   norm_num
   omega
-
 end Lvm6.X

@@ -1,13 +1,8 @@
--- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statement 7 (`ksSpecE2`): the `KS` Keccak phase's algebra over a
--- field `F` (`LvmKeccakSlotWeights`, `LvmKeccakStart`'s v1 start, `LvmKeccakOpenOut`/`OpenIn`, `LvmKeccakCaller`'s
--- `callDelta`), generic in `F` where the algebra allows, for `LvmE2VKS`.
 import LvmE2VGkrSpec
 import LvmE2VProgKS
 import LvmKeccakCallerPhases
-
 /-!
 # The `KS` Keccak phase's algebra over `F`
-
 * the slot weights in closed form (`slotWeightsF_getD`, `slotWtF`) and the fold (`foldAllF_eq`);
 * `multilinearEvalF_eq`: `multilinear_eval` is the equality-weighted sum;
 * the v1 start (`12 × 2`): the first claim on a candidate (`firstClaimV_sum`), the mismatch table
@@ -16,29 +11,20 @@ import LvmKeccakCallerPhases
   `FlF_nil`, `FsF_nil`, `final_inF`);
 * the caller's zero test `callDeltaF` (`valid_of_callDeltaF_zero`, `callDeltaF_zeroOn`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.KeccakGkr (States stAt sbit laneWord Shape statesOfS segStateS inState
   roundsFrom RegionValid keccakF_eq sbit_lane lane_inState word_eq_sum)
 open Finset Polynomial
-
 section Slot
-
 variable {F : Type} [Field F]
-
 /-! ## Arrays of rows (`LvmKeccakSlotWeights`) -/
-
 /-- Entry `(o, z)` of an array of rows, `0` outside. -/
 def rowsAF (rows : Array (Array F)) (o z : ℕ) : F := (rows.getD o #[]).getD z 0
-
 /-- Sixty-four rows of sixty-four entries. -/
 def SizedF (rows : Array (Array F)) : Prop :=
   rows.size = 64 ∧ ∀ o < 64, (rows.getD o #[]).size = 64
-
 omit [Field F] in
 theorem modify_getDF (rows : Array (Array F)) (i o : ℕ) (f : Array F → Array F) :
     (rows.modify i f).getD o #[] = if i = o ∧ o < rows.size then f (rows.getD o #[])
@@ -50,7 +36,6 @@ theorem modify_getDF (rows : Array (Array F)) (i o : ℕ) (f : Array F → Array
     · simp [h2]
     · simp [h2]
   · simp [h1]
-
 theorem modify_stepF {rows : Array (Array F)} (hs : SizedF rows) (i z' : ℕ) (x : F) :
     SizedF (rows.modify i fun row ↦ row.setIfInBounds z' x) ∧
       ∀ o z, rowsAF (rows.modify i fun row ↦ row.setIfInBounds z' x) o z =
@@ -72,7 +57,6 @@ theorem modify_stepF {rows : Array (Array F)} (hs : SizedF rows) (i z' : ℕ) (x
           fun h ↦ h2 ⟨h.2.1, h.2.1 ▸ h.2.2.2⟩)]
     · rw [ite_eq_right h1, ite_eq_right (show ¬ (i = o ∧ z' = z ∧ o < 64 ∧ z < 64) from
         fun h ↦ h1 ⟨h.1, hs.1 ▸ h.2.2.1⟩)]
-
 /-- The inner loop of `slotWeightsF`: one segment's writes, at rows `b .. b + 24`. -/
 theorem inner_rowsF (rows0 : Array (Array F)) (hs : SizedF rows0) (b : ℕ) (V : ℕ → F)
     (hb : b + 25 ≤ 64) : ∀ J, J ≤ 1600 →
@@ -96,12 +80,10 @@ theorem inner_rowsF (rows0 : Array (Array F)) (hs : SizedF rows0) (b : ℕ) (V :
       by_cases h2 : b ≤ o ∧ o < b + 25 ∧ z < 64 ∧ 64 * (o - b) + z < J
       · rw [ite_eq_left h2, ite_eq_left (by omega)]
       · rw [ite_eq_right h2, ite_eq_right (by omega)]
-
 /-- The weight `slotWeightsF` puts at row `o`, column `z` (`slotW`). -/
 def slotWtF (segments w : List F) (first count o z : ℕ) : F :=
   if 25 * first ≤ o ∧ o < 25 * (first + count) ∧ z < 64 then
     segments.getD (o / 25 - first) 0 * w.getD (64 * (o % 25) + z) 0 else 0
-
 /-- The outer loop of `slotWeightsF`. -/
 theorem outer_rowsF (segments w : List F) (first count : ℕ) (hfc : first + count ≤ 2) :
     ∀ S, S ≤ count →
@@ -140,23 +122,18 @@ theorem outer_rowsF (segments w : List F) (first count : ℕ) (hfc : first + cou
       by_cases h2 : 25 * first ≤ o ∧ o < 25 * (first + S) ∧ z < 64
       · rw [ite_eq_left h2, ite_eq_left (by omega)]
       · rw [ite_eq_right h2, ite_eq_right (by omega)]
-
 theorem qkeccakSlotBits_eqF : qkeccakSlotBits = 6 := by decide
-
 theorem toListRows_getDF (A : Array (Array F)) {o : ℕ} (ho : o < A.size) (z : ℕ) :
     ((A.toList.map Array.toList).getD o []).getD z 0 = (A.getD o #[]).getD z 0 := by
   simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, ho]
-
 omit [Field F] in
 theorem toListRows_rowF (A : Array (Array F)) {o : ℕ} (ho : o < A.size) :
     (A.toList.map Array.toList).getD o [] = (A.getD o #[]).toList := by
   simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, ho]
-
 omit [Field F] in
 theorem mapRange_getDF (f : ℕ → List F) {n i : ℕ} (hi : i < n) :
     ((List.range n).map f).getD i [] = f i := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
-
 /-- **`slotWeightsF` in closed form.** -/
 theorem slotWeightsF_getD (logSteps : ℕ) (claim : KClaim F) (first count : ℕ)
     (hfc : first + count ≤ 2) {o z : ℕ} (ho : o < 64) :
@@ -168,7 +145,6 @@ theorem slotWeightsF_getD (logSteps : ℕ) (claim : KClaim F) (first count : ℕ
   unfold slotWeightsF
   simp only [qkeccakSlotBits_eqF, show (2 : ℕ) ^ 6 = 64 from rfl]
   exact toListRows_getDF _ (by rw [hs.1]; exact ho) z
-
 theorem slotWeightsF_length (logSteps : ℕ) (claim : KClaim F) (first count : ℕ)
     (hfc : first + count ≤ 2) : (slotWeightsF logSteps claim first count).length = 64 := by
   obtain ⟨hs, -⟩ := outer_rowsF (eqKernelF (claim.point.drop (logSteps - 4))) claim.weights
@@ -177,7 +153,6 @@ theorem slotWeightsF_length (logSteps : ℕ) (claim : KClaim F) (first count : �
   simp only [qkeccakSlotBits_eqF, show (2 : ℕ) ^ 6 = 64 from rfl, List.length_map,
     Array.length_toList]
   exact hs.1
-
 theorem slotWeightsF_row_length (logSteps : ℕ) (claim : KClaim F) (first count : ℕ)
     (hfc : first + count ≤ 2) {o : ℕ} (ho : o < 64) :
     ((slotWeightsF logSteps claim first count).getD o []).length = 64 := by
@@ -187,24 +162,19 @@ theorem slotWeightsF_row_length (logSteps : ℕ) (claim : KClaim F) (first count
   simp only [qkeccakSlotBits_eqF, show (2 : ℕ) ^ 6 = 64 from rfl]
   rw [toListRows_rowF _ (by rw [hs.1]; exact ho), Array.length_toList]
   exact hs.2 o ho
-
 /-! ## The fold along the slot -/
-
 /-- `keccakOpenE2`'s fold of the rows along the slot challenges (`foldAll`). -/
 def foldAllF (slot : List F) (rows : List (List F)) : List (List F) :=
   slot.foldl (fun rows challenge ↦
     (List.range (rows.length / 2)).map fun i ↦
       List.zipWith (fun lo hi ↦ lo + challenge * (lo + hi)) (rows.getD (2 * i) [])
         (rows.getD (2 * i + 1) [])) rows
-
 theorem foldRowsF_eq (slot : List F) (rows : List (List F)) :
     foldRowsF slot rows = (foldAllF slot rows).headD [] := rfl
-
 theorem zipWith_getDF (f : F → F → F) (l₁ l₂ : List F) {z : ℕ} (h₁ : z < l₁.length)
     (h₂ : z < l₂.length) : (List.zipWith f l₁ l₂).getD z 0 = f (l₁.getD z 0) (l₂.getD z 0) := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_zipWith, List.getElem?_eq_getElem h₁,
     List.getElem?_eq_getElem h₂]
-
 /-- **The fold is the multilinear extension**, column by column (`foldAll_eq`). -/
 theorem foldAllF_eq : ∀ (pt : List F) (rows : List (List F)), rows.length = 2 ^ pt.length →
     (∀ o < rows.length, (rows.getD o []).length = 64) →
@@ -247,15 +217,12 @@ theorem foldAllF_eq : ∀ (pt : List F) (rows : List (List F)), rows.length = 2 
     have e4 : (2 * i + 1) / 2 = i := by omega
     simp only [e1, e2, e3, e4, ite_true, zero_ne_one, ite_false]
     ring
-
 /-! ## `multilinear_eval` -/
-
 theorem foldPairsF_length (r : F) : ∀ l : List F, (foldPairsF r l).length = l.length / 2
   | a :: b :: rest => by
     simp only [foldPairsF, List.length_cons, foldPairsF_length r rest]; omega
   | [] => by simp [foldPairsF]
   | [_] => by simp [foldPairsF]
-
 theorem foldPairsF_getD (r : F) : ∀ (l : List F) (w : ℕ), 2 * w + 1 < l.length →
     (foldPairsF r l).getD w 0 = l.getD (2 * w) 0 * (1 + r) + l.getD (2 * w + 1) 0 * r
   | a :: b :: rest, 0, _ => by simp [foldPairsF]
@@ -268,7 +235,6 @@ theorem foldPairsF_getD (r : F) : ∀ (l : List F) (w : ℕ), 2 * w + 1 < l.leng
     exact this
   | [], _, h => by simp at h
   | [_], _, h => by simp at h
-
 /-- **`multilinear_eval`** of a table of `2^|pt|` entries is its equality-weighted sum. -/
 theorem multilinearEvalF_eq : ∀ (pt mle : List F), mle.length = 2 ^ pt.length →
     multilinearEvalF mle pt = ∑ w ∈ range (2 ^ pt.length), eqAtF pt w * mle.getD w 0
@@ -292,25 +258,18 @@ theorem multilinearEvalF_eq : ∀ (pt mle : List F), mle.length = 2 ^ pt.length 
     have h4 : (2 * w + 1) / 2 = w := by omega
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false]
     ring
-
 end Slot
-
 /-! ## The v1 start (`LvmKeccakStart`, `12 × 2`) -/
-
 section Start
-
 /-- A `K` table's word claim at an `F` point (`LvmE2VSpecTape.stepMleF`, restated here so that this
 module does not import the tape's specifications). -/
 def stepMleK {F : Type} [Field F] [Algebra K F] (w : ℕ) (pt : List F) (f : ℕ → K) : F :=
   ∑ x ∈ range (2 ^ w), eqAtF pt x * kF (f x)
-
 theorem sum_range_mulK {M : Type*} [AddCommMonoid M] (a b : ℕ) (G : ℕ → M) :
     ∑ p ∈ range (a * b), G p = ∑ i ∈ range a, ∑ k ∈ range b, G (b * i + k) := by
   rw [mul_comm, sum_range_mulW]
   exact Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun k _ ↦ by rw [add_comm]
-
 variable {F : Type} [Field F] [Algebra K F] [CharP F 2]
-
 omit [CharP F 2] in
 theorem kF_ofLaneK (w : UInt64) :
     (kF (K.ofLane w) : F) = ∑ z ∈ range 64, bitF (w.toBitVec.getLsbD z) * nF (2 ^ z) := by
@@ -319,7 +278,6 @@ theorem kF_ofLaneK (w : UInt64) :
   rw [map_sum]
   refine Finset.sum_congr rfl fun z _ ↦ ?_
   cases w.toBitVec.getLsbD z <;> simp [bitF, nF]
-
 omit [CharP F 2] in
 /-- The first claim's weights read a state's lanes as words (`sum_firstWeights`). -/
 theorem sum_firstWeightsK {lanesPt : List F} (hl : lanesPt.length = 5) (a : KeccakState) :
@@ -339,7 +297,6 @@ theorem sum_firstWeightsK {lanesPt : List F} (hl : lanesPt.length = 5) (a : Kecc
   have e2 : (64 * l + z) % 64 = z := by omega
   rw [e1, e2, eqKernelF_getD, hl, ite_eq_left (by omega), sbit_lane a l hz']
   ring
-
 omit [Algebra K F] [CharP F 2] in
 /-- A sum over (pack, segment) and instance is a sum over the steps, segment by segment
 (`sum_split`). -/
@@ -367,12 +324,10 @@ theorem sum_splitF {P : ℕ} {a b seg : List F} (ha : a.length = 4) (hb : b.leng
   rw [eqAtF_append a b (16 * y + i), ha, e1, eqAtF_mod a (16 * y + i), ha, e2,
     show i + 16 * y = 16 * y + i by ring]
   ring
-
 theorem v1_seg (m : ℕ) : Shape.v1.seg m = m := rfl
 theorem v1_step (P m x : ℕ) : Shape.v1.step P m x = x := rfl
 theorem v1_depth : Shape.v1.depth = 12 := rfl
 theorem v1_segments : Shape.v1.segments = 2 := rfl
-
 omit [CharP F 2] in
 /-- **The first claim on a candidate** at v1 (`firstClaimS_sum`): the lanes of the two segments'
 outputs, combined. -/
@@ -407,22 +362,17 @@ theorem firstClaimV_sum (P : ℕ) (I : ℕ → ℕ → KeccakState) {inst segmen
   simp only [G, stepMleK, Finset.mul_sum]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun x _ ↦ by ring
-
 variable (h : ℕ)
-
 /-- **The output-lane claims** at `inst` against segment `1`'s input (`outClaimsTrueMidS` at v1). -/
 def outClaimsTrueMidV (I : ℕ → ℕ → KeccakState) (inst output : List F) : Prop :=
   ∀ l < 25, stepMleK h inst (fun x ↦ laneWord (segStateS Shape.v1 I 1 12 x) l) = output.getD l 0
-
 /-- Segment `0`'s output and segment `1`'s input agree at `inst` (`midAgreeS` at v1). -/
 def midAgreeV (I : ℕ → ℕ → KeccakState) (inst : List F) : Prop :=
   ∀ l < 25, stepMleK h inst (fun x ↦ laneWord (segStateS Shape.v1 I 0 12 x) l) =
     stepMleK h inst (fun x ↦ laneWord (I 1 x) l)
-
 /-- `committed` opens segment `1`'s input (`OpenTrueS` at v1). -/
 def OpenTrueV (I : ℕ → ℕ → KeccakState) (inst segment lanesPt : List F) (committed : F) : Prop :=
   committed = eqAtF segment 0 * ∑ l ∈ range 25, eqAtF lanesPt l * stepMleK h inst (fun x ↦ laneWord (I 1 x) l)
-
 /-- The fifty mismatches, index `m + 2ℓ` (`startDeltaS` at v1). -/
 def startDeltaV (I : ℕ → ℕ → KeccakState) (inst output : List F) (u : ℕ) : F :=
   if u / 2 < 25 then
@@ -430,11 +380,9 @@ def startDeltaV (I : ℕ → ℕ → KeccakState) (inst output : List F) (u : �
       (if u % 2 + 1 = 2 then output.getD (u / 2) 0
         else stepMleK h inst (fun x ↦ laneWord (I (u % 2 + 1) x) (u / 2)))
   else 0
-
 omit [Algebra K F] in
 theorem addF_eq_zero_iff {a b : F} : a + b = 0 ↔ a = b := by
   rw [add_eq_zero_iff_eq_neg, CharTwo.neg_eq]
-
 /-- A zero mismatch table: the output claims hold, and the segments agree. -/
 theorem claims_of_zeroOnV (I : ℕ → ℕ → KeccakState) (inst output : List F)
     (hz : ZeroOnF (startDeltaV h I inst output) [] 6) :
@@ -451,7 +399,6 @@ theorem claims_of_zeroOnV (I : ℕ → ℕ → KeccakState) (inst output : List 
     have e2 : 2 * l % 2 = 0 := by omega
     rw [startDeltaV, e1, e2, if_pos hl, if_neg (by norm_num)] at this
     exact addF_eq_zero_iff.1 this
-
 /-- **After `committed`** at v1 (`zeroOn_of_firstS`): an open value and a true first claim leave the
 mismatch table's extension zero at the challenges. -/
 theorem zeroOn_of_firstV (P : ℕ) (I : ℕ → ℕ → KeccakState) {inst segment lanesPt output : List F}
@@ -521,38 +468,28 @@ theorem zeroOn_of_firstV (P : ℕ) (I : ℕ → ℕ → KeccakState) {inst segme
   linear_combination (-1 : F) * htrue + (-1 : F) * hopen +
     (CharTwo.two_eq_zero (R := F)) * (eqAtF segment 1 *
       ∑ l ∈ range 25, eqAtF lanesPt l * output.getD l 0 + committed)
-
 end Start
-
 /-! ## The committed outputs' opening (`LvmKeccakOpenOut`) -/
-
 section OpenOut
-
 variable {F : Type} [Field F] [Algebra K F] [CharP F 2] (h : ℕ)
-
 /-- The slot weights at slice `0`, extended over the slot bits (`Wo`). -/
 def WoF (segment lanesPt pt : List F) : F :=
   ∑ o ∈ range (2 ^ 6), eqAtF pt o * slotWtF (eqKernelF segment) (firstWeightsF lanesPt) 1 1 o 0
-
 /-- The column's slots at the steps' point `inst`, extended over the slot bits (`Qo`). -/
 def QoF (col : ℕ → K) (inst pt : List F) : F :=
   ∑ o ∈ range (2 ^ 6), eqAtF pt o * stepMleK h inst (fun x ↦ col (x + 2 ^ h * o))
-
 /-- The committed opening's sumcheck family (`Fo`). -/
 def FoF (col : ℕ → K) (inst segment lanesPt : List F) (acc : List F) : F :=
   cubeSumF (fun pt ↦ WoF segment lanesPt pt * QoF h col inst pt) 6 acc
-
 omit [CharP F 2] in
 theorem FoF_plain {β : Type} (qk : β → ℕ → K) (inst segment lanesPt : List F) :
     PlainFamilyF (fun q acc ↦ FoF h (qk q) inst segment lanesPt acc) 2 6 :=
   cube_plainFamilyF (fun q pt ↦ WoF segment lanesPt pt * QoF h (qk q) inst pt) 6
     fun _ pre post ↦ polyLEF_mle_mul _ _ _ _ pre post
-
 omit [CharP F 2] in
 theorem nF_one : (nF 1 : F) = 1 := by
   show algebraMap K F (K.ofBits 1) = 1
   rw [show K.ofBits 1 = 1 from rfl, map_one]
-
 omit [CharP F 2] in
 theorem slotWtF_out {segment lanesPt : List F} (hs : segment.length = 1) (hl : lanesPt.length = 5)
     (o : ℕ) : slotWtF (eqKernelF segment) (firstWeightsF lanesPt) 1 1 o 0 =
@@ -570,7 +507,6 @@ theorem slotWtF_out {segment lanesPt : List F} (hs : segment.length = 1) (hl : l
     have e4 : (64 * (o % 25) + 0) % 64 = 0 := by omega
     rw [e3, e4, eqKernelF_getD, hl, ite_eq_left (by omega), pow_zero, nF_one, mul_one]
   · rw [ite_eq_right (show ¬ (25 * 1 ≤ o ∧ o < 25 * (1 + 1) ∧ 0 < 64) by omega), ite_eq_right ho]
-
 /-- Before the slot challenges, the family is the middle-state value `OpenTrueV` speaks of
 (`Fo_nil`). -/
 theorem FoF_nil (col : ℕ → K) (inst : List F) {segment lanesPt : List F}
@@ -599,11 +535,9 @@ theorem FoF_nil (col : ℕ → K) (inst : List F) {segment lanesPt : List F}
   have hl'' := Finset.mem_range.1 hl'
   rw [slotWtF_out hs hl, ite_eq_left (by omega), show 25 + l - 25 = l by omega]
   ring
-
 omit [Algebra K F] [CharP F 2] in
 theorem headD_eq_getDF (r : List F) : r.headD 0 = r.getD 0 0 := by
   cases r <;> rfl
-
 omit [CharP F 2] in
 /-- **The verifier's slot weight** at slice `0` after the fold is `W̃(ρ)` (`fold_out`). -/
 theorem fold_outF {P : ℕ} {inst segment lanesPt output : List F} (hi : inst.length = P + 4)
@@ -625,7 +559,6 @@ theorem fold_outF {P : ℕ} {inst segment lanesPt output : List F} (hi : inst.le
   have hw : (firstClaimSF Shape.v1 inst segment lanesPt output committed).weights =
       firstWeightsF lanesPt := by simp only [firstClaimSF]
   rw [hp, hw]
-
 omit [CharP F 2] in
 /-- **The outputs' check** (`final_out`): a true word claim and the check give the slot rounds'
 last claim. -/
@@ -641,15 +574,10 @@ theorem final_outF (P : ℕ) (col : ℕ → K) {inst segment lanesPt output : Li
   refine congrArg (HMul.hMul _) ?_
   rw [hv, stepMleK, List.take_append_drop, ← hslot, col_splitF hi, QoF, hslot]
   rfl
-
 end OpenOut
-
 /-! ## The inputs' opening (`LvmKeccakOpenIn`, `LvmKeccakGkrTail`) -/
-
 section OpenIn
-
 variable {F : Type} [Field F] [Algebra K F] [CharP F 2] (P : ℕ)
-
 /-- The v1 states at depth `12`: the committed inputs' bits (`statesAt_12`). -/
 theorem statesV_12 (col : ℕ → K) (m x : ℕ) {j : ℕ} (hj : j < 1600) :
     statesOfS Shape.v1 P (inState (P + 4) col) 12 m x j =
@@ -657,30 +585,24 @@ theorem statesV_12 (col : ℕ → K) (m x : ℕ) {j : ℕ} (hj : j < 1600) :
   show sbit (inState (P + 4) col m x) j = _
   rw [sbit, lane_inState _ _ _ _ (by omega)]
   rfl
-
 /-- The claim at depth `12` restricted to instance `i` (`PhiI`). -/
 def PhiIF (col : ℕ → K) (claim : KClaim F) (i : ℕ) : F :=
   ∑ z ∈ range (2 ^ (P + 1)), eqAtF claim.point z *
     ∑ j ∈ range 1600, claim.weights.getD j 0 *
       bitF (stAt (statesOfS Shape.v1 P (inState (P + 4) col) 12) P z i j)
-
 /-- The instance weights, extended over the four instance bits (`MuT`). -/
 def MuTF (mu pt : List F) : F := ∑ i ∈ range (2 ^ 4), eqAtF pt i * mu.getD i 0
-
 /-- `Φ`, extended over the four instance bits (`PhiT`). -/
 def PhiTF (col : ℕ → K) (claim : KClaim F) (pt : List F) : F :=
   ∑ i ∈ range (2 ^ 4), eqAtF pt i * PhiIF P col claim i
-
 /-- The instance rounds' family (`Fl`). -/
 def FlF (col : ℕ → K) (claim : KClaim F) (acc : List F) : F :=
   cubeSumF (fun pt ↦ MuTF claim.mu pt * PhiTF P col claim pt) 4 acc
-
 omit [Algebra K F] [CharP F 2] in
 theorem FlF_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim F) :
     PlainFamilyF (fun q acc ↦ FlF P (qk q) claim acc) 2 4 :=
   cube_plainFamilyF (fun q pt ↦ MuTF claim.mu pt * PhiTF P (qk q) claim pt) 4
     fun _ pre post ↦ polyLEF_mle_mul _ _ _ _ pre post
-
 omit [Algebra K F] in
 theorem FlF_nil (col : ℕ → K) (claim : KClaim F) :
     FlF P col claim [] =
@@ -697,24 +619,19 @@ theorem FlF_nil (col : ℕ → K) (claim : KClaim F) :
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun z _ ↦ Finset.sum_congr rfl fun i _ ↦
     Finset.sum_congr rfl fun j _ ↦ by ring
-
 /-- Slice `z` of slot `o` at the steps' point `a` (`sliceMle`). -/
 def sliceMleF (col : ℕ → K) (a : List F) (o z : ℕ) : F :=
   ∑ x ∈ range (2 ^ (P + 4)), eqAtF a x * bitF ((col (x + 2 ^ (P + 4) * o)).toBitVec.getLsbD z)
-
 /-- The slot weights of the claim at depth `12`, slice `z`, extended over the slot bits (`Ws`). -/
 def WsF (claim : KClaim F) (z : ℕ) (pt : List F) : F :=
   ∑ o ∈ range (2 ^ 6), eqAtF pt o * slotWtF (eqKernelF (claim.point.drop P)) claim.weights 0 2 o z
-
 /-- Slice `z` at `(λ, r_pack)`, extended over the slot bits (`Qs`). -/
 def QsF (col : ℕ → K) (a : List F) (z : ℕ) (pt : List F) : F :=
   ∑ o ∈ range (2 ^ 6), eqAtF pt o * sliceMleF P col a o z
-
 /-- The slot rounds' family, at the instance point `low` (`Fs`). -/
 def FsF (col : ℕ → K) (claim : KClaim F) (low : List F) (acc : List F) : F :=
   cubeSumF (fun pt ↦ MuTF claim.mu low * ∑ z ∈ range 64,
     WsF P claim z pt * QsF P col (low ++ claim.point.take P) z pt) 6 acc
-
 omit [Algebra K F] [CharP F 2] in
 theorem FsF_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim F) (low : List F) :
     PlainFamilyF (fun q acc ↦ FsF P (qk q) claim low acc) 2 6 :=
@@ -722,12 +639,10 @@ theorem FsF_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim F) (low : 
       WsF P claim z pt * QsF P (qk q) (low ++ claim.point.take P) z pt) 6
     fun _ pre post ↦ PolyLEF.const_mul (PolyLEF.sum _ fun _ _ ↦
       polyLEF_mle_mul _ _ _ _ pre post) _
-
 /-- The claim at depth `12` on segment `m` and step `x` (`Gin`). -/
 def GinF (col : ℕ → K) (claim : KClaim F) (m x : ℕ) : F :=
   ∑ j ∈ range 1600, claim.weights.getD j 0 *
     bitF ((col (x + 2 ^ (P + 4) * (25 * m + j / 64))).toBitVec.getLsbD (j % 64))
-
 omit [Algebra K F] [CharP F 2] in
 theorem GinF_eq (col : ℕ → K) (claim : KClaim F) (m x : ℕ) :
     GinF P col claim m x = ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
@@ -736,7 +651,6 @@ theorem GinF_eq (col : ℕ → K) (claim : KClaim F) (m x : ℕ) :
   refine Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun z hz ↦ ?_
   have hz' := Finset.mem_range.1 hz
   rw [show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega]
-
 omit [Algebra K F] [CharP F 2] in
 /-- **The claim's positions are the slots' slices** (`phi_eq`). -/
 theorem phi_eqF (col : ℕ → K) (claim : KClaim F) (hshape : ClaimShapeF P claim) {low : List F}
@@ -783,7 +697,6 @@ theorem phi_eqF (col : ℕ → K) (claim : KClaim F) (hshape : ClaimShapeF P cla
   have e4 : (25 * m + l) % 25 = l := by omega
   rw [e3, e4, eqKernelF_getD, hsd, ite_eq_left (by omega)]
   ring
-
 omit [Algebra K F] in
 theorem FsF_nil (col : ℕ → K) (claim : KClaim F) (hshape : ClaimShapeF P claim) {low : List F}
     (hlow : low.length = 4) :
@@ -791,7 +704,6 @@ theorem FsF_nil (col : ℕ → K) (claim : KClaim F) (hshape : ClaimShapeF P cla
   rw [FsF, cubeSumF_nil, ← Finset.mul_sum, phi_eqF P col claim hshape hlow]
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun u hu ↦ Finset.sum_congr rfl fun z _ ↦ ?_)
   rw [WsF, QsF, sum_eqAtF_bitsF (Finset.mem_range.1 hu), sum_eqAtF_bitsF (Finset.mem_range.1 hu)]
-
 omit [Algebra K F] [CharP F 2] in
 /-- **The verifier's slot weights** after the fold are `W̃_z(ρ)` (`fold_in`). -/
 theorem fold_inF (claim : KClaim F) {slot : List F} (hslot : slot.length = 6) {z : ℕ}
@@ -805,14 +717,12 @@ theorem fold_inF (claim : KClaim F) {slot : List F} (hslot : slot.length = 6) {z
   refine Finset.sum_congr rfl fun o ho ↦ ?_
   rw [slotWeightsF_getD _ _ 0 2 (by norm_num) (Finset.mem_range.1 ho),
     show P + 4 - 4 = P by omega]
-
 omit [Algebra K F] [CharP F 2] in
 theorem fold_in_lengthF (claim : KClaim F) {slot : List F} (hslot : slot.length = 6) :
     ((foldAllF slot (slotWeightsF (P + 4) claim 0 2)).headD []).length = 64 := by
   have hrows := slotWeightsF_length (P + 4) claim 0 2 (by norm_num)
   exact (foldAllF_eq slot _ (by rw [hrows, hslot]; rfl) fun o ho ↦
     slotWeightsF_row_length _ _ 0 2 (by norm_num) (by omega)).2.1
-
 omit [Algebra K F] [CharP F 2] in
 /-- The slices at `(λ, r_pack, ρ)` are `S̃_z(ρ)` (`slices_eq`). -/
 theorem slices_eqF (col : ℕ → K) {a slot : List F} (ha : a.length = P + 4) (hslot : slot.length = 6)
@@ -821,17 +731,14 @@ theorem slices_eqF (col : ℕ → K) {a slot : List F} (ha : a.length = P + 4) (
       QsF P col a z slot := by
   rw [← hslot, col_splitF ha, QsF, hslot]
   rfl
-
 /-- The `64` bit-slice claims at a point (`slicesTrue`). -/
 def slicesTrueK (col : ℕ → K) (point slices : List F) : Prop :=
   point.length = P + 4 + 6 ∧ slices.length = 64 ∧ ∀ i < 64,
     slices.getD i 0 = ∑ n ∈ range (2 ^ (P + 4 + 6)), eqAtF point n * bitF ((col n).toBitVec.getLsbD i)
-
 omit [Algebra K F] [CharP F 2] in
 theorem multilinearEvalF_mu {mu low : List F} (hmu : mu.length = 16) (hlow : low.length = 4) :
     multilinearEvalF mu low = MuTF mu low := by
   rw [multilinearEvalF_eq low mu (by rw [hmu, hlow]; rfl), MuTF, hlow]
-
 omit [Algebra K F] [CharP F 2] in
 /-- **The final check** (`final_in`): with true slices, the check gives the slot rounds' last
 claim. -/
@@ -849,19 +756,13 @@ theorem final_inF (col : ℕ → K) (claim : KClaim F) (hshape : ClaimShapeF P c
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun z hz ↦ ?_)
   have hz' := Finset.mem_range.1 hz
   rw [fold_inF P claim hslot hz', hs.2.2 z hz', ← slices_eqF P col ha hslot z]
-
 end OpenIn
-
 /-! ## The caller's zero test (`LvmKeccakCaller.callDelta`) -/
-
 section Caller
-
 variable {F : Type} [Field F] [Algebra K F] [CharP F 2] (h nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K)
-
 /-- The middle state's mismatch (`midDelta`). -/
 def midDeltaF (l x : ℕ) : F :=
   kF (laneWord (roundsFrom 0 12 (inState h col 0 x)) l) + kF (col (x + 2 ^ h * (25 + l)))
-
 /-- The zero-test table of the `r` coordinates (`callDelta`): table `t < 25` the middle-state
 mismatch, table `25 + l` (`l < nt`) the tied lane's mismatch, index `x + 2^h·t`. -/
 def callDeltaF (w : ℕ) : F :=
@@ -870,7 +771,6 @@ def callDeltaF (w : ℕ) : F :=
     kF (Y (w / 2 ^ h - 25) (w % 2 ^ h)) +
       kF (laneWord (roundsFrom 12 12 (inState h col 1 (w % 2 ^ h))) (w / 2 ^ h - 25))
   else 0
-
 /-- **A vanishing table** is a valid region with true tied lanes (`valid_of_callDelta_zero`). -/
 theorem valid_of_callDeltaF_zero (hnt : nt ≤ 25)
     (hz : ZeroOnF (callDeltaF (F := F) h nt col Y) [] (h + 6)) :
@@ -897,7 +797,6 @@ theorem valid_of_callDeltaF_zero (hnt : nt ≤ 25)
     show ¬ 25 + l < 25 by omega, ite_false, show 25 + l < 25 + nt by omega, ite_true,
     Nat.add_sub_cancel_left] at this
   rw [(algebraMap K F).injective (addF_eq_zero_iff.1 this), keccakF_eq, hv x hx]
-
 /-- **The table's extension vanishes at `r`** when the GKR's starting claims and the tied lanes'
 claims hold there (`callDelta_zeroOn`). -/
 theorem callDeltaF_zeroOn {r v : List F} (hr : r.length = h) (hnt : nt ≤ 25)
@@ -935,22 +834,16 @@ theorem callDeltaF_zeroOn {r v : List F} (hr : r.length = h) (hnt : nt ≤ 25)
     simp only [mul_add, Finset.sum_add_distrib, h3, h4]
     exact CharTwo.add_self_eq_zero _
   · simp
-
 end Caller
-
 /-! ## The phase at `E2` in the doom calculus -/
-
 section Specs
-
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (errE)
 open Lvm.ASM (εS)
 open scoped ENNReal
-
 /-- A word claim on the `KS` column holds (`colTrueE2`, with `stepMleK`). -/
 def colTrueK (h : ℕ) (col : ℕ → K) (c : ColClaimE2) : Prop :=
   c.column = qkeccak ∧ c.point.length = h + 6 ∧ c.value = stepMleK (h + 6) c.point col
-
 theorem sum_mid_inState {F : Type} [Field F] [Algebra K F] (h : ℕ) (col : ℕ → K) (inst lanesPt : List F) :
     ∑ l ∈ range 25, eqAtF lanesPt l * stepMleK h inst (fun x ↦ col (x + 2 ^ h * (25 + l))) =
       ∑ l ∈ range 25, eqAtF lanesPt l * stepMleK h inst (fun x ↦ laneWord (inState h col 1 x) l) :=
@@ -959,13 +852,11 @@ theorem sum_mid_inState {F : Type} [Field F] [Algebra K F] (h : ℕ) (col : ℕ 
       funext fun x ↦ by
         rw [LeanVM.Protocol.KeccakGkr.laneWord_inState h col 1 x (Finset.mem_range.1 hl), mul_one]
     rw [ef]
-
 theorem slicesTrueK_of_E2 (P : ℕ) (col : ℕ → K) {z sv : List E2} (hz : z.length = P + 4 + 6)
     (hs : SlicesTrueE2 col z sv) : slicesTrueK P col z sv :=
   ⟨hz, hs.1, fun i hi ↦ by
     rw [hs.2 i hi, hz]
     exact Finset.sum_congr rfl fun n _ ↦ by unfold bitF; split_ifs <;> simp⟩
-
 theorem firstClaimSV_shape {P : ℕ} {inst segment lanesPt output : List E2} (committed : E2)
     (hi : inst.length = P + 4) (hs : segment.length = 0 + 1) :
     ClaimShapeF P (firstClaimSF Shape.v1 inst segment lanesPt output committed) := by
@@ -974,11 +865,9 @@ theorem firstClaimSV_shape {P : ℕ} {inst segment lanesPt output : List E2} (co
   · rw [eqKernelF_length, List.length_take, hi, min_eq_left (by omega)]; rfl
   · rw [List.length_append, List.length_drop, hi, hs]; omega
   · rw [firstWeightsF, List.length_map, List.length_range]; rfl
-
 theorem errG_c2' : errG gC2 2 + 0 ≤ εS := by
   have := errG_c2
   rwa [Nat.cast_one, one_mul] at this
-
 /-- `verifyKeccakE2` at `P + 4` with v1's constants and `open` inlined. -/
 def vkFlat (P : ℕ) (inst output : List E2) : VerifierProgram (List ColClaimE2 × List E2 × List E2) :=
   e2Samples gC1 (0 + 1) >>= fun segment ↦
@@ -999,7 +888,6 @@ def vkFlat (P : ℕ) (inst output : List E2) : VerifierProgram (List ColClaimE2 
   e2Reads (63 + 1) >>= fun slices ↦
   VerifierProgram.require (multilinearEvalF claim.mu lv.1 * dotF o.2.1 slices = o.2.2) >>= fun _ ↦
   pure (outputs, lv.1 ++ claim.point.take (P + 4 - 4) ++ o.1, slices)
-
 theorem verifyKeccakE2_flat (P : ℕ) (inst output : List E2) :
     verifyKeccakE2 (P + 4) inst output = vkFlat P inst output := by
   have h1 : keccakSegmentBits = 0 + 1 := by decide
@@ -1011,16 +899,13 @@ theorem verifyKeccakE2_flat (P : ℕ) (inst output : List E2) :
   have h6 : kBits = 63 + 1 := rfl
   simp only [verifyKeccakE2, keccakOpenE2, vkFlat, h1, h2, h3, h4, h5, h6]
   rfl
-
 variable {β : Type} {C : List Ev → Set β} [Finite β]
-
 /-- The postcondition of the reduction: the word claims and the slice claims, with the lengths. -/
 abbrev KPostK (qk : β → ℕ → K) (R : β → Prop) (P : ℕ) (res : List ColClaimE2 × List E2 × List E2)
     (hist : List Ev) : Prop :=
   res.2.1.length = P + 4 + 6 ∧ res.2.2.length = 64 ∧
     Doomed C (fun q ↦ (∀ c ∈ res.1, colTrueK (P + 4) (qk q) c) ∧
       slicesTrueK P (qk q) res.2.1 res.2.2 ∧ R q) hist
-
 open Classical in
 /-- **The inputs' opening** at `E2` (`inputSpec`): four instance rounds, six slot rounds (`c = 2`),
 the 64 slices and the check. Lead `0`; the follower's `T` after the slices. -/
@@ -1070,7 +955,6 @@ noncomputable def inputSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
         (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hx ⟨hd.1, hd.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hy hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **The committed outputs' opening** at `E2` (`outTailSpec`'s first half): six slot rounds
 (`c = 2`), the word and the check. Lead `0`. -/
@@ -1121,7 +1005,6 @@ noncomputable def outOpenSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤
         ((∀ c ∈ outs, colTrueK (P + 4) (qk q) c) ∧ R q)) h)
       [(⟨qkeccak, inst.take 4 ++ inst.drop 4 ++ x.1, word⟩ : ColClaimE2)]
   else Spec.dead.mono (fun _ hd ↦ hx ⟨hd.1, hd.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- `m + 1` zero-test coordinates after the prefix `pre` (`zeroSpecE2` from a prefix). -/
 noncomputable def zeroSpecE2From (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {g : ℕ}
     (hg : g ≤ 64) (δ : β → ℕ → E2) (R : β → Prop) {n m : ℕ} (pre : List E2)
@@ -1138,7 +1021,6 @@ noncomputable def zeroSpecE2From (hst : Stable C) (hcard : ∀ h, (C h).ncard �
     (fun pt _ ⟨hl, hd⟩ ↦ ⟨hl, Doomed.mono hd fun _ ⟨hz, hR⟩ ↦
       ⟨by simp only [List.nil_append, List.length_append, hl]; exact hm, by simpa using hz, hR⟩⟩)
     le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **The v1 Keccak reduction at `E2`** (`gkrSpec`): the segment and lane coordinates (a zero test of
 `startDeltaV`, `c = 1`), `committed`, the twelve layers (`layersSpecE2`), the two openings. From
@@ -1188,7 +1070,6 @@ noncomputable def gkrV1Spec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) 
       else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hl hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- The postcondition of the `KS` caller at `E2`, with `stepMleK` (`CallerClaimsE2`). -/
 abbrev CallerPostK (P nt : ℕ) (qk : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop)
     (out : CallerOutE2) (hist : List Ev) : Prop :=
@@ -1196,7 +1077,6 @@ abbrev CallerPostK (P nt : ℕ) (qk : β → ℕ → K) (Y : β → ℕ → ℕ 
     Doomed C (fun q ↦ RowColTrue (P + 4 + 6) (qk q) out.2.2.2 ∧
       (∀ c ∈ out.2.2.1.1, colTrueK (P + 4) (qk q) c) ∧
       (∀ l < nt, stepMleK (P + 4) out.1 (Y q l) = out.2.1.getD l 0) ∧ R q) hist
-
 open Classical in
 /-- **The `KS` Keccak phase with caller claims at `E2`** (`callerSpec`): `r` (a zero test of
 `callDeltaF`, `c = 1`), the 25 scalars, the v1 reduction, the row switch. Lead `0`. -/
@@ -1239,7 +1119,5 @@ noncomputable def callerSpecV (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
       else Spec.dead.mono (fun _ hd ↦ hres ⟨hd.1, hd.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hv hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hr hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 end Specs
-
 end Lvm.E2V

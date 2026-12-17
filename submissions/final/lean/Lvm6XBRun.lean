@@ -1,32 +1,20 @@
--- New for H6 (L2, shape B): the accepting replay read against shape B's chain (`msgsB`): the twins of `Lvm6XChainRun`'s
--- invariant `RS`, `Lvm6XFront6Run`'s `EvSrc`, `ChainHist`, `trun_front`, with `msgs6 sh` replaced by `msgsB` (B's schedule
--- `sched6B P17B` is not any shape's `sched6`). Proofs verbatim.
 import Lvm6XBFront
-
 /-!
 # The replay against shape B's chain
-
 * **`fsQB`** (the chain's query at position `p` over `msgsB`), `fsQB_one`.
 * **`RSB`**, `RSB.absorb`, `msgs_consB`, `fsQB_msg`; **`EvSrcB`**, **`ChainHistB`**; **`trun_frontB`**: an accepting
   replay of a program following `os` from `RSB` has the chain's challenges and `capsOp`'s commitments.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm Lvm.X Lvm.FS
 open Lvm6.X
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
-
 /-- **The query of chain position `p` at shape B**, the previous answer being `a`. -/
 def fsQB (π : Proof) (p : ℕ) (a : Digest) : ByteArray :=
   if p = 0 then Lvm.FS.toQ V.q06 else digestBytes a ++ π.extract (msgB p).1 ((msgB p).1 + (msgB p).2)
-
 section InvB
-
 variable (π : Proof) (L : Log)
-
 /-- **The replay's invariant** at chain position `p`, π offset `o`, a buffer of `b` bytes. -/
 structure RSB (p o b : ℕ) (st : Digest) (buf body : List UInt8) (h : List Ev) : Prop where
   body : body = π.data.toList.drop o
@@ -36,9 +24,7 @@ structure RSB (p o b : ℕ) (st : Digest) (buf body : List UInt8) (h : List Ev) 
   len : (samples h).length + 1 = p
   hist : ∀ j (hj : j < (samples h).length),
     ∃ a, fmAns (fsQB π) zeroDL L (j + 2) = some a ∧ (samples h)[j] = Lvm.FS.chalOf a
-
 variable {π L}
-
 /-- Absorbing `n` body bytes. -/
 theorem RSB.absorb {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h : List Ev}
     (hR : RSB π L p o b st buf body h) (n : ℕ) (h' : List Ev) (hs : samples h' = samples h) :
@@ -47,7 +33,6 @@ theorem RSB.absorb {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h : List
   refine ⟨by rw [e1, List.drop_drop], ?_, by omega, e4, by rw [hs]; exact e5, by rw [hs]; exact e6⟩
   rw [e2, e1, show o + n - (b + n) = o - b by omega, List.take_add, List.drop_drop,
     show o - b + b = o by omega]
-
 theorem msgs_consB {p : ℕ} {m : ℕ × ℕ} {M : List (ℕ × ℕ)} (hm : (msgsB).drop p = m :: M) :
     msgB (p + 1) = m ∧ (msgsB).drop (p + 1) = M := by
   constructor
@@ -55,7 +40,6 @@ theorem msgs_consB {p : ℕ} {m : ℕ × ℕ} {M : List (ℕ × ℕ)} (hm : (msg
     simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at h0
     rw [msgB, show p + 1 - 1 = p by omega, List.getD_eq_getElem?_getD, h0] <;> rfl
   · rw [← List.drop_drop, hm] <;> rfl
-
 theorem fsQB_msg {p u n : ℕ} (hm : msgB (p + 1) = (u, n)) (a : Digest) :
     fsQB π (p + 1) a = toQ (a.toList ++ (π.data.toList.drop u).take n) := by
   rw [fsQB, if_neg (by omega), hm]
@@ -63,9 +47,6 @@ theorem fsQB_msg {p u n : ℕ} (hm : msgB (p + 1) = (u, n)) (a : Digest) :
   simp only [ByteArray.data_append, ByteArray.data_extract, toQ, digestBytes]
   apply Array.ext'
   simp [Array.toList_append, Array.toList_extract, List.extract_eq_take_drop] <;> rfl
-
-
-
 /-- **An event and its source**: a read is the scheme's scalar of its bytes of π, a draw the challenge of the chain's
 answer at its position. -/
 def EvSrcB (S : Scheme) (π : Proof) (L : Log) : Src → Ev → Prop
@@ -74,15 +55,10 @@ def EvSrcB (S : Scheme) (π : Proof) (L : Log) : Src → Ev → Prop
   | .cap, .commit _ _ _ => True
   | .opn, .query _ => True
   | _, _ => False
-
-
 /-- **The history's challenges are the scan's chain**, inside the scan's targets. -/
 def ChainHistB (π : Proof) (L : Log) (H : List Ev) : Prop :=
   ∀ j (hj : j < (samples H).length), ∃ a, fmAns (fsQB π) zeroDL L (j + 2) = some a ∧
     (samples H)[j] = Lvm.FS.chalOf a ∧ j + 2 < nChB
-
-
-
 /-- **The replay of a following program**: from `RS` at chain position `P` (π offset `o`, `b` buffered bytes),
 with the messages still to come those of `os`, an accepting replay's history has the chain's challenges and
 its commitments are `capsOp`'s caps. -/
@@ -232,7 +208,5 @@ theorem trun_frontB (S : Scheme) (hc : ∀ a, S.chal a = Lvm.FS.chalOf a) (π : 
       refine ⟨e1, ?_, Ev.query rows :: evs, by rw [e3, List.append_assoc]; rfl, List.Forall₂.cons trivial e4⟩
       rw [e2, commits_snoc]
       simp [commits, capsOp, hn]
-
 end InvB
-
 end Lvm6.XB

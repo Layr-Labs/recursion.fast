@@ -1,11 +1,7 @@
 import LvmQSumcheckCore
 import LvmDecideSumcheck
-
--- (GOLF2: 7 declarations that `certified` does not use moved verbatim to `LvmQTypedHarZOff`, outside its import closure.)
-
 /-!
 # QA1: the generic sumcheck rounds (`F`'s `sumcheck`) as a LoopIR loop block
-
 **`F` side** (`LvmDecideSumcheck.sumcheck`, a port of leanVM `LeanVmVerifier.lean:1146-1164`). The
 reader's position `p = ent + msg` (the next message byte is `p + 40`) determines every read:
 round `i` reads its `count − 1` scalars at `p_i + 40 + 24k` and its challenge at
@@ -13,7 +9,6 @@ round `i` reads its `count − 1` scalars at `p_i + 40 + 24k` and its challenge 
 view `v` of the stream's scalars (`v = feAt Σ`); **`sumcheck_run`**: `F`'s `sumcheck` is `scSpec`
 on `feAt Σ`, its state moved to `p + |eqs|·roundLen` with `ok` untouched (a sumcheck checks
 nothing; its final claim is checked by the caller).
-
 **Circuit side.** One round is a template (`roundIns`): load the `count − 1` message scalars and the
 challenge from the stream lanes (`loadE`), the omitted coefficient (`lin` chain; plain mode
 `c₁ = claim + Σ_{k≥2} c_k`, equality mode `c₀ = claim + r·Σ_{k≥1} c_k`, one `muladd`), Horner at
@@ -23,31 +18,22 @@ iterations (the iterations past the rounds compute values nobody reads: no asser
 padding constraint). The initial claim is the `E` cell just before the block (`L.sE − 1`).
 **`sc_cells`**: in every memory with `BHolds` and the stream's lanes, iteration `i < rounds` holds
 challenge `i` and the claim after round `i + 1` of `scSpec`.
-
 Row costs (WP-10 widths): plain `count = 3`: 3 `loadE` + 1 `lin` + 2 `muladd` = 74 words per round;
 `count = 4`: 4 + 2 + 3 = 112; equality mode `count = 3`: 3 `loadE`, 1 `lin`, 3 `muladd` = 90.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Q1
-
 open Lvm Lvm.Loop Lvm.Loop.Build DM
-
 /-! ## `F`'s sumcheck on a view of the stream -/
-
 /-- `n` scalars at bytes `o, o + 24, …`. -/
 def scalarsAt (v : Nat → FE) (o n : Nat) : List FE := (List.range n).map fun k => v (o + 24 * k)
-
 /-- The bytes of one round's FS entry: length, state, `count − 1` scalars, answer. -/
 def roundLen (count : Nat) : Nat := 72 + 24 * (count - 1)
-
 /-- The round polynomial `F` forms from the message at position `p` (`sumcheckRoundPoly`). -/
 def roundPoly (v : Nat → FE) (p count : Nat) (claim : FE) : Option FE → List FE
   | none => v (p + 40) :: (claim + sumE (scalarsAt v (p + 64) (count - 2))) ::
       scalarsAt v (p + 64) (count - 2)
   | some r => (claim + r * sumE (scalarsAt v (p + 40) (count - 1))) :: scalarsAt v (p + 40) (count - 1)
-
 /-- **`F`'s sumcheck from position `p`**: the challenges and the final claim. -/
 def scSpec (v : Nat → FE) (count : Nat) : Nat → FE → List (Option FE) → List FE × FE
   | _, claim, [] => ([], claim)
@@ -55,24 +41,17 @@ def scSpec (v : Nat → FE) (count : Nat) : Nat → FE → List (Option FE) → 
     let ch := v (p + 40 + 24 * (count - 1))
     let r := scSpec v count (p + roundLen count) (polyEval (roundPoly v p count claim e) ch) es
     (ch :: r.1, r.2)
-
 /-! ## Reading lemmas -/
-
 theorem readE_run (sig : ByteArray) (s : RS) :
     readE sig s = (feAt sig (s.ent + 40 + s.msg), { s with msg := s.msg + 24 }) := rfl
-
 theorem sampleE_run (sig : ByteArray) (s : RS) :
     sampleE sig s = (feAt sig (s.ent + 40 + s.msg), { s with ent := s.ent + 72 + s.msg, msg := 0 }) :=
   rfl
-
 theorem bind_run {α β : Type} (m : DM α) (f : α → DM β) (sig : ByteArray) (s : RS) :
     (m >>= f) sig s = f (m sig s).1 sig (m sig s).2 := rfl
-
 theorem pure_run {α : Type} (a : α) (sig : ByteArray) (s : RS) : (pure a : DM α) sig s = (a, s) := rfl
-
 theorem readEs_succ (n : Nat) :
     readEs (n + 1) = (readE >>= fun x => readEs n >>= fun xs => pure (x :: xs)) := rfl
-
 theorem readEs_run (sig : ByteArray) : ∀ (n : Nat) (s : RS),
     readEs n sig s = (scalarsAt (feAt sig) (s.ent + s.msg + 40) n, { s with msg := s.msg + 24 * n })
   | 0, s => rfl
@@ -85,7 +64,6 @@ theorem readEs_run (sig : ByteArray) : ∀ (n : Nat) (s : RS),
       intro k; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
     have h3 : s.msg + 24 + 24 * n = s.msg + 24 * (n + 1) := by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
     simp only [h1, h2, h3]
-
 theorem roundPoly_run (sig : ByteArray) (count : Nat) (hc : 2 ≤ count) (claim : FE) (e : Option FE)
     (s : RS) :
     sumcheckRoundPoly count claim e sig s =
@@ -106,17 +84,14 @@ theorem roundPoly_run (sig : ByteArray) (count : Nat) (hc : 2 ≤ count) (claim 
     rw [bind_run, readEs_run, pure_run]
     generalize feAt sig = v
     simp only [roundPoly, Nat.add_comm 40]
-
 /-- The reader's state after the rounds `es` of `count` coefficients from `s`. -/
 def scState (count : Nat) (s : RS) : List (Option FE) → RS
   | [] => s
   | es => ⟨s.ent + s.msg + es.length * roundLen count, 0, s.ok⟩
-
 theorem sumcheck_cons (claim : FE) (count : Nat) (e : Option FE) (es : List (Option FE)) :
     sumcheck claim count (e :: es) = (sumcheckRoundPoly count claim e >>= fun message =>
       sampleE >>= fun challenge => sumcheck (polyEval message challenge) count es >>= fun r =>
         pure (challenge :: r.1, r.2)) := rfl
-
 /-- **`F`'s sumcheck is `scSpec`** on the stream's scalars; it moves the position by
 `|eqs| · roundLen count` and checks nothing. -/
 theorem sumcheck_run (sig : ByteArray) (count : Nat) (hc : 2 ≤ count) :
@@ -138,20 +113,15 @@ theorem sumcheck_run (sig : ByteArray) (count : Nat) (hc : 2 ≤ count) :
       congr 1
       simp only [roundLen]
       ring
-
 /-! ## The round template -/
-
 /-- A round's mode: plain, or equality mode with the factor `r` read at an `E` address. -/
 inductive Mode where
   | plain
   | eq (r : Addr)
-
 /-- The sources `loc a, …, loc (a + n − 1)`. -/
 def locs (a n : Nat) : List Src := (List.range n).map fun m => .loc (a + m)
-
 /-- The `d + 1` loads of a round: the `d` message scalars from lane `q`, then the challenge. -/
 def loadsIns (d q str : Nat) : List Ins := (List.range (d + 1)).map fun m => loadI (q + 3 * m) [str]
-
 /-- **One round** of `d + 1 = count` coefficients (degree `d`), its message's first lane at `q`
 and `str` lanes per round. Plain: `c₀, c₂ … c_d` loaded at `0 … d − 1`, the challenge at `d`,
 `c₁ = claim + c₂ + … + c_d` at `2d − 1`, Horner at `2d … 3d − 1`. Equality: `c₁ … c_d` at
@@ -163,21 +133,16 @@ def roundIns (d q str : Nat) : Mode → List Ins
   | .eq r => loadsIns d q str ++ sumIns (d + 1) (.loc 0) (locs 1 (d - 1)) ++
       [mulI (.ext r) (sumSrc (d + 1) (.loc 0) (locs 1 (d - 1))) (.prev (3 * d))] ++
       hornerIns (.loc d) (2 * d + 1) (.loc (d - 1)) ((locs 0 (d - 1)).reverse ++ [.loc (2 * d)])
-
 /-- The template's last instruction: the new claim. -/
 def Mode.last (d : Nat) : Mode → Nat
   | .plain => 3 * d - 1
   | .eq _ => 3 * d
-
 theorem locs_map (xv : Src → FE) (V : List FE) (a n : Nat) :
     (locs a n).map (Src.val xv V) = (List.range n).map fun m => V.getD (a + m) 0 := by
   simp [locs, Src.val]
-
 theorem loadsIns_length (d q str : Nat) : (loadsIns d q str).length = d + 1 := by simp [loadsIns]
-
 theorem roundIns_length_plain (d q str : Nat) (hd : 2 ≤ d) : (roundIns d q str .plain).length = 3 * d := by
   simp [roundIns, loadsIns_length, sumIns_length, hornerIns_length, locs]; omega
-
 /-- The value of load `m` of a round. -/
 theorem load_val {xv : Src → FE} {ins : List Ins} {V : List FE} (hF : Fix xv ins V) {d q str : Nat}
     (hseg : Seg ins 0 (loadsIns d q str)) (hlen : d + 1 ≤ ins.length) {m : Nat} (hm : m ≤ d) :
@@ -188,12 +153,10 @@ theorem load_val {xv : Src → FE} {ins : List Ins} {V : List FE} (hF : Fix xv i
     simp [loadsIns, List.getD_eq_getElem?_getD, show m < d + 1 by (clear * - hm; omega)]] at h
   rw [fix_at hF (by (clear * - hlen hm; omega)) h (by simp [loadI])]
   rfl
-
 theorem reverse_locs_append (xv : Src → FE) (V : List FE) (a n : Nat) (tail : List Src) :
     ((locs a n).reverse ++ tail).reverse.map (Src.val xv V) =
       tail.reverse.map (Src.val xv V) ++ (List.range n).map fun m => V.getD (a + m) 0 := by
   simp [locs, Src.val, List.reverse_append]
-
 /-- **A plain round's value**: the new claim is `polyEval [c₀, c₁, c₂ … c_d] ρ` with
 `c₁ = claim + c₂ + … + c_d`. -/
 theorem round_plain_val {xv : Src → FE} {V : List FE} {d q str : Nat} (hd : 2 ≤ d)
@@ -240,13 +203,10 @@ theorem round_plain_val {xv : Src → FE} {V : List FE} {d q str : Nat} (hd : 2 
   rw [hr]
   simp only [List.map_append, List.map_cons, List.map_nil, show 1 + (d - 2) = d - 1 by (clear * - hd hA; omega)]
   rfl
-
 /-! ## `scSpec`, round by round -/
-
 /-- One round of `F`'s sumcheck at position `p`. -/
 def scStep (v : Nat → FE) (count p : Nat) (claim : FE) (e : Option FE) : FE :=
   polyEval (roundPoly v p count claim e) (v (p + 40 + 24 * (count - 1)))
-
 theorem scSpec_snd_take (v : Nat → FE) (count : Nat) : ∀ (i : Nat) (es : List (Option FE)) (p : Nat) (claim : FE),
     i < es.length →
     (scSpec v count p claim (es.take (i + 1))).2 =
@@ -257,7 +217,6 @@ theorem scSpec_snd_take (v : Nat → FE) (count : Nat) : ∀ (i : Nat) (es : Lis
     rw [scSpec_snd_take v count i es _ _ (by simp at h; omega)]
     congr 1
     ring
-
 theorem scSpec_fst_getD (v : Nat → FE) (count : Nat) : ∀ (i : Nat) (es : List (Option FE)) (p : Nat) (claim : FE),
     i < es.length →
     (scSpec v count p claim es).1.getD i 0 = v (p + i * roundLen count + 40 + 24 * (count - 1))
@@ -267,23 +226,17 @@ theorem scSpec_fst_getD (v : Nat → FE) (count : Nat) : ∀ (i : Nat) (es : Lis
     rw [scSpec_fst_getD v count i es _ _ (by simp at h; omega)]
     congr 1
     ring
-
 /-! ## The gadget -/
-
 /-- Lanes per round: `roundLen count / 8`. -/
 def roundLanes (count : Nat) : Nat := 9 + 3 * (count - 1)
-
 theorem roundLen_eq (count : Nat) : roundLen count = 8 * roundLanes count := by
   simp only [roundLen, roundLanes]; omega
-
 /-- The template of a sumcheck of `d + 1` coefficients whose first message lane is `q`. -/
 def scTpl (d q : Nat) (mode : Mode) : List Ins := roundIns d q (roundLanes (d + 1)) mode
-
 /-- **The sumcheck gadget**: `2^D` iterations of the round template after a prologue holding the
 initial claim. Rounds past the sumcheck's (`R ≤ 2^D`) compute values nobody reads. -/
 def scGadget (D d q : Nat) (mode : Mode) (claim : Cell) : BM LoopOut :=
   loopP [D] (tplOf (scTpl d q mode)) (fun _ => claim)
-
 theorem scTpl_ok_2 (q : Nat) : SLok (scTpl 2 q .plain) = true := rfl
 /-- The loads of iteration `jf` are the stream's scalars. -/
 theorem sc_loads {c : Ctx} {M : Mem} {p : Ptr} {D d q : Nat} {mode : Mode} {claim : Cell}
@@ -310,14 +263,11 @@ theorem sc_loads {c : Ctx} {M : Mem} {p : Ptr} {D d q : Nat} {mode : Mode} {clai
   rw [show q + 3 * m + 1 + roundLanes (d + 1) * jf = q + 3 * m + roundLanes (d + 1) * jf + 1 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega),
     show q + 3 * m + 2 + roundLanes (d + 1) * jf = q + 3 * m + roundLanes (d + 1) * jf + 2 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
   exact load_feAt hS (by (clear * - hT hm; omega))
-
 theorem sc_pos (q d jf : Nat) (hq : 5 ≤ q) (m : Nat) :
     8 * q - 40 + jf * roundLen (d + 1) + 40 + 24 * m = 8 * (q + 3 * m + roundLanes (d + 1) * jf) := by
   rw [roundLen_eq]; ring_nf; omega
-
 theorem sumE_eq_sum (l : List FE) : sumE l = l.sum := by
   rw [sumE, foldl_add, zero_add]
-
 /-- One iteration of the plain gadget is one round of `F`'s sumcheck, from the claim its `prev`
 operand reads. -/
 theorem sc_iter_plain {c : Ctx} {M : Mem} {p : Ptr} {D d q : Nat} {claim : Cell}
@@ -354,7 +304,6 @@ theorem sc_iter_plain {c : Ctx} {M : Mem} {p : Ptr} {D d q : Nat} {claim : Cell}
     congr 1; ring
   rw [hl]
   rfl
-
 theorem roundIns_noA (d q str : Nat) (mode : Mode) :
     ∀ i ∈ roundIns d q str mode, i.op ≠ .assert0 := by
   have hs : ∀ (n : Nat) (s : Src) (cs : List Src), ∀ i ∈ sumIns n s cs, i.op ≠ .assert0 := by
@@ -397,12 +346,10 @@ theorem roundIns_noA (d q str : Nat) (mode : Mode) :
     · exact hs _ _ _ i hi
     · rw [hi]; simp [mulI]
     · exact hh _ _ _ _ i hi
-
 theorem tplOf_op_ne (ins : List Ins) (hA : ∀ i ∈ ins, i.op ≠ .assert0) {t : Nat} (ht : t < ins.length) :
     ((tplOf ins).getD t default).op ≠ .assert0 := by
   rw [tplOf_getD ins ht]
   exact hA _ (by rw [List.getD_eq_getElem _ _ ht]; exact List.getElem_mem ht)
-
 /-- **The plain sumcheck gadget computes `F`'s sumcheck**: iteration `i < R` holds challenge `i`
 (row `d`) and the claim after round `i + 1` (the last row). -/
 theorem sc_spec_plain {c : Ctx} {M : Mem} {p : Ptr} {D d q R : Nat} {claim : Cell}
@@ -447,5 +394,4 @@ theorem sc_spec_plain {c : Ctx} {M : Mem} {p : Ptr} {D d q R : Nat} {claim : Cel
       loopP_prev_succ M [D] _ _ p (by simp; (clear * - hR hi; omega)) _
     rw [hp, (ih (by (clear * - hi; omega))).2]
     simp [List.getD_eq_getElem?_getD, show i + 1 < R from hi]
-
 end Lvm.Q1

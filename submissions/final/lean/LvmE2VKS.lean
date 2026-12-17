@@ -1,15 +1,10 @@
--- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statement 7 (`ksSpecE2`, `ksLinkSpecE2`): the `KS` phase (the
--- Keccak reduction with all 25 lanes tied, `12 × 2`) and the `KS` sponge link at `E2`. Kept in its own module:
--- under the 24 h rule KS may stay at `E3` (S2GF `--no-ks`), and then this module leaves the build.
 import LvmE2VSpecTape
 import LvmE2VProgKS
 import LvmKeccakCallerPhases
 import LvmE2VZero
 import LvmE2VKec
-
 /-!
 # `KS` and its link at `E2`
-
 Programs (S2GF phases KS, KSlink; `E3` originals in parentheses):
 * `verifyKeccakE2` (`verifyKeccak`): segment and lane coordinates (`c = 1`), the committed segment
   outputs, twelve layers of `Shape.v1`, the outputs' opening (slot rounds `c = 2`, the word), the
@@ -18,7 +13,6 @@ Programs (S2GF phases KS, KSlink; `E3` originals in parentheses):
   the row switch on the slices;
 * `ksLinkProgE2` (`ksLinkProg`): `hk + 5` coordinates `ρ, λ` (`c = 1`), `hk` shift rounds (`c = 2`),
   four scalars, the check.
-
 Statements, at `L₀ = 1` and `εS`:
 * **`ksSpecE2`** (7): from doom of `RegionValid`, `OutRel` (all 25 lanes) and `R` to doom of the
   row claim on the `KS` column, the committed outputs' `E2` word claims, the tied lanes' `E2` word
@@ -26,11 +20,8 @@ Statements, at `L₀ = 1` and `εS`:
 * **`ksLinkSpecE2`** (7): from doom of the sponge link and `R` to doom of the four combined claims
   at `ρ'` (`KsClaimsE2`) and `R`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.KeccakGkr (RegionValid inState laneWord errE)
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
@@ -38,21 +29,16 @@ open Lvm.KG (OutRel SpongeLink ksMsg ksSplitN)
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
-
 /-! ## The claims at `E2` -/
-
 /-- A column claim on the `KS` column holds (`colTrue`): its multilinear extension at the point. -/
 def colTrueE2 (h : ℕ) (col : ℕ → K) (c : ColClaimE2) : Prop :=
   c.column = qkeccak ∧ c.point.length = h + 6 ∧ c.value = stepMleF (h + 6) c.point col
-
 /-- The tied lanes' word claims at `r` (`TiedTrue`). -/
 def TiedTrueE2 (h nt : ℕ) (Y : ℕ → ℕ → K) (r v : List E2) : Prop :=
   ∀ l < nt, stepMleF h r (Y l) = v.getD l 0
-
 /-- The claims the `KS` caller leaves (`CallerClaims`). -/
 def CallerClaimsE2 (h nt : ℕ) (qk : ℕ → K) (Y : ℕ → ℕ → K) (co : CallerOutE2) : Prop :=
   RowColTrue (h + 6) qk co.2.2.2 ∧ (∀ c ∈ co.2.2.1.1, colTrueE2 h qk c) ∧ TiedTrueE2 h nt Y co.1 co.2.1
-
 /-- **The four combined claims** at `ρ'` (`KsClaims`). -/
 def KsClaimsE2 (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam rho' vals : List E2) : Prop :=
   vals.getD 0 0 = ∑ l ∈ range 25, eqAtF lam l * stepMleF hk rho' (fun x ↦ Y x l) ∧
@@ -60,34 +46,25 @@ def KsClaimsE2 (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam r
   vals.getD 2 0 = ∑ l ∈ range 17, eqAtF lam l *
     ∑ x ∈ range (ksSplitN hk xl), eqAtF rho' x * kF (M x l) ∧
   vals.getD 3 0 = ∑ l ∈ range 17, eqAtF lam l * stepMleF xl (rho'.take xl) (fun x ↦ X x l)
-
 /-! ## The `KS` link's algebra over `F` (`LvmSpongeTableLink`) -/
-
 section KSAlg
-
 variable {F : Type} [Field F] [Algebra K F] [CharP F 2]
-
 omit [Algebra K F] [CharP F 2] in
 theorem prodF_eq_prod (l : List F) : prodF l = l.prod := by
   unfold prodF; rw [List.prod_eq_foldl]
-
 omit [Algebra K F] [CharP F 2] in
 theorem eqEvalF_nil : eqEvalF ([] : List F) [] = 1 := rfl
-
 omit [Algebra K F] [CharP F 2] in
 theorem eqEvalF_cons (a b : F) (x y : List F) :
     eqEvalF (a :: x) (b :: y) = (1 + a + b) * eqEvalF x y := by
   unfold eqEvalF
   rw [List.zipWith_cons_cons, ← List.prod_eq_foldl, ← List.prod_eq_foldl, List.prod_cons]
-
 omit [Algebra K F] [CharP F 2] in
 theorem eqAtF_even (r : F) (rs : List F) (w : ℕ) : eqAtF (r :: rs) (2 * w) = (1 + r) * eqAtF rs w := by
   rw [eqAtF_succ, if_neg (by omega), show 2 * w / 2 = w by omega]
-
 omit [Algebra K F] [CharP F 2] in
 theorem eqAtF_odd (r : F) (rs : List F) (w : ℕ) : eqAtF (r :: rs) (2 * w + 1) = r * eqAtF rs w := by
   rw [eqAtF_succ, if_pos (by omega), show (2 * w + 1) / 2 = w by omega]
-
 omit [Algebra K F] in
 /-- **The equality weights pair to `eqEvalF`** (`sum_eqAt_mul_eqAt`). -/
 theorem sum_eqAtF_mul_eqAtF : ∀ (x y : List F), x.length = y.length →
@@ -101,10 +78,8 @@ theorem sum_eqAtF_mul_eqAtF : ∀ (x y : List F), x.length = y.length →
     refine Finset.sum_congr rfl fun w _ ↦ ?_
     rw [eqAtF_even, eqAtF_even, eqAtF_odd, eqAtF_odd]
     linear_combination (a * b * (eqAtF x w * eqAtF y w)) * CharTwo.two_eq_zero (R := F)
-
 /-- The shifted continuation kernel on the cube (`scK`). -/
 def scKF (rows : List ℕ) (rho : List F) (k : ℕ) : F := if k + 1 ∈ rows then eqAtF rho (k + 1) else 0
-
 omit [Algebra K F] [CharP F 2] in
 /-- **`contShiftF` is the shifted kernel's extension** (`contShiftE_eq`). -/
 theorem contShiftF_eq (n : ℕ) {rows : List ℕ} (hnd : rows.Nodup)
@@ -131,9 +106,7 @@ theorem contShiftF_eq (n : ℕ) {rows : List ℕ} (hnd : rows.Nodup)
     have := hrows i (List.mem_toFinset.1 hi)
     simp only [show i - 1 + 1 = i by omega]
     ring
-
 variable (hk xl : ℕ) (rows : List ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam : List F)
-
 /-- The sponge link's zero-test table on `hk + 5` bits at `F` (`ksDelta`): row low, lane high. -/
 def ksDeltaF (w : ℕ) : F :=
   if w / 2 ^ hk < 25 then
@@ -141,11 +114,9 @@ def ksDeltaF (w : ℕ) : F :=
       (if w % 2 ^ hk ∈ rows then kF (Y (w % 2 ^ hk - 1) (w / 2 ^ hk)) else 0) +
       (if w / 2 ^ hk < 17 then kF (ksMsg (ksSplitN hk xl) M X (w % 2 ^ hk) (w / 2 ^ hk)) else 0)
   else 0
-
 omit [Algebra K F] in
 theorem char2_sum3F {a b c : F} (h : a + b + c = 0) : a = b + c := by
   linear_combination h - (b + c) * CharTwo.two_eq_zero (R := F)
-
 /-- A vanishing table is the sponge link (`spongeLink_of_zero`). -/
 theorem spongeLink_of_zeroF (hz : ZeroOnF (ksDeltaF (F := F) hk xl rows ks Y M X) [] (hk + 5)) :
     SpongeLink hk rows ks Y (ksMsg (ksSplitN hk xl) M X) := by
@@ -158,27 +129,23 @@ theorem spongeLink_of_zeroF (hz : ZeroOnF (ksDeltaF (F := F) hk xl rows ks Y M X
   apply (algebraMap K F).injective
   rw [map_add, apply_ite (algebraMap K F), apply_ite (algebraMap K F), map_zero]
   exact char2_sum3F this
-
 /-- `Y_ω(k)` (`yOm`). -/
 def yOmF (k : ℕ) : F := ∑ l ∈ range 25, eqAtF lam l * kF (Y k l)
 /-- `in_ω(k)` (`inOm`). -/
 def inOmF (k : ℕ) : F := ∑ l ∈ range 25, eqAtF lam l * kF (ks (k + 2 ^ hk * l))
 /-- `Msg_ω(k)` (`msgOm`). -/
 def msgOmF (k : ℕ) : F := ∑ l ∈ range 17, eqAtF lam l * kF (ksMsg (ksSplitN hk xl) M X k l)
-
 /-- The `KS` link sumcheck's family at `F` (`Fks`). -/
 def FksF (rho acc : List F) : F :=
   cubeSumF (fun pt ↦ (∑ k ∈ range (2 ^ hk), eqAtF pt k * scKF rows rho k) *
       (∑ k ∈ range (2 ^ hk), eqAtF pt k * yOmF Y lam k) +
     (∑ k ∈ range (2 ^ hk), eqAtF pt k * eqAtF rho k) *
       (∑ k ∈ range (2 ^ hk), eqAtF pt k * (inOmF hk ks lam k + msgOmF hk xl M X lam k))) hk acc
-
 omit [CharP F 2] in
 theorem FksF_plain {β : Type} (kq : β → ℕ → K) (Yq Mq Xq : β → ℕ → ℕ → K) (rho : List F) :
     PlainFamilyF (fun q acc ↦ FksF hk xl rows (kq q) (Yq q) (Mq q) (Xq q) lam rho acc) 2 hk :=
   cube_plainFamilyF _ hk fun _ pre post ↦ PolyLEF.add (polyLEF_mle_mul _ _ _ _ pre post)
     (polyLEF_mle_mul _ _ _ _ pre post)
-
 omit [CharP F 2] in
 /-- One row of the table, its lanes combined by `eq(λ, ·)` (`ksDelta_row`). -/
 theorem ksDeltaF_row (hl : lam.length = 5) {x : ℕ} (hx : x < 2 ^ hk) :
@@ -207,7 +174,6 @@ theorem ksDeltaF_row (hl : lam.length = 5) {x : ℕ} (hx : x < 2 ^ hk) :
       Finset.sum_eq_zero (s := range 8) fun o _ ↦ if_neg (by omega), add_zero]
     exact Finset.sum_congr rfl fun o ho ↦ if_pos (Finset.mem_range.1 ho)
   rw [hY, hM, inOmF, add_assoc]
-
 /-- **The zero test at `(ρ, λ)` is the claim `0`** (`ks_zero_of_claim`). -/
 theorem ks_zero_of_claimF (h0 : 0 ∉ rows) (hrows : ∀ i ∈ rows, i < 2 ^ hk) {kchal : List F}
     (hc : kchal.length = hk + 5)
@@ -253,7 +219,6 @@ theorem ks_zero_of_claimF (h0 : 0 ∉ rows) (hrows : ∀ i ∈ rows, i < 2 ^ hk)
     split_ifs <;> simp
   rw [hshift, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun x _ ↦ by ring
-
 omit [Algebra K F] [CharP F 2] in
 /-- `eq` at the all-ones index of a point is the product of its coordinates (`eqAt_ones`). -/
 theorem eqAtF_ones : ∀ pt : List F, eqAtF pt (2 ^ pt.length - 1) = pt.prod
@@ -263,7 +228,6 @@ theorem eqAtF_ones : ∀ pt : List F, eqAtF pt (2 ^ pt.length - 1) = pt.prod
     have hm : (2 ^ rs.length * 2 - 1) % 2 = 1 := by omega
     have hd : (2 ^ rs.length * 2 - 1) / 2 = 2 ^ rs.length - 1 := by omega
     rw [eqAtF_succ, List.length_cons, List.prod_cons, pow_succ, hm, hd, eqAtF_ones rs, if_pos rfl]
-
 omit [Algebra K F] [CharP F 2] in
 /-- **A row from the split** (`eqAt_split`). -/
 theorem eqAtF_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List F} (hpt : pt.length = hk) {j : ℕ}
@@ -282,7 +246,6 @@ theorem eqAtF_split {hk xl : ℕ} (hxl : xl ≤ hk) {pt : List F} (hpt : pt.leng
   rw [eqAtF_append, ht, hw, eqAtF_mod (pt.take xl), ht, Nat.add_mul_mod_self_left,
     Nat.mod_eq_of_lt hj, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hj, zero_add,
     ← hd, eqAtF_ones, selXF, prodF_eq_prod]
-
 omit [CharP F 2] in
 /-- **The messages split at `2^hk − 2^xl`** (`msgOm_mle`). -/
 theorem msgOmF_mle (hxl : xl ≤ hk) {pt : List F} (hpt : pt.length = hk) :
@@ -300,7 +263,6 @@ theorem msgOmF_mle (hxl : xl ≤ hk) {pt : List F} (hpt : pt.length = hk) :
     simp only [msgOmF, ksMsg, if_neg (show ¬ ksSplitN hk xl + j < ksSplitN hk xl by omega),
       Nat.add_sub_cancel_left, eqAtF_split hxl hpt hj']
     ring
-
 /-- **The `KS` link sumcheck's end** at `ρ'`, in V_S's closed forms (`Fks_end`). -/
 theorem FksF_end (hxl : xl ≤ hk) (hnd : rows.Nodup) (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hk)
     {rho pt : List F} (hr : rho.length = hk) (hpt : pt.length = hk) :
@@ -333,13 +295,9 @@ theorem FksF_end (hxl : xl ≤ hk) (hnd : rows.Nodup) (hrows : ∀ i ∈ rows, 1
     msgOmF_mle hk xl M X lam hxl hpt, hm, hm]
   simp only [stepMleF]
   ring
-
 end KSAlg
-
 /-! ## Statement 7: `KS` and its link -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
 /-- **Statement 7 (`ksSpecE2`)**: the `KS` Keccak phase with caller claims at `E2` (`callerSpec` with
 `nt` tied lanes), at `L₀ = 1`: from doom of "the region is valid, the tied lanes are the
 permutation's output, and `R`" to doom of "the row claim on the column, the committed outputs'
@@ -355,7 +313,6 @@ theorem ksSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (P nt : ℕ
   refine ⟨(callerSpecV hst hcard P nt hnt qk Y R (by simpa using hrT)).mono (fun _ h ↦ h)
     (fun out _ ⟨h1, h2, hd⟩ ↦ ⟨h1, h2, Doomed.mono hd fun q ⟨⟨hrow, hcol, htied⟩, hR⟩ ↦
       ⟨hrow, hcol, htied, hR⟩⟩) le_rfl le_rfl le_rfl⟩
-
 /-- **Statement 7 (`ksLinkSpecE2`)**: the `KS` sponge link at `E2` (`ksLinkSpec`), at `L₀ = 1`: from
 doom of the sponge link and `R` to doom of the four combined claims at `ρ'` and `R`. Lead `0`; the
 coordinates `c = 1`, the shift rounds `c = 2`, the follower's `T` after the four scalars. -/
@@ -404,5 +361,4 @@ theorem ksLinkSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hk xl 
         le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
-
 end Lvm.E2V

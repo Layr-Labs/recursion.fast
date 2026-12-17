@@ -1,12 +1,7 @@
--- lvm6 DP6 (X9 §3 item 1): level 0's transition `tr0IR = expIR ; trIR` (the K→E2 expansion of the committed rows,
--- then the fold chain and the round tables) as one part within `trCap`, its semantics from the committed rows, and
--- the transitions' size caps (`LevelSz.tr`). New.
 import Lvm6XDescTr
 import Lvm6XDescL0
-
 /-!
 # Level 0's transition as one part
-
 * **`tr0IR h base bf ch tb tS`** `= expIR h base (bf 0) ; trIR h 0 6 bf ch tb tS`: buffer `0` is the expansion of the
   rows at `base` (46 `K` words a position), then six folds and the tables.
 * **`tr0IR_part`** (`h ≤ 21`): `PartOk … trCap` (`37 + 1955·2^21 + 6·(43 + 152·2^27) + 279 ≈ 2^36.85 < 2^38`).
@@ -14,23 +9,16 @@ import Lvm6XDescL0
 * **`tr0IR_sem`**: from the committed rows (W1's `wordE true 0 6 h cs`), the chain's words, the tables, `Inv`, the
   output and the heap outside the buffers and tables (X9's `trIR_sem` with `expIR_holds_wordE` for its `hW`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-
 /-- **Level 0's transition**: the expansion into buffer `0`, then `trIR` with `m = 0`, `j = 6`. -/
 def tr0IR (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (expIR h base (bf 0)) (trIR h 0 6 bf ch tb tS)
-
 theorem noLoopT_expIR (h base buf : ℕ) : NoLoopT (expIR h base buf) :=
   ⟨noLoopT_zeroIR .., noLoopT_sIR _, by simp [expOut, expIn, NoLoopT, noLoopT_sIR]⟩
-
 theorem outs_expIR (h base buf t : ℕ) : outs (expIR h base buf) t = 0 := by
   simp [expIR, expOut, expIn, outs, outs_sIR, outs_zeroIR]
-
 /-- **Level 0's transition within `trCap`.** -/
 theorem tr0IR_part (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h ≤ 21) :
     PartOk (tr0IR h base bf ch tb tS) trCap where
@@ -52,45 +40,36 @@ theorem tr0IR_part (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h �
     have e'' : (2 : ℕ) ^ 21 = 2097152 := by norm_num
     rw [e]; rw [e'] at hp'; rw [e''] at hp
     omega
-
 /-! ## Sizes -/
-
 theorem sizeIR_foldsIR (h : ℕ) : ∀ m j (bf ch : ℕ → ℕ), sizeIR (foldsIR h m j bf ch) = 1 + 197 * j
   | _, 0, _, _ => by simp [foldsIR, sizeIR, blkSteps]
   | m, j + 1, bf, ch => by
     simp only [foldsIR, sizeIR, sizeIR_foldIR, sizeIR_foldsIR h m j]
     ring
-
 theorem sizeIR_wrsIR : ∀ l : List (ℕ × ℕ), sizeIR (wrsIR l) = 1 + 12 * l.length
   | [] => by simp [wrsIR, sizeIR, blkSteps]
   | (a, v) :: l => by
     simp only [wrsIR, wrIR, sizeIR, sizeIR_sIR, sSize, sizeIR_wrsIR l, List.length_cons]
     ring
-
 theorem sizeIR_tabsIR (j m tb tS : ℕ) (bf : ℕ → ℕ) : ∀ n, sizeIR (tabsIR j m tb tS bf n) = 1 + 50 * n
   | 0 => by simp [tabsIR, sizeIR, blkSteps]
   | n + 1 => by
     simp only [tabsIR, sizeIR, sizeIR_tabsIR j m tb tS bf n, sizeIR_wrsIR, tabL, List.length_cons,
       List.length_nil]
     ring
-
 /-- **A transition's size** (`LevelSz.tr` for `trIR`, `j ≤ 6`). -/
 theorem sizeIR_trIR_le (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hj : j ≤ 6) :
     sizeIR (trIR h m j bf ch tb tS) ≤ trSz := by
   simp only [trIR, sizeIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
   have : (2 : ℕ) ^ 13 = 8192 := by norm_num
   omega
-
 theorem sizeIR_expIR (h base buf : ℕ) : sizeIR (expIR h base buf) = 86 := rfl
-
 /-- **Level 0's transition's size** (`LevelSz.tr`). -/
 theorem sizeIR_tr0IR_le (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : sizeIR (tr0IR h base bf ch tb tS) ≤ trSz := by
   simp only [tr0IR, sizeIR, sizeIR_expIR h base (bf 0), trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
   have : (2 : ℕ) ^ 13 = 8192 := by norm_num
   omega
-
 /-! ## Semantics -/
-
 /-- **Level 0's transition on the machine**: from the committed rows (word `t` of row `p` at `base + 46p + t`, W1's
 `wordE true 0 6 h cs` when commitment `0` has height `h` and padded rows), the chain's words from buffer `0`, the
 tables, `Inv`, no output, the size, and the heap outside buffers `0..6` and the tables. -/
@@ -146,5 +125,4 @@ theorem tr0IR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch
   have := hk 0 (by omega)
   rw [e0] at this
   exact x4 x hx this
-
 end Lvm6.X

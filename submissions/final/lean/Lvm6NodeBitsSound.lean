@@ -1,11 +1,6 @@
--- New for lvm6 (WP NODE3 phase 3, RV4 m5). The deployed `BITS` rows' outputs from the guard (`bitsAuxInB`) and the
--- auxiliary rows: season 1's typed-`BITS` soundness (`chunk_sound`, `sigBits_of_outs`, copied from the parked
--- `LvmNodeSoundTBV`, unchanged) at one row (`rowBlk6`), then `SigBits`, `SigBitsC` and `Q_link`'s position bits.
 import Lvm6NodeBits
-
 /-!
 # The `BITS` outputs of the deployed circuit (WP NODE3, RV4 m5)
-
 The aux rows are not gated: the prover fills them at `b = 0` too. Copied from season 1 (`lean-s1-parked/
 LvmNodeSoundTBV`): `lsum_succ`, `sum_range_ofK`, `sum_filter_eq`, `arow_bool`, `arow_D`, `chunk_sound`, and
 `sigBits_of_outs`. New:
@@ -16,28 +11,19 @@ LvmNodeSoundTBV`): `lsum_succ`, `sum_range_ofK`, `sum_filter_eq`, `arow_bool`, `
 * **`posOut6`**: `Q_link`'s position-bit cells hold bit `n mod 64` of answer lane `n / 64` (the `QIn6.bits` form
   modulo the stream lanes).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.BitsS
-
 open Lvm Lvm.Loop Lvm.Typed Lvm.BitsTab Lvm.Bits Lvm.QTyped Lvm.QSig Lvm.SigBits
-
 /-! ## A chunk's rows -/
-
 section Rows
-
 variable (lay : Typed.Lay) (z : ℕ → FK) (j : ℕ)
-
 theorem lsum_succ (g : ℕ → FK) (n : ℕ) : lsum g (n + 1) = lsum g n + g n := rfl
-
 /-- A sum over `range n` of embedded words is the embedded `lsum`. -/
 theorem sum_range_ofK (g : ℕ → FK) : ∀ n, ((List.range n).map fun i ↦ FE.ofK (g i)).sum = FE.ofK (lsum g n)
   | 0 => rfl
   | n + 1 => by
     rw [List.range_succ, List.map_append, List.sum_append, sum_range_ofK g n, lsum_succ, Build.ofK_add]
     simp
-
 /-- Terms dropped by a filter that vanish do not change the sum. -/
 theorem sum_filter_eq {α β : Type} [AddCommMonoid β] (l : List α) (p : α → Bool) (g : α → β)
     (h : ∀ a ∈ l, p a = false → g a = 0) : ((l.filter p).map g).sum = (l.map g).sum := by
@@ -49,12 +35,10 @@ theorem sum_filter_eq {α β : Type} [AddCommMonoid β] (l : List α) (p : α �
     · simp [List.filter_cons, hp, ih']
     · simp only [Bool.not_eq_true] at hp
       simp [List.filter_cons, hp, ih', h a List.mem_cons_self hp]
-
 /-- A booleanity row holds: its word is a bit's square-sum. -/
 theorem arow_bool {op : AOp} (h : ARowHolds lay z j ⟨[(0, op, 1), (1, op, 1), (2, op, 1)]⟩) :
     aopVal lay z j op * aopVal lay z j op + aopVal lay z j op = 0 := by
   simpa [ARowHolds, aRowMat] using h
-
 /-- A row of `D` entries only holds: its entries sum to `0`. -/
 theorem arow_D {ops : List (ℕ × AOp × FE)} (hD : ∀ e ∈ ops, e.1 = 2) (h : ARowHolds lay z j ⟨ops⟩) :
     (ops.map fun e ↦ e.2.2 * aopVal lay z j e.2.1).sum = 0 := by
@@ -65,9 +49,7 @@ theorem arow_D {ops : List (ℕ × AOp × FE)} (hD : ∀ e ∈ ops, e.1 = 2) (h 
   have h2 : ops.filter (fun e ↦ e.1 == 2) = ops := by
     rw [List.filter_eq_self]; intro e he; simp [hD e he]
   simpa [ARowHolds, aRowMat, h0 0 (by decide), h0 1 (by decide), h0 3 (by decide), h2] using h
-
 end Rows
-
 /-- **A chunk's rows give its real rows' outputs** (`row_sound`): where every row of the chunk at `x₀` holds at
 iteration `j` and its cell operands read the cell functions at `x₀ + j`, row `x₀ + j` has a word `w` (its cell's
 value when `rd`) whose output cells hold `o.word w`. -/
@@ -79,7 +61,6 @@ theorem chunk_sound (lay : Typed.Lay) (z : ℕ → FK) (S : BSpec) (bw x₀ l j 
       ∀ i < S.outs.length, (S.out i).Valid → (memOf lay z).k (S.oc i (x₀ + j)) = ⟨(S.out i).word w.val⟩ := by
   set β : ℕ → FK := fun y ↦ z (bw + 64 * x₀ + y + 64 * j) with hβ
   have hval : ∀ y, aopVal lay z j (bitOp bw x₀ y) = FE.ofK (β y) := fun y ↦ rfl
-  -- booleanity
   have hbool : ∀ y < 64, β y * β y + β y = 0 := by
     intro y hy
     have h := arow_bool lay z j (hrows _ (by
@@ -87,7 +68,6 @@ theorem chunk_sound (lay : Typed.Lay) (z : ℕ → FK) (S : BSpec) (bw x₀ l j 
       exact Or.inl (Or.inl ⟨y, hy, rfl⟩)))
     rw [hval, ← Build.ofK_mul, ← Build.ofK_add] at h
     exact Build.ofK_inj (h.trans Build.ofK_zero.symm)
-  -- the word
   set w : FK := if S.rd then (memOf lay z).k (S.wc (x₀ + j)) else lsum (fun y ↦ wt y * β y) 64 with hw
   have hsum : ∀ (g : ℕ → FK), (((List.range 64).map fun y ↦ (2, bitOp bw x₀ y, FE.ofK (g y))).map
       fun e ↦ e.2.2 * aopVal lay z j e.2.1).sum = FE.ofK (lsum (fun y ↦ g y * β y) 64) := by
@@ -144,8 +124,6 @@ theorem chunk_sound (lay : Typed.Lay) (z : ℕ → FK) (S : BSpec) (bw x₀ l j 
   have h' := FK.eq_neg_of_add (Build.ofK_inj (h.trans Build.ofK_zero.symm))
   rw [h']
   exact hout _ hv
-
-
 /-- **Q_sig's `BITS` outputs from the classes' outputs** (roll 7's `sigBitsOk`, its case analysis, on any memory). -/
 theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat → Nat → Bool × Nat) (Ss : List BSpec)
     (hT : ∀ B ∈ sigSpecs I o bpl, B ∈ Ss) (hln : 1 ≤ I.ln ∧ I.ln ≤ 62)
@@ -169,25 +147,21 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
   refine ⟨?_, fun z hz => ?_, ?_, fun r hr => ?_, ?_, fun i hi s hs l hl => ⟨?_, ?_⟩,
     fun i hi l hl => ⟨?_, ?_⟩, fun t ht u hu l hl => ⟨?_, ?_⟩, fun l hl => ⟨?_, ?_⟩, ?_, ?_,
     fun z hz => ?_, ?_, ?_, fun l hl => ⟨?_, ?_⟩, fun l hl => ⟨?_, ?_⟩⟩
-  -- idx: `shl 8`, bits, `shr 16`
   · exact o1 _ tI rfl 0 0 (x0 rfl) (by simp [sIdx]) rfl (by simp [sIdx]) rfl
       (by simp [BOut.Valid])
   · exact o1 _ tI rfl 0 (1 + z) (x0 rfl) (by simp [sIdx] <;> (clear * - hz; omega)) rfl
       (by simp [sIdx] <;> (clear * -; omega)) (getD_idx hz) (show z < 64 by (clear * - hz; omega))
   · exact o1 _ tI rfl 0 17 (x0 rfl) (by simp [sIdx]) rfl (by simp [sIdx]) rfl
       (by simp [BOut.Valid])
-  -- md: 256 bits
   · exact o1 _ tM rfl (r / 64) (r % 64) (by simp [sMd] <;> (clear * - hr; omega)) (by simp [sMd] <;> (clear * -; omega))
       rfl (by simp only [sMd] <;> (clear * -; omega))
       (getD_bit (Nat.mod_lt _ (by norm_num))) (Nat.mod_lt _ (by norm_num))
-  -- cs: ten bits of a free word
   · obtain ⟨w, -, h2⟩ := hws _ tC 0 (by simp [sCs])
     refine ⟨w.val, fun k hk => ?_⟩
     have hb : (sCs I (bpl 2)).out k = .bit k := getD_bit hk
     have := h2 k (by simp [sCs, hk]) (by rw [hb]; show k < 64; (clear * - hk; omega))
     rw [hb] at this
     exact this
-  -- step inputs: `shl 24`, `shr 40`
   · exact o1 _ t24 rfl (4 * (3 * i + s) + l) 0 (by simp only [s24] <;> (clear * - hi hs hl; omega)) (by simp [s24])
       (by simp only [s24]; rw [show (4 * (3 * i + s) + l) / 12 = i by (clear * - hs hl; omega),
         show (4 * (3 * i + s) + l) / 4 % 3 = s by (clear * - hs hl; omega), show (4 * (3 * i + s) + l) % 4 = l by (clear * - hl; omega)])
@@ -196,7 +170,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [s24]; rw [show (4 * (3 * i + s) + l) / 12 = i by (clear * - hs hl; omega),
         show (4 * (3 * i + s) + l) / 4 % 3 = s by (clear * - hs hl; omega), show (4 * (3 * i + s) + l) % 4 = l by (clear * - hl; omega)])
       (by simp only [s24] <;> omega) rfl (by simp [BOut.Valid])
-  -- chain ends
   · exact o1 _ t8 rfl (4 * i + l) 0 (by simp only [s8] <;> (clear * - hi hl; omega)) (by simp [s8])
       (by simp only [s8]; rw [if_pos (by (clear * - hi hl; omega)), show (4 * i + l) / 4 = i by (clear * - hl; omega),
         show (4 * i + l) % 4 = l by (clear * - hl; omega)])
@@ -205,7 +178,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [s8]; rw [if_pos (by (clear * - hi hl; omega)), show (4 * i + l) / 4 = i by (clear * - hl; omega),
         show (4 * i + l) % 4 = l by (clear * - hl; omega)])
       (by simp only [s8]; rw [if_pos (by (clear * - hi hl; omega))] <;> omega) rfl (by simp [BOut.Valid])
-  -- path node halves
   · exact o1 _ t8 rfl (532 + (8 * t + 4 * u + l)) 0 (by simp only [s8] <;> (clear * - ht hu hl; omega)) (by simp [s8])
       (by simp only [s8]; rw [if_neg (by (clear * - ht hu hl; omega)), if_pos (by (clear * - ht hu hl; omega)), Nat.add_sub_cancel_left,
         show (8 * t + 4 * u + l) / 4 % 2 = u by (clear * - hu hl; omega), show (8 * t + 4 * u + l) % 4 = l by (clear * - hl; omega),
@@ -216,7 +188,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
         show (8 * t + 4 * u + l) / 4 % 2 = u by (clear * - hu hl; omega), show (8 * t + 4 * u + l) % 4 = l by (clear * - hl; omega),
         show (8 * t + 4 * u + l) / 8 = t by (clear * - hu hl; omega)])
       (by simp only [s8]; rw [if_neg (by (clear * - ht hu hl; omega)), if_pos (by (clear * - ht hu hl; omega))] <;> (clear * -; omega)) rfl (by simp [BOut.Valid])
-  -- h'
   · exact o1 _ t8 rfl (660 + l) 0 (by simp only [s8] <;> (clear * - hl; omega)) (by simp [s8])
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
@@ -225,7 +196,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
       rfl (by simp [BOut.Valid])
-  -- n': `shl 8`, `shr 56`, bits, top, low
   · exact o1 _ tN rfl 0 0 (x0 rfl) (by simp [sN]) rfl (by simp [sN]) rfl
       (by simp [BOut.Valid])
   · exact o1 _ tN rfl 0 1 (x0 rfl) (by simp [sN]) rfl (by simp [sN]) rfl
@@ -236,7 +206,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [sN] <;> (clear * -; omega)) getD_n_top (by simp only [BOut.Valid]; (clear * - hln; omega))
   · exact o1 _ tN rfl 0 (I.ln + 4) (x0 rfl) (by simp [sN]) rfl
       (by simp only [sN] <;> (clear * -; omega)) getD_n_low (by simp only [BOut.Valid]; (clear * - hln; omega))
-  -- c_L'
   · exact o1 _ t8 rfl (664 + l) 0 (by simp only [s8] <;> (clear * - hl; omega)) (by simp [s8])
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)),
         if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
@@ -249,7 +218,6 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)),
         if_pos (by (clear * - hl; omega))] <;> (clear * - hl; omega))
       rfl (by simp [BOut.Valid])
-  -- leafStmt lanes
   · exact o1 _ t8 rfl (668 + l) 0 (by simp only [s8] <;> (clear * - hl; omega)) (by simp [s8])
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)),
         if_neg (by (clear * - hl; omega))] <;> (clear * - hl; omega))
@@ -262,17 +230,11 @@ theorem sigBits_of_outs (v : ℕ → FK) (I : SigIn) (o : SigOut) (bpl : Nat →
       (by simp only [s8]; rw [if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)), if_neg (by (clear * - hl; omega)),
         if_neg (by (clear * - hl; omega))] <;> (clear * - hl; omega))
       rfl (by simp [BOut.Valid])
-
-
-
 /-! ## The deployed rows -/
-
 open Lvm6.Node.Dep
 open Lvm6.Q (qsig6 opensP17 ansLane6)
-
 theorem cellAddr00 (f : ℕ → ℕ) : (cellAddr f 0 0).at [0] = f 0 := by
   simp [cellAddr, affOn, Addr.at, Loop.dot]
-
 /-- **A row's two blocks whose rows hold** give the class row's word and outputs. -/
 theorem rowBlk6_sound (lay : Typed.Lay) (z : ℕ → FK) (S : BSpec) (w x : ℕ)
     (hb : ∀ r ∈ (boolBlk6 S w x).rows, ARowHolds lay z 0 r) (ho : ∀ r ∈ (outBlk6 S w x).rows, ARowHolds lay z 0 r) :
@@ -285,7 +247,6 @@ theorem rowBlk6_sound (lay : Typed.Lay) (z : ℕ → FK) (S : BSpec) (w x : ℕ)
     · exact hb r hr
     · exact ho r hr
   exact chunk_sound lay z _ w 0 0 0 hrows (fun _ ↦ cellAddr00 _) (fun _ _ ↦ cellAddr00 _)
-
 /-- **Every row of every class** of the deployed `BITS` classes, from the guard and the aux rows. -/
 theorem bitsOuts6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
     (hrow : ∀ blk ∈ lay.aux, ∀ r ∈ blk.rows, ARowHolds lay z 0 r) :
@@ -294,7 +255,6 @@ theorem bitsOuts6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
   intro S hS x hx
   obtain ⟨w, hb, ho⟩ := bitsAuxInB_sound h S hS x hx
   exact rowBlk6_sound lay z S w x (hrow _ hb) (hrow _ ho)
-
 /-- **`Q_sig`'s `SigBits`** on the deployed layout's memory. -/
 theorem sigBits6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
     (hrow : ∀ blk ∈ lay.aux, ∀ r ∈ blk.rows, ARowHolds lay z 0 r) :
@@ -304,7 +264,6 @@ theorem sigBits6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
       simp only [bitsSpecs6, sigSpecs6]
       exact List.mem_append_left _ (List.mem_append_left _ hB))
     ⟨by decide, by decide⟩ (bitsOuts6 h hrow)
-
 /-- **The leaf walk's `SigBitsC`** on the deployed layout's memory. -/
 theorem sigBitsC6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
     (hrow : ∀ blk ∈ lay.aux, ∀ r ∈ blk.rows, ARowHolds lay z 0 r) :
@@ -314,14 +273,11 @@ theorem sigBitsC6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
       simp only [bitsSpecs6, sigSpecs6]
       exact List.mem_append_left _ (List.mem_append_right _ hB))
     (bitsOuts6 h hrow)
-
 theorem posSpec6_oc (k l zz q : ℕ) : (posSpec6 k l).oc zz q = posOut k q (64 * l + zz) := by
   simp only [posSpec6]
-
 theorem posSpec6_wc (k l q : ℕ) :
     (posSpec6 k l).wc q = sbC + ansLane6 P6 ((opensP17.getD k default).pd0 + q) + l := by
   simp only [posSpec6]
-
 /-- **`Q_link`'s position-bit cells** (and the scratch cells): bit `zz` of answer lane `l` of draw `q` of opening `k`.
 With `posOut`'s index arithmetic and the stream lanes this is `QIn6.bits`. -/
 theorem posOut6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
@@ -341,5 +297,4 @@ theorem posOut6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
   rw [posSpec6_wc] at e
   rw [e]
   exact this
-
 end Lvm6.Node.BitsS

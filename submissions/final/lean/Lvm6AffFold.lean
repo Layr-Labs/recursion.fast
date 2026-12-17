@@ -1,22 +1,12 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerFold.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerFold
-
   One affine fold round whose weight is folded at the combiner's own `α`: Annex B's
   `lem:fold-list`, from any bound on the exceptional pairs of the affine combiner.
   Candidate for ArkLib.
 -/
-
-
 import Lvm6AffDefs
-
 /-!
 # An affine fold round
-
 Annex B of the leanVM specification
 (`doc/leanvm/body/b-polynomial-commitment-scheme.tex`), `lem:fold-list`, after [CWYZ26],
 Thm. 1.1 (Lemma 4.1). Fix an interleaved word with halves `f g : ρ → ι → F` (the lanes whose
@@ -24,7 +14,6 @@ folded bit is `0` and `1`), a degree `1 ≤ d`, a threshold `A` with `(A - 1)² 
 `L := jl n (A - 1) d`. The round's claim is `Λ₀ F + Λ₁ G = c` on pairs `(F, G)` of tuples, for
 `F`-linear functionals `Λ₀ Λ₁` (the Annex's `⟨W₀, ·⟩` and `⟨W₁, ·⟩`; that coefficients of index
 `2^κ` and above carry no weight is irrelevant here, only linearity is used).
-
 * `foldW dom f g α β = g + (α + β x) f`, the affine fold (`def:affine-fold`).
 * `card_foldBad_le`: if every pair of `lst(f, g; A - 1, d)` violates the claim, then for every
   table `u₀ v c₀ c₁` (the claimed `⟨W₀, G⟩`, `⟨W₁ − W₀, F⟩`, `⟨W₀, XF⟩`, `⟨W₁, XF⟩`), at most
@@ -32,7 +21,6 @@ folded bit is `0` and `1`), a degree `1 ≤ d`, a threshold `A` with `(A - 1)² 
   `(1 - α) Λ₀ P + α Λ₁ P = u₀ + α (c - u₀) + α² v + β c₀ + α β (c₁ - c₀)`, where `N` is the
   number of exceptional pairs of the combiner for the words `g` and `f`. Divided by `|F|²`, this
   is the Annex's `ε_aff + 2L/|E|` when `N ≤ |F|² ε_aff`.
-
 Outside the exceptional pairs, a tuple `P` of the fold's list is `U + (α + β X) V` with
 `deg U ≤ d`, `deg V ≤ d - 1`, `U = g` and `V = f` off at most one agreement point, so `(V, U)` is
 in `lst(f, g; A - 1, d)` at the same degree `d`. Its true value and the claimed one have the
@@ -42,26 +30,17 @@ polynomial of degree at most two in `(α, β)`; it is nonzero, for its constant 
 force `a = u₀` and then its `α` coefficient `Λ₀ V + Λ₁ U = c`, which the pair violates. It
 vanishes at most at `2 |F|` pairs (`card_quad_zero_le`). The two events are counted over the same
 pairs; no independence of the weight's point from the combiner is needed.
-
 In characteristic `2` the claim is the Annex's `u₀ + α (u₀ + c) + α² w + β c₀ + α β (c₀ + c₁)`,
 `w = ⟨W₀ + W₁, F⟩`; the form here is the one valid in every characteristic. The weight
 `mle W (α, ·)` of the Annex is `(1 - α) W₀ + α W₁`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {F : Type*} [Field F] [Fintype F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι] [Fintype ρ]
-
 /-! ## Counting zeros of a quadratic in two variables -/
-
 section Quadratic
-
 variable [DecidableEq F]
-
 /-- A nonzero quadratic `a₀ + α a₁ + α² a₂` has at most two roots. -/
 theorem card_quad_roots_le (a₀ a₁ a₂ : F) (h : ¬ (a₀ = 0 ∧ a₁ = 0 ∧ a₂ = 0)) :
     (univ.filter fun α : F ↦ a₀ + α * a₁ + α ^ 2 * a₂ = 0).card ≤ 2 := by
@@ -90,7 +69,6 @@ theorem card_quad_roots_le (a₀ a₁ a₂ : F) (h : ¬ (a₀ = 0 ∧ a₁ = 0 �
     _ ≤ p.roots.card := Multiset.toFinset_card_le _
     _ ≤ p.natDegree := card_roots' p
     _ ≤ 2 := hdeg
-
 /-- **A quadratic in two variables.** If `a₀ + α a₁ + α² a₂ + β (b₀ + α b₁)` is not the zero
 polynomial, it vanishes at no more than `2 |F|` pairs `(α, β)`: for each `α` it is affine in `β`,
 and either `b₀ + α b₁` vanishes for at most one `α`, or the coefficient of `β` is zero and the
@@ -112,12 +90,10 @@ theorem card_quad_zero_le (a₀ a₁ a₂ b₀ b₁ : F)
     have ht := (mem_filter.mp ht).2
     exact mem_biUnion.mpr ⟨t.1, mem_univ _, mem_map.mpr ⟨t.2, mem_filter.mpr ⟨mem_univ _, ht⟩,
       rfl⟩⟩
-  -- A fiber with a nonzero `β` coefficient has at most one point.
   have hone : ∀ α, eα α ≠ 0 → (fib α).card ≤ 1 := fun α he ↦ card_le_one.mpr fun β hβ β' hβ' ↦ by
     have h1 := (mem_filter.mp hβ).2
     have h2 := (mem_filter.mp hβ').2
     exact mul_right_cancel₀ he (by linear_combination h1 - h2)
-  -- A fiber with a zero `β` coefficient is empty or everything.
   have hzero : ∀ α, eα α = 0 → (fib α).card ≤ if cα α = 0 then q else 0 := fun α he ↦ by
     split_ifs with hc
     · exact (card_le_univ _)
@@ -156,15 +132,11 @@ theorem card_quad_zero_le (a₀ a₁ a₂ b₀ b₁ : F)
           card_univ, mul_one]
       _ ≤ q + 1 * q := by gcongr
       _ = 2 * q := by ring
-
 end Quadratic
-
 /-! ## The fold -/
-
 /-- **The affine fold** (Annex B, `def:affine-fold`): `g + (α + β x) f`, lane by lane. -/
 def foldW (dom : ι ↪ F) (f g : ρ → ι → F) (α β : F) : ρ → ι → F :=
   comb dom g f α β
-
 omit [Fintype F] [DecidableEq ι] [Fintype ρ] in
 /-- The fold of a tuple is linear in the affine combiner: `Λ (G + (α + β X) H) =
 Λ G + α Λ H + β Λ (X H)`. -/
@@ -175,12 +147,10 @@ theorem map_fold (Λ : (ρ → F[X]) →ₗ[F] F) (G H : ρ → F[X]) (α β : F
     simp only [lin, Pi.add_apply, Pi.smul_apply, smul_eq_C_mul]
     ring
   rw [this, map_add, map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul]
-
 /-- The claim after a fold round, the weight folded at `α`:
 `(1 - α) Λ₀ P + α Λ₁ P = Σ_ι eq(α, ι) (u_ι + α v_ι + β c_ι)`. -/
 def ClaimHolds (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (α β c u₀ v c₀ c₁ : F) (P : ρ → F[X]) : Prop :=
   (1 - α) * Λ₀ P + α * Λ₁ P = u₀ + α * (c - u₀) + α ^ 2 * v + β * c₀ + α * β * (c₁ - c₀)
-
 open Classical in
 /-- **The fold round's escapes**: the challenges `(α, β)` after which some tuple of
 `lst(fold; A, d)` satisfies the new claim, for the table `u₀ v c₀ c₁` and the running claim
@@ -189,9 +159,7 @@ noncomputable def foldBad (dom : ι ↪ F) (f g : ρ → ι → F) (A d : ℕ)
     (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c u₀ v c₀ c₁ : F) : Finset (F × F) :=
   univ.filter fun t ↦ ∃ P ∈ tupleList dom (foldW dom f g t.1 t.2) A d,
     ClaimHolds Λ₀ Λ₁ t.1 t.2 c u₀ v c₀ c₁ P
-
 variable [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ}
-
 /-- **`lem:fold-list`**, counting form. Let every pair of `lst(f, g; A - 1, d)` violate the claim
 `Λ₀ F + Λ₁ G = c`. For every table `u₀ v c₀ c₁`, at most
 `|excSet(g, f)| + 2 jl n (A - 1) d |F|` challenges `(α, β)` let a tuple of `lst(fold; A, d)`
@@ -203,7 +171,6 @@ theorem card_foldBad_le (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
       (excSet dom g f d A).card + 2 * jl (Fintype.card ι) (A - 1) d * Fintype.card F := by
   classical
   set pairs := pairList dom f g (A - 1) d
-  -- The fold of a pair, and its escapes.
   let B2 : (ρ → F[X]) × (ρ → F[X]) → Finset (F × F) := fun p ↦ univ.filter fun t ↦
     ClaimHolds Λ₀ Λ₁ t.1 t.2 c u₀ v c₀ c₁ fun r ↦ p.2 r + lin t.1 t.2 * p.1 r
   have hB2 : ∀ p ∈ pairs, (B2 p).card ≤ 2 * Fintype.card F := by
@@ -230,7 +197,6 @@ theorem card_foldBad_le (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
       by_contra hw
       exact hE ⟨P, hP.1, hP.2, hw⟩
     let p : (ρ → F[X]) × (ρ → F[X]) := (V, U)
-    -- `(F, G) = (V, U)` agrees with `(f, g)` wherever the witness does.
     set S := agree dom P (comb dom g f t.1 t.2) with hS
     have hagr : S.filter (fun x ↦ ¬ ∃ r, (U r).eval (dom x) ≠ g r x ∨
         (V r).eval (dom x) ≠ f r x) ⊆ agree dom p.1 f ∩ agree dom p.2 g := by
@@ -264,6 +230,5 @@ theorem card_foldBad_le (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
         gcongr
         exact card_pairList_le_jl dom f g (A - 1) d hgap
     _ = _ := by ring
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

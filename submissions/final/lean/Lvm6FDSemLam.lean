@@ -1,11 +1,7 @@
--- lvm6 X1 (BLUEPRINT §3 `FD1`): `lamIR` computes the product tree. New; on season 1's `wtabNIR_sem`,
--- `bflyNIR_sem`, `fwdNIR_sem` (`LvmMPXNtt4`).
 import Lvm6FDSemBase
 import Lvm6FDTree
-
 /-!
 # `lamIR` computes `Λ`
-
 * `leavesIR_sem`: cell `tA + i` holds `ptK (i/2) + ptK (i%2)` (leaf `X − ptK j` at `0`, `1`);
 * `dummiesIR_sem`: the leaves of `S` become `1`, so the tree holds `leafRow S`;
 * `copyBody`/`prodBody` loops, `parentBody_sem`, `tLevelIR_sem`, `treeIR_sem`: level `h` of the
@@ -13,24 +9,15 @@ import Lvm6FDTree
 * `invsIR_sem`: `Λ⁻¹` on the coset;
 * **`lamIR_sem`** (frozen statement): `LamOk` after `lamIR`.
 -/
-
 namespace Lvm6.FD
-
 open RecursionFast Lvm.X Lvm.Nb
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Proof helpers -/
-
 theorem wK_toWord (j : ℕ) : wK (toWord j) = ptK j := rfl
-
 theorem wK_one : wK 1 = 1 := rfl
-
 /-- The registers' bound. -/
 theorem regs_le_size {M : Mem} (hM : Inv M) : 256 ≤ M.size := hM.1
-
 /-! ## The leaves -/
-
 theorem leavesIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64) :
     (∀ i < 2 ^ (ℓ + 1), rdK (semXIR I (leavesIR ℓ B) s).M (tA B ℓ + i) = ptK (i / 2) + ptK (i % 2)) ∧
@@ -119,7 +106,6 @@ theorem leavesIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB 
       rdBlk_nw I _ _ (by simp [b3, Prim.dst]; exact ⟨Ne.symm h1, Ne.symm h2⟩)
     have hone3 : rd s3.M cOne = 1 := hM3.2 0 (by decide)
     have hz3 := hM3.1; simp only [regs] at hz3
-    -- the old value of a heap cell, through the two stores
     have old : ∀ x, regs ≤ x → x ≠ B + 4096 + 4 * 2 ^ ℓ + 2 * j →
         x ≠ B + 4096 + 4 * 2 ^ ℓ + 2 * j + 1 → rd s3.M x = rd s'.M x := fun x hx h1 h2 => by
       have hx' : x ≠ cTmp := hg (by decide) hx
@@ -159,14 +145,11 @@ theorem leavesIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB 
     (fun j s' hj i1 i2 i3 => hb j s' hj i1 i2 i3)
   obtain ⟨⟨_, _, f3, f4⟩, f5, _⟩ := hfin
   refine ⟨fun i hi => f3 i (by (clear h64; omega)), fun x hx hx2 => f4 x hx (by (clear h64; omega)), f5⟩
-
 /-! ## The dummy leaves -/
-
 theorem mem_take_succ_iff {S : List ℕ} {j q : ℕ} (hj : j < S.length) :
     q ∈ S.take (j + 1) ↔ q ∈ S.take j ∨ q = S.getD j 0 := by
   rw [List.take_succ, List.mem_append, List.getElem?_eq_getElem hj, Option.toList_some,
     List.mem_singleton, List.getD_eq_getElem _ _ hj]
-
 theorem dummiesIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {S : List ℕ}
     {Y : ℕ → BF64} (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
     (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
@@ -303,10 +286,7 @@ theorem dummiesIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {S 
   obtain ⟨⟨_, f3, f4⟩, f5, _⟩ := hfin
   refine ⟨fun i hi => ?_, fun x hx hx2 => f4 x hx hx2, f5⟩
   rw [f3 i hi, List.take_length]
-
 /-! ## Copying and padding two children -/
-
--- The arithmetic of `copyLoop_sem` (proof helper; a small context keeps `omega` cheap).
 private theorem copyLoop_arith {a b x w c S : ℕ} (hx64 : x + 2 * c < 2 ^ 64) (hw64 : w + 2 * c < 2 ^ 64)
     (ha64 : a + c < 2 ^ 64) (hb64 : b + c < 2 ^ 64) (hsz : x + 2 * c ≤ S ∧ w + 2 * c ≤ S)
     (hxw : x + 2 * c ≤ w) (hab : a + c ≤ x ∨ w + 2 * c ≤ a) (hbb : b + c ≤ x ∨ w + 2 * c ≤ b) :
@@ -368,7 +348,6 @@ private theorem copyLoop_arith {a b x w c S : ℕ} (hx64 : x + 2 * c < 2 ^ 64) (
    fun j hj y hy => by clear hx64 hw64 ha64 hb64; omega,
    fun j hj y hy => by clear hx64 hw64 ha64 hb64; omega,
    fun j hj y hy => by clear hx64 hw64 ha64 hb64; omega⟩
-
 theorem copyLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b x w c : ℕ}
     (hc : c < 2 ^ 64) (ha : regs ≤ a) (hb : regs ≤ b) (hx : regs ≤ x) (hw : regs ≤ w)
     (h64 : x + 2 * c < 2 ^ 64 ∧ w + 2 * c < 2 ^ 64 ∧ a + c < 2 ^ 64 ∧ b + c < 2 ^ 64)
@@ -521,12 +500,10 @@ theorem copyLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b x w c : ℕ}
           first | exact Ne.symm h1 | exact Ne.symm h2 | exact Ne.symm h3 | exact Ne.symm h4)
     have hz8 := hM8.1; simp only [regs] at hz8
     have hone : rd s8.M cOne = 1 := hM8.2 0 (by decide)
-    -- registers through the body: the eight registers below `regs` other than the written ones
     have reg8 : ∀ r, r < 256 → r ≠ cTmp → r ≠ zU → r ≠ zV → r ≠ zD → r ≠ zT →
         rd s8.M r = rd s'.M r := fun r hr h0 h1 h2 h3 h4 => by
       rw [c8 r h0, if_neg (hwcj hr), e7 r h4, q6 r h0 (hxcj hr), e5 r h2 h3 h4, q4 r h0 (hwj hr),
         q3 r h1, q2 r h0 (hxj hr), q1 r h1]
-    -- heap cells through the body
     have heap8 : ∀ y, 256 ≤ y → rd s8.M y =
         if y = w + c + j then 0 else if y = x + c + j then 0 else if y = w + j then rd s'.M (b + j)
         else if y = x + j then rd s'.M (a + j) else rd s'.M y := fun y hy => by
@@ -614,13 +591,10 @@ theorem copyLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b x w c : ℕ}
     (fun j s' hj i1 i2 i3 => hb' j s' hj i1 i2 i3)
   obtain ⟨⟨_, _, _, _, f5, f6, f7, f8, f9, f10⟩, f11, _⟩ := hfin
   exact ⟨f5, f6, f7, f8, f9, f10, f11⟩
-
 /-! ## The parent: pointwise product -/
-
 theorem mulK_frame' (I : Array Word) (s : St) {d a b i : ℕ} (hi : i < 5 ∨ 9 ≤ i) (hd : i ≠ d) :
     rd (semXIR I (mulK d a b) s).M i = rd s.M i := by
   rw [mulK, sem_blk]; exact mulKC_frame _ _ _ hi hd _
-
 theorem prodLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {p0 x w c : ℕ}
     (hc : c < 2 ^ 64) (hp : regs ≤ p0) (hx : regs ≤ x) (hw : regs ≤ w)
     (h64 : p0 + c < 2 ^ 64 ∧ x + c < 2 ^ 64 ∧ w + c < 2 ^ 64) (hsz : p0 + c ≤ s.M.size)
@@ -739,9 +713,7 @@ theorem prodLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {p0 x w c : ℕ}
     (fun j s' hj i1 i2 i3 => hb' j s' hj i1 i2 i3)
   obtain ⟨⟨_, _, _, f4, f5, f6⟩, f7, _⟩ := hfin
   exact ⟨f4, f5, f6, f7⟩
-
 /-! ## One parent -/
-
 theorem bflyNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
   intro hw
   simp only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK, mulK,
@@ -750,7 +722,6 @@ theorem bflyNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
     rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
   omega
-
 theorem fwdNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
   intro hw
   simp only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
@@ -759,11 +730,8 @@ theorem fwdNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
     rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
   omega
-
 theorem NN_le {N : ℕ} (hN64 : N ≤ 64) : N * N ≤ 4096 := by
   have := Nat.mul_le_mul hN64 hN64; simpa using this
-
--- The arithmetic of `parentBody_sem` (proof helper; a small context keeps `omega` cheap).
 private theorem parentBody_arith {B n c q N h : ℕ} (hcn : c ≤ n) (hpq : q + 2 * c ≤ 2 * n)
     (h64 : B + 4096 + 11 * n < 2 ^ 64) (hB : 256 ≤ B) (hN : h + 2 ≤ N) (hNN : N * N ≤ 4096) :
     (2 * c < 2 ^ 64) ∧
@@ -830,7 +798,6 @@ private theorem parentBody_arith {B n c q N h : ℕ} (hcn : c ≤ n) (hpq : q + 
    fun v hv i hi => by
     clear h64
     have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega⟩
-
 theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : ℕ}
     {Tf : ℕ → BF64} (hN : h + 2 ≤ N) (hN64 : N ≤ 64) (hh : h < ℓ) (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
@@ -869,7 +836,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   have htW : ∀ v < N, ∀ i < N, B + N * v + i < B + 4096 + 9 * 2 ^ ℓ := fun v hv i hi =>
     Nat.lt_of_lt_of_le (htX v hv i hi) (Nat.le_trans (Nat.le_add_right _ _) pXW)
   have hz : ∀ (M : Mem) (y : ℕ), rd M y = 0 → rdK M y = 0 := fun M y h => by rw [rdK, h]; rfl
-  -- 1. the registers
   rw [parentBody, semXIR_seq, show tbA B = B from rfl]
   set b0 : List Prim := [.op .or zA zP zP, .const zD (toWord c), .op .add zB zP zD,
     .const zC (toWord (xA B ℓ)), .const zE (toWord (wA B ℓ)), .const zN2 (toWord c)]
@@ -895,7 +861,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   obtain ⟨a0, b0', c0, e0, n0⟩ := r0
   have hs0 := hM0.1; simp only [regs] at hs0
   have hE0 := hsz.trans_eq z0.symm
-  -- 2. copy and pad
   rw [semXIR_seq]
   obtain ⟨y1, y2, y3, y4, y5, y6, hM1⟩ := copyLoop_sem I s0 hM0 (a := B + 4096 + 4 * 2 ^ ℓ + q)
     (b := B + 4096 + 4 * 2 ^ ℓ + q + c) (x := B + 4096 + 7 * 2 ^ ℓ) (w := B + 4096 + 9 * 2 ^ ℓ)
@@ -905,14 +870,12 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   generalize semXIR I (.loopK zC2 zN2 (toWord c) (copyBody c)) s0 = s1 at y1 y2 y3 y4 y5 y6 hM1 z1
   have hs1 := hM1.1; simp only [regs] at hs1
   have hE1 := hE0.trans_eq z1.symm
-  -- the children, as `K` values
   have ch0 : ∀ i < c, rdK s1.M (B + 4096 + 7 * 2 ^ ℓ + i) = Tf (q + i) := fun i hi => by
     rw [rdK_eq (y1 i hi), rdK_eq (k0 _ (Or.inl hR5)), show B + 4096 + 4 * 2 ^ ℓ + q + i =
       B + 4096 + 4 * 2 ^ ℓ + (q + i) by ring, hT _ (hqi i hi)]
   have ch1 : ∀ i < c, rdK s1.M (B + 4096 + 9 * 2 ^ ℓ + i) = Tf (q + c + i) := fun i hi => by
     rw [rdK_eq (y3 i hi), rdK_eq (k0 _ (Or.inl hR6)), show B + 4096 + 4 * 2 ^ ℓ + q + c + i =
       B + 4096 + 4 * 2 ^ ℓ + (q + c + i) by ring, hT _ (hqci i hi)]
-  -- 3–8. the extensions
   have tb1 : ∀ v < N, ∀ i < N, rdK s1.M (B + N * v + i) = (wRow ptK N v).getD i 0 := fun v hv i hi => by
     rw [rdK_eq (y5 _ hR3 (Or.inl (htX v hv i hi))), rdK_eq (k0 _ (Or.inl hR3)),
       hW v hv i hi]
@@ -964,7 +927,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   generalize semXIR I (fwdNIR N (h + 2) B) s3 = s4 at x4 f4 hM4 g4 z4
   have hE4 := hE3.trans_eq z4.symm
   rw [hc2] at x4 f4
-  -- the second child
   rw [semXIR_seq]
   have hA5 : rd (semXIR I (.blk [.const rA0 (toWord (wA B ℓ))]) s4).M rA0 = toWord (B + 4096 + 9 * 2 ^ ℓ) := by
     rw [semBlk]; simp only [runPrims, List.foldl, Prim.run]
@@ -975,7 +937,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   have z5 := size_sem I (.blk [.const rA0 (toWord (wA B ℓ))]) s4
   generalize semXIR I (.blk [.const rA0 (toWord (wA B ℓ))]) s4 = s5 at hA5 hM5 k5 z5
   have hE5 := hE4.trans_eq z5.symm
-  -- the heap after the first child's extension, outside the `X` row
   have back5 : ∀ y, 256 ≤ y → (y < B + 4096 + 7 * 2 ^ ℓ ∨ B + 4096 + 7 * 2 ^ ℓ + 2 * c ≤ y) →
       rd s5.M y = rd s1.M y := fun y hy hy2 => by
     rw [k5 _ (hrA _ hy), f4 _ hy hy2, f3 _ hy
@@ -1018,7 +979,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   generalize semXIR I (fwdNIR N (h + 2) B) s6 = s7 at x7 f7 hM7 g7 z7
   have hE7 := hE6.trans_eq z7.symm
   rw [hc2] at x7 f7
-  -- the `X` row is untouched by the second child's extension
   have xrow : ∀ i < 2 * c, rdK s7.M (B + 4096 + 7 * 2 ^ ℓ + i) = rdK s4.M (B + 4096 + 7 * 2 ^ ℓ + i) :=
     fun i hi => rdK_eq (by
       have hiW := Or.inl (b := B + 4096 + 9 * 2 ^ ℓ + 2 * c ≤ B + 4096 + 7 * 2 ^ ℓ + i)
@@ -1027,7 +987,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
         k5 _ (hrA _ hR4)])
   have zP7 : rd s7.M zP = toWord (B + 4096 + 4 * 2 ^ ℓ + q) := by
     rw [g7, g6, k5 _ (by decide), g4, g3, k2 _ (by decide), y6, k0 _ (Or.inr rfl), hP]
-  -- 9–10. the product
   rw [semXIR_seq]
   set b9 : List Prim := [.op .or zA zP zP, .const zC (toWord (xA B ℓ)), .const zE (toWord (wA B ℓ)),
     .const zN2 (toWord (2 ^ (h + 2)))]
@@ -1059,7 +1018,6 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
     ⟨pA264, pX64, pW64⟩ (le_trans pAE hE8) (Or.inl pA2X) (Or.inl pA2W) a8 c8 e8 n8
   have z9 := size_sem I (.loopK zC2 zN2 (toWord (2 * c)) prodBody) s8
   generalize semXIR I (.loopK zC2 zN2 (toWord (2 * c)) prodBody) s8 = s9 at p9 f9 g9 hM9 z9
-  -- 11. the next parent
   set b10 : List Prim := [.const zD (toWord (2 * c)), .op .add zP zP zD]
   have hM10 := inv_sem I (P := .blk b10) (by simp +decide [b10, WF, Prim.dst, zD, zP]) hM9
   have k10 : ∀ r, 256 ≤ r → rd (semXIR I (.blk b10) s9).M r = rd s9.M r := fun r hr => by
@@ -1086,9 +1044,7 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
       [rd_set_self, rd_set_ne]
     rw [g9, k8 _ (Or.inr rfl), zP7, add_toWord]
     exact congrArg toWord (by ring)
-
 /-! ## One tree level -/
-
 theorem ext_congr (N h : ℕ) {A A' : ℕ → BF64} (hA : ∀ j < 2 ^ (h + 1), A j = A' j) :
     ext N h A = ext N h A' := by
   unfold ext
@@ -1098,7 +1054,6 @@ theorem ext_congr (N h : ℕ) {A A' : ℕ → BF64} (hA : ∀ j < 2 ^ (h + 1), A
   · rw [bflyRun_eq ptK N 0 (h + 1) A hi, bflyRun_eq ptK N 0 (h + 1) A' hi]
     exact coeffsAt_congr N (h + 1) 0 A A' hA i hi
   · rfl
-
 theorem treeLevel_congr (N h p : ℕ) {T T' : ℕ → BF64}
     (hT : ∀ j < 2 ^ (h + 2), T (p * 2 ^ (h + 2) + j) = T' (p * 2 ^ (h + 2) + j)) {i : ℕ}
     (hi : i < 2 ^ (h + 2)) : treeLevel N h T (p * 2 ^ (h + 2) + i) = treeLevel N h T' (p * 2 ^ (h + 2) + i) := by
@@ -1111,7 +1066,6 @@ theorem treeLevel_congr (N h p : ℕ) {T T' : ℕ → BF64}
     ext_congr N h (A := fun j => T (p * 2 ^ (h + 2) + 2 ^ (h + 1) + j))
       (A' := fun j => T' (p * 2 ^ (h + 2) + 2 ^ (h + 1) + j))
       (fun j hj => by rw [Nat.add_assoc]; exact hT _ (by omega))]
-
 theorem tLevelIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h : ℕ}
     {Tf : ℕ → BF64} (hN : h + 2 ≤ N) (hN64 : N ≤ 64) (hh : h < ℓ) (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64)
@@ -1209,9 +1163,7 @@ theorem tLevelIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h : ℕ}
   · rw [f2 i hi]; simp only [Tp, hPP, if_pos hi]
   · simp only [regs] at hy
     exact f3 y hy hy2
-
 /-! ## The tree -/
-
 theorem treeIR_sem (I : Array Word) {N ℓ B : ℕ} {S : List ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64)
     (hB : regs ≤ B) : ∀ h ≤ ℓ, ∀ (s : St), Inv s.M → fdEnd B ℓ ≤ s.M.size → fdEnd B ℓ < 2 ^ 64 →
     (∀ v < N, ∀ i < N, rdK s.M (tbA B + N * v + i) = (wRow ptK N v).getD i 0) →
@@ -1236,13 +1188,10 @@ theorem treeIR_sem (I : Array Word) {N ℓ B : ℕ} {S : List ℕ} (hN : ℓ + 1
         exact rdK_eq (t2 _ (by simp only [regs, tbA]; omega) (Or.inl (by simp only [tbA, tA]; omega))))
       t1
     exact ⟨u1, fun y hy hy2 => (u2 y hy hy2).trans (t2 y hy hy2), u3, by rw [size_sem, t4]⟩
-
 /-! ## `Λ⁻¹` on the coset -/
-
 theorem invK_frame' (I : Array Word) (s : St) {d a i : ℕ} (hi : i < 5 ∨ 12 ≤ i) (hd : i ≠ d) :
     rd (semXIR I (invK d a) s).M i = rd s.M i := by
   rw [invK, sem_blk]; exact invKC_frame _ _ hi hd _
-
 theorem invsIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB : regs ≤ B)
     (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64) :
     (∀ j < 2 ^ ℓ, rdK (semXIR I (invsIR ℓ B) s).M (iA B ℓ + j) = (rdK s.M (tA B ℓ + 2 ^ ℓ + j))⁻¹) ∧
@@ -1345,9 +1294,7 @@ theorem invsIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} (hB : 
     (fun j s' hj i1 i2 i3 => hb j s' hj i1 i2 i3)
   obtain ⟨⟨_, _, f3, f4⟩, f5, _⟩ := hfin
   exact ⟨fun j hj => f3 j hj, fun y hy hy2 => by simp only [regs] at hy; exact f4 y hy hy2, f5⟩
-
 /-! ## The output tape -/
-
 /-- Does the program contain an output statement? -/
 def hasOutF : XIR → Bool
   | .out _ => true
@@ -1356,12 +1303,10 @@ def hasOutF : XIR → Bool
   | .loopK _ _ _ b => hasOutF b
   | .loopT _ _ _ b => hasOutF b
   | _ => false
-
 theorem iterL_oF {f : St → St} {c : ℕ} (hf : ∀ s, (f s).o = s.o) :
     ∀ k s, (iterL f c k s).o = s.o
   | 0, _ => rfl
   | k + 1, s => (iterL_oF hf k _).trans (hf s)
-
 /-- A program without output statements leaves the output unchanged. -/
 theorem sem_oF (I : Array Word) : ∀ (P : XIR) (s : St), hasOutF P = false → (semXIR I P s).o = s.o
   | .blk _, _, _ => rfl
@@ -1381,21 +1326,17 @@ theorem sem_oF (I : Array Word) : ∀ (P : XIR) (s : St), hasOutF P = false → 
     simp only [semXIR]; exact iterL_oF (fun s' => sem_oF I b s' h) _ _
   | .loopT c n cap b, s, h => by
     simp only [semXIR]; exact iterL_oF (fun s' => sem_oF I b s' h) _ _
-
 theorem hasOutF_treeIR (N ℓ B : ℕ) : ∀ h, hasOutF (treeIR N ℓ B h) = false
   | 0 => rfl
   | h + 1 => by
     simp [treeIR, hasOutF, hasOutF_treeIR N ℓ B h, tLevelIR, parentBody, copyBody, prodBody, mulK,
       bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
       flevelNIR, fpairNBody, farithIR]
-
 theorem lamIR_o (I : Array Word) (N ℓ m B : ℕ) (s : St) : (semXIR I (lamIR N ℓ m B) s).o = s.o := by
   refine sem_oF I _ s ?_
   simp [lamIR, hasOutF, hasOutF_treeIR, wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, mulK, invK,
     leavesIR, leafBody, dummiesIR, dummyBody, invsIR, invBody]
-
 /-! ## `lamIR` -/
-
 /-- **`lamIR_sem`**: after `lamIR`, the basis table, `S`, `Λ` on `ptK [0, 2^(ℓ+1))` and `Λ⁻¹` on the
 coset are in place (`LamOk`); `S`, `y` and the lane workspace are untouched. -/
 theorem lamIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ}
@@ -1466,6 +1407,4 @@ theorem lamIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : 
       d2 x (by simp only [regs]; (clear h64; omega)) (by simp only [sA, tA, fdEnd] at *; (clear h64; omega)),
       l2 x (by simp only [regs]; (clear h64; omega)) (by simp only [sA, tA, fdEnd] at *; (clear h64; omega)),
       w2 x (by simp only [regs]; (clear h64; omega)) hx3]
-
 end Lvm6.FD
-

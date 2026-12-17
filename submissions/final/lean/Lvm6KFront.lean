@@ -1,13 +1,7 @@
--- New for lvm6 K1: the tree batch's front (`FORMAT6.md` §6.2 rows 1–5): `δ`, the wiring point `ρ`
--- (`G(5) D(17)`), `D^b`, the fold challenge `u` (`G(1)`): the zero-test tables of (W) and (G), the alive
--- predicates and their escapes.
 import Lvm6KHead
-
 /-!
 # The front of the tree batch
-
 With `κ = N + 1` row bits (`ρ ∈ E^N`), for a stack `Q`:
-
 * `wTabs κ Q δ`: 58 tables on the `2^N` parent rows `k` — (W) left with `δ` on row 0 (4), (W) right (4),
   and (G) on the child rows `b + 2k` (25 lanes × 2). `AliveR`: they all vanish part-way at `acc`, (R)
   holds and `R`. `treeOkG_of_aliveR`: at `acc = []` this is `TreeOkG ∧ R`. `aliveR_escape`: one
@@ -18,11 +12,8 @@ With `κ = N + 1` row bits (`ρ ∈ E^N`), for a stack `Q`:
 * Column-claim algebra: `stepMle_rowpt` (a claim at `(ρ, 0, slot o)`), `stepMle_boolpt` (a Boolean
   point), `stepMle_cons` (splitting off the low row bit `u`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.K
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (Shape statesOfS laneWord segStateS roundsFrom)
@@ -30,9 +21,7 @@ open Lvm.E2V
 open RecursionFast
 open Finset Polynomial
 open scoped ENNReal
-
 /-! ## Column claims at structured points -/
-
 theorem stepMle_rowpt {N : ℕ} (Q : Stack) {ρ : List E2} (hρ : ρ.length = N) {o : ℕ} (ho : o < 64) :
     stepMleK (N + 1 + 6) (ρ ++ [0] ++ bitsF o 6) Q =
       ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (k + 2 ^ (N + 1) * o)) := by
@@ -44,13 +33,11 @@ theorem stepMle_rowpt {N : ℕ} (Q : Stack) {ρ : List E2} (hρ : ρ.length = N)
   simp only [List.length_singleton] at e
   rw [e, pow_one, Finset.sum_range_succ, Finset.sum_range_one]
   simp [eqAtF]
-
 theorem stepMle_boolpt {κ : ℕ} (Q : Stack) {x o : ℕ} (hx : x < 2 ^ κ) (ho : o < 64) :
     stepMleK (κ + 6) (bitsF x κ ++ bitsF o 6 : List E2) Q = kF (Q (x + 2 ^ κ * o)) := by
   rw [stepMleK, show κ + 6 = κ + (bitsF o 6 : List E2).length by simp,
     col_splitF (bitsF_length (F := E2) x κ), bitsF_length, sum_eqAtF_bitsF (F := E2) (by omega),
     sum_eqAtF_bitsF (F := E2) hx]
-
 theorem stepMle_cons {N : ℕ} (u : E2) {ρ : List E2} (_hρ : ρ.length = N) (f : ℕ → K) :
     stepMleK (N + 1) (u :: ρ) f =
       (1 + u) * ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (f (2 * k)) +
@@ -59,61 +46,45 @@ theorem stepMle_cons {N : ℕ} (u : E2) {ρ : List E2} (_hρ : ρ.length = N) (f
   refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun k _ ↦ ?_) (Finset.sum_congr rfl fun k _ ↦ ?_)
   · rw [eqAtF_succ, if_neg (by omega), show 2 * k / 2 = k by omega]; ring
   · rw [eqAtF_succ, if_pos (by omega), show (2 * k + 1) / 2 = k by omega]; ring
-
 /-! ## The tables of the front -/
-
 /-- (R): row 0's slots `4 … 7` are the words of `h`. -/
 def RootOk (κ : ℕ) (Q : Stack) (h : Digest) : Prop := ∀ m < 4, Q (2 ^ κ * (4 + m)) = K.ofLane (dLane h m)
-
 /-- (W) left at slot `m`, with `δ_m` on row 0. -/
 def tabL (κ : ℕ) (Q : Stack) (δ : List K) (m k : ℕ) : E2 :=
   kF (Q (k + 2 ^ κ * m)) + kF (outW κ Q (2 * k) m) + (if k = 0 then kF (δ.getD m 0) else 0)
-
 /-- (W) right at slot `4 + m`. -/
 def tabR (κ : ℕ) (Q : Stack) (m k : ℕ) : E2 := kF (Q (k + 2 ^ κ * (4 + m))) + kF (outW κ Q (2 * k + 1) m)
-
 /-- (G) at lane `l` on the child rows `b + 2k`. -/
 def tabG (κ : ℕ) (Q : Stack) (l b k : ℕ) : E2 :=
   kF (laneWord (roundsFrom 0 12 (inTree κ Q (b + 2 * k))) l) + kF (Q (b + 2 * k + 2 ^ κ * (8 + l)))
-
 /-- The 58 tables. -/
 def wTabs (κ : ℕ) (Q : Stack) (δ : List K) : List (ℕ → E2) :=
   (List.range 4).map (tabL κ Q δ) ++ (List.range 4).map (tabR κ Q) ++
     (List.range 25).flatMap fun l ↦ (List.range 2).map (tabG κ Q l)
-
 variable {β : Type}
-
 /-- Alive after part of `ρ`. -/
 def AliveR (κ : ℕ) (stk : β → Stack) (h : Digest) (R : β → Prop) (δ : List K) (pre : List E2)
     (q : β) : Prop :=
   pre.length ≤ κ - 1 ∧ (∀ t ∈ wTabs κ (stk q) δ, ZeroOnF t pre (κ - 1)) ∧ RootOk κ (stk q) h ∧ R q
-
-
 /-- The wiring claims at `(ρ, 0)` (rows 2–3). -/
 def WireOk (κ : ℕ) (Q : Stack) (δ : List K) (ρ dd : List E2) : Prop :=
   (∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF m 6) Q = dd.getD m 0 + eqAtF ρ 0 * kF (δ.getD m 0)) ∧
     ∀ m < 4, stepMleK (κ + 6) (ρ ++ [0] ++ bitsF (4 + m) 6) Q = dd.getD (4 + m) 0
-
 /-- Alive after `u`. -/
 def AliveU (κ : ℕ) (stk : β → Stack) (h : Digest) (R : β → Prop) (δ : List K) (ρ dd : List E2)
     (u : E2) (q : β) : Prop :=
   WireOk κ (stk q) δ ρ dd ∧ RootOk κ (stk q) h ∧
     (∀ m < 4, stepMleK κ (u :: ρ) (fun x ↦ outW κ (stk q) x m) = (oLow u dd).getD m 0) ∧
     midAgreeV κ (Itree κ (stk q)) (u :: ρ) ∧ R q
-
 /-! ## Membership in the tables -/
-
 theorem tabL_mem (κ : ℕ) (Q : Stack) (δ : List K) {m : ℕ} (hm : m < 4) : tabL κ Q δ m ∈ wTabs κ Q δ :=
   List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_range.2 hm)))
-
 theorem tabR_mem (κ : ℕ) (Q : Stack) (δ : List K) {m : ℕ} (hm : m < 4) : tabR κ Q m ∈ wTabs κ Q δ :=
   List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_range.2 hm)))
-
 theorem tabG_mem (κ : ℕ) (Q : Stack) (δ : List K) {l b : ℕ} (hl : l < 25) (hb : b < 2) :
     tabG κ Q l b ∈ wTabs κ Q δ :=
   List.mem_append_right _ (List.mem_flatMap.2 ⟨l, List.mem_range.2 hl,
     List.mem_map_of_mem (List.mem_range.2 hb)⟩)
-
 theorem mem_wTabs {κ : ℕ} {Q : Stack} {δ : List K} {t : ℕ → E2} (ht : t ∈ wTabs κ Q δ) :
     (∃ m < 4, t = tabL κ Q δ m) ∨ (∃ m < 4, t = tabR κ Q m) ∨
       ∃ l < 25, ∃ b < 2, t = tabG κ Q l b := by
@@ -122,13 +93,9 @@ theorem mem_wTabs {κ : ℕ} {Q : Stack} {δ : List K} {t : ℕ → E2} (ht : t 
   · exact Or.inl ⟨m, hm, rfl⟩
   · exact Or.inr (Or.inl ⟨m, hm, rfl⟩)
   · exact Or.inr (Or.inr ⟨l, hl, b, hb, rfl⟩)
-
 theorem kF_inj {a b : K} (h : (kF a : E2) = kF b) : a = b := (algebraMap K E2).injective h
-
 theorem eq_of_add_zero {a b : E2} (h : a + b = 0) : a = b := addF_eq_zero_iff.1 h
-
 /-! ## The start: `TreeOkG` -/
-
 /-- **Alive at the start is the tree relation.** -/
 theorem treeOkG_of_aliveR {N : ℕ} {stk : β → Stack} {h : Digest} {R : β → Prop} {δ : List K} {q : β}
     (ha : AliveR (N + 1) stk h R δ [] q) : TreeOkG (N + 1) (stk q) h ∧ R q := by
@@ -153,9 +120,7 @@ theorem treeOkG_of_aliveR {N : ℕ} {stk : β → Stack} {h : Digest} {R : β �
     rw [midTree, Vector.getElem_ofFn, ← LeanVM.Protocol.KeccakGkr.lane_eq _ hl]
     show K.lane (stk q (x + 2 ^ (N + 1) * (8 + l))) = LeanVM.Semantics.Keccak.lane _ l
     simp only [e, laneWord, Lvm.KG.lane_ofLane']
-
 /-! ## Escapes -/
-
 /-- **One coordinate of `ρ`** escapes at `errG 0 1`. -/
 theorem aliveR_escape {N : ℕ} (stk : β → Stack) (h : Digest) (R : β → Prop) (δ : List K)
     (acc : List E2) (q : β) (hq : ¬ AliveR (N + 1) stk h R δ acc q) :
@@ -177,7 +142,6 @@ theorem aliveR_escape {N : ℕ} (stk : β → Stack) (h : Digest) (R : β → Pr
       have := hc.2.1
       rw [List.length_append, List.length_singleton] at this
       omega
-
 /-- A nonzero affine polynomial `(1 + u)·a + u·b` vanishes at an accepted draw with probability at
 most `errG g 1`. -/
 theorem affine_escape {g : ℕ} (hg : g ≤ 64) {a b : E2} (hab : ¬ (a = 0 ∧ b = 0)) (P : E2 → Prop)
@@ -199,12 +163,10 @@ theorem affine_escape {g : ℕ} (hg : g ≤ 64) {a b : E2} (hab : ¬ (a = 0 ∧ 
   simp only [eval_add, eval_C, eval_mul, eval_X, eval_zero]
   have := hP _ hc.2
   linear_combination this
-
 theorem sum_eq_mul_ite (ρ : List E2) {N : ℕ} (x : E2) :
     ∑ k ∈ range (2 ^ N), eqAtF ρ k * (if k = 0 then x else 0) = eqAtF ρ 0 * x := by
   rw [Finset.sum_eq_single 0 (fun k _ hk ↦ by rw [if_neg hk, mul_zero])
     (fun h0 ↦ absurd (Finset.mem_range.2 (Nat.two_pow_pos N)) h0), if_pos rfl]
-
 theorem midAgree_cons {N : ℕ} {Q : Stack} {u : E2} {ρ : List E2} (hρ : ρ.length = N) {l : ℕ}
     (hl : l < 25) (hm : midAgreeV (N + 1) (Itree (N + 1) Q) (u :: ρ)) :
     (1 + u) * ∑ k ∈ range (2 ^ N), eqAtF ρ k * tabG (N + 1) Q l 0 k +
@@ -235,12 +197,9 @@ theorem midAgree_cons {N : ℕ} {Q : Stack} {u : E2} {ρ : List E2} (hρ : ρ.le
   set B1 := ∑ k ∈ range (2 ^ N), eqAtF ρ k * kF (Q (2 * k + 1 + 2 ^ (N + 1) * (8 + l)))
   have h2 : (2 : E2) = 0 := CharTwo.two_eq_zero
   linear_combination this + (u * B0 + u * B1 + B0) * h2
-
-
 theorem oLow_getD (u : E2) (dd : List E2) {m : ℕ} (hm : m < 4) :
     (oLow u dd).getD m 0 = (1 + u) * dd.getD m 0 + u * dd.getD (4 + m) 0 := by
   simp [oLow, List.getD_eq_getElem?_getD, hm]
-
 /-- **The draw `u`** escapes at `errG g 1` from a candidate not alive after `ρ`. -/
 theorem aliveU_escape {N g : ℕ} (hg : g ≤ 64) (stk : β → Stack) (h : Digest) (R : β → Prop)
     (δ : List K) {ρ : List E2} (hρ : ρ.length = N) (dd : List E2) (q : β)
@@ -296,5 +255,4 @@ theorem aliveU_escape {N g : ℕ} (hg : g ≤ 64) (stk : β → Stack) (h : Dige
       (fun hab ↦ hnz (by interval_cases b; exacts [hab.1, hab.2]))
       (fun u ↦ AliveU (N + 1) stk h R δ ρ dd u q)
       fun u hu ↦ midAgree_cons hρ hl hu.2.2.2.1
-
 end Lvm6.K

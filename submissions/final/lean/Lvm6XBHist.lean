@@ -1,48 +1,32 @@
--- New for H6 (L2, shape B): the replayed history of an accepting shape-B replay (`schemeBU`): its challenges are the
--- chain's over `msgsB`, its four commitments are the padded rows the front reads (`readRowG` at the caps π carries),
--- and every event is its source's. The twin of `Lvm6FXGFront`'s `ex_run`/`capEnt6`/`front6_hist` over shape B's
--- schedule, for any shape-B program that follows `sched6B P17B`'s operations with `tPB` openings.
 import Lvm6XBRun
 import Lvm6UnionBSnd
-
 /-!
 # The history at shape B
-
 * `capB`, `rowsB` (level `i`'s cap and rows at shape B), **`levDB`**, **`capEntB`**.
 * `fsQB_one`, `fmAnsB_one`, `fmAnsB_zero`, **`ex_runB`**: `Ex` returns `(x, h)` after an accepting replay from the
   seed's answer (chain position 1) on the body.
 * `srcsB`, **`front_histB`**: `ChainHistB`, `commits h` = the four padded rows, `Forall₂ EvSrcB srcsB h`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T
 open Lvm6.X
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open Lvm6.Cert (schemeBU schemeU1)
-
 /-! ## The commitments -/
-
 /-- Level `i`'s cap as π carries it at shape B. -/
 def capB (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capWB i - 5)) (lvB i)
-
 /-- Level `i`'s rows at shape B under the cap `cap`. -/
 def rowsB (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List LeanVM.Parameters.K :=
   readRowG (htB i) (lvB i) 0 (occB i) L cap p
-
 /-- Level `i`'s shape at shape B: cap level `lvB i`, `occB i` occupied words. -/
 theorem levDB {i : ℕ} (hi : i < 4) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
     V.occL (levsB P17B) (htB i) (zpB i + occB i) = occB i ∧ 5 ≤ capWB i := by
   have h := List.all_eq_true.1 frontDB.2.2.2 i (List.mem_range.2 hi)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
-
 section Sch
-
 variable (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
-
 /-- **The history's record of commitment `i`** at shape B: the leaf's words `rowsB` after `zpB i` zeros. -/
 theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
     capEnt ((schemeBU Φ vk P₂ ok₂).atS x) L π (htB i, zpB i + occB i, 8 * (capWB i - 5)) =
@@ -59,13 +43,10 @@ theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
   congr 2
   funext p
   rw [← readRowG_wordOf6 _ rfl hoc', rowsB, readRowG, readRowG, List.replicate_zero, List.nil_append]
-
 /-! ## The replay `Ex` returns -/
-
 theorem fmAnsB_zero (π : Proof) (L : Log) :
     fmAns (fsQB π) zeroDL L 0 = (L.find? fun e => e.1 = Lvm.FS.toQ V.q06).map Prod.snd := by
   simp only [fmAns, fsQB, if_pos]
-
 /-- **The seed query**: the previous answer, then the header `π[0, 824)`. -/
 theorem fsQB_one (π : Proof) (a : Digest) :
     fsQB π 1 a = Lvm.FS.toQ (a.toList ++ π.data.toList.take 824) := by
@@ -76,7 +57,6 @@ theorem fsQB_one (π : Proof) (a : Digest) :
   apply Array.ext'
   simp [Array.toList_append, Array.toList_extract, List.extract_eq_take_drop]
   rfl
-
 /-- **`Ex` returns `(x, h)` after an accepting replay** from the seed's answer (chain position 1) on the body. -/
 theorem ex_runB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
@@ -106,14 +86,11 @@ theorem ex_runB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List E
     rw [h1', Option.map_some]
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-! ## The history -/
-
 /-- **The sources of the shape-B replay's events**, from π offset `824` and chain position 1. -/
 def srcsB : List Src :=
   srcsOp (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) tPB [] (V.widths (sched6B P17B)) 824 1
     (opsOf (levsB P17B) (sched6B P17B))
-
 /-- **The replayed history at shape B**: its challenges are the chain's, its four commitments are the padded rows of
 the four caps π carries, and every event is its source's (`srcsB`), for a program following `sched6B P17B`'s
 operations with `tPB` openings. -/
@@ -143,7 +120,5 @@ theorem front_histB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : Li
   rw [hcaps', List.map_map]
   refine List.map_congr_left fun i hi => ?_
   exact capEntB Φ vk P₂ ok₂ x L π (List.mem_range.1 hi)
-
 end Sch
-
 end Lvm6.XB

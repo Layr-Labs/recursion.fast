@@ -1,13 +1,8 @@
--- lvm6 EXF phase 2 (F-EXG-2): the fill block's generic parts. The copy program `cpsIR` (one word a copy, from the heap
--- or from the tape), its semantics, cost and size (moved to `Lvm6XFillG` by X1, PORT17); the run lemmas of W1's pieces (reads, rounds, the tail's high parts)
--- that say which event of a returning run each value is. New.
 import Lvm6XFront6
 import Lvm6WhirFollow
 import Lvm6XFillG
-
 /-!
 # Word copies and the opening's runs
-
 * **`cp1IR (b, src, dst)`**: `M[dst] := M[src]` (`b`) or tape word `src`; **`cpsIR tab`** the copies in order.
   **`cpsIR_sem`**: for copies whose destinations are distinct and lie in `[lo, hi)`, above every heap source,
   `M'[dst] = cpV I M e` for each copy, every other cell `≥ regs` kept, `Inv`, no output, same size.
@@ -15,17 +10,12 @@ import Lvm6XFillG
   runs are `e2OfE` of their events at fixed indices (round `k`'s `α`, `β`: events `7k + 5`, `7k + 6`; a tail's high
   part `k`: event `k`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir
 open LeanVM.Protocol.Compile (Ev VerifierProgram)
 open LeanVM.Parameters (E E2 e2OfE)
-
 /-! ## The opening's runs, value by event -/
-
 theorem readF_run {l : List Ev} {y : E2} (h : (readF chalE2).after l = some (.ret y)) :
     ∃ x, l = [Ev.read x] ∧ y = e2OfE x := by
   rcases l with _ | ⟨e, es⟩
@@ -36,7 +26,6 @@ theorem readF_run {l : List Ev} {y : E2} (h : (readF chalE2).after l = some (.re
     refine ⟨x, rfl, ?_⟩
     have h3 : VerifierProgram.ret (chalE2.rd x) = VerifierProgram.ret y := h2.symm
     exact (VerifierProgram.ret.inj h3).symm
-
 theorem readFs_run : ∀ (n : ℕ) {l : List Ev} {ys : List E2}, (readFs chalE2 n).after l = some (.ret ys) →
     l.length = n ∧ ∀ k < n, ∃ x, l[k]? = some (Ev.read x) ∧ ys.getD k 0 = e2OfE x
   | 0, l, ys, h => by
@@ -56,7 +45,6 @@ theorem readFs_run : ∀ (n : ℕ) {l : List Ev} {ys : List E2}, (readFs chalE2 
     | succ k =>
       obtain ⟨x', h7, h8⟩ := hv k (by omega)
       exact ⟨x', by simpa using h7, by simpa using h8⟩
-
 theorem roundP_run {g : ℕ} {l : List Ev} {r : Rnd E2} (h : (roundP chalE2 g).after l = some (.ret r)) :
     ∃ c c' : E, l[5]? = some (Ev.sample c) ∧ l[6]? = some (Ev.sample c') ∧ r.α = e2OfE c ∧ r.β = e2OfE c' := by
   obtain ⟨_, l₁, r₁, rfl, h1, hA⟩ := after_bind_ret h
@@ -75,7 +63,6 @@ theorem roundP_run {g : ℕ} {l : List Ev} {r : Rnd E2} (h : (roundP chalE2 g).a
     have h7 := (VerifierProgram.ret.inj h6).symm
     subst h7
     exact ⟨c, c', by simp, by simp, rfl, rfl⟩
-
 theorem roundsP_run {g : ℕ} : ∀ (j : ℕ) {l : List Ev} {rs : List (Rnd E2)},
     (roundsP chalE2 g j).after l = some (.ret rs) →
     rs.length = j ∧ ∀ k < j, ∃ c c' : E, l[7 * k + 5]? = some (Ev.sample c) ∧ l[7 * k + 6]? = some (Ev.sample c') ∧
@@ -107,7 +94,6 @@ theorem roundsP_run {g : ℕ} : ∀ (j : ℕ) {l : List Ev} {rs : List (Rnd E2)}
       · rw [List.getElem?_append_right (by omega), hl1, show 7 * (k + 1) + 6 - 7 = 7 * k + 6 by omega,
           List.append_nil]
         exact a2
-
 /-- **A tail's high parts** are its first `nh` reads. -/
 theorem tailP_hi {n n' m' : ℕ} (L : TailIface E2 n n' m') (ht wd i gO gQ : ℕ) (vals)
     {l : List Ev} {o : TailOut E2 L.ko L.t n} (h : (tailP L chalE2 ht wd i gO gQ vals).after l = some (.ret o)) :
@@ -126,5 +112,4 @@ theorem tailP_hi {n n' m' : ℕ} (L : TailIface E2 n n' m') (ht wd i gO gQ : ℕ
   intro k hk
   obtain ⟨x, h1, h2⟩ := hv k hk
   exact ⟨x, by rw [List.getElem?_append_left (by omega)]; exact h1, by rw [ho]; exact h2⟩
-
 end Lvm6.X

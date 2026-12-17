@@ -1,44 +1,30 @@
--- New for H6 (shape B, helper L1e): T3a at shape B. `ProgB.commitB` (§6.1 on `levsB P17B`: `CAP(0)`, `B`,
--- `G(18) D(22)`, `E(1)`), run after the `p_B` reads (a commit-free prefix), is pinned, makes one commitment and ties
--- claim 0 to the candidates of the shape-B seam `IDBc` (ball `ballDB`, at most 141 members; claim 0 `claim0B`, 23
--- coordinates). The pin's collision count is `C(141, 2)·23` points per `|E2|^22`, admitted at grind 18.
 import Lvm6WhirCommit
 import Lvm6WOBOpen
 import Lvm6VBOod
 import Lvm6VTwBProg
 import Lvm6MultiaffPhases
-
 /-!
 # `commitSpecB`
-
 * `candsDBc`, `pinnedDBc`, **`IDBc : OpeningIface`** (the seam `IDB` with claim 0 read at shape B's offsets).
 * `ballCB`, `evalSB`, `GoodWB`, `tabQB`, `card_collide_leB`, `eOodB` (`≤ εI`), `grpE_good_leB`.
 * `commitB_run`, `claim0B_run`.
 * **`commitSpecB : Spec ProgB.commitB (commits h = []) (IDBc.pinned ∧ one commitment ∧ IDBc.Tied 23 c₀) εI 0 0`**,
   `commitB_ma` (claim 0 is multiaffine on 23 variables).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Verifier
   Lvm.E2V Finset
 open scoped ENNReal
-
 /-! ## The seam with shape B's claim 0 -/
-
 /-- **The candidates at shape B** (claim 0 at shape B's offsets). -/
 def candsDBc (h : List Ev) : Set Stack := {q | q ∈ ballDB h ∧ (claim0B h).Holds 23 q}
-
 /-- **The pin at shape B.** -/
 def pinnedDBc (h : List Ev) : Prop := HasOodB h ∧ (candsDBc h).Subsingleton
-
 theorem candsDBc_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : candsDBc (h ++ l) = candsDBc h := by
   unfold candsDBc
   rw [ballDB_append hp.1, claim0B_append hp]
-
 /-- **The candidate seam at shape B** (`IDB` with `claim0B`/`HasOodB`). -/
 noncomputable def IDBc : OpeningIface where
   cands := candsDBc
@@ -51,31 +37,23 @@ noncomputable def IDBc : OpeningIface where
   ball_append h l hp := ballDB_append hp.1.1 l
   cands_append h l hp := candsDBc_append hp.1 l
   cands_sub _ _ hq := hq.1
-
 /-! ## The pin's collision count -/
-
 /-- The shape-B level-0 ball of a list of commitments. -/
 noncomputable def ballCB (cs : List (ℕ × ℕ × Word)) : Set Stack :=
   decDB '' ↑(tupleList (domE 23 (by norm_num)) (wordE true 0 (0 + 5) 23 cs) (1507529 - 5) (2 ^ 18 - 1 + 5))
-
 theorem ballDB_ballCB (h : List Ev) : ballDB h = ballCB (commits h) := ballDB_eq h
-
 /-- A weight's value on a stack (the left side of `Holds 23`). -/
 noncomputable def evalSB (w : List E2 → E2) (q : Stack) : E2 :=
   ∑ x : Fin (2 ^ 23), w (boolPt 23 x) * algebraMap K E2 (q x)
-
 /-- No two distinct ball members have the same value under `w`. -/
 def GoodWB (w : List E2 → E2) (cs : List (ℕ × ℕ × Word)) : Prop :=
   ∀ q ∈ ballCB cs, ∀ q' ∈ ballCB cs, q ≠ q' → evalSB w q ≠ evalSB w q'
-
 /-- A stack's cube table on 23 bits. -/
 noncomputable def tabQB (q : Stack) : (Fin 23 → Bool) → E2 := fun b ↦ algebraMap K E2 (q (bitsToNat b))
-
 theorem boolPt_bitsB (b : Fin 23 → Bool) :
     boolPt 23 (bitsToNat b) = List.ofFn fun i : Fin 23 ↦ if b i then (1 : E2) else 0 := by
   rw [boolPt_eq]
   exact List.ofFn_inj.mpr (funext fun i ↦ by rw [testBit_bitsToNat])
-
 theorem evalSB_eq_mle (u : Fin 23 → E2) (q : Stack) :
     evalSB (fun pt ↦ eqPt (List.ofFn u) pt) q = mleEval u (tabQB q) := by
   unfold evalSB
@@ -92,7 +70,6 @@ theorem evalSB_eq_mle (u : Fin 23 → E2) (q : Stack) :
   · simp only [hb, Bool.false_eq_true, ↓reduceIte, mul_zero, zero_add, add_zero, mul_one,
       map_sub, MvPolynomial.eval_X, map_one]
     rw [CharTwo.sub_eq_add]
-
 theorem decDB_periodic (U : Tup E2 (0 + 5)) (x : ℕ) :
     decDB U x = decDB U (bitsToNat fun i : Fin 23 ↦ x.testBit i) := by
   have e1 : (fun i : Fin (0 + 5) ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit (18 + i)) =
@@ -105,7 +82,6 @@ theorem decDB_periodic (U : Tup E2 (0 + 5)) (x : ℕ) :
     fun i ↦ (bitsToNat fun i : Fin 23 ↦ x.testBit i).testBit i).re
   rw [e1, e2]
   rfl
-
 theorem tabQB_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ ballCB cs) (hq' : q' ∈ ballCB cs)
     (hne : q ≠ q') : tabQB q ≠ tabQB q' := by
   obtain ⟨U, -, rfl⟩ := hq
@@ -115,10 +91,8 @@ theorem tabQB_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ bal
   funext x
   rw [decDB_periodic U x, decDB_periodic U' x]
   exact (algebraMap K E2).injective (congrFun ht _)
-
 theorem ballCB_finite (cs : List (ℕ × ℕ × Word)) : (ballCB cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
-
 theorem ballCB_card (cs : List (ℕ × ℕ × Word)) : (ballCB_finite cs).toFinset.card ≤ 141 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballCB_finite cs)]
   unfold ballCB
@@ -126,7 +100,6 @@ theorem ballCB_card (cs : List (ℕ × ℕ × Word)) : (ballCB_finite cs).toFins
   rw [Set.ncard_coe_finset]
   refine (card_tupleList_le_jl _ _ _ _ (by norm_num)).trans ?_
   decide +kernel
-
 open Classical in
 /-- **The pin's bad points at shape B**: at most `C(141, 2)·23·|E2|^22`. -/
 theorem card_collide_leB (cs : List (ℕ × ℕ × Word)) :
@@ -173,16 +146,13 @@ theorem card_collide_leB (cs : List (ℕ × ℕ × Word)) :
     _ ≤ Nat.choose 141 2 * (23 * Fintype.card E2 ^ 22) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballCB_card cs))
     _ = _ := by ring
-
 /-- The OOD group's escape at shape B. -/
 noncomputable def eOodB : ℝ≥0∞ :=
   (2 : ℝ≥0∞)⁻¹ ^ 18 * ((Nat.choose 141 2 * 23 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
-
 theorem eOodB_le : eOodB ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
   unfold eOodB
   rw [card_E2]
   exact adm_le (by decide +kernel)
-
 open Classical in
 theorem grpE_good_leB (cs : List (ℕ × ℕ × Word)) :
     grpE E2 18 22 (fun u ↦ ¬ (cs.length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
@@ -201,7 +171,6 @@ theorem grpE_good_leB (cs : List (ℕ × ℕ × Word)) :
           · exact_mod_cast card_collide_leB cs
       _ = _ := by rw [← mul_assoc, ennr_div_pow _ hq]
   · exact Or.inr hl
-
 noncomputable def cGrp0B : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ ((commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt (List.ofFn (gv (k := 23) z)) pt)
       (commits h)) ∧ z.length = 23) Lvm6.εI 0 0 :=
@@ -213,42 +182,35 @@ noncomputable def cGrp0B : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
     (fun _ _ _ _ _ ha ↦ by
       obtain ⟨x, c, cs, -, hl, rfl⟩ := grp6_run ha
       simp [hl])
-
 noncomputable def cGrpB : Spec (grp6 18 22) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ (commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   cGrp0B.mono (fun _ h ↦ h) (fun z h hp ↦ by
       obtain ⟨⟨hl, hg⟩, hz⟩ := hp
       rw [ofFn_gv hz] at hg
       exact ⟨hl, hg⟩) le_rfl le_rfl le_rfl
-
 noncomputable def cReadB (z : List E2) : Spec e2Read
     (fun h ↦ (commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt z pt) (commits h))
     (fun _ h ↦ (commits h).length = 1 ∧ GoodWB (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   readFSpec chalE2 (εmax := Lvm6.εI)
     (Inv := fun cs ↦ cs.length = 1 ∧ GoodWB (fun pt ↦ eqPt z pt) cs) (by positivity)
-
 /-- The commitment after a commit-free prefix. -/
 noncomputable def cCommitB (ht wd : ℕ) :
     Spec (VerifierProgram.readCommitment ht wd) (fun h ↦ commits h = [])
       (fun _ h ↦ (commits h).length = 1) Lvm6.εI 0 0 :=
   Spec.commitP (Pre := fun h ↦ commits h = []) (Post := fun _ h ↦ (commits h).length = 1) ht wd
     (fun h₀ W hP _ ↦ by rw [commits_app, hP]; rfl) (by positivity)
-
 /-- The core's postcondition: one commitment, and claim 0's weight separates the ball. -/
 def CorePostB (c₀ : StackClaim6) (h : List Ev) : Prop :=
   (commits h).length = 1 ∧ ∃ z : List E2, ∃ y : E2, c₀ = (fun pt ↦ eqPt z pt, y) ∧
     GoodWB (fun pt ↦ eqPt z pt) (commits h)
-
 theorem commitB_eq : ProgB.commitB = (VerifierProgram.readCommitment 23 64 >>= fun _ ↦ e2Sep >>= fun _ ↦
     grp6 18 22 >>= fun z ↦ e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)) := rfl
-
 noncomputable def commitCoreB :
     Spec ProgB.commitB (fun h ↦ commits h = []) CorePostB Lvm6.εI 0 0 := by
   rw [commitB_eq]
   exact (cCommitB 23 64).bind' fun _ ↦ cSep.bind' fun _ ↦ cGrpB.bind' fun z ↦ (cReadB z).bind' fun y ↦
     (Spec.ret (Post := CorePostB) (fun pt ↦ eqPt z pt, y)).mono
       (fun _ hp ↦ ⟨hp.1, z, y, rfl, hp.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 theorem commitB_run {l : List Ev} {c₀ : StackClaim6} (h : ProgB.commitB.after l = some (.ret c₀)) :
     ∃ (W : Word) (b x c : E) (cs : List E) (y : E),
       l = [Ev.commit 23 64 W, Ev.sample b, Ev.read x, Ev.sample c] ++
@@ -267,7 +229,6 @@ theorem commitB_run {l : List Ev} {c₀ : StackClaim6} (h : ProgB.commitB.after 
   refine ⟨W, b, x, c, cs, y', by simp, hlen, ?_⟩
   exact (by simpa using hc.symm :
     ((fun pt ↦ eqPt (e2OfE c :: cs.map e2OfE) pt, e2OfE y') : StackClaim6) = c₀).symm
-
 theorem claim0B_run {p : List Ev} (hp : commits p = []) {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E)
     (hcs : cs.length = 22) :
     claim0B (p ++ ([Ev.commit ht wd W, Ev.sample b, Ev.read x, Ev.sample c] ++
@@ -293,7 +254,6 @@ theorem claim0B_run {p : List Ev} (hp : commits p = []) {ht wd : ℕ} (W : Word)
     rw [List.getElem?_append_right (by simp), List.getElem?_append_right (by simp [hcs])]
     simp [hcs, evVal]
   rw [hz, hy]
-
 /-- **T3a at shape B**: after a commit-free prefix, `commitB` pins, commits once and ties claim 0. -/
 noncomputable def commitSpecB :
     Spec ProgB.commitB (fun h ↦ commits h = [])
@@ -315,7 +275,6 @@ noncomputable def commitSpecB :
         exact hg q (hb ▸ hq.1) q' (hb ▸ hq'.1) hne (e1.trans e2.symm)
       · rw [hcl]
         exact ⟨fun hh ↦ ⟨hqb, hh⟩, fun hh ↦ hh.2⟩) le_rfl le_rfl le_rfl
-
 /-- Claim 0 of `commitB` is multiaffine on 23 variables (any `eqPt` weight with a 23-point). -/
 theorem commitB_ma : RetAll (fun c : StackClaim6 ↦ c.Multiaffine 23) ProgB.commitB := by
   rw [commitB_eq]
@@ -324,5 +283,4 @@ theorem commitB_ma : RetAll (fun c : StackClaim6 ↦ c.Multiaffine 23) ProgB.com
   refine RetAll.bind (RetAll.of_forall (fun z ↦ ?_) _)
   refine RetAll.bind (RetAll.of_forall (fun y ↦ ?_) _)
   exact eqClaim_multiaffine 23 z y
-
 end Lvm6.Whir

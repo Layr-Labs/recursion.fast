@@ -1,13 +1,8 @@
--- lvm6 X2 (part 2): the Fiat–Shamir chain of FORMAT6 v2.3 replayed by season 1's scan (`chainIR`). New;
--- the table, the seed block and the instance follow season 1's `LvmXSComputes`/`LvmXSNodeSem` (`tabEntS`,
--- `sdL`, `tabW_chTabS`, `chainLS_spec`), with V1's schedule walk in place of season 1's.
 import Lvm6Format
 import Lvm6P17MemoS
 import LvmXChainL
-
 /-!
 # The chain replay at a shape
-
 * **`msgsAux`**: the chain's messages after the seed, one `(π offset, |buf|)` per draw, walking V1's items
   (`FORMAT6.md` §4: scalars, words, caps and nonces are absorbed; openings are not). **`msgsAux_lens`**: the
   query lengths `32 + |buf|` are V1's `fsLensAux`, so the walk is V1's.
@@ -18,15 +13,10 @@ import LvmXChainL
 * **`tabW6`**, **`chain6_sem`**: under the static facts `ChainOK6` (decided at `P18`, `chainOK6_P18` (in `Lvm6P18Park` since INT11)) the scan's
   answers are the first-match chain's. **`cost_chain6`**: the exact cost.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X
-
 /-! ## The messages -/
-
 /-- **The chain's messages** of a schedule from π offset `o`, the buffer holding `b` bytes (it is `π[o − b, o)`):
 one `(offset, length)` per draw. -/
 def msgsAux (L : List V.Lev) : List V.Item → ℕ → ℕ → List (ℕ × ℕ)
@@ -42,7 +32,6 @@ def msgsAux (L : List V.Lev) : List V.Item → ℕ → ℕ → List (ℕ × ℕ)
     (o - b, b + 8) :: List.replicate ((L.getD i default).draws - 1) (o + 8, 0) ++ msgsAux L r (o + 8) 0
   | .open i :: r, o, b =>
     msgsAux L r (o + (L.getD i default).t * ((L.getD i default).lb + 32 * (L.getD i default).path)) b
-
 /-- **The walk is V1's**: the query lengths `32 + |buf|` of the messages are `fsLensAux`. -/
 theorem msgsAux_lens (L : List V.Lev) :
     ∀ (s : List V.Item) (o b : ℕ), (msgsAux L s o b).map (fun m => 32 + m.2) = V.fsLensAux L s b
@@ -59,7 +48,6 @@ theorem msgsAux_lens (L : List V.Lev) :
   | .pos i _ :: r, o, b => by
     rw [msgsAux, V.fsLensAux, List.map_append, List.map_cons, List.map_replicate, msgsAux_lens L r]; rfl
   | .open i :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-
 /-- **Openings never split a buffer**: at every `open` the buffer is empty, so each message is one slice
 `π[o − b, o)` of the proof (what `msgsAux` assumes; the bridge to the scheme's `trun` uses it). -/
 def contigAux : List V.Item → ℕ → Bool
@@ -73,58 +61,42 @@ def contigAux : List V.Item → ℕ → Bool
   | .B :: r, _ => contigAux r 0
   | .pos _ _ :: r, _ => contigAux r 0
   | .open _ :: r, b => b == 0 && contigAux r b
-
 /-- **The seed's message**, form (a) of F-X3: the header `π[0, hdrLen)`. -/
 def seedMsg6 (sh : Shape) : ℕ × ℕ := (0, hdrLen sh)
-
 /-- **The chain's messages** at a shape: the seed, then the schedule's draws. -/
 def msgs6 (sh : Shape) : List (ℕ × ℕ) := seedMsg6 sh :: msgsAux sh.levs (sched6 sh) (hdrLen sh) 0
-
 /-- The message of chain position `p ≥ 1`. -/
 def msg6 (sh : Shape) (p : ℕ) : ℕ × ℕ := (msgs6 sh).getD (p - 1) (0, 0)
-
 /-- The scan's targets `0 … nCh6 − 1`: `q₀` and one per message. -/
 def nCh6 (sh : Shape) : ℕ := (msgs6 sh).length + 1
-
 /-- **The query of chain position `p`**, the previous answer being `a`. -/
 def fsQ6 (sh : Shape) (π : Proof) (p : ℕ) (a : Digest) : ByteArray :=
   if p = 0 then Lvm.FS.toQ V.q06 else digestBytes a ++ π.extract (msg6 sh p).1 ((msg6 sh p).1 + (msg6 sh p).2)
-
 /-- A message is lane-aligned, inside π and its query within `queryCap`. -/
 def msgOk6 (sh : Shape) (m : ℕ × ℕ) : Bool :=
   m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ piLenOf sh && 32 + m.2 ≤ queryCap
-
 /-- **The static facts of the chain** at a shape. -/
 structure ChainOK6 (sh : Shape) : Prop where
   msgs : (msgs6 sh).all (msgOk6 sh) = true
   nCh : nCh6 sh < 2 ^ 11
   pz : piLenOf sh < 2 ^ 32
-
 /-! ## The table and the seed block -/
-
 /-- One table entry: `tl`, the tape word of the message, two unused words (`q₀`: `tl = 7`). -/
 def tabEnt6 (sh : Shape) (p : ℕ) : List Word :=
   if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msg6 sh p).2), toWord (5 + (msg6 sh p).1 / 8), 0, 0]
-
 /-- **The table**: entries `0 … nCh6`. -/
 def tab6 (sh : Shape) : List Word := (List.range (nCh6 sh + 1)).flatMap (tabEnt6 sh)
-
 /-- `q₀`'s packed word (FORMAT6 §3: `"lvm6/1"`, 0). -/
 def q06W : Word := toWord (ofLE V.q06)
-
 /-- **The seed block**: `H[0] := q₀`'s word. -/
 def sd6 : XIR := .seq (.blk [.const rAd4 (toWord hB), .const rKd q06W]) (.store rAd4 rKd)
-
 /-- **The chain program** at a shape. -/
 def chain6 (sh : Shape) : XIR := chainIR (posL (piLenOf sh)) (nCh6 sh) (tab6 sh) sd6
-
 theorem q06W_eq : (packBytes (Lvm.FS.toQ V.q06).data.toList).getD 0 0 = q06W := by decide
-
 theorem wf_sd6 : WF sd6 := by
   refine ⟨fun p hp => ?_, show rAd4 ≠ cTmp by decide⟩
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
   rcases hp with rfl | rfl <;> simp only [Prim.dst, rAd4, rKd] <;> omega
-
 theorem nw_sd6 (r : ℕ) (h1 : r ≠ rAd4) (h2 : r ≠ rKd) (h3 : r ≠ cTmp) : ¬ Writes sd6 r := by
   rintro (⟨p, hp, he⟩ | he)
   · simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
@@ -132,7 +104,6 @@ theorem nw_sd6 (r : ℕ) (h1 : r ≠ rAd4) (h2 : r ≠ rKd) (h3 : r ≠ cTmp) : 
     · exact h1 he.symm
     · exact h2 he.symm
   · exact h3 he
-
 theorem seedOK_sd6 (I : Array Word) : SeedOK sd6 I (Lvm.FS.toQ V.q06) := by
   refine ⟨wf_sd6, nw_sd6 _ (by decide) (by decide) (by decide), fun s hM hsz => ?_⟩
   rw [show sd6 = .seq (.blk [.const rAd4 (toWord hB), .const rKd q06W]) (.store rAd4 rKd) from rfl,
@@ -167,22 +138,17 @@ theorem seedOK_sd6 (I : Array Word) : SeedOK sd6 I (Lvm.FS.toQ V.q06) := by
   · simp only [regs] at hy
     rw [st _ (by simp only [cTmp]; omega), if_neg (by omega),
       f1 _ (by simp only [rAd4]; omega) (by simp only [rKd]; omega)]
-
 /-! ## The table realises the targets -/
-
 theorem tabEnt6_length (sh : Shape) (p : ℕ) : (tabEnt6 sh p).length = 4 := by unfold tabEnt6; split <;> rfl
-
 theorem tab6_length (sh : Shape) : (tab6 sh).length = 4 * (nCh6 sh + 1) := by
   have h : ∀ n : ℕ, ((List.range n).flatMap (tabEnt6 sh)).length = 4 * n := fun n => by
     rw [List.length_flatMap]
     simp only [tabEnt6_length, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
     ring
   exact h _
-
 theorem tab6_getD (sh : Shape) {p k : ℕ} (hp : p ≤ nCh6 sh) (hk : k < 4) :
     (tab6 sh).getD (4 * p + k) 0 = (tabEnt6 sh p).getD k 0 :=
   getD_flatMap4 (tabEnt6 sh) (tabEnt6_length sh) _ p k (by omega) hk
-
 theorem msg6_ok (sh : Shape) (hok : ChainOK6 sh) {p : ℕ} (hp0 : 0 < p) (hpN : p < nCh6 sh) :
     (msg6 sh p).1 % 8 = 0 ∧ (msg6 sh p).2 % 8 = 0 ∧ (msg6 sh p).1 + (msg6 sh p).2 ≤ piLenOf sh ∧
       32 + (msg6 sh p).2 ≤ queryCap := by
@@ -191,7 +157,6 @@ theorem msg6_ok (sh : Shape) (hok : ChainOK6 sh) {p : ℕ} (hp0 : 0 < p) (hpN : 
   rw [msg6, List.getD_eq_getElem _ _ hl]
   simp only [msgOk6, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
-
 theorem msg6_cap (sh : Shape) (hok : ChainOK6 sh) (p : ℕ) : 32 + (msg6 sh p).2 ≤ queryCap := by
   rw [msg6]
   by_cases h : p - 1 < (msgs6 sh).length
@@ -200,13 +165,11 @@ theorem msg6_cap (sh : Shape) (hok : ChainOK6 sh) (p : ℕ) : 32 + (msg6 sh p).2
     simp only [msgOk6, Bool.and_eq_true, decide_eq_true_eq] at h'
     exact h'.2
   · rw [List.getD_eq_default _ _ (by omega)]; decide
-
 theorem fsQ6_data (sh : Shape) {π : Proof} (p : ℕ) (hp0 : 0 < p) (d : Digest) :
     (fsQ6 sh π p d).data.toList =
       d.toList ++ (π.extract (msg6 sh p).1 ((msg6 sh p).1 + (msg6 sh p).2)).data.toList := by
   rw [fsQ6, if_neg (by omega), ByteArray.data_append, Array.toList_append]
   rfl
-
 /-- Every query after `q₀` carries its state. -/
 theorem stateIn_fsQ6 (sh : Shape) (hok : ChainOK6 sh) (π : Proof) {p : ℕ} (hp0 : 0 < p) (d : Digest) :
     stateIn (fsQ6 sh π p d) = some d := by
@@ -224,7 +187,6 @@ theorem stateIn_fsQ6 (sh : Shape) (hok : ChainOK6 sh) (π : Proof) {p : ℕ} (hp
   refine congrArg some (Vector.ext fun i hi => ?_)
   rw [Vector.getElem_ofFn, List.getD_eq_getElem _ _ (by omega), List.getElem_of_eq hd,
     List.getElem_append_left (by simp; omega), Vector.getElem_toList]
-
 /-- **The table realises the chain's targets** on every proof of the shape's size. -/
 theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : π.size = piLenOf sh) :
     TabW (extractorInput c π L).toArray (fsQ6 sh π) (nCh6 sh) (tab6 sh) := by
@@ -262,9 +224,7 @@ theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Lo
         show 5 + 8 * a / 8 + (j - 4) = 5 + (a + (j - 4)) by omega,
         tape_getD_proof c π L (by rw [hs]; omega), ← List.getD_eq_getElem _ 0,
         extract_words π (by rw [hs]; omega) (by omega)]
-
 /-! ## The scan at a shape -/
-
 /-- **`chain6_sem`**: on a proof of the shape's size and a log with no state hit, the scan's answers at
 `ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
 theorem chain6_sem (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log)
@@ -287,29 +247,21 @@ theorem chain6_sem (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L
   have hg : (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).2.2.getD p default = a := by
     rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
   rw [chain6, hans p hpl m hm, hg]
-
 theorem cost_sd6 (t : ℕ) : cost sd6 t = 8 := rfl
-
 /-- **The chain's exact cost.** -/
 theorem cost_chain6 (sh : Shape) (t : ℕ) :
     cost (chain6 sh) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 := by
   rw [chain6, cost_chainIR, tab6_length]; ring
-
 /-! ## `P18` -/
-
 /-! ## `P17` (PORT17 X1; over L1's schedule memo) -/
-
 /-- **The chain's static facts at `P17`.** -/
 theorem chainOK6_P17 : ChainOK6 P17 := by
   refine ⟨?_, ?_, ?_⟩
   · unfold msgs6 msgOk6; rw [piLen_P17, sched6_P17_eq]; decide +kernel
   · unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
   · rw [piLen_P17]; decide
-
 /-- The chain has 1,057 targets at `P17` = P17S (C4″) (H7; the old P17's 1,055). -/
-theorem nCh6_P17 : nCh6 P17 = 1057 := by
+theorem nCh6_P17 : nCh6 P17 = 1043 := by
   unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
-
 theorem contig6_P17 : contigAux (sched6 P17) 0 = true := by rw [sched6_P17_eq]; decide +kernel
-
 end Lvm6.X

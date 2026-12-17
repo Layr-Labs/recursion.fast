@@ -1,11 +1,6 @@
--- New for lvm6 K1: the sponge batch (`FORMAT6.md` §6.3, §T) in the doom calculus: season 1's caller
--- (`r`, the 25 scalars) around the v6 core (`kHead6 (h-4) 25`, `spongeEnd6`), statement
--- `SpongeSpecStmt` (frozen in `Lvm6KStmt`).
 import Lvm6KHead
-
 /-!
 # The sponge batch
-
 * the sponge end's ten plain rounds as one family `FeSp` (season 1's four instance rounds `FlF`, then
   its six slot rounds `FsF`): `FeSp_plain`, `FeSp_nil`;
 * the end's weight in closed form: `drop_eq_getD` (the segment point), `spWt_eq` (`spWt` is season
@@ -15,11 +10,8 @@ import Lvm6KHead
   `r`, the 25 scalars, the core);
 * **`spongeSpec6`**: `SpongeSpecStmt h nt` for `5 ≤ h`, `nt ≤ 25`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.K
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (Shape statesOfS laneWord inState RegionValid)
@@ -27,21 +19,15 @@ open Lvm.E2V
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
-
 /-! ## The end's ten rounds as one family -/
-
 section End
-
 variable (P : ℕ)
-
 /-- **The sponge end's family** (ten plain rounds): season 1's instance rounds `FlF` on the first
 four challenges, then its slot rounds `FsF` at the instance point `acc.take 4`. -/
 def FeSp (col : ℕ → K) (claim : KClaim E2) (acc : List E2) : E2 :=
   if acc.length ≤ 4 then FlF P col claim acc else FsF P col claim (acc.take 4) (acc.drop 4)
-
 theorem FeSp_nil (col : ℕ → K) (claim : KClaim E2) : FeSp P col claim [] = FlF P col claim [] := by
   rw [FeSp, ite_eq_left (by simp)]
-
 theorem FeSp_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeF P claim) :
     PlainFamilyF (fun q acc ↦ FeSp P (qk q) claim acc) 2 10 := by
   intro q acc hacc
@@ -69,7 +55,6 @@ theorem FeSp_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim E2) (hsha
     · rw [FeSp, ite_eq_left (by omega), FlF, cubeSumF_full _ h5, List.take_of_length_le (by omega),
         List.drop_eq_nil_of_le (by omega), FsF_nil P (qk q) claim hshape h5]
     · rw [FeSp, ite_eq_right (by omega)]
-
 /-- A point of `P + 1` coordinates, past its first `P`, is its coordinate `P`. -/
 theorem drop_eq_getD {l : List E2} (hl : l.length = P + 1) : l.drop P = [l.getD P 0] := by
   have h1 : (l.drop P).length = 1 := by simp [hl]
@@ -78,7 +63,6 @@ theorem drop_eq_getD {l : List E2} (hl : l.length = P + 1) : l.drop P = [l.getD 
     have : l[P]? = some a := by rw [← Nat.add_zero P, ← List.getElem?_drop, hd]; rfl
     rw [List.getD_eq_getElem?_getD, this]
     rfl
-
 /-- **The sponge end's weight is season 1's slot weight**: `spWt` at `(r'_seg, w, ϱs)` is `W̃_z(ϱs)`
 (`WsF`, slots `25m + ℓ`). -/
 theorem spWt_eq (claim : KClaim E2) (hshape : ClaimShapeF P claim) (slot : List E2) {z : ℕ}
@@ -98,7 +82,6 @@ theorem spWt_eq (claim : KClaim E2) (hshape : ClaimShapeF P claim) (slot : List 
     show (25 * m + l) / 25 - 0 = m by omega, show (25 * m + l) % 25 = l by omega, eqKernelF_getD,
     hd, ite_eq_left (by simp; omega)]
   ring
-
 /-- **The final check** of the sponge end: with true slices at `(λ, r_pack, ϱs)`, the check gives
 the family's last claim. -/
 theorem final_spF (col : ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeF P claim)
@@ -116,13 +99,9 @@ theorem final_spF (col : ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeF P 
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun z hz ↦ ?_)
   have hz' := Finset.mem_range.1 hz
   rw [spWt_eq P claim hshape _ hz', hs.2.2 z hz', slices_eqF P col ha hslot z]
-
 end End
-
 /-! ## The sponge batch in the doom calculus -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β]
-
 open Classical in
 /-- **The sponge end** (`spongeEnd6`, row 10 of §6.3): ten plain rounds (`c = 2`), the 64 slices,
 the check. From doom of the claim after the layers on the inputs `inState` to doom of the slice
@@ -156,7 +135,6 @@ noncomputable def endSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R
       (fun _ hd ↦ ⟨hy, by simp [hy, hshape.2.1]; omega, hd.1, hd.2⟩)
       (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hy hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- What the sponge core leaves: the lengths, and doom of the middle word claim at `(r, ϱm)` and
 the slice claims. -/
 abbrev CorePost (P : ℕ) (sp : β → ℕ → K) (R : β → Prop) (r : List E2) (res : HeadOut × EndOut)
@@ -165,7 +143,6 @@ abbrev CorePost (P : ℕ) (sp : β → ℕ → K) (R : β → Prop) (r : List E2
     res.2.pt.length = P + 4 + 6 ∧ res.2.s.length = 64 ∧
     Doomed C (fun q ↦ ColTrue (P + 4 + 6) (sp q) (r ++ res.1.ϱm, res.1.cout) ∧
       SlicesTrue6 (P + 4 + 6) (sp q) res.2.pt res.2.s ∧ R q) hist
-
 open Classical in
 /-- **The sponge core** (`spongeCore6`, rows 6–10 of §6.3): `headSpec` on the inputs `inState`
 (segment 1's lanes are slots `25 + ℓ`), then `endSpec`. Lead `0`; the follower's `T` after the
@@ -193,17 +170,14 @@ noncomputable def coreSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (
       (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hh ⟨hp.1, hp.2.1, hp.2.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl
     le_rfl
-
 theorem spCaller6_eq (P : ℕ) :
     spCaller6 (P + 4) = (e2Samples gC1 (P + 3 + 1) >>= fun r ↦ e2Reads (24 + 1) >>= fun v ↦
       spongeCore6 P r v >>= fun res ↦ pure (r, v, res)) := by
   rw [spCaller6, Nat.add_sub_cancel]
-
 /-- What the sponge caller leaves (`SpongeSpecStmt`'s postcondition). -/
 abbrev SpPost (h nt : ℕ) (sp : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) (out : SpOut)
     (hist : List Ev) : Prop :=
   SpongeShape h out ∧ Doomed C (fun q ↦ SpongeClaims h nt (sp q) (Y q) out ∧ R q) hist
-
 open Classical in
 /-- **The sponge caller** (`spCaller6 (P + 4)`): `r` (season 1's zero test of `callDeltaF`,
 `c = 1`), the 25 scalars, the core. Lead `0`; the follower's `T` after the slices. -/
@@ -237,7 +211,6 @@ noncomputable def spongeSpecW (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
         (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hv hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hr hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- **The sponge caller** (`SpongeSpecStmt`): `spCaller6 h` with `nt ≤ 25` tied lanes, from doom of
 season 1's sponge relation and `R` to doom of the claims it leaves and `R`; lead `0`, every group
 `≤ εS`, the follower's `T` after the slices. -/
@@ -245,5 +218,4 @@ theorem spongeSpec6 (h nt : ℕ) (hh : 5 ≤ h) (hnt : nt ≤ 25) : SpongeSpecSt
   obtain ⟨P, rfl⟩ : ∃ P, h = P + 4 := ⟨h - 4, by omega⟩
   intro β _ C hst hcard sp Y R T hT
   exact ⟨spongeSpecW hst hcard P nt hnt sp Y R hT⟩
-
 end Lvm6.K

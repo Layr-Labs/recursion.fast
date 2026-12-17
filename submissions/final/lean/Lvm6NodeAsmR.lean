@@ -1,15 +1,9 @@
--- New for lvm6 (WP NODE5b, RV4 M2). `ReaddOk` of the deployed instance: every `readd` instance of `Ti.Q` reads its
--- cell. A static (QLT) read by the layout's alias target (season 1's `readdOk_of_chkL`, static branch); a cap read by
--- the mini-bus (MBT's `mbRead_seeded6`, the bus half) and the stream cells (the seed half). The run-time part is one
--- pass over the program's template rows (`readdChk6B`), per `readd` row its iterations; no `Φ_Q` entry is expanded.
 import Lvm6NodeMbR
 import Lvm6NodeAsmChk
 import Lvm6NodeTi
 import LvmE2TWiring
-
 /-!
 # `ReaddOk` from the mini-bus and the alias targets (WP NODE5b, RV4 M2)
-
 * **`readdChk6B Ti`** (run time): for every `readd` template row of `Ti.Q` (one pass over the blocks' templates), at
   every iteration `jf`:
   - the layout aliases the row (`CSrc.alias tgt`): target `e = tgt[jf]` an existing cell, `e` and the result cell
@@ -23,45 +17,33 @@ import LvmE2TWiring
 * **`nonReadd_of_tgoodE`**: the non-`readd` rows hold on a good pair's memory without `ReaddOk`
   (`rowDef_of_wiringX`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Asm
-
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Typed LeanVM.Protocol
 open Lvm6.Ty (TInst6 TGoodE NoE3 wiringRelE_iff)
 open Lvm6.Ty.TInst6 (comCell)
 open Lvm6.Node.Mb
-
 /-! ## Soundness -/
-
 /-- **The non-`readd` rows hold** on a memory. -/
 def NonReaddHolds (Q : Program) (M : Mem) : Prop :=
   ∀ i ∈ Q.insts, (∀ lo m, i.row.op ≠ .readd lo m) → Q.RowDef M i
-
 /-- `zipIdx`'s `all` at an index. -/
 theorem all_zipIdx6 {α : Type} {l : List α} {f : α × ℕ → Bool} (h : l.zipIdx.all f = true) {i : ℕ}
     (hi : i < l.length) : f (l[i], i) = true :=
   List.all_eq_true.mp h _ (List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi))
-
 theorem memOf_k6 (lay : Lay) (z : ℕ → FK) (n : ℕ) : (memOf lay z).k n = (lay.cst? n).getD (z (lay.wordK n)) := rfl
-
 theorem memOf_cst6 (lay : Lay) (z : ℕ → FK) {n : ℕ} {v : FK} (h : lay.cst? n = some v) : (memOf lay z).k n = v := by
   rw [memOf_k6, h, Option.getD_some]
-
 theorem cells_ge_nInK6 (Q : Program) : Q.nInK ≤ Q.cells .K := by
   simp only [Program.cells, Program.start, Program.nIn]; omega
-
 section
 variable (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (qm : Column L.nuMain) (qr : Column L.nuRec)
-
 /-- A committed cell's value is its word's `C_main` cell. -/
 theorem comVal {n : ℕ} (hc : Ti.lay.cst? n = none) (hs : Ti.src? (Ti.lay.wordK n) = some .com) :
     (memOf Ti.lay (Ti.zOf L pw qm qr)).k n = FK.ofBF64 (comCell L qm qr false (Ti.comW (Ti.lay.wordK n))) := by
   rw [memOf_k6, hc, Option.getD_none]
   unfold TInst6.zOf
   rw [hs]
-
 /-- **`ReaddOk` from the check** (generic in the instance, the read tables' words and the pair): with the cap read
 rows reading seeds (`hbus`, `mbRead_seeded6`'s conclusion), the seeds' cells holding their stack words (`hseed`) and
 the non-`readd` rows (`hlin`), every `readd` instance has its `RowDef`. -/
@@ -167,14 +149,11 @@ theorem readdOk_of_chk6 (P : MbPar) (wa wv : ℕ → ℕ) (hT : Ti.mbT = mbTOf6 
     obtain ⟨hlt, hse⟩ := hseed q hq x' hx'
     refine ⟨_, hlt, ?_, ?_⟩
     · rw [harg, comVal Ti L pw qm qr hca hsa, ha', hAd]
-      -- the round trip by its lemma (KDN: `rfl` made the kernel unfold `FK.x ^ (… seedBlocks6[q] …)`)
       exact (FK.ofBF64_toBF64 _).symm
     · rw [hres]
       show FE.ofK (M.k _) = FE.ofK (M.k _)
       rw [comVal Ti L pw qm qr hcc hsc, hcv', hV, hse]
-
 end
-
 /-- **The non-`readd` rows hold on a good pair's memory** (the wiring relation without `ReaddOk`). -/
 theorem nonReadd_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
     (p : Column L.nuMain × Column L.nuRec) (hwf : Ti.Q.wf = true) (htw : Ti.Q.twinsOk = true)
@@ -186,5 +165,4 @@ theorem nonReadd_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mb
   have hX := (wiringRelT_iff Ti.Q Ti.lay hok.1 _).mp ((wiringRelE_iff hok.1 hE3).mp hg.1)
   intro i hi hnr
   exact (rowDef_of_wiringX Ti.Q Ti.lay _ hwf htw hok.1 hone hX hi fun lo m h ↦ absurd h (hnr lo m)).1
-
 end Lvm6.Node.Asm

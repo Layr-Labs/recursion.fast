@@ -1,37 +1,26 @@
--- New for lvm6 (WP CA). From `qsig6_sound`'s cell facts to the trace-level `ChildHdr6` on the stream's
--- decoded trace (season 1's `hdrBridgeS`, re-done on `decode6` instead of the reassembled proof).
 import Lvm6QSig
-
 /-!
 # The child's header, from cells to the trace (CA-3)
-
 **`childHdr6_of_cells`**: if the stream cells from `sb` hold the stream words, the header copy's facts
 hold (`hdrCopy6_spec`) and season 1's `ChildOkS` holds on the copy, then the decoded trace's `HDR`
 passes `ChildHdr6` for the statement in the cells `I.cL`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Q
-
 open RecursionFast Lvm Lvm.Loop Lvm.Replay Lvm.QLink Lvm.QSig Lvm.Wots
-
 /-- Entry 0 (`q₀`) takes the stream's bytes 1–47. -/
 theorem slen1 {P : List PE6} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length) :
     slenS ((P.map PE6.len).take 1) = 47 := by
   cases P with
   | nil => simp at hP
   | cons e es => simp only [List.getD_cons_zero] at h0; simp [slenS, h0]
-
 theorem lens1 {P : List PE6} (hP : 2 ≤ P.length) : (P.map PE6.len).getD 1 0 = (P.getD 1 default).len := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem (by omega)]
   simp
-
 theorem seed_entry {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length) :
     (decode6 P ws).getD 1 dflt = entryAt (wordsBytes ws) 48 (P.getD 1 default).len := by
   rw [decode6, readEntries_getD _ _ _ _ (by simp; omega), slen1 h0 hP, lens1 hP]
-
 /-- Byte `j` of the seed's `HDR` is stream byte `88 + j` (the seed's query starts at byte 56; FORMAT6
 v2.5: `HDR` follows `a₀`). -/
 theorem hdr_getD {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length)
@@ -41,7 +30,6 @@ theorem hdr_getD {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 
     List.getElem?_take, if_pos hj, List.getElem?_drop, ← List.getD_eq_getElem?_getD]
   congr 1
   omega
-
 /-- Eight bytes of a word, read back little-endian. -/
 theorem le8_word (x : ℕ) (hx : x < 2 ^ 64) :
     ((List.range 8).map fun t => (x / 256 ^ t % 256).toUInt8.toNat * 2 ^ (8 * t)).sum = x := by
@@ -50,9 +38,7 @@ theorem le8_word (x : ℕ) (hx : x < 2 ^ 64) :
     List.sum_cons, List.sum_nil, List.map_append, List.sum_append, e]
   norm_num
   omega
-
 theorem lw_lt64 (ws : List Word) (j : ℕ) : lw ws j < 2 ^ 64 := (ws.getD j 0).isLt
-
 /-- `HDR` word `k` read little-endian is stream word `hdrW k`. -/
 theorem le8_hdr {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length)
     {k : ℕ} (hk : 32 + 8 * k + 8 ≤ (P.getD 1 default).len) :
@@ -65,7 +51,6 @@ theorem le8_hdr {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 7
   have ht8 := List.mem_range.mp ht
   rw [hdr_getD h0 hP (by omega), show 88 + (8 * k + t) = 8 * hdrW k + t by simp [hdrW, seedW]; omega,
     byte_of_lane ws _ _ ht8]
-
 /-- `HDR` bytes `8k … 8k + 31` as a digest are the four stream words from `hdrW k`, as `digAt` reads
 them from cells holding the words. -/
 theorem dig32_hdr {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length)
@@ -80,7 +65,6 @@ theorem dig32_hdr {P : List PE6} {ws : List Word} (h0 : (P.getD 0 default).len =
     byte_of_lane ws _ _ (Nat.mod_lt _ (by norm_num)), hv _ (by omega), byteW_toNat _ (Nat.mod_lt _ (by norm_num)),
     laneK_val]
   exact toUInt8_mod _
-
 /-- **The child's header passes `V_S`'s checks** (CA-3, trace level), from `qsig6_sound`'s cell facts. -/
 theorem childHdr6_of_cells {P : List PE6} {ws : List Word} {M : Mem} {I : SigIn} {sb : ℕ}
     (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length) (h1 : 152 ≤ (P.getD 1 default).len)
@@ -152,5 +136,4 @@ theorem childHdr6_of_cells {P : List PE6} {ws : List Word} {M : Mem} {I : SigIn}
     rw [← hc]; exact hz (by rw [hb]; exact h0')
   · rw [← hv, hvk]
   · rw [hst, hb, hn, hh, hc]
-
 end Lvm6.Q

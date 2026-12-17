@@ -1,15 +1,8 @@
--- New for lvm6 (WP W1, first slice). The fold rounds of one WHIR level as a specification of the
--- verifier language (season 1's `Spec` calculus), after leanVM `formal/lean_vm/LeanVM/Protocol/Whir/
--- Sound/{Folds,FoldRoundCwyz}.lean` @ fdb317982: four scalars `u₀, w, c₀, c₁`, then the pair
--- `(α, β)` as one ground group (`I.grp g 1`; F1's `grp6` when deployed, `Lvm6WhirE2`) in place of leanVM's
--- `grind` + two draws; the doom is the descent invariant `TViol` of `Lvm6WhirTuple`.
 import Lvm6WhirTuple
 import Lvm6WhirGround
 import Lvm6Params
-
 /-!
 # The fold rounds of a level (W1)
-
 * `Rnd F`: a round's message `(u₀, w, c₀, c₁)` and challenges `(α, β)`.
 * `roundP I g`: the round's program: four reads (`readF`), a group of two values (`I.grp g 1`).
 * `RoundPar`, `RoundOK q n d p`: a round's threshold `A`, CWYZ26 witness `(m, D, B)` and escape
@@ -22,34 +15,25 @@ import Lvm6Params
 * `roundOK_of_foldRoundOK`: PARAM's `foldRoundOK` (leanVM's bodies) gives `RoundOK` at
   `q = 2^128`, `N = budget · 2^128` (M1's `foldRoundOK_sound`; `params_foldRoundOK` is `rfl`).
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner
 open scoped ENNReal
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (I : ChalIface F)
-
 /-! ## Reads -/
-
 /-- One scalar, read as a value of `F`. -/
 def readF : VerifierProgram F := VerifierProgram.readScalar >>= fun x ↦ pure (I.rd x)
-
 /-- `k` scalars. -/
 def readFs : ℕ → VerifierProgram (List F)
   | 0 => pure []
   | k + 1 => readF I >>= fun x ↦ readFs k >>= fun xs ↦ pure (x :: xs)
-
 variable {εmax : ℝ≥0∞}
-
 /-- A read keeps an invariant of the commitments. -/
 noncomputable def readFSpec {Inv : List (ℕ × ℕ × Word) → Prop} {T : ℝ≥0∞} (hT : T ≤ εmax) :
     Spec (readF I) (fun h ↦ Inv (commits h)) (fun _ h ↦ Inv (commits h)) εmax 0 T :=
   (Spec.readE (Post := fun _ h ↦ Inv (commits h))
       (fun h₀ x hI ↦ by rwa [commits_append_read]) hT).bind' fun x ↦
     Spec.ret (Post := fun (_ : F) h ↦ Inv (commits h)) (I.rd x)
-
 /-- Reads keep an invariant of the commitments. -/
 noncomputable def readFsSpec {Inv : List (ℕ × ℕ × Word) → Prop} {T : ℝ≥0∞} (hT : T ≤ εmax)
     (h0 : (0 : ℝ≥0∞) ≤ εmax) :
@@ -64,9 +48,7 @@ noncomputable def readFsSpec {Inv : List (ℕ × ℕ × Word) → Prop} {T : ℝ
     split_ifs
     · exact hT
     · exact h0
-
 /-! ## One round -/
-
 /-- A fold round's message and challenges. -/
 structure Rnd (F : Type) where
   u₀ : F
@@ -75,14 +57,11 @@ structure Rnd (F : Type) where
   c₁ : F
   α : F
   β : F
-
 instance : Inhabited (Rnd F) := ⟨⟨0, 0, 0, 0, 0, 0⟩⟩
-
 /-- **A fold round**: `u₀, w, c₀, c₁`, then `(α, β)` as one ground group of `g` bits. -/
 def roundP (g : ℕ) : VerifierProgram (Rnd F) :=
   readF I >>= fun u₀ ↦ readF I >>= fun w ↦ readF I >>= fun c₀ ↦ readF I >>= fun c₁ ↦
     I.grp g 1 >>= fun v ↦ pure ⟨u₀, w, c₀, c₁, v.getD 0 0, v.getD 1 0⟩
-
 /-- A round's parameters: threshold, CWYZ26 witness, escape numerator. -/
 structure RoundPar where
   A : ℕ
@@ -90,25 +69,20 @@ structure RoundPar where
   D : ℕ
   Bb : ℕ
   N : ℕ
-
 /-- The round's hypotheses at field size `q`, `n` columns and degree `d`. -/
 def RoundOK (q n d : ℕ) (p : RoundPar) : Prop :=
   n * d < (p.A - 1) * (p.A - 1) ∧ Admissible n d p.A p.mm p.D p.Bb ∧
     nAff q n d p.A p.mm p.D p.Bb + 2 * jl n (p.A - 1) d * (q : ℚ) ≤ p.N
-
 /-- The ground pair's escape: `2^-g · N / |F|²`. -/
 noncomputable def eRound (F : Type) [Fintype F] (g : ℕ) (p : RoundPar) : ℝ≥0∞ :=
   (2 : ℝ≥0∞)⁻¹ ^ g * (p.N : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ^ 2
-
 variable {n m : ℕ} (dom : Fin n ↪ F)
-
 /-- The doom after a round, for the round `r`. -/
 def roundPost (Qf : List (ℕ × ℕ × Word) → Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F)
     (A d : ℕ) (B : List (ℕ × ℕ × Word) → Tup F (m + 1) → Prop) (r : Rnd F)
     (cs : List (ℕ × ℕ × Word)) : Prop :=
   TViol dom (foldQ dom r.α r.β (Qf cs)) (foldFn W r.α) (foldClaim σ r.α r.β r.u₀ r.w r.c₀ r.c₁) A d
     (pullT dom (Qf cs) A d r.α r.β (B cs))
-
 open Classical in
 /-- The round's bad pairs are at most `N`. -/
 theorem card_roundBad_le {d : ℕ} {p : RoundPar} (hp : RoundOK (Fintype.card F) n d p)
@@ -133,7 +107,6 @@ theorem card_roundBad_le {d : ℕ} {p : RoundPar} (hp : RoundOK (Fintype.card F)
       · exact huv.1
       · exact huv.2
   exact_mod_cast (Nat.cast_le.mpr hinj).trans hN
-
 /-- One fold round, framed by an invariant `J` of the commitments (the rounds commit nothing). -/
 noncomputable def roundSpecJ (J : List (ℕ × ℕ × Word) → Prop) (g : ℕ) (hg : g ≤ I.gmax) {d : ℕ}
     {p : RoundPar} (hp : RoundOK (Fintype.card F) n d p) (he : eRound F g p < 1)
@@ -164,7 +137,6 @@ noncomputable def roundSpecJ (J : List (ℕ × ℕ × Word) → Prop) (g : ℕ) 
   · exact (Spec.ret (Post := fun r h ↦ J (commits h) ∧ roundPost dom Qf W σ p.A d B r (commits h))
       ⟨u₀, w, c₀, c₁, v.getD 0 0, v.getD 1 0⟩).mono (fun h hG ↦ hG) (fun _ _ h ↦ h) le_rfl le_rfl
       le_rfl
-
 /-- **One fold round** (BLUEPRINT T3 in the doom calculus): from the descent invariant at
 `A − 1`, the round returns `r` with the invariant at `A` for the fold by `(r.α, r.β)`, the folded
 weight, the claim `foldClaim`, and `B` pulled back; the ground pair escapes within
@@ -177,31 +149,25 @@ noncomputable def roundSpec (g : ℕ) (hg : g ≤ I.gmax) {d : ℕ} {p : RoundPa
       (fun r h ↦ roundPost dom Qf W σ p.A d B r (commits h)) εmax 0 0 :=
   (roundSpecJ I dom (fun _ ↦ True) g hg hp he heT Qf W σ B).mono (fun _ h ↦ ⟨trivial, h⟩)
     (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
-
 /-! ## The rounds of a level -/
-
 /-- `j` fold rounds. -/
 def roundsP (g : ℕ) : ℕ → VerifierProgram (List (Rnd F))
   | 0 => pure []
   | j + 1 => roundP I g >>= fun r ↦ roundsP g j >>= fun rs ↦ pure (r :: rs)
-
 /-- The word folded by `j` rounds, first round first. -/
 def foldsQ : (j : ℕ) → List (Rnd F) → Wd F n (m + j) → Wd F n m
   | 0, _, Q => Q
   | j + 1, rs, Q => foldsQ j rs.tail (foldQ dom (rs.headD default).α (rs.headD default).β Q)
-
 /-- The weight folded by `j` rounds. -/
 noncomputable def foldsW : (j : ℕ) → List (Rnd F) → (Tup F (m + j) →ₗ[F] F) → (Tup F m →ₗ[F] F)
   | 0, _, W => W
   | j + 1, rs, W => foldsW j rs.tail (foldFn W (rs.headD default).α)
-
 /-- The claim after `j` rounds. -/
 def foldsC : (j : ℕ) → List (Rnd F) → F → F
   | 0, _, σ => σ
   | j + 1, rs, σ =>
     let r := rs.headD default
     foldsC j rs.tail (foldClaim σ r.α r.β r.u₀ r.w r.c₀ r.c₁)
-
 /-- The predicate pulled back through `j` rounds, round `t` at threshold `Ar t`. -/
 def pulls (Ar : ℕ → ℕ) (d : ℕ) : (t j : ℕ) → List (Rnd F) → Wd F n (m + j) →
     (Tup F (m + j) → Prop) → Tup F m → Prop
@@ -209,19 +175,16 @@ def pulls (Ar : ℕ → ℕ) (d : ℕ) : (t j : ℕ) → List (Rnd F) → Wd F n
   | t, j + 1, rs, Q, B =>
     let r := rs.headD default
     pulls Ar d (t + 1) j rs.tail (foldQ dom r.α r.β Q) (pullT dom Q (Ar t) d r.α r.β B)
-
 /-- The threshold after `j` rounds from `a`, round `t` producing `Ar t`. -/
 def aOut (Ar : ℕ → ℕ) : ℕ → ℕ → ℕ → ℕ
   | a, _, 0 => a
   | _, t, j + 1 => aOut Ar (Ar t) (t + 1) j
-
 /-- The doom after `j` rounds. -/
 def roundsPost (par : ℕ → RoundPar) (d : ℕ) (j t : ℕ) (Qf : List (ℕ × ℕ × Word) → Wd F n (m + j))
     (W : Tup F (m + j) →ₗ[F] F) (σ : F) (a : ℕ) (B : List (ℕ × ℕ × Word) → Tup F (m + j) → Prop)
     (rs : List (Rnd F)) (cs : List (ℕ × ℕ × Word)) : Prop :=
   TViol dom (foldsQ dom j rs (Qf cs)) (foldsW j rs W) (foldsC j rs σ) (aOut (fun s ↦ (par s).A) a t j) d
     (pulls dom (fun s ↦ (par s).A) d t j rs (Qf cs) (B cs))
-
 /-- The fold rounds of a level, framed by an invariant `J` of the commitments. Only the rounds run,
 `s ∈ [t, t + j)`, carry hypotheses. -/
 noncomputable def roundsSpecJ (J : List (ℕ × ℕ × Word) → Prop) (g : ℕ) (hg : g ≤ I.gmax) {d : ℕ}
@@ -254,7 +217,6 @@ noncomputable def roundsSpecJ (J : List (ℕ × ℕ × Word) → Prop) (g : ℕ)
         Spec.ret (Post := fun rs h ↦ J (commits h) ∧
             roundsPost dom par d (j + 1) t Qf W σ a B rs (commits h))
           (r :: rs) |>.mono (fun _ hv ↦ hv) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **The fold rounds of a level**: `j` rounds from round index `t`, each round `s ∈ [t, t + j)` at
 `par s` (`RoundOK`, escape `eRound g (par s) ≤ εmax`), thresholds chained; from `TViol` at
 `a ≤ A_t − 1` to `TViol` at `aOut` for the folded word, weight and claim, with the predicate pulled
@@ -271,12 +233,9 @@ noncomputable def roundsSpec (g : ℕ) (hg : g ≤ I.gmax) {d : ℕ} (par : ℕ 
       (fun rs h ↦ roundsPost dom par d j t Qf W σ a B rs (commits h)) εmax 0 0 :=
   (roundsSpecJ I dom (fun _ ↦ True) g hg par j t hpar he heT hchain Qf W σ a ha B).mono
     (fun _ h ↦ ⟨trivial, h⟩) (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
-
 /-! ## PARAM's round check -/
-
 /-- PARAM's `foldRoundOK` is M1's (leanVM's body, both). -/
 theorem params_foldRoundOK : Lvm6.Params.foldRoundOK = foldRoundOK := rfl
-
 /-- **A round of PARAM's table gives `RoundOK`** at `q = 2^128`, with numerator `budget · 2^128`. -/
 theorem roundOK_of_foldRoundOK {κ R k Aend j mm D Bb budget : ℕ}
     (h : Lvm6.Params.foldRoundOK κ R k Aend j mm D Bb budget = true) :
@@ -297,5 +256,4 @@ theorem roundOK_of_foldRoundOK {κ R k Aend j mm D Bb budget : ℕ}
   have e2 : (budget : ℚ) * (2 ^ 128) ^ 2 / 2 ^ 128 = budget * 2 ^ 128 := by field_simp
   rw [e1, e2] at this
   exact_mod_cast this
-
 end Lvm6.Whir

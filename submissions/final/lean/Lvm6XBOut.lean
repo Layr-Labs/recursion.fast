@@ -1,13 +1,6 @@
--- New for H6 (L2, shape B = the pure-node final proof): the extractor's output stage for shape B. Both children of
--- step 16's proof are signed `P17` SNARKs whose stream windows sit in the decoded stack's slots 14 (`STREAM A`, the
--- previous step's node proof) and 15 (`STREAM B`, the fresh leaf-mode proof of `L_16`). Each window has `P17`'s
--- stream format (FORMAT6 v2 §T: the trace's lanes from the slot's base, `σ` at `+2^17`), so each child is read with
--- `P17`'s `leftOf6 lensD leafLsD`. No leaf data is output.
 import Lvm6XFront
-
 /-!
 # The node witness of shape B
-
 * **`tBA`, `sBA`, `tBB`, `sBB`**: the two windows' bases in the decoded stack (`colB6 + 14·2^18`, `+ 2^17`;
   `colB6 + 15·2^18`, `+ 2^17`).
 * **`childB q k`** `= leftOf6 lensD leafLsD (stW q) (k·2^18) (k·2^18 + 2^17)`: the signed child in slot `k`.
@@ -20,37 +13,27 @@ import Lvm6XFront
 * **`witWords_witOfB_length`**: the witness takes `9 + 2·(the P17 child's words)` output words (well within
   `outCap`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm Lvm.X
 open Lvm6.X
-
 /-! ## The layout -/
-
 /-- `STREAM A`'s base: slot 14 of the decoded stack. -/ def tBA : ℕ := 70778880
 /-- Child A's `σ` base (`tBA + 2^17`). -/ def sBA : ℕ := 70909952
 /-- `STREAM B`'s base: slot 15 of the decoded stack. -/ def tBB : ℕ := 71041024
 /-- Child B's `σ` base (`tBB + 2^17`). -/ def sBB : ℕ := 71172096
-
 theorem tBA_eq : tBA = colB6 + 14 * stride6 := rfl
 theorem sBA_eq : sBA = tBA + 2 ^ 17 := rfl
 theorem tBB_eq : tBB = colB6 + 15 * stride6 := rfl
 theorem sBB_eq : sBB = tBB + 2 ^ 17 := rfl
-
 /-! ## The witness of a stack -/
-
 /-- **The signed child in slot `k`** of a stack: the proof its stream's trace spells, the trace, `σ` at `+2^17`. -/
 def childB (q : Stack) (k : ℕ) : Signed :=
   leftOf6 lensD leafLsD (stW q) (k * stride6) (k * stride6 + 2 ^ 17)
-
 /-- **The shape-B witness of a stack**: the node of the header's child statement `c'` (child A, slot 14) and the leaf
 statement `leafStmt h n` (child B, slot 15). -/
 def witOfB (x : Hdr) (q : Stack) : Wit :=
   .node x.c' (leafStmt x.h x.n.toNat) (childB q 14) (childB q 15)
-
 /-- **Every window's child fits the output format** (`childFits6`'s proof at any window). -/
 theorem leftOf6_fits (W : ℕ → Word) (tB sB : ℕ) : (leftOf6 lensD leafLsD W tB sB).Fits := by
   unfold leftOf6 Signed.Fits
@@ -69,35 +52,27 @@ theorem leftOf6_fits (W : ℕ → Word) (tB sB : ℕ) : (leftOf6 lensD leafLsD W
     · have := (lensOK _ (walk_snd_mem _ _ x hx)).2
       simp only [entAt, bArr_size, wordsBytes_length, length_wsAt]
       omega
-
 theorem childFitsB (q : Stack) (k : ℕ) : (childB q k).Fits := leftOf6_fits _ _ _
-
 /-- **The shape-B witness fits the output format.** -/
 theorem fits_witOfB (x : Hdr) (q : Stack) : (witOfB x q).Fits := ⟨childFitsB q 14, childFitsB q 15⟩
-
 /-! ## The program -/
-
 /-- **The shape-B node witness's output**: the tag `1`, `c'` (tape words 12–15), `leafStmt h n` (`h` at 8–11, `n`
 at 7), child A from `STREAM A`, child B from `STREAM B`. -/
 def nodeOutIRB : XIR :=
   .seq (emit6IR (toWord 1)) (.seq (tcp6IR 12 4) (.seq (leafStmtIR 8 7)
     (.seq (leftOutIR leftSegD tBA sBA) (leftOutIR leftSegD tBB sBB))))
-
 theorem wf_nodeOutIRB : WF nodeOutIRB :=
   ⟨wf_emit6IR _, wf_tcp6IR _ _, wf_leafStmtIR _ _, wf_leftOutIR _ _ _ (by rw [depth_left]; omega),
     wf_leftOutIR _ _ _ (by rw [depth_left]; omega)⟩
-
 theorem noLoopT_nodeOutIRB : NoLoopT nodeOutIRB :=
   ⟨by simp [emit6IR, NoLoopT], by simp [tcp6IR, tcp6Body, NoLoopT], noLoopT_leafStmtIR _ _, noLoopT_leftOutIR _ _ _,
     noLoopT_leftOutIR _ _ _⟩
-
 /-- **The exact cost.** -/
 theorem cost_nodeOutIRB (t : ℕ) : cost nodeOutIRB t = 9039532 := by
   simp only [nodeOutIRB, cost, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     cost_leafStmtIR, cost_leftOutIR leftSegD _ _ t okX_left, segCost_left,
     toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   norm_num
-
 theorem outs_nodeOutIRB (t : ℕ) : outs nodeOutIRB t ≤ 199762 := by
   have h1 := outs_leftOutIR_le leftSegD tBA sBA t
   have h2 := outs_leftOutIR_le leftSegD tBB sBB t
@@ -105,12 +80,10 @@ theorem outs_nodeOutIRB (t : ℕ) : outs nodeOutIRB t ≤ 199762 := by
   simp only [nodeOutIRB, outs, emit6IR, tcp6IR, tcp6Body, outs_leafStmtIR,
     toNat_toWord (show 4 < 2 ^ 64 by norm_num)]
   omega
-
 theorem sizeIR_nodeOutIRB : sizeIR nodeOutIRB = 43020 := by
   simp only [nodeOutIRB, sizeIR, emit6IR, tcp6IR, tcp6Body, blkSteps, List.length_cons, List.length_nil,
     sizeIR_leafStmtIR, sizeIR_leftOutIR, segSize_left]
   norm_num
-
 set_option maxRecDepth 8000 in
 /-- **`nodeOutIRB_sem`**: on a tape with `n` at word 7, `h` at words 8–11 and `c'` at words 12–15, the program appends
 the node witness's words (both children read off the heap's windows) and writes registers only. -/
@@ -126,29 +99,24 @@ theorem nodeOutIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) (c' h : Digest) 
   have hlo := lensOK
   have hla : 6 + lanesOf lensD ≤ 2 ^ 18 := by rw [lanesD]; norm_num
   simp only [nodeOutIRB, semXIR_seq]
-  -- the tag
   obtain ⟨e1, f1⟩ := emit6IR_sem I s hM (toWord 1)
   have i1 := inv_sem I (wf_emit6IR (toWord 1)) hM
   have g1 : ∀ x, regs ≤ x → rd (semXIR I (emit6IR (toWord 1)) s).M x = rd s.M x :=
     fun x hx => f1 x (by simp only [oW6, regs] at hx ⊢; omega)
   generalize semXIR I (emit6IR (toWord 1)) s = s1 at e1 i1 g1
-  -- `c'`
   obtain ⟨e2, f2, i2, -⟩ := tcp6IR_sem I s1 i1 (a := 12) (n := 4) (by norm_num)
   have g2 : ∀ x, regs ≤ x → rd (semXIR I (tcp6IR 12 4) s1).M x = rd s1.M x :=
     fun x hx => f2 x (by simp only [oW6, regs] at hx ⊢; omega) (by simp only [oP6, regs] at hx ⊢; omega)
       (by simp only [oN6, regs] at hx ⊢; omega) (by simp only [oC6, regs] at hx ⊢; omega)
       (by simp only [cTmp, regs] at hx ⊢; omega)
   generalize semXIR I (tcp6IR 12 4) s1 = s2 at e2 i2 g2
-  -- `L`
   obtain ⟨e3, g3⟩ := leafStmtIR_sem I s2 i2 h n hh hn hn64 (by norm_num) (by norm_num)
   have i3 := inv_sem I (wf_leafStmtIR 8 7) i2
   generalize semXIR I (leafStmtIR 8 7) s2 = s3 at e3 i3 g3
-  -- child A
   obtain ⟨e4, g4, i4⟩ := leftOutIR_sem I s3 i3 (lens := lensD) (leafLs := leafLsD) (tB := tBA) (sB := sBA) hX hD
     segOut_leftSegD hlo (by simp only [regs, tBA]; omega) (by simp only [tBA]; omega)
     (by simp only [regs, sBA]; omega) (by simp only [sBA]; norm_num)
   generalize semXIR I (leftOutIR leftSegD tBA sBA) s3 = s4 at e4 i4 g4
-  -- child B
   obtain ⟨e5, g5, i5⟩ := leftOutIR_sem I s4 i4 (lens := lensD) (leafLs := leafLsD) (tB := tBB) (sB := sBB) hX hD
     segOut_leftSegD hlo (by simp only [regs, tBB]; omega) (by simp only [tBB]; omega)
     (by simp only [regs, sBB]; omega) (by simp only [sBB]; norm_num)
@@ -164,12 +132,9 @@ theorem nodeOutIRB_sem (I : Array Word) (s : St) (hM : Inv s.M) (c' h : Digest) 
       (fun j _ => G4 (sBB + j) (by simp only [regs, sBB]; omega))
   rw [e5, e4, e3, e2, e1, hc]
   simp only [hA, hB, witWords, List.append_assoc, List.cons_append, List.nil_append]
-
 /-! ## From the heap to the witness -/
-
 /-- **The heap holds the stack `q`'s slots 0–15** from `colB6` (the two windows are slots 14 and 15). -/
 def HeapHoldsB (M : Mem) (q : Stack) : Prop := ∀ w < 16 * stride6, rd M (colB6 + w) = stW q w
-
 /-- **The output's witness is the stack's**: on a heap holding `q`'s slots 0–15, the node witness of
 `nodeOutIRB_sem` for the header `x` is `witOfB x q`. -/
 theorem out_witOfB {M : Mem} {q : Stack} (hH : HeapHoldsB M q) (x : Hdr) :
@@ -188,9 +153,7 @@ theorem out_witOfB {M : Mem} {q : Stack} (hH : HeapHoldsB M q) (x : Hdr) :
     · rw [show colB6 + k * stride6 + 2 ^ 17 + j = colB6 + (k * stride6 + 2 ^ 17 + j) by ring,
         hH _ (by simp only [stride6] at *; omega)]
   rw [witOfB, hl 14 (by norm_num) tBA sBA rfl rfl, hl 15 (by norm_num) tBB sBB rfl rfl]
-
 /-- The shape-B witness's words (`decodeWit` reads it back). -/
 theorem decodeWit_witOfB (x : Hdr) (q : Stack) : decodeWit (witWords (witOfB x q)) = some (witOfB x q) :=
   decodeWit_witWords _ (fits_witOfB x q)
-
 end Lvm6.XB

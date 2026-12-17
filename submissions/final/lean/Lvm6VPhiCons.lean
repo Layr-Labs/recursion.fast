@@ -1,11 +1,7 @@
--- New for lvm6 (ST-4, construct, don't check): the class table from rows and any hints, correct for every hint.
 import Lvm6VPhiRows
-
 /-!
 # The class table constructed from the rows (ST-4)
-
 No start-up check: the table is right for **every** hint list, bad hints cost speed only.
-
 * A class hint is accepted at run time when its row range is in order and inside `[0, N)` and its class (template
   of instance `0`, kinds from instances `0` and `1`, `tplOf`) fits (`clsAccB`: `CTpl.okB`, the slot bound, the
   template in bounds); otherwise its rows stay with the rest (`accH`).
@@ -16,18 +12,12 @@ No start-up check: the table is right for **every** hint list, bad hints cost sp
   is one row kind (`rkOf`, entries kept in order), entries brought in bounds by their index (`nrmB`, same `Φ_Q` term).
 * **`ptOfRowsG_eval`**: the table's evaluator is the rows' sum at every point, for every `ρ`, `N`, `H`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
-
 /-! ## Specification -/
-
 /-- An entry with its coefficient negated. -/
 def negQ (q : Q4) : Q4 := (-q.1, q.2)
-
 /-- **A row's difference to the template at instance `j`**: free positions and mismatches give the row's entry
 and the template's negated; leftovers of either list are kept (the template's negated). -/
 def diffZ (k : CTpl) (j : ℕ) : List EntT → List (ℕ × Q4) → List Q4
@@ -36,16 +26,13 @@ def diffZ (k : CTpl) (j : ℕ) : List EntT → List (ℕ × Q4) → List Q4
       diffZ k j es ps
   | es, [] => es.map toQ
   | [], ps => (tAt k j ps).map negQ
-
 /-- The class of a template (its covers singles, exact). -/
 def mkC (h : HCls) (tp : Array (List (ℕ × Q4))) : CTpl :=
   ⟨h.xb, h.a, h.yb, h.bb, h.n, (if h.n ≤ 1 then 0 else Nat.log2 (h.n - 1) + 1), sglCov (tPart tp 0),
     sglCov (tPart tp 1), sglCov (tPart tp 2)⟩
-
 /-- A class is accepted: it fits, its slots stay below `2^20`, its template parts are in bounds. -/
 def clsAccB (k : CTpl) : Bool :=
   k.okB && decide (k.xb + 2 ^ (k.a + k.L) ≤ 2 ^ 20) && k.t0.ents.all bndQ && k.t1.ents.all bndQ && k.t2.ents.all bndQ
-
 /-- The accepted hints from cursor `c`, with their classes and templates. -/
 def accH (ρ : ℕ → List EntT) (N : ℕ) : ℕ → List HCls → List (HCls × CTpl × Array (List (ℕ × Q4)))
   | _, [] => []
@@ -55,38 +42,30 @@ def accH (ρ : ℕ → List EntT) (N : ℕ) : ℕ → List HCls → List (HCls �
       let k := mkC h tp
       if clsAccB k then (h, k, tp) :: accH ρ N (h.g0 + h.n * h.len) hs else accH ρ N c hs
     else accH ρ N c hs
-
 /-- An accepted hint's differences (every instance, every row). -/
 def clsDiff (ρ : ℕ → List EntT) (c : HCls × CTpl × Array (List (ℕ × Q4))) : List Q4 :=
   (List.range c.1.n).flatMap fun j => (List.range c.1.len).flatMap fun t =>
     diffZ c.2.1 j (ρ (c.1.g0 + j * c.1.len + t)) (c.2.2.getD t [])
-
 /-- An entry in bounds with the same index (`gIdx`'s decoding). -/
 def nrmB (q : Q4) : Q4 :=
   if bndQ q then q else
     let i := idxOf q.2.1 q.2.2.1 q.2.2.2
     (q.1, i % 4, i / 4 % 2 ^ 20, i / 4 / 2 ^ 20)
-
 /-- The rest: rows under no accepted hint, then the accepted hints' differences. -/
 def restQ (ρ : ℕ → List EntT) (N : ℕ) (A : List (HCls × CTpl × Array (List (ℕ × Q4)))) : List Q4 :=
   (gaps 0 (A.map (·.1)) N).flatMap (fun p => (List.range' p.1 p.2).flatMap fun g => (ρ g).map toQ) ++
     A.flatMap (clsDiff ρ)
-
 /-- **The class table of rows `ρ g`, `g < N`, from any hints.** -/
 def ptOfRowsG (ρ : ℕ → List EntT) (N : ℕ) (H : Array HCls) : PT :=
   let A := accH ρ N 0 H.toList
   ⟨(A.map (·.2.1)).toArray, sglCov [], #[], #[], #[], #[], rkOf ((restQ ρ N A).map nrmB)⟩
-
 /-! ## Proof helpers -/
-
 theorem qval_neg (g : ℕ → ℕ → ℕ → FE2) (q : Q4) : qval g (negQ q) = -qval g q := by
   simp [qval, negQ, neg_mul]
-
 private theorem sum_neg_map {β : Type} (l : List β) (f : β → FE2) : (l.map fun x => -f x).sum = -(l.map f).sum := by
   induction l with
   | nil => simp
   | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]; ring
-
 /-- **Any row is its template part plus its difference.** -/
 theorem diffZ_sum (k : CTpl) (j : ℕ) (g : ℕ → ℕ → ℕ → FE2) :
     ∀ (es : List EntT) (ps : List (ℕ × Q4)),
@@ -113,7 +92,6 @@ theorem diffZ_sum (k : CTpl) (j : ℕ) (g : ℕ → ℕ → ℕ → FE2) :
         simp only [diffZ, hf, Bool.false_eq_true, if_false, hb, List.cons_append, List.nil_append, List.map_cons,
           List.sum_cons, Function.comp_apply, qval_neg] at ih ⊢
         rw [ih]; ring
-
 private theorem accH_segs (ρ : ℕ → List EntT) (N : ℕ) :
     ∀ (c : ℕ) (hs : List HCls), c ≤ N → segsOkB c ((accH ρ N c hs).map (·.1)) N = true
   | c, [], hc => by simp [accH, segsOkB, hc]
@@ -127,7 +105,6 @@ private theorem accH_segs (ρ : ℕ → List EntT) (N : ℕ) :
         exact ⟨hh.1, accH_segs ρ N _ hs hh.2⟩
       · exact accH_segs ρ N c hs hc
     · exact accH_segs ρ N c hs hc
-
 private theorem accH_mem (ρ : ℕ → List EntT) (N : ℕ) :
     ∀ (c : ℕ) (hs : List HCls), ∀ x ∈ accH ρ N c hs,
       x.2.2 = tplOf ρ x.1 ∧ x.2.1 = mkC x.1 x.2.2 ∧ clsAccB x.2.1 = true
@@ -143,9 +120,7 @@ private theorem accH_mem (ρ : ℕ → List EntT) (N : ℕ) :
         · exact accH_mem ρ N _ hs x hx
       · exact accH_mem ρ N c hs x hx
     · exact accH_mem ρ N c hs x hx
-
 theorem tplOf_size (ρ : ℕ → List EntT) (h : HCls) : (tplOf ρ h).size = h.len := by simp [tplOf]
-
 /-- **One accepted hint**: its rows sum as its class plus its differences. -/
 theorem acc_sum (ρ : ℕ → List EntT) (x : HCls × CTpl × Array (List (ℕ × Q4))) (hx1 : x.2.2.size = x.1.len)
     (hx2 : x.2.1 = mkC x.1 x.2.2) (g : ℕ → ℕ → ℕ → FE2) :
@@ -171,7 +146,6 @@ theorem acc_sum (ρ : ℕ → List EntT) (x : HCls × CTpl × Array (List (ℕ �
   simp only [sum_tPart]
   rw [range_ite, ents_sum]
   simp only [mkC, sglCov_ents]
-
 theorem nrmB_val (pt : List FE2) (q : Q4) : qval (phW pt) (nrmB q) = qval (phW pt) q := by
   unfold nrmB
   split
@@ -182,21 +156,17 @@ theorem nrmB_val (pt : List FE2) (q : Q4) : qval (phW pt) (nrmB q) = qval (phW p
     have h20 : (2 : ℕ) ^ 20 = 1048576 := by norm_num
     rw [h20]
     omega
-
 theorem nrmB_bnd (q : Q4) : bndQ (nrmB q) = true := by
   unfold nrmB
   split
   · assumption
   · simp only [bndQ, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨Nat.mod_lt _ (by norm_num), Nat.mod_lt _ (by positivity)⟩
-
 /-! ## The table's evaluator is the rows' sum -/
-
 private theorem ptG_ents (ρ : ℕ → List EntT) (N : ℕ) (H : Array HCls) :
     (ptOfRowsG ρ N H).ents = ((accH ρ N 0 H.toList).map (·.2.1)).flatMap CTpl.ents ++
       (restQ ρ N (accH ρ N 0 H.toList)).map nrmB := by
   simp [ptOfRowsG, PT.ents, PT.kents, sglCov_ents, rkOf_ents]
-
 /-- **The constructed table computes the rows' sum** at every point, for every rows and hints. -/
 theorem ptOfRowsG_eval (ρ : ℕ → List EntT) (N : ℕ) (H : Array HCls) (pt : List FE2) :
     (ptOfRowsG ρ N H).eval pt = (((List.range N).flatMap ρ).map (qval (phW pt) ∘ toQ)).sum := by
@@ -242,5 +212,4 @@ theorem ptOfRowsG_eval (ρ : ℕ → List EntT) (N : ℕ) (H : Array HCls) (pt :
   rw [List.sum_map_add, restQ, List.map_append, List.sum_append]
   simp only [sum_map_flatMap, List.map_map, Function.comp_def]
   ring
-
 end Lvm6.V

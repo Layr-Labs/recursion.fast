@@ -1,13 +1,7 @@
--- New for H6 (L2, shape B): the three-shape union extractor. The two-shape program `extIRU` (`Lvm6FXUnion`: `P17` at
--- `|π| = pz6`, `P17H` at `pzG`) gets a third parse at `pzB` (shape B's proof length, SPEC-B §0) in place of its empty
--- fallback, with the shape-B branch `decB`. Off `pzB` the output is `extIRU`'s, so every two-shape fact transfers
--- (`EXU3_eq`).
 import Lvm6FXUnion
 import Lvm6XBOut
-
 /-!
 # The three-shape union extractor `extXU3`
-
 * **`extIRU3 DD decG decB`** `= parse pz6 ; if K then (if |π| = pz6 then dec6 DD else (parse pzG ; if |π| = pzG then
   decG else (parse pzB ; if |π| = pzB then decB))) else W`; **`extXU3`** `= toProg mem6 mpwX extIRU3`.
 * **`EXU3`**: the denotation on the domain, the key search outside it, the decoder on a `W` proof.
@@ -18,41 +12,30 @@ import Lvm6XBOut
 * **`decBOf`**, **`preOutB`**, **`extEqB_tape`**: on a `pzB`-byte `S` proof on the domain whose header words are on
   the tape, when the state before the output holds the stack's slots 0–15, `EXU3` is `witOfB x q`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm.X Lvm.Nb
 open Lvm Lvm.T Lvm.FS
 open RecursionFast.WitnessSending (decode)
 open Lvm6.X
-
 /-! ## The program -/
-
 /-- The `S` proof size of shape B (SPEC-B §0: `|π| = 131,784`). -/
 def pzB : ℕ := 135896
-
 /-- The fallback after the `P17H` parse: a parse at `pzB` and the shape-B branch. -/
 def elseB (decB : XIR) : XIR := .seq (parseIR pzB) (.ite rIsSz decB (.blk []))
-
 /-- **The three-shape `S` dispatch.** -/
 def decUIR3 (DD decG decB : XIR) : XIR :=
   .ite rIsSz (dec6 DD) (.seq (parseIR pzG) (.ite rIsSz decG (elseB decB)))
-
 /-- **The three-shape union extractor's IR.** -/
 def extIRU3 (DD decG decB : XIR) : XIR := .seq (parseIR pz6) (.ite rIsK (decUIR3 DD decG decB) wIR)
-
 /-- **The three-shape union extractor program** (`2^31 + 3t` words). -/
 def extXU3 (DD decG decB : XIR) : XProg := toProg mem6 mpwX (extIRU3 DD decG decB)
-
 /-- **The three-shape union extractor's specification.** -/
 def EXU3 (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) :
     Option Wit :=
   if isS π = true then
     (if W.InDomW c π L then Eden mem6 mpwX (extIRU3 DD decG decB) c π L else search A (hdrKey6 π) c)
   else decode π
-
 /-- **The shape-B branch's obligations** (`DecOkG`'s at `pzB`). -/
 structure DecOkB (decB : XIR) : Prop where
   wf : WF decB
@@ -61,19 +44,15 @@ structure DecOkB (decB : XIR) : Prop where
     Safe (extractorInput c π L).toArray (extractorInput c π L).length decB
   cost : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t
   outs : ∀ t, outs decB t ≤ outCap
-
 /-! ## Structure, cost, size -/
-
 theorem wf_extIRU3 {DD decG decB : XIR} (h6 : WF (dec6 DD)) (hG : WF decG) (hB : WF decB) :
     WF (extIRU3 DD decG decB) :=
   ⟨wf_parseIR _, ⟨h6, wf_parseIR _, hG, wf_parseIR _, hB, by simp [WF]⟩, wf_wIR⟩
-
 theorem cost_extIRU3 (DD decG decB : XIR) (t : ℕ) :
     cost (extIRU3 DD decG decB) t =
       19 + (max (max (cost (dec6 DD) t) (19 + (max (cost decG t)
         (19 + (max (cost decB t) (blkSteps 0) + 1) + 1) + 1) + 1) + 1) (23 + 8 * t) + 1) + 1 := by
   simp only [extIRU3, decUIR3, elseB, cost, cost_parseIR, cost_wIR, List.length_nil]
-
 /-- **The fuel covers the three-shape program** when every branch is within `cost_dec6_le`'s bound. -/
 theorem fuel_coversU3 {DD decG decB : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
     (hG : ∀ t, cost decG t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (hB : ∀ t, cost decB t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t)
@@ -86,7 +65,6 @@ theorem fuel_coversU3 {DD decG decB : XIR} (h6 : ∀ t, cost (dec6 DD) t ≤ 2 ^
   simp only [mem6, mpwX, fuel6] at *
   generalize blkSteps 0 = z at e
   (clear * - a b b' e; omega)
-
 /-- **The three-shape program's size.** -/
 theorem sizeU3 {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + sizeIR decB ≤ 2 ^ 20 - 512) :
     (extXU3 DD decG decB).body.size ≤ progCap := by
@@ -104,15 +82,12 @@ theorem sizeU3 {DD decG decB : XIR} (h : sizeIR (dec6 DD) + sizeIR decG + sizeIR
   rw [e]
   simp only [progCap]
   omega
-
 /-! ## Off `pzB` the program is the two-shape one -/
-
 /-- The fallback writes no output off `pzB`. -/
 theorem o_elseB (decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     (h : I.getD 4 0 ≠ BitVec.ofNat 64 pzB) : (semXIR I (elseB decB) s).o = s.o := by
   rw [elseB, semXIR_seq, semXIR_ite, parse_regs pzB I s hM, if_neg h, if_pos rfl]
   simp only [semXIR, runPrims_nil, parse_o]
-
 /-- **Off size `pzB`, or on a non-`S` first byte, the three-shape program outputs what `extIRU DD decG` does.** -/
 theorem o_extIRU3 (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
     (h : I.getD 5 0 &&& 0xFF = kindS → I.getD 4 0 ≠ BitVec.ofNat 64 pzB) :
@@ -135,7 +110,6 @@ theorem o_extIRU3 (DD decG decB : XIR) (I : Array Word) (s : St) (hM : Inv s.M)
         simp only [semXIR, runPrims_nil]
       · rw [if_neg hz2, if_neg hz2]
     · rw [if_neg hz, if_neg hz]
-
 /-- **`EXU3` is `EXU` off size `pzB`.** -/
 theorem EXU3_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) {c : Digest} {π : Proof} {L : Log}
     (hπ : π.size < 2 ^ 64) (hs : π.size ≠ pzB) : EXU3 A DD decG decB c π L = EXU A DD decG c π L := by
@@ -151,12 +125,10 @@ theorem EXU3_eq (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR)
         exact hs (toWord_inj_lt hπ (by simp only [pzB]; norm_num) he)]
     · rw [if_neg hD, if_neg hD]
   · rw [if_neg hS, if_neg hS]
-
 /-- **The `W` branch.** -/
 theorem wBranchU3 (A : Digest → Digest → Signed → Bool) (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log)
     (hW : isS π = false) : EXU3 A DD decG decB c π L = decode π := by
   rw [EXU3, if_neg (by simp [hW])]
-
 /-- **On a `W` proof the three-shape program's denotation is the decoder's.** -/
 theorem edenU3_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64)
     (hW : isS π = false) : Eden mem6 mpwX (extIRU3 DD decG decB) c π L = decode π := by
@@ -175,9 +147,7 @@ theorem edenU3_W (DD decG decB : XIR) (c : Digest) (π : Proof) (L : Log) (hπ :
   have hg : π.data.getD 0 0 = sByte := by
     rw [Array.getD_eq_getD_getElem?, h0]; exact hb
   simp [isS, hg] at hW
-
 /-! ## Halting -/
-
 /-- **The three-shape program halts within `fuel6` with at most `outCap` words** on the domain. -/
 theorem haltsU3 {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB : DecOkB decB) (c : Digest)
     (π : Proof) (L : Log) (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
@@ -284,7 +254,6 @@ theorem haltsU3 {DD decG decB : XIR} (hD : DescOk6 DD) (hG : DecOkG decG) (hB : 
       have h3' := outs_dec6 hD inp.length
       simp only [Array.size_empty, Nat.zero_add] at this
       rw [Array.length_toList]; exact this.trans h3'
-
 /-- **`computesU3`**: the three-shape extractor halts within `fuel6` with at most `outCap` words on the contract's
 domain, and its output denotes `EXU3`. -/
 theorem computesU3 (A : Digest → Digest → Signed → Bool) {DD decG decB : XIR} (hD : DescOk6 DD)
@@ -298,17 +267,13 @@ theorem computesU3 (A : Digest → Digest → Signed → Bool) {DD decG decB : X
   · rw [EXU3, if_pos hS, if_pos ⟨h1, h2, h3⟩, Eden, ← hd]
   · rw [EXU3, if_neg hS, ← edenU3_W DD decG decB c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
       (by simpa using hS), Eden, ← hd]
-
 /-! ## The shape-B side -/
-
 /-- The shape-B branch with front `frontB` and descent `descB`: the output is the two-child node witness. -/
 def decBOf (frontB descB : XIR) : XIR := .seq frontB (.seq descB nodeOutIRB)
-
 /-- **The state before the output on the shape-B branch**: the three parses, the front, the descent. -/
 def preOutB (frontB descB : XIR) (inp : List Word) : St :=
   semXIR inp.toArray descB (semXIR inp.toArray frontB (semXIR inp.toArray (parseIR pzB)
     (semXIR inp.toArray (parseIR pzG) (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))))
-
 /-- **The shape-B output from the tape's header words**: on a `pzB`-byte `S` proof on the domain whose header fields
 `x` are on the tape (`b, n, h, c'` at words 6–15), when the state before the output holds the stack `q`'s slots 0–15,
 the three-shape extractor returns `witOfB x q`. -/
@@ -360,5 +325,4 @@ theorem extEqB_tape (A : Digest → Digest → Signed → Bool) (DD decG : XIR) 
   rw [(nodeOutIRB_sem inp.toArray _ hI x.c' x.h x.n.toNat t12 t8 t7 (UInt64.toNat_lt _)).1, hO, Array.toList_empty,
     List.nil_append, out_witOfB hH]
   exact decodeWit_witOfB x q
-
 end Lvm6.XB

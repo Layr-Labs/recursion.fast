@@ -1,31 +1,18 @@
--- New for H6 (L2, shape B): the shape-B descent, closed (twin of `Lvm6FXGClose`): the front's rows and cells are the
--- descent's `FrontHeapB`; a level-0 tuple of the shape-B list satisfying a claim tied to the candidates decodes to
--- the pinned candidate `pick6 IDB h`; the concrete descent `descBc = fillIRB ; descB FDep` and its heap fact
--- `descendsB`: on a `schemeBU` replay of a `pzB`-byte `S` proof on the domain, with no `Bad`, the B opening's facts
--- (`GWB`) at a multiaffine claim tied to `IDB`'s candidates on a pinned history, the state before the output holds the
--- slots 0–15 of `pick6 IDB h` (the two stream windows).
 import Lvm6XBFill
-
 /-!
 # The shape-B descent, closed
-
 * `rows0_bridgeB`, **`frontHeapB`**, `semXIR_descX6`.
 * **`BackB`**, **`back_holdsB`**, **`pick6_eq_decDB`**.
 * **`descBc`** `= fillIRB ; descB FDep`, **`descOkGBc`** (`DescOkG`), **`sizeIR_descBc`** (`≤ 300,000`),
   **`descendsB`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XB
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev VerifierProgram)
 open Lvm6.X
-
 /-! ## The front's facts as the descent reads them -/
-
 /-- **Level 0's rows at shape B**: the committed 64-word row with its 46 zero words made explicit. -/
 theorem rows0_bridgeB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
     (hc1 : (cs.getD 0 default).1 = 23) (hz : ∀ p, ∀ t < 46, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
@@ -55,7 +42,6 @@ theorem rows0_bridgeB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compil
   have hs : bitsToNat u < 32 := bitsToNat_lt u
   simp only [wordE, List.getElem?_cons_zero, e, laneVal, ↓reduceIte, hc1]
   rw [key _ _ (by omega)]
-
 /-- **A level-`i ≥ 1` word from its committed rows** at shape B: 32 words a position, lane `s` = words `2s, 2s + 1`. -/
 theorem holdsW_rowsB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
     (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zpB i = 0) (ho : occB i = 32)
@@ -77,7 +63,6 @@ theorem holdsW_rowsB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile
   rw [show XGB.wB6 i + 2 * (↑p * 2 ^ (0 + 4) + bitsToNat u) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u by rw [e16]; ring,
     ← a0, ← a1, show XGB.wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
   rfl
-
 /-- **The B front's rows and cells are the descent's `FrontHeapB`** on every decomposition of the opening's log. -/
 theorem frontHeapB {M : Mem} {h : List Ev} (hR : RowsDB M h) (hS : FrontSegB M h) :
     ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
@@ -96,15 +81,12 @@ theorem frontHeapB {M : Mem} {h : List Ev} (hR : RowsDB M h) (hS : FrontSegB M h
     holdsW_rowsB (i := 2) (h := 21) (by omega) d1 rfl rfl d4,
     holdsW_rowsB (i := 3) (h := 20) (by omega) f1 rfl rfl f4,
     c0, c1, c2, c3, i0, i1, i2, s0⟩
-
 /-! ## The pinned candidate at shape B -/
-
 /-- **A level-0 tuple of the shape-B list satisfying the claim `cl`** (the history's commitment 0). -/
 def BackB (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) : Prop :=
   DegLE (2 ^ 18 - 1 + 5) U ∧
     1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 (LeanVM.Protocol.Compile.commits h))).card ∧
     WtE.den (w₀B cl) U = cl.2
-
 /-- **The tuple's stack is in the shape-B ball and satisfies the claim.** -/
 theorem back_holdsB (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) (hU : DegLE (2 ^ 18 - 1 + 5) U)
     (hA : 1507529 - 5 ≤
@@ -113,7 +95,6 @@ theorem back_holdsB (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) (hU : 
   refine ⟨?_, hholdDB cl (LeanVM.Protocol.Compile.commits h) U hU hA hW⟩
   rw [ballDB_eq]
   exact ⟨U, (mem_tupleList _ _ _ _ _).mpr ⟨hU, hA⟩, rfl⟩
-
 /-- **The decoded tuple's stack is `pick6 IDB`**: on a pinned history, a level-0 tuple of the shape-B list satisfying a
 claim tied to the candidates decodes to the pinned candidate. -/
 theorem pick6_eq_decDB {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 5)} (hp : IDB.pinned h)
@@ -122,12 +103,9 @@ theorem pick6_eq_decDB {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 5)} (hp
   obtain ⟨hb, hcl⟩ := back_holdsB cl h U hU.1 hU.2.1 hU.2.2
   have hc : decDB U ∈ IDB.cands h := ht _ hb hcl
   exact IDB.pinned_sub h hp (pick6_mem ⟨_, hc⟩) hc
-
 /-! ## The descent -/
-
 /-- **The shape-B descent**: the fill block, the four levels, the level-0 map (16 slots). -/
 def descBc : XIR := .seq fillIRB (descB FDep)
-
 /-- **The shape-B descent meets `DescOkGB`.** -/
 theorem descOkGBc : DescOkGB descBc := by
   have hp : PartOk fillIRB 4834 := by
@@ -138,10 +116,8 @@ theorem descOkGBc : DescOkGB descBc := by
     rw [hl] at h
     exact h
   exact descOkGB FDep hp (by norm_num)
-
 /-- The shape-B levels and map's statements (kernel evaluation). -/
 theorem sizeIR_descB_FDep : sizeIR (descB FDep) ≤ 290000 := by decide +kernel
-
 /-- **The shape-B descent fits the size budget** of `sizeU3B` (`≤ 300,000`). -/
 theorem sizeIR_descBc : sizeIR descBc ≤ 300000 := by
   have h1 := sizeIR_fillIRB
@@ -150,7 +126,6 @@ theorem sizeIR_descBc : sizeIR descBc ≤ 300000 := by
   generalize sizeIR fillIRB = a at h1 ⊢
   generalize sizeIR (descB FDep) = b at h2 ⊢
   omega
-
 /-- **The shape-B heap fact**: on a `schemeBU` replay `(x, h)` of a `pzB`-byte `S` proof on the domain, with no `Bad`,
 for a program following B's operations, on a pinned history whose B opening ran on a claim multiaffine in 23
 variables tied to the candidates (`GWB`), the state before the output holds the slots 0–15 of `pick6 IDB h`. -/
@@ -175,5 +150,4 @@ theorem descendsB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierPro
     (by rw [XGB.lvRun_size]; exact hsz)
   rw [pick6_eq_decDB hp ht ⟨hU, hA, hW⟩, preOutB_eq, descBc, semXIR_seq, descB, XGB.semXIR_descX6]
   exact ⟨y1, y2, y3⟩
-
 end Lvm6.XB

@@ -1,29 +1,18 @@
--- New for lvm2 (WP JB-L): a WHIR level with a next commitment and its out-of-domain sample, ported from leanVM
--- `formal/lean_vm/LeanVM/Protocol/Whir/Sound/{LevelMid,LevelMidSpec}.lean` (formal rev 0b850750) onto
--- LvmWhirLevelMidSpec/LvmWhirSpec (PI-GRIND). Changed against leanVM: the level is `whirLevelsJ`'s (positions `per`
--- per challenge, the opening of commitment `cidx c₀ n₀ i`, the doom read on the opening's view `viewC c₀ n₀`), and
--- the proof of work is PI-GRIND's in-answer `grindPre g`/`powCheck g` (the PoW challenge joins the query group, so
--- the query escape is `2^-g · eQuery`). Statements and proof structure are otherwise leanVM's.
 /-
   LeanVM.Protocol.Whir.Sound.MidJ
-
   The specification of a WHIR level with a next commitment in the Johnson regime: the fold rounds,
   the commitment of the next oracle, the out-of-domain group, the proof of work, the query group
   with `λ`, and the glued claim handed to the next level.
 -/
-
 import LvmWhirProgJ
 import LvmWhirEscapeJ
 import LvmWhirLevelMidSpec
-
 /-!
 # A level with a next commitment and an out-of-domain sample
-
 `whirLevelsJ μ ℓ₀ per c₀ n₀ g dir w i (level :: next :: rest) s` is, definitionally, `midProgJ`
 (`whirLevelsJ_mid`): the fold rounds, then `midTailJ` (commitment, OOD point `z`, OOD answer `y`
 and its intro polynomial, `grindPre g`, the query group with the proof of work, the query intro
 polynomial, the glue `glueMid` of the OOD claim at `λ` and the queries at `λ²·λ^q`, next level).
-
 * `escRet_queryFragG_le`: the query group with the proof of work escapes with probability at most
   `2^-g · eQuery P P' t`, given the doom before the positions and `OodSep` of the next list at `z`.
 * Doom along the level: `AfterFold`, `MidC` (`LvmWhirLevelMid`), then `OodC r z cs` (the next list
@@ -34,16 +23,11 @@ polynomial, the glue `glueMid` of the OOD claim at `λ` and the queries at `λ²
   point) and `2^-g · eQuery P P' t` (query group), and the level hands `LevelPre` of level `i + 1`
   to the next levels' specification `K`. `MidHypJ` is `MidHyp` without the list bound.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir VerifierProgram Finset
-
 section
-
 /-! ## The query group with the proof of work -/
-
 open Classical in
 /-- **The query group of a level with a next commitment and an OOD sample, with the proof of
 work.** -/
@@ -66,27 +50,21 @@ theorem escRet_queryFragG_le (g : ℕ) (hg : g ≤ 192) (P P' : LevelCode) {ℓ'
     (fun g cs ↦ J g cs) fun qs lam hr hlen hv ↦ ?_
   rw [hh]
   exact hJ qs lam hr hlen hv
-
 /-! ## The program -/
-
 section Program
-
 variable (μ ℓ₀ per c₀ n₀ g : ℕ) (dir : Bool) (w : List E → E) (i : ℕ) (level next : Whir.Level)
   (rest : List Whir.Level)
-
 /-- The state glued at the end of a level with a next commitment: the OOD claim at `λ`, the
 consistency claims at `λ²·λ^q`. -/
 def glueMid (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E) (qs : List ℕ) (lam : E)
     (words : List (List K)) (hq : List E) : WhirStateT :=
   glueT lam r.1 [(y, hy, fun x ↦ eqEval z x), (enfOf i r.2 qs lam words, hq,
     fun x ↦ Verifier.inducedWeight (μ - r.1.folds.length) qs (powers lam qs.length) x)]
-
 /-- After the query group: the query intro polynomial, then the next level. -/
 def midFinishJ (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E) (qs : List ℕ)
     (lam : E) (words : List (List K)) : VerifierProgram Unit :=
   (sumcheckRoundPoly 3 (enfOf i r.2 qs lam words) none).bind fun hq ↦
     whirLevelsJ μ ℓ₀ per c₀ n₀ g dir w (i + 1) (next :: rest) (glueMid μ i r z y hy qs lam words hq)
-
 /-- After the fold rounds. -/
 def midTailJ (r : WhirStateT × List E) : VerifierProgram Unit :=
   (readCommitment (μ - r.1.folds.length - next.fold + next.logInvRate) (3 * 2 ^ next.fold)).bind
@@ -97,29 +75,21 @@ def midTailJ (r : WhirStateT × List E) : VerifierProgram Unit :=
   (samplePositions per (μ - r.1.folds.length + level.logInvRate) level.queries).bind fun qs ↦
   sampleChallenge.bind fun lam ↦ (queryOpenings (cidx c₀ n₀ i) qs).bind fun words ↦
     midFinishJ μ ℓ₀ per c₀ n₀ g dir w i next rest r z y hy qs lam words
-
 /-- The level, unfolded. -/
 def midProgJ (s : WhirStateT) : VerifierProgram Unit :=
   (foldRoundsT level.fold s []).bind fun r ↦ midTailJ μ ℓ₀ per c₀ n₀ g dir w i level next rest r
-
 /-- **`whirLevelsJ` on a level with a next commitment is `midProgJ`.** -/
 theorem whirLevelsJ_mid (s : WhirStateT) :
     whirLevelsJ μ ℓ₀ per c₀ n₀ g dir w i (level :: next :: rest) s =
       midProgJ μ ℓ₀ per c₀ n₀ g dir w i level next rest s := rfl
-
 end Program
-
 /-! ## Doom along the level -/
-
 section Doom
-
 variable (μ ℓ₀ : ℕ) (w : List E → E) (i : ℕ) (P P' : LevelCode) (ℓ ℓ' pre : ℕ)
-
 /-- After the out-of-domain point: the next list is separated at `z`. -/
 def OodC (r : WhirStateT × List E) (z : List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   MidC μ ℓ₀ w i P P' ℓ ℓ' pre r cs ∧ z.length = P.κ ∧
     OodSep P' (rowsOf ℓ' (laneO (i + 1) cs P'.n)) z
-
 /-- After the query group: every member of the next list violates the glued claim. -/
 def GlueCJ (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E)
     (g : List ℕ × E × List (List K)) (cs : List (ℕ × ℕ × Word)) : Prop :=
@@ -127,15 +97,10 @@ def GlueCJ (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E)
     Viol P' (rowsOf ℓ' (laneO (i + 1) cs P'.n))
       (runW w ℓ₀ (glueMid μ i r z y hy g.1 g.2.1 g.2.2 []))
       (glueMid μ i r z y hy g.1 g.2.1 g.2.2 []).target
-
 end Doom
-
 /-! ## Bookkeeping lemmas -/
-
 section Lemmas
-
 variable {μ ℓ₀ : ℕ} {w : List E → E} {i : ℕ} {P P' : LevelCode} {ℓ ℓ' pre : ℕ}
-
 /-- Gluing two claims: the out-of-domain claim with `λ`, the consistency claims with `λ²`
 (leanVM's `glue_two`). -/
 theorem glue_twoJ (lam : E) (s : WhirStateT) (y e : E) (hy he : List E) (wy we : List E → E) :
@@ -147,7 +112,6 @@ theorem glue_twoJ (lam : E) (s : WhirStateT) (y e : E) (hy he : List E) (wy we :
         glued := s.glued ++
           [⟨1 * lam, s.folds.length, wy⟩, ⟨1 * lam * lam, s.folds.length, we⟩] } := by
   simp [glueT]
-
 /-- The glued state's weight. -/
 theorem glueMid_runW (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E) (qs : List ℕ)
     (lam : E) (words : List (List K)) (hq : List E) :
@@ -162,14 +126,12 @@ theorem glueMid_runW (r : WhirStateT × List E) (z : List E) (y : E) (hy : List 
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at this
   rw [← add_assoc] at this
   exact this
-
 /-- The glued state's target. -/
 theorem glueMid_target (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E) (qs : List ℕ)
     (lam : E) (words : List (List K)) (hq : List E) :
     (glueMid μ i r z y hy qs lam words hq).target =
       r.1.target + 1 * lam * y + 1 * lam * lam * enfOf i r.2 qs lam words := by
   rw [glueMid, glue_twoJ]
-
 /-- **The next level's doom** from the glued doom and the query intro polynomial. -/
 theorem levelPre_nextJ (hP' : P'.κ + (pre + ℓ) + ℓ' = μ) (r : WhirStateT × List E) (z : List E)
     (y : E) (hy : List E) (g : List ℕ × E × List (List K)) (hq : List E)
@@ -206,11 +168,8 @@ theorem levelPre_nextJ (hP' : P'.κ + (pre + ℓ) + ℓ' = μ) (r : WhirStateT �
     · rw [List.getElem?_append_right (by rw [hshape.1]), hshape.1, Nat.sub_self]
       simp [wdOf]
     · simpa [wdOf] using hW'
-
 end Lemmas
-
 /-! ## The specification -/
-
 /-- The arithmetic of a level with a next level (`MidHyp` without the next code's list bound). -/
 structure MidHypJ (μ ℓ₀ per c₀ n₀ : ℕ) (w : List E → E) (P P' : LevelCode)
     (level next : Whir.Level) (pre : ℕ) : Prop where
@@ -223,10 +182,8 @@ structure MidHypJ (μ ℓ₀ per c₀ n₀ : ℕ) (w : List E → E) (P P' : Lev
   hc : c₀ < n₀
   hper : 1 ≤ per
   hpd : per * (P.κ + P.R) ≤ 192
-
 variable {μ ℓ₀ per c₀ n₀ g : ℕ} {dir : Bool} {w : List E → E} {i : ℕ} {P P' : LevelCode}
   {level next : Whir.Level} {rest : List Whir.Level} {pre : ℕ} {εmax : ENNReal}
-
 /-- The query group of a level with a next level, followed by the query intro polynomial and
 the next level. -/
 noncomputable def midQuerySpecJ (H : MidHypJ μ ℓ₀ per c₀ n₀ w P P' level next pre) (hg : g ≤ 192)
@@ -273,7 +230,6 @@ noncomputable def midQuerySpecJ (H : MidHypJ μ ℓ₀ per c₀ n₀ w P P' leve
       (K (glueMid μ i r z y hy gg.1 gg.2.1 gg.2.2 hq)).mono
         (fun h hp ↦ levelPre_nextJ H.hP' r z y hy gg hq _ hp.2 hp.1) (fun _ _ h ↦ h)
         le_rfl le_rfl le_rfl
-
 /-- After the fold rounds of a level with a next level: the commitment, the out-of-domain group
 (`escRet_sampleN_le`), the OOD answer and intro polynomial, the moves before the proof of work,
 and the query group. -/
@@ -319,7 +275,6 @@ noncomputable def midTailSpecJ (H : MidHypJ μ ℓ₀ per c₀ n₀ w P P' level
   (midQuerySpecJ H hg hQlt K r z y hy).congr
     (query_bindG per g (cidx c₀ n₀ i) (μ - r.1.folds.length + level.logInvRate) level.queries
       fun qs lam words ↦ midFinishJ μ ℓ₀ per c₀ n₀ g dir w i next rest r z y hy qs lam words).symm
-
 /-- **The specification of a level with a next level** (Johnson regime). -/
 noncomputable def midSpecJ (H : MidHypJ μ ℓ₀ per c₀ n₀ w P P' level next pre) (hg : g ≤ 192)
     (hεF : eFold P level.fold ≤ εmax) (hεO : eOod P' P.κ ≤ εmax) (hOlt : eOod P' P.κ < 1)
@@ -338,6 +293,5 @@ noncomputable def midSpecJ (H : MidHypJ μ ℓ₀ per c₀ n₀ w P P' level nex
       fun r ↦ midTailSpecJ H hg hεO hOlt hQlt hεQ K r).mono
     (fun _ hp ↦ ⟨⟨hp.1, hp.2⟩, by simp⟩) (fun _ _ h ↦ h) le_rfl hεF le_rfl).congr
     (whirLevelsJ_mid μ ℓ₀ per c₀ n₀ g dir w i level next rest s).symm
-
 end
 end LeanVM.Protocol.Whir.Sound

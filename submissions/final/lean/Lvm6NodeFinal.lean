@@ -1,13 +1,8 @@
--- New for lvm6 (WP NODE6). The node theorem on the deployed circuit: NODE5a's decision (`dec_of_node_deployed`)
--- with its residuals discharged (`OutShape` by `Lvm6NodeFinS`, the tables by construction, the accumulator by the
--- relation and the header's well-formedness) and NODE5b's `NodeFacts6` (`nodeFacts6_static`).
 import Lvm6NodeAsm
 import Lvm6NodeFinD
 import Lvm6NodeFinS
-
 /-!
 # `node6V` on the deployed circuit (WP NODE6)
-
 For a layout `lay`, a class table `P` and `B = tyBaseOf lay P` (the deployed `tiOf6 P = tyBaseOf layQ6 P`):
 * **`mbT_tyBaseOf`** (NODE5a's residual 2): the instance's mini-bus tables are `mbTD` of its layout, by
   construction (`tiOfL`).
@@ -17,11 +12,8 @@ For a layout `lay`, a class table `P` and `B = tyBaseOf lay P` (the deployed `ti
 * **`node6V_final`**: `Stmt.node6V (VSasm (phasesV (inst6 B h))) (rest6 B h) (childOf6 trOfS σOfS) σlOfS` from the
   guard `staticOk6 B = true` alone. **`node6V_tiOf6`**: the same at the deployed `tiOf6 P`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Asm
-
 open RecursionFast Lvm6.Q Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
@@ -31,16 +23,12 @@ open Lvm6.Node.Dep Lvm6.Node.Mb
 open Lvm6.Node.Ti (tyBaseOf tiOfL tiOfL_τ tiOf6)
 open Lvm6.V (TyBase6 staticOk6 staticOk6_ok StaticOk6 inst6 phasesV)
 open LeanVM.Parameters
-
 /-- **NODE5a's residual 2 at the deployed instance**: the instance's mini-bus tables are the circuit's. -/
 theorem mbT_tyBaseOf (lay : Lay) (P : Lvm6.V.PT) :
     (tyBaseOf lay P).Ti.mbT = mbTD (tyBaseOf lay P).Ti.lay := rfl
-
 section Deployed
-
 variable (lay : Lay) (P : Lvm6.V.PT) (h : staticOk6 (tyBaseOf lay P) = true)
 include h
-
 /-- **The decision on the deployed circuit**: from the guard, node mode, the header's point length and `rest6`. -/
 theorem decAt_deployed (x : Hdr) (q : Stack) (hb : x.b = 1) (hx : x.accIn.1.length = Ty.phiVarsE)
     (hr : rest6 (tyBaseOf lay P) h x q) : DecAt (phasesV (inst6 (tyBaseOf lay P) h)) (tyBaseOf lay P) x q := by
@@ -70,7 +58,6 @@ theorem decAt_deployed (x : Hdr) (q : Stack) (hb : x.b = 1) (hx : x.accIn.1.leng
     pow_inj1024 hfl hks.1 (sigBits6P hS.node.bits hrow) hfl hks.2 (sigBitsC6P hS.node.bits hrow)
     (powRowsHold_of_tgoodE (tiOfL lay) L6 (tiOfL_τ lay) _ (toPair q) hok hS.node.grd.noE3 hg hS.node.pow)
     hx hr.2.2 (Fin.outShape_n6 hOk hgate) (mbT_tyBaseOf lay P)
-
 /-- **`node6V` on the deployed circuit**, from the guard alone: the phases are V's (`phasesV` at the instance
 the guard builds), the relation `rest6`, the readers read the stack's `STREAM` slot. -/
 theorem node6V_final :
@@ -81,12 +68,9 @@ theorem node6V_final :
       (decAt_deployed lay P h x q hb (hr.1.pt_len.trans (cdConsts_P17.1 : P17.phiVars = Ty.phiVarsE)) hr.2)
   intro vk c x q hwf hok hvk hg
   exact H vk c x q hwf hok hvk ⟨hg.1, hwf, hg.2⟩
-
 end Deployed
-
 /-- **`node6V_final` at the deployed `tiOf6 P`** (`tyBaseOf layQ6 P`). -/
 theorem node6V_tiOf6 (P : Lvm6.V.PT) (h : staticOk6 (tiOf6 P) = true) :
     Stmt.node6V (VSasm (phasesV (inst6 (tiOf6 P) h))) (rest6 (tiOf6 P) h) (childOf6 trOfS σOfS) σlOfS :=
   node6V_final Lvm6.Node.LayQ.layQ6 P h
-
 end Lvm6.Node.Asm

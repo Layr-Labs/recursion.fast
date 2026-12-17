@@ -1,30 +1,21 @@
--- New for lvm6 (WP NODE5a). Claim 0 at the cells (`Claim0At`): the commitment's claim `q̃(z₀) = y₀` has the point of
--- `z₀`'s cells and the value of `y₀`'s cell, from N4-split's simulation of the commitment part.
 import Lvm6NodeFinC
-
 /-!
 # Claim 0 at the cells (WP NODE5a)
-
 * **`commit_ret`**: `commit_after` with the returned claim: `(eq(z₀, ·), y₀)` of the values' draws and scalar.
 * **`claim0At`** (`hw hM hpow`): every claim `c0` the commitment returns on its segment is `Claim0At M c0`: the
   simulation (`inv0`, `sim_cap`, `sim_part` on `[B]`, `[G, D]`, `[E]`) matches the `G`/`D` draws and the `E`
   scalar with the stream cells at `partLane` (`EvMatch`), which are `inpD`'s `z₀`, `y₀` cells (`inpD_lanes`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Split
-
 open RecursionFast Lvm Lvm.Replay Lvm6.Q Lvm6.QK Lvm6.Node
 open Lvm.QLink (lw laneK slenS)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.QK.W Lvm.QSig LeanVM.Parameters
-
 set_option hygiene false in
 local notation "τW" => decode6 P6 ws
 set_option hygiene false in
 local notation "πW" => reassemble6 P6 (decode6 P6 ws)
-
 /-- **`commit6`'s claim** on values of its kinds: `(eq(z₀, ·), y₀)`, `z₀` the ground draw and the `M − 1` draws. -/
 theorem commit_ret (sh : Shape) (xB n x0 y : E) (f : ℕ → E)
     (hp : LeanVM.Protocol.Verifier.powOK (sh.lvl 0).gOod x0) :
@@ -53,22 +44,17 @@ theorem commit_ret (sh : Shape) (xB n x0 y : E) (f : ℕ → E)
   rw [commit6, afterV_bind_append _ hcap, afterV_bind_append _ hsep, afterV_bind_append _ hgrp,
     afterV_bind_append _ hread]
   rfl
-
 theorem forall₂_map_map_of {α β γ : Type} {R : β → γ → Prop} {l : List α} {f : α → β} {g : α → γ}
     (h : List.Forall₂ R (l.map f) (l.map g)) : ∀ a ∈ l, R (f a) (g a) := by
   rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same] at h
   exact h
-
 section Z
-
 variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Lvm.Loop.Mem}
   (hM : ∀ j < ws.length, M.k j = laneK ws j) (hpow : PowLanes6 P6 ws)
-
 include hw hM hpow in
 /-- **Claim 0 is `z₀`'s and `y₀`'s cells.** -/
 theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → Fin.Claim0At M c0 := by
   intro c0 hc
-  -- the commitment segment by parts
   have t1 : nxt πW P17.levs τW [.cap 0] (stAt ws []) = stAt ws [.cap 0] := (stAt_append ws [] [.cap 0]).symm
   have t2 : nxt πW P17.levs τW [.B] (stAt ws [.cap 0]) = stAt ws [.cap 0, .B] :=
     (stAt_append ws [.cap 0] [.B]).symm
@@ -91,7 +77,6 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
     rfl
   obtain ⟨n', hn'⟩ : ∃ e : E, V.NV.val πW (.rd (stAt ws [.cap 0, .B]).1.off 8) = .e e := ⟨_, rfl⟩
   obtain ⟨y', hy'⟩ : ∃ e : E, V.NV.val πW (.rd (stAt ws [.cap 0, .B, .G (P17.lvl 0).gOod, .D (P17.M - 1)]).1.off 16) = .e e := ⟨_, rfl⟩
-  -- the ground draw's grind (as `hc6`)
   have hp : LeanVM.Protocol.Verifier.powOK (P17.lvl 0).gOod (Lvm.FS.chalOf (aOf τW (stAt ws [.cap 0, .B]).2)) := by
     have h0 := inv0 hw
     have es : sched6 P17 = P17.commitPart ++ (P17.treePart ++ (P17.spongePart ++
@@ -110,7 +95,6 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
     have := pw_of_powOK (by decide) hpo
     simp only [V.pw, decide_eq_true_eq, Lvm.VEq.answerBits_eq] at this
     exact this
-  -- the claim
   have hret := commit_ret P17 (Lvm.FS.chalOf (aOf τW (stAt ws [.cap 0]).2)) n' (Lvm.FS.chalOf (aOf τW (stAt ws [.cap 0, .B]).2)) y'
     (fun j ↦ Lvm.FS.chalOf (aOf τW ((stAt ws [.cap 0, .B]).2 + 1 + j))) hp
   have eL : segC ws = [.cap (P17.levs.getD 0 default).ht (P17.levs.getD 0 default).wd] ++
@@ -121,7 +105,6 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
     rfl
   rw [eL, hret] at hc
   obtain rfl : _ = c0 := VerifierProgram.ret.inj (Option.some.inj hc)
-  -- the simulation's events
   have h0' : Inv P6 ws (lvOf P17) w06 (st0 ws) (itOfs (lvOf P17) (.cap 0) ++ (its17 [.B] ++
       (its17 [.G (P17.lvl 0).gOod, .D (P17.M - 1)] ++ (its17 [.E 1] ++ its17 (P17.treePart ++ (P17.spongePart ++
         ((P17.subT.typed ++ P17.subT.bus) ++ (P17.ringPart ++ P17.openPart)))))))) := by
@@ -186,7 +169,5 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
   · have hy0' : e2OfE y' = ev2 M (ld2 (partLane [.cap 0, .B, .G (P17.lvl 0).gOod, .D (P17.M - 1)])) := hy0
     show [e2OfE y'] = Dep.inpD.y0.map (ev2 M)
     rw [inpD_lanes.y0, hl4, List.map_cons, List.map_nil, hy0']
-
 end Z
-
 end Lvm6.Node.Split

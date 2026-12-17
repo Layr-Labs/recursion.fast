@@ -1,15 +1,6 @@
--- New for lvm6 (WP W1, second slice). The final WHIR level as a specification of the verifier
--- language, after leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/LevelFinal.lean` @ fdb317982
--- (`finalTail`, `escRet_queryCheck_le`, `final_agree`): the fold rounds, the final polynomial
--- in the clear, the query group (`I.grp`, F1's group rule when deployed), the openings and the row check,
--- then the terminal claim check. The terminal check (leanVM's tail sumcheck, FORMAT6 v2.2.1 §6.6
--- `R(2, 2)` x 3) is the parameter `chk` with its specification as a hypothesis; the weight the
--- verifier holds is the parameter `WtIface` (its meaning `den` a linear functional on tuples).
 import Lvm6Whir
-
 /-!
 # The final level (W1)
-
 * `WtIface F`: **the weight as the verifier holds it**: a type `Wt m` for each number `m` of lane
   variables, its meaning `den w : Tup F m →ₗ F`, and a fold `wFold` meaning `foldFn`. `wFolds`
   folds by a list of rounds (`den_wFolds`).
@@ -24,17 +15,12 @@ import Lvm6Whir
   rounds; `chk` rejects whenever the final polynomial violates the claim (hypothesis `hchk`).
 * `pulls_true`: the predicate `True`, pulled back through rounds, stays true.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner
 open scoped ENNReal
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
-
 /-! ## The verifier's weight -/
-
 /-- **The weight as the verifier holds it**: data `Wt m` for `m` lane variables, meaning `den`. -/
 structure WtIface (F : Type) [Field F] where
   Wt : ℕ → Type
@@ -42,14 +28,11 @@ structure WtIface (F : Type) [Field F] where
   /-- The verifier's fold of a weight by `α`. -/
   wFold : {m : ℕ} → Wt (m + 1) → F → Wt m
   den_wFold : ∀ {m : ℕ} (w : Wt (m + 1)) (α : F), den (wFold w α) = foldFn (den w) α
-
 variable (WI : WtIface F)
-
 /-- The weight folded by `j` rounds, first round first. -/
 def wFolds {m : ℕ} : (j : ℕ) → List (Rnd F) → WI.Wt (m + j) → WI.Wt m
   | 0, _, w => w
   | j + 1, rs, w => wFolds j rs.tail (WI.wFold w (rs.headD default).α)
-
 omit [Fintype F] [DecidableEq F] in
 theorem den_wFolds {m : ℕ} : ∀ (j : ℕ) (rs : List (Rnd F)) (w : WI.Wt (m + j)),
     WI.den (wFolds WI j rs w) = foldsW j rs (WI.den w)
@@ -57,9 +40,7 @@ theorem den_wFolds {m : ℕ} : ∀ (j : ℕ) (rs : List (Rnd F)) (w : WI.Wt (m +
   | j + 1, rs, w => by
     rw [wFolds, den_wFolds j, WI.den_wFold]
     rfl
-
 /-! ## The predicate `True` through the rounds -/
-
 omit [Fintype F] [DecidableEq F] in
 /-- An everywhere-true predicate, pulled back through rounds, is everywhere true. -/
 theorem pulls_true {n m : ℕ} (dom : Fin n ↪ F) (Ar : ℕ → ℕ) (d : ℕ) :
@@ -67,9 +48,7 @@ theorem pulls_true {n m : ℕ} (dom : Fin n ↪ F) (Ar : ℕ → ℕ) (d : ℕ) 
       (∀ U, B U) → ∀ U, pulls dom Ar d t j rs Q B U
   | _, 0, _, _, _, hB, U => hB U
   | t, j + 1, rs, _, _, hB, U => pulls_true dom Ar d (t + 1) j rs.tail _ _ (fun _ _ T _ ↦ hB T) U
-
 /-! ## The final level's code facts and program -/
-
 /-- **The code facts of the final level.** -/
 structure FinIface (F : Type) [Field F] [Fintype F] [DecidableEq F] (n : ℕ) where
   dom : Fin n ↪ F
@@ -85,12 +64,9 @@ structure FinIface (F : Type) [Field F] [Fintype F] [DecidableEq F] (n : ℕ) wh
   pos : (Fin (kq + 1) → F) → Fin t → Fin n
   card_pos : ∀ S : Finset (Fin n), ((univ.filter fun v ↦ ∀ k, pos v k ∈ S).card : ℝ≥0∞) ≤
     (Fintype.card F : ℝ≥0∞) ^ (kq + 1) * ((S.card : ℝ≥0∞) / n) ^ t
-
 variable (I : ChalIface F) {n : ℕ} (Fv : FinIface F n)
-
 /-- The final positions of a group's answers. -/
 def fPos (qv : List F) : Fin Fv.t → Fin n := Fv.pos (gv qv)
-
 /-- **The final level** (FORMAT6 v2.2.1 §6.6, `i = 4`): `ℓ` fold rounds, the final polynomial's
 `nf` scalars, the position group, the openings of commitment `i`, the row check (`fv` folds the
 opened rows by the rounds), then the terminal check `chk` (a failed row check rejects at once, `fail`). -/
@@ -102,15 +78,12 @@ def finP (g gq i ℓ : ℕ) (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List
   if ∀ k, fv rs (fPos Fv qv) rows k = (Fv.fpoly s lane0).eval (Fv.dom (fPos Fv qv k)) then
     chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
   else VerifierProgram.fail
-
 /-- The position group's escape: `2^-g ((A − 1)/n)^t`. -/
 noncomputable def eFin (g A : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞)⁻¹ ^ g * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t
-
 /-- The positions are good for the final polynomial: if it agrees with the folded word on fewer
 than `A` columns, a position falls outside the agreement. -/
 def PosOK (A : ℕ) (P : Tup F 0) (f : Wd F n 0) (u : Fin (Fv.kq + 1) → F) : Prop :=
   (agree Fv.dom P f).card < A → ∃ k, Fv.pos u k ∉ agree Fv.dom P f
-
 open Classical in
 /-- **The position group's bad values**: at most `|F|^(kq+1) ((A − 1)/n)^t`. -/
 theorem card_posBad_le (A : ℕ) (P : Tup F 0) (f : Wd F n 0) :
@@ -129,9 +102,7 @@ theorem card_posBad_le (A : ℕ) (P : Tup F 0) (f : Wd F n 0) :
       Finset.filter_eq_empty_iff.mpr fun u _ hu ↦ hu fun h ↦ absurd h hS
     rw [this]
     simp
-
 variable {εmax : ℝ≥0∞}
-
 /-- **The final WHIR level, with the descent invariant** (BLUEPRINT T3, W1): from the descent
 invariant for the level's word at `a` with the predicate `True`, every group escapes within
 `εmax` (the fold pairs `eRound g (par s)`, the positions `eFin gq A`), and the program rejects.
@@ -167,16 +138,13 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
     cs.length = i + 1 ∧ TViol Fv.dom (foldsQ Fv.dom ℓ rs (word cs)) (WI.den (wFolds WI ℓ rs w))
       (foldsC ℓ rs σ) A Fv.d (fun _ ↦ True)
   unfold finP
-  -- the fold rounds
   refine ((roundsSpecJ I Fv.dom (fun cs ↦ cs.length = i + 1) g hg par ℓ t₀ hpar he heT hchain word
     (WI.den w) σ a ha (fun _ _ ↦ True)).mono (fun _ h ↦ h) (fun rs h hp ↦ (⟨hp.1, by
       rw [den_wFolds]
       exact hp.2.mono le_rfl le_rfl fun U _ ↦ pulls_true Fv.dom _ _ _ _ _ _ _ (fun _ ↦ trivial) U⟩ :
         Inv rs (commits h))) le_rfl le_rfl le_rfl).bind' fun rs ↦ ?_
-  -- the final polynomial
   refine ((readFsSpec I (Inv := Inv rs) (T := 0) h0 h0 Fv.nf).mono (fun _ h ↦ h) (fun _ _ h ↦ h)
     le_rfl (by split_ifs <;> simp) le_rfl).bind' fun s ↦ ?_
-  -- the position group
   let Qf : List (ℕ × ℕ × Word) → Wd F n 0 := fun cs ↦ foldsQ Fv.dom ℓ rs (word cs)
   refine ((I.grpSpec gq Fv.kq hgq (Inv rs) (fun u cs ↦ Inv rs cs ∧ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
     (eFin Fv gq A) heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) heFT le_rfl
@@ -195,7 +163,6 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
           have hQt : (Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
           rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (Fv.kq + 1)), ← mul_assoc,
             ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
-  -- the openings
   set ps := fPos Fv qv
   let Post : List (List K) → List Ev → Prop := fun rows h ↦
     (Inv rs (commits h) ∧ PosOK Fv A (Fv.fpoly s) (Qf (commits h)) (gv qv)) ∧
@@ -216,7 +183,6 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
       rw [List.append_nil] at hpost
       simp [hpost]
     · exact le_rfl
-  -- the row check, then the terminal check
   refine Spec.ite (fun hc ↦ (Classical.choice (hchk rs s)).mono (fun h hp ↦ ?_) (fun _ _ h ↦ h)
     le_rfl le_rfl le_rfl) (fun _ ↦ Spec.fail)
   obtain ⟨⟨⟨-, hT⟩, hpos⟩, hv⟩ := hp
@@ -227,5 +193,4 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
     obtain ⟨k, hk⟩ := hpos (by omega)
     exact hk (hall k)
   exact hT (Fv.fpoly s) (Fv.fdeg s) hA trivial
-
 end Lvm6.Whir
