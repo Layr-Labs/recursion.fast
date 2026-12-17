@@ -1,19 +1,22 @@
--- New for H6 (shape B): the per-copy view of a shape-B stack as a P17-shaped stack (`viewB t q`), and the sponge
--- relation of each view from shape B's (`sGood6_view`): half `t` of the κ_s = 14 batch is P17's κ_s = 13 sponge on
--- child `t`'s stream.
+-- Clean `M = 22` per-copy view of a shape-B stack as a P17-shaped stack (`viewB t q`) and `sGood6_view`.
+-- The two page tables place the non-bit result words. The sixteen bit planes share lane h42.
+-- A level-zero opening expands from 300 bytes to 344 bytes before hashing.
 import Lvm6PhBSp
+import Lvm6VGuard6
+import Subfield32Inverse
 
 /-!
-# The view of copy `t` (`viewB`)
+# The view of copy `t` (`viewB`, `M = 22`)
 
-`viewB t q` places shape B's blocks of copy `t` at `place17`'s offsets (SPEC-B §3.1 against P17-freeze §3.3):
-`STREAM` (slot 33 ← slot `14 + t`), `SP` (slots 34–35 ← SP rows `+ 8192·t`), `com` (slots 36–39 ← `com_t`), `Y`
-(slot 40 ← Y rows `+ 8192·t`), the counts (slot 41 ← counts `t`), `X` (slot 42 ← X rows `+ 1024·t`); zero elsewhere.
-
-* `spOf_view`, `yOf_view`, `mOf_view`, `xOf_view`: the P17 sponge placements of the view are shape B's of half `t`.
-* `inState_congr`, `regionValid_congr`, `outRel_congr`, `spongeLink_congr`: the sponge predicates read only their
-  domain.
-* **`sGood6_view`**: `SGoodB q → t < 2 → SP.SGood6 (viewB t q)`.
+`viewB t q` maps the five disjoint blocks of copy `t` from `placeB` to `place17`'s exact `M = 22` offsets:
+* `SP` `[2^21, 2^21 + 200·2^12)`: word `x + 2^12·s` ← `q (x + 2^12·t + 2^13·s)` (half `t` of `SP`)
+* `X` `[2^21 + 200·2^12, 2^21 + 200·2^12 + 17·2^10)`: word `i + 2^10·l` ← `q (i + 2^10·t + 2^11·(928 + l))`
+* `STREAM` `[45·2^16, 46·2^16)`: word `n` ← `q (stB t n)` where `stB t n = n + 2^16·streamSlotB t`
+* `Y` `[2^21 + 224·2^12, 2^21 + 224·2^12 + 25·2^12)`: word `x + 2^12·l` ← `yOfB q l (x + 2^12·t)`: the stored cell
+  `q (x + 2^12·t + 2^13·(200 + l))` on the rows `x ≥ 3008`, the next row's input state plus message below (the
+  cells `x + 2^12·t + 2^13·(200 + l)` with `x < 3008` are not read as `Y`; `comMoves0/1` put `com` pages there)
+* `com` `[3·2^20, 3·2^20 + 14·2^16)`: read the mapped 64-word page and add its selected bit-plane contribution from lane 42
+* zero elsewhere (including `com` half-slots `14..15`).
 -/
 
 set_option autoImplicit false
@@ -21,116 +24,339 @@ set_option autoImplicit false
 namespace Lvm6.NodeB
 
 open LeanVM.Parameters
-open LeanVM.Protocol.KeccakGkr (RegionValid inState)
+open LeanVM.Protocol.KeccakGkr (inState)
 open Lvm6.SP Lvm6.SPB Lvm6.KsH
 
-/-- **Copy `t`'s view** at `place17`'s offsets. -/
-def viewB (t : ℕ) (q : Stack) (w : ℕ) : K :=
-  if 33 * 2 ^ 18 ≤ w ∧ w < 34 * 2 ^ 18 then q (w - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t))
-  else if 17 * 2 ^ 19 ≤ w ∧ w < 18 * 2 ^ 19 then
-    q ((w - 17 * 2 ^ 19) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * ((w - 17 * 2 ^ 19) / 2 ^ 13) + 2 ^ 20 * 2)
-  else if 9 * 2 ^ 20 ≤ w ∧ w < 10 * 2 ^ 20 then q (w - 9 * 2 ^ 20 + 2 ^ 20 * t)
-  else if 40 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 then
-    q ((w - 40 * 2 ^ 18) % 2 ^ 13 + 2 ^ 13 * t + 2 ^ 14 * (192 + (w - 40 * 2 ^ 18) / 2 ^ 13))
-  else if 41 * 2 ^ 18 ≤ w ∧ w < 41 * 2 ^ 18 + 8192 then q (w - 41 * 2 ^ 18 + (2 ^ 22 + 2 ^ 16 + 8192 * t))
-  else if 42 * 2 ^ 18 ≤ w ∧ w < 43 * 2 ^ 18 then
-    q ((w - 42 * 2 ^ 18) % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (2 ^ 11 + (w - 42 * 2 ^ 18) / 2 ^ 10))
+/-- Copy `t`'s stream half-slot word (`streamSlotB t` = 30 or 31, full `2^16` window including `σ` at `31·2^11`). -/
+def stB (t n : ℕ) : ℕ := n + 2 ^ 16 * streamSlotB t
+
+/-- Coalesced dyadic `B = 64`-word page moves `(srcPage, dstPage, lenPages)` for copy `0`'s non-bit `com` block (`229` moves, `0-STR`). -/
+def comMoves0 : List (ℕ × ℕ × ℕ) := [
+  (0, 28800, 128), (128, 31536, 16), (144, 1022, 1), (145, 28849, 1),
+  (146, 28850, 2), (148, 28852, 4), (152, 28856, 8), (160, 32560, 16),
+  (176, 25646, 1), (177, 28881, 1), (178, 28882, 2), (180, 28884, 4),
+  (184, 28888, 8), (192, 120, 8), (200, 248, 8), (208, 25710, 1),
+  (209, 28913, 1), (210, 28914, 2), (212, 28916, 4), (216, 28920, 8),
+  (384, 30336, 128), (512, 30272, 64), (576, 31552, 64), (648, 376, 8),
+  (656, 504, 8), (672, 632, 8), (680, 760, 8), (696, 888, 8),
+  (704, 1144, 8), (720, 1272, 8), (728, 1400, 8), (748, 1016, 4),
+  (752, 25640, 4), (760, 1528, 8), (772, 25704, 4), (776, 25768, 4),
+  (784, 1656, 8), (796, 25832, 4), (800, 25600, 32), (832, 31616, 64),
+  (896, 1784, 8), (904, 1912, 8), (912, 2040, 8), (932, 25896, 4),
+  (936, 25960, 4), (944, 2168, 8), (956, 26024, 4), (960, 26088, 4),
+  (968, 2296, 8), (976, 1020, 2), (981, 25774, 1), (984, 25644, 2),
+  (988, 26152, 4), (994, 25708, 2), (996, 26216, 4), (1000, 2424, 8),
+  (1024, 2552, 8), (1032, 26280, 4), (1056, 2680, 8), (1064, 26344, 4),
+  (1068, 25772, 2), (1218, 25836, 2), (1220, 25900, 2), (1224, 26408, 4),
+  (1230, 25964, 2), (1232, 2808, 8), (1240, 2936, 8), (1248, 3064, 8),
+  (1256, 26028, 2), (1260, 26472, 4), (1266, 26092, 2), (1268, 26156, 2),
+  (1272, 26536, 4), (1278, 26220, 2), (1280, 25664, 32), (1312, 3192, 8),
+  (1320, 3320, 8), (1328, 3448, 8), (1336, 26284, 2), (1340, 26600, 4),
+  (1346, 26348, 2), (1348, 26412, 2), (1352, 26664, 4), (1358, 26476, 2),
+  (1363, 25838, 1), (1366, 25902, 1), (1368, 3576, 8), (1376, 25728, 32),
+  (1408, 25792, 32), (1440, 3704, 8), (1449, 25966, 1), (1450, 26540, 2),
+  (1452, 26030, 1), (1454, 26604, 2), (1456, 3832, 8), (1504, 3960, 8),
+  (1520, 4088, 8), (1536, 4216, 8), (1552, 4344, 8), (1601, 26094, 1),
+  (1602, 26158, 1), (1604, 26668, 2), (1607, 26222, 1), (1608, 4472, 8),
+  (1616, 4600, 8), (1624, 4728, 8), (1632, 4856, 8), (1640, 4984, 8),
+  (1649, 26286, 1), (1650, 26350, 1), (1652, 26732, 2), (1655, 26414, 1),
+  (1656, 26478, 1), (1658, 26796, 2), (1661, 26542, 1), (1662, 26860, 2),
+  (1664, 25856, 32), (1712, 5112, 8), (1720, 5240, 8), (1728, 26728, 4),
+  (1744, 5368, 8), (1752, 5496, 8), (1760, 5624, 8), (1768, 5752, 8),
+  (1776, 5880, 8), (1788, 26792, 4), (1792, 6008, 8), (1800, 26924, 2),
+  (1804, 26988, 2), (1808, 6136, 8), (1816, 27052, 2), (5568, 32576, 64),
+  (5632, 29184, 512), (6144, 36864, 1024), (7168, 28928, 256), (7424, 32640, 64),
+  (7488, 25920, 32), (7520, 25984, 32), (7552, 6264, 8), (7560, 6392, 8),
+  (7568, 6520, 8), (7576, 26856, 4), (7580, 26606, 1), (7584, 6648, 8),
+  (7592, 6776, 8), (7600, 6904, 8), (7608, 27116, 2), (7647, 26670, 1),
+  (7648, 26048, 32), (7680, 26112, 32), (7712, 26176, 32), (7744, 7032, 8),
+  (7752, 7160, 8), (7760, 26920, 4), (7764, 26734, 1), (7868, 26984, 4),
+  (7872, 26240, 32), (7904, 26304, 32), (7936, 30464, 256), (8192, 7288, 8),
+  (8200, 27180, 2), (8202, 26798, 1), (8258, 27244, 2), (8260, 27048, 4),
+  (8264, 7416, 8), (8272, 7544, 8), (8280, 7672, 8), (8288, 26368, 32),
+  (8320, 26432, 32), (8352, 26496, 32), (8384, 26560, 32), (8416, 27112, 4),
+  (8420, 27308, 2), (8461, 26862, 1), (8462, 27372, 2), (8464, 7800, 8),
+  (8472, 7928, 8), (8480, 26624, 32), (8512, 26688, 32), (8544, 26752, 32),
+  (8576, 26816, 32), (8608, 26880, 32), (8640, 26944, 32), (8672, 27008, 32),
+  (8704, 33792, 512), (9216, 34304, 512), (9728, 36352, 256), (9984, 27072, 32),
+  (10016, 27176, 4), (10020, 27436, 2), (10063, 26926, 1), (10064, 8056, 8),
+  (10072, 8184, 8), (10080, 8312, 8), (10088, 8440, 8), (10096, 27240, 4),
+  (10112, 27136, 32), (10144, 8568, 8), (10152, 8696, 8), (10176, 27500, 2),
+  (10180, 27564, 2), (10184, 27628, 2), (10192, 27692, 2), (10196, 26990, 1),
+  (10200, 27054, 1), (13312, 27200, 32), (13344, 27264, 32), (13376, 8824, 8),
+  (13384, 27304, 4), (13440, 8952, 8), (13448, 27368, 4), (13452, 27756, 2),
+  (13464, 9080, 8), (13472, 27118, 1), (13480, 9208, 8), (13488, 9336, 8),
+  (13496, 9464, 8), (13504, 27182, 1), (13568, 9592, 8), (13576, 9720, 8),
+  (13584, 9848, 8), (13592, 27820, 2), (13632, 9976, 8), (13640, 27432, 4),
+  (13644, 27884, 2), (13648, 10104, 8), (13656, 27948, 2), (13696, 10232, 8),
+  (13704, 28012, 2)
+]
+
+/-- Coalesced dyadic `B = 64`-word page moves `(srcPage, dstPage, lenPages)` for copy `1`'s non-bit `com` block (`354` moves, `0-STR`). -/
+def comMoves1 : List (ℕ × ℕ × ℕ) := [
+  (0, 28800, 128), (128, 31536, 16), (144, 1022, 1), (145, 28849, 1),
+  (146, 28850, 2), (148, 28852, 4), (152, 28856, 8), (160, 32560, 16),
+  (176, 25646, 1), (177, 28881, 1), (178, 28882, 2), (180, 28884, 4),
+  (184, 28888, 8), (192, 120, 8), (200, 248, 8), (208, 25710, 1),
+  (209, 28913, 1), (210, 28914, 2), (212, 28916, 4), (216, 28920, 8),
+  (384, 27328, 32), (416, 27392, 32), (448, 27456, 32), (480, 27520, 32),
+  (512, 27584, 32), (544, 27648, 32), (576, 27712, 32), (608, 27776, 32),
+  (648, 10360, 8), (656, 10488, 8), (672, 10616, 8), (680, 10744, 8),
+  (696, 10872, 8), (704, 11000, 8), (720, 11128, 8), (728, 11256, 8),
+  (748, 27496, 4), (752, 27560, 4), (760, 11384, 8), (772, 27624, 4),
+  (776, 27688, 4), (784, 11512, 8), (796, 27752, 4), (800, 27840, 32),
+  (832, 27904, 32), (864, 27968, 32), (896, 11640, 8), (904, 11768, 8),
+  (912, 11896, 8), (932, 27816, 4), (936, 27880, 4), (944, 12024, 8),
+  (956, 27944, 4), (960, 28008, 4), (968, 12152, 8), (976, 1020, 2),
+  (981, 27246, 1), (984, 28076, 2), (988, 28072, 4), (994, 25708, 2),
+  (996, 28136, 4), (1000, 12280, 8), (1024, 12408, 8), (1032, 28200, 4),
+  (1056, 2680, 2), (1058, 28140, 2), (1060, 28264, 4), (1064, 28328, 4),
+  (1068, 28204, 2), (1218, 28268, 2), (1220, 28332, 2), (1224, 28392, 4),
+  (1230, 28396, 2), (1232, 12536, 8), (1240, 12664, 8), (1248, 12792, 8),
+  (1256, 28460, 2), (1260, 28456, 4), (1266, 28524, 2), (1268, 28588, 2),
+  (1272, 28520, 4), (1278, 28652, 2), (1280, 28032, 32), (1312, 12920, 8),
+  (1320, 13048, 8), (1328, 13176, 8), (1336, 28716, 2), (1340, 28584, 4),
+  (1346, 28780, 2), (1348, 28640, 2), (1352, 28648, 4), (1358, 28642, 2),
+  (1363, 27310, 1), (1366, 25902, 1), (1368, 13304, 8), (1376, 28096, 32),
+  (1408, 28160, 32), (1440, 13432, 8), (1449, 25966, 1), (1450, 28644, 2),
+  (1452, 27374, 1), (1454, 28646, 2), (1456, 3832, 8), (1504, 3960, 8),
+  (1520, 4088, 8), (1536, 4216, 8), (1552, 4344, 8), (1601, 27438, 1),
+  (1602, 27502, 1), (1604, 28664, 2), (1607, 27566, 1), (1608, 13560, 8),
+  (1616, 13688, 8), (1624, 13816, 8), (1632, 13944, 8), (1640, 14072, 8),
+  (1649, 27630, 1), (1650, 27694, 1), (1652, 28666, 2), (1655, 27758, 1),
+  (1656, 27822, 1), (1658, 28668, 2), (1661, 27886, 1), (1662, 28670, 2),
+  (1664, 28224, 32), (1712, 14200, 8), (1720, 14328, 8), (1728, 26728, 4),
+  (1744, 14456, 8), (1752, 14584, 8), (1760, 14712, 8), (1768, 14840, 8),
+  (1776, 14968, 8), (1788, 26792, 4), (1792, 6008, 8), (1800, 27950, 1),
+  (1801, 26925, 1), (1804, 26988, 2), (1808, 6136, 4), (1812, 6140, 2),
+  (1814, 28704, 2), (1816, 28706, 2), (5568, 28288, 32), (5600, 28352, 32),
+  (5632, 34816, 512), (6144, 32768, 1024), (7168, 36608, 256), (7424, 28416, 32),
+  (7456, 28480, 32), (7488, 28544, 32), (7520, 28608, 32), (7552, 15096, 8),
+  (7560, 15224, 8), (7568, 15352, 8), (7576, 28712, 4), (7580, 28014, 1),
+  (7584, 15480, 8), (7592, 15608, 8), (7600, 28776, 4), (7604, 28078, 1),
+  (7605, 6909, 1), (7606, 6910, 2), (7608, 27116, 2), (7647, 28142, 1),
+  (7648, 28672, 32), (7680, 28736, 32), (7712, 30240, 32), (7744, 15736, 8),
+  (7752, 15864, 8), (7760, 28448, 4), (7764, 28206, 1), (7868, 28452, 4),
+  (7872, 31680, 32), (7904, 32704, 32), (7936, 15992, 8), (7944, 16120, 8),
+  (7952, 16248, 8), (7960, 16376, 8), (7968, 16504, 8), (7976, 16632, 8),
+  (7984, 16760, 8), (7992, 16888, 8), (8000, 17016, 8), (8008, 17144, 8),
+  (8016, 17272, 8), (8024, 17400, 8), (8032, 17528, 8), (8040, 17656, 8),
+  (8048, 17784, 8), (8056, 17912, 8), (8064, 18040, 8), (8072, 18168, 8),
+  (8080, 18296, 8), (8088, 18424, 8), (8096, 18552, 8), (8104, 18680, 8),
+  (8112, 18808, 8), (8120, 18936, 8), (8128, 19064, 8), (8136, 19192, 8),
+  (8144, 19320, 8), (8152, 19448, 8), (8160, 19576, 8), (8168, 19704, 8),
+  (8176, 19832, 8), (8184, 19960, 8), (8192, 20088, 8), (8200, 28708, 2),
+  (8202, 28270, 1), (8258, 28710, 2), (8260, 28512, 4), (8264, 20216, 8),
+  (8272, 20344, 8), (8280, 20472, 8), (8288, 20600, 8), (8296, 20728, 8),
+  (8304, 20856, 8), (8312, 20984, 8), (8320, 21112, 8), (8328, 21240, 8),
+  (8336, 21368, 8), (8344, 21496, 8), (8352, 21624, 8), (8360, 21752, 8),
+  (8368, 21880, 8), (8376, 22008, 8), (8384, 22136, 8), (8392, 22264, 8),
+  (8400, 22392, 8), (8408, 22520, 8), (8416, 28516, 4), (8420, 28768, 2),
+  (8461, 28334, 1), (8462, 28770, 2), (8464, 22648, 8), (8472, 22776, 8),
+  (8480, 22904, 8), (8488, 23032, 8), (8496, 23160, 8), (8504, 23288, 8),
+  (8512, 23416, 8), (8520, 23544, 8), (8528, 23672, 8), (8536, 23800, 8),
+  (8544, 23928, 8), (8552, 24056, 8), (8560, 24184, 8), (8568, 24312, 8),
+  (8576, 24440, 8), (8584, 24568, 8), (8592, 24696, 8), (8600, 24824, 8),
+  (8608, 24952, 8), (8616, 25080, 8), (8624, 25208, 8), (8632, 25336, 8),
+  (8640, 25464, 8), (8648, 25592, 8), (8656, 25632, 8), (8664, 25696, 8),
+  (8672, 25720, 8), (8680, 25760, 8), (8688, 25824, 8), (8696, 25848, 8),
+  (8704, 35328, 512), (9216, 35840, 512), (9728, 25888, 8), (9736, 25952, 8),
+  (9744, 25976, 8), (9752, 26016, 8), (9760, 26080, 8), (9768, 26104, 8),
+  (9776, 26144, 8), (9784, 26208, 8), (9792, 26232, 8), (9800, 26272, 8),
+  (9808, 26336, 8), (9816, 26360, 8), (9824, 26400, 8), (9832, 26464, 8),
+  (9840, 26488, 8), (9848, 26528, 8), (9856, 26592, 8), (9864, 26616, 8),
+  (9872, 26656, 8), (9880, 26720, 8), (9888, 26744, 8), (9896, 26784, 8),
+  (9904, 26848, 8), (9912, 26872, 8), (9920, 26912, 8), (9928, 26976, 8),
+  (9936, 27000, 8), (9944, 27040, 8), (9952, 27104, 8), (9960, 27128, 8),
+  (9968, 27168, 8), (9976, 27232, 8), (9984, 27256, 8), (9992, 27296, 8),
+  (10000, 27360, 8), (10008, 27384, 8), (10016, 28536, 4), (10020, 28772, 2),
+  (10063, 28398, 1), (10064, 27424, 8), (10072, 27488, 8), (10080, 27512, 8),
+  (10088, 27552, 8), (10096, 28540, 4), (10112, 27616, 8), (10120, 27640, 8),
+  (10128, 27680, 8), (10136, 27744, 8), (10144, 27768, 8), (10152, 27808, 8),
+  (10176, 28774, 2), (10180, 28792, 2), (10184, 28794, 2), (10192, 28796, 2),
+  (10196, 28462, 1), (10200, 28526, 1), (13312, 27872, 8), (13320, 27896, 8),
+  (13328, 27936, 8), (13336, 28000, 8), (13344, 28024, 8), (13352, 28064, 8),
+  (13360, 28128, 8), (13368, 28152, 8), (13376, 28192, 8), (13384, 28576, 4),
+  (13440, 8952, 8), (13448, 27368, 4), (13452, 27756, 2), (13464, 9080, 8),
+  (13472, 27118, 1), (13480, 9208, 8), (13488, 9336, 8), (13496, 9464, 8),
+  (13504, 27182, 1), (13568, 28256, 8), (13576, 28280, 8), (13584, 28320, 8),
+  (13592, 28798, 2), (13632, 28384, 8), (13640, 28580, 4), (13644, 28590, 1),
+  (13645, 28654, 1), (13648, 28408, 8), (13656, 28718, 1), (13657, 28782, 1),
+  (13696, 10232, 8), (13704, 28012, 2)
+]
+
+/-- Fill `len` consecutive `B = 64` page entries (`0` = unmapped, `d + 1` = mapped to destination page `d`). -/
+def fillComMove (a : Array ℕ) (s d : ℕ) : ℕ → Array ℕ
+  | 0 => a
+  | k + 1 => fillComMove (a.set! (s + k) (d + k + 1)) s d k
+
+/-- Expand a move table into a 16384-entry `B = 64` page lookup table. -/
+def buildComPages (ms : List (ℕ × ℕ × ℕ)) : Array ℕ :=
+  ms.foldl (fun a m => fillComMove a m.1 m.2.1 m.2.2) (Array.replicate 16384 0)
+
+/-- Top-level static `B = 64` page map for copy `0`'s `com` block (`O(1)` lookup). -/
+def comPages0 : Array ℕ := buildComPages comMoves0
+
+/-- Top-level static `B = 64` page map for copy `1`'s `com` block (`O(1)` lookup). -/
+def comPages1 : Array ℕ := buildComPages comMoves1
+
+/-- Destination `B = 64` page for copy `t`, source `com` page `p` (`none` if inactive or bit-only). -/
+@[inline] def comPage (t p : ℕ) : Option ℕ :=
+  let v := if t = 0 then comPages0.getD p 0 else comPages1.getD p 0
+  if v = 0 then none else some (v - 1)
+
+/-- Copy `t`'s repacked `com` word address (`< 64 * 43008 = 42 * 2^16 < 2^22`, or `none`). -/
+def comBOpt (t u : ℕ) : Option ℕ :=
+  match comPage t (u / 64) with
+  | none => none
+  | some d => if d < 43008 then some (64 * d + u % 64) else none
+
+/-- The 8 `com` half-slots carrying `eqbit` pages (`2` copies × `8` half-slots = `16` planes in `W = h42`). -/
+def wHalfs : List ℕ := [1, 2, 3, 4, 5, 10, 11, 12]
+
+/-- Index `0..7` of an `eqbit`-carrying `com` half-slot (`none` otherwise). -/
+def wSlot : ℕ → Option ℕ
+  | 1 => some 0 | 2 => some 1 | 3 => some 2 | 4 => some 3
+  | 5 => some 4 | 10 => some 5 | 11 => some 6 | 12 => some 7
+  | _ => none
+
+/-- Plane index `0..15` in `W = h42` for copy `t` (`0` or `1`) and `com` half-slot `h`. -/
+def wPlaneOpt (t h : ℕ) : Option ℕ :=
+  (wSlot h).map fun idx => 8 * t + idx
+
+/-- Bit plane `j` (`0..15`) decoded from `Subfield32` basis at `W = h42` offset `off < 2^16`. -/
+def wBit (q : Stack) (j off : ℕ) : K :=
+  if (Lvm6.Subfield32.decode (K.lane (q (42 * 2 ^ 16 + off))).toNat).testBit j then 1 else 0
+
+/-- Additive `W = h42` contribution to copy `t`'s `com` block (`0` outside `com`). -/
+def wViewB (t : ℕ) (q : Stack) (w : ℕ) : K :=
+  if 3 * 2 ^ 20 ≤ w ∧ w < 3 * 2 ^ 20 + 14 * 2 ^ 16 then
+    let u := w - 3 * 2 ^ 20
+    (wPlaneOpt t (u / 2 ^ 16)).elim 0 fun j => wBit q j (u % 2 ^ 16)
   else 0
 
-theorem spOf_view (t : ℕ) (q : Stack) {w : ℕ} (hw : w < 2 ^ 19) :
-    spOf (viewB t q) w = ksHalf 13 t (spOfB q) w := by
+/-- **Copy `t`'s P17-shaped view** of a shape-B stack `q` (with additive `W = h42` bit-plane superposition on `com`).
+`d2`: the sponge states and `Y` are read on the logical stack `Dup.dupS q` (copy 1's rows `3584 … 4095` are copy 0's
+cells); `X`, the streams and `com` are read on `q`. -/
+def viewB (t : ℕ) (q : Stack) (w : ℕ) : K :=
+  if 2 ^ 21 ≤ w ∧ w < 2 ^ 21 + 200 * 2 ^ 12 then
+    let u := w - 2 ^ 21
+    Dup.dupS q (u % 2 ^ 12 + 2 ^ 12 * t + 2 ^ 13 * (u / 2 ^ 12))
+  else if 2 ^ 21 + 200 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 200 * 2 ^ 12 + 17 * 2 ^ 10 then
+    let u := w - (2 ^ 21 + 200 * 2 ^ 12)
+    q (u % 2 ^ 10 + 2 ^ 10 * t + 2 ^ 11 * (928 + u / 2 ^ 10))
+  else if 45 * 2 ^ 16 ≤ w ∧ w < 46 * 2 ^ 16 then
+    q (stB t (w - 45 * 2 ^ 16))
+  else if 2 ^ 21 + 224 * 2 ^ 12 ≤ w ∧ w < 2 ^ 21 + 224 * 2 ^ 12 + 25 * 2 ^ 12 then
+    let u := w - (2 ^ 21 + 224 * 2 ^ 12)
+    yOfB (Dup.dupS q) (u / 2 ^ 12) (u % 2 ^ 12 + 2 ^ 12 * t)
+  else if 3 * 2 ^ 20 ≤ w ∧ w < 3 * 2 ^ 20 + 14 * 2 ^ 16 then
+    let u := w - 3 * 2 ^ 20
+    (comBOpt t u).elim 0 q + (wPlaneOpt t (u / 2 ^ 16)).elim 0 fun j => wBit q j (u % 2 ^ 16)
+  else 0
+
+/-! ## Sponge placements of the view -/
+
+theorem spOf_view (t : ℕ) (q : Stack) {u : ℕ} (hu : u < 200 * 2 ^ 12) :
+    spOf (viewB t q) u = ksHalf 12 t (spOfB (Dup.dupS q)) u := by
   unfold spOf viewB ksHalf spOfB
-  have e : w + 2 ^ 19 * 17 - 17 * 2 ^ 19 = w := by omega
-  rw [if_neg (by omega), if_pos (by omega), e, show (2 : ℕ) ^ (13 + 1) = 2 ^ 14 from rfl]
+  rw [if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel]
 
-theorem yOf_view (t : ℕ) (q : Stack) (l : ℕ) (hl : l < 25) {x : ℕ} (hx : x < 2 ^ 13) :
-    yOf (viewB t q) l x = yOfB q l (x + 2 ^ 13 * t) := by
-  unfold yOf viewB yOfB
-  have e : x + 2 ^ 13 * (40 * 32 + l) - 40 * 2 ^ 18 = x + 2 ^ 13 * l := by omega
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega), e,
-    Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ (by norm_num), Nat.div_eq_of_lt hx,
-    zero_add]
+theorem spOf_view_in (t : ℕ) (q : Stack) {x l : ℕ} (hx : x < 2 ^ 12) (hl : l < 25) :
+    spOf (viewB t q) (x + 2 ^ 12 * l) = ksHalf 12 t (spOfB (Dup.dupS q)) (x + 2 ^ 12 * l) :=
+  spOf_view t q (by omega)
 
-theorem mOf_view (t : ℕ) (q : Stack) {x l : ℕ} (hx : x < 7168) (hl : l < 17) :
+theorem yOf_view (t : ℕ) (q : Stack) {l x : ℕ} (hl : l < 25) (hx : x < 2 ^ 12) :
+    yOf (viewB t q) l x = yOfB (Dup.dupS q) l (x + 2 ^ 12 * t) := by
+  unfold yOf viewB
+  have h1 : x + 2 ^ 12 * (736 + l) = (2 ^ 21 + 224 * 2 ^ 12) + (x + 2 ^ 12 * l) := by ring
+  rw [h1, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos ⟨by omega, by omega⟩,
+    Nat.add_sub_cancel_left]
+  have hp : 0 < 2 ^ 12 := Nat.two_pow_pos 12
+  dsimp only
+  rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hx, zero_add]
+
+theorem mOf_view (t : ℕ) (q : Stack) {x l : ℕ} (hx : x < 3072) (hl : l < 17) :
     mOf (viewB t q) x l = mOfB q t x l := by
-  unfold mOf viewB mOfB
-  have e : 17 * x + l + 2 ^ 18 * 33 - 33 * 2 ^ 18 + 2 ^ 18 * (14 + t) = 17 * x + l + 2 ^ 18 * (14 + t) := by omega
-  rw [if_pos (by omega), e]
+  unfold mOf viewB mOfB stB
+  have hlt : 17 * x + l < 2 ^ 16 := by omega
+  rw [if_neg (by omega), if_neg (by omega), if_pos ⟨by omega, by omega⟩]
+  exact congrArg q (by omega)
 
 theorem xOf_view (t : ℕ) (q : Stack) {i l : ℕ} (hi : i < 2 ^ 10) (hl : l < 17) :
-    xOf (viewB t q) i l = xOfB q (i + 2 ^ 10 * t) l := by
-  unfold xOf viewB xOfB
-  have e : i + 2 ^ 10 * (42 * 2 ^ 8 + l) - 42 * 2 ^ 18 = i + 2 ^ 10 * l := by omega
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_pos (by omega), e, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ (by norm_num),
-    Nat.div_eq_of_lt hi, zero_add]
+    xOf (viewB t q) i l = xHalf 10 t (xOfB q) i l := by
+  unfold xOf viewB xHalf xOfB
+  have h1 : i + 2 ^ 10 * (2848 + l) = (2 ^ 21 + 200 * 2 ^ 12) + (i + 2 ^ 10 * l) := by ring
+  rw [h1, if_neg (by omega), if_pos ⟨by omega, by omega⟩, Nat.add_sub_cancel_left]
+  have hp : 0 < 2 ^ 10 := Nat.two_pow_pos 10
+  dsimp only
+  rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hi, zero_add]
 
-/-! ## The sponge predicates read only their domain -/
-
-theorem inState_congr {h : ℕ} {col col' : ℕ → K} (m x : ℕ)
-    (hc : ∀ l < 25, col (x + 2 ^ h * (25 * m + l)) = col' (x + 2 ^ h * (25 * m + l))) :
-    inState h col m x = inState h col' m x := by
+theorem inState_congr {h : ℕ} {f g : ℕ → K} {m x : ℕ}
+    (he : ∀ l < 25, f (x + 2 ^ h * (25 * m + l)) = g (x + 2 ^ h * (25 * m + l))) :
+    inState h f m x = inState h g m x := by
   unfold inState
   congr 1
   funext l
-  rw [hc l l.2]
+  rw [he l.1 l.2]
 
-/-- `ksHalf` of the batch's permutation inputs at any segment. -/
-theorem inState_halfM (hh t : ℕ) (col : ℕ → K) (m : ℕ) {x : ℕ} (hx : x < 2 ^ hh) :
+theorem inState_half_seg (hh t m : ℕ) (col : ℕ → K) {x : ℕ} (hx : x < 2 ^ hh) :
     inState hh (ksHalf hh t col) m x = inState (hh + 1) col m (x + 2 ^ hh * t) := by
   unfold inState
   congr 1
   funext l
   unfold ksHalf
   have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
-  rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hx, zero_add]
+  rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ hp,
+    Nat.div_eq_of_lt hx, zero_add]
 
-theorem regionValid_half (hh t : ℕ) (ht : t < 2) (col : ℕ → K) (H : RegionValid (hh + 1) col) :
-    RegionValid hh (ksHalf hh t col) := by
-  intro x hx
-  have hx' : x + 2 ^ hh * t < 2 ^ (hh + 1) := by
-    rw [pow_succ]; interval_cases t <;> omega
-  rw [inState_halfM hh t col 1 hx, inState_halfM hh t col 0 hx]
-  exact H _ hx'
+theorem view_inState {t : ℕ} (q : Stack) {m x : ℕ} (hm : m < 8) (hx : x < 2 ^ 12) :
+    inState 12 (spOf (viewB t q)) m x = inState 13 (spOfB (Dup.dupS q)) m (x + 2 ^ 12 * t) := by
+  have he : ∀ l < 25, spOf (viewB t q) (x + 2 ^ 12 * (25 * m + l)) =
+      ksHalf 12 t (spOfB (Dup.dupS q)) (x + 2 ^ 12 * (25 * m + l)) :=
+    fun l hl ↦ spOf_view t q (by omega)
+  rw [inState_congr he, inState_half_seg 12 t m (spOfB (Dup.dupS q)) hx]
 
-/-! ## The view's sponge relation -/
+/-! ## `SGood6` of each copy's view -/
 
-theorem view_sp_eq (t : ℕ) (q : Stack) (m x : ℕ) (hm : m < 2) (hx : x < 2 ^ 13) :
-    inState 13 (spOf (viewB t q)) m x = inState 13 (ksHalf 13 t (spOfB q)) m x :=
-  inState_congr m x fun l hl ↦ spOf_view t q (w := x + 2 ^ 13 * (25 * m + l)) (by
-    have : 25 * m + l ≤ 49 := by omega
-    have : 2 ^ 13 * (25 * m + l) ≤ 2 ^ 13 * 49 := Nat.mul_le_mul_left _ this
-    omega)
-
-/-- **The sponge relation of each copy's view.** -/
-theorem sGood6_view {q : Stack} (H : SGoodB q) {t : ℕ} (ht : t < 2) : SGood6 (viewB t q) := by
-  obtain ⟨hrv, hout, hlink⟩ := H
-  have hrv' := regionValid_half 13 t ht (spOfB q) hrv
-  have hout' := outRel_half 13 25 (spOfB q) (yOfB q) hout t ht
-  have hlink' := spongeLink_half 13 10 (by norm_num) contRows6 contRows6_bounds (spOfB q)
-    (fun i l ↦ yOfB q l i) (mOfB q) (xOfB q) hlink t ht
-  refine ⟨fun x hx ↦ ?_, fun l hl x hx ↦ ?_, fun i hi l hl ↦ ?_⟩
-  · rw [view_sp_eq t q 1 x (by norm_num) hx, view_sp_eq t q 0 x (by norm_num) hx]
-    exact hrv' x hx
-  · rw [yOf_view t q l hl hx, view_sp_eq t q 0 x (by norm_num) hx]
-    exact hout' l hl x hx
-  · have e := hlink' i hi l hl
-    have hks : spOf (viewB t q) (i + 2 ^ 13 * l) = ksHalf 13 t (spOfB q) (i + 2 ^ 13 * l) :=
-      spOf_view t q (by omega)
-    rw [hks, e]
+/-- **Each copy's view satisfies P17's multi-segment sponge relation** (`SGood6`), from the relation on the logical
+stack (`SGoodD`). -/
+theorem sGood6_view {q : Stack} (h : SGoodD q) {t : ℕ} (ht : t < 2) : SGood6 (viewB t q) := by
+  obtain ⟨hv, ho, hl0⟩ := h
+  have hl : Lvm.KG.SpongeLink 13 contRowsB (spOfB (Dup.dupS q)) (fun i l ↦ yOfB (Dup.dupS q) l i)
+      (msgH 12 10 (mOfB q) (xOfB q)) := by
+    have h' := hl0
+    rw [LinkRelB, mOfB_dup, xOfB_dup] at h'
+    exact h'
+  have hst : ∀ m < 8, ∀ x < 2 ^ 12,
+      inState 12 (spOf (viewB t q)) m x = inState 13 (spOfB (Dup.dupS q)) m (x + 2 ^ 12 * t) := by
+    intro m hm x hx
+    rw [inState_congr (fun l hl ↦ spOf_view t q (by omega)), inState_half_seg 12 t m (spOfB (Dup.dupS q)) hx]
+  refine ⟨?_, ?_, ?_⟩
+  · -- `KB.RegionValidB 12 (spOf (viewB t q))`
+    intro m hm x hx
+    rw [hst (m + 1) (by omega) x hx, hst m (by omega) x hx]
+    exact hv m hm (x + 2 ^ 12 * t) (by omega)
+  · -- `OutRel 12 25 (spOf (viewB t q)) (yOf (viewB t q))`
+    intro l hl' x hx
+    rw [yOf_view t q hl' hx, hst 0 (by norm_num) x hx]
+    exact ho l hl' (x + 2 ^ 12 * t) (by omega)
+  · -- `LinkRel (viewB t q)`
+    have hhalf := spongeLink_half 12 10 (by norm_num) contRows6 contRows6_bounds (spOfB (Dup.dupS q))
+      (fun i l ↦ yOfB (Dup.dupS q) l i) (mOfB q) (xOfB q) hl t ht
+    intro i hi l hl'
+    have e := hhalf i hi l hl'
+    rw [spOf_view_in t q hi hl', e]
     refine congrArg₂ (· + ·) ?_ ?_
-    · by_cases hm : i ∈ contRows6
-      · have h1 := (contRows6_bounds i hm).1
-        rw [if_pos hm, if_pos hm, yHalf]
-        show yOfB q l (i - 1 + 2 ^ 13 * t) = yOf (viewB t q) l (i - 1)
-        rw [yOf_view t q l hl (by omega)]
-      · rw [if_neg hm, if_neg hm]
+    · split_ifs with hm
+      · exact (yOf_view t q hl' (by have := contRows6_bounds i hm; omega)).symm
+      · rfl
     · split_ifs with h17
       · unfold Lvm.KG.ksMsg
         rw [ksSplit_eq]
-        split_ifs with hi'
-        · rw [mOf_view t q hi' h17]
-        · rw [xHalf, xOf_view t q (by omega) h17]
+        split_ifs with hs
+        · exact (mOf_view t q hs h17).symm
+        · exact (xOf_view t q (by omega) h17).symm
       · rfl
 
 end Lvm6.NodeB
