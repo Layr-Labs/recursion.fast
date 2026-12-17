@@ -45,15 +45,15 @@ namespace Scheme
 variable {S : Scheme} {R : Digest → Wit → Prop}
 
 /-- **The Fiat–Shamir compiler theorem** (knowledge state). -/
-noncomputable def kstate_of_kcert (K : KCert S R) : KState R S.V (S.Ex K.ext) (εFS K) where
+noncomputable def kstate_of_kcert (K : KCert S R) (hCap : S.CapCommitOK) : KState R S.V (S.Ex K.ext) (εFS K) where
   μ := μ K
   empty := mu_empty K
   step L q hl hμ hq := mu_step K L q hl hμ hq
-  final L c π _ hμ hacc := final_law K L c π hμ hacc
+  final L c π _ hμ hacc := final_law K hCap L c π hμ hacc
 
 /-- **The ε budget** (general form): the groups and the luck fit the contract's cap `2^-128` when
 they leave room for the hash term. -/
-theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
+theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + 7 * (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
     εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold εFS
   exact (add_le_add le_rfl badCount_div_le).trans h

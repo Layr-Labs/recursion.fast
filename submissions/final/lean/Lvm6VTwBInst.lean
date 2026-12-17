@@ -1,59 +1,116 @@
--- New for H6 (shape B, helper L3): the deployed shape-B instance for `ProgB.progB` / `VSBc`: the doubled mini-bus
--- tables `tabsB` (the prover's `r3mb::tables_b`: the deployed P17 tables, every committed column relocated by the
--- view map `vB t`, C_rec columns at `recOff + off` first; copy B's separators `g^3 → g^5`, `g^4 → g^6`), the header
--- data (L1's `pwAOf`/`pwBOf`, `accFix`), the typed claims (`claimsOnStackB` and its twin `claimsBF`), and the
--- runner `VSBdep` at the deployed base `base6`.
-import Lvm6VTwBF
-import Lvm6VTwBTabs
+-- Deployed two-circuit Step-16 `1-SP` instance (`Copy 0 = Pure4` (`tiPure4` / `phiFastPure4`),
+-- `Copy 1 = Leaf4` (`tiLeaf4Copy1` / `phiFastLeaf4`), 44-var `Φ_both` acc, zero legacy 3L imports!).
+import Lvm6VTwBMA
 import Lvm6VTwBClaims
 import Lvm6PhBProg
-import Lvm6VGuard6
-import Lvm6VPhiPT
-import Lvm6PhBTabRead
-
-/-!
-# The deployed shape-B instance and runner
-
-* `sepB`, `relocColB`, **`relocTabB t tb`**, **`tabsB`** (copy A's relocated tables, then copy B's).
-* **`iBdep x`** = `⟨base6.Ti, pwAOf, pwBOf, tabsB, accFix x⟩`, `tyCdep`, `tyFdep`, `tyFdep_dec`.
-* **`VSBdep := VSBc (guard6 && PhBTab.capInB) iBdep base6.P.eval8 tyFdep`** (computable; L1d's `capInB`: the
-  read tables' columns lie in `com`), `VSBdepSpec`.
--/
+import Lvm6Inner4Asm
 
 set_option autoImplicit false
 
 namespace Lvm6.V
 
-open RecursionFast LeanVM.Parameters Lvm Lvm.E2V Lvm.M3
+open RecursionFast LeanVM.Parameters Lvm Lvm.E2V
+open Lvm6.Inner4Ary.Asm (tiPure4 tiLeaf4Copy1 tiPure4Of tiLeaf4Of tiLeaf4At layLeaf4 layPure4
+  guardInner4All guardInner4All_ok tiPure4Of_ok tiLeaf4Of_ok regBase6
+  StaticOkLeaf4At StaticOkPure4At)
 
-/-- **The deployed shape-B instance** of a header. -/
+private theorem tiPure4_eq_of : tiPure4 = tiPure4Of layLeaf4 layPure4 := rfl
+private theorem tiLeaf4Copy1_lay : tiLeaf4Copy1.lay = (tiLeaf4Of layLeaf4).lay := rfl
+private theorem tiLeaf4Copy1_Q : tiLeaf4Copy1.Q = (tiLeaf4Of layLeaf4).Q := rfl
+private theorem pubBase_eq_of_lay {a b : Lvm6.Ty.TInst6} (h : a.lay = b.lay) :
+    Lvm6.QD.pubBase a = Lvm6.QD.pubBase b := by
+  unfold Lvm6.QD.pubBase; rw [h]
+private theorem src?_eq_of_lay {a b : Lvm6.Ty.TInst6} (h : a.lay = b.lay) (y : ℕ) :
+    a.src? y = b.src? y := by
+  unfold Lvm6.Ty.TInst6.src?; rw [h]
+
+/-- **The instance facts the fast Step-16 `1-SP` two-circuit typed phase needs** (`Ti0` + `Ti1`). -/
+structure InstOkB (i : ProgB.InstB) (ev0 ev1 : List FE2 → FE2) : Prop where
+  ok0 : i.Ti0.Ok
+  lay0 : PubLayOk i.Ti0
+  kc0 : ksConstChkB i.Ti0 = true
+  phi0 : PhiOk ev0 i.Ti0.Q i.Ti0.lay
+  ok1 : i.Ti1.Ok
+  lay1 : PubLayOk i.Ti1
+  kc1 : ksConstChkB i.Ti1 = true
+  phi1 : PhiOk ev1 i.Ti1.Q i.Ti1.lay
+
+/-- **The deployed Step-16 `1-SP` instance** of a parent header `x` (`tiPure4`, `tiLeaf4Copy1`, `x.accIn`). -/
 def iBdep (x : Hdr) : ProgB.InstB :=
-  ⟨base6.Ti, PhB.pwAOf base6.Ti x, PhB.pwBOf base6.Ti x, tabsB, accFix x⟩
+  ⟨tiPure4, tiLeaf4Copy1, PhB.pwAOf tiPure4 x, PhB.pwBOf tiLeaf4Copy1 x, x.accIn⟩
 
-/-- The typed stack claims (`claimsOnStackB`, SPEC-B §4 rows 32–39). -/
-noncomputable def tyCdep (_x : Hdr) (o : PhB.OutB) : List StackClaim6 := PhB.claimsOnStackB base6.Ti o
+/-- The typed stack claims (`claimsOnStackB` lifted to `M_32 = 21`). -/
+noncomputable def tyCdep (_x : Hdr) (o : PhB.OutB) : List StackClaim6 :=
+  PhB.claimsOnStackB tiPure4 tiLeaf4Copy1 o
 
-/-- Their twin. -/
-def tyFdep (_x : Hdr) (o : OutBF) : List FClaim := claimsBF base6.Ti o
+/-- Their fast twin. -/
+def tyFdep (_x : Hdr) (o : OutBF) : List FClaim :=
+  claimsBF tiPure4 tiLeaf4Copy1 o
 
 theorem tyFdep_dec (x : Hdr) (o : OutBF) : (tyFdep x o).map FClaim.dec = tyCdep x (outBD o) :=
-  claimsBF_dec _ _
+  claimsBF_dec _ _ _
 
-/-- **The guard gives the instance facts** at every header. -/
-theorem instOkB_dep (h : guard6 = true) (x : Hdr) : InstOkB (iBdep x) base6.P.eval8 :=
-  ⟨⟨(staticOk6_ok h).lay, (staticOk6_ok h).one⟩, (staticOk6_ok h).tyLay, (staticOk6_ok h).tyLay.1,
-    fun pt => (PT.eval8_eq _ pt).trans (phiChk_ok (staticOk6_ok h).lay (staticOk6_ok h).phi pt)⟩
+/-- Runtime guard verifying `RegBoundsOkB copy Ti` on `.com`, `.sflat`, `.sigma`, `.ks` (zero hex unfolding!). -/
+def regBoundsChkB (copy : ℕ) (Ti : Lvm6.Ty.TInst6) : Bool :=
+  decide (Ti.lay.yregs.filter (fun r ↦ r.src == .com) = [⟨0, 19, .com⟩]) &&
+  (List.range (2 ^ 19)).all (fun y ↦ Ti.comW y == (if copy = 0 then 1 else 2) * 2 ^ 19 + y) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .sflat || (List.range (2 ^ reg.log)).all fun i ↦
+      !(reg.base + i - regBase6 Ti.lay .sflat < 2 ^ 15) ||
+        decide (75 * 2 ^ 12 ≤ Ti.sflatW (reg.base + i) ∧
+          ¬ (1 * 2 ^ 19 ≤ Ti.sflatW (reg.base + i) ∧ Ti.sflatW (reg.base + i) < 3 * 2 ^ 19) ∧
+          ¬ (96 * 2 ^ 12 ≤ Ti.sflatW (reg.base + i) ∧ Ti.sflatW (reg.base + i) < 121 * 2 ^ 12))) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .sigma || (List.range (2 ^ reg.log)).all fun i ↦
+      decide (75 * 2 ^ 12 ≤ Ti.sigmaW (reg.base + i) ∧
+        ¬ (1 * 2 ^ 19 ≤ Ti.sigmaW (reg.base + i) ∧ Ti.sigmaW (reg.base + i) < 3 * 2 ^ 19) ∧
+        ¬ (96 * 2 ^ 12 ≤ Ti.sigmaW (reg.base + i) ∧ Ti.sigmaW (reg.base + i) < 121 * 2 ^ 12))) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .ks || (List.range (2 ^ reg.log)).all fun i ↦
+      decide (75 * 2 ^ 12 ≤ Ti.ksW (reg.base + i) ∧
+        ¬ (1 * 2 ^ 19 ≤ Ti.ksW (reg.base + i) ∧ Ti.ksW (reg.base + i) < 3 * 2 ^ 19)))
 
-/-- **The deployed computable shape-B runner.** -/
-def VSBdep : Lvm.T.SProg := VSBc (guard6 && PhBTab.capInB) iBdep base6.P.eval8 tyFdep
+theorem regBoundsChkB_sound {copy : ℕ} {Ti : Lvm6.Ty.TInst6} (h : regBoundsChkB copy Ti = true) :
+    PhB.RegBoundsOkB copy Ti := by
+  simp only [regBoundsChkB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range,
+    beq_iff_eq, Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
+  obtain ⟨⟨⟨⟨hcf, hcw⟩, hsf⟩, hsg⟩, hks⟩ := h
+  refine ⟨hcf, hcw, ?_, ?_, ?_⟩
+  · intro reg hr hS i hi hlt
+    have hs : reg.src = .sflat := by simpa using hS
+    exact ((hsf reg hr).resolve_left (not_not.mpr hs) i hi).resolve_left (not_not.mpr hlt)
+  · intro reg hr hS i hi
+    have hs : reg.src = .sigma := by simpa using hS
+    exact (hsg reg hr).resolve_left (not_not.mpr hs) i hi
+  · intro reg hr hS i hi
+    have hs : reg.src = .ks := by simpa using hS
+    exact (hks reg hr).resolve_left (not_not.mpr hs) i hi
 
-/-- The specified shape-B runner it equals (`VSBc_eq`, given the guard's facts). -/
-noncomputable def VSBdepSpec : Lvm.T.SProg := VSBspec (guard6 && PhBTab.capInB) iBdep tyCdep
-
-/-- **`VSBdep` is the specified runner**, given the multiaffinity `MAOKB` (L1's soundness side). -/
-theorem VSBdep_eq (hMA : MAOKB iBdep tyCdep) : VSBdep = VSBdepSpec :=
-  VSBc_eq _ iBdep tyCdep base6.P.eval8 tyFdep fun h => by
-    simp only [Bool.and_eq_true] at h
-    exact ⟨hMA, instOkB_dep h.1, tyFdep_dec⟩
+/-- **Runtime guards (`guardInner4All`, `ksConstChkB`) discharge `InstOkB` for `(phiFastPure4, phiFastLeaf4)`!** -/
+theorem instOkB_dep_fast (hG : guardInner4All = true)
+    (hkc0 : ksConstChkB tiPure4 = true) (hkc1 : ksConstChkB tiLeaf4Copy1 = true) (x : Hdr) :
+    InstOkB (iBdep x) phiFastPure4 phiFastLeaf4 := by
+  have hSL := (guardInner4All_ok hG).1
+  have hSP := (guardInner4All_ok hG).2.1
+  have hOk0 : tiPure4.Ok := by rw [tiPure4_eq_of]; exact tiPure4Of_ok hSP
+  have hLay0 : PubLayOk tiPure4 := by
+    rw [tiPure4_eq_of]
+    exact ⟨⟨regBase6 layPure4 .sflat, hSP.sflatReg⟩, ⟨regBase6 layPure4 .sigma, hSP.sigmaReg⟩, hSP.pubReg, hSP.noQlt⟩
+  have hPhi0 : PhiOk phiFastPure4 tiPure4.Q tiPure4.lay := by
+    rw [tiPure4_eq_of, phiFastPure4_eq]
+    exact phiChk_ok hSP.lay hSP.phi
+  have hOk1 : tiLeaf4Copy1.Ok := by
+    refine ⟨?_, ?_⟩
+    · rw [tiLeaf4Copy1_lay, tiLeaf4Copy1_Q]; exact hSL.lay
+    · rw [src?_eq_of_lay tiLeaf4Copy1_lay, tiLeaf4Copy1_lay]; exact hSL.one
+  have hLay1 : PubLayOk tiLeaf4Copy1 :=
+    ⟨⟨regBase6 layLeaf4 .sflat, by rw [tiLeaf4Copy1_lay]; exact hSL.sflatReg⟩,
+     ⟨regBase6 layLeaf4 .sigma, by rw [tiLeaf4Copy1_lay]; exact hSL.sigmaReg⟩,
+     by rw [pubBase_eq_of_lay tiLeaf4Copy1_lay, tiLeaf4Copy1_lay]; exact hSL.pubReg,
+     by rw [tiLeaf4Copy1_lay]; exact hSL.noQlt⟩
+  have hPhi1 : PhiOk phiFastLeaf4 tiLeaf4Copy1.Q tiLeaf4Copy1.lay := by
+    rw [tiLeaf4Copy1_Q, tiLeaf4Copy1_lay, phiFastLeaf4_eq]
+    exact phiChk_ok hSL.lay hSL.phi
+  exact ⟨hOk0, hLay0, hkc0, hPhi0, hOk1, hLay1, hkc1, hPhi1⟩
 
 end Lvm6.V

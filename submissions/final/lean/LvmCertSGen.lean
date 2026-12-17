@@ -98,6 +98,7 @@ end Facts
 /-- **The `S` branch's knowledge soundness** (see the module docstring). -/
 def SSound (VS : SProg) (E : Digest → Proof → Log → Option Wit) (vk : Digest) : Prop :=
   ∃ (Sc : Lvm.FS.Scheme) (K : Lvm.FS.KCert Sc (Rel (accV VS vk))),
+    Sc.CapCommitOK ∧
     Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧
     (∀ L c π, isS π = true → (VS vk c π).runLog L = some true → (Sc.V c π).runLog L = some true) ∧
     (∀ L c π, isS π = true → L.length ≤ logCap → Lvm.FS.Scheme.μ K L < 1 →
@@ -110,9 +111,9 @@ theorem ks_subWith (VS : SProg) (E : Digest → Proof → Log → Option Wit) (e
     (hEW : ∀ c π L, isS π = false → E c π L = decode π) (vk : Digest) (hS : SSound VS E vk) :
     KS (Rel ((subWith VS E ext).acc vk)) ((subWith VS E ext).V vk) (subWith VS E ext).E
       (subWith VS E ext).ε (subWith VS E ext).qV := by
-  obtain ⟨Sc, K, hε, hV, hE⟩ := hS
+  obtain ⟨Sc, K, hCap, hε, hV, hE⟩ := hS
   rw [subWith_acc, subWith_ε]
-  have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K) (V' := Vwith VS vk) (E' := E) (by
+  have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K hCap) (V' := Vwith VS vk) (E' := E) (by
     intro L c π hl hμ hacc
     cases h : isS π
     · left

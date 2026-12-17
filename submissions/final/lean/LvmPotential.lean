@@ -119,8 +119,7 @@ theorem steps_inv {P : VerifierProgram Bool} {W : CapI → Word}
       simp only [VerifierProgram.after] at ha'
       refine ⟨⟨VerifierProgram.Reachable.read _ hr ha, ha'⟩, fun _ => ⟨_, VerifierProgram.Reachable.read _ hr ha, ha',
         boundary_snoc_read _ _, Relation.ReflTransGen.refl⟩⟩
-    | commit hl =>
-      rename_i ht w k h hb caps msg
+    | @commit ht w k h hb caps msg hl _ =>
       have hws : WellShaped w (W (S.capI ht w msg)) := hW _
       have ha' := after_snoc ha (Ev.commit ht w (W (S.capI ht w msg)))
       simp only [VerifierProgram.after] at ha'

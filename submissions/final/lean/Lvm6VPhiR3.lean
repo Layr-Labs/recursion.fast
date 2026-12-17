@@ -514,10 +514,108 @@ end Class
 
 /-! ## Kernel lookups -/
 
+@[inline] private def mulRPre (v : FE2) (rr ri rrr rri rmx rrmx : UInt64) : FE2 :=
+  let vr := v.re.val; let vi := v.im.val
+  let rvr := rev64 vr; let rvi := rev64 vi
+  let l0 := bmul64 vr rr
+  let l1 := bmul64 vi ri
+  let lm := bmul64 (vr ^^^ vi) rmx
+  let h0 := bmul64 rvr rrr
+  let h1 := bmul64 rvi rri
+  let hm := bmul64 (rvr ^^^ rvi) rrmx
+  let rl := l0 ^^^ l1
+  let rh := rev64 (h0 ^^^ h1) >>> 1
+  let p1h := rev64 h1 >>> 1
+  let mh := rev64 (hm ^^^ h0 ^^^ h1) >>> 1
+  ⟨⟨FK.reduce rl rh⟩,
+    ⟨FK.reduce (lm ^^^ rl ^^^ (l1 <<< 1)) (mh ^^^ ((p1h <<< 1) ||| (l1 >>> 63)))⟩⟩
+
+private theorem mulRPre_eq (v r : FE2) :
+    mulRPre v r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+      (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = mulE v r := rfl
+
+private theorem r3_usize_toNat_ofNat_lt (n : ℕ) (h : n < 4294967296) : (USize.ofNat n).toNat = n := by
+  have hs : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+  exact @USize.toNat_ofNat_of_lt n (Nat.lt_of_lt_of_le h hs)
+
+private theorem r3_usize_toNat_one : (1 : USize).toNat = 1 :=
+  r3_usize_toNat_ofNat_lt 1 (by decide)
+
+private def kerStepUGo (out : @& Array FE2) (rr ri rrr rri rmx rrmx : UInt64)
+    (i rem : USize) (hi : i.toNat + rem.toNat ≤ out.size) (hO32 : out.size < 1073741824)
+    (lo hiArr : Array FE2) : Array FE2 :=
+  if h0 : rem == 0 then lo ++ hiArr
+  else
+    have hrem1 : 1 ≤ rem.toNat := by
+      by_contra hn; exact h0 (beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [USize.toNat_zero]; omega)))
+    have hsz : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [USize.toNat_add, r3_usize_toNat_one, Nat.mod_eq_of_lt (by change i.toNat + 1 < USize.size; omega)]
+    have hrm1 : (rem - 1).toNat = rem.toNat - 1 := by
+      have hlt : rem.toNat < 2 ^ System.Platform.numBits := USize.toNat_lt_size rem
+      rw [USize.toNat_sub, r3_usize_toNat_one,
+        show 2 ^ System.Platform.numBits - 1 + rem.toNat = (rem.toNat - 1) + 2 ^ System.Platform.numBits by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    let v := out.uget i (by omega)
+    let t := mulRPre v rr ri rrr rri rmx rrmx
+    kerStepUGo out rr ri rrr rri rmx rrmx (i + 1) (rem - 1) (by omega) hO32
+      (lo.push (v + t)) (hiArr.push t)
+termination_by rem.toNat
+
+private theorem kerStepUGo_eq (out : Array FE2) (r : FE2) (hO32 : out.size < 1073741824) :
+    ∀ (d : ℕ) (i rem : USize) (hi : i.toNat + rem.toNat = out.size) (lo hiArr : Array FE2),
+      rem.toNat = d →
+      (kerStepUGo out r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) i rem (le_of_eq hi) hO32 lo hiArr).toList =
+        (lo.toList ++ ((out.toList.drop i.toNat).map (· * (1 + r)))) ++
+          (hiArr.toList ++ ((out.toList.drop i.toNat).map (· * r)))
+  | 0, i, rem, hi, lo, hiArr, hd => by
+    have hrz : rem.toNat = 0 := hd
+    have h0 : (rem == 0) = true := beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [hrz, USize.toNat_zero]))
+    rw [kerStepUGo, dite_eq_left h0, Array.toList_append]
+    have hi_end : i.toNat = out.size := by omega
+    rw [hi_end, List.drop_eq_nil_of_le (by simp)]
+    simp
+  | d + 1, i, rem, hi, lo, hiArr, hd => by
+    have hrem1 : 1 ≤ rem.toNat := by omega
+    have h0 : (rem == 0) = false := beq_false_of_ne (fun h => by
+      have := congrArg USize.toNat h; rw [USize.toNat_zero] at this; omega)
+    have hsz : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [USize.toNat_add, r3_usize_toNat_one, Nat.mod_eq_of_lt (by change i.toNat + 1 < USize.size; omega)]
+    have hrm1 : (rem - 1).toNat = rem.toNat - 1 := by
+      have hlt : rem.toNat < 2 ^ System.Platform.numBits := USize.toNat_lt_size rem
+      rw [USize.toNat_sub, r3_usize_toNat_one,
+        show 2 ^ System.Platform.numBits - 1 + rem.toNat = (rem.toNat - 1) + 2 ^ System.Platform.numBits by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    rw [kerStepUGo, dite_eq_right (by simp [h0])]
+    dsimp only [Array.uget]
+    rw [kerStepUGo_eq out r hO32 d (i + 1) (rem - 1) (by omega) _ _ (by omega)]
+    have hil : i.toNat < out.size := by omega
+    have hdrop : out.toList.drop i.toNat = out[i.toNat] :: out.toList.drop (i.toNat + 1) := by
+      rw [← Array.getElem_toList (xs := out) (i := i.toNat) hil]
+      exact List.drop_eq_getElem_cons (by simpa using hil)
+    have hvr : out[i.toNat] + mulRPre out[i.toNat] r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = out[i.toNat] * (1 + r) := by
+      rw [mulRPre_eq, mulE_eq, mul_add, mul_one]
+    have hvr2 : mulRPre out[i.toNat] r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = out[i.toNat] * r := by
+      rw [mulRPre_eq, mulE_eq]
+    rw [hdrop, List.map_cons, List.map_cons, hvr, hvr2, hi1]
+    simp [Array.toList_push, List.append_assoc]
+
 /-- One coordinate of the kernel, one product per entry (`v·(1 + r) = v + v·r`). -/
 def kerStep (out : Array FE2) (r : FE2) : Array FE2 :=
-  let t := out.map fun v => mulE v r
-  Array.zipWith (· + ·) out t ++ t
+  if h32 : out.size < 1073741824 then
+    let rr := r.re.val; let ri := r.im.val
+    let rrr := rev64 rr; let rri := rev64 ri
+    have hrem : (0 : USize).toNat + (USize.ofNat out.size).toNat ≤ out.size := by
+      rw [USize.toNat_zero, r3_usize_toNat_ofNat_lt out.size (by omega), Nat.zero_add]
+    kerStepUGo out rr ri rrr rri (rr ^^^ ri) (rrr ^^^ rri) 0 (USize.ofNat out.size) hrem h32
+      (Array.mkEmpty (2 * out.size)) (Array.mkEmpty out.size)
+  else
+    let t := out.map fun v => mulE v r
+    Array.zipWith (· + ·) out t ++ t
 
 /-- **The `eq` kernel** with one product per entry. -/
 def kerF (p : List FE2) : Array FE2 := p.foldl kerStep #[1]
@@ -529,10 +627,17 @@ theorem zw_aux (r : FE2) : ∀ l : List FE2,
 
 theorem kerStep_eq (out : Array FE2) (r : FE2) : kerStep out r = out.map (· * (1 + r)) ++ out.map (· * r) := by
   apply Array.ext'
-  rw [kerStep, Array.toList_append, Array.toList_zipWith, Array.toList_map, Array.toList_append, Array.toList_map,
-    Array.toList_map]
-  simp only [mulE_eq]
-  rw [zw_aux]
+  unfold kerStep
+  split
+  · rename_i h32
+    have heq : (0 : USize).toNat + (USize.ofNat out.size).toNat = out.size := by
+      rw [USize.toNat_zero, r3_usize_toNat_ofNat_lt out.size (by omega), Nat.zero_add]
+    rw [kerStepUGo_eq out r h32 (USize.ofNat out.size).toNat 0 (USize.ofNat out.size) heq _ _ rfl]
+    simp [Array.mkEmpty_eq, USize.toNat_zero]
+  · rw [Array.toList_append, Array.toList_zipWith, Array.toList_map, Array.toList_append, Array.toList_map,
+      Array.toList_map]
+    simp only [mulE_eq]
+    rw [zw_aux]
 
 theorem kerF_eq (p : List FE2) : kerF p = eqKernelAF p := by
   have h : kerStep = fun out r => out.map (· * (1 + r)) ++ out.map (· * r) := funext fun out => funext fun r =>

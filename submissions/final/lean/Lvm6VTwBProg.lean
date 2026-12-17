@@ -1,27 +1,11 @@
--- New for H6 (shape B, helper L3): a composed shape-B program (the proposal for L1's `P₂`, SPEC-B v1 §2 rows 1–12:
--- `p_B`, §6.1 at `levsB P17B`, the sponge body, the typed phase, §6.5 with the sponge's ring map only (map 0 drawn and
--- unused), §6.6 `whirPB`) and its computable twin, the fast decision `FBc` and `FBc_eq` (= the replay of the program).
+-- Step-16 `1-SP` §6.1, Direct-Frobenius end (`subTB.bus = [.G 2, .E 31]`), and §6.5
+-- (`T0-3L-S6D4-Mid`: `M_32 = 21`, `256 B` L0, `SP-NO-SEG0` `spFrobWtB_bot` + `μ·spFrobWtB 0 12` + `μ²·wFrobWtB`,
+-- `4×8` `frobCombine` 13 draws, `J₀ = 4`, `L₀ = 2527`): `commitB`, `frobBundleOf`, `frobEndB`, `ringPhaseB`, and twins.
 import Lvm6VTwBSp
-import Lvm6VTwBTy
-import Lvm6VTwBW
+import Lvm6VTwBClaims
 import Lvm6VTwF
 import Lvm6FormatP17B
-
-/-!
-# The composed shape-B program and its fast decision
-
-Spec side (namespace `Lvm6.ProgB`; plain definitions, the phases are L1b's/L2's):
-* `commitB` (§6.1 on `levsB P17B`'s level 0: `CAP`, `B`, `G(18) D(22)`, `E(1)`), `ringOKB`, `claimOfB` (claim 0, the
-  sponge ring claim at index 1, the rest; ring map 1 of the 33 draws), `ringBodyB`, `ringPhaseB`.
-* `InstB` (the typed data a header determines: `Ti`, `pwA`, `pwB`, the mini-bus tables, `acc_A`); the typed phase's
-  stack claims are a parameter `tyC : Hdr → OutB → List StackClaim6` (SPEC-B §4 rows 32–39, L1b's plan item B).
-* **`progB iB tyC x`**: `E(43)` (p_B) → `commitB` → `spongeBodyB` → `typedProgB` → `J₀` check → `ringPhaseB P17B`
-  → `whirPB`. **`FBspec iB tyC π acc`**: `V.replay (progB iB tyC (take hdrLen π)) acc.reverse` (L1b's planned VSB form).
-
-Fast side (namespace `Lvm6.V`):
-* `fCommitB`/`tw_commitB`, `fRingPhaseB`/`tw_ringPhaseB`, **`fProgB`**, **`tw_progB`** (under `MAOKB`, the multiaffinity
-  the opening's twin needs, and `InstOkB`, the layout/evaluator facts of the instance), **`FBc`**, **`FBc_eq`**.
--/
+import Lvm6VTwThr
 
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
@@ -29,69 +13,72 @@ set_option linter.unusedSectionVars false
 namespace Lvm6.ProgB
 
 open RecursionFast LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier Lvm.E2V Lvm
-open Lvm6.Ty (TInst6 phiVarsE)
-open Lvm6.Ring
+open Lvm6.Ty (TInst6)
+open Lvm6.Ring Lvm6.Tower32
 
-/-- **§6.1 at shape B**: the level-0 commitment of `levsB P17B` (`2^22` rows of 64 words), `B`, `G(18) D(22)`,
-`E(1)`; claim 0 is `q̃(z₀) = y₀`. -/
-def commitB : VerifierProgram StackClaim6 :=
+/-- **§6.1 at Step-16 `1-SP` (`M_32 = 21`)**: level-0 commitment of `levsB P17B` (`2^25` rows of `32` `u64` words = `256 B`),
+one group `G(0) D(41)` (`2 * 21 - 1`), `E(2)`: claim 0 is `q̃(z₀) = y₀`, claim 1 is `q̃(z₀') = y₀'`. -/
+def commitB : VerifierProgram (StackClaim6 × StackClaim6) :=
   VerifierProgram.readCommitment ((levsB P17B).getD 0 default).ht ((levsB P17B).getD 0 default).wd >>=
-    fun _ ↦ e2Sep >>= fun _ ↦ grp6 (P17B.lvl 0).gOod (P17B.M - 1) >>= fun z ↦
-      e2Read >>= fun y ↦ pure (fun pt ↦ eqPt z pt, y)
+    fun _ ↦ grp6 (P17B.lvl 0).gOod (2 * P17B.M - 1) >>= fun z ↦
+      e2Read >>= fun y ↦ e2Read >>= fun y' ↦
+        pure ((fun pt ↦ eqPt (z.take P17B.M) pt, y), (fun pt ↦ eqPt (z.drop P17B.M) pt, y'))
 
-/-- §6.5's static conditions at shape B: the batch row admitted, the grind within a lane, the sponge's slice point
-of `M` coordinates. -/
-def ringOKB (sh : Shape) (s : SliceClaim) : Prop :=
-  Params.admits ((sh.J₀ + 3) * sh.L₀) sh.gRing = true ∧ sh.gRing ≤ 64 ∧ s.pt.length = sh.M
+/-- The 32-conjugate `FrobBundle32` merging `spBot` (`SP-NO-SEG0`), `μ · spTop` (`slotOff = 0, h = 12`),
+and `μ² · W` (`24` bit planes at `127 * 2^14`), with `t₀` derived in char 2. -/
+noncomputable def frobBundleOf (sp : KClaim E2 × KClaim E2) (o : PhB.OutB) (μ : E2) (ts : List E2) : FrobBundle32 :=
+  let tK : Fin 32 → E2 := fun k ↦
+    if k.1 = 0 then
+      sp.1.value + μ * sp.2.value + (μ * μ) * o.wEval + ∑ j : Fin 31, frobE2 (j.1 + 1) (ts.getD j.1 0)
+    else
+      ts.getD (k.1 - 1) 0
+  ⟨fun k ↦ (fun pt ↦
+    SPB.spFrobWtB_bot sp.1 k pt + invFrobE2 k.1 μ * KBB.spFrobWtB 0 12 sp.2 k pt +
+      invFrobE2 k.1 (μ * μ) * PhB.wFrobWtB o k pt, tK k)⟩
 
-instance (sh : Shape) (s : SliceClaim) : Decidable (ringOKB sh s) := by
+/-- **Merged Direct-Frobenius end phase (`subTB.bus = [.G 2, .E 31]`)**:
+draws `μ` (`G(2)`), reads 31 conjugate evaluations `t_1..t_31` (`E(31)`), returns `frobBundleOf sp o μ ts`. -/
+noncomputable def frobEndB (sp : KClaim E2 × KClaim E2) (o : PhB.OutB) : VerifierProgram FrobBundle32 :=
+  e2Sample 2 >>= fun μ ↦
+  e2Reads 31 >>= fun ts ↦
+  pure (frobBundleOf sp o μ ts)
+
+/-- The 13 draws of Shape B §6.5 (`4×8` `frobCombine`) read as `((f[4], g[8]), λ₀)`. -/
+def ringOutB1 (cs : List E) : (List E2 × List E2) × E2 :=
+  (((cs.take 4).map e2OfE, ((cs.drop 4).take 8).map e2OfE), e2OfE (cs.getD 12 0))
+
+/-- **The batched claim at Step-16 `1-SP`** (`J₀ = 4` claims: 2 OOD + `frobCombine fb` + 1 lifted typed region claim). -/
+def claimOfBH (fb : FrobBundle32) (st : List StackClaim6) (o : (List E2 × List E2) × E2) : StackClaim6 :=
+  batch o.2 (st.take 2 ++ frobCombine fb o.1.1 o.1.2 :: st.drop 2)
+
+/-- The 13 draws, proof of work at threshold `T`, and the batched claim. -/
+def ringBodyB (T : ℕ) (fb : FrobBundle32) (st : List StackClaim6) : VerifierProgram StackClaim6 :=
+  VerifierProgram.sampleChallenges 13 >>= fun cs ↦
+    VerifierProgram.require (powOKT T (cs.headD 0)) >>= fun _ ↦ pure (claimOfBH fb st (ringOutB1 cs))
+
+/-- **§6.5's static conditions at Step-16 `1-SP`** (`M_32 = 21`, `J₀ = 4`, `L₀ = 2527`). -/
+def ringOKB (sh : Shape) : Prop :=
+  Params17BS.admitsT ((sh.J₀ + 1) * sh.L₀) Params17BS.batchT = true ∧ Params17BS.batchT ≤ 2 ^ 64
+
+instance (sh : Shape) : Decidable (ringOKB sh) := by
   unfold ringOKB; infer_instance
 
-/-- **The batched claim at shape B**: claim 0, the sponge ring claim (ring map 1 of the 33 draws; map 0 unused), the
-rest; batched by `λ₀`. -/
-def claimOfB (s : SliceClaim) (st : List StackClaim6)
-    (o : ((List E2 × List E2) × (List E2 × List E2)) × E2) : StackClaim6 :=
-  batch o.2 (st.take 1 ++ ringOf s o.1.2.1 o.1.2.2 :: st.drop 1)
+/-- Controls: `ringOKB` holds at `P17B` (`J₀ = 4`). -/
+theorem ringOKB_ctl : ringOKB P17B :=
+  ⟨by decide +kernel, by decide +kernel⟩
 
-/-- The draws, the proof of work and the claim. -/
-def ringBodyB (g : ℕ) (s : SliceClaim) (st : List StackClaim6) : VerifierProgram StackClaim6 :=
-  VerifierProgram.sampleChallenges 33 >>= fun cs ↦
-    VerifierProgram.require (powOK g (cs.headD 0)) >>= fun _ ↦ pure (claimOfB s st (ringOut6 cs))
+/-- **§6.5 at Step-16 `1-SP`** (`ringPartB`: `B, G(0), D(12)` — 13 draws at threshold `batchT`). -/
+def ringPhaseB (sh : Shape) (fb : FrobBundle32) (st : List StackClaim6) : VerifierProgram StackClaim6 :=
+  VerifierProgram.require (ringOKB sh) >>= fun _ ↦ e2Sep >>= fun _ ↦
+    VerifierProgram.readScalar >>= fun _ ↦ ringBodyB Params17BS.batchT fb st
 
-/-- **§6.5 at shape B** (P17's item list `B, G(g_batch), D(32)` verbatim). -/
-def ringPhaseB (sh : Shape) (s : SliceClaim) (st : List StackClaim6) : VerifierProgram StackClaim6 :=
-  VerifierProgram.require (ringOKB sh s) >>= fun _ ↦ e2Sep >>= fun _ ↦
-    VerifierProgram.readScalar >>= fun _ ↦ ringBodyB sh.gRing s st
-
-/-- The typed data a shape-B header determines. -/
+/-- The two-circuit typed data a Step-16 `1-SP` header determines (`Ti0` = `Pure4`, `Ti1` = `Leaf4`, 44-var `acc`). -/
 structure InstB where
-  /-- The typed instance (`Q`, its layout and regions). -/
-  Ti : TInst6
-  /-- Copy A's public words. -/
+  Ti0 : TInst6
+  Ti1 : TInst6
   pwA : ℕ → FK
-  /-- Copy B's public words at `p_B` and `y_B` (copy B's PUB carries `accIn := (p_B, y_B)`). -/
-  pwB : List E2 → E2 → ℕ → FK
-  /-- The doubled mini-bus tables. -/
-  tabs : List Lvm.M3.Tab
-  /-- `acc_A` (the header's `accIn`). -/
+  pwB : ℕ → FK
   acc : List E2 × E2
-
-/-- After `p_B` and claim 0: the sponge body, the typed phase, the `J₀` bound, §6.5, §6.6. -/
-noncomputable def restB (i : InstB) (ty : PhB.OutB → List StackClaim6) (pB : List E2) (c0 : StackClaim6) :
-    VerifierProgram Bool :=
-  SPB.spongeBodyB >>= fun s ↦ PhB.typedProgB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB >>= fun o ↦
-    VerifierProgram.require (1 + (c0 :: (s.claims ++ ty o)).length ≤ P17B.J₀) >>= fun _ ↦
-      ringPhaseB P17B s.slices (c0 :: (s.claims ++ ty o)) >>= fun cl ↦ Whir.whirPB cl
-
-/-- **The composed shape-B program** of header bytes `x` (SPEC-B v1 §2 order). -/
-noncomputable def progB (iB : Hdr → InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (x : List UInt8) :
-    VerifierProgram Bool :=
-  e2Reads phiVarsE >>= fun pB ↦ commitB >>= fun c0 ↦ restB (iB (hdrView P17B x)) (tyC (hdrView P17B x)) pB c0
-
-/-- **The decision of `progB`** on the driver's transcript (newest first). -/
-noncomputable def FBspec (iB : Hdr → InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (π : ByteArray)
-    (acc : List V.NV) : Bool :=
-  V.replay (progB iB tyC ((Lvm.Replay.bl π).take (V.hdrLen (toVB P17B)))) (acc.map (V.NV.val π)).reverse
 
 end Lvm6.ProgB
 
@@ -99,57 +86,99 @@ namespace Lvm6.V
 
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm6.Ring
-open Lvm6.Ty (TInst6 phiVarsE)
-open Lvm6.QD (TyLayOk StreamRegs6)
+open Lvm6.Ring Lvm6.Tower32
+open Lvm6.Ty (TInst6)
 
-/-! ## §6.1 at shape B -/
+/-! ## §6.1 at Step-16 `1-SP` -/
 
-/-- **Fast `ProgB.commitB`.** -/
-def fCommitB : VF FClaim :=
+/-- **Fast `ProgB.commitB`** (both OOD claims, no `e2Sep`). -/
+def fCommitB : VF (FClaim × FClaim) :=
   VF.bind (fCommit ((levsB P17B).getD 0 default).ht ((levsB P17B).getD 0 default).wd) fun _ =>
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
-  VF.bind (fGrp (P17B.lvl 0).gOod (P17B.M - 1)) fun z =>
-  VF.bind fReadF fun y => VF.pure (pcF (z, y))
+  VF.bind (fGrp (P17B.lvl 0).gOod (2 * P17B.M - 1)) fun z =>
+  VF.bind fReadF fun y => VF.bind fReadF fun y' => VF.pure (pcF (z.take P17B.M, y), pcF (z.drop P17B.M, y'))
 
-theorem tw_commitB : TwinF FClaim.dec ProgB.commitB fCommitB := by
-  unfold ProgB.commitB
+theorem tw_commitB : TwinF (fun c : FClaim × FClaim => (c.1.dec, c.2.dec)) ProgB.commitB fCommitB := by
+  unfold ProgB.commitB fCommitB
   refine tw_bind (tw_commit _ _) fun _ => ?_
-  refine tw_bind (d := fun _ => ()) (tw_sample fun _ => tw_pure rfl) fun _ => ?_
-  refine tw_bind (tw_grp _ _ : TwinF _ (grp6 _ _) _) fun z => tw_bind tw_e2Read fun y => tw_pure ?_
-  exact pcF_dec (z, y)
+  refine tw_bind (tw_grp _ _ : TwinF _ (grp6 _ _) _) fun z => tw_bind tw_e2Read fun y =>
+    tw_bind tw_e2Read fun y' => tw_pure ?_
+  rw [pcF_dec, pcF_dec]
+  simp only [pcDec, List.map_take, List.map_drop]
 
-/-! ## §6.5 at shape B -/
+/-! ## Direct-Frobenius end phase (`subTB.bus = [.G 2, .E 31]`) -/
 
-/-- The batched claim in the word field. -/
-def claimOfBF (s : SliceF) (st : List FClaim) (o : ((List FE2 × List FE2) × (List FE2 × List FE2)) × FE2) :
-    FClaim :=
-  batchF o.2 (st.take 1 ++ ringOfF s o.1.2.1 o.1.2.2 :: st.drop 1)
+/-- Computable `frobBundleOf` in `FE2` (`SP-NO-SEG0` `spFrobWtB_botF` + `μ·spFrobWtBF 0` + `μ²·wFrobWtBF`). -/
+def frobBundleOfF (sp : KClaimF × KClaimF) (o : OutBF) (μ : FE2) (ts : List FE2) : FrobBundleF32 :=
+  let tK : Fin 32 → FE2 := fun k =>
+    if k.1 = 0 then
+      sp.1.value + μ * sp.2.value + (μ * μ) * o.wEval + ∑ j : Fin 31, frobFE2 (j.1 + 1) (ts.getD j.1 0)
+    else
+      ts.getD (k.1 - 1) 0
+  ⟨fun k => ⟨fun pt =>
+    spFrobWtB_botF sp.1 k pt + invFrobFE2 k.1 μ * spFrobWtBF 0 sp.2 k pt +
+      invFrobFE2 k.1 (μ * μ) * wFrobWtBF o k pt, tK k⟩⟩
 
-theorem claimOfBF_dec (s : SliceF) (st : List FClaim) (as : List Digest) :
-    (claimOfBF s st (ringOut6F as)).dec = ProgB.claimOfB s.dec (st.map FClaim.dec) (ringOut6 (as.map chalOf)) := by
-  simp only [claimOfBF, ProgB.claimOfB, batchF_dec, ringOfF_dec, ringOut6F, ringOut6, map_fe2OfAns, List.map_take,
-    List.map_drop, List.map_append, List.map_cons, decAns]
+theorem frobBundleOfF_dec (sp : KClaimF × KClaimF) (o : OutBF) (μ : FE2) (ts : List FE2) :
+    (frobBundleOfF sp o μ ts).dec = ProgB.frobBundleOf (sp.1.dec, sp.2.dec) (outBD o) (FE2.toE2 μ) (ts.map FE2.toE2) := by
+  unfold FrobBundleF32.dec frobBundleOfF ProgB.frobBundleOf
+  congr 1
+  funext k
+  refine Prod.ext (funext fun x => ?_) ?_
+  · simp only [FClaim.dec, toE2_add', toE2_mul', toE2_spFrobWtB_botF, toE2_spFrobWtBF,
+      toE2_invFrobFE2, toE2_wFrobWtBF]
+  · simp only [FClaim.dec]
+    split_ifs
+    · rw [toE2_add', toE2_add', toE2_add', toE2_mul', toE2_mul', toE2_mul', ← coe_tE, map_sum]
+      refine congrArg (_ + ·) (Finset.sum_congr rfl fun j _ => ?_)
+      rw [coe_tE, toE2_frobFE2, toE2_getD]
+    · exact toE2_getD ts (k.1 - 1)
 
-/-- **Fast `ProgB.ringPhaseB sh`.** -/
-def fRingPhaseB (sh : Lvm6.Shape) (s : SliceF) (st : List FClaim) : VF FClaim :=
-  VF.guard (decide (Lvm6.Params.admits ((sh.J₀ + 3) * sh.L₀) sh.gRing = true ∧ sh.gRing ≤ 64 ∧
-      s.pt.length = sh.M)) <|
+/-- **Fast `ProgB.frobEndB`** (`G(2) E(31)`). -/
+def fFrobEndB (sp : KClaimF × KClaimF) (o : OutBF) : VF FrobBundleF32 :=
+  VF.bind (fE2Sample 2) fun μ =>
+  VF.bind (fE2Reads 31) fun ts =>
+  VF.pure (frobBundleOfF sp o μ ts)
+
+theorem tw_frobEndB (sp : KClaimF × KClaimF) (o : OutBF) :
+    TwinF FrobBundleF32.dec (ProgB.frobEndB (sp.1.dec, sp.2.dec) (outBD o)) (fFrobEndB sp o) := by
+  unfold ProgB.frobEndB fFrobEndB
+  exact tw_bind (tw_e2Sample 2) fun μ =>
+    tw_bind (tw_e2Reads 31) fun ts =>
+      tw_pure (frobBundleOfF_dec sp o μ ts)
+
+/-! ## §6.5 at Step-16 `1-SP` (`4×8` `frobCombine`, 13 draws) -/
+
+def ringOutB1F (as : List Digest) : (List FE2 × List FE2) × FE2 :=
+  (((as.take 4).map fe2OfAns, ((as.drop 4).take 8).map fe2OfAns), ansAt as 12)
+
+def claimOfBHF (fb : FrobBundleF32) (st : List FClaim) (o : (List FE2 × List FE2) × FE2) : FClaim :=
+  batchF o.2 (st.take 2 ++ frobCombineF fb o.1.1 o.1.2 :: st.drop 2)
+
+theorem claimOfBHF_dec (fb : FrobBundleF32) (st : List FClaim) (as : List Digest) :
+    (claimOfBHF fb st (ringOutB1F as)).dec =
+      ProgB.claimOfBH fb.dec (st.map FClaim.dec) (ProgB.ringOutB1 (as.map chalOf)) := by
+  simp only [claimOfBHF, ProgB.claimOfBH, batchF_dec, frobCombineF_dec, ringOutB1F, ProgB.ringOutB1,
+    map_fe2OfAns, List.map_take, List.map_drop, List.map_append, List.map_cons, decAns]
+
+/-- **Fast `ProgB.ringPhaseB sh`** (`13` draws, 1 merged `FrobBundleF32`, threshold `batchT`). -/
+def fRingPhaseB (sh : Lvm6.Shape) (fb : FrobBundleF32) (st : List FClaim) : VF FClaim :=
+  VF.guard (decide (Params17BS.admitsT ((sh.J₀ + 1) * sh.L₀) Params17BS.batchT = true ∧
+      Params17BS.batchT ≤ 2 ^ 64)) <|
   VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
   VF.bind fRead fun _ =>
-  VF.bind (fSamples 33) fun as =>
-  VF.guard (powHead sh.gRing as) (VF.pure (claimOfBF s st (ringOut6F as)))
+  VF.bind (fSamples 13) fun as =>
+  VF.guard (powHeadT Params17BS.batchT as) (VF.pure (claimOfBHF fb st (ringOutB1F as)))
 
-theorem tw_ringPhaseB (sh : Lvm6.Shape) (s : SliceF) (st : List FClaim) :
-    TwinF FClaim.dec (ProgB.ringPhaseB sh s.dec (st.map FClaim.dec)) (fRingPhaseB sh s st) := by
-  unfold ProgB.ringPhaseB
+theorem tw_ringPhaseB (sh : Lvm6.Shape) (fb : FrobBundleF32) (st : List FClaim) :
+    TwinF FClaim.dec (ProgB.ringPhaseB sh fb.dec (st.map FClaim.dec)) (fRingPhaseB sh fb st) := by
+  unfold ProgB.ringPhaseB fRingPhaseB
   refine tw_guard _ _ ?_ ?_
-  · simp only [ProgB.ringOKB, decide_eq_true_iff, SliceF.dec, List.length_map]
+  · simp only [ProgB.ringOKB, decide_eq_true_iff]
   refine tw_bind (d := fun _ => ()) (tw_sample fun _ => tw_pure rfl) fun _ => ?_
   refine tw_skipRead ?_
   unfold ProgB.ringBodyB
-  refine tw_bindR (twin_samples 33) fun π as cs hcs tr => ?_
+  refine tw_bindR (twin_samples 13) fun π as cs hcs tr => ?_
   subst hcs
-  exact tw_guard _ _ (powHead_iff _ as) (tw_pure (claimOfBF_dec s st as)) π tr
+  exact tw_guard _ _ (powHeadT_iff _ as) (tw_pure (claimOfBHF_dec fb st as)) π tr
 
 end Lvm6.V

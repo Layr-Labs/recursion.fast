@@ -1,17 +1,12 @@
-/-
-  The solution of the challenge (`harness/challenge/Challenge.lean.in`, rendered from this entry's
-  `claim.json` by `harness/render-challenge.py`) for lvm6. Everything except `submission`,
-  `certified` and the check `declared_eq` is the rendered stub, copied verbatim.
-
-  `submission` is `Lvm6.CompactB.submissionCompact`: the witness-sending branch and the final SNARK
-  branch `VScU3 VSBcompact` (version-3 headers, `MAGIC_B`: the pure-node final step's compact Shape B
-  with pruned 32-byte Merkle multiproofs, `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`, decided by
-  `VSBcompact`; every other `S` proof: `VSc6` at `P17`) behind the guard `guard6`, run as the
-  byte-level twin behind the kind test (`VwithS`); its extractor `extXU3C` decodes `P17` and compact
-  Shape B (two signed children from the stack's stream slots 14 and 15).
--/
+/- Unified 2-format submission (`0x03` Step-16 `1-SP` + `0x02` 3-mode 4-ary `VInner4`):
+   * Step-16 `1-SP` (`0x03`, `T0-3L-S6D4-Mid`, `M_32 = 21`, `κs = 12`, `S = 6, D = 4` `eqMask29`, `W-9-PLANES`,
+     `ht = [25, 24, 24]`, `q = [22, 17, 13]`, DIET-Wire v2 + MCHG-Merkle + `DirectDot7`),
+   * Steps 1..15 `VInner4` (`0x02`, 4-ary `lv = 6`, `ht = [22, 20]`, `fold = [7, 5]`, `κ = [14, 9]`, `q = [27, 20]`,
+     3 modes: `Leaf4` `b = 0` + Step-2 `Pure4` `b = 1` + Steps-3..15 `Pure4` `b = 2`),
+   * Unified joint supermartingale `μUnified` (`≤ 2^-128` at BOTH `logCap = 2^96` and `logCap = 2^120`),
+     unified XRAM extractor `extXFinal` (`≤ 2^20` stmts, `fuel = 2^48 + 8192·t`). -/
 import RecursionFast.Contract
-import CompactBCert
+import CombinedCert
 
 namespace RecursionFast.Challenge
 open RecursionFast
@@ -23,17 +18,17 @@ noncomputable def declared : Declared where
   ε := ((1 : ℝ≥0) / 340282366920938463463374607431768211456)
   δ := ((0 : ℝ≥0) / 1)
   qV := 16384
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
-/-- The submission: compact Shape-B (`P17` + pruned-multiproof `P17B`). -/
-def submission : Submission := Lvm6.CompactB.submissionCompact
+/-- The submission: unified 2-format Step-16 `1-SP` (`0x03`) + 3-mode `VInner4` (`0x02`). -/
+def submission : Submission := Lvm6.CombinedCert.submissionCompact
 
-/-- The rendered claim is `Lvm6.declared6`. -/
-theorem declared_eq : declared = Lvm6.declared6 := rfl
+/-- The rendered claim is `Lvm6.XB.declared6B`. -/
+theorem declared_eq : declared = Lvm6.XB.declared6B := rfl
 
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
 theorem certified : CertificateR declared submission := by
   rw [declared_eq]
-  exact Lvm6.CompactB.certifiedCompact
+  exact Lvm6.CombinedCert.certifiedCompact
 
 end RecursionFast.Challenge

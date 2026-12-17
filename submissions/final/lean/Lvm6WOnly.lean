@@ -89,7 +89,7 @@ theorem εFS_kcertW (R : Digest → Wit → Prop) : Scheme.εFS (kcertW R) ≤ (
   unfold Scheme.εFS
   show (0 : ℝ≥0) + 0 + (badCount : ℝ≥0) / 2 ^ 256 ≤ _
   rw [zero_add, zero_add]
-  exact badCount_div_le.trans (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by norm_num))
+  exact badCount_div_le.trans (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
 
 /-- `schemeW`'s compiled verifier accepts nothing. -/
 theorem schemeW_rejects (c : Digest) (π : Proof) (L : Log) : (schemeW.V c π).runLog L ≠ some true := by
@@ -101,7 +101,8 @@ def VSoff : SProg := fun _ _ _ => .ret false
 
 /-- **`SSound` with the SNARK branch off**, for every extractor. -/
 theorem sSound_off (E : Digest → Proof → Log → Option Wit) (vk : Digest) : SSound VSoff E vk :=
-  ⟨schemeW, kcertW (Rel (accV VSoff vk)), εFS_kcertW _,
+  ⟨schemeW, kcertW (Rel (accV VSoff vk)),
+    (fun _ _ _ _ _ _ ha => by cases after_ret_false ha), εFS_kcertW _,
     fun L c π _ h => by simp [VSoff, OProg.runLog] at h,
     fun L c π _ _ _ h => (schemeW_rejects c π L h).elim⟩
 

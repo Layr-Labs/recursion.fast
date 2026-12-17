@@ -1,206 +1,140 @@
--- New for H6 (shape B, helper L1d): the node theorem at shape B. Each copy `t` of a good shape-B stack is a P17 node
--- step on its view `viewB t q` (header `x` for copy A, `hdrBOf x p_B Φ_Q(p_B)` for copy B): `NodeFacts6` and the
--- decision by copies of `nodeFacts6_deployed`/`decAt_deployed` with the table-free instance (`noMb`) and `ReaddOk`
--- supplied directly (`readdView`), then `accV_of_childOk` and `VSc6 = VSasm` (`VSc6_asm`).
+-- Step-16 `1-SP` node theorem (`nodeB`): a good `M_32 = 21` `GF(2^32)` stack `q32` satisfies
+-- `RecursionFast.Rel acc c (witOfB x q32)` for any `acc` extending `VInner4Acc vk`!
+-- Zero legacy 3L imports; uses `tiPure4_eq_of`/`tiLeaf4_eq_of` discipline via `Lvm6Inner4Node`.
 import Lvm6NodeBCopy
-import Lvm6UnionAsm
-import Lvm6UnionBV
-
-/-!
-# The node theorem at shape B
-
-* `childOk_of_facts`: `NodeFacts6 ⇒ ChildOk` (`node6V_Q`'s core).
-* `nodeFactsCopy`, `decAtCopy`: `nodeFacts6_deployed`/`decAt_deployed` with the wiring relation, `ReaddOk` and the
-  sponge relation as separate inputs (no mini-bus relation on the view).
-* `copyAcc`: such a copy's child is accepted by `VSasm (Φ6 B h) P17`.
-* **`nodeB`**: `staticOk6 base6`, `capInB`, the header facts (`c = nodeStmt x.c' (leafStmt x.h x.n)`, `x.vk = vk`,
-  `x.b = 1`, `|x.accIn.1| = phiVarsE`) and `Good_B x q` ⟹ `Rel (accV (VScU3 VSB) vk) c (witOfB x q)`, every `VSB`.
--/
 
 set_option autoImplicit false
 
-namespace Lvm6.Node.Dep
-
-open RecursionFast Lvm6.Q Lvm.Replay
-open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
-open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink
-open Lvm6.Ty (TInst6 TGoodE NoE3)
-open LeanVM.Parameters
-
-/-- **`NodeFacts6` gives the child** (`node6V_Q`'s core). -/
-theorem childOk_of_facts {Φ : Phases} {trOf : Stack → Trace} {σOf σlOf : Stack → Sig} {x : Hdr} {q : Stack}
-    (h : NodeFacts6 Φ trOf σOf σlOf x q) : ChildOk Φ x.vk x.c' (trOf q) (σOf q) := by
-  obtain ⟨Ti, L, hτ, pw, p, ws, N, B, ks, Yl, Mx, X, hQ, hwf, htw, hE3, hok, hrd, hg, hin, hwl, hinj, hN, hNs,
-    hinj', hfl, hks, hbits, hfl', hksL, hbitsL, hrows, hB, hout, hlink, hBL, hM, hmd, hdec, hvk, hcL, htr, hσ,
-    -⟩ := h
-  have hQ' : Ti.Q = Lvm.VF.toProgramF nK 0 (famQ6 Ti.lay) := hQ
-  have hOk : OkAt (ctxOf Ti.Q) (memTi Ti L pw p) (famQ6 Ti.lay) ⟨nK, 0⟩ :=
-    segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L hτ pw p hQ' hwf htw hE3 hok hrd hg
-  have hl := famQ6_link hOk hin hwl.ge hinj hN hNs hinj' hfl hks hbits hfl' hksL hbitsL
-  have hpow : PowLanes6 P6 ws := powLanes6_of_rows hrows (fun j hj ↦ hin.stream j hj) hl.2.1.size hwl.le
-  have hco := childOk_of_node (Φ := Φ) (I := sigI) ⟨hl.1, hl.2.1, hl.2.2.1, hl.2.2.2.1⟩ hB hout hlink hBL hM
-    hmd hpow hdec
-  rw [hvk, hcL, ← htr, ← hσ] at hco
-  exact hco
-
-end Lvm6.Node.Dep
-
-namespace Lvm6.Node.Asm
-
-open RecursionFast Lvm6.Q Lvm.Replay
-open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
-open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink Lvm.Wots Lvm.Bits
-open Lvm6.Ty (TInst6 TGoodE NoE3 toPair L6 WiringRelE AccOkE)
-open Lvm6.Node.Dep Lvm6.Node.Mb
-open Lvm6.Node.Ti (tyBaseOf tiOfL tiOfL_τ tiOf6)
-open Lvm6.V (TyBase6 staticOk6 staticOk6_ok StaticOk6 inst6 phasesV)
-open Lvm6.NodeB (noMb noMb_τ tgoodE_noMb)
-open Lvm.T (accV)
-open LeanVM.Parameters
-
-attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
-
-section Copy
-
-variable (lay : Lay) (P : Lvm6.V.PT) (h : staticOk6 (tyBaseOf lay P) = true)
-include h
-
-/-- **`NodeFacts6` of a copy**: `nodeFacts6_deployed` with the wiring relation, `ReaddOk` and the sponge relation
-as inputs (the instance's `TGoodE` is the table-free one's). -/
-theorem nodeFactsCopy (Φ : Phases) (x : Hdr) (q : Stack) (hb : x.b = 1) (hS : SP.SGood6 q)
-    (hW : WiringRelE (tiOfL lay).Q (tiOfL lay).lay
-      ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2))
-    (hrd : ReaddOk (tiOfL lay).Q (memTi (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q)))
-    (hdec : DecAt Φ (tyBaseOf lay P) x q) :
-    NodeFacts6 Φ trOfS σOfS σlOfS x q := by
-  have hS6 := staticOk6_ok h
-  have hok : (noMb (tiOfL lay)).Ok := ⟨hS6.lay, hS6.one⟩
-  have hg := tgoodE_noMb (tiOfL lay) (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) hW
-  have hrow : ∀ blk ∈ (tiOfL lay).lay.aux, ∀ r ∈ blk.rows,
-      ARowHolds (tiOfL lay).lay ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2) 0 r :=
-    fun _ hblk ↦ blkRows_of_tgoodE (noMb (tiOfL lay)) L6 (noMb_τ _ _) _ (toPair q) hok hS6.node.grd.noE3 hg hblk
-  have hfl := flag_cell hS6.node.pub L6 x (toPair q) hb
-  obtain ⟨htr, hσ, hσl⟩ := readers6 h (pwOf (tiOfL lay) (hdrBytes x)) q
-  have hσl' := hσl.trans (sigLeaf_of_tgoodE (noMb (tiOfL lay)) L6 (noMb_τ _ _) _ (toPair q) rfl hS6.node.grd.wf
-    hS6.node.grd.twinsOk hS6.node.grd.noE3 hok hrd hg hfl).symm
-  exact nodeFacts6_of_cells Φ trOfS σOfS σlOfS x q hb (noMb (tiOfL lay)) L6 (noMb_τ _ _) (toPair q)
-    (max ((ctxOf (tiOfL lay).Q).cells .K) (sbC + 2 ^ 18)) (SP.spOf q) (SP.yOf q) (SP.mOf q) (SP.xOf q)
-    rfl hS6.node.grd.wf hS6.node.grd.twinsOk hS6.node.grd.noE3 hok hrd hg (ginj6 hS6.asm) (le_max_left _ _)
-    (le_max_right _ _) pow_inj1024 hS6.node.pow hS6.node.cst hS6.node.pub (ksAlias6 h _ q)
-    (posBits6_of hS6.node.bits hrow) (sigBits6P hS6.node.bits hrow) (sigBitsC6P hS6.node.bits hrow)
-    (outRel6 hS) (spongeLink6 hS) (hM6 h _ q) hdec (key_cells hS6.node.pub L6 x (toPair q))
-    (cp_cells hS6.node.pub L6 x (toPair q)) htr hσ hσl'
-
-/-- **The decision of a copy**: `decAt_deployed` with the wiring relation, `ReaddOk`, the sponge relation and the
-accumulator as inputs. -/
-theorem decAtCopy (x : Hdr) (q : Stack) (hb : x.b = 1) (hx : x.accIn.1.length = Ty.phiVarsE) (hS : SP.SGood6 q)
-    (hW : WiringRelE (tiOfL lay).Q (tiOfL lay).lay
-      ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2))
-    (hrd : ReaddOk (tiOfL lay).Q (memTi (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q)))
-    (hacc : AccOkE (tiOfL lay) (V.accFix x)) :
-    DecAt (phasesV (inst6 (tyBaseOf lay P) h)) (tyBaseOf lay P) x q := by
-  have hS6 := staticOk6_ok h
-  have hok : (noMb (tiOfL lay)).Ok := ⟨hS6.lay, hS6.one⟩
-  have hA := hS6.asm
-  have hg := tgoodE_noMb (tiOfL lay) (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) hW
-  have hrow : ∀ blk ∈ (tiOfL lay).lay.aux, ∀ r ∈ blk.rows,
-      ARowHolds (tiOfL lay).lay ((tiOfL lay).zOf L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q).1 (toPair q).2) 0 r :=
-    fun _ hblk ↦ blkRows_of_tgoodE (noMb (tiOfL lay)) L6 (noMb_τ _ _) _ (toPair q) hok hS6.node.grd.noE3 hg hblk
-  have hQ' : (noMb (tiOfL lay)).Q = Lvm.VF.toProgramF nK 0 (famQ6 (tiOfL lay).lay) := rfl
-  have hOk := segs_of_tgoodE (famQ6 (tiOfL lay).lay) nK 0 (noMb (tiOfL lay)) L6 (noMb_τ _ _) _ (toPair q) hQ'
-    hS6.node.grd.wf hS6.node.grd.twinsOk hS6.node.grd.noE3 hok hrd hg
-  set M := memTi (tiOfL lay) L6 (pwOf (tiOfL lay) (hdrBytes x)) (toPair q) with hMdef
-  have hfl : M.k (pbC + 1) = 1 := flag_cell hS6.node.pub L6 x (toPair q) hb
-  have hgate : gateC.val M = 1 := by
-    show FE.ofK (M.k (pbC + 1)) = 1
-    rw [hfl]
-    rfl
-  have hks := sigKS_of_alias (outRel6 hS) (spongeLink6 hS) (ksAlias6 h (pwOf (tiOfL lay) (hdrBytes x)) q)
-  have hin : QIn6 P6 opensP17 lay6 (wsOf M) M :=
-    ⟨hfl, fun j hj ↦ (laneK_wsOf M hj).symm, fun _ hx ↦ qlt_of_cst hS6.node.cst _ hx,
-      posBits6_of hS6.node.bits hrow⟩
-  exact Fin.dec_of_node_deployed h rfl hOk hin (wsOf_length M) (ginj6 hA) (le_max_left _ _) (le_max_right _ _)
-    pow_inj1024 hfl hks.1 (sigBits6P hS6.node.bits hrow) hfl hks.2 (sigBitsC6P hS6.node.bits hrow)
-    (powRowsHold_of_tgoodE (noMb (tiOfL lay)) L6 (noMb_τ _ _) _ (toPair q) hok hS6.node.grd.noE3 hg hS6.node.pow)
-    hx hacc (Fin.outShape_n6 hOk hgate) (mbT_tyBaseOf lay P)
-
-end Copy
-
-/-- **A copy's child is accepted** by `VSasm (Φ6 B h) P17`, at a deployed base `B = tiOf6 P`. -/
-theorem copyAcc (P : Lvm6.V.PT) {B : TyBase6} (e : B = tiOf6 P) (h : staticOk6 B = true) (x : Hdr) (q : Stack)
-    (hb : x.b = 1) (hx : x.accIn.1.length = Ty.phiVarsE) (hS : SP.SGood6 q)
-    (hW : WiringRelE B.Ti.Q B.Ti.lay (B.Ti.zOf L6 (pwOf B.Ti (hdrBytes x)) (toPair q).1 (toPair q).2))
-    (hrd : ReaddOk B.Ti.Q (memTi B.Ti L6 (pwOf B.Ti (hdrBytes x)) (toPair q)))
-    (hacc : AccOkE B.Ti (V.accFix x)) :
-    accV (VSasm (V.Φ6 B h) P17) x.vk x.c' (childOf6 trOfS σOfS q) = true := by
-  subst e
-  have hf := nodeFactsCopy Lvm6.Node.LayQ.layQ6 P h (phasesV (inst6 _ h)) x q hb hS hW hrd
-    (decAtCopy Lvm6.Node.LayQ.layQ6 P h x q hb hx hS hW hrd hacc)
-  have hacc' := accV_of_childOk (childOk_of_facts hf)
-  rwa [V.VSasm_Φ6] at hacc'
-
-end Lvm6.Node.Asm
-
 namespace Lvm6.NodeB
 
-open RecursionFast Lvm LeanVM.Protocol LeanVM.Parameters Lvm6.Ty Lvm6.PhBTab
-open Lvm.T (accV)
-open Lvm6.QD (pwOf)
+open RecursionFast Lvm LeanVM.Parameters Lvm6.Ty Lvm6.Tower32
+open Lvm6.Inner4Ary Lvm6.Inner4Ary.Link4 Lvm6.Inner4Ary.SpD8 Lvm6.Inner4Ary.Asm
+open Lvm6.Inner4Ary.Ty2 Lvm6.Inner4Ary.Rel Lvm6.Inner4Ary.Phases Lvm6.Inner4Ary.Whir4Ext Lvm6.Inner4Ary.Node
 
-theorem childB_14 (q : Stack) :
-    XB.childB q 14 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 0 q) :=
-  childB_view (t := 0) (by norm_num) q
+private theorem tiPure4_eq_of : tiPure4 = tiPure4Of layLeaf4 layPure4 := rfl
 
-theorem childB_15 (q : Stack) :
-    XB.childB q 15 = Lvm6.Node.childOf6 Lvm6.Node.Asm.trOfS Lvm6.Node.Asm.σOfS (viewB 1 q) :=
-  childB_view (t := 1) (by norm_num) q
+/-- `zViewOf4 ti pw (viewB (qOfCol (toColBS q32)))` equals `zViewOf4 ti pw (viewB q32)` under `RegBoundsOkB`. -/
+theorem zViewOf4_viewB_col {copy : ℕ} {ti : TInst6} (hB : PhB.RegBoundsOkB copy ti)
+    (pw : ℕ → FK) (q32 : Stack) :
+    zViewOf4 ti pw (viewB (PhB.qOfCol (PhB.toColBS q32))) = zViewOf4 ti pw (viewB q32) := by
+  funext y
+  unfold zViewOf4
+  cases hsrc : ti.src? y with
+  | none => rfl
+  | some s =>
+    have hreg : ∃ reg ∈ ti.lay.yregs, reg.src = s ∧ reg.base ≤ y ∧ y < reg.base + 2 ^ reg.log := by
+      unfold Lvm6.Ty.TInst6.src? at hsrc
+      obtain ⟨reg, hfind, hrs⟩ := Option.map_eq_some_iff.mp hsrc
+      have hmem := List.mem_of_find?_eq_some hfind
+      have hcond := of_decide_eq_true (List.find?_some (p := fun r : Lvm.Typed.YReg => decide (r.base ≤ y ∧ y < r.base + 2 ^ r.log)) hfind)
+      exact ⟨reg, hmem, hrs, hcond.1, hcond.2⟩
+    obtain ⟨reg, hrm, hrs, hlo, hhi⟩ := hreg
+    set i := y - reg.base
+    have hy : y = reg.base + i := by omega
+    have hi : i < 2 ^ reg.log := by omega
+    cases s with
+    | com =>
+      have hmem : reg ∈ ti.lay.yregs.filter (fun r ↦ r.src == .com) := List.mem_filter.mpr ⟨hrm, by simp [hrs]⟩
+      rw [hB.comFilter, List.mem_singleton] at hmem
+      subst hmem
+      have hsp : 75 * 2 ^ 12 ≤ ti.comW y := by
+        rw [hB.comW_eq y (by omega)]; split_ifs <;> omega
+      dsimp only
+      rw [PhB.toColBS, PhB.viewB_qOfCol_nonSP q32 hsp]
+    | ks =>
+      have hsp : 75 * 2 ^ 12 ≤ ti.ksW y := by
+        rw [hy]; exact (hB.ksW_ok reg hrm (by simp [hrs]) i hi).1
+      dsimp only
+      rw [PhB.toColBS, PhB.viewB_qOfCol_nonSP q32 hsp]
+    | sflat =>
+      dsimp only
+      split_ifs with hlt
+      · have hsp : 75 * 2 ^ 12 ≤ ti.sflatW y := by
+          rw [hy]; exact (hB.sflatW_ok reg hrm (by simp [hrs]) i hi (by omega)).1
+        rw [PhB.toColBS, PhB.viewB_qOfCol_nonSP q32 hsp]
+      · rfl
+    | sigma =>
+      have hsp : 75 * 2 ^ 12 ≤ ti.sigmaW y := by
+        rw [hy]; exact (hB.sigmaW_ok reg hrm (by simp [hrs]) i hi).1
+      dsimp only
+      rw [PhB.toColBS, PhB.viewB_qOfCol_nonSP q32 hsp]
+    | pub | qlt | one => rfl
 
-/-- Copy `t`'s wiring relation on its view, from `TGoodB`'s. -/
-theorem wire_view {pwA : ℕ → FK} {pwB : E2 → ℕ → FK} {pB : List E2} {q : Stack}
-    (hW : ∀ t < 2, WiringRelE V.base6.Ti.Q V.base6.Ti.lay (PhB.zzB V.base6.Ti pwA pwB pB (toPairB q) t))
-    {t : ℕ} (ht : t < 2) :
-    WiringRelE V.base6.Ti.Q V.base6.Ti.lay (V.base6.Ti.zOf L6 (PhB.pwOfB V.base6.Ti pwA pwB pB t)
-      (toPair (viewB t q)).1 (toPair (viewB t q)).2) := by
-  have := hW t ht
-  unfold PhB.zzB PhB.pOfB at this
-  rwa [view_sOfB ht] at this
-
-theorem accOk_hdrB (Ti : TInst6) (x : Hdr) (pB : List E2) (hlen : pB.length = phiVarsE) :
-    AccOkE Ti (V.accFix (PhB.hdrBOf x pB (PhiQE Ti.Q Ti.lay pB))) := by
-  unfold AccOkE V.accFix PhB.hdrBOf
-  dsimp only
-  rw [← hlen, List.take_left]
-
-theorem c_hdrB (x : Hdr) (pB : List E2) (y : E2) : (PhB.hdrBOf x pB y).c' = leafStmt x.h x.n.toNat := by
-  unfold PhB.hdrBOf; dsimp only; rw [leafStmtF_eq]
-
-theorem vk_hdrB (x : Hdr) (pB : List E2) (y : E2) : (PhB.hdrBOf x pB y).vk = x.vk := rfl
-theorem b_hdrB (x : Hdr) (pB : List E2) (y : E2) : (PhB.hdrBOf x pB y).b = x.b := rfl
-theorem len_hdrB (x : Hdr) (pB : List E2) (y : E2) : (PhB.hdrBOf x pB y).accIn.1.length = pB.length := rfl
-
-/-- **The node theorem at shape B**: a good shape-B stack's witness satisfies the relation, for every `VSB`
-(children are `'S'` proofs of shape `P17`, accepted by `VSc6`). -/
-theorem nodeB (hB : V.staticOk6 V.base6 = true) (hG : capInB = true) (VSB : Lvm.T.SProg) (vk c : RecursionFast.Digest)
-    (x : Hdr) (q : Stack) (hc : c = nodeStmt x.c' (leafStmt x.h x.n.toNat)) (hvk : x.vk = vk) (hb : x.b = 1)
-    (hx : x.accIn.1.length = phiVarsE) (hg : Good_B x q) :
-    Rel (accV (Cert.VScU3 VSB) vk) c (XB.witOfB x q) := by
-  obtain ⟨pB, hlen, hS, ⟨hW, hM⟩, hA⟩ := hg
-  -- copy A
-  have acc0 := Lvm6.Node.Asm.copyAcc V.phiP6 V.base6_eq hB x (viewB 0 q) hb hx (sGood6_view hS (by norm_num))
-    (wire_view hW (t := 0) (by norm_num)) (readdView hB hG (by norm_num) _ q (wire_view hW (t := 0) (by norm_num)) hM)
-    hA
-  -- copy B
-  have acc1 := Lvm6.Node.Asm.copyAcc V.phiP6 V.base6_eq hB
-    (PhB.hdrBOf x pB (PhiQE V.base6.Ti.Q V.base6.Ti.lay pB)) (viewB 1 q) ((b_hdrB _ _ _).trans hb)
-    ((len_hdrB _ _ _).trans hlen) (sGood6_view hS (by norm_num)) (wire_view hW (t := 1) (by norm_num))
-    (readdView hB hG (by norm_num) _ q (wire_view hW (t := 1) (by norm_num)) hM) (accOk_hdrB _ x pB hlen)
-  rw [← Cert.VSc6_asm hB] at acc0 acc1
-  have a0 := Cert.accV_mono3 VSB _ _ _ acc0
-  have a1 := Cert.accV_mono3 VSB _ _ _ acc1
-  rw [← childB_14, hvk] at a0
-  rw [← childB_15, c_hdrB, vk_hdrB, hvk] at a1
-  exact ⟨hc, a0, a1⟩
+/-- **The Step-16 `1-SP` node theorem (`nodeB`)**:
+a good `M_32 = 21` `GF(2^32)` stack `q32` produces `Rel acc c (witOfB x q32)` for every
+acceptance predicate `acc` extending `VInner4Acc vk` (Copy 0 = `Pure4`, Copy 1 = `Leaf4`). -/
+theorem nodeB
+    (hGuard : guardInner4All = true) (hKs : ksRegAffInner4B = true)
+    (hB0 : PhB.RegBoundsOkB 0 tiPure4) (hB1 : PhB.RegBoundsOkB 1 tiLeaf4Copy1)
+    {acc : Digest → Signed → Bool} {vk c : Digest}
+    (hMono : ∀ c' p, VInner4Acc vk c' p = true → acc c' p = true)
+    (x : Lvm6.Hdr) (q32 : Stack)
+    (hc : c = nodeStmt x.c' (leafStmt x.h x.n.toNat)) (hvk : x.vk = vk)
+    (hx : x.accIn.1.length = phiVarsBoth) (hg : Good_B x q32) :
+    Rel acc c (witOfB x q32) := by
+  obtain ⟨hS, ⟨hW0, hW1⟩, hPhi⟩ := hg
+  have hGateEq : guardGate4 FInner4Concrete = guardGate4 (FInner4 fLeaf4Concrete fPure4Concrete) := by
+    funext π acc; simp [guardGate4, FInner4Concrete, hKs]
+  have hS4 : SGoodInner4 true (viewB q32) := sGoodInner4_viewB hS
+  -- Copy 0 (`Pure4`, `c'`)
+  have hW0' : WiringRelE tiPure4.Q tiPure4.lay (zViewOf4 tiPure4 (PhB.pwAOf tiPure4 x) (viewB q32)) := by
+    have h0 := hW0
+    unfold PhB.zzB at h0
+    simp only [↓reduceIte] at h0
+    rwa [zViewOf4_viewB_col hB0] at h0
+  have hpw0_1 : PhB.pwAOf tiPure4 x (Lvm6.QD.pubBase tiPure4 + 1) = 1 := by
+    unfold PhB.pwAOf pwCopy0; rw [ite_eq_left rfl]
+  have hpw0_C : ∀ l < 4, PhB.pwAOf tiPure4 x (Lvm6.QD.pubBase tiPure4 + 7 + l) = digWordK x.c' l := fun l hl ↦ by
+    unfold PhB.pwAOf pwCopy0
+    rw [ite_eq_right (by omega), ite_eq_left (by omega),
+      show Lvm6.QD.pubBase tiPure4 + 7 + l - (Lvm6.QD.pubBase tiPure4 + 7) = l by omega]
+  have hpw0_V : ∀ l < 4, PhB.pwAOf tiPure4 x (Lvm6.QD.pubBase tiPure4 + 11 + l) = digWordK vk l := fun l hl ↦ by
+    unfold PhB.pwAOf pwCopy0
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      show Lvm6.QD.pubBase tiPure4 + 11 + l - (Lvm6.QD.pubBase tiPure4 + 11) = l by omega, hvk]
+  have hpw0_Acc : ∀ j < 90, PhB.pwAOf tiPure4 x (Lvm6.QD.pubBase tiPure4 + 15 + j) =
+      (((List.range 44).flatMap fun i ↦ Lvm6.Inner4Ary.Whir4Ext.e2WordsFK (x.accIn.1.getD i 0)) ++
+        Lvm6.Inner4Ary.Whir4Ext.e2WordsFK x.accIn.2).getD j 0 := fun j hj ↦ by
+    unfold PhB.pwAOf pwCopy0
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_left (by simp; omega),
+      show Lvm6.QD.pubBase tiPure4 + 15 + j - (Lvm6.QD.pubBase tiPure4 + 15) = j by omega]
+    rfl
+  have hCh0 := pure4_childOk_of_wiring_explicit hGuard hKs hx hPhi hS4 hpw0_1 hpw0_C hpw0_V hpw0_Acc hW0'
+  rw [← hGateEq] at hCh0
+  have hAcc0 : VInner4Acc vk x.c' (childB0 q32) = true := by
+    unfold childB0
+    rw [decode6_wsB0_eq, sigB0_eq_sigOfQ4]
+    exact accWith_VInner4Fast_of_childOk4 hCh0
+  -- Copy 1 (`Leaf4`, `leafStmt x.h x.n.toNat`)
+  have hW1' : WiringRelE tiLeaf4.Q tiLeaf4.lay (zViewOf4 (tiLeaf4At 1 layLeaf4) (PhB.pwBOf tiLeaf4Copy1 x) (viewB q32)) := by
+    have h1 := hW1
+    unfold PhB.zzB at h1
+    simp only [Nat.one_ne_zero, ↓reduceIte] at h1
+    rwa [zViewOf4_viewB_col hB1] at h1
+  have hpb1 : Lvm6.QD.pubBase tiLeaf4Copy1 = Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) := by
+    have hlay : tiLeaf4Copy1.lay = (tiLeaf4At 1 layLeaf4).lay := rfl
+    unfold Lvm6.QD.pubBase; rw [hlay]
+  have hpw1_1 : PhB.pwBOf tiLeaf4Copy1 x (Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 1) = 1 := by
+    unfold PhB.pwBOf pwCopy1; rw [hpb1, ite_eq_left rfl]
+  have hpw1_C : ∀ l < 4, PhB.pwBOf tiLeaf4Copy1 x (Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 7 + l) =
+      digWordK (leafStmt x.h x.n.toNat) l := fun l hl ↦ by
+    unfold PhB.pwBOf pwCopy1
+    rw [hpb1, ite_eq_right (by omega), ite_eq_left (by omega),
+      show Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 7 + l - (Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 7) = l by omega,
+      RecursionFast.leafStmtF_eq]
+  have hpw1_V : ∀ l < 4, PhB.pwBOf tiLeaf4Copy1 x (Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 11 + l) =
+      digWordK vk l := fun l hl ↦ by
+    unfold PhB.pwBOf pwCopy1
+    rw [hpb1, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      show Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 11 + l - (Lvm6.QD.pubBase (tiLeaf4At 1 layLeaf4) + 11) = l by omega, hvk]
+  have hCh1 := leaf4_childOk_of_wiring_explicit (copy := 1) (isB2 := true) (Or.inr rfl) hGuard hS4
+    (fun h ↦ by omega) hpw1_1 hpw1_C hpw1_V hW1'
+  rw [← hGateEq] at hCh1
+  have hAcc1 : VInner4Acc vk (leafStmt x.h x.n.toNat) (childB1 q32) = true := by
+    unfold childB1
+    rw [decode6_wsB1_eq, sigB1_eq_sigOfQ4]
+    exact accWith_VInner4Fast_of_childOk4 hCh1
+  exact ⟨hc, hMono _ _ hAcc0, hMono _ _ hAcc1⟩
 
 end Lvm6.NodeB

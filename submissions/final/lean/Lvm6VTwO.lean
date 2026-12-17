@@ -4,6 +4,7 @@
 -- novel basis, the high part, the final polynomial, the lanes of an opened row and their fold).
 import Lvm6VTw
 import Lvm6WhirProg
+import Lvm6VMulB
 
 /-!
 # The opening's steps and evaluations in the word field (TWO, part 1)
@@ -152,8 +153,26 @@ theorem posE2_val (h c d t : ℕ) (hc : 0 < c) (ht : t ≤ d * c) (qv : List FE2
 
 theorem toBF64_kOfNat (n : ℕ) : FK.toBF64 (kOfNat n) = K.ofBits n := rfl
 
-/-- `W_{i+1}(a) = W_i(a)² + W_i(e_i)·W_i(a)`. -/
-@[inline] def vStep (r w : FK) : FK := w * w + r * w
+/-- Word-field `FK` product via `bmul64` + `rev64` (replaces 64-iteration `FK.mul`). -/
+@[inline] def fkMulB (a b : FK) : FK :=
+  ⟨FK.reduce (bmul64 a.val b.val) (rev64 (bmul64 (rev64 a.val) (rev64 b.val)) >>> 1)⟩
+
+theorem fkMulB_eq (a b : FK) : fkMulB a b = a * b := by
+  change FK.mk (FK.reduce (bmul64 a.val b.val) (rev64 (bmul64 (rev64 a.val) (rev64 b.val)) >>> 1)) =
+    FK.mk (FK.reduce (FK.clmul64 a.val b.val).lo (FK.clmul64 a.val b.val).hi)
+  rw [bmul64_eq_lo, clmul64_hi_eq]
+
+@[inline] def fe2MulKB (a : FE2) (k : FK) : FE2 := ⟨fkMulB a.re k, fkMulB a.im k⟩
+
+theorem fe2MulKB_eq (a : FE2) (k : FK) : fe2MulKB a k = FE2.mulK a k := by
+  unfold fe2MulKB FE2.mulK
+  rw [fkMulB_eq, fkMulB_eq]
+
+/-- `W_{i+1}(a) = W_i(a)² + W_i(e_i)·W_i(a) = (W_i(a) + W_i(e_i))·W_i(a)`. -/
+@[inline] def vStep (r w : FK) : FK := fkMulB (w + r) w
+
+theorem vStep_eq (r w : FK) : vStep r w = w * w + r * w := by
+  rw [vStep, fkMulB_eq, add_mul]
 
 /-- `[W_i(a), …, W_{i+n}(a)]` from `W_i(a)` and the roots `W_{i+j}(e_{i+j})`, `j < n`. -/
 def vanL : List FK → FK → List FK
@@ -180,7 +199,7 @@ theorem vanL_spec (a : K) : ∀ (rs : List FK) (i : ℕ) (w : FK),
       have h0 : FK.toBF64 r = vanishingAt i (basisVec i) := by
         simpa using hr 0 (by simp)
       have hstep : FK.toBF64 (vStep r w) = vanishingAt (i + 1) a := by
-        rw [vStep, FK.toBF64_add, FK.toBF64_mul, FK.toBF64_mul, hw, h0, LeanVM.Protocol.Whir.vanishingAt_succ]
+        rw [vStep_eq, FK.toBF64_add, FK.toBF64_mul, FK.toBF64_mul, hw, h0, LeanVM.Protocol.Whir.vanishingAt_succ]
         ring
       have hr' : ∀ j', j' < rs.length →
           FK.toBF64 (rs.getD j' 0) = vanishingAt (i + 1 + j') (basisVec (i + 1 + j')) := by
@@ -228,7 +247,7 @@ def invRootsN : List FK := rootsN.map (·⁻¹)
 /-- `[Ŵ_0(a), …, Ŵ_19(a)]`, `Ŵ_i = W_i / W_i(e_i)`. -/
 def nwF (a : FK) : List FK :=
   let v := vanL rootsN a
-  List.ofFn fun i : Fin 20 => v.getD i 0 * invRootsN.getD i 0
+  List.ofFn fun i : Fin 20 => fkMulB (v.getD i 0) (invRootsN.getD i 0)
 
 theorem nwF_spec (a : FK) (i : ℕ) (hi : i < 20) :
     FK.toBF64 ((nwF a).getD i 0) = normVanishingAt i (FK.toBF64 a) := by
@@ -243,9 +262,9 @@ theorem nwF_spec (a : FK) (i : ℕ) (hi : i < 20) :
       List.getElem?_eq_getElem hi']
     rfl
   have hn : (nwF a).getD i 0 = (vanL rootsN a).getD i 0 * invRootsN.getD i 0 := by
-    show (List.ofFn fun i : Fin 20 => (vanL rootsN a).getD i 0 * invRootsN.getD i 0).getD i 0 = _
+    show (List.ofFn fun i : Fin 20 => fkMulB ((vanL rootsN a).getD i 0) (invRootsN.getD i 0)).getD i 0 = _
     rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dif_pos hi]
-    rfl
+    exact fkMulB_eq _ _
   have hr' : FK.toBF64 (rootsN.getD i 0) = vanishingAt i (basisVec i) := hr i hi
   rw [hn, hinv, FK.toBF64_mul, FK.toBF64_inv, hv, hr', normVanishingAt]
 
@@ -314,9 +333,9 @@ theorem highEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (hi : List
 
 /-- The final polynomial `P_{s[0..2^κ)} + Ŵ_κ·Σ_{j<ℓ} s_{2^κ+j} X_j` at `a`, from the table `W = nwF a`. -/
 def fpolyEvalF (κ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
-  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j 3)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
+  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j κ)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
 
-theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
+theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
     (Whir.fpolyE κ ℓ (s.map FE2.toE2) Whir.lane0).eval (FE2.toE2 (FE2.ofK a)) =
       FE2.toE2 (fpolyEvalF κ ℓ s (nwF a)) := by
   show (Whir.msgPolyF κ (fun u => (s.map FE2.toE2).getD (bitsToNat u) 0) +
@@ -335,10 +354,8 @@ theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : Lis
   simp only [Polynomial.eval_smul, smul_eq_mul]
   rw [hre (fun j => (s.map FE2.toE2).getD j 0 * (Whir.novelF (F := E2) j).eval (FE2.toE2 (FE2.ofK a)))]
   refine Finset.sum_congr rfl fun j hj => ?_
-  have hj8 : j < 2 ^ 3 :=
-    lt_of_lt_of_le (Finset.mem_range.mp hj) (Nat.pow_le_pow_right (by norm_num) hκ)
   rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, LeanVM.Protocol.Whir.eval_novel,
-    novN_eq a j 3 (by norm_num) hj8]
+    novN_eq a j κ hκ.le (Finset.mem_range.mp hj)]
 
 /-! ## Lanes of an opened row -/
 
@@ -374,12 +391,12 @@ theorem toBF64_rowWordF (π : ByteArray) (r : RowsF) (o j : ℕ) :
         List.getElem?_eq_none (by simp; omega)
       simp [h1, h2, h3]
 
-/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `63 − s`, later levels
+/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `31 − s`, later levels
 the `E2` value of words `2s, 2s + 1`. -/
 @[inline] def laneF (z : Bool) (π : ByteArray) (r : RowsF) (oo : Option ℕ) (s : ℕ) : FE2 :=
   match oo with
   | none => 0
-  | some o => if z then FE2.ofK (rowWordF π r o (63 - s))
+  | some o => if z then FE2.ofK (rowWordF π r o (31 - s))
       else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
 
 theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
@@ -390,7 +407,7 @@ theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
     rw [hrow]
     cases z
     · exact QuadraticAlgebra.ext rfl rfl
-    · show algebraMap K E2 (([] : List K).getD (63 - s) 0) = FE2.toE2 0
+    · show algebraMap K E2 (([] : List K).getD (31 - s) 0) = FE2.toE2 0
       rw [List.getD_nil, map_zero]
       rfl
   · have hrow : (r.dec π).getD k [] = padRowOf kOfBytes r.wd r.oc (((bl π).drop o).take r.lb) := by

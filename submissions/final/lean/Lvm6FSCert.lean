@@ -76,11 +76,11 @@ end NoGrind
 
 /-! ## The certificate -/
 
-/-- `εI = 7·2^-131`: every group's escape (PARAM). -/
-noncomputable abbrev εI6 : ℝ≥0 := 7 * (2 : ℝ≥0)⁻¹ ^ 131
+/-- `εI = 25·2^-133`: every group's escape (PARAM). -/
+noncomputable abbrev εI6 : ℝ≥0 := 25 * (2 : ℝ≥0)⁻¹ ^ 133
 
-/-- `εL = 2^-132`: the extractor's luck (PARAM: `logCap·2^-256 = 2^-160`). -/
-noncomputable abbrev εL6 : ℝ≥0 := (2 : ℝ≥0)⁻¹ ^ 132
+/-- `εL = 0`: the extractor's luck is empty (`BL _ _ := False`). -/
+noncomputable abbrev εL6 : ℝ≥0 := 0
 
 /-- **The extractor's obligations** for a scheme `S`, relation `R` and the programs' postcondition
 `Ext`: the luck `BL` and its rules (prover moves keep it out; a group escapes into it with
@@ -126,19 +126,20 @@ variable {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh :
   {hL : L ≤ εI6} {hng : ∀ x, (prog sh vk x).NoGrind} {X : Ext6 (schemeOf prog sh vk) R Ext}
 
 set_option maxRecDepth 4000 in
-/-- **The ledger**: `εFS (kcert6 …) = 0 + (7·2^-131 + 2^-132) + badCount/2^256 ≤ 2^-128`. -/
+/-- **The ledger**: `εFS (kcert6 …) = 0 + (25·2^-133 + 0) + badCount/2^256 ≤ 2^-128`. -/
 theorem εFS_kcert6 : Scheme.εFS (kcert6 prog sh vk SI hL hng X) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
   Scheme.εFS_le_of _ (by
-    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128
+    show (0 : ℝ≥0) + (εI6 + εL6) + 7 * (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128
     exact Params17.ledger_total)
 
 /-- **Knowledge soundness of the compiled v6 verifier** in the contract's form: with `qV = 16384`
 queries, an adversary of `Q` queries outputs an accepted, unextracted proof with probability at most
 `(Q + qV) · 2^-128`. -/
-theorem ks6 (hq : ∀ H c π, (((schemeOf prog sh vk).V c π).queries H).length ≤ Params17.qV) :
+theorem ks6 (hCap : (schemeOf prog sh vk).CapCommitOK)
+    (hq : ∀ H c π, (((schemeOf prog sh vk).V c π).queries H).length ≤ Params17.qV) :
     KS R (schemeOf prog sh vk).V ((schemeOf prog sh vk).Ex (kcert6 prog sh vk SI hL hng X).ext)
       ((2 : ℝ≥0)⁻¹ ^ 128) Params17.qV :=
-  ((Scheme.kstate_of_kcert _).mono εFS_kcert6).ks hq
+  ((Scheme.kstate_of_kcert _ hCap).mono εFS_kcert6).ks hq
 
 end
 
@@ -158,7 +159,7 @@ theorem sound6 {VS : Shape → SProg} {sh : Shape}
       Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K :=
   fun vk ↦ ⟨_, εFS_kcert6, hE vk⟩
 
-/-- **`Params17.qS` is the schedule's count** (P17S (C4″), H7: 4,270; FORMAT6 v2.6's P17: 4,106; `qS_eq_params17`, PORT17: was `P18`'s
+/-- **`Params17.qS` is the schedule's count** (FORMAT6 v2.6: 4,106; `qS_eq_params17`, PORT17: was `P18`'s
 `Params.qS`, 4,349). -/
 theorem qS_eq_params : qSOf P17 = Params17.qS := qS_eq_params17
 

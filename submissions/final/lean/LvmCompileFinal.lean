@@ -104,14 +104,14 @@ theorem steps_append_msg {W : CapI → Word} {x y : PS × Bytes} (h : S.Steps W 
         (msg := msg ++ m₂) (by simp; (clear * - hl; omega))
       rw [h1, h2] at this
       exact this
-    | commit hl =>
+    | commit hl hcapOk =>
       rename_i ht w k h hb caps msg
       have h1 : S.capI ht w (msg ++ m₂) = S.capI ht w msg := by
         unfold capI; rw [List.take_append_of_le_length hl]
       have h2 : (msg ++ m₂).drop (S.capBytes ht w) = msg.drop (S.capBytes ht w) ++ m₂ :=
         List.drop_append_of_le_length hl
       have := Step.commit (S := S) (W := W) (ht := ht) (w := w) (k := k) (h := h) (hb := hb)
-        (caps := caps) (msg := msg ++ m₂) (by simp; (clear * - hl; omega))
+        (caps := caps) (msg := msg ++ m₂) (by simp; (clear * - hl; omega)) hcapOk
       rw [h1, h2] at this
       exact this
     | «open» hr => exact Step.open hr
@@ -191,7 +191,7 @@ def Align (L : Log) (caps : List CapI) (h : List Ev) : Prop :=
 
 open Classical in
 /-- **The replay's invariant**, by induction on the program. -/
-theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) (x : S.Stmt) :
+theorem trun_accept (K : KCert S R) (hCap : S.CapCommitOK) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) (x : S.Stmt) :
     ∀ (p : VerifierProgram Bool) (st : Digest) (buf : Bytes) (caps : List CapI) (body : Bytes)
       (h hbc : List Ev) (j : ℕ) (I : S.NI) (hf : List Ev),
       S.IsNode L j I → I.x = x → (∃ e, L[j]? = some e ∧ e.2 = st) →
@@ -268,7 +268,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         have hjj : j < j' := by
           by_contra hle
           refine not_inWins_of_not_bad hb (i := j') (j := j) (by (clear * - hle; omega)) hgj' he₀ ?_
-          refine ⟨by rw [size_toQ, List.length_append, Vector.length_toList]; exact hcap, 0,
+          refine ⟨by rw [size_toQ, List.length_append, Vector.length_toList]; exact hcap, 0, mem_refOffsets_zero _,
             by rw [size_toQ, List.length_append, Vector.length_toList]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - buf; omega)), ?_⟩
           unfold win
           rw [qb_toQ, List.drop_zero, dg_toList_append]
@@ -312,7 +312,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         refine h1.tail ?_
         have := Step.commit (S := S.atS I.x) (W := S.wordOf L) (ht := ht) (w := w) (k := k) (h := h)
           (hb := hbc) (caps := caps) (msg := body.take (S.capBytes ht w))
-          (by simp only [atS_capBytes]; (clear * - hcb; omega))
+          (by simp only [atS_capBytes]; (clear * - hcb; omega)) (hCap I.x h ht w k hr ha)
         simp only [atS_capBytes, atS_capI] at this
         rwa [hci', List.drop_eq_nil_of_le (by (clear * - hcb; omega))] at this
       · intro h' hp' hbd' hD'
@@ -340,7 +340,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rcases r with _ | ⟨rows, rest⟩
         · simp at hrun
         · simp only at hrun
-          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) ci ps body rest rows ho
+          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) (nodup_logical_of_not_bad hb) ci ps body rest rows ho
           have hans : answer h i ps = some rows := by
             unfold answer
             rw [hal, List.getElem?_map, hci, Option.map_some, Option.map_some, hrows]
@@ -359,7 +359,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
             rw [commits_append, hal]; simp [commits]
 
 /-- **The final law.** -/
-theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ K L < 1)
+theorem final_law (K : KCert S R) (hCap : S.CapCommitOK) (L : Log) (c : Digest) (π : Proof) (hμ : μ K L < 1)
     (hacc : (S.V c π).runLog L = some true) : ∃ w, S.Ex K.ext c π L = some w ∧ R c w := by
   obtain ⟨hb, hS⟩ := mu_lt_one hμ
   rw [runLog_V] at hacc
@@ -402,11 +402,11 @@ theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ 
             have hrj : r < j₁ := by
               by_contra hle
               refine not_inWins_of_not_bad hb (i := j₁) (j := r) (by (clear * - hle; omega)) hgj hgr ?_
-              refine ⟨by rw [seedQ_size]; exact hcap, 0, by rw [seedQ_size]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - S x; omega)), ?_⟩
+              refine ⟨by rw [seedQ_size]; exact hcap, 0, mem_refOffsets_zero _, by rw [seedQ_size]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - S x; omega)), ?_⟩
               unfold win seedQ
               rw [qb_toQ, List.drop_zero, dg_toList_append]
             have hN : S.IsNode L j₁ (S.seedNI x) := IsNode.seed x hrj hgr hgj hcap
-            obtain ⟨hr', ha', hB', hBp, hD'⟩ := S.trun_accept K hb hS x (S.P x) e₁.2 [] [] body []
+            obtain ⟨hr', ha', hB', hBp, hD'⟩ := S.trun_accept K hCap hb hS x (S.P x) e₁.2 [] [] body []
               [] j₁ (S.seedNI x) hf hN rfl ⟨_, hgj, rfl⟩ Relation.ReflTransGen.refl
               (fun h' hp' _ hD => by rw [List.prefix_nil.mp hp'] at hD; exact hD) (K.B_nil x)
               (fun h' hp' _ => by rw [List.prefix_nil.mp hp']; exact K.B_nil x)

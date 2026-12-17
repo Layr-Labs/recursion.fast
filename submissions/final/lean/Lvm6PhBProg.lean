@@ -1,16 +1,5 @@
--- New for H6 (shape B): the header data of shape B's typed phase (copy B's header and public words), L1's inputs to
--- L3's composed program `ProgB.progB` (plan item C, LOG-L1).
+-- Shape B header public words (`1-SP`: Copy 0 = `Pure4` with 44-var `accIn`, Copy 1 = `Leaf4` with `leafStmtF x.h x.n`).
 import Lvm6PhBClaims
-import Lvm6VGuard
-
-/-!
-# Shape B's header data for the typed phase
-
-P₂ is L3's `ProgB.progB` (integrator decision, 2026-11-26); this module supplies L1's inputs to it:
-* `hdrBOf x pB y`: copy B's header (`c′ := leafStmtF h n`, `accIn := (p_B, y)`).
-* `pwAOf Ti x`: copy A's public words (the header's bytes, version-1 magic); `pwBOf Ti x pB y`: copy B's.
-The typed stack claims are `claimsOnStackB` (`Lvm6PhBClaims`).
--/
 
 set_option autoImplicit false
 
@@ -19,17 +8,21 @@ namespace Lvm6.PhB
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.E2V RecursionFast
 open Lvm6.Ty (TInst6)
+open Lvm6.Inner4Ary.Ty2 (pwCopy0 pwCopy1)
 
-/-! ## The typed phase at a header -/
+/-- Convert an `E2` scalar to its two `FK` words `(re, im)`. -/
+def e2WordsFK (z : E2) : List FK := [FK.ofBF64 z.re, FK.ofBF64 z.im]
 
-/-- **Copy B's header**: the parent's, with `c′ := leafStmt h n` and `accIn := (p_B, y)`. -/
-def hdrBOf (x : Hdr) (pB : List E2) (y : E2) : Hdr :=
-  { x with c' := leafStmtF x.h x.n.toNat, accIn := (pB, y) }
+/-- 90 `FK` words of a 44-var `Φ_both` accumulator `(acc.1, acc.2)`. -/
+def accWordsOf44 (acc : List E2 × E2) : List FK :=
+  ((List.range 44).flatMap fun i ↦ e2WordsFK (acc.1.getD i 0)) ++ e2WordsFK acc.2
 
-/-- Copy A's public words (the header's, version-1 magic). -/
-def pwAOf (Ti : TInst6) (x : Hdr) : ℕ → FK := QD.pwOf Ti (hdrBytes x)
+/-- Copy 0 (`Pure4`) public words: `PUB[1] = 1`, `PUB[7..10] = x.c'`, `PUB[11..14] = x.vk`, `PUB[15..104] = x.accIn`. -/
+def pwAOf (Ti0 : TInst6) (x : Lvm6.Hdr) : ℕ → FK :=
+  pwCopy0 true x.c' x.vk (accWordsOf44 x.accIn) (Lvm6.QD.pubBase Ti0)
 
-/-- Copy B's public words at `y_B = y`. -/
-def pwBOf (Ti : TInst6) (x : Hdr) (pB : List E2) (y : E2) : ℕ → FK := QD.pwOf Ti (hdrBytes (hdrBOf x pB y))
+/-- Copy 1 (`Leaf4`) public words: `PUB[1] = 1`, `PUB[7..10] = leafStmtF x.h x.n`, `PUB[11..14] = x.vk`. -/
+def pwBOf (Ti1 : TInst6) (x : Lvm6.Hdr) : ℕ → FK :=
+  pwCopy1 (leafStmtF x.h x.n.toNat) x.vk (Lvm6.QD.pubBase Ti1)
 
 end Lvm6.PhB

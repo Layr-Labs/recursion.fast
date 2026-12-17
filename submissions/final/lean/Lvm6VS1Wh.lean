@@ -22,7 +22,7 @@ namespace Lvm6.V
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 
 /-- **`nwF` by a zip**: `W_i(a) · W_i(e_i)⁻¹` for `i < 20`. -/
-def nwFH (a : FK) : List FK := List.zipWith (· * ·) (vanL rootsN a) invRootsN
+def nwFH (a : FK) : List FK := List.zipWith fkMulB (vanL rootsN a) invRootsN
 
 theorem nwFH_eq : nwFH = nwF := by
   funext a
@@ -36,7 +36,7 @@ theorem nwFH_eq : nwFH = nwF := by
     simp only [nwFH, List.length_zipWith, hv, hi] at h1
     simp only [nwFH, nwF, List.getElem_zipWith, List.getElem_ofFn, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem (show i < (vanL rootsN a).length by omega),
-      List.getElem?_eq_getElem (show i < invRootsN.length by omega), Option.getD_some]
+      List.getElem?_eq_getElem (show i < invRootsN.length by omega), Option.getD_some, fkMulB_eq]
 
 /-- `valAtF` over `nwFH`. -/
 def valAtFH (κ ℓ : ℕ) (rs : List RndF) (hi : List FE2) (p : ℕ) (lane : ℕ → FE2) : FE2 :=
@@ -83,23 +83,22 @@ theorem glueFH_eq : glueFH = glueF := by
   simp only [glueFH, glueF, nwFH_eq, colGo_eq]
 
 /-- `fMid` over `valsMidFH` and `glueFH`. -/
-def fMidH (gOd i ko ℓ h h' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+def fMidH (i ko ℓ h h' ℓ' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
     (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 10 ℓ) fun rs =>
-  VF.bind (fTail ℓ h' 32 i gOd ko gQ kq (posListF h c t) (valsMidFH z (ko + 1) ℓ h c t rs)) fun o =>
+  VF.bind (fRounds (Lvm6.Params17.foldGrindAt i) ℓ) fun rs =>
+  VF.bind (fTail ℓ h' (2 * 2 ^ ℓ') i (Lvm6.Params17.midOodGrind i) ko gQ kq (posListF h c t) (valsMidFH z (ko + 1) ℓ h c t rs)) fun o =>
   frest (glueFH ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
     (gluedCF (foldsCF ℓ rs σ) o.y (o.qv.getD (kq + 1) 0) t o.c)
 
 theorem fMidH_eq : fMidH = fMid := by
-  funext gOd i ko ℓ h h' kq t c gQ z frest φ σ
+  funext i ko ℓ h h' ℓ' kq t c gQ z frest φ σ
   simp only [fMidH, fMid, valsMidFH_eq, glueFH_eq]
 
 /-- **`fWhir` over `fMidH`.** -/
 def fWhirH (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidH 16 0 17 6 20 18 19 117 6 14 true
-    (fMidH 16 1 13 4 18 18 7 56 7 18 false
-      (fMidH 16 2 9 4 18 15 3 28 7 20 false (fMidH 13 3 5 4 15 12 3 28 8 12 false fFin)))
-    (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
+  fMidH 0 16 5 21 19 4 9 56 6 18 true
+    (fMidH 1 12 4 19 17 5 6 38 6 17 false fFin)
+    (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 theorem fWhirH_eq : fWhirH = fWhir := by
   funext f v

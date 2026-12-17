@@ -174,6 +174,8 @@ structure Open6 (VS : Shape → SProg) (prog : Shape → Digest → List UInt8 �
   queries : ∀ vk c π (H : ByteArray → Digest), ((VS P17 vk c π).queries H).length ≤ P17.qS
   /-- `refines6` at `P17`. -/
   refines : Refines (VS P17) (schemeV (schemeOf prog P17))
+  /-- Structured cap-before-sample discipline (`K_ref = 7`). -/
+  capOK : ∀ vk, (schemeOf prog P17 vk).CapCommitOK
   /-- `kcert6`, `εFS_kcert6` and `ext_eq6` (T5, T8). -/
   sound : ∀ vk, ∃ K : Lvm.FS.KCert (schemeOf prog P17 vk) (Rel (accV (VS P17) vk)),
     Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K
@@ -208,7 +210,7 @@ theorem certified_of {VS : Shape → SProg}
   refine ⟨⟨fun vk => ?_, fun vk => ?_, h.computes, ?_⟩, ?_⟩
   · obtain ⟨K, hε, hE⟩ := h.sound vk
     rw [submissionOf_acc, submissionOf_ε]
-    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K)
+    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K (h.capOK vk))
       (V' := Vwith (VS P17) vk) (E' := EX) (by
         intro L c π hl hμ hacc
         cases hs : isS π
