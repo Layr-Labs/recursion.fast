@@ -96,14 +96,27 @@ theorem cancelChkF_eq (ka : Array (FE2 × ℕ)) (ix : SlotIx) (pe : List (FE2 ×
   unfold cancelChkF cancelChk
   simp only [cancelStepF_eq, zpassF_eq]
 
-/-- **`phiChk`, fast**: `rowsKF` and `cancelChkF`. -/
-def phiChkF (Q : Program) (lay : Lay) (P : PT) : Bool :=
-  let ka := rowsKF Q lay
+/-- **`phiBody`, fast**: `phiBody` on the inlined keys with `cancelChkF` (`phiBodyF_eq`). -/
+def phiBodyF (ka : Array (FE2 × ℕ)) (P : PT) : Bool :=
   let pe := P.ents
   P.okB && pe.all (fun q => decide (q.2.1 < 4) && decide (q.2.2.1 < 2 ^ 20)) && cancelChkF ka (mkIx ka) (pe.map toIdx)
 
+theorem phiBodyF_eq (ka : Array (FE2 × ℕ)) (P : PT) : phiBodyF ka P = phiBody ka P := by
+  unfold phiBodyF phiBody
+  simp only [cancelChkF_eq]
+
+/-- **`phiChk`, fast**: the keys from `rowsKF`, inlined by `inlKO` (false when the inline set is rejected), then
+`phiBodyF` (`phiChkF_eq`). -/
+def phiChkF (Q : Program) (lay : Lay) (P : PT) : Bool :=
+  match inlKO lay (rowsKF Q lay) with
+  | none => false
+  | some ka => phiBodyF ka P
+
 theorem phiChkF_eq (Q : Program) (lay : Lay) (P : PT) : phiChkF Q lay P = phiChk Q lay P := by
   unfold phiChkF phiChk
-  simp only [rowsKF_eq, cancelChkF_eq]
+  rw [rowsKF_eq]
+  rcases inlKO lay (rowsK Q lay) with _ | ka
+  · rfl
+  · exact phiBodyF_eq ka P
 
 end Lvm6.V

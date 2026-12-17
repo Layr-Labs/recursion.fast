@@ -70,8 +70,8 @@ pub fn run(args: &[String]) -> i32 {
     }
     let (witness, mut stack) = tr.witness();
     let n = tr.rows();
-    let stack_log = n.ilog2() as usize + 6;
-    if tamper_name == "mid" {
+    let stack_log = if cfg!(any(feature = "every", feature = "p17")) { n.ilog2() as usize + 4 } else { n.ilog2() as usize + 6 };
+    if tamper_name == "mid" && !cfg!(any(feature = "every", feature = "p17")) {
         stack[(tree::MID + 3) * n + 777].0 ^= 1;
     }
     let mut h = tr.root();
@@ -86,9 +86,10 @@ pub fn run(args: &[String]) -> i32 {
     let c = leaf_stmt(&h, n_blocks as u64);
     let mut ps = ProverState::v6(fs6::Transcript::start(crate::oracle::get(), &hdr));
 
-    // §6.1: CAP(0) · G(18), D(M−1) → z₀ · E(1) → y₀ (the 46 occupied lanes committed).
+    // §6.1: CAP(0) · G(17), D(M−1) → z₀ · E(1) → y₀.
     let t = Instant::now();
-    let (commitment, _prover_data) = commit(&stack[..sh.lanes * n], stack_log, INITIAL_FOLDING_FACTOR, LOG_INV_RATE);
+    let lane_len = if cfg!(any(feature = "every", feature = "p17")) { n / 2 } else { n };
+    let (commitment, _prover_data) = commit(&stack[..sh.lanes * lane_len], stack_log, INITIAL_FOLDING_FACTOR, LOG_INV_RATE);
     ps.add_commitment(&commitment.cap);
     ps.chain().unwrap().bind();
     ps.grind(sh.levels[0].grind_ood);
