@@ -1,37 +1,27 @@
--- New for lvm6 (WP CA). The child is accepted: season 1's `accV_reassembleD`, re-done for the
--- plan-driven program. This is the seam CD's `node6` uses (CA's Q_link + replay, CB/CD's decision).
 import Lvm6QDrive
 import LvmVerifier
 import Lvm6QDriveV
 import Lvm6QLink
 import Lvm6QSigHdr
-
 /-!
 # A linked trace is an accepted child (CA-4)
-
 **`acc_of_link`**: if `V vk c` runs the plan-driven program on the reassembled proof (WP-S's
 obligation for its `V`: on a proof starting with `'S'`, `V = drive6 (plan of the Shape) … F`, with
 the header and arithmetic checks in `F`), the trace meets its plan, `F` accepts it, the plan fits
 `qV` and `queryCap`, and `σ` signs the trace's digest, then the contract's `acc` accepts the signed
 proof `⟨reassemble6 P tr, tr, σ⟩`.
-
 **`accV_of_link`** (WP CA3): the same for the relation's `accV` with V1's `V_S` itself, `VS6 (toV sh) F`,
 through `vs6_of_drive6`: no hypothesis `VS = drive6 …` is left. The header check, `PowOK6` and `F` on
 `accOf` are its hypotheses (CD's decision). (`accV_of_drive6` is the earlier form, for any `VS` that is
 `drive6 …` on the proof.)
-
 **`childLink6`** (WP CA3, FORMAT6 v2.5): `Q_link` and `Q_sig` run on the same stream cells, with `Q_sig`'s
 statement cells `I.cL` the cells `lay.cp`, give the decoded trace's link facts and its `ChildHdr6` for the
 same statement `c`, and both signatures. **`seedLane_hdrW`**: the seed entry's `HDR` word `k` is stream word
 `hdrW k` in `Q_link`'s lane map (the cells `hdrCopy6` reads).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Q
-
 open RecursionFast Lvm Lvm.Replay Lvm.T
-
 theorem size_of_link {P : List PE6} {c : Digest} {tr : Trace} (hL : LinkOk6 P c tr)
     {B : ℕ} (hcap : ∀ e ∈ P, e.len ≤ B) : ∀ e ∈ tr, e.1.size ≤ B := by
   intro e he
@@ -43,7 +33,6 @@ theorem size_of_link {P : List PE6} {c : Digest} {tr : Trace} (hL : LinkOk6 P c 
   apply hcap
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hL.1 ▸ hi), Option.getD_some]
   exact List.getElem_mem _
-
 /-- **A linked trace is an accepted child** (CA-4). -/
 theorem acc_of_link (S : Submission) {P : List PE6} {vk c : Digest} {tr : Trace} {σ : Sig}
     {F : Trace → Bool} (hV : S.V vk c (reassemble6 P tr) = drive6 P c (reassemble6 P tr) F)
@@ -54,7 +43,6 @@ theorem acc_of_link (S : Submission) {P : List PE6} {vk c : Digest} {tr : Trace}
   simp only [Submission.acc, Bool.and_eq_true, decide_eq_true_eq]
   refine ⟨⟨⟨⟨hπ, hL.1 ▸ hq⟩, size_of_link hL hcap⟩, hsig⟩, ?_⟩
   rw [hV, replay6 hR hL F, hF]
-
 /-- **The same for the relation's `accV`**, for any `VS` that is the plan-driven program on the
 reassembled proof (a proof starting with `'S'`, its magic). -/
 theorem accV_of_drive6 (VS : SProg) {P : List PE6} {vk c : Digest} {tr : Trace} {σ : Sig}
@@ -67,7 +55,6 @@ theorem accV_of_drive6 (VS : SProg) {P : List PE6} {vk c : Digest} {tr : Trace} 
   simp only [accV, accWith, Bool.and_eq_true, decide_eq_true_eq, SigOkF_eq, traceDigestF_eq]
   refine ⟨⟨⟨⟨hπ, hL.1 ▸ hq⟩, size_of_link hL hcap⟩, hsig⟩, ?_⟩
   rw [Vwith, if_pos hS, hV, replay6 hR hL F, hF]
-
 /-- **A linked trace is accepted by the relation's `accV` with V1's `V_S`** (S's `NodeSound6` uses
 `Rel (accV VS vk)`; CA-4 at `VS = VS6 (toV sh) F`): the plan of a shape whose static facts hold
 (`simOK`, `refsOK`; both decided at `P18`), a linked trace, `V_S`'s header check on the reassembled
@@ -86,15 +73,12 @@ theorem accV_of_link (sh : Lvm6.Shape) (hSim : simOK sh = true) (hR : refsOK (pl
   refine ⟨⟨⟨⟨hπ, hL.1 ▸ hq⟩, size_of_link hL hcap⟩, hsig⟩, ?_⟩
   rw [Vwith, if_pos hS]
   exact vs6_of_drive6 sh hSim (F' := fun _ => true) (replay6 hR hL _) fun _ => ⟨hH, hPow, hF⟩
-
 /-! ## `Q_link` and `Q_sig` on the same stream (FORMAT6 v2.5) -/
-
 /-- **The seed entry's `HDR` words are where `Q_sig` reads them**: in `Q_link`'s lane map the seed's
 query starts at word `eLane6 P 1 + 1`, `a₀` takes 4 words, so `HDR` word `k` is stream word `hdrW k`. -/
 theorem seedLane_hdrW {P : List PE6} (h0 : (P.getD 0 default).len = 7) (hP : 2 ≤ P.length) (k : ℕ) :
     eLane6 P 1 + 5 + k = hdrW k := by
   simp only [eLane6, bOff6, lens6, slen1 h0 hP, hdrW, seedW]
-
 open Lvm.QSig Lvm.QLink Lvm.Loop Lvm.Loop.Build in
 /-- **`Q_link` and `Q_sig` bind one child** (CA-2 + CA-3 at FORMAT6 v2.5): with the stream at the cells
 from `lay.sb` for both, `Q_sig`'s statement cells `I.cL = lay.cp`, the rows and asserts of both and their
@@ -123,5 +107,4 @@ theorem childLink6 {P : List PE6} {os : List Open6Q} {lay : Layout6} {ws : List 
   refine childHdr6_of_cells h0 hP2 h1 ?_ (fun j hj => hin.stream j (by omega)) hcp hmg hnk hch
   rw [wordsBytes_length]
   omega
-
 end Lvm6.Q

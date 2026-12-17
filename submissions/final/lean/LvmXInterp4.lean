@@ -1,81 +1,51 @@
--- adapted from rf-k/submissions/flock-recursive/lean/FRXLag.lean@8bff272b (section G6_FRXBaryTop:
--- `sBody_sem`, `BaryLay`, `cell_ne`, `sValM`, `sLoop_sem`, `baryIR_sem`, `baryIR_interp`) for lvm
--- (WP-13b): FR's two-word `F` re-targeted to `K = BF64`; FR's `alphaIR` call for `D(s)` is replaced
--- by the target index word itself (`ptK s`), FR's `djIR` table by the list `J` (`ptK J_t`).
 import LvmXDec
 import LvmXLoop
-
--- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmXInterp4Off`, outside its import closure.)
-
--- ===== merged from `LvmXInterp` (GOLF module merge: `LvmXInterp.lean` is now a stub importing `LvmXInterp4`) =====
 section
--- adapted from rf-k/submissions/flock-recursive/lean/FRXBaryDefs.lean@8bff272b (section
--- G6_FRXBaryDefs) for lvm (WP-13b): FR's two-word field `F` re-targeted to lvm's one-word
--- `K = BF64`; namespace `FR.X` → `Lvm.X`; FR's `djIR`/`alphaIR` phases dropped (`ptK j` is the word `j`).
-
 /-!
 # The barycentric interpolation over `K`: the pure form and the program
-
 `interpF ptK J y s` (`LvmXEnc`) is the Lagrange interpolation of `y` on the points `ptK J` at
 `ptK s`. The machine computes it in barycentric form (FR's `FRXBaryDefs`):
-
 * off `J`: `interpF ptK J y s = ℓ(s) · Σ_{i ∈ J} y i · w_i · (ptK s − ptK i)⁻¹`, with
   `ℓ(s) = Π_{m ∈ J} (ptK s − ptK m)` and `w_i = (Π_{m ∈ J∖i} (ptK i − ptK m))⁻¹`
   (`interpF_bary`);
 * on `J`: `interpF ptK J y s = y s` (`interpF_self`).
-
 The machine tells the two apart by `ℓ(s) = 0` (`ptK` is injective below `2^15`). With `J` the list
 `Jl = J₀ … J_{k−1}`, the machine's value is `baryValK` and **`baryValK_eq`** proves it is
 `interpF ptK Jl.toFinset y s` for `s < 2^15`.
-
 ## The port from FR
-
 FR's `F = GF(2^128)` takes two words; lvm's `K` element is one word (`rdK`), so FR's `ldF`/`stF`
 are `.load`/`.store`, `addF` is one `xor`, `mulF`/`invF` are `mulK`/`invK`, and every table has
 stride 1. The domain point of position `j` is the word `j` itself (`ptK j = wK (toWord j)`), so
 FR's table `DJ` (`djIR`, the `alphaIR` call on the basis table) and the `alphaIR` call computing
 `D(s)` in `sBody` disappear: `J_t` is read from `jb + t` as the `K` element, and the target index
 word `s` is `ptK s`. FR's registers `216 …` are kept (each `F` pair's first word).
-
 ## The program (`baryIR k C jb wb eb cb cs ob`)
-
 A coordinate `c < C` of position `j` is the `K` element at `cb + cs·j + c`. Phases:
-
 1. `wtIR`: `W[t] := (Π_{m ≠ t} (J_t + J_m))⁻¹` at `wb + t`;
 2. per target `s < k` (`sBody`): `E[t] := W[t] · (ptK s + J_t)⁻¹` at `eb + t` and
    `ℓ := Π_t (ptK s + J_t)`; per coordinate `c`: `acc := Σ_t y_c(J_t) E[t]` (registers only),
    then `out[c][s] := (ℓ = 0 ? y_c(s) : ℓ · acc)` at `ob + k·c + s`.
-
 `cost_baryIR`: `25 + 1106 k + 49 k C + 1118 k² + 44 k² C` (FR: `38 + 2487 k + 108 k C +
 1363 k² + 106 k² C`); at lvm's `k = 2^13`, `C = 64`: `264 041 021 465 ≈ 2^37.94`
 (`cost_baryIR_lvm`).
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset Lvm.Nb
-
 /-! ## The machine's value over `K`, against `interpF` -/
-
 /-- The domain point `ptK J_t` of the list `Jl`. -/
 def djK (Jl : List ℕ) (t : ℕ) : BF64 := ptK (Jl.getD t 0)
-
 /-- **The weight** `W[t] = (Π_{m < k, m ≠ t} (J_t + J_m))⁻¹`, as the machine's product
 (`m = t` contributes `1`). -/
 def wgtK (Jl : List ℕ) (k t : ℕ) : BF64 :=
   (∏ m ∈ range k, if m = t then 1 else djK Jl t + djK Jl m)⁻¹
-
 /-- `ℓ(s) = Π_{t < k} (ptK s + J_t)`. -/
 def ellK (Jl : List ℕ) (k s : ℕ) : BF64 := ∏ t ∈ range k, (ptK s + djK Jl t)
-
 /-- `E[t] = W[t] · (ptK s + J_t)⁻¹`. -/
 def eAtK (Jl : List ℕ) (k s t : ℕ) : BF64 := wgtK Jl k t * (ptK s + djK Jl t)⁻¹
-
 /-- **The machine's value** at target `s` for the values `y`: `y s` when `ℓ(s) = 0`, else
 `ℓ(s) · Σ_t y(J_t) E[t]`. -/
 def baryValK (Jl : List ℕ) (k s : ℕ) (y : ℕ → BF64) : BF64 :=
   if ellK Jl k s = 0 then y s else ellK Jl k s * ∑ t ∈ range k, y (Jl.getD t 0) * eAtK Jl k s t
-
 theorem toFinset_eq_imageB (Jl : List ℕ) :
     Jl.toFinset = (range Jl.length).image (fun t => Jl.getD t 0) := by
   ext x
@@ -83,28 +53,22 @@ theorem toFinset_eq_imageB (Jl : List ℕ) :
   constructor
   · rintro ⟨t, ht, rfl⟩; exact ⟨t, ht, by rw [List.getD_eq_getElem]⟩
   · rintro ⟨t, ht, rfl⟩; exact ⟨t, ht, by rw [List.getD_eq_getElem]⟩
-
 theorem getD_injOnB {Jl : List ℕ} (hnd : Jl.Nodup) :
     Set.InjOn (fun t => Jl.getD t 0) (range Jl.length : Set ℕ) := fun a ha b hb h => by
   simp only [coe_range, Set.mem_Iio] at ha hb
   simp only [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb] at h
   exact (hnd.getElem_inj_iff).1 h
-
 theorem prod_toFinsetB {Jl : List ℕ} (hnd : Jl.Nodup) (f : ℕ → BF64) :
     ∏ m ∈ Jl.toFinset, f m = ∏ t ∈ range Jl.length, f (Jl.getD t 0) := by
   rw [toFinset_eq_imageB, Finset.prod_image (getD_injOnB hnd)]
-
 theorem sum_toFinsetB {Jl : List ℕ} (hnd : Jl.Nodup) (f : ℕ → BF64) :
     ∑ m ∈ Jl.toFinset, f m = ∑ t ∈ range Jl.length, f (Jl.getD t 0) := by
   rw [toFinset_eq_imageB, Finset.sum_image (getD_injOnB hnd)]
-
 theorem prod_erase_iteB {J : Finset ℕ} {i : ℕ} (hi : i ∈ J) (f : ℕ → BF64) :
     ∏ m ∈ J.erase i, f m = ∏ m ∈ J, if m = i then 1 else f m := by
   rw [← Finset.mul_prod_erase J _ hi, if_pos rfl, one_mul]
   exact Finset.prod_congr rfl fun m hm => by rw [if_neg (Finset.mem_erase.1 hm).1]
-
 /-! ## Registers (`216 …`, FR's numbers) -/
-
 /-- `ptK s` or `J_t`. -/ def fDs : ℕ := 216
 /-- `ℓ`. -/ def fLp : ℕ := 218
 /-- `ptK s + J_t`. -/ def fDd : ℕ := 220
@@ -128,51 +92,41 @@ theorem prod_erase_iteB {J : Finset ℕ} {i : ℕ} (hi : i ∈ J) (f : ℕ → B
 /-- Its count. -/ def bN2 : ℕ := 248
 /-- The inner loop's counter. -/ def bC3 : ℕ := 249
 /-- Its count. -/ def bN3 : ℕ := 250
-
 /-! ## The program -/
-
 /-- `d := b + m · M[i]`. -/
 def addrPs (d i b m : ℕ) : List Prim :=
   [.const bK (toWord m), .op .mul d i bK, .const bK (toWord b), .op .add d d bK]
-
 /-- `d := b + M[i]` (stride 1). -/
 def addr1Ps (d i b : ℕ) : List Prim := [.const bK (toWord b), .op .add d i bK]
-
 /-- One factor of `W[t]`'s product: `fPr *= J_t + J_m` unless `m = t`. -/
 def wInner (jb : ℕ) : XIR :=
   .seq (.blk (addr1Ps bA bM jb)) (.seq (.load fX bA)
     (.seq (.blk [.op .xor fDd fDs fX, .op .eq bZ bM bT])
       (.seq (.ite bZ (.blk []) (mulK fPr fPr fDd)) (.blk [.op .add bM bM cOne]))))
-
 /-- **`W[t] := (Π_{m ≠ t} (J_t + J_m))⁻¹`** at `wb + t`. -/
 def wtBody (k jb wb : ℕ) : XIR :=
   .seq (.blk (addr1Ps bA bT jb)) (.seq (.load fDs bA)
     (.seq (.blk [.const fPr 1, .const bM 0, .const bN2 (toWord k)])
       (.seq (.loopK bC2 bN2 (toWord k) (wInner jb)) (.seq (invK fIv fPr)
         (.seq (.blk (addr1Ps bA bT wb)) (.seq (.store bA fIv) (.blk [.op .add bT bT cOne])))))))
-
 /-- The table `W`. -/
 def wtIR (k jb wb : ℕ) : XIR :=
   .seq (.blk [.const bT 0, .const bN1 (toWord k)]) (.loopK bC1 bN1 (toWord k) (wtBody k jb wb))
-
 /-- **`E[t] := W[t] · (ptK s + J_t)⁻¹`** at `eb + t`, and `ℓ *= ptK s + J_t`. -/
 def eBody (jb wb eb : ℕ) : XIR :=
   .seq (.blk (addr1Ps bA bT jb)) (.seq (.load fX bA) (.seq (.blk [.op .xor fDd fDs fX])
     (.seq (mulK fLp fLp fDd) (.seq (invK fIv fDd) (.seq (.blk (addr1Ps bA bT wb))
       (.seq (.load fX bA) (.seq (mulK fEt fX fIv) (.seq (.blk (addr1Ps bA bT eb))
         (.seq (.store bA fEt) (.blk [.op .add bT bT cOne]))))))))))
-
 /-- **`acc += y_c(J_t) · E[t]`** (`y_c(j)` at `cb + cs·j + c`, `c` in `bCi`). -/
 def aBody (jb eb cb cs : ℕ) : XIR :=
   .seq (.blk (addr1Ps bA bT jb)) (.seq (.load bJ bA)
     (.seq (.blk (addrPs bJ bJ cb cs ++ [.op .add bJ bJ bCi])) (.seq (.load fY bJ)
       (.seq (.blk (addr1Ps bA bT eb)) (.seq (.load fX bA) (.seq (mulK fPr fY fX)
         (.blk [.op .xor fAc fAc fPr, .op .add bT bT cOne])))))))
-
 /-- `fAc := y_c(s)`. -/
 def yIR (cb cs : ℕ) : XIR :=
   .seq (.blk (addrPs bA bS cb cs ++ [.op .add bA bA bCi])) (.load fAc bA)
-
 /-- **One coordinate `c`**: `acc := Σ_t y_c(J_t) E[t]`, then `out[c][s] := (ℓ = 0 ? y_c(s) :
 ℓ · acc)` at `ob + k·c + s`. -/
 def cBody (k jb eb cb cs ob : ℕ) : XIR :=
@@ -181,7 +135,6 @@ def cBody (k jb eb cb cs ob : ℕ) : XIR :=
       (.seq (.ite bZ (yIR cb cs) (mulK fAc fLp fAc))
         (.seq (.blk (addrPs bA bCi ob k ++ [.op .add bA bA bS]))
           (.seq (.store bA fAc) (.blk [.op .add bCi bCi cOne])))))
-
 /-- **One target `s`**: `ptK s`, the `E` row and `ℓ`, the flag `[ℓ = 0]`, the `C` coordinates. -/
 def sBody (k C jb wb eb cb cs ob : ℕ) : XIR :=
   .seq (.blk [.op .or fDs bS bS, .const fLp 1, .const bT 0, .const bN2 (toWord k)])
@@ -189,34 +142,25 @@ def sBody (k C jb wb eb cb cs ob : ℕ) : XIR :=
       (.seq (.blk [.const bK 0, .op .eq bZ fLp bK, .const bCi 0, .const bN2 (toWord C)])
         (.seq (.loopK bC2 bN2 (toWord C) (cBody k jb eb cb cs ob))
           (.blk [.op .add bS bS cOne]))))
-
 /-- **The interpolation**: `out[c][s] = interpF ptK J y_c s` for `s < k`, `c < C`. -/
 def baryIR (k C jb wb eb cb cs ob : ℕ) : XIR :=
   .seq (wtIR k jb wb) (.seq (.blk [.const bS 0, .const bN1 (toWord k)])
     (.loopK bC1 bN1 (toWord k) (sBody k C jb wb eb cb cs ob)))
-
 /-! ## Well formed, no `loopT`, no output, cost -/
-
 theorem bnw_mulK {d a b i : ℕ} (h1 : i ≠ d) (h3 : 9 ≤ i) : Writes (mulK d a b) i ↔ False :=
   ⟨fun ⟨p, hp, he⟩ => by have := mulKC_dst d a b p hp; omega, False.elim⟩
-
 theorem bnw_invK {d a i : ℕ} (h1 : i ≠ d) (h3 : 12 ≤ i) : Writes (invK d a) i ↔ False :=
   ⟨fun ⟨p, hp, he⟩ => by have := invKC_dst d a p hp; omega, False.elim⟩
-
 theorem wfK_mul {d a b : ℕ} (h : 4 ≤ d) : WF (mulK d a b) ↔ True := iff_true_intro (wf_mulK d a b h)
 theorem wfK_inv {d a : ℕ} (h : 4 ≤ d) : WF (invK d a) ↔ True := iff_true_intro (wf_invK d a h)
-
 theorem wf_baryIR (k C jb wb eb cb cs ob : ℕ) : WF (baryIR k C jb wb eb cb cs ob) := by
   simp [baryIR, wtIR, wtBody, wInner, sBody, eBody, cBody, aBody, yIR, addrPs, addr1Ps, WF,
     Writes, Prim.dst, bnw_mulK, bnw_invK, wfK_mul, wfK_inv, fDs, fLp, fDd, fIv, fEt, fPr, fY,
     fAc, fX, bT, bM, bS, bCi, bA, bJ, bK, bZ, bC1, bN1, bC2, bN2, bC3, bN3, cTmp, regs]
-
 theorem noLoopT_baryIR (k C jb wb eb cb cs ob : ℕ) : NoLoopT (baryIR k C jb wb eb cb cs ob) := by
   simp [baryIR, wtIR, wtBody, wInner, sBody, eBody, cBody, aBody, yIR, mulK, invK, NoLoopT]
-
 theorem outs_baryIR (k C jb wb eb cb cs ob t : ℕ) : outs (baryIR k C jb wb eb cb cs ob) t = 0 := by
   simp [baryIR, wtIR, wtBody, wInner, sBody, eBody, cBody, aBody, yIR, mulK, invK, outs]
-
 /-- **The interpolation's cost** (`k, C < 2^64`). -/
 theorem cost_baryIR (k C jb wb eb cb cs ob t : ℕ) (hk : k < 2 ^ 64) (hC : C < 2 ^ 64) :
     cost (baryIR k C jb wb eb cb cs ob) t =
@@ -228,51 +172,33 @@ theorem cost_baryIR (k C jb wb eb cb cs ob t : ℕ) (hk : k < 2 ^ 64) (hC : C < 
     e1, e2]
   norm_num
   ring
-
 /-- **The cost at lvm's sizes** (`k = 2^13`, `C = 64`): `≈ 2^37.94`. -/
 theorem cost_baryIR_lvm (jb wb eb cb cs ob t : ℕ) :
     cost (baryIR (2 ^ 13) 64 jb wb eb cb cs ob) t = 264041021465 := by
   rw [cost_baryIR _ _ _ _ _ _ _ _ _ (by norm_num) (by norm_num)]
   norm_num
-
 end Lvm.X
 end
--- ===== end of `LvmXInterp` =====
-
--- ===== merged from `LvmXInterp2` (GOLF module merge: `LvmXInterp2.lean` is now a stub importing `LvmXInterp4`) =====
 section
--- adapted from rf-k/submissions/flock-recursive/lean/FRXBary.lean@8bff272b (helpers, `wInner_sem` …
--- `wtIR_sem`, `eBody_sem`, `eLoop_sem`) for lvm (WP-13b): FR's two-word `F` re-targeted to `K = BF64`;
--- FR's `djIR` (the table `D(J_t)`) is dropped: `J_t`'s word is its domain point (`ptK`).
-
 /-!
 # The barycentric interpolation on the machine (1): the table `W` and one target's `E` row
-
 Bottom-up: the address blocks, the increment, `wInner_sem` (one factor of a weight),
 **`wtIR_sem`** (`W[t] = (Π_{m ≠ t} (G t + G m))⁻¹` at `wb + t`, `G m` the element at `jb + m`),
 `eBody_sem` and **`eLoop_sem`** (`E[t] = W[t] (ds + G t)⁻¹` at `eb + t`, `ℓ = Π_t (ds + G t)`).
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Helpers -/
-
 theorem rdK_congrB {M M' : Mem} {a a' : ℕ} (h : rd M a = rd M' a') : rdK M a = rdK M' a' := by
   rw [rdK, rdK, h]
-
 theorem wK_eq_zero (w : Word) : wK w = 0 ↔ w = 0 := by
   constructor
   · intro h; exact congrArg BF64.toBitVec h
   · rintro rfl; rfl
-
 theorem sem_blk_append (I : Array Word) (ps qs : List Prim) (s : St) :
     semXIR I (.blk (ps ++ qs)) s = semXIR I (.blk qs) (semXIR I (.blk ps) s) := by
   simp only [semXIR, runPrims_append]
-
 /-- **The address block** `d := b + m · M[i]`. -/
 theorem addr_sem (I : Array Word) (s : St) (hM : Inv s.M) {d i b m x : ℕ} (hd : d < regs)
     (hd4 : 4 ≤ d) (hdK : d ≠ bK) (hi : i ≠ bK) (hx : rd s.M i = toWord x) :
@@ -293,7 +219,6 @@ theorem addr_sem (I : Array Word) (s : St) (hM : Inv s.M) {d i b m x : ℕ} (hd 
   simp (disch := first | exact hdK | exact hdK.symm | exact hi.symm | exact hK | exact hd' |
     (simp only [size_set]; first | exact hd' | exact hK)) only [rd_set_self, rd_set_ne, hx]
   rw [mul_toWord, add_toWord, Nat.add_comm, Nat.mul_comm]
-
 /-- **The address block** `d := b + M[i]` (stride 1). -/
 theorem addr1_sem (I : Array Word) (s : St) (hM : Inv s.M) {d i b x : ℕ} (hd : d < regs)
     (hd4 : 4 ≤ d) (_hdK : d ≠ bK) (hi : i ≠ bK) (hx : rd s.M i = toWord x) :
@@ -314,7 +239,6 @@ theorem addr1_sem (I : Array Word) (s : St) (hM : Inv s.M) {d i b x : ℕ} (hd :
   simp (disch := first | exact hi.symm | exact hK | exact hd' |
     (simp only [size_set]; first | exact hd' | exact hK)) only [rd_set_self, rd_set_ne, hx]
   rw [add_toWord, Nat.add_comm]
-
 /-- `r += 1`. -/
 theorem bInc_sem (I : Array Word) (s : St) (hM : Inv s.M) {r x : ℕ} (hr : r < regs)
     (hr4 : 4 ≤ r) (hx : rd s.M r = toWord x) :
@@ -328,7 +252,6 @@ theorem bInc_sem (I : Array Word) (s : St) (hM : Inv s.M) {r x : ℕ} (hr : r < 
     inv_runPrims (by simp [Prim.dst]; exact hr4) hM⟩
   simp only [runPrims, List.foldl, Prim.run]
   rw [rd_set_self (by simp only [regs] at hs hr; (clear * - hr hr4 hs; omega)), hx, h1, add_one_toWord]
-
 /-- `d += M[r]`. -/
 theorem bAdd_sem (I : Array Word) (s : St) (hM : Inv s.M) {d r x y : ℕ} (hd : d < regs)
     (hd4 : 4 ≤ d) (hx : rd s.M d = toWord x) (hy : rd s.M r = toWord y) :
@@ -341,24 +264,18 @@ theorem bAdd_sem (I : Array Word) (s : St) (hM : Inv s.M) {d r x y : ℕ} (hd : 
     inv_runPrims (by simp [Prim.dst]; exact hd4) hM⟩
   simp only [runPrims, List.foldl, Prim.run]
   rw [rd_set_self (by simp only [regs] at hs hd; (clear * - hd hd4 hs; omega)), hx, hy, add_toWord]
-
 theorem frK_mul {I : Array Word} {s : St} {d a b r : ℕ} (h0 : 9 ≤ r) (h1 : r ≠ d) :
     rd (semXIR I (mulK d a b) s).M r = rd s.M r := by
   rw [mulK, sem_blk]; exact mulKC_frame _ _ _ (.inr h0) h1 _
-
 theorem frK_inv {I : Array Word} {s : St} {d a r : ℕ} (h0 : 12 ≤ r) (h1 : r ≠ d) :
     rd (semXIR I (invK d a) s).M r = rd s.M r := by
   rw [invK, sem_blk]; exact invKC_frame _ _ (.inr h0) h1 _
-
 theorem lo_mulK {d a b : ℕ} (h : d < regs) : Lo (mulK d a b) := fun p hp => by
   have := mulKC_dst d a b p hp; simp only [regs] at h ⊢; (clear * - h this; omega)
-
 /-! ## The table `W` -/
-
 theorem lo_wInner (jb : ℕ) : Lo (wInner jb) := by
   simp [wInner, addr1Ps, Lo, Prim.dst, bA, bK, fX, fDd, bZ, bM, fPr, regs]
   exact lo_mulK (by decide)
-
 /-- **One factor** of `W[t]`: `fPr *= (m = t ? 1 : J_t + J_m)`. -/
 theorem wInner_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb m t : ℕ} {dt : BF64}
     (hjb : regs ≤ jb) (hm : m < 2 ^ 64) (ht : t < 2 ^ 64) (hjb2 : jb + m < 2 ^ 64)
@@ -371,18 +288,15 @@ theorem wInner_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb m t : ℕ} {dt :
   simp only [regs] at hjb
   rw [wInner]
   simp only [semXIR_seq]
-  -- `bA := jb + m`
   obtain ⟨a1, f1, hM1⟩ := addr1_sem I s hM (d := bA) (i := bM) (b := jb) (by decide) (by decide)
     (by decide) (by decide) hBm
   generalize semXIR I (.blk (addr1Ps bA bM jb)) s = s1 at a1 f1 hM1
-  -- `fX := J_m`
   obtain ⟨l2, f2, hM2⟩ := load_sem I s1 hM1 (d := fX) (p := bA) (x := jb + m) (by decide)
     (by decide) a1 hjb2
   rw [f1 _ (by simp only [bA]; (clear * - hjb hm; omega)) (by simp only [bK]; (clear * - hjb hm; omega))] at l2
   generalize semXIR I (.load fX bA) s1 = s2 at l2 f2 hM2
   have g2 : ∀ r, r ≠ fX → r ≠ bA → r ≠ bK → rd s2.M r = rd s.M r := fun r a b c =>
     (f2 r a).trans (f1 r b c)
-  -- `fDd := fDs + fX`, `bZ := [m = t]`
   have hs2 := hM2.1
   have v3 : rdK (semXIR I (.blk [.op .xor fDd fDs fX, .op .eq bZ bM bT]) s2).M fDd =
         dt + rdK s.M (jb + m) ∧
@@ -411,7 +325,6 @@ theorem wInner_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb m t : ℕ} {dt :
   have hM3 := inv_sem I (P := .blk [.op .xor fDd fDs fX, .op .eq bZ bM bT]) (s := s2)
     (by simp [WF, Prim.dst, fDd, bZ]) hM2
   generalize semXIR I (.blk [.op .xor fDd fDs fX, .op .eq bZ bM bT]) s2 = s3 at v3 f3 hM3
-  -- the conditional product
   have ePr : rdK s3.M fPr = rdK s.M fPr :=
     rdK_congrB ((f3 _ (by decide) (by decide)).trans (g2 _ (by decide) (by decide) (by decide)))
   have p4 : rdK (semXIR I (.ite bZ (.blk []) (mulK fPr fPr fDd)) s3).M fPr =
@@ -433,7 +346,6 @@ theorem wInner_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb m t : ℕ} {dt :
   have G4 : ∀ r, 9 ≤ r → r ≠ fPr → r ≠ fDd → r ≠ bZ → r ≠ fX → r ≠ bA → r ≠ bK →
       rd s4.M r = rd s.M r := fun r h0 a b c d e f =>
     (f4 r h0 a).trans ((f3 r b c).trans (g2 r d e f))
-  -- `m += 1`
   obtain ⟨i5, f5, hM5⟩ := bInc_sem I s4 hM4 (r := bM) (x := m) (by decide) (by decide)
     ((G4 _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide)).trans hBm)
@@ -443,7 +355,6 @@ theorem wInner_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb m t : ℕ} {dt :
       (by decide) (by decide), hBt]
   · rw [rdK_congrB ((f5 fDs (by decide)).trans (G4 _ (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide))), hDs]
-
 /-- **One entry of `W`**: `W[t] := (Π_{m < k} (m = t ? 1 : G t + G m))⁻¹`, `G m` the element at
 `jb + m`. -/
 theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G : ℕ → BF64}
@@ -459,7 +370,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
   simp only [regs] at hs hjb hwb
   rw [wtBody]
   simp only [semXIR_seq]
-  -- `fDs := J_t`
   obtain ⟨a1, f1, hM1⟩ := addr1_sem I s hM (d := bA) (i := bT) (b := jb) (by decide) (by decide)
     (by decide) (by decide) hBt
   have z1 := size_sem I (.blk (addr1Ps bA bT jb)) s
@@ -473,7 +383,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
   generalize semXIR I (.load fDs bA) s1 = s2 at l2 f2 hM2 z2 gt
   have g2 : ∀ r, r ≠ fDs → r ≠ bA → r ≠ bK → rd s2.M r = rd s.M r := fun r a b c =>
     (f2 r a).trans (f1 r b c)
-  -- the product's constants
   have hs2 := hM2.1
   have q3 : rdK (semXIR I (.blk [.const fPr 1, .const bM 0, .const bN2 (toWord k)]) s2).M fPr = 1 ∧
       rd (semXIR I (.blk [.const fPr 1, .const bM 0, .const bN2 (toWord k)]) s2).M bM =
@@ -533,7 +442,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
     · rw [rd_decS (by simp only [bC2, regs] at hy ⊢; (clear * - hy; omega)), hrs y hy, hH y hy]
   obtain ⟨Q1, Qz, Q2, -, Q4, -, Q6⟩ := hQ
   generalize semXIR I (.loopK bC2 bN2 (toWord k) (wInner jb)) s3 = s4 at Q1 Qz Q2 Q4 Q6
-  -- the inverse
   have v5 := invK_sem (I := I) (s := s4) Q1 (d := fIv) (a := fPr) (by decide) (by decide)
   rw [Q2] at v5
   have hM5 := inv_sem I (wf_invK fIv fPr (by decide)) Q1
@@ -541,7 +449,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
   have k5 : ∀ r, 12 ≤ r → r ≠ fIv → rd (semXIR I (invK fIv fPr) s4).M r = rd s4.M r :=
     fun r h0 h1 => frK_inv h0 h1
   generalize semXIR I (invK fIv fPr) s4 = s5 at v5 hM5 k5 z5
-  -- `bA := wb + t`
   have t5 : rd s5.M bT = toWord t := (k5 _ (by decide) (by decide)).trans Q4
   obtain ⟨a6, f6, hM6⟩ := addr1_sem I s5 hM5 (d := bA) (i := bT) (b := wb) (by decide)
     (by decide) (by decide) (by decide) t5
@@ -550,7 +457,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
       (∏ m ∈ range k, if m = t then 1 else G t + G m)⁻¹ := by
     rw [rdK_congrB (f6 _ (by decide) (by decide)), v5]
   generalize semXIR I (.blk (addr1Ps bA bT wb)) s5 = s6 at a6 f6 hM6 z6 v6
-  -- `W[t] := fIv`
   have hz : wb + t < s6.M.size := by rw [z6, z5, Qz]; (clear * - ht hsz z1 z2 z3 Qz z5 z6; omega)
   obtain ⟨g1, g2', hM7⟩ := store_sem I s6 hM6 (p := bA) (v := fIv) (x := wb + t) (by decide)
     (by decide) a6 (by simp only [regs]; (clear * - hwb; omega)) (by (clear * - ht hwb2; omega)) hz
@@ -564,7 +470,6 @@ theorem wtBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb t : ℕ} {G
     rw [f8 _ (by simp only [bT]; (clear * - hy; omega)), g2' y h1' (by simp only [cTmp]; (clear * - hy; omega)),
       f6 _ (by simp only [bA]; (clear * - hy; omega)) (by simp only [bK]; (clear * - hy; omega)),
       k5 _ (by (clear * - hy; omega)) (by simp only [fIv]; (clear * - hy; omega)), Q6 y (by simp only [regs]; omega)]
-
 /-- **The table `W`**: `W[t] = (Π_{m<k} (m = t ? 1 : G t + G m))⁻¹` at `wb + t`, `G m` the
 element at `jb + m`; nothing else on the heap changes. -/
 theorem wtIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb : ℕ} {G : ℕ → BF64}
@@ -620,12 +525,9 @@ theorem wtIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb : ℕ} {G : �
       · exact b1
     · rw [rd_decS (by simp only [bC1, regs] at hy ⊢; (clear * - hy; omega)), b3 y hy (by (clear * - hy2; omega)),
         hH y hy (by (clear * - hy2; omega))]
-
 /-! ## One target's `E` row -/
-
 theorem wf_eBody (jb wb eb : ℕ) : WF (eBody jb wb eb) := by
   simp [eBody, addr1Ps, WF, Prim.dst, wfK_mul, wfK_inv, bA, bK, fX, fDd, fLp, fIv, fEt, bT, cTmp]
-
 /-- **One entry of the `E` row**: `E[t] := W[t] · (ds + J_t)⁻¹`, `ℓ *= ds + J_t`. -/
 theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {ds lp g w : BF64}
     (hjb : regs ≤ jb) (hwb : regs ≤ wb) (heb : regs ≤ eb) (hjb2 : jb + t < 2 ^ 64)
@@ -642,7 +544,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   simp only [regs] at hs hjb hwb heb
   rw [eBody]
   simp only [semXIR_seq]
-  -- `fX := J_t`
   obtain ⟨a1, f1, hM1⟩ := addr1_sem I s hM (d := bA) (i := bT) (b := jb) (by decide) (by decide)
     (by decide) (by decide) hBt
   have z1 := size_sem I (.blk (addr1Ps bA bT jb)) s
@@ -654,7 +555,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   generalize semXIR I (.load fX bA) s1 = s2 at l2 f2 hM2 z2
   have g2 : ∀ r, r ≠ fX → r ≠ bA → r ≠ bK → rd s2.M r = rd s.M r := fun r a b c =>
     (f2 r a).trans (f1 r b c)
-  -- `fDd := ds + J_t`
   have hs2 := hM2.1
   have d3 : rdK (semXIR I (.blk [.op .xor fDd fDs fX]) s2).M fDd = ds + g := by
     rw [sem_blk, rdK, rd_xor_run (lt_of_lt_of_le (by decide) hs2), wK_xor,
@@ -666,7 +566,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   have hM3 : Inv (semXIR I (.blk [.op .xor fDd fDs fX]) s2).M := xorC_inv _ _ _ (by decide) hM2
   have z3 := size_sem I (.blk [.op .xor fDd fDs fX]) s2
   generalize semXIR I (.blk [.op .xor fDd fDs fX]) s2 = s3 at d3 f3 hM3 z3
-  -- `ℓ *= fDd`
   have m4 := mulK_sem (I := I) (s := s3) hM3 (d := fLp) (a := fLp) (b := fDd) (by decide)
     (by decide) (by decide) (by decide)
   rw [d3, rdK_congrB ((f3 _ (by decide)).trans (g2 _ (by decide) (by decide) (by decide))),
@@ -678,7 +577,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   have dd4 : rdK (semXIR I (mulK fLp fLp fDd) s3).M fDd = ds + g := by
     rw [rdK_congrB (f4 _ (by decide) (by decide)), d3]
   generalize semXIR I (mulK fLp fLp fDd) s3 = s4 at m4 hM4 z4 f4 dd4
-  -- `fIv := fDd⁻¹`
   have v5 := invK_sem (I := I) (s := s4) hM4 (d := fIv) (a := fDd) (by decide) (by decide)
   rw [dd4] at v5
   have hM5 := inv_sem I (wf_invK fIv fDd (by decide)) hM4
@@ -686,7 +584,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   have f5 : ∀ r, 12 ≤ r → r ≠ fIv → rd (semXIR I (invK fIv fDd) s4).M r = rd s4.M r :=
     fun r h0 h1 => frK_inv h0 h1
   generalize semXIR I (invK fIv fDd) s4 = s5 at v5 hM5 z5 f5
-  -- the registers so far, against `s`
   have K5 : ∀ r, 12 ≤ r → r ≠ fIv → r ≠ fLp → r ≠ fDd → r ≠ fX → r ≠ bA → r ≠ bK →
       rd s5.M r = rd s.M r := fun r h0 a b c d e f =>
     (f5 r h0 a).trans ((f4 r (by (clear * - h0; omega)) b).trans ((f3 r c).trans (g2 r d e f)))
@@ -698,7 +595,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
     K5 y (by (clear * - hy; omega)) (by simp only [fIv]; (clear * - hy; omega)) (by simp only [fLp]; (clear * - hy; omega))
       (by simp only [fDd]; (clear * - hy; omega)) (by simp only [fX]; (clear * - hy; omega)) (by simp only [bA]; (clear * - hy; omega))
       (by simp only [bK]; (clear * - hy; omega))
-  -- `fX := W[t]`
   obtain ⟨a6, f6, hM6⟩ := addr1_sem I s5 hM5 (d := bA) (i := bT) (b := wb) (by decide)
     (by decide) (by decide) (by decide) t5
   have z6 := size_sem I (.blk (addr1Ps bA bT wb)) s5
@@ -712,7 +608,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
   generalize semXIR I (.load fX bA) s6 = s7 at l7 f7 hM7 z7 w7
   have k7 : ∀ r, r ≠ fX → r ≠ bA → r ≠ bK → rd s7.M r = rd s5.M r := fun r a b c =>
     (f7 r a).trans (f6 r b c)
-  -- `fEt := W[t] · fIv`
   have m8 := mulK_sem (I := I) (s := s7) hM7 (d := fEt) (a := fX) (b := fIv) (by decide)
     (by decide) (by decide) (by decide)
   rw [w7, rdK_congrB (k7 _ (by decide) (by decide) (by decide)), v5] at m8
@@ -722,7 +617,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
       rd (semXIR I (mulK fEt fX fIv) s7).M r = rd s5.M r := fun r h0 a b c d =>
     (frK_mul h0 a).trans (k7 r b c d)
   generalize semXIR I (mulK fEt fX fIv) s7 = s8 at m8 hM8 z8 k8
-  -- `E[t] := fEt`
   have t8 : rd s8.M bT = toWord t := (k8 _ (by decide) (by decide) (by decide) (by decide)
     (by decide)).trans t5
   obtain ⟨a9, f9, hM9⟩ := addr1_sem I s8 hM8 (d := bA) (i := bT) (b := eb) (by decide)
@@ -756,7 +650,6 @@ theorem eBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb wb eb t : ℕ} {d
       f9 _ (by simp only [bA]; (clear * - hy; omega)) (by simp only [bK]; (clear * - hy; omega)),
       k8 _ (by (clear * - hy; omega)) (by simp only [fEt]; (clear * - hy; omega)) (by simp only [fX]; (clear * - hy; omega))
         (by simp only [bA]; (clear * - hy; omega)) (by simp only [bK]; (clear * - hy; omega)), hH5 y hy]
-
 /-- **The `E` row**: `E[t] = W[t] (ds + J_t)⁻¹` for `t < k`, `ℓ = Π_t (ds + J_t)`. -/
 theorem eLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb eb : ℕ} {ds : BF64}
     (hk : k < 2 ^ 64) (hjb : regs ≤ jb) (hwb : regs ≤ wb) (heb : regs ≤ eb)
@@ -813,40 +706,24 @@ theorem eLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb wb eb : ℕ} {d
     · rw [rd_decS (by simp only [bC2, regs] at hy ⊢; (clear * - hy; omega)), b5 y hy (by (clear * - hy2; omega)),
         hH y hy (by (clear * - hy2; omega))]
     · rw [rd_decS (Ne.symm h1), frame I _ st (wf_eBody jb wb eb) hM' r hr h3, hR r hr h1 h2 h3]
-
 end Lvm.X
 end
--- ===== end of `LvmXInterp2` =====
-
--- ===== merged from `LvmXInterp3` (GOLF module merge: `LvmXInterp3.lean` is now a stub importing `LvmXInterp4`) =====
 section
--- adapted from rf-k/submissions/flock-recursive/lean/FRXBary.lean@8bff272b (`aBody_sem`, `aLoop_sem`,
--- `cBody_sem`, `cLoop_sem`) for lvm (WP-13b): FR's two-word `F` re-targeted to `K = BF64`; a
--- coordinate's offset is `c` (FR: `2c` in `bCo`), the output cell `ob + k·c + s` (FR: `ob + 2kc + 2s`).
-
 /-!
 # The barycentric interpolation on the machine (2): one coordinate, the coordinate loop
-
 `aLoop_sem`: `acc = Σ_{t<k} y_c(J_t) E[t]`; `cBody_sem`: `out[c][s] := (ℓ = 0 ? y_c(s) : ℓ · acc)`;
 **`cLoop_sem`**: every coordinate `c < C` of one target `s`.
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Arithmetic of the cells -/
-
 theorem lt_mulB {k c j : ℕ} (h : c < j) : k * c + k ≤ k * j := by
   have := Nat.mul_le_mul_left k (show c + 1 ≤ j by omega)
   rw [Nat.mul_add, Nat.mul_one] at this; omega
-
 /-- Output cell `(c, s)` lies in the output rows. -/
 theorem out_ltB {k c C s : ℕ} (hc : c < C) (hs : s < k) : k * c + s < k * C := by
   have := lt_mulB (k := k) hc; (clear * - hs this; omega)
-
 /-- Distinct targets have distinct output cells. -/
 theorem cellB_ne {k c c' s s' : ℕ} (hs : s < k) (hs' : s' < k) (hne : s ≠ s') :
     k * c + s ≠ k * c' + s' := by
@@ -856,16 +733,12 @@ theorem cellB_ne {k c c' s s' : ℕ} (hs : s < k) (hs' : s' < k) (hne : s ≠ s'
     rwa [Nat.mul_add_div (by (clear * - hs h; omega)), Nat.mul_add_div (by (clear * - hs h; omega)), Nat.div_eq_of_lt hs,
       Nat.div_eq_of_lt hs', add_zero, add_zero] at this
   subst h3; (clear * - hne h; omega)
-
 /-! ## One coordinate's accumulation -/
-
 theorem lo_aBody (jb eb cb cs : ℕ) : Lo (aBody jb eb cb cs) := by
   simp [aBody, Lo, addrPs, addr1Ps, Prim.dst, regs, bK, bA, bJ, bT, fY, fX, fAc, bCi, fPr]
   exact lo_mulK (by decide)
-
 theorem wf_aBody (jb eb cb cs : ℕ) : WF (aBody jb eb cb cs) := by
   simp [aBody, addrPs, addr1Ps, WF, Prim.dst, wfK_mul, bA, bK, bJ, fY, fX, fPr, fAc, bT, bCi]
-
 /-- **One term of `acc`**: `acc += y(J_t) · E[t]`, `y(j)` at `cb + cs·j + c`. -/
 theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : ℕ} {acc : BF64}
     (hjb : regs ≤ jb) (heb : regs ≤ eb) (hcb : regs ≤ cb) (hjb2 : jb + t < 2 ^ 64)
@@ -879,7 +752,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
   simp only [regs] at hjb heb hcb
   rw [aBody]
   simp only [semXIR_seq, sem_blk_append]
-  -- `bA := jb + t`, `bJ := J_t`
   obtain ⟨a1, f1, hM1⟩ := addr1_sem I s hM (d := bA) (i := bT) (b := jb) (by decide) (by decide)
     (by decide) (by decide) hBt
   generalize semXIR I (.blk (addr1Ps bA bT jb)) s = s1 at a1 f1 hM1
@@ -889,7 +761,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
   generalize semXIR I (.load bJ bA) s1 = s2 at l2 f2 hM2
   have k2 : ∀ r, r ≠ bJ → r ≠ bA → r ≠ bK → rd s2.M r = rd s.M r := fun r a b c =>
     (f2 r a).trans (f1 r b c)
-  -- `bJ := cb + cs·x`, `bJ += c`
   obtain ⟨c3, f3, hM3⟩ := addr_sem I s2 hM2 (d := bJ) (i := bJ) (b := cb) (m := cs) (x := x)
     (by decide) (by decide) (by decide) (by decide) l2
   generalize semXIR I (.blk (addrPs bJ bJ cb cs)) s2 = s3 at c3 f3 hM3
@@ -899,7 +770,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
   generalize semXIR I (.blk [.op .add bJ bJ bCi]) s3 = s4 at c4 f4 hM4
   have k4 : ∀ r, r ≠ bJ → r ≠ bA → r ≠ bK → rd s4.M r = rd s.M r := fun r a b c =>
     (f4 r a).trans ((f3 r a c).trans (k2 r a b c))
-  -- `fY := y(J_t)`
   obtain ⟨l5, f5, hM5⟩ := load_sem I s4 hM4 (d := fY) (p := bJ) (x := cb + cs * x + c)
     (by decide) (by decide) c4 hcb2
   have hy : rdK (semXIR I (.load fY bJ) s4).M fY = rdK s.M (cb + cs * x + c) :=
@@ -908,7 +778,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
   generalize semXIR I (.load fY bJ) s4 = s5 at l5 f5 hM5 hy
   have k5 : ∀ r, r ≠ fY → r ≠ bJ → r ≠ bA → r ≠ bK → rd s5.M r = rd s.M r := fun r a b c d =>
     (f5 r a).trans (k4 r b c d)
-  -- `fX := E[t]`
   obtain ⟨a6, f6, hM6⟩ := addr1_sem I s5 hM5 (d := bA) (i := bT) (b := eb) (by decide)
     (by decide) (by decide) (by decide)
     ((k5 _ (by decide) (by decide) (by decide) (by decide)).trans hBt)
@@ -922,7 +791,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
   generalize semXIR I (.load fX bA) s6 = s7 at l7 f7 hM7 he
   have k7 : ∀ r, r ≠ fX → r ≠ bA → r ≠ bK → rd s7.M r = rd s5.M r := fun r a b c =>
     (f7 r a).trans (f6 r b c)
-  -- `fPr := y · E`
   have m8 := mulK_sem (I := I) (s := s7) hM7 (d := fPr) (a := fY) (b := fX) (by decide)
     (by decide) (by decide) (by decide)
   rw [rdK_congrB (k7 fY (by decide) (by decide) (by decide)), hy, he] at m8
@@ -931,7 +799,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
       rd (semXIR I (mulK fPr fY fX) s7).M r = rd s5.M r := fun r h0 a b c d =>
     (frK_mul h0 a).trans (k7 r b c d)
   generalize semXIR I (mulK fPr fY fX) s7 = s8 at m8 hM8 k8
-  -- `fAc += fPr`, `t += 1`
   have hs8 := hM8.1
   have h1 : rd s8.M cOne = 1 := hM8.2 0 (by decide)
   have ac8 : rd s8.M fAc = rd s.M fAc := (k8 fAc (by decide) (by decide) (by decide) (by decide)
@@ -955,7 +822,6 @@ theorem aBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {jb eb cb cs t c x : 
       ((try simp only [size_set]); exact lt_of_lt_of_le (by decide) hs8))
       only [rd_set_self, rd_set_ne]
     rw [t8, h1, add_one_toWord]
-
 /-- **The accumulation loop**: `acc = Σ_{t<k} y(J_t) · E[t]`. -/
 theorem aLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb eb cb cs c : ℕ} {x : ℕ → ℕ}
     (hk : k < 2 ^ 64) (hjb : regs ≤ jb) (heb : regs ≤ eb) (hcb : regs ≤ cb)
@@ -1002,9 +868,7 @@ theorem aLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {k jb eb cb cs c : �
     · rw [rd_decS (by simp only [bC3, regs] at hy ⊢; (clear * - hy; omega)), hH2 y hy, hH y hy]
     · rw [rd_decS (Ne.symm h1), frame I _ st (wf_aBody jb eb cb cs) hM' r hr h3,
         hR r hr h1 h2 h3]
-
 /-! ## One coordinate -/
-
 /-- **One coordinate `c`**: `out[c][s] := (ℓ = 0 ? y_c(s) : ℓ · Σ_t y_c(J_t) E[t])` at
 `ob + k·c + s`; `c += 1`. -/
 theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
@@ -1027,7 +891,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
   simp only [regs] at hs hjb heb hcb hob
   rw [cBody]
   simp only [semXIR_seq, sem_blk_append]
-  -- `acc := 0`, `t := 0`, `bN3 := k`
   have q1 : rdK (semXIR I (.blk [.const fAc 0, .const bT 0, .const bN3 (toWord k)]) s).M fAc = 0 ∧
       rd (semXIR I (.blk [.const fAc 0, .const bT 0, .const bN3 (toWord k)]) s).M bT =
         toWord 0 ∧
@@ -1051,7 +914,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     at q1 f1 hM1 z1
   have hH1 : ∀ y, 256 ≤ y → rd s1.M y = rd s.M y := fun y hy =>
     f1 y (by simp only [fAc]; (clear * - hy; omega)) (by simp only [bT]; (clear * - hy; omega)) (by simp only [bN3]; (clear * - hy; omega))
-  -- the accumulation
   obtain ⟨A1, hM2, A3, A4⟩ := aLoop_sem I s1 hM1 (k := k) (jb := jb) (eb := eb) (cb := cb)
     (cs := cs) (c := c) (x := x) hk (by simp only [regs]; omega) (by simp only [regs]; omega)
     (by simp only [regs]; omega) hjb2 heb2 hcb2 q1.2.2 q1.2.1
@@ -1078,7 +940,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     at A1 hM2 A3 A4 R2 z2
   have H2 : ∀ y, regs ≤ y → rd s2.M y = rd s.M y := fun y hy =>
     (A3 y hy).trans (hH1 y (by simp only [regs] at hy; omega))
-  -- the value: `y_c(s)` or `ℓ · acc`
   have st3 : rdK (semXIR I (.ite bZ (yIR cb cs) (mulK fAc fLp fAc)) s2).M fAc =
         (if lp = 0 then rdK s.M (cb + cs * s0 + c) else
           lp * ∑ t ∈ range k, rdK s.M (cb + cs * x t + c) * rdK s.M (eb + t)) ∧
@@ -1122,7 +983,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
   obtain ⟨v3, r3, h3, hM3⟩ := st3
   have z3 := size_sem I (.ite bZ (yIR cb cs) (mulK fAc fLp fAc)) s2
   generalize semXIR I (.ite bZ (yIR cb cs) (mulK fAc fLp fAc)) s2 = s3 at v3 r3 h3 hM3 z3
-  -- the address `ob + k·c + s`
   obtain ⟨o1, g1, hM4⟩ := addr_sem I s3 hM3 (d := bA) (i := bCi) (b := ob) (m := k) (x := c)
     (by decide) (by decide) (by decide) (by decide) ((r3 bCi (by simp)).trans hCi)
   have z4 := size_sem I (.blk (addrPs bA bCi ob k)) s3
@@ -1131,7 +991,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     (by decide) (by decide) o1 ((g1 _ (by decide) (by decide)).trans ((r3 bS (by simp)).trans hS))
   have z5 := size_sem I (.blk [.op .add bA bA bS]) s4
   generalize semXIR I (.blk [.op .add bA bA bS]) s4 = s5 at o2 g2 hM5 z5
-  -- the store
   have hz : ob + k * c + s0 < s5.M.size := by rw [z5, z4, z3, z2, z1]; exact hsz
   obtain ⟨w1, w2, hM6⟩ := store_sem I s5 hM5 (p := bA) (v := fAc) (x := ob + k * c + s0)
     (by decide) (by decide) o2 (by simp only [regs]; (clear * - hob; omega)) hob2 hz
@@ -1139,7 +998,6 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
       rd (semXIR I (.store bA fAc) s5).M r = rd s3.M r := fun r hr a b c' => by
     rw [w2 r (by (clear * - hob hr; omega)) a, g2 r b, g1 r b c']
   generalize semXIR I (.store bA fAc) s5 = s6 at w1 w2 hM6 K6
-  -- `c += 1`
   obtain ⟨i7, f7, hM7⟩ := bInc_sem I s6 hM6 (r := bCi) (x := c) (by decide) (by decide)
     ((K6 _ (by decide) (by decide) (by decide) (by decide)).trans ((r3 bCi (by simp)).trans hCi))
   refine ⟨?_, i7, fun y hy hy1 => ?_, hM7⟩
@@ -1149,13 +1007,10 @@ theorem cBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     rw [f7 _ (by simp only [bCi]; (clear * - hy; omega)), w2 y hy1 (by simp only [cTmp]; (clear * - hy; omega)),
       g2 _ (by simp only [bA]; (clear * - hy; omega)), g1 _ (by simp only [bA]; (clear * - hy; omega)) (by simp only [bK]; (clear * - hy; omega)),
       h3 y (by simp only [regs]; omega)]
-
 /-! ## The coordinates of one target -/
-
 theorem wf_cBody (k jb eb cb cs ob : ℕ) : WF (cBody k jb eb cb cs ob) := by
   simp [cBody, aBody, yIR, addrPs, addr1Ps, WF, Writes, Prim.dst, wfK_mul, bnw_mulK, bA, bK, bJ,
     fY, fX, fPr, fAc, fLp, bT, bN3, bC3, bCi, bS, cTmp, regs]
-
 /-- **The coordinates of one target**: `out[c][s] = (ℓ = 0 ? y_c(s) : ℓ Σ_t y_c(J_t) E[t])` for
 `c < C`. -/
 theorem cLoop_sem (I : Array Word) (s : St) (hM : Inv s.M)
@@ -1241,29 +1096,20 @@ theorem cLoop_sem (I : Array Word) (s : St) (hM : Inv s.M)
         hH y hy fun c hc => hy2 c (by (clear * - hc; omega))]
     · rw [rd_decS (Ne.symm h1), frame I _ st (wf_cBody k jb eb cb cs ob) hM' r hr h3,
         hR r hr h1 h2 h3]
-
 end Lvm.X
 end
--- ===== end of `LvmXInterp3` =====
-
 /-!
 # The barycentric interpolation on the machine (3): one target, the target loop, `baryIR_sem`
-
 * `sBody_sem`: one target `s₀`: `out[c][s₀] = (ℓ = 0 ? y_c(s₀) : ℓ Σ_t y_c(J_t) E[t])`;
 * `sLoop_sem`: every target `s < k`;
 * **`baryIR_sem`**: the whole program, `out[c][s] = baryValK Jl k s y_c`, hence (`baryValK_eq`)
   **`baryIR_interp`**: `out[c][s] = interpF ptK Jl.toFinset y_c s`; `baryIR_lvm` at lvm's sizes
   (`k = 2^13`, `C = cs = 64`).
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset Lvm.Nb
-
 attribute [local irreducible] entryK storeM runPrims
-
 /-! ## One target -/
-
 /-- **One target `s₀`**: the `C` output cells of `s₀`, `bS := s₀ + 1`; the heap outside the `E`
 row and those cells is kept. -/
 theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
@@ -1292,7 +1138,6 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
   have hs := hM.1
   rw [sBody]
   simp only [semXIR_seq]
-  -- `fDs := ptK s₀`, `ℓ := 1`, `t := 0`, `bN2 := k`
   have r0 : rd (semXIR I (.blk [.op .or fDs bS bS, .const fLp 1, .const bT 0,
         .const bN2 (toWord k)]) s).M fDs = toWord s0 ∧
       rdK (semXIR I (.blk [.op .or fDs bS bS, .const fLp 1, .const bT 0,
@@ -1317,7 +1162,6 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     .const bN2 (toWord k)]) s
   generalize semXIR I (.blk [.op .or fDs bS bS, .const fLp 1, .const bT 0,
     .const bN2 (toWord k)]) s = q0 at r0 H0 hM0 z0
-  -- the `E` row and `ℓ`
   obtain ⟨e1, e2, e3, e4, hM1⟩ := eLoop_sem I q0 hM0 (k := k) (jb := jb) (wb := wb) (eb := eb)
     (ds := ptK s0) hk hjb hwb heb hjb2 hwb2 heb2 (by rw [z0]; exact hszE) hjE hwE r0.2.2.2.1
     r0.2.2.1 (rdK_toWord r0.1) r0.2.1
@@ -1333,7 +1177,6 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
   have hL1 : rdK q1.M fLp = ∏ t ∈ range k, (ptK s0 + rdK s.M (jb + t)) := by
     rw [e2]
     exact Finset.prod_congr rfl fun t ht => by rw [hjt t (Finset.mem_range.1 ht)]
-  -- the flag, `c := 0`, `bN2 := C`
   have hs1 := hM1.1
   have r2 : rd (semXIR I (.blk [.const bK 0, .op .eq bZ fLp bK, .const bCi 0,
         .const bN2 (toWord C)]) q1).M bN2 = toWord C ∧
@@ -1367,14 +1210,12 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     .const bN2 (toWord C)]) q1
   generalize semXIR I (.blk [.const bK 0, .op .eq bZ fLp bK, .const bCi 0,
     .const bN2 (toWord C)]) q1 = q2 at r2 r2z H2 hM2 z2
-  -- the heap of `q2` is `s`'s off the `E` row
   have Hq2 : ∀ y, regs ≤ y → (y < eb ∨ eb + k ≤ y) → rd q2.M y = rd s.M y := fun y hy hy2 =>
     (H2 y hy).trans ((e3 y hy hy2).trans (H0 y hy))
   have hE2 : ∀ t < k, rdK q2.M (eb + t) =
       rdK s.M (wb + t) * (ptK s0 + rdK s.M (jb + t))⁻¹ := fun t ht => by
     rw [rdK_congrB (H2 (eb + t) (by simp only [regs] at heb ⊢; (clear * - heb; omega))), e1 t ht,
       rdK_congrB (H0 (wb + t) (by simp only [regs] at hwb ⊢; (clear * - hwb; omega))), hjt t ht]
-  -- the coordinates
   obtain ⟨c1, c2, c3, hM3⟩ := cLoop_sem I q2 hM2 (k := k) (C := C) (jb := jb) (eb := eb) (cb := cb)
     (cs := cs) (ob := ob) (s0 := s0) (x := x) (lp := rdK q1.M fLp) hk hC hjb heb hcb hob hjb2
     heb2 hcb2 hcs2 hs0 hob2 (by rw [z2, z1, z0]; exact hsz) hOJ hOE
@@ -1390,7 +1231,6 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     (c3 bS (by decide) (by decide) (by decide) nw_c).trans r2.2.2.1
   generalize semXIR I (.loopK bC2 bN2 (toWord C) (cBody k jb eb cb cs ob)) q2 = q3
     at c1 c2 c3 hM3 r3
-  -- `s₀ += 1`
   obtain ⟨i1, i2, hM4⟩ := bInc_sem I q3 hM3 (r := bS) (x := s0) (by decide) (by decide) r3
   refine ⟨fun c hc => ?_, i1, fun y hy hy2 hy3 => ?_, hM4⟩
   · rw [rdK_congrB (i2 (ob + k * c + s0) (by simp only [regs] at hob; simp only [bS]; (clear * - hob; omega))),
@@ -1405,9 +1245,6 @@ theorem sBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
       have ht' := Finset.mem_range.1 ht
       rw [hy' (x t) (.inl (List.mem_map.2 ⟨t, List.mem_range.2 ht', rfl⟩)), hE2 t ht']
   · rw [i2 y (by simp only [regs] at hy; simp only [bS]; (clear * - hy; omega)), c2 y hy hy3, Hq2 y hy hy2]
-
 /-! ## The layout and the target loop -/
-
 /-! ## The whole program -/
-
 end Lvm.X

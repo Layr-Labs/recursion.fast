@@ -1,28 +1,15 @@
--- New for lvm (HAR-BT): phase 3 of Q_arith (`tabPh`: ξ, the table sumcheck, the evaluations, the
--- constraints and bus forms over them, the final check) as one gadget `tabG` from the tables' static
--- shapes and phase 2's output cells, its replay theorem, and the committed columns' claims as cells.
--- Reuses QA2's `scRunP4_eq`, `tableW_eq`, `tableFinal_check`, `eqTab_eq`; the rest is this family's.
 import LvmQBusGkr
 import LvmQAsmArith2Bus
 import LvmM3FidNative
 import LvmQWhirBatch
 import LvmBits
-
--- ===== merged from `LvmQTable` (GOLF module merge: `LvmQTable.lean` is now a stub importing `LvmQAsmArith2Tab`) =====
 section
--- New for lvm (WP-11b-QA2, H2): the table sumcheck's weights and final check as straight-line
--- gadgets. Searched leanerVM `Protocol/TableSumcheck.lean` (`tableWeights` over `Fin τmax`, a
--- per-coordinate pair, no product closed form we could reuse) and `ClaimWeights.lean`; the closed
--- form `tableWeights_eq` below is new.
-
 /-!
 # The table sumcheck: weights and the final check (`F`'s `tableSumcheck`)
-
 `F` (`LvmDecideSumcheck.tableSumcheck`): the rounds (plain, count 4: `LvmQBusRound.scRunP4`), the
 point = the challenges reversed, the weights `tableWeights heights equalityPoint point` (per table
 `Π_{c<R} (c < h ? 1 + e_c + r_c : r_c)`), the per-table terms (`tableTerms`, from the M3 tables'
 constraints and bus forms: WP-9/WP-10, **inputs here**), and `require (final == claim)`.
-
 * `tableWeights_eq`: the closed form `Π_{c < min h R} (1 + e_c + r_c) · Π_{j < R − min h R} ch_j`
   with `r_c = ch_{R−1−c}` (`ch` the challenges in round order: the suffix products of the point are
   prefix products of the challenges).
@@ -31,30 +18,22 @@ constraints and bus forms: WP-9/WP-10, **inputs here**), and `require (final == 
   prefix products `B_m` (one row per round) and one row per table, `A_{min h R} · B_{R − min h R}`.
   Rows: `3R + T` (`R` `lin` 12 words, `2R + T` `E·E+E` 16 words).
 * `tableFinal`: `Σ_t w_t · τ_t` (one row per table) and `assertEq` with the claim.
-
 Theorems: **`tableW_spec`** (= `F`'s `tableWeights`), `tableTerms_final` (`F`'s final is
 `finalOf weights terms`), **`tableFinal_check`** (gate on: assertion ↔ `F`'s `final == claim`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QB
-
 open Lvm DM
-
 /-! ## `F`'s weights in closed form -/
-
 /-- Table weight of height `h` from coordinate `k` on. -/
 def wF (e pt : List FE) (k h : Nat) : FE :=
   ∏ j ∈ Finset.range pt.length, if k + j < h then 1 + e.getD (k + j) 0 + pt.getD j 0 else pt.getD j 0
-
 theorem zipWith_zipWith_same {α β γ δ : Type} (f₁ : α → β → γ) (f₂ : γ → β → δ) :
     ∀ (ws : List α) (hs : List β),
       List.zipWith f₂ (List.zipWith f₁ ws hs) hs = List.zipWith (fun w h => f₂ (f₁ w h) h) ws hs
   | [], _ => rfl
   | _ :: _, [] => rfl
   | w :: ws, h :: hs => by simp [zipWith_zipWith_same f₁ f₂ ws hs]
-
 theorem zipWith_mul_one (hs : List Nat) : ∀ ws : List FE, ws.length ≤ hs.length →
     List.zipWith (fun w (_ : Nat) => w * 1) ws hs = ws
   | [], _ => by simp
@@ -65,7 +44,6 @@ theorem zipWith_mul_one (hs : List Nat) : ∀ ws : List FE, ws.length ≤ hs.len
       simp only [List.zipWith_cons_cons, mul_one, List.cons.injEq, true_and]
       have := zipWith_mul_one hs ws (by simpa using h)
       simpa using this
-
 /-- The fold of `tableWeights` from coordinate `k` on. -/
 theorem weights_fold (e : List FE) (hs : List Nat) (pt : List FE) : ∀ (k : Nat) (ws : List FE),
     ws.length ≤ hs.length →
@@ -95,7 +73,6 @@ theorem weights_fold (e : List FE) (hs : List Nat) (pt : List FE) : ∀ (k : Nat
     congr 2
     refine Finset.prod_congr rfl fun j _ => ?_
     rw [show k + (j + 1) = k + 1 + j by (clear * - k j e hs r ws; omega)]
-
 /-- **`F`'s table weights**: one product per table. -/
 theorem tableWeights_eq (hs : List Nat) (e pt : List FE) :
     tableWeights hs e pt = hs.map (wF e pt 0) := by
@@ -105,7 +82,6 @@ theorem tableWeights_eq (hs : List Nat) (e pt : List FE) :
   induction hs with
   | nil => rfl
   | cons h hs ih => simp only [List.map_cons, List.zipWith_cons_cons, one_mul, ih]
-
 /-- **`F`'s weights at the reversed challenges** in closed form: with `m = min h R`,
 `Π_{c<m} (1 + e_c + ch_{R−1−c}) · Π_{j < R − m} ch_j`. -/
 theorem wF_rev (e chs : List FE) (h : Nat) :
@@ -132,12 +108,9 @@ theorem wF_rev (e chs : List FE) (h : Nat) :
     have hx' := Finset.mem_range.mp hx
     rw [if_neg (by (clear * - m x h chs hx'; omega)), hrev _ (by (clear * - m x R chs h hx'; omega))]
     congr 1; (clear * - R m x chs h; omega)
-
 /-! ## `F`'s final: the weighted sum of the terms -/
-
 /-- `Σ_t w_t · τ_t`, accumulated as `F` does. -/
 def finalOf (ws ts : List FE) (f₀ : FE) : FE := (ws.zip ts).foldl (fun f wt => f + wt.1 * wt.2) f₀
-
 /-- The per-table terms `tableTerms` adds (`summand + dot formPowers forms`), in order. -/
 def tableTermT (constraintPowers formPowers point : List FE) :
     List (TableSpec × List Form × FE) → Nat → DM (List FE)
@@ -150,7 +123,6 @@ def tableTermT (constraintPowers formPowers point : List FE) :
     let term := summand + dot formPowers (forms.map (·.value (evaluations.getD · 0)))
     let terms ← tableTermT constraintPowers formPowers point rest (cursor + table.nConstraints)
     pure (term :: terms)
-
 /-- **`F`'s table final** is `finalOf` of the weights and the terms (same reads). -/
 theorem tableTerms_final (cp fp point : List FE) (sig : ByteArray) :
     ∀ (rows : List (TableSpec × List Form × FE)) (cursor : Nat) (final : FE) (s : RS),
@@ -164,15 +136,10 @@ theorem tableTerms_final (cp fp point : List FE) (sig : ByteArray) :
         (readEs table.width sig s).2).1.1 = _ ∧ (tableTerms cp fp point rest _ _ sig _).2 = _
     rw [(ih _ _).1, (ih _ _).2]
     exact ⟨rfl, rfl⟩
-
 end Lvm.QB
-
 namespace Lvm.Loop.Build.QB
-
 open Lvm.Loop Lvm.QB
-
 /-! ## The weights gadget -/
-
 /-- **A running product** `o · x₀ ⋯ x_{n−1}` (the factor `x_c` from the gadget `step c`), all
 its running values `[A₀, …, A_n]`. -/
 def prefG (z o : Cell) (step : Nat → BM Cell) : Nat → BM (List Cell)
@@ -182,7 +149,6 @@ def prefG (z o : Cell) (step : Nat → BM Cell) : Nat → BM (List Cell)
     let x ← step n
     let a ← mulAdd .E x (as.getD n o) z
     pure (as ++ [a])
-
 /-- One weight per table: `A_{min h R} · B_{R − min h R}`. -/
 def weightsG (z o : Cell) (A B : List Cell) (R : Nat) : List Nat → BM (List Cell)
   | [] => pure []
@@ -190,17 +156,14 @@ def weightsG (z o : Cell) (A B : List Cell) (R : Nat) : List Nat → BM (List Ce
     let w ← mulAdd .E (A.getD (min h R) o) (B.getD (R - min h R) o) z
     let ws ← weightsG z o A B R hs
     pure (w :: ws)
-
 /-- **The table weights**: `e c` the equality point's cells, `ch j` the table sumcheck's challenge
 cells (round order), `R` the rounds, `hs` the tables' heights. -/
 def tableW (z o : Cell) (e ch : Nat → Cell) (R : Nat) (hs : List Nat) : BM (List Cell) := do
   let A ← prefG z o (fun c => lin .E 1 1 (e c) (ch (R - 1 - c))) R
   let B ← prefG z o (fun j => pure (ch j)) R
   weightsG z o A B R hs
-
 section
 variable {c : Ctx} {M : Mem}
-
 theorem prefG_spec {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (step : Nat → BM Cell)
     (fv : Nat → FE) (hstep : ∀ k, ASpec c M (step k) (fun x => x.val M = fv k) True) :
     ∀ n, ASpec c M (prefG z o step n)
@@ -222,7 +185,6 @@ theorem prefG_spec {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (step : Na
       rw [List.getD_append_right _ _ _ _ (by (clear * - has; omega)), has.1, Nat.sub_self]
       simp only [List.getD_cons_zero]
       rw [ha, hx, has.2 n le_rfl, hz, add_zero, Finset.prod_range_succ, mul_comm]
-
 theorem weightsG_spec {z o : Cell} (hz : z.val M = 0) (A B : List Cell) (R : Nat) (fA fB : Nat → FE)
     (hA : ∀ m ≤ R, (A.getD m o).val M = fA m) (hB : ∀ m ≤ R, (B.getD m o).val M = fB m) :
     ∀ hs : List Nat, ASpec c M (weightsG z o A B R hs)
@@ -236,7 +198,6 @@ theorem weightsG_spec {z o : Cell} (hz : z.val M = 0) (A B : List Cell) (R : Nat
         aspec_pure (x := w :: ws) ?_) (fun _ h => h) (by simp)
     simp only [vals, List.map_cons] at hws ⊢
     rw [hws, hw, hA _ (Nat.min_le_right _ _), hB _ (Nat.sub_le _ _), hz, add_zero]
-
 /-- **The weights gadget's values**, in closed form. -/
 theorem tableW_spec {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (e ch : Nat → Cell) (R : Nat)
     (hs : List Nat) :
@@ -253,7 +214,6 @@ theorem tableW_spec {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (e ch : N
   have := aspec_bind hA fun A hA' => aspec_bind hB fun B hB' =>
     weightsG_spec (c := c) hz A B R _ _ hA'.2 hB'.2 hs
   exact aspec_congr this (fun _ h => h) (by simp)
-
 /-- **Q_arith_eq, the table weights**: with the cells holding `F`'s equality point and the
 table sumcheck's challenges (`R` of them), the outputs are `F`'s `tableWeights heights
 equalityPoint (challenges.reverse)`. -/
@@ -272,22 +232,18 @@ theorem tableW_eq {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (e ch : Nat
   · refine Finset.prod_congr rfl fun j hj => ?_
     have hj' := Finset.mem_range.mp hj
     rw [hch j (by (clear * - j chs hh hj'; omega))]
-
 /-! ## The final check -/
-
 /-- `acc + Σ_t w_t · τ_t` (one `E·E+E` row per table). -/
 def dotFrom : Cell → List Cell → List Cell → BM Cell
   | acc, w :: ws, t :: ts => do
     let a ← mulAdd .E w t acc
     dotFrom a ws ts
   | acc, _, _ => pure acc
-
 /-- **The table sumcheck's final check**: `Σ_t w_t · τ_t` (the terms `τ_t` are inputs) against the
 sumcheck's final claim, gated. -/
 def tableFinal (z gate claim : Cell) (ws ts : List Cell) : BM Unit := do
   let f ← dotFrom z ws ts
   assertEq f claim gate
-
 theorem dotFrom_spec : ∀ (ws ts : List Cell) (acc : Cell),
     ASpec c M (dotFrom acc ws ts) (fun r => r.val M = finalOf (vals M ws) (vals M ts) (acc.val M)) True
   | w :: ws, t :: ts, acc => by
@@ -299,7 +255,6 @@ theorem dotFrom_spec : ∀ (ws ts : List Cell) (acc : Cell),
           rw [add_comm (w.val M * t.val M)]) Iff.rfl) (fun _ h => h) (by simp)
   | [], ts, acc => aspec_pure (by simp [finalOf, vals])
   | _ :: _, [], acc => aspec_pure (by simp [finalOf, vals])
-
 /-- **Q_arith_eq, the table final check**: with `z = 0` and the gate on, the assertion holds iff
 `F`'s `require (final == claim)` passes, `final = finalOf weights terms 0` (`tableTerms_final`). -/
 theorem tableFinal_check {z gate claim : Cell} (hz : z.val M = 0) (hg : gate.val M = 1)
@@ -311,33 +266,18 @@ theorem tableFinal_check {z gate claim : Cell} (hz : z.val M = 0) (hg : gate.val
       (B := finalOf (vals M ws) (vals M ts) 0 = claim.val M)
       (by rw [hf, hz, gate_eq_iff hg])
   exact ((this p h).2.trans (by rw [true_and])).trans (FE.beq_iff _ _).symm
-
 end
-
 /-- Non-vacuity: the weights and the final check pass the program check. -/
 theorem table_segsOk :
     segsOk ⟨1, 20⟩ (tableW (ec 0) (ec 1) (fun c => ec (2 + c)) (fun j => ec (6 + j)) 3 [1, 3, 2]
       ⟨1, 20⟩).2 = true ∧
       segsOk ⟨1, 20⟩ (tableFinal (ec 0) (kc 0) (ec 1) [ec 2, ec 3] [ec 4, ec 5] ⟨1, 20⟩).2 = true := by
   decide
-
 end Lvm.Loop.Build.QB
 end
--- ===== end of `LvmQTable` =====
-
--- ===== merged from `LvmQAsmArith2TabF` (GOLF module merge: `LvmQAsmArith2TabF.lean` is now a stub importing `LvmQAsmArith2Tab`) =====
 section
--- New for lvm (HAR-BT): `F`'s table phase (`tabPh`) in the form the phase-3 gadget computes: the bus
--- forms' values as sums over a static stacking (`stackBlocks` of the shapes' blocks), the push and
--- pull sides merged (same stacking), block weights as `eqW` (split into a low table and a high
--- part), `BITS` output polynomials through suffix sums. Reuses WP-9b's `LvmM3FidNative`
--- (`bucketR_getD`, `sidesR`, `busFinalR_*_def`), QA2's `eqW_append`, core's `List.map_mergeSort`;
--- the rest is new (searched leanerVM `Protocol/{Bus,TableSumcheck}`, WP-9b's `LvmM3FidBus`: those
--- state the same objects over `E`, not as gadget-shaped sums).
-
 /-!
 # Phase 3, `F` side
-
 * **Forms** (`value_leafForm`, `value_bucketN`): a leaf form's value is
   `β + α₀·sep + α₁·addr + α₂·cnt + Σ_l α_{3+l}·val_l` at the evaluations; a side's form of table `j`
   is `Σ_b w_b · value_b` over the side's stacked blocks of table `j`.
@@ -348,100 +288,75 @@ section
 * **Geometric forms** (`geoPoly`, `evalE_geo`): `Σ_{a≤z<e} x^{z−a+d} β_z = x^d (S a + x^{e−a} S e)`
   with the suffix sums `S k = β_k + x · S (k+1)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.M3 DM
-
 /-! ## Sums -/
-
 theorem foldl_add_from (l : List FE) (a : FE) : l.foldl (· + ·) a = a + l.foldl (· + ·) 0 := by
   induction l generalizing a with
   | nil => simp
   | cons x l ih => rw [List.foldl_cons, List.foldl_cons, ih, ih (0 + x)]; ring
-
 theorem sumE_cons (x : FE) (l : List FE) : sumE (x :: l) = x + sumE l := by
   rw [sumE, List.foldl_cons, foldl_add_from, zero_add]; rfl
-
 theorem sumE_nil : sumE [] = 0 := rfl
-
 theorem sumE_append (a b : List FE) : sumE (a ++ b) = sumE a + sumE b := by
   rw [sumE, List.foldl_append, foldl_add_from]; rfl
-
 theorem sumE_reverse (l : List FE) : sumE l.reverse = sumE l := by
   induction l with
   | nil => rfl
   | cons x l ih => rw [List.reverse_cons, sumE_append, ih, sumE_cons, sumE_cons, sumE_nil]; ring
-
 theorem sumE_flatMap {α : Type} (f : α → List FE) (l : List α) :
     sumE (l.flatMap f) = sumE (l.map fun a => sumE (f a)) := by
   induction l with
   | nil => rfl
   | cons a l ih => rw [List.flatMap_cons, sumE_append, ih, List.map_cons, sumE_cons]
-
 theorem sumE_map_mul {α : Type} (w : FE) (f : α → FE) (l : List α) :
     sumE (l.map fun a => w * f a) = w * sumE (l.map f) := by
   induction l with
   | nil => simp [sumE]
   | cons a l ih => rw [List.map_cons, List.map_cons, sumE_cons, sumE_cons, ih]; ring
-
 theorem sumE_map_add {α : Type} (f g : α → FE) (l : List α) :
     sumE (l.map fun a => f a + g a) = sumE (l.map f) + sumE (l.map g) := by
   induction l with
   | nil => simp [sumE]
   | cons a l ih => rw [List.map_cons, List.map_cons, List.map_cons, sumE_cons, sumE_cons, sumE_cons, ih]; ring
-
 theorem foldl_mul_one (m : List FE) (a : FE) : m.foldl (· * ·) a = a * m.foldl (· * ·) 1 := by
   induction m generalizing a with
   | nil => simp
   | cons x m ihm => rw [List.foldl_cons, List.foldl_cons, ihm, ihm (1 * x)]; ring
-
 theorem foldl_mul_from (col : Nat → FE) (c : FE) (l : List Nat) :
     l.foldl (fun acc i => acc * col i) c = c * (l.map col).foldl (· * ·) 1 := by
   induction l generalizing c with
   | nil => simp
   | cons i l ih =>
     rw [List.foldl_cons, ih, List.map_cons, List.foldl_cons, foldl_mul_one _ (1 * col i)]; ring
-
 /-! ## Values of forms -/
-
 /-- A monomial's value at a row of `FE` values (`CPoly.evalE`'s summand). -/
 def monV (v : Nat → FE) (m : FK × List Nat) : FE := FE.ofK m.1 * (m.2.map v).foldl (· * ·) 1
-
 theorem evalE_eq (v : Nat → FE) (P : CPoly) : CPoly.evalE v P = sumE (P.map (monV v)) := rfl
-
 theorem evalE_append (v : Nat → FE) (P Q : CPoly) :
     CPoly.evalE v (P ++ Q) = CPoly.evalE v P + CPoly.evalE v Q := by
   rw [evalE_eq, evalE_eq, evalE_eq, List.map_append, sumE_append]
-
 theorem value_eq (f : Form) (col : Nat → FE) :
     f.value col = sumE (f.terms.map fun t => t.2 * (t.1.map col).foldl (· * ·) 1) := by
   rw [Form.value]
   exact congrArg sumE (List.map_congr_left fun t _ => foldl_mul_from col t.2 t.1)
-
 theorem value_cpolyForm (w : FE) (P : CPoly) (col : Nat → FE) :
     (cpolyForm w P).value col = w * CPoly.evalE col P := by
   rw [value_eq, evalE_eq, ← sumE_map_mul]
   simp only [cpolyForm, List.map_map]
   exact congrArg sumE (List.map_congr_left fun m _ => by simp [monV]; ring)
-
 theorem value_formSum (fs : List Form) (col : Nat → FE) :
     (formSum fs).value col = sumE (fs.map (·.value col)) := by
   rw [value_eq, formSum, List.map_flatMap, sumE_flatMap]
   exact congrArg sumE (List.map_congr_left fun f _ => (value_eq f col).symm)
-
 theorem value_const (x : FE) (col : Nat → FE) : (Form.const x).value col = x := by
   simp [value_eq, Form.const, sumE]
-
 theorem value_col (c : Nat) (col : Nat → FE) : (Form.col c).value col = col c := by
   simp [value_eq, Form.col, sumE, gpow]
-
 /-- The value limbs' part of a leaf form. -/
 def limbsV (eqα : List FE) (col : Nat → FE) (val : List CPoly) : FE :=
   sumE (val.zipIdx.map fun (P, l) => eqα.getD (3 + l) 0 * CPoly.evalE col P)
-
 /-- **A leaf form's value.** -/
 theorem value_leafForm (eqα : List FE) (β : FE) (k : Key) (cnt : CPoly) (col : Nat → FE) :
     (leafForm eqα β k cnt).value col =
@@ -453,7 +368,6 @@ theorem value_leafForm (eqα : List FE) (β : FE) (k : Key) (cnt : CPoly) (col :
   rw [show ((fun f : Form => f.value col) ∘ fun x : CPoly × Nat => cpolyForm (eqα.getD (3 + x.2) 0) x.1) =
     fun x => eqα.getD (3 + x.2) 0 * CPoly.evalE col x.1 from funext fun x => value_cpolyForm _ _ _]
   ring
-
 theorem value_bucketN (s : List (NBlock × FE)) (j : Nat) (col : Nat → FE) :
     (⟨bucketN s j⟩ : Form).value col =
       sumE ((s.filter fun bw => bw.1.tab == j).map fun bw => bw.2 * bw.1.form.value col) := by
@@ -463,14 +377,11 @@ theorem value_bucketN (s : List (NBlock × FE)) (j : Nat) (col : Nat → FE) :
   refine congrArg sumE (List.map_congr_left fun bw _ => ?_)
   rw [List.map_map, value_eq, ← sumE_map_mul]
   exact congrArg sumE (List.map_congr_left fun t _ => by simp; ring)
-
 /-! ## Static stacking -/
-
 /-- `stackBlocks` on any type of blocks with heights `κ`. -/
 def stackG {α : Type} (κ : α → Nat) (bs : List α) : List (α × Nat) :=
   ((bs.mergeSort fun a b => decide (κ b ≤ κ a)).foldl
     (fun (acc : List (α × Nat) × Nat) b => (acc.1 ++ [(b, acc.2)], acc.2 + 2 ^ κ b)) ([], 0)).1
-
 theorem stackBlocks_map {α : Type} (κ : α → Nat) (f : α → NBlock) (hf : ∀ a, (f a).κ = κ a)
     (bs : List α) : stackBlocks (bs.map f) = (stackG κ bs).map fun bo => (f bo.1, bo.2) := by
   unfold stackBlocks stackG
@@ -492,7 +403,6 @@ theorem stackBlocks_map {α : Type} (κ : α → Nat) (f : α → NBlock) (hf : 
     simp only [List.foldl_cons, List.map_cons]
     rw [← ih]
     simp [hf]
-
 /-- A static block of the push and pull sides: table, height, key, read (count column) or seed
 (finalize column). -/
 structure SBlk where
@@ -506,37 +416,29 @@ structure SBlk where
   rd : Bool
   /-- The count (read) or finalize (seed) column. -/
   col : Nat
-
 /-- A table's push/pull blocks: its reads, then its seeds. -/
 def ppOfShape (t : TShape) (j : Nat) : List SBlk :=
   t.reads.map (fun r => ⟨j, t.τ, r.1, true, r.2⟩) ++ t.seeds.map (fun s => ⟨j, t.τ, s.1, false, s.2⟩)
-
 /-- The push (and pull) side's static blocks. -/
 def ppBlocks (S : List TShape) : List SBlk := S.zipIdx.flatMap fun (t, j) => ppOfShape t j
-
 /-- A shape's read-count columns inside its width. -/
 def countsS (t : TShape) : List Nat :=
   t.reads.filterMap fun r => if r.2 < t.cols.length then some r.2 else none
-
 /-- The count side's static blocks: table, height, column. -/
 def cBlocks (S : List TShape) : List (Nat × Nat × Nat) :=
   S.zipIdx.flatMap fun (t, j) => (countsS t).map fun c => (j, t.τ, c)
-
 /-- The push side's count polynomial. -/
 def cntPush (b : SBlk) : CPoly := if b.rd then [(FK.x, [b.col])] else CPoly.const 1
-
 /-- The executable blocks of a static block. -/
 def fPush (eqα : List FE) (β : FE) (b : SBlk) : NBlock := ⟨b.tab, b.κ, leafForm eqα β b.key (cntPush b)⟩
 def fPull (eqα : List FE) (β : FE) (b : SBlk) : NBlock := ⟨b.tab, b.κ, leafForm eqα β b.key (CPoly.var b.col)⟩
 def fCnt (c : Nat × Nat × Nat) : NBlock := ⟨c.1, c.2.1, Form.col c.2.2⟩
-
 theorem counts_val (t : Tab) : t.counts.map (·.val) = countsS t.shape := by
   unfold Tab.counts countsS
   rw [List.map_filterMap]
   refine List.filterMap_congr fun r _ => ?_
   simp only [Tab.shape, List.length_map, Tab.w]
   split <;> simp_all
-
 /-- **The three sides are maps of the static blocks.** -/
 theorem sideBlocks_eq (st : List Tab) (eqα : List FE) (β : FE) :
     sideBlocks st eqα β = [(ppBlocks (st.map Tab.shape)).map (fPush eqα β),
@@ -549,12 +451,9 @@ theorem sideBlocks_eq (st : List Tab) (eqα : List FE) (β : FE) :
   · simp only [Prod.map, id_eq]
     rw [← counts_val, List.map_map, List.map_map]
     rfl
-
 /-! ## Block weights -/
-
 theorem eOfNat_mod2 (q : Nat) : eOfNat (q % 2) = if q % 2 = 1 then 1 else 0 := by
   rcases Nat.mod_two_eq_zero_or_one q with h | h <;> rw [h] <;> rfl
-
 theorem eqEval_selector : ∀ (r : List FE) (q : Nat),
     eqEval (selectorPoint q r.length) r = Loop.eqW r q
   | [], q => rfl
@@ -569,20 +468,15 @@ theorem eqEval_selector : ∀ (r : List FE) (q : Nat),
     split
     · simp only [one_mul]; rw [show (1 : FE) + 1 = 0 from CharTwo.add_self_eq_zero 1, zero_add]
     · simp only [one_mul, add_zero, sub_eq_add_neg, CharTwo.neg_eq]
-
 /-- **A block weight is `eqW` of the point above the block at the block's index.** -/
 theorem blockWeight_eqW (ζ : List FE) (κ off : Nat) :
     blockWeight ζ κ off = Loop.eqW (ζ.drop κ) (off >>> κ) := by
   rw [blockWeight, ← List.length_drop, eqEval_selector]
-
 /-! ## The bus forms and totals of a table -/
-
 /-- The push/pull side's stacked static blocks. -/
 def ppS (S : List TShape) : List (SBlk × Nat) := stackG SBlk.κ (ppBlocks S)
-
 /-- The count side's stacked static blocks. -/
 def cS (S : List TShape) : List ((Nat × Nat × Nat) × Nat) := stackG (fun c => c.2.1) (cBlocks S)
-
 theorem sidesR_eq (st : List Tab) (i : BusIn) :
     sidesR st i = [(ppS (st.map Tab.shape)).map (fun bo => (fPush (eqKernel i.alphas) i.beta bo.1,
         blockWeight i.point bo.1.κ bo.2)),
@@ -594,7 +488,6 @@ theorem sidesR_eq (st : List Tab) (i : BusIn) :
   rw [stackBlocks_map SBlk.κ _ (fun _ => rfl), stackBlocks_map SBlk.κ _ (fun _ => rfl),
     stackBlocks_map (fun c : Nat × Nat × Nat => c.2.1) _ (fun _ => rfl)]
   simp [List.map_map, Function.comp_def, fPush, fPull, fCnt]
-
 theorem filter_map_tab {α : Type} (l : List α) (g : α → NBlock × FE) (t : α → Nat)
     (hg : ∀ a, (g a).1.tab = t a) (j : Nat) (h : NBlock × FE → FE) :
     ((l.map g).filter fun bw => bw.1.tab == j).map h = (l.filter fun a => t a == j).map (h ∘ g) := by
@@ -603,7 +496,6 @@ theorem filter_map_tab {α : Type} (l : List α) (g : α → NBlock × FE) (t : 
   | cons a l ih =>
     simp only [List.map_cons, List.filter_cons, hg]
     split <;> simp [ih]
-
 /-- **Table `j`'s bus forms at its evaluations**: sums over the stacked static blocks of table `j`. -/
 theorem forms_value (st : List Tab) (i : BusIn) {j : Nat} (hj : j < st.length) (col : Nat → FE) :
     ((busFinalR st i).forms.getD j []).map (·.value col) =
@@ -623,7 +515,6 @@ theorem forms_value (st : List Tab) (i : BusIn) {j : Nat} (hj : j < st.length) (
     filter_map_tab _ _ (fun bo : SBlk × Nat => bo.1.tab) (fun _ => rfl),
     filter_map_tab _ _ (fun bo : (Nat × Nat × Nat) × Nat => bo.1.1) (fun _ => rfl)]
   simp only [Function.comp_def, fCnt, value_col]
-
 /-- **The totals**: `v_k + 1 + Σ_b w_b`, the push and pull sides with the same weights. -/
 theorem totals_eq (st : List Tab) (i : BusIn) :
     (busFinalR st i).totals =
@@ -632,28 +523,22 @@ theorem totals_eq (st : List Tab) (i : BusIn) :
        i.values.getD 2 0 + 1 + sumE ((cS (st.map Tab.shape)).map fun bo => blockWeight i.point bo.1.2.1 bo.2)] := by
   rw [busFinalR_totals_def, sidesR_eq]
   simp [List.range_succ, Function.comp_def]
-
 /-! ## `F`'s table terms -/
-
 /-- Rows of the table sumcheck. -/
 abbrev TRow := TableSpec × List Form × FE
-
 /-- `F`'s term of a table from its evaluations (`tableTerms`' summand plus forms). -/
 def termF (cp fp pt : List FE) (t : TableSpec) (forms : List Form) (cur : Nat) (ev : List FE) : FE :=
   dot ((cp.drop cur).take t.nConstraints) (t.constraints (pt.take t.logHeight) ev) +
     dot fp (forms.map (·.value (ev.getD · 0)))
-
 /-- The evaluations `F` reads from byte `o` on, table by table. -/
 def evsAt (v : Nat → FE) (pt : List FE) : List TRow → Nat → List (List FE × List FE)
   | [], _ => []
   | (t, _, _) :: rest, o => (pt.take t.logHeight, Q1.scalarsAt v o t.width) :: evsAt v pt rest (o + 24 * t.width)
-
 /-- The terms. -/
 def termsAt (v : Nat → FE) (cp fp pt : List FE) : List TRow → Nat → Nat → List FE
   | [], _, _ => []
   | (t, forms, _) :: rest, cur, o => termF cp fp pt t forms cur (Q1.scalarsAt v o t.width) ::
       termsAt v cp fp pt rest (cur + t.nConstraints) (o + 24 * t.width)
-
 theorem tableTerms_run (cp fp pt : List FE) (sig : ByteArray) : ∀ (rows : List TRow) (cur : Nat) (f0 : FE)
     (s : RS), tableTerms cp fp pt rows cur f0 sig s =
       ((QB.finalOf (rows.map (·.2.2)) (termsAt (feAt sig) cp fp pt rows cur (s.ent + s.msg + 40)) f0,
@@ -669,9 +554,7 @@ theorem tableTerms_run (cp fp pt : List FE) (sig : ByteArray) : ∀ (rows : List
       List.sum_cons, termF]
     refine Prod.ext (Prod.ext rfl rfl) ?_
     simp only [RS.mk.injEq, true_and, and_true]; ring
-
 /-! ## `tabPh` from a position -/
-
 /-- **`F`'s table phase from position `pos s`** (the tables `m.tables pub` being executable tables). -/
 theorem tabPh_run (p : Params) (m : M3) (pub : Pub) (bus : BusOut) (point : List FE) (st : List Tab)
     (hm : m.tables pub = st.map nativeTable) (sig : ByteArray) (s : RS) :
@@ -702,9 +585,7 @@ theorem tabPh_run (p : Params) (m : M3) (pub : Pub) (bus : BusOut) (point : List
   rw [hR _ ⟨pos s + 72, 0, s.ok⟩ rfl]
   simp only [tableTerms_run, require_run, Q1.pure_run, List.length_replicate, QB.entB,
     Nat.add_zero, Nat.zero_add, show 72 + 24 * (4 - 1) = 144 from rfl]
-
 /-! ## Powers of `ξ` -/
-
 theorem powers_length (b : FE) (n : Nat) : (powers b n).length = n := by
   have key : ∀ (acc : FE) (n : Nat), (powersFrom acc b n).length = n := by
     intro acc n
@@ -712,7 +593,6 @@ theorem powers_length (b : FE) (n : Nat) : (powers b n).length = n := by
     | zero => rfl
     | succ n ih => simp [powersFrom, ih]
   exact key 1 n
-
 theorem take_drop_powers (ξ : FE) (N cur n : Nat) (h : cur + n ≤ N) :
     ((powers ξ N).drop cur).take n = (List.range n).map fun i => ξ ^ (cur + i) := by
   apply List.ext_getElem
@@ -722,10 +602,8 @@ theorem take_drop_powers (ξ : FE) (N cur n : Nat) (h : cur + n ≤ N) :
     have := Loop.Build.powers_getD ξ N (cur + i) (by simp at h2; (clear * - h h2; omega))
     rw [List.getD_eq_getElem _ _ (by rw [powers_length]; simp at h2; (clear * - h h2; omega))] at this
     exact this
-
 theorem dot_cons (a b : FE) (l r : List FE) : dot (a :: l) (b :: r) = a * b + dot l r := by
   rw [dot, List.zipWith_cons_cons, List.foldl_cons, foldl_add_from, zero_add]; rfl
-
 theorem dot_pows (ξ : FE) : ∀ (vs : List FE) (cur : Nat),
     dot ((List.range vs.length).map fun i => ξ ^ (cur + i)) vs = ξ ^ cur * polyEval vs ξ
   | [], _ => by simp [dot, polyEval]
@@ -738,24 +616,18 @@ theorem dot_pows (ξ : FE) : ∀ (vs : List FE) (cur : Nat),
     simp only [polyEval, List.foldr_cons, Nat.add_zero]
     rw [show List.foldr (fun c acc => acc * ξ + c) 0 vs = polyEval vs ξ from rfl]
     ring
-
 theorem drop_powers3 (ξ : FE) (nC : Nat) :
     (powers ξ (nC + 3)).drop nC = [ξ ^ nC, ξ ^ (nC + 1), ξ ^ (nC + 2)] := by
   have := take_drop_powers ξ (nC + 3) nC 3 le_rfl
   rw [List.take_of_length_le (by simp [powers_length])] at this
   rw [this]; rfl
-
 theorem dot3 (a b c x y z : FE) : dot [a, b, c] [x, y, z] = a * x + b * y + c * z := by
   rw [dot_cons, dot_cons, dot_cons, show dot [] [] = 0 from rfl, add_zero, add_assoc]
-
 /-! ## The merged push/pull value of a static block -/
-
 theorem evalE_cons (v : Nat → FE) (m : FK × List Nat) (P : CPoly) :
     CPoly.evalE v (m :: P) = monV v m + CPoly.evalE v P := by
   rw [evalE_eq, evalE_eq, List.map_cons, sumE_cons]
-
 theorem evalE_nil (v : Nat → FE) : CPoly.evalE v [] = 0 := rfl
-
 theorem dval_eq (eqα : List FE) (β fp0 fp1 : FE) (b : SBlk) (col : Nat → FE) :
     fp0 * (fPush eqα β b).form.value col + fp1 * (fPull eqα β b).form.value col =
       (fp0 + fp1) * (β + eqα.getD 0 0 * FE.ofK b.key.sep) +
@@ -773,37 +645,28 @@ theorem dval_eq (eqα : List FE) (β fp0 fp1 : FE) (b : SBlk) (col : Nat → FE)
     rw [this]; ring
   · have : CPoly.evalE col (CPoly.const 1) = 1 := by simp [CPoly.const, evalE_cons, evalE_nil, monV]; rfl
     rw [this]; ring
-
 /-! ## Geometric polynomials over the bit columns -/
-
 /-- Bits `z ∈ [a, e)` of the columns `1 + z` with coefficients `x^{z−a+d}` (a `BITS` output). -/
 def geoPoly (a e d : Nat) : CPoly :=
   (List.range 64).map fun z => (if a ≤ z ∧ z < e then Bits.wt (z - a + d) else 0, [1 + z])
-
 /-- The suffix sums `S k = Σ_{k ≤ z < 64} x^{z−k} · col (1 + z)`. -/
 def Sv (col : Nat → FE) (k : Nat) : FE := ∑ z ∈ Finset.Ico k 64, gen ^ (z - k) * col (1 + z)
-
 theorem Sv_succ (col : Nat → FE) {k : Nat} (hk : k < 64) : Sv col k = col (1 + k) + gen * Sv col (k + 1) := by
   rw [Sv, Finset.sum_eq_sum_Ico_succ_bot hk, Nat.sub_self, pow_zero, one_mul, Sv, Finset.mul_sum]
   refine congrArg (col (1 + k) + ·) (Finset.sum_congr rfl fun z hz => ?_)
   have := (Finset.mem_Ico.mp hz).1
   rw [← mul_assoc, ← pow_succ', show z - k = z - (k + 1) + 1 by (clear * - this; omega)]
-
 theorem Sv_64 (col : Nat → FE) : Sv col 64 = 0 := by simp [Sv]
-
 theorem sumE_eq_sum (l : List FE) : sumE l = l.sum := by
   induction l with
   | nil => rfl
   | cons x l ih => rw [sumE_cons, ih, List.sum_cons]
-
 theorem sum_map_range (f : Nat → FE) : ∀ n, ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i
   | 0 => rfl
   | n + 1 => by rw [List.range_succ, List.map_append, List.sum_append, sum_map_range f n,
       Finset.sum_range_succ]; simp
-
 theorem ofK_wt {k : Nat} (hk : k < 64) : FE.ofK (Bits.wt k) = gen ^ k := by
   rw [Bits.wt_eq_pow hk, gen]; exact map_pow FE.ofKRingHom FK.x k
-
 /-- **A geometric polynomial by suffix sums.** -/
 theorem evalE_geo (col : Nat → FE) {a e d : Nat} (hae : a ≤ e) (he : e ≤ 64) (hd : e - a + d ≤ 64) :
     CPoly.evalE col (geoPoly a e d) = gen ^ d * (Sv col a + gen ^ (e - a) * Sv col e) := by
@@ -831,24 +694,12 @@ theorem evalE_geo (col : Nat → FE) {a e d : Nat} (hae : a ≤ e) (he : e ≤ 6
     have := (Finset.mem_Ico.mp hz).1
     rw [← mul_assoc, ← pow_add, show z - a = e - a + (z - e) by (clear * - hae this; omega)]
   rw [Sv, ← hsplit, h2, add_assoc, CharTwo.add_self_eq_zero, add_zero]
-
 end Lvm.Har
 end
--- ===== end of `LvmQAsmArith2TabF` =====
-
--- ===== merged from `LvmQAsmArith2TabG` (GOLF module merge: `LvmQAsmArith2TabG.lean` is now a stub importing `LvmQAsmArith2Tab`) =====
 section
--- New for lvm (HAR-BT): `CPoly` evaluation gadgets over a table's evaluation cells (QL's builder):
--- monomials scaled or not, geometric (`BITS` output) suffixes by suffix sums, a fresh evaluation
--- with a one-row `a·b + c` start (the `BITS` bit constraints), Horner over a table's constraints.
--- Searched QA2's `LvmQBusGkr` (`hornerG`, `prodG`: lists of cells, reused in spirit), QA1's `LvmQKeccakTB`
--- (template builder): no `CPoly` evaluator to adapt.
-
 /-!
 # Evaluating `CPoly`s on cells
-
 `ev i` is the cell of column `i` (value `col i`), `sc k` the suffix-sum cell `S k` (`Sv col k`, `k ≤ 64`).
-
 * `prodAccG t vs acc`: `acc + t·Π_{v∈vs} col v`; `monAccS A acc m`: `acc + A·m(col)`;
   `monAccU acc m`: `acc + m(col)` (one row for `c·x_i`, `x_i x_j`, a constant).
 * `geoMatch P`: `P = pre ++ geoPoly a e d` (checked); `geoAccU`/`geoAccS`: the suffix by `S`
@@ -856,15 +707,10 @@ section
 * `polyAccU`, `polyAccS`: `acc + P(col)`, `acc + A·P(col)`; `polyFresh`: `P(col)` (a first
   `x_i x_j` and `x_k` in one row: `β_z² + β_z`); `hornerC`: `Σ_c ξ^c C_c(col)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.M3 Lvm.Loop Lvm.Loop.Build
-
 /-! ## Monomials -/
-
 /-- `acc + t·Π_{v∈vs} ev v`. -/
 def prodAccG (z : Cell) (ev : Nat → Cell) : Cell → List Nat → Cell → BM Cell
   | t, [], acc => lin .E 1 0 acc t
@@ -872,14 +718,11 @@ def prodAccG (z : Cell) (ev : Nat → Cell) : Cell → List Nat → Cell → BM 
   | t, v :: w :: vs, acc => do
     let t' ← mulAdd .E t (ev v) z
     prodAccG z ev t' (w :: vs) acc
-
 /-- `k·A` (no row for `k = 1`). -/
 def scaleC (z : Cell) (k : FK) (A : Cell) : BM Cell := if k = 1 then pure A else lin .E k 0 z A
-
 /-- `acc + A·m(ev)`. -/
 def monAccS (z : Cell) (ev : Nat → Cell) (A acc : Cell) (m : FK × List Nat) : BM Cell :=
   scaleC z m.1 A >>= fun t => prodAccG z ev t m.2 acc
-
 /-- `acc + m(ev)`. -/
 def monAccU (z : Cell) (ev : Nat → Cell) (acc : Cell) : FK × List Nat → BM Cell
   | (c, []) => lin .E 0 c acc acc
@@ -890,24 +733,20 @@ def monAccU (z : Cell) (ev : Nat → Cell) (acc : Cell) : FK × List Nat → BM 
   | (c, i :: vs) => do
       let t ← lin .E c 0 z (ev i)
       prodAccG z ev t vs acc
-
 /-- The monomials one by one, unscaled. -/
 def monsAccU (z : Cell) (ev : Nat → Cell) : Cell → CPoly → BM Cell
   | acc, [] => pure acc
   | acc, m :: ms => do
     let acc' ← monAccU z ev acc m
     monsAccU z ev acc' ms
-
 /-- The monomials one by one, scaled by `A`. -/
 def monsAccS (z : Cell) (ev : Nat → Cell) (A : Cell) : Cell → CPoly → BM Cell
   | acc, [] => pure acc
   | acc, m :: ms => do
     let acc' ← monAccS z ev A acc m
     monsAccS z ev A acc' ms
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell} {ev : Nat → Cell} {col : Nat → FE}
-
 theorem prodAccG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) :
     ∀ (vs : List Nat) (t acc : Cell),
       SoundG c M (prodAccG z ev t vs acc) fun r =>
@@ -926,7 +765,6 @@ theorem prodAccG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) :
     simp only [List.map_cons, List.foldl_cons]
     rw [foldl_mul_one _ (1 * col w), foldl_mul_one _ (1 * col v * col w)]
     ring
-
 theorem monAccS_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (A acc : Cell)
     (m : FK × List Nat) :
     SoundG c M (monAccS z ev A acc m) fun r => r.val M = acc.val M + A.val M * monV col m := by
@@ -940,7 +778,6 @@ theorem monAccS_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (A 
         rw [h.1, hz, ofK_zero]; ring
   refine soundG_bind h1 fun t ht => soundG_mono (prodAccG_sound hz hev m.2 t acc) fun r hr => ?_
   rw [hr, ht, monV]; ring
-
 theorem monAccU_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (acc : Cell) :
     ∀ m : FK × List Nat, SoundG c M (monAccU z ev acc m) fun r => r.val M = acc.val M + monV col m
   | (k, []) => fun p hH _ => by
@@ -965,25 +802,20 @@ theorem monAccU_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (ac
     simp only [List.map_cons, List.foldl_cons]
     rw [foldl_mul_one _ (1 * col w * col x), foldl_mul_one _ (1 * col i * col w * col x)]
     ring
-
 theorem monsAccU_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) :
     ∀ (P : CPoly) (acc : Cell),
       SoundG c M (monsAccU z ev acc P) fun r => r.val M = acc.val M + CPoly.evalE col P
   | [], acc => soundG_pure (by rw [evalE_nil, add_zero])
   | m :: ms, acc => soundG_bind (monAccU_sound hz hev acc m) fun a ha =>
       soundG_mono (monsAccU_sound hz hev ms a) fun r hr => by rw [hr, ha, evalE_cons]; ring
-
 theorem monsAccS_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (A : Cell) :
     ∀ (P : CPoly) (acc : Cell),
       SoundG c M (monsAccS z ev A acc P) fun r => r.val M = acc.val M + A.val M * CPoly.evalE col P
   | [], acc => soundG_pure (by rw [evalE_nil, mul_zero, add_zero])
   | m :: ms, acc => soundG_bind (monAccS_sound hz hev A acc m) fun a ha =>
       soundG_mono (monsAccS_sound hz hev A ms a) fun r hr => by rw [hr, ha, evalE_cons]; ring
-
 end
-
 /-! ## Geometric suffixes -/
-
 /-- **Recognise a geometric suffix** (checked: the result is `P = pre ++ geoPoly a e d`). -/
 def geoMatch (P : CPoly) : Option (CPoly × Nat × Nat × Nat) :=
   let g := P.drop (P.length - 64)
@@ -992,7 +824,6 @@ def geoMatch (P : CPoly) : Option (CPoly × Nat × Nat × Nat) :=
   let d := (g.getD a (0, [])).1.val.toNat.log2
   if 64 ≤ P.length ∧ a ≤ e ∧ e ≤ 64 ∧ e - a + d ≤ 64 ∧ g = geoPoly a e d then
     some (P.take (P.length - 64), a, e, d) else none
-
 theorem geoMatch_spec {P pre : CPoly} {a e d : Nat} (h : geoMatch P = some (pre, a, e, d)) :
     P = pre ++ geoPoly a e d ∧ a ≤ e ∧ e ≤ 64 ∧ e - a + d ≤ 64 := by
   unfold geoMatch at h
@@ -1004,24 +835,19 @@ theorem geoMatch_spec {P pre : CPoly} {a e d : Nat} (h : geoMatch P = some (pre,
     exact ⟨(List.take_append_drop _ P).symm.trans (congrArg _ hc.2.2.2.2), hc.2.1, hc.2.2.1,
       hc.2.2.2.1⟩
   · simp at h
-
 /-- `S a + x^{e−a} S e`. -/
 def geoT (sc : Nat → Cell) (a e : Nat) : BM Cell :=
   if e < 64 then lin .E (Bits.wt (e - a)) 0 (sc a) (sc e) else pure (sc a)
-
 /-- `acc + x^d (S a + x^{e−a} S e)`. -/
 def geoAccU (sc : Nat → Cell) (acc : Cell) (a e d : Nat) : BM Cell :=
   geoT sc a e >>= fun t => lin .E (Bits.wt d) 0 acc t
-
 /-- `acc + A · x^d (S a + x^{e−a} S e)`. -/
 def geoAccS (z : Cell) (sc : Nat → Cell) (A acc : Cell) (a e d : Nat) : BM Cell := do
   let t ← geoT sc a e
   let u ← scaleC z (Bits.wt d) A
   mulAdd .E u t acc
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell} {sc : Nat → Cell} {col : Nat → FE}
-
 theorem geoT_sound (hsc : ∀ k ≤ 64, (sc k).val M = Sv col k) {a e : Nat} (hae : a ≤ e) (he : e ≤ 64) :
     SoundG c M (geoT sc a e) fun t => t.val M = Sv col a + gen ^ (e - a) * Sv col e := by
   unfold geoT
@@ -1031,10 +857,8 @@ theorem geoT_sound (hsc : ∀ k ≤ 64, (sc k).val M = Sv col k) {a e : Nat} (ha
       rw [ht.1, hsc a (by (clear * - hae he h; omega)), hsc e (by omega), ofK_wt (by (clear * - hae he h; omega)), ofK_zero, add_zero]
   · rename_i h
     exact soundG_pure (by rw [show e = 64 by (clear * - he h; omega), Sv_64, mul_zero, add_zero, hsc a (by (clear * - hae he h; omega))])
-
 theorem geo_zero {a : Nat} (k : FE) : k * (Sv col a + gen ^ (a - a) * Sv col a) = 0 := by
   rw [Nat.sub_self, pow_zero, one_mul, CharTwo.add_self_eq_zero, mul_zero]
-
 theorem geoAccU_sound (hsc : ∀ k ≤ 64, (sc k).val M = Sv col k) (acc : Cell) {a e d : Nat}
     (hae : a ≤ e) (he : e ≤ 64) (hd : e - a + d ≤ 64) :
     SoundG c M (geoAccU sc acc a e d) fun r =>
@@ -1046,7 +870,6 @@ theorem geoAccU_sound (hsc : ∀ k ≤ 64, (sc k).val M = Sv col k) (acc : Cell)
       · rw [ofK_wt (by (clear * - he hd h; omega))]
       · obtain rfl : a = e := by (clear * - hae h; omega)
         rw [geo_zero, geo_zero]
-
 theorem scaleC_sound (hz : z.val M = 0) (k : FK) (A : Cell) :
     SoundG c M (scaleC z k A) fun t => t.val M = FE.ofK k * A.val M := by
   unfold scaleC
@@ -1055,7 +878,6 @@ theorem scaleC_sound (hz : z.val M = 0) (k : FK) (A : Cell) :
     exact soundG_pure (by rw [h, ofK_one, one_mul])
   · exact soundG_mono (soundG_aspec (QB.aspec_lin .E k 0 z A)) fun x h => by
       rw [h.1, hz, ofK_zero]; ring
-
 theorem geoAccS_sound (hz : z.val M = 0) (hsc : ∀ k ≤ 64, (sc k).val M = Sv col k) (A acc : Cell)
     {a e d : Nat} (hae : a ≤ e) (he : e ≤ 64) (hd : e - a + d ≤ 64) :
     SoundG c M (geoAccS z sc A acc a e d) fun r =>
@@ -1068,23 +890,18 @@ theorem geoAccS_sound (hz : z.val M = 0) (hsc : ∀ k ≤ 64, (sc k).val M = Sv 
         · rw [ofK_wt (by (clear * - he hd h; omega))]; ring
         · obtain rfl : a = e := by (clear * - hae h; omega)
           rw [Nat.sub_self, pow_zero, one_mul, CharTwo.add_self_eq_zero]; ring
-
 end
-
 /-! ## Polynomials -/
-
 /-- `acc + P(ev)`. -/
 def polyAccU (z : Cell) (ev sc : Nat → Cell) (acc : Cell) (P : CPoly) : BM Cell :=
   match geoMatch P with
   | some (pre, a, e, d) => monsAccU z ev acc pre >>= fun r => geoAccU sc r a e d
   | none => monsAccU z ev acc P
-
 /-- `acc + A·P(ev)`. -/
 def polyAccS (z : Cell) (ev sc : Nat → Cell) (A acc : Cell) (P : CPoly) : BM Cell :=
   match geoMatch P with
   | some (pre, a, e, d) => monsAccS z ev A acc pre >>= fun r => geoAccS z sc A r a e d
   | none => monsAccS z ev A acc P
-
 /-- `P(ev)`, a first `c x_i` or `x_i x_j + x_k` at no or one row. -/
 def monsFresh (z : Cell) (ev : Nat → Cell) : CPoly → BM Cell
   | [] => pure z
@@ -1093,13 +910,11 @@ def monsFresh (z : Cell) (ev : Nat → Cell) : CPoly → BM Cell
     if k = 1 ∧ k' = 1 then mulAdd .E (ev i) (ev j) (ev l) >>= fun r => monsAccU z ev r ms
     else monsAccU z ev z ((k, [i, j]) :: (k', [l]) :: ms)
   | ms => monsAccU z ev z ms
-
 /-- `P(ev)`. -/
 def polyFresh (z : Cell) (ev sc : Nat → Cell) (P : CPoly) : BM Cell :=
   match geoMatch P with
   | some (pre, a, e, d) => monsFresh z ev pre >>= fun r => geoAccU sc r a e d
   | none => monsFresh z ev P
-
 /-- **Horner over constraints**: `Σ_c ξ^c C_c(ev)`. -/
 def hornerC (z : Cell) (ev sc : Nat → Cell) (xi : Cell) : List CPoly → BM Cell
   | [] => pure z
@@ -1108,7 +923,6 @@ def hornerC (z : Cell) (ev sc : Nat → Cell) (xi : Cell) : List CPoly → BM Ce
     let h ← hornerC z ev sc xi (D :: Cs)
     let c ← polyFresh z ev sc C
     mulAdd .E xi h c
-
 /-- The suffix sums `S (64 − n) … S 63` (`S 64` is the zero cell). -/
 def sufG (z : Cell) (ev : Nat → Cell) : Nat → BM (List Cell)
   | 0 => pure []
@@ -1116,10 +930,8 @@ def sufG (z : Cell) (ev : Nat → Cell) : Nat → BM (List Cell)
     let l ← sufG z ev n
     let s ← lin .E FK.x 0 (ev (1 + (63 - n))) (l.headD z)
     pure (s :: l)
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell} {ev sc : Nat → Cell} {col : Nat → FE}
-
 theorem polyAccU_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (acc : Cell) (P : CPoly)
     (hsc : (geoMatch P).isSome = true → ∀ k ≤ 64, (sc k).val M = Sv col k) :
     SoundG c M (polyAccU z ev sc acc P) fun r => r.val M = acc.val M + CPoly.evalE col P := by
@@ -1131,7 +943,6 @@ theorem polyAccU_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (a
       soundG_mono (geoAccU_sound (hsc (by rw [hm]; rfl)) r hae he hd) fun x hx => by
         rw [hx, hr, hP, evalE_append, evalE_geo col hae he hd]; ring
   · exact monsAccU_sound hz hev P acc
-
 theorem polyAccS_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (A acc : Cell) (P : CPoly)
     (hsc : (geoMatch P).isSome = true → ∀ k ≤ 64, (sc k).val M = Sv col k) :
     SoundG c M (polyAccS z ev sc A acc P) fun r =>
@@ -1144,7 +955,6 @@ theorem polyAccS_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (A
       soundG_mono (geoAccS_sound hz (hsc (by rw [hm]; rfl)) A r hae he hd) fun x hx => by
         rw [hx, hr, hP, evalE_append, evalE_geo col hae he hd]; ring
   · exact monsAccS_sound hz hev A P acc
-
 theorem monsFresh_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (P : CPoly) :
     SoundG c M (monsFresh z ev P) fun r => r.val M = CPoly.evalE col P := by
   have hz0 : ∀ Q : CPoly, SoundG c M (monsAccU z ev z Q) fun r => r.val M = CPoly.evalE col Q :=
@@ -1167,7 +977,6 @@ theorem monsFresh_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (
           simp [ofK_one]; ring
     · exact hz0 _
   · exact hz0 _
-
 theorem polyFresh_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (P : CPoly)
     (hsc : (geoMatch P).isSome = true → ∀ k ≤ 64, (sc k).val M = Sv col k) :
     SoundG c M (polyFresh z ev sc P) fun r => r.val M = CPoly.evalE col P := by
@@ -1179,7 +988,6 @@ theorem polyFresh_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (
       soundG_mono (geoAccU_sound (hsc (by rw [hm]; rfl)) r hae he hd) fun x hx => by
         rw [hx, hr, hP, evalE_append, evalE_geo col hae he hd]
   · exact monsFresh_sound hz hev P
-
 theorem hornerC_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (xi : Cell) :
     ∀ Cs : List CPoly, (∀ C ∈ Cs, (geoMatch C).isSome = true → ∀ k ≤ 64, (sc k).val M = Sv col k) →
       SoundG c M (hornerC z ev sc xi Cs) fun r =>
@@ -1194,7 +1002,6 @@ theorem hornerC_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (xi
           rw [hr.1, hh, hc]
           simp only [List.map_cons, polyEval, List.foldr_cons]
           ring
-
 theorem sufG_sound (hev : ∀ i, (ev i).val M = col i) (hz : z.val M = 0) :
     ∀ n ≤ 64, SoundG c M (sufG z ev n) fun l =>
       l.length = n ∧ ∀ i < n, (l.getD i z).val M = Sv col (64 - n + i)
@@ -1215,23 +1022,12 @@ theorem sufG_sound (hev : ∀ i, (ev i).val M = col i) (hz : z.val M = 0) :
             rfl
           · simp only [List.getD_cons_succ]
             rw [hl.2 i (by (clear * - hl hi; omega)), show 64 - (n + 1) + (i + 1) = 64 - n + i by (clear * - hn hl; omega)]⟩
-
 end
-
 end Lvm.Har
 end
--- ===== end of `LvmQAsmArith2TabG` =====
-
--- ===== merged from `LvmQAsmArith2TabW` (GOLF module merge: `LvmQAsmArith2TabW.lean` is now a stub importing `LvmQAsmArith2Tab`) =====
 section
--- New for lvm (HAR-BT): phase 3's block weights (`eqW` of the GKR point above each stacked block:
--- per level a low `eq` table, QA2's `eqTab`, times a high part computed once per prefix), the
--- leaf-form constants, one static block's merged push/pull value (`dG`), the per-table folds and term.
--- Searched QA2 (`LvmQWhirBatch.eqTab`, reused), WP-9b (`LvmM3FidBus`: the same weights over `E`).
-
 /-!
 # Weights, constants, blocks
-
 * `eqWG fs x`: `eqW` of the factor cells (`(1 + ζ_i, ζ_i)`) at `x`, one row per coordinate.
 * `bwG … κ q`: `eqW (ζ.drop κ) q` = (table entry of the low `s` bits) · (high part, from the list
   `hi` or computed); correct for any static choice of tables and high parts (`bwG_sound`).
@@ -1240,22 +1036,16 @@ section
 * `dG b`: `fp₀ · push_b + fp₁ · pull_b` at the evaluations (`dG_sound`, = `dval_eq`'s right side).
 * `ppFoldG`, `cFoldG`, `termG`: a table's term `ξ^{cur}·H + Σ_pp w·D + fp₂ Σ_c w·x_c`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.M3 Lvm.Loop Lvm.Loop.Build
-
 /-! ## `eqW` from factor cells -/
-
 /-- `eqW` of the factor cells `(1 + ζ_i, ζ_i)` at `x`. -/
 def eqWG (z o : Cell) : List (Cell × Cell) → Nat → BM Cell
   | [], _ => pure o
   | f :: fs, x => do
     let r ← eqWG z o fs (x / 2)
     mulAdd .E (if x % 2 = 1 then f.2 else f.1) r z
-
 /-- The factor cells of a point: `(1 + ζ_i, ζ_i)`. -/
 def facG : List Cell → BM (List (Cell × Cell))
   | [] => pure []
@@ -1263,15 +1053,11 @@ def facG : List Cell → BM (List (Cell × Cell))
     let f0 ← lin .E 0 1 c c
     let fs ← facG cs
     pure ((f0, c) :: fs)
-
 /-- Factor cells are `(1 + ζ_i, ζ_i)`. -/
 def FacOk (M : Mem) (fs : List (Cell × Cell)) : Prop := ∀ f ∈ fs, f.1.val M = 1 + f.2.val M
-
 section
 variable {c : Ctx} {M : Mem} {z o : Cell}
-
 theorem one_add_eq_sub (a : FE) : 1 + a = 1 - a := by rw [sub_eq_add_neg, CharTwo.neg_eq]
-
 theorem eqWG_sound (hz : z.val M = 0) (ho : o.val M = 1) :
     ∀ (fs : List (Cell × Cell)) (x : Nat), FacOk M fs →
       SoundG c M (eqWG z o fs x) fun r => r.val M = Loop.eqW (fs.map (·.2.val M)) x
@@ -1282,7 +1068,6 @@ theorem eqWG_sound (hz : z.val M = 0) (ho : o.val M = 1) :
         split
         · rfl
         · rw [hf f List.mem_cons_self, one_add_eq_sub]
-
 theorem facG_sound : ∀ cs : List Cell, SoundG c M (facG cs) fun fs => fs.map (·.2) = cs ∧ FacOk M fs
   | [] => soundG_pure ⟨rfl, fun _ h => absurd h List.not_mem_nil⟩
   | x :: cs => soundG_bind (soundG_aspec (QB.aspec_lin .E 0 1 x x)) fun f0 hf0 =>
@@ -1290,15 +1075,11 @@ theorem facG_sound : ∀ cs : List Cell, SoundG c M (facG cs) fun fs => fs.map (
         rcases List.mem_cons.mp hf with rfl | hf
         · rw [hf0.1, ofK_zero, ofK_one, zero_mul, add_zero, add_comm]
         · exact hfs.2 f hf⟩
-
 end
-
 /-! ## Block weights -/
-
 /-- The low `eq` table of level `κ` with `s` coordinates (QA2's `eqTab`). -/
 def lvlG (z o : Cell) (zeta : List Cell) (κ s : Nat) : BM Nat :=
   eqTab (fun i => zeta.getD (κ + i) z) z o false s
-
 /-- The tables of a static list of levels: `(κ, s, base)`. -/
 def lvlsG (z o : Cell) (zeta : List Cell) : List (Nat × Nat) → BM (List (Nat × Nat × Nat))
   | [] => pure []
@@ -1306,7 +1087,6 @@ def lvlsG (z o : Cell) (zeta : List Cell) : List (Nat × Nat) → BM (List (Nat 
     let b ← lvlG z o zeta κ s
     let r ← lvlsG z o zeta ls
     pure ((κ, s, b) :: r)
-
 /-- High parts `eqW (ζ.drop l) h` of a static list of prefixes. -/
 def hisG (z o : Cell) (facs : List (Cell × Cell)) : List (Nat × Nat) → BM (List ((Nat × Nat) × Cell))
   | [] => pure []
@@ -1314,13 +1094,11 @@ def hisG (z o : Cell) (facs : List (Cell × Cell)) : List (Nat × Nat) → BM (L
     let x ← eqWG z o (facs.drop l) h
     let r ← hisG z o facs ks
     pure (((l, h), x) :: r)
-
 /-- A high part: from the list, else computed. -/
 def hiG (z o : Cell) (facs : List (Cell × Cell)) (hi : List ((Nat × Nat) × Cell)) (l h : Nat) : BM Cell :=
   match hi.find? (fun e => decide (e.1 = (l, h))) with
   | some e => pure e.2
   | none => eqWG z o (facs.drop l) h
-
 /-- **The weight `eqW (ζ.drop κ) q`** of a block at level `κ`, prefix `q` (`D` coordinates). -/
 def bwG (z o : Cell) (facs : List (Cell × Cell)) (lt : List (Nat × Nat × Nat))
     (hi : List ((Nat × Nat) × Cell)) (D κ q : Nat) : BM Cell :=
@@ -1329,41 +1107,32 @@ def bwG (z o : Cell) (facs : List (Cell × Cell)) (lt : List (Nat × Nat × Nat)
     let h ← hiG z o facs hi (κ + e.2.1) (q / 2 ^ e.2.1)
     mulAdd .E h (ec (e.2.2 + q % 2 ^ e.2.1)) z
   | none => hiG z o facs hi κ q
-
 /-- The low point of level `κ` with `s` coordinates. -/
 def lowPt (ζ : List FE) (κ s : Nat) : List FE := (List.range s).map fun i => ζ.getD (κ + i) 0
-
 /-- What the level tables hold. -/
 def LvlOk (M : Mem) (ζ : List FE) (lt : List (Nat × Nat × Nat)) : Prop :=
   ∀ e ∈ lt, ∀ x < 2 ^ e.2.1, M.e (e.2.2 + x) = Loop.eqW (lowPt ζ e.1 e.2.1) x
-
 /-- What the high parts hold. -/
 def HiOk (M : Mem) (ζ : List FE) (hi : List ((Nat × Nat) × Cell)) : Prop :=
   ∀ e ∈ hi, e.2.val M = Loop.eqW (ζ.drop e.1.1) e.1.2
-
 theorem lowPt_eq {ζ : List FE} {κ s : Nat} (h : κ + s ≤ ζ.length) : lowPt ζ κ s = (ζ.drop κ).take s := by
   apply List.ext_getElem
   · simp [lowPt]; (clear * - s ζ κ h; omega)
   · intro i h1 h2
     simp only [lowPt, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop]
     rw [List.getD_eq_getElem _ _ (by simp [lowPt] at h1; (clear * - h h1; omega))]
-
 theorem eqW_split {ζ : List FE} {κ s : Nat} (h : κ + s ≤ ζ.length) (q : Nat) :
     Loop.eqW (ζ.drop κ) q = Loop.eqW (lowPt ζ κ s) (q % 2 ^ s) * Loop.eqW (ζ.drop (κ + s)) (q / 2 ^ s) := by
   have hl : (lowPt ζ κ s).length = s := by simp [lowPt]
   rw [show ζ.drop κ = lowPt ζ κ s ++ ζ.drop (κ + s) by
     rw [lowPt_eq h, ← List.drop_drop, List.take_append_drop], Build.eqW_append, hl]
-
 section
 variable {c : Ctx} {M : Mem} {z o : Cell}
-
 theorem facs_drop {facs : List (Cell × Cell)} {ζ : List FE} (hf : (facs.map (·.2)).map (·.val M) = ζ)
     (l : Nat) : (facs.drop l).map (·.2.val M) = ζ.drop l := by
   rw [← hf, List.map_map, List.map_drop]; rfl
-
 theorem facOk_drop {facs : List (Cell × Cell)} (hf : FacOk M facs) (l : Nat) : FacOk M (facs.drop l) :=
   fun f h => hf f (List.mem_of_mem_drop h)
-
 theorem hisG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Cell)} {ζ : List FE}
     (hf1 : (facs.map (·.2)).map (·.val M) = ζ) (hf2 : FacOk M facs) :
     ∀ ks : List (Nat × Nat), SoundG c M (hisG z o facs ks) fun hi => HiOk M ζ hi
@@ -1373,7 +1142,6 @@ theorem hisG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × C
         rcases List.mem_cons.mp he with rfl | he
         · rw [hx, facs_drop hf1]
         · exact hr e he
-
 theorem hiG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Cell)} {ζ : List FE}
     (hf1 : (facs.map (·.2)).map (·.val M) = ζ) (hf2 : FacOk M facs) {hi : List ((Nat × Nat) × Cell)}
     (hhi : HiOk M ζ hi) (l h : Nat) :
@@ -1387,7 +1155,6 @@ theorem hiG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Ce
     refine soundG_pure ?_
     rw [hhi e h2, h1]
   · exact soundG_mono (eqWG_sound hz ho _ h (facOk_drop hf2 l)) fun r hr => by rw [hr, facs_drop hf1]
-
 /-- **A block weight.** -/
 theorem bwG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Cell)} {ζ : List FE}
     (hf1 : (facs.map (·.2)).map (·.val M) = ζ) (hf2 : FacOk M facs) {hi : List ((Nat × Nat) × Cell)}
@@ -1405,12 +1172,9 @@ theorem bwG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Ce
     rw [hr.1, hh, hz, add_zero, Cell.val_E, hlt e h2 _ (Nat.mod_lt _ (by positivity)), h1.1,
       eqW_split (s := e.2.1) (by rw [← hD]; exact h1.2.2) q, mul_comm]
   · exact hiG_sound hz ho hf1 hf2 hhi κ q
-
 end
-
 section
 variable {c : Ctx} {M : Mem} {z o : Cell}
-
 theorem lvlsG_sound (hz : z.val M = 0) (hzE : z.ty = .E) (hoE : o.ty = .E) (ho : o.val M = 1)
     {zeta : List Cell} (hzeE : ∀ x ∈ zeta, x.ty = .E) {ζ : List FE} (hζ : vs M zeta = ζ) :
     ∀ ls : List (Nat × Nat), SoundG c M (lvlsG z o zeta ls) fun lt => LvlOk M ζ lt
@@ -1444,11 +1208,8 @@ theorem lvlsG_sound (hz : z.val M = 0) (hzE : z.ty = .E) (hoE : o.ty = .E) (ho :
     rw [show lvlG z o zeta κ s p = eqTab (fun i => zeta.getD (κ + i) z) z o false s p from rfl]
     rw [hlen] at h2
     rw [h2, eqKernelA_getD _ _ (by rw [hlen]; exact hx)]
-
 end
-
 /-! ## Leaf constants -/
-
 /-- The leaf-form constants of the table phase. -/
 structure TK where
   /-- `fp₀ + fp₁`. -/
@@ -1465,7 +1226,6 @@ structure TK where
   gs1 : Cell
   /-- Per separator: `F(β + eqα₀ sep)` and that `+ eqα₂ fp₀`. -/
   cs : List (FK × Cell × Cell)
-
 /-- `F·eqα_i`, `i < n` (`eqα_i` at `E` cell `eb + i`). -/
 def faG (z F : Cell) (eb : Nat) : Nat → BM (List Cell)
   | 0 => pure []
@@ -1473,7 +1233,6 @@ def faG (z F : Cell) (eb : Nat) : Nat → BM (List Cell)
     let l ← faG z F eb n
     let x ← mulAdd .E F (ec (eb + n)) z
     pure (l ++ [x])
-
 /-- The per-separator constants. -/
 def csG (fb fa0 gs0 : Cell) : List FK → BM (List (FK × Cell × Cell))
   | [] => pure []
@@ -1482,7 +1241,6 @@ def csG (fb fa0 gs0 : Cell) : List FK → BM (List (FK × Cell × Cell))
     let cs ← lin .E 1 0 cr gs0
     let r ← csG fb fa0 gs0 ks
     pure ((k, cr, cs) :: r)
-
 /-- **The constants** (`eqα_i` at `E` cell `eb + i`, `i < n`). -/
 def tkG (z fp0 fp1 be : Cell) (eb n : Nat) (seps : List FK) : BM TK := do
   let F ← lin .E 1 0 fp0 fp1
@@ -1494,7 +1252,6 @@ def tkG (z fp0 fp1 be : Cell) (eb n : Nat) (seps : List FK) : BM TK := do
   let gs1 ← mulAdd .E (ec (eb + 2)) fp1 z
   let cs ← csG fb (fa.getD 0 z) gs0 seps
   pure ⟨F, fb, fa, gr, gs0, gs1, cs⟩
-
 /-- What the constants hold. -/
 def TKOk (M : Mem) (z : Cell) (K : TK) (fp0 fp1 β : FE) (eqα : List FE) : Prop :=
   (∀ i, (K.fa.getD i z).val M = (fp0 + fp1) * eqα.getD i 0) ∧ K.fb.val M = (fp0 + fp1) * β ∧
@@ -1502,10 +1259,8 @@ def TKOk (M : Mem) (z : Cell) (K : TK) (fp0 fp1 β : FE) (eqα : List FE) : Prop
     K.gs1.val M = eqα.getD 2 0 * fp1 ∧
     ∀ e ∈ K.cs, e.2.1.val M = (fp0 + fp1) * (β + eqα.getD 0 0 * FE.ofK e.1) ∧
       e.2.2.val M = e.2.1.val M + eqα.getD 2 0 * fp0
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell}
-
 theorem faG_sound (hz : z.val M = 0) (F : Cell) (eb : Nat) : ∀ n,
     SoundG c M (faG z F eb n) fun l => l.length = n ∧ ∀ i < n, (l.getD i z).val M = F.val M * M.e (eb + i)
   | 0 => soundG_pure ⟨rfl, fun i h => absurd h (by (clear * - h; omega))⟩
@@ -1517,7 +1272,6 @@ theorem faG_sound (hz : z.val M = 0) (F : Cell) (eb : Nat) : ∀ n,
           · obtain rfl : i = n := by (clear * - hi h; omega)
             rw [List.getD_append_right _ _ _ _ (by (clear * - hl; omega)), hl.1, Nat.sub_self, List.getD_cons_zero,
               hx.1, hz, add_zero]; rfl⟩
-
 theorem csG_sound (fb fa0 gs0 : Cell) : ∀ ks : List FK,
     SoundG c M (csG fb fa0 gs0 ks) fun cs => ∀ e ∈ cs,
       e.2.1.val M = fb.val M + FE.ofK e.1 * fa0.val M ∧ e.2.2.val M = e.2.1.val M + gs0.val M
@@ -1530,7 +1284,6 @@ theorem csG_sound (fb fa0 gs0 : Cell) : ∀ ks : List FK,
             · rw [hcr.1, ofK_zero, add_zero]
             · rw [hcs.1, ofK_one, ofK_zero, one_mul, add_zero]
           · exact hr e he
-
 theorem tkG_sound (hz : z.val M = 0) (fp0 fp1 be : Cell) (eb n : Nat) (seps : List FK)
     {eqα : List FE} (hlen : eqα.length = n) (hn : 2 < n) (hα : ∀ i < n, M.e (eb + i) = eqα.getD i 0) :
     SoundG c M (tkG z fp0 fp1 be eb n seps) fun K =>
@@ -1560,11 +1313,8 @@ theorem tkG_sound (hz : z.val M = 0) (fp0 fp1 be : Cell) (eb n : Nat) (seps : Li
     refine ⟨?_, ?_⟩
     · rw [h1, hfb.1, hz, add_zero, hFv, hfa' 0]; ring
     · rw [h2, hgs0.1, Cell.val_E, he2, hz, add_zero]
-
 end
-
 /-! ## A static block's merged push/pull value -/
-
 /-- The separator constant of a block (from the list, else computed). -/
 def csepG (z : Cell) (K : TK) (sep : FK) (rd : Bool) : BM Cell :=
   match K.cs.find? (fun e => decide (e.1 = sep)) with
@@ -1572,30 +1322,24 @@ def csepG (z : Cell) (K : TK) (sep : FK) (rd : Bool) : BM Cell :=
   | none => do
     let cr ← lin .E sep 0 K.fb (K.fa.getD 0 z)
     if rd then pure cr else lin .E 1 0 cr K.gs0
-
 /-- `acc + Σ_l F·eqα_{3+l}·P_l`. -/
 def limbsG (z : Cell) (ev sc : Nat → Cell) (K : TK) : List (CPoly × Nat) → Cell → BM Cell
   | [], acc => pure acc
   | x :: rest, acc => polyAccS z ev sc (K.fa.getD (3 + x.2) z) acc x.1 >>= limbsG z ev sc K rest
-
 /-- **`fp₀ · push_b + fp₁ · pull_b`** at the evaluations. -/
 def dG (z : Cell) (ev sc : Nat → Cell) (K : TK) (b : SBlk) : BM Cell := do
   let c0 ← csepG z K b.key.sep b.rd
   let c1 ← polyAccS z ev sc (K.fa.getD 1 z) c0 b.key.addr
   let c2 ← limbsG z ev sc K b.key.val.zipIdx c1
   mulAdd .E (if b.rd then K.gr else K.gs1) (ev b.col) c2
-
 /-- The polynomials of a block's key. -/
 def keyPolys (k : Key) : List CPoly := k.addr :: k.val
-
 /-- Suffix-sum cells are right if a polynomial is geometric. -/
 def ScOk (M : Mem) (sc : Nat → Cell) (col : Nat → FE) (P : CPoly) : Prop :=
   (geoMatch P).isSome = true → ∀ k ≤ 64, (sc k).val M = Sv col k
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell} {ev sc : Nat → Cell} {col : Nat → FE}
   {K : TK} {fp0 fp1 β : FE} {eqα : List FE}
-
 theorem csepG_sound (hz : z.val M = 0) (hK : TKOk M z K fp0 fp1 β eqα) (sep : FK) (rd : Bool) :
     SoundG c M (csepG z K sep rd) fun r => r.val M =
       (fp0 + fp1) * (β + eqα.getD 0 0 * FE.ofK sep) + (if rd then 0 else eqα.getD 2 0 * fp0) := by
@@ -1618,7 +1362,6 @@ theorem csepG_sound (hz : z.val M = 0) (hK : TKOk M z K fp0 fp1 β eqα) (sep : 
     · exact soundG_mono (soundG_aspec (QB.aspec_lin .E 1 0 cr K.gs0)) fun r hr => by
         rw [hr.1, hcv, hgs0, ofK_one, ofK_zero, one_mul, add_zero]; rfl
     · exact soundG_pure (by rw [hcv]; simp)
-
 theorem limbsG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK : TKOk M z K fp0 fp1 β eqα) :
     ∀ (L : List (CPoly × Nat)) (acc : Cell), (∀ x ∈ L, ScOk M sc col x.1) →
       SoundG c M (limbsG z ev sc K L acc) fun r => r.val M =
@@ -1627,7 +1370,6 @@ theorem limbsG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK 
   | x :: rest, acc, hsc => soundG_bind (polyAccS_sound hz hev _ acc x.1 (hsc x List.mem_cons_self))
       fun a ha => soundG_mono (limbsG_sound hz hev hK rest a fun y hy => hsc y (List.mem_cons_of_mem _ hy))
         fun r hr => by rw [hr, ha, hK.1, List.map_cons, sumE_cons]; ring
-
 theorem dG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK : TKOk M z K fp0 fp1 β eqα)
     (b : SBlk) (hsc : ∀ P ∈ keyPolys b.key, ScOk M sc col P) :
     SoundG c M (dG z ev sc K b) fun r => r.val M =
@@ -1650,11 +1392,8 @@ theorem dG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK : TK
   cases hb : b.rd
   · simp only [Bool.false_eq_true, ite_false, hK.2.2.2.2.1]; ring
   · simp only [ite_true, hK.2.2.1]; ring
-
 end
-
 /-! ## A table's term -/
-
 /-- `acc + Σ w · D_b` over a table's stacked push/pull blocks with their weight cells. -/
 def ppFoldG (z : Cell) (ev sc : Nat → Cell) (K : TK) : List ((SBlk × Nat) × Cell) → Cell → BM Cell
   | [], acc => pure acc
@@ -1662,26 +1401,21 @@ def ppFoldG (z : Cell) (ev sc : Nat → Cell) (K : TK) : List ((SBlk × Nat) × 
     let d ← dG z ev sc K x.1.1
     let a ← mulAdd .E x.2 d acc
     ppFoldG z ev sc K rest a
-
 /-- `acc + Σ w · x_c` over a table's stacked count blocks. -/
 def cFoldG (ev : Nat → Cell) : List (((Nat × Nat × Nat) × Nat) × Cell) → Cell → BM Cell
   | [], acc => pure acc
   | x :: rest, acc => do
     let a ← mulAdd .E x.2 (ev x.1.1.2.2) acc
     cFoldG ev rest a
-
 /-- The key polynomials of a table's push/pull blocks and its constraints. -/
 def tPolys (cons : List CPoly) (Lpp : List ((SBlk × Nat) × Cell)) : List CPoly :=
   cons ++ Lpp.flatMap fun x => keyPolys x.1.1.key
-
 /-- Whether a table needs suffix-sum cells. -/
 def needS (cons : List CPoly) (Lpp : List ((SBlk × Nat) × Cell)) : Bool :=
   (tPolys cons Lpp).any fun P => (geoMatch P).isSome
-
 /-- The suffix-sum cells of a table, if it needs them. -/
 def scG (z : Cell) (ev : List Cell) (b : Bool) : BM (List Cell) :=
   if b then sufG z (fun i => ev.getD i z) 64 else pure []
-
 /-- **A table's term**: `X · H + Σ_pp w·D + fp₂ · Σ_c w·x_c` (`H` the constraints' Horner sum). -/
 def termG (z xi X fp2 : Cell) (K : TK) (cons : List CPoly) (ev : List Cell)
     (Lpp : List ((SBlk × Nat) × Cell)) (Lc : List (((Nat × Nat × Nat) × Nat) × Cell)) : BM Cell := do
@@ -1691,11 +1425,9 @@ def termG (z xi X fp2 : Cell) (K : TK) (cons : List CPoly) (ev : List Cell)
   let a ← ppFoldG z (fun i => ev.getD i z) (fun k => sc.getD k z) K Lpp sm
   let cc ← cFoldG (fun i => ev.getD i z) Lc z
   mulAdd .E fp2 cc a
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell} {ev sc : Nat → Cell} {col : Nat → FE}
   {K : TK} {fp0 fp1 β : FE} {eqα : List FE}
-
 theorem ppFoldG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK : TKOk M z K fp0 fp1 β eqα) :
     ∀ (L : List ((SBlk × Nat) × Cell)) (acc : Cell), (∀ x ∈ L, ∀ P ∈ keyPolys x.1.1.key, ScOk M sc col P) →
       SoundG c M (ppFoldG z ev sc K L acc) fun r => r.val M = acc.val M + sumE (L.map fun x =>
@@ -1705,7 +1437,6 @@ theorem ppFoldG_sound (hz : z.val M = 0) (hev : ∀ i, (ev i).val M = col i) (hK
       soundG_bind (soundG_aspec (QB.aspec_mulAdd .E x.2 d acc)) fun a ha =>
         soundG_mono (ppFoldG_sound hz hev hK rest a fun y hy => hsc y (List.mem_cons_of_mem _ hy))
           fun r hr => by rw [hr, ha.1, hd, List.map_cons, sumE_cons]; ring
-
 theorem cFoldG_sound (hev : ∀ i, (ev i).val M = col i) :
     ∀ (L : List (((Nat × Nat × Nat) × Nat) × Cell)) (acc : Cell),
       SoundG c M (cFoldG ev L acc) fun r => r.val M = acc.val M + sumE (L.map fun x => x.2.val M * col x.1.1.2.2)
@@ -1713,7 +1444,6 @@ theorem cFoldG_sound (hev : ∀ i, (ev i).val M = col i) :
   | x :: rest, acc => soundG_bind (soundG_aspec (QB.aspec_mulAdd .E x.2 (ev x.1.1.2.2) acc)) fun a ha =>
       soundG_mono (cFoldG_sound hev rest a) fun r hr => by
         rw [hr, ha.1, hev, List.map_cons, sumE_cons]; ring
-
 theorem termG_sound (hz : z.val M = 0) (hzE : z.ty = .E) (hK : TKOk M z K fp0 fp1 β eqα)
     (xi X fp2 : Cell) (cons : List CPoly) (ev : List Cell) (Lpp : List ((SBlk × Nat) × Cell))
     (Lc : List (((Nat × Nat × Nat) × Nat) × Cell)) :
@@ -1748,37 +1478,26 @@ theorem termG_sound (hz : z.val M = 0) (hzE : z.ty = .E) (hK : TKOk M z K fp0 fp
     refine soundG_bind (cFoldG_sound hev Lc z) fun cc hcc => ?_
     refine soundG_mono (soundG_aspec (QB.aspec_mulAdd .E fp2 cc a)) fun r hr => ?_
     rw [hr.1, hcc, ha, hsm.1, hH, hz]; ring
-
 end
-
 end Lvm.Har
 end
--- ===== end of `LvmQAsmArith2TabW` =====
-
 /-!
 # Phase 3: the table sumcheck (`tabPh`)
-
 `tabG S R P z o g bc` for the shapes `S` of the sumcheck tables, `R` rounds, start position `P`,
 phase 2's cells `bc`: ξ (a load), `ξ^k` for the largest constraint count, `ξ^{cur_j}` per table and
 `fp = ξ^{nC..nC+2}`, `eqα` (QA2's `eqTab`), the leaf constants, the block weights of both stackings,
 the totals and the target, the rounds (`scRunP4`), the table weights (`tableW`), the evaluations
 (loads), each table's term (`termG`), the final check (`tableFinal`). Output per table: its point cells
 (`point.take τ`) and its evaluation cells.
-
 **`tabG_replays`**: with `m.tables pub` the executable tables of `st` and `bus = busFinalR st ⟨…⟩` on
 phase 2's values, wherever `tabG (st.map Tab.shape) …` holds and asserts (gate on), `F`'s table phase
 keeps `ok`, ends at `tabEnd`, and its evaluations are the output cells' values. **`tabClaims`**: the
 committed columns' claims as `CClaim`s, `= tableClaimsR st evals` (`tabClaims_val`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.M3 Lvm.Loop Lvm.Loop.Build
-
 /-! ## Helper gadgets -/
-
 /-- `ξ^0 … ξ^n`. -/
 def powsG (z o xi : Cell) : Nat → BM (List Cell)
   | 0 => pure [o]
@@ -1786,7 +1505,6 @@ def powsG (z o xi : Cell) : Nat → BM (List Cell)
     let l ← powsG z o xi n
     let x ← mulAdd .E (l.getD n o) xi z
     pure (l ++ [x])
-
 /-- `X, X·ξ^{n₀}, X·ξ^{n₀+n₁}, …` (`ξ^n` from the powers `pw`). -/
 def curG (z o : Cell) (pw : List Cell) : List Nat → Cell → BM (List Cell)
   | [], X => pure [X]
@@ -1794,14 +1512,12 @@ def curG (z o : Cell) (pw : List Cell) : List Nat → Cell → BM (List Cell)
     let X' ← mulAdd .E X (pw.getD n o) z
     let r ← curG z o pw ns X'
     pure (X :: r)
-
 /-- `Σ w`. -/
 def sumG (z : Cell) : List Cell → BM Cell
   | [] => pure z
   | w :: ws => do
     let r ← sumG z ws
     lin .E 1 0 r w
-
 /-- The weights of blocks `(κ, off)`. -/
 def bwsG (z o : Cell) (facs : List (Cell × Cell)) (lt : List (Nat × Nat × Nat))
     (hi : List ((Nat × Nat) × Cell)) (D : Nat) : List (Nat × Nat) → BM (List Cell)
@@ -1810,7 +1526,6 @@ def bwsG (z o : Cell) (facs : List (Cell × Cell)) (lt : List (Nat × Nat × Nat
     let w ← bwG z o facs lt hi D b.1 (b.2 >>> b.1)
     let r ← bwsG z o facs lt hi D bs
     pure (w :: r)
-
 /-- Each table's evaluations, `3` lanes per scalar from lane `a`. -/
 def evLoads (a : Nat) : List Nat → BM (List (List Cell))
   | [] => pure []
@@ -1818,13 +1533,10 @@ def evLoads (a : Nat) : List Nat → BM (List (List Cell))
     let e ← ldEs a 3 w
     let r ← evLoads (a + 3 * w) ws
     pure (e :: r)
-
 /-- The prefix sums. -/
 def pre (l : List Nat) (j : Nat) : Nat := (l.take j).sum
-
 section
 variable {c : Ctx} {M : Mem} {z o : Cell}
-
 theorem powsG_sound (hz : z.val M = 0) (ho : o.val M = 1) (xi : Cell) : ∀ n,
     SoundG c M (powsG z o xi n) fun l => l.length = n + 1 ∧ ∀ i ≤ n, (l.getD i o).val M = xi.val M ^ i
   | 0 => soundG_pure ⟨rfl, fun i hi => by rw [show i = 0 by (clear * - hi; omega)]; simp [ho]⟩
@@ -1836,7 +1548,6 @@ theorem powsG_sound (hz : z.val M = 0) (ho : o.val M = 1) (xi : Cell) : ∀ n,
           · obtain rfl : i = n + 1 := by (clear * - hi h; omega)
             rw [List.getD_append_right _ _ _ _ (by (clear * - hl; omega)), hl.1, Nat.sub_self, List.getD_cons_zero,
               hx.1, hl.2 n le_rfl, hz, add_zero, pow_succ]⟩
-
 theorem curG_sound (hz : z.val M = 0) {pw : List Cell} {ξ : FE} :
     ∀ (ns : List Nat) (X : Cell), (∀ n ∈ ns, (pw.getD n o).val M = ξ ^ n) →
       SoundG c M (curG z o pw ns X) fun l =>
@@ -1852,7 +1563,6 @@ theorem curG_sound (hz : z.val M = 0) {pw : List Cell} {ξ : FE} :
           rw [hr.2 j (by simpa using hj), hX.1, hpw n List.mem_cons_self, hz, add_zero]
           simp only [pre, List.take_succ_cons, List.sum_cons, pow_add]
           ring⟩
-
 theorem sumG_sound (hz : z.val M = 0) : ∀ ws : List Cell,
     SoundG c M (sumG z ws) fun r => r.val M = sumE (vs M ws)
   | [] => soundG_pure (by rw [hz]; rfl)
@@ -1860,7 +1570,6 @@ theorem sumG_sound (hz : z.val M = 0) : ∀ ws : List Cell,
       soundG_mono (soundG_aspec (QB.aspec_lin .E 1 0 r w)) fun x hx => by
         rw [hx.1, hr, ofK_one, ofK_zero, one_mul, add_zero]
         simp only [vs, List.map_cons, sumE_cons]; ring
-
 theorem bwsG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × Cell)} {ζ : List FE}
     (hf1 : (facs.map (·.2)).map (·.val M) = ζ) (hf2 : FacOk M facs) {hi : List ((Nat × Nat) × Cell)}
     (hhi : HiOk M ζ hi) {lt : List (Nat × Nat × Nat)} (hlt : LvlOk M ζ lt) {D : Nat} (hD : D = ζ.length) :
@@ -1870,7 +1579,6 @@ theorem bwsG_sound (hz : z.val M = 0) (ho : o.val M = 1) {facs : List (Cell × C
   | b :: bs => soundG_bind (bwG_sound hz ho hf1 hf2 hhi hlt hD b.1 (b.2 >>> b.1)) fun w hw =>
       soundG_bind (bwsG_sound hz ho hf1 hf2 hhi hlt hD bs) fun r hr => soundG_pure (by
         rw [vs, List.map_cons, List.map_cons, ← vs, hr, hw, blockWeight_eqW])
-
 theorem evLoads_sound {sig : ByteArray} {T : Nat} (hS : Q1.Streamed M sig T) :
     ∀ (ws : List Nat) (a : Nat), 8 * (a + 3 * ws.sum) ≤ 8 * T →
       SoundG c M (evLoads a ws) fun es => es.length = ws.length ∧
@@ -1887,11 +1595,8 @@ theorem evLoads_sound {sig : ByteArray} {T : Nat} (hS : Q1.Streamed M sig T) :
             rw [hr.2 j (by simpa using hj)]
             simp only [pre, List.take_succ_cons, List.sum_cons]
             congr 1; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)⟩
-
 end
-
 /-! ## The terms of all tables -/
-
 /-- Each table's term (`termG`), table `j` with its stacked blocks. -/
 def termsG (z xi fp2 : Cell) (K : TK) (Xs : List Cell) (evs : List (List Cell))
     (Lpp : List ((SBlk × Nat) × Cell)) (Lc : List (((Nat × Nat × Nat) × Nat) × Cell)) :
@@ -1902,7 +1607,6 @@ def termsG (z xi fp2 : Cell) (K : TK) (Xs : List Cell) (evs : List (List Cell))
       (Lpp.filter fun y => y.1.1.tab == tj.2) (Lc.filter fun y => y.1.1.1 == tj.2)
     let r ← termsG z xi fp2 K Xs evs Lpp Lc rest
     pure (x :: r)
-
 /-- The value `termG` computes for table `(t, j)`. -/
 def termVal (M : Mem) (xi X fp2 : Cell) (fp0 fp1 β : FE) (eqα : List FE) (cons : List CPoly)
     (ev : List Cell) (Lpp : List ((SBlk × Nat) × Cell)) (Lc : List (((Nat × Nat × Nat) × Nat) × Cell)) : FE :=
@@ -1910,10 +1614,8 @@ def termVal (M : Mem) (xi X fp2 : Cell) (fp0 fp1 β : FE) (eqα : List FE) (cons
     sumE (Lpp.map fun x => x.2.val M * (fp0 * (fPush eqα β x.1.1).form.value ((vs M ev).getD · 0) +
       fp1 * (fPull eqα β x.1.1).form.value ((vs M ev).getD · 0))) +
     fp2.val M * sumE (Lc.map fun x => x.2.val M * (vs M ev).getD x.1.1.2.2 0)
-
 section
 variable {c : Ctx} {M : Mem} {z : Cell}
-
 theorem termsG_sound (hz : z.val M = 0) (hzE : z.ty = .E) {K : TK} {fp0 fp1 β : FE} {eqα : List FE}
     (hK : TKOk M z K fp0 fp1 β eqα) (xi fp2 : Cell) (Xs : List Cell) (evs : List (List Cell))
     (Lpp : List ((SBlk × Nat) × Cell)) (Lc : List (((Nat × Nat × Nat) × Nat) × Cell)) :
@@ -1924,47 +1626,35 @@ theorem termsG_sound (hz : z.val M = 0) (hzE : z.ty = .E) {K : TK} {fp0 fp1 β :
   | tj :: rest => soundG_bind (termG_sound hz hzE hK xi _ fp2 tj.1.cons _ _ _) fun x hx =>
       soundG_bind (termsG_sound hz hzE hK xi fp2 Xs evs Lpp Lc rest) fun r hr => soundG_pure (by
         rw [vs, List.map_cons, List.map_cons, ← vs, hr, hx]; rfl)
-
 end
-
 /-! ## The static plan of the weights -/
-
 /-- The separators of the shapes' keys. -/
 def sepsOf (S : List TShape) : List FK := ((ppBlocks S).map (·.key.sep)).eraseDups
-
 /-- Every stacked block of both sides: (height, offset). -/
 def allKO (S : List TShape) : List (Nat × Nat) :=
   (ppS S).map (fun bo => (bo.1.κ, bo.2)) ++ (cS S).map (fun bo => (bo.1.2.1, bo.2))
-
 /-- The rows of a level with `s` table coordinates: table, products, high parts. -/
 def costS (D κ s : Nat) (qs : List Nat) : Nat :=
   (if s = 0 then 0 else 2 * 2 ^ s + qs.length) + (qs.map (· / 2 ^ s)).eraseDups.length * (D - κ - s)
-
 /-- The cheapest `s` of a level. -/
 def bestS (D κ : Nat) (qs : List Nat) : Nat :=
   (List.range (D - κ + 1)).foldl (fun b s => if costS D κ s qs < costS D κ b qs then s else b) 0
-
 /-- The levels' table sizes. -/
 def planLv (D : Nat) (ko : List (Nat × Nat)) : List (Nat × Nat) :=
   (ko.map (·.1)).eraseDups.map fun κ => (κ, bestS D κ ((ko.filter (·.1 == κ)).map fun x => x.2 >>> κ))
-
 /-- The high parts the blocks use. -/
 def planHi (D : Nat) (lv : List (Nat × Nat)) (ko : List (Nat × Nat)) : List (Nat × Nat) :=
   (ko.map fun x =>
     let s := ((lv.find? (·.1 == x.1)).map (·.2)).getD 0
     if s ≠ 0 ∧ x.1 + s ≤ D then (x.1 + s, (x.2 >>> x.1) / 2 ^ s) else (x.1, x.2 >>> x.1)).eraseDups
-
 /-! ## The table phase's gadget -/
-
 /-- The rounds, with the pointer of their first cell. -/
 def scP (R L₀ : Nat) (tgt : Cell) : BM (Cell × Nat) := do
   let q ← getPtr
   let fin ← QB.scRunP4 (binParts R) L₀ tgt
   pure (fin, q.e)
-
 /-- Round `i`'s challenge cell of a run from `qe`. -/
 def chC (qe i : Nat) : Cell := ec (qe + 1 + 8 * i + 3)
-
 /-- **Phase 3's gadget.** -/
 def tabG (S : List TShape) (R P : Nat) (z o g : Cell) (bc : BusC) : BM (List (List Cell × List Cell)) := do
   let xi ← ldE ((P + 40) / 8)
@@ -1995,15 +1685,11 @@ def tabG (S : List TShape) (R P : Nat) (z o g : Cell) (bc : BusC) : BM (List (Li
   let terms ← termsG z xi fp2 K Xs evs ((ppS S).zip wpp) ((cS S).zip wc) S.zipIdx
   QB.tableFinal z g r.1 ws terms
   pure ((S.zip evs).map fun x => (((List.range R).map (chC r.2)).reverse.take x.1.τ, x.2))
-
 /-- The position after phase 3. -/
 def tabEnd (S : List TShape) (R P : Nat) : Nat := P + 72 + 144 * R + 24 * (S.map (·.cols.length)).sum
-
 /-! ## Soundness -/
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem eqTab_sound {z o : Cell} (hz : z.val M = 0) (hzE : z.ty = .E) (hoE : o.ty = .E) (ho : o.val M = 1)
     {al : List Cell} (halE : ∀ x ∈ al, x.ty = .E) {alphas : List FE} (hal : vs M al = alphas) :
     SoundG c M (eqTab (fun i => al.getD i z) z o false al.length) fun eb =>
@@ -2025,7 +1711,6 @@ theorem eqTab_sound {z o : Cell} (hz : z.val M = 0) (hzE : z.ty = .E) (hoE : o.t
   simp only [Bool.false_eq_true, ite_false] at this
   rw [this, eqKernelA_getD _ _ hx, List.getD_eq_getElem?_getD, eqKernel_get? _ _ hx]
   rfl
-
 theorem scP_sound (hS : Q1.Streamed M sig T) (R L₀ : Nat) (tgt : Cell) (hT : L₀ + 18 * R ≤ T) :
     SoundG c M (scP R L₀ tgt) fun r => ∀ s : RS, s.msg = 0 → s.ent = 8 * L₀ →
       r.1.val M = (sumcheck (tgt.val M) 4 (List.replicate R none) sig s).1.2 ∧
@@ -2038,7 +1723,6 @@ theorem scP_sound (hS : Q1.Streamed M sig T) (R L₀ : Nat) (tgt : Cell) (hT : L
     rw [nRounds_binParts] at h2; exact hS j (by (clear * - hT h2; omega)))
   rw [nRounds_binParts] at this
   exact ⟨this.1, fun i hi => this.2 i hi⟩
-
 theorem tableW_sound {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (e ch : Nat → Cell) (R : Nat)
     (hs : List Nat) (eqPt : List FE) (he : ∀ k, (e k).val M = eqPt.getD k 0) :
     SoundG c M (QB.tableW z o e ch R hs) fun ws => ∀ chs : List FE, chs.length = R →
@@ -2046,17 +1730,13 @@ theorem tableW_sound {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (e ch : 
   intro p hH _ chs hl hch
   subst hl
   exact QB.tableW_eq hz ho e ch hs eqPt chs (fun k _ => he k) hch p hH
-
 theorem tableFinal_sound {z g claim : Cell} (hz : z.val M = 0) (hg : g.val M = 1) (ws ts : List Cell) :
     SoundG c M (QB.tableFinal z g claim ws ts) fun _ =>
       (QB.finalOf (vs M ws) (vs M ts) 0 == claim.val M) = true :=
   fun p hH hA => (QB.tableFinal_check hz hg ws ts p hH).mp hA
-
 end
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem termsAt_getD (v : Nat → FE) (cp fp pt : List FE) (d : TRow) : ∀ (rows : List TRow) (cur o j : Nat),
     j < rows.length →
     (termsAt v cp fp pt rows cur o).getD j 0 =
@@ -2073,12 +1753,10 @@ theorem termsAt_getD (v : Nat → FE) (cp fp pt : List FE) (d : TRow) : ∀ (row
           cur + (r.1.nConstraints + (List.take j (List.map (fun x => x.1.nConstraints) rest)).sum) by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega),
         show o + 24 * r.1.width + 24 * (List.take j (List.map (fun x => x.1.width) rest)).sum =
           o + 24 * (r.1.width + (List.take j (List.map (fun x => x.1.width) rest)).sum) by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
-
 theorem termsAt_length (v : Nat → FE) (cp fp pt : List FE) : ∀ (rows : List TRow) (cur o : Nat),
     (termsAt v cp fp pt rows cur o).length = rows.length
   | [], _, _ => rfl
   | r :: rest, cur, o => by simp [termsAt, termsAt_length v cp fp pt rest]
-
 theorem evsAt_getD (v : Nat → FE) (pt : List FE) (d : TRow) : ∀ (rows : List TRow) (o j : Nat),
     j < rows.length →
     (evsAt v pt rows o).getD j ([], []) =
@@ -2092,12 +1770,10 @@ theorem evsAt_getD (v : Nat → FE) (pt : List FE) (d : TRow) : ∀ (rows : List
       rw [evsAt_getD v pt d rest _ j (by simpa using h)]
       simp only [pre, List.map_cons, List.take_succ_cons, List.sum_cons]
       congr 2; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-
 theorem evsAt_length (v : Nat → FE) (pt : List FE) : ∀ (rows : List TRow) (o : Nat),
     (evsAt v pt rows o).length = rows.length
   | [], _ => rfl
   | r :: rest, o => by simp [evsAt, evsAt_length v pt rest]
-
 theorem sumE_zip_filter {M : Mem} {α : Type} (W : α → FE) (q : α → Bool) (f : α → FE) :
     ∀ (l : List α) (ws : List Cell), vs M ws = l.map W →
       sumE (((l.zip ws).filter fun y => q y.1).map fun y => y.2.val M * f y.1) =
@@ -2109,21 +1785,17 @@ theorem sumE_zip_filter {M : Mem} {α : Type} (W : α → FE) (q : α → Bool) 
     have ih := sumE_zip_filter W q f l ws h.2
     simp only [List.zip_cons_cons, List.filter_cons]
     split <;> simp only [List.map_cons, sumE_cons, ih, h.1]
-
 theorem pre_add_le (l : List Nat) {j : Nat} (hj : j < l.length) : pre l j + l.getD j 0 ≤ l.sum := by
   rw [pre, List.getD_eq_getElem _ _ hj, ← List.sum_take_succ, ← List.sum_take_add_sum_drop l (j + 1)]
   (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - j l; omega))
-
 theorem take_drop_take {α : Type} (l : List α) {m c n : Nat} (h : c + n ≤ m) :
     ((l.take m).drop c).take n = (l.drop c).take n := by
   rw [List.drop_take, List.take_take, Nat.min_eq_left (by (clear * - n m c h; omega))]
-
 theorem sumE_W2 {α : Type} (W f g : α → FE) (A B : FE) (l : List α) :
     sumE (l.map fun x => W x * (A * f x + B * g x)) =
       A * sumE (l.map fun x => W x * f x) + B * sumE (l.map fun x => W x * g x) := by
   rw [← sumE_map_mul, ← sumE_map_mul, ← sumE_map_add]
   exact congrArg sumE (List.map_congr_left fun x _ => by ring)
-
 theorem le_foldl_max : ∀ (l : List Nat) (a : Nat), a ≤ l.foldl max a ∧ ∀ n ∈ l, n ≤ l.foldl max a
   | [], a => ⟨le_rfl, fun _ h => absurd h List.not_mem_nil⟩
   | x :: l, a => by
@@ -2132,7 +1804,6 @@ theorem le_foldl_max : ∀ (l : List Nat) (a : Nat), a ≤ l.foldl max a ∧ ∀
     rcases List.mem_cons.mp hn with rfl | hn
     · exact le_trans (le_max_right a n) h1
     · exact h2 n hn
-
 /-- **Phase 3, soundness of the gadget.** -/
 theorem tabG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0) (ho : o.val M = 1)
     (hg : g.val M = 1) (hzE : z.ty = .E) (hoE : o.ty = .E) (p : Params) (m : M3) (pub : Pub)
@@ -2337,19 +2008,14 @@ theorem tabG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0) 
       simp only [vs, List.map_take, List.map_reverse, List.map_map, Function.comp_def]
       rw [hch]
       simp [hS', Tab.shape, nativeTable]
-
 end
-
 /-! ## The headline -/
-
 /-- What phase 3 hands on: `F`'s evaluations are the output cells' values, per table its point cells
 (`point.take τ`) and its evaluation cells. -/
 def TabR (M : Mem) (evals : List (List FE × List FE)) (out : List (List Cell × List Cell)) : Prop :=
   evals = out.map fun x => (vs M x.1, vs M x.2)
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 /-- **Phase 3 replayed** (soundness direction): with `m.tables pub` the executable tables of the sumcheck
 tables `st` of `tabs` and `bus = busFinalR st ⟨…⟩` on the values of phase 2's cells, wherever
 `tabG (st.map Tab.shape) …` holds and asserts (gate on), `F`'s table phase from any state at position
@@ -2369,18 +2035,13 @@ theorem tabG_replays (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0
       (tabEnd ((sumcheckTabs tabs).map Tab.shape) p.tableRounds P) (TabR M) :=
   fun hok s hs hsok => soundG_ok (tabG_sound hS hz ho hg hzE hoE p m pub tabs hm bc hal hbe hpt hvals
     hal2 halE hptE bus hbus hP hT) hok s hs hsok
-
 end
-
 /-- Phase 3's start at `P20`/`P8`: right after phase 2. -/
 def tabPos (p : Params) : Nat := busEnd p (busPos p)
-
 theorem tabPos_mod_P20 : tabPos P20 % 8 = 0 := by decide
 theorem tabPos_mod_P8 : tabPos P8 % 8 = 0 := by decide
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 /-- **Phase 3 at `P20`** (from `tabPos P20`, right after phase 2). -/
 theorem tabG_replays_P20 (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0)
     (ho : o.val M = 1) (hg : g.val M = 1) (hzE : z.ty = .E) (hoE : o.ty = .E) (m : M3) (pub : Pub)
@@ -2397,7 +2058,6 @@ theorem tabG_replays_P20 (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M
       (tabEnd ((sumcheckTabs tabs).map Tab.shape) P20.tableRounds (tabPos P20)) (TabR M) :=
   tabG_replays hS hz ho hg hzE hoE P20 m pub tabs hm bc hal hbe hpt hvals hal2 halE hptE bus hbus
     tabPos_mod_P20 hT ptr
-
 /-- **Phase 3 at `P8`.** -/
 theorem tabG_replays_P8 (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0)
     (ho : o.val M = 1) (hg : g.val M = 1) (hzE : z.ty = .E) (hoE : o.ty = .E) (m : M3) (pub : Pub)
@@ -2414,18 +2074,14 @@ theorem tabG_replays_P8 (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M 
       (tabEnd ((sumcheckTabs tabs).map Tab.shape) P8.tableRounds (tabPos P8)) (TabR M) :=
   tabG_replays hS hz ho hg hzE hoE P8 m pub tabs hm bc hal hbe hpt hvals hal2 halE hptE bus hbus
     tabPos_mod_P8 hT ptr
-
 end
-
 /-! ## The committed columns' claims as cells -/
-
 /-- **The tables' committed-column claims** as `CClaim`s: per table, each committed column's
 evaluation cell at the table's point cells, on its commitment, block `⟨τ, off⟩`. -/
 def tabClaims (S : List TShape) (out : List (List Cell × List Cell)) (z : Cell) : List CClaim :=
   (S.zip out).flatMap fun x => x.1.cols.zipIdx.filterMap fun ci => match ci.1 with
     | some (rec, off) => some ⟨if rec then .crec else .main, .point ⟨x.1.τ, off⟩ x.2.1, x.2.2.getD ci.2 z⟩
     | none => none
-
 /-- **The claims' values are `F`'s** (`tableClaimsR` on the evaluations phase 3 returns). -/
 theorem tabClaims_val {M : Mem} {z : Cell} (hz : z.val M = 0) (st : List Tab)
     (out : List (List Cell × List Cell)) :
@@ -2449,5 +2105,4 @@ theorem tabClaims_val {M : Mem} {z : Cell} (hz : z.val M = 0) (st : List Tab)
     simp only [vs, List.getD_eq_getElem?_getD, List.getElem?_map]
     cases x.2.2[i]? <;> simp [hz]
   | fix f ev => rfl
-
 end Lvm.Har

@@ -1,23 +1,17 @@
--- New for lvm6 (WP LAY): `Φ_Q`'s class table (PHI-decision R3), its start-up guard, and the cost model `phiCost`
--- that CD-8 v2 (`PhiBudget`) bounded (v4 bounds the entries only).
 import Lvm6LayI
 import Lvm6TyProg
 import Std.Data.HashMap
 import Std.Data.HashSet
-
 /-!
 # The class table of `Φ_Q` and its cost
-
 `Φ_Q(pt) = Σ_e c_e·eq(pt, o + 4(x + 2^20·y))` (`PhiQFE`). With the instance layout (`Lvm6LayI`) the entries of a
 class's instances repeat: instance `j` of a class with geometry `g` holds the entries
 `(o, g.xb + j·2^a + i, y, c)` of one **template** `(o, i, d, w, c)`, where `y` is
 * `d = 0`: `g.yb + j·2^b + w` (a word of the same instance),
 * `d = 1`: `g.yb + (j − 1)·2^b + w` (a word of the previous instance; no entry at `j = 0`),
 * `d = 2`: `w` (a fixed word: the constant `1`, the gate).
-
 Since `xb`, `yb` are aligned (`CGeom.okB`), `eq(pt, idx)` factors into the low bits (`i`, `w`), the instance bits
 (`j`) and the high bits, so a class costs one pass over its template plus `O(n)` for `Σ_j eq(x_j)·eq(y_j)`.
-
 * **`PhiCls`**: the classes (geometry and template) and the remaining entries `rest`; `PhiCls.ents` the expansion.
 * **`mkCls es geo wb`**: the table of the entries `es` (merged by `(o, x, y)`): per class the template is every key
   present in a majority of its instances, the instances lacking a template key get a correcting entry in `rest`
@@ -28,7 +22,6 @@ Since `xb`, `yb` are aligned (`CGeom.okB`), `eq(pt, idx)` factors into the low b
 * **`phiCost T`**: the products of the class evaluator on `T` (PHI-decision §1–§2: R1's cover form with twin
   merging, R2's affine `W` rule, R3's templates); CD-8 bounds it. Calibrated against the Python model of the
   same rules on the exported table (LAY.md).
-
 **LAY3 (PHI-decision v2, levers A2 and A3).**
 * **Aligned externals** (`d = 3`): a template entry reading the word `w + j·2^s` of instance `j` (`w`'s bits
   `[s, s + ⌈log₂ n⌉)` zero), so `Σ_j eq(x_mid, j)·eq(y_[s, s+⌈log₂ n⌉), j)` is one more sum per class and stride
@@ -44,13 +37,9 @@ Since `xb`, `yb` are aligned (`CGeom.okB`), `eq(pt, idx)` factors into the low b
   `mkCls … loops` finds the templates (an entry at iteration 0, its strides from the unit steps of each
   dimension, every iteration present with the same coefficient); every other entry of a loop's slots is `rest`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Phi
-
 open Lvm Lvm.Loop Lvm.Typed Lvm6.LayI
-
 /-- A template entry: matrix `o`, slot offset `i`, word kind `d` (`0` same instance, `1` previous, `2` fixed),
 word `w` (offset, or the word itself at `d = 2`), coefficient `c`. -/
 structure CEnt where
@@ -62,13 +51,11 @@ structure CEnt where
   /-- LAY3: `log₂` of the word stride of an aligned external (`d = 3`). -/
   s : ℕ := 0
   deriving Inhabited
-
 /-- A class: its geometry and its template. -/
 structure PCls where
   g : CGeom
   tpl : List CEnt
   deriving Inhabited
-
 /-- **A loop template entry** (LAY3): matrix `o`, constraint rank `r`, word `w + Σ_d ss_d·i_d` at iteration
 `jf` (`i = unflat dims jf`), coefficient `c`. -/
 structure LEnt where
@@ -78,13 +65,11 @@ structure LEnt where
   ss : List ℕ
   c : FE2
   deriving Inhabited
-
 /-- **A loop class** (LAY3): a loop block's geometry and its template. -/
 structure LCls where
   g : LGeom
   tpl : List LEnt
   deriving Inhabited
-
 /-- **The class table of `Φ_Q`**: the classes, the other entries, and the twin words' base (`Lvm6LayI`'s R2);
 LAY3: the loop classes. -/
 structure PhiCls where
@@ -93,7 +78,6 @@ structure PhiCls where
   wb : ℕ
   lcls : List LCls := []
   deriving Inhabited
-
 /-- The entries of instance `j` of a class. -/
 def PCls.instEnts (k : PCls) (j : ℕ) : List EntT :=
   k.tpl.filterMap fun e ↦
@@ -101,50 +85,36 @@ def PCls.instEnts (k : PCls) (j : ℕ) : List EntT :=
     if e.d = 2 then some ⟨e.o, x, e.w, e.c⟩
     else if e.d = 3 then some ⟨e.o, x, e.w + j * 2 ^ e.s, e.c⟩
     else if e.d ≤ j then some ⟨e.o, x, k.g.yb + (j - e.d) * 2 ^ k.g.b + e.w, e.c⟩ else none
-
 /-- The entries of a class. -/
 def PCls.ents (k : PCls) : List EntT := (List.range k.g.n).flatMap k.instEnts
-
 /-- A loop entry's word at iteration `jf`. -/
 def LEnt.y (g : LGeom) (e : LEnt) (jf : ℕ) : ℕ := e.w + dot e.ss (unflat g.dims jf)
-
 /-- The entries of a loop class. -/
 def LCls.ents (k : LCls) : List EntT :=
   (List.range (2 ^ k.g.l)).flatMap fun jf ↦ k.tpl.map fun e ↦ ⟨e.o, k.g.xb + e.r * 2 ^ k.g.l + jf, e.y k.g jf, e.c⟩
-
 /-- **The expansion of the table.** -/
 def PhiCls.ents (T : PhiCls) : List EntT := T.cls.flatMap PCls.ents ++ T.lcls.flatMap LCls.ents ++ T.rest
-
 /-! ## Merging (characteristic 2) -/
-
 /-- A coefficient's key. -/
 def ck (c : FE2) : UInt64 × UInt64 := (c.re.val, c.im.val)
-
 /-- `X`. -/
 def fX : FE2 := ⟨0, 1⟩
-
 /-- The entries summed by `(o, x, y)`. -/
 def mergeE (es : List EntT) : Std.HashMap (ℕ × ℕ × ℕ) FE2 :=
   es.foldl (fun m e ↦ m.insert (e.o, e.x, e.y) (m.getD (e.o, e.x, e.y) 0 + e.c)) {}
-
 /-- The merged entries without zeros. -/
 def mergedL (es : List EntT) : List EntT :=
   (mergeE es).fold (fun l k c ↦ if c == 0 then l else ⟨k.1, k.2.1, k.2.2, c⟩ :: l) []
-
 /-! ## The guard -/
-
 /-- A template fits its geometry. -/
 def PCls.tplOkB (k : PCls) : Bool :=
   k.tpl.all fun e ↦ decide (e.o < 4) && decide (e.i < 2 ^ k.g.a) && decide (e.d ≤ 3) &&
     (e.d ≥ 2 || decide (e.w < 2 ^ k.g.b)) &&
     (e.d != 3 || (e.w / 2 ^ e.s) % 2 ^ clog2 k.g.n == 0)
-
 /-- The flat strides of a loop's index (`jf` itself): `2^(dims_<d)`. -/
 def natSs (dims : List ℕ) : List ℕ := (List.range dims.length).map fun d ↦ 2 ^ (dims.take d).sum
-
 /-- `s` is a power of two. -/
 def pow2B (s : ℕ) : Bool := s != 0 && 2 ^ Nat.log2 s == s
-
 /-- The flat stride `f` of a loop entry, if its strides are `f·2^(dims_<d)` on every nonempty dimension. -/
 def flatS (g : LGeom) (e : LEnt) : Option ℕ :=
   let ns := natSs g.dims
@@ -154,7 +124,6 @@ def flatS (g : LGeom) (e : LEnt) : Option ℕ :=
   if e.ss.length == g.dims.length &&
       (List.range g.dims.length).all (fun d ↦ g.dims.getD d 0 == 0 || e.ss.getD d 0 == f * ns.getD d 1) then
     some f else none
-
 /-- **A loop entry's kind**: 0 own, 2 fixed word, 3 aligned, 4 strided (module doc). -/
 def LEnt.kind (g : LGeom) (e : LEnt) : ℕ :=
   match flatS g e with
@@ -162,7 +131,6 @@ def LEnt.kind (g : LGeom) (e : LEnt) : ℕ :=
   | some 1 => if e.w % 2 ^ g.l == 0 then 0 else 4
   | some f => if pow2B f && (e.w / f) % 2 ^ g.l == 0 then 3 else 4
   | none => 4
-
 /-- A loop class fits: `dims.sum = l`, `xb` aligned, below `2^xVars`, templates on its ranks, words below
 `2^yVars`. -/
 def LCls.okB (k : LCls) : Bool :=
@@ -170,15 +138,12 @@ def LCls.okB (k : LCls) : Bool :=
     decide (k.g.xb + k.g.nc * 2 ^ k.g.l ≤ 2 ^ xVars) &&
     k.tpl.all fun e ↦ decide (e.o < 4) && decide (e.r < k.g.nc) && e.ss.length == k.g.dims.length &&
       decide (e.y k.g (2 ^ k.g.l - 1) < 2 ^ yVars)
-
 /-- **The start-up guard**: aligned geometries, fitting templates, and `T.ents` equals `es` after merging
 (in characteristic 2: every merged sum of `es ++ T.ents` is zero). -/
 def clsOkB (T : PhiCls) (es : List EntT) : Bool :=
   T.cls.all (fun k ↦ k.g.okB && k.tplOkB) && T.lcls.all LCls.okB &&
     (mergeE (es ++ T.ents)).fold (fun ok _ c ↦ ok && c == 0) true
-
 /-! ## The table of a list of entries -/
-
 /-- Where an entry lies in a class: `(instance, template entry)`. -/
 def place (g : CGeom) (e : EntT) : Option (ℕ × CEnt) :=
   if e.x < g.xb || g.xb + g.n * 2 ^ g.a ≤ e.x then none else
@@ -188,10 +153,8 @@ def place (g : CGeom) (e : EntT) : Option (ℕ × CEnt) :=
   if y0 ≤ e.y && e.y < y0 + 2 ^ g.b then some (j, ⟨e.o, i, 0, e.y - y0, e.c, 0⟩)
   else if 1 ≤ j && y0 - 2 ^ g.b ≤ e.y && e.y < y0 then some (j, ⟨e.o, i, 1, e.y - (y0 - 2 ^ g.b), e.c, 0⟩)
   else some (j, ⟨e.o, i, 2, e.y, e.c, 0⟩)
-
 /-- A template entry's key. -/
 def CEnt.key (e : CEnt) : ℕ × ℕ × ℕ × ℕ × UInt64 × UInt64 := (e.o, e.i, e.d, e.w, ck e.c)
-
 /-- The loop holding slot `x`: binary search on the geometries sorted by `xb` (`(xb, top, index)`). -/
 def loopAt (srt : Array (ℕ × ℕ × ℕ)) (x : ℕ) : Option ℕ := Id.run do
   let mut lo := 0
@@ -204,13 +167,11 @@ def loopAt (srt : Array (ℕ × ℕ × ℕ)) (x : ℕ) : Option ℕ := Id.run do
       else if t ≤ x then lo := mid + 1
       else return some k
   return none
-
 /-- The loop geometries sorted by `xb`, as `(xb, top, index)`. -/
 def loopSrt (loops : List LGeom) : Array (ℕ × ℕ × ℕ) :=
   ((List.range loops.length).map fun k ↦
     let g := loops.getD k default
     (g.xb, g.xb + g.nc * 2 ^ g.l, k)).toArray.qsort fun a b ↦ a.1 < b.1
-
 /-- **The loop templates** (LAY3) of merged entries `es` on the loop geometries: per entry at iteration `0`, the
 candidate strides from the entries with the same matrix and coefficient at the unit step of each dimension, the
 first combination present at every iteration (and not yet taken). Returns the classes and the entries of the
@@ -236,7 +197,6 @@ def mkLCls (es : List EntT) (loops : List LGeom) : List LCls × List EntT := Id.
     let mut tpl : Array LEnt := #[]
     for e in e0s do
       if used.contains (e.o, e.x, e.y) then continue
-      -- per dimension: the candidate strides
       let cands : List (List ℕ) := (List.range g.dims.length).map fun d ↦
         if g.dims.getD d 0 == 0 then [0] else
         ((byS.getD (e.o, e.x + us.getD d 0) []).filter fun y ↦
@@ -253,7 +213,6 @@ def mkLCls (es : List EntT) (loops : List LGeom) : List LCls × List EntT := Id.
       | none => pure ()
     out := out.push ⟨g, tpl.toList⟩
   return (out.toList, es.filter fun e ↦ (loopAt srt e.x).isSome && !used.contains (e.o, e.x, e.y))
-
 /-- **The class table** of the entries `es` for the classes `geo` (twin base `wb`); LAY3: the loop classes of
 `loops` (`mkLCls`) and the aligned externals (`d = 3`). -/
 def mkCls (es : List EntT) (geo : List CGeom) (wb : ℕ) (loops : List LGeom := []) : PhiCls := Id.run do
@@ -277,12 +236,10 @@ def mkCls (es : List EntT) (geo : List CGeom) (wb : ℕ) (loops : List LGeom := 
     for (j, ce) in per.getD k #[] do
       cnt := cnt.insert ce.key ((cnt.getD ce.key (0, ce)).1 + 1, ce)
       seen := seen.insert (j, ce.key)
-    -- the majority keys (`d = 1`: among the instances `j ≥ 1`)
     let tpl := cnt.fold (fun l _ v ↦
       let m := if v.2.d = 1 then g.n - 1 else g.n
       if 2 * v.1 > m then v.2 :: l else l) []
     let tk : Std.HashSet (ℕ × ℕ × ℕ × ℕ × UInt64 × UInt64) := tpl.foldl (fun s e ↦ s.insert e.key) {}
-    -- LAY3: aligned externals among the other fixed-word entries, grouped by `(o, i, c)`
     let mut grp : Std.HashMap (ℕ × ℕ × UInt64 × UInt64) (FE2 × Array (ℕ × ℕ)) := {}
     if g.n ≥ 2 then
       for (j, ce) in per.getD k #[] do
@@ -328,9 +285,7 @@ def mkCls (es : List EntT) (geo : List CGeom) (wb : ℕ) (loops : List LGeom := 
           rest := rest.push ((PCls.instEnts ⟨g, [ce]⟩ j).headD default)
     cls := cls.push ⟨g, tpl ++ tpl3.toList⟩
   return ⟨cls.toList, rest.toList, wb, lc⟩
-
 /-! ## One-instance block classes (LAY2) -/
-
 /-- **One-instance block classes** for the loose program slots (LAY2): every aligned `2^A`-slot block below
 `L.slotsP` holding the slot of an entry of `es` outside the classes `L.geo`, as a class of one instance (R2 makes
 its words the aligned `2^(A+1)` block from `L.wb + 2·xb`). `mkCls` puts an entry in the first geometry whose
@@ -347,23 +302,18 @@ def blockGeo (L : LayI) (es : List EntT) (A : ℕ) : List CGeom := Id.run do
       if !inCls e.x then ks := ks.insert (e.x / 2 ^ A)
   let kl := (ks.toArray.qsort (· < ·)).toList
   return kl.map fun k ↦ ⟨k * 2 ^ A, A, L.wb + 2 * (k * 2 ^ A), A + 1, 1⟩
-
 /-! ## The cost model (`V`'s products, R1's cover form) -/
-
 /-- The split `eq` tables of the general entries (PHI-decision §1: `2^11 + 2^11` on the low 22 coordinates,
 `2^11 + 2^10` on the 21 word coordinates). -/
 def splitTab : ℕ := 7168
-
 /-- Products of affine twin runs: the slots `xs` (sorted) of `W` twins on an affine rule over `v` slot coordinates
 (a run's closed-form prefix sums `6v`; a gap of at most 16 slots inside a run is subtracted, 3 products a slot). -/
 def costW (v : ℕ) (xs : List ℕ) : ℕ :=
   (xs.foldl (fun (acc : ℕ × Option ℕ) x ↦ match acc.2 with
     | none => (acc.1 + 6 * v, some x)
     | some p => if x ≤ p + 17 then (acc.1 + 3 * (x - p - 1), some x) else (acc.1 + 6 * v, some x)) (0, none)).1
-
 /-- An entry as `(matrix, slot, word, coefficient)`. -/
 abbrev Ent4 := ℕ × ℕ × ℕ × FE2
-
 /-- **Twin merging** (R1): the entries grouped by `(o, slot)`; an aligned twin `(y, c)`, `(y + 1, c·X)` (`y` even)
 is one item on the cell `(y/2, true)` with coefficient `c` (the factor `(1 + b₀) + X·b₀` is taken out once), any
 other word `y` an item on `(y, false)`. Returns `(o, slot, cell, coefficient)`. -/
@@ -373,7 +323,6 @@ def twinItems (es : List Ent4) : List (ℕ × ℕ × (ℕ × Bool) × FE2) :=
     if y % 2 = 0 && m.get? (o, x, y + 1) == some (c * fX) then some (o, x, (y / 2, true), c)
     else if y % 2 = 1 && (m.get? (o, x, y - 1)).any (fun c' ↦ c' * fX == c) then none
     else some (o, x, (y, false), c)
-
 /-- **The cover-form products** of entries (R1): with `tabs`, one product per distinct slot (`eq` of the slot off
 the split tables) and per distinct cell; per matrix, one product per group of a cover of its (slot, cell) edges,
 each edge grouped on its side of larger degree (an unproved hint for `V`: any grouping is a permutation of the
@@ -396,7 +345,6 @@ def costCover (tabs : Bool) (es : List Ent4) : ℕ := Id.run do
   for (o, x, k, _) in its do
     if dx.getD (o, x) 0 ≥ dy.getD (o, k.1, k.2) 0 then gx := gx.insert (o, x) else gy := gy.insert (o, k.1, k.2)
   return (if tabs then xs.size + ys.size else 0) + gx.size + gy.size + n
-
 /-- The `W` twins of the entries on the rule `word = base + 2·slot` (`(1, X)` at `(base + 2x, base + 2x + 1)`):
 their slots (sorted), and the other entries. -/
 def splitW (base : ℕ) (es : List Ent4) : List ℕ × List Ent4 :=
@@ -406,7 +354,6 @@ def splitW (base : ℕ) (es : List Ent4) : List ℕ × List Ent4 :=
   let ws := (es.filterMap fun (o, x, y, _) ↦ if o = 3 && y = base + 2 * x && isW x then some x else none)
   let others := es.filter fun (o, x, y, _) ↦ !(o = 3 && (y = base + 2 * x || y = base + 2 * x + 1) && isW x)
   ((ws.toArray.qsort (· < ·)).toList, others)
-
 /-- **A class's products**: `Σ_j eq(x_j)·eq(y_j)` (`3n` with its `eq` tables), the previous-instance and fixed
 sums (`n` each if used), the template's `W` twins as affine runs over `a` coordinates, the cover form of the
 instance-relative entries (their slots and cells are low-table lookups), the cover form of the fixed-word entries
@@ -425,7 +372,6 @@ def PCls.cost (k : PCls) : ℕ :=
     costW k.g.a ws + costCover false (rel0 ++ rel1) +
     costCover false (fix.map fun e ↦ (e.o, e.i, e.w, e.c)) + fixW.size +
     k.g.n * alS.size + costCover false (al.map fun e ↦ (e.o, e.i, e.w, e.c)) + alW.size
-
 /-- **A loop class's products** (LAY3): 6, two per template row (its slot's high bits off the split tables),
 per entry one product (two with a coefficient other than `1`), plus by kind: own entries two per distinct word
 block `w / 2^l` (the shared `Σ_j eq(x_lo, j)·eq(y_lo, j)` is `phiCost`'s), fixed words one per distinct word,
@@ -440,7 +386,6 @@ def LCls.cost (k : LCls) : ℕ :=
   6 + 2 * rs.size + 2 * wOwn.size + wFix.size + 2 * wAl.size +
     (kd.map fun p ↦ 1 + (if p.1.c == 1 then 0 else 1) +
       (if p.2 = 4 then 2 * 2 ^ k.g.l else 0)).sum
-
 /-- The loop classes' shared factors (LAY3): the own sum `Π_{b<l} eq(x_b, y_b)` for the largest `l` (its
 prefixes serve every smaller `l`), and per distinct `e` of the aligned entries `Π_{b<l} eq(x_b, y_{e+b})` for the
 largest `l` with that `e`. -/
@@ -452,7 +397,6 @@ def loopShared (ls : List LCls) : ℕ :=
       s.insert lg (max (s.getD lg 0) k.g.l)
     else s) s) {}
   lOwn + fs.fold (fun n _ l ↦ n + l) 0
-
 /-- **`Φ_Q`'s products on the class table** (CD-8 bounds it; LAY3: the loop classes and their shared factors): the split tables, the classes' shared low
 tables (`2^a`, `2^(b−1)`), the classes, the `W` twins of `rest` on R2's rule as affine runs over the 20 slot
 coordinates, the cover form of the other entries. -/
@@ -462,5 +406,4 @@ def phiCost (T : PhiCls) : ℕ :=
   let (ws, others) := splitW T.wb (T.rest.map fun e ↦ (e.o, e.x, e.y, e.c))
   splitTab + (if T.cls.isEmpty then 0 else 2 ^ am + 2 ^ (bm - 1)) + (T.cls.map PCls.cost).sum +
     (T.lcls.map LCls.cost).sum + loopShared T.lcls + costW xVars ws + costCover true others
-
 end Lvm6.Phi

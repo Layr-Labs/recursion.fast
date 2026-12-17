@@ -1,28 +1,17 @@
--- WP-13b: heap copies of the decoder (new; the loop-by-invariant proofs follow LvmXAgree's, i.e.
--- rf-k/submissions/flock-recursive/lean/FRXAgree.lean@8bff272b `scanIR_sem`, and FRXRead.lean `copyLoop`).
 import LvmXAgree
-
--- (GOLF2: 2 declarations that `certified` does not use moved verbatim to `LvmXCopyOff`, outside its import closure.)
-
 /-!
 # Strided copies, zero fills, the message reorder
-
 * `mcpLoop n`: `n` words `M[dst + i] := M[src + str·i]` from the pointers `ySr`, `yDs` and the
   stride `yStr`; `mcpIR n src str dst` sets them (`mcpIR_sem`). The decoder copies `f₁`'s
   coordinate `c` (`str = 3`) before the forward NTT, and the rows into message order.
 * `zeroIR n dst`: `n` zero words (`zeroIR_sem`), the forward NTT's zero padding.
 * `rowsIR oB mB`: row `l` of the message (`mB + l·2^13 + v`) from row `63 − l` of the decoded leaf
   words (`oB + (63 − l)·2^13 + v`) (`rowsIR_sem`).
-
 Registers `64 … 74`.
 -/
-
 namespace Lvm.X
-
 open RecursionFast
-
 attribute [local irreducible] entryK storeM
-
 /-- Source pointer. -/ def ySr : ℕ := 64
 /-- Destination pointer. -/ def yDs : ℕ := 65
 /-- Stride. -/ def yStr : ℕ := 66
@@ -33,90 +22,67 @@ attribute [local irreducible] entryK storeM
 /-- Scratch. -/ def yK : ℕ := 71
 /-- The outer counter. -/ def yC2 : ℕ := 72
 /-- Its count. -/ def yN2 : ℕ := 73
-
 /-! ## The programs -/
-
 /-- One word: `M[yDs] := M[ySr]`, `ySr += yStr`, `yDs += 1`. -/
 def mcpBody : XIR :=
   .seq (.load yV ySr) (.seq (.store yDs yV) (.blk [.op .add ySr ySr yStr, .op .add yDs yDs cOne]))
-
 /-- `n` words from the pointers in `ySr`, `yDs`, `yStr`. -/
 def mcpLoop (n : ℕ) : XIR := .seq (.blk [.const yN (toWord n)]) (.loopK yC yN (toWord n) mcpBody)
-
 /-- **The strided copy** `M[dst + i] := M[src + str·i]`, `i < n`. -/
 def mcpIR (n src str dst : ℕ) : XIR :=
   .seq (.blk [.const ySr (toWord src), .const yStr (toWord str), .const yDs (toWord dst)])
     (mcpLoop n)
-
 /-- One zero word: `M[yDs] := 0`, `yDs += 1` (`yV` holds `0`). -/
 def zeroBody : XIR := .seq (.store yDs yV) (.blk [.op .add yDs yDs cOne])
-
 /-- **The zero fill** of `[dst, dst + n)`. -/
 def zeroIR (n dst : ℕ) : XIR :=
   .seq (.blk [.const yV 0, .const yDs (toWord dst), .const yN (toWord n)])
     (.loopK yC yN (toWord n) zeroBody)
-
 /-- One message row `l`: source row `63 − l`, then the copy of `2^13` words; `l += 1`. -/
 def msgRow (oB mB : ℕ) : XIR :=
   .seq (.blk [.const yK 63, .op .sub ySr yK yL, .const yK (toWord (2 ^ 13)), .op .mul ySr ySr yK,
       .const yK (toWord oB), .op .add ySr ySr yK, .const yK (toWord (2 ^ 13)), .op .mul yDs yL yK,
       .const yK (toWord mB), .op .add yDs yDs yK, .const yStr 1])
     (.seq (mcpLoop (2 ^ 13)) (.blk [.op .add yL yL cOne]))
-
 /-- **The reorder**: message row `l` at `mB + l·2^13` from leaf-word row `63 − l` at `oB`. -/
 def rowsIR (oB mB : ℕ) : XIR :=
   .seq (.blk [.const yL 0, .const yN2 64]) (.loopK yC2 yN2 64 (msgRow oB mB))
-
 /-! ## Well formed, no tape loop, no output, cost -/
-
 theorem wf_mcpIR (n src str dst : ℕ) : WF (mcpIR n src str dst) := by
   simp +decide [mcpIR, mcpLoop, mcpBody, WF, Writes, Prim.dst, ySr, yDs, yStr, yV, yC, yN, cTmp,
     regs]
-
 theorem wf_zeroIR (n dst : ℕ) : WF (zeroIR n dst) := by
   simp +decide [zeroIR, zeroBody, WF, Writes, Prim.dst, yDs, yV, yC, yN, cTmp, regs]
-
 theorem wf_rowsIR (oB mB : ℕ) : WF (rowsIR oB mB) := by
   simp +decide [rowsIR, msgRow, mcpLoop, mcpBody, WF, Writes, Prim.dst, ySr, yDs, yStr, yV, yC,
     yN, yL, yK, yC2, yN2, cTmp, regs]
-
 theorem noLoopT_mcpIR (n src str dst : ℕ) : NoLoopT (mcpIR n src str dst) := by
   simp [mcpIR, mcpLoop, mcpBody, NoLoopT]
-
 theorem noLoopT_zeroIR (n dst : ℕ) : NoLoopT (zeroIR n dst) := by
   simp [zeroIR, zeroBody, NoLoopT]
-
 theorem noLoopT_rowsIR (oB mB : ℕ) : NoLoopT (rowsIR oB mB) := by
   simp [rowsIR, msgRow, mcpLoop, mcpBody, NoLoopT]
-
 theorem outs_mcpIR (n src str dst t : ℕ) : outs (mcpIR n src str dst) t = 0 := by
   simp [mcpIR, mcpLoop, mcpBody, outs]
-
 theorem outs_zeroIR (n dst t : ℕ) : outs (zeroIR n dst) t = 0 := by
   simp [zeroIR, zeroBody, outs]
-
 theorem outs_rowsIR (oB mB t : ℕ) : outs (rowsIR oB mB) t = 0 := by
   simp [rowsIR, msgRow, mcpLoop, mcpBody, outs]
-
 theorem cost_mcpIR (n src str dst t : ℕ) (hn : n < 2 ^ 64) :
     cost (mcpIR n src str dst) t = 16 + 13 * n := by
   simp only [mcpIR, mcpLoop, mcpBody, cost, blkSteps, List.length_cons, List.length_nil,
     toNat_toWord hn]
   norm_num; ring
-
 theorem cost_zeroIR (n dst t : ℕ) (hn : n < 2 ^ 64) : cost (zeroIR n dst) t = 14 + 9 * n := by
   simp only [zeroIR, zeroBody, cost, blkSteps, List.length_cons, List.length_nil,
     toNat_toWord hn]
   norm_num; ring
-
 /-- **The reorder's cost**: `64` rows of `2^13` words (`≈ 2^22.7`). -/
 theorem cost_rowsIR (oB mB t : ℕ) : cost (rowsIR oB mB) t = 6818124 := by
   simp only [rowsIR, msgRow, mcpLoop, mcpBody, cost, blkSteps, List.length_cons, List.length_nil,
     toNat_toWord (show 2 ^ 13 < 2 ^ 64 by norm_num)]
   norm_num
-
 /-! ## Semantics -/
-
 /-- **One copied word**: `M[d] := M[a]`, `ySr := a + k`, `yDs := d + 1`. -/
 theorem mcpBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {a d k : ℕ} (ha2 : a + k < 2 ^ 64)
     (hd : regs ≤ d) (hd2 : d + 1 < 2 ^ 64) (hds : d < s.M.size)
@@ -155,13 +121,10 @@ theorem mcpBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {a d k : ℕ} (ha2 
       add_one_toWord]
   · rw [rd_blk_of_not_dst I _ s2 (by simp [Prim.dst]; exact ⟨Ne.symm r2, Ne.symm r3⟩),
       e2 r r1 r4 r5]
-
 /-- The cells and registers the copy loop keeps. -/
 def KeepC (r : ℕ) : Prop := r ≠ yV ∧ r ≠ ySr ∧ r ≠ yDs ∧ r ≠ yC ∧ r ≠ yN ∧ r ≠ cTmp
-
 theorem keepC_of_regs {r : ℕ} (h : regs ≤ r) : KeepC r := by
   simp only [KeepC, regs, yV, ySr, yDs, yC, yN, cTmp] at *; (clear * - r h; omega)
-
 /-- **The copy loop**: from `ySr = src`, `yDs = dst`, `yStr = str`, `n` words
 `M[dst + i] := M[src + str·i]`; the heap outside `[dst, dst + n)` and the registers outside the
 loop's are kept. The source cells must lie outside the destination. -/
@@ -226,7 +189,6 @@ theorem mcpLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : �
   have hfin := loopK_run I mcpBody P s0 hM0 (c := yC) (n := yN) (K := n) (by decide) (by decide)
     (by decide) n0 hn h0 hstep
   exact ⟨hfin.2.2.2.2.2.1, fun r hr hr2 => hfin.2.2.2.2.2.2 r hr hr2, hfin.1⟩
-
 /-- **The strided copy** (`mcpLoop` with its pointers set). -/
 theorem mcpIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : ℕ}
     (hn : n < 2 ^ 64) (hsrc2 : src + str * n < 2 ^ 64) (hstr : str < 2 ^ 64) (hdst : regs ≤ dst)
@@ -266,7 +228,6 @@ theorem mcpIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : ℕ}
   refine ⟨fun i hi => ?_, fun r hr hr2 => ?_, a3⟩
   · rw [a1 i hi, k0 _ (hsrcR i hi)]
   · rw [a2 r (keepC_of_regs hr) hr2, k0 r hr]
-
 /-- **The zero fill** of `[dst, dst + n)`. -/
 theorem zeroIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n dst : ℕ} (hn : n < 2 ^ 64)
     (hdst : regs ≤ dst) (hdst2 : dst + n < 2 ^ 64) (hdsts : dst + n ≤ s.M.size) :
@@ -344,5 +305,4 @@ theorem zeroIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n dst : ℕ} (hn : 
   have hfin := loopK_run I zeroBody P s0 hM0 (c := yC) (n := yN) (K := n) (by decide) (by decide)
     (by decide) n0 hn h0 hstep
   exact ⟨hfin.2.2.2.2.1, hfin.2.2.2.2.2, hfin.1⟩
-
 end Lvm.X

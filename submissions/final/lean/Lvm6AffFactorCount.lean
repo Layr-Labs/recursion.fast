@@ -1,28 +1,13 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerFactorCount.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; imports `Lvm6AffIncid`; new section `Surface` (`chartA_zero_eq_aeval`,
--- `chartA_zero_one_eq_pderiv`, `chartA_zero_zero_support`); in the proof of `card_factorPairs_le` (statement
--- unchanged) the incidence step uses `Incid.card_le_of_cuts_of_rigid`, with two-point rigidity from
--- `persistent_of_two_points`, instead of ArkLib's `MvPolynomial.card_le_of_agreement_off_excluded_of_hypersurface`
--- and `finite_principalOpen_iff_natDegree_affineHilbertPolynomial_eq_zero`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerFactorCount
-
   The count of non-persistent pairs on one factor of the interpolant, `[CWYZ26]`,
   Claims 4.8 and 4.9: at most `4 d² e² h³ (n / (A - B))²`. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffFactor
 import Lvm6AffIncid
-
 /-!
 # Counting the non-persistent pairs of one factor
-
 See `AffineCombinerFactor` for the setting. This file adds:
-
 * `aeval_chartCut_chartPoint`: at the chart point of a counted triple, the cut at `x` is
   `S^(2ed-1) (P(x) - f(x) - (α + β x) g(x))`, so it vanishes exactly at the agreement points.
 * `persistent_of_two_points`: if two distinct points off the separant satisfy the same
@@ -32,21 +17,14 @@ See `AffineCombinerFactor` for the setting. This file adds:
   `H(x) = (Δa + Δb x) g(x)` is the persistence certificate.
 * `card_factorPairs_le`: the count.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial Polynomial.UniversalHenselNumerator
-
 section
-
 section Persist
-
 variable {F L : Type*} [Field F] [Field L] [Algebra F L] {ι : Type*}
   (dom : ι ↪ F) (f g : ι → L) (R : MvPolynomial (Fin 3) L) (e d h : ℕ)
   {k : Type*} [Field k] [Algebra (RatFunc L) k] [Algebra L k] [IsScalarTower L (RatFunc L) k]
-
 /-! ## The cuts at a counted triple -/
-
 /-- **Cuts at a counted triple**: `cut_x(y) = S(y)^(2ed-1) (P(x) - f(x) - (α + β x) g(x))`. -/
 theorem aeval_chartCut_chartPoint {p κ : ℕ} [Fact p.Prime] [CharP k p] (he : e = p ^ κ)
     (hR : ∀ m ∈ R.support, m 1 + m 2 ≤ h) (hh : 1 ≤ h) {α β : F} {α' β' : L} {P : L[X]}
@@ -74,9 +52,7 @@ theorem aeval_chartCut_chartPoint {p κ : ℕ} [Fact p.Prime] [CharP k p] (he : 
   rw [ha, hb]
   simp only [eval_map_algebraMap, aeval_algebraMap_apply_eq_algebraMap_eval, eval_linL, map_sub,
       map_mul, map_add, Polynomial.eval_map_algebraMap]
-
 /-! ## Persistence on rich components -/
-
 omit [Algebra L k] [IsScalarTower L (RatFunc L) k] in
 /-- `P̂_z` has degree at most `d`. -/
 theorem natDegree_hatP_le (z : Fin 3 → k) : (hatP R e d h z).natDegree ≤ d := by
@@ -85,7 +61,6 @@ theorem natDegree_hatP_le (z : Fin 3 → k) : (hatP R e d h z).natDegree ≤ d :
   refine (natDegree_C_mul_le _ _).trans ((natDegree_pow_le).trans ?_)
   rw [natDegree_X_sub_C, mul_one]
   exact (mem_Icc.mp hj).2
-
 omit [Algebra L k] [IsScalarTower L (RatFunc L) k] in
 /-- `P̂_z(T₀^e) = z₂`. -/
 theorem eval_hatP_center (z : Fin 3 → k) :
@@ -94,7 +69,6 @@ theorem eval_hatP_center (z : Fin 3 → k) :
   refine sum_eq_zero fun j hj ↦ ?_
   simp only [eval_mul, eval_pow, eval_sub, eval_X, eval_C, sub_self]
   rw [zero_pow (by have := (mem_Icc.mp hj).1; omega), mul_zero]
-
 /-- **Persistence from a second point**: if two distinct points off the separant satisfy the same
 `B + 1` cuts, and one is the chart point of a counted triple, that triple is persistent
 ([CWYZ26, Claim 4.8], case `c > B`). -/
@@ -114,7 +88,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
   set z₀ := chartPoint (k := k) e α' β' P with hz₀
   set T := algebraMap (RatFunc L) k RatFunc.X
   have he1 : 1 ≤ e := by rw [he]; exact Nat.one_le_pow _ _ (Fact.out : p.Prime).pos
-  -- The agreement equations of `Φ(z) = ((z₀ - z₁ T)^e, z₁^e, P̂_z)` on `Cs`.
   have hΦ : ∀ z : Fin 3 → k, MvPolynomial.aeval z (chartA R 0 1) ≠ 0 →
       (∀ x ∈ Cs, MvPolynomial.aeval z (chartCut dom f g R e d h x) = 0) →
       ∀ x ∈ Cs, (hatP R e d h z).eval (algebraMap L k (pt dom x)) =
@@ -127,7 +100,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
     linear_combination this
   have h0 := hΦ z₀ hs0 hcut0
   have h1 := hΦ z₁ hs1 hcut1
-  -- The triple agrees on `Cs`.
   have hagree : Cs ⊆ agreeL dom f g P α β := by
     intro x hx
     have := hcut0 x hx
@@ -136,7 +108,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
       ((mul_eq_zero.mp this).resolve_left (pow_ne_zero _ hs0))
     rw [mem_agreeL]
     linear_combination this
-  -- `Φ(z₁) ≠ Φ(z₀)`.
   have hfrob : ∀ u v : k, u ^ e = v ^ e → u = v := by
     intro u v huv
     have : (u - v) ^ e = 0 := by rw [he, sub_pow_char_pow, ← he, huv, sub_self]
@@ -166,7 +137,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
     intro x hx
     simp only [ΔP, eval_sub, h0 x hx, h1 x hx, Δa, Δb]
     ring
-  -- The linear system over `L`, with a nonzero solution over `k`.
   let M : Matrix Cs (Fin 2 ⊕ Fin (d + 1)) L := Matrix.of fun x ↦
     Sum.elim ![-g x, -(g x * pt dom x)] fun i ↦ pt dom x ^ (i : ℕ)
   let v : Fin 2 ⊕ Fin (d + 1) → k := Sum.elim ![Δa, Δb] fun i ↦ ΔP.coeff i
@@ -199,7 +169,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
         Nat.lt_succ_of_le hi⟩)
     · exact coeff_eq_zero_of_natDegree_lt (by omega)
   obtain ⟨w, hw, hMw⟩ := exists_ne_zero_mulVec_of_map M v hv hMv
-  -- The persistence certificate.
   set Lp : L[X] := C (w (Sum.inl 0)) + C (w (Sum.inl 1)) * X
   set H : L[X] := ∑ i : Fin (d + 1), C (w (Sum.inr i)) * X ^ (i : ℕ)
   have hHdeg : H.natDegree ≤ d := natDegree_sum_le_of_forall_le _ _ fun i _ ↦
@@ -243,7 +212,6 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
         simp only [ite_eq_right_iff]
         exact fun h ↦ absurd (Fin.ext h.symm) hji) (by simp)] at this
       simpa only [Pi.zero_apply, ↓reduceIte] using this
-  -- `I`: the points of `Cs` off the root of `Lp`.
   refine ⟨Cs.filter fun x ↦ Lp.eval (pt dom x) ≠ 0, H, Lp, (filter_subset _ _).trans hagree, ?_,
     hHdeg, hLp, hLdeg, fun x hx ↦ ?_⟩
   · have hroots := card_le_natDegree_of_eval_eq_zero (pt_injective dom) hLp
@@ -254,19 +222,13 @@ theorem persistent_of_two_points [Fintype ι] [DecidableEq ι] {p κ : ℕ} [Fac
     omega
   · obtain ⟨hxC, hx0⟩ := mem_filter.mp hx
     exact ⟨hx0, hHeq x hxC⟩
-
 end Persist
-
 /-! ## The surface of the chart (lvm2)
-
 Added for lvm2: the facts that `card_factorPairs_le` needs to apply `Incid.card_le_of_cuts_of_rigid`
 in place of ArkLib's `card_le_of_agreement_off_excluded_of_hypersurface`. The surface
 `A_{0,0} = R(T₀, Y, Z)` does not involve `V`, and the separant is its `Z`-derivative. -/
-
 section Surface
-
 variable {L : Type*} [Field L]
-
 /-- `A_{0,0} = R(T₀, Y, Z)` and `A_{0,1} = ∂_Z R(T₀, Y, Z)`, as polynomials of the chart ring. -/
 theorem chartA_zero_eq_aeval (R : MvPolynomial (Fin 3) L) :
     chartA R 0 0 = MvPolynomial.aeval
@@ -291,7 +253,6 @@ theorem chartA_zero_eq_aeval (R : MvPolynomial (Fin 3) L) :
   have hc := coeff_aeval_add_X R c
   rw [← hW, hcoeff, hcoeff] at hc
   exact hc
-
 /-- The separant is the `Z`-derivative of the surface: `A_{0,1} = ∂_Z A_{0,0}`. -/
 theorem chartA_zero_one_eq_pderiv (R : MvPolynomial (Fin 3) L) :
     chartA R 0 1 = MvPolynomial.pderiv 2 (chartA R 0 0) := by
@@ -306,7 +267,6 @@ theorem chartA_zero_one_eq_pderiv (R : MvPolynomial (Fin 3) L) :
         MvPolynomial.pderiv_X, ne_eq, Fin.reduceEq, not_false_eq_true, Pi.single_eq_of_ne, map_zero,
         mul_zero, Matrix.cons_val_zero, zero_add, MvPolynomial.derivation_C, Fin.mk_one,
         Matrix.cons_val_one, Fin.reduceFinMk, Pi.single_eq_same, map_one, mul_one, Matrix.cons_val]
-
 /-- The surface `A_{0,0}` does not involve `V` (coordinate `1`). -/
 theorem chartA_zero_zero_support (R : MvPolynomial (Fin 3) L) :
     ∀ m ∈ (chartA R 0 0).support, m 1 = 0 := by
@@ -345,16 +305,11 @@ theorem chartA_zero_zero_support (R : MvPolynomial (Fin 3) L) :
     · exact hC _
     · exact hX 0 (by decide)
     · exact hX 2 (by decide)
-
 end Surface
-
 /-! ## The count -/
-
 section Count
-
 variable {F L : Type*} [Field F] [Fintype F] [Field L] [Algebra F L] {ι : Type*} [Fintype ι]
   [DecidableEq ι] (dom : ι ↪ F) (f g : ι → L) (R : MvPolynomial (Fin 3) L) (e d h : ℕ)
-
 open Classical in
 /-- **The pairs counted for one factor `R`**: some `P` of degree at most `d` agrees with
 `f + (α + β x) g` on at least `A` points, is not persistent, and `P(X^e)` is a simple root of
@@ -365,7 +320,6 @@ noncomputable def factorPairs (A B : ℕ) : Finset (F × F) :=
     α' ^ e = algebraMap F L ab.1 ∧ β' ^ e = algebraMap F L ab.2 ∧
     MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ e)] R = 0 ∧
     MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ e)] (MvPolynomial.pderiv 2 R) ≠ 0
-
 /-- **The non-persistent pairs of one factor** ([CWYZ26, Claims 4.8 and 4.9]): for a factor `R`
 whose monomials `X^i Y^t Z^j` have `t + j ≤ h` and a Frobenius power `e = p^κ`, at most
 `h (n · 2edh / (A - B))² = 4 d² e² h³ (n / (A - B))²` pairs, if `d + 1 < B < A ≤ n`. -/
@@ -389,7 +343,6 @@ theorem card_factorPairs_le {A B p κ : ℕ} [Fact p.Prime] [CharP L p] (he : e 
     fun ab hab ↦ (mem_filter.mp hab).2
   choose! P α' β' hPd hPA hPnp hα hβ hroot hsimple using hex
   let pt0 : F × F → (Fin 3 → K) := fun ab ↦ chartPoint (k := K) e (α' ab) (β' ab) (P ab)
-  -- Distinct pairs have distinct chart points.
   have hinj : Set.InjOn pt0 S := by
     intro ab hab ab' hab' heq
     have h1 : algebraMap L K (β' ab) = algebraMap L K (β' ab') := by
@@ -409,7 +362,6 @@ theorem card_factorPairs_le {A B p κ : ℕ} [Fact p.Prime] [CharP L p] (he : e 
     aeval_chartA_one_chartPoint_ne_zero R e (hsimple ab₀ hab₀)
   have hsep : chartA R 0 1 ≠ 0 := fun h0 ↦ hs00 (by rw [h0, map_zero])
   have hg0 : chartA R 0 0 ≠ 0 := fun h0 ↦ hsep (chartA_zero_one_eq_zero R h0)
-  -- The surface, the separant and the cuts over `K`.
   set ι' := algebraMap (RatFunc L) K
   set gk := MvPolynomial.map ι' (chartA R 0 0)
   set sk := MvPolynomial.map ι' (chartA R 0 1)
@@ -426,7 +378,6 @@ theorem card_factorPairs_le {A B p κ : ℕ} [Fact p.Prime] [CharP L p] (he : e 
   have haeval (z : Fin 3 → K) (q : ChartRing L) :
       MvPolynomial.aeval z (MvPolynomial.map ι' q) = MvPolynomial.aeval z q :=
     MvPolynomial.aeval_map_algebraMap K z q
-  -- Counted points: on the surface, off the separant, on the cuts of their agreements.
   have hon : ∀ ab ∈ S, MvPolynomial.aeval (pt0 ab) gk = 0 ∧ MvPolynomial.aeval (pt0 ab) sk ≠ 0 := by
     intro ab hab
     rw [haeval, haeval]
@@ -440,13 +391,10 @@ theorem card_factorPairs_le {A B p κ : ℕ} [Fact p.Prime] [CharP L p] (he : e 
       (hβ ab hab) (hroot ab hab) (aeval_chartA_one_chartPoint_ne_zero R e (hsimple ab hab))]
     rw [(mem_agreeL dom f g _ _ _ x).mp hx, eval_linL]
     simp only [add_sub_cancel_left, sub_self, map_zero, mul_zero]
-  -- The surface does not involve `V`, and its `Z`-derivative is the separant.
   have hV : ∀ m ∈ gk.support, m 1 = 0 := fun m hm ↦
     chartA_zero_zero_support R m (MvPolynomial.support_map_subset _ _ hm)
   have hgs : MvPolynomial.pderiv 2 gk = sk := by
     rw [MvPolynomial.pderiv_map, ← chartA_zero_one_eq_pderiv]
-  -- lvm2: the incidence count of `Lvm6AffIncid`, with two-point rigidity from
-  -- `persistent_of_two_points` (in place of ArkLib's prime-component hypothesis).
   have key := Incid.card_le_of_cuts_of_rigid (K := K) gk hgk hV cutk (A := A) (B := B) hv hdeg hBA
     (S.image pt0) ?_ ?_
   · rw [hcard]; exact key
@@ -465,9 +413,6 @@ theorem card_factorPairs_le {A B p κ : ℕ} [Fact p.Prime] [CharP L p] (he : e 
     · rw [← haeval]; exact hys
     · rw [← haeval]; exact (hcuts x hx).1
     · rw [← haeval]; exact (hcuts x hx).2
-
 end Count
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

@@ -1,12 +1,7 @@
--- New for P17F (LEAN stream, X): the union extractor's final-shape obligations closed. The concrete `P17H` descent
--- `descG = fillIR ; descX6 (LvD FDep) finX` (namespace `Lvm6.XG`) meets `DescOkG`, fits the size budget, and its heap
--- fact `DescendsG` holds on every final-magic replay; `certifiedU_closed`: the union submission is certified.
 import Lvm6FXGFill
 import Lvm6FXOblig
-
 /-!
 # The final shape's descent, closed
-
 * `holdsW_rows`, `rows0_bridge`, **`frontHeap`** (the front's rows and cells are the descent's `FrontHeap` at
   `P17H`), **`cellsOK`**, `semXIR_descX6`.
 * **`BackG`**, **`back_holdsG`**, **`pick6_eq_decDG`**: a level-0 tuple of the `P17H` list satisfying a claim tied to
@@ -17,18 +12,13 @@ import Lvm6FXOblig
 * **`certifiedU_closed`**: `CertificateR declared6 (submissionOf VScU (EXU (accV VScU) DD (decGOf frontIRG descG))
   (extXU DD (decGOf frontIRG descG)))`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XG
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
   LeanVM.Protocol.Whir.AffineCombiner
 open LeanVM.Protocol.Compile (Ev)
 open Lvm6.X
-
 /-! ## The front's facts as the descent reads them -/
-
 /-- **A level-`i ≥ 1` word from its committed rows**: 32 words a position, lane `s` = words `2s, 2s + 1`. -/
 theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
     (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zp6 i = 0) (ho : occ6 i = 32)
@@ -50,7 +40,6 @@ theorem holdsW_rows {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.
   rw [show wB6 i + 2 * (↑p * 2 ^ (0 + 4) + bitsToNat u) = wB6 i + 32 * ↑p + 2 * bitsToNat u by rw [e16]; ring,
     ← a0, ← a1, show wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
   rfl
-
 /-- **Level 0's rows**: the committed row with its 18 zero words made explicit (`tr0IR_sem`'s form). -/
 theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
     (hc1 : (cs.getD 0 default).1 = 22) (hz : ∀ p, ∀ t < 18, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
@@ -79,7 +68,6 @@ theorem rows0_bridge {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile
   have hs : bitsToNat u < 64 := bitsToNat_lt u
   simp only [wordE, List.getElem?_cons_zero, e, laneVal, ↓reduceIte, hc1]
   rw [key _ _ (by omega)]
-
 /-- **EXF's rows and cells are the descent's `FrontHeap`** on every decomposition of the opening's log. -/
 theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
     ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
@@ -98,7 +86,6 @@ theorem frontHeap {M : Mem} {h : List Ev} (hR : RowsD M h) (hS : FrontSeg M h) :
     holdsW_rows (i := 2) (h := 20) (by omega) d1 rfl rfl d4,
     holdsW_rows (i := 3) (h := 19) (by omega) f1 rfl rfl f4,
     c0, c1, c2, c3, i0, i1, i2, s0⟩
-
 /-- **`FDep`'s cells** lie in `[2^25, 2^26)`, below the rows of commitment 0. -/
 theorem cellsOK : CellsOK FDep := by
   have hw0 : wB6 0 = 134217728 := rfl
@@ -109,7 +96,6 @@ theorem cellsOK : CellsOK FDep := by
   · have := hr i; simp only [FDep, F17]; omega
   · simp only [FDep, F17]; omega
   · simp only [FDep, F17, hw0]; norm_num
-
 /-- **The descent's cost at `P17H`**, at every `t`: the four levels' `lvB` and `finCap`. -/
 theorem cost_desc_le (F : FrontA) (t : ℕ) : cost (descX6 (LvD F) finX) t ≤
     lvB 0 6 191 6 + lvB 1 4 128 1 + lvB 2 4 128 1 + lvB 3 4 128 1 + finCap + 4 := by
@@ -154,21 +140,16 @@ theorem cost_desc_le (F : FrontA) (t : ℕ) : cost (descX6 (LvD F) finX) t ≤
   generalize lvB 3 4 128 1 = b3 at c3 ⊢
   generalize finCap = bf at cf ⊢
   omega
-
-
 /-- The descent's run is the four levels (`lvRun`), then the output map (at `P17H`). -/
 theorem semXIR_descX6 (I : Array Word) (Lv : ℕ → LevelX) (fin : XIR) (s : St) :
     semXIR I (descX6 Lv fin) s = semXIR I fin (lvRun I Lv s 4) := by
   simp only [descX6, semXIR_seq, lvRun]
-
 /-! ## The pinned candidate at `P17H` -/
-
 /-- **A level-0 tuple of the `P17H` list satisfying the claim `cl`** (the history's commitment 0). -/
 def BackG (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) : Prop :=
   DegLE (2 ^ 18 - 1 + 6) U ∧
     1060198 - 6 ≤ (agree (domE 22 (by norm_num)) U (wordE true 0 (0 + 6) 22 (LeanVM.Protocol.Compile.commits h))).card ∧
     WtE.den (w₀ cl) U = cl.2
-
 /-- **The tuple's stack is in the `P17H` ball and satisfies the claim.** -/
 theorem back_holdsG (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) (hU : DegLE (2 ^ 18 - 1 + 6) U)
     (hA : 1060198 - 6 ≤
@@ -177,7 +158,6 @@ theorem back_holdsG (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) (hU : 
   refine ⟨?_, hholdDG cl (LeanVM.Protocol.Compile.commits h) U hU hA hW⟩
   rw [ballDG_eq]
   exact ⟨U, (mem_tupleList _ _ _ _ _).mpr ⟨hU, hA⟩, rfl⟩
-
 /-- **The decoded tuple's stack is `pick6 IDG`**: on a pinned history, a level-0 tuple of the `P17H` list satisfying a
 claim tied to the candidates decodes to the pinned candidate. -/
 theorem pick6_eq_decDG {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 6)}
@@ -189,9 +169,7 @@ theorem pick6_eq_decDG {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 6)}
   obtain ⟨hb, hcl⟩ := back_holdsG cl h U hU.1 hU.2.1 hU.2.2
   have hc : decD U ∈ IDG.cands h := ht _ hb hcl
   exact IDG.pinned_sub h hp (pick6_mem ⟨_, hc⟩) hc
-
 /-! ## The statement's shape -/
-
 /-- **A final-magic header is a version-2 statement.** -/
 theorem isFH_of_okGM {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool}
     {vk c : Digest} {x : List UInt8} (h : (Cert.schemeGM prog vk).ok c x = true) : V.isFH x = true := by
@@ -216,12 +194,9 @@ theorem isFH_of_okGM {prog : Shape → Digest → List UInt8 → LeanVM.Protocol
     rw [e] at h7
     revert h7
     simp [V.magicF]
-
 /-! ## The descent -/
-
 /-- **The final shape's descent**: the fill block, the four levels at `P17H`, the level-0 map. -/
 def descG : XIR := .seq fillIR (descX6 (LvD FDep) finX)
-
 /-- **The final shape's heap fact** (`Cert.DescendsG`): on a final-magic replay of a `pzG`-byte `S` proof on the
 domain, with no `Bad` and the good-history fact `ExtU` at `P17H`, the state before the output holds `pick6 IDG h`. -/
 theorem descendsG (hB : V.staticOk6 V.base6 = true) : Cert.DescendsG hB descG := by
@@ -246,12 +221,10 @@ theorem descendsG (hB : V.staticOk6 V.base6 = true) : Cert.DescendsG hB descG :=
     (by rw [lvRun_size]; exact hsz)
   rw [pick6_eq_decDG hX.1 htie ⟨hU, hA, hW⟩, preOutG_eq, descG, semXIR_seq, semXIR_descX6]
   exact ⟨y1, y2, y3⟩
-
 /-- `descCost6` at `P17H` (four levels) is at most `descCostAt htG` (which also counts a fifth level). -/
 theorem descCost6_leG : descCost6 ≤ descCostAt htG := by
   simp only [descCost6, descCostAt, descLvl, descLvlAt, ht6, htG]
   omega
-
 /-- **The final shape's descent meets `DescOkG`**: the fill's `4,960 + 1` steps fit `2^44 − 2^43`. -/
 theorem descOkG : DescOkG descG := by
   have hD := descOk6 FDep
@@ -286,10 +259,8 @@ theorem descOkG : DescOkG descG := by
     generalize cost (descX6 (LvD FDep) finX) t = C at h1 ⊢
     generalize cost F t = f at h3 ⊢
     omega
-
 /-- The descent's statements (kernel evaluation: `204,092`). -/
 theorem sizeIR_descX6G : sizeIR (descX6 (LvD FDep) finX) ≤ 210000 := by decide +kernel
-
 /-- **The final shape's descent fits the size budget** (`≤ 4,960 + 210,000 + 1 ≤ 287,715`). -/
 theorem sizeIR_descG : sizeIR descG ≤ 287715 := by
   have h1 := sizeIR_fillIR
@@ -298,19 +269,14 @@ theorem sizeIR_descG : sizeIR descG ≤ 287715 := by
   generalize sizeIR fillIR = a at h1 ⊢
   generalize sizeIR (descX6 (LvD FDep) finX) = b at h2 ⊢
   omega
-
 end Lvm6.XG
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X
 open Lvm6.X (EXU extXU decGOf frontIRG)
-
 /-- **The union submission is certified**: the union extractor with the deployed `P17` descent `DD` and the final
 shape's descent `XG.descG` (both shapes' extractor obligations, closed). -/
 theorem certifiedU_closed :
     CertificateR declared6 (submissionOf VScU (EXU (accV VScU) DD (decGOf frontIRG XG.descG))
       (extXU DD (decGOf frontIRG XG.descG))) :=
   certifiedUX XG.descOkG XG.sizeIR_descG XG.descendsG
-
 end Lvm6.Cert

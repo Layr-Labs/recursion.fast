@@ -1,12 +1,7 @@
--- New for P17F (LEAN stream, X): the union extractor in the shapes the two-shape certificate consumes
--- (`Lvm6UnionSnd.certifiedU_of`): `ExtObligG` for `EXU (accV VScU) DD (decGOf frontIRG descG)` from the final shape's
--- descent obligations, and the certificate of the union submission modulo the descent's heap fact.
 import Lvm6UnionSnd
 import Lvm6FXFront
-
 /-!
 # The union extractor's obligations, as the certificate reads them
-
 * **`len6G_ok`**: `len6G` for `schemeOf (prog6 Φ) P17H` with any header check `ok` (so for `schemeGM`, whose `ok` is the
   final magic's); **`lenGM`**: `ExtObligG.len` at `pzG`.
 * **`Ex_hdrOk`**, **`hdrTapeOk`**: the replayed header's fields are on the tape, for any header check.
@@ -16,19 +11,14 @@ import Lvm6FXFront
 * **`certifiedUX`**: `CertificateR declared6 (submissionOf VScU EXU extXU)` from `DescOkG descG`,
   `sizeIR descG ≤ 287,715` and `DescendsG descG`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.X (ExtSpec6 ExtSpec6G pick6 EX6D EXU extXU decGOf frontIRG preOutG pzG HeapHolds DescOkG HdrTape)
 open scoped NNReal ENNReal
-
 /-! ## Length, for any header check -/
-
 /-- **`len6G` for any header check**: an accepted `S` proof of `schemeOf (prog6 Φ) P17H` with its `ok` replaced has
 `168,024` bytes. -/
 theorem len6G_ok {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen tPG (Φ.whir P17H cl))
@@ -67,14 +57,11 @@ theorem len6G_ok {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen tP
         omega
       · simp at hx'
     · simp at hacc
-
 /-- **`ExtObligG.len`**: the final magic's scheme at the certificate's phases accepts only `pzG`-byte proofs. -/
 theorem lenGM (hB : V.staticOk6 V.base6 = true) :
     ∀ vk L c π, isS π = true → ((schemeGM (prog6 (ΦU hB)) vk).V c π).runLog L = some true → π.size = pzG :=
   fun vk L c π hS h => len6G_ok (V.phasesFollowWU _) (fun cl => qlen_whirAtU_P17H cl) _ vk c π L hS h
-
 /-! ## The header on the tape, for any header check -/
-
 /-- The header bytes `Ex` replays are the first `hdrLen` bytes of the proof (any shape, any header check). -/
 theorem Ex_hdrOk {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh : Shape} {vk : Digest}
     (ok' : Digest → List UInt8 → Bool) {c : Digest} {π : RecursionFast.Proof} {L : Log} {x : List UInt8}
@@ -97,7 +84,6 @@ theorem Ex_hdrOk {prog : Shape → Digest → List UInt8 → VerifierProgram Boo
     rfl
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-- **The replayed header's fields are on the tape** (any shape, any header check). -/
 theorem hdrTapeOk {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh : Shape} {vk : Digest}
     (ok' : Digest → List UInt8 → Bool) (c : Digest) (π : RecursionFast.Proof) (L : Log) (x : List UInt8)
@@ -115,12 +101,9 @@ theorem hdrTapeOk {prog : Shape → Digest → List UInt8 → VerifierProgram Bo
     refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
     rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
     exact X.tape_digest (o := 56) (by norm_num) (by omega) hH (by simpa using h1)
-
 /-- `ExtSpec6G` is `ExtSpec6`: `hdrView` reads only `phiVars`, which `P17H` keeps from `P17`. -/
 theorem ExtSpec6G_eq : ExtSpec6G = ExtSpec6 := rfl
-
 /-! ## The obligations -/
-
 /-- **The final shape's heap fact** (the twin of `descendsD`, open): on a final-magic replay of a `pzG`-byte `S` proof
 on the domain, with no `Bad` and the good-history fact `ExtU` at `P17H`, the state before the output holds the
 pinned stack of `Whir.IDG`. -/
@@ -130,7 +113,6 @@ def DescendsG (hB : V.staticOk6 V.base6 = true) (descG : XIR) : Prop :=
     ExtU Whir.I6U (fun _ q => SP.SGood6 q) (fun x q => Ty.TGood6 (V.inst6 V.base6 hB x) q) Whir.GWDcU x h →
     Inv (preOutG frontIRG descG (extractorInput c π L)).M ∧ (preOutG frontIRG descG (extractorInput c π L)).o = #[] ∧
       HeapHolds (preOutG frontIRG descG (extractorInput c π L)).M (pick6 Whir.IDG h)
-
 /-- **`ExtObligG` for the union extractor** from the final shape's heap fact. -/
 theorem extObligG_of (hB : V.staticOk6 V.base6 = true) {descG : XIR} (hD : DescendsG hB descG) :
     ExtObligG hB pzG (EXU (accV VScU) DD (decGOf frontIRG descG)) where
@@ -139,11 +121,9 @@ theorem extObligG_of (hB : V.staticOk6 V.base6 = true) {descG : XIR} (hD : Desce
     obtain ⟨hI, hO, hH⟩ := hD vk c π L x h hS hl hDom hBad hE hU
     exact X.extEqG_tape _ _ _ h (hdrTapeOk _ c π L x h hE) hS hl hDom hI hO hH
   out c π L hS _ hDom := by rw [EXU, if_pos hS, if_neg hDom]
-
 /-- **The `P17` side of the union extractor** at the certificate's `DD`. -/
 theorem hEA_U (decG : XIR) : ∀ c π L, π.size = X.pz6 → EXU (accV VScU) DD decG c π L = EX6D (accV VScU) DD c π L :=
   fun _ _ _ hs => X.EXU_P17 _ _ _ hs
-
 /-- **The union submission is certified** given the final shape's descent: its structural obligations `DescOkG`, at
 most `287,715` statements, and its heap fact `DescendsG` (at every guard witness). -/
 theorem certifiedUX {descG : XIR} (hG : DescOkG descG) (hsz : sizeIR descG ≤ 287715)
@@ -152,5 +132,4 @@ theorem certifiedUX {descG : XIR} (hG : DescOkG descG) (hsz : sizeIR descG ≤ 2
       (extXU DD (decGOf frontIRG descG))) :=
   certifiedU_of pzG (X.computesUG _ X.descOk6_FDep hG) (X.sizeUG hsz) (X.wBranchU _ _ _) (hEA_U _)
     fun hB => extObligG_of hB (hD hB)
-
 end Lvm6.Cert

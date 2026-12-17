@@ -1,15 +1,10 @@
 import LvmQKeccakSpec
 import LvmQSumcheck
-
--- ===== merged from `LvmQEqKeccakAlg` (GOLF module merge: `LvmQEqKeccakAlg.lean` is now a stub importing `LvmQEqKeccakAlg3`) =====
 section
-
 /-!
 # QA1: `F`'s materialised Keccak weights = the circuit's structured forms (`Lvm.FE` algebra)
-
 Pure algebra on `Lvm.FE` (no reader, no builder). `F` = `LvmDecideKeccak` (leanVM's verifier on the
 fast field types); the structured forms are `LvmQKeccakSpec`'s.
-
 * `lt_getD`: `keccakLinearTranspose` in closed form, `θᵀ` of the weights moved back through `ρπ`
   (adapted from WP-2's `LvmKeccakLinear`, which proves it over `LeanVM.Parameters.E` for the
   ported verifier; here for `F`'s copy over `Lvm.FE`).
@@ -23,15 +18,10 @@ fast field types); the structured forms are `LvmQKeccakSpec`'s.
 * `keccakOpen`'s fold: `slotWeights_getD`, `foldAll_eq` (adapted from WP-2's
   `LvmKeccakSlotWeights`), **`open_committed`**, **`open_input`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Q1
-
 open Lvm Finset
-
 /-! ## Sums and lists (adapted from rf-lvm-QA1 LvmKeccakLinear.lean, WP-2) -/
-
 theorem listSum_range (f : ℕ → FE) (n : ℕ) :
     ((List.range n).map f).sum = ∑ y ∈ range n, f y := by
   induction n with
@@ -39,10 +29,8 @@ theorem listSum_range (f : ℕ → FE) (n : ℕ) :
   | succ n ih =>
     rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-
 theorem sumE_range (f : ℕ → FE) (n : ℕ) : sumE ((List.range n).map f) = ∑ y ∈ range n, f y := by
   rw [sumE_eq_sum, listSum_range]
-
 theorem sum_range_mul' (a b : ℕ) (F : ℕ → FE) :
     ∑ p ∈ range (a * b), F p = ∑ i ∈ range a, ∑ k ∈ range b, F (b * i + k) := by
   induction a with
@@ -52,17 +40,14 @@ theorem sum_range_mul' (a b : ℕ) (F : ℕ → FE) :
     congr 1
     refine Finset.sum_congr rfl fun k _ ↦ ?_
     rw [Nat.mul_comm a b]
-
 theorem array_getD_toArray' (l : List FE) (i : ℕ) : l.toArray.getD i 0 = l.getD i 0 := by
   simp only [Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.getD_eq_getElem?_getD]
-
 theorem setIfInBounds_getD' (a : Array FE) (i p : ℕ) (x : FE) :
     (a.setIfInBounds i x).getD p 0 = if i = p ∧ i < a.size then x else a.getD p 0 := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   split_ifs <;> simp_all only [Option.getD_some, and_self, not_true_eq_false, not_lt,
       Option.getD_none, true_and, getElem?_neg, false_and, not_false_eq_true]
   omega
-
 /-- A row of a grid flattened by rows. -/
 theorem flatMap_getD' (F : ℕ → ℕ → FE) (m : ℕ) :
     ∀ (n x z : ℕ), x < n → z < m →
@@ -87,27 +72,20 @@ theorem flatMap_getD' (F : ℕ → ℕ → FE) (m : ℕ) :
       simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, Nat.mul_comm,
           add_tsub_cancel_left, List.getD_eq_getElem?_getD, List.length_map, List.length_range, hz,
           getElem?_pos, List.getElem_map, List.getElem_range, Option.getD_some]
-
 theorem flatMap_length' (F : ℕ → ℕ → FE) (m n : ℕ) :
     ((List.range n).flatMap fun x ↦ (List.range m).map (F x)).length = n * m := by
   simp only [List.length_flatMap, List.length_map, List.length_range, List.map_const',
       List.sum_replicate, smul_eq_mul]
-
 /-! ## `keccakLinearTranspose` in closed form (adapted from WP-2's `LvmKeccakLinear`) -/
-
 /-- A θ column sum: `Σ_y v(x + 5y, z)`. -/
 def colLE (v : ℕ → FE) (x z : ℕ) : FE := ∑ y ∈ range 5, v (64 * (x + 5 * y) + z)
-
 /-- The transpose of θ: `g` plus the columns `x + 1` at `z` and `x − 1` at `z + 1`. -/
 def thetaTE (g : ℕ → FE) (p : ℕ) : FE :=
   g p + colLE g ((p / 64 % 5 + 1) % 5) (p % 64) + colLE g ((p / 64 % 5 + 4) % 5) ((p % 64 + 1) % 64)
-
 /-- Where `ρπ` takes position `p` from: lane `π(ℓ)`, slice `z + ρ_ℓ`. -/
 def rhoPiDstE (p : ℕ) : ℕ := 64 * keccakPi (p / 64) + (p % 64 + keccakRho.getD (p / 64) 0) % 64
-
 /-- θ's input weights after ρπ. -/
 def gOfE (w : List FE) (p : ℕ) : FE := w.getD (rhoPiDstE p) 0
-
 theorem inner_loopE (W : ℕ → FE) (lane : ℕ) (g : Array FE) :
     ∀ Z, ((List.range Z).foldl (fun g z ↦ g.setIfInBounds (64 * lane + z) (W z)) g).size =
         g.size ∧
@@ -122,7 +100,6 @@ theorem inner_loopE (W : ℕ → FE) (lane : ℕ) (g : Array FE) :
     refine ⟨by simp only [Array.size_setIfInBounds, hs], fun p ↦ ?_⟩
     rw [setIfInBounds_getD', hg p, hs]
     split_ifs <;> first | rfl | (exfalso; omega) | (congr 1; (clear hg hs; omega))
-
 theorem outer_loopE (w : List FE) :
     ∀ L, L ≤ 25 →
       ((List.range L).foldl (fun g lane ↦ (List.range 64).foldl (fun g z ↦
@@ -160,7 +137,6 @@ theorem outer_loopE (w : List FE) :
       by_cases h2 : p < 64 * L
       · rw [ite_eq_left h2, ite_eq_left (by (clear * - h2; omega))]
       · rw [ite_eq_right h2, ite_eq_right (by (clear * - hL h1 h2; omega))]
-
 theorem columns_getDE (A : Array FE) {x z : ℕ} (hx : x < 5) (hz : z < 64) :
     ((List.range 5).flatMap fun x ↦ (List.range 64).map fun z ↦
         sumE ((List.range 5).map fun y ↦ A.getD (64 * (x + 5 * y) + z) 0)).toArray.getD
@@ -169,7 +145,6 @@ theorem columns_getDE (A : Array FE) {x z : ℕ} (hx : x < 5) (hz : z < 64) :
     sumE ((List.range 5).map fun y ↦ A.getD (64 * (x + 5 * y) + z) 0)) 64 5 x z hx hz]
   rw [sumE_range]
   rfl
-
 theorem transposeList_getDE (A : Array FE) (g : ℕ → FE) (hA : ∀ p < 1600, A.getD p 0 = g p)
     {p : ℕ} (hp : p < 1600) :
     ((List.range 25).flatMap fun lane ↦ (List.range 64).map fun z ↦
@@ -192,47 +167,32 @@ theorem transposeList_getDE (A : Array FE) (g : ℕ → FE) (hA : ∀ p < 1600, 
     exact hA _ (by (clear * - hx hz hy; omega))
   rw [hcol _ _ (by (clear * -; omega)) (Nat.mod_lt _ (by decide)), hcol _ _ (by (clear * -; omega)) (Nat.mod_lt _ (by decide))]
   rfl
-
 /-- **`keccakLinearTranspose` in closed form** (`F`'s copy over `Lvm.FE`). -/
 theorem lt_getD (w : List FE) {p : ℕ} (hp : p < 1600) :
     (keccakLinearTranspose w).getD p 0 = thetaTE (gOfE w) p := by
   obtain ⟨-, hg⟩ := outer_loopE w 25 le_rfl
   exact transposeList_getDE _ (gOfE w) (fun q hq ↦ by rw [hg, ite_eq_left (by omega)]) hp
-
 theorem lt_length (w : List FE) : (keccakLinearTranspose w).length = 1600 := by
   unfold keccakLinearTranspose
   simp only []
   rw [flatMap_length']
-
 end Lvm.Q1
 end
--- ===== end of `LvmQEqKeccakAlg` =====
-
--- ===== merged from `LvmQEqKeccakAlg2` (GOLF module merge: `LvmQEqKeccakAlg2.lean` is now a stub importing `LvmQEqKeccakAlg3`) =====
 section
-
 /-!
 # QA1: Keccak weight algebra, part 2 (lanes, the final-check weight, shifts, iota, first claim, openings)
-
 See `LvmQEqKeccakAlg` for the overview.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Q1
-
 open Lvm Finset
-
 /-! ## Product weights through the transpose: `lane_dot`, `weighted_kForm` -/
-
 theorem keccakPi_lt {i : ℕ} (hi : i < 25) : keccakPi i < 25 := by
   unfold keccakPi; omega
-
 theorem prodW_getD (A : ℕ → FE) (B : List FE) {j : ℕ} (hj : j < 1600) :
     (prodW A B).getD j 0 = A (j % 64) * B.getD (j / 64) 0 := by
   simp only [prodW, List.getD_eq_getElem?_getD, keccakBits, List.length_map, List.length_range, hj,
       getElem?_pos, List.getElem_map, List.getElem_range, Option.getD_some]
-
 theorem gOf_prodW (A : ℕ → FE) (B : List FE) {p : ℕ} (hp : p < 1600) :
     gOfE (prodW A B) p = A ((p % 64 + rho (p / 64)) % 64) * B.getD (keccakPi (p / 64)) 0 := by
   have hpi := keccakPi_lt (i := p / 64) (by omega)
@@ -243,7 +203,6 @@ theorem gOf_prodW (A : ℕ → FE) (B : List FE) {p : ℕ} (hp : p < 1600) :
       keccakPi (p / 64) := by (clear * - e1; omega)
   rw [e1, e2]
   rfl
-
 /-- A column's dot with `u` at a slice offset `c`. -/
 theorem col_dot (A u : ℕ → FE) (B : List FE) {x : ℕ} (hx : x < 5) (c : ℕ) :
     ∑ z ∈ range 64, u z * colLE (gOfE (prodW A B)) x ((z + c) % 64) =
@@ -258,7 +217,6 @@ theorem col_dot (A u : ℕ → FE) (B : List FE) {x : ℕ} (hx : x < 5) (c : ℕ
   have e2 : (64 * (x + 5 * y) + (z + c) % 64) / 64 = x + 5 * y := by (clear * - e1; omega)
   rw [e1, e2]
   ring
-
 /-- **A lane of the transposed product weights against a slice vector `u`.** -/
 theorem lane_dot (A u : ℕ → FE) (B : List FE) {l : ℕ} (hl : l < 25) :
     sumE ((List.range 64).map fun z => u z * (keccakLinearTranspose (prodW A B)).getD (64 * l + z) 0) =
@@ -307,7 +265,6 @@ theorem lane_dot (A u : ℕ → FE) (B : List FE) {l : ℕ} (hl : l < 25) :
       rw [show ((z + 1) % 64 + rho (x + 5 * y)) % 64 = (z + (rho (x + 5 * y) + 1) % 64) % 64 by (clear * -; omega)])]
   rw [h1, h2, h3]
   rfl
-
 /-- Regroup `25` lanes by column. -/
 theorem regroup25 (f : List FE) (G : ℕ → FE) :
     ∑ l ∈ range 25, f.getD l 0 * G (l % 5) = ∑ x ∈ range 5, (∑ y ∈ range 5, f.getD (x + 5 * y) 0) * G x := by
@@ -317,18 +274,15 @@ theorem regroup25 (f : List FE) (G : ℕ → FE) :
   rw [Finset.sum_mul]
   refine Finset.sum_congr rfl fun y _ ↦ ?_
   rw [show (5 * y + x) % 5 = x by omega, Nat.add_comm (5 * y) x]
-
 /-- The column part of a lane's form (a function of `x = ℓ mod 5`). -/
 def colForm (B : List FE) (R : ℕ → FE) (x : ℕ) : FE :=
   sumE ((List.range 5).map fun y => B.getD (keccakPi ((x + 1) % 5 + 5 * y)) 0 *
       R (rho ((x + 1) % 5 + 5 * y))) +
     sumE ((List.range 5).map fun y => B.getD (keccakPi ((x + 4) % 5 + 5 * y)) 0 *
       R ((rho ((x + 4) % 5 + 5 * y) + 1) % 64))
-
 theorem laneForm_split (B : List FE) (R : ℕ → FE) (l : ℕ) :
     laneForm B R l = B.getD (keccakPi l) 0 * R (rho l) + colForm B R (l % 5) := by
   simp only [laneForm, colForm, add_assoc]
-
 /-- **`F`'s final-check weight on transposed product weights is `kForm`.** -/
 theorem weighted_kForm (A : ℕ → FE) (B f e : List FE) :
     weightedF f e (keccakLinearTranspose (prodW A B)) = kForm B (rotSum (fun z => e.getD z 0) A) f := by
@@ -338,11 +292,9 @@ theorem weighted_kForm (A : ℕ → FE) (B f e : List FE) :
     Finset.sum_add_distrib, regroup25]
   simp only [kForm, sumE_range, colForm]
 /-! ## `eqKernel` entries: the product formula, the split, the rotated sum -/
-
 theorem eqKernel_snoc (p : List FE) (r : FE) :
     eqKernel (p ++ [r]) = (eqKernel p).map (· * (1 + r)) ++ (eqKernel p).map (· * r) := by
   simp only [eqKernel, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
 theorem eqKernel_length : ∀ (p : List FE), (eqKernel p).length = 2 ^ p.length := by
   intro p
   induction p using List.reverseRecOn with
@@ -350,16 +302,13 @@ theorem eqKernel_length : ∀ (p : List FE), (eqKernel p).length = 2 ^ p.length 
   | append_singleton p r ih =>
     rw [eqKernel_snoc, List.length_append, List.length_map, List.length_map, ih, List.length_append,
       List.length_singleton, pow_succ]; ring
-
 theorem getD_map_mul (l : List FE) (c : FE) (z : ℕ) : (l.map (· * c)).getD z 0 = l.getD z 0 * c := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[z]? <;> simp only [Option.map_none, Option.getD_none, zero_mul, Option.map_some,
       Option.getD_some]
-
 /-- The product formula's factors. -/
 def eqProd (p : List FE) (z : ℕ) : FE :=
   ∏ t ∈ range p.length, (if z.testBit t then p.getD t 0 else 1 + p.getD t 0)
-
 /-- **`eq(p, z) = Π_t (bit t of z ? p_t : 1 + p_t)`** below `2^|p|`. -/
 theorem eqAt_prod : ∀ (p : List FE) {z : ℕ}, z < 2 ^ p.length → eqAt p z = eqProd p z := by
   intro p
@@ -403,7 +352,6 @@ theorem eqAt_prod : ∀ (p : List FE) {z : ℕ}, z < 2 ^ p.length → eqAt p z =
       congr 1
       refine Finset.prod_congr rfl fun t ht => ?_
       rw [Nat.testBit_two_pow_add_gt (Finset.mem_range.mp ht)]
-
 /-- **`eq` of a 6-point splits** into its low and high three coordinates. -/
 theorem eqAt_split {a : List FE} (ha : a.length = 6) {z : ℕ} (hz : z < 64) :
     eqAt a z = eqAt (a.take 3) (z % 8) * eqAt (a.drop 3) (z / 8) := by
@@ -430,7 +378,6 @@ theorem eqAt_split {a : List FE} (ha : a.length = 6) {z : ℕ} (hz : z < 64) :
     have hg : (a.drop 3).getD t 0 = a.getD (3 + t) 0 := by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_drop]
     rw [hb, hg]
-
 /-- **The rotated `eq` sum through the guest's tables** (`keccak_shifts_eq`). -/
 theorem shift_LH {a b : List FE} (ha : a.length = 6) (hb : b.length = 6) {r : ℕ} (hr : r < 64) :
     rotSum (eqAt b) (eqAt a) r = shiftLH a b r := by
@@ -458,9 +405,7 @@ theorem shift_LH {a b : List FE} (ha : a.length = 6) (hb : b.length = 6) {r : �
   · rw [hc, if_pos rfl, if_neg (by decide), zero_mul, Nat.add_zero, add_zero,
       Nat.mod_eq_of_lt (show r / 8 < 8 by (clear * - hr; omega))]
   · rw [hc, if_neg (by decide), if_pos rfl, zero_mul, zero_add]
-
 /-! ## The iota term -/
-
 /-- Round constants use the bits `2^i − 1` only. (Decided as "each constant is a submask of
 `Σ_i 2^(2^i − 1)`" plus the 64 bits of that mask, not over the 24 · 64 pairs: 0.6 s → 0.03 s.) -/
 theorem rc_bits : ∀ rc ∈ keccakRC, ∀ z < 64, rc.toNat.testBit z = true →
@@ -474,11 +419,9 @@ theorem rc_bits : ∀ rc ∈ keccakRC, ∀ z < 64, rc.toNat.testBit z = true →
   apply hA z hz
   rw [← h1, Nat.testBit_land] at ht
   exact ((Bool.and_eq_true _ _).mp ht).2
-
 theorem iotaPos_lt {i : ℕ} (hi : i < 7) : iotaPos i < 64 := by
   unfold iotaPos
   interval_cases i <;> decide
-
 theorem sumE_filterMap (P : ℕ → Bool) (g : ℕ → FE) (n : ℕ) :
     sumE ((List.range n).filterMap fun z => if P z then some (g z) else none) =
       ∑ z ∈ range n, if P z then g z else 0 := by
@@ -490,7 +433,6 @@ theorem sumE_filterMap (P : ℕ → Bool) (g : ℕ → FE) (n : ℕ) :
     by_cases h : P n <;> simp only [h, ↓reduceIte, Option.some.injEq, List.filterMap_cons_some,
         List.filterMap_nil, List.sum_cons, List.sum_nil, add_zero, Bool.false_eq_true,
         List.filterMap_cons_none]
-
 /-- **`F`'s iota sum for a round constant** reads the weights at `2^i − 1` only. -/
 theorem iotaF_reduce {rc : UInt64} (hrc : rc ∈ keccakRC) (W : List FE) :
     iotaF rc W = sumE ((List.range 7).map fun i => rcBit rc i * W.getD (iotaPos i) 0) := by
@@ -519,7 +461,6 @@ theorem iotaF_reduce {rc : UInt64} (hrc : rc ∈ keccakRC) (W : List FE) :
   unfold rcBit
   by_cases hb : rc.toNat.testBit (iotaPos i) = true <;> simp only [hb, ↓reduceIte,
       List.getD_eq_getElem?_getD, one_mul, Bool.false_eq_true, zero_mul]
-
 /-- The weight at slice `2^i − 1` of lane `0` of the transposed product weights is `flipForm`. -/
 theorem lt_flip (A : ℕ → FE) (B : List FE) {i : ℕ} (hi : i < 7) :
     (keccakLinearTranspose (prodW A B)).getD (iotaPos i) 0 = flipForm B A i := by
@@ -535,45 +476,31 @@ theorem lt_flip (A : ℕ → FE) (B : List FE) {i : ℕ} (hi : i < 7) :
   rw [sumE_range]
   simp only [ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_range, iotaPos_lt hi,
       if_true]
-
 /-- **The iota term on transposed product weights**, for every round constant. -/
 theorem iota_flips {rc : UInt64} (hrc : rc ∈ keccakRC) (A : ℕ → FE) (B : List FE) :
     iotaF rc (keccakLinearTranspose (prodW A B)) =
       sumE ((List.range 7).map fun i => rcBit rc i * flipForm B A i) := by
   rw [iotaF_reduce hrc, List.map_congr_left (fun i hi => by rw [lt_flip A B (List.mem_range.mp hi)])]
-
 end Lvm.Q1
 end
--- ===== end of `LvmQEqKeccakAlg2` =====
-
 /-!
 # QA1: Keccak weight algebra, part 3 (the first claim, `keccakOpen`'s fold)
-
 See `LvmQEqKeccakAlg` for the overview.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Q1
-
 open Lvm Finset
-
 /-! ## The first claim: weights `lanes ⊗ x^z` -/
-
 /-- `F`'s first-claim weights (`keccakFirstClaim`): lane `ℓ`'s weight times the word `x^z`. -/
 def firstW (lanes : List FE) : List FE :=
   (List.range keccakBits).map fun j => lanes.getD (j / 64) 0 * eOfNat (2 ^ (j % 64))
-
 theorem toUInt64_two_pow : ∀ z < 64, (2 ^ z : ℕ).toUInt64 = (1 : UInt64) <<< z.toUInt64 := by
   decide
-
 /-- `x^z` as `F` writes it (`eOfNat (2^z)`), `z < 64`. -/
 theorem eOfNat_two_pow {z : ℕ} (hz : z < 64) : eOfNat (2 ^ z) = FE.ofK (FK.x ^ z) := by
   unfold eOfNat
   rw [show z = ((⟨z, hz⟩ : Fin 64) : ℕ) from rfl, FK.x_pow_word ⟨z, hz⟩, toUInt64_two_pow z hz]
-
 theorem ofK_pow (a : FK) (n : ℕ) : FE.ofK (a ^ n) = FE.ofK a ^ n := map_pow FE.ofKRingHom a n
-
 theorem firstW_getD (lanes : List FE) {l z : ℕ} (hl : l < 25) (hz : z < 64) :
     (firstW lanes).getD (64 * l + z) 0 = lanes.getD l 0 * gen ^ z := by
   have h : 64 * l + z < 1600 := by omega
@@ -582,7 +509,6 @@ theorem firstW_getD (lanes : List FE) {l z : ℕ} (hl : l < 25) (hz : z < 64) :
   rw [show (64 * l + z) / 64 = l by (clear * - hz; omega), show (64 * l + z) % 64 = z by (clear * - hz; omega), eOfNat_two_pow hz,
     ofK_pow]
   rfl
-
 /-- `Σ_{z<2^n} eq(β, z)·g^z = Π_t ((1 + β_t) + β_t·g^(2^t))` (product formula). -/
 theorem sum_eqProd_pow (β : ℕ → FE) (g : FE) : ∀ n : ℕ,
     ∑ z ∈ range (2 ^ n), (∏ t ∈ range n, (if z.testBit t then β t else 1 + β t)) * g ^ z =
@@ -608,7 +534,6 @@ theorem sum_eqProd_pow (β : ℕ → FE) (g : FE) : ∀ n : ℕ,
       ring
     rw [pow_succ, show 2 ^ n * 2 = 2 ^ n + 2 ^ n by ring, Finset.sum_range_add, h1, h2,
       Finset.prod_range_succ, ← sum_eqProd_pow β g n, ← Finset.sum_mul, ← Finset.sum_mul, ← mul_add]
-
 theorem indexMleFrom_eq : ∀ (rs : List FE) (gp acc : FE),
     indexMleFrom gp rs acc = acc * ∏ i ∈ range rs.length, (1 + rs.getD i 0 * (1 + gp ^ (2 ^ i)))
   | [], gp, acc => by simp only [indexMleFrom, List.length_nil, range_zero,
@@ -619,7 +544,6 @@ theorem indexMleFrom_eq : ∀ (rs : List FE) (gp acc : FE),
     simp only [List.getD_cons_succ, List.getD_cons_zero, pow_zero, pow_one]
     rw [Finset.prod_congr rfl (fun i _ => by rw [← pow_mul, ← pow_succ']), mul_assoc,
       mul_comm (∏ i ∈ range rs.length, _)]
-
 /-- `Σ_z eq(b, z)·x^z = indexMle b` for a six-point. -/
 theorem sum_eq_gen_pow {b : List FE} (hb : b.length = 6) :
     ∑ z ∈ range 64, eqAt b z * gen ^ z = indexMle b := by
@@ -629,7 +553,6 @@ theorem sum_eq_gen_pow {b : List FE} (hb : b.length = 6) :
   rw [hb, show (64 : ℕ) = 2 ^ 6 from rfl, sum_eqProd_pow (fun t => b.getD t 0) gen 6, indexMleFrom_eq, hb,
     one_mul]
   refine Finset.prod_congr rfl fun t _ => by ring
-
 /-- **The first claim's final-check weight**: `(Σ_ℓ f(ℓ)·lanes(ℓ))·indexMle b`. -/
 theorem weighted_first (f lanes b : List FE) (hb : b.length = 6) :
     weightedF f (eqKernel b) (firstW lanes) =
@@ -642,7 +565,6 @@ theorem weighted_first (f lanes b : List FE) (hb : b.length = 6) :
   rw [firstW_getD lanes (Finset.mem_range.mp hl) (Finset.mem_range.mp hz)]
   unfold eqAt
   ring
-
 /-- **The first claim's iota term**, per bit: `Σ_i rcBit_i · lanes(0)·x^(2^i−1)`. -/
 theorem iota_first {rc : UInt64} (hrc : rc ∈ keccakRC) (lanes : List FE) :
     iotaF rc (firstW lanes) =
@@ -652,5 +574,4 @@ theorem iota_first {rc : UInt64} (hrc : rc ∈ keccakRC) (lanes : List FE) :
   have h := firstW_getD lanes (l := 0) (by decide) (iotaPos_lt (List.mem_range.mp hi))
   rw [Nat.mul_zero, Nat.zero_add] at h
   rw [h, show gen = FE.ofK FK.x from rfl, ← ofK_pow]
-
 end Lvm.Q1

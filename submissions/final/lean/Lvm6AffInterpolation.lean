@@ -1,23 +1,13 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerInterpolation.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerInterpolation
-
   [CWYZ26], Lemma 4.2: an interpolating polynomial `Q(X, Y, Z)` that vanishes along
   every affine line and candidate of high agreement. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffCore
 import Lvm6AffParams
 import Mathlib.Algebra.MvPolynomial.Basic
-
 /-!
 # Interpolation along affine lines
-
 [CWYZ26], Lemma 4.2, with the interpolation inequality of Annex B, `def:epsaff` (ii).
 Fix words `f g : ι → L` on the points `pt x`, integers `1 ≤ d`, `1 ≤ m`, `A`, `D`, and
 `M = bigM d A m D`. If `equations n d A m D < unknowns d A m D`, there is a nonzero
@@ -25,7 +15,6 @@ Fix words `f g : ι → L` on the points `pt x`, integers `1 ≤ d`, `1 ≤ m`, 
 have `t + j ≤ D`, `j ≤ M` and `i + t + d j < m A`, such that for every line `a + b X` and every `P`
 of degree at most `d` agreeing with `f + (a + b x) g` on at least `A` points,
 `Q(X, a + b X, P(X)) = 0` (`exists_interpolant`).
-
 The unknowns are the coefficients `c_{i,t,j}`, `j ≤ M`, `i < m A - D - d j`, `t ≤ D - j`
 (`idxSet`, of size `unknowns`). For a point `x` with values `f_x, g_x`, write
 `Q(X, Y, Z) = Σ_{r, s} E_{x, r, s}(Y) (X - x)^r (Z - f_x - Y g_x)^s`; the constraints say that
@@ -34,56 +23,41 @@ since `deg E_{x, r, s} ≤ D - s` and `E_{x, r, s} = 0` for `s > M`). Then `(X -
 `Q(X, a + b X, P(X))` at every agreement point `x`, since `X - x` divides
 `P - f_x - (a + b X) g_x` there (`dvd_evalSum_of_ePoly`), and a nonzero `Q(X, a + bX, P(X))` has
 degree below `m A`.
-
 The proof is univariate: `E_{x, r, s}` is written out (`ePoly`), and the identity above is the
 binomial expansion of `X^i = ((X - x) + x)^i` and `P^j = ((P - w) + w)^j`
 (`evalSum_eq_sum_ePoly`).
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {L : Type*} [Field L]
-
 /-! ## Index sets -/
-
 /-- The unknowns `(j, (i, t))`: `j ≤ M`, `i < m A - D - d j`, `t ≤ D - j`. -/
 def idxSet (d A m D : ℕ) : Finset (Σ _ : ℕ, ℕ × ℕ) :=
   (range (bigM d A m D + 1)).sigma fun j ↦ range (m * A - D - d * j) ×ˢ range (D - j + 1)
-
 /-- The constraints `(s, (r, k))` at one point: `s ≤ min(m - 1, M)`, `r < m - s`, `k ≤ D - s`. -/
 def eqSet (d A m D : ℕ) : Finset (Σ _ : ℕ, ℕ × ℕ) :=
   (range (min (m - 1) (bigM d A m D) + 1)).sigma fun s ↦ range (m - s) ×ˢ range (D - s + 1)
-
 theorem card_idxSet (d A m D : ℕ) : (idxSet d A m D).card = unknowns d A m D := by
   simp only [idxSet, card_sigma, card_product, card_range, unknowns]
-
 theorem card_eqSet (d A m D : ℕ) :
     (eqSet d A m D).card = ∑ s ∈ range (min (m - 1) (bigM d A m D) + 1), (m - s) * (D - s + 1) := by
   simp only [eqSet, card_sigma, card_product, card_range]
-
 theorem mem_idxSet {d A m D : ℕ} {e : Σ _ : ℕ, ℕ × ℕ} (he : e ∈ idxSet d A m D) :
     e.1 ≤ bigM d A m D ∧ e.2.1 + d * e.1 < m * A - D ∧ e.2.2 + e.1 ≤ D := by
   simp only [idxSet, mem_sigma, mem_range, mem_product] at he
   refine ⟨by omega, by omega, ?_⟩
   have : e.1 ≤ D := (Nat.lt_succ_iff.mp he.1).trans (min_le_left _ _)
   omega
-
 /-! ## The polynomials `E_{x, r, s}` -/
-
 /-- The term of the unknown `e = (j, (i, t))` in `E_{x, r, s}(Y)`:
 `C(i, r) x^(i - r) C(j, s) Y^t (f_x + Y g_x)^(j - s)`. -/
 noncomputable def eTerm (x fx gx : L) (s r : ℕ) (e : Σ _ : ℕ, ℕ × ℕ) : L[X] :=
   C ((e.2.1.choose r : L) * x ^ (e.2.1 - r) * (e.1.choose s : L)) * X ^ e.2.2 *
     (C fx + X * C gx) ^ (e.1 - s)
-
 /-- `E_{x, r, s}(Y) = Σ_e c_e · eTerm`. -/
 noncomputable def ePoly {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx : L) (s r : ℕ) : L[X] :=
   ∑ e : idxSet d A m D, C (c e) * eTerm x fx gx s r e
-
 theorem natDegree_eTerm_le {d A m D : ℕ} (x fx gx : L) (s r : ℕ) {e : Σ _ : ℕ, ℕ × ℕ}
     (he : e ∈ idxSet d A m D) : (eTerm x fx gx s r e).natDegree ≤ D - s := by
   obtain ⟨-, -, hD⟩ := mem_idxSet he
@@ -101,12 +75,10 @@ theorem natDegree_eTerm_le {d A m D : ℕ} (x fx gx : L) (s r : ℕ) {e : Σ _ :
     omega
   · have : (e.1.choose s : L) = 0 := by rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero]
     simp only [eTerm, this, mul_zero, map_zero, zero_mul, X_mul_C, natDegree_zero, zero_le]
-
 theorem natDegree_ePoly_le {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx : L) (s r : ℕ) :
     (ePoly c x fx gx s r).natDegree ≤ D - s :=
   natDegree_sum_le_of_forall_le _ _ fun e _ ↦
     (natDegree_C_mul_le _ _).trans (natDegree_eTerm_le x fx gx s r e.2)
-
 /-- `E_{x, r, s} = 0` when `s > M`: every unknown has `j ≤ M < s`. -/
 theorem ePoly_eq_zero_of_lt {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx : L) {s : ℕ}
     (r : ℕ) (hs : bigM d A m D < s) : ePoly c x fx gx s r = 0 := by
@@ -114,13 +86,10 @@ theorem ePoly_eq_zero_of_lt {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx 
   have : (e.1.1.choose s : L) = 0 := by
     rw [Nat.choose_eq_zero_of_lt (by have := (mem_idxSet e.2).1; omega), Nat.cast_zero]
   simp only [eTerm, this, mul_zero, map_zero, zero_mul, X_mul_C]
-
 /-! ## The binomial regrouping -/
-
 /-- `Q(X, ℓ, P) = Σ_e c_e X^i ℓ^t P^j`. -/
 noncomputable def evalSum {d A m D : ℕ} (c : idxSet d A m D → L) (ℓ P : L[X]) : L[X] :=
   ∑ e : idxSet d A m D, C (c e) * X ^ e.1.2.1 * ℓ ^ e.1.2.2 * P ^ e.1.1
-
 /-- Extending a binomial sum `Σ_{r ≤ i}` to `Σ_{r < R}`, `i < R`. -/
 private theorem add_pow_extend (a b : L[X]) (i R : ℕ) (hR : i < R) :
     (a + b) ^ i = ∑ r ∈ range R, a ^ r * b ^ (i - r) * (i.choose r : L[X]) := by
@@ -128,7 +97,6 @@ private theorem add_pow_extend (a b : L[X]) (i R : ℕ) (hR : i < R) :
   refine sum_subset (fun r hr ↦ mem_range.mpr ((mem_range.mp hr).trans_le hR)) fun r _ hr ↦ ?_
   rw [Nat.choose_eq_zero_of_lt (by simpa only [mem_range, Order.lt_add_one_iff, not_le] using hr),
       Nat.cast_zero, mul_zero]
-
 /-- **The regrouping**: `Q(X, ℓ, P) = Σ_{s ≤ M} Σ_{r < m A} E_{x, r, s}(ℓ) (X - x)^r (P - w)^s`,
 with `w = f_x + ℓ g_x`. -/
 theorem evalSum_eq_sum_ePoly {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx : L) (ℓ P : L[X]) :
@@ -155,7 +123,6 @@ theorem evalSum_eq_sum_ePoly {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx
   rw [← sum_mul, ← sum_mul]
   congr 2
   simp only [ePoly, Polynomial.sum_comp, mul_comp, C_comp]
-
 /-- **Vanishing to order `m`**: if `E_{x, r, s} = 0` for `r + s < m` and `P(x) = f_x + ℓ(x) g_x`,
 then `(X - x)^m` divides `Q(X, ℓ, P)`. -/
 theorem dvd_evalSum_of_ePoly {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx : L) (ℓ P : L[X])
@@ -173,7 +140,6 @@ theorem dvd_evalSum_of_ePoly {d A m D : ℕ} (c : idxSet d A m D → L) (x fx gx
         rw [pow_add]; exact mul_dvd_mul_left _ (pow_dvd_pow_of_dvd hroot s))
     rw [mul_assoc]
     exact dvd_mul_of_dvd_right this _
-
 /-- The degree of `Q(X, ℓ, P)` is below `m A` when `deg ℓ ≤ 1` and `deg P ≤ d`. -/
 theorem natDegree_evalSum_lt {d A m D : ℕ} (hmA : 0 < m * A) (c : idxSet d A m D → L)
     (ℓ P : L[X]) (hℓ : ℓ.natDegree ≤ 1) (hP : P.natDegree ≤ d) :
@@ -193,11 +159,8 @@ theorem natDegree_evalSum_lt {d A m D : ℕ} (hmA : 0 < m * A) (c : idxSet d A m
     omega
   rw [mul_comm e.1.1 d] at h4
   omega
-
 /-! ## The linear system -/
-
 variable {F : Type*} [Field F] [Algebra F L] {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- The constraint map: the coefficient of `Y^k` in `E_{x, r, s}` at every point and every
 `(s, (r, k)) ∈ eqSet`. -/
 noncomputable def constraintMap (dom : ι ↪ F) (f g : ι → L) (d A m D : ℕ) :
@@ -209,7 +172,6 @@ noncomputable def constraintMap (dom : ι ↪ F) (f g : ι → L) (d A m D : ℕ
   map_smul' a c := by
     funext q
     simp [ePoly, mul_assoc, mul_sum, finsetSum_coeff]
-
 omit [Fintype ι] [DecidableEq ι] in
 /-- **Lemma 4.2, the polynomial identity**: a solution of the constraints vanishes along every
 line `ℓ` of degree at most `1` and every candidate of degree at most `d` agreeing with
@@ -220,7 +182,6 @@ theorem evalSum_eq_zero (dom : ι ↪ F) (f g : ι → L) {d A m D : ℕ} (hm : 
     (S : Finset ι) (hS : A ≤ S.card) (hagree : ∀ x ∈ S, P.eval (pt dom x) = f x + ℓ.eval (pt dom x) * g x) :
     evalSum c ℓ P = 0 := by
   classical
-  -- At every point, `E_{x, r, s} = 0` for `r + s < m`.
   have hE : ∀ x, ∀ s r, r + s < m → ePoly c (pt dom x) (f x) (g x) s r = 0 := by
     intro x s r hrs
     by_cases hsM : s ≤ bigM d A m D
@@ -261,7 +222,6 @@ theorem evalSum_eq_zero (dom : ι ↪ F) (f g : ι → L) {d A m D : ℕ} (hm : 
     have := (mem_idxSet e.2).2.1
     have h0 : m * A - D = 0 := by simp only [hA0, mul_zero, zero_tsub]
     omega
-
 omit [DecidableEq ι] in
 /-- **Lemma 4.2, existence**: if the interpolation inequality holds, the constraint map has a
 nonzero solution. -/
@@ -276,13 +236,10 @@ theorem exists_ne_zero_constraint (dom : ι ↪ F) (f g : ι → L) {d A m D : �
   obtain ⟨c, hc, hne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
     (LinearMap.ker_ne_bot_of_finrank_lt (f := constraintMap dom f g d A m D) hrank)
   exact ⟨c, hne, hc⟩
-
 /-! ## The interpolating polynomial -/
-
 /-- The exponent `X^i Y^t Z^j` of the unknown `(j, (i, t))`. -/
 noncomputable def expo (e : Σ _ : ℕ, ℕ × ℕ) : Fin 3 →₀ ℕ :=
   Finsupp.single 0 e.2.1 + Finsupp.single 1 e.2.2 + Finsupp.single 2 e.1
-
 @[simp] theorem expo_zero (e : Σ _ : ℕ, ℕ × ℕ) : expo e 0 = e.2.1 := by simp only [expo,
     Fin.isValue, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same, ne_eq, zero_ne_one,
     not_false_eq_true, Finsupp.single_eq_of_ne, add_zero, Fin.reduceEq]
@@ -292,7 +249,6 @@ noncomputable def expo (e : Σ _ : ℕ, ℕ × ℕ) : Fin 3 →₀ ℕ :=
 @[simp] theorem expo_two (e : Σ _ : ℕ, ℕ × ℕ) : expo e 2 = e.1 := by simp only [expo, Fin.isValue,
     Finsupp.coe_add, Pi.add_apply, ne_eq, Fin.reduceEq, not_false_eq_true, Finsupp.single_eq_of_ne,
     add_zero, Finsupp.single_eq_same, zero_add]
-
 theorem expo_injective : Function.Injective expo := by
   intro e e' h
   have h0 := congrArg (· 0) h
@@ -304,11 +260,9 @@ theorem expo_injective : Function.Injective expo := by
   simp only at h0 h1 h2
   subst h0 h1 h2
   rfl
-
 /-- The polynomial `Q = Σ_e c_e X^i Y^t Z^j`. -/
 noncomputable def interpolant {d A m D : ℕ} (c : idxSet d A m D → L) : MvPolynomial (Fin 3) L :=
   ∑ e : idxSet d A m D, MvPolynomial.monomial (expo e.1) (c e)
-
 theorem coeff_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) (e : idxSet d A m D) :
     (interpolant c).coeff (expo e.1) = c e := by
   classical
@@ -319,7 +273,6 @@ theorem coeff_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) (e : idxSet
       · exact absurd (Subtype.ext (expo_injective h)) hne
       · rfl) (fun h ↦ absurd (mem_univ e) h)]
   simp only [MvPolynomial.coeff_monomial, ↓reduceIte]
-
 theorem interpolant_ne_zero {d A m D : ℕ} {c : idxSet d A m D → L} (hc : c ≠ 0) :
     interpolant c ≠ 0 := by
   intro h
@@ -327,7 +280,6 @@ theorem interpolant_ne_zero {d A m D : ℕ} {c : idxSet d A m D → L} (hc : c �
   funext e
   rw [← coeff_interpolant c e, h]
   simp only [AddMonoidAlgebra.coeff_zero, Finsupp.coe_zero, Pi.zero_apply]
-
 theorem aeval_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) (ℓ P : L[X]) :
     MvPolynomial.aeval ![X, ℓ, P] (interpolant c) = evalSum c ℓ P := by
   rw [interpolant, map_sum, evalSum]
@@ -342,7 +294,6 @@ theorem aeval_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) (ℓ P : L[
     Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Algebra.algebraMap_self,
     RingHom.id_apply]
   ring
-
 theorem support_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) :
     ∀ s ∈ (interpolant c).support,
       s 1 + s 2 ≤ D ∧ s 2 ≤ bigM d A m D ∧ s 0 + s 1 + d * s 2 < m * A := by
@@ -362,7 +313,6 @@ theorem support_interpolant {d A m D : ℕ} (c : idxSet d A m D → L) :
   refine ⟨by omega, hj, ?_⟩
   have : e.1.2.2 ≤ D := by omega
   omega
-
 omit [DecidableEq ι] in
 /-- **[CWYZ26, Lemma 4.2]**: if `1 ≤ m` and the interpolation inequality holds, a nonzero
 `Q ∈ L[X, Y, Z]` with monomials `X^i Y^t Z^j`, `t + j ≤ D`, `j ≤ M`, `i + t + d j < m A`, vanishes
@@ -380,6 +330,5 @@ theorem exists_interpolant (dom : ι ↪ F) (f g : ι → L) {d A m D : ℕ} (hm
     fun ℓ P hℓ hP S hS hagree ↦ ?_⟩
   rw [aeval_interpolant]
   exact evalSum_eq_zero dom f g hm c hker ℓ P hℓ hP S hS hagree
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

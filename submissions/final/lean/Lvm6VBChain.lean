@@ -1,72 +1,51 @@
--- New for H6 (shape B, helper L1e): the composed specification of the shape-B program `ProgB.progB` (item 4, SIB;
--- twin of `spec6G`/`extChainG`): `p_B` read first (a commit-free prefix), §6.1 (`commitSpecB`), then either a good
--- candidate is already there (kept, and the ring/opening facts `RGB` are added) or doom runs sponge → typed → `J₀` →
--- §6.5 → §6.6 to rejection. Seam: `Whir.IDBc` (= `IDB` once L2's claim-0 fix lands).
 import Lvm6VBCommit
 import Lvm6VBRing
 import Lvm6PhBSpecTyF
 import Lvm6WOBGW
 import Lvm6VTwBMA
 import Lvm6AsmSpec
-
 /-!
 # `SIB`: the composed specification at shape B
-
 * `GoodPB i pB q` (sponge relation ∧ `TStackB` at `p_B`), **`ExtB i h`** (pinned ∧ a candidate good at some `p_B` of
   43 entries), **`RGB h`** (a multiaffine claim tied to the candidates and the opening's facts `GWB` for it).
 * `spongeDoomB`, `doomChainB`, `extChainB`, `restSpecB`, **`specB`**:
   `Spec (progB iB tyB x) (h = []) (b = true → ExtB (iB (hdrView P17B x)) h ∧ RGB h) εI 0 0`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.VB
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front Lvm Lvm.E2V
 open Lvm6.Ty (phiVarsE)
 open scoped ENNReal
-
 /-- The seam as a shape-indexed interface (for `JT`/`phaseSpec`). -/
 noncomputable abbrev IB : Shape → OpeningIface := fun _ ↦ Whir.IDBc
-
 /-- The typed stack claims of an instance. -/
 noncomputable def tyOf (i : ProgB.InstB) : PhB.OutB → List StackClaim6 := fun o ↦ PhB.claimsOnStackB i.Ti o
-
 /-- The typed stack claims at every header (`progB`'s `tyC`). -/
 noncomputable def tyB (iB : Hdr → ProgB.InstB) : Hdr → PhB.OutB → List StackClaim6 := fun x ↦ tyOf (iB x)
-
 /-- **A stack good at `p_B`**: the two-half sponge relation and the typed relation of shape B. -/
 def GoodPB (i : ProgB.InstB) (pB : List E2) (q : Stack) : Prop :=
   SPB.SGoodB q ∧ PhB.TStackB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB q
-
 /-- **What an accepting shape-B history gives**: pinned, and a candidate good at some `p_B`. -/
 def ExtB (i : ProgB.InstB) (h : List Ev) : Prop :=
   Whir.IDBc.pinned h ∧ ∃ q ∈ Whir.IDBc.cands h, ∃ pB : List E2, pB.length = phiVarsE ∧ GoodPB i pB q
-
 /-- **The ring/opening facts**: a multiaffine claim tied to the candidates, with the opening's facts. -/
 def RGB (h : List Ev) : Prop :=
   ∃ cl : StackClaim6, cl.Multiaffine 23 ∧ (∀ q ∈ Whir.IDBc.ball h, cl.Holds 23 q → q ∈ Whir.IDBc.cands h) ∧
     Whir.GWB cl h
-
 theorem P17B_M : P17B.M = 23 := rfl
 theorem P17B_L₀ : P17B.L₀ = 141 := rfl
-
 /-- **The sponge body's doom transfer** (WP S's `DoomSpec` form). -/
 theorem spongeDoomB : DoomSpec SPB.spongeBodyB SPB.SGoodB (fun o q ↦ o.Holds 23 q) :=
   K.doomSpec_of fun C hst hcard stk R ↦ ⟨SPB.bodySpecB hst hcard stk R⟩
-
 theorem jt_ofB {c0 : StackClaim6} {h : List Ev} (hj : JT IB P17B c0 h) : ∃ W, firstWord h = some W := by
   have h1 := hj.2.1
   unfold firstWord
   rcases hc : commits h with _ | ⟨c, cs⟩
   · rw [hc] at h1; simp at h1
   · exact ⟨c.2.2, rfl⟩
-
 section Chain
-
 variable (i : ProgB.InstB) (hs : PhB.StaticB i.Ti i.tabs i.acc) (pB : List E2) (hpB : pB.length = phiVarsE)
-
 /-- The typed phase on the candidates, framed with `JT c₀`. -/
 noncomputable def typedPhaseB (c0 : StackClaim6) (R : Stack → Prop) :
     Spec (PhB.typedProgB i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB)
@@ -80,7 +59,6 @@ noncomputable def typedPhaseB (c0 : StackClaim6) (R : Stack → Prop) :
     (JT IB P17B c0) (fun h₀ l hr hj ↦ jt_append (I := IB) P17B
       (PhB.typedProgB_nc i.Ti i.pwA (i.pwB pB) i.tabs i.acc pB h₀ l hr) hj)).mono
     (fun _ hp ↦ ⟨hp, hp.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **No good candidate ⟹ rejection** (shape B's `doomChain`). -/
 noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
@@ -127,33 +105,24 @@ noncomputable def doomChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
     else Spec.dead.mono (fun _ hp ↦ hc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)
   else Spec.dead.mono (fun _ hp ↦ hty hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hsc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Chain
-
 /-! ## The good-candidate branch -/
-
 theorem extB_append {i : ProgB.InstB} {h₀ : List Ev} (l : List Ev) (h : ExtB i h₀) : ExtB i (h₀ ++ l) :=
   ⟨Whir.IDBc.pinned_append h₀ l h.1, by rw [Whir.IDBc.cands_append h₀ l h.1]; exact h.2⟩
-
 /-- `ExtB`, one commitment, claim 0 tied. -/
 def ExtTB (i : ProgB.InstB) (c0 : StackClaim6) (h : List Ev) : Prop :=
   ExtB i h ∧ (commits h).length = 1 ∧ Whir.IDBc.Tied 23 c0 h
-
 theorem extTB_append {i : ProgB.InstB} {c0 : StackClaim6} {h₀ l : List Ev} (hl : commits l = [])
     (h : ExtTB i c0 h₀) : ExtTB i c0 (h₀ ++ l) :=
   ⟨extB_append l h.1, by rw [VerifierProgram.commits_app, hl, List.append_nil]; exact h.2.1,
     OpeningIface.Tied.append l h.1.1 h.2.2⟩
-
 /-- A phase that commits nothing keeps `ExtTB`. -/
 noncomputable def extTBSpec {α : Type} (p : VerifierProgram α) (hnc : Stmt.noCommit p) (i : ProgB.InstB)
     (c0 : StackClaim6) : Spec p (ExtTB i c0) (fun _ h ↦ ExtTB i c0 h) εI 0 0 :=
   ((specTriv p).frame (ExtTB i c0) fun h₀ l hr h ↦ extTB_append (hnc h₀ l hr) h).mono
     (fun _ h ↦ ⟨trivial, h⟩) (fun _ _ h ↦ h.2) le_rfl le_rfl le_rfl
-
 section ChainG
-
 variable (i : ProgB.InstB) (pB : List E2)
-
 open Classical in
 /-- **The good-candidate branch with the ring's and the opening's facts** (`extChainG`'s twin). -/
 noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
@@ -192,9 +161,7 @@ noncomputable def extChainB (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
     else Spec.dead.mono (fun _ hp ↦ hc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)
   else Spec.dead.mono (fun _ hp ↦ hty hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hsc hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end ChainG
-
 /-- **After `p_B` and the commitment**: a good candidate already (`extChainB`), or doom to rejection. -/
 noncomputable def restSpecB (i : ProgB.InstB) (hs : PhB.StaticB i.Ti i.tabs i.acc) (pB : List E2)
     (hpB : pB.length = phiVarsE) (c0 : StackClaim6) (h0 : c0.Multiaffine 23) :
@@ -212,7 +179,6 @@ noncomputable def restSpecB (i : ProgB.InstB) (hs : PhB.StaticB i.Ti i.tabs i.ac
   · by_cases he : ExtB i h
     · exact ⟨true, he, hp.2.1, hp.2.2⟩
     · exact ⟨false, hp, fun q hq hg ↦ he ⟨hp.1, q, hq, pB, hpB, hg⟩⟩
-
 open Classical in
 /-- **The composed specification of the shape-B program** (SIB's core), any instance map with static facts. -/
 noncomputable def specB (iB : Hdr → ProgB.InstB) (x : List UInt8)
@@ -230,5 +196,4 @@ noncomputable def specB (iB : Hdr → ProgB.InstB) (x : List UInt8)
         le_rfl
     else Spec.dead.mono (fun _ hp ↦ h0 hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hp ↦ hpB hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Lvm6.VB

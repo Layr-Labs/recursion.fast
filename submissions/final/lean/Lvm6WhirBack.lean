@@ -1,11 +1,6 @@
--- lvm6 X8b (W1 F-W2-4 (b), RG's "open for X"): the opening's facts read backwards. From `OpenSem` (the facts an
--- accepting opening leaves, `Lvm6WhirGW`) a level-0 tuple of the ball satisfies the opening's claim: the final
--- polynomial's claim is taken back through every round (`ClaimBack`) and every transition (`TailBackP`). New.
 import Lvm6WhirGW
-
 /-!
 # The opening, backwards
-
 * `card_le_agree_of_nearT`: a near tuple loses at most one column of the agreement set.
 * **`roundsBack`**: `GoodRs` over `j` rounds takes a tuple `P` of degree `≤ d` agreeing with the folded word on
   `aOut` columns and satisfying the folded claim back to a tuple `T` of degree `≤ d` agreeing with the level's
@@ -16,17 +11,12 @@ import Lvm6WhirGW
 * **`openBackD`**: at `P17` (`ladD`, `w₀ cl`, a multiaffine claim): a level-0 tuple `U` in the list of commitment
   0's word with `den (w₀ cl) U = cl.2`; **`back_holds`**: then `decD U ∈ ballD h` and `cl.Holds 24 (decD U)`.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner LeanVM.Protocol.Whir
 open scoped ENNReal
-
 section Rounds
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n m : ℕ} (dom : Fin n ↪ F)
-
 omit [Fintype F] [DecidableEq F] in
 open Classical in
 /-- A near tuple loses at most one column of the agreement set. -/
@@ -41,7 +31,6 @@ theorem card_le_agree_of_nearT {Q : Wd F n (m + 1)} {d : ℕ} {S : Finset (Fin n
   · exact Finset.mem_union_left _ ((mem_agree _ _ _ _).mpr fun v ↦ by
       by_contra hne
       exact hx' ⟨v, hne⟩)
-
 omit [DecidableEq F] in
 /-- **The rounds, backwards**: from `GoodRs` (one `ClaimBack` per round), a tuple satisfying the claim after
 `j` rounds on `aOut` columns of the folded word comes from a tuple satisfying the level's claim on `a` columns
@@ -64,13 +53,9 @@ theorem roundsBack {Ar : ℕ → ℕ} {d : ℕ} : ∀ (j t : ℕ) (rs : List (Rn
     have h1 := card_le_agree_of_nearT dom hN
     have h2 := ha (Nat.succ_pos j)
     omega
-
 end Rounds
-
 section Ladder
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {WI : WtIface F} {I : ChalIface F} {εmax : ℝ≥0∞}
-
 /-- **The opening, backwards**: on a ladder with its hypotheses and an admitted first weight, the opening's facts
 give a first-level tuple of degree `≤ lad.d` agreeing with the first level's word on `a` columns and satisfying
 the first claim. -/
@@ -103,47 +88,39 @@ theorem openBack : ∀ {n ℓ : ℕ} (lad : Lad F WI n ℓ) (a : ℕ), LadOK I �
     rw [den_wFolds] at hWc
     exact roundsBack M.L.dom ℓ M.t₀ rs _ _ σ a hG h.hchain h.ha (M.L.cand o.hi U) (M.L.cand_deg U o.hi hU)
       hA hWc
-
 end Ladder
-
 /-! ## At `P17` (the deployed shape; the names are `P18`'s until the port's rename) -/
-
 /-- Level 0's word reads commitment `0` only. -/
 theorem ladD_word_take (cs : List (ℕ × ℕ × Word)) :
-    ladD.word (cs.take (ladD.i + 1)) = wordE true 0 (0 + 6) 20 cs := by
+    ladD.word (cs.take (ladD.i + 1)) = wordE true 0 (0 + 5) 20 cs := by
   funext u p
-  show wordE true 0 (0 + 6) 20 (cs.take 1) u p = wordE true 0 (0 + 6) 20 cs u p
+  show wordE true 0 (0 + 5) 20 (cs.take 1) u p = wordE true 0 (0 + 5) 20 cs u p
   simp only [wordE, List.getElem?_take, Nat.zero_lt_one, ite_true]
-
 /-- **The opening, backwards, at `P17`**: for a multiaffine claim, an accepting opening's facts give a level-0
-tuple in the list of commitment 0's word (degree `≤ 2^18 + 5`, agreement `≥ 526,650`) satisfying the claim. -/
-theorem openBackD (cl : StackClaim6) (hma : cl.Multiaffine 24) (cs : List (ℕ × ℕ × Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) cs l) :
-    ∃ U : Tup E2 (0 + 6), DegLE (2 ^ 18 - 1 + 6) U ∧
-      528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 cs)).card ∧
+tuple in the list of commitment 0's word (degree `≤ 2^17 + 4`, agreement `≥ 532,596`) satisfying the claim. -/
+theorem openBackD (cl : StackClaim6) (hma : cl.Multiaffine 22) (cs : List (ℕ × ℕ × Word)) (l : List Ev)
+    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (374305 - 5) cs l) :
+    ∃ U : Tup E2 (0 + 5), DegLE (2 ^ 17 - 1 + 5) U ∧
+      374305 - 5 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 5) 20 cs)).card ∧
       WtE.den (w₀ cl) U = cl.2 := by
   obtain ⟨U, hU, hA, hW⟩ := openBack ladD _ ladD_ok (w₀ cl) cl.2 cs l ⟨rfl, MA_w₀ cl hma⟩ hs
   rw [ladD_word_take] at hA
   exact ⟨U, hU, hA, hW⟩
-
 /-- **The tuple's stack is in the ball and satisfies the claim.** -/
-theorem back_holds (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) (hU : DegLE (2 ^ 18 - 1 + 6) U)
-    (hA : 528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 (commits h))).card)
-    (hW : WtE.den (w₀ cl) U = cl.2) : decD U ∈ ballD h ∧ cl.Holds 24 (decD U) := by
+theorem back_holds (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) (hU : DegLE (2 ^ 17 - 1 + 5) U)
+    (hA : 374305 - 5 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 5) 20 (commits h))).card)
+    (hW : WtE.den (w₀ cl) U = cl.2) : decD U ∈ ballD h ∧ cl.Holds 22 (decD U) := by
   refine ⟨?_, hholdD cl (commits h) U hU hA hW⟩
   rw [ballD_eq]
   exact ⟨U, (mem_tupleList _ _ _ _ _).mpr ⟨hU, hA⟩, rfl⟩
-
 /-- **A level-0 tuple of the list satisfying the claim `cl`** (the history's commitment 0). -/
-def Back (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 6)) : Prop :=
-  DegLE (2 ^ 18 - 1 + 6) U ∧
-    528103 - 6 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 6) 20 (commits h))).card ∧
+def Back (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) : Prop :=
+  DegLE (2 ^ 17 - 1 + 5) U ∧
+    374305 - 5 ≤ (agree (domE 20 (by norm_num)) U (wordE true 0 (0 + 5) 20 (commits h))).card ∧
     WtE.den (w₀ cl) U = cl.2
-
 /-- **From the opening's facts for a multiaffine claim, a level-0 tuple of the list satisfying it.** -/
-theorem back_of_GW (cl : StackClaim6) (h : List Ev) (hma : cl.Multiaffine 24) (hg : GWDc P17 cl h) :
+theorem back_of_GW (cl : StackClaim6) (h : List Ev) (hma : cl.Multiaffine 22) (hg : GWDc P17 cl h) :
     ∃ U, Back cl h U :=
   let ⟨_, _, _, hs⟩ := hg openKey_P17
   openBackD cl hma (commits h) _ hs
-
 end Lvm6.Whir

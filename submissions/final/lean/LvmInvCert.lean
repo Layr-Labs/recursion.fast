@@ -1,19 +1,10 @@
--- New for lvm2 (J2C, J2′ at G0): a knowledge certificate from an invariant (J2C-DES §0, D3 "INV": no doom,
--- luck = "the invariant broke, or the extractor's luck"). J2C-DES's Lean probe,
--- as is.
 import LvmCompileCert
 import LvmPotential
 import LvmSpecRulesBasic
--- (GOLF2 import pruning: dropped LvmSpecRulesCert: unused by this module.)
-
--- (GOLF2: 1 declarations that `certified` does not use moved verbatim to `LvmInvCertOff`, outside its import closure.)
-
 set_option autoImplicit false
 open LeanVM.Parameters LeanVM.Protocol.Compile RecursionFast VerifierProgram
 open scoped NNReal ENNReal
-
 namespace LeanVM.Protocol.Compile
-
 /-- No doom. -/
 def Cert.none (P : VerifierProgram Bool) : Cert P where
   D _ := False
@@ -23,10 +14,8 @@ def Cert.none (P : VerifierProgram Bool) : Cert P where
   commit _ _ _ _ h := h
   group _ _ _ _ h := h.elim
   final _ _ h := h
-
 namespace Spec
 variable {P : VerifierProgram Bool} {Post : Bool → List Ev → Prop} {εmax L : ENNReal}
-
 /-- `Spec.esc_le` for any postcondition, from the empty history. -/
 theorem esc_le_inv (S : Spec P (fun h ↦ h = []) Post εmax L 0) :
     ∀ (q : VerifierProgram Bool) {l : List Ev}, P.Reachable l → P.after l = some q →
@@ -67,7 +56,6 @@ theorem esc_le_inv (S : Spec P (fun h ↦ h = []) Post εmax L 0) :
       exact (esc_le_inv S (k rows) (.query hl ha hans) (by rw [after_snoc _ ha]; simp [after])).trans
         (S.query (reach_nil_iff.2 hl) ha (by simpa using hans))
     · exact zero_le
-
 /-- The invariant's group bound. -/
 theorem inv_group (S : Spec P (fun h ↦ h = []) Post εmax L 0) (hL : L ≤ εmax)
     (hng : ∀ h, P.Reachable h → grindBits h = 0) {h : List Ev} {p : VerifierProgram Bool}
@@ -78,9 +66,7 @@ theorem inv_group (S : Spec P (fun h ↦ h = []) Post εmax L 0) (hL : L ≤ εm
   · exact (S.start_V [] rfl).trans hL
   · have := S.bound (reach_nil_iff.2 hr) hne ((endsMove_iff_boundary hne).2 hb) hD
     rwa [hng h hr, pow_zero, one_mul] at this
-
 end Spec
-
 /-- Two invariants: the escape of the conjunction is at most the sum. -/
 theorem esc_and_le (D₁ D₂ : List Ev → Prop) : ∀ (p : VerifierProgram Bool) (h : List Ev),
     esc (fun h ↦ D₁ h ∧ D₂ h) h p ≤ esc D₁ h p + esc D₂ h p
@@ -101,11 +87,8 @@ theorem esc_and_le (D₁ D₂ : List Ev → Prop) : ∀ (p : VerifierProgram Boo
     split
     · exact esc_and_le D₁ D₂ _ _
     · simp
-
 end LeanVM.Protocol.Compile
-
 namespace Lvm.FS
-
 /-- **A knowledge certificate from an invariant**: no doom; luck is "the invariant broke, or the
 extractor's luck". -/
 noncomputable def kcertOfInv {S : Scheme} {R : Digest → Wit → Prop} {εI εL : ℝ≥0} {L : ℝ≥0∞}
@@ -151,5 +134,4 @@ noncomputable def kcertOfInv {S : Scheme} {R : Digest → Wit → Prop} {εI εL
     simp only [not_or, not_not] at hB
     exact extract hok hr ha ((SI x).post (reach_nil_iff.2 hr) ha hB.1 rfl) hB.2
       (fun h' hp hb ↦ fun hbl ↦ hBp h' hp hb (Or.inr hbl))
-
 end Lvm.FS

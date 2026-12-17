@@ -1,14 +1,8 @@
--- lvm6 X1 (PORT17): the fill block's generic parts, moved here unchanged from `Lvm6XFill` (the copy program
--- `cpsIR`, its semantics, cost and size) and `Lvm6XFill18` (`cpOf`, the `drop` lookups, `length_srcsOp`, the linear
--- `Nodup` check `sortedLt`), so that a shape's fill instance needs neither `Lvm6XFront6` nor `P18`; and the request
--- geometry over any shape (`FillGeo`, `reqsOf`, `fillTabOf`, `srcOKAt`, the opening's operations `openOpsOf`).
 import Lvm6XFront6Run
 import Lvm6WhirFollow
 import LvmXDecCost
-
 /-!
 # The fill block's generic parts
-
 * **`cp1IR (b, src, dst)`**: `M[dst] :=` `M[src]` (`b`) or tape word `src`; **`cpsIR tab`** the copies in order.
   **`cpsIR_sem`**: for copies whose destinations are distinct and lie in `[lo, hi)`, above every heap source,
   `M'[dst] = cpV I M e` for each copy, every other cell `≥ regs` kept, `Inv`, no output, same size.
@@ -25,69 +19,52 @@ import LvmXDecCost
 * **`openOpsOf rnd tails nFin kqF nSum`**: the opening's operations, level by level (`Lvm6WhirFollow.opsD`'s form);
   **`fillTabOf_drop`**: a table whose requests all lie past event `N₀` reads the sources' `drop N₀` only.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir
 open LeanVM.Protocol.Compile (Ev VerifierProgram)
 open LeanVM.Parameters (E E2 e2OfE)
-
 /-! ## The copies -/
-
 /-- One copy: `M[dst] :=` `M[src]` if `b`, else tape word `src`. -/
 def cp1IR (e : Bool × ℕ × ℕ) : XIR :=
   .seq (.blk [.const rAd4 (toWord e.2.1)]) (.seq (if e.1 then .load rKd rAd4 else .input rKd rAd4)
     (.seq (.blk [.const rAd4 (toWord e.2.2)]) (.store rAd4 rKd)))
-
 /-- The copies in order. -/
 def cpsIR : List (Bool × ℕ × ℕ) → XIR
   | [] => .blk []
   | e :: es => .seq (cp1IR e) (cpsIR es)
-
 /-- The value a copy writes. -/
 def cpV (I : Array Word) (M : Mem) (e : Bool × ℕ × ℕ) : Word := if e.1 then rd M e.2.1 else I.getD e.2.1 0
-
 /-- A copy's static facts: the destination in `[lo, hi)`, the heap source in `[regs, lo)`. -/
 def cpOK (lo hi : ℕ) (e : Bool × ℕ × ℕ) : Bool :=
   decide (regs ≤ lo) && decide (lo ≤ e.2.2) && decide (e.2.2 < hi) && decide (hi ≤ 2 ^ 64) &&
     decide (e.2.1 < 2 ^ 64) && (!e.1 || (decide (regs ≤ e.2.1) && decide (e.2.1 < lo)))
-
 theorem wf_cp1IR (e : Bool × ℕ × ℕ) : WF (cp1IR e) := by
   rcases e with ⟨b, src, dst⟩
   cases b <;> simp +decide [cp1IR, WF, Prim.dst, rAd4, rKd, cTmp]
-
 theorem wf_cpsIR : ∀ tab, WF (cpsIR tab)
   | [] => by simp [cpsIR, WF]
   | e :: es => ⟨wf_cp1IR e, wf_cpsIR es⟩
-
 theorem noLoopT_cpsIR : ∀ tab, NoLoopT (cpsIR tab)
   | [] => trivial
   | e :: es => ⟨by rcases e with ⟨b, _, _⟩; cases b <;> simp [cp1IR, NoLoopT], noLoopT_cpsIR es⟩
-
 theorem hasOut_cpsIR : ∀ tab, hasOut (cpsIR tab) = false
   | [] => rfl
   | e :: es => by
     rcases e with ⟨b, _, _⟩
     cases b <;> simp [cpsIR, cp1IR, hasOut, hasOut_cpsIR es]
-
 theorem outs_cpsIR (t : ℕ) : ∀ tab, outs (cpsIR tab) t = 0
   | [] => rfl
   | e :: es => by
     rcases e with ⟨b, _, _⟩
     cases b <;> simp [cpsIR, cp1IR, outs, outs_cpsIR t es]
-
 theorem cost_cp1IR (e : Bool × ℕ × ℕ) (t : ℕ) : cost (cp1IR e) t = cost (cp1IR (false, 0, 0)) 0 := by
   rcases e with ⟨b, _, _⟩; cases b <;> rfl
-
 theorem sizeIR_cp1IR (e : Bool × ℕ × ℕ) : sizeIR (cp1IR e) = sizeIR (cp1IR (false, 0, 0)) := by
   rcases e with ⟨b, _, _⟩; cases b <;> rfl
-
 theorem cp1_consts : cost (cp1IR (false, 0, 0)) 0 ≤ 20 ∧ sizeIR (cp1IR (false, 0, 0)) ≤ 20 ∧
     cost (XIR.blk []) 0 ≤ 4 ∧ sizeIR (XIR.blk []) ≤ 4 := by
   decide
-
 /-- **The copies' cost**: at most `21` steps a copy, plus `4`. -/
 theorem cost_cpsIR (t : ℕ) : ∀ tab, cost (cpsIR tab) t ≤ 21 * tab.length + 4
   | [] => cp1_consts.2.2.1
@@ -96,7 +73,6 @@ theorem cost_cpsIR (t : ℕ) : ∀ tab, cost (cpsIR tab) t ≤ 21 * tab.length +
     have h2 := cp1_consts.1
     simp only [cpsIR, cost, cost_cp1IR, List.length_cons]
     omega
-
 /-- **The copies' size**: at most `21` statements a copy, plus `4`. -/
 theorem sizeIR_cpsIR : ∀ tab, sizeIR (cpsIR tab) ≤ 21 * tab.length + 4
   | [] => cp1_consts.2.2.2
@@ -105,7 +81,6 @@ theorem sizeIR_cpsIR : ∀ tab, sizeIR (cpsIR tab) ≤ 21 * tab.length + 4
     have h2 := cp1_consts.2.1
     simp only [cpsIR, sizeIR, sizeIR_cp1IR, List.length_cons]
     omega
-
 /-- **One copy**: the destination gets `cpV`, every other cell `≥ regs` is kept. -/
 theorem cp1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) (e : Bool × ℕ × ℕ) (hd : regs ≤ e.2.2)
     (hds : e.2.2 < s.M.size) (hd64 : e.2.2 < 2 ^ 64) (hs64 : e.2.1 < 2 ^ 64) (hsr : e.1 = true → regs ≤ e.2.1) :
@@ -164,7 +139,6 @@ theorem cp1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) (e : Bool × ℕ × �
   split_ifs with hyd
   · rw [f3 _ (by decide), a2]
   · rw [f3 _ hyA, f2 _ hyK, f1 _ hyA]
-
 /-- **The copies**: distinct destinations in `[lo, hi)` above every heap source. -/
 theorem cpsIR_sem (I : Array Word) (lo hi : ℕ) :
     ∀ (tab : List (Bool × ℕ × ℕ)) (s : St), Inv s.M → hi ≤ s.M.size → tab.all (cpOK lo hi) = true →
@@ -201,19 +175,15 @@ theorem cpsIR_sem (I : Array Word) (lo hi : ℕ) :
         · rfl
     · simp only [List.map_cons, List.mem_cons, not_or] at hy'
       rw [r2 y hy hy'.2, c1 y hy, if_neg hy'.1]
-
 /-- The two word copies of a request from its event's source. -/
 def cpOf : Src → ℕ → List (Bool × ℕ × ℕ)
   | .smp p, dst => [(true, ansB + 4 * p, dst), (true, ansB + 4 * p + 1, dst + 1)]
   | .rd off _, dst => [(false, 5 + off / 8, dst), (false, 5 + off / 8 + 1, dst + 1)]
   | _, _ => []
-
-
 /-- `getD` past a prefix is `getD` of the `drop`. -/
 theorem getD_eq_getD_drop {α : Type*} (l : List α) (d : α) {n i : ℕ} (h : n ≤ i) :
     l.getD i d = (l.drop n).getD (i - n) d := by
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_sub_cancel' h]
-
 /-- `flatMap` of lookups past a prefix reads the `drop`. -/
 theorem flatMap_getD_drop {α β : Type*} (l : List α) (d : α) (n : ℕ) (f : α → ℕ → List β) :
     ∀ rs : List (ℕ × ℕ), rs.all (fun r => decide (n ≤ r.1)) = true →
@@ -222,7 +192,6 @@ theorem flatMap_getD_drop {α β : Type*} (l : List α) (d : α) (n : ℕ) (f : 
   | r :: rs, h => by
     simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
     rw [List.flatMap_cons, List.flatMap_cons, getD_eq_getD_drop l d h.1, flatMap_getD_drop l d n f rs h.2]
-
 /-- `all` of lookups past a prefix reads the `drop`. -/
 theorem all_getD_drop {α : Type*} (l : List α) (d : α) (n : ℕ) (g : α → Bool) :
     ∀ rs : List (ℕ × ℕ), rs.all (fun r => decide (n ≤ r.1)) = true →
@@ -231,7 +200,6 @@ theorem all_getD_drop {α : Type*} (l : List α) (d : α) (n : ℕ) (g : α → 
   | r :: rs, h => by
     simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
     rw [List.all_cons, List.all_cons, getD_eq_getD_drop l d h.1, all_getD_drop l d n g rs h.2]
-
 /-- **One source per operation.** -/
 theorem length_srcsOp (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ) :
     ∀ (cs : List (ℕ × ℕ × ℕ)) (ws : List ℕ) (o P : ℕ) (os : List Op),
@@ -245,19 +213,16 @@ theorem length_srcsOp (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ) :
     rw [srcsOp, List.length_cons, List.length_cons, length_srcsOp cO oc t _ _ _ _ os]
   | cs, ws, o, P, .opn i :: os => by
     rw [srcsOp, List.length_cons, List.length_cons, length_srcsOp cO oc t _ _ _ _ os]
-
 /-- Strictly increasing (a linear check for `Nodup`). -/
 def sortedLt : List ℕ → Bool
   | a :: b :: l => decide (a < b) && sortedLt (b :: l)
   | _ => true
-
 theorem sortedLt_tail {a : ℕ} {l : List ℕ} (h : sortedLt (a :: l) = true) : sortedLt l = true := by
   match l, h with
   | [], _ => rfl
   | b :: l, h =>
     simp only [sortedLt, Bool.and_eq_true] at h
     exact h.2
-
 theorem lt_of_sortedLt : ∀ {a : ℕ} {l : List ℕ}, sortedLt (a :: l) = true → ∀ x ∈ l, a < x
   | _, [], _, _, hx => absurd hx List.not_mem_nil
   | a, b :: l, h, x, hx => by
@@ -266,13 +231,10 @@ theorem lt_of_sortedLt : ∀ {a : ℕ} {l : List ℕ}, sortedLt (a :: l) = true 
     rcases List.mem_cons.1 hx with rfl | hx
     · exact h'.1
     · exact h'.1.trans (lt_of_sortedLt (sortedLt_tail h) x hx)
-
 theorem nodup_of_sortedLt : ∀ {l : List ℕ}, sortedLt l = true → l.Nodup
   | [], _ => List.nodup_nil
   | a :: _, h => List.nodup_cons.2 ⟨fun ha ↦ lt_irrefl a (lt_of_sortedLt h a ha), nodup_of_sortedLt (sortedLt_tail h)⟩
-
 /-! ## The request geometry -/
-
 /-- **The fill's request geometry** at a shape. -/
 structure FillGeo where
   /-- Level `i`'s fold rounds. -/
@@ -283,12 +245,10 @@ structure FillGeo where
   nFin : ℕ
   /-- The opening's first event in the history. -/
   N : ℕ
-
 /-- Level `i`'s first event in the opening's log. -/
 def FillGeo.base (fg : FillGeo) : ℕ → ℕ
   | 0 => 0
   | i + 1 => fg.base i + 7 * fg.rnd i + fg.tl i
-
 /-- **The requests** `(event index, cell)`, the cells `ch i k` (challenge pairs), `hi i` (high parts), `s` (final
 scalars). -/
 def reqsOf (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (ℕ × ℕ) :=
@@ -297,25 +257,21 @@ def reqsOf (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ
   ((List.range 4).flatMap fun i ↦ (List.range (fg.rnd i)).map fun k ↦
     (fg.N + fg.base i + 7 * fg.rnd i + k, hi i + 2 * k)) ++
   ((List.range fg.nFin).map fun k ↦ (fg.N + fg.base 4 + 7 * fg.rnd 4 + k, s + 2 * k))
-
 /-- **The copies** of the requests from the sources `srcs`. -/
 def fillTabOf (srcs : List Src) (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (Bool × ℕ × ℕ) :=
   (reqsOf fg ch hi s).flatMap fun r ↦ cpOf (srcs.getD r.1 default) r.2
-
 /-- A request's check from its source: a draw inside the chain of `n` targets, or a word-aligned 16-byte read inside
 a proof of `pz` bytes. -/
 def srcOKAt (pz n : ℕ) : Src → Bool
   | .smp p => decide (p < n)
   | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pz)
   | _ => false
-
 /-- **A table whose requests lie past event `N₀`** reads only the sources from `N₀` on. -/
 theorem fillTabOf_drop (srcs : List Src) (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s N₀ : ℕ)
     (h : (reqsOf fg ch hi s).all (fun r => decide (N₀ ≤ r.1)) = true) :
     fillTabOf srcs fg ch hi s =
       (reqsOf fg ch hi s).flatMap fun r ↦ cpOf ((srcs.drop N₀).getD (r.1 - N₀) default) r.2 :=
   flatMap_getD_drop srcs default N₀ cpOf _ h
-
 /-- **The opening's operations**: per level `rnd i` rounds, then the tail `tails i` (levels 0–3); at the last level
 its rounds, `nFin` final scalars, the position group (`kqF + 1` draws), the openings and `nSum` tail sumcheck rounds. -/
 def openOpsOf (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ) : List Op :=
@@ -325,5 +281,4 @@ def openOpsOf (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ
   ((List.replicate (rnd 3) roundOps).flatten ++ (tails 3 ++
   ((List.replicate (rnd 4) roundOps).flatten ++ (List.replicate nFin .rd ++
     ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 4] ++ sumOps nSum)))))))))))
-
 end Lvm6.X

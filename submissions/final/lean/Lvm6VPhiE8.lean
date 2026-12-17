@@ -1,13 +1,7 @@
--- New for lvm6 (PHIV8): `PT.eval8`, the class evaluator of `Φ_Q` with its hot sums of products unreduced
--- (`Lvm6VPhiU`): one finish per sum instead of three reversals and two reductions per product. Downstream of
--- `Lvm6VPhiPT`; every twin has an `_eq` (or `fin_`) lemma to PHIV7's form, and
--- **`PT.eval8_eq : P.eval8 pt = P.eval pt`**.
 import Lvm6VPhiPT
 import Lvm6VPhiU
-
 /-!
 # `PT.eval8`
-
 * Buckets: `bkGoU` (a bucket's groups, `Σ key·Σ members` unreduced), `bkSumU`, **`bkSumU_eq`** (`= bkSum`);
   `flatSumK8`, `rsumK8`, `CTpl.val8` with their `_eq` lemmas to PHIV7's `flatSumK`, `rsumK`, `CTpl.val2`.
 * Gathers: `GK.colU` (a column, a single line without the inner loop), **`GK.valW8`** (columns, groups and rows
@@ -19,15 +13,10 @@ import Lvm6VPhiU
 * Singles: `flushSumU` (**`flushSumU_eq`**, any order), `sglSumK8` (`= sglSumK`).
 * Wiring: `PT.kval8`, `PT.evalW8` (`= PT.evalW7` given the shared kernels), **`PT.eval8`**, **`PT.eval8_eq`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
-
 /-! ## Buckets -/
-
 /-- **A bucket's groups from `g` on**, `Σ key·Σ members` unreduced in six words (PHIV7's `bkGo` reduces three `FK`
 products a group). -/
 @[specialize] def bkGoU (b : FBk) (KV MV : Array FE2) (KK MK : Array ℕ) (fk fm : ℕ → FE2) (g : ℕ)
@@ -39,7 +28,6 @@ products a group). -/
       (hm ^^^ u.hm)
   else ⟨l0, l1, lm, h0, h1, hm⟩
 termination_by b.gk.size - g
-
 theorem fin_bkGoU (b : FBk) (KV MV : Array FE2) (KK MK : Array ℕ) (fk fm : ℕ → FE2) :
     ∀ (d g : ℕ) (l0 l1 lm h0 h1 hm : UInt64), b.gk.size - g = d →
       (bkGoU b KV MV KK MK fk fm g l0 l1 lm h0 h1 hm).fin = (U6.mk l0 l1 lm h0 h1 hm).fin +
@@ -59,19 +47,15 @@ theorem fin_bkGoU (b : FBk) (KV MV : Array FE2) (KK MK : Array ℕ) (fk fm : ℕ
         (U6.mk l0 l1 lm h0 h1 hm).add u from rfl, fin_add, ← hu, fin_m2U_eq, hs,
       show b.gk.size - g = (b.gk.size - (g + 1)) + 1 by omega, List.range'_succ, List.map_cons, List.sum_cons]
     simp only [FBk.mem, add_assoc]
-
 /-- A bucket's sum, keys and members by `byRow`, unreduced. -/
 @[specialize] def bkSumU (b : FBk) (SK WK : Array ℕ) (SV WV : Array FE2) (fs fw : ℕ → FE2) : FE2 :=
   if b.byRow then (bkGoU b SV WV SK WK fs fw 0 0 0 0 0 0 0).fin else (bkGoU b WV SV WK SK fw fs 0 0 0 0 0 0 0).fin
-
 theorem bkSumU_eq (b : FBk) (SK WK : Array ℕ) (SV WV : Array FE2) (fs fw : ℕ → FE2) :
     bkSumU b SK WK SV WV fs fw = bkSum b SK WK SV WV fs fw := by
   unfold bkSumU bkSum
   split <;> rw [fin_bkGoU _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ rfl, bkGo_zero, show U6.mk 0 0 0 0 0 0 = U6.zero from rfl,
     fin_zero, zero_add, List.range_eq_range', Nat.sub_zero]
-
 /-! ## Singles -/
-
 /-- **The grouped fold, unreduced**: the run's inner sum `Σ g t` and the outer sum `Σ F r (inner)` in six words
 each; at a change of group the inner sum is finished once and `F` applied. -/
 @[specialize] def flushGoU {α : Type} (es : Array α) (same : α → α → Bool) (g : α → U6) (F : α → FE2 → U6)
@@ -88,7 +72,6 @@ each; at a change of group the inner sum is finished once and `F` applied. -/
         (d0 ^^^ w.h0) (d1 ^^^ w.h1) (dm ^^^ w.hm)
   else (U6.mk c0 c1 cm d0 d1 dm).add (F r (U6.mk a0 a1 am b0 b1 bm).fin)
 termination_by es.size - i
-
 /-- **`Σ_t F t (g t)`, grouped and unreduced.** -/
 @[specialize] def flushSumU {α : Type} (es : Array α) (same : α → α → Bool) (g : α → U6) (F : α → FE2 → U6) :
     FE2 :=
@@ -96,13 +79,10 @@ termination_by es.size - i
     let u := g es[0]
     (flushGoU es same g F 1 es[0] u.l0 u.l1 u.lm u.h0 u.h1 u.hm 0 0 0 0 0 0).fin
   else 0
-
 section GroupedU
-
 variable {α : Type} (es : Array α) (same : α → α → Bool) (g : α → U6) (F : α → FE2 → U6)
   (hadd : ∀ r x y, (F r (x + y)).fin = (F r x).fin + (F r y).fin)
   (hsame : ∀ r t, same r t = true → ∀ v, (F r v).fin = (F t v).fin)
-
 include hadd hsame in
 theorem fin_flushGoU : ∀ (d i : ℕ) (r : α) (a0 a1 am b0 b1 bm c0 c1 cm d0 d1 dm : UInt64), es.size - i = d →
     (flushGoU es same g F i r a0 a1 am b0 b1 bm c0 c1 cm d0 d1 dm).fin =
@@ -128,7 +108,6 @@ theorem fin_flushGoU : ∀ (d i : ℕ) (r : α) (a0 a1 am b0 b1 bm c0 c1 cm d0 d
           (d1 ^^^ (F r (U6.mk a0 a1 am b0 b1 bm).fin).h1) (dm ^^^ (F r (U6.mk a0 a1 am b0 b1 bm).fin).hm) =
           (U6.mk c0 c1 cm d0 d1 dm).add (F r (U6.mk a0 a1 am b0 b1 bm).fin) from rfl, fin_add]
       abel
-
 include hadd hsame in
 /-- **The unreduced grouped fold is the plain sum**, whatever the order of `es`. -/
 theorem flushSumU_eq : flushSumU es same g F = (es.toList.map fun t => (F t (g t).fin).fin).sum := by
@@ -145,16 +124,13 @@ theorem flushSumU_eq : flushSumU es same g F = (es.toList.map fun t => (F t (g t
   · rename_i h
     have h0 : es.toList = [] := List.eq_nil_of_length_eq_zero (by rw [Array.length_toList]; omega)
     simp [h0]
-
 end GroupedU
-
 /-- PHIV8: **the singles grouped and unreduced**: per single `fs(x)·(c·lw(y))` unreduced (one product at `c = 1`),
 per group `fa(o)·(hw(key)·Σ)` with the last product unreduced. -/
 @[specialize] def sglSumK8 (sg : Array CSgl) (fa fs : ℕ → FE2) (key : ℕ → ℕ) (hw lw : ℕ → FE2) : FE2 :=
   flushSumU sg (fun r t => r.o == t.o && key r.y == key t.y)
     (fun t => m2U (fs t.x) (if isOne t.c then lw t.y else mulE t.c (lw t.y)))
     (fun r v => m2U (fa r.o) (mulE (hw (key r.y)) v))
-
 theorem sglSumK8_eq (sg : Array CSgl) (fa fs : ℕ → FE2) (key : ℕ → ℕ) (hw lw : ℕ → FE2) :
     sglSumK8 sg fa fs key hw lw = sglSumK sg fa fs key hw lw := by
   unfold sglSumK8 sglSumK
@@ -179,7 +155,6 @@ theorem sglSumK8_eq (sg : Array CSgl) (fa fs : ℕ → FE2) (key : ℕ → ℕ) 
   · rename_i h
     rw [isOne_eq _ h, one_mul]
   · ring
-
 /-- PHIV8: `flatSumK` with the buckets and singles unreduced. -/
 @[specialize] def flatSumK8 (ft : FCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov : ℕ → FE2) (SV CV OV : Array FE2)
     (key : ℕ → ℕ) (hw lw : ℕ → FE2) : FE2 :=
@@ -188,7 +163,6 @@ theorem sglSumK8_eq (sg : Array CSgl) (fa fs : ℕ → FE2) (key : ℕ → ℕ) 
     s + mulE (fa (β / 2)) (if β % 2 == 1 then mulE T (bkSumU (ft.bk.getD β default) ft.slots ft.als SV CV fs fcv)
       else bkSumU (ft.bk.getD β default) ft.slots ft.ods SV OV fs fov)) 0 +
     sglSumK8 ft.sgl fa fs key hw lw
-
 theorem flatSumK8_eq (ft : FCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov : ℕ → FE2) (SV CV OV : Array FE2)
     (key : ℕ → ℕ) (hw lw : ℕ → FE2) :
     flatSumK8 ft fa T fs fcv fov SV CV OV key hw lw = flatSumK ft fa T fs fcv fov SV CV OV key hw lw := by
@@ -199,7 +173,6 @@ theorem flatSumK8_eq (ft : FCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov : ℕ 
   · rfl
   · simp only [bkSumU_eq, mulE_eq]
     split <;> simp
-
 /-- PHIV8: `rsumK` with `flatSumK8`. -/
 @[specialize] def rsumK8 (rc : RCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov fw : ℕ → FE2) (ms bs : List FE2)
     (key : ℕ → ℕ) (hw lw : ℕ → FE2) : FE2 :=
@@ -211,13 +184,11 @@ theorem flatSumK8_eq (ft : FCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov : ℕ 
   else
     let hz := hzip ms bs
     fl + rc.wr.foldl (fun s r => s + runSumH hz fa T fs fcv fw ms bs r) 0
-
 theorem rsumK8_eq (rc : RCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov fw : ℕ → FE2) (ms bs : List FE2)
     (key : ℕ → ℕ) (hw lw : ℕ → FE2) :
     rsumK8 rc fa T fs fcv fov fw ms bs key hw lw = rsumK rc fa T fs fcv fov fw ms bs key hw lw := by
   unfold rsumK8 rsumK
   simp only [flatSumK8_eq]
-
 /-- PHIV8: `CTpl.val2` with `rsumK8`. -/
 @[specialize] def CTpl.val8 (k : CTpl) (fa : ℕ → FE2) (m b : List FE2) (ka kb : Array (Array FE2 × ℕ))
     (fcvR fwR hwR lwR : ℕ → FE2) : FE2 :=
@@ -237,17 +208,13 @@ theorem rsumK8_eq (rc : RCov) (fa : ℕ → FE2) (T : FE2) (fs fcv fov fw : ℕ 
     (rsumK8 k.t1 fa T xlo ytl yod ylo (m.take k.a) bt.tail (· % 2) hw0 lw0)
     (rsumK8 k.t2 fa T xlo fcvR (fun c => fwR (2 * c + 1) + KT.mX (fwR (2 * c + 2))) fwR (m.take k.a) b.tail (· / 2048)
       hwR lwR)
-
 theorem CTpl.val8_eq (k : CTpl) (fa : ℕ → FE2) (m b : List FE2) (ka kb : Array (Array FE2 × ℕ))
     (fcvR fwR hwR lwR : ℕ → FE2) : k.val8 fa m b ka kb fcvR fwR hwR lwR = k.val2 fa m b ka kb fcvR fwR hwR lwR := by
   unfold CTpl.val8 CTpl.val2
   simp only [rsumK8_eq]
-
 /-! ## Gathers -/
-
 theorem goSum_zero (f : ℕ → FE2) (a b : ℕ) : goSum f a b 0 = ((List.range' a (b - a)).map f).sum := by
   rw [goSum_eq f b _ a 0 rfl, zero_add]
-
 /-- A gather line, `coef t·xlo(lj[t])` unreduced: `cmulK`'s cheap shapes (`1`, `X`, a base-field coefficient)
 reduced as before, a general coefficient unreduced. -/
 @[inline] def GK.lineU (g : GK) (xlo : ℕ → FE2) (t : ℕ) : U6 :=
@@ -257,7 +224,6 @@ reduced as before, a general coefficient unreduced. -/
   else
     let c := rdE g.cv (k - 1)
     if c.im.val = 0 ∨ (c.re.val = 0 ∧ c.im.val = 1) then U6.ofE (cmulK c x) else m2U c x
-
 theorem GK.lineU_fin (g : GK) (xlo : ℕ → FE2) (t : ℕ) : (g.lineU xlo t).fin = g.cmul t (xlo (g.lj.getD t 0)) := by
   unfold GK.lineU
   rw [GK.cmul_eq, GK.coef]
@@ -267,7 +233,6 @@ theorem GK.lineU_fin (g : GK) (xlo : ℕ → FE2) (t : ℕ) : (g.lineU xlo t).fi
   · split
     · rw [fin_ofE, cmulK_eq]
     · rw [fin_m2U_eq]
-
 /-- **A gather column**, `ylo(cw[c])·Σ_t coef t·xlo(lj[t])` unreduced; a single line without the inner loop, the
 lines of a longer column unreduced. -/
 @[inline] def GK.colU (g : GK) (xlo ylo : ℕ → FE2) (c : ℕ) : U6 :=
@@ -275,7 +240,6 @@ lines of a longer column unreduced. -/
   let e := g.co.getD (c + 1) 0
   let y := ylo (g.cw.getD c 0)
   m2U y (if s + 1 = e then g.cmul s (xlo (g.lj.getD s 0)) else sumU (g.lineU xlo) s e)
-
 theorem GK.colU_fin (g : GK) (xlo ylo : ℕ → FE2) (c : ℕ) :
     (g.colU xlo ylo c).fin =
       ylo (g.cw.getD c 0) *
@@ -289,30 +253,76 @@ theorem GK.colU_fin (g : GK) (xlo ylo : ℕ → FE2) (c : ℕ) :
     rw [← h, goSum_zero, Nat.add_sub_cancel_left, List.range'_one, List.map_singleton, List.sum_singleton]
   · rw [sumU_eq, goSum_zero]
     simp only [GK.lineU_fin]
-
+/-- The forward and reversed operands of the three carry-less products in a field multiplication. -/
+structure GatherFactor where
+  re : UInt64
+  im : UInt64
+  mix : UInt64
+  reversedRe : UInt64
+  reversedIm : UInt64
+  reversedMix : UInt64
+@[inline] def prepareGatherFactor (a : FE2) : GatherFactor :=
+  let r := a.re.val
+  let i := a.im.val
+  let rr := rev64 r
+  let ri := rev64 i
+  ⟨r, i, r ^^^ i, rr, ri, rr ^^^ ri⟩
+@[inline] def multiplyGatherFactors (a b : GatherFactor) : U6 :=
+  ⟨bmul64 a.re b.re, bmul64 a.im b.im, bmul64 a.mix b.mix,
+    bmul64 a.reversedRe b.reversedRe, bmul64 a.reversedIm b.reversedIm, bmul64 a.reversedMix b.reversedMix⟩
+theorem multiplyGatherFactors_eq (a b : FE2) :
+    multiplyGatherFactors (prepareGatherFactor a) (prepareGatherFactor b) = m2U a b := rfl
+@[inline] def prepareGather (n : ℕ) (f : ℕ → FE2) : Array GatherFactor :=
+  Array.ofFn (n := n) fun j => prepareGatherFactor (f j.val)
+@[inline] def gatherFactorAt (f : ℕ → FE2) (a : Array GatherFactor) (j : ℕ) : GatherFactor :=
+  if h : j < a.size then a[j] else prepareGatherFactor (f j)
+theorem gatherFactorAt_eq (n : ℕ) (f : ℕ → FE2) (j : ℕ) :
+    gatherFactorAt f (prepareGather n f) j = prepareGatherFactor (f j) := by
+  unfold gatherFactorAt
+  split
+  · simp [prepareGather]
+  · rfl
+@[inline] def GK.preparedColumn (g : GK) (xlo ylo : ℕ → FE2) (xp yp : Array GatherFactor) (c : ℕ) : U6 :=
+  let s := g.co.getD c 0
+  let e := g.co.getD (c + 1) 0
+  let y := gatherFactorAt ylo yp (g.cw.getD c 0)
+  let x := if s + 1 = e then
+    let j := g.lj.getD s 0
+    if g.lk.getD s 0 = 0 then gatherFactorAt xlo xp j else prepareGatherFactor (g.cmul s (xlo j))
+  else prepareGatherFactor (sumU (g.lineU xlo) s e)
+  multiplyGatherFactors y x
+theorem GK.preparedColumn_eq (g : GK) (xlo ylo : ℕ → FE2) (nx ny c : ℕ) :
+    g.preparedColumn xlo ylo (prepareGather nx xlo) (prepareGather ny ylo) c = g.colU xlo ylo c := by
+  unfold GK.preparedColumn GK.colU
+  dsimp only
+  simp only [gatherFactorAt_eq]
+  split
+  · split
+    · rename_i hz
+      rw [multiplyGatherFactors_eq, GK.cmul, if_pos hz]
+    · exact multiplyGatherFactors_eq _ _
+  · exact multiplyGatherFactors_eq _ _
 /-- **The gather kind's value, unreduced**: per row `fa(o)·xhi(x₀/2^l)·Σ_h yhi(gh[h])·Σ_c (column)`, each sum
 finished once. -/
 @[specialize] def GK.valW8 (g : GK) (fa xlo xhi ylo yhi : ℕ → FE2) : FE2 :=
+  let xp := prepareGather (2 ^ min g.l 12) xlo
+  let yp := prepareGather 2048 ylo
   sumArrU g.rows fun r => m2U (mulE (fa r.2.1) (xhi (r.1 / 2 ^ g.l)))
-    (sumU (fun h => m2U (yhi (g.gh.getD h 0)) (sumU (g.colU xlo ylo) (g.go.getD h 0) (g.go.getD (h + 1) 0)))
+    (sumU (fun h => m2U (yhi (g.gh.getD h 0)) (sumU (g.preparedColumn xlo ylo xp yp) (g.go.getD h 0) (g.go.getD (h + 1) 0)))
       r.2.2.1 r.2.2.2)
-
 theorem GK.valW8_eq (g : GK) (fa xlo xhi ylo yhi : ℕ → FE2) :
     g.valW8 fa xlo xhi ylo yhi = g.valW fa xlo xhi ylo yhi := by
   unfold GK.valW8 GK.valW
   rw [sumArrU_eq, ← Array.foldl_toList, foldl_add_eq, zero_add]
   refine congrArg List.sum (List.map_congr_left fun r _ => ?_)
-  simp only [fin_m2U_eq, sumU_eq, goSum_zero, GK.colU_fin, mulE_eq]
-
+  simp only [GK.preparedColumn_eq, fin_m2U_eq, sumU_eq, goSum_zero, GK.colU_fin, mulE_eq]
 /-! ## Strided runs -/
-
 /-- PHIV8: `SRunF.initS` on `mulE` (not the out-of-line `FE2.mul`), `2^hb·xr` once, each group's atoms unreduced. -/
 def SRunF.initS8 (F : SRunF) (fa fx : ℕ → FE2) (m : List FE2) : Array (ℕ × FE2) :=
   let L := kerF (m.take F.p)
   let xo := 2 ^ F.hb * F.xr
   let W := F.tpl.map fun t => mulE t.1 (mulE (fa t.2.1) (fx (t.2.2 + xo)))
   F.grp.map fun g => (g.1, sumArrU g.2 fun ek => m2U (W.getD ek.1 0) (L.getD ek.2 0))
-
 theorem SRunF.initS8_eq (F : SRunF) (fa fx : ℕ → FE2) (m : List FE2) : F.initS8 fa fx m = F.initS fa fx m := by
   unfold SRunF.initS8 SRunF.initS
   dsimp only
@@ -320,37 +330,29 @@ theorem SRunF.initS8_eq (F : SRunF) (fa fx : ℕ → FE2) (m : List FE2) : F.ini
   refine Array.map_congr_left fun g _ => ?_
   rw [sumArrU_eq, ← Array.foldl_toList, foldl_add_eq, zero_add]
   simp only [fin_m2U_eq]
-
 theorem SRunF.xs_eq (F : SRunF) : F.toSRun.xs = (Array.range F.n).map (F.p + ·) := rfl
-
 /-- PHIV8: `SRunF.valGS` without building `toSRun` (only its `xs` is read) and with `initS8`. -/
 @[specialize] def SRunF.valGS8 (F : SRunF) (fa fx lo hi : ℕ → FE2) (M : ℕ) (m b : List FE2) : FE2 :=
   hgGo lo hi M (runAuto2B ⟨#[], m.toArray, b.toArray⟩ ((Array.range F.n).map (F.p + ·)) F.R
     (F.initS8 fa fx m)).toList 0 0 0
-
 theorem SRunF.valGS8_eq (F : SRunF) (fa fx lo hi : ℕ → FE2) (M : ℕ) (m b : List FE2) :
     F.valGS8 fa fx lo hi M m b = F.valGS fa fx lo hi M m b := by
   unfold SRunF.valGS8 SRunF.valGS
   rw [SRunF.initS8_eq, SRunF.xs_eq]
-
 /-- `sufT` with `2^(11 - K)` given. -/
 theorem sufTs_eq (p : List FE2) (st : Array (Array FE2 × ℕ)) (hi : Array FE2 × ℕ) (K v : ℕ) :
     sufTs p st hi K (2 ^ (11 - K)) v = sufT p st hi K v := rfl
-
 /-! ## Kernels by marginals
-
 A kernel's marginal over its low (high) coordinates is the kernel of the other coordinates, since `eq` sums to `1`
 over a cube (`sum_eqAtF`). The tables of the segments `m[K, 11)`, `m[K, 20)` (`K > 11`), `b[K, …)` and of the prefixes
 `m[0, k)`, `b[1, k)` are therefore sums of the shared kernels `K11`, `MH`, `B11`, `BH`, `B12` (word `xor`s), not
 `2^(len+1)` products each. -/
-
 /-- `⟨r, i⟩ + Σ_{j<c} T[s + d·j]`, on the words. -/
 def kSumSt (T : Array FE2) (s d : ℕ) : ℕ → UInt64 → UInt64 → FE2
   | 0, r, i => ⟨⟨r⟩, ⟨i⟩⟩
   | c + 1, r, i =>
     let v := T.getD (s + d * c) 0
     kSumSt T s d c (r ^^^ v.re.val) (i ^^^ v.im.val)
-
 theorem kSumSt_eq (T : Array FE2) (s d : ℕ) : ∀ (c : ℕ) (r i : UInt64),
     kSumSt T s d c r i = ⟨⟨r⟩, ⟨i⟩⟩ + ∑ j ∈ Finset.range c, T.getD (s + d * j) 0
   | 0, r, i => by simp [kSumSt]
@@ -359,15 +361,12 @@ theorem kSumSt_eq (T : Array FE2) (s d : ℕ) : ∀ (c : ℕ) (r i : UInt64),
       show (⟨⟨r ^^^ (T.getD (s + d * c) 0).re.val⟩, ⟨i ^^^ (T.getD (s + d * c) 0).im.val⟩⟩ : FE2) =
         ⟨⟨r⟩, ⟨i⟩⟩ + T.getD (s + d * c) 0 from rfl]
     abel
-
 /-- The marginal over the low `k` coordinates: `n` entries, entry `j` the sum of the block `[j·2^k, (j+1)·2^k)`. -/
 def kerMargLo (T : Array FE2) (k n : ℕ) : Array FE2 :=
   let p := 2 ^ k
   (Array.range n).map fun j => kSumSt T (j * p) 1 p 0 0
-
 /-- The marginal over the high coordinates: `n` entries, entry `i` the sum of `T[i + n·j]`, `j < c`. -/
 def kerMargHi (T : Array FE2) (n c : ℕ) : Array FE2 := (Array.range n).map fun i => kSumSt T i n c 0 0
-
 theorem size_foldl_kerStep : ∀ (ρ : List FE2) (a0 : Array FE2),
     (ρ.foldl kerStep a0).size = a0.size * 2 ^ ρ.length
   | [], a0 => by simp
@@ -375,17 +374,13 @@ theorem size_foldl_kerStep : ∀ (ρ : List FE2) (a0 : Array FE2),
     rw [List.foldl_cons, size_foldl_kerStep ρ, kerStep_eq, Array.size_append, Array.size_map, Array.size_map,
       List.length_cons, pow_succ]
     ring
-
 theorem kerF_size (ρ : List FE2) : (kerF ρ).size = 2 ^ ρ.length := by
   rw [kerF, size_foldl_kerStep]
   simp
-
 theorem kerF_getElem (ρ : List FE2) (i : ℕ) (h : i < (kerF ρ).size) : (kerF ρ)[i] = eqAtF ρ i := by
   rw [← kerF_getD ρ i (by rwa [kerF_size] at h)]
   simp [Array.getD, h]
-
 theorem fe2_zero_mk : (⟨⟨0⟩, ⟨0⟩⟩ : FE2) = 0 := rfl
-
 /-- **The low marginal of a kernel** is the kernel of the high coordinates. -/
 theorem kerMargLo_kerF (ρ1 ρ2 : List FE2) : kerMargLo (kerF (ρ1 ++ ρ2)) ρ1.length (2 ^ ρ2.length) = kerF ρ2 := by
   apply Array.ext
@@ -409,7 +404,6 @@ theorem kerMargLo_kerF (ρ1 ρ2 : List FE2) : kerMargLo (kerF (ρ1 ++ ρ2)) ρ1.
         show (j * 2 ^ ρ1.length + 1 * i) / 2 ^ ρ1.length = j by
           rw [one_mul, Nat.mul_comm, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hi', add_zero]]
     rw [Finset.sum_congr rfl hterm, ← Finset.sum_mul, Lvm6.sum_eqAtF, one_mul]
-
 /-- **The high marginal of a kernel** is the kernel of the low coordinates. -/
 theorem kerMargHi_kerF (ρ1 ρ2 : List FE2) : kerMargHi (kerF (ρ1 ++ ρ2)) (2 ^ ρ1.length) (2 ^ ρ2.length) = kerF ρ1 := by
   apply Array.ext
@@ -432,21 +426,17 @@ theorem kerMargHi_kerF (ρ1 ρ2 : List FE2) : kerMargHi (kerF (ρ1 ++ ρ2)) (2 ^
         show (i + 2 ^ ρ1.length * j) / 2 ^ ρ1.length = j by
           rw [Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hi, zero_add]]
     rw [Finset.sum_congr rfl hterm, ← Finset.mul_sum, Lvm6.sum_eqAtF, mul_one]
-
 /-- A table of kernels by index `k < 22` (`segTab f` is the instance `g := kerF ∘ f`, and `kerTabS2`, `kbTabS` are
 instances too, each equal after unfolding). -/
 def kTabG (len : ℕ → ℕ) (g : ℕ → Array FE2) (ks : List ℕ) : Array (Array FE2 × ℕ) :=
   ((List.range 22).map fun k => if k ∈ ks then (g k, 2 ^ len k) else (#[], 0)).toArray
-
 theorem kTabG_congr (len : ℕ → ℕ) (g g' : ℕ → Array FE2) (ks : List ℕ) (h : ∀ k, g k = g' k) :
     kTabG len g ks = kTabG len g' ks := by
   rw [show g = g' from funext h]
-
 /-- The prefix kernels `m[0, k)`: `K11` at `11`, one step past it at `12`, its high marginal below `11`. -/
 def gKa (ρ : List FE2) (K11 : Array FE2) (k : ℕ) : Array FE2 :=
   if k = 11 then K11 else if k = 12 ∧ 12 ≤ ρ.length then kerStep K11 (ρ.getD 11 0)
   else if k < 11 ∧ 11 ≤ ρ.length then kerMargHi K11 (2 ^ k) (2 ^ (11 - k)) else kerF (ρ.take k)
-
 theorem gKa_eq (ρ : List FE2) (K11 : Array FE2) (hK : K11 = kerF (ρ.take 11)) (k : ℕ) :
     gKa ρ K11 k = if k = 11 then K11 else if k = 12 ∧ 12 ≤ ρ.length then kerStep K11 (ρ.getD 11 0)
       else kerF (ρ.take k) := by
@@ -466,12 +456,10 @@ theorem gKa_eq (ρ : List FE2) (K11 : Array FE2) (hK : K11 = kerF (ρ.take 11)) 
         rw [h1, h2, ← hs] at hm
         rw [hK, hm]
       · rfl
-
 /-- The twin-word prefix kernels `b[1, k)`: `B12` at `12`, its high marginal for `1 ≤ k < 12`. -/
 def gKb (b : List FE2) (B12 : Array FE2) (k : ℕ) : Array FE2 :=
   if k = 12 then B12 else if 1 ≤ k ∧ k < 12 ∧ 12 ≤ b.length then kerMargHi B12 (2 ^ (k - 1)) (2 ^ (12 - k))
   else kerF (b.take k).tail
-
 theorem gKb_eq (b : List FE2) (B12 : Array FE2) (hB : B12 = kerF (b.take 12).tail) (k : ℕ) :
     gKb b B12 k = if k = 12 then B12 else kerF (b.take k).tail := by
   unfold gKb
@@ -492,13 +480,11 @@ theorem gKb_eq (b : List FE2) (B12 : Array FE2) (hB : B12 = kerF (b.take 12).tai
       rw [h1, h2, ← hs] at hm
       rw [hB, ht, ht, show 12 - 1 = 11 from rfl, hm]
     · rfl
-
 /-- The suffix-segment kernels `sfSeg p K`: low marginals of `P11 = eq(p[0, 11))` (`K ≤ 11`) or of
 `PH = eq(p[11, …))` (`K > 11`). -/
 def gSf (p : List FE2) (P11 PH : Array FE2) (K : ℕ) : Array FE2 :=
   if K ≤ 11 ∧ 11 ≤ p.length then kerMargLo P11 K (2 ^ (11 - K))
   else if 11 < K ∧ K ≤ p.length then kerMargLo PH (K - 11) (2 ^ (p.length - K)) else kerF (sfSeg p K)
-
 theorem gSf_eq (p : List FE2) (P11 PH : Array FE2) (h11 : P11 = kerF (p.take 11)) (hH : PH = kerF (p.drop 11))
     (K : ℕ) : gSf p P11 PH K = kerF (sfSeg p K) := by
   unfold gSf
@@ -522,9 +508,7 @@ theorem gSf_eq (p : List FE2) (P11 PH : Array FE2) (h11 : P11 = kerF (p.take 11)
       rw [h1, h2, ← hs] at hm
       rw [hH, hm, sfSeg, if_neg (by omega)]
     · rfl
-
 /-! ## The evaluator -/
-
 /-- PHIV8: `PT.kval7` with the gathers unreduced and the strided runs by `valGS8`. -/
 @[specialize] def PT.kval8 (P : PT) (fa : ℕ → FE2) (m b : List FE2) (fw : ℕ → FE2)
     (ka kb mt sm sb : Array (Array FE2 × ℕ)) (B11 MH BH : Array FE2) : FE2 :=
@@ -540,14 +524,12 @@ theorem gSf_eq (p : List FE2) (P11 PH : Array FE2) (h11 : P11 = kerF (p.take 11)
       s + g.valW8 fa (fun i => klG xt i fun _ => eqAtF (m.take g.l) i) (sufT m sm MHp g.l) (fun w => B11.getD w 0)
         (fun v => klG BHp v fun _ => eqAtF (b.drop 11) v)) 0 +
     P.bk.foldl (fun s k => s + k.valW fa m b) 0
-
 theorem PT.kval8_eq (P : PT) (fa : ℕ → FE2) (m b : List FE2) (fw : ℕ → FE2)
     (ka kb mt sm sb : Array (Array FE2 × ℕ)) (B11 MH BH : Array FE2) :
     P.kval8 fa m b fw ka kb mt sm sb B11 MH BH = P.kval7 fa m b fw ka kb mt sm sb B11 MH BH := by
   unfold PT.kval8 PT.kval7
   simp only [GK.valW8_eq, SRunF.valGS8_eq, sufTs_eq]
   rfl
-
 /-- PHIV8: `PT.evalW7` with the unreduced twins and the kernel tables by marginals (`gKa`, `gKb`, `gSf`). -/
 @[specialize] def PT.evalW8 (P : PT) (m b : List FE2) (fa fs fcv fw : ℕ → FE2) (K11 B12 B11 MH BH : Array FE2) :
     FE2 :=
@@ -565,7 +547,6 @@ theorem PT.kval8_eq (P : PT) (fa : ℕ → FE2) (m b : List FE2) (fw : ℕ → F
     rsumK8 P.rest fa (twT b) fs fcv (fun c => fw (2 * c + 1) + KT.mX (fw (2 * c + 2))) fw m b.tail (· / 2048)
       (hwB b BH) (lwB B11) +
     P.rk.valW fa fs fw fcv (twT b)
-
 theorem PT.evalW8_eq (P : PT) (m b : List FE2) (fa fs fcv fw : ℕ → FE2) (K11 B12 B11 MH BH : Array FE2)
     (hK : K11 = kerF (m.take 11)) (hB : B12 = kerF (b.take 12).tail) (hB11 : B11 = kerF (b.take 11))
     (hMH : MH = kerF (m.drop 11)) (hBH : BH = kerF (b.drop 11)) :
@@ -575,7 +556,6 @@ theorem PT.evalW8_eq (P : PT) (m b : List FE2) (fa fs fcv fw : ℕ → FE2) (K11
     kTabG_congr _ _ _ _ (gSf_eq m K11 MH hK hMH), kTabG_congr _ _ _ _ (gSf_eq b B11 BH hB11 hBH)]
   simp only [CTpl.val8_eq, PT.kval8_eq, rsumK8_eq]
   rfl
-
 /-- **PHIV8: the class evaluator of `Φ_Q` with its sums unreduced** (`PT.eval7` with the PHIV8 twins). -/
 def PT.eval8 (P : PT) (pt : List FE2) : FE2 :=
   if pt.length = 43 then
@@ -589,7 +569,6 @@ def PT.eval8 (P : PT) (pt : List FE2) : FE2 :=
     P.evalW8 m b (fun o => if h : o < at4.size then at4[o] else eqAtF a o) (fun x => sm.atI m x)
       (fun c => st.atI b.tail c) (fun y => sb.atI b y) sm.lo st.lo sb.lo sm.hi sb.hi
   else ((P.ents.map toIdx).map fun e => e.1 * eqAtF pt e.2).sum
-
 /-- **`PT.eval8 = PT.eval`**, for every table and every point. -/
 theorem PT.eval8_eq (P : PT) (pt : List FE2) : P.eval8 pt = P.eval pt := by
   rw [← PT.eval7_eq]
@@ -600,5 +579,4 @@ theorem PT.eval8_eq (P : PT) (pt : List FE2) : P.eval8 pt = P.eval pt := by
     show kerF ((pt.drop 22).tail.take 11) = kerF ((pt.drop 22).take 12).tail
     cases pt.drop 22 <;> simp
   · rfl
-
 end Lvm6.V

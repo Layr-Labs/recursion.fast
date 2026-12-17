@@ -1,11 +1,6 @@
--- New for lvm2 (roll 8 = B1, wave L, L-B): facts of a checked typed layout (`Lay.Ok`) that the typed
--- certificate reads: every matrix entry lies on `Φ_Q`'s cube (`ents_fit`; `phiQ_fold`, `typedSpecR`), and the
--- per-slot facts behind `LvmTyped.holds_of_wiring`.
 import LvmWiring
-
 /-!
 # Facts of a checked typed layout
-
 * **`ents_fit`**: on a checked layout every entry of the four matrices has `o < 4`, its slot below `2^20` and its
   word below `2^21`: the entries are indices of `Φ_Q`'s cube of `phiVars = 43` variables.
 * **`lh_holds`** (`LvmTyped.holds_of_wiring`): constraint slots are injective (`lh_slot_inj`; auxiliary slots
@@ -13,15 +8,10 @@ import LvmWiring
   are the memory read off `z` (`lh_cellSum`); a `loadE` result's words are its operands' (`lh_wordE_load`), which
   are no constant cells (`lh_loadE_cst`; `wf` gives the three operands).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed
-
 open Lvm.Loop
-
 /-! ## The check, unfolded (helpers `lh_`) -/
-
 theorem lh_ok {Q : Program} {lay : Lay} (hlay : lay.Ok Q) :
     lay.nInK = Q.nInK ∧ lay.nInE = Q.nInE ∧ lay.blocks.length = Q.blocks.length ∧
       blocksOk lay.nInK lay.xs 0 Q.nInK Q.nInE lay.blocks Q.blocks = true ∧
@@ -35,13 +25,11 @@ theorem lh_ok {Q : Program} {lay : Lay} (hlay : lay.Ok Q) :
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, -⟩, h8⟩, h9⟩, h10⟩, h11⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6, h8, h9, h10, h11⟩
-
 /-- What `blocksOk` checks of one block (block index `b`, first cells `sK`, `sE`). -/
 def lh_BOk (nInK : ℕ) (xs : List XChunk) (b sK sE : ℕ) (B : BLay) (Bq : Block) : Prop :=
   B.dims = Bq.dims ∧ B.stK = sK ∧ B.stE = sE ∧ B.twK = Bq.tw .K ∧ B.twE = Bq.tw .E ∧
     tplOk Bq.size nInK Bq.tpl B.cr B.srcK B.srcE 0 = true ∧ B.chK.all (chFits B.l .K) = true ∧
     B.chE.all (chFits B.l .E) = true ∧ chunksCover B.l (xs.filter (·.blk == b)) 0 (nCon Bq) = true
-
 theorem lh_blocksOk_at (nInK : ℕ) (xs : List XChunk) : ∀ (Bs : List BLay) (Bqs : List Block) (b0 sK sE : ℕ),
     blocksOk nInK xs b0 sK sE Bs Bqs = true → Bs.length = Bqs.length ∧ ∀ i < Bs.length,
       lh_BOk nInK xs (b0 + i) (sK + ((Bqs.take i).map fun B ↦ B.tw .K * B.size).sum)
@@ -72,14 +60,12 @@ theorem lh_blocksOk_at (nInK : ℕ) (xs : List XChunk) : ∀ (Bs : List BLay) (B
         · rw [a2, htK, Nat.add_assoc]
         · rw [a3, htE, Nat.add_assoc]
         · rwa [show b0 + (i + 1) = b0 + 1 + i by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
-
 /-- **Block `b` of a checked layout** is what `blocksOk` checks. -/
 theorem lh_blk {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b : ℕ} (hb : b < lay.blocks.length) :
     lh_BOk lay.nInK lay.xs b (Q.start .K b) (Q.start .E b) (lay.blocks.getD b default) (Q.blk b) := by
   obtain ⟨-, -, -, h4, -⟩ := lh_ok hlay
   have := (lh_blocksOk_at _ _ _ _ _ _ _ h4).2 b hb
   rwa [Nat.zero_add] at this
-
 theorem lh_auxOk_at (xs : List XChunk) : ∀ (As : List ABlk) (k0 : ℕ), auxOk xs k0 As = true → ∀ k < As.length,
     (∀ r ∈ (As.getD k default).rows, ∀ e ∈ r.ops, e.1 < 4 ∧ aopFits (As.getD k default).l e.2.1 = true) ∧
       chunksCover (As.getD k default).l (xs.filter (·.blk == k0 + k)) 0 (As.getD k default).rows.length = true := by
@@ -98,14 +84,12 @@ theorem lh_auxOk_at (xs : List XChunk) : ∀ (As : List ABlk) (k0 : ℕ), auxOk 
       refine ⟨a1, ?_⟩
       rw [List.getD_cons_succ, show k0 + (k + 1) = k0 + 1 + k by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
       exact a2
-
 /-- **Auxiliary block `k` of a checked layout**. -/
 theorem lh_aux {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k : ℕ} (hk : k < lay.aux.length) :
     (∀ r ∈ (lay.aux.getD k default).rows, ∀ e ∈ r.ops, e.1 < 4 ∧ aopFits (lay.aux.getD k default).l e.2.1 = true) ∧
       chunksCover (lay.aux.getD k default).l (lay.xs.filter (·.blk == lay.blocks.length + k)) 0
         (lay.aux.getD k default).rows.length = true :=
   lh_auxOk_at _ _ _ (lh_ok hlay).2.2.2.2.1 k hk
-
 theorem lh_cover_l (l : ℕ) : ∀ (cs : List XChunk) (r n : ℕ), chunksCover l cs r n = true → ∀ c ∈ cs, c.l = l ∧ 0 < c.n
   | [], _, _, _, c, hc => absurd hc List.not_mem_nil
   | c :: cs, r, n, h, d, hd => by
@@ -114,7 +98,6 @@ theorem lh_cover_l (l : ℕ) : ∀ (cs : List XChunk) (r n : ℕ), chunksCover l
     rcases List.mem_cons.mp hd with rfl | hd
     · exact ⟨h.1.1.1, h.1.2⟩
     · exact lh_cover_l l cs _ n h.2 d hd
-
 theorem lh_xs_top : ∀ (xs : List XChunk), xsSorted xs = true → ∀ c ∈ xs, c.top ≤ 2 ^ xVars
   | [], _, c, hc => absurd hc List.not_mem_nil
   | [c], h, c', hc => by
@@ -129,7 +112,6 @@ theorem lh_xs_top : ∀ (xs : List XChunk), xsSorted xs = true → ∀ c ∈ xs,
       have h2 : c'.base ≤ c'.top := Nat.le_add_right _ _
       (clear * - h h1 h2; omega)
     · exact ih d hd
-
 /-- A chunked slot lies below its chunk's top, hence below `2^xVars`. -/
 theorem lh_slotR_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (b r jf : ℕ)
     (hl : ∀ c ∈ lay.xs, c.blk = b → jf < 2 ^ c.l) : lay.slotR b r jf < 2 ^ xVars := by
@@ -149,9 +131,7 @@ theorem lh_slotR_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (b r jf : ℕ)
         _ ≤ c.n * 2 ^ c.l := Nat.mul_le_mul_right _ this
     (clear * - htop h1; omega)
   · exact Nat.two_pow_pos _
-
 /-! ## Words below `2^yVars` -/
-
 theorem lh_getD_bound (L : List ℕ) (K N : ℕ) (hne : 0 < L.length) (h : ∀ b ∈ L, b + K ≤ N) (m : ℕ) :
     L.getD m 0 + K ≤ N := by
   rw [List.getD_eq_getElem?_getD]
@@ -159,9 +139,7 @@ theorem lh_getD_bound (L : List ℕ) (K N : ℕ) (hne : 0 < L.length) (h : ∀ b
   · rw [List.getElem?_eq_getElem hm, Option.getD_some]; exact h _ (List.getElem_mem hm)
   · rw [List.getElem?_eq_none (by (clear * - hm; omega)), Option.getD_none, Nat.zero_add]
     have := h _ (List.getElem_mem hne); (clear * - hne this; omega)
-
 theorem lh_limbs_pos (τ : Ty) : 0 < τ.limbs := by cases τ <;> decide
-
 /-- A cell of a fitting region: its word is below `2^yVars`. -/
 theorem lh_dword_lt (d : DReg) (hd : dregFits d = true) (n m : ℕ) (h1 : d.lo ≤ n) (h2 : n < d.lo + d.n) :
     d.word n m < 2 ^ yVars := by
@@ -185,14 +163,12 @@ theorem lh_dword_lt (d : DReg) (hd : dregFits d = true) (n m : ℕ) (h1 : d.lo �
       rw [hq, Nat.mul_div_cancel_left _ hpos, Nat.div_lt_iff_lt_mul hpos]
       rw [hq] at h2; rw [Nat.mul_comm]; (clear * - h1 hi h2 hq; omega)
     (clear * - hi hb hq; omega)
-
 theorem lh_dreg?_some {lay : Lay} {τ : Ty} {n : ℕ} {d : DReg} (h : lay.dreg? τ n = some d) :
     d ∈ lay.dense ++ lay.inp ∧ d.ty = τ ∧ d.lo ≤ n ∧ n < d.lo + d.n := by
   have hm := List.mem_of_find?_eq_some h
   have hp := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hp
   exact ⟨hm, hp.1, hp.2.1, hp.2.2⟩
-
 theorem lh_dreg_word_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {τ : Ty} {n : ℕ} {d : DReg}
     (hd : lay.dreg? τ n = some d) (m : ℕ) : d.word n m < 2 ^ yVars := by
   obtain ⟨hm, -, h1, h2⟩ := lh_dreg?_some hd
@@ -201,13 +177,11 @@ theorem lh_dreg_word_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {τ : Ty} {n
   rcases List.mem_append.mp hm with hm | hm
   · exact lh_dword_lt d (hde d hm) n m h1 h2
   · exact lh_dword_lt d (hi d hm) n m h1 h2
-
 theorem lh_wordD_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (τ : Ty) (n m : ℕ) : lay.wordD τ n m < 2 ^ yVars := by
   unfold Lay.wordD
   split
   · exact lh_dreg_word_lt hlay ‹_› m
   · exact Nat.two_pow_pos _
-
 theorem lh_slotWord_lt (B : BLay) (τ : Ty) (hch : (B.ch τ).all (chFits B.l τ) = true) (s jf m : ℕ)
     (hjf : jf < 2 ^ B.l) : B.slotWord τ s jf m < 2 ^ yVars := by
   unfold BLay.slotWord
@@ -228,7 +202,6 @@ theorem lh_slotWord_lt (B : BLay) (τ : Ty) (hch : (B.ch τ).all (chFits B.l τ)
         _ ≤ c.n * 2 ^ B.l := Nat.mul_le_mul_right _ this
     (clear * - this h1; omega)
   · exact Nat.two_pow_pos _
-
 /-- The owner of a cell: a block whose range holds it. -/
 theorem lh_owner?_some {lay : Lay} {τ : Ty} {n b : ℕ} (h : lay.owner? τ n = some b) :
     b < lay.blocks.length ∧ (lay.blocks.getD b default).st τ ≤ n ∧
@@ -237,7 +210,6 @@ theorem lh_owner?_some {lay : Lay} {τ : Ty} {n b : ℕ} (h : lay.owner? τ n = 
   have hp := List.find?_some h
   simp only [decide_eq_true_eq] at hp
   exact ⟨List.mem_range.mp hm, hp⟩
-
 /-- An owned cell's iteration `(n − st) / tw` is below `2^l`. -/
 theorem lh_iter_lt {st tw l n : ℕ} (h1 : st ≤ n) (h2 : n < st + tw * 2 ^ l) : (n - st) / tw < 2 ^ l := by
   have hpos : 0 < tw := by
@@ -245,7 +217,6 @@ theorem lh_iter_lt {st tw l n : ℕ} (h1 : st ≤ n) (h2 : n < st + tw * 2 ^ l) 
     · rw [h, Nat.zero_mul] at h2; (clear * - h1 h2; omega)
     · exact h
   rw [Nat.div_lt_iff_lt_mul hpos, Nat.mul_comm]; (clear * - h1 h2; omega)
-
 theorem lh_wordK_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (n : ℕ) : lay.wordK n < 2 ^ yVars := by
   unfold Lay.wordK
   split
@@ -261,7 +232,6 @@ theorem lh_wordK_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (n : ℕ) : lay.
     · exact lh_wordD_lt hlay _ _ _
     · exact Nat.two_pow_pos _
   · exact lh_wordD_lt hlay _ _ _
-
 theorem lh_wordE_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (n m : ℕ) : lay.wordE n m < 2 ^ yVars := by
   unfold Lay.wordE
   split
@@ -277,7 +247,6 @@ theorem lh_wordE_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (n m : ℕ) : la
     · exact lh_wordK_lt hlay _
     · exact Nat.two_pow_pos _
   · exact lh_wordD_lt hlay _ _ _
-
 /-- **A cell's words are below `2^yVars`.** -/
 theorem lh_cellEnts_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (τ : Ty) (n : ℕ) (w : FE) :
     ∀ p ∈ lay.cellEnts τ n w, p.1 < 2 ^ yVars := by
@@ -292,13 +261,10 @@ theorem lh_cellEnts_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (τ : Ty) (n 
   | E =>
     simp only [Lay.cellEnts, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> exact lh_wordE_lt hlay _ _
-
 /-! ## The entries -/
-
 theorem lh_mem_tagE {o x : ℕ} {l : List (ℕ × FE)} {e : Ent} (h : e ∈ tagE o x l) : e.o = o ∧ e.x = x ∧ (e.y, e.c) ∈ l := by
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
   exact ⟨rfl, rfl, hp⟩
-
 /-- An instance's entries: matrix `o < 4`, its slot, and a word of an operand, the result or the constant `1`. -/
 theorem lh_instEnts_mem (Q : Program) (lay : Lay) (i : Inst) {e : Ent} (he : e ∈ instEnts Q lay i) :
     e.o < 4 ∧ e.x = lay.slot i.blk i.t i.jf ∧ (e.y = lay.one ∨ ∃ τ n w, (e.y, e.c) ∈ lay.cellEnts τ n w) := by
@@ -326,17 +292,14 @@ theorem lh_instEnts_mem (Q : Program) (lay : Lay) (i : Inst) {e : Ent} (he : e �
       rcases h3 with h3 | h3 <;> exact Or.inr ⟨_, _, _, h3⟩
     · exact ⟨by (clear * - h1; omega), h2, Or.inr ⟨_, _, _, h3⟩⟩
   · exact absurd he List.not_mem_nil
-
 theorem lh_getD_mem {α : Type} [Inhabited α] (l : List α) {i : ℕ} (hi : i < l.length) : l.getD i default ∈ l := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]; exact List.getElem_mem hi
-
 /-- Only constraint rows have entries. -/
 theorem lh_instEnts_con (Q : Program) (lay : Lay) (i : Inst) {e : Ent} (he : e ∈ instEnts Q lay i) :
     Row.isCon i.row = true := by
   unfold instEnts at he
   unfold Row.isCon
   split at he <;> (rename_i hop; first | rw [hop] | exact absurd he List.not_mem_nil)
-
 /-- The instances of a program: block `b`, iteration `jf`, template row `t`, all in range. -/
 theorem lh_mem_insts {Q : Program} {i : Inst} (hi : i ∈ Q.insts) :
     ∃ b < Q.blocks.length, ∃ jf < 2 ^ (Q.blk b).lsize, ∃ t < (Q.blk b).tpl.length, i = Q.inst b jf t := by
@@ -344,7 +307,6 @@ theorem lh_mem_insts {Q : Program} {i : Inst} (hi : i ∈ Q.insts) :
   simp only [List.mem_flatMap, List.mem_range, List.mem_map] at hi
   obtain ⟨b, hb, jf, hjf, t, ht, rfl⟩ := hi
   exact ⟨b, hb, jf, hjf, t, ht, rfl⟩
-
 /-- The chunks of block `b < nB` have the block's iteration count. -/
 theorem lh_blk_chunk_l {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b : ℕ} (hb : b < Q.blocks.length) :
     ∀ c ∈ lay.xs, c.blk = b → c.l = (Q.blk b).lsize ∧ 0 < c.n := by
@@ -354,20 +316,17 @@ theorem lh_blk_chunk_l {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b : ℕ} (hb
   have := lh_cover_l _ _ _ _ hcov c (List.mem_filter.mpr ⟨hc, by simp [hcb]⟩)
   refine ⟨?_, this.2⟩
   rw [this.1, BLay.l, hd, Block.lsize]
-
 /-- The chunks of auxiliary block `k` have its iteration count. -/
 theorem lh_aux_chunk_l {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k : ℕ} (hk : k < lay.aux.length) :
     ∀ c ∈ lay.xs, c.blk = lay.blocks.length + k → c.l = (lay.aux.getD k default).l ∧ 0 < c.n := by
   intro c hc hcb
   exact lh_cover_l _ _ _ _ (lh_aux hlay hk).2 c (List.mem_filter.mpr ⟨hc, by simp [hcb]⟩)
-
 theorem lh_slot_lt {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b jf : ℕ} (hb : b < Q.blocks.length)
     (hjf : jf < 2 ^ (Q.blk b).lsize) (t : ℕ) : lay.slot b t jf < 2 ^ xVars := by
   unfold Lay.slot
   split
   · exact lh_slotR_lt hlay _ _ _ fun c hc hcb ↦ by rw [(lh_blk_chunk_l hlay hb c hc hcb).1]; exact hjf
   · exact Nat.two_pow_pos _
-
 /-- **Every entry lies on `Φ_Q`'s cube** (a checked layout): matrix `o < 4`, slot `x < 2^20`, word `y < 2^21`. -/
 theorem ents_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
     ∀ e ∈ ents Q lay, e.o < 4 ∧ e.x < 2 ^ xVars ∧ e.y < 2 ^ yVars := by
@@ -404,12 +363,9 @@ theorem ents_fit (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
       | one =>
         simp only [Lay.aopEnts, List.mem_singleton, Prod.mk.injEq] at h3
         rw [h3.1]; exact hone
-
 /-! ## The template walk -/
-
 /-- The constraint rows before row `t`. -/
 def lh_cnt (rows : List Row) (t : ℕ) : ℕ := ((rows.take t).filter Row.isCon).length
-
 theorem lh_tplOk_step (size nInK : ℕ) (r : Row) (rs : List Row) (c : Option ℕ) (cr : List (Option ℕ))
     (sK sE : List CSrc) (rC : ℕ) (h : tplOk size nInK (r :: rs) (c :: cr) sK sE rC = true) :
     c = (if Row.isCon r then some rC else none) ∧
@@ -445,10 +401,8 @@ theorem lh_tplOk_step (size nInK : ℕ) (r : Row) (rs : List Row) (c : Option �
         simp only [Bool.and_eq_true, beq_iff_eq] at h
         refine ⟨h.1.1, (fun h' ↦ by cases h'), (fun _ ↦ h.1.2), ?_⟩
         rw [h1, h2, List.drop_zero, List.drop_one, List.tail_cons]; exact h.2
-
 theorem lh_getD_drop {α : Type} (l : List α) (i j : ℕ) (d : α) : (l.drop i).getD j d = l.getD (i + j) d := by
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop]
-
 /-- **The template walk**: row `t`'s constraint rank is the count of constraint rows before it; its source is
 the next one of its memory. -/
 theorem lh_tplOk (size nInK : ℕ) : ∀ (rows : List Row) (cr : List (Option ℕ)) (sK sE : List CSrc) (rC : ℕ),
@@ -484,7 +438,6 @@ theorem lh_tplOk (size nInK : ℕ) : ∀ (rows : List Row) (cr : List (Option �
           · simp only [hc, ↓reduceIte, Bool.false_eq_true]
         · rw [← lh_getD_drop]; exact a2 hw
         · rw [← lh_getD_drop]; exact a3 hw
-
 theorem lh_cnt_lt (rows : List Row) {t t' : ℕ} (ht : t < rows.length) (htt : t < t')
     (hc : Row.isCon (rows.getD t default) = true) : lh_cnt rows t < ((rows.take t').filter Row.isCon).length := by
   have h1 : ((rows.take (t + 1)).filter Row.isCon).length = lh_cnt rows t + 1 := by
@@ -494,7 +447,6 @@ theorem lh_cnt_lt (rows : List Row) {t t' : ℕ} (ht : t < rows.length) (htt : t
     simp [hc]
   have h2 := ((List.take_sublist_take_left (l := rows) (show t + 1 ≤ t' by (clear * - htt; omega))).filter Row.isCon).length_le
   (clear * - h1 h2; omega)
-
 /-- Distinct constraint rows have distinct ranks. -/
 theorem lh_cnt_inj (rows : List Row) {t t' : ℕ} (ht : t < rows.length) (ht' : t' < rows.length)
     (hc : Row.isCon (rows.getD t default) = true) (hc' : Row.isCon (rows.getD t' default) = true)
@@ -503,7 +455,6 @@ theorem lh_cnt_inj (rows : List Row) {t t' : ℕ} (ht : t < rows.length) (ht' : 
   · have := lh_cnt_lt rows ht h1 hc; unfold lh_cnt at this h; (clear * - h this; omega)
   · exact h1
   · have := lh_cnt_lt rows ht' h1 hc'; unfold lh_cnt at this h; (clear * - h this; omega)
-
 theorem lh_rank_lt (B : Block) (τ : Ty) {t : ℕ} (ht : t < B.tpl.length) (hw : (B.tpl.getD t default).writes = some τ) :
     B.rank τ t < B.tw τ := by
   unfold Block.rank Block.tw
@@ -511,9 +462,7 @@ theorem lh_rank_lt (B : Block) (τ : Ty) {t : ℕ} (ht : t < B.tpl.length) (hw :
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht, Option.getD_some] at hw
   simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons, Row.w, hw, ↓reduceIte]
   (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - τ t B; omega))
-
 /-! ## Chunks and slots -/
-
 theorem lh_cover_mem (l : ℕ) : ∀ (cs : List XChunk) (r n : ℕ), chunksCover l cs r n = true → ∀ ρ, r ≤ ρ → ρ < n →
     ∃ c ∈ cs, c.r0 ≤ ρ ∧ ρ < c.r0 + c.n
   | [], r, n, h, ρ, h1, h2 => by unfold chunksCover at h; rw [beq_iff_eq] at h; omega
@@ -524,7 +473,6 @@ theorem lh_cover_mem (l : ℕ) : ∀ (cs : List XChunk) (r n : ℕ), chunksCover
     · exact ⟨c, List.mem_cons_self, by (clear * - h1 h; omega), by (clear * - h hρ; omega)⟩
     · obtain ⟨c', hc', h3⟩ := lh_cover_mem l cs _ n h.2 ρ (by (clear * - h hρ; omega)) h2
       exact ⟨c', List.mem_cons_of_mem _ hc', h3⟩
-
 /-- A chunk holding rank `ρ` of block `b` makes `xchunk?` find one. -/
 theorem lh_xchunk?_some {lay : Lay} {b ρ : ℕ} (h : ∃ c ∈ lay.xs, c.blk = b ∧ c.r0 ≤ ρ ∧ ρ < c.r0 + c.n) :
     ∃ c, lay.xchunk? b ρ = some c := by
@@ -534,14 +482,12 @@ theorem lh_xchunk?_some {lay : Lay} {b ρ : ℕ} (h : ∃ c ∈ lay.xs, c.blk = 
     rw [List.find?_isSome]
     exact ⟨c, hc, by simp [h1, h2, h3]⟩
   exact Option.isSome_iff_exists.mp this
-
 theorem lh_xchunk?_spec {lay : Lay} {b ρ : ℕ} {c : XChunk} (h : lay.xchunk? b ρ = some c) :
     c ∈ lay.xs ∧ c.blk = b ∧ c.r0 ≤ ρ ∧ ρ < c.r0 + c.n := by
   have hm := List.mem_of_find?_eq_some h
   have hp := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hp
   exact ⟨hm, hp.1, hp.2.1, hp.2.2⟩
-
 theorem lh_pairwise_cases {α : Type} {R : α → α → Prop} : ∀ {l : List α}, l.Pairwise R → ∀ {a b : α}, a ∈ l → b ∈ l →
     a = b ∨ R a b ∨ R b a
   | [], _, _, _, ha, _ => absurd ha List.not_mem_nil
@@ -552,7 +498,6 @@ theorem lh_pairwise_cases {α : Type} {R : α → α → Prop} : ∀ {l : List �
     · subst h1; exact Or.inr (Or.inl (h.1 _ h2))
     · subst h2; exact Or.inr (Or.inr (h.1 _ h1))
     · exact lh_pairwise_cases h.2 h1 h2
-
 theorem lh_xs_pairwise : ∀ (xs : List XChunk), xsSorted xs = true → xs.Pairwise fun c c' ↦ c.top ≤ c'.base
   | [], _ => List.Pairwise.nil
   | [_], _ => List.pairwise_singleton _ _
@@ -566,7 +511,6 @@ theorem lh_xs_pairwise : ∀ (xs : List XChunk), xsSorted xs = true → xs.Pairw
     · have := (List.pairwise_cons.mp ih).1 d hd
       have : c'.base ≤ c'.top := Nat.le_add_right _ _
       (clear hd ih; omega)
-
 theorem lh_mul_add_inj {a a' j j' L : ℕ} (hj : j < L) (hj' : j' < L) (h : a * L + j = a' * L + j') :
     a = a' ∧ j = j' := by
   have hL : 0 < L := by (clear * - hj h; omega)
@@ -577,7 +521,6 @@ theorem lh_mul_add_inj {a a' j j' L : ℕ} (hj : j < L) (hj' : j' < L) (h : a * 
   obtain ⟨h4, h5⟩ := h1 a' j' hj'
   rw [h] at h2 h3
   exact ⟨h2 ▸ h4, h3 ▸ h5⟩
-
 /-- **Slots are injective**: two found chunks' slots agree only at the same block, rank and iteration. -/
 theorem lh_slotR_inj {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b b' ρ ρ' jf jf' : ℕ} {c c' : XChunk}
     (hc : lay.xchunk? b ρ = some c) (hc' : lay.xchunk? b' ρ' = some c') (hj : jf < 2 ^ c.l) (hj' : jf' < 2 ^ c'.l)
@@ -602,7 +545,6 @@ theorem lh_slotR_inj {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b b' ρ ρ' jf
     exact ⟨hb.symm.trans hb', by (clear * - h1 h1' h3; omega), h4⟩
   · (clear * - h e1 hr; omega)
   · (clear * - h e2 hr; omega)
-
 /-- **A constraint row's chunk**: its rank is found, in a chunk of its block's iteration count. -/
 theorem lh_con_chunk {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t : ℕ} (hb : b < Q.blocks.length)
     (ht : t < (Q.blk b).tpl.length) (hc : Row.isCon ((Q.blk b).tpl.getD t default) = true) :
@@ -620,7 +562,6 @@ theorem lh_con_chunk {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t : ℕ} (hb
   obtain ⟨c', hc'⟩ := lh_xchunk?_some (lay := lay) ⟨c, hcm'.1, by simpa using hcm'.2, h1, h2⟩
   obtain ⟨hm, hbk, -, -⟩ := lh_xchunk?_spec hc'
   exact ⟨c', hcr, hc', (lh_blk_chunk_l hlay hb c' hm hbk).1⟩
-
 /-- **An auxiliary row's chunk.** -/
 theorem lh_aux_chunk {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k r : ℕ} (hk : k < lay.aux.length)
     (hr : r < (lay.aux.getD k default).rows.length) :
@@ -630,7 +571,6 @@ theorem lh_aux_chunk {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k r : ℕ} (hk
   obtain ⟨c', hc'⟩ := lh_xchunk?_some (lay := lay) ⟨c, hcm'.1, by simpa using hcm'.2, h1, h2⟩
   obtain ⟨hm, hbk, -, -⟩ := lh_xchunk?_spec hc'
   exact ⟨c', hc', (lh_aux_chunk_l hlay hk c' hm hbk).1⟩
-
 /-- **Constraint slots are injective** over the instances. -/
 theorem lh_slot_inj {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b b' t t' jf jf' : ℕ}
     (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
@@ -644,7 +584,6 @@ theorem lh_slot_inj {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b b' t t' jf jf
   rw [hcr, hcr'] at h
   obtain ⟨rfl, h2, h3⟩ := lh_slotR_inj hlay hx hx' (hl ▸ hjf) (hl' ▸ hjf') h
   exact ⟨rfl, lh_cnt_inj _ ht ht' hc hc' h2, h3⟩
-
 /-- **An auxiliary slot is no constraint slot.** -/
 theorem lh_aux_ne_slot {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
     (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
@@ -664,19 +603,14 @@ theorem lh_aux_ne_slot {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ
   have := (lh_slotR_inj hlay hx2 hx1 (hl' ▸ hj) (hl ▸ hjf) hx).1
   have : b < lay.blocks.length := by rw [(lh_ok hlay).2.2.1]; exact hb
   (clear h2 hb hc hcr he hj hjf hk hl hl' hlay hr ht hx hx1 hx2; omega)
-
 /-! ## The matrices at a constraint slot -/
-
 /-- An entry list's value against `z`. -/
 def lh_val (z : ℕ → FK) (es : List Ent) : FE := (es.map fun e ↦ e.c * FE.ofK (z e.y)).sum
-
 /-- A word list's value against `z`. -/
 def lh_psum (z : ℕ → FK) (l : List (ℕ × FE)) : FE := (l.map fun p ↦ p.2 * FE.ofK (z p.1)).sum
-
 theorem lh_matZ_eq (Q : Program) (lay : Lay) (o : ℕ) (z : ℕ → FK) (x : ℕ) :
     matZ Q lay o z x = lh_val z ((ents Q lay).filter fun e ↦ e.o == o && e.x == x) :=
   phi_foldr_eq_sum (fun e : Ent ↦ e.c * FE.ofK (z e.y)) _
-
 theorem lh_flatMap_single {β : Type} (n a0 : ℕ) (f : ℕ → List β) (h0 : a0 < n) (h : ∀ a < n, a ≠ a0 → f a = []) :
     (List.range n).flatMap f = f a0 := by
   induction n with
@@ -688,7 +622,6 @@ theorem lh_flatMap_single {β : Type} (n a0 : ℕ) (f : ℕ → List β) (h0 : a
       rw [List.flatMap_eq_nil_iff.mpr fun a ha ↦ h a (by rw [List.mem_range] at ha; (clear * - ha; omega))
         (by rw [List.mem_range] at ha; (clear * - ha; omega)), List.nil_append]
     · rw [ih (by (clear * - h0 hn; omega)) (fun a ha hne ↦ h a (by (clear * - ha; omega)) hne), h n (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - n; omega))) (Ne.symm hn), List.append_nil]
-
 /-- **At a constraint slot only its instance has entries.** -/
 theorem lh_ents_at {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
     (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
@@ -729,7 +662,6 @@ theorem lh_ents_at {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
     rw [List.flatMap_map, List.flatMap_eq_nil_iff]
     intro t' ht'
     exact hother b' hb' jf' (List.mem_range.mp hjf') t' (List.mem_range.mp ht') fun h ↦ hne h.1
-
 theorem lh_val_tagE (z : ℕ → FK) (o x : ℕ) (l : List (ℕ × FE)) (o' : ℕ) :
     lh_val z ((tagE o x l).filter (·.o == o')) = if o = o' then lh_psum z l else 0 := by
   induction l with
@@ -741,16 +673,12 @@ theorem lh_val_tagE (z : ℕ → FK) (o x : ℕ) (l : List (ℕ × FE)) (o' : �
       simp [ih]
     · simp only [tagE, lh_val, h, ↓reduceIte] at ih ⊢
       simp [h, ih]
-
 theorem lh_val_append (z : ℕ → FK) (l1 l2 : List Ent) (p : Ent → Bool) :
     lh_val z ((l1 ++ l2).filter p) = lh_val z (l1.filter p) + lh_val z (l2.filter p) := by
   simp only [lh_val, List.filter_append, List.map_append, List.sum_append]
-
 theorem lh_psum_append (z : ℕ → FK) (l1 l2 : List (ℕ × FE)) : lh_psum z (l1 ++ l2) = lh_psum z l1 + lh_psum z l2 := by
   simp only [lh_psum, List.map_append, List.sum_append]
-
 theorem lh_ofK_one : FE.ofK 1 = 1 := FE.ofKRingHom.map_one
-
 /-- **A cell's words against `z`** are its value in the memory read off `z`. -/
 theorem lh_cellSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (τ : Ty) (n : ℕ) (w : FE) :
     lh_psum z (lay.cellEnts τ n w) = w * (memOf lay z).rd τ n := by
@@ -763,23 +691,17 @@ theorem lh_cellSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (τ : Ty)
   | E =>
     simp only [Lay.cellEnts, lh_psum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Mem.rd, memOf]
     ring
-
 theorem lh_argSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (i : Inst) (k : ℕ) (w : FE) :
     lh_psum z (lay.argEnts i k w) = w * (memOf lay z).arg i k :=
   lh_cellSum hone _ _ _
-
 theorem lh_resSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (i : Inst) :
     lh_psum z (lay.resEnts i) = (memOf lay z).res i := by
   rw [Lay.resEnts, lh_cellSum hone, one_mul]; rfl
-
 theorem lh_c2 {a w : FE} (h : a + w = 0) : w = a := by
   rw [← neg_eq_of_add_eq_zero_right h, CharTwo.neg_eq]
-
 theorem lh_psum_one {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (c : FE) : lh_psum z [(lay.one, c)] = c := by
   simp [lh_psum, hone, lh_ofK_one]
-
 /-! ## `loadE` results -/
-
 /-- **The owner of a cell in a block's range** is the block (the ranges are disjoint). -/
 theorem lh_owner?_eq {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (τ : Ty) {b n : ℕ} (hb : b < lay.blocks.length)
     (h1 : (lay.blocks.getD b default).st τ ≤ n)
@@ -804,7 +726,6 @@ theorem lh_owner?_eq {Q : Program} {lay : Lay} (hlay : lay.Ok Q) (τ : Ty) {b n 
     · have := hp b' b hb' hb h; (clear * - hb h1 hb' h2' this; omega)
     · exact h
     · have := hp b b' hb hb' h; (clear * - hb h2 hb' h1' this; omega)
-
 /-- **A `loadE` result's words** are its operands' words at the iteration. -/
 theorem lh_wordE_load {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b jf t : ℕ} (hb : b < Q.blocks.length)
     (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize) (args : List Addr)
@@ -832,7 +753,6 @@ theorem lh_wordE_load {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b jf t : ℕ}
   rw [hoff, htE, Nat.mul_add_mod, Nat.mod_eq_of_lt hr, hsrc]
   dsimp only
   rw [Nat.mul_add_div htw, Nat.div_eq_of_lt hr, Nat.add_zero, hd]
-
 theorem lh_cst?_none {lay : Lay} {lo hi n : ℕ} (h : cstMiss lay.cst lo hi = true) (h1 : lo ≤ n) (h2 : n ≤ hi) :
     lay.cst? n = none := by
   unfold Lay.cst?
@@ -841,7 +761,6 @@ theorem lh_cst?_none {lay : Lay} {lo hi n : ℕ} (h : cstMiss lay.cst lo hi = tr
   have := List.all_eq_true.mp h r hr
   simp only [Bool.or_eq_true, decide_eq_true_eq] at this hp
   (clear * - h1 h2 this hp; omega)
-
 theorem lh_dot_le : ∀ (s dims : List ℕ) (jf : ℕ), dot s (unflat dims jf) ≤ dot s (dims.map fun d ↦ 2 ^ d - 1)
   | [], _, _ => by simp [dot]
   | _ :: _, [], _ => by simp [dot, unflat]
@@ -851,7 +770,6 @@ theorem lh_dot_le : ∀ (s dims : List ℕ) (jf : ℕ), dot s (unflat dims jf) �
     have := Nat.mul_le_mul_left s h1
     have := lh_dot_le ss ds (jf / 2 ^ d)
     (clear h1; omega)
-
 /-- **A `loadE` operand is never a constant cell** (`cstOk`). -/
 theorem lh_loadE_cst {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t : ℕ} (hb : b < Q.blocks.length)
     (ht : t < (Q.blk b).tpl.length) (hop : ((Q.blk b).tpl.getD t default).op = .loadE) {a : Addr}
@@ -864,7 +782,6 @@ theorem lh_loadE_cst {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t : ℕ} (hb
   rw [hop2] at h1
   simp only [Op.kind, bne_self_eq_false, Bool.false_or, List.all_eq_true] at h1
   exact lh_cst?_none (h1 a ha) (Nat.le_add_right _ _) (Nat.add_le_add_left (lh_dot_le _ _ _) _)
-
 theorem lh_wf_typeOk {Q : Program} (hwf : Q.wf = true) {b t : ℕ} (hb : b < Q.blocks.length)
     (ht : t < (Q.blk b).tpl.length) : ((Q.blk b).tpl.getD t default).typeOk = true := by
   unfold Program.wf at hwf
@@ -872,7 +789,6 @@ theorem lh_wf_typeOk {Q : Program} (hwf : Q.wf = true) {b t : ℕ} (hb : b < Q.b
   unfold Program.rowOk at this
   rw [Bool.and_eq_true, Bool.and_eq_true] at this
   exact this.1.1
-
 /-- **`wf`'s operand count of `loadE`**: three `K` operands, an `E` result. -/
 theorem lh_loadE_args {r : Row} (hop : r.op = .loadE) (h : r.typeOk = true) :
     r.ty = .E ∧ ∃ a0 a1 a2, r.args = [a0, a1, a2] ∧ a0.ty = .K ∧ a1.ty = .K ∧ a2.ty = .K := by
@@ -885,7 +801,6 @@ theorem lh_loadE_args {r : Row} (hop : r.op = .loadE) (h : r.typeOk = true) :
   rw [List.map_eq_nil_iff] at h1c
   rw [e1, e2, e3, h1c]
   exact ⟨a0, a1, a2, rfl, t0, t1, t2⟩
-
 theorem lh_srcOk_load {r : Row} {size nInK : ℕ} {s : CSrc} (hop : r.op = .loadE) (h : srcOk r size nInK s = true) :
     s = .load r.args := by
   cases s
@@ -893,9 +808,7 @@ theorem lh_srcOk_load {r : Row} {size nInK : ℕ} {s : CSrc} (hop : r.op = .load
   · simp only [srcOk, Bool.and_eq_true, beq_iff_eq] at h
     rw [h.1.2]
   · simp [srcOk, hop, Op.kind] at h
-
 /-! ## The relations -/
-
 /-- **One instance's relation and assertion from its slot's relation** (`hV`: roll 8's slot relation on the
 instance's own entries; lvm2 E2F: `LvmTypedX` derives `hV` from the coordinate-split relation): with the program
 check, on a checked layout, with `z(one) = 1`; a `readd` instance's relation is assumed (the mini-bus's or the static
@@ -969,7 +882,6 @@ theorem lh_row_at (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true)
   · -- readd
     refine ⟨hrd lo m hop, ?_⟩
     simp only [Program.RowAssert, hop]
-
 /-- **One instance's relation and assertion** (L-B, for `LvmTyped.rowDef_of_wiring`): with the program check,
 on a checked layout, with `z(one) = 1` and the relation at every slot; a `readd` instance's relation is assumed
 (the mini-bus's or the static one), no other instance needs it; no `e2` instance (roll 11's programs). -/
@@ -992,24 +904,19 @@ theorem lh_holds (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true) 
     Q.Holds (memOf lay z) ∧ Q.Asserts (memOf lay z) :=
   ⟨fun i hi ↦ (lh_row Q lay z hwf hlay hone h hi (hrd i hi) (hno i hi)).1,
     fun i hi ↦ (lh_row Q lay z hwf hlay hone h hi (hrd i hi) (hno i hi)).2⟩
-
 /-! ## The auxiliary rows (`BITS`) -/
-
 /-- An auxiliary operand's value at iteration `j`: a free word, a cell of the memory read off `z`, the constant
 `1`. -/
 def aopVal (lay : Lay) (z : ℕ → FK) (j : ℕ) : AOp → FE
   | .word b s => FE.ofK (z (b + s * j))
   | .cell a => (memOf lay z).rd a.ty (a.at [j])
   | .one => 1
-
 /-- Matrix `o`'s part of an auxiliary row at iteration `j`: `Σ_{(o', op, w) ∈ ops, o' = o} w · val(op)`. -/
 def aRowMat (lay : Lay) (z : ℕ → FK) (j : ℕ) (row : ARow) (o : ℕ) : FE :=
   ((row.ops.filter fun e ↦ e.1 == o).map fun e ↦ e.2.2 * aopVal lay z j e.2.1).sum
-
 /-- **An auxiliary row holds at an iteration**: `A·B + D + W = 0`. -/
 def ARowHolds (lay : Lay) (z : ℕ → FK) (j : ℕ) (row : ARow) : Prop :=
   aRowMat lay z j row 0 * aRowMat lay z j row 1 + aRowMat lay z j row 2 + aRowMat lay z j row 3 = 0
-
 /-- **At an auxiliary slot only its row has entries.** -/
 theorem lh_ents_at_aux {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k r j : ℕ} (hk : k < lay.aux.length)
     (hr : r < (lay.aux.getD k default).rows.length) (hj : j < 2 ^ (lay.aux.getD k default).l) (o : ℕ) :
@@ -1061,14 +968,12 @@ theorem lh_ents_at_aux {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k r j : ℕ}
     rw [List.flatMap_eq_nil_iff]
     intro r' hr'
     exact haux k' hk' j' (List.mem_range.mp hj') r' (List.mem_range.mp hr') fun h ↦ hne h.1
-
 theorem lh_aopSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (j : ℕ) (w : FE) (op : AOp) :
     lh_psum z (lay.aopEnts j w op) = w * aopVal lay z j op := by
   cases op with
   | word b s => simp [Lay.aopEnts, lh_psum, aopVal]
   | cell a => exact lh_cellSum hone _ _ _
   | one => rw [Lay.aopEnts, lh_psum_one hone, aopVal, mul_one]
-
 theorem lh_auxVal {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (k r j o : ℕ) :
     lh_val z ((auxRowEnts lay k r j).filter (·.o == o)) =
       aRowMat lay z j ((lay.aux.getD k default).rows.getD r default) o := by
@@ -1080,7 +985,6 @@ theorem lh_auxVal {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (k r j o :
     by_cases h : e.1 = o
     · simp [h]
     · simp [h]
-
 /-- **An auxiliary row holds** at every iteration (a checked layout, `z(one) = 1`, the wiring relation). -/
 theorem lh_auxRow (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (hone : z lay.one = 1)
     (h : WiringRel Q lay z) {k r j : ℕ} (hk : k < lay.aux.length) (hj : j < 2 ^ (lay.aux.getD k default).l)
@@ -1089,5 +993,4 @@ theorem lh_auxRow (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (
   have := h (lay.auxSlot k r j)
   simp only [matA, matB, matD, matW, lh_matZ_eq, lh_ents_at_aux hlay hk hr hj, lh_auxVal hone] at this
   exact this
-
 end Lvm.Typed

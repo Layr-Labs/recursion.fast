@@ -1,25 +1,17 @@
--- New for lvm6 Y1 (2026-11-22): the GKR walk at `E2` with grinds (`gkrStepG`, `gkrLayersG`,
--- `verifyGkrGrandProductsG` of `Lvm6MbProg`) in the doom calculus: the twins of season 1's `stepSpec`,
--- `gkrLayersSpec` (`LvmFrontBusGkr`) and of the first part of `gkrSpec` (`LvmM3Fid`), every challenge ground.
 import Lvm6MbSample
-
 /-!
 # The grand-product walk at `E2`
-
 The walk's doom is stated on the grand product's relations (`Gkr.layerRel`, `Gkr.familyT`, `Gkr.childRelT`,
 `Gkr.stepOutT`, `Gkr.relOut`, generic in the field), at `F = E2`, over oracles `∀ i, O i` of the first commitment
 (`HDoom cands`), the leaves and riders parameters. Every group opens with a nonce, so every lead is `0` and every group
 is bounded by its own escape plus the follower's lead:
-
 * the combiner `λ` (`e2Sample gLam`): at most `2` bad values per oracle (`Gkr.card_lambda_le`): `L₀ · errG gLam 2`;
 * each round (`sumcheckE2 gRd …` in equality mode, `wireSumcheckSpecG`): at most `2^ρ ≤ 4` bad values per oracle
   (`SumcheckRound.card_badChallenge_le`): `L₀ · errG gRd 4 ≤ L₀ · errG gRd 5`;
 * the point `y` (`e2SampleN gy ρ`, one group, `Lvm6MbSample.e2SampleNSpecHCount`): the `ρ` combination challenges
   each restore `childRelT` at one value at most (`Gkr.card_interpNext_le`), so at most `ρ · |E2|^(ρ − 1)` bad tuples
   (`card_seq_le`): `L₀ · errG gy ρ`, `ρ ≤ 2` (priced `errG gY 2`, the last step `errG gYl 4`).
-
 **Headline results** (consumed by the Bus agent):
-
 * **`stepSpecG`**: one step, from `StepPreG` (doom on `layerRel m`) to `StepPostG` (doom on `stepOutT`);
 * **`gkrLayersSpecG`**: the walk with `n` layers left at layer `m`, from `LayersPreG n m` to `LayersPreG 0 μ`
   (doom on `Gkr.relOut`), lead `walkLead n T`;
@@ -27,45 +19,34 @@ is bounded by its own escape plus the follower's lead:
   (`hroots`: a nonzero count root in `Gkr.relIn` gives `R`; the Bus agent's `roots_reflect` twin) to `GkrPostG`
   (count root `0`, or doom on `Gkr.relOut` at the returned point and values), lead `0`, follower `T`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Mb
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open Lvm.E2V
 open CompPoly CMlPolynomialEval
 open scoped ENNReal
-
 /-! ## The wire's arithmetic at `E2` is the protocol's -/
-
 /-- The vector of `m` coordinates a list gives at `E2`, `0` past its end. -/
 def vecOfG (m : ℕ) (l : List E2) : Vector E2 m := Vector.ofFn fun i ↦ l.getD i 0
-
 theorem vecOfG_toList {m : ℕ} (v : Vector E2 m) : vecOfG m v.toList = v := by
   apply Vector.ext
   intro i hi
   simp [vecOfG]
-
 theorem toList_vecOfG {n : ℕ} (l : List E2) (hlen : l.length = n) : (vecOfG n l).toList = l := by
   subst hlen
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp [vecOfG]
-
 /-- Three values as the protocol's family of three. -/
 def valuesFnG (vals : List E2) : Fin 3 → E2 := fun t ↦ vals.getD t 0
-
 theorem polyEvalF_eq_powerBatch (vals : List E2) (hlen : vals.length = 3) (l : E2) :
     polyEvalF vals l = powerBatch (valuesFnG vals) l := by
   rw [polyEvalF_eq_sum, hlen, powerBatch, ← Fin.sum_univ_eq_sum_range]
   rfl
-
 theorem prodF_eq_prod (l : List E2) : prodF l = l.prod := by
   unfold prodF
   rw [List.prod_eq_foldl]
-
 theorem prod_eq_prod_vecOfG {n : ℕ} (l : List E2) (hlen : l.length = n) :
     l.prod = ∏ c : Fin n, (vecOfG n l)[c] := by
   subst hlen
@@ -75,19 +56,14 @@ theorem prod_eq_prod_vecOfG {n : ℕ} (l : List E2) (hlen : l.length = n) :
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp
-
 section State
-
 variable {X : Type} (data : X)
-
 /-- The protocol's layer statement of the wire's state at `E2`: the public data, the point, the three values. -/
 def layerStmtOfG (m : ℕ) (s : GkrStateG) : Gkr.LayerStmt X E2 3 m :=
   (data, (vecOfG m s.point, valuesFnG s.values))
-
 /-- The descendants' message of the wire's three lists. -/
 def childrenOfG (ρ : ℕ) (children : List (List E2)) : Fin 3 → CMlPolynomialEval E2 ρ :=
   fun t ↦ vecOfG (2 ^ ρ) (children.getD t [])
-
 theorem vecOfG_append {ρ m : ℕ} (y x : List E2) (hy : y.length = ρ) :
     vecOfG (m + ρ) (y ++ x) = Vector.cast (Nat.add_comm ρ m) (vecOfG ρ y ++ vecOfG m x) := by
   apply Vector.ext
@@ -96,11 +72,8 @@ theorem vecOfG_append {ρ m : ℕ} (y x : List E2) (hy : y.length = ρ) :
   split_ifs with h
   · simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show k < y.length by omega)]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_append_right (show y.length ≤ k by omega), hy]
-
 end State
-
 /-! ## `multilinear_eval` at `E2` is the multilinear extension -/
-
 theorem length_foldPairsF (r : E2) (l : List E2) : (foldPairsF r l).length = l.length / 2 := by
   induction l using foldPairsF.induct with
   | case1 a b rest ih => simp [foldPairsF, ih]; omega
@@ -109,7 +82,6 @@ theorem length_foldPairsF (r : E2) (l : List E2) : (foldPairsF r l).length = l.l
     · simp [foldPairsF]
     · simp [foldPairsF]
     · exact absurd rfl (h a b rest)
-
 theorem getElem_foldPairsF (r : E2) (l : List E2) (i : ℕ) (hi : i < (foldPairsF r l).length) :
     (foldPairsF r l)[i] = l[2 * i]'(by rw [length_foldPairsF] at hi; omega) * (1 + r) +
       l[2 * i + 1]'(by rw [length_foldPairsF] at hi; omega) * r := by
@@ -126,7 +98,6 @@ theorem getElem_foldPairsF (r : E2) (l : List E2) (i : ℕ) (hi : i < (foldPairs
     · simp [foldPairsF] at hi
     · simp [foldPairsF] at hi
     · exact h a b rest rfl
-
 theorem foldPairsF_toList {n : ℕ} (v : Vector E2 (2 ^ (n + 1))) (r : E2) :
     foldPairsF r v.toList = (evalMleLayer v r).toList := by
   apply List.ext_getElem
@@ -139,7 +110,6 @@ theorem foldPairsF_toList {n : ℕ} (v : Vector E2 (2 ^ (n + 1))) (r : E2) :
     simp only [Vector.get_eq_getElem] at this
     rw [this, CharTwo.sub_eq_add]
     ring
-
 /-- **`multilinear_eval` at `E2` is the multilinear extension** (`multilinearEval_eq_evalMle`'s twin). -/
 theorem multilinearEvalF_eq_evalMle {n : ℕ} (v : Vector E2 (2 ^ n)) (x : Vector E2 n) :
     multilinearEvalF v.toList x.toList = evalMle v x := by
@@ -160,11 +130,8 @@ theorem multilinearEvalF_eq_evalMle {n : ℕ} (v : Vector E2 (2 ^ n)) (x : Vecto
     rw [Vector.toList_eq_head_cons x, evalMle_succ, ← ih]
     show multilinearEvalF (foldPairsF x.head v.toList) x.tail.toList = _
     rw [foldPairsF_toList]
-
 section State2
-
 variable {X : Type} (data : X)
-
 /-- **The wire's step output is the protocol's interpolated statement** at `E2`. -/
 theorem interpDone_eqG {ρ m : ℕ} (x y : List E2) (children : List (List E2))
     (hy : y.length = ρ) (hc : children.length = 3) (hch : ∀ t ∈ children, t.length = 2 ^ ρ) :
@@ -176,7 +143,6 @@ theorem interpDone_eqG {ρ m : ℕ} (x y : List E2) (children : List (List E2))
   rw [List.getD_eq_getElem _ _ (by simpa using ht), List.getElem_map, childrenOfG,
     List.getD_eq_getElem _ _ ht, ← multilinearEvalF_eq_evalMle,
     toList_vecOfG _ (hch _ (List.getElem_mem ht)), toList_vecOfG _ hy]
-
 /-- The wire's check of the descendants at `E2` is the protocol's. -/
 theorem combineCheck_eqG {ρ m : ℕ} (st : SumcheckRound.Stmt (Gkr.LayerX X E2 3 m) E2 m)
     (children : List (List E2)) (hc : children.length = 3) (hch : ∀ t ∈ children, t.length = 2 ^ ρ)
@@ -189,22 +155,16 @@ theorem combineCheck_eqG {ρ m : ℕ} (st : SumcheckRound.Stmt (Gkr.LayerX X E2 
   show (children.map prodF).getD t 0 = ∏ c : Fin (2 ^ ρ), (vecOfG (2 ^ ρ) (children.getD t []))[c]
   rw [List.getD_eq_getElem _ _ (by simpa using ht), List.getElem_map, prodF_eq_prod,
     List.getD_eq_getElem _ _ ht, prod_eq_prod_vecOfG _ (hch _ (List.getElem_mem ht))]
-
 end State2
-
 /-! ## Wire messages at `E2` -/
-
 /-- A wire round polynomial at `E2` read as the protocol's message: its first `d + 1` coefficients. -/
 def toMessageG (d : ℕ) (msg : List E2) : SumcheckRound.Message E2 d := Vector.ofFn fun i ↦ msg.getD i 0
-
 theorem evaluate_toMessageG {d : ℕ} (msg : List E2) (hlen : msg.length = d + 1) (x : E2) :
     SumcheckRound.evaluate d (toMessageG d msg) x = polyEvalF msg x := by
   rw [polyEvalF_eq_sum, hlen, SumcheckRound.evaluate, ← Fin.sum_univ_eq_sum_range]
   simp [toMessageG]
-
 /-- The weighted domain of an equality-mode round against `r`: weights `1 − r, r` on `0, 1`. -/
 def eqDomainG (r : E2) : SumcheckRound.WeightedDomain E2 := [(0, 1 - r), (1, r)]
-
 /-- **The equality-mode wire round at `E2` passes the protocol's check**. -/
 theorem weightedSum_eqG {d : ℕ} (claim r : E2) (tail : List E2) (hlen : tail.length + 1 = d + 1) :
     SumcheckRound.weightedSum d (eqDomainG r) (toMessageG d ((claim + r * sumF tail) :: tail)) = claim := by
@@ -214,19 +174,14 @@ theorem weightedSum_eqG {d : ℕ} (claim r : E2) (tail : List E2) (hlen : tail.l
   rw [evaluate_toMessageG _ hl, evaluate_toMessageG _ hl, polyEvalF_zero_cons, polyEvalF_one, sumF_eq_sum]
   simp only [List.sum_cons]
   linear_combination (r * tail.sum) * (CharTwo.two_eq_zero (R := E2))
-
 /-! ## Reads at `E2` on any property reads keep -/
-
 section Reads
-
 variable {εmax T : ℝ≥0∞}
-
 /-- An `E2` scalar, its value's postcondition from the read's. -/
 noncomputable def e2ReadSpecQ {Pre : List Ev → Prop} (Q : E2 → List Ev → Prop)
     (hQ : ∀ h₀ x, Pre h₀ → Q (e2OfE x) (h₀ ++ [Ev.read x])) (hT : T ≤ εmax) :
     Spec e2Read Pre Q εmax 0 T :=
   (Spec.readE (Post := fun x h ↦ Q (e2OfE x) h) hQ hT).bind' fun x ↦ Spec.ret (Post := Q) (e2OfE x)
-
 /-- `n + 1` `E2` scalars keep a property reads keep; lead `0`. -/
 noncomputable def e2ReadsSpecP (P : List Ev → Prop) (hP : ∀ h x, P h → P (h ++ [Ev.read x]))
     (hT : T ≤ εmax) : (n : ℕ) → Spec (e2Reads (n + 1)) P (fun xs h ↦ xs.length = n + 1 ∧ P h) εmax 0 T
@@ -237,31 +192,23 @@ noncomputable def e2ReadsSpecP (P : List Ev → Prop) (hP : ∀ h x, P h → P (
   | n + 1 => (e2ReadSpecQ (Pre := P) (T := 0) (fun _ h ↦ P h) (fun h x hp ↦ hP h x hp) zero_le).bind' fun x ↦
         (e2ReadsSpecP P hP hT n).bind' fun xs ↦
           (Spec.ret (x :: xs)).mono (fun _ h ↦ ⟨by simp [h.1], h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Reads
-
 /-! ## The sumcheck at `E2` in equality mode, on doom -/
-
 section Sumcheck
-
 variable {ι : Type} {O : ι → Type} {X : Type} {d : ℕ} (Φ : SumcheckRound.Family E2 X O Unit d)
   (cands : Word → Set (∀ i, O i))
-
 /-- What a round's wire polynomial gives at `E2`: `d + 1` coefficients that pass the check at the running claim,
 and doom after the protocol's message. -/
 def RoundPolyPostG (j : ℕ) (s : SumcheckRound.Stmt X E2 j) (r : E2) (msg : List E2) (h : List Ev) : Prop :=
   msg.length = d + 1 ∧ SumcheckRound.weightedSum d (eqDomainG r) (toMessageG d msg) = s.2.2 ∧
     HDoom cands (SumcheckRound.relMid Φ j) (s, toMessageG d msg) h
-
 /-- The message's doom from the stage's. -/
 theorem hdoom_relMidG {j : ℕ} {s : SumcheckRound.Stmt X E2 j} {h : List Ev}
     (hD : HDoom cands (SumcheckRound.rel Φ j) s h) (q : SumcheckRound.Message E2 d) :
     HDoom cands (SumcheckRound.relMid Φ j) (s, q) h := by
   obtain ⟨W, hW, hR⟩ := hD
   exact ⟨W, hW, say_keep (fun _ hout ↦ hout.1) hR⟩
-
 variable {εmax T : ℝ≥0∞}
-
 /-- **A round's wire polynomial at `E2`** (equality mode against `r`): reading it keeps doom, and it returns the
 protocol's message, which passes the check and is doomed. Lead `0`. -/
 noncomputable def roundSpecG (hd : 1 ≤ d) (j : ℕ) (s : SumcheckRound.Stmt X E2 j) (r : E2) (hT : T ≤ εmax) :
@@ -273,13 +220,11 @@ noncomputable def roundSpecG (hd : 1 ≤ d) (j : ℕ) (s : SumcheckRound.Stmt X 
       (Spec.ret (Post := RoundPolyPostG Φ cands j s r) ((s.2.2 + r * sumF tail) :: tail)).mono
         (fun _ hp ↦ ⟨by simp [hp.1]; omega, weightedSum_eqG _ _ _ (by rw [hp.1]; omega),
           hdoom_relMidG Φ cands hp.2 _⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- A specification from a precondition that cannot hold. -/
 noncomputable def specOfFalseG {α : Type} {p : VerifierProgram α} {Pre : List Ev → Prop}
     {Post : α → List Ev → Prop} {L T' : ℝ≥0∞} (h : ∀ h, Pre h → False) : Spec p Pre Post εmax L T' :=
   (Spec.dead (p := p) (Post := Post) (εmax := εmax) (L := L) (T := T')).mono (fun h' hp ↦ h h' hp)
     (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **A round's ground challenge at `E2`**: from a doomed message that passes the check, doom on the next stage; at
 most `d` bad values per oracle (`card_badChallenge_le`), the group `L₀ · errG g d + T ≤ εmax`. -/
 noncomputable def roundChallengeSpecG {m : ℕ} (H : Φ.Consistent m) (S : Φ.Sound m) {L₀ : ℕ}
@@ -303,11 +248,9 @@ noncomputable def roundChallengeSpecG {m : ℕ} (H : Φ.Consistent m) (S : Φ.So
           have hval := congrArg Subtype.val h
           exact Subtype.ext hval) he).mono (fun _ hp ↦ hp.2.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else specOfFalseG fun _ hp ↦ hm ⟨hp.1, hp.2.1⟩
-
 /-- What the wire's sumcheck at `E2` gives from stage `j`: doom on its last stage `m`. -/
 def SumcheckPostG (x : X) (m : ℕ) {j : ℕ} (cv : Vector E2 j) (r : List E2 × E2) (h : List Ev) : Prop :=
   j + r.1.length = m ∧ HDoom cands (SumcheckRound.rel Φ m) (x, (vecOfG m (cv.toList ++ r.1), r.2)) h
-
 /-- **The wire's sumcheck at `E2` in equality mode** against `rs`, from stage `j`: from doom on stage `j` to doom on
 the last stage `m`; each ground challenge at `L₀ · errG g d`, every group a nonce, so lead `T` (`0` with a round). -/
 noncomputable def wireSumcheckSpecG {m : ℕ} (H : Φ.Consistent m) (S : Φ.Sound m) {L₀ : ℕ}
@@ -334,17 +277,13 @@ noncomputable def wireSumcheckSpecG {m : ℕ} (H : Φ.Consistent m) (S : Φ.Soun
             (fun h hp ↦ ⟨by have := hp.1; dsimp only at this ⊢; simp only [List.length_cons]; omega,
               by simpa [Vector.toList_push] using hp.2⟩)
             (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 end Sumcheck
-
 /-! ## The point's group: a count -/
-
 /-- A sum over `k + 1` coordinates is a sum over the first and the rest (in `ℕ`). -/
 theorem sum_fin_succ_funG (k : ℕ) (f : (Fin (k + 1) → E2) → ℕ) :
     ∑ w, f w = ∑ c : E2, ∑ v : Fin k → E2, f (Fin.cons c v) := by
   rw [← (Fin.consEquiv fun _ ↦ E2).sum_comp, Fintype.sum_prod_type]
   rfl
-
 /-- **The count of a sequence of restorations**: when a relation on the challenges so far, broken, is restored by
 one more challenge at one value at most, a broken relation is restored by `k` more at `≤ k · |E2|^(k − 1)` tuples. -/
 theorem card_seq_le (R : (i : ℕ) → Vector E2 i → Prop)
@@ -396,27 +335,21 @@ theorem card_seq_le (R : (i : ℕ) → Vector E2 i → Prop)
           · rw [Nat.add_sub_cancel, pow_succ]
             exact le_of_eq (by ring)
       _ = (k + 1) * Fintype.card E2 ^ (k + 1 - 1) := by rw [Nat.add_sub_cancel]; ring
-
 /-! ## A layer step -/
-
 section Step
-
 variable {ι : Type} {O : ι → Type} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, O i) → Fin 3 → CMlPolynomialEval E2 μ)
   (riders : X → (∀ i, O i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E2 τ))
   (cands : Word → Set (∀ i, O i)) (data : X) {ρ m : ℕ}
   (T : Gkr.RiderTrack μ riders ρ m)
-
 /-- The doom before a step at `E2`: doom on the layer relation at the wire's state. -/
 def StepPreG (s : GkrStateG) (h : List Ev) : Prop :=
   s.point.length = m ∧ s.values.length = 3 ∧
     HDoom cands (Gkr.layerRel 3 μ leaves riders m) (layerStmtOfG data m s) h
-
 /-- The doom after a step at `E2`: doom on the step's output relation at the wire's new state. -/
 def StepPostG (s : GkrStateG) (h : List Ev) : Prop :=
   s.point.length = m + ρ ∧ s.values.length = 3 ∧
     HDoom cands (Gkr.stepOutT 3 μ leaves riders ρ m T) (layerStmtOfG data (m + ρ) s) h
-
 /-- The layer's family has the wire's equality-mode domains. -/
 theorem weights_eq_eqDomainG (s : GkrStateG) (hs : s.point.length = m) (l : E2) (k : ℕ)
     (hk : k < s.point.length) :
@@ -425,7 +358,6 @@ theorem weights_eq_eqDomainG (s : GkrStateG) (hs : s.point.length = m) (l : E2) 
   simp only [Gkr.weights, SumcheckRound.normalizedWeights, zero_add, hk', ↓reduceDIte, eqDomainG, layerStmtOfG,
     vecOfG, Vector.getElem_ofFn]
   simp [List.getD_eq_getElem?_getD, hk]
-
 /-- **The descendants keep doom**: values that pass the check carry doom on the sumcheck's last stage to doom on
 `childRelT … 0`. -/
 theorem children_keepG {C : Set (∀ i, O i)} {st : SumcheckRound.Stmt (Gkr.LayerX X E2 3 m) E2 m}
@@ -433,9 +365,7 @@ theorem children_keepG {C : Set (∀ i, O i)} {st : SumcheckRound.Stmt (Gkr.Laye
     (ch : Fin 3 → CMlPolynomialEval E2 ρ) (hc : Gkr.combineCheck 3 ρ m st ch = true) :
     RelDoom C (Gkr.childRelT 3 μ leaves riders ρ m T 0) (Gkr.childNext 3 ρ m st ch) :=
   say_keep (fun o hout ↦ Gkr.combineCheck_sound 3 μ leaves riders ρ m T st o ch hc hout) hpre
-
 variable {εmax T' : ℝ≥0∞}
-
 open Classical in
 /-- **A layer step at `E2`** at radix `2 ^ ρ` from layer `m`: from doom on the layer relation to doom on the step's
 output relation. The combiner (`G(gLam)`) at `L₀ · errG gLam 2`, each round (`G(gRd)`) at `L₀ · errG gRd 2^ρ`, the
@@ -515,23 +445,17 @@ noncomputable def stepSpecG {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite) (hcard
       by have := Nat.one_le_two_pow (n := ρ); have := hp.2.1; omega,
       by have := Nat.one_le_two_pow (n := ρ); have := hp.1; omega⟩
   else specOfFalseG fun _ hp ↦ hs ⟨hp.1, hp.2.1⟩
-
 end Step
-
 /-! ## The walk -/
-
 section Walk
-
 variable {ι : Type} {O : ι → Type} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, O i) → Fin 3 → CMlPolynomialEval E2 μ)
   (riders : X → (∀ i, O i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E2 τ))
   (cands : Word → Set (∀ i, O i)) (data : X)
-
 /-- The rider tracker of the next step at `E2`: progressive at the last step, constant before. -/
 def trackOfG (n m : ℕ) (h : m + n = μ) : Gkr.RiderTrack μ riders (ρOf n) m :=
   if hl : n = ρOf n then Gkr.progTrack μ riders (ρOf n) m (by omega)
   else Gkr.constTrack μ riders (ρOf n) m
-
 /-- **The walk's doom at `E2`** with `n` layers left at layer `m`: on the argument's output relation when none is
 left; on the layer relation otherwise. -/
 def LayersPreG (n m : ℕ) (_h : m + n = μ) (s : GkrStateG) (hist : List Ev) : Prop :=
@@ -539,14 +463,11 @@ def LayersPreG (n m : ℕ) (_h : m + n = μ) (s : GkrStateG) (hist : List Ev) : 
     s.point.length = μ ∧ s.values.length = 3 ∧
       HDoom cands (Gkr.relOut 3 μ leaves riders) (layerStmtOfG data μ s) hist
   else StepPreG (m := m) leaves riders cands data s hist
-
 /-- The walk's lead with `n` layers left: the follower's when none is left, `0` otherwise (a nonce opens the
 step). -/
 noncomputable def walkLead (n : ℕ) (T : ℝ≥0∞) : ℝ≥0∞ := if n = 0 then T else 0
-
 theorem walkLead_le (n : ℕ) (T : ℝ≥0∞) : walkLead n T ≤ T := by
   unfold walkLead; split_ifs <;> simp
-
 /-- The doom after a step is the walk's doom with the layers it leaves. -/
 theorem layersPre_of_stepPostG (n m : ℕ) (h : m + n = μ) (hn : n ≠ 0) (s : GkrStateG) (hist : List Ev)
     (hp : StepPostG leaves riders cands data (trackOfG riders n m h) s hist) :
@@ -570,20 +491,16 @@ theorem layersPre_of_stepPostG (n m : ℕ) (h : m + n = μ) (hn : n ≠ 0) (s : 
     rw [dite_eq_right hlast] at hR
     exact ⟨hl, hv, W, hW, fun o ho hin ↦ hR o ho
       ((Gkr.stepOutT_constTrack_iff 3 μ leaves riders (ρOf n) m _ o).mpr hin)⟩
-
 theorem layersPre_congrG {n n' m m' : ℕ} (hn : n = n') (hm : m = m') {h : m + n = μ} {h' : m' + n' = μ}
     {s : GkrStateG} {hist : List Ev} (hp : LayersPreG leaves riders cands data n m h s hist) :
     LayersPreG leaves riders cands data n' m' h' s hist := by
   subst hn hm
   exact hp
-
 /-- `errG` grows with the numerator. -/
 theorem errG_mono (g : ℕ) {a b : ℕ} (hab : a ≤ b) : errG g a ≤ errG g b := by
   unfold errG
   gcongr
-
 variable {εmax T : ℝ≥0∞}
-
 /-- **The walk's next step at `E2`** with `n ≠ 0` layers left, its point's grind `gy`: radix `2 ^ ρOf n`, from the
 walk's doom to the walk's doom with `n − ρOf n` layers left. -/
 noncomputable def walkStepSpecG {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite) (hcard : ∀ W, (cands W).ncard ≤ L₀)
@@ -604,7 +521,6 @@ noncomputable def walkStepSpecG {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite) (h
     (fun hist hp ↦ by unfold LayersPreG at hp; simpa [hn] using hp)
     (fun s' hist hp ↦ layersPre_of_stepPostG leaves riders cands data n m h hn s' hist hp)
     le_rfl le_rfl le_rfl
-
 /-- **The wire's GKR walk at `E2`** (`gkrLayersG`) with `n` layers left at layer `m`: from the walk's doom to doom on
 the argument's output relation. Every group a nonce: lead `walkLead n T` (`0` with a step); the combiner at
 `L₀ · errG gLam 2`, each round at `L₀ · errG gRd 5`, each point at `L₀ · errG gY 2` (the last at
@@ -658,33 +574,25 @@ noncomputable def gkrLayersSpecG {L₀ : ℕ} (hfin : ∀ W, (cands W).Finite) (
               (fun _ hp ↦ layersPre_congrG leaves riders cands data (by rw [hρ]; omega) (by rw [hρ]) hp)
               (fun _ _ h ↦ h) le_rfl (le_of_eq (by rw [hρ]; rfl)) le_rfl).mono
             (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp [walkLead]) le_rfl))
-
 end Walk
-
 /-! ## `verify_gkr_grand_products` at `E2` -/
-
 section Gkr
-
 variable {ι : Type} {O : ι → Type} {X : Type} {μ : ℕ}
   (leaves : X → (∀ i, O i) → Fin 3 → CMlPolynomialEval E2 μ)
   (riders : X → (∀ i, O i) → List (Σ τ : Fin (μ + 1), CMlPolynomialEval E2 τ))
   (cands : Word → Set (∀ i, O i)) (data : X)
-
 /-- The protocol's roots statement is the wire's state at layer `0`. -/
 theorem rootStmt_eqG (shared count : E2) :
     Gkr.rootStmt 3 (data, ![shared, shared, count]) = layerStmtOfG data 0 ⟨[shared, shared, count], []⟩ := by
   refine Prod.ext rfl (Prod.ext (Vector.ext fun i hi ↦ absurd hi (by omega)) ?_)
   funext t
   fin_cases t <;> rfl
-
 /-- What the wire's GKR at `E2` gives: the count root `0`, which the bus phase rejects, or doom on the argument's
 output relation at the point and values it returns. -/
 def GkrPostG (r : E2 × List E2 × List E2) (h : List Ev) : Prop :=
   r.1 = 0 ∨ (r.2.1.length = μ ∧ r.2.2.length = 3 ∧
     HDoom cands (Gkr.relOut 3 μ leaves riders) (layerStmtOfG data μ ⟨r.2.2, r.2.1⟩) h)
-
 variable {εmax T : ℝ≥0∞}
-
 /-- **`verify_gkr_grand_products` at `E2`** (`gkrSpec`'s twin) at depth `μ ≠ 0`: from doom on a relation `R` at `x`
 into which a nonzero count root in the grand product's input relation reflects (`hroots`), to `GkrPostG`. The two
 root reads, then the walk; lead `0`, follower `T`; each group's error plus `T` within `εmax < 1`. -/
@@ -728,7 +636,5 @@ noncomputable def gkrSpecG {S : Type} (R : Set ((S × ∀ i, O i) × Unit)) (x :
           ((Gkr.relIn_iff_layerRel_zero 3 μ leaves riders _ o).mpr ?_)⟩
         rw [rootStmt_eqG data shared count]
         exact hin) (fun _ _ h ↦ h) le_rfl (by simp [walkLead, hμ]) le_rfl
-
 end Gkr
-
 end Lvm6.Mb

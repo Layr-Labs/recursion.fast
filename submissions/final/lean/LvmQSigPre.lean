@@ -1,11 +1,7 @@
 import LvmQSig
-
--- ===== merged from `LvmQSigChain` (GOLF module merge: `LvmQSigChain.lean` is now a stub importing `LvmQSigPre`) =====
 section
-
 /-!
 # `Q_sig`: what the loop templates compute
-
 New for lvm (WP-12). Per template of `LvmQSig`, in every memory where its rows hold:
 * `chain_spec`: a WOTS chain's step inputs and end are the mux of `[d < s]` (FR `wots_chain_sound`'s
   `hsel`/`hend` hypotheses);
@@ -13,32 +9,22 @@ New for lvm (WP-12). Per template of `LvmQSig`, in every memory where its rows h
   doubling level of `T`;
 * `path_spec`: the path mux orders `(cur, sib)` by the index bit.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QSig
-
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 /-- The value of row `t`'s cell at iteration `jf` of a loop. -/
 abbrev cv (M : Mem) (o : LoopOut) (t jf : Nat) : FK := M.k (o.cell t jf).n
-
 /-- A Boolean `K` value as a number. -/
 def bnat (b : FK) : Nat := if b = 1 then 1 else 0
-
 theorem FK.one_add_one : (1 : FK) + 1 = 0 := FK.add_self 1
-
 theorem mux_eq {s a b : FK} (hs : s = 0 ∨ s = 1) :
     s * (a + b) + b = if s = 1 then a else b := by
   rcases hs with rfl | rfl
   · simp [show ¬ ((0 : FK) = 1) from by decide]
   · simp only [one_mul, if_true]; rw [add_assoc, FK.add_self, add_zero]
-
 section chain
-
 variable {c : Ctx} {M : Mem} {dims : List Nat} {p : Ptr} {d0 d1 Z O : Opd}
   {ots o1 o2 o3 : Nat → Opd}
-
 /-- **One WOTS chain**: with Boolean digit bits `b₀, b₁` (`d = b₀ + 2 b₁`), lane `l`'s step-2 input
 is `out₁` if `d < 1`, its step-3 input `out₂` if `d < 2`, its end `out₃` if `d < 3`, else the signed
 value `ots`. -/
@@ -116,49 +102,36 @@ theorem chain_spec
   have h01 : ¬ ((0 : FK) = 1) := by decide
   rcases hb0 with rfl | rfl <;> rcases hb1 with rfl | rfl <;>
     simp [bnat, h01, FK.one_add_one, add_assoc, FK.add_self]
-
 end chain
-
 end Lvm.QSig
 end
--- ===== end of `LvmQSigChain` =====
-
 /-!
 # `Q_sig`: constants and the table `T[i] = i << 8`
-
 New for lvm (WP-12). `gPre_spec`: in every memory where `gPre`'s rows hold, `Z = 0`, `O = 1` and
 the cells `Tbase + i` hold `i << 8` (`i < 128`), the byte `i` a chain step's lane 1 carries.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QSig
-
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 /-- The doubling levels' values: level `d + 1` at index `q` is level `d` at `q / 2` plus bit
 `q mod 2` at `x^{14 − d}`. -/
 def tv : Nat → Nat → FK
   | 0, _ => 0
   | d + 1, q => tv d (q / 2) + (if q % 2 = 1 then w64 ((1 : UInt64) <<< (14 - d : Nat).toUInt64) else 0)
-
 /-- `tv` on the words as natural numbers (GOLF3: the kernel computes `ℕ`'s operations natively). -/
 private def tvN : Nat → Nat → Nat
   | 0, _ => 0
   | d + 1, q => tvN d (q / 2) ^^^ (if q % 2 = 1 then ((1 : UInt64) <<< (14 - d : Nat).toUInt64).toNat else 0)
-
 private theorem tv_toNat : ∀ d q : Nat, (tv d q).val.toNat = tvN d q
   | 0, _ => rfl
   | d + 1, q => by
     rw [tv, tvN, FK.add_toNat, tv_toNat d]
     split_ifs <;> rfl
-
 theorem tv_seven : ∀ q < 128, tv 7 q = w64 (q.toUInt64 <<< (8 : Nat).toUInt64) := by
   have h : ∀ q < 128, tvN 7 q = (q.toUInt64 <<< (8 : Nat).toUInt64).toNat := by decide +kernel
   intro q hq
   rw [FK.eq_iff_toNat, tv_toNat]
   exact h q hq
-
 theorem cell_lin1 (o : LoopOut) (t jf : Nat) (ht : t < o.tpl.length)
     (hw : ∀ r ∈ o.tpl, r.op ≠ .assert0 ∧ r.ty = .K) :
     (o.cell t jf).n = o.p.k + t + o.tpl.length * jf := by
@@ -179,7 +152,6 @@ theorem cell_lin1 (o : LoopOut) (t jf : Nat) (ht : t < o.tpl.length)
     rw [List.map_congr_left (g := fun _ => 1) hall]
     simp
   simp only [LoopOut.cell, hK, Ptr.at, hrank, htw]
-
 /-- **One doubling level.** -/
 theorem tlev_spec {c : Ctx} {M : Mem} {d : Nat} {src : Opd} {Zn : Nat} {p : Ptr}
     (h : SegsHold c M p (loop [d] (tTpl d src Zn) p).2) (hs : OpdK (loop [d] (tTpl d src Zn) p).1 src)
@@ -198,18 +170,14 @@ theorem tlev_spec {c : Ctx} {M : Mem} {d : Nat} {src : Opd} {Zn : Nat} {p : Ptr}
   · have r := loopK_lin h hy (t := 1) (by simp [tTpl]) rfl hs hZK
     rw [hc 1 (by (clear * -; omega)), ov_oA, hZ] at r
     rw [show p.k + q = p.k + 1 + 2 * (q / 2) by (clear * - h1; omega), r, h1]; simp
-
 end Lvm.QSig
-
 namespace Lvm.QSig
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 theorem const_K_spec {c : Ctx} {M : Mem} {p : Ptr} {k' : FK} {a : Nat}
     (h : SegsHold c M p (const .K k' (kc a) p).2) : M.k (const .K k' (kc a) p).1.n = k' := by
   have := linK_spec h
   simp only [const, lin, rowRes, Ptr.at] at this ⊢
   rw [this, one_mul, FK.add_self, zero_add]
-
 /-- **Sequencing, hold only**: a postcondition of `m >>= f` from `m`'s rows and `f`'s at any pointer. -/
 theorem seqH {α β : Type} {c : Ctx} {M : Mem} {m : BM α} {f : α → BM β} {p : Ptr} {Q : β → Prop}
     (h : SegsHold c M p ((m >>= f) p).2)
@@ -218,7 +186,6 @@ theorem seqH {α β : Type} {c : Ctx} {M : Mem} {m : BM α} {f : α → BM β} {
   rw [hold_bind] at h
   rw [bind_apply]
   exact k h.1 _ h.2
-
 /-- **Sequencing**: rows and assertions. -/
 theorem seqHA {α β : Type} {c : Ctx} {M : Mem} {m : BM α} {f : α → BM β} {p : Ptr} {Q : β → Prop}
     (h : SegsHold c M p ((m >>= f) p).2) (hA : SegsAssert M p ((m >>= f) p).2)
@@ -229,7 +196,6 @@ theorem seqHA {α β : Type} {c : Ctx} {M : Mem} {m : BM α} {f : α → BM β} 
   rw [assert_bind] at hA
   rw [bind_apply]
   exact k h.1 hA.1 _ h.2 hA.2
-
 /-- A doubling level read from the previous level's cells. -/
 theorem tlev_next {c : Ctx} {M : Mem} {d : Nat} {b Zn : Nat} {p : Ptr}
     (h : SegsHold c M p (loop [d + 1] (tTpl (d + 1) (oS b 1) Zn) p).2) (hZ : M.k Zn = 0)
@@ -239,12 +205,10 @@ theorem tlev_next {c : Ctx} {M : Mem} {d : Nat} {b Zn : Nat} {p : Ptr}
   rw [tlev_spec h rfl hZ hq, ov_oS _ _ rfl (by rw [pow_succ] at hq; (clear * - hq; omega)), Nat.one_mul,
     hprev _ (by rw [pow_succ] at hq; (clear * - hq; omega))]
   rfl
-
 /-- What `gPre` gives. -/
 def PreOk (M : Mem) (r : Cell × Cell × List LoopOut) : Prop :=
   r.1.ty = .K ∧ r.2.1.ty = .K ∧ M.k r.1.n = 0 ∧ M.k r.2.1.n = 1 ∧
     ∀ i < 128, M.k (Tbase r + i) = w64 (i.toUInt64 <<< (8 : Nat).toUInt64)
-
 theorem gPre_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : SegsHold c M p (gPre I p).2) :
     PreOk M (gPre I p).1 := by
   unfold gPre at h ⊢
@@ -288,5 +252,4 @@ theorem gPre_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : SegsHold c M p 
   refine ⟨tZ, tO, eZ, eO, fun i hi => ?_⟩
   show M.k (r6.1.p.k + i) = _
   rw [e6 i hi, tv_seven i hi]
-
 end Lvm.QSig

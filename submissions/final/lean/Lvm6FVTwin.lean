@@ -1,11 +1,7 @@
--- New for P17H (LEAN stream, V goal 2): the fast opening at the final shape `P17H` is a twin of the opening
--- program `whirPG` (`tw_mid` over PARAM's list `pl`, the final level at `(h, c, t, gQ) = (18, 7, 15, 22)`).
 import Lvm6P17FV
 import Lvm6WhirProgG
-
 /-!
 # The opening at `P17H` in the word field
-
 * **`tw_midL`**: `tw_mid` at a level of PARAM's list `pl` and OOD grind `gOd` (`midEOf gOd pl`; H7: the OOD grind is a
   parameter, 18 at `P17H`/B).
 * `finRowsOKG_iffL`, **`tw_finG`**: the final level `finG` (`finEOf Params17G.levels 2 4 18 2 15 7 22`) against
@@ -13,15 +9,11 @@ import Lvm6WhirProgG
 * `fWhirF'` (the ladder over `fMid`), **`fWhirF_eq : fWhirF = fWhirF'`**, `tw_LG1` … `tw_LG3`.
 * **`tw_whirPGw`**, **`tw_whirPG`**: `fWhirF` is a fast twin of `whirPG`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open LeanVM.Protocol.Whir (bitsToNat)
-
 /-- **A level with a next one at PARAM's list `pl`** (`tw_mid`'s proof; the program does not read `pl`). -/
 theorem tw_midL (gOd : ℕ) (pl : Whir.PLv) (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool)
     (hκ : 0 + ℓ' + κ' = ko + 1)
@@ -53,9 +45,7 @@ theorem tw_midL (gOd : ℕ) (pl : Whir.PLv) (i ko ℓ h κ' ℓ' h' kq t c gQ A'
         (fun x => wFolds_val ℓ rs w φ (MA_le ℓ (ko + 1) w.2 hw.1.2) hw.2 x) _ o.zv rfl
         (o.qv.getD (kq + 1) 0) (toE2_getD _ _).symm (posNF h c o.qv)
         (fun k => posE2_val h c (kq + 1) t hc ht o.qv k) x
-
 /-! ## The final level at `P17H` (H3: level 3, a residual of 6 variables) -/
-
 /-- **`fpolyEvalG τ` is the final polynomial's value** (`fpolyEval_eq` with the novel basis to `τ ≤ 20` bits). -/
 theorem fpolyEvalG_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
     (Whir.fpolyE κ ℓ (s.map FE2.toE2) Whir.lane0).eval (FE2.toE2 (FE2.ofK a)) =
@@ -79,13 +69,11 @@ theorem fpolyEvalG_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : Lis
   have hjk : j < 2 ^ κ := Finset.mem_range.mp hj
   rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, LeanVM.Protocol.Whir.eval_novel,
     novN_eq a j κ hκ.le hjk]
-
 /-- **The final level at `P17H`** as its literal `finEOfI` row (`Whir.finG_eq`: index 3, `κ = 6`, `ℓ = 4`, `2^19`
 positions, `kq = 2`, 18 openings, 6 positions a draw, query grind 18). -/
 noncomputable abbrev finLitG : Whir.FinLv E2 Whir.WtE (2 ^ 19) 4 :=
   Whir.finEOfI Lvm6.Params17H.levels 3 6 4 19 2 18 6 18 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)
-
 /-- `finRowsOKH 19 6 18 6` is the final level's row check at `P17H`. -/
 theorem finRowsOKG_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) :
     finRowsOKH 19 6 18 6 π rs s qv r = true ↔ ∀ k : Fin finLitG.Fv.t,
@@ -105,7 +93,6 @@ theorem finRowsOKG_iffL (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r :
     (fun s => laneVal_eq false π r k s), domE_eq 19 (by norm_num) _ _ hp,
     fpolyEvalG_eq 6 4 (by norm_num) (by norm_num) s]
   exact ⟨fun h => congrArg FE2.toE2 h, fun h => FE2.toE2_injective h⟩
-
 /-- **The fast final level at `P17H`** is a twin of `finG`'s program. -/
 theorem tw_finG (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 6 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.fin Whir.finG) w (FE2.toE2 σ)) (fFinH 10 18 3 19 6 18 2 6 φ σ) := by
@@ -125,9 +112,7 @@ theorem tw_finG (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw
       (fun x => (toE2_mleLF 6 s x).symm) 6 [] (foldsCF 4 rs σ) [] _ rfl (foldsC_eq 4 rs σ) π tr
   · rw [if_neg hok, if_neg (fun h => hok ((finRowsOKG_iffL π rs s qv r).mpr h)), replayP_fail]
     exact Option.Rel.none
-
 /-! ## The ladder at `P17H` -/
-
 /-- Levels 2… of the `P17H` ladder have the fast twin (`tw_midL` at `midG2`). -/
 theorem tw_LG2 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 10 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Whir.midG2 (.fin Whir.finG)) w (FE2.toE2 σ))
@@ -136,7 +121,6 @@ theorem tw_LG2 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw 
   exact tw_midL 18 _ 2 9 4 20 6 4 19 3 22 6 21 (7261 - 4) false (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_finG w φ σ hw
-
 /-- Levels 1… of the `P17H` ladder have the fast twin (`tw_midL` at `midG1`). -/
 theorem tw_LG1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw : WR 14 4 w φ) :
     TwinF id (Whir.ladP Whir.chalE2 (.mid Whir.midG1 (.mid Whir.midG2 (.fin Whir.finG))) w (FE2.toE2 σ))
@@ -146,19 +130,16 @@ theorem tw_LG1 (w : Whir.WtE.Wt (0 + 4)) (φ : List FE2 → FE2) (σ : FE2) (hw 
   exact tw_midL 18 _ 1 13 4 21 10 4 20 5 31 6 22 (35745 - 4) false (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_LG2 w φ σ hw
-
 /-- **The fast opening at `P17H` over `fMid`** (`fWhirF` with `fMidG 10 18` rewritten to `fMid`). -/
 def fWhirF' (f : List FE2 → FE2) (v : FE2) : VF Bool :=
   fMid 18 0 17 6 22 21 10 54 5 22 true
     (fMid 18 1 13 4 21 20 5 31 6 22 false
       (fMid 18 2 9 4 20 19 3 22 6 21 false (fFinH 10 18 3 19 6 18 2 6)))
     (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
-
 /-- `fWhirF` is `fWhirF'` (`fMidG_P17`, `fMidB_eq`, `fMidH_eq`). -/
 theorem fWhirF_eq : fWhirF = fWhirF' := by
   funext f v
   simp only [fWhirF, fWhirF', fMidG_P17, fMidB_eq, fMidH_eq]
-
 /-- **`fWhirF'` is a fast twin of the opening `whirPG` at `P17H`**, for a claim whose level-0 table `w₀` is
 affine in each of its 24 variables. -/
 theorem tw_whirPGw' (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 24 (Whir.w₀ (clDec f v)).2) :
@@ -175,17 +156,14 @@ theorem tw_whirPGw' (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 24 (Whir.w�
   exact tw_midL 18 _ 0 17 6 22 14 4 21 10 54 5 22 (191450 - 4) true (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) _ _ tw_LG1 (Whir.w₀ (clDec f v)) _ v ⟨⟨rfl, hma⟩, hval⟩
-
 /-- **`fWhirF` is a fast twin of the opening `whirPG` at `P17H`** (`w₀`'s form of the hypothesis). -/
 theorem tw_whirPGw (f : List FE2 → FE2) (v : FE2) (hma : Whir.MA 24 (Whir.w₀ (clDec f v)).2) :
     TwinF id (Whir.whirPG (clDec f v)) (fWhirF f v) := by
   rw [fWhirF_eq]; exact tw_whirPGw' f v hma
-
 /-- **`fWhirF` is a fast twin of the opening `whirPG` at `P17H`**, for a claim whose weight is affine in each of
 its 24 variables (in `w₀`'s rotated order). -/
 theorem tw_whirPG (f : List FE2 → FE2) (v : FE2)
     (hma : Whir.MA 24 fun y => (clDec f v).1 (y.drop 6 ++ y.take 6)) :
     TwinF id (Whir.whirPG (clDec f v)) (fWhirF f v) :=
   tw_whirPGw f v (MA_ofFn_getD' 24 _ hma)
-
 end Lvm6.V

@@ -1,12 +1,7 @@
--- New for lvm (WP-16b, kernel time): the static facts of the plan at `P20` from one kernel
--- evaluation of the plan (it was evaluated once per fact: `streamOk_P20`, `planCap_P20`,
--- `plan_static_P20`).
 import LvmQLinkBridge
 import LvmSchedLit
-
 /-!
 # The plan at `P20`, checked in one pass
-
 `passR` walks the plan once (a `List.rec`: one iota step per entry) and checks at every entry `i`
 `elemF`: `entryOk` (QL's stream facts; the cap entry's length from a table `lk`), the length
 `≡ 0 mod 8` after `q₀`, the length `≤ queryCap`. A cursor over the table checks its entries'
@@ -14,13 +9,9 @@ lengths on the way, and at the end the count and two sums: `Σ clenC` (the reass
 `Σ (40 + len)` (`slenS`). **`passR_P20`** is the one decision; **`streamOkL_P20`**, `slen_P20`,
 `cap_P20`, `node_P20`, `clen_P20` are read off it (`passR_sound`, `entF_sound`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.PlanChk
-
 open RecursionFast Lvm Lvm.Replay Lvm.QLink
-
 /-- The length of an entry's contribution to the reassembled proof (node queries 64 bytes; as
 `NS.clen`). -/
 def clenC (e : PE) : ℕ :=
@@ -28,12 +19,10 @@ def clenC (e : PE) : ℕ :=
   | .q0 => 0
   | .leaf => e.len
   | _ => e.len - 32
-
 /-- A table lookup: the length of entry `c`, `0` if `c` is not in the table. -/
 def capLk : List (ℕ × ℕ) → ℕ → ℕ
   | [], _ => 0
   | (k, l) :: r, c => bif Nat.beq k c then l else capLk r c
-
 /-- `entryOk` with the cap entry's length from `lk` (and the comparisons as `Nat.ble`/`Nat.beq`). -/
 def entF (lk : ℕ → ℕ) (e : PE) (i : ℕ) : Bool :=
   match e.k with
@@ -47,11 +36,9 @@ def entF (lk : ℕ → ℕ) (e : PE) (i : ℕ) : Bool :=
        | none => true
        | some (ce, co, path) => Nat.beq (co % 8) 0 && Nat.ble path h && Nat.ble 32 co &&
            Nat.ble (co + 32 * 2 ^ (h - path)) (lk ce) && Nat.ble 1 ce && Nat.blt ce i)
-
 /-- The checks at entry `i`. -/
 def elemF (lk : ℕ → ℕ) (e : PE) (i : ℕ) : Bool :=
   (Nat.beq i 0 || Nat.beq (e.len % 8) 0) && entF lk e i && Nat.ble e.len queryCap
-
 /-- **The one pass** from entry `i` (sums `s1`, `s2` so far, cursor `cur` into the table). -/
 noncomputable def passR (lk : ℕ → ℕ) (n t1 t2 : ℕ) (P : List PE) : List (ℕ × ℕ) → ℕ → ℕ → ℕ → Bool :=
   P.rec (fun cur i s1 s2 => cur.isEmpty && Nat.beq i n && Nat.beq s1 t1 && Nat.beq s2 t2)
@@ -59,12 +46,9 @@ noncomputable def passR (lk : ℕ → ℕ) (n t1 t2 : ℕ) (P : List PE) : List 
       cur.casesOn (ih [] (i + 1) (s1 + clenC e) (s2 + (40 + e.len)))
         (fun c rest => bif Nat.beq c.1 i then Nat.beq e.len c.2 && ih rest (i + 1) (s1 + clenC e) (s2 + (40 + e.len))
           else ih (c :: rest) (i + 1) (s1 + clenC e) (s2 + (40 + e.len))))
-
 /-! ## Soundness -/
-
 section
 variable (lk : ℕ → ℕ) (n t1 t2 : ℕ)
-
 theorem passR_sound : ∀ (P : List PE) (cur : List (ℕ × ℕ)) (i s1 s2 : ℕ),
     passR lk n t1 t2 P cur i s1 s2 = true →
     (∀ k (hk : k < P.length), elemF lk P[k] (i + k) = true) ∧
@@ -82,7 +66,6 @@ theorem passR_sound : ∀ (P : List PE) (cur : List (ℕ × ℕ)) (i s1 s2 : ℕ
           else passR lk n t1 t2 es (c :: rest) (i + 1) (s1 + clenC e) (s2 + (40 + e.len)))) = true at h
     rw [Bool.and_eq_true] at h
     obtain ⟨he, h⟩ := h
-    -- the rest of the pass, from `i + 1`, with the cursor it continues with
     have key : ∃ cur', passR lk n t1 t2 es cur' (i + 1) (s1 + clenC e) (s2 + (40 + e.len)) = true ∧
         ∀ x ∈ cur, (x.1 = i ∧ e.len = x.2) ∨ x ∈ cur' := by
       rcases cur with _ | ⟨c, rest⟩
@@ -118,9 +101,7 @@ theorem passR_sound : ∀ (P : List PE) (cur : List (ℕ × ℕ)) (i s1 s2 : ℕ
       · obtain ⟨hle, hl⟩ := h2 x hx'
         refine ⟨by (clear * - i x n t1 t2 e es s1 s2 h3 hle; omega), ?_⟩
         rw [show x.1 - i = (x.1 - (i + 1)) + 1 by (clear * - x i n t1 t2 e es s1 s2 h3 hle; omega), List.getD_cons_succ, hl]
-
 end
-
 theorem capLk_spec (P : List PE) : ∀ (tbl : List (ℕ × ℕ)), (∀ x ∈ tbl, (P.getD x.1 default).len = x.2) →
     ∀ c, capLk tbl c = (P.getD c default).len ∨ capLk tbl c = 0
   | [], _, _ => Or.inr rfl
@@ -136,7 +117,6 @@ theorem capLk_spec (P : List PE) : ∀ (tbl : List (ℕ × ℕ)), (∀ x ∈ tbl
         · exact absurd (Nat.eq_of_beq_eq_true hq) hk
       simp only [capLk, hb, Bool.cond_false]
       exact capLk_spec P r (fun x hx => h x (List.mem_cons_of_mem _ hx)) c
-
 /-- `entF` with a lookup that is the plan's (where it is not `0`) is `entryOk`. -/
 theorem entF_sound (P : List PE) (lk : ℕ → ℕ) (hlk : ∀ c, lk c = (P.getD c default).len ∨ lk c = 0)
     (e : PE) (i : ℕ) (h : entF lk e i = true) : entryOk P e i = true := by
@@ -165,23 +145,16 @@ theorem entF_sound (P : List PE) (lk : ℕ → ℕ) (hlk : ∀ c, lk c = (P.getD
       · rw [hl] at h4
         exfalso
         (clear * - lk i len pe hh j lvl ce co path h4 h3 h1; omega)
-
 /-! ## The decision at `P20` -/
-
 /-- The cap entries at `P20` and their lengths (the FS queries that absorb the caps). -/
 def tbl20 : List (ℕ × ℕ) := [(2, 8224), (1250, 4176), (2669, 4176)]
-
 set_option maxRecDepth 200000 in
 /-- **The one decision**: the plan at `P20` passes, with 3,895 entries, `Σ clenC = 332328`,
 `Σ (40 + len) = 604743`. -/
 theorem passR_P20 : passR (capLk tbl20) 3895 332328 604743 (plan P20) tbl20 0 0 0 = true := by
-  -- the schedule from `phases_P20_lit` (GOLF-MID's literal), not rebuilt here (GOLF-DEC3)
   rw [plan, planAll, schedule, phases_P20_lit, P20_eq]; decide +kernel
-
 section Generic
-
 variable {P : List PE} {tbl : List (ℕ × ℕ)} {n c sl : ℕ}
-
 /-- **What the one decision gives** for any plan `P` and cap table `tbl` (lvm2 E2-FT: any stage). -/
 theorem sound_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) :
     (∀ k (hk : k < P.length), elemF (capLk tbl) P[k] k = true) ∧
@@ -194,7 +167,6 @@ theorem sound_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) :
     rwa [Nat.zero_add] at this
   · have := (h2 x hx).2
     rwa [Nat.sub_zero] at this
-
 /-- **QL's stream facts** (the first half of `StreamOk`) from the decision. -/
 theorem streamOkL_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) : streamOkL P = true := by
   have hlk := capLk_spec P tbl (sound_of h).2.1
@@ -214,7 +186,6 @@ theorem streamOkL_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) : streamO
     simp only [elemF, Bool.and_eq_true] at h
     rw [← he]
     exact entF_sound _ _ hlk _ _ h.1.2
-
 /-- Every planned query is within `queryCap`. -/
 theorem cap_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) : ∀ e ∈ P, e.len ≤ queryCap := by
   intro e he
@@ -222,7 +193,6 @@ theorem cap_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) : ∀ e ∈ P, 
   have h := (sound_of h).1 k hk
   simp only [elemF, Bool.and_eq_true, Nat.ble_eq] at h
   exact h.2
-
 /-- Node queries are 64 bytes. -/
 theorem node_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) :
     ∀ e ∈ P, ∀ pe h j lvl cap, e.k = .node pe h j lvl cap → e.len = 64 := by
@@ -234,35 +204,25 @@ theorem node_of (h : passR (capLk tbl) n c sl P tbl 0 0 0 = true) :
   rw [hk] at h2
   simp only [Bool.and_eq_true, Nat.beq_eq] at h2
   exact h2.1.1.1.1.1.1
-
 end Generic
-
 theorem sound_P20 :
     (∀ k (hk : k < (plan P20).length), elemF (capLk tbl20) (plan P20)[k] k = true) ∧
     (∀ x ∈ tbl20, ((plan P20).getD x.1 default).len = x.2) ∧
     (plan P20).length = 3895 ∧ ((plan P20).map clenC).sum = 332328 ∧
     ((plan P20).map fun e => 40 + e.len).sum = 604743 :=
   sound_of passR_P20
-
 theorem elem_P20 {k : ℕ} (hk : k < (plan P20).length) : elemF (capLk tbl20) (plan P20)[k] k = true :=
   sound_P20.1 k hk
-
 /-- **QL's stream facts** at `P20` (the first half of `StreamOk P20`). -/
 theorem streamOkL_P20 : streamOkL (plan P20) = true := streamOkL_of passR_P20
-
 /-- `Σ (40 + len)` over the plan's lengths at `P20` (the second half of `StreamOk P20`). -/
 theorem slen_P20 : slenS (lens P20) = 604743 := by
   rw [slenS, lens, List.map_map]
   exact sound_P20.2.2.2.2
-
 theorem length_P20 : (plan P20).length = 3895 := sound_P20.2.2.1
-
 theorem clen_P20 : ((plan P20).map clenC).sum = 332328 := sound_P20.2.2.2.1
-
 /-- Every planned query is within `queryCap`. -/
 theorem cap_P20 : ∀ e ∈ plan P20, e.len ≤ queryCap := cap_of passR_P20
-
 /-- Node queries are 64 bytes. -/
 theorem node_P20 : ∀ e ∈ plan P20, ∀ pe h j lvl cap, e.k = .node pe h j lvl cap → e.len = 64 := node_of passR_P20
-
 end Lvm.PlanChk

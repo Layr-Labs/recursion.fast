@@ -1,46 +1,28 @@
--- lvm2 X-REC2 (helper DEC): the semantics of the level-1 column reads. Adapted from this entry's
--- `LvmXRead.lean`/`LvmXRead2.lean` (v1's `cr_capLd_sem`, `cr_nodeLoop`, `cr_copy_sem`, `cr_pos_sem`,
--- `cr_posLoop`, `readIR_sem4`, `readIR_sem`, `readIR_readWd`) at tree (12, 48, 7).
 import LvmXRead1Defs
-
--- (GOLF2: 11 declarations that `certified` does not use moved verbatim to `LvmMPXNodeSemOff`, outside its import closure.)
-
 /-!
 # `read1IR_sem`: the level-1 column reads compute `readRow1`
-
 After the index (`idxIR4`), `read1IR bX pL capW wB` stores `readRow1 L cap p` at `wB + 48p + t`
 (`p < 2^12`, `t < 48`); the index and the heap outside `[wB, wB + 48·2^12)` are kept.
 -/
-
 namespace Lvm.X
-
 open RecursionFast
-
 attribute [local irreducible] entryK storeM
-
 /-! ## The pure reading at level 1 -/
-
 /-- The reading under a cap node `d0` after `n` steps down: the leaf's bytes. -/
 def crRdN (n : ℕ) (L : Log) (d0 : Digest) (p : ℕ) : Option (List UInt8) :=
   (xDescend L n d0 p).bind fun d => (xFindA L d).map fun e => xQb e.1
-
 /-! ## The cap node at level 1 -/
-
 /-! ## The walk of `n` steps -/
-
 /-- **The walk's state at height `h`** for a walk of `n` steps from the cap node `d₀` (v1's
 `crWalk` at `n = 8`). -/
 def crWalkN (n : ℕ) (L : Log) (d0 : Digest) (p h : ℕ) (M : Mem) : Prop :=
   (rd M crOk = 1 ∧ ∃ d : Digest, [rd M rQ0, rd M rQ1, rd M rQ2, rd M rQ3] = packBytes d.toList ∧
     xDescend L n d0 p = xDescend L h d p) ∨
   (rd M crOk = 0 ∧ xDescend L n d0 p = none)
-
 section Read1
-
 variable {c : Digest} {π : Proof} {L : Log} {bX pL : ℕ}
 variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
-
 /-- **One node step keeps the walk's state**, one level down. -/
 theorem cr_nodeWalkN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
     (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, rd s.M (bX + a) = Xi a) {n : ℕ} {d0 : Digest}
@@ -61,7 +43,6 @@ theorem cr_nodeWalkN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL
   · have e : semXIR (crTape c π L) (crNode bX pL) s = s := by
       rw [crNode, semXIR_ite, hOk, if_pos rfl]; rfl
     rw [e]; exact .inr ⟨hOk, hc⟩
-
 /-- **The height loop**: `m` node steps from height `m` reach height `0`; the heap, `crP` and
 `crWA` are kept. -/
 theorem cr_nodeLoopN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -102,7 +83,6 @@ theorem cr_nodeLoopN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL
     refine ⟨a1, a2, fun x hx => (a3 x hx).trans (hHp x hx), ?_, ?_⟩
     · rw [a4, dk _ (by decide), fr _ (.inl rfl)]
     · rw [a5, dk _ (by decide), fr _ (.inr (.inl rfl))]
-
 /-- **The leaf**: after `crLeaf`, `crX` and `crQe` are such that the copy stores the leaf words of
 the reading under the cap node `d₀` after `n` steps (`crRdN`). -/
 theorem cr_leaf_semN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -178,19 +158,12 @@ theorem cr_leaf_semN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL
       show rd (runPrims [] s0.M) crQe = _
       rw [runPrims_nil, hQ0], fun t => ?_⟩
     rw [crCpW_zero, crLeafW_none]
-
 end Read1
-
 /-! ## The copy of 48 words -/
-
 /-! ## One position, the position loop -/
-
 section Pos1
-
 variable {c : Digest} {π : Proof} {L : Log} {bX pL : ℕ}
 variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
-
 end Pos1
-
 end Lvm.X

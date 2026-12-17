@@ -1,15 +1,11 @@
 import LvmFieldKCorrect
-
 /-!
 # `BITS`: bit decomposition of `K` words and their byte-shifted parts (BLUEPRINT §4.3)
-
 New for lvm (WP-12). Searched for reuse: FR's bit tables are BLAKE-era `GF(2^128)` element
 layouts (`FRNodeRows4WotsB`, `bitsB4_bit`), FR `FRKeccakBits` / lvm `LvmKSpongeBits` work on the
 Keccak state bits, and `LvmKeccakBits` on the GKR's bit slices; none states a word's bits in
 `GF(2^64)` as a table row. The byte-extensionality helper follows FR `FRNodeRows4WotsB.byte_ext`.
-
 A `K` element `w` is the word `w.val : UInt64`, bit `z` the coefficient of `x^z`.
-
 * **The row.** Committed: `w` and 64 bit columns `β_z`. Constraints (degree 2):
   `β_z·β_z + β_z = 0` (so `β_z ∈ {0, 1}`) and `w + Σ_z x^z·β_z = 0`.
 * **Derived outputs** (not committed: linear forms in the bit columns, written to the bus as
@@ -21,43 +17,28 @@ A `K` element `w` is the word `w.val : UInt64`, bit `z` the coefficient of `x^z`
 * Bytes: `byteW w t` (byte `t` of a word, little-endian) with `byteW_xor`, `byteW_shl8`,
   `byteW_shr8`, the lemmas the message layouts of `LvmWotsMsg` use.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Bits
-
 open Lvm
-
 /-! ## Bits of words -/
-
 /-- Bit `i` of a word. -/
 def ubit (w : UInt64) (i : Nat) : Bool := w.toBitVec.getLsbD i
-
 theorem u64_ext {a b : UInt64} (h : ∀ i < 64, ubit a i = ubit b i) : a = b :=
   UInt64.toBitVec_inj.mp (BitVec.eq_of_getLsbD_eq h)
-
 theorem ubit_ge (a : UInt64) {i : Nat} (hi : 64 ≤ i) : ubit a i = false :=
   BitVec.getLsbD_of_ge _ _ hi
-
 theorem ubit_xor (a b : UInt64) (i : Nat) : ubit (a ^^^ b) i = (ubit a i ^^ ubit b i) := by
   simp [ubit]
-
 theorem ubit_and (a b : UInt64) (i : Nat) : ubit (a &&& b) i = (ubit a i && ubit b i) := by
   simp [ubit]
-
 theorem ubit_or (a b : UInt64) (i : Nat) : ubit (a ||| b) i = (ubit a i || ubit b i) := by
   simp [ubit]
-
 theorem ubit_zero (i : Nat) : ubit 0 i = false := by simp [ubit]
-
 theorem ubit_val_zero (i : Nat) : ubit (0 : FK).val i = false := ubit_zero i
-
 theorem ubit_one (i : Nat) : ubit 1 i = decide (i = 0) := by
   simp only [ubit, UInt64.toBitVec_one, BitVec.getLsbD_one]; by_cases h : i = 0 <;> simp [h]
-
 theorem toBitVec_mod64 {k : Nat} (hk : k < 64) : (k.toUInt64).toBitVec % 64 = BitVec.ofNat 64 k := by
   apply BitVec.eq_of_toNat_eq; simp; (clear * - k hk; omega)
-
 theorem ubit_shl (a : UInt64) {k : Nat} (hk : k < 64) (i : Nat) :
     ubit (a <<< k.toUInt64) i = (decide (i < 64) && decide (k ≤ i) && ubit a (i - k)) := by
   simp only [ubit, UInt64.toBitVec_shiftLeft, toBitVec_mod64 hk, BitVec.shiftLeft_eq',
@@ -65,12 +46,10 @@ theorem ubit_shl (a : UInt64) {k : Nat} (hk : k < 64) (i : Nat) :
   by_cases h : i < k
   · simp [h, show ¬ k ≤ i by (clear * - h; omega)]
   · simp [h, show k ≤ i by (clear * - h; omega)]
-
 theorem ubit_shr (a : UInt64) {k : Nat} (hk : k < 64) (i : Nat) :
     ubit (a >>> k.toUInt64) i = ubit a (k + i) := by
   simp only [ubit, UInt64.toBitVec_shiftRight, toBitVec_mod64 hk, BitVec.ushiftRight_eq',
     BitVec.getLsbD_ushiftRight, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show k < 2 ^ 64 by (clear * - k hk; omega))]
-
 theorem ubit_one_shl {k : Nat} (hk : k < 64) (i : Nat) :
     ubit ((1 : UInt64) <<< k.toUInt64) i = decide (i = k) := by
   rw [ubit_shl _ hk]
@@ -81,33 +60,25 @@ theorem ubit_one_shl {k : Nat} (hk : k < 64) (i : Nat) :
         simp only [ubit, UInt64.toBitVec_one, BitVec.getLsbD_one]; simp; (clear * - h h2; omega)
       simp [this, h]
     · simp [h2, h]
-
 /-! ## Bytes of words -/
-
 /-- Byte `t` of a word (little-endian). -/
 def byteW (w : UInt64) (t : Nat) : UInt8 := (w >>> (8 * t).toUInt64).toUInt8
-
 /-- Bit `j` of a byte. -/
 def bbit (b : UInt8) (j : Nat) : Bool := b.toBitVec.getLsbD j
-
 theorem byte_ext {a b : UInt8} (h : ∀ j < 8, bbit a j = bbit b j) : a = b :=
   UInt8.toBitVec_inj.mp (BitVec.eq_of_getLsbD_eq h)
-
 theorem bbit_byteW (w : UInt64) {t j : Nat} (ht : t < 8) (hj : j < 8) :
     bbit (byteW w t) j = ubit w (8 * t + j) := by
   simp only [bbit, byteW, UInt64.toBitVec_toUInt8, BitVec.getLsbD_setWidth]
   rw [show (decide (j < 8)) = true by simp [hj], Bool.true_and]
   exact ubit_shr w (by (clear * - ht; omega)) j
-
 theorem byteW_xor (a b : UInt64) {t : Nat} (ht : t < 8) :
     byteW (a ^^^ b) t = byteW a t ^^^ byteW b t :=
   byte_ext fun j hj => by
     rw [bbit_byteW _ ht hj, ubit_xor]
     simp only [bbit, UInt8.toBitVec_xor, BitVec.getLsbD_xor]
     rw [← bbit, ← bbit, bbit_byteW _ ht hj, bbit_byteW _ ht hj]
-
 theorem byteW_zero (t : Nat) : byteW 0 t = 0 := by simp [byteW]
-
 /-- Shifting left by `s` bytes moves byte `t − s` to byte `t`. -/
 theorem byteW_shl8 (a : UInt64) {s t : Nat} (hs : s < 8) (ht : t < 8) :
     byteW (a <<< (8 * s).toUInt64) t = if s ≤ t then byteW a (t - s) else 0 :=
@@ -118,7 +89,6 @@ theorem byteW_shl8 (a : UInt64) {s t : Nat} (hs : s < 8) (ht : t < 8) :
       simp [show 8 * t + j < 64 by (clear * - ht hj; omega), show 8 * s ≤ 8 * t + j by (clear hs ht; omega),
         show 8 * t + j - 8 * s = 8 * (t - s) + j by (clear hs ht; omega)]
     · simp [bbit, show ¬ 8 * s ≤ 8 * t + j by (clear hs ht; omega)]
-
 /-- Shifting right by `s` bytes moves byte `t + s` to byte `t`. -/
 theorem byteW_shr8 (a : UInt64) {s t : Nat} (hs : s < 8) (ht : t < 8) :
     byteW (a >>> (8 * s).toUInt64) t = if t + s < 8 then byteW a (t + s) else 0 :=
@@ -127,14 +97,11 @@ theorem byteW_shr8 (a : UInt64) {s t : Nat} (hs : s < 8) (ht : t < 8) :
     split
     · rw [bbit_byteW _ (by omega) hj]; congr 1; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
     · rw [ubit_ge _ (by (clear hs ht; omega))]; simp [bbit]
-
 /-! ## `K` sums -/
-
 /-- `Σ_{z < n} g z` in `K`, left to right. -/
 def lsum (g : Nat → FK) : Nat → FK
   | 0 => 0
   | n + 1 => lsum g n + g n
-
 /-- **Bits of a sum of disjoint single-bit words.** If the `z`-th term (`z < n`) has bit `i` set
 exactly when `f z` and `e z = i`, with `e` injective on the support, bit `i` of the sum says
 whether `i` is hit. -/
@@ -167,9 +134,7 @@ theorem ubit_lsum (g : Nat → FK) (f : Nat → Bool) (e : Nat → Nat) (i : Nat
         rcases Nat.lt_or_ge z n with h' | h'
         · exact h'
         · exact absurd (show z = n by (clear * - z n e i hz h'; omega) ▸ h) hn
-
 /-! ## The `BITS` row -/
-
 /-- A derived output of a `BITS` row. -/
 inductive BOut where
   /-- `w <<< k`. -/
@@ -182,66 +147,54 @@ inductive BOut where
   one that lies in this lane). -/
   | fld (z m d : Nat)
   deriving DecidableEq, Repr
-
 /-- The output's word function. -/
 def BOut.word : BOut → UInt64 → UInt64
   | .shl k, w => w <<< k.toUInt64
   | .shr k, w => w >>> k.toUInt64
   | .bit z, w => (w >>> z.toUInt64) &&& 1
   | .fld z m d, w => ((w >>> z.toUInt64) <<< (64 - m : Nat).toUInt64) >>> (64 - m - d : Nat).toUInt64
-
 /-- Shifts and fields inside the word. -/
 def BOut.Valid : BOut → Prop
   | .shl k => k < 64
   | .shr k => k < 64
   | .bit z => z < 64
   | .fld z m d => z < 64 ∧ 1 ≤ m ∧ m + d ≤ 64
-
 /-- The bit an output's bit `i` comes from (meaningful when `BOut.hit`). -/
 def BOut.src : BOut → Nat → Nat
   | .shl k, i => i - k
   | .shr k, i => i + k
   | .bit z, i => i + z
   | .fld z _ d, i => i + z - d
-
 /-- Where bit `z` of the word lands in the output, and whether it lands. -/
 def BOut.dst : BOut → Nat → Nat
   | .shl k, z => z + k
   | .shr k, z => z - k
   | .bit z₀, z => z - z₀
   | .fld z₀ _ d, z => z - z₀ + d
-
 /-- Whether bit `z` of the word reaches the output. -/
 def BOut.hit : BOut → Nat → Bool
   | .shl k, z => decide (z + k < 64)
   | .shr k, z => decide (k ≤ z)
   | .bit z₀, z => decide (z = z₀)
   | .fld z₀ m d, z => decide (z₀ ≤ z ∧ z < z₀ + m ∧ z - z₀ + d < 64)
-
 /-- The coefficient of bit column `β_z` in the output's linear form. -/
 def BOut.coef (o : BOut) (z : Nat) : FK :=
   if o.hit z then ⟨(1 : UInt64) <<< (o.dst z).toUInt64⟩ else 0
-
 /-- A `BITS` row: the word and its 64 bit columns. -/
 structure Row where
   /-- The word read. -/
   w : FK
   /-- The bit columns. -/
   β : Nat → FK
-
 /-- The weight of bit `z` in the word: `x^z`, as a word. -/
 def wt (z : Nat) : FK := ⟨(1 : UInt64) <<< z.toUInt64⟩
-
 theorem wt_eq_pow {z : Nat} (hz : z < 64) : wt z = FK.x ^ z :=
   (FK.x_pow_word ⟨z, hz⟩).symm
-
 /-- **The row's constraints** (degree 2): Boolean bits, and the word is their weighted sum. -/
 def Row.Constraints (r : Row) : Prop :=
   (∀ z < 64, r.β z * r.β z + r.β z = 0) ∧ r.w + lsum (fun z => wt z * r.β z) 64 = 0
-
 /-- A derived output: the linear form `Σ_z coef z · β_z`. -/
 def Row.out (r : Row) (o : BOut) : FK := lsum (fun z => o.coef z * r.β z) 64
-
 theorem bool_of_idem {b : FK} (h : b * b + b = 0) : b = 0 ∨ b = 1 := by
   have : b * (b + 1) = 0 := by rw [mul_add, mul_one, h]
   rcases mul_eq_zero.mp this with h | h
@@ -249,29 +202,24 @@ theorem bool_of_idem {b : FK} (h : b * b + b = 0) : b = 0 ∨ b = 1 := by
   · right
     have := congrArg (· + 1) h
     simpa [add_assoc, CharTwo.add_self_eq_zero] using this
-
 theorem FK.eq_neg_of_add {a b : FK} (h : a + b = 0) : a = b := by
   have := congrArg (· + b) h
   simpa [add_assoc, CharTwo.add_self_eq_zero] using this
-
 /-- A Boolean bit column times a word. -/
 theorem ubit_mul_bit (c : UInt64) {b : FK} (hb : b = 0 ∨ b = 1) (i : Nat) :
     ubit ((⟨c⟩ : FK) * b).val i = (decide (b = 1) && ubit c i) := by
   rcases hb with rfl | rfl
   · rw [mul_zero]; simp [ubit_val_zero, show ((0 : FK) = 1) ↔ False from by decide]
   · rw [mul_one]; simp
-
 theorem BOut.dst_lt {o : BOut} (ho : o.Valid) {z : Nat} (hz : z < 64) (hh : o.hit z = true) :
     o.dst z < 64 := by
   cases o <;> simp_all [BOut.Valid, BOut.hit, BOut.dst] <;> omega
-
 theorem BOut.dst_inj (o : BOut) {z z' : Nat} (hh : o.hit z = true) (hh' : o.hit z' = true)
     (h : o.dst z = o.dst z') : z = z' := by
   cases o with
   | fld z₀ m d =>
     simp only [BOut.hit, BOut.dst, decide_eq_true_eq] at hh hh' h; (clear * - z z' z₀ m d h hh hh'; omega)
   | _ => simp_all [BOut.hit, BOut.dst] <;> omega
-
 /-- Bit `i < 64` of a valid output word: the source bit when it is hit. -/
 theorem BOut.ubit_word {o : BOut} (ho : o.Valid) (w : UInt64) {i : Nat} (hi : i < 64) :
     ubit (o.word w) i = true ↔ ∃ z < 64, (o.hit z && ubit w z) = true ∧ o.dst z = i := by
@@ -310,7 +258,6 @@ theorem BOut.ubit_word {o : BOut} (ho : o.Valid) (w : UInt64) {i : Nat} (hi : i 
       by_contra hc; rw [ubit_ge _ (by (clear * - hc; omega))] at h5; exact absurd h5 (by simp)
     · rintro ⟨z, hz, ⟨⟨h3, h4, h5⟩, h6⟩, rfl⟩
       exact ⟨⟨by (clear * - h2 h3 h4; omega), by (clear * - h2; omega)⟩, by rwa [show z₀ + (64 - m - d + (z - z₀ + d) - (64 - m)) = z by (clear * - h1 h2 h3 h4; omega)]⟩
-
 /-- **`BITS` soundness**: the constraints force bit column `z` to be bit `z` of `w`, and every
 valid derived output to be its word function of `w`. -/
 theorem row_sound {r : Row} (h : r.Constraints) :
@@ -349,5 +296,4 @@ theorem row_sound {r : Row} (h : r.Constraints) :
     constructor
     · rintro ⟨z, hz, h1, h2⟩; exact ⟨z, hz, by rw [hbit z hz]; exact h1, h2⟩
     · rintro ⟨z, hz, h1, h2⟩; exact ⟨z, hz, by rw [← hbit z hz]; exact h1, h2⟩
-
 end Lvm.Bits

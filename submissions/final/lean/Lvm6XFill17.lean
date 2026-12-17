@@ -1,15 +1,10 @@
--- lvm6 X1 (PORT17): the fill block at `P17` (`Lvm6XFill18` at `P17`, KDX's memo pattern): the opening's operations
--- read off the schedule (`ops17`, checked against `opsP17`), the requests (`reqsOf` at `fg17`), the sources of the
--- opening as a 305-entry literal (H7: at `P17` = P17S (C4″)) (`srcsO17`, one evaluation of L1's `srcsP17`), the table as a 140-entry literal.
 import Lvm6XFillG
 import Lvm6XLv18
 import Lvm6XFront17
 import Lvm6XCostG
 import Lvm6P17MemoX
-
 /-!
 # The fill block at `P17`
-
 * **`ops17 = openOpsOf rndD tails17 8 2 2`**: the tails `tailOps nh ht 32 ko kq i` with `(nh, ht, ko, kq)` = `(6, 18, 17, 19)`, `(4, 18, 13, 7)`,
   `(4, 15, 9, 3)`, `(4, 12, 5, 3)` (P17S (C4″), H7), 8 final scalars, 2 tail rounds: 305 operations, and
   **`srcs17_facts`**: they are the schedule's last 305 (`(opsOf P17.levs (sched6 P17)).drop 4983 = ops17`); W1's
@@ -21,15 +16,10 @@ import Lvm6P17MemoX
   the opening inside the history, **140** copies. `cost_fillIR17`, `sizeIR_fillIR17`: at most 2,944.
 * **`budget17F`**: `budget17` with the fill's `2,944 + 1` steps.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm6.Whir Lvm6.FD
-
 /-! ## The opening's operations -/
-
 /-- **The tails at `P17`**: `(nh, ht, ko, kq)` per level (the next tree's height, `ko + 1` OOD draws, `kq + 1`
 position draws). -/
 def tails17 : ℕ → List Op
@@ -37,42 +27,29 @@ def tails17 : ℕ → List Op
   | 1 => tailOps 4 18 32 13 7 1
   | 2 => tailOps 4 15 32 9 3 2
   | _ => tailOps 4 12 32 5 3 3
-
 /-- **The opening's operations at `P17`.** -/
 def ops17 : List Op := openOpsOf rndD tails17 8 2 2
-
 /-- **W1's opening (`Lvm6WhirFollow.opsD`, at `P17`) is `ops17`**: derived independently, equal by `rfl`. -/
 theorem opsD_eq_ops17 : opsD = ops17 := rfl
-
 /-! ## The cells and the requests -/
-
 /-- **The sources of the `P17` replay's events**, from π offset `hdrLen` and chain position 1. -/
 def srcs17 : List Src :=
   srcsOp (V.capOfL P17.levs) (V.occL P17.levs) tP17 [] (V.widths (sched6 P17)) (hdrLen P17) 1
     (opsOf P17.levs (sched6 P17))
-
 theorem srcs17_eq : srcs17 = srcsP17 := srcsOp_P17
-
 /-- The opening's first event in the history. -/
 def N17 : ℕ := (opsOf P17.levs (sched6 P17)).length - ops17.length
-
 /-- **The request geometry at `P17`.** -/
 def fg17 : FillGeo := ⟨rndD, fun i ↦ (tails17 i).length, 8, N17⟩
-
 /-- **The cells the front fills at `P17`**: `FDep`'s, in `[2^25, 2^26)`. -/
 def F17 : FrontA := ⟨fun i k ↦ 33554432 + 32 * i + 4 * k, fun i ↦ 33554688 + 16 * i, 33554944⟩
-
 /-- **The requests at `P17`.** -/
 def reqs17 : List (ℕ × ℕ) := reqsOf fg17 F17.ch F17.hi F17.s
-
 /-- **The copies at `P17`.** -/
 def fillTab17 : List (Bool × ℕ × ℕ) := fillTabOf srcs17 fg17 F17.ch F17.hi F17.s
-
 /-- **The fill block at `P17`.** -/
 @[irreducible] def fillIR17 : XIR := cpsIR fillTab17
-
 /-! ## The static facts, one evaluation of the sources -/
-
 /-- The opening's sources at `P17`: `srcs17` from event `N17 = 4983` on (`srcs17_facts`). -/
 def srcsO17 : List Src :=
   [.rd 63408 16, .rd 63424 16, .rd 63440 16, .rd 63456 16, .rd 63472 8, .smp 916, .smp 917, .rd 63480 16,
@@ -114,7 +91,6 @@ def srcsO17 : List Src :=
    .rd 234384 16, .rd 234400 16, .rd 234416 16, .rd 234432 16, .rd 234448 8, .smp 1052, .smp 1053, .smp 1054,
    .opn, .rd 247448 16, .rd 247464 16, .rd 247480 8, .smp 1055, .rd 247488 16, .rd 247504 16, .rd 247520 8,
    .smp 1056]
-
 /-- **The copies at `P17`**, as a literal (`fillTab17_eq`). -/
 def fillTabL17 : List (Bool × ℕ × ℕ) :=
   [(true, 16797264, 33554432), (true, 16797265, 33554433), (true, 16797268, 33554434), (true, 16797269, 33554435),
@@ -152,7 +128,6 @@ def fillTabL17 : List (Bool × ℕ × ℕ) :=
    (false, 29299, 33554948), (false, 29300, 33554949), (false, 29301, 33554950), (false, 29302, 33554951),
    (false, 29303, 33554952), (false, 29304, 33554953), (false, 29305, 33554954), (false, 29306, 33554955),
    (false, 29307, 33554956), (false, 29308, 33554957), (false, 29309, 33554958), (false, 29310, 33554959)]
-
 /-- The replay's facts at `P17`, one evaluation of L1's literals: the opening starts at event 4,983, its sources are
 `srcsO17` and its operations are `ops17`. -/
 theorem srcs17_facts : N17 = 4983 ∧ srcs17.drop 4983 = srcsO17 ∧
@@ -161,21 +136,17 @@ theorem srcs17_facts : N17 = 4983 ∧ srcs17.drop 4983 = srcsO17 ∧
   unfold N17
   rw [srcs17_eq, opsOf_P17]
   decide +kernel
-
 /-- The requests' events lie in the opening. -/
 theorem reqs17_ge : reqs17.all (fun r => decide (4983 ≤ r.1)) = true := by
   unfold reqs17 fg17; rw [srcs17_facts.1]; decide +kernel
-
 /-- **`fillTab17` is `fillTabL17`**, its lookups read from `srcsO17`. -/
 theorem fillTab17_eq : fillTab17 = fillTabL17 := by
   rw [fillTab17, fillTabOf_drop srcs17 fg17 F17.ch F17.hi F17.s 4983 reqs17_ge, srcs17_facts.2.1]
   unfold fg17; rw [srcs17_facts.1]; decide +kernel
-
 /-- The literal table's facts: the copies' ranges, increasing destinations, the count. -/
 theorem fillTabL17_ok : fillTabL17.all (cpOK 33554432 67108864) = true ∧
     sortedLt (fillTabL17.map fun e ↦ e.2.2) = true ∧ fillTabL17.length = 140 := by
   decide +kernel
-
 /-- **The fill block's static facts at `P17`** (`fill_ok`'s statement). -/
 theorem fill17_ok : fillTab17.all (cpOK 33554432 67108864) = true ∧ (fillTab17.map fun e ↦ e.2.2).Nodup ∧
     reqs17.all (fun r => srcOKAt xg17.pz (nCh6 P17) (srcs17.getD r.1 default)) = true ∧
@@ -189,26 +160,22 @@ theorem fill17_ok : fillTab17.all (cpOK 33554432 67108864) = true ∧ (fillTab17
   rw [fillTab17_eq]
   exact ⟨fillTabL17_ok.1, nodup_of_sortedLt fillTabL17_ok.2.1, hR, hL, srcs17_facts.2.2.2.1,
     srcs17_facts.2.2.2.2, fillTabL17_ok.2.2⟩
-
 theorem wf_fillIR17 : WF fillIR17 := by unfold fillIR17; generalize fillTab17 = tab; exact wf_cpsIR tab
 theorem noLoopT_fillIR17 : NoLoopT fillIR17 := by unfold fillIR17; generalize fillTab17 = tab; exact noLoopT_cpsIR tab
 theorem outs_fillIR17 (t : ℕ) : outs fillIR17 t = 0 := by unfold fillIR17; exact outs_cpsIR t fillTab17
 theorem hasOut_fillIR17 : hasOut fillIR17 = false := by unfold fillIR17; exact hasOut_cpsIR fillTab17
-
 /-- **The fill block's cost at `P17`**: at most `2,944` steps. -/
 theorem cost_fillIR17 (t : ℕ) : cost fillIR17 t ≤ 2944 := by
   have h := cost_cpsIR t fillTab17
   rw [fill17_ok.2.2.2.2.2.2] at h
   unfold fillIR17
   exact h
-
 /-- **The fill block's size at `P17`**: at most `2,944` statements. -/
 theorem sizeIR_fillIR17 : sizeIR fillIR17 ≤ 2944 := by
   have h := sizeIR_cpsIR fillTab17
   rw [fill17_ok.2.2.2.2.2.2] at h
   unfold fillIR17
   exact h
-
 /-- **`budget17` with the fill's `2,944 + 1` steps.** -/
 theorem budget17F :
     lvBAt ht17 0 6 191 6 + lvBAt ht17 1 4 128 1 + lvBAt ht17 2 4 128 1 + lvBAt ht17 3 4 128 1 +
@@ -216,5 +183,4 @@ theorem budget17F :
   simp only [lvBAt, descCostAt, descLvlAt, rds, lns, ht17, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC,
     wtabC, trCap, ldCap, finCap]
   norm_num
-
 end Lvm6.X

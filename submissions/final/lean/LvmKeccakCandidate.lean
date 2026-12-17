@@ -1,7 +1,5 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Candidate.lean` (formal rev 40f877dc) as `LvmKeccakCandidate` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Candidate
-
   A candidate `q_keccak` column and what the reduction says of it: its states per segment and
   step, the claims the reduction starts from and ends with, `RegionValid`, and a generic
   multilinear zero test for the phase that draws the table point.
@@ -9,34 +7,23 @@
 import LvmKeccakLinear
 import LvmFieldFacts
 import LvmKeccakLayerSum
-
--- ===== merged from `LvmKeccakWords` (GOLF module merge: `LvmKeccakWords.lean` is now a stub importing `LvmKeccakCandidate`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Words.lean` (formal rev 40f877dc) as `LvmKeccakWords` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Words
-
   A `K` word as the sum of its bits times the powers `x^z`: the reading of the first claim's
   weights `x^z` (`crates/verifier/src/keccak.rs:251`) and of the committed words' bit slices.
 -/
-
 /-!
 # Words and their bits
-
 `K = GF(2^64)` is CompPoly's `BF64`, a `BitVec 64` whose bit `z` is the coefficient of `x^z`,
 and its addition is XOR. Hence a word is the sum of its bits times the powers of `x`, the powers
 being the words `K.ofBits (2^z)` (`word_eq_sum`); lifted to `E`, the verifier's `E(1 << z)`
 (`eOfNat (2^z)`) are those powers (`ofK_ofLane`).
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier Finset
-
 section
-
 theorem toBitVec_add (a b : K) : (a + b).toBitVec = a.toBitVec ^^^ b.toBitVec := rfl
-
 theorem toBitVec_sum_getLsbD (bv : BitVec 64) :
     ∀ n, n ≤ 64 → ∀ i < 64,
       (∑ z ∈ range n, (if bv.getLsbD z then K.ofBits (2 ^ z) else 0)).toBitVec.getLsbD i =
@@ -59,49 +46,36 @@ theorem toBitVec_sum_getLsbD (bv : BitVec 64) :
       · subst hin; simp [hb]
       · have : (i < n + 1) = (i < n) := by apply propext; (clear * - i n hin; omega)
         simp [this]
-
 /-- **A word is the sum of its bits times the powers of `x`.** -/
 theorem word_eq_sum (bv : BitVec 64) :
     BF64.ofBitVec bv = ∑ z ∈ range 64, (if bv.getLsbD z then K.ofBits (2 ^ z) else 0) := by
   refine BF64.ext (BitVec.eq_of_getLsbD_eq fun i hi ↦ ?_)
   rw [toBitVec_sum_getLsbD bv 64 le_rfl i hi]
   simp [hi]
-
 /-- A 64-bit lane in `E`: its bits times `K(1 << z)` (`keccak.rs:251`). -/
 theorem ofK_ofLane (w : UInt64) :
     ofK (K.ofLane w) = ∑ z ∈ range 64, bitE (w.toBitVec.getLsbD z) * eOfNat (2 ^ z) := by
   rw [K.ofLane, word_eq_sum, show ofK = algebraMap K E from rfl, map_sum]
   refine Finset.sum_congr rfl fun z _ ↦ ?_
   cases w.toBitVec.getLsbD z <;> simp [eOfNat, bitE]
-
 theorem eOfNat_one : eOfNat 1 = 1 := by
   rw [eOfNat, show K.ofBits 1 = 1 from rfl, show ofK = algebraMap K E from rfl, map_one]
-
 theorem ofLane_lane (a : K) : K.ofLane (K.lane a) = a := rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakWords` =====
-
--- ===== merged from `LvmKeccakLayer` (GOLF module merge: `LvmKeccakLayer.lean` is now a stub importing `LvmKeccakCandidate`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Layer.lean` (formal rev 40f877dc) as `LvmKeccakLayer` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Layer
-
   The round-by-round soundness of one layer, `verifyKeccakLayer`: a specification from doom of
   "the claim holds of the states after the round" to doom of "the next claim holds of the states
   before it", with the escape of each challenge.
 -/
-
 /-!
 # One layer as a specification
-
 `verifyKeccakLayer (P + 4) step claim` (`crates/verifier/src/keccak.rs:115-196`) is `layerProg`, by
 `rfl`. A candidate `q` with states `Tq q` before the round (and `afterRound (Tq q) step` after it)
 is *alive*:
-
 | after | alive | escape of the next challenge |
 | --- | --- | --- |
 | the start | the claim holds after the round (`ClaimTrue`) | |
@@ -111,37 +85,28 @@ is *alive*:
 | position rounds | `value = FX acc` | each: `3/|E|` |
 | `t`, check | `t_k = T_k` | `β`: `2/|E|` |
 | `β` | the next claim holds before the round | |
-
 The reads keep doom with the alive predicate unchanged; a check replaces it by one that, with the
 check, implies it (`product_check`, `final_check`). The carried predicate `R` rides along.
-
 `layerSpec`: lead `0`; the groups' leads are `L₀·46/|E|` (`s`), `L₀·3/|E|` (each round) and
 `L₀·2/|E| + T` (`β`, then the follower's lead `T`).
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset Polynomial
 open scoped ENNReal
-
 section
-
 /-! ## The program -/
-
 /-- The verifier's projected value (`keccak.rs:125-132`). -/
 def projectedOf (claim : KeccakClaim) (product : List E) : E :=
   sumE ((List.range productBits).map fun c ↦
     sumE ((List.zip claim.mu rmfeProject).filterMap fun (m, mask) ↦
       if mask.testBit c then some m else none) * product.getD c 0)
-
 /-- The verifier's `iota` (`keccak.rs:133-139`). -/
 def iotaOf (P step : ℕ) (claim : KeccakClaim) : E :=
   sumE ((List.range keccakSegments).map fun segment ↦
     let constant := keccakRC.getD (keccakDepth * (segment + 1) - step - 1) 0
     (eqKernel (claim.point.drop P)).getD segment 0 * sumE ((List.range 64).filterMap fun z ↦
       if constant.toNat.testBit z then some (claim.weights.getD z 0) else none))
-
 /-- Steps 4 (after the sumcheck) and 5 of a layer. -/
 def layerTail (claim : KeccakClaim) (s : E) (res : E × E × List E) (res2 : List E × E) :
     VerifierProgram KeccakClaim :=
@@ -153,7 +118,6 @@ def layerTail (claim : KeccakClaim) (s : E) (res : E × E × List E) (res2 : Lis
   VerifierProgram.ret ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0),
       keccakInstanceWeights s,
     res.2.2, keccakLinearTranspose (batchW res2.1 beta)⟩
-
 /-- A layer, with the tuples of the `do` block as projections. -/
 def layerProg (P step : ℕ) (claim : KeccakClaim) : VerifierProgram KeccakClaim :=
   VerifierProgram.readScalars productBits >>= fun product ↦
@@ -164,20 +128,15 @@ def layerProg (P step : ℕ) (claim : KeccakClaim) : VerifierProgram KeccakClaim
   keccakPackRounds claim.point (polyEval product s) 1 >>= fun res ↦
   sumcheck res.1 4 (List.replicate keccakLocalBits none) >>= fun res2 ↦
   layerTail claim s res res2
-
 theorem verifyKeccakLayer_eq (P step : ℕ) (claim : KeccakClaim) :
     verifyKeccakLayer (P + 4) step claim = layerProg P step claim := rfl
-
 /-! ## The checks -/
-
 /-- A claim's shape: sixteen instance weights, a (pack, segment) point, `1600` position
 weights. -/
 def ClaimShape (P : ℕ) (c : KeccakClaim) : Prop :=
   c.mu.length = 16 ∧ c.point.length = P + 1 ∧ c.weights.length = 1600
-
 theorem sumE_mu {mu : List E} (h : mu.length = 16) : sumE mu = ∑ i ∈ range 16, mu.getD i 0 := by
   rw [sumE_eq_sum, list_sum_getD, h]
-
 /-- **The product check** (eq. `keccak:eq:projection`): if `product` is `G`'s coefficient list
 and the check passes, the claim holds after the round. -/
 theorem product_check (T : States) (step P : ℕ) (claim : KeccakClaim) (hshape : ClaimShape P claim)
@@ -188,7 +147,6 @@ theorem product_check (T : States) (step P : ℕ) (claim : KeccakClaim) (hshape 
   rw [ClaimTrue, claimSum_round T step P _ _ _ hshape.2.1, ← hc, projectedOf,
     projected_eq claim.mu product hshape.1 _ hG, iotaOf, iota_eq step P _ _ hshape.2.1,
     sumE_mu hshape.1]
-
 /-- **The evaluation point's escape**: a product list other than `G`'s coefficients agrees with
 `G` at `46` points at most. -/
 theorem s_escape {product : List E} (hlen : product.length = 47) {G : E[X]} (hG : G.natDegree ≤ 46)
@@ -204,7 +162,6 @@ theorem s_escape {product : List E} (hlen : product.length = 47) {G : E[X]} (hG 
   refine (avgE_mono fun s ↦ indE_mono fun hs ↦ ?_).trans
     (sz_escape hne ((natDegree_listPoly product).trans (by (clear * - product hlen G; omega))) hG)
   rw [eval_listPoly]; exact hs
-
 /-- **β's escape**: distinct triples give distinct quadratics in `β`. -/
 theorem quad_escape {t0 t1 t2 a0 a1 a2 : E} (h : ¬ (t0 = a0 ∧ t1 = a1 ∧ t2 = a2)) :
     avgE (fun b ↦ indE (t0 + b * (t1 + b * t2) = a0 + b * (a1 + b * a2))) ≤ errE 2 := by
@@ -223,7 +180,6 @@ theorem quad_escape {t0 t1 t2 a0 a1 a2 : E} (h : ¬ (t0 = a0 ∧ t1 = a1 ∧ t2 
   refine (avgE_mono fun b ↦ indE_mono fun hb ↦ ?_).trans (sz_escape hne (hdeg _ _ _) (hdeg _ _ _))
   simp only [p, q, eval_add, eval_mul, eval_C, eval_X, eval_pow]
   linear_combination hb
-
 /-- **The final check** (eq. `keccak:eq:terminal`): with `t_k = T_k`, the check gives the
 position rounds' last claim. -/
 theorem final_check (T : States) (P : ℕ) (s : E) (w c L : List E) (scale value : E) (t : List E)
@@ -235,11 +191,8 @@ theorem final_check (T : States) (P : ℕ) (s : E) (w c L : List E) (scale value
     value = scale * phi T P s w c L := by
   rw [← hc, dot_weights w L hL hw, kappa_eq, ht.1, ht.2.1, ht.2.2, phi]
   ring
-
 /-! ## The specification -/
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- The tail of a layer: `t`, the final check, `β`, the next claim. -/
 noncomputable def tailSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
     (Tq : β → States) (P : ℕ) (claim : KeccakClaim) (hshape : ClaimShape P claim) (s : E)
@@ -273,7 +226,6 @@ noncomputable def tailSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀
           Doomed.mono hd fun q ⟨htrue, hR⟩ ↦
             ⟨htrue.trans (batch_eq (Tq q) P s res.2.2 res2.1 hres2 b).symm, hR⟩⟩)
           (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **One layer** (`verify_layer`, `keccak.rs:115-196`): from doom of "the claim
 holds of the states after the round" to doom of "the next claim holds of the states before it",
 a claim of the same shape. Lead `0`; the evaluation point's group `L₀·46/|E|`, each sumcheck
@@ -329,19 +281,14 @@ noncomputable def layerSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
     else Spec.dead.mono (fun _ h ↦ hres (h.1.trans hshape.2.1)) (fun _ _ h ↦ h) le_rfl le_rfl
       le_rfl
   else Spec.dead.mono (fun _ h ↦ hlen h.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakLayer` =====
-
 /-!
 # Candidates
-
 A candidate's `q_keccak` column is read as `col : ℕ → K` (word `n`, `0` past the end): word
 `x + 2^h·slot` is lane `slot` of step `x`'s input state (slots `0..24`), or for slot `25 + ℓ`
 lane `ℓ` of the committed state after twelve rounds (`doc/leanvm` §`keccak:segments`).
-
 * `inState col m x`: segment `m`'s committed input at step `x` (slots `25m .. 25m + 24`);
   `statesAt col d`: the states `12 - d` rounds into each segment, as bits (depth `d`);
   `statesAt_round`: depth `d` is the round `12(m + 1) - d - 1` of depth `d + 1`
@@ -359,29 +306,20 @@ lane `ℓ` of the committed state after twelve rounds (`doc/leanvm` §`keccak:se
   `25` tables `midDelta` at `inst` and at `[]`. This is the escape the phase drawing `inst`
   (the table sumcheck) charges, `h/|E|` per candidate, to turn `RegionValid` into `midAgree`.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
 open Finset
 open scoped ENNReal
-
 section
-
 variable (h : ℕ)
-
 /-! ## States -/
-
 /-- Segment `m`'s committed input at step `x`: slots `25m .. 25m + 24`. -/
 def inState (col : ℕ → K) (m x : ℕ) : KeccakState :=
   Vector.ofFn fun l : Fin 25 ↦ K.lane (col (x + 2 ^ h * (25 * m + l)))
-
 /-- The state `e` rounds into segment `m` at step `x`. -/
 def segState (col : ℕ → K) (m e x : ℕ) : KeccakState := roundsFrom (12 * m) e (inState h col m x)
-
 /-- The states at depth `d` (`12 - d` rounds into each segment), as bits. -/
 def statesAt (col : ℕ → K) (d : ℕ) : States := fun m x j ↦ sbit (segState h col m (12 - d) x) j
-
 theorem statesAt_round (col : ℕ → K) {d : ℕ} (hd : d < 12) (m x j : ℕ) (hm : m < 2)
     (hj : j < 1600) : statesAt h col d m x j = afterRound (statesAt h col (d + 1)) d m x j := by
   have e : 12 - d = (12 - (d + 1)) + 1 := by (clear * - hd; omega)
@@ -390,67 +328,51 @@ theorem statesAt_round (col : ℕ → K) {d : ℕ} (hd : d < 12) (m x j : ℕ) (
     rw [show keccakDepth = 12 from rfl]; (clear * - hd hm; omega)
   rw [e2]
   rfl
-
 theorem claimTrue_round (col : ℕ → K) {d : ℕ} (hd : d < 12) (P : ℕ) (c : KeccakClaim) :
     ClaimTrue (statesAt h col d) P c ↔ ClaimTrue (afterRound (statesAt h col (d + 1)) d) P c := by
   unfold ClaimTrue
   rw [claimSum_congr P (fun m x j hm hj ↦ statesAt_round h col hd m x j hm hj)]
-
 /-! ## The statements -/
-
 /-- The multilinear extension over the steps of a `K`-valued function, at `pt`. -/
 def stepMle (pt : List E) (f : ℕ → K) : E := ∑ x ∈ range (2 ^ h), eqAt pt x * ofK (f x)
-
 /-- Lane `l` of a state as a word. -/
 def laneWord (a : KeccakState) (l : ℕ) : K := K.ofLane (Keccak.lane a l)
-
 /-- **The table's output-lane claims** at `inst`: lane `l` of `keccakF` of each step's input. -/
 def outClaimsTrue (col : ℕ → K) (inst output : List E) : Prop :=
   ∀ l < 25, stepMle h inst (fun x ↦ laneWord (keccakF1600 (inState h col 0 x)) l) = output.getD l 0
-
 /-- The output-lane claims against the second segment, from the committed middle state. -/
 def outClaimsTrueMid (col : ℕ → K) (inst output : List E) : Prop :=
   ∀ l < 25, stepMle h inst (fun x ↦ laneWord (roundsFrom 12 12 (inState h col 1 x)) l) =
     output.getD l 0
-
 /-- The first segment's output and the committed middle state agree at `inst`, lane by lane. -/
 def midAgree (col : ℕ → K) (inst : List E) : Prop :=
   ∀ l < 25, stepMle h inst (fun x ↦ laneWord (roundsFrom 0 12 (inState h col 0 x)) l) =
     stepMle h inst (fun x ↦ col (x + 2 ^ h * (25 + l)))
-
 /-- **The committed middle state is twelve rounds of the input**, at every step. -/
 def RegionValid (col : ℕ → K) : Prop :=
   ∀ x < 2 ^ h, inState h col 1 x = roundsFrom 0 12 (inState h col 0 x)
-
 /-- A column claim on `q_keccak` holds: the column's multilinear extension (step bits low, the
 six slot bits high) at the claim's point. -/
 def colTrue (col : ℕ → K) (c : ColumnClaim) : Prop :=
   c.column = qkeccak ∧ c.point.length = h + 6 ∧
     c.value = ∑ n ∈ range (2 ^ (h + 6)), eqAt c.point n * ofK (col n)
-
 /-- The `64` bit-slice claims hold: slice `i`'s multilinear extension at `point` is
 `slices[i]`. -/
 def slicesTrue (col : ℕ → K) (point slices : List E) : Prop :=
   point.length = h + 6 ∧ slices.length = 64 ∧ ∀ i < 64,
     slices.getD i 0 = ∑ n ∈ range (2 ^ (h + 6)), eqAt point n * bitE ((col n).toBitVec.getLsbD i)
-
 theorem lane_inState (col : ℕ → K) (m x : ℕ) {l : ℕ} (hl : l < 25) :
     Keccak.lane (inState h col m x) l = K.lane (col (x + 2 ^ h * (25 * m + l))) := by
   rw [lane_eq _ hl, inState, Vector.getElem_ofFn]
-
 /-! ## A multilinear zero test -/
-
 /-- The table `δ` with its first `|acc|` coordinates bound to `acc`, at the remaining index `v`. -/
 def foldT (δ : ℕ → E) (acc : List E) (v : ℕ) : E :=
   ∑ w ∈ range (2 ^ acc.length), eqAt acc w * δ (w + 2 ^ acc.length * v)
-
 /-- The multilinear extension of `δ` on `n` bits, its first coordinates bound to `acc`, is
 identically zero. -/
 def ZeroOn (δ : ℕ → E) (acc : List E) (n : ℕ) : Prop :=
   ∀ v < 2 ^ (n - acc.length), foldT δ acc v = 0
-
 theorem foldT_nil (δ : ℕ → E) (v : ℕ) : foldT δ [] v = δ v := by simp [foldT]
-
 theorem foldT_snoc (δ : ℕ → E) (acc : List E) (c : E) (v : ℕ) :
     foldT δ (acc ++ [c]) v = (1 + c) * foldT δ acc (2 * v) + c * foldT δ acc (2 * v + 1) := by
   unfold foldT
@@ -474,15 +396,12 @@ theorem foldT_snoc (δ : ℕ → E) (acc : List E) (c : E) (v : ℕ) :
     rw [show w + 2 ^ acc.length + 2 * 2 ^ acc.length * v =
       w + 2 ^ acc.length * (2 * v + 1) by ring]
     ring
-
 theorem zeroOn_nil (δ : ℕ → E) (n : ℕ) : ZeroOn δ [] n ↔ ∀ v < 2 ^ n, δ v = 0 := by
   simp [ZeroOn, foldT_nil]
-
 theorem zeroOn_full (δ : ℕ → E) {acc : List E} {n : ℕ} (h : acc.length = n) :
     ZeroOn δ acc n ↔ ∑ w ∈ range (2 ^ n), eqAt acc w * δ w = 0 := by
   rw [ZeroOn, h, Nat.sub_self]
   simp [foldT, h]
-
 /-- **The zero test's escape**: a coordinate drawn uniformly makes a nonzero part-way extension
 zero at one value at most. -/
 theorem zeroOn_escape (δ : ℕ → E) {n : ℕ} {acc : List E} (hacc : acc.length < n)
@@ -494,7 +413,6 @@ theorem zeroOn_escape (δ : ℕ → E) {n : ℕ} {acc : List E} (hacc : acc.leng
   have hm : n - acc.length = (n - (acc.length + 1)) + 1 := by (clear * - hacc; omega)
   have hv2 : v / 2 < 2 ^ (n - (acc.length + 1)) := by
     rw [hm, pow_succ] at hv; (clear * - hv; omega)
-  -- the pair at `v / 2` is not zero, so its fold is a nonzero affine function of `c`
   let a0 := foldT δ acc (2 * (v / 2))
   let a1 := foldT δ acc (2 * (v / 2) + 1)
   have hpair : ¬ (a0 = 0 ∧ a1 = 0) := by
@@ -522,79 +440,53 @@ theorem zeroOn_escape (δ : ℕ → E) {n : ℕ} {acc : List E} (hacc : acc.leng
     Polynomial.eval_zero]
   rw [← this]
   ring
-
 /-- The `25` tables of the middle state's mismatch: lane `l` of the first segment's output
 minus (plus, in characteristic two) the committed middle state's, at each step. -/
 def midDelta (col : ℕ → K) (l x : ℕ) : E :=
   ofK (laneWord (roundsFrom 0 12 (inState h col 0 x)) l) + ofK (col (x + 2 ^ h * (25 + l)))
-
-
 open LeanVM.Protocol.Compile LeanVM.Protocol.EndToEnd.Complete
-
 /-! ## Shapes (lvm2 T-G)
-
 leanVM's `KeccakShape` (`keccak.rs:50-67`): the reduction runs `depth` layers per segment over
 `segments` segments of one Keccak-f. v1's tables use `12 × 2` (`Shape.v1`, the constants of
 `LvmVCore`), lvm2's tape `24 × 1` (`Shape.tape`). The generic statements cover one or two
 segments (`Shape.Ok`).
-
 A claim's point has `P + 1` coordinates. With two segments the top one is the segment and
 `logSteps = P + 4`; with one segment it is the pack's top bit and `logSteps = P + 5`. The layer
 theory of `LvmKeccakLayer*` sums over `(m, x)` with `m < 2`: `Shape.seg` and `Shape.step` read
 such a pair as a segment and a step, and `layerRCS` gives its round constant. -/
-
 /-- A GKR shape: `depth` layers per segment, `segments` segments. -/
 structure Shape where
   /-- Layers per segment (`KECCAK_DEPTH`). -/
   depth : ℕ
   /-- Segments, `24 / depth`. -/
   segments : ℕ
-
 namespace Shape
-
 /-- v1's shape, `12 × 2` (`keccakDepth`, `keccakSegments`). -/
 def v1 : Shape := ⟨keccakDepth, keccakSegments⟩
-
 /-- The tape's shape, `24 × 1`. -/
 def tape : Shape := ⟨24, 1⟩
-
 /-- The bits of a segment index, `log2_ceil(segments)` (`keccak.rs:247`). -/
 def segBits (sh : Shape) : ℕ := log2Ceil sh.segments
-
 /-- The shapes the generic statements cover. -/
 def Ok (sh : Shape) : Prop := (sh.segments = 1 ∨ sh.segments = 2) ∧ sh.depth * sh.segments = 24
-
 /-- The segment of a claim's top coordinate `m`. -/
 def seg (sh : Shape) (m : ℕ) : ℕ := if sh.segments = 1 then 0 else m
-
 /-- The step of the pair `(m, x)`: `x`, plus `2^(P+4)·m` with one segment. -/
 def step (sh : Shape) (P m x : ℕ) : ℕ := if sh.segments = 1 then x + 2 ^ (P + 4) * m else x
-
 /-- The log of the number of steps for claims with `P + 1` point coordinates. -/
 def logSteps (sh : Shape) (P : ℕ) : ℕ := if sh.segments = 1 then P + 5 else P + 4
-
 theorem v1_ok : v1.Ok := ⟨Or.inr rfl, rfl⟩
-
 theorem tape_ok : tape.Ok := ⟨Or.inl rfl, rfl⟩
-
 theorem v1_segBits : v1.segBits = 1 := by decide
-
 theorem tape_segBits : tape.segBits = 0 := by decide
-
 theorem v1_logSteps (P : ℕ) : v1.logSteps P = P + 4 := rfl
-
 theorem tape_logSteps (P : ℕ) : tape.logSteps P = P + 5 := rfl
-
 theorem segBits_of_ok {sh : Shape} (hsh : sh.Ok) : sh.segBits = sh.segments - 1 := by
   rcases hsh.1 with h | h <;> rw [segBits, h] <;> decide
-
 theorem seg_lt {sh : Shape} (hsh : sh.Ok) {m : ℕ} (hm : m < 2) : sh.seg m < sh.segments := by
   unfold seg; rcases hsh.1 with h | h <;> simp [h] <;> (clear * - hm; omega)
-
 end Shape
-
 /-! ### The programs at a shape (VCore's, with `sh.depth` and `sh.segments`) -/
-
 /-- `verify_layer` at the shape `sh` (VCore's `verifyKeccakLayer`, `keccak.rs:115-196`). -/
 def verifyKeccakLayerS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) :
     VerifierProgram KeccakClaim := do
@@ -625,17 +517,14 @@ def verifyKeccakLayerS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) 
   let weights := (List.range keccakBits).map fun j ↦
     eq.getD j 0 + beta * (eq.getD (keccakAlong j 4) 0 + beta * eq.getD (keccakAlong j 3) 0)
   return ⟨t0 + beta * (t1 + beta * t2), mu, point, keccakLinearTranspose weights⟩
-
 /-- The layers at the shape `sh` (`keccak.rs:264-267`). -/
 def keccakLayersS (sh : Shape) (logSteps : ℕ) : List ℕ → KeccakClaim → VerifierProgram KeccakClaim
   | [], claim => return claim
   | step :: steps, claim => do
     let claim ← verifyKeccakLayerS sh logSteps step claim
     keccakLayersS sh logSteps steps claim
-
 theorem verifyKeccakLayer_v1 (logSteps step : ℕ) (claim : KeccakClaim) :
     verifyKeccakLayer logSteps step claim = verifyKeccakLayerS Shape.v1 logSteps step claim := rfl
-
 theorem keccakLayers_v1 (logSteps : ℕ) :
     ∀ (steps : List ℕ) (claim : KeccakClaim),
       keccakLayers logSteps steps claim = keccakLayersS Shape.v1 logSteps steps claim
@@ -643,20 +532,15 @@ theorem keccakLayers_v1 (logSteps : ℕ) :
   | step :: steps, claim => by
     rw [keccakLayers, keccakLayersS, verifyKeccakLayer_v1]
     exact congrArg _ (funext fun c ↦ keccakLayers_v1 logSteps steps c)
-
 /-! ### A layer at a shape -/
-
 /-- The round constant of the pair's segment at layer `step`: round
 `depth·(seg m + 1) - step - 1`. -/
 def layerRCS (sh : Shape) (step m : ℕ) : UInt64 :=
   keccakRC.getD (sh.depth * (sh.seg m + 1) - step - 1) 0
-
 /-- The states after the layer's round, at the shape `sh`. -/
 def afterRoundS (sh : Shape) (T : States) (step : ℕ) : States :=
   fun m x j ↦ roundB (layerRCS sh step m) (T m x) j
-
 theorem afterRound_v1 (T : States) (step : ℕ) : afterRound T step = afterRoundS Shape.v1 T step := rfl
-
 /-- The verifier's `iota` at the shape `sh`. -/
 def iotaOfS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) : E :=
   sumE ((List.range sh.segments).map fun segment ↦
@@ -664,7 +548,6 @@ def iotaOfS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) : E :=
     (eqKernel (claim.point.drop (logSteps - 4))).getD segment 0 *
       sumE ((List.range 64).filterMap fun z ↦
         if constant.toNat.testBit z then some (claim.weights.getD z 0) else none))
-
 /-- A layer at the shape `sh`, with the tuples of the `do` block as projections. -/
 def layerProgS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) :
     VerifierProgram KeccakClaim :=
@@ -675,10 +558,8 @@ def layerProgS (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) :
   keccakPackRounds claim.point (polyEval product s) 1 >>= fun res ↦
   sumcheck res.1 4 (List.replicate keccakLocalBits none) >>= fun res2 ↦
   layerTail claim s res res2
-
 theorem verifyKeccakLayerS_eq (sh : Shape) (logSteps step : ℕ) (claim : KeccakClaim) :
     verifyKeccakLayerS sh logSteps step claim = layerProgS sh logSteps step claim := rfl
-
 /-- The claim's sum after the round at a shape (`claimSum_round` with `layerRCS`). -/
 theorem claimSum_roundS (sh : Shape) (T : States) (step P : ℕ) (point mu w : List E)
     (hpt : point.length = P + 1) :
@@ -686,7 +567,6 @@ theorem claimSum_roundS (sh : Shape) (T : States) (step P : ℕ) (point mu w : L
       ∑ i ∈ range 16, mu.getD i 0 * projE (rmfeProject.getD i 0) (Gpoly T P point w) +
         (∑ m ∈ range 2, eqAt (point.drop P) m * iotaW (layerRCS sh step m) w) *
           ∑ i ∈ range 16, mu.getD i 0 := by
-
   have hb : ∀ z i j, bitE (stAt (afterRoundS sh T step) P z i j) =
       bitE (chiB (Lb (stAt T P z i)) j) + bitE (iotaB (layerRCS sh step (z / 2 ^ P)) j) := by
     intro z i j
@@ -756,7 +636,6 @@ theorem iota_eqS {sh : Shape} (hsh : sh.Ok) (step P : ℕ) (claim : KeccakClaim)
     have hm' := Finset.mem_range.1 hm
     rw [eqKernel_getD, hl, ite_eq_left (by simpa using hm'), hsum, layerRCS, Shape.seg,
       if_neg (by (clear * - h2; omega))]
-
 /-- **The product check** at a shape. -/
 theorem product_checkS {sh : Shape} (hsh : sh.Ok) (T : States) (step P : ℕ) (claim : KeccakClaim)
     (hshape : ClaimShape P claim) (product : List E)
@@ -767,9 +646,7 @@ theorem product_checkS {sh : Shape} (hsh : sh.Ok) (T : States) (step P : ℕ) (c
   rw [ClaimTrue, claimSum_roundS sh T step P _ _ _ hshape.2.1, ← hc, projectedOf,
     projected_eq claim.mu product hshape.1 _ hG, iota_eqS hsh step P claim hshape.2.1,
     sumE_mu hshape.1]
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- **One layer at a shape** (`layerSpec` with `layerRCS`): from doom of "the claim holds of the
 states after the round" to doom of "the next claim holds of the states before it". -/
 noncomputable def layerSpecS {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
@@ -825,22 +702,17 @@ noncomputable def layerSpecS {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
       le_rfl
   else Spec.dead.mono (fun _ h ↦ hlen h.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
 /-! ### States at a shape
-
 A candidate gives each segment's input at each step, `I m x` (v1: `inState h col`, the
 committed column; the tape: the virtual inputs). -/
-
 /-- The state `e` rounds into segment `m` at step `x`. -/
 def segStateS (sh : Shape) (I : ℕ → ℕ → KeccakState) (m e x : ℕ) : KeccakState :=
   roundsFrom (sh.depth * m) e (I m x)
-
 /-- The states at depth `d` (`depth - d` rounds into each segment), as bits, indexed as the
 layer theory reads them (`Shape.seg`, `Shape.step`). -/
 def statesOfS (sh : Shape) (P : ℕ) (I : ℕ → ℕ → KeccakState) (d : ℕ) : States :=
   fun m x j ↦ sbit (segStateS sh I (sh.seg m) (sh.depth - d) (sh.step P m x)) j
-
 theorem statesAt_v1 (h P : ℕ) (col : ℕ → K) (d : ℕ) :
     statesAt h col d = statesOfS Shape.v1 P (inState h col) d := rfl
-
 theorem statesOfS_round {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ → KeccakState) {d : ℕ}
     (hd : d < sh.depth) (m x j : ℕ) (hm : m < 2) (hj : j < 1600) :
     statesOfS sh P I d m x j = afterRoundS sh (statesOfS sh P I (d + 1)) d m x j := by
@@ -859,14 +731,12 @@ theorem statesOfS_round {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ �
   show _ = roundB _ (fun j ↦ sbit (roundsFrom (sh.depth * sh.seg m) (sh.depth - (d + 1))
     (I (sh.seg m) (sh.step P m x))) j) j
   rw [hsm, hA]
-
 theorem claimTrue_roundS {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ → KeccakState) {d : ℕ}
     (hd : d < sh.depth) (c : KeccakClaim) :
     ClaimTrue (statesOfS sh P I d) P c ↔
       ClaimTrue (afterRoundS sh (statesOfS sh P I (d + 1)) d) P c := by
   unfold ClaimTrue
   rw [claimSum_congr P (fun m x j hm hj ↦ statesOfS_round hsh P I hd m x j hm hj)]
-
 /-- The states at the inputs' depth on one segment: the inputs themselves, at step `i + 16·z`. -/
 theorem claimTrue_inputs_tape (P : ℕ) (I : ℕ → ℕ → KeccakState) (c : KeccakClaim) :
     ClaimTrue (statesOfS Shape.tape P I 24) P c ↔
@@ -884,6 +754,5 @@ theorem claimTrue_inputs_tape (P : ℕ) (I : ℕ → ℕ → KeccakState) (c : K
       (I 0 (i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P)))) j = _
     rw [this]; rfl
   simp only [e]
-
 end
 end LeanVM.Protocol.KeccakGkr

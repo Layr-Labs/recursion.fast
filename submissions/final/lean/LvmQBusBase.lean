@@ -1,13 +1,8 @@
--- New for lvm (WP-11b-QA2, H2). Searched: leanerVM `Protocol/{Bus,TableSumcheck}.lean` (Fin-vector
--- statements of the same protocol, no circuit), FR `FRSumcheck` (R1CS rounds), QL's builder
--- (`LvmQBuild*`, used here). The `for`-loop and prefix lemmas of `LvmQWhirBase` are reused.
 import LvmQBuildLemmas
 import LvmQWhirBase
 import LvmDecideSumcheck
-
 /-!
 # QA2 bus/table gadgets: shared base
-
 * **`F` on the stream** (`Lvm`): `readEs_run`, `sampleE_run`, `samples_run` (what the reader returns
   from a cursor), `sumcheck_run`: `F`'s `sumcheck` from an entry boundary is the fold `scFold` of
   the pure round step `rstep` over the rounds `scRounds` it reads (messages `msgAt`, challenges
@@ -17,26 +12,18 @@ import LvmDecideSumcheck
   `runLoops`: loops of one template family over consecutive chunks of rounds, and `runLoops_law`:
   a per-iteration law of the template holds at every round of the run.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QB
-
 open Lvm DM
-
 /-! ## `BEq` on `E` -/
-
 theorem FE.beq_iff (a b : FE) : (a == b) = true ↔ a = b := by
   rcases a with ⟨a0, a1, a2⟩
   rcases b with ⟨b0, b1, b2⟩
   show (a0 == b0 && a1 == b1 && a2 == b2) = true ↔ _
   simp only [Bool.and_eq_true, beq_iff_eq, FE.mk.injEq, and_assoc]
-
 theorem FE.bne_iff (a b : FE) : (a != b) = true ↔ a ≠ b := by
   rw [bne, Bool.not_eq_true', ← Bool.not_eq_true, FE.beq_iff]
-
 /-! ## The reader from a cursor -/
-
 theorem readEs_run (sig : ByteArray) : ∀ (n : Nat) (s : RS),
     readEs n sig s = ((List.range n).map (fun k => feAt sig (s.ent + 40 + s.msg + 24 * k)),
       { s with msg := s.msg + 24 * n })
@@ -49,11 +36,9 @@ theorem readEs_run (sig : ByteArray) : ∀ (n : Nat) (s : RS),
       exact congrArg (List.cons _) (List.map_congr_left fun k _ =>
         congrArg (feAt sig) (by simp only [Nat.succ_eq_add_one]; ring))
     · exact congrArg (fun m => RS.mk s.ent m s.ok) (by ring)
-
 theorem sampleE_run (sig : ByteArray) (s : RS) :
     sampleE sig s = (feAt sig (s.ent + 40 + s.msg), { s with ent := s.ent + 72 + s.msg, msg := 0 }) :=
   rfl
-
 theorem samples_run (sig : ByteArray) : ∀ (n : Nat) (s : RS), s.msg = 0 →
     samples n sig s = ((List.range n).map (fun k => feAt sig (s.ent + 40 + 72 * k)),
       { s with ent := s.ent + 72 * n })
@@ -71,34 +56,25 @@ theorem samples_run (sig : ByteArray) : ∀ (n : Nat) (s : RS), s.msg = 0 →
       simp only at hs ⊢
       subst hs
       exact congrArg (fun x => RS.mk x 0 o) (by ring)
-
 /-! ## Sumcheck rounds as a pure fold -/
-
 /-- The message of the FS entry at byte `o`: its first `m` scalars. -/
 def msgAt (sig : ByteArray) (o m : Nat) : List FE := (List.range m).map fun k => feAt sig (o + 40 + 24 * k)
-
 /-- The challenge of the FS entry at byte `o` with an `m`-scalar message. -/
 def chAt (sig : ByteArray) (o m : Nat) : FE := feAt sig (o + 40 + 24 * m)
-
 /-- The round polynomial `sumcheckRoundPoly` builds from the message (pure). -/
 def roundPoly (claim : FE) : Option FE → List FE → List FE
   | none, msg => msg.headD 0 :: (claim + sumE msg.tail) :: msg.tail
   | some e, msg => (claim + e * sumE msg) :: msg
-
 /-- One round: the next claim from the claim and the round's (`eq_factor`, message, challenge). -/
 def rstep (claim : FE) (x : Option FE × List FE × FE) : FE := polyEval (roundPoly claim x.1 x.2.1) x.2.2
-
 /-- The final claim of a run of rounds. -/
 def scFold (claim : FE) (rs : List (Option FE × List FE × FE)) : FE := rs.foldl rstep claim
-
 /-- The bytes of one sumcheck round's FS entry (an `m`-scalar message). -/
 def entB (m : Nat) : Nat := 72 + 24 * m
-
 /-- The rounds `F` reads from byte `o` on (one FS entry per round, `count − 1` scalars each). -/
 def scRounds (sig : ByteArray) (count o : Nat) (eqs : List (Option FE)) : List (Option FE × List FE × FE) :=
   (List.range eqs.length).map fun i =>
     (eqs.getD i none, msgAt sig (o + entB (count - 1) * i) (count - 1), chAt sig (o + entB (count - 1) * i) (count - 1))
-
 theorem sumcheckRoundPoly_run (count : Nat) (hc : 2 ≤ count) (claim : FE) (e : Option FE)
     (sig : ByteArray) (s : RS) (hs : s.msg = 0) :
     sumcheckRoundPoly count claim e sig s =
@@ -121,7 +97,6 @@ theorem sumcheckRoundPoly_run (count : Nat) (hc : 2 ≤ count) (claim : FE) (e :
   | some e =>
     show (let r := readEs (count - 1) sig s; ((claim + e * sumE r.1) :: r.1, r.2)) = _
     simp only [readEs_run, hs, roundPoly, msgAt, Nat.add_zero, Nat.zero_add]
-
 theorem sumcheck_cons (claim : FE) (count : Nat) (e : Option FE) (es : List (Option FE))
     (sig : ByteArray) (s : RS) :
     sumcheck claim count (e :: es) sig s =
@@ -129,7 +104,6 @@ theorem sumcheck_cons (claim : FE) (count : Nat) (e : Option FE) (es : List (Opt
       let r2 := sampleE sig r1.2
       let r3 := sumcheck (polyEval r1.1 r2.1) count es sig r2.2
       ((r2.1 :: r3.1.1, r3.1.2), r3.2) := rfl
-
 theorem scRounds_cons (sig : ByteArray) (count o : Nat) (e : Option FE) (es : List (Option FE)) :
     scRounds sig count o (e :: es) =
         (e, msgAt sig o (count - 1), chAt sig o (count - 1)) ::
@@ -138,7 +112,6 @@ theorem scRounds_cons (sig : ByteArray) (count o : Nat) (e : Option FE) (es : Li
     fun i => by ring
   simp only [scRounds, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map,
     Nat.mul_zero, Nat.add_zero, List.getD_cons_zero, Function.comp_def, List.getD_cons_succ, e1]
-
 /-- **`F`'s sumcheck from an entry boundary**: the challenges are the entries' answers, the final
 claim the fold of `rstep` over the rounds read, and the cursor moves one entry per round. -/
 theorem sumcheck_run (count : Nat) (hc : 2 ≤ count) (sig : ByteArray) :
@@ -161,11 +134,9 @@ theorem sumcheck_run (count : Nat) (hc : 2 ≤ count) (sig : ByteArray) :
     have e3 : en + entB (count - 1) * (es.length + 1) =
         en + 72 + 24 * (count - 1) + entB (count - 1) * es.length := by simp only [entB]; ring
     rw [e2, e3]
-
 theorem scFold_range_succ (claim : FE) (rnd : Nat → Option FE × List FE × FE) (n : Nat) :
     scFold claim ((List.range (n + 1)).map rnd) = rstep (scFold claim ((List.range n).map rnd)) (rnd n) := by
   simp [scFold, List.range_succ, List.foldl_append]
-
 theorem sumcheck_append (claim : FE) (count : Nat) (es₁ es₂ : List (Option FE)) (sig : ByteArray)
     (s : RS) :
     sumcheck claim count (es₁ ++ es₂) sig s =
@@ -178,25 +149,18 @@ theorem sumcheck_append (claim : FE) (count : Nat) (es₁ es₂ : List (Option F
     rw [List.cons_append, sumcheck_cons, sumcheck_cons]
     simp only [ih]
     rfl
-
 end Lvm.QB
-
 namespace Lvm.Loop.Build.QB
-
 open Lvm.Loop Lvm.QB
-
 /-! ## One-dimensional loops of an all-`E` template -/
-
 /-- Every template row writes an `E` cell. -/
 def AllE (tpl : List LRow) : Prop := ∀ r ∈ tpl, r.ty = .E ∧ r.op ≠ .assert0
-
 theorem lrow_wE {r : LRow} (h : r.ty = .E ∧ r.op ≠ .assert0) : r.w .E = 1 ∧ r.w .K = 0 := by
   rcases r with ⟨op, ty, args⟩
   obtain ⟨h1, h2⟩ := h
   simp only at h1 h2
   subst h1
   cases op <;> first | exact absurd rfl h2 | simp [LRow.w, Row.w, Row.writes]
-
 theorem lrank_allE : ∀ {tpl : List LRow}, AllE tpl → ∀ t ≤ tpl.length, lrank .E tpl t = t
   | [], _, t, ht => by simp at ht; subst ht; rfl
   | r :: rs, h, t, ht => by
@@ -205,7 +169,6 @@ theorem lrank_allE : ∀ {tpl : List LRow}, AllE tpl → ∀ t ≤ tpl.length, l
     · have ih := lrank_allE (fun x hx => h x (List.mem_cons_of_mem _ hx)) t (by simpa using ht)
       simp only [lrank, List.take_succ_cons, List.map_cons, List.sum_cons] at ih ⊢
       rw [ih, (lrow_wE (h r List.mem_cons_self)).1]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-
 theorem ltw_allE : ∀ {tpl : List LRow}, AllE tpl → ltw .E tpl = tpl.length ∧ ltw .K tpl = 0
   | [], _ => ⟨rfl, rfl⟩
   | r :: rs, h => by
@@ -213,86 +176,66 @@ theorem ltw_allE : ∀ {tpl : List LRow}, AllE tpl → ltw .E tpl = tpl.length �
     have hr := lrow_wE (h r List.mem_cons_self)
     simp only [ltw, List.map_cons, List.sum_cons] at ih ⊢
     rw [ih.1, ih.2, hr.1, hr.2]; simp; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-
 theorem getD_ty_allE {tpl : List LRow} (h : AllE tpl) {t : Nat} (ht : t < tpl.length) :
     (tpl.getD t default).ty = .E := by
   rw [List.getD_eq_getElem _ _ ht]
   exact (h _ (List.getElem_mem ht)).1
-
 section
 variable {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {jf : Nat}
-
 theorem loop1_o (d : Nat) (tpl : List LRow) (p : Ptr) :
     (loop [d] tpl p).1 = ⟨p, [d], tpl⟩ := rfl
-
 theorem cell1 (hA : AllE tpl) {t : Nat} (ht : t < tpl.length) :
     ((loop [d] tpl p).1.cell t jf).val M = M.e (p.e + t + tpl.length * jf) := by
   rw [LoopOut.cell_val, loop1_o]
   simp only [getD_ty_allE hA ht, Ptr.at, lrank_allE hA t ht.le, (ltw_allE hA).1, Mem.rd]
-
 theorem val1_cur (hA : AllE tpl) (hjf : jf < 2 ^ d) {t : Nat} (ht : t < tpl.length) :
     (Opd.cur t).val M (loop [d] tpl p).1 jf = M.e (p.e + t + tpl.length * jf) := by
   rw [Opd.val_cur M _ (by simpa [loop1_o] using hjf), cell1 hA ht]
-
 theorem val1_prev (hA : AllE tpl) (hjf : jf < 2 ^ d) {t : Nat} (ht : t < tpl.length) :
     (Opd.prev t).val M (loop [d] tpl p).1 jf = M.e (p.e + t - tpl.length + tpl.length * jf) := by
   rw [Opd.val_prev M _ (by simpa [loop1_o] using hjf), loop1_o]
   simp only [getD_ty_allE hA ht, Ptr.at, lrank_allE hA t ht.le, (ltw_allE hA).1, Mem.rd]
-
 theorem val1_absK (hjf : jf < 2 ^ d) (b s : Nat) :
     (Opd.abs ⟨.K, b, [s]⟩).val M (loop [d] tpl p).1 jf = FE.ofK (M.k (b + s * jf)) := by
   rw [Opd.val_abs, loop1_o]
   simp only [unflat_one hjf, Addr.at, dot, Nat.add_zero, Mem.rd]
-
 theorem val1_absE (hjf : jf < 2 ^ d) (b s : Nat) :
     (Opd.abs ⟨.E, b, [s]⟩).val M (loop [d] tpl p).1 jf = M.e (b + s * jf) := by
   rw [Opd.val_abs, loop1_o]
   simp only [unflat_one hjf, Addr.at, dot, Nat.add_zero, Mem.rd]
-
 theorem val1_cell (hjf : jf < 2 ^ d) (c : Cell) :
     c.opd.val M (loop [d] tpl p).1 jf = c.val M := by
   rw [Cell.opd, Opd.val_abs, loop1_o]
   simp only [Cell.addr, unflat_one hjf, Addr.at, dot, Nat.add_zero, Cell.val]
-
 end
-
 section
 variable {c : Ctx} {M : Mem} {o : LoopOut} {jf t : Nat}
-
 theorem lrel_muladd (h : LRel c M o jf t) {τ : Ty} {x y z : Opd}
     (hr : o.tpl.getD t default = ⟨.muladd, τ, [x, y, z]⟩) :
     (o.cell t jf).val M = x.val M o jf * y.val M o jf + z.val M o jf := by
   simp only [LRel, LoopOut.arg, hr] at h; exact h
-
 theorem lrel_lin (h : LRel c M o jf t) {τ : Ty} {k k' : FK} {x y : Opd}
     (hr : o.tpl.getD t default = ⟨.lin k k', τ, [x, y]⟩) :
     (o.cell t jf).val M = x.val M o jf + FE.ofK k * y.val M o jf + FE.ofK k' := by
   simp only [LRel, LoopOut.arg, hr] at h; exact h
-
 theorem lrel_loadE (h : LRel c M o jf t) {τ : Ty} {x y z : Opd}
     (hr : o.tpl.getD t default = ⟨.loadE, τ, [x, y, z]⟩) :
     (o.cell t jf).val M = x.val M o jf + FE.y * y.val M o jf + FE.y * FE.y * z.val M o jf := by
   simp only [LRel, LoopOut.arg, hr] at h; exact h
-
 end
-
 /-! ## Every row of a one-dimensional all-`E` loop as an equation between cells -/
-
 /-- An operand's value at iteration `jf` of a one-dimensional all-`E` loop at `p` of width `L`. -/
 def ov (M : Mem) (p : Ptr) (L jf : Nat) : Opd → FE
   | .cur t => M.e (p.e + t + L * jf)
   | .prev t => M.e (p.e + t - L + L * jf)
   | .abs a => M.rd a.ty (a.at [jf])
-
 /-- `cur`/`prev` operands name template rows. -/
 def opdOk (L : Nat) : Opd → Prop
   | .cur t => t < L
   | .prev t => t < L
   | .abs _ => True
-
 /-- Every operand of the template names a template row. -/
 def OpdsOk (tpl : List LRow) : Prop := ∀ r ∈ tpl, ∀ x ∈ r.args, opdOk tpl.length x
-
 /-- Row `t`'s relation at iteration `jf`, its result the `E` cell `p.e + t + L·jf`. -/
 def RowEq (M : Mem) (p : Ptr) (L jf t : Nat) (r : LRow) : Prop :=
   match r.op, r.args with
@@ -301,7 +244,6 @@ def RowEq (M : Mem) (p : Ptr) (L jf t : Nat) (r : LRow) : Prop :=
   | .loadE, [x, y, z] =>
     M.e (p.e + t + L * jf) = ov M p L jf x + FE.y * ov M p L jf y + FE.y * FE.y * ov M p L jf z
   | _, _ => True
-
 theorem opd_val_ov {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {jf : Nat} (hA : AllE tpl)
     (hjf : jf < 2 ^ d) (x : Opd) (hx : opdOk tpl.length x) :
     x.val M (loop [d] tpl p).1 jf = ov M p tpl.length jf x := by
@@ -309,7 +251,6 @@ theorem opd_val_ov {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {jf : Nat} (h
   | cur t => exact val1_cur hA hjf hx
   | prev t => exact val1_prev hA hjf hx
   | abs a => rw [Opd.val_abs, loop1_o]; simp only [unflat_one hjf, ov]
-
 /-- **Every row of a one-dimensional all-`E` loop**, as an equation between `E` cells. -/
 theorem loop1_eqs {c : Ctx} {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {L : Nat}
     (h : SegsHold c M p (loop [d] tpl p).2) (hA : AllE tpl) (hok : OpdsOk tpl) (hL : tpl.length = L)
@@ -340,18 +281,13 @@ theorem loop1_eqs {c : Ctx} {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {L :
     rw [← hcell, hl, hv 0 (by simp), hv 1 (by simp)]; rfl
   · rcases args with _ | ⟨x, _ | ⟨y, _ | ⟨z, _ | ⟨w, rest⟩⟩⟩⟩ <;> try trivial
     rw [← hcell, hl, hv 0 (by simp), hv 1 (by simp), hv 2 (by simp)]; rfl
-
 /-! ## Stream scalars in `K` cells -/
-
 /-- The `E` scalar in `K` cells `b, b + 1, b + 2`. -/
 def kE (M : Mem) (b : Nat) : FE := ⟨M.k b, M.k (b + 1), M.k (b + 2)⟩
-
 /-- An affine `K` operand of a one-dimensional loop. -/
 def kOp (b s : Nat) : Opd := .abs ⟨.K, b, [s]⟩
-
 /-- Load the `E` scalar in `K` cells `b + s·j + (0, 1, 2)` at iteration `j`. -/
 def ldRow (b s : Nat) : LRow := ⟨.loadE, .E, [kOp b s, kOp (b + 1) s, kOp (b + 2) s]⟩
-
 theorem ldRow_val {c : Ctx} {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {jf t : Nat}
     (hA : AllE tpl) (hjf : jf < 2 ^ d) (ht : t < tpl.length) {b s : Nat}
     (hr : tpl.getD t default = ldRow b s) (h : LRel c M (loop [d] tpl p).1 jf t) :
@@ -362,14 +298,12 @@ theorem ldRow_val {c : Ctx} {M : Mem} {d : Nat} {tpl : List LRow} {p : Ptr} {jf 
   simp only [kOp, val1_absK hjf, kE]
   rw [loadE_eq]
   congr 2 <;> ring
-
 theorem rowEq_ld {M : Mem} {p : Ptr} {L jf t b s : Nat} (h : RowEq M p L jf t (ldRow b s)) :
     M.e (p.e + t + L * jf) = kE M (b + s * jf) := by
   simp only [RowEq, ldRow, kOp, ov, Addr.at, dot, Nat.add_zero, Mem.rd] at h
   rw [h, loadE_eq]
   simp only [kE]
   congr 2 <;> ring
-
 theorem kE_lanes {M : Mem} {sig : ByteArray} {b : Nat} (h : ∀ j < 3, M.k (b + j) = lane sig (b + j)) :
     kE M b = feAt sig (8 * b) := by
   have h0 := h 0 (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
@@ -378,12 +312,9 @@ theorem kE_lanes {M : Mem} {sig : ByteArray} {b : Nat} (h : ∀ j < 3, M.k (b + 
   simp only [Nat.add_zero] at h0
   simp only [kE, h0, h1, h2, feAt, lane]
   rw [show 8 * (b + 1) = 8 * b + 8 by ring, show 8 * (b + 2) = 8 * b + 16 by ring]
-
 /-! ## Runs of loops over consecutive rounds -/
-
 /-- Rounds in a run of chunks of `2^d` rounds. -/
 def nRounds (ds : List Nat) : Nat := (ds.map (2 ^ ·)).sum
-
 /-- **One loop per chunk** of `2^d` rounds, the template of the chunk starting at round `i₀` being
 `tplOf i₀` (all of them all-`E` of one width: the chunks' cells are contiguous). -/
 def runLoops (tplOf : Nat → List LRow) : List Nat → Nat → BM Unit
@@ -391,7 +322,6 @@ def runLoops (tplOf : Nat → List LRow) : List Nat → Nat → BM Unit
   | d :: ds, i₀ => do
     let _ ← loop [d] (tplOf i₀)
     runLoops tplOf ds (i₀ + 2 ^ d)
-
 theorem loop1_adv (d : Nat) (tpl : List LRow) (p : Ptr) (hA : AllE tpl) :
     p.adv (loop [d] tpl p).2 = ⟨p.k, p.e + tpl.length * 2 ^ d⟩ := by
   have h1 := mkLoop_tw p [d] tpl .K
@@ -401,12 +331,10 @@ theorem loop1_adv (d : Nat) (tpl : List LRow) (p : Ptr) (hA : AllE tpl) :
   simp only [loop_apply, Ptr.adv, segsW, Seg.w, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil, Nat.add_zero, h1, h2, Nat.zero_mul, Block.size, Block.lsize]
   simp [mkLoop]
-
 /-- The chunks of a run: (first round, log size). -/
 def chunkStarts : List Nat → Nat → List (Nat × Nat)
   | [], _ => []
   | d :: ds, i₀ => (i₀, d) :: chunkStarts ds (i₀ + 2 ^ d)
-
 /-- **A law of the template at every round of the run.** If every chunk's loop satisfies
 `Law (cell base of iteration jf) (round i₀ + jf)` (from its rows), so does the run, at round `i`
 with base `p.e + L·i`. The run ends `L·n` `E` cells later. -/
@@ -443,7 +371,6 @@ theorem runLoops_law {c : Ctx} {M : Mem} (tplOf : Nat → List LRow) (L : Nat)
         exact this
     · rw [ih2]; simp only [nRounds, List.map_cons, List.sum_cons, Ptr.mk.injEq, true_and]
       ring
-
 /-- A chain of cells `E (b + L·(i+1)) = step (E (b + L·i)) (rnd i)` is the fold. -/
 theorem chain_fold (E : Nat → FE) (b L : Nat) (rnd : Nat → Option FE × List FE × FE) (n : Nat)
     (h : ∀ i < n, E (b + L * (i + 1)) = rstep (E (b + L * i)) (rnd i)) :
@@ -452,10 +379,8 @@ theorem chain_fold (E : Nat → FE) (b L : Nat) (rnd : Nat → Option FE × List
   | zero => simp [scFold]
   | succ n ih =>
     rw [scFold_range_succ, ← ih (fun i hi => h i (by (clear * - hi; omega))), h n (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - n; omega)))]
-
 theorem linE_adv (k k' : FK) (a b : Cell) (p : Ptr) : p.adv (lin .E k k' a b p).2 = ⟨p.k, p.e + 1⟩ := by
   simp [Ptr.adv, segsW, Seg.w, Row.w, Row.writes, lin, rowRes]
-
 /-- A loop of an all-`E` template asserts nothing. -/
 theorem loop_noassert {M : Mem} {dims : List Nat} {tpl : List LRow} {p : Ptr} (hA : AllE tpl) :
     SegsAssert M p (loop dims tpl p).2 := by
@@ -467,7 +392,6 @@ theorem loop_noassert {M : Mem} {dims : List Nat} {tpl : List LRow} {p : Ptr} (h
   have hop := (hA _ hmem).2
   unfold Program.RowAssert
   simp only [instAt, mkLoop_row, resRow]
-
 theorem runLoops_noassert {M : Mem} (tplOf : Nat → List LRow) (hA : ∀ i, AllE (tplOf i)) :
     ∀ (ds : List Nat) (i₀ : Nat) (p : Ptr), SegsAssert M p (runLoops tplOf ds i₀ p).2
   | [], _, _ => trivial
@@ -476,17 +400,13 @@ theorem runLoops_noassert {M : Mem} (tplOf : Nat → List LRow) (hA : ∀ i, All
         (loop [d] (tplOf i₀) >>= fun _ => runLoops tplOf ds (i₀ + 2 ^ d)) p := rfl
     rw [happ, assert_bind]
     exact ⟨loop_noassert (hA i₀), runLoops_noassert tplOf hA ds _ _⟩
-
 /-! ## Straight-line gadgets: values and assertions (a Hoare-style spec) -/
-
 /-- **The spec of a gadget**: wherever its rows hold, `P` of its output, and its assertions hold
 iff `A` (a fact about the inputs' values). -/
 def ASpec {α : Type} (c : Ctx) (M : Mem) (g : BM α) (P : α → Prop) (A : Prop) : Prop :=
   ∀ p, SegsHold c M p (g p).2 → P (g p).1 ∧ (SegsAssert M p (g p).2 ↔ A)
-
 section
 variable {c : Ctx} {M : Mem}
-
 theorem aspec_bind {α β : Type} {m : BM α} {f : α → BM β} {P : α → Prop} {Q : β → Prop} {A B : Prop}
     (hm : ASpec c M m P A) (hf : ∀ x, P x → ASpec c M (f x) Q B) : ASpec c M (m >>= f) Q (A ∧ B) := by
   intro p h
@@ -495,24 +415,19 @@ theorem aspec_bind {α β : Type} {m : BM α} {f : α → BM β} {P : α → Pro
   obtain ⟨h3, h4⟩ := hf _ h1 _ h.2
   refine ⟨by rw [bind_apply]; exact h3, ?_⟩
   rw [assert_bind, h2, h4]
-
 theorem aspec_pure {α : Type} {x : α} {P : α → Prop} (h : P x) : ASpec c M (pure x) P True :=
   fun _ _ => ⟨h, iff_of_true trivial trivial⟩
-
 theorem aspec_congr {α : Type} {g : BM α} {P Q : α → Prop} {A B : Prop} (h : ASpec c M g P A)
     (hPQ : ∀ x, P x → Q x) (hAB : A ↔ B) : ASpec c M g Q B :=
   fun p hp => ⟨hPQ _ (h p hp).1, (h p hp).2.trans hAB⟩
-
 theorem aspec_mulAdd (τ : Ty) (a b d : Cell) :
     ASpec c M (mulAdd τ a b d) (fun r => r.val M = a.val M * b.val M + d.val M) True :=
   fun _ h => ⟨mulAdd_spec h, iff_of_true (by simp [mulAdd, rowRes, SegsAssert, Program.RowAssert,
     rowInst]) trivial⟩
-
 theorem aspec_lin (τ : Ty) (k k' : FK) (a b : Cell) :
     ASpec c M (lin τ k k' a b) (fun r => r.val M = a.val M + FE.ofK k * b.val M + FE.ofK k') True :=
   fun _ h => ⟨lin_spec h, iff_of_true (by simp [lin, rowRes, SegsAssert, Program.RowAssert,
     rowInst]) trivial⟩
-
 theorem aspec_assert0 (a g : Cell) :
     ASpec c M (assert0 a g) (fun _ => True) (g.val M * a.val M = 0) := by
   intro p _
@@ -524,7 +439,6 @@ theorem aspec_assert0 (a g : Cell) :
       M.arg (rowInst p ⟨.assert0, .K, [a.addr, g.addr]⟩) 0 = 0 ↔ _
   rw [rowInst_arg, rowInst_arg]
   rfl
-
 /-- In characteristic 2, `a + b = 0` iff `a = b`. -/
 theorem add_eq_zero_iff' (a b : FE) : a + b = 0 ↔ a = b := by
   constructor
@@ -532,7 +446,6 @@ theorem add_eq_zero_iff' (a b : FE) : a + b = 0 ↔ a = b := by
     have := congrArg (· + b) h
     simpa [add_assoc, CharTwo.add_self_eq_zero] using this
   · rintro rfl; exact CharTwo.add_self_eq_zero a
-
 /-- **`assertEq a b gate`**: its assertion is `gate · (a + b) = 0`. -/
 theorem aspec_assertEq (a b g : Cell) :
     ASpec c M (assertEq a b g) (fun _ => True) (g.val M * (a.val M + b.val M) = 0) := by
@@ -540,11 +453,8 @@ theorem aspec_assertEq (a b g : Cell) :
     (fun d hd => aspec_congr (aspec_assert0 d g) (fun _ _ => trivial)
       (B := g.val M * (a.val M + b.val M) = 0) (by rw [hd, ofK_one, ofK_zero, one_mul, add_zero]))
   exact aspec_congr this (fun _ _ => trivial) (by rw [true_and])
-
 /-- With the gate on, `assertEq` is equality. -/
 theorem gate_eq_iff {g : FE} (hg : g = 1) (a b : FE) : g * (a + b) = 0 ↔ a = b := by
   rw [hg, one_mul, add_eq_zero_iff']
-
 end
-
 end Lvm.Loop.Build.QB

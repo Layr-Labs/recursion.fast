@@ -1,11 +1,6 @@
--- New for H6 (shape B): the doubled mini-bus's tables and the per-copy reads-read-seeds fact (SPEC-B v1 §3.4).
--- V checks ONE grand product over both copies' tables; a copy's read can only be matched by a seed carrying the
--- same separator (coordinate 0 of the key), so copy A (`g^3`) reads copy A's seeds and copy B (`g^5`) copy B's.
 import Lvm6NodeMbR
-
 /-!
 # The doubled mini-bus and its split per copy
-
 * `withSep s t`: every key's separator set to `s` (degrees unchanged).
 * `seedArrS P so i q`: `seedArr6` with the stream window at word `so` (P17: `so = 33·2^18`, `QD.streamIdx`).
 * **`mbTBOf PA PB soA soB waA wvA waB wvB`**: copy A's tables (seeds then reads, separator `g^3`), then copy B's
@@ -15,15 +10,10 @@ import Lvm6NodeMbR
 * **`mbRead_seededB`**: at `mbTBOf`, copy `t`'s read rows read copy `t`'s seeds (`t = 0`: `PA`, `soA`, `waA`, `wvA`;
   `t = 1`: `PB`, `soB`, `waB`, `wvB`) — `mbRead_seeded6`'s conclusion per copy, with the copy's stream window.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.MbB
-
 open Lvm Lvm.M3 Lvm.Loop LeanVM.Protocol LeanVM.Parameters Lvm6.Mb Lvm6.Node.Mb
-
 attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
-
 /-- Every key's separator set to `s`. -/
 def withSep (s : FK) (t : Tab) : Tab where
   τ := t.τ
@@ -37,41 +27,29 @@ def withSep (s : FK) (t : Tab) : Tab where
     fun r hr => by
       obtain ⟨r0, h0, rfl⟩ := List.mem_map.mp hr
       exact t.deg.2.2 r0 h0⟩
-
 /-- **Seed array `i`** over block `q`, stream window at word `so`. -/
 def seedArrS (P : MbPar) (so i q : ℕ) : InArr :=
   ⟨.K, mbBlk6, P.sb + 2 ^ mbBlk6 * q, 1, [(false, so + 2 ^ mbBlk6 * q)], (false, fin6 P i), none⟩
-
 /-- The seed tables, stream window at `so`. -/
 def seedTabsS (P : MbPar) (so : ℕ) : List Tab := seedBlocks6.zipIdx.map fun x => (seedArrS P so x.2 x.1).tab
-
 /-- One copy's tables: the seeds (stream window `so`), then the reads. -/
 def mbTOfS (P : MbPar) (so : ℕ) (wa wv : ℕ → ℕ) : List Tab := seedTabsS P so ++ readTabs6 P wa wv
-
 /-- Copy A's separator (`g^3`, P17's `sep .K`). -/
 abbrev sepA : FK := FK.x ^ 3
-
 /-- Copy B's separator (`g^5`). -/
 abbrev sepB : FK := FK.x ^ 5
-
 /-- **Shape B's doubled mini-bus tables** (SPEC-B §3.4): copy A's (separator `g^3`), then copy B's (`g^5`). -/
 def mbTBOf (PA PB : MbPar) (soA soB : ℕ) (waA wvA waB wvB : ℕ → ℕ) : List Tab :=
   (mbTOfS PA soA waA wvA).map (withSep sepA) ++ (mbTOfS PB soB waB wvB).map (withSep sepB)
-
 theorem sepA_ne_sepB : FK.toBF64 sepA ≠ FK.toBF64 sepB := by
   rw [Ne, FK.toBF64_inj]
   decide
-
 /-! ## Generic: a read with separator `s` reads a seed with separator `s` -/
-
 section Gen
-
 variable {L : Lay} {ts : List Tab} {hτ : ∀ t ∈ ts, t.τ ≤ L.μ}
-
 theorem evalV_vec_zero {w : ℕ} (r : Fin w → K) (k : Key) (cnt : CPoly) :
     (evalV r (k.vec w cnt))[0] = FK.toBF64 k.sep := by
   simp [evalV, Key.vec]
-
 theorem mem_readTuples_rowK (L : Lay) (ts : List Tab) (hτ : ∀ t ∈ ts, t.τ ≤ L.μ) (q : Column L.μ) {j : ℕ}
     (hj : j < ts.length) {x : ℕ} (hxj : x < 2 ^ (ts.get ⟨j, hj⟩).τ) {rk : Key × ℕ}
     (hrd : rk ∈ (ts.get ⟨j, hj⟩).reads) :
@@ -80,7 +58,6 @@ theorem mem_readTuples_rowK (L : Lay) (ts : List Tab) (hτ : ∀ t ∈ ts, t.τ 
   refine ⟨⟨_, hj⟩, List.mem_finRange _, _, ⟨_, hrd, rfl⟩, ⟨x, hxj⟩, ?_, rfl⟩
   simp only [M3Instance.executed_eq, List.mem_map, List.mem_finRange, true_and]
   exact ⟨⟨x, by simpa [inst] using hxj⟩, rfl⟩
-
 /-- **A read with separator `s` reads a seed with separator `s`** (generic in the tables): row `x` of a read
 table (address, value columns at `a`, `v`) with separator `s` has the address and value of row `x'` of seed
 array `i` (stream window `so`), whenever every table with an `s`-seed is such a seed array. -/
@@ -145,34 +122,24 @@ theorem mbRead_seededS (P : MbPar) (s : FK) (so : ℕ) (L : Lay) (ts : List Tab)
       rw [hgetS]; rfl
     rw [row_com6 hlay qm qr _ _ ⟨0, hw0⟩ es, row_com6 hlay qm qr _ _ ⟨1, hw1⟩ ec] at h3
     exact h3.symm
-
 end Gen
-
 /-! ## The doubled tables' indices and static facts -/
-
 section Idx
-
 variable (P : MbPar) (so : ℕ) (wa wv : ℕ → ℕ)
-
 theorem seedTabsS_length : (seedTabsS P so).length = seedBlocks6.length := by simp [seedTabsS]
-
 theorem readTabs6_length : (readTabs6 P wa wv).length = capTaus6.length := by simp [readTabs6]
-
 theorem mbTOfS_length : (mbTOfS P so wa wv).length = seedBlocks6.length + capTaus6.length := by
   rw [mbTOfS, List.length_append, seedTabsS_length, readTabs6_length]
-
 theorem mbTOfS_get_seed {i : ℕ} (hi : i < seedBlocks6.length) :
     (mbTOfS P so wa wv)[i]? = some (seedArrS P so i seedBlocks6[i]).tab := by
   rw [mbTOfS, List.getElem?_append_left (by rw [seedTabsS_length]; exact hi)]
   simp [seedTabsS, List.getElem?_zipIdx, hi]
-
 theorem mbTOfS_get_read {k : ℕ} (hk : k < capTaus6.length) :
     (mbTOfS P so wa wv)[seedBlocks6.length + k]? = some (QTyped.readTab capTaus6[k]
       (alignW P capTaus6[k] (wa k)) (alignW P capTaus6[k] (wv k)) (cnt6 P k)) := by
   rw [mbTOfS, List.getElem?_append_right (by rw [seedTabsS_length]; omega), seedTabsS_length,
     Nat.add_sub_cancel_left]
   simp [readTabs6, List.getElem?_zipIdx, hk]
-
 theorem mem_mbTOfS {t : Tab} (ht : t ∈ mbTOfS P so wa wv) :
     (∃ i q, t = (seedArrS P so i q).tab ∧ i < seedBlocks6.length ∧ q ∈ seedBlocks6) ∨
       ∃ τ k, t = QTyped.readTab τ (alignW P τ (wa k)) (alignW P τ (wv k)) (cnt6 P k) ∧ τ ∈ capTaus6 ∧
@@ -186,7 +153,6 @@ theorem mem_mbTOfS {t : Tab} (ht : t ∈ mbTOfS P so wa wv) :
     have hk := List.snd_lt_of_mem_zipIdx hx
     rw [Nat.add_zero] at hk
     exact Or.inr ⟨_, _, rfl, List.fst_mem_of_mem_zipIdx hx, hk⟩
-
 /-- In one copy, a table with a seed is a seed array (at its own index). -/
 theorem mbTOfS_seed_tab {j : ℕ} (hj : j < (mbTOfS P so wa wv).length)
     (hs : ((mbTOfS P so wa wv)[j]'hj).seeds ≠ []) :
@@ -204,15 +170,12 @@ theorem mbTOfS_seed_tab {j : ℕ} (hj : j < (mbTOfS P so wa wv).length)
     apply hs
     rw [Option.some.inj e]
     rfl
-
 theorem nReads_withSep (s : FK) (ts : List Tab) : nReads (ts.map (withSep s)) = nReads ts := by
   simp only [nReads, List.map_map]
   congr 1
   exact List.map_congr_left fun t _ => by simp [withSep]
-
 theorem nReads_append (l₁ l₂ : List Tab) : nReads (l₁ ++ l₂) = nReads l₁ + nReads l₂ := by
   simp [nReads, List.map_append, List.sum_append]
-
 theorem nReads_mbTOfS : nReads (mbTOfS P so wa wv) = 1152 := by
   have hs : ((seedTabsS P so).map fun t ↦ t.reads.length * 2 ^ t.τ) = List.replicate seedBlocks6.length 0 := by
     simp only [seedTabsS, List.map_map]
@@ -227,7 +190,6 @@ theorem nReads_mbTOfS : nReads (mbTOfS P so wa wv) = 1152 := by
     exact List.map_congr_left fun x _ => by simp [QTyped.readTab]
   rw [nReads, mbTOfS, List.map_append, List.sum_append, hs, hr, mbStatic6.readLeaves, sum_replicate_zero,
     Nat.zero_add]
-
 theorem mbTOfS_reads_in : ∀ t ∈ mbTOfS P so wa wv, ∀ r ∈ t.reads, r.2 < t.w := by
   intro t ht r hr
   rcases mem_mbTOfS P so wa wv ht with ⟨i, q, rfl, -, -⟩ | ⟨τ, k, rfl, -, -⟩
@@ -236,50 +198,38 @@ theorem mbTOfS_reads_in : ∀ t ∈ mbTOfS P so wa wv, ∀ r ∈ t.reads, r.2 < 
     subst hr
     simp only [Tab.w, QTyped.readTab, List.length_cons, List.length_nil]
     omega
-
 end Idx
-
 section Doubled
-
 variable (PA PB : MbPar) (soA soB : ℕ) (waA wvA waB wvB : ℕ → ℕ)
-
 /-- Copy A's table count (seeds and reads). -/
 abbrev nTA : ℕ := seedBlocks6.length + capTaus6.length
-
 theorem nTA_eq : nTA = seedBlocks6.length + capTaus6.length := rfl
-
 theorem mbTBOf_length : (mbTBOf PA PB soA soB waA wvA waB wvB).length = nTA + nTA := by
   simp only [mbTBOf, List.length_append, List.length_map, mbTOfS_length]
-
 theorem mbTBOf_nReads : nReads (mbTBOf PA PB soA soB waA wvA waB wvB) = 2304 := by
   rw [mbTBOf, nReads_append, nReads_withSep, nReads_withSep, nReads_mbTOfS, nReads_mbTOfS]
-
 theorem mbTBOf_reads_in : ∀ t ∈ mbTBOf PA PB soA soB waA wvA waB wvB, ∀ r ∈ t.reads, r.2 < t.w := by
   intro t ht r hr
   rcases List.mem_append.mp ht with h | h <;> obtain ⟨t0, h0, rfl⟩ := List.mem_map.mp h <;>
     obtain ⟨r0, hr0, rfl⟩ := List.mem_map.mp hr
   · exact mbTOfS_reads_in PA soA waA wvA t0 h0 r0 hr0
   · exact mbTOfS_reads_in PB soB waB wvB t0 h0 r0 hr0
-
 theorem mbTBOf_get_readA {k : ℕ} (hk : k < capTaus6.length) :
     (mbTBOf PA PB soA soB waA wvA waB wvB)[seedBlocks6.length + k]? = some (withSep sepA (QTyped.readTab
       capTaus6[k] (alignW PA capTaus6[k] (waA k)) (alignW PA capTaus6[k] (wvA k)) (cnt6 PA k))) := by
   rw [mbTBOf, List.getElem?_append_left (by rw [List.length_map, mbTOfS_length]; have := nTA_eq; omega), List.getElem?_map,
     mbTOfS_get_read PA soA waA wvA hk]
   rfl
-
 theorem mbTBOf_get_readB {k : ℕ} (hk : k < capTaus6.length) :
     (mbTBOf PA PB soA soB waA wvA waB wvB)[nTA + (seedBlocks6.length + k)]? = some (withSep sepB (QTyped.readTab
       capTaus6[k] (alignW PB capTaus6[k] (waB k)) (alignW PB capTaus6[k] (wvB k)) (cnt6 PB k))) := by
   rw [mbTBOf, List.getElem?_append_right (by rw [List.length_map, mbTOfS_length]; have := nTA_eq; omega), List.length_map,
     mbTOfS_length, Nat.add_sub_cancel_left, List.getElem?_map, mbTOfS_get_read PB soB waB wvB hk]
   rfl
-
 theorem seeds_withSep (s : FK) (t : Tab) : ∀ sd ∈ (withSep s t).seeds, sd.1.sep = s := by
   intro sd hsd
   obtain ⟨r0, -, rfl⟩ := List.mem_map.mp hsd
   rfl
-
 /-- Copy A's seeds: a table of the doubled list with a `g^3` seed is copy A's seed array at its index. -/
 theorem mbTBOf_seedA : ∀ {j : ℕ} (hj : j < (mbTBOf PA PB soA soB waA wvA waB wvB).length),
     ∀ sd ∈ ((mbTBOf PA PB soA soB waA wvA waB wvB)[j]'hj).seeds, FK.toBF64 sd.1.sep = FK.toBF64 sepA →
@@ -308,7 +258,6 @@ theorem mbTBOf_seedA : ∀ {j : ℕ} (hj : j < (mbTBOf PA PB soA soB waA wvA waB
     rw [e] at hsd
     rw [seeds_withSep _ _ sd hsd] at hsep
     exact sepA_ne_sepB hsep.symm
-
 /-- Copy B's seeds: a table of the doubled list with a `g^5` seed is copy B's seed array. -/
 theorem mbTBOf_seedB : ∀ {j : ℕ} (hj : j < (mbTBOf PA PB soA soB waA wvA waB wvB).length),
     ∀ sd ∈ ((mbTBOf PA PB soA soB waA wvA waB wvB)[j]'hj).seeds, FK.toBF64 sd.1.sep = FK.toBF64 sepB →
@@ -338,7 +287,6 @@ theorem mbTBOf_seedB : ∀ {j : ℕ} (hj : j < (mbTBOf PA PB soA soB waA wvA waB
       intro hn; simp [withSep, hn] at hsd
     obtain ⟨hi, ht⟩ := mbTOfS_seed_tab PB soB waB wvB _ hs0
     exact ⟨j - nTA, hi, by rw [ht]⟩
-
 /-- **The doubled mini-bus split, copy A**: on a stack where the doubled relation holds, copy A's read row `x` of
 cap read table `k` reads a copy-A seed row (stream window `soA`). -/
 theorem mbRead_seededBA (L : Lay) (hτ : ∀ t ∈ mbTBOf PA PB soA soB waA wvA waB wvB, t.τ ≤ L.μ)
@@ -353,7 +301,6 @@ theorem mbRead_seededBA (L : Lay) (hτ : ∀ t ∈ mbTBOf PA PB soA soB waA wvA 
   mbRead_seededS PA sepA soA L _ hτ qm qr hlay hM (mbTBOf_get_readA PA PB soA soB waA wvA waB wvB hk) hx
     (mbTBOf_reads_in PA PB soA soB waA wvA waB wvB)
     (by rw [mbTBOf_nReads]; decide) (mbTBOf_seedA PA PB soA soB waA wvA waB wvB)
-
 /-- **The doubled mini-bus split, copy B**: copy B's read rows read copy-B seed rows (stream window `soB`). -/
 theorem mbRead_seededBB (L : Lay) (hτ : ∀ t ∈ mbTBOf PA PB soA soB waA wvA waB wvB, t.τ ≤ L.μ)
     (qm : Column L.nuMain) (qr : Column L.nuRec) (hlay : LayOk L (mbTBOf PA PB soA soB waA wvA waB wvB))
@@ -367,7 +314,5 @@ theorem mbRead_seededBB (L : Lay) (hτ : ∀ t ∈ mbTBOf PA PB soA soB waA wvA 
   mbRead_seededS PB sepB soB L _ hτ qm qr hlay hM (mbTBOf_get_readB PA PB soA soB waA wvA waB wvB hk) hx
     (mbTBOf_reads_in PA PB soA soB waA wvA waB wvB)
     (by rw [mbTBOf_nReads]; decide) (mbTBOf_seedB PA PB soA soB waA wvA waB wvB)
-
 end Doubled
-
 end Lvm6.MbB

@@ -1,15 +1,10 @@
--- lvm6 X3 (extractor): `chain6_spec`, the accepting replay's challenges are the scan's chain (FORMAT6 v2.5.2,
--- seed `a₀ ‖ HDR`). New: an induction over V1's walk (`Lvm6VSpec.PS`), item by item, against `msgsAux`.
 import Lvm6XChainSpec
-
 /-!
 # The replay follows the chain
-
 The replay `trun` of V1's program walks the schedule from the seed's answer. The invariant `RS` at chain
 position `p`, π offset `o`, buffer of `b` bytes: the body is `π.drop o`, the buffer `π[o − b, o)`, the state is
 `fmAns … p`, and the history's challenges are the chain's answers at positions `2 … p`. A draw then asks
 `fsQ6 (p + 1)` exactly when the next message is `(o − b, b)`, which is what `msgsAux` lists.
-
 * **`walkOK`**: the static facts the induction uses (caps committed in order with V1's cap widths, every opening
   with an empty buffer, as many positions as openings, the occupied words of `occL`); **`walkOK_P18`** (in `Lvm6P18Park` since INT11).
 * **`trun_*`**: one step of the replay; **`openAll_rest`**: an accepted opening consumes
@@ -17,16 +12,11 @@ position `p`, π offset `o`, buffer of `b` bytes: the body is `π.drop o`, the b
 * **`draw_step`**, **`lanes_step`**, **`draws_step`**, **`posRest_step`**, **`item_step`**, **`walk_run`**.
 * **`chain6_spec_of`** (`walkOK` → `Chain6Spec`), **`chain6_spec : Chain6Spec P18`** (in `Lvm6P18Park` since INT11).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm.FS
 open LeanVM.Protocol.Compile (Ev VerifierProgram)
-
 /-! ## The static facts -/
-
 /-- **The walk's static facts**, the items from `nc` committed caps, `pl` positions held, a buffer of `b` bytes:
 `cap i` is the `nc`-th cap and its width is V1's (`capOfL`), `open i` has an empty buffer, `t` positions and
 V1's occupied words (`occL`). -/
@@ -45,22 +35,16 @@ def walkOK (L : List V.Lev) : List V.Item → ℕ → ℕ → ℕ → Bool
   | .open i :: r, nc, pl, b =>
     b == 0 && pl == (L.getD i default).t &&
       V.occL L (L.getD i default).ht (L.getD i default).wd == (L.getD i default).oc && walkOK L r nc pl b
-
 /-! ## One step of the replay -/
-
 section Trun
-
 variable (S : Scheme) (L : Log)
-
 theorem trun_ret {b : Bool} {st : Digest} {buf : List UInt8} {caps : List CapI} {body : List UInt8}
     {h H : List Ev} (hT : S.trun L (.ret b) st buf caps body h = some (true, H)) : H = h := by
   simp only [Scheme.trun, Option.some.injEq, Prod.mk.injEq] at hT
   exact hT.2.symm
-
 theorem trun_fail {st : Digest} {buf : List UInt8} {caps : List CapI} {body : List UInt8} {h H : List Ev}
     (hT : S.trun L .fail st buf caps body h = some (true, H)) : False := by
   simp [Scheme.trun] at hT
-
 theorem trun_read {k : _} {st : Digest} {buf : List UInt8}
     {caps : List CapI} {body : List UInt8} {h H : List Ev}
     (hT : S.trun L (.read k) st buf caps body h = some (true, H)) :
@@ -70,7 +54,6 @@ theorem trun_read {k : _} {st : Digest} {buf : List UInt8}
   split_ifs at hT with h1
   · simp at hT
   · exact hT
-
 theorem trun_sample {k : _} {st : Digest} {buf : List UInt8}
     {caps : List CapI} {body : List UInt8} {h H : List Ev}
     (hT : S.trun L (.sample k) st buf caps body h = some (true, H)) :
@@ -82,7 +65,6 @@ theorem trun_sample {k : _} {st : Digest} {buf : List UInt8}
     | none => rw [hf] at hT; simp at hT
     | some e => rw [hf, Option.bind_some] at hT; exact ⟨e, rfl, hT⟩
   · simp at hT
-
 theorem trun_commit {ht w : ℕ} {k : VerifierProgram Bool} {st : Digest} {buf : List UInt8}
     {caps : List CapI} {body : List UInt8} {h H : List Ev}
     (hT : S.trun L (.commit ht w k) st buf caps body h = some (true, H)) :
@@ -92,7 +74,6 @@ theorem trun_commit {ht w : ℕ} {k : VerifierProgram Bool} {st : Digest} {buf :
   split_ifs at hT with h1
   · simp at hT
   · exact hT
-
 theorem trun_query {i : ℕ} {ps : List ℕ} {k : _}
     {st : Digest} {buf : List UInt8} {caps : List CapI} {body : List UInt8} {h H : List Ev}
     (hT : S.trun L (.query i ps k) st buf caps body h = some (true, H)) :
@@ -111,7 +92,6 @@ theorem trun_query {i : ℕ} {ps : List ℕ} {k : _}
           false_and] at hT
       · simp only [ho, Option.bind_some] at hT
         exact ⟨ci, rows, rest, rfl, ho, hT⟩
-
 /-- A climb consumes `32` bytes a level. -/
 theorem climb_rest : ∀ (n : ℕ) (d : Digest) (q : ℕ) (body : List UInt8) (top : Digest) (rest : List UInt8),
     (Scheme.climb n d q body).runLog L = some (some (top, rest)) → rest = body.drop (32 * n) := by
@@ -127,15 +107,13 @@ theorem climb_rest : ∀ (n : ℕ) (d : Digest) (q : ℕ) (body : List UInt8) (t
     by_cases hl : body.length < 32
     · rw [if_pos hl] at h; simp [OProg.runLog] at h
     · rw [if_neg hl, OProg.runLog] at h
-      cases hf : L.find? (fun e => decide (e.1 = toQ (if q % 2 = 0 then d.toList ++ body.take 32
-          else body.take 32 ++ d.toList))) with
+      cases hf : L.find? (fun e => decide (e.1 = pathQuery d (dg body) (q % 2))) with
       | none => rw [hf] at h; simp at h
       | some e =>
         rw [hf, Option.bind_some] at h
         rw [ih _ _ _ _ _ h, List.drop_drop]
         congr 1
         ring
-
 /-- An accepted opening of one position consumes the leaf and the path. -/
 theorem openOne_rest (ci : CapI) (p : ℕ) (body rest : List UInt8) (row : List LeanVM.Parameters.K)
     (h : (S.openOne ci p body).runLog L = some (some (row, rest))) :
@@ -162,7 +140,6 @@ theorem openOne_rest (ci : CapI) (p : ℕ) (body rest : List UInt8) (row : List 
             rw [← h.2, hr, List.drop_drop]
           · rw [if_neg hcap] at h
             simp at h
-
 /-- **An accepted opening consumes `|ps| · (lb + 32 · (ht − lv))` bytes.** -/
 theorem openAll_rest (ci : CapI) : ∀ (ps : List ℕ) (body rest : List UInt8) (rows : List (List LeanVM.Parameters.K)),
     (S.openAll ci ps body).runLog L = some (some (rows, rest)) →
@@ -196,114 +173,77 @@ theorem openAll_rest (ci : CapI) : ∀ (ps : List ℕ) (body rest : List UInt8) 
               List.length_cons]
             congr 1
             ring
-
 end Trun
-
 /-! ## The specification's steps, unfolded -/
-
 section PSeq
-
 variable {L : List V.Lev} {ps : List ℕ} {acc : List V.Val} {K : V.Kt}
-
 theorem ps_rd (w : ℕ) : V.PS.rd w ps acc K = .read fun x => K ps (.e x :: acc) := rfl
-
 theorem ps_draw (chk : ℕ → Bool) (upd : List ℕ → ℕ → List ℕ) :
     V.PS.draw chk upd ps acc K = .sample fun c =>
       if chk (LeanVM.Protocol.Verifier.eToNat c) then K (upd ps (LeanVM.Protocol.Verifier.eToNat c)) (.c c :: acc)
       else .fail := rfl
-
 theorem ps_rep_succ (f : V.St) (m : ℕ) :
     V.PS.rep f (m + 1) ps acc K = f ps acc (fun ps' acc' => V.PS.rep f m ps' acc' K) := rfl
-
 theorem ps_posRest_cons (ht c : ℕ) (cs : List ℕ) :
     V.PS.posRest ht (c :: cs) ps acc K =
       V.PS.draw V.tt (V.addPs ht c) ps acc (fun ps' acc' => V.PS.posRest ht cs ps' acc' K) := rfl
-
 theorem ps_walk_nil : V.PS.walk L [] ps acc K = K ps acc := rfl
-
 theorem ps_walk_cons (it : V.Item) (r : List V.Item) :
     V.PS.walk L (it :: r) ps acc K = V.PS.item L it ps acc (fun ps' acc' => V.PS.walk L r ps' acc' K) := rfl
-
 theorem ps_item_E (k : ℕ) : V.PS.item L (.E k) = V.PS.rep (V.PS.rd 16) k := rfl
-
 theorem ps_item_K (k : ℕ) : V.PS.item L (.K k) = V.PS.rep (V.PS.rd 8) k := rfl
-
 theorem ps_item_cap (i : ℕ) :
     V.PS.item L (.cap i) ps acc K =
       .commit (L.getD i default).ht (L.getD i default).wd (K ps (.cap (L.getD i default).ht (L.getD i default).wd :: acc)) :=
     rfl
-
 theorem ps_item_G (g : ℕ) :
     V.PS.item L (.G g) ps acc K = V.PS.rd 8 ps acc (fun ps' acc' => V.PS.draw (V.pw g) V.keepPs ps' acc' K) := rfl
-
 theorem ps_item_D (k : ℕ) : V.PS.item L (.D k) = V.PS.rep (V.PS.draw V.tt V.keepPs) k := rfl
-
 theorem ps_item_B : V.PS.item L .B = V.PS.draw V.tt V.keepPs := rfl
-
 theorem ps_item_pos (i g : ℕ) :
     V.PS.item L (.pos i g) ps acc K = V.PS.rd 8 [] acc (fun ps' acc' =>
       V.PS.draw (V.pw g) (V.addPs (L.getD i default).ht ((L.getD i default).cnts.headD 0)) ps' acc'
         (fun ps'' acc'' => V.PS.posRest (L.getD i default).ht (L.getD i default).cnts.tail ps'' acc'' K)) := rfl
-
 theorem ps_item_open (i : ℕ) :
     V.PS.item L (.open i) ps acc K = .query i ps (fun rows => K ps (.rows i ps rows :: acc)) := rfl
-
 end PSeq
-
 /-! ## Read widths (V1 `ce6ea3e0`: `rd w`, `rw = rwOf sched`) -/
-
 theorem nReads_read (h : List Ev) (x : _) : nReads (h ++ [.read x]) = nReads h + 1 := by
   simp [nReads, List.countP_append]
-
 theorem nReads_sample (h : List Ev) (c : _) : nReads (h ++ [.sample c]) = nReads h := by
   simp [nReads, List.countP_append]
-
 theorem nReads_commit (h : List Ev) (ht w : ℕ) (W : _) : nReads (h ++ [.commit ht w W]) = nReads h := by
   simp [nReads, List.countP_append]
-
 theorem nReads_query (h : List Ev) (rows : _) : nReads (h ++ [.query rows]) = nReads h := by
   simp [nReads, List.countP_append]
-
 /-- **The widths of the reads still to come** are `ws`: the scheme's width of read `nReads h + j` is `ws[j]`. -/
 def RdW (S : Scheme) (h : List Ev) (ws : List ℕ) : Prop := ∀ j, S.rw (nReads h + j) = ws.getD j 8
-
 theorem RdW.head {S : Scheme} {h : List Ev} {w : ℕ} {ws : List ℕ} (hW : RdW S h (w :: ws)) :
     S.rw (nReads h) = w := by simpa using hW 0
-
 theorem RdW.read {S : Scheme} {h : List Ev} {w : ℕ} {ws : List ℕ} (hW : RdW S h (w :: ws)) (x : _) :
     RdW S (h ++ [.read x]) ws := fun j => by
   have e := hW (j + 1)
   rw [nReads_read, show nReads h + 1 + j = nReads h + (j + 1) by omega, e]; simp
-
 theorem RdW.congr {S : Scheme} {h h' : List Ev} {ws : List ℕ} (hW : RdW S h ws) (he : nReads h' = nReads h) :
     RdW S h' ws := fun j => by rw [he]; exact hW j
-
 theorem flatten_replicate_single (k a : ℕ) : (List.replicate k [a]).flatten = List.replicate k a := by
   induction k with
   | zero => rfl
   | succ k ih => rw [List.replicate_succ, List.flatten_cons, ih]; rfl
-
 /-! ## The invariant -/
-
 theorem samples_read (h : List Ev) (x : _) : samples (h ++ [.read x]) = samples h := by
   simp [samples]
-
 theorem samples_commit (h : List Ev) (ht w : ℕ) (W : _) :
     samples (h ++ [.commit ht w W]) = samples h := by
   simp [samples]
-
 theorem samples_query (h : List Ev) (rows : _) :
     samples (h ++ [.query rows]) = samples h := by
   simp [samples]
-
 theorem samples_sample (h : List Ev) (c : _) :
     samples (h ++ [.sample c]) = samples h ++ [c] := by
   simp [samples]
-
 section Inv
-
 variable (sh : Shape) (π : Proof) (L : Log)
-
 /-- **The replay's invariant** at chain position `p`, π offset `o`, a buffer of `b` bytes. -/
 structure RS (p o b : ℕ) (st : Digest) (buf body : List UInt8) (h : List Ev) : Prop where
   body : body = π.data.toList.drop o
@@ -313,14 +253,11 @@ structure RS (p o b : ℕ) (st : Digest) (buf body : List UInt8) (h : List Ev) :
   len : (samples h).length + 1 = p
   hist : ∀ j (hj : j < (samples h).length),
     ∃ a, fmAns (fsQ6 sh π) zeroDL L (j + 2) = some a ∧ (samples h)[j] = Lvm.FS.chalOf a
-
 /-- The caps committed so far have their levels' shapes. -/
 def CapsOK (Lv : List V.Lev) (caps : List CapI) : Prop :=
   ∀ k (hk : k < caps.length), caps[k].ht = (Lv.getD k default).ht ∧ caps[k].wd = (Lv.getD k default).wd ∧
     caps[k].lv = (Lv.getD k default).lv
-
 variable {sh π L}
-
 /-- Absorbing `n` body bytes. -/
 theorem RS.absorb {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h : List Ev}
     (hR : RS sh π L p o b st buf body h) (n : ℕ) (h' : List Ev) (hs : samples h' = samples h) :
@@ -329,7 +266,6 @@ theorem RS.absorb {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h : List 
   refine ⟨by rw [e1, List.drop_drop], ?_, by omega, e4, by rw [hs]; exact e5, by rw [hs]; exact e6⟩
   rw [e2, e1, show o + n - (b + n) = o - b by omega, List.take_add, List.drop_drop,
     show o - b + b = o by omega]
-
 theorem msgs_cons {p : ℕ} {m : ℕ × ℕ} {M : List (ℕ × ℕ)} (hm : (msgs6 sh).drop p = m :: M) :
     msg6 sh (p + 1) = m ∧ (msgs6 sh).drop (p + 1) = M := by
   constructor
@@ -337,7 +273,6 @@ theorem msgs_cons {p : ℕ} {m : ℕ × ℕ} {M : List (ℕ × ℕ)} (hm : (msgs
     simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at h0
     rw [msg6, show p + 1 - 1 = p by omega, List.getD_eq_getElem?_getD, h0] <;> rfl
   · rw [← List.drop_drop, hm] <;> rfl
-
 theorem fsQ6_msg {p u n : ℕ} (hm : msg6 sh (p + 1) = (u, n)) (a : Digest) :
     fsQ6 sh π (p + 1) a = toQ (a.toList ++ (π.data.toList.drop u).take n) := by
   rw [fsQ6, if_neg (by omega), hm]
@@ -345,13 +280,10 @@ theorem fsQ6_msg {p u n : ℕ} (hm : msg6 sh (p + 1) = (u, n)) (a : Digest) :
   simp only [ByteArray.data_append, ByteArray.data_extract, toQ, digestBytes]
   apply Array.ext'
   simp [Array.toList_append, Array.toList_extract, List.extract_eq_take_drop] <;> rfl
-
 /-- The specified scheme at a shape. -/
 abbrev S6 (sh : Shape) (vk : Digest) (dec : List UInt8 → List V.Val → Bool) : Scheme :=
   V.scheme6V (toV sh) vk dec
-
 variable {vk : Digest} {dec : List UInt8 → List V.Val → Bool}
-
 /-- **A draw** at a buffer `π[o − b, o)`: it asks `fsQ6 (p + 1)`, the chain's next query. -/
 theorem draw_step {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h H : List Ev} {caps : List CapI}
     {chk : ℕ → Bool} {upd : List ℕ → ℕ → List ℕ} {ps : List ℕ} {acc : List V.Val} {K : V.Kt}
@@ -382,7 +314,6 @@ theorem draw_step {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h H : Lis
         rfl
   · simp only [hc, ↓reduceIte] at hT'
     exact (trun_fail _ _ hT').elim
-
 /-- **`m` reads of `w` bytes**: `w·m` bytes absorbed. -/
 theorem rds_step {p : ℕ} {caps : List CapI} {ps : List ℕ} {K : V.Kt} {H : List Ev} (w : ℕ) {ws : List ℕ} :
     ∀ (m : ℕ) {o b : ℕ} {st : Digest} {buf body : List UInt8} {h : List Ev} {acc : List V.Val},
@@ -401,7 +332,6 @@ theorem rds_step {p : ℕ} {caps : List CapI} {ps : List ℕ} {K : V.Kt} {H : Li
     refine ⟨acc', buf', body', h', ?_, hW'', hT''⟩
     rw [show o + w * (m + 1) = o + w + w * m by ring, show b + w * (m + 1) = b + w + w * m by ring]
     exact hR''
-
 /-- **`k` draws** on an empty buffer. -/
 theorem draws_step {o : ℕ} {body : List UInt8} {caps : List CapI} {ps : List ℕ} {K : V.Kt} {H : List Ev}
     {M : List (ℕ × ℕ)} :
@@ -419,10 +349,8 @@ theorem draws_step {o : ℕ} {body : List UInt8} {caps : List CapI} {ps : List �
     refine ⟨st'', h'', acc'', ?_, hn''.trans hn', ?_, hT''⟩
     · rw [show p + (k + 1) = p + 1 + k by ring]; exact hR''
     · rw [show p + (k + 1) = p + 1 + k by ring]; exact hm''
-
 theorem length_posList (ht cnt N : ℕ) : (V.posList ht cnt N).length = cnt := by
   simp [V.posList]
-
 /-- **A level's further draws**: one per count, each adding its positions. -/
 theorem posRest_step {o : ℕ} {body : List UInt8} {caps : List CapI} {K : V.Kt} {H : List Ev}
     {M : List (ℕ × ℕ)} (ht : ℕ) :
@@ -442,13 +370,10 @@ theorem posRest_step {o : ℕ} {body : List UInt8} {caps : List CapI} {K : V.Kt}
     · rw [List.length_cons, show p + (cs.length + 1) = p + 1 + cs.length by ring]; exact hR''
     · rw [List.length_cons, show p + (cs.length + 1) = p + 1 + cs.length by ring]; exact hm''
     · simp only [hl'', V.addPs, List.length_append, length_posList, List.sum_cons] <;> omega
-
 theorem headD_add_sum_tail (l : List ℕ) : l.headD 0 + l.tail.sum = l.sum := by
   cases l <;> simp
-
 theorem length_cnts (l : V.Lev) : l.cnts.length = l.draws := by
   simp [V.Lev.cnts]
-
 /-- **One item** of the schedule. -/
 theorem item_step (it : V.Item) (r : List V.Item) {p o b : ℕ} {st : Digest} {buf body : List UInt8}
     {h H : List Ev} {caps : List CapI} {ps : List ℕ} {acc : List V.Val} {K : V.Kt}
@@ -562,7 +487,6 @@ theorem item_step (it : V.Item) (r : List V.Item) {p o b : ℕ} {st : Digest} {b
     · rw [hbuf]; simp
     · rw [samples_query]; exact hR.len
     · rw [samples_query]; exact hR.hist
-
 /-- **The walk**: along an accepting replay, the history's challenges are the chain's. -/
 theorem walk_run (x : List UInt8) :
     ∀ (s : List V.Item) {p o b : ℕ} {st : Digest} {buf body : List UInt8} {h H : List Ev} {caps : List CapI}
@@ -583,9 +507,7 @@ theorem walk_run (x : List UInt8) :
     obtain ⟨p', o', b', st', buf', body', h', caps', ps', acc', hR', hW', hC', hok', hm', hT'⟩ :=
       item_step it r hR hC hok hm hW hT
     exact walk_run x r hR' hC' hok' hm' hW' hT'
-
 end Inv
-
 /-- **`chain6_spec` at a shape** whose walk has the static facts. -/
 theorem chain6_spec_of (sh : Shape) (hw : walkOK sh.levs (sched6 sh) 0 0 0 = true) : Chain6Spec sh := by
   intro vk dec π L x body a₁ H hh h1 hT j hj _
@@ -602,5 +524,4 @@ theorem chain6_spec_of (sh : Shape) (hw : walkOK sh.levs (sched6 sh) 0 0 0 = tru
     ⟨hb, by simp, Nat.zero_le _, h1, rfl, fun j hj => absurd hj (by simp [samples])⟩
   exact walk_run (vk := vk) (dec := dec) x (sched6 sh) (caps := []) (ps := []) (acc := []) hR
     (fun k hk => absurd hk (by simp)) hw rfl (fun j => by simp [nReads]; rfl) hT j hj
-
 end Lvm6.X

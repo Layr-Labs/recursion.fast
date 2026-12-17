@@ -1,45 +1,43 @@
--- New for H6 (shape B, helper L1e): the OOD pair of a shape-B history. Shape B's §6.1 reads `M = 23` coordinates
--- (`G(18) D(22)`: 23 draws), so its OOD value sits at offset 26 after the commitment (P17's `claim0`, 24 draws,
--- reads it at offset 27). Imports only `Lvm6WhirIface`, so the seam module `Lvm6WOBOpen` can use it.
 import Lvm6WhirIface
-
 /-!
 # The OOD pair at shape B
-
-* `oodZB h` (the 23 draws after the commitment, its bind and the nonce), `oodYB h` (the read after them),
-  **`claim0B h = (eqPt z₀, y₀)`**, **`HasOodB h`** (the 27 events of §6.1 are in), `HasOodB.append`,
-  **`claim0B_append`**, `firstCommit_pre` (a commit-free prefix shifts the position).
+* `oodZB h` (the first 23 draws after the commitment, its bind and the nonce), `oodZB1 h` (the next 23),
+  `oodYB h`, `oodYB1 h` (the two reads after them), **`claim0B h = (eqPt z₀, y₀)`**,
+  **`claim1B h = (eqPt z₀', y₀')`**, **`HasOodB h`** (the 51 events of §6.1 are in), `HasOodB.append`,
+  **`claim0B_append`**, **`claim1B_append`**, `firstCommit_pre` (a commit-free prefix shifts the position).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile
-
-/-- The shape-B OOD point: the 23 draws after the commitment, its bind and the nonce. -/
-def oodZB (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 23).map evVal
-
-/-- The shape-B OOD value: the read after the point. -/
-def oodYB (h : List Ev) : E2 := (h[firstCommit h + 26]?.map evVal).getD 0
-
-/-- **Claim 0 of a shape-B history**: `q̃(z₀) = y₀` on 23 variables. -/
+/-- The first shape-B OOD point: the first 22 draws after the commitment, its bind and the nonce. -/
+def oodZB (h : List Ev) : List E2 := ((h.drop (firstCommit h + 3)).take 22).map evVal
+/-- The second shape-B OOD point: the next 22 draws of the same group. -/
+def oodZB1 (h : List Ev) : List E2 := ((h.drop (firstCommit h + 25)).take 22).map evVal
+/-- The first shape-B OOD value: the first read after the group. -/
+def oodYB (h : List Ev) : E2 := (h[firstCommit h + 47]?.map evVal).getD 0
+/-- The second shape-B OOD value: the second read after the group. -/
+def oodYB1 (h : List Ev) : E2 := (h[firstCommit h + 48]?.map evVal).getD 0
+/-- **Claim 0 of a shape-B history**: `q̃(z₀) = y₀` on 22 variables. -/
 def claim0B (h : List Ev) : StackClaim6 := (fun pt ↦ eqPt (oodZB h) pt, oodYB h)
-
-/-- The shape-B history holds its OOD answer (§6.1's 27 events). -/
-def HasOodB (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 27 ≤ h.length
-
+/-- **Claim 1 of a shape-B history**: `q̃(z₀') = y₀'` on 22 variables. -/
+def claim1B (h : List Ev) : StackClaim6 := (fun pt ↦ eqPt (oodZB1 h) pt, oodYB1 h)
+/-- The shape-B history holds its OOD answers (§6.1's 49 events). -/
+def HasOodB (h : List Ev) : Prop := commits h ≠ [] ∧ firstCommit h + 49 ≤ h.length
 theorem HasOodB.append {h : List Ev} (hp : HasOodB h) (l : List Ev) : HasOodB (h ++ l) :=
   ⟨by rw [commits_app]; exact fun he ↦ hp.1 (List.append_eq_nil_iff.mp he).1, by
     rw [firstCommit_append l hp.1, List.length_append]; have := hp.2; omega⟩
-
 theorem claim0B_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : claim0B (h ++ l) = claim0B h := by
   have hf := firstCommit_append l hp.1
   have hl := hp.2
   unfold claim0B oodZB oodYB
   rw [hf, List.getElem?_append_left (by omega), List.drop_append_of_le_length (by omega),
     List.take_append_of_le_length (by simp; omega)]
-
+theorem claim1B_append {h : List Ev} (hp : HasOodB h) (l : List Ev) : claim1B (h ++ l) = claim1B h := by
+  have hf := firstCommit_append l hp.1
+  have hl := hp.2
+  unfold claim1B oodZB1 oodYB1
+  rw [hf, List.getElem?_append_left (by omega), List.drop_append_of_le_length (by omega),
+    List.take_append_of_le_length (by simp; omega)]
 /-- A commit-free prefix shifts the first commitment. -/
 theorem firstCommit_pre : ∀ {p : List Ev} (l : List Ev), commits p = [] →
     firstCommit (p ++ l) = p.length + firstCommit l
@@ -57,5 +55,4 @@ theorem firstCommit_pre : ∀ {p : List Ev} (l : List Ev), commits p = [] →
   | Ev.query _ :: es, l, hc => by
     simp only [List.cons_append, firstCommit, List.length_cons]
     rw [firstCommit_pre l (by simpa [commits] using hc)]; omega
-
 end Lvm6.Whir

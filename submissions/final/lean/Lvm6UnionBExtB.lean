@@ -1,47 +1,31 @@
--- New for H6 (L2, shape B): the version-3 extraction obligation `extB` of `ObligB`, discharged for the final extractor
--- `EXU3 (accV (VScU3 VSB)) DD decG (decBOf frontIRB descBc)` from (i) shape B's certificate's extraction map being
--- `witOfB (hdrView P17B x) (pick6 IDB h)`, (ii) its program following B's operations, (iii) its header check pinning
--- the key, and (iv) the B opening facts on available version-3 logs (pinned history, a tied multiaffine claim, `GWB`)
--- — the parts L1's certificate provides. The length of an accepted shape-B proof (`lenB`, 131,784 bytes) and the
--- header words on the tape are proved here.
 import Lvm6XBClose
 import Lvm6UnionBCert
-
 /-!
 # Version-3 extraction
-
 * `opB_PB` (kernel), **`lenB`**: an accepted `schemeBU` proof of a version-3 header following B's operations has
   `pzB` bytes.
 * `Ex_hdrB`, **`hdrTapeB`**: the replayed header's fields are on the tape.
 * **`extB_of`**: `extB` for `EXU3 … (decBOf frontIRB descBc)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.X (HdrTape DescOkG pick6)
 open Lvm6.XB (EXU3 decBOf frontIRB pzB descBc witOfB preOutB HeapHoldsB tPB)
 open scoped NNReal ENNReal
-
 /-- **The byte count of shape B's schedule** is `bodyLenB P17B`. -/
 theorem opB_PB : opB (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) tPB [] (V.widths (sched6B P17B))
     (opsOf (levsB P17B) (sched6B P17B)) = bodyLenB P17B := by
   decide +kernel
-
 section Len
-
 variable (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
-
 /-- The shape-B scheme's widths at a statement are `sched6B P17B`'s. -/
 theorem rwB (x : List UInt8) (k : ℕ) :
     ((schemeBU Φ vk P₂ ok₂).atS x).rw k = (V.widths (sched6B P17B)).getD k 8 := by
   show max 1 (V.rwOf (sched6B P17B) k) = _
   rw [Nat.max_eq_right (V.rwOf_pos _ _), V.rwOf]
-
 /-- **An accepted shape-B proof has `pzB` bytes**, for a program following B's operations with `tPB` openings. -/
 theorem lenB (hFB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B)) ∧ QLen tPB (P₂ x))
     (c : Digest) (π : RecursionFast.Proof) (L : Log) (hb : isB π = true)
@@ -80,7 +64,6 @@ theorem lenB (hFB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B
         omega
       · simp at hx'
     · simp at hacc
-
 /-- The header bytes `schemeBU`'s `Ex` replays are the first 824 bytes of the proof. -/
 theorem Ex_hdrB {c : Digest} {π : RecursionFast.Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
@@ -101,7 +84,6 @@ theorem Ex_hdrB {c : Digest} {π : RecursionFast.Proof} {L : Log} {x : List UInt
     rfl
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-- **The replayed header's fields are on the tape** (shape B's header has `P17`'s layout). -/
 theorem hdrTapeB (c : Digest) (π : RecursionFast.Proof) (L : Log) (x : List UInt8) (h : List Ev)
     (hE : (schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
@@ -117,16 +99,11 @@ theorem hdrTapeB (c : Digest) (π : RecursionFast.Proof) (L : Log) (x : List UIn
     refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
     rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
     exact X.tape_digest (o := 56) (by norm_num) (by omega) hH (by simpa using h1)
-
 end Len
-
 /-! ## `extB` -/
-
 section ExtB
-
 variable (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (P₂ : List UInt8 → VerifierProgram Bool)
   (ok₂ : Digest → List UInt8 → Bool)
-
 /-- **`extB` for the final extractor** (`ObligB`'s last field), from shape B's certificate facts. -/
 theorem extB_of (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     (decG : XIR)
@@ -183,11 +160,8 @@ theorem extB_of (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel
       exact hkey c x hok
     rw [XB.EXU3, if_pos hS, if_neg hD, hk]
     exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩
-
 end ExtB
-
 /-! ## What remains for L1: `ObligL1` -/
-
 /-- **Shape B's obligations owned by the verifier side** (L1): a program and header check with the key pinned, a
 knowledge certificate of `schemeBU` within the deployed bounds whose extraction map is `witOfB (hdrView P17B x)
 (pick6 IDB h)`, the program following B's operations, the refinement of `VSB`, and the B opening facts on available
@@ -206,14 +180,12 @@ def ObligL1 (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (vk : Digest) : Prop
       (schemeBU (ΦU hB) vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h) →
       Whir.IDB.pinned h ∧ ∃ cl : StackClaim6, cl.Multiaffine 23 ∧
         (∀ q ∈ Whir.IDB.ball h, cl.Holds 23 q → q ∈ Whir.IDB.cands h) ∧ Whir.GWB cl h)
-
 /-- **`ObligB` for the final extractor from L1's obligations.** -/
 theorem obligB_of (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (vk : Digest) (decG : XIR)
     (h : ObligL1 hB VSB vk) :
     ObligB hB VSB (EXU3 (accV (VScU3 VSB)) DD decG (decBOf frontIRB descBc)) vk := by
   obtain ⟨P₂, ok₂, KB, h1, h2, hK, hF, hk, hR, hE⟩ := h
   exact ⟨P₂, ok₂, KB, h1, h2, hF, hR, extB_of hB VSB P₂ ok₂ vk KB decG hK hF hk hE⟩
-
 /-- **The final submission (P17 + B) is certified** from L1's obligations: the deployed `P17` descent, the dead
 `P17H` branch as deployed, and the shape-B branch `decBOf frontIRB descBc`. -/
 theorem certifiedFinal (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSoff)
@@ -223,6 +195,4 @@ theorem certifiedFinal (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSo
       (EXU3 (accV (VScU3 VSB)) DD (X.decGOf X.frontIRG XG.descG) (decBOf frontIRB descBc))
       (XB.extXU3 DD (X.decGOf X.frontIRG XG.descG) (decBOf frontIRB descBc))) :=
   certifiedU3X VSB hBoff hqB XB.descOkGBc XB.sizeIR_descBc fun hB vk => obligB_of hB VSB vk _ (hO hB vk)
-
-
 end Lvm6.Cert

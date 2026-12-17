@@ -1,6 +1,3 @@
--- New for lvm2 (WP JB-L): S2's WHIR openings in the Johnson regime (JB-DES §0/§1.2: J1 = `C_main` Johnson,
--- `C_rec` unique decoding; J2 = both Johnson), their escape bounds `≤ 2^-128`, the levels' arithmetic and the
--- stacked-opening specifications; the candidate count of a Johnson root.
 /-
   LeanVM.Protocol.Whir.Sound (lvm2: Johnson parameters)
 -/
@@ -24,145 +21,87 @@ import LvmWhirParams
 import LvmWhirEscapeJ
 import LvmWhirMidJ
 import LvmWhirSpec
--- (GOLF2 import pruning: dropped LvmJBMutual: unused by this module.)
-
--- (GOLF2: 46 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
-
--- ===== merged from `LvmJBCTBasic` (GOLF module merge: `LvmJBCTBasic.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCTBasic.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Shared coding-theory vocabulary
-
 This module owns the word, support, weight, code, and minimum-distance
 definitions shared by arbitrary-code agreement and Reed--Solomon codes.
 -/
-
 namespace JB.CodingTheory
-
 /-- A length-`n` word over the alphabet `F`. -/
 abbrev Word (F : Type*) (n : ℕ) := Fin n → F
-
 /-- A linear length-`n` code over `F`. -/
 abbrev LinearCode (F : Type*) [Semiring F] (n : ℕ) :=
   Submodule F (Word F n)
-
 section Support
-
 variable {F : Type*} [Zero F] [DecidableEq F]
-
 /-- Support of a word on a finite coordinate set. -/
 def supportOn {n : ℕ} (U : Finset (Fin n)) (w : Word F n) : Finset (Fin n) :=
   U.filter fun i ↦ w i ≠ 0
-
 @[simp] theorem mem_supportOn {n : ℕ} (U : Finset (Fin n))
     (w : Word F n) (i : Fin n) :
     i ∈ supportOn U w ↔ i ∈ U ∧ w i ≠ 0 := by
   simp [supportOn]
-
 /-- Hamming weight. -/
 def weight {n : ℕ} (w : Word F n) : ℕ :=
   (supportOn Finset.univ w).card
-
 end Support
-
 section Agreement
-
 variable {F : Type*} [DecidableEq F]
-
 /-- Coordinates on which two words agree. -/
 def agreementCoordinates {n : ℕ} (left right : Word F n) : Finset (Fin n) :=
   Finset.univ.filter fun i ↦ left i = right i
-
 @[simp] theorem mem_agreementCoordinates {n : ℕ}
     (left right : Word F n) (i : Fin n) :
     i ∈ agreementCoordinates left right ↔ left i = right i := by
   simp [agreementCoordinates]
-
 end Agreement
-
 section SemiringSupport
-
 variable {F : Type*} [Semiring F] [DecidableEq F]
-
 /-- `C` has minimum distance at least `d`. -/
 structure HasMinimumDistanceAtLeast {n : ℕ} (C : LinearCode F n)
     (d : ℕ) : Prop where
   distance_le_length : d ≤ n
   weight_ge_distance : ∀ c : Word F n, c ∈ C → c ≠ 0 → d ≤ weight c
-
 end SemiringSupport
-
 section NegSupport
-
 variable {F : Type*} [AddGroup F] [DecidableEq F]
-
 @[simp] theorem supportOn_neg {n : ℕ} (U : Finset (Fin n)) (x : Word F n) :
     supportOn U (-x) = supportOn U x := by
   ext i
   simp [supportOn]
-
 @[simp] theorem weight_neg {n : ℕ} (x : Word F n) : weight (-x) = weight x := by
   simp [weight]
-
 end NegSupport
-
 end JB.CodingTheory
 end
--- ===== end of `LvmJBCTBasic` =====
-
--- ===== merged from `LvmJBCTProximity` (GOLF module merge: `LvmJBCTProximity.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCTProximity.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Basic proximity and row-combination infrastructure
-
 This module supplies proximity definitions, row combinations, and the
 finite-dimensional counting facts used by selected-MCA extraction.
 -/
-
 namespace JB.CodingTheory
-
 variable {F : Type*} [Field F] [DecidableEq F]
 variable {n : ℕ}
-
 /-- Columns on which at least one row differs from its selected codeword. -/
 noncomputable def matrixErrorCoordinates {Row : Type*} [Fintype Row]
     (rows decodedRows : Row → Word F n) : Finset (Fin n) :=
   Finset.univ.filter fun j ↦ ∃ row, rows row j ≠ decodedRows row j
-
 end JB.CodingTheory
 end
--- ===== end of `LvmJBCTProximity` =====
-
--- ===== merged from `LvmJBCTInterleavedDistance` (GOLF module merge: `LvmJBCTInterleavedDistance.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCTInterleavedDistance.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Column distance of interleaved codewords
-
 The Johnson-list argument treats rowwise codeword matrices as a code over a
 larger alphabet.  Its first ingredient is that interleaving does not reduce
 the column distance.  The actual Johnson cardinality theorem is not in this
 module; see the soundness audit ledger.
 -/
-
 namespace JB.CodingTheory.InterleavedJohnson
-
 open JB.CodingTheory
-
 variable {F Row : Type*} [Field F] [DecidableEq F] [Fintype Row]
 variable {n d : ℕ}
-
 /-- Distinct interleaved codeword matrices differ in at least the base-code
 distance many columns. -/
 theorem matrixErrorCoordinates_card_ge_distance
@@ -185,35 +124,22 @@ theorem matrixErrorCoordinates_card_ge_distance
     refine ⟨Finset.mem_univ _, row, ?_⟩
     exact sub_ne_zero.mp ((mem_supportOn Finset.univ difference j).mp hj |>.2)
   exact hdistance.trans (Finset.card_le_card hsubset)
-
 end JB.CodingTheory.InterleavedJohnson
 end
--- ===== end of `LvmJBCTInterleavedDistance` =====
-
--- ===== merged from `LvmJBCTUniformFamily` (GOLF module merge: `LvmJBCTUniformFamily.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCTUniformFamily.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Uniform intersection families
-
 `UniformFamilyBound n w lam L` asserts that every family of `w`-subsets of
 `Fin n` whose distinct members meet in at most `lam` coordinates has at most
 `L` members.  It is the purely combinatorial interface between list-size
 arguments and their consumers: the Johnson count (degree one) and the
 Hahn/Delsarte count (`JB.CodingTheory.HahnDelsarte`) both produce such bounds.
-
 `card_le_of_uniformFamilyBound` reduces a list of rowwise codeword matrices
 within a fixed column radius to this interface.  Its proof is the
 agreement-set selection previously embedded in the Johnson list bound.
 -/
-
 namespace JB.CodingTheory
-
 open scoped BigOperators
-
 /-- Every `w`-uniform family on `Fin n` whose distinct members meet in at most
 `lam` points has at most `L` members. -/
 def UniformFamilyBound (n w lam L : ℕ) : Prop :=
@@ -221,21 +147,17 @@ def UniformFamilyBound (n w lam L : ℕ) : Prop :=
     (∀ A ∈ family, A.card = w) →
     (∀ A ∈ family, ∀ B ∈ family, A ≠ B → (A ∩ B).card ≤ lam) →
     family.card ≤ L
-
 theorem UniformFamilyBound.mono {n w lam L L' : ℕ}
     (h : UniformFamilyBound n w lam L) (hL : L ≤ L') :
     UniformFamilyBound n w lam L' :=
   fun family hcard hinter ↦ (h family hcard hinter).trans hL
-
 theorem UniformFamilyBound.min {n w lam L L' : ℕ}
     (h : UniformFamilyBound n w lam L) (h' : UniformFamilyBound n w lam L') :
     UniformFamilyBound n w lam (min L L') :=
   fun family hcard hinter ↦ Nat.le_min.mpr
     ⟨h family hcard hinter, h' family hcard hinter⟩
-
 variable {F Row : Type*} [Field F] [DecidableEq F] [Fintype Row]
 variable {n E d L : ℕ}
-
 /-- **Codeword-list reduction.**  Distinct rowwise codeword matrices within
 column radius `E` of one received matrix select distinct `(n - E)`-subsets of
 agreement columns, and two such subsets meet in at most `n - d` columns.  Any
@@ -323,46 +245,30 @@ theorem card_le_of_uniformFamilyBound
     exact hpair first second (fun heq ↦ hne (congrArg selected heq))
   rw [← hfamilyCard]
   exact hbound family hfamilyMemberCard hfamilyPair
-
 end JB.CodingTheory
 end
--- ===== end of `LvmJBCTUniformFamily` =====
-
--- ===== merged from `LvmJBCTInterleavedJohnson` (GOLF module merge: `LvmJBCTInterleavedJohnson.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCTInterleavedJohnson.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Johnson bound for fixed interleaved lists
-
 This file proves the exact list-cardinality formula used by the general
 selected-response analysis.  Each radius-`E` candidate supplies an agreement
 set of exactly `n-E` coordinates.  Distinct codeword matrices have agreement
 intersection at most `n-d`; finite Cauchy--Schwarz then gives the stated
 Johnson denominator.
 -/
-
 namespace JB.CodingTheory.InterleavedJohnson
-
 open JB.CodingTheory
 open scoped BigOperators
-
 /-- Denominator in the fixed interleaved-list Johnson bound at column
 radius `E`. -/
 def denominator (n d E : ℕ) : ℤ :=
   (n : ℤ) * d - 2 * n * E + E * E
-
 /-- Exact integer list-size bound, valid when `denominator n d E` is
 positive. -/
 def listBound (n d E : ℕ) : ℕ :=
   n * (d - E) / (denominator n d E).toNat
-
 namespace Internal
-
 variable {n : ℕ}
-
 private theorem sum_agreementOccurrences (family : Finset (Finset (Fin n))) :
     (∑ j : Fin n, (family.filter fun A ↦ j ∈ A).card) =
       ∑ A ∈ family, A.card := by
@@ -371,7 +277,6 @@ private theorem sum_agreementOccurrences (family : Finset (Finset (Fin n))) :
   apply Finset.sum_congr rfl
   intro A hA
   simp
-
 private theorem sum_agreementOccurrences_sq
     (family : Finset (Finset (Fin n))) :
     (∑ j : Fin n, (family.filter fun A ↦ j ∈ A).card ^ 2) =
@@ -413,7 +318,6 @@ private theorem sum_agreementOccurrences_sq
             ext j
             simp]
           exact (Finset.card_eq_sum_ones (s := A ∩ A')).symm
-
 /-- Abstract incidence form of the Johnson calculation. -/
 private theorem johnson_family_int {E d : ℕ}
     (family : Finset (Finset (Fin n)))
@@ -500,9 +404,7 @@ private theorem johnson_family_int {E d : ℕ}
     Nat.cast_sub (show 1 ≤ family.card by (clear * - n family E d hfamilyPos; omega))] at hcauchyInt
   ring_nf at hcauchyInt ⊢
   linarith
-
 end Internal
-
 /-- The Johnson count as a uniform-family bound.  This is the degree-one
 case of the Hahn/Delsarte count (`JB.CodingTheory.HahnDelsarte`), valid
 symbolically whenever the Johnson denominator is positive. -/
@@ -526,10 +428,8 @@ theorem uniformFamilyBound_of_denominator_pos {n d E : ℕ}
     exact_mod_cast hden
   apply (Nat.le_div_iff_mul_le hdenNat).2
   simpa [listBound] using hmul
-
 variable {F Row : Type*} [Field F] [DecidableEq F] [Fintype Row]
 variable {n E d : ℕ}
-
 /-- The exact Johnson bound for a fixed list of rowwise codeword matrices
 within column radius `E` of one received matrix. -/
 theorem card_le_listBound
@@ -544,79 +444,43 @@ theorem card_le_listBound
     candidates.card ≤ listBound n d E :=
   card_le_of_uniformFamilyBound C received candidates hmin hcode hclose hEd
     (uniformFamilyBound_of_denominator_pos hE hEd hmin.distance_le_length hden)
-
 end JB.CodingTheory.InterleavedJohnson
 end
--- ===== end of `LvmJBCTInterleavedJohnson` =====
-
--- ===== merged from `LvmJBConclusion` (GOLF module merge: `LvmJBConclusion.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBConclusion.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Exact strong-agreement conclusion
-
 This file contains only the conclusion shared by the exact certificate
 theorems.  It deliberately contains no real-valued envelope or asymptotic
 wrapper.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 end JBAgreement
 end
--- ===== end of `LvmJBConclusion` =====
-
--- ===== merged from `LvmJBCertificateMinimum` (GOLF module merge: `LvmJBCertificateMinimum.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBCertificateMinimum.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Exact certificate minimum
-
 This file minimizes the exact four-integer certificate ledger.  It contains no
 real-valued envelope or asymptotic wrapper.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 /-! ## The exact inner term -/
-
 section Exact
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 end Exact
-
 end JBAgreement
 end
--- ===== end of `LvmJBCertificateMinimum` =====
-
--- ===== merged from `LvmJBStrongMutual` (GOLF module merge: `LvmJBStrongMutual.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- Vendored for lvm2 (WP JB-L) from Flock `submissions/flock-recursive/lean/JBStrongMutual.lean` @ 1b74a2a2 (archive/pcs/S1P), Flock's port (PJB) of
--- longfellow-zk `formal/ligero` @ 1c06629 (Copyright Google LLC; Apache License 2.0, see
--- `LICENSE-longfellow`). Changed: imports `JB*` renamed `LvmJB*`; nothing else.
-
 /-!
 # Haböck's strong mutual correlated agreement
-
 `Mutual.lean` proves the *per-line* mutual statement: for the one pair `(v₀, v₁)`
 produced by correlated agreement, among parameters close to *that* line at most `e`
 see agreement beyond the correlated set.  Haböck's notion (Hab25) is stronger in two
 ways: it quantifies over **every** proximate codeword of every parameter — the whole
 list, not the designated line point — and it demands each agreement set be
 **contained** in the joint agreement set of some *explaining* pair of codewords.
-
 This file proves the exact-certificate strong form.  The pipeline never cared
 which proximate is tracked (the interpolant vanishes on the graph of the line,
 so *any* `e`-close codeword is a root of every specialisation), so one simply chooses,
@@ -626,23 +490,17 @@ those choices (`exists_affine_bucket_of_GS_sharp_noFieldSize`).  On the bucket t
 its agreement set would exit the correlated set at some coordinate — and by the
 one-affine-root lemma each coordinate can serve at most one parameter, so at most
 `|pairDisagree| ≤ e` of the `> e + 1` bucket parameters can be bad.  Contradiction.
-
 * `explains` — the pair `(p₀, p₁)` explains the proximate `p` at `z`: it decomposes
   `p` along the line and its joint agreement contains the agreement set of `p`.
 * `HasUnexplainedProximate` — `z` admits a dimension-`k` codeword within distance `e`
   of `u₀ + z·u₁` that no pair explains.
 * `strong_mutual_unconditional` — no set of such parameters can reach the threshold.
 -/
-
 namespace JBAgreement
-
 open Polynomial Finset
-
 section Strong
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- `(p₀, p₁)` *explains* the proximate `p` of the line point at `z`: it decomposes
 `p` along the line, and every coordinate where the line point agrees with `p` is a
 coordinate of simultaneous agreement with `(p₀, p₁)`. -/
@@ -650,7 +508,6 @@ def explains (dom : ι → F) (u₀ u₁ : ι → F) (z : F) (p p₀ p₁ : F[X]
   p = p₀ + C z * p₁ ∧
   ∀ x : ι, u₀ x + z * u₁ x = p.eval (dom x) →
     u₀ x = p₀.eval (dom x) ∧ u₁ x = p₁.eval (dom x)
-
 /-- `z` admits an *unexplained proximate*: a dimension-`k` codeword within distance `e`
 of `u₀ + z·u₁` that no pair of dimension-`k` codewords explains.  Haböck's mutual
 correlated agreement is the statement that few `z` have this property. -/
@@ -659,7 +516,6 @@ def HasUnexplainedProximate (dom : ι → F) (u₀ u₁ : ι → F) (k e : ℕ) 
     (disagree (fun x => u₀ x + z * u₁ x) (RSeval dom p)).card ≤ e ∧
     ∀ p₀ p₁ : F[X], p₀.natDegree < k → p₁.natDegree < k →
       ¬ explains dom u₀ u₁ z p p₀ p₁
-
 /-- **Strong mutual correlated agreement, unconditional form.**  A set of parameters
 all of which have an unexplained proximate cannot reach the correlated agreement
 threshold. -/
@@ -679,7 +535,6 @@ theorem strong_mutual_unconditional
           (Fintype.card ι - e - k) + dZ + 3 * (dY * dZ) < S.card) :
     False := by
   classical
-  -- Choose, for each bad parameter, one unexplained proximate.
   have hchoice : ∀ z : F, ∃ p : F[X], z ∈ S → (p.natDegree < k ∧
       (disagree (fun x => u₀ x + z * u₁ x) (RSeval dom p)).card ≤ e ∧
       ∀ p₀ p₁ : F[X], p₀.natDegree < k → p₁.natDegree < k →
@@ -690,24 +545,19 @@ theorem strong_mutual_unconditional
       exact ⟨p, fun _ => hp⟩
     · exact ⟨0, fun h => absurd h hz⟩
   choose p hp using hchoice
-  -- The Guruswami–Sudan package for these choices.
   obtain ⟨Q, hQ0, hQY, hQX, hQZ, hGS⟩ :=
     exists_gs_for dom hdom u₀ u₁ k e S p (fun z hz => (hp z hz).1)
       (fun z hz => (hp z hz).2.1) m D dY dZ hkdY hcnt hroot
-  -- The affine bucket: the chosen proximates are the line on `S'`.
   obtain ⟨v₀, v₁, S', hS'S, hS'card, hdeg₀, hdeg₁, hpz⟩ :=
     exists_affine_bucket_of_GS_sharp_noFieldSize dom hdom u₀ u₁ k e hk S p
       (fun z hz => (hp z hz).1) (fun z hz => (hp z hz).2.1)
       Q hQ0 D dY dZ hQY hQX hQZ hGS hslack hS
-  -- Correlated agreement of `(v₀, v₁)` with the words.
   have hE : (pairDisagree u₀ u₁ (RSeval dom v₀) (RSeval dom v₁)).card ≤ e := by
     refine correlatedAgreement_of_branch dom u₀ u₁ v₀ v₁ e S' hS'card ?_
     intro z hz
     have h := (hp z (hS'S hz)).2.1
     rw [hpz z hz] at h
     exact h
-  -- Each bucket parameter, being unexplained even by `(v₀, v₁)`, consumes a
-  -- coordinate of the pair-disagreement set.
   have hdeg₀' : v₀.natDegree < k := hdeg₀
   have hdeg₁' : v₁.natDegree < k := hdeg₁
   have hwit : ∀ z ∈ S', ∃ x : ι,
@@ -730,14 +580,12 @@ theorem strong_mutual_unconditional
       · exact Or.inr (hxnot h0)
       · exact Or.inl h0
   choose xw hxw using fun z (hz : z ∈ S') => hwit z hz
-  -- One coordinate per parameter: the witness map is injective on the bucket.
   have hinj : ∀ z (hz : z ∈ S') z' (hz' : z' ∈ S'), xw z hz = xw z' hz' → z = z' := by
     intro z hz z' hz' hxx
     have h1 := hxw z hz
     have h2 := hxw z' hz'
     rw [hxx] at h1
     exact eq_of_mem_pairDisagree h2.2 h1.1 h2.1
-  -- Count: the bucket injects into the pair-disagreement set.
   obtain ⟨z₀, hz₀⟩ := Finset.card_pos.mp (by omega : 0 < S'.card)
   haveI : Nonempty ι := ⟨xw z₀ hz₀⟩
   have hcard : S'.card ≤ (pairDisagree u₀ u₁ (RSeval dom v₀) (RSeval dom v₁)).card := by
@@ -752,16 +600,11 @@ theorem strong_mutual_unconditional
     simp only [dif_pos hz, dif_pos hz'] at hxx
     exact hinj z hz z' hz' hxx
   omega
-
 end Strong
-
 /-! ### The Johnson-regime statements -/
-
 section Johnson
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 open scoped Classical in
 /-- **Strong mutual correlated agreement in the Johnson regime** (Hab25, negative
 form): the number of parameters admitting *any* unexplained proximate is below the
@@ -785,28 +628,16 @@ theorem strong_mutual_johnson
   exact strong_mutual_unconditional dom hdom u₀ u₁ k e (by omega) Bad
     (fun z hz => (Finset.mem_filter.mp hz).2) m D dY dZ
     hkdY hcnt hroot hslack hSnat
-
-
 end Johnson
-
 end JBAgreement
 end
--- ===== end of `LvmJBStrongMutual` =====
-
--- ===== merged from `LvmMcaJohnson` (GOLF module merge: `LvmMcaJohnson.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- New for lvm2 (WP JB-L): the Johnson-regime instance of `CodeFacts` (`LvmMcaUd`), from the vendored longfellow
--- port (`LvmJB*`, Apache-2.0, `LICENSE-longfellow`). The glue from `rsCode` to JB's `RSeval`/`LinearCode` forms
--- follows Flock's PJB instance file (`docs/v4/flock-pcs/model/PJB-files/JBInstRS.lean` @ archive/pcs/AGG).
-
 /-!
 # The code facts of a WHIR level at the Johnson radius
-
 `CodeFacts (rsCode domain k) k A L M` (`LvmMcaUd`) is the per-level hypothesis of the WHIR
 round-by-round analysis: uniqueness at `k` points, `k ≤ A`, a list bound `L` at agreement `A`, and
 a per-row-pair MCA count `M` (the fold-list count is `|ρ|·M`). This module proves it at the
 Johnson radius from two theorems of longfellow-zk's formalisation (vendored as `LvmJB*`):
-
 * **the MCA count**: `JBAgreement.strong_mutual_johnson` (Haböck's strong mutual correlated
   agreement): for `2 ≤ k`, `0 < η ≤ 1/4`, `1 ≤ η n` and agreement `A = n − e` with
   `(k − 1) n ≤ (A − 4 η n)²`, fewer than `johnsonThreshold k n e η` challenges `z` admit an
@@ -815,19 +646,13 @@ Johnson radius from two theorems of longfellow-zk's formalisation (vendored as `
 * **the list bound**: `JB.CodingTheory.InterleavedJohnson.card_le_listBound` for any linear code
   of minimum distance `d` (here `d = n − k + 1`, `rsCode_minDist`), interleaved, column errors
   `E = n − A`: at most `listBound n d E = ⌊n (d − E) / (n d − 2 n E + E²)⌋` members.
-
 `codeFacts_johnson` assembles them; the hypotheses are closed-form arithmetic on `n, k, A, η, L, M`,
 checked per level by `norm_num` (`LvmWhirCodeJ`).
 -/
-
 namespace LeanVM.Protocol.Whir
-
 open Finset Polynomial JBAgreement JB.CodingTheory JB.CodingTheory.InterleavedJohnson
-
 section Johnson
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-
 /-- `rsCode` as JB's `LinearCode` on `Fin n` (the same submodule). -/
 theorem rsCode_minDist {n : ℕ} (domain : Fin n ↪ F) {k : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
     HasMinimumDistanceAtLeast (rsCode domain k) (n - k + 1) := by
@@ -840,7 +665,6 @@ theorem rsCode_minDist {n : ℕ} (domain : Fin n ↪ F) {k : ℕ} (hk : 1 ≤ k)
   refine eq_of_mem_code_of_agreeOn domain hc (Submodule.zero_mem _) (univ.filter fun i ↦ c i = 0)
     (by omega) fun x hx ↦ ?_
   exact (mem_filter.mp hx).2
-
 /-- **Our MCA event is JB's**: an `McaBad` challenge at agreement `A` has an unexplained proximate
 within distance `n − A`. -/
 theorem mcaBad_hasUnexplainedProximate {n : ℕ} (domain : Fin n ↪ F) {k A : ℕ} (u₀ u₁ : Fin n → F)
@@ -863,7 +687,6 @@ theorem mcaBad_hasUnexplainedProximate {n : ℕ} (domain : Fin n ↪ F) {k A : �
     · exact degree_le_natDegree.trans_lt (by exact_mod_cast h₀)
     · exact degree_le_natDegree.trans_lt (by exact_mod_cast h₁)
     · rw [hpc, hcS x hx]
-
 open Classical in
 /-- **The MCA count at the Johnson radius** (`strong_mutual_johnson`). -/
 theorem card_mcaBad_le_johnson {n : ℕ} (domain : Fin n ↪ F) {k A M : ℕ} (η : ℝ)
@@ -883,7 +706,6 @@ theorem card_mcaBad_le_johnson {n : ℕ} (domain : Fin n ↪ F) {k A M : ℕ} (�
   have hc : ((univ.filter fun z ↦ McaBad (rsCode domain k) A u₀ u₁ z).card : ℝ) < M :=
     ((Nat.cast_le.mpr (card_le_card hsub)).trans_lt hlt).trans_le hM
   exact_mod_cast hc.le
-
 /-- **The list bound at the Johnson radius** (`card_le_listBound`). -/
 theorem card_iList_le_johnson {n : ℕ} (domain : Fin n ↪ F) {k A L : ℕ} (hk : 1 ≤ k) (hkA : k ≤ A)
     (hAn : A ≤ n) (hden : 0 < denominator n (n - k + 1) (n - A))
@@ -899,7 +721,6 @@ theorem card_iList_le_johnson {n : ℕ} (domain : Fin n ↪ F) {k A L : ℕ} (hk
           exact hr (hagree r x hxS)
     _ = n - S.card := by rw [card_compl, Fintype.card_fin]
     _ ≤ n - A := by (clear * - hAn hS; omega)
-
 /-- **The code facts at the Johnson radius**: `RS[F, domain, k]` on `n` points at agreement
 threshold `A`, with JB's slack `η`, list bound `L ≥ listBound n (n−k+1) (n−A)` and MCA count
 `M ≥ johnsonThreshold k n (n−A) η`. -/
@@ -918,37 +739,23 @@ theorem codeFacts_johnson {n : ℕ} (domain : Fin n ↪ F) {k A L M : ℕ} (η :
       (fun _ hc _ hc' S hS h ↦ eq_of_mem_code_of_agreeOn domain hc hc' S (hkA.trans hS) h)
       (fun u₀ u₁ ↦ ?_) O
     convert card_mcaBad_le_johnson domain η hk2 hAn hη hη4 hηn ht4 hJ hM u₀ u₁
-
 end Johnson
-
 end LeanVM.Protocol.Whir
 end
--- ===== end of `LvmMcaJohnson` =====
-
--- ===== merged from `LvmWhirCodeJ` (GOLF module merge: `LvmWhirCodeJ.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- New for lvm2 (WP JB-L): WHIR level codes at the Johnson radius (JB-DES §1.2, J1/J2 levels), from
--- `LvmMcaJohnson.codeFacts_johnson`. Constants from JB-DES's model (`jcode_jb`:
--- the smallest slack `η = e/2^30` with fold numerator `2L + 2^(ℓ−1)·M ≤ 2^62`).
-
 /-!
 # Johnson level codes
-
 | code | `κ`, `R`, `n` | slack `η` | threshold `A` | list `L` | MCA count `M` |
 |---|---|---|---|---|---|
 | `codeJ18R1` (`C_main` level 0) | 18, 1, 2^19 | 401595/2^30 | 371512 | 98 | 144115061680871682 |
 | `codeJ14R2` (`C_main` level 1) | 14, 2, 2^16 | 85809/2^29 | 32809 | 390 | 576458108990386070 |
 | `codeJ10R3` (`C_main` level 2, `C_rec` level 1) | 10, 3, 2^13 | 1/2^13 | 2899 | 646 | 414094616521326733 |
 | `codeJ13R3` (`C_rec` level 0, J2) | 13, 3, 2^16 | 185939/2^29 | 23261 | 231 | 144115057437445356 |
-
 `A = ⌈√((k−1) n)⌉ + ⌈4 η n⌉`, `L = listBound n (n − k + 1) (n − A)`, `M = ⌈johnsonThreshold k n (n − A) η⌉`
 (`k = 2^κ`). Each `facts` field is `codeFacts_johnson` with its hypotheses checked by `norm_num`.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Whir JBAgreement JB.CodingTheory.InterleavedJohnson
-
 /-- `C_main` level 0 at the Johnson radius: `κ = 18`, `R = 1`. -/
 noncomputable def codeJ18R1 : LevelCode where
   κ := 18
@@ -963,7 +770,6 @@ noncomputable def codeJ18R1 : LevelCode where
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by unfold johnsonThreshold; norm_num) (by norm_num [denominator])
     (by norm_num [listBound, denominator])
-
 /-- `C_main` level 1 at the Johnson radius: `κ = 14`, `R = 2`. -/
 noncomputable def codeJ14R2 : LevelCode where
   κ := 14
@@ -978,7 +784,6 @@ noncomputable def codeJ14R2 : LevelCode where
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by unfold johnsonThreshold; norm_num) (by norm_num [denominator])
     (by norm_num [listBound, denominator])
-
 /-- `C_main` level 2 and `C_rec` level 1 at the Johnson radius: `κ = 10`, `R = 3`. -/
 noncomputable def codeJ10R3 : LevelCode where
   κ := 10
@@ -993,7 +798,6 @@ noncomputable def codeJ10R3 : LevelCode where
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by unfold johnsonThreshold; norm_num) (by norm_num [denominator])
     (by norm_num [listBound, denominator])
-
 /-- `C_rec` level 0 at the Johnson radius (J2): `κ = 13`, `R = 3`. -/
 noncomputable def codeJ13R3 : LevelCode where
   κ := 13
@@ -1008,63 +812,45 @@ noncomputable def codeJ13R3 : LevelCode where
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (by unfold johnsonThreshold; norm_num) (by norm_num [denominator])
     (by norm_num [listBound, denominator])
-
 /-- The codes of `C_rec`'s Johnson levels `(6,3) (3,3)` (J2, P20; `μ = 19`). -/
 noncomputable def codesRec20J : ℕ → LevelCode
   | 0 => codeJ13R3
   | _ => codeJ10R3
-
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirCodeJ` =====
-
--- ===== merged from `LvmWhirEpsJ` (GOLF module merge: `LvmWhirEpsJ.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- New for lvm2 (WP JB-L): the group escapes of the Johnson WHIR levels (JB-DES §1.2, §2.2), numerically.
 /-
   LeanVM.Protocol.Whir.Sound (lvm2: Johnson escapes)
 -/
-
 /-!
 # The escapes of the Johnson levels
-
 Per group of a WHIR level (`LvmWhirFolds.eFold`, `LvmWhirEscapeJ.eOod`/`eQuery`,
 `LvmWhirDefs.eQueryFinal`), at JB-DES's J1/J2 shapes with the codes of `LvmWhirCodeJ`, before the
 proof-of-work discount `2^-g` (`g = 14` gives the query groups `≤ 7·2^-131 < 2^-128`):
-
 | group | `C_main` (6,1,230) (4,2,115) (4,3,77) | `C_rec` (J2) (6,3,77) (3,3,77) |
 |---|---|---|
 | fold, per challenge | `≤ 2^-130` each | `≤ 2^-130`, `≤ 2^-131` |
 | OOD point (next list) | `≤ 2^-170` each | `≤ 2^-170` |
 | positions + `λ` + openings | `≤ 7·2^-117` each (exact: 2^-114.30, 2^-114.80, final 2^-115.44) | `≤ 7·2^-117` each (2^-115.07, final 2^-115.44) |
-
 Exact values from JB-L's group model. `eFold_le_of`, `eOod_le_of`, `eQuery_le_of`,
 `eQueryFinal_le_of` turn each bound into one inequality of naturals, checked by `norm_num`.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Whir
-
 set_option exponentiation.threshold 512
-
 section
-
 /-! ## From naturals -/
-
 /-- The fold escape from its numerator: `(2L + 2^(ℓ−1) M)·2^c ≤ 2^192`. -/
 theorem eFold_le_of (P : LevelCode) (ℓ c : ℕ)
     (h : (2 * P.listMax + 2 ^ (ℓ - 1) * P.mcaMax) * 2 ^ c ≤ 2 ^ 192) :
     eFold P ℓ ≤ (2 : ENNReal)⁻¹ ^ c := by
   rw [eFold, card_E_ennreal, ← two_pow_cast 192]
   exact natCast_div_le_inv_pow (by positivity) h
-
 /-- The OOD escape from its numerator: `C(L', 2)·κ·2^c ≤ 2^192`. -/
 theorem eOod_le_of (P' : LevelCode) (κ c : ℕ) (h : P'.listMax.choose 2 * κ * 2 ^ c ≤ 2 ^ 192) :
     eOod P' κ ≤ (2 : ENNReal)⁻¹ ^ c := by
   rw [eOod, card_E_ennreal, ← two_pow_cast 192]
   exact natCast_div_le_inv_pow (by positivity) h
-
 /-- The query group with a next list: `((A−1)^t·2^192 + (t+1)L'·n^t)·2^c ≤ n^t·2^192`. -/
 theorem eQuery_le_of (P P' : LevelCode) (t c : ℕ)
     (h : ((P.thr - 1) ^ t * 2 ^ 192 + (t + 1) * P'.listMax * P.n ^ t) * 2 ^ c ≤
@@ -1072,16 +858,13 @@ theorem eQuery_le_of (P P' : LevelCode) (t c : ℕ)
     eQuery P P' t ≤ (2 : ENNReal)⁻¹ ^ c := by
   rw [eQuery, card_E_ennreal, natCast_div_pow, ← two_pow_cast 192]
   exact natCast_div_add_div_le (by positivity) (by positivity) h
-
 /-- The final query group: `((A−1)^t·2^192 + t·n^t)·2^c ≤ n^t·2^192`. -/
 theorem eQueryFinal_le_of (P : LevelCode) (t c : ℕ)
     (h : ((P.thr - 1) ^ t * 2 ^ 192 + t * P.n ^ t) * 2 ^ c ≤ P.n ^ t * 2 ^ 192) :
     eQueryFinal P t ≤ (2 : ENNReal)⁻¹ ^ c := by
   rw [eQueryFinal, card_E_ennreal, natCast_div_pow, ← two_pow_cast 192]
   exact natCast_div_add_div_le (by positivity) (by positivity) h
-
 /-! ## Up to a factor -/
-
 /-- `N / M ≤ k·2^-c` from `N · 2^c ≤ k · M`. -/
 theorem natCast_div_le_mul_inv_pow {N M c k : ℕ} (h : N * 2 ^ c ≤ k * M) :
     (N : ENNReal) / M ≤ k * (2 : ENNReal)⁻¹ ^ c := by
@@ -1089,7 +872,6 @@ theorem natCast_div_le_mul_inv_pow {N M c k : ℕ} (h : N * 2 ^ c ≤ k * M) :
   rw [mul_assoc, ← ENNReal.inv_pow, ← ENNReal.div_eq_inv_mul, ← mul_div_assoc,
     ENNReal.le_div_iff_mul_le (Or.inl (by simp)) (Or.inl (by simp))]
   exact_mod_cast h
-
 /-- `A / B + C / D = (A D + C B) / (B D)` for naturals. -/
 theorem natCast_div_add_div_eq {A B C D : ℕ} (hB : 0 < B) (hD : 0 < D) :
     (A : ENNReal) / B + (C : ENNReal) / D = ((A * D + C * B : ℕ) : ENNReal) / ((B * D : ℕ) : ENNReal) := by
@@ -1102,7 +884,6 @@ theorem natCast_div_add_div_eq {A B C D : ℕ} (hB : 0 < B) (hD : 0 < D) :
     rw [Nat.cast_mul, Nat.cast_mul, mul_comm (B : ENNReal) (D : ENNReal)]
     exact (ENNReal.mul_div_mul_right _ _ hB0 (ENNReal.natCast_ne_top B)).symm
   rw [h1, h2, ENNReal.div_add_div_same, ← Nat.cast_add]
-
 /-- The final query group, up to a factor `k`. -/
 theorem eQueryFinal_le_mul_of (P : LevelCode) (t c k : ℕ)
     (h : ((P.thr - 1) ^ t * 2 ^ 192 + t * P.n ^ t) * 2 ^ c ≤ k * (P.n ^ t * 2 ^ 192)) :
@@ -1110,13 +891,11 @@ theorem eQueryFinal_le_mul_of (P : LevelCode) (t c k : ℕ)
   rw [eQueryFinal, card_E_ennreal, natCast_div_pow, ← two_pow_cast 192]
   exact (natCast_div_add_div_eq (by positivity) (by positivity)).trans_le
     (natCast_div_le_mul_inv_pow h)
-
 /-- The discount turns `7·2^-117` into `7·2^-131`. -/
 theorem disc7 {x : ENNReal} (h : x ≤ 7 * (2 : ENNReal)⁻¹ ^ 117) :
     (2 : ENNReal)⁻¹ ^ 14 * x ≤ 7 * (2 : ENNReal)⁻¹ ^ 131 :=
   calc (2 : ENNReal)⁻¹ ^ 14 * x ≤ (2 : ENNReal)⁻¹ ^ 14 * (7 * (2 : ENNReal)⁻¹ ^ 117) := by gcongr
     _ = 7 * (2 : ENNReal)⁻¹ ^ 131 := by rw [show (131 : ℕ) = 14 + 117 by rfl, pow_add]; ring
-
 /-- The query group with a next list, up to a factor `k`. -/
 theorem eQuery_le_mul_of (P P' : LevelCode) (t c k : ℕ)
     (h : ((P.thr - 1) ^ t * 2 ^ 192 + (t + 1) * P'.listMax * P.n ^ t) * 2 ^ c ≤
@@ -1125,40 +904,33 @@ theorem eQuery_le_mul_of (P P' : LevelCode) (t c k : ℕ)
   rw [eQuery, card_E_ennreal, natCast_div_pow, ← two_pow_cast 192]
   exact (natCast_div_add_div_eq (by positivity) (by positivity)).trans_le
     (natCast_div_le_mul_inv_pow h)
-
 /-- `8·2^-(n+3) = 2^-n`. -/
 theorem eight_mul_inv_pow (n : ℕ) : 8 * (2 : ENNReal)⁻¹ ^ (n + 3) = (2 : ENNReal)⁻¹ ^ n := by
   have h8 : (2 : ENNReal) ^ 3 * (2 : ENNReal)⁻¹ ^ 3 = 1 := by
     rw [← mul_pow, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_pow]
   rw [pow_add, show (8 : ENNReal) = 2 ^ 3 by norm_num, mul_comm, mul_assoc,
     mul_comm ((2 : ENNReal)⁻¹ ^ 3), h8, mul_one]
-
 /-- `7·2^-131 + 2^-131 = 2^-128`. -/
 theorem seven_add_one : 7 * (2 : ENNReal)⁻¹ ^ 131 + (2 : ENNReal)⁻¹ ^ 131 = (2 : ENNReal)⁻¹ ^ 128 := by
   rw [← eight_mul_inv_pow 128, show (8 : ENNReal) = 7 + 1 by norm_num, add_mul, one_mul]
-
 /-- `7·2^-117 < 1`. -/
 theorem seven_inv_lt_one : 7 * (2 : ENNReal)⁻¹ ^ 117 < 1 :=
   calc 7 * (2 : ENNReal)⁻¹ ^ 117 ≤ 8 * (2 : ENNReal)⁻¹ ^ (114 + 3) := by gcongr; norm_num
     _ = (2 : ENNReal)⁻¹ ^ 114 := eight_mul_inv_pow 114
     _ < 1 := inv_two_pow_lt_one (by norm_num)
-
 /-! ## The Johnson levels -/
-
 /-- **The fold escapes** of the Johnson levels. -/
 theorem eFold_J : eFold codeJ18R1 6 ≤ (2 : ENNReal)⁻¹ ^ 130 ∧
     eFold codeJ14R2 4 ≤ (2 : ENNReal)⁻¹ ^ 130 ∧ eFold codeJ10R3 4 ≤ (2 : ENNReal)⁻¹ ^ 130 ∧
     eFold codeJ13R3 6 ≤ (2 : ENNReal)⁻¹ ^ 130 ∧ eFold codeJ10R3 3 ≤ (2 : ENNReal)⁻¹ ^ 131 := by
   refine ⟨eFold_le_of _ _ _ ?_, eFold_le_of _ _ _ ?_, eFold_le_of _ _ _ ?_, eFold_le_of _ _ _ ?_,
     eFold_le_of _ _ _ ?_⟩ <;> norm_num [codeJ18R1, codeJ14R2, codeJ10R3, codeJ13R3]
-
 /-- **The OOD escapes**: the point after `C_main` levels 0 and 1 (`κ = 18, 14`; next lists
 `L' = 390, 646`) and after `C_rec` level 0 (`κ = 13`, `L' = 646`). -/
 theorem eOod_J : eOod codeJ14R2 18 ≤ (2 : ENNReal)⁻¹ ^ 170 ∧
     eOod codeJ10R3 14 ≤ (2 : ENNReal)⁻¹ ^ 170 ∧ eOod codeJ10R3 13 ≤ (2 : ENNReal)⁻¹ ^ 170 := by
   refine ⟨eOod_le_of _ _ _ ?_, eOod_le_of _ _ _ ?_, eOod_le_of _ _ _ ?_⟩ <;>
     norm_num [codeJ14R2, codeJ10R3, Nat.choose_two_right]
-
 /-- **The query groups**, before the discount, all within `7·2^-117` (`2^-114.19`; exact: `C_main`
 2^-114.30, 2^-114.80, final 2^-115.44; `C_rec` (J2) 2^-115.07, final as `C_main`'s). -/
 theorem eQuery_J7 : eQuery codeJ18R1 codeJ14R2 230 ≤ 7 * (2 : ENNReal)⁻¹ ^ 117 ∧
@@ -1168,41 +940,25 @@ theorem eQuery_J7 : eQuery codeJ18R1 codeJ14R2 230 ≤ 7 * (2 : ENNReal)⁻¹ ^ 
   refine ⟨eQuery_le_mul_of _ _ _ _ _ ?_, eQuery_le_mul_of _ _ _ _ _ ?_,
     eQueryFinal_le_mul_of _ _ _ _ ?_, eQuery_le_mul_of _ _ _ _ _ ?_⟩ <;>
     norm_num [codeJ18R1, codeJ14R2, codeJ10R3, codeJ13R3, LevelCode.n]
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirEpsJ` =====
-
--- ===== merged from `LvmWhirSpecJ` (GOLF module merge: `LvmWhirSpecJ.lean` is now a stub importing `LvmWhirParamsJ`) =====
 section
--- New for lvm2 (WP JB-L): the specification of the WHIR opening with out-of-domain samples (Johnson regime), ported
--- from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Spec.lean` (formal rev 0b850750) onto
--- LvmWhirLevelMidSpec/LvmWhirSpec (PI-GRIND). Changed against leanVM: the opening is `verifyWhirJ cfg` with
--- `cfg.ood = true` (levels from the configuration, positions `per` per challenge, the root `c₀` of `n₀`
--- commitments, the proof of work of `cfg.grind` bits), the precondition is lvm's `WhirPreUd`/`StackedPreUd`, and
--- the ladder carries the positions' width. `anyT`, `LevelPreL`, `eBatch` and the batching lemmas are reused from
--- `LvmWhirSpec`.
 /-
   LeanVM.Protocol.Whir.Sound.SpecJ
-
   The round-by-round soundness of lvm's WHIR opening with out-of-domain samples as a
   specification of the verifier program, with the explicit escape bound `whirEpsJ`.
 -/
-
 /-!
 # The specification of the WHIR opening (Johnson regime)
-
 For an opening `cfg : WhirConfig` with `cfg.ood = true` and a code `codes i` per level
 (`LevelCode`: `κ_i`, `R_i`, threshold `A_i`, list bound `L_i`, MCA count `E_i`):
-
 * `LadderArithJ`: the arithmetic of the levels, the positions' width `per·(κ_i + R_i) ≤ 192`, and
   the joint groups' escapes below `1`: `eOod (codes (i+1)) κ_i < 1` and
   `eQuery (codes i) (codes (i+1)) t_i < 1` at a level with a next one (no list bound),
   `eQueryFinal` at the final level;
 * `levelEpsJ codes g i levels`, `whirEpsJ codes g levels`: the largest group escape, **the `εmax`
   of the opening**:
-
   `max_i max( (2·L_i + 2^(ℓ_i−1)·E_i)/|E|,  C(L_{i+1}, 2)·κ_i/|E|,
              2^-g·(((A_i − 1)/n_i)^{t_i} + (t_i + 1)·L_{i+1}/|E|) )`
   over the levels with a next level, and for the final level `levelEpsUd`'s
@@ -1213,20 +969,13 @@ For an opening `cfg : WhirConfig` with `cfg.ood = true` and a code `codes i` per
 * `stackedSpecJ`: **`verifyStackedJ cfg claims` from `StackedPreUd`**, with the batching
   challenge's escape `eBatch J P₀ = (J − 1)·L₀/|E|` as lead (`card_batch_bad_le`).
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir LeanVM.Protocol.EndToEnd Finset
-
 section
-
 /-! ## The levels' arithmetic and escapes -/
-
 section Ladder
-
 variable (μ per : ℕ) (codes : ℕ → LevelCode)
-
 /-- The arithmetic of the levels, the positions' width and the joint groups' escapes below `1`. -/
 def LadderArithJ : ℕ → ℕ → List Whir.Level → Prop
   | _, _, [] => True
@@ -1237,13 +986,9 @@ def LadderArithJ : ℕ → ℕ → List Whir.Level → Prop
       eQuery (codes i) (codes (i + 1)) level.queries < 1 ∧
       per * ((codes i).κ + (codes i).R) ≤ 192 ∧
       LadderArithJ (i + 1) (pre + level.fold) (next :: rest)
-
 end Ladder
-
 section Eps
-
 variable (codes : ℕ → LevelCode) (g : ℕ)
-
 /-- **The largest group escape** of the levels from level `i` (Johnson regime), the query groups
 discounted by the proof of work of `g` bits. -/
 noncomputable def levelEpsJ : ℕ → List Whir.Level → ENNReal
@@ -1253,16 +998,11 @@ noncomputable def levelEpsJ : ℕ → List Whir.Level → ENNReal
   | i, level :: next :: rest => max (max (eFold (codes i) level.fold)
       (eOod (codes (i + 1)) (codes i).κ)) (max ((2 : ENNReal)⁻¹ ^ g *
         eQuery (codes i) (codes (i + 1)) level.queries) (levelEpsJ (i + 1) (next :: rest)))
-
 /-- **The `εmax` of the WHIR opening with OOD samples.** -/
 noncomputable def whirEpsJ (levels : List Whir.Level) : ENNReal := levelEpsJ codes g 0 levels
-
 end Eps
-
 /-! ## The levels -/
-
 variable {μ ℓ₀ per c₀ n₀ g : ℕ} {dir : Bool} {w : List E → E} {codes : ℕ → LevelCode} {εmax : ENNReal}
-
 /-- **The levels' specification** (Johnson regime). -/
 noncomputable def levelsSpecJ (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (hc : c₀ < n₀)
     (hper : 1 ≤ per) (hg : g ≤ 192) :
@@ -1290,9 +1030,7 @@ noncomputable def levelsSpecJ (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ
       ((le_max_left _ _).trans ((le_max_right _ _).trans hε))
       (fun s' ↦ levelsSpecJ hw hℓ₀ hc hper hg (next :: rest) (i + 1) (pre + level.fold)
         hA.2.2.2.2.2 ((le_max_right _ _).trans ((le_max_right _ _).trans hε)) s') s
-
 /-! ## The opening -/
-
 /-- `verifyWhirJ` with OOD on a configuration with levels: the first round polynomial, then the
 levels. -/
 theorem verifyWhirJ_eq {cfg : WhirConfig} {t : E} {level : Whir.Level} {rest : List Whir.Level}
@@ -1302,7 +1040,6 @@ theorem verifyWhirJ_eq {cfg : WhirConfig} {t : E} {level : Whir.Level} {rest : L
         ⟨t, quad, [], []⟩ := by
   rw [verifyWhirJ, hood, hc]
   rfl
-
 /-- **The specification of the WHIR opening with out-of-domain samples.** From `WhirPreUd` (the
 history has the `n₀` commitments the opening starts with, its root `c₀` is shaped as level `0`,
 and every candidate of the root's word violates `(w, t)`), the opening's groups escape with
@@ -1325,15 +1062,12 @@ noncomputable def whirSpecJ {cfg : WhirConfig} {t : E} {level : Whir.Level}
           rw [hℓ]
           exact levelPre_zero (codes 0) hκ₀ rfl hμ w t quad _ (whirPre_of_ud hp.2) hp.1)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)) T
-
 /-! ## The stacked opening -/
-
 /-- `verifyStackedJ`: the batching challenge, then the opening. -/
 theorem verifyStackedJ_eq (cfg : WhirConfig) (claims : List StackClaim) :
     verifyStackedJ cfg claims = VerifierProgram.sampleChallenge.bind fun ρ ↦
       verifyWhirJ cfg (dot (powers ρ claims.length) (claims.map (·.2)))
         (fun point ↦ dot (powers ρ claims.length) (claims.map fun c ↦ c.1 point)) := rfl
-
 open Classical in
 /-- **The specification of the stacked opening with out-of-domain samples.** From `StackedPreUd`
 (every candidate of the root violates one of the `J` claims), the batching challenge escapes with
@@ -1374,25 +1108,19 @@ noncomputable def stackedSpecJ {cfg : WhirConfig} {level : Whir.Level} {rest : L
   exact anyT (Spec.congr (p' := verifyStackedJ cfg claims)
     (verifyStackedJ_eq cfg claims).symm
     (S1.mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl)) T
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirSpecJ` =====
-
 /-!
 # S2's WHIR parameters at the Johnson radius
-
 | opening | `μ` | levels `(ℓ, R, t)` | codes | `g` | OOD | root `c₀` of `n₀` |
 |---|---|---|---|---|---|---|
 | `cfgMain24J n₀` (`C_main`, J1 and J2) | 24 | (6,1,230) (4,2,115) (4,3,77) | `codesMain24J` | 14 | yes | 0 of `n₀` |
 | `cfgRec20J` (`C_rec`, J2) | 19 | (6,3,77) (3,3,77) | `codesRec20J` | 14 | yes | 1 of 2 |
 | `cfgRec20U` (`C_rec`, J1: R5's UD shape) | 19 | (6,3,138) (3,3,138) | `codesRec20U` (UD) | 14 | no | 1 of 2 |
-
 `n₀` is the number of commitments present when `C_main`'s opening starts: 3 when `C_rec`'s
 two-level opening (X-REC2) runs first and adds its level-1 commitment, 2 with a one-level `C_rec`.
 The escape bounds do not depend on it.
-
 * `whirEps_main24J`, `whirEps_rec20J`, `whirEps_rec20U`: every group escapes with at most
   `2^-128`; with a margin, `+ 2^-131 ≤ 2^-128` (the room left for the extractor's luck and the hash
   terms, JB-DES §2.2: the largest group is `C_main` level 0's query group, `2^-128.30`).
@@ -1403,32 +1131,22 @@ The escape bounds do not depend on it.
   bound (`L₀ = 98` for `C_main`, J1/J2): the front end's `candPairs.ncard ≤ L₀(main)·L₀(rec)`
   (`kgSpec`'s `L₀`) in place of `candPairs_ncard_le_one`.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir LeanVM.Protocol.EndToEnd Finset
-
 set_option exponentiation.threshold 512
-
 section
-
 /-! ## The configurations -/
-
 /-- `C_rec` at P20, Johnson (J2): levels `(6,3,77) (3,3,77)`, `g = 14`, OOD; root `1` of `2`. -/
 def cfgRec20J : WhirConfig := ⟨⟨19, [⟨6, 3, 77⟩, ⟨3, 3, 77⟩], 8, 1, 2, false, 14⟩, true⟩
-
 /-- `C_rec` at P20, unique decoding (J1, PI-OPT R5's shape): levels `(6,3,138) (3,3,138)`,
 `g = 14`, no OOD; root `1` of `2`. -/
 def cfgRec20U : WhirConfig := ⟨⟨19, [⟨6, 3, 138⟩, ⟨3, 3, 138⟩], 8, 1, 2, false, 14⟩, false⟩
-
 /-- The UD codes of `cfgRec20U`: `κ = 13, 10`, `R = 3`. -/
 noncomputable def codesRec20U : ℕ → LevelCode
   | 0 => LevelCode.ud 13 3 (by norm_num) (by norm_num) (by norm_num)
   | _ => LevelCode.ud 10 3 (by norm_num) (by norm_num) (by norm_num)
-
 /-! ## The escapes -/
-
 /-- A group of at most `2^-129` is at most `7·2^-131`. -/
 theorem le_seven_of {x : ENNReal} {c : ℕ} (hc : 129 ≤ c) (h : x ≤ (2 : ENNReal)⁻¹ ^ c) :
     x ≤ 7 * (2 : ENNReal)⁻¹ ^ 131 := by
@@ -1441,12 +1159,10 @@ theorem le_seven_of {x : ENNReal} {c : ℕ} (hc : 129 ≤ c) (h : x ≤ (2 : ENN
   rw [h4]
   gcongr
   norm_num
-
 /-- A group within `7·2^-131` leaves the margin `2^-131`. -/
 theorem add_margin_le {x : ENNReal} (h : x ≤ 7 * (2 : ENNReal)⁻¹ ^ 131) :
     x + (2 : ENNReal)⁻¹ ^ 131 ≤ (2 : ENNReal)⁻¹ ^ 128 :=
   (add_le_add h le_rfl).trans_eq seven_add_one
-
 /-- **`εmax` of `C_rec` at the Johnson radius** (J2). -/
 theorem whirEps_rec20J :
     whirEpsJ codesRec20J cfgRec20J.grind cfgRec20J.levels + (2 : ENNReal)⁻¹ ^ 131 ≤
@@ -1459,7 +1175,6 @@ theorem whirEps_rec20J :
   exact ⟨⟨le_seven_of (by norm_num) f0, le_seven_of (by norm_num) o0⟩, disc7 q0,
     le_seven_of (by norm_num) f1, disc7 q1,
     le_seven_of (by norm_num) eTail_le⟩
-
 /-- The escapes of `cfgRec20U` (UD): folds `≤ 2^-150`, queries `≤ 2^-114` before the discount. -/
 theorem eps_rec20U : eFold (codesRec20U 0) 6 ≤ (2 : ENNReal)⁻¹ ^ 150 ∧
     eFold (codesRec20U 1) 3 ≤ (2 : ENNReal)⁻¹ ^ 150 ∧
@@ -1471,14 +1186,11 @@ theorem eps_rec20U : eFold (codesRec20U 0) 6 ≤ (2 : ENNReal)⁻¹ ^ 150 ∧
   · rw [eQueryUd, show (codesRec20U 1).listMax = 1 from rfl, mul_one, ← eQueryFinal]
     exact eQueryFinal_le_mul_of _ _ _ _ (by simp only [codesRec20U, LevelCode.ud, udThr]; norm_num)
   · simp only [codesRec20U, LevelCode.ud, udThr]; norm_num
-
 /-- The bound without the margin. -/
 theorem le_of_add_margin {x : ENNReal} (h : x + (2 : ENNReal)⁻¹ ^ 131 ≤ (2 : ENNReal)⁻¹ ^ 128) :
     x ≤ (2 : ENNReal)⁻¹ ^ 128 :=
   le_self_add.trans h
-
 /-! ## The levels' arithmetic -/
-
 theorem ladderArith_rec20J :
     LadderArithJ cfgRec20J.μ cfgRec20J.per codesRec20J 0 0 cfgRec20J.levels := by
   obtain ⟨-, -, o0⟩ := eOod_J
@@ -1487,18 +1199,14 @@ theorem ladderArith_rec20J :
   exact ⟨rfl, rfl, o0.trans_lt (inv_two_pow_lt_one (by norm_num)), q0.trans_lt h,
     by norm_num [cfgRec20J, codesRec20J, codeJ13R3],
     rfl, rfl, q1.trans_lt h, by norm_num [cfgRec20J, codesRec20J, codeJ10R3]⟩
-
 theorem ladderArith_rec20U :
     LadderArithUd cfgRec20U.μ cfgRec20U.per codesRec20U 0 0 cfgRec20U.levels := by
   obtain ⟨-, -, q0, q1⟩ := eps_rec20U
   have h := seven_inv_lt_one
   exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgRec20U, codesRec20U], le_rfl,
     rfl, rfl, q1.trans_lt h, by norm_num [cfgRec20U, codesRec20U]⟩
-
 /-! ## The stacked openings -/
-
 /-! ## The candidates of a Johnson root -/
-
 /-- **The candidates are at most the list bound**: the candidates of `W` at a level code's
 threshold inject into the code's list (`encStack`), so there are at most `listMax`. -/
 theorem candidates_ncard_le {μ R : ℕ} (P : LevelCode) (hμ : laneBits ≤ μ)
@@ -1514,6 +1222,5 @@ theorem candidates_ncard_le {μ R : ℕ} (P : LevelCode) (hμ : laneBits ≤ μ)
     (fun q _ q' _ h ↦ encStack_injective hμ h64 h)
   rw [Set.ncard_coe_finset] at hle
   exact hle.trans (facts.card_iList_le _ _)
-
 end
 end LeanVM.Protocol.Whir.Sound

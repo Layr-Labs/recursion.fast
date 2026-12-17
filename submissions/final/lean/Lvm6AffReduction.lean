@@ -1,26 +1,15 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerReduction.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerReduction
-
   [CWYZ26], Lemma 4.7 from Lemma 4.3: the non-persistent count of the interpolant from
   a factorization of it with bounded excluded pairs. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffFactorCount
 import Lvm6AffMca
-
 /-!
 # The non-persistent count from a factorization
-
 [CWYZ26], proof of Lemma 4.7, with Lemma 4.3 as its input. A
 `ExcludedFactorization Q p D M` records what the paper's Lemma 4.3 and (4.6) extract from the
 interpolant `Q ∈ L[X, Y, Z]`, `L` of characteristic `p`:
-
 * a polynomial `C(X, Y)` (`cpoly`, the product of the factors without `Z`) and Frobenius-reduced
   factors `R_i` with exponents `e_i = p^κ_i` and `(Y, Z)`-degrees `h_i ≥ 1` (`R_i` is the
   paper's `R_i`, with `Q_i(X^e, Y^e, Z) = R_i^e`);
@@ -30,25 +19,18 @@ interpolant `Q ∈ L[X, Y, Z]`, `L` of characteristic `p`:
 * at most `deg_Y C` pairs of `F²` have `C(X, α + β X) = 0`, and for each `i` at most
   `h_i (h_i - 1)` pairs have a root `P(X^e_i)` of `R_i` along the line at which `∂_Z R_i` also
   vanishes (the two halves of `|E| ≤ D²`, Lemma 4.3).
-
 `card_nonpersSet_le_of_factorization`: such a factorization of an interpolant that vanishes on
 every exceptional triple bounds the non-persistent pairs by `D² + 4 d² M² D³ (n / (A - B))²`:
 each such pair lies on `C`, in an excluded set, or in `factorPairs` of some `R_i`
 (`card_factorPairs_le`, Claims 4.8 and 4.9), and
 `deg_Y C + Σ h_i (h_i - 1) ≤ D²`, `Σ e_i² h_i³ ≤ M² D³`.
-
 `interpolantCount_of_factorization`: if every interpolant admits such a factorization (Lemma 4.3),
 `InterpolantCount` holds.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {F L : Type*} [Field F] [Fintype F] [Field L] [Algebra F L]
-
 open Classical in
 /-- **A factorization of the interpolant with bounded excluded pairs** ([CWYZ26, Lemma 4.3 and
 (4.6), (4.7)]), over a field `L` of characteristic `p`, with the challenges in `F`. -/
@@ -80,7 +62,6 @@ structure ExcludedFactorization (Q : MvPolynomial (Fin 3) L) (p D M : ℕ) where
     MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ p ^ κ i)] (R i) = 0 ∧
     MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ p ^ κ i)]
       (MvPolynomial.pderiv 2 (R i)) = 0).card ≤ h i * (h i - 1)
-
 theorem sum_cube_le_cube_sum {ι : Type*} (s : Finset ι) (a : ι → ℕ) :
     ∑ i ∈ s, a i ^ 3 ≤ (∑ i ∈ s, a i) ^ 3 := by
   calc ∑ i ∈ s, a i ^ 3 ≤ ∑ i ∈ s, a i * (∑ j ∈ s, a j) ^ 2 := by
@@ -89,7 +70,6 @@ theorem sum_cube_le_cube_sum {ι : Type*} (s : Finset ι) (a : ι → ℕ) :
         exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (single_le_sum (fun _ _ ↦ Nat.zero_le _)
           hi) 2)
     _ = (∑ i ∈ s, a i) ^ 3 := by rw [← sum_mul]; ring
-
 theorem sum_sq_le_sq_sum {ι : Type*} (s : Finset ι) (a : ι → ℕ) :
     ∑ i ∈ s, a i ^ 2 ≤ (∑ i ∈ s, a i) ^ 2 := by
   calc ∑ i ∈ s, a i ^ 2 ≤ ∑ i ∈ s, a i * (∑ j ∈ s, a j) := by
@@ -97,9 +77,7 @@ theorem sum_sq_le_sq_sum {ι : Type*} (s : Finset ι) (a : ι → ℕ) :
         rw [sq]
         exact Nat.mul_le_mul_left _ (single_le_sum (fun _ _ ↦ Nat.zero_le _) hi)
     _ = (∑ i ∈ s, a i) ^ 2 := by rw [← sum_mul]; ring
-
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 /-- **Lemma 4.7 from Lemma 4.3**: an interpolant vanishing on every exceptional triple, with an
 excluded factorization, leaves at most `D² + 4 d² M² D³ (n / (A - B))²` non-persistent pairs. -/
 theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p] (dom : ι ↪ F)
@@ -136,7 +114,6 @@ theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p]
           mem_filter.mpr ⟨mem_univ _, P, α', β', hα, hβ, hR, hZ⟩⟩)
       · exact mem_union_right _ (mem_biUnion.mpr ⟨i, mem_univ _,
           mem_filter.mpr ⟨mem_univ _, P, α', β', hexc.1, hexc.2.1, hnp, hα, hβ, hR, hZ⟩⟩)
-  -- Each factor's count.
   have hF : ∀ i, ((Fs i).card : ℚ) ≤
       4 * d ^ 2 * (p ^ fac.κ i : ℕ) ^ 2 * fac.h i ^ 3 * ((n : ℚ) / ((A - B : ℕ) : ℚ)) ^ 2 := by
     intro i
@@ -145,7 +122,6 @@ theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p]
     refine this.trans (le_of_eq ?_)
     push_cast
     ring
-  -- Totals.
   have hcard : ((nonpersSet dom f g d A B).card : ℚ) ≤
       (fac.cY + ∑ i, fac.h i * (fac.h i - 1) : ℕ) +
         ∑ i, 4 * d ^ 2 * (p ^ fac.κ i : ℕ) ^ 2 * fac.h i ^ 3 *
@@ -166,7 +142,6 @@ theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p]
       _ ≤ _ := add_le_add (by exact_mod_cast h7) (h5.trans (sum_le_sum fun i _ ↦ hF i))
   refine hcard.trans ?_
   unfold nAffRest
-  -- `deg_Y C + Σ h_i (h_i - 1) ≤ D²`.
   have hE : (fac.cY + ∑ i, fac.h i * (fac.h i - 1) : ℕ) ≤ D ^ 2 := by
     have hsq := sum_sq_le_sq_sum univ fac.h
     have hle : ∑ i, fac.h i * (fac.h i - 1) ≤ ∑ i, fac.h i ^ 2 :=
@@ -176,7 +151,6 @@ theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p]
           add_le_add hcY (hle.trans hsq)
       _ ≤ (fac.cY + ∑ i, fac.h i) ^ 2 := by rw [add_sq]; omega
       _ ≤ D ^ 2 := Nat.pow_le_pow_left fac.deg_sum 2
-  -- `Σ e_i² h_i³ ≤ M² D³`.
   have hN : (∑ i, (p ^ fac.κ i : ℕ) ^ 2 * fac.h i ^ 3 : ℕ) ≤ M ^ 2 * D ^ 3 := by
     calc ∑ i, (p ^ fac.κ i) ^ 2 * fac.h i ^ 3 ≤ ∑ i, M ^ 2 * fac.h i ^ 3 :=
           sum_le_sum fun i _ ↦ Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (fac.e_le i) 2)
@@ -202,7 +176,6 @@ theorem card_nonpersSet_le_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p]
       4 * (d : ℚ) ^ 2 * ((M : ℚ) ^ 2 * (D : ℚ) ^ 3) * ((n : ℚ) / ((A - B : ℕ) : ℚ)) ^ 2 :=
     mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hNq (by positivity)) hv
   exact (add_le_add hEq this).trans_eq (by ring)
-
 /-- **The non-persistent count from Lemma 4.3**: if every nonzero interpolant over `L` (degree
 bounds `deg_{Y,Z} ≤ D`, `deg_Z ≤ M`) has an excluded factorization, then `InterpolantCount`
 holds at admissible parameters. -/
@@ -216,7 +189,6 @@ theorem interpolantCount_of_factorization {p : ℕ} [Fact p.Prime] [CharP L p] (
   obtain ⟨fac⟩ := hfac Q hQ hsupp
   obtain ⟨hd, hAn, -, -, -, hdB, hBA, -⟩ := hadm
   exact card_nonpersSet_le_of_factorization dom f g hd hdB hBA hAn Q hvan fac
-
 /-- **Lemma 4.3 for the interpolants over the algebraic closure** ([CWYZ26, Lemma 4.3] with (4.6)
 and (4.7)): every nonzero `Q ∈ F̄[X, Y, Z]` with `deg_{Y,Z} Q ≤ D` and `deg_Z Q ≤ M` has an
 excluded factorization. The affine MCA count below takes it as a hypothesis, which `lemma43`
@@ -225,7 +197,6 @@ def Lemma43 (F : Type*) [Field F] [Fintype F] (p D M : ℕ) : Prop :=
   ∀ Q : MvPolynomial (Fin 3) (AlgebraicClosure F), Q ≠ 0 →
     (∀ s ∈ Q.support, s 1 + s 2 ≤ D ∧ s 2 ≤ M) →
     Nonempty (ExcludedFactorization (F := F) Q p D M)
-
 /-- **Affine MCA, counting form, from Lemma 4.3** (Annex B, `thm:mca-affine`): at admissible
 `(m, D, B)`, every pair of interleaved words has at most `nAff q n d A m D B = q² ε_aff`
 exceptional pairs. -/
@@ -236,7 +207,6 @@ theorem card_excSet_le_nAff_of_lemma43 {p : ℕ} [Fact p.Prime] [CharP F p] {ρ 
   have : CharP (AlgebraicClosure F) p :=
     charP_of_injective_algebraMap (algebraMap F (AlgebraicClosure F)).injective p
   exact card_excSet_le_nAff dom hadm (interpolantCount_of_factorization dom hadm h43) f g
-
 /-- **One affine fold round from Lemma 4.3** (Annex B, `lem:fold-list`, counting form): the
 escapes `(α, β)` number at most `nAff + 2 jl n (A - 1) d q`, the Annex's `ε_aff + 2L/|E|` times
 `q²`. -/
@@ -253,7 +223,5 @@ theorem card_foldBad_le_nAff_of_lemma43 [DecidableEq F] {p : ℕ} [Fact p.Prime]
     charP_of_injective_algebraMap (algebraMap F (AlgebraicClosure F)).injective p
   exact card_foldBad_le_nAff dom f g hgap hadm (interpolantCount_of_factorization dom hadm h43)
     Λ₀ Λ₁ c hviol u₀ v c₀ c₁
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner

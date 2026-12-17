@@ -1,9 +1,5 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Folds.lean` (formal rev 40f877dc) as `LvmWhirFolds` for
--- lvm (WP-7). Changed: `foldRoundsSpec` reads the invariant on a view `V` of the commitments (lvm: the opening's
--- `viewC`; leanVM: `id`).
 /-
   LeanVM.Protocol.Whir.Sound.Folds
-
   The specification of a WHIR level's fold rounds: the invariant `A(i, j)` (every member of the
   list of the level's oracle folded by its first `j` challenges violates the running claim) is
   kept by each round except at `2·L + 2^(ℓ−j)·E_mca` challenges.
@@ -12,27 +8,16 @@ import LvmWhirProg
 import LvmWhirLanes
 import LvmWhirCounting
 import LvmWhirProb
-
--- ===== merged from `LvmWhirEscape` (GOLF module merge: `LvmWhirEscape.lean` is now a stub importing `LvmWhirFolds`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Escape.lean` (formal rev 40f877dc) as `LvmWhirEscape`
--- for lvm (WP-7). Changed for the unique-decoding regime: the out-of-domain separation (`oodVal`, `OodSep`,
--- `card_oodSep_bad_le` and its helpers) and the three-term glue are cut with the step; `QueryGood`/`exists_agreeSet`
--- become `QueryGoodUd`/`exists_agreeSet_ud`, whose one candidate comes from the list bound (`card ≤ 1`) instead of
--- the out-of-domain answer; new: `mem_iList_of_close`, `FinViol` (the final level's doom after the residual) and
--- `exists_agreeSet_finViol`. The batching sums, `viol_of_close` and the final level's step are leanVM's.
 /-
   LeanVM.Protocol.Whir.Sound.Escape
-
   The escape counts of a WHIR level interface in the unique-decoding regime: the query positions
   catch the one candidate of the next oracle's list unless they all land in an agreement set of
   fewer than `A` columns; and the level's batching challenge `λ` keeps every list member violating
   the glued claim except at `t·L` values (`t` on the final level, no list).
 -/
-
 /-!
 # Escapes at the level interface
-
 Annex B of the leanVM specification (leanVM `127510d14c98ade4e8a97646c44fa7f1ff5e752d`,
 `doc/leanvm/body/b-polynomial-commitment-scheme.tex`), proof of Theorem `thm:rbr`, "Query
 message" and "Batching challenge", for lvm's order of messages (`whirLevelsUd`): commitment of the
@@ -40,7 +25,6 @@ next oracle `O'`, the query positions, `λ`, the openings, the query intro polyn
 claims are glued with powers of `λ`: the running claim with `λ⁰`, the `t` consistency claims with
 `λ^(1+q)`. On the final level the residual `f` is sent instead of `O'`. There is no out-of-domain
 step: in the unique-decoding regime the next list has at most one member (`listMax = 1`).
-
 * `QueryGoodUd`: after positions `qs`, every member `V` of the next list violates the running
   claim or the consistency claim at some queried column. `exists_agreeSet_ud`: under the doom
   before the positions and a list of at most one member, there is a set `A` of at most `thr − 1`
@@ -54,16 +38,11 @@ step: in the unique-decoding regime the next list has at most one member (`listM
   member implies (`finViol_of_viol`) and which suffices for the query step
   (`exists_agreeSet_finViol`).
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier LeanVM.Protocol.Whir Finset CompPoly
   CMlPolynomialEval
-
 section
-
 /-! ## Batching sums -/
-
 /-- The batched sum with `powers λ`: `Σ_q λ^q f(q)`. -/
 theorem sum_zip_powersFrom (lam acc : E) (qs : List ℕ) (f : ℕ → E) :
     (((powersFrom acc lam qs.length).zip qs).map fun wq ↦ wq.1 * f wq.2).sum =
@@ -77,13 +56,11 @@ theorem sum_zip_powersFrom (lam acc : E) (qs : List ℕ) (f : ℕ → E) :
     simp only [pow_succ]
     ring_nf
     rfl
-
 theorem sum_zip_powers (lam : E) (qs : List ℕ) (f : ℕ → E) :
     (((powers lam qs.length).zip qs).map fun wq ↦ wq.1 * f wq.2).sum =
       ∑ k : Fin qs.length, lam ^ (k : ℕ) * f qs[k] := by
   rw [powers, sum_zip_powersFrom]
   simp
-
 /-- `powers λ t` has `t` entries. -/
 theorem length_powers (lam : E) (t : ℕ) : (powers lam t).length = t := by
   rw [powers]
@@ -91,12 +68,9 @@ theorem length_powers (lam : E) (t : ℕ) : (powers lam t).length = t := by
   induction t with
   | zero => intro; rfl
   | succ t ih => intro acc; simp [powersFrom, ih]
-
 /-! ## Query positions -/
-
 /-- An entry of a word at an integer position (`0` outside). -/
 def wordAt {n : ℕ} (C : Fin n → E) (q : ℕ) : E := if h : q < n then C ⟨q, h⟩ else 0
-
 /-- After positions `qs`, every member of the list of `Q'` violates the running claim `(Φ, σ)` or
 the consistency claim at a queried column of the folded word `C`. -/
 def QueryGoodUd (P P' : LevelCode) {m : ℕ} (hκ : P.κ = m + P'.κ)
@@ -104,7 +78,6 @@ def QueryGoodUd (P P' : LevelCode) {m : ℕ} (hκ : P.κ = m + P'.κ)
     (qs : List ℕ) : Prop :=
   ∀ V ∈ iList P'.code P'.thr Q', claimSum Φ (decode P' V) ≠ σ ∨
     ∃ q ∈ qs, encAt P.κ P.R (joinMsg hκ (decode P' V)) q ≠ wordAt C q
-
 /-- A message whose encoding agrees with the folded word on `thr` columns is in its list. -/
 theorem mem_iList_of_close (P : LevelCode) (C : Fin P.n → E) (G : (Fin P.κ → Bool) → E)
     (hclose : P.thr ≤ (univ.filter fun x ↦ enc P.κ P.R G x = C x).card) :
@@ -113,7 +86,6 @@ theorem mem_iList_of_close (P : LevelCode) (C : Fin P.n → E) (G : (Fin P.κ �
   refine ⟨fun _ ↦ ?_, _, hclose, fun _ x hx ↦ ((Finset.mem_filter.mp hx).2).symm⟩
   show _ ∈ rsCode (domain P.κ P.R P.h64) (2 ^ P.κ)
   rw [← range_enc P.h64]; exact LinearMap.mem_range_self _ _
-
 /-- A message whose encoding agrees with the folded word on `thr` columns is caught by the
 running claim. -/
 theorem viol_of_close (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
@@ -127,7 +99,6 @@ theorem viol_of_close (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (�
     rw [← range_enc P.h64]; exact LinearMap.mem_range_self _ _
   have := hviol _ hmem
   rwa [decode_enc P (fun _ ↦ G), claimSum_zero] at this
-
 /-- **The query step** (unique decoding). Under the doom before the positions (every member of the
 list of the folded word `C` violates `(Φ, σ)`) and a list of `Q'` with at most one member, the
 positions breaking `QueryGoodUd` all lie in a set of at most `thr − 1` columns. -/
@@ -157,9 +128,7 @@ theorem exists_agreeSet_ud (P P' : LevelCode) {m : ℕ} (hκ : P.κ = m + P'.κ)
       P.two_pow_le_thr), fun qs hqs ↦ absurd ?_ hqs⟩
     intro V hV
     exact Or.inl fun h ↦ hex ⟨V, hV, h⟩
-
 /-! ## The batching challenge -/
-
 /-- **The final batching step.** If the residual violates the running claim or a consistency
 claim, the glued claim with powers `1, λ, …, λ^t` holds at at most `t` values `λ`. -/
 theorem card_glue_bad_le_final {t : ℕ} (a σ : E) (e c : Fin t → E)
@@ -180,15 +149,12 @@ theorem card_glue_bad_le_final {t : ℕ} (a σ : E) (e c : Fin t → E)
   simp only [d, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero, mul_one,
     Fin.val_succ, hs]
   linear_combination hlam
-
 /-! ## The final level's query step -/
-
 /-- After positions `qs` on the final level, the residual `G` violates the running claim or the
 consistency claim at a queried column. -/
 def QueryGoodFinal (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
     (G : (Fin P.κ → Bool) → E) (qs : List ℕ) : Prop :=
   ∑ x, Φ (bitsL x) * G x ≠ σ ∨ ∃ q ∈ qs, encAt P.κ P.R G q ≠ wordAt C q
-
 /-- **The final query step.** Positions breaking `QueryGoodFinal` lie in a set of at most
 `thr − 1` columns. -/
 theorem exists_agreeSet_final (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
@@ -206,14 +172,12 @@ theorem exists_agreeSet_final (P : LevelCode) (C : Fin P.n → E) (Φ : List E �
         simpa [encAt, wordAt, LevelCode.n, hlt] using h⟩
   · refine ⟨∅, by simpa using Nat.succ_le_of_lt (Nat.lt_of_lt_of_le (Nat.two_pow_pos _)
       P.two_pow_le_thr), fun qs hqs ↦ absurd (Or.inl hc) hqs⟩
-
 /-- **The final level's doom after the residual** `G`: `G` violates the running claim, or its
 encoding is not in the list of the folded word `C`. -/
 def FinViol (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
     (G : (Fin P.κ → Bool) → E) : Prop :=
   ∑ x, Φ (bitsL x) * G x ≠ σ ∨
     (fun _ : Fin 0 → Bool ↦ enc P.κ P.R G) ∉ iList P.code P.thr fun _ ↦ C
-
 /-- The doom of every member of the list implies the residual's. -/
 theorem finViol_of_viol (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
     (hviol : Viol P (fun _ : Fin 0 → Bool ↦ C) Φ σ) (G : (Fin P.κ → Bool) → E) :
@@ -224,7 +188,6 @@ theorem finViol_of_viol (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) 
     rw [decode_enc P (fun _ ↦ G), claimSum_zero] at this
     exact this hc
   · exact Or.inl hc
-
 /-- **The final query step from the residual's doom.** Positions breaking `QueryGoodFinal` lie in
 a set of at most `thr − 1` columns. -/
 theorem exists_agreeSet_finViol (P : LevelCode) (C : Fin P.n → E) (Φ : List E → E) (σ : E)
@@ -244,33 +207,23 @@ theorem exists_agreeSet_finViol (P : LevelCode) (C : Fin P.n → E) (Φ : List E
         simpa [encAt, wordAt, LevelCode.n, hlt] using h⟩
   · refine ⟨∅, by simpa using Nat.succ_le_of_lt (Nat.lt_of_lt_of_le (Nat.two_pow_pos _)
       P.two_pow_le_thr), fun qs hqs ↦ absurd (Or.inl hc) hqs⟩
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirEscape` =====
-
--- ===== merged from `LvmWhirState` (GOLF module merge: `LvmWhirState.lean` is now a stub importing `LvmWhirFolds`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/State.lean` (formal rev 40f877dc) as `LvmWhirState` for
--- lvm (WP-7). Cut: `glue_two` (the out-of-domain glue).
 /-
   LeanVM.Protocol.Whir.Sound.State
-
   The meaning of the WHIR verifier's running state: the running weight it owes at the terminal
   point (`runW`), the shape of its round polynomial, the effect of a fold and of gluing a level's
   claims, and the lane oracles the committed words define.
 -/
-
 /-!
 # The running state of `verify_whir`
-
 `LeanVM.Protocol.Verifier.WhirState` (`verify_whir`'s locals `running_target`, `running_quad`,
 `folds`, `glued`, leanVM `40f877dc`, `crates/verifier/src/whir.rs:141-265`) holds the running
 claim as a target value and a list of glued claims whose weights are only evaluated at the
 terminal point. This module reads it as a
 weighted claim:
-
 * `runW w ℓ₀ s x`: the running weight at the point `x` of the remaining variables. It is literally
   the terminal check's `weight` at `x = tail_folds`: the opening weight `w` at the rotated point
   `(folds ++ x)[ℓ₀:] ++ (folds ++ x)[:ℓ₀]`, plus each glued claim's scalar times its weight at
@@ -287,39 +240,30 @@ weighted claim:
   into `E` (deeper levels, `ext_row`). `enforcedSum_eq`: the verifier's `enforcedSum` of the
   opened rows is `Σ_q λ^q c[x_q]` with `c` the oracle folded by the level's challenges.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir Finset
-
 section
-
 /-! ## The running weight -/
-
 /-- The running weight of the state `s` at the point `x` of the remaining variables. -/
 def runW (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (x : List E) : E :=
   s.glued.foldl (fun weight claim ↦
       weight + claim.scalar * claim.weightAt (s.folds.drop claim.foldStart ++ x))
     (w (rotL ℓ₀ (s.folds ++ x)))
-
 /-- `foldl` of a sum is the initial value plus the sum. -/
 theorem foldl_add_map {γ : Type*} (f : γ → E) (a : E) (l : List γ) :
     l.foldl (fun acc c ↦ acc + f c) a = a + (l.map f).sum := by
   induction l generalizing a with
   | nil => simp
   | cons c l ih => rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, add_assoc]
-
 theorem runW_eq (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (x : List E) :
     runW w ℓ₀ s x = w (rotL ℓ₀ (s.folds ++ x)) +
       (s.glued.map fun c ↦ c.scalar * c.weightAt (s.folds.drop c.foldStart ++ x)).sum :=
   foldl_add_map _ _ _
-
 /-- Every glued claim started at or before the current fold and owes a multiaffine weight on the
 variables left when it was glued. -/
 def GluedOK (μ : ℕ) (s : WhirStateT) : Prop :=
   ∀ c ∈ s.glued, c.foldStart ≤ s.folds.length ∧ IsMultiaffine (μ - c.foldStart) c.weightAt
-
 /-- **A fold binds the first remaining variable.** -/
 theorem runW_fold (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (c t : E) (q : List E)
     (hg : ∀ g ∈ s.glued, g.foldStart ≤ s.folds.length) (x : List E) :
@@ -330,7 +274,6 @@ theorem runW_fold (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (c t : E) (
   rw [List.append_assoc, List.singleton_append]
   refine congrArg (_ + ·) (congrArg List.sum (List.map_congr_left fun g hgm ↦ ?_))
   rw [List.drop_append_of_le_length (hg g hgm), List.append_assoc, List.singleton_append]
-
 /-- A list sum of multiaffine weights is multiaffine. -/
 theorem isMultiaffine_listSum_mem {n : ℕ} {γ : Type*} (xs : List γ) (F : γ → List E → E)
     (hF : ∀ a ∈ xs, IsMultiaffine n (F a)) :
@@ -340,7 +283,6 @@ theorem isMultiaffine_listSum_mem {n : ℕ} {γ : Type*} (xs : List γ) (F : γ 
   | cons a xs ih =>
     simp only [List.map_cons, List.sum_cons]
     exact (hF a (List.mem_cons_self ..)).add (ih fun b hb ↦ hF b (List.mem_cons_of_mem _ hb))
-
 /-- **The running weight is multiaffine** in the remaining variables. -/
 theorem isMultiaffine_runW {μ : ℕ} {w : List E → E} (hw : IsMultiaffine μ w) {ℓ₀ : ℕ}
     (hℓ₀ : ℓ₀ ≤ μ) (s : WhirStateT) (hs : s.folds.length ≤ μ) (hg : GluedOK μ s) :
@@ -367,13 +309,10 @@ theorem isMultiaffine_runW {μ : ℕ} {w : List E → E} (hw : IsMultiaffine μ 
   intro l hl k hk X
   simp only [runW_eq]
   exact this l hl k hk X
-
 /-! ## Round polynomials -/
-
 /-- The round polynomial has three coefficients and `q(0) + q(1) = σ`. -/
 def QuadOK (quad : List E) (σ : E) : Prop :=
   ∃ c₀ c₁ c₂, quad = [c₀, c₁, c₂] ∧ polyEval quad 0 + polyEval quad 1 = σ
-
 /-- The quadratic `sumcheckRoundPoly 3 σ none` builds from `c₀` and `[c₂]` has `q(0)+q(1) = σ`. -/
 theorem quadOK_roundPoly (σ c₀ c₂ : E) :
     QuadOK (c₀ :: (σ + sumE [c₂]) :: [c₂]) σ := by
@@ -382,7 +321,6 @@ theorem quadOK_roundPoly (σ c₀ c₂ : E) :
   ring_nf
   rw [show (2 : E) = 0 from CharTwo.two_eq_zero]
   ring
-
 /-- The sum of two quadratics with a scalar keeps the coefficient form. -/
 theorem quadOK_zipWith {q i : List E} {σ v : E} (hq : QuadOK q σ) (hi : QuadOK i v) (c : E) :
     QuadOK (List.zipWith (fun a b ↦ a + c * b) q i) (σ + c * v) := by
@@ -392,9 +330,7 @@ theorem quadOK_zipWith {q i : List E} {σ v : E} (hq : QuadOK q σ) (hi : QuadOK
   simp only [List.zipWith_cons_cons, List.zipWith_nil_left, polyEval_three] at ha hb ⊢
   rw [← ha, ← hb]
   ring
-
 /-! ## Gluing -/
-
 /-- Gluing one claim (every lvm level): the consistency claims with `λ`. -/
 theorem glue_one (lam : E) (s : WhirStateT) (e : E) (he : List E) (we : List E → E) :
     glueT lam s [(e, he, we)] =
@@ -403,7 +339,6 @@ theorem glue_one (lam : E) (s : WhirStateT) (e : E) (he : List E) (we : List E �
         folds := s.folds
         glued := s.glued ++ [⟨1 * lam, s.folds.length, we⟩] } := by
   simp [glueT]
-
 /-- Glued claims at the current fold add their weights. -/
 theorem runW_glue (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (new : List GluedClaim)
     (hnew : ∀ c ∈ new, c.foldStart = s.folds.length) (x : List E) :
@@ -414,21 +349,16 @@ theorem runW_glue (w : List E → E) (ℓ₀ : ℕ) (s : WhirStateT) (new : List
   rw [List.map_append, List.sum_append, add_assoc]
   refine congrArg (_ + ·) (congrArg (_ + ·) (congrArg List.sum (List.map_congr_left fun c hc ↦ ?_)))
   rw [hnew c hc, List.drop_length, List.nil_append]
-
 /-! ## Lane oracles of committed words -/
-
 /-- The word of commitment `i` (the empty word if there is none). -/
 def wordOf (cs : List (ℕ × ℕ × Word)) (i : ℕ) : Word :=
   (cs[i]?.map fun c ↦ c.2.2).getD fun _ ↦ []
-
 /-- The lanes of a leaf: reversed at level `0`, regrouped into `E` deeper. -/
 def lanesOf (i : ℕ) (row : List K) : List E :=
   if i = 0 then row.reverse.map ofK else extRow row
-
 /-- **The lane oracle of commitment `i`**: lane `j` of column `v`. -/
 def laneO (i : ℕ) (cs : List (ℕ × ℕ × Word)) (n : ℕ) : ℕ → Fin n → E :=
   fun j v ↦ (lanesOf i (wordOf cs i v)).getD j 0
-
 theorem length_extRow (m : ℕ) : ∀ (l : List K), l.length = 3 * m → (extRow l).length = m
   | c0 :: c1 :: c2 :: rest, h => by
     rw [extRow, List.length_cons]
@@ -438,7 +368,6 @@ theorem length_extRow (m : ℕ) : ∀ (l : List K), l.length = 3 * m → (extRow
   | [c0, c1], h => by simp at h; (clear * - c0 c1 m h; omega)
   | [c0], h => by simp at h; (clear * - c0 m h; omega)
   | [], h => by simp at h; subst h; rfl
-
 /-- The lanes of a well-shaped leaf: `2^ℓ` of them. -/
 theorem length_lanesOf {i ℓ : ℕ} (row : List K)
     (h : row.length = if i = 0 then 2 ^ ℓ else 3 * 2 ^ ℓ) : (lanesOf i row).length = 2 ^ ℓ := by
@@ -446,12 +375,10 @@ theorem length_lanesOf {i ℓ : ℕ} (row : List K)
   split_ifs at h ⊢ with hi
   · simp [h]
   · exact length_extRow _ row h
-
 /-- The word of a commitment that is present. -/
 theorem wordOf_eq {cs : List (ℕ × ℕ × Word)} {i ht wd : ℕ} {W : Word}
     (hc : cs[i]? = some (ht, wd, W)) : wordOf cs i = W := by
   simp [wordOf, hc]
-
 /-- **The enforced sum** of the opened rows is `Σ_q λ^q c[x_q]`, `c` the lane oracle folded by
 the level's challenges. -/
 theorem enforcedSum_eq (i : ℕ) (cs : List (ℕ × ℕ × Word)) {n ℓ : ℕ} (lf : List E)
@@ -481,77 +408,54 @@ theorem enforcedSum_eq (i : ℕ) (cs : List (ℕ × ℕ × Word)) {n ℓ : ℕ} 
     rw [foldsN_apply lf (laneO i cs n)]
     rfl
   exact hzip _ (length_powers lam qs.length)
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirState` =====
-
--- ===== merged from `LvmWhirGeneric` (GOLF module merge: `LvmWhirGeneric.lean` is now a stub importing `LvmWhirFolds`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Generic.lean` (formal rev 40f877dc) as `LvmWhirGeneric` for lvm (WP-7).
 /-
   LeanVM.Protocol.Whir.Sound.Generic
-
   Specifications of the verifier's prover moves for doom predicates that are functions of the
   commitments of the history: scalars, round polynomials, proofs of work and commitments keep
   them.
 -/
-
 /-!
 # Moves under a commitment invariant
-
 The WHIR doom predicates (`LeanVM.Protocol.Whir.Sound.Level`) depend on a history only through
 its commitments (the oracles' words) and on values the program carries (its state, the
 challenges). A scalar, a proof of work, a sample and an opening commit nothing, so such a
 predicate is kept by every move but a commitment, where the new word is appended.
-
 * `readInv`, `readNInv`, `roundPolyInv`: scalars and the round polynomial
   `sumcheckRoundPoly 3 σ none` keep the invariant; the round polynomial comes out in the form
   `QuadOK q σ`.
 * `grindInv`: a proof of work keeps it, the follower's lead discounted by `2^-b`.
 * `commitInv`: a commitment appends its word.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier VerifierProgram
-
 section
-
 /-! ## Commitments of histories -/
-
 theorem commits_append (h l : List Ev) : commits (h ++ l) = commits h ++ commits l := by
   induction h with
   | nil => rfl
   | cons e h ih => cases e <;> simp [commits, ih]
-
 @[simp] theorem commits_read (h : List Ev) (x : E) : commits (h ++ [Ev.read x]) = commits h := by
   simp [commits_append, commits]
-
 @[simp] theorem commits_grind (h : List Ev) (b : ℕ) : commits (h ++ [Ev.grind b]) = commits h := by
   simp [commits_append, commits]
-
 @[simp] theorem commits_sample (h : List Ev) (c : E) :
     commits (h ++ [Ev.sample c]) = commits h := by
   simp [commits_append, commits]
-
 @[simp] theorem commits_commit (h : List Ev) (ht wd : ℕ) (W : Word) :
     commits (h ++ [Ev.commit ht wd W]) = commits h ++ [(ht, wd, W)] := by
   simp [commits_append, commits]
-
 /-! ## Moves -/
-
 /-- An invariant of the commitments. -/
 abbrev CInv : Type := List (ℕ × ℕ × Word) → Prop
-
 variable {εmax T : ENNReal}
-
 /-- A scalar keeps a commitment invariant. -/
 noncomputable def readInv (I : CInv) (hT : T ≤ εmax) :
     Spec readScalar (fun h ↦ I (commits h)) (fun _ h ↦ I (commits h)) εmax 0 T :=
   Spec.readE (fun h₀ x hI ↦ by simpa using hI) hT
-
 /-- `n` scalars keep a commitment invariant (lead at most the follower's). -/
 noncomputable def readNInv (I : CInv) (hT : T ≤ εmax) :
     (n : ℕ) → Spec (readScalars n) (fun h ↦ I (commits h))
@@ -562,7 +466,6 @@ noncomputable def readNInv (I : CInv) (hT : T ≤ εmax) :
       (readNInv I hT n).bind' fun xs ↦
         (Spec.ret (x :: xs)).mono (fun _ h ↦ ⟨by simp [h.1], h.2⟩) (fun _ _ h ↦ h) le_rfl
           le_rfl le_rfl).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 /-- **A round polynomial** keeps a commitment invariant and has `q(0) + q(1) = σ`. -/
 noncomputable def roundPolyInv (I : CInv) (σ : E) (hT : T ≤ εmax) :
     Spec (sumcheckRoundPoly 3 σ none) (fun h ↦ I (commits h))
@@ -575,73 +478,55 @@ noncomputable def roundPolyInv (I : CInv) (σ : E) (hT : T ≤ εmax) :
           match tail, hl with
           | [c₂], _ => exact quadOK_roundPoly σ c₀ c₂, hI.2⟩)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- A proof of work keeps a commitment invariant. -/
 noncomputable def grindInv (I : CInv) (b : ℕ) (hT : (2 : ENNReal)⁻¹ ^ b * T ≤ εmax) :
     Spec (grindProofOfWork b) (fun h ↦ I (commits h)) (fun _ h ↦ I (commits h)) εmax 0 T :=
   Spec.grindP b (fun h₀ hI ↦ by simpa using hI) hT
-
 /-- A commitment appends its word. -/
 noncomputable def commitInv (I I' : CInv) (ht wd : ℕ)
     (hI : ∀ cs W, I cs → WellShaped wd W → I' (cs ++ [(ht, wd, W)])) (hT : T ≤ εmax) :
     Spec (readCommitment ht wd) (fun h ↦ I (commits h)) (fun _ h ↦ I' (commits h)) εmax 0 T :=
   Spec.commitP ht wd (fun h₀ W hI0 hW ↦ by simpa using hI _ W hI0 hW) hT
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirGeneric` =====
-
 /-!
 # The fold rounds
-
 `foldRounds ℓ s []` (`LeanVM.Protocol.Verifier.foldRounds`, `verify_whir`'s inner loop,
 `crates/verifier/src/whir.rs:158-165` at leanVM `40f877dc`)
 samples a challenge `c`, moves the running claim to `q(c)` and reads the next round polynomial.
-
 `FoldInv` is the doom of the design note's `A(i, j)`, together with the bookkeeping the step needs:
 the state has `pre + j` folds, `j ≤ ℓ`, the level's code has `κ = μ − pre − ℓ` message variables,
 the glued claims are well formed (`GluedOK`), the round polynomial sums to the target
 (`QuadOK`), and every member of the list of the level's oracle `laneO i cs` folded by the level's
 `j` challenges (`foldsN lf`, `ℓ − j` lanes left) violates the running claim
 `(runW w ℓ₀ s, s.target)`.
-
 * `card_foldBad_le_eFold`: one round's escape count, `2·listMax + 2^(ℓ−j−1)·mcaMax`
   (`card_foldStep_bad_le`), at most `eFold P ℓ · |E|`.
 * `foldRoundsSpec`: the rounds keep `FoldInv` with lead `eFold P ℓ` (the first round's escape;
   the later rounds' are smaller), and return in `FoldInv` with all `ℓ` challenges.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir VerifierProgram Finset
-
 section
-
 /-- The fold rounds' escape bound at a level with `ℓ` folds:
 `(2·listMax + 2^(ℓ−1)·mcaMax) / |E|`. -/
 noncomputable def eFold (P : LevelCode) (ℓ : ℕ) : ENNReal :=
   ((2 * P.listMax + 2 ^ (ℓ - 1) * P.mcaMax : ℕ) : ENNReal) / Fintype.card E
-
 section
-
 variable (μ ℓ₀ : ℕ) (w : List E → E) (i : ℕ) (P : LevelCode) (ℓ pre : ℕ)
-
 /-- **The fold invariant `A(i, j)`** after the challenges `lf` of level `i`. -/
 def FoldInv (s : WhirStateT) (lf : List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   s.folds.length = pre + lf.length ∧ lf.length ≤ ℓ ∧ P.κ + pre + ℓ = μ ∧ GluedOK μ s ∧
     QuadOK s.quad s.target ∧
     Viol P (rowsOf (ℓ - lf.length) (foldsN lf (laneO i cs P.n))) (runW w ℓ₀ s) s.target
-
 /-- The doom right after a fold challenge, before the next round polynomial. -/
 def FoldMid (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   s.folds.length = pre + lf.length ∧ lf.length < ℓ ∧ P.κ + pre + ℓ = μ ∧ GluedOK μ s ∧
     Viol P (rowsOf (ℓ - (lf.length + 1)) (foldsN (lf ++ [c]) (laneO i cs P.n)))
       (fun r ↦ runW w ℓ₀ s (c :: r)) (polyEval s.quad c)
-
 variable {μ ℓ₀ w i P ℓ pre}
-
 open Classical in
 /-- One round's escape: at most `2·listMax + 2^(ℓ−1)·mcaMax` challenges break the invariant. -/
 theorem card_foldBad_le_eFold (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s : WhirStateT)
@@ -667,7 +552,6 @@ theorem card_foldBad_le_eFold (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ
     rwa [foldsN, List.foldl_append, List.foldl_cons, List.foldl_nil]
   · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num)
       (by (clear * - m ℓ μ ℓ₀ w i P pre s lf hlf cs hlen c₀ c₁ c₂ hm1; omega)))) _
-
 open Classical in
 /-- The escape count as the calculus averages it. -/
 theorem avg_foldBad_le (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s : WhirStateT)
@@ -679,7 +563,6 @@ theorem avg_foldBad_le (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (s : 
   rw [eFold, ENNReal.div_eq_inv_mul]
   gcongr
   exact_mod_cast card_foldBad_le_eFold hw hℓ₀ s lf hlf cs hI
-
 /-- After the round polynomial: the invariant with one more challenge. -/
 theorem foldInv_step (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × ℕ × Word))
     (quad : List E) (hmid : FoldMid μ ℓ₀ w i P ℓ pre s lf c cs)
@@ -695,9 +578,7 @@ theorem foldInv_step (s : WhirStateT) (lf : List E) (c : E) (cs : List (ℕ × �
       fun g hgm ↦ (hg g hgm).1)
     rw [hfun, List.length_append, List.length_singleton]
     exact hviol
-
 variable (μ ℓ₀ w i P ℓ pre)
-
 /-- **The fold rounds' specification**: from `FoldInv` with `n` rounds left on the view `V`
 of the commitments (and an extra invariant `X` of the commitments, which the rounds do not
 touch), the rounds keep the invariant
@@ -732,8 +613,6 @@ noncomputable def foldRoundsSpec {εmax : ENNReal} (V : List (ℕ × ℕ × Word
           (fun h hp ↦ ⟨⟨foldInv_step s lf c (V (commits h)) quad hp.2.1.1 hp.1, hp.2.1.2⟩, by
             simp; omega⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).mono
       (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl
-
 end
-
 end
 end LeanVM.Protocol.Whir.Sound

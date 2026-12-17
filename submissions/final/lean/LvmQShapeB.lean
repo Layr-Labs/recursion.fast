@@ -1,25 +1,11 @@
--- New for lvm2 (CR-Q, roll 7 SH2-Z; CR-DES §1.5 circuit side): the batched basis of `C_main`'s opening in
--- both shapes. The regular claims' terms come in pairs (the big key, the moved key, one leaf); the trie is cut
--- at depth 20: the subtries below are built once per top pair, the top four levels twice (big and moved keys)
--- and muxed. Adapted from HAR-WH's `basisG`/`claimTerms` (`LvmQAsmArith2WhirBasis`).
 import LvmShapeVN
 import LvmQAsmArith2WhirBasis
 import Mathlib.Tactic.IrreducibleDef
-
--- ===== merged from `LvmQShapeF` (GOLF module merge: `LvmQShapeF.lean` is now a stub importing `LvmQShapeB`) =====
 section
--- New for lvm2 (CR-Q, roll 7 SH2-Z; CR-DES §1.5 circuit side): `V_S`'s small claims (`onStackZB`,
--- `LvmShapeVN`) evaluated at WHIR's terminal point as big-form claims at the rotated point
--- `x^σ = x.tail ‖ x₀`: what the circuit computes with its muxed coordinates. Reuses HAR-WH's product forms
--- (`eqAbove_prod`, `fb`, `selbit`, `LvmQAsmArith2WhirBasis`). lvm2 roll 8 (B1): at `C_main`'s physical
--- `ν = CMain.nu20` (23; roll 7: 24).
-
 /-!
 # The small claims at the rotated point
-
 At a point `x` of `ν = CMain.nu20` coordinates (23 at B1), `x^σ := x.tail ‖ [x₀]` (`rotZ`). Every `C_main` claim
 of a small child is a big-form claim at `x^σ`:
-
 * **`onStackZB_reg`**: a block of at most `2^20` words, aligned, in `[4·2^20, (2^(ν−20) − 1)·2^20)` (`7·2^20`
   at ν = 23: tables, `T`, `KS`, `KSY2`, `X`): the same claim on the block moved down by `3·2^20` (`shiftB`);
 * **`onStackZB_sum`**: a `sumClaim ν` of such parts (the `KS` link's sums, the typed regions): the parts moved
@@ -30,65 +16,46 @@ of a small child is a big-form claim at `x^σ`:
   bits above `D`): the ring claim at `pt₀…pt₁₇ ‖ pt₂₀ pt₂₁ ‖ 0 0 ‖ 0…` (`ptZ`) with coefficients
   `c_k (1 + pt₁₈^{2^k})(1 + pt₁₉^{2^k})`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QShape
-
 open Lvm Lvm.Har Lvm.Shape
-
 /-! ## The rotated point and the shifted block -/
-
 /-- The small shape's terminal point: `x.tail ‖ [x₀]`. -/
 def rotZ (x : List FE) : List FE := x.tail ++ [x.headD 0]
-
 /-- `a − 3·2^20`, by cases on `a` (the role `irreducible_def`'s `opaque` wrapper had, which the gate rejects):
 computable, and the kernel's whnf stops at a symbolic `a` (a stuck `Nat.casesOn`) instead of unfolding
 `Nat.sub` against the literal `3·2^20` three million times. -/
 def subHi : ℕ → ℕ
   | 0 => 0
   | n + 1 => (n + 1) - 3 * 2 ^ 20
-
 theorem subHi_eq (a : ℕ) : subHi a = a - 3 * 2 ^ 20 := by
   cases a with
   | zero => rfl
   | succ n => rfl
-
 /-- A block moved down by `3·2^20`. -/
 def shiftP (b : Placement) : Placement := ⟨b.variableCount, subHi b.index⟩
-
 theorem shiftP_vc (b : Placement) : (shiftP b).variableCount = b.variableCount := by unfold shiftP; rfl
 theorem shiftP_index (b : Placement) : (shiftP b).index = b.index - 3 * 2 ^ 20 := by unfold shiftP; exact subHi_eq _
-
 /-- A block claim on the moved block. -/
 def shiftB (c : BlockClaim) : BlockClaim := ⟨shiftP c.block, c.weight, c.value⟩
-
 /-- **A regular block**: at most `2^20` words, aligned, in `[4·2^20, (2^(ν−20) − 1)·2^20)`, the big blocks
 `4 … 2^(ν−20) − 2` that have a small counterpart (`regions`' `2^20` blocks; `[4·2^20, 7·2^20)` at B1's ν = 23,
 V_S's room `TypedV.fitsMiniB`, `TNat.okB`). -/
 def RegP (b : Placement) : Prop :=
   b.variableCount ≤ 20 ∧ b.index % 2 ^ b.variableCount = 0 ∧ 4 * 2 ^ 20 ≤ b.index ∧
     b.index < (2 ^ (CMain.nu20 - 20) - 1) * 2 ^ 20
-
 instance (b : Placement) : Decidable (RegP b) := by unfold RegP; infer_instance
-
 /-- The regular blocks' top at B1's ν = 23. -/
 theorem regTop : (2 ^ (CMain.nu20 - 20) - 1) * 2 ^ 20 = 7 * 2 ^ 20 := rfl
-
 /-- The number of `2^20` blocks above `D` with a small counterpart at B1's ν = 23. -/
 theorem nBlk : 2 ^ (CMain.nu20 - 21) - 1 = 3 := rfl
-
 /-! ## Bits -/
-
 theorem fb_bit {a b : ℕ} (ha : a < 2) (hb : b < 2) : fb (a == 1) (eOfNat b) = if a = b then 1 else 0 := by
   interval_cases a <;> interval_cases b <;> simp [fb, eOfNat_zero, eOfNat_one, CharTwo.add_self_eq_zero]
-
 theorem selbit_eq (blk : Placement) {i : ℕ} (hi : blk.variableCount ≤ i) :
     selbit blk i = ((blk.index >>> i) % 2 == 1) := by
   rw [selbit, ← Nat.shiftRight_add, Nat.add_sub_cancel' hi]
-
 theorem shr_div (a i : ℕ) : a >>> i = a / 2 ^ i := Nat.shiftRight_eq_div_pow a i
-
 /-- The top `ν − 20` factors of a selector against the constant bits of `h`. -/
 theorem topK_eq (A h : ℕ) :
     (∏ j ∈ Finset.range (CMain.nu20 - 20), fb ((A >>> (20 + j)) % 2 == 1) (eOfNat ((h >>> j) % 2))) =
@@ -101,22 +68,16 @@ theorem topK_eq (A h : ℕ) :
   simp only [shr_div]
   norm_num
   split_ifs <;> first | rfl | (exfalso; omega)
-
 /-! ## A block claim at a relocated point -/
-
 theorem getD_append_lo {l₁ l₂ : List FE} {i : ℕ} (hi : i < l₁.length) :
     (l₁ ++ l₂).getD i 0 = l₁.getD i 0 := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
-
 theorem getD_append_hi {l₁ l₂ : List FE} (j : ℕ) :
     (l₁ ++ l₂).getD (l₁.length + j) 0 = l₂.getD j 0 := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_right]
-
 theorem selectorPoint_getD' {h n j : ℕ} (hj : j < n) : (selectorPoint h n).getD j 0 = eOfNat ((h >>> j) % 2) := by
   simp [selectorPoint, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj]
-
 theorem selectorPoint_length' (h n : ℕ) : (selectorPoint h n).length = n := by simp [selectorPoint]
-
 /-- **A block claim on `lo ‖ sel(h, ν − 20)`** (`lo` the 20 low coordinates): the selector factors below
 `20`, the top `ν − 20` against `h`'s bits, the weight. -/
 theorem onStack_lohi (c : BlockClaim) (hv : c.block.variableCount ≤ 20) (lo : List FE) (hlo : lo.length = 20)
@@ -140,9 +101,7 @@ theorem onStack_lohi (c : BlockClaim) (hv : c.block.variableCount ≤ 20) (lo : 
     have hj' := Finset.mem_range.mp hj
     rw [selbit_eq _ (by (clear * - hv; omega)), show 20 + j = lo.length + j by (clear * - hlo; omega), getD_append_hi,
       selectorPoint_getD' (by omega)]
-
 /-! ## Regular blocks -/
-
 /-- An aligned block of at most `2^20` words ends inside its `2^20`-region. -/
 theorem align_fit (b : Placement) (hv : b.variableCount ≤ 20) (ha : b.index % 2 ^ b.variableCount = 0) :
     b.index % 2 ^ 20 + 2 ^ b.variableCount ≤ 2 ^ 20 := by
@@ -158,7 +117,6 @@ theorem align_fit (b : Placement) (hv : b.variableCount ≤ 20) (ha : b.index % 
   rw [hq, he]
   calc 2 ^ vc * q + 2 ^ vc = 2 ^ vc * (q + 1) := by ring
     _ ≤ 2 ^ vc * e := Nat.mul_le_mul_left _ hqe
-
 /-- **A regular block meets one region**: the `2^20`-region it lies in. -/
 theorem filter_reg (b : Placement) (hb : RegP b) :
     regions.filter (meets b) = [(20, b.index / 2 ^ 20 * 2 ^ 20, (b.index / 2 ^ 20 - 3) * 2 ^ 20)] := by
@@ -184,15 +142,12 @@ theorem filter_reg (b : Placement) (hb : RegP b) :
       · rw [show (4 + j == H) = false by simp [e]]; simp only [decide_eq_false_iff_not]; (clear * - hf hH e; omega)
   rw [List.filter_congr hc]
   interval_cases H <;> rfl
-
 theorem relocF_20 (x0 : FE) (xt : List FE) (hx : xt.length = CMain.nu20 - 1) (H os : ℕ) :
     relocF (x0 :: xt) (20, H * 2 ^ 20, os) = xt.take 20 ++ selectorPoint H (CMain.nu20 - 20) := by
   have hnu : CMain.nu20 = 23 := rfl
   simp only [relocF, List.tail_cons]
   rw [List.take_append_of_le_length (by omega), Nat.shiftRight_eq_div_pow, Nat.mul_div_cancel _ (by positivity)]
-
 theorem getD_take_lt {l : List FE} {i m : ℕ} (hi : i < m) : (l.take m).getD i 0 = l.getD i 0 := getD_take' l 0 hi
-
 /-- The top coordinates of a moved regular block at `x^σ`. -/
 theorem top_shift (b : Placement) (hb : RegP b) (x0 : FE) (xt : List FE) (hx : xt.length = CMain.nu20 - 1) :
     ∏ i ∈ Finset.Ico 20 CMain.nu20, fb (selbit (shiftP b) i) ((xt ++ [x0]).getD i 0) =
@@ -218,7 +173,6 @@ theorem top_shift (b : Placement) (hb : RegP b) (x0 : FE) (xt : List FE) (hx : x
   rw [e0, e1, e2]
   simp only [show ((0 : ℕ) == 1) = false from rfl, fb, Bool.false_eq_true, ite_false]
   ring
-
 /-- **`onStackZB` of a regular block claim** is the moved claim at `x^σ`. -/
 theorem onStackZB_reg (c : BlockClaim) (t : FE) (hb : RegP c.block) (x : List FE) (hx : x.length = CMain.nu20) :
     (onStackZB c t).1 x = (shiftB c).onStack.1 (rotZ x) := by
@@ -261,41 +215,32 @@ theorem onStackZB_reg (c : BlockClaim) (t : FE) (hb : RegP c.block) (x : List FE
     rw [this]
   rw [elo, shiftP_vc]
   ring
-
 /-! ## Sums of regular parts -/
-
 /-- `onStackZF`'s weight on a weight function (the region sum at `x`). -/
 def zW (x : List FE) (w : List FE → FE) : FE :=
   (1 - x.headD 0) * (regions.map fun r ↦ (⟨r.1, r.2.2⟩ : Placement).eqAbove x.tail * w (relocF x r)).sum
-
 theorem relocF_length (x : List FE) (hx : x.length = CMain.nu20) (r : ℕ × ℕ × ℕ) (hr : r.1 ≤ CMain.nu20) :
     (relocF x r).length = CMain.nu20 := by
   have hnu : CMain.nu20 = 23 := rfl
   simp only [relocF, List.length_append, List.length_take, List.length_replicate, selectorPoint_length',
     List.length_tail, hx, sLog, CMain.nu20s]
   (clear * - hr hnu; omega)
-
 theorem regions_k (r : ℕ × ℕ × ℕ) (hr : r ∈ regions) : r.1 ≤ CMain.nu20 := by
   simp only [regions, List.mem_append, List.mem_map, List.mem_range] at hr
   rcases hr with ⟨l, -, rfl⟩ | ⟨j, -, rfl⟩ <;> simp [CMain.nu20]
-
 theorem zW_congr (x : List FE) (hx : x.length = CMain.nu20) {w w' : List FE → FE}
     (h : ∀ y : List FE, y.length = CMain.nu20 → w y = w' y) : zW x w = zW x w' := by
   unfold zW
   congr 2
   exact List.map_congr_left fun r hr ↦ by rw [h _ (relocF_length x hx r (regions_k r hr))]
-
 theorem zW_add (x : List FE) (f g : List FE → FE) : zW x (fun y ↦ f y + g y) = zW x f + zW x g := by
   simp only [zW, mul_add, List.sum_map_add]
-
 theorem zW_smul (x : List FE) (a : FE) (f : List FE → FE) : zW x (fun y ↦ a * f y) = a * zW x f := by
   simp only [zW]
   rw [List.map_congr_left (fun r _ ↦ (mul_left_comm _ a _ : (⟨r.1, r.2.2⟩ : Placement).eqAbove x.tail * (a * f (relocF x r)) = _)),
     List.sum_map_mul_left]
   ring
-
 theorem zW_zero (x : List FE) : zW x (fun _ ↦ 0) = 0 := by simp [zW]
-
 theorem zW_sum (x : List FE) {ι : Type} (l : List ι) (c : ι → FE) (g : ι → List FE → FE) :
     zW x (fun y ↦ (l.map fun i ↦ c i * g i y).sum) = (l.map fun i ↦ c i * zW x (g i)).sum := by
   induction l with
@@ -303,7 +248,6 @@ theorem zW_sum (x : List FE) {ι : Type} (l : List ι) (c : ι → FE) (g : ι �
   | cons i l ih =>
     simp only [List.map_cons, List.sum_cons]
     rw [zW_add x (fun y ↦ c i * g i y), zW_smul, ih]
-
 /-- `selectorPoint (4 l) (ν − 18)` is two zeros then `l`'s `ν − 20` bits. -/
 theorem sel4 (l : ℕ) :
     selectorPoint ((l * 2 ^ 20) >>> 18) (CMain.nu20 - 18) = [0, 0] ++ selectorPoint l (CMain.nu20 - 20) := by
@@ -314,7 +258,6 @@ theorem sel4 (l : ℕ) :
     List.nil_append, List.cons_append, Nat.shiftRight_eq_div_pow, List.cons.injEq, and_true]
   rw [← eOfNat_zero]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> congr 1 <;> (clear * -; omega)
-
 /-- The region's relocated point in `lo ‖ sel(h, ν − 20)` form. -/
 theorem relocF_lohi (x0 : FE) (xt : List FE) (hx : xt.length = CMain.nu20 - 1) (r : ℕ × ℕ × ℕ) (hr : r ∈ regions) :
     ∃ lo, lo.length = 20 ∧ relocF (x0 :: xt) r = lo ++ selectorPoint (r.2.1 / 2 ^ 20) (CMain.nu20 - 20) := by
@@ -328,7 +271,6 @@ theorem relocF_lohi (x0 : FE) (xt : List FE) (hx : xt.length = CMain.nu20 - 1) (
     rw [List.take_append_of_le_length (by (clear * - hx hnu; omega)), Nat.mul_div_cancel _ (by positivity), sel4, List.append_assoc]
   · refine ⟨xt.take 20, by simp only [List.length_take]; omega, ?_⟩
     rw [relocF_20 x0 xt hx, Nat.mul_div_cancel _ (by positivity)]
-
 /-- **The regions a regular block misses contribute `0`.** -/
 theorem term_miss (c : BlockClaim) (hb : RegP c.block) (x : List FE) (hx : x.length = CMain.nu20) (r : ℕ × ℕ × ℕ)
     (hr : r ∈ regions) (hm : meets c.block r = false) : c.onStack.1 (relocF x r) = 0 := by
@@ -349,7 +291,6 @@ theorem term_miss (c : BlockClaim) (hb : RegP c.block) (x : List FE) (hx : x.len
   · simp only [Nat.mul_div_cancel _ (by positivity : 0 < 2 ^ 20)]; (clear * - h4 h11 hl; omega)
   · simp only [meets, decide_eq_false_iff_not] at hm
     simp only [Nat.mul_div_cancel _ (by positivity : 0 < 2 ^ 20)]; (clear * - ha h4 h11 hj hm; omega)
-
 theorem sum_filter_of_zero {α : Type} (p : α → Bool) (f : α → FE) :
     ∀ L : List α, (∀ r ∈ L, p r = false → f r = 0) → ((L.filter p).map f).sum = (L.map f).sum
   | [], _ => rfl
@@ -359,7 +300,6 @@ theorem sum_filter_of_zero {α : Type} (p : α → Bool) (f : α → FE) :
     · rw [List.filter_cons_of_pos ha, List.map_cons, List.map_cons, List.sum_cons, List.sum_cons, ih]
     · rw [List.filter_cons_of_neg ha, List.map_cons, List.sum_cons, ih,
         h a List.mem_cons_self (by simpa using ha), zero_add]
-
 /-- `onStackZB` of a regular block claim is its full region sum. -/
 theorem zW_eq_zb (c : BlockClaim) (t : FE) (hb : RegP c.block) (x : List FE) (hx : x.length = CMain.nu20) :
     zW x c.onStack.1 = (onStackZB c t).1 x := by
@@ -367,10 +307,8 @@ theorem zW_eq_zb (c : BlockClaim) (t : FE) (hb : RegP c.block) (x : List FE) (hx
   dsimp only
   rw [sum_filter_of_zero (meets c.block) _ regions fun r hr hm ↦ by
     rw [term_miss c hb x hx r hr hm, mul_zero]]
-
 /-- A `sumClaim` part as a point claim. -/
 def partB (e : FE × Placement × List FE) : BlockClaim := BlockClaim.point e.2.1 e.2.2 0
-
 theorem sumClaim_onStack (parts : List (FE × Placement × List FE)) (v : FE) (y : List FE)
     (hy : y.length = CMain.nu20) :
     (sumClaim CMain.nu20 parts v).onStack.1 y = (parts.map fun e ↦ e.1 * (partB e).onStack.1 y).sum := by
@@ -379,13 +317,11 @@ theorem sumClaim_onStack (parts : List (FE × Placement × List FE)) (v : FE) (y
     simp [Placement.eqAbove, hy, selectorPoint, eqEval]
   rw [h1, one_mul, List.take_of_length_le (by (clear * - hy; omega))]
   exact congrArg List.sum (List.map_congr_left fun e _ ↦ by ring)
-
 /-- Every region meets `⟨ν, 0⟩`. -/
 theorem filter_nu : regions.filter (meets ⟨CMain.nu20, 0⟩) = regions := by
   refine List.filter_eq_self.mpr fun r hr ↦ ?_
   simp only [regions, nBlk, List.mem_append, List.mem_map, List.mem_range] at hr
   rcases hr with ⟨l, hl, rfl⟩ | ⟨j, hj, rfl⟩ <;> simp only [meets, decide_eq_true_eq, CMain.nu20] <;> omega
-
 /-- **`onStackZB` of a sum of regular parts** (the `KS` link's sums): the parts moved down, at `x^σ`. -/
 theorem onStackZB_sum (parts : List (FE × Placement × List FE)) (v t : FE) (hp : ∀ e ∈ parts, RegP e.2.1)
     (x : List FE) (hx : x.length = CMain.nu20) :
@@ -403,19 +339,15 @@ theorem onStackZB_sum (parts : List (FE × Placement × List FE)) (v t : FE) (hp
   simp only [Function.comp_apply]
   rw [zW_eq_zb (partB e) 0 (hp e he) x hx, onStackZB_reg (partB e) 0 (hp e he) x hx]
   simp only [shiftB, partB, BlockClaim.point]
-
 /-! ## `D`'s point claims -/
-
 theorem foldl_mul_eq (l : List FE) (a : FE) : l.foldl (· * ·) a = a * l.foldl (· * ·) 1 := by
   induction l generalizing a with
   | nil => simp
   | cons b l ih => simp only [List.foldl_cons]; rw [ih (a * b), ih (1 * b)]; ring
-
 theorem eqEval_app (l₁ l₂ r₁ r₂ : List FE) (h : l₁.length = r₁.length) :
     eqEval (l₁ ++ l₂) (r₁ ++ r₂) = eqEval l₁ r₁ * eqEval l₂ r₂ := by
   simp only [eqEval, List.zipWith_append h, List.foldl_append]
   rw [foldl_mul_eq _ (List.foldl _ 1 _)]
-
 theorem split4 (z : List FE) (n : ℕ) (h : z.length = n + 4) :
     ∃ zl a b c d, z = zl ++ [a, b, c, d] ∧ zl.length = n := by
   have hd : (z.drop n).length = 4 := by simp [h]
@@ -424,7 +356,6 @@ theorem split4 (z : List FE) (n : ℕ) (h : z.length = n + 4) :
       simp at hd
     exact ⟨a, b, c, d, rfl⟩
   exact ⟨z.take n, a, b, c, d, by rw [← hd', List.take_append_drop], by simp [h]⟩
-
 theorem split5 (z : List FE) (n : ℕ) (h : z.length = n + 5) :
     ∃ zl a b c d e, z = zl ++ [a, b, c, d, e] ∧ zl.length = n := by
   have hd : (z.drop n).length = 5 := by simp [h]
@@ -433,12 +364,10 @@ theorem split5 (z : List FE) (n : ℕ) (h : z.length = n + 5) :
       simp at hd
     exact ⟨a, b, c, d, e, rfl⟩
   exact ⟨z.take n, a, b, c, d, e, by rw [← hd', List.take_append_drop], by simp [h]⟩
-
 theorem eqAbove_app (k idx : ℕ) (lo hi : List FE) (hlo : lo.length = k) :
     (⟨k, idx⟩ : Placement).eqAbove (lo ++ hi) = eqEval (selectorPoint (idx >>> k) hi.length) hi := by
   simp only [Placement.eqAbove, List.length_append, hlo, Nat.add_sub_cancel_left]
   rw [List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega), List.nil_append]
-
 theorem split6 (z : List FE) (n : ℕ) (h : z.length = n + 6) :
     ∃ zl a b c d e f, z = zl ++ [a, b, c, d, e, f] ∧ zl.length = n := by
   have hd : (z.drop n).length = 6 := by simp [h]
@@ -447,7 +376,6 @@ theorem split6 (z : List FE) (n : ℕ) (h : z.length = n + 6) :
       rw [hdd] at hd <;> simp at hd
     exact ⟨a, b, c, d, e, f, rfl⟩
   exact ⟨z.take n, a, b, c, d, e, f, by rw [← hd', List.take_append_drop], by simp [h]⟩
-
 /-- The four `D` regions. -/
 theorem filter_22 : regions.filter (meets ⟨22, 0⟩) = (List.range 4).map fun l ↦ (18, l * 2 ^ 20, l * 2 ^ 18) := by
   rw [regions, List.filter_append, List.filter_eq_self.mpr, List.filter_eq_nil_iff.mpr, List.append_nil]
@@ -459,13 +387,10 @@ theorem filter_22 : regions.filter (meets ⟨22, 0⟩) = (List.range 4).map fun 
     simp only [List.mem_map, List.mem_range] at hr
     obtain ⟨l, hl, rfl⟩ := hr
     simp only [meets, decide_eq_true_eq]; omega
-
 /-- `D`'s scale of a small point claim: `(1 + z₁₈)(1 + z₁₉)`. -/
 def kappaD (z : List FE) : FE := (1 + z.getD 18 0) * (1 + z.getD 19 0)
-
 /-- `D`'s small point: `z₀…z₁₇ ‖ z₂₀ z₂₁ ‖ 0 0`. -/
 def dzD (z : List FE) : List FE := z.take 18 ++ [z.getD 20 0, z.getD 21 0, 0, 0]
-
 /-- `Σ_{l < 4}` of `D`'s relocated factors (char 2). -/
 theorem dsum (a b z0 z1 : FE) :
     (1 + 0 + a) * (1 + 0 + b) * ((1 + z0 + 0) * (1 + z1 + 0)) +
@@ -475,12 +400,10 @@ theorem dsum (a b z0 z1 : FE) :
       (1 + z0 + a) * (1 + z1 + b) := by
   linear_combination ((2 + a + z0 + a * z0) * (1 + b + z1) + (2 + b + z1 + b * z1) * (1 + a + z0) +
     2 * (2 + a + z0 + a * z0) * (2 + b + z1 + b * z1)) * (CharTwo.two_eq_zero : (2 : FE) = 0)
-
 private theorem foldl_mulF (a : FE) (l : List FE) : l.foldl (· * ·) a = a * l.prod := by
   induction l generalizing a with
   | nil => simp
   | cons x l ih => simp [ih, mul_assoc]
-
 /-- `eqEval` one coordinate at a time, for `onStackZB_dpt` (unfolding `eqEval` there by `simp only` cost the
 kernel 1.1 s). -/
 private theorem eqEval_consF (x0 y0 : FE) (x y : List FE) :
@@ -488,9 +411,7 @@ private theorem eqEval_consF (x0 y0 : FE) (x y : List FE) :
   unfold eqEval
   rw [List.zipWith_cons_cons, List.foldl_cons, foldl_mulF, foldl_mulF]
   ring
-
 private theorem eqEval_nilF (y : List FE) : eqEval [] y = 1 := by simp [eqEval]
-
 /-- **`onStackZB` of a `D` point claim**: `κ(z)` times the point claim on `D` at `dzD z`, at `x^σ`. -/
 theorem onStackZB_dpt (z : List FE) (hz : z.length = 22) (v t : FE) (x : List FE) (hx : x.length = CMain.nu20) :
     (onStackZB (BlockClaim.point ⟨22, 0⟩ z v) t).1 x =
@@ -541,9 +462,7 @@ theorem onStackZB_dpt (z : List FE) (hz : z.length = 22) (v t : FE) (x : List FE
   generalize 1 + z18 = Z18
   generalize 1 + z19 = Z19
   linear_combination X0 * C1 * D1 * A * Z18 * Z19 * dsum a b z20 z21
-
 /-! ## The tape's ring claim -/
-
 /-- The 20-regions miss `D`: `⟨22, 0⟩`'s weight vanishes there. -/
 theorem dpt_full (z : List FE) (v : FE) (x : List FE) (hx : x.length = CMain.nu20) :
     zW x (BlockClaim.point ⟨22, 0⟩ z v).onStack.1 = (onStackZB (BlockClaim.point ⟨22, 0⟩ z v) 0).1 x := by
@@ -571,7 +490,6 @@ theorem dpt_full (z : List FE) (v : FE) (x : List FE) (hx : x.length = CMain.nu2
     obtain ⟨j, hj, rfl⟩ := hr
     simp only; rw [h0 j hj, mul_zero]]
   simp [Function.comp_def]
-
 /-- `F`'s ring weight as a sum of `eq`'s at the Frobenius powers of the point. -/
 theorem ringWeight_eqE (r y cs : List FE) (hl : r.length = y.length) :
     ringWeight r y cs = ∑ i ∈ Finset.range cs.length, cs.getD i 0 * eqEval (r.map (· ^ 2 ^ i)) y := by
@@ -582,7 +500,6 @@ theorem ringWeight_eqE (r y cs : List FE) (hl : r.length = y.length) :
   refine Finset.prod_congr rfl fun n hn ↦ ?_
   have hn' := Finset.mem_range.mp hn
   simp [Lvm.Loop.QRing.wf, List.getD_eq_getElem?_getD, List.getElem?_map, hn']
-
 theorem zW_fsum (x : List FE) (n : ℕ) (c : ℕ → FE) (g : ℕ → List FE → FE) :
     zW x (fun y ↦ ∑ i ∈ Finset.range n, c i * g i y) = ∑ i ∈ Finset.range n, c i * zW x (g i) := by
   induction n with
@@ -590,18 +507,14 @@ theorem zW_fsum (x : List FE) (n : ℕ) (c : ℕ → FE) (g : ℕ → List FE �
   | succ n ih =>
     simp only [Finset.sum_range_succ]
     rw [zW_add x (fun y ↦ ∑ i ∈ Finset.range n, c i * g i y), zW_smul, ih]
-
 /-- The small ring's coefficients: `c_k (1 + pt₁₈^{2^k})(1 + pt₁₉^{2^k})`. -/
 def csZ (pt cs : List FE) : List FE :=
   (List.range cs.length).map fun k ↦ cs.getD k 0 * kappaD (pt.map (· ^ 2 ^ k))
-
 /-- The small ring's point: `pt₀…pt₁₇ ‖ pt₂₀ pt₂₁ ‖ 0 0 ‖ 0^(ν − 22)` (`D`'s small point, then the block bits). -/
 def ptZ (pt : List FE) : List FE := dzD pt ++ List.replicate (CMain.nu20 - 22) 0
-
 theorem selectorPoint_zero (n : ℕ) : selectorPoint 0 n = List.replicate n 0 := by
   refine List.ext_getElem (by simp [selectorPoint]) fun i h1 h2 ↦ ?_
   simp [selectorPoint, eOfNat_zero]
-
 /-- A point on the stack that is `0` above `D` is the point claim on `D`. -/
 theorem eqEval_dpt (ρ y : List FE) (hρ : ρ.length = CMain.nu20) (hy : y.length = CMain.nu20)
     (h0 : ρ.drop 22 = List.replicate (CMain.nu20 - 22) 0) (v : FE) :
@@ -612,7 +525,6 @@ theorem eqEval_dpt (ρ y : List FE) (hρ : ρ.length = CMain.nu20) (hy : y.lengt
   have hl : (ρ.take 22).length = (y.take 22).length := by simp only [List.length_take]; (clear * - hρ hy hnu; omega)
   rw [eqEval_app _ _ _ _ hl, h0]
   ring
-
 /-- **`onStackZB` of the tape's ring claim** (`pt` zero above `D`): the ring claim at `ptZ pt` with the
 coefficients `csZ pt cs`, at `x^σ`. -/
 theorem onStackZB_ring (pt cs : List FE) (hpt : pt.length = CMain.nu20)
@@ -679,21 +591,11 @@ theorem onStackZB_ring (pt cs : List FE) (hpt : pt.length = CMain.nu20)
       List.take_of_length_le (by rw [List.length_append, h18]; simp)]
   rw [ec, ek, eqEval_dpt _ _ hzl hr hz0 0, hd]
   ring
-
 end Lvm.QShape
 end
--- ===== end of `LvmQShapeF` =====
-
--- ===== merged from `LvmQShapeC` (GOLF module merge: `LvmQShapeC.lean` is now a stub importing `LvmQShapeB`) =====
 section
--- New for lvm2 (CR-Q, roll 7 SH2-Z; CR-DES §1.5 circuit side): Q_arith's gadgets for the child's shape:
--- the shape cell `σ'`, muxes, `D`'s and the ring's small claims with their tails, and the regular claims'
--- term pairs (big and moved keys sharing their leaf). Built on HAR-WH's batching (`LvmQAsmArith2WhirBasis*`:
--- `chainG`, `ringLeaf`, `partW_eq`, `kprod_keyOf`, `trieG`).
-
 /-!
 # The child's shape in Q_arith: gadgets
-
 * **`muxG s a b`**: `s (a + b) + a` (two rows): `a` when `s = 0`, `b` when `s = 1`.
 * **`zsumG a b`**: `Σ_l eq((a, b), l) · z*_l` (four rows; `zF`), the `D` tail's lane factor.
 * **`dClaimG`**: a `D` point claim `⟨22, 0⟩` at `z` as the muxed claim `sum ν [(κ_m, ⟨22, 0⟩, z_m)]` (`ν = CMain.nu20`)
@@ -703,63 +605,44 @@ section
   `v + s · t`, `t = Σ_k c_k (1 + κ(pt^{2^k})) · zF(pt₂₀^{2^k}, pt₂₁^{2^k})` (`tailR`).
 * **`zClaimG`**: per claim: `D`'s and the ring's muxed, every other claim kept and flagged regular.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QShape
-
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Har Lvm.Shape
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Muxes -/
-
 /-- `s (a + b) + a`. -/
 def mux (s a b : FE) : FE := s * (a + b) + a
-
 theorem mux_zero (a b : FE) : mux 0 a b = a := by simp [mux]
 theorem mux_one (a b : FE) : mux 1 a b = b := by
   simp only [mux, one_mul]; rw [add_comm a b, add_assoc, CharTwo.add_self_eq_zero, add_zero]
-
 /-- **The mux**: `a` when `s = 0`, `b` when `s = 1`. -/
 def muxG (s a b : Cell) : BM Cell := do
   let u ← lin .E 1 0 a b
   mulAdd .E s u a
-
 theorem muxG_spec (s a b : Cell) : Hs c M (muxG s a b) (fun r ↦ r.val M = mux (s.val M) (a.val M) (b.val M)) :=
   hs_bind (hs_lin _ _ _ _ _) fun u hu ↦ hs_mono (hs_mulAdd _ _ _ _) fun r hr ↦ by
     rw [hr, hu, ofK_one, ofK_zero, one_mul, add_zero, mux]
-
 /-- `1 + a`. -/
 def onePlusG (a : Cell) : BM Cell := lin .E 0 1 a a
-
 theorem onePlusG_spec (a : Cell) : Hs c M (onePlusG a) (fun r ↦ r.val M = 1 + a.val M) :=
   hs_mono (hs_lin _ _ _ _ _) fun r hr ↦ by rw [hr, ofK_zero, ofK_one, zero_mul, add_zero, add_comm]
-
 /-! ## `z*` as constants -/
-
 /-- `z*_l` as a base-field constant. -/
 def zK (l : ℕ) : FK := ⟨(LeanVM.Semantics.keccakF1600 (Vector.replicate 25 0)).toArray.getD l 0⟩
-
 theorem ofK_zK (l : ℕ) : FE.ofK (zK l) = zStarF l := by
   unfold zK zStarF zStarsF
   simp [Array.getD]
   split <;> rfl
-
 /-- The lane factor of a `D` tail: `Σ_l eq((a, b), l) · z*_l`. -/
 def zF (a b : FE) : FE := ((List.range 4).map fun l ↦ eqEval [a, b] (selectorPoint l 2) * zStarF l).sum
-
 /-- **`zF` in four rows** (`z` holds `0`). -/
 def zsumG (a b z : Cell) : BM Cell := do
   let ab ← mulAdd .E a b z
   let u1 ← lin .E (zK 0 + zK 1) (zK 0) z a
   let u2 ← lin .E (zK 0 + zK 2) 0 u1 b
   lin .E (zK 0 + zK 1 + zK 2 + zK 3) 0 u2 ab
-
 theorem zF_eq (a b : FE) : zF a b = zStarF 0 + (zStarF 0 + zStarF 1) * a + (zStarF 0 + zStarF 2) * b +
     (zStarF 0 + zStarF 1 + zStarF 2 + zStarF 3) * (a * b) := by
-  -- the four selector points and `eqEval` on two coordinates by `rfl`/`simp only`, then the identity on variables
-  -- (GOLF3: `norm_num` on the unfolded `eqEval`s cost the kernel 2 M heartbeats)
   have e : ∀ u v : FE, eqEval [a, b] [u, v] = (1 + a + u) * (1 + b + v) := fun u v => by
     simp only [eqEval, List.zipWith_cons_cons, List.zipWith_nil_left, List.foldl_cons, List.foldl_nil, one_mul]
   have s0 : selectorPoint 0 2 = [0, 0] := by
@@ -777,7 +660,6 @@ theorem zF_eq (a b : FE) : zF a b = zStarF 0 + (zStarF 0 + zStarF 1) * a + (zSta
   generalize zStarF 2 = z2
   generalize zStarF 3 = z3
   linear_combination (z1 * (1 + b) + z2 * (1 + a) + z3 * (a + b) + 2 * z3) * (CharTwo.two_eq_zero : (2 : FE) = 0)
-
 theorem zsumG_spec {a b z : Cell} (hz : z.val M = 0) :
     Hs c M (zsumG a b z) (fun r ↦ r.val M = zF (a.val M) (b.val M)) :=
   hs_bind (hs_mulAdd _ _ _ _) fun ab hab ↦ hs_bind (hs_lin _ _ _ _ _) fun u1 hu1 ↦
@@ -785,12 +667,9 @@ theorem zsumG_spec {a b z : Cell} (hz : z.val M = 0) :
       rw [hr, hu2, hu1, hab, hz, zF_eq]
       simp only [ofK_add, ofK_zero, ofK_zK]
       ring
-
 /-! ## `D`'s point claims -/
-
 /-- `D`'s tail in closed form: `(1 + κ(z)) · zF(z₂₀, z₂₁)`. -/
 def tailD (z : List FE) : FE := (1 + kappaD z) * zF (z.getD 20 0) (z.getD 21 0)
-
 /-- **A `D` point claim, muxed** (`zl` the 22 point cells, `s` the shape cell). -/
 def dClaimG (s z o : Cell) (cc : CClaim) (zl : List Cell) : BM CClaim := do
   let a ← onePlusG (zl.getD 18 default)
@@ -806,7 +685,6 @@ def dClaimG (s z o : Cell) (cc : CClaim) (zl : List Cell) : BM CClaim := do
   let t ← mulAdd .E u zv z
   let v' ← mulAdd .E s t cc.value
   pure ⟨cc.com, .sum CMain.nu20 [(κm, ⟨22, 0⟩, zl.take 18 ++ [m18, m19, m20, m21])], v'⟩
-
 /-- What `dClaimG`'s output is: the muxed scale and point cells' values, the value cell's. -/
 structure DOut (M : Mem) (s z : Cell) (cc : CClaim) (zl : List Cell) (r : CClaim) : Prop where
   com : r.com = cc.com
@@ -817,10 +695,8 @@ structure DOut (M : Mem) (s z : Cell) (cc : CClaim) (zl : List Cell) (r : CClaim
     m20.val M = mux (s.val M) ((vs M zl).getD 20 0) 0 ∧
     m21.val M = mux (s.val M) ((vs M zl).getD 21 0) 0
   value : r.value.val M = cc.value.val M + s.val M * tailD (vs M zl)
-
 theorem vs_getD' (l : List Cell) (i : ℕ) (hi : i < l.length) : (l.getD i default).val M = (vs M l).getD i 0 := by
   simp [vs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-
 theorem dClaimG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (cc : CClaim) (zl : List Cell)
     (hzl : zl.length = 22) : Hs c M (dClaimG s z o cc zl) (DOut M s z cc zl) := by
   have g : ∀ i < 22, (zl.getD i default).val M = (vs M zl).getD i 0 := fun i hi ↦ vs_getD' zl i (by omega)
@@ -842,14 +718,11 @@ theorem dClaimG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (cc : 
     rw [hv', ht, hu, hzv, hκ, ha, hb, hz, add_zero, add_zero, tailD, kappaD, g 18 (by norm_num),
       g 19 (by norm_num), g 20 (by norm_num), g 21 (by norm_num)]
     ring
-
 /-! ## The tape's ring claim -/
-
 /-- The ring's tail in closed form: `Σ_k c_k (1 + κ(pt^{2^k})) · zF(pt₂₀^{2^k}, pt₂₁^{2^k})`. -/
 def tailR (pt cs : List FE) : FE :=
   ∑ k ∈ Finset.range cs.length, cs.getD k 0 * ((1 + kappaD (pt.map (· ^ 2 ^ k))) *
     zF ((pt.getD 20 0) ^ 2 ^ k) ((pt.getD 21 0) ^ 2 ^ k))
-
 /-- One coefficient per step: `c'_k = mux(s, c_k, c_k κ_k)`, the tail's running sum, the squares. -/
 def ringStepG (s z : Cell) : List Cell → Cell → Cell → Cell → Cell → Cell → BM (List Cell × Cell)
   | [], _, _, _, _, acc => pure ([], acc)
@@ -869,7 +742,6 @@ def ringStepG (s z : Cell) : List Cell → Cell → Cell → Cell → Cell → C
     let q21 ← mulAdd .E r21 r21 z
     let rest ← ringStepG s z cs q18 q19 q20 q21 acc'
     pure (cm :: rest.1, rest.2)
-
 theorem ringStepG_spec {s z : Cell} (hz : z.val M = 0) (P : List FE) :
     ∀ (cs : List Cell) (k : ℕ) (r18 r19 r20 r21 acc : Cell),
       r18.val M = (P.getD 18 0) ^ 2 ^ k → r19.val M = (P.getD 19 0) ^ 2 ^ k →
@@ -907,7 +779,6 @@ theorem ringStepG_spec {s z : Cell} (hz : z.val M = 0) (P : List FE) :
       simp only [Nat.add_assoc, Nat.add_comm 1] at ht ⊢
       simp only [vs, List.map_cons, List.getD_cons_succ, List.getD_cons_zero, Nat.add_zero]
       ring
-
 /-- **The tape's ring claim, muxed** (`pt` `ν` point cells with `pt₂₂ … = z`, the block bits above `D`, `cs` 64
 coefficients). -/
 def ringClaimG (s z : Cell) (cc : CClaim) (pt cs : List Cell) : BM CClaim := do
@@ -918,14 +789,12 @@ def ringClaimG (s z : Cell) (cc : CClaim) (pt cs : List Cell) : BM CClaim := do
   let m21 ← muxG s (pt.getD 21 default) z
   let v' ← mulAdd .E s r.2 cc.value
   pure ⟨cc.com, .ring ⟨CMain.nu20, 0⟩ (pt.take 18 ++ [m18, m19, m20, m21] ++ pt.drop 22) r.1, v'⟩
-
 theorem kappaD_map (P : List FE) (k : ℕ) (hP : P.length = CMain.nu20) :
     kappaD (P.map (· ^ 2 ^ k)) = (1 + (P.getD 18 0) ^ 2 ^ k) * (1 + (P.getD 19 0) ^ 2 ^ k) := by
   have h18 : 18 < P.length := by rw [hP]; decide
   have h19 : 19 < P.length := by rw [hP]; decide
   simp [kappaD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem h18,
     List.getElem?_eq_getElem h19]
-
 /-- What `ringClaimG`'s output is. -/
 structure ROut (M : Mem) (s z : Cell) (cc : CClaim) (pt cs : List Cell) (r : CClaim) : Prop where
   com : r.com = cc.com
@@ -939,7 +808,6 @@ structure ROut (M : Mem) (s z : Cell) (cc : CClaim) (pt cs : List Cell) (r : CCl
     ∀ j < cs.length, (csm.getD j default).val M =
       mux (s.val M) ((vs M cs).getD j 0) ((csZ (vs M pt) (vs M cs)).getD j 0)
   value : r.value.val M = cc.value.val M + s.val M * tailR (vs M pt) (vs M cs)
-
 theorem ringClaimG_spec {s z : Cell} (hz : z.val M = 0) (cc : CClaim) (pt cs : List Cell)
     (hpt : pt.length = CMain.nu20) :
     Hs c M (ringClaimG s z cc pt cs) (ROut M s z cc pt cs) := by
@@ -966,9 +834,7 @@ theorem ringClaimG_spec {s z : Cell} (hz : z.val M = 0) (cc : CClaim) (pt cs : L
     rw [hcl]
     simp only [Nat.zero_add, kappaD_map _ _ hP]
     ring
-
 /-! ## Claims in both shapes -/
-
 /-- **The static form of `C_main`'s claims** (decided on the record; `ν = CMain.nu20`): a `D` point claim
 (`⟨22, 0⟩`, 22 cells), the tape's ring claim (`⟨ν, 0⟩`, `ν` point cells ending in `ν − 22` zero cells, the block
 bits above `D`, 64 coefficients), or a regular claim (point/ring on a regular block, `sum ν` of regular parts). -/
@@ -978,7 +844,6 @@ def ZWF (z : Cell) (cc : CClaim) : Bool :=
   | .ring blk pt cs => if blk = ⟨CMain.nu20, 0⟩ then decide (pt.length = CMain.nu20) &&
       (pt.drop 22).all (· == z) && decide (cs.length = 64) else decide (RegP blk)
   | .sum nu parts => decide (nu = CMain.nu20) && parts.all fun e ↦ decide (RegP e.2.1)
-
 /-- **One claim in both shapes**: `D`'s and the ring's muxed (flag `false`), every other kept (flag `true`:
 its small form is the moved claim, built as moved keys over the same leaves). -/
 def zClaimG (s z o : Cell) (cc : CClaim) : BM (CClaim × Bool) :=
@@ -987,7 +852,6 @@ def zClaimG (s z o : Cell) (cc : CClaim) : BM (CClaim × Bool) :=
   | .ring blk pt cs => if blk = ⟨CMain.nu20, 0⟩ then do let r ← ringClaimG s z cc pt cs; pure (r, false)
       else pure (cc, true)
   | .sum _ _ => pure (cc, true)
-
 /-- The claims in both shapes. -/
 def zClaimsG (s z o : Cell) : List CClaim → BM (List (CClaim × Bool))
   | [] => pure []
@@ -995,44 +859,36 @@ def zClaimsG (s z o : Cell) : List CClaim → BM (List (CClaim × Bool))
     let r ← zClaimG s z o cc
     let rs ← zClaimsG s z o cl
     pure (r :: rs)
-
 /-- The tail value of a claim (the cells' closed form): `tailD` for `D`, `tailR` for the ring, `0` else. -/
 def tailC (M : Mem) (cc : CClaim) : FE :=
   match cc.cw with
   | .point blk zl => if blk = ⟨22, 0⟩ then tailD (vs M zl) else 0
   | .ring blk pt cs => if blk = ⟨CMain.nu20, 0⟩ then tailR (vs M pt) (vs M cs) else 0
   | .sum _ _ => 0
-
 /-- A regular claim: its blocks (every part's) regular. -/
 def RegC (cc : CClaim) : Prop :=
   match cc.cw with
   | .point blk _ => RegP blk
   | .ring blk _ _ => RegP blk
   | .sum nu parts => nu = CMain.nu20 ∧ ∀ e ∈ parts, RegP e.2.1
-
 /-- The small form of a regular claim: its blocks moved down. -/
 def smallW (M : Mem) (cc : CClaim) : List FE → FE :=
   match cc.cw with
   | .point blk zl => (BlockClaim.point (shiftP blk) (vs M zl) 0).onStack.1
   | .ring blk pt cs => (⟨shiftP blk, fun y ↦ ringWeight (vs M pt) y (vs M cs), 0⟩ : BlockClaim).onStack.1
   | .sum nu parts => (sumClaim nu (parts.map fun e ↦ (e.1.val M, shiftP e.2.1, vs M e.2.2)) 0).onStack.1
-
 /-! ## One claim in both shapes: the relation -/
-
 theorem list_ext_getD (l l' : List FE) (h : l.length = l'.length) (hg : ∀ j < l.length, l.getD j 0 = l'.getD j 0) :
     l = l' :=
   List.ext_getElem h fun j h1 h2 ↦ by
     have := hg j h1
     rwa [List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at this
-
 theorem onStack_val_irrel (b : Placement) (w : List FE → FE) (v v' : FE) :
     (⟨b, w, v⟩ : BlockClaim).onStack.1 = (⟨b, w, v'⟩ : BlockClaim).onStack.1 := rfl
-
 theorem take_getD4 (l : List FE) (hl : l.length = 22) :
     l.take 18 ++ [l.getD 18 0, l.getD 19 0, l.getD 20 0, l.getD 21 0] = l := by
   obtain ⟨zl, a, b, c, d, rfl, h⟩ := split4 l 18 (by omega)
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_right, h, List.take_append_of_le_length]
-
 theorem take_getD_nu (l : List FE) (hl : l.length = CMain.nu20) :
     l.take 18 ++ [l.getD 18 0, l.getD 19 0, l.getD 20 0, l.getD 21 0] ++ l.drop 22 = l := by
   have h := take_getD4 (l.take 22) (by simp only [List.length_take, hl]; decide)
@@ -1040,10 +896,8 @@ theorem take_getD_nu (l : List FE) (hl : l.length = CMain.nu20) :
     getD_take' _ _ (by norm_num : 19 < 22), getD_take' _ _ (by norm_num : 20 < 22),
     getD_take' _ _ (by norm_num : 21 < 22)] at h
   conv_rhs => rw [← List.take_append_drop 22 l, ← h]
-
 /-- The two values a shape cell can hold. -/
 def IsBit (a : FE) : Prop := a = 0 ∨ a = 1
-
 /-- **What `zClaimG` gives** for a claim `cc` of the static form (`ZWF`), at any point `x` of `ν` coordinates:
 the same commitment; the value `v + s · tail`; the big form when `s = 0`; when `s = 1`, the small form at `x^σ`
 is `V_S`'s small claim `onStackZB` at `x` (a regular claim's small form is `smallW`, its blocks moved). -/
@@ -1058,12 +912,10 @@ structure ZRel (M : Mem) (s : Cell) (cc : CClaim) (r : CClaim × Bool) : Prop wh
     (if r.2 then smallW M cc (rotZ x) else (r.1.val M).2.onStack.1 (rotZ x)) =
       (onStackZB (cc.val M).2 (tailC M cc)).1 x
   wf : WF1 CMain.nu20 cc = true → WF1 CMain.nu20 r.1 = true
-
 theorem rotZ_length (x : List FE) (hx : x.length = CMain.nu20) : (rotZ x).length = CMain.nu20 := by
   cases x with
   | nil => simp at hx
   | cons x0 xt => simp [rotZ]; simpa using hx
-
 theorem zClaimG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (cc : CClaim) (hw : ZWF z cc = true) :
     Hs c M (zClaimG s z o cc) (ZRel M s cc) := by
   rcases cc with ⟨com, cw, v⟩
@@ -1176,14 +1028,10 @@ theorem zClaimG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (cc : 
       exact hp e' he') x hx]
     simp only [smallW, List.map_map]
     rfl
-
 end Lvm.QShape
 end
--- ===== end of `LvmQShapeC` =====
-
 /-!
 # The basis in both shapes
-
 * **`ZT`**: a term pair: scale, leaf, big top key `pb`, moved top key `ps` (`ν − 20` bits each, `ν = CMain.nu20`;
   three at B1's ν = 23), the common rest.
   `ptPair`, `rgPair`, `partsPairs`, `regPairs`: the pairs of a regular claim (one leaf, two keys);
@@ -1193,20 +1041,13 @@ end
 * **`basisZ`**: the two tops (big and moved keys over the shared subtries, plus the muxed claims' terms) and
   their mux. `basisZ_spec`: `mux(s, Σ s^i W_i(X), Σ s^i W^σ_i(X))`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QShape
-
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Loop.QRing Lvm.Har Lvm.Shape
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Keys -/
-
 /-- The top `ν − 20` bits of a key (coordinates `ν − 1` … 20; 22 … 20 at B1's ν = 23). -/
 def topK (bit : ℕ → Bool) : List Bool := keyOf bit CMain.nu20 20
-
 theorem keyOf_app (bit : ℕ → Bool) {k m : ℕ} (hk : k ≤ m) :
     ∀ n, m ≤ n → keyOf bit n k = keyOf bit n m ++ keyOf bit m k
   | 0, h => by
@@ -1219,7 +1060,6 @@ theorem keyOf_app (bit : ℕ → Bool) {k m : ℕ} (hk : k ≤ m) :
       rw [show keyOf bit (n + 1) (n + 1) = [] by rw [keyOf.eq_2]; simp, List.nil_append]
     · rw [keyOf.eq_2, if_neg (by omega), keyOf.eq_2, if_neg (by (clear * - h e; omega)), keyOf_app bit hk n (by (clear * - h e; omega)),
         List.cons_append]
-
 theorem keyOf_length (bit : ℕ → Bool) (k : ℕ) : ∀ n, (keyOf bit n k).length = n - k
   | 0 => by simp [keyOf]
   | n + 1 => by
@@ -1227,12 +1067,9 @@ theorem keyOf_length (bit : ℕ → Bool) (k : ℕ) : ∀ n, (keyOf bit n k).len
     split_ifs with h
     · simp; omega
     · rw [List.length_cons, keyOf_length bit k n]; omega
-
 theorem topK_length (bit : ℕ → Bool) : (topK bit).length = CMain.nu20 - 20 := keyOf_length bit 20 _
-
 theorem keyOf_top (bit : ℕ → Bool) {k : ℕ} (hk : k ≤ 20) : keyOf bit CMain.nu20 k = topK bit ++ keyOf bit 20 k :=
   keyOf_app bit hk CMain.nu20 (by decide)
-
 theorem keyOf_congr (b b' : ℕ → Bool) (k : ℕ) : ∀ n, (∀ i, k ≤ i → i < n → b i = b' i) →
     keyOf b n k = keyOf b' n k
   | 0, _ => rfl
@@ -1241,7 +1078,6 @@ theorem keyOf_congr (b b' : ℕ → Bool) (k : ℕ) : ∀ n, (∀ i, k ≤ i →
     split_ifs with hn
     · rfl
     · rw [h n (by (clear * - hn; omega)) (by (clear * -; omega)), keyOf_congr b b' k n fun i h1 h2 ↦ h i h1 (by (clear * - h2; omega))]
-
 theorem shr_sub (a i : ℕ) (hi : i < 20) (h : 3 * 2 ^ 20 ≤ a) : (a - 3 * 2 ^ 20) / 2 ^ i % 2 = a / 2 ^ i % 2 := by
   have hk : 3 * 2 ^ 20 = 2 ^ i * (3 * 2 ^ (20 - i)) := by
     rw [mul_left_comm, ← pow_add, Nat.add_sub_cancel' (by (clear * - hi; omega))]
@@ -1250,12 +1086,10 @@ theorem shr_sub (a i : ℕ) (hi : i < 20) (h : 3 * 2 ^ 20 ≤ a) : (a - 3 * 2 ^ 
     rw [Nat.mul_mod, Nat.two_pow_mod_two_eq_zero.mpr (by (clear * - hi; omega))]
   conv_rhs => rw [ha]
   rw [Nat.add_mul_div_left _ _ (by positivity), Nat.add_mod, he, add_zero, Nat.mod_mod]
-
 theorem selbit_shift_lo (blk : Placement) (hr : RegP blk) {i : ℕ} (h1 : blk.variableCount ≤ i) (h2 : i < 20) :
     selbit (shiftP blk) i = selbit blk i := by
   rw [selbit_eq _ (by rw [shiftP_vc]; exact h1), selbit_eq _ h1, shiftP_index, shr_div, shr_div,
     shr_sub _ _ h2 (by have := hr.2.2.1; (clear * - this; omega))]
-
 theorem bitP_shift_lo (z o : Cell) (blk : Placement) (zl : List Cell) (hr : RegP blk) {i : ℕ} (h2 : i < 20) :
     bitP z o CMain.nu20 (shiftP blk) zl i = bitP z o CMain.nu20 blk zl i := by
   unfold bitP
@@ -1264,9 +1098,7 @@ theorem bitP_shift_lo (z o : Cell) (blk : Placement) (zl : List Cell) (hr : RegP
   · rfl
   · exact selbit_shift_lo blk hr h3 h2
   · rfl
-
 /-! ## Term pairs -/
-
 /-- A term pair: scale, leaf, the big and the moved top keys, the common rest of the key. -/
 structure ZT where
   sc : Cell
@@ -1274,22 +1106,18 @@ structure ZT where
   pb : List Bool
   ps : List Bool
   rest : List Bool
-
 /-- The big term. -/
 def ZT.big (t : ZT) : TC := ⟨t.sc, t.pb ++ t.rest, t.lf⟩
 /-- The moved term. -/
 def ZT.sml (t : ZT) : TC := ⟨t.sc, t.ps ++ t.rest, t.lf⟩
 /-- The term below depth 20. -/
 def ZT.low (t : ZT) : TC := ⟨t.sc, t.rest, t.lf⟩
-
 /-- The pair of a point part on a regular block (`nu = ν`). -/
 def ptPair (xb : ℕ) (z o sc : Cell) (blk : Placement) (zl : List Cell) (memo : Memo) : BM (Memo × ZT) := do
   let r ← chainG xb z o zl (ncPre z o zl) memo
   pure (r.1, ⟨sc, r.2, topK (bitP z o CMain.nu20 blk zl), topK (bitP z o CMain.nu20 (shiftP blk) zl),
     keyOf (bitP z o CMain.nu20 blk zl) 20 (ncPre z o zl)⟩)
-
 theorem e0f_nu (xb : ℕ) : e0f M CMain.nu20 xb CMain.nu20 = 1 := by simp [e0f]
-
 theorem ptPair_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} {blk : Placement}
     {zl : List Cell} {memo : Memo} (hm : MemoOk M (fun i ↦ M.e (xb + i)) memo) (hzl : zl.length = blk.variableCount)
     (hr : RegP blk) :
@@ -1311,12 +1139,10 @@ theorem ptPair_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1
       ← keyOf_top _ hk, tval, kprod_keyOf, hv, mul_assoc,
       partW_eq hz ho (by rw [shiftP_vc]; exact hzl) (by rw [shiftP_vc]; have := hr.1; (clear * - hzl hnu this; omega)) le_rfl, e0f_nu,
       one_mul]
-
 /-- The pair of a ring claim on a regular block. -/
 def rgPair (xb : ℕ) (z sc : Cell) (blk : Placement) (pt cs : List Cell) : BM ZT := do
   let lf ← ringLeaf blk.variableCount pt cs xb z.n
   pure ⟨sc, lf, topK (selbit blk), topK (selbit (shiftP blk)), keyOf (selbit blk) 20 blk.variableCount⟩
-
 theorem rgPair_spec {xb : ℕ} {z : Cell} (hz : z.val M = 0) (hzE : z.ty = .E) {sc : Cell} {blk : Placement}
     {pt cs : List Cell} (hr : RegP blk) (hpt : pt.length = blk.variableCount) (hcs : cs.length = 64)
     (hbs : sz (binDec 64 blk.variableCount 0) = blk.variableCount) :
@@ -1341,7 +1167,6 @@ theorem rgPair_spec {xb : ℕ} {z : Cell} (hz : z.val M = 0) (hzE : z.ty = .E) {
       ← keyOf_top _ hv, tval, kprod_keyOf, hlf, eqAbove_prod (shiftP blk) _ (fun i ↦ M.e (xb + i))
       (by rw [xs_length, shiftP_vc]; (clear * - hpt hbs hnu hv; omega)) (fun i hi ↦ xs_getD (by rwa [xs_length] at hi)), xs_length, shiftP_vc]
     ring
-
 /-- The pairs of a sum's parts (scale `sc · c_j`). -/
 def partsPairs (xb : ℕ) (z o sc : Cell) : List (Cell × Placement × List Cell) → Memo → BM (Memo × List ZT)
   | [], memo => pure (memo, [])
@@ -1350,7 +1175,6 @@ def partsPairs (xb : ℕ) (z o sc : Cell) : List (Cell × Placement × List Cell
     let r ← ptPair xb z o sc' x.2.1 x.2.2 memo
     let r' ← partsPairs xb z o sc ps r.1
     pure (r'.1, r.2 :: r'.2)
-
 theorem partsPairs_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) {sc : Cell} :
     ∀ (ps : List (Cell × Placement × List Cell)) (memo : Memo),
       (ps.all fun x ↦ decide (x.2.1.variableCount ≤ CMain.nu20) && decide (x.2.2.length = x.2.1.variableCount)) =
@@ -1377,7 +1201,6 @@ theorem partsPairs_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M
       rcases List.mem_cons.mp ht with rfl | ht
       · exact ⟨hl1, hl2⟩
       · exact hl' t ht
-
 /-- The pairs of a regular claim (scale cell `sc`). -/
 def regPairs (xb : ℕ) (z o sc : Cell) (cc : CClaim) (memo : Memo) : BM (Memo × List ZT) :=
   match cc.cw with
@@ -1388,13 +1211,10 @@ def regPairs (xb : ℕ) (z o sc : Cell) (cc : CClaim) (memo : Memo) : BM (Memo �
     let t ← rgPair xb z sc blk pt cs
     pure (memo, [t])
   | .sum _ parts => partsPairs xb z o sc parts memo
-
 theorem take_nu (xb : ℕ) : (xsOf M CMain.nu20 xb).take CMain.nu20 = xsOf M CMain.nu20 xb :=
   List.take_of_length_le (by rw [xs_length])
-
 theorem eqAbove_nu (y : List FE) (hy : y.length = CMain.nu20) : (⟨CMain.nu20, 0⟩ : Placement).eqAbove y = 1 := by
   simp [Placement.eqAbove, hy, selectorPoint, eqEval]
-
 theorem regPairs_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) {sc : Cell}
     {cc : CClaim} {memo : Memo} (hwf : WF1 CMain.nu20 cc = true) (hr : RegC cc)
     (hm : MemoOk M (fun i ↦ M.e (xb + i)) memo) :
@@ -1441,12 +1261,9 @@ theorem regPairs_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M =
       rw [sumClaim_onStack _ _ _ (xs_length CMain.nu20 xb), List.map_map]
       refine congrArg (sc.val M * ·) (congrArg List.sum (List.map_congr_left fun x _ ↦ ?_))
       simp only [Function.comp_apply, partW, take_nu, partB, BlockClaim.point, BlockClaim.onStack]
-
 theorem hs_and {α : Type} {m : BM α} {P Q : α → Prop} (hP : Hs c M m P) (hQ : Hs c M m Q) :
     Hs c M m (fun a ↦ P a ∧ Q a) := fun p h ↦ ⟨hP p h, hQ p h⟩
-
 /-! ## The claims' terms -/
-
 /-- The term pairs of the regular claims and the terms of the muxed ones (scale cells `sp + i`). -/
 def zTerms (xb : ℕ) (z o : Cell) (sp : ℕ) : ℕ → List (CClaim × Bool) → Memo → BM (Memo × List ZT × List TC)
   | _, [], memo => pure (memo, [], [])
@@ -1459,14 +1276,11 @@ def zTerms (xb : ℕ) (z o : Cell) (sp : ℕ) : ℕ → List (CClaim × Bool) �
       let r ← oneClaim CMain.nu20 xb z o (ec (sp + i)) e.1 memo
       let r' ← zTerms xb z o sp (i + 1) cl r.1
       pure (r'.1, r'.2.1, r.2 ++ r'.2.2)
-
 /-- The big weight of a claim at `xs`. -/
 def wBig (M : Mem) (xs : List FE) (e : CClaim × Bool) : FE := (e.1.val M).2.onStack.1 xs
-
 /-- The small weight of a claim at `xs` (regular: moved blocks; muxed: its own form). -/
 def wSml (M : Mem) (xs : List FE) (e : CClaim × Bool) : FE :=
   if e.2 then smallW M e.1 xs else (e.1.val M).2.onStack.1 xs
-
 theorem zTerms_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (hzE : z.ty = .E) {sp N : ℕ}
     {s : FE} (hs : ∀ j < N, M.e (sp + j) = s ^ j) :
     ∀ (cl : List (CClaim × Bool)) (i : ℕ) (memo : Memo),
@@ -1509,21 +1323,15 @@ theorem zTerms_spec {xb : ℕ} {z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1
       · dsimp only
         rw [List.map_append, List.sum_append, List.map_cons, bsum, ← hs', wSml, if_neg he, ← hsi, ← hv]
         ring
-
 /-! ## The cut at depth 20 -/
-
 /-- A pair's two top keys. -/
 abbrev ZK : Type := List Bool × List Bool
-
 /-- The top keys of a pair. -/
 def zkey (t : ZT) : ZK := (t.pb, t.ps)
-
 /-- The distinct top-key pairs. -/
 def keysOf (ts : List ZT) : List ZK := (ts.map zkey).dedup
-
 /-- The terms below depth 20 of the pairs with top keys `k`. -/
 def grp (ts : List ZT) (k : ZK) : List TC := (ts.filter fun t ↦ zkey t == k).map ZT.low
-
 /-- **The subtries below depth 20**, one per top-key pair. -/
 def lowsG (xb : ℕ) (z : Cell) (ts : List ZT) : List ZK → BM (List (ZK × Cell))
   | [] => pure []
@@ -1531,7 +1339,6 @@ def lowsG (xb : ℕ) (z : Cell) (ts : List ZT) : List ZK → BM (List (ZK × Cel
     let v ← trieG xb z 20 (grp ts k)
     let r ← lowsG xb z ts ks
     pure ((k, v) :: r)
-
 theorem lowsG_spec {xb : ℕ} {z : Cell} (hz : z.val M = 0) (ts : List ZT) (F : ZK → FE) :
     ∀ ks : List ZK, Hs c M (lowsG xb z ts ks) (fun r ↦ (r.map fun e ↦ F e.1 * e.2.val M).sum =
       (ks.map fun k ↦ F k * ((grp ts k).map (tval M (fun i ↦ M.e (xb + i)) 20)).sum).sum)
@@ -1540,7 +1347,6 @@ theorem lowsG_spec {xb : ℕ} {z : Cell} (hz : z.val M = 0) (ts : List ZT) (F : 
     unfold lowsG
     exact hs_bind (trieG_spec hz 20 _) fun v hv ↦ hs_bind (lowsG_spec hz ts F ks) fun r hr ↦
       hs_pure (by rw [List.map_cons, List.sum_cons, hr, hv, List.map_cons, List.sum_cons])
-
 theorem sum_ite_mem {K : Type} [DecidableEq K] (a : FE) (k₀ : K) :
     ∀ L : List K, L.Nodup → k₀ ∈ L → (L.map fun k ↦ if k₀ = k then a else 0).sum = a
   | [], _, h => absurd h (by simp)
@@ -1552,7 +1358,6 @@ theorem sum_ite_mem {K : Type} [DecidableEq K] (a : FE) (k₀ : K) :
       rw [if_pos rfl, List.map_congr_left (g := fun _ ↦ (0 : FE)) fun k' hk' ↦ if_neg fun (h : k₀ = k') ↦ hn.1 (h ▸ hk')]
       simp
     · rw [if_neg e, zero_add, sum_ite_mem a k₀ L hn.2 ((List.mem_cons.mp h).resolve_left e)]
-
 /-- **Regrouping by top keys.** -/
 theorem sum_groups (f : ZT → FE) (ts : List ZT) : ∀ L : List ZK, L.Nodup → (∀ t ∈ ts, zkey t ∈ L) →
     (ts.map f).sum = (L.map fun k ↦ ((ts.filter fun t ↦ zkey t == k).map f).sum).sum := by
@@ -1566,7 +1371,6 @@ theorem sum_groups (f : ZT → FE) (ts : List ZT) : ∀ L : List ZK, L.Nodup →
       by_cases h : zkey t = k <;> simp [List.filter_cons, h]
     rw [List.map_congr_left (fun k _ ↦ e2 k), List.sum_map_add,
       sum_ite_mem (f t) (zkey t) L hn (hm t List.mem_cons_self)]
-
 theorem kprod_app (X : ℕ → FE) (m : ℕ) (r : List Bool) :
     ∀ p : List Bool, kprod X (m + p.length) (p ++ r) = kprod X (m + p.length) p * kprod X m r
   | [] => by simp [kprod]
@@ -1575,12 +1379,10 @@ theorem kprod_app (X : ℕ → FE) (m : ℕ) (r : List Bool) :
     show fb b (X (m + p.length)) * kprod X (m + p.length) (p ++ r) =
       fb b (X (m + p.length)) * kprod X (m + p.length) p * kprod X m r
     rw [ih]; ring
-
 theorem kprod_split (X : ℕ → FE) (p r : List Bool) (hp : p.length = CMain.nu20 - 20) :
     kprod X CMain.nu20 (p ++ r) = kprod X CMain.nu20 p * kprod X 20 r := by
   have e : CMain.nu20 = 20 + p.length := by rw [hp]; rfl
   rw [e]; exact kprod_app X 20 r p
-
 /-- **A top over the subtries**: the top keys `sel` (`ν − 20` bits, a function `selk` of the key pair) over the
 shared rests give the terms with those keys. -/
 theorem top_val (X : ℕ → FE) (ts : List ZT) (sel : ZT → List Bool) (selk : ZK → List Bool)
@@ -1597,9 +1399,7 @@ theorem top_val (X : ℕ → FE) (ts : List ZT) (sel : ZT → List Bool) (selk :
   refine congrArg List.sum (List.map_congr_left fun t ht ↦ ?_)
   have hz : zkey t = k := by simpa using (List.mem_filter.mp ht).2
   simp only [Function.comp_apply, hk t, hz]
-
 /-! ## The basis -/
-
 /-- **The batched weight in both shapes** at the point in the `E` cells `xb + i` (`x^σ`'s copies): the term pairs
 and the muxed claims' terms (`zTerms`), the subtries below depth 20 (`lowsG`), the two tops, their mux. -/
 def basisZ (cl : List (CClaim × Bool)) (sp xb : ℕ) (z o s : Cell) : BM Cell := do
@@ -1608,7 +1408,6 @@ def basisZ (cl : List (CClaim × Bool)) (sp xb : ℕ) (z o s : Cell) : BM Cell :
   let tb ← trieG xb z CMain.nu20 (lows.map (fun e ↦ (⟨o, e.1.1, e.2⟩ : TC)) ++ r.2.2)
   let ts ← trieG xb z CMain.nu20 (lows.map (fun e ↦ (⟨o, e.1.2, e.2⟩ : TC)) ++ r.2.2)
   muxG s tb ts
-
 theorem basisZ_spec {cl : List (CClaim × Bool)} {sp xb : ℕ} {z o s : Cell} (hz : z.val M = 0) (ho : o.val M = 1)
     (hzE : z.ty = .E) (hw : ∀ e ∈ cl, WF1 CMain.nu20 e.1 = true ∧ (e.2 = true → RegC e.1)) (σ : FE)
     (hs : ∀ j < cl.length, M.e (sp + j) = σ ^ j) :
@@ -1639,22 +1438,17 @@ theorem basisZ_spec {cl : List (CClaim × Bool)} {sp xb : ℕ} {z o s : Cell} (h
     rw [this, hl2, top_val X r.2.1 ZT.ps Prod.snd (fun t ht ↦ (hl t ht).2) fun _ ↦ rfl]
     rfl
   rw [hw, htb, hts, List.map_append, List.sum_append, List.map_append, List.sum_append, t1, t2, hb, hsm]
-
 /-! ## The shape cell, the muxed point, the claims -/
-
 /-- **The child's shape cell** `σ' = (1 + d₁₈)(1 + d₁₉)` from `n' − 1`'s bits (the borrow chain's cells). -/
 def sigmaG (mb : List Cell) (zc : Cell) : BM Cell := do
   let a ← onePlusG (mb.getD 18 default)
   let b ← onePlusG (mb.getD 19 default)
   mulAdd .E a b zc
-
 theorem sigmaG_spec {mb : List Cell} {zc : Cell} (hz : zc.val M = 0) :
     Hs c M (sigmaG mb zc) (fun r ↦ r.val M = (1 + (mb.getD 18 default).val M) * (1 + (mb.getD 19 default).val M)) :=
   hs_bind (onePlusG_spec _) fun a ha ↦ hs_bind (onePlusG_spec _) fun b hb ↦
     hs_mono (hs_mulAdd _ _ _ _) fun r hr ↦ by rw [hr, ha, hb, hz, add_zero]
-
 theorem muxG_ty (s a b : Cell) (p : Ptr) : (muxG s a b p).1.ty = .E := rfl
-
 /-- **The muxed terminal point** `x^σ_i = mux(σ, x_i, x_{(i+1) mod ν})` (the point in `E` cells `xb + i`). -/
 def muxPtG (s : Cell) (xb : ℕ) : List ℕ → BM (List Cell)
   | [] => pure []
@@ -1662,7 +1456,6 @@ def muxPtG (s : Cell) (xb : ℕ) : List ℕ → BM (List Cell)
     let m ← muxG s (ec (xb + i)) (ec (xb + (i + 1) % CMain.nu20))
     let r ← muxPtG s xb is
     pure (m :: r)
-
 theorem muxPtG_spec (s : Cell) (xb : ℕ) : ∀ is : List ℕ, Hs c M (muxPtG s xb is) (fun r ↦ r.length = is.length ∧
     (∀ x ∈ r, x.ty = .E) ∧ ∀ j < is.length, (r.getD j default).val M =
       mux (s.val M) (M.e (xb + is.getD j 0)) (M.e (xb + (is.getD j 0 + 1) % CMain.nu20)))
@@ -1680,7 +1473,6 @@ theorem muxPtG_spec (s : Cell) (xb : ℕ) : ∀ is : List ℕ, Hs c M (muxPtG s 
       rcases j with _ | j
       · simpa using hm
       · simpa using hv j (by simpa using hj)
-
 /-- The claims in both shapes, related one by one (`ZRel`). -/
 theorem zClaimsG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) :
     ∀ cl : List CClaim, (∀ cc ∈ cl, ZWF z cc = true) →
@@ -1691,5 +1483,4 @@ theorem zClaimsG_spec {s z o : Cell} (hz : z.val M = 0) (ho : o.val M = 1) :
     exact hs_bind (zClaimG_spec hz ho cc (h cc List.mem_cons_self)) fun r hr ↦
       hs_bind (zClaimsG_spec hz ho cl fun c' hc' ↦ h c' (List.mem_cons_of_mem _ hc')) fun rs hrs ↦
         hs_pure (List.Forall₂.cons hr hrs)
-
 end Lvm.QShape

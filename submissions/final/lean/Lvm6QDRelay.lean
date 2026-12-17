@@ -1,14 +1,9 @@
--- New for lvm6 (WP CD). The child's `S_flat` relayout in the node circuit (`relay6`, CD-3): with
--- CD's `STREAM` layout (identity on slot 33, stride 1) the kernel factors into a selector and one
--- `eq` product, so the circuit needs no carry automaton (season 1's `relayKernG`).
 import Lvm6QDTy
 import Lvm6TySpecP
 import LvmE2VKS
 import LvmE2VWireAlg
-
 /-!
 # The relayout (generator and HAR)
-
 * **`relayKern_eq`**: for an instance with `Ti.Ok` and `StreamRegs6 Ti` (one `S_flat` region of
   `2^relayRounds = 2^18` words at `bs`, `sflatW (bs + p) = p`), `relayKernE Ti r_y r = eq(r_y^{≥18}, bs / 2^18) ·
   Π_{i<18} (1 + r_{y,i} + r_i)`.
@@ -16,19 +11,14 @@ import LvmE2VWireAlg
   selector (`g2Sel`, 2 coordinates), the product (`g2EqEval`), the gated check
   `final = kern·v_R`. **`relay6_har : RelayHarStmt relay6`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QD
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm.Typed Finset
 open Lvm6 (Item rep rnd)
 open Lvm6.QK
 open Lvm6.Ty (TInst6 relayProgE relayKernE regSumW regSumT relayRounds gWire)
-
 /-! ## Region sums over a filtered list -/
-
 theorem regSumW_filter {α : Type} [AddCommMonoid α] (Ti : TInst6) (S : YSrc → Bool) (f : ℕ → α) :
     regSumW Ti S f = ((Ti.lay.yregs.filter fun r ↦ S r.src).map fun reg ↦
       ((List.range (2 ^ reg.log)).map fun i ↦ f (reg.base + i)).sum).sum := by
@@ -39,7 +29,6 @@ theorem regSumW_filter {α : Type} [AddCommMonoid α] (Ti : TInst6) (S : YSrc �
     by_cases h : S r.src = true
     · simp [List.filter_cons, h, ih]
     · simp [List.filter_cons, h, ih]
-
 theorem yregsSorted_aligned : ∀ (l : List YReg), yregsSorted l = true → ∀ r ∈ l, r.base % 2 ^ r.log = 0
   | [], _, r, hr => by simp at hr
   | [x], h, r, hr => by
@@ -51,12 +40,10 @@ theorem yregsSorted_aligned : ∀ (l : List YReg), yregsSorted l = true → ∀ 
     rcases List.mem_cons.mp hr with rfl | hr
     · exact h.1.1
     · exact yregsSorted_aligned (y :: l) h.2 r hr
-
 theorem ok_aligned {Ti : TInst6} (hok : Ti.Ok) : ∀ r ∈ Ti.lay.yregs, r.base % 2 ^ r.log = 0 := by
   have h := hok.1
   simp only [Lay.Ok, Lay.okB, Bool.and_eq_true] at h
   exact yregsSorted_aligned _ (by tauto)
-
 theorem find?_of_filter {α : Type} (p : α → Bool) : ∀ (l : List α) (x : α) (t : List α),
     l.filter p = x :: t → l.find? p = some x
   | [], _, _, h => by simp at h
@@ -68,12 +55,9 @@ theorem find?_of_filter {α : Type} (p : α → Bool) : ∀ (l : List α) (x : �
     · simp only [List.filter_cons, hy] at h
       simp only [List.find?_cons, hy]
       exact find?_of_filter p l x t (by simpa using h)
-
 /-- The base of the (first) `S_flat` region. -/
 def sflatBase (Ti : TInst6) : ℕ := ((Ti.lay.yregs.find? fun r ↦ r.src == .sflat).map (·.base)).getD 0
-
 /-! ## The kernel factors -/
-
 /-- **The relayout kernel under CD's layout.** -/
 theorem relayKern_eq {Ti : TInst6} (hok : Ti.Ok) (hS : StreamRegs6 Ti) (ry r : List E2)
     (hry : ry.length = yVars) (hr : r.length = relayRounds) :
@@ -107,15 +91,12 @@ theorem relayKern_eq {Ti : TInst6} (hok : Ti.Ok) (hS : StreamRegs6 Ti) (ry r : L
     rw [h1, h2]; ring
   rw [Finset.sum_congr rfl key, ← Finset.mul_sum]
   rw [← sum_eqAtF_mul_eqAtF (ry.take relayRounds) r (by rw [htl, hr]), htl]
-
 /-! ## Gadgets -/
-
 /-- `eq(pt, w)` for a constant `w`: per coordinate `r` or `1 + r`. -/
 def g2Sel (z o : C2) : List C2 → ℕ → BM C2
   | [], _ => pure o
   | r :: rs, w => g2Sel z o rs (w / 2) >>= fun acc ↦
       if w % 2 = 1 then g2Mul acc r z else g2One r >>= fun r1 ↦ g2Mul acc r1 z
-
 theorem hs_g2Sel {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val M = 1) :
     ∀ (rs : List C2) (w : ℕ), Hs c M (g2Sel z o rs w) (fun s ↦ ev2 M s = E2V.eqAtF (rs.map (ev2 M)) w)
   | [], w => hs_pure (by simp [ev2, ho])
@@ -130,7 +111,6 @@ theorem hs_g2Sel {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val M
         rw [ev2_mul hs, hacc, ev2_of_zero hz, List.map_cons, E2V.eqAtF]
         simp only [hw, if_false, add_zero]
         rw [mul_comm]; congr 1; simp [ev2, hr1]
-
 theorem toE2_eqEvalF : ∀ (x y : List FE2), x.length = y.length →
     FE2.toE2 (eqEvalF x y) = eqEvalF (x.map FE2.toE2) (y.map FE2.toE2)
   | [], [], _ => by simp [eqEvalF]
@@ -140,7 +120,6 @@ theorem toE2_eqEvalF : ∀ (x y : List FE2), x.length = y.length →
     simp
   | [], _ :: _, h => by simp at h
   | _ :: _, [], h => by simp at h
-
 /-- **The relayout gadget.** -/
 def relay6 (Ti : TInst6) (ry : List C2) (vS : C2) (a : ℕ) (gate : Cell) : BM RelayOutC :=
   sc2 relayRounds a vS >>= fun rf ↦ g2Zero (ld2 a) >>= fun z ↦ g2Const 1 (ld2 a) >>= fun o ↦
@@ -148,10 +127,8 @@ def relay6 (Ti : TInst6) (ry : List C2) (vS : C2) (a : ℕ) (gate : Cell) : BM R
       g2EqEval z sel (ry.take relayRounds) rf.1 >>= fun k ↦
         g2Mul k (ld2 (a + 14 * relayRounds)) z >>= fun m ↦ g2Add rf.2 m >>= fun d ↦
           g2Assert d gate >>= fun _ ↦ pure ⟨rf.1, ld2 (a + 14 * relayRounds)⟩
-
 theorem hs_and {c : Ctx} {M : Mem} {α : Type} {m : BM α} {P Q : α → Prop} (h1 : Hs c M m P)
     (h2 : Hs c M m Q) : Hs c M m fun o ↦ P o ∧ Q o := fun p hp ↦ ⟨h1 p hp, h2 p hp⟩
-
 /-- **CD-3**: `relay6` re-executes the relayout. -/
 theorem relay6_har : RelayHarStmt relay6 := by
   intro Ti hok hlay ry hry vS a gate c M hg
@@ -183,5 +160,4 @@ theorem relay6_har : RelayHarStmt relay6 := by
   refine runs_bind' (l₂ := []) rfl (runs_e2Read M _) fun vR hvR ↦ ?_
   refine runs_bind' (l₁ := []) (l₂ := []) rfl (runs_require ?_) fun _ _ ↦ runs_pure ⟨hres.1, by rw [hvR]; rfl⟩
   rw [hres.1, hres.2, hvR, hfin]; rfl
-
 end Lvm6.QD

@@ -1,34 +1,21 @@
--- New for lvm6 Y1 (2026-11-22): merged module (build cost: one import load), parts:
---   Lvm6EqKernel: `eq_kernel` and `dot` over any field (copies of `LvmE2VGkrBase`'s generic lemmas,
---   Lvm6MbSample: the multi-draw grinding rule at `E2`, written once: averages over `n` challenges,
 import LvmE2VWireAlg
 import Lvm6MbProg
-
 /-! ### Part `Lvm6EqKernel` (was its own module) -/
 section
-
 /-!
 # `eq_kernel` over a field
-
 `eqKernelF_length`, `eqKernelF_getD` (the kernel lists the equality weights), `dotF_eq`, `dot_eqKernelF`: verbatim
 from `LvmE2VGkrBase` (namespace `Lvm6` here).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open Lvm.E2V Finset
-
 section
-
 variable {F : Type} [Field F]
-
 theorem eqKernelF_append (pt : List F) (r : F) :
     eqKernelF (pt ++ [r]) = (eqKernelF pt).map (· * (1 + r)) ++ (eqKernelF pt).map (· * r) := by
   unfold eqKernelF
   rw [List.foldl_concat]
-
 theorem eqKernelF_length : ∀ pt : List F, (eqKernelF pt).length = 2 ^ pt.length := by
   intro pt
   induction pt using List.reverseRecOn with
@@ -37,12 +24,10 @@ theorem eqKernelF_length : ∀ pt : List F, (eqKernelF pt).length = 2 ^ pt.lengt
     rw [eqKernelF_append, List.length_append, List.length_map, List.length_map, ih,
       List.length_append, List.length_singleton, pow_succ]
     ring
-
 theorem getD_map_mulF (l : List F) (c : F) (w : ℕ) :
     (l.map (· * c)).getD w 0 = l.getD w 0 * c := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[w]? <;> simp
-
 /-- **`eq_kernel` lists the equality weights.** -/
 theorem eqKernelF_getD : ∀ (pt : List F) (w : ℕ),
     (eqKernelF pt).getD w 0 = if w < 2 ^ pt.length then eqAtF pt w else 0 := by
@@ -70,7 +55,6 @@ theorem eqKernelF_getD : ∀ (pt : List F) (w : ℕ),
           eqAtF_mod pt (w - 2 ^ pt.length), ← Nat.mod_eq_sub_mod (by omega)]
         simp [eqAtF]
       · rw [ite_eq_right hw2, ite_eq_right (by rw [pow_succ] at hw2; omega), zero_mul]
-
 theorem dotF_eq : ∀ (a b : List F), a.length = b.length →
     dotF a b = ∑ j ∈ range a.length, a.getD j 0 * b.getD j 0 := by
   intro a b h
@@ -84,7 +68,6 @@ theorem dotF_eq : ∀ (a b : List F), a.length = b.length →
     · simp only [List.zipWith_cons_cons, List.sum_cons, List.length_cons, Finset.sum_range_succ']
       rw [ih b (by simpa using h)]
       simp [add_comm]
-
 /-- **The verifier's `dot(eq[:n], w)`**: the equality-weighted sum of `w`. -/
 theorem dot_eqKernelF (pt w : List F) (hn : w.length ≤ 2 ^ pt.length) :
     dotF ((eqKernelF pt).take w.length) w = ∑ j ∈ range w.length, eqAtF pt j * w.getD j 0 := by
@@ -94,16 +77,10 @@ theorem dot_eqKernelF (pt w : List F) (hn : w.length ≤ 2 ^ pt.length) :
   have hj' := Finset.mem_range.1 hj
   rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hj', ← List.getD_eq_getElem?_getD,
     eqKernelF_getD, ite_eq_left (by omega)]
-
 /-! ## The linear map's transpose -/
-
-
 end
-
 section
-
 variable {F : Type} [Field F] [CharP F 2]
-
 /-- The equality weights sum to one. -/
 theorem sum_eqAtF : ∀ pt : List F, ∑ w ∈ range (2 ^ pt.length), eqAtF pt w = 1
   | [] => by simp
@@ -116,24 +93,17 @@ theorem sum_eqAtF : ∀ pt : List F, ∑ w ∈ range (2 ^ pt.length), eqAtF pt w
     have h4 : (2 * w + 1) / 2 = w := by omega
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false]
     rw [← add_mul, add_assoc, CharTwo.add_self_eq_zero, add_zero, one_mul]
-
 end
-
 end Lvm6
 end -- part Lvm6EqKernel
-
 /-! ### Part `Lvm6MbSample` (was its own module) -/
 section
-
 /-!
 # The group rule at `E2`
-
 A ground group `e2SampleN g (n + 1)` (`Lvm6MbProg`) reads a nonce, draws `n + 1` challenges, and accepts only if the
 first passes `powOK g` (lane 2 `< 2^(64 − g)`); its values are lanes 0–1 of each draw (`e2OfE`). The proof of work
 looks at a lane the values do not, so an accepted bad tuple is a fraction `2^-g` of the bad `E2` tuples.
-
 **Headline statements** (stable; the other Y1 modules consume them):
-
 * `avgEN n f = |E|^-n · Σ_{c : Fin n → E} f c` — the average over `n` challenges;
 * `avgEN_powOK_le (hg : g ≤ 64) (Q) (hQ : Nat.card {y // Q y} ≤ N · |E2|^m) :
     avgEN (m + 1) (fun c ↦ indE (powOK g (c 0) ∧ Q (fun i ↦ e2OfE (c i)))) ≤ errG g N` — the product rule;
@@ -151,28 +121,21 @@ looks at a lane the values do not, so an accepted bad tuple is a fraction `2^-g`
   `HDoom` form, the escape a count `≤ d` of bad `E2` values (`L₀ · errG g d`);
 * `e2SampleN_one`, `e2SampleOneSpec` — `n = 1` is `e2Sample` with its value returned as a list.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Mb
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open Lvm.E2V
 open Finset
 open scoped ENNReal
-
 /-! ## Averages over `n` challenges -/
-
 /-- **The average over `n` challenges**: `|E|^-n · Σ_{c : Fin n → E} f c`. -/
 noncomputable def avgEN (n : ℕ) (f : (Fin n → E) → ℝ≥0∞) : ℝ≥0∞ :=
   ((Fintype.card E : ℝ≥0∞) ^ n)⁻¹ * ∑ c, f c
-
 theorem avgEN_mono {n : ℕ} {f f' : (Fin n → E) → ℝ≥0∞} (h : ∀ c, f c ≤ f' c) : avgEN n f ≤ avgEN n f' := by
   unfold avgEN
   gcongr with c
   exact h c
-
 /-- **The union bound over candidates**, for an average over `n` challenges. -/
 theorem avgEN_indE_exists_le {n : ℕ} {β : Type} {C : Set β} (hfin : C.Finite) {L₀ : ℕ} (hcard : C.ncard ≤ L₀)
     {P : β → (Fin n → E) → Prop} {e : ℝ≥0∞} (h : ∀ q ∈ C, avgEN n (fun c ↦ indE (P q c)) ≤ e) :
@@ -197,7 +160,6 @@ theorem avgEN_indE_exists_le {n : ℕ} {β : Type} {C : Set β} (hfin : C.Finite
         gcongr
         rw [← Set.ncard_eq_toFinset_card C hfin]
         exact_mod_cast hcard
-
 /-- A sum of indicators is a count. -/
 theorem sum_indE_eq_card {α : Type} [Fintype α] (p : α → Prop) [DecidablePred p] :
     ∑ c, indE (p c) = ((univ.filter p).card : ℝ≥0∞) := by
@@ -205,9 +167,7 @@ theorem sum_indE_eq_card {α : Type} [Fintype α] (p : α → Prop) [DecidablePr
   refine Finset.sum_congr rfl fun c _ ↦ ?_
   unfold indE
   by_cases h : p c <;> simp [h]
-
 /-! ## The product rule -/
-
 /-- `(Fin n → E) ≃ (Fin n → E2) × (Fin n → K)`: lanes 0–1 and lane 2 of every draw. -/
 def eSplitN (n : ℕ) : (Fin n → E) ≃ (Fin n → E2) × (Fin n → K) where
   toFun c := (fun i ↦ e2OfE (c i), fun i ↦ (c i).limb 2)
@@ -215,7 +175,6 @@ def eSplitN (n : ℕ) : (Fin n → E) ≃ (Fin n → E2) × (Fin n → K) where
   left_inv c := funext fun i ↦ eSplit.symm_apply_apply (c i)
   right_inv p := Prod.ext (funext fun i ↦ congrArg Prod.fst (eSplit.apply_symm_apply (p.1 i, p.2 i)))
     (funext fun i ↦ congrArg Prod.snd (eSplit.apply_symm_apply (p.1 i, p.2 i)))
-
 /-- The lane-2 words of `m + 1` draws whose first is below `2^(64 − g)`: `2^(64 − g) · 2^(64 m)`. -/
 theorem card_lane0 {g m : ℕ} (hg : g ≤ 64) :
     (univ.filter fun k : Fin (m + 1) → K ↦ kToNat (k 0) < 2 ^ (64 - g)).card = 2 ^ (64 - g) * (2 ^ 64) ^ m := by
@@ -227,13 +186,11 @@ theorem card_lane0 {g m : ℕ} (hg : g ≤ 64) :
     simp [Finset.mem_map_equiv, Fin.consEquiv]
   rw [h, Finset.card_product, card_kToNat_lt (by omega), Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
     BF64.card_bf64]
-
 /-- `errG g N = N / 2^(128 + g)`. -/
 theorem errG_eq (g N : ℕ) : errG g N = N * ((2 : ℝ≥0∞) ^ (128 + g))⁻¹ := by
   rw [errG, pow_add, ENNReal.mul_inv (by simp) (by simp)]
   simp only [ENNReal.inv_pow]
   ring
-
 /-- `(2^(a + b))⁻¹ · (x · 2^a) = x · (2^b)⁻¹`. -/
 theorem inv_two_pow_add_mul (a b : ℕ) (x : ℝ≥0∞) :
     ((2 : ℝ≥0∞) ^ (a + b))⁻¹ * (x * 2 ^ a) = x * ((2 : ℝ≥0∞) ^ b)⁻¹ := by
@@ -241,7 +198,6 @@ theorem inv_two_pow_add_mul (a b : ℕ) (x : ℝ≥0∞) :
   rw [pow_add, ENNReal.mul_inv (by simp) (by simp)]
   calc ((2 : ℝ≥0∞) ^ a)⁻¹ * (2 ^ b)⁻¹ * (x * 2 ^ a) = x * (2 ^ b)⁻¹ * (((2 : ℝ≥0∞) ^ a)⁻¹ * 2 ^ a) := by ring
     _ = x * (2 ^ b)⁻¹ := by rw [h, mul_one]
-
 /-- **The product rule**: the proof of work of the first draw looks at lane 2, which no value reads, so an accepted
 tuple of draws whose values lie in `Q` is a fraction `2^-g · |Q| / 2^(128 (m + 1))`; with `|Q| ≤ N · |E2|^m` this is
 `errG g N`. -/
@@ -280,7 +236,6 @@ theorem avgEN_powOK_le {g m N : ℕ} (hg : g ≤ 64) (Q : (Fin (m + 1) → E2) �
   rw [hD, ← inv_two_pow_add_mul (128 * m + 64 * m + (64 - g)) (128 + g) (N : ℝ≥0∞)]
   gcongr
   exact_mod_cast hle
-
 /-- **Schwartz–Zippel over `E2^(n+1)` with grinding**: a nonzero polynomial of total degree `≤ d` vanishes at the
 values of an accepted tuple of draws with probability `≤ errG g d = 2^-g · d / 2^128` (the joint probability over
 `E^(n+1)`). Season 1's univariate `sz_escape_grind` is the case `n = 0`. -/
@@ -293,17 +248,13 @@ theorem szN_escape_grind {n g d : ℕ} (hg : g ≤ 64) {P : MvPolynomial (Fin (n
   have h := card_zeros_le_of_totalDegree_le_fin P hP hd
   simp only [Nat.add_sub_cancel] at h
   convert h using 2
-
 /-! ## The programs -/
-
 /-- The draws of a group after its nonce. -/
 def e2SampleNTail (g n : ℕ) : VerifierProgram (List E2) :=
   VerifierProgram.sampleChallenge >>= fun c ↦ VerifierProgram.require (powOK g c) >>= fun _ ↦
     VerifierProgram.sampleChallenges n >>= fun cs ↦ pure ((c :: cs).map e2OfE)
-
 theorem e2SampleN_succ (g n : ℕ) :
     e2SampleN g (n + 1) = VerifierProgram.readScalar >>= fun _ ↦ e2SampleNTail g n := rfl
-
 /-- `n` challenges then a program of challenges is a program of challenges. -/
 theorem sampleOnly_sampleChallenges_bind {β : Type} :
     ∀ (n : ℕ) (k : List E → VerifierProgram β), (∀ l, SampleOnly (k l)) →
@@ -315,7 +266,6 @@ theorem sampleOnly_sampleChallenges_bind {β : Type} :
     refine .sample fun x ↦ ?_
     rw [VerifierProgram.bind_assoc]
     exact sampleOnly_sampleChallenges_bind n _ fun l ↦ hk _
-
 theorem sampleOnly_e2SampleNTail (g n : ℕ) : SampleOnly (e2SampleNTail g n) := by
   refine .sample fun c ↦ ?_
   by_cases hp : powOK g c
@@ -325,7 +275,6 @@ theorem sampleOnly_e2SampleNTail (g n : ℕ) : SampleOnly (e2SampleNTail g n) :=
   · show SampleOnly ((VerifierProgram.require (powOK g c)).bind _)
     rw [VerifierProgram.require, ite_eq_right_of_eq_false _ _ (eq_false hp)]
     exact .fail
-
 /-- **`n` challenges in a row, then a sub-program**: the expectation is the average over the tuples, the history
 extended by their samples. -/
 theorem retExp_sampleChallenges_bind {β : Type} (G : β → List Ev → ℝ≥0∞) (h₀ : List Ev) :
@@ -351,7 +300,6 @@ theorem retExp_sampleChallenges_bind {β : Type} (G : β → List Ev → ℝ≥0
     rw [sum_fin_succ_fun (n := n) (fun w ↦ VerifierProgram.retExp G h₀ (l ++ (List.ofFn w).map Ev.sample)
       (k (List.ofFn w))), ← Finset.mul_sum, ← mul_assoc, pow_succ, ENNReal.mul_inv (by simp) (by simp),
       mul_comm ((Fintype.card E : ℝ≥0∞)⁻¹)]
-
 /-- **The escape of a group after its nonce**: the probability of a bad return is the average over the tuples of
 draws of "the first passes the proof of work and the return breaks `Post`". -/
 theorem escRet_e2SampleNTail (Post : List E2 → List Ev → Prop) (h₀ : List Ev) (g n : ℕ) :
@@ -386,19 +334,14 @@ theorem escRet_e2SampleNTail (Post : List E2 → List Ev → Prop) (h₀ : List 
   rw [sum_fin_succ_fun (n := n) (fun w ↦ indE (powOK g (w 0) ∧
       ¬ Post ((List.ofFn w).map e2OfE) (h₀ ++ (List.ofFn w).map Ev.sample))), ← Finset.mul_sum, ← mul_assoc,
     pow_succ, ENNReal.mul_inv (by simp) (by simp), mul_comm ((Fintype.card E : ℝ≥0∞)⁻¹)]
-
 /-- The samples of a tuple commit nothing. -/
 theorem commits_map_sample (l : List E) : commits (l.map Ev.sample) = [] := by
   induction l with
   | nil => rfl
   | cons c l ih => simpa [commits] using ih
-
 /-! ## The rule of a group -/
-
 section Rule
-
 variable {εmax T : ℝ≥0∞}
-
 /-- **The rule of a ground group on any pre/postcondition**: reads keep `Pre`, and from `Pre` the probability that
 the first draw passes the proof of work and the return breaks `Post` (at the history the draws extend) is `≤ e < 1`.
 Lead `0` (the nonce is a move); the group is `e + T ≤ εmax`. -/
@@ -412,7 +355,6 @@ noncomputable def e2SampleNSpecP {Pre : List Ev → Prop} {Post : List E2 → Li
     (Spec.readE (Post := fun _ h ↦ Pre h) (fun h x hp ↦ hread h x hp) he).bind' fun _ ↦
       Spec.ofNoMove (fun _ ha ↦ ((sampleOnly_e2SampleNTail g n).after ha).not_isMove) he1
         fun h₀ hp ↦ (escRet_e2SampleNTail Post h₀ g n).trans_le (hesc h₀ hp)
-
 /-- **The doom rule of a ground group** (`Doomed` form): from `Doomed C A` to doom of `A' ys` at the group's values
 `ys`, when each candidate not alive becomes alive at an accepted tuple of draws with probability `≤ e`. Lead `0`
 (the nonce is a move); the group is `L₀ · e + T ≤ εmax`; `εmax < 1` (for `Spec.ofNoMove`). -/
@@ -433,7 +375,6 @@ noncomputable def e2SampleNSpec {β : Type} {C : List Ev → Set β} (hst : Stab
       by_contra hno
       exact hn' fun q hq ha ↦ hno ⟨q, hq, hp, ha⟩)
     he (lt_of_le_of_lt (le_trans le_self_add he) hε)
-
 /-- **The doom rule of a ground group, a polynomial escape**: each candidate not alive becomes alive only where a
 nonzero polynomial of total degree `≤ d` vanishes at the values; the group is `L₀ · errG g d + T ≤ εmax`. -/
 noncomputable def e2SampleNSpecPoly {β : Type} {C : List Ev → Set β} (hst : Stable C) (hfin : ∀ h, (C h).Finite)
@@ -448,14 +389,12 @@ noncomputable def e2SampleNSpecPoly {β : Type} {C : List Ev → Set β} (hst : 
     have h2 := hc.2
     rw [List.map_ofFn] at h2
     exact h2) he hε
-
 /-- The `HDoom` doom after a run that keeps the first commitment. -/
 theorem hdoom_of_append {S : Type} {ι : Type} {O : ι → Type} {cands : Word → Set (∀ i, O i)}
     {R : Set ((S × ∀ i, O i) × Unit)} {x : S} {h₀ : List Ev} {W : Word} (hW : firstWord h₀ = some W) (l : List Ev)
     (hn : ¬ HDoom cands R x (h₀ ++ l)) : ∃ o ∈ cands W, ((x, o), ()) ∈ R := by
   by_contra hno
   exact hn ⟨W, firstWord_append hW l, fun o ho hin ↦ hno ⟨o, ho, hin⟩⟩
-
 /-- **The doom rule of a ground group** (`HDoom` form, doom on a relation over the oracles of the first commitment):
 from doom on `R` at `x` to doom on `R'` at `f ys`, when each oracle outside `R` at `x` lands in `R'` at an accepted
 tuple of draws with probability `≤ e`. Lead `0`; the group is `L₀ · e + T ≤ εmax`; `εmax < 1`. -/
@@ -478,7 +417,6 @@ noncomputable def e2SampleNSpecH {S S' : Type} {ι : Type} {O : ι → Type} {ca
       obtain ⟨o, ho, hin⟩ := hdoom_of_append hW _ fun hd' ↦ hn ⟨by simp, hd'⟩
       exact ⟨o, ho, hp, hin⟩)
     he (lt_of_le_of_lt (le_trans le_self_add he) hε)
-
 /-- **The doom rule of a ground group, a count escape** (`HDoom` form): each oracle outside `R` at `x` lands in `R'`
 at `≤ N · |E2|^n` tuples of values; the group is `L₀ · errG g N + T ≤ εmax`. -/
 noncomputable def e2SampleNSpecHCount {S S' : Type} {ι : Type} {O : ι → Type} {cands : Word → Set (∀ i, O i)}
@@ -494,15 +432,10 @@ noncomputable def e2SampleNSpecHCount {S S' : Type} {ι : Type} {O : ι → Type
     refine le_of_eq_of_le ?_ (avgEN_powOK_le hg (fun y ↦ ((f (List.ofFn y), o), ()) ∈ R') (hcnt o ho))
     simp only [List.map_ofFn]
     rfl) he hε
-
 end Rule
-
 /-! ## One ground challenge -/
-
 section One
-
 variable {εmax T : ℝ≥0∞}
-
 /-- **One ground challenge on any pre/postcondition**: reads keep `Pre`, and from `Pre` the probability that the
 answer passes the proof of work and its value breaks `Post` is `≤ e`. Lead `0`; the group is `e + T ≤ εmax`. -/
 noncomputable def e2SampleSpecP {Pre : List Ev → Prop} {Post : E2 → List Ev → Prop} {g : ℕ} {e : ℝ≥0∞}
@@ -519,7 +452,6 @@ noncomputable def e2SampleSpecP {Pre : List Ev → Prop} {Post : E2 → List Ev 
       exact hc fun hpw ↦ by_contra fun hpost ↦ hno ⟨hpw, hpost⟩)).bind' fun c ↦
       (Spec.require (Post := fun _ h ↦ Post (e2OfE c) h) (fun _ hp hpw ↦ hp hpw)).bind' fun _ ↦
         Spec.ret (Post := Post) (e2OfE c)
-
 /-- **One ground challenge** (`HDoom` form): from doom on `R` at `x` to doom on `R'` at `f y`, when each oracle
 outside `R` at `x` lands in `R'` at `≤ d` values. Lead `0`; the group is `L₀ · errG g d + T ≤ εmax`. -/
 noncomputable def e2SampleSpecH {S S' : Type} {ι : Type} {O : ι → Type} {cands : Word → Set (∀ i, O i)}
@@ -542,12 +474,10 @@ noncomputable def e2SampleSpecH {S S' : Type} {ι : Type} {O : ι → Type} {can
         rw [← natCard_subtype_eq_card_filter]
         exact_mod_cast hcnt o (hR o ho))
     he
-
 /-- `n = 1` is one ground challenge with its value returned as a list. -/
 theorem e2SampleN_one (g : ℕ) : e2SampleN g 1 = e2Sample g >>= fun y ↦ pure [y] := by
   simp only [e2SampleN, e2Sample, bind_assoc, pure_bind]
   rfl
-
 /-- **The doom rule of `e2SampleN g 1`** from season 1's univariate escape (`doomE2SampleSpec`): the return is one
 value `y`, doomed on `A' y`. -/
 noncomputable def e2SampleOneSpec {β : Type} {C : List Ev → Set β} [Finite β] (hst : Stable C) {L₀ : ℕ}
@@ -559,8 +489,6 @@ noncomputable def e2SampleOneSpec {β : Type} {C : List Ev → Set β} [Finite �
     (doomE2SampleSpec hst hcard A A' e hesc he).bind' fun y ↦
       (Spec.ret (Post := fun ys h ↦ ∃ y, ys = [y] ∧ Doomed C (A' y) h) [y]).mono
         (fun _ hd ↦ ⟨y, rfl, hd⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end One
-
 end Lvm6.Mb
 end -- part Lvm6MbSample

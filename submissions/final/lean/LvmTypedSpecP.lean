@@ -1,15 +1,7 @@
--- New for lvm2 (roll 8 = B1, wave L, L-B): the generic pieces of `typedSpecR` (LvmTypedSpec): equality-mode
--- `sumcheck` rounds over doomed candidates (`eqSumcheckSpec`, after WP-2's `sumcheckSpec`/`packSpec` of
--- `LvmKeccakRounds`), the cube-sum families of the zerocheck, the wiring and the relayout, the quadratic escape of
--- `γ`, and the matrices' sums over their entries.
 import LvmTypedAcc
 import LvmKeccakLayerSum
-
--- (GOLF2: 9 declarations that `certified` does not use moved verbatim to `LvmMPMidTOff`, outside its import closure.)
-
 /-!
 # The typed phases' generic specifications
-
 * `roundError_eq`: `roundError L₀ d = L₀ · errE d` (the two forms of a round's escape).
 * **`eqSumcheckSpec`**: `sumcheck claim count (r.map some)` (equality mode, the zerocheck's `gkrStep` form) from
   doom of `claim = F q acc` to doom of `final = F q (acc ++ point)` for an `EqFamily` at `r`; each challenge
@@ -18,18 +10,13 @@ import LvmKeccakLayerSum
   `eqCubeSum r n g acc = Σ_u eq(r_{≥|acc|}, u) · g (acc ++ bits u)` (an equality family at `r`).
 * `quadT_escape`: `a + γ b + γ² c` against a different triple's agrees at `2/|E|` of the `γ`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed
-
 open Lvm.Loop LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete LeanVM.Protocol.KeccakGkr
 open Polynomial Finset
 open scoped ENNReal NNReal
-
 /-! ## Errors -/
-
 /-- **A round's escape in both forms.** -/
 theorem roundError_eq (L₀ d : ℕ) : roundError L₀ d = L₀ * errE d := by
   unfold roundError errE
@@ -37,13 +24,9 @@ theorem roundError_eq (L₀ d : ℕ) : roundError L₀ d = L₀ * errE d := by
   have h0 : (Fintype.card E : ℝ≥0) ≠ 0 := by
     rw [card_E]; positivity
   rw [ENNReal.coe_div h0, ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv]
-
 /-! ## Equality-mode `sumcheck` rounds -/
-
 section Eq
-
 variable {β : Type} {C : List Ev → Set β} {εmax T : ℝ≥0∞}
-
 /-- The escape of an equality-mode `sumcheck` round's challenge: the message against the family's next claim, a
 polynomial identity of degree `d`. -/
 theorem eqf_escape {F : β → List E → E} {r : List E} {d : ℕ} (hF : EqFamily F r d) (R : β → Prop)
@@ -58,9 +41,7 @@ theorem eqf_escape {F : β → List E → E} {r : List E} {d : ℕ} (hF : EqFami
     exact hc.1
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 variable [Finite β] {L₀ : ℕ}
-
 /-- **Equality-mode `sumcheck` rounds** (`sumcheck claim count (rs.map some)`, the zerocheck's) at the point `r`,
 from the challenges `acc` drawn (`rs = r.drop acc.length` left): from doom of `claim = F q acc` to doom of
 `final = F q (acc ++ point)`, each challenge escaping at `L₀ · d/|E|`. Lead `T` (`0` when a round is left). -/
@@ -109,37 +90,28 @@ noncomputable def eqSumcheckSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard �
         · exact (Spec.ret (c :: res.1, res.2)).mono
             (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Eq
-
 /-! ## Cube sums -/
-
 /-- `Σ_u g (acc ++ bits u)` over the cube of the `n − |acc|` coordinates left. -/
 noncomputable def tCubeSum (n : ℕ) (g : List E → E) (acc : List E) : E :=
   ∑ u ∈ range (2 ^ (n - acc.length)), g (acc ++ bitsE u (n - acc.length))
-
 /-- `Σ_u eq(r_{≥|acc|}, u) · g (acc ++ bits u)` over the cube of the `n − |acc|` coordinates left. -/
 noncomputable def eqCubeSum (r : List E) (n : ℕ) (g : List E → E) (acc : List E) : E :=
   ∑ u ∈ range (2 ^ (n - acc.length)), eqAt (r.drop acc.length) u * g (acc ++ bitsE u (n - acc.length))
-
 theorem tCubeSum_nil (n : ℕ) (g : List E → E) :
     tCubeSum n g [] = ∑ u ∈ range (2 ^ n), g (bitsE u n) := by
   simp [tCubeSum]
-
 theorem tCubeSum_full (n : ℕ) (g : List E → E) {acc : List E} (h : acc.length = n) :
     tCubeSum n g acc = g acc := by
   simp [tCubeSum, h, bitsE]
-
 theorem eqCubeSum_nil (r : List E) (n : ℕ) (g : List E → E) :
     eqCubeSum r n g [] = ∑ u ∈ range (2 ^ n), eqAt r u * g (bitsE u n) := by
   simp [eqCubeSum]
-
 theorem eqCubeSum_full (r : List E) (n : ℕ) (g : List E → E) {acc : List E} (h : acc.length = n)
     (hr : r.length = n) : eqCubeSum r n g acc = g acc := by
   simp only [eqCubeSum, h, Nat.sub_self, pow_zero, Finset.range_one, Finset.sum_singleton, bitsE,
     List.append_nil]
   rw [List.drop_eq_nil_of_le (by (clear * - hr; omega)), eqAt_nil, one_mul]
-
 /-- **A cube sum is a plain family** when its summand has degree `d` in each coordinate. -/
 theorem tCubeSum_plainFamily {β : Type} (n d : ℕ) (G : β → List E → E)
     (hG : ∀ q pre post, PolyLE d fun x ↦ G q (pre ++ x :: post)) :
@@ -157,7 +129,6 @@ theorem tCubeSum_plainFamily {β : Type} (n d : ℕ) (G : β → List E → E)
     refine Finset.sum_congr rfl fun u _ ↦ ?_
     rw [bitsE_two_mul, bitsE_two_mul_add_one]
     simp only [List.append_assoc, List.singleton_append]
-
 /-- **An equality cube sum is an equality family** at `r` (`|r| = n`) when its summand has degree `d` in each
 coordinate (as `FP_eqFamily`). -/
 theorem eqCubeSum_eqFamily {β : Type} (r : List E) (n d : ℕ) (hr : r.length = n) (G : β → List E → E)
@@ -184,9 +155,7 @@ theorem eqCubeSum_eqFamily {β : Type} (r : List E) (n d : ℕ) (hr : r.length =
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false, List.append_assoc,
       List.singleton_append]
     ring
-
 /-! ## Degrees -/
-
 /-- A list sum of functions of degree `d`. -/
 theorem polyLE_listSum {γ : Type} (d : ℕ) (l : List γ) (F : γ → E → E) (h : ∀ a ∈ l, PolyLE d (F a)) :
     PolyLE d fun x ↦ (l.map fun a ↦ F a x).sum := by
@@ -196,40 +165,29 @@ theorem polyLE_listSum {γ : Type} (d : ℕ) (l : List γ) (F : γ → E → E) 
     refine (PolyLE.add (h a (List.mem_cons_self ..)) (ih fun b hb ↦ h b (List.mem_cons_of_mem _ hb))).congr
       fun x ↦ ?_
     simp
-
 /-! ## The quadratic escape of `γ` -/
-
 /-! ## The matrices over their entries -/
-
 /-- The multilinear extension of `f` on `n` coordinates at `pt`. -/
 noncomputable def mleZ (n : ℕ) (f : ℕ → E) (pt : List E) : E := ∑ x ∈ range (2 ^ n), eqAt pt x * f x
-
 /-- A word of `z` over `E`. -/
 noncomputable def zwE (z : ℕ → FK) (y : ℕ) : E := FE.toExt3 (FE.ofK (z y))
-
 /-- `(M_o z)(x)` over `E`. -/
 noncomputable def matE (Q : Program) (lay : Lay) (z : ℕ → FK) (o x : ℕ) : E := FE.toExt3 (matZ Q lay o z x)
-
 /-- The slot relation over `E`: `(A z)(B z) + ((D z) + (W z))` at `x`. -/
 noncomputable def relE (Q : Program) (lay : Lay) (z : ℕ → FK) (x : ℕ) : E :=
   matE Q lay z 0 x * matE Q lay z 1 x + (matE Q lay z 2 x + matE Q lay z 3 x)
-
 /-- The wiring's batching weights: `1, γ, γ², γ²` on `A, B, D, W`. -/
 def wG (γ : E) (o : ℕ) : E := if o = 0 then 1 else if o = 1 then γ else γ * γ
-
 /-- **The zerocheck's summand**: `Ã(pt)·B̃(pt) + C̃(pt)`, the slot extensions of `A z`, `B z`, `(D + W) z`. -/
 noncomputable def zeroGT (Q : Program) (lay : Lay) (z : ℕ → FK) (pt : List E) : E :=
   mleZ xVars (matE Q lay z 0) pt * mleZ xVars (matE Q lay z 1) pt +
     mleZ xVars (fun x ↦ matE Q lay z 2 x + matE Q lay z 3 x) pt
-
 /-- **The wiring's matrix weight** at `(r_x, pt)`: `Σ_e w_γ(o)·c·eq(r_x, x)·eq(pt, y)`. -/
 noncomputable def wireM (Q : Program) (lay : Lay) (γ : E) (rx pt : List E) : E :=
   ((ents Q lay).map fun e ↦ wG γ e.o * FE.toExt3 e.c * eqAt rx e.x * eqAt pt e.y).sum
-
 /-- **The wiring's summand**: the matrix weight times `z̃(pt)`. -/
 noncomputable def wireGT (Q : Program) (lay : Lay) (z : ℕ → FK) (γ : E) (rx pt : List E) : E :=
   wireM Q lay γ rx pt * mleZ yVars (zwE z) pt
-
 /-- The slot extension of a matrix's per-slot sums is the sum over its entries (slots below `2^n`). -/
 theorem mle_filter (n o : ℕ) (r : List E) (f : Ent → E) :
     ∀ l : List Ent, (∀ e ∈ l, e.x < 2 ^ n) →
@@ -252,14 +210,12 @@ theorem mle_filter (n o : ℕ) (r : List E) (f : Ent → E) :
     by_cases ho : e.o = o
     · simp [ho]
     · simp [ho]
-
 /-- A finite sum of list sums is the list sum of the finite sums. -/
 theorem sum_list_swap {α ι : Type} (s : Finset ι) (l : List α) (f : α → ι → E) :
     ∑ u ∈ s, (l.map fun a ↦ f a u).sum = (l.map fun a ↦ ∑ u ∈ s, f a u).sum := by
   induction l with
   | nil => simp
   | cons a l ih => simp only [List.map_cons, List.sum_cons, Finset.sum_add_distrib, ih]
-
 /-- **The zerocheck's claim**: before any challenge, the family is the `eq(τ, ·)`-weighted slot relation. -/
 theorem zero_nil (Q : Program) (lay : Lay) (z : ℕ → FK) (τ : List E) :
     eqCubeSum τ xVars (zeroGT Q lay z) [] = ∑ w ∈ range (2 ^ xVars), eqAt τ w * relE Q lay z w := by
@@ -268,20 +224,15 @@ theorem zero_nil (Q : Program) (lay : Lay) (z : ℕ → FK) (τ : List E) :
   have hu' := Finset.mem_range.mp hu
   unfold zeroGT mleZ relE
   rw [sum_eqAt_bitsE hu', sum_eqAt_bitsE hu', sum_eqAt_bitsE hu']
-
 /-! ## Degrees of the summands -/
-
 theorem polyLE_mleZ (n : ℕ) (f : ℕ → E) (pre post : List E) :
     PolyLE 1 fun x ↦ mleZ n f (pre ++ x :: post) :=
   polyLE_mle pre post _ f
-
 theorem polyLE_zeroG (Q : Program) (lay : Lay) (z : ℕ → FK) (pre post : List E) :
     PolyLE 2 fun x ↦ zeroGT Q lay z (pre ++ x :: post) :=
   PolyLE.add (PolyLE.mul (polyLE_mleZ _ _ pre post) (polyLE_mleZ _ _ pre post))
     ((polyLE_mleZ _ _ pre post).mono (by norm_num))
-
 /-! ## Cube points and fields -/
-
 /-- `boolPoint` is `bitsE`. -/
 theorem boolPoint_eq_bitsE : ∀ (m x : ℕ), LeanVM.Protocol.EndToEnd.boolPoint m x = bitsE x m
   | 0, _ => rfl
@@ -294,7 +245,6 @@ theorem boolPoint_eq_bitsE : ∀ (m x : ℕ), LeanVM.Protocol.EndToEnd.boolPoint
       simp [Nat.testBit_succ]
     rw [h, boolPoint_eq_bitsE m (x / 2), bitsE, Nat.testBit_zero]
     simp
-
 /-- A cube sum against equality weights picks the index (`n < 2^μ`). -/
 theorem sum_fin_eqAt (μ n : ℕ) (hn : n < 2 ^ μ) (g : ℕ → E) :
     ∑ x : Fin (2 ^ μ), eqAt (LeanVM.Protocol.EndToEnd.boolPoint μ x) n * g x = g n := by
@@ -303,38 +253,30 @@ theorem sum_fin_eqAt (μ n : ℕ) (hn : n < 2 ^ μ) (g : ℕ → E) :
     rw [boolPoint_eq_bitsE, eqAt_bitsE_lt (Finset.mem_range.mp hx) hn]]
   simp only [ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_eq (range (2 ^ μ)) n, ite_eq_left (Finset.mem_range.mpr hn)]
-
 /-- The same over a range. -/
 theorem sum_range_eqAt (μ n : ℕ) (hn : n < 2 ^ μ) (g : ℕ → E) :
     ∑ u ∈ range (2 ^ μ), eqAt (bitsE u μ) n * g u = g n := by
   rw [Finset.sum_congr rfl fun u hu ↦ by rw [eqAt_bitsE_lt (Finset.mem_range.mp hu) hn]]
   simp only [ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_eq (range (2 ^ μ)) n, ite_eq_left (Finset.mem_range.mpr hn)]
-
 /-- A list sum over a range is the finite sum. -/
 theorem listRange_sum (n : ℕ) (f : ℕ → E) : ((List.range n).map f).sum = ∑ i ∈ range n, f i := by
   induction n with
   | zero => simp
   | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]; simp
-
 /-- A base-field word read over `E`. -/
 theorem zE_ofBF64 (k : K) : FE.toExt3 (FE.ofK (Lvm.FK.ofBF64 k)) = ofK k := by
   rw [FE.toExt3_ofK]; rfl
-
 /-! ## Regions of the word space -/
-
 /-- A region holds the word. -/
 abbrev YReg.Has (r : YReg) (y : ℕ) : Prop := r.base ≤ y ∧ y < r.base + 2 ^ r.log
-
 /-- `regSum`'s body over a region list. -/
 noncomputable def regSumL (L : List YReg) (S : YSrc → Bool) (f : ℕ → E) (r : List E) : E :=
   (L.map fun reg ↦ if S reg.src then
     ((List.range (2 ^ reg.log)).map fun i ↦ eqAt r (reg.base + i) * f (reg.base + i)).sum else 0).sum
-
 /-- `TInst.src?`'s body over a region list. -/
 def ysrcL (L : List YReg) (y : ℕ) : Option YSrc :=
   (L.find? fun r ↦ decide (r.base ≤ y ∧ y < r.base + 2 ^ r.log)).map (·.src)
-
 /-- Sorted regions are pairwise disjoint and below `2^yVars`. -/
 theorem yregsSorted_pairwise : ∀ L : List YReg, yregsSorted L = true →
     L.Pairwise (fun r r' ↦ r.base + 2 ^ r.log ≤ r'.base) ∧ ∀ r ∈ L, r.base + 2 ^ r.log ≤ 2 ^ yVars
@@ -358,7 +300,6 @@ theorem yregsSorted_pairwise : ∀ L : List YReg, yregsSorted L = true →
       have := Nat.two_pow_pos r'.log
       (clear hb hp hr' hx; omega)
     · exact hb x hx
-
 /-- **A region's words have its source** (sorted regions). -/
 theorem ysrcL_of_mem {L : List YReg} (hP : L.Pairwise (fun r r' ↦ r.base + 2 ^ r.log ≤ r'.base))
     {reg : YReg} (hreg : reg ∈ L) {i : ℕ} (hi : i < 2 ^ reg.log) :
@@ -375,13 +316,11 @@ theorem ysrcL_of_mem {L : List YReg} (hP : L.Pairwise (fun r r' ↦ r.base + 2 ^
       have hle := List.rel_of_pairwise_cons hP hreg'
       rw [List.find?_cons_of_neg (by simp; (clear * - hle; omega))]
       exact ih (List.Pairwise.of_cons hP) hreg'
-
 /-- A word outside every region has no source. -/
 theorem ysrcL_none {L : List YReg} {y : ℕ} (h : ∀ reg ∈ L, ¬ reg.Has y) : ysrcL L y = none := by
   unfold ysrcL
   rw [List.find?_eq_none.mpr fun r hr ↦ by simpa [YReg.Has] using h r hr]
   rfl
-
 /-- **The cube sum splits into the regions' sums** (sorted regions inside `[0, N)`, `f` zero off them). -/
 theorem sum_regions (N : ℕ) : ∀ (L : List YReg), L.Pairwise (fun r r' ↦ r.base + 2 ^ r.log ≤ r'.base) →
     (∀ r ∈ L, r.base + 2 ^ r.log ≤ N) → ∀ (f : ℕ → E), (∀ y, (∀ reg ∈ L, ¬ reg.Has y) → f y = 0) →
@@ -413,7 +352,6 @@ theorem sum_regions (N : ℕ) : ∀ (L : List YReg), L.Pairwise (fun r r' ↦ r.
     refine congrArg List.sum (List.map_congr_left fun reg hreg ↦ Finset.sum_congr rfl fun i hi ↦ ?_)
     have hle := List.rel_of_pairwise_cons hP hreg
     rw [ite_eq_right (by simp only [YReg.Has]; (clear * - hle; omega))]
-
 /-- **The seven sources' region sums** add up to the regions' sums. -/
 theorem regSumL_sources (L : List YReg) (f : ℕ → E) (r : List E) :
     regSumL L (· == .com) f r + regSumL L (· == .sflat) f r + regSumL L (· == .sigma) f r +
@@ -426,7 +364,6 @@ theorem regSumL_sources (L : List YReg) (f : ℕ → E) (r : List E) :
     simp only [regSumL, List.map_cons, List.sum_cons] at ih ⊢
     rw [← ih, listRange_sum]
     cases reg.src <;> simp <;> ring
-
 /-- Region sums agree when their functions agree on the regions' words. -/
 theorem regSumL_congr (L : List YReg) (S : YSrc → Bool) {f g : ℕ → E} (r : List E)
     (h : ∀ reg ∈ L, S reg.src = true → ∀ i < 2 ^ reg.log, f (reg.base + i) = g (reg.base + i)) :
@@ -437,7 +374,6 @@ theorem regSumL_congr (L : List YReg) (S : YSrc → Bool) {f g : ℕ → E} (r :
   · refine congrArg List.sum (List.map_congr_left fun i hi ↦ ?_)
     rw [h reg hreg hS i (List.mem_range.mp hi)]
   · rfl
-
 /-- **A region claim holds** iff its value is the region sum of the commitment's words (the maps inside the
 commitment). -/
 theorem holds_regClaim (μ : ℕ) (L : List YReg) (S : YSrc → Bool) (w : ℕ → ℕ) (r : List E) (v : E) (q : Column μ)
@@ -458,17 +394,13 @@ theorem holds_regClaim (μ : ℕ) (L : List YReg) (S : YSrc → Bool) (w : ℕ �
       (fun x ↦ ofK (q.values.getD x 0)), Finset.mul_sum]
     exact Finset.sum_congr rfl fun x _ ↦ by ring
   · simp
-
 /-! ## The relayout's family -/
-
 /-- The relayout's kernel over a region list (`relayKern`'s body). -/
 noncomputable def relayKernL (L : List YReg) (sw : ℕ → ℕ) (ry pt : List E) : E :=
   regSumL L (· == .sflat) (fun y ↦ eqAt pt (sw y)) ry
-
 /-- **The relayout's summand**: the kernel times `C_rec`'s extension. -/
 noncomputable def relayGT (L : List YReg) (sw : ℕ → ℕ) (ry : List E) (μ : ℕ) (f : ℕ → E) (pt : List E) : E :=
   relayKernL L sw ry pt * mleZ μ f pt
-
 theorem polyLE_regSumL (L : List YReg) (S : YSrc → Bool) (ry : List E) (g : ℕ → ℕ) (pre post : List E) :
     PolyLE 1 fun x ↦ regSumL L S (fun y ↦ eqAt (pre ++ x :: post) (g y)) ry := by
   unfold regSumL
@@ -478,11 +410,9 @@ theorem polyLE_regSumL (L : List YReg) (S : YSrc → Bool) (ry : List E) (g : �
     exact polyLE_listSum 1 _ _ fun i _ ↦ PolyLE.const_mul (polyLE_eqAt pre post _) _
   · simp only [hS, Bool.false_eq_true, ite_false]
     exact PolyLE.const 1 0
-
 theorem polyLE_relayG (L : List YReg) (sw : ℕ → ℕ) (ry : List E) (μ : ℕ) (f : ℕ → E) (pre post : List E) :
     PolyLE 2 fun x ↦ relayGT L sw ry μ f (pre ++ x :: post) :=
   PolyLE.mul (polyLE_regSumL L _ ry sw pre post) (polyLE_mleZ μ f pre post)
-
 /-- **The relayout's claim**: before any challenge, the family is the region sum of `C_rec`'s words through the
 map (the map inside `C_rec`). -/
 theorem relay_nil (L : List YReg) (sw : ℕ → ℕ) (ry : List E) (μ : ℕ) (f : ℕ → E)
@@ -502,5 +432,4 @@ theorem relay_nil (L : List YReg) (sw : ℕ → ℕ) (ry : List E) (μ : ℕ) (f
     rw [← sum_range_eqAt μ _ (hw reg hreg (by simpa using hS) i (List.mem_range.mp hi)) f, Finset.mul_sum]
     exact Finset.sum_congr rfl fun u _ ↦ by ring
   · simp
-
 end Lvm.Typed

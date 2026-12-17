@@ -1,6 +1,3 @@
--- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statements 6 and 7 (tape, wire, slots): the `E2` front's tape
--- caller in the doom calculus at `L₀ = 1` (the root pin's `candZ`), every group `≤ εS = 7·2^-131` with
--- S2GF's grinding (`(c, g)` = (1,1) (2,2) (3,2) (46,6)).
 import LvmE2VProg
 import LvmE2VWireAlg
 import LvmE2VWireKer
@@ -8,17 +5,14 @@ import LvmE2VZero
 import LvmE2VGkrSpec
 import LvmKeccakCallerTape
 import LvmCertSNoGen
-
 /-!
 # The tape caller at `E2`, round by round
-
 Candidates `C` with `Stable C` and at most one element (`Lvm.E2F.candZ`); `εmax = εS`. The claims'
 meaning at `E2` (`F`-generic, used at `E2`):
 * `stepMleE2 w pt f = Σ_{x<2^w} eq(pt, x)·f(x)` (the word claim of a `K` column at an `E2` point);
 * `claimSumF`/`ClaimTrueE2`: the GKR's claims on the states (`LvmKeccakLayerAlg.claimSum`);
 * `InClaimTrueE2`: the GKR's input claim on the virtual chain inputs (`LvmWireSpec.InClaimTrue`);
 * `slotSumE2`: a block's slot sum (`LvmWireSpec.slotSum`).
-
 Statements (each a `Spec` at `εS`; the group bounds are `errG g c ≤ εS`, E2-S's `table_min`):
 * **`tapeGkrSpecE2`** (6): the `24 × 1` GKR, lanes `c = 1`, per layer `s` (46), 16 pack and 11
   position rounds (3), `β` (2); lead `0` (every challenge follows its nonce);
@@ -28,11 +22,8 @@ Statements (each a `Spec` at `εS`; the group bounds are `errG g c ≤ εS`, E2-
   `n`'s range, the wiring; from doom of `TapeOut` to doom of the row claim on `C_main` and the four
   tied lanes' `E2` word claims.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.KeccakGkr (States stAt laneWord tapeStates sbit errE Shape)
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
@@ -40,82 +31,57 @@ open Lvm.KG (TapeOut dOf chainIn)
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
-
 /-! ## Claims at `E2` -/
-
 section Claims
-
 variable {F : Type} [Field F] [Algebra K F]
-
 /-- A `K` table's word claim at an `F` point: `Σ_{x<2^w} eq(pt, x)·f(x)`. -/
 def stepMleF (w : ℕ) (pt : List F) (f : ℕ → K) : F := ∑ x ∈ range (2 ^ w), eqAtF pt x * kF (f x)
-
--- `claimSumF`, `ClaimTrueF`, `ClaimShapeF` (the GKR's claims on the states) moved verbatim to
--- `LvmE2VGkrLayer` (imported through `LvmE2VGkrSpec`), so the shape-generic layer specifications can
--- state them.
-
 /-- `⟨ω, a⟩` on a state's bits (`omegaDot`). -/
 def omegaDotF (ω : List F) (a : KeccakState) : F := ∑ j ∈ range 1600, ω.getD j 0 * bitF (sbit a j)
-
 /-- **The GKR's input claim** on the virtual inputs (`InClaimTrue`). -/
 def InClaimTrueF (lg : ℕ) (inp : ℕ → KeccakState) (claim : KClaim F) : Prop :=
   claim.value = ∑ i ∈ range (2 ^ lg), iotaF claim.point claim.mu i * omegaDotF claim.weights (inp i)
-
 /-- A block's bit slices at `pt` (`slotSlice`). -/
 def slotSliceF (k b blk : ℕ) (col : ℕ → K) (pt : List F) (o z : ℕ) : F :=
   ∑ x ∈ range (2 ^ k), eqAtF pt x * bitF ((col (x + 2 ^ k * (o + 2 ^ b * blk))).toBitVec.getLsbD z)
-
 /-- The slot weights paired with the block's slices (`slotSum`). -/
 def slotSumF (k b blk : ℕ) (W : ℕ → ℕ → F) (col : ℕ → K) (pt : List F) : F :=
   ∑ o ∈ range (2 ^ b), ∑ z ∈ range 64, W o z * slotSliceF k b blk col pt o z
-
 /-- T1's tied claims at `E2`: `D̃_l(r) = a_l` for the four digest lanes (`TiedD`). -/
 def TiedDF (w : ℕ) (D : ℕ → ℕ → K) (r v : List F) : Prop :=
   ∀ l < 4, stepMleF w r (fun x ↦ D x l) = v.getD l 0
-
 end Claims
-
 /-- The row switch's lead at one candidate. -/
 theorem rowLead_eq (T : ℝ≥0∞) :
     (∑ _i ∈ range 7, ((1 : ℕ) : ℝ≥0∞) * errE 1) + T = (∑ _i ∈ range 7, errE 1) + T := by
   simp only [Nat.cast_one, one_mul]
-
 /-! ## The slot family at `F` -/
-
 section SlotAlg
-
 variable {F : Type} [Field F]
-
 /-- The slot rounds' family (`slotF`): `Σ_z W̃_z(τ)·S̃_z(pt, τ)` over the slot bits not bound. -/
 def slotFF (k b blk : ℕ) (W : ℕ → ℕ → F) (col : ℕ → K) (pt acc : List F) : F :=
   cubeSumF (fun τ ↦ ∑ z ∈ range 64, slotWF b W τ z *
     ∑ o ∈ range (2 ^ b), eqAtF τ o * slotSliceF k b blk col pt o z) b acc
-
 theorem slotWF_eq (b : ℕ) (W : ℕ → ℕ → F) (τ : List F) (z : ℕ) :
     slotWF b W τ z = ∑ o ∈ range (2 ^ b), eqAtF τ o * W o z := by
   rw [slotWF, sumF_map_range]
-
 theorem slotFF_plain {β : Type} (k b blk : ℕ) (W : ℕ → ℕ → F) (col : β → ℕ → K) (pt : List F) :
     PlainFamilyF (fun q acc ↦ slotFF k b blk W (col q) pt acc) 2 b :=
   cube_plainFamilyF _ b fun q pre post ↦ PolyLEF.sum _ fun z _ ↦
     (polyLEF_mle_mul (fun o ↦ W o z) (fun o ↦ slotSliceF k b blk (col q) pt o z) _ _ pre post).congr
       fun x ↦ by rw [slotWF_eq]
-
 theorem slotFF_end (k b blk : ℕ) (W : ℕ → ℕ → F) (col : ℕ → K) (pt : List F) {τ : List F}
     (hτ : τ.length = b) :
     slotFF k b blk W col pt τ = ∑ z ∈ range 64, slotWF b W τ z *
       ∑ o ∈ range (2 ^ b), eqAtF τ o * slotSliceF k b blk col pt o z := by
   rw [slotFF, cubeSumF_full _ hτ]
-
 variable [CharP F 2]
-
 theorem slotFF_nil (k b blk : ℕ) (W : ℕ → ℕ → F) (col : ℕ → K) (pt : List F) :
     slotFF k b blk W col pt [] = slotSumF k b blk W col pt := by
   rw [slotFF, cubeSumF_nil, slotSumF]
   refine Finset.sum_congr rfl fun u hu ↦ Finset.sum_congr rfl fun z _ ↦ ?_
   have hu' := Finset.mem_range.1 hu
   rw [slotWF_eq, sum_eqAtF_bitsF hu', sum_eqAtF_bitsF hu']
-
 /-- **The slices of a block** (`sliceExt_slot`): the column's slice claims at `(pt, τ, sel(blk))`
 are the block's slices at `pt` weighted by `eq(τ, ·)`. -/
 theorem slices_slotF {k b sb blk : ℕ} (hblk : blk < 2 ^ sb) (col : ℕ → K) {pt τ : List F}
@@ -138,31 +104,23 @@ theorem slices_slotF {k b sb blk : ℕ} (hblk : blk < 2 ^ sb) (col : ℕ → K) 
   have hl2 : (τ ++ (selPtF blk sb : List F)).length = b + sb := by simp [hτ, selPtF]
   rw [hl2, e2, selPtF_eq_bitsF, sum_eqAtF_bitsF hblk]
   rfl
-
 end SlotAlg
-
 /-! ## The wiring identity and family at `F` -/
-
 section WireAlg
-
 variable {F : Type} [Field F]
-
 theorem padDotF_eq (ω : List F) (y : ℕ → Bool) :
     padDotF ω y = ∑ j ∈ range 1600, ω.getD j 0 * bitF (Lvm.KG.pad43Bit y j) := by
   rw [padDotF, sumF_map_range]
-
 theorem omegaDotF_pad43 (ω : List F) (y : ℕ → Bool) :
     omegaDotF ω (Lvm.KG.pad43St y) = padDotF ω y := by
   rw [padDotF_eq]
   refine Finset.sum_congr rfl fun j hj ↦ ?_
   have hj' := Finset.mem_range.1 hj
   rw [← Lvm.KG.stBit_eq_sbit _ hj', Lvm.KG.pad43St, Lvm.KSponge.stBit_ofBits _ hj']
-
 theorem omegaDotF_zero (ω : List F) : omegaDotF ω Lvm.KSponge.zeroSt = 0 :=
   Finset.sum_eq_zero fun j hj ↦ by
     rw [← Lvm.KG.stBit_eq_sbit _ (Finset.mem_range.1 hj), Lvm.KSponge.stBit_zeroSt, bitF, if_neg
       Bool.false_ne_true, mul_zero]
-
 /-- `Pad43`'s pairing splits into the constant bits and the digest bits. -/
 theorem padDotF_split (ω : List F) (y : ℕ → Bool) :
     padDotF ω y = padDotF ω (fun _ ↦ false) + ∑ p ∈ range 256, ω.getD (8 + p) 0 * bitF (y p) := by
@@ -184,11 +142,9 @@ theorem padDotF_split (ω : List F) (y : ℕ → Bool) :
   rw [h1, h3, zero_add, add_zero]
   refine Finset.sum_congr rfl fun p hp ↦ ?_
   rw [if_pos (by have := Finset.mem_range.1 hp; (clear * - p this; omega)), Nat.add_sub_cancel_left]
-
 /-- The digest part of a row: `G_D(x) = Σ_{p<256} ω_{8+p}·bit_p(D[x])`. -/
 def gDTF (ω : List F) (D : ℕ → ℕ → K) (x : ℕ) : F :=
   ∑ p ∈ range 256, ω.getD (8 + p) 0 * bitF (Lvm.KG.rowBits D x p)
-
 /-- **The wiring identity (chain)** over `F` (`wire_identity_ch`). -/
 theorem wire_identity_chF (ρ μ ω : List F) (s : RecursionFast.Digest) {n : ℕ} (D : ℕ → ℕ → K)
     {w : ℕ} (hn : 1 ≤ n) (hN : n ≤ 2 ^ w) :
@@ -224,24 +180,19 @@ theorem wire_identity_chF (ρ μ ω : List F) (s : RecursionFast.Digest) {n : �
   simp only [mul_add, Finset.sum_add_distrib]
   simp only [mul_comm (padDotF ω (fun _ ↦ false))]
   ring
-
 /-- The extension of a table over `2^k` rows at `pt`. -/
 def extF (k : ℕ) (pt : List F) (f : ℕ → F) : F := ∑ x ∈ range (2 ^ k), eqAtF pt x * f x
-
 /-- The wiring sumcheck's family (chain) over `F` (`wireChF`). -/
 def wireChFF (w : ℕ) (ρ μ ω : List F) (m : ℕ) (D : ℕ → ℕ → K) (acc : List F) : F :=
   cubeSumF (fun pt ↦ extF w pt (msKF ρ μ 0 m) * extF w pt (gDTF ω D)) w acc
-
 theorem wireChFF_plain {β : Type} (w : ℕ) (ρ μ ω : List F) (m : ℕ) (D : β → ℕ → ℕ → K) :
     PlainFamilyF (fun q acc ↦ wireChFF w ρ μ ω m (D q) acc) 2 w :=
   cube_plainFamilyF _ w fun _ pre post ↦ polyLEF_mle_mul _ _ _ _ pre post
-
 theorem wireChFF_end {w : ℕ} (ρ μ ω : List F) {m : ℕ} (D : ℕ → ℕ → K) {σ : List F}
     (hσ : σ.length = w) (h4 : 4 ≤ w) (hρ : w - 4 ≤ ρ.length) (hm : m < 2 ^ w) :
     wireChFF w ρ μ ω m D σ = msEvalF ρ μ σ 0 m * extF w σ (gDTF ω D) := by
   subst hσ
   rw [wireChFF, cubeSumF_full _ rfl, extF, sum_msKF_zero ρ μ σ m h4 hρ hm]
-
 /-- **`G̃_D` is `D`'s slot sum.** -/
 theorem gD_slotF (w dsel : ℕ) (ω : List F) (col : ℕ → K) (pt : List F) :
     extF w pt (gDTF ω (dOf w dsel col)) = slotSumF w 2 dsel (dWF ω) col pt := by
@@ -253,16 +204,13 @@ theorem gD_slotF (w dsel : ℕ) (ω : List F) (col : ℕ → K) (pt : List F) :
   simp only [Lvm.KG.rowBits, dOf, dWF, show (64 * l + z) / 64 = l by (clear * - l z hz'; omega),
     show (64 * l + z) % 64 = z by (clear * - l z hz'; omega), show 8 + (64 * l + z) = 8 + 64 * l + z by (clear * - l z; omega)]
   ring
-
 variable [CharP F 2]
-
 theorem wireChFF_nil (w : ℕ) (ρ μ ω : List F) (m : ℕ) (D : ℕ → ℕ → K) :
     wireChFF w ρ μ ω m D [] = ∑ x ∈ range (2 ^ w), msKF ρ μ 0 m x * gDTF ω D x := by
   rw [wireChFF, cubeSumF_nil]
   refine Finset.sum_congr rfl fun u hu ↦ ?_
   have hu' := Finset.mem_range.1 hu
   rw [extF, extF, sum_eqAtF_bitsF hu', sum_eqAtF_bitsF hu']
-
 /-- **The wiring sumcheck's claim is the input claim** (`inClaim_of_target`). -/
 theorem inClaim_of_targetF {w : ℕ} (s : RecursionFast.Digest) {n : ℕ} (hn : 1 ≤ n) (hN : n ≤ 2 ^ w)
     (claim : KClaim F) (hρ : claim.point.length + 4 = w) (D : ℕ → ℕ → K)
@@ -277,13 +225,9 @@ theorem inClaim_of_targetF {w : ℕ} (s : RecursionFast.Digest) {n : ℕ} (hn : 
     (Lvm.KG.digestBits s) + padDotF claim.weights (fun _ ↦ false) *
       (thrEvalF claim.point claim.mu (n - 1) + iotaF claim.point claim.mu 0)) *
       CharTwo.two_eq_zero (R := F)
-
 end WireAlg
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
 /-! ## Statement 7: the slot reduction -/
-
 open Classical in
 /-- The witness of `slotSpecE2`. -/
 noncomputable def slotSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {k b sb blk m : ℕ}
@@ -323,18 +267,14 @@ noncomputable def slotSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
             exact hd⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hy hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hm hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-! ## Statement 6: the GKR -/
-
 section FirstClaim
-
 /-- A lane word over `F`, bit by bit. -/
 theorem kF_ofLane {F : Type} [Field F] [Algebra K F] (w : UInt64) :
     (kF (K.ofLane w) : F) = ∑ z ∈ range 64, bitF (w.toBitVec.getLsbD z) * nF (2 ^ z) := by
   rw [K.ofLane, LeanVM.Protocol.KeccakGkr.word_eq_sum, kF, map_sum]
   refine Finset.sum_congr rfl fun z _ ↦ ?_
   cases w.toBitVec.getLsbD z <;> simp [nF, bitF]
-
 /-- The first claim's weights read a state's lanes as words. -/
 theorem sum_firstWeightsF {lanesPt : List E2} (hl : lanesPt.length = 5) (a : KeccakState) :
     ∑ j ∈ range 1600, (firstWeightsF lanesPt).getD j 0 * bitF (sbit a j) =
@@ -354,7 +294,6 @@ theorem sum_firstWeightsF {lanesPt : List E2} (hl : lanesPt.length = 5) (a : Kec
   rw [e1, e2, eqKernelF_getD, hl, ite_eq_left (by (clear * - l lanesPt hl'' z e1; omega)),
     LeanVM.Protocol.KeccakGkr.sbit_lane a l hz']
   ring
-
 /-- The tape's states at depth `0` (the outputs), at `(z, i)`. -/
 theorem stAt_tape0 (P : ℕ) (I : ℕ → KeccakState) (z i j : ℕ) :
     stAt (tapeStates P I 0) P z i j = sbit (keccakF1600 (I (i + 16 * z))) j := by
@@ -366,7 +305,6 @@ theorem stAt_tape0 (P : ℕ) (I : ℕ → KeccakState) (z i j : ℕ) :
   show sbit (LeanVM.Protocol.KeccakGkr.roundsFrom (24 * 0) (24 - 0)
     (I (i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P)))) j = _
   rw [this]; rfl
-
 /-- **The first claim's sum on the tape's outputs**: the lanes' word claims at `inst`, combined at
 `lanesPt`. -/
 theorem firstClaim_sumE2 (P : ℕ) (I : ℕ → KeccakState) {inst lanesPt : List E2}
@@ -400,12 +338,10 @@ theorem firstClaim_sumE2 (P : ℕ) (I : ℕ → KeccakState) {inst lanesPt : Lis
   rw [hmu i hi', hsplit, show (16 * z + i) % 16 = i by (clear * - z i P inst lanesPt hi''; omega), show (16 * z + i) / 16 = z by (clear * - z i P inst lanesPt hi''; omega),
     show i + 16 * z = 16 * z + i by ring]
   ring
-
 /-- The lanes' zero-test table: the mismatch of output lane `t` (`t < 25`). -/
 def laneDelta (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState) (t : ℕ) : E2 :=
   if t < 25 then stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) t) + output.getD t 0
   else 0
-
 theorem laneDelta_of_zeroOn_nil (P : ℕ) (inst output : List E2) (I : ℕ → KeccakState)
     (h : ZeroOnF (laneDelta P inst output I) [] 5) :
     ∀ l < 25, stepMleF (P + 5) inst (fun x ↦ laneWord (keccakF1600 (I x)) l) = output.getD l 0 := by
@@ -414,7 +350,6 @@ theorem laneDelta_of_zeroOn_nil (P : ℕ) (inst output : List E2) (I : ℕ → K
   have := h l (by (clear * - l hl; omega))
   rw [laneDelta, if_pos hl] at this
   exact (add_eq_zero_iff_eq_neg.1 this).trans (CharTwo.neg_eq _)
-
 /-- **The first claim is the lanes' zero test at `lanesPt`.** -/
 theorem laneDelta_zeroOn_of_first (P : ℕ) {inst lanesPt output : List E2} (I : ℕ → KeccakState)
     (hi : inst.length = P + 5) (hl : lanesPt.length = 5) (ho : output.length = 25)
@@ -435,17 +370,13 @@ theorem laneDelta_zeroOn_of_first (P : ℕ) {inst lanesPt output : List E2} (I :
   rw [h7, add_zero, Finset.sum_congr rfl fun l hl' ↦ by
     rw [laneDelta, if_pos (Finset.mem_range.1 hl'), mul_add], Finset.sum_add_distrib, ← htrue]
   exact CharTwo.add_self_eq_zero _
-
 theorem firstClaim_shapeE2 {P : ℕ} {inst lanesPt output : List E2} (hi : inst.length = P + 5) :
     ClaimShapeF P (firstClaimSF Shape.tape inst [] lanesPt output 0) := by
   refine ⟨?_, ?_, ?_⟩
   · simp only [firstClaimSF]; rw [eqKernelF_length]; simp [hi]
   · simp only [firstClaimSF]; simp [hi]
   · simp only [firstClaimSF, firstWeightsF, List.length_map, List.length_range]; rfl
-
 end FirstClaim
-
-
 open Classical in
 /-- The witness of `tapeGkrSpecE2`: the lanes' zero test (`zeroSpecE2`, `(1, 1)`), then the 24
 layers (`layersSpecE2`). -/
@@ -471,7 +402,6 @@ noncomputable def tapeGkrSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard �
           ⟨laneDelta_zeroOn_of_first P (Iq q) hi hl ho htrue, hR⟩)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)
   else Spec.dead.mono (fun _ hd ↦ hl hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 6 (`tapeGkrSpecE2`)**: the tape's reduction at `E2`, from doom of the 25 output-lane
 word claims at `inst` to doom of the returned claim on the inputs' states (`24` layers below the
 output). One candidate at most; every group `≤ εS`; the last group (`β`, `c = 2`) with the
@@ -485,9 +415,7 @@ theorem tapeGkrSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : �
       (fun c h ↦ ClaimShapeF P c ∧ Doomed C (fun q ↦ ClaimTrueF (tapeStates P (Iq q) 24) P c ∧ R q) h)
       εS 0 T) :=
   ⟨tapeGkrSpecE2W hst hcard R Iq P hi ho hT⟩
-
 /-! ## Statement 7: slots and wiring -/
-
 /-- **Statement 7 (`slotSpecE2`)**: a slot reduction at `E2`, from doom of `v = slotSum ∧ R` to doom
 of the row switch's claim on the column (`k + b + sb = m` variables) and `R`. Rounds `c = 2`; the
 row switch's seven `E3` samples with the follower's `T`. -/
@@ -500,7 +428,6 @@ theorem slotSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {k b sb b
       (fun out hist ↦ out.sl.1.length = b ∧ out.sv.length = 64 ∧
         Doomed C (fun q ↦ RowColTrue m (col q) out.row ∧ R q) hist) εS 0 T) :=
   ⟨slotSpecE2W hst hcard hk hblk W col R hpt v hrT⟩
-
 open Classical in
 /-- The witness of `wireSpecE2` (`wireChSpec` at `E2`). -/
 noncomputable def wireSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1)
@@ -539,7 +466,6 @@ noncomputable def wireSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
     (Spec.ret (⟨sc, g, d⟩ : WireChOutE2)).mono (fun _ hd ↦ ⟨hs, hd.1, hd.2.2⟩) (fun _ _ h ↦ h)
       le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 7 (`wireSpecE2`)**: the chain wiring phase at `E2`, from doom of the GKR's input claim
 on the virtual chain inputs and `R` to doom of the row claim on `D`'s block of `C_main` (`h + 6`
 variables) and `R`. Wire and slot rounds `c = 2`; the row switch with the follower's `T`. -/
@@ -554,9 +480,7 @@ theorem wireSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1)
       (fun out hist ↦ out.sc.1.length = w ∧ out.d.sl.1.length = 2 ∧
         Doomed C (fun q ↦ RowColTrue (h + 6) (colM q) out.d.row ∧ R q) hist) εS 0 T) :=
   ⟨wireSpecE2W hst hcard hw hsel s hn hN claim hρ colM R hrT⟩
-
 /-! ## Statement 6: the caller -/
-
 /-- The postcondition of the tape caller at `E2`. -/
 def TapePostE2 (w h dsel : ℕ) (colM : β → ℕ → K) (R : β → Prop) (out : TapeOutE2)
     (hist : List Ev) : Prop :=
@@ -564,15 +488,12 @@ def TapePostE2 (w h dsel : ℕ) (colM : β → ℕ → K) (R : β → Prop) (out
     out.2.2.2.d.sl.1.length = 2 ∧
     Doomed C (fun q ↦ RowColTrue (h + 6) (colM q) out.2.2.2.d.row ∧
       TiedDF w (dOf w dsel (colM q)) out.1 out.2.1 ∧ R q) hist
-
 /-! ### T1's zero test and the glue to the wiring -/
-
 /-- **T1's zero-test table at `E2`** on `w + 2` variables (`tapeDelta`). -/
 def tapeDeltaE2 (w : ℕ) (s : RecursionFast.Digest) (n : ℕ) (D : ℕ → ℕ → K) (v : ℕ) : E2 :=
   if v / 2 ^ w < 4 then
     kF (D (v % 2 ^ w) (v / 2 ^ w)) + kF (laneWord (keccakF1600 (chainIn s n D (v % 2 ^ w))) (v / 2 ^ w))
   else 0
-
 /-- The table vanishing gives `TapeOut` (`zeroOn_tapeDelta_iff`'s direction). -/
 theorem tapeOut_of_zeroOnE2 (w : ℕ) (s : RecursionFast.Digest) (n : ℕ) (D : ℕ → ℕ → K)
     (hz : ZeroOnF (tapeDeltaE2 w s n D) [] (w + 2)) : TapeOut w s n D := by
@@ -586,7 +507,6 @@ theorem tapeOut_of_zeroOnE2 (w : ℕ) (s : RecursionFast.Digest) (n : ℕ) (D : 
     rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx]
   simp only [tapeDeltaE2, e1, e2, hl, ite_true] at this
   exact (algebraMap K E2).injective ((add_eq_zero_iff_eq_neg.1 this).trans (CharTwo.neg_eq _))
-
 /-- The table's extension vanishes at `r` under the output claims and the tied lanes' claims. -/
 theorem tapeDelta_zeroOnE2 {w : ℕ} (s : RecursionFast.Digest) (n : ℕ) (D : ℕ → ℕ → K)
     {r v : List E2} (hr : r.length = w)
@@ -614,7 +534,6 @@ theorem tapeDelta_zeroOnE2 {w : ℕ} (s : RecursionFast.Digest) (n : ℕ) (D : �
   simp only [stepMleF] at h3 h4
   simp only [mul_add, Finset.sum_add_distrib, h3, h4]
   exact CharTwo.add_self_eq_zero _
-
 /-- The tape's states at depth `24` (the inputs), at `(z, i)`. -/
 theorem stAt_tape24 (P : ℕ) (I : ℕ → KeccakState) (z i j : ℕ) :
     stAt (tapeStates P I 24) P z i j = sbit (I (i + 16 * z)) j := by
@@ -626,7 +545,6 @@ theorem stAt_tape24 (P : ℕ) (I : ℕ → KeccakState) (z i j : ℕ) :
   show sbit (LeanVM.Protocol.KeccakGkr.roundsFrom (24 * 0) (24 - 24)
     (I (i + 16 * (z % 2 ^ P) + 2 ^ (P + 4) * (z / 2 ^ P)))) j = _
   rw [this]; rfl
-
 /-- **The GKR's end is the input claim** (`claimTrue_of_inClaim` at `E2`). -/
 theorem claimTrue_of_inClaimF {P : ℕ} (I : ℕ → KeccakState) (c : KClaim E2)
     (h : InClaimTrueF (P + 5) I c) : ClaimTrueF (tapeStates P I 24) P c := by
@@ -642,7 +560,6 @@ theorem claimTrue_of_inClaimF {P : ℕ} (I : ℕ → KeccakState) (c : KClaim E2
   rw [iotaF, omegaDotF, show (16 * z + i) / 16 = z by (clear * - z i P hi'; omega), show (16 * z + i) % 16 = i by (clear * - z i P hi'; omega),
     show i + 16 * z = 16 * z + i by ring]
   ring
-
 open Classical in
 /-- The witness of `tapeSpecE2` (`tapeSpec` at `E2`). -/
 noncomputable def tapeSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {P sb dsel h : ℕ}
@@ -689,7 +606,6 @@ noncomputable def tapeSpecE2W (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1
           obtain ⟨-, h1, -⟩ := hd.1; omega)) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hv hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hr (by simpa using hd.1)) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **Statement 6 (`tapeSpecE2`)**: the tape caller at `E2` (V_S's CHtape and CHwire at S2GF,
 `w = P + 5`), round by round at `L₀ = 1`: from doom of "`D` is the permutation's output on the
 virtual chain inputs at every row (`TapeOut`), and `R`" to doom of "the row claim on `C_main`, the
@@ -703,5 +619,4 @@ theorem tapeSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {P sb dse
       (Doomed C (fun q ↦ TapeOut (P + 5) s n (dOf (P + 5) dsel (colM q)) ∧ R q))
       (TapePostE2 (C := C) (P + 5) h dsel colM R) εS 0 T) :=
   ⟨tapeSpecE2W hst hcard hw hsel s colM R hrT⟩
-
 end Lvm.E2V

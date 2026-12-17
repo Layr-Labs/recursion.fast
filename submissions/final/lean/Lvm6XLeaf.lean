@@ -1,18 +1,12 @@
--- lvm6 X2 (BLUEPRINT v3 §2.3, §3 step 3; FORMAT6 v2 §2.2, §6.2): the tree inversion. From the decoded tree
--- block (slots 0–7 of the `2^19` heap rows) rebuild the leaf data `xs` (leaf rows' slots 0–3), prove it is the
--- witness under the tree relation (T1's `tree_sound`), and output `Wit.leaf xs` (`2 + 4n` words).
 import Lvm6XRead
 import Lvm6LeafTree
 import Lvm6LeafBlock
 import LvmXOut
-
 /-!
 # The tree inversion and the leaf witness
-
 The extractor holds the decoded tree block as a table `q : Cols` of words, `q s r` the word of slot `s` at heap
 row `r` (BLUEPRINT §2.2: slots 0–7 are the tree inputs, 4 raw words each; rows `0 … 2n − 1`, low bit first, row
 `1` the root, leaf rows `n + i`).
-
 * **`xs6 n q`**: the leaf data, block `i` the digest of the four words `q 0 (n + i) … q 3 (n + i)` (`digW`: their
   32 little-endian bytes, the contract's digest-as-four-words); **`witWords_xs6`**: the leaf witness's output
   words are `0, n` and those words in order (`leafWords`).
@@ -23,45 +17,32 @@ row `r` (BLUEPRINT §2.2: slots 0–7 are the tree inputs, 4 raw words each; row
   `colB + m·S + r`; **`leafOutIR_sem`**, **`cost_leafOutIR`** (`22 + 28 n` steps on every tape: `7,340,054` at
   `n = 2^18`), `outs_leafOutIR` (`2 + 4n`).
 -/
-
 namespace Lvm6.X
-
 open RecursionFast RecursionFast.Keccak Lvm.X
-
 /-! ## The leaf data -/
-
 /-- The decoded tree block: `q s r` is slot `s`'s word at heap row `r`. -/
 abbrev Cols := ℕ → ℕ → Word
-
 /-- Block `i`'s four words: slots `0 … 3` of leaf row `n + i`. -/
 def blkW (n : ℕ) (q : Cols) (i : ℕ) : List Word := [q 0 (n + i), q 1 (n + i), q 2 (n + i), q 3 (n + i)]
-
 /-- **The leaf data** of the decoded tree block: `n` blocks, block `i` the digest of `blkW n q i`. -/
 def xs6 (n : ℕ) (q : Cols) : List Digest := (List.range n).map fun i => digW (blkW n q i)
-
 /-- The output words of the leaf witness: `0`, `n`, then every block's four words. -/
 def leafWords (n : ℕ) (q : Cols) : List Word :=
   toWord 0 :: toWord n :: (List.range n).flatMap (blkW n q)
-
 @[simp] theorem xs6_length (n : ℕ) (q : Cols) : (xs6 n q).length = n := by simp [xs6]
-
 /-- **The leaf witness's words** are `leafWords`. -/
 theorem witWords_xs6 (n : ℕ) (q : Cols) : witWords (.leaf (xs6 n q)) = leafWords n q := by
   simp only [witWords, leafWords, xs6, List.length_map, List.length_range, List.flatMap_map]
   refine congrArg (fun l => toWord 0 :: toWord n :: l) ?_
   exact List.flatMap_congr fun i _ => packBytes_digW (by simp [blkW])
-
 /-- **The leaf witness is read back** from `leafWords`. -/
 theorem decodeWit_leafWords {n : ℕ} (hn : n < 2 ^ 64) (q : Cols) :
     decodeWit (leafWords n q) = some (.leaf (xs6 n q)) := by
   rw [← witWords_xs6]
   exact decodeWit_witWords _ (by simpa [Wit.Fits] using hn)
-
 /-! ## Digests as four words (the bridge to T1's lanes) -/
-
 /-- A machine word as a Keccak lane. -/
 def u64 (w : Word) : UInt64 := UInt64.ofBitVec w
-
 theorem byteOf_u64 (w : Word) {k : ℕ} (hk : k < 8) : byteOf (u64 w) k = (w.toNat / 256 ^ k).toUInt8 := by
   refine byte_ext fun r hr => ?_
   rw [byteOf_bit _ hk hr]
@@ -70,7 +51,6 @@ theorem byteOf_u64 (w : Word) {k : ℕ} (hk : k < 8) : byteOf (u64 w) k = (w.toN
     BitVec.getLsbD_ofNat, show (256 : ℕ) ^ k = 2 ^ (8 * k) by rw [pow_mul]; norm_num,
     Nat.testBit_div_two_pow, BitVec.getLsbD, show r + 8 * k = 8 * k + r by ring]
   simp [hr]
-
 /-- **Word `j` of the digest of four words is word `j`.** -/
 theorem dLane_digW {ws : List Word} (hl : ws.length = 4) {j : ℕ} (hj : j < 4) :
     dLane (digW ws) j = u64 (ws.getD j 0) := by
@@ -80,26 +60,20 @@ theorem dLane_digW {ws : List Word} (hl : ws.length = 4) {j : ℕ} (hj : j < 4) 
   rw [Array.getD_eq_getD_getElem?, Vector.getElem?_toArray, digW]
   rw [Vector.getElem?_ofFn, dif_pos h32, Option.getD_some, ← wordByte_eq_getD, wordByte,
     show (8 * j + k) / 8 = j by omega, show (8 * j + k) % 8 = k by omega]
-
 theorem itemLanes_congr {w w' : ℕ → UInt64} (h : ∀ j < 4, w j = w' j) : itemLanes w = itemLanes w' := by
   simp only [itemLanes, h 0 (by norm_num), h 1 (by norm_num), h 2 (by norm_num), h 3 (by norm_num)]
-
 theorem nodeLanes_congr {l l' r r' : ℕ → UInt64} (hl : ∀ j < 4, l j = l' j) (hr : ∀ j < 4, r j = r' j) :
     nodeLanes l r = nodeLanes l' r' := by
   simp only [nodeLanes, hl 0 (by norm_num), hl 1 (by norm_num), hl 2 (by norm_num), hl 3 (by norm_num),
     hr 0 (by norm_num), hr 1 (by norm_num), hr 2 (by norm_num), hr 3 (by norm_num)]
-
 /-! ## The tree relation on the columns -/
-
 /-- **Row `κ`'s input lanes** (BLUEPRINT §2.3): a parent row `κ < n` hashes `0x44 ‖ slots 0–3 ‖ slots 4–7`, a
 leaf row `κ ≥ n` hashes `0x48 ‖ slots 0–3` (T1's `nodeLanes`, `itemLanes`). -/
 def inLanes6 (n : ℕ) (q : Cols) (κ : ℕ) : State :=
   if κ < n then nodeLanes (fun j => u64 (q j κ)) (fun j => u64 (q (4 + j) κ))
   else itemLanes (fun j => u64 (q j κ))
-
 /-- **Row `κ`'s output digest** `D(κ)`: output lanes 0–3 of Keccak-f of its input lanes ((G)). -/
 def outD6 (n : ℕ) (q : Cols) (κ : ℕ) : Digest := outDigest (keccakF (inLanes6 n q κ))
-
 /-- **The tree relation** (W), (R) of BLUEPRINT §2.3 on the decoded columns: a parent row `k ≠ 0` holds its
 children's digests in slots 0–3 (left, row `2k`) and 4–7 (right, row `2k + 1`), row 0's slots 4–7 hold `D(1)`,
 and row 0's slots 4–7 are the four words of `h`. -/
@@ -110,7 +84,6 @@ structure ColTreeOk (n : ℕ) (q : Cols) (h : Digest) : Prop where
   wr : ∀ k, k < n → ∀ m < 4, u64 (q (4 + m) k) = dLane (outD6 n q (2 * k + 1)) m
   /-- (R): row 0's slots 4–7 are `h`. -/
   root : ∀ m < 4, u64 (q (4 + m) 0) = dLane h m
-
 /-- **The tree inversion is sound**: on `n = 2^k` leaves, the tree relation on the decoded columns makes the
 extracted leaf data a witness of `h`. -/
 theorem colTree_sound {k n : ℕ} (hn : n = 2 ^ k) {q : Cols} {h : Digest} (hT : ColTreeOk n q h) :
@@ -132,55 +105,41 @@ theorem colTree_sound {k n : ℕ} (hn : n = 2 ^ k) {q : Cols} {h : Digest} (hT :
   have h1 := Lvm6.tree_sound (by rw [xs6_length]; exact hn) hH
   rw [← h1]
   exact (Lvm6.digest_ext_dLane fun j hj => by rw [← hT.wr 0 hn1 j hj, hT.root j hj]).symm
-
 /-! ## The output program -/
-
 /-- The value. -/ def rLV : ℕ := 240
 /-- The row pointer (slot 0). -/ def rLP : ℕ := 241
 /-- The address. -/ def rLA : ℕ := 242
 /-- The column stride. -/ def rLS : ℕ := 243
 /-- The block count. -/ def rLN : ℕ := 244
 /-- The loop counter. -/ def rLC : ℕ := 245
-
 /-- The next slot's word: `a += S`, output `M[a]`. -/
 def lfStep : XIR := .seq (.blk [.op .add rLA rLA rLS]) (.seq (.load rLV rLA) (.out rLV))
-
 /-- One block: the words of slots 0–3 at the row pointer, then `p += 1`. -/
 def lfBody : XIR :=
   .seq (.blk [.op .or rLA rLP rLP]) (.seq (.load rLV rLA) (.seq (.out rLV)
     (.seq lfStep (.seq lfStep (.seq lfStep (.blk [.op .add rLP rLP cOne]))))))
-
 /-- **The leaf witness's output**: `0`, `n`, then for `i < n` the words of slots 0–3 of row `n + i`, slot `m`'s
 word at row `r` being `M[colB + m·S + r]`. -/
 def leafOutIR (n colB S : ℕ) : XIR :=
   .seq (.blk [.const rLV 0]) (.seq (.out rLV) (.seq (.blk [.const rLV (toWord n)]) (.seq (.out rLV)
     (.seq (.blk [.const rLP (toWord (colB + n)), .const rLS (toWord S), .const rLN (toWord n)])
       (.loopK rLC rLN (toWord n) lfBody)))))
-
 theorem wf_leafOutIR (n colB S : ℕ) : WF (leafOutIR n colB S) := by
   simp +decide [leafOutIR, lfBody, lfStep, WF, Writes, Prim.dst, rLV, rLP, rLA, rLS, rLN, rLC, regs, cTmp]
-
 theorem noLoopT_leafOutIR (n colB S : ℕ) : NoLoopT (leafOutIR n colB S) := by
   simp [leafOutIR, lfBody, lfStep, NoLoopT]
-
 theorem sizeIR_leafOutIR (n colB S : ℕ) : sizeIR (leafOutIR n colB S) = 50 := by
   simp [leafOutIR, lfBody, lfStep, sizeIR, blkSteps]
-
 /-- **The exact cost**: `22 + 28 n` steps on every tape (`n < 2^64`). -/
 theorem cost_leafOutIR (n colB S t : ℕ) (hn : n < 2 ^ 64) : cost (leafOutIR n colB S) t = 22 + 28 * n := by
   simp [leafOutIR, lfBody, lfStep, cost, blkSteps, toNat_toWord hn]
   ring
-
 theorem outs_leafOutIR (n colB S t : ℕ) (hn : n < 2 ^ 64) : outs (leafOutIR n colB S) t = 2 + 4 * n := by
   simp only [leafOutIR, lfBody, lfStep, outs, toNat_toWord hn]
   omega
-
 /-! ## Its semantics -/
-
 section Sem
-
 variable (I : Array Word)
-
 /-- One block's run: the four words at `p, p + S, p + 2S, p + 3S` are output, `p` advances. -/
 theorem lfBody_sem (s : St) (hM : Inv s.M) {p S : ℕ} (hp0 : regs ≤ p) (hP : rd s.M rLP = toWord p)
     (hS : rd s.M rLS = toWord S) (hp : p + 3 * S + 1 < 2 ^ 64) :
@@ -210,7 +169,6 @@ theorem lfBody_sem (s : St) (hM : Inv s.M) {p S : ℕ} (hp0 : regs ≤ p) (hP : 
   · simp only [regs] at hx
     simp only [lfBody, lfStep, semXIR, runPrims, List.foldl, Prim.run]
     simp (disch := first | decide | (simp only [rLV, rLP, rLA, rLS]; omega)) only [rd_set_ne]
-
 /-- **The leaf witness's output**: `leafOutIR n colB S` appends `witWords (.leaf (xs6 n q))` for the columns
 `q m r = M[colB + m·S + r]` it reads; it writes registers only. -/
 theorem leafOutIR_sem (s : St) (hM : Inv s.M) {n colB S : ℕ} (hcol : regs ≤ colB) (hS : colB + 2 * n + 3 * S < 2 ^ 64) :
@@ -292,7 +250,5 @@ theorem leafOutIR_sem (s : St) (hM : Inv s.M) {n colB S : ℕ} (hcol : regs ≤ 
   refine ⟨?_, f4, f1⟩
   rw [f5, leafWords]
   simp
-
 end Sem
-
 end Lvm6.X

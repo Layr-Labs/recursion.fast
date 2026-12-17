@@ -1,19 +1,12 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from Verified-zkEVM/ArkLib `ArkLib/Data/Polynomial/FrobeniusContraction.lean` @
--- 31ff7dd (Apache License 2.0, see `LICENSE-ArkLib`). Changed: module system stripped (`module`, `public import`,
--- `@[expose] public section`); imports renamed ArkLib `Data.Polynomial.*` -> `Lvm6AffPoly*`; nothing else.
 /-
 Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Quang Dao
 -/
-
 import Lvm6AffPolyFracRes
 import Mathlib.Algebra.Polynomial.Expand
-
 /-!
 # Frobenius contraction over a coefficient ring without zero divisors
-
 Let `R` be a commutative ring without zero divisors of characteristic `p`. A polynomial
 `P : R[X]` of positive degree whose derivative vanishes has `p ≠ 0`, is `expand R p Q` for
 `Q = contract p P`, and `Q` has smaller positive degree. Iterating, `P = expand R (p ^ e) G` for a
@@ -23,12 +16,9 @@ coefficients of `G` are coefficients of `P`: no fraction field is introduced. Ir
 by `p`, so the exponent `e` is maximal. In characteristic zero the derivative of a
 positive-degree polynomial is nonzero, and `e = 0`. The irreducible form also holds in
 exponential characteristic `p`, where `p = 1` in characteristic zero.
-
 Over a GCD domain, an irreducible `G` with nonzero derivative stays irreducible over the
 fraction field by Gauss's lemma, and is separable there.
-
 ## Main statements
-
 * `Polynomial.exists_frobeniusContraction`: the terminal contraction and its degree identity.
 * `Polynomial.exists_irreducible_frobeniusContraction`: the same for an irreducible polynomial,
   with an irreducible terminal polynomial.
@@ -38,15 +28,10 @@ fraction field by Gauss's lemma, and is separable there.
   polynomial is irreducible and separable over the fraction field.
 * `Polynomial.not_exists_expand_of_derivative_ne_zero`: maximality of the contraction.
 -/
-
 section
-
 namespace Polynomial
-
 section NoZeroDivisors
-
 variable {R : Type*} [CommRing R] [NoZeroDivisors R] (p : ℕ) [CharP R p]
-
 /-- In characteristic `p` without zero divisors, a positive-degree polynomial `P` is the
 expansion `expand R (p ^ e) G` of a polynomial `G` over the same ring with nonzero derivative and
 positive degree, and `G.natDegree * p ^ e = P.natDegree`. -/
@@ -84,7 +69,6 @@ theorem exists_frobeniusContraction (P : R[X]) (hP : 0 < P.natDegree) :
         · rw [pow_succ', ← expand_expand, hGQ, hQP]
         · rw [pow_succ, ← mul_assoc, hGdeg, hdeg, hN]
       · exact ⟨0, P, hder, by simp, by simpa using hN, hP⟩
-
 /-- If `P` is irreducible of positive degree, the terminal polynomial `G` of
 `exists_frobeniusContraction` is irreducible as well. -/
 theorem exists_irreducible_frobeniusContraction {P : R[X]}
@@ -105,7 +89,6 @@ theorem exists_irreducible_frobeniusContraction {P : R[X]}
     omega
   apply of_irreducible_expand hpe
   rwa [hGP]
-
 omit [NoZeroDivisors R] in
 /-- In characteristic `p`, a polynomial with nonzero derivative is not the expansion of any
 polynomial by `p`. -/
@@ -114,13 +97,9 @@ theorem not_exists_expand_of_derivative_ne_zero {G : R[X]} (hG : derivative G �
   rintro ⟨H, rfl⟩
   apply hG
   rw [derivative_expand, CharP.cast_eq_zero, zero_mul, mul_zero]
-
 end NoZeroDivisors
-
 section ExpChar
-
 variable {R : Type*} [CommRing R] [NoZeroDivisors R] (p : ℕ) [ExpChar R p]
-
 /-- In exponential characteristic `p` without zero divisors, an irreducible positive-degree
 polynomial `P` is the expansion `expand R (p ^ e) G` of an irreducible polynomial `G` over the
 same ring with nonzero derivative and positive degree, and `G.natDegree * p ^ e = P.natDegree`.
@@ -138,14 +117,10 @@ theorem exists_irreducible_frobeniusContraction_expChar {P : R[X]}
     rw [ne_eq, derivative_eq_zero]
     exact hPpos.ne'
   · exact exists_irreducible_frobeniusContraction _ hPpos hP
-
 end ExpChar
-
 section FractionRing
-
 variable {R K : Type*} [CommRing R] [IsDomain R] [IsGCDMonoid R]
   [Field K] [Algebra R K] [IsFractionRing R K] (p : ℕ) [CharP R p]
-
 /-- Over a GCD domain of characteristic `p`, the terminal polynomial `G` of the Frobenius
 contraction of an irreducible positive-degree polynomial is irreducible over `R`, and its image
 over the fraction field `K` is irreducible and separable. -/
@@ -164,7 +139,5 @@ theorem exists_frobeniusContraction_fractionRing {P : R[X]}
   refine ⟨e, G, hGder, hGP, hGdeg, hGpos, hGirr, ?_,
     separable_map_of_irreducible_of_derivative_ne_zero G hGirr hGder⟩
   exact ((hGirr.isPrimitive hGpos.ne').irreducible_iff_irreducible_map_fraction_map).mp hGirr
-
 end FractionRing
-
 end Polynomial

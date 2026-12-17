@@ -1,18 +1,11 @@
--- adapted from leanerVM/LeanerVM/Parameters/Generator.lean@25da57d32 (the order certificate of `g`)
--- and leanerVM/LeanerVM/Arithmetization/Bus.lean@25da57d32 (`eq_zero_of_perm_map_mul_g`,
--- `lookup_sound`) for lvm (WP-9): namespaces `LeanVM.Parameters` / `LeanVM.Arithmetization`
--- (WP-2's port), non-`module` file; new here: the transfer of the order to `Lvm.FK.x`
--- (`orderOf_FKx`, `FKx_pow_inj`).
 import LvmFieldFacts
 import LvmFieldKCorrect
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.NormNum.Prime
-
 /-!
 # The generator's order and the offline memory-checking argument
-
 **The order of `g`** (leanerVM `Parameters/Generator`, leanVM `Parameters/Generator`): `g = x`,
 the word `0x2` of `K = GF(2^64)`, has order `2^64 - 1`. `g^(2^64-1) = 1` is Lagrange; the seven
 checks `g^((2^64-1)/p) ≠ 1` are one `decide +kernel` on the fast field `Lvm.FK`, transported to
@@ -20,38 +13,28 @@ checks `g^((2^64-1)/p) ≠ 1` are one `decide +kernel` on the fast field `Lvm.FK
 field through `ringEquivBF64`, which sends `FK.x` to `g`, so `FK.x` has the same order
 (`orderOf_FKx`) and its powers below `2^64 - 1` are distinct (`FKx_pow_inj`): the exponent
 addressing of the LoopIR memories (`Lvm.Loop.GInj`).
-
 **The lookup argument** (specification Lemma 6.3 and Theorem 6.4, leanerVM's generic form): if
 the pushes (the bumped reads and the seeds) are a permutation of the pulls (the reads and the
 finalizes), every read count is nonzero, there are fewer than `2^64 - 1` reads, and every seed and
 finalize has a good key, then every read has a good key.
-
 ## Wrong readings excluded (leanerVM)
-
 * Lemma 6.3 concludes that every count is `0`, not that the list is empty: a read with count `0`
   pulls and pushes the same tuple and balances itself; only the count product rejects it.
 * Balance is a permutation counted in `ℕ`: a field sum over `K`, of characteristic `2`, would
   cancel any message pushed twice.
 -/
-
 namespace LeanVM.Parameters
-
 /-! ## The order certificate (leanerVM `Parameters/Generator`) -/
-
 /-- `|K^×| = 2^64 - 1`, factored into its seven primes. -/
 theorem card_sub_one_factorization :
     (2 : ℕ) ^ 64 - 1 = 3 * 5 * 17 * 257 * 641 * 65537 * 6700417 := by norm_num
-
 /-- `g` is nonzero, so it lies in `K^×`. -/
 theorem g_ne_zero : g ≠ 0 := by decide
-
 /-- Lagrange: `g^(2^64-1) = 1`. -/
 theorem g_pow_card_sub_one : g ^ (2 ^ 64 - 1) = 1 := by
   have h := FiniteField.pow_card_sub_one_eq_one g g_ne_zero
-  -- `simp only`, not `rw`: a goal mentioning `Fintype.card K` makes the elaborator enumerate `K`.
   simp only [BF64.card_bf64] at h
   exact h
-
 /-! Addition chains for the seven powers (proof help): `2^64 - 1 = ∏_{i<6} (2^(2^i) + 1)` and
 `2^32 + 1 = 641 · 6700417`, so each power is a few `frob`s (squarings) and products of shared
 terms, `x^3`, `x^15`, `x^255`, `x^65535`, `x^(2^32 - 1)`. -/
@@ -70,7 +53,6 @@ private def pb8 : Lvm.FK := Lvm.FK.frob 16 pb4 * pb4
 private def pd2 : Lvm.FK := Lvm.FK.frob 8 pc15 * pc15
 private def pd4 : Lvm.FK := Lvm.FK.frob 16 pd2 * pd2
 private def pe2 : Lvm.FK := Lvm.FK.frob 16 pc255 * pc255
-
 open Lvm.FK in
 /-- The seven checks on the fast field `Lvm.FK` (WP-1), in one kernel evaluation: `FK`'s
 word arithmetic costs the kernel about a tenth of `BF64`'s, and the powers are rewritten (`frob_eq_pow`,
@@ -94,47 +76,36 @@ private theorem FKx_pow_checks : Lvm.FK.x ^ ((2 ^ 64 - 1) / 3) ≠ 1 ∧
   have e6700417 : x ^ ((2 ^ 64 - 1) / 6700417) = pcG ^ 641 := by
     simp only [pcG, pc65535, pc255, pc15, pc3, frob_eq_pow, ← pow_mul, ← pow_add, ← pow_succ]; norm_num
   rw [e3, e5, e17, e257, e641, e65537, e6700417]
-  -- on the words as natural numbers (GOLF3: `FK`'s word operations cost the kernel 3-4 times more)
   simp only [ne_eq, eq_iff_toNat, mul_toNat, frob_toNat, pow_toNat, pa16, pa8, pa4, pa2, pb8, pb4, pb2, pc3,
     pc15, pc255, pc65535, pcG, pd4, pd2, pe2]
   decide +kernel
-
 /-- `Lvm.FK.toBF64` sends `FK.x` to `g` (stated again as `Lvm.FK.toBF64_x` below). -/
 private theorem toBF64_FKx : Lvm.FK.toBF64 Lvm.FK.x = g := by decide
-
 /-- A power of `g` is `1` only if the same power of `FK.x` is. -/
 private theorem g_pow_ne_one_of {n : ℕ} (h : Lvm.FK.x ^ n ≠ 1) : g ^ n ≠ 1 := by
   rw [← toBF64_FKx, ← Lvm.FK.toBF64_npow, ← Lvm.FK.toBF64_one]
   exact fun e ↦ h (Lvm.FK.toBF64_injective e)
-
 /-- The prime-`3` check of the certificate. -/
 theorem g_pow_div_three_ne_one : g ^ ((2 ^ 64 - 1) / 3) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.1
-
 /-- The prime-`5` check of the certificate. -/
 theorem g_pow_div_five_ne_one : g ^ ((2 ^ 64 - 1) / 5) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.1
-
 /-- The prime-`17` check of the certificate. -/
 theorem g_pow_div_seventeen_ne_one : g ^ ((2 ^ 64 - 1) / 17) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.2.1
-
 /-- The prime-`257` check of the certificate. -/
 theorem g_pow_div_257_ne_one : g ^ ((2 ^ 64 - 1) / 257) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.2.2.1
-
 /-- The prime-`641` check of the certificate. -/
 theorem g_pow_div_641_ne_one : g ^ ((2 ^ 64 - 1) / 641) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.2.2.2.1
-
 /-- The prime-`65537` check of the certificate. -/
 theorem g_pow_div_65537_ne_one : g ^ ((2 ^ 64 - 1) / 65537) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.2.2.2.2.1
-
 /-- The prime-`6700417` check of the certificate. -/
 theorem g_pow_div_6700417_ne_one : g ^ ((2 ^ 64 - 1) / 6700417) ≠ 1 :=
   g_pow_ne_one_of FKx_pow_checks.2.2.2.2.2.2
-
 /-- `g` generates `K^×`: its order is exactly `2^64 - 1`. -/
 theorem orderOf_g : orderOf g = 2 ^ 64 - 1 := by
   refine orderOf_eq_of_pow_and_pow_div_prime g_pow_card_sub_one
@@ -146,40 +117,28 @@ theorem orderOf_g : orderOf g = 2 ^ 64 - 1 := by
   exacts [g_pow_div_three_ne_one, g_pow_div_five_ne_one, g_pow_div_seventeen_ne_one,
     g_pow_div_257_ne_one, g_pow_div_641_ne_one, g_pow_div_65537_ne_one,
     g_pow_div_6700417_ne_one]
-
 /-- Distinct indices below `2^64 - 1` are distinct addresses. -/
 theorem gpow_injOn : Set.InjOn addressOfIndex (Set.Iio (2 ^ 64 - 1)) := by
   rw [← orderOf_g]
   exact pow_injOn_Iio_orderOf
-
 end LeanVM.Parameters
-
 namespace Lvm.FK
-
 open LeanVM.Parameters
-
 /-- `FK.x` is `g` through the ring isomorphism. -/
 theorem toBF64_x : toBF64 x = g := by decide
-
 /-- **`FK.x` has order `2^64 - 1`** (new, lvm WP-9): the ring isomorphism keeps orders. -/
 theorem orderOf_FKx : orderOf x = 2 ^ 64 - 1 := by
   rw [← orderOf_g, ← toBF64_x]
   exact (orderOf_injective ringEquivBF64.toMonoidHom ringEquivBF64.injective x).symm
-
 /-- **Distinct exponents below `2^64 - 1` give distinct powers of `FK.x`.** -/
 theorem FKx_pow_inj {a b : ℕ} (ha : a < 2 ^ 64 - 1) (hb : b < 2 ^ 64 - 1)
     (h : x ^ a = x ^ b) : a = b := by
   rw [← orderOf_FKx] at ha hb
   exact pow_injOn_Iio_orderOf ha hb h
-
 end Lvm.FK
-
 namespace LeanVM.Arithmetization
-
 open LeanVM.Parameters
-
 /-! ## Invariant count lists (leanerVM `Arithmetization/Bus`) -/
-
 /-- Specification Lemma 6.3 (invariant count multisets): a list of counts that is a permutation
 of itself multiplied by `g`, with fewer than `2^64 - 1` elements, holds only `0`. -/
 theorem eq_zero_of_perm_map_mul_g {C : List K} (h : (C.map (g * ·)).Perm C)
@@ -204,9 +163,7 @@ theorem eq_zero_of_perm_map_mul_g {C : List K} (h : (C.map (g * ·)).Perm C)
   have hle := (List.subperm_of_subset hnodup hsub).length_le
   rw [List.length_map, List.length_range] at hle
   omega
-
 /-! ## The generic lookup theorem -/
-
 /-- Specification Theorem 6.4 (lookup correctness), for any messages with a key, a count and a
 bump that keeps the key and multiplies the count by `g`: if the pushes (the bumped reads and
 the seeds) are a permutation of the pulls (the reads and the finalizes), every read count is
@@ -236,5 +193,4 @@ theorem lookup_sound {M κ : Type} [DecidableEq κ] {key : M → κ} {count : M 
   have hzero := eq_zero_of_perm_map_mul_g hC
     (by rw [List.length_map]; exact lt_of_le_of_lt (List.length_filter_le _ _) length_lt)
   exact counts_ne m hm (hzero _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simp [p]⟩)))
-
 end LeanVM.Arithmetization

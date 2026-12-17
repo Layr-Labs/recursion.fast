@@ -1,41 +1,25 @@
--- New for lvm6 (WP MBT, phase 3). The mini-bus's reads read seeds (RV4 M2's bus half): on a stack where the
--- mini-bus relation holds (`M3Holds`), every row of every cap read table carries the address and value of a seed
--- row: the stream cell `sb + 16q + x'` and its stream word. Season 1's `mbRead_seeded` (`LvmNodeSoundTRd`) at
--- `mbTOf6 P wa wv`, for every `P` and words. And slots 40, 41: the count words are disjoint from KSA's `Y` lanes.
 import Lvm6NodeDeploy
 import Lvm6Chk
 import LvmM3Loop
-
 /-!
 # The mini-bus reads seeds (`mbRead_seeded6`, WP MBT phase 3)
-
 * **`mbRead_seeded6`**: under `LayOk` and `M3Holds` of `inst L (mbTOf6 P wa wv)`, row `x` of read table `k` (address
   and value columns at `alignW P τ (wa k)`, `alignW P τ (wv k)`) equals some seed row `x'` of seed block `i`: the
   address is `g^(sb + 16·q_i + x')`, the value is the stream word `streamIdx (16·q_i) + x'` (WP-9's `mem_lookup`).
 * **`mbCnt_ksY_disjoint`** (generic over `MbPar`, `KSTgt`, `KSCells`): if `chainB` orders `KS`'s `Y` lanes before the
   count words, no `Y` word is a finalize or count word; **`mbCnt_ksY6`** at the deployed parameters by `decide`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.Mb
-
 open Lvm Lvm.M3 Lvm.Loop LeanVM.Protocol LeanVM.Parameters Lvm6.Mb
-
--- the plan's lists are data: never unfold them while elaborating (their facts are `mbStatic6`'s)
 attribute [local irreducible] seedBlocks6 capTaus6 capRegs6
-
 /-! ## Rows of the instance -/
-
 section Rows
-
 variable {L : Lay} {ts : List Tab} {hτ : ∀ t ∈ ts, t.τ ≤ L.μ}
-
 theorem row_fixed6 (q : Column L.μ) (j : Fin ts.length) (x : Fin (2 ^ (ts.get j).τ)) (i : Fin (ts.get j).w)
     {f : ℕ → FK} (hf : (ts.get j).fixedOf i = some f) : (inst L ts hτ).row q j x i = FK.toBF64 (f x) := by
   simp only [M3Instance.row, M3Instance.column, inst, hf, Option.map_some, Option.elim_some, fixedColumn,
     Vector.get_ofFn]
-
 theorem row_com6 (hlay : LayOk L ts) (qm : Column L.nuMain) (qr : Column L.nuRec) (j : Fin ts.length)
     (x : Fin (2 ^ (ts.get j).τ)) (i : Fin (ts.get j).w) {rec : Bool} {off : ℕ}
     (hcol : (ts.get j).cols[i.val]? = some (.com rec off)) :
@@ -44,40 +28,29 @@ theorem row_com6 (hlay : LayOk L ts) (qm : Column L.nuMain) (qr : Column L.nuRec
   rw [column_stackOfG L ts hτ hlay qm qr j i hcol]
   simp [comBlockG, Vector.get]
   rfl
-
 theorem evalV_vec_one {w : ℕ} (r : Fin w → K) (k : Key) (cnt : CPoly) :
     (evalV r (k.vec w cnt))[1] = CPoly.evalB (CPoly.ext r) k.addr := by
   simp [evalV, Key.vec, CPoly.eval_toMv]
-
 theorem evalV_vec_three {w : ℕ} (r : Fin w → K) (k : Key) (cnt : CPoly) :
     (evalV r (k.vec w cnt))[3] = CPoly.evalB (CPoly.ext r) (k.val.getD 0 []) := by
   simp [evalV, Key.vec, CPoly.eval_toMv]
-
 theorem evalB_var (v : ℕ → K) (i : ℕ) : CPoly.evalB v (CPoly.var i) = v i := by
   simp [CPoly.evalB, CPoly.var, FK.toBF64_one]
-
 end Rows
-
 /-! ## The tables' indices -/
-
 section Idx
-
 variable (P : MbPar) (wa wv : ℕ → ℕ)
-
 theorem seedTabs6_length : (seedTabs6 P).length = seedBlocks6.length := by simp [seedTabs6]
-
 theorem mbTOf6_get_seed {i : ℕ} (hi : i < seedBlocks6.length) :
     (mbTOf6 P wa wv)[i]? = some (seedArr6 P i seedBlocks6[i]).tab := by
   rw [mbTOf6, List.getElem?_append_left (by rw [seedTabs6_length]; exact hi)]
   simp [seedTabs6, List.getElem?_zipIdx, hi]
-
 theorem mbTOf6_get_read {k : ℕ} (hk : k < capTaus6.length) :
     (mbTOf6 P wa wv)[seedBlocks6.length + k]? = some (QTyped.readTab capTaus6[k]
       (alignW P capTaus6[k] (wa k)) (alignW P capTaus6[k] (wv k)) (cnt6 P k)) := by
   rw [mbTOf6, List.getElem?_append_right (by rw [seedTabs6_length]; omega), seedTabs6_length,
     Nat.add_sub_cancel_left]
   simp [readTabs6, List.getElem?_zipIdx, hk]
-
 /-- A table with a seed is a seed array. -/
 theorem mbTOf6_seed_tab {j : ℕ} (hj : j < (mbTOf6 P wa wv).length) (hs : ((mbTOf6 P wa wv)[j]'hj).seeds ≠ []) :
     ∃ hi : j < seedBlocks6.length, (mbTOf6 P wa wv)[j]'hj = (seedArr6 P j (seedBlocks6[j]'hi)).tab := by
@@ -94,7 +67,6 @@ theorem mbTOf6_seed_tab {j : ℕ} (hj : j < (mbTOf6 P wa wv).length) (hs : ((mbT
     apply hs
     rw [Option.some.inj e]
     rfl
-
 theorem mbTOf6_reads_in : ∀ t ∈ mbTOf6 P wa wv, ∀ r ∈ t.reads, r.2 < t.w := by
   intro t ht r hr
   rcases mem_mbTOf6 P wa wv ht with ⟨i, q, rfl, -, -⟩ | ⟨τ, k, rfl, -, -⟩
@@ -103,12 +75,10 @@ theorem mbTOf6_reads_in : ∀ t ∈ mbTOf6 P wa wv, ∀ r ∈ t.reads, r.2 < t.w
     subst hr
     simp only [Tab.w, QTyped.readTab, List.length_cons, List.length_nil]
     omega
-
 /-- `(replicate n 0).sum = 0` at a variable `n` (KDN: no closed `seedBlocks6.length • 0` for the kernel to evaluate). -/
 theorem sum_replicate_zero : ∀ n : ℕ, (List.replicate n 0).sum = 0
   | 0 => rfl
   | n + 1 => by rw [List.replicate_succ, List.sum_cons, sum_replicate_zero n]
-
 theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1152 := by
   have hs : ((seedTabs6 P).map fun t ↦ t.reads.length * 2 ^ t.τ) = List.replicate seedBlocks6.length 0 := by
     simp only [seedTabs6, List.map_map]
@@ -123,11 +93,8 @@ theorem nReads_mbTOf6 : nReads (mbTOf6 P wa wv) = 1152 := by
     exact List.map_congr_left fun x _ => by simp [QTyped.readTab]
   rw [nReads, mbTOf6, List.map_append, List.sum_append, hs, hr, mbStatic6.readLeaves, sum_replicate_zero,
     Nat.zero_add]
-
 end Idx
-
 /-! ## The bus half of `ReaddOk` -/
-
 /-- A read row's tuple is a read tuple, at any tables `ts` (KDN: proved with `ts` a variable; inside
 `mbRead_seeded6` the kernel checked it at `mbTOf6 P wa wv` and evaluated `seedBlocks6`). -/
 theorem mem_readTuples_row (L : Lay) (ts : List Tab) (hτ : ∀ t ∈ ts, t.τ ≤ L.μ) (q : Column L.μ) {j : ℕ}
@@ -139,7 +106,6 @@ theorem mem_readTuples_row (L : Lay) (ts : List Tab) (hτ : ∀ t ∈ ts, t.τ �
   refine ⟨⟨_, hj⟩, List.mem_finRange _, _, ⟨_, hrd, rfl⟩, ⟨x, hxj⟩, ?_, rfl⟩
   simp only [M3Instance.executed_eq, List.mem_map, List.mem_finRange, true_and]
   exact ⟨⟨x, by simpa [inst] using hxj⟩, rfl⟩
-
 /-- `mbRead_seeded6` at any tables `ts` and table index `j` (KDN: checked with `ts`, `j` variables; at
 `mbTOf6 P wa wv` and `seedBlocks6.length + k` the kernel evaluated `seedBlocks6`). -/
 theorem mbRead_seeded6_aux (P : MbPar) (wa wv : ℕ → ℕ) (L : Lay) (ts : List Tab) (hτ : ∀ t ∈ ts, t.τ ≤ L.μ)
@@ -205,7 +171,6 @@ theorem mbRead_seeded6_aux (P : MbPar) (wa wv : ℕ → ℕ) (L : Lay) (ts : Lis
       rw [hgetS]; rfl
     rw [row_com6 hlay qm qr _ _ ⟨0, hw0⟩ es, row_com6 hlay qm qr _ _ ⟨1, hw1⟩ ec] at h3
     exact h3.symm
-
 /-- **A mini-bus read row reads a seed**: on a stack where the mini-bus relation holds, row `x` of cap read table `k`
 has the address `g^(sb + 16 q + x')` and the value of stream word `streamIdx (16 q) + x'`, for a seed block `q` and
 `x' < 16` (season 1's `mbRead_seeded`, at stride 1). -/
@@ -225,23 +190,17 @@ theorem mbRead_seeded6 (P : MbPar) (wa wv : ℕ → ℕ) (L : Lay) (hτ : ∀ t 
       ∃ hi : j < seedBlocks6.length, (mbTOf6 P wa wv)[j]'hj = (seedArr6 P j (seedBlocks6[j]'hi)).tab :=
     fun hj hs ↦ mbTOf6_seed_tab P wa wv hj hs
   exact mbRead_seeded6_aux P wa wv L _ hτ qm qr hlay hM hk hx hg0 hin hlen hseedT
-
 /-! ## Slots 40, 41: the count words and `KS`'s `Y` lanes -/
-
 /-- The finalize and count words as one region. -/
 def mbCntReg (P : MbPar) : Lvm6.Node.Reg := ⟨P.cnt0, 2 ^ 12 + 2 ^ mbτMax * 40⟩
-
 /-- `KS`'s `Y` lanes (`yLanes` lanes of `yLane` words from `yBase`). -/
 def ksYReg (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) : Lvm6.Node.Reg := ⟨T.yBase, C.yLanes * T.yLane⟩
-
 theorem fin6_has (P : MbPar) {i : ℕ} (hi : i < 101) {x : ℕ} (hx : x < 2 ^ mbBlk6) : (mbCntReg P).Has (fin6 P i + x) := by
   simp only [Lvm6.Node.Reg.Has, mbCntReg, fin6, mbBlk6, mbτMax] at *; omega
-
 theorem cnt6_has (P : MbPar) {k : ℕ} (hk : k < 40) {x : ℕ} (hx : x < 2 ^ mbτMax) : (mbCntReg P).Has (cnt6 P k + x) := by
   simp only [Lvm6.Node.Reg.Has, mbCntReg, cnt6, mbτMax] at *
   have : 64 * k + 64 ≤ 64 * 40 := by omega
   omega
-
 theorem ksY_has (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) {l r : ℕ} (hl : l < C.yLanes) (hr : r < T.yLane) :
     (ksYReg T C).Has (T.yBase + l * T.yLane + r) := by
   simp only [Lvm6.Node.Reg.Has, ksYReg]
@@ -249,17 +208,14 @@ theorem ksY_has (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) {l r : ℕ} (hl : l 
   have : l * T.yLane + T.yLane ≤ C.yLanes * T.yLane := by
     have := Nat.mul_le_mul_right T.yLane (Nat.succ_le_of_lt hl); rw [Nat.succ_mul] at this; exact this
   omega
-
 /-- **The count words are not `Y` words** (generic): if `chainB` orders the `Y` lanes before the count words, no
 `Y` word (lane `l < yLanes`, row `r < yLane`) is a finalize or count word. -/
 theorem mbCnt_ksY_disjoint (P : MbPar) (T : Lvm6.KSP.KSTgt) (C : Lvm6.KSP.KSCells) {N : ℕ}
     (h : Lvm6.Node.chainB 0 [ksYReg T C, mbCntReg P] N = true) {l r : ℕ} (hl : l < C.yLanes) (hr : r < T.yLane) :
     ¬ (mbCntReg P).Has (T.yBase + l * T.yLane + r) :=
   Lvm6.Node.Reg.disjoint (i := 0) (j := 1) h (by norm_num) (by simp) (ksY_has T C hl hr)
-
 /-- **The deployed instance** (`P17`): `KS`'s `Y` lanes (slot 40) end before the count words (slot 41). -/
 theorem mbCnt_ksY6 (lay : Lvm.Typed.Lay) :
     Lvm6.Node.chainB 0 [ksYReg Dep.ksT Dep.ksCD, mbCntReg (Dep.mbPar6 lay)] (2 ^ 24) = true := by
   dsimp only [Dep.mbPar6, mbCntReg]; decide
-
 end Lvm6.Node.Mb

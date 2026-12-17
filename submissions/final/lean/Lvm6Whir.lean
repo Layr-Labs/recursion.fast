@@ -1,12 +1,6 @@
--- New for lvm6 (WP W1, first slice). One WHIR level with a next one as a specification of the
--- verifier language: the level's fold rounds (`Lvm6WhirRound.roundsSpecJ`) then its interface
--- (`Lvm6WhirLevel.tailSpec`), after leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Spec.lean`
--- `levelsSpec` (its `level :: next :: rest` case, one step) @ fdb317982.
 import Lvm6WhirLevel
-
 /-!
 # One level of the affine WHIR opening (W1, first slice)
-
 `levelP I L g gO gQ ht wd i ℓ vals`: `ℓ` fold rounds (`g`-bit pairs), then the next commitment, the
 high part, the OOD group (`gO` bits), its value, the query message (`gQ` bits) and the openings of
 commitment `i`. **`levelSpec`**: from the descent invariant for the level's word at `a`, the program
@@ -15,22 +9,17 @@ by the rounds, the weight folded and glued, the claim folded and glued, and the 
 back through the rounds and handed over by `nextB`. Every group escapes within `εmax`: the fold
 pairs `eRound g (par s)`, the OOD point `eOod`, the query message `eQry`. Lead `0`.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound VerifierProgram Finset
   LeanVM.Protocol.Whir.AffineCombiner
 open scoped ENNReal
-
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (I : ChalIface F) {n n' m' : ℕ}
   (L : TailIface F n n' m')
-
 /-- **One WHIR level with a next one**: its `ℓ` fold rounds, then its interface. -/
 def levelP (g gO gQ ht wd i ℓ : ℕ)
     (vals : List (Rnd F) → List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F) :
     VerifierProgram (List (Rnd F) × TailOut F L.ko L.t n) :=
   roundsP I g ℓ >>= fun rs ↦ tailP L I ht wd i gO gQ (vals rs) >>= fun o ↦ pure (rs, o)
-
 /-- The doom after the level: the next level's descent invariant. -/
 def levelPost (par : ℕ → RoundPar) (ℓ t : ℕ) (Qf : List (ℕ × ℕ × Word) → Wd F n (0 + ℓ))
     (W : Tup F (0 + ℓ) →ₗ[F] F) (σ : F) (a A' : ℕ)
@@ -39,9 +28,7 @@ def levelPost (par : ℕ → RoundPar) (ℓ t : ℕ) (Qf : List (ℕ × ℕ × W
   tailPost L (fun cs ↦ foldsQ L.dom ℓ ro.1 (Qf cs)) nxt (foldsW ℓ ro.1 W) (foldsC ℓ ro.1 σ)
     (aOut (fun s ↦ (par s).A) a t ℓ) A'
     (fun cs ↦ pulls L.dom (fun s ↦ (par s).A) L.d t ℓ ro.1 (Qf cs) (B cs)) ro.2 cs
-
 variable {εmax : ℝ≥0∞}
-
 /-- **One level of the affine WHIR opening, with the descent invariant** (BLUEPRINT T3, W1's
 first slice): the level's fold rounds (round `s` at `par s`, chained thresholds, from `a` at round
 `t`) and its interface (`tailSpec`), every group within `εmax`. -/
@@ -81,12 +68,10 @@ noncomputable def levelSpec (g gO gQ ht wd i ℓ t : ℕ) (hg : g ≤ I.gmax) (h
         (hread rs) hgap heO heOT heQ heQT).mono (fun _ h ↦ ⟨h.1.1, h.1.2, h.2⟩) (fun _ _ h ↦ h)
         le_rfl le_rfl le_rfl).bind' fun o ↦
       Spec.ret (Post := fun ro h ↦ levelPost L par ℓ t Qf W σ a A' B nxt ro (commits h)) (rs, o)
-
 /-- **Non-vacuity of the round hypotheses**: PARAM's level-0 round 1 at `M = 24` (`κ = 18`, `R = 2`, six
 folds, `A_end = 526,656`, witness `(110, 9008, 526,635)`, fold grind 10) meets `RoundOK` at
 `|E2| = 2^128` with numerator `foldBudget 10 · 2^128`, i.e. `eRound = 7·2^-131 = εI`. -/
 theorem roundOK_L0R1 : RoundOK (2 ^ 128) (roundN 18 2) (roundD 18 6)
     ⟨roundA 6 526656 1, 110, 9008, 526635, Lvm6.Params.foldBudget 10 * 2 ^ 128⟩ :=
   roundOK_of_foldRoundOK (by decide +kernel)
-
 end Lvm6.Whir

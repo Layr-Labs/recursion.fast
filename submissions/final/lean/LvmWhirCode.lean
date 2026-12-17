@@ -1,38 +1,20 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Code.lean` (formal rev 40f877dc) as `LvmWhirCode` for
--- lvm (WP-7). Edited by hand: `LevelCode` (leanVM lines 58-97) no longer fixes ArkLib's Johnson radius; it carries the
--- threshold `thr`, the list bound `listMax`, the MCA count `mcaMax` and their proofs as one field
--- `facts : CodeFacts …` (WP-6, `LvmMcaUd`). `card_iList_le`, `card_foldBad_le`, `two_pow_le_thr` keep their
--- statements (for row types in `Type`) and are projections of `facts`. `LevelCode.ud` is the unique-decoding
--- instance (WP-6 `codeFacts_udLevel`). `η`, `hagr` and the Johnson computations are gone. Everything after
--- `LevelCode` is leanVM's (`ReedSolomon.code` is LvmRS's `rsCode`). The same generalisation is leanerVM's per-level
--- `ListBound`/`McaBound` (`LeanerVM/Protocol/Whir/Lanes.lean`, `listBound_unique` in `Exact.lean`); not reused: its words
--- and messages are other types (`LW`, `Msgs`) and its `McaBound` instance is at exact agreement only, while WP-6's
--- `codeFacts_udLevel` gives both bounds at the unique-decoding threshold on leanVM's `iList`/`foldBad`.
 /-
   LeanVM.Protocol.Whir.Sound.Code
-
   The code of a WHIR level at an agreement threshold with a list bound and an MCA count, its lists,
   the decoding of list members to messages, lane oracles indexed by integers, and the fold step of
   the round-by-round soundness: a fold challenge keeps every list member violating the running
   claim except at `2·L + 2^m·E_mca` challenges.
 -/
-
-
 import LvmWhirSumcheck
 import LvmNovelBasis
 import LvmMcaUd
-
--- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
-
 /-!
 # The code of a level and the fold step
-
 Annex B of the leanVM specification (leanVM `127510d14c98ade4e8a97646c44fa7f1ff5e752d`,
 `doc/leanvm/body/b-polynomial-commitment-scheme.tex`), proof of Theorem `thm:rbr`, "Fold
 challenge": level `i` uses the novel-basis Reed-Solomon code `C_i = RS[E, D_{κ,R}, 2^κ]`
 (`enc κ R`, `range_enc`) on `n = 2^(κ+R)` points. leanVM runs the analysis at ArkLib's Johnson
 radius; here the radius is a parameter of the level, with its facts.
-
 * `LevelCode`: the parameters `κ, R` (`1 ≤ κ`, `1 ≤ R`, `κ + R ≤ 64`), an agreement threshold
   `thr`, a list bound `listMax`, a per-row-pair MCA count `mcaMax`, and `facts : CodeFacts …`
   (`LvmMcaUd`): codewords agreeing on `2^κ` points are equal, `2^κ ≤ thr`, every list at `thr`
@@ -53,15 +35,10 @@ radius; here the radius is a parameter of the level, with its facts.
   member) and `B₂` (the fold-list count `card_foldBad_le`, one pair of rows per lane of the folded
   word) of the Annex.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier LeanVM.Protocol.Whir Finset
-
 section
-
 /-! ## The code of a level -/
-
 /-- The code of a level: message variables `κ`, rate `2^-R`, an agreement threshold `thr`, a list
 bound `listMax` and an MCA count `mcaMax` with their proofs (leanVM: ArkLib's Johnson bounds at a
 slack `η`). -/
@@ -84,35 +61,26 @@ structure LevelCode where
   mcaMax : ℕ
   /-- The code facts at `thr` (`LvmMcaUd.CodeFacts`). -/
   facts : CodeFacts (rsCode (domain κ R h64) (2 ^ κ)) (2 ^ κ) thr listMax mcaMax
-
 namespace LevelCode
-
 variable (P : LevelCode)
-
 /-- The block length `n = 2^(κ+R)`. -/
 abbrev n : ℕ := 2 ^ (P.κ + P.R)
-
 /-- The degree bound `D = 2^κ − 1`. -/
 abbrev D : ℕ := 2 ^ P.κ - 1
-
 /-- The code `RS[E, D_{κ,R}, 2^κ]`, the range of `enc κ R`. -/
 noncomputable abbrev code : Submodule E (Fin P.n → E) :=
   rsCode (domain P.κ P.R P.h64) (2 ^ P.κ)
-
 /-- **The list bound** (projection of `facts`). -/
 theorem card_iList_le {ρ : Type} [Fintype ρ] (O : ρ → Fin P.n → E) :
     (iList P.code P.thr O).card ≤ P.listMax :=
   P.facts.card_iList_le ρ O
-
 /-- **The fold-list count**: at most `|ρ|·mcaMax` challenges create new list members (projection
 of `facts`). -/
 theorem card_foldBad_le {ρ : Type} [Fintype ρ] (O : Bool × ρ → Fin P.n → E) :
     (foldBad P.code P.thr O).card ≤ Fintype.card ρ * P.mcaMax :=
   P.facts.card_foldBad_le ρ O
-
 /-- The threshold is at least the dimension: `2^κ ≤ thr` (projection of `facts`). -/
 theorem two_pow_le_thr : 2 ^ P.κ ≤ P.thr := P.facts.k_le_thr
-
 /-- **The unique-decoding level** (WP-6 `codeFacts_udLevel`): threshold `udThr κ R`, list bound
 `1`, MCA count `udMca κ R`. -/
 noncomputable def ud (κ R : ℕ) (h64 : κ + R ≤ 64) (hκ : 1 ≤ κ) (hR : 1 ≤ R) : LevelCode where
@@ -125,24 +93,18 @@ noncomputable def ud (κ R : ℕ) (h64 : κ + R ≤ 64) (hκ : 1 ≤ κ) (hR : 1
   listMax := 1
   mcaMax := udMca κ R
   facts := codeFacts_udLevel hκ (domain κ R h64)
-
 @[simp] theorem ud_κ (κ R h64 hκ hR) : (ud κ R h64 hκ hR).κ = κ := rfl
 @[simp] theorem ud_R (κ R h64 hκ hR) : (ud κ R h64 hκ hR).R = R := rfl
 @[simp] theorem ud_thr (κ R h64 hκ hR) : (ud κ R h64 hκ hR).thr = udThr κ R := rfl
 @[simp] theorem ud_listMax (κ R h64 hκ hR) : (ud κ R h64 hκ hR).listMax = 1 := rfl
 @[simp] theorem ud_mcaMax (κ R h64 hκ hR) : (ud κ R h64 hκ hR).mcaMax = udMca κ R := rfl
-
 end LevelCode
-
 /-! ## Decoding -/
-
 variable (P : LevelCode)
-
 open Classical in
 /-- The message of a codeword row: the unique `g` with `enc g = V u` (zero off the code). -/
 noncomputable def decode {ρ : Type*} (V : ρ → Fin P.n → E) : ρ → (Fin P.κ → Bool) → E :=
   fun u ↦ if h : ∃ g, enc P.κ P.R g = V u then h.choose else 0
-
 theorem enc_decode {ρ : Type*} {V : ρ → Fin P.n → E} (hV : IsInterleavedCodeword P.code V)
     (u : ρ) : enc P.κ P.R (decode P V u) = V u := by
   have hex : ∃ g, enc P.κ P.R g = V u := by
@@ -151,7 +113,6 @@ theorem enc_decode {ρ : Type*} {V : ρ → Fin P.n → E} (hV : IsInterleavedCo
     exact this
   simp only [decode, hex, dite_true]
   exact hex.choose_spec
-
 /-- Decoding an encoded word gives the messages back. -/
 theorem decode_enc {ρ : Type*} (g : ρ → (Fin P.κ → Bool) → E) :
     decode P (fun u ↦ enc P.κ P.R (g u)) = g := by
@@ -160,53 +121,42 @@ theorem decode_enc {ρ : Type*} (g : ρ → (Fin P.κ → Bool) → E) :
     show _ ∈ rsCode (domain P.κ P.R P.h64) (2 ^ P.κ)
     rw [← range_enc P.h64]; exact LinearMap.mem_range_self _ _
   exact enc_injective P.h64 (enc_decode P hcw u)
-
 /-- Every member of the list of `O` violates the claim `(Φ, σ)`. -/
 def Viol {m : ℕ} (O : (Fin m → Bool) → Fin P.n → E) (Φ : List E → E) (σ : E) : Prop :=
   ∀ V ∈ iList P.code P.thr O, claimSum Φ (decode P V) ≠ σ
-
 /-! ## Lane oracles -/
-
 /-- An integer-indexed lane oracle on `m` lane bits: lane `⟨u⟩` (bit `0` low). -/
 def rowsOf (m : ℕ) {ι : Type*} (O : ℕ → ι → E) : (Fin m → Bool) → ι → E :=
   fun u ↦ O (bitsToNat u)
-
 /-- One fold of an integer-indexed lane oracle on the low lane bit. -/
 def foldN {ι : Type*} (s : E) (O : ℕ → ι → E) : ℕ → ι → E :=
   fun j x ↦ (1 - s) * O (2 * j) x + s * O (2 * j + 1) x
-
 /-- The folds of a level, first challenge first. -/
 def foldsN {ι : Type*} (s : List E) (O : ℕ → ι → E) : ℕ → ι → E :=
   s.foldl (fun O c ↦ foldN c O) O
-
 theorem bitsToNat_cons {m : ℕ} (b : Bool) (u : Fin m → Bool) :
     bitsToNat (Fin.cons b u : Fin (m + 1) → Bool) = b.toNat + 2 * bitsToNat u := by
   simp only [bitsToNat, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero,
     mul_one, Fin.val_succ, pow_succ, Finset.mul_sum]
   congr 1
   exact Finset.sum_congr rfl fun i _ ↦ by ring
-
 /-- The rows of an interleaved word on `m + 1` lane bits, split on the low bit. -/
 def consRows {m : ℕ} {ι M : Type*} (Q : (Fin (m + 1) → Bool) → ι → M) :
     Bool × (Fin m → Bool) → ι → M :=
   fun r ↦ Q (Fin.cons r.1 r.2)
-
 /-- Rejoin split rows. -/
 def unconsRows {m : ℕ} {ι M : Type*} (Q : Bool × (Fin m → Bool) → ι → M) :
     (Fin (m + 1) → Bool) → ι → M :=
   fun u ↦ Q (u 0, Fin.tail u)
-
 theorem consRows_unconsRows {m : ℕ} {ι M : Type*} (Q : Bool × (Fin m → Bool) → ι → M) :
     consRows (unconsRows Q) = Q := by
   funext r
   simp [consRows, unconsRows]
-
 /-- Folding the integer-indexed oracle is folding its split rows. -/
 theorem rowsOf_foldN {m : ℕ} {ι : Type*} (s : E) (O : ℕ → ι → E) :
     rowsOf m (foldN s O) = fold s (consRows (rowsOf (m + 1) O)) := by
   funext u x
   simp [rowsOf, foldN, fold, consRows, bitsToNat_cons, add_comm]
-
 /-- Lists are invariant under splitting the rows. -/
 theorem consRows_mem_iList {m : ℕ} {ι : Type*} [Fintype ι] (C : Submodule E (ι → E)) (A : ℕ)
     {Q V : (Fin (m + 1) → Bool) → ι → E} :
@@ -218,7 +168,6 @@ theorem consRows_mem_iList {m : ℕ} {ι : Type*} [Fintype ι] (C : Submodule E 
     simpa using hag (u 0, Fin.tail u) x hx
   · rintro ⟨hcw, S, hS, hag⟩
     exact ⟨fun r ↦ hcw _, S, hS, fun r x hx ↦ hag _ x hx⟩
-
 /-- The decoded fold of a codeword is the fold of its messages. -/
 theorem decode_fold {m : ℕ} {V : (Fin (m + 1) → Bool) → Fin P.n → E}
     (hV : IsInterleavedCodeword P.code V) (s : E) :
@@ -233,9 +182,7 @@ theorem decode_fold {m : ℕ} {V : (Fin (m + 1) → Bool) → Fin P.n → E}
   rw [enc_decode P hcw u, hf, map_add, map_smul, map_smul, enc_decode P hV, enc_decode P hV,
     fold_apply_eq_smul]
   rfl
-
 /-! ## The fold step -/
-
 open Classical in
 /-- **The fold step** (Annex B, proof of `thm:rbr`, "Fold challenge"): if every member of the list
 of `rowsOf (m+1) O` violates `(Φ, σ)` and the prover's quadratic `[c₀, c₁, c₂]` has
@@ -276,6 +223,5 @@ theorem card_foldStep_bad_le {m : ℕ} (Φ : List E → E) (hΦ : IsMultiaffine 
   rw [← consRows_unconsRows W', decode_fold P ((mem_iList _ _ _ _).mp hW').1]
   intro heq
   exact hs₁ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, _, hW', heq.symm⟩)
-
 end
 end LeanVM.Protocol.Whir.Sound

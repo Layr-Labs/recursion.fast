@@ -1,28 +1,20 @@
--- New for H6 (shape B, helper L3): the fast shape-B program assembled from the phase twins, the fast decision `FBc`,
--- `FBc_eq` (= the replay decision `ProgB.FBspec` of the composed program), and the guarded runner `VSBc = VSBspec`.
 import Lvm6VTwBProg
 import Lvm6P17FV
 import Lvm6UnionBV
-
 /-!
 # The fast shape-B decision and runner
-
 * `MAOKB iB tyC` (the multiaffinity on 23 variables the opening's twin needs: claim 0, the sponge claims, the typed
   stack claims, kept by §6.5), `InstOkB i ev` (`Ti.Ok`, `TyLayOk`, `StreamRegs6`, `ev` computes `Φ_Q`).
 * `fRestB`, `tw_restB`; **`fProgB`**, **`tw_progB`**; **`FBc`**, **`FBc_eq`**.
 * **`VSBc g iB ev tyF`** (`VS6M Cert.magicB (toVB P17B) (FBc …)` (the version-3 header check) behind the flag `g`, else `ret false`), `VSBspec`, **`VSBc_eq`**.
 -/
-
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.Ty (TInst6 phiVarsE)
 open Lvm6.QD (TyLayOk StreamRegs6)
-
 /-- **The multiaffinity the fast shape-B opening needs** (as `MAOK` for `prog6`). -/
 structure MAOKB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) : Prop where
   commit : RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) ProgB.commitB
@@ -31,14 +23,12 @@ structure MAOKB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Stac
     (PhB.typedProgB (iB x).Ti (iB x).pwA ((iB x).pwB pB) (iB x).tabs (iB x).acc pB)
   ring : ∀ s st, (∀ c ∈ st, c.Multiaffine P17B.M) →
     RetAll (fun c : StackClaim6 => c.Multiaffine P17B.M) (ProgB.ringPhaseB P17B s st)
-
 /-- **The instance facts the fast typed phase needs** (the deployed guard's, at the instance's `Ti`). -/
 structure InstOkB (i : ProgB.InstB) (ev : List FE2 → FE2) : Prop where
   ok : i.Ti.Ok
   lay : TyLayOk i.Ti
   str : StreamRegs6 i.Ti
   phi : PhiOk ev i.Ti.Q i.Ti.lay
-
 /-- **The fast program after `p_B` and claim 0** (`ProgB.restB`). -/
 def fRestB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClaim) (pB : List FE2) (c0 : FClaim) :
     VF Bool :=
@@ -47,7 +37,6 @@ def fRestB (i : ProgB.InstB) (ev : List FE2 → FE2) (tyF : OutBF → List FClai
       pB) fun o =>
   VF.guard (decide (1 + (c0 :: (s.2 ++ tyF o)).length ≤ P17B.J₀))
     (VF.bind (fRingPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) fun cl => fWhirPB cl.f cl.v)
-
 theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (x : Hdr) (ev : List FE2 → FE2) (hi : InstOkB (iB x) ev) (tyF : OutBF → List FClaim)
     (hty : ∀ o, (tyF o).map FClaim.dec = tyC x (outBD o)) (pB : List FE2) (c0 : FClaim)
@@ -75,11 +64,9 @@ theorem tw_restB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Sta
     · exact ho c hc
   refine tw_bindRA (tw_ringPhaseB P17B s.1 (c0 :: (s.2 ++ tyF o))) (hMA.ring _ _ hst) fun cl hcl => ?_
   exact tw_whirPB cl hcl
-
 /-- **The fast shape-B program** on the header view `x`. -/
 def fProgB (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim) (x : Hdr) : VF Bool :=
   VF.bind (fE2Reads phiVarsE) fun pB => VF.bind fCommitB fun c0 => fRestB (iB x) ev (tyF x) pB c0
-
 theorem tw_progB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (ev : List FE2 → FE2) (hi : ∀ x, InstOkB (iB x) ev) (tyF : Hdr → OutBF → List FClaim)
     (hty : ∀ x o, (tyF x o).map FClaim.dec = tyC x (outBD o)) (x : List UInt8) :
@@ -87,15 +74,11 @@ theorem tw_progB (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Sta
   unfold ProgB.progB fProgB
   exact tw_bind (tw_e2Reads _) fun pB => tw_bindRA tw_commitB hMA.commit fun c0 h0 =>
     tw_restB iB tyC hMA _ ev (hi _) (tyF _) (hty _) pB c0 h0
-
 /-! ## The decision -/
-
 /-- The header bytes of a shape-B proof. -/
 def hdrBytesB (π : ByteArray) : List UInt8 := bl (π.extract 0 (hdrLen (toVB P17B)))
-
 theorem hdrBytesB_eq (π : ByteArray) : hdrBytesB π = (bl π).take (hdrLen (toVB P17B)) := by
   rw [hdrBytesB, bl_extract, List.drop_zero, Nat.sub_zero]
-
 /-- **The fast shape-B decision**: the fast program on the driver's transcript (oldest first), accepting when it
 returns `true` with the transcript used up. -/
 def FBc (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim) (π : ByteArray)
@@ -103,7 +86,6 @@ def FBc (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF 
   match fProgB iB ev tyF (hdrView P17B (hdrBytesB π)) π acc.reverse with
   | some (b, []) => b
   | _ => false
-
 /-- **`FBc` is the replay decision of `progB`.** -/
 theorem FBc_eq (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (hMA : MAOKB iB tyC)
     (ev : List FE2 → FE2) (hi : ∀ x, InstOkB (iB x) ev) (tyF : Hdr → OutBF → List FClaim)
@@ -126,17 +108,13 @@ theorem FBc_eq (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List Stack
     simp only [id] at hb hrest
     subst hb hrest
     cases b2 <;> rfl
-
 /-! ## The runner -/
-
 /-- **The computable shape-B runner** behind a flag `g` (L1b's `guardB`). -/
 def VSBc (g : Bool) (iB : Hdr → ProgB.InstB) (ev : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim) : Lvm.T.SProg :=
   fun vk c π => if g = true then VS6M Cert.magicB (toVB P17B) (FBc iB ev tyF) vk c π else OProg.ret false
-
 /-- The specified shape-B runner (`VS6M magicB` with the replay of `progB`). -/
 noncomputable def VSBspec (g : Bool) (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) : Lvm.T.SProg :=
   fun vk c π => if g = true then VS6M Cert.magicB (toVB P17B) (ProgB.FBspec iB tyC) vk c π else OProg.ret false
-
 /-- **`VSBc = VSBspec`**, when the flag gives the instance facts, the multiaffinity and the typed claims' twins. -/
 theorem VSBc_eq (g : Bool) (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB → List StackClaim6) (ev : List FE2 → FE2)
     (tyF : Hdr → OutBF → List FClaim)
@@ -151,5 +129,4 @@ theorem VSBc_eq (g : Bool) (iB : Hdr → ProgB.InstB) (tyC : Hdr → PhB.OutB �
     funext π' acc
     exact FBc_eq iB tyC hMA ev hi tyF hty π' acc
   · rw [if_neg h, if_neg h]
-
 end Lvm6.V

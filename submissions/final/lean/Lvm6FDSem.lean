@@ -1,27 +1,19 @@
--- lvm6 X1 (BLUEPRINT §3 `FD1`): one decoding end to end. New.
 import Lvm6FDSemLam
 import Lvm6FDSemLane
 import Lvm6FDCorrect
 import Lvm6FDCost
 import Lvm6FDNw
-
 /-!
 # `FD1` end to end
-
 * `wf_fd1IR`, `fd1IR_sem`: `lamIR` then `laneIR` leaves `fd1 N ℓ S y` at `outA B ℓ`;
 * **`fd1IR_correct`**: with at most one error on the `k + 2` positions `S` (`OneErr`), the program
   leaves the message's novel-basis coefficients there (`fd1_correct`).
-
 The extractor (X2) runs `lamIR` once per fold round and `laneIR` once per lane: `laneIR_sem` keeps
 `LamOk` (it writes only the lane workspace), and the lane's values `y` are rewritten in between.
 -/
-
 namespace Lvm6.FD
-
 open RecursionFast Lvm.X Lvm.Nb
-
 theorem wf_fd1IR (N ℓ m B : ℕ) : WF (fd1IR N ℓ m B) := ⟨wf_lamIR N ℓ m B, wf_laneIR N ℓ m B⟩
-
 /-- **`LamOk` survives** any change of the heap outside `[tbA, yA)` and `[tA, fdEnd)`: `laneIR` (it writes only the lane workspace) and the extractor's stores of the next lane's `y`. -/
 theorem lamOk_of_frame {N ℓ B : ℕ} {S : List ℕ} {M M' : Mem} (hN64 : N ≤ 64) (hL : LamOk N ℓ B S M)
     (hf : ∀ x, regs ≤ x → (x < yA B ℓ ∨ tA B ℓ ≤ x) → rd M' x = rd M x) (hB : regs ≤ B)
@@ -40,7 +32,6 @@ theorem lamOk_of_frame {N ℓ B : ℕ} {S : List ℕ} {M M' : Mem} (hN64 : N ≤
     exact rdK_eq (hf _ (by simp only [regs, tA]; omega) (Or.inr (by simp only [tA]; omega)))
   · rw [← l4 j hj]
     exact rdK_eq (hf _ (by simp only [regs, iA]; omega) (Or.inr (by simp only [tA, iA]; omega)))
-
 /-- **One decoding**: `lamIR` then `laneIR` leaves `fd1 N ℓ S y` at `outA B ℓ`. -/
 theorem fd1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
     (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size)
@@ -61,7 +52,6 @@ theorem fd1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : 
       exact rdK_eq (a4 _ (by simp only [regs, yA]; omega)
         (Or.inr (Or.inl ⟨by simp only [yA, sA]; omega, by simp only [yA, tA]; omega⟩))))
   exact ⟨b1, b2, b3.trans a3⟩
-
 /-- **`FD1` on the machine decodes one error**: under `OneErr`, `lamIR` then `laneIR` leave the
 message's novel-basis coefficients (zero-padded to `2^ℓ`) at `outA B ℓ`. -/
 theorem fd1IR_correct (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ k B : ℕ} {S : List ℕ}
@@ -77,5 +67,4 @@ theorem fd1IR_correct (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ k B : ℕ}
     exact Finset.card_le_card fun j hj => Finset.mem_range.2 (hSn j (by simpa using hj))
   intro x hx
   rw [(fd1IR_sem I s hM hN hN64 hB hsz h64 hm h.2.2.1 hS hy).1 x hx, fd1_correct hN hN64 h x hx]
-
 end Lvm6.FD

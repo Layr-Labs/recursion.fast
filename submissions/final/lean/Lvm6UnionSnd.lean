@@ -1,19 +1,12 @@
--- New for P17F (LEAN stream, milestone 3): the two-shape `S` branch's soundness `SSound VScU EX vk` for every
--- extractor specification `EX` that meets the extractor's obligations on each shape, and the certificate of the
--- two-shape submission from them (`certifiedU_of`).
 import Lvm6UnionAsm
 import Lvm6FVRef
-
 set_option autoImplicit false
-
 namespace Lvm6.Cert
-
 open RecursionFast Lvm.T Lvm.FS Lvm.X LeanVM.Parameters
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.X (ExtSpec6 pick6 EX6D EX6 G6)
 open scoped NNReal ENNReal
-
 /-- **The extractor's obligations at the final shape** (the extractor work package's conclusions): acceptance of
 the final shape's scheme fixes the proof size `pzG`; on the domain a replayed log gives `ExtSpec6 IDG`; outside it
 the search under the header's key. -/
@@ -25,11 +18,8 @@ structure ExtObligG (hB : V.staticOk6 V.base6 = true) (pzG : ℕ) (EX : Digest �
     ExtU Whir.I6U (fun _ q => SP.SGood6 q) (fun x q => Ty.TGood6 (V.inst6 V.base6 hB x) q) Whir.GWDcU x h →
     EX c π L = some (ExtSpec6 Whir.IDG c x h)
   out : ∀ c π L, isS π = true → π.size = pzG → ¬ W.InDomW c π L → EX c π L = search (accV VScU) (X.hdrKey6 π) c
-
 section Snd
-
 variable (hB : V.staticOk6 V.base6 = true)
-
 /-- **Refinement on version 2.** -/
 theorem refG (vk : Digest) (L : Log) (c : Digest) (π : Proof) (hS : isS π = true) (hf : V.isF π = true)
     (h : (VScU vk c π).runLog L = some true) : ((schemeU (ΦU hB) vk).V c π).runLog L = some true := by
@@ -37,13 +27,11 @@ theorem refG (vk : Digest) (L : Log) (c : Digest) (π : Proof) (hS : isS π = tr
   have hr := VScF_refines hB vk c π L hS h
   rw [V_congrG (ΦU hB) (V.phasesFollowWU _) vk c π hf]
   exact hr
-
 /-- The union replay on version 2 is the final shape's replay. -/
 theorem exG (vk : Digest) (c : Digest) (π : Proof) (hf : V.isF π = true) (L : Log) :
     (schemeU (ΦU hB) vk).Ex (fun (_ : Digest) (x : List UInt8) (h : List Ev) => (x, h)) c π L =
       (schemeGM (prog6 (ΦU hB)) vk).Ex (fun (_ : Digest) (x : List UInt8) (h : List Ev) => (x, h)) c π L :=
   Ex_congrG (ΦU hB) (V.phasesFollowWU _) vk c π hf _ L
-
 /-- **Extraction on version 2.** -/
 theorem extG (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → Option Wit) (hX : ExtObligG hB pzG EX)
     (L : Log) (c : Digest) (π : Proof) (hS : isS π = true) (hf : V.isF π = true) (hl : L.length ≤ logCap)
@@ -68,7 +56,6 @@ theorem extG (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → Option
   · left
     rw [hX.out c π L hS hlen hD, hdrKey6_of_ExU hp]
     exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩
-
 /-- **Soundness of the two-shape `S` branch with the guard on**, for every `EX` meeting the extractor's
 obligations on both shapes. -/
 theorem sSoundU_on (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → Option Wit)
@@ -81,15 +68,12 @@ theorem sSoundU_on (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → 
   · cases hf : V.isF π
     · exact extA hB vk EX hEA L c π hS hf hl hμ hacc
     · exact extG hB vk pzG EX hX L c π hS hf hl hμ hacc
-
 end Snd
-
 /-- With the guard off, the two-shape `S` branch rejects everything. -/
 theorem VScU_off (h : ¬ V.guard6 = true) : VScU = W.VSoff := by
   funext vk c π
   unfold VScU VScF VSc6 W.VSoff
   split <;> simp [h]
-
 /-- **The two-shape branch asks at most `qVlvm` queries.** -/
 theorem queries_VScU (H : ByteArray → Digest) (vk c : Digest) (π : Proof) :
     ((VScU vk c π).queries H).length ≤ qVlvm := by
@@ -98,7 +82,6 @@ theorem queries_VScU (H : ByteArray → Digest) (vk c : Digest) (π : Proof) :
   · exact (queries_VScF vk c π H).trans (by decide)
   · rw [VSc6_eq]
     exact (V.queries_VSF6 V.base6 vk c π H).trans (by decide)
-
 /-- **The certificate of the two-shape submission**, for every extractor program that computes `EX` within `fuel6`,
 fits `progCap`, decodes `W` proofs, agrees with the deployed extractor at `P17`'s size and meets the final shape's
 obligations. -/
@@ -113,5 +96,4 @@ theorem certifiedU_of (pzG : ℕ) {EX : Digest → Proof → Log → Option Wit}
   · exact sSoundU_on hg vk pzG EX hEA (hX hg)
   · rw [VScU_off hg]
     exact W.sSound_off EX vk
-
 end Lvm6.Cert

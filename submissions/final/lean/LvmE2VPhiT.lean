@@ -1,40 +1,27 @@
--- New for lvm2 S2GT (GT-V): `Φ_Q` at an `E2` point on the coordinate-split cache, natively (the fast twin of
--- `LvmE2TWiring`'s `PhiQFT`; executable now, its equality is a later statement).
 import LvmE2TWiring
-
 /-!
 # `Φ_Q` at `E2` on the compiled cache
-
 T's form (`PhiQCT`): `Φ_Q(pt) = Σ_{s<2} X^s · Σ_{j<3} sel_j(p₂, p₃) · ev_{s,j}(p')`, where `ev_{s,j}` is coordinate
 `s`'s `Φ` with the `j`-th `K` coordinates of the `E3` coefficients (`PhiPieceFT`) and `p'` the point without bits
 2–3. The cache `c_s` (`PhiCacheX`) computes `Σ_e c_e · eq(p', e)` with `c_e ∈ E3 = K[y]/(y³ + y + 1)`.
-
 **The `E2`-linear map.** Let `λ(c) = Σ_j c_j·sel_j` (`K`-linear, `E3 → E2`). Then
 `Σ_j sel_j·ev_{s,j}(p') = Σ_e λ(c_e)·eq(p', e)`. The compiled evaluator multiplies the coefficients' `E3`
 content (a weight `c·y^m`, a merged cell's limb factor `Σ_m eq_m·y^m`) only by point values, never by each other
 (`linOk`, checked on the cache), so `λ` goes to the leaves: every value is an `E2` element. With
 `sel₀ ≠ 0` the common factor `sel₀` comes out: a weight `c ∈ K` is one mixed product (`ρ₀ = 1`), `c·y^m` is
 `c·ρ_m` with `ρ_m = sel_m / sel₀`, a limb factor is `Σ_m eq_m·ρ_m`.
-
 **Cost.** An `E2` product is Karatsuba's three `K` products with the reductions folded (`m2`: two reductions); `E3`
 products (`K.mulI`) are six.
-
 `PhiQGC` falls back to the terms' sums at `E2` (`termsSum2`, slow) when `sel₀ = 0` (`p₂ = 1` or `p₃ = 1`) or a code
 is not fused. Its correctness needs the cache linear (`linOkX`, a static guard fact: ≈ 30 ms natively, too slow per
 call).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed.KT
-
 open Lvm.Loop Lvm.Typed.K
-
 /-! ## `E2` arithmetic on words -/
-
 /-- `x·v` in `K` (`x⁶⁴ = x⁴ + x³ + x + 1`). -/
 @[inline] def mulXw (v : UInt64) : UInt64 := (v <<< 1) ^^^ ((v >>> 63) * 0x1B)
-
 /-- **The `E2` product**, three unreduced `K` products and two reductions: `re = p₀ + p₁`,
 `im = m + p₀ + p₁ + x·p₁` (`x·p₁` unreduced: `p₁` has degree `≤ 126`). -/
 @[inline] def m2 (a b : FE2) : FE2 :=
@@ -45,43 +32,32 @@ open Lvm.Loop Lvm.Typed.K
   let rh := p0.hi ^^^ p1.hi
   ⟨⟨FK.reduce rl rh⟩,
     ⟨FK.reduce (m.lo ^^^ rl ^^^ (p1.lo <<< 1)) (m.hi ^^^ rh ^^^ ((p1.hi <<< 1) ||| (p1.lo >>> 63)))⟩⟩
-
 /-- The mixed product by `c ∈ K`: two products. -/
 @[inline] def mK (a : FE2) (c : FK) : FE2 := ⟨fkMulI a.re c, fkMulI a.im c⟩
-
 /-- `X·a` (`X² = 1 + xX`): `a₁ + (a₀ + x·a₁)X`, no product. -/
 @[inline] def mX (a : FE2) : FE2 := ⟨a.im, ⟨a.re.val ^^^ mulXw a.im.val⟩⟩
-
 @[inline] def a2 (a b : FE2) : FE2 := ⟨⟨a.re.val ^^^ b.re.val⟩, ⟨a.im.val ^^^ b.im.val⟩⟩
-
 /-! ## The point and the leaf map -/
-
 /-- The point `κ ++ r_x ++ r_y` (43 coordinates). -/
 structure Pt2 where
   kap : Array FE2
   rx : Array FE2
   ry : Array FE2
   deriving Inhabited
-
 def Pt2.ofList (pt : List FE2) : Pt2 :=
   ⟨(pt.take 2).toArray, ((pt.drop 2).take xVars).toArray, ((pt.drop (2 + xVars)).take yVars).toArray⟩
-
 /-- The leaf map's ratios `ρ₁ = sel₁/sel₀`, `ρ₂ = sel₂/sel₀`. -/
 structure Lam where
   r1 : FE2
   r2 : FE2
   deriving Inhabited
-
 /-- `λ(w)/sel₀` of a weight. -/
 @[inline] def lamW (L : Lam) (w : FE) : FE2 := a2 (a2 (FE2.ofK w.c₀) (mK L.r1 w.c₁)) (mK L.r2 w.c₂)
-
 /-- `v·λ(w)/sel₀` by the weight's kind (`K.wKind`). -/
 @[inline] def wmul2 (L : Lam) (m : ℕ) (v : FE2) (w : FE) : FE2 :=
   if m == 0 then mK v w.c₀ else if m == 1 then m2 (mK v w.c₁) L.r1
   else if m == 2 then m2 (mK v w.c₂) L.r2 else m2 v (lamW L w)
-
 /-! ## Tables -/
-
 def eqTabB2 (r : Array FE2) (bits : List ℕ) : Array FE2 := Id.run do
   let ba := bits.toArray
   let n := ba.size
@@ -95,7 +71,6 @@ def eqTabB2 (r : Array FE2) (bits : List ℕ) : Array FE2 := Id.run do
       nt := nt.push hi
     t := nt
   return t
-
 def eqLevels2 (r : Array FE2) (lo n : ℕ) : Array (Array FE2) := Id.run do
   let mut t : Array FE2 := #[1]
   let mut lv : Array (Array FE2) := #[t]
@@ -109,7 +84,6 @@ def eqLevels2 (r : Array FE2) (lo n : ℕ) : Array (Array FE2) := Id.run do
     t := nt
     lv := lv.push t
   return lv.reverse
-
 def margTab2 (lv : Array (Array FE2)) (lo n : ℕ) (bits : List ℕ) : Array FE2 := Id.run do
   match bits.head? with
   | none => return #[1]
@@ -130,7 +104,6 @@ def margTab2 (lv : Array (Array FE2)) (lo n : ℕ) (bits : List ℕ) : Array FE2
       out := out.push acc
       x := ((x ||| miss) + 1) &&& kept
     return out
-
 def subTab2 (r : Array FE2) (lv : Array (Array FE2)) (lo n : ℕ) (bits : List ℕ) : Array FE2 :=
   match bits.head? with
   | none => #[1]
@@ -139,7 +112,6 @@ def subTab2 (r : Array FE2) (lv : Array (Array FE2)) (lo n : ℕ) (bits : List �
     if bits == (List.range (n - k)).map (b0 + ·) then lv.getD k #[]
     else if 20 * 2 ^ bits.length ≤ 2 ^ (n - k) then eqTabB2 r bits
     else margTab2 lv lo n bits
-
 def succVal2 (xs ys : List FE2) : FE2 := Id.run do
   let n := xs.length
   let xa := xs.toArray
@@ -154,25 +126,20 @@ def succVal2 (xs ys : List FE2) : FE2 := Id.run do
     s := a2 (m2 (a2 a ab) e) (m2 (a2 b ab) s)
     e := m2 (a2 (a2 (a2 1 a) b) (a2 ab ab)) e
   return s
-
 /-- The limb factor under the leaf map: `Σ_m eq((a, b), m)·ρ_m` (`ρ₀ = 1`). -/
 def limbVal2 (L : Lam) (a b : FE2) : FE2 :=
   let ab := m2 a b
   a2 (a2 (a2 (a2 (a2 1 a) b) ab) (m2 (a2 a ab) L.r1)) (m2 (a2 b ab) L.r2)
-
 def kfVal2 (L : Lam) (P : Pt2) : KF → FE2
   | .pair i j => a2 (a2 1 (P.rx.getD i 0)) (P.ry.getD j 0)
   | .fixX i b => let r := P.rx.getD i 0; if b then r else a2 1 r
   | .succ xs ys => succVal2 (xs.map fun i ↦ P.rx.getD i 0) (ys.map fun j ↦ P.ry.getD j 0)
   | .limb e => limbVal2 L (P.ry.getD e 0) (P.ry.getD (e + 1) 0)
   | .ypow j c => let r := P.ry.getD j 0; a2 (a2 1 r) (mK r c)
-
 def kerVal2 (L : Lam) (P : Pt2) (fs : List KF) : FE2 := fs.foldl (fun acc f ↦ m2 acc (kfVal2 L P f)) 1
-
 def kapTab2 (κ : Array FE2) : Array FE2 :=
   let e := eqTabB2 κ [0, 1]
   (Array.range 16).map fun m ↦ (List.range 4).foldl (fun acc o ↦ if m.testBit o then a2 acc (e.getD o 0) else acc) 0
-
 def TRec.eval2 (L : Lam) (P : Pt2) : TRec → Array FE2
   | .one => #[1]
   | .eqx bits => eqTabB2 P.rx bits
@@ -180,13 +147,10 @@ def TRec.eval2 (L : Lam) (P : Pt2) : TRec → Array FE2
   | .kap => kapTab2 P.kap
   | .ker ks => ks.map (kerVal2 L P)
   | .prod _ => #[]
-
 @[inline] def keyVal2 (T : Array (Array FE2)) (k : ℕ × ℕ) : FE2 := (T.getD k.1 #[]).getD k.2 0
-
 def prodKeys2 (T : Array (Array FE2)) : List (ℕ × ℕ) → FE2
   | [] => 1
   | k :: ks => ks.foldl (fun acc k' ↦ m2 acc (keyVal2 T k')) (keyVal2 T k)
-
 def tabsAt2 (L : Lam) (P : Pt2) (rs : Array TRec) : Array (Array FE2) :=
   let lx0 := eqLevels2 P.rx 0 10
   let lx1 := eqLevels2 P.rx 10 (xVars - 10)
@@ -203,7 +167,6 @@ def tabsAt2 (L : Lam) (P : Pt2) (rs : Array TRec) : Array (Array FE2) :=
   rs.mapIdx fun i r ↦ match r with
     | .prod rows => rows.map (prodKeys2 T0)
     | _ => T0.getD i #[]
-
 def flatTabs2 (rs : Array TRec) (T : Array (Array FE2)) : Array FE2 := Id.run do
   let mut F : Array FE2 := Array.mkEmpty ((tabOffs rs).getD rs.size 0)
   for t in [0:rs.size] do
@@ -211,9 +174,7 @@ def flatTabs2 (rs : Array TRec) (T : Array (Array FE2)) : Array FE2 := Id.run do
     for i in [0:(rs.getD t .one).size] do
       F := F.push (tt.getD i 0)
   return F
-
 /-! ## Fused code, the automaton, the finish -/
-
 /-- **`runF2`'s loop** from instruction `k` with `fuel` instructions left: the accumulator `top` as its two words
 (`tr`, `ti`), so that an instruction allocates no state (ACW-PHI; `runF2_fold` gives its value). -/
 def runF2Go (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) :
@@ -250,12 +211,10 @@ def runF2Go (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) :
     else
       let v := a2 (st.getD (st.size - 1) 0) top
       runF2Go L F ins W fuel (k + 1) v.re.val v.im.val st.pop em
-
 /-- **Run fused code at `E2`** (`K.runF`'s instructions; weights through `wmul2`): `runF2Go` over every
 instruction. -/
 def runF2 (L : Lam) (F : Array FE2) (c : FCode) : FE2 × Array (ℕ × FE2) :=
   runF2Go L F c.ins c.ws c.ins.size 0 0 0 (Array.mkEmpty 8) #[]
-
 def autoStepP2 (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Array ℕ × Array FE2 := Id.run do
   let p := m2 rxk ryk
   let e00 := a2 (a2 (a2 1 rxk) ryk) p
@@ -319,7 +278,6 @@ def autoStepP2 (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Arr
       i := i + 1
       j := j + 1
   return (oc, ov)
-
 def runAuto2 (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) : Array (ℕ × FE2) := Id.run do
   let mut cs := st.map (·.1)
   let mut vs := st.map (·.2)
@@ -328,10 +286,8 @@ def runAuto2 (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) : Ar
     cs := r.1
     vs := r.2
   return (Array.range cs.size).map fun i ↦ (cs.getD i 0, vs.getD i 0)
-
 def finVal2 (T : Array (Array FE2)) (p : Pass) (c : ℕ) : FE2 :=
   p.fin.foldl (fun acc (t, bs) ↦ m2 acc ((T.getD t #[]).getD (pext c bs) 0)) 1
-
 def finSum2 (T : Array (Array FE2)) (p : Pass) (fs : Array (ℕ × FE2)) : FE2 := Id.run do
   if p.fin.size != 2 then return fs.foldl (fun acc (c, v) ↦ a2 acc (m2 v (finVal2 T p c))) 0
   let (tl, bl) := p.fin.getD 0 (0, [])
@@ -353,13 +309,11 @@ def finSum2 (T : Array (Array FE2)) (p : Pass) (fs : Array (ℕ × FE2)) : FE2 :
       h := h'
     inner := a2 inner (m2 v (Tl.getD (pextR rl ml c bl) 0))
   return a2 tot (m2 (Th.getD h 0) inner)
-
 def runPassF2 (L : Lam) (P : Pt2) (T : Array (Array FE2)) (F : Array FE2) (p : Pass) (fc : FCode) : FE2 :=
   let s := finSum2 T p (runAuto2 P p.xs p.R (runF2 L F fc).2)
   match p.limbE with
   | some e => m2 s (limbVal2 L (P.ry.getD e 0) (P.ry.getD (e + 1) 0))
   | none => s
-
 /-- **The compiled evaluator under the leaf map** (`λ/sel₀` at the leaves), `none` if a code is not fused. -/
 def evalC2 (L : Lam) (c : Comp) (pt : List FE2) : Option FE2 := do
   let fc ← c.fcode
@@ -368,9 +322,7 @@ def evalC2 (L : Lam) (c : Comp) (pt : List FE2) : Option FE2 := do
   let F := flatTabs2 c.tabs T
   let a := (runF2 L F fc).1
   c.passes.foldlM (fun acc p ↦ do let pf ← p.fcode; pure (a2 acc (runPassF2 L P T F p pf))) a
-
 /-! ## The linearity check (`λ` goes to the leaves) -/
-
 /-- The ker tables with a limb factor (`none` if a ker entry has two, or a prod table reads one). -/
 def limbTabs (rs : Array TRec) : Option (Array ℕ) := Id.run do
   let mut out : Array ℕ := #[]
@@ -386,7 +338,6 @@ def limbTabs (rs : Array TRec) : Option (Array ℕ) := Id.run do
     | .prod rows => if rows.any fun r ↦ r.any fun k ↦ out.contains k.1 then return none
     | _ => pure ()
   return some out
-
 /-- A code's `E3` content: whether no product meets two `E3`-carrying factors (a weight `c·y^m`, `m ≥ 1`, or a
 limb entry), and whether the result (and every emitted state) is `E3`-free. -/
 def linCode (lim : ℕ → Bool) (c : FCode) : Bool × Bool := Id.run do
@@ -426,7 +377,6 @@ def linCode (lim : ℕ → Bool) (c : FCode) : Bool × Bool := Id.run do
       top := st.getD (st.size - 1) false || top
       st := st.pop
   return (ok, !(top || emc))
-
 /-- **The linearity check** of a compiled evaluator: ker entries with at most one limb factor, no prod table
 over them, every code linear, a pass with a limb factor `E3`-free before it, the finish tables `E3`-free. -/
 def linOk (c : Comp) : Bool :=
@@ -441,19 +391,15 @@ def linOk (c : Comp) : Bool :=
           | some fc => let r := linCode lim fc; r.1 && (p.limbE.isNone || r.2)
           | none => false) &&
         p.fin.all fun (t, _) ↦ !lt.contains t
-
 /-! ## `Φ_Q` at `E2` -/
-
 /-- `λ(c) = Σ_j c_j·sel_j` (`sel` unnormalised). -/
 @[inline] def lamS (s0 s1 s2 : FE2) (c : FE) : FE2 := a2 (a2 (mK s0 c.c₀) (mK s1 c.c₁)) (mK s2 c.c₂)
-
 /-- **The slow path**: the terms' sums at `E2` under `λ`, `Σ_t Σ_{jf < 2^l} λ(w_t(jf))·eq(p', e_t(jf))` (the cache's
 terms are the entries, `PhiCache.okBX`). -/
 def termsSum2 (s0 s1 s2 : FE2) (ts : List CTerm) (p' : List FE2) : FE2 :=
   ts.foldl (fun acc t ↦ (List.range (2 ^ t.l)).foldl (fun acc jf ↦
     let e := t.at jf
     a2 acc (m2 (lamS s0 s1 s2 e.c) (eqWT p' e.idx))) acc) 0
-
 /-- **`Φ_Q` at an `E2` point on the coordinate-split cache** (S2GT's `PhiQGC`; correct on a linear cache, `linOkX`,
 a static fact of the guard): with `sel₀ ≠ 0`, `sel₀·(Φ̃₀(p') + X·Φ̃₁(p'))` by the compiled codes under the leaf map
 `λ/sel₀`; else (`p₂ = 1` or `p₃ = 1`, or a code not fused) the terms' sums (`termsSum2`, slow). -/
@@ -472,7 +418,6 @@ def PhiQGCK (c : PhiCacheX) (pt : List FE2) : FE2 :=
     match evalC2 L c.c0.comp p', evalC2 L c.c1.comp p' with
     | some v0, some v1 => m2 s0 (a2 v0 (mX v1))
     | _, _ => slow ()
-
 /-- The fast path alone (`linOk` assumed; `none` when `sel₀ = 0` or a code is not fused): the benchmark's. -/
 def PhiQTC (c : PhiCacheX) (pt : List FE2) : Option FE2 :=
   let p2 := pt.getD 2 0
@@ -485,15 +430,10 @@ def PhiQTC (c : PhiCacheX) (pt : List FE2) : Option FE2 :=
     match evalC2 L c.c0.comp p', evalC2 L c.c1.comp p' with
     | some v0, some v1 => some (m2 s0 (a2 v0 (mX v1)))
     | _, _ => none
-
 /-- The cache's linearity check. -/
 def linOkX (c : PhiCacheX) : Bool := linOk c.c0.comp && linOk c.c1.comp
-
 end Lvm.Typed.KT
-
 namespace Lvm.E2T
-
 /-- **The fast `Φ_Q` at an `E2` point** over the coordinate-split cache (GT-L's placeholder `PhiQGC`). -/
 def PhiQGC (c : Lvm.Typed.PhiCacheX) (pt : List FE2) : FE2 := Lvm.Typed.KT.PhiQGCK c pt
-
 end Lvm.E2T

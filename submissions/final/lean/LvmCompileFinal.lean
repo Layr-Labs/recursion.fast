@@ -1,42 +1,28 @@
--- WP-5 (FS). New for lvm (BLUEPRINT §7.3): the `final` law of the compiled verifier's knowledge
--- state.
 import LvmPotential
-
 /-!
 # The final law
-
 On a log with potential below `1`, an accepting replay of the compiled verifier is an accepting
 reachable history of `P x` whose Fiat–Shamir queries are nodes of the forest (each one the child
 of the previous, the first the seed). Every node charges less than `1`, so:
-
 * a group that started in doom ended in doom (the node where it ends charges `[¬D]`), and moves
   keep doom: doom at a boundary would reach the accepting end, which `Cert.final` refutes;
 * a group that started not lucky ended not lucky, and moves keep that: the end is not lucky;
 * groups with no challenge (openings right after a move) are covered by `ε, εB < 1`.
-
 So `KCert.extract` applies to the replay's history, which is what `Ex` returns.
-
 * **`trun_accept`**: the invariant of the replay, by induction on the program.
 * **`final_law`**: `KState.final` for `μ` and `Ex K.ext`.
 -/
-
 namespace Lvm.FS
-
 open LeanVM.Parameters RecursionFast
 open LeanVM.Protocol.Compile hiding Proof  -- INT-1: WP-2's DSL also has a `Proof`; here it is `RecursionFast.Proof`
 open scoped NNReal
-
 namespace Scheme
-
 variable {S : Scheme} {R : Digest → Wit → Prop}
-
 /-! ## Facts about histories and steps -/
-
 theorem commits_append (h l : List Ev) : commits (h ++ l) = commits h ++ commits l := by
   induction h with
   | nil => rfl
   | cons e h ih => cases e <;> simp [commits, ih]
-
 theorem not_boundary_snoc_sample (h : List Ev) (c : E) : ¬ Boundary (h ++ [Ev.sample c]) := by
   cases h with
   | nil => simp [Boundary]
@@ -45,7 +31,6 @@ theorem not_boundary_snoc_sample (h : List Ev) (c : E) : ¬ Boundary (h ++ [Ev.s
     simp only [List.cons_append]
     rw [← List.cons_append, List.getLast?_concat]
     exact id
-
 theorem not_boundary_snoc_query (h : List Ev) (rows : List (List K)) :
     ¬ Boundary (h ++ [Ev.query rows]) := by
   cases h with
@@ -55,7 +40,6 @@ theorem not_boundary_snoc_query (h : List Ev) (rows : List (List K)) :
     simp only [List.cons_append]
     rw [← List.cons_append, List.getLast?_concat]
     exact id
-
 /-- Openings from a point that is no opening stay there. -/
 theorem opens_of_not_query {p : VerifierProgram Bool} {h : List Ev}
     {y : VerifierProgram Bool × List Ev} (ho : Opens (p, h) y)
@@ -64,14 +48,12 @@ theorem opens_of_not_query {p : VerifierProgram Bool} {h : List Ev}
   · exact h1.symm
   · cases hz with
     | mk hr => exact absurd ⟨_, _, _, rfl⟩ hp
-
 /-- Openings are deterministic. -/
 theorem openStep_det {x y z : VerifierProgram Bool × List Ev} (h₁ : OpenStep x y)
     (h₂ : OpenStep x z) : y = z := by
   cases h₁ with
   | mk hr => cases h₂ with
     | mk hr' => rw [hr] at hr'; cases hr'; rfl
-
 /-- A point reached by openings that is neither an opening nor a challenge is not a group
 continuation. -/
 theorem not_cont_of_opens {I : S.NI} {p : VerifierProgram Bool} {h : List Ev}
@@ -86,7 +68,6 @@ theorem not_cont_of_opens {I : S.NI} {p : VerifierProgram Bool} {h : List Ev}
   · have := opens_of_not_query h1 (by rintro ⟨_, _, _, h⟩; cases h)
     simp only [Prod.mk.injEq] at this
     exact hs ⟨k, this.1⟩
-
 /-- Reading appended bytes. -/
 theorem steps_append_msg {W : CapI → Word} {x y : PS × Bytes} (h : S.Steps W x y) (m₂ : Bytes) :
     S.Steps W (x.1, x.2 ++ m₂) (y.1, y.2 ++ m₂) := by
@@ -115,24 +96,19 @@ theorem steps_append_msg {W : CapI → Word} {x y : PS × Bytes} (h : S.Steps W 
       rw [h1, h2] at this
       exact this
     | «open» hr => exact Step.open hr
-
 /-- The points where a group ends and no opening or challenge follows. -/
 def IsEnd (p : VerifierProgram Bool) : Prop :=
   (∃ k, p = .read k) ∨ (∃ ht w k, p = .commit ht w k) ∨ p = .ret true
-
 theorem isEnd_not_query {p : VerifierProgram Bool} (h : IsEnd p) : ¬ ∃ i ps k, p = .query i ps k := by
   rintro ⟨i, ps, k, rfl⟩
   rcases h with ⟨_, h⟩ | ⟨_, _, _, h⟩ | h <;> cases h
-
 theorem isEnd_not_sample {p : VerifierProgram Bool} (h : IsEnd p) : ¬ ∃ k, p = .sample k := by
   rintro ⟨k, rfl⟩
   rcases h with ⟨_, h⟩ | ⟨_, _, _, h⟩ | h <;> cases h
-
 open Classical in
 theorem escR_isEnd (G : List Ev → Prop) (h : List Ev) {p : VerifierProgram Bool} (hp : IsEnd p) :
     escR G h p = if G h then 0 else 1 := by
   rcases hp with ⟨k, rfl⟩ | ⟨ht, w, k, rfl⟩ | rfl <;> simp [escR]
-
 open Classical in
 /-- **A group ends where it started**: on a log of total charge below `1`, at a point `s` read
 from a node with no challenge left before a move or the verdict, doom at the group's start gives
@@ -182,13 +158,10 @@ theorem group_end (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) 
       simp only [Prod.mk.injEq] at this
       rw [← this.2]
       exact ⟨id, id⟩
-
 /-! ## The replay's invariant -/
-
 /-- The verifier's commitments are the history's, with the log's words. -/
 def Align (L : Log) (caps : List CapI) (h : List Ev) : Prop :=
   commits h = caps.map fun ci => (ci.ht, ci.wd, S.wordOf L ci)
-
 open Classical in
 /-- **The replay's invariant**, by induction on the program. -/
 theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1) (x : S.Stmt) :
@@ -340,7 +313,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rcases r with _ | ⟨rows, rest⟩
         · simp at hrun
         · simp only at hrun
-          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) ci ps body rest rows ho
+          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) (nodup_logical_of_not_bad hb) ci ps body rest rows ho
           have hans : answer h i ps = some rows := by
             unfold answer
             rw [hal, List.getElem?_map, hci, Option.map_some, Option.map_some, hrows]
@@ -357,7 +330,6 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
             · exact hB' h' hp'' hbd'
           · unfold Align at hal ⊢
             rw [commits_append, hal]; simp [commits]
-
 /-- **The final law.** -/
 theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ K L < 1)
     (hacc : (S.V c π).runLog L = some true) : ∃ w, S.Ex K.ext c π L = some w ∧ R c w := by
@@ -390,7 +362,6 @@ theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ 
             simp only [Option.map_some, Option.some.injEq] at hacc
             subst hacc
             simp only [Option.bind_some, ite_true, Option.some.injEq, exists_eq_left']
-            -- the seed node
             obtain ⟨hp0, r, hrL, hLr, -⟩ := List.find?_eq_some_iff_getElem.mp h0
             obtain ⟨hp1, j₁, hj₁, hLj₁, -⟩ := List.find?_eq_some_iff_getElem.mp h1
             have he0 : e₀.1 = toQ S.q0 := by simpa using hp0
@@ -413,7 +384,5 @@ theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ 
               (by unfold Align; rfl) hr
             exact K.extract hok hr' ha' hB' hBp hD'
     · rw [ite_eq_right hpre] at hacc; simp at hacc
-
 end Scheme
-
 end Lvm.FS

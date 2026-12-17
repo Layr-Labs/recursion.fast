@@ -1,32 +1,20 @@
--- New for H6 (shape B): the mini-bus at depth 13 with the fingerprint group at grind 17 (SPEC-B v1 change 2): the
--- `miniDepth`/`gAB`-dependent part of `Lvm6MbMid` (its last part, `Lvm6MbMid` proper) restated at `miniDepthB = 13`,
--- `gABB = 17` with the bus program `lvmBusProgGB` (`lvmBusProgG` with `G(17)`); everything else (`MbBus`, `MbLin`,
--- the GKR walk `gkrLayersSpecG`, generic in the depth, including the odd binary root step) is `Lvm6MbMid`'s.
 import Lvm6MbMid
-
 set_option autoImplicit false
-
 namespace Lvm6.MbB
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.EndToEnd.Front
 open Lvm.E2V Lvm.M3 Lvm6.Mb
 open scoped ENNReal
-
 /-- Shape B's mini-bus depth (doubled tables, `⌈log₂ Σ (reads + seeds)·2^τ⌉ = 13`). -/
 abbrev miniDepthB : ℕ := 13
-
 /-- Shape B's fingerprint grind (`4·2^13` admits at 17 under the ledger row `(65536, 17)`). -/
 abbrev gABB : ℕ := 17
-
 /-- **The bus phase at depth `μ` with the fingerprint at `G(17)`** (`lvmBusProgG` with `gABB`). -/
 def lvmBusProgGB (μ : ℕ) : VerifierProgram LBusG :=
   e2SampleN gABB 5 >>= fun ab ↦ verifyGkrGrandProductsG μ >>= fun r ↦
     VerifierProgram.require (r.1 ≠ 0) >>= fun _ ↦ pure ⟨ab.take 4, ab.getD 4 0, r.2.1, r.2.2⟩
-
 /-- **The mini-bus program of shape B.** -/
 noncomputable def miniBusLProgB (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) : VerifierProgram (List ClaimE) :=
   lvmBusProgGB miniDepthB >>= fun b ↦ pure ((mbClaimsG L.nuMain tabs b).map (·.onStack))
-
 /-- The frozen statement of the mini-bus at shape B (`MiniSpecL6Stmt` at depth 13, `G(17)`). -/
 def MiniSpecL6StmtB : Prop :=
   ∀ (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (hτL : ∀ t ∈ tabs, t.τ ≤ L.μ)
@@ -43,17 +31,12 @@ def MiniSpecL6StmtB : Prop :=
           (fun q ↦ M3Holds (Lvm.M3.inst L tabs hτL) () (stackOf L q.1 q.2) ∧ aRm q) h)
       (fun cl h ↦ cl.length = 3 ∧ LeanVM.Protocol.EndToEnd.Front.Doomed (fun _ ↦ S)
         (fun q ↦ (∀ c ∈ cl, ClaimE.Holds L.nuMain c q.1) ∧ aRm q) h) εmax 0 T)
-
 end Lvm6.MbB
-
 section
-
 /-!
 # The mini-bus at `E2`: `miniSpecL6B`
-
 The candidates are the stacks `stackOf qm qr` of the pairs of `S` meeting `aRm` (`Lvm.M3.candSet`, season 1's
 `miniSpecL`), the one oracle of the lvm instance. Doom is carried on relations over that oracle (`HDoom`):
-
 * **`Seam.commit`** (`M3Holds`) → **`afterAB`** at the drawn `(α, β)`: the push and pull leaf products agree and the
   count product is nonzero. On tableless tables `M3Holds` is `Balanced ∧ CountsNonzero`; a stack breaking
   `CountsNonzero` has a zero count product, one breaking `Balanced` has push and pull tuple multisets that differ, so
@@ -63,21 +46,15 @@ The candidates are the stacks `stackOf qm qr` of the pairs of `S` meeting `aRm` 
   doom on `Gkr.relOut` at the point and the three values (**`lvmBusSpecG`**).
 * `Gkr.relOut` → the three claims: claims that hold make the leaves' extensions the values (`mle_of_claims`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.MbB
-
 open Lvm6.Mb
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open Lvm.E2V Lvm.M3 CompPoly CMlPolynomialEval
 open Finset
 open scoped ENNReal
-
 /-! ## Multilinear extensions as equality-weighted sums -/
-
 theorem evalMle_eq_eqAtF {n : ℕ} (t : CMlPolynomialEval E2 n) (x : Vector E2 n) :
     evalMle t x = ∑ w ∈ range (2 ^ n), eqAtF x.toList w * (if h : w < 2 ^ n then t[w] else 0) := by
   rw [evalMle_eq_sum, ← Fin.sum_univ_eq_sum_range (fun w ↦ eqAtF x.toList w * (if h : w < 2 ^ n then t[w] else 0))]
@@ -87,41 +64,31 @@ theorem evalMle_eq_eqAtF {n : ℕ} (t : CMlPolynomialEval E2 n) (x : Vector E2 n
   congr 1
   refine Finset.prod_congr rfl fun b _ ↦ ?_
   simp
-
 /-! ## The relations -/
-
 section Rel
-
 variable (L : Lay) (tabs : List Tab) (hτ : ∀ t ∈ tabs, t.τ ≤ L.μ)
-
 /-- **After the fingerprint group**: the push and pull leaf products agree, the count product is nonzero. -/
 def AfterAB (x : List E2 × E2) (st : Column L.μ) : Prop :=
   (∏ w ∈ range (2 ^ miniDepthB), leafG L tabs hτ x.1 x.2 st 0 w) =
       ∏ w ∈ range (2 ^ miniDepthB), leafG L tabs hτ x.1 x.2 st 1 w ∧
     ∏ w ∈ range (2 ^ miniDepthB), leafG L tabs hτ x.1 x.2 st 2 w ≠ 0
-
 /-- `AfterAB` as a relation over the instance's one oracle. -/
 def relAB : Set (((List E2 × E2) × ∀ i, TheOracle (inst L tabs hτ) i) × Unit) :=
   {p | AfterAB L tabs hτ p.1.1 (p.1.2 0)}
-
 /-- **The leaves of the GKR walk at `E2`**: side `k`'s leaf stack at `(α, β)` on the oracle's stack. -/
 noncomputable def leavesG (x : List E2 × E2) (o : ∀ i, TheOracle (inst L tabs hτ) i) (k : Fin 3) :
     CMlPolynomialEval E2 miniDepthB :=
   Vector.ofFn fun w : Fin (2 ^ miniDepthB) ↦ leafG L tabs hτ x.1 x.2 (o 0) k w
-
 /-- No rider: the tables have no constraint. -/
 def ridersG (_x : List E2 × E2) (_o : ∀ i, TheOracle (inst L tabs hτ) i) :
     List (Σ τ : Fin (miniDepthB + 1), CMlPolynomialEval E2 τ) := []
-
 /-- The draws of the fingerprint group as `(α, β)`. -/
 def abOf (ys : List E2) : List E2 × E2 := (ys.take 4, ys.getD 4 0)
-
 theorem prod_leavesG (x : List E2 × E2) (o : ∀ i, TheOracle (inst L tabs hτ) i) (k : Fin 3) :
     ∏ i : Fin (2 ^ miniDepthB), (leavesG L tabs hτ x o k)[i] =
       ∏ w ∈ range (2 ^ miniDepthB), leafG L tabs hτ x.1 x.2 (o 0) k w := by
   rw [← Fin.prod_univ_eq_prod_range]
   exact Finset.prod_congr rfl fun i _ ↦ by simp [leavesG]
-
 /-- **A nonzero count root in the grand product's input relation reflects into `AfterAB`.** -/
 theorem roots_reflectG (x : List E2 × E2) (o : ∀ i, TheOracle (inst L tabs hτ) i) (shared count : E2)
     (hc : count ≠ 0)
@@ -134,22 +101,15 @@ theorem roots_reflectG (x : List E2 × E2) (o : ∀ i, TheOracle (inst L tabs h�
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
     Matrix.tail_cons, prod_leavesG] at h0 h1 h2
   exact ⟨h0.symm.trans h1, h2 ▸ hc⟩
-
 end Rel
-
 /-! ## The fingerprint group's escape (Theorem 5.1 at `E2`, with grinding) -/
-
 section Escape
-
 variable (L : Lay) (tabs : List Tab) (hτ : ∀ t ∈ tabs, t.τ ≤ L.μ)
-
 /-- The five draws' variables: `β` is the fifth. -/
 def eAB : Option (Fin 4) → Fin 5 := fun i ↦ i.elim 4 Fin.castSucc
-
 theorem eAB_injective : Function.Injective eAB := by
   intro a b h
   cases a <;> cases b <;> simp [eAB, Fin.ext_iff] at h ⊢ <;> omega
-
 /-- On tableless tables `M3Holds` is `Balanced ∧ CountsNonzero`. -/
 theorem m3Holds_of (hlin : mbLinB6 tabs = true) (st : Column L.μ) (hb : (inst L tabs hτ).Balanced st)
     (hc : (inst L tabs hτ).CountsNonzero st) : M3Holds (inst L tabs hτ) () st := by
@@ -159,7 +119,6 @@ theorem m3Holds_of (hlin : mbLinB6 tabs = true) (st : Column L.μ) (hb : (inst L
   have hC' : C ∈ (tabs.get j).cons.map (CPoly.toMv _) := hC
   rw [h.1.1] at hC'
   exact absurd hC' List.not_mem_nil
-
 /-- A side's tuples are at most the leaf stacks' size. -/
 theorem card_tuples_le (hsc : AllSc tabs) (hμ : (inst L tabs hτ).μBus = miniDepthB) (st : Column L.μ) (k : Fin 3)
     (s : Side) (hk : Bus.sources (inst L tabs hτ) k = Bus.sideSources _ s) :
@@ -168,7 +127,6 @@ theorem card_tuples_le (hsc : AllSc tabs) (hμ : (inst L tabs hτ).μBus = miniD
   have h2 := (condOf L tabs hτ hsc).fits k
   rw [Bus.blocks_total, hμ] at h2
   omega
-
 /-- **The fingerprint group's escape**: a stack outside `M3Holds` meets `AfterAB` at an accepted tuple of the five
 draws with probability `≤ errG gABB (4·2^12)`. -/
 theorem ab_escape (hsc : AllSc tabs) (hkey : KeysOk tabs) (hlin : mbLinB6 tabs = true)
@@ -224,22 +182,16 @@ theorem ab_escape (hsc : AllSc tabs) (hkey : KeysOk tabs) (hlin : mbLinB6 tabs =
     | some j => fin_cases j <;> rfl
   rw [MvPolynomial.eval_rename, map_sub, sub_eq_zero, hpt]
   exact hprod
-
 end Escape
-
 /-! ## The bus phase -/
-
 section Bus
-
 variable (L : Lay) (tabs : List Tab) (hτ : ∀ t ∈ tabs, t.τ ≤ L.μ)
   (cands : Word → Set (∀ i, TheOracle (inst L tabs hτ) i)) {εmax T : ℝ≥0∞}
-
 /-- The bus phase's output relation: the point and values have their lengths, and doom on the GKR's output relation. -/
 def BusPostG (b : LBusG) (h : List Ev) : Prop :=
   b.point.length = miniDepthB ∧ b.values.length = 3 ∧
     HDoom cands (Gkr.relOut 3 miniDepthB (leavesG L tabs hτ) (ridersG L tabs hτ))
       (layerStmtOfG (b.alphas, b.beta) miniDepthB ⟨b.values, b.point⟩) h
-
 /-- **The bus phase at `E2`** (`lvmBusSpec4`'s twin): from doom on `M3Holds` to doom on the GKR's output relation at
 what was read. Lead `0`; every group's error plus the follower's lead `T` within `εmax < 1`. -/
 noncomputable def lvmBusSpecG (hsc : AllSc tabs) (hkey : KeysOk tabs) (hlin : mbLinB6 tabs = true)
@@ -262,13 +214,9 @@ noncomputable def lvmBusSpecG (hsc : AllSc tabs) (hkey : KeysOk tabs) (hlin : mb
         (layerStmtOfG (abOf ab) miniDepthB ⟨r.2.2, r.2.1⟩) h)
     fun _ hp hc ↦ hp.resolve_left hc).bind' fun _ ↦
   Spec.ret (Post := BusPostG L tabs hτ cands) _
-
 end Bus
-
 /-! ## `miniSpecL6B` -/
-
 section Mid
-
 /-- **`miniSpecL6B`** (the frozen `MiniSpecL6StmtB`): the mini-bus at `E2`, from doom of the mini-bus relation to doom
 of the three claims on `C_main`, on a fixed candidate set, every group's error as the hypotheses state. -/
 theorem miniSpecL6B : MiniSpecL6StmtB := by
@@ -301,8 +249,6 @@ theorem miniSpecL6B : MiniSpecL6StmtB := by
     exact ⟨W, hW, fun o ho hR ↦ by
       obtain ⟨p, ⟨hpS, hpR⟩, rfl⟩ := ho
       exact hD p hpS ⟨hR, hpR⟩⟩
-
 end Mid
-
 end Lvm6.MbB
 end -- part Lvm6MbMid

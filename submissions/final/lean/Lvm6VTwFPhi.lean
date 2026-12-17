@@ -1,24 +1,14 @@
--- New for lvm6 (ST-4; additive; moved into `lean/` at V1c4, used by `Lvm6VGuard.VSF6_eq` with `phiChk_ok`):
--- `F_VS` with `hpt` weakened to `PhiOk P.eval …`. `Lvm6VTwF`'s statements are unchanged; `F_VS` is `F_VS_phi` at
--- `fun x => phiOk_pt (hpt x)`. C1: `MAOK` restated (see `Lvm6VTwF`); every theorem takes `hM : sh.M = P17.M`
--- (PORT17 L1; was `P18.M`).
 import Lvm6VTwF
-
 /-!
 # The fast decision under `PhiOk`
-
 * `tw_rest6_phi`, `tw_prog6_phi`, `F_eq_phi`, **`F_VS_phi`**: `Lvm6VTwF`'s `tw_rest6`, `tw_prog6`, `F_eq`, `F_VS`
   with `hpt : ∀ x, PhiOk P.eval (inst x).Ti.Q (inst x).Ti.lay` (argument order unchanged).
 * `F_VS_of_phi`: `F_VS` again, from `F_VS_phi` (the reference route through `ptCheck`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
 theorem tw_rest6_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, PhiOk P.eval (inst x).Ti.Q (inst x).Ti.lay)
     (hreg : ∀ x, regsOkB (inst x).Ti = true) (hMA : MAOK inst)
@@ -47,7 +37,6 @@ theorem tw_rest6_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLa
   refine tw_bindRA hring (hMA.ring sh _ _ hst) fun cl hcl => ?_
   rw [hM] at hcl
   exact tw_whirPw cl.f cl.v (Whir.MA_w₀ cl.dec hcl)
-
 theorem tw_prog6_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, PhiOk P.eval (inst x).Ti.Q (inst x).Ti.lay)
     (hreg : ∀ x, regsOkB (inst x).Ti = true) (hMA : MAOK inst)
@@ -55,7 +44,6 @@ theorem tw_prog6_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLa
     TwinF id (prog6 (phasesV inst) sh vk x) (fProg6 inst P sh (hdrView sh x)) := by
   unfold prog6 fProg6
   exact tw_bindRA (tw_commit6 sh) (hMA.commit sh) fun c0 h0 => tw_rest6_phi inst P hlay hpt hreg hMA sh hM _ c0 h0
-
 /-- **`F` is the decision of `prog6`**, the evaluator by `PhiOk` (`F_eq` with `hpt` weakened). -/
 theorem F_eq_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, PhiOk P.eval (inst x).Ti.Q (inst x).Ti.lay)
@@ -79,7 +67,6 @@ theorem F_eq_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk 
     simp only [id] at hb hrest
     subst hb hrest
     cases b2 <;> rfl
-
 /-- **`V_S` with `F` is ASM's `VSasm`**, the evaluator by `PhiOk` (`F_VS` with `hpt` weakened; same argument order). -/
 theorem F_VS_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, PhiOk P.eval (inst x).Ti.Q (inst x).Ti.lay)
@@ -89,7 +76,6 @@ theorem F_VS_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk 
   unfold VSasm
   rw [show F inst P sh = F6 (phasesV inst) sh vk from funext fun π' => funext fun acc =>
     F_eq_phi inst P hlay hpt hreg hMA sh hM vk π' acc]
-
 /-- `F_VS` through `F_VS_phi` (`phiOk_pt` gives `PhiOk` from `ptCheck`). -/
 theorem F_VS_of_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLayOk (inst x).Ti)
     (hpt : ∀ x, ptCheck P (Ty.entsE (inst x).Ti.Q (inst x).Ti.lay) = true)
@@ -97,5 +83,4 @@ theorem F_VS_of_phi (inst : Hdr → Ty.TyInst6) (P : PT) (hlay : ∀ x, QD.TyLay
     (sh : Lvm6.Shape) (hM : sh.M = P17.M) (vk : Digest) (c : Digest) (π : Proof) :
     VS6 (toV sh) (F inst P sh) vk c π = VSasm (phasesV inst) sh vk c π :=
   F_VS_phi inst P hlay (fun x => phiOk_pt (hpt x)) hreg hMA sh hM vk c π
-
 end Lvm6.V

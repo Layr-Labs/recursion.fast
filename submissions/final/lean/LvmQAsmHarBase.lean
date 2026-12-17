@@ -1,16 +1,11 @@
--- New for lvm (HAR): the interface between Q_arith's phase gadgets and `F`'s phases: the claims as
--- circuit cells (`CClaim`), the phase-replay statement (`Replays`), table shapes (`TShape`), and the
--- binding of the node program's stream cells to `Σ` (`streamed_sigma`).
 import LvmQAsmHarRun
 import LvmQRingG
 import LvmQLinkSigma
 import LvmQSumcheckCore
 import LvmLoopMleFast
 import LvmQSigHdr
-
 /-!
 # Q_arith's phase interface
-
 * **`Replays c M sig F g p P P' R`**: wherever the gadget `g`'s rows hold and assert (`Ok`, the gate
   on), `F` run from any state at position `P` (`pos s = s.ent + s.msg`) with `ok` keeps `ok`, ends at
   position `P'`, and its result is related by `R` to the gadget's output. Every phase family proves
@@ -23,23 +18,16 @@ import LvmQSigHdr
   forms (height, constraints, keys, column kinds); the circuit is built from shapes (`Tab.shape`).
 * **`streamed_sigma`**: the node program's stream cells (`InMapN.stream`) are `Σ`'s lanes.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open RecursionFast Lvm Lvm.Loop Lvm.Loop.Build Lvm.QLink Lvm.M3 Lvm.Replay Lvm.Q1 DM
-
 /-! ## Replaying a phase -/
-
 /-- **A gadget replays a phase of `F`** (soundness direction). -/
 def Replays {α β : Type} (c : Ctx) (M : Mem) (sig : ByteArray) (F : DM α) (g : BM β) (p : Ptr)
     (P P' : Nat) (R : α → β → Prop) : Prop :=
   Lvm.QSig.Ok c M g p → ∀ s : RS, pos s = P → s.ok = true →
     (F sig s).2.ok = true ∧ pos (F sig s).2 = P' ∧ R (F sig s).1 (g p).1
-
 /-! ## Claims as cells -/
-
 /-- The weight form of a claim. -/
 inductive CW where
   /-- `BlockClaim.point blk z v`: the block's extension at the point `z`. -/
@@ -48,7 +36,6 @@ inductive CW where
   | ring (blk : Placement) (pt cs : List Cell)
   /-- `sumClaim nu parts v` (`ksLink0`): coefficient, block, point per part. -/
   | sum (nu : Nat) (parts : List (Cell × Placement × List Cell))
-
 /-- A claim of phase 8 as cells. -/
 structure CClaim where
   /-- The commitment. -/
@@ -57,17 +44,13 @@ structure CClaim where
   cw : CW
   /-- The value. -/
   value : Cell
-
-
 /-- **The claim a `CClaim` stands for** in memory `M`. -/
 def CClaim.val (M : Mem) (cc : CClaim) : Com × BlockClaim :=
   (cc.com, match cc.cw with
     | .point blk z => BlockClaim.point blk (vs M z) (cc.value.val M)
     | .ring blk pt cs => ⟨blk, fun x => ringWeight (vs M pt) x (vs M cs), cc.value.val M⟩
     | .sum nu parts => sumClaim nu (parts.map fun (k, blk, z) => (k.val M, blk, vs M z)) (cc.value.val M))
-
 /-! ## Table shapes -/
-
 /-- A table without its fixed columns' contents. -/
 structure TShape where
   /-- Log-height. -/
@@ -80,17 +63,13 @@ structure TShape where
   reads : List (Key × Nat)
   /-- Seeds. -/
   seeds : List (Key × Nat)
-
 /-- A column's kind. -/
 def colKind : ColSrc → Option (Bool × Nat)
   | .com rec off => some (rec, off)
   | .fix _ _ => none
-
 /-- The shape of a table. -/
 def _root_.Lvm.M3.Tab.shape (t : Tab) : TShape := ⟨t.τ, t.cols.map colKind, t.cons, t.reads, t.seeds⟩
-
 /-! ## The stream -/
-
 /-- `Σ`'s lane `j` is the stream's lane `j` (inside the hashed bytes). -/
 theorem kAt_sigma (p : Params) (ws : List Word) (j : Nat) (hj : 8 * j + 8 ≤ hashedLen p)
     (hl : j < ws.length) : kAt (sigma p ws) (8 * j) = laneK ws j := by
@@ -118,11 +97,9 @@ theorem kAt_sigma (p : Params) (ws : List Word) (j : Nat) (hj : 8 * j + 8 ≤ ha
   apply UInt64.toNat.inj
   rw [hu]
   rfl
-
 /-- **The stream cells are `Σ`'s lanes** (the node program's stream region at cell `0`). -/
 theorem streamed_sigma {M : Mem} (p : Params) (ws : List Word) {N T : Nat}
     (hst : ∀ j < N, M.k j = laneK ws j) (hTN : T ≤ N) (hT : 8 * T ≤ hashedLen p) (hl : T ≤ ws.length) :
     Streamed M (sigma p ws) T := fun j hj =>
   (hst j (by (clear * - hTN hj; omega))).trans (kAt_sigma p ws j (by (clear * - hT hj; omega)) (by (clear * - hl hj; omega))).symm
-
 end Lvm.Har

@@ -1,23 +1,14 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Compile/SpecRules/Leaves.lean` (formal rev 40f877dc) as `LvmSpecRulesLeaves` for lvm (WP-2).
 /-
   LeanVM.Protocol.Compile.SpecRules.Leaves
-
   The leaves of the specification calculus: a return, a rejection, a scalar read, a challenge,
   a proof of work, a commitment, an opening, a `require`, and a joint bound for a sub-program
   with no prover move.
 -/
-
-
 import LvmSpecRulesBind
-
--- (GOLF2: 3 declarations that `certified` does not use moved verbatim to `LvmE2VMidSpecFOff`, outside its import closure.)
-
 /-!
 # Leaf specifications
-
 Each leaf is a specification `Spec p Pre Post εmax L T` whose lead `L` already contains the
 follower's allowance `T` wherever `p` returns within the group:
-
 | leaf | lead | side condition |
 | --- | --- | --- |
 | `Spec.ret a` | `T` | |
@@ -28,24 +19,16 @@ follower's allowance `T` wherever `p` returns within the group:
 | `Spec.queryP` | `T` | `Post` holds of the rows the words give |
 | `Spec.require` | `T` | |
 | `Spec.ofNoMove` | `e + T` | no prover move, `escRet ≤ e < 1` |
-
 `VerifierProgram.escRet Post h₀ l q` is the probability, over the remaining challenges, that the
 program returns a value breaking `Post`; it is the expectation `VerifierProgram.retExp` of the
 indicator of a bad return.
 -/
-
 namespace LeanVM.Protocol.Compile
-
 open LeanVM.Parameters VerifierProgram
-
 section
-
 variable {α : Type}
-
 /-! ## Expectations over the remaining challenges -/
-
 namespace VerifierProgram
-
 /-- The expectation of `g` at the return, over the challenges up to the first prover move:
 `g a h` at a return of `a` after the whole history `h`, `0` at a rejection, a prover move, or an
 opening of a missing commitment. -/
@@ -57,14 +40,12 @@ noncomputable def retExp (g : α → List Ev → ENNReal) (h₀ : List Ev) : Lis
     | none => 0
   | l, ret a => g a (h₀ ++ l)
   | _, _ => 0
-
 open Classical in
 /-- The probability, over the remaining challenges, of a return breaking `Post`. -/
 noncomputable def escRet (Post : α → List Ev → Prop) (h₀ : List Ev) (l : List Ev) (q :
     VerifierProgram α) :
     ENNReal :=
   retExp (fun a h ↦ if Post a h then 0 else 1) h₀ l q
-
 /-- An expectation of a function into `[0, 1]` is at most `1`. -/
 theorem retExp_le_one {g : α → List Ev → ENNReal} (hg : ∀ a h, g a h ≤ 1) (h₀ : List Ev) :
     ∀ (q : VerifierProgram α) (l : List Ev), retExp g h₀ l q ≤ 1
@@ -81,14 +62,12 @@ theorem retExp_le_one {g : α → List Ev → ENNReal} (hg : ∀ a h, g a h ≤ 
     split
     · exact retExp_le_one hg h₀ _ _
     · exact zero_le_one
-
 /-- The average of a function plus a constant. -/
 theorem avg_add_const (g : E → ENNReal) (T : ENNReal) :
     (Fintype.card E : ENNReal)⁻¹ * ∑ c : E, (g c + T) =
       (Fintype.card E : ENNReal)⁻¹ * ∑ c : E, g c + T := by
   rw [Finset.sum_add_distrib, mul_add, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
     ← mul_assoc, ENNReal.inv_mul_cancel (by simp) (by simp), one_mul]
-
 /-- An expectation of `g ≤ g' + T` is at most that of `g'` plus `T`. -/
 theorem retExp_le_add {g g' : α → List Ev → ENNReal} {T : ENNReal}
     (hg : ∀ a h, g a h ≤ g' a h + T) (h₀ : List Ev) :
@@ -108,28 +87,21 @@ theorem retExp_le_add {g g' : α → List Ev → ENNReal} {T : ENNReal}
     split
     · exact retExp_le_add hg h₀ _ _
     · simp
-
 end VerifierProgram
-
 namespace Spec
-
 variable {Pre : List Ev → Prop} {Post : α → List Ev → Prop} {εmax T : ENNReal}
-
 /-! ## Return and rejection -/
-
 private theorem reach_ret {a : α} {h₀ l : List Ev} (hl : (ret a).Reach h₀ l) : l = [] := by
   induction hl with
   | nil => rfl
   | read _ _ ha ih | sample _ _ ha ih | grind _ ha ih | commit _ _ ha _ ih | query _ ha _ ih =>
     subst ih; simp [after] at ha
-
 private theorem reach_fail {h₀ l : List Ev} (hl : (fail : VerifierProgram α).Reach h₀ l) : l =
     [] := by
   induction hl with
   | nil => rfl
   | read _ _ ha ih | sample _ _ ha ih | grind _ ha ih | commit _ _ ha _ ih | query _ ha _ ih =>
     subst ih; simp [after] at ha
-
 open Classical in
 /-- **Return**: the postcondition must hold at the start; the lead is the follower's. -/
 noncomputable def ret (a : α) : Spec (VerifierProgram.ret a) (Post a) Post εmax T T where
@@ -152,7 +124,6 @@ noncomputable def ret (a : α) : Spec (VerifierProgram.ret a) (Post a) Post εma
     intro _ _ _ hl ha hD; obtain rfl := reach_ret hl
     simp only [after, Option.some.injEq, VerifierProgram.ret.injEq] at ha; subst ha; simpa using hD
   bound := by intro _ _ hl hne; exact absurd (reach_ret hl) hne
-
 /-- **Rejection**: anything, with lead `0`. -/
 def fail : Spec (VerifierProgram.fail : VerifierProgram α) Pre Post εmax 0 T where
   D _ _ := True
@@ -170,9 +141,7 @@ def fail : Spec (VerifierProgram.fail : VerifierProgram α) Pre Post εmax 0 T w
   retDoom := by intro _ _ _ hl ha; obtain rfl := reach_fail hl; simp [after] at ha
   post := by intro _ _ _ hl ha; obtain rfl := reach_fail hl; simp [after] at ha
   bound := by intro _ _ hl hne; exact absurd (reach_fail hl) hne
-
 /-! ## Prover moves -/
-
 private theorem reach_readE {h₀ l : List Ev} (hl : readScalar.Reach h₀ l) :
     l = [] ∨ ∃ x, l = [Ev.read x] := by
   induction hl with
@@ -183,7 +152,6 @@ private theorem reach_readE {h₀ l : List Ev} (hl : readScalar.Reach h₀ l) :
     · simp [readScalar, after] at ha
   | sample _ _ ha ih | grind _ ha ih | commit _ _ ha _ ih | query _ ha _ ih =>
     rcases ih with rfl | ⟨y, rfl⟩ <;> simp [readScalar, after] at ha
-
 open Classical in
 /-- **Read** a scalar: `Post` after every scalar; the boundary after the read carries the
 follower's lead. -/
@@ -249,7 +217,6 @@ noncomputable def readE {Post : E → List Ev → Prop}
     · simp only at hD ⊢
       simp only [hD, ite_true, grindBits, List.getLast?_singleton, pow_zero, one_mul]
       exact (min_le_right _ _).trans hT
-
 private theorem reach_commitP {ht w : ℕ} {h₀ l : List Ev} (hl : (readCommitment ht w).Reach h₀ l) :
     l = [] ∨ ∃ word, WellShaped w word ∧ l = [Ev.commit ht w word] := by
   induction hl with
@@ -262,7 +229,6 @@ private theorem reach_commitP {ht w : ℕ} {h₀ l : List Ev} (hl : (readCommitm
     · simp [readCommitment, after] at ha
   | read _ _ ha ih | sample _ _ ha ih | grind _ ha ih | query _ ha _ ih =>
     rcases ih with rfl | ⟨y, -, rfl⟩ <;> simp [readCommitment, after] at ha
-
 open Classical in
 /-- **Commit** a matrix: `Post` after every well-shaped word; the boundary after the commitment
 carries the follower's lead. -/
@@ -336,7 +302,6 @@ noncomputable def commitP {Post : Unit → List Ev → Prop} (ht w : ℕ)
     · simp only at hD ⊢
       simp only [hD, ite_true, grindBits, List.getLast?_singleton, pow_zero, one_mul]
       exact (min_le_right _ _).trans hT
-
 private theorem reach_grindP {b : ℕ} {h₀ l : List Ev} (hl : (grindProofOfWork b).Reach h₀ l) :
     l = [] ∨ l = [Ev.grind b] := by
   induction hl with
@@ -349,7 +314,6 @@ private theorem reach_grindP {b : ℕ} {h₀ l : List Ev} (hl : (grindProofOfWor
     · simp [grindProofOfWork, after] at ha
   | read _ _ ha ih | sample _ _ ha ih | commit _ _ ha _ ih | query _ ha _ ih =>
     rcases ih with rfl | rfl <;> simp [grindProofOfWork, after] at ha
-
 open Classical in
 /-- **Proof of work** of `b` bits: `Post` after it; the boundary after it carries the follower's
 lead discounted by `2⁻¹ ^ b`. -/
@@ -417,9 +381,7 @@ noncomputable def grindP {Post : Unit → List Ev → Prop} (b : ℕ)
     · simp only at hD ⊢
       simp only [hD, ite_true, grindBits, List.getLast?_singleton]
       exact le_trans (by gcongr; exact min_le_right _ _) hT
-
 /-! ## Challenges and openings -/
-
 private theorem reach_sampleE {h₀ l : List Ev} (hl : sampleChallenge.Reach h₀ l) :
     l = [] ∨ ∃ c, l = [Ev.sample c] := by
   induction hl with
@@ -430,24 +392,20 @@ private theorem reach_sampleE {h₀ l : List Ev} (hl : sampleChallenge.Reach h�
     · simp [sampleChallenge, after] at ha
   | read _ _ ha ih | grind _ ha ih | commit _ _ ha _ ih | query _ ha _ ih =>
     rcases ih with rfl | ⟨y, rfl⟩ <;> simp [sampleChallenge, after] at ha
-
 /-- The doom of `Spec.sampleE`. -/
 def sampleD (Pre : List Ev → Prop) (Post : E → List Ev → Prop) (h₀ l : List Ev) : Prop :=
   match l with
   | [] => Pre h₀
   | [Ev.sample c] => Post c (h₀ ++ [Ev.sample c])
   | _ => True
-
 open Classical in
 /-- The potential of `Spec.sampleE` after the challenge. -/
 noncomputable def sampleG (Pre : List Ev → Prop) (Post : E → List Ev → Prop) (T : ENNReal)
     (h₀ l : List Ev) : ENNReal :=
   if sampleD Pre Post h₀ l then min 1 T else 1
-
 theorem sampleG_le_one {Pre : List Ev → Prop} {Post : E → List Ev → Prop} {T : ENNReal}
     (h₀ l : List Ev) : sampleG Pre Post T h₀ l ≤ 1 := by
   unfold sampleG; split_ifs <;> simp
-
 open Classical in
 /-- **Sample** a challenge: at most a fraction `e` of the challenges break `Post`; the lead is
 `e` plus the follower's. -/
@@ -527,7 +485,6 @@ noncomputable def sampleE {Post : E → List Ev → Prop} (e : ENNReal)
     rcases reach_sampleE hl with rfl | ⟨y, rfl⟩
     · exact absurd rfl hne
     · simp [EndsMove] at hm
-
 /-- **Require** `c`: from a precondition under which `c` gives the postcondition; the lead is the
 follower's. -/
 noncomputable def require {c : Prop} [Decidable c] {Post : Unit → List Ev → Prop}
@@ -535,9 +492,7 @@ noncomputable def require {c : Prop} [Decidable c] {Post : Unit → List Ev → 
   Spec.ite (fun hc ↦ (Spec.ret ()).mono (fun h₀ hp ↦ h h₀ hp hc) (fun _ _ h ↦ h) le_rfl le_rfl
     le_rfl)
     (fun _ ↦ Spec.fail.mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl)
-
 /-! ## A sub-program with no prover move -/
-
 open Classical in
 /-- The potential of `Spec.ofNoMove`: the expectation of `1` at a return breaking `Post`, the
 follower's lead (capped) at one keeping it. -/
@@ -547,13 +502,11 @@ noncomputable def noMoveV (p : VerifierProgram α) (Post : α → List Ev → Pr
   match p.after l with
   | some q => retExp (fun a h ↦ if Post a h then min 1 T else 1) h₀ l q
   | none => 1
-
 /-- The doom of `Spec.ofNoMove`: `Post` at the returns. -/
 def noMoveD (p : VerifierProgram α) (Post : α → List Ev → Prop) (h₀ l : List Ev) : Prop :=
   match p.after l with
   | some (VerifierProgram.ret a) => Post a (h₀ ++ l)
   | _ => True
-
 open Classical in
 /-- **A sub-program with no prover move**: a joint bound `e < 1` on the probability of a return
 breaking `Post` gives the lead `e` plus the follower's. -/
@@ -621,8 +574,6 @@ noncomputable def ofNoMove {p : VerifierProgram α} {e : ENNReal}
     | nil => exact absurd rfl hne
     | read _ hl' ha | grind hl' ha | commit _ hl' ha _ => exact absurd trivial (hnm hl' ha)
     | sample | query => simp [EndsMove] at hm
-
 end Spec
-
 end
 end LeanVM.Protocol.Compile

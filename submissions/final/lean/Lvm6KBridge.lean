@@ -1,9 +1,6 @@
--- New for lvm6 K1: `TreeSpecStmt` (season 1's doom-spec shape) gives WP S's `Stmt.treeSpec treeProgS`.
 import Lvm6KTree
-
 /-!
 # The bridge to WP S's `Stmt.treeSpec`
-
 * `doomSpec_of`: a specification in season 1's shape (every stable candidate map on a finite type
   with at most one candidate, follower lead `0`) gives S's `DoomSpec` (a candidate map stable only
   after histories satisfying a guard `G`, candidates in `Stack`). Per start `h₀`, the constant map
@@ -11,11 +8,8 @@ import Lvm6KTree
 * `eqPt_boolPt`: S's weights `eqPt a (boolPt n x)` are `eqAtF a x`.
 * **`tree_bridge : TreeBridgeStmt`**: `treeSpec` at every `κ ≥ 5` gives `Stmt.treeSpec treeProgS`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.K
-
 open LeanVM.Parameters LeanVM.Protocol.Compile
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
 open Lvm.E2V
@@ -23,11 +17,8 @@ open Lvm.ASM (εS)
 open RecursionFast
 open Finset
 open scoped ENNReal
-
 /-! ## The doom calculus: season 1's shape to S's -/
-
 theorem εS_eq_εI : εS = εI := rfl
-
 open Classical in
 /-- **Season 1's doom-spec shape gives S's `DoomSpec`.** -/
 theorem doomSpec_of {α : Type} {p : VerifierProgram α} {Good : Stack → Prop}
@@ -105,9 +96,7 @@ theorem doomSpec_of {α : Type} {p : VerifierProgram α} {Good : Stack → Prop}
   · intro h₀ l hl hne hm hD
     simp only [if_pos hD.1]
     exact εS_eq_εI ▸ (S h₀).bound hl hne hm hD.2
-
 /-! ## Claims: S's form and ours -/
-
 theorem eqPt_boolPt : ∀ (a : List E2) (x : ℕ), eqPt a (boolPt a.length x) = eqAtF a x
   | [], _ => by simp [eqPt, boolPt, eqAtF]
   | r :: rs, x => by
@@ -121,29 +110,24 @@ theorem eqPt_boolPt : ∀ (a : List E2) (x : ℕ), eqPt a (boolPt a.length x) = 
     congr 1
     rw [Nat.testBit_zero]
     by_cases h : x % 2 = 1 <;> simp [h, CharTwo.add_self_eq_zero]
-
 theorem stepMleK_eq_holds (q : Stack) (c : SClaim) :
     (∑ x : Fin (2 ^ c.1.length), (fun pt ↦ eqPt c.1 pt) (boolPt c.1.length x) *
       algebraMap K E2 (q x)) = stepMleK c.1.length c.1 q := by
   rw [Fin.sum_univ_eq_sum_range (fun x ↦ eqPt c.1 (boolPt c.1.length x) * algebraMap K E2 (q x))]
   exact Finset.sum_congr rfl fun x _ ↦ by rw [eqPt_boolPt]
-
 theorem bitE_eq (w : K) (z : ℕ) : bitE w z = bitF (w.toBitVec.getLsbD z) := by
   unfold bitE bitF; rfl
-
 theorem treeCols_len {κ : ℕ} (hκ : 1 ≤ κ) {out : TreeOut} (hs : TreeShape κ out) (h : Digest) :
-    ∀ c ∈ treeCols κ h out, c.1.length = κ + 6 := by
+    ∀ c ∈ treeCols κ h out, c.1.length = κ + 4 := by
   have hρ := hs.2.1
-  have hm := hs.2.2.2.2.2.2.1
   intro c hc
-  simp only [treeCols, List.mem_append, List.mem_map, List.mem_range, List.mem_singleton] at hc
-  rcases hc with ((⟨m, -, rfl⟩ | ⟨m, -, rfl⟩) | ⟨m, -, rfl⟩) | rfl <;>
-    simp [hρ, hm] <;> omega
-
-/-- S's claims at `κ + 6` variables give ours, with the lengths of the output. -/
+  simp only [treeCols, List.mem_append, List.mem_map, List.mem_range] at hc
+  rcases hc with (⟨m, -, rfl⟩ | ⟨m, -, rfl⟩) | ⟨m, -, rfl⟩ <;>
+    simp [hρ] <;> omega
+/-- S's claims at `κ + 4` variables give ours, with the lengths of the output. -/
 theorem treeClaims_of_holds {κ : ℕ} (hκ : 1 ≤ κ) {out : TreeOut} (hs : TreeShape κ out) (h : Digest)
-    (q : Stack) (hH : (toS κ h out).Holds (κ + 6) q) : TreeClaims κ q h out := by
-  refine ⟨fun c hc ↦ ?_, hs.2.2.2.2.2.2.2.2.1, hs.2.2.2.2.2.2.2.2.2, fun i hi ↦ ?_⟩
+    (q : Stack) (hH : (toS κ h out).Holds (κ + 4) q) : TreeClaims κ q h out := by
+  refine ⟨fun c hc ↦ ?_, hs.2.2.2.2.2.2.2.1, hs.2.2.2.2.2.2.2.2, fun i hi ↦ ?_⟩
   · have hl := treeCols_len hκ hs h c hc
     have := hH.2 _ (List.mem_map_of_mem (f := fun c ↦ ((fun pt ↦ eqPt c.1 pt), c.2))
       ((treeColsS_perm κ h out).mem_iff.2 hc))
@@ -155,18 +139,16 @@ theorem treeClaims_of_holds {κ : ℕ} (hκ : 1 ≤ κ) {out : TreeOut} (hs : Tr
     unfold SliceClaim.Holds at h1
     have := h1 ⟨i, hi⟩
     simp only [toS] at this
-    rw [← this, Fin.sum_univ_eq_sum_range (fun x ↦ eqPt out.en.pt (boolPt (κ + 6) x) * bitE (q x) i)]
+    rw [← this, Fin.sum_univ_eq_sum_range (fun x ↦ eqPt out.en.pt (boolPt (κ + 4) x) * bitE (q x) i)]
     refine Finset.sum_congr rfl fun x _ ↦ ?_
-    rw [← hs.2.2.2.2.2.2.2.2.1, eqPt_boolPt, bitE_eq]
-
+    rw [← hs.2.2.2.2.2.2.2.1, eqPt_boolPt, bitE_eq]
 /-! ## The bridge -/
-
 /-- **The bridge**: `treeSpec` at every `κ ≥ 5` gives WP S's `Stmt.treeSpec treeProgS`. -/
 theorem tree_bridge : TreeBridgeStmt := by
   intro H sh x
-  by_cases hs : sh.M = sh.logN + 7 ∧ 4 ≤ sh.logN
+  by_cases hs : sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN
   · simp only [treeProgS, if_pos hs]
-    have hμ : sh.M = sh.logN + 1 + 6 := by omega
+    have hμ : sh.M = sh.logN + 1 + 4 := by omega
     refine doomSpec_of fun {β} _ C hst hcard stk R ↦ ?_
     obtain ⟨S⟩ := H (sh.logN + 1) (by omega) C hst hcard stk x.h R 0 zero_le
     refine ⟨(S.mono (fun _ hd ↦ Doomed.mono hd fun q ⟨hq, hR⟩ ↦
@@ -178,5 +160,4 @@ theorem tree_bridge : TreeBridgeStmt := by
   · simp only [treeProgS, if_neg hs]
     intro C R G _ _
     exact ⟨Spec.fail⟩
-
 end Lvm6.K

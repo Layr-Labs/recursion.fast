@@ -1,10 +1,6 @@
--- New for lvm (WP-8): V_S phases 4–7 composed under `Spec.bind'` (BLUEPRINT §3.2, §4.1–4.2), and the
--- table relations they consume tied to `chain_of_CH` and the sponge digests.
 import LvmSpongeTableLink
-
 /-!
 # The `CH` and `KS` phases, composed
-
 * `CHRel`: the `CH` table's constraints (the region, the tied output lanes `0 … 3`, the link
   bitwise, the constant lanes); **`chain_of_CHRel`**: with the two boundary claims (A1) and
   `1 ≤ n ≤ 2^h`, they prove `chainEnd s n = hd`.
@@ -16,17 +12,12 @@ import LvmSpongeTableLink
   next phase's `R`; the leads chain as the calculus requires (a phase's follower lead is the next
   phase's lead, the groups that straddle two phases bounded by the `hring…` hypotheses).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.KG
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.KeccakGkr
 open LeanVM.Protocol.EndToEnd.Front Finset
 open scoped ENNReal
-
 /-! ## The relations -/
-
 /-- **`CH`'s constraints** on its 64-slot block (`Y` lanes at slots `ys … ys + 3`). -/
 structure CHRel (h ys : ℕ) (col : ℕ → K) : Prop where
   /-- The middle state is twelve rounds of the input on every row. -/
@@ -37,10 +28,8 @@ structure CHRel (h ys : ℕ) (col : ℕ → K) : Prop where
   bits : LinkBits h ys col
   /-- The constant lanes `8 … 24`. -/
   consts : ConstLanes h col
-
 /-- `KS`'s output lanes as a row-by-lane table. -/
 def ksYRow (hk y2 : ℕ) (main ks : ℕ → K) (i l : ℕ) : K := ksY hk y2 main ks l i
-
 /-- **`KS`'s constraints** (V_S's layout: `Y` lanes `0 … 13` in the block, `14 … 24` at `y2`; messages from `M`
 below the split `2^hk − 2^xl`, from `X` (`2^xl` rows) from it; lvm2 CR-K, KS14). -/
 structure KSRel (hk xl y2 : ℕ) (rows : List ℕ) (main ks : ℕ → K) (M X : ℕ → ℕ → K) : Prop where
@@ -50,7 +39,6 @@ structure KSRel (hk xl y2 : ℕ) (rows : List ℕ) (main ks : ℕ → K) (M X : 
   out : OutRel hk 25 ks (ksY hk y2 main ks)
   /-- The sponge link. -/
   link : SpongeLink hk rows ks (ksYRow hk y2 main ks) (ksMsg (ksSplitN hk xl) M X)
-
 /-- **`KS`'s constraints are a sponge table** (`SpongeRel`, whence `traceDigest_of_KS`,
 `wotsLeaf_of_KS`, `wotsStep_of_KS`, `sigNode_of_KS`, …), `cont i = [i ∈ rows]`. -/
 theorem spongeRel_of_KSRel {hk xl y2 : ℕ} {rows : List ℕ} {main ks : ℕ → K} {M X : ℕ → ℕ → K}
@@ -59,20 +47,15 @@ theorem spongeRel_of_KSRel {hk xl y2 : ℕ} {rows : List ℕ} {main ks : ℕ →
   out i hi l hl := H.out l hl i hi
   link i hi l hl := by simpa using H.link i hi l hl
   cont0 := by simpa using h0
-
 /-! ## The phases composed -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- The claims a Keccak phase with caller claims leaves (`CallerPost` without the lengths). -/
 def CallerClaims (h nt : ℕ) (qk : ℕ → K) (Y : ℕ → ℕ → K)
     (co : List E × List E × (List ColumnClaim × List E × List E) × (E × (List E → E))) : Prop :=
   RingColTrue h qk co.2.2.2 ∧ (∀ c ∈ co.2.2.1.1, colTrue h qk c) ∧ TiedTrue h nt Y co.1 co.2.1
-
 /-- The claims the `CH` link leaves. -/
 def ChLinkClaims (h : ℕ) (col : ℕ → K) (lo : ChLinkOut) : Prop :=
   RingColTrue h col lo.ringIn ∧ RingColTrue h col lo.ringY ∧ ConstClaims h col lo.shift.1
-
 /-- **V_S phases 4–5**: the `CH` Keccak phase with caller claims, then the `CH` link. -/
 noncomputable def chPhaseSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (P ys : ℕ)
     (hys : ys % 4 = 0) (hys' : ys / 4 < 16) (col : β → ℕ → K) (R : β → Prop)
@@ -104,12 +87,10 @@ noncomputable def chPhaseSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L
         Doomed.mono hd.2 fun _ ⟨hcl, ⟨hin, hy, hcc⟩, hR⟩ ↦ ⟨hin, hy, hcc, hcl, hR⟩⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hco ⟨hd.1, hd.2.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- The claims the `KS` link leaves. -/
 def KsLinkClaims (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K)
     (lo : List E × (List E × E) × List E) : Prop :=
   KsClaims hk xl ks Y M X (lo.1.drop hk) lo.2.1.1 lo.2.2
-
 /-- **V_S phases 6–7**: the `KS` Keccak phase with all 25 lanes tied, then the sponge link. -/
 noncomputable def ksPhaseSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (Pk xl y2 : ℕ)
     (hxl : xl ≤ Pk + 4) (rows : List ℕ) (hnd : rows.Nodup)
@@ -144,7 +125,6 @@ noncomputable def ksPhaseSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L
       (fun _ hd ↦ ⟨⟨hco.1, hco.2, hd.1⟩, Doomed.mono hd.2 fun _ ⟨hcl, hk, hR⟩ ↦ ⟨hk, hcl, hR⟩⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hco ⟨hd.1, hd.2.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-- **V_S phases 4–7**: `CH` (Keccak with caller claims, link), then `KS` (Keccak with all lanes
 tied, sponge link), from doom of both tables' relations and `R` to doom of every claim they leave
 and `R`. -/
@@ -188,5 +168,4 @@ noncomputable def kgSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) 
       (fun _ hd ↦ ⟨⟨hch, hd.1⟩, Doomed.mono hd.2 fun _ ⟨hc, hk, hR⟩ ↦ ⟨hk.1, hk.2, hc, hR⟩⟩)
       (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hch hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Lvm.KG

@@ -1,8 +1,6 @@
 import LvmQWhirFold
-
 /-!
 # QA2: `eq` tables, powers and dot products (WHIR fold kernel, batching `λ`, stacked batching)
-
 * **`eqTab`**: the `eq` table of a point by levels (WP-10's `eqLevel` written with the builder):
   each level prepends one coordinate `ρ`, a loop of dims `[k]` with two rows
   `T'[2x] = T[x]·(1+ρ)`, `T'[2x+1] = T[x]·ρ`. Processing the coordinates `n−1, …, 0` from the
@@ -15,15 +13,10 @@ import LvmQWhirFold
   `n`, so non-power-of-two counts are exact) at affine cells (`F`'s `dot`: the enforced sum
   `Σ_q λ^q fold_q`, the stacked target and basis): a running `muladd` and one difference row.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Loop.Build
-
 open Lvm Lvm.Loop
-
 /-! ## `eqKernelA` is `eqW` -/
-
 theorem eqW_append : ∀ (a b : List FE) (x : Nat),
     eqW (a ++ b) x = eqW a (x % 2 ^ a.length) * eqW b (x / 2 ^ a.length)
   | [], b, x => by simp [eqW]
@@ -37,21 +30,18 @@ theorem eqW_append : ∀ (a b : List FE) (x : Nat),
     have h3 : x / 2 / 2 ^ a.length = x / 2 ^ (a.length + 1) := by
       rw [Nat.div_div_eq_div_mul, pow_succ']
     simp only [h1, h2, h3]; ring
-
 theorem eqKernelA_toList (pt : List FE) : (eqKernelA pt).toList = eqKernel pt := by
   induction pt using List.reverseRecOn with
   | nil => rfl
   | append_singleton l r ih =>
     simp only [eqKernelA, eqKernel, List.foldl_append, List.foldl_cons, List.foldl_nil] at ih ⊢
     rw [Array.toList_append, Array.toList_map, Array.toList_map, ih]
-
 theorem eqKernel_length (pt : List FE) : (eqKernel pt).length = 2 ^ pt.length := by
   induction pt using List.reverseRecOn with
   | nil => rfl
   | append_singleton l r ih =>
     simp only [eqKernel, List.foldl_append, List.foldl_cons, List.foldl_nil] at ih ⊢
     rw [List.length_append, List.length_map, List.length_map, ih]; simp [pow_succ]; ring
-
 theorem eqKernel_get? (pt : List FE) : ∀ x < 2 ^ pt.length, (eqKernel pt)[x]? = some (eqW pt x) := by
   induction pt using List.reverseRecOn with
   | nil => intro x hx; simp at hx; subst hx; simp [eqKernel, eqW]
@@ -75,13 +65,11 @@ theorem eqKernel_get? (pt : List FE) : ∀ x < 2 ^ pt.length, (eqKernel pt)[x]? 
       have hdiv : x / 2 ^ l.length = 1 := by
         apply Nat.div_eq_of_lt_le <;> [rw [pow_succ] at hx; skip] <;> (clear * - hlt hx; omega)
       simp [hmod, hdiv, eqW, mul_comm]
-
 /-- **`F`'s `eq` table**: entry `x` of `eqKernelA pt` is `eqW pt x` (first coordinate lowest). -/
 theorem eqKernelA_getD (pt : List FE) (x : Nat) (hx : x < 2 ^ pt.length) :
     (eqKernelA pt).getD x 0 = eqW pt x := by
   rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, eqKernelA_toList, eqKernel_get? pt x hx]
   rfl
-
 /-- The reversed table is the table of the complemented point (`1 − r = 1 + r`). -/
 theorem eqW_compl : ∀ (pt : List FE) (x : Nat), x < 2 ^ pt.length →
     eqW (pt.map (1 + ·)) x = eqW pt (2 ^ pt.length - 1 - x)
@@ -100,12 +88,9 @@ theorem eqW_compl : ∀ (pt : List FE) (x : Nat), x < 2 ^ pt.length →
       congr 1
     · rw [if_neg h, if_pos (hpar.mpr h)]
       congr 1; rw [sub_eq_add_neg, CharTwo.neg_eq, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
-
 /-! ## The `eq` table gadget -/
-
 /-- The coordinate a level prepends: `α_i`, or `1 + α_i` for the reversed table. -/
 def eqCoord (rev : Bool) (α : FE) : FE := if rev then 1 + α else α
-
 /-- The levels of an `eq` table: prepend the coordinates `is` (in order) to the table at `tb`
 (`2^k` cells); the base of the final table. `al i` holds `α_i`; `z` an `E` zero cell. -/
 def eqTabGo (al : Nat → Cell) (z : Cell) (rev : Bool) : List Nat → Nat → Nat → BM Nat
@@ -116,9 +101,7 @@ def eqTabGo (al : Nat → Cell) (z : Cell) (rev : Bool) : List Nat → Nat → N
     let _ ← loop [k] [⟨.muladd, .E, [.abs ⟨.E, tb, [1]⟩, (if rev then al i else o).opd, z.opd]⟩,
       ⟨.muladd, .E, [.abs ⟨.E, tb, [1]⟩, (if rev then o else al i).opd, z.opd]⟩]
     eqTabGo al z rev is p.e (k + 1)
-
 variable {c : Ctx} {M : Mem}
-
 /-- With at least one coordinate to prepend, `eqTabGo` leaves the `E` pointer immediately
 after its final table of `2^(k + is.length)` cells. -/
 theorem eqTabGo_end (al : Nat → Cell) (z : Cell) (rev : Bool) :
@@ -141,7 +124,6 @@ theorem eqTabGo_end (al : Nat → Cell) (z : Cell) (rev : Bool) :
       simp only [List.length_cons]
       congr 2
       omega
-
 theorem eqTabGo_spec (al : Nat → Cell) (z : Cell) (rev : Bool) (hz : z.val M = 0)
     (hal : ∀ i, (al i).ty = .E) :
     ∀ (is : List Nat) (tb k : Nat) (pt : List FE) (p : Ptr), pt.length = k →
@@ -194,12 +176,10 @@ theorem eqTabGo_spec (al : Nat → Cell) (z : Cell) (rev : Bool) (hz : z.val M =
     rw [List.length_cons, show k + (is.length + 1) = k + 1 + is.length by ring] at hx
     rw [ih x hx]
     simp
-
 /-- **The `eq` table of `n` coordinates** `α_i = (al i).val` (`rev`: of `1 + α_i`), from an `E`
 cell `one` holding `1`; the base cell of the `2^n` entries. -/
 def eqTab (al : Nat → Cell) (z one : Cell) (rev : Bool) (n : Nat) : BM Nat :=
   eqTabGo al z rev (List.range n).reverse one.n 0
-
 /-- For a positive number of coordinates, `eqTab` leaves the `E` pointer immediately after
 the returned table of `2^n` cells. -/
 theorem eqTab_end (al : Nat → Cell) (z one : Cell) (rev : Bool) {n : Nat}
@@ -210,7 +190,6 @@ theorem eqTab_end (al : Nat → Cell) (z one : Cell) (rev : Bool) {n : Nat}
     have := congrArg List.length he
     simp at this
     (clear * - hn this; omega))
-
 theorem eqTab_spec (al : Nat → Cell) (z one : Cell) (rev : Bool) (n : Nat) {p : Ptr}
     (h : SegsHold c M p (eqTab al z one rev n p).2) (hz : z.val M = 0) (hal : ∀ i, (al i).ty = .E)
     (hone : M.e one.n = 1) :
@@ -221,7 +200,6 @@ theorem eqTab_spec (al : Nat → Cell) (z one : Cell) (rev : Bool) (n : Nat) {p 
     (fun y hy => by simp at hy; subst hy; simpa [eqW] using hone) x (by simpa using hx)
   rw [eqTab, this]
   simp [List.map_reverse]
-
 /-- **Q_arith_eq, `eq` tables**: the table is `F`'s `eqKernelA αs`, entry by entry; reversed with
 `rev` (the level-0 row fold's `e[k] = eq[2^l − 1 − k]`). -/
 theorem eqTab_eq (al : Nat → Cell) (z one : Cell) (rev : Bool) {p : Ptr} (αs : List FE)
@@ -246,15 +224,12 @@ theorem eqTab_eq (al : Nat → Cell) (z one : Cell) (rev : Bool) {p : Ptr} (αs 
   · have e : eqCoord true = fun a => 1 + a := funext fun _ => rfl
     simp only [↓reduceIte]
     rw [e, eqW_compl αs x hx, eqKernelA_getD αs _ (by (clear * - hx; omega))]
-
 /-! ## Powers and dot products -/
-
 /-- **`1, λ, …, λ^(2^a)`** at consecutive `E` cells from the returned one (`one` holds `1`). -/
 def pows (a : Nat) (lam one z : Cell) : BM Nat := do
   let o ← copy one
   let _ ← loop [a] [⟨.muladd, .E, [.prev 0, lam.opd, z.opd]⟩]
   pure o.n
-
 theorem pows_spec {a : Nat} {lam one z : Cell} {p : Ptr} (h : SegsHold c M p (pows a lam one z p).2)
     (hz : z.val M = 0) (hone : one.val M = 1) (hE : one.ty = .E) :
     ∀ i ≤ 2 ^ a, M.e ((pows a lam one z p).1 + i) = lam.val M ^ i := by
@@ -282,7 +257,6 @@ theorem pows_spec {a : Nat} {lam one z : Cell} {p : Ptr} (h : SegsHold c M p (po
     have hzv : M.rd z.ty z.n = 0 := hz
     rw [show p.e + (i + 1) = p.e + 1 + i by ring, r, hzv, add_zero, ih (by (clear * - hi; omega)), pow_succ]
     rfl
-
 /-- `F`'s `powers`: entry `i` is `base^i`. -/
 theorem powers_getD (b : FE) : ∀ (n i : Nat), i < n → (powers b n).getD i 0 = b ^ i := by
   have key : ∀ (acc : FE) (n i : Nat), i < n → (powersFrom acc b n).getD i 0 = acc * b ^ i := by
@@ -296,13 +270,11 @@ theorem powers_getD (b : FE) : ∀ (n i : Nat), i < n → (powers b n).getD i 0 
       | succ i => simp only [powersFrom, List.getD_cons_succ]; rw [ih _ i (by (clear * - hi; omega))]; ring
   intro n i hi
   rw [powers, key 1 n i hi, one_mul]
-
 /-- **`Σ_i x_i · y_i`** over `2^a` terms, `x_i`, `y_i` at the `E` cells `xb + xs·i`, `yb + ys·i`. -/
 def dotG (a n xb xs yb ys : Nat) : BM Cell := do
   let p ← getPtr
   let s ← loop [a] [⟨.muladd, .E, [.abs ⟨.E, xb, [xs]⟩, .abs ⟨.E, yb, [ys]⟩, .prev 0]⟩]
   add (s.cell 0 (n - 1)) (ec (p.e - 1))
-
 theorem dotG_spec {p : Ptr} {a n xb xs yb ys : Nat} (h : SegsHold c M p (dotG a n xb xs yb ys p).2)
     (hp : 1 ≤ p.e) (hn : 1 ≤ n) (hna : n ≤ 2 ^ a) :
     (dotG a n xb xs yb ys p).1.val M =
@@ -334,12 +306,10 @@ theorem dotG_spec {p : Ptr} {a n xb xs yb ys : Nat} (h : SegsHold c M p (dotG a 
   simp only [loop_apply] at hc ⊢
   rw [hc, hl, ofK_one, ofK_zero, one_mul, add_zero, Cell.val_E, add_right_comm,
     CharTwo.add_self_eq_zero, zero_add]
-
 /-- `F`'s `dot` on lists of one length is the sum of the products. -/
 theorem foldl_add_id : ∀ (l : List FE) (a : FE), l.foldl (fun x1 x2 => x1 + x2) a = a + l.sum
   | [], a => by simp
   | x :: l, a => by rw [List.foldl_cons, foldl_add_id l]; simp [add_assoc]
-
 theorem dot_eq_sum : ∀ (l r : List FE), l.length = r.length →
     Lvm.dot l r = ∑ i ∈ Finset.range l.length, l.getD i 0 * r.getD i 0
   | [], [], _ => by simp [Lvm.dot]
@@ -351,5 +321,4 @@ theorem dot_eq_sum : ∀ (l r : List FE), l.length = r.length →
     simp only [List.zipWith_cons_cons, List.sum_cons, List.length_cons, Finset.sum_range_succ',
       List.getD_cons_succ, List.getD_cons_zero]
     rw [ih]; ring
-
 end Lvm.Loop.Build

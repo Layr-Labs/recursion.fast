@@ -1,42 +1,30 @@
--- New for P17F (LEAN stream, X): the extractor's front at the final shape `P17H` tied to the history of the final
--- magic's scheme `schemeGM` (twin of `Lvm6XFront6`, namespace `Lvm6.XG`): after both parses and `frontIRG`, the heap
--- holds the five committed rows of `commits h` at `wB6 i` and the history's challenges at the chain's answer cells.
 import Lvm6FXGInd
 import Lvm6FXFront
 import Lvm6UnionRef
 import Lvm6XFrontIn
-
 /-!
 # The front at `P17H` on an accepted proof's tape
-
 * `capW6` (`P17H`'s cap words), `pL6`, **`frontD`** (kernel: the walk at `P17H`), **`levD`**.
 * `cap6`, **`capEnt6`** (the history's record of commitment `i`), **`Ex_hdrGM`**, **`ex_run`** (for `schemeGM`).
 * `srcsD` (the `P17H` replay's sources), **`front6_hist`**.
 * **`frontStG`** (both parses, then `frontIRG`), `preOutG_eq`, **`front6_sem`**, **`front6_heap`**.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.XG
-
 open RecursionFast Lvm Lvm.X Lvm.FS
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
 open LeanVM.Parameters (E2 e2OfE)
 open Lvm6.X
 open Lvm6.Cert (schemeGM)
-
 /-! ## The geometry at `P17H` -/
-
 /-- Level `i`'s cap at `P17H`: tape word `5 + off/8` (`off` = 824, 61,888, 110,816, 136,032). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
   | 1 => 7741
   | 2 => 13857
   | _ => 17009
-
 /-- The tape word of the log count at `P17H`. -/
 def pL6 : ℕ := 21008
-
 /-- **The walk at `P17H`** (kernel): the chain's messages, contiguity, the caps at `capW6`, their levels. -/
 theorem frontD :
     (msgs6 P17H).drop 1 = msgsOp (V.capOfL P17H.levs) (V.occL P17H.levs) tPG [] (V.widths (sched6 P17H))
@@ -48,19 +36,15 @@ theorem frontD :
       V.occL P17H.levs (ht6 i) (zp6 i + occ6 i) == occ6 i && 5 ≤ capW6 i) = true := by
   unfold msgs6
   decide +kernel
-
 /-- Level `i`'s shape at `P17H`: cap level `lv6 i`, `occ6 i` occupied words. -/
 theorem levD {i : ℕ} (hi : i < 4) : V.capOfL P17H.levs (ht6 i) (zp6 i + occ6 i) = lv6 i ∧
     V.occL P17H.levs (ht6 i) (zp6 i + occ6 i) = occ6 i ∧ 5 ≤ capW6 i := by
   have h := List.all_eq_true.1 frontD.2.2.2 i (List.mem_range.2 hi)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
-
 /-! ## The history's commitments -/
-
 /-- Level `i`'s cap as π carries it at `P17H`. -/
 def cap6 (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capW6 i - 5)) (lv6 i)
-
 /-- **The history's record of commitment `i`** at `P17H`: W1's padded row, the leaf's words `rows6` after `zp6 i`
 zeros. -/
 theorem capEnt6 (prog : Shape → Digest → List UInt8 → VerifierProgram Bool) (vk : Digest) (L : Log)
@@ -79,9 +63,7 @@ theorem capEnt6 (prog : Shape → Digest → List UInt8 → VerifierProgram Bool
   congr 2
   funext p
   rw [← readRowG_wordOf6 _ rfl hoc', rows6, readRowG, readRowG, List.replicate_zero, List.nil_append]
-
 /-! ## The replay `Ex` returns -/
-
 /-- The header bytes `schemeGM`'s `Ex` replays are the first `hdrLen` bytes of the proof. -/
 theorem Ex_hdrGM {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {vk c : Digest} {π : Proof}
     {L : Log} {x : List UInt8} {h : List Ev}
@@ -103,7 +85,6 @@ theorem Ex_hdrGM {prog : Shape → Digest → List UInt8 → VerifierProgram Boo
     rfl
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-- **`Ex` returns `(x, h)` after an accepting replay** from the seed's answer (chain position 1) on the body. -/
 theorem ex_run {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {vk c : Digest} {π : Proof}
     {L : Log} {x : List UInt8} {h : List Ev}
@@ -136,14 +117,11 @@ theorem ex_run {prog : Shape → Digest → List UInt8 → VerifierProgram Bool}
     rw [h1', Option.map_some]
   · rw [V.hdr6, if_neg hs] at hE
     cases hE
-
 /-! ## The history at `P17H` -/
-
 /-- **The sources of the `P17H` replay's events**, from π offset `hdrLen` and chain position 1. -/
 def srcsD : List Src :=
   srcsOp (V.capOfL P17H.levs) (V.occL P17H.levs) tPG [] (V.widths (sched6 P17H)) (hdrLen P17H) 1
     (opsOf P17H.levs (sched6 P17H))
-
 /-- **The replayed history at `P17H`**: its challenges are the chain's, its five commitments are W1's padded rows
 of the five caps π carries, and every event is its source's (`srcsD`). -/
 theorem front6_hist {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen tPG (Φ.whir P17H cl))
@@ -169,35 +147,26 @@ theorem front6_hist {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen
   rw [hcaps', List.map_map]
   refine List.map_congr_left fun i hi => ?_
   exact capEnt6 (prog6 Φ) vk L π (List.mem_range.1 hi)
-
 /-! ## The machine: both parses, then the front -/
-
 /-- The four Merkle inversions at `P17H` in this namespace's names (`readsIRG`, `rfl`). -/
 def readsIR6 : XIR :=
   .seq (read6IR 0 bX6 pL6 (capW6 0) (wB6 0)) (.seq (read6IR 1 bX6 pL6 (capW6 1) (wB6 1))
     (.seq (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)) (read6IR 3 bX6 pL6 (capW6 3) (wB6 3))))
-
 /-- `frontIRG` in this namespace's names. -/
 theorem frontIRG_eq : frontIRG = .seq (idxIR4 bX6 pL6) (.seq (chain6 P17H) readsIR6) := rfl
-
 /-- **The state after both parses and the front** (`preOutG frontIRG descG inp` runs `descG` from it). -/
 def frontStG (inp : List Word) : St :=
   semXIR inp.toArray frontIRG (semXIR inp.toArray (parseIR pzG)
     (semXIR inp.toArray (parseIR pz6) (initSt (mem6 + mpwX * inp.length))))
-
 /-- `preOutG_eq` (twin at `P17H`). -/
 theorem preOutG_eq (descG : XIR) (inp : List Word) :
     preOutG frontIRG descG inp = semXIR inp.toArray descG (frontStG inp) := rfl
-
 /-- `hasOut_frontIRG` (twin at `P17H`). -/
 theorem hasOut_frontIRG : hasOut frontIRG = false := by
   simp only [frontIRG, readsIRG, readGG, chain6, chainIR, hasOut, hasOut_storesIR]
   decide
-
 section Machine
-
 variable {c : Digest} {π : Proof} {L : Log}
-
 /-- One level's reads at `P17H` from a state that holds the index. -/
 theorem read6_step (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (s : St) (hM : Inv s.M)
@@ -230,7 +199,6 @@ theorem read6_step (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (by simp [bX6]) (by simp [pL6]) c π L (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
     (capOf6_length _ _ _) n2 hcap n3 n4
   exact ⟨r1, r2, fun a ha => (r3 a ha).trans (hX₂ a ha), r4, by rw [size_sem, hsz₂]⟩
-
 /-- **The front's machine facts at `P17H`**: after both parses and the front, `Inv`, no output, the five levels'
 rows at `wB6 i`, the chain's answers at `ansB + 4p`. -/
 theorem front6_sem (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
@@ -264,7 +232,6 @@ theorem front6_sem (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   have hlog := log_le_input c π L
   have hsz : bX6 + L.length + L.length ≤ s₀.M.size := by
     rw [hz₀]; simp only [mem6, bX6, mpwX]; omega
-  -- the index, the chain
   have hM₁ := inv_sem (extractorInput c π L).toArray (wf_idxIR4 bX6 pL6) hM₀
   have hz₁ := size_sem (extractorInput c π L).toArray (idxIR4 bX6 pL6) s₀
   obtain ⟨cA, cK⟩ := chain6_sem P17H chainOK6_P17H c π L (hs.trans pzG_eq) hq ht hS _ hM₁
@@ -279,7 +246,6 @@ theorem front6_sem (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     cK _ (by simp only [regs, bX6]; omega) (Or.inr (by simp only [chEnd, bX6]; omega))
   generalize semXIR (extractorInput c π L).toArray (chain6 P17H)
     (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pL6) s₀) = s₂ at cA cK hM₂ hz₂ hX₂ ⊢
-  -- the four reads
   obtain ⟨a0, f0, x0, m0, z0⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 0) (by norm_num) s₂ hM₂ hz₂ hX₂
   generalize semXIR (extractorInput c π L).toArray (read6IR 0 bX6 pL6 (capW6 0) (wB6 0)) s₂ = t0
     at a0 f0 x0 m0 z0 ⊢
@@ -292,7 +258,6 @@ theorem front6_sem (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   obtain ⟨a3, f3, -, m3, -⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 3) (by norm_num) t2 m2 z2 x2
   generalize semXIR (extractorInput c π L).toArray (read6IR 3 bX6 pL6 (capW6 3) (wB6 3)) t2 = t3
     at a3 f3 m3 ⊢
-  -- below `wB6 k`, the later reads keep the heap
   have k1 : ∀ y, regs ≤ y → y < wB6 1 → rd t3.M y = rd t0.M y := fun y hy hy' => by
     rw [f3 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)),
       f2 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
@@ -324,11 +289,8 @@ theorem front6_sem (hs : π.size = pzG) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     have hr : regs ≤ ansB + 4 * p + m := by simp only [ansB, regs]; omega
     rw [k1 _ hr (by simp only [wB6] at hy ⊢; omega), f0 _ hr (Or.inl hy)]
     exact cA p hp a ha m hm
-
 end Machine
-
 /-! ## The front on the history -/
-
 /-- **`front6_heap` at `P17H`**: on the tape of an `S` proof of `pzG` bytes whose `schemeGM` replay returns
 `(x, h)`, a log with no state hit and the tape's size facts, after both parses and `frontIRG`: `Inv`, no output, the
 five commitments' rows at `wB6 i`, the history's samples at the chain's answer cells. -/
@@ -367,5 +329,4 @@ theorem front6_heap {Φ : Phases} (hF : PhasesFollow Φ P17H) (hW : ∀ cl, QLen
     rw [w0, show ansB + 4 * (j + 2) + 1 = ansB + 4 * (j + 2) + 1 from rfl, w1,
       wK_packBytes6 _ (by omega), wK_packBytes6 _ (by omega)]
     rfl
-
 end Lvm6.XG

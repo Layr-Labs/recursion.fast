@@ -1,44 +1,29 @@
--- New for lvm2 E2F (slice S1, E2F-Q; E2AC-DES §1.2, §6 statement 11): the typed backend's circuit theorem with
--- `E2` twin rows. Frozen on day 0; proofs E2F-Q's.
 import LvmWiringX
 import LvmTyped
 import LvmE2QFieldCorrect
 import LvmLoopInterp
-
--- ===== merged from `LvmLoopE2` (VQ module merge: `LvmLoopE2.lean` removed) =====
 section
--- New for lvm2 E2F (slice S1, E2F-Q; E2AC-DES §6 statement 10, "`Ty.E2` in LoopIR", renamed "the `E2` rows in
--- LoopIR" with E2F-LEAD's approval of the twin-row design, 2026-11-13).
-
 /-!
 # The `E2` rows of LoopIR
-
 Statement 10 of E2AC-DES §6 asks for a 2-word cell type `Ty.E2` and `interp_unique` restated with it. lvm2 E2F
 realises the 2-word cell without a third memory (`LvmLoopIR`, `Op.e2`): an `E2` value is the pair of `K` cells
 `(c, c + 1)` written by a twin pair of adjacent template rows `e2 f false`, `e2 f true` with the same operands
 (`Program.twinsOk`). So `Ty`, the memories, the clocks and the interpreter's state are roll 11's, and
 **`Program.interp_unique` holds with `E2` rows under its unchanged statement** (`LvmLoopInterp`; its proof has the
 `e2` case).
-
 * **`e2Pair_of_holds`** (statement 10): on a memory where every row relation holds, the two cells of a twin pair
   are the `E2` value `f(a)` of its operands.
 * `inst_mem_insts`: the closed-form instance of an in-range `(b, jf, t)` is an instance of the program.
 -/
-
 namespace Lvm.Loop
-
 /-! ## The twin check -/
-
 theorem twin?_some {o o' : Op} (h : o.twin? = some o') : ∃ f, o = .e2 f false ∧ o' = .e2 f true := by
   unfold Op.twin? at h
   split at h
   · exact ⟨_, rfl, (Option.some.inj h).symm⟩
   · exact absurd h (by simp)
-
 theorem twin?_e2 (f : E2Fn) : (Op.e2 f false).twin? = some (.e2 f true) := rfl
-
 theorem default_op : (default : Row).op = .assert0 := rfl
-
 /-- **The twin check at a first row**: an `e2 f false` row is followed by `e2 f true` with its operands and
 result memory. -/
 theorem twinsTpl_lo : ∀ (l : List Row), twinsTpl l = true → ∀ (t : Nat) (f : E2Fn),
@@ -74,7 +59,6 @@ theorem twinsTpl_lo : ∀ (l : List Row), twinsTpl l = true → ∀ (t : Nat) (f
         rw [ho] at hop; simp at hop
       · obtain ⟨h1, h2, h3, h4⟩ := twinsTpl_lo rs hrs t f (by simpa using hop)
         exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4⟩
-
 /-- **The twin check at a second row**: an `e2 f true` row follows an `e2 f false` row. -/
 theorem twinsTpl_hi : ∀ (l : List Row), twinsTpl l = true → ∀ (t : Nat) (f : E2Fn),
     (l.getD t default).op = .e2 f true → 0 < t ∧ (l.getD (t - 1) default).op = .e2 f false
@@ -110,23 +94,18 @@ theorem twinsTpl_hi : ∀ (l : List Row), twinsTpl l = true → ∀ (t : Nat) (f
         refine ⟨by omega, ?_⟩
         obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
         simpa using h2
-
 namespace Program
-
 variable (Q : Program)
-
 /-- The twin check of the program at a block. -/
 theorem twinsTpl_blk (htw : Q.twinsOk = true) {b : Nat} (hb : b < Q.blocks.length) : twinsTpl (Q.blk b).tpl = true := by
   simp only [twinsOk, List.all_eq_true] at htw
   apply htw
   simp only [blk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hb, Option.getD_some]
   exact List.getElem_mem hb
-
 /-- The closed-form instance of a block, loop index and template row in range is an instance of the program. -/
 theorem inst_mem_insts {b jf t : Nat} (hb : b < Q.blocks.length) (hjf : jf < (Q.blk b).size)
     (ht : t < (Q.blk b).tpl.length) : Q.inst b jf t ∈ Q.insts :=
   (Q.mem_insts _).2 ⟨b, hb, jf, hjf, t, ht, rfl⟩
-
 /-- **Statement 10: an `E2` value is two `K` cells.** With the program check and the twin check, on a memory where
 every row relation holds, the twin pair at `(b, jf, t)` (`t` the first row) writes the cells `c`, `c + 1`
 (`c` its `K` clock) holding the `E2` value of `f` at its operands. Owner **E2F-Q**. -/
@@ -142,7 +121,6 @@ theorem e2Pair_of_holds (hwf : Q.wf = true) (htw : Q.twinsOk = true) (M : Mem) (
     change ((Q.blk b).tpl.getD t default).typeOk = true at h
     simp only [Row.typeOk, hop, Bool.and_eq_true, beq_iff_eq] at h
     exact h.2
-  -- the twin's clock is the next `K` cell
   have hck : (Q.inst b jf (t + 1)).ck = (Q.inst b jf t).ck + 1 := by
     have hw : ((Q.blk b).tpl.getD t default).w .K = 1 := by
       unfold Row.w Row.writes; rw [hop]; simp only [hty, if_true]
@@ -169,19 +147,13 @@ theorem e2Pair_of_holds (hwf : Q.wf = true) (htw : Q.twinsOk = true) (M : Mem) (
     congrArg FE.c₀ hd1
   simp only [hargs, hck] at e1
   exact FE2.ext_coord (by rw [← e0]; rfl) (by rw [← e1]; rfl)
-
 end Program
-
 end Lvm.Loop
 end
--- ===== end of `LvmLoopE2` =====
-
 /-!
 # The circuit theorem with `E2` rows (`holds_of_wiringX`)
-
 `LvmTyped.holds_of_wiring` (roll 8) reads one relation in `E` per slot; with `E2` twin rows (`LvmLoopIR`) a slot
 of a twin's first row carries both coordinates of the `E2` relation (`LvmWiringX.WiringRelX`).
-
 * **`twin_of_wiringX`**: from the one slot of a twin pair's first row, **both** rows' relations (the two
   coordinates of the `E2` value; E2F-LEAD's condition 2). The twin check `Program.twinsOk` (decided, static; the
   layout check makes the first row a constraint row and the second none, `Row.isCon`) is the only structural fact
@@ -190,18 +162,12 @@ of a twin's first row carries both coordinates of the `E2` relation (`LvmWiringX
   give every row relation and every gated assertion on the memory read off the words.
 * **`typed_soundX`**: then `Program.interp_unique` (unchanged statement): the memory is the interpreter's.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed
-
 open Lvm.Loop
-
 /-! ## The entries at a slot -/
-
 theorem lhx_ofK_add (a b : FK) : FE.ofK (a + b) = FE.ofK a + FE.ofK b := FE.ofKRingHom.map_add a b
 theorem lhx_ofK_mul (a b : FK) : FE.ofK (a * b) = FE.ofK a * FE.ofK b := FE.ofKRingHom.map_mul a b
-
 /-- An instance's coordinate-split entries lie at its slot, and it is a constraint row. -/
 theorem lhx_instEntsX_slot (Q : Program) (lay : Lay) (i : Inst) {e : Ent} (he : e ∈ instEntsX Q lay i) :
     e.x = lay.slot i.blk i.t i.jf ∧ Row.isCon i.row = true := by
@@ -217,7 +183,6 @@ theorem lhx_instEntsX_slot (Q : Program) (lay : Lay) (i : Inst) {e : Ent} (he : 
     rcases he with ((he | he) | he) | he <;> exact (lh_mem_tagE he).2.1
   · exact absurd he List.not_mem_nil
   · exact ⟨(lh_instEnts_mem Q lay i he).2.1, lh_instEnts_con Q lay i he⟩
-
 /-- **At a constraint slot only its instance has entries** (`lh_ents_at` for the eight matrices). -/
 theorem lhx_ents_at {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
     (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
@@ -257,15 +222,12 @@ theorem lhx_ents_at {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
     rw [List.flatMap_map, List.flatMap_eq_nil_iff]
     intro t' ht'
     exact hother b' hb' jf' (List.mem_range.mp hjf') t' (List.mem_range.mp ht') fun h ↦ hne h.1
-
 theorem lhx_matZX_eq (Q : Program) (lay : Lay) (o : ℕ) (z : ℕ → FK) (x : ℕ) :
     matZX Q lay o z x = lh_val z ((entsX Q lay).filter fun e ↦ e.o == o && e.x == x) :=
   phi_foldr_eq_sum (fun e : Ent ↦ e.c * FE.ofK (z e.y)) _
-
 /-- The value of matrix `o` of an instance's entries. -/
 abbrev lvX (Q : Program) (lay : Lay) (z : ℕ → FK) (i : Inst) (o : ℕ) : FE :=
   lh_val z ((instEntsX Q lay i).filter (·.o == o))
-
 /-- **The relation at a constraint row's slot**, on its own entries. -/
 theorem lhx_slot (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (h : WiringRelX Q lay z) {b t jf : ℕ}
     (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
@@ -277,7 +239,6 @@ theorem lhx_slot (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (h
   have := h (lay.slot b t jf)
   simp only [relX0, relX1, lhx_matZX_eq, lhx_ents_at hlay hb ht hjf hc] at this
   exact this
-
 /-- Roll 8's entries have matrices below `4`. -/
 theorem lhx_val_hi (Q : Program) (lay : Lay) (z : ℕ → FK) (i : Inst) {o : ℕ} (ho : 4 ≤ o) :
     lh_val z ((instEnts Q lay i).filter (·.o == o)) = 0 := by
@@ -285,7 +246,6 @@ theorem lhx_val_hi (Q : Program) (lay : Lay) (z : ℕ → FK) (i : Inst) {o : �
     have := (lh_instEnts_mem Q lay i he).1
     simp only [beq_iff_eq] at hp; (clear * - o ho e this hp; omega)]
   rfl
-
 /-- **Both rows of an `E2` twin pair hold from its one slot.** With the program and twin checks, on a checked
 layout, with `z(one) = 1` and the coordinate-split relation, the first row `t` (`e2 f false`) and its twin `t + 1`
 have their relations on the memory read off `z`. Owner **E2F-Q**. -/
@@ -301,7 +261,6 @@ theorem twin_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf =
   set M := memOf lay z with hM
   set i := Q.inst b jf t with hi
   have hopi : i.row.op = .e2 f false := hop
-  -- the operands are `K` cells
   have hA : ∀ o < f.arity, FE.ofK (M.arg i o).c₀ = M.arg i o := by
     intro o ho
     have hmem : (i.row.args.getD o default) ∈ i.row.args := by
@@ -311,7 +270,6 @@ theorem twin_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf =
     have hK : (i.row.args.getD o default).ty = .K :=
       beq_iff_eq.mp (List.all_eq_true.mp hallK _ (List.mem_map_of_mem (f := fun a : Addr ↦ a.ty) hmem))
     simp only [Mem.arg, Inst.arg, hK]; rfl
-  -- the twin reads the same operands and writes the next `K` cell
   have hargs : ∀ o, M.arg (Q.inst b jf (t + 1)) o = M.arg i o := by
     intro o; simp only [hi, Mem.arg, Inst.arg, Program.inst]; rw [h3]
   have hck : (Q.inst b jf (t + 1)).ck = i.ck + 1 := by
@@ -355,7 +313,6 @@ theorem twin_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf =
       Nat.mul_zero, Nat.zero_add, Nat.mul_one, Nat.reduceMul, Nat.reduceAdd, zero_mul, mul_zero, add_zero,
       lhx_ofK_add, lhx_ofK_mul, hA 0 (by (clear * - Q b jf t k k₀ k₁; omega)), hA 1 (by (clear * - Q b jf t k k₀ k₁; omega)), hA 2 (by (clear * - Q b jf t k k₀ k₁; omega)), hA 3 (by (clear * - Q b jf t k k₀ k₁; omega))]
     exact ⟨lh_c2 R0, lh_c2 R1⟩
-
 /-- **One instance's relation and gated assertion from the coordinate-split wiring relation** (its `readd` case from
 `hrd`; `holds_of_wiringX`'s step, also giving the non-`readd` rows without `ReaddOk`). -/
 theorem rowDef_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true) (htw : Q.twinsOk = true)
@@ -377,7 +334,6 @@ theorem rowDef_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf
     simp only [lvX, lhx_instEntsX_ne' Q lay _ he2, lhx_val_hi Q lay z _ (le_refl 4),
       lhx_val_hi Q lay z _ (show 4 ≤ 5 by (clear * - Q b jf t; omega)), mul_zero, add_zero] at R0
     exact R0
-
 /-- **Statement 11: the coordinate-split wiring relation is the program's relations** (E2AC-DES §1.2, §6): with
 the program and twin checks, on a checked layout, with `z(one) = 1`, the coordinate-split relation at every slot
 and the mini-bus obligation, every row relation and every gated assertion holds on the memory read off `z`.
@@ -387,7 +343,6 @@ theorem holds_of_wiringX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf 
     Q.Holds (memOf lay z) ∧ Q.Asserts (memOf lay z) :=
   ⟨fun i hi ↦ (rowDef_of_wiringX Q lay z hwf htw hlay hone h hi (hrd _ hi)).1,
     fun i hi ↦ (rowDef_of_wiringX Q lay z hwf htw hlay hone h hi (hrd _ hi)).2⟩
-
 /-- **The typed backend's circuit theorem with `E2` rows**: `holds_of_wiringX`, then `Program.interp_unique`. -/
 theorem typed_soundX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true) (htw : Q.twinsOk = true)
     (inK : Array FK) (inE : Array FE) (hsz : inK.size = Q.nInK ∧ inE.size = Q.nInE) (hlay : lay.Ok Q)
@@ -399,5 +354,4 @@ theorem typed_soundX (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = tr
   obtain ⟨hH, hA⟩ := holds_of_wiringX Q lay z hwf htw hlay hone h hrd
   obtain ⟨hag, hiff⟩ := Q.interp_unique hwf inK inE hsz _ hin hH hinj hinb
   exact ⟨hag, hiff.mpr hA⟩
-
 end Lvm.Typed

@@ -1,12 +1,6 @@
--- WP-14 (ASM). `Spec.frame`, `Spec.retInv`, `Spec.congr_D`: ported from leanVM
--- `formal/lean_vm/LeanVM/Protocol/EndToEnd/Sound/Frame.lean` (formal rev 40f877dc), unchanged
--- statements and proofs (namespace `LeanVM.Protocol.Compile`); `Spec.orStable` is new for lvm (two
--- commitments opened one after the other, BLUEPRINT A16).
 import LvmSpecRulesBind
-
 /-!
 # Frame rules for the assembly
-
 * `Spec.frame` (leanVM): an invariant `J` of the history that the sub-program's runs keep is
   carried from the precondition to the postcondition.
 * `Spec.retInv` (leanVM): a property of every value the program can return is added to the
@@ -25,18 +19,12 @@ import LvmSpecRulesBind
   doom, whose doom is created at its return (`Post` there), as `Spec.commitP` creates it at a
   commitment.
 -/
-
 namespace LeanVM.Protocol.Compile
-
 open LeanVM.Parameters
-
 section
-
 variable {α : Type} {p : VerifierProgram α} {Pre : List Ev → Prop} {Post : α → List Ev → Prop}
   {εmax L T : ENNReal}
-
 namespace Spec
-
 open Classical in
 /-- **The frame rule** (leanVM): an invariant `J` of the history that every run of `p` keeps is
 carried from the precondition to the postcondition. -/
@@ -70,12 +58,10 @@ noncomputable def frame (S : Spec p Pre Post εmax L T) (J : List Ev → Prop)
   retDoom hl ha hD := by simp only [hD.1, ↓reduceIte]; exact S.retDoom hl ha hD.2
   post hl ha hD := ⟨S.post hl ha hD.2, hJ _ _ hl hD.1⟩
   bound hl hne hm hD := by simp only [hD.1, ↓reduceIte]; exact S.bound hl hne hm hD.2
-
 /-- The doom of a framed specification. -/
 theorem frame_D (S : Spec p Pre Post εmax L T) (J : List Ev → Prop)
     (hJ : ∀ h₀ l, p.Reach h₀ l → J h₀ → J (h₀ ++ l)) (h₀ l : List Ev) :
     (S.frame J hJ).D h₀ l ↔ J h₀ ∧ S.D h₀ l := Iff.rfl
-
 /-- **A return invariant** (leanVM): a property of every value `p` returns is added to the
 postcondition. -/
 def retInv (S : Spec p Pre Post εmax L T) (Q : α → Prop)
@@ -96,17 +82,14 @@ def retInv (S : Spec p Pre Post εmax L T) (Q : α → Prop)
   retDoom := S.retDoom
   post hl ha hD := ⟨S.post hl ha hD, hQ _ _ ha⟩
   bound := S.bound
-
 /-- The doom of a specification transported along an equality of programs is unchanged. -/
 theorem congr_D {p' : VerifierProgram α} (h : p = p') (S : Spec p Pre Post εmax L T) :
     (S.congr h).D = S.D := by
   subst h; rfl
-
 /-- The average of a constant over the challenges is the constant. -/
 theorem avg_const (k : ENNReal) : (Fintype.card E : ENNReal)⁻¹ * ∑ _c : E, k = k := by
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
     ENNReal.inv_mul_cancel (by simp) (by simp), one_mul]
-
 open Classical in
 /-- **Carry a stable predicate across a sub-program that never returns in doom** (new): from
 `A ∨ M`, doom is `S`'s where `A` holds at the start, otherwise `M`, which every run keeps; the
@@ -172,7 +155,6 @@ noncomputable def orStable {A M : List Ev → Prop} (S : Spec p A (fun _ _ ↦ F
       calc (2 : ENNReal)⁻¹ ^ grindBits _ * min 1 T ≤ 1 * min 1 T := by
             gcongr; exact pow_le_one₀ (by simp) (ENNReal.inv_le_one.2 (by norm_num))
         _ ≤ εmax := by rw [one_mul]; exact (min_le_right _ _).trans hT
-
 open Classical in
 /-- **Carry a predicate across a sub-program that never returns in doom, changing it at the
 return** (new for lvm2, `orStable` with the carried predicate checked only at the returns): from
@@ -241,7 +223,6 @@ noncomputable def orStableRet {A M M' : List Ev → Prop} (S : Spec p A (fun _ _
       calc (2 : ENNReal)⁻¹ ^ grindBits _ * min 1 T ≤ 1 * min 1 T := by
             gcongr; exact pow_le_one₀ (by simp) (ENNReal.inv_le_one.2 (by norm_num))
         _ ≤ εmax := by rw [one_mul]; exact (min_le_right _ _).trans hT
-
 open Classical in
 /-- **The union of two dooms** (new): doom is either's, the potential the smaller one. -/
 noncomputable def or {Pre₁ Pre₂ : List Ev → Prop} {Post₁ Post₂ : α → List Ev → Prop}
@@ -271,18 +252,13 @@ noncomputable def or {Pre₁ Pre₂ : List Ev → Prop} {Post₁ Post₂ : α �
   bound hl hne hm hD := hD.elim
     (fun h ↦ le_trans (by gcongr; exact min_le_left _ _) (S₁.bound hl hne hm h))
     (fun h ↦ le_trans (by gcongr; exact min_le_right _ _) (S₂.bound hl hne hm h))
-
 /-- The doom of a union. -/
 theorem or_D {Pre₁ Pre₂ : List Ev → Prop} {Post₁ Post₂ : α → List Ev → Prop}
     (S₁ : Spec p Pre₁ Post₁ εmax L T) (S₂ : Spec p Pre₂ Post₂ εmax L T) (h₀ l : List Ev) :
     (S₁.or S₂).D h₀ l ↔ S₁.D h₀ l ∨ S₂.D h₀ l := Iff.rfl
-
 end Spec
-
 /-! ## Programs of prover moves only -/
-
 namespace VerifierProgram
-
 /-- **`p` has no challenge and no opening** (only prover moves, returns and rejections). -/
 def MovesOnly : VerifierProgram α → Prop
   | .ret _ => True
@@ -292,9 +268,7 @@ def MovesOnly : VerifierProgram α → Prop
   | .grind _ k => MovesOnly k
   | .commit _ _ k => MovesOnly k
   | .query _ _ _ => False
-
 variable {β : Type}
-
 theorem MovesOnly.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (hp : p.MovesOnly)
     (hf : ∀ a, (f a).MovesOnly) : (p.bind f).MovesOnly := by
   induction p with
@@ -305,7 +279,6 @@ theorem MovesOnly.bind {p : VerifierProgram α} {f : α → VerifierProgram β} 
   | grind b k ih => exact ih hp
   | commit ht w k ih => exact ih hp
   | query i ps k ih => exact hp.elim
-
 theorem MovesOnly.after {p q : VerifierProgram α} (hp : p.MovesOnly) {l : List Ev}
     (h : p.after l = some q) : q.MovesOnly := by
   induction l generalizing p with
@@ -317,16 +290,12 @@ theorem MovesOnly.after {p q : VerifierProgram α} (hp : p.MovesOnly) {l : List 
       | exact hp.elim
       | (refine ih ?_ h; exact hp)
       | (split_ifs at h; refine ih ?_ h; exact hp)
-
 theorem movesOnly_readScalars : ∀ n, (readScalars n).MovesOnly
   | 0 => trivial
   | n + 1 => MovesOnly.bind (p := readScalar) (fun _ ↦ trivial) fun _ ↦
       MovesOnly.bind (movesOnly_readScalars n) fun _ ↦ trivial
-
 end VerifierProgram
-
 namespace Spec
-
 open Classical in
 /-- **Doom created at the return** of a program of prover moves only (new): from no doom, doom is
 `Post` at the return; the boundary there carries the follower's allowance. -/
@@ -359,18 +328,13 @@ noncomputable def atRet {Post : α → List Ev → Prop} (hp : p.MovesOnly) (hT 
     calc (2 : ENNReal)⁻¹ ^ grindBits _ * min 1 T ≤ 1 * min 1 T := by
           gcongr; exact pow_le_one₀ (by simp) (ENNReal.inv_le_one.2 (by norm_num))
       _ ≤ εmax := by rw [one_mul]; exact (min_le_right _ _).trans hT
-
 /-- The doom of `atRet`. -/
 theorem atRet_D {Post : α → List Ev → Prop} (hp : p.MovesOnly) (hT : T ≤ εmax) (h₀ l : List Ev) :
     (atRet (Post := Post) hp hT).D h₀ l ↔ ∃ a, p.after l = some (.ret a) ∧ Post a (h₀ ++ l) :=
   Iff.rfl
-
 end Spec
-
 /-! ## Programs with no commitment and no proof of work -/
-
 namespace VerifierProgram
-
 /-- **`p` commits nothing** (every node reachable in `p` is not a commitment). -/
 def NoCommit : VerifierProgram α → Prop
   | .ret _ => True
@@ -380,7 +344,6 @@ def NoCommit : VerifierProgram α → Prop
   | .grind _ k => NoCommit k
   | .commit _ _ _ => False
   | .query _ _ k => ∀ r, NoCommit (k r)
-
 /-- **`p` asks no proof of work.** -/
 def NoGrind : VerifierProgram α → Prop
   | .ret _ => True
@@ -390,14 +353,11 @@ def NoGrind : VerifierProgram α → Prop
   | .grind _ _ => False
   | .commit _ _ k => NoGrind k
   | .query _ _ k => ∀ r, NoGrind (k r)
-
 variable {β : Type}
-
 theorem commits_app (h l : List Ev) : commits (h ++ l) = commits h ++ commits l := by
   induction h with
   | nil => rfl
   | cons e es ih => cases e <;> simp [commits, ih]
-
 theorem NoCommit.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (hp : p.NoCommit)
     (hf : ∀ a, (f a).NoCommit) : (p.bind f).NoCommit := by
   induction p with
@@ -408,7 +368,6 @@ theorem NoCommit.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (
   | grind b k ih => exact ih hp
   | commit ht w k ih => exact hp.elim
   | query i ps k ih => exact fun r ↦ ih r (hp r)
-
 theorem NoGrind.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (hp : p.NoGrind)
     (hf : ∀ a, (f a).NoGrind) : (p.bind f).NoGrind := by
   induction p with
@@ -419,7 +378,6 @@ theorem NoGrind.bind {p : VerifierProgram α} {f : α → VerifierProgram β} (h
   | grind b k ih => exact hp.elim
   | commit ht w k ih => exact ih hp
   | query i ps k ih => exact fun r ↦ ih r (hp r)
-
 theorem NoCommit.after {p q : VerifierProgram α} (hp : p.NoCommit) {l : List Ev}
     (h : p.after l = some q) : q.NoCommit := by
   induction l generalizing p with
@@ -431,7 +389,6 @@ theorem NoCommit.after {p q : VerifierProgram α} (hp : p.NoCommit) {l : List Ev
       | exact hp.elim
       | (refine ih ?_ h; exact hp)
       | (split_ifs at h; refine ih ?_ h; exact hp)
-
 theorem NoGrind.after {p q : VerifierProgram α} (hp : p.NoGrind) {l : List Ev}
     (h : p.after l = some q) : q.NoGrind := by
   induction l generalizing p with
@@ -443,7 +400,6 @@ theorem NoGrind.after {p q : VerifierProgram α} (hp : p.NoGrind) {l : List Ev}
       | exact hp.elim
       | (refine ih ?_ h; exact hp)
       | (split_ifs at h; refine ih ?_ h; exact hp)
-
 /-- **The runs of a program that commits nothing have no commitment.** -/
 theorem NoCommit.reach_commits {p : VerifierProgram α} (hp : p.NoCommit) {h₀ l : List Ev}
     (hl : p.Reach h₀ l) : commits l = [] := by
@@ -453,8 +409,6 @@ theorem NoCommit.reach_commits {p : VerifierProgram α} (hp : p.NoCommit) {h₀ 
   | grind _ _ ih => simp [commits_app, ih, commits]
   | query _ _ _ ih => simp [commits_app, ih, commits]
   | commit word _ ha _ ih => exact ((hp.after ha) : False).elim
-
 end VerifierProgram
-
 end
 end LeanVM.Protocol.Compile

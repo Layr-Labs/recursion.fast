@@ -1,28 +1,17 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerMca.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerMca
-
   The affine MCA count for interleaved words and the escape count of one affine fold round, at
   admissible interpolation parameters. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffFold
 import Lvm6AffPacking
 import Lvm6AffParams
 import Lvm6AffInterpolation
-
 /-!
 # Affine MCA and the fold round, assembled
-
 Annex B of the leanVM specification, `thm:mca-affine` and `lem:fold-list`, in
 counting form, over a finite field `F` with `q = |F|`, a domain of `n` points, and words with any
 finite number of lanes.
-
 * `card_excSet_le_persistent_add`: the exceptional pairs of the lanes number at most the
   persistent term `jl n B (d + 1) max(q, C(n, 2))` plus the non-persistent exceptional pairs of the
   packed word over any packing field ([CWYZ26], Lemmas 4.4 and 4.5, and the proof of Theorem 5.2).
@@ -36,15 +25,10 @@ finite number of lanes.
 * `card_foldBad_le_nAff` (`lem:fold-list`): the escapes `(α, β)` of a fold round number at most
   `nAff + 2 L q`, that is the Annex's `ε_aff + 2L/|E|` times `q²`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {F : Type*} [Field F] [Fintype F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι] [Fintype ρ]
-
 /-- **The exceptional pairs, persistent part proved**: for any packing `b`, `π` into `L`, at most
 `jl n B (d + 1) max(q, C(n, 2))` plus the non-persistent exceptional pairs of the packed word. -/
 theorem card_excSet_le_persistent_add {L : Type*} [Field L] [Algebra F L] (dom : ι ↪ F)
@@ -56,13 +40,11 @@ theorem card_excSet_le_persistent_add {L : Type*} [Field L] [Algebra F L] (dom :
   refine (card_le_card (excSet_subset_excSetL dom b π hπ f g d A)).trans
     ((card_excSetL_le dom _ _ d A B).trans ?_)
   exact Nat.add_le_add_right (card_persSet_le dom _ _ hgap) _
-
 /-- **The non-persistent count** ([CWYZ26, Lemmas 4.2, 4.3 and 4.7]) over a field `L` of words:
 every pair of words `f g : ι → L` has at most `D² + 4 d² M² D³ (n / (A - B))²` pairs `(α, β)` with
 a non-persistent exceptional triple. -/
 def NonpersistentCount (L : Type*) [Field L] [Algebra F L] (dom : ι ↪ F) (d A m D B : ℕ) : Prop :=
   ∀ f g : ι → L, ((nonpersSet dom f g d A B).card : ℚ) ≤ nAffRest (Fintype.card ι) d A m D B
-
 /-- **The excluded and non-persistent counts** ([CWYZ26, Lemmas 4.3 and 4.7]) over a field `L` of
 words: for every pair of words `f g : ι → L` and every nonzero `Q ∈ L[X, Y, Z]` with
 `deg_{Y,Z} Q ≤ D` and `deg_Z Q ≤ M` that vanishes along every exceptional triple
@@ -74,7 +56,6 @@ def InterpolantCount (L : Type*) [Field L] [Algebra F L] (dom : ι ↪ F) (d A m
     (∀ s ∈ Q.support, s 1 + s 2 ≤ D ∧ s 2 ≤ bigM d A m D) →
     (∀ α β P, IsExcTriple dom f g d A α β P → MvPolynomial.aeval ![X, linL α β, P] Q = 0) →
     ((nonpersSet dom f g d A B).card : ℚ) ≤ nAffRest (Fintype.card ι) d A m D B
-
 omit [DecidableEq ι] in
 /-- Lemma 4.2 reduces the non-persistent count to `InterpolantCount`. -/
 theorem nonpersistentCount_of_interpolant {L : Type*} [Field L] [Algebra F L] (dom : ι ↪ F)
@@ -85,7 +66,6 @@ theorem nonpersistentCount_of_interpolant {L : Type*} [Field L] [Algebra F L] (d
   refine hQ f g Q hQ0 (fun s hs ↦ ⟨(hsupp s hs).1, (hsupp s hs).2.1⟩) fun α β P hP ↦ ?_
   exact hvan (linL α β) P (natDegree_linL_le α β) hP.1 _ hP.2.1 fun x hx ↦
     (mem_agreeL dom f g P α β x).mp hx
-
 /-- **Affine MCA, counting form** (Annex B, `thm:mca-affine`; [CWYZ26, Thm. 4.10 and the proof of
 Thm. 5.2]): at admissible `(m, D, B)`, and given Lemmas 4.3 and 4.7 (`InterpolantCount`) over the
 algebraic closure of `F`, every pair of interleaved words has at most `nAff q n d A m D B` exceptional
@@ -102,7 +82,6 @@ theorem card_excSet_le_nAff (dom : ι ↪ F) {d A m D B : ℕ}
       ≤ (nAffPersistent (Fintype.card F) (Fintype.card ι) d B : ℚ) +
           ((nonpersSet dom (packW b f) (packW b g) d A B).card : ℚ) := by exact_mod_cast h
     _ ≤ _ := by gcongr; exact hN _ _
-
 /-- **One affine fold round** (Annex B, `lem:fold-list`, counting form). Let `(A - 1)² > n d`,
 `(m, D, B)` admissible for `(n, d, A)`, and `InterpolantCount` hold over the algebraic closure.
 If every pair of `lst(f, g; A - 1, d)` violates `Λ₀ F + Λ₁ G = c`, then for every table at most `nAff + 2 jl n (A - 1) d q` challenges `(α, β)` let a tuple of
@@ -122,6 +101,5 @@ theorem card_foldBad_le_nAff [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι �
       ≤ ((excSet dom g f d A).card : ℚ) +
           2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by exact_mod_cast h
     _ ≤ _ := by gcongr
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

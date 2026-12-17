@@ -1,27 +1,20 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Compile/Prog.lean` (formal rev 40f877dc) as `LvmDslProg` for lvm (WP-2).
 /-
   LeanVM.Protocol.Compile.Prog
-
   The interactive-oracle reading of the verifier language of `Statement.LeanVmVerifier`: histories
   of prover messages, challenges and committed words, and the round-by-round certificate whose
   escape probabilities the random-oracle theorem sums.
 -/
-
-
 import LvmDsl
 import LvmProtoField
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Basic.ENNReal.Operations
-
 /-!
 # The interactive reading of the verifier language
-
 The language (`VerifierProgram`, its five operations, and the compiled reading `runProof` on a proof
 with a hash function) is defined with the verifier, in `Statement.LeanVmVerifier` (Part 2). This
 module gives the second reading of the same programs: a public-coin protocol in which the prover
 sends field elements and whole matrices (`Word`s), and the verifier draws uniform challenges and
 reads rows of the matrices directly. A run is a history (`List Ev`).
-
 Soundness is stated on the interactive reading by a *doom certificate* (`Cert`): a predicate
 `D` on histories ("the prover has lost") that prover moves keep, that the verdict refutes, and
 that each *group* of challenges (the maximal run of samples and openings between two prover
@@ -30,9 +23,7 @@ moves) leaves with probability at most `ε` (`esc`). This is round-by-round soun
 a run of squeezes with no absorb in between (the query positions of a WHIR level) has its
 escape probability. The random-oracle theorem turns a certificate into a bound on the compiled
 verifier.
-
 ## Conventions
-
 * A committed matrix is a `Word`: position `p` holds the row `word (p % 2^height)`, the reading
   the Merkle path gives a position (its low `height` bits pick the leaf,
   `crates/verifier/src/merkle.rs:30-35`).
@@ -41,24 +32,15 @@ verifier.
   words committed before it, and every committed word well shaped.
 * The nonce of a proof of work is not recorded: no interactive reading depends on it.
 -/
-
 namespace LeanVM.Protocol.Compile
-
 open LeanVM.Parameters
-
 section
-
 namespace VerifierProgram
-
 variable {α β γ : Type}
-
 @[simp] theorem pure_eq (a : α) : (pure a : VerifierProgram α) = ret a := rfl
-
 @[simp] theorem bind_eq (p : VerifierProgram α) (f : α → VerifierProgram β) : p >>= f = p.bind
     f := rfl
-
 @[simp] theorem ret_bind (a : α) (f : α → VerifierProgram β) : (ret a).bind f = f a := rfl
-
 theorem bind_ret (p : VerifierProgram α) : p.bind ret = p := by
   induction p with
   | ret a => rfl
@@ -68,7 +50,6 @@ theorem bind_ret (p : VerifierProgram α) : p.bind ret = p := by
   | grind b k ih => simp only [bind, ih]
   | commit h w k ih => simp only [bind, ih]
   | query i ps k ih => simp only [bind, ih]
-
 theorem bind_assoc (p : VerifierProgram α) (f : α → VerifierProgram β) (g : β → VerifierProgram γ) :
     (p.bind f).bind g = p.bind fun a ↦ (f a).bind g := by
   induction p with
@@ -79,26 +60,14 @@ theorem bind_assoc (p : VerifierProgram α) (f : α → VerifierProgram β) (g :
   | grind b k ih => simp only [bind, ih]
   | commit h w k ih => simp only [bind, ih]
   | query i ps k ih => simp only [bind, ih]
-
 instance : LawfulMonad VerifierProgram := LawfulMonad.mk'
   (id_map := fun p ↦ bind_ret p)
   (pure_bind := fun _ _ ↦ rfl)
   (bind_assoc := fun p f g ↦ bind_assoc p f g)
-
 end VerifierProgram
-
--- lvm (WP-2): leanVM's `Fintype Digest` and `Fintype KeccakState` instances (random-oracle side,
--- they need `Fintype UInt64`, absent at the contract's pins) are not ported.
-
-
 /-! ## The interactive reading -/
-
--- `Word`, a committed matrix (the row at each position), is the statement's
--- (`Statement/Prover/Script.lean`).
-
 /-- Every row of a word has `width` entries. -/
 def WellShaped (width : ℕ) (word : Word) : Prop := ∀ p, (word p).length = width
-
 /-- An event of an interactive run. -/
 inductive Ev where
   /-- The prover sent the scalar `x`. -/
@@ -111,21 +80,16 @@ inductive Ev where
   | commit (height width : ℕ) (word : Word)
   /-- The verifier opened rows and read `rows`. -/
   | query (rows : List (List K))
-
 /-- The commitments of a history, in order, with their shapes. -/
 def commits : List Ev → List (ℕ × ℕ × Word)
   | [] => []
   | Ev.commit h w word :: es => (h, w, word) :: commits es
   | _ :: es => commits es
-
 /-- The rows the `i`-th commitment of `h` holds at `positions`, if there is such a commitment. -/
 def answer (h : List Ev) (i : ℕ) (positions : List ℕ) : Option (List (List K)) :=
   (commits h)[i]?.map fun c ↦ positions.map fun p ↦ c.2.2 (p % 2 ^ c.1)
-
 namespace VerifierProgram
-
 variable {α : Type}
-
 /-- The program after a history: follow the events, each of the kind the program expects. -/
 def after : VerifierProgram α → List Ev → Option (VerifierProgram α)
   | p, [] => some p
@@ -135,7 +99,6 @@ def after : VerifierProgram α → List Ev → Option (VerifierProgram α)
   | commit h w k, Ev.commit h' w' _ :: es => if h = h' ∧ w = w' then k.after es else none
   | query _ _ k, Ev.query rows :: es => (k rows).after es
   | _, _ :: _ => none
-
 /-- The interactive runs of a program: every prover move the program expects, every challenge,
 every well-shaped commitment, and every opening answered from the words committed so far. -/
 inductive Reachable (P : VerifierProgram α) : List Ev → Prop where
@@ -150,9 +113,7 @@ inductive Reachable (P : VerifierProgram α) : List Ev → Prop where
       WellShaped w word → Reachable P (h ++ [Ev.commit ht w word])
   | query {h i ps k rows} : Reachable P h → P.after h = some (query i ps k) →
       answer h i ps = some rows → Reachable P (h ++ [Ev.query rows])
-
 end VerifierProgram
-
 /-- A history ends with a prover move (or is empty): the points at which a group of challenges
 can start. -/
 def Boundary : List Ev → Prop
@@ -162,13 +123,11 @@ def Boundary : List Ev → Prop
     | some (Ev.grind _) => True
     | some (Ev.commit _ _ _) => True
     | _ => False
-
 /-- The proof-of-work bits of the move that ends a history, `0` if it ends otherwise. -/
 def grindBits (h : List Ev) : ℕ :=
   match h.getLast? with
   | some (Ev.grind b) => b
   | _ => 0
-
 /-- The escape probability of a group: from history `h` at program `p`, the probability over
 the group's uniform challenges that the run reaches the next prover move, or the verdict,
 outside the doom predicate `D`. Openings answer from the words of `h`; an opening of a missing
@@ -182,15 +141,12 @@ noncomputable def esc (D : List Ev → Prop) : List Ev → VerifierProgram Bool 
   | _, VerifierProgram.fail => 0
   | _, VerifierProgram.ret false => 0
   | h, _ => by classical exact if D h then 0 else 1
-
 /-- A **doom certificate** for the program `P`: a predicate `D` on histories ("the prover has
 lost") with
-
 * `read`, `grind`, `commit`: prover moves keep it (`commit` for well-shaped words);
 * `group`: from a boundary history in `D` at which the program draws a challenge or opens rows,
   the group of challenges escapes `D` with probability at most `ε h`;
 * `final`: the program does not accept from a history in `D`.
-
 The random-oracle theorem bounds the probability that the compiled verifier accepts a proof whose
 extracted history passes through `D` by the number of queries times the largest `ε`, each
 discounted by the proof of work that precedes its group, plus the hash's collision terms. -/
@@ -213,6 +169,5 @@ structure Cert (P : VerifierProgram Bool) where
     (∃ k, p = .sample k) ∨ (∃ i ps k, p = .query i ps k) → D h → esc D h p ≤ ε h
   /-- The verifier rejects from doom. -/
   final : ∀ {h}, P.Reachable h → P.after h = some (.ret true) → ¬ D h
-
 end
 end LeanVM.Protocol.Compile

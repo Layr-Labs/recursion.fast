@@ -1,37 +1,25 @@
--- lvm6 X9 (X8a F-X8a-3): the builder `sbIR` meets `SbOkW` with `S = sbSpec`. X8a's one-piece proof timed out;
--- here it is four lemmas: the head (prologue, table, flag clear), the lane loop, the output, the assembly. New.
 import Lvm6XDescSb
-
 /-!
 # The builder meets `SbOkW`
-
 * **`sbHead_sem`**: after the prologue, `wtabNIR` and the flag clear: `q = 0`, the word's base and row stride in
   `bBase`/`bOcc`, the sources kept (`SrcEq`), the basis table (`TabOk`), every flag zero.
 * **`sbLanes_sem`**: the lane loop (`loopK_runLe` over `laneB_sem`) runs `occ ≤ K` lanes: `FlagInv … occ`.
 * **`sbIR_okW`**: with the listing (`scanIR_sem`) and `sbSpec_eq`, the builder meets
   `SbOkW I (sbIR …) B ℓ (sbSpec M₀ …) (PreB M₀ B ℓ r)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
-
 attribute [local irreducible] entryK storeM
-
 /-- The builder's head: prologue, basis table, flag clear. -/
 def sbHead (N ℓ B tS : ℕ) : XIR := .seq (sIR (sbPro tS)) (.seq (wtabNIR N (tbA' B ℓ)) (zeroIR (2 ^ ℓ) (flA B ℓ)))
-
 theorem semXIR_sbIR (I : Array Word) (N ℓ B colB str d tS K : ℕ) (s : St) :
     semXIR I (sbIR N ℓ B colB str d tS K) s = semXIR I (scanIR ℓ B d)
       (semXIR I (.loopK bC1 bOcc (toWord K) (laneB N ℓ B colB str d)) (semXIR I (sbHead N ℓ B tS) s)) := by
   simp only [sbIR, sbHead, semXIR_seq]
-
 theorem hasOut_sbIR (N ℓ B colB str d tS K : ℕ) : hasOut (sbIR N ℓ B colB str d tS K) = false := by
   simp [sbIR, laneB, scanIR, scanBody, cmpBody, sbPro, hasOut, hasOut_sIR, mcpLoop, mcpBody, zeroIR, zeroBody,
     hasOut_wtabNIR', hasOut_fwdNIR']
-
 /-- **The head**: `q = 0`, base and row stride loaded, sources kept, the table written, the flags zero. -/
 theorem sbHead_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B tS r : ℕ} (M₀ : Mem) (hN : N ≤ 64)
     (hN1 : 1 ≤ N) (hB : regs ≤ B) (hE : fdEnd B ℓ < 2 ^ 64) (hsz : fdEnd B ℓ ≤ s.M.size)
@@ -88,7 +76,6 @@ theorem sbHead_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B tS r : ℕ}
   · have := w1 v hv i hi
     simp only [rdK] at this ⊢
     rw [c2 _ (by simp only [regs]; omega) (by omega), this]
-
 /-- **The lane loop**: from the head's state, `occ ≤ K` lanes; afterwards flag `j` is zero iff every lane agrees. -/
 theorem sbLanes_sem (I : Array Word) (t : St) (hM : Inv t.M) {N ℓ B colB str d tS r K : ℕ} (M₀ : Mem)
     (hN : N ≤ 64) (hℓN : ℓ ≤ N) (hB : regs ≤ B) (hE : fdEnd B ℓ < 2 ^ 64) (hsz : fdEnd B ℓ ≤ t.M.size)
@@ -136,7 +123,6 @@ theorem sbLanes_sem (I : Array Word) (t : St) (hM : Inv t.M) {N ℓ B colB str d
   obtain ⟨g1, g2, -, -, -, g6, -, g8⟩ := loopK_runLe I (laneB N ℓ B colB str d) Q t hM (c := bC1) (n := bOcc)
     (m := tbOcc M₀ tS r) (K := K) (by decide) (by decide) (by decide) (by decide) hO hoK hK h0 hstep
   exact ⟨g1, g2, g6, g8⟩
-
 open Classical in
 /-- **The agreement-set builder meets `SbOkW`** with `S = sbSpec M₀ …` (the first `d + 3` positions where every
 lane `q < occ` encodes to the round's folded word), from `PreB M₀ B ℓ r`: the round's table entry, the folded word
@@ -167,7 +153,6 @@ theorem sbIR_okW (I : Array Word) {N ℓ B colB str d tS K r : ℕ} (M₀ : Mem)
   · rw [← semXIR_sbIR]; exact sem_o I _ s (hasOut_sbIR ..)
   · have hdE : sA B + (d + 3) ≤ fdEnd B ℓ := by simp only [sA, fdEnd]; omega
     rw [d3 x hx (by omega), g6 x hx hx', hS x hx hx']
-
 /-- A lane of the builder within `2^(ℓ + 13)` (`ℓ ≤ 21`, `N = ℓ + 1`). -/
 theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) : laneBCost (ℓ + 1) ℓ d + 3 ≤ 2 ^ (ℓ + 13) := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
@@ -182,11 +167,10 @@ theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) 
     rw [hH, hP, hP1]
     rw [hP1] at hd
     generalize 2 ^ k = H at hd ⊢
-    have h1 : (67 + 20 * (k + 1 + 1)) * H ≤ 507 * H := Nat.mul_le_mul_right H (by omega)
-    have h2 : (k + 1) * ((67 + 20 * (k + 1 + 1)) * H + 27) ≤ 21 * (507 * H + 27) :=
+    have h1 : (67 + 14 * (k + 1 + 1)) * H ≤ 507 * H := Nat.mul_le_mul_right H (by omega)
+    have h2 : (k + 1) * ((67 + 14 * (k + 1 + 1)) * H + 27) ≤ 21 * (507 * H + 27) :=
       Nat.mul_le_mul (by omega) (by omega)
     omega
-
 /-- **The builder within X9's affine cap** (`ℓ ≤ 21`, `N = ℓ + 1`, `d + 1 ≤ 2^ℓ`): `sbCost ≤ 2^27 + K·2^(ℓ + 13)`, so
 `cost (sbIR …) ≤ sbCap i n` at level `i` (`ℓ = ht6 i`) whenever its lane bound `K ≤ n`. -/
 theorem sbCost_le {ℓ d K : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) :
@@ -199,5 +183,4 @@ theorem sbCost_le {ℓ d K : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) :
   unfold sbCost
   rw [e]
   omega
-
 end Lvm6.X

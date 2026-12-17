@@ -1,28 +1,16 @@
--- New for lvm (WP-11b-QL): Q_link's soundness, from its gadgets' specifications.
 import LvmQLinkBridge
 import LvmQBuildLemmas
-
--- (GOLF2: 11 declarations that `certified` does not use moved verbatim to `LvmE2QNodeFOff`, outside its import closure.)
-
--- ===== merged from `LvmQLinkPlan` (GOLF module merge: `LvmQLinkPlan.lean` is now a stub importing `LvmQLinkSound`) =====
 section
--- New for lvm (WP-11b-QL): the openings of the plan, and the lanes of their entries.
-
 /-!
 # The openings of the plan
-
 `opens p` lists the schedule's openings (`OpenInfo`: first entry, level, positions entry, cap
 entry and offset), by the same walk as the plan. `open_of_entry`: every leaf or node entry of the
 plan lies in an opening, as the corresponding entry of its `openPlan`; `openPlan_getD` reads that
 entry; `eLane_open`: inside an opening the lanes are affine in the position and the level.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QLink
-
 open RecursionFast Lvm Lvm.Replay
-
 /-- An opening of the plan. -/
 structure OpenInfo where
   /-- Its first entry. -/
@@ -36,7 +24,6 @@ structure OpenInfo where
   /-- The cap's byte offset in that entry's query. -/
   co : Nat
   deriving Repr, Inhabited
-
 /-- The opening an item makes (the walk's `planItem`). -/
 def openItem (p : Params) (w : WS) : Item → List OpenInfo
   | .opening r =>
@@ -44,21 +31,17 @@ def openItem (p : Params) (w : WS) : Item → List OpenInfo
     | none => []
     | some (_, ce, co, _) => [⟨w.i, p.level r, w.pe, ce, co⟩]
   | _ => []
-
 /-- The openings of a list of items. -/
 def openItems (p : Params) : WS → List Item → List OpenInfo
   | _, [] => []
   | w, it :: its => openItem p w it ++ openItems p (planItem p w it).2 its
-
 /-- **The openings of the plan.** -/
 def opens (p : Params) : List OpenInfo := openItems p w0 (schedule p)
-
 /-- An entry is a leaf or a node. -/
 def _root_.Lvm.Replay.EK.isOpen : EK → Bool
   | .leaf => true
   | .node .. => true
   | _ => false
-
 theorem planItem_open (p : Params) (w : WS) (it : Item) {x : Nat} (hx : x < (planItem p w it).1.length)
     (he : ((planItem p w it).1.getD x default).k.isOpen = true) :
     ∃ o ∈ openItem p w it, o.i0 = w.i ∧ (planItem p w it).1 = openPlan o.L o.pe o.ce o.co := by
@@ -78,7 +61,6 @@ theorem planItem_open (p : Params) (w : WS) (it : Item) {x : Nat} (hx : x < (pla
     rcases hf : w.caps.find? (·.1 == r) with _ | ⟨r', ce, co, nb⟩
     · simp [planItem, hf] at hx
     · refine ⟨⟨w.i, p.level r, w.pe, ce, co⟩, by simp [openItem, hf], rfl, by simp [planItem, hf]⟩
-
 theorem openItems_open (p : Params) : ∀ (its : List Item) (w : WS) {x : Nat},
     x < (planItems p w its).1.length → ((planItems p w its).1.getD x default).k.isOpen = true →
     ∃ o ∈ openItems p w its, o.i0 ≤ w.i + x ∧ w.i + x < o.i0 + (openPlan o.L o.pe o.ce o.co).length ∧
@@ -97,7 +79,6 @@ theorem openItems_open (p : Params) : ∀ (its : List Item) (w : WS) {x : Nat},
       rw [planItem_i] at h2 h3 h4
       refine ⟨o, by simp [openItems, ho], by (clear * - h1 h2; omega), by (clear * - h1 h3; omega), ?_⟩
       rw [h4]; congr 1; (clear * - h1 h2; omega)
-
 /-- **Every leaf or node entry lies in an opening.** -/
 theorem open_of_entry (p : Params) {i : Nat} (hi : i < (plan p).length)
     (he : ((plan p).getD i default).k.isOpen = true) :
@@ -116,13 +97,10 @@ theorem open_of_entry (p : Params) {i : Nat} (hi : i < (plan p).length)
   simp only [w0] at this
   rw [show 2 + (i - 2) = i by (clear * - h2 this; omega)] at this
   exact this
-
 /-! ## Inside an opening -/
-
 theorem openPlan_length (L : Level) (pe ce co : Nat) :
     (openPlan L pe ce co).length = L.t * (1 + L.path) := by
   simp [openPlan, List.length_flatMap]; left; ring
-
 /-- The entry at position `j`, slot `y` (`0` the leaf, `1 + lvl` the nodes) of an opening. -/
 theorem openPlan_getD (L : Level) (pe ce co : Nat) {j y : Nat} (hj : j < L.t) (hy : y < 1 + L.path) :
     (openPlan L pe ce co).getD (j * (1 + L.path) + y) default =
@@ -156,7 +134,6 @@ theorem openPlan_getD (L : Level) (pe ce co : Nat) {j y : Nat} (hj : j < L.t) (h
       congr 1
       simp only [Nat.succ_mul, List.length_cons, List.length_map, List.length_range]
       ring_nf; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - j L y; omega))
-
 theorem openItems_al (p : Params) {P : List PE} : ∀ (its : List Item) (w : WS),
     Al P w.i (planItems p w its).1 → ∀ o ∈ openItems p w its, Al P o.i0 (openPlan o.L o.pe o.ce o.co)
   | [], _, _, o, ho => by simp [openItems] at ho
@@ -173,7 +150,6 @@ theorem openItems_al (p : Params) {P : List PE} : ∀ (its : List Item) (w : WS)
           simpa [planItem, hf] using h1
       | _ => simp [openItem] at ho
     · exact openItems_al p its _ h2 o ho
-
 /-- Every opening sits in the plan at its first entry. -/
 theorem opens_al (p : Params) {o : OpenInfo} (ho : o ∈ opens p) : Al (plan p) o.i0 (openPlan o.L o.pe o.ce o.co) := by
   refine openItems_al p (schedule p) w0 ⟨by simp [w0, plan_length, planAll], fun x hx => ?_⟩ o ho
@@ -181,7 +157,6 @@ theorem opens_al (p : Params) {o : OpenInfo} (ho : o ∈ opens p) : Al (plan p) 
   simp only [plan, planAll, List.getD_eq_getElem?_getD]
   rw [show 2 + x = x + 1 + 1 by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
   simp
-
 theorem opens_i0 (p : Params) {o : OpenInfo} (ho : o ∈ opens p) : 2 ≤ o.i0 := by
   suffices h : ∀ (its : List Item) (w : WS), 2 ≤ w.i → ∀ o ∈ openItems p w its, 2 ≤ o.i0 from
     h _ _ (by simp [w0]) o ho
@@ -199,13 +174,10 @@ theorem opens_i0 (p : Params) {o : OpenInfo} (ho : o ∈ opens p) : 2 ≤ o.i0 :
         · simp only [openItem, hf, List.mem_singleton] at ho; subst ho; exact hw
       | _ => simp [openItem] at ho
     · exact ih _ (by rw [planItem_i]; (clear * - hw; omega)) o ho
-
 /-- The lane offset of slot `y` (`0` the leaf, `1 + lvl` the nodes) from its position's leaf. -/
 def slotOff (L : Level) (y : Nat) : Nat := if y = 0 then 0 else 5 + L.row / 8 + 13 * (y - 1)
-
 /-- The lanes of one position of an opening. -/
 def posStride (L : Level) : Nat := 5 + L.row / 8 + 13 * L.path
-
 /-- **The lanes inside an opening are affine.** -/
 theorem eLane_open {p : Params} (hS : StreamOk p) {o : OpenInfo} (ho : o ∈ opens p) {j y : Nat}
     (hj : j < o.L.t) (hy : y ≤ o.L.path) :
@@ -228,7 +200,6 @@ theorem eLane_open {p : Params} (hS : StreamOk p) {o : OpenInfo} (ho : o ∈ ope
     have e := entry 0 (by (clear * - hj; omega)) 0 (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - o; omega)))
     simp only [Nat.zero_mul, Nat.add_zero, ite_true] at e
     rw [e] at this; exact this
-  -- within a position
   have within : ∀ j' < o.L.t, ∀ y' ≤ o.L.path, eLane p (o.i0 + j' * (1 + o.L.path) + y') =
       eLane p (o.i0 + j' * (1 + o.L.path)) + slotOff o.L y' := by
     intro j' hj' y'
@@ -259,18 +230,11 @@ theorem eLane_open {p : Params} (hS : StreamOk p) {o : OpenInfo} (ho : o ∈ ope
         have : 13 * o.L.path = 13 * (o.L.path - 1) + 13 := by (clear * - hstep h; omega)
         rw [Nat.add_mul, this]; ring_nf
   rw [within j hj y hy, leaf j hj]
-
 end Lvm.QLink
 end
--- ===== end of `LvmQLinkPlan` =====
-
--- ===== merged from `LvmQLinkGadgets` (GOLF module merge: `LvmQLinkGadgets.lean` is now a stub importing `LvmQLinkSound`) =====
 section
--- New for lvm (WP-11b-QL): Q_link's LoopIR gadgets, written with LvmQBuild.
-
 /-!
 # Q_link's gadgets
-
 * **`checkLoop dims gate chks`**: one loop block; per iteration and per check `⟨A, B, k, k'⟩` (affine
   `K` operands) a `lin` row `A + k·B + k'` and an `assert0` of it under `gate`. `checkLoop_spec`: when
   the gate is `1`, `A = k·B + k'` at every iteration (characteristic 2). Length lanes (`A = len`:
@@ -283,25 +247,18 @@ section
 * **`split`**: a family of `n` iterations as loops of `2^a` iterations at the binary digits of `n`
   (`chunks`); `split_cover`: every `k < n` lies in one chunk.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Loop.Build
-
 open Lvm.Loop
-
 /-! ## Chunks -/
-
 /-- The binary chunks of `[s, s + rem)`: `(start, log size)`, largest first (greedy, at most
 `fuel` of them). -/
 def chunksG : Nat → Nat → Nat → List (Nat × Nat)
   | 0, _, _ => []
   | fuel + 1, s, rem => if rem = 0 then [] else
       (s, rem.log2) :: chunksG fuel (s + 2 ^ rem.log2) (rem - 2 ^ rem.log2)
-
 /-- The chunks of `[0, n)`: one per binary digit of `n`. -/
 def chunks (n : Nat) : List (Nat × Nat) := chunksG n 0 n
-
 theorem chunksG_cover : ∀ (fuel s rem k : Nat), rem ≤ fuel → s ≤ k → k < s + rem →
     ∃ c ∈ chunksG fuel s rem, c.1 ≤ k ∧ k < c.1 + 2 ^ c.2
   | 0, _, _, _, h, h1, h2 => by omega
@@ -315,15 +272,11 @@ theorem chunksG_cover : ∀ (fuel s rem k : Nat), rem ≤ fuel → s ≤ k → k
       obtain ⟨c, hc, hc1, hc2⟩ := chunksG_cover fuel (s + 2 ^ rem.log2) (rem - 2 ^ rem.log2) k (by (clear * - h hle hpos; omega))
         (by (clear * - hk; omega)) (by (clear * - h2 hle; omega))
       exact ⟨c, by simp [hc], hc1, hc2⟩
-
 /-- **Every `k < n` lies in a chunk.** -/
 theorem chunks_cover {n k : Nat} (hk : k < n) : ∃ c ∈ chunks n, c.1 ≤ k ∧ k < c.1 + 2 ^ c.2 :=
   chunksG_cover n 0 n k le_rfl (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - k; omega))) (by (clear * - k n hk; omega))
-
 /-! ## Check loops -/
-
 /-! ## The table-driven lane checks (QLT) -/
-
 /-- The template of the QLT loop: per iteration `k`, from the table cells `qt + 3k + {0, 1, 2}`
 (`α = g^e₁`, `β = g^e₂`, `v`): the addresses `g^l·α` (`l = 1…4`) and `g^l·β` (`l = 1…3`), nine
 `readd`s (region `[lo, lo + 2^m)`), and the checks `mem[e₁] = v`, `mem[e₁ + 1 + l] = mem[e₂ + l]`. -/
@@ -344,21 +297,17 @@ def qltTpl (qt lo m : Nat) (gate : Cell) : List LRow :=
    ⟨.lin 1 0, .K, [.cur 9, .cur 13]⟩, ⟨.assert0, .K, [.cur 20, gate.opd]⟩,
    ⟨.lin 1 0, .K, [.cur 10, .cur 14]⟩, ⟨.assert0, .K, [.cur 22, gate.opd]⟩,
    ⟨.lin 1 0, .K, [.cur 11, .cur 15]⟩, ⟨.assert0, .K, [.cur 24, gate.opd]⟩]
-
 /-- **The QLT loop** over `2^a` table entries. -/
 def qltLoop (a qt lo m : Nat) (gate : Cell) : BM Unit := do
   let _ ← loop [a] (qltTpl qt lo m gate)
   pure ()
-
 theorem unflat_one' {a jf : Nat} (h : jf < 2 ^ [a].sum) : unflat [a] jf = [jf] := by
   simp only [List.sum_cons, List.sum_nil, Nat.add_zero] at h
   simp [unflat, Nat.mod_eq_of_lt h]
-
 theorem gpow_scale (l x : Nat) : gpow x + (gpow l + 1) * gpow x + 0 = gpow (x + l) := by
   rw [gpow_add, add_zero]
   have : gpow x + (gpow l + 1) * gpow x = gpow l * gpow x + (gpow x + gpow x) := by ring
   rw [this, FK.add_self, add_zero, mul_comm]
-
 /-- A loop `readd` whose address operand holds `g^e` reads cell `e`. -/
 theorem lreadd_spec {c : Ctx} {M : Mem} {o : LoopOut} {jf t lo m : Nat} {args : List Opd}
     (hr : o.tpl.getD t default = ⟨.readd lo m, .K, args⟩) (h : LRel c M o jf t) {N e : Nat}
@@ -369,7 +318,6 @@ theorem lreadd_spec {c : Ctx} {M : Mem} {o : LoopOut} {jf t lo m : Nat} {args : 
   have := hinj e' e (by (clear * - hN he'; omega)) he hx
   subst this
   exact hres
-
 /-- **The QLT loop's checks**: at every iteration whose table entry holds `α = g^e₁`, `β = g^e₂`
 (addresses below `N`, `g`-powers injective below `N`), when the gate is `1`:
 `mem[e₁] = v` and `mem[e₁ + 1 + l] = mem[e₂ + l]` for `l < 4`. -/
@@ -385,14 +333,12 @@ theorem qltLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {a qt lo m : Nat} {g : Nat}
   have hR := fun t (ht : t < 26) => loop_rel h.1 hj (t := t) (by simp [qltTpl]; (clear * - ht; omega))
   have hS := fun t (ht : t < 26) => loop_assert hA.1 hj (t := t) (by simp [qltTpl]; (clear * - ht; omega))
   have hu : unflat o.dims jf = [jf] := unflat_one' hj
-  -- the operand values
   have vα : (Opd.abs ⟨.K, qt, [3]⟩).val M o jf = FE.ofK (gpow e₁) := by
     rw [Opd.val_absK, hu]; simp only [dot, Nat.add_zero]; rw [hα]
   have vβ : (Opd.abs ⟨.K, qt + 1, [3]⟩).val M o jf = FE.ofK (gpow e₂) := by
     rw [Opd.val_absK, hu]; simp only [dot, Nat.add_zero]; rw [hβ]
   have vv : (Opd.abs ⟨.K, qt + 2, [3]⟩).val M o jf = FE.ofK (M.k (qt + 2 + 3 * jf)) := by
     rw [Opd.val_absK, hu]; simp only [dot, Nat.add_zero]
-  -- the addresses g^l·α, g^l·β
   have hadr : ∀ (t l e : Nat) (x : Opd), o.tpl.getD t default = ⟨.lin (gpow l + 1) 0, .K, [x, x]⟩ →
       x.val M o jf = FE.ofK (gpow e) → t < 26 → (o.cell t jf).val M = FE.ofK (gpow (e + l)) := by
     intro t l e x hr hx ht
@@ -406,7 +352,6 @@ theorem qltLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {a qt lo m : Nat} {g : Nat}
   have b1 := hadr 4 1 e₂ _ rfl vβ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
   have b2 := hadr 5 2 e₂ _ rfl vβ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
   have b3 := hadr 6 3 e₂ _ rfl vβ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-  -- the reads
   have hrd : ∀ (t : Nat) (x : Opd) (e : Nat), o.tpl.getD t default = ⟨.readd lo m, .K, [x]⟩ →
       x.val M o jf = FE.ofK (gpow e) → e < N → t < 26 → (o.cell t jf).val M = FE.ofK (M.k e) := by
     intro t x e hr hx he ht
@@ -420,7 +365,6 @@ theorem qltLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {a qt lo m : Nat} {g : Nat}
   have s1 := hrd 13 (.cur 4) (e₂ + 1) rfl (by rw [Opd.val_cur _ _ hj]; exact b1) (by (clear * - he₂; omega)) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
   have s2 := hrd 14 (.cur 5) (e₂ + 2) rfl (by rw [Opd.val_cur _ _ hj]; exact b2) (by (clear * - he₂; omega)) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
   have s3 := hrd 15 (.cur 6) (e₂ + 3) rfl (by rw [Opd.val_cur _ _ hj]; exact b3) (by (clear * - he₂; omega)) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-  -- the checks
   have hchk : ∀ (t : Nat) (x y : Opd) (X Y : FK), o.tpl.getD t default = ⟨.lin 1 0, .K, [x, y]⟩ →
       o.tpl.getD (t + 1) default = ⟨.assert0, .K, [.cur t, (kc g).opd]⟩ →
       x.val M o jf = FE.ofK X → y.val M o jf = FE.ofK Y → t + 1 < 26 → X = Y := by
@@ -443,12 +387,9 @@ theorem qltLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {a qt lo m : Nat} {g : Nat}
       (by rw [Opd.val_cur _ _ hj]; exact s2) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
   · exact hchk 24 (.cur 11) (.cur 15) _ _ rfl rfl (by rw [Opd.val_cur _ _ hj]; exact r4)
       (by rw [Opd.val_cur _ _ hj]; exact s3) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-
 /-! ## Node queries -/
-
 /-- A `K` word with the bits of `n` (not the field's `n`!). -/
 def kOf (n : Nat) : FK := ⟨n.toUInt64⟩
-
 /-- The rows of one lane `l` of a node check (rows `2 + 4l …`): `S = L + R`, `c = β·S + L`,
 `d = c + P`, `z·d = 0`. -/
 def nodeLane (L R P : Nat) (s : List Nat) (β g : Opd) (l : Nat) : List LRow :=
@@ -456,7 +397,6 @@ def nodeLane (L R P : Nat) (s : List Nat) (β g : Opd) (l : Nat) : List LRow :=
    ⟨.muladd, .K, [β, .cur (2 + 4 * l), .abs ⟨.K, L + l, s⟩]⟩,
    ⟨.lin 1 0, .K, [.cur (3 + 4 * l), .abs ⟨.K, P + l, s⟩]⟩,
    ⟨.assert0, .K, [.cur (4 + 4 * l), g]⟩]
-
 /-- **The node template**: the length lane `len` is 64, and on each of the four lanes the previous
 answer `P` is the half (`L` or `R`) the bit `β` selects; `z` gates every assertion. Lane operands move
 with strides `s`, the bit with `sb`, the gate with `sz`. -/
@@ -465,19 +405,15 @@ def nodeTpl (len L R P : Nat) (s : List Nat) (bt : Nat) (sb : List Nat) (z : Nat
   let g : Opd := .abs ⟨.K, z, sz⟩
   [⟨.lin 0 (kOf 64), .K, [.abs ⟨.K, len, s⟩, .abs ⟨.K, len, s⟩]⟩, ⟨.assert0, .K, [.cur 0, g]⟩] ++
     nodeLane L R P s β g 0 ++ nodeLane L R P s β g 1 ++ nodeLane L R P s β g 2 ++ nodeLane L R P s β g 3
-
 def nodeLoop (dims : List Nat) (len L R P : Nat) (s : List Nat) (bt : Nat) (sb : List Nat) (z : Nat)
     (sz : List Nat) : BM Unit := do
   let _ ← loop dims (nodeTpl len L R P s bt sb z sz)
   pure ()
-
 theorem char2_eq {a b : FK} (h : a + b = 0) : a = b := by
   have := congrArg (· + b) h; simpa [add_assoc, FK.add_self] using this
-
 /-- The value of an `assert0` row's gated check: `z·d = 0`, `z = 1` gives `d = 0`. -/
 theorem gate_one {z d : FK} (h : FE.ofK z * FE.ofK d = 0) (hz : z = 1) : d = 0 := by
   rw [hz, ofK_one, one_mul, ← ofK_zero] at h; exact ofK_inj h
-
 /-- **A node check**: with the gate `1` and the bit a bit, the length lane is 64 and each lane of the
 previous answer is the selected half's. -/
 theorem nodeLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {len L R P bt z : Nat}
@@ -496,7 +432,6 @@ theorem nodeLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {len L R P
   have vK : ∀ (b : Nat) (st : List Nat), (Opd.abs ⟨.K, b, st⟩).val M (loop dims (nodeTpl len L R P s bt sb z sz) p).1 jf = FE.ofK (M.k (b + dot st (unflat dims jf))) :=
     fun b st => by rw [Opd.val_absK, hd]
   have vc : ∀ t, (Opd.cur t).val M (loop dims (nodeTpl len L R P s bt sb z sz) p).1 jf = ((loop dims (nodeTpl len L R P s bt sb z sz) p).1.cell t jf).val M := fun t => Opd.val_cur _ _ hjf t
-  -- a gated zero
   have hzero : ∀ t, t + 1 < 18 → (loop dims (nodeTpl len L R P s bt sb z sz) p).1.tpl.getD (t + 1) default = ⟨.assert0, .K, [.cur t, .abs ⟨.K, z, sz⟩]⟩ →
       ∀ X : FK, ((loop dims (nodeTpl len L R P s bt sb z sz) p).1.cell t jf).val M = FE.ofK X → X = 0 := by
     intro t ht hr X hX
@@ -530,16 +465,13 @@ theorem nodeLoop_spec {c : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {len L R P
       generalize M.k (L + l + dot s (unflat dims jf)) = a
       have : a + M.k (R + l + dot s (unflat dims jf)) + a = M.k (R + l + dot s (unflat dims jf)) + (a + a) := by ring
       rw [this, FK.add_self, add_zero]
-
 /-! ## Cap checks -/
-
 /-- The address chain's rows for bits `1 … c − 1`: per bit `z` (rows `2z + 1`, `2z + 2`)
 `u = (G + 1)·acc`, `acc' = β_z·u + acc` with `G = g^(4 · 2^z)`. -/
 def capChain (bt : Nat) (sb : List Nat) (c : Nat) : List LRow :=
   (List.range (c - 1)).flatMap fun y =>
     [⟨.lin (gpow (4 * 2 ^ (y + 1))) 0, .K, [.cur (2 * (y + 1)), .cur (2 * (y + 1))]⟩,
      ⟨.muladd, .K, [.abs ⟨.K, bt + (y + 1), sb⟩, .cur (2 * (y + 1) + 1), .cur (2 * (y + 1))]⟩]
-
 /-- **The cap template** (per position): the leaf's length lane is the row length; the address
 `α = g^(lo + 4 · Σ_z β_z 2^z)` from the `c` cap bits (row `2c`), `g^l·α`, four `readd`s, and the four
 answer lanes `A + l` equal to them. Lane operands move with `s`, bits with `sb`, the gate with `sz`. -/
@@ -558,15 +490,12 @@ def capTpl (lenL row A lo rlo m : Nat) (s : List Nat) (bt : Nat) (sb : List Nat)
    ⟨.lin 1 0, .K, [.cur (e + 5), .abs ⟨.K, A + 1, s⟩]⟩, ⟨.assert0, .K, [.cur (e + 10), g]⟩,
    ⟨.lin 1 0, .K, [.cur (e + 6), .abs ⟨.K, A + 2, s⟩]⟩, ⟨.assert0, .K, [.cur (e + 12), g]⟩,
    ⟨.lin 1 0, .K, [.cur (e + 7), .abs ⟨.K, A + 3, s⟩]⟩, ⟨.assert0, .K, [.cur (e + 14), g]⟩]
-
 def capLoop (dims : List Nat) (lenL row A lo rlo m : Nat) (s : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat)
     (sz : List Nat) : BM Unit := do
   let _ ← loop dims (capTpl lenL row A lo rlo m s bt sb c z sz)
   pure ()
-
 theorem capChain_length (bt : Nat) (sb : List Nat) (c : Nat) : (capChain bt sb c).length = 2 * (c - 1) := by
   simp [capChain, List.length_flatMap]; ring
-
 theorem capChain_getD (bt : Nat) (sb : List Nat) (c y : Nat) (hy : y + 1 < c) :
     (capChain bt sb c).getD (2 * y) default =
       ⟨.lin (gpow (4 * 2 ^ (y + 1))) 0, .K, [.cur (2 * (y + 1)), .cur (2 * (y + 1))]⟩ ∧
@@ -596,38 +525,31 @@ theorem capChain_getD (bt : Nat) (sb : List Nat) (c y : Nat) (hy : y + 1 < c) :
       simp only [List.cons_append, List.nil_append, List.getD_cons_succ]
       rw [show k + (y + 1) = k + 1 + y by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
       exact this
-
 /-- The number whose bit `y < n` is `1` iff cell `bt + y` (moved by `st` at `J`) holds `1`. -/
 def bitSum (M : Mem) (bt : Nat) (st J : List Nat) (n : Nat) : Nat :=
   ((List.range n).map fun y => if M.k (bt + y + dot st J) = 1 then 2 ^ y else 0).sum
-
 theorem bitSum_succ (M : Mem) (bt : Nat) (st J : List Nat) (n : Nat) :
     bitSum M bt st J (n + 1) = bitSum M bt st J n + (if M.k (bt + n + dot st J) = 1 then 2 ^ n else 0) := by
   simp [bitSum, List.range_succ]
-
 theorem bitSum_lt (M : Mem) (bt : Nat) (st J : List Nat) : ∀ n, bitSum M bt st J n < 2 ^ n
   | 0 => by simp [bitSum]
   | n + 1 => by
     rw [bitSum_succ, Nat.pow_succ]; have := bitSum_lt M bt st J n
     split <;> (clear * - M bt st J n this; omega)
-
 theorem getD_app3 {l₁ l₂ l₃ : List LRow} {i : Nat} :
     (l₁ ++ l₂ ++ l₃).getD (l₁.length + l₂.length + i) default = l₃.getD i default := by
   rw [List.append_assoc, List.getD_append_right _ _ _ _ (by (clear * - l₁ l₂ i; omega)),
     show l₁.length + l₂.length + i - l₁.length = l₂.length + i by (clear * - l₁ l₂ i; omega),
     List.getD_append_right _ _ _ _ (by (clear * - l₂ i; omega)), Nat.add_sub_cancel_left]
-
 theorem getD_app2 {l₁ l₂ l₃ : List LRow} {i : Nat} (hi : i < l₂.length) :
     (l₁ ++ l₂ ++ l₃).getD (l₁.length + i) default = l₂.getD i default := by
   rw [List.append_assoc, List.getD_append_right _ _ _ _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - l₁ i; omega))), Nat.add_sub_cancel_left,
     List.getD_append _ _ _ _ hi]
-
 theorem capTpl_chain (lenL row A lo rlo m : Nat) (s : List Nat) (bt : Nat) (sb : List Nat) (c z : Nat)
     (sz : List Nat) {i : Nat} (hi : i < 2 * (c - 1)) :
     (capTpl lenL row A lo rlo m s bt sb c z sz).getD (3 + i) default = (capChain bt sb c).getD i default := by
   simp only [capTpl]
   exact getD_app2 (l₁ := [_, _, _]) (by rw [capChain_length]; exact hi)
-
 /-- **A cap check**: with the gate `1`, Boolean cap bits and `GInj`, the leaf's length lane is the row
 length and the four answer lanes are the cap node's lanes `lo + 4 · idx + l`, `idx` the bits' number. -/
 theorem capLoop_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row A lo rlo m bt c z : Nat}
@@ -678,7 +600,6 @@ theorem capLoop_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row 
       have e : 2 * c + 1 + i = [(default : LRow), default, default].length + (capChain bt sb c).length + i := by
         simp [capChain_length]; (clear * - hc; omega)
       rw [e]; exact getD_app3
-    -- the address chain
     have chain : ∀ y < c, ((loop dims (capTpl lenL row A lo rlo m s bt sb c z sz) p).1.cell (2 * y + 2) jf).val M =
         FE.ofK (gpow (lo + 4 * bitSum M bt sb J (y + 1))) := by
       intro y
@@ -729,7 +650,6 @@ theorem capLoop_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row 
     have hfour : lo + 4 * idx + 4 ≤ N := by
       have : 4 * idx + 4 ≤ 4 * 2 ^ c := by (clear * - hidx; omega)
       (clear * - hlo hidx; omega)
-    -- g^l·α
     have sc : ∀ i < 3, ((loop dims (capTpl lenL row A lo rlo m s bt sb c z sz) p).1.cell (2 * c + 1 + i) jf).val M = FE.ofK (gpow (lo + 4 * idx + (i + 1))) := by
       intro i hi
       have key : ∀ l, (loop dims (capTpl lenL row A lo rlo m s bt sb c z sz) p).1.tpl.getD (2 * c + 1 + i) default = ⟨.lin (gpow l + 1) 0, .K, [.cur (2 * c), .cur (2 * c)]⟩ →
@@ -748,7 +668,6 @@ theorem capLoop_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row 
       rcases i with _ | i
       · simpa using hα0
       · have := sc i (by (clear * - hi; omega)); rw [show 2 * c + (i + 1) = 2 * c + 1 + i by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), this]
-    -- the reads
     have rd : ∀ i < 4, ((loop dims (capTpl lenL row A lo rlo m s bt sb c z sz) p).1.cell (2 * c + 4 + i) jf).val M = FE.ofK (M.k (lo + 4 * idx + i)) := by
       intro i hi
       have hr : (loop dims (capTpl lenL row A lo rlo m s bt sb c z sz) p).1.tpl.getD (2 * c + 4 + i) default = ⟨.readd rlo m, .K, [.cur (2 * c + i)]⟩ := by
@@ -779,23 +698,15 @@ theorem capLoop_spec {cx : Ctx} {M : Mem} {p : Ptr} {dims : List Nat} {lenL row 
     simp only [List.getD_cons_zero, List.getD_cons_succ, vc, vK, rd l hl, ofK_one, one_mul, ofK_zero, add_zero] at e
     rw [← ofK_add] at e
     exact (char2_eq (hzero _ (by (clear * - hl; omega)) hr2 _ e)).symm
-
 end Lvm.Loop.Build
 end
--- ===== end of `LvmQLinkGadgets` =====
-
--- ===== merged from `LvmQLink` (GOLF module merge: `LvmQLink.lean` is now a stub importing `LvmQLinkSound`) =====
 section
--- New for lvm (WP-11b-QL): the Q_link program (BLUEPRINT §4.6), written with LvmQBuild.
-
 /-!
 # Q_link: the stream is a trace of the schedule
-
 Inputs (`Layout`): the stream lane `j` is the `K` cell `sb + j`; the node flag `fg`; the static
 lane-check table **QLT** (`qt`, three cells per entry: `g^e₁`, `g^e₂`, `v`); the position bits
 (`bb`, per opening a region of `H` cells per position, positions padded to their chunks); the
 positions' BITS fields (`fl`: per position its low and its high field, A20).
-
 Program (`qlink`), few loop blocks (A20: piece count binds):
 0. the **position cells** (`posLoop`, A20): position `g` (all openings' positions in order) is the sum
    of its two BITS fields, `x_g = lo_g + hi_g` (`hi_g = 0` unless the position crosses a lane), the
@@ -808,34 +719,23 @@ Program (`qlink`), few loop blocks (A20: piece count binds):
 3. per opening, per position chunk: **cap loops** (the leaf's length lane; the last answer of the
    path against the cap node read at the address the cap bits give) and, per level chunk, **node
    loops** (the node's length lane; the previous answer in the half the position bit selects).
-
 The soundness theorem is `LvmQLinkSound.qlink_sound`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QLink
-
 open RecursionFast Lvm Lvm.Replay Lvm.Loop Lvm.Loop.Build
-
 /-! ## The sponge padding (WP-8's `PadOk`, `padAt`, `nBlk`, verbatim, `rate = 136`) -/
-
 /-- The number of Keccak-256 blocks of an `L`-byte message. -/
 def nBlk (L : Nat) : Nat := L / 136 + 1
-
 /-- The padding byte at offset `p` of a padded `L`-byte message (WP-8's `padAt`). -/
 def padAt (L p : Nat) : UInt8 :=
   if p = L then (if L % 136 = 136 - 1 then 0x81 else 0x01)
   else if p % 136 = 136 - 1 then 0x80 else 0
-
 /-- **The padding bytes of the stream are pinned** (WP-8's `PadOk` on the stream's bytes). -/
 def PadOkB (B : List UInt8) (L : Nat) : Prop := ∀ q, L ≤ q → q < 136 * nBlk L → B.getD q 0 = padAt L q
-
 /-- Lane `q` of the padding, as a number. -/
 def padLane (L q : Nat) : Nat := ofLE ((List.range 8).map fun b => padAt L (8 * q + b))
-
 /-! ## Layout and static data -/
-
 /-- Where Q_link's inputs are. -/
 structure Layout where
   /-- Stream lane `j` is the `K` cell `sb + j`. -/
@@ -858,14 +758,11 @@ structure Layout where
   /-- The positions loop has `2^pa` iterations. -/
   pa : Nat
   deriving Repr, Inhabited
-
 /-- The positions chunks: the largest power of two, then the rest padded to a power of two. -/
 def pchunks (t : Nat) : List (Nat × Nat) :=
   if t = 2 ^ t.log2 then [(0, t.log2)] else [(0, t.log2), (2 ^ t.log2, (t - 2 ^ t.log2 - 1).log2 + 1)]
-
 /-- The positions an opening's bit region holds (its chunks, padded). -/
 def padT (t : Nat) : Nat := ((pchunks t).map fun c => 2 ^ c.2).sum
-
 /-- The QLT entries `(e₁, e₂, v)`: lanes 0, 1; every FS entry; the padding lanes. -/
 def qltEntries (p : Params) (lay : Layout) : List (Nat × Nat × Nat) :=
   [(lay.sb, lay.sb + 1, lane0C), (lay.sb + 1, lay.sb + 2, lane1C)] ++
@@ -875,31 +772,24 @@ def qltEntries (p : Params) (lay : Layout) : List (Nat × Nat × Nat) :=
   ((List.range (17 * nBlk (hashedLen p) - hashedLen p / 8)).map fun k =>
     let q := hashedLen p / 8 + k
     (lay.sb + q, lay.sb + q + 1, padLane (hashedLen p) q))
-
 /-- The QLT entries padded to `2^aQ` with copies of the first. -/
 def qltPadded (p : Params) (lay : Layout) : List (Nat × Nat × Nat) :=
   qltEntries p lay ++ List.replicate (2 ^ lay.aQ - (qltEntries p lay).length) (lay.sb, lay.sb + 1, lane0C)
-
 /-- The table cells of entries: per entry `g^e₁, g^e₂, v`. -/
 def tblOf : List (Nat × Nat × Nat) → List FK
   | [] => []
   | e :: l => Build.gpow e.1 :: Build.gpow e.2.1 :: kOf e.2.2 :: tblOf l
-
 /-- **The QLT input cells**: per entry `g^e₁, g^e₂, v`. -/
 def qltData (p : Params) (lay : Layout) : List FK := tblOf (qltPadded p lay)
-
 /-! ## The program -/
-
 /-- The step array: `2^K` copies of the gate cell, then `2^K` zeros; returns its first cell. -/
 def stepArr (K : Nat) (g : Cell) : BM Nat := do
   let pt ← getPtr
   let _ ← loop [K] [⟨.lin 0 0, .K, [g.opd, g.opd]⟩]
   let _ ← loop [K] [⟨.lin 1 0, .K, [g.opd, g.opd]⟩]
   pure pt.k
-
 /-- The real positions of chunk `(s, a)` of an opening of `t` positions. -/
 def realCount (t s a : Nat) : Nat := min (2 ^ a) (t - s)
-
 /-- The loops of one opening (`zo` the step array, `bo` the opening's bit region). -/
 def openLoops (p : Params) (lay : Layout) (zo bo : Nat) (o : OpenInfo) : BM Unit := do
   let L := o.L
@@ -917,19 +807,15 @@ def openLoops (p : Params) (lay : Layout) (zo bo : Nat) (o : OpenInfo) : BM Unit
         (bo + L.height * c.1 + d.1) [1, L.height] gz [0, 1])
     pure ())
   pure ()
-
 /-- **The position cells** (A20): `2^a` rows `x_g = lo_g + hi_g`, the low fields from `lo`, the high
 fields from `hi`. -/
 def posLoop (a lo hi : Nat) : BM LoopOut :=
   loop [a] [⟨.lin 1 0, .K, [.abs ⟨.K, lo, [1]⟩, .abs ⟨.K, hi, [1]⟩]⟩]
-
 /-- The index of position `j` of opening `k` among all positions (openings in order). -/
 def posIdx (p : Params) (k j : Nat) : Nat := (((opens p).take k).map fun o => o.L.t).sum + j
-
 /-- The bit region of opening `k` (the openings before it, padded). -/
 def bitBase (p : Params) (lay : Layout) (k : Nat) : Nat :=
   lay.bb + (((opens p).take k).map fun o => padT o.L.t * o.L.height).sum
-
 /-- Q_link after the position cells. -/
 def qlinkCore (p : Params) (lay : Layout) : BM Unit := do
   let zo ← stepArr lay.K (kc lay.fg)
@@ -937,51 +823,35 @@ def qlinkCore (p : Params) (lay : Layout) : BM Unit := do
   let _ ← seqAll ((List.range (opens p).length).map fun k =>
     openLoops p lay zo (bitBase p lay k) ((opens p).getD k default))
   pure ()
-
 /-- **Q_link**: the position cells (at the start pointer's `K` cells), then the checks. -/
 def qlink (p : Params) (lay : Layout) : BM Unit := do
   let _ ← posLoop lay.pa lay.fl (lay.fl + 2 ^ lay.pa)
   qlinkCore p lay
-
 end Lvm.QLink
 end
--- ===== end of `LvmQLink` =====
-
 /-!
 # Q_link is sound: its rows and assertions give `LaneLink` and the padding
-
 `qlink_sound`: in any memory where Q_link's rows hold and its assertions hold (the committed memory
 by `loopir_sound`, or the interpreter's), with the inputs where `Layout` says (`QIn`: the stream lanes,
 the QLT table, the position bits from BITS, the flag `1`), the plan's static checks (`QOk`) and
 `g`-powers injective below the cell counts, the stream meets every lane condition of the schedule
 (`LaneLink`) and its last sponge block is padded (`PadOkB`, WP-8's `PadOk`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QLink
-
 open RecursionFast Lvm Lvm.Replay Lvm.Loop Lvm.Loop.Build
-
 /-! ## Lanes as cells -/
-
 /-- Stream lane `j` as a `K` value. -/
 def laneK (ws : List Word) (j : Nat) : FK := ⟨UInt64.ofBitVec (ws.getD j 0)⟩
-
 theorem laneK_val (ws : List Word) (j : Nat) : (laneK ws j).val.toNat = lw ws j := rfl
-
 theorem lw_of_laneK {ws : List Word} {j j' : Nat} (h : laneK ws j = laneK ws j') : lw ws j = lw ws j' := by
   rw [← laneK_val, h, laneK_val]
-
 theorem kOf_toNat {v : Nat} (hv : v < 2 ^ 64) : (kOf v).val.toNat = v := by
   have : v < 18446744073709551616 := lt_of_lt_of_eq hv (by norm_num)
   simp [kOf, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt this]
-
 theorem lw_of_kOf {ws : List Word} {j v : Nat} (hv : v < 2 ^ 64) (h : laneK ws j = kOf v) : lw ws j = v := by
   rw [← laneK_val, h, kOf_toNat hv]
-
 /-! ## Extracting a gadget's rows from a program -/
-
 theorem seqAll_both {c : Ctx} {M : Mem} {α : Type} :
     ∀ (ms : List (BM α)) (p : Ptr), SegsHold c M p (seqAll ms p).2 → SegsAssert M p (seqAll ms p).2 →
       ∀ m ∈ ms, ∃ q, SegsHold c M q (m q).2 ∧ SegsAssert M q (m q).2
@@ -993,12 +863,9 @@ theorem seqAll_both {c : Ctx} {M : Mem} {α : Type} :
     · exact ⟨p, h.1, hA.1⟩
     · rw [hold_bind] at h; rw [assert_bind] at hA
       exact seqAll_both ms _ h.2.1 hA.2.1 m' hm
-
 /-! ## The step array -/
-
 theorem stepArr_apply (K : Nat) (g : Cell) (p : Ptr) :
     (stepArr K g p).1 = p.k := rfl
-
 theorem stepArr_spec {c : Ctx} {M : Mem} {p : Ptr} {K g : Nat} (h : SegsHold c M p (stepArr K (kc g) p).2) :
     (∀ x < 2 ^ K, M.k (p.k + x) = M.k g) ∧ (∀ x < 2 ^ K, M.k (p.k + 2 ^ K + x) = 0) := by
   simp only [stepArr] at h
@@ -1024,9 +891,7 @@ theorem stepArr_spec {c : Ctx} {M : Mem} {p : Ptr} {K g : Nat} (h : SegsHold c M
       Block.size, Block.lsize, mkLoop] at e
     rw [← ofK_add, FK.add_self] at e
     simpa [Mem.rd, Nat.add_assoc] using ofK_inj e
-
 /-! ## Inputs and static conditions -/
-
 /-- **Where Q_link's inputs are**, and the flag. -/
 structure QIn (p : Params) (lay : Layout) (ws : List Word) (M : Mem) : Prop where
   /-- The node flag is on. -/
@@ -1041,7 +906,6 @@ structure QIn (p : Params) (lay : Layout) (ws : List Word) (M : Mem) : Prop wher
     M.k (bitBase p lay k + ((opens p).getD k default).L.height * j + z) =
       if ansBit p ws (((opens p).getD k default).pe + j / 8) (j % 8 * ((opens p).getD k default).L.height + z)
       then 1 else 0
-
 /-- **Q_link's static conditions** (decided per parameter set and layout). -/
 structure QOk (p : Params) (lay : Layout) : Prop where
   qlen : (qltEntries p lay).length ≤ 2 ^ lay.aQ
@@ -1052,15 +916,12 @@ structure QOk (p : Params) (lay : Layout) : Prop where
     eLane p o.ce + 1 + o.co / 8 + 4 * 2 ^ (o.L.height - o.L.path) ≤ 2 ^ lay.m ∧ o.L.row < 2 ^ 64
   /-- The position cells cover every position. -/
   pos : ((Lvm.QLink.opens p).map fun o => o.L.t).sum ≤ 2 ^ lay.pa
-
 theorem qltPadded_length (p : Params) (lay : Layout) (h : (qltEntries p lay).length ≤ 2 ^ lay.aQ) :
     (qltPadded p lay).length = 2 ^ lay.aQ := by
   simp [qltPadded]; (clear * - p lay h; omega)
-
 theorem tblOf_length : ∀ l : List (Nat × Nat × Nat), (tblOf l).length = 3 * l.length
   | [] => rfl
   | _ :: l => by simp [tblOf, tblOf_length l]; ring
-
 theorem tblOf_getD : ∀ (l : List (Nat × Nat × Nat)) {k : Nat}, k < l.length →
       (tblOf l).getD (3 * k) 0 = Build.gpow (l.getD k (0, 0, 0)).1 ∧
       (tblOf l).getD (3 * k + 1) 0 = Build.gpow (l.getD k (0, 0, 0)).2.1 ∧
@@ -1073,10 +934,8 @@ theorem tblOf_getD : ∀ (l : List (Nat × Nat × Nat)) {k : Nat}, k < l.length 
       show 3 * k + 1 + 1 + 1 + 2 = 3 * k + 2 + 1 + 1 + 1 by ring]
     simp only [tblOf, List.getD_cons_succ, Nat.add_assoc] at this ⊢
     exact this
-
 section
 variable {p : Params} {lay : Layout} {ws : List Word} {c : Ctx} {M : Mem}
-
 /-- **Every QLT entry's checks hold.** -/
 theorem qlt_entry (hQ : QOk p lay) (hin : QIn p lay ws M) {N : Nat} (hinj : GInj N) (hN : c.cells .K ≤ N)
     (hNs : lay.sb + 2 ^ lay.m ≤ N) {pt : Ptr}
@@ -1104,18 +963,14 @@ theorem qlt_entry (hQ : QOk p lay) (hin : QIn p lay ws M) {N : Nat} (hinj : GInj
     t0 (by rw [show lay.qt + 1 + 3 * k = lay.qt + (3 * k + 1) by ring]; exact t1)
   rw [show lay.qt + 2 + 3 * k = lay.qt + (3 * k + 2) by ring, t2] at this
   exact this
-
 end
-
 /-! ## Openings -/
-
 theorem unflat_two' {dc dx c y : Nat} (hc : c < 2 ^ dc) (hy : y < 2 ^ dx) :
     unflat [dc, dx] (c + 2 ^ dc * y) = [c, y] := by
   have hm : (c + 2 ^ dc * y) % 2 ^ dc = c := by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc]
   have hdv : (c + 2 ^ dc * y) / 2 ^ dc = y := by
     rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hc, Nat.zero_add]
   simp [unflat, hm, hdv, Nat.mod_eq_of_lt hy]
-
 theorem pchunks_cover {t j : Nat} (hj : j < t) :
     ∃ c ∈ pchunks t, c.1 ≤ j ∧ j - c.1 < realCount t c.1 c.2 ∧ j - c.1 < 2 ^ c.2 := by
   have ht : t ≠ 0 := by (clear * - t j hj; omega)
@@ -1129,18 +984,14 @@ theorem pchunks_cover {t j : Nat} (hj : j < t) :
     · exact ⟨(0, t.log2), by simp, by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - t j; omega)), by simp; (clear * - hj hj2; omega), by simp; omega⟩
     · have h3 := @Nat.lt_log2_self (t - 2 ^ t.log2 - 1)
       refine ⟨(2 ^ t.log2, (t - 2 ^ t.log2 - 1).log2 + 1), by simp, by simp; (clear * - hj2; omega), ?_, ?_⟩ <;> simp <;> (clear * - hj h1 hj2 h3; omega)
-
 theorem realCount_le (t s a : Nat) : realCount t s a ≤ 2 ^ a := Nat.min_le_left _ _
-
 theorem bitSum_congr (M : Mem) (bt bt' : Nat) (st st' J J' : List Nat) (n : Nat)
     (h : ∀ y < n, bt + y + Loop.dot st J = bt' + y + Loop.dot st' J') : bitSum M bt st J n = bitSum M bt' st' J' n := by
   simp only [bitSum]
   congr 1
   exact List.map_congr_left fun y hy => by rw [h y (by simpa using hy)]
-
 section
 variable {p : Params} {lay : Layout} {ws : List Word} {c : Ctx} {M : Mem}
-
 /-- **An opening's checks hold at every position.** -/
 theorem open_facts (hQ : QOk p lay) (hin : QIn p lay ws M) {N : Nat} (hinj : GInj N) (hN : c.cells .K ≤ N)
     (hNs : lay.sb + 2 ^ lay.m ≤ N) {zo : Nat} (hz : ∀ x < 2 ^ lay.K, M.k (zo + x) = 1)
@@ -1182,7 +1033,6 @@ theorem open_facts (hQ : QOk p lay) (hin : QIn p lay ws M) {N : Nat} (hinj : GIn
     rw [← Nat.mul_add, ← hjs]
   have hSj : posStride o.L * j = posStride o.L * cc.1 + posStride o.L * (j - cc.1) := by
     rw [← Nat.mul_add, ← hjs]
-  -- the cap loop
   have hc' := capLoop_spec h1.1 hA1.1 (jf := j - cc.1) (by simpa using hc3) (by (clear * - hph; omega))
     (by simp only [unflat_one' (show j - cc.1 < 2 ^ [cc.2].sum by simpa using hc3), Loop.dot, Nat.add_zero, Nat.one_mul]
         exact hgate _ hc2)
@@ -1240,33 +1090,25 @@ theorem open_facts (hQ : QOk p lay) (hin : QIn p lay ws M) {N : Nat} (hinj : GIn
         (13 * (lvl - dd.1) + posStride o.L * (j - cc.1)) = (lay.sb + eLane p o.i0 + posStride o.L * j) + slotOff o.L (lvl + 1) + 1 + l := by (clear * - hSj hsl; omega)
     simp only [hbit', e1, e2, e3] at this
     exact this
-
 end
-
 /-! ## The theorem -/
-
 theorem byte_of_lane (ws : List Word) (q b : Nat) (hb : b < 8) :
     (wordsBytes ws).getD (8 * q + b) 0 = ((lw ws q) / 256 ^ b % 256).toUInt8 := by
   rw [← wordByte_eq_getD, wordByte, show (8 * q + b) / 8 = q by (clear * - q b hb; omega), show (8 * q + b) % 8 = b by (clear * - q b hb; omega),
     ← toUInt8_mod]
   rfl
-
 theorem padLane_byte (L q b : Nat) (hb : b < 8) : (padLane L q / 256 ^ b % 256).toUInt8 = padAt L (8 * q + b) := by
   rw [padLane, ofLE_div_mod]
   simp [List.getD_eq_getElem?_getD, hb]
-
 theorem fk01 : ¬ ((0 : FK) = 1) := by decide
-
 theorem posL_succ (p : Params) (ws : List Word) (e s h : Nat) :
     posL p ws e s (h + 1) = posL p ws e s h + (if ansBit p ws e (s + h) then 2 ^ h else 0) := by
   simp [posL, List.range_succ]
-
 theorem posL_lt (p : Params) (ws : List Word) (e s : Nat) : ∀ h, posL p ws e s h < 2 ^ h
   | 0 => by simp [posL]
   | h + 1 => by
     rw [posL_succ, Nat.pow_succ]; have := posL_lt p ws e s h
     split <;> (clear * - p ws e s h this; omega)
-
 theorem bitSum_posL {p : Params} {ws : List Word} {M : Mem} {bt e s n : Nat}
     (hb : ∀ y < n, M.k (bt + y) = if ansBit p ws e (s + y) then 1 else 0) :
     bitSum M bt [] [] n = posL p ws e s n := by
@@ -1276,14 +1118,12 @@ theorem bitSum_posL {p : Params} {ws : List Word} {M : Mem} {bt e s n : Nat}
   intro y hy
   rw [show bt + y + Loop.dot [] [] = bt + y from rfl, hb y (List.mem_range.mp hy)]
   split <;> simp [fk01]
-
 theorem lanes_in {p : Params} (hS : StreamOk p) {i : Nat} (h1 : 1 ≤ i) (hi : i < (plan p).length) :
     eLane p i + 5 + ((plan p).getD i default).len / 8 ≤ hashedLen p / 8 := by
   have e := entry_end p hi
   rw [← hS.2, bOff_eq hS.1 h1 (by (clear * - hi; omega))] at e
   have := streamOk_len hS.1 h1 hi
   (clear * - e this; omega)
-
 /-- An opening entry: its opening, position and slot. -/
 theorem open_pos {p : Params} {i : Nat} (hi : i < (plan p).length)
     (he : ((plan p).getD i default).k.isOpen = true) :
@@ -1304,12 +1144,8 @@ theorem open_pos {p : Params} {i : Nat} (hi : i < (plan p).length)
   refine ⟨k, hk, o, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some, hko],
     (i - o.i0) / (1 + o.L.path), (i - o.i0) % (1 + o.L.path), hjt, Nat.mod_lt _ hP, by (clear * - h1 hx; omega), ?_⟩
   rw [h3, e]
-
 section
 variable {p : Params} {lay : Layout} {ws : List Word} {c : Ctx} {M : Mem}
-
--- B1-IX: the typed schedule's concrete prefix (`LvmSchedule.phases`) makes the unifier unfold `opens p` to its
--- items; nothing here needs it unfolded
 attribute [local irreducible] Lvm.schedule in
 /-- Q_link's checks after the position cells. -/
 theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M) (hws : 2 ^ lay.m ≤ ws.length)
@@ -1336,7 +1172,6 @@ theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M
     obtain ⟨q, hq1, hq2⟩ := seqAll_both _ _ h3.1 hA3.1 _ (List.mem_map_of_mem (List.mem_range.mpr hk))
     subst hko
     exact ⟨q, hq1, hq2⟩
-  -- stream lanes
   have hT := hQ.hT
   have hL8 : hashedLen p % 8 = 0 := by
     have := bOff_mod hS.1 (plan p).length (by have := plan_length_ge p; (clear * - this; omega)) le_rfl
@@ -1345,7 +1180,6 @@ theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M
     fun a b ha hb e => lw_of_laneK (by rw [← hin.stream a ha, ← hin.stream b hb, e])
   have LV : ∀ a v, a < 2 ^ lay.m → v < 2 ^ 64 → M.k (lay.sb + a) = kOf v → lw ws a = v :=
     fun a v ha hv e => lw_of_kOf hv (by rw [← hin.stream a ha, e])
-  -- FS entries are QLT entries
   have FSM : ∀ i, i < (plan p).length → ∀ st, ((plan p).getD i default).k = .fs st →
       (lay.sb + eLane p i, lay.sb + ansLane p st, ((plan p).getD i default).len) ∈ qltEntries p lay := by
     intro i hi st hk
@@ -1356,7 +1190,6 @@ theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M
     rw [List.mem_filterMap]
     exact ⟨((plan p)[i], i), List.mem_zipIdx_iff_getElem?.mpr (by simp [List.getElem?_eq_getElem hi]),
       by simp only [hk]⟩
-  -- opening entries
   have OE : ∀ i, i < (plan p).length → ((plan p).getD i default).k.isOpen = true →
       ∃ k o jj y, k < (opens p).length ∧ (opens p).getD k default = o ∧ jj < o.L.t ∧ y < 1 + o.L.path ∧
         (plan p).getD i default = (if y = 0 then ⟨.leaf, o.L.row⟩ else ⟨.node o.pe o.L.height jj (y - 1)
@@ -1441,7 +1274,6 @@ theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M
           (o.L.height - o.L.path) + l) = lay.sb + (eLane p o.ce + 1 + o.co / 8) +
           4 * posL p ws (o.pe + jj / 8) (jj % 8 * o.L.height + o.L.path) (o.L.height - o.L.path) + l by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
       exact e
-  -- the constant lanes
   have m0 : (lay.sb, lay.sb + 1, lane0C) ∈ qltEntries p lay :=
     List.mem_append_left _ (List.mem_append_left _ (by simp))
   have m1 : (lay.sb + 1, lay.sb + 2, lane1C) ∈ qltEntries p lay :=
@@ -1510,7 +1342,6 @@ theorem qlinkCore_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M
     rw [show 8 * (q / 8) + q % 8 = q by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - q; omega)), hv, padLane_byte _ _ _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - q; omega))),
       show 8 * (q / 8) + q % 8 = q by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - q; omega))] at hb
     exact hb
-
 /-- **Q_link is sound**: its rows and assertions, with its inputs where the layout says, make the
 stream meet every lane condition of the schedule, and pin the trace sponge's padding. -/
 theorem qlink_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M) (hws : 2 ^ lay.m ≤ ws.length)
@@ -1520,9 +1351,7 @@ theorem qlink_sound (hS : StreamOk p) (hQ : QOk p lay) (hin : QIn p lay ws M) (h
   simp only [qlink] at h hA
   rw [hold_bind] at h; rw [assert_bind] at hA
   exact qlinkCore_sound hS hQ hin hws hinj hN hNs h.2 hA.2
-
 /-! ## The position cells (A20) -/
-
 theorem posLoop_spec {pt : Ptr} {a lo hi : Nat} (h : SegsHold c M pt (posLoop a lo hi pt).2) :
     ∀ g < 2 ^ a, M.k (pt.k + g) = M.k (lo + g) + M.k (hi + g) := by
   intro g hg
@@ -1534,11 +1363,9 @@ theorem posLoop_spec {pt : Ptr} {a lo hi : Nat} (h : SegsHold c M pt (posLoop a 
     Loop.dot] at e
   rw [← ofK_add] at e
   simpa [Mem.rd] using ofK_inj e
-
 theorem sum_take_add_lt (l : List Nat) {k : Nat} (hk : k < l.length) : (l.take k).sum + l[k] ≤ l.sum := by
   conv_rhs => rw [← List.take_append_drop k l, List.sum_append, List.drop_eq_getElem_cons hk, List.sum_cons]
   (clear * - k l hk; omega)
-
 theorem posIdx_lt (hQ : QOk p lay) {k j : Nat} (hk : k < (opens p).length)
     (hj : j < ((opens p).getD k default).L.t) : posIdx p k j < 2 ^ lay.pa := by
   have := sum_take_add_lt ((opens p).map fun o => o.L.t) (k := k) (by simpa using hk)
@@ -1547,7 +1374,6 @@ theorem posIdx_lt (hQ : QOk p lay) {k j : Nat} (hk : k < (opens p).length)
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some] at hj
   have := hQ.pos
   simp only [posIdx]; omega
-
 /-- **The position cells** (A20): where Q_link's rows hold, the cell `pt.k + posIdx p k j` (position `j`
 of opening `k`) is the sum of the position's two BITS fields. -/
 theorem qlink_pos (hQ : QOk p lay) {pt : Ptr} (h : SegsHold c M pt (qlink p lay pt).2) {k j : Nat}
@@ -1556,7 +1382,5 @@ theorem qlink_pos (hQ : QOk p lay) {pt : Ptr} (h : SegsHold c M pt (qlink p lay 
   simp only [qlink] at h
   rw [hold_bind] at h
   exact posLoop_spec h.1 _ (posIdx_lt hQ hk hj)
-
 end
-
 end Lvm.QLink

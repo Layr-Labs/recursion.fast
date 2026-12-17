@@ -1,18 +1,12 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Spine/KeccakZero.lean` (formal rev 40f877dc) as `LvmSpineKeccakZero` for lvm (WP-2).
 /-
   LeanVM.Protocol.Spine.KeccakZero
-
   The Keccak predicate along the table sumcheck's point: the multilinear zero test of the
   difference between the region's committed states after twelve rounds and the first twelve rounds
   of its input states, with the high coordinates bound first.
 -/
-
-
 import LvmSpineInstance
-
 /-!
 # The Keccak predicate along a point
-
 `M3Holds` asks of the Keccak region (`KeccakRegion.Holds`) that at every step `x` the state in
 slots `25 … 49` is the first twelve rounds of the state in slots `0 … 24`. The protocol does not
 check this with challenges of its own: the Keccak reduction's first claim compares the two at the
@@ -21,7 +15,6 @@ carried through the table sumcheck as a zero test that the sumcheck's challenges
 coordinate at a time, and after the table sumcheck it is the predicate at `inst`
 (`KeccakRegion.HoldsOn`): for every lane, the multilinear extension of the difference
 (`KeccakRegion.delta`) over the steps vanishes at `inst`.
-
 The table sumcheck binds the variables highest first (its point is its challenges reversed), so
 the zero test binds the *high* coordinates first: `ZeroOnHi δ acc n` says the extension of `δ` on
 `n` bits, its last `|acc|` coordinates bound to `acc`, vanishes on the whole remaining cube
@@ -30,35 +23,26 @@ the zero test binds the *high* coordinates first: `ZeroOnHi δ acc n` says the e
 fresh coordinate keeps a failing test failing except at one value at most
 (`card_zeroOnHi_cons_le`), the escape the table sumcheck's rounds absorb within their own
 `3/|E|`.
-
 Written from the specification (the Keccak reduction's first claim, `verify_keccak` in
 `crates/verifier/src/keccak.rs:247-263` at leanVM `40f877dc`); nothing here transcribes Rust.
 -/
-
 namespace LeanVM.Protocol
-
 open LeanVM.Parameters LeanVM.Semantics
-
 section
-
 namespace KeccakZero
-
 /-- The equality weight of the bits of `w` against the point `acc`: bit `i` of `w` weighs
 `acc[i]` when set and `1 - acc[i]` when not. -/
 def eqAt : List E → ℕ → E
   | [], _ => 1
   | a :: acc, w => (if w % 2 = 1 then a else 1 - a) * eqAt acc (w / 2)
-
 /-- The table `δ` on `n` bits with its high `|acc|` coordinates bound to `acc`, at the index `v`
 of the low coordinates. -/
 def foldHi (δ : ℕ → E) (n : ℕ) (acc : List E) (v : ℕ) : E :=
   ∑ w ∈ Finset.range (2 ^ acc.length), eqAt acc w * δ (v + 2 ^ (n - acc.length) * w)
-
 /-- The multilinear extension of `δ` on `n` bits, its high coordinates bound to `acc`, vanishes on
 the remaining cube. -/
 def ZeroOnHi (δ : ℕ → E) (acc : List E) (n : ℕ) : Prop :=
   ∀ v < 2 ^ (n - acc.length), foldHi δ n acc v = 0
-
 /-- A sum over `2 N` indices, by pairs. -/
 theorem sum_range_two_mul (f : ℕ → E) (N : ℕ) :
     ∑ w ∈ Finset.range (2 * N), f w = ∑ w ∈ Finset.range N, (f (2 * w) + f (2 * w + 1)) := by
@@ -67,11 +51,9 @@ theorem sum_range_two_mul (f : ℕ → E) (N : ℕ) :
   | succ N ih =>
     rw [show 2 * (N + 1) = 2 * N + 1 + 1 by ring, Finset.sum_range_succ, Finset.sum_range_succ,
       ih, Finset.sum_range_succ, add_assoc]
-
 /-- Nothing bound: the table itself. -/
 theorem foldHi_nil (δ : ℕ → E) (n v : ℕ) : foldHi δ n [] v = δ v := by
   simp [foldHi, eqAt]
-
 /-- Binding one more coordinate, the next lower one. -/
 theorem foldHi_cons (δ : ℕ → E) {n : ℕ} (c : E) {acc : List E} (h : acc.length < n) (v : ℕ) :
     foldHi δ n (c :: acc) v =
@@ -94,11 +76,9 @@ theorem foldHi_cons (δ : ℕ → E) {n : ℕ} (c : E) {acc : List E} (h : acc.l
     rw [pow_succ]; ring
   rw [e0, e1, i0, i1]
   ring
-
 /-- Nothing bound: the table vanishes on the cube. -/
 theorem zeroOnHi_nil (δ : ℕ → E) (n : ℕ) : ZeroOnHi δ [] n ↔ ∀ v < 2 ^ n, δ v = 0 := by
   simp [ZeroOnHi, foldHi_nil]
-
 /-- Everything bound: the extension vanishes at the point. -/
 theorem zeroOnHi_full (δ : ℕ → E) {acc : List E} {n : ℕ} (h : acc.length = n) :
     ZeroOnHi δ acc n ↔ ∑ w ∈ Finset.range (2 ^ n), eqAt acc w * δ w = 0 := by
@@ -110,7 +90,6 @@ theorem zeroOnHi_full (δ : ℕ → E) {acc : List E} {n : ℕ} (h : acc.length 
   · intro hz v hv
     obtain rfl : v = 0 := by (clear * - hv; omega)
     simpa using hz
-
 /-- A table that vanishes on the cube passes the test at every point. -/
 theorem zeroOnHi_of_zero (δ : ℕ → E) {n : ℕ} (hδ : ∀ v < 2 ^ n, δ v = 0) (acc : List E)
     (hacc : acc.length ≤ n) : ZeroOnHi δ acc n := by
@@ -124,7 +103,6 @@ theorem zeroOnHi_of_zero (δ : ℕ → E) {n : ℕ} (hδ : ∀ v < 2 ^ n, δ v =
       _ ≤ 2 ^ (n - acc.length) * 2 ^ acc.length := Nat.mul_le_mul_left _ hw'
       _ = 2 ^ n := by rw [← pow_add, Nat.sub_add_cancel hacc]
   rw [hδ _ hlt, mul_zero]
-
 /-- **The escape**: a failing test passes after a fresh coordinate at one value at most. -/
 theorem card_zeroOnHi_cons_le (δ : ℕ → E) {n : ℕ} {acc : List E} (hacc : acc.length < n)
     (hne : ¬ ZeroOnHi δ acc n) : Nat.card {c : E // ZeroOnHi δ (c :: acc) n} ≤ 1 := by
@@ -160,7 +138,6 @@ theorem card_zeroOnHi_cons_le (δ : ℕ → E) {n : ℕ} {acc : List E} (hacc : 
     rcases hAB with h' | h'
     · exact h' hA
     · exact h' (hBA.trans hA)
-
 /-- The escape for a family of tests: if one fails, all pass after a fresh coordinate at one
 value at most. -/
 theorem card_forall_zeroOnHi_cons_le {ι : Type} (δ : ι → ℕ → E) {n : ℕ} {acc : List E}
@@ -174,29 +151,21 @@ theorem card_forall_zeroOnHi_cons_le {ι : Type} (δ : ι → ℕ → E) {n : �
     (Set.toFinite {c : E | ZeroOnHi (δ i) (c :: acc) n}) ?_
   intro c hc
   exact hc i
-
 end KeccakZero
-
 open KeccakZero
-
 /-! ## The Keccak region along a point -/
-
 namespace KeccakRegion
-
 variable {S : Shape} (r : KeccakRegion S)
-
 /-- Lane `l` of the difference at step `x`: lane `l` of the first twelve rounds of the input
 state, minus the committed word in slot `25 + l`; zero past the steps. -/
 def delta (c : Column (r.logSteps + 6)) (l : Fin 25) (x : ℕ) : E :=
   if hx : x < 2 ^ r.logSteps then
     ofK (stateLanes (keccakSegment 0 (r.state c 0 ⟨x, hx⟩)) l) - ofK (r.word c (25 + l) ⟨x, hx⟩)
   else 0
-
 /-- The Keccak predicate along the bound coordinates `acc` (high first): every lane's difference
 passes the zero test. -/
 def HoldsOn (c : Column (r.logSteps + 6)) (acc : List E) : Prop :=
   ∀ l : Fin 25, ZeroOnHi (r.delta c l) acc r.logSteps
-
 /-- With nothing bound, the Keccak predicate along a point is the Keccak predicate. -/
 theorem holdsOn_nil (c : Column (r.logSteps + 6)) : r.HoldsOn c [] ↔ r.Holds c := by
   unfold HoldsOn Holds
@@ -218,36 +187,27 @@ theorem holdsOn_nil (c : Column (r.logSteps + 6)) : r.HoldsOn c [] ↔ r.Holds c
     refine congrArg ofK ?_
     rw [← h ⟨x, hx⟩]
     simp only [state, stateLanes_laneState]
-
 /-- The Keccak predicate passes the test at every point. -/
 theorem holdsOn_of_holds {c : Column (r.logSteps + 6)} (h : r.Holds c) (acc : List E)
     (hacc : acc.length ≤ r.logSteps) : r.HoldsOn c acc := fun l ↦
   zeroOnHi_of_zero _ (((r.holdsOn_nil c).mpr h) l |> (zeroOnHi_nil _ _).mp) acc hacc
-
 end KeccakRegion
-
 /-! ## The instance's Keccak predicate along the table sumcheck -/
-
 namespace M3Instance
-
 variable (I : M3Instance)
-
 /-- The Keccak predicate at a point of the table sumcheck, in coordinate order: along the region's
 low `logSteps` coordinates (all of them when the region fits in the sumcheck), the point of the
 `KECCAK` table's claims. -/
 def auxAt (point : List E) (q : Column I.μ) : Prop :=
   ∀ r ∈ I.keccak, r.HoldsOn (I.keccakColumn r q) (point.take (min r.logSteps I.τmax))
-
 /-- The Keccak predicate during the table sumcheck, after the challenges `ch` (in the order
 drawn): the challenges past the first `τmax − logSteps` bind the region's coordinates, highest
 first. -/
 def auxStage (ch : List E) (q : Column I.μ) : Prop :=
   ∀ r ∈ I.keccak, r.HoldsOn (I.keccakColumn r q) ((ch.drop (I.τmax - r.logSteps)).reverse)
-
 /-- Before the first challenge, the Keccak predicate. -/
 theorem auxStage_nil (q : Column I.μ) : I.auxStage [] q ↔ I.aux q := by
   simp only [auxStage, aux, List.drop_nil, List.reverse_nil, KeccakRegion.holdsOn_nil]
-
 /-- After the last challenge, the Keccak predicate at the point, the challenges reversed. -/
 theorem auxStage_full (q : Column I.μ) {ch : List E} (hch : ch.length = I.τmax) :
     I.auxStage ch q ↔ I.auxAt ch.reverse q := by
@@ -255,11 +215,9 @@ theorem auxStage_full (q : Column I.μ) {ch : List E} (hch : ch.length = I.τmax
   refine forall₂_congr fun r _ ↦ ?_
   rw [List.reverse_drop, hch, show I.τmax - (I.τmax - r.logSteps) = min r.logSteps I.τmax by
     (clear * - I r ch hch; omega)]
-
 /-- The Keccak predicate holds along every point. -/
 theorem auxAt_of_aux {q : Column I.μ} (h : I.aux q) (point : List E) : I.auxAt point q :=
   fun r hr ↦ r.holdsOn_of_holds (h r hr) _ ((List.length_take_le _ _).trans (min_le_left _ _))
-
 /-- **The escape at a round of the table sumcheck**: a failing Keccak predicate passes after a
 fresh challenge at one value at most. -/
 theorem card_auxStage_push_le (q : Column I.μ) {ch : List E} (hch : ch.length < I.τmax)
@@ -285,8 +243,6 @@ theorem card_auxStage_push_le (q : Column I.μ) {ch : List E} (hch : ch.length <
       simp only [hd]
       exact KeccakZero.card_forall_zeroOnHi_cons_le _
         (by simp only [List.length_reverse, List.length_drop]; (clear * - hch hlt; omega)) hne
-
 end M3Instance
-
 end
 end LeanVM.Protocol

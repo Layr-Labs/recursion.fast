@@ -1,11 +1,6 @@
--- New for lvm6 (WP MBS). Small mini-bus gadgets: a top-down trie of `eq` weights of aligned blocks (`eqHiG`), a
--- sparse `eq` sum (`sparseG`), and claims 50–52's gadget `mbClaimFG` (one `eq` product per log-height `τ`, one
--- sparse sum over the parts' blocks per `τ`) with its `ClaimAt` (`mbClaimF_ok`, the claim of `mbClaim_ok`).
 import Lvm6QCFinM
-
 /-!
 # Small mini-bus gadgets (WP MBS)
-
 * **`eqHiG z one ys os Q`**: for each `(κ, q)` of `Q`, the cell `eq(ys_{≥κ}, q)` (`hs_eqHiG`). The trie of `Q`
   from the top coordinate down: a node `(m, p)` holds `eq(ys_{≥m}, p)`, a child one product
   (`(1 + y_m)·acc` or `y_m·acc`); only the nodes on a path to a request are built (`hiNodes`).
@@ -15,62 +10,46 @@ import Lvm6QCFinM
 * **`mbClaimFG ν qs`** (claims 50–52): the parts grouped by `τ` (`groupsG`), per group
   `eq(z_τ, x_{<τ})·Σ_p c_p·eq(x_{≥τ}, off_p/2^τ)`. **`mbClaimF_ok`**: `ClaimAt Pre ((sumClaimG ν parts v).onStack)`
   when the parts' points depend only on `τ` (`p.2.2 = ζ.take τ`, which `mbPartsG` satisfies: `mbPartsG_pt`).
-
 `os` are the cells `1 + y` (`OnesOk`, `onesG`). Everything is generic over the requests and the parts.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.Node.MbS
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.QK Lvm6.QC
-
 variable {c : Ctx} {M : Mem}
-
 /-- A block of the stack (`Placement`). -/
 abbrev Pl : Type := LeanVM.Protocol.Verifier.Placement
-
 /-! ## The cells `1 + y` -/
-
 /-- `1 + y` per coordinate. -/
 def onesG (ys : List C2) : BM (List C2) := mapB g2One ys
-
 /-- The cells `os` are `1 + y` of `ys` (`z` the `getD` default). -/
 def OnesOk (M : Mem) (z : C2) (ys os : List C2) : Prop :=
   ∀ i < ys.length, ev2 M (os.getD i z) = 1 + ev2 M (ys.getD i z)
-
 theorem ev2_getD {l : List C2} {i : ℕ} (h : i < l.length) (z : C2) :
     ev2 M (l.getD i z) = (l.map (ev2 M))[i]'(by simpa using h) := by
   rw [List.getD_eq_getElem _ _ h, List.getElem_map]
-
 theorem hs_onesG (ys : List C2) (z : C2) : Hs c M (onesG ys) fun os ↦ OnesOk M z ys os := by
   refine hs_mono (hs_mapB2 g2One (fun y ↦ 1 + ev2 M y) (ev2 M) (fun y ↦ hs_mono (hs_g2One y) fun r hr ↦ by
     simp [ev2, hr]) ys) fun os hos i hi ↦ ?_
   have hl : os.length = ys.length := by simpa using congrArg List.length hos
   rw [ev2_getD (hl ▸ hi), ev2_getD hi, List.getElem_of_eq hos]
   simp
-
 theorem OnesOk.take {z : C2} {ys os : List C2} (h : OnesOk M z ys os) (n : ℕ) :
     OnesOk M z (ys.take n) (os.take n) := fun i hi ↦ by
   have hi' : i < n ∧ i < ys.length := by simpa using hi
   have := h i hi'.2
   simpa [List.getD_eq_getElem?_getD, List.getElem?_take, hi'.1] using this
-
 theorem OnesOk.drop {z : C2} {ys os : List C2} (h : OnesOk M z ys os) (n : ℕ) :
     OnesOk M z (ys.drop n) (os.drop n) := fun i hi ↦ by
   have := h (n + i) (by simp at hi; omega)
   simpa [List.getD_eq_getElem?_getD, List.getElem?_drop] using this
-
 /-! ## Sums of lists split by a predicate -/
-
 theorem sum_filter_split {α : Type} (p : α → Bool) (f : α → E2) : ∀ R : List α,
     (R.map f).sum = ((R.filter p).map f).sum + ((R.filter fun a ↦ !p a).map f).sum
   | [] => by simp
   | a :: R => by
     rw [List.map_cons, List.sum_cons, sum_filter_split p f R]
     cases h : p a <;> simp [List.filter_cons, h] <;> ring
-
 theorem sum_map_eq_mul {α : Type} (f g : α → E2) (k : E2) :
     ∀ L : List α, (∀ a ∈ L, f a = k * g a) → (L.map f).sum = k * (L.map g).sum
   | [], _ => by simp
@@ -78,30 +57,24 @@ theorem sum_map_eq_mul {α : Type} (f g : α → E2) (k : E2) :
     rw [List.map_cons, List.sum_cons, h a List.mem_cons_self,
       sum_map_eq_mul f g k L fun b hb ↦ h b (List.mem_cons_of_mem _ hb), List.map_cons, List.sum_cons]
     ring
-
 /-! ## The sparse `eq` sum -/
-
 /-- Bit `m` of `w`. -/
 def bitB (m w : ℕ) : Bool := (w / 2 ^ m) % 2 == 1
-
 /-- The top coordinate of `ys_{<m+1}` split off. -/
 theorem eqAtF_take_succ (Y : List E2) {m : ℕ} (hm : m < Y.length) (w : ℕ) :
     eqAtF (Y.take (m + 1)) w = eqAtF (Y.take m) w * (if bitB m w then Y[m] else 1 + Y[m]) := by
   rw [List.take_succ, List.getElem?_eq_getElem hm, Option.toList_some, eqAtF_append,
     List.length_take, min_eq_left hm.le]
   simp only [eqAtF_succ, eqAtF_nil, mul_one, bitB, beq_iff_eq]
-
 /-- `acc + Σ l`. -/
 def addAll : C2 → List C2 → BM C2
   | acc, [] => pure acc
   | acc, x :: xs => g2Add acc x >>= fun a ↦ addAll a xs
-
 theorem hs_addAll : ∀ (l : List C2) (acc : C2),
     Hs c M (addAll acc l) fun r ↦ ev2 M r = ev2 M acc + (l.map (ev2 M)).sum
   | [], acc => hs_pure (by simp)
   | x :: xs, acc => hs_bind (hs_g2Add acc x) fun a ha ↦ hs_mono (hs_addAll xs a) fun r hr ↦ by
       rw [hr, ev2_add ha, List.map_cons, List.sum_cons, add_assoc]
-
 /-- **A sparse `eq` sum** `Σ_{(a, w) ∈ R} a·eq(ys_{<m}, w)`, top coordinate first (`os` the cells `1 + y`). -/
 def sparseG (z : C2) (ys os : List C2) : ℕ → List (C2 × ℕ) → BM C2
   | 0, [] => pure z
@@ -114,11 +87,9 @@ def sparseG (z : C2) (ys os : List C2) : ℕ → List (C2 × ℕ) → BM C2
     else if R0.isEmpty then sparseG z ys os m R1 >>= fun s ↦ g2Mul (ys.getD m z) s z
     else sparseG z ys os m R0 >>= fun s0 ↦ sparseG z ys os m R1 >>= fun s1 ↦
       g2Add s0 s1 >>= fun t ↦ g2Mul (ys.getD m z) t s0
-
 /-- The value of a request list at `ys_{<m}`. -/
 def sparseV (M : Mem) (Y : List E2) (m : ℕ) (R : List (C2 × ℕ)) : E2 :=
   (R.map fun r ↦ ev2 M r.1 * eqAtF (Y.take m) r.2).sum
-
 theorem sparseV_succ (Y : List E2) {m : ℕ} (hm : m < Y.length) (R : List (C2 × ℕ)) :
     sparseV M Y (m + 1) R = (1 + Y[m]) * sparseV M Y m (R.filter fun r ↦ !bitB m r.2) +
       Y[m] * sparseV M Y m (R.filter fun r ↦ bitB m r.2) := by
@@ -135,9 +106,7 @@ theorem sparseV_succ (Y : List E2) {m : ℕ} (hm : m < Y.length) (R : List (C2 �
     rw [eqAtF_take_succ Y hm, (List.mem_filter.mp hr).2]
     simp only [if_true]
     ring
-
 theorem sparseV_nil (Y : List E2) (m : ℕ) : sparseV M Y m [] = 0 := by simp [sparseV]
-
 theorem hs_sparseG {z : C2} (hz : z.val M = 0) {ys os : List C2} (hos : OnesOk M z ys os) :
     ∀ m, m ≤ ys.length → ∀ R : List (C2 × ℕ),
       Hs c M (sparseG z ys os m R) fun s ↦ ev2 M s = sparseV M (ys.map (ev2 M)) m R
@@ -164,9 +133,7 @@ theorem hs_sparseG {z : C2} (hz : z.val M = 0) {ys os : List C2} (hos : OnesOk M
         hs_mono (hs_g2Mul _ t s0) fun r hr ↦ ?_
       rw [ev2_mul hr, ev2_add ht, hy, hs0, hs1, sparseV_succ _ hm']
       ring
-
 /-! ## The trie of block weights -/
-
 /-- **The trie of the requests `Q`** (`(κ, q)`: `eq(ys_{≥κ}, q)`) below node `(m, p)`, `acc` its cell
 (`eq(ys_{≥m}, p)`): the node, then the children on a path to a request, one product each. -/
 def hiNodes (z : C2) (ys os : List C2) : ℕ → ℕ → C2 → List (ℕ × ℕ) → BM (List ((ℕ × ℕ) × C2))
@@ -180,10 +147,8 @@ def hiNodes (z : C2) (ys os : List C2) : ℕ → ℕ → C2 → List (ℕ × ℕ
     (if Q1.isEmpty then pure [] else
       g2Mul (ys.getD m z) acc z >>= fun a ↦ hiNodes z ys os m (2 * p + 1) a Q1) >>= fun L1 ↦
     pure (((m + 1, p), acc) :: (L0 ++ L1))
-
 /-- A trie entry holds its node's weight. -/
 def NodeOk (M : Mem) (Y : List E2) (e : (ℕ × ℕ) × C2) : Prop := ev2 M e.2 = eqAtF (Y.drop e.1.1) e.1.2
-
 theorem hs_hiNodes {z : C2} (hz : z.val M = 0) {ys os : List C2} (hos : OnesOk M z ys os) :
     ∀ m p (acc : C2) (Q : List (ℕ × ℕ)), m ≤ ys.length → ev2 M acc = eqAtF ((ys.map (ev2 M)).drop m) p →
       Hs c M (hiNodes z ys os m p acc Q) fun N ↦ ∀ e ∈ N, NodeOk M (ys.map (ev2 M)) e
@@ -216,17 +181,14 @@ theorem hs_hiNodes {z : C2} (hz : z.val M = 0) {ys os : List C2} (hos : OnesOk M
     · rcases List.mem_append.mp he with he | he
       · exact h0 e he
       · exact h1 e he
-
 /-- A request's cell: the trie's, or `eqAtG` when the trie lacks it. -/
 def hiAt (z one : C2) (ys : List C2) (N : List ((ℕ × ℕ) × C2)) (q : ℕ × ℕ) : BM C2 :=
   match N.find? (fun e ↦ e.1 == q) with
   | some e => pure e.2
   | none => eqAtG z one (ys.drop q.1) q.2
-
 /-- **`eq(ys_{≥κ}, q)` for each request `(κ, q)` of `Q`**, from the trie of `Q`. -/
 def eqHiG (z one : C2) (ys os : List C2) (Q : List (ℕ × ℕ)) : BM (List C2) :=
   hiNodes z ys os ys.length 0 one Q >>= fun N ↦ mapB (hiAt z one ys N) Q
-
 theorem hs_eqHiG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) {ys os : List C2}
     (hos : OnesOk M z ys os) (Q : List (ℕ × ℕ)) :
     Hs c M (eqHiG z one ys os Q) fun W ↦ W.map (ev2 M) = Q.map fun q ↦ eqAtF ((ys.map (ev2 M)).drop q.1) q.2 := by
@@ -240,21 +202,16 @@ theorem hs_eqHiG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) {ys os :
     have := hN e (List.mem_of_find?_eq_some he)
     rw [this.trans (by rw [hk])]
   · exact hs_mono (hs_eqAtG hz hone _ _) fun r hr ↦ by rw [hr, List.map_drop]
-
 /-- The full `eq` table of `ys` (`eqKernelF`'s order), by the trie. -/
 def eqTabG (z one : C2) (ys os : List C2) : BM (List C2) :=
   eqHiG z one ys os ((List.range (2 ^ ys.length)).map fun i ↦ (0, i))
-
 theorem hs_eqTabG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) {ys os : List C2}
     (hos : OnesOk M z ys os) :
     Hs c M (eqTabG z one ys os) fun T ↦ T.map (ev2 M) = (List.range (2 ^ ys.length)).map (eqAtF (ys.map (ev2 M))) :=
   hs_mono (hs_eqHiG hz hone hos _) fun T hT ↦ by simp [hT, Function.comp_def]
-
 /-! ## Claims 50–52 -/
-
 /-- A part's request: its coefficient cell and its block's index above the window. -/
 def reqOf (q : C2 × Pl × List C2) : C2 × ℕ := (q.1, q.2.1.index / 2 ^ q.2.1.variableCount)
-
 /-- The parts grouped by `τ` (the first part's `τ`, then the rest): per group `eq(z_τ, x_{<τ})·Σ_p c_p·eq(x_{≥τ},
 off_p/2^τ)` with the first part's point `z_τ`, added to `acc`. -/
 def groupsG (z one : C2) (x os : List C2) : ℕ → C2 → List (C2 × Pl × List C2) → BM C2
@@ -266,16 +223,13 @@ def groupsG (z one : C2) (x os : List C2) : ℕ → C2 → List (C2 × Pl × Lis
     sparseG z (x.drop τ) (os.drop τ) (x.length - τ)
       (((q :: qs).filter fun p ↦ p.2.1.variableCount == τ).map reqOf) >>= fun s ↦
     g2Mul e s acc >>= fun a ↦ groupsG z one x os n a ((q :: qs).filter fun p ↦ !(p.2.1.variableCount == τ))
-
 /-- A part's term at the point `X`. -/
 def termV (M : Mem) (X : List E2) (q : C2 × Pl × List C2) : E2 :=
   ev2 M q.1 * eqAtF (X.drop q.2.1.variableCount) (q.2.1.index / 2 ^ q.2.1.variableCount) *
     eqPt (q.2.2.map (ev2 M)) (X.take q.2.1.variableCount)
-
 /-- The parts' points depend only on `τ`. -/
 def PtsOk (M : Mem) (qs : List (C2 × Pl × List C2)) : Prop :=
   ∀ p ∈ qs, ∀ p' ∈ qs, p.2.1.variableCount = p'.2.1.variableCount → p.2.2.map (ev2 M) = p'.2.2.map (ev2 M)
-
 theorem hs_groupsG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) {x os : List C2}
     (hos : OnesOk M z x os) : ∀ n (acc : C2) (qs : List (C2 × Pl × List C2)), qs.length ≤ n → PtsOk M qs →
       Hs c M (groupsG z one x os n acc qs) fun r ↦ ev2 M r = ev2 M acc + (qs.map (termV M (x.map (ev2 M)))).sum
@@ -308,16 +262,13 @@ theorem hs_groupsG {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) {x os 
     rw [hr, ev2_mul ha, hs, he,
       sum_filter_split (fun p ↦ p.2.1.variableCount == q.2.1.variableCount) _ (q :: qs), key]
     ring
-
 /-- The inner sum of claims 50–52 on the window's coordinates `x`. -/
 def mbSumG (qs : List (C2 × Pl × List C2)) (x : List C2) (gate : Cell) : BM C2 :=
   g2Zero ⟨gate, gate⟩ >>= fun z ↦ g2Const 1 z >>= fun one ↦ onesG x >>= fun os ↦
     groupsG z one x os qs.length z qs
-
 /-- **Claims 50–52's gadget** (`sumClaimG ν parts` on `C_main`'s window `⟨ν, 0⟩`), grouped by `τ`. -/
 def mbClaimFG (nu : ℕ) (qs : List (C2 × Pl × List C2)) : List C2 → Cell → BM C2 :=
   aboveG ⟨nu, 0⟩ (mbSumG qs)
-
 /-- **Claims 50–52** (`mbClaim_ok`'s claim): the parts' coefficients and points as cells, the points `ζ.take τ`. -/
 theorem mbClaimF_ok (Pre : Mem → Prop) (nu : ℕ) (qs : List (C2 × Pl × List C2))
     (parts : List (E2 × Pl × List E2)) (v : E2) (ζ : List E2)
@@ -336,7 +287,6 @@ theorem mbClaimF_ok (Pre : Mem → Prop) (nu : ℕ) (qs : List (C2 × Pl × List
   refine congrArg List.sum (List.map_congr_left fun q _ ↦ ?_)
   obtain ⟨cq, ⟨vc, idx⟩, pq⟩ := q
   simp only [termV, Function.comp_def, Mb.eqAboveG_eq, eqEvalF_eq_eqPt]
-
 /-- **`mbPartsG`'s points are `ζ.take τ`** (`mbClaimF_ok`'s `hpt`). -/
 theorem mbPartsG_pt (tabs : List Lvm.M3.Tab) (r : Mb.BusResG) (s : ℕ) :
     ∀ p ∈ Mb.mbPartsG tabs r s, p.2.2 = r.point.take p.2.1.variableCount := by
@@ -347,5 +297,4 @@ theorem mbPartsG_pt (tabs : List Lvm.M3.Tab) (r : Mb.BusResG) (s : ℕ) :
   · cases hc
     rfl
   · cases hc
-
 end Lvm6.Node.MbS

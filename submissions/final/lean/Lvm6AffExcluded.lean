@@ -1,36 +1,21 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerExcluded.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerExcluded
-
   [CWYZ26], Lemma 4.3, the excluded pairs of one factor: at most `h (h - 1)` lines carry a
   common root of `R` and `∂_Z R`. Candidate for ArkLib.
 -/
-
-
 import Lvm6AffReducedFactor
-
 /-!
 # The excluded pairs of one factor
-
 `card_excludedLines_le`: for an irreducible `R ∈ L[X, Y, Z]` with `∂_Z R ≠ 0` and `h = yzDeg R`,
 at most `h (h - 1)` pairs `(α, β) ∈ F²` have `e`-th roots `α'`, `β'` and a root `P(X^e)` of
 `R(X, α' + β' X, Z)` at which `∂_Z R(X, α' + β' X, Z)` also vanishes. The resultant
 `Res_Z(R, ∂_Z R) ∈ L[X][Y]` is nonzero, vanishes at `Y = α' + β' X` for each such pair, and has
 `Y`-degree at most `(2b - 1) h - b² ≤ h (h - 1)`, `b = deg_Z R ≤ h`.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {L : Type*} [Field L]
-
 /-- The `Z`-coefficients of the nested form sit below the `(Y, Z)`-degree. -/
 theorem add_natDegree_coeff_le (R : MvPolynomial (Fin 3) L) (i : ℕ)
     (hi : (trivEquiv L R).coeff i ≠ 0) :
@@ -44,7 +29,6 @@ theorem add_natDegree_coeff_le (R : MvPolynomial (Fin 3) L) (i : ℕ)
   have := le_yzDeg hmem
   simp only [tri_one, tri_two] at this
   omega
-
 open Classical in
 /-- **The excluded pairs of one factor** ([CWYZ26, Lemma 4.3]). -/
 theorem card_excludedLines_le {F : Type*} [Field F] [Fintype F] [Algebra F L]
@@ -81,7 +65,6 @@ theorem card_excludedLines_le {F : Type*} [Field F] [Fintype F] [Algebra F L]
     rw [Nat.sub_le_iff_le_add]
     zify [(by omega : 1 ≤ 2 * b), (by omega : 1 ≤ h)]
     linear_combination sq_nonneg ((h : ℤ) - b)
-  -- Each excluded pair puts its line among the roots of `Res`.
   set S := univ.filter fun ab : F × F ↦ ∃ (P : L[X]) (α' β' : L),
     α' ^ e = algebraMap F L ab.1 ∧ β' ^ e = algebraMap F L ab.2 ∧
     MvPolynomial.aeval ![X, C α' + C β' * X, P.comp (X ^ e)] R = 0 ∧
@@ -113,7 +96,5 @@ theorem card_excludedLines_le {F : Type*} [Field F] [Fintype F] [Algebra F L]
     _ ≤ Res.roots.card := Multiset.toFinset_card_le _
     _ ≤ Res.natDegree := card_roots' Res
     _ ≤ h * (h - 1) := hResdeg
-
 end
-
 end LeanVM.Protocol.Whir.AffineCombiner
