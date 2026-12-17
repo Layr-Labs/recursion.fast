@@ -24,7 +24,9 @@ theorem edenLayered_of_ex {Φ : Phases} (hPF : PhasesFollow Φ P17)
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {π raw : Proof} {L : Log}
     {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (input : RawOf π raw) (is : isS π = true) (dom : W.InDomW c π L)
+    (input : RawOf π raw)
+    (ck : π.size = packedBytes → fmAns (fsQ6 P17 raw) zeroDL L ckChain = some (ckOf π))
+    (is : isS π = true) (dom : W.InDomW c π L)
     (noBad : ¬ Lvm.FS.Bad L) (good : G6 SGood TGood x h) :
     Eden mem6 mpwX (layeredIR descentBody) c π L = some (layeredWitness (Whir.I6 P17) c x h) := by
   obtain ⟨hp,hq,ht⟩ := dom
@@ -53,7 +55,7 @@ theorem edenLayered_of_ex {Φ : Phases} (hPF : PhasesFollow Φ P17)
   let filled := semXIR I layeredFill front
   let after := semXIR I descentBody filled
   have descended : Descended after h :=
-    layeredDescends hPF hw ex input hq ht noBad good selected inv2 noOutput room choice
+    layeredDescends hPF hw ex input ck hq ht noBad good selected inv2 noOutput room choice
   have eval : semXIR I (layeredIR descentBody) initial = semXIR I layeredOut after :=
     sem_layered_selected I initial descentBody kind (sized.mpr input.packed_or_fallback)
   exact (congrArg (fun v : St => decodeWit v.o.toList) eval).trans

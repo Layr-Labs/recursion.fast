@@ -483,8 +483,8 @@ structure MidP where
   wdI : ℕ
   lev : Level
 
-/-- The rounds and the high part (plain). -/
-def MidP.pre (q : MidP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.ℓ]
+/-- The rounds, the high part, and the pre-cap bind (plain). -/
+def MidP.pre (q : MidP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.ℓ, .B]
 
 /-- The bind, the OOD group and `y` (plain). -/
 def MidP.ood (q : MidP) : List V.Item := [.B, .G q.gO, .D q.ko, .E 1]
@@ -499,8 +499,9 @@ def MidP.lay (q : MidP) (a : ℕ) : List QC.OEv :=
 
 def rowTail (nh ko kq count : Nat) (lev : Level)
     (wdI ht wd lvN gO gQ a : Nat) : List QC.OEv :=
-  let a2 := a + 2 * nh + 4 * 2 ^ lvN
-  QC.bl (layItems [.E nh] a) ++ [.c ht wd] ++ [.b (.d a2 0)] ++
+  let a1 := a + 2 * nh
+  let a2 := a1 + 9 + 4 * 2 ^ lvN
+  QC.bl (layItems [.E nh] a) ++ [.b (.d a1 0)] ++ [.c ht wd] ++ [.b (.d a2 0)] ++
     QC.bl (layItems [.G gO, .D ko, .E 1, .G gQ, .D (kq + 1)] (a2 + 9)) ++
     [.o (oldOpenRows lev wdI (QC.tailOpenAt nh ko kq lvN a - 4) count)]
 
@@ -568,17 +569,18 @@ theorem MidP.rowLay_eq (q : MidP) (a : ℕ) : q.rowLay a =
       [.o (oldOpenRows q.lev q.wdI (layEnd [.D 1] (layEnd [.G q.gQ, .D q.kq]
         (layEnd q.ood (layEnd q.pre a + 4 * 2 ^ q.lvN))) - 4) q.t)])))) := by
   obtain ⟨r1, r2⟩ := layRounds_eq q.g q.ℓ a
-  have hpre : layEnd q.pre a = a + 27 * q.ℓ + 2 * q.ℓ := by
+  have hpre : layEnd q.pre a = a + 27 * q.ℓ + 2 * q.ℓ + 9 := by
     rw [MidP.pre, layEnd_append, r2]; rfl
   have ft : QC.tailOpenAt q.ℓ q.ko q.kq q.lvN (a + 27 * q.ℓ) = layEnd [.D 1] (layEnd [.G q.gQ, .D q.kq]
-      (layEnd q.ood (a + 27 * q.ℓ + 2 * q.ℓ + 4 * 2 ^ q.lvN))) := by
+      (layEnd q.ood (a + 27 * q.ℓ + 2 * q.ℓ + 9 + 4 * 2 ^ q.lvN))) := by
     simp only [QC.tailOpenAt, MidP.ood, layEnd]; ring
   rw [hpre, MidP.rowLay, r1, rowTail]
   rw [ft, show [V.Item.G q.gO, .D q.ko, .E 1, .G q.gQ, .D (q.kq + 1)] =
     [V.Item.G q.gO, .D q.ko, .E 1] ++ [.G q.gQ, .D (q.kq + 1)] from rfl, layItems_append, layItems_GD_succ,
-    MidP.pre, layItems_append, r2, MidP.ood, layItems_B_cons, layEnd_B_cons]
-  simp only [QC.bl, List.map_append, List.append_assoc, List.map_cons, List.map_nil, List.cons_append,
-    List.nil_append]
+    MidP.pre, layItems_append, r2, show [V.Item.E q.ℓ, .B] = [V.Item.E q.ℓ] ++ [.B] from rfl, layItems_append,
+    MidP.ood, layItems_B_cons, layEnd_B_cons]
+  simp only [QC.bl, layItems, layEnd, List.map_append, List.append_assoc, List.map_cons, List.map_nil,
+    List.cons_append, List.nil_append]
 
 /-- **CC's level end lane** is the pieces'. -/
 theorem MidP.aEnd_eq (q : MidP) (a : ℕ) : q.aEnd a = layEnd [.D 1] (layEnd [.G q.gQ, .D q.kq]
@@ -602,7 +604,7 @@ structure FinP where
   wdI : ℕ
   lev : Level
 
-def FinP.pre (q : FinP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.nf]
+def FinP.pre (q : FinP) : List V.Item := rep q.ℓ [.E 4, .G q.g, .D 1] ++ [.E q.nf, .B]
 def FinP.tl (q : FinP) : List V.Item := rep q.κ (rnd 2 q.gT)
 def FinP.items (q : FinP) : List V.Item := q.pre ++ ([.pos q.j q.gq] ++ ([.open q.j] ++ q.tl))
 def FinP.lay (q : FinP) (a : ℕ) : List QC.OEv :=
@@ -624,7 +626,7 @@ structure FinOk (L : List V.Lev) (lv : ℕ → Lv) (q : FinP) : Prop where
   levLv : q.lev.lv = (lv q.j).lv
 
 def rowFin (nf kq count κ : Nat) (lev : Level) (wdI g gq gT ℓ a : Nat) : List QC.OEv :=
-  QC.layRounds g ℓ a ++ QC.bl (layItems [.E nf, .G gq, .D kq] (a + 27 * ℓ)) ++
+  QC.layRounds g ℓ a ++ QC.bl (layItems [.E nf, .B, .G gq, .D kq] (a + 27 * ℓ)) ++
     [.o (oldOpenRows lev wdI (QC.finOpenAt nf kq ℓ a - 4) count)] ++
     QC.bl (layItems (rep κ (rnd 2 gT)) (QC.finOpenAt nf kq ℓ a + count * QC.openStride lev))
 
@@ -636,13 +638,13 @@ theorem FinP.rowLay_eq (q : FinP) (a : ℕ) : q.rowLay a =
       ([.o (oldOpenRows q.lev q.wdI (layEnd [.G q.gq, .D q.kq] (layEnd q.pre a) - 4) q.t)] ++
       QC.bl (layItems q.tl (layEnd [.G q.gq, .D q.kq] (layEnd q.pre a) + q.t * QC.openStride q.lev)))) := by
   obtain ⟨r1, r2⟩ := layRounds_eq q.g q.ℓ a
-  have hpre : layEnd q.pre a = a + 27 * q.ℓ + 2 * q.nf := by
+  have hpre : layEnd q.pre a = a + 27 * q.ℓ + 2 * q.nf + 9 := by
     rw [FinP.pre, layEnd_append, r2]; rfl
-  have f1 : QC.finOpenAt q.nf q.kq q.ℓ a = layEnd [.G q.gq, .D q.kq] (a + 27 * q.ℓ + 2 * q.nf) := by
+  have f1 : QC.finOpenAt q.nf q.kq q.ℓ a = layEnd [.G q.gq, .D q.kq] (a + 27 * q.ℓ + 2 * q.nf + 9) := by
     simp only [QC.finOpenAt, layEnd]
-  have f2 : layEnd [.E q.nf] (a + 27 * q.ℓ) = a + 27 * q.ℓ + 2 * q.nf := by simp only [layEnd]
-  rw [hpre, FinP.rowLay, rowFin, r1, f1, show [V.Item.E q.nf, .G q.gq, .D q.kq] =
-    [V.Item.E q.nf] ++ [.G q.gq, .D q.kq] from rfl, layItems_append, f2, FinP.pre, layItems_append, r2]
+  have f2 : layEnd [.E q.nf, .B] (a + 27 * q.ℓ) = a + 27 * q.ℓ + 2 * q.nf + 9 := by simp only [layEnd]
+  rw [hpre, FinP.rowLay, rowFin, r1, f1, show [V.Item.E q.nf, .B, .G q.gq, .D q.kq] =
+    [V.Item.E q.nf, .B] ++ [.G q.gq, .D q.kq] from rfl, layItems_append, f2, FinP.pre, layItems_append, r2]
   simp only [QC.bl, List.map_append, List.append_assoc, FinP.tl]
 
 section Level
@@ -670,14 +672,15 @@ theorem caps_at {l : List (ℕ × ℕ × ℕ)} {j : ℕ} {x : ℕ × ℕ} (h : (
   | none => rw [hl] at h; simp at h
   | some y => rw [hl] at h; simp at h; exact ⟨y.1, by rw [← h]⟩
 
-theorem pre_plain (ℓ g e : ℕ) : ∀ it ∈ rep ℓ [V.Item.E 4, .G g, .D 1] ++ [.E e], plainB it = true := by
+theorem pre_plain (ℓ g e : ℕ) : ∀ it ∈ rep ℓ [V.Item.E 4, .G g, .D 1] ++ [.E e, .B], plainB it = true := by
   intro it hit
   rcases List.mem_append.mp hit with hit | hit
   · simp only [rep, List.mem_flatten, List.mem_replicate] at hit
     obtain ⟨_, ⟨-, rfl⟩, hx⟩ := hit
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> rfl
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hit; subst hit; rfl
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl <;> rfl
 
 include hS hw hM hpow in
 /-- **One mid level** (generic): V1's values of `q.items` match CC's slots `q.lay (laneW w)`, the simulation
@@ -901,7 +904,7 @@ include hw hM hpow in
 /-- **The opening's slot facts** (`htail_of_cc`'s `hpW`, `heW` at `layW = layO`). -/
 theorem open_slots_row : QC.PowLayO M rowLayO ∧ QC.OEvMatch M rowLayO ((segO ws).map toEv) := by
   have hS := streamOkP17
-  obtain ⟨-, -, -, w, hI, hL⟩ := split6 hw hM hpow
+  obtain ⟨-, w, hI, hL⟩ := split6 hw hM hpow
   rw [its17, List.flatMap_append] at hI
   -- the ring part
   obtain ⟨⟨I0, -, -⟩, l0⟩ := simO_plain hS hw hM hpow (L := P17.levs) (M := M) P17.ringPart
@@ -918,17 +921,7 @@ theorem open_slots_row : QC.PowLayO M rowLayO ∧ QC.OEvMatch M rowLayO ((segO w
   simp only [List.flatMap_append] at I0
   have c0 : ((stAt ws preO).1.caps.map (·.2)) = [((P17.levs.getD 0 default).ht, (P17.levs.getD 0 default).wd)] := by
     rw [stAt, walk_capsSh]
-    have hp : ∀ it ∈ P17.treePart ++ P17.spongePart ++ (P17.subT.typed ++ P17.subT.bus) ++ P17.ringPart,
-        plainB it = true := by
-      intro it hit
-      rcases List.mem_append.mp hit with hit | hit
-      · exact List.all_eq_true.mp plain17 it hit
-      · simp only [Shape.ringPart, List.mem_cons, List.not_mem_nil, or_false] at hit
-        rcases hit with rfl | rfl | rfl <;> rfl
-    have e : preO = P17.commitPart ++ (P17.treePart ++ P17.spongePart ++ (P17.subT.typed ++ P17.subT.bus) ++
-        P17.ringPart) := by
-      simp only [preO, preR, preY, preS, preT, List.append_assoc]
-    rw [e, List.flatMap_append, capsSh_plain hp, commitPart_eq]
+    rw [preO_eq, List.flatMap_append, capsSh_plain plainRR, commitPart_eq]
     rfl
   obtain ⟨w1, T0, a1, c1⟩ := simO_mid hS hw hM hpow (midP 0) (midOk 0 (by decide)) I0 (by rw [c0]; rfl)
   obtain ⟨w2, T1, a2, c2⟩ := simO_mid hS hw hM hpow (midP 1) (midOk 1 (by decide)) T0.1
