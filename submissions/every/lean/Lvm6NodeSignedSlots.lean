@@ -27,18 +27,17 @@ theorem powLanes_of_powOK {P : List PE6} {ws : List Word} (stream : streamOkL6 P
   rw [Lvm6.Q.powOK, answer, decide_eq_true_eq] at checked
   exact checked
 
-theorem rawStreamSize : hashedLen6 P6 = 480384 := by
-  decide +kernel
+theorem rawStreamSize : hashedLen6 P6 = 398896 := Lvm6.Plan2.blocks_P2.1
 
 theorem canonicalPowLanes {ws : List Word} (enough : hashedLen6 P6 ≤ 8*ws.length)
     (h : PowLanes6 P6 ws) : PowLanes6 P6 (canonicalWords ws) := by
   have hs : hashedLen6 signedPlan ≤ 8*ws.length := by rwa [signedGeometry, ← rawStreamSize]
   have hp := Dep.signedPowOK hs h
-  have hr : hashedLen6 planP17 ≤ 8*ws.length := by
-    rw [← planOf_P17_eq, ← show P6 = planOf P17 from rfl]
+  have hr : hashedLen6 Lvm6.Plan2.planP2 ≤ 8*ws.length := by
+    rw [← Lvm6.Plan2.plan2S_eq]
     exact enough
   have hc := canonicalWords_decode ws hs hr
-  rw [← hc, ← planOf_P17_eq, ← show P6 = planOf P17 from rfl] at hp
+  rw [← hc, ← Lvm6.Plan2.plan2S_eq] at hp
   exact powLanes_of_powOK streamOkP17 (by simpa using enough) hp
 
 theorem openingSlots_layered {ws : List Word} {M : Mem}
@@ -64,9 +63,10 @@ theorem ringSlots_layered {ws : List Word} {M : Mem}
   rw [← ringSlots_layout]
   exact ⟨openingPow_original ringSlots_fixed grind, noRows, openingEvents_original ringSlots_fixed reads⟩
 
-theorem treeSlots_fixed : (layItems (treeItems 18) aTree).all fixedEvent = true := by decide +kernel
-theorem spongeSlots_fixed : (layItems (spItems 13 ++ linkItems 13) aSp).all fixedEvent = true := by decide +kernel
-theorem typedSlots_fixed : (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy).all fixedEvent = true := by decide +kernel
+/-- **The ride's slots are fixed events** (stage 2 has no separate tree, sponge or typed parts). -/
+theorem rideSlots_fixed : (layItems rideItems2 aTree).all fixedEvent = true := by
+  unfold rideItems2
+  decide +kernel
 
 section Decision
 variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Mem}
@@ -79,31 +79,31 @@ set_option hygiene false in
 local notation "πC" => reassemble6 P6 (decode6 P6 ws)
 
 include hw hM hpow in
-theorem dec_of_split_layered {tyOf : Hdr → Lvm6.Ty.TyInst6}
-    {ring : Shape → List SliceClaim → List StackClaim6 → VerifierProgram StackClaim6}
-    {whir : Shape → StackClaim6 → VerifierProgram Bool} {vk : Digest}
-    {L : Lvm.M3.Lay} (hL : L = Lvm6.Ty.L6)
-    {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
-    (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
-    (hY : Runs M (layItems (Lvm6.QD.tyItems ++ Lvm6.QD.mbItems) aTy)
-      (Lvm6.Ty.typedProgE (tyOf (hdrOf6 πC)).Ti L (tyOf (hdrOf6 πC)).pw (tyOf (hdrOf6 πC)).acc) Py)
-    (htail : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) →
-      ∀ ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
-      let t := K.toS 18 (hdrOf6 πC).h ot; let s := SP.spS os lk; let ty := Lvm6.Ty.claimsOnStack oy
+/-- **`dec_of_split` on the layered memory**: the ride run on `M` itself. -/
+theorem dec_of_split_layered {Φ : PhasesR} {inst : Hdr → Lvm6.Ty.TyInst6}
+    (hride : Φ.ride P17 = K.RideP.rideProgS inst P17) (hcommit : Φ.commit P17 = commit6 P17) {vk : Digest}
+    {Pr : K.TreeOut × Lvm6.TreeOut × List StackClaim6 → Prop}
+    (hRide : Runs M (layItems rideItems2 aTree)
+      (K.RideP.rideProg (inst (hdrOfV Multiproof.SmallCaps2.vS2 πC)).Ti (inst (hdrOfV Multiproof.SmallCaps2.vS2 πC)).pw
+        (inst (hdrOfV Multiproof.SmallCaps2.vS2 πC)).acc 18) Pr)
+    (htail : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → ∀ r, Pr r →
+      let t := K.toS 18 (hdrOfV Multiproof.SmallCaps2.vS2 πC).h r.1; let s := r.2.1; let ty := r.2.2
       [t.slices, s.slices].length + (stackedOf c0 t s ty).length ≤ P17.J₀ ∧
-      ∃ cl, afterV (ring P17 [t.slices, s.slices] (stackedOf c0 t s ty)) (segR ws) = some (.ret cl) ∧
-        afterV (whir P17 cl) (segO ws) = some (.ret true)) :
-    F6 (phases6 (fun sh x ↦ Lvm6.Ty.typedPhase6 sh (tyOf x)) ring whir) P17 vk πC (accOf P17 πC τC) = true := by
-  obtain ⟨⟨pT, nT, eT⟩, ⟨pS, nS, eS⟩, ⟨pY, nY, eY⟩, -⟩ := split6 hw hM hpow
+      ∃ cl, afterV (Φ.ring P17 [t.slices, s.slices] (stackedOf c0 t s ty)) (segR ws) = some (.ret cl) ∧
+        afterV (Φ.whir P17 cl) (segO ws) = some (.ret true)) :
+    F6RV Multiproof.SmallCaps2.vS2 Φ P17 vk πC (accOfV Multiproof.SmallCaps2.vS2 πC τC) = true := by
+  obtain ⟨⟨pM, nM, eM⟩, -⟩ := split6 hw hM hpow
   obtain ⟨c0, hc⟩ := hc6 hw hM hpow
-  exact dec_of_runs hL hT hS hK hY (split_acc ws)
-    (powLay_original treeSlots_fixed pT) nT (eventMatch_original treeSlots_fixed eT)
-    (powLay_original spongeSlots_fixed pS) nS (eventMatch_original spongeSlots_fixed eS)
-    (powLay_original typedSlots_fixed pY) nY (eventMatch_original typedSlots_fixed eY)
-    hc (htail c0 hc)
+  exact dec_of_runsR hride hRide (split_acc ws)
+    (powLay_original rideSlots_fixed pM) nM (eventMatch_original rideSlots_fixed eM)
+    (by rw [hcommit]; exact hc) (htail c0 hc)
 
 end Decision
 
 end Lvm6.Node.Split
+
+#print axioms Lvm6.Node.Split.inv0
+#print axioms Lvm6.Node.Split.split_acc
+#print axioms Lvm6.Node.Split.dec_of_split_layered
+#print axioms Lvm6.Node.Split.ringSlots_fixed
+#print axioms Lvm6.Node.Split.openingSlots_layered

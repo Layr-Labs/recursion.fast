@@ -5,6 +5,9 @@ import Lvm6NodeFinH
 import Lvm6NodeFinZ
 import Lvm6NodeTailHP
 import Lvm6NodeSignedSlots
+import Lvm6RideChain
+import Lvm6Node2
+import Lvm6NodeFin2
 
 /-!
 # `hdec` on the deployed circuit (WP NODE5a)
@@ -16,10 +19,10 @@ import Lvm6NodeSignedSlots
 (`hpow`), `node6E_har` at `famQ6_node` (the phase runs; `hY` by `tyIn_hdr`, `promise_pub`, `typedRun_hdr`),
 `famQ6_parts` + `ccPre`/`mbPre`'s HARs (CC at `inpReal`), and `dec_fin` with `claimsAt_real`, `vals_real`.
 
-Claim 0 (`Split.claim0At`) and the root lanes (`Hdr.rootLanes_hdr`) are proved. Left as hypotheses (named, each a
-fact about the deployed circuit or its instance):
-* `OutShape (n6 B.Ti.lay ⟨nK, 0⟩).1`: the lengths of `node6E`'s output cells;
-* `B.Ti.mbT = mbTD B.Ti.lay`: the instance's mini-bus tables are the circuit's.
+Claim 0 (`Split.claim0At`) and the root lanes (`Hdr.rootLanes_hdr`) are proved. Stage 2 (M-c7l, B4): the ride run
+(`node6E2_har` → `rideSlots_eq` → `rideRun_hdr`) is `dec_fin`'s `hRide` with `Pr := RideRep B.Ti M (n6 …).1`; the
+ride output's cells are read through `outOfRide` (`spRep_outOfRide`, `linkRep_outOfRide`, `tyClaims_outOfRide`).
+`hshape` (`OutShape (outOfRide (n6 B.Ti.lay ⟨nK, 0⟩).1)`) is discharged by its user with `outShape_n6`.
 -/
 
 set_option autoImplicit false
@@ -48,15 +51,24 @@ theorem claim0At_layered {M : Mem} {ws : List Word} (size : hashedLen6 P6 ≤ 8*
   · rw [← eval2Map_original M inpD.y0 fixedY]
     exact h.v
 
-/-- `mbPre` is `mbPreG` at the walk's cells. -/
-theorem mbPre_eq (tabs : List Lvm.M3.Tab) (o : NodeOutE) (gate : Cell) :
-    mbPre tabs o gate = MbC.mbPreG tabs o.ty.mb.alphas o.ty.mb.beta o.ty.mb.point o.ty.mb.values gate := rfl
+/-! ## The ride output read through `outOfRide` (generic in the cells) -/
 
-/-- The bus result of the walk's cells. -/
-theorem busResG_eq (tabs : List Lvm.M3.Tab) (M : Mem) (mb : QD.MbOutC) :
-    Mb.busResG tabs (QD.busOf M mb) =
-      Mb.busFinalG tabs (mb.alphas.map (ev2 M)) (ev2 M mb.beta) (mb.point.map (ev2 M)) (mb.values.map (ev2 M)) := by
-  simp only [Mb.busResG, QD.busOf]
+theorem treeRep_outOfRide {M : Mem} {o : Lvm6.QR.RideOutC} {t : K.TreeOut} (h : TreeRep M o.1 t) :
+    TreeRep M (Lvm6.Node2.outOfRide o).tree t := h
+
+theorem spRep_outOfRide {M : Mem} (o : Lvm6.QR.RideOutC) :
+    SpRep M (Lvm6.Node2.outOfRide o).sp (Lvm6.K.RideP.spOutOf (Lvm6.QR.RStV M o.2)) := by
+  unfold SpRep
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem linkRep_outOfRide {M : Mem} (o : Lvm6.QR.RideOutC) :
+    LinkRep M (Lvm6.Node2.outOfRide o).link (Lvm6.K.RideP.linkOf (Lvm6.QR.RStV M o.2)) := by
+  unfold LinkRep
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem tyClaims_outOfRide {M : Mem} (Ti : Ty.TInst6) (o : Lvm6.QR.RideOutC) :
+    Ty.claimsOnStack (Ty.typedClaimsE Ti (Lvm6.QR.RStV M o.2).ry (Lvm6.QR.RStV M o.2).rv) =
+      Ty.claimsOnStack (tyClaims Ti M (Lvm6.Node2.outOfRide o)) := rfl
 
 /-- **`hdec` from the node's runs on the deployed circuit.** -/
 theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lvm.M3.Lay} (hL : L = Ty.L6)
@@ -64,8 +76,8 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
     -- the rows of the deployed circuit (`segs_of_tgoodE`)
     (hOk : OkAt (ctxOf B.Ti.Q) (memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p) (famQ6 B.Ti.lay) ⟨nK, 0⟩)
     -- `NodeFacts6`'s `childLink6` inputs and PoW rows
-    (hin : QIn6 physicalPlan opensP17 lay6 ws (memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p)) (hwl : ws.length = 2 ^ 18)
-    (hinj : GInj N) (hN : (ctxOf B.Ti.Q).cells .K ≤ N) (hNs : sbC + 2 ^ 18 ≤ N)
+    (hin : QIn6 physicalPlan opensP17 lay6 ws (memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p)) (hwl : ws.length = 2 ^ 16)
+    (hinj : GInj N) (hN : (ctxOf B.Ti.Q).cells .K ≤ N) (hNs : sbC + 2 ^ 16 ≤ N)
     (hinj' : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b)
     (hfl : (memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p).k sigI.flag = 1)
     (hks : SigKSin sigI (memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p).k)
@@ -80,10 +92,9 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
     -- the node's own accumulator (the A23 promise)
     (hx : x.accIn.1.length = Ty.phiVarsE) (hacc : Ty.AccOkE B.Ti (V.accFix x))
     -- residual facts
-    (hshape : OutShape (n6 B.Ti.lay ⟨nK, 0⟩).1)
-    (hmbT : B.Ti.mbT = mbTD B.Ti.lay) :
-    F6 (phases6 (fun sh y ↦ Ty.typedPhase6 sh (V.inst6 B hB y)) ringPhase6 (fun _ cl ↦ Whir.whirP cl)) P17 vk
-      (πW ws) (accOf P17 (πW ws) (semanticTrace ws)) = true := by
+    (hshape : OutShape (Lvm6.Node2.outOfRide (n6 B.Ti.lay ⟨nK, 0⟩).1)) :
+    F6RV Multiproof.SmallCaps2.vS2 (Lvm6.K.RideP.phasesRW (V.inst6 B hB)) P17 vk
+      (πW ws) (accOfV Multiproof.SmallCaps2.vS2 (πW ws) (semanticTrace ws)) = true := by
   set M := memTi B.Ti L (QD.pwOf B.Ti (hdrBytes x)) p with hMdef
   have hS := V.staticOk6_ok hB
   have hok : B.Ti.Ok := ⟨hS.lay, hS.one⟩
@@ -91,10 +102,10 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
   have hl := famQ6_link hOk hin hProj hwl.ge hinj hN hNs hinj' hfl hks hbits hfl' hksL hbitsL
   have size : hashedLen6 P6 ≤ 8*ws.length := by rw [rawStreamSize, hwl]; decide
   have physSize : hashedLen6 signedPlan ≤ 8*ws.length := by rwa [signedGeometry, ← rawStreamSize]
-  have rawSize : hashedLen6 planP17 ≤ 8*ws.length := by simpa only [← planOf_P17_eq, ← show P6 = planOf P17 from rfl] using size
+  have rawSize : hashedLen6 Lvm6.Plan2.planP2 ≤ 8*ws.length := by simpa only [← Lvm6.Plan2.plan2S_eq] using size
   have rawDecode : decode6 P6 (canonicalWords ws) = semanticTrace ws := by
-    change decode6 (planOf P17) _ = _
-    rw [planOf_P17_eq]
+    change decode6 Lvm6.Plan2.plan2S _ = _
+    rw [Lvm6.Plan2.plan2S_eq]
     exact canonicalWords_decode ws physSize rawSize
   have cwSize : hashedLen6 P6 ≤ 8*(canonicalWords ws).length := by simpa using size
   have hM : ∀ j < ws.length, M.k j = laneK ws j := fun j hj ↦ by
@@ -105,8 +116,8 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
   have work := canonicalPowLanes size hpow
   have linked : LinkOk6 P6 (digAt M.k sigI.cL) (decode6 P6 (canonicalWords ws)) := by
     rw [rawDecode]
-    change LinkOk6 (planOf P17) _ _
-    rw [planOf_P17_eq]
+    change LinkOk6 Lvm6.Plan2.plan2S _ _
+    rw [Lvm6.Plan2.plan2S_eq]
     exact hl.1.2.1
   have hdr : ChildHdr6 (digAt M.k sigI.vk) (digAt M.k sigI.cL) (decode6 P6 (canonicalWords ws)) := by
     rw [rawDecode, signedChildHeader]
@@ -127,39 +138,58 @@ theorem dec_of_node_deployed {B : V.TyBase6} (hB : V.staticOk6 B = true) {L : Lv
     rfl
   -- the node's families: `node6E`'s runs at `n6`'s output
   have hN6 := famQ6_node hOk
-  have eo : node6E B.Ti (pubCOf B.Ti.lay) ainC yInC ownC ownYC gateC = n6 B.Ti.lay := by
-    rw [n6, node6E_congr (Ti := B.Ti) (Ti' := tiOf B.Ti.lay) rfl]
+  have eo : Lvm6.Node2.node6E2 B.Ti (pubCOf B.Ti.lay) ainC yInC ownC ownYC gateC = n6 B.Ti.lay := by
+    rw [n6, Lvm6.Node.Dep.node6E2_congr (Ti := B.Ti) (Ti' := tiOf B.Ti.lay) rfl]
   rw [eo] at hN6
   have hain : ainC.length = Ty.phiVarsE := by simp [ainC]; rfl
   have hown : ownC.length = Ty.phiVarsE := by simp [ownC]; rfl
-  have hhar := node6E_har B.Ti hok hS.tyLay L (pubCOf B.Ti.lay) ainC yInC ownC ownYC hain hown gateC hg
+  have hhar := Lvm6.Node2.node6E2_har B.Ti hok hS.tyLay (pubCOf B.Ti.lay) ainC yInC ownC ownYC hain hown gateC hg
     (c := ctxOf B.Ti.Q)
   rw [eo] at hhar
-  obtain ⟨hT, hSp, hK, -, hTy⟩ := hhar ⟨nK, 0⟩ hN6.1 hN6.2
+  -- M-c7j: `hhar`'s stage-2 form replaces stage 1's `⟨hT, hSp, hK, -, hTy⟩` (B4: `Fin.dec_fin` on `RideRep`).
   -- the typed run at the child's header (`hY`)
   have hz : M.k zC = 0 := by
     show (B.Ti.lay.cst? zC).getD _ = 0
     simp [Lvm.Typed.Lay.cst?, hS.node.cst]
   have hTyIn := Hdr.tyIn_hdr B.Ti linked hdr.1 prefixCells hz
   have hprom := Hdr.promise_pub (hS.node.pub : PubCells B.Ti) L x p hx hacc
-  have hY := Hdr.typedRun_hdr hTyIn (hTy hprom)
-  -- CC on the real inputs: `ccPre`, `mbPre`, then `ccGI (inpReal …)`
+  -- CC on the real inputs: `ccPre`, then `ccGI (inpReal …)`
   have hCC := (famQ6_parts hOk).2.2.2.2
   unfold ccGo at hCC
-  obtain ⟨hP1, hP23⟩ := Dep.ok_bind' hCC
-  obtain ⟨hP2, hP3⟩ := Dep.ok_bind' hP23
+  obtain ⟨hP1, hP2⟩ := Dep.ok_bind' hCC
   obtain ⟨hz2, hone2, htv⟩ := hs_ccPre (c := ctxOf B.Ti.Q) (M := M) _ _ hP1.1
-  rw [mbPre_eq] at hP2 hP3
-  obtain ⟨hmo, hmv⟩ := MbC.hs_mbPreG (c := ctxOf B.Ti.Q) (M := M) (mbTD B.Ti.lay) _ _ _ _ gateC _ hP2.1
-  rw [← busResG_eq] at hmo hmv
-  refine dec_fin cwSize memoryView work (lanesOf_inpReal _ B.Ti.lay _ _ _ _) hL hT hSp hK hY hP3 hg
-    (fun ot os hot hos ↦ hsh_real hshape hot hos) (fun oy hoy ↦ by subst hoy; exact hty_real B.Ti L _)
-    (fun c0 hc0' ot os lk oy hot hos hlk hoy ↦ ?_) (fun c0 hc0' ot os lk oy hot hos hlk hoy rp ↦ ?_)
-  · subst hoy
-    exact vals_real hshape hmbT hz2 htv hmv (claim0At_layered cwSize memoryView work c0 hc0').v (Hdr.rootLanes_hdr linked prefixCells) hot hos hlk
-  · subst hoy
-    have hsh := hsh_real hshape hot hos
-    exact claimsAt_real hok hS.tyLay hS.node.regCom hS.node.regKs hmbT (by subst hL; rfl) hz2 hone2 hmo hshape.ry
-      (claim0At_layered cwSize memoryView work c0 hc0').w hot hos hlk hsh.1 hsh.2 rp
+  -- B4 (M-c7l): the ride run at the child's header is `dec_fin`'s `hRide` (`Pr := RideRep B.Ti M (n6 …).1`)
+  have hrun0 := (hhar ⟨nK, 0⟩ hN6.1 hN6.2).2 hprom
+  rw [Lvm6.Node2.rideSlots_eq] at hrun0
+  have hrun := Lvm6.Node2.rideRun_hdr hTyIn hrun0
+  -- the ride output's cells represent the sponge batch's and the link's outputs and the typed claims
+  have hSp6 := spRep_outOfRide (M := M) (n6 B.Ti.lay ⟨nK, 0⟩).1
+  have hLk6 := linkRep_outOfRide (M := M) (n6 B.Ti.lay ⟨nK, 0⟩).1
+  have hty6 := tyClaims_outOfRide (M := M) B.Ti (n6 B.Ti.lay ⟨nK, 0⟩).1
+  refine dec_fin cwSize memoryView work (lanesOf_inpReal _ B.Ti.lay _ _ _)
+    (Φ := Lvm6.K.RideP.phasesRW (V.inst6 B hB)) (inst := V.inst6 B hB) rfl rfl rfl rfl
+    (Pr := Lvm6.QR.RideRep B.Ti M (n6 B.Ti.lay ⟨nK, 0⟩).1) ?_ hP2 hg ?_ ?_ ?_
+  · rw [Lvm6.Node2.hdrOfV_eq]
+    exact hrun
+  · intro r hr
+    obtain ⟨hT, e1, e2⟩ := hr
+    have hs := hsh_real hshape (treeRep_outOfRide hT) hSp6
+    rw [e1, e2, spS_claims_length, typed_len]
+    refine ⟨hs.1, ?_, by norm_num⟩
+    simp only [SP.spS, List.length_append, hs.2]
+    rfl
+  · intro c0 hc0' r hr
+    obtain ⟨hT, e1, e2⟩ := hr
+    rw [e1, e2, hty6, Lvm6.Node2.hdrOfV_eq]
+    exact vals_real hshape hz2 htv (claim0At_layered cwSize memoryView work c0 hc0').v
+      (Hdr.rootLanes_hdr linked prefixCells) (treeRep_outOfRide hT) hSp6 hLk6
+  · intro c0 hc0' r hr rp
+    obtain ⟨hT, e1, e2⟩ := hr
+    rw [e1, e2, hty6]
+    have hsh := hsh_real hshape (treeRep_outOfRide hT) hSp6
+    exact claimsAt_real hok hS.tyLay hS.node.regCom hS.node.regKs hz2 hone2 hshape.ry
+      (claim0At_layered cwSize memoryView work c0 hc0').w (treeRep_outOfRide hT) hSp6 hLk6 hsh.1 hsh.2 rp
 
 end Lvm6.Node.Fin
+
+#print axioms Lvm6.Node.Fin.dec_of_node_deployed
