@@ -145,12 +145,14 @@ theorem hEA_U (decG : XIR) : ∀ c π L, π.size = X.pz6 → EXU (accV VScU) DD 
   fun _ _ _ hs => X.EXU_P17 _ _ _ hs
 
 /-- **The union submission is certified** given the final shape's descent: its structural obligations `DescOkG`, at
-most `287,715` statements, and its heap fact `DescendsG` (at every guard witness). -/
+most `287,715` statements, and its heap fact `DescendsG` (at every guard witness), and the certificate's message
+format. -/
 theorem certifiedUX {descG : XIR} (hG : DescOkG descG) (hsz : sizeIR descG ≤ 287715)
-    (hD : ∀ hB : V.staticOk6 V.base6 = true, DescendsG hB descG) :
+    (hD : ∀ hB : V.staticOk6 V.base6 = true, DescendsG hB descG)
+    (hF : ∀ (hB : V.staticOk6 V.base6 = true) vk, Nonempty (Scheme.Fmt (KU hB vk))) :
     CertificateR declared6 (submissionOf VScU (EXU (accV VScU) DD (decGOf frontIRG descG))
       (extXU DD (decGOf frontIRG descG))) :=
   certifiedU_of pzG (X.computesUG _ X.descOk6_FDep hG) (X.sizeUG hsz) (X.wBranchU _ _ _) (hEA_U _)
-    fun hB => extObligG_of hB (hD hB)
+    (fun hB => extObligG_of hB (hD hB)) hF
 
 end Lvm6.Cert

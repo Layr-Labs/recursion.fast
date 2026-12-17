@@ -70,11 +70,13 @@ theorem extG (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → Option
     exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩
 
 /-- **Soundness of the two-shape `S` branch with the guard on**, for every `EX` meeting the extractor's
-obligations on both shapes. -/
+obligations on both shapes, given the certificate's message format (`P17H`'s 32-byte first message is on statements
+`KU` charges, so it is not `Lvm6Fmt`'s). -/
 theorem sSoundU_on (vk : Digest) (pzG : ℕ) (EX : Digest → Proof → Log → Option Wit)
-    (hEA : ∀ c π L, π.size = X.pz6 → EX c π L = EX6D (accV VScU) DD c π L) (hX : ExtObligG hB pzG EX) :
+    (hEA : ∀ c π L, π.size = X.pz6 → EX c π L = EX6D (accV VScU) DD c π L) (hX : ExtObligG hB pzG EX)
+    (hF : Nonempty (Scheme.Fmt (KU hB vk))) :
     SSound VScU EX vk := by
-  refine ⟨schemeU (ΦU hB) vk, KU hB vk, εFS_KU hB vk, fun L c π hS h => ?_, fun L c π hS hl hμ hacc => ?_⟩
+  refine ⟨schemeU (ΦU hB) vk, KU hB vk, hF, εFS_KU hB vk, fun L c π hS h => ?_, fun L c π hS hl hμ hacc => ?_⟩
   · cases hf : V.isF π
     · exact refA hB vk L c π hS hf h
     · exact refG hB vk L c π hS hf h
@@ -101,16 +103,17 @@ theorem queries_VScU (H : ByteArray → Digest) (vk c : Digest) (π : Proof) :
 
 /-- **The certificate of the two-shape submission**, for every extractor program that computes `EX` within `fuel6`,
 fits `progCap`, decodes `W` proofs, agrees with the deployed extractor at `P17`'s size and meets the final shape's
-obligations. -/
+obligations, given the certificate's message format. -/
 theorem certifiedU_of (pzG : ℕ) {EX : Digest → Proof → Log → Option Wit} {extX : XProg}
     (hc : Computes extX EX fuel6) (hsz : extX.body.size ≤ progCap)
     (hEW : ∀ c π L, isS π = false → EX c π L = decode π)
     (hEA : ∀ c π L, π.size = X.pz6 → EX c π L = EX6D (accV VScU) DD c π L)
-    (hX : ∀ hB : V.staticOk6 V.base6 = true, ExtObligG hB pzG EX) :
+    (hX : ∀ hB : V.staticOk6 V.base6 = true, ExtObligG hB pzG EX)
+    (hF : ∀ (hB : V.staticOk6 V.base6 = true) vk, Nonempty (Scheme.Fmt (KU hB vk))) :
     CertificateR declared6 (submissionOf VScU EX extX) := by
   refine certified_ofS (fun H vk c π _ => queries_VScU H vk c π) hc hsz hEW fun vk => ?_
   by_cases hg : V.guard6 = true
-  · exact sSoundU_on hg vk pzG EX hEA (hX hg)
+  · exact sSoundU_on hg vk pzG EX hEA (hX hg) (hF hg vk)
   · rw [VScU_off hg]
     exact W.sSound_off EX vk
 

@@ -10,7 +10,7 @@ import Lvm6UnionDefs
 * **`ExtU I SGood TGood GWc x h`**: the extractor's facts at the statement's shape `shOf x`.
 * **`SIU`**: `SI6G` at `shOf x`, as a specification of `(schemeU Φ vk).P x` (`schemeU_P`).
 * **`kcertU`**: `kcertOfInv` on `schemeU Φ vk`, no luck, the extraction map `ExtSpec6 (I (shOf x))`; **`εFS_kcertU`**:
-  `εFS ≤ 2^-128` (the same ledger as `P17`'s, `Params17.ledger_total`).
+  `εFS ≤ 2^-128` (the same ledger as `P17`'s, `ledger_fs6`).
 * **`ext_of_availU`**: on an available log the replayed history satisfies `ExtU`.
 * **`hdrView_okM`**, **`extractU`**: a header either check accepts has a well-formed view with statement `c` and key
   `vk`; from the node theorem, `ExtSpec6 (I (shOf x))` is a witness.
@@ -74,9 +74,7 @@ theorem εFS_kcertU (vk : Digest)
     (hext : ∀ {c x h}, (schemeU Φ vk).ok c x = true → ExtU I SGood TGood GWc x h →
       R c (ExtSpec6 (I (shOf x)) c x h)) :
     Scheme.εFS (kcertU H HG hF17 hFG vk hext) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
-  Scheme.εFS_le_of _ (by
-    show (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 139 ≤ (2 : ℝ≥0)⁻¹ ^ 128
-    exact Params17.ledger_total)
+  Scheme.εFS_le_of _ ledger_fs6
 
 theorem kcertU_ext (vk : Digest)
     (hext : ∀ {c x h}, (schemeU Φ vk).ok c x = true → ExtU I SGood TGood GWc x h →

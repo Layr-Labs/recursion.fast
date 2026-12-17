@@ -10,7 +10,7 @@ namespace Lvm.ASM
 open scoped NNReal ENNReal
 
 /-- The per-group error of `P_S` (lvm2 JB-VQP, J1: the exact budget, JB-L §1): `7·2^-131 = 2^-128 − 2^-131`.
-`C_main`'s Johnson query groups reach `2^-128.30`; the luck (`2^-132`) and the hash term (`2^-139`) fit the
+`C_main`'s Johnson query groups reach `2^-128.30`; the luck (`2^-132`) and the hash term (`2^-134`) fit the
 margin `2^-131`. Every other group is at most `2^-129` (`pow129_le_εS`). -/
 noncomputable abbrev εS : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
 
