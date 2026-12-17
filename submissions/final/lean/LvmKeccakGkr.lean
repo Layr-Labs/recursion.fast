@@ -1,28 +1,18 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Gkr.lean` (formal rev 40f877dc) as `LvmKeccakGkr` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Gkr
-
   The round-by-round soundness of the Keccak reduction `verifyKeccak`: a doom specification
   from "no candidate makes the table's output claims true" to "no candidate makes the column
   claims and slice claims the reduction leaves true", with the escape of every challenge.
 -/
 import LvmKeccakCandidate
-
--- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmE2VMidSpecFOff`, outside its import closure.)
-
--- ===== merged from `LvmKeccakSlotWeights` (GOLF module merge: `LvmKeccakSlotWeights.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/SlotWeights.lean` (formal rev 40f877dc) as `LvmKeccakSlotWeights` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.SlotWeights
-
   `keccakSlotWeights` and the fold of `keccakOpen` in closed form: the weight a claim puts on
   each (slot, slice), and its multilinear extension at the slot point.
 -/
-
 /-!
 # The slot weights
-
 `keccakSlotWeights logSteps claim first count` (the weights of `keccakOpen`) writes, for each
 segment `seg < count` and position `j = z + 64ℓ`, the weight `eq(point_P, seg)·w_j` at row
 `25(first + seg) + ℓ`, column `z` of a `64 × 64` array of zeros. `slotWeights_getD`: entry `(o, z)`
@@ -32,21 +22,14 @@ along the slot challenges is the rows' multilinear extension at the slot point, 
 which the Rust `open` (`crates/verifier/src/keccak.rs:198-223`) computes directly, weighting each
 slot's row by `eq_kernel(slot)`.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Verifier LeanVM.Protocol.Compile Finset
-
 section
-
 /-! ## Arrays of rows -/
-
 /-- Entry `(o, z)` of an array of rows, `0` outside. -/
 def rowsF (rows : Array (Array E)) (o z : ℕ) : E := (rows.getD o #[]).getD z 0
-
 /-- Sixty-four rows of sixty-four entries. -/
 def Sized (rows : Array (Array E)) : Prop := rows.size = 64 ∧ ∀ o < 64, (rows.getD o #[]).size = 64
-
 theorem modify_getD (rows : Array (Array E)) (i o : ℕ) (f : Array E → Array E) :
     (rows.modify i f).getD o #[] = if i = o ∧ o < rows.size then f (rows.getD o #[])
       else rows.getD o #[] := by
@@ -57,7 +40,6 @@ theorem modify_getD (rows : Array (Array E)) (i o : ℕ) (f : Array E → Array 
     · simp [h2]
     · simp [h2]
   · simp [h1]
-
 theorem modify_step {rows : Array (Array E)} (hs : Sized rows) (i z' : ℕ) (x : E) :
     Sized (rows.modify i fun row ↦ row.setIfInBounds z' x) ∧
       ∀ o z, rowsF (rows.modify i fun row ↦ row.setIfInBounds z' x) o z =
@@ -79,7 +61,6 @@ theorem modify_step {rows : Array (Array E)} (hs : Sized rows) (i z' : ℕ) (x :
           fun h ↦ h2 ⟨h.2.1, h.2.1 ▸ h.2.2.2⟩)]
     · rw [ite_eq_right h1, ite_eq_right (show ¬ (i = o ∧ z' = z ∧ o < 64 ∧ z < 64) from
         fun h ↦ h1 ⟨h.1, hs.1 ▸ h.2.2.1⟩)]
-
 /-- The inner loop of `keccakSlotWeights`: one segment's writes, at rows `b .. b + 24`. -/
 theorem inner_rows (rows0 : Array (Array E)) (hs : Sized rows0) (b : ℕ) (V : ℕ → E)
     (hb : b + 25 ≤ 64) : ∀ J, J ≤ 1600 →
@@ -103,12 +84,10 @@ theorem inner_rows (rows0 : Array (Array E)) (hs : Sized rows0) (b : ℕ) (V : �
       by_cases h2 : b ≤ o ∧ o < b + 25 ∧ z < 64 ∧ 64 * (o - b) + z < J
       · rw [ite_eq_left h2, ite_eq_left (by (clear * - h2; omega))]
       · rw [ite_eq_right h2, ite_eq_right (by (clear * - hb h1 h2; omega))]
-
 /-- The weight `keccakSlotWeights` puts at row `o`, column `z`. -/
 def slotW (segments w : List E) (first count o z : ℕ) : E :=
   if 25 * first ≤ o ∧ o < 25 * (first + count) ∧ z < 64 then
     segments.getD (o / 25 - first) 0 * w.getD (64 * (o % 25) + z) 0 else 0
-
 /-- The outer loop of `keccakSlotWeights`. -/
 theorem outer_rows (segments w : List E) (first count : ℕ) (hfc : first + count ≤ 2) :
     ∀ S, S ≤ count →
@@ -147,22 +126,17 @@ theorem outer_rows (segments w : List E) (first count : ℕ) (hfc : first + coun
       by_cases h2 : 25 * first ≤ o ∧ o < 25 * (first + S) ∧ z < 64
       · rw [ite_eq_left h2, ite_eq_left (by (clear * - h2; omega))]
       · rw [ite_eq_right h2, ite_eq_right (by (clear * - hk h1 h2; omega))]
-
 theorem qkeccakSlotBits_eq : qkeccakSlotBits = 6 := by decide
-
 /-- **`keccakSlotWeights` in closed form.** -/
 theorem toListRows_getD (A : Array (Array E)) {o : ℕ} (ho : o < A.size) (z : ℕ) :
     ((A.toList.map Array.toList).getD o []).getD z 0 = (A.getD o #[]).getD z 0 := by
   simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, ho]
-
 theorem toListRows_row (A : Array (Array E)) {o : ℕ} (ho : o < A.size) :
     (A.toList.map Array.toList).getD o [] = (A.getD o #[]).toList := by
   simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, ho]
-
 theorem mapRange_getD (f : ℕ → List E) {n i : ℕ} (hi : i < n) :
     ((List.range n).map f).getD i [] = f i := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
-
 theorem slotWeights_getD (logSteps : ℕ) (claim : KeccakClaim) (first count : ℕ)
     (hfc : first + count ≤ 2) {o z : ℕ} (ho : o < 64) :
     ((keccakSlotWeights logSteps claim first count).getD o []).getD z 0 =
@@ -173,7 +147,6 @@ theorem slotWeights_getD (logSteps : ℕ) (claim : KeccakClaim) (first count : �
   unfold keccakSlotWeights
   simp only [qkeccakSlotBits_eq, show (2 : ℕ) ^ 6 = 64 from rfl]
   exact toListRows_getD _ (by rw [hs.1]; exact ho) z
-
 theorem slotWeights_length (logSteps : ℕ) (claim : KeccakClaim) (first count : ℕ)
     (hfc : first + count ≤ 2) : (keccakSlotWeights logSteps claim first count).length = 64 := by
   obtain ⟨hs, -⟩ := outer_rows (eqKernel (claim.point.drop (logSteps - 4))) claim.weights
@@ -182,7 +155,6 @@ theorem slotWeights_length (logSteps : ℕ) (claim : KeccakClaim) (first count :
   simp only [qkeccakSlotBits_eq, show (2 : ℕ) ^ 6 = 64 from rfl, List.length_map,
     Array.length_toList]
   exact hs.1
-
 theorem slotWeights_row_length (logSteps : ℕ) (claim : KeccakClaim) (first count : ℕ)
     (hfc : first + count ≤ 2) {o : ℕ} (ho : o < 64) :
     ((keccakSlotWeights logSteps claim first count).getD o []).length = 64 := by
@@ -192,21 +164,17 @@ theorem slotWeights_row_length (logSteps : ℕ) (claim : KeccakClaim) (first cou
   simp only [qkeccakSlotBits_eq, show (2 : ℕ) ^ 6 = 64 from rfl]
   rw [toListRows_row _ (by rw [hs.1]; exact ho), Array.length_toList]
   exact hs.2 o ho
-
 /-! ## The fold along the slot -/
-
 /-- `keccakOpen`'s fold of the rows along the slot challenges. -/
 def foldAll (slot : List E) (rows : List (List E)) : List (List E) :=
   slot.foldl (fun rows challenge ↦
     (List.range (rows.length / 2)).map fun i ↦
       List.zipWith (fun lo hi ↦ lo + challenge * (lo + hi)) (rows.getD (2 * i) [])
         (rows.getD (2 * i + 1) [])) rows
-
 theorem zipWith_getD (f : E → E → E) (l₁ l₂ : List E) {z : ℕ} (h₁ : z < l₁.length)
     (h₂ : z < l₂.length) : (List.zipWith f l₁ l₂).getD z 0 = f (l₁.getD z 0) (l₂.getD z 0) := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_zipWith, List.getElem?_eq_getElem h₁,
     List.getElem?_eq_getElem h₂]
-
 /-- **The fold is the multilinear extension**, column by column. -/
 theorem foldAll_eq : ∀ (pt : List E) (rows : List (List E)), rows.length = 2 ^ pt.length →
     (∀ o < rows.length, (rows.getD o []).length = 64) →
@@ -251,7 +219,6 @@ theorem foldAll_eq : ∀ (pt : List E) (rows : List (List E)), rows.length = 2 ^
     have e4 : (2 * i + 1) / 2 = i := by (clear * - e1 e2; omega)
     simp only [e1, e2, e3, e4, ite_true, zero_ne_one, ite_false]
     ring
-
 /-- `keccakOpen` (`open`, `keccak.rs:198-223`), with the fold named. -/
 theorem keccakOpen_eq (logSteps : ℕ) (claim : KeccakClaim) (first count : ℕ) (value : E) :
     keccakOpen logSteps claim first count value =
@@ -259,53 +226,37 @@ theorem keccakOpen_eq (logSteps : ℕ) (claim : KeccakClaim) (first count : ℕ)
         VerifierProgram.ret (x.1, (foldAll x.1 (keccakSlotWeights logSteps claim first
             count)).headD [],
           x.2) := rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakSlotWeights` =====
-
--- ===== merged from `LvmKeccakStart` (GOLF module merge: `LvmKeccakStart.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Start.lean` (formal rev 40f877dc) as `LvmKeccakStart` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Start
-
   The start of `verifyKeccak`: the segment and lane challenges, the committed middle-state value,
   and the first claim, a random combination of the fifty lane claims of the two segments.
 -/
-
 /-!
 # The first claim
-
 `verify_keccak` (`crates/verifier/src/keccak.rs:247-263`) draws the segment challenge `r_seg` and
 five lane challenges, reads `committed` and forms the first claim at the point `(r_pack, r_seg)`
 with instance weights `eq(r_low, ·)` and position weights `eq(r_lane, ℓ)·x^z` (`firstClaim`). On a
 candidate (`firstClaim_true`), the claim's sum is
-
   `Σ_m eq(r_seg, m) Σ_ℓ eq(r_lane, ℓ) · stepMle inst (lane ℓ of segment m's output)`,
-
 a random combination of the fifty lane claims of the two segments (`doc/leanvm`
 §`keccak:segments`, "The first claim"). The candidate is alive after `committed` when that value
 opens the committed middle state (`OpenTrue`) and the first claim holds; before, when the
 mismatch table `startDelta` (the fifty differences between the lanes' claimed and true values)
 has a zero extension at the challenges drawn (`ZeroOn`). `startSpec`: the six challenges escape
 at `L₀/|E|` each.
-
 `sum_split`: the claims' (pack, segment) and instance sums are a sum over the steps with the
 equality weights of `(r_low, r_pack)`, the reading of every claim on the committed states.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front Finset
 open scoped ENNReal
-
 section
-
 /-! ## Splitting the point -/
-
 /-- A sum over (pack, segment) and instance, at `(b, seg)` and `a`, is a sum over the steps at
 `a ++ b`, segment by segment. -/
 theorem sum_split {P : ℕ} {a b seg : List E} (ha : a.length = 4) (hb : b.length = P)
@@ -332,34 +283,26 @@ theorem sum_split {P : ℕ} {a b seg : List E} (ha : a.length = 4) (hb : b.lengt
   rw [eqAt_append a b (16 * y + i), ha, e1, eqAt_mod a (16 * y + i), ha, e2,
     show i + 16 * y = 16 * y + i by ring]
   ring
-
 /-! ## The first claim -/
-
 /-- The first claim's position weights: `eq(r_lane, ℓ)·x^z` (`keccak.rs:250-251`). -/
 def firstWeights (lanesPt : List E) : List E :=
   (List.range keccakBits).map fun j ↦ (eqKernel lanesPt).getD (j / 64) 0 * eOfNat (2 ^ (j % 64))
-
 /-- The first claim (`keccak.rs:252-263`). -/
 def firstClaim (inst segment lanesPt output : List E) (committed : E) : KeccakClaim :=
   ⟨committed + (eqKernel segment).getD (keccakSegments - 1) 0 *
       dot ((eqKernel lanesPt).take 25) output,
     eqKernel (inst.take 4), inst.drop 4 ++ segment, firstWeights lanesPt⟩
-
 theorem firstClaim_mu (inst segment lanesPt output : List E) (committed : E) :
     (firstClaim inst segment lanesPt output committed).mu = eqKernel (inst.take 4) := by
   simp only [firstClaim]
-
 theorem firstClaim_point (inst segment lanesPt output : List E) (committed : E) :
     (firstClaim inst segment lanesPt output committed).point = inst.drop 4 ++ segment := by
   simp only [firstClaim]
-
 theorem firstClaim_weights (inst segment lanesPt output : List E) (committed : E) :
     (firstClaim inst segment lanesPt output committed).weights = firstWeights lanesPt := by
   simp only [firstClaim]
-
 theorem firstWeights_length (lanesPt : List E) : (firstWeights lanesPt).length = 1600 := by
   rw [firstWeights, List.length_map, List.length_range]; rfl
-
 theorem firstClaim_shape {P : ℕ} {inst segment lanesPt output : List E} (committed : E)
     (hi : inst.length = P + 4) (hs : segment.length = 1) :
     ClaimShape P (firstClaim inst segment lanesPt output committed) := by
@@ -367,7 +310,6 @@ theorem firstClaim_shape {P : ℕ} {inst segment lanesPt output : List E} (commi
   · rw [firstClaim_mu, eqKernel_length, List.length_take, hi, min_eq_left (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))]; rfl
   · rw [firstClaim_point, List.length_append, List.length_drop, hi, hs]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
   · rw [firstClaim_weights]; exact firstWeights_length lanesPt
-
 /-- The first claim's weights read a state's lanes as words. -/
 theorem sum_firstWeights {lanesPt : List E} (hl : lanesPt.length = 5) (a : KeccakState) :
     ∑ j ∈ range 1600, (firstWeights lanesPt).getD j 0 * bitE (sbit a j) =
@@ -386,41 +328,29 @@ theorem sum_firstWeights {lanesPt : List E} (hl : lanesPt.length = 5) (a : Kecca
   have e2 : (64 * l + z) % 64 = z := by (clear * - e1; omega)
   rw [e1, e2, eqKernel_getD, hl, ite_eq_left (by (clear * - hl'' e1; omega)), sbit_lane a l hz']
   ring
-
 variable (h : ℕ)
-
 /-! ## The mismatch table -/
-
 /-- The committed middle state's lane `l` at `inst`. -/
 def midMle (col : ℕ → K) (inst : List E) (l : ℕ) : E := stepMle h inst (fun x ↦ col (x + 2 ^ h * (25 + l)))
-
 theorem add_eq_zero_iff_E {a b : E} : a + b = 0 ↔ a = b := by
   rw [add_eq_zero_iff_eq_neg, CharTwo.neg_eq]
-
 /-- The candidate's state after `committed`: the value opens the committed middle state. -/
 def OpenTrue (col : ℕ → K) (inst segment lanesPt : List E) (committed : E) : Prop :=
   committed = eqAt segment 0 * ∑ l ∈ range 25, eqAt lanesPt l * midMle h col inst l
-
 end
-
 /-! ## The start at a shape (lvm2 T-G)
-
 The first claim, the statements it starts from and the mismatch table for any `Shape.Ok`, on a
 candidate given by its segments' inputs `I`. The table has `segments · 32` entries, index
 `m + segments·ℓ` (segment `m`, lane `ℓ`): the last segment's output against the claimed `output`,
 segment `0`'s output against segment `1`'s committed input (two segments only). -/
-
 section
-
 /-- The first claim at the shape `sh` (`keccak.rs:247-263`). -/
 def firstClaimS (sh : Shape) (inst segment lanesPt output : List E) (committed : E) : KeccakClaim :=
   ⟨committed + (eqKernel segment).getD (sh.segments - 1) 0 *
       dot ((eqKernel lanesPt).take 25) output,
     eqKernel (inst.take 4), inst.drop 4 ++ segment, firstWeights lanesPt⟩
-
 theorem logSteps_ge {sh : Shape} (P : ℕ) : P + 4 ≤ sh.logSteps P := by
   unfold Shape.logSteps; split_ifs <;> omega
-
 /-- A sum over packs and instances is a sum over the steps (four instance bits low). -/
 theorem sum_low_split (a b : List E) (ha : a.length = 4) (H : ℕ → E) :
     ∑ z ∈ range (2 ^ b.length), eqAt b z * ∑ i ∈ range 16, eqAt a i * H (i + 16 * z) =
@@ -436,7 +366,6 @@ theorem sum_low_split (a b : List E) (ha : a.length = 4) (H : ℕ → E) :
   rw [eqAt_append a b (16 * y + i), ha, e1, eqAt_mod a (16 * y + i), ha, e2,
     show i + 16 * y = 16 * y + i by ring]
   ring
-
 theorem firstClaimS_shape {sh : Shape} (hsh : sh.Ok) {P : ℕ} {inst segment lanesPt output : List E}
     (committed : E) (hi : inst.length = sh.logSteps P) (hs : segment.length = sh.segBits) :
     ClaimShape P (firstClaimS sh inst segment lanesPt output committed) := by
@@ -451,7 +380,6 @@ theorem firstClaimS_shape {sh : Shape} (hsh : sh.Ok) {P : ℕ} {inst segment lan
         inst.drop 4 ++ segment := rfl
     rw [hpt, List.length_append, List.length_drop, hs, hi, Shape.segBits_of_ok hsh, Shape.logSteps]
     rcases hsh.1 with h | h <;> simp [h]
-
 /-- **The first claim on a candidate**, at a shape: the lanes of the segments' outputs,
 combined. -/
 theorem firstClaimS_sum {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ → KeccakState)
@@ -513,26 +441,22 @@ theorem firstClaimS_sum {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ �
     simp only [hG, hlog, stepMle, Finset.mul_sum]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun x _ ↦ by ring
-
 /-- The candidate's state after `committed`: with two segments, the value opens segment `1`'s
 committed input; with one, it is `0` (nothing is read). -/
 def OpenTrueS (sh : Shape) (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst segment lanesPt : List E)
     (committed : E) : Prop :=
   committed = if sh.segments = 1 then 0 else
     eqAt segment 0 * ∑ l ∈ range 25, eqAt lanesPt l * stepMle h inst (fun x ↦ laneWord (I 1 x) l)
-
 /-- **The output-lane claims** at `inst`: the last segment's output (from its input). -/
 def outClaimsTrueMidS (sh : Shape) (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst output : List E) :
     Prop :=
   ∀ l < 25, stepMle h inst (fun x ↦ laneWord (segStateS sh I (sh.segments - 1) sh.depth x) l) =
     output.getD l 0
-
 /-- With two segments, segment `0`'s output and segment `1`'s input agree at `inst`. -/
 def midAgreeS (sh : Shape) (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst : List E) : Prop :=
   sh.segments = 2 → ∀ l < 25,
     stepMle h inst (fun x ↦ laneWord (segStateS sh I 0 sh.depth x) l) =
       stepMle h inst (fun x ↦ laneWord (I 1 x) l)
-
 /-- The mismatch table at a shape, index `m + segments·ℓ`. -/
 def startDeltaS (sh : Shape) (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst output : List E) (u : ℕ) :
     E :=
@@ -542,7 +466,6 @@ def startDeltaS (sh : Shape) (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst o
       (if u % sh.segments + 1 = sh.segments then output.getD (u / sh.segments) 0
         else stepMle h inst (fun x ↦ laneWord (I (u % sh.segments + 1) x) (u / sh.segments)))
   else 0
-
 /-- A zero mismatch table: the output claims hold, and the segments agree. -/
 theorem claims_of_zeroOnS {sh : Shape} (hsh : sh.Ok) (h : ℕ) (I : ℕ → ℕ → KeccakState)
     (inst output : List E) (hz : ZeroOn (startDeltaS sh h I inst output) [] (sh.segBits + 5)) :
@@ -570,7 +493,6 @@ theorem claims_of_zeroOnS {sh : Shape} (hsh : sh.Ok) (h : ℕ) (I : ℕ → ℕ 
     have e2 : 2 * l % 2 = 0 := by (clear * - e1; omega)
     rw [startDeltaS, h2, e1, e2, if_pos hl, if_neg (by norm_num)] at this
     exact add_eq_zero_iff_E.1 this
-
 /-- **After `committed`**, at a shape: an open value and a true first claim leave the mismatch
 table's extension zero at the challenges. -/
 theorem zeroOn_of_firstS {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ → KeccakState)
@@ -669,13 +591,10 @@ theorem zeroOn_of_firstS {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ �
     linear_combination (-1 : E) * htrue + (-1 : E) * hopen +
       (CharTwo.two_eq_zero (R := E)) * (eqAt segment 1 *
         ∑ l ∈ range 25, eqAt lanesPt l * output.getD l 0 + committed)
-
 /-! ### v1 as the instance `12 × 2` -/
-
 theorem laneWord_inState (h : ℕ) (col : ℕ → K) (m x : ℕ) {l : ℕ} (hl : l < 25) :
     laneWord (inState h col m x) l = col (x + 2 ^ h * (25 * m + l)) := by
   rw [laneWord, lane_inState h col m x hl, ofLane_lane]
-
 theorem midAgree_v1 (h : ℕ) (col : ℕ → K) (inst : List E) :
     midAgree h col inst ↔ midAgreeS Shape.v1 h (inState h col) inst := by
   unfold midAgree midAgreeS
@@ -685,7 +604,6 @@ theorem midAgree_v1 (h : ℕ) (col : ℕ → K) (inst : List E) :
   constructor
   · intro hm _ l hl; rw [← e l hl]; exact hm l hl
   · intro hm l hl; rw [e l hl]; exact hm rfl l hl
-
 theorem openTrue_v1 (h : ℕ) (col : ℕ → K) (inst segment lanesPt : List E) (committed : E) :
     OpenTrue h col inst segment lanesPt committed ↔
       OpenTrueS Shape.v1 h (inState h col) inst segment lanesPt committed := by
@@ -697,42 +615,29 @@ theorem openTrue_v1 (h : ℕ) (col : ℕ → K) (inst segment lanesPt : List E) 
     exact congrArg _ (Finset.sum_congr rfl fun x _ ↦ by
       beta_reduce; rw [laneWord_inState h col 1 x (Finset.mem_range.1 hl), mul_one])
   rw [Finset.sum_congr rfl e]
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakStart` =====
-
--- ===== merged from `LvmKeccakLayers` (GOLF module merge: `LvmKeccakLayers.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Layers.lean` (formal rev 40f877dc) as `LvmKeccakLayers` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Layers
-
   The twelve layers of `verifyKeccak` on a candidate's committed states: from a claim on the
   segments' outputs to one on their committed inputs.
 -/
-
 /-!
 # The layers
-
 `keccakLayers logSteps (List.range 12)` (`crates/verifier/src/keccak.rs:264-267`) runs
 `verifyKeccakLayer` at steps `0, …, 11`. On a candidate's column `qk q`, the states at depth `d` are
 `statesAt … d` (`12 - d` rounds into each segment), and depth `d` is the round of depth `d + 1`
 (`claimTrue_round`), so `layerSpec` chains (`layersSpec`): from doom of the claim at depth `d` to
 doom of the claim at depth `12`, on the committed inputs.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open scoped ENNReal
-
 section
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 open Classical in
 /-- **The layers from depth `d`**: lead `T` (`0` when a layer is left, as it starts with a
 read); each layer's groups as in `layerSpec`. -/
@@ -758,57 +663,40 @@ noncomputable def layersSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       (layersSpec hst hcard R qk P h46 hβ n (d + 1) (by omega) c hc).mono
         (fun _ h' ↦ h'.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ h' ↦ hc h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakLayers` =====
-
--- ===== merged from `LvmKeccakOpenOut` (GOLF module merge: `LvmKeccakOpenOut.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/OpenOut.lean` (formal rev 40f877dc) as `LvmKeccakOpenOut` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.OpenOut
-
   Opening the committed middle state: `keccakOpen` on the first claim's segment `0`, a
   sumcheck over the slot, and the column claim on `q_keccak` it leaves.
 -/
-
 /-!
 # The committed outputs' opening
-
 `committed` claims `eq(r_seg, 0)·Σ_ℓ eq(r_lane, ℓ)·mid_ℓ(inst)` (`OpenTrue`), the middle state's
 lanes being the slots `25 + ℓ` of `q_keccak` at the steps' point `inst`. `keccakOpen` with
 `first = 1, count = 1` (`open`, `crates/verifier/src/keccak.rs:269-278`) proves it by a degree-two
 sumcheck over the six slot bits of
-
   `Σ_o W(o) · Q(o)`,  `W(o) = slotW … o 0` (the slot weights at slice `0`),
   `Q(o) = stepMle inst (q(· + 2^h·o))`,
-
 ending at the slot point `ρ` on `W̃(ρ)·Q̃(ρ)`; the verifier computes `W̃(ρ)` (the fold's slice
 `0`), reads `word` and checks `W̃(ρ)·word`. `Q̃(ρ)` is the column's multilinear extension at
 `inst ++ ρ` (`col_split`), the column claim it leaves.
-
 * `cube_plainFamily`: a sum over the cube of a summand of degree `d` in each coordinate is a
   plain sumcheck family of degree `d`;
 * `openOutSpec`: the sumcheck as a specification, from doom of `committed = Fo q []` to doom of
   `value = W̃(ρ)·Q̃_q(ρ)`, with the verifier's `W̃(ρ)`.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset
 open scoped ENNReal
-
 section
-
 /-! ## Sums over the cube -/
-
 /-- The sum over the remaining cube of `φ`, the first coordinates bound to `acc`. -/
 noncomputable def cubeSum (φ : List E → E) (n : ℕ) (acc : List E) : E :=
   ∑ u ∈ range (2 ^ (n - acc.length)), φ (acc ++ bitsE u (n - acc.length))
-
 theorem cube_plainFamily {β : Type} (φ : β → List E → E) {d : ℕ} (n : ℕ)
     (hφ : ∀ q pre post, PolyLE d fun x ↦ φ q (pre ++ x :: post)) :
     PlainFamily (fun q acc ↦ cubeSum (φ q) n acc) d n := by
@@ -828,24 +716,19 @@ theorem cube_plainFamily {β : Type} (φ : β → List E → E) {d : ℕ} (n : �
     refine Finset.sum_congr rfl fun u _ ↦ ?_
     rw [bitsE_two_mul, bitsE_two_mul_add_one]
     simp only [List.append_assoc, List.singleton_append]
-
 theorem cubeSum_nil (φ : List E → E) (n : ℕ) :
     cubeSum φ n [] = ∑ u ∈ range (2 ^ n), φ (bitsE u n) := by
   simp [cubeSum]
-
 theorem cubeSum_full (φ : List E → E) {n : ℕ} {acc : List E} (h : acc.length = n) :
     cubeSum φ n acc = φ acc := by
   rw [cubeSum, h, Nat.sub_self]
   simp [bitsE]
-
 /-- A product of two multilinear extensions has degree two in each coordinate. -/
 theorem polyLE_mle_mul (f g : ℕ → E) (N M : ℕ) (pre post : List E) :
     PolyLE 2 fun x ↦ (∑ o ∈ range N, eqAt (pre ++ x :: post) o * f o) *
       ∑ o ∈ range M, eqAt (pre ++ x :: post) o * g o :=
   PolyLE.mul (polyLE_mle pre post N f) (polyLE_mle pre post M g)
-
 /-! ## The column at a point -/
-
 /-- **The column's multilinear extension**, step bits low and slot bits high. -/
 theorem col_split {h : ℕ} {a s : List E} (ha : a.length = h) (F : ℕ → E) :
     ∑ n ∈ range (2 ^ (h + s.length)), eqAt (a ++ s) n * F n =
@@ -861,28 +744,21 @@ theorem col_split {h : ℕ} {a s : List E} (ha : a.length = h) (F : ℕ → E) :
     rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx']
   rw [eqAt_append, ha, hd, eqAt_mod a, ha, hmod, show 2 ^ h * o + x = x + 2 ^ h * o by ring]
   ring
-
 /-! ## The committed opening -/
-
 variable (h : ℕ)
-
 /-- The slot weights at slice `0`, extended over the slot bits. -/
 noncomputable def Wo (segment lanesPt pt : List E) : E :=
   ∑ o ∈ range (2 ^ 6), eqAt pt o * slotW (eqKernel segment) (firstWeights lanesPt) 1 1 o 0
-
 /-- The column's slots at the steps' point `inst`, extended over the slot bits. -/
 noncomputable def Qo (col : ℕ → K) (inst pt : List E) : E :=
   ∑ o ∈ range (2 ^ 6), eqAt pt o * stepMle h inst (fun x ↦ col (x + 2 ^ h * o))
-
 /-- The committed opening's sumcheck family. -/
 noncomputable def Fo (col : ℕ → K) (inst segment lanesPt : List E) (acc : List E) : E :=
   cubeSum (fun pt ↦ Wo segment lanesPt pt * Qo h col inst pt) 6 acc
-
 theorem Fo_plainFamily {β : Type} (qk : β → ℕ → K) (inst segment lanesPt : List E) :
     PlainFamily (fun q acc ↦ Fo h (qk q) inst segment lanesPt acc) 2 6 :=
   cube_plainFamily (fun q pt ↦ Wo segment lanesPt pt * Qo h (qk q) inst pt) 6
     fun _ pre post ↦ polyLE_mle_mul _ _ _ _ pre post
-
 theorem slotW_out {segment lanesPt : List E} (hs : segment.length = 1) (hl : lanesPt.length = 5)
     (o : ℕ) : slotW (eqKernel segment) (firstWeights lanesPt) 1 1 o 0 =
       if 25 ≤ o ∧ o < 50 then eqAt segment 0 * eqAt lanesPt (o - 25) else 0 := by
@@ -899,7 +775,6 @@ theorem slotW_out {segment lanesPt : List E} (hs : segment.length = 1) (hl : lan
     have e4 : (64 * (o % 25) + 0) % 64 = 0 := by (clear * - e3; omega)
     rw [e3, e4, eqKernel_getD, hl, ite_eq_left (by (clear * - e2 e3; omega)), pow_zero, eOfNat_one, mul_one]
   · rw [ite_eq_right (show ¬ (25 * 1 ≤ o ∧ o < 25 * (1 + 1) ∧ 0 < 64) by (clear * - ho; omega)), ite_eq_right ho]
-
 /-- Before the slot challenges, the family is the middle-state value `OpenTrue` speaks of. -/
 theorem Fo_nil (col : ℕ → K) (inst : List E) {segment lanesPt : List E}
     (hs : segment.length = 1) (hl : lanesPt.length = 5) :
@@ -926,10 +801,8 @@ theorem Fo_nil (col : ℕ → K) (inst : List E) {segment lanesPt : List E}
   have hl'' := Finset.mem_range.1 hl'
   rw [slotW_out hs hl, ite_eq_left (by (clear * - hl''; omega)), show 25 + l - 25 = l by (clear * - hl''; omega), midMle]
   ring
-
 theorem headD_eq_getD (r : List E) : r.headD 0 = r.getD 0 0 := by
   cases r <;> rfl
-
 /-- **The verifier's slot weight** at slice `0` after the fold is `W̃(ρ)`. -/
 theorem fold_out {P : ℕ} {inst segment lanesPt output : List E} (hi : inst.length = P + 4)
     (committed : E) {slot : List E} (hslot : slot.length = 6) :
@@ -944,29 +817,20 @@ theorem fold_out {P : ℕ} {inst segment lanesPt output : List E} (hi : inst.len
   rw [slotWeights_getD _ _ 1 1 (by norm_num) (Finset.mem_range.1 ho), firstClaim_point,
     firstClaim_weights, show P + 4 - 4 = P by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega),
     List.drop_left' (by simp [hi])]
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakOpenOut` =====
-
--- ===== merged from `LvmKeccakOpenIn` (GOLF module merge: `LvmKeccakOpenIn.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/OpenIn.lean` (formal rev 40f877dc) as `LvmKeccakOpenIn` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.OpenIn
-
   Opening the committed inputs: the claim at depth `12` as a sum over the instances, then over
   the slots and slices of `q_keccak`, down to the `64` bit-slice claims.
 -/
-
 /-!
 # The inputs' opening
-
 The claim at depth `12` is on the committed inputs, slot `25m + ℓ` of `q_keccak` holding lane
 `ℓ` of segment `m`'s input (`doc/leanvm` eq. `keccak:eq:in` with §`keccak:segments`). With
 `Φ(i)` the claim's sum restricted to instance `i`:
-
 * the instance rounds (`crates/verifier/src/keccak.rs:280`):
   `Fl acc = Σ_u μ̃(acc ++ u)·Φ̃(acc ++ u)`, a plain family of degree two on four bits, `claimSum`
   before (`Fl_nil`);
@@ -976,38 +840,28 @@ The claim at depth `12` is on the committed inputs, slot `25m + ℓ` of `q_kecca
   `μ̃(λ)·Φ̃(λ)` (`Fs_nil`, by `phi_eq`: the claim's positions are the slots' slices);
 * `S̃_z(ρ)` is slice `z`'s multilinear extension at `(λ, r_pack, ρ)`, the slice claims.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset
 open scoped ENNReal
-
 section
-
 variable (P : ℕ)
-
 /-- The claim at depth `12` restricted to instance `i`. -/
 noncomputable def PhiI (col : ℕ → K) (claim : KeccakClaim) (i : ℕ) : E :=
   ∑ z ∈ range (2 ^ (P + 1)), eqAt claim.point z *
     ∑ j ∈ range 1600, claim.weights.getD j 0 * bitE (stAt (statesAt (P + 4) col 12) P z i j)
-
 /-- The instance weights, extended over the four instance bits. -/
 noncomputable def MuT (mu pt : List E) : E := ∑ i ∈ range (2 ^ 4), eqAt pt i * mu.getD i 0
-
 /-- `Φ`, extended over the four instance bits. -/
 noncomputable def PhiT (col : ℕ → K) (claim : KeccakClaim) (pt : List E) : E :=
   ∑ i ∈ range (2 ^ 4), eqAt pt i * PhiI P col claim i
-
 /-- The instance rounds' family. -/
 noncomputable def Fl (col : ℕ → K) (claim : KeccakClaim) (acc : List E) : E :=
   cubeSum (fun pt ↦ MuT claim.mu pt * PhiT P col claim pt) 4 acc
-
 theorem Fl_plainFamily {β : Type} (qk : β → ℕ → K) (claim : KeccakClaim) :
     PlainFamily (fun q acc ↦ Fl P (qk q) claim acc) 2 4 :=
   cube_plainFamily (fun q pt ↦ MuT claim.mu pt * PhiT P (qk q) claim pt) 4
     fun _ pre post ↦ polyLE_mle_mul _ _ _ _ pre post
-
 theorem Fl_nil (col : ℕ → K) (claim : KeccakClaim) :
     Fl P col claim [] = claimSum (statesAt (P + 4) col 12) P claim.point claim.mu claim.weights := by
   rw [Fl, cubeSum_nil]
@@ -1020,43 +874,35 @@ theorem Fl_nil (col : ℕ → K) (claim : KeccakClaim) :
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun z _ ↦ Finset.sum_congr rfl fun i _ ↦
     Finset.sum_congr rfl fun j _ ↦ by ring
-
 /-- Slice `z` of slot `o` at the steps' point `a`. -/
 noncomputable def sliceMle (col : ℕ → K) (a : List E) (o z : ℕ) : E :=
   ∑ x ∈ range (2 ^ (P + 4)), eqAt a x * bitE ((col (x + 2 ^ (P + 4) * o)).toBitVec.getLsbD z)
-
 /-- The slot weights of the claim at depth `12`, slice `z`, extended over the slot bits. -/
 noncomputable def Ws (claim : KeccakClaim) (z : ℕ) (pt : List E) : E :=
   ∑ o ∈ range (2 ^ 6), eqAt pt o * slotW (eqKernel (claim.point.drop P)) claim.weights 0 2 o z
-
 /-- Slice `z` at `(λ, r_pack)`, extended over the slot bits. -/
 noncomputable def Qs (col : ℕ → K) (a : List E) (z : ℕ) (pt : List E) : E :=
   ∑ o ∈ range (2 ^ 6), eqAt pt o * sliceMle P col a o z
-
 /-- The slot rounds' family, at the instance point `low`. -/
 noncomputable def Fs (col : ℕ → K) (claim : KeccakClaim) (low : List E) (acc : List E) : E :=
   cubeSum (fun pt ↦ MuT claim.mu low * ∑ z ∈ range 64,
     Ws P claim z pt * Qs P col (low ++ claim.point.take P) z pt) 6 acc
-
 theorem Fs_plainFamily {β : Type} (qk : β → ℕ → K) (claim : KeccakClaim) (low : List E) :
     PlainFamily (fun q acc ↦ Fs P (qk q) claim low acc) 2 6 :=
   cube_plainFamily (fun q pt ↦ MuT claim.mu low * ∑ z ∈ range 64,
       Ws P claim z pt * Qs P (qk q) (low ++ claim.point.take P) z pt) 6
     fun _ pre post ↦ PolyLE.const_mul (PolyLE.sum _ fun _ _ ↦
       polyLE_mle_mul _ _ _ _ pre post) _
-
 /-- The states at depth `12` are the committed inputs' bits. -/
 theorem statesAt_12 (col : ℕ → K) (m x : ℕ) {j : ℕ} (hj : j < 1600) :
     statesAt (P + 4) col 12 m x j =
       (col (x + 2 ^ (P + 4) * (25 * m + j / 64))).toBitVec.getLsbD (j % 64) := by
   rw [statesAt, Nat.sub_self, segState, roundsFrom_zero, sbit, lane_inState _ _ _ _ (by omega)]
   rfl
-
 /-- The claim at depth `12` on segment `m` and step `x`. -/
 noncomputable def Gin (col : ℕ → K) (claim : KeccakClaim) (m x : ℕ) : E :=
   ∑ j ∈ range 1600, claim.weights.getD j 0 *
     bitE ((col (x + 2 ^ (P + 4) * (25 * m + j / 64))).toBitVec.getLsbD (j % 64))
-
 theorem Gin_eq (col : ℕ → K) (claim : KeccakClaim) (m x : ℕ) :
     Gin P col claim m x = ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
       bitE ((col (x + 2 ^ (P + 4) * (25 * m + l))).toBitVec.getLsbD z) := by
@@ -1064,7 +910,6 @@ theorem Gin_eq (col : ℕ → K) (claim : KeccakClaim) (m x : ℕ) :
   refine Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun z hz ↦ ?_
   have hz' := Finset.mem_range.1 hz
   rw [show (64 * l + z) / 64 = l by (clear * - hz'; omega), show (64 * l + z) % 64 = z by (clear * - hz'; omega)]
-
 /-- **The claim's positions are the slots' slices**: `Φ̃(λ)` is the slot-weighted sum of the
 slices at `(λ, r_pack)`. -/
 theorem phi_eq (col : ℕ → K) (claim : KeccakClaim) (hshape : ClaimShape P claim) {low : List E}
@@ -1089,7 +934,6 @@ theorem phi_eq (col : ℕ → K) (claim : KeccakClaim) (hshape : ClaimShape P cl
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun z _ ↦ Finset.sum_congr rfl fun i _ ↦ by ring
   rw [hphi, sum_split hlow hb (Gin P col claim)]
-  -- the slots: `o = 25m + ℓ` for `o < 50`, nothing above
   rw [show 2 ^ 6 = 2 * 25 + 14 from rfl, Finset.sum_range_add, sum_range_mul 2 25]
   have hzero : ∑ x ∈ range 14, ∑ z ∈ range 64,
       slotW (eqKernel (claim.point.drop P)) claim.weights 0 2 (2 * 25 + x) z *
@@ -1112,14 +956,12 @@ theorem phi_eq (col : ℕ → K) (claim : KeccakClaim) (hshape : ClaimShape P cl
   have e4 : (25 * m + l) % 25 = l := by (clear * - hl' e3; omega)
   rw [e3, e4, eqKernel_getD, hsd, ite_eq_left (by omega)]
   ring
-
 theorem Fs_nil (col : ℕ → K) (claim : KeccakClaim) (hshape : ClaimShape P claim) {low : List E}
     (hlow : low.length = 4) :
     Fs P col claim low [] = MuT claim.mu low * PhiT P col claim low := by
   rw [Fs, cubeSum_nil, ← Finset.mul_sum, phi_eq P col claim hshape hlow]
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun u hu ↦ Finset.sum_congr rfl fun z _ ↦ ?_)
   rw [Ws, Qs, sum_eqAt_bitsE (Finset.mem_range.1 hu), sum_eqAt_bitsE (Finset.mem_range.1 hu)]
-
 /-- **The verifier's slot weights** after the fold are `W̃_z(ρ)`. -/
 theorem fold_in (claim : KeccakClaim) {slot : List E} (hslot : slot.length = 6) {z : ℕ}
     (hz : z < 64) :
@@ -1133,13 +975,11 @@ theorem fold_in (claim : KeccakClaim) {slot : List E} (hslot : slot.length = 6) 
   rw [slotWeights_getD _ _ 0 keccakSegments (by decide) (Finset.mem_range.1 ho),
     show P + 4 - 4 = P by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
   rfl
-
 theorem fold_in_length (claim : KeccakClaim) {slot : List E} (hslot : slot.length = 6) :
     ((foldAll slot (keccakSlotWeights (P + 4) claim 0 keccakSegments)).headD []).length = 64 := by
   have hrows := slotWeights_length (P + 4) claim 0 keccakSegments (by decide)
   exact (foldAll_eq slot _ (by rw [hrows, hslot]; rfl) fun o ho ↦
     slotWeights_row_length _ _ 0 keccakSegments (by decide) (by (clear * - hrows ho; omega))).2.1
-
 /-- The slices at `(λ, r_pack, ρ)` are `S̃_z(ρ)`. -/
 theorem slices_eq (col : ℕ → K) {a slot : List E} (ha : a.length = P + 4) (hslot : slot.length = 6)
     (z : ℕ) :
@@ -1147,40 +987,28 @@ theorem slices_eq (col : ℕ → K) {a slot : List E} (ha : a.length = P + 4) (h
       Qs P col a z slot := by
   rw [← hslot, col_split ha, Qs, hslot]
   rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakOpenIn` =====
-
--- ===== merged from `LvmKeccakGkrTail` (GOLF module merge: `LvmKeccakGkrTail.lean` is now a stub importing `LvmKeccakGkr`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/GkrTail.lean` (formal rev 40f877dc) as `LvmKeccakGkrTail` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.GkrTail
-
   The end of `verifyKeccak` as a specification: the instance and slot sumchecks on the claim at
   depth `12`, the `64` slices, and the final check.
 -/
-
 /-!
 # The inputs' opening as a specification
-
 `inputTail` is the end of `verify_keccak` (`crates/verifier/src/keccak.rs:279-293`): the instance
 rounds, the slot rounds (`keccakOpen` with `first = 0, count = 2`), the `64` slices and the check
 `μ̃(λ)·⟨W̃(ρ), s⟩ = value`. `inputSpec`: from doom of "the claim at depth `12` holds of the
 committed inputs" to doom of "the `64` slice claims hold at `(λ, r_pack, ρ)`", each of the ten
 challenges escaping at `L₀·2/|E|`; the carried predicate `R` rides along.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset
 open scoped ENNReal
-
 section
-
 /-- The end of `verify_keccak`, after the outputs' opening. -/
 def inputTail (h : ℕ) (claim : KeccakClaim) (outputs : List ColumnClaim) :
     VerifierProgram (List ColumnClaim × List E × List E) :=
@@ -1189,11 +1017,9 @@ def inputTail (h : ℕ) (claim : KeccakClaim) (outputs : List ColumnClaim) :
   VerifierProgram.readScalars kBits >>= fun slices ↦
   VerifierProgram.require (multilinearEval claim.mu y.1 * dot x.2.1 slices = x.2.2) >>= fun _ ↦
   pure (outputs, y.1 ++ claim.point.take (h - 4) ++ x.1, slices)
-
 theorem multilinearEval_mu {mu low : List E} (hmu : mu.length = 16) (hlow : low.length = 4) :
     multilinearEval mu low = MuT mu low := by
   rw [multilinearEval_eq low mu (by rw [hmu, hlow]; rfl), MuT, hlow]
-
 /-- **The final check**: with true slices, the check gives the slot rounds' last claim. -/
 theorem final_in (P : ℕ) (col : ℕ → K) (claim : KeccakClaim) (hshape : ClaimShape P claim)
     {low slot slices : List E} (hlow : low.length = 4) (hslot : slot.length = 6) (value : E)
@@ -1209,9 +1035,7 @@ theorem final_in (P : ℕ) (col : ℕ → K) (claim : KeccakClaim) (hshape : Cla
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun z hz ↦ ?_)
   have hz' := Finset.mem_range.1 hz
   rw [fold_in P claim hslot hz', hs.2.2 z hz', ← slices_eq P col ha hslot z]
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 open Classical in
 /-- **The inputs' opening.** Lead `0`; the ten sumcheck challenges' groups `L₀·2/|E|`, the
 follower's lead `T` after the slices. -/
@@ -1262,22 +1086,16 @@ noncomputable def inputSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
         (fun _ hd ↦ ⟨rfl, hd⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hx ⟨hd.1, hd.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hy hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 end
 end LeanVM.Protocol.KeccakGkr
 end
--- ===== end of `LvmKeccakGkrTail` =====
-
 /-!
 # `verifyKeccak` as a specification
-
 `verify_keccak` (`crates/verifier/src/keccak.rs:235-294`) is `gkrProg` (by `rfl`): the segment and
 lane challenges, `committed`, twelve layers, the committed outputs' opening and the inputs' opening
 (`inputTail`). Candidates are stacks of type `β`, each with its `q_keccak` column `qk q` (word `n`
 at `qk q n`); `C h` is the set of candidates a history binds (`Stable`, at most `L₀`).
-
 **Alive predicates**, in order (`R` is carried throughout):
-
 | after | a candidate `q` is alive when |
 | --- | --- |
 | the start | `outClaimsTrueMid` and `midAgree` at `inst` |
@@ -1287,13 +1105,11 @@ at `qk q n`); `C h` is the set of candidates a history binds (`Stable`, at most 
 | the outputs' slot rounds | as in `sumcheckSpec`, for the family `Fo` |
 | `word` and the check | the column claim at `(inst, ρ)` holds; the claim at depth `12` is carried |
 | the inputs' opening | as in `inputSpec` |
-
 **Escape bounds** (each group, `|E| = 2^192`): the start's six challenges `L₀/|E|` each (lead
 `L₀·6/|E|`); per layer, `s` at `L₀·46/|E|`, each of the `P + 1` pack rounds and `11` position
 rounds at `L₀·3/|E|`, `β` at `L₀·2/|E|`; the openings' `6 + 4 + 6` rounds at `L₀·2/|E|`. The
 largest is `L₀·46/|E|`, which is the hypothesis `h46 : L₀·46/|E| ≤ εmax`; for `L₀ ≤ 2^12` it is
 below `2^-174 < 2^-128` (`EndToEnd.Sound.phase_errors`).
-
 `gkrSpec` states it with `Pre := Doomed C (outClaimsTrueMid ∧ midAgree ∧ R)`. The statement in
 terms of `keccakF` of the inputs needs `RegionValid` (the committed middle state is twelve
 rounds of the input at every step): `gkrSpec_regionValid`, from `Doomed C (outClaimsTrue ∧
@@ -1302,17 +1118,12 @@ cannot be dropped from the carried predicate: `inst` is drawn before this phase,
 state wrong at some step but agreeing with twelve rounds of the input at `inst` passes every
 check here (the phase drawing `inst` charges that, `zeroOn_escape`).
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Finset
 open scoped ENNReal
-
 section
-
 /-! ## The program -/
-
 /-- `verify_keccak`, the `do` block's join points inlined. -/
 def gkrProg (h : ℕ) (inst output : List E) : VerifierProgram (List ColumnClaim × List E × List E) :=
   VerifierProgram.sampleChallenges keccakSegmentBits >>= fun segment ↦
@@ -1325,12 +1136,9 @@ def gkrProg (h : ℕ) (inst output : List E) : VerifierProgram (List ColumnClaim
   VerifierProgram.readScalar >>= fun word ↦
   VerifierProgram.require (x.2.1.headD 0 * word = x.2.2) >>= fun _ ↦
   inputTail h claim [(⟨qkeccak, inst.take 4 ++ inst.drop 4 ++ x.1, word⟩ : ColumnClaim)]
-
 theorem verifyKeccak_eq (h : ℕ) (inst output : List E) :
     verifyKeccak h inst output = gkrProg h inst output := rfl
-
 /-! ## The committed outputs' check -/
-
 /-- **The outputs' check**: a true column claim and the check give the slot rounds' last
 claim. -/
 theorem final_out (P : ℕ) (col : ℕ → K) {inst segment lanesPt output : List E}
@@ -1346,7 +1154,6 @@ theorem final_out (P : ℕ) (col : ℕ → K) {inst segment lanesPt output : Lis
   change word = _ at hv
   rw [hv, List.take_append_drop, ← hslot, col_split hi, Qo, hslot]
   rfl
-
 /-- v1's openings after the layers (the end of `gkrProg`). -/
 def v1Tail (h : ℕ) (inst output segment lanesPt : List E) (committed : E) (claim : KeccakClaim) :
     VerifierProgram (List ColumnClaim × List E × List E) :=
@@ -1355,23 +1162,18 @@ def v1Tail (h : ℕ) (inst output segment lanesPt : List E) (committed : E) (cla
   VerifierProgram.readScalar >>= fun word ↦
   VerifierProgram.require (x.2.1.headD 0 * word = x.2.2) >>= fun _ ↦
   inputTail h claim [(⟨qkeccak, inst.take 4 ++ inst.drop 4 ++ x.1, word⟩ : ColumnClaim)]
-
 /-! ## The specification -/
-
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 /-- The alive predicate after `committed`. -/
 def AliveC (qk : β → ℕ → K) (R : β → Prop) (P : ℕ) (inst segment lanesPt output : List E)
     (committed : E) (q : β) : Prop :=
   ClaimTrue (statesAt (P + 4) (qk q) 0) P (firstClaim inst segment lanesPt output committed) ∧
     (OpenTrue (P + 4) (qk q) inst segment lanesPt committed ∧ R q)
-
 /-- The postcondition: the column claims and the slice claims. -/
 def KeccakPost (qk : β → ℕ → K) (R : β → Prop) (P : ℕ) (C : List Ev → Set β)
     (res : List ColumnClaim × List E × List E) (h : List Ev) : Prop :=
   Doomed C (fun q ↦ (∀ c ∈ res.1, colTrue (P + 4) (qk q) c) ∧
     slicesTrue (P + 4) (qk q) res.2.1 res.2.2 ∧ R q) h
-
 open Classical in
 /-- v1's openings after the layers (`v1Tail`): the committed outputs' slot rounds and check, then
 the inputs' opening. Lead `0`. -/
@@ -1426,7 +1228,6 @@ noncomputable def outTailSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L
       (fun res h' (hr : res.1 = _ ∧ _) ↦ Doomed.mono hr.2 fun q ⟨hcol, hsl, hR⟩ ↦
         ⟨hsl, by rw [← hr.1]; exact hcol, hR⟩) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hx ⟨hd.1, hd.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 open Classical in
 /-- After `committed`: the layers and the two openings. Lead `0`. -/
 noncomputable def midSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
@@ -1454,27 +1255,20 @@ noncomputable def midSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀)
     (outTailSpec hst hcard R qk P output hi hs hl committed hT h46 claim hc).mono
       (fun _ hd ↦ hd.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-! ## The start -/
-
 /-- The escape bound of the `i`-th of `n` zero-test coordinates (`1` past them, never used). -/
 noncomputable def ztE (n i : ℕ) : ℝ≥0∞ := if i < n then errE 1 else 1
-
 theorem keccakSegmentBits_eq : keccakSegmentBits = 1 := by decide
-
 /-! ## The reduction at a shape (lvm2 T-G)
-
 `gkrProgS sh h inst output k`: the segment and lane challenges, `committed` (read with two
 segments, `0` with one), `sh.depth` layers from the first claim, then the continuation `k` on the
 challenges, `committed` and the claim on the inputs. v1's `gkrProg` is `gkrProgS Shape.v1` with
 the openings of the committed outputs and inputs as `k` (`gkrProg_v1`); the tape's reduction
 (BLUEPRINT2 T2) is `gkrProgS Shape.tape` with `k` returning the claim (`tapeGkr`).
-
 `gkrSpecS`: from doom of "the output claims and the segments' agreement hold at `inst`" to the
 continuation's specification, with doom of "the claim on the inputs holds and `committed` is
 open" (`AliveKS`). Lead `L₀·(segBits + 5)/|E|`; each layer's groups as in `layerSpecS`. The layers
 are one recursive specification (`layersSpecS`), not unrolled. -/
-
 /-- The reduction at a shape, with the continuation `k` after the layers. -/
 def gkrProgS {α : Type} (sh : Shape) (h : ℕ) (inst output : List E)
     (k : List E → List E → E → KeccakClaim → VerifierProgram α) : VerifierProgram α :=
@@ -1484,18 +1278,14 @@ def gkrProgS {α : Type} (sh : Shape) (h : ℕ) (inst output : List E)
   keccakLayersS sh h (List.range sh.depth) (firstClaimS sh inst segment lanesPt output committed) >>=
     fun claim ↦
   k segment lanesPt committed claim
-
 theorem gkrProg_v1 (h : ℕ) (inst output : List E) :
     gkrProg h inst output = gkrProgS Shape.v1 h inst output (v1Tail h inst output) := by
   simp only [gkrProg, gkrProgS, keccakLayers_v1]
   rfl
-
 /-- **The tape's reduction** (BLUEPRINT2 §1.2 T2): `24 × 1`, no openings; it returns the claim on
 the inputs. -/
 def tapeGkr (h : ℕ) (inst output : List E) : VerifierProgram KeccakClaim :=
   gkrProgS Shape.tape h inst output fun _ _ _ claim ↦ pure claim
-
-
 open Classical in
 /-- **The layers at a shape, from depth `d`** (at least one): lead `0`; each layer's groups as in
 `layerSpecS`, the last one's follower lead `T`. -/
@@ -1525,13 +1315,11 @@ noncomputable def layersSpecS {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
       (layersSpecS hsh hst hcard R Iq P h46 hβ n (d + 1) (by omega) c hc).mono
         (fun _ h' ↦ h'.2) (fun _ _ h' ↦ h') le_rfl zero_le le_rfl
     else Spec.dead.mono (fun _ h' ↦ hc h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-- The alive predicate after `committed`, at a shape. -/
 def AliveKS (sh : Shape) (Iq : β → ℕ → ℕ → KeccakState) (R : β → Prop) (P : ℕ)
     (inst segment lanesPt output : List E) (committed : E) (q : β) : Prop :=
   ClaimTrue (statesOfS sh P (Iq q) 0) P (firstClaimS sh inst segment lanesPt output committed) ∧
     (OpenTrueS sh (sh.logSteps P) (Iq q) inst segment lanesPt committed ∧ R q)
-
 omit [Finite β] in
 /-- The escape of the `i`-th of `n` zero-test coordinates (`zt_escape` on `n` bits). -/
 theorem zt_escapeS {n : ℕ} (δ : β → ℕ → E) (R : β → Prop) (pre : List E) {k : ℕ}
@@ -1547,7 +1335,6 @@ theorem zt_escapeS {n : ℕ} (δ : β → ℕ → E) (R : β → Prop) (pre : Li
     · exact (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2).trans
         ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)
   · exact avgE_indE_le_one _
-
 theorem lead_eqS (L₀ b : ℕ) :
     (∑ i ∈ range b, (L₀ : ℝ≥0∞) * ztE (b + 5) (0 + i)) +
         ((∑ i ∈ range 5, (L₀ : ℝ≥0∞) * ztE 5 (0 + i)) + 0) = (L₀ : ℝ≥0∞) * errE (b + 5) := by
@@ -1560,12 +1347,10 @@ theorem lead_eqS (L₀ b : ℕ) :
   rw [e1 b (b + 5) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)), e1 5 5 le_rfl, errE, errE]
   push_cast
   ring
-
 theorem depth_pos {sh : Shape} (hsh : sh.Ok) : 0 < sh.depth := by
   rcases Nat.eq_zero_or_pos sh.depth with h | h
   · have := hsh.2; rw [h, zero_mul] at this; (clear * - this; omega)
   · exact h
-
 open Classical in
 /-- After `committed`, at a shape: the layers, then the continuation. Lead `0`. -/
 noncomputable def midSpecS {α : Type} {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
@@ -1597,7 +1382,6 @@ noncomputable def midSpecS {α : Type} {sh : Shape} (hsh : sh.Ok) (hst : Stable 
   if hc : ClaimShape P claim then
     (hk claim hc).mono (fun _ h' ↦ h'.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ h' ↦ hc h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 open Classical in
 /-- `committed`: read with two segments, `0` with one. Lead `0`. -/
 noncomputable def committedSpecS {sh : Shape} (hsh : sh.Ok) (hst : Stable C) (R : β → Prop)
@@ -1620,7 +1404,6 @@ noncomputable def committedSpecS {sh : Shape} (hsh : sh.Ok) (hst : Stable C) (R 
       (fun _ hd ↦ ⟨fun _ ↦ rfl, Doomed.mono hd.2 fun q ⟨htrue, hopen, hR⟩ ↦
         ⟨by rw [List.nil_append]; exact zeroOn_of_firstS hsh P (Iq q) hi hs hl ho 0 hopen htrue,
           hR⟩⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl)
-
 open Classical in
 /-- **The Keccak reduction at a shape**, round by round, up to the continuation `k`: from doom
 of "the output claims and the segments' agreement hold at `inst`" to `k`'s postcondition. Lead
@@ -1666,13 +1449,10 @@ noncomputable def gkrSpecS {α : Type} {sh : Shape} (hsh : sh.Ok) (hst : Stable 
       else Spec.dead.mono (fun _ h' ↦ hc0 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hd ↦ hl hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 /-! ### The tape: `24 × 1` -/
-
 /-- The tape's states on the inputs `I` (one segment): row `x`'s state after `24 - d` rounds. -/
 abbrev tapeStates (P : ℕ) (I : ℕ → KeccakState) (d : ℕ) : States :=
   statesOfS Shape.tape P (fun _ ↦ I) d
-
 /-- **The tape's input claim** (BLUEPRINT2 T2's `C_in = Σ_i ι(i)·⟨ω, in(i)⟩`): a claim holds of the
 tape's inputs when its value is `Σ_x eq(point, x ≫ 4)·μ[x & 15]·⟨w, bits(I x)⟩` over the
 `2^(P+5)` rows. -/
@@ -1690,19 +1470,16 @@ theorem claimTrue_tapeStates (P : ℕ) (I : ℕ → KeccakState) (c : KeccakClai
   rw [show (16 * z + i) / 16 = z by (clear * - hi'; omega), show (16 * z + i) % 16 = i by (clear * - hi'; omega),
     show i + 16 * z = 16 * z + i by ring]
   ring
-
 /-- The tape's first claim (`firstClaimS Shape.tape` with no segment and `committed = 0`): the
 lanes of the outputs at `inst`, combined at `lanesPt`. -/
 def tapeFirstClaim (inst lanesPt output : List E) : KeccakClaim :=
   ⟨dot ((eqKernel lanesPt).take 25) output, eqKernel (inst.take 4), inst.drop 4,
     firstWeights lanesPt⟩
-
 theorem firstClaimS_tape (inst lanesPt output : List E) :
     firstClaimS Shape.tape inst [] lanesPt output 0 = tapeFirstClaim inst lanesPt output := by
   have e : (eqKernel ([] : List E)).getD (Shape.tape.segments - 1) 0 = 1 := by
     rw [eqKernel_getD, show Shape.tape.segments - 1 = 0 from rfl]; simp
   simp only [firstClaimS, tapeFirstClaim, e, zero_add, one_mul, List.append_nil]
-
 /-- **The tape's reduction, flat**: five lane challenges, then the `24` layers from the first
 claim. No segment challenge, no `committed`, no openings. -/
 theorem tapeGkr_eq (h : ℕ) (inst output : List E) :
@@ -1710,7 +1487,6 @@ theorem tapeGkr_eq (h : ℕ) (inst output : List E) :
       keccakLayersS Shape.tape h (List.range 24) (tapeFirstClaim inst lanesPt output) := by
   simp only [tapeGkr, gkrProgS, bind_pure, ← firstClaimS_tape]
   rfl
-
 open Classical in
 /-- **The tape's reduction** (`24 × 1`, BLUEPRINT2 T2): from doom of "the `25` output-lane claims
 `Σ_x eq(inst, x)·lane_l(keccakF(I x)) = output_l` hold" to doom of "the returned claim holds of the
@@ -1736,7 +1512,6 @@ noncomputable def tapeGkrSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L
         (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl) h46 hβ).mono
     (fun _ hd ↦ Doomed.mono hd fun q ⟨hout, _, hR⟩ ↦ ⟨fun l hl ↦ hout l hl, hR⟩)
     (fun _ _ h' ↦ h') le_rfl (le_of_eq (by rw [Shape.tape_segBits])) le_rfl
-
 open Classical in
 /-- **The Keccak reduction** (`verify_keccak`, `keccak.rs:235-294`), round by round: from
 doom of "the output-lane claims (against the committed middle state) and the middle state's
@@ -1764,8 +1539,6 @@ noncomputable def gkrSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀)
     (fun _ hd ↦ Doomed.mono hd fun q ⟨hmid, hagree, hR⟩ ↦
       ⟨hmid, (midAgree_v1 _ _ _).2 hagree, hR⟩)
     (fun _ _ h' ↦ h') le_rfl (le_of_eq (by rw [Shape.v1_segBits])) le_rfl
-
 /-! ## The statement against `keccakF` -/
-
 end
 end LeanVM.Protocol.KeccakGkr

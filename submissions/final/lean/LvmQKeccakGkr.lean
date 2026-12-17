@@ -1,14 +1,9 @@
 import LvmQKeccakLayer
-
--- (GOLF2: 3 declarations that `certified` does not use moved verbatim to `LvmQEqKeccakTapeOff`, outside its import closure.)
-
 /-!
 # QA1: the whole Keccak GKR verifier as a LoopIR gadget (`gkrGadget`)
-
 `F`'s `verifyKeccak logSteps inst output` (`LvmDecideKeccak`) on a table of `2^(P+4)` instances,
 as QL builder blocks (`BM`). The stream lane of the first FS answer (the segment challenge) is
 `qs`; every later read is at a fixed lane offset from it (`gkrEnd` is the lane after the GKR).
-
 1. **Constants** (`cstIns`, 256 `K` rows from the node flag `b`): per layer iteration `jf < 16`
    and `j < 16`, `K` cell `p.k + 16·jf + j` holds the RC bit at `2^j − 1` of
    `keccakRC[12 − jf − 1]` (`j < 7`), of `keccakRC[24 − jf − 1]` (`7 ≤ j < 14`), `first = [jf = 0]`
@@ -30,56 +25,40 @@ as QL builder blocks (`BM`). The stream lane of the first FS answer (the segment
    sums `R(s) = Σ_z slice_z·eq(a, (z + s) mod 64)` (iteration `i` gives `s = −i mod 64`); (`fin2TB`)
    `Σ_l (eq(slot, l)(1 + x) + eq(slot, 25 + l)x)·laneForm B R l`, `multilinearEval μ low` and the
    gated input check.
-
 The correctness theorem is `gkr_spec` (`LvmQEqKeccakGkr`). New code; the reading of `F` it
 replays is `LvmQEqKeccakRead`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Q1
-
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 /-! ## Operands across blocks -/
-
 /-- A cell as a fixed operand. -/
 def gkS (c : Cell) : Src := .ext c.addr
-
 /-- A result of a straight block `o` (`loop []`) as an operand of a later block. -/
 def Src.gkOut (o : LoopOut) : Src → Src
   | .loc n => .ext (o.cell n 0).addr
   | s => s
-
 /-- A result of a straight block `o` as a cell. -/
 def Src.gkCell (o : LoopOut) : Src → Cell
   | .loc n => o.cell n 0
   | .ext a => ⟨a.ty, a.base⟩
   | .prev _ => default
-
 /-! ## The relocated layer template -/
-
 /-- Relocate an operand: stride-`16` `K` operands (the constants) by `cst`, other strided ones
 (the stream lanes) by `q`. -/
 def relocS (q cst : Nat) : Src → Src
   | .ext ⟨τ, b, [s]⟩ => if s = 16 then .ext ⟨τ, cst + b, [s]⟩ else .ext ⟨τ, q + b, [s]⟩
   | x => x
-
 /-- Relocate an instruction's operands. -/
 def relocI (q cst : Nat) (i : Ins) : Ins := ⟨i.op, i.ty, i.args.map (relocS q cst)⟩
-
 /-- The first carried copy row of the layer template. -/
 def cbOf (P : Nat) : Nat := (layerTB ⟨P, 0, 0, 0⟩ 0).2.length - (57 + P)
-
 /-- The layer at the origin. -/
 def lay0 (P : Nat) : LCfg := ⟨P, 0, 0, cbOf P⟩
-
 /-- The layer template at the origin. -/
 def layIns (P : Nat) : List Ins := (layerTB (lay0 P) 0).2
-
 /-- The layer template, its lanes from `q`, its constants from `cst`. -/
 def layTpl (P q cst : Nat) : List LRow := tplOf ((layIns P).map (relocI q cst))
-
 /-- The structural facts of the layer template the proof reads (decided for each `P`): its length
 is `cb + C`, every assertion is gated by constant `15`, and the last `C` rows write consecutive
 `E` cells. -/
@@ -87,29 +66,22 @@ def layOk (P : Nat) : Bool :=
   (layIns P).length == cbOf P + (57 + P) &&
   (layIns P).all (fun i => i.op != .assert0 || i.args.getD 1 default == (lay0 P).k 15) &&
   ((layIns P).drop (cbOf P)).all fun i => i.ty == .E && i.op != .assert0
-
 /-! ## The constants -/
-
 /-- Bit `2^i − 1` of a round constant, in `K`. -/
 def rcK (rc : UInt64) (i : Nat) : FK := if rc.toNat.testBit (iotaPos i) then 1 else 0
-
 /-- Constant `j < 15` of layer iteration `jf`. -/
 def cstK (jf j : Nat) : FK :=
   if 12 ≤ jf then 0
   else if j < 7 then rcK (keccakRC.getD (gkrDepth * 1 - jf - 1) 0) j
   else if j < 14 then rcK (keccakRC.getD (gkrDepth * 2 - jf - 1) 0) (j - 7)
   else if jf = 0 then 1 else 0
-
 /-- Row `t = 16·jf + j` of the constants: `b + b + k'` (a constant), or the gate `b·[jf < 12]`. -/
 def cstI (b : Src) (t : Nat) : Ins :=
   if t % 16 = 15 then ⟨.lin (if t / 16 < 12 then 0 else 1) 0, .K, [b, b]⟩
   else ⟨.lin 1 (cstK (t / 16) (t % 16)), .K, [b, b]⟩
-
 /-- The constants block. -/
 def cstIns (b : Src) : List Ins := (List.range 256).map (cstI b)
-
 /-! ## The first claim -/
-
 /-- What the first-claim block exports. -/
 structure PreOut where
   /-- The committed scalar. -/
@@ -120,7 +92,6 @@ structure PreOut where
   lanes : List Src
   /-- The carried claim (`C` values). -/
   carried : List Src
-
 /-- **The first claim** (`keccakFirstClaim`). -/
 def preTB (P qs : Nat) (inst out : Nat → Src) (b : Src) : TB PreOut :=
   gZero b >>= fun z => gOne z >>= fun one =>
@@ -134,12 +105,9 @@ def preTB (P qs : Nat) (inst out : Nat → Src) (b : Src) : TB PreOut :=
   mapTB (fun i => gScale (FK.x ^ iotaPos i) (lanes.getD 0 default)) (List.range 7) >>= fun fl =>
   pure ⟨com, seg, lanes, [v0] ++ mu ++ [one] ++ (List.range P).map (fun i => inst (4 + i)) ++ [seg] ++
     lanes.take 25 ++ List.replicate 6 z ++ fl⟩
-
 /-- Copy rows of the carried values. -/
 def cpIns (l : List Src) : List Ins := l.map fun a => linI 0 0 a a
-
 /-! ## The openings -/
-
 /-- What the first opening block exports. -/
 structure Fin1Out where
   /-- A zero. -/
@@ -154,7 +122,6 @@ structure Fin1Out where
   e3 : List Src
   /-- The `eq` table of the last claim's slice challenges `a`. -/
   ea : List Src
-
 /-- The slices (twice), the `eq` tables, the committed word and its check
 `b·(Σ_l eq(slot, 25 + l)·(1 + seg)·lanes_l·word + value) = 0`. -/
 def fin1TB (qO : Nat) (b : Src) (slot1 slot3 aF : List Src) (seg val1 : Src) (lanes : List Src) : TB Fin1Out :=
@@ -170,24 +137,20 @@ def fin1TB (qO : Nat) (b : Src) (slot1 slot3 aF : List Src) (seg val1 : Src) (la
   gEqTab z [one] slot3 >>= fun e3 =>
   gEqTab z [one] aF >>= fun ea =>
   pure ⟨z, one, word, sl, e3, ea⟩
-
 /-- The rotated sums: iteration `i`, row `w`: `Σ_{w' ≤ w} eq(a, w')·slice2[w' + i]` (`sb` the
 first slice cell). -/
 def rotIns (ea : List Src) (sb : Nat) (z : Src) : List Ins :=
   (List.range 64).map fun w =>
     mulI (ea.getD w default) (.ext ⟨.E, sb + w, [1]⟩) (if w = 0 then z else .loc (w - 1))
-
 /-- `foldPairs` (one coordinate of `multilinearEval`), `r1 = 1 + r`. -/
 def gFoldPairs (z r1 r : Src) : List Src → TB (List Src)
   | a :: b :: rest => gMul b r z >>= fun t => gMul a r1 t >>= fun x =>
       gFoldPairs z r1 r rest >>= fun xs => pure (x :: xs)
   | _ => pure []
-
 /-- `multilinearEval mle point`. -/
 def gMle (z : Src) : List Src → List Src → TB Src
   | cur, [] => pure (cur.headD z)
   | cur, r :: rs => gOne r >>= fun r1 => gFoldPairs z r1 r cur >>= fun nxt => gMle z nxt rs
-
 /-- The input check `b·(multilinearEval μ low · Σ_l W_l·laneForm B R l + value) = 0`. -/
 def fin2TB (b z : Src) (B : List Src) (R : Nat → Src) (e3 : List Src) (x : Src) (mu low : List Src)
     (val3 : Src) : TB Unit :=
@@ -196,9 +159,7 @@ def fin2TB (b z : Src) (B : List Src) (R : Nat → Src) (e3 : List Src) (x : Src
     gMul (e3.getD (25 + l) default) x u >>= fun u' => gMul u' lf z) >>= fun tot =>
   gMle z mu low >>= fun mle =>
   gMul mle tot val3 >>= fun t => gAssert t b
-
 /-! ## The gadget -/
-
 /-- The gadget's outputs (`F`'s `KeccakOut` as cells). -/
 structure GkrOut where
   /-- The committed-output word claim's point. -/
@@ -209,17 +170,13 @@ structure GkrOut where
   slicePoint : List Cell
   /-- The slices. -/
   slices : List Cell
-
 /-- The values of the outputs. -/
 def GkrOut.vals (o : GkrOut) (M : Mem) : KeccakOut :=
   ⟨o.wordPoint.map (Cell.val M), o.word.val M, o.slicePoint.map (Cell.val M), o.slices.map (Cell.val M)⟩
-
 /-- The lane of the committed open's first message. -/
 def gkrQO (P qs : Nat) : Nat := qs + 57 + 12 * (lay0 P).str
-
 /-- The lane after the GKR. -/
 def gkrEnd (P qs : Nat) : Nat := gkrQO P qs + 435
-
 /-- **`F`'s `verifyKeccak (P + 4) inst output`**, its first FS answer at lane `qs`, the caller's
 instance point and output lanes in cells `inst i` (`i < P + 4`), `out l` (`l < 25`), the node flag
 `b` gating every check. -/
@@ -250,9 +207,7 @@ def gkrGadget (P qs : Nat) (inst out : Nat → Cell) (b : Cell) : BM GkrOut :=
     (List.range 4).map (fun i => sc2.cell 2 i) ++ (List.range P).map (fun i => lay.cell (cb + 18 + i) 11) ++
       (List.range 6).map (fun i => sc3.cell 2 i),
     (List.range 64).map fun k => ((G 0).1.sl.getD k default).gkCell f1⟩
-
 /-! ## The tape (lvm2 S2, BLUEPRINT2 T2): one segment of depth 24
-
 T-G's `tapeGkr` (`gkrProgS Shape.tape`): five lane challenges, the `24` layers of
 `verifyKeccakLayerS Shape.tape` from `tapeFirstClaim`, no segment challenge, no `committed`, no
 openings; the result is the input claim. The layer template is v1's (`layerTB`, `P + 1` pack
@@ -264,7 +219,6 @@ proof (`layer_core` is generic in the two constants). The `24` iterations are tw
 `2^3` (no dummy iteration: `2^5` would cost 8 layers' words for nothing), the second relocated by
 `16` layers; its carried claim at iteration `0` is the first loop's last copy rows (`E` cells are
 contiguous across the two blocks). -/
-
 /-- Constant `j < 15` of tape layer `jf`: `RC[23 − jf]`'s bits at `2^i − 1` in slots `0–6` and
 again in `7–13`, `first = [jf = 0]`. -/
 def cstKT (jf j : Nat) : FK :=
@@ -272,15 +226,12 @@ def cstKT (jf j : Nat) : FK :=
   else if j < 7 then rcK (keccakRC.getD (tapeDepth - jf - 1) 0) j
   else if j < 14 then rcK (keccakRC.getD (tapeDepth - jf - 1) 0) (j - 7)
   else if jf = 0 then 1 else 0
-
 /-- Row `t = 16·jf + j` of the tape's constants: `b + b + k'`, or the gate `b` (every layer real). -/
 def cstIT (b : Src) (t : Nat) : Ins :=
   if t % 16 = 15 then ⟨.lin 0 0, .K, [b, b]⟩
   else ⟨.lin 1 (cstKT (t / 16) (t % 16)), .K, [b, b]⟩
-
 /-- The tape's constants block (`16` per layer). -/
 def cstInsT (b : Src) : List Ins := (List.range (16 * tapeDepth)).map (cstIT b)
-
 /-- **The tape's first claim** (`tapeFirstClaim inst lanesPt output`): the lane challenges at lanes
 `qs + 9 k`, `value = Σ_{l<25} lanes_l·output_l`, `μ = eq(inst[0..4))`, `κ = 1`, point
 `inst[4..P+5)`, `B = lanes[0..25)`, `a = 0`, `flip_i = lanes_0·x^(2^i − 1)`. -/
@@ -293,16 +244,13 @@ def preTBT (P qs : Nat) (inst out : Nat → Src) (b : Src) : TB PreOut :=
   mapTB (fun i => gScale (FK.x ^ iotaPos i) (lanes.getD 0 default)) (List.range 7) >>= fun fl =>
   pure ⟨z, z, lanes, [v0] ++ mu ++ [one] ++ (List.range (P + 1)).map (fun i => inst (4 + i)) ++
     lanes.take 25 ++ List.replicate 6 z ++ fl⟩
-
 /-- The lane of the first layer's first product scalar. -/
 def tapeQ (qs : Nat) : Nat := qs + 45
-
 /-- The tape's result: the input claim's carried cells (`value, μ[16], κ, point[P+1], B[25], a[6],
 flip[7]`), cell `j` of the claim. -/
 structure TapeOut where
   /-- The carried values of the last layer. -/
   cv : Nat → Cell
-
 /-- **`F`'s tape GKR** (`tapeGkr (P + 5) inst output`), its first lane challenge at lane `qs`, the
 instance point in `inst i` (`i < P + 5`), the `25` output scalars in `out l`, every check gated by
 `b`. -/
@@ -315,9 +263,7 @@ def tapeGadget (P qs : Nat) (inst out : Nat → Cell) (b : Cell) : BM TapeOut :=
   loop [4] (layTpl P (tapeQ qs) p.k) >>= fun _ =>
   loop [3] (layTpl P (tapeQ qs + 16 * (lay0 P).str) (p.k + 16 * 16)) >>= fun lay =>
   pure ⟨fun j => lay.cell (cbOf P + j) 7⟩
-
 /-! ## The layer template's structure, per shape
-
 The kernel decides `layOk P` on the RMFE literals (`projLit`, `embedLit`): `layOk_eq_lit` rewrites
 it, for every `P`, into `layOkT (layerTBT projLit embedLit) P`, where `layerTBT` is `layerTB` with
 the two tables as parameters (`layerTB_eq_tbl`, by `rfl`) and `layOkT T` is `layOk` with `T` in
@@ -325,7 +271,6 @@ place of `layerTB` (`layOk_eq_T`, by `rfl`). The decided statement is then the e
 itself, and the main theorem's cast is a rewrite of `layOk P` alone. The proofs then rewrite
 `layerTBT` into `layerTBF` (`layerTBT_eq_F`) and `layOkT` into `layOkTR` (`layOkT_eq_R`), the same
 values in forms the kernel evaluates faster (below). -/
-
 /-- `layerTB` with the RMFE tables `pr` (`rmfeProject`), `em` (`rmfeEmbed`) as parameters. -/
 def layerTBT (pr em : List Nat) (c : LCfg) : TB Unit :=
   let str := [c.str]
@@ -373,37 +318,27 @@ def layerTBT (pr em : List Nat) (c : LCfg) : TB Unit :=
   gEqTab z [one] (lc.2.take 6) >>= fun A' =>
   mapTB (gFlip z B' A') (List.range 7) >>= fun fl =>
   mapTB gCopy ([v'] ++ mk.1 ++ [mk.2] ++ pk.2.2 ++ B' ++ lc.2.take 6 ++ fl) >>= fun _ => pure ()
-
 theorem layerTB_eq_tbl : layerTB = layerTBT rmfeProject rmfeEmbed := rfl
-
 /-- `cbOf` for the template builder `T`. -/
 def cbOfT (T : LCfg → TB Unit) (P : Nat) : Nat := (T ⟨P, 0, 0, 0⟩ 0).2.length - (57 + P)
-
 /-- `lay0` for the template builder `T`. -/
 def lay0T (T : LCfg → TB Unit) (P : Nat) : LCfg := ⟨P, 0, 0, cbOfT T P⟩
-
 /-- `layIns` for the template builder `T`. -/
 def layInsT (T : LCfg → TB Unit) (P : Nat) : List Ins := (T (lay0T T P) 0).2
-
 /-- `layOk` for the template builder `T`. -/
 def layOkT (T : LCfg → TB Unit) (P : Nat) : Bool :=
   (layInsT T P).length == cbOfT T P + (57 + P) &&
   (layInsT T P).all (fun i => i.op != .assert0 || i.args.getD 1 default == (lay0T T P).k 15) &&
   ((layInsT T P).drop (cbOfT T P)).all fun i => i.ty == .E && i.op != .assert0
-
 theorem layOk_eq_T (P : Nat) : layOk P = layOkT layerTB P := rfl
-
 theorem layOk_eq_lit (P : Nat) : layOk P = layOkT (layerTBT projLit embedLit) P := by
   rw [layOk_eq_T, layerTB_eq_tbl, rmfeProject_eq, rmfeEmbed_eq]
-
 /-! ## Fast evaluation of the layer template (proof help)
-
 `mapTB` ends each step in `pure`, so its instructions are `l₀ ++ ((l₁ ++ (… ++ [])) ++ [])`: a kernel
 walk of the list takes element `j` through `j` appends (quadratic; `gSumMap`, `gEqTab`, `gInst`, the
 lane and table gadgets all call it). The `F` copies below build the same pair with every tail on the
 right (`mapTB_eq_F` …, by induction, no evaluation); `layerTBT_eq_F` puts them into the template
 before the kernel decides `layOkT`. -/
-
 /-- `mapTB` with the tail on the right. -/
 def mapTBF {α : Type} (f : α → TB Src) : List α → TB (List Src)
   | [] => fun _ => ([], [])
@@ -411,13 +346,11 @@ def mapTBF {α : Type} (f : α → TB Src) : List α → TB (List Src)
     let r := f a n
     let r' := mapTBF f as (n + r.2.length)
     (r.1 :: r'.1, r.2 ++ r'.2)
-
 theorem mapTB_eq_F {α : Type} : @mapTB α = @mapTBF α := by
   funext f l n
   induction l generalizing n with
   | nil => rfl
   | cons a as ih => simp only [mapTB, mapTBF, tb_bind, tb_pure, ih, List.append_nil]
-
 /-- `gPowers` with the tail on the right. -/
 def gPowersF (z s : Src) : Src → Nat → TB (List Src)
   | _, 0 => fun _ => ([], [])
@@ -425,74 +358,57 @@ def gPowersF (z s : Src) : Src → Nat → TB (List Src)
     let r := gMul acc s z n
     let r' := gPowersF z s r.1 k (n + r.2.length)
     (acc :: r'.1, r.2 ++ r'.2)
-
 theorem gPowers_eq_F (z s : Src) : ∀ (acc : Src) (k : Nat), gPowers z s acc k = gPowersF z s acc k
   | _, 0 => rfl
   | acc, k + 1 => by
     funext n
     simp only [gPowers, gPowersF, tb_bind, tb_pure, gPowers_eq_F z s _ k, List.append_nil]
-
 /-- `gSumMap` through `mapTBF`. -/
 def gSumMapF (z : Src) (k : Nat) (f : Nat → TB Src) : TB Src :=
   mapTBF f (List.range k) >>= fun ts => gSum z ts
-
 theorem gSumMap_eq_F : gSumMap = gSumMapF := by
   funext z k f; simp only [gSumMap, gSumMapF, mapTB_eq_F]
-
 /-- `gProj` through `gSumMapF`. -/
 def gProjF (z : Src) (masks : List Nat) (mu prod : List Src) : TB Src :=
   gSumMapF z prod.length fun c => gSum z (projSrcs masks mu c) >>= fun P => gMul P (prod.getD c default) z
-
 theorem gProj_eq_F : gProj = gProjF := by
   funext z masks mu prod; simp only [gProj, gProjF, gSumMap_eq_F]
-
 /-- `gInst` through `gPowersF`, `mapTBF`. -/
 def gInstF (z one s : Src) (embs : List Nat) : TB (List Src × Src) :=
   gPowersF z s one embedBits >>= fun pw => mapTBF (fun e => gSum z (embSrcs pw e)) embs >>= fun mu =>
     gSum z mu >>= fun kappa => pure (mu, kappa)
-
 theorem gInst_eq_F : gInst = gInstF := by
   funext z one s embs; simp only [gInst, gInstF, gPowers_eq_F, mapTB_eq_F]
-
 /-- `gEqStep` through `mapTBF`. -/
 def gEqStepF (z : Src) (tab : List Src) (r : Src) : TB (List Src) :=
   gOne r >>= fun r1 => mapTBF (fun e => gMul e r1 z) tab >>= fun lo =>
     mapTBF (fun e => gMul e r z) tab >>= fun hi => pure (lo ++ hi)
-
 /-- `gEqTab` through `gEqStepF`. -/
 def gEqTabF (z : Src) : List Src → List Src → TB (List Src)
   | tab, [] => pure tab
   | tab, r :: rs => gEqStepF z tab r >>= fun t => gEqTabF z t rs
-
 theorem gEqTab_eq_F (z : Src) : ∀ (tab pt : List Src), gEqTab z tab pt = gEqTabF z tab pt
   | _, [] => rfl
   | tab, r :: rs => by
     have e : gEqStep z tab r = gEqStepF z tab r := by simp only [gEqStep, gEqStepF, mapTB_eq_F]
     simp only [gEqTab, gEqTabF, e, gEqTab_eq_F z _ rs]
-
 /-- `gLowTab` through `gSumMapF`. -/
 def gLowTabF (z : Src) (ta tb : List Src) (c rl : Nat) : TB Src :=
   gSumMapF z 8 fun zz => if (zz + rl) / 8 = c then gMul (tb.getD zz default) (ta.getD ((zz + rl) % 8) default) z
     else pure z
-
 theorem gLowTab_eq_F : gLowTab = gLowTabF := by
   funext z ta tb c rl; simp only [gLowTab, gLowTabF, gSumMap_eq_F]
-
 /-- `gHighTab` through `gSumMapF`. -/
 def gHighTabF (z : Src) (ta tb : List Src) (k : Nat) : TB Src :=
   gSumMapF z 8 fun zz => gMul (tb.getD zz default) (ta.getD ((zz + k) % 8) default) z
-
 theorem gHighTab_eq_F : gHighTab = gHighTabF := by
   funext z ta tb k; simp only [gHighTab, gHighTabF, gSumMap_eq_F]
-
 /-- `gLaneW` through `mapTBF`. -/
 def gLaneWF (eL : List Src) (beta : Src) : TB (List Src) :=
   mapTBF (fun l => gMul beta (eL.getD (keccakAlong (64 * l) 3 / 64) default)
     (eL.getD (keccakAlong (64 * l) 4 / 64) default) >>= fun u => gMul beta u (eL.getD l default)) (List.range 25)
-
 theorem gLaneW_eq_F : gLaneW = gLaneWF := by
   funext eL beta; simp only [gLaneW, gLaneWF, mapTB_eq_F]
-
 /-- `layerTBT` through the `F` gadgets. -/
 def layerTBF (pr em : List Nat) (c : LCfg) : TB Unit :=
   let str := [c.str]
@@ -540,56 +456,43 @@ def layerTBF (pr em : List Nat) (c : LCfg) : TB Unit :=
   gEqTabF z [one] (lc.2.take 6) >>= fun A' =>
   mapTBF (gFlip z B' A') (List.range 7) >>= fun fl =>
   mapTBF gCopy ([v'] ++ mk.1 ++ [mk.2] ++ pk.2.2 ++ B' ++ lc.2.take 6 ++ fl) >>= fun _ => pure ()
-
 theorem layerTBT_eq_F : layerTBT = layerTBF := by
   funext pr em c
   simp only [layerTBT, layerTBF, mapTB_eq_F, gProj_eq_F, gInst_eq_F, gEqTab_eq_F, gLowTab_eq_F, gHighTab_eq_F,
     gSumMap_eq_F, gLaneW_eq_F]
-
 /-- `List.length` by the recursor (proof help: the kernel reduces it without the structural-recursion
 wrappers). -/
 def lenR {α : Type} (l : List α) : Nat := List.rec 0 (fun _ _ n => n + 1) l
-
 /-- `List.all` by the recursor. -/
 def allR {α : Type} (p : α → Bool) (l : List α) : Bool := List.rec true (fun a _ r => p a && r) l
-
 /-- `List.drop` through the recursor. -/
 def dropR {α : Type} : Nat → List α → List α
   | 0, l => l
   | n + 1, l => List.rec [] (fun _ t _ => dropR n t) l
-
 theorem lenR_eq {α : Type} (l : List α) : lenR l = l.length := by
   induction l with
   | nil => rfl
   | cons a l ih => exact congrArg (· + 1) ih
-
 theorem allR_eq {α : Type} (p : α → Bool) (l : List α) : allR p l = l.all p := by
   induction l with
   | nil => rfl
   | cons a l ih => exact (congrArg (p a && ·) ih).trans (List.all_cons).symm
-
 theorem dropR_eq {α : Type} : ∀ (n : Nat) (l : List α), dropR n l = l.drop n
   | 0, _ => rfl
   | _ + 1, [] => rfl
   | n + 1, _ :: t => dropR_eq n t
-
 /-- `cbOfT` through `lenR`. -/
 def cbOfTR (T : LCfg → TB Unit) (P : Nat) : Nat := lenR (T ⟨P, 0, 0, 0⟩ 0).2 - (57 + P)
-
 /-- `layOkT` through `lenR`, `allR`, `dropR` (`layOkT_eq_R`), the form the kernel decides. -/
 def layOkTR (T : LCfg → TB Unit) (P : Nat) : Bool :=
   lenR (T ⟨P, 0, 0, cbOfTR T P⟩ 0).2 == cbOfTR T P + (57 + P) &&
   allR (fun i => i.op != .assert0 || i.args.getD 1 default == (LCfg.mk P 0 0 (cbOfTR T P)).k 15)
     (T ⟨P, 0, 0, cbOfTR T P⟩ 0).2 &&
   allR (fun i => i.ty == .E && i.op != .assert0) (dropR (cbOfTR T P) (T ⟨P, 0, 0, cbOfTR T P⟩ 0).2)
-
 theorem layOkT_eq_R (T : LCfg → TB Unit) (P : Nat) : layOkT T P = layOkTR T P := by
   simp only [layOkT, layOkTR, layInsT, lay0T, cbOfT, cbOfTR, lenR_eq, allR_eq, dropR_eq]
-
 /-- `KS` at P20 (`ksLog = 15`: `P = 11`). -/
 theorem layOk_11 : layOk 11 = true := by rw [layOk_eq_lit, layerTBT_eq_F, layOkT_eq_R]; decide +kernel
-
 /-- `KS` at P8 (`ksLog = 14`: `P = 10`). -/
 theorem layOk_10 : layOk 10 = true := by rw [layOk_eq_lit, layerTBT_eq_F, layOkT_eq_R]; decide +kernel
-
 end Lvm.Q1

@@ -1,12 +1,8 @@
--- New for lvm2 σ_LEAF (SLF-C, stage S2GS, lead decisions D2/D8): `Q_sig` at S2GS is sound. DAY-0 STATEMENTS: every
--- `sorry` is tagged `-- SLF-STMT <n>`; a proof never changes its statement (changes go to the lead, old → new).
 import LvmQSigLeaf
 import LvmQSigSound
 import RecursionFast.Library.Fast
-
 /-!
 # `Q_sig` at S2GS is sound (SLF-STMT 4, 5)
-
 * **`ChildOkS`**: `ChildOk` without `σ_leaf'` (the child's header carries none); **`qsigNoSl_sound`** (SLF-STMT 5): the
   child's trace signature and `ChildOkS` from `qsigNoSl` (`qsig_sound_in` without `gSl`).
 * **`sigAtP v a`**: the signature on the cells from `a` with its chain values in `permC` order (chain `i`'s lanes at
@@ -15,15 +11,10 @@ import RecursionFast.Library.Fast
   specialised walk `qsigC`; **`qSigLeaf_sound`** (SLF-STMT 4): `SigOk vk (traceDigest []) (sigAtP v I.sg)`.
 * **`sigBitsC_of_outs`** (SLF-STMT 4b): `SigBitsC` from the classes `sigSpecsC` (`sigBits_of_outs`'s twin).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QSig
-
 open RecursionFast RecursionFast.Keccak Lvm Lvm.Loop Lvm.Loop.Build Lvm.Bits Lvm.BitsTab Lvm.KSponge Lvm.Wots
-
 /-! ## The child (walk 1, no `σ_leaf'`) -/
-
 /-- **The child's header passes `V_S`'s executable checks at S2GS** (`ChildOk` without `σ_leaf'`): the stream lanes from
 `I.hd` are `b'`, `vk'` (4), `c_L'` (4), `s'` (4), `n'`, `h'` (4). -/
 def ChildOkS (I : SigIn) (v : Nat → FK) : Prop :=
@@ -33,13 +24,9 @@ def ChildOkS (I : SigIn) (v : Nat → FK) : Prop :=
     (b = 0 → digAt v (I.hd + 5) = zeroDig) ∧
     digAt v I.cL = (if b = 0 then leafStmt (digAt v (I.hd + 14)) n
       else nodeStmt (digAt v (I.hd + 5)) (leafStmt (digAt v (I.hd + 14)) n))
-
 /-! ### `qsigNoSl`'s parts and soundness (`qsig`'s proofs without `gSl`) -/
-
 section NoSl
-
 open Lvm.QSig.SigH
-
 set_option maxRecDepth 100000 in
 /-- **The parts of `Q_sig`.** -/
 theorem qsigNoSl_parts {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsigNoSl I) p) :
@@ -69,12 +56,9 @@ theorem qsigNoSl_parts {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qs
     ⟨_, o9, ?_⟩⟩
   · obtain ⟨q, hq, e⟩ := ok_forN_get o3 u hu
     exact ⟨q, hq, e.symm⟩
-  -- `o.msg` through the bind equations (a bare `rfl` makes the kernel unfold the whole builder: 16 s).
   have E := e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans (e7.trans (e8.trans e9)))))))
   rw [show o.pre = (gPre I p).1 from congrArg SigOut.pre E]
   exact (congrArg SigOut.msg E).symm
-
-
 /-- **The child's header checks** (A3). -/
 theorem qsigNoSl_child {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.ln ∧ I.ln ≤ 62) (h : Ok c M (qsigNoSl I) p)
     (hg : M.k I.flag = 1) (hks : SigKS I (qsigNoSl I p).1 M.k) (hbits : SigBits I (qsigNoSl I p).1 M.k) :
@@ -87,7 +71,6 @@ theorem qsigNoSl_child {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.
   obtain ⟨-, -, -, -, -, -, ⟨qls, hls, els⟩, ⟨qns, hns, ens⟩⟩ := gMsg_parts hM
   rw [eM] at els ens
   set o := (qsigNoSl I p).1 with ho
-  -- the leaf statement
   have hLS : digAt M.k I.yls = leafStmt (digAt M.k (I.hd + 14)) (M.k (I.hd + 13)).val.toNat := by
     obtain ⟨s, hperm, hdig⟩ := hks.ls
     obtain ⟨L0, Lk, L4, L5, Lz, L16⟩ := leafStmt_spec hls.1 (jf := 0) (by simp) eZ
@@ -112,7 +95,6 @@ theorem qsigNoSl_child {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.
       exact congrArg (· ^^^ _) (out1_val hbits.n_hi)
     · intro l hl1 hl2; rw [e, Lz l hl1 hl2]
     · rw [e, L16]
-  -- the node statement
   have hNS : digAt M.k I.yns = nodeStmt (digAt M.k (I.hd + 5)) (digAt M.k I.yls) := by
     obtain ⟨s, hperm, hdig⟩ := hks.ns
     obtain ⟨L0, La, L4, Lb, L8, Lz, L16⟩ := two_spec hns.1 (jf := 0) (by simp) eZ
@@ -146,7 +128,6 @@ theorem qsigNoSl_child {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.
       exact congrArg (· ^^^ _) (out1_val (hbits.ls 3 (by decide)).2)
     · intro l hl1 hl2; rw [e, Lz l hl1 hl2]
     · rw [e, L16]
-  -- `n'`
   have hn : 1 ≤ (M.k (I.hd + 13)).val.toNat ∧ (M.k (I.hd + 13)).val.toNat ≤ 2 ^ I.ln := by
     refine n_range _ I.ln hln ?_ ?_ ?_
     · have := out1_val hbits.n_top
@@ -173,8 +154,6 @@ theorem qsigNoSl_child {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.
       rw [hb, one_mul, add_assoc, FK.add_self, add_zero] at this; exact this.symm
     rw [hb, z1, ite_eq_right (by decide), hcl, hNS, hLS]
     exact ⟨Or.inr rfl, digAt_congr hvk, hn.1, hn.2, fun h => absurd h (by decide), rfl⟩
-
-
 /-- **The child's signature** (the one WOTS walk, A2). -/
 theorem qsigNoSl_sigOk {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsigNoSl I) p)
     (hg : M.k I.flag = 1) (hks : SigKS I (qsigNoSl I p).1 M.k) (hbits : SigBits I (qsigNoSl I p).1 M.k)
@@ -263,21 +242,17 @@ theorem qsigNoSl_sigOk {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qs
     unfold digAt
     exact digOfW_congr fun l hl => by
       rw [show I.yc + 4 * 16 + l = I.yc + 64 + l by ring, hdr.2.1 l hl]
-
-
 theorem qsigNoSl_msg (I : SigIn) (p : Ptr) : ∃ q : Ptr, (qsigNoSl I p).1.x0 = q.k ∧
     (qsigNoSl I p).1.msg = (gMsg I (qsigNoSl I p).1.pre.1.n (Tbase (qsigNoSl I p).1.pre) q).1 := by
   unfold qsigNoSl
   simp only [out_bind_eq, getPtr_apply_eq, pure_apply_eq, Ptr.adv_nil]
   exact ⟨_, rfl, rfl⟩
-
 /-- **KS row `r`'s lane `l` is the cell `x0 + 17 r + l`.** -/
 theorem xcell_eqN {I : SigIn} {p : Ptr} {r l : Nat} (hr : r < 449) (hl : l < 17) :
     xcell (qsigNoSl I p).1 r l = (qsigNoSl I p).1.x0 + 17 * r + l := by
   obtain ⟨q, e1, e2⟩ := qsigNoSl_msg I p
   rw [e1]
   exact gMsg_xcell e2 hr hl
-
 set_option maxRecDepth 100000 in
 theorem qsigNoSl_gXeq {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsigNoSl I) p) :
     ∃ q, Ok c M (gXeq I (qsigNoSl I p).1.x0) q := by
@@ -295,14 +270,12 @@ theorem qsigNoSl_gXeq {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsi
   simp only [getPtr_apply_eq, Ptr.adv_nil] at o
   simp only [out_bind_eq, getPtr_apply_eq, pure_apply_eq, Ptr.adv_nil]
   exact ⟨_, o⟩
-
 /-- **The message lanes are the `KS` input lanes** (A19): with the node flag `1`, cell
 `x0 + j` equals cell `xs + j` for every `j < 7633`. -/
 theorem qsigNoSl_xeq {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsigNoSl I) p)
     (hg : M.k I.flag = 1) : ∀ j < 7633, M.k ((qsigNoSl I p).1.x0 + j) = M.k (I.xs + j) := by
   obtain ⟨q, hq⟩ := qsigNoSl_gXeq h
   exact gXeq_spec hq hg
-
 /-- `SigKSin` gives `SigKS`. -/
 theorem sigKS_of_inN {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsigNoSl I) p)
     (hg : M.k I.flag = 1) (hks : SigKSin I M.k) : SigKS I (qsigNoSl I p).1 M.k := by
@@ -316,9 +289,7 @@ theorem sigKS_of_inN {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : Ok c M (qsig
     oneHash_lanes (hx _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))) hks.ls, oneHash_lanes (hx _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))) hks.ns⟩
   rw [xorMsg_lanes (hx _ (by (clear * - hu; omega)))]
   exact h1 u hu
-
 end NoSl
-
 /-- **SLF-STMT 5** (owner C): **`qsigNoSl` is sound, `KS` on the input array** (`qsig_sound_in` without `gSl`): the
 child's trace signature and `ChildOkS`. -/
 theorem qsigNoSl_sound {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.ln ∧ I.ln ≤ 62)
@@ -326,15 +297,12 @@ theorem qsigNoSl_sound {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (hln : 1 ≤ I.
     (hbits : SigBits I (qsigNoSl I p).1 M.k) (hinj : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b) :
     SigOk (digAt M.k I.vk) (digAt M.k I.md) (sigAt' M.k I.sg) = true ∧ ChildOkS I M.k :=
   ⟨qsigNoSl_sigOk h hg (sigKS_of_inN h hg hks) hbits hinj, qsigNoSl_child hln h hg (sigKS_of_inN h hg hks) hbits⟩
-
 /-! ## The node's own leaf signature (walk 2, variant C) -/
-
 /-- **The signature on the cells from `a`, chain values in `permC` order**: `idx`, chain `i`'s value at
 `a + 1 + 4·posC i`, the 16 siblings from `a + 533`. -/
 def sigAtP (v : Nat → FK) (a : Nat) : Sig :=
   ⟨(v a).val.toNat, (List.range wotsLen).map fun i => digAt v (a + 1 + 4 * posC i),
     (List.range sigHeight).map fun t => digAt v (a + 533 + 4 * t)⟩
-
 /-- **The `KS` rows of the specialised walk, on the input array**: the padded steps' rows `r < nStepRowsC` (one block
 each), the key leaf's 32 blocks from row `nStepRowsC`, the 16 path nodes; row `r`'s lanes the cells `I.xs + 17 r + l`,
 its digest the cells `I.ys + 4 r` (the key leaf's at `I.yc`, path node `t`'s at `I.yc + 4 (t + 1)`). -/
@@ -345,7 +313,6 @@ structure SigKSinC (I : SigIn) (v : Nat → FK) : Prop where
       (sOut u)) ∧
     (∀ u, u + 1 < 32 → sIn (u + 1) = sOut u) ∧ digAt v I.yc = stDigest (sOut 31)
   path : ∀ t < 16, OneHash v (fun l => I.xs + 17 * (nStepRowsC + 32 + t) + l) (I.yc + 4 * (t + 1))
-
 /-- **The `BITS` outputs the specialised walk reads** (`sigSpecsC`'s classes): `σ_leaf.idx`; every real step input
 (`stepsC`, word `s24wcC`, outputs from `s24ocC`); every chain end (`endC`) and path half (`shl 8`/`shr 56`). -/
 structure SigBitsC (I : SigIn) (pa : LoopOut) (v : Nat → FK) : Prop where
@@ -359,13 +326,9 @@ structure SigBitsC (I : SigIn) (pa : LoopOut) (v : Nat → FK) : Prop where
   p : ∀ t < 16, ∀ u < 2, ∀ l < 4,
     Out1 v (pa.cell (4 + 4 * u + l) t).n (.shl 8) (I.bp + 2 * (8 * t + 4 * u + l)) ∧
       Out1 v (pa.cell (4 + 4 * u + l) t).n (.shr 56) (I.bp + 2 * (8 * t + 4 * u + l) + 1)
-
 /-! ### The specialised walk's soundness (SLF-STMT 4, 4b): layout, steps, chain ends, key leaf, path -/
-
 section LeafC
-
 open Lvm.QSig.SigH
-
 /-- Consecutive constants: the `i`-th is the cell `q.k + i`, holding `g ls[i]`. -/
 private theorem consts_spec {c : Ctx} {M : Mem} {a : Nat} {g : Nat → FK} :
     ∀ (ls : List Nat) (q : Ptr), SegsHold c M q (seqAll (ls.map fun k => const .K (g k) (kc a)) q).2 →
@@ -383,7 +346,6 @@ private theorem consts_spec {c : Ctx} {M : Mem} {a : Nat} {g : Nat → FK} :
       rw [hadv] at e1 e2
       refine ⟨by simpa [Nat.add_assoc, Nat.add_comm 1] using e1, ?_⟩
       rw [show q.k + (i + 1) = q.k + 1 + i by omega, e2]; rfl
-
 /-- Loops of varying sizes in sequence: loop `i` sits after the cells of the loops before it. -/
 private theorem ok_seqAll_loopsV {c : Ctx} {M : Mem} {ds : Nat → List Nat} {tp : Nat → List LRow}
     (hw : ∀ u, AllK (tp u)) :
@@ -402,7 +364,6 @@ private theorem ok_seqAll_loopsV {c : Ctx} {M : Mem} {ds : Nat → List Nat} {tp
       refine ⟨q', ?_, by simpa using hq⟩
       rw [e, loop_advK q (hw z)]
       simp [Nat.add_assoc]
-
 /-- The pointer after loops of varying sizes. -/
 private theorem seqAll_loopsV_adv {ds : Nat → List Nat} {tp : Nat → List LRow} (hw : ∀ u, AllK (tp u)) :
     ∀ (ls : List Nat) (q : Ptr), (q.adv (seqAll (ls.map fun u => loop (ds u) (tp u)) q).2).k =
@@ -412,8 +373,6 @@ private theorem seqAll_loopsV_adv {ds : Nat → List Nat} {tp : Nat → List LRo
     rw [List.map_cons, seqAll_cons_apply, List.append_nil, Ptr.adv_append,
       seqAll_loopsV_adv hw ls, loop_advK q (hw z)]
     simp [Nat.add_assoc]
-
-
 /-- **A step message's 17 lanes** at template rows `b … b + 16` (`steps_spec` for one `stepLanes` block). -/
 theorem stepAt_spec {c : Ctx} {M : Mem} {dims : List Nat} {tpl : List LRow} {p : Ptr} {I : SigIn} {Zn : Nat}
     {T : Opd} {c1 : UInt64} {xb st b : Nat} (h : SegsHold c M p (loop dims tpl p).2) {jf : Nat}
@@ -436,16 +395,13 @@ theorem stepAt_spec {c : Ctx} {M : Mem} {dims : List Nat} {tpl : List LRow} {p :
   · exact lane0 h hjf (by omega) (by rw [hrow 5 (by omega)]; rfl) (by rfl) (by rfl) (by rfl) (by rfl)
   · exact laneZ h hjf (by omega) (by rw [hrow l (by omega)]; interval_cases l <;> rfl) hZ
   · exact lanePad h hjf (by omega) (by rw [hrow 16 (by omega)]; rfl) hZ
-
 theorem stepLanes_len (I : SigIn) (Zn : Nat) (T : Opd) (c1 : UInt64) (xb st : Nat) :
     (stepLanes I Zn T c1 xb st).length = 17 := by simp [stepLanes, zeroLanes]
-
 theorem stepLanes_allK (I : SigIn) (Zn : Nat) (T : Opd) (c1 : UInt64) (xb st : Nat) :
     AllK (stepLanes I Zn T c1 xb st) := by
   simp only [AllK, stepLanes, zeroLanes, padLane, List.forall_mem_append, List.forall_mem_cons,
     List.forall_mem_map]
   simp
-
 /-- Blocks of 17 rows: row `17 t + l` of `(range n).flatMap f` is row `l` of `f t`. -/
 private theorem flatMap17_getD {α : Type} (d : α) (f : Nat → List α) (hf : ∀ t, (f t).length = 17) :
     ∀ n, ∀ t < n, ∀ l < 17, ((List.range n).flatMap f).getD (17 * t + l) d = (f t).getD l d
@@ -461,24 +417,19 @@ private theorem flatMap17_getD {α : Type} (d : α) (f : Nat → List α) (hf : 
       rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by rw [hlen]; omega), hlen,
         show 17 * t + l - 17 * t = l by omega]
       simp [List.getD_eq_getElem?_getD]
-
 theorem gStepsTplC_len (I : SigIn) (Zn cT d : Nat) : (gStepsTplC I Zn cT d).length = 17 * (3 - d) := by
   simp [gStepsTplC, List.length_flatMap, stepLanes_len, List.sum_replicate, Nat.mul_comm]
-
 theorem gStepsTplC_allK (I : SigIn) (Zn cT d : Nat) : AllK (gStepsTplC I Zn cT d) := by
   intro r hr
   simp only [gStepsTplC, List.mem_flatMap] at hr
   obtain ⟨t, -, hr⟩ := hr
   exact stepLanes_allK _ _ _ _ _ _ r hr
-
 theorem gStepsTplC_row (I : SigIn) (Zn cT d : Nat) {t l : Nat} (ht : t < 3 - d) (hl : l < 17) :
     (gStepsTplC I Zn cT d).getD (17 * t + l) default =
       (stepLanes I Zn (oS (cT + gOffC d) 1) ((d + t).toUInt64 <<< (16 : Nat).toUInt64) (I.bx + gBxC d + 8 * t)
         (8 * (3 - d))).getD l default :=
   flatMap17_getD _ _ (fun _ => stepLanes_len _ _ _ _ _ _) _ t ht l hl
-
 private theorem headD_eq_getD {α : Type} (l : List α) (d : α) : l.headD d = l.getD 0 d := by cases l <;> rfl
-
 theorem gRow_take {I : SigIn} {Zn cT d : Nat} (hd : d ≤ 3) :
     (((List.range 3).take d).map fun u => (gStepsTplC I Zn cT u).length * 2 ^ ([gLogC u] : List Nat).sum).sum =
       17 * gRowC d := by
@@ -489,14 +440,12 @@ theorem gRow_take {I : SigIn} {Zn cT d : Nat} (hd : d ≤ 3) :
   rw [gStepsTplC_len]
   simp only [List.sum_cons, List.sum_nil, Nat.add_zero]
   ring
-
 /-- `ok_bind'` with the first output and the next pointer as variables (small terms). -/
 private theorem ok_bindK {c : Ctx} {M : Mem} {α β : Type} {m : BM α} {f : α → BM β} {p : Ptr}
     (h : Ok c M (m >>= f) p) : ∃ (x : α) (p' : Ptr), x = (m p).1 ∧ p' = p.adv (m p).2 ∧ Ok c M m p ∧
       Ok c M (f x) p' ∧ ((m >>= f) p).1 = (f x p').1 := by
   obtain ⟨h1, h2, e⟩ := ok_bind' h
   exact ⟨_, _, rfl, rfl, h1, h2, e⟩
-
 /-- **The parts of the specialised walk**, with the message loops' positions from `x0`. -/
 theorem qsigC_parts {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Zn : Nat} (h : Ok c M (qsigC I Zn) p) :
     let o := (qsigC I Zn p).1
@@ -557,19 +506,15 @@ theorem qsigC_parts {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Zn : Nat} (h : Ok
     rw [show (List.range 3).getD d 0 = d by simp [hd], hcT'] at hq
     refine ⟨q, ?_, hq⟩
     rw [eq, hx0, gRow_take (by omega)]
-
 /-- The first real step of group `d` in `stepsC`. -/
 def sOffC (d : Nat) : Nat := ((List.range d).map fun e => (grpC e).length * (3 - e)).sum
-
 /-- **The walk's layout constants** (one small kernel evaluation). -/
 theorem layC : (grpC 0).length = 36 ∧ (grpC 1).length = 33 ∧ (grpC 2).length = 30 ∧ (grpC 3).length = 34 ∧
     gLogC 0 = 6 ∧ gLogC 1 = 6 ∧ gLogC 2 = 5 ∧ gRowC 1 = 192 ∧ gRowC 2 = 320 ∧ nStepRowsC = 352 ∧
     gBxC 1 = 1536 ∧ gBxC 2 = 2560 ∧ sOffC 1 = 108 ∧ sOffC 2 = 174 ∧ stepsC.length = 204 := by
   decide +kernel
-
 /-- The walk's `KS` message lanes: `17·400 = 6800` (`4096 + 2048 + 512 + 128 + 16`). -/
 theorem nMsgC : 17 * (nStepRowsC + 48) = 6800 := by rw [layC.2.2.2.2.2.2.2.2.2.1]
-
 /-- **`gXeqN` at the walk's size**: the 6,800 message lanes equal the input array when the gate is on. -/
 theorem gXeqC_spec {c : Ctx} {M : Mem} {q : Ptr} {I : SigIn} {x0 : Nat}
     (h : Ok c M (gXeqN I x0 (17 * (nStepRowsC + 48))) q) (hg : M.k I.flag = 1) :
@@ -596,8 +541,6 @@ theorem gXeqC_spec {c : Ctx} {M : Mem} {q : Ptr} {I : SigIn} {x0 : Nat}
   by_cases k3 : j < 6784
   · exact go 3 (by norm_num) (by simp; omega) (by simp; omega)
   · exact go 4 (by norm_num) (by simp; omega) (by simp; omega)
-
-
 /-- Group `d`'s block of `n` chains in `stepsC`: its length and its places (proof help for `stepsC_at`). -/
 private theorem blkC (d : Nat) : ∀ n,
     ((List.range n).flatMap fun k => (List.range (3 - d)).map fun t => (d, k, t)).length = (3 - d) * n ∧
@@ -616,7 +559,6 @@ private theorem blkC (d : Nat) : ∀ n,
     · rw [List.getD_append_right _ _ _ _ (by omega), hl, Nat.add_sub_cancel_left,
         List.getD_eq_getElem _ _ (by simpa using ht)]
       simp
-
 /-- **The real steps' places in `stepsC`** (structurally, from the group blocks and `layC`). -/
 theorem stepsC_at : ∀ d < 3, ∀ k < (grpC d).length, ∀ t < 3 - d,
     stepsC.toArray.getD (sOffC d + (3 - d) * k + t) (0, 0, 0) = (d, k, t) := by
@@ -644,16 +586,12 @@ theorem stepsC_at : ∀ d < 3, ∀ k < (grpC d).length, ∀ t < 3 - d,
       List.getD_append_right _ _ _ _ (by rw [l1, b1.1]; omega), l1, b1.1,
       show 174 + (3 - 2) * k + t - (3 - 0) * 36 - (3 - 1) * 33 = (3 - 2) * k + t by omega, l2]
     exact b2.2 k hk t ht
-
 theorem gOffC_succ (d : Nat) : gOffC (d + 1) = gOffC d + (grpC d).length := by
   simp [gOffC, List.range_succ]
-
 theorem mem_grpC {x d : Nat} : x ∈ grpC d ↔ x < 133 ∧ dLeaf.getD x 0 = d := by
   simp [grpC]
-
 private theorem getD_mem {l : List Nat} {p : Nat} (h : p < l.length) : l.getD p 0 ∈ l := by
   rw [List.getD_eq_getElem _ _ h]; exact List.getElem_mem h
-
 /-- Position `p` of group `d` in `permC` holds the group's chain `p − gOffC d`. -/
 theorem permC_getD {d p : Nat} (hd : d < 4) (h1 : gOffC d ≤ p) (h2 : p < gOffC d + (grpC d).length) :
     permC.getD p 0 = (grpC d).getD (p - gOffC d) 0 := by
@@ -673,9 +611,7 @@ theorem permC_getD {d p : Nat} (hd : d < 4) (h1 : gOffC d ≤ p) (h2 : p < gOffC
     simp only [List.length_append]; rw [g2, g1]
   · rw [List.getElem?_append_right (by simp; omega)]
     simp only [List.length_append]; rw [g3, g2, g1]
-
 private theorem dLeaf_le : ∀ x ∈ dLeaf, x ≤ 3 := by decide +kernel
-
 /-- **Chain `i`'s place**: `posC i` lies in the group of `i`'s digit, and `permC` holds `i` there. -/
 theorem posC_spec {i : Nat} (hi : i < 133) :
     dLeaf.getD i 0 ≤ 3 ∧ gOffC (dLeaf.getD i 0) ≤ posC i ∧
@@ -699,7 +635,6 @@ theorem posC_spec {i : Nat} (hi : i < 133) :
   have g0 : gOffC 0 = 0 := rfl
   have hlen : permC.length = (grpC 0).length + (grpC 1).length + (grpC 2).length + (grpC 3).length := by
     simp [permC, Nat.add_assoc]
-  -- the group of the position
   have key : ∀ e < 4, gOffC e ≤ posC i → posC i < gOffC e + (grpC e).length → dLeaf.getD i 0 = e := by
     intro e he h1 h2
     have := getD_mem (l := grpC e) (p := posC i - gOffC e) (by omega)
@@ -713,15 +648,11 @@ theorem posC_spec {i : Nat} (hi : i < 133) :
   by_cases c2 : posC i < gOffC 3
   · rw [key 2 (by norm_num) (by omega) (by omega)]; exact ⟨by omega, by omega, hget⟩
   · rw [key 3 (by norm_num) (by omega) (by omega)]; exact ⟨by omega, by omega, hget⟩
-
 /-- Group `d`'s chain `k` is a chain `< 133` with digit `d`. -/
 theorem grp_chain {d k : Nat} (hd : d < 4) (hk : k < (grpC d).length) :
     permC.getD (gOffC d + k) 0 < 133 ∧ dLeaf.getD (permC.getD (gOffC d + k) 0) 0 = d := by
   rw [permC_getD hd (by omega) (by omega), Nat.add_sub_cancel_left]
   exact mem_grpC.mp (getD_mem hk)
-
-
-
 /-- **A real step of the walk** (group `d`, chain `k` of the group, step `t`): its `KS` row's digest is the WOTS step
 `d + t` of chain `permC[gOffC d + k]` on the step input's word cells. -/
 theorem stepC_digest {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn cT x0 : Nat} {q : Ptr} {d k t : Nat}
@@ -790,23 +721,18 @@ theorem stepC_digest {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn cT x0 : 
     rw [ovS_V hdo hk2 (show I.bx + gBxC d + 8 * t + (2 * l + 1) + 8 * (3 - d) * k =
       I.bx + gBxC d + 8 * (3 - d) * k + 8 * t + 2 * l + 1 by ring)]
     dsimp only [V]; rw [sOut1_val this]; rfl
-
-
 private theorem wotsChain_zero (j i s : Nat) (x : Digest) : wotsChain j i s 0 x = x := rfl
-
 theorem wotsChain_succ' (j i : Nat) : ∀ (n s : Nat) (x : Digest),
     wotsChain j i s (n + 1) x = wotsStep j i (s + n) (wotsChain j i s n x)
   | 0, s, x => rfl
   | n + 1, s, x => by
     rw [wotsChain, wotsChain_succ' j i n (s + 1), wotsChain, show s + 1 + n = s + (n + 1) by omega]
-
 /-- A step input's word cells: the signed value (`t = 0`) or the previous row's digest. -/
 theorem s24wcC_at {I : SigIn} {d k t : Nat} (hd : d < 3) (hk : k < (grpC d).length) (ht : t < 3 - d) {l : Nat}
     (hl : l < 4) : s24wcC I I.ys stepsC.toArray (4 * (sOffC d + (3 - d) * k + t) + l) =
       if t = 0 then I.sg + 1 + 4 * (gOffC d + k) + l else I.ys + 4 * (gRowC d + (3 - d) * k + t - 1) + l := by
   rw [s24wcC, show (4 * (sOffC d + (3 - d) * k + t) + l) / 4 = sOffC d + (3 - d) * k + t by omega,
     stepsC_at d hd k hk t ht, show (4 * (sOffC d + (3 - d) * k + t) + l) % 4 = l by omega]
-
 /-- **Chain `i`'s end** from the walk's steps: the chain from `σ`'s value at `posC i`, from `i`'s digit to `3`. -/
 theorem chainC_end {v : Nat → FK} {I : SigIn} {j i : Nat} (hi : i < 133)
     (hs : ∀ d < 3, ∀ k < (grpC d).length, ∀ t < 3 - d,
@@ -849,8 +775,6 @@ theorem chainC_end {v : Nat → FK} {I : SigIn} {j i : Nat} (hi : i < 133)
   rw [show 2 - d + 1 = 3 - d by omega] at hk2
   rw [this]
   exact hk2
-
-
 /-- **The walk's key leaf** of the chain ends `endC` (`leaf_digest`'s twin; the leaf's lanes are the input array's
 from row `nStepRowsC`, equal to the loops `leafA`, `leafB`, `leafC` placed after the steps). -/
 theorem leaf_digestC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn x0 : Nat} {qa qb qc : Ptr}
@@ -914,8 +838,6 @@ theorem leaf_digestC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn x0 : Nat
         fun l => (M.k (I.xs + 17 * nStepRowsC + (17 * u + l))).val := by
       funext l; simp only [lanesW]; congr 2; ring
     rwa [e] at this
-
-
 /-- **A path node** of the walk (level `t`; `node_digest`'s twin on the input array). -/
 theorem node_digestC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn x0 : Nat} {r : Ptr}
     (hks : SigKSinC I M.k) (hbits : SigBitsC I pa M.k) (hZ : M.k Zn = 0)
@@ -963,7 +885,6 @@ theorem node_digestC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {Zn x0 : Nat
     rw [ovS_V hd4 ht4
       (show I.bp + 8 + (2 * l + 1) + 16 * t = I.bp + 2 * (8 * t + 4 * 1 + l) + 1 by ring)]
     dsimp only [V]; rw [sOut1_val this]; rfl
-
 /-- `idx < 2^16` from the gated `shr 16` output. -/
 theorem idx_ltC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {q : Ptr}
     (has : Ok c M (assert0 (kc (I.bi + 17)) (kc I.flag)) q) (hg : M.k I.flag = 1)
@@ -979,8 +900,6 @@ theorem idx_ltC {c : Ctx} {M : Mem} {I : SigIn} {pa : LoopOut} {q : Ptr}
   have h16 : (16 : Nat).toUInt64.toNat % 64 = 16 := by decide
   rw [h16] at this
   exact Nat.lt_of_div_eq_zero (by norm_num) this
-
-
 /-- The step-input class's outputs, for any array of steps `S`. -/
 theorem s24C_outs (v : ℕ → FK) (I : SigIn) (S : Array (Nat × Nat × Nat)) (pl : Nat → Bool × Nat) (Ss : List BSpec)
     (hB : (⟨clogC (4 * S.size), 4 * S.size, [.shl 24, .shr 40], true, s24wcC I I.ys S, fun j x => s24ocC I S x + j,
@@ -998,14 +917,11 @@ theorem s24C_outs (v : ℕ → FK) (I : SigIn) (S : Array (Nat × Nat × Nat)) (
   refine ⟨?_, ?_⟩ <;> unfold Out1
   · rw [show s24ocC I S y = s24ocC I S y + 0 from rfl, e0, hw]; rfl
   · rw [e1, hw]; rfl
-
 end LeafC
-
 /-- `dLeaf_eq` through the library's word-level `traceDigestF` (proof help: one fast Keccak in the kernel). -/
 private theorem dLeaf_eqF : dLeaf = wotsDigits (traceDigest []) := by
   rw [← RecursionFast.traceDigestF_eq]
   decide +kernel
-
 open Lvm.QSig.SigH in
 /-- **SLF-STMT 4** (owner C): **the specialised walk is sound**: with the gate on, `Zn` zero, its `KS` rows and `BITS`
 outputs, the cells from `I.sg` (chain values in `permC` order) are a signature of `traceDigest []` under the key in
@@ -1076,7 +992,6 @@ theorem qSigLeaf_sound {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Zn : Nat} (h :
     exact digOfW_congr fun l hl => by
       obtain ⟨q', hq'⟩ := ok_forN hro l hl
       rw [show I.yc + 4 * 16 + l = I.yc + 64 + l by ring, ok_assertEq hq' hg]
-
 /-- **SLF-STMT 4b** (owner C): **`SigBitsC` from the classes' outputs** (`sigBits_of_outs`'s twin on `sigSpecsC`). -/
 theorem sigBitsC_of_outs (v : ℕ → FK) (I : SigIn) (pa : LoopOut) (bpl : Nat → Nat → Bool × Nat) (Ss : List BSpec)
     (hT : ∀ B ∈ sigSpecsC I I.ys pa bpl, B ∈ Ss)
@@ -1118,7 +1033,4 @@ theorem sigBitsC_of_outs (v : ℕ → FK) (I : SigIn) (pa : LoopOut) (bpl : Nat 
         show (8 * t + 4 * u + l) / 4 % 2 = u by omega, show (8 * t + 4 * u + l) % 4 = l by omega,
         show (8 * t + 4 * u + l) / 8 = t by omega])
       (by simp only; rw [if_neg (by omega)] <;> omega) rfl (by simp [BOut.Valid])
-
--- STEP
-
 end Lvm.QSig

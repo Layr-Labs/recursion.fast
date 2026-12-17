@@ -1,21 +1,12 @@
--- New for lvm2 (WP JB-L, J2): the specification of the WHIR opening with OOD samples, cut at the final residual,
--- under the relativised doom: the twin of `LvmWhirSpecJ` (itself ported from leanVM
--- `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Spec.lean`, formal rev 0b850750) on `LvmWhirPrefixJ`'s prefix, with
--- `LvmWhirLevelFinal.finTailSpec`'s residual read at the end. Changed against `LvmWhirSpecJ`: the doom is `ViolR`
--- for the good root set (`gdRoot`), the precondition is `StackedPreR`, and the post is `PostR`.
 /-
   LeanVM.Protocol.Whir.Sound.SpecR
 -/
-
 import LvmWhirMidR
 import LvmWhirParamsJ
-
 /-!
 # The opening up to the residual, relativised
-
 For an opening `cfg : WhirConfig` and a code `codes i` per level, with `Good` the statement's good
 candidates of the root:
-
 * `finPrefixSpecR`: the final level's fold rounds (`foldRoundsSpecR`), then the residual read
   (`readNInvSucc`) with `GoodRes ∨ ResC` (`goodRes_or_resC`) at its return.
 * `levelsSpecR`: the levels from `LevelPreR` of the first for a good set `Gd`, post
@@ -32,29 +23,22 @@ candidates of the root:
 * `stackedPrefixRec20JSpec`: the instance at J2's `C_rec` (`cfgRec20J`, `codesRec20J`),
   `εmax = 2^-128`.
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir LeanVM.Protocol.EndToEnd VerifierProgram Finset
-
 section
-
 /-! ## Definitions -/
-
 /-- The relativised doom at the start of the levels from `i`. -/
 def LevelPreRL (μ : ℕ) (codes : ℕ → LevelCode) (ℓ₀ : ℕ) (w : List E → E) :
     ℕ → ℕ → List Whir.Level → Set (Column μ) → WhirStateT → List (ℕ × ℕ × Word) → Prop
   | _, _, [], _, _, _ => True
   | i, pre, level :: _, Gd, s, cs => LevelPreR μ ℓ₀ w i (codes i) level.fold pre Gd s cs
-
 /-- **The final level's query escape** `2^-g·eQueryFinal(P_final, t_final)`: the follower's lead
 of the prefix (the suffix's first group). -/
 noncomputable def finLeadJ (codes : ℕ → LevelCode) (g : ℕ) : ℕ → List Whir.Level → ENNReal
   | _, [] => 0
   | i, [level] => (2 : ENNReal)⁻¹ ^ g * eQueryFinal (codes i) level.queries
   | i, _ :: next :: rest => finLeadJ codes g (i + 1) (next :: rest)
-
 theorem finLeadJ_le {codes : ℕ → LevelCode} {g : ℕ} {εmax : ENNReal} :
     ∀ (i : ℕ) (levels : List Whir.Level), levelEpsJ codes g i levels ≤ εmax →
       finLeadJ codes g i levels ≤ εmax
@@ -62,17 +46,13 @@ theorem finLeadJ_le {codes : ℕ → LevelCode} {g : ℕ} {εmax : ENNReal} :
   | _, [_], h => (le_max_left _ _).trans ((le_max_right _ _).trans h)
   | i, _ :: next :: rest, h =>
     finLeadJ_le (i + 1) (next :: rest) ((le_max_right _ _).trans ((le_max_right _ _).trans h))
-
 /-! ## The good sets do not change along the run -/
-
 theorem wordOf_append_of_lt (cs l : List (ℕ × ℕ × Word)) {j : ℕ} (hj : j < cs.length) :
     wordOf (cs ++ l) j = wordOf cs j := by
   simp [wordOf, List.getElem?_append_left hj]
-
 theorem viewC_ne_nil {c₀ n₀ : ℕ} {cs : List (ℕ × ℕ × Word)} (h : n₀ ≤ cs.length) :
     viewC c₀ n₀ cs ≠ [] := by
   simp [viewC, h]
-
 /-- A later history's view extends the earlier's, once the latter is not empty. -/
 theorem viewC_prefix {c₀ n₀ : ℕ} {h₁ h : List Ev} (hp : h₁ <+: h)
     (hne : viewC c₀ n₀ (commits h₁) ≠ []) :
@@ -80,7 +60,6 @@ theorem viewC_prefix {c₀ n₀ : ℕ} {h₁ h : List Ev} (hp : h₁ <+: h)
   obtain ⟨l, rfl⟩ := hp
   rw [commits_append, viewC_append (le_length_of_viewC hne)]
   exact ⟨_, rfl⟩
-
 /-- **The next good set is read once its oracle is committed.** -/
 theorem gdNext_stable {c₀ n₀ : ℕ} (P : LevelCode) (ℓ j : ℕ) (fs : List E) {μ : ℕ}
     (Gd : Set (Column μ)) {h₁ h : List Ev} (hp : h₁ <+: h)
@@ -92,7 +71,6 @@ theorem gdNext_stable {c₀ n₀ : ℕ} (P : LevelCode) (ℓ j : ℕ) (fs : List
     funext a v
     simp only [laneO, wordOf_append_of_lt _ l (by omega : j < (viewC c₀ n₀ (commits h₁)).length)]
   simp only [gdNext, ConsAt, hlane]
-
 /-- **The good root set is read once the root is present.** -/
 theorem gdRoot_stable {c₀ n₀ μ : ℕ} (P₀ : LevelCode) (Good : Column μ → Prop) {h₁ h : List Ev}
     (hp : h₁ <+: h) (hne : viewC c₀ n₀ (commits h₁) ≠ []) :
@@ -100,11 +78,8 @@ theorem gdRoot_stable {c₀ n₀ μ : ℕ} (P₀ : LevelCode) (Good : Column μ 
   obtain ⟨l, hl'⟩ := viewC_prefix hp hne
   rw [hl']
   simp only [gdRoot, wordOf_append_of_lt _ l (List.length_pos_of_ne_nil hne)]
-
 /-! ## The levels -/
-
 variable {μ ℓ₀ per c₀ n₀ g : ℕ} {w : List E → E} {codes : ℕ → LevelCode} {εmax T : ENNReal}
-
 /-- **The next levels from the good set at their start**: a specification for every good set
 gives one for `gdNext` read on the start history's view, with `PostR` for `gdNext` read on the
 end history's view (the same set: `gdNext_stable`). -/
@@ -134,7 +109,6 @@ noncomputable def nextSpecR {j pre' : ℕ} {next : Whir.Level} {rest : List Whir
     (fun a h hp ↦ by
       obtain ⟨h₁, hpre, hl, hp⟩ := hp
       rwa [gdNext_stable _ _ _ _ _ hpre hl] at hp) le_rfl le_rfl le_rfl
-
 /-- **The final level up to the residual**: the fold rounds (`foldRoundsSpecR`), then the
 residual, after which every run is good (`GoodRes`) or in the residual's doom (`ResC`). -/
 noncomputable def finPrefixSpecR {i pre : ℕ} {level : Whir.Level} (hw : IsMultiaffine μ w)
@@ -164,7 +138,6 @@ noncomputable def finPrefixSpecR {i pre : ℕ} {level : Whir.Level} (hw : IsMult
       (fun hr ↦ Spec.dead.mono (fun _ hp ↦ hr hp.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)).mono
     (fun _ hp ↦ ⟨⟨hp.1, hp.2⟩, by simp⟩) (fun _ _ h ↦ h) le_rfl hεF le_rfl).congr
     (whirPrefixJ_one μ per c₀ n₀ g i level s).symm
-
 /-- **The levels' specification up to the residual, relativised.** -/
 noncomputable def levelsSpecR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ) (hc : c₀ < n₀)
     (hper : 1 ≤ per) (hg : g ≤ 192) (hT : T ≤ εmax) :
@@ -191,9 +164,7 @@ noncomputable def levelsSpecR (hw : IsMultiaffine μ w) (hℓ₀ : ℓ₀ ≤ μ
       (fun s' ↦ nextSpecR fun Gd' ↦ levelsSpecR hw hℓ₀ hc hper hg hT (next :: rest) (i + 1)
         (pre + level.fold) hA.2.2.2.2.2 ((le_max_right _ _).trans ((le_max_right _ _).trans hε))
         Gd' s') s
-
 /-! ## The stacked opening -/
-
 open Classical in
 /-- **The stacked opening up to the residual, relativised.** From `StackedPreR` (every candidate
 of the root that is not good violates one of the `J` claims), the batching challenge escapes with
@@ -269,9 +240,7 @@ noncomputable def stackedPrefixSpecR {cfg : WhirConfig} {level : Whir.Level}
             rwa [gdRoot_stable _ _ hpre hne] at hp)
           (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   exact (Spec.bind S0 F0).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl
-
 /-! ## The instance at J2's `C_rec` -/
-
 /-- **J2's `C_rec` opening up to the residual, relativised** (`cfgRec20J`: `μ = 19`, levels
 `(6, 3, 77)`, `(3, 3, 77)`, `g = 14`, root `1` of `2`), `εmax = 2^-128`; the follower's allowance is
 the final level's query escape `2^-14·eQueryFinal(codesRec20J 1, 77)`. -/
@@ -288,6 +257,5 @@ noncomputable def stackedPrefixRec20JSpec (Good : Column cfgRec20J.μ → Prop)
   stackedPrefixSpecR Good claims hcl rfl rfl (by norm_num [cfgRec20J]) rfl
     (by norm_num [cfgRec20J]) (by norm_num [cfgRec20J]) (by norm_num [cfgRec20J])
     ladderArith_rec20J (le_of_add_margin whirEps_rec20J)
-
 end
 end LeanVM.Protocol.Whir.Sound

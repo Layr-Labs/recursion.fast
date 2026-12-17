@@ -1,11 +1,6 @@
--- lvm6 X9 (X8a §3 item 4, M4): a level's transition `trIR`: the fold chain (`foldIR` per round, buffer `k` to
--- buffer `k + 1`, W1's `foldQ` at `domE`) and the round tables the loaders (`ldF`, table `tb`) and the builder
--- (`sbIR`, table `tS`) read; `levelX_sem_tr` discharges `levelX_sem`'s transition hypothesis. New.
 import Lvm6XDescGroups
-
 /-!
 # A level's transition: the fold chain and the round tables
-
 * **`foldsIR h m j bf ch`**: `j` folds, fold `k` reads buffer `bf k` (a word on `m + j − k` lane variables,
   position-major, `HoldsW`) and the challenge pair at `ch k`, and writes buffer `bf (k + 1)`.
   **`ChainW`**: buffer `k` holds the word folded by the first `k` challenges (the shape of X4's `foldsQX`).
@@ -16,21 +11,14 @@ import Lvm6XDescGroups
 * **`trIR`** `= foldsIR ; tabsIR`; **`trIR_sem`**; **`levelX_sem_tr`**: `levelX_sem` with `L.tr = trIR …` and
   `M₀` = the heap after the transition, from `Q 0` of any state with the chain and the tables.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Words under a heap frame -/
-
 theorem rdE2_of_frame {M M' : Mem} {a : ℕ} (h0 : rd M' a = rd M a) (h1 : rd M' (a + 1) = rd M (a + 1)) :
     rdE2 M' a = rdE2 M a := by
   simp only [rdE2, rdK, h0, h1]
-
 theorem HoldsW.of_frame {M M' : Mem} {buf h m : ℕ} {W : Wd E2 (2 ^ h) m} (hW : HoldsW M buf h m W)
     (hf : ∀ x, buf ≤ x → x < buf + 2 * 2 ^ (h + m) → rd M' x = rd M x) : HoldsW M' buf h m W := by
   intro p u
@@ -43,40 +31,30 @@ theorem HoldsW.of_frame {M M' : Mem} {buf h m : ℕ} {W : Wd E2 (2 ^ h) m} (hW :
     omega
   rw [← hW p u]
   exact rdE2_of_frame (hf _ (by omega) (by omega)) (hf _ (by omega) (by omega))
-
 /-! ## The fold chain -/
-
 /-- **`j` folds**: buffer `bf k` (on `m + j − k` lane variables) to `bf (k + 1)`, challenge pair at `ch k`. -/
 def foldsIR (h : ℕ) : (m j : ℕ) → (bf ch : ℕ → ℕ) → XIR
   | _, 0, _, _ => .blk []
   | m, j + 1, bf, ch => .seq (foldIR h (m + j) (bf 0) (bf 1) (ch 0))
       (foldsIR h m j (fun k ↦ bf (k + 1)) (fun k ↦ ch (k + 1)))
-
 /-- **The chain's words**: buffer `k` holds the word folded by the first `k` challenges (X4's `foldsQX`). -/
 def ChainW (M : Mem) (h : ℕ) (hh : h ≤ 64) : (m j : ℕ) → (bf : ℕ → ℕ) → List (E2 × E2) →
     Wd E2 (2 ^ h) (m + j) → Prop
   | m, 0, bf, _, W => HoldsW M (bf 0) h m W
   | m, j + 1, bf, ch, W => HoldsW M (bf 0) h (m + j + 1) W ∧
       ChainW M h hh m j (fun k ↦ bf (k + 1)) ch.tail (foldQ (domE h hh) (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 W)
-
 /-- Buffer `k`'s size (words) in a chain of `j` folds down to `m` lane variables. -/
 def bsz (h m j k : ℕ) : ℕ := 2 * 2 ^ (h + (m + j - k))
-
 theorem bsz_zero (h m j : ℕ) : bsz h m (j + 1) 0 = 4 * 2 ^ (h + (m + j)) := by
   rw [bsz, show h + (m + (j + 1) - 0) = h + (m + j) + 1 by omega, pow_succ]; ring
-
 theorem bsz_one (h m j : ℕ) : bsz h m (j + 1) 1 = 2 * 2 ^ (h + (m + j)) := by
   rw [bsz, show m + (j + 1) - 1 = m + j by omega]
-
 theorem bsz_succ (h m j k : ℕ) : bsz h m (j + 1) (k + 1) = bsz h m j k := by
   rw [bsz, bsz, show m + (j + 1) - (k + 1) = m + j - k by omega]
-
 theorem getD_tail' {α : Type} (l : List α) (d : α) (k : ℕ) : l.tail.getD k d = l.getD (k + 1) d := by
   cases l <;> simp
-
 theorem headD_eq_getD {α : Type} (l : List α) (d : α) : l.headD d = l.getD 0 d := by
   cases l <;> simp
-
 /-- **The fold chain on the machine.** -/
 theorem foldsIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) (m : ℕ) :
     ∀ (j : ℕ) (bf ch : ℕ → ℕ) (l : List (E2 × E2)) (W : Wd E2 (2 ^ h) (m + j)) (s : St), Inv s.M →
@@ -107,14 +85,12 @@ theorem foldsIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) (m : ℕ) :
     rw [bsz_one] at dc
     obtain ⟨hα, hβ⟩ := hch 0 (by omega)
     rw [← headD_eq_getD] at hα hβ
-    -- the first fold
     have H1 := foldIR_holds I s hM hh (m := m + j) (by omega) b0 (by omega) c0 c0' b1 b1' b1s (by omega) dc hW hα hβ
     obtain ⟨-, f2, f3, f4⟩ := foldIR_sem I s hM (h := h) (m := m + j) (inB := bf 0) (outB := bf 1) (chA := ch 0)
       (by omega) b0 (by omega) c0 c0' b1 b1' b1s (by omega) dc
     have z1 := size_sem I (foldIR h (m + j) (bf 0) (bf 1) (ch 0)) s
     simp only [foldsIR, semXIR_seq]
     generalize semXIR I (foldIR h (m + j) (bf 0) (bf 1) (ch 0)) s = s1 at H1 f2 f3 f4 z1
-    -- the rest
     obtain ⟨g1, g2, g3, g4, g5⟩ := foldsIR_sem I hh m j (fun k ↦ bf (k + 1)) (fun k ↦ ch (k + 1)) l.tail _ s1 f3
       (by omega)
       (fun k hk ↦ by
@@ -158,15 +134,11 @@ theorem foldsIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) (m : ℕ) :
       rw [e2] at h2
       omega
     exact ⟨hc, g2, g3.trans f4, g4.trans (by rw [z1]), hfr⟩
-
 /-! ## Stores of constants -/
-
 /-- A store register. -/ def tA : ℕ := 236
 /-- A store register. -/ def tV : ℕ := 237
-
 /-- `M[a] := v`. -/
 def wrIR (a v : ℕ) : XIR := .seq (sIR [.cst tA (toWord a), .cst tV (toWord v)]) (.store tA tV)
-
 theorem wrIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {a v : ℕ} (ha : regs ≤ a) (ha2 : a < 2 ^ 64)
     (hsz : a < s.M.size) :
     rd (semXIR I (wrIR a v) s).M a = toWord v ∧
@@ -187,12 +159,10 @@ theorem wrIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {a v : ℕ} (ha : regs
     (by rw [z1]; exact hsz)
   refine ⟨w1.trans r2, fun x hx hxa ↦ ?_, w3, by rw [size_sem, z1], a4⟩
   rw [w2 x hxa (by simp only [regs, cTmp] at hx ⊢; omega), a2 x hx]
-
 /-- Stores of constants, in order. -/
 def wrsIR : List (ℕ × ℕ) → XIR
   | [] => .blk []
   | (a, v) :: t => .seq (wrIR a v) (wrsIR t)
-
 theorem wrsIR_sem (I : Array Word) : ∀ (l : List (ℕ × ℕ)) (s : St), Inv s.M →
     (∀ p ∈ l, regs ≤ p.1 ∧ p.1 < 2 ^ 64 ∧ p.1 < s.M.size) → (l.map Prod.fst).Nodup →
     (∀ p ∈ l, rd (semXIR I (wrsIR l) s).M p.1 = toWord p.2) ∧
@@ -214,24 +184,19 @@ theorem wrsIR_sem (I : Array Word) : ∀ (l : List (ℕ × ℕ)) (s : St), Inv s
       · exact b1 p hp'
     · rw [List.map_cons, List.mem_cons, not_or] at hxl
       rw [b2 x hx hxl.2, w2 x hx hxl.1]
-
 /-! ## The round tables -/
-
 /-- Round `r`'s entries: `tb + 2r` the unfolded word (buffer `j − 1 − r`), `tS + 2r` the folded one (`j − r`). -/
 def tabL (j m tb tS : ℕ) (bf : ℕ → ℕ) (r : ℕ) : List (ℕ × ℕ) :=
   [(tb + 2 * r, bf (j - 1 - r)), (tb + 2 * r + 1, 2 * 2 ^ (m + 1 + r)), (tS + 2 * r, bf (j - r)),
     (tS + 2 * r + 1, 2 * 2 ^ (m + r))]
-
 /-- The tables of rounds `r < n`. -/
 def tabsIR (j m tb tS : ℕ) (bf : ℕ → ℕ) : ℕ → XIR
   | 0 => .blk []
   | n + 1 => .seq (tabsIR j m tb tS bf n) (wrsIR (tabL j m tb tS bf n))
-
 /-- **The tables hold rounds `r < n`.** -/
 def TabW (M : Mem) (j m tb tS : ℕ) (bf : ℕ → ℕ) (n : ℕ) : Prop :=
   ∀ r < n, rd M (tb + 2 * r) = toWord (bf (j - 1 - r)) ∧ rd M (tb + 2 * r + 1) = toWord (2 * 2 ^ (m + 1 + r)) ∧
     rd M (tS + 2 * r) = toWord (bf (j - r)) ∧ rd M (tS + 2 * r + 1) = toWord (2 * 2 ^ (m + r))
-
 theorem tabsIR_sem (I : Array Word) {j m tb tS : ℕ} {bf : ℕ → ℕ} (htb : regs ≤ tb) (htS : regs ≤ tS)
     (hd : tb + 2 * j ≤ tS ∨ tS + 2 * j ≤ tb) (h64 : tb + 2 * j < 2 ^ 64) (h64' : tS + 2 * j < 2 ^ 64) :
     ∀ n ≤ j, ∀ s : St, Inv s.M → tb + 2 * j ≤ s.M.size → tS + 2 * j ≤ s.M.size →
@@ -269,7 +234,6 @@ theorem tabsIR_sem (I : Array Word) {j m tb tS : ℕ} {bf : ℕ → ℕ} (htb : 
           (by simp [tabL]), b1 (tS + 2 * n, bf (j - n)) (by simp [tabL]),
           b1 (tS + 2 * n + 1, 2 * 2 ^ (m + n)) (by simp [tabL])⟩
     · rw [b2 x hx (hnot x h1 h2), a5 x hx (by omega) (by omega)]
-
 /-- **The tables as the loaders and the builder read them** (`tbBase`/`tbOcc`). -/
 theorem TabW.entries {M : Mem} {j m tb tS n : ℕ} {bf : ℕ → ℕ} (hT : TabW M j m tb tS bf n)
     (hbf : ∀ k ≤ j, bf k < 2 ^ 64) (hmj : m + j < 63) {r : ℕ} (hr : r < n) (hrj : r < j) :
@@ -282,12 +246,9 @@ theorem TabW.entries {M : Mem} {j m tb tS n : ℕ} {bf : ℕ → ℕ} (hT : TabW
     rw [← pow_succ']; exact Nat.pow_lt_pow_right (by norm_num) (by omega)
   simp only [Lvm6.X.tbBase, tbOcc, e1, e2, e3, e4, toNat_toWord (hbf (j - 1 - r) (by omega)),
     toNat_toWord (hbf (j - r) (by omega)), toNat_toWord p1, toNat_toWord p2, and_self]
-
 /-! ## The transition -/
-
 /-- **A level's transition**: the fold chain, then the round tables. -/
 def trIR (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR := .seq (foldsIR h m j bf ch) (tabsIR j m tb tS bf j)
-
 /-- **The transition on the machine**: the chain's words and the tables. -/
 theorem trIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {m j : ℕ} {bf ch : ℕ → ℕ} {tb tS : ℕ}
     (l : List (E2 × E2)) (W : Wd E2 (2 ^ h) (m + j)) (s : St) (hM : Inv s.M) (hm : m + j < 64)
@@ -312,7 +273,6 @@ theorem trIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {m j : ℕ} {bf ch :
   obtain ⟨b1, b2, b3, b4, b5⟩ := tabsIR_sem I (m := m) (bf := bf) htb htS hd h64 h64' j le_rfl s1 a2
     (by rw [a4]; exact hs1) (by rw [a4]; exact hs2)
   refine ⟨?_, b1, b2, b4.trans a3, b3.trans a4, fun x hx hk h1 h2 ↦ by rw [b5 x hx h1 h2, a5 x hx hk]⟩
-  -- the chain survives the tables: its buffers lie outside them
   have keep : ∀ (j' : ℕ) (bf' : ℕ → ℕ) (l' : List (E2 × E2)) (W' : Wd E2 (2 ^ h) (m + j')),
       (∀ k ≤ j', ∀ x, bf' k ≤ x → x < bf' k + bsz h m j' k →
         rd (semXIR I (tabsIR j m tb tS bf j) s1).M x = rd s1.M x) →
@@ -333,7 +293,6 @@ theorem trIR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {m j : ℕ} {bf ch :
   · have := (hB k hk).1; simp only [regs] at this ⊢; omega
   · have := (hDT k hk).1; omega
   · have := (hDT k hk).2; omega
-
 /-- **A level with the transition `trIR`** (`levelX_sem`'s transition hypothesis discharged): `M₀` is the heap after
 the transition; `Q 0` follows from the chain's words and the tables. -/
 theorem levelX_sem_tr (I : Array Word) (i : ℕ) (L : LevelX) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
@@ -362,21 +321,16 @@ theorem levelX_sem_tr (I : Array Word) (i : ℕ) (L : LevelX) (Ss : ℕ → List
   obtain ⟨b1, b2, b3, b4⟩ := levelX_sem I i L (semXIR I L.tr s).M Ss ys Q hN64 hBr hcol hstr hQ s
     ⟨a3, hQ0 _ a3 a1 a2, fun _ _ _ ↦ rfl⟩ hgs
   exact ⟨b1, b2, b3.trans a4, b4⟩
-
 /-! ## The transition as a part (`PartOk … trCap`) -/
-
 theorem wf_foldsIR (h : ℕ) : ∀ m j (bf ch : ℕ → ℕ), WF (foldsIR h m j bf ch)
   | _, 0, _, _ => by simp [foldsIR, WF]
   | m, j + 1, bf, ch => ⟨wf_foldIR .., wf_foldsIR h m j _ _⟩
-
 theorem noLoopT_foldsIR (h : ℕ) : ∀ m j (bf ch : ℕ → ℕ), NoLoopT (foldsIR h m j bf ch)
   | _, 0, _, _ => by simp [foldsIR, NoLoopT]
   | m, j + 1, bf, ch => ⟨noLoopT_foldIR .., noLoopT_foldsIR h m j _ _⟩
-
 theorem outs_foldsIR (h t : ℕ) : ∀ m j (bf ch : ℕ → ℕ), outs (foldsIR h m j bf ch) t = 0
   | _, 0, _, _ => by simp [foldsIR, outs]
   | m, j + 1, bf, ch => by simp only [foldsIR, outs, outs_foldIR, outs_foldsIR h t m j, Nat.add_zero]
-
 theorem cost_foldsIR_le (h t : ℕ) : ∀ m j (bf ch : ℕ → ℕ), h + (m + j) < 64 →
     cost (foldsIR h m j bf ch) t ≤ 1 + j * (43 + 152 * 2 ^ (h + (m + j)))
   | _, 0, _, _, _ => by simp [foldsIR, cost, blkSteps]
@@ -389,19 +343,15 @@ theorem cost_foldsIR_le (h t : ℕ) : ∀ m j (bf ch : ℕ → ℕ), h + (m + j)
     simp only [foldsIR, cost]
     rw [Nat.add_mul, one_mul]
     omega
-
 theorem wf_wrsIR : ∀ l : List (ℕ × ℕ), WF (wrsIR l)
   | [] => by simp [wrsIR, WF]
   | (a, v) :: t => ⟨⟨wf_sIR _ (by simp +decide [SOp.Ok, regs, tA, tV]), by simp only [WF]; decide⟩, wf_wrsIR t⟩
-
 theorem noLoopT_wrsIR : ∀ l : List (ℕ × ℕ), NoLoopT (wrsIR l)
   | [] => by simp [wrsIR, NoLoopT]
   | (a, v) :: t => ⟨⟨noLoopT_sIR _, trivial⟩, noLoopT_wrsIR t⟩
-
 theorem outs_wrsIR (t : ℕ) : ∀ l : List (ℕ × ℕ), outs (wrsIR l) t = 0
   | [] => by simp [wrsIR, outs]
   | (a, v) :: l => by simp only [wrsIR, wrIR, outs, outs_sIR, outs_wrsIR t l, Nat.add_zero]
-
 theorem cost_wrsIR (t : ℕ) : ∀ l : List (ℕ × ℕ), cost (wrsIR l) t = 1 + 11 * l.length
   | [] => by simp [wrsIR, cost, blkSteps]
   | (a, v) :: l => by
@@ -409,7 +359,6 @@ theorem cost_wrsIR (t : ℕ) : ∀ l : List (ℕ × ℕ), cost (wrsIR l) t = 1 +
       List.length_cons, List.length_nil]
     norm_num
     ring
-
 theorem part_tabsIR (j m tb tS : ℕ) (bf : ℕ → ℕ) (t : ℕ) : ∀ n,
     WF (tabsIR j m tb tS bf n) ∧ NoLoopT (tabsIR j m tb tS bf n) ∧ outs (tabsIR j m tb tS bf n) t = 0 ∧
       cost (tabsIR j m tb tS bf n) t = 1 + 46 * n
@@ -420,7 +369,6 @@ theorem part_tabsIR (j m tb tS : ℕ) (bf : ℕ → ℕ) (t : ℕ) : ∀ n,
     · simp only [tabsIR, outs, a3, outs_wrsIR, Nat.add_zero]
     · simp only [tabsIR, cost, a4, cost_wrsIR, tabL, List.length_cons, List.length_nil]
       ring
-
 /-- **The transition within `trCap`** (`h + (m + j) ≤ 27`, `j ≤ 6`: level 0 has `21 + 6`). -/
 theorem trIR_part (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m + j) ≤ 27) (hj : j ≤ 6) :
     PartOk (trIR h m j bf ch tb tS) trCap where
@@ -437,5 +385,4 @@ theorem trIR_part (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m
     have e' : (2 : ℕ) ^ 27 = 134217728 := by norm_num
     rw [e]; rw [e'] at this
     omega
-
 end Lvm6.X

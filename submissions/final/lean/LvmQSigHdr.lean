@@ -1,35 +1,25 @@
 import LvmQSigPre
-
 /-!
 # `Q_sig`: the child's header checks and `σ_leaf' = b'·σ_leaf`
-
 New for lvm (WP-12). `header_spec`, `gSl_spec`: in every memory where the gadget's rows and
 assertions hold, with the gate (the node flag) `1`, `Z = 0`, `O = 1`, the equations below hold on
 the input cells (BLUEPRINT §11 A2, A3).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.QSig
-
 open Lvm Lvm.Loop Lvm.Loop.Build
-
 /-! ## Helpers: gadgets that hold, sequencing, `forN`, product chains -/
-
 /-- A gadget's rows and assertions both hold at `q`. -/
 def Ok (c : Ctx) (M : Mem) {α : Type} (m : BM α) (q : Ptr) : Prop :=
   SegsHold c M q (m q).2 ∧ SegsAssert M q (m q).2
-
 theorem ok_bind {c : Ctx} {M : Mem} {α β : Type} {m : BM α} {f : α → BM β} {p : Ptr}
     (h : Ok c M (m >>= f) p) : ∃ q, Ok c M m p ∧ Ok c M (f (m p).1) q := by
   obtain ⟨h1, h2⟩ := h
   rw [hold_bind] at h1; rw [assert_bind] at h2
   exact ⟨_, ⟨h1.1, h2.1⟩, ⟨h1.2, h2.2⟩⟩
-
 theorem seqAll_cons_apply {α : Type} (m : BM α) (ms : List (BM α)) (p : Ptr) :
     seqAll (m :: ms) p = ((m p).1 :: (seqAll ms (p.adv (m p).2)).1,
       (m p).2 ++ ((seqAll ms (p.adv (m p).2)).2 ++ [])) := rfl
-
 theorem ok_seqAll {c : Ctx} {M : Mem} {α : Type} :
     ∀ (ms : List (BM α)) (p : Ptr), Ok c M (seqAll ms) p → ∀ m ∈ ms, ∃ q, Ok c M m q
   | [], _, _, _, hm => absurd hm (List.not_mem_nil)
@@ -40,11 +30,9 @@ theorem ok_seqAll {c : Ctx} {M : Mem} {α : Type} :
     rcases List.mem_cons.mp hm with rfl | hm
     · exact ⟨p, h1.1, h2.1⟩
     · exact ok_seqAll ms _ ⟨h1.2.1, h2.2.1⟩ m' hm
-
 theorem ok_forN {c : Ctx} {M : Mem} {α : Type} {n : Nat} {f : Nat → BM α} {p : Ptr}
     (h : Ok c M (forN n f) p) : ∀ l < n, ∃ q, Ok c M (f l) q := fun l hl =>
   ok_seqAll _ p h (f l) (List.mem_map.mpr ⟨l, List.mem_range.mpr hl, rfl⟩)
-
 theorem seqAll_res {c : Ctx} {M : Mem} {α : Type} {f : Nat → BM α} {P : Nat → α → Prop}
     (hf : ∀ z q, SegsHold c M q (f z q).2 → P z (f z q).1) :
     ∀ (l : List Nat) (p : Ptr), SegsHold c M p (seqAll (l.map f) p).2 →
@@ -54,12 +42,10 @@ theorem seqAll_res {c : Ctx} {M : Mem} {α : Type} {f : Nat → BM α} {P : Nat 
     rw [List.map_cons, seqAll_cons_apply, segsHold_append, segsHold_append] at h
     rw [List.map_cons, seqAll_cons_apply]
     exact List.Forall₂.cons (hf z p h.1) (seqAll_res hf l _ h.2.1)
-
 theorem map_of_forall₂ {α β γ : Type} {f : α → γ} {g : β → γ} :
     ∀ {l : List α} {xs : List β}, List.Forall₂ (fun z x => g x = f z) l xs → xs.map g = l.map f
   | _, _, List.Forall₂.nil => rfl
   | _, _, List.Forall₂.cons h t => by simp [h, map_of_forall₂ t]
-
 theorem prodChain_spec {c : Ctx} {M : Mem} {zn : Nat} (hZ : M.k zn = 0) :
     ∀ (qs : List Cell) (an : Nat) (p : Ptr), (∀ q ∈ qs, q.ty = .K) →
       SegsHold c M p (prodChain (kc zn) (kc an) qs p).2 →
@@ -75,8 +61,6 @@ theorem prodChain_spec {c : Ctx} {M : Mem} {zn : Nat} (hZ : M.k zn = 0) :
     refine ⟨ih.1, ?_⟩
     show M.k (prodChain (kc zn) (kc p.k) qs _).1.n = _
     rw [ih.2, e, hZ, add_zero, List.map_cons, List.prod_cons, mul_assoc]
-
-
 theorem forall₂_right {α β : Type} {P : β → Prop} {Q : α → β → Prop} :
     ∀ {l : List α} {xs : List β}, List.Forall₂ (fun z x => P x ∧ Q z x) l xs → ∀ x ∈ xs, P x
   | _, _, List.Forall₂.nil => fun _ hx => absurd hx List.not_mem_nil
@@ -84,17 +68,14 @@ theorem forall₂_right {α β : Type} {P : β → Prop} {Q : α → β → Prop
     rcases List.mem_cons.mp hx with rfl | hx
     · exact h.1
     · exact forall₂_right t x hx
-
 theorem ok_assert0 {c : Ctx} {M : Mem} {q : Ptr} {a : Cell} {g : Nat} (ha : a.ty = .K)
     (h : Ok c M (assert0 a (kc g)) q) : M.k g * M.k a.n = 0 := by
   obtain ⟨t, n⟩ := a
   simp only at ha; subst ha
   exact assert0K_spec h.2
-
 theorem ok_assertEq {c : Ctx} {M : Mem} {q : Ptr} {a b g : Nat}
     (h : Ok c M (assertEq (kc a) (kc b) (kc g)) q) (hg : M.k g = 1) : M.k a = M.k b :=
   assertEqKK_spec h.1 h.2 hg
-
 /-- The statement mux of the header: `c_L = b'·(yns + yls) + yls`. -/
 theorem ok_sel {c : Ctx} {M : Mem} {q : Ptr} {I : SigIn} {l : Nat}
     (h : Ok c M (do
@@ -108,7 +89,6 @@ theorem ok_sel {c : Ctx} {M : Mem} {q : Ptr} {I : SigIn} {l : Nat}
   have e2 := mulAddK_spec (a := I.hd) (b := q.k) (d := I.yls + l) o2.1
   have e3 := ok_assertEq (a := q1.k) (b := I.cL + l) h hg
   rw [← e3, e2, e1, one_mul, add_zero]
-
 /-- One `slTpl` loop: lane `off + j` of `σ_leaf' = b'·σ_leaf` when the gate is on. -/
 theorem sl_loop {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {d off : Nat}
     (h : SegsHold c M p (loop [d] (slTpl I off) p).2)
@@ -121,7 +101,6 @@ theorem sl_loop {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {d off : Nat}
   have a := loopK_as0 hA hjf (t := 1) (by simp [slTpl]) rfl hK rfl
   rw [ov_cur M _ hjf 0 rfl, r, ov_oA, ov_oA, ov_oS M _ rfl hj, ov_oS M _ rfl hj, hg, one_mul] at a
   simpa using a
-
 /-- **The header checks.** -/
 theorem header_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Z O : Cell} (hZt : Z.ty = .K)
     (hOt : O.ty = .K) (h : SegsHold c M p (header I Z O p).2) (hA : SegsAssert M p (header I Z O p).2)
@@ -152,7 +131,6 @@ theorem header_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Z O : Cell} (hZt 
   obtain ⟨q9, o9, H⟩ := ok_bind H
   obtain ⟨q10, o10, H⟩ := ok_bind H
   obtain ⟨q11, o11, H⟩ := ok_bind H
-  -- the factors `b_z + 1`
   have hF : List.Forall₂ (fun z (x : Cell) => x.ty = .K ∧ M.k x.n = M.k (I.bn + 2 + z) + 1)
       (List.range (I.ln + 1)) (forN (I.ln + 1) (fun z => addK (kc (I.bn + 2 + z)) 1) q10).1 :=
     seqAll_res (fun z q hq => ⟨rfl, by
@@ -195,7 +173,6 @@ theorem header_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {Z O : Cell} (hZt 
     rw [← hmap]; exact a13
   · obtain ⟨q, hq⟩ := ok_forN o14 l hl
     exact ok_sel hq hg
-
 /-- **`σ_leaf' = b'·σ_leaf`** on all 597 lanes. -/
 theorem gSl_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : SegsHold c M p (gSl I p).2)
     (hA : SegsAssert M p (gSl I p).2) (hg : M.k I.flag = 1) :
@@ -226,5 +203,4 @@ theorem gSl_spec {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} (h : SegsHold c M p (
   · have := e4 0 (by norm_num)
     rwa [show I.sl + 596 + 0 = I.sl + k by (clear * - hk k0 k1 k2 k3; omega),
       show I.hd + 18 + 596 + 0 = I.hd + 18 + k by (clear * - hk k0 k1 k2 k3; omega)] at this
-
 end Lvm.QSig

@@ -1,12 +1,6 @@
--- lvm6 X7a (F-X6b-4): the semantics of the descent's loops (`Lvm6XDescProg`): the lanes of a round (`lanesX_sem`),
--- a round (`roundL_sem`) and a group of rounds (`groupX_sem`), each loop by an invariant per iteration, with X6b's
--- `LoadOkB` per lane and `SbOk` per round, read at the lane and round registers. New. X8a: the builder obligation is
--- X7b's `SbOkW` (the builder may use the FD1 workspace `[sA B + |S|, fdEnd B ℓ)` as scratch, F-X7b-1).
 import Lvm6XDescBuild
-
 /-!
 # The loops on the machine
-
 * **The parts in a loop**: one loader `ld` serves every lane and one builder `sb` every round of a group; they read
   the round and lane from `rRd`, `rLn`. Their obligations are X6b's specifications at those register values:
   `LoadOkB I (rRd, rLn := r, q ; ld) ℓ B M₀ (ys r q)` (`sem_setRQ`: on a state holding `r`, `q` this is `ld`'s run) and
@@ -19,15 +13,10 @@ import Lvm6XDescBuild
   (`Q j s → RoundPost … (Ss j) (ys j) s s' → Q (j + 1) s'`), the rounds' loop ends in `Q nr`; `Inv`, the output, the
   heap below `B` kept, `rRd = r0 + nr`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
-
 theorem ne_of_regs {x c : ℕ} (hx : regs ≤ x) (hc : c < regs) : x ≠ c := (lt_of_lt_of_le hc hx).ne'
-
 /-- **The register-indexed part**: on a state holding `r` in `rRd` and `q` in `rLn`, setting them is no step. -/
 theorem sem_setRQ (I : Array Word) (ld : XIR) (s : St) {r q : ℕ} (hr : rd s.M rRd = toWord r)
     (hq : rd s.M rLn = toWord q) :
@@ -38,14 +27,11 @@ theorem sem_setRQ (I : Array Word) (ld : XIR) (s : St) {r q : ℕ} (hr : rd s.M 
     simp only [runPrims, List.foldl, Prim.run]
     rw [← hr, set_rd_self, ← hq, set_rd_self]
   rw [semXIR_seq, sem_blk', e]
-
 /-- Registers from `rRd` on survive a part that does not name them. -/
 theorem rd_low (I : Array Word) {P : XIR} (hw : WF P) (hl : AllBelow rRd P) (s : St) (hM : Inv s.M) {x : ℕ}
     (h1 : rRd ≤ x) (h2 : x < regs) : rd (semXIR I P s).M x = rd s.M x :=
   frame I P s hw hM x h2 (nw_of_allBelow h1 hl)
-
 /-! ## The copy -/
-
 /-- **The copy addressed by `rDs`**: `2^ℓ` words from `outA B ℓ` to `d`, then `rDs := d + k`, `rLn := j + 1`. -/
 theorem cpyX_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d k j : ℕ} (hB : regs ≤ B)
     (hd : outA B ℓ + 2 ^ ℓ ≤ d) (h64 : d + k < 2 ^ 64) (hk : 2 ^ ℓ ≤ k) (hsz : d + 2 ^ ℓ ≤ s.M.size)
@@ -113,9 +99,7 @@ theorem cpyX_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B d k j : ℕ} (h
     simp (disch := first | decide | (simp only [size_set, rDs, rLn]; omega)) only [rd_set_self, rd_set_ne]
     rw [h1, q1 rLn (by decide) (by decide), hQ, add_one_toWord]
   · rw [rd_blk_of_not_dst I _ s1 (by simp [Prim.dst]; exact ⟨Ne.symm h3, Ne.symm h4⟩), q1 r h1 h2]
-
 /-! ## The lanes of a round -/
-
 /-- **The lanes of a round on the machine**, a loop over the lanes: lane `q`'s decoded word is at `colB + str·q`. -/
 theorem lanesX_sem (I : Array Word) {N ℓ B colB str n r : ℕ} {S : List ℕ} (ld : XIR) (M₀ : Mem)
     (ys : ℕ → ℕ → BF64) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hm : S.length ≤ 2 ^ ℓ)
@@ -166,7 +150,6 @@ theorem lanesX_sem (I : Array Word) {N ℓ B colB str n r : ℕ} {S : List ℕ} 
     have h0' : ∀ x, regs ≤ x → x < B → rd s'.M x = rd M₀ x := fun x hx hxB ↦ by
       rw [i10 x hx (Or.inl hxB), h0 x hx hxB]
     simp only [laneX, semXIR_seq]
-    -- the loader
     obtain ⟨a1, a2, a3, a4⟩ := hld j hj s' i1 (by omega) h0'
     rw [sem_setRQ I ld s' i5 i6] at a1 a2 a3 a4
     have r1 : ∀ x, rRd ≤ x → x < regs → rd (semXIR I ld s').M x = rd s'.M x := fun x h1 h2 ↦
@@ -175,13 +158,11 @@ theorem lanesX_sem (I : Array Word) {N ℓ B colB str n r : ℕ} {S : List ℕ} 
     have L1 : LamOk N ℓ B S (semXIR I ld s').M := lamOk_of_frame' hN64 i4
       (fun x hx _ hx' ↦ a4 x hx (by omega)) hB hm
     generalize semXIR I ld s' = s1 at a1 a2 a3 a4 r1 z1 L1
-    -- the lane
     obtain ⟨b1, b2, b3, b4⟩ := laneIR_sem I s1 a2 (y := ys j) hN hN64 hB (by omega) (by omega) hm hSn L1 a1
     have r2 : ∀ x, rRd ≤ x → x < regs → rd (semXIR I (laneIR N ℓ S.length B) s1).M x = rd s1.M x :=
       fun x h1 h2 ↦ frame I _ s1 (wf_laneIR ..) a2 x h2 (nw_laneIR _ _ _ _ (by simp only [rRd] at h1; omega))
     have z2 := size_sem I (laneIR N ℓ S.length B) s1
     generalize semXIR I (laneIR N ℓ S.length B) s1 = s2 at b1 b2 b3 b4 r2 z2
-    -- the copy
     obtain ⟨c1, c2, c3, c4, c5, c6, c7⟩ := cpyX_sem I s2 b2 (ℓ := ℓ) (B := B) (d := colB + str * j) (k := str)
       (j := j) hB (by omega) (by omega) hstr (by omega)
       (by rw [r2 rDs (by decide) (by decide), r1 rDs (by decide) (by decide), i7])
@@ -219,16 +200,13 @@ theorem lanesX_sem (I : Array Word) {N ℓ B colB str n r : ℕ} {S : List ℕ} 
     (by decide : nLn ≠ cLn) hn hn64 hP0 hstep
   obtain ⟨f1, f2, f3, f4, f5, -, -, -, f9, f10⟩ := hfin
   exact ⟨f9, f1, f3, f2, f4, f5, f10⟩
-
 /-! ## A round -/
-
 /-- What a round leaves: the lanes decoded against `S`, `Inv`, the output, the heap below `B`, in `[fdEnd, colB)`
 and from `colB + str·n` kept. -/
 def RoundPost (N ℓ B colB str n : ℕ) (S : List ℕ) (ys : ℕ → ℕ → BF64) (s s' : St) : Prop :=
   Inv s'.M ∧ s'.M.size = s.M.size ∧ s'.o = s.o ∧
     (∀ q < n, ∀ x < 2 ^ ℓ, rdK s'.M (colB + str * q + x) = fd1 N ℓ S (ys q) x) ∧
     ∀ x, regs ≤ x → (x < B ∨ (fdEnd B ℓ ≤ x ∧ x < colB) ∨ colB + str * n ≤ x) → rd s'.M x = rd s.M x
-
 /-- **A round on the machine**: the builder writes `S`, `Λ` is built, the lane loop decodes every lane; the round
 index moves on. -/
 theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S : List ℕ} {Pre : St → Prop}
@@ -248,7 +226,6 @@ theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S :
   have hp1 : 1 ≤ 2 ^ ℓ := Nat.one_le_two_pow
   have hnn : g.n ≤ str * g.n := Nat.le_mul_of_pos_left g.n (by omega)
   rw [roundL, ← hmS, semXIR_seq]
-  -- the builder
   obtain ⟨a1, a2, a3, a4⟩ := hsb s hP hM (by omega)
   have z1 := size_sem I g.sb s
   have r1 : ∀ x, rRd ≤ x → x < regs → rd (semXIR I g.sb s).M x = rd s.M x := fun x h1 h2 ↦
@@ -257,7 +234,6 @@ theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S :
     rw [a4 x hx (Or.inl (by omega)), h0 x hx hxB]
   generalize semXIR I g.sb s = s1 at a1 a2 a3 a4 z1 r1 h01
   rw [semXIR_seq]
-  -- `Λ`
   obtain ⟨b1, b2, b3, b4⟩ := lamIR_sem I s1 a2 hN hN64 hB (by omega) (by omega) hm hSn a1
   have z2 := size_sem I (lamIR N ℓ S.length B) s1
   have r2 : ∀ x, rRd ≤ x → x < regs → rd (semXIR I (lamIR N ℓ S.length B) s1).M x = rd s1.M x :=
@@ -266,7 +242,6 @@ theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S :
     rw [b4 x hx (Or.inl hxB), h01 x hx hxB]
   generalize semXIR I (lamIR N ℓ S.length B) s1 = s2 at b1 b2 b3 b4 z2 r2 h02
   rw [semXIR_seq]
-  -- the lane registers
   have hs2 : 256 ≤ s2.M.size := by have := b2.1; simpa only [regs] using this
   have w3 : WF (.blk [.const rLn 0, .const rDs (toWord colB), .const rSt (toWord str), .const nLn (toWord g.n)]) :=
     by simp +decide [WF, Prim.dst, rLn, rDs, rSt, nLn]
@@ -297,13 +272,11 @@ theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S :
     .const nLn (toWord g.n)]) s2 = s3 at hM3 z3 v3 k3 o3
   have L3 : LamOk N ℓ B S s3.M := lamOk_of_frame' hN64 b1 (fun x hx _ _ ↦ k3 x (Or.inr hx)) hB hm
   rw [semXIR_seq]
-  -- the lanes
   obtain ⟨c1, c2, c3, c4, -, c6, c7⟩ := lanesX_sem I g.ld M₀ ys hN hN64 hB hm hSn hcol hstr h64 hw hl hld s3 hM3
     L3 (fun x hx hxB ↦ by rw [k3 x (Or.inr hx), h02 x hx hxB]) (by omega)
     (by rw [k3 rRd (Or.inl rfl), r2 rRd le_rfl (by decide), r1 rRd le_rfl (by decide), hR]) v3.1 v3.2.1 v3.2.2.1
     v3.2.2.2
   generalize semXIR I (lanesX N ℓ S.length B g.ld g.n) s3 = s4 at c1 c2 c3 c4 c6 c7
-  -- the round index
   have h1 : rd s4.M cOne = 1 := c2.2 0 (by decide)
   have kb : ∀ x, regs ≤ x → rd (semXIR I (.blk [.op .add rRd rRd cOne]) s4).M x = rd s4.M x := fun x hx ↦
     rd_blk_of_not_dst I _ s4 (by simp only [List.mem_singleton, forall_eq, Prim.dst]; exact
@@ -315,13 +288,10 @@ theorem roundL_sem (I : Array Word) {N ℓ B colB str r : ℕ} (g : GroupX) {S :
   · rw [kb x hx, c7 x hx hx', k3 x (Or.inr hx), b4 x hx (by omega), a4 x hx (by omega)]
   · rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
     rw [rd_set_self (by simp only [rRd]; omega), h1, c6, add_one_toWord]
-
 /-! ## A group of rounds -/
-
 /-- A predicate of the heap (and the output): registers do not matter. -/
 def HeapPred (Q : St → Prop) : Prop :=
   ∀ s s' : St, s'.M.size = s.M.size → s'.o = s.o → (∀ x, regs ≤ x → rd s'.M x = rd s.M x) → Q s → Q s'
-
 /-- **A group of rounds on the machine**, a loop over the rounds: round `j` (index `r0 + j`) runs the builder of
 `Ss j` and the lanes `ys j`; an invariant `Q` that every round carries holds after the group. -/
 theorem groupX_sem (I : Array Word) {N ℓ B colB str r0 : ℕ} (g : GroupX) (M₀ : Mem) (Ss : ℕ → List ℕ)
@@ -383,5 +353,4 @@ theorem groupX_sem (I : Array Word) {N ℓ B colB str r0 : ℕ} (g : GroupX) (M�
   have hfin := loopK_run I (roundL N ℓ B colB str g) P s0 hM0 (by decide : 4 < cRd) (by decide : cRd < regs)
     (by decide : nRd ≠ cRd) v0 (by omega) hP0 hstep'
   exact hfin
-
 end Lvm6.X

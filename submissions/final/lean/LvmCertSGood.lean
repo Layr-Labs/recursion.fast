@@ -1,28 +1,17 @@
--- WP-14 (ASM). New for lvm: WP-5's `final_law` (`LvmCompileFinal`, proof copied) with its
--- intermediate facts exposed: on a log of potential below `1`, an accepted proof's replayed history
--- is accepted, not lucky and outside doom at every boundary. Used for O5c (the extractor program
--- equals the specification extractor only where the decoder's hypotheses hold).
 import LvmCompileFinal
-
 /-!
 # The replayed history of a good log
-
 **`final_good`**: `μ K L < 1` and `S.V` accepting `π` on `L` give the statement `x` of `π`'s header
 (`S.ok c x`) and a history `h` with `(S.P x).Reachable h`, `after h = ret true`, not lucky at `h`
 and at every boundary prefix, not doomed at every boundary prefix, and `S.Ex ext c π L =
 some (ext c x h)` for every extraction map `ext` (the replay does not depend on it).
 -/
-
 namespace Lvm.FS
-
 open LeanVM.Parameters RecursionFast
 open LeanVM.Protocol.Compile hiding Proof
 open scoped NNReal
-
 namespace Scheme
-
 variable {S : Scheme} {R : Digest → Wit → Prop}
-
 /-- **The replayed history of an accepted proof on a log of potential below `1`.** -/
 theorem final_good (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ K L < 1)
     (hacc : (S.V c π).runLog L = some true) :
@@ -82,7 +71,5 @@ theorem final_good (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ
             rw [ite_eq_left hpre, h0, Option.bind_some, h1, Option.bind_some, hr]
             simp
     · rw [ite_eq_right hpre] at hacc; simp at hacc
-
 end Scheme
-
 end Lvm.FS

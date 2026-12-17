@@ -1,19 +1,12 @@
--- Copied from flock-recursive `FRKeccakDigests.lean` (stage K2-LS) for lvm (WP-8) as `LvmKSpongeDigests`; namespace FR.KSponge → Lvm.KSponge.
 import LvmKSponge
-
--- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmVEqWireOff`, outside its import closure.)
-
 /-!
 # The contract's digests from chains of permutation blocks
-
 What the node hashes in-circuit (K0-DES §3.4), each as "blocks that are `BlockPerm`s of their input
 XOR their rate bytes, with these bytes ⇒ the contract's digest". The bytes are stated pointwise, as
 the block kinds pin them (tags, `padAt`) and as the slots carry them (digests, `enc64` words).
-
 One block from the zero state (`absorb_one`; the kinds `chain`, `w43`, `hash41`, `hash65`):
 * `chainStep_block` (33 B), `wotsStep_block` (43 B), `leafStmt_block` (41 B),
   `nodeStmt_block`, `sigNode_block` (65 B).
-
 Streams (`absorb_sound`, `absorb_whole`):
 * `traceDigest_whole`: `q` whole blocks carrying `0x54 ‖ traceBytes tr` (`136 q` bytes) and a final
   pad block give `traceDigest tr`; `traceDigest_272` is the node's case `q = 2k` (streams of
@@ -21,42 +14,31 @@ Streams (`absorb_sound`, `absorb_whole`):
 * `wotsLeaf_stream`: 32 blocks carrying `0x4B ‖ enc64 j ‖ end₀ ‖ … ‖ end₁₃₂` (4,265 B, the last block
   `tail 49`) give `wotsLeaf j ends`; `wotsLeaf_bytes` gives the stream from the per-end bytes
   (end `i` byte `k` at stream offset `9 + 32 i + k`); `padOk_iff_tail` the tail block's pins.
-
 The digest-level selections (`wots_chain_sound`, `sigRoot_bits`, `wots_sound` in `FRWots`) are
 hash-agnostic and take these digests as they are.
 -/
-
 namespace Lvm
 namespace KSponge
 open RecursionFast RecursionFast.Keccak
-
 /-! ## Byte access helpers -/
-
 theorem getD_app (l₁ l₂ : List UInt8) (q : ℕ) :
     (l₁ ++ l₂).getD q 0 = if q < l₁.length then l₁.getD q 0 else l₂.getD (q - l₁.length) 0 := by
   simp only [List.getD_eq_getElem?_getD]
   split
   · rw [List.getElem?_append_left (by assumption)]
   · rw [List.getElem?_append_right (by omega)]
-
 theorem getElem_eq_getD (l : List UInt8) {p : ℕ} (h : p < l.length) : l[p] = l.getD p 0 := by
   simp [List.getD_eq_getElem?_getD, h]
-
 theorem getD_cons0 (a : UInt8) (l : List UInt8) (q : ℕ) :
     (a :: l).getD q 0 = if q = 0 then a else l.getD (q - 1) 0 := by
   cases q <;> simp
-
 theorem digest_getD (d : Digest) {k : ℕ} (hk : k < 32) : d.toList.getD k 0 = d[k] := by
   simp [List.getD_eq_getElem?_getD, hk]
-
 theorem enc64_getD (n : ℕ) {k : ℕ} (hk : k < 8) : (enc64 n).getD k 0 = (n / 256 ^ k).toUInt8 := by
   rw [enc64, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
   simp only [hk, dite_true, Option.getD_some]
-
 @[simp] theorem enc64_length (n : ℕ) : (enc64 n).length = 8 := by simp [enc64]
-
 /-! ## One block -/
-
 /-- **A leaf item block** (probe port of the chain step block): rate bytes `tagItem ‖ d ‖ pad`
 from the zero state output `leafItem d`. -/
 theorem leafItem_block (d : Digest) (m : ℕ → UInt8) (sOut : State)
@@ -69,7 +51,6 @@ theorem leafItem_block (d : Digest) (m : ℕ → UInt8) (sOut : State)
   split
   · subst_vars; exact h0
   · rw [digest_getD _ (by (clear * - hq; omega)), ← hd _ (by (clear * - hq; omega))]; congr 1; (clear h0 hd hpad hperm; omega)
-
 /-- **A WOTS chain step block** (kind `w43 i s`): rate bytes
 `tagWots ‖ enc64 j ‖ i ‖ s ‖ x ‖ pad` from the zero state output `wotsStep j i s x`. -/
 theorem wotsStep_block (j i s : ℕ) (x : Digest) (m : ℕ → UInt8) (sOut : State)
@@ -96,7 +77,6 @@ theorem wotsStep_block (j i s : ℕ) (x : Digest) (m : ℕ → UInt8) (sOut : St
   · rw [ite_eq_left q10, show q = 10 by (clear * - hq q9' q10; omega), hs]
   rw [ite_eq_right q10, digest_getD _ (by (clear * - hq; omega)), ← hx _ (by (clear * - hq; omega))]
   congr 1; (clear * - hq q10; omega)
-
 /-- **A leaf statement block** (kind `hash41`): rate bytes `tagLeaf ‖ h ‖ enc64 n ‖ pad` from the
 zero state output `leafStmt h n`. -/
 theorem leafStmt_block (h : Digest) (n : ℕ) (m : ℕ → UInt8) (sOut : State)
@@ -115,7 +95,6 @@ theorem leafStmt_block (h : Digest) (n : ℕ) (m : ℕ → UInt8) (sOut : State)
     congr 1; (clear * - hq q0 q33; omega)
   rw [ite_eq_right q33, enc64_getD _ (by (clear * - hq; omega)), ← hn _ (by (clear * - hq; omega))]
   congr 1; (clear * - hq q33; omega)
-
 /-- Two digests after a tag (`nodeStmt`, `sigNode`). -/
 theorem two_block (tag : UInt8) (l r : Digest) (m : ℕ → UInt8) (sOut : State)
     (h0 : m 0 = tag) (hl : ∀ k (hk : k < 32), m (1 + k) = l[k]) (hr : ∀ k (hk : k < 32), m (33 + k) = r[k])
@@ -133,7 +112,6 @@ theorem two_block (tag : UInt8) (l r : Digest) (m : ℕ → UInt8) (sOut : State
     congr 1; (clear * - hq q0 q33; omega)
   rw [ite_eq_right q33, digest_getD _ (by (clear * - hq; omega)), ← hr _ (by (clear * - hq; omega))]
   congr 1; (clear * - hq q33; omega)
-
 /-- **A node statement block** (kind `hash65 tagNode`): `tagNode ‖ c₁ ‖ c₂ ‖ pad` ⇒
 `nodeStmt c₁ c₂`. -/
 theorem nodeStmt_block (c₁ c₂ : Digest) (m : ℕ → UInt8) (sOut : State)
@@ -141,7 +119,6 @@ theorem nodeStmt_block (c₁ c₂ : Digest) (m : ℕ → UInt8) (sOut : State)
     (hpad : ∀ q, 65 ≤ q → q < rate → m q = padAt 65 q)
     (hperm : BlockPerm (xorMsg zeroSt m) sOut) : stDigest sOut = nodeStmt c₁ c₂ :=
   two_block _ _ _ m sOut h0 h₁ h₂ hpad hperm
-
 /-- **A signature Merkle node block** (kind `hash65 tagSigNode`): `tagSigNode ‖ l ‖ r ‖ pad` ⇒
 `sigNode l r`. -/
 theorem sigNode_block (l r : Digest) (m : ℕ → UInt8) (sOut : State)
@@ -149,11 +126,8 @@ theorem sigNode_block (l r : Digest) (m : ℕ → UInt8) (sOut : State)
     (hpad : ∀ q, 65 ≤ q → q < rate → m q = padAt 65 q)
     (hperm : BlockPerm (xorMsg zeroSt m) sOut) : stDigest sOut = sigNode l r :=
   two_block _ _ _ m sOut h0 hl hr hpad hperm
-
 /-! ## The trace digest -/
-
 /-! ## The WOTS key leaf -/
-
 /-- **The WOTS key leaf** (32 blocks, 4,265 bytes, the last block the `tail 49` kind). -/
 theorem wotsLeaf_stream (j : ℕ) (ends : List Digest)
     (m : ℕ → ℕ → UInt8) (sIn sOut : ℕ → State)
@@ -167,7 +141,6 @@ theorem wotsLeaf_stream (j : ℕ) (ends : List Digest)
     (fun i hi => hlink i (by simpa [nBlk, rate] using hi)) hpad
   rw [hmsg] at this
   exact this
-
 theorem flatMap_digest_getD (ends : List Digest) {i k : ℕ} (hi : i < ends.length) (hk : k < 32) :
     (ends.flatMap Vector.toList).getD (32 * i + k) 0 = (ends[i])[k] := by
   induction ends generalizing i with
@@ -180,13 +153,11 @@ theorem flatMap_digest_getD (ends : List Digest) {i k : ℕ} (hi : i < ends.leng
       rw [ite_eq_right (by (clear * - hk; omega)), show 32 * (i + 1) + k - 32 = 32 * i + k by (clear * - hk; omega),
         ih (by simpa using hi)]
       simp
-
 theorem flatMap_digest_length (ends : List Digest) :
     (ends.flatMap Vector.toList).length = 32 * ends.length := by
   induction ends with
   | nil => simp
   | cons e es ih => simp [List.length_flatMap] at ih ⊢; (clear * - es ih; omega)
-
 /-- **The key leaf's bytes**, pointwise: stream byte 0 is the tag, bytes `1 … 8` are `enc64 j`, and
 byte `k` of end `i` is at offset `9 + 32 i + k` (the mirrors' `133` ends, K0-DES §3.4). -/
 theorem wotsLeaf_bytes (j : ℕ) (ends : List Digest) (hlen : ends.length = wotsLen)
@@ -215,6 +186,5 @@ theorem wotsLeaf_bytes (j : ℕ) (ends : List Digest) (hlen : ends.length = wots
     flatMap_digest_getD _ (by rw [hlen]; exact hi) (Nat.mod_lt _ (by decide)),
     ← he _ hi _ (Nat.mod_lt _ (by decide))]
   congr 2 <;> (clear * - h1 p9; omega)
-
 end KSponge
 end Lvm

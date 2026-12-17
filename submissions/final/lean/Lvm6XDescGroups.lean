@@ -1,11 +1,6 @@
--- lvm6 X8a (X7a's open item): a level's groups of rounds chained (`groupsX_sem`): group `k` starts at the level-wide
--- round `r` = the earlier groups' round count, its invariant and obligations are the level's at `r + j`; and a
--- level (`levelX_sem`): the transition, `rRd := 0`, the groups. New.
 import Lvm6XDescLoop
-
 /-!
 # A level's groups on the machine
-
 * **`GroupSem … sz g r`**: group `g`'s obligations when its first round is the level's round `r` (X7a's
   `groupX_sem` hypotheses at `Ss (r + j)`, `ys (r + j)`, `Q (r + j)`; the copies fit a heap of `sz` words).
   **`GroupsSem`**: every group of the list at its offset (`r`, then `r + nr`, …).
@@ -14,13 +9,9 @@ import Lvm6XDescLoop
 * **`levelX_sem`**: `levelX i L` = `L.tr ; rRd := 0 ; groups`: from a transition whose end state satisfies `Q 0`
   (and keeps the heap below `B` equal to `M₀`), the level ends in `Q (Σ nr)`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
-
 /-- **Group `g`'s obligations** as the level's rounds `r, …, r + nr − 1`, the copies within `sz` words. -/
 structure GroupSem (I : Array Word) (N ℓ B colB str : ℕ) (M₀ : Mem) (Ss : ℕ → List ℕ)
     (ys : ℕ → ℕ → ℕ → BF64) (Q : ℕ → St → Prop) (sz : ℕ) (g : GroupX) (r : ℕ) : Prop where
@@ -39,13 +30,11 @@ structure GroupSem (I : Array Word) (N ℓ B colB str : ℕ) (M₀ : Mem) (Ss : 
     LoadOkB I (.seq (.blk [.const rRd (toWord (r + j)), .const rLn (toWord q)]) g.ld) ℓ B M₀ (ys (r + j) q)
   hstep : ∀ j < g.nr, ∀ s s', Q (r + j) s → RoundPost N ℓ B colB str g.n (Ss (r + j)) (ys (r + j)) s s' →
     Q (r + (j + 1)) s'
-
 /-- **Every group's obligations**, group `k` starting at the round count of the groups before it. -/
 def GroupsSem (I : Array Word) (N ℓ B colB str : ℕ) (M₀ : Mem) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
     (Q : ℕ → St → Prop) (sz : ℕ) : List GroupX → ℕ → Prop
   | [], _ => True
   | g :: gs, r => GroupSem I N ℓ B colB str M₀ Ss ys Q sz g r ∧ GroupsSem I N ℓ B colB str M₀ Ss ys Q sz gs (r + g.nr)
-
 /-- **A level's groups on the machine**, chained: the invariant moves from round `r` to `r + Σ nr`. -/
 theorem groupsX_sem (I : Array Word) {N ℓ B colB str : ℕ} (M₀ : Mem) (Ss : ℕ → List ℕ)
     (ys : ℕ → ℕ → ℕ → BF64) (Q : ℕ → St → Prop) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B)
@@ -73,7 +62,6 @@ theorem groupsX_sem (I : Array Word) {N ℓ B colB str : ℕ} (M₀ : Mem) (Ss :
       simp only [List.map_cons, List.sum_cons]; omega
     rw [e] at b1 b5
     exact ⟨b1, b2, b3.trans a3, b4.trans a4, b5, b6⟩
-
 /-- **A level on the machine**: the transition `L.tr`, then `rRd := 0`, then the groups; from a transition whose
 end state satisfies `Q 0` with the heap below `B` equal to `M₀`, the level ends in `Q (Σ nr)`. -/
 theorem levelX_sem (I : Array Word) (i : ℕ) (L : LevelX) (M₀ : Mem) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
@@ -106,5 +94,4 @@ theorem levelX_sem (I : Array Word) (i : ℕ) (L : LevelX) (M₀ : Mem) (Ss : �
     (by rw [z0]; exact hgs) hM0 q0 v0 (fun x hx hxB ↦ by rw [k0 x hx, t3 x hx hxB])
   rw [Nat.zero_add] at b1
   exact ⟨b1, b2, b3.trans o0, b6⟩
-
 end Lvm6.X

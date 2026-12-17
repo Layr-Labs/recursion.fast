@@ -1,16 +1,11 @@
--- lvm6 F1: the v6 group rule (`FORMAT6.md` v2 §4; `MB-decision.md` §6 `e2SampleN`, written once):
--- one nonce, a ground draw with its proof of work, further draws; its doom rule and its escape.
 import Lvm6Format
 import LvmE2VSample
 import LvmCertSFrame
 import Mathlib.Algebra.MvPolynomial.SchwartzZippel
-
 /-!
 # Ground groups `G(g), D(k)`
-
 In the verifier language (season 1's `VerifierProgram`, where a sample is a 24-byte challenge `c : E`
 whose lanes 0–1 are the `E2` value and whose lane 2 is the proof-of-work lane):
-
 * **`grp6 g k`**: the nonce (one read, absorbed last), the ground draw `c₀` with `require (powOK g c₀)`,
   then `k` further draws `c₁ … c_k` (empty buffer); it returns the `k + 1` values `e2OfE cᵢ`.
 * **`grpEsc g k P`**: the joint probability, over the `k + 1` uniform draws, that the ground draw's
@@ -27,43 +22,30 @@ whose lanes 0–1 are the `E2` value and whose lane 2 is the proof-of-work lane)
 * **`grp6_eq`**: `grp6 g k` is `e2Sample g` followed by `k` draws (WP K1's `gPoint` body).
 * **`errG_le_εI`**: a group PARAM admits (`8c ≤ 7·2^g`) has `errG g c ≤ εI = 7·2^-131`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front Lvm.E2V
 open scoped ENNReal NNReal
-
 /-! ## The programs -/
-
 section Prog
-
 variable {α : Type}
-
 /-- `n` draws, passed to `f` in order. -/
 def drawN : ℕ → (List E → VerifierProgram α) → VerifierProgram α
   | 0, f => f []
   | n + 1, f => .sample fun c ↦ drawN n fun cs ↦ f (c :: cs)
-
 end Prog
-
 /-- **The draws of a group**: the ground draw and its proof of work, then `k` further draws. -/
 def draws6 (g k : ℕ) : VerifierProgram (List E2) :=
   .sample fun c ↦ if powOK g c then drawN k (fun cs ↦ .ret (e2OfE c :: cs.map e2OfE)) else .fail
-
 /-- **A ground group** `G(g), D(k)`: the nonce, then the draws. -/
 def grp6 (g k : ℕ) : VerifierProgram (List E2) := VerifierProgram.readScalar >>= fun _ ↦ draws6 g k
-
 /-! ## The same group in `e2Sample` form (WP K1's `gPoint` shape) -/
-
 /-- `n` further draws, one at a time (the shape of WP K1's `dDraws`). -/
 def drawsE2 : ℕ → VerifierProgram (List E2)
   | 0 => pure []
   | n + 1 => (VerifierProgram.sampleChallenge >>= fun c ↦ pure (e2OfE c)) >>= fun x ↦
       drawsE2 n >>= fun xs ↦ pure (x :: xs)
-
 theorem bind_assoc6 {α β γ : Type} (m : VerifierProgram α) (f : α → VerifierProgram β)
     (h : β → VerifierProgram γ) : (m.bind f).bind h = m.bind fun a ↦ (f a).bind h := by
   induction m with
@@ -74,7 +56,6 @@ theorem bind_assoc6 {α β γ : Type} (m : VerifierProgram α) (f : α → Verif
   | grind b k ih => exact congrArg (VerifierProgram.grind b) ih
   | commit ht w k ih => exact congrArg (VerifierProgram.commit ht w) ih
   | query i ps k ih => exact congrArg (VerifierProgram.query i ps) (funext ih)
-
 theorem drawN_eq {β : Type} (f : List E2 → VerifierProgram β) :
     ∀ k, drawN k (fun cs ↦ f (cs.map e2OfE)) = (drawsE2 k).bind f
   | 0 => rfl
@@ -85,7 +66,6 @@ theorem drawN_eq {β : Type} (f : List E2 → VerifierProgram β) :
       ((drawsE2 k).bind fun xs ↦ VerifierProgram.ret (e2OfE c :: xs)).bind f
     rw [bind_assoc6]
     exact drawN_eq (fun xs ↦ f (e2OfE c :: xs)) k
-
 /-- **`grp6` is the group in `e2Sample` form**: the nonce, the ground draw with its proof of work
 (`e2Sample g`), then `k` further draws. WP K1's `gPoint g k` has this body, so its specification is
 `doomGrp6` through this equation. -/
@@ -103,20 +83,15 @@ theorem grp6_eq (g k : ℕ) :
     exact drawN_eq (fun cs ↦ VerifierProgram.ret (e2OfE c :: cs)) k
   · simp only [hp, ↓reduceIte]
     rfl
-
 /-! ## No proof of work, no move inside a group -/
-
 namespace VerifierProgram
-
 variable {α : Type}
-
 /-- A program of draws, rejections and returns only. -/
 def NoMove : LeanVM.Protocol.Compile.VerifierProgram α → Prop
   | .ret _ => True
   | .fail => True
   | .sample k => ∀ c, NoMove (k c)
   | _ => False
-
 theorem NoMove.after {p q : LeanVM.Protocol.Compile.VerifierProgram α} (hp : NoMove p) {l : List Ev}
     (h : p.after l = some q) : NoMove q := by
   induction l generalizing p with
@@ -127,31 +102,25 @@ theorem NoMove.after {p q : LeanVM.Protocol.Compile.VerifierProgram α} (hp : No
     all_goals first
       | exact ih (hp _) h
       | exact hp.elim
-
 theorem NoMove.not_isMove {p : LeanVM.Protocol.Compile.VerifierProgram α} (hp : NoMove p) :
     ¬ p.IsMove := by
   cases p <;> simp_all [NoMove, LeanVM.Protocol.Compile.VerifierProgram.IsMove]
-
 end VerifierProgram
-
 open VerifierProgram in
 theorem noMove_drawN {α : Type} {f : List E → LeanVM.Protocol.Compile.VerifierProgram α}
     (hf : ∀ cs, NoMove (f cs)) : ∀ n, NoMove (drawN n f)
   | 0 => hf []
   | n + 1 => fun c ↦ noMove_drawN (fun cs ↦ hf (c :: cs)) n
-
 open VerifierProgram in
 theorem noMove_draws6 (g k : ℕ) : NoMove (draws6 g k) := fun c ↦ by
   by_cases h : powOK g c
   · simp only [h, ite_true]; exact noMove_drawN (f := fun cs ↦ .ret (e2OfE c :: cs.map e2OfE))
       (fun _ ↦ trivial) k
   · simp only [h, ite_false]; trivial
-
 theorem noGrind_drawN {α : Type} {f : List E → LeanVM.Protocol.Compile.VerifierProgram α}
     (hf : ∀ cs, (f cs).NoGrind) : ∀ n, (drawN n f).NoGrind
   | 0 => hf []
   | n + 1 => fun c ↦ noGrind_drawN (fun cs ↦ hf (c :: cs)) n
-
 /-- **A group asks no proof of work** in the language's sense (`grind`): its work is the nonce and the
 `require` on the ground draw, so the compiler's `grindBits` stay `0`. -/
 theorem grp6_noGrind (g k : ℕ) : (grp6 g k).NoGrind :=
@@ -160,31 +129,25 @@ theorem grp6_noGrind (g k : ℕ) : (grp6 g k).NoGrind :=
     · simp only [h, ite_true]; exact noGrind_drawN (f := fun cs ↦ .ret (e2OfE c :: cs.map e2OfE))
         (fun _ ↦ trivial) k
     · simp only [h, ite_false]; trivial
-
 /-! ## Averages over several draws -/
-
 /-- The average over `n` uniform draws. -/
 noncomputable def avgN : ℕ → (List E → ℝ≥0∞) → ℝ≥0∞
   | 0, f => f []
   | n + 1, f => avgE fun c ↦ avgN n fun cs ↦ f (c :: cs)
-
 /-- **The escape of a group** for the event `P` on its values: the ground draw's proof of work passes
 and `P` holds, jointly over the `k + 1` draws. -/
 noncomputable def grpEsc (g k : ℕ) (P : List E2 → Prop) : ℝ≥0∞ :=
   avgE fun c ↦ if powOK g c then avgN k (fun cs ↦ indE (P (e2OfE c :: cs.map e2OfE))) else 0
-
 theorem avgN_mono {n : ℕ} {f f' : List E → ℝ≥0∞} (h : ∀ cs, cs.length = n → f cs ≤ f' cs) :
     avgN n f ≤ avgN n f' := by
   induction n generalizing f f' with
   | zero => exact h [] rfl
   | succ n ih =>
     exact avgE_mono fun c ↦ ih fun cs hcs ↦ h (c :: cs) (by simp [hcs])
-
 theorem avgE_finsetSum {ι : Type} (s : Finset ι) (f : ι → E → ℝ≥0∞) :
     avgE (fun c ↦ ∑ i ∈ s, f i c) = ∑ i ∈ s, avgE (f i) := by
   simp only [avgE]
   rw [Finset.sum_comm, Finset.mul_sum]
-
 theorem avgN_finsetSum {ι : Type} (s : Finset ι) :
     ∀ (n : ℕ) (f : ι → List E → ℝ≥0∞), avgN n (fun cs ↦ ∑ i ∈ s, f i cs) = ∑ i ∈ s, avgN n (f i)
   | 0, _ => rfl
@@ -193,13 +156,9 @@ theorem avgN_finsetSum {ι : Type} (s : Finset ι) :
     rw [← avgE_finsetSum]
     congr 1; funext c
     exact avgN_finsetSum s n (fun i cs ↦ f i (c :: cs))
-
 /-! ## The escape of the draws -/
-
 section Esc
-
 variable {α : Type}
-
 theorem retExp_drawN (G : α → List Ev → ℝ≥0∞) (h₀ : List Ev) :
     ∀ (n : ℕ) (f : List E → LeanVM.Protocol.Compile.VerifierProgram α) (l : List Ev),
       LeanVM.Protocol.Compile.VerifierProgram.retExp G h₀ l (drawN n f) =
@@ -212,18 +171,13 @@ theorem retExp_drawN (G : α → List Ev → ℝ≥0∞) (h₀ : List Ev) :
     rw [retExp_drawN G h₀ n]
     congr 1; funext cs
     simp [List.append_assoc]
-
 theorem commits_map_sample (cs : List E) : commits (cs.map Ev.sample) = [] := by
   induction cs with
   | nil => rfl
   | cons c cs ih => simpa [commits] using ih
-
 end Esc
-
 section Doom
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
-
 open Classical in
 /-- The escape of the draws from `Doomed C A`: `L₀` times the per-candidate joint escape. -/
 theorem escRet_draws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g k : ℕ} (A : β → Prop)
@@ -237,7 +191,6 @@ theorem escRet_draws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g 
     have := hcard h₀
     rw [Set.ncard_eq_toFinset_card _ hfin] at this
     exact_mod_cast this
-  -- pointwise: a return outside the postcondition makes some candidate alive
   have hpt : ∀ (c : E) (cs : List E), cs.length = k →
       (if (e2OfE c :: cs.map e2OfE).length = k + 1 ∧
           Doomed C (A' (e2OfE c :: cs.map e2OfE)) (h₀ ++ ([] ++ [Ev.sample c] ++ cs.map Ev.sample))
@@ -256,7 +209,6 @@ theorem escRet_draws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g 
       calc (1 : ℝ≥0∞) = indE (A' (e2OfE c :: cs.map e2OfE) q) := by simp [indE, ha]
         _ ≤ _ := Finset.single_le_sum (f := fun q ↦ indE (A' (e2OfE c :: cs.map e2OfE) q))
             (fun _ _ ↦ zero_le) hqS
-  -- the escape as an average over the draws
   have hstep : LeanVM.Protocol.Compile.VerifierProgram.escRet
       (fun ys h ↦ ys.length = k + 1 ∧ Doomed C (A' ys) h) h₀ [] (draws6 g k) ≤
       avgE fun c ↦ if powOK g c then
@@ -286,7 +238,6 @@ theorem escRet_draws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g 
         Finset.sum_le_sum fun q hq ↦ hesc q (hd q (hfin.mem_toFinset.mp hq))
     _ = S.card * e := by rw [Finset.sum_const, nsmul_eq_mul]
     _ ≤ L₀ * e := by gcongr
-
 /-- The draws' specification (`Spec.ofNoMove`). -/
 noncomputable def doomDraws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g k : ℕ}
     (A : β → Prop) (A' : List E2 → β → Prop) (e : ℝ≥0∞)
@@ -298,7 +249,6 @@ noncomputable def doomDraws6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       (VerifierProgram.NoMove.after (noMove_draws6 g k) ha))
     ((le_self_add.trans he).trans_lt hε)
     (fun h₀ hd ↦ escRet_draws6 hst hcard A A' e hesc h₀ hd)
-
 /-- **The doom rule of a ground group** `G(g), D(k)`: from doom of `A` to doom of `A' ys` at the
 group's values `ys`, when each candidate not alive becomes alive with joint probability `≤ e`
 (`grpEsc`). Lead `0` (the nonce is a move); the group is `L₀ · e + T ≤ εmax`. -/
@@ -308,7 +258,6 @@ noncomputable def doomGrp6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀
     (he : (L₀ : ℝ≥0∞) * e + T ≤ εmax) :
     Spec (grp6 g k) (Doomed C A) (fun ys h ↦ ys.length = k + 1 ∧ Doomed C (A' ys) h) εmax 0 T :=
   (doomRead hst A he).bind' fun _ ↦ doomDraws6 hst hcard A A' e hesc hε he
-
 /-- **A bind draw** `B` (`FORMAT6.md` v2.2 §4: one draw, value and PoW lane discarded; season 1's
 `e2Sep`) keeps doom with escape `0`: the lead is the follower's. -/
 noncomputable def doomSep6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (A : β → Prop) :
@@ -316,18 +265,12 @@ noncomputable def doomSep6 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀
   ((doomSample (εmax := εmax) (T := T) hst hcard A (fun _ ↦ A) 0
       (fun q hq ↦ by simp [indE, hq, avgE])).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl
       (by simp) le_rfl).bind' fun _ ↦ Spec.ret (Post := fun _ h ↦ Doomed C A h) ()
-
 end Doom
-
 /-! ## Schwartz–Zippel with grinding -/
-
 section SZ
-
 open LeanVM.Protocol Finset
-
 theorem card_K6 : Fintype.card K = 2 ^ 64 := by
   rw [Fintype.card_congr BF64.equivFin, Fintype.card_fin]
-
 theorem avgN_eq_sum : ∀ (n : ℕ) (f : List E → ℝ≥0∞),
     avgN n f = (∑ v : Fin n → E, f (List.ofFn v)) * ((Fintype.card E : ℝ≥0∞) ^ n)⁻¹
   | 0, f => by simp [avgN]
@@ -342,7 +285,6 @@ theorem avgN_eq_sum : ∀ (n : ℕ) (f : List E → ℝ≥0∞),
     rw [pow_succ', ENNReal.mul_inv (Or.inr (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)))
       (Or.inl (ENNReal.natCast_ne_top _))]
     ring
-
 open Classical in
 theorem grpEsc_eq_card (g k : ℕ) (P : List E2 → Prop) :
     grpEsc g k P = ((univ.filter fun w : Fin (k + 1) → E ↦
@@ -360,20 +302,16 @@ theorem grpEsc_eq_card (g k : ℕ) (P : List E2 → Prop) :
     refine Finset.sum_congr rfl fun v _ ↦ ?_
     by_cases hP : P (e2OfE c :: List.ofFn fun i ↦ e2OfE (v i)) <;> simp [indE, hP]
   · simp [hw]
-
 /-- The draws of a group as their `E2` values and their PoW lanes. -/
 def splitEquiv (k : ℕ) : (Fin (k + 1) → E) ≃ (Fin (k + 1) → E2) × (Fin (k + 1) → K) :=
   (Equiv.arrowCongr (Equiv.refl _) eSplit).trans
     (Equiv.arrowProdEquivProdArrow _ (fun _ ↦ E2) (fun _ ↦ K))
-
 theorem splitEquiv_symm_fst (k : ℕ) (y : Fin (k + 1) → E2) (z : Fin (k + 1) → K) (i : Fin (k + 1)) :
     e2OfE ((splitEquiv k).symm (y, z) i) = y i :=
   congrArg Prod.fst (eSplit.apply_symm_apply (y i, z i))
-
 theorem splitEquiv_symm_snd (k : ℕ) (y : Fin (k + 1) → E2) (z : Fin (k + 1) → K) (i : Fin (k + 1)) :
     ((splitEquiv k).symm (y, z) i).limb 2 = z i :=
   congrArg Prod.snd (eSplit.apply_symm_apply (y i, z i))
-
 open Classical in
 theorem card_grp_le {g k d : ℕ} (hg : g ≤ 64) {p : MvPolynomial (Fin (k + 1)) E2} (hp : p ≠ 0)
     (hd : p.totalDegree ≤ d) :
@@ -413,7 +351,6 @@ theorem card_grp_le {g k d : ℕ} (hg : g ≤ 64) {p : MvPolynomial (Fin (k + 1)
   calc _ ≤ d * 2 ^ (128 * k) * (2 ^ (64 - g) * 2 ^ (64 * k)) := Nat.mul_le_mul_right _ hA'
     _ = d * 2 ^ (64 - g + 192 * k) := by
       rw [mul_assoc, ← pow_add, ← pow_add]; congr 2; omega
-
 /-- **Schwartz–Zippel with grinding over a group** (`MB-decision.md` §6 `szN_escape_grind`): a
 nonzero polynomial in the group's `k + 1` values of total degree `≤ d` vanishes, with the ground
 draw's proof of work passing, with joint probability `≤ errG g d = 2^-g · d / 2^128`. -/
@@ -441,14 +378,11 @@ theorem grpEsc_sz {g k d : ℕ} (hg : g ≤ 64) {p : MvPolynomial (Fin (k + 1)) 
         ((2 : ℝ≥0∞) ^ (64 - g + 192 * k) * (2 ^ (64 - g + 192 * k))⁻¹) := by
       push_cast; rw [ENNReal.inv_pow]; ring
     _ = errG g d := by rw [h2, mul_one, errG]
-
 end SZ
-
 /-! ## The ledger's unit -/
-
-/-- **An admitted group is within `εI`**: `8c ≤ 7·2^g` gives `errG g c ≤ 7·2^-131`. -/
+/-- **An admitted group is within `εI`**: `32c ≤ 25·2^g` gives `errG g c ≤ 25·2^-133`. -/
 theorem errG_le_εI {c g : ℕ} (h : Params.admits c g = true) :
-    errG g c ≤ ((7 * (2 : ℝ≥0)⁻¹ ^ 131 : ℝ≥0) : ℝ≥0∞) := by
+    errG g c ≤ ((25 * (2 : ℝ≥0)⁻¹ ^ 133 : ℝ≥0) : ℝ≥0∞) := by
   have h1 := Params.group_le_εI h
   have e : errG g c = (((c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) : ℝ≥0) : ℝ≥0∞) := by
     rw [errG, ENNReal.inv_pow]
@@ -457,5 +391,4 @@ theorem errG_le_εI {c g : ℕ} (h : Params.admits c g = true) :
     ring
   rw [e]
   exact_mod_cast h1
-
 end Lvm6

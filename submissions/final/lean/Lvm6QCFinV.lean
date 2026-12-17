@@ -1,11 +1,6 @@
--- New for lvm6 (WP CC8, second slice). The `Ŵ` cells shared between a level's values and its glue
--- (PHI-decision §3.2: no second `W_i(a)` chain), and the claim chain `gluedC` that feeds the final
--- level's claim cell. Statements first (frozen before the proofs), then the gadgets.
 import Lvm6QCFinE
-
 /-!
 # Shared `Ŵ` cells and the claim chain (CC8, second slice)
-
 **Statements** (Category A, CC8):
 * `WsRep M ps wss n`: the cells `wss` hold `Ŵ_i(K(x))`, `i < n`, for each position cell `x` of `ps`.
 * `ValsWAt c M vals n G`: `ValsAt`'s values, and `WsRep` of the second output.
@@ -15,29 +10,21 @@ import Lvm6QCFinE
   on memories where `WsRep M oc.ps wss n` holds, instead of calling a `Ŵ` gadget.
 * **`ClaimGlueStmt G`** (CC-8c): from cells of a level's claim, rounds and interface, the next
   level's claim `gluedC (foldsC ℓ rs σ) y λ c`.
-
 **Gadgets and proofs**: `valAtW` (CCV's `valAt`, handing out its `Ŵ_i(a)` cells), `valsGenW`,
 `valsGenW_ok`; `levelGenW`, **`levelHarW`**; `colsGW`, `glueGW`, **`glueHarW`**; `psumG`,
 `claimGlueG`, **`claimGlueHar`**. Each gadget is one call per instance, no instance constant.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.QC
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.Whir
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm6.QK
 open Lvm6 (Item Level)
-
 variable {c : Ctx} {M : Mem}
-
 /-! ## Statements -/
-
 /-- **The `Ŵ` cells of the positions**: list `k` holds `Ŵ_i(K(x_k))`, `i < n`. -/
 def WsRep (M : Mem) (ps : List Cell) (wss : List (List C2)) (n : ℕ) : Prop :=
   wss.map (·.map (ev2 M)) =
     ps.map fun x ↦ (List.range n).map fun i ↦ algebraMap K E2 (normVanishingAt i (kv M x))
-
 /-- **A value gadget with `Ŵ` cells** (at a memory): `ValsAt`'s values, and the positions' `Ŵ`. -/
 def ValsWAt {n t : ℕ} (c : Ctx) (M : Mem)
     (vals : List E2 → (Fin t → Fin n) → List (List K) → Fin t → E2) (nw : ℕ)
@@ -47,7 +34,6 @@ def ValsWAt {n t : ℕ} (c : Ctx) (M : Mem)
     HsA c M (G hi ps rows gate) fun r ↦ (∀ p : Fin t → Fin n,
       posOf M ps = List.ofFn (fun k ↦ (p k : ℕ)) →
         r.1.map (ev2 M) = List.ofFn (vals (hi.map (ev2 M)) p (rowsOf M rows))) ∧ WsRep M ps r.2 nw
-
 /-- **CC-4 with the shared `Ŵ` cells** (statement). -/
 def LevelHarWStmt {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (nw : ℕ)
     (G : ((Fin (L.kq + 1) → C2) → Cell → BM (List Cell)) →
@@ -63,7 +49,6 @@ def LevelHarWStmt {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (nw : ℕ)
         (Whir.levelP Whir.chalE2 L g gO gQ ht wd i ℓ vals)
         (layRounds g ℓ a ++ layTail L.nh L.ko L.kq L.t lev wdI ht wd lvN gO gQ (a + 27 * ℓ))
         fun M o out ↦ LevelRep M (o.1, o.2.1) out ∧ WsRep M o.2.1.ps o.2.2 nw
-
 /-- **CC-8g with the shared `Ŵ` cells** (statement). -/
 def WGlueWStmt (G : (List RndC → List C2 → Cell → BM C2) → List RndC → TailOutC →
     List (List C2) → List RndC → List C2 → Cell → BM C2) : Prop :=
@@ -73,7 +58,6 @@ def WGlueWStmt (G : (List RndC → List C2 → Cell → BM C2) → List RndC →
       (wss : List (List C2)), rs.length = ℓ →
       WAt (ℓ := ℓ') (fun M ↦ Pre M ∧ RndsRep M rcP rs ∧ TailRep M oc o ∧ WsRep M oc.ps wss nw)
         (Whir.wGlueE κ' ℓ' ko t h (Whir.wFolds Whir.WtE ℓ rs w) o) (G wGp rcP oc wss)
-
 /-- **CC-8c, the claim chain** (statement): `G σc rc oc` is the next level's claim
 `gluedC (foldsC ℓ rs σ) y λ c` when `σc` holds `σ` and the cells represent the rounds and interface. -/
 def ClaimGlueStmt (G : C2 → List RndC → TailOutC → BM C2) : Prop :=
@@ -81,16 +65,13 @@ def ClaimGlueStmt (G : C2 → List RndC → TailOutC → BM C2) : Prop :=
     {ko t n : ℕ} (o : Whir.TailOut E2 ko t n), RndsRep M rc rs → TailRep M oc o →
     HsA c M (G σc rc oc) fun s ↦
       ev2 M s = Whir.gluedC (Whir.foldsC rs.length rs (ev2 M σc)) o.y o.lam o.c
-
 /-! ## `mapB` with any output -/
-
 theorem hs_mapB2 {α β γ : Type} (f : α → BM β) (F : α → γ) (g : β → γ)
     (hf : ∀ a, Hs c M (f a) fun r ↦ g r = F a) :
     ∀ l : List α, Hs c M (mapB f l) fun rs ↦ rs.map g = l.map F
   | [] => hs_pure rfl
   | a :: l => hs_bind (hf a) fun r hr ↦ hs_bind (hs_mapB2 f F g hf l) fun rs hrs ↦
     hs_pure (by rw [List.map_cons, List.map_cons, hr, hrs])
-
 theorem map_range_getD {α β : Type} (G : α → β) (l : List α) (d : α) :
     (List.range l.length).map (fun k ↦ G (l.getD k d)) = l.map G := by
   apply List.ext_getElem
@@ -98,9 +79,7 @@ theorem map_range_getD {α β : Type} (G : α → β) (l : List α) (d : α) :
   intro k h1 _
   simp only [List.getElem_map, List.getElem_range]
   rw [List.getD_eq_getElem _ _ (by simpa using h1)]
-
 /-! ## The value gadget handing out its `Ŵ` cells -/
-
 /-- **CCV's `valAt`, with its `Ŵ_i(a)` cells** (`i < max (κ + 1) ℓ`) as a second output. -/
 def valAtW (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC)
     (hi : List C2) (pc : Cell) (r : List (Option ℕ)) : BM (C2 × List C2) :=
@@ -111,7 +90,6 @@ def valAtW (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc 
   g2Mul (nws.getD κ z) d z >>= fun hv ↦
   foldG z ⟨pc, z.re⟩ ℓ rc (lanesC zz z.re ℓ r) >>= fun fv ↦
   g2Add fv hv >>= fun o ↦ pure (o, nws)
-
 theorem hs_valAtW {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1) (k : List C2 × List C2)
     (zz : Bool) (ℓ κ : ℕ) (hk : ConstsOK M z (max (κ + 1) ℓ) k)
     {rc : List RndC} {rs : List (Whir.Rnd E2)} (hrep : RndsRep M rc rs) (hi : List C2) (pc : Cell)
@@ -149,14 +127,12 @@ theorem hs_valAtW {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1) (k : Li
     show ev2 M o = _
     rw [ho, hfv, hhv, hz, add_zero, hd, hz, zero_add, hn κ (by omega), hx, hL]
     rfl
-
 /-- **The value gadget with `Ŵ` cells**: CCV's prelude, then one `valAtW` instance per position. -/
 def valsGenW (zz : Bool) (_h ℓ κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
     (rows : List (List (Option ℕ))) (gate : Cell) : BM (List C2 × List (List C2)) :=
   valsPre κ ℓ gate >>= fun e ↦
     mapB (fun k ↦ valAtW e.1 e.2.1 e.2.2 zz ℓ κ rc hi (ps.getD k gate) (rows.getD k []))
       (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
-
 /-- **`ValsWAt` for W1's mid-level values**, `Ŵ_i` for `i < max (κ + 1) ℓ`. -/
 theorem valsGenW_ok (zz : Bool) (h ℓ κ : ℕ) (hh : h ≤ 64) (t : ℕ) (c : Ctx) (M : Mem)
     (rc : List RndC) (rs : List (Whir.Rnd E2)) (hrep : RndsRep M rc rs) :
@@ -199,9 +175,7 @@ theorem valsGenW_ok (zz : Bool) (h ℓ κ : ℕ) (hh : h ≤ 64) (t : ℕ) (c : 
     simp only [List.map_map] at this
     rw [List.map_map, ← map_range_getD _ ps gate]
     exact this
-
 /-! ## One level with the shared cells -/
-
 /-- **One level's cells with the positions' `Ŵ` cells**: `ℓ` rounds, then CC-3's interface cells
 (as `tailGen`), the value gadget `valsGW rc` handing out the `Ŵ` cells. -/
 def levelGenW {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell))
@@ -210,14 +184,13 @@ def levelGenW {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell 
     (g ℓ : ℕ) (lev : Level) (wdI lvN a : ℕ) (gate : Cell) :
     BM (List RndC × TailOutC × List (List C2)) :=
   roundsGen g ℓ a gate >>= fun rc ↦
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
+  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
   valsGW rc ((List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)) ps
     (openRows lev wdI (tailOpenAt nh ko kq lvN (a + 27 * ℓ) - 4) t) gate >>= fun r ↦
   pure (rc, ⟨(List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j),
-    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9) j),
-    ld2 (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
-    ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
-
+    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9) j),
+    ld2 (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
+    ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
 /-- **CC-4 with the shared `Ŵ` cells proved.** -/
 theorem levelHarW {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (nw : ℕ) :
     LevelHarWStmt L nw (levelGenW L.nh L.ko L.t) := by
@@ -232,9 +205,7 @@ theorem levelHarW {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (nw : ℕ) :
   exact runsO_of_eq (by rw [List.append_nil]) (runsO_bind (runsO_roundsP M hg ℓ a) fun rs hrs ↦
     runsO_bind (runsO_tailP L M (vals rs) hgO hgQ lev wdI lvN (a + 27 * ℓ) ps r.1 hps (hr rs hrs).1)
       fun o' ho' ↦ runsO_pure ⟨⟨hrs, ho'⟩, (hr rs hrs).2⟩)
-
 /-! ## The glue step reading the shared cells -/
-
 theorem colL_eqW (κ n x : ℕ) (hκ : κ ≤ n) (wl : List E2)
     (hw : wl = (List.range n).map fun i ↦ algebraMap K E2 (normVanishingAt i (K.ofBits x)))
     (y : List E2) :
@@ -242,14 +213,12 @@ theorem colL_eqW (κ n x : ℕ) (hκ : κ ≤ n) (wl : List E2)
   refine prodL_congr κ _ _ y fun i hi X ↦ ?_
   rw [hw, List.getD_eq_getElem _ _ (by simp; omega), List.getElem_map, List.getElem_range]
   linear_combination (-X) * two_E2
-
 /-- **The query terms from the shared cells**, one instance per position's `Ŵ` list. -/
 def colsGW (z one lam : C2) (y : List C2) (ν : ℕ) : List (List C2) → C2 → C2 → BM C2
   | [], _, acc => pure acc
   | ws :: wss, pw, acc => g2Mul pw lam z >>= fun pw' ↦
       prodFG z one (colFac z one ws) ν y >>= fun cv ↦ g2Mul pw' cv acc >>= fun acc' ↦
         colsGW z one lam y ν wss pw' acc'
-
 theorem hsA_colsGW {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) (lam : C2)
     (y : List C2) {ν nw : ℕ} (hν : ν ≤ nw) : ∀ (xs : List Cell) (wss : List (List C2)) (m : ℕ)
       (pw acc : C2), WsRep M xs wss nw → ev2 M pw = ev2 M lam ^ (m + 1) →
@@ -272,7 +241,6 @@ theorem hsA_colsGW {z one : C2} (hz : z.val M = 0) (hone : ev2 M one = 1) (lam :
       ← colL_eqW ν nw _ hν _ (by rw [hw.1, ofBits_kToNat])]
     simp only [List.map_cons, colsV]
     ring
-
 /-- **The glue step reading the shared `Ŵ` cells** (`glueG` with `colsGW`). -/
 def glueGW (wGp : List RndC → List C2 → Cell → BM C2) (rcP : List RndC) (oc : TailOutC)
     (wss : List (List C2)) (rc : List RndC) (τ : List C2) (gate : Cell) : BM C2 :=
@@ -282,7 +250,6 @@ def glueGW (wGp : List RndC → List C2 → Cell → BM C2) (rcP : List RndC) (o
   prodFG z one (eqFac z one oc.z) oc.z.length y >>= fun ev ↦
   g2Mul oc.lam ev pv >>= fun acc ↦
   colsGW z one oc.lam y oc.z.length wss oc.lam acc
-
 /-- **CC-8g with the shared cells proved.** -/
 theorem glueHarW : WGlueWStmt glueGW := by
   intro κ' ℓ' ko t h ℓ nw hκ hnw w Pre wGp hwok hwp rcP rs oc o wss hlenP c M hpre rc rs' hr' hl'
@@ -319,14 +286,11 @@ theorem glueHarW : WGlueWStmt glueGW := by
   show _ = _ + o.lam * _ + _
   simp only [Nat.zero_add]
   ring
-
 /-! ## The claim chain -/
-
 /-- `Σ_k λ^(m+k+2)·v_k`. -/
 noncomputable def psV (lam : E2) : List E2 → ℕ → E2
   | [], _ => 0
   | v :: vs, m => lam ^ (m + 2) * v + psV lam vs (m + 1)
-
 theorem psV_ofFn (lam : E2) : ∀ (t : ℕ) (f : Fin t → E2) (m : ℕ),
     psV lam (List.ofFn f) m = ∑ k : Fin t, lam ^ (m + (k : ℕ) + 2) * f k
   | 0, _, _ => by simp [psV]
@@ -335,13 +299,11 @@ theorem psV_ofFn (lam : E2) : ∀ (t : ℕ) (f : Fin t → E2) (m : ℕ),
     have e : ∀ k : Fin t, m + 1 + (k : ℕ) + 2 = m + ((k.succ : Fin (t + 1)) : ℕ) + 2 :=
       fun k ↦ by simp only [Fin.val_succ]; omega
     simp only [e, Fin.val_zero, Nat.add_zero]
-
 /-- **The answers' powers of `λ`**, one instance per answer: `pw' = pw·λ`, `acc' = pw'·v + acc`. -/
 def psumG (z lam : C2) : List C2 → C2 → C2 → BM C2
   | [], _, acc => pure acc
   | v :: vs, pw, acc => g2Mul pw lam z >>= fun pw' ↦ g2Mul pw' v acc >>= fun acc' ↦
       psumG z lam vs pw' acc'
-
 theorem hs_psumG {z : C2} (hz : z.val M = 0) (lam : C2) : ∀ (vs : List C2) (m : ℕ) (pw acc : C2),
     ev2 M pw = ev2 M lam ^ (m + 1) →
     Hs c M (psumG z lam vs pw acc) fun r ↦ ev2 M r = ev2 M acc + psV (ev2 M lam) (vs.map (ev2 M)) m
@@ -354,12 +316,10 @@ theorem hs_psumG {z : C2} (hz : z.val M = 0) (lam : C2) : ∀ (vs : List C2) (m 
     rw [hr, ev2_mul hacc', ev2_mul hpw', ev2_of_zero hz, add_zero, hp1]
     simp only [List.map_cons, psV]
     ring
-
 /-- **The next level's claim**: the claim folded by the rounds, `+ λ·y`, `+ Σ_k λ^(k+2)·c_k`. -/
 def claimGlueG (σc : C2) (rc : List RndC) (oc : TailOutC) : BM C2 :=
   foldsCG σc rc >>= fun σf ↦ g2Zero σc >>= fun z ↦ g2Mul oc.lam oc.y σf >>= fun acc ↦
     psumG z oc.lam oc.c oc.lam acc
-
 /-- **CC-8c proved.** -/
 theorem claimGlueHar : ClaimGlueStmt claimGlueG := by
   intro c M σc rc rs oc ko t n o hr hoc
@@ -370,5 +330,4 @@ theorem claimGlueHar : ClaimGlueStmt claimGlueG := by
   rw [hs, ev2_mul hacc, hσf rs hr, hcs, psV_ofFn, hy, hlam, Whir.gluedC]
   simp only [Nat.zero_add]
   ring
-
 end Lvm6.QC

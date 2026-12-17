@@ -1,18 +1,13 @@
--- lvm6 X4 (BLUEPRINT §3 step 2, X2 §1b `descend6`): the extractor's per-level descent over the one-error
--- decoder FD1 (X1), from the agreement set, against W1's descent invariant (`Lvm6WhirTuple`). New.
 import Lvm6WhirTuple
 import Lvm6FDCorrect
 import Lvm6XFold
-
 /-!
 # The agreement-set descent over `FD1`
-
 A level's word `Q : Wd F (2^ℓ) (m + 1)` lives on the positions `dom j = K(ptK j)` (`F` a field over
 `K = BF64` with a `K`-basis `b`, the deployed `E`). One descent round has the decoded tuple `P` of the
 folded word `foldQ α β Q` (W1's fold, `G + (α + β x) F`), takes `S` = the first `d + 3` positions where
 `P` agrees with it, and decodes every lane of `Q` from its values on `S` with FD1, one `K`-component at a
 time (`fd1F`).
-
 * **`descend6`** (one round): if the round's challenge is outside the MCA escape (W1/M1's `IsWitness`:
   `P = U + (α + β X) V`, the halves agree with `Q` on `agree P` but at most one column), FD1 returns the
   novel-basis coefficients of the halves `joinT V U`, lane by lane. `OneErr` is derived, not assumed.
@@ -27,19 +22,12 @@ time (`fd1F`).
   under the per-round MCA conditions (`GoodL`) and `d + 3 + j ≤ a`, the output holds the coefficients of a
   tuple `T₀` of degree `≤ d` with `a − j ≤ |agree T₀ Q|`: the decoded level stack.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open Polynomial Finset Lvm.Nb Lvm.X Lvm6.FD Lvm6.Whir LeanVM.Protocol.Whir.AffineCombiner
-
 section
-
 variable {F : Type} [Field F] [Algebra BF64 F] {ι : Type} [Fintype ι] (b : Module.Basis ι BF64 F)
-
 /-! ## One lane over an extension of `K` -/
-
 /-- A `K`-component of a codeword is the codeword of the components. -/
 theorem encN_coord (i : ι) {k : ℕ} (c : Fin k → F) (j : ℕ) :
     b.coord i (encN ptK c j) = encN ptK (fun x ↦ b.coord i (c x)) j := by
@@ -47,11 +35,9 @@ theorem encN_coord (i : ι) {k : ℕ} (c : Fin k → F) (j : ℕ) :
     rw [Algebra.smul_def, mul_comm]
   simp only [encN, map_sum, h, LinearMap.map_smul, smul_eq_mul, Algebra.algebraMap_self_apply]
   exact Finset.sum_congr rfl fun x _ ↦ mul_comm _ _
-
 /-- **The extractor's lane decoder over `F`**: FD1 on each `K`-component, recombined in the basis. -/
 noncomputable def fd1F (N ℓ : ℕ) (S : List ℕ) (v : ℕ → F) (x : ℕ) : F :=
   ∑ i, fd1 N ℓ S (fun j ↦ b.coord i (v j)) x • b i
-
 /-- **FD1 over `F`**: one error on `S` of an `F`-valued codeword is corrected in every component. -/
 theorem fd1F_correct {N ℓ k : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) {S : List ℕ} {v : ℕ → F}
     {c : Fin k → F} (hnd : S.Nodup) (hlen : S.length = k + 2) (hS : ∀ j ∈ S, j < 2 ^ ℓ)
@@ -69,9 +55,7 @@ theorem fd1F_correct {N ℓ k : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) {S :
   · simp only [Module.Basis.coord_apply]
     exact b.sum_repr _
   · simp
-
 /-! ## Tuples as novel-basis codewords -/
-
 /-- A polynomial of degree `≤ d < 2^ℓ` has novel-basis coefficients. -/
 theorem exists_novel {ℓ d : ℕ} (hℓ : ℓ ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ) (P : F[X]) (hP : P.natDegree ≤ d) :
     ∃ c : Fin (d + 1) → F, P = ∑ x : Fin (d + 1), C (c x) * novM ptK x :=
@@ -80,25 +64,19 @@ theorem exists_novel {ℓ d : ℕ} (hℓ : ℓ ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ) 
     intro j hj
     have : d + 1 ≤ j := by exact_mod_cast hj
     exact coeff_eq_zero_of_natDegree_lt (by omega))
-
 /-- A word on `Fin n` read at position `j : ℕ` (zero outside). -/
 def wAtN {n : ℕ} (w : Fin n → F) (j : ℕ) : F := if h : j < n then w ⟨j, h⟩ else 0
-
 variable {ℓ : ℕ} {dom : Fin (2 ^ ℓ) ↪ F}
-
 theorem eval_dom (hdom : ∀ j, dom j = algebraMap BF64 F (ptK j)) {k : ℕ} (c : Fin k → F)
     (j : Fin (2 ^ ℓ)) : (∑ x : Fin k, C (c x) * novM ptK x).eval (dom j) = encN ptK c j := by
   rw [hdom, encN_eq_eval]
-
 /-! ## One round -/
-
 open Classical in
 /-- The witness's loss set: agreement columns of `P` where a half disagrees with `Q`. -/
 noncomputable def lossSet {m : ℕ} (dom : Fin (2 ^ ℓ) ↪ F) (Q : Wd F (2 ^ ℓ) (m + 1)) (α β : F)
     (P U V : Tup F m) : Finset (Fin (2 ^ ℓ)) :=
   (agree dom P (foldQ dom α β Q)).filter fun x ↦
     ∃ r, (U r).eval (dom x) ≠ Q (Fin.cons true r) x ∨ (V r).eval (dom x) ≠ Q (Fin.cons false r) x
-
 theorem eval_joinT_of_good {m : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P U V : Tup F m}
     {x : Fin (2 ^ ℓ)} (hx : x ∈ agree dom P (foldQ dom α β Q)) (hb : x ∉ lossSet dom Q α β P U V) :
     ∀ v, (joinT V U v).eval (dom x) = Q v x := by
@@ -107,7 +85,6 @@ theorem eval_joinT_of_good {m : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P
   have h := hb hx
   exact forall_cube_succ.2 ⟨fun u ↦ by rw [joinT_false]; exact (h u).2,
     fun u ↦ by rw [joinT_true]; exact (h u).1⟩
-
 /-- **One error on `S`**: off the witness's loss column, the unfolded word is the codeword of the halves. -/
 theorem oneErr_of_witness (hdom : ∀ j, dom j = algebraMap BF64 F (ptK j)) {d m : ℕ}
     {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P U V : Tup F m}
@@ -130,7 +107,6 @@ theorem oneErr_of_witness (hdom : ∀ j, dom j = algebraMap BF64 F (ptK j)) {d m
   · refine ⟨0, fun j hj _ ↦ ?_⟩
     obtain ⟨h, hA⟩ := hS j hj
     exact tail j h hA fun hm ↦ hne ⟨_, hm⟩
-
 /-- **`descend6`, one round**: on the first `d + 3` agreement positions of the decoded folded tuple,
 FD1 returns the novel-basis coefficients of the MCA witness's halves, lane by lane. -/
 theorem descend6 {N d m : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64)
@@ -143,7 +119,6 @@ theorem descend6 {N d m : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64)
     (hc : joinT V U v = ∑ x : Fin (d + 1), C (c x) * novM ptK x) :
     ∀ x < 2 ^ ℓ, fd1F b N ℓ S (wAtN (Q v)) x = if hx : x < d + 1 then c ⟨x, hx⟩ else 0 :=
   fd1F_correct b hN hN64 hnd (by omega) (fun j hj ↦ (hS j hj).1) (oneErr_of_witness hdom hw hS v hc)
-
 /-- **The decoded tuple re-enters W1's invariant** one column lower: degree `≤ d`, agreement
 `≥ A − 1` with the unfolded word, and the pulled-back predicate holds for it. -/
 theorem descend6_inv {d m A : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P U V : Tup F m}
@@ -167,7 +142,6 @@ theorem descend6_inv {d m A : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P U
     ext x
     simp only [Finset.mem_filter]
     exact and_congr Iff.rfl (exists_congr fun r ↦ or_comm)
-
 /-- **Consistency with W1's invariant**: under `TViol` at `A − 1`, the decoded tuple violates the claim. -/
 theorem descend6_viol {d m A : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P U V : Tup F m}
     (hw : IsWitness dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d α β P U V)
@@ -176,7 +150,6 @@ theorem descend6_viol {d m A : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F} {P 
     W (joinT V U) ≠ σ :=
   let h := descend6_inv hw hA (B := B)
   hv _ h.1 h.2.1 (h.2.2 hp)
-
 /-- **The witness exists** outside W1's exceptional pairs (the escape `card_foldEsc_le` prices). -/
 theorem witness_of_good [Fintype F] {d A m : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {α β : F}
     (hg : (α, β) ∉ excSet dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d A)
@@ -184,14 +157,11 @@ theorem witness_of_good [Fintype F] {d A m : ℕ} {Q : Wd F (2 ^ ℓ) (m + 1)} {
     ∃ U V, IsWitness dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d α β P U V := by
   by_contra h
   exact hg ((mem_excSet _ _ _ _ _ _).2 ⟨P, hP, hA, h⟩)
-
 /-! ## The agreement set -/
-
 open Classical in
 /-- **The extractor's `S`**: the first `k + 2` positions `j < 2^ℓ` where `good` holds. -/
 noncomputable def agreeS (ℓ k : ℕ) (good : ℕ → Prop) : List ℕ :=
   ((List.range (2 ^ ℓ)).filter fun j ↦ decide (good j)).take (k + 2)
-
 theorem agreeS_spec {k m : ℕ} {good : ℕ → Prop} {T : Tup F m} {w : Wd F (2 ^ ℓ) m}
     (hg : ∀ j (h : j < 2 ^ ℓ), good j ↔ (⟨j, h⟩ : Fin (2 ^ ℓ)) ∈ agree dom T w)
     (hA : k + 2 ≤ (agree dom T w).card) :
@@ -212,38 +182,30 @@ theorem agreeS_spec {k m : ℕ} {good : ℕ → Prop} {T : Tup F m} {w : Wd F (2
     fun j hj ↦ (hmem j).1 (List.mem_of_mem_take hj)⟩
   rw [agreeS, List.length_take]
   convert min_eq_left (hA.trans hcard)
-
 /-! ## A level: the rounds last to first -/
-
 /-- The word folded by the challenges `ch`, first round first (W1's `foldsQ` on the pairs `(α, β)`). -/
 def foldsQX {n m : ℕ} (dom : Fin n ↪ F) : (j : ℕ) → List (F × F) → Wd F n (m + j) → Wd F n m
   | 0, _, Q => Q
   | j + 1, ch, Q => foldsQX dom j ch.tail (foldQ dom (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 Q)
-
 /-- A decoded tuple as the extractor holds it: novel-basis coefficients per lane. -/
 abbrev CT (F : Type) (m : ℕ) : Type := (Fin m → Bool) → ℕ → F
-
 /-- `Tc` holds the coefficients of `T` (degree `≤ d`). -/
 def RepT {m : ℕ} (d : ℕ) (Tc : CT F m) (T : Tup F m) : Prop :=
   ∀ u, T u = ∑ x : Fin (d + 1), C (Tc u x) * novM ptK x
-
 /-- The positions where the tuple's values (from its coefficients) agree with the word `w`. -/
 def goodAt {m : ℕ} (d : ℕ) (Tc : CT F m) (w : Wd F (2 ^ ℓ) m) (j : ℕ) : Prop :=
   ∀ u, encN ptK (fun x : Fin (d + 1) ↦ Tc u x) j = wAtN (w u) j
-
 /-- **One descent round** of the extractor: `S` = the first `d + 3` positions where the decoded tuple
 agrees with the folded word, then FD1 on every lane of the unfolded word. -/
 noncomputable def stepD {m : ℕ} (N d : ℕ) (dom : Fin (2 ^ ℓ) ↪ F) (Q : Wd F (2 ^ ℓ) (m + 1))
     (ch : F × F) (Tc : CT F m) : CT F (m + 1) :=
   fun v x ↦ fd1F b N ℓ (agreeS ℓ (d + 1) (goodAt d Tc (foldQ dom ch.1 ch.2 Q))) (wAtN (Q v)) x
-
 /-- **A level's descent**: `j` rounds, the last round decoded first. -/
 noncomputable def descD {m : ℕ} (N d : ℕ) (dom : Fin (2 ^ ℓ) ↪ F) :
     (j : ℕ) → List (F × F) → Wd F (2 ^ ℓ) (m + j) → CT F m → CT F (m + j)
   | 0, _, _, Tc => Tc
   | j + 1, ch, Q, Tc => stepD b N d dom Q (ch.headD (0, 0))
       (descD N d dom j ch.tail (foldQ dom (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 Q) Tc)
-
 /-- **The MCA conditions of a level** at start agreement `a`: round `s` (of `j`) is outside W1's
 exceptional pairs at threshold `a − (j − 1 − s)`. -/
 def GoodL [Fintype F] {m : ℕ} (d : ℕ) (dom : Fin (2 ^ ℓ) ↪ F) :
@@ -252,7 +214,6 @@ def GoodL [Fintype F] {m : ℕ} (d : ℕ) (dom : Fin (2 ^ ℓ) ↪ F) :
   | j + 1, ch, Q, a =>
       GoodL d dom j ch.tail (foldQ dom (ch.headD (0, 0)).1 (ch.headD (0, 0)).2 Q) a ∧
         ch.headD (0, 0) ∉ excSet dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d (a - j)
-
 /-- **`descend6` over a level**: from a tuple `T` of degree `≤ d` held as coefficients, agreeing with the
 level's word folded by all `j` rounds on `a ≥ d + 3 + j` columns, and the rounds' MCA conditions, the
 descent outputs the coefficients of a tuple `T₀` of degree `≤ d` agreeing with the level's committed word
@@ -285,7 +246,5 @@ theorem descD_correct [Fintype F] {m N d : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N �
     have hx := hdec x (by omega)
     simp only [x.2, ↓reduceDIte] at hx
     simp only [descD, stepD, hx]
-
 end
-
 end Lvm6.X

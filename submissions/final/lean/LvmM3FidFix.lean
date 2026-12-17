@@ -1,13 +1,8 @@
--- new for lvm (WP-9b): the fixed columns' closed forms are their extensions. Built on WP-10's
--- `LvmLoopMle` (`pieceEval_eq`, `mle_split`, `mle_pow`, `mle_lin`, `mle_congr`) and `LvmSelfEval`
--- (`mle_eq_sum`, `mle_comm`, the proof pattern of `mle_fixF`).
 import LvmM3Fid
 import LvmM3LoopTab
 import LvmSelfEval
-
 /-!
 # The fixed columns' closed forms
-
 * `toExt3_mle`: the executable extension `Loop.mle` (bit `i` the variable `r_i`) is CompPoly's
   `evalMle` (the first coordinate folding adjacent entries) through `FE.toExt3`;
   `toExt3_mle_fixed`: for a fixed column, at a point of `E`, it is the column's `eval₂Mle`.
@@ -19,17 +14,12 @@ import LvmSelfEval
 * `inArr_eval_eq`: an input array's address column `x ↦ g^(base + stride·x)` has extension
   `g^base · powEval r (g^stride)`.
 -/
-
 namespace Lvm.M3
-
 open LeanVM.Parameters LeanVM.Protocol CompPoly CMlPolynomialEval Lvm.Loop
 open LeanVM.Protocol.EndToEnd.Front (vecOf)
-
 /-! ## The executable extension is CompPoly's -/
-
 theorem toExt3_ofK' (c : FK) : FE.toExt3 (FE.ofK c) = algebraMap K E (FK.toBF64 c) := by
   rw [FE.toExt3_ofK]
-
 /-- **The executable extension through `FE.toExt3`** is CompPoly's `evalMle` of the mapped table at the
 mapped point. -/
 theorem toExt3_mle : ∀ (r : List FE) (f : ℕ → FE),
@@ -51,12 +41,10 @@ theorem toExt3_mle : ∀ (r : List FE) (f : ℕ → FE),
     · apply Vector.ext
       intro j hj
       simp [vecOf, Vector.tail, Nat.add_comm 1 j, hj]
-
 theorem toExt3_mle_of_length {n : ℕ} (r : List FE) (hr : r.length = n) (f : ℕ → FE) :
     FE.toExt3 (Loop.mle r f) =
       evalMle (Vector.ofFn fun i : Fin (2 ^ n) ↦ FE.toExt3 (f i)) (vecOf n (r.map FE.toExt3)) := by
   subst hr; exact toExt3_mle r f
-
 /-- **A fixed column's extension**: at a point of `E` of the column's height, the executable extension
 of its cells at the point read in `FE` is the column's `eval₂Mle`. -/
 theorem toExt3_mle_fixed {τ : ℕ} (f : ℕ → FK) (z : Vector E τ) :
@@ -72,20 +60,15 @@ theorem toExt3_mle_fixed {τ : ℕ} (f : ℕ → FK) (z : Vector E τ) :
   apply Vector.ext
   intro i hi
   simp [fixedColumn, CMlPolynomialEval.map, toExt3_ofK']
-
 /-! ## List folds as sums -/
-
 theorem foldl_add_acc : ∀ (l : List FE) (a : FE), l.foldl (· + ·) a = a + l.sum
   | [], a => by simp
   | x :: l, a => by rw [List.foldl_cons, foldl_add_acc l, List.sum_cons]; ring
-
 theorem foldl_add_eq_sum (l : List FE) : l.foldl (· + ·) 0 = l.sum := by
   rw [foldl_add_acc, zero_add]
-
 theorem foldl_mul_acc : ∀ (l : List FE) (a : FE), l.foldl (· * ·) a = a * l.prod
   | [], a => by simp
   | x :: l, a => by rw [List.foldl_cons, foldl_mul_acc l, List.prod_cons]; ring
-
 /-- A sum over an indexed list is a sum over the indices. -/
 theorem sum_zipIdxFE {α : Type} [Inhabited α] (F : α → ℕ → FE) :
     ∀ (l : List α) (k : ℕ), ((l.zipIdx k).map fun p ↦ F p.1 p.2).sum =
@@ -99,15 +82,12 @@ theorem sum_zipIdxFE {α : Type} [Inhabited α] (F : α → ℕ → FE) :
     congr 1
     refine Finset.sum_congr rfl fun i _ ↦ ?_
     rw [show k + 1 + i = k + (i + 1) by omega]
-
 /-! ## Extensions of special tables -/
-
 /-- At a point of zeros the extension is the table's first cell. -/
 theorem mle_zeros : ∀ (k : ℕ) (g : ℕ → FE), Loop.mle (List.replicate k 0) g = g 0
   | 0, g => rfl
   | k + 1, g => by
     rw [List.replicate_succ, Loop.mle, mle_zeros k, mle_zeros k]; simp
-
 /-- The extension of the indicator of row `0`, scaled. -/
 theorem mle_delta0 : ∀ (zs : List FE) (A : FE),
     Loop.mle zs (fun z ↦ if z = 0 then A else 0) = A * (zs.map (1 - ·)).prod
@@ -119,7 +99,6 @@ theorem mle_delta0 : ∀ (zs : List FE) (A : FE),
     have h2 : (fun x : ℕ ↦ if 2 * x + 1 = 0 then A else (0 : FE)) = fun _ ↦ 0 := by
       funext x; simp
     rw [h1, h2, mle_delta0 zs, mle_const, List.map_cons, List.prod_cons]; ring
-
 /-- **A column of `2^h` rows on `2^|r|` rows** (zero past `2^h`, truncated at `2^|r|`): the extension
 of the `2^h`-row column at `r`'s low `h` coordinates (padded with zeros), times `Π (1 - r_i)` over
 the coordinates above `h`. -/
@@ -152,7 +131,6 @@ theorem mle_trunc (rx : List FE) (h : ℕ) (u : ℕ → FE) :
     intro x hx
     have : x < 2 ^ h := lt_of_lt_of_le hx (Nat.pow_le_pow_right (by norm_num) (by omega))
     simp [this]
-
 /-- The `eq` kernel's entries are the `eq` weights. -/
 theorem eqKernel'_getD_aux : ∀ (rs out : List FE) (k : ℕ), out.length = 2 ^ k → ∀ c,
     (rs.foldl (fun out r ↦ out.map (· * (1 - r)) ++ out.map (· * r)) out).getD c 0 =
@@ -181,12 +159,10 @@ theorem eqKernel'_getD_aux : ∀ (rs out : List FE) (k : ℕ), out.length = 2 ^ 
           List.getD_eq_getElem _ _ (by omega), if_pos rfl]
         ring
     · rfl
-
 theorem eqKernel'_getD (rc : List FE) (c : ℕ) :
     (eqKernel' rc).getD c 0 = if c < 2 ^ rc.length then Loop.eqW rc c else 0 := by
   rw [eqKernel', eqKernel'_getD_aux rc [1] 0 rfl c]
   simp [Nat.mod_one]
-
 /-- `eqSel` is the `eq` weight. -/
 theorem eqSel_aux (s : ℕ) : ∀ (z : List FE) (k : ℕ) (a : FE),
     ((z.zipIdx k).map fun (r, i) ↦ if (s >>> i) % 2 = 1 then r else 1 - r).foldl (· * ·) a =
@@ -196,10 +172,8 @@ theorem eqSel_aux (s : ℕ) : ∀ (z : List FE) (k : ℕ) (a : FE),
     rw [List.zipIdx_cons, List.map_cons, List.foldl_cons, eqSel_aux s z (k + 1), Loop.eqW,
       Nat.shiftRight_succ]
     ring
-
 theorem eqSel_eq (s : ℕ) (z : List FE) : eqSel s z = Loop.eqW z s := by
   rw [eqSel, eqSel_aux s z 0 1, one_mul, Nat.shiftRight_zero]
-
 /-- **`eq` splits at a power of two.** -/
 theorem eqW_append : ∀ (r₁ r₂ : List FE) (x s : ℕ), x < 2 ^ r₁.length →
     Loop.eqW (r₁ ++ r₂) (x + 2 ^ r₁.length * s) = Loop.eqW r₁ x * Loop.eqW r₂ s
@@ -215,41 +189,29 @@ theorem eqW_append : ∀ (r₁ r₂ : List FE) (x s : ℕ), x < 2 ^ r₁.length 
         (by norm_num)]
     rw [h1, h2, eqW_append r₁ r₂ _ _ (by rw [List.length_cons, pow_succ] at hx; omega)]
     ring
-
 /-! ## A piece's `F` column -/
-
 section Pieces
-
 variable (Q : Program)
-
 theorem ofK_zero' : FE.ofK 0 = 0 := rfl
-
 theorem fval_ne_F (p : Piece) {c : FCol} (hc : c ≠ .F) (x : ℕ) : Q.fval p c x = Q.fvalBasic p c x := by
   cases c <;> first | rfl | exact absurd rfl hc
-
 theorem fixMat_getD (j : List ℕ) : Q.fixMat j = Q.fixMat [j.getD 0 0, j.getD 1 0] := by
   simp [Program.fixMat]
-
 theorem unflat_getD0 (D : List ℕ) (n : ℕ) : (unflat D n).getD 0 0 = n % 2 ^ (D.getD 0 0) := by
   rcases D with _ | ⟨d0, ds⟩ <;> simp [unflat, Nat.mod_one]
-
 theorem unflat_getD1 (D : List ℕ) (n : ℕ) :
     (unflat D n).getD 1 0 = n / 2 ^ (D.getD 0 0) % 2 ^ (D.getD 1 0) := by
   rcases D with _ | ⟨d0, _ | ⟨d1, ds⟩⟩ <;> simp [unflat, Nat.mod_one]
-
 theorem getD_add_le_sum (D : List ℕ) : D.getD 0 0 + D.getD 1 0 ≤ D.sum := by
   rcases D with _ | ⟨d0, _ | ⟨d1, ds⟩⟩ <;> simp <;> omega
-
 theorem glue_ne_F {pc : Piece × FCol} (h : pc ∈ Q.glueCols) : pc.2 ≠ .F := by
   simp only [Program.glueCols, List.mem_flatMap, List.mem_map, List.mem_filter] at h
   obtain ⟨_, -, c, ⟨-, hc⟩, rfl⟩ := h
   simpa using hc
-
 /-- The closed form of glue column `pc` on `2^|rx|` rows (`fixFEval`'s term). -/
 def glueTerm (rx : List FE) (pc : Piece × FCol) : FE :=
   Q.pieceEval pc.1 pc.2 (rx.take (Q.height pc.1) ++ List.replicate (Q.height pc.1 - rx.length) 0) *
     ((rx.drop (Q.height pc.1)).map (1 - ·)).foldl (· * ·) 1
-
 /-- Glue column `c` (zero past its piece's height) on `2^|rx|` rows has extension `glueTerm`. -/
 theorem mle_glue (rx : List FE) (c : ℕ) :
     Loop.mle rx (fun y ↦ FE.ofK (Q.fixMat [c, y])) =
@@ -274,7 +236,6 @@ theorem mle_glue (rx : List FE) (c : ℕ) :
       simp [Program.fixMat, List.getElem?_eq_none (by omega : Q.glueCols.length ≤ c), ofK_zero']
     simp only [this]
     exact mle_const _ 0
-
 /-- **The `F` column's closed form is its extension**, for every glue height. -/
 theorem fixFEval_eq (p : Piece) (r : List FE) (hr : r.length = Q.height p) :
     fixFEval Q p r = Loop.mle r (fun x ↦ FE.ofK (Q.fval p .F x)) := by
@@ -357,7 +318,6 @@ theorem fixFEval_eq (p : Piece) (r : List FE) (hr : r.length = Q.height p) :
     · have hc' : ¬ c < Q.glueCols.length := by simpa using hc
       simp only [f, hc', if_false, mul_zero]
   rw [hL, hR]
-
 /-- **Every closed form of a piece's fixed column is its extension.** -/
 theorem pieceFixEval_eq (p : Piece) (c : FCol) (r : List FE) (hr : r.length = Q.height p) :
     pieceFixEval Q p c r = Loop.mle r (fun x ↦ FE.ofK (Q.fval p c x)) := by
@@ -367,9 +327,7 @@ theorem pieceFixEval_eq (p : Piece) (c : FCol) (r : List FE) (hr : r.length = Q.
   | arg o => exact Q.pieceEval_eq p (.arg o) (by simp) r hr
   | k => exact Q.pieceEval_eq p .k (by decide) r hr
   | k' => exact Q.pieceEval_eq p .k' (by decide) r hr
-
 /-! ## Groups -/
-
 /-- A group's fixed column at row `y`, member by member (members disjoint, listed once). -/
 theorem ofK_grpFix (g : Grp)
     (hdisj : ∀ m ∈ g.mem, ∀ m' ∈ g.mem, ∀ y, Grp.Holds Q m y = true → Grp.Holds Q m' y = true → m = m')
@@ -398,7 +356,6 @@ theorem ofK_grpFix (g : Grp)
       intro m hm; simp [h' m hm]
     rw [Finset.sum_eq_zero (fun m hm ↦ by rw [h' m (List.mem_toFinset.mp hm)]; rfl)]
     simp [grpFix, hat, ofK_zero']
-
 theorem sum_window (N off H : ℕ) (hle : off + H ≤ N) (F : ℕ → FE) :
     ∑ y ∈ Finset.range N, (if off ≤ y ∧ y < off + H then F y else 0) =
       ∑ x ∈ Finset.range H, F (off + x) := by
@@ -406,7 +363,6 @@ theorem sum_window (N off H : ℕ) (hle : off + H ≤ N) (F : ℕ → FE) :
   have : (Finset.range N).filter (fun y ↦ off ≤ y ∧ y < off + H) = Finset.Ico off (off + H) := by
     ext y; simp; omega
   rw [this, Finset.sum_Ico_eq_sum_range, Nat.add_sub_cancel_left]
-
 /-- **A group's fixed column's closed form is its extension**: the members are pieces at aligned
 offsets inside the group's rows, pairwise disjoint, listed once. -/
 theorem grpEval_eq (g : Grp)
@@ -451,9 +407,7 @@ theorem grpEval_eq (g : Grp)
     ring
   rw [hRHS, ← Finset.mul_sum, pieceFixEval_eq Q p c _ hth, mle_eq_sum, hth, eqSel_eq,
     hs, Nat.shiftRight_eq_div_pow, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
-
 /-! ## Input arrays -/
-
 /-- **An input array's address column** `x ↦ g^(base + stride·x)` has extension
 `g^base · powEval r (g^stride)`. -/
 theorem inArr_eval_eq (a : InArr) (r : List FE) :
@@ -463,17 +417,13 @@ theorem inArr_eval_eq (a : InArr) (r : List FE) :
   apply mle_congr
   intro x _
   rw [← ofK_mul', pow_add, pow_mul]
-
 end Pieces
-
 /-! ## The lvm tables -/
-
 /-- **The public arrays' evaluators are their values' extensions** (BLUEPRINT A19's `PUB`: V's
 evaluation of the public column from π's header; WP-14/INT-2 prove it of the real `PUB`). -/
 def PubOk (arrs : List InArr) : Prop :=
   ∀ a ∈ arrs, ∀ f e, a.pub = some (f, e) → ∀ r : List FE, r.length = a.τ →
     e r = Loop.mle r fun x ↦ FE.ofK (f x)
-
 /-- **The lvm tables' closed forms are their fixed columns' extensions**: the groups' members are
 pieces at aligned offsets inside the group's rows, pairwise disjoint (`GrpOk`'s `mem`, `disj`),
 listed once; the public arrays' evaluators are theirs (`PubOk`); the auxiliary tables' closed
@@ -515,5 +465,4 @@ theorem fixOk_lvmTabs_of (Q : Program) (pl : ℕ → Var → Bool × ℕ) (group
       obtain ⟨rfl, rfl⟩ := hv
       exact inArr_eval_eq a r
   · exact haux t ht f ev hfe r hr
-
 end Lvm.M3

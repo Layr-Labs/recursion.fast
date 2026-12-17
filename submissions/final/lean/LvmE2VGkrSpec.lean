@@ -1,23 +1,15 @@
--- New for lvm2 S1 (E2-F, E2F-V): the tape's `24 × 1` Keccak GKR at `E2` in the doom calculus (the twins of
--- `LvmKeccakLayer.layerSpec`/`LvmKeccakCandidate.layerSpecS`, `LvmKeccakGkr.layersSpecS`/`tapeGkrSpec`) with
--- ground challenges (`doomE2Sample`, `sumcheckGSpec`, `packGSpec`) at one candidate and `εS`.
 import LvmE2VGkrLayer
 import LvmE2VZero
 import LvmCertSNoGen
-
 /-!
 # The tape's GKR at `E2`
-
 * the groups at `εS` (S2GF's `(c, g)`): `errG_c1`, `errG_c2`, `errG_c3`, `errG_c46`;
 * `product_checkF`, `s_escapeG`, `quad_escapeG`, `final_checkF`: a layer's checks and escapes;
 * **`layerSpecE2`**: one layer, from doom of the claim after the round to doom of the next claim;
 * **`layersSpecE2`**: the 24 layers; **`tapeGkrSpecE2W`**: the lanes' zero test and the layers.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
 open LeanVM.Protocol.KeccakGkr (States stAt Lb sbit Shape layerRCS afterRoundS statesOfS
@@ -25,24 +17,18 @@ open LeanVM.Protocol.KeccakGkr (States stAt Lb sbit Shape layerRCS afterRoundS s
 open Lvm.ASM (εS)
 open Finset Polynomial
 open scoped ENNReal
-
 /-! ## The groups at `εS` (S2GF's grinding) -/
-
 /-- One candidate, a ground group of numerator `c` at `g` bits, within `εS`. -/
 theorem errG_le_εS {c g : ℕ} (h : grpEps 1 c g ≤ epsS) : ((1 : ℕ) : ℝ≥0∞) * errG g c + 0 ≤ εS := by
   rw [add_zero, errG_grpEpsE, grpEpsE_eq, εS, epsS_eq]
   exact ENNReal.ofReal_le_ofReal (by exact_mod_cast h)
-
 theorem errG_c1 : ((1 : ℕ) : ℝ≥0∞) * errG gC1 1 + 0 ≤ εS := errG_le_εS table_min.2.1.1
 theorem errG_c2 : ((1 : ℕ) : ℝ≥0∞) * errG gC2 2 + 0 ≤ εS := errG_le_εS table_min.2.1.2.1
 theorem errG_c3 : ((1 : ℕ) : ℝ≥0∞) * errG gC3 3 + 0 ≤ εS := errG_le_εS table_min.2.1.2.2.1
 theorem errG_c46 : ((1 : ℕ) : ℝ≥0∞) * errG gC46 46 + 0 ≤ εS := errG_le_εS table_min.2.1.2.2.2
-
 /-! ## Claims -/
-
 theorem sumF_mu {mu : List E2} (h : mu.length = 16) : sumF mu = ∑ i ∈ range 16, mu.getD i 0 := by
   rw [sumF_eq_sum, list_sum_getDF, h]
-
 /-- **The product check** at a shape. -/
 theorem product_checkF {sh : Shape} (hsh : sh.Ok) (T : States) (step P : ℕ) (claim : KClaim E2)
     (hshape : ClaimShapeF P claim) (product : List E2)
@@ -53,7 +39,6 @@ theorem product_checkF {sh : Shape} (hsh : sh.Ok) (T : States) (step P : ℕ) (c
   rw [ClaimTrueF, claimSumF_roundS sh T step P _ _ _ hshape.2.1, ← hc, projectedF,
     projected_eqF claim.mu product hshape.1 _ hG, iota_eqSF hsh step P claim hshape.2.1,
     sumF_mu hshape.1]
-
 /-- **The evaluation point's escape** at `E2`. -/
 theorem s_escapeG {g : ℕ} (hg : g ≤ 64) {product : List E2} (hlen : product.length = 47)
     {G : E2[X]} (hG : G.natDegree ≤ 46) (h : ¬ ∀ c < 47, product.getD c 0 = G.coeff c) :
@@ -69,7 +54,6 @@ theorem s_escapeG {g : ℕ} (hg : g ≤ 64) {product : List E2} (hlen : product.
   refine (avgE_mono fun s ↦ indE_mono fun hs ↦ ⟨hs.1, ?_⟩).trans
     (sampleG_escape hg hne ((natDegree_listPolyF product).trans (by omega)) hG)
   rw [eval_listPolyF]; exact hs.2
-
 /-- **β's escape** at `E2`: distinct triples give distinct quadratics. -/
 theorem quad_escapeG {g : ℕ} (hg : g ≤ 64) {t0 t1 t2 a0 a1 a2 : E2}
     (h : ¬ (t0 = a0 ∧ t1 = a1 ∧ t2 = a2)) :
@@ -91,7 +75,6 @@ theorem quad_escapeG {g : ℕ} (hg : g ≤ 64) {t0 t1 t2 a0 a1 a2 : E2}
     (sampleG_escape hg hne (hdeg _ _ _) (hdeg _ _ _))
   simp only [p, q, eval_add, eval_mul, eval_C, eval_X, eval_pow]
   linear_combination hb.2
-
 /-- **The final check**. -/
 theorem final_checkF (T : States) (P : ℕ) (s : E2) (w c L : List E2) (scale value : E2)
     (t : List E2) (hL : L.length = 11) (hw : w.length = 1600)
@@ -103,9 +86,7 @@ theorem final_checkF (T : States) (P : ℕ) (s : E2) (w c L : List E2) (scale va
     value = scale * phiF T P s w c L := by
   rw [← hc, dot_weightsF w L hL hw, kappa_eqF, ht.1, ht.2.1, ht.2.2, phiF]
   ring
-
 /-! ## The layer as a program with projections -/
-
 /-- A layer's tail: `t`, the final check, `β`, the next claim. -/
 def layerTailE2 (claim : KClaim E2) (s : E2) (vsp : E2 × E2 × List E2) (lv : List E2 × E2) :
     VerifierProgram (KClaim E2) :=
@@ -116,7 +97,6 @@ def layerTailE2 (claim : KClaim E2) (s : E2) (vsp : E2 × E2 × List E2) (lv : L
   e2Sample gC2 >>= fun beta ↦
   pure ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), instWeightsF s, vsp.2.2,
     linearTransposeF (batchWF lv.1 beta)⟩
-
 /-- A layer at a shape, with projections. -/
 def layerProgE2 (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
   e2Reads productBits >>= fun product ↦
@@ -127,14 +107,10 @@ def layerProgE2 (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) : Verifie
   packRoundsE2 gC3 claim.point (polyEvalF product s) 1 >>= fun vsp ↦
   sumcheckE2 gC3 vsp.1 4 (List.replicate keccakLocalBits none) >>= fun lv ↦
   layerTailE2 claim s vsp lv
-
 theorem verifyKeccakLayerE2_eq (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) :
     verifyKeccakLayerE2 sh logSteps step claim = layerProgE2 sh logSteps step claim := rfl
-
 /-! ## The specifications -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
 /-- The separator keeps doom. -/
 noncomputable def sepSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (A : β → Prop) {T' : ℝ≥0∞} :
     Spec e2Sep (Doomed C A) (fun _ h ↦ Doomed C A h) εS T' T' :=
@@ -142,7 +118,6 @@ noncomputable def sepSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (A
       fun q hq ↦ (avgE_le_of_le fun c ↦ (indE_of_not hq).le)).mono (fun _ h ↦ h)
       (fun _ _ h ↦ h) le_rfl (le_of_eq (by simp)) le_rfl).bind' fun _ ↦
     Spec.ret (Post := fun _ h ↦ Doomed C A h) ()
-
 open Classical in
 /-- The tail of a layer at `E2`. -/
 noncomputable def tailSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
@@ -179,7 +154,6 @@ noncomputable def tailSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1)
             Doomed.mono hd fun q ⟨htrue, hR⟩ ↦
               ⟨htrue.trans (batch_eqF (Tq q) P s res.2.2 res2.1 hres2 b).symm, hR⟩⟩)
           (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 open Classical in
 /-- **One layer of the tape's GKR at `E2`**: from doom of "the claim holds of the states after the
 round" to doom of "the next claim holds of the states before it". Lead `0`; groups `(46, 6)`,
@@ -233,14 +207,12 @@ noncomputable def layerSpecE2 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
     else Spec.dead.mono (fun _ h ↦ hres (h.1.trans hshape.2.1)) (fun _ _ h ↦ h) le_rfl le_rfl
       le_rfl
   else Spec.dead.mono (fun _ h ↦ hlen h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 theorem claimTrue_roundSF {sh : Shape} (hsh : sh.Ok) (P : ℕ) (I : ℕ → ℕ → KeccakState) {d : ℕ}
     (hd : d < sh.depth) (c : KClaim E2) :
     ClaimTrueF (statesOfS sh P I d) P c ↔
       ClaimTrueF (afterRoundS sh (statesOfS sh P I (d + 1)) d) P c := by
   unfold ClaimTrueF
   rw [claimSumF_congr P (fun m x j hm hj ↦ statesOfS_round hsh P I hd m x j hm hj)]
-
 open Classical in
 /-- **The layers at a shape at `E2`, from depth `d`** (the twin of `layersSpecS`): lead `0`; each
 layer's groups `(46, 6)`, `(3, 2)`, `(2, 2)` at one candidate, the last one's follower lead `T`. -/
@@ -270,5 +242,4 @@ noncomputable def layersSpecE2 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
       (layersSpecE2 hsh hst hcard R Iq P hβ n (d + 1) (by omega) c hc).mono
         (fun _ h' ↦ h'.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ h' ↦ hc h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
 end Lvm.E2V

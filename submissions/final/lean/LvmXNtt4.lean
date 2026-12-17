@@ -1,37 +1,22 @@
--- adapted from rf-k/submissions/flock-recursive/lean/FRXFwd.lean@8bff272b (section G6_FRXFwd:
--- farith_sem … fwdIR_enc).
--- New for lvm (WP-13b); namespace `FR.X` → `Lvm.X`. Re-targeted from FR's two-word `F` and
--- domain `D` to lvm's one-word `K = BF64` and domain `ptK` (`ldF_sem`/`stF_sem` →
--- `load_sem`/`store_sem`, element stride 2 → 1, table row stride 40 → 15).
 import LvmXNtt2
-
--- (GOLF2: 7 declarations that `certified` does not use moved verbatim to `LvmXTopOff`, outside its import closure.)
-
 /-!
 # The forward additive NTT on the machine (`Enc` of a message)
-
 The program `fwdIR ℓ tb` runs the levels `ℓ − 1, …, 0` of `Lvm.Nb.fwdRun` in place on a row of
 `2^ℓ` `K` elements at `rA0`. It reuses the inverse NTT's pair addresses (`pairPs`), `α`
 (`alphaIR`) and the basis table (`wtabIR`). Two things differ:
 - the arithmetic `farithIR`: `lo := u + α w`, `hi := u + α w + w`;
 - the level order: `rLv := rKf − 1` with `rKf = ℓ − j` counting down, and `rTr := tb + 15·rLv`.
-
 * `fpairBody_sem`, `flevelIR_sem`: one forward butterfly, one level (`fwdLevel`).
 * **`fwdIR_sem`**: the row ends holding `fwdRun ptK 15 ℓ Y`; the heap outside it is kept.
 * **`fwdIR_enc`**: on a message of `2^m` coefficients zero-padded to `2^ℓ`, the row ends holding
   `encN ptK c` (`Lvm.Nb.fwdRun_enc`).
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset Lvm.Nb
-
 attribute [local irreducible] entryK storeM runPrims
-
 theorem lo_farithIR : Lo farithIR := by
   simp +decide only [farithIR, addK, Lo, Prim.dst, fU, fW, fH, fT, fN, mulK_lo_iff,
     List.mem_cons, List.mem_nil_iff, forall_eq, or_false, and_true]
-
 /-- **The forward arithmetic**: `fN := U + α W`, `fH := U + α W + W` for the heap elements `U`
 at `a` and `W` at `b`, `α` in `fAl`. -/
 theorem farith_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b : ℕ}
@@ -74,7 +59,5 @@ theorem farith_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b : ℕ}
   refine ⟨?_, ?_⟩
   · rw [← hn4]; exact rdK_eq (addK_frame I s4 (by decide))
   · rw [h5, hn4, hw4]
-
 /-! ## The forward NTT -/
-
 end Lvm.X

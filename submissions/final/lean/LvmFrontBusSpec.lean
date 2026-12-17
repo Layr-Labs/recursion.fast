@@ -1,7 +1,5 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/BusSpec.lean` (formal rev 40f877dc) as `LvmFrontBusSpec` for lvm (WP-2).
 /-
   LeanVM.Protocol.EndToEnd.Front.BusSpec
-
   Specifications of the verifier program's building blocks with doom on a relation: reading
   scalars, a sumcheck round in either mode, and a sequence of rounds, from the security of the
   oracle protocol's sumcheck components.
@@ -15,21 +13,15 @@ import LvmProtoField
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Set.Card
 import Mathlib.Basic.ENNReal.Inv
-
--- ===== merged from `LvmFrontBusDoom` (GOLF module merge: `LvmFrontBusDoom.lean` is now a stub importing `LvmFrontBusSpec`) =====
 section
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/BusDoom.lean` (formal rev 40f877dc) as `LvmFrontBusDoom` for lvm (WP-2).
 /-
   LeanVM.Protocol.EndToEnd.Front.BusDoom
-
   Doom on a relation: no candidate oracle puts the statement in the relation. The escape of a
   challenge from it, bounded through a component's security and a union bound over the
   candidates, in the form the calculus of verifier programs takes it.
 -/
-
 /-!
 # Doom on a relation
-
 A front phase's security is appended from one-round components on ArkLib's typed framework, a
 checked message (`Typed.sendChecked`) or a checked challenge (`Typed.sampleChallenge`), each
 between two relations on `(statement, oracles)`. The verifier program carries the statement in
@@ -41,19 +33,14 @@ candidates, with probability at most `|C|` times the component's error (`draw_es
 any security of the challenge by `Typed.sample_escape`): the count of bad challenges that
 `Spec.sampleE` asks for.
 -/
-
 namespace LeanVM.Protocol.EndToEnd.Front
-
 open LeanVM.Parameters LeanVM.Protocol
 open scoped NNReal ENNReal
-
 section
-
 /-- **Doom on a relation**: no candidate oracle puts the statement in the relation. -/
 def RelDoom {S : Type} {ι : Type} {O : ι → Type} (C : Set (∀ i, O i))
     (R : Set ((S × ∀ i, O i) × Unit)) (x : S) : Prop :=
   ∀ o ∈ C, ((x, o), ()) ∉ R
-
 open Classical in
 /-- **The union bound over candidates**, counted: the challenges bad for some of at most `L₀`
 candidates, each bad for at most a fraction `e` of the challenges, are at most a fraction
@@ -85,7 +72,6 @@ theorem card_exists_le {β : Type} {C : Set β} (hfin : C.Finite) {L₀ : ℕ} (
         gcongr
         rw [← Set.ncard_eq_toFinset_card C hfin]
         exact_mod_cast hcard
-
 /-! lvm (WP-2): the source states the two keep/escape facts from a typed component's security
 (`Typed.Security` of `Typed.sendChecked` / `Typed.sampleChallenge`, through
 `Typed.sendChecked_reflect` and `Typed.sample_escape`, ArkLib's typed front, cut). Here they are
@@ -93,12 +79,9 @@ stated from what those securities give: for a message, the reflection of the out
 the input relation; for a challenge, the per-oracle fraction of challenges that carry a statement
 outside the input relation into the output relation. The VCVio probability
 `Pr{let c ← $ᵗ E}[p c]` is the fraction `|E|⁻¹ · #{c | p c}` throughout. -/
-
 section Say
-
 variable {S T : Type} {ι : Type} {O : ι → Type}
   {relIn : Set ((S × ∀ i, O i) × Unit)} {relOut : Set ((T × ∀ i, O i) × Unit)}
-
 /-- **A checked message keeps doom**: when the output relation at `t` reflects into the input
 relation at `s` (what a checked message's security gives for a message passing the check), a
 doomed `s` makes a doomed `t`. -/
@@ -106,14 +89,10 @@ theorem say_keep {C : Set (∀ i, O i)} {s : S} {t : T}
     (hrefl : ∀ o, ((t, o), ()) ∈ relOut → ((s, o), ()) ∈ relIn)
     (hpre : RelDoom C relIn s) : RelDoom C relOut t := fun o ho hout ↦
   hpre o ho (hrefl o hout)
-
 end Say
-
 section Draw
-
 variable {S T : Type} {ι : Type} {O : ι → Type} {f : E → T}
   {relIn : Set ((S × ∀ i, O i) × Unit)} {relOut : Set ((T × ∀ i, O i) × Unit)}
-
 open Classical in
 /-- **A challenge escapes doom** with probability at most `L₀ · e` over at most `L₀`
 candidates, when for every oracle outside the input relation at `s` at most a fraction `e` of
@@ -134,7 +113,6 @@ theorem draw_escape_le {C : Set (∀ i, O i)} (hfin : C.Finite) {L₀ : ℕ} (hc
   rw [hev]
   exact card_exists_le hfin hcard (fun o c ↦ ((f c, o), ()) ∈ relOut) fun o ho ↦
     hesc o (hpre o ho)
-
 /-- A count of challenges as a fraction: at most `N` of them is a fraction at most `N / |E|`. -/
 theorem inv_card_mul_card_le_of_natCard_le (p : E → Prop) [DecidablePred p] {N : ℕ}
     (h : Nat.card {c // p c} ≤ N) :
@@ -146,22 +124,16 @@ theorem inv_card_mul_card_le_of_natCard_le (p : E → Prop) [DecidablePred p] {N
   gcongr
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
   exact_mod_cast h
-
 end Draw
-
 end
 end LeanVM.Protocol.EndToEnd.Front
 end
--- ===== end of `LvmFrontBusDoom` =====
-
 /-!
 # Building blocks with doom on a relation
-
 The doom of the front phases is `HDoom cands R x h`: the history's first commitment is a word
 `W`, and no oracle of `cands W` puts the statement `x` in the relation `R` (`RelDoom`). It is
 stable under later events (`HDoom.append`), so prover moves that leave the statement unchanged
 keep it. This module specifies, in the calculus of `LeanVM.Protocol.Compile.Spec`:
-
 * `readNSpec`: reading `n` scalars keeps any property stable under reads;
 * `wireSumcheckSpec`: the verifier program's `sumcheck`
   (`crates/verifier/src/transcript.rs:188-204, 219-233`), round by round, from doom on stage `j`
@@ -169,33 +141,24 @@ keep it. This module specifies, in the calculus of `LeanVM.Protocol.Compile.Spec
   wire's round polynomial (the coefficient the claim fixes left out) is decoded into the
   protocol's message, which passes the protocol's check by construction.
 -/
-
 namespace LeanVM.Protocol.EndToEnd.Front
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open scoped NNReal ENNReal
-
 section
-
 /-! ## Doom on a relation, on histories -/
-
 /-- **Doom on histories**: the history's first commitment is a word `W`, and no oracle of
 `cands W` puts `x` in `R`. -/
 def HDoom {S : Type} {ι : Type} {O : ι → Type} (cands : Word → Set (∀ i, O i))
     (R : Set ((S × ∀ i, O i) × Unit)) (x : S) (h : List Ev) : Prop :=
   ∃ W, firstWord h = some W ∧ RelDoom (cands W) R x
-
 /-- Doom on histories survives later events. -/
 theorem HDoom.append {S : Type} {ι : Type} {O : ι → Type} {cands : Word → Set (∀ i, O i)}
     {R : Set ((S × ∀ i, O i) × Unit)} {x : S} {h : List Ev} (hD : HDoom cands R x h)
     (l : List Ev) : HDoom cands R x (h ++ l) := by
   obtain ⟨W, hW, hR⟩ := hD
   exact ⟨W, firstWord_append hW l, hR⟩
-
 variable {εmax T : ENNReal}
-
 /-! ## Reading scalars -/
-
 /-- **Reading `n` scalars** keeps a property of the history that reads keep, and returns `n`
 values. Its lead is the follower's. -/
 noncomputable def readNSpec (P : List Ev → Prop) (hP : ∀ h x, P h → P (h ++ [Ev.read x]))
@@ -209,7 +172,6 @@ noncomputable def readNSpec (P : List Ev → Prop) (hP : ∀ h x, P h → P (h +
         (Spec.ret (Post := fun xs h ↦ xs.length = n + 1 ∧ P h) (x :: xs)).mono
           (fun _ h ↦ ⟨by simp [h.1], h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).mono
         (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 /-- **Reading `n + 1` scalars** ends the current group of challenges: its lead is `0`. -/
 noncomputable def readNSuccSpec (P : List Ev → Prop) (hP : ∀ h x, P h → P (h ++ [Ev.read x]))
     (hT : T ≤ εmax) (n : ℕ) :
@@ -218,20 +180,15 @@ noncomputable def readNSuccSpec (P : List Ev → Prop) (hP : ∀ h x, P h → P 
     (readNSpec P hP hT n).bind' fun xs ↦
       (Spec.ret (Post := fun xs h ↦ xs.length = n + 1 ∧ P h) (x :: xs)).mono
         (fun _ h ↦ ⟨by simp [h.1], h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-! ## A sumcheck round of the protocol, on doom -/
-
 section Round
-
 variable {I : M3Instance} {X : Type} {d : ℕ}
   (Φ : SumcheckRound.Family E X (TheOracle I) Unit d) (j : ℕ)
-
 /-- **The round's message keeps doom**: the message is recorded, whatever it is. -/
 theorem sendPoly_keep {C : Set (∀ i, TheOracle I i)} {s : SumcheckRound.Stmt X E j}
     (hpre : RelDoom C (SumcheckRound.rel Φ j) s) (q : SumcheckRound.Message E d) :
     RelDoom C (SumcheckRound.relMid Φ j) (s, q) :=
   say_keep (fun _ hout ↦ hout.1) hpre
-
 open Classical in
 /-- **The round's challenge escapes doom** with probability at most `L₀ · d / |E|`, when the
 recorded polynomial passes the check (lvm: from the round's count `card_badChallenge_le`, the
@@ -252,26 +209,20 @@ theorem drawChallenge_escape {m : ℕ} (H : Φ.Consistent m) (S : Φ.Sound m) (h
       exact fun _ _ h ↦ by
         have hval := congrArg Subtype.val h
         exact Subtype.ext hval) hpre
-
 end Round
-
 /-! ## Wire messages -/
-
 /-- The weighted domain of a wire round: the plain round's unit weights on `0, 1`, or the
 weights `1 - r, r` against the equality factor `r`. -/
 def wireDomain : Option E → SumcheckRound.WeightedDomain E
   | none => [(0, 1), (1, 1)]
   | some r => [(0, 1 - r), (1, r)]
-
 /-- A wire round polynomial read as the protocol's message: its first `d + 1` coefficients. -/
 def toMessage (d : ℕ) (msg : List E) : SumcheckRound.Message E d :=
   Vector.ofFn fun i ↦ msg.getD i 0
-
 /-- `E.sum` is the list's sum. -/
 theorem sumE_eq_sum (l : List E) : sumE l = l.sum := by
   unfold sumE
   rw [List.sum_eq_foldl]
-
 /-- Horner's rule is the sum of the coefficients against the powers. -/
 theorem polyEval_eq_sum_range (l : List E) (x : E) :
     polyEval l x = ∑ i ∈ Finset.range l.length, l.getD i 0 * x ^ i := by
@@ -281,18 +232,15 @@ theorem polyEval_eq_sum_range (l : List E) (x : E) :
     show polyEval l x * x + a = _
     rw [ih, List.length_cons, Finset.sum_range_succ', Finset.sum_mul]
     simp only [List.getD_cons_succ, List.getD_cons_zero, pow_zero, mul_one, pow_succ, mul_assoc]
-
 /-- A wire message of `d + 1` coefficients evaluates as the protocol's message. -/
 theorem evaluate_toMessage {d : ℕ} (msg : List E) (hlen : msg.length = d + 1) (x : E) :
     SumcheckRound.evaluate d (toMessage d msg) x = polyEval msg x := by
   rw [polyEval_eq_sum_range, hlen, SumcheckRound.evaluate, ← Fin.sum_univ_eq_sum_range]
   simp [toMessage]
-
 /-- Horner at `0` is the constant coefficient. -/
 theorem polyEval_zero (a : E) (l : List E) : polyEval (a :: l) 0 = a := by
   show polyEval l 0 * 0 + a = a
   rw [mul_zero, zero_add]
-
 /-- Horner at `1` is the sum of the coefficients. -/
 theorem polyEval_one (l : List E) : polyEval l 1 = l.sum := by
   rw [polyEval_eq_sum_range]
@@ -302,7 +250,6 @@ theorem polyEval_one (l : List E) : polyEval l 1 = l.sum := by
   | cons a l ih =>
     rw [List.length_cons, Finset.sum_range_succ', List.sum_cons, ← ih]
     simp [add_comm]
-
 /-- **The plain wire round passes the protocol's check**: the coefficient `c₁ = claim + Σ_{k≥2}
 c_k` makes `q(0) + q(1)` the claim. -/
 theorem weightedSum_plain {d : ℕ} (claim c₀ : E) (tail : List E) (hlen : tail.length + 2 = d + 1) :
@@ -314,7 +261,6 @@ theorem weightedSum_plain {d : ℕ} (claim c₀ : E) (tail : List E) (hlen : tai
   rw [evaluate_toMessage _ hl, evaluate_toMessage _ hl, polyEval_zero, polyEval_one]
   simp only [List.sum_cons, sumE_eq_sum]
   linear_combination (CharTwo.add_self_eq_zero c₀) + CharTwo.add_self_eq_zero tail.sum
-
 /-- **The equality-mode wire round passes the protocol's check**: the coefficient
 `c₀ = claim + r · Σ_{k≥1} c_k` makes `(1 - r) q(0) + r q(1)` the claim. -/
 theorem weightedSum_eq {d : ℕ} (claim r : E) (tail : List E) (hlen : tail.length + 1 = d + 1) :
@@ -326,38 +272,29 @@ theorem weightedSum_eq {d : ℕ} (claim r : E) (tail : List E) (hlen : tail.leng
   rw [evaluate_toMessage _ hl, evaluate_toMessage _ hl, polyEval_zero, polyEval_one]
   simp only [List.sum_cons, sumE_eq_sum]
   linear_combination r * CharTwo.add_self_eq_zero tail.sum
-
 /-! ## The wire's round polynomial -/
-
 section Sumcheck
-
 variable {I : M3Instance} {X : Type} {d : ℕ} (Φ : SumcheckRound.Family E X (TheOracle I) Unit d)
   (cands : Word → Set (∀ i, TheOracle I i))
-
 /-- The vector of `m` coordinates a list gives, `0` past its end. -/
 def vecOf (m : ℕ) (l : List E) : Vector E m := Vector.ofFn fun i ↦ l.getD i 0
-
 /-- What a round's wire polynomial gives: `d + 1` coefficients that pass the protocol's check at
 the running claim, and doom after the protocol's message. -/
 def RoundPolyPost (j : ℕ) (s : SumcheckRound.Stmt X E j) (eq : Option E) (msg : List E)
     (h : List Ev) : Prop :=
   msg.length = d + 1 ∧ SumcheckRound.weightedSum d (wireDomain eq) (toMessage d msg) = s.2.2 ∧
     HDoom cands (SumcheckRound.relMid Φ j) (s, toMessage d msg) h
-
 /-- Doom on the relation is kept by reads. -/
 theorem hdoom_read {S : Type} {R : Set ((S × ∀ i, TheOracle I i) × Unit)} {y : S} (h : List Ev)
     (x : E) (hD : HDoom cands R y h) : HDoom cands R y (h ++ [Ev.read x]) :=
   hD.append _
-
 /-- The message's doom from the stage's. -/
 theorem hdoom_relMid {j : ℕ} {s : SumcheckRound.Stmt X E j} {h : List Ev}
     (hD : HDoom cands (SumcheckRound.rel Φ j) s h) (q : SumcheckRound.Message E d) :
     HDoom cands (SumcheckRound.relMid Φ j) (s, q) h := by
   obtain ⟨W, hW, hR⟩ := hD
   exact ⟨W, hW, sendPoly_keep Φ j hR q⟩
-
 variable {εmax T : ENNReal}
-
 /-- **The wire's round polynomial** (`Transcript::sumcheck_round_poly`, `transcript.rs:188-204`):
 reading it keeps doom, and it returns the protocol's message, which passes the check and is
 doomed. It ends the group of challenges before it: its lead is `0`. -/
@@ -390,11 +327,9 @@ noncomputable def wireRoundPolySpec (hd : 1 ≤ d) (j : ℕ) (s : SumcheckRound.
           ((s.2.2 + r * sumE tail) :: tail)).mono
           (fun h hp ↦ ⟨by simp [hp.1]; omega, weightedSum_eq _ _ _ (by rw [hp.1]; omega),
             hdoom_relMid Φ cands hp.2 _⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)
-
 /-- The error of a round's challenge over at most `L₀` candidates: `L₀ · d / |E|`. -/
 noncomputable def roundError (L₀ d : ℕ) : ℝ≥0∞ :=
   L₀ * (((d : ℝ≥0) / (Nat.card E : ℝ≥0) : ℝ≥0) : ℝ≥0∞)
-
 open Classical in
 /-- **A round's challenge**, from a doomed message that passes the check, escapes doom on the next
 stage with probability at most `L₀ · d / |E|`. -/
@@ -415,28 +350,23 @@ noncomputable def roundChallengeSpec {m : ℕ} (H : Φ.Consistent m) (S : Φ.Sou
     have he := evaluate_toMessage msg hlen c
     simp only [SumcheckRound.next, he] at hR'
     exact hR'
-
 /-- The lead of the wire's sumcheck: the follower's with no round, `0` otherwise (it starts with a
 read). -/
 def sumcheckLead : List (Option E) → ℝ≥0∞ → ℝ≥0∞
   | [], T => T
   | _ :: _, _ => 0
-
 theorem sumcheckLead_le (eqs : List (Option E)) (T : ℝ≥0∞) : sumcheckLead eqs T ≤ T := by
   cases eqs <;> simp [sumcheckLead]
-
 /-- A vector is the vector of its list. -/
 theorem vecOf_toList {m : ℕ} (v : Vector E m) : vecOf m v.toList = v := by
   apply Vector.ext
   intro i hi
   simp [vecOf]
-
 /-- What the wire's sumcheck gives from stage `j`: doom on its last stage `m`, at the point the
 challenges complete and the final claim. -/
 def SumcheckPost (x : X) (m : ℕ) {j : ℕ} (cv : Vector E j) (r : List E × E) (h : List Ev) :
     Prop :=
   j + r.1.length = m ∧ HDoom cands (SumcheckRound.rel Φ m) (x, (vecOf m (cv.toList ++ r.1), r.2)) h
-
 /-- **The wire's sumcheck** (`sumcheck`, `transcript.rs:219-233`) from stage `j`, the rounds' modes
 given by `eqs`: from doom on stage `j` at the challenges `cv` so far and the running claim, to doom
 on the last stage `m`; each challenge charged `L₀ · d / |E|`, every group of challenges being one
@@ -467,8 +397,6 @@ noncomputable def wireSumcheckSpec {m : ℕ} (H : Φ.Consistent m) (S : Φ.Sound
               by simpa [Vector.toList_push] using hp.2⟩)
             (fun _ _ h ↦ h)
             le_rfl le_rfl le_rfl
-
 end Sumcheck
-
 end
 end LeanVM.Protocol.EndToEnd.Front

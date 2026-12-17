@@ -1,49 +1,30 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerJohnson.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerJohnson
-
   The Johnson count `jl n a r`, in natural numbers, for set systems. Candidate for ArkLib.
 -/
-
-
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic
-
 /-!
 # The Johnson count
-
 Annex B of the leanVM specification (`doc/leanvm/body/b-polynomial-commitment-scheme.tex`),
 `thm:johnson-general`, and [CWYZ26], Lemma 3.2, in the integer form the Rust analysis
 evaluates (`crates/pcs/src/whir_config/affine_mca.rs`, `johnson_list(n, a, r)`):
-
 * `jl n a r = ⌊n (a - r) / (a² - n r)⌋`;
 * `card_le_jl`: a family of sets of at least `a` points of an `n`-set, meeting pairwise in at most
   `r` points, has at most `jl n a r` members when `a² > n r`.
-
 The proof is the double count of `LeanVM.Protocol.Whir.johnson_count` (Cauchy-Schwarz on the
 incidence counts), repeated here so that the affine-combiner files depend on Mathlib alone.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset
-
 section
-
 /-- **The Johnson count** `⌊n (a - r) / (a² - n r)⌋` (`johnson_list(n, a, r)` in the Rust): at most
 this many sets of at least `a` points of an `n`-set meet pairwise in at most `r` points, when
 `a² > n r` (`card_le_jl`). -/
 def jl (n a r : ℕ) : ℕ := n * (a - r) / (a * a - n * r)
-
 section SetSystem
-
 variable {ι β : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq β]
-
 /-- The double count: `L` sets of exactly `a` points of an `n`-set, pairwise meeting in at most `r`
 points, satisfy `(|L| a)² ≤ n (|L| a + |L| (|L| - 1) r)`. -/
 theorem jl_count (L : Finset β) (S : β → Finset ι) (a r : ℕ)
@@ -84,7 +65,6 @@ theorem jl_count (L : Finset β) (S : β → Finset ι) (a r : ℕ)
     _ ≤ _ := by
       rw [Finset.card_univ, h2]
       exact Nat.mul_le_mul_left _ h3
-
 /-- The double count for sets of at least `a` points: each set is shrunk to `a` of its points. -/
 theorem jl_count_of_le (L : Finset β) (T : β → Finset ι) (a r : ℕ)
     (ha : ∀ b ∈ L, a ≤ (T b).card)
@@ -99,7 +79,6 @@ theorem jl_count_of_le (L : Finset β) (T : β → Finset ι) (a r : ℕ)
   refine jl_count L S a r (fun b hb ↦ (hS b hb).2) fun b hb b' hb' hne ↦ ?_
   exact (Finset.card_le_card (Finset.inter_subset_inter (hS b hb).1 (hS b' hb').1)).trans
     (hr b hb b' hb' hne)
-
 /-- **Johnson bound, integer form** (Annex B, `thm:johnson-general`; [CWYZ26, Lemma 3.2]): a
 family of sets of at least `a` points of an `n`-set, meeting pairwise in at most `r` points, has
 at most `jl n a r` members when `a² > n r`. -/
@@ -120,7 +99,6 @@ theorem card_le_jl (L : Finset β) (T : β → Finset ι) (a r : ℕ)
   have hcount := jl_count_of_le L T a r ha hr
   unfold jl
   rw [Nat.le_div_iff_mul_le (by omega)]
-  -- Divide the double count by `|L|`, in the integers.
   set N := L.card
   have hz : ((N : ℤ) * a) ^ 2 ≤ n * (N * a + N * (N - 1) * r) := by
     have := (Nat.cast_le (α := ℤ)).mpr hcount
@@ -138,8 +116,6 @@ theorem card_le_jl (L : Finset β) (T : β → Finset ι) (a r : ℕ)
     push_cast [hsub1, hsub2]
     linarith only [hdiv]
   exact_mod_cast this
-
 end SetSystem
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

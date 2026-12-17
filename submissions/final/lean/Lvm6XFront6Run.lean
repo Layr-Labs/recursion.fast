@@ -1,15 +1,9 @@
--- lvm6 EXF (DP6 §2 item 1, part 1): the accepting replay of any program that follows an operation list, read
--- against the chain scan's messages and the proof's bytes. New; the invariant is X3's `RS` (`Lvm6XChainRun`), the
--- induction LEN's `trun_len` (`Lvm6LenRun`), here over `Follows` instead of V1's walk.
 import Lvm6LenRun
 import Lvm6XChainRun
-
 /-!
 # The replay's challenges and commitments, from its operations
-
 X3's `chain6_spec` is about V1's walk; the composed program `prog6 Φ` only *follows* the walk's operations
 (`prog6_sched`). Here the replay of any program `p` with `Follows p os` and `QLen t p`:
-
 * **`opnB`**, **`msgsOp`**, **`capsOp`**, **`contigOp`**: the bytes of an opening, the chain's messages
   `(offset, length)` (as `msgsAux`), the caps `(ht, w, offset)`, and "every opening finds an empty buffer", walking
   `os` from π offset `o` with `b` buffered bytes (`opB`'s widths and shapes).
@@ -17,16 +11,11 @@ X3's `chain6_spec` is about V1's walk; the composed program `prog6 Φ` only *fol
 * **`trun_front`**: an accepting replay from `RS` ends with `ChainHist`, and its commitments are the ones before
   followed by `capsOp`'s caps, each the word `wordOf L (capI ht w (π.drop o))` of the cap at its offset.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm.FS
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
-
 /-! ## The walk over operations -/
-
 /-- The source of a replayed event. -/
 inductive Src
   | rd (off w : ℕ)
@@ -34,17 +23,13 @@ inductive Src
   | cap
   | opn
   deriving DecidableEq, Inhabited
-
 section Walk
-
 variable (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ)
-
 /-- The bytes the openings of commitment `i` take (`opB`'s term). -/
 def opnB (cs : List (ℕ × ℕ × ℕ)) (i : ℕ) : ℕ :=
   match cs[i]? with
   | some (ht, w, lv) => t i * (8 * min (oc ht w) w + 32 * (ht - lv))
   | none => 0
-
 /-- **The chain's messages** of an operation list: one `(o − b, b)` per draw. -/
 def msgsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → ℕ → List Op → List (ℕ × ℕ)
   | _, _, _, _, [] => []
@@ -53,7 +38,6 @@ def msgsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → ℕ → List Op �
   | cs, ws, o, b, .cap ht w :: os =>
     msgsOp (cs ++ [(ht, w, cO ht w)]) ws (o + 32 * 2 ^ cO ht w) (b + 32 * 2 ^ cO ht w) os
   | cs, ws, o, b, .opn i :: os => msgsOp cs ws (o + opnB oc t cs i) b os
-
 /-- **The caps** of an operation list: `(ht, w, π offset)` each. -/
 def capsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → List Op → List (ℕ × ℕ × ℕ)
   | _, _, _, [] => []
@@ -61,7 +45,6 @@ def capsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → List Op → List 
   | cs, ws, o, .smp :: os => capsOp cs ws o os
   | cs, ws, o, .cap ht w :: os => (ht, w, o) :: capsOp (cs ++ [(ht, w, cO ht w)]) ws (o + 32 * 2 ^ cO ht w) os
   | cs, ws, o, .opn i :: os => capsOp cs ws (o + opnB oc t cs i) os
-
 /-- **Every opening finds an empty buffer.** -/
 def contigOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → List Op → Bool
   | _, _, _, [] => true
@@ -69,7 +52,6 @@ def contigOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → List Op → Boo
   | cs, ws, _, .smp :: os => contigOp cs ws 0 os
   | cs, ws, b, .cap ht w :: os => contigOp (cs ++ [(ht, w, cO ht w)]) ws (b + 32 * 2 ^ cO ht w) os
   | cs, ws, b, .opn _ :: os => b == 0 && contigOp cs ws b os
-
 /-- **The source of each event** of the replay: a read's π offset and width, a draw's chain position. -/
 def srcsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → ℕ → List Op → List Src
   | _, _, _, _, [] => []
@@ -77,9 +59,7 @@ def srcsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → ℕ → List Op �
   | cs, ws, o, P, .smp :: os => .smp (P + 1) :: srcsOp cs ws o (P + 1) os
   | cs, ws, o, P, .cap ht w :: os => .cap :: srcsOp (cs ++ [(ht, w, cO ht w)]) ws (o + 32 * 2 ^ cO ht w) P os
   | cs, ws, o, P, .opn i :: os => .opn :: srcsOp cs ws (o + opnB oc t cs i) P os
-
 end Walk
-
 /-- **An event and its source**: a read is the scheme's scalar of its bytes of π, a draw the challenge of the chain's
 answer at its position. -/
 def EvSrc (S : Scheme) (sh : Shape) (π : Proof) (L : Log) : Src → Ev → Prop
@@ -88,7 +68,6 @@ def EvSrc (S : Scheme) (sh : Shape) (π : Proof) (L : Log) : Src → Ev → Prop
   | .cap, .commit _ _ _ => True
   | .opn, .query _ => True
   | _, _ => False
-
 /-- **A returning run of a following program has one event per operation.** -/
 theorem after_length {α : Type} (p : VerifierProgram α) :
     ∀ {os : List Op} {l : List Ev} {a : α}, Follows p os → p.after l = some (.ret a) → l.length = os.length := by
@@ -153,24 +132,19 @@ theorem after_length {α : Type} (p : VerifierProgram α) :
         cases e <;> simp [VerifierProgram.after] at h
         rename_i x
         simpa using ih x (h2 x) h
-
 /-- **The history's challenges are the scan's chain**, inside the scan's targets. -/
 def ChainHist (sh : Shape) (π : Proof) (L : Log) (H : List Ev) : Prop :=
   ∀ j (hj : j < (samples H).length), ∃ a, fmAns (fsQ6 sh π) zeroDL L (j + 2) = some a ∧
     (samples H)[j] = Lvm.FS.chalOf a ∧ j + 2 < nCh6 sh
-
 theorem commits_snoc (h : List Ev) (e : Ev) :
     commits (h ++ [e]) = commits h ++ commits [e] := by
   induction h with
   | nil => simp [commits]
   | cons e' h ih => cases e' <;> simp [commits, ih]
-
 /-- The commitment record of a cap at π offset `o`, as the history holds it. -/
 def capEnt (S : Scheme) (L : Log) (π : Proof) (c : ℕ × ℕ × ℕ) : ℕ × ℕ × LeanVM.Protocol.Compile.Word :=
   (c.1, c.2.1, S.wordOf L (S.capI c.1 c.2.1 (π.data.toList.drop c.2.2)))
-
 /-! ## The induction -/
-
 /-- **The replay of a following program**: from `RS` at chain position `P` (π offset `o`, `b` buffered bytes),
 with the messages still to come those of `os`, an accepting replay's history has the chain's challenges and
 its commitments are `capsOp`'s caps. -/
@@ -320,5 +294,4 @@ theorem trun_front (S : Scheme) (hc : ∀ a, S.chal a = Lvm.FS.chalOf a) (sh : S
       refine ⟨e1, ?_, Ev.query rows :: evs, by rw [e3, List.append_assoc]; rfl, List.Forall₂.cons trivial e4⟩
       rw [e2, commits_snoc]
       simp [commits, capsOp, hn]
-
 end Lvm6.X

@@ -1,17 +1,11 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Compile/SpecRules/Bind.lean` (formal rev 40f877dc) as `LvmSpecRulesBind` for lvm (WP-2).
 /-
   LeanVM.Protocol.Compile.SpecRules.Bind
-
   The structural rules of the specification calculus: consequence, sequencing (`Spec.bind`),
   and case splits on values.
 -/
-
-
 import LvmSpecRulesBasic
-
 /-!
 # Structural rules for specifications
-
 * `Spec.mono`: strengthen the precondition, weaken the postcondition, raise `εmax` and the
   lead, lower the follower's allowance.
 * `Spec.bind`: from `S : Spec p Pre Post εmax Lp Lf` and `F : ∀ a, Spec (f a) (Post a) Q εmax
@@ -23,15 +17,10 @@ import LvmSpecRulesBasic
 * `Spec.bind'`: the same for `p >>= f`; `Spec.ite`, `Spec.congr`: case splits; `Spec.dead`: any
   program from an unsatisfiable precondition.
 -/
-
 namespace LeanVM.Protocol.Compile
-
 open LeanVM.Parameters VerifierProgram
-
 section
-
 variable {α β : Type}
-
 /-- The average of a function into `[0, 1]` over the challenges is at most `1`. -/
 theorem avg_le_one (g : E → ENNReal) (hg : ∀ c, g c ≤ 1) :
     (Fintype.card E : ENNReal)⁻¹ * ∑ c : E, g c ≤ 1 := by
@@ -40,9 +29,7 @@ theorem avg_le_one (g : E → ENNReal) (hg : ∀ c, g c ≤ 1) :
     _ = 1 := by
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
       exact ENNReal.inv_mul_cancel (by simp) (by simp)
-
 namespace VerifierProgram
-
 /-- A local run of `p.bind f` is strictly inside `p`, at `p`'s node followed by `f`, or at or
 after a return of `p`, in a run of `f a`. -/
 theorem reach_bind_pos {p : VerifierProgram α} {f : α → VerifierProgram β} {h₀ l : List Ev}
@@ -61,21 +48,15 @@ theorem reach_bind_pos {p : VerifierProgram α} {f : α → VerifierProgram β} 
   · obtain ⟨h1, h2⟩ := reach_of_reach_bind_of_retSplit hl hs
     obtain ⟨he, ha⟩ := retSplit_eq_some_iff.1 hs
     exact .inr ⟨a, l₁, l₂, rfl, he, h1, ha, h2, after_bind_of_retSplit_eq_some f hs⟩
-
 /-- `p` at a return is found by `retSplit` there. -/
 theorem retSplit_self {p : VerifierProgram α} {l : List Ev} {a : α} (h : p.after l = some (ret a)) :
     p.retSplit l = some (a, l, []) := by
   simpa using retSplit_of_after p l [] h
-
 end VerifierProgram
-
 namespace Spec
-
 variable {p : VerifierProgram α} {Pre Pre' : List Ev → Prop} {Post Post' : α → List Ev → Prop}
   {εmax εmax' L L' T T' : ENNReal}
-
 /-! ## Consequence -/
-
 /-- **Consequence**: a stronger precondition, a weaker postcondition, a larger `εmax` and lead,
 a smaller follower's allowance. -/
 def mono (S : Spec p Pre Post εmax L T) (hPre : ∀ h, Pre' h → Pre h)
@@ -96,7 +77,6 @@ def mono (S : Spec p Pre Post εmax L T) (hPre : ∀ h, Pre' h → Pre h)
   retDoom hl ha hD := le_trans (min_le_min_left 1 hT) (S.retDoom hl ha hD)
   post hl ha hD := hPost _ _ (S.post hl ha hD)
   bound hl hne hm hD := (S.bound hl hne hm hD).trans hε
-
 /-- **A dead branch**: any program from an unsatisfiable precondition, with any lead (doom never
 holds and the potential is `1`). -/
 def dead : Spec p (fun _ ↦ False) Post εmax L T where
@@ -115,7 +95,6 @@ def dead : Spec p (fun _ ↦ False) Post εmax L T where
   retDoom := by intros; contradiction
   post := by intros; contradiction
   bound := by intros; contradiction
-
 open Classical in
 /-- **An existential precondition**: a family of specifications, one per witness `i` of the
 precondition, is a specification from `∃ i, Pre i`, the witness chosen from the start history
@@ -161,30 +140,23 @@ noncomputable def exPre {ι : Type} {Pre : ι → List Ev → Prop}
   bound hl hne hm hD := by
     split_ifs at hD ⊢ with h
     exact (S _).bound hl hne hm hD
-
 /-- Transport along an equality of programs (for a `match` or a definitional unfolding). -/
 def congr {p' : VerifierProgram α} (h : p = p') (S : Spec p Pre Post εmax L T) :
     Spec p' Pre Post εmax L T := h ▸ S
-
 /-- **Case split** on a decidable proposition. -/
 def ite {c : Prop} [Decidable c] {p₁ p₂ : VerifierProgram α} (S₁ : c → Spec p₁ Pre Post εmax L T)
     (S₂ : ¬ c → Spec p₂ Pre Post εmax L T) : Spec (if c then p₁ else p₂) Pre Post εmax L T :=
   if h : c then (S₁ h).congr (by simp [h]) else (S₂ h).congr (by simp [h])
-
 /-! ## Sequencing -/
-
 section Bind
-
 variable {f : α → VerifierProgram β} {Q : β → List Ev → Prop} {Lp Lf : ENNReal}
   (S : Spec p Pre Post εmax Lp Lf) (F : ∀ a, Spec (f a) (Post a) Q εmax Lf T)
-
 /-- Doom of `p.bind f`: `p`'s strictly inside `p`; at a return of `p`, `p`'s and the start doom
 of `f a`; after it, `f a`'s. -/
 def bindD (h₀ l : List Ev) : Prop :=
   match p.retSplit l with
   | none => S.D h₀ l
   | some (a, l₁, l₂) => (l₂ = [] → S.D h₀ l₁) ∧ (F a).D (h₀ ++ l₁) l₂
-
 open Classical in
 /-- The potential of `p.bind f`: `p`'s strictly inside `p`; at a return of `p`, the start
 potential of `f a` in `p`'s doom and `1` outside it; after it, `f a`'s. -/
@@ -192,38 +164,30 @@ noncomputable def bindV (h₀ l : List Ev) : ENNReal :=
   match p.retSplit l with
   | none => S.V h₀ l
   | some (a, l₁, l₂) => if l₂ = [] ∧ ¬ S.D h₀ l₁ then 1 else (F a).V (h₀ ++ l₁) l₂
-
 variable {S F}
-
 theorem bindD_none {h₀ l : List Ev} (hs : p.retSplit l = none) :
     bindD S F h₀ l ↔ S.D h₀ l := by
   unfold bindD; rw [hs]
-
 theorem bindD_some {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
     (hs : p.retSplit l = some (a, l₁, l₂)) :
     bindD S F h₀ l ↔ (l₂ = [] → S.D h₀ l₁) ∧ (F a).D (h₀ ++ l₁) l₂ := by
   unfold bindD; rw [hs]
-
 theorem bindV_none {h₀ l : List Ev} (hs : p.retSplit l = none) :
     bindV S F h₀ l = S.V h₀ l := by
   unfold bindV; rw [hs]
-
 open Classical in
 theorem bindV_some {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
     (hs : p.retSplit l = some (a, l₁, l₂)) :
     bindV S F h₀ l = if l₂ = [] ∧ ¬ S.D h₀ l₁ then 1 else (F a).V (h₀ ++ l₁) l₂ := by
   unfold bindV; rw [hs]
-
 theorem bindD_after {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
     (hs : p.retSplit l = some (a, l₁, l₂)) (hne : l₂ ≠ []) :
     bindD S F h₀ l ↔ (F a).D (h₀ ++ l₁) l₂ := by
   rw [bindD_some hs]; simp [hne]
-
 theorem bindV_after {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
     (hs : p.retSplit l = some (a, l₁, l₂)) (hne : l₂ ≠ []) :
     bindV S F h₀ l = (F a).V (h₀ ++ l₁) l₂ := by
   rw [bindV_some hs]; simp [hne]
-
 /-- At a return of `p` in doom, `f a` starts in doom with a potential at most `p`'s. -/
 theorem ret_doom {h₀ l₁ : List Ev} {a : α} (hp : p.Reach h₀ l₁)
     (ha : p.after l₁ = some (ret a)) (hD : S.D h₀ l₁) :
@@ -231,7 +195,6 @@ theorem ret_doom {h₀ l₁ : List Ev} {a : α} (hp : p.Reach h₀ l₁)
   have hpost := S.post hp ha hD
   exact ⟨(F a).start_D _ hpost,
     le_trans (le_min ((F a).le_one _ _) ((F a).start_V _ hpost)) (S.retDoom hp ha hD)⟩
-
 /-- At a return of `p`, the potential of the composite is at most `p`'s. -/
 theorem bindV_le_at_ret {h₀ l₁ : List Ev} {a : α} (hp : p.Reach h₀ l₁)
     (ha : p.after l₁ = some (ret a)) : bindV S F h₀ l₁ ≤ S.V h₀ l₁ := by
@@ -239,12 +202,10 @@ theorem bindV_le_at_ret {h₀ l₁ : List Ev} {a : α} (hp : p.Reach h₀ l₁)
   by_cases hD : S.D h₀ l₁
   · simpa [hD] using (ret_doom hp ha hD).2
   · simpa [hD] using S.retEnd hp ha hD
-
 /-- At a return of `p` in doom, the composite is in doom. -/
 theorem bindD_at_ret {h₀ l₁ : List Ev} {a : α} (hp : p.Reach h₀ l₁)
     (ha : p.after l₁ = some (ret a)) (hD : S.D h₀ l₁) : bindD S F h₀ l₁ :=
   (bindD_some (retSplit_self ha)).2 ⟨fun _ ↦ hD, (ret_doom hp ha hD).1⟩
-
 /-- One event past a history strictly inside `p`: the composite's potential is at most `p`'s. -/
 theorem bindV_le_child {h₀ l : List Ev} {e : Ev} (hs : p.retSplit l = none)
     (hp : p.Reach h₀ (l ++ [e])) : bindV S F h₀ (l ++ [e]) ≤ S.V h₀ (l ++ [e]) := by
@@ -252,7 +213,6 @@ theorem bindV_le_child {h₀ l : List Ev} {e : Ev} (hs : p.retSplit l = none)
   · rw [bindV_none hs']
   · obtain ⟨rfl, rfl⟩ := retSplit_concat hs hs'
     exact bindV_le_at_ret hp (by simpa using (retSplit_eq_some_iff.1 hs').2)
-
 /-- One event past a history strictly inside `p`: `p`'s doom gives the composite's. -/
 theorem bindD_child {h₀ l : List Ev} {e : Ev} (hs : p.retSplit l = none)
     (hp : p.Reach h₀ (l ++ [e])) (hD : S.D h₀ (l ++ [e])) : bindD S F h₀ (l ++ [e]) := by
@@ -260,7 +220,6 @@ theorem bindD_child {h₀ l : List Ev} {e : Ev} (hs : p.retSplit l = none)
   · exact (bindD_none hs').2 hD
   · obtain ⟨rfl, rfl⟩ := retSplit_concat hs hs'
     exact bindD_at_ret hp (by simpa using (retSplit_eq_some_iff.1 hs').2) hD
-
 /-- A prover move keeps the composite's doom, given that it keeps `p`'s and `f a`'s. -/
 theorem bindD_keep {h₀ l : List Ev} (e : Ev) (hl : (p.bind f).Reach h₀ l) (hD : bindD S F h₀ l)
     (hp : ∀ q, p.Reach h₀ l → p.after l = some q → (∀ a, q ≠ ret a) →
@@ -274,7 +233,6 @@ theorem bindD_keep {h₀ l : List Ev} (e : Ev) (hl : (p.bind f).Reach h₀ l) (h
     exact bindD_child hs hr' hD'
   · rw [bindD_after (retSplit_append [e] hs) (by simp)]
     exact hf a l₁ l₂ h2 hb.symm ((bindD_some hs).1 hD).2
-
 /-- Outside the composite's doom past a return of `p`: the potential is `1`, or `f a`'s outside
 `f a`'s doom. -/
 theorem bindV_of_not_bindD {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
@@ -287,7 +245,6 @@ theorem bindV_of_not_bindD {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
   · refine .inr ⟨by simp [hc], fun hF ↦ hD ⟨fun h ↦ ?_, hF⟩⟩
     by_contra hn
     exact hc ⟨h, hn⟩
-
 /-- In the composite's doom past a return of `p`, the potential is `f a`'s. -/
 theorem bindV_of_bindD {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
     (hs : p.retSplit l = some (a, l₁, l₂)) (hD : bindD S F h₀ l) :
@@ -297,9 +254,7 @@ theorem bindV_of_bindD {h₀ l : List Ev} {a : α} {l₁ l₂ : List Ev}
   refine ⟨?_, hD.2⟩
   have : ¬ (l₂ = [] ∧ ¬ S.D h₀ l₁) := fun ⟨h1, h2⟩ ↦ h2 (hD.1 h1)
   simp only [this, ite_false]
-
 variable (S F)
-
 /-- **Sequencing.** `p` specified with the follower's allowance `Lf`, `f a` from `Post a` with
 lead `Lf`, give `p.bind f` from `Pre` with `p`'s lead. -/
 noncomputable def bind : Spec (p.bind f) Pre Q εmax Lp T where
@@ -450,16 +405,11 @@ noncomputable def bind : Spec (p.bind f) Pre Q εmax Lp T where
       · subst he
         rw [grindBits_append h₂]
         exact (F a).bound h2 h₂ ((endsMove_append h₂).1 hm) hF
-
 /-- The doom of a sequence. -/
 theorem bind_D : (S.bind F).D = bindD S F := rfl
-
 /-- **Sequencing** in `do`-notation. -/
 noncomputable def bind' : Spec (p >>= f) Pre Q εmax Lp T := S.bind F
-
 end Bind
-
 end Spec
-
 end
 end LeanVM.Protocol.Compile

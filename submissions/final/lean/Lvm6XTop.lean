@@ -1,27 +1,19 @@
--- lvm6 X5 (BLUEPRINT v3 §3, §5 T8; X2 §4 item 3): the whole extractor program of lvm6, its specification `EX6`,
--- `computes6` (fuel `2^47 + 8192 t`, memory `2^31 + 3t` (P17F: was `2^30`)) and `ext_eq6` against `ExtSpec6` (the pinned member of
--- the opening's candidates). The frame is season 1's `LvmXComputes` (`extIRWith`, `Safe`, `den_of_run`) and
--- `Lvm6WOnly.eden_W`, with lvm6's memory and fuel.
 import Lvm6XNode
 import Lvm6XCost
 import Lvm6XChain
 import Lvm6XBridge
 import Lvm6WOnly
 import Lvm6Stmt
-
 /-!
 # The extractor `extX6`, `computes6`, `ext_eq6`
-
 **The program** (`extIRWith pz6 (dec6 descX)`, season 1's parse: the `W` branch on byte 0 `≠ 'S'`, which is
-`isS`; the `S` branch at `|π| = pz6 = piLenOf P17 = 247,528`, P17S (C4″); PORT17 X1, H7):
-
-1. `frontIR6`: the log index (`idxIR4` at `bX6 = 2^30`), the chain scan `chain6 P17` (1,057 targets at P17S (C4″)), the Merkle
+`isS`; the `S` branch at `|π| = pz6 = piLenOf P17 = 230,424`; PORT17 X1):
+1. `frontIR6`: the log index (`idxIR4` at `bX6 = 2^31`), the chain scan `chain6 P17` (1,055 targets), the Merkle
    inversion of the five commitments (`read6IR i` at `capW6 i`, rows from `wB6 i`);
 2. `descX`: the descent over FD1 per level (X4's `roundIR` per round, with the loaders and level transitions not yet
    written): **a parameter** with the structural facts `DescOk6` (well formed, no `loopT`, no output, cost
    `≤ descCost6 + 2^43`);
 3. `outIR6`: the tree inversion's output, by header word `b`: `leafOutIR 2^17 colB6 2^18` or `nodeOutIR`.
-
 **`computes6`** (`DescOk6 descX →`): `Computes (extX6 descX) (EX6 descX) fuel6`, through `budget6`.
 **`ext_eq6`** (`K.ext = ExtSpec6 I`, `SFront6 … →`): `ExtEq6 (EX6 descX) K`. `SFront6` holds the facts not
 proved here, as named fields: the accepted length (V1), the header words on the tape (V1/F1, pure bytes), the
@@ -29,29 +21,21 @@ goodness of every level's challenges on accepting logs (`goodL`: W1's doom chain
 result under it (`descends`: X2's readers and chain, X4's `descD_correct`/`roundIR_sem`, W1's deployed instance
 `hdom`/`E2` basis/`TailIface`, the loaders, the level transitions). Everything else (dispatch, output stage,
 stack-to-witness bridge, decoding of the output words) is proved.
-
 **`size_extX6`** (X6a, F-X5 fixed: the left segment is `rep`s over runs and blocks, `leftSegD`, 16,223 statements
 instead of 1,525,793): `extX6 descX` is within `progCap = 2^20` statements whenever the descent has at most `2^19`
 (the rest is at most 112,285 statements: the chain scan at most 82,203, the node output 26,849; `P17`).
 -/
-
 namespace Lvm6.X
-
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T
 open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile (Ev)
-
 /-! ## Constants -/
-
-/-- The fixed memory `2^31` words (the `P17` heap lies below `2^30`; the final shape's descent uses `[2^30, 2^31)`). -/
-def mem6 : ℕ := 2147483648
-/-- The `S` proof size at `P17` = P17S (C4″) (H7; the old P17's was 230,424, `P18`'s 238,152). -/ def pz6 : ℕ := 247528
-/-- The tape word of the log count. -/ def pL6 : ℕ := 30946
+/-- The fixed memory `2^31` words. -/ def mem6 : ℕ := 2147483648
+/-- The `S` proof size at `P17` (`EV-KING-544`). -/ def pz6 : ℕ := 178056
+/-- The tape word of the log count. -/ def pL6 : ℕ := 22262
 /-- The log index's base (above the fixed memory). -/ def bX6 : ℕ := 2147483648
-
 theorem pz6_eq : pz6 = piLenOf P17 := Lvm6.piLen_P17.symm
 theorem pL6_eq : pL6 = posL pz6 := rfl
-
 /-- Level `i`'s rows: `occ6 i · 2^ht6 i` words from `wB6 i`. -/
 def wB6 : ℕ → ℕ
   | 0 => 134217728
@@ -59,93 +43,66 @@ def wB6 : ℕ → ℕ
   | 2 => 301989888
   | 3 => 318767104
   | _ => 327155712
-
 /-- Level `i`'s cap: tape word `5 + off/8`, `off` its byte offset in `π` (`hdrLen P17 + bytesOf` of the items
-before `cap i`: 824, 63,936, 158,096, 196,368, 216,720 at P17S (C4″), all `≡ 0 mod 8`; `frontD`). -/
+before `cap i`: 824, 59,968, 133,616, 159,216, 179,440 at `P17`, all `≡ 0 mod 8`; `frontD`). -/
 def capW6 : ℕ → ℕ
   | 0 => 108
-  | 1 => 7997
-  | 2 => 19767
-  | 3 => 24551
-  | _ => 27095
-
+  | 1 => 7680
+  | 2 => 14600
+  | 3 => 19907
+  | _ => 22435
 /-! ## The program -/
-
 /-- The five Merkle inversions. -/
 def readsIR6 : XIR :=
   .seq (read6IR 0 bX6 pL6 (capW6 0) (wB6 0)) (.seq (read6IR 1 bX6 pL6 (capW6 1) (wB6 1))
-    (.seq (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)) (.seq (read6IR 3 bX6 pL6 (capW6 3) (wB6 3))
-      (read6IR 4 bX6 pL6 (capW6 4) (wB6 4)))))
-
+    (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)))
 /-- **Replay**: the log index, the chain scan, the Merkle inversions. -/
 def frontIR6 : XIR := .seq (idxIR4 bX6 pL6) (.seq (chain6 P17) readsIR6)
-
 /-- The header word `b`. -/ def rB6 : ℕ := 236
-
 /-- **The output**: by `b` (tape word 6), the leaf witness or the node witness. -/
-def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD colB6 stride6))
-
+def outIR6 : XIR := .seq (readAt rB6 6) (.ite rB6 nodeOutIR (leafOutIR nD treeColB6 treeStride6))
 /-- **The `S` branch** with the descent `descX`. -/
 def dec6 (descX : XIR) : XIR := .seq frontIR6 (.seq descX outIR6)
-
 /-- The extractor's IR. -/
 def extIR6 (descX : XIR) : XIR := extIRWith pz6 (dec6 descX)
-
-/-- **The extractor program** (`2^30 + 3t` words). -/
+/-- **The extractor program** (`2^31 + 3t` words). -/
 def extX6 (descX : XIR) : XProg := toProg mem6 mpwX (extIR6 descX)
-
 /-- **The extractor specification**: the program's denotation on an `S` proof, the witness-sending decoder on a
 `W` proof. -/
 def EX6 (descX : XIR) (c : Digest) (π : Proof) (L : Log) : Option Wit :=
   if isS π = true then Eden mem6 mpwX (extIR6 descX) c π L else decode π
-
 /-- **The descent's structural obligations** (X4's `roundIR` per round, the loaders, the copies to `colB6`). -/
 structure DescOk6 (descX : XIR) : Prop where
   wf : WF descX
   noLoopT : NoLoopT descX
   outs : ∀ t, outs descX t = 0
   cost : ∀ t, cost descX t ≤ descCost6 + 2 ^ 43
-
 /-! ## Structure -/
-
 theorem wf_readsIR6 : WF readsIR6 :=
-  ⟨wf_read6IR .., wf_read6IR .., wf_read6IR .., wf_read6IR .., wf_read6IR ..⟩
-
+  ⟨wf_read6IR .., wf_read6IR .., wf_read6IR ..⟩
 theorem noLoopT_readsIR6 : NoLoopT readsIR6 :=
-  ⟨noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR ..⟩
-
+  ⟨noLoopT_read6IR .., noLoopT_read6IR .., noLoopT_read6IR ..⟩
 theorem wf_chain6 : WF (chain6 P17) :=
   wf_chainIR _ _ _ wf_sd6 (nw_sd6 _ (by decide) (by decide) (by decide))
-
 theorem wf_frontIR6 : WF frontIR6 := ⟨wf_idxIR4 _ _, wf_chain6, wf_readsIR6⟩
-
 theorem wf_outIR6 : WF outIR6 :=
   ⟨by simp +decide [readAt, WF, Prim.dst, rA, rB6], wf_nodeOutIR, wf_leafOutIR _ _ _⟩
-
 theorem noLoopT_outIR6 : NoLoopT outIR6 :=
   ⟨by simp [readAt, NoLoopT], noLoopT_nodeOutIR, noLoopT_leafOutIR _ _ _⟩
-
 theorem wf_dec6 {descX : XIR} (hD : DescOk6 descX) : WF (dec6 descX) := ⟨wf_frontIR6, hD.wf, wf_outIR6⟩
-
-theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 144457482310 + 4 := by
-  have h := cost6_reads bX6 pL6 capW6 wB6 t
-  simp only [List.range_succ, List.range_zero, List.nil_append, List.foldr_append, List.foldr_cons,
-    List.foldr_nil] at h
-  simp only [readsIR6, cost]
-  omega
-
-theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 8199878 := by
-  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num),
+theorem cost_readsIR6 (t : ℕ) : cost readsIR6 t = 149569011754 + 2 := by
+  simp only [readsIR6, cost, cost_read6IR]
+  norm_num [readCost6]
+theorem cost_outIR6 (t : ℕ) : cost outIR6 t = 7047629 := by
+  simp only [outIR6, readAt, cost, cost_nodeOutIR, cost_leafOutIR nD treeColB6 treeStride6 t (by simp only [nD]; norm_num),
     blkSteps, List.length_cons, List.length_nil]
   simp only [nD]
   norm_num
-
-theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 624774 := by
+theorem outs_outIR6 (t : ℕ) : outs outIR6 t ≤ 599476 := by
   have h := outs_nodeOutIR t
-  simp only [outIR6, readAt, outs, outs_leafOutIR nD colB6 stride6 t (by simp only [nD]; norm_num)]
+  simp only [outIR6, readAt, outs, outs_leafOutIR nD treeColB6 treeStride6 t (by simp only [nD]; norm_num)]
   simp only [nD]
   omega
-
 /-- **The `S` branch's cost**: the readers (`cost6_reads`), the descent within `descCost6 + 2^43` (`descCost6_le`), the
 rest in `budget6`'s `x ≤ 2^44` and `8000 t`. -/
 theorem cost_dec6_le {descX : XIR} (hD : DescOk6 descX) (t : ℕ) :
@@ -171,50 +128,40 @@ theorem cost_dec6_le {descX : XIR} (hD : DescOk6 descX) (t : ℕ) :
   generalize nCh6 P17 = N at hn ⊢
   generalize cost descX t = cd at hd ⊢
   omega
-
 theorem outs_dec6 {descX : XIR} (hD : DescOk6 descX) (t : ℕ) : outs (dec6 descX) t ≤ outCap := by
   have h1 := outs_outIR6 t
-  simp only [dec6, frontIR6, readsIR6, chain6, outs, outs_idxIR4, outs_read6IR, hD.outs,
+  simp only [dec6, frontIR6, readsIR6, chain6, chain6At, outs, outs_idxIR4, outs_read6IR, hD.outs,
     outs_chainIR _ _ t _ (show outs sd6 t = 0 by simp [sd6, outs]), outCap]
   omega
-
 /-! ## The program's size -/
-
 theorem sizeIR_idxIR6 : sizeIR (idxIR4 bX6 pL6) = 294 := by
   simp only [idxIR4, walkIR4, walkPre4, walkBody, sortIR4, sortPre4, passIR4, passPre4, swapPs,
     stepIR, blockIR, cmpIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, sizeIR, blkSteps,
     List.length_cons, List.length_nil, List.length_append]
   norm_num
-
 theorem sizeIR_chain6_le : sizeIR (chain6 P17) ≤ 82203 := by
   have hn := chainOK6_P17.nCh
-  rw [chain6, sizeIR_chainIR, tab6_length]
+  rw [chain6, chain6At, sizeIR_chainIR, tab6_length]
   have hs : sizeIR sd6 ≤ 11 := by simp only [sd6, sizeIR, blkSteps, List.length_cons, List.length_nil]; norm_num
   generalize nCh6 P17 = N at hn ⊢
   generalize sizeIR sd6 = D at hs ⊢
   omega
-
 /-! The main size proofs below (`size_extX6`, and `sizeIR_F` downstream) rewrite with `rw` and generic equations
 only. A `simp only [def]` on a goal that holds a closed `sizeIR` of a large part (`chain6 P18`, `fillIR`) leaves
 a definitional step that the kernel's replay checks by evaluating that size (`Nat` addition reduces both arguments
 to literals): seconds to a minute of kernel time a proof. -/
-
 /-- `sizeIR` of a sequence (the defining equation, for `rw`). -/
 theorem sizeIR_seq (p q : XIR) : sizeIR (.seq p q) = sizeIR p + sizeIR q + 1 := rfl
-
 /-- The compiled program's statement count: the prologue's `7`, `P`'s, and the sequence's `1`. -/
 theorem body_size_toProg (mem mpw : ℕ) (P : XIR) : (toProg mem mpw P).body.size = 7 + sizeIR P + 1 := by
   simp only [toProg, size_compile, sizeIR, initPs, blkSteps, List.length_cons, List.length_nil]
   rfl
-
-theorem sizeIR_readsIR6 : sizeIR readsIR6 = 2819 := by
-  simp only [readsIR6, sizeIR, sizeIR_read6IR]
-
-theorem sizeIR_outIR6 : sizeIR outIR6 = 26904 := by
+theorem sizeIR_readsIR6 : sizeIR readsIR6 = 11660 := by
+  simp only [readsIR6, sizeIR, sizeIR_read6IR, readSize6]
+theorem sizeIR_outIR6 : sizeIR outIR6 = 20420 := by
   simp only [outIR6, readAt, sizeIR, blkSteps, List.length_cons, List.length_nil, sizeIR_nodeOutIR,
     sizeIR_leafOutIR]
   norm_num
-
 /-- **`Open6.size`**: the extractor is within `progCap` statements when the descent has at most `2^19`. -/
 theorem size_extX6 {descX : XIR} (h : sizeIR descX ≤ 2 ^ 19) : (extX6 descX).body.size ≤ progCap := by
   have hc := sizeIR_chain6_le
@@ -224,9 +171,7 @@ theorem size_extX6 {descX : XIR} (h : sizeIR descX ≤ 2 ^ 19) : (extX6 descX).b
   generalize sizeIR descX = D at h ⊢
   simp only [progCap]
   omega
-
 /-! ## Loop bounds and `Computes` -/
-
 theorem safe_dec6 {descX : XIR} (hD : DescOk6 descX) (c : Digest) (π : Proof) (L : Log) (hs : π.size = pz6)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
     Safe (extractorInput c π L).toArray (extractorInput c π L).length (dec6 descX) := by
@@ -235,15 +180,13 @@ theorem safe_dec6 {descX : XIR} (hD : DescOk6 descX) (c : Digest) (π : Proof) (
   · exact safe_idxIR4 _ _ (by simp only [pL6]; norm_num) (tape_count_le4 c π L (hs_posL hs) ht)
   · exact safe_chainIR c π L (hs_posL (hs.trans pz6_eq)) hq ht _ _ ⟨trivial, trivial⟩ wf_sd6
       (nw_sd6 _ (by decide) (by decide) (by decide))
-
-/-- What the `S` branch may cost under the fuel `2^47 + 8192 t` and the memory `2^30 + 3t`. -/
+/-- What the `S` branch may cost under the fuel `2^47 + 8192 t` and the memory `2^31 + 3t`. -/
 theorem fuel_covers6 {dec : XIR} (h : ∀ t, cost dec t ≤ 2 ^ 47 - 2 ^ 32 + 8000 * t) (t : ℕ) :
     mem6 + mpwX * t + cost (extIRWith pz6 dec) t + 8 ≤ fuel6 t := by
   have := h t
   rw [cost_extIRWith]
   simp only [mem6, mpwX, fuel6] at *
   (clear * - this; omega)
-
 /-- **The program halts within the fuel with at most `outCap` words** (season 1's `halts_of_tape`). -/
 theorem halts6 {descX : XIR} (hD : DescOk6 descX) (c : Digest) (π : Proof) (L : Log)
     (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
@@ -309,7 +252,6 @@ theorem halts6 {descX : XIR} (hD : DescOk6 descX) (c : Digest) (π : Proof) (L :
       have h2 := outs_dec6 hD inp.length
       simp only [Array.size_empty, Nat.zero_add] at this
       rw [Array.length_toList]; exact this.trans h2
-
 /-- **The extractor on a `W` proof** is the witness-sending decoder, on every log (`Lvm6WOnly.eden_W`). -/
 theorem eden6_W (descX : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64) (hW : isS π = false) :
     Eden mem6 mpwX (extIR6 descX) c π L = decode π := by
@@ -358,7 +300,6 @@ theorem eden6_W (descX : XIR) (c : Digest) (π : Proof) (L : Log) (hπ : π.size
       rw [hz5, h4, hsz, if_neg (by simp only [pz6]; decide)]
     rw [if_pos hz]
     simp [semXIR, hpo, WitnessSending.decode, he, packBytes]
-
 /-- **T8 `computes6`**: the extractor halts within `2^47 + 8192 t` with at most `outCap` words on the contract's
 domain, and its output denotes `EX6`. -/
 theorem computes6 {descX : XIR} (hD : DescOk6 descX) : Stmt.computes6 (extX6 descX) (EX6 descX) := by
@@ -371,10 +312,8 @@ theorem computes6 {descX : XIR} (hD : DescOk6 descX) : Stmt.computes6 (extX6 des
   · rw [EX6, if_pos hS, Eden, extIR6, ← hd]
   · rw [EX6, if_neg hS, ← eden6_W descX c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
       (by simpa using hS), Eden, extIR6, ← hd]
-
 /-- **The `W` branch** (`Open6.wBranch`). -/
 theorem wBranch6 (descX : XIR) (c : Digest) (π : Proof) (L : Log) (hW : isS π = false) :
     EX6 descX c π L = decode π := by
   rw [EX6, if_neg (by simp [hW])]
-
 end Lvm6.X

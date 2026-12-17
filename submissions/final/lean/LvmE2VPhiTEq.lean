@@ -1,11 +1,7 @@
--- New for lvm2 S2GT (GT-W, STMT 6 `PhiQGC_eq`): the fast evaluator at `E2` under the leaf map is the leaf map of
--- the generic evaluator over `E3 ⊗ E2` (a simulation under `linOk`).
 import LvmE2VRingA
 import LvmWiringKC
-
 /-!
 # The fast `Φ_Q` at `E2` simulates the evaluator over `E3 ⊗ E2`
-
 * **Twins**: GT-V's `E2` kernels without the leaf map (`eqTabB2`, `eqLevels2`, `margTab2`, `subTab2`, `succVal2`,
   `kapTab2`, `autoStepP2`, `runAuto2`, `finVal2`, `finSum2`, `flatTabs2`, `prodKeys2`) are `LvmWiringK`'s generic
   twins at `𝔽 = FE2` (`m2_eq`).
@@ -14,83 +10,57 @@ import LvmWiringKC
   (pt.map emb))`. Every value of the `E2` run is the leaf map of the `FEA` run's, and equal to it (under `emb`)
   where `linCode`'s flag says it carries no `E3` content.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed.KT
-
 open Lvm Lvm.Typed.K
-
 /-! ## Twins -/
-
 theorem m2_fun : m2 = fun a b : FE2 ↦ a * b := funext fun a ↦ funext fun b ↦ m2_eq a b
-
 theorem a2_fun : a2 = fun a b : FE2 ↦ a + b := rfl
-
 theorem kt_sub2 (a b : FE2) : a - b = a + b := rfl
-
 theorem eqTabB2_eqG (r : Array FE2) (bits : List ℕ) : eqTabB2 r bits = eqTabBG r bits := by
   unfold eqTabB2 eqTabBG; simp only [m2_fun, a2_fun, kt_sub2]
-
 theorem eqLevels2_eqG (r : Array FE2) (lo n : ℕ) : eqLevels2 r lo n = eqLevelsG r lo n := by
   unfold eqLevels2 eqLevelsG; simp only [m2_fun, a2_fun, kt_sub2]
-
 theorem margTab2_eqG (lv : Array (Array FE2)) (lo n : ℕ) (bits : List ℕ) :
     margTab2 lv lo n bits = margTabG lv lo n bits := by
   unfold margTab2 margTabG; simp only [a2_fun]; rfl
-
 theorem subTab2_eqG (r : Array FE2) (lv : Array (Array FE2)) (lo n : ℕ) (bits : List ℕ) :
     subTab2 r lv lo n bits = subTabG r lv lo n bits := by
   unfold subTab2 subTabG; simp only [eqTabB2_eqG, margTab2_eqG]; rfl
-
 theorem succVal2_eqG (xs ys : List FE2) : succVal2 xs ys = succValG xs ys := by
   simp only [succVal2, succValG, Id.run, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl,
     pure_bind, m2_fun, a2_fun, kt_sub2]
   refine congrArg Prod.snd (congrArg (fun F ↦ List.foldl F _ _) ?_)
   funext p i
   refine Prod.ext ?_ ?_ <;> simp only <;> ring
-
 theorem flatTabs2_eqG (rs : Array TRec) (T : Array (Array FE2)) : flatTabs2 rs T = flatTabsG rs T := by
   unfold flatTabs2 flatTabsG; rfl
-
 theorem keyVal2_eqG (T : Array (Array FE2)) (k : ℕ × ℕ) : keyVal2 T k = keyValG T k := rfl
-
 theorem prodKeys2_eqG (T : Array (Array FE2)) (ks : List (ℕ × ℕ)) : prodKeys2 T ks = prodKeysG T ks := by
   cases ks <;> simp only [prodKeys2, prodKeysG, m2_fun, keyVal2_eqG]
-
 theorem autoStepP2_eqG (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) :
     autoStepP2 R rxk ryk cs vs = autoStepPG R rxk ryk cs vs := by
   unfold autoStepP2 autoStepPG; simp only [m2_fun, a2_fun, kt_sub2]
-
 theorem runAuto2_eqG (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) :
     runAuto2 P xs R st = runAutoG (⟨P.kap, P.rx, P.ry⟩ : PtG FE2) xs R st := by
   unfold runAuto2 runAutoG; simp only [autoStepP2_eqG]
-
 theorem finVal2_eqG (T : Array (Array FE2)) (p : Pass) (c : ℕ) : finVal2 T p c = finValG T p c := by
   unfold finVal2 finValG; simp only [m2_fun]
-
 theorem finSum2_eqG (T : Array (Array FE2)) (p : Pass) (fs : Array (ℕ × FE2)) : finSum2 T p fs = finSumG T p fs := by
   unfold finSum2 finSumG; simp only [m2_fun, a2_fun, finVal2_eqG]
-
 theorem kap_eqTab {R : Type} [CommRing R] [CharP R 2] (κ : Array R) : eqTabBG κ [0, 1] = eqTabG κ 0 2 := by
   rw [tab_eqTabB_eq, tab_eqTab_eq]
   rfl
-
 theorem kapTab2_eqG (κ : Array FE2) : kapTab2 κ = kapTabG κ := by
   unfold kapTab2 kapTabG
   rw [eqTabB2_eqG, kap_eqTab]
   simp only [a2_fun]
-
 /-! ## Naturality of the value-only kernels -/
-
 section Nat
-
 variable {R S : Type} [CommRing R] [CharP R 2] [CommRing S] [CharP S 2] (f : R →+* S)
-
 theorem nat_getD (r : Array R) (i : ℕ) : (r.map f).getD i 0 = f (r.getD i 0) := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map]
   cases r[i]? <;> simp only [Option.map_none, Option.getD_none, map_zero, Option.map_some, Option.getD_some]
-
 theorem nat_dbl (t : Array R) (a : R) : (tab_dbl t a).map f = tab_dbl (t.map f) (f a) := by
   unfold tab_dbl
   rw [← Array.foldl_toList, ← Array.foldl_toList, Array.toList_map, List.foldl_map]
@@ -103,23 +73,19 @@ theorem nat_dbl (t : Array R) (a : R) : (tab_dbl t a).map f = tab_dbl (t.map f) 
   induction l with
   | nil => intro b; rfl
   | cons v l ih => intro b; simp only [List.foldl_cons, ih, Array.map_push, map_sub, map_mul]
-
 theorem nat_dbls (g : ℕ → R) (l : List ℕ) (t : Array R) :
     (l.foldl (fun t i ↦ tab_dbl t (g i)) t).map f = l.foldl (fun t i ↦ tab_dbl t (f (g i))) (t.map f) := by
   induction l generalizing t with
   | nil => rfl
   | cons i l ih => simp only [List.foldl_cons, ih, nat_dbl]
-
 theorem nat_eqTabB (r : Array R) (bits : List ℕ) : (eqTabBG r bits).map f = eqTabBG (r.map f) bits := by
   have h1 : (#[1] : Array R).map f = #[1] := by simp only [List.map_toArray, List.map_cons, map_one, List.map_nil]
   rw [tab_eqTabB_eq, tab_eqTabB_eq, nat_dbls, h1]
   simp only [nat_getD]
-
 theorem nat_eqTab (r : Array R) (lo n : ℕ) : (eqTabG r lo n).map f = eqTabG (r.map f) lo n := by
   have h1 : (#[1] : Array R).map f = #[1] := by simp only [List.map_toArray, List.map_cons, map_one, List.map_nil]
   rw [tab_eqTab_eq, tab_eqTab_eq, nat_dbls, h1]
   simp only [nat_getD]
-
 theorem nat_succVal (xs ys : List R) : succValG (xs.map f) (ys.map f) = f (succValG xs ys) := by
   simp only [succValG, Id.run, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl,
     pure_bind, List.length_map, ← List.map_toArray]
@@ -129,7 +95,6 @@ theorem nat_succVal (xs ys : List R) : succValG (xs.map f) (ys.map f) = f (succV
   · intro st i
     refine Prod.ext ?_ ?_ <;>
       simp only [Prod.map_fst, Prod.map_snd, nat_getD, map_mul, map_add, map_sub, map_one]
-
 theorem nat_eqLevels (r : Array R) (lo n : ℕ) :
     (eqLevelsG r lo n).map (·.map f) = eqLevelsG (r.map f) lo n := by
   rw [tab_eqLevels_eq, tab_eqLevels_eq]
@@ -154,7 +119,6 @@ theorem nat_eqLevels (r : Array R) (lo n : ℕ) :
     simp only [List.foldl_cons]
     rw [ih]
     simp only [nat_dbl, nat_getD, Array.map_push]
-
 theorem nat_margTab (lv : Array (Array R)) (lo n : ℕ) (bits : List ℕ) :
     (margTabG lv lo n bits).map f = margTabG (lv.map (·.map f)) lo n bits := by
   unfold margTabG
@@ -179,7 +143,6 @@ theorem nat_margTab (lv : Array (Array R)) (lo n : ℕ) (bits : List ℕ) :
       · intro st' j
         refine Prod.ext ?_ rfl
         simp only [Prod.map_fst, Prod.map_snd, id, nat_getD, map_add]
-
 theorem nat_subTab (r : Array R) (lv : Array (Array R)) (lo n : ℕ) (bits : List ℕ) :
     (subTabG r lv lo n bits).map f = subTabG (r.map f) (lv.map (·.map f)) lo n bits := by
   unfold subTabG
@@ -192,7 +155,6 @@ theorem nat_subTab (r : Array R) (lv : Array (Array R)) (lo n : ℕ) (bits : Lis
       cases lv[b0 - lo]? <;> simp only [Option.getD_none, List.map_toArray, List.map_nil, Option.map_none, Option.getD_some, Option.map_some]
     · exact nat_eqTabB f r _
     · exact nat_margTab f lv lo n _
-
 theorem nat_kapfold (m : ℕ) (e : Array R) (l : List ℕ) (a : R) :
     f (l.foldl (fun acc o ↦ if m.testBit o then acc + e.getD o 0 else acc) a) =
       l.foldl (fun acc o ↦ if m.testBit o then acc + (e.map f).getD o 0 else acc) (f a) := by
@@ -206,7 +168,6 @@ theorem nat_kapfold (m : ℕ) (e : Array R) (l : List ℕ) (a : R) :
       · rfl
     simp only [List.foldl_cons]
     rw [ih, hs]
-
 theorem nat_kapTab (κ : Array R) : (kapTabG κ).map f = kapTabG (κ.map f) := by
   unfold kapTabG
   rw [← nat_eqTab, Array.map_map]
@@ -214,30 +175,21 @@ theorem nat_kapTab (κ : Array R) : (kapTabG κ).map f = kapTabG (κ.map f) := b
   intro m _
   simp only [Function.comp_apply]
   rw [nat_kapfold, map_zero]
-
 end Nat
-
 /-! ## The value relation -/
-
 /-- `x ∈ FEA` simulates `y ∈ E2` under flag `f`: `lam x = y`, and `x = emb y` when the flag is clear. -/
 def SimV (L : Lam) (f : Bool) (x : FEA) (y : FE2) : Prop := lam L x = y ∧ (f = false → x = emb y)
-
 theorem SimV.zero (L : Lam) (f : Bool) : SimV L f 0 0 := ⟨lam_zero L, fun _ ↦ (map_zero emb).symm⟩
-
 theorem SimV.of_emb (L : Lam) (f : Bool) (y : FE2) : SimV L f (emb y) y := ⟨lam_emb L y, fun _ ↦ rfl⟩
-
 theorem SimV.mono {L : Lam} {x : FEA} {y : FE2} (f : Bool) (h : SimV L false x y) : SimV L f x y :=
   ⟨h.1, fun _ ↦ h.2 rfl⟩
-
 theorem SimV.flag {L : Lam} {f g : Bool} {x : FEA} {y : FE2} (h : SimV L f x y) (hfg : f = true → g = true) :
     SimV L g x y := ⟨h.1, fun hg ↦ h.2 (by cases f <;> simp_all only [Bool.false_eq_true, implies_true, Bool.true_eq_false])⟩
-
 theorem SimV.add {L : Lam} {f g : Bool} {x x' : FEA} {y y' : FE2} (h : SimV L f x y) (h' : SimV L g x' y') :
     SimV L (f || g) (x + x') (y + y') := by
   refine ⟨by rw [lam_add, h.1, h'.1], fun hf ↦ ?_⟩
   simp only [Bool.or_eq_false_iff] at hf
   rw [h.2 hf.1, h'.2 hf.2, map_add]
-
 theorem SimV.mul {L : Lam} {f g : Bool} {x x' : FEA} {y y' : FE2} (h : SimV L f x y) (h' : SimV L g x' y')
     (hfg : (f && g) = false) : SimV L (f || g) (x * x') (y * y') := by
   cases f with
@@ -252,55 +204,42 @@ theorem SimV.mul {L : Lam} {f g : Bool} {x x' : FEA} {y y' : FE2} (h : SimV L f 
       rw [h'.2 rfl, mul_comm, mul_comm y]
       exact ⟨by rw [lam_emb_mul, h.1], fun hf ↦ by simp only [Bool.or_false, Bool.true_eq_false] at hf⟩
     | true => simp only [Bool.and_self, Bool.true_eq_false] at hfg
-
-
 theorem SimV.add' {L : Lam} {f : Bool} {x x' : FEA} {y y' : FE2} (h : SimV L f x y) (h' : SimV L f x' y') :
     SimV L f (x + x') (y + y') := (h.add h').flag (by simp only [Bool.or_self, imp_self])
-
 theorem SimV.emb_mul {L : Lam} {f : Bool} {x : FEA} {y : FE2} (a : FE2) (h : SimV L f x y) :
     SimV L f (emb a * x) (a * y) := ((SimV.of_emb L false a).mul h (by simp only [Bool.false_and])).flag (by simp only [Bool.false_or, imp_self])
-
 theorem SimV.mul_emb {L : Lam} {f : Bool} {x : FEA} {y : FE2} (a : FE2) (h : SimV L f x y) :
     SimV L f (x * emb a) (y * a) := (h.mul (SimV.of_emb L false a) (by simp only [Bool.and_false])).flag (by simp only [Bool.or_false, imp_self])
-
 theorem SimV.ite {L : Lam} {f : Bool} {x x' : FEA} {y y' : FE2} (c : Prop) [Decidable c] (h : SimV L f x y)
     (h' : SimV L f x' y') : SimV L f (if c then x else x') (if c then y else y') := by
   split
   · exact h
   · exact h'
-
 theorem SimV.mul_iteE {L : Lam} {f : Bool} {x : FEA} {y : FE2} (h : SimV L f x y) (c : Prop) [Decidable c]
     (p q : FE2) : SimV L f (x * (if c then emb p else emb q)) (y * (if c then p else q)) := by
   split
   · exact h.mul_emb p
   · exact h.mul_emb q
-
 theorem SimV.sub' {L : Lam} {f : Bool} {x x' : FEA} {y y' : FE2} (h : SimV L f x y) (h' : SimV L f x' y') :
     SimV L f (x - x') (y - y') := by
   rw [CharTwo.sub_eq_add, CharTwo.sub_eq_add]; exact h.add' h'
-
 /-! ## Weights under the leaf map -/
-
 /-- `mK v c = v·c` (`c ∈ K`). -/
 theorem mK_eq (v : FE2) (c : FK) : mK v c = v * FE2.ofK c := by
   rw [FE2.mul_def]
   show (⟨v.re * c, v.im * c⟩ : FE2) = ⟨v.re * c + v.im * 0, v.re * 0 + v.im * c + FK.x * (v.im * 0)⟩
   congr 1 <;> ring
-
 /-- `lamW L w = λ(w)`. -/
 theorem lamW_eq (L : Lam) (w : FE) : lamW L w = lamE L w := by
   simp only [lamW, lamE, a2_fun, mK_eq, FE2.ofK]
   ring
-
 /-- `ofE (c·y^m)` for `m < 3` as an `E2` scalar under `lam`. -/
 theorem lam_ofE_mul_emb (L : Lam) (c : FE) (y : FE2) : lam L (KRing.ofE c * emb y) = y * lamE L c := by
   rw [mul_comm, lam_emb_mul, lam_ofE]
-
 theorem ofE_ofK (c : FK) : (KRing.ofE (FE.ofK c) : FEA) = emb (FE2.ofK c) := by
   ext
   · rfl
   · show (0 : FE) = FE.ofK 0; rfl
-
 /-- **A weighted value under the leaf map** (`linCode`: a weight with `E3` content meets only `E2` values). -/
 theorem SimV.wmul {L : Lam} {f : Bool} {x : FEA} {y : FE2} (h : SimV L f x y) (m : ℕ) (w : FE)
     (hfm : (f && (m != 0)) = false) : SimV L (f || (m != 0)) (wmulG m x w) (wmul2 L m y w) := by
@@ -323,9 +262,7 @@ theorem SimV.wmul {L : Lam} {f : Bool} {x : FEA} {y : FE2} (h : SimV L f x y) (m
     · rw [← mul_assoc, ← mul_assoc, ← map_mul, ← map_mul, mul_comm (FE.y * FE.y), ← fuse_fe_y2, lam_ofE_mul_emb]
       simp only [lamE, show FE2.ofK 0 = 0 from rfl]; ring
     · rw [lam_emb_mul, lam_ofE, lamW_eq]
-
 /-! ## The fused code: one step at a time -/
-
 /-- One instruction of `runF2` (flat tables `F`, weights `W`). -/
 def fstep2 (L : Lam) (F : Array FE2) (W : Array FE) (s : FE2 × Array FE2 × Array (ℕ × FE2)) (n : ℕ) :
     FE2 × Array FE2 × Array (ℕ × FE2) :=
@@ -342,7 +279,6 @@ def fstep2 (L : Lam) (F : Array FE2) (W : Array FE) (s : FE2 × Array FE2 × Arr
   else if n &&& 15 == 4 then (s.2.1.getD (s.2.1.size - 1) 0, s.2.1.pop, s.2.2.push (n >>> 26, s.1))
   else if n &&& 15 == 2 then (wmul2 L ((n >>> 4) &&& 3) a (W.getD (n >>> 46) 1), s.2.1.push s.1, s.2.2)
   else (a2 (s.2.1.getD (s.2.1.size - 1) 0) s.1, s.2.1.pop, s.2.2)
-
 /-- One step of `runF2Go` is `fstep2` on the state `(top, st, em)`. -/
 theorem runF2Go_succ (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) (fuel k : ℕ) (tr ti : UInt64)
     (st : Array FE2) (em : Array (ℕ × FE2)) (s : FE2 × Array FE2 × Array (ℕ × FE2))
@@ -380,7 +316,6 @@ theorem runF2Go_succ (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) 
   · rw [if_pos h2] at hs ⊢; subst hs; rfl
   rw [if_neg h2] at hs ⊢
   subst hs; rfl
-
 /-- `runF2Go` from instruction `k` is the fold of `fstep2` over the remaining instructions. -/
 theorem runF2Go_eq (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) :
     ∀ fuel k tr ti st em, ins.size = k + fuel →
@@ -397,14 +332,12 @@ theorem runF2Go_eq (L : Lam) (F : Array FE2) (ins : Array ℕ) (W : Array FE) :
       rfl
     rw [runF2Go_succ L F ins W fuel k tr ti st em _ rfl, List.drop_eq_getElem_cons hk, List.foldl_cons, hg]
     exact runF2Go_eq L F ins W fuel (k + 1) _ _ _ _ (by omega)
-
 theorem runF2_fold (L : Lam) (F : Array FE2) (c : FCode) :
     runF2 L F c = ((c.ins.toList.foldl (fstep2 L F c.ws) (0, #[], #[])).1,
       (c.ins.toList.foldl (fstep2 L F c.ws) (0, #[], #[])).2.2) := by
   unfold runF2
   rw [runF2Go_eq L F c.ins c.ws c.ins.size 0 0 0 _ _ (by omega), List.drop_zero]
   rfl
-
 /-- One instruction of `linCode` (`lim` the flat indices with `E3` content): the result's flag, the stack's flags,
 whether every product so far met at most one `E3`-carrying factor, whether an emitted state carried `E3`. -/
 def lstep (lim : ℕ → Bool) (s : Bool × Array Bool × Bool × Bool) (n : ℕ) : Bool × Array Bool × Bool × Bool :=
@@ -436,7 +369,6 @@ def lstep (lim : ℕ → Bool) (s : Bool × Array Bool × Bool × Bool) (n : ℕ
       (lim ((n >>> 6) &&& 0xFFFFF) || (n >>> 4) &&& 3 != 0, s.2.1.push s.1, false, s.2.2.2)
     else (lim ((n >>> 6) &&& 0xFFFFF) || (n >>> 4) &&& 3 != 0, s.2.1.push s.1, s.2.2.1, s.2.2.2)
   else (s.2.1.getD (s.2.1.size - 1) false || s.1, s.2.1.pop, s.2.2.1, s.2.2.2)
-
 theorem linCode_fold (lim : ℕ → Bool) (c : FCode) :
     linCode lim c = ((c.ins.toList.foldl (lstep lim) (false, #[], true, false)).2.2.1,
       !((c.ins.toList.foldl (lstep lim) (false, #[], true, false)).1 ||
@@ -446,26 +378,19 @@ theorem linCode_fold (lim : ℕ → Bool) (c : FCode) :
   rw [← Array.forIn_toList, code_forIn_list _ _ _ (fun s n ↦ lstep lim s n)
     (by intro n s; simp only [lstep, fuse_ite_pure])]
   rfl
-
 /-! ## The simulation of the fused code -/
-
 /-- Stacks: the same size, entrywise simulated under their flags. -/
 def SimS (L : Lam) (fs : Array Bool) (xs : Array FEA) (ys : Array FE2) : Prop :=
   xs.size = ys.size ∧ fs.size = xs.size ∧ ∀ i, SimV L (fs.getD i false) (xs.getD i 0) (ys.getD i 0)
-
 /-- Emitted states: the same keys, values simulated under one flag. -/
 def SimE (L : Lam) (f : Bool) (xs : Array (ℕ × FEA)) (ys : Array (ℕ × FE2)) : Prop :=
   xs.size = ys.size ∧ ∀ i, (xs.getD i (0, 0)).1 = (ys.getD i (0, 0)).1 ∧
     SimV L f (xs.getD i (0, 0)).2 (ys.getD i (0, 0)).2
-
 /-- Flat tables: entrywise simulated, the flag `lim` (`E3` content). -/
 def SimF (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2) : Prop :=
   ∀ i, SimV L (lim i) (FA.getD i 0) (F2.getD i 0)
-
 theorem SimS.empty (L : Lam) : SimS L #[] #[] #[] := ⟨rfl, rfl, fun i ↦ by simpa only [Array.getD_eq_getD_getElem?, List.size_toArray, List.length_nil, not_lt_zero, not_false_eq_true, getElem?_neg, Option.getD_none] using SimV.zero L false⟩
-
 theorem SimE.empty (L : Lam) (f : Bool) : SimE L f #[] #[] := ⟨rfl, fun i ↦ by simpa only [Array.getD_eq_getD_getElem?, List.size_toArray, List.length_nil, not_lt_zero, not_false_eq_true, getElem?_neg, Option.getD_none, true_and] using SimV.zero L f⟩
-
 theorem SimS.push {L : Lam} {fs : Array Bool} {xs : Array FEA} {ys : Array FE2} (h : SimS L fs xs ys)
     {f : Bool} {x : FEA} {y : FE2} (hv : SimV L f x y) : SimS L (fs.push f) (xs.push x) (ys.push y) := by
   obtain ⟨h1, h2, h3⟩ := h
@@ -476,7 +401,6 @@ theorem SimS.push {L : Lam} {fs : Array Bool} {xs : Array FEA} {ys : Array FE2} 
   split_ifs with hi
   · simpa only [Option.getD_some] using hv
   · exact this
-
 theorem SimS.pop {L : Lam} {fs : Array Bool} {xs : Array FEA} {ys : Array FE2} (h : SimS L fs xs ys) :
     SimS L fs.pop xs.pop ys.pop := by
   obtain ⟨h1, h2, h3⟩ := h
@@ -487,12 +411,10 @@ theorem SimS.pop {L : Lam} {fs : Array Bool} {xs : Array FEA} {ys : Array FE2} (
   split_ifs with hi
   · exact this
   · simpa only [Option.getD_none] using SimV.zero L false
-
 theorem SimS.top {L : Lam} {fs : Array Bool} {xs : Array FEA} {ys : Array FE2} (h : SimS L fs xs ys) :
     SimV L (fs.getD (fs.size - 1) false) (xs.getD (xs.size - 1) 0) (ys.getD (ys.size - 1) 0) := by
   obtain ⟨h1, h2, h3⟩ := h
   rw [h2, h1]; exact h3 _
-
 theorem SimE.push {L : Lam} {f : Bool} {xs : Array (ℕ × FEA)} {ys : Array (ℕ × FE2)} (h : SimE L f xs ys)
     (k : ℕ) {g : Bool} {x : FEA} {y : FE2} (hv : SimV L g x y) :
     SimE L (f || g) (xs.push (k, x)) (ys.push (k, y)) := by
@@ -504,21 +426,17 @@ theorem SimE.push {L : Lam} {f : Bool} {xs : Array (ℕ × FEA)} {ys : Array (�
   split_ifs with hi
   · exact ⟨rfl, hv.flag (by simp_all only [Array.getD_eq_getD_getElem?, lt_self_iff_false, not_false_eq_true, getElem?_neg, Option.getD_none, true_and, Bool.or_true, implies_true])⟩
   · exact ⟨this.1, this.2.flag (by simp_all only [Array.getD_eq_getD_getElem?, and_self, Bool.true_or, implies_true])⟩
-
 theorem SimE.mono {L : Lam} {xs : Array (ℕ × FEA)} {ys : Array (ℕ × FE2)} (h : SimE L false xs ys) (f : Bool) :
     SimE L f xs ys := ⟨h.1, fun i ↦ ⟨(h.2 i).1, (h.2 i).2.mono f⟩⟩
-
 /-- The invariant of the three runs (fused code over `FEA`, over `E2`, `linCode`'s flags). -/
 def SimR (L : Lam) (sa : FEA × Array FEA × Array (ℕ × FEA)) (s2 : FE2 × Array FE2 × Array (ℕ × FE2))
     (sf : Bool × Array Bool × Bool × Bool) : Prop :=
   sf.2.2.1 = true → SimV L sf.1 sa.1 s2.1 ∧ SimS L sf.2.1 sa.2.1 s2.2.1 ∧ SimE L sf.2.2.2 sa.2.2 s2.2.2
-
 theorem ok_ite {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → Prop} (ha : P a) (hb : P b) :
     P (if c then a else b) := by
   by_cases h : c
   · rw [if_pos h]; exact ha
   · rw [if_neg h]; exact hb
-
 theorem lstep_ok (lim : ℕ → Bool) (s : Bool × Array Bool × Bool × Bool) (n : ℕ)
     (h : (lstep lim s n).2.2.1 = true) : s.2.2.1 = true := by
   revert h
@@ -526,7 +444,6 @@ theorem lstep_ok (lim : ℕ → Bool) (s : Bool × Array Bool × Bool × Bool) (
   unfold lstep
   repeat' (first | exact id | exact fun h ↦ absurd h Bool.false_ne_true |
     refine ok_ite (P := fun x : Bool × Array Bool × Bool × Bool ↦ x.2.2.1 = true → s.2.2.1 = true) ?_ ?_)
-
 theorem sim_step (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2) (W : Array FE)
     (hF : SimF L lim FA F2) (sa : FEA × Array FEA × Array (ℕ × FEA)) (s2 : FE2 × Array FE2 × Array (ℕ × FE2))
     (sf : Bool × Array Bool × Bool × Bool) (h : SimR L sa s2 sf) (n : ℕ) :
@@ -636,14 +553,12 @@ theorem sim_step (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2
   simp only [h8', h4', h2', Bool.false_eq_true, ite_false]
   intro _
   exact ⟨((SimS.top hs).add ht).flag (fun hh ↦ by simpa only [Bool.or_assoc] using hh), SimS.pop hs, he⟩
-
 theorem sim_fold (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2) (W : Array FE)
     (hF : SimF L lim FA F2) (l : List ℕ) : ∀ sa s2 sf, SimR L sa s2 sf →
       SimR L (l.foldl (fuse_fstep FA W) sa) (l.foldl (fstep2 L F2 W) s2) (l.foldl (lstep lim) sf) := by
   induction l with
   | nil => intro sa s2 sf h; exact h
   | cons n l ih => intro sa s2 sf h; exact ih _ _ _ (sim_step L lim FA F2 W hF sa s2 sf h n)
-
 /-- **The fused code at `E2` under the leaf map simulates the fused code over `FEA`** (`linCode`'s check). -/
 theorem runF_sim (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2) (c : FCode)
     (hF : SimF L lim FA F2) (hok : (linCode lim c).1 = true) :
@@ -655,19 +570,14 @@ theorem runF_sim (L : Lam) (lim : ℕ → Bool) (FA : Array FEA) (F2 : Array FE2
   obtain ⟨h1, -, h3⟩ := h hok
   rw [fuse_runF, runF2_fold]
   exact ⟨h1, h3⟩
-
 /-! ## Kernel factors under the leaf map -/
-
 theorem kt_yy : FE.y * FE.y = (⟨0, 0, 1⟩ : FE) := by
   rw [fuse_fe_y2 1, show FE.ofK 1 = 1 from rfl, one_mul]
-
 theorem lam_ofE_y (L : Lam) : lamE L FE.y = L.r1 := by
   simp only [lamE, FE.y, show FE2.ofK 0 = 0 from rfl, show FE2.ofK 1 = 1 from rfl]; ring
-
 theorem lam_ofE_yy (L : Lam) : lamE L (FE.y * FE.y) = L.r2 := by
   rw [kt_yy]
   simp only [lamE, show FE2.ofK 0 = 0 from rfl, show FE2.ofK 1 = 1 from rfl]; ring
-
 /-- **The limb factor under the leaf map**: `Σ_m eq_m·y^m ↦ Σ_m eq_m·ρ_m`. -/
 theorem limbVal_sim (L : Lam) (a b : FE2) : SimV L true (limbValG (emb a) (emb b)) (limbVal2 L a b) := by
   refine ⟨?_, fun h ↦ by simp only [Bool.true_eq_false] at h⟩
@@ -675,14 +585,11 @@ theorem limbVal_sim (L : Lam) (a b : FE2) : SimV L true (limbValG (emb a) (emb b
   simp only [a2_fun, m2_fun, ← map_mul, ← map_sub, ← map_one emb, ← map_add]
   rw [lam_add, lam_add, lam_emb, lam_emb_mul, lam_emb_mul, lam_ofE, lam_ofE, lam_ofE_y, lam_ofE_yy]
   simp only [kt_sub2]
-
 theorem emb_getD (r : Array FE2) (i : ℕ) : (r.map emb).getD i 0 = emb (r.getD i 0) := nat_getD emb r i
-
 /-- `KF.limb`'s flag. -/
 def isLimb : KF → Bool
   | .limb _ => true
   | _ => false
-
 /-- **A kernel factor under the leaf map.** -/
 theorem kfVal_sim (L : Lam) (P : Pt2) (f : KF) :
     SimV L (isLimb f) (kfValG (⟨P.kap.map emb, P.rx.map emb, P.ry.map emb⟩ : PtG FEA) f) (kfVal2 L P f) := by
@@ -716,20 +623,15 @@ theorem kfVal_sim (L : Lam) (P : Pt2) (f : KF) :
       have h2 : (2 : FEA) = 0 := CharTwo.two_eq_zero
       linear_combination (emb (P.ry.getD j 0) * emb (FE2.ofK c)) * h2
     rw [e]; exact SimV.of_emb L _ _
-
 /-! ## The tables -/
-
-
 /-- The limb count `limbTabs` computes. -/
 def limbCntL (fs : List KF) : ℕ := (fs.filter fun f ↦ match f with | KF.limb _ => true | _ => false).length
-
 /-- **What `limbTabs` guarantees**: kernel entries have at most one limb factor, a kernel table with one is listed,
 no product table reads a listed table. -/
 structure LimbOk (rs : Array TRec) (lt : Array ℕ) : Prop where
   ker1 : ∀ t ks, rs.getD t .one = .ker ks → ∀ fs ∈ ks, limbCntL fs ≤ 1
   kerL : ∀ t ks, rs.getD t .one = .ker ks → (∃ fs ∈ ks, 0 < limbCntL fs) → lt.contains t = true
   prod : ∀ t rows, rs.getD t .one = .prod rows → ∀ r ∈ rows, ∀ k ∈ r, lt.contains k.1 = false
-
 /-- `limbTabs`'s first loop body. -/
 def ltBody1 (rs : Array TRec) (t : ℕ) (s : Option (Option (Array ℕ)) × Array ℕ) :
     Id (ForInStep (Option (Option (Array ℕ)) × Array ℕ)) :=
@@ -739,7 +641,6 @@ def ltBody1 (rs : Array TRec) (t : ℕ) (s : Option (Option (Array ℕ)) × Arra
     else if ((ks.map limbCntL).any fun x ↦ decide (x > 0)) = true then pure (ForInStep.yield (none, s.2.push t))
     else pure (ForInStep.yield (none, s.2))
   | _ => pure (ForInStep.yield (none, s.2))
-
 /-- `limbTabs`'s second loop body. -/
 def ltBody2 (rs : Array TRec) (out : Array ℕ) (t : ℕ) (_ : Option (Option (Array ℕ)) × Unit) :
     Id (ForInStep (Option (Option (Array ℕ)) × Unit)) :=
@@ -748,14 +649,12 @@ def ltBody2 (rs : Array TRec) (out : Array ℕ) (t : ℕ) (_ : Option (Option (A
     if (rows.any fun r ↦ r.any fun k ↦ out.contains k.1) = true then pure (ForInStep.done (some none, ()))
     else pure (ForInStep.yield (none, ()))
   | _ => pure (ForInStep.yield (none, ()))
-
 theorem lt_mem_any {α : Type} (ks : Array α) (g : α → ℕ) (c : ℕ) (h : ¬((ks.map g).any fun x ↦ decide (x > c)) = true) :
     ∀ fs ∈ ks, g fs ≤ c := by
   intro fs hfs
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hfs
   by_contra hc
   exact h (Array.any_eq_true.2 ⟨i, by simpa only [Array.size_map] using hi, by simp only [Array.getElem_map]; simp only [gt_iff_lt, decide_eq_true_eq]; omega⟩)
-
 theorem lt_loop1 (rs : Array TRec) (l : List ℕ) : ∀ out : Array ℕ,
     ((forIn l (none, out) (ltBody1 rs)).run.1 = none ∨ (forIn l (none, out) (ltBody1 rs)).run.1 = some none) ∧
     ((forIn l (none, out) (ltBody1 rs)).run.1 = none →
@@ -811,7 +710,6 @@ theorem lt_loop1 (rs : Array TRec) (l : List ℕ) : ∀ out : Array ℕ,
       simp only [ltBody1, hrt]
       exact hstep out (fun x hx ↦ hx) (Or.inr fun ks' hks' ↦ by rw [hrt] at hks'; cases hks')
         (fun ks' hks' ↦ by rw [hrt] at hks'; cases hks')
-
 theorem lt_loop2 (rs : Array TRec) (out : Array ℕ) (l : List ℕ) :
     ((forIn l (none, ()) (ltBody2 rs out)).run.1 = none ∨ (forIn l (none, ()) (ltBody2 rs out)).run.1 = some none) ∧
     ((forIn l (none, ()) (ltBody2 rs out)).run.1 = none →
@@ -841,10 +739,8 @@ theorem lt_loop2 (rs : Array TRec) (out : Array ℕ) (l : List ℕ) :
       rcases List.mem_cons.1 ht' with rfl | ht'
       · rw [hrt] at hr'; cases hr'
       · exact ih.2 hn t' ht' rows' hr' r hr k hk
-
 theorem lt_getD_out (rs : Array TRec) (t : ℕ) (ht : rs.size ≤ t) : rs.getD t .one = .one := by
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none ht]; rfl
-
 theorem limbTabs_ok (rs : Array TRec) (lt : Array ℕ) (h : limbTabs rs = some lt) : LimbOk rs lt := by
   unfold limbTabs at h
   simp only [Id.run_bind, Std.Legacy.Range.forIn_eq_forIn_range'] at h
@@ -889,14 +785,11 @@ theorem limbTabs_ok (rs : Array TRec) (lt : Array ℕ) (h : limbTabs rs = some l
         · rw [lt_getD_out rs t (by omega)] at hrows; cases hrows
     · simp only [h1, Id.run_bind, g1, Id.run_pure, reduceCtorEq] at h
   · simp only [h1, Id.run_pure, reduceCtorEq] at h
-
 /-- The `E2` point and the `FEA` point. -/
 def ptA (pt : List FE2) : List FEA := pt.map emb
-
 theorem ptA_ofList (pt : List FE2) :
     PtG.ofList (ptA pt) = ⟨(Pt2.ofList pt).kap.map emb, (Pt2.ofList pt).rx.map emb, (Pt2.ofList pt).ry.map emb⟩ := by
   simp only [PtG.ofList, ptA, Pt2.ofList, List.map_toArray, List.map_take, List.map_drop]
-
 /-- **A kernel entry under the leaf map**: pure without a limb factor, the leaf map's value with one. -/
 theorem kerVal_sim (L : Lam) (P : Pt2) (fs : List KF) (h1 : limbCntL fs ≤ 1) :
     SimV L (decide (0 < limbCntL fs)) (kerValG (⟨P.kap.map emb, P.rx.map emb, P.ry.map emb⟩ : PtG FEA) fs)
@@ -939,11 +832,8 @@ theorem kerVal_sim (L : Lam) (P : Pt2) (fs : List KF) (h1 : limbCntL fs ≤ 1) :
         simp only [hf, ↓reduceIte, Bool.false_or, Bool.true_or, Bool.or_false, decide_eq_true_eq] at hx hcnt ⊢ <;>
         omega
     · rfl
-
-
 theorem emb_getElem? (arr : Array FE2) (i : ℕ) : (arr.map emb)[i]?.getD 0 = emb (arr[i]?.getD 0) := by
   rw [Array.getElem?_map]; cases arr[i]? <;> simp only [Option.map_none, Option.getD_none, map_zero, Option.map_some, Option.getD_some]
-
 /-- A product of pure keys is pure. -/
 theorem prodKeys_pure (TA : Array (Array FEA)) (T2 : Array (Array FE2)) (ks : List (ℕ × ℕ))
     (h : ∀ k ∈ ks, keyValG TA k = emb (keyValG T2 k)) : prodKeysG TA ks = emb (prodKeysG T2 ks) := by
@@ -963,7 +853,6 @@ theorem prodKeys_pure (TA : Array (Array FEA)) (T2 : Array (Array FE2)) (ks : Li
       simp only [List.foldl_cons]
       rw [hl k' List.mem_cons_self, ← map_mul]
       exact ih (fun x hx ↦ hl x (List.mem_cons_of_mem _ hx)) _
-
 /-- **The tables under the leaf map** (`linOk`'s `limbTabs`): every entry simulated, flagged by its table. -/
 theorem tabs_sim (L : Lam) (pt : List FE2) (rs : Array TRec) (lt : Array ℕ) (hlt : LimbOk rs lt) (t i : ℕ) :
     SimV L (lt.contains t) (((tabsAtG (PtG.ofList (ptA pt)) rs).getD t #[]).getD i 0)
@@ -972,10 +861,8 @@ theorem tabs_sim (L : Lam) (pt : List FE2) (rs : Array TRec) (lt : Array ℕ) (h
   generalize Pt2.ofList pt = P
   unfold tabsAtG tabsAt2
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_mapIdx]
-  -- the pre-product tables, as data
   generalize hA : Array.map (fun r ↦ _ : TRec → Array FEA) rs = T0A
   generalize h2 : Array.map (fun r ↦ _ : TRec → Array FE2) rs = T02
-  -- every pre-product entry simulated, flagged by its table
   have hT0 : ∀ t' i' : ℕ, SimV L (lt.contains t') ((T0A[t']?.getD #[])[i']?.getD 0) ((T02[t']?.getD #[])[i']?.getD 0) := by
     intro t' i'
     rw [← hA, ← h2, Array.getElem?_map, Array.getElem?_map]
@@ -1024,7 +911,6 @@ theorem tabs_sim (L : Lam) (pt : List FE2) (rs : Array TRec) (lt : Array ℕ) (h
           exact (kerVal_sim L P fs (hlt.ker1 t' ks hget fs hmem)).flag
             (fun hc ↦ hlt.kerL t' ks hget ⟨fs, hmem, by simpa only [decide_eq_true_eq] using hc⟩)
       | prod rows => simpa only [Array.contains_eq_mem, TRec.evalG, List.size_toArray, List.length_nil, not_lt_zero, not_false_eq_true, getElem?_neg, Option.getD_none, TRec.eval2] using SimV.zero L _
-  -- the product tables read pure entries
   cases hrt : rs[t]? with
   | none => simpa only [Array.contains_eq_mem, Option.map_none, Option.getD_none, List.size_toArray, List.length_nil, not_lt_zero, not_false_eq_true, getElem?_neg] using SimV.zero L _
   | some r =>
@@ -1045,9 +931,7 @@ theorem tabs_sim (L : Lam) (pt : List FE2) (rs : Array TRec) (lt : Array ℕ) (h
           exact this.2 rfl), prodKeys2_eqG]
         exact SimV.of_emb L _ _
     all_goals exact hT0 t i
-
 /-! ## The automaton under the leaf map -/
-
 /-- **Two `while` loops in lockstep** keep a relation of their states, and end in `Q`. -/
 theorem loop_rel {β γ : Type} (f : Unit → β → Id (ForInStep β)) (g : Unit → γ → Id (ForInStep γ)) (μ : β → ℕ)
     (R Q : β → γ → Prop)
@@ -1067,11 +951,9 @@ theorem loop_rel {β γ : Type} (f : Unit → β → Id (ForInStep β)) (g : Uni
     · exact absurd this id
     · exact absurd this id
     · simp only [Id.run] at hf hg ⊢; rw [hf, hg]; exact ih _ (hm ▸ this.2) b' c' this.1 rfl
-
 /-- Arrays simulated entrywise under one flag. -/
 def SimL (L : Lam) (f : Bool) (xs : Array FEA) (ys : Array FE2) : Prop :=
   xs.size = ys.size ∧ ∀ i, SimV L f (xs.getD i 0) (ys.getD i 0)
-
 theorem SimL.push {L : Lam} {f : Bool} {xs : Array FEA} {ys : Array FE2} (h : SimL L f xs ys) {x : FEA} {y : FE2}
     (hv : SimV L f x y) : SimL L f (xs.push x) (ys.push y) := by
   refine ⟨by simp only [Array.size_push, h.1, Nat.add_left_cancel_iff], fun i ↦ ?_⟩
@@ -1081,7 +963,6 @@ theorem SimL.push {L : Lam} {f : Bool} {xs : Array FEA} {ys : Array FE2} (h : Si
   split_ifs
   · simp_all only [lt_self_iff_false, not_false_eq_true, getElem?_neg, Option.getD_none, Option.getD_some]
   · simp_all only
-
 theorem auto_half_sim (L : Lam) (f : Bool) (cs : Array ℕ) (vA : Array FEA) (v2 : Array FE2) (b : FE2) (sh : ℕ)
     (h : SimL L f vA v2) :
     (auto_half cs vA (emb b) sh).1 = (auto_half cs v2 b sh).1 ∧
@@ -1111,7 +992,6 @@ theorem auto_half_sim (L : Lam) (f : Bool) (cs : Array ℕ) (vA : Array FEA) (v2
       exact ⟨⟨rfl, hx.push (hv i), rfl, rfl⟩, by dsimp only; omega⟩
   · rw [if_neg hi, if_neg hi]
     exact ⟨rfl, hx, rfl⟩
-
 theorem auto_merge_sim (L : Lam) (f : Bool) (a b : FE2) (ta : Array ℕ) (vaA : Array FEA) (va2 : Array FE2)
     (ka : Array ℕ) (tb : Array ℕ) (vbA : Array FEA) (vb2 : Array FE2) (kb : Array ℕ)
     (ha : SimL L f vaA va2) (hb : SimL L f vbA vb2) :
@@ -1170,7 +1050,6 @@ theorem auto_merge_sim (L : Lam) (f : Bool) (a b : FE2) (ta : Array ℕ) (vaA : 
             rfl, rfl⟩, by dsimp only; omega⟩
   · rw [if_neg hc, if_neg hc]
     exact ⟨rfl, hx⟩
-
 theorem autoStepP_sim (L : Lam) (f : Bool) (R : ℕ) (a b : FE2) (cs : Array ℕ) (vA : Array FEA) (v2 : Array FE2)
     (h : SimL L f vA v2) :
     (autoStepPG R (emb a) (emb b) cs vA).1 = (autoStepPG R a b cs v2).1 ∧
@@ -1183,9 +1062,7 @@ theorem autoStepP_sim (L : Lam) (f : Bool) (R : ℕ) (a b : FE2) (cs : Array ℕ
     show auto_half cs vA (emb b) R = ((auto_half cs vA (emb b) R).1, (auto_half cs vA (emb b) R).2.1,
       (auto_half cs vA (emb b) R).2.2) from rfl, e1, e2, k1, k2]
   exact auto_merge_sim L f a b _ _ _ _ _ _ _ _ s1 s2
-
 /-! ## The flat tables -/
-
 /-- A flat index below the total lies in one table. -/
 theorem flat_split (rs : Array TRec) (fi : ℕ) (h : fi < fuse_off rs rs.size) :
     ∃ t < rs.size, ∃ i < (rs.getD t .one).size, fi = fuse_off rs t + i := by
@@ -1200,12 +1077,10 @@ theorem flat_split (rs : Array TRec) (fi : ℕ) (h : fi < fuse_off rs rs.size) :
     · obtain ⟨t, ht, i, hi, rfl⟩ := ih h1
       exact ⟨t, by omega, i, hi, rfl⟩
     · exact ⟨n, by omega, fi - fuse_off rs n, by omega, by omega⟩
-
 theorem flatTabsG_size (rs : Array TRec) {R : Type} [CommRing R] [CharP R 2] (T : Array (Array R)) :
     (flatTabsG rs T).size = fuse_off rs rs.size := by
   rw [← Array.length_toList, fuse_flatTabs, List.length_flatMap]
   simp only [Array.getD_eq_getD_getElem?, List.length_map, List.length_range, fuse_off]
-
 /-- **The flat tables under the leaf map**, flagged by `linOk`'s `lim`. -/
 theorem flat_sim (L : Lam) (rs : Array TRec) (lt : Array ℕ) (TA : Array (Array FEA)) (T2 : Array (Array FE2))
     (hT : ∀ t i, SimV L (lt.contains t) ((TA.getD t #[]).getD i 0) ((T2.getD t #[]).getD i 0)) :
@@ -1227,27 +1102,20 @@ theorem flat_sim (L : Lam) (rs : Array TRec) (lt : Array ℕ) (TA : Array (Array
     have e2 : (flatTabsG rs T2).getD fi 0 = 0 := by
       rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by rw [flatTabsG_size]; omega)]; rfl
     rw [e1, e2]; exact SimV.zero L _
-
 /-! ## Passes and the evaluator -/
-
 /-- The leaf map as an additive map. -/
 def lamAdd (L : Lam) : FEA →+ FE2 := ⟨⟨lam L, lam_zero L⟩, lam_add L⟩
-
 /-- The `E2` point as the twin's. -/
 def Pt2.toG (P : Pt2) : PtG FE2 := ⟨P.kap, P.rx, P.ry⟩
-
 /-- The `FEA` point of an `E2` point. -/
 def Pt2.toA (P : Pt2) : PtG FEA := ⟨P.kap.map emb, P.rx.map emb, P.ry.map emb⟩
-
 /-- One step of `runAutoG`'s loop. -/
 def raStep {R : Type} [CommRing R] [CharP R 2] (P : PtG R) (xs : Array ℕ) (Rs : ℕ) (s : Array ℕ × Array R)
     (k : ℕ) : Array ℕ × Array R :=
   autoStepPG Rs (P.rx.getD (xs.getD k 0) 0) (P.ry.getD k 0) s.1 s.2
-
 /-- `runAutoG`'s result from its final state. -/
 def raFin {R : Type} [CommRing R] (r : Array ℕ × Array R) : Array (ℕ × R) :=
   (Array.range r.1.size).map fun i ↦ (r.1.getD i 0, r.2.getD i 0)
-
 theorem runAutoG_fold {R : Type} [CommRing R] [CharP R 2] (P : PtG R) (xs : Array ℕ) (Rs : ℕ)
     (st : Array (ℕ × R)) :
     runAutoG P xs Rs st = raFin ((List.range' 0 xs.size).foldl (raStep P xs Rs) (st.map (·.1), st.map (·.2))) := by
@@ -1255,7 +1123,6 @@ theorem runAutoG_fold {R : Type} [CommRing R] [CharP R 2] (P : PtG R) (xs : Arra
   simp only [Id.run, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind,
     Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
   rfl
-
 theorem runAuto_sim (L : Lam) (f : Bool) (P : Pt2) (xs : Array ℕ) (R : ℕ) (stA : Array (ℕ × FEA))
     (st2 : Array (ℕ × FE2)) (h : SimE L f stA st2) :
     SimE L f (runAutoG P.toA xs R stA) (runAuto2 P xs R st2) := by
@@ -1309,7 +1176,6 @@ theorem runAuto_sim (L : Lam) (f : Bool) (P : Pt2) (xs : Array ℕ) (R : ℕ) (s
   · simp only [Option.map_some, Option.getD_some]
     exact ⟨by trivial, by simpa only [Array.getD_eq_getD_getElem?] using k2.2 i⟩
   · simpa only [Option.map_none, Option.getD_none, true_and] using SimV.zero L f
-
 theorem sum_map_range {α M : Type} [AddCommMonoid M] (zs : Array α) (d : α) (F : α → M) :
     (zs.toList.map F).sum = ((List.range zs.size).map fun i ↦ F (zs.getD i d)).sum := by
   congr 1
@@ -1318,7 +1184,6 @@ theorem sum_map_range {α M : Type} [AddCommMonoid M] (zs : Array α) (d : α) (
   simp only [List.getElem_map, List.getElem_range, Array.getElem_toList, Array.getD_eq_getD_getElem?]
   rw [Array.getElem?_eq_getElem (by simpa only [List.length_map, Array.length_toList] using h1)]
   rfl
-
 /-- A weighted sum of simulated states with pure weights. -/
 theorem SimE.wsum {L : Lam} {f : Bool} {xs : Array (ℕ × FEA)} {ys : Array (ℕ × FE2)} (h : SimE L f xs ys)
     (gA : ℕ → FEA) (g2 : ℕ → FE2) (hg : ∀ c, gA c = emb (g2 c)) :
@@ -1334,7 +1199,6 @@ theorem SimE.wsum {L : Lam} {f : Bool} {xs : Array (ℕ × FEA)} {ys : Array (�
     rw [hi.1, hg]
     have := ih.add (hi.2.mul (SimV.of_emb L false (g2 (ys.getD n (0, 0)).1)) (by simp only [Bool.and_false]))
     simpa only [Array.getD_eq_getD_getElem?, Bool.or_false, Bool.or_self] using this
-
 /-- **The finish under the leaf map** (its tables pure). -/
 theorem finSum_sim (L : Lam) (f : Bool) (T2 : Array (Array FE2)) (TA : Array (Array FEA)) (p : Pass)
     (hfin : ∀ tb ∈ p.fin.toList, ∀ i, (TA.getD tb.1 #[]).getD i 0 = emb ((T2.getD tb.1 #[]).getD i 0))
@@ -1356,7 +1220,6 @@ theorem finSum_sim (L : Lam) (f : Bool) (T2 : Array (Array FE2)) (TA : Array (Ar
     simp only [List.foldl_cons]
     rw [hfin tb (hl tb List.mem_cons_self), ← map_mul]
     exact ih (fun x hx ↦ hl x (List.mem_cons_of_mem _ hx)) _
-
 /-- **A pass under the leaf map.** -/
 theorem pass_sim (L : Lam) (P : Pt2) (lim : ℕ → Bool) (TA : Array (Array FEA)) (T2 : Array (Array FE2))
     (FA : Array FEA) (F2 : Array FE2) (hF : SimF L lim FA F2) (p : Pass)
@@ -1376,7 +1239,6 @@ theorem pass_sim (L : Lam) (P : Pt2) (lim : ℕ → Bool) (TA : Array (Array FEA
     rw [hlimb.2] at hs
     simp only [m2_fun, Pt2.toA, emb_getD]
     exact (hs.mul (limbVal_sim L _ _) (by simp only [Bool.and_true])).flag fun _ ↦ rfl
-
 /-- The passes' fold under the leaf map. -/
 theorem passes_sim (L : Lam) (P : Pt2) (PA : PtG FEA) (hPA : PA = P.toA) (lim : ℕ → Bool) (lt : Array ℕ)
     (TA : Array (Array FEA)) (T2 : Array (Array FE2)) (FA : Array FEA) (F2 : Array FE2) (hF : SimF L lim FA F2)
@@ -1394,7 +1256,6 @@ theorem passes_sim (L : Lam) (P : Pt2) (PA : PtG FEA) (hPA : PA = P.toA) (lim : 
     have hs := pass_sim L P lim TA T2 FA F2 hF p (fun tb htb i ↦ (hT tb.1 i).2 (hfin tb htb)) fc hpf hok hlimb
     simp only [List.foldlM_cons, List.foldl_cons, hpf, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
     exact ih (fun q hq ↦ hl q (List.mem_cons_of_mem _ hq)) _ _ (by rw [lam_add, ha, hs.1]; rfl)
-
 /-- **The fast evaluator at `E2` is the leaf map of the evaluator over `FEA`** on a linear compiled evaluator. -/
 theorem evalC2_sim (L : Lam) (c : Comp) (hlin : linOk c = true) (pt : List FE2) :
     evalC2 L c pt = some (lam L (evalCG c (ptA pt))) := by
@@ -1428,5 +1289,4 @@ theorem evalC2_sim (L : Lam) (c : Comp) (hlin : linOk c = true) (pt : List FE2) 
     obtain ⟨t, bs⟩ := tb
     have := hfin (t, bs) (by simpa only [Array.mem_toList_iff] using htb)
     simpa only [Array.contains_eq_mem, decide_eq_false_iff_not, Bool.not_eq_eq_eq_not, Bool.not_true] using this
-
 end Lvm.Typed.KT

@@ -1,14 +1,8 @@
--- lvm6 X6b (X4 §4 items 1–2, X5 §3 `goodL`): the descent's hypotheses against W1's deployed instance. The
--- level domain `domE` is X4's `K(ptK j)` (`hdom`), `E2` has the `K`-basis `basisE2`, `descD_correct` at the deployed
--- levels (`descD_correctE`), and the price of X4's `GoodL`: W1's fold escapes together with the MCA exceptional pairs
--- cost no more than the escapes alone (`card_foldEsc_union_excSet_le`). New.
 import Lvm6XDesc
 import Lvm6WhirCode
 import Lvm6XRead
-
 /-!
 # The descent at W1's deployed levels
-
 * **`domE_ptK`** (`hdom`): W1's position `p` of a level is `algebraMap K E2 (ptK p)` (definitional).
 * **`basisE2`**: the `K`-basis `(1, X)` of `E2 = K[X]/(X² + gX + 1)` (Mathlib's `QuadraticAlgebra.basis`).
 * **`descD_correctE`**: X4's `descD_correct` with `F = E2`, `dom = domE h`, `b = basisE2`: no deployed hypothesis
@@ -21,21 +15,14 @@ import Lvm6XRead
   specification whose escape is this union (and whose invariant records `(α, β) ∉ excSet`) costs W1's ledger
   nothing extra; that is the form `goodL` needs (see `docs/lvm6/stages/X6b.md`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open Polynomial Finset Lvm.Nb Lvm.X Lvm6.FD Lvm6.Whir LeanVM.Protocol.Whir.AffineCombiner LeanVM.Parameters
-
 /-! ## `hdom` and the `K`-basis -/
-
 /-- **`hdom` at W1's levels**: position `p` of `domE h` is `K(ptK p)`. -/
 theorem domE_ptK (h : ℕ) (hh : h ≤ 64) (p : Fin (2 ^ h)) : domE h hh p = algebraMap BF64 E2 (ptK p) := rfl
-
 /-- **The `K`-basis of `E2`** (`re`, `im`). -/
 noncomputable def basisE2 : Module.Basis (Fin 2) BF64 E2 := QuadraticAlgebra.basis 1 g
-
 /-- **X4's level descent at a deployed level** (`F = E2`, `dom = domE h`, `b = basisE2`). -/
 theorem descD_correctE {m N d h : ℕ} (hh : h ≤ 64) (hN : h + 1 ≤ N) (hN64 : N ≤ 64) (hd : d + 1 ≤ 2 ^ h)
     (j : ℕ) (ch : List (E2 × E2)) (Q : Wd E2 (2 ^ h) (m + j)) (a : ℕ) (Tc : CT E2 m) (T : Tup E2 m)
@@ -44,7 +31,6 @@ theorem descD_correctE {m N d h : ℕ} (hh : h ≤ 64) (hN : h + 1 ≤ N) (hN64 
     ∃ T₀ : Tup E2 (m + j), RepT d (descD basisE2 N d (domE h hh) j ch Q Tc) T₀ ∧ DegLE d T₀ ∧
       a - j ≤ (agree (domE h hh) T₀ Q).card :=
   descD_correct basisE2 hN hN64 hd (domE_ptK h hh) j ch Q a Tc T hj hG hR hT hA
-
 /-- **At the five deployed levels** (`h = ht6 i`, the decoder's table dimension `ht6 i + 1`). -/
 theorem descD_correct6 (i : ℕ) {m d : ℕ} (hd : d + 1 ≤ 2 ^ ht6 i) (j : ℕ) (ch : List (E2 × E2))
     (Q : Wd E2 (2 ^ ht6 i) (m + j)) (a : ℕ) (Tc : CT E2 m) (T : Tup E2 m) (hj : d + 3 + j ≤ a)
@@ -55,14 +41,10 @@ theorem descD_correct6 (i : ℕ) {m d : ℕ} (hd : d + 1 ≤ 2 ^ ht6 i) (j : ℕ
     ∃ T₀ : Tup E2 (m + j), RepT d (descD basisE2 (ht6 i + 1) d (domE (ht6 i) ((ht6_le i).trans (by norm_num)))
         j ch Q Tc) T₀ ∧ DegLE d T₀ ∧ a - j ≤ (agree (domE (ht6 i) ((ht6_le i).trans (by norm_num))) T₀ Q).card :=
   descD_correctE _ le_rfl (by have := ht6_le i; omega) hd j ch Q a Tc T hj hG hR hT hA
-
 /-! ## The price of `GoodL` -/
-
 section Price
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {ι ρ : Type*} [Fintype ι] [DecidableEq ι]
   [Fintype ρ]
-
 /-- **`lem:fold-list` with the exceptional pairs**: `card_foldBadR_le`'s count also covers `excSet(g, f)`. -/
 theorem card_foldBadR_union_le (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ}
     (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
@@ -141,13 +123,9 @@ theorem card_foldBadR_union_le (dom : ι ↪ F) (f g : ρ → ι → F) {A d : �
         gcongr
         exact (card_filter_le _ _).trans (card_pairList_le_jl dom f g (A - 1) d hgap)
     _ = _ := by ring
-
 end Price
-
 section Round
-
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n m : ℕ} (dom : Fin n ↪ F)
-
 omit [DecidableEq F] in
 /-- W1's round escape is among `lem:fold-list`'s relativised pairs (the inclusion inside `card_foldEsc_le`). -/
 theorem foldEsc_subset_foldBadR (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F] F) (σ : F) (A d : ℕ)
@@ -166,7 +144,6 @@ theorem foldEsc_subset_foldBadR (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →ₗ[F
   · exact hpull hag _ (nearT_joinT dom (P := p.1) (G := p.2) hnear)
   · rw [ClaimHolds, ← foldClaim, ← hc, foldFn_apply]
     simp only [LinearMap.coe_comp, Function.comp_apply]
-
 /-- **The price of `GoodL`**: from W1's invariant at `A − 1`, the round's escapes together with the exceptional
 pairs that X4's `GoodL` excludes at threshold `A` are at most W1's per-round count `nAff + 2 jl n (A − 1) d |F|`
 (the bound of `card_foldEsc_le`, unchanged). -/
@@ -194,7 +171,5 @@ theorem card_foldEsc_union_excSet_le (Q : Wd F n (m + 1)) (W : Tup F (m + 1) →
       ≤ ((excSet dom (fun u ↦ Q (Fin.cons true u)) (fun u ↦ Q (Fin.cons false u)) d A).card : ℚ) +
           2 * jl n (A - 1) d * (Fintype.card F : ℚ) := by exact_mod_cast hsub.trans h
     _ ≤ _ := by gcongr
-
 end Round
-
 end Lvm6.X

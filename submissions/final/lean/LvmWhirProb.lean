@@ -1,27 +1,20 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Prob.lean` (formal rev 40f877dc) as `LvmWhirProb` for lvm (WP-7).
 /-
   LeanVM.Protocol.Whir.Sound.Prob
-
   Expectations over the challenges of a group (`VerifierProgram.retExp`): their algebra (sequencing,
   monotonicity, sums, constants, independence of the commitments), the uniform tuple drawn by
   `sampleN`, and the query positions drawn by `sampleQueries`: disjoint bit chunks of uniform
   192-bit samples, i.i.d. uniform on the domain.
 -/
-
-
 import LvmSpecRulesLeaves
 import LvmVCore
-
 /-!
 # Expectations over a group of challenges
-
 `LeanVM.Protocol.Compile.VerifierProgram.retExp g h₀ l p` is the expectation, over the challenges
 `p` draws
 before its first prover move, of `g` at the return. The joint bounds of `Spec.ofNoMove` are
 expectations of indicators. This module computes them for the move-free fragments of the WHIR
 verifier (`LeanVM.Protocol.Verifier.verifyWhir`, transcribing `verify_whir` at leanVM
 `127510d14c98ade4e8a97646c44fa7f1ff5e752d`):
-
 * algebra: `retExp_bind` (sequencing is iterated expectation), `retExp_mono`, `retExp_add_le`,
   `retExp_const_mul`, `retExp_le_const`, and `retExp_commits` (a function of the commitments of the
   history is constant along a group: samples and openings commit nothing);
@@ -31,17 +24,11 @@ verifier (`LeanVM.Protocol.Verifier.verifyWhir`, transcribing `verify_whir` at l
   uniform 192-bit integer (`eToNat`, a bijection `E ≃ [0, 2^192)`), whose `⌊192/depth⌋` chunks of
   `depth` bits are independent and uniform (`card_chunks`).
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier VerifierProgram Finset
-
 section
-
 variable {α β : Type}
-
 /-! ## Algebra of expectations -/
-
 /-- The expectation after a longer local history is the one after the longer base history. -/
 theorem retExp_shift (g : α → List Ev → ENNReal) :
     ∀ (r : VerifierProgram α) (h₀ l m : List Ev), retExp g h₀ (l ++ m) r = retExp g (h₀ ++ l) m r
@@ -59,7 +46,6 @@ theorem retExp_shift (g : α → List Ev → ENNReal) :
     split <;> rename_i h
     · exact retExp_shift g _ h₀ l _
     · rfl
-
 /-- **Sequencing** is iterated expectation. -/
 theorem retExp_bind (g : β → List Ev → ENNReal) (f : α → VerifierProgram β) :
     ∀ (q : VerifierProgram α) (h₀ l : List Ev),
@@ -80,7 +66,6 @@ theorem retExp_bind (g : β → List Ev → ENNReal) (f : α → VerifierProgram
     split
     · exact retExp_bind g f _ h₀ _
     · rfl
-
 /-- Expectations are monotone. -/
 theorem retExp_mono {g g' : α → List Ev → ENNReal} (hg : ∀ a h, g a h ≤ g' a h) :
     ∀ (q : VerifierProgram α) (h₀ l : List Ev), retExp g h₀ l q ≤ retExp g' h₀ l q
@@ -98,7 +83,6 @@ theorem retExp_mono {g g' : α → List Ev → ENNReal} (hg : ∀ a h, g a h ≤
     split
     · exact retExp_mono hg _ h₀ _
     · exact le_rfl
-
 /-- Constants factor out of expectations. -/
 theorem retExp_const_mul (c : ENNReal) (g : α → List Ev → ENNReal) :
     ∀ (q : VerifierProgram α) (h₀ l : List Ev),
@@ -117,23 +101,19 @@ theorem retExp_const_mul (c : ENNReal) (g : α → List Ev → ENNReal) :
     split
     · exact retExp_const_mul c g _ h₀ _
     · simp
-
 /-- The commitments of a history extended by samples and openings. -/
 theorem commits_append_sample (h : List Ev) (c : E) : commits (h ++ [Ev.sample c]) = commits h := by
   induction h with
   | nil => rfl
   | cons e h ih => cases e <;> simp [commits, ih]
-
 theorem commits_append_query (h : List Ev) (rows : List (List K)) :
     commits (h ++ [Ev.query rows]) = commits h := by
   induction h with
   | nil => rfl
   | cons e h ih => cases e <;> simp [commits, ih]
-
 theorem answer_append_sample (h : List Ev) (c : E) (i : ℕ) (ps : List ℕ) :
     answer (h ++ [Ev.sample c]) i ps = answer h i ps := by
   simp [answer, commits_append_sample]
-
 /-- **A function of the commitments is constant along a group.** -/
 theorem retExp_commits (G : α → List (ℕ × ℕ × Word) → ENNReal) :
     ∀ (q : VerifierProgram α) (h₀ l : List Ev),
@@ -154,7 +134,6 @@ theorem retExp_commits (G : α → List (ℕ × ℕ × Word) → ENNReal) :
     split
     · rw [retExp_commits G _ h₀, ← List.append_assoc, commits_append_query]
     · rfl
-
 /-- A function of the answers to an opening is evaluated at the answer of the base history. -/
 theorem retExp_queryP (g : List (List K) → List Ev → ENNReal) (h₀ l : List Ev) (i : ℕ)
     (ps : List ℕ) :
@@ -163,15 +142,12 @@ theorem retExp_queryP (g : List (List K) → List Ev → ENNReal) (h₀ l : List
       | none => 0 := by
   simp only [queryOpenings, retExp]
   split <;> rename_i h <;> simp [h, List.append_assoc]
-
 /-- One challenge: the average over `E`. -/
 theorem retExp_sampleE (g : E → List Ev → ENNReal) (h₀ l : List Ev) :
     retExp g h₀ l sampleChallenge =
       (Fintype.card E : ENNReal)⁻¹ * ∑ c : E, g c (h₀ ++ l ++ [Ev.sample c]) := by
   simp [sampleChallenge, retExp, List.append_assoc]
-
 /-! ## Uniform tuples -/
-
 /-- **`sampleN n` draws a uniform tuple**, for a function that ignores the history. -/
 theorem retExp_sampleN (G : List E → ENNReal) :
     ∀ (n : ℕ) (h₀ l : List Ev), retExp (fun v _ ↦ G v) h₀ l (sampleChallenges n) =
@@ -198,6 +174,5 @@ theorem retExp_sampleN (G : List E → ENNReal) :
     congr 1
     rw [← Fintype.sum_prod_type', ← (Fin.consEquiv fun _ : Fin (n + 1) ↦ E).sum_comp]
     exact Fintype.sum_congr _ _ fun cf ↦ by simp [Fin.consEquiv, List.ofFn_succ]
-
 end
 end LeanVM.Protocol.Whir.Sound

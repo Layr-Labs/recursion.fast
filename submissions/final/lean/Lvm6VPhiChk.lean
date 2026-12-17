@@ -1,9 +1,6 @@
--- New for lvm6 (ST-4, STARTUP2 route (b)): `cancelChk`, a cancellation check of entry lists, and its soundness.
 import Lvm6VPhiRows
-
 /-!
 # The cancellation check
-
 `cancelChk ka ix pe` decides that the entries `pe` (coefficient, index) sum like the keyed array `ka`, at every weight:
 * `D := ka`'s coefficients. Each entry `(c, k)` of `pe` is looked up through the **untrusted** slot index `ix`; a
   candidate position counts only if its key is `k` (`findK`). Found: `D[i] := D[i] - c`. Not found: the entry goes to a
@@ -13,42 +10,31 @@ import Lvm6VPhiRows
 * One invariant, `T ka D f = Σ_i D[i]·f(key i)`: a found entry lowers it by `c·f(k)`, a move keeps it.
   **`cancelChk_sound`**: on `true`, `Σ_{pe} c·f(k) = Σ_{ka} c·f(k)` for every `f`. A wrong index can only make the check false.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
-
 /-! ## Specification -/
-
 /-- The weighted sum of a list of (coefficient, index) entries. -/
 def sumL (l : List (FE2 × ℕ)) (f : ℕ → FE2) : FE2 := (l.map fun p => p.1 * f p.2).sum
-
 /-- An index's slot (`idxOf`'s slot bits). -/
 @[inline] def slotOf (k : ℕ) : ℕ := k / 4 % 2 ^ 20
-
 /-- **An untrusted slot index**: offsets by slot and positions grouped by slot. -/
 structure SlotIx where
   off : Array ℕ
   pos : Array ℕ
-
 /-- The candidate positions of index `k`. -/
 def SlotIx.cands (ix : SlotIx) (k : ℕ) : List ℕ :=
   let s := slotOf k
   (List.range' (ix.off.getD s 0) (ix.off.getD (s + 1) 0 - ix.off.getD s 0)).map fun p => ix.pos.getD p 0
-
 /-- A position of key `k` in `ka` among the candidates (checked). -/
 def findK (ka : Array (FE2 × ℕ)) (ix : SlotIx) (k : ℕ) : Option ℕ :=
   (ix.cands k).find? fun i => decide (i < ka.size) && (ka.getD i (0, 0)).2 == k
-
 /-- One entry of `pe`: cancelled at its position, or onto the side list. -/
 def cancelStep (ka : Array (FE2 × ℕ)) (ix : SlotIx) (st : Array FE2 × List (FE2 × ℕ)) (p : FE2 × ℕ) :
     Array FE2 × List (FE2 × ℕ) :=
   match findK ka ix p.2 with
   | some i => (st.1.modify i (· - p.1), st.2)
   | none => (st.1, p :: st.2)
-
 /-- Position `i`'s coefficient moved to a position of the same key. -/
 def zstep (ka : Array (FE2 × ℕ)) (ix : SlotIx) (D : Array FE2) (i : ℕ) : Array FE2 :=
   let d := D.getD i 0
@@ -56,11 +42,9 @@ def zstep (ka : Array (FE2 × ℕ)) (ix : SlotIx) (D : Array FE2) (i : ℕ) : Ar
     match findK ka ix (ka.getD i (0, 0)).2 with
     | some j => if j == i then D else (D.modify j (· + d)).modify i (fun _ => 0)
     | none => D
-
 /-- Every non-zero coefficient moved to a position of the same key. -/
 def zpass (ka : Array (FE2 × ℕ)) (ix : SlotIx) (D : Array FE2) : Array FE2 :=
   (List.range ka.size).foldl (zstep ka ix) D
-
 /-- The slot index of a keyed array (counting pass; untrusted). -/
 def mkIx (ka : Array (FE2 × ℕ)) : SlotIx := Id.run do
   let n := 2 ^ 20
@@ -76,32 +60,26 @@ def mkIx (ka : Array (FE2 × ℕ)) : SlotIx := Id.run do
     pos := pos.set! (fill[s]!) i
     fill := fill.modify s (· + 1)
   return ⟨cnt, pos⟩
-
 /-- **The cancellation check** of `pe` against `ka` with the index `ix`. -/
 def cancelChk (ka : Array (FE2 × ℕ)) (ix : SlotIx) (pe : List (FE2 × ℕ)) : Bool :=
   let st := pe.foldl (cancelStep ka ix) (ka.map (·.1), [])
   let sa := st.2.toArray
   (zpass ka ix st.1).all (· == 0) && (zpass sa (mkIx sa) (sa.map (·.1))).all (· == 0)
-
 /-! ## The invariant -/
-
 /-- `Σ_i D[i]·f(key i)`. -/
 def tsum (ka : Array (FE2 × ℕ)) (D : Array FE2) (f : ℕ → FE2) : FE2 :=
   ((List.range ka.size).map fun i => D.getD i 0 * f (ka.getD i (0, 0)).2).sum
-
 theorem findK_some {ka : Array (FE2 × ℕ)} {ix : SlotIx} {k i : ℕ} (h : findK ka ix k = some i) :
     i < ka.size ∧ (ka.getD i (0, 0)).2 = k := by
   have := List.find?_some h
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at this
   exact this
-
 theorem getD_modify' (D : Array FE2) (i j : ℕ) (g : FE2 → FE2) (hi : i < D.size) :
     (D.modify i g).getD j 0 = if j = i then g (D.getD i 0) else D.getD j 0 := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases h : j = i
   · subst h; simp [hi]
   · simp [Ne.symm h, h]
-
 theorem sum_range_update (a : ℕ → FE2) (b : FE2) (i : ℕ) : ∀ n, i < n →
     ((List.range n).map fun j => if j = i then b else a j).sum = ((List.range n).map a).sum + (b - a i)
   | 0, h => absurd h (Nat.not_lt_zero _)
@@ -118,7 +96,6 @@ theorem sum_range_update (a : ℕ → FE2) (b : FE2) (i : ℕ) : ∀ n, i < n �
       rw [e]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, ↓reduceIte]
       ring
-
 theorem tsum_modify (ka : Array (FE2 × ℕ)) (D : Array FE2) (f : ℕ → FE2) (i : ℕ) (g : FE2 → FE2)
     (hD : D.size = ka.size) (hi : i < ka.size) :
     tsum ka (D.modify i g) f = tsum ka D f + (g (D.getD i 0) - D.getD i 0) * f (ka.getD i (0, 0)).2 := by
@@ -133,7 +110,6 @@ theorem tsum_modify (ka : Array (FE2 × ℕ)) (D : Array FE2) (f : ℕ → FE2) 
     · simp [h]
   rw [e, sum_range_update _ _ i _ hi]
   ring
-
 theorem tsum_init (ka : Array (FE2 × ℕ)) (f : ℕ → FE2) : tsum ka (ka.map (·.1)) f = sumL ka.toList f := by
   unfold tsum sumL
   have h := sum_getD ka.toList fun p => p.1 * f p.2
@@ -145,7 +121,6 @@ theorem tsum_init (ka : Array (FE2 × ℕ)) (f : ℕ → FE2) : tsum ka (ka.map 
   have e2 : ka.getD j (0, 0) = ka[j] := by simp [Array.getD, hj']
   have e3 : ka.toList.getD j default = ka[j] := by simp [List.getD_eq_getElem?_getD, hj']
   rw [e1, e2, e3]
-
 theorem tsum_zero (ka : Array (FE2 × ℕ)) (D : Array FE2) (f : ℕ → FE2) (hD : D.size = ka.size)
     (h : D.all (· == 0) = true) : tsum ka D f = 0 := by
   unfold tsum
@@ -155,9 +130,7 @@ theorem tsum_zero (ka : Array (FE2 × ℕ)) (D : Array FE2) (f : ℕ → FE2) (h
   have hz := (Array.all_eq_true.1 h) j hj'
   simp only [beq_iff_eq] at hz
   simp [Array.getD, hj', hz]
-
 /-! ## The passes -/
-
 theorem cancel_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) : ∀ (ps : List (FE2 × ℕ))
     (st : Array FE2 × List (FE2 × ℕ)), st.1.size = ka.size →
     (ps.foldl (cancelStep ka ix) st).1.size = ka.size ∧
@@ -186,7 +159,6 @@ theorem cancel_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) : �
     calc _ = (tsum ka (List.foldl (cancelStep ka ix) (cancelStep ka ix st p) ps).1 f -
           sumL (List.foldl (cancelStep ka ix) (cancelStep ka ix st p) ps).2 f + sumL ps f) + p.1 * f p.2 := by ring
       _ = _ := by rw [h2, e]; ring
-
 theorem zstep_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) (D : Array FE2) (i : ℕ)
     (h : D.size = ka.size) : (zstep ka ix D i).size = ka.size ∧ tsum ka (zstep ka ix D i) f = tsum ka D f := by
   unfold zstep
@@ -211,7 +183,6 @@ theorem zstep_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) (D :
           if_neg (Ne.symm hne), hkey]
         ring
     · exact ⟨h, rfl⟩
-
 theorem zpass_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) : ∀ (l : List ℕ) (D : Array FE2),
     D.size = ka.size → (l.foldl (zstep ka ix) D).size = ka.size ∧ tsum ka (l.foldl (zstep ka ix) D) f = tsum ka D f
   | [], D, h => ⟨h, rfl⟩
@@ -220,13 +191,10 @@ theorem zpass_inv (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) : �
     obtain ⟨hs, ht⟩ := zstep_inv ka ix f D i h
     obtain ⟨h1, h2⟩ := zpass_inv ka ix f l _ hs
     exact ⟨h1, h2.trans ht⟩
-
 theorem zpass_tsum (ka : Array (FE2 × ℕ)) (ix : SlotIx) (f : ℕ → FE2) (D : Array FE2) (h : D.size = ka.size) :
     (zpass ka ix D).size = ka.size ∧ tsum ka (zpass ka ix D) f = tsum ka D f :=
   zpass_inv ka ix f (List.range ka.size) D h
-
 /-! ## Soundness -/
-
 /-- **The cancellation check is sound**: on `true`, `pe` and `ka` have equal sums at every weight (any index `ix`). -/
 theorem cancelChk_sound {ka : Array (FE2 × ℕ)} {ix : SlotIx} {pe : List (FE2 × ℕ)} (h : cancelChk ka ix pe = true)
     (f : ℕ → FE2) : sumL pe f = sumL ka.toList f := by
@@ -249,5 +217,4 @@ theorem cancelChk_sound {ka : Array (FE2 × ℕ)} {ix : SlotIx} {pe : List (FE2 
   have : sumL pe f = sumL ka.toList f := by
     unfold sumL; linear_combination h2
   exact this
-
 end Lvm6.V

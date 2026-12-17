@@ -1,31 +1,20 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- Vendored for lvm2 (WP AC-THM) from leanEthereum/leanVM
--- `formal/lean_vm/LeanVM/Protocol/ToArkLib/Whir/AffineCombinerCore.lean` @ f5f3672 (Apache License 2.0, see
--- `LICENSE-leanVM`). Changed: module system stripped (`module`, `public import`, `@[expose] public section`); imports
--- renamed `AffineCombiner*` -> `Lvm6Aff*`; nothing else.
 /-
   LeanVM.Protocol.ToArkLib.Whir.AffineCombinerCore
-
   The affine combiner on one word over an extension field: exceptional triples, persistence, and
   the bound on the persistent exceptional pairs ([CWYZ26], Lemmas 4.4 and 4.5).
   Candidate for ArkLib.
 -/
-
-
 import Lvm6AffDefs
 import Mathlib.FieldTheory.RatFunc.Basic
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-
 /-!
 # Affine combiners on one word: the persistent pairs
-
 The setting of [CWYZ26], Sections 3 and 4, for one received word over a field `L` with
 the domain and the challenges in a subfield `F` (the proof of its Theorem 5.2
 packs the lanes of an interleaved word into one word over an extension of `F`;
 `AffineCombinerPacking` does so). Fix `dom : ι ↪ F`, `n = |ι|`, and words `f g : ι → L`; write
 `pt x` for the point `dom x ∈ L`.
-
 * `IsExcTriple dom f g d A α β P`: `deg P ≤ d`, `P` agrees with `f + (α + β x) g` on at least `A`
   coordinates (`agreeL`), and `P` has no witness `U`, `V` (`deg U ≤ d`, `deg V ≤ d - 1`,
   `P = U + (α + β X) V`, agreement loss at most one): the exceptional triples of [CWYZ26,
@@ -37,9 +26,7 @@ packs the lanes of an interleaved word into one word over an extension of `F`;
   `I` (the form the proof of Claim 4.8 produces).
 * `persSet`, `nonpersSet`: the pairs `(α, β)` with an exceptional triple that is, resp. is not,
   persistent; `excSetL ⊆ persSet ∪ nonpersSet`.
-
 ## Main statement
-
 `card_persSet_le` ([CWYZ26, Lemma 4.5], with Lemma 4.4): if `B² > n (d + 1)`,
 then `|persSet| ≤ jl n B (d + 1) · max(|F|, C(n, 2))`. The rational pairs `(F, G)` explaining the
 persistent triples (`key`) agree pairwise on at most `d + 1` coordinates (`card_inter_le_of_key_ne`),
@@ -49,90 +36,68 @@ so the Johnson bound counts at most `jl n B (d + 1)` of them; one pair accounts 
 line), and for at most `|F|` otherwise (`card_le_of_not_polyPair`: the admissible `(α, β)` form a
 proper `F`-affine subspace of `F²`).
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner
-
 open Finset Polynomial
-
 section
-
 variable {F L : Type*} [Field F] [Field L] [Algebra F L] {ι : Type*} [Fintype ι] [DecidableEq ι]
-
 section Defs
-
 variable (dom : ι ↪ F) (f g : ι → L)
-
 /-- The domain point `dom x`, in `L`. -/
 def pt (x : ι) : L := algebraMap F L (dom x)
-
 omit [Fintype ι] [DecidableEq ι] in
 theorem pt_injective : Function.Injective (pt (L := L) dom) :=
   (algebraMap F L).injective.comp dom.injective
-
 /-- The affine combiner `α + β X` over `L`. -/
 noncomputable def linL (α β : F) : L[X] := C (algebraMap F L α) + C (algebraMap F L β) * X
-
 omit [Fintype ι] [DecidableEq ι] in
 @[simp] theorem eval_linL (α β : F) (z : L) :
     (linL (L := L) α β).eval z = algebraMap F L α + algebraMap F L β * z := by
   simp [linL]
-
 omit [Fintype ι] [DecidableEq ι] in
 theorem natDegree_linL_le (α β : F) : (linL (L := L) α β).natDegree ≤ 1 := by
   unfold linL
   refine (natDegree_add_le _ _).trans (max_le (by simp) ?_)
   exact (natDegree_C_mul_le _ _).trans (by simp)
-
 open Classical in
 /-- The coordinates where `P` agrees with `f + (α + β x) g`. -/
 noncomputable def agreeL (P : L[X]) (α β : F) : Finset ι :=
   univ.filter fun x ↦ P.eval (pt dom x) = f x + (linL α β).eval (pt dom x) * g x
-
 omit [DecidableEq ι] in
 @[simp] theorem mem_agreeL (P : L[X]) (α β : F) (x : ι) :
     x ∈ agreeL dom f g P α β ↔ P.eval (pt dom x) = f x + (linL α β).eval (pt dom x) * g x := by
   classical
   simp [agreeL]
-
 open Classical in
 /-- **A witness with agreement loss one** for `P` at `(α, β)`. -/
 def IsWitnessL (d : ℕ) (α β : F) (P U V : L[X]) : Prop :=
   U.natDegree ≤ d ∧ V.natDegree ≤ d - 1 ∧ P = U + linL α β * V ∧
     ((agreeL dom f g P α β).filter fun x ↦ U.eval (pt dom x) ≠ f x ∨ V.eval (pt dom x) ≠ g x).card
       ≤ 1
-
 /-- **An exceptional triple** ([CWYZ26, Definition 3.1]). -/
 def IsExcTriple (d A : ℕ) (α β : F) (P : L[X]) : Prop :=
   P.natDegree ≤ d ∧ A ≤ (agreeL dom f g P α β).card ∧ ¬ ∃ U V, IsWitnessL dom f g d α β P U V
-
 /-- **Persistence data**: `I` holds at least `B` agreement coordinates of `P`, on which
 `G = H / Lp` is defined and equals `g`. -/
 def PersistentData (d B : ℕ) (α β : F) (P : L[X]) (I : Finset ι) (H Lp : L[X]) : Prop :=
   I ⊆ agreeL dom f g P α β ∧ B ≤ I.card ∧ H.natDegree ≤ d ∧ Lp ≠ 0 ∧ Lp.natDegree ≤ 1 ∧
     ∀ x ∈ I, Lp.eval (pt dom x) ≠ 0 ∧ H.eval (pt dom x) = g x * Lp.eval (pt dom x)
-
 /-- **A persistent triple** ([CWYZ26, Section 4.1]). -/
 def IsPersistent (d B : ℕ) (α β : F) (P : L[X]) : Prop :=
   ∃ I H Lp, PersistentData dom f g d B α β P I H Lp
-
 variable [Fintype F]
-
 open Classical in
 /-- The exceptional pairs of one word. -/
 noncomputable def excSetL (d A : ℕ) : Finset (F × F) :=
   univ.filter fun p ↦ ∃ P, IsExcTriple dom f g d A p.1 p.2 P
-
 open Classical in
 /-- The pairs with a persistent exceptional triple. -/
 noncomputable def persSet (d A B : ℕ) : Finset (F × F) :=
   univ.filter fun p ↦ ∃ P, IsExcTriple dom f g d A p.1 p.2 P ∧ IsPersistent dom f g d B p.1 p.2 P
-
 open Classical in
 /-- The pairs with a non-persistent exceptional triple. -/
 noncomputable def nonpersSet (d A B : ℕ) : Finset (F × F) :=
   univ.filter fun p ↦ ∃ P, IsExcTriple dom f g d A p.1 p.2 P ∧
     ¬ IsPersistent dom f g d B p.1 p.2 P
-
 omit [DecidableEq ι] in
 /-- Every exceptional pair has a persistent or a non-persistent exceptional triple. -/
 theorem card_excSetL_le (d A B : ℕ) :
@@ -143,11 +108,8 @@ theorem card_excSetL_le (d A B : ℕ) :
   by_cases h : IsPersistent dom f g d B p.1 p.2 P
   · exact mem_union_left _ (mem_filter.mpr ⟨mem_univ _, P, hP, h⟩)
   · exact mem_union_right _ (mem_filter.mpr ⟨mem_univ _, P, hP, h⟩)
-
 end Defs
-
 /-! ## Root counting at injective points -/
-
 omit [Fintype ι] [DecidableEq ι] in
 /-- A nonzero polynomial vanishes at no more of a family of distinct points than its degree. -/
 theorem card_le_natDegree_of_eval_eq_zero {e : ι → L} (he : Function.Injective e) {D : L[X]}
@@ -159,19 +121,14 @@ theorem card_le_natDegree_of_eval_eq_zero {e : ι → L} (he : Function.Injectiv
           exact (mem_roots hD).mpr (hS x hx)) he.injOn
     _ ≤ D.roots.card := Multiset.toFinset_card_le _
     _ ≤ D.natDegree := card_roots' D
-
 /-! ## Rational pairs -/
-
 section Key
-
 variable (dom : ι ↪ F) (f g : ι → L)
-
 /-- The rational pair `(P - (α + β X) H / Lp, H / Lp)` of persistence data, in `L(X)`. -/
 noncomputable def key (α β : F) (P H Lp : L[X]) : RatFunc L × RatFunc L :=
   (algebraMap L[X] (RatFunc L) P - algebraMap L[X] (RatFunc L) (linL α β) *
       (algebraMap L[X] (RatFunc L) H / algebraMap L[X] (RatFunc L) Lp),
     algebraMap L[X] (RatFunc L) H / algebraMap L[X] (RatFunc L) Lp)
-
 /-- **Distinct rational pairs agree on at most `d + 1` coordinates** ([CWYZ26, Lemma 4.5]): if
 `G ≠ G'`, then `H Lp' - H' Lp` vanishes on `I ∩ I'`; otherwise `F ≠ F'`, and
 `(P - P') Lp - ((α - α') + (β - β') X) H = (F - F') Lp` does. Both have degree at most `d + 1`. -/
@@ -228,15 +185,10 @@ theorem card_inter_le_of_key_ne {d B : ℕ} {α β α' β' : F} {P P' I I' H H' 
     · refine (natDegree_sub_le _ _).trans (max_le ?_ ?_)
       · exact (natDegree_mul_le).trans (by omega)
       · exact (natDegree_mul_le).trans (by omega)
-
 end Key
-
 /-! ## One rational pair -/
-
 section OnePair
-
 variable (dom : ι ↪ F) (f g : ι → L) {d A : ℕ}
-
 /-- **A polynomial pair** ([CWYZ26, Lemma 4.4], first case): if `deg F₀ ≤ d` and `deg G₀ ≤ d - 1`,
 at most `C(n, 2)` pairs `(α, β)` make `F₀ + (α + β X) G₀` exceptional. Such a pair has two
 agreement coordinates where `G₀ ≠ g`, and these two determine the line `α + β x`. -/
@@ -252,7 +204,6 @@ theorem card_le_choose_of_polyPair (F₀ G₀ : L[X]) (hF : F₀.natDegree ≤ d
     by_contra hlt
     have hle : (bad p).card ≤ 1 := by omega
     exact (hPs p hp).2.2 ⟨F₀, G₀, hF, hG, rfl, by convert hle⟩
-  -- At a coordinate of `bad p`, `G₀ ≠ g` and `(α + β x)(g - G₀) = F₀ - f`.
   have hline : ∀ p, ∀ x ∈ bad p, G₀.eval (pt dom x) ≠ g x ∧
       (linL (L := L) p.1 p.2).eval (pt dom x) * (g x - G₀.eval (pt dom x)) =
         F₀.eval (pt dom x) - f x := by
@@ -273,7 +224,6 @@ theorem card_le_choose_of_polyPair (F₀ G₀ : L[X]) (hF : F₀.natDegree ≤ d
     have hy : y ∈ s p := by rw [hsxy]; simp
     have hx' : x ∈ s p' := heq ▸ hx
     have hy' : y ∈ s p' := heq ▸ hy
-    -- The two lines agree at `x` and at `y`.
     have hpt (z : ι) (hz : z ∈ s p) (hz' : z ∈ s p') :
         (linL (L := L) p.1 p.2).eval (pt dom z) = (linL (L := L) p'.1 p'.2).eval (pt dom z) := by
       obtain ⟨hG1, e1⟩ := hline p z (hs p hp hz)
@@ -290,7 +240,6 @@ theorem card_le_choose_of_polyPair (F₀ G₀ : L[X]) (hF : F₀.natDegree ≤ d
     have hα : algebraMap F L p.1 = algebraMap F L p'.1 := by
       rw [hβ] at ex; linear_combination ex
     exact Prod.ext ((algebraMap F L).injective hα) ((algebraMap F L).injective hβ)
-
 /-- The polynomials `P'` with `deg P' ≤ d`, times `Lp`, as an `F`-submodule of `L[X]`. -/
 noncomputable def timesLp (d : ℕ) (Lp : L[X]) : Submodule F L[X] where
   carrier := {Q | ∃ P', P'.natDegree ≤ d ∧ P' * Lp = Q}
@@ -303,7 +252,6 @@ noncomputable def timesLp (d : ℕ) (Lp : L[X]) : Submodule F L[X] where
     refine ⟨c • P₁, ?_, by rw [smul_mul_assoc]⟩
     rw [Algebra.smul_def, Polynomial.algebraMap_apply]
     exact (natDegree_C_mul_le _ _).trans h₁
-
 /-- `(a, b) ↦ (a + b X) H` as an `F`-linear map. -/
 noncomputable def linMul (H : L[X]) : (F × F) →ₗ[F] L[X] where
   toFun p := linL p.1 p.2 * H
@@ -316,7 +264,6 @@ noncomputable def linMul (H : L[X]) : (F × F) →ₗ[F] L[X] where
     rw [Algebra.smul_def, Polynomial.algebraMap_apply]
     simp only [linL, map_mul]
     ring
-
 /-- **A non-polynomial pair** ([CWYZ26, Lemma 4.4], second case), with the rational pair
 `(P₀ - (α₀ + β₀ X) H₀ / Lp₀, H₀ / Lp₀)` written by its numerators. If it is not a pair of
 polynomials of degrees `d` and `d - 1`, at most `|F|` pairs `(α, β)` make
@@ -343,7 +290,6 @@ theorem card_le_of_not_polyPair [Fintype F] (P₀ H₀ Lp₀ : L[X]) (hL : Lp₀
     obtain ⟨Q₀, hQ₀, eQ⟩ := h00
     simp only [hlin, linL, RingHom.map_one, RingHom.map_zero, zero_mul, add_zero, one_mul,
       zero_add] at eG eG₁ eQ
-    -- `G₁ = X G₀`, so `deg G₀ ≤ d - 1`.
     have hX : G₁ = X * G₀ := mul_right_cancel₀ hL (by rw [eG₁, mul_assoc, eG])
     have hG₀' : G₀.natDegree ≤ d - 1 := by
       rcases eq_or_ne G₀ 0 with h0 | h0
@@ -352,7 +298,6 @@ theorem card_le_of_not_polyPair [Fintype F] (P₀ H₀ Lp₀ : L[X]) (hL : Lp₀
     refine hnot ⟨P₀ - Q₀, G₀, (natDegree_sub_le _ _).trans (max_le hP₀ hQ₀), hG₀', ?_, eG⟩
     rw [sub_mul, eQ]
     simp only [linL]
-  -- `Ps - (α₀, β₀)` lies in `W`, a proper subspace.
   have hcardW : (univ.filter fun v : F × F ↦ v ∈ W).card ≤ Fintype.card F := by
     have hrank : Module.finrank F W < 2 := by
       have := Submodule.finrank_lt hWtop
@@ -369,11 +314,8 @@ theorem card_le_of_not_polyPair [Fintype F] (P₀ H₀ Lp₀ : L[X]) (hL : Lp₀
   rw [hlin, sub_mul, e]
   simp only [linL, Prod.fst_sub, Prod.snd_sub, RingHom.map_sub]
   ring
-
 end OnePair
-
 /-! ## The persistent pairs -/
-
 /-- **The persistent exceptional pairs** ([CWYZ26, Lemma 4.5]): if `B² > n (d + 1)`, at most `jl n B (d + 1) · max(|F|, C(n, 2))` pairs `(α, β)` have a persistent
 exceptional triple. -/
 theorem card_persSet_le [Fintype F] (dom : ι ↪ F) (f g : ι → L) {d A B : ℕ}
@@ -390,7 +332,6 @@ theorem card_persSet_le [Fintype F] (dom : ι ↪ F) (f g : ι → L) {d A B : �
   set S := persSet dom f g d A B
   let κ : F × F → RatFunc L × RatFunc L := fun p ↦ key p.1 p.2 (P p) (H p) (Lp p)
   set K := S.image κ
-  -- The rational pairs: at most `jl n B (d + 1)` of them.
   have hK : K.card ≤ jl (Fintype.card ι) B (d + 1) := by
     have hrep : ∀ k ∈ K, ∃ p ∈ S, κ p = k := fun k hk ↦ mem_image.mp hk
     choose! rep hrep1 hrep2 using hrep
@@ -401,14 +342,12 @@ theorem card_persSet_le [Fintype F] (dom : ι ↪ F) (f g : ι → L) {d A B : �
     change κ (rep k) ≠ κ (rep k')
     rw [hrep2 k hk, hrep2 k' hk']
     exact hne
-  -- Each rational pair: at most `max(|F|, C(n, 2))` pairs `(α, β)`.
   have hfib : ∀ k ∈ K, (S.filter fun p ↦ κ p = k).card ≤
       max (Fintype.card F) ((Fintype.card ι).choose 2) := by
     intro k hk
     obtain ⟨p₀, hp₀, rfl⟩ := mem_image.mp hk
     obtain ⟨-, -, -, hL₀, -, -⟩ := hPd p₀ hp₀
     have hLa : (algebraMap L[X] (RatFunc L)) (Lp p₀) ≠ 0 := (map_ne_zero_iff _ (RatFunc.algebraMap_injective L)).mpr hL₀
-    -- A pair in the fiber satisfies `P Lp₀ = P₀ Lp₀ + (lin - lin₀) H₀`.
     have hfiber : ∀ p ∈ S.filter fun p ↦ κ p = κ p₀,
         P p * Lp p₀ = P p₀ * Lp p₀ + (linL p.1 p.2 - linL p₀.1 p₀.2) * H p₀ := by
       intro p hp
@@ -439,6 +378,5 @@ theorem card_persSet_le [Fintype F] (dom : ι ↪ F) (f g : ι → L) {d A B : �
     _ = K.card * max (Fintype.card F) ((Fintype.card ι).choose 2) := by
         rw [sum_const, smul_eq_mul]
     _ ≤ _ := Nat.mul_le_mul_right _ hK
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner

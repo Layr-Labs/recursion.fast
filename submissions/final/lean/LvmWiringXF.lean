@@ -1,13 +1,8 @@
--- New for lvm2 E2-FT (E2F-C): the fast twins of statement 13's cache (`cacheWX`) and its check (`PhiCacheX.okB`) on
--- roll 11's array caches (`K.FLF`: the layout's words and slots, the writer counts), as roll 11's `cacheT20` /
--- `termsChecked`: the entries of the twin `e2` rows read through `FLF`, not through `Lay`'s list scans.
 import LvmWiringX
 import LvmQTypedGuard
 import LvmWiringKF
-
 /-!
 # The coordinate-split cache, fast
-
 * **`K.FLF.rowEntsX`**: `FLF.rowEnts` with the `e2` twin rows' entries (`instEntsX`'s, through the caches).
 * **`srcEntsXF G s`**: coordinate `s`'s entries (`srcEntsX`'s filter and retag) on `FLF`.
 * **`srcEntsXF_eq`**: on a checked layout they are `srcEntsX` (the same entries, so the same check).
@@ -15,17 +10,11 @@ import LvmWiringKF
   check computed on `srcEntsXF`; **`cacheWXF_eq`**, **`okBF_eq`**: equal to `cacheWX`, `PhiCacheX.okB` on a checked
   layout, so `PhiQCX_eq` (statement 13) applies to the fast cache under the fast check (**`PhiQCX_eqF`**).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed
-
 open Lvm.Loop LeanVM.Parameters
-
 namespace K.FL
-
 variable (F : FL)
-
 /-- **`FL.rowEnts` with the `e2` twin rows** (the proof's intermediate: `FLF.rowEntsX` with the writer counts read
 from the blocks). -/
 def rowEntsX (b t jf : ℕ) : List Ent :=
@@ -52,13 +41,9 @@ def rowEntsX (b t jf : ℕ) : List Ent :=
       tagE 3 x res ++ tagE 7 x res1
   | .e2 _ true => []
   | _ => F.rowEnts b t jf
-
 end K.FL
-
 namespace K.FLF
-
 variable (G : FLF)
-
 /-- **`FLF.rowEnts` with the `e2` twin rows** (`instEntsX` on the caches): a twin's first row carries both
 coordinates' entries at its slot, the second none; every other row is `rowEnts`'s. -/
 def rowEntsX (b t jf : ℕ) : List Ent :=
@@ -86,14 +71,11 @@ def rowEntsX (b t jf : ℕ) : List Ent :=
       tagE 3 x res ++ tagE 7 x res1
   | .e2 _ true => []
   | _ => G.rowEnts b t jf
-
 end K.FLF
-
 /-- **Coordinate `s`'s entries on the caches** (`srcEntsX`'s filter and retag on `FLF.rowEntsX`). -/
 def srcEntsXF (G : K.FLF) (s : Bool) : TSrc → ℕ → List Ent
   | .row b t, jf => ((G.rowEntsX b t jf).filter fun e ↦ (e.o / 4 == 1) == s).map fun e ↦ { e with o := e.o % 4 }
   | .aux k r, j => if s then [] else G.auxEnts k r j
-
 /-- **The terms of coordinate `s`** on the caches (`deriveTermsX`'s order and counts). -/
 def deriveTermsXF (Q : Program) (lay : Lay) (s : Bool) : Array CTerm :=
   let E := srcEntsXF (K.FLF.ofLay Q lay) s
@@ -102,13 +84,11 @@ def deriveTermsXF (Q : Program) (lay : Lay) (s : Bool) : Array CTerm :=
     (match src with
       | .row b _ => K.fields (Q.blk b).dims
       | .aux k _ => [(0, (lay.aux.getD k default).l)])).foldl (· ++ ·) #[]
-
 /-- **The coordinate-split cache on the caches** (`K.compileTF`). -/
 def cacheWXF (Q : Program) (lay : Lay) : PhiCacheX :=
   let t0 := deriveTermsXF Q lay false
   let t1 := deriveTermsXF Q lay true
   ⟨⟨t0.toList, K.compileTF t0⟩, ⟨t1.toList, K.compileTF t1⟩⟩
-
 /-- **The class check of one coordinate on the caches** (`PhiCache.okBX`'s, the entries on `FLF`, the check on
 arrays). -/
 def PhiCache.okBXF (Q : Program) (lay : Lay) (s : Bool) (c : PhiCache) : Bool :=
@@ -117,13 +97,10 @@ def PhiCache.okBXF (Q : Program) (lay : Lay) (s : Bool) (c : PhiCache) : Bool :=
       (rowsOf Q lay).flatMap (fun src ↦ (List.range (E src 0).length).map (src, ·)) &&
     c.terms.all (fun t ↦ t.l == srcL Q lay t.src && K.termWFB t) &&
     K.checkTermsGA (fun src jf ↦ (E src jf).toArray) CTerm.atF c.terms.toArray
-
 /-- **The class check of the coordinate-split cache on the caches.** -/
 def PhiCacheX.okBF (Q : Program) (lay : Lay) (c : PhiCacheX) : Bool :=
   c.c0.okBXF Q lay false && c.c1.okBXF Q lay true
-
 /-! ## The fast twins are the definitions -/
-
 /-- `FLF.rowEntsX` is `FL.rowEntsX` (the writer counts from the arrays, the cell words from one owner search). -/
 theorem flf_rowEntsX (Q : Program) (lay : Lay) (b t jf : ℕ) :
     (K.FLF.ofLay Q lay).rowEntsX b t jf = (K.FL.ofLay Q lay).rowEntsX b t jf := by
@@ -135,7 +112,6 @@ theorem flf_rowEntsX (Q : Program) (lay : Lay) (b t jf : ℕ) :
   rw [hK, hE, K.flf_rowEnts]
   simp only [K.cellEntsF_eq]
   rfl
-
 /-- **The cached entries of a template row are its instance's** (`instEntsX`; `rowEnts_eq`'s row case with the
 twin rows): on a checked layout. -/
 theorem fl_rowEntsX (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (b t jf : ℕ) :
@@ -178,7 +154,6 @@ theorem fl_rowEntsX (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (b t jf : ℕ) :
   rcases c with _ | r <;>
   rcases op with _ | _ | _ | _ | _ | _ | ⟨_ | _, _ | _⟩ <;> cases ty <;>
     simp only [Inst.clock, ne_eq, reduceCtorEq, not_false_eq_true, hck, hce, hsl]
-
 /-- **The cached entries are the entries** (coordinate-split): on a checked layout. -/
 theorem srcEntsXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) :
     srcEntsXF (K.FLF.ofLay Q lay) s = srcEntsX Q lay s := by
@@ -193,33 +168,27 @@ theorem srcEntsXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) :
     rw [← K.flf_srcEnts] at h
     simp only [K.FLF.srcEnts, srcEnts] at h
     rw [h]
-
 theorem deriveTermsXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) :
     deriveTermsXF Q lay s = deriveTermsX Q lay s := by
   unfold deriveTermsXF deriveTermsX
   rw [srcEntsXF_eq Q lay hlay s]
   rfl
-
 /-- **The fast cache is `cacheWX`** on a checked layout. -/
 theorem cacheWXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) : cacheWXF Q lay = cacheWX Q lay := by
   unfold cacheWXF cacheWX
   rw [deriveTermsXF_eq Q lay hlay false, deriveTermsXF_eq Q lay hlay true, K.compileTF_eq]
-
 theorem okBXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (c : PhiCache) :
     c.okBXF Q lay s = c.okBX Q lay s := by
   unfold PhiCache.okBXF PhiCache.okBX termKeysX
   rw [srcEntsXF_eq Q lay hlay s, K.cterm_atF, K.checkTermsG_eqA]
-
 /-- **The fast check is `PhiCacheX.okB`** on a checked layout. -/
 theorem okBF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (c : PhiCacheX) : c.okBF Q lay = c.okB Q lay := by
   unfold PhiCacheX.okBF PhiCacheX.okB
   rw [okBXF_eq Q lay hlay false, okBXF_eq Q lay hlay true]
-
 /-- **Statement 13 on the fast cache and check.** -/
 theorem PhiQCX_eqF (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (hc : (cacheWXF Q lay).okBF Q lay = true)
     (pt : List FE) (hpt : pt.length = phiVarsX) : PhiQCX (cacheWXF Q lay) pt = PhiQFX Q lay pt := by
   rw [cacheWXF_eq Q lay hlay] at hc ⊢
   rw [okBF_eq Q lay hlay] at hc
   exact PhiQCX_eq Q lay hlay hc pt hpt
-
 end Lvm.Typed

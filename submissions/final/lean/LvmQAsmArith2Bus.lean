@@ -1,25 +1,11 @@
--- New for lvm (HAR-BT): phase 2 of Q_arith (`busPh`: the bus challenges, the grand-product GKR, the
--- count root, the leaf-decomposition scalar) replayed from any reader position. Reuses QA2's H2
--- gadgets (`LvmQBusRound.scRunQ3/Q5_eq`, `LvmQBusGkr.gkrFinals_check`, `LvmQBusCount.countNZ_spec`)
--- and QA1's reading lemmas (`LvmQSumcheck`, `LvmQLinkArithRead`). Searched leanerVM
--- `Protocol/Bus.lean`, FR `FRSumcheck`: no circuit-level GKR replay to adapt.
 import LvmQAsmHarBase
 import LvmQBusGkr
 import LvmQLinkArithRead
 import LvmLoopPieces
 import LvmQBusBase
-
--- (GOLF2: 10 declarations that `certified` does not use moved verbatim to `LvmQAsmArith2BusOff`, outside its import closure.)
-
--- ===== merged from `LvmQBusRound` (GOLF module merge: `LvmQBusRound.lean` is now a stub importing `LvmQAsmArith2Bus`) =====
 section
--- New for lvm (WP-11b-QA2, H2): sumcheck rounds as LoopIR loops (QL's builder). Searched FR
--- `FRSumcheck` (R1CS, one constraint set per round) and leanerVM `Protocol/Bus.lean` (no circuit):
--- nothing to adapt beyond the pattern of `LvmQWhirFold` (loop rows → `F`'s function).
-
 /-!
 # Sumcheck rounds as loops (`F`'s `sumcheck`)
-
 A run of `n` rounds of `F`'s `sumcheck claim count eqs` is one loop per binary chunk of `n`
 (`runLoops`), with one iteration per round. Every chunk uses the same all-`E` template of width
 `L`, so the chunks' cells are contiguous and the claim is carried by `Opd.prev` of the template's
@@ -27,7 +13,6 @@ last row across iterations *and* chunks (no prologue: the run starts with one co
 An iteration loads its `m = count − 1` scalars and its challenge from stream lanes (`loadE`, the
 round's FS entry: lanes `a + 3k + S·i`, the challenge at `a + 3m + S·i`) and computes the next
 claim `polyEval (roundPoly claim eq msg) challenge` in a few rows:
-
 * `tplP3` (plain, count 3, `m = 2`): `u = c₂ + claim`, `v = c₂ r + u`, `out = v r + c₀`;
 * `tplP4` (plain, count 4, `m = 3`): `ρ = r + 1`, `α = c₃ ρ + c₂`, `β = α ρ + claim`,
   `out = β r + c₀` (characteristic 2: `c₂(1 + r) + c₃(1 + r²) = ρ(c₂ + ρ c₃)`);
@@ -35,29 +20,21 @@ claim `polyEval (roundPoly claim eq msg) challenge` in a few rows:
   `out = H r + A`;
 * `tplQ5` (equality mode, count 5, `m = 4`): `σ = t₁ + … + t₄`, `A = e σ + claim`, Horner `H`,
   `out = H r + A`.
-
 The equality factor `e` of round `i` is the `E` cell `eb + es·i` (the GKR point's coordinates).
-
 Theorems: `lawP3`, `lawP4`, `lawQ3`, `lawQ5` (one iteration), `scRun_cells` (the run: claims and
 challenges by round), and **`scRun_eq`** (= `F`'s `sumcheck` final claim and challenges, when the
 `K` cells hold the stream's lanes from an entry boundary).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Loop.Build.QB
-
 open Lvm.Loop Lvm.QB
-
 /-! ## The templates -/
-
 /-- Plain mode, count 3: scalars `c₀, c₂` at lanes `a, a + 3`, the challenge at `a + 6`. -/
 def tplP3 (a S : Nat) : List LRow :=
   [ldRow a S, ldRow (a + 3) S, ldRow (a + 6) S,
    ⟨.lin 1 0, .E, [.cur 1, .prev 5]⟩,
    ⟨.muladd, .E, [.cur 1, .cur 2, .cur 3]⟩,
    ⟨.muladd, .E, [.cur 4, .cur 2, .cur 0]⟩]
-
 /-- Plain mode, count 4: scalars `c₀, c₂, c₃` at lanes `a, a + 3, a + 6`, the challenge at `a + 9`. -/
 def tplP4 (a S : Nat) : List LRow :=
   [ldRow a S, ldRow (a + 3) S, ldRow (a + 6) S, ldRow (a + 9) S,
@@ -65,7 +42,6 @@ def tplP4 (a S : Nat) : List LRow :=
    ⟨.muladd, .E, [.cur 2, .cur 4, .cur 1]⟩,
    ⟨.muladd, .E, [.cur 5, .cur 4, .prev 7]⟩,
    ⟨.muladd, .E, [.cur 6, .cur 3, .cur 0]⟩]
-
 /-- Equality mode, count 3: scalars `t₁, t₂` at lanes `a, a + 3`, the challenge at `a + 6`, the
 factor `e` at `E` cell `eb + es·j`. -/
 def tplQ3 (a S eb es : Nat) : List LRow :=
@@ -74,7 +50,6 @@ def tplQ3 (a S eb es : Nat) : List LRow :=
    ⟨.muladd, .E, [.abs ⟨.E, eb, [es]⟩, .cur 3, .prev 6]⟩,
    ⟨.muladd, .E, [.cur 1, .cur 2, .cur 0]⟩,
    ⟨.muladd, .E, [.cur 5, .cur 2, .cur 4]⟩]
-
 /-- Equality mode, count 5: scalars `t₁ … t₄` at lanes `a, a + 3, a + 6, a + 9`, the challenge at
 `a + 12`, the factor at `E` cell `eb + es·j`. -/
 def tplQ5 (a S eb es : Nat) : List LRow :=
@@ -87,31 +62,23 @@ def tplQ5 (a S eb es : Nat) : List LRow :=
    ⟨.muladd, .E, [.cur 9, .cur 4, .cur 1]⟩,
    ⟨.muladd, .E, [.cur 10, .cur 4, .cur 0]⟩,
    ⟨.muladd, .E, [.cur 11, .cur 4, .cur 8]⟩]
-
 theorem tplP4_allE (a S : Nat) : AllE (tplP4 a S) := by simp [AllE, tplP4, ldRow]
 theorem tplQ3_allE (a S eb es : Nat) : AllE (tplQ3 a S eb es) := by simp [AllE, tplQ3, ldRow]
 theorem tplQ5_allE (a S eb es : Nat) : AllE (tplQ5 a S eb es) := by simp [AllE, tplQ5, ldRow]
-
 /-! ## The law of one iteration -/
-
 /-- Round `i` read from memory: the factor, the `m` scalars in `K` cells `a + 3k + S·i`, the
 challenge in `a + 3m + S·i`. -/
 def memRnd (M : Mem) (a S m : Nat) (eqv : Nat → Option FE) (i : Nat) : Option FE × List FE × FE :=
   (eqv i, (List.range m).map (fun k => kE M (a + 3 * k + S * i)), kE M (a + 3 * m + S * i))
-
 /-- **One round's cells** at base `e` (round `i`): rows `0 … m` hold the round's scalars and
 challenge from the lanes, and the last row (`e + L − 1`) the next claim from the claim at `e − 1`. -/
 def LawR (M : Mem) (a S m L : Nat) (eqv : Nat → Option FE) (e i : Nat) : Prop :=
   (∀ k ≤ m, M.e (e + k) = kE M (a + 3 * k + S * i)) ∧
     M.e (e + (L - 1)) = rstep (M.e (e - 1)) (memRnd M a S m eqv i)
-
 theorem two_eq_zero_FE : (2 : FE) = 0 := CharTwo.two_eq_zero
-
 theorem kE_idx (M : Mem) {x y : Nat} (h : x = y) : kE M x = kE M y := by rw [h]
-
 section
 variable {c : Ctx} {M : Mem}
-
 theorem lawP4 (a S : Nat) (p : Ptr) (i₀ d : Nat) (hp : 1 ≤ p.e)
     (h : SegsHold c M p (loop [d] (tplP4 (a + S * i₀) S) p).2) (jf : Nat) (hjf : jf < 2 ^ d) :
     LawR M a S 3 8 (fun _ => none) (p.e + 8 * jf) (i₀ + jf) := by
@@ -153,7 +120,6 @@ theorem lawP4 (a S : Nat) (p : Ptr) (i₀ d : Nat) (hp : 1 ≤ p.e)
       show (8 : Nat) - 1 = 7 from rfl] at l0 l1 l2 l3 ⊢
     rw [← l0, ← l1, ← l2, ← l3, r7, r6, r5, r4]
     linear_combination (M.e (e + 2) * M.e (e + 3) ^ 2) * two_eq_zero_FE
-
 theorem lawQ3 (a S eb es : Nat) (eqv : Nat → Option FE) (p : Ptr) (i₀ d : Nat) (hp : 1 ≤ p.e)
     (h : SegsHold c M p (loop [d] (tplQ3 (a + S * i₀) S eb es) p).2)
     (heqv : ∀ jf < 2 ^ d, eqv (i₀ + jf) = some (M.e (eb + es * jf))) (jf : Nat) (hjf : jf < 2 ^ d) :
@@ -192,7 +158,6 @@ theorem lawQ3 (a S eb es : Nat) (eqv : Nat → Option FE) (p : Ptr) (i₀ d : Na
       show (7 : Nat) - 1 = 6 from rfl, heqv jf hjf] at l0 l1 l2 ⊢
     rw [← l0, ← l1, ← l2, r6, r5, r4, r3]
     ring
-
 theorem lawQ5 (a S eb es : Nat) (eqv : Nat → Option FE) (p : Ptr) (i₀ d : Nat) (hp : 1 ≤ p.e)
     (h : SegsHold c M p (loop [d] (tplQ5 (a + S * i₀) S eb es) p).2)
     (heqv : ∀ jf < 2 ^ d, eqv (i₀ + jf) = some (M.e (eb + es * jf))) (jf : Nat) (hjf : jf < 2 ^ d) :
@@ -241,11 +206,8 @@ theorem lawQ5 (a S eb es : Nat) (eqv : Nat → Option FE) (p : Ptr) (i₀ d : Na
       show (13 : Nat) - 1 = 12 from rfl, heqv jf hjf] at l0 l1 l2 l3 l4 ⊢
     rw [← l0, ← l1, ← l2, ← l3, ← l4, r12, r11, r10, r9, r8, r7, r6, r5]
     ring
-
 end
-
 /-! ## A run of rounds -/
-
 /-- **A run of sumcheck rounds**: a copy of the claim (the cell the first iteration's `prev`
 reads), then one loop per chunk (`runLoops`). The result is the run's last cell: the final claim. -/
 def scRunG (tplOf : Nat → List LRow) (ds : List Nat) (claim : Cell) : BM Cell := do
@@ -253,15 +215,12 @@ def scRunG (tplOf : Nat → List LRow) (ds : List Nat) (claim : Cell) : BM Cell 
   runLoops tplOf ds 0
   let q ← getPtr
   pure (ec (q.e - 1))
-
 theorem scRunG_out (tplOf : Nat → List LRow) (ds : List Nat) (claim : Cell) (p : Ptr) :
     (scRunG tplOf ds claim p).1 = ec (((p.adv (lin .E 0 0 claim claim p).2).adv
       (runLoops tplOf ds 0 (p.adv (lin .E 0 0 claim claim p).2)).2).e - 1) := rfl
-
 theorem scRunG_segs (tplOf : Nat → List LRow) (ds : List Nat) (claim : Cell) (p : Ptr) :
     (scRunG tplOf ds claim p).2 = (lin .E 0 0 claim claim p).2 ++
       ((runLoops tplOf ds 0 (p.adv (lin .E 0 0 claim claim p).2)).2 ++ ([] ++ [])) := rfl
-
 /-- **The run's cells.** With a law of one iteration for every chunk's loop: the result is the
 cell `p.e + L·n` and holds the fold of the rounds read from memory (`memRnd`), and round `i`'s
 scalars and challenge are the cells `p.e + 1 + L·i + k`, `k ≤ m`. -/
@@ -292,9 +251,7 @@ theorem scRunG_spec {c : Ctx} {M : Mem} (tplOf : Nat → List LRow) (L m a S : N
     exact h2
   rw [this]
   congr 1
-
 /-! ## `F`'s rounds are the rounds in memory -/
-
 /-- With the run's `K` cells holding the stream's lanes from the entry boundary `L₀` on, the rounds
 read from memory are the rounds `F` reads (`scRounds`). -/
 theorem memRnd_eq {M : Mem} (sig : ByteArray) (count : Nat) (L₀ n : Nat) (eqs : List (Option FE))
@@ -320,11 +277,9 @@ theorem memRnd_eq {M : Mem} (sig : ByteArray) (count : Nat) (L₀ n : Nat) (eqs 
   simp only [memRnd, msgAt, chAt, heq i hi', Prod.mk.injEq, true_and]
   refine ⟨List.map_congr_left fun k hk' => hk k (by have := List.mem_range.mp hk'; (clear * - this; omega)), ?_⟩
   exact hk _ le_rfl
-
 theorem getD_map_range {α : Type} (f : Nat → α) (d : α) {n i : Nat} (hi : i < n) :
     ((List.range n).map f).getD i d = f i := by
   rw [List.getD_eq_getElem _ _ (by simpa using hi)]; simp
-
 /-- **A run against `F`**: if the template's law holds and the `K` cells hold the lanes of the
 run's entries, the result is `F`'s `sumcheck` final claim and round `i`'s challenge cell is `F`'s
 challenge `i` (the cursor `s` at the entry boundary `8 L₀`). -/
@@ -348,30 +303,23 @@ theorem scRunG_eq {c : Ctx} {M : Mem} (count : Nat) (hc : 2 ≤ count) (tplOf : 
   refine ⟨h2, fun i hi => ?_⟩
   rw [h3 i hi _ le_rfl, List.map_map, getD_map_range _ _ hi]
   rfl
-
 /-! ## The four modes -/
-
 /-- Plain rounds, count 3 (the FS entries from lane `L₀` on). -/
 def scRunP3 (ds : List Nat) (L₀ : Nat) (claim : Cell) : BM Cell :=
   scRunG (fun i => tplP3 (L₀ + 5 + 15 * i) 15) ds claim
-
 /-- Plain rounds, count 4. -/
 def scRunP4 (ds : List Nat) (L₀ : Nat) (claim : Cell) : BM Cell :=
   scRunG (fun i => tplP4 (L₀ + 5 + 18 * i) 18) ds claim
-
 /-- Equality-mode rounds, count 3. The chunk starting at round `i₀` reads its factors from the
 `E` cells `ebOf i₀ + esOf i₀ · j` (a GKR point is pieces of challenge cells: `y ++ x`). -/
 def scRunQ3 (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim : Cell) : BM Cell :=
   scRunG (fun i => tplQ3 (L₀ + 5 + 15 * i) 15 (ebOf i) (esOf i)) ds claim
-
 /-- Equality-mode rounds, count 5. -/
 def scRunQ5 (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim : Cell) : BM Cell :=
   scRunG (fun i => tplQ5 (L₀ + 5 + 21 * i) 21 (ebOf i) (esOf i)) ds claim
-
 /-- The factor cells of an equality-mode run hold the point's coordinates. -/
 def PointCells (M : Mem) (ds : List Nat) (ebOf esOf : Nat → Nat) (point : List FE) : Prop :=
   ∀ i₀ d, (i₀, d) ∈ chunkStarts ds 0 → ∀ jf < 2 ^ d, M.e (ebOf i₀ + esOf i₀ * jf) = point.getD (i₀ + jf) 0
-
 theorem chunk_lt : ∀ (ds : List Nat) (i₀ i d : Nat), (i, d) ∈ chunkStarts ds i₀ →
     ∀ jf < 2 ^ d, i + jf < i₀ + nRounds ds
   | [], _, _, _, h => by simp [chunkStarts] at h
@@ -382,7 +330,6 @@ theorem chunk_lt : ∀ (ds : List Nat) (i₀ i d : Nat), (i, d) ∈ chunkStarts 
     · intro jf hjf
       have := chunk_lt ds (i₀ + 2 ^ d') i d h jf hjf
       simp only [nRounds, List.map_cons, List.sum_cons] at this ⊢; (clear * - this; omega)
-
 theorem pointCells_eqv {M : Mem} {ds : List Nat} {ebOf esOf : Nat → Nat} {point : List FE}
     (hn : point.length = nRounds ds) (hP : PointCells M ds ebOf esOf point) {i₀ d : Nat}
     (hm : (i₀, d) ∈ chunkStarts ds 0) :
@@ -393,10 +340,8 @@ theorem pointCells_eqv {M : Mem} {ds : List Nat} {ebOf esOf : Nat → Nat} {poin
   simp only
   rw [hP i₀ d hm jf hjf, List.getD_eq_getElem _ _ (by simp [hn, hlt]), List.getElem_map,
     List.getD_eq_getElem _ _ (by simp [hn, hlt])]
-
 section
 variable {c : Ctx} {M : Mem}
-
 /-- **Q_arith_eq, plain rounds of count 4** (the table sumcheck's). -/
 theorem scRunP4_eq (ds : List Nat) (L₀ : Nat) (claim : Cell) (p : Ptr)
     (h : SegsHold c M p (scRunP4 ds L₀ claim p).2) (sig : ByteArray) (s : RS) (hs : s.msg = 0)
@@ -409,7 +354,6 @@ theorem scRunP4_eq (ds : List Nat) (L₀ : Nat) (claim : Cell) (p : Ptr)
   scRunG_eq 4 (by decide) _ 8 L₀ (fun _ => none) (fun i => ⟨tplP4_allE _ _, rfl⟩) (by decide) ds
     (fun p i₀ d _ hp h jf hjf => lawP4 (L₀ + 5) 18 p i₀ d hp h jf hjf) claim p h sig s hs hent _
     (by simp) (fun i hi => by simp [List.getD_eq_getElem?_getD, hi]) hlanes
-
 /-- **Q_arith_eq, equality-mode rounds of count 3** (a GKR step of one level): round `i`'s factor
 is `point[i]` (`PointCells`). -/
 theorem scRunQ3_eq (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim : Cell) (p : Ptr)
@@ -425,7 +369,6 @@ theorem scRunQ3_eq (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim
     (fun i => ⟨tplQ3_allE _ _ _ _, rfl⟩) (by decide) ds
     (fun p i₀ d hm hp h jf hjf => lawQ3 (L₀ + 5) 15 _ _ _ p i₀ d hp h (pointCells_eqv hn hP hm) jf hjf)
     claim p h sig s hs hent _ (by simp [hn]) (fun _ _ => rfl) hlanes
-
 /-- **Q_arith_eq, equality-mode rounds of count 5** (a GKR step of two levels). -/
 theorem scRunQ5_eq (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim : Cell) (p : Ptr)
     (h : SegsHold c M p (scRunQ5 ds L₀ ebOf esOf claim p).2) (sig : ByteArray) (s : RS)
@@ -440,53 +383,32 @@ theorem scRunQ5_eq (ds : List Nat) (L₀ : Nat) (ebOf esOf : Nat → Nat) (claim
     (fun i => ⟨tplQ5_allE _ _ _ _, rfl⟩) (by decide) ds
     (fun p i₀ d hm hp h jf hjf => lawQ5 (L₀ + 5) 21 _ _ _ p i₀ d hp h (pointCells_eqv hn hP hm) jf hjf)
     claim p h sig s hs hent _ (by simp [hn]) (fun _ _ => rfl) hlanes
-
 end
-
 /-! ## Non-vacuity: the runs pass the program check (`segsOk`, hence `Program.wf`) -/
-
 end Lvm.Loop.Build.QB
 end
--- ===== end of `LvmQBusRound` =====
-
--- ===== merged from `LvmQBusCount` (GOLF module merge: `LvmQBusCount.lean` is now a stub importing `LvmQAsmArith2Bus`) =====
 section
--- New for lvm (WP-11b-QA2, H2): `countRoot ≠ 0` without an inverse operation. Searched leanerVM
--- `Protocol/Bus.lean` (`prod_countLeaves_ne_zero_iff`: the leaves' side, not the root check) and
--- FR (no nonzero gadget); the norm argument `x^(|E|−1) = 1` is Mathlib's
--- `FiniteField.pow_card_sub_one_eq_one` with `Lvm.FE.card_FE`.
-
 /-!
 # The count root is not zero (`F`: `require (countRoot != 0)`)
-
 LoopIR has no inverse. In `E = GF(2^192)`, `x^(2^192 − 1)` is `1` for `x ≠ 0` and `0` for `x = 0`,
 so `x ≠ 0` iff `x^(2^193 − 2) = (x^(2^192−1))² = 1`. The gadget `countNZ`:
-
 * two copies (`s₋₁ = x`, `P₋₁ = 1`), the cells the first iteration's `prev` reads;
 * `192 = 128 + 64` iterations of the template `s = prev(s)·prev(s) + z`, `P = prev(P)·s + z`
   (two loops of one template, contiguous: `runLoops … [7, 6]`), so `s_i = x^(2^(i+1))` and
   `P_i = x^(2^(i+2) − 2)`;
 * `t = P₁₉₁ + 1` and `assert0 t gate`.
-
 388 rows: 384 `E·E+E` (16 words), 3 `E` `lin` (12), one `assert0` (6): 6,186 words.
-
 Theorems: `countNZ_P` (the last product cell is `x^(2^193 − 2)`), `pow_norm_eq_one_iff`, and
 **`countNZ_spec`**: with the gate on, the assertion holds iff `F`'s `countRoot != 0` passes.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Loop.Build.QB
-
 open Lvm.Loop Lvm.QB
-
 /-- The squaring and running-product template (`z` a zero cell). -/
 def tplNorm (z : Cell) : List LRow :=
   [⟨.muladd, .E, [.prev 0, .prev 0, z.opd]⟩,
    ⟨.muladd, .E, [.prev 1, .cur 0, z.opd]⟩]
-
 theorem tplNorm_allE (z : Cell) : AllE (tplNorm z) := by simp [AllE, tplNorm]
-
 /-- **`x ≠ 0` without an inverse** (`gate · (x^(2^193 − 2) + 1) = 0`). -/
 def countNZ (z o gate x : Cell) : BM Unit := do
   let _ ← lin .E 0 0 x x
@@ -495,14 +417,11 @@ def countNZ (z o gate x : Cell) : BM Unit := do
   let q ← getPtr
   let t ← lin .E 0 1 (ec (q.e - 1)) (ec (q.e - 1))
   assert0 t gate
-
 /-- The law of one iteration at base `e`: `s = s₋² `, `P = P₋ · s`. -/
 def LawN (M : Mem) (e _i : Nat) : Prop :=
   M.e e = M.e (e - 2) * M.e (e - 2) ∧ M.e (e + 1) = M.e (e - 1) * M.e e
-
 section
 variable {c : Ctx} {M : Mem}
-
 theorem lawN {z : Cell} (hz : z.val M = 0) (p : Ptr) (d : Nat) (hp : 2 ≤ p.e)
     (h : SegsHold c M p (loop [d] (tplNorm z) p).2) (jf : Nat) (hjf : jf < 2 ^ d) :
     LawN M (p.e + 2 * jf) jf := by
@@ -518,7 +437,6 @@ theorem lawN {z : Cell} (hz : z.val M = 0) (p : Ptr) (d : Nat) (hp : 2 ≤ p.e)
   · rw [r0, show p.e - 2 + 2 * jf = p.e + 2 * jf - 2 by (clear * - hp; omega)]
   · rw [show p.e + 2 * jf + 1 = p.e + 1 + 2 * jf by (clear * -; omega), r1,
       show p.e + 1 - 2 + 2 * jf = p.e + 2 * jf - 1 by (clear * - hp; omega)]
-
 /-- The cells of the chain: `s_i = x^(2^(i+1))` at `e₀ + 2 + 2i`, `P_i = x^(2^(i+2) − 2)` at
 `e₀ + 3 + 2i`, from `s₋₁ = x` at `e₀` and `P₋₁ = 1` at `e₀ + 1`. -/
 theorem norm_chain (e₀ : Nat) (x : FE) (h0 : M.e e₀ = x) (h1 : M.e (e₀ + 1) = 1) (n : Nat)
@@ -552,7 +470,6 @@ theorem norm_chain (e₀ : Nat) (x : FE) (h0 : M.e e₀ = x) (h1 : M.e (e₀ + 1
       rw [show i + 1 + 2 = (i + 2) + 1 by (clear * -; omega), pow_succ]; ring
     rw [e1, e2]
     (clear * - h4 e1; omega)
-
 /-- `x^(2^193 − 2) = 1` iff `x ≠ 0` in `E` (`|E| = 2^192`). -/
 theorem pow_norm_eq_one_iff (x : FE) : x ^ (2 ^ 193 - 2) = 1 ↔ x ≠ 0 := by
   have hcard : Fintype.card FE = 2 ^ 192 := FE.card_FE
@@ -566,7 +483,6 @@ theorem pow_norm_eq_one_iff (x : FE) : x ^ (2 ^ 193 - 2) = 1 ↔ x ≠ 0 := by
     exact zero_ne_one h
   · intro hx
     rw [he, pow_mul, ← hcard, FiniteField.pow_card_sub_one_eq_one x hx, one_pow]
-
 /-- **The count root is not zero.** With `z = 0`, `o = 1` and the gate on, the gadget's
 assertion holds iff `F`'s check `countRoot != 0` passes (`countRoot` the value of `x`). -/
 theorem countNZ_spec {z o gate x : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (hg : gate.val M = 1)
@@ -596,7 +512,6 @@ theorem countNZ_spec {z o gate x : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (
   have hco := lin_spec ho'
   have ht := lin_spec h.1
   simp only [lin, rowRes, Cell.val, Ptr.at, ofK_zero, ofK_one, zero_mul, add_zero, Mem.rd] at hcx hco ht
-  -- the chain
   have hch := norm_chain (M := M) p.e (x.val M) hcx (by rw [hco]; exact ho) 192
     (fun i hi => by
       have := hlaw i (by simp [nRounds]; omega)
@@ -618,16 +533,11 @@ theorem countNZ_spec {z o gate x : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (
   rw [hA, hg, one_mul]
   show M.e (p.e + 1 + 1 + 2 * nRounds [7, 6]) = 0 ↔ _
   rw [ht, add_eq_zero_iff', pow_norm_eq_one_iff]
-
 end
-
 end Lvm.Loop.Build.QB
 end
--- ===== end of `LvmQBusCount` =====
-
 /-!
 # Phase 2: the bus GKR (`busPh`)
-
 * **`F` from a position** (`busPh_run`): `gkrLayers d` is the step list `gkrSteps d` (`1` first when
   `d` is odd, then steps of `2`; `gkrLayers_eq`); one step from position `Q` (`gkrStep_run`): the
   combiner at `Q + 40`, an equality-mode sumcheck from the entry boundary `Q + 72`, the children,
@@ -641,28 +551,21 @@ end
   (gate on), `F` keeps `ok`, ends at `busEnd`, and its outputs are the output cells' values, with
   `leafdec = [0]` and three tree values (so `busFinalR`'s flag holds).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Har
-
 open Lvm Lvm.Loop Lvm.Loop.Build DM
-
 /-! ## `F`'s GKR as a list of steps -/
-
 /-- The steps of `gkrLayers d`: `1` first when `d` is odd, then steps of `2`. -/
 def gkrSteps : Nat → List Nat
   | 0 => []
   | 1 => [1]
   | n + 2 => if n % 2 = 1 then 1 :: gkrSteps (n + 1) else 2 :: gkrSteps n
-
 /-- The steps in order. -/
 def runSteps : List Nat → GkrState → DM GkrState
   | [], s => pure s
   | k :: ks, s => do
     let s ← gkrStep k s
     runSteps ks s
-
 theorem gkrLayers_eq : ∀ (d : Nat) (st : GkrState), gkrLayers d st = runSteps (gkrSteps d) st
   | 0, _ => rfl
   | 1, st => by
@@ -674,7 +577,6 @@ theorem gkrLayers_eq : ∀ (d : Nat) (st : GkrState), gkrLayers d st = runSteps 
       exact congrArg _ (funext fun s => gkrLayers_eq (n + 1) s)
     · simp only [gkrLayers, gkrSteps, h, ite_false, runSteps]
       exact congrArg _ (funext fun s => gkrLayers_eq n s)
-
 theorem gkrSteps_mem : ∀ (d : Nat), ∀ k ∈ gkrSteps d, k = 1 ∨ k = 2
   | 0 => by simp [gkrSteps]
   | 1 => by simp [gkrSteps]
@@ -688,25 +590,18 @@ theorem gkrSteps_mem : ∀ (d : Nat), ∀ k ∈ gkrSteps d, k = 1 ∨ k = 2
       rintro k (rfl | hk)
       · right; rfl
       · exact gkrSteps_mem n k hk
-
 /-! ## One step from a position -/
-
 /-- The bytes of one round of a step of `st` levels (`count − 1 = 2^st` scalars). -/
 def rndB (st : Nat) : Nat := 72 + 24 * 2 ^ st
-
 /-- Where a step's children start: after the combiner and `n` rounds. -/
 def chB (st n Q : Nat) : Nat := Q + 72 + rndB st * n
-
 /-- The position after a step of `st` levels on a point of `n` coordinates, from position `Q`. -/
 def stepEnd (st n Q : Nat) : Nat := chB st n Q + 72 * 2 ^ st + 72 * st
-
 /-- The children `F` reads at `B`. -/
 def childrenAt (v : Nat → FE) (st B : Nat) : List (List FE) :=
   (List.range 3).map fun k => Q1.scalarsAt v (B + 40 + 24 * (2 ^ st * k)) (2 ^ st)
-
 theorem require_run (c : Bool) (sig : ByteArray) (s : RS) :
     require c sig s = ((), { s with ok := c && s.ok }) := rfl
-
 /-- **One GKR step from position `Q`** (any `msg`). -/
 theorem gkrStep_run (sig : ByteArray) (st : Nat) (hst : 1 ≤ st) (vals pt : List FE) (s : RS) :
     gkrStep st ⟨vals, pt⟩ sig s =
@@ -731,17 +626,13 @@ theorem gkrStep_run (sig : ByteArray) (st : Nat) (hst : 1 ≤ st) (vals pt : Lis
   generalize pos s + 72 + (72 + 24 * 2 ^ st) * pt.length = B
   generalize 2 ^ st = N
   ring_nf
-
 /-! ## Soundness specs of gadgets -/
-
 /-- **A gadget's soundness spec**: wherever its rows hold and its assertions hold, `Φ` of its
 output (the frame form of QL's specs, soundness direction only). -/
 def SoundG {α : Type} (c : Ctx) (M : Mem) (g : BM α) (Φ : α → Prop) : Prop :=
   ∀ p, SegsHold c M p (g p).2 → SegsAssert M p (g p).2 → Φ (g p).1
-
 section
 variable {c : Ctx} {M : Mem}
-
 theorem soundG_bind {α β : Type} {m : BM α} {f : α → BM β} {Φ : α → Prop} {Ψ : β → Prop}
     (hm : SoundG c M m Φ) (hf : ∀ x, Φ x → SoundG c M (f x) Ψ) : SoundG c M (m >>= f) Ψ := by
   intro p hH hA
@@ -749,26 +640,18 @@ theorem soundG_bind {α β : Type} {m : BM α} {f : α → BM β} {Φ : α → P
   rw [assert_bind] at hA
   rw [bind_apply]
   exact hf _ (hm p hH.1 hA.1) _ hH.2 hA.2
-
 theorem soundG_pure {α : Type} {x : α} {Φ : α → Prop} (h : Φ x) : SoundG c M (pure x) Φ :=
   fun _ _ _ => h
-
 theorem soundG_mono {α : Type} {g : BM α} {Φ Ψ : α → Prop} (h : SoundG c M g Φ)
     (hΦ : ∀ x, Φ x → Ψ x) : SoundG c M g Ψ := fun p hH hA => hΦ _ (h p hH hA)
-
 theorem soundG_aspec {α : Type} {g : BM α} {P : α → Prop} {A : Prop} (h : QB.ASpec c M g P A) :
     SoundG c M g (fun x => P x ∧ A) := fun p hH hA => ⟨(h p hH).1, (h p hH).2.mp hA⟩
-
 theorem soundG_ok {α : Type} {g : BM α} {Φ : α → Prop} (h : SoundG c M g Φ) {p : Ptr}
     (hok : Lvm.QSig.Ok c M g p) : Φ (g p).1 := h p hok.1 hok.2
-
 end
-
 /-! ## Loads from the stream -/
-
 /-- The `E` scalar in stream lanes `a, a + 1, a + 2` (`F`'s scalar at byte `8a`). -/
 def ldE (a : Nat) : BM Cell := loadE (kc a) (kc (a + 1)) (kc (a + 2))
-
 /-- `n` scalars at lanes `a + st·i`, in consecutive `E` cells. -/
 def ldEs (a st : Nat) : Nat → BM (List Cell)
   | 0 => pure []
@@ -776,32 +659,25 @@ def ldEs (a st : Nat) : Nat → BM (List Cell)
     let x ← ldE a
     let xs ← ldEs (a + st) st n
     pure (x :: xs)
-
 /-- `ldEs` with the first cell's index. -/
 def ldEsP (a st n : Nat) : BM (Nat × List Cell) := do
   let q ← getPtr
   let xs ← ldEs a st n
   pure (q.e, xs)
-
 theorem ldE_apply (a : Nat) (p : Ptr) : (ldE a p).1 = ec p.e := rfl
-
 theorem ldE_adv (a : Nat) (p : Ptr) : p.adv (ldE a p).2 = ⟨p.k, p.e + 1⟩ := by
   simp [ldE, loadE, rowRes, Ptr.adv, segsW, Seg.w, Row.w, Row.writes]
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem ldE_val (hS : Q1.Streamed M sig T) {a : Nat} (ha : a + 2 < T) {p : Ptr}
     (h : SegsHold c M p (ldE a p).2) : M.e p.e = feAt sig (8 * a) := by
   have := loadE_spec h
   rw [← Q1.load_feAt hS ha]
   exact this
-
 theorem ldE_sound (hS : Q1.Streamed M sig T) {a : Nat} (ha : a + 2 < T) :
     SoundG c M (ldE a) fun x => x.val M = feAt sig (8 * a) := fun p hH _ => by
   show M.e p.e = _
   exact ldE_val hS ha hH
-
 theorem ldEs_sound_at (hS : Q1.Streamed M sig T) (st : Nat) : ∀ (n a : Nat) (p : Ptr),
     (∀ i < n, a + st * i + 2 < T) → SegsHold c M p (ldEs a st n p).2 →
       (ldEs a st n p).1 = (List.range n).map (fun i => ec (p.e + i)) ∧
@@ -833,7 +709,6 @@ theorem ldEs_sound_at (hS : Q1.Streamed M sig T) (st : Nat) : ∀ (n a : Nat) (p
         exact this
     · rw [hseg, List.append_nil, Ptr.adv_append, ldE_adv, ih3]
       simp only [Ptr.mk.injEq, true_and]; omega
-
 /-- **Loads**: consecutive `E` cells holding `F`'s scalars at bytes `8(a + st·i)`. -/
 theorem ldEsP_sound (hS : Q1.Streamed M sig T) (a st n : Nat) (ha : ∀ i < n, a + st * i + 2 < T) :
     SoundG c M (ldEsP a st n) fun r =>
@@ -843,18 +718,14 @@ theorem ldEsP_sound (hS : Q1.Streamed M sig T) (a st n : Nat) (ha : ∀ i < n, a
       List.append_nil] at hH ⊢
     obtain ⟨h1, h2, -⟩ := ldEs_sound_at hS st n a p ha hH
     exact ⟨h1, h2⟩
-
 theorem ldEs_sound (hS : Q1.Streamed M sig T) (a st n : Nat) (ha : ∀ i < n, a + st * i + 2 < T) :
     SoundG c M (ldEs a st n) fun xs =>
       vs M xs = (List.range n).map (fun i => feAt sig (8 * (a + st * i))) := fun p hH _ => by
   obtain ⟨h1, h2, -⟩ := ldEs_sound_at hS st n a p ha hH
   rw [h1, vs, List.map_map]
   exact List.map_congr_left fun i hi => by simpa using h2 i (List.mem_range.mp hi)
-
 end
-
 /-! ## The GKR point as cells -/
-
 /-- **A GKR point as cells**: `ny` consecutive cells from `yb` (a step's new challenges), then `nx`
 cells at stride `L` from `xb` (the step's sumcheck challenge cells). -/
 structure PD where
@@ -868,28 +739,19 @@ structure PD where
   L : Nat
   /-- The sumcheck challenges. -/
   nx : Nat
-
 namespace PD
-
 variable (d : PD)
-
 /-- The coordinates. -/
 def len : Nat := d.ny + d.nx
-
 /-- Coordinate `i`'s cell. -/
 def eb (i : Nat) : Nat := if i < d.ny then d.yb + i else d.xb + d.L * (i - d.ny)
-
 /-- The stride of a chunk of rounds starting at coordinate `i`. -/
 def es (i : Nat) : Nat := if i < d.ny then 1 else d.L
-
 /-- The cells. -/
 def cells : List Cell := (List.range d.len).map fun i => ec (d.eb i)
-
 /-- Chunks of rounds that do not straddle the two pieces. -/
 def ds : List Nat := binParts d.ny ++ binParts d.nx
-
 end PD
-
 theorem chunkStarts_append : ∀ (A B : List Nat) (i₀ : Nat),
     QB.chunkStarts (A ++ B) i₀ = QB.chunkStarts A i₀ ++ QB.chunkStarts B (i₀ + QB.nRounds A)
   | [], B, i₀ => by simp [QB.chunkStarts, QB.nRounds]
@@ -898,7 +760,6 @@ theorem chunkStarts_append : ∀ (A B : List Nat) (i₀ : Nat),
       List.sum_cons, List.cons_append]
     congr 3
     omega
-
 theorem chunk_ge : ∀ (ds : List Nat) (i₀ i k : Nat), (i, k) ∈ QB.chunkStarts ds i₀ → i₀ ≤ i
   | [], _, _, _, h => by simp [QB.chunkStarts] at h
   | d' :: ds, i₀, i, k, h => by
@@ -909,20 +770,15 @@ theorem chunk_ge : ∀ (ds : List Nat) (i₀ i k : Nat), (i, k) ∈ QB.chunkStar
       have := Nat.zero_le (2 ^ d')
       generalize 2 ^ d' = m at *
       omega
-
 theorem nRounds_binParts (n : Nat) : QB.nRounds (binParts n) = n := binParts_sum n
-
 theorem PD.nRounds_ds (d : PD) : QB.nRounds d.ds = d.len := by
   simp only [PD.ds, PD.len, QB.nRounds, List.map_append, List.sum_append]
   rw [binParts_sum, binParts_sum]
-
 theorem PD.length_cells (M : Mem) (d : PD) : (vs M d.cells).length = d.len := by
   simp [vs, PD.cells]
-
 theorem PD.getD_cells (M : Mem) (d : PD) {i : Nat} (hi : i < d.len) :
     (vs M d.cells).getD i 0 = M.e (d.eb i) := by
   simp [vs, PD.cells, List.getD_eq_getElem?_getD, hi]
-
 theorem pointCells_pd (M : Mem) (d : PD) : QB.PointCells M d.ds d.eb d.es (vs M d.cells) := by
   intro i₀ k hm jf hjf
   have hlt := QB.chunk_lt d.ds 0 i₀ k hm jf hjf
@@ -939,31 +795,24 @@ theorem pointCells_pd (M : Mem) (d : PD) : QB.PointCells M d.ds d.eb d.es (vs M 
     rw [nRounds_binParts, Nat.zero_add] at h0
     simp only [PD.eb, PD.es, if_neg (show ¬ i₀ < d.ny by (clear * - h0; omega)), if_neg (show ¬ i₀ + jf < d.ny by (clear * - h0; omega))]
     rw [show i₀ + jf - d.ny = (i₀ - d.ny) + jf by (clear * - h0; omega), Nat.mul_add, Nat.add_assoc]
-
 /-! ## A step's rounds -/
-
 /-- The equality-mode rounds of a step of `st` levels on the point `d` (none when `d` is empty). -/
 def runG (st L₀ : Nat) (d : PD) (c0 : Cell) : BM Cell :=
   if d.len = 0 then pure c0
   else if st = 1 then QB.scRunQ3 d.ds L₀ d.eb d.es c0 else QB.scRunQ5 d.ds L₀ d.eb d.es c0
-
 /-- The rounds, with the cell of the first challenge (round `i`'s at `+ stL st · i`). -/
 def runP (st L₀ : Nat) (d : PD) (c0 : Cell) : BM (Cell × Nat) := do
   let q ← getPtr
   let fin ← runG st L₀ d c0
   pure (fin, q.e + 1 + 2 ^ st)
-
 /-- The round template's width (`tplQ3`, `tplQ5`). -/
 def stL (st : Nat) : Nat := if st = 1 then 7 else 13
-
 theorem sumcheck_len (claim : FE) (count : Nat) (hc : 2 ≤ count) (eqs : List (Option FE))
     (sig : ByteArray) (s : RS) (hs : s.msg = 0) : (sumcheck claim count eqs sig s).1.1.length = eqs.length := by
   rw [QB.sumcheck_run count hc sig eqs claim s hs]
   simp [QB.scRounds]
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem runP_sound (hS : Q1.Streamed M sig T) {st L₀ : Nat} (hst : st = 1 ∨ st = 2) (d : PD)
     (c0 : Cell) (hT : L₀ + (9 + 3 * 2 ^ st) * d.len ≤ T) :
     SoundG c M (runP st L₀ d c0) fun r => ∀ s : RS, s.msg = 0 → s.ent = 8 * L₀ →
@@ -1000,11 +849,8 @@ theorem runP_sound (hS : Q1.Streamed M sig T) {st L₀ : Nat} (hst : st = 1 ∨ 
       refine ⟨this.1, fun i hi => ?_⟩
       rw [← this.2 i hi]
       simp only [stL, show ¬ (2 = 1) from by decide, ite_false]; congr 1; norm_num; (clear * -; omega)
-
 end
-
 /-! ## A GKR step -/
-
 /-- **One GKR step** of `st` levels from position `Q`: the combiner `γ`, the claim
 `polyEval values γ` (`hornerG`), the equality-mode rounds, the children, the next challenges, the
 finals (`gkrFinals`: products, the gated check, the children's values at the challenges). The next
@@ -1019,12 +865,9 @@ def stepG (z o g : Cell) (st Q : Nat) (vals : List Cell) (d : PD) : BM (List Cel
   let y ← ldEsP ((chB st d.len Q + 72 * 2 ^ st + 40) / 8) 9 st
   let out ← QB.gkrFinals z o g γ r.1 c₀ c₁ c₂ y.2
   pure (out, ⟨y.1, st, r.2, stL st, d.len⟩)
-
 theorem vals_eq_vs (M : Mem) (l : List Cell) : QB.vals M l = vs M l := rfl
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem stepG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0) (ho : o.val M = 1)
     (hg : g.val M = 1) {st Q : Nat} (hst : st = 1 ∨ st = 2) (hQ : Q % 8 = 0) (vals : List Cell)
     (d : PD) (hT : stepEnd st d.len Q ≤ 8 * T) :
@@ -1125,46 +968,35 @@ theorem stepG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0)
         simp only [PD.eb, hi1, if_false]
         rw [hr2 _ (by (clear * - hsl hi hi1; omega)), List.getD_eq_getElem _ 0 (by rw [hsl]; (clear * - hsl hi hi1; omega))]
         congr 1; simp [vs, hy.1]
-
 end
-
 /-! ## The GKR layers -/
-
 /-- **The GKR's steps** from position `Q`. -/
 def layersG (z o g : Cell) : List Nat → Nat → List Cell → PD → BM (List Cell × PD)
   | [], _, vals, d => pure (vals, d)
   | st :: sts, Q, vals, d => do
     let r ← stepG z o g st Q vals d
     layersG z o g sts (stepEnd st d.len Q) r.1 r.2
-
 /-- The position after the steps `sts` from position `Q` on a point of `n` coordinates. -/
 def layersEnd : List Nat → Nat → Nat → Nat
   | [], _, Q => Q
   | st :: sts, n, Q => layersEnd sts (st + n) (stepEnd st n Q)
-
 theorem le_stepEnd (st n Q : Nat) : Q ≤ stepEnd st n Q := by simp only [stepEnd, chB]; omega
-
 theorem le_layersEnd : ∀ (sts : List Nat) (n Q : Nat), Q ≤ layersEnd sts n Q
   | [], _, _ => le_rfl
   | st :: sts, n, Q => (le_stepEnd st n Q).trans (le_layersEnd sts _ _)
-
 theorem stepEnd_mod (st n Q : Nat) (hQ : Q % 8 = 0) : stepEnd st n Q % 8 = 0 := by
   have : stepEnd st n Q = Q + 8 * (9 + (9 + 3 * 2 ^ st) * n + 9 * 2 ^ st + 9 * st) := by
     simp only [stepEnd, chB, rndB]; ring
   rw [this]; (clear * - hQ; omega)
-
 theorem gkrStep_len (sig : ByteArray) (st : Nat) (hst : 1 ≤ st) (x : GkrState) (s : RS) :
     (gkrStep st x sig s).1.values.length = 3 := by
   rcases x with ⟨vals, pt⟩
   rw [gkrStep_run sig st hst]
   simp [childrenAt]
-
 theorem runSteps_cons (st : Nat) (sts : List Nat) (x : GkrState) (sig : ByteArray) (s : RS) :
     runSteps (st :: sts) x sig s = runSteps sts (gkrStep st x sig s).1 sig (gkrStep st x sig s).2 := rfl
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem layersG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0)
     (ho : o.val M = 1) (hg : g.val M = 1) : ∀ (sts : List Nat) (Q : Nat) (vals : List Cell) (d : PD),
     (∀ st ∈ sts, st = 1 ∨ st = 2) → Q % 8 = 0 → layersEnd sts d.len Q ≤ 8 * T → vals.length = 3 →
@@ -1197,11 +1029,8 @@ theorem layersG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 
       have := hout ⟨stepEnd st d.len Q, 0, true⟩ (by simp [pos]) rfl
       rw [h4] at this
       exact this
-
 end
-
 /-! ## The bus phase -/
-
 /-- The bus phase's output cells. -/
 structure BusC where
   /-- The batching challenges `α`. -/
@@ -1214,13 +1043,10 @@ structure BusC where
   pt : List Cell
   /-- The three trees' values at the point. -/
   vals : List Cell
-
 /-- The position of the GKR's two root scalars (after `α`, `β`). -/
 def busP1 (P : Nat) : Nat := P + 72 * (busBits + 1)
-
 /-- The position after the bus phase. -/
 def busEnd (p : Params) (P : Nat) : Nat := layersEnd (gkrSteps p.busDepth) 0 (busP1 P + 48) + 24
-
 /-- **Phase 2's gadget** from position `P`. -/
 def busG (p : Params) (z o g : Cell) (P : Nat) : BM BusC := do
   let al ← ldEs ((P + 40) / 8) 9 busBits
@@ -1232,26 +1058,20 @@ def busG (p : Params) (z o g : Cell) (P : Nat) : BM BusC := do
   let ld ← ldE ((busEnd p P + 16) / 8)
   assert0 ld g
   pure ⟨al, be, cnt, r.2.cells, r.1⟩
-
 /-- What phase 2 hands on: `F`'s outputs are the cells' values; one leaf-decomposition scalar,
 zero; three tree values. -/
 def BusR (M : Mem) (res : List FE × FE × FE × List FE × List FE × List FE) (out : BusC) : Prop :=
   res.1 = vs M out.al ∧ res.2.1 = out.be.val M ∧ res.2.2.1 = out.cnt.val M ∧
     res.2.2.2.1 = vs M out.pt ∧ res.2.2.2.2.1 = vs M out.vals ∧ res.2.2.2.2.2 = [0] ∧
     res.2.2.2.2.1.length = 3
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem countNZ_sound {z o g x : Cell} (hz : z.val M = 0) (ho : o.val M = 1) (hg : g.val M = 1) :
     SoundG c M (QB.countNZ z o g x) fun _ => (x.val M != 0) = true :=
   fun p hH hA => (QB.countNZ_spec hz ho hg p hH).mp hA
-
 theorem assert0_sound (a g : Cell) : SoundG c M (assert0 a g) fun _ => g.val M * a.val M = 0 :=
   soundG_mono (soundG_aspec (QB.aspec_assert0 a g)) fun _ h => h.2
-
 end
-
 /-- **`F`'s bus phase from position `pos s`**. -/
 theorem busPh_run (p : Params) (sig : ByteArray) (s : RS) :
     busPh p sig s =
@@ -1266,10 +1086,8 @@ theorem busPh_run (p : Params) (sig : ByteArray) (s : RS) :
   simp only [busPh, verifyGkrGrandProducts, Q1.bind_run, Q1.samples_run sig busBits s (by decide),
     Q1.sampleE_run, Q1.readE_run, gkrLayers_eq, require_run, Q1.readEs_run, Q1.pure_run]
   simp only [Q1.samplesAt, busP1, pos, busBits]
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 theorem busG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0) (ho : o.val M = 1)
     (hg : g.val M = 1) (p : Params) (hl : p.leafdecReads = 1) {P : Nat} (hP : P % 8 = 0)
     (hT : busEnd p P + 40 ≤ 8 * T) :
@@ -1327,14 +1145,10 @@ theorem busG_sound (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0) 
   · rw [hbe]; exact congrArg (feAt sig) (by simp only [busBits]; (clear * - hP hP1 e40; omega))
   · rw [hcnt, e64]
   · simp [Q1.scalarsAt, hld0]
-
 end
-
 /-! ## The headline -/
-
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
-
 /-- **Phase 2 replayed** (soundness direction): wherever `busG`'s rows hold and assert (gate on),
 `F`'s bus phase from any state at position `P` with `ok` keeps `ok`, ends at `busEnd p P`, and its
 outputs are the output cells' values, with `leafdec = [0]` and three tree values. -/
@@ -1343,11 +1157,8 @@ theorem busG_replays (hS : Q1.Streamed M sig T) {z o g : Cell} (hz : z.val M = 0
     (hP : P % 8 = 0) (hT : busEnd p P + 40 ≤ 8 * T) (ptr : Ptr) :
     Replays c M sig (busPh p) (busG p z o g P) ptr P (busEnd p P) (BusR M) :=
   fun hok s hs hsok => soundG_ok (busG_sound hS hz ho hg p hl hP hT) hok s hs hsok
-
 end
-
 /-- Phase 2's start: after `q₀`, the seed and the cap skip (M′, lvm2 roll 11 `S2GM`: `C_main`'s cap alone). -/
 def busPos (p : Params) : Nat :=
   RS.start.ent + nodeBytes * 2 ^ (p.level ⟨.main, 0⟩).cap
-
 end Lvm.Har

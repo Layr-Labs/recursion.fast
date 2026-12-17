@@ -1,15 +1,6 @@
--- adapted from rf-k/submissions/flock-recursive/lean/FRXFwd.lean@8bff272b (section G6_FRXBfly:
--- alphaBody_sem … bflyIR_sem).
--- New for lvm (WP-13b); namespace `FR.X` → `Lvm.X`. Re-targeted from FR's two-word `F` to lvm's
--- one-word `K = BF64` (`ldF_sem`/`stF_sem` → `load_sem`/`store_sem`, `rdF_eq` → `rdK_eq`, element
--- stride 2 → 1, table row stride 40 → 15, 20 bits → 15).
 import LvmXNtt
-
--- (GOLF2: 10 declarations that `certified` does not use moved verbatim to `LvmXSComputesOff`, outside its import closure.)
-
 /-!
 # The inverse additive NTT on the machine: the semantics
-
 * **`alphaIR_sem`**: `α = Σ_{i<15} [bit_i(base)] T(i)`, i.e. `wAt ptK 15 l base` on the table row
   of level `l` (`alphaIR_wAt`).
 * `arith_sem`, `pairPs_sem`, **`pairBody_sem`**: one butterfly; **`levelIR_sem`**: one level
@@ -18,43 +9,30 @@ import LvmXNtt
   program leaves `bflyRun ptK 15 0 ℓ Y` in the row and keeps the heap outside it;
   `bflyIR_coeffs`: that is `coeffsAt ptK 15 ℓ 0 Y`, the novel-basis coefficients of the values.
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset Lvm.Nb
-
 attribute [local irreducible] entryK storeM
-
 /-! ## One-word helpers -/
-
 theorem rdK_eq {M M' : Mem} {a b : ℕ} (h : rd M a = rd M' b) : rdK M a = rdK M' b := by
   rw [rdK, rdK, h]
-
 theorem rdK_decS {c a : ℕ} (s : St) (h0 : c ≠ a) : rdK (decS c s).M a = rdK s.M a :=
   rdK_eq (rd_decS h0 s)
-
 theorem addK_frame (I : Array Word) (s : St) {d a b i : ℕ} (h : i ≠ d) :
     rd (semXIR I (addK d a b) s).M i = rd s.M i := xorC_frame d a b h s.M
-
 theorem mulK_frame (I : Array Word) (s : St) {d a b i : ℕ} (h0 : 9 ≤ i) (h1 : i ≠ d) :
     rd (semXIR I (mulK d a b) s).M i = rd s.M i := by
   rw [mulK, sem_blk]; exact mulKC_frame _ _ _ (.inr h0) h1 _
-
 /-- Masked accumulation of a `K` element. -/
 theorem wK_acc (a g : Word) (p : Prop) [Decidable p] :
     wK (a ^^^ (if p then g else 0)) = wK a + if p then wK g else 0 := by
   by_cases h : p
   · simp only [if_pos h]; rfl
   · simp only [if_neg h, add_zero, xor_zero']
-
 /-! ## `α` -/
-
 /-! ## One butterfly on the machine -/
-
 theorem lo_arithIR : Lo arithIR := by
   simp +decide only [arithIR, addK, Lo, Prim.dst, fU, fW, fH, fT, fN, mulK_lo_iff,
     List.mem_cons, List.mem_nil_iff, forall_eq, or_false, and_true]
-
 /-- **The arithmetic**: `fN := U + α (W + U)`, `fH := W + U` for the heap elements `U` at `a`
 and `W` at `b`, `α` in `fAl`. -/
 theorem arith_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b : ℕ}
@@ -98,7 +76,6 @@ theorem arith_sem (I : Array Word) (s : St) (hM : Inv s.M) {a b : ℕ}
   refine ⟨?_, ?_⟩
   · rw [h5, h4, hu4, hal3, h3, hw2, hu2]
   · rw [← hh4]; exact rdK_eq (addK_frame I s4 (by decide))
-
 /-- **The pair's addresses.** -/
 theorem pairPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {A l q : ℕ} (hq : q < 2 ^ 64)
     (hP : 2 ^ l < 2 ^ 64) (hQ : rd s.M rQ = toWord q) (hP2 : rd s.M rP2 = toWord (2 ^ l))
@@ -115,7 +92,5 @@ theorem pairPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {A l q : ℕ} (hq : 
     [rd_set_self, rd_set_ne] <;>
   simp only [hQ, hP2, hA0, divu_toWord hq hP, remu_toWord hq hP, add_toWord, mul_toWord, e]
   all_goals first | rfl | (congr 1; simp only [hiP, loP]; ring)
-
 /-! ## A level, and the iteration -/
-
 end Lvm.X

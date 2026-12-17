@@ -1,34 +1,19 @@
--- WP-13b: the agreement phase of the `C_rec` decoder (BLUEPRINT §6.2 step 5).
--- adapted from rf-k/submissions/flock-recursive/lean/FRXAgree.lean@8bff272b (`appendIR`, `scanBody`,
--- `scanIR`, `scanBody_sem`, `scanIR_sem`, `scanL_succ`: the append, the per-position step and the scan
--- loop, with FR's flag test replaced by lvm's fold-and-compare); the fold (`macC`, `laneBody`,
--- `foldIR`) and the comparison (`testIR`) are new.
 import LvmXDec
 import LvmXLoop
-
--- (GOLF2: 6 declarations that `certified` does not use moved verbatim to `LvmNodeSoundCircOff`, outside its import closure.)
-
 /-!
 # The agreement set on the machine: the fold, the comparison with `Enc₀(f₁)`, the list
-
 * `agreeIR wB qB eB agB`: for every position `q < 2^15`, the fold's three coordinates
   `Σ_{l<64} eq_c(l)·wd(q, 63 − l)` (`foldC`), compared with the three coordinates of `Enc₀(f₁)[q]`
   at `eB + c·2^15 + q`; the position is appended to the list at `agB` when all three agree
   (`agreeIR_sem`: the count is `|agreeW|` and the list is `agreeW`).
 * `agreeW_eq_agreeL`: with the table of `eq(α, ·)` and `Enc₀(f₁)`'s coordinates, `agreeW` is the
   pure decoder's `agreeL` (`mkE` is injective).
-
 The table of `eq(α, l)`'s coordinates (`qB + 3l + c`) is `LvmXEqT`'s. Registers `188 … 205`.
 -/
-
 namespace Lvm.X
-
 open RecursionFast Finset Lvm.Nb CompPoly.Extension BF64
-
 attribute [local irreducible] entryK storeM
-
 /-! ## Registers -/
-
 /-- The position `q`. -/ def gQ : ℕ := 188
 /-- The word pointer. -/ def gPw : ℕ := 189
 /-- The table pointer. -/ def gPe : ℕ := 190
@@ -47,26 +32,20 @@ attribute [local irreducible] entryK storeM
 /-- Its count. -/ def gN1 : ℕ := 203
 /-- The inner loop's counter. -/ def gC2 : ℕ := 204
 /-- Its count. -/ def gN2 : ℕ := 205
-
 /-! ## The fold at a position -/
-
 /-- One coordinate's multiply-accumulate: `gE := M[gPe]`, `a ^= gE · gV`, `gPe += 1`. -/
 def macC (a : ℕ) : XIR :=
   .seq (.load gE gPe) (.blk (mulKC gT gE gV ++ [.op .xor a a gT, .op .add gPe gPe cOne]))
-
 /-- One lane: `gV := M[gPw]`, `gPw −= 1`, the three coordinates. -/
 def laneBody : XIR :=
   .seq (.load gV gPw) (.seq (.blk [.op .sub gPw gPw cOne]) (.seq (macC gA0) (.seq (macC gA1)
     (macC gA2))))
-
 /-- **The fold at the position `gQ`**: `gA_c := Σ_{l<64} eq_c(l) · wd(q, 63 − l)`. -/
 def foldIR (wB qB : ℕ) : XIR :=
   .seq (.blk [.const gA0 0, .const gA1 0, .const gA2 0, .const gK 64, .op .mul gPw gQ gK,
       .const gK (toWord (wB + 63)), .op .add gPw gPw gK, .const gPe (toWord qB), .const gN2 64])
     (.loopK gC2 gN2 64 laneBody)
-
 /-! ## The comparison, the append, the scan -/
-
 /-- **The comparison** with `Enc₀(f₁)[q]`'s coordinates at `eB + c·2^15 + q`:
 `gZ := [all three equal]`. -/
 def testIR (eB : ℕ) : XIR :=
@@ -74,62 +53,47 @@ def testIR (eB : ℕ) : XIR :=
     (.seq (.blk [.op .eq gZ gE gA0, .const gK (toWord (2 ^ 15)), .op .add gX gX gK])
       (.seq (.load gE gX) (.seq (.blk [.op .eq gZ2 gE gA1, .op .and gZ gZ gZ2, .op .add gX gX gK])
         (.seq (.load gE gX) (.blk [.op .eq gZ2 gE gA2, .op .and gZ gZ gZ2]))))))
-
 /-- The listing step: `M[agB + cnt] := q`, `cnt += 1`. -/
 def appendIR (agB : ℕ) : XIR :=
   .seq (.blk [.const gK (toWord agB), .op .add gX gCnt gK])
     (.seq (.store gX gQ) (.blk [.op .add gCnt gCnt cOne]))
-
 /-- **One position**: the fold, the comparison, the append, `q += 1`. -/
 def posBody (wB qB eB agB : ℕ) : XIR :=
   .seq (foldIR wB qB) (.seq (testIR eB) (.seq (.ite gZ (appendIR agB) (.blk []))
     (.blk [.op .add gQ gQ cOne])))
-
 /-- **The agreement scan** over the positions `q < 2^15`. -/
 def agreeIR (wB qB eB agB : ℕ) : XIR :=
   .seq (.blk [.const gQ 0, .const gCnt 0, .const gN1 (toWord (2 ^ 15))])
     (.loopK gC1 gN1 (toWord (2 ^ 15)) (posBody wB qB eB agB))
-
 /-! ## Well formed, no tape loop, no output, cost -/
-
 theorem wf_agreeIR (wB qB eB agB : ℕ) : WF (agreeIR wB qB eB agB) := by
   simp +decide [agreeIR, posBody, foldIR, laneBody, macC, testIR, appendIR, mulKC, redC, WF,
     Writes, Prim.dst, gQ, gPw, gPe, gA0, gA1, gA2, gV, gE, gT, gX, gZ, gZ2, gCnt, gK, gC1, gN1,
     gC2, gN2, cTmp, regs]
-
 theorem noLoopT_agreeIR (wB qB eB agB : ℕ) : NoLoopT (agreeIR wB qB eB agB) := by
   simp [agreeIR, posBody, foldIR, laneBody, macC, testIR, appendIR, NoLoopT]
-
 theorem outs_agreeIR (wB qB eB agB t : ℕ) : outs (agreeIR wB qB eB agB) t = 0 := by
   simp [agreeIR, posBody, foldIR, laneBody, macC, testIR, appendIR, outs]
-
 theorem cost_posBody (wB qB eB agB t : ℕ) : cost (posBody wB qB eB agB) t = 4290 := by
   simp only [posBody, foldIR, laneBody, macC, testIR, appendIR, cost, blkSteps, mulKC, redC,
     List.length_cons, List.length_nil, List.cons_append, List.nil_append]
   norm_num
-
 /-- **The agreement scan's cost**: `2^15` positions of `4,290` steps (`≈ 2^27.1`). -/
 theorem cost_agreeIR (wB qB eB agB t : ℕ) :
     cost (agreeIR wB qB eB agB) t = 140673038 := by
   simp only [agreeIR, cost, cost_posBody, blkSteps, List.length_cons, List.length_nil,
     toNat_toWord (show 2 ^ 15 < 2 ^ 64 by norm_num)]
   norm_num
-
 /-! ## Word helpers -/
-
 theorem wK_inj {x y : Word} : wK x = wK y ↔ x = y :=
   ⟨fun h => by simpa [wK] using congrArg BF64.toBitVec h, fun h => h ▸ rfl⟩
-
 theorem sem_blk' (I : Array Word) (ps : List Prim) (s : St) :
     semXIR I (.blk ps) s = ⟨runPrims ps s.M, s.o⟩ := rfl
-
 /-- A block keeps every cell it does not name as a destination. -/
 theorem rd_blk_of_not_dst (I : Array Word) (ps : List Prim) (s : St) {r : ℕ}
     (h : ∀ p ∈ ps, p.dst ≠ r) : rd (semXIR I (.blk ps) s).M r = rd s.M r :=
   rd_runPrims_of_not_writes h s.M
-
 /-! ## The fold: one coordinate, one lane, the lane loop -/
-
 /-- **One coordinate's multiply-accumulate**: `a += M[pe] · gV` (in `K`), `gPe := pe + 1`. -/
 theorem macC_sem (I : Array Word) (s : St) (hM : Inv s.M) {a pe : ℕ}
     (ha : a = gA0 ∨ a = gA1 ∨ a = gA2) (hpe : pe + 1 < 2 ^ 64) (hP : rd s.M gPe = toWord pe) :
@@ -174,7 +138,6 @@ theorem macC_sem (I : Array Word) (s : St) (hM : Inv s.M) {a pe : ℕ}
   · simp only [runPrims, List.foldl, Prim.run]
     exact inv_of_frame hM2 (by simp) fun i hi => by
       rw [rd_set_ne (by simp only [gPe]; (clear * - hi; omega)), rd_set_ne (by (clear * - ha9 hi; omega))]
-
 /-- **One lane**: `gV := M[pw]`, the three accumulators `+= M[pe + c] · M[pw]`, `gPw := pw − 1`,
 `gPe := pe + 3`. -/
 theorem laneBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {pw pe : ℕ} (hpwR : regs ≤ pw)
@@ -221,7 +184,6 @@ theorem laneBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {pw pe : ℕ} (hpw
   obtain ⟨f1, f2, f3, hM5⟩ := macC_sem I s4 hM4 (a := gA2) (pe := pe + 1 + 1)
     (.inr (.inr rfl)) (by (clear * - hpe; omega)) d2
   generalize semXIR I (macC gA2) s4 = s5 at f1 f2 f3 hM5
-  -- the frames of the three coordinates
   have fr : ∀ r, r ≠ gA0 → r ≠ gA1 → r ≠ gA2 → r ≠ gPe → r ≠ gE → r ≠ gT → (r < 5 ∨ 9 ≤ r) →
       rd s5.M r = rd s2.M r := fun r a0 a1 a2 a3 a4 a5 a6 =>
     (f3 r a2 a3 a4 a5 a6).trans ((d3 r a1 a3 a4 a5 a6).trans (c3 r a0 a3 a4 a5 a6))
@@ -271,20 +233,16 @@ theorem laneBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {pw pe : ℕ} (hpw
       b1]
   · rw [f2]
   · rw [fr r r0 r1 r2 r3 r6 r7 r8, e2 r r4 r5]
-
 /-- The fold's coordinate `c` at position `q` over the lanes `l < j`: `Σ_{l<j} e_c(l)·wd(q, 63 − l)`
 with the table at `qB + 3l + c` and the word at `wB + 64q + t`. -/
 def foldPM (M : Mem) (wB qB q c j : ℕ) : BF64 :=
   ∑ l ∈ range j, rdK M (qB + 3 * l + c) * rdK M (wB + 64 * q + (63 - l))
-
 /-- The registers and cells `foldIR` keeps. -/
 def KeepF (r : ℕ) : Prop :=
   r ≠ gA0 ∧ r ≠ gA1 ∧ r ≠ gA2 ∧ r ≠ gPe ∧ r ≠ gPw ∧ r ≠ gV ∧ r ≠ gE ∧ r ≠ gT ∧ r ≠ gK ∧
     r ≠ gC2 ∧ r ≠ gN2 ∧ r ≠ cTmp ∧ (r < 5 ∨ 9 ≤ r)
-
 theorem keepF_of_regs {r : ℕ} (h : regs ≤ r) : KeepF r := by
   simp only [KeepF, regs, gA0, gA1, gA2, gPe, gPw, gV, gE, gT, gK, gC2, gN2, cTmp] at *; (clear * - r h; omega)
-
 /-- **The fold at the position `q`** (`gQ = q`): the three accumulators hold `foldPM … 64`;
 the heap and the registers outside the fold's are kept. -/
 theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB q : ℕ} (hwB : regs ≤ wB)
@@ -387,12 +345,9 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB q : ℕ} (hwB
   · exact f4
   · exact f5
   · exact f6
-
 /-! ## The comparison and the append -/
-
 theorem lo_testIR (eB : ℕ) : LoK (testIR eB) := by
   simp +decide [testIR, LoK, Prim.dst, gK, gX, gE, gZ, gZ2, regs]
-
 /-- **The comparison**: `gZ` is `1` iff the three accumulators equal the three words of
 `Enc₀(f₁)[q]`'s coordinates (`eB + c·2^15 + q`); only `gK, gX, gE, gZ, gZ2` change. -/
 theorem testIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {eB q : ℕ} (heB : regs ≤ eB)
@@ -419,7 +374,6 @@ theorem testIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {eB q : ℕ} (heB : 
         exists_eq_or_imp, exists_eq_left]
       (clear * - r1 r2 r3 r4 r5; omega)
     · exact hframeK I (testIR eB) s (lo_testIR eB) r (by (clear * - hr; omega))
-
 /-- **The append**: `M[agB + c] := gQ`, `gCnt := c + 1`; only `gK`, `gX`, `gCnt`, `cTmp` and the
 cell change. -/
 theorem appendIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {agB c : ℕ} (hagB : regs ≤ agB)
@@ -463,22 +417,17 @@ theorem appendIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {agB c : ℕ} (hag
   · rw [rd_blk_of_not_dst I _ s2 (by simp [Prim.dst]; exact Ne.symm r3), c2 r r5 r4, b1 r r1 r2]
   · exact inv_sem I (P := .blk [.op .add gCnt gCnt cOne]) (by simp +decide [WF, Prim.dst, gCnt])
       hM2
-
 /-- The fold and `Enc₀(f₁)`'s three coordinates agree at `q` (memory `M`, the machine's test). -/
 abbrev AgreeP (M : Mem) (wB qB eB q : ℕ) : Prop :=
   wK (rd M (eB + q)) = foldPM M wB qB q 0 64 ∧ wK (rd M (eB + 2 ^ 15 + q)) = foldPM M wB qB q 1 64 ∧
     wK (rd M (eB + 2 * 2 ^ 15 + q)) = foldPM M wB qB q 2 64
-
 /-- **The machine's agreement list** below `n`. -/
 def agreeM (M : Mem) (wB qB eB n : ℕ) : List ℕ :=
   (List.range n).filter fun q => decide (AgreeP M wB qB eB q)
-
 theorem keepF_gQ : KeepF gQ := by unfold KeepF; decide
 theorem keepF_gCnt : KeepF gCnt := by unfold KeepF; decide
-
 theorem bW_true_ne : bW true ≠ 0 := by decide
 theorem bW_false_eq : bW false = 0 := rfl
-
 /-- **One position**: `q` is listed at `agB + c` iff the fold agrees with `Enc₀(f₁)` at `q`;
 `gQ := q + 1`; the heap outside the listed cell is kept. -/
 theorem posBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB eB agB q c : ℕ}
@@ -509,7 +458,6 @@ theorem posBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB eB agB q c :
   obtain ⟨t1, t2, hM2⟩ := testIR_sem I s1 hM1 (eB := eB) (by simp only [regs]; (clear * - heB; omega)) hq heB2 q1
   have z2 := size_sem I (testIR eB) s1
   generalize semXIR I (testIR eB) s1 = s2 at t1 t2 hM2 z2
-  -- the flag is the test
   have f10 : wK (rd s1.M gA0) = foldPM s.M wB qB q 0 64 := f1 0 (by norm_num)
   have f11 : wK (rd s1.M gA1) = foldPM s.M wB qB q 1 64 := f1 1 (by norm_num)
   have f12 : wK (rd s1.M gA2) = foldPM s.M wB qB q 2 64 := f1 2 (by norm_num)
@@ -533,7 +481,6 @@ theorem posBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB eB agB q c :
     simp only [regs] at hx
     rw [t2 x (by simp only [gK]; (clear * - hx; omega)) (by simp only [gX]; (clear * - hx; omega)) (by simp only [gE]; (clear * - hx; omega))
       (by simp only [gZ]; (clear * - hx; omega)) (by simp only [gZ2]; (clear * - hx; omega)), h1 x (by simp only [regs]; omega)]
-  -- `q += 1`
   have fin : ∀ s3 : St, Inv s3.M → rd s3.M gQ = toWord q →
       rd (semXIR I (.blk [.op .add gQ gQ cOne]) s3).M gQ = toWord (q + 1) ∧
       (∀ x, x ≠ gQ → rd (semXIR I (.blk [.op .add gQ gQ cOne]) s3).M x = rd s3.M x) ∧
@@ -566,7 +513,6 @@ theorem posBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {wB qB eB agB q c :
     refine ⟨g1, ⟨by rw [g2 _ (by decide), c2], fun x hx => ?_⟩, hM4⟩
     simp only [regs] at hx
     rw [g2 x (by simp only [gQ]; (clear * - hx; omega)), h2 x (by simp only [regs]; omega)]
-
 theorem agreeM_succ (M : Mem) (wB qB eB n : ℕ) : agreeM M wB qB eB (n + 1) =
     agreeM M wB qB eB n ++ if AgreeP M wB qB eB n then [n] else [] := by
   rw [agreeM, agreeM, List.range_succ, List.filter_append]
@@ -574,10 +520,8 @@ theorem agreeM_succ (M : Mem) (wB qB eB n : ℕ) : agreeM M wB qB eB (n + 1) =
   by_cases h : AgreeP M wB qB eB n
   · rw [if_pos h]; simp only [List.filter_cons, List.filter_nil, decide_eq_true h, ite_true]
   · rw [if_neg h]; simp only [List.filter_cons, List.filter_nil, decide_eq_false h]; rfl
-
 /-- The cells the test reads, outside the list's region. -/
 def ReadsOut (wB qB eB agB : ℕ) : Prop :=
   (agB + 2 ^ 15 ≤ wB ∨ wB + 2 ^ 21 ≤ agB) ∧ (agB + 2 ^ 15 ≤ qB ∨ qB + 192 ≤ agB) ∧
     (agB + 2 ^ 15 ≤ eB ∨ eB + 3 * 2 ^ 15 ≤ agB)
-
 end Lvm.X

@@ -1,13 +1,8 @@
--- lvm6 (WP M1): taken from season 1's branch lvm2/AC-THM (858ab301), files LvmMcaAff* renamed Lvm6Aff*.
--- New for lvm2 (WP AC-THM, AC-THM-INC-A). Affine Hilbert functions over a field, by linear algebra
--- only (no Hilbert polynomials), for `Lvm6AffIncidSat`. Generic in the variables `σ`.
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-
 /-!
 # Affine Hilbert functions
-
 For an ideal `I` of `K[σ]`, `low I s = I ∩ K[σ]_{≤ s}` is a subspace of the finite-dimensional space
 `restrictTotalDegree σ K s` of polynomials of total degree `≤ s`; the affine Hilbert function is
 `dim K[σ]_{≤ s} − dim low I s`. All statements below are inequalities between the dimensions:
@@ -18,24 +13,17 @@ For an ideal `I` of `K[σ]`, `low I s = I ∩ K[σ]_{≤ s}` is a subspace of th
 * `finrank_low_span_singleton`: `(r) ∩ K[σ]_{≤ t} = r · K[σ]_{≤ t − deg r}`;
 * `card_le_of_hilbert`: the telescoping count that turns these into a bound on the number of points.
 -/
-
 namespace LeanVM.Protocol.Whir.AffineCombiner.HF
-
 open MvPolynomial Module
-
 variable {σ K : Type*} [Field K]
-
 /-- `I ∩ K[σ]_{≤ s}` as a `K`-subspace. -/
 noncomputable def low (I : Ideal (MvPolynomial σ K)) (s : ℕ) : Submodule K (MvPolynomial σ K) :=
   I.restrictScalars K ⊓ restrictTotalDegree σ K s
-
 theorem mem_low {I : Ideal (MvPolynomial σ K)} {s : ℕ} {p : MvPolynomial σ K} :
     p ∈ low I s ↔ p ∈ I ∧ p.totalDegree ≤ s := by
   rw [low, Submodule.mem_inf, Submodule.restrictScalars_mem, mem_restrictTotalDegree]
-
 theorem low_le (I : Ideal (MvPolynomial σ K)) (s : ℕ) : low I s ≤ restrictTotalDegree σ K s :=
   inf_le_right
-
 /-- The saturation `I : f^∞ = {y | ∃ N, f^N y ∈ I}`. -/
 def sat {R : Type*} [CommSemiring R] (I : Ideal R) (f : R) : Ideal R where
   carrier := {y | ∃ N : ℕ, f ^ N * y ∈ I}
@@ -48,11 +36,9 @@ def sat {R : Type*} [CommSemiring R] (I : Ideal R) (f : R) : Ideal R where
   smul_mem' := by
     rintro c y ⟨N, hN⟩
     exact ⟨N, by rw [smul_eq_mul, mul_left_comm]; exact I.mul_mem_left c hN⟩
-
 theorem mem_sat {R : Type*} [CommSemiring R] {I : Ideal R} {f y : R} :
     y ∈ sat I f ↔ ∃ N : ℕ, f ^ N * y ∈ I :=
   Iff.rfl
-
 /-- A polynomial of degree `≤ S.card − 1` that is `1` at `p ∈ S` and `0` on the rest of `S`. -/
 theorem exists_indicator (S : Finset (σ → K)) {p : σ → K} (hp : p ∈ S) :
     ∃ f : MvPolynomial σ K, f.totalDegree ≤ S.card - 1 ∧ eval p f = 1 ∧
@@ -77,11 +63,9 @@ theorem exists_indicator (S : Finset (σ → K)) {p : σ → K} (hp : p ∈ S) :
     rw [eval_prod]
     refine Finset.prod_eq_zero (i := ⟨q, Finset.mem_erase.mpr ⟨hqp, hq⟩⟩) (Finset.mem_attach _ _) ?_
     simp only [eval_mul, eval_sub, eval_X, eval_C, sub_self, mul_zero]
-
 theorem mulLeft_injective {G : MvPolynomial σ K} (hG : G ≠ 0) :
     Function.Injective (LinearMap.mulLeft K G) :=
   fun _ _ h => mul_left_cancel₀ hG h
-
 /-- **Principal ideals.** `(r) ∩ K[σ]_{≤ t} = r · K[σ]_{≤ t − deg r}`. -/
 theorem low_span_singleton {r : MvPolynomial σ K} (hr : r ≠ 0) {t : ℕ} (ht : r.totalDegree ≤ t) :
     low (Ideal.span {r}) t =
@@ -98,27 +82,21 @@ theorem low_span_singleton {r : MvPolynomial σ K} (hr : r ≠ 0) {t : ℕ} (ht 
     rw [mem_restrictTotalDegree] at hy
     exact ⟨⟨y, mul_comm _ _⟩,
       (totalDegree_mul _ _).trans ((Nat.add_le_add_left hy _).trans (Nat.add_sub_of_le ht).le)⟩
-
 theorem finrank_low_span_singleton {r : MvPolynomial σ K} (hr : r ≠ 0) {t : ℕ}
     (ht : r.totalDegree ≤ t) :
     finrank K (low (Ideal.span {r}) t) =
       finrank K (restrictTotalDegree σ K (t - r.totalDegree)) := by
   rw [low_span_singleton hr ht]
   exact (Submodule.equivMapOfInjective _ (mulLeft_injective hr) _).finrank_eq.symm
-
 variable [Finite σ]
-
 instance (I : Ideal (MvPolynomial σ K)) (s : ℕ) : FiniteDimensional K (low I s) :=
   Submodule.finiteDimensional_of_le (low_le I s)
-
 theorem finrank_low_le (I : Ideal (MvPolynomial σ K)) (s : ℕ) :
     finrank K (low I s) ≤ finrank K (restrictTotalDegree σ K s) :=
   Submodule.finrank_mono (low_le I s)
-
 theorem finrank_low_mono {I J : Ideal (MvPolynomial σ K)} (h : I ≤ J) (s : ℕ) :
     finrank K (low I s) ≤ finrank K (low J s) :=
   Submodule.finrank_mono fun _ hx => mem_low.2 ⟨h (mem_low.1 hx).1, (mem_low.1 hx).2⟩
-
 /-- **Points impose independent conditions.** If every polynomial of `I` vanishes on the finite set
 `S` and `S.card ≤ s + 1`, then `S.card ≤ HF_I(s)`. -/
 theorem card_add_finrank_low_le (I : Ideal (MvPolynomial σ K)) (S : Finset (σ → K))
@@ -154,7 +132,6 @@ theorem card_add_finrank_low_le (I : Ideal (MvPolynomial σ K)) (S : Finset (σ 
   have h2 := Submodule.finrank_mono hker
   rw [(Submodule.comapSubtypeEquivOfLe (low_le I s)).finrank_eq] at h2
   exact (Nat.add_le_add_left h2 _).trans h1.le
-
 /-- **Non-zero-divisor step.** If `G ≠ 0`, `deg G ≤ b ≤ s` and `G` is a non-zero-divisor modulo `I`,
 then `HF_{I + (G)}(s) + HF_I(s − b) ≤ HF_I(s)`, stated without subtraction. -/
 theorem finrank_low_sup_span (I : Ideal (MvPolynomial σ K)) {G : MvPolynomial σ K} (hG : G ≠ 0)
@@ -186,7 +163,6 @@ theorem finrank_low_sup_span (I : Ideal (MvPolynomial σ K)) {G : MvPolynomial �
   have e4 := Submodule.finrank_mono hsup
   rw [e2, ← e1]
   exact Nat.add_le_add e4 e3
-
 /-- **Telescoping.** Abstract form of the count: `D`, `dJ`, `dJ'` stand for `dim K[σ]_{≤ s}`,
 `dim J ∩ K[σ]_{≤ s}` and `dim (J + (G')) ∩ K[σ]_{≤ s}`. `hreg` is the non-zero-divisor step for `G'`
 of degree `≤ b'`, `hlin` bounds the Hilbert function of `J` by `c (s + 2)` from `s₁` on, and `hpts`
@@ -197,7 +173,6 @@ theorem card_le_of_hilbert {n c b' s₁ : ℕ} (D dJ dJ' : ℕ → ℕ) (hJ : �
     (hlin : ∀ s, s₁ ≤ s → D s ≤ dJ s + c * (s + 2))
     (hpts : ∀ s, n ≤ s + 1 → n + dJ' s ≤ D s) : n ≤ c * b' := by
   refine Nat.le_of_not_lt fun hn => ?_
-  -- From `n + s₁` on, each step of `b'` raises the Hilbert function of `J` by at least `c b' + 1`.
   have key : ∀ t, t * (c * b' + 1) + dJ (n + s₁ + t * b') ≤ D (n + s₁ + t * b') := by
     intro t
     induction t with
@@ -229,5 +204,4 @@ theorem card_le_of_hilbert {n c b' s₁ : ℕ} (D dJ dJ' : ℕ → ℕ) (hJ : �
   generalize c * (n + s₁ + 2) = Y at h
   exact Nat.not_succ_le_self Y
     (Nat.le_of_add_le_add_left (Nat.le_of_add_le_add_right (h.trans_eq (Nat.add_comm _ _))))
-
 end LeanVM.Protocol.Whir.AffineCombiner.HF

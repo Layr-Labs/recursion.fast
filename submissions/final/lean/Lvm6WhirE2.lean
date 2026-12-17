@@ -1,34 +1,22 @@
--- New for lvm6 (WP W1). The deployed challenge field `E2` with F1's group rule (`Lvm6FSGroup`:
--- `grp6`, `doomGrp6`, `doomSep6`, `grpEsc_eq_card`) as a `ChalIface`: the group is `grp6 g k`
--- (nonce, ground draw with `require (powOK g c₀)`, `k` draws; values `e2OfE`, lanes 0–1), the bind
--- is season 1's `e2Sep`. The invariant of the commitments becomes doom over a two-point candidate
--- map (`cmap`), one per start commitment list (`Spec.exPre`). The count is season 1's grind fact
--- `LvmE2Grind.card_powOK_prod` (`pwE2`, through `pwCount_le`).
 import Lvm6WhirGround
 import LvmE2Grind
 import Lvm6FSGroup
-
 /-!
 # `E2` as the challenge field (`ChalIface E2`)
-
 * `pwE2`: answers `c : E` with value `e2OfE c`, work `powOK g c`, `2^64` answers per value,
   `gmax = 64`, `card_pw` from `card_powOK_prod`.
 * `grpEsc_le_grpE`: F1's joint escape of a group is at most `grpE E2 g k P = 2^-g |P| / |E2|^(k+1)`.
 * `cmap cs₀`: the candidate `true` while the commitments are `cs₀`, else `false` (stable, one point).
 * **`chalE2`**: `grp := grp6`, `sep := e2Sep`; `grpSpec` from `doomGrp6`, `sepSpec` from `doomSep6`.
 -/
-
 namespace Lvm6.Whir
-
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound
   LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front Lvm.E2V Finset
 open scoped ENNReal
-
 theorem powOK_zero (c : E) : Verifier.powOK 0 c := by
   unfold Verifier.powOK
   rw [← eNatEquiv_val]
   exact lt_of_lt_of_le (eNatEquiv c).isLt (by norm_num)
-
 /-- **Answers of `E` with their `E2` values and proof of work.** -/
 noncomputable def pwE2 : PwIface E2 where
   dec := e2OfE
@@ -54,11 +42,9 @@ noncomputable def pwE2 : PwIface E2 where
       _ = (2 : ℝ≥0∞)⁻¹ ^ g * (((2 ^ 64 : ℕ) : ℝ≥0∞) * P.card) := by
           push_cast; rw [h2]; ring
       _ ≤ _ := le_rfl
-
 theorem gv_ofFn {k : ℕ} (f : Fin k → E2) : gv (List.ofFn f) = f := by
   funext i
   simp [gv, List.getD_eq_getElem?_getD]
-
 open Classical in
 /-- **F1's joint escape is the count `grpE`**: `grpEsc g k (P ∘ gv) ≤ 2^-g |P| / |E2|^(k+1)`. -/
 theorem grpEsc_le_grpE {g : ℕ} (hg : g ≤ 64) (k : ℕ) (P : (Fin (k + 1) → E2) → Prop) :
@@ -68,39 +54,30 @@ theorem grpEsc_le_grpE {g : ℕ} (hg : g ≤ 64) (k : ℕ) (P : (Fin (k + 1) →
     zero_le') (pwCount_le pwE2 hg k (univ.filter P))
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, gv_ofFn] at hw ⊢
   exact hw
-
 /-! ## The two-point candidate map -/
-
 theorem commits_app (h l : List Ev) : commits (h ++ l) = commits h ++ commits l := by
   induction h with
   | nil => rfl
   | cons e h ih => cases e <;> simp [commits, ih]
-
 open Classical in
 /-- The candidate `true` while the commitments are `cs₀`, else `false`. -/
 noncomputable def cmap (cs₀ : List (ℕ × ℕ × Word)) (h : List Ev) : Set Bool :=
   if commits h = cs₀ then {true} else {false}
-
 theorem cmap_stable (cs₀ : List (ℕ × ℕ × Word)) : Stable (cmap cs₀) := fun h₀ l hl ↦ by
   unfold cmap
   rw [commits_app, hl, List.append_nil]
-
 theorem cmap_card (cs₀ : List (ℕ × ℕ × Word)) (h : List Ev) : (cmap cs₀ h).ncard ≤ 1 := by
   unfold cmap
   split_ifs <;> simp
-
 /-- The predicate of `cmap`'s candidates: `P` at `true`, nothing at `false`. -/
 def onTrue (P : Prop) : Bool → Prop
   | true => P
   | false => True
-
 theorem doomed_onTrue {cs₀ : List (ℕ × ℕ × Word)} {P : Prop} {h : List Ev} :
     Doomed (cmap cs₀) (onTrue P) h ↔ commits h = cs₀ ∧ ¬ P := by
   unfold Doomed cmap
   by_cases hc : commits h = cs₀ <;> simp [hc, onTrue]
-
 /-! ## The deployed challenge field -/
-
 /-- **The deployed challenge field**: F1's group `grp6` and bind `e2Sep` with their doom rules. -/
 noncomputable def chalE2 : ChalIface E2 where
   rd := e2OfE
@@ -132,5 +109,4 @@ noncomputable def chalE2 : ChalIface E2 where
           exact not_not.mp hI) le_rfl le_rfl le_rfl).mono
       (fun h hI ↦ ⟨commits h, doomed_onTrue.mpr ⟨rfl, not_not.mpr hI⟩⟩) (fun _ _ h ↦ h) le_rfl
       le_rfl le_rfl
-
 end Lvm6.Whir

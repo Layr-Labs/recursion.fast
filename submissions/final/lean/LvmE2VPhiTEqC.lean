@@ -1,36 +1,25 @@
--- New for lvm2 S2GT (GT-W, STMT 6): `PhiQGC_eq` — the fast `Φ_Q` at `E2` on the coordinate-split cache is `Φ_Q`.
 import LvmE2VPhiTEq
 import LvmWiringX
-
 /-!
 # STMT 6: `PhiQGC = PhiQFT`
-
 * The terms of coordinate `s` are its entries (`PhiCache.okBX`): a sum over the terms' iterations of any
   function of the entry is the sum over `S1`'s entries of coordinate `s` (`w_terms_ents`).
 * Both paths of `PhiQGCK` are `Σ_{s, j} X^s·sel_j·PhiPieceFT s j p'`: the slow path term by term
   (`termsSum2_eq`), the fast path by the simulation (`evalC2_cache`) with `ρ_j = sel_j / sel₀`.
 * `PhiQCT_eq` closes.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed.KT
-
 open Lvm Lvm.Typed Lvm.Typed.K Lvm.Loop
-
 /-! ## Terms and entries (any summand) -/
-
 section Rows
-
 variable {M : Type} [AddCommMonoid M]
-
 theorem w_sum_comm (m n : ℕ) (f : ℕ → ℕ → M) :
     ((List.range m).map fun a ↦ ((List.range n).map fun b ↦ f a b).sum).sum =
       ((List.range n).map fun b ↦ ((List.range m).map fun a ↦ f a b).sum).sum := by
   induction m with
   | zero => simp
   | succ m ih => simp only [List.sum_range_succ, ih, List.sum_map_add]
-
 theorem w_sum_getD {α : Type} [Inhabited α] (l : List α) (h : α → M) :
     ((List.range l.length).map fun i ↦ h (l.getD i default)).sum = (l.map h).sum := by
   induction l with
@@ -39,7 +28,6 @@ theorem w_sum_getD {α : Type} [Inhabited α] (l : List α) (h : α → M) :
     rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, List.sum_cons, List.map_cons,
       List.sum_cons, ← ih]
     rfl
-
 theorem w_sum_keys (Q : Program) (lay : Lay) (s : Bool) (ts : List CTerm) (F : TSrc → ℕ → M)
     (hkeys : ts.map (fun t ↦ (t.src, t.idx)) = termKeysX Q lay s) :
     (ts.map fun t ↦ F t.src t.idx).sum =
@@ -48,7 +36,6 @@ theorem w_sum_keys (Q : Program) (lay : Lay) (s : Bool) (ts : List CTerm) (F : T
     rw [List.map_map]; rfl
   rw [this, hkeys, termKeysX, tw_sum_flatMap]
   simp only [List.map_map, Function.comp_def]
-
 theorem w_row_swap (Q : Program) (lay : Lay) (s : Bool) (G : Ent → M) (src : TSrc) :
     ((List.range (srcEntsX Q lay s src 0).length).map fun i ↦ ((List.range (2 ^ srcL Q lay src)).map fun jf ↦
       G ((srcEntsX Q lay s src jf).getD i default)).sum).sum =
@@ -60,7 +47,6 @@ theorem w_row_swap (Q : Program) (lay : Lay) (s : Bool) (G : Ent → M) (src : T
   intro jf _
   rw [← lhx_len Q lay s src jf]
   exact w_sum_getD (srcEntsX Q lay s src jf) G
-
 /-- **The terms of a checked coordinate are its rows' entries**, for any summand of the entries. -/
 theorem w_terms_rows (Q : Program) (lay : Lay) (s : Bool)
     (hc : PhiCache.okBX Q lay s ⟨(deriveTermsX Q lay s).toList, K.compileT (deriveTermsX Q lay s)⟩ = true)
@@ -85,10 +71,8 @@ theorem w_terms_rows (Q : Program) (lay : Lay) (s : Bool)
   rw [w_sum_keys Q lay s _ (fun src i ↦ ((List.range (2 ^ srcL Q lay src)).map fun jf ↦
       G ((srcEntsX Q lay s src jf).getD i default)).sum) hkeys]
   simp only [w_row_swap]
-
 theorem w_foldr_eq_sum {α : Type} (f : α → M) (l : List α) :
     l.foldr (fun x acc ↦ f x + acc) 0 = (l.map f).sum := tw_foldr_sum l f
-
 /-- `entsX` row by row (as `phiX_rows`, any summand). -/
 theorem w_ents_rows (Q : Program) (lay : Lay) (H : Ent → M) :
     ((entsX Q lay).map H).sum = ((rowsOf Q lay).map fun src ↦ ((List.range (2 ^ srcL Q lay src)).map fun jf ↦
@@ -105,7 +89,6 @@ theorem w_ents_rows (Q : Program) (lay : Lay) (H : Ent → M) :
     apply List.map_congr_left
     intro k _
     exact w_sum_comm _ _ _
-
 /-- A row's raw entries, coordinate `s` (entries below matrix `8`). -/
 theorem w_raw_split (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (G : Ent → M) (src : TSrc) (jf : ℕ) :
     ((rawX Q lay src jf).map fun e ↦ if (e.o / 4 == 1) == s then G { e with o := e.o % 4 } else 0).sum =
@@ -131,7 +114,6 @@ theorem w_raw_split (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (G : 
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
       have h4 := ho e he
       rw [if_neg (by simp [show e.o / 4 = 0 by omega])]
-
 /-- **Coordinate `s`'s rows are `S1`'s entries of coordinate `s`** (matrix `o mod 4`). -/
 theorem w_rows_ents (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (G : Ent → M) :
     ((rowsOf Q lay).map fun src ↦ ((List.range (2 ^ srcL Q lay src)).map fun jf ↦
@@ -139,23 +121,17 @@ theorem w_rows_ents (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (G : 
       ((entsX Q lay).map fun e ↦ if (e.o / 4 == 1) == s then G { e with o := e.o % 4 } else 0).sum := by
   rw [w_ents_rows]
   simp only [w_raw_split Q lay hlay s G]
-
 end Rows
-
 /-- A `K`-linear coefficient map `c ↦ Σ_j σ_j·c_j` (both `lamS` and `lamE` are). -/
 def coefMap (σ0 σ1 σ2 : FE2) (c : FE) : FE2 := σ0 * FE2.ofK c.c₀ + σ1 * FE2.ofK c.c₁ + σ2 * FE2.ofK c.c₂
-
 /-! ## The slow path -/
-
 theorem w_foldl_add {α : Type} (l : List α) (f : α → FE2) (a : FE2) :
     l.foldl (fun acc x ↦ a2 acc (f x)) a = a + (l.map f).sum := by
   induction l generalizing a with
   | nil => simp
   | cons x l ih => rw [List.foldl_cons, ih]; simp only [List.map_cons, List.sum_cons, a2_fun]; ring
-
 theorem lamS_eq (s0 s1 s2 : FE2) (c : FE) : lamS s0 s1 s2 c = coefMap s0 s1 s2 c := by
   simp only [lamS, coefMap, a2_fun, mK_eq]
-
 /-- **The slow path** is the terms' sums under `lamS`. -/
 theorem termsSum2_eq (s0 s1 s2 : FE2) (ts : List CTerm) (p' : List FE2) :
     termsSum2 s0 s1 s2 ts p' = (ts.map fun t ↦ ((List.range (2 ^ t.l)).map fun jf ↦
@@ -173,24 +149,19 @@ theorem termsSum2_eq (s0 s1 s2 : FE2) (ts : List CTerm) (p' : List FE2) :
     rw [ih, w_foldl_add]
     simp only [m2_fun, lamS_eq]
     ring
-
 /-! ## The fast path -/
-
 theorem eqWG_eqWT (l : List FE2) (x : ℕ) : eqWG l x = eqWT l x := by
   induction l generalizing x with
   | nil => rfl
   | cons r rs ih => simp only [eqWG, eqWT, ih, kt_sub2]
-
 theorem nat_eqWG {R S : Type} [CommRing R] [CharP R 2] [CommRing S] [CharP S 2] (f : R →+* S) (l : List R)
     (x : ℕ) : eqWG (l.map f) x = f (eqWG l x) := by
   induction l generalizing x with
   | nil => simp [eqWG]
   | cons r rs ih => simp only [List.map_cons, eqWG, ih, map_mul, apply_ite f, map_sub, map_one]
-
 theorem lamE_coef (L : Lam) (c : FE) : lamE L c = coefMap 1 L.r1 L.r2 c := by
   simp only [lamE, coefMap]
   ring
-
 /-- **The fast path on a checked, linear coordinate** is the terms' sums under `λ/sel₀`. -/
 theorem evalC2_cache (L : Lam) (Q : Program) (lay : Lay) (s : Bool)
     (hcs : PhiCache.okBX Q lay s ⟨(deriveTermsX Q lay s).toList, K.compileT (deriveTermsX Q lay s)⟩ = true)
@@ -210,9 +181,7 @@ theorem evalC2_cache (L : Lam) (Q : Program) (lay : Lay) (s : Bool)
   simp only [Function.comp_apply, termAtG, ptA, nat_eqWG emb, show lamAdd L = (lam L : FEA → FE2) from rfl]
   rw [lam_ofE_mul_emb, eqWG_eqWT, lamE_coef, mul_comm]
   rfl
-
 /-! ## The two paths -/
-
 /-- **A coordinate's entry sum under a coefficient map is the pieces' combination.** -/
 theorem w_piece (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (σ0 σ1 σ2 : FE2) (p' : List FE2) :
     ((entsX Q lay).map fun e ↦ if (e.o / 4 == 1) == s then
@@ -229,13 +198,11 @@ theorem w_piece (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (σ0 σ1 
   refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
   rw [hp e he]
   split_ifs <;> first | (simp only [coefMap, feCoord, Ent.idx]; ring) | simp
-
 /-- **STMT 6** (S2GT-W): the fast `Φ_Q` at `E2` on a checked, linear cache is `Φ_Q`. -/
 theorem PhiQGC_eqW (Q : Lvm.Loop.Program) (lay : Lay) (hlay : lay.Ok Q)
     (hc : (Lvm.Typed.cacheWX Q lay).okB Q lay = true) (hlin : linOkX (Lvm.Typed.cacheWX Q lay) = true)
     (pt : List FE2) (hpt : pt.length = phiVarsT) :
     PhiQGCK (Lvm.Typed.cacheWX Q lay) pt = PhiQFT Q lay pt := by
-  -- the pieces' form (`PhiQCT_eq`)
   rw [← PhiQCT_eq Q lay hlay (fun s j p ↦ PhiPieceFT Q lay s j p) (fun _ _ _ _ _ _ ↦ rfl) pt hpt]
   obtain ⟨p0, p1, p2, p3, rest, rfl⟩ : ∃ p0 p1 p2 p3 rest, pt = p0 :: p1 :: p2 :: p3 :: rest := by
     match pt, hpt with
@@ -244,7 +211,6 @@ theorem PhiQGC_eqW (Q : Lvm.Loop.Program) (lay : Lay) (hlay : lay.Ok Q)
     simp only [List.length_cons, phiVarsT, selBitsT] at hpt ⊢; omega
   have hc0 := (Bool.and_eq_true _ _).mp hc
   have hl0 := (Bool.and_eq_true _ _).mp hlin
-  -- each coordinate under a coefficient map
   have hcoord : ∀ (s : Bool) (σ0 σ1 σ2 : FE2),
       ((deriveTermsX Q lay s).toList.map fun t ↦ ((List.range (2 ^ t.l)).map fun jf ↦
         coefMap σ0 σ1 σ2 (t.at jf).c * eqWT (p0 :: p1 :: rest) (t.at jf).idx).sum).sum =
@@ -258,7 +224,6 @@ theorem PhiQGC_eqW (Q : Lvm.Loop.Program) (lay : Lay) (hlay : lay.Ok Q)
       · exact hc0.2
     exact (w_terms_rows Q lay s hcs (fun e ↦ coefMap σ0 σ1 σ2 e.c * eqWT (p0 :: p1 :: rest) e.idx)).trans
       ((w_rows_ents Q lay hlay s _).trans (w_piece Q lay hlay s σ0 σ1 σ2 _))
-  -- the target, `Σ_s X^s Σ_j sel_j·piece(s, j)`
   have hX : ∀ v : FE2, mX v = ⟨0, 1⟩ * v := mX_eq
   set P := fun (s j : ℕ) ↦ PhiPieceFT Q lay s j (p0 :: p1 :: rest) with hP
   have htarget : PhiQCT (fun s j p ↦ PhiPieceFT Q lay s j p) (p0 :: p1 :: p2 :: p3 :: rest) =
@@ -274,7 +239,6 @@ theorem PhiQGC_eqW (Q : Lvm.Loop.Program) (lay : Lay) (hlay : lay.Ok Q)
   have hsel : m2 (a2 1 p2) (a2 1 p3) = selJT 0 p2 p3 ∧ m2 p2 (a2 1 p3) = selJT 1 p2 p3 ∧
       m2 (a2 1 p2) p3 = selJT 2 p2 p3 := ⟨by simp [m2_fun, a2_fun, selJT], by simp [m2_fun, a2_fun, selJT],
         by simp [m2_fun, a2_fun, selJT]⟩
-  -- the slow path
   have hslow : a2 (termsSum2 (selJT 0 p2 p3) (selJT 1 p2 p3) (selJT 2 p2 p3) (deriveTermsX Q lay false).toList
       (p0 :: p1 :: rest)) (mX (termsSum2 (selJT 0 p2 p3) (selJT 1 p2 p3) (selJT 2 p2 p3)
         (deriveTermsX Q lay true).toList (p0 :: p1 :: rest))) =
@@ -295,5 +259,4 @@ theorem PhiQGC_eqW (Q : Lvm.Loop.Program) (lay : Lay) (hlay : lay.Ok Q)
     rw [evalC2_cache _ Q lay false hc0.1 hl0.1 _ hrest, evalC2_cache _ Q lay true hc0.2 hl0.2 _ hrest]
     simp only [hcoord, Bool.false_eq_true, ↓reduceIte, hX, m2_fun, a2_fun, hP]
     field_simp
-
 end Lvm.Typed.KT

@@ -1,20 +1,9 @@
--- New for lvm (WP-11b-QL): the replay theorem of BLUEPRINT §4.6 for lvm's driver. The statement's
--- shape is FR's (`FRVIRSpecCore.runSeq_runIR`, `FRNodeReadCore.readTrace_of_stream`; rf-k@8bff272b).
 import LvmVerifierS
 import LvmSchedLit
 import LvmReplayBase
-
--- (GOLF2: 10 declarations that `certified` does not use moved verbatim to `LvmSubmissionSOff`, outside its import closure.)
-
--- ===== merged from `LvmReplayDrive` (GOLF module merge: `LvmReplayDrive.lean` is now a stub importing `LvmReplay`) =====
 section
--- New for lvm (WP-11b-QL). FR's replay (`FRVIRSpecCore.runSeq_runIR`, `exec_append`) is for its IR
--- interpreter, not for a CPS driver; the shape of the statement (`runSeq` of the program on the trace
--- = the semantics on the trace) is FR's, the induction over `driveItems` is new.
-
 /-!
 # Replay, part 2: the driver on `reassemble tr` asks exactly `tr`
-
 `items_run`: if the trace meets its plan (`Good` at every entry), the proof `π` holds the trace's
 contributions (`(bl π).drop pend = bodyFrom …`), and the driver's state matches the walk's (`Inv`,
 `PosInv`), then `driveItems` over the schedule items consumes exactly the items' entries of the
@@ -23,15 +12,10 @@ lemma per driver function: `fs_step` (one Fiat–Shamir query), `posLoop_run` (t
 queries), `climb_run` (a Merkle path), `openLoop_run` (an opening), and the cap check from the caps
 relation `CapsRel`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Replay
-
 open RecursionFast Lvm
-
 /-! ## The invariant -/
-
 /-- The driver's caps (π offsets) against the walk's: pending caps sit at `pend + P` with
 `P + bytes ≤ wpend`; absorbed caps hold, byte for byte, the bytes of their FS query. -/
 def CapsRel (tr : Trace) (π : ByteArray) (pend wpend : Nat) :
@@ -41,7 +25,6 @@ def CapsRel (tr : Trace) (π : ByteArray) (pend wpend : Nat) :
   | c :: pc, d :: dc, wc => d.1 = c.1 ∧ d.2 = pend + c.2.1 ∧ c.2.1 + c.2.2 ≤ wpend ∧
       CapsRel tr π pend wpend pc dc wc
   | _ :: _, [], _ => False
-
 /-- **The driver's state matches the walk's** on the trace `tr` and the proof `π`. -/
 structure Inv (p : Params) (tr : Trace) (π : ByteArray) (s : DSt) (w : WS) : Prop where
   log : s.log = (tr.take w.i).reverse
@@ -50,33 +33,25 @@ structure Inv (p : Params) (tr : Trace) (π : ByteArray) (s : DSt) (w : WS) : Pr
   body : (bl π).drop s.pend = bodyFrom tr (plan p) w.i
   le : s.pend ≤ π.size
   caps : CapsRel tr π s.pend w.pend w.pcaps s.caps w.caps
-
 /-- The driver's positions are the walk's oracle's. -/
 def PosInv (p : Params) (tr : Trace) (s : DSt) (w : WS) : Prop :=
   ∀ r, w.posRef = some r → s.pos = (List.range (p.level r).t).map (posVal tr w.pe (p.level r).height)
-
 /-- The trace meets its plan at every entry. -/
 def AllGood (p : Params) (tr : Trace) : Prop := ∀ i < tr.length, Good tr i ((plan p).getD i default)
-
 /-! ## Small facts -/
-
 theorem entry_eq (tr : Trace) {i : Nat} (hi : i < tr.length) : (qOf tr i, aOf tr i) = tr[i] := by
   simp only [qOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, aOf,
       Prod.mk.eta]
-
 theorem drop_cons_getD (tr : Trace) {i : Nat} (hi : i < tr.length) :
     tr.drop i = (qOf tr i, aOf tr i) :: tr.drop (i + 1) := by
   rw [entry_eq tr hi]; exact List.drop_eq_getElem_cons hi
-
 theorem take_succ_rev (tr : Trace) {i : Nat} (hi : i < tr.length) :
     (tr.take (i + 1)).reverse = (qOf tr i, aOf tr i) :: (tr.take i).reverse := by
   rw [entry_eq tr hi, List.take_add_one, List.getElem?_eq_getElem hi]
   simp only [Option.toList_some, List.take_append_getElem, List.reverse_eq_cons_iff,
       List.reverse_reverse]
-
 theorem getD_drop' (l : List UInt8) (a b : Nat) : (l.drop a).getD b 0 = l.getD (a + b) 0 := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_drop, ← List.getD_eq_getElem?_getD]
-
 theorem ask_run (q : ByteArray) (s : DSt) (k : DSt → Digest → OProg Bool) (e : ByteArray × Digest)
     (rest : Trace) (h : e.1 = q) :
     (ask q s k).runSeq (e :: rest) = (k { s with log := (q, e.2) :: s.log } e.2).runSeq rest := by
@@ -84,36 +59,29 @@ theorem ask_run (q : ByteArray) (s : DSt) (k : DSt → Digest → OProg Bool) (e
   simp only at h
   subst h
   simp only [ask, OProg.runSeq, ↓reduceIte]
-
 /-- A byte of `π` inside the body read at `pend`. -/
 theorem get!_body {π : ByteArray} {pend : Nat} {c rest : List UInt8} (h : (bl π).drop pend = c ++ rest)
     {y : Nat} (hy : y < c.length) : π.get! (pend + y) = c.getD y 0 := by
   rw [get!_bl, ← getD_drop', h, List.getD_append _ _ _ _ hy]
-
 /-- The bytes `[a, a + n)` of `π`, inside the body read at `a`. -/
 theorem bl_extract_body {π : ByteArray} {a : Nat} {c rest : List UInt8} (h : (bl π).drop a = c ++ rest)
     {n : Nat} (hn : c.length = n) : bl (π.extract a (a + n)) = c := by
   rw [bl_extract, h, Nat.add_sub_cancel_left, List.take_left' hn]
-
 theorem le_of_body {π : ByteArray} {a : Nat} {c rest : List UInt8} (h : (bl π).drop a = c ++ rest)
     (ha : a ≤ π.size) : a + c.length ≤ π.size := by
   have := congrArg List.length h
   rw [List.length_drop, List.length_append, ← size_bl] at this
   (clear * - ha this; omega)
-
 theorem drop_body {π : ByteArray} {a : Nat} {c rest : List UInt8} (h : (bl π).drop a = c ++ rest) :
     (bl π).drop (a + c.length) = rest := by
   rw [← List.drop_drop, h, List.drop_left]
-
 /-! ## Caps -/
-
 theorem capsRel_wpend {tr : Trace} {π : ByteArray} {pend wpend wpend' : Nat} (hw : wpend ≤ wpend') :
     ∀ (pc : List (Ref × Nat × Nat)) (dc : List (Ref × Nat)) (wc : List (Ref × Nat × Nat × Nat)),
     CapsRel tr π pend wpend pc dc wc → CapsRel tr π pend wpend' pc dc wc
   | [], dc, wc, h => h
   | c :: pc, d :: dc, wc, ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, by (clear * - hw h3; omega), capsRel_wpend hw pc dc wc h4⟩
   | _ :: _, [], _, h => h.elim
-
 theorem capsRel_settle {tr : Trace} {π : ByteArray} {pend wpend i : Nat}
     (hb : ∀ y < wpend, π.get! (pend + y) = (qOf tr i).get! (32 + y)) (pend' : Nat) :
     ∀ (pc : List (Ref × Nat × Nat)) (dc : List (Ref × Nat)) (wc : List (Ref × Nat × Nat × Nat)),
@@ -125,7 +93,6 @@ theorem capsRel_settle {tr : Trace} {π : ByteArray} {pend wpend i : Nat}
     simp only at hx ⊢
     rw [h2, Nat.add_assoc, hb _ (by (clear * - h3 hx; omega)), Nat.add_assoc]
   | _ :: _, [], _, h => h.elim
-
 /-- With no pending cap, the driver finds a ref's cap where the walk does, with the same bytes. -/
 theorem capsRel_find {tr : Trace} {π : ByteArray} (r : Ref) :
     ∀ (dc : List (Ref × Nat)) (wc : List (Ref × Nat × Nat × Nat)),
@@ -150,16 +117,12 @@ theorem capsRel_find {tr : Trace} {π : ByteArray} (r : Ref) :
       exact ⟨o, by simpa [List.find?_cons, h1, hne] using ho, hb⟩
   | [], _ :: _, h, _, _, _, _, _ => by simp only [List.forall₂_nil_left_iff, reduceCtorEq] at h
   | _ :: _, [], h, _, _, _, _, _ => by simp only [List.forall₂_nil_right_iff, reduceCtorEq] at h
-
 /-! ## One Fiat–Shamir query -/
-
 /-- The walk after one FS query at entry `w.i`. -/
 def WS.stepFS (w : WS) : WS := { w.settle with i := w.i + 1, pend := 0, st := w.i }
-
 /-- The driver after one FS query answered by entry `i`. -/
 def dStep (tr : Trace) (i : Nat) (s : DSt) : DSt :=
   { s with log := (qOf tr i, aOf tr i) :: s.log, st := aOf tr i, pend := s.off }
-
 theorem fs_step {p : Params} {tr : Trace} {π : ByteArray} {s : DSt} {w : WS} (hI : Inv p tr π s w)
     (hi : w.i < tr.length) (hn : tr.length = (plan p).length)
     (hP : (plan p).getD w.i default = ⟨.fs w.st, 32 + w.pend⟩) (hG : Good tr w.i ⟨.fs w.st, 32 + w.pend⟩)
@@ -184,9 +147,7 @@ theorem fs_step {p : Params} {tr : Trace} {π : ByteArray} {s : DSt} {w : WS} (h
   · simp only [dStep, WS.stepFS, WS.settle]
     refine capsRel_settle (fun y hy => ?_) _ _ _ _ hI.caps
     rw [get!_body hbody (by (clear * - hcl hy; omega)), get!_bl, getD_drop']
-
 /-! ## The positions -/
-
 /-- The positions `posLoop` draws from the answers of entries `e, e + 1, …` (`n` answers, `rem`
 positions still to draw). -/
 def posOut (tr : Trace) (h : Nat) : (e n rem : Nat) → List Nat
@@ -194,11 +155,9 @@ def posOut (tr : Trace) (h : Nat) : (e n rem : Nat) → List Nat
   | e, n + 1, rem =>
     (List.range (min positionsPerAnswer rem)).map (fun j => (answerBits (aOf tr e) >>> (j * h)) % 2 ^ h) ++
       posOut tr h (e + 1) n (rem - min positionsPerAnswer rem)
-
 /-- The positions one answer gives (`posLoop`'s `ps`). -/
 def posBatch (tr : Trace) (h e cnt : Nat) : List Nat :=
   (List.range cnt).map fun j => (answerBits (aOf tr e) >>> (j * h)) % 2 ^ h
-
 theorem posOut_eq (tr : Trace) (h : Nat) : ∀ (n e rem : Nat), rem ≤ positionsPerAnswer * n →
     posOut tr h e n rem =
       (List.range rem).map fun j => (answerBits (aOf tr (e + j / 8)) >>> (j % 8 * h)) % 2 ^ h
@@ -219,7 +178,6 @@ theorem posOut_eq (tr : Trace) (h : Nat) : ∀ (n e rem : Nat), rem ≤ position
       · rw [show min 8 rem = 8 by (clear * - hc h8; omega), show (8 + j) / 8 = j / 8 + 1 by (clear * - j; omega),
           show (8 + j) % 8 = j % 8 by (clear * - j; omega), Nat.add_comm (j / 8) 1, ← Nat.add_assoc]
       · simp only [List.mem_range] at hj; (clear * - hc h8 hj; omega)
-
 theorem stepFS_iter (w : WS) : ∀ n, 1 ≤ n →
     (WS.stepFS^[n] w).i = w.i + n ∧ (WS.stepFS^[n] w).pend = 0 ∧ (WS.stepFS^[n] w).st = w.i + n - 1 ∧
       (WS.stepFS^[n] w).pcaps = [] ∧ (WS.stepFS^[n] w).caps = w.settle.caps
@@ -231,7 +189,6 @@ theorem stepFS_iter (w : WS) : ∀ n, 1 ≤ n →
     obtain ⟨h1, h2, h3, h4, h5⟩ := stepFS_iter w.stepFS (n + 1) (by (clear * - n; omega))
     refine ⟨by rw [h1]; simp only [WS.stepFS, WS.settle]; (clear * -; (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done)), h2, by rw [h3]; simp only [WS.stepFS, WS.settle, Nat.add_succ_sub_one]; (clear * -; (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done)),
       h4, by rw [h5]; simp only [WS.settle, WS.stepFS, List.map_nil, List.nil_append]⟩
-
 theorem posLoop_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (plan p).length)
     (hG : AllGood p tr) (h : Nat) (k : DSt → OProg Bool) :
     ∀ (n rem : Nat) (s : DSt) (w : WS), Inv p tr π s w → w.i + n ≤ tr.length →
@@ -259,9 +216,7 @@ theorem posLoop_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length =
     · rw [posLoop, (fs_step hI (by (clear * - hn hl; omega)) hn hP0 hG0 _).1]
       rw [show w.i + (n + 1) = w.stepFS.i + n by simp only [WS.stepFS, WS.settle]; (clear * -; (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done)), ← hrun3]
       rfl
-
 /-! ## Merkle paths and openings -/
-
 /-- **The compare rule is the position rule** on a node entry that meets its plan. -/
 theorem compare_rule {q : List UInt8} {cur : List UInt8} {b : Prop} [Decidable b] (hq : q.length = 64)
     (h : (if b then q.take 32 else q.drop 32) = cur) :
@@ -273,7 +228,6 @@ theorem compare_rule {q : List UInt8} {cur : List UInt8} {b : Prop} [Decidable b
     split
     · next h' => rw [h', ← h]
     · rfl
-
 theorem climb_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (plan p).length)
     (hG : AllGood p tr) (pe h j : Nat) (k : DSt → Digest → OProg Bool) :
     ∀ (m lvl : Nat) (cur : Digest) (s : DSt) (i : Nat),
@@ -342,22 +296,17 @@ theorem climb_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (
     · have : s.off + 32 + 32 * m = s.off + 32 * (m + 1) := by ring
       simp only at ih3
       (clear * - ih3; omega)
-
 theorem shiftRight_lt_pow {n h k : Nat} (hn : n < 2 ^ h) (hk : k ≤ h) : n >>> k < 2 ^ (h - k) := by
   rw [Nat.shiftRight_eq_div_pow, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos k), ← Nat.pow_add,
     Nat.sub_add_cancel hk]
   exact hn
-
 theorem posVal_lt (tr : Trace) (pe h j : Nat) : posVal tr pe h j < 2 ^ h := Nat.mod_lt _ (Nat.two_pow_pos h)
-
 /-- The entries of positions `j₀ … j₀ + m − 1` of an opening. -/
 def openPart (L : Level) (pe ce co j₀ m : Nat) : List PE :=
   (List.range' j₀ m).flatMap fun j => ⟨.leaf, L.row⟩ :: (List.range L.path).map fun lvl =>
     ⟨.node pe L.height j lvl (if lvl + 1 = L.path then some (ce, co, L.path) else none), 64⟩
-
 theorem openPlan_eq (L : Level) (pe ce co : Nat) : openPlan L pe ce co = openPart L pe ce co 0 L.t := by
   simp only [openPlan, List.range_eq_range', openPart]
-
 theorem openLoop_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (plan p).length)
     (hG : AllGood p tr) (L : Level) (capOff pe ce co nb : Nat)
     (hcap : ∀ x < nb, π.get! (capOff + x) = (qOf tr ce).get! (co + x))
@@ -403,7 +352,6 @@ theorem openLoop_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length 
       (fun x hx => ⟨if x + 1 = L.path then some (ce, co, L.path) else none, by
         have := hal1'.2 x (by simpa using hx)
         rw [this]; simp only [List.getD_eq_getElem?_getD, List.length_map, List.length_range, hx, getElem?_pos, List.getElem_map, List.getElem_range, Option.getD_some, zero_add]⟩)
-    -- the cap check holds
     have hlast : Good tr (i + L.path) ((plan p).getD (i + L.path) default) := hG _ (by (clear * - hn hlt; omega))
     have hPl : (plan p).getD (i + L.path) default =
         ⟨.node pe L.height j₀ (L.path - 1) (some (ce, co, L.path)), 64⟩ := by
@@ -447,17 +395,13 @@ theorem openLoop_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length 
     · have e : s.off + L.row + 32 * L.path + m * (L.row + 32 * L.path) = s.off + (m + 1) * (L.row + 32 * L.path) := by ring
       simp only at d3
       (clear * - d3 e; omega)
-
 /-! ## The items -/
-
 theorem Inv.congr {p : Params} {tr : Trace} {π : ByteArray} {s : DSt} {w₁ w₂ : WS} (h : Inv p tr π s w₁)
     (hi : w₁.i = w₂.i) (hp : w₁.pend = w₂.pend) (hs : w₁.st = w₂.st) (hpc : w₁.pcaps = w₂.pcaps)
     (hc : w₁.caps = w₂.caps) : Inv p tr π s w₂ :=
   ⟨hi ▸ h.log, hs ▸ h.st, hp ▸ h.off, hi ▸ h.body, h.le, hp ▸ hpc ▸ hc ▸ h.caps⟩
-
 theorem nPosQ_ge (L : Level) : L.t ≤ positionsPerAnswer * L.nPosQ := by
   simp only [Level.nPosQ, positionsPerAnswer]; (clear * - L; omega)
-
 /-- **One item**: the driver runs it on its entries and continues with the rest. -/
 theorem item_step {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (plan p).length)
     (hG : AllGood p tr) (k : DSt → OProg Bool) (its : List Item) (it : Item) (w : WS) (s : DSt)
@@ -540,40 +484,28 @@ theorem item_step {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (
       rw [hpos, List.range_eq_range', o1]
       simp only [Nat.mul_comm]
       rw [← List.range_eq_range', ← hpos]
-
 end Lvm.Replay
 end
--- ===== end of `LvmReplayDrive` =====
-
 /-!
 # Replay (BLUEPRINT §4.6)
-
 **`VS_replay`**: for every parameter set whose plan passes its static checks (`PlanOk`), every
 trace `tr` that is a trace of the schedule (`LinkOk p tr`: the plan's length, and at every entry
 the plan's query length and link, which is what Q_link asserts on the stream), and a header that
 `V_S` accepts natively,
-
   `(V_S vk c (reassemble p tr)).runSeq tr = some (F vk c (traceBytesB tr))`,
-
 where `F = decideF p m vk c` is `V_S`'s decision on the stream `Σ = tagTrace ‖ traceBytes tr`.
 `drive_replay` is the driver alone (no header check), for any decision `F`.
-
 The proof (`LvmReplayDrive`) runs the driver item by item against the walk that defines the plan:
 every query the driver forms from `π = reassemble p tr` and the answers so far is the trace's
 entry, because `π` is the concatenation of the entries' contributions and every entry starts with
 the state, holds the current node in the half its position bit selects, and ends each path on the
 cap node. At the end every body byte has been read (`off = |π|`) and the log is `tr`.
-
 `PlanOk P20`, `PlanOk P8` are decided; `plan_P20`/`plan_P8` check the plan against
 WP-11a's schedule tallies (`qS`, `piSize`, the query lengths of `queryList`).
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Replay
-
 open RecursionFast Lvm
-
 theorem items_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (plan p).length)
     (hG : AllGood p tr) (k : DSt → OProg Bool) :
     ∀ (its : List Item) (w : WS) (s : DSt), Inv p tr π s w → PosInv p tr s w →
@@ -587,13 +519,10 @@ theorem items_run {p : Params} {tr : Trace} {π : ByteArray} (hn : tr.length = (
     obtain ⟨s1, hI1, hPo1, hrun1⟩ := item_step hn hG k its it w s hI hPo hok1 hal1
     obtain ⟨s', hI', hPo', hrun'⟩ := items_run hn hG k its _ s1 hI1 hPo1 hok hal2
     exact ⟨s', hI', hPo', by rw [hrun1, hrun']; rfl⟩
-
 theorem plan_length (p : Params) : (plan p).length = 2 + (planAll p).1.length := by
   simp only [plan, List.length_cons]; (clear * - p; omega)
-
 theorem bl_reassemble (p : Params) (tr : Trace) : bl (reassemble p tr) = hdr8 ++ bodyFrom tr (plan p) 0 :=
   bl_mk _
-
 /-- **Replay of the driver**: on a trace of the schedule, the driver on the reassembled proof asks
 exactly the trace and returns `F` of its stream (any stage: the header to `headerBytesP p`). -/
 theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p tr)
@@ -606,7 +535,6 @@ theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p t
   have hlen2 : 2 ≤ tr.length := by rw [hn, plan_length]; (clear * - p tr; omega)
   set π := reassemble p tr with hπ
   set P := plan p with hPdef
-  -- the first two entries
   have hP0 : P.getD 0 default = ⟨.q0, 7⟩ := rfl
   have hP1 : P.getD 1 default = ⟨.fs 0, seedLenP p⟩ := rfl
   obtain ⟨-, hq0⟩ := (show Good tr 0 ⟨.q0, 7⟩ by rw [← hP0]; exact hG 0 (by (clear * - tr p hlen2 hn; omega)))
@@ -616,8 +544,6 @@ theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p t
   have hbody0 : (bl π).drop 8 = (bl (qOf tr 1)).drop 32 ++ bodyFrom tr P 2 := by
     rw [hπ, bl_reassemble, List.drop_left' (by rfl : hdr8.length = 8), bodyFrom_cons _ _ (by (clear * - p tr hPl; omega)),
       bodyFrom_cons _ _ (by (clear * - p tr hPl; omega)), hP0, hP1]
-    -- the two contributions by name: a closing `rfl` here sent the kernel through `bodyFrom tr (plan p)` (the
-    -- schedule's items) to align `[] ++ (c ++ b)` with `c ++ b` (GOLF-DEC2: 4.4 s of kernel time)
     have c0 : contrib tr 0 ⟨.q0, 7⟩ = [] := rfl
     have c1 : contrib tr (0 + 1) ⟨.fs 0, seedLenP p⟩ = (bl (qOf tr 1)).drop 32 := rfl
     rw [c0, c1, List.nil_append]
@@ -635,7 +561,6 @@ theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p t
   have hleH : headerBytesP p ≤ π.size := by
     have := le_of_body hbody0 hle8; rw [hcl1] at this
     (clear * - p π tr hsl h8 hs1 hcl1 this; omega)
-  -- the walk from entry 2
   have hI0 : Inv p tr π ⟨headerBytesP p, headerBytesP p, aOf tr 1,
       [(seedQuery π (aOf tr 0) (headerBytesP p), aOf tr 1), (q0Query, aOf tr 0)], [], []⟩ w0 := by
     refine ⟨?_, rfl, rfl, hbodyH, hleH, List.Forall₂.nil⟩
@@ -667,7 +592,6 @@ theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p t
     (clear * - s' π p tr h1 h2 h3; omega)
   have hlog : s'.log = tr.reverse := by
     rw [hI'.log, show (planItems p w0 (schedule p)).2 = (planAll p).2 from rfl, hend, List.take_length]
-  -- run
   have htr : tr = (qOf tr 0, aOf tr 0) :: (qOf tr 1, aOf tr 1) :: tr.drop 2 := by
     rw [← drop_cons_getD tr (i := 1) (by (clear * - tr p hlen2 hn s' hend; omega)), ← drop_cons_getD tr (i := 0) (by (clear * - tr p hlen2 hn s' hend; omega))]; rfl
   have hrun' := hrun
@@ -677,29 +601,22 @@ theorem drive_replayP (p : Params) (hP : PlanOk p) (tr : Trace) (hL : LinkOk p t
   simp only [w0, hseed] at hrun'
   rw [hrun']
   simp only [OProg.runSeq, hoff, BEq.rfl, streamOf, hlog, List.reverse_reverse, Bool.true_and]
-
 /-! ## The production and test sets -/
-
 /-- `P20` with its WHIR levels written out (`levels_P20`, `t_P20`), so that the kernel does not
 recompute the query counts at every use. -/
 def P20L : Params := { P20 with
   mainLevels := [⟨0, 6, 17, 2, 19, 8, 11, 115, 376⟩, ⟨1, 4, 13, 3, 16, 7, 9, 77, 384⟩,
     ⟨2, 4, 9, 4, 13, 7, 6, 58, 384⟩]
   recLevels := [] }
-
 theorem P20_eq : P20 = P20L := by
   have h1 : P20.mainLevels = P20L.mainLevels := by decide +kernel
   have h2 : P20.recLevels = P20L.recLevels := by decide +kernel
   show P20 = { P20 with mainLevels := P20L.mainLevels, recLevels := P20L.recLevels }
   rw [← h1, ← h2]
-
 set_option maxRecDepth 200000 in
 /-- `PlanOk P20` and the walk's last entry (WP-16b: one decision; the plan's length from it by
 `plan_length`, `planItems_i`, without evaluating the entries). -/
 theorem planSt_P20 : PlanOk P20 ∧ (planAll P20).2.i = 3895 := by
-  -- the schedule from `phases_P20_lit` (GOLF-MID's literal), not rebuilt here (GOLF-DEC3)
   rw [PlanOk, planAll, schedule, phases_P20_lit, P20_eq]; decide +kernel
-
 theorem planOk_P20 : PlanOk P20 := planSt_P20.1
-
 end Lvm.Replay

@@ -1,24 +1,17 @@
--- Ported from leanVM `formal/lean_vm/LeanVM/Protocol/Keccak/Rounds.lean` (formal rev 40f877dc) as `LvmKeccakRounds` for lvm (WP-2).
 /-
   LeanVM.Protocol.Keccak.Rounds
-
   Sumcheck rounds of the verifier program as specifications over doom "no candidate is alive":
   the round polynomial's reads, Schwartz–Zippel for its challenge, the plain rounds
   (`sumcheck … none`) and the equality-mode rounds of `keccakPackRounds`.
 -/
-
-
 import LvmKeccakMultilinear
 import LvmFrontMech
-
 /-!
 # Sumcheck rounds as specifications
-
 A sumcheck is stated for a family `F q acc` of claims, one per candidate `q` and per list `acc`
 of challenges drawn so far: the running claim should be `F q acc`. The family is a valid
 sumcheck family when, for each `acc`, `x ↦ F q (acc ++ [x])` is a polynomial of degree `d`
 (`PolyLE`) and splits `F q acc` as the round's check reads it.
-
 * `sz_escape`: two distinct polynomials of degree `d` agree at `d` points at most:
   `avgE [p(c) = q(c)] ≤ d/|E|` (`errE d`).
 * `roundSpec`: the reads of `sumcheckRoundPoly` keep doom and return a message that passes
@@ -31,28 +24,20 @@ sumcheck family when, for each `acc`, `x ↦ F q (acc ++ [x])` is a polynomial o
   scaled by `1 + r + c` each round: from doom of `value = scale · F q acc` to doom of
   `value' = scale' · F q (acc ++ point)`; each challenge escapes at `L₀ · (d + 1)/|E|`, the
   scale `1 + r + c` adding a root.
-
 A candidate alive after a round's message is one whose message is its true round polynomial;
 the check then makes the claim before the message true, which is the contrapositive the reads
 need.
 -/
-
 namespace LeanVM.Protocol.KeccakGkr
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.EndToEnd.Complete Polynomial
 open scoped ENNReal
-
 section
-
 /-! ## Schwartz–Zippel -/
-
 /-- The error of a degree-`d` check: `d/|E|`. -/
 noncomputable def errE (d : ℕ) : ℝ≥0∞ := d * (Fintype.card E : ℝ≥0∞)⁻¹
-
 theorem errE_mono {d d' : ℕ} (h : d ≤ d') : errE d ≤ errE d' := by
   unfold errE; gcongr
-
 /-- **Schwartz–Zippel** in one variable: distinct polynomials of degree `d` agree at a fraction
 `d/|E|` of the points at most. -/
 theorem sz_escape {p q : E[X]} (hne : p ≠ q) {d : ℕ} (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d) :
@@ -67,21 +52,17 @@ theorem sz_escape {p q : E[X]} (hne : p ≠ q) {d : ℕ} (hp : p.natDegree ≤ d
     rw [mem_roots hsub, IsRoot, eval_sub, sub_eq_zero]
     exact (Finset.mem_filter.1 hz).2
   exact_mod_cast hcard.trans hdeg
-
 /-- A message as a polynomial. -/
 noncomputable def listPoly (l : List E) : E[X] :=
   ∑ c ∈ Finset.range l.length, C (l.getD c 0) * X ^ c
-
 theorem eval_listPoly (l : List E) (x : E) : (listPoly l).eval x = polyEval l x := by
   rw [polyEval_eq_sum, listPoly, eval_finsetSum]
   simp
-
 theorem natDegree_listPoly (l : List E) : (listPoly l).natDegree ≤ l.length - 1 := by
   unfold listPoly
   refine natDegree_sum_le_of_forall_le _ _ fun c hc ↦ ?_
   have := Finset.mem_range.1 hc
   exact (natDegree_C_mul_X_pow_le _ _).trans (by (clear * - this; omega))
-
 /-- A message that agrees with a polynomial of degree at most `d` at every point, and the
 escape of its challenge when it does not. -/
 theorem msg_escape {msg : List E} {d : ℕ} (hd : msg.length - 1 ≤ d) {f : E → E}
@@ -102,32 +83,26 @@ theorem msg_escape {msg : List E} {d : ℕ} (hd : msg.length - 1 ≤ d) {f : E �
   · rw [eval_mul, eval_mul, eval_listPoly, ← hgQ, ← hfP]; exact hc
   · exact (natDegree_mul_le).trans (by have := natDegree_listPoly msg; (clear * - hd hQ this; omega))
   · exact (natDegree_mul_le).trans (by (clear * - hP hQ; omega))
-
 /-! ## The round polynomial's reads -/
-
 variable {β : Type} {C : List Ev → Set β} {εmax T : ℝ≥0∞}
-
 /-- `n` reads keep doom; lead `T` (the reads' own lead is `0` when `n > 0`). -/
 noncomputable def readNSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) :
     (n : ℕ) → Spec (VerifierProgram.readScalars n) (Doomed C A) (fun xs h ↦ xs.length = n ∧ Doomed C A h) εmax T T
   | 0 => (Spec.ret (Post := fun xs h ↦ xs.length = 0 ∧ Doomed C A h) []).mono
       (fun _ h ↦ ⟨rfl, h⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
   | n + 1 => (doomReadN hst A hT n).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-
 theorem split_none (c0 claim : E) (tail : List E) :
     RoundSplit none claim (polyEval (c0 :: (claim + sumE tail) :: tail) 0)
       (polyEval (c0 :: (claim + sumE tail) :: tail) 1) := by
   rw [RoundSplit, polyEval_zero_cons, polyEval_one, sumE_eq_sum]
   simp only [List.sum_cons]
   linear_combination (CharTwo.two_eq_zero (R := E)) * (c0 + tail.sum)
-
 theorem split_some (r claim : E) (tail : List E) :
     RoundSplit (some r) claim (polyEval ((claim + r * sumE tail) :: tail) 0)
       (polyEval ((claim + r * sumE tail) :: tail) 1) := by
   rw [RoundSplit, polyEval_zero_cons, polyEval_one, sumE_eq_sum]
   simp only [List.sum_cons]
   linear_combination (CharTwo.two_eq_zero (R := E)) * (r * claim + r * r * tail.sum + r * tail.sum)
-
 /-- **A round's message**: the reads keep doom, and the message the program builds passes the
 round's check. Lead `0`. -/
 noncomputable def roundSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax) (count : ℕ)
@@ -149,16 +124,13 @@ noncomputable def roundSpec (hst : Stable C) (A : β → Prop) (hT : T ≤ εmax
         (Spec.ret ((claim + r * sumE tail) :: tail)).mono
           (fun _ h ↦ ⟨by simp [h.1]; omega, split_some r claim tail, h.2⟩) (fun _ _ h ↦ h)
           le_rfl le_rfl le_rfl
-
 /-! ## Plain rounds -/
-
 /-- A family of plain sumcheck claims, valid below `N` challenges: in each round the next claim
 is a polynomial of degree `d` in the challenge, and its values at `0` and `1` add to the
 current one. -/
 def PlainFamily (F : β → List E → E) (d N : ℕ) : Prop :=
   ∀ q acc, acc.length < N →
     PolyLE d (fun x ↦ F q (acc ++ [x])) ∧ F q acc = F q (acc ++ [0]) + F q (acc ++ [1])
-
 /-- The escape of a plain round's challenge. -/
 theorem plain_escape {F : β → List E → E} {d N : ℕ} (hF : PlainFamily F d N) (R : β → Prop)
     {acc msg : List E} (hacc : acc.length < N) (hd : msg.length - 1 ≤ d) (q : β)
@@ -172,9 +144,7 @@ theorem plain_escape {F : β → List E → E} {d N : ℕ} (hF : PlainFamily F d
     exact hc.1
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 variable [Finite β] {L₀ : ℕ}
-
 /-- **Plain sumcheck rounds** as a specification: from doom of `claim = F q acc` to doom of
 `final = F q (acc ++ point)`, each challenge escaping at `L₀ · d/|E|`. Lead `T` (`0` when a
 round is left, the follower's otherwise). -/
@@ -214,16 +184,13 @@ noncomputable def sumcheckSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 
         exact (Spec.ret (c :: res.1, res.2)).mono
           (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 /-! ## Equality-mode rounds (`keccakPackRounds`) -/
-
 /-- A family of equality-mode claims at the point `r`: the next claim is a polynomial of degree
 `d` in the challenge, and the claim is its `(1 + r_k)·F(0) + r_k·F(1)`. -/
 def EqFamily (F : β → List E → E) (r : List E) (d : ℕ) : Prop :=
   ∀ q acc, (h : acc.length < r.length) →
     PolyLE d (fun x ↦ F q (acc ++ [x])) ∧
       F q acc = (1 + r[acc.length]) * F q (acc ++ [0]) + r[acc.length] * F q (acc ++ [1])
-
 omit [Finite β] in
 /-- The escape of an equality-mode round's challenge: the value `(1 + r + c)·msg(c)` against
 `(1 + r + c)·scale·F(acc ++ [c])`, a polynomial identity of degree `d + 1`. -/
@@ -242,7 +209,6 @@ theorem eq_escape {F : β → List E → E} {r : List E} {d : ℕ} (hF : EqFamil
     rw [hc.1]; ring
   · refine (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2).trans ?_
     exact (avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le
-
 /-- **The equality-mode rounds** of `keccakPackRounds` at the point `r`, from the challenges
 `acc` drawn (`rs = r.drop acc.length` left): from doom of `value = scale · F q acc` to doom of
 `value' = scale' · F q (acc ++ point)`, each challenge escaping at `L₀ · (d + 1)/|E|`. Lead `0`
@@ -297,6 +263,5 @@ noncomputable def packSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀
         · exact (Spec.ret (res.1, res.2.1, c :: res.2.2)).mono
             (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end
 end LeanVM.Protocol.KeccakGkr

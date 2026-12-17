@@ -1,12 +1,6 @@
--- New for lvm2 (roll 8 = B1, B1-K; B-DES §1.1 with B1-G0a's corrections 1–2): the layout solver `mkLay` of a
--- LoopIR program: binary-chunked slot regions with iteration bits low, dense regions in cell order to a fixpoint,
--- the `E` space with its three limb copies, the input regions, the `BITS` rows as auxiliary blocks, and the
--- constraint chunks. Adapted from B1-W's probe (§4, §7b) onto `LvmTypedLayout.Lay`.
 import LvmWiring
-
 /-!
 # The layout solver
-
 * `LSpec`: what the program alone does not say: the input cells' regions and sources (`S_flat`, `σ′`, the `KS`
   aliases, `PUB`, `QLT` virtual; the `BITS` outputs committed), the static `readd`s' targets (QLT), the auxiliary
   word regions and blocks (the `BITS` rows, B1-Q's `bitsAux`, given the regions' bases).
@@ -22,18 +16,12 @@ import LvmWiring
   term fits only points or many sub-cubes) and spans several slots or blocks makes the blocks it reads dense
   (B1-P1P2 §2, choice 1).
 * `layStats`: words (committed, dense, padded), slots, the `y` and `x` extents.
-
 The result is checked by `Lay.okB Q` (and the cache by `PhiCache.okB`); the solver is not trusted.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.Typed
-
 open Lvm.Loop
-
 /-! ## The specification -/
-
 /-- **The layout's specification** beyond the program. -/
 structure LSpec where
   /-- The input `K` cells `[lo, hi)` and their source. -/
@@ -49,14 +37,10 @@ structure LSpec where
   /-- B1-IX: per input region (`inK`'s order), its row-major lanes (`1`: the cells in order; `R > 1`: cell
   `lo + R·x + l` is lane `l`'s row `x`, each lane its own aligned word region, `DReg.laneBases`). -/
   inLanes : List ℕ := []
-
 instance : Inhabited LSpec := ⟨⟨[], fun _ _ ↦ none, [], fun _ ↦ [], [], []⟩⟩
-
 /-! ## Helpers -/
-
 /-- `⌈log₂ n⌉`. -/
 def clog2 (n : ℕ) : ℕ := if n ≤ 1 then 0 else Nat.log2 (n - 1) + 1
-
 /-- The binary decomposition of `n` slots into chunks `(s0, 2^a)`, largest first. -/
 def chunksOf (n : ℕ) : List (ℕ × ℕ) := Id.run do
   let mut out : Array (ℕ × ℕ) := #[]
@@ -67,7 +51,6 @@ def chunksOf (n : ℕ) : List (ℕ × ℕ) := Id.run do
       out := out.push (s0, 2 ^ a)
       s0 := s0 + 2 ^ a
   return out.toList
-
 /-- Sequential placement of power-of-two items, largest first (aligned, no gaps). An item with `hole` set
 reserves its last quarter for later smaller items. Returns the bases (by item id) and the extent. -/
 def packSeq (items : Array (ℕ × ℕ × Bool)) : Array ℕ × ℕ := Id.run do
@@ -90,7 +73,6 @@ def packSeq (items : Array (ℕ × ℕ × Bool)) : Array ℕ × ℕ := Id.run do
       base := base.set! it.1 ptr
       ptr := ptr + sz
   return (base, ptr)
-
 /-- First-fit placement of power-of-two items `(id, log size)`, largest first, into the free intervals `free`
 (aligned inside them), else at the top (from `top`, aligned). Returns the bases (by id) and the extent. -/
 def packFF (items : Array (ℕ × ℕ)) (free : List (ℕ × ℕ)) (top : ℕ) : Array ℕ × ℕ := Id.run do
@@ -107,7 +89,6 @@ def packFF (items : Array (ℕ × ℕ)) (free : List (ℕ × ℕ)) (top : ℕ) :
         let a' := (a + sz - 1) / sz * sz
         if a' + sz ≤ b then
           base := base.set! id a'
-          -- the interval's left gap stays free, the rest shrinks
           fr := (fr.set! k (a' + sz, b)).push (a, a')
           placed := true
     if !placed then
@@ -116,9 +97,7 @@ def packFF (items : Array (ℕ × ℕ)) (free : List (ℕ × ℕ)) (top : ℕ) :
       if a' > ptr then fr := fr.push (ptr, a')
       ptr := a' + sz
   return (base, ptr)
-
 /-! ## The layout with given dense intervals -/
-
 /-- A `y` item of the solver. -/
 inductive YItem where
   /-- Committed chunk `c` of block `b`, type `τ`. -/
@@ -134,7 +113,6 @@ inductive YItem where
   /-- The constant `1`. -/
   | one
   deriving BEq, Inhabited
-
 /-- Solver statistics. -/
 structure LayStats where
   /-- Committed words, dense (cells × limbs). -/
@@ -154,20 +132,17 @@ structure LayStats where
   /-- `log₂` of the `E` space. -/
   e : ℕ
   deriving Repr, Inhabited
-
 /-- **The layout of `Q` with the dense cell intervals `dints`** (sorted, disjoint `(τ, lo, hi)`). -/
 def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay × LayStats := Id.run do
   let qb := Q.blocks.toArray
   let nB := qb.size
   let stK := K.psumA (qb.map fun B ↦ B.tw .K * B.size) Q.nInK
   let stE := K.psumA (qb.map fun B ↦ B.tw .E * B.size) Q.nInE
-  -- the dense interval of a block's τ results, if any
   let dOf (τ : Ty) (b : ℕ) : Option ℕ :=
     let lo := if τ == .K then stK.getD b 0 else stE.getD b 0
     (List.range dints.size).find? fun k ↦
       let (τ', l, h) := dints.getD k (.K, 0, 0)
       τ' == τ && decide (l ≤ lo ∧ lo < h)
-  -- per block: the writers' sources, committed slot counts, constraint ranks
   let mut srcK : Array (List CSrc) := #[]
   let mut srcE : Array (List CSrc) := #[]
   let mut nComK : Array ℕ := #[]
@@ -206,7 +181,6 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
     nComE := nComE.push ne
     crs := crs.push cr.toList
     nCon := nCon.push nc
-  -- y items: (id, log size, isE)
   let mut items : Array (YItem × ℕ × Bool) := #[]
   for b in [0:nB] do
     let B := qb.getD b default
@@ -238,16 +212,11 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
     | .inpL k _ => (inK.getD k (0, 0, .com)).2.2 != .com
     | .one => true
     | _ => false
-  -- the E space
   let eIdx := (List.range items.size).filter fun i ↦ (items.getD i default).2.2
   let (ebase, eext) := packSeq (eIdx.toArray.map fun i ↦ (i, (items.getD i default).2.1, false))
   let e := clog2 eext
-  -- the committed region `[0, 2^comLog)`: the E block (id = items.size) and the committed K items; then the
-  -- virtual items above it
   let kIdx := (List.range items.size).filter fun i ↦ !(items.getD i default).2.2 && !virt (items.getD i default).1
   let vIdx := (List.range items.size).filter fun i ↦ virt (items.getD i default).1
-  -- the E block at 0 (`4·2^e`); the K items first-fit into its free parts: each limb copy's tail past the E
-  -- space's extent, and the fourth quarter
   let eTop := if eIdx.isEmpty then 0 else 4 * 2 ^ e
   let eFree : List (ℕ × ℕ) := if eIdx.isEmpty then [] else
     [(eext, 2 ^ e), (2 ^ e + eext, 2 * 2 ^ e), (2 * 2 ^ e + eext, 3 * 2 ^ e), (3 * 2 ^ e, 4 * 2 ^ e)]
@@ -256,12 +225,10 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
   let (vbase, vext) := packSeq (vIdx.toArray.map fun i ↦ (i, (items.getD i default).2.1, false))
   let yext := 2 ^ comLog + vext
   let eb := 0
-  -- limb-m base of item i
   let baseOf (i m : ℕ) : ℕ :=
     if (items.getD i default).2.2 then eb + m * 2 ^ e + ebase.getD i 0
     else if virt (items.getD i default).1 then 2 ^ comLog + vbase.getD i 0 else cbaseK.getD i 0
   let idOf (it : YItem) : ℕ := (List.range items.size).find? (fun i ↦ (items.getD i default).1 == it) |>.getD 0
-  -- block layouts
   let mut blocks : Array BLay := #[]
   let mut wPad := 0
   let mut wDense := 0
@@ -279,7 +246,6 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
     wDense := wDense + (nComK.getD b 0 + 3 * nComE.getD b 0) * 2 ^ l
     blocks := blocks.push ⟨B.dims, stK.getD b 0, stE.getD b 0, B.tw .K, B.tw .E, srcK.getD b [], srcE.getD b [],
       chK, chE, crs.getD b []⟩
-  -- dense and input regions
   let dense : List DReg := (List.range dints.size).map fun k ↦
     let (τ, lo, hi) := dints.getD k (.K, 0, 0)
     let i := idOf (.dn k)
@@ -293,12 +259,10 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
     else
       let lb := (List.range (laneOf k)).map fun l ↦ baseOf (idOf (.inpL k l)) 0
       ⟨.K, lo, hi - lo, [lb.headD 0], laneOf k, lb⟩
-  -- the auxiliary blocks (`BITS` rows) on their word regions
   let aux := (S.auxOf fun k ↦ baseOf (idOf (.bits k)) 0).toArray
   for k in [0:auxW.size] do
     wPad := wPad + 2 ^ clog2 (auxW.getD k 0)
     wDense := wDense + auxW.getD k 0
-  -- constraint chunks: blocks then auxiliary blocks; x items (id, log size)
   let mut xcs : Array XChunk := #[]
   for b in [0:nB] do
     let l := (qb.getD b default).lsize
@@ -313,7 +277,6 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
     (i, c.l + clog2 c.n, false))
   let xsS := ((Array.range xcs.size).map fun i ↦ { xcs.getD i default with base := xbase.getD i 0 }).qsort
     fun a b ↦ a.base < b.base
-  -- y regions: the committed region, then the virtual items
   let ysS := #[(⟨0, comLog, .com⟩ : YReg)] ++ (vIdx.toArray.map (fun i ↦
     let (it, lg, _) := items.getD i default
     (⟨2 ^ comLog + vbase.getD i 0, lg, match it with
@@ -325,9 +288,7 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
   let slots := xsS.foldl (fun s c ↦ s + c.n * 2 ^ c.l) 0
   (⟨Q.nInK, Q.nInE, inp, dense, blocks.toList, aux.toList, xsS.toList, one, ysS.toList, S.cst⟩,
     ⟨wDense, wPad, rows, slots, yext, comLog, xext, e⟩)
-
 /-! ## Dense intervals to a fixpoint -/
-
 /-- The argument of entry `idx` of a template row (its operand list position), if the entry is an operand's. -/
 def entArg (r : Row) (idx : ℕ) : Option ℕ :=
   let lm (k : ℕ) : ℕ := (r.args.getD k default).ty.limbs
@@ -343,14 +304,12 @@ def entArg (r : Row) (idx : ℕ) : Option ℕ :=
   | .assert0 => walk [1, 0]
   | .fixmul => walk [0, 1]
   | _ => none
-
 /-- Whether a term's class is a poor fit (points or many sub-cubes over at least 16 iterations). -/
 def poorFit (t : CTerm) : Bool :=
   t.l ≥ 4 && match t.cls with
     | .point _ => true
     | .split ps => ps.length * 8 > 2 ^ t.l
     | _ => false
-
 /-- The cell intervals of the poorly fitted reads, extended to the whole blocks they touch. -/
 def denseInts (Q : Program) (lay : Lay) : Array (Ty × ℕ × ℕ) := Id.run do
   let ts := K.deriveTerms Q lay
@@ -369,7 +328,6 @@ def denseInts (Q : Program) (lay : Lay) : Array (Ty × ℕ × ℕ) := Id.run do
         let a := row.args.getD k default
         let lo := a.base
         let hi := a.base + dot a.strides (B.dims.map fun d ↦ 2 ^ d - 1)
-        -- whole blocks of the read's type, committed writers only (no `loadE`, no alias)
         match F.owner a.ty lo, F.owner a.ty hi with
         | some b1, some b2 =>
           if b1 == b2 && lo == hi then pure () else
@@ -381,7 +339,6 @@ def denseInts (Q : Program) (lay : Lay) : Array (Ty × ℕ × ℕ) := Id.run do
         | _, _ => pure ()
     | .aux .. => pure ()
   return out
-
 /-- Merge intervals (per type, sorted, overlapping or touching merged). -/
 def mergeInts (iv : Array (Ty × ℕ × ℕ)) : Array (Ty × ℕ × ℕ) := Id.run do
   let mut out : Array (Ty × ℕ × ℕ) := #[]
@@ -393,7 +350,6 @@ def mergeInts (iv : Array (Ty × ℕ × ℕ)) : Array (Ty × ℕ × ℕ) := Id.r
         out := out.modify (out.size - 1) fun e ↦ (e.1, e.2.1, max e.2.2 hi)
       else out := out.push (τ, lo, hi)
   return out
-
 /-- **The layout of `Q`**: the dense intervals to a fixpoint (at most `rounds`). -/
 def mkLayR (Q : Program) (S : LSpec) (rounds : ℕ) : Lay × LayStats × Array (Ty × ℕ × ℕ) := Id.run do
   let mut dints : Array (Ty × ℕ × ℕ) := #[]
@@ -404,25 +360,18 @@ def mkLayR (Q : Program) (S : LSpec) (rounds : ℕ) : Lay × LayStats × Array (
     dints := m
     L := mkLayD Q S dints
   return (L.1, L.2, dints)
-
 /-- **The layout of `Q`** (dense intervals to a fixpoint, at most 8 rounds). -/
 def mkLay (Q : Program) (S : LSpec) : Lay := (mkLayR Q S 8).1
-
 end Lvm.Typed
-
 namespace Lvm.Typed
-
 /-! ## The dump for the prover (B1-P) -/
-
 open Lvm.Loop
-
 /-- A cell source in the dump: `s <slot>`, `l` (a `loadE`: limb `m` is operand `m`'s `K` word), `a <first target>
 <stride>` (an alias; targets listed in full when not affine). -/
 def csrcDump : CSrc → String
   | .slot s => s!"s {s}"
   | .load _ => "l"
   | .alias tg => "a " ++ " ".intercalate (tg.map toString)
-
 /-- **The layout as text** (one line per item; `LvmTypedLayout`'s formulas read it): `N nInK nInE one`, `Y base log
 src`, `I lo n bases…` (input regions), `D ty lo n bases…` (dense regions), `C lo n` (constant cells), per block
 `B b dims… | stK stE twK twE`, `SK`/`SE` its writers' sources, `HK`/`HE s0 n bases…` its chunks, `R` its constraint
@@ -436,7 +385,6 @@ def layDump (lay : Lay) : String := Id.run do
   for r in lay.yregs do
     out := out.push s!"Y {r.base} {r.log} {repr r.src}"
   for d in lay.inp do
-    -- B1-IX: a lane-split region (`lanes > 1`): `I lo n base0 | L lanes laneBase_0 … laneBase_{lanes−1}`
     out := out.push (s!"I {d.lo} {d.n} {ns d.bases}" ++ if d.lanes ≤ 1 then "" else s!" | L {d.lanes} {ns d.laneBases}")
   for d in lay.dense do
     out := out.push s!"D {ty d.ty} {d.lo} {d.n} {ns d.bases}"
@@ -464,5 +412,4 @@ def layDump (lay : Lay) : String := Id.run do
         out := out.push s!"O {o} {ad} {w.c₀.val} {w.c₁.val} {w.c₂.val}"
       out := out.push "."
   return "\n".intercalate out.toList ++ "\n"
-
 end Lvm.Typed

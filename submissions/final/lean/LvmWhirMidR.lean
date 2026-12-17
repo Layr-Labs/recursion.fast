@@ -1,7 +1,3 @@
--- New for lvm2 (WP JB-L, J2): a WHIR level with a next commitment under the relativised doom, the twin of
--- `LvmWhirMidJ` (itself ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/{LevelMid,LevelMidSpec}.lean`,
--- formal rev 0b850750) on the program cut at the residual (`LvmWhirPrefixJ`). Changed against `LvmWhirMidJ`: the
--- doom is `ViolR` for a good set `Gd`, the next level starts from `gdNext`, and the post is `PostR`.
 /-
   LeanVM.Protocol.Whir.Sound.MidR
 -/
@@ -9,26 +5,16 @@ import LvmWhirFoldsR
 import LvmWhirPrefixJ
 import LvmWhirPathR
 import LvmWhirMidJ
-
--- ===== merged from `LvmWhirEscapeR` (GOLF module merge: `LvmWhirEscapeR.lean` is now a stub importing `LvmWhirMidR`) =====
 section
--- New for lvm2 (WP JB-L, J2): the escapes at the level interface with an out-of-domain step for the relativised doom
--- (`ViolR`, `LvmWhirPathR`). Twins of `QueryGood`, `exists_agreeSet`, `card_lambda_bad_le`, `escRet_queryFrag_le`
--- (`LvmWhirEscapeJ`, ported from leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Escape.lean`, formal rev 0b850750)
--- and `escRet_queryFragG_le` (`LvmWhirMidJ`): only the tracked members of the lists are counted; same bounds.
 /-
   LeanVM.Protocol.Whir.Sound.EscapeR
-
   The escapes of a WHIR level interface with an out-of-domain step, relativised to the members
   that are on no path of the good set `Gd`.
 -/
-
 /-!
 # Escapes at the level interface, relativised
-
 The doom on the folded word `C` is `ViolR P Gd fs (fun _ ↦ C) Φ σ`: every **tracked** member of
 `C`'s list (on no path of `Gd` after the fold challenges `fs`) violates the running claim.
-
 * `QueryGoodR`: after positions `qs`, every tracked member `V` of the next list violates the running
   claim, or the out-of-domain claim, or the consistency claim at some queried column.
 * `exists_agreeSet_R`: under the relativised doom and `OodSep`, the positions breaking `QueryGoodR`
@@ -42,14 +28,10 @@ The doom on the folded word `C` is `ViolR P Gd fs (fun _ ↦ C) Φ σ`: every **
   relativised doom with probability at most `eQuery P P' t` (`2^-g · eQuery P P' t` with the proof
   of work).
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir VerifierProgram Finset
-
 section
-
 /-- After positions `qs`, every tracked member of the list of `Q'` violates the running claim
 `(Φ, σ)`, the out-of-domain claim `(eq_eval(z, ·), y)`, or the consistency claim at a queried
 column of the folded word `C`. -/
@@ -59,7 +41,6 @@ def QueryGoodR (P P' : LevelCode) {m : ℕ} (hκ : P.κ = m + P'.κ) {μ : ℕ} 
   ∀ V ∈ iList P'.code P'.thr Q', Tracked Gd fs (decode P' V) →
     claimSum Φ (decode P' V) ≠ σ ∨ oodVal z (decode P' V) ≠ y ∨
       ∃ q ∈ qs, encAt P.κ P.R (joinMsg hκ (decode P' V)) q ≠ wordAt C q
-
 /-- **The query step, relativised.** Under the relativised doom before the positions (every tracked
 member of the list of the folded word `C` violates `(Φ, σ)`, and the out-of-domain values separate
 the list of `Q'`), the positions breaking `QueryGoodR` all lie in a set of at most `thr − 1`
@@ -103,7 +84,6 @@ theorem exists_agreeSet_R (P P' : LevelCode) {m : ℕ} (hκ : P.κ = m + P'.κ) 
     by_contra h
     simp only [not_or, not_not] at h
     exact hex ⟨V, hV, htr, h.1, h.2.1⟩
-
 open Classical in
 /-- **The batching step of a level with a next commitment, relativised.** -/
 theorem card_lambda_bad_le_R (P P' : LevelCode) {ℓ' : ℕ} (hκ : P.κ = ℓ' + P'.κ) {μ : ℕ}
@@ -146,7 +126,6 @@ theorem card_lambda_bad_le_R (P P' : LevelCode) {ℓ' : ℕ} (hκ : P.κ = ℓ' 
     · simp [htr]
   · rw [mul_comm]
     exact Nat.mul_le_mul_left _ (P'.card_iList_le Q')
-
 open Classical in
 /-- **The query group of a level with a next commitment, relativised.** -/
 theorem escRet_queryFrag_le_R (P P' : LevelCode) {ℓ' : ℕ} (hκ : P.κ = ℓ' + P'.κ) (per t c : ℕ)
@@ -196,7 +175,6 @@ theorem escRet_queryFrag_le_R (P P' : LevelCode) {ℓ' : ℕ} (hκ : P.κ = ℓ'
       exact_mod_cast hsub.trans hcard
   · rw [card_filter_mem, eQuery]
     exact add_le_add (pow_frac_le P A hA t) le_rfl
-
 open Classical in
 /-- **The query group of a level with a next commitment and an OOD sample, with the proof of
 work, relativised.** -/
@@ -220,19 +198,14 @@ theorem escRet_queryFragG_le_R (g : ℕ) (hg : g ≤ 192) (P P' : LevelCode) {�
     (fun g cs ↦ J g cs) fun qs lam hr hlen hv ↦ ?_
   rw [hh]
   exact hJ qs lam hr hlen hv
-
 end
 end LeanVM.Protocol.Whir.Sound
 end
--- ===== end of `LvmWhirEscapeR` =====
-
 /-!
 # A level with a next commitment, relativised
-
 `whirPrefixJ μ per c₀ n₀ g i (level :: next :: rest) s` is the fold rounds, then `midTailPJ`
 (commitment, OOD point `z`, OOD answer `y` and its intro polynomial, `grindPre g`, the query group
 with the proof of work, the query intro polynomial, the glue, the next levels' prefix).
-
 * Combinators: `specRetFact` (a fact of every return of the program joins the post),
   `specCases` (a case split on a proposition of the parameters), `specAnchor` (the post may name
   the start history `h₁`, a prefix of the end history).
@@ -245,33 +218,24 @@ with the proof of work, the query intro polynomial, the glue, the next levels' p
   the post is `s.folds <+: a.folds ∧ PostR … i pre (level :: next :: rest) Gd a h`
   (`postR_mid`: `PostR` of the next levels for `gdNext` is `PostR` of this level).
 -/
-
 namespace LeanVM.Protocol.Whir.Sound
-
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
   LeanVM.Protocol.Whir VerifierProgram Finset
-
 section
-
 /-! ## Combinators -/
-
 section Combinators
-
 variable {α : Type} {p : VerifierProgram α} {Pre : List Ev → Prop} {Post : α → List Ev → Prop}
   {εmax L T : ENNReal}
-
 /-- **A fact of every return** of the program joins the post. -/
 def specRetFact {R : α → Prop} (S : Spec p Pre Post εmax L T)
     (hR : ∀ {l : List Ev} {a : α}, p.after l = some (.ret a) → R a) :
     Spec p Pre (fun a h ↦ R a ∧ Post a h) εmax L T :=
   { S with post := fun hl ha hD ↦ ⟨hR ha, S.post hl ha hD⟩ }
-
 open Classical in
 /-- **A case split** on a proposition (of the parameters, not of the history). -/
 noncomputable def specCases (c : Prop) (S₁ : c → Spec p Pre Post εmax L T)
     (S₂ : ¬ c → Spec p Pre Post εmax L T) : Spec p Pre Post εmax L T :=
   if hc : c then S₁ hc else S₂ hc
-
 /-- **The start history in the post**: a family of specifications, one per start history `h₁`,
 gives a specification whose post holds for some prefix `h₁` of the end history. -/
 def specAnchor {Q : List Ev → α → List Ev → Prop}
@@ -292,26 +256,19 @@ def specAnchor {Q : List Ev → α → List Ev → Prop}
   retDoom {h₀ _ _} hl ha hD := (S h₀).retDoom hl ha hD
   post {h₀ _ _} hl ha hD := ⟨h₀, List.prefix_append _ _, (S h₀).post hl ha hD⟩
   bound {h₀ _} hl hne hm hD := (S h₀).bound hl hne hm hD
-
 end Combinators
-
 /-! ## Doom along the level -/
-
 section Doom
-
 variable (μ ℓ₀ : ℕ) (w : List E → E) (i : ℕ) (P P' : LevelCode) (ℓ ℓ' pre : ℕ)
   (Gd : Set (Column μ))
-
 /-- After the commitment of the next oracle (`MidC` relativised). -/
 def MidCR (r : WhirStateT × List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   ∃ cs₀ W', cs = cs₀ ++ [(P'.κ + P'.R, 3 * 2 ^ ℓ', W')] ∧ WellShaped (3 * 2 ^ ℓ') W' ∧
     AfterFoldR μ ℓ₀ w i P ℓ pre Gd r cs₀
-
 /-- After the out-of-domain point: the next list is separated at `z`. -/
 def OodCR (r : WhirStateT × List E) (z : List E) (cs : List (ℕ × ℕ × Word)) : Prop :=
   MidCR μ ℓ₀ w i P P' ℓ ℓ' pre Gd r cs ∧ z.length = P.κ ∧
     OodSep P' (rowsOf ℓ' (laneO (i + 1) cs P'.n)) z
-
 /-- After the query group: every tracked member of the next list violates the glued claim. -/
 def GlueCR (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E)
     (g : List ℕ × E × List (List K)) (cs : List (ℕ × ℕ × Word)) : Prop :=
@@ -319,33 +276,25 @@ def GlueCR (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E)
     ViolR P' Gd r.1.folds (rowsOf ℓ' (laneO (i + 1) cs P'.n))
       (runW w ℓ₀ (glueMid μ i r z y hy g.1 g.2.1 g.2.2 []))
       (glueMid μ i r z y hy g.1 g.2.1 g.2.2 []).target
-
 end Doom
-
 /-! ## Bookkeeping lemmas -/
-
 section Lemmas
-
 variable {μ ℓ₀ : ℕ} {w : List E → E} {i : ℕ} {P P' : LevelCode} {ℓ ℓ' pre : ℕ}
   {Gd : Set (Column μ)}
-
 theorem afterFoldR_len {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Word)}
     (h : AfterFoldR μ ℓ₀ w i P ℓ pre Gd r cs) : r.1.folds.length = pre + ℓ := by
   obtain ⟨⟨⟨hl, -⟩, -⟩, hr⟩ := h
   (clear * - r pre ℓ hr hl; omega)
-
 theorem afterFoldR_κ {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Word)}
     (h : AfterFoldR μ ℓ₀ w i P ℓ pre Gd r cs) : μ - r.1.folds.length = P.κ := by
   have := afterFoldR_len h
   obtain ⟨⟨⟨-, -, hκ, -⟩, -⟩, -⟩ := h
   (clear * - μ r P ℓ pre this hκ; omega)
-
 /-- The glue keeps the fold challenges. -/
 theorem glueMid_folds (r : WhirStateT × List E) (z : List E) (y : E) (hy : List E) (qs : List ℕ)
     (lam : E) (words : List (List K)) (hq : List E) :
     (glueMid μ i r z y hy qs lam words hq).folds = r.1.folds := by
   rw [glueMid, glue_twoJ]
-
 /-- After the commitment: the next oracle's word is appended. -/
 theorem midCR_of_commit {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Word)} {W : Word}
     (next : Whir.Level) (hℓ' : next.fold = ℓ') (hP' : P'.κ + (pre + ℓ) + ℓ' = μ)
@@ -358,7 +307,6 @@ theorem midCR_of_commit {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Wor
   refine ⟨cs, W, ?_, hW, h⟩
   congr 3
   (clear * - μ r next P' ℓ pre hR' hlen hP'; omega)
-
 /-- The commitments after the next commitment, at index `i`. -/
 theorem midCR_word {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Word)}
     (h : MidCR μ ℓ₀ w i P P' ℓ ℓ' pre Gd r cs) :
@@ -368,7 +316,6 @@ theorem midCR_word {r : WhirStateT × List E} {cs : List (ℕ × ℕ × Word)}
   have hsh := haf.1.2
   have hi : i < cs₀.length := by rw [hsh.1]; (clear * - i; omega)
   exact ⟨cs₀, shapeOK_append hsh _, wordOf_append _ _ hi, laneO_append _ _ hi _, haf⟩
-
 /-- **The next level's relativised doom** from the glued doom and the query intro polynomial,
 for the next good set `gdNext`. -/
 theorem levelPre_nextR (hP' : P'.κ + (pre + ℓ) + ℓ' = μ) (r : WhirStateT × List E) (z : List E)
@@ -409,7 +356,6 @@ theorem levelPre_nextR (hP' : P'.κ + (pre + ℓ) + ℓ' = μ) (r : WhirStateT �
     · rw [List.getElem?_append_right (by rw [hshape.1]), hshape.1, Nat.sub_self]
       simp [wdOf]
     · simpa [wdOf] using hW'
-
 /-- **The post of the next levels is the post of this level**: `PostR` from level `i + 1` for
 `gdNext` at the fold challenges `fs` of the level's end, `fs` a prefix of the run's. -/
 theorem postR_mid {ℓ₀ c₀ n₀ : ℕ} {w : List E → E} {codes : ℕ → LevelCode} {pre : ℕ}
@@ -423,15 +369,11 @@ theorem postR_mid {ℓ₀ c₀ n₀ : ℕ} {w : List E → E} {codes : ℕ → L
     rw [← hfs]; exact (List.prefix_iff_eq_take.mp hpre).symm
   simp only [PostR, finInfo, gdFinal, ht]
   exact hp
-
 end Lemmas
-
 /-! ## The specification -/
-
 variable {μ ℓ₀ per c₀ n₀ g : ℕ} {w : List E → E} {codes : ℕ → LevelCode} {i : ℕ}
   {level next : Whir.Level} {rest : List Whir.Level} {pre : ℕ} {Gd : Set (Column μ)}
   {εmax T : ENNReal}
-
 /-- The query group of a level with a next level, the query intro polynomial and the next
 levels' prefix. -/
 noncomputable def midQuerySpecR
@@ -495,7 +437,6 @@ noncomputable def midQuerySpecR
           rw [glueMid_folds] at hp
           exact ⟨hp.1, postR_mid hr hp.1 hp.2⟩)
         le_rfl le_rfl le_rfl
-
 /-- After the fold rounds of a level with a next level: the commitment, the out-of-domain group,
 the OOD answer and intro polynomial, the moves before the proof of work, the query group. -/
 noncomputable def midTailSpecR
@@ -552,7 +493,6 @@ noncomputable def midTailSpecR
   (midQuerySpecR H hg hQlt K r hr z y hy).congr
     (query_bindG' per g (cidx c₀ n₀ i) (μ - r.1.folds.length + level.logInvRate) level.queries
       fun qs lam words ↦ midFinishPJ μ per c₀ n₀ g i next rest r z y hy qs lam words).symm
-
 /-- **The specification of a level with a next level, relativised**, on the program cut at the
 residual: from `LevelPreR` for `Gd`, the post is `PostR` for `Gd` and the fold challenges extend
 `s.folds`. -/
@@ -586,6 +526,5 @@ noncomputable def midSpecR
         le_rfl le_rfl le_rfl)).mono
     (fun _ hp ↦ ⟨⟨hp.1, hp.2⟩, by simp⟩) (fun _ _ h ↦ h) le_rfl hεF le_rfl).congr
     (whirPrefixJ_mid μ per c₀ n₀ g i level next rest s).symm
-
 end
 end LeanVM.Protocol.Whir.Sound

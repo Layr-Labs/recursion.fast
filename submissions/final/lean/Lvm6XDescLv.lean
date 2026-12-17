@@ -1,12 +1,7 @@
--- lvm6 DP6 (X9 §3 item 2): a level's invariant `QL` and the `GroupSem`/`GroupsSem` instances from X9's parts (the
--- builder `sbIR`, the loader `ldF`): the level's columns follow the recursion `colsL` (round `r + 1`'s columns are
--- FD1 on round `r`'s list `sbList` and the loader's lanes `ysF`); `levelX_cols` runs a whole level. New.
 import Lvm6XDescTr0
 import Lvm6XDescSbW
-
 /-!
 # A level's rounds on the machine, by X9's parts
-
 * **`sbList M₀ N ℓ d tS r C`**: the builder's list for columns `C` (first `d + 3` positions where every column's
   encoding equals round `r`'s folded word, table `tS` of `M₀`); **`sbSpec_eq_sbList`**: `sbSpec` of any heap that
   holds the columns `C` and agrees with `M₀` on the table and the word.
@@ -19,13 +14,9 @@ import Lvm6XDescSbW
 * **`levelX_cols`**: a level run from any transition: the columns at the end are `colsL (Σ nr)` from the columns
   after the transition.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
-
 open Classical in
 /-- **The builder's list for columns `C`**: the first `d + 3` positions where every column's encoding is round
 `r`'s folded word (table `tS` of `M₀`). -/
@@ -33,20 +24,16 @@ noncomputable def sbList (M₀ : Mem) (N ℓ d tS r : ℕ) (C : ℕ → ℕ → 
   ((List.range (2 ^ ℓ)).filter fun j ↦ decide (∀ q < tbOcc M₀ tS r,
     fwdRun ptK N ℓ (fun x ↦ if x < d + 1 then C q x else 0) j =
       rdK M₀ (tbBase M₀ tS r + q + tbOcc M₀ tS r * j))).take (d + 3)
-
 /-- **The level's columns** round by round. -/
 noncomputable def colsL (M₀ : Mem) (N ℓ d tb tS : ℕ) (C₀ : ℕ → ℕ → BF64) : ℕ → ℕ → ℕ → BF64
   | 0 => C₀
   | r + 1 => fun q x ↦ fd1 N ℓ (sbList M₀ N ℓ d tS r (colsL M₀ N ℓ d tb tS C₀ r)) (ysF M₀ tb r q) x
-
 /-- The heap holds `nc` columns of `d + 1` coefficients. -/
 def ColsAt (M : Mem) (colB str d nc : ℕ) (C : ℕ → ℕ → BF64) : Prop :=
   ∀ q < nc, ∀ x < d + 1, rdK M (colB + str * q + x) = C q x
-
 /-- **Round `r`'s invariant**: the columns `colsL r`, the heap below `B` is `M₀`'s. -/
 def QL (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ) (r : ℕ) (s : St) : Prop :=
   ColsAt s.M colB str d (nc r) (colsL M₀ N ℓ d tb tS C₀ r) ∧ ∀ x, regs ≤ x → x < B → rd s.M x = rd M₀ x
-
 theorem heapPred_QL (M₀ : Mem) {N ℓ B colB str d tb tS : ℕ} (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ)
     (hc : regs ≤ colB) (r : ℕ) : HeapPred (QL M₀ N ℓ B colB str d tb tS C₀ nc r) := by
   intro s s' _ _ he ⟨h1, h2⟩
@@ -54,7 +41,6 @@ theorem heapPred_QL (M₀ : Mem) {N ℓ B colB str d tb tS : ℕ} (C₀ : ℕ �
   rw [← h1 q hq x hx]
   simp only [rdK]
   rw [he _ (le_trans hc (by omega))]
-
 /-- **`sbSpec` is `sbList`** on a heap holding the columns, agreeing with `M₀` on the table entry and the word. -/
 theorem sbSpec_eq_sbList {M M₀ : Mem} {N ℓ colB str d tS r : ℕ} {C : ℕ → ℕ → BF64}
     (hb : tbBase M tS r = tbBase M₀ tS r) (ho : tbOcc M tS r = tbOcc M₀ tS r)
@@ -75,7 +61,6 @@ theorem sbSpec_eq_sbList {M M₀ : Mem} {N ℓ colB str d tS r : ℕ} {C : ℕ �
     · exact hc q hq x h
     · rfl
   rw [e]
-
 /-- **A group's layout facts** at its first level round `r` (`sb = sbIR … K`, `ld = ldF`, `m = d + 3`); the last
 conjunct (round `r + j`'s list has `d + 3` positions) is the agreement fact. -/
 def GrpOK (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ) (sz : ℕ) (g : GroupX)
@@ -90,7 +75,6 @@ def GrpOK (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (C₀ : ℕ → ℕ → 
       (∀ q < g.n, regs ≤ tbBase M₀ tb (r + j) + q ∧
         ∀ p < 2 ^ ℓ, tbBase M₀ tb (r + j) + q + tbOcc M₀ tb (r + j) * p < B) ∧
       (sbList M₀ N ℓ d tS (r + j) (colsL M₀ N ℓ d tb tS C₀ (r + j))).length = d + 3
-
 /-- **X8a's `GroupSem` from X9's parts.** -/
 theorem groupSem_L (I : Array Word) {N ℓ B colB str d tb tS : ℕ} (M₀ : Mem) (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ)
     {sz : ℕ} (g : GroupX) (r : ℕ) (hN : N ≤ 64) (hN1 : 1 ≤ N) (hℓN : ℓ ≤ N) (hB : regs ≤ B)
@@ -147,13 +131,11 @@ theorem groupSem_L (I : Array Word) {N ℓ B colB str d tb tS : ℕ} (M₀ : Mem
     refine ⟨fun q hq x hx ↦ ?_, fun x hx hxB ↦ (hfr x hx (Or.inl hxB)).trans (h0 x hx hxB)⟩
     rw [hcols q (by omega) x (by omega)]
     rfl
-
 /-- **Every group's layout facts**, group `k` from the rounds of the groups before it. -/
 def GrpsOK (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ) (sz : ℕ) :
     List GroupX → ℕ → Prop
   | [], _ => True
   | g :: gs, r => GrpOK M₀ N ℓ B colB str d tb tS C₀ nc sz g r ∧ GrpsOK M₀ N ℓ B colB str d tb tS C₀ nc sz gs (r + g.nr)
-
 /-- **X8a's `GroupsSem` from X9's parts.** -/
 theorem groupsSem_L (I : Array Word) {N ℓ B colB str d tb tS : ℕ} (M₀ : Mem) (C₀ : ℕ → ℕ → BF64) (nc : ℕ → ℕ)
     {sz : ℕ} (hN : N ≤ 64) (hN1 : 1 ≤ N) (hℓN : ℓ ≤ N) (hB : regs ≤ B)
@@ -166,7 +148,6 @@ theorem groupsSem_L (I : Array Word) {N ℓ B colB str d tb tS : ℕ} (M₀ : Me
   | g :: gs, r, ⟨h1, h2⟩ =>
     ⟨groupSem_L I M₀ C₀ nc g r hN hN1 hℓN hB hE hNN hd hcol hstr htb htS h1,
       groupsSem_L I M₀ C₀ nc hN hN1 hℓN hB hE hNN hd hcol hstr htb htS gs (r + g.nr) h2⟩
-
 /-- **A level on the machine, by X9's parts**: from any transition (`M₀` the heap after it), the level ends with
 the columns `colsL (Σ nr)` from the columns after the transition, `Inv`, the transition's output, and the heap
 below `B` of `M₀`. -/
@@ -189,9 +170,7 @@ theorem levelX_cols (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {d tb tS : 
     (fun j ↦ heapPred_QL M₀ _ nc hc j) s
     ⟨htr, ⟨fun _ _ _ _ ↦ rfl, fun _ _ _ ↦ rfl⟩, fun _ _ _ ↦ rfl⟩
     (groupsSem_L I M₀ _ nc (by omega) (by omega) (by omega) hB hE hNN hd hcol hstr htb htS L.gs 0 hgs)
-
 /-! ## A machine round is the backward chain's round -/
-
 open Polynomial Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir.AffineCombiner in
 /-- **FD1 on a loader's lane is the near tuple's coefficient** (the bridge from `colsL` to W1's backward chain):
 if `S` lists `d + 3` positions of a set `A` on which `T` is a near tuple of the unfolded word `Q` (`NearT`, as W1's
@@ -234,5 +213,4 @@ theorem fd1_near {N ℓ d m : ℕ} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) {dom :
   have := a5 j hj hje
   simp only [wAtN, h, ↓reduceDIte] at this
   exact this
-
 end Lvm6.X

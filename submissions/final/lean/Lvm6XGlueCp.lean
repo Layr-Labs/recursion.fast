@@ -1,50 +1,32 @@
--- lvm6 EXG (DP6 §2 item 2): the scatter copy `scpIR n src str dst` (`M[dst + str·i] := M[src + i]`, `i < n`), the
--- mirror of season 1's `mcpIR` (LvmXCopy: `M[dst + i] := M[src + str·i]`) with the stride on the destination; the
--- level glue interleaves a decoded tuple's lanes with it. Proofs follow `mcpBody_sem`/`mcpLoop_sem`/`mcpIR_sem`. New.
 import Lvm6XDescProg
-
 /-!
 # The scatter copy
-
 * `scpBody`: `M[yDs] := M[ySr]`, `ySr += 1`, `yDs += yStr`; `scpLoop n`, `scpIR n src str dst` (the pointers set).
 * **`scpIR_sem`**: `n` words `M[dst + str·i] := M[src + i]`; every other heap cell kept; `Inv`.
 * `cost_scpIR` (`16 + 13 n`), `sizeIR_scpIR` (`30`), `wf_scpIR`, `noLoopT_scpIR`, `outs_scpIR`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X
-
 attribute [local irreducible] entryK storeM
-
 /-- One word: `M[yDs] := M[ySr]`, `ySr += 1`, `yDs += yStr`. -/
 def scpBody : XIR :=
   .seq (.load yV ySr) (.seq (.store yDs yV) (.blk [.op .add ySr ySr cOne, .op .add yDs yDs yStr]))
-
 /-- `n` words from the pointers in `ySr`, `yDs`, `yStr`. -/
 def scpLoop (n : ℕ) : XIR := .seq (.blk [.const yN (toWord n)]) (.loopK yC yN (toWord n) scpBody)
-
 /-- **The scatter copy** `M[dst + str·i] := M[src + i]`, `i < n`. -/
 def scpIR (n src str dst : ℕ) : XIR :=
   .seq (.blk [.const ySr (toWord src), .const yStr (toWord str), .const yDs (toWord dst)]) (scpLoop n)
-
 theorem wf_scpIR (n src str dst : ℕ) : WF (scpIR n src str dst) := by
   simp +decide [scpIR, scpLoop, scpBody, WF, Writes, Prim.dst, ySr, yDs, yStr, yV, yC, yN, cTmp]
-
 theorem noLoopT_scpIR (n src str dst : ℕ) : NoLoopT (scpIR n src str dst) := by
   simp [scpIR, scpLoop, scpBody, NoLoopT]
-
 theorem outs_scpIR (n src str dst t : ℕ) : outs (scpIR n src str dst) t = 0 := by
   simp [scpIR, scpLoop, scpBody, outs]
-
 theorem cost_scpIR (n src str dst t : ℕ) (hn : n < 2 ^ 64) : cost (scpIR n src str dst) t = 16 + 13 * n := by
   simp only [scpIR, scpLoop, scpBody, cost, blkSteps, List.length_cons, List.length_nil, toNat_toWord hn]
   norm_num; ring
-
 theorem sizeIR_scpIR (n src str dst : ℕ) : sizeIR (scpIR n src str dst) = 30 := rfl
-
 /-- **One scattered word**: `M[d] := M[a]`, `ySr := a + 1`, `yDs := d + k`. -/
 theorem scpBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {a d k : ℕ} (ha2 : a + 1 < 2 ^ 64)
     (hd : regs ≤ d) (hd2 : d + k < 2 ^ 64) (hds : d < s.M.size)
@@ -82,7 +64,6 @@ theorem scpBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {a d k : ℕ} (ha2 
       rd_set_ne (by decide), e2 _ (by decide) (by decide) (hdr _ (by decide)),
       e2 _ (by decide) (by decide) (hdr _ (by decide)), hD, hK, add_toWord]
   · rw [rd_blk_of_not_dst I _ s2 (by simp [Prim.dst]; exact ⟨Ne.symm r2, Ne.symm r3⟩), e2 r r1 r4 r5]
-
 /-- **The scatter loop**: from `ySr = src`, `yDs = dst`, `yStr = str`, `n` words `M[dst + str·i] := M[src + i]`. -/
 theorem scpLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : ℕ} (hs1 : 0 < str)
     (hn : n < 2 ^ 64) (hsrc2 : src + n < 2 ^ 64) (hdst : regs ≤ dst) (hdst2 : dst + str * n < 2 ^ 64)
@@ -153,7 +134,6 @@ theorem scpLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : �
   have hfin := loopK_run I scpBody P s0 hM0 (c := yC) (n := yN) (K := n) (by decide) (by decide)
     (by decide) n0 hn h0 hstep
   exact ⟨hfin.2.2.2.2.2.1, fun r hr hr2 => hfin.2.2.2.2.2.2 r hr hr2, hfin.1⟩
-
 /-- **The scatter copy**: `n` words `M[dst + str·i] := M[src + i]`; every other heap cell kept. -/
 theorem scpIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : ℕ} (hs1 : 0 < str)
     (hn : n < 2 ^ 64) (hsrc2 : src + n < 2 ^ 64) (hsrcR : regs ≤ src) (hdst : regs ≤ dst)
@@ -193,5 +173,4 @@ theorem scpIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n src str dst : ℕ}
   refine ⟨fun i hi => ?_, fun r hr hr2 => ?_, a3⟩
   · rw [a1 i hi, k0 _ (by simp only [regs]; (clear * - hsrcR; omega))]
   · rw [a2 r (keepC_of_regs hr) hr2, k0 r hr]
-
 end Lvm6.X

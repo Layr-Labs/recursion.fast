@@ -1,11 +1,6 @@
--- New for lvm2 S1 (E2-F, E2F-V): one Keccak GKR layer's algebra over a field `F` of characteristic two
--- (`LvmKeccakLayerAlg`'s product polynomial and projection, `LvmKeccakLayerSum`'s round families and
--- batched claim), generic in `F`, for `LvmE2VProg`'s `verifyKeccakLayerE2`.
 import LvmE2VGkrBase
-
 /-!
 # A layer over `F`
-
 The twins of `LvmKeccakLayerAlg`/`LvmKeccakLayerSum` with `E` replaced by `F`:
 * `claimSumF`, `ClaimTrueF`, `ClaimShapeF` (moved from `LvmE2VSpecTape`), `claimSumF_roundS`, `iota_eqSF`, `GpolyF`,
   `eval_GpolyF`, `natDegree_GpolyF`;
@@ -13,36 +8,25 @@ The twins of `LvmKeccakLayerAlg`/`LvmKeccakLayerSum` with `E` replaced by `F`:
   `FXF` (`FXF_plainFamily`, `FXF_nil`, `FXF_full`), `dot_weightsF`, `kappa_eqF`;
 * **`batch_eqF`**: the batched claim is the claim's sum on the states before the round.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm.E2V
-
 open LeanVM.Parameters LeanVM.Semantics Finset Polynomial
 open LeanVM.Protocol.KeccakGkr (States stAt Lb chiB iotaB roundB Shape layerRCS afterRoundS
   keccakAlong_zero keccakAlong_along keccakAlong_lt)
-
 local notation "kAlong" => LeanVM.Protocol.Verifier.keccakAlong
-
 section
-
 variable {F : Type} [Field F] [CharP F 2]
-
 /-! ## Claims -/
-
 /-- A claim's sum on the states (`claimSum`). -/
 def claimSumF (st : States) (P : ℕ) (point mu w : List F) : F :=
   ∑ z ∈ range (2 ^ (P + 1)), eqAtF point z * ∑ i ∈ range 16, mu.getD i 0 *
     ∑ j ∈ range 1600, w.getD j 0 * bitF (stAt st P z i j)
-
 /-- **A true claim** on the states (`ClaimTrue`). -/
 def ClaimTrueF (st : States) (P : ℕ) (c : KClaim F) : Prop :=
   c.value = claimSumF st P c.point c.mu c.weights
-
 /-- A claim's shape (`ClaimShape`). -/
 def ClaimShapeF (P : ℕ) (c : KClaim F) : Prop :=
   c.mu.length = 16 ∧ c.point.length = P + 1 ∧ c.weights.length = 1600
-
 omit [CharP F 2] in
 theorem claimSumF_congr {st st' : States} (P : ℕ)
     (h : ∀ m x j, m < 2 → j < 1600 → st m x j = st' m x j) (point mu w : List F) :
@@ -57,36 +41,28 @@ theorem claimSumF_congr {st st' : States} (P : ℕ)
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun i _ ↦ congrArg (HMul.hMul _)
     (Finset.sum_congr rfl fun j hj ↦ ?_))
   rw [stAt, stAt, h _ _ _ hm (Finset.mem_range.1 hj)]
-
 /-! ## The product polynomial -/
-
 /-- A pack's bits entering χ at position `j`, embedded. -/
 noncomputable def SPF (T : States) (P z j : ℕ) : F[X] :=
   ∑ i ∈ range 16, C (bitF (Lb (stAt T P z i) j)) * embPF i
-
 /-- `κ = emb(1, …, 1)`. -/
 noncomputable def kPF : F[X] := ∑ i ∈ range 16, C 1 * embPF i
-
 /-- χ on the packs' embeddings at position `j`. -/
 noncomputable def GtermF (T : States) (P z j : ℕ) : F[X] :=
   kPF * SPF T P z j + (kPF + SPF T P z (kAlong j 1)) * SPF T P z (kAlong j 2)
-
 /-- **The honest product polynomial** over `F`. -/
 noncomputable def GpolyF (T : States) (P : ℕ) (point w : List F) : F[X] :=
   ∑ z ∈ range (2 ^ (P + 1)), C (eqAtF point z) *
     ∑ j ∈ range 1600, C (w.getD j 0) * GtermF T P z j
-
 theorem kPF_add_SPF (T : States) (P z j : ℕ) :
     (kPF : F[X]) + SPF T P z j = ∑ i ∈ range 16, C (1 + bitF (Lb (stAt T P z i) j)) * embPF i := by
   rw [kPF, SPF, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ ↦ ?_
   rw [C_add]; ring
-
 theorem projF_Gterm (T : States) (P z j : ℕ) {i : ℕ} (hi : i < 16) :
     projF (rmfeProject.getD i 0) (GtermF T P z j : F[X]) = bitF (chiB (Lb (stAt T P z i)) j) := by
   rw [GtermF, projF_add, kPF_add_SPF, kPF, SPF, SPF, projF_bilin hi, projF_bilin hi, chiB, bitF_xor,
     bitF_and, bitF_not, one_mul]
-
 theorem projF_Gpoly (T : States) (P : ℕ) (point w : List F) {i : ℕ} (hi : i < 16) :
     projF (rmfeProject.getD i 0) (GpolyF T P point w) =
       ∑ z ∈ range (2 ^ (P + 1)), eqAtF point z *
@@ -96,34 +72,27 @@ theorem projF_Gpoly (T : States) (P : ℕ) (point w : List F) {i : ℕ} (hi : i 
   rw [projF_C_mul, projF_sum]
   refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun j _ ↦ ?_)
   rw [projF_C_mul, projF_Gterm T P z j hi]
-
 theorem natDegree_SPF (T : States) (P z j : ℕ) : (SPF T P z j : F[X]).natDegree ≤ 23 :=
   natDegree_sum_le_of_forall_le _ _ fun i _ ↦
     (natDegree_C_mul_le _ _).trans (embPF_natDegree i)
-
 theorem natDegree_kPF : (kPF : F[X]).natDegree ≤ 23 :=
   natDegree_sum_le_of_forall_le _ _ fun i _ ↦
     (natDegree_C_mul_le _ _).trans (embPF_natDegree i)
-
 theorem natDegree_GtermF (T : States) (P z j : ℕ) : (GtermF T P z j : F[X]).natDegree ≤ 46 := by
   unfold GtermF
   refine natDegree_add_le_of_degree_le ?_ ?_
   · exact natDegree_mul_le_of_le natDegree_kPF (natDegree_SPF T P z j)
   · exact natDegree_mul_le_of_le (natDegree_add_le_of_degree_le natDegree_kPF (natDegree_SPF _ _ _ _))
       (natDegree_SPF T P z _)
-
 theorem natDegree_GpolyF (T : States) (P : ℕ) (point w : List F) :
     (GpolyF T P point w).natDegree ≤ 46 :=
   natDegree_sum_le_of_forall_le _ _ fun z _ ↦ (natDegree_C_mul_le _ _).trans
     (natDegree_sum_le_of_forall_le _ _ fun j _ ↦ (natDegree_C_mul_le _ _).trans
       (natDegree_GtermF T P z j))
-
 /-! ## The projection check -/
-
 /-- ι's weight: `Σ_{z < 64, RC bit z} w_z`. -/
 def iotaWF (rc : UInt64) (w : List F) : F :=
   ∑ z ∈ range 64, if rc.toNat.testBit z then w.getD z 0 else 0
-
 omit [CharP F 2] in
 theorem sum_iotaBF (rc : UInt64) (w : List F) :
     ∑ j ∈ range 1600, w.getD j 0 * bitF (iotaB rc j) = iotaWF rc w := by
@@ -136,7 +105,6 @@ theorem sum_iotaBF (rc : UInt64) (w : List F) :
   have e : rc.toNat.testBit z = rc.toBitVec.getLsbD z := rfl
   rw [iotaB, e]
   cases rc.toBitVec.getLsbD z <;> simp [hz', bitF]
-
 /-- A sum over the (pack, segment) indices of a function of the segment. -/
 theorem sum_segmentF {P : ℕ} {point : List F} (hpt : point.length = P + 1) (f : ℕ → F) :
     ∑ z ∈ range (2 ^ (P + 1)), eqAtF point z * f (z / 2 ^ P) =
@@ -158,7 +126,6 @@ theorem sum_segmentF {P : ℕ} {point : List F} (hpt : point.length = P + 1) (f 
   have hs : ∑ y ∈ range (2 ^ P), eqAtF (point.take P) y = 1 := by
     have := sum_eqAtF (point.take P); rwa [htl] at this
   rw [Finset.sum_congr rfl h1, ← Finset.sum_mul, hs, one_mul]
-
 /-- The claim's sum after the round at a shape: the projection of `G` and ι's known bits. -/
 theorem claimSumF_roundS (sh : Shape) (T : States) (step P : ℕ) (point mu w : List F)
     (hpt : point.length = P + 1) :
@@ -207,7 +174,6 @@ theorem claimSumF_roundS (sh : Shape) (T : States) (step P : ℕ) (point mu w : 
     rw [← sum_segmentF hpt (fun m ↦ iotaWF (layerRCS sh step m) w), Finset.sum_mul]
     exact Finset.sum_congr rfl fun z _ ↦ by ring
   rw [e1, p1, p2]
-
 /-- **The verifier's `iota` at a shape** (`iota_eqS`). -/
 theorem iota_eqSF {sh : Shape} (hsh : sh.Ok) (step P : ℕ) (claim : KClaim F)
     (hpt : claim.point.length = P + 1) :
@@ -236,16 +202,12 @@ theorem iota_eqSF {sh : Shape} (hsh : sh.Ok) (step P : ℕ) (claim : KClaim F)
     have hm' := Finset.mem_range.1 hm
     rw [eqKernelF_getD, hl, ite_eq_left (by simpa using hm'), hsum, layerRCS, Shape.seg,
       if_neg (by omega), keccakRC_eqV]
-
 /-! ## The value at the evaluation point -/
-
 /-- A pack's state entering χ at `s`. -/
 noncomputable def Shat0F (T : States) (P : ℕ) (s : F) (z j : ℕ) : F :=
   ∑ i ∈ range 16, (embPF i).eval s * bitF (Lb (stAt T P z i) j)
-
 /-- `κ(s)`. -/
 noncomputable def kappaAtF (s : F) : F := ∑ i ∈ range 16, (embPF i).eval s
-
 omit [CharP F 2] in
 theorem eval_GpolyF_aux (T : States) (P : ℕ) (point w : List F) (s : F) (n : ℕ) :
     (∑ z ∈ range (2 ^ (P + 1)), C (eqAtF point z) *
@@ -259,7 +221,6 @@ theorem eval_GpolyF_aux (T : States) (P : ℕ) (point w : List F) (s : F) (n : �
   have hk : (kPF : F[X]).eval s = kappaAtF s := by
     simp only [kPF, kappaAtF, eval_finsetSum, eval_mul, eval_C, one_mul]
   simp only [GtermF, eval_finsetSum, eval_mul, eval_C, eval_add, hS, hk]
-
 omit [CharP F 2] in
 theorem eval_GpolyF (T : States) (P : ℕ) (point w : List F) (s : F) :
     (GpolyF T P point w).eval s =
@@ -267,54 +228,43 @@ theorem eval_GpolyF (T : States) (P : ℕ) (point w : List F) (s : F) :
         (kappaAtF s * Shat0F T P s z j + (kappaAtF s + Shat0F T P s z (kAlong j 1)) *
           Shat0F T P s z (kAlong j 2)) :=
   eval_GpolyF_aux T P point w s 1600
-
 /-! ## The pack and segment rounds -/
-
 variable (T : States) (P : ℕ) (s : F) (w : List F)
-
 /-- The packs' states at `s`, extended multilinearly in the (pack, segment) point. -/
 noncomputable def ShatF (j : ℕ) (c : List F) : F :=
   ∑ z ∈ range (2 ^ (P + 1)), eqAtF c z * Shat0F T P s z j
-
 /-- χ of the packs' states at the point `c`. -/
 noncomputable def gtF (c : List F) : F :=
   ∑ j ∈ range 1600, w.getD j 0 * (kappaAtF s * ShatF T P s j c +
     (kappaAtF s + ShatF T P s (kAlong j 1) c) * ShatF T P s (kAlong j 2) c)
-
 /-- The pack and segment rounds' family at the claim's point `r`. -/
 noncomputable def FPF (r acc : List F) : F :=
   ∑ z ∈ range (2 ^ (P + 1 - acc.length)), eqAtF (r.drop acc.length) z *
     gtF T P s w (acc ++ bitsF z (P + 1 - acc.length))
-
 theorem Shat_bitsF (j : ℕ) {z : ℕ} (hz : z < 2 ^ (P + 1)) :
     ShatF T P s j (bitsF z (P + 1)) = Shat0F T P s z j :=
   sum_eqAtF_bitsF hz _
-
 theorem FPF_nil (r : List F) : FPF T P s w r [] = (GpolyF T P r w).eval s := by
   rw [eval_GpolyF, FPF]
   refine Finset.sum_congr rfl fun z hz ↦ ?_
   simp only [List.length_nil, Nat.sub_zero, List.drop_zero, List.nil_append, gtF]
   have hz' := Finset.mem_range.1 hz
   simp only [Shat_bitsF T P s _ hz']
-
 omit [CharP F 2] in
 theorem FPF_full (r acc : List F) (hr : r.length = P + 1) (h : acc.length = P + 1) :
     FPF T P s w r acc = gtF T P s w acc := by
   rw [FPF, h, Nat.sub_self, List.drop_eq_nil_of_le (by omega)]
   simp [bitsF]
-
 omit [CharP F 2] in
 theorem polyLEF_Shat (pre post : List F) (j : ℕ) :
     PolyLEF 1 fun x ↦ ShatF T P s j (pre ++ x :: post) :=
   polyLEF_mle pre post _ _
-
 omit [CharP F 2] in
 theorem polyLEF_gt (pre post : List F) : PolyLEF 2 fun x ↦ gtF T P s w (pre ++ x :: post) := by
   refine PolyLEF.sum _ fun j _ ↦ PolyLEF.const_mul ?_ _
   refine PolyLEF.add ((PolyLEF.const_mul (polyLEF_Shat T P s pre post j) _).mono (by norm_num)) ?_
   exact (PolyLEF.mul ((PolyLEF.add (PolyLEF.const 1 _) (polyLEF_Shat T P s pre post _)))
     (polyLEF_Shat T P s pre post _))
-
 omit [CharP F 2] in
 /-- **The pack and segment rounds' family**: degree two, split by the equality weights. -/
 theorem FPF_eqFamily {β : Type} (Tq : β → States) (r : List F) (hr : r.length = P + 1) :
@@ -345,24 +295,18 @@ theorem FPF_eqFamily {β : Type} (Tq : β → States) (r : List F) (hr : r.lengt
     simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false, List.append_assoc,
       List.singleton_append]
     ring
-
 /-! ## The position rounds -/
-
 /-- The packs' state at `c`, `k` columns along, extended over the position bits. -/
 noncomputable def TkF (c : List F) (k : ℕ) (p : List F) : F :=
   ∑ j ∈ range 1600, eqAtF p j * ShatF T P s (kAlong j k) c
-
 /-- The position weights, extended over the position bits. -/
 noncomputable def WtF (p : List F) : F := ∑ j ∈ range 1600, eqAtF p j * w.getD j 0
-
 /-- The position rounds' summand. -/
 noncomputable def phiF (c p : List F) : F :=
   WtF w p * (kappaAtF s * TkF T P s c 0 p + (kappaAtF s + TkF T P s c 1 p) * TkF T P s c 2 p)
-
 /-- The position rounds' family. -/
 noncomputable def FXF (c : List F) (scale : F) (acc : List F) : F :=
   scale * ∑ u ∈ range (2 ^ (11 - acc.length)), phiF T P s w c (acc ++ bitsF u (11 - acc.length))
-
 omit T P s w in
 theorem sum1600_bitsF {u : ℕ} (hu : u < 2 ^ 11) (f : ℕ → F) :
     ∑ j ∈ range 1600, eqAtF (bitsF u 11) j * f j = if u < 1600 then f u else 0 := by
@@ -374,7 +318,6 @@ theorem sum1600_bitsF {u : ℕ} (hu : u < 2 ^ 11) (f : ℕ → F) :
     · simp [h, Ne.symm h]
   rw [Finset.sum_congr rfl h, Finset.sum_ite_eq]
   simp
-
 theorem FXF_nil (c : List F) (scale : F) : FXF T P s w c scale [] = scale * gtF T P s w c := by
   unfold FXF
   refine congrArg (HMul.hMul _) ?_
@@ -390,13 +333,11 @@ theorem FXF_nil (c : List F) (scale : F) : FXF T P s w c scale [] = scale * gtF 
   rw [phiF, WtF, TkF, TkF, TkF, sum1600_bitsF (by omega), sum1600_bitsF (by omega),
     sum1600_bitsF (by omega), sum1600_bitsF (by omega), ite_eq_left hu', ite_eq_left hu',
     ite_eq_left hu', ite_eq_left hu', keccakAlong_zero hu']
-
 omit [CharP F 2] in
 theorem FXF_full (c : List F) (scale : F) (acc : List F) (h : acc.length = 11) :
     FXF T P s w c scale acc = scale * phiF T P s w c acc := by
   rw [FXF, h, Nat.sub_self]
   simp [bitsF]
-
 omit [CharP F 2] in
 theorem polyLEF_phi (c pre post : List F) :
     PolyLEF 3 fun x ↦ phiF T P s w c (pre ++ x :: post) := by
@@ -405,7 +346,6 @@ theorem polyLEF_phi (c pre post : List F) :
   refine PolyLEF.add ((PolyLEF.const_mul (polyLEF_mle pre post _ _) _).mono (by norm_num)) ?_
   exact PolyLEF.mul (PolyLEF.add (PolyLEF.const 1 _) (polyLEF_mle pre post _ _))
     (polyLEF_mle pre post _ _)
-
 omit [CharP F 2] in
 /-- **The position rounds' family**: degree three, plain. -/
 theorem FXF_plainFamily {β : Type} (Tq : β → States) (c : List F) (scale : F) :
@@ -427,19 +367,16 @@ theorem FXF_plainFamily {β : Type} (Tq : β → States) (c : List F) (scale : F
     refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun u _ ↦ ?_)
     rw [bitsF_two_mul, bitsF_two_mul_add_one]
     simp only [List.append_assoc, List.singleton_append]
-
 omit [CharP F 2] T P s in
 /-- **The final check's weight**: `dot(eq[:1600], w)` is `W`. -/
 theorem dot_weightsF (p : List F) (hp : p.length = 11) (hw : w.length = 1600) :
     dotF ((eqKernelF p).take keccakBits) w = WtF w p := by
   rw [show keccakBits = w.length from hw.symm, dot_eqKernelF p w (by rw [hp, hw]; norm_num), hw]
   rfl
-
 omit T P w in
 theorem kappa_eqF : sumF (instWeightsF s) = kappaAtF s := by
   rw [sumF_eq_sum, list_sum_getDF, instWeightsF_length, kappaAtF]
   exact Finset.sum_congr rfl fun i hi ↦ instWeightsF_getD s (Finset.mem_range.1 hi)
-
 omit [CharP F 2] in
 theorem Tk_shiftF (c p : List F) {k k' : ℕ} (hk : k + k' = 5) :
     TkF T P s c k p = ∑ j ∈ range 1600, eqAtF p (kAlong j k') * ShatF T P s j c := by
@@ -452,13 +389,11 @@ theorem Tk_shiftF (c p : List F) {k k' : ℕ} (hk : k + k' = 5) :
         (fun j hj ↦ keccakAlong_lt k hj) (fun j hj ↦ keccakAlong_lt k' hj)
         (fun j _ ↦ keccakAlong_along (by omega)) (fun j _ ↦ keccakAlong_along hk)
         (fun j ↦ eqAtF p (kAlong j k') * ShatF T P s j c)
-
 omit T P s w [CharP F 2] in
 /-- The verifier's batched weights (`verifyKeccakLayerE2`'s `weights`). -/
 def batchWF (p : List F) (beta : F) : List F :=
   (List.range keccakBits).map fun j ↦ (eqKernelF p).getD j 0 +
     beta * ((eqKernelF p).getD (keccakAlong j 4) 0 + beta * (eqKernelF p).getD (keccakAlong j 3) 0)
-
 omit T P s w [CharP F 2] in
 theorem batchWF_getD (p : List F) (hp : p.length = 11) (beta : F) {j : ℕ} (hj : j < 1600) :
     (batchWF p beta).getD j 0 =
@@ -470,7 +405,6 @@ theorem batchWF_getD (p : List F) (hp : p.length = 11) (beta : F) {j : ℕ} (hj 
     List.getElem?_range (by simpa [keccakBits] using hj)]
   simp only [Option.map_some, Option.getD_some]
   rw [hA 4, hA 3, eqKernelF_getD, hp, ite_eq_left (by omega)]
-
 /-- **The batched claim**: `T_0 + β(T_1 + βT_2)` at the position point is the claim's sum on the
 states before the round. -/
 theorem batch_eqF (c p : List F) (hp : p.length = 11) (beta : F) :
@@ -498,7 +432,5 @@ theorem batch_eqF (c p : List F) (hp : p.length = 11) (beta : F) :
   refine Finset.sum_congr rfl fun z _ ↦ congrArg (HMul.hMul _)
     (Finset.sum_congr rfl fun i hi ↦ ?_)
   rw [transpose_bitsF, instWeightsF_getD s (Finset.mem_range.1 hi)]
-
 end
-
 end Lvm.E2V

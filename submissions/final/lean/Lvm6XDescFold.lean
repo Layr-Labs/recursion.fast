@@ -1,13 +1,7 @@
--- lvm6 X7b (X6b §4 item 2): the descent's fold loaders. A straight-line kit (`sIR`: constants, register
--- operations, `K` products, heap loads, run on a functional register file); the `E2` fold of a position-major
--- word (`foldIR`, one `loopK`, 7 `K` products a lane); the loader of a round's folded word (`ldF`, register-
--- addressed through a table, X7a's interface) meeting `LoadOkB`. New.
 import Lvm6XDescLoad
 import Lvm6FDNw
-
 /-!
 # Fold loaders
-
 * **`sIR os`**, **`sIR_sem`**: a list of straight-line operations (`SOp`: `cst`, `op`, `mul` = `mulKC`, `ld`) runs
   as the pure `sRun` on the registers `< 4` and `≥ 9` (the field scratch `5 … 8` and `cTmp` are not tracked);
   the heap is kept.
@@ -22,72 +16,55 @@ import Lvm6FDNw
   **`ysF_coord`**: on a `HoldsW` buffer (`occ = 2^(m+1)`) the lane values are `basisE2.coord (q % 2)` of lane
   `q / 2`. **`ldF_part`**: `PartOk … ldCap`, `AllBelow 248`.
 -/
-
 set_option autoImplicit false
-
 namespace Lvm6.X
-
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-
 attribute [local irreducible] entryK storeM
-
 /-! ## The straight-line kit -/
-
 /-- The registers the kit tracks: the constants and every register from `9`. -/
 def Trk (r : ℕ) : Prop := r < regs ∧ (r < 4 ∨ 9 ≤ r)
-
 /-- A straight-line operation. -/
 inductive SOp where
   | cst (d : ℕ) (w : Word)
   | op (o : XOp) (d a b : ℕ)
   | mul (d a b : ℕ)
   | ld (d a : ℕ)
-
 namespace SOp
-
 /-- The operation as `XIR`. -/
 def ir : SOp → XIR
   | cst d w => .blk [.const d w]
   | op o d a b => .blk [.op o d a b]
   | mul d a b => .blk (mulKC d a b)
   | ld d a => .load d a
-
 /-- Its registers are tracked. -/
 def Ok : SOp → Prop
   | cst d _ => 9 ≤ d ∧ d < regs
   | op _ d a b => 9 ≤ d ∧ d < regs ∧ Trk a ∧ Trk b
   | mul d a b => 9 ≤ d ∧ d < regs ∧ 9 ≤ a ∧ 9 ≤ b ∧ a < regs ∧ b < regs
   | ld d a => 9 ≤ d ∧ d < regs ∧ Trk a
-
 /-- One operation on the register file `f`, the heap read through `H`. -/
 def step (H : ℕ → Word) (f : ℕ → Word) : SOp → ℕ → Word
   | cst d w => Function.update f d w
   | op o d a b => Function.update f d (o.eval (f a) (f b))
   | mul d a b => Function.update f d (mulKW (f a) (f b))
   | ld d a => Function.update f d (H (f a).toNat)
-
 /-- A load reads the heap. -/
 def LdOk (f : ℕ → Word) : SOp → Prop
   | ld _ a => regs ≤ (f a).toNat
   | _ => True
-
 end SOp
-
 /-- The operations in order. -/
 def sIR : List SOp → XIR
   | [] => .blk []
   | o :: os => .seq o.ir (sIR os)
-
 /-- The pure run on the register file. -/
 def sRun (H : ℕ → Word) : List SOp → (ℕ → Word) → ℕ → Word
   | [], f => f
   | o :: os, f => sRun H os (o.step H f)
-
 /-- Every load of the run reads the heap. -/
 def sLd (H : ℕ → Word) : List SOp → (ℕ → Word) → Prop
   | [], _ => True
   | o :: os, f => o.LdOk f ∧ sLd H os (o.step H f)
-
 theorem sOp_sem (I : Array Word) (s : St) (hM : Inv s.M) (o : SOp) (ho : o.Ok) (H f : ℕ → Word)
     (hf : ∀ r, Trk r → rd s.M r = f r) (hH : ∀ x, regs ≤ x → rd s.M x = H x) (hl : o.LdOk f) :
     (∀ r, Trk r → rd (semXIR I o.ir s).M r = o.step H f r) ∧
@@ -143,7 +120,6 @@ theorem sOp_sem (I : Array Word) (s : St) (hM : Inv s.M) (o : SOp) (ho : o.Ok) (
         simp [show r < s.M.size by omega, hH _ hl]
       · rw [if_neg (by omega), if_neg e', hf r hr]
     · exact rd_set_ne (by omega)
-
 /-- **The kit on the machine.** -/
 theorem sIR_sem (I : Array Word) (H : ℕ → Word) :
     ∀ (os : List SOp) (s : St) (f : ℕ → Word), Inv s.M → (∀ o ∈ os, o.Ok) →
@@ -157,59 +133,48 @@ theorem sIR_sem (I : Array Word) (H : ℕ → Word) :
     obtain ⟨b1, b2, b3, b4⟩ := sIR_sem I H os (semXIR I o.ir s) (o.step H f) a3
       (fun o' ho' ↦ hok o' (List.mem_cons_of_mem _ ho')) a1 (fun x hx ↦ (a2 x hx).trans (hH x hx)) hl.2
     refine ⟨fun r hr ↦ b1 r hr, fun x hx ↦ (b2 x hx).trans (a2 x hx), b3, b4.trans a4⟩
-
 theorem size_sIR (I : Array Word) (os : List SOp) (s : St) : (semXIR I (sIR os) s).M.size = s.M.size :=
   size_sem I _ s
-
 /-- The kit's cost: one step per operation (13 per product), one per `seq`, one for the end. -/
 def sCost : List SOp → ℕ
   | [] => 1
   | .mul .. :: os => 14 + sCost os
   | _ :: os => 2 + sCost os
-
 theorem cost_sIR : ∀ (os : List SOp) (t : ℕ), cost (sIR os) t = sCost os
   | [], _ => rfl
   | .cst .. :: os, t => by simp only [sIR, SOp.ir, cost, blkSteps, cost_sIR os t, sCost]; simp; omega
   | .op .. :: os, t => by simp only [sIR, SOp.ir, cost, blkSteps, cost_sIR os t, sCost]; simp; omega
   | .mul .. :: os, t => by simp only [sIR, SOp.ir, cost, blkSteps, len_mulKC, cost_sIR os t, sCost]; simp; omega
   | .ld .. :: os, t => by simp only [sIR, SOp.ir, cost, cost_sIR os t, sCost]; omega
-
 /-- The kit's size. -/
 def sSize : List SOp → ℕ
   | [] => 1
   | .mul .. :: os => 14 + sSize os
   | _ :: os => 2 + sSize os
-
 theorem sizeIR_sIR : ∀ os : List SOp, sizeIR (sIR os) = sSize os
   | [] => rfl
   | .cst .. :: os => by simp only [sIR, SOp.ir, sizeIR, blkSteps, sizeIR_sIR os, sSize]; simp; omega
   | .op .. :: os => by simp only [sIR, SOp.ir, sizeIR, blkSteps, sizeIR_sIR os, sSize]; simp; omega
   | .mul .. :: os => by simp only [sIR, SOp.ir, sizeIR, blkSteps, len_mulKC, sizeIR_sIR os, sSize]; simp; omega
   | .ld .. :: os => by simp only [sIR, SOp.ir, sizeIR, sizeIR_sIR os, sSize]; omega
-
 theorem noLoopT_sIR : ∀ os : List SOp, NoLoopT (sIR os)
   | [] => trivial
   | o :: os => ⟨by cases o <;> trivial, noLoopT_sIR os⟩
-
 theorem outs_sIR : ∀ (os : List SOp) (t : ℕ), outs (sIR os) t = 0
   | [], _ => rfl
   | o :: os, t => by cases o <;> simp [sIR, SOp.ir, outs, outs_sIR os t]
-
 /-- The destination. -/
 def SOp.dst : SOp → ℕ
   | .cst d _ => d
   | .op _ d _ _ => d
   | .mul d _ _ => d
   | .ld d _ => d
-
 /-- A product (it also writes the scratch `5 … 8`). -/
 def SOp.isMul : SOp → Prop
   | .mul .. => True
   | _ => False
-
 /-- The cells an operation names. -/
 def SOp.Wr (o : SOp) (r : ℕ) : Prop := r = o.dst ∨ (o.isMul ∧ 5 ≤ r ∧ r < 9)
-
 theorem writes_sIR_iff : ∀ (os : List SOp) (r : ℕ), Writes (sIR os) r ↔ ∃ o ∈ os, o.Wr r
   | [], r => by simp [sIR, Writes]
   | o :: os, r => by
@@ -232,7 +197,6 @@ theorem writes_sIR_iff : ∀ (os : List SOp) (r : ℕ), Writes (sIR os) r ↔ �
         · simp only [mulKC, redC, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff,
             or_false, exists_eq_or_imp, Prim.dst, exists_eq_left]
           omega
-
 theorem wf_sIR : ∀ os : List SOp, (∀ o ∈ os, o.Ok) → WF (sIR os)
   | [], _ => by simp [sIR, WF]
   | o :: os, h => by
@@ -255,7 +219,6 @@ theorem wf_sIR : ∀ os : List SOp, (∀ o ∈ os, o.Ok) → WF (sIR os)
       have := ho.1
       intro p hp
       rcases mulKC_dst d a b p hp with h' | h' <;> omega
-
 theorem allBelow_sIR {b : ℕ} (hb : 9 ≤ b) : ∀ os : List SOp, (∀ o ∈ os, SOp.dst o < b) →
     AllBelow b (sIR os)
   | [], _ => by simp [sIR, AllBelow]
@@ -270,18 +233,13 @@ theorem allBelow_sIR {b : ℕ} (hb : 9 ≤ b) : ∀ os : List SOp, (∀ o ∈ os
       intro p hp
       simp only [SOp.dst] at ho
       rcases mulKC_dst d a b p hp with h' | h' <;> omega
-
 /-! ## `E2` values on the machine -/
-
 /-- The `E2` value in cells `a`, `a + 1` (`re`, `im`). -/
 def rdE2 (M : Mem) (a : ℕ) : E2 := ⟨rdK M a, rdK M (a + 1)⟩
-
 /-- **A position-major word**: lane `u` of position `p` at `buf + 2 (p·2^m + ⟨u⟩)`. -/
 def HoldsW (M : Mem) (buf h m : ℕ) (W : Wd E2 (2 ^ h) m) : Prop :=
   ∀ (p : Fin (2 ^ h)) (u : Fin m → Bool), rdE2 M (buf + 2 * (p * 2 ^ m + bitsToNat u)) = W u p
-
 /-! ## The fold program -/
-
 /-- Fold registers. -/ def fC : ℕ := 210
 /-- A fold register. -/ def fNn : ℕ := 211
 /-- A fold register. -/ def fK : ℕ := 212
@@ -311,13 +269,11 @@ def HoldsW (M : Mem) (buf h m : ℕ) (W : Wd E2 (2 ^ h) m) : Prop :=
 /-- A fold register. -/ def f4 : ℕ := 236
 /-- A fold register. -/ def f2 : ℕ := 237
 /-- A fold register. -/ def fQ1 : ℕ := 238
-
 /-- The prologue: pointers, constants, the challenges `α` (`fA0`, `fA1`) and `β` (`fB0`, `fB1`). -/
 def foldPro (m inB outB chA K : ℕ) : List SOp :=
   [.cst fP (toWord inB), .cst fQ (toWord outB), .cst fK (toWord 0), .cst fM (toWord m), .cst fG (toWord 2), .cst f4 (toWord 4), .cst f2 (toWord 2),
     .cst fNn (toWord K), .cst fT (toWord chA), .ld fA0 fT, .op .add fT fT cOne, .ld fA1 fT, .op .add fT fT cOne,
     .ld fB0 fT, .op .add fT fT cOne, .ld fB1 fT]
-
 /-- One position-lane: the loads, `x = k >> m`, `c = α + βx`, `out = b + c·a` (7 products). -/
 def foldPre : List SOp :=
   [.ld fa0 fP, .op .add fT fP cOne, .ld fa1 fT, .op .add fT fT cOne, .ld fb0 fT, .op .add fT fT cOne, .ld fb1 fT,
@@ -325,19 +281,14 @@ def foldPre : List SOp :=
     .mul ft0 fc0 fa0, .mul ft1 fc1 fa1, .mul ft2 fc0 fa1, .mul ft3 fc1 fa0, .mul ft4 fG ft1,
     .op .xor fV ft0 ft1, .op .xor fV fV fb0, .op .xor fW ft2 ft3, .op .xor fW fW ft4, .op .xor fW fW fb1,
     .op .add fQ1 fQ cOne]
-
 /-- The pointer steps. -/
 def foldPost : List SOp := [.op .add fP fP f4, .op .add fQ fQ f2, .op .add fK fK cOne]
-
 /-- The loop body. -/
 def foldBody : XIR := .seq (sIR foldPre) (.seq (.store fQ fV) (.seq (.store fQ1 fW) (sIR foldPost)))
-
 /-- **The `E2` fold** of `2^(h+m)` output lanes. -/
 def foldIR (h m inB outB chA : ℕ) : XIR :=
   .seq (sIR (foldPro m inB outB chA (2 ^ (h + m)))) (.loopK fC fNn (toWord (2 ^ (h + m))) foldBody)
-
 /-! ## Structure, cost, size -/
-
 theorem wf_foldIR (h m inB outB chA : ℕ) : WF (foldIR h m inB outB chA) := by
   refine ⟨wf_sIR _ ?_, ?_⟩
   · simp +decide [foldPro, SOp.Ok, Trk, regs, fP, fQ, fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1, cOne]
@@ -350,36 +301,28 @@ theorem wf_foldIR (h m inB outB chA : ℕ) : WF (foldIR h m inB outB chA) := by
       · simp +decide [foldPre, SOp.Ok, Trk, regs, fP, fT, fa0, fa1, fb0, fb1, fX, fK, fM, fc0, fc1, fB0, fB1,
           fA0, fA1, ft0, ft1, ft2, ft3, ft4, fG, fV, fW, fQ1, fQ, cOne]
       · simp +decide [foldPost, SOp.Ok, Trk, regs, fP, fQ, fK, f4, f2, cOne]
-
 theorem noLoopT_foldIR (h m inB outB chA : ℕ) : NoLoopT (foldIR h m inB outB chA) :=
   ⟨noLoopT_sIR _, noLoopT_sIR _, trivial, trivial, noLoopT_sIR _⟩
-
 theorem outs_foldIR (h m inB outB chA t : ℕ) : outs (foldIR h m inB outB chA) t = 0 := by
   simp [foldIR, foldBody, outs, outs_sIR]
-
 /-- **The fold's exact cost**: `42 + 2^(h+m) · 152` steps. -/
 theorem cost_foldIR (h m inB outB chA t : ℕ) (hK : 2 ^ (h + m) < 2 ^ 64) :
     cost (foldIR h m inB outB chA) t = 42 + 2 ^ (h + m) * 152 := by
   simp only [foldIR, foldBody, cost, cost_sIR, toNat_toWord hK]
   simp only [foldPro, foldPre, foldPost, sCost]
   ring
-
 theorem sizeIR_foldIR (h m inB outB chA : ℕ) : sizeIR (foldIR h m inB outB chA) = 196 := by
   simp only [foldIR, foldBody, sizeIR, sizeIR_sIR, foldPro, foldPre, foldPost, sSize]
-
 theorem allBelow_foldIR (h m inB outB chA : ℕ) : AllBelow 248 (foldIR h m inB outB chA) := by
   refine ⟨allBelow_sIR (by norm_num) _ ?_, by decide, by decide, allBelow_sIR (by norm_num) _ ?_,
     (by simp only [AllBelow]; decide), (by simp only [AllBelow]; decide), allBelow_sIR (by norm_num) _ ?_⟩ <;>
   simp +decide [foldPro, foldPre, foldPost, SOp.dst, fP, fQ, fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1,
     fa0, fa1, fb0, fb1, fX, fc0, fc1, ft0, ft1, ft2, ft3, ft4, fV, fW, fQ1]
-
 /-! ## The fold's semantics -/
-
 /-- **The fold's value at output lane `k`**: `in[2k+1] + (α + β·ptK (k >> m)) · in[2k]`. -/
 def foldV (M : Mem) (inB chA m k : ℕ) : E2 :=
   rdE2 M (inB + 4 * k + 2) + (rdE2 M chA + rdE2 M (chA + 2) * algebraMap K E2 (ptK (k / 2 ^ m))) *
     rdE2 M (inB + 4 * k)
-
 /-- The machine's words compute the fold's `E2` components. -/
 theorem foldArith (a0 a1 b0 b1 α0 α1 β0 β1 x gw : Word) (hg : wK gw = g) :
     wK ((mulKW (mulKW β0 x ^^^ α0) a0 ^^^ mulKW (mulKW β1 x ^^^ α1) a1) ^^^ b0) =
@@ -392,10 +335,8 @@ theorem foldArith (a0 a1 b0 b1 α0 α1 β0 β1 x gw : Word) (hg : wK gw = g) :
   simp only [wK_xor, mulKW_spec, hg, QuadraticAlgebra.re_add, QuadraticAlgebra.im_add, QuadraticAlgebra.re_mul,
     QuadraticAlgebra.im_mul, QuadraticAlgebra.algebraMap_re, QuadraticAlgebra.algebraMap_im]
   constructor <;> ring
-
 /-- The registers the position-lane step writes. -/
 def preDst : List ℕ := [fa0, fT, fa1, fb0, fb1, fX, fc0, fc1, ft0, ft1, ft2, ft3, ft4, fV, fW, fQ1]
-
 /-- **The position-lane step, pure.** -/
 theorem foldPre_run (H f : ℕ → Word) {P Q j m : ℕ} (hP : f fP = toWord P) (hQ : f fQ = toWord Q)
     (hK : f fK = toWord j) (hMm : f fM = toWord m) (h1 : f cOne = 1) (hP2 : P + 3 < 2 ^ 64)
@@ -438,14 +379,11 @@ theorem foldPre_run (H f : ℕ → Word) {P Q j m : ℕ} (hP : f fP = toWord P) 
   all_goals simp only [↓reduceIte, Nat.reduceEqDiff, sRun, foldPre, SOp.step, Function.update_apply, fa0, fT,
       fa1, fb0, fb1, fX, fK, fM, fc0, fc1, fB0, fB1, fA0, fA1, ft0, ft1, ft2, ft3, ft4, fG, fV, fW, fQ1, fQ, fP,
       cOne, hP, hQ, hK, hMm, h1, e1, e2, e3, e4, e5, t0, t1, t2, t3, eval_xor]
-
 theorem hasOut_sIR : ∀ os : List SOp, hasOut (sIR os) = false
   | [] => rfl
   | o :: os => by cases o <;> simp [sIR, SOp.ir, hasOut, hasOut_sIR os]
-
 /-- The registers the prologue writes. -/
 def proDst : List ℕ := [fP, fQ, fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1]
-
 /-- **The prologue, pure.** -/
 theorem foldPro_run (H f : ℕ → Word) {m inB outB chA K : ℕ} (h1 : f 0 = 1) (hc2 : chA + 3 < 2 ^ 64)
     (hcr : regs ≤ chA) :
@@ -484,7 +422,6 @@ theorem foldPro_run (H f : ℕ → Word) {m inB outB chA K : ℕ} (h1 : f 0 = 1)
       fB1, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13]
   all_goals simp only [↓reduceIte, Nat.reduceEqDiff, sRun, foldPro, SOp.step, Function.update_apply, fP, fQ,
       fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1, cOne, h1, e1, e2, e3, t0, t1, t2, t3]
-
 /-- **The pointer steps, pure.** -/
 theorem foldPost_run (H f : ℕ → Word) {P Q j : ℕ} (hP : f fP = toWord P) (hQ : f fQ = toWord Q)
     (hK : f fK = toWord j) (h4 : f f4 = toWord 4) (h2 : f f2 = toWord 2) (h1 : f 0 = 1) :
@@ -508,24 +445,18 @@ theorem foldPost_run (H f : ℕ → Word) {P Q j : ℕ} (hP : f fP = toWord P) (
       f2, cOne, hP, hQ, hK, h4, h2, h1, e1, e2, e3]
   · simp only [fP, fQ, fK] at r1 r2 r3
     simp [sRun, foldPost, SOp.step, Function.update_apply, fP, fQ, fK, r1, r2, r3]
-
 theorem ok_foldPro (m inB outB chA K : ℕ) : ∀ o ∈ foldPro m inB outB chA K, o.Ok := by
   simp +decide [foldPro, SOp.Ok, Trk, regs, fP, fQ, fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1, cOne]
-
 theorem ok_foldPre : ∀ o ∈ foldPre, o.Ok := by
   simp +decide [foldPre, SOp.Ok, Trk, regs, fP, fT, fa0, fa1, fb0, fb1, fX, fK, fM, fc0, fc1, fB0, fB1,
     fA0, fA1, ft0, ft1, ft2, ft3, ft4, fG, fV, fW, fQ1, fQ, cOne]
-
 theorem ok_foldPost : ∀ o ∈ foldPost, o.Ok := by
   simp +decide [foldPost, SOp.Ok, Trk, regs, fP, fQ, fK, f4, f2, cOne]
-
 /-- The registers the loop keeps from the prologue. -/
 def keepL : List ℕ := [fM, fG, f4, f2, fA0, fA1, fB0, fB1]
-
 theorem trk_of_mem {r : ℕ} (h : r ∈ keepL) : Trk r := by
   simp only [keepL, fM, fG, f4, f2, fA0, fA1, fB0, fB1, List.mem_cons, List.not_mem_nil, or_false] at h
   simp only [Trk, regs]; omega
-
 /-- **The fold on the machine**: output lane `k` is `foldV` of the input heap; the heap outside the output is
 kept. -/
 theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : ℕ} (hm : m < 64)
@@ -560,7 +491,6 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
     generalize semXIR I (sIR (foldPro m inB outB chA K)) s = s0 at p1 p2 p3 z0
     have q : ∀ r, Trk r → rd s0.M r = sRun (rd s.M) (foldPro m inB outB chA K) (rd s.M) r := p1
     have hTrk : ∀ r, r < regs → 9 ≤ r → Trk r := fun r h1 h2 ↦ ⟨h1, Or.inr h2⟩
-    -- the loop invariant
     let Pinv : ℕ → St → Prop := fun j s' ↦ Inv s'.M ∧ s'.M.size = s.M.size ∧
       rd s'.M fP = toWord (inB + 4 * j) ∧ rd s'.M fQ = toWord (outB + 2 * j) ∧ rd s'.M fK = toWord j ∧
       (∀ r ∈ keepL, rd s'.M r = rd s0.M r) ∧
@@ -596,7 +526,6 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
       have z1 := size_sIR I foldPre s'
       generalize semXIR I (sIR foldPre) s' = s1 at a1 a2 a3 z1
       have nP : ∀ r, Trk r → r ∉ preDst → rd s1.M r = rd s'.M r := fun r hr hn ↦ (a1 r hr).trans (pr4 r hn)
-      -- the stores
       rw [semXIR_seq]
       obtain ⟨c1, c2, hM2⟩ := store_sem I s1 a3 (p := fQ) (v := fV) (x := outB + 2 * j) (by decide) (by decide)
         ((nP _ (hTrk _ (by decide) (by decide)) (by decide)).trans i4) (by simp only [regs]; omega) (by omega)
@@ -613,7 +542,6 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
           pr3]) (by simp only [regs]; omega) (by omega) (by omega)
       have z3 := size_sem I (.store fQ1 fW) s2
       generalize semXIR I (.store fQ1 fW) s2 = s3 at d1 d2 hM3 z3
-      -- registers of `s3`
       have r3 : ∀ r, Trk r → r ≠ cTmp → rd s3.M r = rd s1.M r := fun r hr hc ↦ by
         rw [d2 r (by simp only [Trk, regs] at hr; omega) hc, c2 r (by simp only [Trk, regs] at hr; omega) hc]
       obtain ⟨po0, po1, po2, po3, po4⟩ := foldPost_run (rd s3.M) (rd s3.M) (P := inB + 4 * j)
@@ -634,7 +562,6 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
       have z4 := size_sIR I foldPost s3
       generalize semXIR I (sIR foldPost) s3 = s4 at e1 e2 e3 z4
       have hd : ∀ x, x ≠ fC → rd (decS fC s4).M x = rd s4.M x := fun x hx ↦ rd_decS (Ne.symm hx) _
-      -- the heap after the body
       have hH : ∀ x, regs ≤ x → x ≠ outB + 2 * j → x ≠ outB + 2 * j + 1 →
           rd (decS fC s4).M x = rd s'.M x := fun x hx h1 h2 ↦ by
         simp only [regs] at hx
@@ -691,37 +618,27 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
       (by decide) ((q _ (hTrk _ (by decide) (by decide))).trans v8) hK h0 hstep
     obtain ⟨f1, -, -, -, -, -, f7, f8⟩ := hfin
     exact ⟨f7, fun x hx hx' ↦ f8 x hx hx', f1⟩
-
-
 /-! ## The loader of a round's folded word (X7a's interface: round in register 248, lane in 249) -/
-
 /-- A loader register. -/ def lT : ℕ := 239
 /-- A loader register. -/ def lU : ℕ := 240
 /-- X7a's round register. -/ def xR : ℕ := 248
 /-- X7a's lane register. -/ def xQ : ℕ := 249
-
 /-- The loader's prologue: `lU := M[tb + 2r]` (base), `yStr := M[tb + 2r + 1]` (row stride), `ySr := base + q`,
 `yDs := yA B ℓ`. -/
 def ldPro (tb B ℓ : ℕ) : List SOp :=
   [.op .add lT xR xR, .cst lU (toWord tb), .op .add lT lT lU, .ld lU lT, .op .add lT lT cOne, .ld yStr lT,
     .op .add ySr lU xQ, .cst yDs (toWord (yA B ℓ))]
-
 /-- **The loader** of `K`-lane `q` of round `r`'s word: `2^ℓ` words `base + q + occ·p`. -/
 def ldF (tb B ℓ : ℕ) : XIR := .seq (sIR (ldPro tb B ℓ)) (mcpLoop (2 ^ ℓ))
-
 /-- Round `r`'s word base in the table at `tb`. -/
 def tbBase (M : Mem) (tb r : ℕ) : ℕ := (rd M (tb + 2 * r)).toNat
 /-- Round `r`'s row stride in the table at `tb`. -/
 def tbOcc (M : Mem) (tb r : ℕ) : ℕ := (rd M (tb + 2 * r + 1)).toNat
-
 /-- **The lane values the loader writes**: word `q` of every row of round `r`'s word. -/
 def ysF (M₀ : Mem) (tb r q p : ℕ) : BF64 := rdK M₀ (tbBase M₀ tb r + q + tbOcc M₀ tb r * p)
-
 theorem toWord_toNat (w : Word) : toWord w.toNat = w := BitVec.eq_of_toNat_eq (toNat_toWord w.isLt)
-
 /-- The registers the loader's prologue writes. -/
 def ldDst : List ℕ := [lT, lU, yStr, ySr, yDs]
-
 /-- **The loader's prologue, pure.** -/
 theorem ldPro_run (H f : ℕ → Word) {tb B ℓ r q : ℕ} (hR : f xR = toWord r) (hQ : f xQ = toWord q)
     (h1 : f 0 = 1) (htb : regs ≤ tb) (h64 : tb + 2 * r + 2 < 2 ^ 64) :
@@ -748,40 +665,30 @@ theorem ldPro_run (H f : ℕ → Word) {tb B ℓ r q : ℕ} (hR : f xR = toWord 
     omega
   all_goals simp only [↓reduceIte, Nat.reduceEqDiff, sRun, ldPro, SOp.step, Function.update_apply, lT, lU, xR,
       xQ, yStr, ySr, yDs, cOne, hR, hQ, h1, e1, e2, e3, e4, t0, t1, toWord_toNat]
-
 theorem ok_ldPro (tb B ℓ : ℕ) : ∀ o ∈ ldPro tb B ℓ, o.Ok := by
   simp +decide [ldPro, SOp.Ok, Trk, regs, lT, lU, xR, xQ, yStr, ySr, yDs, cOne]
-
 theorem wf_mcpLoop (n : ℕ) : WF (mcpLoop n) := by
   simp +decide [mcpLoop, mcpBody, WF, Writes, Prim.dst, ySr, yDs, yStr, yV, yC, yN, cTmp, regs]
-
 theorem wf_ldF (tb B ℓ : ℕ) : WF (ldF tb B ℓ) := ⟨wf_sIR _ (ok_ldPro tb B ℓ), wf_mcpLoop _⟩
-
 theorem noLoopT_ldF (tb B ℓ : ℕ) : NoLoopT (ldF tb B ℓ) :=
   ⟨noLoopT_sIR _, by simp [mcpLoop, mcpBody, NoLoopT]⟩
-
 theorem outs_ldF (tb B ℓ t : ℕ) : outs (ldF tb B ℓ) t = 0 := by
   simp [ldF, outs, outs_sIR, mcpLoop, mcpBody]
-
 theorem hasOut_ldF (tb B ℓ : ℕ) : hasOut (ldF tb B ℓ) = false := by
   simp [ldF, hasOut, hasOut_sIR, mcpLoop, mcpBody]
-
 /-- **The loader's exact cost**: `28 + 13·2^ℓ`. -/
 theorem cost_ldF (tb B ℓ t : ℕ) (hℓ : 2 ^ ℓ < 2 ^ 64) : cost (ldF tb B ℓ) t = 28 + 13 * 2 ^ ℓ := by
   simp only [ldF, cost, cost_sIR, ldPro, sCost, mcpLoop, mcpBody, blkSteps, List.length_cons, List.length_nil,
     toNat_toWord hℓ]
   norm_num; ring
-
 theorem sizeIR_ldF (tb B ℓ : ℕ) : sizeIR (ldF tb B ℓ) = 42 := by
   simp only [ldF, sizeIR, sizeIR_sIR, ldPro, sSize, mcpLoop, mcpBody, blkSteps, List.length_cons,
     List.length_nil]
   norm_num
-
 theorem allBelow_ldF (tb B ℓ : ℕ) : AllBelow 248 (ldF tb B ℓ) := by
   refine ⟨allBelow_sIR (by norm_num) _ ?_, ?_⟩
   · simp +decide [ldPro, SOp.dst, lT, lU, yStr, ySr, yDs]
   · simp +decide [mcpLoop, mcpBody, AllBelow, Prim.dst, ySr, yDs, yV, yC, yN, cTmp]
-
 /-- **The loader is a part within `ldCap`** (`ℓ ≤ 21`). -/
 theorem ldF_part (tb B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldF tb B ℓ) ldCap where
   wf := wf_ldF ..
@@ -791,7 +698,6 @@ theorem ldF_part (tb B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldF tb B
     have hp : 2 ^ ℓ ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hℓ
     rw [cost_ldF _ _ _ t (lt_of_le_of_lt hp (by norm_num)), ldCap]
     omega
-
 /-- **X7a's loader obligation**: with round `r` and lane `q` in registers 248, 249, `ldF` meets `LoadOkB` with
 the lane values `ysF M₀ tb r q`, when the table entry and the rows it names lie in the heap below `B`. -/
 theorem ldF_ok (I : Array Word) {tb B ℓ r q : ℕ} (M₀ : Mem) (htb : regs ≤ tb) (htb2 : tb + 2 * r + 2 ≤ B)
@@ -805,7 +711,6 @@ theorem ldF_ok (I : Array Word) {tb B ℓ r q : ℕ} (M₀ : Mem) (htb : regs �
   simp only [regs] at hs htb hsr
   have hpos : 0 < 2 ^ ℓ := pow_pos (by norm_num) ℓ
   rw [semXIR_seq]
-  -- the round and lane registers
   have w0 : WF (.blk [.const 248 (toWord r), .const 249 (toWord q)]) := by
     simp +decide [WF, Prim.dst]
   have hM0 := inv_sem I w0 hM
@@ -819,7 +724,6 @@ theorem ldF_ok (I : Array Word) {tb B ℓ r q : ℕ} (M₀ : Mem) (htb : regs �
   have o0 : (semXIR I (.blk [.const 248 (toWord r), .const 249 (toWord q)]) s).o = s.o := rfl
   generalize semXIR I (.blk [.const 248 (toWord r), .const 249 (toWord q)]) s = s0 at hM0 z0 r0 k0 o0
   have hB0 : ∀ x, regs ≤ x → x < B → rd s0.M x = rd M₀ x := fun x hx hxB ↦ (k0 x hx).trans (h0 x hx hxB)
-  -- the prologue
   have eb : rd s0.M (tb + 2 * r) = rd M₀ (tb + 2 * r) := hB0 _ (by simp only [regs]; omega) (by omega)
   have eo : rd s0.M (tb + 2 * r + 1) = rd M₀ (tb + 2 * r + 1) := hB0 _ (by simp only [regs]; omega) (by omega)
   have hsrc0 := hsrc 0 hpos
@@ -846,17 +750,13 @@ theorem ldF_ok (I : Array Word) {tb B ℓ r q : ℕ} (M₀ : Mem) (htb : regs �
       (hsrc j hj)]
   · rw [sem_o I _ s1 (by simp [hasOut, mcpLoop, mcpBody]), a4, o0]
   · rw [c2 x (keepC_of_regs hx) hx', a2 x hx, k0 x hx]
-
-
 /-! ## The fold and the loader on position-major words -/
-
 theorem bitsToNat_cons' {m : ℕ} (b : Bool) (u : Fin m → Bool) :
     bitsToNat (Fin.cons b u : Fin (m + 1) → Bool) = b.toNat + 2 * bitsToNat u := by
   simp only [bitsToNat, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero,
     mul_one, Fin.val_succ, pow_succ, Finset.mul_sum]
   congr 1
   exact Finset.sum_congr rfl fun i _ ↦ by ring
-
 /-- **The fold of a position-major word is W1's `foldQ`** (`domE h`, the challenges at `chA`, `chA + 2`). -/
 theorem foldIR_holds (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : ℕ} (hh : h ≤ 64)
     (hm : m < 64) (hin : regs ≤ inB) (hin2 : inB + 4 * 2 ^ (h + m) < 2 ^ 64) (hch : regs ≤ chA)
@@ -887,13 +787,10 @@ theorem foldIR_holds (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA 
     show inB + 2 * ((p : ℕ) * (2 * 2 ^ m) + 2 * bitsToNat u) + 2 =
       inB + 2 * (p * (2 * 2 ^ m) + (1 + 2 * bitsToNat u)) by ring, h0, h1]
   rfl
-
 theorem coord0_E2 (z : E2) : basisE2.coord 0 z = z.re := by
   simp [basisE2, Module.Basis.coord_apply]
-
 theorem coord1_E2 (z : E2) : basisE2.coord 1 z = z.im := by
   simp [basisE2, Module.Basis.coord_apply]
-
 /-- **The loader's lane values on a position-major word**: with round `r`'s table entry `(buf, 2^(m+1))`, lane
 `2⟨u⟩ + i` at position `p` is component `i` of `W u p`. -/
 theorem ysF_coord {M₀ : Mem} {tb r buf h m : ℕ} {W : Wd E2 (2 ^ h) m} (hW : HoldsW M₀ buf h m W)
@@ -906,5 +803,4 @@ theorem ysF_coord {M₀ : Mem} {tb r buf h m : ℕ} {W : Wd E2 (2 ^ h) m} (hW : 
   constructor
   · congr 1; ring
   · congr 1; ring
-
 end Lvm6.X
