@@ -19,7 +19,9 @@ def LayeredEdenLaw : Prop :=
     {SGood TGood : Hdr → Stack → Prop} {vk c : Digest} {π raw : Proof} {L : Log}
     {x : List UInt8} {h : List Ev}
     (ex : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x,h)) c raw L = some (x,h))
-    (input : RawOf π raw) (is : isS π = true) (dom : W.InDomW c π L)
+    (input : RawOf π raw)
+    (ck : π.size = packedBytes → fmAns (fsQ6 P17 raw) zeroDL L ckChain = some (ckOf π))
+    (is : isS π = true) (dom : W.InDomW c π L)
     (noBad : ¬ Lvm.FS.Bad L) (good : G6 SGood TGood x h),
     Eden mem6 mpwX (layeredIR descentBody) c π L = some (layeredWitness (Whir.I6 P17) c x h)
 
@@ -32,7 +34,7 @@ theorem layered_final_on (eden : LayeredEdenLaw) (vk : Digest) (guard : guard6 =
   rw [canonicalSubmission,submissionOf_acc]
   by_cases kind : isS p = true
   · rw [V_S fastVerifier vk c p kind] at pass
-    obtain ⟨raw,layout,verified⟩ := expanded_accepts guard pass
+    obtain ⟨raw,layout,verified,ck⟩ := expanded_accepts guard pass
     have pMin : 120 ≤ p.size := le_trans (by decide) layout.sizes.1
     have rMin : 120 ≤ raw.size := by rw [layout.size]; decide
     have rKind := (kind_transfer c p raw L (fun j hj => layout.header c L hj) pMin rMin).symm.trans kind
@@ -47,7 +49,7 @@ theorem layered_final_on (eden : LayeredEdenLaw) (vk : Digest) (guard : guard6 =
       rw [extractLayered,if_pos kind,if_pos dom]
       have good := goodL6 (phaseSpecs6 base6 guard) (openGood6 base6 guard) (phasesFollow6 base6 guard)
         vk (layeredEvidence guard vk) c raw L avail x h ex
-      exact eden (phasesFollow6 base6 guard) rfl ex layout kind dom (Scheme.mu_lt_one μ).1 good
+      exact eden (phasesFollow6 base6 guard) rfl ex layout ck kind dom (Scheme.mu_lt_one μ).1 good
     · have hk := replay_header_key ex (accepted_ex ex)
       obtain ⟨wit,hw,hR⟩ := search_spec_acc
         (fun c' proof hA => sFits_of_acc (S := canonicalSubmission) (by decide)
