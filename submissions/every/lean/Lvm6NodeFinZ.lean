@@ -94,10 +94,7 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
   -- the ground draw's grind (as `hc6`)
   have hp : LeanVM.Protocol.Verifier.powOK (P17.lvl 0).gOod (Lvm.FS.chalOf (aOf τW (stAt ws [.cap 0, .B]).2)) := by
     have h0 := inv0 hw
-    have es : sched6 P17 = P17.commitPart ++ (P17.treePart ++ (P17.spongePart ++
-        ((P17.subT.typed ++ P17.subT.bus) ++ (P17.ringPart ++ P17.openPart)))) := by
-      simp only [sched6, List.append_assoc]
-    rw [es, its17, List.flatMap_append, commitPart_eq] at h0
+    rw [its2S_parts, its17, List.flatMap_append, commitPart_eq] at h0
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_assoc, List.append_nil] at h0
     obtain ⟨i1, -, -, -⟩ := sim_cap (lvOf P17) P17.levs 0 cap0 h0
     obtain ⟨⟨h2, -, -, -, hdrop, -, -⟩, -⟩ := sim_B (lvOf P17) P17.levs streamOkP17 hw hM i1
@@ -123,15 +120,12 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
   obtain rfl : _ = c0 := VerifierProgram.ret.inj (Option.some.inj hc)
   -- the simulation's events
   have h0' : Inv P6 ws (lvOf P17) w06 (st0 ws) (itOfs (lvOf P17) (.cap 0) ++ (its17 [.B] ++
-      (its17 [.G (P17.lvl 0).gOod, .D (P17.M - 1)] ++ (its17 [.E 1] ++ its17 (P17.treePart ++ (P17.spongePart ++
-        ((P17.subT.typed ++ P17.subT.bus) ++ (P17.ringPart ++ P17.openPart)))))))) := by
+      (its17 [.G (P17.lvl 0).gOod, .D (P17.M - 1)] ++ (its17 [.E 1] ++ its17 (rideItems2 ++
+        (P17.ringPart ++ P17.openPart)))))) := by
     have h0 := inv0 hw
-    have es : sched6 P17 = [.cap 0] ++ ([.B] ++ ([.G (P17.lvl 0).gOod, .D (P17.M - 1)] ++ ([.E 1] ++
-        (P17.treePart ++ (P17.spongePart ++ ((P17.subT.typed ++ P17.subT.bus) ++
-          (P17.ringPart ++ P17.openPart))))))) := by
-      rw [show sched6 P17 = P17.commitPart ++ (P17.treePart ++ (P17.spongePart ++
-        ((P17.subT.typed ++ P17.subT.bus) ++ (P17.ringPart ++ P17.openPart)))) by
-          simp only [sched6, List.append_assoc], commitPart_eq]
+    have es : Lvm6.Plan2.its2S = [.cap 0] ++ ([.B] ++ ([.G (P17.lvl 0).gOod, .D (P17.M - 1)] ++ ([.E 1] ++
+        (rideItems2 ++ (P17.ringPart ++ P17.openPart))))) := by
+      rw [its2S_parts, commitPart_eq]
       rfl
     rw [es] at h0
     simpa only [its17, List.flatMap_append, List.flatMap_singleton] using h0
@@ -150,8 +144,7 @@ theorem claim0At : ∀ c0, afterV (commit6 P17) (segC ws) = some (.ret c0) → F
     (by intro it h; simp only [List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl) i2 a2
   clear i1 a1 i2 a2 h0' hi1 hp1
   have i3' : Inv P6 ws (lvOf P17) w3 (stAt ws [.cap 0, .B, .G (P17.lvl 0).gOod, .D (P17.M - 1)])
-      (its17 [.E 1] ++ its17 (P17.treePart ++ (P17.spongePart ++
-        ((P17.subT.typed ++ P17.subT.bus) ++ (P17.ringPart ++ P17.openPart))))) := i3
+      (its17 [.E 1] ++ its17 (rideItems2 ++ (P17.ringPart ++ P17.openPart))) := i3
   have a3' : AtPre [.cap 0, .B, .G (P17.lvl 0).gOod, .D (P17.M - 1)] w3 := a3
   clear i3 a3
   have hE := sim_part hw hM hpow (part := [.E 1]) (fun it h ↦ by rw [List.mem_singleton.mp h]; rfl) i3' a3'
