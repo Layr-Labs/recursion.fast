@@ -8,7 +8,7 @@ namespace Multiproof.TruncatedMerkle
 open RecursionFast Lvm.X
 
 def trimRegister : XIR :=
-  .blk [.const crK 24, .op .shr rQ3 rQ3 crK, .op .shl rQ3 rQ3 crK]
+  .blk [.const crK 28, .op .shr rQ3 rQ3 crK, .op .shl rQ3 rQ3 crK]
 
 theorem wf_trimRegister : WF trimRegister := by
   simp +decide [trimRegister,WF,Prim.dst,crK,rQ3]
