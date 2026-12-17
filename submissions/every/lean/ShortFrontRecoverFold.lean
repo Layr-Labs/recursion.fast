@@ -4,7 +4,7 @@ namespace ShortFrontAligned
 open RecursionFast Lvm.X
 
 def SlotFits (size : Nat) (entry : (Nat × Nat) × Nat) : Prop :=
-  5 + entry.1.1 / 8 + 1 < 2^64 ∧ denseBase + entry.2 < 2^64 ∧
+  5 + entry.1.1 / 64 + 1 < 2^64 ∧ denseBase + entry.2 < 2^64 ∧
     denseBase + entry.2 < size
 
 theorem recoverList_other (I : Array Word) (xs : List ((Nat × Nat) × Nat)) (s : St)

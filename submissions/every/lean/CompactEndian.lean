@@ -65,4 +65,53 @@ theorem extract_bytes (a b : List UInt8) (ha : a.length = 8) (hb : b.length = 8)
   simp only [toWord, BitVec.toNat_ofNat]
   rw [Nat.mod_mod_of_dvd _ hm, ofLE_take_mod _ _ f]
 
+private theorem pow2_split (off : Nat) (ho : off ≤ 64) :
+    2 ^ 64 = 2 ^ off * 2 ^ (64 - off) := by
+  rw [← Nat.pow_add, Nat.add_sub_of_le ho]
+
+theorem concat_div_bits (a b : List UInt8) (ha : a.length = 8) (off : Nat) (ho : off ≤ 64) :
+    ofLE (a ++ b) / 2 ^ off = ofLE a / 2 ^ off + 2 ^ (64 - off) * ofLE b := by
+  rw [ofLE_concat, ha, show 256 ^ 8 = 2 ^ 64 by decide, pow2_split off ho, Nat.mul_assoc,
+    Nat.add_mul_div_left _ _ (by positivity)]
+
+theorem unaligned_bits (a b : List UInt8) (ha : a.length = 8) (hb : b.length = 8)
+    (off : Nat) (ho : 0 < off) (hm : off < 64) :
+    (toWord (ofLE a) >>> off) + (toWord (ofLE b) <<< (64 - off)) =
+      toWord (ofLE (a ++ b) / 2 ^ off) := by
+  apply BitVec.eq_of_toNat_eq
+  have ba : ofLE a < 2 ^ 64 := by simpa [ha] using ofLE_lt a
+  have bb : ofLE b < 2 ^ 64 := by simpa [hb] using ofLE_lt b
+  rw [BitVec.toNat_add, BitVec.toNat_ushiftRight, BitVec.toNat_shiftLeft, toNat_toWord ba, toNat_toWord bb]
+  rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, concat_div_bits a b ha off (by omega)]
+  simp [toWord, Nat.add_mod_mod, Nat.mul_comm]
+
+theorem extract_bits_ite (a b : List UInt8) (ha : a.length = 8) (hb : b.length = 8)
+    (off bw : Nat) (ho : off < 64) (hw : bw ≤ 64) :
+    (if off = 0 then toWord (ofLE a)
+     else (toWord (ofLE a) >>> off) + (toWord (ofLE b) <<< (64 - off))) &&&
+        toWord (2 ^ bw - 1) =
+      toWord ((ofLE (a ++ b) / 2 ^ off) % 2 ^ bw) := by
+  have ba : ofLE a < 2 ^ 64 := by simpa [ha] using ofLE_lt a
+  have hpow : 2 ^ bw ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide : 0 < 2) hw
+  have wpos : 0 < 2 ^ bw := by positivity
+  have hm : 2 ^ bw ∣ 2 ^ 64 := ⟨2 ^ (64 - bw), pow2_split bw hw⟩
+  have hval : (if off = 0 then toWord (ofLE a)
+      else (toWord (ofLE a) >>> off) + (toWord (ofLE b) <<< (64 - off))) =
+      toWord (ofLE (a ++ b) / 2 ^ off) := by
+    by_cases hz : off = 0
+    · subst hz
+      simp only [↓reduceIte, Nat.pow_zero, Nat.div_one]
+      apply BitVec.eq_of_toNat_eq
+      rw [toNat_toWord ba, ofLE_concat, ha]
+      simp [toWord, show 256 ^ 8 = 2 ^ 64 by decide]; omega
+    · rw [if_neg hz, unaligned_bits a b ha hb off (Nat.pos_of_ne_zero hz) ho]
+  rw [hval]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and, toNat_toWord (by omega : 2 ^ bw - 1 < 2 ^ 64),
+    toNat_toWord (lt_of_lt_of_le (Nat.mod_lt _ wpos) hpow),
+    Nat.and_two_pow_sub_one_eq_mod]
+  simp only [toWord, BitVec.toNat_ofNat]
+  rw [Nat.mod_mod_of_dvd _ hm]
+
 end CompactEndian
+

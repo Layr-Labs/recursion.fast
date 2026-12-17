@@ -15,13 +15,13 @@ def descentBody : XIR := descX6 (LvD FDep) finX
 theorem descent_ok : DescOk6 descentBody := descOk6 FDep
 
 def recoveryCount (item : Nat × Nat) : Nat :=
-  (if item.1 % 8 = 0 then 12 else 26) + (if item.2 = 8 then 0 else 4)
+  (if item.1 % 64 = 0 then 12 else 26) + (if item.2 = 64 then 0 else 4)
 
 theorem size_recoverSlot (j : Nat) (item : Nat × Nat) :
     sizeIR (recoverSlot j item)+1 = recoveryCount item := by
   unfold recoverSlot ShortFrontAligned.recoverWord ShortFrontAligned.joinedWord recoveryCount
   dsimp only
-  by_cases h : item.2 = 8 <;> by_cases z : item.1 % 8 = 0 <;>
+  by_cases h : item.2 = 64 <;> by_cases z : item.1 % 64 = 0 <;>
     simp [h, z, ShortFrontAligned.alignPair, ShortFrontAligned.maskWord, readAt, sizeIR, blkSteps]
 
 theorem size_recover (xs : List ((Nat × Nat) × Nat)) :
@@ -45,18 +45,18 @@ theorem sum_recovery_le (xs : List ((Nat × Nat) × Nat)) (n : Nat)
     rw [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-theorem sum_packed_recovery : (frontSlots.zipIdx.map fun x => recoveryCount x.1).sum ≤ 261000 := by
+theorem sum_packed_recovery : (frontSlots.zipIdx.map fun x => recoveryCount x.1).sum ≤ 265000 := by
   have h := sum_recovery_le frontSlots.zipIdx 30 (fun x _ => by
     unfold recoveryCount
     split_ifs <;> decide)
   rw [List.length_zipIdx,frontSlots_length] at h
   exact h.trans (by decide)
 
-theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).sum ≤ 110000 := by
+theorem sum_fallback_recovery : (fallbackSlots.map fun x => recoveryCount x.1).sum ≤ 106000 := by
   have h := sum_recovery_le fallbackSlots 12 (fun x hx => by
     obtain ⟨j,_,rfl⟩ := List.mem_map.mp hx
     simp [recoveryCount])
-  rw [show fallbackSlots.length = 8697 by simp [fallbackSlots]] at h
+  rw [show fallbackSlots.length = 8809 by simp [fallbackSlots]] at h
   exact h.trans (by decide)
 
 theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat × Nat) × Nat)) :
@@ -64,7 +64,7 @@ theorem size_layeredFront (pos : Nat) (caps : Nat → Nat) (slots : List ((Nat �
   have hchain := ShortFrontAligned.size_denseChain_le pos (nCh6 P17) chainTable
   rw [chainTable_length] at hchain
   have hmax := chainOK6_P17.nCh
-  have bound : nCh6 P17 ≤ 1020 := by rw [nCh6, msgs6, sched6_P17_eq]; decide +kernel
+  have bound : nCh6 P17 ≤ 1120 := by rw [nCh6, msgs6, sched6_P17_eq]; decide +kernel
   have index : sizeIR (idxIR4 bX6 pos) = 294 := by
     rw [show sizeIR (idxIR4 bX6 pos) = sizeIR (idxIR4 bX6 pL6) from rfl]
     exact sizeIR_idxIR6
