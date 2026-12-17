@@ -9,8 +9,8 @@ open RecursionFast Lvm Lvm.X Lvm6 Lvm6.X
 open ShortFrontAligned (recoverList denseChain)
 
 theorem assembly_size (p q f d o w parse check : XIR)
-    (hp : sizeIR p ≤ 324500) (hq : sizeIR q ≤ 173500)
-    (hf : sizeIR f ≤ 23398) (hd : sizeIR d ≤ 380000) (ho : sizeIR o ≤ 145000)
+    (hp : sizeIR p ≤ 331800) (hq : sizeIR q ≤ 170900)
+    (hf : sizeIR f ≤ 23146) (hd : sizeIR d ≤ 340000) (ho : sizeIR o ≤ 145000)
     (hw : sizeIR w ≤ 40) (hparse : sizeIR parse ≤ 40) (hc : sizeIR check ≤ 5) :
     7 + sizeIR (.seq parse (.ite rIsK
       (.seq check (.ite rB0 (.seq (.ite rIsSz p q) (.seq f (.seq d o))) (.blk []))) w)) + 1 ≤ progCap := by
@@ -21,21 +21,25 @@ theorem assembly_size (p q f d o w parse check : XIR)
 theorem parse_size_bound : sizeIR (parseIR packedBytes) ≤ 40 := by decide
 theorem witness_size_bound : sizeIR wIR ≤ 40 := by decide
 
-attribute [local irreducible] toProg layeredFillTab fillTab recoverPacked recoverFallback layeredFront
+attribute [local irreducible] toProg layeredFillTab fillTab recoverPacked recoverFallback layeredFront compactChain fallbackChain
 attribute [local irreducible] sizeIR
 
-theorem compactFront_bound : sizeIR compactFront ≤ 324500 := by
-    unfold compactFront recoverPacked
-    exact (size_layeredFront (posL packedBytes) compactCapBase frontSlots.zipIdx).trans
-      (Nat.add_le_add_right sum_packed_recovery 63500)
+theorem compactFront_bound : sizeIR compactFront ≤ 331800 := by
+    have a := size_layeredFront (posL packedBytes) compactCapBase recoverPacked compactChain compact_chain
+    have b := size_recoverPacked
+    unfold compactFront
+    omega
 
-theorem fallbackFront_bound : sizeIR fallbackFront ≤ 173500 := by
+theorem fallbackFront_bound : sizeIR fallbackFront ≤ 170900 := by
+    have a := size_layeredFront (posL answerFallbackBytes) capW6 recoverFallback fallbackChain fallback_chain
+    unfold recoverFallback at a
+    have s := size_recover fallbackSlots
+    have b := sum_fallback_recovery
     unfold fallbackFront recoverFallback
-    exact (size_layeredFront (posL answerFallbackBytes) capW6 fallbackSlots).trans
-      (Nat.add_le_add_right sum_fallback_recovery 63500)
+    omega
 
-theorem layeredFill_bound : sizeIR layeredFill ≤ 23398 := by
-  have n : layeredFillTab.length = 1114 := by
+theorem layeredFill_bound : sizeIR layeredFill ≤ 23146 := by
+  have n : layeredFillTab.length = 1102 := by
     rw [layeredFillTab,List.length_map]
     exact fill_ok.2.2.2.2.2.2
   have f := sizeIR_cpsIR layeredFillTab
@@ -43,7 +47,7 @@ theorem layeredFill_bound : sizeIR layeredFill ≤ 23398 := by
   unfold layeredFill
   exact f
 
-theorem descentBody_bound : sizeIR descentBody ≤ 380000 := by
+theorem descentBody_bound : sizeIR descentBody ≤ 340000 := by
   unfold descentBody
   exact sizeIR_desc_tight FDep
 
