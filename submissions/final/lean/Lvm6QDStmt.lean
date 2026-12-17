@@ -55,20 +55,19 @@ open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.V
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Har Lvm.E2V Lvm.Typed
 open Lvm6 (Item rep rnd)
 open Lvm6.QK (LEv layItems EvMatch PowLay ev2 kv lk)
-open Lvm6.Ty (TInst6 zeroProgE wireProgE relayProgE accProgE lineE hEvalE AccOkE PhiQE TGoodE
+open Lvm6.Ty (TInst6 zeroProgE wireProgE accProgE lineE hEvalE AccOkE PhiQE TGoodE
   phiVarsE relayRounds gTau gZero gGamma gWire gKappa gT entsE)
-open Lvm6.Mb (LBusG lvmBusProgG miniDepth gAB gLam gRd gY gYl)
 
 /-! ## `STREAM` and the two windows (FORMAT6 §T; frozen here) -/
 
-/-- The stack slot of `STREAM` (`C_rec`'s window). -/
-def recSlot : ℕ := 33
+/-- The stack block of `STREAM` (`C_rec`'s window, block 45 of `2^16` words). -/
+def recSlot : ℕ := 45
 
 /-- The stream word of the trace's first byte (the `0x54` tag). -/
 def tB : ℕ := 0
 
-/-- The stream word of `σ'` (597 words, `readSig`'s order). -/
-def sB : ℕ := 2 ^ 17
+/-- The stream word of `σ'` (597 words, `readSig`'s order; `31·2^11 = 63,488`). -/
+def sB : ℕ := 31 * 2 ^ 11
 
 /-- The stream word of `σ_leaf` (597 words, `readSig`'s order; adjacent to `σ'`). -/
 def sLB : ℕ := sB + 597
@@ -77,23 +76,22 @@ def sLB : ℕ := sB + 597
 def sigLog : ℕ := 11
 
 /-- **The stack word of stream word `w`** (column stride 1). -/
-def streamIdx (w : ℕ) : ℕ := w + 2 ^ 18 * recSlot
+def streamIdx (w : ℕ) : ℕ := w + 2 ^ 16 * recSlot
 
-/-- **`C_rec`'s window**: slot 33, a block of `2^18` words at stack word `33·2^18` (`Placement.index`
-is a word offset; its selector is `index >>> 18 = 33`, bits `1,0,0,0,0,1`). -/
-def recWin : LeanVM.Protocol.Verifier.Placement := ⟨18, 2 ^ 18 * recSlot⟩
+/-- **`C_rec`'s window**: block 45 of `2^16` words at stack word `45·2^16`. -/
+def recWin : LeanVM.Protocol.Verifier.Placement := ⟨16, 2 ^ 16 * recSlot⟩
 
 /-- **`C_main`'s window**: the whole stack (no selector). -/
-def mainWin : LeanVM.Protocol.Verifier.Placement := ⟨24, 0⟩
+def mainWin : LeanVM.Protocol.Verifier.Placement := ⟨22, 0⟩
 
 /-- The two windows' sizes as season 1's `Lay`. -/
-def layD : Lvm.M3.Lay := ⟨24, 18⟩
+def layD : Lvm.M3.Lay := ⟨22, 16⟩
 
 /-- `C_main` of a stack: the whole stack. -/
-def mainOf (q : Stack) : LeanVM.Protocol.Column 24 := ⟨Vector.ofFn fun x ↦ q x.val⟩
+def mainOf (q : Stack) : LeanVM.Protocol.Column 22 := ⟨Vector.ofFn fun x ↦ q x.val⟩
 
-/-- `C_rec` of a stack: `STREAM`'s slot. -/
-def recOf (q : Stack) : LeanVM.Protocol.Column 18 := ⟨Vector.ofFn fun x ↦ q (streamIdx x.val)⟩
+/-- `C_rec` of a stack: `STREAM`'s block. -/
+def recOf (q : Stack) : LeanVM.Protocol.Column 16 := ⟨Vector.ofFn fun x ↦ q (streamIdx x.val)⟩
 
 /-- CA's `STREAM` map at the season's shape: `σ'` at stream word `sB` (`sb` is the circuit cell of
 stream word 0, the generator's). -/
@@ -134,21 +132,11 @@ def zeroItems : List Item := rep xVars [.G gTau] ++ rep xVars (rnd 2 gZero) ++ [
 /-- §6.4a rows 4–7: `γ`, 21 plain rounds, matrix and region values. -/
 def wireItems : List Item := [.G gGamma] ++ rep yVars (rnd 2 gWire) ++ [.E 4, .E 4]
 
-/-- §6.4a rows 8–9: `relayRounds` (18) plain rounds, `v_R`. -/
-def relayItems : List Item := rep relayRounds (rnd 2 gWire) ++ [.E 1]
-
 /-- §6.4a rows 10–12: `κ`, `h`, `t`. -/
 def accItems : List Item := rep 2 [.G gKappa] ++ [.E (phiVarsE + 1), .G gT]
 
-/-- §6.4a. -/
-def tyItems : List Item := zeroItems ++ wireItems ++ relayItems ++ accItems
-
-/-- §6.4b row 15, step `k` (`2k` equality-mode rounds of count 5; the last step's `y` at `gYl`). -/
-def mbStep (k : ℕ) : List Item :=
-  [.G gLam] ++ rep (2 * k) (rnd 4 gRd) ++ [.E 4, .E 4, .E 4, .G (if k = 5 then gYl else gY), .D 1]
-
-/-- §6.4b. -/
-def mbItems : List Item := [.G gAB, .D 4, .E 2] ++ (List.range 6).flatMap mbStep
+/-- §6.4a (no relayout, no mini-bus). -/
+def tyItems : List Item := zeroItems ++ wireItems ++ accItems
 
 /-- Draws of an item list (`G` one, `D k` `k`). -/
 def drawsOf (its : List Item) : ℕ :=
@@ -158,11 +146,8 @@ def drawsOf (its : List Item) : ℕ :=
 def bytesOf (its : List Item) : ℕ :=
   (its.map fun | .E k => 16 * k | .K k => 8 * k | .G _ => 8 | _ => 0).sum
 
-/-- **§6.4a's counts** (FORMAT6 v2.6: 18 relayout rounds): 83 draws, 3,448 bytes. -/
-theorem ty_counts : drawsOf tyItems = 83 ∧ bytesOf tyItems = 3448 := by decide +kernel
-
-/-- **§6.4b's counts**: 53 draws, 3,448 bytes. -/
-theorem mb_counts : drawsOf mbItems = 53 ∧ bytesOf mbItems = 3448 := by decide +kernel
+/-- **§6.4a's counts** (no relayout): 65 draws, 2,712 bytes. -/
+theorem ty_counts : drawsOf tyItems = 65 ∧ bytesOf tyItems = 2712 := by decide +kernel
 
 /-! ## A HAR whose program reads input cells -/
 
@@ -185,30 +170,11 @@ structure WireOutC where
   vs : List C2
   rv : List C2
 
-/-- The relayout gadget's outputs: `r`, `v_R`. -/
-structure RelayOutC where
-  rr : List C2
-  vR : C2
-
-/-- The mini-bus gadget's outputs: `α`, `β`, the point, the three values. -/
-structure MbOutC where
-  alphas : List C2
-  beta : C2
-  point : List C2
-  values : List C2
-
 def ZeroRep (M : Mem) (o : ZeroOutC) (out : List E2 × List E2) : Prop :=
   out.1 = o.rx.map (ev2 M) ∧ out.2 = o.abc.map (ev2 M)
 
 def WireRep (M : Mem) (o : WireOutC) (out : List E2 × List E2 × List E2) : Prop :=
   out.1 = o.ry.map (ev2 M) ∧ out.2.1 = o.vs.map (ev2 M) ∧ out.2.2 = o.rv.map (ev2 M)
-
-def RelayRep (M : Mem) (o : RelayOutC) (out : List E2 × E2) : Prop :=
-  out.1 = o.rr.map (ev2 M) ∧ out.2 = ev2 M o.vR
-
-def MbRep (M : Mem) (o : MbOutC) (out : LBusG) : Prop :=
-  out.alphas = o.alphas.map (ev2 M) ∧ out.beta = ev2 M o.beta ∧ out.point = o.point.map (ev2 M) ∧
-    out.values = o.values.map (ev2 M)
 
 /-! ## The accumulator (A23 at `Φ_Q`, 43 variables) -/
 
@@ -244,13 +210,6 @@ def WireHarStmt (G : TInst6 → (ℕ → Cell) → List C2 → ℕ → Cell → 
       HarIn gate (G Ti pubC v a gate) (fun M ↦ wireProgE Ti (fun y ↦ ((pubC y).val M).c₀) (v.map (ev2 M)))
         (layItems wireItems a) WireRep
 
-/-- **CD-3, the relayout** (statement): `G Ti ry vS a gate` re-executes `relayProgE Ti ry vS`. -/
-def RelayHarStmt (G : TInst6 → List C2 → C2 → ℕ → Cell → BM RelayOutC) : Prop :=
-  ∀ (Ti : TInst6), Ti.Ok → TyLayOk Ti → ∀ (ry : List C2), ry.length = yVars → ∀ (vS : C2) (a : ℕ)
-    (gate : Cell),
-      HarIn gate (G Ti ry vS a gate) (fun M ↦ relayProgE Ti (ry.map (ev2 M)) (ev2 M vS))
-        (layItems relayItems a) RelayRep
-
 /-- **CD-4, A23 and the `accIn` tie** (statement): `G Q lay ain yIn rxy vs own ownY a gate`, with the
 child's `accIn` cells `(ain, yIn)` (from the stream), `r_x ‖ r_y`, the four matrix values and the
 node's own `accIn` cells `(own, ownY)`: where its rows and gated assertions hold, (i) the child's
@@ -270,17 +229,11 @@ def AccHarStmt (G : Program → Lay → List C2 → C2 → List C2 → List C2 �
             (accProgE Q lay (ev2 M yIn) (ain.map (ev2 M)) (rxy.map (ev2 M)) (vs.map (ev2 M))).after evs =
               some (.ret ()))
 
-/-- **CD-5, the mini-bus's GKR walk** (statement): `G a gate` re-executes `lvmBusProgG miniDepth`. -/
-def MbHarStmt (G : ℕ → Cell → BM MbOutC) : Prop :=
-  ∀ (a : ℕ) (gate : Cell), Lvm6.QK.Har gate (G a gate) (lvmBusProgG miniDepth) (layItems mbItems a) MbRep
-
 /-! ## CD's conjunct of `node6`'s relation -/
 
 /-- **The typed part of the good relation** at a node with header bytes `H` and `accIn`: the typed
-relation at `E` on `(mainOf q, recOf q)` with the node's public words, the mini-bus balances
-(`TGoodE`), and `Φ_Q` at `accIn` (`AccOkE`). -/
-def TyRest6 (Ti : TInst6) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ layD.μ) (H : List UInt8) (accIn : List E2 × E2)
-    (q : Stack) : Prop :=
-  TGoodE Ti layD hτ (pwOf Ti H) (mainOf q, recOf q) ∧ AccOkE Ti accIn
+relation at `E` on `(mainOf q, recOf q)` with the node's public words (`TGoodE`), and `Φ_Q` at `accIn` (`AccOkE`). -/
+def TyRest6 (Ti : TInst6) (H : List UInt8) (accIn : List E2 × E2) (q : Stack) : Prop :=
+  TGoodE Ti layD (pwOf Ti H) (mainOf q, recOf q) ∧ AccOkE Ti accIn
 
 end Lvm6.QD
