@@ -9,7 +9,7 @@ namespace Multiproof.SmallCaps
 open Lvm Lvm6 Lvm6.Q Lvm6.Node Lvm6.Node.Dep
 
 theorem outsideBool {i : Nat} (h : outsideOpenings i = true) :
-    ∀ o ∈ opensTabP17, ¬inside o i := by
+    ∀ o ∈ Lvm6.Plan2.opensTab2, ¬inside o i := by
   simp only [outsideOpenings, Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
   intro o ho
   simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
@@ -18,10 +18,10 @@ theorem outsideBool {i : Nat} (h : outsideOpenings i = true) :
   · exact h.1.2
   · exact h.2
 
-theorem assn_unchanged {i : Nat} (hi : i < planP17.length) (h : outsideOpenings i = true) :
-    eLane6 signedPlan i = eLane6 planP17 i ∧ ansLane6 signedPlan i = ansLane6 planP17 i := by
+theorem assn_unchanged {i : Nat} (hi : i < Lvm6.Plan2.planP2.length) (h : outsideOpenings i = true) :
+    eLane6 signedPlan i = eLane6 Lvm6.Plan2.planP2 i ∧ ansLane6 signedPlan i = ansLane6 Lvm6.Plan2.planP2 i := by
   have outside := outsideBool h
-  have eq : eLane6 signedPlan i = eLane6 planP17 i :=
+  have eq : eLane6 signedPlan i = eLane6 Lvm6.Plan2.planP2 i :=
     (congrArg (fun x => x/8) (outsideOffset_agree hi.le outside)).symm
   have entry := (signedSameEntry i hi).2
   rw [toSigned_outside outside] at entry
@@ -34,10 +34,10 @@ def tableSpec (P : List PE6) : List (Nat × Nat × Nat) :=
     | .seed => some (i,0,e.len)
     | _ => none
 
-theorem tableSpec_shared : tableSpec signedPlan = tableSpec planP17 := by decide +kernel
+theorem tableSpec_shared : tableSpec signedPlan = tableSpec Lvm6.Plan2.planP2 := by decide +kernel
 
-theorem tableSpec_outside : (tableSpec planP17).all (fun (i, st, _) =>
-    decide (i < 3836 ∧ st < 3836) && outsideOpenings i && outsideOpenings st) = true := by
+theorem tableSpec_outside : (tableSpec Lvm6.Plan2.planP2).all (fun (i, st, _) =>
+    decide (i < 3241 ∧ st < 3241) && outsideOpenings i && outsideOpenings st) = true := by
   decide +kernel
 
 def tableLanes (P : List PE6) (lay : Layout6) (r : Nat × Nat × Nat) : Nat × Nat × Nat :=
@@ -57,11 +57,11 @@ theorem tableEntries_decompose (P : List PE6) (lay : Layout6) :
   cases h : e.k <;> simp only [h, tableLanes, Option.map_some, Option.map_none]
 
 theorem table_kept : qltData6 physicalPlan lay6 = qltData6 P6 lay6 := by
-  have rawGeom : hashedLen6 planP17 = 480384 := by decide +kernel
-  change qltData6 physicalPlan lay6 = qltData6 (planOf P17) lay6
-  rw [physicalPlan_eq, planOf_P17_eq]
-  have maps : (tableSpec planP17).map (tableLanes signedPlan lay6) =
-      (tableSpec planP17).map (tableLanes planP17 lay6) := by
+  have rawGeom : hashedLen6 Lvm6.Plan2.planP2 = 398896 := by decide +kernel
+  change qltData6 physicalPlan lay6 = qltData6 Lvm6.Plan2.plan2S lay6
+  rw [physicalPlan_eq, Lvm6.Plan2.plan2S_eq]
+  have maps : (tableSpec Lvm6.Plan2.planP2).map (tableLanes signedPlan lay6) =
+      (tableSpec Lvm6.Plan2.planP2).map (tableLanes Lvm6.Plan2.planP2 lay6) := by
     apply List.map_congr_left
     intro r hr
     obtain ⟨i, st, n⟩ := r
@@ -70,14 +70,14 @@ theorem table_kept : qltData6 physicalPlan lay6 = qltData6 P6 lay6 := by
     obtain ⟨⟨⟨hi, hs⟩, first⟩, prior⟩ := hit
     rw [← rawCount] at hi hs
     simp only [tableLanes, (assn_unchanged hi first).1, (assn_unchanged hs prior).2]
-  have eq : qltEntries6 signedPlan lay6 = qltEntries6 planP17 lay6 := by
+  have eq : qltEntries6 signedPlan lay6 = qltEntries6 Lvm6.Plan2.planP2 lay6 := by
     rw [tableEntries_decompose, tableEntries_decompose, signedGeometry, rawGeom, tableSpec_shared, maps]
   simp only [qltData6, qltPadded6, eq]
 
 def positionLaneCheck : Bool :=
   opensP17.all fun o => (List.range o.t).all fun j =>
     let i := o.pd0+j/o.per
-    decide (i < 3836) && outsideOpenings i
+    decide (i < 3241) && outsideOpenings i
 
 theorem positions_kept : positionLaneCheck = true := by decide +kernel
 
@@ -87,8 +87,8 @@ theorem posLane_same {o : Open6Q} (ho : o ∈ opensP17) {j : Nat} (hj : j < o.t)
   unfold positionLaneCheck at check
   have eq := (List.all_eq_true.mp (List.all_eq_true.mp check o ho)) j (List.mem_range.mpr hj)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at eq
-  change ansLane6 physicalPlan _ = ansLane6 (planOf P17) _
-  rw [physicalPlan_eq, planOf_P17_eq]
+  change ansLane6 physicalPlan _ = ansLane6 Lvm6.Plan2.plan2S _
+  rw [physicalPlan_eq, Lvm6.Plan2.plan2S_eq]
   exact (assn_unchanged (rawCount ▸ eq.1) eq.2).2
 
 theorem posBits_same {ws : List RecursionFast.Word} {k : Nat} (hk : k < opensP17.length)
