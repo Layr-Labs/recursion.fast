@@ -20,15 +20,15 @@ def checkLanes (P : List PE6) (o : Open6Q) : Bool :=
 def checkKinds (P : List PE6) (o : Open6Q) : Bool :=
   ((P.drop o.i0).take (openWidths o)) == openingLayerEntries o
 
-theorem lanesChecked : (opensTabP17.all (checkLanes signedPlan)) = true := by
+theorem lanesChecked : (Plan2.opensTab2.all (checkLanes signedPlan)) = true := by
   decide +kernel
 
-theorem kindsChecked : (opensTabP17.all (checkKinds signedPlan)) = true := by
+theorem kindsChecked : (Plan2.opensTab2.all (checkKinds signedPlan)) = true := by
   decide +kernel
 
 theorem coverageChecked :
     signedPlan.zipIdx.all (fun (e, i) => !e.k.isOpen ||
-      opensTabP17.any (fun o => o.i0 ≤ i && i < o.i0 + openWidths o)) = true := by
+      Plan2.opensTab2.any (fun o => o.i0 ≤ i && i < o.i0 + openWidths o)) = true := by
   decide +kernel
 
 end Multiproof.SmallCaps

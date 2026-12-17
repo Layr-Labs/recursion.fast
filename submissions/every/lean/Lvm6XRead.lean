@@ -26,23 +26,22 @@ open RecursionFast Lvm.X Multiproof.TruncatedMerkle
 
 /-- Level `i`'s tree height: `2^ht` positions. -/
 def ht6 : ℕ → ℕ
-  | 0 => 21
-  | 1 => 19
+  | 0 => 20
+  | 1 => 18
   | 2 => 17
   | 3 => 17
   | _ => 16
 
 /-- Level `i`'s cap level: `2^lv` cap nodes. -/
 def lv6 : ℕ → ℕ
-  | 0 => 2
-  | 1 => 1
-  | 2 => 2
+  | 0 => 5
+  | 1 => 4
+  | 2 => 3
   | _ => 5
 
-/-- Level `i`'s leaf words: 46 at level 0 (368 bytes), 32 at levels 1–4 (256 bytes). -/
+/-- Level `i`'s leaf words: 27 at level 0 (216 bytes), 32 at levels 1–2 (256 bytes each). -/
 def occ6 : ℕ → ℕ
-  | 0 => 46
-  | 2 => 64
+  | 0 => 27
   | _ => 32
 
 /-! ## The pure reading -/
@@ -52,8 +51,8 @@ the zero row for an erasure). -/
 def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
   projectedRow (ht6 i) (lv6 i) 0 (occ6 i) L cap p
 
-/-- **The symbol of slot `s < 46`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `45 − j`). -/
-def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (45 - s) 0
+/-- **The symbol of slot `s < 32`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `31 − j`). -/
+def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (31 - s) 0
 
 /-- **The cap carried by `π`** at byte offset `off`: `2^lv` digests, node 0 first. -/
 def capOf6 (π : Proof) (off lv : ℕ) : List Digest :=
@@ -78,9 +77,9 @@ theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) 
   outs_projectedReadIR ..
 
 def readSize6 : Nat → Nat
-  | 0 => 5048
-  | 1 => 4799
-  | 2 => 4052
+  | 0 => 4052
+  | 1 => 3803
+  | 2 => 3803
   | 3 => 3305
   | _ => 3056
 
@@ -98,9 +97,9 @@ theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
   unfold occ6; split <;> omega
 
 def readCost6 : Nat → Nat
-  | 0 => 276926824462
-  | 1 => 65617264654
-  | 2 => 13935968270
+  | 0 => 110517813262
+  | 1 => 25946750990
+  | 2 => 12973375502
   | 3 => 11257905166
   | _ => 5200085006
 
@@ -112,7 +111,7 @@ theorem cost_read6IR (i bX pL capW wB t : ℕ) :
   rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,occ6,readCost6]
 
 theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 356480057386 := by
+    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 149437939754 := by
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
     List.foldr_nil, cost_read6IR]
   decide
