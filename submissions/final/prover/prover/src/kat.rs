@@ -56,7 +56,103 @@ pub fn run_all() -> i32 {
         &mut fails,
     );
     fails += fs6_kats();
+    fails += terminal_row_kats();
+    println!("kat A-layer digest {} (compared with v2's by setup)", hex(&alayer_digest()));
     i32::from(fails > 0)
+}
+
+/// v1's A-layer stage (shape B's position stage, `keccak_gkr::unpacked::alayer_stage`, the code `prove_unpacked`
+/// runs) on seeded inputs: four states of 1,600 random `x`, `w` and their claim `Σ A·B` (the stage asserts it), each
+/// challenge the Keccak-256 of everything sent so far (so any wrong value changes every later one). Returns the
+/// chain's final digest, which `selftest` folds into the tier's digest: `setup` keeps a tier only if it equals v2's,
+/// so a tier whose build computes the A-layer differently is dropped (no SIMD kernel of its own: the guard is against
+/// per-tier codegen).
+pub fn alayer_digest() -> Digest {
+    use keccak_gkr::unpacked::{AMsg, alayer_stage, alayer_tables};
+    use primitives::field::F128;
+    let mut s = 0xA1A7_0001_u64;
+    let mut next = move || {
+        s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut f = move || F128::from(u128::from(next()) << 64 | u128::from(next()));
+    let mut h: Digest = [0; 32];
+    let absorb = |h: &mut Digest, xs: &[F128]| {
+        let mut b = h.to_vec();
+        for &x in xs {
+            b.extend_from_slice(&u128::from(x).to_le_bytes());
+        }
+        *h = keccak::keccak256(&b);
+        F128::from(u128::from_le_bytes(h[..16].try_into().unwrap()))
+    };
+    for _ in 0..4 {
+        let x: Vec<F128> = (0..1600).map(|_| f()).collect();
+        let w: Vec<F128> = (0..1600).map(|_| f()).collect();
+        // the stage's claim: `Σ_slot A·B` (`= Σ_j w_j·chi5(x)_j`), which its last round checks
+        let (ta, tb) = alayer_tables(&x, &w);
+        let value = ta.iter().zip(&tb).fold(F128::ZERO, |acc, (p, q)| acc + *p * *q);
+        let (v, y) = alayer_stage(&x, &w, value, |m| match m {
+            AMsg::Round(g) => absorb(&mut h, &g[..]),
+            AMsg::Pivot(m) => absorb(&mut h, &m[..]),
+        });
+        absorb(&mut h, &[v]);
+        absorb(&mut h, &y);
+    }
+    h
+}
+
+/// Shape B's level-0 leaf kernel: `keccak256::hash_terminal_live_rows` for every zero-word count it dispatches
+/// (`1 ..= 5` and `7`; the build ships `PB_L0_ZERO_WORDS`), against the plain scalar sponge (`Keccak256`,
+/// anchored by the vectors above) on the full 43-word leaf `key ‖ w0 ‖ 0^(8Z) ‖ rest ‖ tag ‖ id`. On the AVX-512
+/// tiers (v4p, v4) whole groups of 8 rows go through `position_batch::<43, 3, false, Z>` and its `absorb` arm `42 − Z`,
+/// the tail through the scalar loop; on v2 every row is scalar. Seeded rows (random, all zero, all ones) at counts
+/// that give whole groups and tails, an unaligned source, and ids that cross a byte carry. A mismatch is a KAT
+/// failure: `setup` drops that tier (v4/v4p) or fails (v2).
+fn terminal_row_kats() -> u32 {
+    let mut s = 0x7A37_0001_u64;
+    let mut next = move || {
+        s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut bad = Vec::new();
+    let mut cases = 0u32;
+    for zero in [1usize, 2, 3, 4, 5, 7] {
+        let rb = 8 * (43 - zero);
+        for (fill, count, first, tag) in [(0u8, 8usize, 0x0080_fffe_u32, 0xe4_u8), (0, 23, 0xffff_ffe9, 0x03),
+                                          (1, 16, 0, 0xe4), (2, 17, 0x00ff_fff9, 0xff)] {
+            let key: [u8; 32] = std::array::from_fn(|_| next() as u8);
+            let buf: Vec<u8> = (0..1 + count * rb).map(|_| match fill { 1 => 0, 2 => 0xff, _ => next() as u8 }).collect();
+            let rows = &buf[1..];
+            let mut got = vec![[0u8; 32]; count];
+            keccak256::hash_terminal_live_rows(&key, rows, zero, tag, first, &mut got);
+            for (i, row) in rows.chunks_exact(rb).enumerate() {
+                let mut h = keccak::Keccak256::new();
+                h.update(&key).update(&row[..8]);
+                for _ in 0..zero {
+                    h.update(&[0u8; 8]);
+                }
+                h.update(&row[8..]).update(&[tag]).update(&(first + i as u32).to_le_bytes());
+                if got[i] != h.finalize() {
+                    bad.push(format!("Z {zero} fill {fill} row {i}/{count}"));
+                    break;
+                }
+            }
+            cases += 1;
+        }
+    }
+    let what = format!("terminal rows Z 1..5, 7 ({cases} cases; ships Z {})", fs6::sub32_l0::PB_L0_ZERO_WORDS);
+    if !bad.is_empty() {
+        println!("kat {what}: mismatches {}", bad.join(", "));
+    }
+    let mut fails = 0;
+    check(bad.is_empty(), &what, &mut fails);
+    fails
 }
 
 /// FORMAT6's examples and counts, through this build (the crate's unit tests hold the full set: `cargo test -p fs6`).
@@ -89,7 +185,7 @@ fn fs6_kats() -> u32 {
     for (name, items) in fs6::schedule::fixed_parts(sh, false) {
         let (t, p) = fs6::schedule::tally_from(sh, &items, pending, true).unwrap();
         pending = p;
-        ok &= fs6::schedule::fs_len_ok(&t);
+        ok &= fs6::schedule::fs_len_ok_for(sh, &t);
         let _ = name;
         tot = (tot.0 + t.body, tot.1 + t.queries, tot.2 + t.nonces);
     }
@@ -99,18 +195,98 @@ fn fs6_kats() -> u32 {
     // |π| 230,424, 854 nonces). The line's text at `P18` is r8's.
     // H7 (`P17S` = C4″, `h7-work/SPEC-S.md` v2): fixed parts 214,888 / 3,790 / 391 with the same §T parts: 223,016 B,
     // 3,970, 561 (with the core: qS 4,270, |π| 247,528, 854 nonces; the trace stream's `B` 4,020).
-    if sh.log_blocks == 17 {
+    #[cfg(any(feature = "every", feature = "p17"))]
+    {
         check(
-            ok && tot == (214_888 + 1_232 + 3_448 + 3_448, 3_790 + 44 + 83 + 53, 391 + 44 + 83 + 43)
-                && (sh.qs, sh.pi_len, sh.trace_rows) == (4_270, 247_528, 4_020)
+            ok && tot == (171_712, 3_233, 794)
+                && (sh.qs, sh.pi_len, sh.trace_rows) == (3_340, 178_056, 3_043)
+                && fs6::schedule::trace_len(sh) == 413_776
                 && fs6::schedule::trace_len(sh) / 136 + 1 == sh.trace_rows,
-            "H7 P17S (C4″) schedule without §6.3's core: 223,016 B, 3,970 queries, 561 nonces, fsLenOK; qS 4,270, |π| 247,528, B 4,020",
+            "EV-KING-544-1OOD Fix 1A P17 schedule without §6.3 core",
             &mut fails,
         );
-    } else {
+        let mut front = vec![0u8; crate::smallcaps::FRONT_BYTES];
+        let mut off = 0usize;
+        for &(c, w) in crate::smallcaps::FRONT_WIDTHS {
+            let (c, w) = (c as usize, w as usize);
+            for i in 0..c {
+                for b in 0..w {
+                    front[off + 8 * i + b] = ((off + i + b) as u8).wrapping_mul(37).wrapping_add(11);
+                }
+            }
+            off += 8 * c;
+        }
+        let packed_front = crate::smallcaps::pack_front(&front);
+        let mut full_packed = packed_front.clone().unwrap_or_default();
+        full_packed.resize(crate::smallcaps::PACKED_BYTES, 0);
+        check(
+            packed_front.as_ref().is_some_and(|p| p.len() == crate::smallcaps::SHORT_FRONT_BYTES)
+                && crate::smallcaps::expand_front(&full_packed).as_deref() == Some(front.as_slice()),
+            "SmallCaps front pack/expand roundtrip",
+            &mut fails,
+        );
+    }
+    #[cfg(not(any(feature = "every", feature = "p17")))]
+    {
         check(
             ok && tot == (205_472 + 1_232 + 3_488 + 3_448, 3_868 + 44 + 84 + 53, 404 + 44 + 84 + 43),
             "FORMAT6 v2.4 schedule without §6.3's core: 213,640 B, 4,049 queries, 575 nonces, fsLenOK",
+            &mut fails,
+        );
+    }
+    // L7: shape B's literals against its schedule in this build's variant (C12 `LVM6_B_HOTWIRE`):
+    // qS, raw |π|, the logical and short CompactB fronts, |π_16|, fsLenOK, and the ShortFront table's totals
+    #[cfg(not(feature = "every"))]
+    if sh.log_blocks == 17 {
+        let pb = &fs6::params::PB;
+        let all: Vec<_> = fs6::schedule::fixed_parts_b(pb).into_iter().flat_map(|(_, v)| v).collect();
+        let (a, _) = fs6::schedule::tally_from(pb, &all, 0, false).unwrap();
+        let table = fs6::params::short_front_widths();
+        // L9 DIET / DIET-Wire: the wire front is the active codec's, not the ShortFront table's
+        let short: usize = if fs6::params::B_DIET {
+            fs6::diet::wire_len()
+        } else if fs6::params::B_WIRE_DIET {
+            fs6::diet::wire_diet_len()
+        } else {
+            table.iter().map(|&(c, w)| c * w).sum()
+        };
+        let logical: usize = table.iter().map(|&(c, _)| 8 * c).sum();
+        let diet = if fs6::params::B_DIET {
+            use fs6::diet::Word;
+            let l = fs6::diet::layout();
+            let bits: usize = l.iter().map(|w| if let Word::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == Word::Data).count();
+            format!(" (diet: H0 {} B, D {} scalars {} B, {data} data words, nonce stream {bits} bits {} B)",
+                8 * fs6::diet::HDR_CONST_WORDS.len(), fs6::diet::DERIVED, 16 * fs6::diet::DERIVED, bits.div_ceil(8))
+        } else if fs6::params::B_WIRE_DIET {
+            use fs6::diet::WireWord;
+            let l = fs6::diet::wire_diet_layout();
+            let bits: usize = l.iter().map(|w| if let WireWord::Nonce(b) = w { *b } else { 0 }).sum();
+            let data = l.iter().filter(|w| **w == WireWord::Data).count();
+            let copy = l.iter().filter(|w| matches!(w, WireWord::Copy(_))).count();
+            let zero = l.iter().filter(|w| **w == WireWord::Zero).count();
+            format!(" (wire-diet v2: {data} data words, 3 const, {copy} copy, {zero} zero, nonce stream {bits} bits {} B)", bits.div_ceil(8))
+        } else {
+            String::new()
+        };
+        check(
+            (2 + a.queries, pb.hdr_len() + a.body) == (pb.qs, pb.pi_len)
+                && fs6::schedule::fs_len_ok_for(pb, &a)
+                && (logical, short) == (fs6::params::PB_COMPACT_FRONT, fs6::params::PB_COMPACT_SHORT_FRONT)
+                && fs6::params::PB_COMPACT_LEN == fs6::params::PB_COMPACT_SHORT_FRONT + fs6::params::PB_COMPACT_PAYLOAD,
+            &format!(
+                "shape B (hotwire {}{}): qS {}, nonces {}, raw |π| {}, logical front {}, short front {}{diet}, payload {}, CompactB |π| {}, fsLenOK",
+                fs6::params::B_HOTWIRE as u8,
+                // L9: the flags in force
+                [(fs6::params::B_C2, ", c2 1"), (fs6::params::B_DIET, ", diet 1"), (fs6::params::B_WIRE_DIET, ", wire-diet 1")].iter().filter(|x| x.0).map(|x| x.1).collect::<String>(),
+                pb.qs,
+                a.nonces,
+                pb.pi_len,
+                fs6::params::PB_COMPACT_FRONT,
+                fs6::params::PB_COMPACT_SHORT_FRONT,
+                fs6::params::PB_COMPACT_PAYLOAD,
+                fs6::params::PB_COMPACT_LEN
+            ),
             &mut fails,
         );
     }
