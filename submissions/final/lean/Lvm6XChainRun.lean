@@ -127,8 +127,7 @@ theorem climb_rest : ∀ (n : ℕ) (d : Digest) (q : ℕ) (body : List UInt8) (t
     by_cases hl : body.length < 32
     · rw [if_pos hl] at h; simp [OProg.runLog] at h
     · rw [if_neg hl, OProg.runLog] at h
-      cases hf : L.find? (fun e => decide (e.1 = toQ (if q % 2 = 0 then d.toList ++ body.take 32
-          else body.take 32 ++ d.toList))) with
+      cases hf : L.find? (fun e => decide (e.1 = pathQuery d (dg body) (q % 2))) with
       | none => rw [hf] at h; simp at h
       | some e =>
         rw [hf, Option.bind_some] at h

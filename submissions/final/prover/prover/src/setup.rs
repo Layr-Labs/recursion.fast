@@ -8,11 +8,14 @@
 //!
 //! R8: then the embedded circuit `Q` is decoded, checked and written raw to `DIR/lvm6-q.bin`
 //! (`r3typed::qbin::setup`), which every step reads before `ready`. A failure to write it is logged, not fatal (a
-//! step then decodes the embedded form); a damaged embedded form aborts.
+//! step then decodes the embedded form); a damaged embedded form aborts. v4c: then the relation circuit is rebuilt from
+//! its embedded delta, checked against its embedded Keccak-256 and written to `DIR/lvm6-qrel.bin`
+//! (`r3typed::qbin::setup_rel`); any failure there fails setup, and a step refuses without that file.
 //!
 //! `selftest` (the child): the FORMAT6/contract KATs (`kat::run_all`), then leanVM's Keccak GKR batch at 2^14 proved
 //! on this tier's kernels and verified natively; prints `selftest <tier> <digest>`, the digest being Keccak-256 of
-//! the proof (tier-independent: P1's fixture `20706a33…e5c7`).
+//! the proof's Keccak-256 (tier-independent: P1's fixture `20706a33…e5c7`) followed by v1's A-layer digest
+//! (`kat::alayer_digest`, tier-independent too).
 
 use std::time::{Duration, Instant};
 
@@ -27,7 +30,13 @@ pub fn selftest() -> i32 {
         eprintln!("selftest {}: kat fails {fails}, verified {}", crate::VARIANT, r.verified);
         return if fails != 0 { SELFTEST_KAT_FAIL } else { 1 };
     }
-    println!("selftest {} {}", crate::VARIANT, crate::stream::hex(&crate::keccak::keccak256(&r.proof)));
+    // v1: the tier's digest also covers the A-layer stage (`kat::alayer_digest`), compared with v2's by `setup`
+    let t = Instant::now();
+    let a = crate::kat::alayer_digest();
+    eprintln!("selftest {}: A-layer digest {} ({:.1} ms)", crate::VARIANT, crate::stream::hex(&a), t.elapsed().as_secs_f64() * 1e3);
+    let mut d = crate::keccak::keccak256(&r.proof).to_vec();
+    d.extend_from_slice(&a);
+    println!("selftest {} {}", crate::VARIANT, crate::stream::hex(&crate::keccak::keccak256(&d)));
     0
 }
 
@@ -145,7 +154,7 @@ pub fn setup(dir: &str) -> i32 {
 /// R8: the embedded `Q` in its raw form (`r3typed::qbin::setup`).
 fn setup_q(dir: &str, log: &mut String) -> i32 {
     let t = Instant::now();
-    match r3typed::qbin::setup(dir) {
+    let rc = match r3typed::qbin::setup(dir) {
         Ok(None) => {
             *log += "q: no embedded Q\n";
             0
@@ -158,6 +167,20 @@ fn setup_q(dir: &str, log: &mut String) -> i32 {
             // not fatal: a step without the setup file decodes the embedded form itself (slower start-up)
             *log += &format!("q: FAIL ({e}); steps decode the embedded Q\n");
             0
+        }
+    };
+    // v4c: the relation circuit, rebuilt from the embedded delta and hash-checked; fatal on any failure (a step
+    // refuses without this file)
+    let t = Instant::now();
+    match r3typed::qbin::setup_rel(dir) {
+        Ok(None) => rc,
+        Ok(Some(n)) => {
+            *log += &format!("qrel: {dir}/{} {n} B ({:.1} s)\n", r3typed::qbin::REL_FILE, t.elapsed().as_secs_f64());
+            rc
+        }
+        Err(e) => {
+            *log += &format!("qrel: FAIL ({e}); setup fails\n");
+            1
         }
     }
 }
