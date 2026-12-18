@@ -350,7 +350,7 @@ theorem notStateHit_of_notBad6 {L : Log} (h : ¬ Lvm.FS.Bad L) : ¬ StateHit L :
   refine h (Or.inr (Or.inr ⟨i, j, hij, hj, ?_⟩))
   unfold stateIn at hs
   split_ifs at hs with hc
-  refine ⟨hc.2, 0, hc.1, ?_⟩
+  refine Or.inl ⟨hc.1, hc.2, ?_⟩
   have e := (Option.some.inj hs).symm
   rw [e]
   apply Vector.ext

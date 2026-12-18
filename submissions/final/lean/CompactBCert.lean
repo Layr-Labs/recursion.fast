@@ -1206,9 +1206,11 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
       have hFC : ∀ x, isBH x = true →
           CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P x) :=
         fun x _ => commitsIn_of_follows _ _ (hF x) fun _ _ h => h
+      set F := Cert.fmt3 hg VSBcompact P (ok₂ vk) vk KBc fun x _ => hF x
       rw [submissionOf_acc, submissionOf_ε]
-      have k := (KState.congr (Scheme.kstate_of_kcert K) (V' := Vwith (VScU3 VSBcompact) vk) (E' := EX) (by
+      have k := (KState.congr (Scheme.kstate_of_kcert K F) (V' := Vwith (VScU3 VSBcompact) vk) (E' := EX) (by
         intro L c π hl hμ hacc
+        replace hμ := (Scheme.muC_lt_one hμ).2
         cases hS : isS π
         · left
           obtain ⟨w, hw, hR⟩ := V_W_runLog (VScU3 VSBcompact) vk c π hS hacc
@@ -1271,7 +1273,7 @@ theorem certifiedCompactG (P : List UInt8 → VerifierProgram Bool)
               change ∃ w, EX c π L = some w ∧ Rel (accV (VScU3 VSBcompact) vk) c w
               rw [show EX c π L = search (accV (VScU3 VSBcompact)) (hdrKey6 π) c by
                 unfold EX EXU3C; rw [if_pos hS, if_neg hD], hkPi]
-              exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩)).mono hε
+              exact search_spec_acc (fun _ _ hp' => X.sFits_accV hp') ⟨_, hR⟩)).mono (max_le hε F.εCap_le)
       exact k.ks fun H c π => V_queries_le (VScU3 VSBcompact) H (hq H) vk c π
     · have hoff : VScU3 VSBcompact = W.VSoff := Cert.VScU3_off VSBcompact hg (VSBcompact_off hg)
       have hS := W.sSound_off EX vk

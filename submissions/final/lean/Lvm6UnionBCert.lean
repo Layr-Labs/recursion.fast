@@ -76,7 +76,7 @@ theorem certifiedU3_of (VSB : SProg) (hBoff : ¬ V.guard6 = true → VSB = W.VSo
   by_cases hg : V.guard6 = true
   · obtain ⟨P₂, ok₂, KB, h1, h2, hF, hR, hE⟩ := hO hg vk
     exact sSoundU3_on hg VSB P₂ ok₂ vk EX hEA KB h1 h2
-      (fun x hx => commitsIn_of_follows _ _ (hF x hx).1 fun _ _ h => h) hR hE
+      (fun x hx => (hF x hx).1) hR hE
   · rw [VScU3_off VSB hg (hBoff hg)]
     exact W.sSound_off EX vk
 

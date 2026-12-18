@@ -15,7 +15,7 @@ import Lvm6FXOblig
 * **`descG`**, **`descendsG`** (`Cert.DescendsG hB descG`), **`descOkG`** (`DescOkG descG`), **`sizeIR_descG`**
   (`≤ 287,715`; it is `207,037`).
 * **`certifiedU_closed`**: `CertificateR declared6 (submissionOf VScU (EXU (accV VScU) DD (decGOf frontIRG descG))
-  (extXU DD (decGOf frontIRG descG)))`.
+  (extXU DD (decGOf frontIRG descG)))`, given the message format of `KU` (a hypothesis since `logCap = 2^120`).
 -/
 
 set_option autoImplicit false
@@ -307,10 +307,10 @@ open RecursionFast Lvm.T Lvm.FS Lvm.X
 open Lvm6.X (EXU extXU decGOf frontIRG)
 
 /-- **The union submission is certified**: the union extractor with the deployed `P17` descent `DD` and the final
-shape's descent `XG.descG` (both shapes' extractor obligations, closed). -/
-theorem certifiedU_closed :
+shape's descent `XG.descG` (both shapes' extractor obligations, closed), given the certificate's message format. -/
+theorem certifiedU_closed (hF : ∀ (hB : V.staticOk6 V.base6 = true) vk, Nonempty (Lvm.FS.Scheme.Fmt (KU hB vk))) :
     CertificateR declared6 (submissionOf VScU (EXU (accV VScU) DD (decGOf frontIRG XG.descG))
       (extXU DD (decGOf frontIRG XG.descG))) :=
-  certifiedUX XG.descOkG XG.sizeIR_descG XG.descendsG
+  certifiedUX XG.descOkG XG.sizeIR_descG XG.descendsG hF
 
 end Lvm6.Cert

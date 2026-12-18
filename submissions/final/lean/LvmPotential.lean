@@ -16,13 +16,17 @@ A node **leaves the frontier** when it continues its group (`Cont`: openings rea
 and its continuation, the query of its own answer, has been asked: its charge has passed to the
 child. **`μ L = 1`** on a bad log, else **`S L = Σ_j term L j`**, the charge of each node.
 
-**`mu_step`** (the `step` law at `ε + εB + badCount/2^256`): a fresh query is
+Under a message format `F` (`Fmt`: the cap offsets of node messages, at most `N ≤ 253` per length),
+**`μC`** is also `1` on a cap hit (`CapHit`: an answer equal to a digest at a cap offset of an earlier
+message). **`mu_step`** (the `step` law at `max (εFS K) F.εCap`): a fresh query is
 * the continuation of a frontier node: its charge `g` moves to the child, whose average over the
   answer is `g` (a martingale: `esc` at a challenge is the average, `chal_sum`);
 * a seed or a child with a message: a new group starts at a boundary, average at most `ε + εB`
   (`Cert.group`, `B_group`);
 * anything else: no change;
-and at most `badCount` answers make the log bad (charge `1`).
+and at most `badCount` answers make the log bad (charge `1`). A 64-byte query starts no charged group
+(a seed opens with a move, `Fmt.start`; a 32-byte message is on an uncharged statement, `Fmt.short`), so
+its bad answers and cap hits, `(3 + N)·2^120`, fit `F.εCap`.
 -/
 
 namespace Lvm.FS
@@ -61,22 +65,37 @@ noncomputable def μ (K : KCert S R) (L : Log) : ℝ≥0 := if Bad L then 1 else
 /-- The error of the compiled verifier's knowledge state. -/
 noncomputable def εFS (K : KCert S R) : ℝ≥0 := K.ε + K.εB + (badCount : ℝ≥0) / 2 ^ 256
 
+/-- **The message format** of the scheme under a certificate: the cap offsets `offs` by message length
+(at most `N ≤ 253` each) of the commitments node messages append (`CapsOK`), programs that open with a
+move, and 32-byte node messages only on statements the certificate never charges. -/
+structure Fmt (K : KCert S R) where
+  offs : ℕ → List ℕ
+  N : ℕ
+  offs_le : ∀ n, (offs n).length ≤ N
+  N_le : N ≤ 253
+  capsOK : S.CapsOK offs
+  start : ∀ x, ¬ ((∃ k, S.P x = .sample k) ∨ ∃ i ps k, S.P x = .query i ps k)
+  short : ∀ {x : S.Stmt} {st : PS} {W : CapI → Word} {m : Bytes} {k : E → VerifierProgram Bool}
+    {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p → NodeHist st.h →
+    (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) → m.length = 32 →
+    (∀ h, ¬ (K.cert x).D h) ∧ ∀ h, ¬ K.B x h
+
+/-- The error of a 64-byte query: `(3 + N)·2^120` bad answers or cap hits, no group. -/
+noncomputable def Fmt.εCap {K : KCert S R} (F : Fmt K) : ℝ≥0 :=
+  (((3 + F.N) * 2 ^ 120 : ℕ) : ℝ≥0) / 2 ^ 256
+
+theorem Fmt.εCap_le {K : KCert S R} (F : Fmt K) : F.εCap ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
+  unfold Fmt.εCap
+  rw [div_le_iff₀ (by positivity)]
+  calc (((3 + F.N) * 2 ^ 120 : ℕ) : ℝ≥0) ≤ ((256 * 2 ^ 120 : ℕ) : ℝ≥0) := by
+        exact_mod_cast Nat.mul_le_mul_right _ (by have := F.N_le; omega)
+    _ ≤ _ := by norm_num
+
+open Classical in
+/-- **The potential with cap hits**: `1` on a cap hit at the format's offsets, else `μ`. -/
+noncomputable def μC (K : KCert S R) (F : Fmt K) (L : Log) : ℝ≥0 := if CapHit F.offs L then 1 else μ K L
+
 /-! ## Programs after histories -/
-
-theorem after_append {α : Type} (p : VerifierProgram α) (h l : List Ev) :
-    p.after (h ++ l) = (p.after h).bind fun p' => p'.after l := by
-  induction h generalizing p with
-  | nil => simp [VerifierProgram.after]
-  | cons e h ih =>
-    cases p <;> cases e <;> simp only [List.cons_append, VerifierProgram.after, ih,
-      Option.bind_none] <;> split_ifs <;> simp
-
-theorem after_nil {α : Type} (p : VerifierProgram α) : p.after [] = some p := by
-  cases p <;> rfl
-
-theorem after_snoc {P p : VerifierProgram Bool} {h : List Ev} (hp : P.after h = some p) (e : Ev) :
-    P.after (h ++ [e]) = p.after [e] := by
-  rw [after_append, hp, Option.bind_some]
 
 theorem boundary_snoc_read (h : List Ev) (x : E) : Boundary (h ++ [Ev.read x]) := by
   cases h with
@@ -195,6 +214,41 @@ theorem group_le (K : KCert S R) {x : S.Stmt} {hb : List Ev} {pb : VerifierProgr
   · exact (escB_le K hr hbd ha hg hB).trans le_add_self
   · rw [escR_end_zero (G := fun h => ¬ K.B x h) hg hB]; exact zero_le
 
+/-- An escape probability inside a predicate that always holds is `0`. -/
+theorem escR_of_forall {G : List Ev → Prop} (hG : ∀ h, G h) :
+    ∀ (h : List Ev) (p : VerifierProgram Bool), escR G h p = 0 := by
+  classical
+  intro h p
+  induction p generalizing h with
+  | sample k ih => simp only [escR, ih, Finset.sum_const_zero, mul_zero]
+  | query i ps k ih =>
+    simp only [escR]
+    cases answer h i ps with
+    | none => rfl
+    | some rows => exact ih rows _
+  | ret b => cases b <;> simp [escR, hG]
+  | fail => simp [escR]
+  | read k => simp [escR, hG]
+  | grind b k => simp [escR, hG]
+  | commit ht w k => simp [escR, hG]
+
+/-- A statement without doom or luck charges nothing. -/
+theorem gterm_free (K : KCert S R) {x : S.Stmt} (hD : ∀ h, ¬ (K.cert x).D h) (hB : ∀ h, ¬ K.B x h)
+    (st : PS) : gterm K ⟨x, st⟩ = 0 := by
+  unfold gterm
+  dsimp only
+  rw [if_neg (hD _), zero_add, if_pos (hB _)]
+  exact escR_of_forall (G := fun h => ¬ K.B x h) hB _ _
+
+/-- A seed charges nothing: its program opens with a move (`Fmt.start`). -/
+theorem gterm_seed (K : KCert S R) (F : Fmt K) (x : S.Stmt) : gterm K (S.seedNI x) = 0 := by
+  unfold gterm seedNI
+  dsimp only
+  rw [if_pos (K.B_nil x), escR_end_zero (G := fun h => ¬ K.B x h) (F.start x) (K.B_nil x), add_zero]
+  split_ifs with h1
+  · exact escR_end_zero (F.start x) h1
+  · rfl
+
 theorem card_E_nnreal : (Fintype.card E : ℝ≥0) = 2 ^ 192 := by
   rw [BF64.card_ext3]; norm_num
 
@@ -245,14 +299,15 @@ theorem tdrop_le (K : KCert S R) (L : Log) (q : ByteArray) (j : ℕ) : tdrop K L
   unfold tdrop; split_ifs <;> simp
 
 /-- **An old entry's charge** after a fresh good answer, plus what it gave up, is its old charge. -/
-theorem term_old (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
-    (hb : ¬ Bad (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) {j : ℕ} (hj : j < L.length) :
+theorem term_old (K : KCert S R) (F : Fmt K) {L : Log} {q : ByteArray} {a : Digest}
+    (hb : ¬ Bad (L ++ [(q, a)])) (hc : ¬ CapHit F.offs (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst)
+    {j : ℕ} (hj : j < L.length) :
     term K (L ++ [(q, a)]) j + tdrop K L q j = term K L j := by
   classical
   have hbL := not_bad_of_append hb
   by_cases hn : ∃ I, S.IsNode L j I
   · obtain ⟨I, hI⟩ := hn
-    have hI' := (S.isNode_append hb hj I).mpr hI
+    have hI' := (S.isNode_append F.capsOK hb hc hj I).mpr hI
     obtain ⟨e, he⟩ : ∃ e, L[j]? = some e := ⟨L[j], List.getElem?_eq_getElem hj⟩
     have hget : (L ++ [(q, a)])[j]? = some e := by rw [List.getElem?_append_left hj]; exact he
     have hmem : toQ e.2.toList ∈ (L ++ [(q, a)]).map Prod.fst ↔
@@ -279,7 +334,7 @@ theorem term_old (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
       rw [ite_eq_right hex]
       simp [hc]
   · have hn' : ¬ ∃ I, S.IsNode (L ++ [(q, a)]) j I := fun ⟨I, hI⟩ =>
-      hn ⟨I, (S.isNode_append hb hj I).mp hI⟩
+      hn ⟨I, (S.isNode_append F.capsOK hb hc hj I).mp hI⟩
     rw [term_of_not_node K hn', term_of_not_node K hn]
     unfold tdrop
     rw [ite_eq_right (fun ⟨I, hI, _⟩ => hn ⟨I, hI⟩)]
@@ -296,55 +351,90 @@ theorem mu_lt_one {K : KCert S R} {L : Log} (h : μ K L < 1) : ¬ Bad L ∧ sumT
   · rw [ite_eq_left hb] at h; exact absurd h (lt_irrefl _)
   · rw [ite_eq_right hb] at h; exact ⟨hb, h⟩
 
+theorem muC_empty (K : KCert S R) (F : Fmt K) : μC K F [] = 0 := by
+  unfold μC; rw [if_neg (not_capHit_nil _)]; exact mu_empty K
+
+theorem muC_lt_one {K : KCert S R} {F : Fmt K} {L : Log} (h : μC K F L < 1) :
+    ¬ CapHit F.offs L ∧ μ K L < 1 := by
+  unfold μC at h
+  by_cases hc : CapHit F.offs L
+  · rw [if_pos hc] at h; exact absurd h (lt_irrefl _)
+  · rw [if_neg hc] at h; exact ⟨hc, h⟩
+
 /-- The sum over a log with one more good entry. -/
-theorem sumT_good (K : KCert S R) {L : Log} {q : ByteArray} {a : Digest}
-    (hb : ¬ Bad (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) :
+theorem sumT_good (K : KCert S R) (F : Fmt K) {L : Log} {q : ByteArray} {a : Digest}
+    (hb : ¬ Bad (L ++ [(q, a)])) (hc : ¬ CapHit F.offs (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) :
     sumT K (L ++ [(q, a)]) + ∑ j ∈ Finset.range L.length, tdrop K L q j =
       sumT K L + term K (L ++ [(q, a)]) L.length := by
   unfold sumT
   rw [List.length_append, List.length_singleton, Finset.sum_range_succ, add_right_comm,
     ← Finset.sum_add_distrib]
   congr 1
-  exact Finset.sum_congr rfl fun j hj => term_old K hb hq (Finset.mem_range.mp hj)
+  exact Finset.sum_congr rfl fun j hj => term_old K F hb hc hq (Finset.mem_range.mp hj)
 
 /-- **The `step` law.** -/
-theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCap)
-    (hμ : μ K L < 1) (hq : q ∉ L.map Prod.fst) :
-    ∑ a : Digest, μ K (L ++ [(q, a)]) ≤ (μ K L + εFS K) * 2 ^ 256 := by
+theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.length < logCap)
+    (hμ : μC K F L < 1) (hq : q ∉ L.map Prod.fst) :
+    ∑ a : Digest, μC K F (L ++ [(q, a)]) ≤ (μC K F L + max (εFS K) F.εCap) * 2 ^ 256 := by
   classical
-  obtain ⟨hbL, -⟩ := mu_lt_one hμ
-  have hμL : μ K L = sumT K L := by unfold μ; rw [ite_eq_right hbL]
+  obtain ⟨hcL, hμ'⟩ := muC_lt_one hμ
+  obtain ⟨hbL, -⟩ := mu_lt_one hμ'
+  have hμL : μC K F L = sumT K L := by unfold μC μ; rw [if_neg hcL, if_neg hbL]
   rw [hμL]
   set D := ∑ j ∈ Finset.range L.length, tdrop K L q j with hDdef
   have hD : D ≤ sumT K L := Finset.sum_le_sum fun j _ => tdrop_le K L q j
   set X := sumT K L - D with hX
   have hXD : X + D = sumT K L := tsub_add_cancel_of_le hD
-  have hgood : ∀ a, ¬ Bad (L ++ [(q, a)]) →
+  have hgood : ∀ a, ¬ Bad (L ++ [(q, a)]) → ¬ CapHit F.offs (L ++ [(q, a)]) →
       sumT K (L ++ [(q, a)]) = X + term K (L ++ [(q, a)]) L.length := by
-    intro a ha
-    have h1 := sumT_good K ha hq
+    intro a ha hc
+    have h1 := sumT_good K F ha hc hq
     rw [← hXD, add_right_comm] at h1
     exact add_right_cancel h1
-  -- the bound from any upper bound `newF` of the new entry's charge
-  suffices hsuff : ∀ newF : Digest → ℝ≥0,
-      (∀ a, ¬ Bad (L ++ [(q, a)]) → term K (L ++ [(q, a)]) L.length ≤ newF a) →
-      ∑ a, newF a ≤ 2 ^ 256 * (D + K.ε + K.εB) →
-      ∑ a : Digest, μ K (L ++ [(q, a)]) ≤ (sumT K L + εFS K) * 2 ^ 256 by
+  -- the bound from any upper bound `newF` of the new entry's charge, of average `D + G`
+  suffices hsuff : ∀ (newF : Digest → ℝ≥0) (G : ℝ≥0),
+      (∀ a, ¬ Bad (L ++ [(q, a)]) → ¬ CapHit F.offs (L ++ [(q, a)]) →
+        term K (L ++ [(q, a)]) L.length ≤ newF a) →
+      ∑ a, newF a ≤ 2 ^ 256 * (D + G) →
+      ((if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount : ℕ) : ℝ≥0) / 2 ^ 256 + G ≤
+        max (εFS K) F.εCap →
+      ∑ a : Digest, μC K F (L ++ [(q, a)]) ≤ (sumT K L + max (εFS K) F.εCap) * 2 ^ 256 by
+    by_cases h64 : q.size = 64
+    · -- a 64-byte query starts no group: a seed opens with a move, a 32-byte message is uncharged
+      refine hsuff (fun _ => 0) 0 (fun a ha hc => ?_) (by simp) ?_
+      · by_cases hn : ∃ I, S.IsNode (L ++ [(q, a)]) L.length I
+        · obtain ⟨I, hI⟩ := hn
+          rw [term_of_node K ha hI]
+          refine (contrib_le_gterm K _ _ _).trans (le_of_eq ?_)
+          rcases (S.isNode_new F.capsOK ha hc I).mp hI with ⟨x, -, rfl⟩ |
+            ⟨i, I₀, msg, k, hs, hb', caps, ⟨hI₀, ⟨qi, ai, -, rfl⟩, -, hst⟩, rfl⟩
+          · exact gterm_seed K F x
+          · obtain ⟨ha₀, hn₀⟩ := S.node_after hI₀
+            have h32 : msg.length = 32 := by
+              simp only [size_toQ, List.length_append, Vector.length_toList] at h64; omega
+            obtain ⟨hD₀, hB₀⟩ := F.short ha₀ hn₀ hst h32
+            exact gterm_free K hD₀ hB₀ _
+        · rw [term_of_not_node K hn]
+      · rw [if_pos h64, add_zero]; exact le_max_right _ _
+    have hG : ((if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount : ℕ) : ℝ≥0) / 2 ^ 256 +
+        (K.ε + K.εB) ≤ max (εFS K) F.εCap := by
+      rw [if_neg h64]; unfold εFS; rw [add_comm]; exact le_max_left _ _
     -- the cases of the fresh query
     by_cases hseed : ∃ x, S.SeedQ L q x
     · obtain ⟨x, hx⟩ := hseed
-      refine hsuff (fun _ => gterm K (S.seedNI x)) (fun a ha => ?_) ?_
-      · have hN := (S.isNode_new ha (S.seedNI x)).mpr (Or.inl ⟨x, hx, rfl⟩)
+      refine hsuff (fun _ => gterm K (S.seedNI x)) (K.ε + K.εB) (fun a ha hc => ?_) ?_ hG
+      · have hN := (S.isNode_new F.capsOK ha hc (S.seedNI x)).mpr (Or.inl ⟨x, hx, rfl⟩)
         rw [term_of_node K ha hN]; exact contrib_le_gterm K _ _ _
       · rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, Nat.cast_pow,
           Nat.cast_ofNat]
         refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-        refine le_trans ?_ (le_add_of_nonneg_left zero_le |>.trans_eq (add_assoc _ _ _).symm)
+        refine le_trans ?_ (le_add_of_nonneg_left zero_le)
         exact group_le K (x := x) VerifierProgram.Reachable.nil trivial (after_nil _)
     · by_cases hchild : ∃ i I₀ msg k hs hb' caps, S.ChildQ L q i I₀ msg k hs hb' caps
       · obtain ⟨i, I₀, msg, k, hs, hb', caps, hC⟩ := hchild
-        refine hsuff (fun a => gterm K (S.childNI I₀.x k hs hb' caps a)) (fun a ha => ?_) ?_
-        · have hN := (S.isNode_new ha _).mpr
+        refine hsuff (fun a => gterm K (S.childNI I₀.x k hs hb' caps a)) (K.ε + K.εB)
+          (fun a ha hc => ?_) ?_ hG
+        · have hN := (S.isNode_new F.capsOK ha hc _).mpr
             (Or.inr ⟨i, I₀, msg, k, hs, hb', caps, hC, rfl⟩)
           rw [term_of_node K ha hN]; exact contrib_le_gterm K _ _ _
         · rw [sum_child]
@@ -372,7 +462,6 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
               exact Finset.single_le_sum (fun j _ => zero_le)
                 (Finset.mem_range.mpr hiL)
             refine le_trans ?_ (le_add_of_nonneg_right zero_le)
-            refine le_trans ?_ (le_add_of_nonneg_right zero_le)
             refine le_trans (le_of_eq ?_) hg
             unfold gterm
             rw [← escR_opens' _ ho, ← escR_opens' _ ho]
@@ -381,39 +470,44 @@ theorem mu_step (K : KCert S R) (L : Log) (q : ByteArray) (hl : L.length < logCa
               simp only [List.length_nil]; exact List.length_pos_of_ne_nil hm)
             simp only at h1 h2 h3 h4
             rw [← escR_opens' _ h4, ← escR_opens' _ h4]
-            refine (group_le K h1 h3 h2).trans ?_
-            rw [add_assoc]; exact le_add_of_nonneg_left zero_le
-      · refine hsuff (fun _ => 0) (fun a ha => ?_) (by simp)
+            exact (group_le K h1 h3 h2).trans (le_add_of_nonneg_left zero_le)
+      · refine hsuff (fun _ => 0) (K.ε + K.εB) (fun a ha hc => ?_) (by simp) hG
         have hn : ¬ ∃ I, S.IsNode (L ++ [(q, a)]) L.length I := by
           rintro ⟨I, hI⟩
-          rcases (S.isNode_new ha I).mp hI with ⟨x, hx, -⟩ | ⟨i, I₀, msg, k, hs, hb', caps, hC, -⟩
+          rcases (S.isNode_new F.capsOK ha hc I).mp hI with ⟨x, hx, -⟩ |
+            ⟨i, I₀, msg, k, hs, hb', caps, hC, -⟩
           · exact hseed ⟨x, hx⟩
           · exact hchild ⟨i, I₀, msg, k, hs, hb', caps, hC⟩
         rw [term_of_not_node K hn]
-  intro newF h1 h2
-  have hbad := bad_step_frac hbL hq hl
-  have hpt : ∀ a, μ K (L ++ [(q, a)]) ≤
-      (if Bad (L ++ [(q, a)]) then 1 else 0) + (X + newF a) := by
+  intro newF G h1 h2 h3
+  have hbad := badCap_step_frac F.offs_le hbL hcL hq hl
+  set C : ℕ := if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount with hCdef
+  have hpt : ∀ a, μC K F (L ++ [(q, a)]) ≤
+      (if Bad (L ++ [(q, a)]) ∨ CapHit F.offs (L ++ [(q, a)]) then 1 else 0) + (X + newF a) := by
     intro a
-    unfold μ
-    split_ifs with ha
-    · exact le_add_of_le_of_nonneg le_rfl (zero_le)
-    · rw [zero_add, hgood a ha]; exact add_le_add le_rfl (h1 a ha)
-  calc ∑ a : Digest, μ K (L ++ [(q, a)])
-      ≤ ∑ a : Digest, ((if Bad (L ++ [(q, a)]) then 1 else 0) + (X + newF a)) :=
-        Finset.sum_le_sum fun a _ => hpt a
-    _ = ((Finset.univ.filter fun a : Digest => Bad (L ++ [(q, a)])).card : ℝ≥0) +
+    unfold μC μ
+    by_cases hc : CapHit F.offs (L ++ [(q, a)])
+    · rw [if_pos hc, if_pos (Or.inr hc)]; exact le_add_of_le_of_nonneg le_rfl zero_le
+    · by_cases ha : Bad (L ++ [(q, a)])
+      · rw [if_neg hc, if_pos ha, if_pos (Or.inl ha)]; exact le_add_of_le_of_nonneg le_rfl zero_le
+      · rw [if_neg hc, if_neg ha, if_neg (fun h => h.elim ha hc), zero_add, hgood a ha hc]
+        exact add_le_add le_rfl (h1 a ha hc)
+  calc ∑ a : Digest, μC K F (L ++ [(q, a)])
+      ≤ ∑ a : Digest, ((if Bad (L ++ [(q, a)]) ∨ CapHit F.offs (L ++ [(q, a)]) then 1 else 0) +
+          (X + newF a)) := Finset.sum_le_sum fun a _ => hpt a
+    _ = ((Finset.univ.filter fun a : Digest =>
+            Bad (L ++ [(q, a)]) ∨ CapHit F.offs (L ++ [(q, a)])).card : ℝ≥0) +
           (2 ^ 256 * X + ∑ a, newF a) := by
         rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.sum_add_distrib, Finset.sum_const,
           Finset.card_univ, fintype_card_digest, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-    _ ≤ (badCount : ℝ≥0) + (2 ^ 256 * X + 2 ^ 256 * (D + K.ε + K.εB)) := by
-        exact add_le_add (by exact_mod_cast hbad) (add_le_add le_rfl h2)
-    _ = (sumT K L + εFS K) * 2 ^ 256 := by
+    _ ≤ (C : ℝ≥0) + (2 ^ 256 * X + 2 ^ 256 * (D + G)) :=
+        add_le_add (by exact_mod_cast hbad) (add_le_add le_rfl h2)
+    _ = (sumT K L + ((C : ℝ≥0) / 2 ^ 256 + G)) * 2 ^ 256 := by
         rw [← hXD]
-        unfold εFS
         have h256 : (2 : ℝ≥0) ^ 256 ≠ 0 := by positivity
         field_simp
         ring
+    _ ≤ (sumT K L + max (εFS K) F.εCap) * 2 ^ 256 := by gcongr
 
 end Scheme
 

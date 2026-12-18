@@ -9,6 +9,7 @@ import Lvm6UnionBV
 import Lvm6UnionBCongr
 import Lvm6UnionSnd
 import Lvm6FormatP17B
+import Lvm6Fmt
 
 /-!
 # The final certificate (P17 + B)
@@ -16,7 +17,9 @@ import Lvm6FormatP17B
 * `levs3` (`P17`'s and `levsB P17B`), **`schemeU1`** (`schemeU` whose check rejects version 2), `r3`,
   **`scheme3 Φ vk P₂ ok₂`** (`UB.mk3` over `schemeU1` at `isBH`), **`schemeBU Φ vk P₂ ok₂`**.
 * `caps3_P17`, `caps3_P17B` (kernel), `agree3A`, `agree3B`; **`V3_off`**, **`V3_v2`**, **`V3_on`**, `Ex3_off`, `Ex3_on`.
-* **`K1`** (the deployed `P17` certificate `kcertU` into the final relation, on `schemeU1`), **`K3`**, `εFS_K3`.
+* **`K1`** (the deployed `P17` certificate `kcertU` into the final relation, on `schemeU1`, without doom or luck on
+  the version-2 statements it never accepts: `KCert.restrict`), **`K3`**, `εFS_K3`, **`fmt3`** (the message format:
+  `P17`'s, `P17H`'s and shape B's operation lists, `Lvm6Fmt`).
 * `ext_of_avail3`, **`extA3`**, **`sSoundU3_on`**.
 -/
 
@@ -235,6 +238,48 @@ theorem Ex3_on (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgra
 
 /-! ## The certificate -/
 
+/-- **`K` off the statements `p` the scheme never accepts**: no doom and no luck on them. -/
+noncomputable def _root_.Lvm.FS.KCert.restrict {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) (p : S.Stmt → Bool)
+    (hp : ∀ c x, p x = true → S.ok c x = false) : KCert S R where
+  cert x := if p x then Cert.none (S.P x) else K.cert x
+  ε := K.ε
+  cert_ε x h hr hb hD := by
+    by_cases hx : p x = true
+    · rw [if_pos hx] at hD; exact hD.elim
+    · rw [if_neg hx] at hD ⊢; exact K.cert_ε x h hr hb hD
+  ε_lt_one := K.ε_lt_one
+  B x h := p x = false ∧ K.B x h
+  εB := K.εB
+  εB_lt_one := K.εB_lt_one
+  B_nil x hB := K.B_nil x hB.2
+  B_read y hr ha hB hB' := K.B_read y hr ha (fun hb => hB ⟨hB'.1, hb⟩) hB'.2
+  B_commit word hr ha hw hB hB' := K.B_commit word hr ha hw (fun hb => hB ⟨hB'.1, hb⟩) hB'.2
+  B_group {x h q} hr hb ha hq hB := by
+    show esc (fun h' => ¬ (p x = false ∧ K.B x h')) h q ≤ K.εB
+    cases hx : p x
+    · simp only [hx, true_and] at hB ⊢
+      exact K.B_group hr hb ha hq hB
+    · simp only [Bool.true_eq_false, false_and, not_false_eq_true]
+      rw [esc_of_forall (fun _ => trivial)]; exact zero_le
+  ext := K.ext
+  extract {c x h} hok hr ha hB hB' hD := by
+    cases hx : p x
+    · refine K.extract hok hr ha (fun hb => hB ⟨hx, hb⟩) (fun h' hh hb' hb => hB' h' hh hb' ⟨hx, hb⟩)
+        fun h' hh hb' hd => hD h' hh hb' ?_
+      show (if p x = true then Cert.none (S.P x) else K.cert x).D h'
+      rw [if_neg (by simp [hx])]; exact hd
+    · exact absurd hok (by rw [hp c x hx]; simp)
+
+theorem _root_.Lvm.FS.KCert.restrict_D {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) {p : S.Stmt → Bool}
+    (hp : ∀ c x, p x = true → S.ok c x = false) {x : S.Stmt} (hx : p x = true) (h : List Ev) :
+    ¬ ((K.restrict p hp).cert x).D h := by
+  show ¬ (if p x = true then Cert.none (S.P x) else K.cert x).D h
+  rw [if_pos hx]; exact id
+
+theorem certIf_D_off {P₁ P₂ : VerifierProgram Bool} {b : Bool} (hb : b = false) (c₁ : Cert P₁) (c₂ : Cert P₂)
+    (h : List Ev) : (UB.certIf b c₁ c₂).D h = c₁.D h := by
+  subst hb; rfl
+
 section Snd
 
 variable (hB : V.staticOk6 V.base6 = true) (VSB : SProg) (P₂ : List UInt8 → VerifierProgram Bool)
@@ -255,8 +300,8 @@ noncomputable def K0 (vk : Digest) : KCert (schemeU (ΦU hB) vk) (Rel (accV (VSc
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hext3 hB VSB vk)
 
 set_option maxRecDepth 4000 in
-/-- **The deployed certificate on `schemeU1`** (its check is stronger, so extraction carries over). -/
-noncomputable def K1 (vk : Digest) : KCert (schemeU1 (ΦU hB) vk) (Rel (accV (VScU3 VSB) vk)) :=
+/-- The deployed certificate on `schemeU1` (its check is stronger, so extraction carries over). -/
+noncomputable def K1a (vk : Digest) : KCert (schemeU1 (ΦU hB) vk) (Rel (accV (VScU3 VSB) vk)) :=
   let K := K0 hB VSB vk
   ⟨K.cert, K.ε, K.cert_ε, K.ε_lt_one, K.B, K.εB, K.εB_lt_one, K.B_nil, K.B_read, K.B_commit, K.B_group, K.ext,
     fun {c x h} hok hr ha hB' hB'' hD => K.extract (c := c) (x := x) (h := h) (by
@@ -268,10 +313,18 @@ theorem εFS_K0 (vk : Digest) : Scheme.εFS (K0 hB VSB vk) ≤ (2 : ℝ≥0)⁻�
   εFS_kcertU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB))
     (V.phasesFollowWU17 (V.inst6 V.base6 hB)) (V.phasesFollowWU (V.inst6 V.base6 hB)) vk (hext3 hB VSB vk)
 
+/-- **The deployed certificate on `schemeU1`**, restricted off version 2 (`schemeU1` rejects it). -/
+noncomputable def K1 (vk : Digest) : KCert (schemeU1 (ΦU hB) vk) (Rel (accV (VScU3 VSB) vk)) :=
+  (K1a hB VSB vk).restrict V.isFH fun _ x hx => by
+    show (!V.isFH x && _) = false
+    rw [hx]; rfl
+
 theorem K1_ε (vk : Digest) : (K1 hB VSB vk).ε = (K0 hB VSB vk).ε := rfl
 theorem K1_εB (vk : Digest) : (K1 hB VSB vk).εB = (K0 hB VSB vk).εB := rfl
 theorem K1_ext (vk : Digest) : (K1 hB VSB vk).ext = (K0 hB VSB vk).ext := rfl
-theorem K1_B (vk : Digest) : (K1 hB VSB vk).B = (K0 hB VSB vk).B := rfl
+theorem K1_B {vk : Digest} {x : List UInt8} {h : List Ev} (hx : V.isFH x = false) :
+    (K1 hB VSB vk).B x h ↔ (K0 hB VSB vk).B x h :=
+  ⟨And.right, fun hb => ⟨hx, hb⟩⟩
 
 /-- **The final knowledge certificate**: the deployed one off version 3, `KB` on it. -/
 noncomputable def K3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk))) :
@@ -285,6 +338,57 @@ theorem εFS_K3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel
   have h := εFS_K0 hB VSB vk
   unfold Scheme.εFS at h
   exact (UB.εFS_kcert3_le (K1 hB VSB vk) KB (le_of_eq (K1_ε hB VSB vk)) h1 (le_of_eq (K1_εB hB VSB vk)) h2).trans h
+
+/-- The operations of a final statement: shape B's on version 3, `P17H`'s on version 2, `P17`'s otherwise. -/
+def ops3 (x : List UInt8) : List Op :=
+  if isBH x then opsOf (levsB P17B) (sched6B P17B)
+  else if V.isFH x then opsOf P17H.levs (sched6 P17H) else opsOf P17.levs (sched6 P17)
+
+/-- The read widths of a final statement, as `ops3`. -/
+def ws3 (x : List UInt8) : List ℕ :=
+  if isBH x then V.widths (sched6B P17B) else if V.isFH x then V.widths (sched6 P17H) else V.widths (sched6 P17)
+
+/-- **The final message format** under `K3`: the statements follow `ops3` (`P17`, `P17H`, shape B; `Lvm6Fmt`'s kernel
+checks at `levs3`); `P17H`'s 32-byte first message is on version 2, where `K1` has no doom and no luck. -/
+noncomputable def fmt3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
+    (followsB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) :
+    Scheme.Fmt (K3 hB VSB P₂ ok₂ vk KB) :=
+  fmtOfOps _ offs3 128 offs3_le (by norm_num) (fun x => if isBH x || V.isFH x then max 1 else id) 8 ops3 ws3
+    (fun x => !isBH x && V.isFH x)
+    (fun x => by
+      show Follows (if isBH x then P₂ x else if V.isFH x then prog6 (ΦU hB) P17H vk x
+        else prog6 (ΦU hB) P17 vk x) (ops3 x)
+      unfold ops3
+      cases hb : isBH x
+      · cases hf : V.isFH x
+        · exact prog6_sched _ (V.phasesFollowWU17 _) vk x
+        · exact prog6_sched _ (V.phasesFollowWU _) vk x
+      · exact followsB x hb)
+    (fun x n => by
+      show (match r3 (ΦU hB) vk x with | none => (schemeU (ΦU hB) vk).rw | some r => fun n => max 1 (r n)) n = _
+      unfold r3 ws3
+      cases hb : isBH x
+      · show (match (if V.isFH x = true then some (V.rwOf (sched6 P17H)) else none) with
+            | none => V.rwOf (sched6 P17) | some r => fun n => max 1 (r n)) n = _
+        cases V.isFH x <;> rfl
+      · rfl)
+    (fun x => by
+      unfold ops3 ws3
+      cases isBH x
+      · cases V.isFH x
+        · exact fmt_P17
+        · exact fmt_P17H
+      · exact fmt_P17B)
+    (fun x hx => by
+      simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hx
+      obtain ⟨hb, hf⟩ := hx
+      refine ⟨fun h hD => ?_, fun h hB' => ?_⟩
+      · change (UB.certIf (isBH x) ((K1 hB VSB vk).cert x) (KB.cert x)).D h at hD
+        rw [certIf_D_off hb] at hD
+        exact (K1a hB VSB vk).restrict_D _ hf h hD
+      · change (if isBH x = true then KB.B x h else (K1 hB VSB vk).B x h) at hB'
+        rw [hb, if_neg Bool.false_ne_true] at hB'
+        exact absurd hf (by rw [hB'.1]; simp))
 
 /-- The final extraction map off version 3 is the deployed one's. -/
 theorem K3_ext_off (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
@@ -318,7 +422,8 @@ theorem ext_of_avail3 (vk : Digest) (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂
   change ¬ (if isBH x = true then KB.B x h else (K1 hB VSB vk).B x h) at hBd
   rw [hxb] at hr ha hBd
   simp only [Bool.false_eq_true, ↓reduceIte] at hr ha hBd
-  rw [K1_B] at hBd
+  have hxf : V.isFH x = false := by rw [(Ex_hdrU hE).1, isFH_take π 824 (by norm_num)]; exact hf
+  rw [K1_B hB VSB hxf] at hBd
   have hD : (SIU (V.phaseSpecsWU (V.inst6 V.base6 hB)) (V.openGoodWU (V.inst6 V.base6 hB)) vk x).D [] h := by
     by_contra hD
     exact hBd (Or.inl hD)
@@ -371,8 +476,7 @@ theorem sSoundU3_on (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
     (hEA : ∀ c π L, π.size = X.pz6 → EX c π L = EX6D (accV (VScU3 VSB)) DD c π L)
     (KB : KCert (schemeBU (ΦU hB) vk P₂ ok₂) (Rel (accV (VScU3 VSB) vk)))
     (hKB1 : KB.ε ≤ (K0 hB VSB vk).ε) (hKB2 : KB.εB ≤ (K0 hB VSB vk).εB)
-    (followsB : ∀ x, isBH x = true →
-      CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P₂ x))
+    (followsB : ∀ x, isBH x = true → Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B)))
     (refB : ∀ L c π, isS π = true → isB π = true → (VSB vk c π).runLog L = some true →
       ((schemeBU (ΦU hB) vk P₂ ok₂).V c π).runLog L = some true)
     (extB : ∀ L c π, isS π = true → isB π = true → L.length ≤ logCap →
@@ -380,7 +484,11 @@ theorem sSoundU3_on (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
       (∃ w, EX c π L = some w ∧ Rel (accV (VScU3 VSB) vk) c w) ∨
         EX c π L = (scheme3 (ΦU hB) vk P₂ ok₂).Ex (K3 hB VSB P₂ ok₂ vk KB).ext c π L) :
     SSound (VScU3 VSB) EX vk := by
-  refine ⟨scheme3 (ΦU hB) vk P₂ ok₂, K3 hB VSB P₂ ok₂ vk KB, εFS_K3 hB VSB P₂ ok₂ vk KB hKB1 hKB2,
+  have hFB : ∀ x, isBH x = true →
+      CommitsIn (fun ht w => Op.cap ht w ∈ opsOf (levsB P17B) (sched6B P17B)) (P₂ x) :=
+    fun x hx => commitsIn_of_follows _ _ (followsB x hx) fun _ _ h => h
+  refine ⟨scheme3 (ΦU hB) vk P₂ ok₂, K3 hB VSB P₂ ok₂ vk KB, ⟨fmt3 hB VSB P₂ ok₂ vk KB followsB⟩,
+    εFS_K3 hB VSB P₂ ok₂ vk KB hKB1 hKB2,
     fun L c π hS h => ?_, fun L c π hS hl hμ hacc => ?_⟩
   · cases hb : isB π
     · rw [VScU3_not_isB VSB vk c π hb] at h
@@ -390,7 +498,7 @@ theorem sSoundU3_on (vk : Digest) (EX : Digest → Proof → Log → Option Wit)
       · rw [VSc6_isF vk c π hf] at h
         cases L <;> simp [OProg.runLog] at h
     · rw [VScU3_isB VSB vk c π hb] at h
-      rw [V3_on (ΦU hB) vk P₂ ok₂ followsB c π hb]
+      rw [V3_on (ΦU hB) vk P₂ ok₂ hFB c π hb]
       exact refB L c π hS hb h
   · cases hb : isB π
     · cases hf : V.isF π
