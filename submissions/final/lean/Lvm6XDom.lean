@@ -6,13 +6,12 @@ import Lvm6CertOpen
 import Lvm6XIndOk18
 import Lvm6VHdr
 import LvmXSearch
-import Lvm6Fmt
 
 /-!
 # The extractor's domain split: `EX6D`, `open6XD`
 
 **Why.** `open6XC` needs `hlog`: every available log has entries below `2^64` bytes and a tape of at most `2^64`
-words. `Avail` bounds the log only by `logCap = 2^120` entries, so `hlog` is false. The contract's `Computes` asks
+words. `Avail` bounds the log only by `logCap = 2^96` entries, so `hlog` is false. The contract's `Computes` asks
 for the program's output only on its domain (`W.InDomW`: `|π| ≤ 8·outCap`, entries below `2^64` bytes, tape at most
 `2^64` words), so the specification may differ from the denotation outside it.
 
@@ -187,7 +186,7 @@ theorem open6XD (hw : Φ.whir = whirAt Whir.whirP) (hX : ∀ vk, (Xe vk).ext = E
     XOpen6D (VS P17) (prog6 Φ) (EX6D (accV (VS P17)) (.seq fillIR (descX6 (LvD FDep) finX)))
       (extX6 (.seq fillIR (descX6 (LvD FDep) finX))) where
   sound vk := by
-    refine ⟨kcertAsmG H HG hPF vk (Xe vk), ⟨fmtP17 hPF vk _⟩, εFS_kcert6, fun c π L hA => ?_⟩
+    refine ⟨kcertAsmG H HG hPF vk (Xe vk), εFS_kcert6, fun c π L hA => ?_⟩
     have hlen : π.size = pz6 := len6_whirAt hPF hw vk c π L hA.1 hA.2.2.2
     by_cases hD : W.InDomW c π L
     · right
