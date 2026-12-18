@@ -30,8 +30,8 @@ auxiliary rows (`BSpec.tab` has constraints, which `mbLinB6` excludes).
   clamped to an aligned block (`alignW`: the layout's words are aligned, a misaligned word reads `0`), its count
   column `cnt6 P k`.
 * **Facts** (every `P` with `P.Ok`, every `wa wv`): `mbTOf6_sc`, `_keys`, `_fix`, `_lin`, `_τ`, **`mbTOf6_layOk`**
-  by structure; `mbStatic6` (one `decide +kernel` on `opensP17`: 101 seeds, 40 reads, `Σ 2^τ = 1152`, `τ ≤ 6`, blocks
-  below `2^14`); `pushLeaves_mbTOf6`: `2768`, so **`mbTOf6_μBus`**: `μBus = clog₂ 2768 = 12 = miniDepth`.
+  by structure; `mbStatic6` (one `decide +kernel` on `opensP17`: 89 seeds, 32 reads, `Σ 2^τ = 640`, `τ ≤ 6`, blocks
+  below `2^14`); `pushLeaves_mbTOf6`: `2064`, so **`mbTOf6_μBus`**: `μBus = clog₂ 2064 = 12 = miniDepth`.
 -/
 
 set_option autoImplicit false
@@ -61,10 +61,10 @@ def capRegs6 : List (ℕ × ℕ) := opensP17.map fun o => (eLane6 Lvm6.Node.P6 o
 /-- The seed blocks' log-height. -/
 abbrev mbBlk6 : ℕ := 4
 
-/-- The seeded blocks `q` (lanes `[16q, 16q + 16)`), each once. -/
+/-- The seeded blocks `q` (lanes `[16q, 16q + 16)`). The 83 padding blocks retain mini-bus depth twelve. -/
 def seedBlocks6 : List ℕ :=
   (capRegs6.flatMap fun c => (List.range ((c.1 + 4 * 2 ^ c.2 - 1) / 2 ^ mbBlk6 + 1 - c.1 / 2 ^ mbBlk6)).map
-    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups
+    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 82
 
 /-- The read tables' log-heights: per opening, per chunk, four (`capTpl`'s `readd` rows). -/
 def capTaus6 : List ℕ := opensP17.flatMap fun o => (pchunks o.t).flatMap fun c => List.replicate 4 c.2
@@ -114,7 +114,7 @@ def mbTL (P : MbPar) (Q : Program) (lay : Typed.Lay) : List Tab :=
   let cw := capWords6 P Q lay
   mbTOf6 P (fun k => (cw.getD k (0, 0)).1) (fun k => (cw.getD k (0, 0)).2)
 
-/-- **R7's `MINIBUS` lines** (`prover-src/crates/r3typed/EXPORT.md`, without the header `MINIBUS 101 40`): per seed
+/-- **R7's `MINIBUS` lines** (`prover-src/crates/r3typed/EXPORT.md`, without the header `MINIBUS 89 32`): per seed
 `limbs base stride tau v_0 fin`, then per read `limbs tau addr v_0 cnt`, in `mbTL P Q lay`'s table order, with the
 same placements (`seedArr6`, `capWords6` clamped by `alignW`, `fin6`, `cnt6`). -/
 def minibusLines (P : MbPar) (Q : Program) (lay : Typed.Lay) : List String :=
@@ -127,17 +127,17 @@ def minibusLines (P : MbPar) (Q : Program) (lay : Typed.Lay) : List String :=
 
 /-! ## The plan's static facts (one kernel evaluation) -/
 
-/-- **The tables' static shape** at `P17` (101 seeds: P17-freeze finding 1). -/
+/-- **The tables' static shape** at `P17`, with the padding blocks retaining depth twelve. -/
 structure MbStatic : Prop where
-  nSeeds : seedBlocks6.length = 101
-  nReads : capTaus6.length = 40
-  readLeaves : (capTaus6.map (2 ^ ·)).sum = 1152
+  nSeeds : seedBlocks6.length = 89
+  nReads : capTaus6.length = 24
+  readLeaves : (capTaus6.map (2 ^ ·)).sum = 640
   τle : ∀ τ ∈ capTaus6, τ ≤ mbτMax
   seedLt : ∀ q ∈ seedBlocks6, q < 2 ^ 14
 
 /-- `MbStatic` as one Boolean. -/
 def mbStaticB : Bool :=
-  decide (seedBlocks6.length = 101) && decide (capTaus6.length = 40) && decide ((capTaus6.map (2 ^ ·)).sum = 1152) &&
+  decide (seedBlocks6.length = 89) && decide (capTaus6.length = 24) && decide ((capTaus6.map (2 ^ ·)).sum = 640) &&
     capTaus6.all (fun τ => decide (τ ≤ mbτMax)) && seedBlocks6.all (fun q => decide (q < 2 ^ 14))
 
 /-- **The node's static Booleans over `opensP17` and the plan, as one** (KDN): `mbStaticB`, every opening's
@@ -155,9 +155,9 @@ the plan. -/
 def nodeStaticG (P : List PE6) (O : List Open6Q) : Bool :=
   let regs := O.map fun o => (eLane6 P o.ce + 1 + o.co / 8, o.h - o.path)
   let seeds := (regs.flatMap fun c => (List.range ((c.1 + 4 * 2 ^ c.2 - 1) / 2 ^ mbBlk6 + 1 - c.1 / 2 ^ mbBlk6)).map
-    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups
+    fun i => c.1 / 2 ^ mbBlk6 + i).eraseDups ++ 0 :: List.range' 40 82
   let taus := O.flatMap fun o => (pchunks o.t).flatMap fun c => List.replicate 4 c.2
-  (decide (seeds.length = 101) && decide (taus.length = 40) && decide ((taus.map (2 ^ ·)).sum = 1152) &&
+  (decide (seeds.length = 89) && decide (taus.length = 24) && decide ((taus.map (2 ^ ·)).sum = 640) &&
     taus.all (fun τ => decide (τ ≤ mbτMax)) && seeds.all (fun q => decide (q < 2 ^ 14))) &&
     O.all (fun o ↦ decide (0 < o.per)) &&
     P.all fun e ↦ match e.k with
@@ -190,10 +190,10 @@ structure MbPar.Ok (P : MbPar) : Prop where
   seedFit : QD.streamIdx (2 ^ mbBlk6 * 2 ^ 14) ≤ 2 ^ P.nu
   /-- The finalize columns: aligned, inside. -/
   finAl : 2 ^ mbBlk6 ∣ P.cnt0
-  finFit : P.cnt0 + 2 ^ mbBlk6 * 101 ≤ 2 ^ P.nu
+  finFit : P.cnt0 + 2 ^ mbBlk6 * 89 ≤ 2 ^ P.nu
   /-- The count columns: aligned, inside. -/
   cntAl : 2 ^ mbτMax ∣ P.cnt0 + 2 ^ 12
-  cntFit : P.cnt0 + 2 ^ 12 + 2 ^ mbτMax * 40 ≤ 2 ^ P.nu
+  cntFit : P.cnt0 + 2 ^ 12 + 2 ^ mbτMax * 24 ≤ 2 ^ P.nu
 
 /-! ## Static facts (every `P`, every `wa wv`) -/
 
@@ -277,7 +277,7 @@ theorem mbTOf6_layOk {P : MbPar} (hP : P.Ok) (L : Lay) (hL : L.nuMain = P.nu) (h
   rw [hL] at hr
   rcases mem_mbTOf6 P wa wv ht with ⟨i, q, rfl, hi, hq⟩ | ⟨τ, k, rfl, hτ, hk⟩
   · have hq' := mbStatic6.seedLt q hq
-    have hi' : i < 101 := mbStatic6.nSeeds ▸ hi
+    have hi' : i < 89 := mbStatic6.nSeeds ▸ hi
     have hs := hP.seedFit
     have hfa := hP.finAl
     have hff := hP.finFit
@@ -299,7 +299,7 @@ theorem mbTOf6_layOk {P : MbPar} (hP : P.Ok) (L : Lay) (hL : L.nuMain = P.nu) (h
     · simp
     · omega
   · have hτ' := mbStatic6.τle τ hτ
-    have hk' : k < 40 := mbStatic6.nReads ▸ hk
+    have hk' : k < 24 := mbStatic6.nReads ▸ hk
     have hng := hP.nuGe
     have hca := hP.cntAl
     have hcf := hP.cntFit
@@ -315,16 +315,16 @@ theorem mbTOf6_layOk {P : MbPar} (hP : P.Ok) (L : Lay) (hL : L.nuMain = P.nu) (h
       exact ⟨(hal _).1, (hal _).2, hr⟩
     · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Bool.false_eq_true, ↓reduceIte, cnt6]
       refine ⟨Nat.dvd_add (hdv.trans hca) (Dvd.dvd.mul_right hdv k), ?_, hr⟩
-      have : 2 ^ mbτMax * (k + 1) ≤ 2 ^ mbτMax * 40 := Nat.mul_le_mul_left _ (by omega)
+      have : 2 ^ mbτMax * (k + 1) ≤ 2 ^ mbτMax * 24 := Nat.mul_le_mul_left _ (by omega)
       rw [Nat.mul_add, mul_one] at this
       omega
     · omega
 
 /-! ## The depth -/
 
-/-- **The push leaves**: `101·2^4 + 1152 = 2768`, whatever the read columns' words. -/
+/-- **The push leaves**: `89·2^4 + 640 = 2064`, whatever the read columns' words. -/
 theorem pushLeaves_mbTOf6 :
-    ((mbTOf6 P wa wv).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 2768 := by
+    ((mbTOf6 P wa wv).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ).sum = 2064 := by
   have hs : ((seedTabs6 P).map fun t ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ) =
       List.replicate seedBlocks6.length 16 := by
     simp only [seedTabs6, List.map_map]
@@ -352,7 +352,7 @@ theorem pushLeaves_inst (L : Lay) (T : List Tab) (hτ : ∀ t ∈ T, t.τ ≤ L.
   exact congrArg List.sum ((List.map_map (g := fun t : Tab ↦ (t.reads.length + t.seeds.length) * 2 ^ t.τ)
     (f := T.get) (l := List.finRange T.length)).symm.trans (by rw [List.map_get_finRange]))
 
-/-- **The mini-bus's depth is `miniDepth`** (`clog₂ 2768 = 12`), on every stack and every read placement. -/
+/-- **The mini-bus's depth is `miniDepth`** (`clog₂ 2064 = 12`), on every stack and every read placement. -/
 theorem mbTOf6_μBus (L : Lay) (hτ : ∀ t ∈ mbTOf6 P wa wv, t.τ ≤ L.μ) :
     (inst L (mbTOf6 P wa wv) hτ).μBus = Lvm6.Mb.miniDepth := by
   rw [LeanVM.Protocol.M3Instance.μBus, pushLeaves_inst, pushLeaves_mbTOf6]

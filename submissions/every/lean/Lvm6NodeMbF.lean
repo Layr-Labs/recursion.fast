@@ -80,27 +80,8 @@ theorem capGo_row (r : Row) (g : List Row × ℕ × List Block) (st : ℕ) (acc 
     rw [glueStep [r] st (by simpa using hr)]; simp
   simp only [Lvm.VF.gStepN]
   split
-  · rcases run with _ | ⟨h, t⟩
-    · simp only [cutRun, outG, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, capGo, h1, List.reverse_nil,
-        List.nil_append, kW_eq] <;> rfl
-    · by_cases hh : h.op.isHi = true
-      · have hh' : isReadd h = false := hg h List.mem_cons_self
-        have ht : ∀ x ∈ t, isReadd x = false := fun x hx ↦ hg x (List.mem_cons_of_mem _ hx)
-        simp only [cutRun, hh, ↓reduceIte, outG, List.isEmpty_cons, Bool.false_eq_true, capGo]
-        rw [glueStep [r, h] st (fun x hx ↦ by
-          rcases List.mem_cons.mp hx with rfl | hx
-          · exact hr
-          · rcases List.mem_cons.mp hx with rfl | hx
-            · exact hh'
-            · simp at hx), glueStep (h :: t) _ hg]
-        cases t with
-        | nil => simp [kW_eq, Nat.add_assoc]
-        | cons r' rs =>
-          simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, capGo]
-          rw [glueStep (r' :: rs) _ ht]
-          simp [kW_eq, Nat.add_assoc]
-      · simp only [cutRun, hh, Bool.false_eq_true, ↓reduceIte, outG, List.isEmpty_cons, capGo, h1,
-          List.reverse_nil, List.nil_append, kW_eq]
+  · simp only [outG, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, capGo, h1, List.reverse_nil,
+      List.nil_append, kW_eq]
   · simp only [outG, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, capGo]
     rw [glueStep (r :: run) st (fun x hx ↦ by
       rcases List.mem_cons.mp hx with rfl | hx
@@ -119,11 +100,8 @@ theorem foldr_rows : ∀ (δ : List Seg) (r : Row), r ∈ (δ.foldr Lvm.VF.gStep
     rw [List.foldr_cons] at h
     simp only [Lvm.VF.gStepN] at h
     split at h
-    · have hc := List.mem_append_left (cutRun r' (δ.foldr Lvm.VF.gStepN ([], 0, [])).1).2 h
-      rw [cutRun_append] at hc
-      rcases List.mem_cons.mp hc with rfl | hc
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (foldr_rows δ r hc)
+    · simp only [List.mem_singleton] at h
+      subst h; exact List.mem_cons_self
     · rcases List.mem_cons.mp h with rfl | h
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (foldr_rows δ r h)
