@@ -311,22 +311,14 @@ def loopP (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) : BM LoopOut
 by row shape as A20 required; a run is split only past `2^16` rows). -/
 def glueCap : Nat := 2 ^ 16
 
-/-- **The cap split of a glue run** (H7): the new run starts with `r`, and the rows after it, `l`, are closed as a
-glue block; if `l` would begin with an `E2` row's second coordinate (`Op.isHi`), that row stays with `r`, so a twin
-pair is never split between two blocks (`Program.twinsOk`). `(cutRun r l).1 ++ (cutRun r l).2 = r :: l`. -/
-def cutRun (r : Row) : List Row → List Row × List Row
-  | h :: t => if h.op.isHi then ([r, h], t) else ([r], h :: t)
-  | [] => ([r], [])
-
 /-- Merge consecutive rows into glue blocks: the rows before the first loop block, and the blocks
-(a run longer than `glueCap` rows starts a new glue block, at a twin-safe row: `cutRun`). -/
+(a run longer than `glueCap` rows starts a new glue block). -/
 def groupAux : List Seg → List Row × List Block
   | [] => ([], [])
   | .row r :: δ =>
     let g := groupAux δ
     if decide (glueCap ≤ g.1.length) then
-      let c := cutRun r g.1
-      (c.1, if c.2.isEmpty then g.2 else ⟨[], c.2⟩ :: g.2)
+      ([r], if g.1.isEmpty then g.2 else ⟨[], g.1⟩ :: g.2)
     else (r :: g.1, g.2)
   | .blk B :: δ => let g := groupAux δ; ([], B :: (if g.1.isEmpty then g.2 else ⟨[], g.1⟩ :: g.2))
 

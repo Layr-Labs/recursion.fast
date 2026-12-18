@@ -5,6 +5,7 @@ import RecursionFast.Library.Security
 import LvmDslProg
 import LvmFieldFacts
 import RecursionFast.Contract.Relation
+import TruncatedDigest
 
 -- ===== merged from `LvmProg` (GOLF module merge: `LvmProg.lean` is now a stub importing `LvmCompile`) =====
 section
@@ -63,6 +64,7 @@ namespace Lvm.FS
 open LeanVM.Parameters RecursionFast
 open LeanVM.Protocol.Compile hiding Proof  -- INT-1: WP-2's DSL also has a `Proof`; here it is `RecursionFast.Proof`
 open scoped NNReal
+open Multiproof.TruncatedMerkle
 
 /-- Byte strings. -/
 abbrev Bytes : Type := List UInt8
@@ -92,6 +94,16 @@ def dg (b : Bytes) : Digest := Vector.ofFn fun i => b.getD i 0
 
 /-- The 32-byte window of a query at offset `k`. -/
 def win (q : ByteArray) (k : ℕ) : Digest := dg ((qb q).drop k)
+
+/-- The queried edge is projected. The unused sibling is supplied as bytes;
+packed openings supply its canonical projected representation. -/
+def pathQuery (d sibling : Digest) (b : Nat) : ByteArray :=
+  if b = 0 then toQ ((trimDigest d).toList ++ sibling.toList)
+  else toQ (sibling.toList ++ (trimDigest d).toList)
+
+@[simp] theorem pathQuery_size (d s : Digest) (b : Nat) :
+    (pathQuery d s b).size = 64 := by
+  by_cases h : b = 0 <;> simp [pathQuery, h]
 
 /-- `n` digests from consecutive 32-byte blocks. -/
 def digestsOf (b : Bytes) (n : ℕ) : List Digest := (List.range n).map fun i => dg (b.drop (32 * i))
@@ -166,11 +178,6 @@ structure Scheme where
   rw : ℕ → ℕ := fun _ => 24
   /-- Every read takes at least one byte (an empty message reads openings only). -/
   rw_pos : ∀ n, 0 < rw n := by intro _; decide
-  /-- H3: **the read widths of a statement's run** (`rw` at every statement by default). The compiled verifier, the
-  replay and the extractor run the program of the statement `x` at `S.atS x`, the scheme whose widths are `rwX x`'s
-  (`rw` when `none`, the default); a scheme
-  that keeps the default runs every statement at `rw` (`atS_eq`). -/
-  rwX : Stmt → Option (ℕ → ℕ) := fun _ => none
 
 /-- The number of reads of a history: the index of the next read. -/
 def nReads (h : List Ev) : ℕ := h.countP fun e => match e with | .read _ => true | _ => false
@@ -197,34 +204,6 @@ namespace Scheme
 
 variable (S : Scheme)
 
-/-- H3: the widths of the statement `x`'s run: `rwX x`'s (at least one byte), or `rw`. -/
-def rwAt (x : S.Stmt) : ℕ → ℕ :=
-  match S.rwX x with
-  | none => S.rw
-  | some r => fun n => max 1 (r n)
-
-theorem rwAt_pos (x : S.Stmt) (n : ℕ) : 0 < S.rwAt x n := by
-  unfold rwAt
-  cases S.rwX x with
-  | none => exact S.rw_pos n
-  | some r => exact Nat.lt_of_lt_of_le Nat.one_pos (le_max_left _ _)
-
-/-- H3: **the scheme a statement's run uses**: `S` with the statement's read widths. -/
-def atS (x : S.Stmt) : Scheme := { S with rw := S.rwAt x, rw_pos := S.rwAt_pos x }
-
-@[simp] theorem atS_P (x : S.Stmt) : (S.atS x).P = S.P := rfl
-
-/-- A scheme whose statements keep the default widths runs every statement at itself (definitionally). -/
-theorem atS_eq (h : S.rwX = fun _ => none) (x : S.Stmt) : S.atS x = S := by
-  cases S with
-  | mk Stmt P enc enc_inj hdr ok capOf q0 q0_short decE decK chal chal_sum occ rw rw_pos rwX =>
-    simp only at h; subst h; rfl
-
-/-- The widths of a statement with positive widths `r`. -/
-theorem atS_rw_of (x : S.Stmt) {r : ℕ → ℕ} (h : S.rwX x = some r) (hp : ∀ n, 0 < r n) : (S.atS x).rw = r := by
-  funext n; show S.rwAt x n = r n
-  unfold rwAt; rw [h]; exact Nat.max_eq_right (hp n)
-
 /-- **Every read takes 24 bytes** (the schemes before lvm2 E2F, `rw`'s default). -/
 def Uniform : Prop := ∀ n, S.rw n = 24
 
@@ -244,7 +223,7 @@ def climb : ℕ → Digest → ℕ → Bytes → OProg (Option (Digest × Bytes)
   | 0, d, _, body => .ret (some (d, body))
   | n + 1, d, q, body =>
     if body.length < 32 then .ret none else
-    .query (toQ (if q % 2 = 0 then d.toList ++ body.take 32 else body.take 32 ++ d.toList))
+    .query (pathQuery d (dg body) (q % 2))
       fun d' => climb n d' (q / 2) (body.drop 32)
 
 /-- The bytes a leaf of `ci` carries: its row's occupied words. -/
@@ -345,7 +324,7 @@ def V (c : Digest) (π : Proof) : OProg Bool :=
   | none => .ret false
   | some (x, body) =>
     if S.preOk c x then
-      .query (toQ S.q0) fun a₀ => .query (S.seedQ a₀ x) fun st => (S.atS x).runW 0 (S.P x) st [] [] body
+      .query (toQ S.q0) fun a₀ => .query (S.seedQ a₀ x) fun st => S.runW 0 (S.P x) st [] [] body
     else .ret false
 
 /-! ## The first-preimage reading of a committed word -/
@@ -353,19 +332,28 @@ def V (c : Digest) (π : Proof) : OProg Bool :=
 /-- The first entry of the log whose answer is `v`. -/
 def findA (L : Log) (v : Digest) : Option (ByteArray × Digest) := L.find? fun e => e.2 = v
 
-/-- Walk down `n` levels from the node `v` towards position `q` (bit `n - 1` of `q` first): the
-first entry answering the node must be a 64-byte query; its left half on bit `0`, else its right. -/
-def descend (L : Log) : ℕ → Digest → ℕ → Option Digest
+/-- Search the projected labels of internal nodes and rows. -/
+def findProjected (L : Log) (v : Digest) : Option (ByteArray × Digest) :=
+  L.find? fun e => decide (logicalAnswer e = v)
+
+def child (q : ByteArray) (b : Nat) : Digest :=
+  trimDigest (if b = 0 then win q 0 else win q 32)
+
+def descendInner (L : Log) : Nat → Digest → Nat → Option Digest
+  | 0, v, _ => some v
+  | n + 1, v, q => (findProjected L v).bind fun e =>
+    if e.1.size = 64 then descendInner L n (child e.1 (q / 2 ^ n % 2)) q else none
+
+def descend (L : Log) : Nat → Digest → Nat → Option Digest
   | 0, v, _ => some v
   | n + 1, v, q => (findA L v).bind fun e =>
-    if e.1.size = 64 then
-      descend L n (if q / 2 ^ n % 2 = 0 then win e.1 0 else win e.1 32) q
-    else none
+    if e.1.size = 64 then descendInner L n (child e.1 (q / 2 ^ n % 2)) q else none
 
 /-- The leaf bytes the log holds under a commitment at a position (`none`: an erasure). -/
 def leafBytes (L : Log) (ci : CapI) (p : ℕ) : Option Bytes :=
   (ci.cap[p % 2 ^ ci.ht / 2 ^ (ci.ht - ci.lv)]?).bind fun v =>
-    (descend L (ci.ht - ci.lv) v (p % 2 ^ ci.ht)).bind fun d => (findA L d).map fun e => qb e.1
+    (descend L (ci.ht - ci.lv) v (p % 2 ^ ci.ht)).bind fun d =>
+      (if ci.ht - ci.lv = 0 then findA L d else findProjected L d).map fun e => qb e.1
 
 /-- **The word a log holds under a commitment**: the first-preimage reading of the leaf, read by
 `padRow`; an erasure reads as the row of the empty byte string. Every row has `wd` words. -/
@@ -373,28 +361,6 @@ def wordOf (L : Log) (ci : CapI) : Word := fun p => S.padRow ci ((leafBytes L ci
 
 theorem wellShaped_wordOf (L : Log) (ci : CapI) : WellShaped ci.wd (S.wordOf L ci) :=
   fun _ => S.length_padRow _ _
-
-/-! ### H3: a statement's scheme `S.atS x` runs every part but the reads as `S` -/
-
-section AtS
-variable (x : S.Stmt)
-@[simp] theorem atS_chal : (S.atS x).chal = S.chal := rfl
-@[simp] theorem atS_decE : (S.atS x).decE = S.decE := rfl
-@[simp] theorem atS_decK : (S.atS x).decK = S.decK := rfl
-@[simp] theorem atS_capOf : (S.atS x).capOf = S.capOf := rfl
-@[simp] theorem atS_occ : (S.atS x).occ = S.occ := rfl
-@[simp] theorem atS_capBytes : (S.atS x).capBytes = S.capBytes := rfl
-@[simp] theorem atS_capI : (S.atS x).capI = S.capI := rfl
-@[simp] theorem atS_lb : (S.atS x).lb = S.lb := rfl
-@[simp] theorem atS_padRow : (S.atS x).padRow = S.padRow := rfl
-@[simp] theorem atS_openOne : (S.atS x).openOne = S.openOne := rfl
-@[simp] theorem atS_openAll : (S.atS x).openAll = S.openAll := by
-  funext ci ps
-  induction ps with
-  | nil => rfl
-  | cons p ps ih => funext body; simp only [openAll, ih, atS_openOne]
-@[simp] theorem atS_wordOf : (S.atS x).wordOf = S.wordOf := rfl
-end AtS
 
 /-! ## The run on a log, as an interactive history -/
 
@@ -435,7 +401,7 @@ def Ex {Wit' : Type} (ext : Digest → S.Stmt → List Ev → Wit') (c : Digest)
     if S.preOk c x then
       (L.find? fun e => e.1 = toQ S.q0).bind fun e₀ =>
       (L.find? fun e => e.1 = S.seedQ e₀.2 x).bind fun e₁ =>
-      ((S.atS x).trun L (S.P x) e₁.2 [] [] body []).bind fun r => if r.1 then some (ext c x r.2) else none
+      (S.trun L (S.P x) e₁.2 [] [] body []).bind fun r => if r.1 then some (ext c x r.2) else none
     else none
 
 /-! ## The length rule (BLUEPRINT §2.2; for the extractor program, not used by the theorem) -/
@@ -566,7 +532,7 @@ theorem runLog_V (L : Log) (c : Digest) (π : Proof) :
         if S.preOk c x then
           (L.find? fun e => e.1 = toQ S.q0).bind fun e₀ =>
           (L.find? fun e => e.1 = S.seedQ e₀.2 x).bind fun e₁ =>
-          ((S.atS x).trun L (S.P x) e₁.2 [] [] body []).map Prod.fst
+          (S.trun L (S.P x) e₁.2 [] [] body []).map Prod.fst
         else some false := by
   unfold V
   rcases S.hdr π with _ | ⟨x, body⟩
@@ -580,7 +546,7 @@ theorem runLog_V (L : Log) (c : Digest) (π : Proof) :
         simp only [Option.bind_some]
         cases L.find? (fun e => decide (e.1 = S.seedQ e₀.2 x)) with
         | none => rfl
-        | some e₁ => exact (S.atS x).runLog_runW L _ _ _ _ _ []
+        | some e₁ => exact S.runLog_runW L _ _ _ _ _ []
     · rfl
 
 end Scheme
