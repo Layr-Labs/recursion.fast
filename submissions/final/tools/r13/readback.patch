@@ -1,0 +1,273 @@
+--- a/tools/refv/src/arith.rs
++++ b/tools/refv/src/arith.rs
+@@ -106,7 +106,7 @@
+     let sub = Subspace::new(mu);
+     let mut total = ZERO;
+     for (&w, &q) in weights.iter().zip(queries) {
+-        let what = sub.at(K(q));
++        let what = sub.at(K(verifier::subdomain::point(q)));
+         let mut prod = w;
+         for (&c, &v) in point.iter().zip(&what) {
+             prod *= ONE + c * (K(1) + v);
+--- a/tools/refv/src/full.rs
++++ b/tools/refv/src/full.rs
+@@ -178,15 +178,21 @@
+             let moves = std::env::var("REFV_MOVES").ok().map(|p| {
+                 crate::typed::lean_moves(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("REFV_MOVES {p}: {e}")))
+             });
+-            let ry = out.r_y.clone();
++            let pages = moves.as_ref().ok_or(Reject::FullShape)?;
++            let buckets = crate::typed::RegionBuckets::new(r3typed::circuit(), &out.r_y, pages);
++            // Optional check at general points: compare against the literal
++            // two-copy word loop before using its bucketed form in the sum.
++            if std::env::var_os("REFV_COMPARE_REGIONS").is_some() {
++                for shift in [0, 5, 17] {
++                    let mut at = out.r_y.clone();
++                    at.rotate_left(shift);
++                    let (w, com, _) = crate::typed::d2_region_weight(r3typed::circuit(), &out.r_y, &at, Some(pages));
++                    require(buckets.weight(&at) == w + com.unwrap(), Reject::Terminal)?;
++                }
++                eprintln!("region table matched direct sum at three extension-field points");
++            }
+             d.push(Box::new(move |_: &crate::stack::Maps| {
+-                (
+-                    Box::new(move |x: &[E]| {
+-                        let (w, com, _) = crate::typed::d2_region_weight(r3typed::circuit(), &ry, x, moves.as_ref());
+-                        w + com.unwrap_or(E::new(0, 0))
+-                    }) as Box<dyn Fn(&[E]) -> E>,
+-                    val,
+-                )
++                (Box::new(move |x: &[E]| buckets.weight(x)) as Box<dyn Fn(&[E]) -> E>, val)
+             }));
+             return Ok(d);
+         }
+--- a/tools/refv/src/merkle.rs
++++ b/tools/refv/src/merkle.rs
+@@ -1,4 +1,18 @@
+ //! FORMAT6 §5: positions, and V's side of an opening against a cap (no root, no deduplication).
++
++const WIDTHS: [&[u8]; 3] = [
++    &[32, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 26, 26, 26, 25, 25, 25, 24, 24, 24, 24, 24, 24],
++    &[32, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 26, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 24],
++    &[32, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 26, 26, 26, 25, 25, 25, 25, 25, 25, 24],
++];
++
++// Diagnostic readback of the three graded position-committed trees.
++fn tag_at(q: &mut Vec<u8>, tree: usize, d: usize, index: usize, leaf: bool) {
++    let kind = match WIDTHS[tree][d] { 32=>0, 28=>1, 26=>2, 25=>3, 24=>4, _=>unreachable!() };
++    let idx = ((tree as u32) << 29) | (1u32 << d) | index as u32;
++    q.push((if leaf { 0xe0 } else { 0xf0 }) | kind);
++    q.extend_from_slice(&idx.to_le_bytes());
++}
+ 
+ use crate::chain::VChain;
+ use crate::shape::Level;
+@@ -63,6 +77,8 @@
+     recover: Option<&dyn Fn(usize, &mut Vec<u8>) -> Res<()>>,
+ ) -> Res<Vec<Vec<u8>>> {
+     use std::collections::HashMap;
++    let graded = level < 3 && l.ht as usize + 1 == WIDTHS[level].len() &&
++        l.queries == [30, 22, 17][level] && l.leaf_bytes == [344, 256, 256][level];
+     let constants = if zeros == 24 && l.leaf_bytes == 400 { ch.read_payload(16)? } else { &[] };
+     let mut rows: HashMap<usize, Vec<u8>> = HashMap::with_capacity(pos.len());
+     for &p in pos {
+@@ -110,7 +126,12 @@
+     // the digest of node `k` at the current height (full answers; trimmed in the next node query)
+     let mut node: HashMap<usize, Digest> = HashMap::with_capacity(2 * pos.len());
+     for &p in pos {
+-        let d = if fs6::params::B_LABEL224 {
++        let d = if graded {
++            let mut q = vec![0u8; if level == 0 { 0 } else { 104 }];
++            q.extend_from_slice(&rows[&p]);
++            tag_at(&mut q, level, l.ht as usize, p, true);
++            ch.ask_plain(&q)?
++        } else if fs6::params::B_LABEL224 {
+             let mut lq = rows[&p].clone();
+             lq.push(0);
+             ch.ask_plain(&lq)?
+@@ -123,7 +144,14 @@
+         for &p in pos {
+             let sib = (p >> lvl) ^ 1;
+             if !node.contains_key(&sib) {
+-                let s = if fs6::params::B_LABEL224 {
++                let s = if graded {
++                    let w = WIDTHS[level][l.ht as usize - lvl] as usize;
++                    let mut full = [0u8; 32];
++                    let raw = ch.read_payload(w)?;
++                    full[..24].copy_from_slice(&raw[..24]);
++                    full[56-w..].copy_from_slice(&raw[24..]);
++                    full
++                } else if fs6::params::B_LABEL224 {
+                     ch.read_label224()?
+                 } else if fs6::params::B_LABEL228 {
+                     ch.read_label228()?
+@@ -140,7 +168,18 @@
+         let mut up: HashMap<usize, Digest> = HashMap::with_capacity(pos.len());
+         for &p in pos {
+             let k = p >> lvl;
+-            let a = if fs6::params::B_LABEL224 {
++            let a = if graded {
++                let depth = l.ht as usize - lvl;
++                let w = WIDTHS[level][depth] as usize;
++                let mut q = Vec::with_capacity(69);
++                for child in [k & !1, k | 1] {
++                    q.extend_from_slice(&node[&child][..24]);
++                    q.resize(q.len()+32-w, 0);
++                    q.extend_from_slice(&node[&child][56-w..]);
++                }
++                tag_at(&mut q, level, depth-1, k >> 1, false);
++                ch.ask_plain(&q)?
++            } else if fs6::params::B_LABEL224 {
+                 let q = fs6::merkle::node_query_bip224(lvl, &node[&k], &node[&(k ^ 1)], k & 1 == 1);
+                 ch.ask_plain(&q)?
+             } else {
+--- a/tools/refv/src/stack.rs
++++ b/tools/refv/src/stack.rs
+@@ -62,6 +62,13 @@
+ /// §6.5: `B`, then the group `G(g_batch)`, `D(32)`: tree map (the ground draw is `f₀`), sponge map, then `λ₀`.
+ pub fn maps(ch: &mut VChain, sh: &Shape) -> Res<Maps> {
+     ch.phase(Part::Batch);
++    if sh.magic == fs6::schedule::MAGIC_B && fs6::params::B_FROB6 {
++        // R13 diagnostic. Ring maps have already been discharged by the
++        // Frobenius bus. The batch scalar follows the last bus draw directly.
++        let lambda0 = ch.group_t(sh.grind_batch, crate::chain::pb_t(sh, fs6::params::PbGroup::Batch), 1)?[0];
++        let zero = vec![E::new(0, 0); 8];
++        return Ok(Maps { tree_f: zero.clone(), tree_g: zero.clone(), sponge_f: zero.clone(), sponge_g: zero, lambda0 });
++    }
+     ch.bind()?;
+     let v = ch.group_t(sh.grind_batch, crate::chain::pb_t(sh, fs6::params::PbGroup::Batch), 33)?;
+     Ok(Maps {
+--- a/tools/refv/src/typed.rs
++++ b/tools/refv/src/typed.rs
+@@ -531,3 +531,55 @@
+         v.into_iter().map(|c| Box::new(move |_: &Maps| c) as Deferred).collect()
+     }
+ }
++
++/// Coefficients of the two relocated copies, grouped by stack bits 8..15.
++/// This form can be evaluated at any 22-dimensional point. In the direct
++/// terminal sum the middle selector is one-hot, while the same table is
++/// also usable at general extension-field test points.
++pub struct RegionBuckets {
++    parts: Vec<Vec<(usize, E)>>,
++}
++
++impl RegionBuckets {
++    pub fn new(circ: &Circuit, ry: &[E], moves: &[std::collections::HashMap<usize, usize>; 2]) -> Self {
++        use crate::arith::eq_table;
++        assert_eq!(ry.len(), 22);
++        let mut parts = vec![Vec::new(); 256];
++        let d2 = std::env::var_os("REFV_D2_OLD").is_none();
++        let (lo, hi) = (eq_table(&ry[..11]), eq_table(&ry[11..]));
++        for (copy, pages) in moves.iter().enumerate() {
++            for reg in circ.regs.iter().filter(|r| r.src.committed()) {
++                for i in 0..reg.len() {
++                    let word = reg.stack_idx(i);
++                    let dst = if reg.src == Src::Com {
++                        assert!((3 << 20..4 << 20).contains(&word));
++                        let u = word - (3 << 20);
++                        pages.get(&(u >> 6)).filter(|&&page| page < 43008).map(|&page| 64 * page + u % 64)
++                    } else {
++                        d2_vb(copy, word, d2)
++                    };
++                    if let Some(index) = dst {
++                        let y = reg.base + i + (copy << 21);
++                        let coeff = lo[y & 2047] * hi[y >> 11];
++                        parts[(index >> 8) & 255].push((index, coeff));
++                    }
++                }
++            }
++        }
++        Self { parts }
++    }
++
++    pub fn weight(&self, x: &[E]) -> E {
++        use crate::arith::eq_table;
++        assert_eq!(x.len(), 22);
++        let (lo, mid, hi) = (eq_table(&x[..8]), eq_table(&x[8..16]), eq_table(&x[16..]));
++        let mut sum = E::new(0, 0);
++        for (rows, m) in self.parts.iter().zip(mid) {
++            if m != E::new(0, 0) {
++                let value = E::sum(rows.iter().map(|&(i, a)| a * lo[i & 255] * hi[i >> 16]));
++                sum += m * value;
++            }
++        }
++        sum
++    }
++}
+--- a/tools/refv/src/whir.rs
++++ b/tools/refv/src/whir.rs
+@@ -27,6 +27,7 @@
+ 
+ /// Verify `Σ_b basis(b)·q(b) = target` against `cap0`, the committed stack `q` (`M` variables, slot bits high).
+ pub fn verify(ch: &mut VChain, sh: &Shape, target: E, cap0: Vec<Digest>, basis: &dyn Fn(&[E]) -> E) -> Res<Trail> {
++    let _domain = verifier::subdomain::enter(sh.magic == fs6::schedule::MAGIC_B && sh.lanes == 43);
+     let n_levels = sh.levels.len();
+     let mut claim = target;
+     let mut alphas: Vec<E> = Vec::new();
+@@ -63,7 +64,7 @@
+             // fold coefficient is 1 (`fold_row` keeps odd lanes with coefficient 1), so it is the one value that
+             // makes the final check hold: `P(x) + fold(leaf with lane 15 = 0)`, then hashed with the leaf
+             let recover = |p: usize, leaf: &mut Vec<u8>| -> Res<()> {
+-                let x = K(p as u64);
++                let x = K(verifier::subdomain::point(p as u64));
+                 leaf.extend_from_slice(&[0u8; 16]);
+                 let v0 = fold_row(lanes_e(leaf), x, &rounds);
+                 let last = novel_eval(&folded, &sub.at(x)) + v0;
+@@ -75,7 +76,7 @@
+             };
+             let leaves = opened(ch, i, l, &cap, &pos, Some(&recover))?;
+             for (&p, leaf) in pos.iter().zip(leaves) {
+-                let x = K(p as u64);
++                let x = K(verifier::subdomain::point(p as u64));
+                 let v = fold_row(lanes_of(&leaf), x, &rounds);
+                 require(v == novel_eval(&folded, &sub.at(x)), Reject::FinalQuery)?;
+             }
+@@ -90,6 +91,25 @@
+                 tail.push(r);
+             }
+             // Each glued claim at the terminal point: the alphas drawn after it, then the tail (`L:whir.rs:281`).
++            // Direct terminal evaluation: no further random folds.
++            if sh.magic == fs6::schedule::MAGIC_B && sh.tail_rounds == 0 && sh.lanes == 43 {
++                let mut total = E::new(0,0);
++                for (i, &v) in folded[..1 << mu].iter().enumerate() {
++                    let mut point = alphas.clone();
++                    point.extend((0..mu).map(|j| E::new(((i >> j)&1) as u64, 0)));
++                    let f0 = sh.levels[0].fold;
++                    let coords = [&point[f0..], &point[..f0]].concat();
++                    let mut w = basis(&coords);
++                    for g in &glued {
++                        w += g.scalar * (g.weight_at)(&point[g.fold_start..]);
++                    }
++                    total += w * v;
++                }
++                require(claim == total, Reject::Terminal)?;
++                trail.alphas = alphas;
++                trail.claim_end = claim;
++                return Ok(trail);
++            }
+             let point = [&alphas[..], &tail].concat();
+             let f0 = sh.levels[0].fold;
+             let coords = [&point[f0..], &point[..f0]].concat();
+@@ -148,7 +168,7 @@
+         let mut batched = E::new(0, 0);
+         let leaves = opened(ch, i, l, &cap, &pos, None)?;
+         for ((&p, &w), leaf) in pos.iter().zip(&qw).zip(leaves) {
+-            let x = K(p as u64);
++            let x = K(verifier::subdomain::point(p as u64));
+             let what = sub.at(x);
+             let correction = novel_eval(&high, &what) * what[mu];
+             batched += w * (fold_row(lanes_of(&leaf), x, &rounds) + correction);
+@@ -163,7 +183,11 @@
+             glued.push(Glued { scalar: qscale, fold_start: alphas.len(), weight_at: Box::new(move |x| eq_eval(&z2, x)) });
+             qscale = qscale * lambda;
+         }
+-        claim += qscale * batched;
++        let increment = qscale * batched;
++        if two && sh.magic == fs6::schedule::MAGIC_B && sh.lanes == 43 {
++            require(ch.read_e(1)?[0] == increment, Reject::FinalQuery)?;
++        }
++        claim += increment;
+         let queries: Vec<u64> = pos.iter().map(|&p| p as u64).collect();
+         glued.push(Glued {
+             scalar: qscale,
