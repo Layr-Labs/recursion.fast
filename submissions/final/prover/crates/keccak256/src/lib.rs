@@ -88,10 +88,28 @@ pub const PI: [usize; STATE_LANES] = {
 /// The padding's last bit as it sits in lane 16, the rate's last lane.
 pub const END_BIT: u64 = (PAD_LAST as u64) << 56;
 
+/// Tag-0 label trim width `k` (`Multiproof.TruncatedMerkle.trimBits`, the one constant): a trimmed child of a
+/// 64-byte node query has the low `k` bits of its little-endian word 3 (the low bits of byte 24) cleared.
+/// `k = 4`: 252-bit labels (logCap `2^120`).
+pub const TRIM_BITS: u32 = 4;
+const _: () = assert!(TRIM_BITS < 8, "the trim stays inside byte 24 and keeps a bit of it");
+/// Word 3's mask in a trimmed child (`Multiproof.TruncatedMerkle.wordLabel`).
+pub const TRIM_MASK_W3: u64 = !((1u64 << TRIM_BITS) - 1);
+/// Byte 24's mask in a trimmed child (`Multiproof.TruncatedMerkle.trimByte`).
+pub const TRIM_MASK_B24: u8 = TRIM_MASK_W3 as u8;
+
 mod lanes;
+pub use lanes::window::{WindowRows, hash_windows};
 pub mod positions;
 
-pub use lanes::{LANES, digest_halves_from, first_nonce, first_pow_nonce, hash_many, hash_many_from_state, hash_many_keyed, hash_nonces_from_state, keccak_f_many};
+pub use lanes::{
+    LANES, PowTemplate, TRIM_MASK_224, digest_halves_from, first_nonce, first_pow_nonce, for_each_pow_nonce, hash_many,
+    hash_many_from_state, hash_many_keyed, hash_many_keyed_const, hash_many_keyed_tagged0, hash_nonces_from_state,
+    POSITION_PAD, hash_position_rows, hash_terminal_live_rows, position_pad_state, hash_pairs_keyed_bip224, hash_pairs_keyed_trimmed,
+    keccak_f_many,
+};
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+pub use lanes::{permute8_tree_items, permute8_tree_nodes};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
 mod single_avx512;
@@ -399,6 +417,51 @@ mod tests {
             let top = u64::MAX - 3 * lanes - 1..u64::MAX;
             assert_eq!(top.clone().find(|&nonce| pass(nonce, 0xffff)), None);
             assert_eq!(first_nonce(&template, at, top, 2, 0xffff), None);
+        }
+    }
+
+    #[test]
+    fn aligned_pow_scan_preserves_hits_counts_and_stop_boundaries() {
+        use std::sync::atomic::AtomicU64;
+
+        for at in 0..16 {
+            let mut prefix = pattern(RATE + 8 * at);
+            let (block, rest) = prefix.split_at(RATE);
+            let mut absorbed = [0; STATE_LANES];
+            for (lane, word) in absorbed.iter_mut().zip(block.as_chunks::<8>().0) {
+                *lane = u64::from_le_bytes(*word);
+            }
+            keccak_f(&mut absorbed);
+            let template = PowTemplate::new(&absorbed, rest);
+
+            let range = u64::MAX - 137..u64::MAX;
+            let prefix_len = prefix.len();
+            let mask = 0x3f;
+            let expected: Vec<_> = range
+                .clone()
+                .filter_map(|nonce| {
+                    prefix.extend_from_slice(&nonce.to_le_bytes());
+                    let digest = hash(&prefix);
+                    prefix.truncate(prefix_len);
+                    let lane = u64::from_le_bytes(digest[16..24].try_into().unwrap());
+                    (lane & mask == 0).then_some((nonce, digest))
+                })
+                .collect();
+            let mut got = Vec::new();
+            let tested = template.for_each_until(range.clone(), mask, &AtomicU64::new(u64::MAX), |v, d| {
+                got.push((v, d));
+                false
+            });
+            assert_eq!(tested, 137);
+            assert_eq!(got, expected);
+
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(range.start + 1), |_, _| false);
+            assert_eq!(tested, (8 * LANES) as u64);
+            let tested = template.for_each_until(range.clone(), 0, &AtomicU64::new(u64::MAX), |v, _| {
+                v == range.start + (8 * LANES) as u64 + 1
+            });
+            let groups = (8 * LANES + 2).div_ceil(LANES);
+            assert_eq!(tested, (groups * LANES) as u64);
         }
     }
 }
