@@ -485,7 +485,7 @@ def mkLayI (Q : Program) (S : LSpec) (marks : List IMark) (auxCls : List (Option
     else if aCnt.getD c 0 > 0 then
       geo := geo.push (c, ⟨(axb.getD c none).getD 0, clog2 (aRows.getD c 0), cbase.getD (1 + c) 0,
         clog2 (aMaxW.getD c 0), aCnt.getD c 0⟩)
-  let lay : Lay := ⟨Q.nInK, Q.nInE, inp, [], blocks.toList, aux.toList, xsS.toList, vb oneId, ysS.toList, S.cst⟩
+  let lay : Lay := ⟨Q.nInK, Q.nInE, inp, [], blocks.toList, aux.toList, xsS.toList, vb oneId, ysS.toList, S.cst, []⟩
   return ⟨lay, geo.toList, wb, slotsP, comLog, loops⟩
 
 end Lvm6.LayI
