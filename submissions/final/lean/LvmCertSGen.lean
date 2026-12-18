@@ -53,11 +53,11 @@ them):
 | `hS` | `∀ vk, SSound VS E vk` | WP-14 (`LvmCertS`), WP-13a (`E = Ex`) |
 
 **`SSound VS E vk`**: a scheme `Sc` (WP-5 `Scheme`) and a knowledge certificate
-`K : KCert Sc (Rel (accV VS vk))` with a message format (`Fmt K`) and `εFS K ≤ 2^-128`, such that `VS` accepting an `'S'` proof on a
+`K : KCert Sc (Rel (accV VS vk))` with `εFS K ≤ 2^-128`, such that `VS` accepting an `'S'` proof on a
 log implies `Sc.V` accepting it (`KState.congrV`'s condition), and `E` equal to `Sc.Ex K.ext` on
 accepted `'S'` proofs over logs of potential below `1` (`μ K L < 1`: no bad entry, and the replayed
 history is outside doom and luck, `LvmCertSGood.final_good`), or else a witness of the relation
-(FR's search branch outside the domain). The proof is `KState.congr` on `kstate_of_kcert K F`, then `KState.mono` and
+(FR's search branch outside the domain). The proof is `KState.congr` on `kstate_of_kcert K`, then `KState.mono` and
 `KState.ks`.
 
 The current instance and its open obligations are in `LvmSubmissionS`.
@@ -98,7 +98,7 @@ end Facts
 /-- **The `S` branch's knowledge soundness** (see the module docstring). -/
 def SSound (VS : SProg) (E : Digest → Proof → Log → Option Wit) (vk : Digest) : Prop :=
   ∃ (Sc : Lvm.FS.Scheme) (K : Lvm.FS.KCert Sc (Rel (accV VS vk))),
-    Nonempty (Lvm.FS.Scheme.Fmt K) ∧ Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧
+    Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧
     (∀ L c π, isS π = true → (VS vk c π).runLog L = some true → (Sc.V c π).runLog L = some true) ∧
     (∀ L c π, isS π = true → L.length ≤ logCap → Lvm.FS.Scheme.μ K L < 1 →
       (Sc.V c π).runLog L = some true →
@@ -110,11 +110,10 @@ theorem ks_subWith (VS : SProg) (E : Digest → Proof → Log → Option Wit) (e
     (hEW : ∀ c π L, isS π = false → E c π L = decode π) (vk : Digest) (hS : SSound VS E vk) :
     KS (Rel ((subWith VS E ext).acc vk)) ((subWith VS E ext).V vk) (subWith VS E ext).E
       (subWith VS E ext).ε (subWith VS E ext).qV := by
-  obtain ⟨Sc, K, ⟨F⟩, hε, hV, hE⟩ := hS
+  obtain ⟨Sc, K, hε, hV, hE⟩ := hS
   rw [subWith_acc, subWith_ε]
-  have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K F) (V' := Vwith VS vk) (E' := E) (by
+  have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K) (V' := Vwith VS vk) (E' := E) (by
     intro L c π hl hμ hacc
-    replace hμ := (Lvm.FS.Scheme.muC_lt_one hμ).2
     cases h : isS π
     · left
       obtain ⟨w, hw, hR⟩ := V_W_runLog VS vk c π h hacc
@@ -123,7 +122,7 @@ theorem ks_subWith (VS : SProg) (E : Digest → Proof → Log → Option Wit) (e
       have hv := hV L c π h hacc
       rcases hE L c π h hl hμ hv with hw | he
       · exact .inl hw
-      · exact .inr ⟨hv, he⟩)).mono (max_le hε F.εCap_le)
+      · exact .inr ⟨hv, he⟩)).mono hε
   exact k.ks fun H c π => V_queries_le VS H (hq H) vk c π
 
 /-- **The contract's `Certificate`** of `subWith VS E ext` from the five obligations. -/
