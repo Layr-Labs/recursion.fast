@@ -3,10 +3,10 @@
   `claim.json` by `harness/render-challenge.py`) for lvm6. Everything except `submission`,
   `certified` and the check `declared_eq` is the rendered stub, copied verbatim.
 
-  The entry uses the three-level P17 proof with layer-major Merkle openings.
+  The entry uses the three-level H(0) proof (shape `P17H`, layout `layoutH`) with layer-major Merkle openings.
 -/
 import RecursionFast.Contract
-import SmallCapsCertificate
+import SmallCapsEmitH
 
 namespace RecursionFast.Challenge
 open RecursionFast
@@ -20,8 +20,8 @@ noncomputable def declared : Declared where
   qV := 16384
   fuel t := 140737488355328 + 8192 * t
 
-/-- The submission: `Multiproof.SmallCaps.submissionLayered`. -/
-def submission : Submission := Multiproof.SmallCaps.submissionLayered
+/-- The submission: `Multiproof.SmallCaps.submissionShipH` at the H(0) extractor IR `irH`. -/
+def submission : Submission := Multiproof.SmallCaps.submissionShipH Multiproof.SmallCaps.irH
 
 /-- The rendered claim is `Lvm6.declared6`. -/
 theorem declared_eq : declared = Lvm6.declared6 := rfl
@@ -29,6 +29,6 @@ theorem declared_eq : declared = Lvm6.declared6 := rfl
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
 theorem certified : CertificateR declared submission := by
   rw [declared_eq]
-  exact Multiproof.SmallCaps.layeredCertified
+  exact Multiproof.SmallCaps.shipCertifiedH_irH
 
 end RecursionFast.Challenge

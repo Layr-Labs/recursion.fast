@@ -1,4 +1,3 @@
-import Lvm6VGuard6
 import Lvm6VM2F
 import Lvm6VPhiE8
 
@@ -7,7 +6,6 @@ set_option autoImplicit false
 namespace Lvm6.Cert
 
 open RecursionFast Lvm.T LeanVM.Parameters
-open Lvm6.V (TyBase6 staticOk6 inst6)
 
 /-- **The verifier's shape at `P17`**, a top-level constant. -/
 def shV6 : V.VShape := toV P17
@@ -64,16 +62,5 @@ def pwOfW (pb : ℕ) (a : Array UInt8) (y : ℕ) : Lvm.FK := Lvm.QSig.w64 (le8W 
 theorem pwOfW_eq (Ti : Ty.TInst6) (a : Array UInt8) : pwOfW (QD.pubBase Ti) a = pwOfA Ti a := by
   funext y
   simp only [pwOfW, pwOfA, le8W_eq]
-
-/-- **`inst6` with the public words off an array** (the header's bytes built once per instance; VS1: in machine
-words, the base `QD.pubBase` once per instance). -/
-def inst6F (B : TyBase6) (h : staticOk6 B = true) (x : Hdr) : Ty.TyInst6 :=
-  let pb := QD.pubBase B.Ti
-  { inst6 B h x with pw := pwOfW pb (Lvm6.hdrBytes x).toArray }
-
-theorem inst6F_eq (B : TyBase6) (h : staticOk6 B = true) : inst6F B h = inst6 B h := by
-  funext x
-  simp only [inst6F, pwOfW_eq, pwOfA_toArray]
-  rfl
 
 end Lvm6.Cert
