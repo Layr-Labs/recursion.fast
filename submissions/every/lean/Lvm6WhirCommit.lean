@@ -157,12 +157,12 @@ end Runs
 /-! ## The run of §6.1 -/
 
 theorem commit6_run {ht wd : ℕ} {l : List Ev} {c₀ : StackClaim6}
-    (h : (VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 23 >>= fun z ↦
+    (h : (VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 21 >>= fun z ↦
       e2Read >>= fun y ↦ (pure (fun pt ↦ eqPt z pt, y) : VerifierProgram StackClaim6)).after l =
       some (.ret c₀)) :
     ∃ (W : Word) (b x c : E) (cs : List E) (y : E),
       l = [Ev.commit ht wd W, Ev.sample b, Ev.read x, Ev.sample c] ++
-      (cs.map Ev.sample ++ [Ev.read y]) ∧ cs.length = 23 ∧
+      (cs.map Ev.sample ++ [Ev.read y]) ∧ cs.length = 21 ∧
       c₀ = (fun pt ↦ eqPt (e2OfE c :: cs.map e2OfE) pt, e2OfE y) := by
   obtain ⟨_, l₁, r₁, rfl, h1, hA⟩ := after_bind_ret h
   obtain ⟨W, rfl⟩ := readCommitment_run h1
@@ -177,7 +177,7 @@ theorem commit6_run {ht wd : ℕ} {l : List Ev} {c₀ : StackClaim6}
   exact (by simpa using hc.symm :
     ((fun pt ↦ eqPt (e2OfE c :: cs.map e2OfE) pt, e2OfE y') : StackClaim6) = c₀).symm
 
-theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : cs.length = 23) :
+theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : cs.length = 21) :
     claim0 ([Ev.commit ht wd W, Ev.sample b, Ev.read x, Ev.sample c] ++
       (cs.map Ev.sample ++ [Ev.read y])) =
       (fun pt ↦ eqPt (e2OfE c :: cs.map e2OfE) pt, e2OfE y) ∧
@@ -189,13 +189,13 @@ theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : c
   unfold claim0 oodZ oodY
   rw [hf]
   have hz : ((([Ev.commit ht wd W, Ev.sample b, Ev.read x, Ev.sample c] ++
-      (cs.map Ev.sample ++ [Ev.read y])).drop 3).take 24).map evVal = e2OfE c :: cs.map e2OfE := by
+      (cs.map Ev.sample ++ [Ev.read y])).drop 3).take 22).map evVal = e2OfE c :: cs.map e2OfE := by
     simp only [List.cons_append, List.drop_succ_cons, List.drop_zero, List.nil_append]
     rw [List.take_succ_cons, List.take_append_of_le_length (by simp [hcs]),
       List.take_of_length_le (by simp [hcs])]
     simp [evVal, Function.comp_def]
   have hy : (([Ev.commit ht wd W, Ev.sample b, Ev.read x, Ev.sample c] ++
-      (cs.map Ev.sample ++ [Ev.read y]))[0 + 27]?.map evVal).getD 0 = e2OfE y := by
+      (cs.map Ev.sample ++ [Ev.read y]))[0 + 25]?.map evVal).getD 0 = e2OfE y := by
     rw [List.getElem?_append_right (by simp), List.getElem?_append_right (by simp [hcs])]
     simp [hcs, evVal]
   rw [hz, hy]
@@ -204,21 +204,21 @@ theorem claim0_run {ht wd : ℕ} (W : Word) (b x c y : E) (cs : List E) (hcs : c
 
 /-- The level-0 ball of a list of commitments. -/
 noncomputable def ballC (cs : List (ℕ × ℕ × Word)) : Set Stack :=
-  decD '' ↑(tupleList (domE 21 (by norm_num)) (wordE true 0 (0 + 6) 21 cs) (750014 - 6)
-    (2 ^ 18 - 1 + 6))
+  decD '' ↑(tupleList (domE 21 (by norm_num)) (wordE true 0 (0 + 5) 21 cs) (532601 - 5)
+    (2 ^ 17 - 1 + 5))
 
 theorem ballD_ballC (h : List Ev) : ballD h = ballC (commits h) := ballD_eq h
 
-/-- A weight's value on a stack (the left side of `Holds 24`). -/
+/-- A weight's value on a stack (the left side of `Holds 22`). -/
 noncomputable def evalS (w : List E2 → E2) (q : Stack) : E2 :=
-  ∑ x : Fin (2 ^ 24), w (boolPt 24 x) * algebraMap K E2 (q x)
+  ∑ x : Fin (2 ^ 22), w (boolPt 22 x) * algebraMap K E2 (q x)
 
 /-- No two distinct ball members have the same value under `w`. -/
 def GoodW (w : List E2 → E2) (cs : List (ℕ × ℕ × Word)) : Prop :=
   ∀ q ∈ ballC cs, ∀ q' ∈ ballC cs, q ≠ q' → evalS w q ≠ evalS w q'
 
 /-- A stack's cube table. -/
-noncomputable def tabQ (q : Stack) : (Fin 24 → Bool) → E2 := fun b ↦ algebraMap K E2 (q (bitsToNat b))
+noncomputable def tabQ (q : Stack) : (Fin 22 → Bool) → E2 := fun b ↦ algebraMap K E2 (q (bitsToNat b))
 
 theorem eqPt_ofFn {n : ℕ} (u v : Fin n → E2) :
     eqPt (List.ofFn u) (List.ofFn v) = ∏ i, (u i * v i + (1 + u i) * (1 + v i)) := by
@@ -227,15 +227,15 @@ theorem eqPt_ofFn {n : ℕ} (u v : Fin n → E2) :
     List.ext_getElem (by simp) fun i h1 h2 ↦ by simp
   rw [eqPt, this, List.prod_ofFn]
 
-theorem boolPt_bits (b : Fin 24 → Bool) :
-    boolPt 24 (bitsToNat b) = List.ofFn fun i : Fin 24 ↦ if b i then (1 : E2) else 0 := by
+theorem boolPt_bits (b : Fin 22 → Bool) :
+    boolPt 22 (bitsToNat b) = List.ofFn fun i : Fin 22 ↦ if b i then (1 : E2) else 0 := by
   rw [boolPt_eq]
   exact List.ofFn_inj.mpr (funext fun i ↦ by rw [testBit_bitsToNat])
 
-theorem evalS_eq_mle (u : Fin 24 → E2) (q : Stack) :
+theorem evalS_eq_mle (u : Fin 22 → E2) (q : Stack) :
     evalS (fun pt ↦ eqPt (List.ofFn u) pt) q = mleEval u (tabQ q) := by
   unfold evalS
-  rw [← (bitsEquiv 24).sum_comp]
+  rw [← (bitsEquiv 22).sum_comp]
   simp only [mleEval, mlePoly, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_mul,
     MvPolynomial.eval_C, map_prod]
   refine Finset.sum_congr rfl fun b _ ↦ ?_
@@ -249,16 +249,16 @@ theorem evalS_eq_mle (u : Fin 24 → E2) (q : Stack) :
       map_sub, MvPolynomial.eval_X, map_one]
     rw [CharTwo.sub_eq_add]
 
-theorem decD_periodic (U : Tup E2 (0 + 6)) (x : ℕ) :
-    decD U x = decD U (bitsToNat fun i : Fin 24 ↦ x.testBit i) := by
-  have e1 : (fun i : Fin (0 + 6) ↦ (bitsToNat fun i : Fin 24 ↦ x.testBit i).testBit (18 + i)) =
-      fun i : Fin (0 + 6) ↦ x.testBit (18 + i) := funext fun i ↦
-    testBit_bitsToNat (fun i : Fin 24 ↦ x.testBit i) (Fin.natAdd 18 i)
-  have e2 : (fun i : Fin 18 ↦ (bitsToNat fun i : Fin 24 ↦ x.testBit i).testBit i) =
-      fun i : Fin 18 ↦ x.testBit i := funext fun i ↦
-    testBit_bitsToNat (fun i : Fin 24 ↦ x.testBit i) (Fin.castAdd 6 i)
-  show _ = (lowMsgF 18 (U fun i ↦ (bitsToNat fun i : Fin 24 ↦ x.testBit i).testBit (18 + i))
-    fun i ↦ (bitsToNat fun i : Fin 24 ↦ x.testBit i).testBit i).re
+theorem decD_periodic (U : Tup E2 (0 + 5)) (x : ℕ) :
+    decD U x = decD U (bitsToNat fun i : Fin 22 ↦ x.testBit i) := by
+  have e1 : (fun i : Fin (0 + 5) ↦ (bitsToNat fun i : Fin 22 ↦ x.testBit i).testBit (17 + i)) =
+      fun i : Fin (0 + 5) ↦ x.testBit (17 + i) := funext fun i ↦
+    testBit_bitsToNat (fun i : Fin 22 ↦ x.testBit i) (Fin.natAdd 17 i)
+  have e2 : (fun i : Fin 17 ↦ (bitsToNat fun i : Fin 22 ↦ x.testBit i).testBit i) =
+      fun i : Fin 17 ↦ x.testBit i := funext fun i ↦
+    testBit_bitsToNat (fun i : Fin 22 ↦ x.testBit i) (Fin.castAdd 5 i)
+  show _ = (lowMsgF 17 (U fun i ↦ (bitsToNat fun i : Fin 22 ↦ x.testBit i).testBit (17 + i))
+    fun i ↦ (bitsToNat fun i : Fin 22 ↦ x.testBit i).testBit i).re
   rw [e1, e2]
   rfl
 
@@ -275,7 +275,7 @@ theorem tabQ_ne {cs : List (ℕ × ℕ × Word)} {q q' : Stack} (hq : q ∈ ball
 theorem ballC_finite (cs : List (ℕ × ℕ × Word)) : (ballC cs).Finite :=
   Set.Finite.image _ (Finset.finite_toSet _)
 
-theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 80 := by
+theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset.card ≤ 95 := by
   rw [← Set.ncard_eq_toFinset_card _ (ballC_finite cs)]
   have := ballD_card ([Ev.commit 0 0 fun _ ↦ []] ++ [])
   unfold ballC
@@ -285,14 +285,14 @@ theorem ballC_card (cs : List (ℕ × ℕ × Word)) : (ballC_finite cs).toFinset
   decide +kernel
 
 open Classical in
-/-- **The pin's bad points**: at most `C(80, 2)·24·|E2|^23`. -/
+/-- **The pin's bad points**: at most `C(95, 2)·22·|E2|^21`. -/
 theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
-    (univ.filter fun u : Fin 24 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs).card ≤
-      Nat.choose 80 2 * 24 * Fintype.card E2 ^ 23 := by
+    (univ.filter fun u : Fin 22 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs).card ≤
+      Nat.choose 95 2 * 22 * Fintype.card E2 ^ 21 := by
   set B := (ballC_finite cs).toFinset
-  let bad : Finset Stack → Finset (Fin 24 → E2) := fun s ↦
+  let bad : Finset Stack → Finset (Fin 22 → E2) := fun s ↦
     univ.filter fun u ↦ ∃ q ∈ s, ∃ q' ∈ s, q ≠ q' ∧ mleEval u (tabQ q) = mleEval u (tabQ q')
-  have hsub : (univ.filter fun u : Fin 24 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs) ⊆
+  have hsub : (univ.filter fun u : Fin 22 → E2 ↦ ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs) ⊆
       (B.powersetCard 2).biUnion bad := by
     intro u hu
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodW, not_forall, not_not,
@@ -306,7 +306,7 @@ theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     · simp only [bad, Finset.mem_filter, Finset.mem_univ, true_and]
       refine ⟨q, by simp, q', by simp, hne, ?_⟩
       rwa [evalS_eq_mle, evalS_eq_mle] at he
-  have hbad : ∀ s ∈ B.powersetCard 2, (bad s).card ≤ 24 * Fintype.card E2 ^ 23 := by
+  have hbad : ∀ s ∈ B.powersetCard 2, (bad s).card ≤ 22 * Fintype.card E2 ^ 21 := by
     intro s hs
     obtain ⟨hsB, hs2⟩ := Finset.mem_powersetCard.mp hs
     obtain ⟨q, q', hne, rfl⟩ := Finset.card_eq_two.mp hs2
@@ -324,18 +324,18 @@ theorem card_collide_le (cs : List (ℕ × ℕ × Word)) :
     · exact absurd rfl hab
   calc _ ≤ ((B.powersetCard 2).biUnion bad).card := Finset.card_le_card hsub
     _ ≤ ∑ s ∈ B.powersetCard 2, (bad s).card := Finset.card_biUnion_le
-    _ ≤ ∑ _s ∈ B.powersetCard 2, 24 * Fintype.card E2 ^ 23 := Finset.sum_le_sum hbad
-    _ = B.card.choose 2 * (24 * Fintype.card E2 ^ 23) := by
+    _ ≤ ∑ _s ∈ B.powersetCard 2, 22 * Fintype.card E2 ^ 21 := Finset.sum_le_sum hbad
+    _ = B.card.choose 2 * (22 * Fintype.card E2 ^ 21) := by
         rw [Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
-    _ ≤ Nat.choose 80 2 * (24 * Fintype.card E2 ^ 23) :=
+    _ ≤ Nat.choose 95 2 * (22 * Fintype.card E2 ^ 21) :=
         Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 (ballC_card cs))
     _ = _ := by ring
 
 /-- The OOD group's escape at `P17`. -/
 noncomputable def eOod0 : ℝ≥0∞ :=
-  (2 : ℝ≥0∞)⁻¹ ^ 17 * ((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
+  (2 : ℝ≥0∞)⁻¹ ^ 17 * ((Nat.choose 95 2 * 22 : ℕ) : ℝ≥0∞) / (Fintype.card E2 : ℝ≥0∞)
 
-theorem eOod0_le : eOod0 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
+theorem eOod0_le : eOod0 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
   unfold eOod0
   rw [card_E2]
   apply adm_le
@@ -344,14 +344,14 @@ theorem eOod0_le : eOod0 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
 
 open Classical in
 theorem grpE_good_le (cs : List (ℕ × ℕ × Word)) :
-    grpE E2 17 23 (fun u ↦ ¬ (cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
+    grpE E2 17 21 (fun u ↦ ¬ (cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs)) ≤
       eOod0 ∨ cs.length ≠ 1 := by
   by_cases hl : cs.length = 1
   · left
     unfold grpE eOod0
     have hq : Fintype.card E2 ≠ 0 := Fintype.card_ne_zero
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 17 * (((Nat.choose 80 2 * 24 : ℕ) : ℝ≥0∞) *
-            (Fintype.card E2 : ℝ≥0∞) ^ 23) / (Fintype.card E2 : ℝ≥0∞) ^ (23 + 1) := by
+    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ 17 * (((Nat.choose 95 2 * 22 : ℕ) : ℝ≥0∞) *
+            (Fintype.card E2 : ℝ≥0∞) ^ 21) / (Fintype.card E2 : ℝ≥0∞) ^ (21 + 1) := by
           gcongr
           refine le_trans (Nat.cast_le.mpr (Finset.card_le_card (t := univ.filter fun u ↦
             ¬ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs) fun u hu ↦ ?_)) ?_
@@ -398,7 +398,7 @@ theorem ofFn_gv {n : ℕ} {z : List E2} (hz : z.length = n) : List.ofFn (gv (k :
 
 /-- The §6.1 program with `P17`'s OOD constants. -/
 noncomputable def commitPD (ht wd : ℕ) : VerifierProgram StackClaim6 :=
-  VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 23 >>= fun z ↦
+  VerifierProgram.readCommitment ht wd >>= fun _ ↦ e2Sep >>= fun _ ↦ grp6 17 21 >>= fun z ↦
     e2Read >>= fun y ↦ pure (fun pt ↦ eqPt z pt, y)
 
 noncomputable def cCommit (ht wd : ℕ) :
@@ -411,19 +411,19 @@ noncomputable def cSep : Spec e2Sep (fun h ↦ (commits h).length = 1)
     (fun _ h ↦ (commits h).length = 1) Lvm6.εI 0 0 :=
   chalE2.sepSpec (fun cs ↦ cs.length = 1) Lvm6.εI 0
 
-noncomputable def cGrp0 : Spec (grp6 17 23) (fun h ↦ (commits h).length = 1)
-    (fun z h ↦ ((commits h).length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn (gv (k := 24) z)) pt)
-      (commits h)) ∧ z.length = 24) Lvm6.εI 0 0 :=
-  ((chalE2.grpSpec 17 23 (by show 17 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
+noncomputable def cGrp0 : Spec (grp6 17 21) (fun h ↦ (commits h).length = 1)
+    (fun z h ↦ ((commits h).length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn (gv (k := 22) z)) pt)
+      (commits h)) ∧ z.length = 22) Lvm6.εI 0 0 :=
+  ((chalE2.grpSpec 17 21 (by show 17 ≤ 64; norm_num) (fun cs ↦ cs.length = 1)
       (fun u cs ↦ cs.length = 1 ∧ GoodW (fun pt ↦ eqPt (List.ofFn u) pt) cs) eOod0
       (eOod0_le.trans_lt εI_lt_one)
       (fun cs hl ↦ (grpE_good_le cs).resolve_right fun h ↦ h hl)).mono
-      (fun _ h ↦ h) (fun _ _ h ↦ h) eOod0_le le_rfl le_rfl).traceAnd (fun z _ ↦ z.length = 24)
+      (fun _ h ↦ h) (fun _ _ h ↦ h) eOod0_le le_rfl le_rfl).traceAnd (fun z _ ↦ z.length = 22)
     (fun _ _ _ _ _ ha ↦ by
       obtain ⟨x, c, cs, -, hl, rfl⟩ := grp6_run ha
       simp [hl])
 
-noncomputable def cGrp : Spec (grp6 17 23) (fun h ↦ (commits h).length = 1)
+noncomputable def cGrp : Spec (grp6 17 21) (fun h ↦ (commits h).length = 1)
     (fun z h ↦ (commits h).length = 1 ∧ GoodW (fun pt ↦ eqPt z pt) (commits h)) Lvm6.εI 0 0 :=
   cGrp0.mono (fun _ h ↦ h) (fun z h hp ↦ by
       obtain ⟨⟨hl, hg⟩, hz⟩ := hp
@@ -448,12 +448,12 @@ noncomputable def commitCore (ht wd : ℕ) :
     (Spec.ret (Post := CorePost) (fun pt ↦ eqPt z pt, y)).mono
       (fun _ hp ↦ ⟨hp.1, z, y, rfl, hp.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
-theorem holds_iff (c : StackClaim6) (q : Stack) : c.Holds 24 q ↔ evalS c.1 q = c.2 := Iff.rfl
+theorem holds_iff (c : StackClaim6) (q : Stack) : c.Holds 22 q ↔ evalS c.1 q = c.2 := Iff.rfl
 
 /-- **§6.1 at a keyed shape**: pinned, one commitment, claim 0 tied. -/
 noncomputable def commitSpecKey (ht wd : ℕ) :
     Spec (commitPD ht wd) (fun h ↦ h = [])
-      (fun c₀ h ↦ ID.pinned h ∧ (commits h).length = 1 ∧ ID.Tied 24 c₀ h) Lvm6.εI 0 0 :=
+      (fun c₀ h ↦ ID.pinned h ∧ (commits h).length = 1 ∧ ID.Tied 22 c₀ h) Lvm6.εI 0 0 :=
   ((commitCore ht wd).traceAnd (fun c₀ h ↦ c₀ = claim0 h ∧ HasOod h)
     (fun h₀ l c₀ hp _ ha ↦ by
       subst hp
@@ -490,7 +490,7 @@ noncomputable def commitSpecTriv (sh : Shape) :
 theorem commit6_key {sh : Shape} (hk : openKey sh = true) :
     commit6 sh = commitPD (sh.levs.getD 0 default).ht (sh.levs.getD 0 default).wd := by
   simp only [openKey, Bool.and_eq_true, decide_eq_true_eq] at hk
-  have hM : sh.M = 24 := by rw [hk.1.1.1.1.1.1]; rfl
+  have hM : sh.M = 22 := by rw [hk.1.1.1.1.1.1]; rfl
   have hg : (sh.lvl 0).gOod = 17 := by
     simp only [Shape.lvl, hk.1.1.1.1.2]
     rfl
