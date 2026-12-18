@@ -28,5 +28,7 @@ def configure_results:
 
 if any((.presentation, .tracks[]?.presentation); track_name != null) then
   (if has("presentation") then .presentation |= configure_results else . end) |
-  if (.tracks | type) == "array" then .tracks |= map(.presentation |= configure_results) else . end
+  if (.tracks | type) == "array" then
+    .tracks |= map(if has("presentation") then .presentation |= configure_results else . end)
+  else . end
 else error("Expected a Studio page document for recursion-fast/final-proof-size or recursion-fast/max-proof-size (or legacy final/every)") end
