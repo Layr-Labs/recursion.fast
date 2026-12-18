@@ -348,7 +348,7 @@ inputs are the cells', from `LinkOk6`, the header's magic (`ChildHdr6`), the str
 zero cell. -/
 theorem tyIn_hdr (Ti : Ty.TInst6) {M : Mem} {ws : List Word} {c : Digest}
     (hL : LinkOk6 P6 c (decode6 P6 ws)) (hm : (Lvm6.Q.hdrOf6 (decode6 P6 ws)).take 8 = Lvm6.Q.magic6)
-    (hs : ∀ j < 2 ^ Dep.lay6.m, M.k (Dep.lay6.sb + j) = QLink.laneK ws j) (hz : M.k Dep.zC = 0) :
+    (hs : ∀ j < 114, M.k (Dep.lay6.sb + j) = QLink.laneK ws j) (hz : M.k Dep.zC = 0) :
     TyIn M Ti (Lvm6.Node.hdrOf6 (reassemble6 P6 (decode6 P6 ws))) := by
   set H := Lvm6.Q.hdrOf6 (decode6 P6 ws) with hH
   have hlen : H.length = 824 := hdrOf6_length hL
@@ -362,7 +362,7 @@ theorem tyIn_hdr (Ti : Ty.TInst6) {M : Mem} {ws : List Word} {c : Digest}
       rw [P6_get1]
       simp only [seedLen, hdrLen, cdConsts_P17.1]
       omega
-    have hj : Dep.hdrW l < 2 ^ Dep.lay6.m := by
+    have hj : Dep.hdrW l < 114 := by
       simp only [Dep.hdrW, Dep.lay6]
       omega
     rw [show Dep.sbC + Dep.hdrW l = Dep.lay6.sb + Dep.hdrW l from rfl, hs _ hj, laneK_w64, hdrW_eq,

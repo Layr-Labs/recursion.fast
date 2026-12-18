@@ -267,9 +267,9 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         obtain ⟨e₀, he₀, hst₀⟩ := hst
         have hjj : j < j' := by
           by_contra hle
-          refine not_tgt_of_not_bad hb (i := j') (j := j) (by (clear * - hle; omega)) hgj' he₀ ?_
-          refine Or.inl ⟨by rw [size_toQ, List.length_append, Vector.length_toList]; (clear * -; omega),
-            by rw [size_toQ, List.length_append, Vector.length_toList]; exact hcap, ?_⟩
+          refine not_inWins_of_not_bad hb (i := j') (j := j) (by (clear * - hle; omega)) hgj' he₀ ?_
+          refine ⟨by rw [size_toQ, List.length_append, Vector.length_toList]; exact hcap, 0,
+            by rw [size_toQ, List.length_append, Vector.length_toList]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - buf; omega)), ?_⟩
           unfold win
           rw [qb_toQ, List.drop_zero, dg_toList_append]
           exact hst₀
@@ -340,7 +340,7 @@ theorem trun_accept (K : KCert S R) {L : Log} (hb : ¬ Bad L) (hS : sumT K L < 1
         rcases r with _ | ⟨rows, rest⟩
         · simp at hrun
         · simp only at hrun
-          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) ci ps body rest rows ho
+          have hrows := S.openAll_rows (nodup_snd_of_not_bad hb) (nodup_logical_of_not_bad hb) ci ps body rest rows ho
           have hans : answer h i ps = some rows := by
             unfold answer
             rw [hal, List.getElem?_map, hci, Option.map_some, Option.map_some, hrows]
@@ -401,8 +401,8 @@ theorem final_law (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ 
               rw [List.getElem?_eq_some_iff]; exact ⟨hj₁, by rw [hLj₁, ← he1]⟩
             have hrj : r < j₁ := by
               by_contra hle
-              refine not_tgt_of_not_bad hb (i := j₁) (j := r) (by (clear * - hle; omega)) hgj hgr ?_
-              refine Or.inl ⟨by rw [seedQ_size]; (clear * -; omega), by rw [seedQ_size]; exact hcap, ?_⟩
+              refine not_inWins_of_not_bad hb (i := j₁) (j := r) (by (clear * - hle; omega)) hgj hgr ?_
+              refine ⟨by rw [seedQ_size]; exact hcap, 0, by rw [seedQ_size]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - S x; omega)), ?_⟩
               unfold win seedQ
               rw [qb_toQ, List.drop_zero, dg_toList_append]
             have hN : S.IsNode L j₁ (S.seedNI x) := IsNode.seed x hrj hgr hgj hcap

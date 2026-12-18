@@ -23,6 +23,59 @@ Edits outside `src/` only:
 
 Not vendored: `lean_vm_core` (Route B has no VM) and `stable_prover/*`.
 
+## `inline-30` (2026-12-17): the inlined relation and thirty live columns in shape B
+
+On soispoke's `191f2501` (six checkpoints). Proof bytes of steps 1 to 15 keep their length; the relation they prove
+is the inlined one. The final proof's format changes (236-byte first-tree rows, 9,555-byte front).
+
+- `crates/r3typed/src/{circuit,qbin,witness}.rs`, `tools/run-local.py`: scaraven's `2f1c07d8` files, unchanged: the
+  witness runs on the base circuit (`wcircuit`), the proof on the relation circuit (`circuit`, read from
+  `$RF_SETUP/lvm6-qrel.bin`, which `prover setup` rebuilds from the delta in `qblob.s` and checks against its
+  Keccak-256); the inlined words are zeroed after the witness (`zero_inlined`).
+- `prover/src/setup.rs`: the relation-circuit step of `2f1c07d8` (`setup_rel`; a failure fails setup).
+  `prover/src/prove6.rs`, `prove_b.rs`: the witness/relation split at the two call sites.
+- `tools/qblob-asm.py`: `--rel RELQBIN` adds the relation circuit as a delta (`lvm6_qblob_reld`, its length, the
+  rebuilt length and Keccak-256), in this entry's `.ascii` form. Without `--rel` the build has no inline set, and
+  its proofs do not verify against this entry's Lean.
+- `qblob.s`: the base circuit is R13 in the donor's layout numbering (13,986,778 bytes; its id field is the
+  Keccak-256 of its payload), the relation circuit 12,128,029 bytes (Keccak-256 `74909b28…1c688188`), delta
+  2,100,113 bytes. `tools/inline/relq.py` at the entry root rebuilds the relation circuit from the inline set.
+- `prover/src/relocated_b.rs`: `MOVES` (752 and 754 moves) and `SHARE_CLASS` for the inlined layout, half-slots 35
+  and 36 empty. `crates/fs6/src/sub32_l0.rs`: `PB_L0_ZERO_MASK = 0x7F << 35`; the terminal transform keeps its 32
+  columns (two of them zero), so the level-0 kernels and the keyed leaf hash are unchanged.
+- `crates/keccak_gkr/src/unpacked.rs`, `crates/fs6/src/schedule.rs`, `prover/src/prove_b.rs`: quadratic position
+  rounds with pivots in sponge layers 1 to 3 (the compact front and `pi_len` subtract 528 bytes).
+- `crates/fs6/src/search.rs`: `tools/search/gen.py 236 55950 65 20000`.
+- The unit tests of `crates/fs6/src/kat.rs` that pin the level-0 wire row (`(44, 300)`) were stale in the seed and
+  still are; the runtime `prover kat` is the check that follows the masks.
+
+## `leaf2` (2026-12-17): two permutations for a terminal leaf
+
+On `inline-30`. The final proof's bytes keep their law (236-byte first-tree rows, the same search table); the
+first tree's leaf query and the stack's layout change, so its proofs verify against this entry's Lean only.
+
+- Layout: the bit planes are half-slot 32 (was 42); the result pages that `inline-30` put in half-slots 32 to 34
+  are in half-slots 22 to 24 (cells of the checkpoint states a six-checkpoint sponge does not have, as the
+  sub-slots 150 and 151 are). The zero half-slots are 33 to 42 and 19 to 21: thirteen, as before. This replaces
+  `inline-30`'s "half-slots 35 and 36 empty" and its mask.
+- `crates/keccak256/src/lanes.rs`: `TERMINAL_RAW_WORDS` (the transform's 32 columns are leaf words 10 to 22 and 24
+  to 42; words 21 and 22 are zero columns), `TERMINAL_PAD = 24`, `TERMINAL_LEAD = 10`. `hash_terminal_live_rows`
+  starts every leaf from the state after the block `key ‖ 0^104` (`position_pad_state`, once a call) and absorbs
+  two blocks: leaf words 10 to 26, then words 27 to 42 with the five-byte header in the block's last lane
+  (`x86::terminal_batch`; without AVX-512 a hasher cloned after the first block). `position_batch` loses its
+  zero-word branch. `hash_position_rows` takes the 24-byte prefix on its generic path.
+- `crates/fs6/src/merkle.rs`: `leaf_pad(0) = 24` (Lean `mchgLeafPad`). `oracle.rs`: the service form of a terminal
+  leaf query, 373 bytes: the prefix, the 43-word leaf, the header. `sub32_l0.rs`: `PB_L0_ZERO_MASK =
+  (0x3FF << 33) | (0x7 << 19)`, `PB_L0_PLANE_SLOT = 32`. `params.rs`: the payload bound restated on the new count
+  (48,340, unchanged). `kat.rs`: the leaf-hash test builds the new query and compares the AVX-512 path, the
+  service form and a plain Keccak on it.
+- `crates/r3core/src/open6.rs`: the zero-lane test and the out-of-domain mask follow `WIRE_ZERO_MASK`.
+- `prover/src/relocated_b.rs`: `PLANE`, `PAGE_HALVES = 22..25`, `zero_half`; `MOVES` and `SHARE_CLASS` regenerated
+  for the new targets (752 and 754 moves, 8,739 destinations of 8,831); the dev path `place` builds the logical
+  sponge block with `dup_stack`. `prove_b.rs`: the dev controls read the plane half-slot's constant.
+- `tools/refv` (the development verifier) is the seed's: neither `inline-30` nor this change updates it. The
+  unit tests of `crates/fs6/src/kat.rs` that pin constants of older fronts are stale as before.
+
 ## Edits to vendored `src/` (from R0, 2026-11-22)
 
 The table above held until R0; these crates' `src/` now differ from leanVM by the edits below only, each marked
@@ -74,7 +127,7 @@ Merkle, frozen params, schedule and KATs. Binary: `oracle.rs` re-exports `fs6::o
   `keccak256::hash_many_from_state`, 8-way on AVX-512; scalar fallback `LVM6_KECCAK=scalar` or `LANES = 1`; test
   `r5_tests`), `r3typed/src/circuit.rs` (`phi_q_many`: `Φ_Q` at the 44 line points in one pass, eight points per `F128x8`; test
   `tests/r5_phi.rs`) and `prove.rs` (§6.4a calls it; dev `LVM6_R5_LAPS`), and, dev only and NOT applied here (the driver is R3's):
-  `LVM6_STOP_AFTER=node.<phase>` in R5's copy of `prover/src/prove6.rs` (`/home/devops/scratch-lvm6/R5/src`, branch `r5`).
+  `LVM6_STOP_AFTER=node.<phase>` in R5's copy of `prover/src/prove6.rs` (a development copy, branch `r5`).
 - 2026-11-23 (R6, `docs/lvm6/stages/R6-perf.md`): proofs byte-identical (leaf `6b3fd130…`, node `4b61596d…`; 1/4/8
   threads; tiers v2/v4p/v4). No vendored leanVM `src/` file changed (`diff -r` against leanVM shows only the R0–R5
   hunks above). lvm6 files: `keccak_gkr/src/tree.rs` (§6.2): `Tree::new` permutes each level eight states at a time
@@ -87,7 +140,7 @@ Merkle, frozen params, schedule and KATs. Binary: `oracle.rs` re-exports `fs6::o
   folds and the zerocheck / product-sumcheck round sums eight pairs at a time in leanVM's `F128x8` (`even_odd`,
   `mul_unreduced`, one reduction per sum) on the AVX-512 + VPCLMULQDQ tier (`PACKED`), the scalar loops elsewhere.
   Dev knobs (`LVM6_R6_LAPS`, `LVM6_STOP_AFTER=tree.<sub>`/`sponge`/`typed`, `LVM6_R6_SKIP_TREE`,
-  `LVM6_R6_SKIP_LAYERS`) are in R6's copy only (`/home/devops/scratch-lvm6/R6/src`, branch `r6`), NOT applied here.
+  `LVM6_R6_SKIP_LAYERS`) are in R6's copy only (a development copy, branch `r6`), NOT applied here.
 - 2026-11-23 (R7, `docs/lvm6/stages/R7-int.md`): the deployed circuit `Q` (NODE3's exporter blob). No vendored leanVM
   `src/` file changed. Stub-`Q` proofs byte-identical (leaf `6b3fd130…`, node `4b61596d…`; `refv kat-full` on the stub
   leaf reproduces R1's `kat-full` byte for byte). lvm6 files: `r3typed/src/circuit.rs` (blob sections in any order:
@@ -970,3 +1023,261 @@ Measured with the final static binaries (`build-asm.sh --shape p17`, link `f5cdf
 link `3c79b4ee…`, 10 interleaved full6 `node` pairs (medians): leaf 0.4710 → 0.4685 s, P17S node 0.5545 → 0.5495 s,
 node §6.2 tree 0.2535 → 0.2510 s. Checked: full6 `node,pureb` leaf `63c1b602…`, second leaf `8a2ed3ca…`, shape-B node
 `436bd450…` on tiers v4 and v4p (`LVM_CPU`); full6 `node` P17S node `109b8d02…`; `prover kat` ok on v4 and v4p.
+
+## `l7-hplus` (2026-12-11, on submission `d1fe85b6-41d7-459e-87b3-300f8c42a5c0`'s tree): H+, a one-hot lookup in place of shape B's mini-bus
+
+The tree is d1fe85b6's (ArthurOstapenko; built on `c5a8311b-200a-4d60-8b9a-358a3e041196` and
+`6fb4cd8e-22d4-4087-b7c0-cc9155c1cc8e`) as published. Its sections above are as it shipped them. Onto it, H+, ours
+(Hotwire, Dao–Thaler–Wambsgans; the characteristic-2 mirror test of Wambsgans), is ported from our earlier,
+unsubmitted work on 6fb4cd8e's tree. Proofs change at step 16 only (shape B); P17S proofs are byte-identical to
+d1fe85b6's. The prover also carries submission `515e4937`'s (GumbiiDigital) speed-up, listed after H+'s edits. The
+H+ edits:
+
+- `fs6/src/params.rs`:
+  - `B_HOTWIRE` defaults to 1. The build-time variable `LVM6_B_HOTWIRE=0` rebuilds d1fe85b6's mini-bus, for
+    development only.
+  - The lookup's shape: `HOT_M = HOT_W = 12`, and `HOT_D = 4` chunks of `HOT_CHUNK = 3` bits. Its grinds are
+    `G_HOT_LINK/ALPHA/ROW` (`grind_for` of 13, 1 and 5).
+  - `mini_bus_counts`, `hot_counts` and `HOT_DELTA`: 1,424 B of body for the mini-bus's 3,992.
+  - `PB_DQ`, `PB_DB` and `PB_DS` (−2,311). `PB`'s `qs`/`pi_len` and the CompactB fronts follow (2,228; 102,696;
+    19,432; 17,641), so `PB_COMPACT_LEN` is 82,921.
+  - The ShortFront width table is generated (`short_front_widths`, with `short_front_width`'s rule). The rule
+    reproduces d1fe85b6's shipped `PB_COMPACT_FRONT_WIDTHS` exactly in the mini-bus build: query grinds 8 B,
+    next-level OOD grinds 4 B, L0's last fold grind 3 B, L1's 4 B, and the final level's last tail grind 3 B;
+    otherwise 1, 2 or 4 B by the grind. `pack_compact_front` iterates the generated table, and `unpack_compact`
+    expands it.
+  - The three pack assert messages name the constants instead of d1fe85b6's sizes.
+- `fs6/src/schedule.rs`:
+  - `front_words_b` (each front word's message or nonce) and `short_front_widths_b`.
+  - §6.4a (`typed_phases_b`) gains the link group `G(4), D(13), E(1)`, `ρ` in `γ`'s group (`D(1)`) and `M(r_j)`'s
+    `E(1)`.
+  - §6.4mb is the lookup's rows (`hot_rows_b`: `G(1), D(3)`, 12 rounds `R(4, 3)`, `E(32)`), in the mini-bus's place.
+- `fs6/src/kat.rs`: `shape_b_counts` checks both variants' qS, |π|, nonces and fronts against the schedule. In the
+  mini-bus build it also checks the generated table against d1fe85b6's table.
+- `r3mb/src/hot.rs` (new): the lookup (`HotLayout` from the mini-bus's tables, `HotWitness`, the pointer column's
+  writes, `prove_rows`). `r3mb/src/lib.rs`: `pub mod hot`.
+- `r3typed/src/prove.rs`: the index side, batched into the wiring sumcheck (`IndexTerm`, `HotIndex`, `HotOut`, the
+  `hot` argument of `prove_typed_b`). It was merged by hand onto d1fe85b6's relayout-free `prove_typed_b`.
+- `r3core/src/layout.rs`: `b::PTR_BASE = counts_base(0)` (`225·2^14`), with its alignment assert.
+- `prover/src/prove_b.rs`: builds the `HotWitness`, writes the pointers, makes the read and seed claims, and calls
+  `prove_rows` instead of the mini-bus. Under H+ the counts are not copied. `prover/src/kat.rs`: the shape-B line
+  names `hotwire`.
+- `tools/refv`: d1fe85b6's CompactB format (the short front expanded, 29-byte truncated siblings, level 0's 8
+  stripped zero bytes, the final level's recovered last lane, claims 42 and 45 at their block offsets) and the
+  lookup's verifier side (`hot.rs`, `typed.rs`, `full.rs`). d1fe85b6's own refv does not read CompactB. `kat-full`
+  drops shape B's relayout target and gains the lookup's.
+
+515e4937's prover speed-up (GumbiiDigital; d1fe85b6's entry with a faster prover). Its source diff against
+d1fe85b6's code, `e0219863..9a496dc0` (the head of its submission branch), is applied unchanged, without its
+regenerated `.s`. It shares no file with H+ and changes no proof byte:
+- `keccak_gkr/src/power.rs`: `rf_chi_quad`, a `global_asm!` of the new `keccak_gkr/src/chi_quad_x86.s` (the 25 × 64
+  chi quad with an explicit C ABI), compiled only with `avx512f + vpclmulqdq`, i.e. into tier v4; other tiers keep
+  the generic `quad_sums` path through `PowerField::chi_quad`.
+- `keccak_gkr/src/prover.rs`: calls `chi_quad`, and runs the middle scan in reverse order.
+- `keccak_gkr/src/tree.rs`, `keccak_gkr/src/witness.rs`: a direct variable-column `tree_prefix`.
+- `prover/src/prove6.rs`: the NTT twiddle tables are built before `ready`.
+- `prover/src/stream.rs`: `trim_inputs`/`drop_ro_ptes` run on a thread.
+
+Checked:
+- `cargo test -p fs6 --features p17`: 27 pass, 2 ignored, before and after 515e4937's speed-up.
+- `prover kat` gives 11/11 ok (shape B: hotwire 1, `qS` 2,228, nonces 264, CompactB |π| 82,921, fsLenOK), on the dev
+  build and on the static v4p binary.
+- The generated ShortFront table equals `ShortFrontBDef.frontWidths` (417 runs).
+- full6 `node,pureb` seeds 1 and 2 are byte-identical across the default build before and after 515e4937's
+  speed-up, the static binary (tiers v4p and v2) and an explicit `LVM6_B_HOTWIRE=1` build. Seed 1: leaf `4aae2f31…`, leaf2 `3862a51e…`, node `031cd991…`. Seed 2:
+  leaf `3862a51e…`, leaf2 `d9eeb753…`, node `b71dd261…`. `refv-full` accepts them all.
+- `refv kat-full` rejects all 50 tampers, with the same verdicts before and after 515e4937's speed-up.
+- The tiers were rebuilt with the runner's toolchain. `dispatch.s` and `qblob.s` are unchanged, and the link is
+  `c794a472…7e767d9d`. Tier v4, the only one with 515e4937's chi quad, cannot run on this host (`SIGILL`).
+
+## `l8` (2026-12-11, on `l7-hplus`): 228-bit shape-B labels (from 62d0a5bc) and cheaper conditional WHIR draws (from 081de799)
+
+Two published peer byte reductions, re-derived and ported onto `l7-hplus` (d1fe85b6's tree + H+ + 515e4937's prover).
+Proofs change at step 16 only (shape B); P17S proofs are byte-identical to `l7-hplus`'s. Both are build-time flags
+that default to 1; setting either to 0 rebuilds the corresponding `l7-hplus` bytes (development only).
+
+- **(a) `LVM6_B_LABEL228`**, the idea of submission `62d0a5bc` (weijiekoh), commit `d5d4d77a`:
+  - `fs6/src/merkle.rs`: `trim_digest` also clears the low nibble of byte 27, i.e. the low 28 bits of word 3
+    instead of 24; `node_query_trimmed` uses it. `pack228` writes each pruned sibling as a 228-bit label (bytes
+    0..24, the high nibble of byte 27, bytes 28..32; little-endian bit fields); `compact_batch_bytes` is
+    `ceil(228·sibs/8)`, so every opening batch starts on a byte.
+  - `fs6/src/oracle.rs`: the pair hashing uses `trim_digest`.
+  - `keccak256/src/{lib,lanes}.rs`: `TRIM_LABEL228` and the in-register trim mask `!0x0FFF_FFFF` with its tail images.
+  - `fs6/src/params.rs`: `B_LABEL228`, asserted equal to `keccak256::TRIM_LABEL228`.
+  - `fs6/src/merkle.rs` `open_compact` packs with `pack228`. `r3core/src/open6.rs` `compact_level_budget` moves
+    the cascade's reserves by the later levels' mean 228-bit saving: (39,097, 16,581) → (38,758, 16,436).
+  - `tools/refv`: `VChain::read_label228` (a bit cursor; batches re-aligned to a byte); `refv kat-codec` flips
+    targeted payload bits (a label byte, the byte-27 nibble, the label-1 boundary, the padding) and checks each
+    re-signed proof is rejected.
+- **(b) `LVM6_B_DRAWS`**, the idea of submission `081de799`:
+  - `fs6/src/params.rs`: `PB_LEVELS` levels 1 and 2 get lower agreement ends (288,744 → 277,432; 45,856 → 43,251),
+    query grinds 22 → 20 and 18 → 16, and OOD grinds 18 → 20 and 18 → 19. Every row passes the Lean entry's
+    `Params17B.whirOK` (kernel-checked, `Lvm6Params17B`).
+  - `r3core/src/open6.rs`: `compact_level_budget` uses priced optimal-stopping opening thresholds for the new
+    ladder (`T0`, `L1_T`; one table per label size). They come from `tools/l8-sim/tables.py`.
+- `tools/l8-sim/`: the sizing scripts behind the caps and thresholds, as development aids (see its README).
+- Payload cap 64,232 B (from 65,280), so `PB_COMPACT_LEN` is 81,873 (from 82,921). `qS` (2,228), the nonce count
+  (264), the raw `|π|` (102,696) and the fronts (logical 19,432, short 17,641) are unchanged.
+
+## `l9-proto` (2026-12-11, on `l8`; development prototype): C2's ladder and the CompactB front diet, both off by default
+
+Two build-time flags, default 0, so the default build is `l8`'s bytes (seed-1 node `35a7db9f…`). Notes:
+`notes/l9-proto.md` (research tree). No Lean change yet: a build with either flag is rejected by this entry's Lean.
+
+- **(C2) `LVM6_B_C2`** (needs `l8`'s three flags):
+  - `fs6/src/params.rs`: `PB_LEVELS` L0 `A_end` 2,129,678, query grind 21, OOD 20; L1 277,378; L2 16 queries,
+    `A_end` 38,645, fold grind 12, OOD 21, query grind 20; `grind_batch` 19; `PB_C2_DQ/DB` (qS 2,205, raw |π| 101,480);
+    `PB_COMPACT_PAYLOAD` 63,624 (the least cap whose expected step-16 grind stays within `l8`'s); `short_front_width`
+    gives 3 bytes to `10 < g ≤ 16` (L2's fold nonces): short front 17,646; |π16| 81,270.
+  - `r3core/src/open6.rs`: `T0_C2`, `L1_T_C2` (prices `2^[21,20,20]`, `tools/l8-sim/c2cap.py`).
+  - `tools/l8-sim`: `c2.py`, `c2b.py` (rows, margins, controls), `c2cap.py` (cap, tables), `pol2.py`, `wit2.py`, `sim2.rs`.
+- **(DIET) `LVM6_B_DIET`**: the CompactB wire front on a diet; the logical proof, the transcript and the trace are
+  unchanged.
+  - `fs6/src/diet.rs` (new): the word layout (`Const`: `HDR` words 0, 1, 2, 11–14 = magic, `b`, `n`, `vk`; `Derived`: ten
+    `E` scalars; `Nonce(w)`: `w = g + 22` bits for a §6.6 query grind, `g + 5` otherwise; `Data`), `pack`, `unpack`
+    (zero padding of the nonce stream required). Wire front = the data words ‖ the nonce stream: 17,368 B (C2: 17,370).
+  - `fs6/src/params.rs`: `pack_compact_front` / `unpack_compact(π, vk)` dispatch to it; `PB_DIET_FRONT`.
+  - `tools/refv`: `VChain::set_derived` / `settle` (a derived scalar is solved from its check and written into the
+    absorb buffer before the next query); settle points in `sponge.rs` (layer `t₀` ×3, `c_out`, input slice 0, link `in`)
+    and `typed.rs` (`abc₂`, `h₁(0)`, `h₂(0)`, `h₂[43]`); `full::expand`, `full::logical_of`, `vs::verify_pi_derived`;
+    `shape::for_pi` identifies the diet wire by its length; `kat-codec` flips the wire (and, with DIET, each derived
+    scalar, the nonce stream and H0's constants).
+- Not taken: C4's N (batching the `G(1)` groups) changes the transcript.
+
+## `l9` (2026-12-11, on `l8`): C2 by default
+
+The `l9-proto` section above describes the code. This entry turns on C2 (`LVM6_B_C2` now defaults to 1) and leaves
+the front diet off (`LVM6_B_DIET` stays 0). Shape B's seed-1 node is `dd594489…`, with |π16| 81,270 B. The P17S
+proofs are byte-identical to `l8`'s. Setting `LVM6_B_C2=0` rebuilds `l8`'s bytes.
+
+## `w44` (2026-12-12, on `l35`): shape B on 44 lanes
+
+Result pieces 0 and 7 of each copy lose their lanes; their referenced 1024-word blocks and both signature
+prefixes move into unreferenced blocks of pieces 2, 3, 12 and 14. Shape B commits 44 lanes (352-B L0 rows,
+still three Keccak permutations per keyed leaf), and |π16| is 78,382 B. The P17S proofs are byte-identical to
+`l35`'s. `LVM6_B_W44=0` rebuilds `l35`'s bytes.
+
+- `r3core/src/layout.rs` (`b`): `piece_lane`, `REL_SRC`, `REL_DST`, `rel_dst`, `com_pos` through the tables,
+  `SIG_LANE = 34·2^17 + 30·2^10`, `SIG_WINDOW = 2^11`, `stream_pos`; const checks (distinct targets, no trace
+  lane, below lane 44).
+- `fs6/src/params.rs`: `B_W44`, `PB_L0_WORDS` (lanes, L0 leaf bytes, `PB_C2_DB`, `PB_COMPACT_PAYLOAD` 63,672).
+- `r3core/src/open6.rs`: `T0_SWAP = T0_C2 − 36·(376 − 352)` (the L0 batch threshold keeps l31's statistics).
+- `prover/src/prove_b.rs`: whole pieces first, then the 98 moved blocks; `fill_w44` (signature placement and the
+  assignment's view of the stack); `check_views_b` under `LVM6_B_CHECK=1`.
+- `r3typed/src/prove.rs`: `split_b`, and `regions_b` cuts those pieces into `2^10`-word pieces (Lean `splitB`).
+- `keccak256/src/lanes.rs`: the keyed 352-byte specialization `<352, 44, 2, 14, 51>`.
+- `pcs/src/ntt/openings.rs`, `plan.rs`: `project_tile::<176>` (two groups of 11 vectors) and the seven-layer gathered
+  plan for 44 columns.
+- `tools/run-local.py`: passes `LVM6_B_CHECK` through.
+
+## `q35` (2026-12-12, on `w44`): 35 level-0 openings at query grind 24
+
+Shape B's level 0 opens 35 rows at query-position grind 24 instead of 36 at grind 21 (the least grind at which 35
+clear `Params17B.queryMsgOK`). One L0 opening and one position draw leave the schedule (`qS` 2,148, raw |π| 97,720),
+the L0 query nonce is 37 bits on the wire (the packed front stays 14,710 B), and the opening payload is re-priced
+at 62,880 B, so |π16| is 77,590 B. The P17S proofs are byte-identical to `w44`'s. `LVM6_B_Q35=0` rebuilds `w44`'s
+bytes.
+
+- `fs6/src/params.rs`: `B_Q35`; shape B's level 0 `level_f(23, 0, 352, 35, 6, 17, 6, 1_064_880, 10, 20, 24)`;
+  `PB_Q35_DQ = −25`, `PB_Q35_DB = −1,088`; `PB_COMPACT_PAYLOAD` 62,880.
+- `r3core/src/open6.rs`: `T0_Q35 = 29,591` and the 65-run `L1_T_Q35`, from `tools/l8-sim` (`sim2.rs` samples of
+  (23, 35), (22, 24), (21, 17); `pol2.py`/`tables.py` DP at prices `2^[24, 22, 20]`; held-out sample: 27.57 Mi
+  expected query hashes, no failures).
+
+## `w43` (2026-12-12, on `q35`): shape B on 43 lanes
+
+Result piece 1 of each child has no lane: its 649 referenced 64-word blocks move into unreferenced, aligned 64-word
+blocks of pieces 2–6 and 12 (outside w44's 1024-word hosts and the signature blocks), and piece 12 takes lane 33.
+Shape B commits 43 lanes (344-B L0 rows), so the raw proof is 97,440 B and |π16| 77,310 B. The P17S proofs are
+byte-identical to `q35`'s. `LVM6_B_W43=0` rebuilds `q35`'s bytes.
+
+- `fs6/src/params.rs`: `B_W43`, `PB_L0_WORDS` 43; `PB_COMPACT_PAYLOAD` 62,600 (q35's cap − 35 × 8).
+- `r3core/src/open6.rs`: `T0_Q35` 29,311 (the same policy; the level-1 table depends only on the remainder).
+- `r3core/src/layout.rs`: `piece_lane` (piece 1 none, piece 12 lane 33), `REL1`/`rel1_dst` (const-checked: 649
+  distinct hosts outside w44's host blocks and the signature blocks), `com_pos`.
+- `prover/src/prove_b.rs`: the 64-word block copies after w44's; `fill_w44` mirrors them into each child's
+  assignment and asserts that hosts and unplaced piece-1 blocks were zero.
+- `r3typed/src/prove.rs`: `regions_b`/`split_b` cut `com` piece 1 into 2^6-word pieces (Lean `VTwBReg.fineB`).
+- `pcs/src/ntt/openings.rs`: `project_tile::<172>` (v4: 11 + 10 vectors and four scalar columns); `plan.rs`: the
+  10-layer deep pass for 43 transforms. `r3typed/tests/w44_audit.rs`: the bound is `PB_L0_WORDS` lanes.
+
+## `rf6` (2026-12-16, on `94544ea6`): shape B's logarithmic Frobenius switch
+
+Final proof only; steps 1–15, the circuit, the commitments, the opening search and the Merkle code are untouched.
+Shape B sends no bit slices and draws no ring map. The sponge core's input claim (after its eight slot rounds) and the
+typed phase's plane claim are two bundles of 64 conjugate stack functionals (`bit_z = Tr(τ_z ·)`), merged by one
+challenge and halved six times, one scalar and one challenge a round (Lean `Lvm6FrobK`). `E(63) + E(16)` and the 16
+ring-map draws become `E(1) + 6 × E(1)` and seven one-bit groups: raw `|π|` 82,568 (83,664), `qS` 1,948 (1,958), six
+stack claims, compact front 11,698 B (12,846), largest compact proof 61,936 B (63,084).
+
+- `fs6/src/schedule.rs`: `sponge_core_b` without `E(63)`; `typed_phases_b` ends `E(1)` (`v_W`); `frob_bus_b`
+  (`[G(1)] ++ 6 × [E(1), G(1)]`) as part `6.4mb`; `ring_switch_b = [G(gRing)]` (no bind, no draws);
+  `part_position_b`.
+- `fs6/src/params.rs`: `B_FROB6`, `FROB_ROUNDS`, `FROB6_DELTA`, `PB_CLAIMS` 6 (`J₀`), batch threshold
+  3,904,391,880,338,997 (row `5·944`), `PB_WIRE_DIET_FRONT` 11,698. `fs6/src/kat.rs`: the literals. The wire table
+  (`diet.rs`) is generated as before; the last slot round's `G(2)` now leads the link's grind chain (7-bit field).
+- `r3core/src/frob.rs` (new): `tau64` (trace-dual basis, unit-tested by definition), `upsilon`, `conj_words`,
+  `fold_coefficients`, `fold_value`, `BitClaim`, `bus` (the transcript part) and its tests.
+- `r3core/src/claim.rs`: `Weight::RingCoef` (a ring-type weight with 64 given coefficients), `PClaim::joined`
+  (a further part of the previous claim: same power of `λ₀`), `lhs`, `batch_scales`, `claim_count`; `phi_tables`
+  moved here. `r3core/src/open6.rs`: the batch over `batch_scales`, `RingCoef` terms (pushed for a D2 claim like a
+  slice claim), §6.5 without bind or ring map.
+- `keccak_gkr/src/{open,unpacked,lib}.rs`: `UnpackedMode::frob6` (no slices sent), `Openings::input_end` (the bit
+  weights at the slot point and the value the rounds end on). `r3sponge/src/prove.rs`: `SpongeOut::input_bits`, no
+  slice claim at shape B.
+- `r3typed/src/prove.rs`: `TYB_PLANES`, the plane scalar `v_W`, `TypedOutB::v_w`, `TypedCheckB::w_sent`.
+- `prover/src/relocated_b.rs`: `plane_bits` (the plane claim as a bit claim on half-slot 42), `region_claim`.
+  `prover/src/prove_b.rs`: the bus after §6.4a, claims `[OOD, OOD', bundle (two parts), c_tot, link, region]`; under
+  `LVM6_B_CHECK`: the 64 conjugates by definition on the stack, the bundle identity, the bus re-read from the proof's
+  bytes and trace answers, word and `R_i` controls (`LVM6_B_TAMPER=frobR<i>` sends a wrong `R_i`).
+- `tools/refv`: `frob.rs` (the bus from the definition, an independent dual basis and fold), `typed.rs`
+  `verify_typed_b21`, `full.rs` `rest_b` (parts `sponge,typed,mb`), `main.rs` `front-items`; `front-spec` prints a
+  copy's source as a kept-data-word index (what Lean's `frontSpec` tag 2 means).
+
+## `rf7` (2026-12-16, on `d78d0f78`): shape B's typed sumchecks ride the sponge core's rounds
+
+Final proof only; steps 1–15, the circuit, the commitments, the Frobenius bus, the opening and the Merkle code are
+untouched. A sumcheck round message is linear in its claim, so two sumchecks that bind their variables to the same
+challenges can send the sum of their round polynomials and keep one combined claim. The typed phase's 42 rounds
+(21 of the zerocheck, 21 of the wiring) each find a round of the sponge core of at least their degree (Lean
+`Lvm6.KBB.layer1R`, `layer2R`, `spongeEndR`, `PhB.typedEndB`):
+
+| rider rounds | host rounds | combined message |
+| --- | --- | --- |
+| zerocheck 1–16, at `τ_i = p₁_i` (layer 0's instance challenges) | layer 1's sixteen instance rounds (equality mode at `p₁`) | two values (the normalised quadratics add) |
+| zerocheck 17–21, at five fresh `τ'_j` | layer 1's `(z, y)` rounds 1–5 (plain cubic) | three values (the rider's round times `1 + τ'_j + T`) |
+| wiring 1–4 | layer 1's `(z, y)` rounds 6–9 | three values |
+| wiring 5–13 | layer 2's nine `(z, y)` rounds | three values |
+| wiring 14–21 | the eight slot rounds (plain quadratic) | two values |
+
+A rider joins with a fresh one-bit group (`μ`, `ρ_w`, `ρ₂`, `ρ₃`); through layer 2's instance rounds the wiring's
+claim rides as a constant; a layer tail a rider crosses sends all five column values (`E(5)`: the host's end value
+is `chiSum5`, the rest of the combined end value is the rider's carry). `A, B, C` are sent after the zerocheck's last
+round, `w_fin` after the slot rounds, `v_W` (all of §6.4a now) after the link. Raw `|π|` 80,856 (82,568), `qS` 1,894
+(1,948), 156 ground groups (210), compact front 10,400 B (11,698), largest compact proof 60,638 B (61,936). The
+field work is the two round loops' as before, plus a few products a round.
+
+- `fs6/src/schedule.rs`: `sponge_core_ride_b` (the core's items with riders), `typed_phases_b = [E(1)]`.
+  `fs6/src/params.rs`: `B_RIDE7`, `RIDE_TAU`, `RIDE_W1`, `RIDE7_DELTA`, `PB_WIRE_DIET_FRONT` 10,400.
+  `fs6/src/diet.rs`: the copy rule of the zerocheck's round 0 is off (that message is a sum now); the grind chains
+  recompute themselves (`β₀, τ', μ`; `γ, ρ_w`; `β₁, ρ₂`; `β₂, ρ₃`; the link's 18). `fs6/src/kat.rs`: the literals,
+  `shape_b_parts` (dev).
+- `fiat_shamir_prover/src/lib.rs`: the trait `Rider` (a zerocheck in equality mode, then a plain quadratic
+  sumcheck, giving round coefficients on demand and taking the host's challenges).
+- `keccak_gkr/src/unpacked.rs`: `Ride` (the host: `start` draws `τ'`, `μ`; `eq_round`, `cubic_round`, `quad_round`
+  add the rider's round to the host's and keep the combined claim the verifier holds, asserting each round's sum;
+  `zc_end` sends `A, B, C` and draws `γ`, `ρ_w`; `tail` sends five values; `resume` draws `ρ₂`, `ρ₃`; `finish` sends
+  `w_fin`), `RideOut`, `bind` and `local_rounds_xy9` with an optional ride, `prove_unpacked_with` returning the
+  ride's end; `walk_core_ride` (dev: the core as its verifier walks it, from its scalars and draws alone).
+  `keccak_gkr/src/open.rs`: `prove_rounds_ride`. `keccak_gkr/src/lib.rs`: `Witness::prove_unpacked_ride`.
+- `r3sponge/src/prove.rs`: `prove_sponge_ride`, `SpongeOut::ride`.
+- `r3typed/src/prove.rs`: `Tx` with an optional link in the transcript's place (a round's two sends and its ground
+  draw become one rendezvous), `TypedRider` (the host's end, a `Rider`), `ride_typed_b` (the typed prover, kernels
+  unchanged, on a scoped thread: it waits for `τ`, gives each round, `A, B, C` and the wiring's end value, takes the
+  challenges and `γ`), `typed_b_run`, `check_typed_end_b` (dev: Lean's `typedEndB`), `TYB_SENT` 1, `TYB_DRAWS` 0.
+  The messages are functions of the inputs and the challenges, so the transcript does not depend on the two
+  threads' schedule (same bytes at 1 and 8 threads).
+- `prover/src/prove_b.rs`: the typed rider is spawned before §6.3 and joined after the link, then `v_W`; under
+  `LVM6_B_CHECK`: `part_values`, the core's walk and the typed end from the proof's bytes against the prover's
+  values and the stack claims, scalar controls, the lines `B-RIDE out`, `B-RIDE carry`. Dev tampers
+  `LVM6_B_TAMPER=A|b0|wfin` (the named scalar plus one, the transcript consistent).

@@ -8,7 +8,9 @@
 //!
 //! R8: then the embedded circuit `Q` is decoded, checked and written raw to `DIR/lvm6-q.bin`
 //! (`r3typed::qbin::setup`), which every step reads before `ready`. A failure to write it is logged, not fatal (a
-//! step then decodes the embedded form); a damaged embedded form aborts.
+//! step then decodes the embedded form); a damaged embedded form aborts. Then the relation circuit is rebuilt from
+//! its embedded delta, checked against its embedded Keccak-256 and written to `DIR/lvm6-qrel.bin`
+//! (`r3typed::qbin::setup_rel`); any failure there fails setup, and a step refuses without that file.
 //!
 //! `selftest` (the child): the FORMAT6/contract KATs (`kat::run_all`), then leanVM's Keccak GKR batch at 2^14 proved
 //! on this tier's kernels and verified natively; prints `selftest <tier> <digest>`, the digest being Keccak-256 of
@@ -145,7 +147,7 @@ pub fn setup(dir: &str) -> i32 {
 /// R8: the embedded `Q` in its raw form (`r3typed::qbin::setup`).
 fn setup_q(dir: &str, log: &mut String) -> i32 {
     let t = Instant::now();
-    match r3typed::qbin::setup(dir) {
+    let rc = match r3typed::qbin::setup(dir) {
         Ok(None) => {
             *log += "q: no embedded Q\n";
             0
@@ -158,6 +160,20 @@ fn setup_q(dir: &str, log: &mut String) -> i32 {
             // not fatal: a step without the setup file decodes the embedded form itself (slower start-up)
             *log += &format!("q: FAIL ({e}); steps decode the embedded Q\n");
             0
+        }
+    };
+    // the relation circuit, rebuilt from the embedded delta and hash-checked; fatal on any failure (a step refuses
+    // without this file)
+    let t = Instant::now();
+    match r3typed::qbin::setup_rel(dir) {
+        Ok(None) => rc,
+        Ok(Some(n)) => {
+            *log += &format!("qrel: {dir}/{} {n} B ({:.1} s)\n", r3typed::qbin::REL_FILE, t.elapsed().as_secs_f64());
+            rc
+        }
+        Err(e) => {
+            *log += &format!("qrel: FAIL ({e}); setup fails\n");
+            1
         }
     }
 }
