@@ -30,20 +30,20 @@ accepts a proof naming two distinct queries with equal answers. Its error is at 
   of which is then bad for the next query, more than the `2^128` bad answers `errorCap = 2^-128`
   allows.
 * `colBool_below`, `colState` (positive): with the length guard, the boolean state "the answers
-  so far are distinct" is bounded at `2^-160` on logs of fewer than `logCap = 2^96` entries, so
+  so far are distinct" is bounded at `2^-136` on logs of fewer than `logCap = 2^120` entries, so
   it embeds as a potential and `KS` holds at the cap (`collision_ks`).
 So the guard is what lets the binding of a commitment be charged at all.
 
-**`V24` (the value of the guard).** `V` accepts a
-proof naming two distinct queries whose answers agree on their first 24 bytes: a birthday search
-succeeds after about `2^96` queries.
-* `v24_no_bool_kstate` (negative): under `logCap = 2^96` no boolean state is bounded at
-  `errorCap`, even on short logs: `2^64 + 1` answers with distinct prefixes leave more than
-  `2^128` bad answers for the next query. Under a guard of `2^64` a bounded state exists
-  (paper), so a 96-bit-secure verifier would be certified at a 128-bit cap: hence
-  `logCap = 2^96`.
-* `bool24_below`, `v24_ks` (positive): its natural state is bounded at `2^-96` within the guard.
-Not shown: that no *potential* of `V24` exists at `errorCap` under `2^96` (the boolean negative
+**`V30` (the value of the guard).** `V` accepts a
+proof naming two distinct queries whose answers agree on their first 30 bytes: a birthday search
+succeeds after about `2^120` queries.
+* `v30_no_bool_kstate` (negative): under `logCap = 2^120` no boolean state is bounded at
+  `errorCap`, even on short logs: `2^112 + 1` answers with distinct prefixes leave more than
+  `2^128` bad answers for the next query. Under a guard of `2^96` a bounded state exists
+  (`2^-144`, paper), so a 120-bit-secure verifier would be certified at a 128-bit cap. The
+  statement needs only a guard above `2^112 + 1`; whole-byte prefixes pin no tighter.
+* `bool30_below`, `v30_ks` (positive): its natural state is bounded at `2^-120` within the guard.
+Not shown: that no *potential* of `V30` exists at `errorCap` under `2^120` (the boolean negative
 is what is kernel-checked).
 
 **What is not built.** A Merkle toy verifier (dangling Fiat–Shamir transcripts over one committed
@@ -415,9 +415,9 @@ def colBool : BoolKState (fun _ _ => False) Vcol (fun _ _ _ => none) where
     obtain ⟨e₁, h₁, e₂, h₂, hq, ha⟩ := runLog_Vcol h
     exact hq (congrArg Prod.fst (List.inj_on_of_nodup_map hL h₁ h₂ ha))
 
-/-- **With the length guard, the collision charge is `2^-160`**: on logs of fewer than `logCap`
-entries, fewer than `2^96` answers repeat an earlier one. -/
-theorem colBool_below : colBool.BoundedBelow ((2 : ℝ≥0)⁻¹ ^ 160) := by
+/-- **With the length guard, the collision charge is `2^-136`**: on logs of fewer than `logCap`
+entries, fewer than `2^120` answers repeat an earlier one. -/
+theorem colBool_below : colBool.BoundedBelow ((2 : ℝ≥0)⁻¹ ^ 136) := by
   intro L q hL
   have h1 : Nat.card {a // colBool.bad L q a} ≤ L.length := by
     calc Nat.card {a // colBool.bad L q a} = Nat.card {a // a ∈ L.map Prod.snd} := rfl
@@ -430,13 +430,13 @@ theorem colBool_below : colBool.BoundedBelow ((2 : ℝ≥0)⁻¹ ^ 160) := by
           simpa using Nat.card_le_card_of_surjective _ hs
       _ = L.length := List.length_map _
   rw [card_digest]
-  calc (Nat.card {a // colBool.bad L q a} : ℝ≥0) ≤ ((2 ^ 96 : ℕ) : ℝ≥0) := by
+  calc (Nat.card {a // colBool.bad L q a} : ℝ≥0) ≤ ((2 ^ 120 : ℕ) : ℝ≥0) := by
         exact_mod_cast h1.trans (le_of_lt hL)
-    _ = (2 : ℝ≥0)⁻¹ ^ 160 * ((2 ^ 256 : ℕ) : ℝ≥0) := by
+    _ = (2 : ℝ≥0)⁻¹ ^ 136 * ((2 ^ 256 : ℕ) : ℝ≥0) := by
         apply NNReal.coe_injective; push_cast; norm_num
 
-/-- `2^-160` is within the cap. -/
-theorem le_errorCap_160 : (2 : ℝ≥0)⁻¹ ^ 160 ≤ errorCap :=
+/-- `2^-136` is within the cap. -/
+theorem le_errorCap_136 : (2 : ℝ≥0)⁻¹ ^ 136 ≤ errorCap :=
   pow_le_pow_of_le_one (by positivity) (by norm_num) (by norm_num)
 
 /-- The same state over logs of every length is not bounded at the cap. -/
@@ -445,33 +445,33 @@ theorem colBool_not_bounded : ¬ colBool.Bounded errorCap :=
 
 /-- **The collision verifier's potential**, through the guard: `KState.ofBool` of `colBool`. -/
 noncomputable def colState : KState (fun _ _ => False) Vcol (fun _ _ _ => none) errorCap :=
-  (KState.ofBool colBool colBool_below).mono le_errorCap_160
+  (KState.ofBool colBool colBool_below).mono le_errorCap_136
 
 /-- **The collision verifier is knowledge-sound at the cap** with two verifier queries. -/
 theorem collision_ks : KS (fun _ _ => False) Vcol (fun _ _ _ => none) errorCap 2 :=
   colState.ks fun _ _ _ => le_rfl
 
-/-! ## `V24`: a 24-byte comparison, and the value of `logCap` -/
+/-! ## `V30`: a 30-byte comparison, and the value of `logCap` -/
 
-/-- A digest as its first 24 bytes and its last 8. -/
-def split : Digest ≃ (Fin 24 → Fin 256) × (Fin 8 → Fin 256) :=
-  digestEquiv.trans (Fin.appendEquiv 24 8).symm
+/-- A digest as its first 30 bytes and its last 2. -/
+def split : Digest ≃ (Fin 30 → Fin 256) × (Fin 2 → Fin 256) :=
+  digestEquiv.trans (Fin.appendEquiv 30 2).symm
 
-/-- The first 24 bytes. -/
-def trunc (a : Digest) : Fin 24 → Fin 256 := (split a).1
+/-- The first 30 bytes. -/
+def trunc (a : Digest) : Fin 30 → Fin 256 := (split a).1
 
-theorem trunc_split_symm (x : Fin 24 → Fin 256) (s : Fin 8 → Fin 256) :
+theorem trunc_split_symm (x : Fin 30 → Fin 256) (s : Fin 2 → Fin 256) :
     trunc (split.symm (x, s)) = x := by simp [trunc]
 
-/-- Accept iff the proof names two distinct queries whose answers agree on their first 24 bytes
-(a birthday search succeeds after about `2^96` queries). -/
-def V24 (_ : Digest) (π : Proof) : OProg Bool :=
+/-- Accept iff the proof names two distinct queries whose answers agree on their first 30 bytes
+(a birthday search succeeds after about `2^120` queries). -/
+def V30 (_ : Digest) (π : Proof) : OProg Bool :=
   .query (z (Nat.unpair π.size).1) fun a => .query (z (Nat.unpair π.size).2) fun b =>
     .ret (decide ((Nat.unpair π.size).1 ≠ (Nat.unpair π.size).2) && decide (trunc a = trunc b))
 
-theorem runLog_V24 {L : Log} {c : Digest} {π : Proof} (h : (V24 c π).runLog L = some true) :
+theorem runLog_V30 {L : Log} {c : Digest} {π : Proof} (h : (V30 c π).runLog L = some true) :
     ∃ e₁ ∈ L, ∃ e₂ ∈ L, e₁.1 ≠ e₂.1 ∧ trunc e₁.2 = trunc e₂.2 := by
-  simp only [V24, OProg.runLog] at h
+  simp only [V30, OProg.runLog] at h
   cases h1 : L.find? (fun e => decide (e.1 = z (Nat.unpair π.size).1)) with
   | none => simp [h1] at h
   | some e₁ =>
@@ -485,8 +485,8 @@ theorem runLog_V24 {L : Log} {c : Digest} {π : Proof} (h : (V24 c π).runLog L 
       refine ⟨e₁, List.mem_of_find?_eq_some h1, e₂, List.mem_of_find?_eq_some h2, ?_, h.2⟩
       rw [q1, q2]; exact fun he => h.1 (z_inj he)
 
-/-- The boolean state "the answers so far differ on their first 24 bytes". -/
-def bool24 : BoolKState (fun _ _ => False) V24 (fun _ _ _ => none) where
+/-- The boolean state "the answers so far differ on their first 30 bytes". -/
+def bool30 : BoolKState (fun _ _ => False) V30 (fun _ _ _ => none) where
   good L := (L.map (trunc ∘ Prod.snd)).Nodup
   bad L _ a := trunc a ∈ L.map (trunc ∘ Prod.snd)
   empty := List.nodup_nil
@@ -495,18 +495,18 @@ def bool24 : BoolKState (fun _ _ => False) V24 (fun _ _ _ => none) where
     exact hL.append (List.nodup_singleton _) (List.disjoint_singleton.mpr hb)
   final L c π hL h := by
     exfalso
-    obtain ⟨e₁, h₁, e₂, h₂, hq, ha⟩ := runLog_V24 h
+    obtain ⟨e₁, h₁, e₂, h₂, hq, ha⟩ := runLog_V30 h
     exact hq (congrArg Prod.fst (List.inj_on_of_nodup_map hL h₁ h₂ ha))
 
-/-- At most `|L| · 2^64` answers are bad after the log `L`. -/
-theorem card_bad24 (L : Log) (q : ByteArray) :
-    Nat.card {a // bool24.bad L q a} ≤ L.length * 2 ^ 64 := by
+/-- At most `|L| · 2^16` answers are bad after the log `L`. -/
+theorem card_bad30 (L : Log) (q : ByteArray) :
+    Nat.card {a // bool30.bad L q a} ≤ L.length * 2 ^ 16 := by
   set M := L.map (trunc ∘ Prod.snd)
-  have hs : Function.Surjective fun p : Fin M.length × (Fin 8 → Fin 256) =>
+  have hs : Function.Surjective fun p : Fin M.length × (Fin 2 → Fin 256) =>
       (⟨split.symm (M[p.1], p.2), by
         show trunc _ ∈ M
         rw [trunc_split_symm]
-        exact List.getElem_mem _⟩ : {a // bool24.bad L q a}) := by
+        exact List.getElem_mem _⟩ : {a // bool30.bad L q a}) := by
     rintro ⟨a, ha⟩
     obtain ⟨i, hi, hia⟩ := List.mem_iff_getElem.mp ha
     refine ⟨(⟨i, hi⟩, (split a).2), Subtype.ext ?_⟩
@@ -515,44 +515,44 @@ theorem card_bad24 (L : Log) (q : ByteArray) :
   have := Nat.card_le_card_of_surjective _ hs
   simpa [M, Nat.card_eq_fintype_card] using this
 
-/-- **`V24`'s natural error under the guard is `2^-96`.** -/
-theorem bool24_below : bool24.BoundedBelow ((2 : ℝ≥0)⁻¹ ^ 96) := by
+/-- **`V30`'s natural error under the guard is `2^-120`.** -/
+theorem bool30_below : bool30.BoundedBelow ((2 : ℝ≥0)⁻¹ ^ 120) := by
   intro L q hL
-  have h1 : Nat.card {a // bool24.bad L q a} ≤ 2 ^ 96 * 2 ^ 64 :=
-    (card_bad24 L q).trans (Nat.mul_le_mul_right _ (le_of_lt hL))
+  have h1 : Nat.card {a // bool30.bad L q a} ≤ 2 ^ 120 * 2 ^ 16 :=
+    (card_bad30 L q).trans (Nat.mul_le_mul_right _ (le_of_lt hL))
   rw [card_digest]
-  calc (Nat.card {a // bool24.bad L q a} : ℝ≥0) ≤ ((2 ^ 96 * 2 ^ 64 : ℕ) : ℝ≥0) := by
+  calc (Nat.card {a // bool30.bad L q a} : ℝ≥0) ≤ ((2 ^ 120 * 2 ^ 16 : ℕ) : ℝ≥0) := by
         exact_mod_cast h1
-    _ = (2 : ℝ≥0)⁻¹ ^ 96 * ((2 ^ 256 : ℕ) : ℝ≥0) := by
+    _ = (2 : ℝ≥0)⁻¹ ^ 120 * ((2 ^ 256 : ℕ) : ℝ≥0) := by
         apply NNReal.coe_injective; push_cast; norm_num
 
-/-- `V24` is knowledge-sound at `2^-96`, its generic security. -/
-theorem v24_ks : KS (fun _ _ => False) V24 (fun _ _ _ => none) ((2 : ℝ≥0)⁻¹ ^ 96) 2 :=
-  (KState.ofBool bool24 bool24_below).ks fun _ _ _ => le_rfl
+/-- `V30` is knowledge-sound at `2^-120`, its generic security. -/
+theorem v30_ks : KS (fun _ _ => False) V30 (fun _ _ _ => none) ((2 : ℝ≥0)⁻¹ ^ 120) 2 :=
+  (KState.ofBool bool30 bool30_below).ks fun _ _ _ => le_rfl
 
 section
 variable {R : Digest → Wit → Prop} {c₀ : Digest} (hR : ∀ w, ¬ R c₀ w)
-  {E : Digest → Proof → Log → Option Wit} (ks : BoolKState R V24 E)
+  {E : Digest → Proof → Log → Option Wit} (ks : BoolKState R V30 E)
 include hR
 
-/-- In a good log of numbered queries, every answer agreeing with an earlier one on 24 bytes is
+/-- In a good log of numbered queries, every answer agreeing with an earlier one on 30 bytes is
 bad for the next query. -/
-theorem all_bad24 (f : ℕ → Digest) (N : ℕ) (hg : ks.good (logOf f N)) (i : ℕ) (hi : i < N)
+theorem all_bad30 (f : ℕ → Digest) (N : ℕ) (hg : ks.good (logOf f N)) (i : ℕ) (hi : i < N)
     (a : Digest) (ha : trunc a = trunc (f i)) : ks.bad (logOf f N) (z N) a := by
   by_contra hnb
   have hg' := ks.step _ _ _ hg (fresh f N) hnb
-  have hacc : (V24 c₀ (pairProof i N)).runLog (logOf f N ++ [(z N, a)]) = some true := by
-    simp only [V24, pairProof_size, Nat.unpair_pair, OProg.runLog, List.find?_append,
+  have hacc : (V30 c₀ (pairProof i N)).runLog (logOf f N ++ [(z N, a)]) = some true := by
+    simp only [V30, pairProof_size, Nat.unpair_pair, OProg.runLog, List.find?_append,
       find_some f N i hi, find_none, Option.some_or, Option.none_or, Option.bind_some]
     simp [List.find?, Nat.ne_of_lt hi, ha]
   obtain ⟨w, _, hw⟩ := ks.final _ c₀ _ hg' hacc
   exact hR w hw
 
-/-- **No boolean state of `V24` whose bad sets, on logs of at most `K + 1` entries, have at most
-`M` answers**, when `M < (K + 1) · 2^64` and `(K + 1) · 2^64 + M < 2^256`. -/
-theorem v24_no_bound (K M : ℕ)
+/-- **No boolean state of `V30` whose bad sets, on logs of at most `K + 1` entries, have at most
+`M` answers**, when `M < (K + 1) · 2^16` and `(K + 1) · 2^16 + M < 2^256`. -/
+theorem v30_no_bound (K M : ℕ)
     (hK : ∀ L q, L.length ≤ K + 1 → Nat.card {a // ks.bad L q a} ≤ M)
-    (h1 : M < (K + 1) * 256 ^ 8) (h2 : (K + 1) * 256 ^ 8 + M < 2 ^ 256) : False := by
+    (h1 : M < (K + 1) * 256 ^ 2) (h2 : (K + 1) * 256 ^ 2 + M < 2 ^ 256) : False := by
   have hlen : ∀ (f : ℕ → Digest) N, (logOf f N).length = N := by simp [logOf]
   have hbuild : ∀ N, N ≤ K + 1 → ∃ f : ℕ → Digest, ks.good (logOf f N) ∧
       ∀ i < N, ∀ j < N, trunc (f i) = trunc (f j) → i = j := by
@@ -566,7 +566,7 @@ theorem v24_no_bound (K M : ℕ)
         refine Classical.byContradiction fun hno => ?_
         push Not at hno
         have hs : Function.Surjective (Sum.elim
-            (fun p : Fin N × (Fin 8 → Fin 256) => split.symm (trunc (f p.1), p.2))
+            (fun p : Fin N × (Fin 2 → Fin 256) => split.symm (trunc (f p.1), p.2))
             (fun b : {a // ks.bad (logOf f N) (z N) a} => b.1)) := by
           intro a
           by_cases hb' : ks.bad (logOf f N) (z N) a
@@ -578,11 +578,11 @@ theorem v24_no_bound (K M : ℕ)
             show split.symm (trunc (f i), (split a).2) = a
             rw [he, trunc, Prod.mk.eta, Equiv.symm_apply_apply]
         have hc := Nat.card_le_card_of_surjective _ hs
-        rw [Nat.card_sum, Nat.card_eq_fintype_card (α := Fin N × (Fin 8 → Fin 256)),
+        rw [Nat.card_sum, Nat.card_eq_fintype_card (α := Fin N × (Fin 2 → Fin 256)),
           card_digest, Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin,
           Fintype.card_fin] at hc
         have hb := hK (logOf f N) (z N) (by rw [hlen]; omega)
-        have : N * 256 ^ 8 ≤ (K + 1) * 256 ^ 8 := Nat.mul_le_mul_right _ (by omega)
+        have : N * 256 ^ 2 ≤ (K + 1) * 256 ^ 2 := Nat.mul_le_mul_right _ (by omega)
         omega
       obtain ⟨a, hfa, hnb⟩ := hnew
       refine ⟨Function.update f N a, ?_, ?_⟩
@@ -598,9 +598,9 @@ theorem v24_no_bound (K M : ℕ)
           exact absurd hij.symm (hfa j hj)
         · rfl
   obtain ⟨f, hg, hinj⟩ := hbuild (K + 1) le_rfl
-  have hle : (K + 1) * 256 ^ 8 ≤ Nat.card {a // ks.bad (logOf f (K + 1)) (z (K + 1)) a} := by
-    let g : Fin (K + 1) × (Fin 8 → Fin 256) → {a // ks.bad (logOf f (K + 1)) (z (K + 1)) a} :=
-      fun p => ⟨split.symm (trunc (f p.1), p.2), all_bad24 hR ks f (K + 1) hg p.1 p.1.2
+  have hle : (K + 1) * 256 ^ 2 ≤ Nat.card {a // ks.bad (logOf f (K + 1)) (z (K + 1)) a} := by
+    let g : Fin (K + 1) × (Fin 2 → Fin 256) → {a // ks.bad (logOf f (K + 1)) (z (K + 1)) a} :=
+      fun p => ⟨split.symm (trunc (f p.1), p.2), all_bad30 hR ks f (K + 1) hg p.1 p.1.2
         (split.symm (trunc (f p.1), p.2)) (trunc_split_symm (trunc (f p.1)) p.2)⟩
     have hg' : Function.Injective g := by
       intro x y h
@@ -609,19 +609,19 @@ theorem v24_no_bound (K M : ℕ)
       have h' := split.symm.injective h0
       rw [Prod.mk.injEq] at h'
       exact Prod.ext (Fin.ext (hinj x.1 x.1.2 y.1 y.1.2 h'.1)) h'.2
-    have hd : Nat.card (Fin (K + 1) × (Fin 8 → Fin 256)) = (K + 1) * 256 ^ 8 := by
+    have hd : Nat.card (Fin (K + 1) × (Fin 2 → Fin 256)) = (K + 1) * 256 ^ 2 := by
       rw [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_fin, Fintype.card_fun,
         Fintype.card_fin, Fintype.card_fin]
     exact hd ▸ Nat.card_le_card_of_injective g hg'
   have := hK (logOf f (K + 1)) (z (K + 1)) (by rw [hlen])
   omega
 
-/-- **Under `logCap = 2^96`, `V24` has no boolean state at the cap**: a log of `2^64 + 1`
-answers with distinct 24-byte prefixes, well within the guard, leaves more than `2^128` bad
-answers for the next query. (Under `logCap = 2^64` and a `2^-128` cap it would have one.) -/
-theorem v24_no_bool_kstate : ¬ ks.BoundedBelow errorCap := by
+/-- **Under `logCap = 2^120`, `V30` has no boolean state at the cap**: a log of `2^112 + 1`
+answers with distinct 30-byte prefixes, well within the guard, leaves more than `2^128` bad
+answers for the next query. (Under `logCap = 2^96` and a `2^-128` cap it would have one.) -/
+theorem v30_no_bool_kstate : ¬ ks.BoundedBelow errorCap := by
   intro hb
-  refine v24_no_bound hR ks (2 ^ 64) (2 ^ 128) (fun L q hL => ?_) (by norm_num) (by norm_num)
+  refine v30_no_bound hR ks (2 ^ 112) (2 ^ 128) (fun L q hL => ?_) (by norm_num) (by norm_num)
   have h := hb L q (hL.trans_lt (by simp [logCap]))
   rw [card_digest, errorCap] at h
   exact_mod_cast h.trans_eq (c := ((2 ^ 128 : ℕ) : ℝ≥0)) (by norm_num)

@@ -446,11 +446,19 @@ calibrate = "survive"
 [[mutant]]
 id = "sec-logcap-2^64"
 file = "Security.lean"
-original = '''def logCap : ℕ := 2 ^ 96'''
+original = '''def logCap : ℕ := 2 ^ 120'''
 replacement = '''def logCap : ℕ := 2 ^ 64'''
 breaks = "knowledge soundness is claimed only up to 2^64 queries"
-expect = "Controls.Potential (a bound stated at 2^96)"
+expect = "Controls.Potential.v30_no_bool_kstate (a log of 2^112 + 1 entries is within logCap; the first error recorded is colBool_below's proof, which reads the literal 2^120)"
 calibrate = "survive"
+
+[[mutant]]
+id = "sec-logcap-2^96"
+file = "Security.lean"
+original = '''def logCap : ℕ := 2 ^ 120'''
+replacement = '''def logCap : ℕ := 2 ^ 96'''
+breaks = "knowledge soundness is claimed only up to 2^96 queries: a 30-byte comparison (birthday 2^120) is chargeable at errorCap"
+expect = "Controls.Potential.v30_no_bool_kstate (a log of 2^112 + 1 entries is within logCap; the first error recorded is colBool_below's proof, which reads the literal 2^120)"
 
 [[mutant]]
 id = "sec-ks-no-qv-conjunct"
