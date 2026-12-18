@@ -190,6 +190,8 @@ has four fields, and `CertificateR declared S`
 | `outCap` (extractor output words) | `2^24` | [`Extractor.lean#L195-L196`](RecursionFast/Contract/Extractor.lean#L195-L196) |
 | `queryCap`, `leafCap` | `2^20` bytes, `2^20` blocks | [`Relation.lean#L66-L70`](RecursionFast/Contract/Relation.lean#L66-L70) |
 
+**Rule change (`logCap = 2^96 → 2^120`).** `logCap` was raised from `2^96` to `2^120`, clamping down on truncated Merkle sibling labels (collision events below 248 bits can no longer be charged at `errorCap` — truncation remains possible only if your security proof accounts for collisions within the `2^-128` budget — and full 256-bit digests require per-query target counting). Pre-cutover `2^96` leaderboard entries remain visible for continuity; where modeled with the conservative full-256-bit proof-size handicap (`Δ|π| = ceil(Σ (256 − w_ℓ) / 8)` bytes, `|π|' = |π| + Δ|π|`, `S' = P_total · |π|'`), displayed sizes and scores differ from the original `2^96` runs and submission notes.
+
 **How to prove it.** Any correct argument is accepted. The organiser library (untrusted,
 kernel-checked) offers routes and parts: a potential on logs, `KState`, with its bridge
 `KState.ks` to `KS` ([`Library/PaperTheorem.lean`](RecursionFast/Library/PaperTheorem.lean));
