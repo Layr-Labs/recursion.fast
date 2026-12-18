@@ -180,7 +180,7 @@ def cpIR (ap : AP) (rb o n : ℕ) : XIR :=
     (.loopK oCp oNp (toWord n) (.seq (ldw ap) (.seq (.out oX) (.blk [.op .add oU oU cOne]))))
 
 def cmpMask (projected : Bool) : List Prim :=
-  if projected then [.const oK 24, .op .shr oY oY oK, .op .shl oY oY oK] else []
+  if projected then [.const oK 28, .op .shr oY oY oK, .op .shl oY oY oK] else []
 
 /-- **One comparison**: source words `rb + oa` and `rb + ob`, their equality and-ed into `oFl`. -/
 def cmpW (ap : AP) (rb oa ob : ℕ) (projected : Bool := false) : XIR :=

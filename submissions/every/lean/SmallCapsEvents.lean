@@ -47,7 +47,7 @@ def oldOpenRow (lev : Lvm6.Level) (wd b row : Nat) : List (Option Nat) :=
 def oldOpenRows (lev : Lvm6.Level) (wd b count : Nat) : List (List (Option Nat)) :=
   (List.range count).map (oldOpenRow lev wd b)
 
-theorem openedRows_original (M : Mem) {o : Lvm6.Q.Open6Q} (ho : o ∈ Lvm6.opensTabP17)
+theorem openedRows_original (M : Mem) {o : Lvm6.Q.Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2)
     (lev : Lvm6.Level) (wd : Nat) (leaf : lev.leafB = o.row) (depth : lev.ht-lev.lv = o.path) :
     rowsOf (logicalMem M) (oldOpenRows lev wd (groupBase o+1) o.t) =
       rowsOf M (openRows lev wd (groupBase o+1) o.t) := by
@@ -149,7 +149,7 @@ theorem eval2Map_original (M : Mem) (xs : List C2) (okay : xs.all fixedC2 = true
   intro x hm
   exact eval2_original M x (List.all_eq_true.mp okay _ hm)
 
-theorem wordBeforeOpenings {j : Nat} (small : j < 16154) : physicalWord j = j := by
+theorem wordBeforeOpenings {j : Nat} (small : j < 14545) : physicalWord j = j := by
   unfold physicalWord
   split_ifs with h0 h1 h2
   · simp [groupContains, groupBase, rowStride, o0] at h0

@@ -16,11 +16,11 @@ def contributionSize (entry : PE6) : Nat :=
   | .leaf => entry.len
   | .node .. => 32
 
-theorem nodeWidth_check : planP17.all (fun e => match e.k with
+theorem nodeWidth_check : Lvm6.Plan2.planP2.all (fun e => match e.k with
     | .node .. => e.len == 64
     | _ => true) = true := by decide +kernel
 
-theorem contributionTotal : (planP17.map contributionSize).sum = 208984 := by decide +kernel
+theorem contributionTotal : (Lvm6.Plan2.planP2.map contributionSize).sum = 170368 := by decide +kernel
 
 theorem contribution_bytes (tr : Trace) (i : Nat) (e : PE6)
     (size : (qOf tr i).size = e.len)
@@ -39,13 +39,13 @@ theorem contribution_bytes (tr : Trace) (i : Nat) (e : PE6)
     split <;> simp [List.length_drop, List.length_take, length, he]
 
 theorem canonicalProofSize {tr : Trace} {c : Digest} (h : LinkOk6 P6 c tr) :
-    (reassemble6 P6 tr).size = 208984 := by
-  change LinkOk6 (planOf P17) c tr at h
-  change (reassemble6 (planOf P17) tr).size = 208984
-  rw [planOf_P17_eq] at h ⊢
+    (reassemble6 P6 tr).size = 170368 := by
+  change LinkOk6 Lvm6.Plan2.plan2S c tr at h
+  change (reassemble6 Lvm6.Plan2.plan2S tr).size = 170368
+  rw [Lvm6.Plan2.plan2S_eq] at h ⊢
   rw [reassemble6, size_mk, bodyTo, List.length_flatMap, ← contributionTotal]
   apply congrArg List.sum
-  have entries : (List.range planP17.length).map (fun i => planP17.getD i default) = planP17 := by
+  have entries : (List.range Lvm6.Plan2.planP2.length).map (fun i => Lvm6.Plan2.planP2.getD i default) = Lvm6.Plan2.planP2 := by
     apply List.ext_getElem
     · simp
     · intro i h₁ h₂
@@ -55,7 +55,7 @@ theorem canonicalProofSize {tr : Trace} {c : Digest} (h : LinkOk6 P6 c tr) :
   intro i hi
   have bound := List.mem_range.mp hi
   have good := h.2 i (by rwa [h.1])
-  have mem : planP17.getD i default ∈ planP17 := by
+  have mem : Lvm6.Plan2.planP2.getD i default ∈ Lvm6.Plan2.planP2 := by
     rw [List.getD_eq_getElem _ _ bound]
     exact List.getElem_mem bound
   have checked := List.all_eq_true.mp nodeWidth_check _ mem

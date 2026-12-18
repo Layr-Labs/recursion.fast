@@ -47,7 +47,7 @@ theorem segOut_reads {A B : Nat → Word} {seg : Seg}
   have e : A = B := funext eq
   rw [e]
 
-def storedLeft (raw physical : Nat → Word) (σ : Sig) : Signed :=
+noncomputable def storedLeft (raw physical : Nat → Word) (σ : Sig) : Signed :=
   let l := readTrace6 lensD raw
   ⟨encodeFallback (Lvm6.X.reassemble6 leafLsD l) l, readTrace6 physicalLens physical, σ⟩
 
@@ -107,14 +107,14 @@ theorem emitLeftChild_sem (I : Array Word) (s : St) (inv : Inv s.M)
       rw [lanesD] at hj
       change 2147352576+j < 2^40
       omega]
-    exact reorderChild_view I s inv room (by rw [lanesD] at hj; exact hj)
+    exact reorderChild_view I s inv room (by have h := lanesD; simp only [streamWords]; omega)
   have tTrace : readTrace6 physicalLens (src v.M apC tB6) =
       readTrace6 physicalLens (fun j => rd s.M (tB6+j)) := by
     apply readTrace6_congr
     intro j hj
     rw [physicalLens_size] at hj
     rw [src_apC _ (by simp only [tB6]; omega)]
-    exact kv0 _ (by change 256 ≤ 75759616+j; omega) (by simp only [canonicalBase,tB6]; omega)
+    exact kv0 _ (by change 256 ≤ 70057984+j; omega) (by simp only [canonicalBase,tB6]; omega)
   have sig : wsAt (rd w.M) sB6 597 = sigWords (sigOf (rd s.M) sB6) := by
     rw [sigWords_sigOf]
     unfold wsAt
