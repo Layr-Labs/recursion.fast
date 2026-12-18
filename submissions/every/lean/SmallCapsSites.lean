@@ -60,29 +60,29 @@ theorem checkLanes_at {P : List PE6} {o : Open6Q} (check : checkLanes P o = true
   rw [a, rhs, read o.i0 head, read (o.i0 + index) here] at result
   exact result
 
-theorem opening_bounds : opensTabP17.all (fun o =>
+theorem opening_bounds : Lvm6.Plan2.opensTab2.all (fun o =>
     decide (1 ≤ o.i0 ∧ o.i0 + openWidths o ≤ signedPlan.length)) = true := by
   decide +kernel
 
-theorem parent_at_opening {o : Open6Q} (ho : o ∈ opensTabP17) {i : Nat}
+theorem parent_at_opening {o : Open6Q} (ho : o ∈ Lvm6.Plan2.opensTab2) {i : Nat}
     (lo : o.i0 + o.t ≤ i) (hi : i < o.i0 + openWidths o) :
-    parentEntry opensTabP17 i = i - o.t := by
-  simp only [opensTabP17, List.mem_cons, List.not_mem_nil, or_false] at ho
+    parentEntry Lvm6.Plan2.opensTab2 i = i - o.t := by
+  simp only [Lvm6.Plan2.opensTab2, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with h | h | h
   · subst o
-    change 1036 ≤ i at lo
-    change i < 2461 at hi
-    simp [parentEntry, opensTabP17, lo, hi]
+    change 937 ≤ i at lo
+    change i < 2062 at hi
+    simp [parentEntry, Lvm6.Plan2.opensTab2, lo, hi]
   · subst o
-    change 2538 ≤ i at lo
-    change i < 3348 at hi
-    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2461 by omega]
+    change 2139 ≤ i at lo
+    change i < 2783 at hi
+    simp [parentEntry, Lvm6.Plan2.opensTab2, lo, hi, show ¬ i < 2062 by omega]
   · subst o
-    change 3392 ≤ i at lo
-    change i < 3827 at hi
-    simp [parentEntry, opensTabP17, lo, hi, show ¬ i < 2461 by omega, show ¬ i < 3348 by omega]
+    change 2826 ≤ i at lo
+    change i < 3232 at hi
+    simp [parentEntry, Lvm6.Plan2.opensTab2, lo, hi, show ¬ i < 2062 by omega, show ¬ i < 2783 by omega]
 
-theorem signedSites : OpeningSites signedPlan opensTabP17 (parentEntry opensTabP17) := by
+theorem signedSites : OpeningSites signedPlan Lvm6.Plan2.opensTab2 (parentEntry Lvm6.Plan2.opensTab2) := by
   intro i hi he
   have memz : (signedPlan.getD i default, i) ∈ signedPlan.zipIdx := by
     rw [List.mem_zipIdx_iff_getElem?]
@@ -94,7 +94,7 @@ theorem signedSites : OpeningSites signedPlan opensTabP17 (parentEntry opensTabP
   simp only [decide_eq_true_eq] at shape
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hm
   obtain ⟨k, hk, x⟩ := List.mem_iff_getElem.mp ho
-  have hoPos : opensTabP17.getD k default = o := by
+  have hoPos : Lvm6.Plan2.opensTab2.getD k default = o := by
     rwa [List.getD_eq_getElem _ _ hk]
   let row := (i - o.i0) % o.t
   let slot := (i - o.i0) / o.t
@@ -128,10 +128,10 @@ theorem signedSites : OpeningSites signedPlan opensTabP17 (parentEntry opensTabP
       simp only [Nat.one_mul] at this
       omega
     have previous := parent_at_opening ho positive hm.2
-    have parent_lt : parentEntry opensTabP17 i < i := by rw [previous]; omega
+    have parent_lt : parentEntry Lvm6.Plan2.opensTab2 i < i := by rw [previous]; omega
     refine ⟨parent_lt, ?_⟩
     have eqslot : slot - 1 + 1 = slot := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr hnonzero)
-    have priorEq : parentEntry opensTabP17 i = o.i0 + Geometry.layerIndex o.t row (slot - 1) := by
+    have priorEq : parentEntry Lvm6.Plan2.opensTab2 i = o.i0 + Geometry.layerIndex o.t row (slot - 1) := by
       rw [previous]
       calc
         i - o.t = o.i0 + Geometry.layerIndex o.t row slot - o.t := congrArg (· - o.t) eqi
