@@ -97,7 +97,7 @@ opened rows by the rounds), then the terminal check `chk` (a failed row check re
 def finP (g gq i ℓ : ℕ) (fv : List (Rnd F) → (Fin Fv.t → Fin n) → List (List K) → Fin Fv.t → F)
     (chk : WI.Wt 0 → F → List F → VerifierProgram Bool) (w : WI.Wt (0 + ℓ)) (σ : F) :
     VerifierProgram Bool :=
-  roundsP I g ℓ >>= fun rs ↦ readFs I Fv.nf >>= fun s ↦ I.grp gq Fv.kq >>= fun qv ↦
+  roundsP I g ℓ >>= fun rs ↦ readFs I Fv.nf >>= fun s ↦ I.sep >>= fun _ ↦ I.grp gq Fv.kq >>= fun qv ↦
   queryOpenings i (List.ofFn fun k ↦ (fPos Fv qv k : ℕ)) >>= fun rows ↦
   if ∀ k, fv rs (fPos Fv qv) rows k = (Fv.fpoly s lane0).eval (Fv.dom (fPos Fv qv k)) then
     chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
@@ -176,6 +176,7 @@ noncomputable def finSpec (g gq i ℓ t₀ : ℕ) (hg : g ≤ I.gmax) (hgq : gq 
   -- the final polynomial
   refine ((readFsSpec I (Inv := Inv rs) (T := 0) h0 h0 Fv.nf).mono (fun _ h ↦ h) (fun _ _ h ↦ h)
     le_rfl (by split_ifs <;> simp) le_rfl).bind' fun s ↦ ?_
+  refine (I.sepSpec (Inv rs) εmax 0).bind' fun _ ↦ ?_
   -- the position group
   let Qf : List (ℕ × ℕ × Word) → Wd F n 0 := fun cs ↦ foldsQ Fv.dom ℓ rs (word cs)
   refine ((I.grpSpec gq Fv.kq hgq (Inv rs) (fun u cs ↦ Inv rs cs ∧ PosOK Fv A (Fv.fpoly s) (Qf cs) u)
