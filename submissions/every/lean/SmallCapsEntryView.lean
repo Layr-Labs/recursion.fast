@@ -51,22 +51,22 @@ theorem entryWords_eq {raw signed : List Word} {a b n off size : Nat}
 
 /-- A row-major word view agrees with the signed trace at each mapped entry. -/
 theorem canonicalEntries {raw physical : List Word}
-    (agree : ∀ i < planP17.length,
-      entryAt (wordsBytes raw) (bOff6 planP17 i) (planP17.getD i default).len =
+    (agree : ∀ i < Lvm6.Plan2.planP2.length,
+      entryAt (wordsBytes raw) (bOff6 Lvm6.Plan2.planP2 i) (Lvm6.Plan2.planP2.getD i default).len =
       entryAt (wordsBytes physical) (bOff6 signedPlan (toSigned i))
         (signedPlan.getD (toSigned i) default).len) :
-    decode6 planP17 raw = semanticTrace physical := by
+    decode6 Lvm6.Plan2.planP2 raw = semanticTrace physical := by
   apply List.ext_getElem
   · simp [decode6_length, semanticTrace, Multiproof.Plan.toCanonical_length]
   · intro i hraw hsem
-    have hi : i < planP17.length := by simpa only [decode6_length] using hraw
+    have hi : i < Lvm6.Plan2.planP2.length := by simpa only [decode6_length] using hraw
     have hp : toSigned i < signedPlan.length := (signedSameEntry i hi).1
     have hphysical : toSigned i < (physicalTrace physical).length := by
       simpa only [physicalTrace, decode6_length] using hp
     rw [← List.getD_eq_getElem _ dflt hraw, decode6_getD _ _ hi, agree _ hi,
       ← decode6_getD _ _ hp, ← List.getD_eq_getElem _ default hsem]
     change (decode6 signedPlan physical).getD (toSigned i) dflt =
-      (Multiproof.Plan.toCanonical planP17.length toSigned (physicalTrace physical)).getD i default
+      (Multiproof.Plan.toCanonical Lvm6.Plan2.planP2.length toSigned (physicalTrace physical)).getD i default
     rw [Multiproof.Plan.toCanonical_at _ _ _ hi]
     change (physicalTrace physical).getD (toSigned i) dflt = _
     rw [List.getD_eq_getElem _ _ hphysical, List.getD_eq_getElem _ _ hphysical]

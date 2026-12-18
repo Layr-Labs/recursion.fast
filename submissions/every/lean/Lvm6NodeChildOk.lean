@@ -7,6 +7,7 @@ import Lvm6SpProg
 import Lvm6KProgS6
 import Lvm6QKWire
 import Lvm6TyStmt
+import Lvm6Format2
 
 /-!
 # `ChildOk` from the node circuit (WP NODE2)
@@ -170,7 +171,7 @@ theorem treeProgS6_P17 (x : Hdr) :
   rw [K.treeProgS6, if_pos treeShape_P17, if_pos (by decide)]
   rfl
 
-theorem contRows6_eq : SP.contRows6 = rowsBK2 3533 7567 8032 := rfl
+theorem contRows6_eq : SP.contRows6 = rowsBK2 2934 3471 3936 := rfl
 
 /-- At `P17` the sponge phase is the caller, then the link, mapped by `spS`. -/
 theorem spongePhase6_P17 (x : Hdr) : SP.spongePhase6 P17 x = SP.spongeBody := by
@@ -191,16 +192,16 @@ theorem tree_afterV {x : Hdr} {P : K.TreeOut → Prop}
   exact afterV_of_runs hR hp hn he
 
 theorem sponge_afterV {x : Hdr} {P : K.SpOut → Prop} {Q : SP.LinkOut → Prop}
-    (hs : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) P)
-    (hl : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Q)
-    (hp : PowLay M (layItems (spItems 13 ++ linkItems 13) aSp)) {vs : List V.Val} (hn : NoRows vs)
-    (he : EvMatch M (layItems (spItems 13 ++ linkItems 13) aSp) (vs.map toEv)) :
+    (hs : Runs M (layItems (KB.spItemsB 12) aSp) (KB.spCaller6Multi 12) P)
+    (hl : Runs M (layItems (linkItems 12) aLink) (ksLinkProgE2 12 10 (rowsBK2 2934 3471 3936)) Q)
+    (hp : PowLay M (layItems (KB.spItemsB 12 ++ linkItems 12) aSp)) {vs : List V.Val} (hn : NoRows vs)
+    (he : EvMatch M (layItems (KB.spItemsB 12 ++ linkItems 12) aSp) (vs.map toEv)) :
     ∃ s, afterV (SP.spongePhase6 P17 x) vs = some (.ret s) ∧ ∃ o lk, P o ∧ Q lk ∧ s = SP.spS o lk := by
-  have hlay : layItems (spItems 13 ++ linkItems 13) aSp =
-      layItems (spItems 13) aSp ++ (layItems (linkItems 13) aLink ++ []) := by
+  have hlay : layItems (KB.spItemsB 12 ++ linkItems 12) aSp =
+      layItems (KB.spItemsB 12) aSp ++ (layItems (linkItems 12) aLink ++ []) := by
     rw [layItems_append, List.append_nil]
     rfl
-  have hR : Runs M (layItems (spItems 13 ++ linkItems 13) aSp) (SP.spongePhase6 P17 x)
+  have hR : Runs M (layItems (KB.spItemsB 12 ++ linkItems 12) aSp) (SP.spongePhase6 P17 x)
       fun s ↦ ∃ o lk, P o ∧ Q lk ∧ s = SP.spS o lk := by
     rw [spongePhase6_P17, SP.spongeBody, hlay, contRows6_eq]
     exact runs_bind hs fun o ho ↦ runs_bind hl fun lk hlk ↦ runs_pure ⟨o, lk, ho, hlk, rfl⟩
@@ -242,15 +243,15 @@ theorem dec_of_runs {tyOf : Hdr → Lvm6.Ty.TyInst6}
     {Pt : K.TreeOut → Prop} {Ps : K.SpOut → Prop} {Pl : SP.LinkOut → Prop} {Py : Lvm6.Ty.OpenClaimsE → Prop}
     {layY : List LEv}
     (hT : Runs M (layItems (treeItems 18) aTree) (K.treeProg 18) Pt)
-    (hS : Runs M (layItems (spItems 13) aSp) (K.spCaller6 13) Ps)
-    (hK : Runs M (layItems (linkItems 13) aLink) (ksLinkProgE2 13 10 (rowsBK2 3533 7567 8032)) Pl)
+    (hS : Runs M (layItems (KB.spItemsB 12) aSp) (KB.spCaller6Multi 12) Ps)
+    (hK : Runs M (layItems (linkItems 12) aLink) (ksLinkProgE2 12 10 (rowsBK2 2934 3471 3936)) Pl)
     (hY : Runs M layY (Lvm6.Ty.typedProgE (tyOf (hdrOf6 π)).Ti L (tyOf (hdrOf6 π)).pw (tyOf (hdrOf6 π)).acc) Py)
     {vc vt vs vy vr vo : List V.Val}
     (hsplit : (acc.map (V.NV.val π)).reverse = vc ++ (vt ++ (vs ++ (vy ++ (vr ++ vo)))))
     (hpT : PowLay M (layItems (treeItems 18) aTree)) (hnT : NoRows vt)
     (heT : EvMatch M (layItems (treeItems 18) aTree) (vt.map toEv))
-    (hpS : PowLay M (layItems (spItems 13 ++ linkItems 13) aSp)) (hnS : NoRows vs)
-    (heS : EvMatch M (layItems (spItems 13 ++ linkItems 13) aSp) (vs.map toEv))
+    (hpS : PowLay M (layItems (KB.spItemsB 12 ++ linkItems 12) aSp)) (hnS : NoRows vs)
+    (heS : EvMatch M (layItems (KB.spItemsB 12 ++ linkItems 12) aSp) (vs.map toEv))
     (hpY : PowLay M layY) (hnY : NoRows vy) (heY : EvMatch M layY (vy.map toEv))
     {c0 : StackClaim6} (hc : afterV (commit6 P17) vc = some (.ret c0))
     (htail : ∀ ot os lk oy, Pt ot → Ps os → Pl lk → Py oy →
@@ -277,6 +278,88 @@ theorem dec_of_runs {tyOf : Hdr → Lvm6.Ty.TyInst6}
   · rw [phases6_typed]
     exact hy
 
+/-! ## Stage 2: the decision from the ride gadget's run (M-c7d)
+
+Stage 2 has one middle phase (`PhasesR.ride`, deployed as `RideP.rideProgS inst`): the tree hosting the sponge,
+link and typed riders. **`replay_prog6R`** is `replay_prog6`'s copy for `prog6R` (segments `vc ++ vm ++ vr ++ vo`),
+**`ride_afterV`** is `tree_afterV`'s copy (a run of `rideProg … 18` on the slots returns `rideProgS inst P17 x`,
+the tree output mapped by `toS 18`), and **`dec_of_runsR`** is `dec_of_runs`'s copy: the decision `F6RV v Φ P17`
+(= `F6RT (fun _ ↦ v) Φ P17`) for every `Φ` whose ride phase at `P17` is `rideProgS inst P17`. -/
+
+/-- **`prog6R` replays to `true`** on the concatenated phase segments. -/
+theorem replay_prog6R (Φ : PhasesR) (sh : Shape) (vk : Digest) (x : List UInt8)
+    {vc vm vr vo : List V.Val} {c0 : StackClaim6} {o : Lvm6.TreeOut × Lvm6.TreeOut × List StackClaim6}
+    {cl : StackClaim6}
+    (hc : afterV (Φ.commit sh) vc = some (.ret c0))
+    (hm : afterV (Φ.ride sh (hdrView sh x)) vm = some (.ret o))
+    (hJ : [o.1.slices, o.2.1.slices].length + (stackedOf c0 o.1 o.2.1 o.2.2).length ≤ sh.J₀)
+    (hr : afterV (Φ.ring sh [o.1.slices, o.2.1.slices] (stackedOf c0 o.1 o.2.1 o.2.2)) vr = some (.ret cl))
+    (hw : afterV (Φ.whir sh cl) vo = some (.ret true)) :
+    V.replay (prog6R Φ sh vk x) (vc ++ (vm ++ (vr ++ vo))) = true := by
+  apply replay_of_afterV
+  have hb : afterV (batchJR Φ sh [o.1.slices, o.2.1.slices] (stackedOf c0 o.1 o.2.1 o.2.2)) vr =
+      some (.ret cl) := by
+    rw [batchJR, ← List.nil_append vr, afterV_bind_append _ (afterV_require hJ)]
+    exact hr
+  rw [prog6R, afterV_bind_append _ hc, rest6R, afterV_bind_append _ hm, afterV_bind_append _ hb]
+  exact hw
+
+theorem rideShape_P17 : K.RideP.RideShapeOK P17 :=
+  ⟨by decide, ⟨by decide, rfl⟩, by first | rfl | decide⟩
+
+/-- At `P17` the ride phase is `rideProg … 18`, its tree output mapped by `toS 18`. -/
+theorem rideProgS_P17 (inst : Hdr → Lvm6.Ty.TyInst6) (x : Hdr) :
+    K.RideP.rideProgS inst P17 x =
+      K.RideP.rideProg (inst x).Ti (inst x).pw (inst x).acc 18 >>= fun o ↦ pure (K.toS 18 x.h o.1, o.2.1, o.2.2) := by
+  rw [K.RideP.rideProgS, if_pos rideShape_P17]
+  rfl
+
+theorem ride_afterV {inst : Hdr → Lvm6.Ty.TyInst6} {x : Hdr} {lay : List LEv}
+    {P : K.TreeOut × Lvm6.TreeOut × List StackClaim6 → Prop}
+    (h : Runs M lay (K.RideP.rideProg (inst x).Ti (inst x).pw (inst x).acc 18) P)
+    (hp : PowLay M lay) {vm : List V.Val} (hn : NoRows vm) (he : EvMatch M lay (vm.map toEv)) :
+    ∃ o, afterV (K.RideP.rideProgS inst P17 x) vm = some (.ret o) ∧
+      ∃ r, P r ∧ o = (K.toS 18 x.h r.1, r.2.1, r.2.2) := by
+  have hR : Runs M (lay ++ []) (K.RideP.rideProgS inst P17 x)
+      fun o ↦ ∃ r, P r ∧ o = (K.toS 18 x.h r.1, r.2.1, r.2.2) := by
+    rw [rideProgS_P17]
+    exact runs_bind h fun r hr ↦ runs_pure ⟨r, hr, rfl⟩
+  rw [List.append_nil] at hR
+  exact afterV_of_runs hR hp hn he
+
+/-- The header view `F6RV v` replays `prog6R` at. -/
+def hdrOfV (v : V.VShape) (π : ByteArray) : Hdr := hdrView P17 ((Lvm.Replay.bl π).take (V.hdrLen v))
+
+/-- **The `dec` field from the ride gadget's run** (stage 2). As `dec_of_runs`: the value split `hsplit` with its
+`EvMatch`/`NoRows`/`PowLay` facts (the stream-lane bridge), the commitment phase `hc`, and `htail` (CC's ring and
+opening) are named; the ride run `hRide` is taken at the header `F6RV` replays, `hdrOfV v π`. -/
+theorem dec_of_runsR {Φ : PhasesR} {inst : Hdr → Lvm6.Ty.TyInst6}
+    (hride : Φ.ride P17 = K.RideP.rideProgS inst P17) {v : V.VShape} {vk : Digest} {π : ByteArray}
+    {acc : List V.NV} {layR : List LEv} {Pr : K.TreeOut × Lvm6.TreeOut × List StackClaim6 → Prop}
+    (hRide : Runs M layR
+      (K.RideP.rideProg (inst (hdrOfV v π)).Ti (inst (hdrOfV v π)).pw (inst (hdrOfV v π)).acc 18) Pr)
+    {vc vm vr vo : List V.Val}
+    (hsplit : (acc.map (V.NV.val π)).reverse = vc ++ (vm ++ (vr ++ vo)))
+    (hpR : PowLay M layR) (hnR : NoRows vm) (heR : EvMatch M layR (vm.map toEv))
+    {c0 : StackClaim6} (hc : afterV (Φ.commit P17) vc = some (.ret c0))
+    (htail : ∀ r, Pr r →
+      let t := K.toS 18 (hdrOfV v π).h r.1; let s := r.2.1; let ty := r.2.2
+      [t.slices, s.slices].length + (stackedOf c0 t s ty).length ≤ P17.J₀ ∧
+      ∃ cl, afterV (Φ.ring P17 [t.slices, s.slices] (stackedOf c0 t s ty)) vr = some (.ret cl) ∧
+        afterV (Φ.whir P17 cl) vo = some (.ret true)) :
+    F6RV v Φ P17 vk π acc = true := by
+  unfold F6RV
+  rw [hsplit]
+  have ex : hdrOfV v π = hdrView P17 ((Lvm.Replay.bl π).take (V.hdrLen v)) := rfl
+  rw [ex] at hRide htail
+  generalize (Lvm.Replay.bl π).take (V.hdrLen v) = xb at hRide htail ⊢
+  obtain ⟨o, hm, r, hr, rfl⟩ := ride_afterV (inst := inst) (x := hdrView P17 xb) hRide hpR hnR heR
+  obtain ⟨hJ, cl, hrg, hw⟩ := htail r hr
+  refine replay_prog6R Φ P17 vk xb (vc := vc) (vm := vm) (o := (K.toS 18 (hdrView P17 xb).h r.1, r.2.1, r.2.2))
+    hc ?_ hJ hrg hw
+  rw [hride]
+  exact hm
+
 /-! ## The grinds -/
 
 /-- **The PoW rows' conclusion** (SLOT): every ground draw's PoW lane (answer word 2) passes its grind. -/
@@ -300,3 +383,6 @@ theorem powOK6_of_lanes {P : List PE6} {ws : List Word} (hS : streamOkL6 P = tru
 /-! ## Link, header, signature -/
 
 end Lvm6.Node
+
+#print axioms Lvm6.Node.dec_of_runsR
+#print axioms Lvm6.Node.replay_prog6R

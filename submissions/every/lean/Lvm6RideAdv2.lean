@@ -1,0 +1,442 @@
+-- New for M-c3v (C7 stage 2, deployed verifier, item 2): the advice for the derived words of the stage-2 tree phase
+-- (the riders' host), as a state machine that carries the fast twin's state between calls.
+import Lvm6RideTwinS
+import Lvm6RideFill2
+import GkrAdvice
+import Lvm6RideAdvDrv
+
+/-!
+# The stage-2 advice for the derived words in front of the openings
+
+Of stage 2's 196 derived words (98 values), 30 values are zero in an honest proof and need no advice: the head's
+`o₄ … o₂₄` (their weight `eq(ℓ₀ ℓ₁ 0 0 0, ·)` is zero) and layer 0's three vacuous rounds (read and ignored). The
+tail's 18 values are `TailAdvice`'s. The other 50 calls are this module's, in schedule order:
+
+* kind 0, each layer's first product coefficient (`deriveP0`): `fLayerR`'s projection check is affine in it;
+* kind 1, each layer's close `t₀` (`t0CloseF`, M-c3u): `fCloseR`'s check, with the running claim of the twin's
+  position rounds (it carries every join and rider end of the layer);
+* kind 2, the A23 line `h(0) h(1)` (32 bytes) at the wiring rider's end, today's formula;
+* kind 3, the tree input end's first slice (`deriveS0`): `fTreeEnd6`'s check is affine in it.
+
+`lens2` (the segment lengths) and `callKinds` are computed from `stage2A`. The state carries the claim entering the
+layer and the twin's rider state `StF RStF`, so each call replays only the transcript entries added since the last
+one (`pos`): the replay is linear. Every value is found by solving the check it enters (`solve`, affine in one
+unknown, characteristic 2), so the advice agrees with the fast program by construction. The advice is untrusted
+(`verifyFill_sound` holds for every advice function); this module is about completeness and cost only.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.K.RideP.Adv2
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open LeanVM.Protocol.KeccakGkr (Shape)
+open RecursionFast Lvm Lvm.E2V Lvm6.KPack Lvm6.V
+
+/-! ## Where the calls are -/
+
+/-- An entry whose derived value the advice writes: a product, a close, the tree end's slices (`3, 0, …`), the A23
+line (`2, 3, …`). The head's `o`'s (`3, 3, …`), the vacuous rounds (`3, 3, 3`) and the tail (`3, 3`) are not. -/
+def advised : Ride.Ent → Bool
+  | .e (3 :: 0 :: _) => true
+  | .e (2 :: 3 :: _) => true
+  | _ => false
+
+/-- The call's kind: 0 product, 1 close, 2 the A23 line, 3 the tree end's slices. -/
+def kindOf : Ride.Ent → Nat
+  | .e (2 :: _) => 2
+  | .e ks => if ks.length = 47 then 0 else if ks.length = 64 then 3 else 1
+  | _ => 9
+
+/-- Segment lengths: the entries in front of each advised entry, counted from the previous one. -/
+def lensAux : Nat → List Ride.Ent → List Nat
+  | _, [] => []
+  | n, e :: es => if advised e then n :: lensAux 1 es else lensAux (n + 1) es
+
+def lens2 : List Nat := lensAux 0 Ride.stage2A
+
+def callKinds : List Nat := (Ride.stage2A.filter advised).map kindOf
+
+/-! ## Solving a check for its one unknown -/
+
+/-- The root of the affine `f` at `target` (characteristic 2): `(target + f 0) / (f 1 + f 0)`. -/
+def solve (f : FE2 → FE2) (target : FE2) : FE2 := (target + f 0) * (f 1 + f 0)⁻¹
+
+/-- A layer's first product coefficient from `fLayerR`'s projection check; the other 46 read at `o + 16 …`. -/
+def deriveP0 (κ L : ℕ) (c : LClaim) (front : ByteArray) (o : ℕ) : FE2 :=
+  let rest := (List.range 46).map fun i => fe2At front (o + 16 * (i + 1))
+  solve (fun x => projectedF (⟨0, c.mu, [], []⟩ : KClaim FE2) (x :: rest) +
+    iotaG Shape.tape κ L c.point c.W.rc * sumF c.mu) c.value
+
+/-- The tree end's first slice from `fTreeEnd6`'s check; the other 63 read at `o + 16 …`. -/
+def deriveS0 (κ : ℕ) (kc : KClaimF) (lv : List FE2 × FE2) (front : ByteArray) (o : ℕ) : FE2 :=
+  let tail := (List.range 63).map fun i => fe2At front (o + 16 * (i + 1))
+  solve (fun x => multilinearEvalF kc.mu (lv.1.take 4) * treeSumF κ kc lv.1 (x :: tail)) lv.2
+
+/-- The close's `t₀` (`t0CloseF`), `t₁ t₂` and the riders' claims read at `o + 16`, `o + 32`, `o + 48 …`. -/
+def deriveT0 (L : ℕ) (c : LClaim) (s : FE2) (rr : List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF)
+    (front : ByteArray) (o : ℕ) : FE2 :=
+  let bs := (List.range (inflightAt Ride.P2 L).length).map fun i => fe2At front (o + 48 + 16 * i)
+  t0CloseF Ride.P2 L rr.2.2.1 c s (rr.1, rr.2.1) (fe2At front (o + 16)) (fe2At front (o + 32)) bs
+
+/-- The A23 line `h(0) h(1)` (today's `GkrAdvice` formula): `h(0)` is the header's accumulator value, `h(1)` the
+selector-weighted sum of the wire values `vs` (144 bytes before the line) with `κ` (the last two draws, `acc` newest
+first), plus `h(0)` and the line's other 42 values. -/
+def deriveLine (front : ByteArray) (o : ℕ) (acc : List NV) : Option ByteArray :=
+  match acc with
+  | .draw b :: _ :: .draw a :: _ =>
+    let h0 := fe2At front (Lvm6.hdrLen P17 - 16)
+    let vs := (List.range 4).map fun i => fe2At front (o - 144 + 16 * i)
+    let rest := sumF ((List.range 42).map fun i => fe2At front (o + 16 * (i + 2)))
+    some (GkrAdvice.bytes16 h0 ++ GkrAdvice.bytes16 (yOwnF vs [fe2OfAns a, fe2OfAns b] + h0 + rest))
+  | _ => none
+
+/-! ## The replay pieces -/
+
+/-- The rider state at the tree's start. -/
+def st0F : StF RStF := ⟨{}, fun _ => [], fun _ => 0⟩
+
+/-- The commitment, the tree head and the riders' preamble, up to layer 0's product: the first claim and the
+riders' state (`fTreeProgR`'s prefix). -/
+def headF (DF : DriverF RStF) (κ : ℕ) : VF (LClaim × StF RStF) :=
+  VF.bind (fCommit6B P17) fun _ =>
+  VF.bind (fKReads 4) fun _ =>
+  VF.bind (fGPoint gRho (κ - 2)) fun ρ =>
+  VF.bind (fE2Reads 8) fun dd =>
+  VF.bind (fE2Sample gU) fun u =>
+  VF.bind (fE2Reads 21) fun o' =>
+  VF.bind (fGPoint gSeg 4) fun lanes =>
+  VF.bind DF.pre fun d =>
+  VF.pure (fFirst (u :: ρ) (lanes.take 2 ++ [0, 0, 0]) (oLowF u dd ++ o'), { st0F with d := d })
+
+/-- A layer from its product to its close (`fLayerR` without the projection check and the close). -/
+def preCloseF (DF : DriverF RStF) (L : ℕ) (c : LClaim) (st : StF RStF) :
+    VF (FE2 × List FE2 × (List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF)) :=
+  VF.bind (fE2Reads LeanVM.Protocol.Verifier.productBits) fun product =>
+  VF.bind (fE2Sample gC46) fun s =>
+  VF.bind (fPackRoundsN gC3 c.point (polyEvalF product s)) fun vp =>
+  VF.bind (fRoundsR DF Ride.P2 L vp.1 st) fun rr =>
+  VF.pure (s, vp.2, rr)
+
+/-! ## The advice -/
+
+/-- The state between calls. -/
+structure AdvSt where
+  /-- Calls served. -/
+  cut : Nat
+  /-- Transcript entries replayed. -/
+  pos : Nat
+  /-- The current layer. -/
+  L : Nat
+  /-- The claim entering it (after kind 3: the tree's last claim). -/
+  c : LClaim
+  /-- The riders' state entering it. -/
+  st : StF RStF
+  /-- Its `s`, pack point and position rounds' result (after a kind-1 call). -/
+  s : FE2
+  pt : List FE2
+  rr : List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF
+
+def init : AdvSt := ⟨0, 0, 0, ⟨0, [], [], .mat #[]⟩, st0F, 0, [], ([], 0, [], st0F)⟩
+
+/-- The close of the current layer, as `fLayerR` ends it. -/
+def closeF (S : AdvSt) : VF (LClaim × StF RStF) :=
+  fCloseR Ride.P2 S.L S.rr.2.2.1 S.rr.2.2.2 S.c S.s S.pt (S.rr.1, S.rr.2.1)
+
+/-- **The stage-2 advice** with the riders' fast driver `DF`: the next derived value's bytes at `off`, from the
+front as filled so far and the transcript `acc` (newest first). An empty answer makes the caller write nothing. -/
+def advise (DF : DriverF RStF) (S : AdvSt) (front : ByteArray) (off : Nat) (acc : List NV) : AdvSt × ByteArray :=
+  let κ := P17.logN + 1
+  let n := acc.length
+  let ev := (acc.take (n - S.pos)).reverse
+  let S1 := { S with cut := S.cut + 1 }
+  let fail : AdvSt × ByteArray := (S1, ByteArray.empty)
+  match callKinds.getD S.cut 9 with
+  | 0 =>
+    if S.cut = 0 then
+      match headF DF κ front ev with
+      | some ((c, st), _) => ({ S1 with pos := n, L := 0, c := c, st := st }, GkrAdvice.bytes16 (deriveP0 κ 0 c front off))
+      | none => fail
+    else
+      match closeF S front ev with
+      | some ((c, st), _) =>
+        ({ S1 with pos := n, L := S.L + 1, c := c, st := st },
+          GkrAdvice.bytes16 (deriveP0 κ (S.L + 1) c front off))
+      | none => fail
+  | 1 =>
+    match preCloseF DF S.L S.c S.st front ev with
+    | some ((s, pt, rr), _) =>
+      ({ S1 with pos := n, s := s, pt := pt, rr := rr }, GkrAdvice.bytes16 (deriveT0 S.L S.c s rr front off))
+    | none => fail
+  | 2 =>
+    match deriveLine front off acc with
+    | some b => (S1, b)
+    | none => fail
+  | 3 =>
+    match VF.bind (closeF S) (fun r => VF.bind (fSumcheck gC2 (treeV'F κ (toKF r.1)) 3 (List.replicate 8 none))
+        fun lv => VF.pure (r, lv)) front ev with
+    | some (((c, st), lv), _) =>
+      ({ S1 with pos := n, c := c, st := st }, GkrAdvice.bytes16 (deriveS0 κ (toKF c) lv front off))
+    | none => fail
+  | _ => fail
+
+/-! ## M-c9b: the lean replay
+
+The same replay as `advise`, without what serves only the decision's checks: no proof-of-work test on a draw
+(`lSample`), no close check (`closeL`: the next claim only), the wiring rider's accumulator reads skipped whole, and
+the products on `m2B` (`polyEvalFB`, `eqKernelAFB`, `laneWAB`, `outerUGFB`, `WRep.dotB`, `treeSumFB`,
+`spSumMultiFB`). Each derived value is solved with its constant parts evaluated once (`deriveP0L`, `deriveS0L`). Every
+value the advice writes is the one `advise` writes; nothing here is proved, and nothing needs to be (a wrong value
+only makes an honest proof fail). -/
+
+/-- A draw's value, its nonce read skipped, without the proof-of-work test. -/
+def lSample : VF FE2 := VF.bind fRead fun _ => VF.bind fSample fun a => VF.pure (fe2OfAns a)
+
+/-- Skip `n` transcript entries. -/
+def lSkip (n : Nat) : VF Unit := fun _ tr => some ((), tr.drop n)
+
+/-- `batchWFast` on `m2B`. -/
+def batchWL (p : List FE2) (beta : FE2) : List FE2 :=
+  if p.length = 11 then outerUGFB (eqKernelAFB (p.take 6)) (laneWAB (eqKernelAFB (p.drop 6)) beta)
+  else batchWF p beta
+
+/-- `dotKFast` on `m2B`. -/
+def dotKL (lv w : List FE2) : FE2 :=
+  if lv.length = 11 then weightedRefFB (eqKernelAFB (lv.take 6)) (eqKernelAFB (lv.drop 6)) w
+  else dotF ((eqKernelF lv).take LeanVM.Protocol.Verifier.keccakBits) w
+
+/-- `linearTransposeF` on arrays (characteristic 2: the column sums in any order). -/
+def rhoA : Array Nat := #[0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
+
+def piL (i : Nat) : Nat := i / 5 + 5 * ((2 * (i % 5) + 3 * (i / 5)) % 5)
+
+def ltA (w : Array FE2) : Array FE2 := Id.run do
+  let mut g : Array FE2 := Array.replicate 1600 0
+  for lane in [0:25] do
+    for z in [0:64] do
+      g := g.set! (64 * lane + z) (w.getD (64 * piL lane + (z + rhoA.getD lane 0) % 64) 0)
+  let mut col : Array FE2 := Array.replicate 320 0
+  for x in [0:5] do
+    for z in [0:64] do
+      col := col.set! (64 * x + z) (g.getD (64 * x + z) 0 + g.getD (64 * (x + 5) + z) 0 +
+        g.getD (64 * (x + 10) + z) 0 + g.getD (64 * (x + 15) + z) 0 + g.getD (64 * (x + 20) + z) 0)
+  let mut out : Array FE2 := #[]
+  for lane in [0:25] do
+    for z in [0:64] do
+      out := out.push (g.getD (64 * lane + z) 0 + col.getD (64 * ((lane % 5 + 1) % 5) + z) 0 +
+        col.getD (64 * ((lane % 5 + 4) % 5) + (z + 1) % 64) 0)
+  return out
+
+/-- `rcRefF` on an array (only the first 64 weights enter). -/
+def rcA (w : Array FE2) (rc : UInt64) : FE2 := Id.run do
+  let mut s : FE2 := 0
+  for z in [0:64] do
+    if (rc >>> z.toUInt64) &&& 1 == 1 then s := s + w.getD z 0
+  return s
+
+/-- `WRep.rc` without the array's conversion to a list. -/
+def rcL : WRep → UInt64 → FE2
+  | .mat w, rc => rcA w rc
+  | W, rc => W.rc rc
+
+/-- `drvStartF`, lean. -/
+def drvStartFL : Ride.Rider → RStF → FE2
+  | .spL0, d => d.cl.value + KB.iotaGB hS (spStep .spL0) d.cl.point (rcL d.cl.W)
+  | .spL1, d => d.cl.value + KB.iotaGB hS (spStep .spL1) d.cl.point (rcL d.cl.W)
+  | .spL2, d => d.cl.value + KB.iotaGB hS (spStep .spL2) d.cl.point (rcL d.cl.W)
+  | r, d => drvStartF r d
+
+/-- `linkV` with stage 1's block form of the shift sum (`GkrAdvice.contShiftFast`). -/
+def linkVL (kchal pt vals : List FE2) : FE2 :=
+  GkrAdvice.contShiftFast SP.contRows6 (kchal.take hS) pt * vals.getD 0 0 +
+    eqEvalF (kchal.take hS) pt * (vals.getD 1 0 + vals.getD 2 0 + selXF 10 pt * vals.getD 3 0)
+
+/-- `spLayerEndF`, lean. -/
+def spLayerEndL (pt : List FE2) (d : RStF) : VF (FE2 × RStF) :=
+  VF.bind (fE2Reads 3) fun t => VF.bind lSample fun beta =>
+  let n := d.cl.point.length
+  VF.pure (eqPreF d.cl.point (pt.take n) *
+      (dotKL (pt.drop n) d.cl.W.arrB.toList * (t.getD 0 0 + (1 + t.getD 1 0) * t.getD 2 0)),
+    { d with cl := ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), [], pt.take n,
+      .mat (ltA (batchWL (pt.drop n) beta).toArray)⟩ })
+
+/-- `drvEndFA`, lean. -/
+def drvEndFL (Ti : Ty.TInst6) (pw : ℕ → FK) (acc : List E2 × E2) :
+    Ride.Rider → List FE2 → RStF → VF (FE2 × RStF)
+  | .zc, pt, d => VF.bind (fE2Reads 3) fun v => VF.bind lSample fun γ =>
+      VF.pure (eqPreF d.τ pt * (v.getD 0 0 * v.getD 1 0 + v.getD 2 0), { d with rx := pt, abc := v, γ := γ })
+  | .wire, pt, d => VF.bind (fE2Reads 4) fun vs => VF.bind (fE2Reads 4) fun rv =>
+      VF.bind (lSkip (2 * Lvm6.Ty.selBitsE + Lvm6.Ty.phiVarsE + 3)) fun _ =>
+      VF.pure (wGF d.γ vs * (sumF rv + virtW Ti pw pt), { d with ry := pt, vs := vs, rv := rv })
+  | .spL0, pt, d => spLayerEndL pt d
+  | .spL1, pt, d => spLayerEndL pt d
+  | .spL2, pt, d => spLayerEndL pt d
+  | .spEnd, pt, d => VF.bind (fE2Reads 64) fun s =>
+      VF.pure (spSumMultiFB hS (toKFB d.cl) pt s, { d with en := ⟨pt, d.cl.point.take hS ++ pt, s⟩ })
+  | .link, pt, d => VF.bind (fE2Reads 4) fun vals =>
+      let v := linkVL d.kchal pt vals
+      VF.pure (v, { d with lpt := pt, lfin := v, vals := vals })
+  | r, pt, d => drvEndF Ti pw (fun _ => 0) acc r pt d
+
+/-- **The advice's lean driver.** -/
+def drvFL (Ti : Ty.TInst6) (pw : ℕ → FK) (acc : List E2 × E2) : DriverF RStF :=
+  ⟨drvPreF, drvStartFL, drvEndFL Ti pw acc⟩
+
+/-- `fPackRoundsN`, lean. -/
+def lPackRounds : List FE2 → FE2 → VF (FE2 × List FE2)
+  | [], value => VF.pure (value, [])
+  | r :: rs, value => VF.bind (fRoundPoly 3 value (some r)) fun msg => VF.bind lSample fun c =>
+      VF.bind (lPackRounds rs (polyEvalFB msg c)) fun res => VF.pure (res.1, c :: res.2)
+
+/-- The riders, in a fixed order, and each one's index in it. -/
+def allR : List Ride.Rider := [.zc, .wire, .spL0, .spL1, .spL2, .spEnd, .spOut, .link]
+
+def rIx : Ride.Rider → Nat
+  | .zc => 0 | .wire => 1 | .spL0 => 2 | .spL1 => 3 | .spL2 => 4 | .spEnd => 5 | .spOut => 6 | .link => 7
+
+/-- A function of the rider from a table (the table is evaluated once, when the function is made). -/
+@[noinline] def ofTab {α : Type} (d : α) (a : Array α) : Ride.Rider → α := fun r => a.getD (rIx r) d
+
+/-- One host round's schedule at stage 2: the stretches starting, the stretches ending, the riders on it. -/
+structure RndS where
+  starts : List Ride.Stretch
+  ends : List Ride.Stretch
+  riders : List (Ride.Rider × Nat)
+
+/-- The schedule of all `24 × 11` host rounds (a closed term: computed once). -/
+def schedTab : Array RndS :=
+  ((List.range 24).flatMap fun L => (List.range 11).map fun h =>
+    (⟨startsAt Ride.P2 L h, endingAt Ride.P2 L h, Ride.ridersAt Ride.P2 L h⟩ : RndS)).toArray
+
+def schedAt (L h : Nat) : RndS := schedTab.getD (11 * L + h) ⟨[], [], []⟩
+
+/-- The riders in flight at each layer's close (a closed term). -/
+def inflTab : Array (List Ride.Stretch) := ((List.range 24).map fun L => inflightAt Ride.P2 L).toArray
+
+def inflAt (L : Nat) : List Ride.Stretch := inflTab.getD L []
+
+/-- `fBindPt` with the points as a table (`fBindPt` chains one closure a round, and an end walks the chain). -/
+def lBindPt (rs : List (Ride.Rider × Nat)) (x : FE2) (st : StF RStF) : StF RStF :=
+  { st with pts := ofTab [] (allR.map fun r => if rs.any (fun rk => rk.1 == r) then st.pts r ++ [x] else st.pts r).toArray }
+
+/-- `fJoins`, lean. -/
+def lJoins (DF : DriverF RStF) (st : StF RStF) :
+    List Ride.Stretch → FE2 → List (Ride.Rider × FE2) → VF (FE2 × List (Ride.Rider × FE2))
+  | [], c, acts => VF.pure (c, acts)
+  | s :: ss, c, acts => VF.bind lSample fun μ =>
+      lJoins DF st ss (c + μ * (if s.k₀ = 0 then DF.start s.r st.d else st.held s.r)) ((s.r, μ) :: acts)
+
+/-- `fRideRounds`, lean. -/
+def lRideRounds (DF : DriverF RStF) (P : List Ride.Stretch) (L : ℕ) :
+    List ℕ → FE2 → List (Ride.Rider × FE2) → StF RStF →
+      VF (List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF)
+  | [], c, acts, st => VF.pure ([], c, acts, st)
+  | h :: hs, c, acts, st =>
+    let sc := schedAt L h
+    VF.bind (lJoins DF st sc.starts c acts) fun ja =>
+    VF.bind (fRoundPoly 4 ja.1 none) fun msg => VF.bind lSample fun x =>
+    VF.bind (fEnds DF ja.2 sc.ends (polyEvalFB msg x) (lBindPt sc.riders x st)) fun ec =>
+    VF.bind (lRideRounds DF P L hs ec.1 ja.2 ec.2) fun res => VF.pure (x :: res.1, res.2)
+
+/-- `fRoundsR`, lean (layer 0's three vacuous rounds skipped: 15 entries, points `0`). -/
+def lRoundsR (DF : DriverF RStF) (P : List Ride.Stretch) (L : ℕ) (v : FE2) (st : StF RStF) :
+    VF (List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF) :=
+  if L = 0 then
+    VF.bind (lRideRounds DF P L (List.range 8) v [] st) fun rr =>
+      VF.bind (lSkip 15) fun _ => VF.pure (rr.1 ++ [0, 0, 0], rr.2.1, rr.2.2.1, rr.2.2.2)
+  else lRideRounds DF P L (List.range 11) v [] st
+
+/-- `preCloseF`, lean. -/
+def preCloseL (DF : DriverF RStF) (L : ℕ) (c : LClaim) (st : StF RStF) :
+    VF (FE2 × List FE2 × (List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF)) :=
+  VF.bind (fE2Reads LeanVM.Protocol.Verifier.productBits) fun product =>
+  VF.bind lSample fun s =>
+  VF.bind (lPackRounds c.point (polyEvalFB product s)) fun vp =>
+  VF.bind (lRoundsR DF Ride.P2 L vp.1 st) fun rr =>
+  VF.pure (s, vp.2, rr)
+
+/-- `closeF` without the close's check: the next claim and the held claims. -/
+def closeL (S : AdvSt) : VF (LClaim × StF RStF) :=
+  VF.bind (fE2Reads 3) fun t =>
+  VF.bind (fE2Reads (inflAt S.L).length) fun bs =>
+  VF.bind lSample fun beta =>
+  VF.pure (⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), instWeightsF S.s, S.pt,
+    .tro (z6 S.rr.1) (eqKernelAFB (z6 S.rr.1)) (laneWAB (eqKernelAFB (S.rr.1.drop 6)) beta) (z6_length _)
+      (eqKernelAFB_eq _)⟩,
+    { S.rr.2.2.2 with held := ofTab 0 (allR.map (heldOfF Ride.P2 S.L S.rr.2.2.2.held bs)).toArray })
+
+/-- `projectedF`'s coefficient of each of the 47 product entries. -/
+def projCoefs (mu : List FE2) : Array FE2 :=
+  (Array.range 47).map fun c =>
+    sumF ((List.zip mu LeanVM.Protocol.Verifier.rmfeProject).filterMap fun (m, mask) => if Nat.testBit mask c then some m else none)
+
+/-- `deriveP0`, its constant part once: `(value + P(0 :: rest) + ι) / P([1])` (`P` is linear in the product). -/
+def deriveP0L (κ L : ℕ) (c : LClaim) (front : ByteArray) (o : ℕ) : FE2 :=
+  let K := projCoefs c.mu
+  let g0 := (List.range 46).foldl (fun a i => a + m2B (K.getD (i + 1) 0) (fe2At front (o + 16 * (i + 1)))) 0
+  (c.value + g0 + m2B (iotaG Shape.tape κ L c.point (rcL c.W)) (sumF c.mu)) * (K.getD 0 0)⁻¹
+
+/-- `deriveT0` with the close's weight on `m2B`. -/
+def deriveT0L (L : ℕ) (c : LClaim) (s : FE2) (rr : List FE2 × FE2 × List (Ride.Rider × FE2) × StF RStF)
+    (front : ByteArray) (o : ℕ) : FE2 :=
+  let bs := (List.range (inflAt L).length).map fun i => fe2At front (o + 48 + 16 * i)
+  t0Of (c.W.dotB (z6 rr.1) (eqKernelAFB (z6 rr.1)) (eqKernelAFB (rr.1.drop 6))) (sumF (instWeightsF s))
+    (rr.2.1 + fBsum Ride.P2 L rr.2.2.1 bs) (fe2At front (o + 16)) (fe2At front (o + 32))
+
+/-- `deriveS0`, its parts once. -/
+def deriveS0L (κ : ℕ) (kc : KClaimF) (lv : List FE2 × FE2) (front : ByteArray) (o : ℕ) : FE2 :=
+  let tail := (List.range 63).map fun i => fe2At front (o + 16 * (i + 1))
+  let M := multilinearEvalF kc.mu (lv.1.take 4)
+  let T0 := treeSumFB κ kc lv.1 (0 :: tail)
+  let T1 := treeSumFB κ kc lv.1 (1 :: tail)
+  (lv.2 + M * T0) * (M * (T1 + T0))⁻¹
+
+/-- `fSumcheck`, lean. -/
+def lSumcheck (claim : FE2) (count : ℕ) : List (Option FE2) → VF (List FE2 × FE2)
+  | [] => VF.pure ([], claim)
+  | mode :: modes => VF.bind (fRoundPoly count claim mode) fun msg => VF.bind lSample fun c =>
+      VF.bind (lSumcheck (polyEvalFB msg c) count modes) fun res => VF.pure (c :: res.1, res.2)
+
+/-- **The lean stage-2 advice** (`advise` with the lean pieces). -/
+def adviseL (DF : DriverF RStF) (S : AdvSt) (front : ByteArray) (off : Nat) (acc : List NV) : AdvSt × ByteArray :=
+  let κ := P17.logN + 1
+  let n := acc.length
+  let ev := (acc.take (n - S.pos)).reverse
+  let S1 := { S with cut := S.cut + 1 }
+  let fail : AdvSt × ByteArray := (S1, ByteArray.empty)
+  match callKinds.getD S.cut 9 with
+  | 0 =>
+    if S.cut = 0 then
+      match headF DF κ front ev with
+      | some ((c, st), _) => ({ S1 with pos := n, L := 0, c := c, st := st }, GkrAdvice.bytes16 (deriveP0L κ 0 c front off))
+      | none => fail
+    else
+      match closeL S front ev with
+      | some ((c, st), _) =>
+        ({ S1 with pos := n, L := S.L + 1, c := c, st := st },
+          GkrAdvice.bytes16 (deriveP0L κ (S.L + 1) c front off))
+      | none => fail
+  | 1 =>
+    match preCloseL DF S.L S.c S.st front ev with
+    | some ((s, pt, rr), _) =>
+      ({ S1 with pos := n, s := s, pt := pt, rr := rr }, GkrAdvice.bytes16 (deriveT0L S.L S.c s rr front off))
+    | none => fail
+  | 2 =>
+    match deriveLine front off acc with
+    | some b => (S1, b)
+    | none => fail
+  | 3 =>
+    match VF.bind (closeL S) (fun r => VF.bind (lSumcheck (treeV'F κ (toKFB r.1)) 3 (List.replicate 8 none))
+        fun lv => VF.pure (r, lv)) front ev with
+    | some (((c, st), lv), _) =>
+      ({ S1 with pos := n, c := c, st := st }, GkrAdvice.bytes16 (deriveS0L κ (toKFB c) lv front off))
+    | none => fail
+  | _ => fail
+
+/-- The advice of the deployed verifier: `adviseL` with the lean driver of the header's typed instance (M-c9b; M-c9:
+`advise (drvFA …)`). `ev` is unused (the accumulator check is the decision's). -/
+def adviseOf (Ti : Ty.TInst6) (pw : ℕ → FK) (_ev : List FE2 → FE2) (acc : List E2 × E2) :
+    AdvSt → ByteArray → Nat → List NV → AdvSt × ByteArray :=
+  adviseL (drvFL Ti pw acc)
+
+end Lvm6.K.RideP.Adv2
