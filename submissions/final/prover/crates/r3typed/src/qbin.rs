@@ -26,7 +26,7 @@ use crate::circuit::{AuxBits, BOut, Circuit, Csum, Ent, MbExport, PowBits, Src, 
 /// since H7), H7: `0x53` (`'S'`) for `P17S`, the shape of a `p17` build. A file of another shape is refused by name
 /// ([`header`]), not only by `Circuit::check`: a `P17` qbin (or a `P17` setup's `lvm6-q.bin`) never loads into a
 /// `P17S` build.
-pub const SHAPE_TAG: u8 = if fs6::params::SHAPE.log_blocks == 17 { 0x53 } else { 0 };
+pub const SHAPE_TAG: u8 = fs6::params::SHAPE_TAG;
 const fn magic(form: u8) -> [u8; 8] {
     [b'L', b'V', b'M', b'6', b'Q', form, b'2', SHAPE_TAG]
 }
