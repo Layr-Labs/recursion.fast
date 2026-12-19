@@ -28,7 +28,7 @@ use fiat_shamir::merkle::{Hash, MerklePath};
 use parallel::SendPtr;
 use primitives::field::F64;
 use primitives::hash::{LANES, OUT_LEN, RATE, STATE_LANES, hash_many, hash_many_from_state, zero_prefix_state};
-use primitives::{cast_slice, cast_slice_mut};
+use primitives::cast_slice;
 
 /// Nodes one climb takes at most: 32 KiB of digests, which stay in L1.
 const UNIT: usize = 1 << 10;
@@ -516,24 +516,154 @@ impl LeafHasher {
     }
 }
 
-/// A zeroed staging buffer.
-struct Tile([u64; STAGE_TILE_BYTES / 8]);
+/// Inline 4x-unrolled 64-byte ZMM byte zeroing with an empty asm barrier defeating LLVM
+/// LoopIdiomRecognize (`vzeroupper; callq memset`), with scalar tail and portable fallback.
+#[inline(always)]
+unsafe fn zero_bytes_raw(dst: *mut u8, n: usize) {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    {
+        use core::arch::x86_64::{__m512i, _mm512_setzero_si512, _mm512_storeu_si512};
+        let (mut dst, mut n) = (dst, n);
+        // SAFETY: caller guarantees `dst` is valid for `n` writable bytes; avx512f enabled.
+        unsafe {
+            let z = _mm512_setzero_si512();
+            while n >= 256 {
+                let zp = dst.cast::<__m512i>();
+                _mm512_storeu_si512(zp, z);
+                _mm512_storeu_si512(zp.add(1), z);
+                _mm512_storeu_si512(zp.add(2), z);
+                _mm512_storeu_si512(zp.add(3), z);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(256);
+                n -= 256;
+            }
+            while n >= 64 {
+                _mm512_storeu_si512(dst.cast::<__m512i>(), z);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(64);
+                n -= 64;
+            }
+            while n >= 8 {
+                dst.cast::<u64>().write_unaligned(0);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(8);
+                n -= 8;
+            }
+            while n > 0 {
+                dst.write(0);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(1);
+                n -= 1;
+            }
+        }
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    {
+        // SAFETY: caller guarantees `dst` is valid for `n` writable bytes.
+        unsafe { core::ptr::write_bytes(dst, 0, n) };
+    }
+}
+
+/// Inline 4x-unrolled 64-byte ZMM byte copy with an empty asm barrier defeating LLVM
+/// LoopIdiomRecognize (`vzeroupper; callq memcpy`), with scalar tail and portable fallback.
+#[inline(always)]
+unsafe fn copy_bytes_raw(dst: *mut u8, src: *const u8, n: usize) {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    {
+        use core::arch::x86_64::{__m512i, _mm512_loadu_si512, _mm512_storeu_si512};
+        let (mut dst, mut src, mut n) = (dst, src, n);
+        // SAFETY: caller guarantees disjoint `dst` and `src` valid for `n` bytes; avx512f enabled.
+        unsafe {
+            while n >= 256 {
+                let sp = src.cast::<__m512i>();
+                let dp = dst.cast::<__m512i>();
+                let v0 = _mm512_loadu_si512(sp);
+                let v1 = _mm512_loadu_si512(sp.add(1));
+                let v2 = _mm512_loadu_si512(sp.add(2));
+                let v3 = _mm512_loadu_si512(sp.add(3));
+                _mm512_storeu_si512(dp, v0);
+                _mm512_storeu_si512(dp.add(1), v1);
+                _mm512_storeu_si512(dp.add(2), v2);
+                _mm512_storeu_si512(dp.add(3), v3);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(256);
+                src = src.add(256);
+                n -= 256;
+            }
+            while n >= 64 {
+                let v = _mm512_loadu_si512(src.cast::<__m512i>());
+                _mm512_storeu_si512(dst.cast::<__m512i>(), v);
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(64);
+                src = src.add(64);
+                n -= 64;
+            }
+            while n >= 8 {
+                dst.cast::<u64>().write_unaligned(src.cast::<u64>().read_unaligned());
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(8);
+                src = src.add(8);
+                n -= 8;
+            }
+            while n > 0 {
+                dst.write(src.read());
+                core::arch::asm!("", options(nostack, preserves_flags));
+                dst = dst.add(1);
+                src = src.add(1);
+                n -= 1;
+            }
+        }
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    {
+        // SAFETY: caller guarantees disjoint `dst` and `src` valid for `n` bytes.
+        unsafe { core::ptr::copy_nonoverlapping(src, dst, n) };
+    }
+}
+
+/// A staging buffer whose leading `image - row_bytes` prefix per slot is zeroed on first use,
+/// avoiding a 16 KiB `memset(0)` per worker task.
+struct Tile {
+    buf: [MaybeUninit<u64>; STAGE_TILE_BYTES / 8],
+    zeroed_layout: (usize, usize),
+}
 
 impl Tile {
     fn new() -> Self {
-        Self([0; STAGE_TILE_BYTES / 8])
+        Self {
+            buf: [MaybeUninit::uninit(); STAGE_TILE_BYTES / 8],
+            zeroed_layout: (0, 0),
+        }
     }
 
     /// Lay each `row_bytes` row at the end of its own `image`-byte slot, and return the slots.
     ///
-    /// The bytes before each row are never written, so they stay zero.
+    /// The leading `image - row_bytes` bytes of each slot are zeroed once per `(row_bytes, image)`
+    /// layout and never overwritten afterward.
     fn extend(&mut self, rows: &[u8], row_bytes: usize, image: usize) -> &[u8] {
-        let tile: &mut [u8] = cast_slice_mut(&mut self.0);
+        assert!(row_bytes > 0 && row_bytes <= image && rows.len().is_multiple_of(row_bytes));
         let n = rows.len() / row_bytes;
-        for (slot, row) in tile.chunks_exact_mut(image).zip(rows.chunks_exact(row_bytes)) {
-            slot[image - row_bytes..].copy_from_slice(row);
+        assert!(n * image <= STAGE_TILE_BYTES);
+        let pad = image - row_bytes;
+        let base = self.buf.as_mut_ptr().cast::<u8>();
+        if self.zeroed_layout != (row_bytes, image) {
+            if pad > 0 {
+                let slots = STAGE_TILE_BYTES / image;
+                for s in 0..slots {
+                    // SAFETY: `s * image + pad <= slots * image <= STAGE_TILE_BYTES`.
+                    unsafe { zero_bytes_raw(base.add(s * image), pad) };
+                }
+            }
+            self.zeroed_layout = (row_bytes, image);
         }
-        &tile[..n * image]
+        for (s, row) in rows.chunks_exact(row_bytes).enumerate() {
+            // SAFETY: `s * image + pad + row_bytes == (s + 1) * image <= n * image <= STAGE_TILE_BYTES`,
+            // and `row` does not alias `self.buf`.
+            unsafe { copy_bytes_raw(base.add(s * image + pad), row.as_ptr(), row_bytes) };
+        }
+        // SAFETY: for every `0 <= s < n`, bytes `0..pad` were zeroed when `zeroed_layout` was set
+        // and bytes `pad..image` were copied just above, so `0..n * image` is fully initialized.
+        unsafe { std::slice::from_raw_parts(base, n * image) }
     }
 }
 

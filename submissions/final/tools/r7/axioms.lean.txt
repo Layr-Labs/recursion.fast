@@ -1,0 +1,24 @@
+-- R7 axiom audit: copy to `x.lean` and run `lake env lean x.lean` in the built entry tree. Prints the axioms of `certified` and
+-- audits every constant of the modules R7 changed (expected: `audited N constants, bad 0`).
+import Solution
+import Lean
+open Lean Elab Command
+#print axioms RecursionFast.Challenge.certified
+run_cmd do
+  let env ← getEnv
+  let mods := #[`Lvm6RideFam, `Lvm6KMultiLayerB, `Lvm6KMultiHeadB, `Lvm6KMultiSpongeB, `Lvm6PhBSp, `Lvm6PhBTyZero, `Lvm6PhBTyWire, `Lvm6PhBTySpec, `Lvm6PhBSpecTy, `Lvm6PhBSpecTyF, `Lvm6VTwBMA, `Subfield32Spec, `Lvm6KMultiTwB, `Lvm6VTwBTy, `Lvm6VTwBSp, `Lvm6VTwBFast, `Subfield32TwinVTwBF, `Subfield32TwinVTwBFast, `CombinedChain, `CombinedEnd, `CombinedFollow, `BipartiteBridge, `ShortFrontBDef, `CompactBVerify, `CompactBCert, `Lvm6XBFront, `Lvm6XBFill, `Lvm6XBSem, `Lvm6Params17B, `Lvm6FormatP17B, `CombinedCert, `Lvm6UnionBExt]
+  let mut n : Nat := 0
+  let mut bad : Nat := 0
+  for (c, _) in env.constants.map₁.toList do
+    if c.isInternal then continue
+    match env.getModuleIdxFor? c with
+    | some i =>
+      if mods.contains env.header.moduleNames[i.toNat]! then
+        n := n + 1
+        let ax ← Lean.collectAxioms c
+        for a in ax do
+          unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
+            bad := bad + 1
+            logInfo m!"BAD {c}: {a}"
+    | none => pure ()
+  logInfo m!"audited {n} constants, bad {bad}"
