@@ -29,7 +29,7 @@ over logs of potential below `1` inherits the knowledge state (for the extractor
 **`KState.congrV`**: a verifier whose acceptance implies the compiled verifier's inherits it (for a
 fast verifier that refines `S.V`). **`KState.congr`** (both, plus a executable branch): a verifier
 `V'` and extractor `E'` such that, on logs of potential below `1`, every proof `V'` accepts is
-either extracted natively (the `W` kind) or accepted by `V` with `E' = E` there (the `S` kind).
+either extracted directly (the `W` kind) or accepted by `V` with `E' = E` there (the `S` kind).
 
 The hypotheses are the certificate's fields; the scheme's fields (`enc_inj`, `q0_short`,
 `chal_sum`) are facts about the encoding. No length rule is needed: every Fiat–Shamir query is
