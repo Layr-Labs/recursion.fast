@@ -1,6 +1,7 @@
--- New for lvm6 (WP ST-1, STARTUP-decision §2–§3): the layout as data. `LayP` (the layout's parameters, PFW style),
--- its byte codec (LEB128) and lowercase hex, `layOfP`, and the class hints `HintP`. The exporter writes the hex into
--- `Lvm6DataLay*` / `Lvm6DataHint` modules (`def … : String := "…"`); the node decodes them at start-up.
+-- New for lvm6 (WP ST-1, STARTUP-decision §2–§3): the layout as data. `LayP` (the layout's parameters, PFW style), its
+-- byte codec (LEB128) and lowercase hex, `layOfP`, and the class hints `HintP`. The exporter writes the hex into data
+-- modules (`def … : String := "…"`: `Lvm6DataLayH`; the leader's `Lvm6DataLay*` were removed in the swap); the node
+-- decodes them at start-up.
 import Lvm6LayI
 
 /-!
