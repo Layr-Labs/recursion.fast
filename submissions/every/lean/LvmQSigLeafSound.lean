@@ -1,5 +1,5 @@
 -- New for lvm2 σ_LEAF (SLF-C, stage S2GS, lead decisions D2/D8): `Q_sig` at S2GS is sound. DAY-0 STATEMENTS: every
--- `sorry` is tagged `-- SLF-STMT <n>`; a proof never changes its statement (changes go to the lead, old → new).
+-- (historical) open goals were tagged `-- SLF-STMT <n>`; a proof never changes its statement (changes go to the lead, old → new).
 import LvmQSigLeaf
 import LvmQSigSound
 import RecursionFast.Library.Fast

@@ -48,7 +48,7 @@ theorem final_good (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ
         | none => rw [h1] at hacc; simp at hacc
         | some e₁ =>
           rw [h1, Option.bind_some] at hacc
-          cases hr : (S.atS x).trun L (S.P x) e₁.2 [] [] body [] with
+          cases hr : S.trun L (S.P x) e₁.2 [] [] body [] with
           | none => rw [hr] at hacc; simp at hacc
           | some res =>
             rw [hr] at hacc
