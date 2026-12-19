@@ -1,5 +1,5 @@
 -- New for lvm6 (PORT17 L1): `Q_link`'s static checks at `P17` (`Lvm6QLinkP18`'s form, KDQ's memo pattern), the
--- openings' literal (`Lvm6QFast.opensTabP18`'s form) and the simulation's static facts (`Lvm6QDriveV.simOK_P18`'s).
+-- openings table (`Lvm6QFast.opensTabP18`'s form) and the simulation's static facts (`Lvm6QDriveV.simOK_P18`'s).
 import Lvm6QLink
 import Lvm6QFast
 import Lvm6QDriveV
@@ -8,11 +8,11 @@ import Lvm6P17Memo
 /-!
 # `Q_link`'s static checks at `P17` (FORMAT6 v2.6)
 
-The plan of `P17`'s schedule (`planOf`, `phiVars = 43`, `|HDR| = 824`, the seed `a₀ ‖ HDR` of 856 bytes, 4270
+The plan of `P17`'s schedule (`planOf`, `phiVars = 43`, `|HDR| = 824`, the seed `a₀ ‖ HDR` of 856 bytes, 4284
 entries) passes the bridge's stream facts (`streamOkL6`), its openings `opens6` match it (`opensOK`), and `qOk6`
 holds at **every** layout with `m ≥ 17`, `K ≥ 6`, `aQ ≥ 11` (CD's `STREAM` at `P17` is one slot of `2^18` words,
-`m = 18`). Each check rewrites `planOf P17` and `opensP17` to their literals (`planP17`, `opensTabP17`) and decides
-the kernel-friendly copy of the check (`Lvm6QFast`), so no check rebuilds the plan.
+`m = 18`). Each check rewrites `planOf P17` and `opensP17` to their named definitions (`planP17`, `opensTabP17`) and decides
+the kernel-friendly copy of the check (`Lvm6QFast`).
 
 **`cdConsts_P17`**: CD's constants at `P17` (P17-freeze §2.4) against the plan: the trace and its sponge padding
 end below `σ'` (stream word `sB = 2^17`), `σ'` and `σ_leaf` (`2 · 597` words from `sB`) end inside the slot of
@@ -27,20 +27,11 @@ namespace Lvm6
 
 open Q
 
-/-- **The openings of `P17`'s plan**, written out. -/
+/-- **The openings of `P17`'s plan**. -/
 noncomputable def opensTabP17 : List Open6Q :=
-  ([
-    ⟨968, 117, 368, 13, 20, 947, 6, 2, 32⟩,
-    ⟨2638, 56, 256, 12, 18, 2629, 7, 928, 128⟩,
-    ⟨3390, 28, 256, 12, 18, 3385, 7, 2614, 96⟩,
-    ⟨3774, 28, 256, 9, 15, 3769, 8, 3374, 96⟩,
-    ⟨4065, 29, 256, 6, 12, 4062, 10, 3762, 96⟩] : List Open6Q)
+  opens6 (lvOf P17) (itsOf P17)
 
-/-- **The openings of `P17`'s plan are `opensTabP17`.** -/
-theorem opens6_P17 : opens6 (lvOf P17) (itsOf P17) = opensTabP17 := by
-  unfold itsOf
-  rw [sched6_P17_eq]
-  decide +kernel
+theorem opens6_P17 : opens6 (lvOf P17) (itsOf P17) = opensTabP17 := rfl
 
 end Lvm6
 
@@ -51,7 +42,7 @@ open Lvm.QLink
 /-- The openings of `P17`'s plan. -/
 def opensP17 : List Open6Q := opens6 (lvOf Lvm6.P17) (itsOf Lvm6.P17)
 
-/-- **`opensP17` is the literal `opensTabP17`.** -/
+/-- **`opensP17` is the table `opensTabP17`.** -/
 theorem opensP17_eq : opensP17 = Lvm6.opensTabP17 := Lvm6.opens6_P17
 
 theorem streamOkP17 : streamOkL6 (planOf Lvm6.P17) = true := by
