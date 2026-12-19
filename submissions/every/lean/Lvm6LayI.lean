@@ -303,11 +303,14 @@ def mkLayI (Q : Program) (S : LSpec) (marks : List IMark) (auxCls : List (Option
   let lord := ((List.range nB).filter fun b ↦ isLoop b && lnc.getD b 0 > 0).toArray.qsort
     fun a c ↦ lsz a > lsz c || (lsz a == lsz c && a < c)
   let mut lxb : Array ℕ := Array.replicate nB 0
-  let mut xl := slotsP
+  let mut xfree : Array (ℕ × ℕ) := #[]
+  let mut xtop := slotsP
   for b in lord do
-    let x := alignUp xl (lsz b)
+    let len := lnc.getD b 0 * 2 ^ (qb.getD b default).lsize
+    let (x, fr, tp, _) := firstFit xfree xtop slotsP len (lsz b) 0
+    xfree := fr
+    xtop := tp
     lxb := lxb.set! b x
-    xl := x + lnc.getD b 0 * 2 ^ (qb.getD b default).lsize
   let loops : List LGeom := lord.toList.map fun b ↦
     ⟨b, lxb.getD b 0, (qb.getD b default).lsize, (qb.getD b default).dims, lnc.getD b 0⟩
   -- the committed items: the twin words, the auxiliary word regions (per class one item), committed inputs
@@ -444,23 +447,26 @@ def mkLayI (Q : Program) (S : LSpec) (marks : List IMark) (auxCls : List (Option
       aRows := aRows.set! c (max (aRows.getD c 0) A.rows.length)
     | none => pure ()
   let mut axb : Array (Option ℕ) := Array.replicate nCls none
-  let mut xq := xl
   for k in [0:aux.size] do
     let A := aux.getD k default
     match ac.getD k none with
     | some c =>
       let a := clog2 (aRows.getD c 0)
       if (axb.getD c none).isNone then
-        let x := alignUp xq (a + clog2 (aCnt.getD c 0))
-        xq := x + aCnt.getD c 0 * 2 ^ a
+        let len := aCnt.getD c 0 * 2 ^ a
+        let (x, fr, tp, _) := firstFit xfree xtop slotsP len (a + clog2 (aCnt.getD c 0)) 0
+        xfree := fr
+        xtop := tp
         axb := axb.set! c (some x)
       let base := (axb.getD c none).getD 0
       if A.rows.length > 0 then xcs := xcs.push ⟨nB + k, 0, 0, A.rows.length, base + aJ.getD k 0 * 2 ^ a⟩
     | none =>
       if A.rows.length > 0 then
-        let x := alignUp xq A.l
+        let len := A.rows.length * 2 ^ A.l
+        let (x, fr, tp, _) := firstFit xfree xtop slotsP len A.l 0
+        xfree := fr
+        xtop := tp
         xcs := xcs.push ⟨nB + k, A.l, 0, A.rows.length, x⟩
-        xq := x + A.rows.length * 2 ^ A.l
   let xsS := xcs.qsort fun a b ↦ a.base < b.base
   -- input regions, the word `1`, the word regions
   let inp : List DReg := (List.range inK.size).map fun k ↦
