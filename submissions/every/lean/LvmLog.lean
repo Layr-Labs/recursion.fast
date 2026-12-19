@@ -203,3 +203,15 @@ theorem badCount_div_le : (badCount : ℝ≥0) / 2 ^ 256 ≤ (2 : ℝ≥0)⁻¹ 
   norm_num
 
 end Lvm.FS
+
+namespace Multiproof.TruncatedMerkle
+
+open RecursionFast Lvm.FS
+
+open Classical in
+/-- The children a 64-byte Merkle node query references: its windows at `0` and `32` (labels are full digests,
+`trimDigest` is the identity). -/
+noncomputable def referenced (q : ByteArray) : Finset Digest :=
+  if q.size = 64 then {trimDigest (win q 0), trimDigest (win q 32)} else ∅
+
+end Multiproof.TruncatedMerkle

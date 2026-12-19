@@ -77,7 +77,7 @@ structure Fmt (K : KCert S R) where
   start : ∀ x, ¬ ((∃ k, S.P x = .sample k) ∨ ∃ i ps k, S.P x = .query i ps k)
   short : ∀ {x : S.Stmt} {st : PS} {W : CapI → Word} {m : Bytes} {k : E → VerifierProgram Bool}
     {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p → NodeHist st.h →
-    (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) → m.length = 32 →
+    S.Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) → m.length = 32 →
     (∀ h, ¬ (K.cert x).D h) ∧ ∀ h, ¬ K.B x h
 
 /-- The error of a 64-byte query: `(3 + N)·2^120` bad answers or cap hits, no group. -/
@@ -159,7 +159,7 @@ theorem node_inv {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) : Inv (S.P 
   | seed x hr h0 hq hcap => exact ⟨VerifierProgram.Reachable.nil, after_nil _⟩
   | child hI hij hi hq hcap hs ih =>
     rename_i i j I qi ai a msg k hs' hb caps
-    obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) ih _ hs
+    obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) ih _ hs
     have ha' := after_snoc ha (Ev.sample (S.chal a))
     simp only [VerifierProgram.after] at ha'
     exact ⟨VerifierProgram.Reachable.sample _ hr ha, ha'⟩
@@ -442,7 +442,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
           obtain ⟨hI, ⟨qi, ai, hi, hqeq⟩, hcap, hst⟩ := hC
           by_cases hm : msg = []
           · subst hm
-            obtain ⟨ho, hhb, -⟩ := ((S.atS _).steps_nil_iff _ _ _).mp hst
+            obtain ⟨ho, hhb, -⟩ := (S.steps_nil_iff _ _ _).mp hst
             simp only at ho hhb
             subst hhb
             have hg : gterm K I₀ ≤ D := by
@@ -465,7 +465,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
             refine le_trans (le_of_eq ?_) hg
             unfold gterm
             rw [← escR_opens' _ ho, ← escR_opens' _ ho]
-          · obtain ⟨-, hbd⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
+          · obtain ⟨-, hbd⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
             obtain ⟨pb, h1, h2, h3, h4⟩ := hbd (by
               simp only [List.length_nil]; exact List.length_pos_of_ne_nil hm)
             simp only at h1 h2 h3 h4
