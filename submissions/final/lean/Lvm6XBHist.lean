@@ -1,17 +1,16 @@
--- New for H6 (L2, shape B): the replayed history of an accepting shape-B replay (`schemeBU`): its challenges are the
--- chain's over `msgsB`, its four commitments are the padded rows the front reads (`readRowG` at the caps π carries),
--- and every event is its source's. The twin of `Lvm6FXGFront`'s `ex_run`/`capEnt6`/`front6_hist` over shape B's
--- schedule, for any shape-B program that follows `sched6B P17B`'s operations with `tPB` openings.
+-- Shape B (`M = 22`, `CONV-CROWN-24`): the replayed history of an accepting shape-B replay (`schemeBU`)
+-- over unified 252-bit tag-0 `Lvm.FS.Scheme`: its challenges are the chain's over `msgsB`, its three commitments
+-- are the padded rows (`Multiproof.TruncatedMerkle.projectedRow`) at the caps `π` carries, and every event
+-- is its source's.
 import Lvm6XBRun
 import Lvm6UnionBSnd
 
 /-!
-# The history at shape B
+# The history at shape B (unified 252-bit tag-0 `TruncatedMerkle`)
 
-* `capB`, `rowsB` (level `i`'s cap and rows at shape B), **`levDB`**, **`capEntB`**.
-* `fsQB_one`, `fmAnsB_one`, `fmAnsB_zero`, **`ex_runB`**: `Ex` returns `(x, h)` after an accepting replay from the
-  seed's answer (chain position 1) on the body.
-* `srcsB`, **`front_histB`**: `ChainHistB`, `commits h` = the four padded rows, `Forall₂ EvSrcB srcsB h`.
+* `capB`, `rowsB` (`projectedRow`), **`levDB`**, **`capEntB`** (via `projectedRow_wordOf6`).
+* `fmAnsB_zero`, `fsQB_one`, **`ex_runB`**.
+* `srcsB`, **`front_histB`**: `ChainHistB`, `commits h` = the three padded rows, `Forall₂ EvSrcB srcsB h`.
 -/
 
 set_option autoImplicit false
@@ -21,19 +20,20 @@ namespace Lvm6.XB
 open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T
 open Lvm6.X
 open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
-open Lvm6.Cert (schemeBU schemeU1)
+open Lvm6.Cert (schemeBU)
+open Multiproof.TruncatedMerkle (projectedRow)
 
 /-! ## The commitments -/
 
 /-- Level `i`'s cap as π carries it at shape B. -/
 def capB (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capWB i - 5)) (lvB i)
 
-/-- Level `i`'s rows at shape B under the cap `cap`. -/
+/-- Level `i`'s rows at shape B under the cap `cap` (unified 252-bit tag-0 `projectedRow`). -/
 def rowsB (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List LeanVM.Parameters.K :=
-  readRowG (htB i) (lvB i) 0 (occB i) L cap p
+  projectedRow (htB i) (lvB i) 0 (occB i) L cap p
 
 /-- Level `i`'s shape at shape B: cap level `lvB i`, `occB i` occupied words. -/
-theorem levDB {i : ℕ} (hi : i < 4) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
+theorem levDB {i : ℕ} (hi : i < 3) : V.capOfL (levsB P17B) (htB i) (zpB i + occB i) = lvB i ∧
     V.occL (levsB P17B) (htB i) (zpB i + occB i) = occB i ∧ 5 ≤ capWB i := by
   have h := List.all_eq_true.1 frontDB.2.2.2 i (List.mem_range.2 hi)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -44,7 +44,7 @@ section Sch
 variable (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool) (ok₂ : Digest → List UInt8 → Bool)
 
 /-- **The history's record of commitment `i`** at shape B: the leaf's words `rowsB` after `zpB i` zeros. -/
-theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
+theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 3) :
     capEnt ((schemeBU Φ vk P₂ ok₂).atS x) L π (htB i, zpB i + occB i, 8 * (capWB i - 5)) =
       (htB i, zpB i + occB i, fun p => List.replicate (zpB i) 0 ++ rowsB i L (capB π i) p) := by
   obtain ⟨hcO, hoc, -⟩ := levDB hi
@@ -58,7 +58,7 @@ theorem capEntB (x : List UInt8) (L : Log) (π : Proof) {i : ℕ} (hi : i < 4) :
   simp only [capEnt, hci]
   congr 2
   funext p
-  rw [← readRowG_wordOf6 _ rfl hoc', rowsB, readRowG, readRowG, List.replicate_zero, List.nil_append]
+  rw [← projectedRow_wordOf6 _ rfl hoc', rowsB, projectedRow, projectedRow, List.replicate_zero, List.nil_append]
 
 /-! ## The replay `Ex` returns -/
 
@@ -114,14 +114,13 @@ def srcsB : List Src :=
   srcsOp (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) tPB [] (V.widths (sched6B P17B)) 824 1
     (opsOf (levsB P17B) (sched6B P17B))
 
-/-- **The replayed history at shape B**: its challenges are the chain's, its four commitments are the padded rows of
-the four caps π carries, and every event is its source's (`srcsB`), for a program following `sched6B P17B`'s
-operations with `tPB` openings. -/
+/-- **The replayed history at shape B**: its challenges are the chain's, its three commitments are the padded rows of
+the three caps `π` carries, and every event is its source's (`srcsB`). -/
 theorem front_histB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hF : Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂ x))
     (hE : (schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
     ChainHistB π L h ∧
-      commits h = (List.range 4).map (fun i =>
+      commits h = (List.range 3).map (fun i =>
         (htB i, zpB i + occB i, fun p => List.replicate (zpB i) 0 ++ rowsB i L (capB π i) p)) ∧
       List.Forall₂ (EvSrcB ((schemeBU Φ vk P₂ ok₂).atS x) π L) srcsB h := by
   obtain ⟨-, a₁, hfm, hT⟩ := ex_runB Φ vk P₂ ok₂ hE
@@ -139,7 +138,7 @@ theorem front_histB {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : Li
   rw [hcm, show commits ([] : List Ev) = [] from rfl, List.nil_append]
   have hcaps' : capsOp ((schemeBU Φ vk P₂ ok₂).atS x).capOf ((schemeBU Φ vk P₂ ok₂).atS x).occ tPB
       (([] : List CapI).map shp) (V.widths (sched6B P17B)) 824 (opsOf (levsB P17B) (sched6B P17B)) =
-      (List.range 4).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) := hcaps
+      (List.range 3).map (fun i => (htB i, zpB i + occB i, 8 * (capWB i - 5))) := hcaps
   rw [hcaps', List.map_map]
   refine List.map_congr_left fun i hi => ?_
   exact capEntB Φ vk P₂ ok₂ x L π (List.mem_range.1 hi)
