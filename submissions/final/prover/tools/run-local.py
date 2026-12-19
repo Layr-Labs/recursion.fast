@@ -48,6 +48,8 @@ def request(prover, mode, d, inputs, env):
     p.stdin.flush()
     line = p.stdout.readline().decode().strip()
     err = p.stderr.read().decode()
+    with open(os.path.join(d, "stderr.txt"), "w") as f:  # dev: the prover's whole stderr (shape B check and tamper lines)
+        f.write(err)
     rc = p.wait(timeout=600)
     step_s = time.monotonic() - t1
     if line != "done" or rc != 0:
@@ -90,7 +92,7 @@ def main():
 
     def stream(tag, key, threads):
         env = {"RF_ORACLE": sock, "PATH": "/nonexistent", "HOME": a.work, "LVM6_PI": a.pi}
-        for k in ("LVM_CPU", "LVM6_Q_BLOB"):  # dev pass-through: a forced tier (QEMU hides PCLMULQDQ), a circuit blob
+        for k in ("LVM_CPU", "LVM6_Q_BLOB", "LVM6_B_CHECK", "LVM6_B_TAMPER", "RF_SETUP"):  # dev pass-through: a forced tier (QEMU hides PCLMULQDQ), a circuit blob, shape B checks and dev tampers, the setup directory (`prover setup`; v4c: the relation Q is read from it)
             if k in os.environ:
                 env[k] = os.environ[k]
         if threads:

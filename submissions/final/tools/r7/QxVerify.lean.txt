@@ -1,0 +1,6 @@
+-- dev/q-exporter pipeline validation: the badge's `main` for this tree's submission, compiled by Lake from the
+-- elaborated terms (the harness instead compiles it from the kernel's terms through the gate). A dev executable.
+import Solution
+import RecursionFast.Badge
+
+def main : List String → IO UInt32 := RFBadge.main RecursionFast.Challenge.submission

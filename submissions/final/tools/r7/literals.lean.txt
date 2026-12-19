@@ -1,0 +1,20 @@
+-- R7 literal probes: copy to `x.lean` and run `lake env lean x.lean` in the built entry tree (the modules below must be built).
+-- The values feed `Lvm6XBFront` (`nChB`, `capWB`), `Lvm6XBSem` and `BipartiteBridge.sepChainIdx`; the front table
+-- `ShortFrontBDef.frontSpec` and its constants come from the prover's schedule (`refv front-spec`, see NOTES). Every
+-- literal is then checked by the kernel where it is used, except `frontSpec`'s per-entry layout (its sizes and tag
+-- census are checked; the entries are checked by the honest replay); these probes only say what to write.
+import Lvm6XBDesc
+import Lvm6FormatP17B
+import Lvm6XBSem
+import Lvm6XBInd
+import Lvm6XBRunS
+open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir Lvm6 Lvm6.V Lvm6.XB Lvm6.X Lvm6.FD
+-- shape B's schedule: body bytes, queries, items, 16-byte and 8-byte items
+#eval (V.bytesOf (levsB P17B) (sched6B P17B), 2 + V.queriesOf (levsB P17B) (sched6B P17B),
+  (V.widths (sched6B P17B)).length, (V.widths (sched6B P17B)).count 16, (V.widths (sched6B P17B)).count 8)
+-- chain positions (`nChB`)
+#eval ((seedMsg6 P17B :: msgsAux (levsB P17B) (sched6B P17B) (hdrLen P17B) 0).length + 1)
+-- the cap operations (`capWB`, `sepChainIdx`)
+#eval (capsOp (V.capOfL (levsB P17B)) (V.occL (levsB P17B)) (fun i => ((levsB P17B).getD i default).t) []
+  (V.widths (sched6B P17B)) (hdrLen P17B) (opsOf (levsB P17B) (sched6B P17B)))
+#eval (opsOf (levsB P17B) (sched6B P17B)).length
