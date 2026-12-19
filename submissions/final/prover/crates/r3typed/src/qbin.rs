@@ -26,7 +26,7 @@ use crate::circuit::{AuxBits, BOut, Circuit, Csum, Ent, MbExport, PowBits, Src, 
 /// since H7), H7: `0x53` (`'S'`) for `P17S`, the shape of a `p17` build. A file of another shape is refused by name
 /// ([`header`]), not only by `Circuit::check`: a `P17` qbin (or a `P17` setup's `lvm6-q.bin`) never loads into a
 /// `P17S` build.
-pub const SHAPE_TAG: u8 = if fs6::params::SHAPE.log_blocks == 17 { 0x53 } else { 0 };
+pub const SHAPE_TAG: u8 = fs6::params::SHAPE_TAG;
 const fn magic(form: u8) -> [u8; 8] {
     [b'L', b'V', b'M', b'6', b'Q', form, b'2', SHAPE_TAG]
 }
@@ -432,6 +432,116 @@ unsafe extern "C" {
     /// `qblob.s` (`build-asm.sh --q`): the compact form, `lvm6_qblob_len` bytes from `lvm6_qblob`.
     static lvm6_qblob: [u8; 0];
     static lvm6_qblob_len: u64;
+    /// v4c: the relation circuit's compact form (the base `Q` with the inlined entries and `OUT` less the inlined
+    /// words) as a delta against `lvm6_qblob` (`tools/qblob-asm.py --rel`, [`undelta`]): `lvm6_qblob_reld_len`
+    /// bytes from `lvm6_qblob_reld`, the rebuilt length `lvm6_qblob_rel_len` and its Keccak-256
+    /// `lvm6_qblob_rel_keccak`; lengths 0 for a build without an inline set.
+    static lvm6_qblob_reld: [u8; 0];
+    static lvm6_qblob_reld_len: u64;
+    static lvm6_qblob_rel_len: u64;
+    static lvm6_qblob_rel_keccak: [u8; 32];
+}
+
+/// v4c: the setup file of the relation circuit's compact form (rebuilt by [`setup_rel`]).
+pub const REL_FILE: &str = "lvm6-qrel.bin";
+
+/// v4c: the relation circuit linked into this binary, if any (`embedded-q` builds with an inline set): the delta
+/// against [`embedded`], the rebuilt length and the rebuilt bytes' Keccak-256.
+fn embedded_reld() -> Option<(&'static [u8], usize, [u8; 32])> {
+    #[cfg(feature = "embedded-q")]
+    {
+        // SAFETY: `qblob.s` defines `lvm6_qblob_reld_len` bytes of read-only data from `lvm6_qblob_reld`, and the
+        // two words and the 32 bytes read here.
+        let (d, n, h) = unsafe {
+            let p = std::hint::black_box((&raw const lvm6_qblob_reld).cast::<u8>());
+            let d = std::slice::from_raw_parts(p, std::ptr::read_volatile(&raw const lvm6_qblob_reld_len) as usize);
+            (d, std::ptr::read_volatile(&raw const lvm6_qblob_rel_len) as usize, std::ptr::read_volatile(&raw const lvm6_qblob_rel_keccak))
+        };
+        (n != 0).then_some((d, n, h))
+    }
+    #[cfg(not(feature = "embedded-q"))]
+    None
+}
+
+/// v4c: the bytes a delta (`tools/qblob-asm.py`'s format) rebuilds from `base`: records `lit ‖ lit bytes ‖ len ‖
+/// zz(src − prev)` (LEB128 naturals; `prev` the end of the previous copy), each appending the literal bytes and then
+/// `len` bytes of `base` at `src`, ending after a record with `len = 0`. Every read is bounds-checked: malformed
+/// data is an error, never a panic or a read outside `base` or `d`.
+pub fn undelta(base: &[u8], d: &[u8], cap: usize) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(cap);
+    let (mut p, mut prev) = (0usize, 0usize);
+    let rd = |p: &mut usize| -> Result<usize, String> {
+        let (mut v, mut sh) = (0u64, 0u32);
+        loop {
+            let c = *d.get(*p).ok_or("delta: truncated")?;
+            *p += 1;
+            if sh > 56 {
+                return Err("delta: number too long".into());
+            }
+            v |= u64::from(c & 127) << sh;
+            sh += 7;
+            if c < 128 {
+                return usize::try_from(v).map_err(|_| "delta: number too large".into());
+            }
+        }
+    };
+    loop {
+        let lit = rd(&mut p)?;
+        let l = d.get(p..p.checked_add(lit).ok_or("delta: overflow")?).ok_or("delta: literal past the end")?;
+        out.extend_from_slice(l);
+        p += lit;
+        let (len, u) = (rd(&mut p)?, rd(&mut p)?);
+        if len == 0 {
+            return if p == d.len() { Ok(out) } else { Err("delta: trailing bytes".into()) };
+        }
+        let off: i128 = if u % 2 == 0 { (u / 2) as i128 } else { -(((u + 1) / 2) as i128) };
+        let src = usize::try_from(prev as i128 + off).map_err(|_| "delta: copy before the base")?;
+        let c = base.get(src..src.checked_add(len).ok_or("delta: overflow")?).ok_or("delta: copy past the base")?;
+        out.extend_from_slice(c);
+        prev = src + len;
+        if out.len() > cap {
+            return Err("delta: longer than the relation Q".into());
+        }
+    }
+}
+
+/// v4c: `prover setup`'s part: the relation circuit rebuilt from the embedded delta, its Keccak-256 checked against
+/// the embedded one, decoded and checked, then written to `DIR/lvm6-qrel.bin` (through a temporary name, then
+/// renamed). `Ok(None)` for a build without an inline set; any failure is an error (setup fails).
+pub fn setup_rel(dir: &str) -> Result<Option<usize>, String> {
+    let Some((d, n, h)) = embedded_reld() else { return Ok(None) };
+    let t = std::time::Instant::now();
+    let b = undelta(embedded().ok_or("no embedded Q")?, d, n)?;
+    let t_rebuild = t.elapsed().as_secs_f64();
+    if b.len() != n {
+        return Err(format!("the rebuilt relation Q has {} bytes, not {n}", b.len()));
+    }
+    let t = std::time::Instant::now();
+    if keccak256::hash(&b) != h {
+        return Err("the rebuilt relation Q's Keccak-256 differs from the embedded one".into());
+    }
+    eprintln!("qrel: rebuilt {n} B from a {} B delta in {t_rebuild:.3} s, Keccak-256 checked in {:.3} s", d.len(), t.elapsed().as_secs_f64());
+    decode(&b)?.1.check();
+    let (tmp, dst) = (format!("{dir}/{REL_FILE}.tmp"), format!("{dir}/{REL_FILE}"));
+    std::fs::write(&tmp, &b).map_err(|e| format!("{tmp}: {e}"))?;
+    std::fs::rename(&tmp, &dst).map_err(|e| format!("{dst}: {e}"))?;
+    Ok(Some(n))
+}
+
+/// v4c: the relation circuit's compact form for a step: `None` for a build without an inline set, else
+/// `$RF_SETUP/lvm6-qrel.bin` if its length and Keccak-256 are the embedded ones, else an error (fail closed: the
+/// step refuses, never falls back to the base `Q`).
+pub fn rel_from_setup() -> Option<Result<Vec<u8>, String>> {
+    let (_, n, h) = embedded_reld()?;
+    Some((|| {
+        let dir = std::env::var_os("RF_SETUP").ok_or("RF_SETUP unset (the relation Q is written by `prover setup`)")?;
+        let p = std::path::Path::new(&dir).join(REL_FILE);
+        let b = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if b.len() != n || keccak256::hash(&b) != h {
+            return Err(format!("{}: not this build's relation Q", p.display()));
+        }
+        Ok(b)
+    })())
 }
 
 /// The compact form linked into this binary (`embedded-q` builds), else none.
@@ -512,4 +622,64 @@ pub fn setup(dir: &str) -> Result<Option<usize>, String> {
     std::fs::write(&tmp, &raw).map_err(|e| format!("{tmp}: {e}"))?;
     std::fs::rename(&tmp, &dst).map_err(|e| format!("{dst}: {e}"))?;
     Ok(Some(raw.len()))
+}
+
+#[cfg(test)]
+mod delta_tests {
+    use super::undelta;
+
+    /// `tools/qblob-asm.py`'s format: `lit ‖ bytes ‖ len ‖ zz(src − prev)`, the last record with `len = 0`.
+    fn leb(mut v: u64, o: &mut Vec<u8>) {
+        loop {
+            let b = (v & 127) as u8;
+            v >>= 7;
+            o.push(if v != 0 { b | 128 } else { b });
+            if v == 0 {
+                return;
+            }
+        }
+    }
+
+    #[test]
+    fn rebuilds_and_rejects_corruption() {
+        let base: Vec<u8> = (0..4096u32).map(|i| (i * 7 + i / 13) as u8).collect();
+        // "xy" ‖ base[100..300] ‖ "z" ‖ base[50..90] (src 50 = prev 300 − 250: zz(−250) = 499)
+        let mut d = Vec::new();
+        leb(2, &mut d);
+        d.extend_from_slice(b"xy");
+        leb(200, &mut d);
+        leb(200, &mut d);
+        leb(1, &mut d);
+        d.push(b'z');
+        leb(40, &mut d);
+        leb(499, &mut d);
+        leb(0, &mut d);
+        leb(0, &mut d);
+        leb(0, &mut d);
+        let mut want = b"xy".to_vec();
+        want.extend_from_slice(&base[100..300]);
+        want.push(b'z');
+        want.extend_from_slice(&base[50..90]);
+        assert_eq!(undelta(&base, &d, want.len()).unwrap(), want);
+        // truncated, trailing bytes, a copy past the base, longer than the cap: errors, never a panic
+        assert!(undelta(&base, &d[..d.len() - 1], want.len()).is_err());
+        let mut t = d.clone();
+        t.push(0);
+        assert!(undelta(&base, &t, want.len()).is_err());
+        let mut far = Vec::new();
+        leb(0, &mut far);
+        leb(10, &mut far);
+        leb(2 * 4090, &mut far);
+        leb(0, &mut far);
+        leb(0, &mut far);
+        leb(0, &mut far);
+        assert!(undelta(&base, &far, 100).is_err());
+        assert!(undelta(&base, &d, 10).is_err());
+        // a flipped literal byte rebuilds other bytes (setup's Keccak-256 check then refuses them)
+        let mut f = d.clone();
+        f[1] ^= 1;
+        let r = undelta(&base, &f, want.len()).unwrap();
+        assert_ne!(r, want);
+        assert_ne!(keccak256::hash(&r), keccak256::hash(&want));
+    }
 }

@@ -7,7 +7,8 @@ import LvmE2VPhiTEqC
 # `ptOfRows` and `rowsChk` on `(Q, lay)` (ST-4)
 
 * `rowIs Q lay`: the row instances, template rows (then auxiliary rows) in `rowsOf`'s order, each at every iteration;
-  `rowE`: an instance's entries, `entsE`'s (split at `E2`, `o < 4`). **`sum_entsE_rows`**: `Φ_Q` is their sum.
+  `rowE`: an instance's entries, `entsE`'s (split at `E2`, `o < 4`). **`entsR_eq`**: together they are `entsR`;
+  **`sum_entsE_rows`**: without an inline set `Φ_Q` is their sum.
 * `rawXF` (`rawX` on the layout's caches `FLF`, **`rawXF_eq`** on a checked layout); `rowsRes` reads a row only
   when `rowsResG` asks for it.
 * **`rowsChk Q lay H`**, **`ptOfRows Q lay H`**; **`ptOfRows_ok`**: `lay.Ok Q → rowsChk Q lay H = true →
@@ -69,26 +70,25 @@ theorem rows_getElem? {β : Type} (l : List β) (f : β → List EntT) (F : List
       List.sum_cons, ← ih]
     simp [hfg, Function.comp_def]
 
-/-- `Φ_Q`'s sum is the sum over the row instances. -/
-theorem sum_entsE_rows (Q : Program) (lay : Lay) (pt : List FE2) :
+/-- **The row instances' entries are `entsR`** (v4c R2). -/
+theorem entsR_eq (Q : Program) (lay : Lay) : (rowIs Q lay).flatMap (rowE Q lay) = Lvm6.Ty.entsR Q lay := by
+  simp only [rowIs, rowE, Lvm6.Ty.entsR, List.flatMap_assoc, List.flatMap_map]
+
+/-- `Φ_Q`'s sum is the sum over the row instances (no inline set). -/
+theorem sum_entsE_rows (Q : Program) (lay : Lay) (hinl : lay.inl = []) (pt : List FE2) :
     Lvm6.Ty.PhiQFE Q lay pt = ((rowIs Q lay).map fun r => ((rowE Q lay r).map (qval (phW pt) ∘ toQ)).sum).sum := by
   have hφ : ∀ e : EntT, e.c * eqWT pt (Lvm6.Ty.EntT.idxE e) = (qval (phW pt) ∘ toQ) e := by
     intro e; rw [eqWT_eq]; rfl
-  rw [Lvm6.Ty.PhiQFE, foldr_add_eq, List.map_congr_left fun e _ => hφ e, Lvm6.Ty.entsE, entsT, List.filter_flatMap,
-    sum_map_flatMap]
-  rw [Lvm.Typed.KT.w_ents_rows Q lay (fun e => (((splitEnt e).filter fun e => decide (e.o < 4)).map
-    (qval (phW pt) ∘ toQ)).sum)]
-  rw [rowIs, sum_map_flatMap]
-  refine congrArg List.sum (List.map_congr_left fun s _ => ?_)
-  rw [List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun jf _ => ?_)
-  simp only [Function.comp_apply, rowE, List.filter_flatMap, sum_map_flatMap]
+  rw [Lvm6.Ty.PhiQFE, foldr_add_eq, List.map_congr_left fun e _ => hφ e, Lvm6.Ty.entsE, hinl,
+    Lvm6.Inl.inlineEnts_nil, ← entsR_eq, sum_map_flatMap]
 
-/-- **The class table from the rows computes `Φ_Q`** on a checked layout once `rowsChk` passed. -/
-theorem ptOfRows_ok {Q : Program} {lay : Lay} {H : Hints} (hlay : lay.Ok Q) (h : rowsChk Q lay H = true) :
+/-- **The class table from the rows computes `Φ_Q`** on a checked layout without an inline set once `rowsChk`
+passed (v4c R2: the rows are `Q`'s before inlining, so the layout's inline set must be empty). -/
+theorem ptOfRows_ok {Q : Program} {lay : Lay} {H : Hints} (hlay : lay.Ok Q) (hinl : lay.inl = [])
+    (h : rowsChk Q lay H = true) :
     PhiOk (ptOfRows Q lay H).eval Q lay := by
   intro pt
-  rw [ptOfRows, rowsRes, rowsResG_eval h, sum_entsE_rows, sum_map_flatMap, List.size_toArray]
+  rw [ptOfRows, rowsRes, rowsResG_eval h, sum_entsE_rows Q lay hinl, sum_map_flatMap, List.size_toArray]
   exact rows_getElem? (rowIs Q lay) _ (fun l => (l.map (qval (phW pt) ∘ toQ)).sum) (rowE Q lay)
     (fun r => by simp only [rowE, rawXF_eq Q lay hlay])
 

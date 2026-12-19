@@ -5,6 +5,7 @@ import Lvm6LayP
 import Lvm6NodeAux
 import Lvm6DataLay
 import Lvm6NodeLayF
+import Lvm6InlData
 
 /-!
 # The deployed layout (`layQ6`, ST-1)
@@ -16,7 +17,11 @@ import Lvm6NodeLayF
   equal fast forms, `layQOf_eq`) (`default` on a decode failure, which the guard's
   `lay.okB Q` rejects).
 
-Nothing is proved about `layQ6`: every fact goes through the guard's Booleans (`staticOk6`) and NODE3's
+v4c R2 round 1: **`layQ6`** carries the decoded inline set `inl6` (`Lvm6InlData`; empty as shipped here) as its
+outermost field (`Lay.withInl`), so `layQ6_inl : layQ6.inl = inl6` is one projection, proved through
+`Lay.withInl_inl` on variables (a bare `rfl` makes the elaborator run the decoder on the shipped string).
+
+Nothing else is proved about `layQ6`: every fact goes through the guard's Booleans (`staticOk6`) and NODE3's
 construction lemmas (`auxFacts_of_constr`).
 -/
 
@@ -28,7 +33,8 @@ open Lvm Lvm.Loop Lvm.Typed Lvm.QSig Lvm6.Node.Dep Lvm6.LayData
 open Lvm6.Q (qsig6)
 
 /-- **The deployed layout's parameters**, decoded. -/
-def layP6 : Option LayP := LayP.ofHex Lvm6.Data.layHex
+def layP6 : Option LayP :=
+  LayP.ofHex Lvm6.Data.layHex
 
 /-- The decoded layout without its auxiliary blocks. -/
 def layR6 : Lay := match layP6 with
@@ -68,7 +74,19 @@ theorem layQOf_eq (o : Option LayP) : layQOf (match o with | some p => layOfP p 
     rw [auxOf6F_eq, soR6_eq, cstOf6_eq]
     rfl
 
-/-- **The deployed layout**: decoded, the auxiliary blocks and the constants by construction (`layQOf_eq`). -/
-def layQ6 : Lay := layQOf layR6 layP6
+/-- `l` with the inline set `s` (the outermost field update of the deployed layout). -/
+def _root_.Lvm.Typed.Lay.withInl (l : Lay) (s : List (ℕ × ℕ × Bool)) : Lay := { l with inl := s }
+
+/-- The inline set of `l.withInl s` is `s`. -/
+theorem _root_.Lvm.Typed.Lay.withInl_inl (l : Lay) (s : List (ℕ × ℕ × Bool)) : (l.withInl s).inl = s := rfl
+
+/-- **The deployed layout**: decoded, the auxiliary blocks and the constants by construction (`layQOf_eq`), and the
+decoded inline set `inl6` (v4c R2 round 1). -/
+def layQ6 : Lay := Lay.withInl (layQOf layR6 layP6) inl6
+
+/-- **The deployed layout's inline set is `inl6`** (one projection, v4c R2 round 1). Stated through `withInl_inl`
+on variables, so neither the decoded layout nor the decoded set is unfolded (a bare `rfl` makes the elaborator
+evaluate the decoder on the shipped string, and hits `maxRecDepth` on a full-size set). -/
+theorem layQ6_inl : layQ6.inl = inl6 := Lay.withInl_inl (layQOf layR6 layP6) inl6
 
 end Lvm6.Node.LayQ
