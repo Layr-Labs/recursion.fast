@@ -23,10 +23,30 @@ namespace Lvm6.Whir
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound
   LeanVM.Protocol.Whir Finset
 
-/-- **Lane `s` of an opened row**: level 0 reads `K` word `63 − s`, later levels the `E2` value of
-words `2s, 2s + 1` (low limb first). -/
+/-- **Level 0's lane map at Mask24 (S4)**: a bijection `0..31 → 0..31` placing the 8 identically-zero half-slots
+`{31, 23, 22, 21, 15, 13, 11, 9}` at the 8 leading padding indices `0..7` and the 24 live half-slots in descending
+order `[30..24, 20..16, 14, 12, 10, 8, 7..0]` (the prover's `X2_LIVE24`) at indices `8..31` of
+`List.replicate 8 0 ++ leaf24` (M-s1's `rowIdx24`, folded here by M-s3b). -/
+@[inline] def rowIdx (s : ℕ) : ℕ :=
+  if s < 8 then 31 - s
+  else if s < 16 then
+    if s % 2 = 0 then 23 - (s - 8) / 2
+    else 7 - (s - 9) / 2
+  else if s < 21 then 35 - s
+  else if s < 24 then 24 - s
+  else if s < 31 then 38 - s
+  else if s = 31 then 0
+  else s
+
+theorem rowIdx_lt {s : ℕ} (hs : s < 32) : rowIdx s < 32 := by
+  unfold rowIdx
+  split_ifs <;> omega
+
+/-- **Lane `s` of an opened row**: level 0 reads `K` word `rowIdx s` (packing the 8 zero half-slots
+`{9, 11, 13, 15, 21, 22, 23, 31}` into indices `0..7` and the 24 live half-slots into `8..31`), later levels
+the `E2` value of words `2s, 2s + 1` (low limb first). -/
 noncomputable def laneVal (z : Bool) (row : List K) (s : ℕ) : E2 :=
-  if z then algebraMap K E2 (row.getD (63 - s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
+  if z then algebraMap K E2 (row.getD (rowIdx s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
 
 /-- **The word of commitment `i`**, on `m` lane variables, `2^h` positions. -/
 noncomputable def wordE (z : Bool) (i m h : ℕ) (cs : List (ℕ × ℕ × Word)) : Wd E2 (2 ^ h) m :=
