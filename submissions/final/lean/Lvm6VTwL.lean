@@ -44,6 +44,9 @@ section Map
 
 variable {F F' : Type} [Field F] [Field F'] [Algebra K F] [Algebra K F'] (φ : F →+* F')
 
+theorem map_iotaGT (step : ℕ) (rc : UInt64 → F) :
+    φ (Lvm6.K.iotaGT step rc) = Lvm6.K.iotaGT step (fun x => φ (rc x)) := rfl
+
 theorem map_iotaG (sh : Shape) (logSteps step : ℕ) (point : List F) (rc : UInt64 → F) :
     φ (iotaG sh logSteps step point rc) = iotaG sh logSteps step (point.map φ) (fun x => φ (rc x)) := by
   simp only [iotaG, map_sumF, List.map_map, Function.comp_def, map_mul, map_getD, ← List.map_drop,
@@ -104,7 +107,7 @@ theorem tw_packRoundsN (g : ℕ) : ∀ (rs : List FE2) (value : FE2),
         rw [← toE2_polyEvalF]
         exact tw_bind (tw_packRoundsN g rs _) fun res => tw_pure rfl
 
-/-! ## One layer -/
+/-! ## One layer (zero-midstate `16:1` packed RMFE `D = 24, S = 1`, `Shape.tape`) -/
 
 /-- The fast layer's tail: `t`, the check, `β`, the next claim (weights `T(eqZ ⊗ laneWA eqL β)`). -/
 def fLayerTail (c : LClaim) (s : FE2) (point : List FE2) (lv : List FE2 × FE2) : VF LClaim :=
@@ -115,11 +118,11 @@ def fLayerTail (c : LClaim) (s : FE2) (point : List FE2) (lv : List FE2 × FE2) 
   VF.pure ⟨t.getD 0 0 + beta * (t.getD 1 0 + beta * t.getD 2 0), instWeightsF s, point,
     .tro (z6 lv.1) (eqKernelAF (z6 lv.1)) (laneWA (eqKernelAF (lv.1.drop 6)) beta) (z6_length _) rfl⟩
 
-/-- **The fast layer** (`layer6 logSteps step`). -/
-def fLayer (logSteps step : ℕ) (c : LClaim) : VF LClaim :=
+/-- **The fast zero-midstate `16:1` RMFE layer** (`layer6 κ step`, `Shape.tape`). -/
+def fLayer (κ step : ℕ) (c : LClaim) : VF LClaim :=
   VF.bind (fE2Reads LeanVM.Protocol.Verifier.productBits) fun product =>
   VF.guard (decide (projectedF (⟨0, c.mu, [], []⟩ : KClaim FE2) product +
-      iotaG Shape.v1 logSteps step c.point c.W.rc * sumF c.mu = c.value)) <|
+      iotaG Shape.tape κ step c.point c.W.rc * sumF c.mu = c.value)) <|
   VF.bind (fE2Sample gC46) fun s =>
   VF.bind (fPackRoundsN gC3 c.point (polyEvalF product s)) fun vp =>
   VF.bind (fSumcheck gC3 vp.1 4 (List.replicate LeanVM.Protocol.Verifier.keccakLocalBits none)) fun lv =>
@@ -142,14 +145,14 @@ theorem tw_layerTail (c : LClaim) (s : FE2) (point : List FE2) (lv : List FE2 ×
     rw [z6_eq (by omega), batchWF_outer _ hl, map_laneWA, ← coe_tE, map_instWeightsF, map_eqKernelAF, map_eqKernelAF,
       List.map_take, List.map_drop]
 
-theorem tw_layer6 (logSteps step : ℕ) (c : LClaim) :
-    TwinF LClaim.dec (Lvm6.K.layer6 logSteps step c.dec) (fLayer logSteps step c) := by
+theorem tw_layer6 (κ step : ℕ) (c : LClaim) :
+    TwinF LClaim.dec (Lvm6.K.layer6 κ step c.dec) (fLayer κ step c) := by
   unfold Lvm6.K.layer6
   refine tw_bind (tw_e2Reads _) fun product => ?_
   refine tw_guard _ _ ?_ (tw_bind (tw_e2Sample gC46) fun s => ?_)
-  · have h : projectedF c.dec (product.map FE2.toE2) + iotaSF Shape.v1 logSteps step c.dec * sumF c.dec.mu =
+  · have h : projectedF c.dec (product.map FE2.toE2) + iotaSF Shape.tape κ step c.dec * sumF c.dec.mu =
         FE2.toE2 (projectedF (⟨0, c.mu, [], []⟩ : KClaim FE2) product +
-          iotaG Shape.v1 logSteps step c.point c.W.rc * sumF c.mu) := by
+          iotaG Shape.tape κ step c.point c.W.rc * sumF c.mu) := by
       rw [iotaSF_eq, toE2_add', toE2_mul', toE2_sumF, ← coe_tE, map_projectedF tE _ c.dec rfl, map_iotaG]
       congr 3
       funext x
@@ -163,13 +166,13 @@ theorem tw_layer6 (logSteps step : ℕ) (c : LClaim) :
 /-! ## The layers -/
 
 /-- **The fast layers** `steps`, in order. -/
-def fLayers (logSteps : ℕ) : List ℕ → LClaim → VF LClaim
+def fLayers (κ : ℕ) : List ℕ → LClaim → VF LClaim
   | [], c => VF.pure c
-  | step :: steps, c => VF.bind (fLayer logSteps step c) fun c' => fLayers logSteps steps c'
+  | step :: steps, c => VF.bind (fLayer κ step c) fun c' => fLayers κ steps c'
 
-theorem tw_layers6 (logSteps : ℕ) : ∀ (steps : List ℕ) (c : LClaim),
-    TwinF LClaim.dec (Lvm6.K.layers6 logSteps steps c.dec) (fLayers logSteps steps c)
+theorem tw_layers6 (κ : ℕ) : ∀ (steps : List ℕ) (c : LClaim),
+    TwinF LClaim.dec (Lvm6.K.layers6 κ steps c.dec) (fLayers κ steps c)
   | [], _ => tw_pure rfl
-  | step :: steps, c => tw_bind (tw_layer6 logSteps step c) fun c' => tw_layers6 logSteps steps c'
+  | step :: steps, c => tw_bind (tw_layer6 κ step c) fun c' => tw_layers6 κ steps c'
 
 end Lvm6.V
