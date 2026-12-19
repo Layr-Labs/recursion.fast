@@ -44,10 +44,14 @@ def vals3Q2 (Q : Program) (lay : Lay) (zz : ℕ → ℕ → FK) (pt : List E2) :
 /-- The doubled zerocheck's summand. -/
 def zeroGQ2 (Q : Program) (lay : Lay) (zz : ℕ → ℕ → FK) (pt : List E2) : E2 := zfinE (vals3Q2 Q lay zz pt)
 
-/-- **The zerocheck over `Q2`** (21 coordinates `τ`, 21 eq rounds, `A, B, C`). -/
+/-- `abc2`: the three values from the two sent and the round's final value, `C = fin + A·B` (characteristic 2). -/
+def abc3 (fin : E2) (v2 : List E2) : List E2 := [v2.getD 0 0, v2.getD 1 0, fin + v2.getD 0 0 * v2.getD 1 0]
+
+/-- **The zerocheck over `Q2`** (21 coordinates `τ`, 21 eq rounds, `A, B` sent, `C` derived: `abc2`). -/
 def zeroProgQ2 : VerifierProgram (List E2 × List E2) :=
-  e2Samples gTau xVars2 >>= fun τ ↦ sumcheckE2 gZero 0 3 (τ.map some) >>= fun rf ↦ e2Reads 3 >>= fun v ↦
-    VerifierProgram.require (rf.2 = v.getD 0 0 * v.getD 1 0 + v.getD 2 0) >>= fun _ ↦ pure (rf.1, v)
+  e2Samples gTau xVars2 >>= fun τ ↦ sumcheckE2 gZero 0 3 (τ.map some) >>= fun rf ↦ e2Reads 2 >>= fun v2 ↦
+    VerifierProgram.require (rf.2 = (abc3 rf.2 v2).getD 0 0 * (abc3 rf.2 v2).getD 1 0 + (abc3 rf.2 v2).getD 2 0)
+      >>= fun _ ↦ pure (rf.1, abc3 rf.2 v2)
 
 theorem polyLEF_zeroGQ2 (Q : Program) (lay : Lay) (zz : ℕ → ℕ → FK) (pre post : List E2) :
     PolyLEF 2 fun x ↦ zeroGQ2 Q lay zz (pre ++ x :: post) :=
@@ -111,14 +115,15 @@ noncomputable def zeroSpecQ2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       (fun _ _ h ↦ h) le_rfl le_rfl zero_le).bind' fun rf ↦
     if hrf : rf.1.length = xVars2 then
       ((e2ReadsSpec hst (fun q ↦ rf.2 = eqCubeSumF τ xVars2 (zeroGQ2 Q lay (zq q)) ([] ++ rf.1) ∧ R q)
-          hT 2).mono (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl zero_le le_rfl).bind' fun v ↦
-        (Spec.require (Pre := fun h ↦ v.length = 3 ∧ Doomed C (fun q ↦
+          hT 1).mono (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl zero_le le_rfl).bind' fun v2 ↦
+        (Spec.require (Pre := fun h ↦ v2.length = 2 ∧ Doomed C (fun q ↦
             rf.2 = eqCubeSumF τ xVars2 (zeroGQ2 Q lay (zq q)) ([] ++ rf.1) ∧ R q) h)
-          (Post := fun _ h ↦ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3Q2 Q lay (zq q) rf.1 ∧ R q) h)
-          fun _ hp hc ↦ ⟨hp.1, Doomed.mono hp.2 fun q hq ↦ ⟨by
+          (Post := fun _ h ↦ (abc3 rf.2 v2).length = 3 ∧
+            Doomed C (fun q ↦ abc3 rf.2 v2 = vals3Q2 Q lay (zq q) rf.1 ∧ R q) h)
+          fun _ hp hc ↦ ⟨rfl, Doomed.mono hp.2 fun q hq ↦ ⟨by
             rw [List.nil_append, eqCubeSumF_full _ _ _ hrf hτl, hc, zeroGQ2, hq.1]; rfl, hq.2⟩⟩).bind' fun _ ↦
           (Spec.ret (Post := fun r h ↦ r.1.length = xVars2 ∧ r.2.length = 3 ∧
-              Doomed C (fun q ↦ r.2 = vals3Q2 Q lay (zq q) r.1 ∧ R q) h) (rf.1, v)).mono
+              Doomed C (fun q ↦ r.2 = vals3Q2 Q lay (zq q) r.1 ∧ R q) h) (rf.1, abc3 rf.2 v2)).mono
             (fun _ hp ↦ ⟨hrf, hp⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hp ↦ hrf (hp.1.trans (by simp [hτl]))) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
   else Spec.dead.mono (fun _ hp ↦ hτl (hp.1.trans (by norm_num))) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
