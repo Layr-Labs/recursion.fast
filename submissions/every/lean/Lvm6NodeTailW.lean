@@ -226,6 +226,7 @@ theorem qn_tailP {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (ht wd i gO gQ 
     QN F (Whir.tailP L Whir.chalE2 ht wd i gO gQ vals) E := by
   unfold Whir.tailP
   refine qn_bind_noq (Whir.follows_readFs _) (no_opn_replicate_rd _) fun l1 _ _ c1 ↦ ?_
+  refine qn_bind_noq (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (by simp) fun l1b _ _ c1b ↦ ?_
   refine qn_bind_noq (os := [.cap ht wd]) ⟨rfl, rfl⟩ (by simp) fun l2 _ _ c2 ↦ ?_
   refine qn_bind_noq (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (by simp) fun l3 _ _ c3 ↦ ?_
   refine qn_bind_noq (Whir.follows_grp _ _) (no_opn_grp _) fun l4 _ _ c4 ↦ ?_
@@ -233,27 +234,28 @@ theorem qn_tailP {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (ht wd i gO gQ 
   refine qn_bind (qn_of_follows F (Whir.follows_grp _ _) (no_opn_grp _) _) fun l6 qv h6 ↦ ?_
   obtain ⟨x, cs, rfl, hcs, rfl⟩ := grp6_after (g := gQ) (k := L.kq + 1) h6
   refine qn_bind (qn_query ?_) fun _ _ _ ↦ qn_ret _ _
-  have h := hF (l1 ++ l2 ++ l3 ++ l4 ++ l5 ++ Ev.read x :: cs.map Ev.sample)
-    (by simp only [qcount_append, c1, c2, c3, c4, c5, qcount_grp])
-  have hl := lastS_grp (E ++ l1 ++ l2 ++ l3 ++ l4 ++ l5) x cs
+  have h := hF (l1 ++ l1b ++ l2 ++ l3 ++ l4 ++ l5 ++ Ev.read x :: cs.map Ev.sample)
+    (by simp only [qcount_append, c1, c1b, c2, c3, c4, c5, qcount_grp])
+  have hl := lastS_grp (E ++ l1 ++ l1b ++ l2 ++ l3 ++ l4 ++ l5) x cs
   simp only [List.append_assoc] at h hl ⊢
   rw [h, ← hcs, hl]
 
-/-- **The final level's query node** (`finD`): commitment `4` at `fPos` of the position group's draws. -/
+/-- **The final level's query node** (`finD`): commitment `2` at `fPos` of the position group's draws. -/
 theorem qn_finD (F : List Ev → ℕ × List ℕ) (E : List Ev) (hF : ∀ l, qcount l = 0 →
-      F (E ++ l) = (4, List.ofFn fun k ↦ (Whir.fPos Whir.finD.Fv (lastS (E ++ l) (2 + 1)) k : ℕ)))
+      F (E ++ l)  = (2, List.ofFn fun k ↦ (Whir.fPos Whir.finD.Fv (lastS (E ++ l) (4 + 1)) k : ℕ)))
     (w : Whir.WtE.Wt (0 + 4)) (σ : E2) : QN F (Whir.ladP Whir.chalE2 (.fin Whir.finD) w σ) E := by
   rw [Whir.ladP]
   unfold Whir.finP
-  refine qn_bind_noq (Whir.follows_roundsP 10 4) (no_opn_rounds _) fun l1 _ _ c1 ↦ ?_
-  refine qn_bind_noq (Whir.follows_readFs 8) (no_opn_replicate_rd _) fun l2 _ _ c2 ↦ ?_
-  refine qn_bind (qn_of_follows F (Whir.follows_grp 10 2) (no_opn_grp _) _) fun l3 qv h3 ↦ ?_
-  obtain ⟨x, cs, rfl, hcs, rfl⟩ := grp6_after (g := 10) (k := 2) h3
+  refine qn_bind_noq (Whir.follows_roundsP 9 4) (no_opn_rounds _) fun l1 _ _ c1 ↦ ?_
+  refine qn_bind_noq (Whir.follows_readFs 516) (no_opn_replicate_rd _) fun l2 _ _ c2 ↦ ?_
+  refine qn_bind_noq (os := [.smp]) ⟨rfl, fun _ ↦ rfl⟩ (by simp) fun l2b _ _ c2b ↦ ?_
+  refine qn_bind (qn_of_follows F (Whir.follows_grp 16 4) (no_opn_grp _) _) fun l3 qv h3 ↦ ?_
+  obtain ⟨x, cs, rfl, hcs, rfl⟩ := grp6_after (g := 16) (k := 4) h3
   refine qn_bind (qn_query ?_) fun _ _ _ ↦ qn_ite
-    (fun _ ↦ qn_of_follows F (Whir.follows_sumP 2 _ _ 2 [] _) (no_opn_sum 2) _) fun _ ↦ qn_fail _
-  have h := hF (l1 ++ l2 ++ Ev.read x :: cs.map Ev.sample)
-    (by simp only [qcount_append, c1, c2, qcount_grp])
-  have hl := lastS_grp (E ++ l1 ++ l2) x cs
+    (fun _ ↦ qn_of_follows F (Whir.follows_sumP 2 _ _ 9 [] _) (no_opn_sum 9) _) fun _ ↦ qn_fail _
+  have h := hF (l1 ++ l2 ++ l2b ++ Ev.read x :: cs.map Ev.sample)
+    (by simp only [qcount_append, c1, c2, c2b, qcount_grp])
+  have hl := lastS_grp (E ++ l1 ++ l2 ++ l2b) x cs
   simp only [List.append_assoc] at h hl ⊢
   rw [h, ← hcs, hl]
   rfl
@@ -283,30 +285,22 @@ theorem qn_mid {n ℓ n' ℓ' : ℕ} (M : Whir.MidLv E2 Whir.WtE n ℓ n' ℓ') 
 noncomputable def posAt : ℕ → List Ev → List ℕ
   | 0, E => List.ofFn fun k ↦ (Whir.qPos Whir.mid0.L (lastS E (Whir.mid0.L.kq + 2)) k : ℕ)
   | 1, E => List.ofFn fun k ↦ (Whir.qPos Whir.mid1.L (lastS E (Whir.mid1.L.kq + 2)) k : ℕ)
-  | 2, E => List.ofFn fun k ↦ (Whir.qPos Whir.mid2.L (lastS E (Whir.mid2.L.kq + 2)) k : ℕ)
-  | 3, E => List.ofFn fun k ↦ (Whir.qPos Whir.mid3.L (lastS E (Whir.mid3.L.kq + 2)) k : ℕ)
-  | _, E => List.ofFn fun k ↦ (Whir.fPos Whir.finD.Fv (lastS E (2 + 1)) k : ℕ)
+  | _, E => List.ofFn fun k ↦ (Whir.fPos Whir.finD.Fv (lastS E (4 + 1)) k : ℕ)
 
 /-- **What the `j`-th opening asks for**: commitment `j` (`j` openings before it) at level `j`'s positions
 of the draws just before it. -/
 noncomputable def FDep (E : List Ev) : ℕ × List ℕ := (qcount E, posAt (qcount E) E)
 
 /-- **Every query node of the deployed opening asks for `FDep`** (any weight and claim). -/
-theorem qn_whirP (w : Whir.WtE.Wt (0 + 6)) (σ : E2) : QN FDep (Whir.ladP Whir.chalE2 Whir.ladD w σ) [] := by
+theorem qn_whirP (w : Whir.WtE.Wt (0 + 5)) (σ : E2) : QN FDep (Whir.ladP Whir.chalE2 Whir.ladD w σ) [] := by
   refine qn_mid Whir.mid0 _ FDep [] (fun l hl ↦ ?_) (fun l1 w1 σ1 h1 ↦ ?_) w σ
   · simp only [FDep, List.nil_append, hl]
     rfl
   refine qn_mid Whir.mid1 _ FDep _ (fun l hl ↦ ?_) (fun l2 w2 σ2 h2 ↦ ?_) w1 σ1
   · simp only [FDep, List.nil_append, qcount_append, h1, hl]
     rfl
-  refine qn_mid Whir.mid2 _ FDep _ (fun l hl ↦ ?_) (fun l3 w3 σ3 h3 ↦ ?_) w2 σ2
-  · simp only [FDep, List.nil_append, qcount_append, h1, h2, hl]
-    rfl
-  refine qn_mid Whir.mid3 _ FDep _ (fun l hl ↦ ?_) (fun l4 w4 σ4 h4 ↦ ?_) w3 σ3
-  · simp only [FDep, List.nil_append, qcount_append, h1, h2, h3, hl]
-    rfl
-  refine qn_finD FDep _ (fun l hl ↦ ?_) w4 σ4
-  simp only [FDep, List.nil_append, qcount_append, h1, h2, h3, h4, hl]
+  refine qn_finD FDep _ (fun l hl ↦ ?_) w2 σ2
+  simp only [FDep, List.nil_append, qcount_append, h1, h2, hl]
   rfl
 
 /-- **The opening's `(i, ps)` agreement**: V1's openings that carry `FDep` agree with `whirP`'s queries. -/
