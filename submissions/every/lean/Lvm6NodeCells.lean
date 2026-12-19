@@ -2,7 +2,8 @@
 -- follows from the memory read off a candidate pair (stream words, QLT constants, `PUB` lanes = header bytes,
 -- `KS` aliases), and the reader definitions. What does not follow is named (module doc, `N4-cells.md`).
 import Lvm6NodeCellsAux
-import Lvm6NodeV
+import Lvm6NodeFacts
+import SmallCapsQInputs
 
 /-!
 # Input cells, CB-4 sponge rows and readers of `node6V_Q` (WP N4-cells, targets 2–4)
@@ -20,7 +21,7 @@ Every fact here is about `memTi Ti L pw p` = `memOf Ti.lay (Ti.zOf …)`, whose 
   deployed `sigI.vk`, `sigI.cL` to these lanes; RV4 m3: the old `sigI_vk_cells`, `sigI_cL_cells` are removed.)
 * **`KS` aliases** (`KSAlias`, layout fact on `ksW`): the alias cells hold the node's sponge rows `X`, `Yl`;
   with K1's `OutRel`/`SpongeLink` (relation facts of the node's own sponge table, `rest`), CB-4 gives `SigKSin`,
-  `SigKSinC` (`sigKS_of_alias`) and `hmd` (`md_of_alias`); `B = 4020` (`blocks_P17`).
+  `SigKSinC` (`sigKS_of_alias`) and `hmd` (`md_of_alias`); `B = 3390` (`blocks_P17`).
 * **Readers** (`wsOf`, `trOfM`, `σOfM`, `σlOfM` of a memory map `mOf : Stack → Mem`): equal to the cells' values
   wherever `mOf q` agrees with the pair's memory on the stream and signature cells (`readers_of_agree`); `PUB`
   words do not matter there when those cells are not `PUB` (`memTi_pw`).
@@ -32,6 +33,7 @@ set_option autoImplicit false
 
 namespace Lvm6.Node.Dep
 
+open Multiproof.SmallCaps
 open RecursionFast Lvm6.Q Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
@@ -41,12 +43,12 @@ open LeanVM.Parameters
 
 /-! ## Stream words -/
 
-/-- **The stream words of a memory**: its `K` cells `sbC + j`, `j < 2^18`. -/
-def wsOf (M : Mem) : List Word := (List.range (2 ^ 18)).map fun j ↦ (M.k (sbC + j)).val.toBitVec
+/-- **The stream words of a memory**: its `K` cells `sbC + j`, `j < 2^16`. -/
+def wsOf (M : Mem) : List Word := (List.range (2 ^ 16)).map fun j ↦ (M.k (sbC + j)).val.toBitVec
 
-theorem wsOf_length (M : Mem) : (wsOf M).length = 2 ^ 18 := by simp [wsOf]
+theorem wsOf_length (M : Mem) : (wsOf M).length = 2 ^ 16 := by simp [wsOf]
 
-theorem laneK_wsOf (M : Mem) {j : ℕ} (hj : j < 2 ^ 18) : laneK (wsOf M) j = M.k (sbC + j) := by
+theorem laneK_wsOf (M : Mem) {j : ℕ} (hj : j < 2 ^ 16) : laneK (wsOf M) j = M.k (sbC + j) := by
   simp only [laneK, wsOf, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj, Option.map_some,
     Option.getD_some]
 
@@ -243,22 +245,22 @@ end Pub
 /-! ## CB-4: the `KS` alias cells -/
 
 /-- **The `KS` alias cells** of the deployed layout hold the node's sponge rows: input lanes `X r l` (`r < 912`) at
-`xsC + 17 r + l`; output lanes of rows `7168 + r` (`r < 449`) at `ysC + 4 r + l`, of rows `7680 + r` (`r < 400`) at
-`ysC + 4·2^10 + 4 r + l`, of row `4019 = B − 1` at `mdC + l`. A layout fact on `Ti.ksW` once `X`, `Yl` are read
+`xsC + 17 r + l`; output lanes of rows `3072 + r` (`r < 449`) at `ysC + 4 r + l`, of rows `3584 + r` (`r < 400`) at
+`ysC + 4·2^10 + 4 r + l`, of row `3034 = B − 1` at `mdC + l`. A layout fact on `Ti.ksW` once `X`, `Yl` are read
 off the stack's sponge columns. -/
 structure KSAlias (v : ℕ → FK) (X Yl : ℕ → ℕ → K) : Prop where
   xs : ∀ r < 912, ∀ l < 17, v (xsC + 17 * r + l) = FK.ofBF64 (X r l)
-  ys : ∀ r < 449, ∀ l < 4, v (ysC + 4 * r + l) = FK.ofBF64 (Yl l (7168 + r))
-  ysl : ∀ r < 400, ∀ l < 4, v (ysC + 4 * 2 ^ 10 + 4 * r + l) = FK.ofBF64 (Yl l (7680 + r))
-  md : ∀ l < 4, v (mdC + l) = FK.ofBF64 (Yl l 4019)
+  ys : ∀ r < 449, ∀ l < 4, v (ysC + 4 * r + l) = FK.ofBF64 (Yl l (3072 + r))
+  ysl : ∀ r < 400, ∀ l < 4, v (ysC + 4 * 2 ^ 10 + 4 * r + l) = FK.ofBF64 (Yl l (3584 + r))
+  md : ∀ l < 4, v (mdC + l) = FK.ofBF64 (Yl l 2933)
 
 section KS
 
 variable {v : ℕ → FK} {ks : ℕ → K} {X Yl Mx : ℕ → ℕ → K}
 
 /-- **`Q_sig`'s `KS` hypotheses** (both walks) from the node's sponge relations and the alias cells. -/
-theorem sigKS_of_alias (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 4020 7567 8032) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
+theorem sigKS_of_alias (hout : Lvm.KG.OutRel 12 25 ks Yl)
+    (hlink : Lvm.KG.SpongeLink 12 (rowsBK2 2934 3471 3936) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X))
     (hA : KSAlias v X Yl) : SigKSin sigI v ∧ SigKSinC sigIl v := by
   have hn := W.nStepRowsC_eq
   refine ⟨W.sigKSin6 (by norm_num) hout hlink (fun r hr l hl ↦ hA.xs r (by omega) l hl)
@@ -268,29 +270,32 @@ theorem sigKS_of_alias (hout : Lvm.KG.OutRel 13 25 ks Yl)
       (fun t ht l hl ↦ ?_)⟩
   · have := hA.ys (430 + t) (by omega) l hl
     rw [show ysC + 4 * (430 + t) + l = sigI.yc + 4 * t + l by simp only [sigI]; omega,
-      show 7168 + (430 + t) = 7168 + 430 + t by omega] at this
+      show 3072 + (430 + t) = 3072 + 430 + t by omega] at this
     exact this
   · have := hA.xs (512 + r) (by omega) l hl
     rw [show xsC + 17 * (512 + r) + l = sigIl.xs + 17 * r + l by simp only [sigIl, sigI]; omega] at this
     exact this
   · have := hA.ysl (383 + t) (by omega) l hl
     rw [show ysC + 4 * 2 ^ 10 + 4 * (383 + t) + l = sigIl.yc + 4 * t + l by simp only [sigIl, sigI, hn]; omega,
-      show 7680 + (383 + t) = 7680 + 383 + t by omega] at this
+      show 3584 + (383 + t) = 3584 + 383 + t by omega] at this
     exact this
 
-/-- **CB-4's digest cells** (`hmd`) from the alias cells, at `B = 4020`. -/
-theorem md_of_alias (hA : KSAlias v X Yl) : ∀ l < 4, v (sigI.md + l) = FK.ofBF64 (Yl l (4020 - 1)) :=
+/-- **CB-4's digest cells** (`hmd`) from the alias cells, at stage 2's `B = 2934` (M-c7; `ksT`'s digest row 2933). -/
+theorem md_of_alias (hA : KSAlias v X Yl) : ∀ l < 4, v (sigI.md + l) = FK.ofBF64 (Yl l (2934 - 1)) :=
   fun l hl ↦ hA.md l hl
 
-/-- `B = nBlk (hashedLen6 P6) = 4020` (CB-4's `blocks_P17`). -/
-theorem nBlk_P6 : (4020 : ℕ) = Lvm.KSponge.nBlk (hashedLen6 P6) := W.blocks_P17.2.symm
+/-- `B = nBlk (hashedLen6 P6) = 2934` (stage 2's `blocks`).
+PIPELINE STAGE 2 (open, M-c7): the node chain's `B` is stage 2's 2,934 (the link rows, `ksT`'s digest row), while
+`P6` is still stage 1's plan (`nBlk = 3047`, `W.blocks_P17`). This is the one open proof (moved here from
+`md_of_alias`, same cause); it closes when `P6` becomes stage 2's plan (`hashedLen6 = 398896`). -/
+theorem nBlk_P6 : (2934 : ℕ) = Lvm.KSponge.nBlk (hashedLen6 P6) := Lvm6.Plan2.blocks_P2.2.symm
 
 end KS
 
 /-! ## Readers -/
 
 /-- **The child's trace read off a memory map** (the stream words, decoded). -/
-def trOfM (mOf : Stack → Mem) (q : Stack) : Trace := decode6 P6 (wsOf (mOf q))
+def trOfM (mOf : Stack → Mem) (q : Stack) : Trace := decode6 physicalPlan (wsOf (mOf q))
 
 /-- **`σ'` read off a memory map** (cells from `sigI.sg = sgC`). -/
 def σOfM (mOf : Stack → Mem) (q : Stack) : Sig := sigAt' (mOf q).k sigI.sg
@@ -338,13 +343,13 @@ theorem sigAtP_congr {v v' : ℕ → FK} {a : ℕ} (h : ∀ i < 597, v (a + i) =
 /-- **The readers are the cells' values** wherever the memory map agrees with the pair's memory on the stream
 cells and the two signatures' cells. -/
 theorem readers_of_agree {M : Mem} {mOf : Stack → Mem} {q : Stack}
-    (hs : ∀ j < 2 ^ 18, (mOf q).k (sbC + j) = M.k (sbC + j))
+    (hs : ∀ j < 2 ^ 16, (mOf q).k (sbC + j) = M.k (sbC + j))
     (hσ : ∀ i < 597, (mOf q).k (sgC + i) = M.k (sgC + i))
     (hσl : ∀ i < 597, (mOf q).k (dstC + i) = M.k (dstC + i)) :
-    trOfM mOf q = decode6 P6 (wsOf M) ∧ σOfM mOf q = sigAt' M.k sigI.sg ∧ σlOfM mOf q = sigAtP M.k sigIl.sg := by
+    trOfM mOf q = decode6 physicalPlan (wsOf M) ∧ σOfM mOf q = sigAt' M.k sigI.sg ∧ σlOfM mOf q = sigAtP M.k sigIl.sg := by
   refine ⟨?_, sigAt'_congr hσ, sigAtP_congr hσl⟩
-  have e : (List.range (2 ^ 18)).map (fun j ↦ ((mOf q).k (sbC + j)).val.toBitVec) =
-      (List.range (2 ^ 18)).map (fun j ↦ (M.k (sbC + j)).val.toBitVec) :=
+  have e : (List.range (2 ^ 16)).map (fun j ↦ ((mOf q).k (sbC + j)).val.toBitVec) =
+      (List.range (2 ^ 16)).map (fun j ↦ (M.k (sbC + j)).val.toBitVec) :=
     List.map_congr_left fun j hj ↦ by rw [hs j (List.mem_range.mp hj)]
   unfold trOfM wsOf
   rw [e]
@@ -362,15 +367,15 @@ def PosBits6 (ws : List Word) (M : Mem) : Prop :=
 /-- **`NodeFacts6` from the cells.** The guard and the relation as in `node6V_Q`; the layout facts `PowAuxIn`,
 `QltCst`, `PubCells`, `KSAlias`; the `BITS` cells (`PosBits6`, `SigBits`, `SigBitsC`); the node's own sponge
 relations (`OutRel`, `SpongeLink`) and its message rows on the stream (`hM`); the decision; the readers. The
-stream words are `wsOf` of the memory, `B = 4020`, the public words CD's `pwOf Ti (hdrBytes x)`. -/
-theorem nodeFacts6_of_cells (Φ : Phases) (trOf : Stack → Trace) (σOf σlOf : Stack → Sig) (x : Hdr) (q : Stack)
-    (hb : x.b = 1) (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ)
+stream words are `wsOf` of the memory, `B = 3035`, the public words CD's `pwOf Ti (hdrBytes x)`. -/
+theorem nodeFacts6_of_cells (Φ : PhasesR) (trOf : Stack → Trace) (σOf σlOf : Stack → Sig) (x : Hdr) (q : Stack)
+    (hb : x.b = 1) (Ti : TInst6) (L : Lvm.M3.Lay)
     (p : Column L.nuMain × Column L.nuRec) (N : ℕ) (ks : ℕ → K) (Yl Mx X : ℕ → ℕ → K)
     -- the guard and the relation
     (hQ : Ti.Q = progQ6 Ti.lay) (hwf : Ti.Q.wf = true) (htw : Ti.Q.twinsOk = true) (hE3 : NoE3 Ti.Q Ti.lay)
     (hok : Ti.Ok) (hrd : ReaddOk Ti.Q (memTi Ti L (pwOf Ti (hdrBytes x)) p))
-    (hg : TGoodE Ti L hτ (pwOf Ti (hdrBytes x)) p)
-    (hinj : GInj N) (hN : (ctxOf Ti.Q).cells .K ≤ N) (hNs : sbC + 2 ^ 18 ≤ N)
+    (hg : TGoodE Ti L (pwOf Ti (hdrBytes x)) p)
+    (hinj : GInj N) (hN : (ctxOf Ti.Q).cells .K ≤ N) (hNs : sbC + 2 ^ 16 ≤ N)
     (hinj' : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b)
     -- the layout facts
     (hpow : PowAuxIn Ti.lay) (hcst : QltCst Ti.lay) (hpub : PubCells Ti)
@@ -380,31 +385,37 @@ theorem nodeFacts6_of_cells (Φ : Phases) (trOf : Stack → Trace) (σOf σlOf :
     (hbits : SigBits sigI (qsig6 sigI sigIl sbC (pS Ti.lay ⟨nK, 0⟩)).1.1 (memTi Ti L (pwOf Ti (hdrBytes x)) p).k)
     (hbitsL : SigBitsC sigIl (qsig6 sigI sigIl sbC (pS Ti.lay ⟨nK, 0⟩)).1.2.pa
       (memTi Ti L (pwOf Ti (hdrBytes x)) p).k)
+    (hProj : Multiproof.Plan.ProjectedLinks physicalPlan lay6 opensP17 (memTi Ti L (pwOf Ti (hdrBytes x)) p))
     -- the node's sponge table
-    (hout : Lvm.KG.OutRel 13 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 13 (rowsBK2 4020 7567 8032) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 7168 Mx X))
-    (hM : ∀ i < 7168, ∀ l < 17,
+    (hout : Lvm.KG.OutRel 12 25 ks Yl)
+    (hlink : Lvm.KG.SpongeLink 12 (rowsBK2 2934 3471 3936) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X))
+    (hM : ∀ i < 3072, ∀ l < 17,
       (Mx i l).toBitVec.toNat = lw (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p)) (17 * i + l))
     -- the decision
-    (hdec : F6 Φ P17 (digAt (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigI.vk)
-      (reassemble6 P6 (decode6 P6 (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p))))
-      (accOf P17 (reassemble6 P6 (decode6 P6 (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p))))
-        (decode6 P6 (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p)))) = true)
+    (hdec : F6RV Multiproof.SmallCaps2.vS2 Φ P17 (digAt (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigI.vk)
+      (reassemble6 P6 (semanticTrace (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p))))
+      (accOfV Multiproof.SmallCaps2.vS2 (reassemble6 P6 (semanticTrace (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p))))
+        (semanticTrace (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p)))) = true)
     -- the readers
     (hvk : digAt (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigI.vk = x.vk)
     (hcL : digAt (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigI.cL = x.c')
-    (htr : trOf q = decode6 P6 (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p)))
+    (htr : trOf q = physicalTrace (wsOf (memTi Ti L (pwOf Ti (hdrBytes x)) p)))
     (hσ : σOf q = sigAt' (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigI.sg)
     (hσl : σlOf q = sigAtP (memTi Ti L (pwOf Ti (hdrBytes x)) p).k sigIl.sg) :
     NodeFacts6 Φ trOf σOf σlOf x q := by
   set M := memTi Ti L (pwOf Ti (hdrBytes x)) p with hMdef
   have hfl : M.k (pbC + 1) = 1 := flag_cell hpub L x p hb
   have hks := sigKS_of_alias hout hlink hA
-  have hin : QIn6 P6 opensP17 lay6 (wsOf M) M :=
-    ⟨hfl, fun j hj ↦ (laneK_wsOf M hj).symm, fun _ hx ↦ qlt_of_cst hcst _ hx, hpb⟩
-  exact ⟨Ti, L, hτ, pwOf Ti (hdrBytes x), p, wsOf M, N, 4020, ks, Yl, Mx, X, hQ, hwf, htw, hE3, hok, hrd, hg,
-    hin, wsOf_length M, hinj, hN, hNs, hinj', hfl, hks.1, hbits, hfl, hks.2, hbitsL,
-    powRowsHold_of_tgoodE Ti L hτ _ p hok hE3 hg hpow, by norm_num, hout, hlink, nBlk_P6, hM,
+  have hin : QIn6 physicalPlan opensP17 lay6 (wsOf M) M := by
+    refine ⟨hfl, fun j hj ↦ (laneK_wsOf M hj).symm, ?_, ?_⟩
+    · rw [table_kept]
+      exact fun _ hx ↦ qlt_of_cst hcst _ hx
+    · intro k hk j hj z hz
+      rw [posBits_same hk hj]
+      exact hpb k hk j hj z hz
+  exact ⟨Ti, L, pwOf Ti (hdrBytes x), p, wsOf M, N, 2934, ks, Yl, Mx, X, hQ, hwf, htw, hE3, hok, hrd, hg,
+    hin, wsOf_length M, hinj, hN, hNs, hinj', hfl, hks.1, hbits, hfl, hks.2, hbitsL, hProj,
+    powRowsHold_of_tgoodE Ti L _ p hok hE3 hg hpow, by norm_num, hout, hlink, nBlk_P6, hM,
     md_of_alias hA, hdec, hvk, hcL, htr, hσ, hσl⟩
 
 end Lvm6.Node.Dep
