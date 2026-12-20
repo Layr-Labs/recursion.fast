@@ -7,5 +7,6 @@
 //! - `open6` (WP R3 step 3): §6.5 and §6.6 on the v6 transcript.
 
 pub mod claim;
+pub mod frob;
 pub mod layout;
 pub mod open6;
