@@ -129,12 +129,21 @@ fn efficiency_cores() -> usize {
 /// `sysctl` process. Any failure reads as "unknown".
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 fn sysctl_usize(name: &core::ffi::CStr) -> Option<usize> {
+    unsafe extern "C" {
+        fn sysctlbyname(
+            name: *const core::ffi::c_char,
+            oldp: *mut core::ffi::c_void,
+            oldlenp: *mut usize,
+            newp: *const core::ffi::c_void,
+            newlen: usize,
+        ) -> i32;
+    }
     let mut value: i32 = 0;
     let mut len = core::mem::size_of::<i32>();
     // SAFETY: a read-only sysctl; `value`/`len` are correctly sized and the
     // new-value pointer is null, so nothing is written into the kernel.
     let rc = unsafe {
-        libc::sysctlbyname(
+        sysctlbyname(
             name.as_ptr(),
             (&raw mut value).cast(),
             &raw mut len,
