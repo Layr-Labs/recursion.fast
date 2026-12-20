@@ -22,6 +22,17 @@ pub use topology::{num_threads, set_num_threads};
 /// dispatches, short enough to yield the core during a sequential stretch.
 const SPIN_LIMIT: u32 = 1 << 12;
 
+/// Bounded dispatcher/sibling spins before `yield_now()` when explicitly opted in under oversubscription
+/// (`LVM6_POOL_YIELD=1`, default `0` so dedicated 8-core Zen 4 runs avoid premature `sched_yield` syscalls).
+const EXIT_SPIN_LIMIT: u32 = 2048;
+const EXIT_RESPIN: u32 = 256;
+
+#[inline]
+fn pool_yield_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LVM6_POOL_YIELD").is_some_and(|v| v == "1"))
+}
+
 /// How finely guided scheduling divides the remaining work.
 const CLAIM_DIVISOR: usize = 4;
 
@@ -57,6 +68,7 @@ thread_local! {
 /// Only a worker that joined the open dispatch dereferences it, and the dispatcher waits for every such worker before returning, so the borrow outlives every call.
 /// Range-based (`f(start, end)`) so a reduction looks up its per-worker accumulator once per claim, not per item.
 struct Job {
+    subfield_domain: bool,
     f: NonNull<dyn Fn(usize, usize) + Sync>,
     n_tasks: usize,
 }
@@ -202,6 +214,7 @@ fn join(pool: &Pool) -> bool {
 /// both SeqCst, the same total order the dispatcher's bump and its `parked` load
 /// observe, so a wakeup cannot be lost.
 fn wait_for_dispatch(pool: &Pool, id: usize, last_generation: usize) -> usize {
+    let yield_on = pool_yield_enabled();
     let mut spins = 0u32;
     loop {
         let generation = pool.generation.load(Ordering::Acquire);
@@ -210,6 +223,13 @@ fn wait_for_dispatch(pool: &Pool, id: usize, last_generation: usize) -> usize {
         }
         if spins < SPIN_LIMIT {
             spins += 1;
+            if yield_on && spins >= EXIT_SPIN_LIMIT && (spins - EXIT_SPIN_LIMIT).is_multiple_of(EXIT_RESPIN) {
+                let entry = pool.entry.load(Ordering::Relaxed);
+                if (entry & CLOSED == 0) || pool.exited.load(Ordering::Relaxed) < (entry & !CLOSED) {
+                    std::thread::yield_now();
+                    continue;
+                }
+            }
             std::hint::spin_loop();
             continue;
         }
@@ -234,6 +254,7 @@ fn drain(pool: &Pool) {
     let job = unsafe { (*pool.job.get()).as_ref().expect("drain without a published job") };
     // SAFETY: `job.f` borrows a `&dyn Fn` the blocked dispatcher keeps alive.
     let f = unsafe { job.f.as_ref() };
+    let _domain = verifier::subdomain::enter(job.subfield_domain);
     let task_count = job.n_tasks;
     let worker_count = num_threads();
     // Catch a task panic so it cannot unwind across `worker_main` (skipping the
@@ -318,7 +339,7 @@ pub fn for_each_chunk<F: Fn(usize, usize) + Sync>(n_tasks: usize, f: F) {
 
     // SAFETY: sole writer: the dispatch lock excludes other dispatchers, `entry` is closed since the
     // previous dispatch, and every worker that joined that one has exited.
-    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks }) };
+    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks, subfield_domain: verifier::subdomain::active() }) };
     pool.counter.store(0, Ordering::Relaxed);
     pool.exited.store(0, Ordering::Relaxed);
     // Open the dispatch: Release publishes the three writes above to every worker that joins.
@@ -338,8 +359,21 @@ pub fn for_each_chunk<F: Fn(usize, usize) + Sync>(n_tasks: usize, f: F) {
     // Every item is claimed, so wait only for the workers that joined: one still asleep or descheduled is refused when it arrives.
     // The read-modify-write fixes the joined count.
     let joined = pool.entry.fetch_or(CLOSED, Ordering::Relaxed) & !CLOSED;
-    while pool.exited.load(Ordering::Acquire) != joined {
-        std::hint::spin_loop();
+    if pool_yield_enabled() {
+        let mut exit_spins = 0u32;
+        while pool.exited.load(Ordering::Acquire) != joined {
+            if exit_spins < EXIT_SPIN_LIMIT {
+                exit_spins += 1;
+                std::hint::spin_loop();
+            } else {
+                std::thread::yield_now();
+                exit_spins = EXIT_SPIN_LIMIT - EXIT_RESPIN;
+            }
+        }
+    } else {
+        while pool.exited.load(Ordering::Acquire) != joined {
+            std::hint::spin_loop();
+        }
     }
 
     // Re-raise the first task panic after dropping the guard, so the lock
@@ -663,9 +697,12 @@ where
             Some(acc.map_or_else(|| map(i), |partial| reduce(partial, map(i))))
         });
     });
-    // `identity()` seeds the combine as a left identity, which makes the empty
-    // and single-worker cases fall out without a special path.
-    slots.into_iter().filter_map(|s| s.0).fold(identity(), &reduce)
+    // Combine non-empty worker partials directly; `identity()` is only needed when zero workers ran (`n_tasks == 0`).
+    slots
+        .into_iter()
+        .filter_map(|s| s.0)
+        .reduce(&reduce)
+        .unwrap_or_else(identity)
 }
 
 /// Parallel fold-then-reduce: each worker builds one accumulator with `init`,
@@ -710,5 +747,35 @@ where
         .into_iter()
         .filter_map(|s| s.0)
         .map(|(_, acc)| acc)
-        .fold(init_acc(), &combine)
+        .reduce(&combine)
+        .unwrap_or_else(&init_acc)
+}
+
+/// Like [`map_reduce_with_state`], passing each worker's claimed `[start, end)` range at once so the caller can
+/// amortize per-range setup/teardown (such as one streaming-store `sfence`) across the whole claimed range.
+pub fn map_reduce_chunks_with_state<S, A, IS, IA, F, C>(
+    n_tasks: usize,
+    init_state: IS,
+    init_acc: IA,
+    fold_chunk: F,
+    combine: C,
+) -> A
+where
+    S: Send,
+    A: Send,
+    IS: Fn() -> S + Sync,
+    IA: Fn() -> A + Sync,
+    F: Fn(&mut S, &mut A, usize, usize) + Sync,
+    C: Fn(A, A) -> A,
+{
+    let slots = drain_into_slots(n_tasks, |slot, start, end| {
+        let (state, acc) = slot.get_or_insert_with(|| (init_state(), init_acc()));
+        fold_chunk(state, acc, start, end);
+    });
+    slots
+        .into_iter()
+        .filter_map(|s| s.0)
+        .map(|(_, acc)| acc)
+        .reduce(&combine)
+        .unwrap_or_else(&init_acc)
 }
