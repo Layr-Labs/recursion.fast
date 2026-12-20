@@ -40,7 +40,11 @@ mod svcbench;
 mod tree6;
 mod full6;
 mod prove6;
+#[cfg(not(feature = "every"))]
 mod prove_b;
+mod relocated_b;
+#[cfg(any(feature = "every", feature = "p17"))]
+mod smallcaps;
 mod setup;
 
 use std::ffi::{CStr, c_char, c_int};
@@ -60,6 +64,19 @@ fn run(args: Vec<String>) -> i32 {
         Some("info") => {
             let q = r3typed::qbin::embedded_id().map_or("none (LVM6_Q_BLOB or the stub)".to_string(), |id| stream::hex(&id));
             println!("lvm6-prover tier {VARIANT} threads {} embedded Q {q}", parallel::num_threads());
+            if args.get(2).map(String::as_str) == Some("--defaults") {
+                let (tls, depot, slab) = mem::active_flags();
+                let pool = std::env::var("LVM6_PACK20_POOL")
+                    .ok()
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+                println!(
+                    "defaults tls_cache={} mag_depot={} mag_slab={} pack20_pool={}",
+                    usize::from(tls),
+                    usize::from(depot),
+                    usize::from(slab),
+                    usize::from(pool),
+                );
+            }
             0
         }
         Some("kat") => match args.get(2).map(String::as_str) {
@@ -113,8 +130,10 @@ fn run(args: Vec<String>) -> i32 {
             0
         }
         Some("svcbench") => svcbench::run(&args),
+        Some("accsum") => r3typed::accsum::run_dev(&args),
         Some("tree6") => tree6::run(&args),
         Some("full6") => full6::run(&args),
+        Some("full6-batch") => full6::run_batch(&args),
         Some("setup") => setup::setup(&args.get(2).cloned().unwrap_or_else(|| "/setup".into())),
         Some("selftest") => setup::selftest(),
         Some("qpack") => qpack(&args),
