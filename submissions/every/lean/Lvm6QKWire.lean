@@ -21,7 +21,7 @@ The node's sponge block has `2^13` rows (FORMAT6 v2.5.1 §T): the split is `7,16
 * **`spongeRel6`**: `OutRel` and `SpongeLink` give season 1's `SpongeRel` (`cont i = [i ∈ rows]`).
 * **`blocks_P18`** (in `Lvm6P18Park` since INT11): at `P18` (FORMAT6 v2.5.2, `qS = 4,349`) the stream hashes `L = 544,152`
   bytes in `B = 4,002` blocks (kernel `decide` over CA's plan of WP-S's `sched6`); **`blocks_P17`**: at the
-  node's shape `P17` (FORMAT6 v2.6, `qS = 4,270`), `L = 546,688` bytes in `B = 4,020` blocks.
+  node's shape `P17` (rf-l66, `qS = 4,176`), `L = 555,152` bytes in `B = 4,083` blocks.
 * **`traceDigest6`**: rows `0 … B − 1`, `B = nBlk (hashedLen6 P) ≤ 7,168`, output the child's
   trace digest `traceDigest (decode6 P ws)` at row `B − 1`.
 * **`sigKSin6`**, **`sigKSinC6`**: with `Q_sig`'s input arrays holding `X`'s rows and its digest
@@ -53,8 +53,8 @@ theorem mem_rows6 {B i : ℕ} :
     · exact Or.inr ⟨i - 8033, by omega, by omega⟩
 
 /-- **`B` at `P17`** (FORMAT6 v2.6 §6.3; P17-freeze §1.3). -/
-theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 546688 ∧
-    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4020 := by
+theorem blocks_P17 : hashedLen6 (planOf Lvm6.P17) = 555152 ∧
+    Lvm.KSponge.nBlk (hashedLen6 (planOf Lvm6.P17)) = 4083 := by
   rw [Lvm6.planOf_P17_eq]
   decide +kernel
 

@@ -19,7 +19,7 @@ each output `oc j x` as the bits' combination; `LvmQTypedBits`), so `LvmBits.row
   group (entry `pd0 + q`), reading stream cell `sbC + ansLane6 P6 (pd0 + q) + l`. Output `z` is bit `z` of that
   lane (`BOut.bit z`). It goes to `Q_link`'s bit cell `bitBase6 opensP17 lay6 k + h·j + z'` for the position
   `j = q·per + n / h`, bit `z' = n % h` of answer bit `n = 64 l + z` (`QIn6.bits`), when `n < per·h`. The answer's
-  unused bits go to a scratch region `lay6.bb + 6144 + 256 k` (unique cells, so no two bits share a cell:
+  unused bits, and the positions past the opening's padded region `padT t`, go to a scratch region `lay6.bb + 6144 + 256 k` (unique cells, so no two bits share a cell:
   `Lvm6PlaceBits.posOut_nodup17`; at `P17` level 0 has `19·8 = 152 > 128` unused bits, so the stride is `256`).
 * **`sigSpecs6 lay`**: season 1's `SigBits.sigSpecs sigI o` (six classes: the walk's `SigBits`) and
   `QSig.sigSpecsC sigIl sigIl.ys pa` (three: `SigBitsC`), at `qsig6`'s outputs at its pointer `pS lay ⟨nK, 0⟩`.
@@ -48,10 +48,15 @@ def nDraws (k : ℕ) : ℕ := ((opensP17.getD k default).t + (opensP17.getD k de
 /-- Answer bits opening `k`'s positions use per draw. -/
 def usedBits (k : ℕ) : ℕ := (opensP17.getD k default).per * (opensP17.getD k default).h
 
-/-- The output cell of answer bit `n` of draw `q` of opening `k`: `Q_link`'s position-bit cell, or scratch. -/
+/-- The output cell of answer bit `n` of draw `q` of opening `k`: `Q_link`'s position-bit cell when its position
+`q·per + n / h` lies in the opening's padded region (`padT t` positions), else scratch: the answer's unused bits at
+`256 k + q·(128 − per·h) + …`, the last draw's positions past `padT t` (M2a: level 2's `t = 29` at `per = 7` draws 35
+positions, `padT 29 = 32`) at `256 k + 128 + …`. -/
 def posOut (k q n : ℕ) : ℕ :=
   let o := opensP17.getD k default
-  if n < usedBits k then bitBase6 opensP17 lay6 k + o.h * (q * o.per + n / o.h) + n % o.h
+  if n < usedBits k then
+    if q * o.per + n / o.h < Lvm.QLink.padT o.t then bitBase6 opensP17 lay6 k + o.h * (q * o.per + n / o.h) + n % o.h
+    else lay6.bb + 6144 + 256 * k + 128 + (q * usedBits k + n - o.h * Lvm.QLink.padT o.t)
   else lay6.bb + 6144 + 256 * k + q * (128 - usedBits k) + (n - usedBits k)
 
 /-- **`Q_link`'s position bits, opening `k`, answer lane `l`**: one row per draw. -/
