@@ -75,6 +75,55 @@ theorem cmulK_eq (c v : FE2) : cmulK c v = c * v := by
 /-- Entry `k` of a packed table: sixteen bytes, `re` first (a contiguous table: no pointer per entry). -/
 @[inline] def rdE (a : ByteArray) (k : ℕ) : FE2 := ⟨⟨rd64 a (16 * k)⟩, ⟨rd64 a (16 * k + 8)⟩⟩
 
+/-! ### The fast read
+
+`rd64` indexes by `ℕ`: each byte costs a boxed-`ℕ` addition and a scalar check. `rd64F` tests the bounds once and
+reads the eight bytes at `USize` offsets, which the C compiler merges into one word load (`rd64F_eq`). -/
+
+theorem toUSize_add_toNat (o k : ℕ) (h : o + k < 4294967296) : (o.toUSize + k.toUSize).toNat = o + k := by
+  have h32 : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+  have hs : USize.size = 2 ^ System.Platform.numBits := USize.size_eq_two_pow
+  simp only [USize.toNat_add, Nat.toUSize, ← hs, USize.toNat_ofNat']
+  rw [Nat.mod_eq_of_lt (a := o) (by omega), Nat.mod_eq_of_lt (a := k) (by omega), Nat.mod_eq_of_lt (by omega)]
+
+theorem uget_eq_getElem (a : ByteArray) (i : USize) (h : i.toNat < a.size) : a.uget i h = a[i.toNat] := by
+  cases a; rfl
+
+/-- `rd64` on `USize` offsets (offsets from `10^9` on: `rd64`). -/
+@[inline] def rd64F (a : ByteArray) (o : ℕ) : UInt64 :=
+  if h : o + 8 ≤ a.size ∧ o < 1000000000 then
+    let u := o.toUSize
+    have hu : ∀ k, k < 8 → (u + k.toUSize).toNat < a.size := fun k hk => by
+      rw [toUSize_add_toNat o k (by omega)]; omega
+    (a.uget (u + (0 : ℕ).toUSize) (hu 0 (by decide))).toUInt64 |||
+      ((a.uget (u + (1 : ℕ).toUSize) (hu 1 (by decide))).toUInt64 <<< 8) |||
+      ((a.uget (u + (2 : ℕ).toUSize) (hu 2 (by decide))).toUInt64 <<< 16) |||
+      ((a.uget (u + (3 : ℕ).toUSize) (hu 3 (by decide))).toUInt64 <<< 24) |||
+      ((a.uget (u + (4 : ℕ).toUSize) (hu 4 (by decide))).toUInt64 <<< 32) |||
+      ((a.uget (u + (5 : ℕ).toUSize) (hu 5 (by decide))).toUInt64 <<< 40) |||
+      ((a.uget (u + (6 : ℕ).toUSize) (hu 6 (by decide))).toUInt64 <<< 48) |||
+      ((a.uget (u + (7 : ℕ).toUSize) (hu 7 (by decide))).toUInt64 <<< 56)
+  else rd64 a o
+
+theorem rd64F_eq (a : ByteArray) (o : ℕ) : rd64F a o = rd64 a o := by
+  unfold rd64F
+  split
+  · rename_i h
+    unfold rd64
+    split
+    · simp only [uget_eq_getElem]
+      have e : ∀ k, k < 8 → (o.toUSize + k.toUSize).toNat = o + k := fun k hk => toUSize_add_toNat o k (by omega)
+      simp only [e 0 (by decide), e 1 (by decide), e 2 (by decide), e 3 (by decide), e 4 (by decide),
+        e 5 (by decide), e 6 (by decide), e 7 (by decide), Nat.add_zero]
+    · exact absurd h.1 (by assumption)
+  · rfl
+
+/-- `rdE` on `rd64F`. -/
+@[inline] def rdEF (a : ByteArray) (k : ℕ) : FE2 := ⟨⟨rd64F a (16 * k)⟩, ⟨rd64F a (16 * k + 8)⟩⟩
+
+theorem rdEF_eq (a : ByteArray) (k : ℕ) : rdEF a k = rdE a k := by
+  simp only [rdEF, rdE, rd64F_eq]
+
 /-- **A gather kind** (PHIV4: words split, columns grouped by their high word, coefficients by index): rows
 `(x₀, o, g₀, g₁)` own the groups `[g₀, g₁)`; group `h` has the high word `gh[h]` and the columns `[go[h], go[h+1])`;
 column `c` reads the word `cw[c] + 2^11·gh[h]` on its lines `[co[c], co[c+1])`; line `t` sits at the slot
@@ -97,13 +146,13 @@ def GK.coef (g : GK) (t : ℕ) : FE2 := if g.lk.getD t 0 = 0 then 1 else rdE g.c
 /-- `coef t · v`, no product at index `0`. -/
 @[inline] def GK.cmul (g : GK) (t : ℕ) (v : FE2) : FE2 :=
   let k := g.lk.getD t 0
-  if k = 0 then v else cmulK (rdE g.cv (k - 1)) v
+  if k = 0 then v else cmulK (rdEF g.cv (k - 1)) v
 
 theorem GK.cmul_eq (g : GK) (t : ℕ) (v : FE2) : g.cmul t v = g.coef t * v := by
   unfold GK.cmul GK.coef
   by_cases h : g.lk.getD t 0 = 0
   · simp [h]
-  · simp only [h, ↓reduceIte, cmulK_eq]
+  · simp only [h, ↓reduceIte, cmulK_eq, rdEF_eq]
 
 /-- The index range `[a[i], a[i+1])`. -/
 def rg (a : Array ℕ) (i : ℕ) : List ℕ := List.range' (a.getD i 0) (a.getD (i + 1) 0 - a.getD i 0)
