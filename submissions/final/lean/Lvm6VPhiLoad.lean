@@ -590,8 +590,16 @@ def PT.ofLines (ls : Array (Array Nat)) (rmode : Nat := 2) : PT := Id.run do
       let toG := if rmode == 1 then rest else rest.filter fun e => !paired e
       let keep := if rmode == 1 then #[] else rest.filter paired
       if toG.size > 0 then
-        let gl := (toG.map fun e => (e.x / 2048 * 2048, e.o, e.x % 2048, e.y, e.c)).qsort fun a b =>
-          a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
+        let opCount := 1 + toG.foldl (fun m e => max m e.o) 0
+        let wordCount := 1 + toG.foldl (fun m e => max m e.y) 0
+        let mut keys := Array.mkEmpty toG.size
+        for h : pos in [0:toG.size] do
+          let e := toG[pos]
+          let row := e.x / 2048 * opCount + e.o
+          keys := keys.push ((row * wordCount + e.y) * toG.size + pos)
+        let gl := (sortNat keys).map fun key =>
+          let e := toG[key % toG.size]!
+          (e.x / 2048 * 2048, e.o, e.x % 2048, e.y, e.c)
         gks := gks.push (mkGKL 11 gl)
       rest := keep
   let P := PT.ofClsF cls (rest ++ extra) wb
