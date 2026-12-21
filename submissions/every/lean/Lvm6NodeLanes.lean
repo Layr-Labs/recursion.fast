@@ -4,6 +4,7 @@ import Lvm6QKStmt
 import Lvm6QFormat
 import Lvm6QLinkBridge
 import Lvm6P17Memo
+import Lvm6Plan2Memo
 
 /-!
 # The circuit's lanes are the schedule's (`laneChk_P17`)
@@ -42,9 +43,9 @@ open Lvm6.QK (layEnd capL)
 13 lanes each. -/
 def openStrideV (l : V.Lev) : ℕ := l.lb / 8 + 5 + 13 * l.path
 
-/-- **CC-8's cursor offset** at the final level (`finOpenAt nf kq ℓ a = a + 27ℓ + 2nf + 10 + 9kq`; `ℓ = 4`,
-`nf = P17.finalLen = 8`, `kq = 2`). -/
-def finOff17 : ℕ := 27 * 4 + 2 * P17.finalLen + 10 + 9 * 2
+/-- **CC-8's cursor offset** at the final level (`finOpenAt nf kq ℓ a = a + 27ℓ + 2nf + 9 + 10 + 9kq`; `ℓ = 4`,
+`nf = P17.finalLen = 516`, `kq = 4`). -/
+def finOff17 : ℕ := 27 * 4 + 2 * P17.finalLen + 9 + 10 + 9 * 4
 
 /-- **The lane walk** (see the module doc); `aL` is the lane after the last opening (the current level's first). -/
 def laneWalk (L : List V.Lev) : List V.Item → List ℕ → ℕ → ℕ → ℕ → ℕ → Bool
@@ -66,19 +67,18 @@ def laneWalk (L : List V.Lev) : List V.Item → List ℕ → ℕ → ℕ → ℕ
         laneWalk L its (lens.drop n) (layEnd [it] a) (off + slenS (lens.take n)) 0 aL
 
 /-- The plan's lengths from entry 2, and entry 2's stream offset. -/
-def lens2 : List ℕ := (lens6 (planOf P17)).drop 2
+def lens2 : List ℕ := (lens6 Lvm6.Plan2.plan2S).drop 2
 
-def off2 : ℕ := bOff6 (planOf P17) 2
+def off2 : ℕ := bOff6 Lvm6.Plan2.plan2S 2
 
 /-- **The check**: the walk accepts `sched6 P17` from entry 2's buffer, and every entry of the plan is used. -/
 def laneChk : Bool :=
-  laneWalk P17.levs (sched6 P17) lens2 (off2 / 8 + 5) off2 0 (off2 / 8 + 5) &&
-    (V.queriesOf P17.levs (sched6 P17) == lens2.length)
+  laneWalk P17.levs Lvm6.Plan2.its2S lens2 (off2 / 8 + 5) off2 0 (off2 / 8 + 5) &&
+    (V.queriesOf P17.levs Lvm6.Plan2.its2S == lens2.length)
 
 /-- **The circuit's lanes are the schedule's** at `P17` (kernel). -/
 theorem laneChk_P17 : laneChk = true := by
-  unfold laneChk lens2 off2
-  rw [Lvm6.planOf_P17_eq, Lvm6.sched6_P17_eq]
+  -- M-c7b: restated on stage 2's schedule `its2S = itemsOf stage2A` (the plan `P6 = plan2S` is built from it).
   decide +kernel
 
 end Lvm6.Node
