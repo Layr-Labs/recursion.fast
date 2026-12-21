@@ -265,3 +265,293 @@ end Lists
 end
 
 end Lvm6.Whir
+
+/-!
+The live sample equations share their two challenges with the running claim.
+A candidate violating an incoming sample can satisfy its updated equation at
+most once per slope. For a finite list, choose one failed equation for each
+candidate before counting challenges. This avoids a factor for the number
+of simultaneous samples. The list bound and exceptional pairs are separate.
+-/
+namespace Lvm6.Balanced
+
+open Finset Polynomial LeanVM.Protocol.Whir.AffineCombiner
+open scoped Classical
+
+variable {F : Type} [Field F] {ρ J : Type}
+
+structure Sample (F : Type) (ρ : Type) [Field F] where
+  z : F
+  u : F
+  target : F
+  advice : F
+  read : (ρ → F[X]) →ₗ[F] F
+  shift : ∀ p, read (fun i ↦ X * p i) = z * read p
+
+def Valid (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X])) : Prop :=
+  s.read p.2 + s.u * s.read p.1 = s.target
+
+def After (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X])) (t : F × F) : Prop :=
+  s.read (fun r ↦ p.2 r + lin t.1 t.2 * p.1 r) =
+    s.target + (t.1 + t.2 * s.z - s.u) * s.advice
+
+theorem honest_update (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X]))
+    (h : Valid s p) (ha : s.advice = s.read p.1) (t : F × F) : After s p t := by
+  unfold After
+  rw [map_fold, s.shift, ha, ← show _ = s.target from h]
+  ring
+
+variable [Fintype F]
+
+theorem false_update_le (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X]))
+    (h : ¬ Valid s p) :
+    (univ.filter (After s p)).card ≤ Fintype.card F := by
+  rw [← card_univ]
+  refine card_le_card_of_injOn Prod.snd (fun _ _ ↦ mem_univ _) ?_
+  intro a ha b hb he
+  have ea := (mem_filter.mp ha).2
+  have eb := (mem_filter.mp hb).2
+  unfold After at ea eb
+  rw [map_fold, s.shift, he] at ea
+  rw [map_fold, s.shift] at eb
+  have hz : (a.1 - b.1) * (s.read p.1 - s.advice) = 0 := by
+    linear_combination ea - eb
+  rcases mul_eq_zero.mp hz with hx | hx
+  · exact Prod.ext (sub_eq_zero.mp hx) he
+  · exfalso
+    apply h
+    unfold Valid
+    rw [← sub_eq_zero.mp hx] at eb
+    linear_combination eb
+
+theorem stack_le (pairs : Finset ((ρ → F[X]) × (ρ → F[X]))) (samples : J → Sample F ρ)
+    (L R : (ρ → F[X]) →ₗ[F] F) (c u v x y : F)
+    (bad : ∀ p ∈ pairs, ¬ (L p.1 + R p.2 = c ∧ ∀ j, Valid (samples j) p)) :
+    (univ.filter fun t : F × F ↦ ∃ p ∈ pairs,
+      ClaimHolds L R t.1 t.2 c u v x y (fun r ↦ p.2 r + lin t.1 t.2 * p.1 r) ∧
+      ∀ j, After (samples j) p t).card ≤ pairs.card * (2 * Fintype.card F) := by
+  let pass := fun p : (ρ → F[X]) × (ρ → F[X]) ↦ univ.filter fun t : F × F ↦
+    ClaimHolds L R t.1 t.2 c u v x y (fun r ↦ p.2 r + lin t.1 t.2 * p.1 r) ∧
+    ∀ j, After (samples j) p t
+  refine le_trans (card_le_card (t := pairs.biUnion pass) ?_) ?_
+  · intro t ht
+    obtain ⟨p,hp,h⟩ := (mem_filter.mp ht).2
+    exact mem_biUnion.mpr ⟨p,hp,mem_filter.mpr ⟨mem_univ _,h⟩⟩
+  refine card_biUnion_le_card_mul _ _ _ ?_
+  intro p hp
+  by_cases hc : L p.1 + R p.2 = c
+  · obtain ⟨j,hj⟩ := not_forall.mp (fun h ↦ bad p hp ⟨hc,h⟩)
+    have hsub : pass p ⊆ univ.filter (After (samples j) p) := by
+      intro t ht
+      exact mem_filter.mpr ⟨mem_univ _,(mem_filter.mp ht).2.2 j⟩
+    exact (card_le_card hsub).trans ((false_update_le _ _ hj).trans (by omega))
+  refine le_trans (card_le_card ?_) (card_quad_zero_le (L p.2 - u)
+    ((L p.1 + R p.2 - L p.2) - (c - u)) ((R p.1 - L p.1) - v)
+    (L (fun r ↦ X * p.1 r) - x)
+    ((R (fun r ↦ X * p.1 r) - L (fun r ↦ X * p.1 r)) - (y - x)) ?_)
+  · intro t ht
+    have hh := (mem_filter.mp ht).2.1
+    simp only [ClaimHolds, map_fold] at hh
+    exact mem_filter.mpr ⟨mem_univ _,by linear_combination hh⟩
+  · rintro ⟨ha,hb,-,-,-⟩
+    apply hc
+    linear_combination hb + ha
+
+end Lvm6.Balanced
+
+namespace Lvm6.Balanced
+open Polynomial Lvm6.Whir LeanVM.Protocol.Whir.AffineCombiner
+variable {F : Type} [Field F] {m : ℕ}
+
+/-- A tensor check over the remaining lane variables, with a univariate
+evaluation on each lane. The low lane has weight u and the high lane one. -/
+noncomputable def tensor (z : F) : {m : ℕ} → (Fin m → F) → (Tup F m →ₗ[F] F)
+  | 0, _ => {
+      toFun := fun p ↦ (p Fin.elim0).eval z
+      map_add' := by intros; simp
+      map_smul' := by intros; simp [smul_eq_C_mul] }
+  | m + 1, us =>
+    let next := tensor z (Fin.tail us)
+    let half := fun b : Bool ↦ (show Tup F (m+1) →ₗ[F] Tup F m from {
+      toFun := fun p v ↦ p (Fin.cons b v)
+      map_add' := by intros; rfl
+      map_smul' := by intros; rfl })
+    next.comp (half true) + us 0 • next.comp (half false)
+
+theorem tensor_join (z u : F) (us : Fin m → F) (P G : Tup F m) :
+    tensor z (Fin.cons u us) (joinT P G) = tensor z us G + u * tensor z us P := by
+  simp [tensor, LinearMap.comp_apply, joinT]
+
+theorem tensor_shift (z : F) (us : Fin m → F) (p : Tup F m) :
+    tensor z us (fun i ↦ X * p i) = z * tensor z us p := by
+  induction m with
+  | zero => simp [tensor]
+  | succ m ih =>
+    simp only [tensor, LinearMap.add_apply, LinearMap.comp_apply, LinearMap.coe_mk,
+      AddHom.coe_mk, LinearMap.smul_apply, smul_eq_mul]
+    rw [ih (Fin.tail us) (fun i ↦ p (Fin.cons true i)),
+        ih (Fin.tail us) (fun i ↦ p (Fin.cons false i))]
+    ring
+
+noncomputable def live (z u target advice : F) (us : Fin m → F) : Sample F (Fin m → Bool) :=
+  ⟨z,u,target,advice,tensor z us,tensor_shift z us⟩
+
+theorem tensor_update (z u : F) (us : Fin m → F) (P G : Tup F m) (a b : F) :
+    tensor z us (fun r ↦ G r + lin a b * P r) =
+    tensor z (Fin.cons u us) (joinT P G) + (a + b*z - u) * tensor z us P := by
+  rw [map_fold, tensor_shift, tensor_join]
+  ring
+
+end Lvm6.Balanced
+
+namespace Lvm6.Balanced
+open Finset Polynomial Lvm6.Whir LeanVM.Protocol.Whir.AffineCombiner
+open scoped Classical
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {m n : ℕ} {J : Type}
+
+def Incoming (s : J → Sample F (Fin m → Bool)) (P : Tup F (m+1)) : Prop :=
+  ∀ j, Valid (s j) ((fun r ↦ P (Fin.cons false r)), (fun r ↦ P (Fin.cons true r)))
+
+def Updated (s : J → Sample F (Fin m → Bool)) (t : F × F) (P : Tup F m) : Prop :=
+  ∀ j, (s j).read P = (s j).target + (t.1 + t.2 * (s j).z - (s j).u) * (s j).advice
+
+/-- Descent for one checked round. Only the size of the predecessor list and
+the number of challenges without a checked lift enter the bound. -/
+theorem descent (dom : Fin n ↪ F) (Q : Wd F n (m+1)) (W : Tup F (m+1) →ₗ[F] F)
+    (s : J → Sample F (Fin m → Bool)) (B : Tup F (m+1) → Prop)
+    (σ u v x y : F) (A d : ℕ) (pairs : Finset (Tup F m × Tup F m)) (exc : Finset (F × F))
+    (near : ∀ p ∈ pairs, DegLE d (joinT p.1 p.2) ∧
+      A-1 ≤ (agree dom (joinT p.1 p.2) Q).card)
+    (lift : ∀ t ∉ exc, ∀ P : Tup F m, DegLE d P →
+      A ≤ (agree dom P (foldQ dom t.1 t.2 Q)).card → Updated s t P →
+      ∃ p ∈ pairs, NearT dom Q d (agree dom P (foldQ dom t.1 t.2 Q)) (joinT p.1 p.2) ∧
+        P = fun r ↦ p.2 r + lin t.1 t.2 * p.1 r)
+    (hv : TViol dom Q W σ (A-1) d (fun P ↦ B P ∧ Incoming s P)) :
+    (univ.filter fun t : F × F ↦ ¬ TViol dom (foldQ dom t.1 t.2 Q) (foldFn W t.1)
+      (foldClaim σ t.1 t.2 u v x y) A d
+      (fun P ↦ pullT dom Q A d t.1 t.2 B P ∧ Updated s t P)).card ≤
+        exc.card + pairs.card * (2 * Fintype.card F) := by
+  let eligible := pairs.filter fun p ↦ B (joinT p.1 p.2)
+  have bound := stack_le eligible s (W ∘ₗ inlT) (W ∘ₗ inrT) σ u v x y (by
+    intro p hp h
+    obtain ⟨hmem,hB⟩ := mem_filter.mp hp
+    obtain ⟨hd,ha⟩ := near p hmem
+    apply hv _ hd ha ⟨hB,?_⟩
+    · rw [map_joinT]
+      exact h.1
+    · simpa only [Incoming, joinT_false, joinT_true] using h.2)
+  refine le_trans (card_le_card ?_) ((card_union_le exc _).trans
+    (Nat.add_le_add_left (bound.trans (Nat.mul_le_mul_right _ (card_filter_le _ _))) _))
+  intro t ht
+  by_cases he : t ∈ exc
+  · exact mem_union_left _ he
+  have hh := (mem_filter.mp ht).2
+  simp only [TViol, not_forall, not_not, exists_prop] at hh
+  obtain ⟨P,hd,ha,⟨hpull,hs⟩,hc⟩ := hh
+  obtain ⟨p,hp,hn,heq⟩ := lift t he P hd ha hs
+  have hB := hpull ha _ hn
+  refine mem_union_right _ (mem_filter.mpr ⟨mem_univ _,p,mem_filter.mpr ⟨hp,hB⟩,?_,?_⟩)
+  · rw [← heq, ClaimHolds, ← foldClaim, ← hc, foldFn_apply]
+    rfl
+  · rw [heq] at hs
+    exact hs
+
+end Lvm6.Balanced
+
+
+/-! A counting bound for uniform 64-bit domain points sampled with replacement.
+A witness gives r distinct repeated positions, each with a smaller equal mate.
+Overwrite the repeats with r freely chosen symbols. The two index arrays and
+this modified word recover the original by induction on position. -/
+namespace Lvm6.Balanced
+open scoped Classical
+variable {n r : ℕ} {S : Type}
+
+def Repeats (r : ℕ) (w : Fin n → S) : Prop :=
+  ∃ a b : Fin r → Fin n, Function.Injective a ∧ ∀ i, b i < a i ∧ w (a i) = w (b i)
+
+noncomputable def overwrite (a : Fin r → Fin n) (w : Fin n → S) (v : Fin r → S)
+    (j : Fin n) : S :=
+  if h : ∃ i, a i = j then v h.choose else w j
+
+theorem recover {a b : Fin r → Fin n} {w w' : Fin n → S} {v v' : Fin r → S}
+    (hi : Function.Injective a)
+    (h : ∀ i, b i < a i ∧ w (a i) = w (b i))
+    (h' : ∀ i, b i < a i ∧ w' (a i) = w' (b i))
+    (e : overwrite a w v = overwrite a w' v') : w = w' ∧ v = v' := by
+  constructor
+  · funext j
+    induction j using WellFoundedLT.induction with
+    | ind j ih =>
+      by_cases hj : ∃ i, a i = j
+      · obtain ⟨i,rfl⟩ := hj
+        exact (h i).2.trans ((ih (b i) (h i).1).trans (h' i).2.symm)
+      · simpa only [overwrite, dite_eq_right hj] using congrFun e j
+  · funext i
+    have hj : ∃ k, a k = a i := ⟨i,rfl⟩
+    simpa only [overwrite, dite_eq_left hj, hi hj.choose_spec] using congrFun e (a i)
+
+theorem repeat_count (n r : ℕ) (S : Type) [Fintype S] :
+    Fintype.card {w : Fin n → S // Repeats r w} * Fintype.card S ^ r ≤
+      n ^ r * n ^ r * Fintype.card S ^ n := by
+  let Bad := {w : Fin n → S // Repeats r w}
+  have hw (w : Bad) := w.property
+  unfold Repeats at hw
+  choose a b hi he using hw
+  let enc : Bad × (Fin r → S) → ((Fin r → Fin n) × (Fin r → Fin n)) × (Fin n → S) :=
+    fun p ↦ ((a p.1,b p.1), overwrite (a p.1) p.1.val p.2)
+  have hinj : Function.Injective enc := by
+    rintro ⟨w,v⟩ ⟨w',v'⟩ h
+    simp only [enc, Prod.mk.injEq] at h
+    obtain ⟨⟨ha,hb⟩,eq⟩ := h
+    have h' := he w'
+    rw [← ha, ← hb] at h'
+    rw [← ha] at eq
+    obtain ⟨e₁,e₂⟩ := recover (hi w) (he w) h' eq
+    exact Prod.ext (Subtype.ext e₁) e₂
+  simpa only [Bad,Fintype.card_prod,Fintype.card_fun,Fintype.card_fin] using
+    Fintype.card_le_of_injective enc hinj
+
+theorem repeat_16 (n : ℕ) (hn : n ≤ 2^23) (S : Type) [Fintype S]
+    (hs : Fintype.card S = 2^64) :
+    Fintype.card {w : Fin n → S // Repeats 16 w} * 2^288 ≤ Fintype.card S ^ n := by
+  apply Nat.le_of_mul_le_mul_right _ (show 0 < 2^736 by positivity)
+  rw [Nat.mul_assoc, show (2:ℕ)^288 * 2^736 = Fintype.card S ^ 16 by rw [hs, ← pow_add, ← pow_mul]]
+  apply (repeat_count n 16 S).trans
+  rw [Nat.mul_comm (Fintype.card S ^ n)]
+  exact Nat.mul_le_mul_right _ ((Nat.mul_le_mul (Nat.pow_le_pow_left hn 16)
+    (Nat.pow_le_pow_left hn 16)).trans (by rw [← pow_mul, ← pow_add]))
+
+noncomputable def redundant (w : Fin n → S) : Finset (Fin n) :=
+  Finset.univ.filter fun i ↦ ∃ j, j < i ∧ w i = w j
+
+theorem redundant_bound (w : Fin n → S) (h : ¬ Repeats 16 w) :
+    (redundant w).card ≤ 15 := by
+  by_contra! hlarge
+  obtain ⟨a⟩ := Function.Embedding.nonempty_of_card_le
+    (show Fintype.card (Fin 16) ≤ Fintype.card ↥(redundant w) by simp only [Fintype.card_fin,Fintype.card_coe]; omega)
+  have ex (i : Fin 16) := (Finset.mem_filter.mp (a i).property).2
+  choose b hb using ex
+  exact h ⟨fun i ↦ (a i).val,b,fun _ _ he ↦ a.injective (Subtype.ext he),hb⟩
+
+theorem representative_inj (w : Fin n → S) :
+    Set.InjOn w {i | i ∉ redundant w} := by
+  intro i hi j hj he
+  rcases lt_trichotomy i j with h|h|h
+  · exact False.elim (hj (Finset.mem_filter.mpr ⟨Finset.mem_univ _,i,h,he.symm⟩))
+  · exact h
+  · exact False.elim (hi (Finset.mem_filter.mpr ⟨Finset.mem_univ _,j,h,he⟩))
+
+theorem agreement_allowance (w : Fin n → S) (h : ¬ Repeats 16 w)
+    (matchesAt : Finset (Fin n)) :
+    matchesAt.card ≤ (matchesAt \ redundant w).card + 15 := by
+  have hc := Finset.card_le_card (show matchesAt ⊆
+      (matchesAt \ redundant w) ∪ redundant w from by
+    intro i hi
+    by_cases hr : i ∈ redundant w
+    · exact Finset.mem_union_right _ hr
+    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hi,hr⟩))
+  exact hc.trans ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add_left (redundant_bound w h) _))
+
+end Lvm6.Balanced
