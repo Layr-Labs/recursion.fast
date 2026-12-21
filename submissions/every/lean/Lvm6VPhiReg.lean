@@ -33,9 +33,22 @@ def regTermF (r X : List FE2) (w : ℕ → ℕ) (reg : YReg) : FE2 :=
     eqAtF (r.drop l) (reg.base / 2 ^ l) * eqAtF (X.drop l) (wb / 2 ^ l) * (wPre (r.take l) (X.take l) (2 ^ l)).1
   else ((List.range (2 ^ l)).map fun i => eqAtF r (reg.base + i) * eqAtF X (w (reg.base + i))).sum
 
+/-- `regTermF` on `m2B` (`eqAtM`, `wPreH`) with `2^l` as a shift. -/
+def regTermFM (r X : List FE2) (w : ℕ → ℕ) (reg : YReg) : FE2 :=
+  let l := reg.log
+  let wb := w reg.base
+  let p := 1 <<< l
+  if l ≤ r.length ∧ l ≤ X.length ∧ reg.base % p = 0 ∧ wb % p = 0 then
+    m2B (m2B (eqAtM (r.drop l) (reg.base / p)) (eqAtM (X.drop l) (wb / p))) (wPreH (hzip (r.take l) (X.take l)) p).1
+  else ((List.range p).map fun i => m2B (eqAtM r (reg.base + i)) (eqAtM X (w (reg.base + i)))).sum
+
+theorem regTermFM_eq (r X : List FE2) (w : ℕ → ℕ) (reg : YReg) : regTermFM r X w reg = regTermF r X w reg := by
+  have hm : ∀ a b : FE2, m2B a b = a * b := fun a b => (m2B_eq a b).trans (Lvm.Typed.KT.m2_eq a b)
+  simp only [regTermFM, regTermF, Nat.one_shiftLeft, hm, eqAtM_eq, wPreH_eq]
+
 /-- **The factored region weight** of source `s`. -/
 def regSumF (Ti : TInst6) (s : YSrc) (w : ℕ → ℕ) (r X : List FE2) : FE2 :=
-  (Ti.lay.yregs.map fun reg => if (reg.src == s) = true then regTermF r X w reg else 0).sum
+  (Ti.lay.yregs.map fun reg => if (reg.src == s) = true then regTermFM r X w reg else 0).sum
 
 /-- **The start-up check**: `w` is a shift on every region of source `s`. -/
 def regAffB (Ti : TInst6) (s : YSrc) (w : ℕ → ℕ) : Bool :=
@@ -74,7 +87,7 @@ theorem regSumF_eq (Ti : TInst6) (s : YSrc) (w : ℕ → ℕ) (h : regAffB Ti s 
     have hs' : reg.src = s := by simpa using hs
     rcases h reg hreg with h1 | h1
     · exact absurd hs' h1
-    · exact regTermF_eq r X w reg h1
+    · rw [regTermFM_eq]; exact regTermF_eq r X w reg h1
   · rfl
 
 /-- A region claim with the factored weight. -/
