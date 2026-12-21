@@ -2,7 +2,7 @@
 -- (kernel).
 import Lvm6AsmProg
 import LvmFSGen
-import Lvm6FormatP17B
+import Lvm6Stmt
 
 /-!
 # Message formats from operation lists
@@ -20,7 +20,6 @@ length and its caps sit at fixed offsets.
 * `segOf_sound` (a node's message to its next draw is its segment), `walk_after` (a history leaves the program
   following the rest of the list, at a segment start after a draw); **`fmtOfOps`**: the format of a scheme whose
   statements follow checked lists.
-* **`offs3`** (`N = 128`) and the kernel checks `fmt_P17`, `fmt_P17L`, `fmt_P17H`, `fmt_P17B` of the deployed lists.
 -/
 
 set_option autoImplicit false
@@ -355,39 +354,21 @@ def fmtOfOps {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) (offs : 
 
 /-! ## The deployed lists -/
 
-/-- **The node segments' cap offsets** by length (`P17`, `P17H`, shape B; at most `128` each). -/
+/-- **The node segments' cap offsets** by length (`P17` and `P17T24`; at most `128` each). -/
 def offs3 : ℕ → List ℕ
   | 4096 => (List.range 128).map (32 * ·)
+  | 2160 => (List.range 64).map (112 + 32 * ·)
   | 2144 => (List.range 64).map (96 + 32 * ·)
-  | 2112 => (List.range 64).map (64 + 32 * ·)
-  | 720 => [688]
-  | 144 => [80, 112]
-  | 128 => [96]
-  | 96 => [64]
-  | 32 => [0]
+  | 2128 => (List.range 64).map (80 + 32 * ·)
+  | 1088 => (List.range 32).map (64 + 32 * ·)
   | _ => []
 
 theorem offs3_le (n : ℕ) : (offs3 n).length ≤ 128 := by
   unfold offs3; split <;> simp
 
-/-- `P17` at the final union's caps (`P17.levs ++ levsB P17B`) and its own widths. -/
-theorem fmt_P17 : fmtOk id 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 false (opsOf P17.levs (sched6 P17))
-    (V.widths (sched6 P17)) = true := by
-  decide +kernel
-
 /-- `P17` at its own caps (`schemeOf`). -/
 theorem fmt_P17L : fmtOk id 8 (V.capOfL P17.levs) offs3 false (opsOf P17.levs (sched6 P17))
     (V.widths (sched6 P17)) = true := by
-  decide +kernel
-
-/-- `P17H` at the final union's caps, its widths at least one byte; its first segment is one 32-byte cap. -/
-theorem fmt_P17H : fmtOk (max 1) 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 true (opsOf P17H.levs (sched6 P17H))
-    (V.widths (sched6 P17H)) = true := by
-  decide +kernel
-
-/-- Shape B at the final union's caps, its widths at least one byte. -/
-theorem fmt_P17B : fmtOk (max 1) 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 false
-    (opsOf (levsB P17B) (sched6B P17B)) (V.widths (sched6B P17B)) = true := by
   decide +kernel
 
 /-- **The format of `schemeOf (prog6 Φ) P17`** under any certificate: `P17`'s list at its own caps (no 32-byte
