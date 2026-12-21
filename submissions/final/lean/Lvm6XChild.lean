@@ -2,6 +2,7 @@
 -- off the decoded `STREAM` window. The right child (the witness-sending leaf `⟨encode (leaf xs), [], σ_leaf⟩`)
 -- and both signatures are output here, with exact cost; the left child's trace and proof are specified (season 1's
 -- stream reading and length-classifier reassembly, made generic in the schedule's lengths) for the next part.
+import TruncatedDigest
 import Lvm6XLeaf
 
 /-!
@@ -281,7 +282,7 @@ def readTrace6 (lens : List ℕ) (W : ℕ → Word) : Trace :=
 `prev`, a leaf query (a length in `leafLs`) its bytes, any other query its message after the 32-byte state. -/
 def piece6 (leafLs : List ℕ) (prev : Digest) (e : ByteArray × Digest) : List UInt8 :=
   if e.1.data.toList.length = 64 then
-    (if e.1.data.toList.take 32 = prev.toList then e.1.data.toList.drop 32 else e.1.data.toList.take 32)
+    (if e.1.data.toList.take 32 = (Multiproof.TruncatedMerkle.trimDigest prev).toList then e.1.data.toList.drop 32 else e.1.data.toList.take 32)
   else if e.1.data.toList.length ∈ leafLs then e.1.data.toList
   else e.1.data.toList.drop 32
 

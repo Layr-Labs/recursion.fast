@@ -121,7 +121,7 @@ opened rows. -/
 def tailP (ht wd i gO gQ : ℕ)
     (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F) :
     VerifierProgram (TailOut F L.ko L.t n) :=
-  readFs I L.nh >>= fun hi ↦ VerifierProgram.readCommitment ht wd >>= fun _ ↦ I.sep >>= fun _ ↦
+  readFs I L.nh >>= fun hi ↦ I.sep >>= fun _ ↦ VerifierProgram.readCommitment ht wd >>= fun _ ↦ I.sep >>= fun _ ↦
   I.grp gO L.ko >>= fun zv ↦ readF I >>= fun y ↦
   I.grp gQ (L.kq + 1) >>= fun qv ↦
   queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)) >>= fun rows ↦
@@ -433,6 +433,7 @@ noncomputable def tailSpecJ (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
   unfold tailP
   refine ((readFsSpec I (Inv := fun cs ↦ tailPre L i Rd cur W σ A B cs) (T := 0) h0 h0 L.nh).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).bind' fun hi ↦ ?_
+  refine (I.sepSpec (tailPre L i Rd cur W σ A B) εmax 0).bind' fun _ ↦ ?_
   refine (Spec.commitP (Post := fun _ h ↦ D1 (commits h)) ht wd
     (fun h₀ word hP _ ↦ ?_) h0).bind' fun _ ↦ ?_
   · rw [commits_append_commit]
