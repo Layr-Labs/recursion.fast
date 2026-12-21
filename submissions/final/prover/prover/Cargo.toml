@@ -32,8 +32,9 @@ r3mb = { path = "../crates/r3mb" }
 [features]
 # R8: the shipped build: `Q` embedded (`build-asm.sh --q`, which links `qblob.s`).
 embedded-q = ["r3typed/embedded-q"]
-# R9: the shape at n = 2^17 (`fs6::params::SHAPE`: H7 `P17S`, before H7 `P17`; `r3core::layout::PLACE`). Default: `P18`.
-p17 = ["fs6/p17"]
+# R9: the shape at n = 2^17 (`CONV-CROWN-24`: M=22 P17 Steps 1..15 + Shape B Step 16). Default: `P18`.
+p17 = ["fs6/p17", "keccak_gkr/p17", "r3core/p17", "r3sponge/p17", "r3typed/p17"]
+every = ["p17", "fs6/every", "keccak_gkr/every", "r3core/every", "r3sponge/every", "r3typed/every"]
 dev-final = ["fs6/dev-final"]
 
 [lints.rust]
