@@ -88,27 +88,28 @@ theorem regClaimFF_eq (Ti : TInst6) (s : YSrc) (w : ℕ → ℕ) (h : regAffB Ti
   funext X
   exact regSumF_eq Ti s w h r X
 
-/-- The three region checks of an instance. -/
+/-- The four region checks of an instance. -/
 def regsOkB (Ti : TInst6) : Bool :=
-  regAffB Ti .com Ti.comW && regAffB Ti .ks Ti.ksW && regAffB Ti .sigma Ti.sigmaW
+  regAffB Ti .com Ti.comW && regAffB Ti .ks Ti.ksW && regAffB Ti .sflat Ti.sflatW && regAffB Ti .sigma Ti.sigmaW
 
 /-- The typed claims with the factored region claims. -/
-def typedClaimsFX (Ti : TInst6) (ry rv rr : List FE2) (vR : FE2) (cl : List FClaim) : List FClaim × List FClaim :=
-  ([pointRecF rr vR, regClaimFF Ti .sigma Ti.sigmaW ry (rv.getD 2 0)],
-    [regClaimFF Ti .com Ti.comW ry (rv.getD 0 0), regClaimFF Ti .ks Ti.ksW ry (rv.getD 3 0)] ++ cl)
+def typedClaimsFX (Ti : TInst6) (ry rv : List FE2) : List FClaim × List FClaim :=
+  ([regClaimFF Ti .sflat Ti.sflatW ry (rv.getD 1 0), regClaimFF Ti .sigma Ti.sigmaW ry (rv.getD 2 0)],
+    [regClaimFF Ti .com Ti.comW ry (rv.getD 0 0), regClaimFF Ti .ks Ti.ksW ry (rv.getD 3 0)])
 
 theorem typedClaimsFX_eq (Ti : TInst6) (h : regsOkB Ti = true) : typedClaimsFX Ti = typedClaimsF Ti := by
   simp only [regsOkB, Bool.and_eq_true] at h
-  obtain ⟨⟨hc, hk⟩, hs⟩ := h
-  funext ry rv rr vR cl
-  simp only [typedClaimsFX, typedClaimsF, regClaimFF_eq Ti _ _ hc, regClaimFF_eq Ti _ _ hk, regClaimFF_eq Ti _ _ hs]
+  obtain ⟨⟨⟨hc, hk⟩, hsf⟩, hs⟩ := h
+  funext ry rv
+  simp only [typedClaimsFX, typedClaimsF, regClaimFF_eq Ti _ _ hc, regClaimFF_eq Ti _ _ hk,
+    regClaimFF_eq Ti _ _ hsf, regClaimFF_eq Ti _ _ hs]
 
 /-- `fTypedProgE` with the factored claims. -/
-def fTypedProgEX (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (tab : List FE2 → FE2) (accP : List FE2)
+def fTypedProgEX (Ti : TInst6) (_L : Lvm.M3.Lay) (pw : ℕ → FK) (tab : List FE2 → FE2) (accP : List FE2)
     (accY : FE2) : VF (List FClaim × List FClaim) :=
-  VF.bind fZero fun z => VF.bind (fWire Ti pw z.2) fun w => VF.bind (fRelay Ti w.1 (w.2.2.getD 1 0)) fun r =>
+  VF.bind fZero fun z => VF.bind (fWire Ti pw z.2) fun w =>
   VF.bind (fAcc tab accY accP (z.1 ++ w.1) w.2.1) fun _ =>
-  VF.bind (fMiniBus6 L Ti.mbT Lvm6.Mb.miniDepth) fun cl => VF.pure (typedClaimsFX Ti w.1 w.2.2 r.1 r.2 cl)
+  VF.pure (typedClaimsFX Ti w.1 w.2.2)
 
 /-- **The fast typed phase with the factored region claims.** -/
 def fTypedPhase6X (sh : Lvm6.Shape) (i : TyInst6) (tab : List FE2 → FE2) : VF (List FClaim) :=
