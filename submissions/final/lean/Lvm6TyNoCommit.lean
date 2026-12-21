@@ -73,36 +73,6 @@ theorem nc_sumcheckE2 (g : ℕ) (count : ℕ) : ∀ (modes : List (Option E2)) (
   | m :: ms, claim => nc_bind (nc_roundPolyE2 count claim m) fun _ ↦ nc_bind (nc_e2Sample g) fun _ ↦
       nc_bind (nc_sumcheckE2 g count ms _) fun _ ↦ trivial
 
-/-! ## The mini-bus -/
-
-theorem nc_gkrStepG (gy step : ℕ) (s : GkrStateG) : (gkrStepG gy step s).NoCommit :=
-  nc_bind (nc_e2Sample _) fun _ ↦ nc_bind (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind (nc_e2Reads _) fun _ ↦
-    nc_bind (nc_e2Reads _) fun _ ↦ nc_bind (nc_e2Reads _) fun _ ↦ nc_bind (nc_require _) fun _ ↦
-      nc_bind (nc_e2SampleN _ _) fun _ ↦ trivial
-
-theorem nc_gkrLayersG : ∀ (n : ℕ) (s : GkrStateG), (gkrLayersG n s).NoCommit
-  | 0, _ => trivial
-  | 1, s => nc_gkrStepG _ _ s
-  | n + 2, s => by
-    unfold gkrLayersG
-    split
-    · exact nc_bind (nc_gkrStepG _ _ s) fun s' ↦ nc_gkrLayersG (n + 1) s'
-    · exact nc_bind (nc_gkrStepG _ _ s) fun s' ↦ nc_gkrLayersG n s'
-
-theorem nc_lvmBusProgG (μ : ℕ) : (lvmBusProgG μ).NoCommit :=
-  nc_bind (nc_e2SampleN _ _) fun _ ↦
-    nc_bind (nc_bind nc_e2Read fun _ ↦ nc_bind nc_e2Read fun _ ↦ nc_bind (nc_gkrLayersG _ _) fun _ ↦ trivial)
-      fun _ ↦ nc_bind (nc_require _) fun _ ↦ trivial
-
-theorem nc_miniBusLProg6 (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (μ : ℕ) :
-    (miniBusLProg6 L tabs μ).NoCommit :=
-  nc_bind (nc_lvmBusProgG μ) fun _ ↦ trivial
-
-/-- **The mini-bus commits nothing** (`Stmt.noCommit`'s form). -/
-theorem miniBusLProg6_noCommit (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (μ : ℕ) :
-    ∀ h₀ l, (miniBusLProg6 L tabs μ).Reach h₀ l → commits l = [] :=
-  fun _ _ hl ↦ (nc_miniBusLProg6 L tabs μ).reach_commits hl
-
 /-! ## The typed phases -/
 
 theorem nc_zeroProgE : zeroProgE.NoCommit :=
@@ -112,9 +82,6 @@ theorem nc_zeroProgE : zeroProgE.NoCommit :=
 theorem nc_wireProgE (Ti : TInst6) (pw : ℕ → Lvm.FK) (v : List E2) : (wireProgE Ti pw v).NoCommit :=
   nc_bind (nc_e2Sample _) fun _ ↦ nc_bind (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind (nc_e2Reads _) fun _ ↦
     nc_bind (nc_e2Reads _) fun _ ↦ nc_bind (nc_require _) fun _ ↦ trivial
-
-theorem nc_relayProgE (Ti : TInst6) (ry : List E2) (vS : E2) : (relayProgE Ti ry vS).NoCommit :=
-  nc_bind (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind nc_e2Read fun _ ↦ nc_bind (nc_require _) fun _ ↦ trivial
 
 theorem nc_accShape (n : ℕ) (P : List E2 → List E2 → E2 → Prop) (dec : ∀ a b c, Decidable (P a b c)) :
     (e2Samples gKappa selBitsE >>= fun κ ↦ e2Reads n >>= fun hs ↦ e2Sample gT >>= fun t ↦
@@ -128,8 +95,8 @@ theorem nc_accProgE (Q : Lvm.Loop.Program) (lay : Lvm.Typed.Lay) (yIn : E2) (a r
 theorem nc_typedProgE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc : List E2 × E2) :
     (typedProgE Ti L pw acc).NoCommit := by
   unfold typedProgE
-  exact nc_bind nc_zeroProgE fun _ ↦ nc_bind (nc_wireProgE _ _ _) fun _ ↦ nc_bind (nc_relayProgE _ _ _) fun _ ↦
-    nc_bind (nc_accProgE _ _ _ _ _ _) fun _ ↦ nc_bind (nc_miniBusLProg6 _ _ _) fun _ ↦ trivial
+  exact nc_bind nc_zeroProgE fun _ ↦ nc_bind (nc_wireProgE _ _ _) fun _ ↦
+    nc_bind (nc_accProgE _ _ _ _ _ _) fun _ ↦ trivial
 
 /-- **The typed phases commit nothing** (`Stmt.noCommit`'s form): every run has no commitment, so the commit count
 is the same before and after them. -/
