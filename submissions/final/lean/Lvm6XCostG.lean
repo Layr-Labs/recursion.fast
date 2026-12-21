@@ -10,7 +10,7 @@ import Lvm6XDescProg
 * **`descLvlAt ht i m`**, **`descCostAt ht`**: `descLvl`, `descCost6` with the heights `ht` (`descLvl_eq`,
   `descCost6_eq`: `ht6` gives the deployed ones, by `rfl`). **`descCostAt_mono`**: any `|S|` within the domains costs
   at most `descCostAt ht`.
-* At `P17` (H7: P17S (C4″), `ht17 = 20, 18, 18, 15, 12`): **`descCost17_le`**: `descCostAt ht17 ≤ 2^44` (at FORMAT6 v2.6's
+* At `P17` (H7: P17S (C4″), `ht17 = 20, 18, 17, 15, 12`): **`descCost17_le`**: `descCostAt ht17 ≤ 2^44` (at FORMAT6 v2.6's
   heights `20 … 16` it was 12,031,155,739,006 `≈ 2^43.45`; `P18`'s is
   `≈ 2^44.6`, within `2^45`).
 * **`lvBAt ht i R Ln G`** (`Lvm6XLv18.lvB` with the heights: `lvB i = lvBAt ht6 i` by `rfl`), **`budget17`**: the five levels at their actual rounds and
