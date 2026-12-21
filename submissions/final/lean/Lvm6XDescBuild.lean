@@ -206,7 +206,7 @@ theorem wf_sbIR (N ℓ B colB str d tS K : ℕ) : WF (sbIR N ℓ B colB str d tS
 /-- The cost of one lane. -/
 def laneBCost (N ℓ d : ℕ) : ℕ :=
   13 + (10 + 13 * (d + 1)) + (14 + 9 * (2 ^ ℓ - (d + 1))) + 1 +
-    (14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 27)) + 9 + (8 + 2 ^ ℓ * 27) + 3 + 7
+    (14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 27)) + 9 + (8 + 2 ^ ℓ * 27) + 3 + 7
 
 /-- **The builder's cost** (exact): the table, the flag clear, `K` lanes, the listing. -/
 def sbCost (N ℓ d K : ℕ) : ℕ :=
