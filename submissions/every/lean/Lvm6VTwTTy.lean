@@ -25,9 +25,9 @@ namespace Lvm6.V
 
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm6.Ty (TInst6 zeroProgE wireProgE relayProgE accProgE virtE relayKernE wBatchE wGE lineE hEvalE yOwnE
-  PhiQE PhiQFE entsE gTau gZero gGamma gWire gKappa gT selBitsE phiVarsE relayRounds)
-open Lvm6.QD (TyLayOk StreamRegs6 pubBase onesOf sflatBase)
+open Lvm6.Ty (TInst6 zeroProgE wireProgE accProgE virtE wBatchE wGE lineE hEvalE yOwnE
+  PhiQE PhiQFE entsE gTau gZero gGamma gWire gKappa gT selBitsE phiVarsE)
+open Lvm6.QD (TyLayOk pubBase onesOf)
 open Finset
 
 /-! ## A final check -/
@@ -164,33 +164,6 @@ theorem tw_wire {Ti : TInst6} (hok : Ti.Ok) (hlay : TyLayOk Ti) (pw : ℕ → FK
   refine tw_guardG _ _ ?_ (twP_pure (P := fun r : List FE2 × List FE2 × List FE2 => r.1.length = yVars) rfl hrf)
   simp only [scD]
   rw [← toE2_virtF hok hlay pw _ hrf, ← toE2_wGF, ← toE2_sumF, ← toE2_add', ← toE2_mul']
-  exact toE2_eq_iff _ _
-
-/-! ## Relayout -/
-
-/-- The relayout kernel (CD's layout). -/
-def kernF (Ti : TInst6) (ry r : List FE2) : FE2 :=
-  eqAtF (ry.drop relayRounds) (sflatBase Ti / 2 ^ relayRounds) * eqEvalF (ry.take relayRounds) r
-
-/-- **Fast `relayProgE`.** -/
-def fRelay (Ti : TInst6) (ry : List FE2) (vS : FE2) : VF (List FE2 × FE2) :=
-  VF.bind (fSumcheck gWire vS 3 (List.replicate relayRounds none)) fun rf => VF.bind fReadF fun vR =>
-  VF.guard (decide (rf.2 = kernF Ti ry rf.1 * vR)) (VF.pure (rf.1, vR))
-
-/-- The decoding of a list and a value. -/
-def lvD (r : List FE2 × FE2) : List E2 × E2 := (r.1.map FE2.toE2, FE2.toE2 r.2)
-
-theorem tw_relay {Ti : TInst6} (hok : Ti.Ok) (hS : StreamRegs6 Ti) (ry : List FE2) (hry : ry.length = yVars)
-    (vS : FE2) : TwinF lvD (relayProgE Ti (ry.map FE2.toE2) (FE2.toE2 vS)) (fRelay Ti ry vS) := by
-  unfold relayProgE fRelay
-  refine twP_bind (tw_sumcheckPlainL _ _ _ _) fun rf hrf => tw_bind tw_e2Read fun vR => ?_
-  refine tw_guard _ _ ?_ (tw_pure rfl)
-  simp only [scD]
-  rw [Lvm6.QD.relayKern_eq hok hS _ _ (by simp [hry]) (by simp [hrf])]
-  rw [show eqAtF ((ry.map FE2.toE2).drop relayRounds) (sflatBase Ti / 2 ^ relayRounds) *
-      eqEvalF ((ry.map FE2.toE2).take relayRounds) (rf.1.map FE2.toE2) = FE2.toE2 (kernF Ti ry rf.1) by
-    simp only [kernF, ← coe_tE, map_mul, map_eqAtF, map_eqEvalF, List.map_drop, List.map_take]]
-  rw [← toE2_mul']
   exact toE2_eq_iff _ _
 
 /-! ## A23 -/
