@@ -15,6 +15,7 @@ mod field;
 mod hash;
 pub mod keccak;
 pub mod layout;
+pub mod subdomain;
 mod merkle;
 mod multilinear;
 mod ring_switch;
