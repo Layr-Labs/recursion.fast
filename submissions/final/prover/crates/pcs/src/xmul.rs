@@ -30,7 +30,16 @@ impl Coef for F64 {
     }
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
-        std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq"))]
+        {
+            primitives::field::x8::F64x8::load(&v)
+                .mul_even(primitives::field::x8::F64x8::load(&k))
+                .to_array()
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "vpclmulqdq")))]
+        {
+            std::array::from_fn(|j| if j % 2 == 0 { v[j] * k[j] } else { v[j] })
+        }
     }
 }
 
@@ -43,16 +52,15 @@ impl Coef for F128 {
     #[inline(always)]
     fn scale8(v: [Self; 8], k: [F64; 8]) -> [Self; 8] {
         F128x8::from_array(&v)
-            .mul_base_unreduced(F64x8::from_array(&k))
-            .reduce_lanes()
+            .mul_base_even(F64x8::from_array(&k))
             .to_array()
     }
 }
 
 /// `A_t` for every `t < 64`.
 fn constants() -> &'static [F64; 64] {
-    static A: OnceLock<[F64; 64]> = OnceLock::new();
-    A.get_or_init(|| {
+    static A: [OnceLock<[F64; 64]>;2] = [const {OnceLock::new()};2];
+    A[usize::from(verifier::subdomain::active())].get_or_init(|| {
         let roots = crate::whir_induce::eval_sk_at_vks(63);
         let mut a = [F64::ONE; 64];
         for t in 1..64 {
@@ -89,6 +97,137 @@ pub(crate) fn mul_x<T: Coef>(h: &[T], stride: usize, step: usize, first: usize, 
             }
         }
     }
+}
+
+/// Vectorized `F128` specialization of [`mul_x`] for `Dense` (`step == 2`), using 8-wide
+/// `F128x8::even_odd` + `F128x8::mul_base_unreduced` across lanes (`width >= 8`) or batched across
+/// even columns (`width in {1, 2, 4}`). Bit-identical to [`mul_x`] for all inputs.
+pub(crate) fn mul_x_f128(h: &[F128], stride: usize, step: usize, first: usize, out: &mut [F128]) {
+    let width = stride / step;
+    debug_assert!(h.len().is_multiple_of(stride) && out.len().is_multiple_of(width));
+    if step != 2 || out.is_empty() {
+        mul_x(h, stride, step, first, out);
+        return;
+    }
+    let n_cols = h.len() / stride;
+    let out_cols = out.len() / width;
+
+    if width >= 8 && width.is_multiple_of(8) {
+        let load_even8 = |col_idx: usize, m0: usize| -> F128x8 {
+            let base = col_idx * stride + 2 * m0;
+            let a: &[F128; 8] = h[base..base + 8].try_into().unwrap();
+            let b: &[F128; 8] = h[base + 8..base + 16].try_into().unwrap();
+            F128x8::even_odd(F128x8::from_array(a), F128x8::from_array(b)).0
+        };
+        for (i, col) in out.chunks_exact_mut(width).enumerate() {
+            let c = first + i;
+            if c == 0 {
+                col.fill(F128::ZERO);
+            } else if c & 1 == 1 {
+                let has_prev = c - 1 < n_cols;
+                let has_cur = c < n_cols;
+                for (q, o8) in col.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                    let m0 = 8 * q;
+                    let v = match (has_prev, has_cur) {
+                        (true, true) => load_even8(c - 1, m0) + load_even8(c, m0),
+                        (true, false) => load_even8(c - 1, m0),
+                        (false, true) => load_even8(c, m0),
+                        (false, false) => F128x8::splat(F128::ZERO),
+                    };
+                    v.store_into(o8);
+                }
+            } else {
+                let av = F64x8::splat(coeff(c));
+                let far = c + (1usize << c.trailing_zeros()) - 1;
+                let has_prev = c - 1 < n_cols;
+                let has_far = far < n_cols;
+                for (q, o8) in col.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                    let m0 = 8 * q;
+                    let s = match (has_prev, has_far) {
+                        (true, true) => load_even8(c - 1, m0) + load_even8(far, m0),
+                        (true, false) => load_even8(c - 1, m0),
+                        (false, true) => load_even8(far, m0),
+                        (false, false) => {
+                            *o8 = [F128::ZERO; 8];
+                            continue;
+                        }
+                    };
+                    s.mul_base_unreduced(av).reduce_lanes().store_into(o8);
+                }
+            }
+        }
+        return;
+    }
+
+    if matches!(width, 1 | 2 | 4) {
+        let get = |c: usize, m: usize| -> F128 {
+            if c < n_cols {
+                h[c * stride + 2 * m]
+            } else {
+                F128::ZERO
+            }
+        };
+        let scalar_col = |c: usize, col: &mut [F128]| {
+            if c == 0 {
+                col.fill(F128::ZERO);
+            } else if c & 1 == 1 {
+                for (m, o) in col.iter_mut().enumerate() {
+                    *o = get(c - 1, m) + get(c, m);
+                }
+            } else {
+                let (a, far) = (coeff(c), c + (1usize << c.trailing_zeros()) - 1);
+                for (m, o) in col.iter_mut().enumerate() {
+                    *o = (get(c - 1, m) + get(far, m)).mul_base(a);
+                }
+            }
+        };
+        let even_batch = 8 / width;
+        let span = 2 * even_batch;
+        let mut i = 0usize;
+        // Align to an even column `c >= 2`.
+        while i < out_cols && (first + i == 0 || (first + i) & 1 == 1) {
+            let c = first + i;
+            scalar_col(c, &mut out[i * width..(i + 1) * width]);
+            i += 1;
+        }
+        while i + span <= out_cols {
+            let mut sums = [F128::ZERO; 8];
+            let mut ks = [F64::ZERO; 8];
+            for k in 0..even_batch {
+                let ce = first + i + 2 * k;
+                let a = coeff(ce);
+                let far = ce + (1usize << ce.trailing_zeros()) - 1;
+                let base = k * width;
+                for m in 0..width {
+                    sums[base + m] = get(ce - 1, m) + get(far, m);
+                    ks[base + m] = a;
+                }
+                let co = ce + 1;
+                let odd_out = &mut out[(i + 2 * k + 1) * width..(i + 2 * k + 2) * width];
+                for (m, o) in odd_out.iter_mut().enumerate() {
+                    *o = get(co - 1, m) + get(co, m);
+                }
+            }
+            let scaled = F128x8::from_array(&sums)
+                .mul_base_unreduced(F64x8::from_array(&ks))
+                .reduce_lanes()
+                .to_array();
+            for k in 0..even_batch {
+                let base = k * width;
+                out[(i + 2 * k) * width..(i + 2 * k + 1) * width]
+                    .copy_from_slice(&scaled[base..base + width]);
+            }
+            i += span;
+        }
+        while i < out_cols {
+            let c = first + i;
+            scalar_col(c, &mut out[i * width..(i + 1) * width]);
+            i += 1;
+        }
+        return;
+    }
+
+    mul_x(h, stride, step, first, out);
 }
 
 /// The exponents `t` of the columns `c0 + j` of an aligned eight, `(X h)[c] = A_t s[c]`: the trailing zeros of an even
@@ -172,6 +311,34 @@ pub(crate) fn x_at<T: Coef>(h: &[T], c: usize) -> T {
         prev + h.get(c).copied().unwrap_or(T::ZERO)
     } else {
         (prev + far(h, c)).scale(coeff(c))
+    }
+}
+
+/// `(X^2 h)[c]` for one column, reading zero past `h`.
+#[inline]
+pub(crate) fn x2_at<T: Coef>(h: &[T], c: usize) -> T {
+    if c == 0 {
+        return T::ZERO;
+    }
+    let prev = x_at(h, c - 1);
+    if c & 1 == 1 {
+        prev + x_at(h, c)
+    } else {
+        (prev + x_at(h, c + (1usize << c.trailing_zeros()) - 1)).scale(coeff(c))
+    }
+}
+
+/// `(X^3 h)[c]` for one column, reading zero past `h`.
+#[inline]
+pub(crate) fn x3_at<T: Coef>(h: &[T], c: usize) -> T {
+    if c == 0 {
+        return T::ZERO;
+    }
+    let prev = x2_at(h, c - 1);
+    if c & 1 == 1 {
+        prev + x2_at(h, c)
+    } else {
+        (prev + x2_at(h, c + (1usize << c.trailing_zeros()) - 1)).scale(coeff(c))
     }
 }
 
@@ -261,6 +428,40 @@ mod tests {
                 let mut part = vec![F128::ONE; (n + 1 - first) * stride];
                 mul_x(&h, stride, 1, first, &mut part);
                 assert_eq!(part, got[first * stride..], "E range, mu={mu}, high={high}");
+            }
+        }
+    }
+
+    #[test]
+    fn pack19_mul_x_f128_matches_scalar_all_strides() {
+        let mut rng = Rng::new(0x19_0087_B0);
+        for log_stride in 1..=5 {
+            let stride = 1usize << log_stride;
+            let width = stride / 2;
+            for &(low, high) in &[(1usize, 0usize), (4, 1), (16, 3), (32, 5), (64, 4)] {
+                let n_cols = low + high;
+                let h = rng.ext_vec(n_cols * stride);
+                for &(first, out_cols) in &[
+                    (0, n_cols + 1),
+                    (0, low),
+                    (1, n_cols),
+                    (2, n_cols.saturating_sub(1)),
+                    (3, n_cols.saturating_sub(2)),
+                    (n_cols / 2, n_cols + 1 - n_cols / 2),
+                    (n_cols, 1),
+                ] {
+                    if out_cols == 0 {
+                        continue;
+                    }
+                    let mut want = vec![F128::ONE; out_cols * width];
+                    let mut got = vec![F128::ONE; out_cols * width];
+                    mul_x(&h, stride, 2, first, &mut want);
+                    mul_x_f128(&h, stride, 2, first, &mut got);
+                    assert_eq!(
+                        got, want,
+                        "mul_x_f128 mismatch stride={stride} n_cols={n_cols} first={first} out_cols={out_cols}"
+                    );
+                }
             }
         }
     }
