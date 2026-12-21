@@ -40,7 +40,11 @@ mod svcbench;
 mod tree6;
 mod full6;
 mod prove6;
+#[cfg(not(feature = "every"))]
 mod prove_b;
+mod relocated_b;
+#[cfg(any(feature = "every", feature = "p17"))]
+mod smallcaps;
 mod setup;
 
 use std::ffi::{CStr, c_char, c_int};
@@ -113,6 +117,7 @@ fn run(args: Vec<String>) -> i32 {
             0
         }
         Some("svcbench") => svcbench::run(&args),
+        Some("accsum") => r3typed::accsum::run_dev(&args),
         Some("tree6") => tree6::run(&args),
         Some("full6") => full6::run(&args),
         Some("setup") => setup::setup(&args.get(2).cloned().unwrap_or_else(|| "/setup".into())),
