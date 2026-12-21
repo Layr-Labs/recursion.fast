@@ -10,8 +10,8 @@ import Lvm6QLinkP17
 * **`hdrOk_of_childHdr6 : Stmt.hdrOk_of_childHdr6`**, **`isS_of_childHdr6 : Stmt.isS_of_childHdr6`** (CA3): the
   reassembled proof of a linked trace of `planOf P17` starts with the seed's `HDR` (`bl_reassemble`: entry 0
   carries nothing, entry 1 its `HDR`, 824 bytes), so `V_S`'s header check reads `ChildHdr6`'s bytes.
-* **`accV_of_childOk`**: `ChildOk Φ vk c tr σ` gives `accV (VSasm Φ P17) vk c ⟨reassemble6 P6 tr, tr, σ⟩` (CA's
-  `accV_of_link` with the static facts at `P17`: `simOK_P17`, `planOf_P17`, `cdConsts_P17`).
+* **`accV_of_childOk`**: `ChildOk Φ vk c tr σ` gives `accV (VSasm2 Φ P17) vk c ⟨reassemble6 P6 tr, tr, σ⟩` (M-c7d,
+  stage 2: `accV_of_linkS` at `its2S` with `simOKS_P2`, `refsOK_P2`; `VSasm2 Φ = VSasmRT (fun _ ↦ vS2) Φ`).
 * **`node6V_of_child`**: if in node mode the tree relation and `rest` give `ChildOk` of the stack's child for
   `(x.vk, x.c')` and `σ_leaf` signing `traceDigest []` under `x.vk`, then `Stmt.node6V (VSasm Φ) rest`.
 -/
@@ -39,7 +39,7 @@ theorem digestAt_dig32 (x : ByteArray) (o : ℕ) : Lvm.digestAt x o = dig32 (bl 
 
 /-! ## The reassembled proof starts with `HDR` -/
 
-theorem P6_eq : P6 = Lvm6.planP17 := Lvm6.planOf_P17_eq
+theorem P6_eq : P6 = Lvm6.Plan2.planP2 := Lvm6.Plan2.plan2S_eq
 
 theorem P6_get0 : P6.getD 0 default = ⟨.q0, 7⟩ := by
   rw [P6_eq]
@@ -180,12 +180,14 @@ theorem reassemble6_size {c : Digest} {tr : Trace} (hL : LinkOk6 P6 c tr) (hcap 
     _ < 2 ^ 64 := by simp [queryCap]
 
 theorem P6_len_le : P6.length ≤ 16384 := by
-  rw [planOf_P17.2.2.1, qS_P17]
+  rw [P6_eq, Lvm6.Plan2.planP2_length]
   decide
 
 theorem P6_cap : ∀ e ∈ P6, e.len ≤ queryCap := by
   intro e he
-  exact of_decide_eq_true (List.all_eq_true.mp planOf_P17.2.2.2.2 e he)
+  rw [P6_eq] at he
+  exact of_decide_eq_true (List.all_eq_true.mp
+    (by decide +kernel : Lvm6.Plan2.planP2.all (fun e => decide (e.len ≤ queryCap)) = true) e he)
 
 /-- `accV` of an `'S'` proof reads `VS` at the key only. -/
 theorem accV_S {VS VS' : SProg} {vk c : Digest} {p : Signed} (hS : isS p.π = true)
@@ -193,14 +195,20 @@ theorem accV_S {VS VS' : SProg} {vk c : Digest} {p : Signed} (hS : isS p.π = tr
   simp only [accV]
   rw [V_S VS vk c p.π hS, V_S VS' vk c p.π hS, h]
 
-/-- **The child is accepted** by `VSasm Φ P17`. -/
-theorem accV_of_childOk {Φ : Phases} {vk c : Digest} {tr : Trace} {σ : Sig} (h : ChildOk Φ vk c tr σ) :
-    accV (VSasm Φ P17) vk c ⟨reassemble6 P6 tr, tr, σ⟩ = true := by
+/-- **The stage-2 front below the node chain**: V1's `VS6` at `vS2` with the decision `F6RV vS2 Φ sh`
+(`= VSasmRT (fun _ ↦ vS2) Φ sh` by `rfl`, `Lvm6RideChainT`). -/
+def VSasm2 (Φ : PhasesR) (sh : Shape) : SProg := fun vk c π ↦
+  V.VS6 Multiproof.SmallCaps2.vS2 (F6RV Multiproof.SmallCaps2.vS2 Φ sh vk) vk c π
+
+/-- **The child is accepted** by `VSasm2 Φ P17` (M-c7d: stage 2, `accV_of_linkS` at `its2S`). -/
+theorem accV_of_childOk {Φ : PhasesR} {vk c : Digest} {tr : Trace} {σ : Sig} (h : ChildOk Φ vk c tr σ) :
+    accV (VSasm2 Φ P17) vk c ⟨reassemble6 P6 tr, tr, σ⟩ = true := by
   have hS := isS_of_childHdr6 vk c tr h.link h.hdr
-  rw [accV_S (VS' := V.VS6 (Lvm6.toV P17) (F6 Φ P17 vk)) (p := ⟨reassemble6 P6 tr, tr, σ⟩) hS
-    (by unfold VSasm; rfl)]
-  exact accV_of_link P17 simOK_P17 planOf_P17.2.1 hS h.link (hdrOk_of_childHdr6 vk c tr h.link h.hdr) h.pow
-    h.dec (P6_len_le.trans (by decide)) P6_cap (reassemble6_size h.link P6_cap P6_len_le) h.sig
+  rw [accV_S (VS' := V.VS6 Multiproof.SmallCaps2.vS2 (F6RV Multiproof.SmallCaps2.vS2 Φ P17 vk))
+    (p := ⟨reassemble6 P6 tr, tr, σ⟩) hS (by unfold VSasm2; rfl)]
+  exact accV_of_linkS P17 Lvm6.Plan2.its2S simOKS_P2 refsOK_P2 (F := F6RV Multiproof.SmallCaps2.vS2 Φ P17 vk)
+    hS h.link (hdrOk_of_childHdr6 vk c tr h.link h.hdr) h.pow h.dec (P6_len_le.trans (by decide)) P6_cap
+    (reassemble6_size h.link P6_cap P6_len_le) h.sig
 
 /-! ## `node6V` from the child -/
 
@@ -209,20 +217,20 @@ def childOf6 (trOf : Stack → Trace) (σOf : Stack → Sig) (q : Stack) : Signe
   ⟨reassemble6 P6 (trOf q), trOf q, σOf q⟩
 
 /-- **`node6V` from the child and `σ_leaf`**. -/
-theorem node6V_of_child (Φ : Phases) (rest : Hdr → Stack → Prop) (trOf : Stack → Trace)
+theorem node6V_of_child (Φ : PhasesR) (rest : Hdr → Stack → Prop) (trOf : Stack → Trace)
     (σOf σlOf : Stack → Sig)
     (h : ∀ x q, x.b = 1 → TreeOk q x.h → rest x q →
       ChildOk Φ x.vk x.c' (trOf q) (σOf q) ∧ SigOk x.vk (traceDigest []) (σlOf q) = true) :
-    Stmt.node6V (VSasm Φ) rest (childOf6 trOf σOf) σlOf := by
+    Stmt.node6V (VSasm2 Φ) rest (childOf6 trOf σOf) σlOf := by
   intro vk c x q hwf hok hvk hg
   rcases hwf.b_le with hb | hb
-  · exact node6_leaf (VSasm Φ P17) vk rest _ _ hwf hok hb hg
+  · exact node6_leaf (VSasm2 Φ P17) vk rest _ _ hwf hok hb hg
   obtain ⟨hch, hsl⟩ := h x q hb hg.1 hg.2
   subst hvk
   have hc : c = stmtOf x := of_decide_eq_true hok
   have hb0 : x.b ≠ 0 := by rw [hb]; decide
   rw [witOf6, if_neg hb0]
-  have hR : Rel (accV (VSasm Φ P17) x.vk) (leafStmt x.h x.n.toNat) (.leaf (blocksOf q)) := by
+  have hR : Rel (accV (VSasm2 Φ P17) x.vk) (leafStmt x.h x.n.toNat) (.leaf (blocksOf q)) := by
     refine ⟨by simp [length_blocksOfAt, leafCap], ?_⟩
     rw [length_blocksOfAt, treeOk_sound hg.1, hwf.n_eq]
     rfl
@@ -236,3 +244,6 @@ theorem node6V_of_child (Φ : Phases) (rest : Hdr → Stack → Prop) (trOf : St
       rfl
 
 end Lvm6.Node
+
+#print axioms Lvm6.Node.accV_of_childOk
+#print axioms Lvm6.Node.node6V_of_child
