@@ -30,7 +30,7 @@ impl Plan {
             num_ntts,
             start,
             deep_start,
-            max_g: fit(L2_WORDS, num_ntts),
+            max_g: fit(l2_words(), num_ntts),
         }
     }
 
@@ -42,7 +42,7 @@ impl Plan {
             num_ntts,
             start,
             deep_start: start,
-            max_g: fit(L2_WORDS, num_ntts),
+            max_g: fit(l2_words(), num_ntts),
         }
     }
 
@@ -51,6 +51,14 @@ impl Plan {
     pub(super) fn reads_lanes(&self) -> bool {
         let g = (self.deep_start - self.start).min(self.max_g);
         self.start < self.deep_start && self.num_ntts.is_multiple_of(8) && self.log_d - self.start - g >= LOG_BATCH
+    }
+
+    /// Whether the first gathered pass can directly stage a selected-lane subset into `BATCH * num_ntts` rows.
+    pub(super) fn reads_selected_lanes(&self) -> bool {
+        let g = (self.deep_start - self.start).min(self.max_g);
+        self.start < self.deep_start
+            && self.log_d - self.start - g >= LOG_BATCH
+            && (1usize << g) * super::stage::BATCH * self.num_ntts <= l2_words()
     }
 
     /// Whether an opening can rebuild a row from a lane-major message alone: one gathered pass reads it and
@@ -139,15 +147,58 @@ fn par_log(log_d: usize) -> usize {
     }
 }
 
+/// Hoisted ABBA toggle for Pack v19 DFNTT (`090B`, default `false`: +35.5 ms on commit+open on EPYC 9R14 ABBA).
+#[inline]
+pub(super) fn pack19_dfntt_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LVM6_PACK19_DFNTT")
+            .ok()
+            .is_some_and(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+    })
+}
+
 /// Where the deep pass of a `2^log_d`-row transform from layer `start` starts.
 ///
 /// - If every layer fits one L3 sub-block, the deep pass is the whole transform: one sweep.
 /// - Otherwise the deep pass keeps one L2 sub-block of layers.
 fn deep_start(log_d: usize, num_ntts: usize, start: usize) -> usize {
-    let deep = if log_d - start <= fit(L3_WORDS, num_ntts) {
+    // Use seven gathered layers for the 44/46-word Linux L0 and the legacy 50-word layout.
+    // This makes four adjacent residues (128 * 184 or 128 * 200 words) fit the
+    // gathered tile budget, so writes can use complete cache lines.
+    // The 1024-row deep block is 368 or 400 KiB, still below a Zen 4 L2.
+    let tot = log_d.saturating_sub(start);
+    let deep = if (log_d, start) == (23, 6)
+        && (num_ntts == 50 || ((num_ntts == 46 || num_ntts == 44) && cfg!(target_arch = "x86_64")))
+    {
+        10
+    } else if pack19_dfntt_enabled()
+        && tot == 17
+        && num_ntts <= 32
+        && l2_words() >= 1 << 15
+        && cfg!(target_arch = "x86_64")
+    {
+        // Idea 090B: 6+11 split for 17-layer 32-lane L0 (EV-KING-544 (20,3,32), H19-APEX (19,2,32)).
+        // Gathered pass: 6 layers (2 radix-8 sweeps, staged_rows=true in 128 KiB).
+        // Deep pass: 11 layers (512 KiB <= 1 MiB Zen-4 L2, [2,3,3,3] DF -> 4 sweeps; 6 total vs 7).
+        11
+    } else if pack19_dfntt_enabled()
+        && tot == 16
+        && matches!(num_ntts, 48 | 64)
+        && l2_words() >= 1 << 15
+        && cfg!(target_arch = "x86_64")
+    {
+        // Idea 090B: 6+10 split for 16-layer 8-aligned Shape-B L0 (CONV-SIZE-25b 48/64w, SPEED-3L-C 64w).
+        // Unlocks staged_rows=true (256/192 KiB stage), cuts gathered sweeps 3 -> 2, deep = 512/384 KiB.
+        // Leaves 58w/60w coset L0 (skip=6) at deep=9 so k=512 keeps full 8-way WIN4 windows4 active.
+        10
+    } else if (log_d, start, num_ntts) == (23, 6, 32) && l2_words() >= 1 << 15 {
+        // B32 retains the 8+9 split and three full deep radix-8 passes.
+        9
+    } else if tot <= fit(L3_WORDS, num_ntts) {
         fit(L3_WORDS, num_ntts)
     } else {
-        fit(L2_WORDS, num_ntts)
+        fit(l2_words(), num_ntts)
     };
     log_d.saturating_sub(deep).max(par_log(log_d)).max(start)
 }
@@ -166,9 +217,21 @@ fn deep_start(log_d: usize, num_ntts: usize, start: usize) -> usize {
 /// - So the budget is sized to push layers into the deep pass, not to fit a cache.
 /// - It exceeds [`L3_WORDS`], which then changes no plan.
 #[cfg(not(all(target_arch = "aarch64", target_os = "macos")))]
-pub(super) const L2_WORDS: usize = 1 << 17;
+pub(super) const L2_WORDS: usize = 1 << 15;
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub(super) const L2_WORDS: usize = 1 << 21;
+
+/// Effective L2 budget in words (`L2_WORDS` by default; `LVM6_L2_WORDS_LOG` overrides for A/B sweeps).
+#[inline]
+pub(super) fn l2_words() -> usize {
+    static VAL: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *VAL.get_or_init(|| {
+        std::env::var("LVM6_L2_WORDS_LOG")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .map_or(L2_WORDS, |lg| 1usize << lg.clamp(14, 24))
+    })
+}
 
 /// Deep sub-blocks cut per worker, as a log.
 ///
