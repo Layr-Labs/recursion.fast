@@ -169,6 +169,8 @@ pub fn preload() {
         *sc = Some(open6::zeroed_f64_par(1 << layout::STACK_LOG));
     }
     drop(sc);
+    // The tree writes slots 0..33; the remaining slots must be zero before the merge.
+    TREE_STACK.lock().unwrap().get_or_insert_with(|| open6::zeroed_f64_par(1 << layout::STACK_LOG));
     // `zeroed-z`: the typed witness's word table, zeroed here (untimed) instead of at the solve's start
     r3typed::witness::give_zeroed_z(r3typed::witness::zeroed_z());
     // `warm-ntt`: every pool thread's NTT scratch at its largest size (`2^19` words: the deep pass's task at P17S
@@ -236,7 +238,11 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
         drop(hdr_tx);
         let leaf = leaf_stmt(&h, n);
         let c = child.map_or(leaf, |ch| node_stmt(&ch.c_prev, &leaf));
-        let wt = tr.witness();
+        let primed = TREE_STACK.lock().unwrap().take();
+        let wt = match primed {
+            Some(mut stack) => (tr.fill_tree_slots(&mut stack), stack),
+            None => tr.witness(),
+        };
         let upper = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         (tr, h, hdr, c, acc_in, wsh, wt, upper)
     });
@@ -411,6 +417,8 @@ struct Upper<'c> {
     mb_w: Option<r3mb::MbWitness>,
 }
 
+// Instance-independent, consumed once per preload; never contains a previous witness.
+static TREE_STACK: std::sync::Mutex<Option<Vec<F64>>> = std::sync::Mutex::new(None);
 static SCRATCH: std::sync::Mutex<Option<Vec<F64>>> = std::sync::Mutex::new(None);
 
 /// `overlap`: the zeroed scratch stack (allocated by [`preload`] before `ready`, or here).
@@ -447,6 +455,15 @@ fn swap_upper(stack: &mut [F64], scratch: &mut [F64]) {
     assert_eq!(stack.len(), scratch.len());
     let (lo, hi) = (UPPER.start << layout::ROW_LOG, UPPER.end << layout::ROW_LOG);
     const CH: usize = 1 << 14;
+    // A single-step stream process disposes of scratch immediately after this call.
+    // Keep the swap for reusable scratch and the optional zero-tail diagnostic.
+    if ONE_STEP.load(std::sync::atomic::Ordering::Relaxed) && std::env::var_os("LVM6_SCRATCH_CHECK").is_none() {
+        parallel::chunks_mut(&mut stack[lo..hi], CH, |i, c| {
+            let start = lo + i * CH;
+            c.copy_from_slice(&scratch[start..start + c.len()]);
+        });
+        return;
+    }
     let sp = SyncPtr(scratch[lo..hi].as_mut_ptr());
     parallel::chunks_mut(&mut stack[lo..hi], CH, |i, c| {
         let sp = &sp;

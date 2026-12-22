@@ -266,13 +266,23 @@ impl Tree {
         // here gives the same proofs.)
         // SAFETY: `F64` is plain; every element is written before it is read (above).
         let mut stack: Vec<F64> = unsafe { primitives::uninit_vec(SLOTS * n) };
+        parallel::chunks_mut(&mut stack[(MID + STATE_LANES) * n..], 1 << 15, |_, c| c.fill(F64(0)));
+        let witness = self.fill_tree_slots(&mut stack);
+        (witness, stack)
+    }
+
+    /// Write every word of the raw and middle-state slots; leave all higher slots untouched.
+    /// A caller providing a pre-zeroed stack need not clear its tail again during proving.
+    pub fn fill_tree_slots(&self, stack: &mut [F64]) -> Witness {
+        let shape = self.shape();
+        let n = shape.n();
+        assert_eq!(n, self.rows());
+        assert_eq!(stack.len(), SLOTS * n);
         // `placed-witness`: leanVM's layout has the inputs at slots 0–24 and the middle states at 25–49, which were
         // then moved to slots 8–32 (the inputs' slots being overwritten by the move and the raw words); the witness
         // now writes the middle states straight to slots 8–32 and the inputs nowhere: the same words.
         assert_eq!(shape.slots(), 2 * STATE_LANES);
-        let witness = Witness::generate_placed(shape, &self.inputs, &mut stack, STATE_LANES, MID);
-        // `no-zero`: on the pool
-        parallel::chunks_mut(&mut stack[(MID + STATE_LANES) * n..], 1 << 15, |_, c| c.fill(F64(0)));
+        let witness = Witness::generate_placed(shape, &self.inputs, stack, STATE_LANES, MID);
         let (raw, _) = stack.split_at_mut(MID * n);
         parallel::chunks_mut(raw, n, |m, col| {
             if !self.forged.is_empty() {
@@ -290,7 +300,7 @@ impl Tree {
                 *w = F64(if m < 4 { block[m] } else { 0 });
             }
         });
-        (witness, stack)
+        witness
     }
 }
 
