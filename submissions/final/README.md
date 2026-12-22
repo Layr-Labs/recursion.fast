@@ -1,5 +1,42 @@
 # half-leaf
 
+## Compact Shape B on Lean 4.36.0
+
+This entry uses P17S for steps 1–15 and a compact 116,744-byte proof for step 16.
+The four opening batches contain rows of 144 or 256 bytes and hashes of 32 bytes.
+Each batch occupies a multiple of 16 bytes, so the former 78,472-byte payload
+always ended in at least eight padding bytes. The new capacity is 78,464 bytes.
+Reducing each reserve by eight keeps the first three search targets unchanged.
+The final target rounds down to the same multiple of 16 as before. The Lean
+extractor now reads the log count at word 14,598.
+
+Steps 1–15 copy the upper witness slots into the tree stack and release scratch
+without writing 20 MiB of zeros back. Step 16 still clears those slots before
+reusing the buffer. The v3 tier accelerates AVX2 hosts with PCLMULQDQ. The
+Zen 4 target still selects v4.
+
+To rebuild from this directory, set `WORK` to an empty directory outside the entry.
+
+```sh
+python3 tools/unqblob.py prover/qblob.s "$WORK/q.bin"
+bash prover/build-asm.sh --shape p17 --q "$WORK/q.bin" "$WORK/rebuild"
+"$WORK/rebuild/build/prover" kat
+```
+
+For a deterministic comparison, set `BASE` to the baseline executable built from
+the unmodified public harness at `58c98d9`. Run the following on an isolated
+development machine. The portable v2 baseline can take several minutes.
+
+```sh
+LVM_THREADS=8 "$BASE" full6 "$WORK/before" 1 all node,pureb
+LVM_THREADS=8 LVM6_SCRATCH_CHECK=1 "$WORK/rebuild/build/prover" full6 "$WORK/after" 1 all node,pureb,check
+python3 tools/check-compact.py "$WORK/before" "$WORK/after"
+```
+
+## Historical baseline notes
+
+The sizes, timings and build hashes below describe earlier versions.
+
 > **`b32-prefetch-436` (2026-12-07).** Shape B final step with level 0 at **rate 1/32** (|π_final| **125,944 B**,
 > `qS` 2,580), the newest prover (`wide-rows`, `rows-prefetch`, `col-skip`, `flat-slabs`, `FINAL_STEP`), on the Lean
 > 4.36.0 harness. Lean: `ef638aad`'s rate-1/32 tree plus the harness's 4.36.0 port (`726ed5e..8159205`); prover:

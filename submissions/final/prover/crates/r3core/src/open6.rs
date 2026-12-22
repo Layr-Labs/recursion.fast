@@ -858,10 +858,12 @@ fn compact_level_budget(i: usize, n_levels: usize, rem: usize) -> (usize, usize)
     if i + 1 == n_levels {
         (rem, 100_000)
     } else {
+        // Remove the same eight padding bytes from each reserve as from the cap,
+        // keeping the position search targets unchanged. The last batch is 32-byte aligned.
         let (reserve, max_tries) = match i {
-            0 => (49_000, 2),
-            1 => (27_600, 16),
-            _ => (12_250, 3),
+            0 => (48_992, 2),
+            1 => (27_592, 16),
+            _ => (12_242, 3),
         };
         (rem.saturating_sub(reserve), max_tries)
     }

@@ -190,8 +190,8 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
     // `overlap`: every other block before the commitment and before §6.2 (STREAM, the sponge rows, T, the mini-bus
     // columns; slots `UPPER`) is written on a second thread into a zeroed scratch stack while this one builds the tree
     // and its witness (slots 0–32; it leaves every slot from 33 on zero). That work reads and writes only slots
-    // `UPPER` of its stack, so swapping those slots into the tree's stack afterwards gives the stack the sequential
-    // order gave, word for word, and leaves the scratch zero for the next step. The typed witness waits for `HDR`
+    // `UPPER` of its stack, so copying those slots into the tree's stack afterwards gives the stack the sequential
+    // order gave, word for word, and only reused scratch needs clearing. The typed witness waits for `HDR`
     // (it needs the data root).
     let t = Instant::now();
     let circ = r3typed::circuit();
@@ -242,8 +242,7 @@ pub fn prove6(n: u64, xs: &[u8], vk: &Digest, child: Option<&Child>, opts: &Opts
     });
     let (witness, mut stack) = wt;
     assert_eq!(stack.len(), 1 << layout::STACK_LOG);
-    swap_upper(&mut stack, &mut scratch);
-    put_scratch(scratch);
+    merge_upper(&mut stack, scratch);
     let Upper { sp_w, ty_w, mb_w } = upper;
     times.push(("witness", t.elapsed().as_secs_f64()));
     stop_after("witness");
@@ -423,37 +422,29 @@ pub(crate) fn kept_scratch() -> Option<Vec<F64>> {
     SCRATCH.lock().unwrap().take()
 }
 
-fn put_scratch(s: Vec<F64>) {
-    if std::env::var_os("LVM6_SCRATCH_CHECK").is_some() {
-        assert!(s.iter().all(|&w| w == F64::ZERO), "overlap: the scratch stack is zero after the swap");
-    }
-    if ONE_STEP.load(std::sync::atomic::Ordering::Relaxed) {
-        // `release-more`: a stream process proves one step, so the scratch is dead: to the release hook (freed into
-        // the heap if there is none, as in step 16)
-        return primitives::release::give(s);
-    }
-    *SCRATCH.lock().unwrap() = Some(s);
-}
-
 /// `release-more`: set by the stream (one step per process): the scratch stack is not kept for a next step.
 pub static ONE_STEP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-struct SyncPtr(*mut F64);
-unsafe impl Sync for SyncPtr {}
-unsafe impl Send for SyncPtr {}
-
-/// Swap slots [`UPPER`] of the two stacks, on the pool.
-fn swap_upper(stack: &mut [F64], scratch: &mut [F64]) {
+/// Copy the non-tree witness once. Tree slots 33–63 were zero, so the old swap's
+/// only effect on scratch was to clear UPPER. Skip that write for disposable scratch.
+fn merge_upper(stack: &mut [F64], mut scratch: Vec<F64>) {
     assert_eq!(stack.len(), scratch.len());
     let (lo, hi) = (UPPER.start << layout::ROW_LOG, UPPER.end << layout::ROW_LOG);
     const CH: usize = 1 << 14;
-    let sp = SyncPtr(scratch[lo..hi].as_mut_ptr());
-    parallel::chunks_mut(&mut stack[lo..hi], CH, |i, c| {
-        let sp = &sp;
-        // SAFETY: chunk `i` of `scratch[lo..hi]` is touched by task `i` only, and lies inside the slice.
-        let o = unsafe { std::slice::from_raw_parts_mut(sp.0.add(i * CH), c.len()) };
-        c.swap_with_slice(o);
-    });
+    let check = std::env::var_os("LVM6_SCRATCH_CHECK").is_some();
+    if check {
+        assert!(stack[lo..hi].iter().all(|&w| w == F64::ZERO), "overlap: tree wrote upper slots");
+    }
+    parallel::chunks_mut_zip(&mut stack[lo..hi], &scratch[lo..hi], CH, |_, dst, src| dst.copy_from_slice(src));
+    if ONE_STEP.load(std::sync::atomic::Ordering::Relaxed) {
+        return primitives::release::give(scratch);
+    }
+    // Step 16 reuses the buffer for shape B. Development runs may also reuse it.
+    parallel::chunks_mut(&mut scratch[lo..hi], CH, |_, c| c.fill(F64::ZERO));
+    if check {
+        assert!(scratch.iter().all(|&w| w == F64::ZERO), "overlap: scratch must be zero before reuse");
+    }
+    *SCRATCH.lock().unwrap() = Some(scratch);
 }
 
 /// `overlap`: `STREAM`, the sponge rows, the typed witness and the mini-bus columns on `stack` (zero on entry), in
