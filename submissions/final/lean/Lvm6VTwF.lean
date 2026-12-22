@@ -114,7 +114,7 @@ theorem tw_bindRA {α β α' β' : Type} {d : β → α} {R' : ByteArray → β'
 /-! ## The deployed phases and the multiaffinity they owe -/
 
 /-- W1's multiaffinity of a claim's weight in the opening's rotated order (C1: no longer in `MAOK`). -/
-def MAW (c : StackClaim6) : Prop := Whir.MA 24 fun y => c.1 (y.drop 6 ++ y.take 6)
+def MAW (c : StackClaim6) : Prop := Whir.MA 22 fun y => c.1 (y.drop 5 ++ y.take 5)
 
 /-- The phases of `prog6` at a typed instance map. -/
 noncomputable def phasesV (inst : Hdr → Ty.TyInst6) : Phases :=
