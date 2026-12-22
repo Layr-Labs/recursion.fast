@@ -1,4 +1,4 @@
-import LvmQSig
+import PackedBundle0105
 
 -- ===== merged from `LvmQSigChain` (GOLF module merge: `LvmQSigChain.lean` is now a stub importing `LvmQSigPre`) =====
 section

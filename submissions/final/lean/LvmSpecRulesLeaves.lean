@@ -8,7 +8,7 @@
 -/
 
 
-import LvmSpecRulesBind
+import PackedBundle0095
 
 -- (GOLF2: 3 declarations that `certified` does not use moved verbatim to `LvmE2VMidSpecFOff`, outside its import closure.)
 

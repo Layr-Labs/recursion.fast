@@ -3,7 +3,7 @@
 -- CompPoly `E`; the `K` facts and the kernel check `g_frob_ne` follow season 1's 4.34.1 port (`LvmRingFidelity`).
 import Lvm6RingFrob
 import LvmFieldE2Correct
-import LvmE2VBaseLemmas
+import PackedBundle0134Part2
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 
