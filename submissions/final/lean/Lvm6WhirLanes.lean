@@ -23,10 +23,47 @@ namespace Lvm6.Whir
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound
   LeanVM.Protocol.Whir Finset
 
-/-- **Lane `s` of an opened row**: level 0 reads `K` word `63 − s`, later levels the `E2` value of
-words `2s, 2s + 1` (low limb first). -/
+/-- Bijection `0..31 → 0..31` placing the 5 identically-zero half-slots `{9, 11, 13, 15, 31}`
+at the 5 leading padding indices `{0, 1, 2, 3, 4}` and the 27 live half-slots in descending order
+`[30..16, 14, 12, 10, 8, 7..0]` at indices `{5..31}` of `List.replicate 5 0 ++ leaf27`. -/
+@[inline] def rowIdx (s : ℕ) : ℕ :=
+  if s < 8 then 31 - s
+  else if s < 16 then
+    if s % 2 = 0 then 23 - (s - 8) / 2
+    else 4 - (s - 9) / 2
+  else if s < 31 then 35 - s
+  else if s = 31 then 0
+  else s
+
+theorem rowIdx_lt {s : ℕ} (hs : s < 32) : rowIdx s < 32 := by
+  unfold rowIdx
+  split_ifs <;> omega
+
+/-- Control (positive): `rowIdx` permutes `0..31`. -/
+theorem rowIdx_perm : ((List.range 32).map rowIdx).Perm (List.range 32) := by decide
+
+/-- Control (positive): the 27 live half-slots land on `5..31`, in descending order. -/
+theorem rowIdx_live :
+    [30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1,
+      0].map rowIdx = List.range' 5 27 := by decide
+
+/-- Control (negative): the 5 masked half-slots land on the padding `0..4`, not on a live word. -/
+theorem rowIdx_masked : [31, 15, 13, 11, 9].map rowIdx = List.range 5 := by decide
+
+/-- **Lane `s` of an opened row**: level 0 reads `K` word `rowIdx s` (packing the 5 zero half-slots
+`{9, 11, 13, 15, 31}` into indices `0..4` and the 27 live half-slots into `5..31`), later levels
+the `E2` value of words `2s, 2s + 1` (low limb first). -/
 noncomputable def laneVal (z : Bool) (row : List K) (s : ℕ) : E2 :=
-  if z then algebraMap K E2 (row.getD (63 - s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
+  if z then algebraMap K E2 (row.getD (rowIdx s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
+
+/-- Control (negative): a masked half-slot reads the zero padding, whatever the 27 live words are. -/
+theorem laneVal_masked (r : List K) : laneVal true (List.replicate 5 0 ++ r) 9 = 0 := by
+  simp [laneVal, rowIdx]
+
+/-- Control (positive): live half-slot `0` reads the last live word, `r[26]`. -/
+theorem laneVal_live0 (r : List K) (hr : r.length = 27) :
+    laneVal true (List.replicate 5 0 ++ r) 0 = algebraMap K E2 (r.getD 26 0) := by
+  simp [laneVal, rowIdx, List.getD_eq_getElem?_getD, List.getElem?_append_right, hr]
 
 /-- **The word of commitment `i`**, on `m` lane variables, `2^h` positions. -/
 noncomputable def wordE (z : Bool) (i m h : ℕ) (cs : List (ℕ × ℕ × Word)) : Wd E2 (2 ^ h) m :=
