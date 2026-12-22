@@ -32,9 +32,10 @@ structure FamOut where
 
 /-- **The deployed circuit with its outputs** (`famQ6`'s families, same order). -/
 def famQ6o (lay : Lay) : BM FamOut :=
-  node6E (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦
-    qlink6 P6 opensP17 lay6 >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
-      sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo o lay (mbTD lay) ccbC gateC >>= fun _ ↦ pure ⟨o, ps, so⟩
+  Lvm6.Node2.node6E2 (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun r ↦
+    layerLink >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
+      sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo (Lvm6.Node2.outOfRide r) lay ccbC gateC >>= fun _ ↦
+        pure ⟨Lvm6.Node2.outOfRide r, ps, so⟩
 
 /-! ## `BM`'s monad laws (as function equalities, so `simp` rewrites under binders without unfolding pointers) -/
 
@@ -73,7 +74,7 @@ theorem fst_bind {α β : Type} (m : BM α) (f : α → BM β) (p : Ptr) :
 
 /-- `famQ6o`'s output, by steps along its binds (no evaluation of the families). -/
 theorem famQ6o_out (lay : Lay) (p : Ptr) :
-    (famQ6o lay p).1 = ⟨(n6 lay p).1, pS lay p, (qsig6 sigI sigIl sbC (pS lay p)).1⟩ := by
+    (famQ6o lay p).1 = ⟨Lvm6.Node2.outOfRide (n6 lay p).1, pS lay p, (qsig6 sigI sigIl sbC (pS lay p)).1⟩ := by
   unfold famQ6o
   rw [fst_bind]
   try dsimp only
@@ -95,7 +96,7 @@ theorem famQ6o_ps (lay : Lay) (p : Ptr) : (famQ6o lay p).1.ps = pS lay p := by
 theorem famQ6o_so (lay : Lay) (p : Ptr) : (famQ6o lay p).1.so = (qsig6 sigI sigIl sbC (pS lay p)).1 := by
   rw [famQ6o_out]
 
-theorem famQ6o_o (lay : Lay) (p : Ptr) : (famQ6o lay p).1.o = (n6 lay p).1 := by
+theorem famQ6o_o (lay : Lay) (p : Ptr) : (famQ6o lay p).1.o = Lvm6.Node2.outOfRide (n6 lay p).1 := by
   rw [famQ6o_out]
 
 end Lvm6.Node.Dep
