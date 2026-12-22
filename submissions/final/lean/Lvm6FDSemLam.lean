@@ -744,7 +744,7 @@ theorem prodLoop_sem (I : Array Word) (s : St) (hM : Inv s.M) {p0 x w c : ℕ}
 
 theorem bflyNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
   intro hw
-  simp only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK, mulK,
+  simp only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, alphaNIR, alphaScanBit, arithIR, addK, mulK,
     mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
     List.nil_append, exists_eq_or_imp, exists_eq_left, or_false] at hw
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
@@ -753,7 +753,7 @@ theorem bflyNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
 
 theorem fwdNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
   intro hw
-  simp only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
+  simp only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, alphaNIR, alphaScanBit, farithIR,
     addK, mulK, mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
     List.nil_append, exists_eq_or_imp, exists_eq_left, or_false] at hw
   simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
@@ -1386,7 +1386,7 @@ theorem hasOutF_treeIR (N ℓ B : ℕ) : ∀ h, hasOutF (treeIR N ℓ B h) = fal
   | 0 => rfl
   | h + 1 => by
     simp [treeIR, hasOutF, hasOutF_treeIR N ℓ B h, tLevelIR, parentBody, copyBody, prodBody, mulK,
-      bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
+      bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaScanBit, arithIR, addK, fwdNIR, fStepN,
       flevelNIR, fpairNBody, farithIR]
 
 theorem lamIR_o (I : Array Word) (N ℓ m B : ℕ) (s : St) : (semXIR I (lamIR N ℓ m B) s).o = s.o := by

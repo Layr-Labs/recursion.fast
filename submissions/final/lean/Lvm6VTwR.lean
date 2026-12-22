@@ -58,7 +58,7 @@ theorem batchF_dec (lam : FE2) (cs : List FClaim) : (batchF lam cs).dec = batch 
 
 /-- `placeRing` on fast claims. -/
 def placeRingF (rt rs : FClaim) (st : List FClaim) : List FClaim :=
-  st.take 1 ++ rt :: (st.drop 1).take 13 ++ rs :: st.drop 14
+  st.take 1 ++ rt :: (st.drop 1).take 12 ++ rs :: st.drop 13
 
 theorem placeRingF_dec (rt rs : FClaim) (st : List FClaim) :
     (placeRingF rt rs st).map FClaim.dec = placeRing rt.dec rs.dec (st.map FClaim.dec) := by
