@@ -101,14 +101,13 @@ def aliasInstK (cs : ℕ → Option Lvm.FK) (wk : ℕ → ℕ) (cK : ℕ) (Bq : 
     (eqGpow (cs a) e || linOkK cs Bq st twq jf a e)
 
 /-- `rdReaddP` with `aliasInstK`. -/
-def rdReaddK (Ti : TInst6) (cs : ℕ → Option Lvm.FK) (wk : ℕ → ℕ) (cK : ℕ) (B Bq : Block) (st tw twq rk : ℕ)
+def rdReaddK (_Ti : TInst6) (cs : ℕ → Option Lvm.FK) (wk : ℕ → ℕ) (cK : ℕ) (B Bq : Block) (st tw twq rk : ℕ)
     (r : Row) (src : CSrc) : Bool :=
   r.ty == .K && (r.args.getD 0 default).ty == .K &&
     match src with
     | .alias tgt => decide (tgt.length = B.size) && tgt.zipIdx.all fun x ↦
         aliasInstK cs wk cK Bq st twq x.2 ((r.args.getD 0 default).at (unflat B.dims x.2)) (st + tw * x.2 + rk) x.1
-    | _ => (List.range B.size).all fun jf ↦
-        capInstP Ti cs wk jf ((r.args.getD 0 default).at (unflat B.dims jf)) (st + tw * jf + rk)
+    | _ => false
 
 theorem rdReaddK_eq (Ti : TInst6) (cs : ℕ → Option Lvm.FK) (wk : ℕ → ℕ) (cK : ℕ) (B Bq : Block)
     (st tw twq rk : ℕ) (r : Row) (src : CSrc) :
@@ -141,7 +140,7 @@ def asmB6H (Ti : TInst6) : Bool :=
   let ps := stPsW Ti.Q tws
   let twA := tws.toArray
   let cK := ps.getD Ti.Q.blocks.length 0
-  decide (cK < 2 ^ 64 - 1) && decide (Dep.sbC + 2 ^ 18 ≤ cK) &&
+  decide (cK < 2 ^ 64 - 1) && decide (Dep.sbC + 2 ^ 16 ≤ cK) &&
     readdChkK Ti (cstOfA (Ti.lay.cst.map fun r ↦ (r.1, r.2.toArray))) (wordKO (Lvm.Typed.K.fl_ownL Ti.lay .K) Ti.lay)
       cK (stOf Ti.Q ps) (fun b ↦ twA.getD b 0)
 
