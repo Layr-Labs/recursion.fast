@@ -423,6 +423,16 @@ private theorem part_tr (k : CTpl) (tp : Array (List (ℕ × Q4))) (d : ℕ) (hd
   simp only [qval_ctAt]
   exact (sum_tr h1 h2 (beq_iff_eq.1 h3) _).symm
 
+/-- The class sum at the three cover parts, as `CTpl.part` and as the covers `t0`, `t1`, `t2` (generic in the class,
+so the kernel never unfolds a concrete class `clsOf ρ h` to match them). -/
+theorem kfix_cls_parts (k : CTpl) (n : ℕ) (g : ℕ → ℕ → ℕ → FE2) :
+    ((List.range n).map fun j => ((k.part 0).ents.map fun q => qval g (ctAt k 0 j q)).sum).sum +
+        ((List.range' 1 (n - 1)).map fun j => ((k.part 1).ents.map fun q => qval g (ctAt k 1 j q)).sum).sum +
+        ((List.range n).map fun j => ((k.part 2).ents.map fun q => qval g (ctAt k 2 j q)).sum).sum =
+      ((List.range n).map fun j => (k.t0.ents.map fun q => qval g (ctAt k 0 j q)).sum).sum +
+        ((List.range' 1 (n - 1)).map fun j => (k.t1.ents.map fun q => qval g (ctAt k 1 j q)).sum).sum +
+        ((List.range n).map fun j => (k.t2.ents.map fun q => qval g (ctAt k 2 j q)).sum).sum := rfl
+
 /-- **One class hint**: its rows sum as its class plus its free entries. -/
 theorem cls_sum (ρ : ℕ → List EntT) (h : HCls) (ht : clsTplB ρ h = true) (hw : clsRowsB ρ h = true)
     (g : ℕ → ℕ → ℕ → FE2) :
@@ -464,7 +474,7 @@ theorem cls_sum (ρ : ℕ → List EntT) (h : HCls) (ht : clsTplB ρ h = true) (
   have q1 := part_tr k tp 1 (by omega) p1.1.1 p1.1.2 p1.2 g
   have q2 := part_tr k tp 2 (by omega) p2.1.1 p2.1.2 p2.2 g
   simp only [q0, q1, q2]
-  rfl
+  exact kfix_cls_parts k h.n g
 
 /-! ## Proof helpers: bounds -/
 
@@ -492,6 +502,12 @@ theorem ctpl_bnd (k : CTpl) (hk : k.okB = true) (hx : k.xb + 2 ^ (k.a + k.L) ≤
   · have hb := h2 e he
     simp only [bndQ, Bool.and_eq_true, decide_eq_true_eq] at hb ⊢
     exact ⟨hb.1, key j _ hj (a2 e he)⟩
+
+/-- `ctpl_bnd` with the three cover parts given as `CTpl.part` (generic in the class, so the kernel never unfolds a
+concrete class to match `k.part d` with `k.t0`, `k.t1`, `k.t2`). -/
+theorem kfix_ctpl_bnd_part (k : CTpl) (hk : k.okB = true) (hx : k.xb + 2 ^ (k.a + k.L) ≤ 2 ^ 20)
+    (h : ∀ d ∈ [0, 1, 2], ∀ q ∈ (k.part d).ents, bndQ q = true) : ∀ q ∈ k.ents, bndQ q = true :=
+  ctpl_bnd k hk hx (h 0 (by simp)) (h 1 (by simp)) (h 2 (by simp))
 
 /-! ## The table's entries sum as the rows -/
 
@@ -549,7 +565,7 @@ theorem rowsResG_eval {ρ : ℕ → List EntT} {N : ℕ} {H : Hints} (h : (rowsR
     simp only [List.mem_flatMap, List.mem_map] at hq
     obtain ⟨k, ⟨c, hc, rfl⟩, hq⟩ := hq
     obtain ⟨h1, h2, h3⟩ := hcls c hc
-    exact ctpl_bnd _ h1 h2 (h3 0 (by simp)) (h3 1 (by simp)) (h3 2 (by simp)) q hq
+    exact kfix_ctpl_bnd_part _ h1 h2 h3 q hq
   rw [eval_ents _ hok hb, ← rowsOkG_sum hR pt, List.map_map]
   rfl
 
