@@ -227,7 +227,7 @@ theorem openKeyAt_self (P : Shape) : openKeyAt P P = true :=
   openKeyAt_iff.mpr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A shape has the opening constants of the port's shape `P17` (PORT17 L1; before the port: `P18`'s): `M = 24`,
-46 lanes, `P17`'s five levels, a final polynomial of 8 scalars, two tail rounds, `grinds18`, `L₀ = 111`. -/
+46 lanes, `P17`'s five levels, a final polynomial of 8 scalars, two tail rounds, `grinds18`, `L₀ = 69`. -/
 def openKey (sh : Shape) : Bool :=
   decide (sh.M = P17.M) && decide (sh.lanes = P17.lanes) && decide (sh.levels = P17.levels) &&
     decide (sh.finalLen = P17.finalLen) && decide (sh.tail = P17.tail) && decide (sh.gr = P17.gr) &&
