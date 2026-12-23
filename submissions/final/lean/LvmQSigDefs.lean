@@ -1,10 +1,10 @@
-import LvmKSpongeDigests
+import PackedBundle0047
 import LvmBits
 import RecursionFast.Contract.Signature
 import Mathlib.Tactic.IntervalCases
 import LvmQSigPre
-import LvmQSigHdr
-import LvmKSponge
+import PackedBundle0121Part1
+import PackedBundle0010
 
 -- ===== merged from `LvmWotsSel` (GOLF module merge: `LvmWotsSel.lean` is now a stub importing `LvmQSigDefs`) =====
 section

@@ -1,7 +1,7 @@
 -- New for lvm (WP-13a): the extractor's static layout, read off `V_S`'s schedule (`LvmSchedule`,
 -- `LvmDriver`). FR's counterpart is `FRXChainFlock`'s `fsMsgs` (adapted: lvm's FS queries are
 -- `st ‖ pending` with no tag, `LvmDriver.fsQuery`).
-import LvmDriver
+import PackedBundle0062
 
 -- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmXOutSegOff`, outside its import closure.)
 

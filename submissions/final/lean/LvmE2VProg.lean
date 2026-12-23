@@ -3,7 +3,7 @@
 -- written as the `E3` programs of `LvmVCore`/`LvmKeccakCandidate`/`LvmKeccakCallerTape`/`LvmWireSpec` with
 -- `E2` scalars (`e2Read`), ground challenges (`e2Sample`, `g` by the group numerator) and separators.
 import LvmE2VSwitch
-import LvmWireSpec
+import PackedBundle0156
 
 /-!
 # The `E2` front's programs: the tape caller
