@@ -180,22 +180,34 @@ theorem foldl_stepK (ka : Array (FE2 × ℕ)) (ix : SlotIx) : ∀ (pe : List Q4)
     rw [List.foldl_cons, List.map_cons, List.foldl_cons, List.all_cons, stepK_eq, foldl_stepK ka ix pe,
       Bool.and_assoc]
 
-/-- **`phiChk`, fused.** -/
-def phiChkG (Q : Program) (lay : Lay) (P : PT) : Bool :=
-  let ka := rowsKG Q lay
+/-- **The table check on keyed entries, fused.** -/
+def phiBodyG (ka : Array (FE2 × ℕ)) (P : PT) : Bool :=
   let ks := ka.map (·.2)
   let ix := mkIx ka
   let st := P.foldG (stepK ks ix) ⟨true, ka.map (·.1), []⟩
   let sa := st.side.toArray
   P.okBG && st.ok && (zpassK ks ix st.D).all (· == 0) && (zpassF sa (mkIx sa) (sa.map (·.1))).all (· == 0)
 
-/-- **`phiChkG` is `phiChk`.** -/
-theorem phiChkG_eq (Q : Program) (lay : Lay) (P : PT) : phiChkG Q lay P = phiChk Q lay P := by
-  rw [← phiChkF_eq]
-  unfold phiChkG phiChkF cancelChkF
-  rw [rowsKG_eq, ← rowsKF_eq, PT.okBG_eq]
+theorem phiBodyG_eq (ka : Array (FE2 × ℕ)) (P : PT) : phiBodyG ka P = phiBodyF ka P := by
+  unfold phiBodyG phiBodyF cancelChkF
+  rw [PT.okBG_eq]
   dsimp only
   rw [PT.foldG_eq, foldl_stepK, zpassK_eq]
   simp only [Bool.true_and, Bool.and_assoc]
+
+/-- **`phiChk`, fused** (v4c R2: `false` when a nonempty inline set is rejected). -/
+def phiChkG (Q : Program) (lay : Lay) (P : PT) : Bool :=
+  match inlKO lay (rowsKG Q lay) with
+  | none => false
+  | some ka => phiBodyG ka P
+
+/-- **`phiChkG` is `phiChk`.** -/
+theorem phiChkG_eq (Q : Program) (lay : Lay) (P : PT) : phiChkG Q lay P = phiChk Q lay P := by
+  rw [← phiChkF_eq]
+  unfold phiChkG phiChkF
+  rw [rowsKG_eq, ← rowsKF_eq]
+  rcases inlKO lay (rowsKF Q lay) with _ | ka
+  · rfl
+  · exact phiBodyG_eq ka P
 
 end Lvm6.V
