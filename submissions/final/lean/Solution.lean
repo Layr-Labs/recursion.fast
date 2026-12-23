@@ -1,17 +1,7 @@
-/-
-  The solution of the challenge (`harness/challenge/Challenge.lean.in`, rendered from this entry's
-  `claim.json` by `harness/render-challenge.py`) for lvm6. Everything except `submission`,
-  `certified` and the check `declared_eq` is the rendered stub, copied verbatim.
-
-  `submission` is `Lvm6.CompactB.submissionCompact`: the witness-sending branch and the final SNARK
-  branch `VScU3 VSBcompact` (version-3 headers, `MAGIC_B`: the pure-node final step's compact Shape B
-  with pruned 32-byte Merkle multiproofs, `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`, decided by
-  `VSBcompact`; every other `S` proof: `VSc6` at `P17`) behind the guard `guard6`, run as the
-  byte-level twin behind the kind test (`VwithS`); its extractor `extXU3C` decodes `P17` and compact
-  Shape B (two signed children from the stack's stream slots 14 and 15).
--/
+/- H-PQ2: shape B with the PQ last WHIR level (FORMAT-HPQ2), its decoder's back half
+   `fill ; bld ; descPQ x2PD`, with CN-BLD's builder `bld = scan ; wr ; mat`. -/
 import RecursionFast.Contract
-import CompactBCert
+import HPQ2VS
 
 namespace RecursionFast.Challenge
 open RecursionFast
@@ -23,17 +13,17 @@ noncomputable def declared : Declared where
   ε := ((1 : ℝ≥0) / 340282366920938463463374607431768211456)
   δ := ((0 : ℝ≥0) / 1)
   qV := 16384
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
-/-- The submission: compact Shape-B (`P17` + pruned-multiproof `P17B`). -/
-def submission : Submission := Lvm6.CompactB.submissionCompact
+/-- The submission: H-PQ2 (`Lvm6.Whir.PQ.VS.submissionHPQ2`). -/
+def submission : Submission := Lvm6.Whir.PQ.VS.submissionHPQ2
 
-/-- The rendered claim is `Lvm6.declared6`. -/
-theorem declared_eq : declared = Lvm6.declared6 := rfl
+/-- The rendered claim is `Lvm6.XB.declared6B`. -/
+theorem declared_eq : declared = Lvm6.XB.declared6B := rfl
 
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
 theorem certified : CertificateR declared submission := by
   rw [declared_eq]
-  exact Lvm6.CompactB.certifiedCompact
+  exact Lvm6.Whir.PQ.VS.certifiedHPQ2
 
 end RecursionFast.Challenge
