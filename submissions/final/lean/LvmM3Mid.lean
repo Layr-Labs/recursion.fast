@@ -2,12 +2,12 @@
 -- instance in the form WP-14's `MidSpec` composes (`Doomed C (… ∧ R)` over the candidate pairs,
 -- as WP-8's `kgSpec`), from the history-doom specs `lbusTableSpec` (LvmM3FidTab) and
 -- `tableCheckSpec` (LvmM3FidFixC) through a gluing rule (`Spec.glue`, new).
-import LvmM3FidFixC
+import PackedBundle0134
 import LvmFrontMech
-import LvmLayoutStack
+import PackedBundle0095Part2
 import LvmCpAmbientStacking
 import LvmEqLemmas
-import LvmCpFingerprint
+import PackedBundle0059
 import LvmM3Fid
 
 -- (GOLF2: 17 declarations that `certified` does not use moved verbatim to `LvmM3MidOff`, outside its import closure.)

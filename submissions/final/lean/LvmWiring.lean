@@ -4,8 +4,8 @@
 -- its cache and the class check; L-A proves `PhiQC_eq`.
 import LvmWiringKC
 import LvmFieldCorrect
-import LvmFields
-import LvmWiringKT
+import PackedBundle0039
+import PackedBundle0091
 
 -- ===== merged from `LvmWiringKD` (GOLF module merge: `LvmWiringKD.lean` is now a stub importing `LvmWiring`) =====
 section
