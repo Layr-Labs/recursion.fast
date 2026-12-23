@@ -1,3 +1,112 @@
+import Lvm6LeafBlock
+import Lvm6LeafTree
+import LvmFields
+
+section
+-- Lvm6LeafRows
+/-
+# The data tree as rows of permutations, in lanes (lvm6, work package T1)
+
+The tree batch of BLUEPRINT §2.3 has one Keccak row per heap row `κ ∈ [1, 2n)`: an input state
+`In κ` and an output state `Out κ`. This module states what its relations give, in the lane form
+the Keccak GKR proves them in (`Lvm6LeafBlock`):
+
+* `RowsOk xs In Out`: (G) every row's output is `keccakF` of its input; (W) a parent row's input
+  is `nodeLanes` of its two children's output lanes `0 … 3`; (L) leaf row `n + i`'s input is
+  `itemLanes` of the words of block `xs[i]`.
+* **`rows_sound`**: at `n = 2^k`, row 1's digest is `dataRoot xs`; **`rows_root`**: if row 1's
+  output lanes `0 … 3` are the words of `h`, then `dataRoot xs = h`.
+* `rowsIn`, **`rowsIn_ok`**: the honest rows (built from `heapOf`) satisfy `RowsOk`, so the
+  relation is not vacuous.
+
+The root check on row 0 and the random-point form of (W) are the next work package's (K1).
+-/
+
+namespace Lvm6
+
+open RecursionFast RecursionFast.Keccak
+
+/-! ## Specification -/
+
+/-- Lane `j` of a state (`0` past 25). -/
+def laneOf (a : State) (j : ℕ) : UInt64 := a.toArray.getD j 0
+
+/-- **The tree rows' relations** over the blocks `xs` (`n = |xs|`), rows `1 … 2n − 1` in heap
+order. -/
+structure RowsOk (xs : List Digest) (In Out : ℕ → State) : Prop where
+  /-- (G) Every row is one permutation. -/
+  perm : ∀ κ, 1 ≤ κ → κ < 2 * xs.length → Out κ = keccakF (In κ)
+  /-- (W) A parent's input lanes are its children's output lanes `0 … 3`, tagged and shifted. -/
+  node : ∀ k, 1 ≤ k → k < xs.length →
+    In k = nodeLanes (laneOf (Out (2 * k))) (laneOf (Out (2 * k + 1)))
+  /-- (L) Leaf row `n + i`'s input lanes are the words of block `i`, tagged and shifted. -/
+  leaf : ∀ i (hi : i < xs.length), In (xs.length + i) = itemLanes (dLane xs[i])
+
+/-! ## Proof helpers -/
+
+theorem nodeLanes_congr {l l' r r' : ℕ → UInt64} (hl : ∀ j < 4, l j = l' j)
+    (hr : ∀ j < 4, r j = r' j) : nodeLanes l r = nodeLanes l' r' := by
+  simp only [nodeLanes, hl 0 (by decide), hl 1 (by decide), hl 2 (by decide), hl 3 (by decide),
+    hr 0 (by decide), hr 1 (by decide), hr 2 (by decide), hr 3 (by decide)]
+
+theorem laneOf_eq (a : State) {j : ℕ} (hj : j < 4) : laneOf a j = dLane (outDigest a) j := by
+  rw [dLane_outDigest _ hj, laneOf]
+  simp [Array.getD_eq_getD_getElem?, show j < 25 by omega]
+
+/-- The rows' digests satisfy the heap relations. -/
+theorem heapOk_of_rows {xs : List Digest} {In Out : ℕ → State} (h : RowsOk xs In Out) :
+    HeapOk xs (fun κ => outDigest (Out κ)) where
+  leaf i hi := by
+    rw [h.perm _ (by omega) (by omega), h.leaf i hi, ← leafItem_block]
+  node k h1 h2 := by
+    rw [h.perm _ h1 (by omega), h.node k h1 h2, dataNode_block]
+    exact congrArg (fun s => outDigest (keccakF s))
+      (nodeLanes_congr (fun j hj => laneOf_eq _ hj) (fun j hj => laneOf_eq _ hj))
+
+/-! ## Load-bearing lemmas -/
+
+/-- **Rows soundness**: at `n = 2^k`, row 1's digest is the data root. -/
+theorem rows_sound {k : ℕ} {xs : List Digest} (hn : xs.length = 2 ^ k) {In Out : ℕ → State}
+    (h : RowsOk xs In Out) : outDigest (Out 1) = dataRoot xs :=
+  tree_sound hn (heapOk_of_rows h)
+
+/-- **The root check**: if row 1's output lanes `0 … 3` are the words of `h`, the root is `h`. -/
+theorem rows_root {k : ℕ} {xs : List Digest} (hn : xs.length = 2 ^ k) {In Out : ℕ → State}
+    (h : RowsOk xs In Out) {d : Digest} (hd : ∀ j < 4, laneOf (Out 1) j = dLane d j) :
+    dataRoot xs = d := by
+  rw [← rows_sound hn h]
+  exact digest_ext_dLane fun j hj => by rw [← laneOf_eq _ hj, hd j hj]
+
+/-- The honest input rows: node rows from the computed heap's children, leaf rows from the
+blocks. -/
+def rowsIn (xs : List Digest) (κ : ℕ) : State :=
+  if κ < xs.length then nodeLanes (dLane (heapOf xs (2 * κ))) (dLane (heapOf xs (2 * κ + 1)))
+  else itemLanes (dLane (xs.getD (κ - xs.length) d0))
+
+theorem heapOf_eq_rows (xs : List Digest) {κ : ℕ} (h1 : 1 ≤ κ) (h2 : κ < 2 * xs.length) :
+    heapOf xs κ = outDigest (keccakF (rowsIn xs κ)) := by
+  rw [heapOf, rowsIn]
+  by_cases h : xs.length ≤ κ
+  · rw [dite_eq_left h, ite_eq_right (by omega), ← leafItem_block]
+    simp [List.getD_eq_getElem?_getD, show κ - xs.length < xs.length by omega]
+  · rw [dite_eq_right h, ite_eq_right (by omega), ite_eq_left (by omega), dataNode_block]
+
+/-- **Non-vacuity**: the honest rows satisfy `RowsOk` (for every `xs`). -/
+theorem rowsIn_ok (xs : List Digest) :
+    RowsOk xs (rowsIn xs) (fun κ => keccakF (rowsIn xs κ)) where
+  perm _ _ _ := rfl
+  node k h1 h2 := by
+    rw [rowsIn, ite_eq_left h2]
+    refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_) <;>
+      rw [laneOf_eq _ hj, ← heapOf_eq_rows _ (by omega) (by omega)]
+  leaf i hi := by
+    rw [rowsIn, ite_eq_right (by omega), Nat.add_sub_cancel_left]
+    simp [List.getD_eq_getElem?_getD, hi]
+
+end Lvm6
+
+end
+
 /-
 # The tree relation on the committed stack (WP S; BLUEPRINT §2.2–§2.3, statement T1)
 
@@ -20,8 +129,6 @@ definition; the middle-state slots 8–32 are mechanism of the Keccak GKR and do
 
 Slots 4–7 of leaf rows and slots 0–3 of row 0 are unconstrained (no weight reads them; §2.2).
 -/
-import Lvm6LeafRows
-import LvmFields
 
 set_option autoImplicit false
 
@@ -90,7 +197,7 @@ theorem rowsOk_of_treeOk {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
   leaf i hi := by
     have hi' : i < 2 ^ k := by rwa [length_blocksOfAt] at hi
     rw [getElem_blocksOfAt, length_blocksOfAt, rowIn, ite_eq_right (by omega)]
-    exact itemLanes_congr fun j hj => (dLane_ofWords _ hj).symm
+    exact itemLanes_congr fun j hj => (dLane_ofWords (fun m => slot k q (2 ^ k + i) m) hj).symm
 
 /-! ## Load-bearing lemmas -/
 
@@ -110,7 +217,7 @@ theorem treeOk_sound {q : Stack} {h : Digest} : TreeOk q h → dataRoot (blocksO
 /-! ## Non-vacuity: the honest stack -/
 
 /-- The honest words of row `r`, slot `s`, for the blocks `xs` (`2^k` of them): parent rows carry
-their children's digests (row 0: zero, then the root), leaf rows their block. -/
+their children's digests in slots 0–7 (row 0: zero, then the root), leaf rows their block in slots 0–3. -/
 def honestSlot (xs : List Digest) (r s : ℕ) : UInt64 :=
   if r < 2 ^ k then
     if s < 4 then (if r = 0 then 0 else dLane (heapOf xs (2 * r)) s)
@@ -138,10 +245,11 @@ theorem rowIn_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 :
   · rw [ite_eq_left hr, ite_eq_left hr]
     refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_)
     · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_left hj, ite_eq_right (by omega)]
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega), ite_eq_left (by omega),
-        Nat.add_sub_cancel_left]
+    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega),
+        ite_eq_left (by omega), Nat.add_sub_cancel_left]
   · rw [ite_eq_right hr, ite_eq_right hr]
-    exact itemLanes_congr fun j hj => by rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
+    refine itemLanes_congr fun j hj => ?_
+    rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
 
 theorem rowOut_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 : 1 ≤ r)
     (h2 : r < 2 ^ (k + 1)) {m : ℕ} (hm : m < 4) :
@@ -157,12 +265,13 @@ theorem honest_treeOk {xs : List Digest} (hn : xs.length = 2 ^ k) :
     rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_left hm,
       ite_eq_right (by omega), rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   right r h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left,
+    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2,
+      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
       rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   root m hm := by
-    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity), ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left, Nat.mul_zero, Nat.zero_add, heapOf_one hn]
+    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity : 0 < 2 ^ k),
+      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
+      Nat.mul_zero, Nat.zero_add, heapOf_one hn]
 
 /-- The honest stack's blocks are `xs`. -/
 theorem blocksOf_honest {xs : List Digest} (hn : xs.length = 2 ^ k) :
