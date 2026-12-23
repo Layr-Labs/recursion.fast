@@ -65,21 +65,87 @@ impl Stream {
     }
 }
 
+/// Copy `1 <= len < 64` bytes inline with a single AVX-512BW masked load/store (`vmovdqu8 {k1}`).
+/// Emits zero `vzeroupper` and zero `callq memcpy`, and faults only on enabled lanes `0..len`.
+///
+/// # Safety
+/// `dst` and `src` must be valid for `len` bytes (`1 <= len < 64`) and must not overlap.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw"))]
+#[inline(always)]
+unsafe fn copy_short_lt64(dst: *mut u8, src: *const u8, len: usize) {
+    use core::arch::x86_64::*;
+    debug_assert!(len > 0 && len < 64);
+    // `len < 64`, so `1u64 << len` cannot shift-overflow.
+    let mask: __mmask64 = (1u64 << len) - 1;
+    // SAFETY: AVX-512F and AVX-512BW are enabled at compile time; masked operations suppress faults
+    // on masked-off lanes (`len..64`).
+    unsafe {
+        let v = _mm512_maskz_loadu_epi8(mask, src.cast());
+        _mm512_mask_storeu_epi8(dst.cast(), mask, v);
+    }
+}
+
+/// Portable x86-64 (`v2` tier without AVX-512BW) fallback for `1 <= len < 64` bytes.
+///
+/// # Safety
+/// `dst` and `src` must be valid for `len` bytes (`1 <= len < 64`) and must not overlap.
+#[cfg(all(target_arch = "x86_64", not(all(target_feature = "avx512f", target_feature = "avx512bw"))))]
+#[inline(always)]
+unsafe fn copy_short_lt64(dst: *mut u8, src: *const u8, len: usize) {
+    debug_assert!(len > 0 && len < 64);
+    // SAFETY: forwarded to the caller's obligation.
+    unsafe { std::ptr::copy_nonoverlapping(src, dst, len) };
+}
+
+/// Cold fallback for streaming copies whose destination pointer is not 64-byte aligned.
+///
+/// On `v4`/`v4p` (AVX-512BW), both `head` and `tail` (`< 64 B`) use inline masked `vmovdqu8 {k1}`
+/// via [`copy_short_lt64`] so even unaligned copies never emit `vzeroupper + callq memcpy`.
+#[cfg(target_arch = "x86_64")]
+#[cold]
+#[inline(never)]
+unsafe fn copy_unaligned_raw(dst: *mut u8, src: *const u8, bytes: usize) {
+    const LINE: usize = 64;
+    let head = dst.align_offset(LINE).min(bytes);
+    let body = (bytes - head) & !(LINE - 1);
+    let tail = bytes - head - body;
+    // SAFETY: `align_offset(64) < 64`, so `head < 64` and `tail < 64`; the three runs partition `bytes`,
+    // which both pointers cover, and `dst + head` is 64-byte aligned by construction.
+    unsafe {
+        if head != 0 {
+            copy_short_lt64(dst, src, head);
+        }
+        if body != 0 {
+            stream_lines(dst.add(head), src.add(head), body);
+        }
+        if tail != 0 {
+            copy_short_lt64(dst.add(head + body), src.add(head + body), tail);
+        }
+    }
+}
+
 /// # Safety
 /// `dst` and `src` must be valid for `bytes` and must not overlap.
-#[inline]
+#[inline(always)]
 unsafe fn copy_raw(dst: *mut u8, src: *const u8, bytes: usize) {
     #[cfg(target_arch = "x86_64")]
     {
-        const LINE: usize = 64;
-        let head = dst.align_offset(LINE).min(bytes);
-        let body = (bytes - head) & !(LINE - 1);
-        // SAFETY: the three runs partition `bytes`, which both pointers cover,
-        // and `dst + head` is line-aligned by construction.
-        unsafe {
-            std::ptr::copy_nonoverlapping(src, dst, head);
-            stream_lines(dst.add(head), src.add(head), body);
-            std::ptr::copy_nonoverlapping(src.add(head + body), dst.add(head + body), bytes - head - body);
+        if (dst as usize) & 63 == 0 {
+            let body = bytes & !63;
+            let tail = bytes & 63;
+            // SAFETY: `dst` is 64-byte aligned, `body` is a multiple of 64, and `tail < 64`.
+            // When `bytes` is a compile-time multiple of 64 (e.g. `Column::write`), `tail == 0` folds away.
+            unsafe {
+                if body != 0 {
+                    stream_lines(dst, src, body);
+                }
+                if tail != 0 {
+                    copy_short_lt64(dst.add(body), src.add(body), tail);
+                }
+            }
+        } else {
+            // SAFETY: forwarded to the caller's obligation.
+            unsafe { copy_unaligned_raw(dst, src, bytes) };
         }
     }
     #[cfg(not(target_arch = "x86_64"))]
@@ -146,6 +212,43 @@ mod tests {
                 }
                 want[head..].copy_from_slice(&src[..len]);
                 assert_eq!(got, want, "head {head}, len {len}");
+            }
+        }
+    }
+
+    #[test]
+    fn streamed_copy_bytes_all_alignments_and_tails() {
+        #[repr(align(64))]
+        struct Aligned([u8; 1024]);
+
+        let mut src_buf = Aligned([0u8; 1024]);
+        for (i, b) in src_buf.0.iter_mut().enumerate() {
+            *b = ((i.wrapping_mul(131) ^ (i >> 3) ^ 0x5A) & 0xFF) as u8;
+        }
+        const GUARD: u8 = 0xA5;
+        let lens: Vec<usize> = (0..=130).chain([191, 192, 256, 368, 464, 512, 520]).collect();
+        for dst_off in 0..64 {
+            for &src_off in &[0usize, 1, 7, 16, 63] {
+                for &len in &lens {
+                    let mut dst_buf = Aligned([GUARD; 1024]);
+                    {
+                        let stream = Stream::new();
+                        stream.copy(&mut dst_buf.0[dst_off..dst_off + len], &src_buf.0[src_off..src_off + len]);
+                    }
+                    assert!(
+                        dst_buf.0[..dst_off].iter().all(|&b| b == GUARD),
+                        "leading guard clobbered dst_off={dst_off} src_off={src_off} len={len}"
+                    );
+                    assert_eq!(
+                        &dst_buf.0[dst_off..dst_off + len],
+                        &src_buf.0[src_off..src_off + len],
+                        "payload mismatch dst_off={dst_off} src_off={src_off} len={len}"
+                    );
+                    assert!(
+                        dst_buf.0[dst_off + len..].iter().all(|&b| b == GUARD),
+                        "trailing guard clobbered dst_off={dst_off} src_off={src_off} len={len}"
+                    );
+                }
             }
         }
     }
