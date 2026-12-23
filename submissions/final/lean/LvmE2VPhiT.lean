@@ -1,6 +1,6 @@
 -- New for lvm2 S2GT (GT-V): `Φ_Q` at an `E2` point on the coordinate-split cache, natively (the fast twin of
 -- `LvmE2TWiring`'s `PhiQFT`; executable now, its equality is a later statement).
-import LvmE2TWiring
+import PackedBundle0138
 
 /-!
 # `Φ_Q` at `E2` on the compiled cache

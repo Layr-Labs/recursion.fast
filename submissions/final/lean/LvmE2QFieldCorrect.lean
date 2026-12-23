@@ -1,6 +1,6 @@
 -- New for lvm2 E2F (slice S1, E2F-Q): the schoolbook form of `FE2`'s product (the form LoopIR's `E2` rows state,
 -- coordinate by coordinate), from E2F-V's Karatsuba (LvmFieldE2Fast) and ring (LvmFieldE2Correct).
-import LvmE2QField
+import PackedBundle0037
 import LvmFieldE2Correct
 
 /-!

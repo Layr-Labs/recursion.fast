@@ -1,8 +1,8 @@
 -- New for lvm6 (WP-V1, part 2): S's bridge `Stmt.hdrView_okV`: a header the scheme's check accepts
 -- (`V.hdrOkWith` on its bytes, `u64At`/`digestAt`) has a well-formed view (`hdrView`, `rdU64`/`rdD`) whose
 -- statement is `c` and whose key is `vk`.
-import Lvm6Stmt
-import Lvm6VFast
+import PackedBundle0183Part1
+import PackedBundle0134Part1
 
 /-!
 # The header codec bridge

@@ -1,7 +1,7 @@
 -- New for lvm2 (WP T-V, stage S2): the tape caller (lvm2 BLUEPRINT2 §1.2 T1–T5, §2.2, §5): V_S's
 -- tape and wire phases as one program of the verifier language, and their specification from the
 -- chain part of `TapeRel` (T-W's `ChainTapeRel.out`) to the claims on `C_main`.
-import LvmWireSpec
+import PackedBundle0156
 
 /-!
 # The tape caller (S2)
