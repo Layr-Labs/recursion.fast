@@ -2,8 +2,8 @@
 -- statement `MiniSpecL6` (docs/lvm6/design/MB-decision.md §6, docs/lvm6/stages/Y1-typed.md §2). Definitions only;
 -- the proofs are in `Lvm6MbSample`, `Lvm6MbBus`, `Lvm6MbGkr`, `Lvm6MbFid`, `Lvm6MbLin`, `Lvm6MbMid`.
 import LvmM3Mid
-import LvmE2VSample
-import LvmE2VWireAlg
+import PackedBundle0149
+
 
 /-!
 # The mini-bus at `E2` (definitions and the frozen statement)
@@ -315,5 +315,57 @@ def MiniSpecL6Stmt : Prop :=
     (L₀ : ℝ≥0∞) * errG gRd 5 + T ≤ εmax → (L₀ : ℝ≥0∞) * errG gY 2 + T ≤ εmax →
     (L₀ : ℝ≥0∞) * errG gYl 4 + T ≤ εmax →
     Nonempty (MiniSpecL6 L tabs hτL S aRm εmax T)
+
+private theorem one_add_add_one' {F : Type} [Field F] [CharP F 2] (a : F) : 1 + (a + 1) = a := by
+  rw [add_comm a 1, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+
+private theorem eqEvalF_comm' {F : Type} [Field F] : ∀ (a b : List F), eqEvalF a b = eqEvalF b a := by
+  intro a b
+  unfold eqEvalF
+  rw [List.zipWith_comm]
+  congr 2
+  funext x y
+  ring
+
+private theorem eqEvalF_cons2' {F : Type} [Field F] (a b : F) (x y : List F) :
+    eqEvalF (a :: x) (b :: y) = (1 + a + b) * eqEvalF x y := by
+  unfold eqEvalF
+  rw [List.zipWith_cons_cons, List.foldl_cons, one_mul]
+  have h : ∀ (l : List F) (c : F), l.foldl (· * ·) c = c * l.foldl (· * ·) 1 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons d l ih => intro c; rw [List.foldl_cons, List.foldl_cons, ih, ih (1 * d)]; ring
+  exact h _ _
+
+private theorem eqEvalF_bitsF' {F : Type} [Field F] [CharP F 2] :
+    ∀ (u : List F) (y : ℕ), eqEvalF u (bitsF y u.length) = eqAtF u y
+  | [], _ => rfl
+  | r :: rs, y => by
+    rw [List.length_cons, bitsF, eqEvalF_cons2', eqEvalF_bitsF' rs, eqAtF_succ]
+    congr 1
+    split_ifs
+    · rw [add_assoc, one_add_add_one']
+    · rw [add_zero]
+
+/-- **A block's weight** (`eqAboveG`) is the equality weight of the high coordinates at its index. -/
+theorem eqAboveG_eq (κ off : ℕ) (ζ : List E2) :
+    eqAboveG ⟨κ, off⟩ ζ = eqAtF (ζ.drop κ) (off / 2 ^ κ) := by
+  unfold eqAboveG
+  simp only
+  rw [selPtF_eq_bitsF, Nat.shiftRight_eq_div_pow, eqEvalF_comm', ← List.length_drop, eqEvalF_bitsF']
+
+theorem bitsF_take : ∀ (x m v : ℕ), v ≤ m → (bitsF x m : List E2).take v = bitsF x v
+  | _, _, 0, _ => by simp [bitsF]
+  | x, m + 1, v + 1, h => by
+    rw [bitsF, bitsF, List.take_succ_cons, bitsF_take (x / 2) m v (by omega)]
+  | _, 0, _ + 1, h => by omega
+
+theorem bitsF_drop : ∀ (x m v : ℕ), v ≤ m → (bitsF x m : List E2).drop v = bitsF (x / 2 ^ v) (m - v)
+  | x, _, 0, _ => by simp
+  | x, m + 1, v + 1, h => by
+    rw [bitsF, List.drop_succ_cons, bitsF_drop (x / 2) m v (by omega), Nat.div_div_eq_div_mul, pow_succ',
+      Nat.add_sub_add_right]
+  | _, 0, _ + 1, h => by omega
 
 end Lvm6.Mb

@@ -7,7 +7,7 @@
   `Typed.gkrSlot`. Definition and completeness. Candidate for ArkLib.
 -/
 import LvmSumcheckRound
-import LvmCpPowerBatching
+import PackedBundle0059
 import Mathlib.Algebra.Polynomial.BigOperators
 import LvmCpMultilinear
 
