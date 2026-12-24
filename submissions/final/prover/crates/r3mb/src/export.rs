@@ -38,7 +38,12 @@ pub fn tables_of(m: &MbExport) -> Vec<MbTab> {
 /// The witness of `m`'s tables on `stack` (the typed witness and `STREAM` already written): the seeds' and reads'
 /// values read from the stack, the honest counts and finalizes computed.
 pub fn witness_of(m: &MbExport, stack: &[F64]) -> MbWitness {
-    let spec = spec_of(m, &|at, n| stack[at..at + n].to_vec(), false);
+    witness_of_at(m, stack, 0)
+}
+
+/// Like [`witness_of`], reading from the upper stack slice `stack = &full_stack[base..]`.
+pub fn witness_of_at(m: &MbExport, stack: &[F64], base: usize) -> MbWitness {
+    let spec = spec_of(m, &|at, n| stack[at - base..at - base + n].to_vec(), false);
     if std::env::var_os("LVM6_MB_DIAG").is_some() {
         diag(&spec);
     }
@@ -85,8 +90,13 @@ pub fn tables_in_use(seed: u64) -> Vec<MbTab> {
 
 /// The mini-bus witness in use on `stack`: the blob's tables, else the stub's (which also writes its columns).
 pub fn witness_in_use(seed: u64, stack: &[F64]) -> MbWitness {
+    witness_in_use_at(seed, stack, 0)
+}
+
+/// Like [`witness_in_use`], reading from the upper stack slice `stack = &full_stack[base..]`.
+pub fn witness_in_use_at(seed: u64, stack: &[F64], base: usize) -> MbWitness {
     match r3typed::circuit::minibus() {
-        Some(m) => witness_of(m, stack),
+        Some(m) => witness_of_at(m, stack, base),
         None => crate::stub::stub_witness(seed),
     }
 }
