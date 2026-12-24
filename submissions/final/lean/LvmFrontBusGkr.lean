@@ -8,8 +8,8 @@
   challenges.
 -/
 import LvmFrontBusSpec
-import LvmLayoutArith
-import LvmVCore
+import PackedBundle0059Part1
+import LvmKeccakRmfeLit
 import LvmGrandProductSecurity
 
 -- ===== merged from `LvmFrontBusGkrArk` (GOLF module merge: `LvmFrontBusGkrArk.lean` is now a stub importing `LvmFrontBusGkr`) =====
