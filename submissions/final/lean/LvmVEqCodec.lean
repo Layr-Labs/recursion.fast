@@ -2,8 +2,8 @@
 -- LvmDriver) are the compiled verifier's byte decoders (`Lvm.FS.kOfBytes`, `eOfBytes`, `chalOf`,
 -- `rowOf`, LvmCompileCodec / LvmCompile) through `FK.toBF64`, `FE.toExt3`.
 import LvmDecideBase
-import LvmDriver
-import LvmCompileCodec
+import PackedBundle0062
+import PackedBundle0078
 import LvmFieldCorrect
 import LvmVCore
 

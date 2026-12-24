@@ -5,8 +5,8 @@
 -- table sumcheck, the WHIR opening, Keccak by GKR, ring switching (1126-1902). Cut (leanISA): the
 -- instruction tables (710-918), `tables` and what reads it (942-970, 1057-1125), and the leanVM
 -- verifier proper with its seed (1903-2089). See docs/lvm/stages/WP-2.md.
-import LvmDsl
-import LvmFields
+import PackedBundle0039
+
 
 -- ===== merged from `LvmVParams` (GOLF module merge: `LvmVParams.lean` is now a stub importing `LvmVCore`) =====
 section

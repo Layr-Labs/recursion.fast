@@ -7,7 +7,7 @@
   loops of reads and samples of the verifier program.
 -/
 import LvmSpecRulesLeaves
-import LvmDslProg
+import PackedBundle0059
 
 -- ===== merged from `LvmFrontEscape` (GOLF module merge: `LvmFrontEscape.lean` is now a stub importing `LvmFrontMech`) =====
 section

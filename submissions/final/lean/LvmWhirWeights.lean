@@ -6,11 +6,11 @@
   out-of-domain weight `eq_eval(z, ·)`, the batched consistency weight `induced_weight`, the
   rotated opening weight, and the lane fold `dot(row, eq_kernel(folds))`.
 -/
-import LvmWhirCode
-import LvmClaims
+import PackedBundle0078Part1
+import PackedBundle0059Part1
 import LvmVCore
 import LvmNovelBasis
-import LvmInnerProduct
+import PackedBundle0041
 import LvmCpMultilinear
 
 -- ===== merged from `LvmColumnWeight` (GOLF module merge: `LvmColumnWeight.lean` is now a stub importing `LvmWhirWeights`) =====

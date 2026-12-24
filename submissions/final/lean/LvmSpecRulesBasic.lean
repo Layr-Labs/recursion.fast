@@ -6,7 +6,7 @@
   local runs of a `bind` in terms of those of its parts, and the local runs from the empty
   history as the interactive runs.
 -/
-import LvmDslProg
+import PackedBundle0059
 
 -- ===== merged from `LvmDslSpec` (GOLF module merge: `LvmDslSpec.lean` is now a stub importing `LvmSpecRulesBasic`) =====
 section
