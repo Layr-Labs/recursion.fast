@@ -9,7 +9,7 @@
 -/
 import LvmGrandProduct
 import Mathlib.SetTheory.Cardinal.NatCard
-import LvmCpMultilinear
+import LvmCpAmbientStacking
 import Mathlib.Tactic.LinearCombination
 
 -- (GOLF2: 14 declarations that `certified` does not use moved verbatim to `LvmTypedVEqPhasesXOff`, outside its import closure.)

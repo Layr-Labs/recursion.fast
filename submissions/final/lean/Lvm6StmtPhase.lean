@@ -33,11 +33,11 @@ instantiate it as RV3 §3 states (Johnson-radius candidates of the level-0 word 
 `commitSpec6` at the same `I`); the certificate itself does not depend on this choice (`kcert6`
 with `ext_eq6` binds extraction to the program extractor).
 -/
-import Lvm6Format
-import Lvm6FormatP17
-import Lvm6StmtTree
-import LvmSpecRulesBasic
+import LvmWhirPathR
+
+import PackedBundle0048
 import LvmFrontMech
+
 
 set_option autoImplicit false
 
@@ -83,8 +83,8 @@ def SliceClaim.Holds (μ : ℕ) (c : SliceClaim) (q : Stack) : Prop :=
 
 /-! ## The shape of a phase specification -/
 
-/-- PARAM's per-group escape cap `εI = 7·2^-131`. -/
-noncomputable def εI : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+/-- PARAM's per-group escape cap `εI = 25·2^-133`. -/
+noncomputable def εI : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 /-- **The doom transfer of a phase** (see the module docstring). -/
 def DoomSpec {α Cand : Type} (p : VerifierProgram α) (Good : Cand → Prop)
