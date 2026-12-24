@@ -1,7 +1,7 @@
 -- Ported from `rf-k` `submissions/flock-recursive/lean/FRFieldBaseCorrect.lean` (branch kk/base at 8bff272b),
 -- renamed `FR.B64` → `Lvm.FK`; the `beta`/`mulBeta` lemmas dropped. FR's file is a copy of spartan-srom's
 -- `SpartanSromFieldBaseCorrect.lean` with the product proved through `P_clmul64`.
-import LvmFieldK
+import PackedBundle0006
 import CompPoly.Fields.Binary.BF64.Bytes
 
 /-!

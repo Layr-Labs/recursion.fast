@@ -3,12 +3,12 @@
 -- with the bus and table phases (WP-9b's `lbusTableSpec`), as WP-9b's `lbusTableCheckSpec` composes
 -- them with `tableCheckSpec` (`LvmM3Mid`). The good-branch lemma follows WP-9b's `derived_holds`.
 import LvmM3Mid
-import LvmAccSpec
-import LvmDecide
-import LvmDecideM3Real
-import LvmM3FidFix
-import LvmQLinkArith
-import LvmM3FidFixC
+import PackedBundle0146
+import PackedBundle0090
+import PackedBundle0090Part2
+import PackedBundle0134
+import PackedBundle0113
+
 import LvmM3FidNative
 
 -- ===== merged from `LvmAccSpecPhi` (GOLF module merge: `LvmAccSpecPhi.lean` is now a stub importing `LvmAccSpecT`) =====

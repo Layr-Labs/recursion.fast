@@ -2,7 +2,7 @@
 -- entries as list cells and tuples), maps it to keys and folds the cancellation over it; here the cancellation and
 -- the entry bounds are folded straight over the table's kinds (`PT.foldG`), the keys of `rowsKG` read from an array
 -- of keys alone.
-import Lvm6VPhiRowsG
+import PackedBundle0248Part1
 
 /-!
 # `phiChk`, fused

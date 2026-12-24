@@ -1,7 +1,7 @@
 -- Ported from `rf-pcs` `submissions/spartan-srom/lean/SpartanSromFieldExtCorrect.lean` (branch v4/flock-pcs, last changed at
 -- f07d028c), renamed `SpartanSrom.F` → `Lvm.FK`, `SpartanSrom.EF` → `Lvm.FE`. Spartan-srom's file was ported from
 -- v3 `spartan-chain` to the v4 contract.
-import LvmFieldE
+import PackedBundle0037
 import LvmFieldKCorrect
 import CompPoly.Fields.Binary.BF64.Ext3
 

@@ -2,9 +2,9 @@
 -- slices (`rowSwitch`, `rowSwitchSpec`, from E2-S's `switch_sound_E2`) and the `E2` word claims as two
 -- `K`-linear block claims (`wordClaimsE2`, `wordClaimE2`; the weights `tensorW`, `wordW` against
 -- `tensor_repr`/`tensorSwitch_E2`).
-import LvmE2VSample
-import LvmVEqMid
-import LvmWhirSumcheck
+import PackedBundle0149
+import PackedBundle0171
+import PackedBundle0059Part1
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.RingTheory.TensorProduct.Free
 -- (GOLF2 import pruning: dropped LvmTensorSwitch: unused by this module.)

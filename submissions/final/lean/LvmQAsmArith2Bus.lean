@@ -3,11 +3,11 @@
 -- gadgets (`LvmQBusRound.scRunQ3/Q5_eq`, `LvmQBusGkr.gkrFinals_check`, `LvmQBusCount.countNZ_spec`)
 -- and QA1's reading lemmas (`LvmQSumcheck`, `LvmQLinkArithRead`). Searched leanerVM
 -- `Protocol/Bus.lean`, FR `FRSumcheck`: no circuit-level GKR replay to adapt.
-import LvmQAsmHarBase
-import LvmQBusGkr
-import LvmQLinkArithRead
-import LvmLoopPieces
-import LvmQBusBase
+import PackedBundle0135
+import PackedBundle0120
+import PackedBundle0113
+import PackedBundle0091
+
 
 -- (GOLF2: 10 declarations that `certified` does not use moved verbatim to `LvmQAsmArith2BusOff`, outside its import closure.)
 
