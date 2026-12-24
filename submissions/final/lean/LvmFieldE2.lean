@@ -1,8 +1,8 @@
 -- New for lvm2 roll 7 (WP E2-S, phase G0). The front field `E2 = K[X]/(X² + xX + 1)` = GF(2^128)
 -- and the verifier's ring `Quad Ext3 = E3[X]/(X² + xX + 1)` (ARCH-7 §2.1, NOTE-FIELD §8).
 import LvmQuad
-import LvmFieldFacts
-import LvmFieldKCorrect
+import LvmKeccakRmfeLit
+import LvmBits
 
 /-!
 # `E2 = K[X]/(X² + xX + 1)` and its `Quad Ext3` view

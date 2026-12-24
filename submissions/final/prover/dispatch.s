@@ -6,14 +6,14 @@
 #   v4   x86-64-v4 (AVX-512 F/BW/CD/DQ/VL, AVX2, BMI1/2, FMA, F16C, LZCNT, MOVBE; OS-enabled ZMM/opmask state)
 #        + PCLMULQDQ + VPCLMULQDQ + GFNI + AVX512VBMI                       (the evaluation machine, Zen 4)
 #   v4p  x86-64-v4 + PCLMULQDQ, if linked (a development build only; weak)
-#   v2   x86-64-v2 (SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT, CMPXCHG16B, LAHF): the portable fallback
+#   v2   x86-64-v2 + PCLMULQDQ (SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT, CMPXCHG16B, LAHF): the portable fallback
 #
 # `LVM_CPU=v2|v4p|v4` in the environment forces a variant (tests; the runner sets no such variable).
 # Otherwise `prover setup`'s self-test may cap the choice (WP-15a): the file `$RF_SETUP/lvm-cpu` holding `v2` or
 # `v4p` (written when the faster variant failed its known-answer tests or crashed on this machine) removes the
 # variants above it; the stub never picks a variant cpuid does not allow, except v4p on an x86-64-v4 CPU whose
 # cpuid hides PCLMULQDQ when the self-test ran v4p there successfully (the file says `v4p`).
-# A CPU below x86-64-v2 gets a message on stderr and exit status 1, never a SIGILL.
+# A CPU below x86-64-v2 + PCLMULQDQ gets a message on stderr and exit status 1, never a SIGILL.
 # Only baseline x86-64 instructions here.
 
 	.text
@@ -66,10 +66,10 @@ main:
 	xgetbv
 	movl	%eax, %r8d			# XCR0 (low half)
 3:
-	# x86-64-v2: leaf 1 ecx SSE3 0, SSSE3 9, CX16 13, SSE4.1 19, SSE4.2 20, POPCNT 23; LAHF (ext ecx 0)
+	# x86-64-v2 + PCLMULQDQ: leaf 1 ecx SSE3 0, SSSE3 9, CX16 13, SSE4.1 19, SSE4.2 20, POPCNT 23; LAHF (ext ecx 0)
 	movl	%r10d, %eax
-	andl	$0x00982201, %eax
-	cmpl	$0x00982201, %eax
+	andl	$0x00982203, %eax
+	cmpl	$0x00982203, %eax
 	jne	.Lfeat_done
 	testl	$1, %r11d
 	jz	.Lfeat_done
@@ -253,7 +253,7 @@ main:
 	jnz	.Lgo_v4p
 5:	testl	$1, %r15d
 	jnz	.Lgo_v2
-	# below x86-64-v2: say so and exit 1
+	# below x86-64-v2 + PCLMULQDQ: say so and exit 1
 	movl	$1, %eax			# write
 	movl	$2, %edi
 	leaq	.Lnocpu(%rip), %rsi
@@ -298,7 +298,7 @@ main:
 .Lsetup:
 	.asciz	"setup"
 .Lnocpu:
-	.ascii	"lvm-prover: this CPU is below x86-64-v2 (SSE4.2, POPCNT, CMPXCHG16B, LAHF); no variant of the prover can run\n"
+	.ascii	"lvm-prover: this CPU is below x86-64-v2 + PCLMULQDQ (SSE4.2, POPCNT, CMPXCHG16B, LAHF); no variant of the prover can run\n"
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
