@@ -47,10 +47,10 @@ def ringOut6 (cs : List E) : ((List E2 × List E2) × (List E2 × List E2)) × E
   ((((cs.take 8).map e2OfE, ((cs.drop 8).take 8).map e2OfE),
     (((cs.drop 16).take 8).map e2OfE, ((cs.drop 24).take 8).map e2OfE)), e2OfE (cs.getD 32 0))
 
-/-- FORMAT6 §6.5's order: claim 0, the tree ring claim, the 13 tree claims, the sponge ring claim,
+/-- FORMAT6 §6.5's order: claim 0, the tree ring claim, the 12 tree claims, the sponge ring claim,
 the rest. -/
 def placeRing (rt rs : StackClaim6) (st : List StackClaim6) : List StackClaim6 :=
-  st.take 1 ++ rt :: (st.drop 1).take 13 ++ rs :: st.drop 14
+  st.take 1 ++ rt :: (st.drop 1).take 12 ++ rs :: st.drop 13
 
 /-- RS's ring claim of a whole-stack slice claim (`μ = |pt|`, no selector). -/
 def ringOf (c : SliceClaim) (f g : List E2) : StackClaim6 :=
@@ -250,8 +250,8 @@ theorem mem_placeRing {rt rs : StackClaim6} {st : List StackClaim6} {x : StackCl
 
 theorem placeRing_mem {rt rs : StackClaim6} {st : List StackClaim6} {x : StackClaim6}
     (hx : x ∈ st) : x ∈ placeRing rt rs st := by
-  have e : st = st.take 1 ++ ((st.drop 1).take 13 ++ st.drop 14) := by
-    rw [show st.drop 14 = (st.drop 1).drop 13 by rw [List.drop_drop], List.take_append_drop,
+  have e : st = st.take 1 ++ ((st.drop 1).take 12 ++ st.drop 13) := by
+    rw [show st.drop 13 = (st.drop 1).drop 12 by rw [List.drop_drop], List.take_append_drop,
       List.take_append_drop]
   rw [e] at hx
   simp only [placeRing, List.mem_append, List.mem_cons] at hx ⊢
@@ -570,7 +570,7 @@ theorem escape_arith33 (L n g : ℕ) (hg : g ≤ 64) :
           (2 ^ (64 - g) * (2 ^ 64) ^ 32 * (2 ^ 128) ^ 32))) := by ring
     _ = _ := by rw [key]; ring
 
-theorem εI_coe : ((7 * (2 : NNReal)⁻¹ ^ 131 : NNReal) : ℝ≥0∞) = εI := by
+theorem εI_coe : ((25 * (2 : NNReal)⁻¹ ^ 133 : NNReal) : ℝ≥0∞) = εI := by
   simp [εI, ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_inv, ENNReal.inv_pow]
 
 theorem εI_lt_one : εI < 1 := by
@@ -757,7 +757,6 @@ theorem listSpec_of {α : Type} {p : VerifierProgram α} {L₀ : ℕ} {Pre' : St
     Nonempty (Spec p (fun h ↦ G h ∧ Doomed C Pre' h) (fun out h ↦ Q out ∧ Doomed C (Post' out) h)
       εI 0 0) := by
   let C' : List Ev → Set Stack := fun h₀ ↦ {q | G h₀ ∧ q ∈ C h₀}
-  have hsub (h₀ : List Ev) : C' h₀ ⊆ C h₀ := fun _ hq ↦ hq.2
   have hsub (h₀ : List Ev) : C' h₀ ⊆ C h₀ := fun _ hq ↦ hq.2
   have hfin' : ∀ h₀, (C' h₀).Finite := fun h₀ ↦ by
     by_cases hg : G h₀
