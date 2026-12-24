@@ -581,35 +581,31 @@ def PT.eval (P : PT) (pt : List FE2) : FE2 :=
 
 theorem mX_xF (a : FE2) : KT.mX a = xF * a := KT.mX_eq a
 
-theorem class_val (k : CTpl) (pt : List FE2) (hl : pt.length = 43) (hk : k.okB = true) (fa fcv fw : ℕ → FE2)
-    (hfa : ∀ o, fa o = eqAtF (pt.take 2) o) (hfc : ∀ c, fcv c = eqAtF (pt.drop 22).tail c)
-    (hfw : ∀ y, fw y = eqAtF (pt.drop 22) y) (ka kb : Array (Array FE2 × ℕ))
-    (hka : ∀ j i, ktF ka ((pt.drop 2).take 20) j i = eqAtF (((pt.drop 2).take 20).take j) i)
-    (hkb : ∀ j i, klF (kb.getD j (#[], 0)).1 (kb.getD j (#[], 0)).2 ((pt.drop 22).take j).tail i =
-      eqAtF ((pt.drop 22).take j).tail i) :
-    k.val fa ((pt.drop 2).take 20) (pt.drop 22) ka kb fcv fw =
-      (k.ents.map (qv fa (eqAtF ((pt.drop 2).take 20)) (eqAtF (pt.drop 22)))).sum := by
-  obtain rfl : fa = eqAtF (pt.take 2) := funext hfa
-  obtain rfl : fcv = eqAtF (pt.drop 22).tail := funext hfc
-  obtain rfl : fw = eqAtF (pt.drop 22) := funext hfw
-  have hm : ((pt.drop 2).take 20).length = 20 := by simp [hl]
-  have hb : (pt.drop 22).length = 21 := by simp [hl]
+theorem class_val_fa (k : CTpl) (m b : List FE2) (hm : m.length = 20) (hb : b.length = 21) (hk : k.okB = true)
+    (fa fcv fw : ℕ → FE2) (hfc : ∀ c, fcv c = eqAtF b.tail c) (hfw : ∀ y, fw y = eqAtF b y)
+    (ka kb : Array (Array FE2 × ℕ))
+    (hka : ∀ j i, ktF ka m j i = eqAtF (m.take j) i)
+    (hkb : ∀ j i, klF (kb.getD j (#[], 0)).1 (kb.getD j (#[], 0)).2 (b.take j).tail i =
+      eqAtF (b.take j).tail i) :
+    k.val fa m b ka kb fcv fw = (k.ents.map (qv fa (eqAtF m) (eqAtF b))).sum := by
+  obtain rfl : fcv = eqAtF b.tail := funext hfc
+  obtain rfl : fw = eqAtF b := funext hfw
   have hk2 := hk
   simp only [CTpl.okB, Bool.and_eq_true, decide_eq_true_eq] at hk2
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨ha, hbb⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, h1⟩ := hk2
   rw [class_eq _ _ _ k (by omega) (by omega) hk]
-  have hbne : pt.drop 22 ≠ [] := by intro h; rw [h] at hb; simp at hb
+  have hbne : b ≠ [] := by intro h; rw [h] at hb; simp at hb
   obtain ⟨b0, bt, hbe⟩ := List.exists_cons_of_ne_nil hbne
-  have hbt : (pt.drop 22).take k.bb ≠ [] := by
+  have hbt : b.take k.bb ≠ [] := by
     rw [hbe, show k.bb = (k.bb - 1) + 1 by omega, List.take_succ_cons]; simp
-  have hT : twT ((pt.drop 22).take k.bb) = twT (pt.drop 22) := by
+  have hT : twT (b.take k.bb) = twT b := by
     rw [hbe, show k.bb = (k.bb - 1) + 1 by omega, List.take_succ_cons]; rfl
-  have hylo : ∀ w, mulE (if w % 2 = 1 then (pt.drop 22).headD 0 else 1 + (pt.drop 22).headD 0)
-      (eqAtF ((pt.drop 22).take k.bb).tail (w / 2)) = eqAtF ((pt.drop 22).take k.bb) w := by
+  have hylo : ∀ w, mulE (if w % 2 = 1 then b.headD 0 else 1 + b.headD 0)
+      (eqAtF (b.take k.bb).tail (w / 2)) = eqAtF (b.take k.bb) w := by
     intro w
     rw [mulE_eq, hbe, show k.bb = (k.bb - 1) + 1 by omega, List.take_succ_cons, eqAtF_succ]
     simp
-  have hal0 := twin_al ((pt.drop 22).take k.bb) hbt
+  have hal0 := twin_al (b.take k.bb) hbt
   rw [hT] at hal0
   unfold CTpl.val
   simp only [hka, hkb, hylo, mX_xF]
@@ -619,19 +615,27 @@ theorem class_val (k : CTpl) (pt : List FE2) (hl : pt.length = 43) (hk : k.okB =
     rsum_eq _ _ _ _ _ _ (twin_al _ hbne) (fun c => rfl) _ _ (fun x => rfl) (fun c => rfl)]
   rfl
 
-theorem evalW_eq (P : PT) (hok : P.okB = true) (pt : List FE2) (hl : pt.length = 43) (fa fs fcv fw : ℕ → FE2)
-    (hfa : ∀ o, fa o = eqAtF (pt.take 2) o) (hfs : ∀ x, fs x = eqAtF ((pt.drop 2).take 20) x)
-    (hfc : ∀ c, fcv c = eqAtF (pt.drop 22).tail c) (hfw : ∀ y, fw y = eqAtF (pt.drop 22) y)
+theorem class_val (k : CTpl) (pt : List FE2) (hl : pt.length = 43) (hk : k.okB = true) (fa fcv fw : ℕ → FE2)
+    (hfa : ∀ o, fa o = eqAtF (pt.take 2) o) (hfc : ∀ c, fcv c = eqAtF (pt.drop 22).tail c)
+    (hfw : ∀ y, fw y = eqAtF (pt.drop 22) y) (ka kb : Array (Array FE2 × ℕ))
+    (hka : ∀ j i, ktF ka ((pt.drop 2).take 20) j i = eqAtF (((pt.drop 2).take 20).take j) i)
+    (hkb : ∀ j i, klF (kb.getD j (#[], 0)).1 (kb.getD j (#[], 0)).2 ((pt.drop 22).take j).tail i =
+      eqAtF ((pt.drop 22).take j).tail i) :
+    k.val fa ((pt.drop 2).take 20) (pt.drop 22) ka kb fcv fw =
+      (k.ents.map (qv fa (eqAtF ((pt.drop 2).take 20)) (eqAtF (pt.drop 22)))).sum :=
+  class_val_fa k _ _ (by simp [hl]) (by simp [hl]) hk fa fcv fw hfc hfw ka kb hka hkb
+
+theorem evalW_eq_fa (P : PT) (hok : P.okB = true) (m b : List FE2) (hm : m.length = 20) (hb : b.length = 21)
+    (fa fs fcv fw : ℕ → FE2)
+    (hfs : ∀ x, fs x = eqAtF m x) (hfc : ∀ c, fcv c = eqAtF b.tail c) (hfw : ∀ y, fw y = eqAtF b y)
     (K11 B12 B11 MH BH : Array FE2)
-    (hK : K11 = kerF (((pt.drop 2).take 20).take 11)) (hB : B12 = kerF ((pt.drop 22).take 12).tail)
-    (hB11 : B11 = kerF ((pt.drop 22).take 11)) (hMH : MH = kerF (((pt.drop 2).take 20).drop 11)) (hBH : BH = kerF ((pt.drop 22).drop 11)) :
-    P.evalW ((pt.drop 2).take 20) (pt.drop 22) fa fs fcv fw K11 B12 B11 MH BH =
-      (P.ents.map (qv (eqAtF (pt.take 2)) (eqAtF ((pt.drop 2).take 20)) (eqAtF (pt.drop 22)))).sum := by
-  have hb : (pt.drop 22) ≠ [] := by intro h; have := congrArg List.length h; simp [hl] at this
-  obtain rfl : fa = eqAtF (pt.take 2) := funext hfa
-  obtain rfl : fs = eqAtF ((pt.drop 2).take 20) := funext hfs
-  obtain rfl : fcv = eqAtF (pt.drop 22).tail := funext hfc
-  obtain rfl : fw = eqAtF (pt.drop 22) := funext hfw
+    (hK : K11 = kerF (m.take 11)) (hB : B12 = kerF (b.take 12).tail)
+    (hB11 : B11 = kerF (b.take 11)) (hMH : MH = kerF (m.drop 11)) (hBH : BH = kerF (b.drop 11)) :
+    P.evalW m b fa fs fcv fw K11 B12 B11 MH BH = (P.ents.map (qv fa (eqAtF m) (eqAtF b))).sum := by
+  have hbne : b ≠ [] := by intro h; rw [h] at hb; simp at hb
+  obtain rfl : fs = eqAtF m := funext hfs
+  obtain rfl : fcv = eqAtF b.tail := funext hfc
+  obtain rfl : fw = eqAtF b := funext hfw
   simp only [PT.okB, Bool.and_eq_true, List.all_eq_true] at hok
   obtain ⟨hokc, hokk⟩ := hok
   unfold PT.evalW PT.ents
@@ -640,12 +644,23 @@ theorem evalW_eq (P : PT) (hok : P.okB = true) (pt : List FE2) (hl : pt.length =
     sum_map_flatMap, ← Array.foldl_toList, foldl_add_eq, zero_add]
   refine congrArg₂ (· + ·) (congrArg₂ (· + ·) (congrArg₂ (· + ·)
     (congrArg List.sum (List.map_congr_left fun k hk => ?_)) ?_) ?_) ?_
-  · exact class_val k pt hl (hokc k hk) _ _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) _ _
+  · exact class_val_fa k m b hm hb (hokc k hk) fa _ _ (fun _ => rfl) (fun _ => rfl) _ _
       (ktFS2_eq _ _ _ hK) (kbTabS_ok _ _ _ hB)
-  · exact kval_eq P hokk _ _ _ (by simp [hl]) (by simp [hl]) _ (fun _ => rfl) _ _ (ktFS2_eq _ _ _ hK)
+  · exact kval_eq P hokk _ _ _ hm hb _ (fun _ => rfl) _ _ (ktFS2_eq _ _ _ hK)
       (kbTabS_ok _ _ _ hB) _ _ _ _ _ _ hB11 hMH hBH
-  · exact rsum_eq _ _ _ _ _ _ (twin_al _ hb) (fun c => by rw [mX_xF]) _ _ (fun x => rfl) (fun c => rfl) _
-  · exact P.rk.valW_eq _ _ _ _ _ (twin_al _ hb)
+  · exact rsum_eq _ _ _ _ _ _ (twin_al _ hbne) (fun c => by rw [mX_xF]) _ _ (fun x => rfl) (fun c => rfl) _
+  · exact P.rk.valW_eq _ _ _ _ _ (twin_al _ hbne)
+
+theorem evalW_eq (P : PT) (hok : P.okB = true) (pt : List FE2) (hl : pt.length = 43) (fa fs fcv fw : ℕ → FE2)
+    (hfa : ∀ o, fa o = eqAtF (pt.take 2) o) (hfs : ∀ x, fs x = eqAtF ((pt.drop 2).take 20) x)
+    (hfc : ∀ c, fcv c = eqAtF (pt.drop 22).tail c) (hfw : ∀ y, fw y = eqAtF (pt.drop 22) y)
+    (K11 B12 B11 MH BH : Array FE2)
+    (hK : K11 = kerF (((pt.drop 2).take 20).take 11)) (hB : B12 = kerF ((pt.drop 22).take 12).tail)
+    (hB11 : B11 = kerF ((pt.drop 22).take 11)) (hMH : MH = kerF (((pt.drop 2).take 20).drop 11)) (hBH : BH = kerF ((pt.drop 22).drop 11)) :
+    P.evalW ((pt.drop 2).take 20) (pt.drop 22) fa fs fcv fw K11 B12 B11 MH BH =
+      (P.ents.map (qv (eqAtF (pt.take 2)) (eqAtF ((pt.drop 2).take 20)) (eqAtF (pt.drop 22)))).sum := by
+  obtain rfl : fa = eqAtF (pt.take 2) := funext hfa
+  exact evalW_eq_fa P hok _ _ (by simp [hl]) (by simp [hl]) _ fs fcv fw hfs hfc hfw K11 B12 B11 MH BH hK hB hB11 hMH hBH
 
 /-- **The evaluator is the sum over its entries.** -/
 theorem eval_ents (P : PT) (hok : P.okB = true) (hb : P.ents.all (fun q => decide (q.2.1 < 4) && decide (q.2.2.1 < 2 ^ 20)) = true)
