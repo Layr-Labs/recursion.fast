@@ -9,7 +9,7 @@
 
 
 import LvmVCore
-import LvmClaims
+import PackedBundle0059Part1
 
 -- (GOLF2: 46 declarations that `certified` does not use moved verbatim to `LvmE2QNodeChkGOff`, outside its import closure.)
 

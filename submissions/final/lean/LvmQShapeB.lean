@@ -2,8 +2,8 @@
 -- both shapes. The regular claims' terms come in pairs (the big key, the moved key, one leaf); the trie is cut
 -- at depth 20: the subtries below are built once per top pair, the top four levels twice (big and moved keys)
 -- and muxed. Adapted from HAR-WH's `basisG`/`claimTerms` (`LvmQAsmArith2WhirBasis`).
-import LvmShapeVN
-import LvmQAsmArith2WhirBasis
+import PackedBundle0090
+import PackedBundle0152
 import Mathlib.Tactic.IrreducibleDef
 
 -- ===== merged from `LvmQShapeF` (GOLF module merge: `LvmQShapeF.lean` is now a stub importing `LvmQShapeB`) =====

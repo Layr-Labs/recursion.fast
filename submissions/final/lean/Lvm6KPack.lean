@@ -1,7 +1,7 @@
 -- New for lvm6 K0: the Keccak layer's pack and segment rounds in leanVM's normalized form (leanVM #767,
 -- `41e89f2e5`), ported from leanVM formal `Protocol/Verifier/KeccakPack.lean` (`keccakPackRounds`,
 -- `sumcheck_eq_keccakPackRounds`) at `fdb317982` onto season 1's `E2` DSL (`LvmE2VSample`, `LvmE2TSum`).
-import LvmE2TSum
+import PackedBundle0151
 
 /-!
 # Normalized pack rounds at `E2`

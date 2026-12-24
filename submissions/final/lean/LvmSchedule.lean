@@ -1,5 +1,5 @@
 -- (DIET: `checks_G` and `caps_KS13_P20`, used nowhere, moved verbatim to `lean-s1-parked/LvmScheduleOff.lean`.)
-import LvmParams
+import PackedBundle0006
 
 /-!
 # The `S`-proof schedule (BLUEPRINT §2.3; `ref/params.py`, `schedule`, `queries`)
