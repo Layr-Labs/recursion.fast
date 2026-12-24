@@ -5,7 +5,7 @@
 #
 #   v4   x86-64-v4 (AVX-512 F/BW/CD/DQ/VL, AVX2, BMI1/2, FMA, F16C, LZCNT, MOVBE; OS-enabled ZMM/opmask state)
 #        + PCLMULQDQ + VPCLMULQDQ + GFNI + AVX512VBMI                       (the evaluation machine, Zen 4)
-#   v4p  x86-64-v4 + PCLMULQDQ, if linked (a development build only; weak)
+#   v4p  x86-64-v3 + PCLMULQDQ + VPCLMULQDQ (legacy v4p slot)
 #   v2   x86-64-v2 (SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT, CMPXCHG16B, LAHF): the portable fallback
 #
 # `LVM_CPU=v2|v4p|v4` in the environment forces a variant (tests; the runner sets no such variable).
@@ -29,7 +29,7 @@ main:
 	movq	%rdi, %r12			# argc
 	movq	%rsi, %r13			# argv
 	movq	%rdx, %r14			# envp
-	xorl	%r15d, %r15d			# bit 0: v2, bit 1: v4 + pclmul, bit 2: v4 fast, bit 3: v4 (cpuid)
+	xorl	%r15d, %r15d			# bit 0: v2, bit 1: v3 + pclmul + vpclmul, bit 2: v4 fast, bit 3: v4 (cpuid)
 
 	xorl	%eax, %eax
 	xorl	%ecx, %ecx
@@ -90,6 +90,12 @@ main:
 	andl	$0x6, %eax
 	cmpl	$0x6, %eax
 	jne	.Lfeat_done
+	# The intermediate tier also needs PCLMULQDQ and VPCLMULQDQ.
+	testl	$2, %r10d
+	jz	.Lfeat_done
+	testl	$0x400, %esi
+	jz	.Lfeat_done
+	orl	$2, %r15d
 	# x86-64-v4: leaf 7 ebx AVX512F 16, DQ 17, CD 28, BW 30, VL 31; XCR0 opmask, ZMM_Hi256, Hi16_ZMM
 	movl	%edi, %eax
 	andl	$0xD0030000, %eax
@@ -103,7 +109,6 @@ main:
 	# PCLMULQDQ: leaf 1 ecx 1
 	testl	$2, %r10d
 	jz	.Lfeat_done
-	orl	$2, %r15d
 	# the fast variant: leaf 7 ecx AVX512VBMI 1, GFNI 8, VPCLMULQDQ 10
 	movl	%esi, %eax
 	andl	$0x502, %eax
@@ -234,13 +239,8 @@ main:
 	jl	.Lsel_pop
 	cmpb	$'p', 498(%rsp)
 	jne	.Lsel_pop
-	# `v4p`: the self-test ran v4p (its PCLMULQDQ kernels included) on this CPU with v2's digest. A CPU that
-	# executes PCLMULQDQ while cpuid does not list it (a hypervisor hiding the bit, e.g. QEMU's dev VM) may
-	# then run v4p if cpuid shows x86-64-v4 itself; the stub never picks v4p otherwise
-	testl	$8, %r15d
-	jz	9f
-	orl	$2, %r15d
-9:	andl	$3, %r15d			# cap: v4p (or v2 when v4p is not linked)
+	# The setup cap can only remove tiers.
+	andl	$3, %r15d			# cap: v4p (or v2 when v4p is not linked)
 .Lsel_pop:
 	addq	$512, %rsp
 .Lsel_done:
