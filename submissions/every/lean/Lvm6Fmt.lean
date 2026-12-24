@@ -2,7 +2,7 @@
 -- (kernel).
 import Lvm6AsmProg
 import LvmFSGen
-import Lvm6FormatP17B
+import Lvm6FormatH
 
 /-!
 # Message formats from operation lists
@@ -20,7 +20,9 @@ length and its caps sit at fixed offsets.
 * `segOf_sound` (a node's message to its next draw is its segment), `walk_after` (a history leaves the program
   following the rest of the list, at a segment start after a draw); **`fmtOfOps`**: the format of a scheme whose
   statements follow checked lists.
-* **`offs3`** (`N = 128`) and the kernel checks `fmt_P17`, `fmt_P17L`, `fmt_P17H`, `fmt_P17B` of the deployed lists.
+* **`capsOK_ofOps`**: the cap part alone, for any scheme (the MCHG certificate's `capsOK`).
+* **`offsF`** (`N = capNF = 32`) and the kernel check `fmt_P17H` of the deployed H(0) list (the format of
+  `schemeOfH` is built in `SmallCapsCertPfH`, `fmtH`).
 -/
 
 set_option autoImplicit false
@@ -294,18 +296,46 @@ theorem walk_after {cO : ℕ → ℕ → ℕ} {P : VerifierProgram Bool} {os : L
 
 end Sound
 
+/-- **The caps of checked operation lists**: when every statement's program follows `os x` and the list's node
+segments, read at the statement's widths, are allowed under `offs`, the scheme's node messages append caps below
+their height with their digests at `offs` of the message's length. -/
+theorem capsOK_ofOps {S : Scheme} (offs : ℕ → List ℕ) (g : S.Stmt → ℕ → ℕ) (d : ℕ)
+    (os : S.Stmt → List Op) (ws : S.Stmt → List ℕ) (a32 : S.Stmt → Bool)
+    (hF : ∀ x, Follows (S.P x) (os x)) (hrw : ∀ x n, S.rw n = g x ((ws x).getD n d))
+    (hok : ∀ x, fmtOk (g x) d S.capOf offs (a32 x) (os x) (ws x) = true) : S.CapsOK offs := by
+  intro x st W m k hs hb caps ha hn hst ci hci
+  have hx := hok x
+  simp only [fmtOk, Bool.and_eq_true] at hx
+  obtain ⟨hF', -, hs'⟩ := walk_after (hF x) hx.2 ha
+  have hseg : segOk offs (a32 x)
+      (segAcc (g x) d S.capOf 0 [] ((os x).drop st.h.length) ((ws x).drop (nReads st.h))) = true := by
+    rcases hn with h0 | ⟨h', c, he⟩
+    · rw [h0]; simpa using hx.1.2
+    · exact hs' h' c he
+  obtain ⟨n, cs, hsome, hlen, hcs⟩ := segOf_sound S (ws x) (hrw x) hst hF'
+  have hsome' : segOf (g x) d S.capOf ((os x).drop st.h.length) ((ws x).drop (nReads st.h)) =
+    some (n, cs) := hsome
+  rw [segAcc_eq, hsome', Option.map_some] at hseg
+  simp only [segOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_range,
+    List.contains_iff_mem, List.append_nil, List.mem_reverse, List.mem_map, Nat.zero_add,
+    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂] at hseg
+  obtain ⟨c, hcm, hlv, hht, hv⟩ := hcs ci hci
+  refine ⟨by rw [hlv, hht]; exact (hseg.2 c hcm).1, fun v hv' => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := hv v hv'
+  exact ⟨_, hlen ▸ (hseg.2 c hcm).2 i hi, rfl⟩
+
 /-- **The message format from checked operation lists**: every statement's program follows `os x`, which opens with
 a read or a cap and whose node segments read at the statement's widths `g x ((ws x).getD n d)` are allowed; 32-byte
 segments only on statements (`a32`) the certificate never charges. -/
 def fmtOfOps {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) (offs : ℕ → List ℕ) (N : ℕ)
-    (offs_le : ∀ n, (offs n).length ≤ N) (N_le : N ≤ 253) (g : S.Stmt → ℕ → ℕ) (d : ℕ)
+    (offs_le : ∀ n, (offs n).length ≤ N) (N_le : N ≤ 205) (g : S.Stmt → ℕ → ℕ) (d : ℕ)
     (os : S.Stmt → List Op) (ws : S.Stmt → List ℕ) (a32 : S.Stmt → Bool)
-    (hF : ∀ x, Follows (S.P x) (os x)) (hrw : ∀ x n, (S.atS x).rw n = g x ((ws x).getD n d))
+    (hF : ∀ x, Follows (S.P x) (os x)) (hrw : ∀ x n, S.rw n = g x ((ws x).getD n d))
     (hok : ∀ x, fmtOk (g x) d S.capOf offs (a32 x) (os x) (ws x) = true)
     (h32 : ∀ x, a32 x = true → (∀ h, ¬ (K.cert x).D h) ∧ ∀ h, ¬ K.B x h) : Scheme.Fmt K :=
   have seg : ∀ {x : S.Stmt} {st : PS} {W : CapI → LeanVM.Protocol.Compile.Word} {m : Bytes}
       {k : E → VerifierProgram Bool} {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p →
-      Scheme.NodeHist st.h → (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) →
+      Scheme.NodeHist st.h → S.Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) →
       ∃ (n : ℕ) (cs : List (ℕ × ℕ × ℕ)), m.length = n ∧ (a32 x || n != 32) = true ∧
         (∀ c ∈ cs, c.2.1 < c.2.2 ∧ ∀ i < 2 ^ c.2.1, c.1 + 32 * i ∈ offs n) ∧
         ∀ ci ∈ caps.drop st.caps.length, ∃ c ∈ cs, ci.lv = c.2.1 ∧ ci.ht = c.2.2 ∧
@@ -319,7 +349,7 @@ def fmtOfOps {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) (offs : 
       rcases hn with h0 | ⟨h', c, he⟩
       · rw [h0]; simpa using hx.1.2
       · exact hs' h' c he
-    obtain ⟨n, cs, hsome, hlen, hcs⟩ := segOf_sound (S.atS x) (ws x) (hrw x) hst hF'
+    obtain ⟨n, cs, hsome, hlen, hcs⟩ := segOf_sound S (ws x) (hrw x) hst hF'
     have hsome' : segOf (g x) d S.capOf ((os x).drop st.h.length) ((ws x).drop (nReads st.h)) =
       some (n, cs) := hsome
     rw [segAcc_eq, hsome', Option.map_some] at hseg
@@ -353,49 +383,37 @@ def fmtOfOps {S : Scheme} {R : Digest → Wit → Prop} (K : KCert S R) (offs : 
       rw [h32'] at ha32
       simpa using ha32 }
 
-/-! ## The deployed lists -/
+/-! ## The deployed list -/
 
-/-- **The node segments' cap offsets** by length (`P17`, `P17H`, shape B; at most `128` each). -/
-def offs3 : ℕ → List ℕ
-  | 4096 => (List.range 128).map (32 * ·)
-  | 2144 => (List.range 64).map (96 + 32 * ·)
-  | 2112 => (List.range 64).map (64 + 32 * ·)
-  | 720 => [688]
-  | 144 => [80, 112]
-  | 128 => [96]
-  | 96 => [64]
-  | 32 => [0]
+/-- **The node segments' cap offsets** by length, from the walker over the H(0) list (`sched6H P17H` at
+`P17H.levs` with `lv = [1, 1, 1]`: each cap has `2^1 = 2` digests in a `64`-byte segment). At most `2` a segment. -/
+def offsF : ℕ → List ℕ
+  | 64 => (List.range 2).map (32 * ·)
   | _ => []
 
-theorem offs3_le (n : ℕ) : (offs3 n).length ≤ 128 := by
-  unfold offs3; split <;> simp
+/-- The largest number of cap digests in one node message of the H(0) list. -/
+def capNF : ℕ := 2
 
-/-- `P17` at the final union's caps (`P17.levs ++ levsB P17B`) and its own widths. -/
-theorem fmt_P17 : fmtOk id 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 false (opsOf P17.levs (sched6 P17))
-    (V.widths (sched6 P17)) = true := by
+theorem offsF_le (n : ℕ) : (offsF n).length ≤ capNF := by
+  unfold offsF capNF; split <;> simp
+
+/-- **The H(0) list is allowed** at its own caps and widths (`schemeOfH`'s `capOf` and `rw`), with no 32-byte
+segment. -/
+theorem fmt_P17H : fmtOk id 8 (V.capOfL P17H.levs) offsF false (opsOf P17H.levs (sched6H P17H))
+    (V.widths (sched6H P17H)) = true := by
   decide +kernel
 
-/-- `P17` at its own caps (`schemeOf`). -/
-theorem fmt_P17L : fmtOk id 8 (V.capOfL P17.levs) offs3 false (opsOf P17.levs (sched6 P17))
-    (V.widths (sched6 P17)) = true := by
+/-- **Negative control** (`fmtOk`, `offsF`): a table missing one of the H(0) list's cap offsets (the second digest of
+the 64-byte segment's cap) fails the walker. -/
+theorem ctl_fmt_P17H_missing : fmtOk id 8 (V.capOfL P17H.levs)
+    (fun n => if n = 64 then (List.range 1).map (32 * ·) else offsF n) false (opsOf P17H.levs (sched6H P17H))
+    (V.widths (sched6H P17H)) = false := by
   decide +kernel
 
-/-- `P17H` at the final union's caps, its widths at least one byte; its first segment is one 32-byte cap. -/
-theorem fmt_P17H : fmtOk (max 1) 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 true (opsOf P17H.levs (sched6 P17H))
-    (V.widths (sched6 P17H)) = true := by
+/-- **Negative control** (`fmtOk`): the H(0) list fails the walker under the empty offset table (its caps sit
+at offsets the table must name). -/
+theorem ctl_fmt_P17H_empty : fmtOk id 8 (V.capOfL P17H.levs) (fun _ => []) false (opsOf P17H.levs (sched6H P17H))
+    (V.widths (sched6H P17H)) = false := by
   decide +kernel
-
-/-- Shape B at the final union's caps, its widths at least one byte. -/
-theorem fmt_P17B : fmtOk (max 1) 8 (V.capOfL (P17.levs ++ levsB P17B)) offs3 false
-    (opsOf (levsB P17B) (sched6B P17B)) (V.widths (sched6B P17B)) = true := by
-  decide +kernel
-
-/-- **The format of `schemeOf (prog6 Φ) P17`** under any certificate: `P17`'s list at its own caps (no 32-byte
-segment). -/
-def fmtP17 {Φ : Phases} (hPF : PhasesFollow Φ P17) (vk : Digest) {R : Digest → Wit → Prop}
-    (K : KCert (schemeOf (prog6 Φ) P17 vk) R) : Scheme.Fmt K :=
-  fmtOfOps K offs3 128 offs3_le (by norm_num) (fun _ => id) 8 (fun _ => opsOf P17.levs (sched6 P17))
-    (fun _ => V.widths (sched6 P17)) (fun _ => false) (fun x => prog6_sched Φ hPF vk x) (fun _ _ => rfl)
-    (fun _ => fmt_P17L) fun _ h => by cases h
 
 end Lvm6
