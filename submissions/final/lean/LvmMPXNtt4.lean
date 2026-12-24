@@ -1,15 +1,223 @@
+import LvmXNtt4
+import LvmXNtt
+import LvmXNtt2
+import LvmXNtt3
+
+section
+-- LvmMPXNtt
+/-!
+# The additive NTTs at any table dimension `N`
+
+M′ decodes `C_main` with `coeffsAt ptK 19` (`nLogMP`): level 0's codeword has `2^19` positions, so the forward
+NTT runs at `ℓ = 19` and needs the basis table `wRow ptK 19 v`, `v < 19` (`19²` words). The programs are
+`LvmXNtt`'s with the table's dimension a parameter:
+
+* `wtabNIR N tb`: rows `0 … N − 1` of `N` entries at `tb + N v + i`;
+* `alphaNIR N`: `wAt ptK N l base` over the bits `i < N`;
+* `bflyNIR N ℓ tb`, `fwdNIR N ℓ tb`: the inverse and forward NTTs, table row stride `N`.
+
+Costs (exact): `alphaNIR` `16 + 14 N`; a butterfly `64 + 14 N`; `bflyNIR N ℓ` `14 + ℓ ((67 + 14 N) 2^(ℓ−1) +
+23)`; `fwdNIR N ℓ` `14 + ℓ ((67 + 14 N) 2^(ℓ−1) + 27)`; `wtabNIR N` `29 + 13 N + (N − 1)(1077 + 45 N)`.
+-/
+
+namespace Lvm.X
+
+open RecursionFast Finset Lvm.Nb
+
+/-! ## The programs -/
+
+/-- Accumulate one bit of the block, advancing the table pointer while
+shifting the argument in uI. Word multiplication by zero or one selects
+the summand, so a separate negation and mask are unnecessary. -/
+def alphaScanBit : XIR :=
+  .seq (.load fG rTa)
+    (.blk [.op .and rBit uI cOne, .op .mul fG fG rBit, .op .xor fAl fAl fG,
+      .op .add rTa rTa cOne, .op .shr uI uI cOne])
+
+/-- **`α`** over the `N` bits of the block at `rBs`, from the table row at `rTr` (`alphaIR` at `N`). -/
+def alphaNIR (N : ℕ) : XIR :=
+  .seq (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr, .const rN2 (toWord N)])
+    (.loopK rC2 rN2 (toWord N) alphaScanBit)
+
+/-- **One butterfly** (`pairBody` at `N`). -/
+def pairNBody (N : ℕ) : XIR :=
+  .seq (.blk pairPs) (.seq (alphaNIR N) (.seq arithIR (.seq (.store rAL fN)
+    (.seq (.store rAH fH) (.blk [.op .add rQ rQ cOne])))))
+
+/-- **A level** (`levelIR` at `N`). -/
+def levelNIR (N ℓ : ℕ) : XIR :=
+  .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1)))])
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1))) (pairNBody N))
+
+/-- A level, then the next level and table row (stride `N`). -/
+def lvlNStep (N ℓ : ℕ) : XIR :=
+  .seq (levelNIR N ℓ) (.blk [.op .add rLv rLv cOne, .const uT1 (toWord N), .op .add rTr rTr uT1])
+
+/-- **The inverse NTT** at table dimension `N`: levels `0 … ℓ − 1` on the row at `rA0`. -/
+def bflyNIR (N ℓ tb : ℕ) : XIR :=
+  .seq (.blk [.const rLv 0, .const rTr (toWord tb), .const rN3 (toWord ℓ)])
+    (.loopK rC3 rN3 (toWord ℓ) (lvlNStep N ℓ))
+
+/-- Row `0` of the table (`N` entries). -/
+def row0NIR (N : ℕ) : XIR :=
+  .seq (.blk [.const uI 0, .op .or rTa rTr rTr, .const rN2 (toWord N)]) (.loopK rC2 rN2 (toWord N) row0Body)
+
+/-- Row `v + 1`, one entry (stored `N` cells on). -/
+def rowNBody (N : ℕ) : XIR :=
+  .seq (.load fU rTa) (.seq (.blk [.op .xor fW fU cOne])
+    (.seq (mulK fH fU fW) (.seq (mulK fN fH fAl) (.seq (.blk [.const uT1 (toWord N), .op .add rAH rTa uT1])
+      (.seq (.store rAH fN) (.blk [.op .add rTa rTa cOne]))))))
+
+/-- Row `v + 1` from row `v` (`rowIR` at `N`). -/
+def rowNIR (N : ℕ) : XIR :=
+  .seq (.blk [.op .add uT1 rLv cOne, .op .add rTa rTr uT1])
+    (.seq (.load fU rTa) (.seq (.blk [.op .xor fW fU cOne])
+      (.seq (mulK fH fU fW) (.seq (invK fAl fH) (.seq (.blk [.op .or rTa rTr rTr, .const rN2 (toWord N)])
+        (.seq (.loopK rC2 rN2 (toWord N) (rowNBody N))
+          (.blk [.op .add rLv rLv cOne, .const uT1 (toWord N), .op .add rTr rTr uT1])))))))
+
+/-- **The basis table** of dimension `N` at `tb`: row `0`, then rows `1 … N − 1`. -/
+def wtabNIR (N tb : ℕ) : XIR :=
+  .seq (.blk [.const rTr (toWord tb)]) (.seq (row0NIR N) (.seq (.blk [.const rLv 0, .const rN3 (toWord (N - 1))])
+    (.loopK rC3 rN3 (toWord (N - 1)) (rowNIR N))))
+
+/-- **One forward butterfly** (`fpairBody` at `N`). -/
+def fpairNBody (N : ℕ) : XIR :=
+  .seq (.blk pairPs) (.seq (alphaNIR N) (.seq farithIR (.seq (.store rAL fN)
+    (.seq (.store rAH fH) (.blk [.op .add rQ rQ cOne])))))
+
+/-- **A forward level** (`flevelIR` at `N`). -/
+def flevelNIR (N ℓ : ℕ) : XIR :=
+  .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1)))])
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1))) (fpairNBody N))
+
+/-- The level's registers: `rLv := rKf − 1`, `rTr := tb + N rLv`. -/
+def fPreN (N : ℕ) : List Prim :=
+  [.op .sub rLv rKf cOne, .const uT1 (toWord N), .op .mul rTr rLv uT1, .op .add rTr rTr rTbf]
+
+/-- One forward step. -/
+def fStepN (N ℓ : ℕ) : XIR := .seq (.blk (fPreN N)) (.seq (flevelNIR N ℓ) (.blk [.op .sub rKf rKf cOne]))
+
+/-- **The forward NTT** at table dimension `N`: levels `ℓ − 1 … 0` on the row at `rA0`. -/
+def fwdNIR (N ℓ tb : ℕ) : XIR :=
+  .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb), .const rN3 (toWord ℓ)])
+    (.loopK rC3 rN3 (toWord ℓ) (fStepN N ℓ))
+
+theorem wtabNIR_15 (tb : ℕ) : wtabNIR 15 tb = wtabIR tb := rfl
+
+/-! ## Costs -/
+
+theorem cost_alphaNIR (N t : ℕ) (hN : N < 2 ^ 64) : cost (alphaNIR N) t = 16 + 14 * N := by
+  simp only [alphaNIR, alphaScanBit, cost, blkSteps, List.length_cons, List.length_nil, toNat_toWord hN]
+  norm_num; ring
+
+theorem cost_pairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (pairNBody N) t = 64 + 14 * N := by
+  simp only [pairNBody, pairPs, arithIR, cost, cost_alphaNIR N t hN, cost_addK, cost_mulK, blkSteps,
+    List.length_cons, List.length_nil]
+  norm_num; ring
+
+theorem cost_fpairNBody (N t : ℕ) (hN : N < 2 ^ 64) : cost (fpairNBody N) t = 64 + 14 * N := by
+  simp only [fpairNBody, pairPs, farithIR, cost, cost_alphaNIR N t hN, cost_addK, cost_mulK, blkSteps,
+    List.length_cons, List.length_nil]
+  norm_num; ring
+
+/-- **The inverse NTT's cost** at table dimension `N`. -/
+theorem cost_bflyNIR (N ℓ tb t : ℕ) (hN : N < 2 ^ 64) (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
+    cost (bflyNIR N ℓ tb) t = 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 23) := by
+  simp only [bflyNIR, lvlNStep, levelNIR, cost, cost_pairNBody N t hN, blkSteps, List.length_cons,
+    List.length_nil, toNat_toWord hℓ, toNat_toWord hℓ']
+  norm_num; ring
+
+/-- **The forward NTT's cost** at table dimension `N`. -/
+theorem cost_fwdNIR (N ℓ tb t : ℕ) (hN : N < 2 ^ 64) (hℓ : 2 ^ (ℓ - 1) < 2 ^ 64) (hℓ' : ℓ < 2 ^ 64) :
+    cost (fwdNIR N ℓ tb) t = 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 27) := by
+  simp only [fwdNIR, fStepN, fPreN, flevelNIR, cost, cost_fpairNBody N t hN, blkSteps, List.length_cons,
+    List.length_nil, toNat_toWord hℓ, toNat_toWord hℓ']
+  norm_num; ring
+
+/-- **The basis table's cost** at dimension `N`. -/
+theorem cost_wtabNIR (N tb t : ℕ) (hN : N < 2 ^ 64) :
+    cost (wtabNIR N tb) t = 29 + 13 * N + (N - 1) * (1077 + 45 * N) := by
+  have h1 : N - 1 < 2 ^ 64 := lt_of_le_of_lt (Nat.sub_le N 1) hN
+  simp only [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, cost, cost_mulK, cost_invK, blkSteps,
+    List.length_cons, List.length_nil, toNat_toWord hN, toNat_toWord h1]
+  norm_num; ring
+
+theorem cost_wtabNIR_19 (tb t : ℕ) : cost (wtabNIR 19 tb) t = 35052 := by
+  rw [cost_wtabNIR 19 tb t (by norm_num)]
+
+/-! ## Well formed, no tape loop, no output -/
+
+theorem wf_alphaNIR (N : ℕ) : WF (alphaNIR N) := by
+  simp +decide [alphaNIR, alphaScanBit, WF, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp]
+
+theorem wf_bflyNIR (N ℓ tb : ℕ) : WF (bflyNIR N ℓ tb) := by
+  simp +decide only [bflyNIR, lvlNStep, levelNIR, pairNBody, pairPs, arithIR, alphaNIR, alphaScanBit,
+    addK, WF, Writes, Prim.dst, rQ, rLv, rP2, rBs, uX, uT1, uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1,
+    rN1, rC2, rN2, rC3, rN3, fAl, fU, fW, fH, fT, fN, fG, cTmp, regs, mulK_wf_iff,
+    mulK_writes_iff, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp,
+    forall_eq, exists_eq_left, or_false, and_true]
+
+theorem wf_fwdNIR (N ℓ tb : ℕ) : WF (fwdNIR N ℓ tb) := by
+  simp +decide only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, farithIR, alphaNIR, alphaScanBit,
+    addK, WF, Writes, Prim.dst, rQ, rLv, rP2, rBs, uX, uT1, uT2, rAL, rAH, rTa, rBit, uI, rTr, rC1,
+    rN1, rC2, rN2, rC3, rN3, fAl, fU, fW, fH, fT, fN, fG, rKf, rTbf, cTmp, regs, mulK_wf_iff,
+    mulK_writes_iff, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp,
+    forall_eq, exists_eq_left, or_false, and_true]
+
+theorem wf_rowNIR (N : ℕ) : WF (rowNIR N) := by
+  have m3 := wf_invK fAl fH (by decide)
+  have n1 : ¬ Writes (mulK fH fU fW) rC2 := by rw [mulK_writes_iff (by decide) (by decide)]; simp
+  have n2 : ¬ Writes (mulK fN fH fAl) rC2 := by rw [mulK_writes_iff (by decide) (by decide)]; simp
+  simp only [rowNIR, rowNBody, WF, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, m3, n1, n2,
+    mulK_wf_iff (show 4 ≤ fH by decide), mulK_wf_iff (show 4 ≤ fN by decide)]
+  simp [rLv, uT1, rAH, rTa, rTr, rC2, rN2, fU, fW, cTmp, regs]
+
+theorem wf_wtabNIR (N tb : ℕ) : WF (wtabNIR N tb) := by
+  have n3 : ¬ Writes (mulK fH fU fW) rC3 := by rw [mulK_writes_iff (by decide) (by decide)]; simp
+  have n4 : ¬ Writes (invK fAl fH) rC3 := by rw [invK_writes_iff (by decide) (by decide)]; simp
+  have n5 : ¬ Writes (mulK fN fH fAl) rC3 := by rw [mulK_writes_iff (by decide) (by decide)]; simp
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, wf_rowNIR N⟩
+  · simp [WF, Prim.dst, rTr]
+  · simp +decide only [row0NIR, row0Body, WF, Writes, Prim.dst, uI, rTa, rN2, rC2, fG, cTmp, regs,
+      List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, exists_eq_or_imp, forall_eq,
+      exists_eq_left, or_false, and_true]
+  · simp [WF, Prim.dst, rLv, rN3]
+  · decide
+  · decide
+  · simp only [rowNIR, rowNBody, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, n3, n4, n5]
+    simp [rLv, uT1, rAH, rTa, rTr, rC2, rN2, rC3, fU, fW, cTmp]
+
+theorem noLoopT_bflyNIR (N ℓ tb : ℕ) : NoLoopT (bflyNIR N ℓ tb) := by
+  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
+
+theorem noLoopT_fwdNIR (N ℓ tb : ℕ) : NoLoopT (fwdNIR N ℓ tb) := by
+  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaScanBit, addK, mulK, NoLoopT]
+
+theorem noLoopT_wtabNIR (N tb : ℕ) : NoLoopT (wtabNIR N tb) := by
+  simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, mulK, invK, NoLoopT]
+
+theorem outs_bflyNIR (N ℓ tb t : ℕ) : outs (bflyNIR N ℓ tb) t = 0 := by
+  simp [bflyNIR, lvlNStep, levelNIR, pairNBody, arithIR, alphaNIR, alphaScanBit, addK, mulK, outs]
+
+theorem outs_fwdNIR (N ℓ tb t : ℕ) : outs (fwdNIR N ℓ tb) t = 0 := by
+  simp [fwdNIR, fStepN, flevelNIR, fpairNBody, farithIR, alphaNIR, alphaScanBit, addK, mulK, outs]
+
+theorem outs_wtabNIR (N tb t : ℕ) : outs (wtabNIR N tb) t = 0 := by
+  simp [wtabNIR, row0NIR, row0Body, rowNIR, rowNBody, mulK, invK, outs]
+
+end Lvm.X
+
+end
+
 -- New for lvm2 roll 11 (M′, R11-X): the forward NTT's semantics at any table dimension `N`. Adapted from
 -- `LvmXNtt4.lean` (`fpairBody_nw`, `fpairBody_sem`, `flevelIR_sem`, `flevelIR_nw`, `fPre_sem`, `fwdIR_sem`,
 -- `fwdIR_enc`) with the literal `15` replaced by `N`; `lo_farithIR`, `farith_sem` are reused.
-import LvmXNtt4
-import LvmMPXNtt
-import LvmXNtt2
-import LvmXNtt3
 
 -- ===== merged from `LvmMPXNtt2` (GOLF module merge: `LvmMPXNtt2.lean` is now a stub importing `LvmMPXNtt4`) =====
 section
 -- New for lvm2 roll 11 (M′, R11-X): the inverse NTT's semantics at any table dimension `N`. Adapted from
--- `LvmXNtt2.lean` (`loK_alphaIR`, `alphaBody_sem`, `alphaIR_sem`, `alphaIR_wAt`, `pairBody_nw`, `pairBody_sem`,
+-- `LvmXNtt2.lean` (`loK_alphaIR`, `alphaScanBit_sem`, `alphaIR_sem`, `alphaIR_wAt`, `pairBody_nw`, `pairBody_sem`,
 -- `levelIR_sem`, `levelIR_nw`, `bflyIR_sem`, `bflyIR_coeffs`) with the literal `15` (bits, row stride,
 -- `nLog`) replaced by `N`; the shape-free helpers (`rdK_eq`, `arith_sem`, `pairPs_sem`, …) are reused.
 
@@ -37,85 +245,63 @@ theorem rd_blkN_of_not_writes (I : Array Word) (ps : List Prim) (s : St) {i : �
   rd_runPrims_of_not_writes h s.M
 
 theorem wf_pairNBody (N : ℕ) : WF (pairNBody N) := by
-  simp +decide [pairNBody, pairPs, arithIR, alphaNIR, alphaBody, addK, WF, Writes, Prim.dst, rQ,
+  simp +decide [pairNBody, pairPs, arithIR, alphaNIR, alphaScanBit, addK, WF, Writes, Prim.dst, rQ,
     uX, uT1, uT2, rBs, rAL, rAH, rTa, rBit, uI, rC2, rN2, fAl, fU, fW, fH, fT, fN, fG, cTmp, regs,
     mulK_wf_iff, mulK_writes_iff]
 
 /-! ## `α` -/
 
 theorem loK_alphaNIR : LoK (alphaNIR N) := by
-  simp +decide [alphaNIR, alphaBody, LoK, Prim.dst, regs, rBit, uT1, rTa, fG, fAl, uI, rN2,
+  simp +decide [alphaNIR, alphaScanBit, LoK, Prim.dst, regs, rBit, uT1, rTa, fG, fAl, uI, rN2,
     rC2, and_true]
 
-/-- **One bit of `α`.** -/
-theorem alphaBody_semN (I : Array Word) (s : St) (hM : Inv s.M) {base ta j : ℕ} {T : ℕ → BF64}
+theorem bitMulScan (v : Word) {b j : ℕ} (hb : b < 2 ^ 64) :
+    XOp.mul.eval v (XOp.and.eval (toWord (b / 2 ^ j)) 1) =
+      if b.testBit j then v else 0 := by
+  rw [and_one_toWord (lt_of_le_of_lt (Nat.div_le_self _ _) hb), bit_eq]
+  by_cases h : b.testBit j
+  · rw [if_pos h, if_pos h]
+    show v * (1 : Word) = v
+    simp
+  · rw [if_neg h, if_neg h]
+    show v * (0 : Word) = 0
+    simp
+
+theorem alphaScanStep {b j : ℕ} (hb : b < 2 ^ 64) :
+    XOp.shr.eval (toWord (b / 2 ^ j)) 1 = toWord (b / 2 ^ (j+1)) := by
+  change XOp.shr.eval (toWord (b / 2 ^ j)) (toWord 1) = _
+  rw [shr_toWord (lt_of_le_of_lt (Nat.div_le_self _ _) hb) (by decide : 1 < 64),
+    Nat.div_div_eq_div_mul, pow_succ]
+  rfl
+
+theorem alphaScanBit_semN (I : Array Word) (s : St) (hM : Inv s.M) {base ta j : ℕ} {T : ℕ → BF64}
     (hb : base < 2 ^ 64) (hj : j < N) (hj64 : j < 64) (hta : regs ≤ ta) (hta2 : ta + N < 2 ^ 64)
-    (hBs : rd s.M rBs = toWord base) (hI : rd s.M uI = toWord j)
+    (hBs : rd s.M rBs = toWord base) (hI : rd s.M uI = toWord (base / 2 ^ j))
     (hTa : rd s.M rTa = toWord (ta + j)) (hT : rdK s.M (ta + j) = T j) :
-    rdK (semXIR I alphaBody s).M fAl = rdK s.M fAl + (if base.testBit j then T j else 0) ∧
-    rd (semXIR I alphaBody s).M uI = toWord (j + 1) ∧
-    rd (semXIR I alphaBody s).M rTa = toWord (ta + (j + 1)) := by
-  have hs := hM.1
+    rdK (semXIR I alphaScanBit s).M fAl = rdK s.M fAl + (if base.testBit j then T j else 0) ∧
+    rd (semXIR I alphaScanBit s).M uI = toWord (base / 2 ^ (j + 1)) ∧
+    rd (semXIR I alphaScanBit s).M rTa = toWord (ta + (j + 1)) := by
   have h1 : rd s.M cOne = 1 := hM.2 0 (by decide)
-  simp only [regs] at hs hta
-  have w1 : WF (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-      .op .sub rBit uT1 rBit]) := by simp +decide [WF, Prim.dst, rBit, uT1]
-  have hM1 := inv_sem I w1 hM
-  have hH1 := hframe I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-      .op .sub rBit uT1 rBit]) s (by simp +decide [Lo, Prim.dst, regs, rBit, uT1])
-  have r1 : rd (semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-        .op .sub rBit uT1 rBit]) s).M rBit =
-        XOp.sub.eval 0 (XOp.and.eval (XOp.shr.eval (toWord base) (toWord j)) 1) ∧
-      rd (semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-        .op .sub rBit uT1 rBit]) s).M rTa = toWord (ta + j) ∧
-      rd (semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-        .op .sub rBit uT1 rBit]) s).M uI = toWord j ∧
-      rd (semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-        .op .sub rBit uT1 rBit]) s).M fAl = rd s.M fAl ∧
-      rd (semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-        .op .sub rBit uT1 rBit]) s).M cOne = 1 := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
-    simp (disch := first | decide | (simp only [size_set, rBit, uT1]; (clear * - s N base ta j hs; omega))) only
-      [rd_set_self, rd_set_ne]
-    · rw [hBs, hI, h1]
-    · exact hTa
-    · exact hI
-    · exact h1
-  rw [alphaBody, semXIR_seq]
-  generalize semXIR I (.blk [.op .shr rBit rBs uI, .op .and rBit rBit cOne, .const uT1 0,
-    .op .sub rBit uT1 rBit]) s = s1 at hM1 hH1 r1
-  obtain ⟨b1, a1, i1, f1, o1⟩ := r1
-  obtain ⟨l1, l2, hM2⟩ := load_sem I s1 hM1 (d := fG) (p := rTa) (x := ta + j) (by decide)
-    (by decide) a1 (by (clear * - hj hta2; omega))
-  rw [semXIR_seq]
-  generalize semXIR I (.load fG rTa) s1 = s2 at l1 l2 hM2
+  obtain ⟨l1, l2, hM2⟩ := load_sem I s hM (d := fG) (p := rTa) (x := ta + j) (by decide)
+    (by decide) hTa (by omega)
+  rw [alphaScanBit, semXIR_seq]
+  generalize semXIR I (.load fG rTa) s = s2 at l1 l2 hM2
   have hs2 := hM2.1
   simp only [regs] at hs2
-  have g2 : wK (rd s2.M fG) = T j := by
-    rw [← hT]; exact rdK_eq (l1.trans (hH1 _ (by simp only [regs]; (clear * - hj64 hta hta2; omega))))
-  have k1 : rd s2.M rBit = XOp.sub.eval 0 (XOp.and.eval (XOp.shr.eval (toWord base) (toWord j)) 1) :=
-    (l2 _ (by decide)).trans b1
-  have k2 : rd s2.M fAl = rd s.M fAl := (l2 _ (by decide)).trans f1
-  have k4 : rd s2.M rTa = toWord (ta + j) := (l2 _ (by decide)).trans a1
-  have k5 : rd s2.M uI = toWord j := (l2 _ (by decide)).trans i1
-  have k6 : rd s2.M cOne = 1 := (l2 _ (by decide)).trans o1
-  simp only [semXIR, runPrims, List.foldl, Prim.run]
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [rdK]
-    simp (disch := first | decide | (simp only [size_set, fG, fAl, rTa, uI]; (clear * - s2 N s base ta j hs2; omega))) only
+  have g2 : wK (rd s2.M fG) = T j := (rdK_eq l1).trans hT
+  have k2 : rd s2.M fAl = rd s.M fAl := l2 _ (by decide)
+  have k4 : rd s2.M rTa = toWord (ta + j) := (l2 _ (by decide)).trans hTa
+  have k5 : rd s2.M uI = toWord (base / 2 ^ j) := (l2 _ (by decide)).trans hI
+  have k6 : rd s2.M cOne = 1 := (l2 _ (by decide)).trans h1
+  simp only [semXIR, runPrims, List.foldl, Prim.run, rdK]
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp (disch := first | decide | (simp only [size_set, fG, fAl, rBit, rTa, uI]; (clear * - s2 hs2; omega))) only
       [rd_set_self, rd_set_ne]
-    rw [k1, k2, eval_xor, mask_bit _ hb (by (clear * - hj64; omega)), wK_acc, g2]
-  · simp (disch := first | decide | (simp only [size_set, fG, fAl, rTa, uI]; (clear * - s2 N s base ta j hs2; omega))) only
-      [rd_set_self, rd_set_ne]
-    rw [k5, k6, add_one_toWord]
-  · simp (disch := first | decide | (simp only [size_set, fG, fAl, rTa, uI]; (clear * - s2 N s base ta j hs2; omega))) only
-      [rd_set_self, rd_set_ne]
-    rw [k4, k6, add_one_toWord]
+  · rw [k5, k6, k2, eval_xor, bitMulScan _ hb, wK_acc, g2]
+  · rw [k5, k6, alphaScanStep hb]
+  · rw [k4, k6, add_one_toWord]
     rfl
 
-/-- **`α`**: the sum over the bits `i < N` of `base` of the table entries `T i` at `ta + i`
-(the row at `rTr`). -/
 theorem alphaNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {base ta : ℕ} {T : ℕ → BF64}
     (hb : base < 2 ^ 64) (hta : regs ≤ ta) (hta2 : ta + N < 2 ^ 64)
     (hBs : rd s.M rBs = toWord base) (hTr : rd s.M rTr = toWord ta)
@@ -123,61 +309,61 @@ theorem alphaNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {b
     rdK (semXIR I (alphaNIR N) s).M fAl = ∑ i ∈ range N, if base.testBit i then T i else 0 := by
   have hs := hM.1
   simp only [regs] at hs hta
-  have w0 : WF (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr, .const rN2 (toWord N)]) := by
+  have w0 : WF (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr, .const rN2 (toWord N)]) := by
     simp +decide [WF, Prim.dst, fAl, uI, rTa, rN2]
   have hM0 := inv_sem I w0 hM
-  have hH0 := hframe I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr, .const rN2 (toWord N)]) s
+  have hH0 := hframe I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr, .const rN2 (toWord N)]) s
     (by simp +decide [Lo, Prim.dst, regs, fAl, uI, rTa, rN2])
-  have r0 : rdK (semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr,
+  have r0 : rdK (semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr,
         .const rN2 (toWord N)]) s).M fAl = 0 ∧
-      rd (semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr,
-        .const rN2 (toWord N)]) s).M uI = toWord 0 ∧
-      rd (semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr,
+      rd (semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr,
+        .const rN2 (toWord N)]) s).M uI = toWord base ∧
+      rd (semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr,
         .const rN2 (toWord N)]) s).M rTa = toWord (ta + 0) ∧
-      rd (semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr,
+      rd (semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr,
         .const rN2 (toWord N)]) s).M rBs = toWord base ∧
-      rd (semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr,
+      rd (semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr,
         .const rN2 (toWord N)]) s).M rN2 = toWord N := by
     simp only [semXIR, runPrims, List.foldl, Prim.run, rdK]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
     simp (disch := first | decide | (simp only [size_set, fAl, uI, rTa, rN2]; (clear * - s N base ta hs; omega))) only
       [rd_set_self, rd_set_ne]
     · rfl
-    · rfl
+    · rw [hBs, or_self_eval]
     · rw [hTr, or_self_eval]; rfl
     · exact hBs
   rw [alphaNIR, semXIR_seq]
-  generalize semXIR I (.blk [.const fAl 0, .const uI 0, .op .or rTa rTr rTr, .const rN2 (toWord N)]) s
+  generalize semXIR I (.blk [.const fAl 0, .op .or uI rBs rBs, .op .or rTa rTr rTr, .const rN2 (toWord N)]) s
     = s0 at hM0 hH0 r0
   obtain ⟨z0, i0, t0, b0, n0⟩ := r0
-  rw [loopK_eq I alphaBody s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord (show N < 2 ^ 64 by (clear * - hN; omega))]
+  rw [loopK_eq I alphaScanBit s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord (show N < 2 ^ 64 by (clear * - hN; omega))]
   have hE : ∀ i, i ≠ rC2 → i ≠ cTmp → rd (entryK rC2 rN2 (toWord N) s0.M) i = rd s0.M i :=
     fun i h1 h2 => entryK_frame _ (Ne.symm h1) (Ne.symm h2)
   have hME := inv_entryK (c := rC2) (n := rN2) (K := toWord N) hM0 (by decide)
-  have wb : WF alphaBody := (wf_alphaNIR N).2.2.2.2
-  have lb : LoK alphaBody := (loK_alphaNIR (N := N)).2.2
-  let P : ℕ → St → Prop := fun j s' => Inv s'.M ∧ rd s'.M uI = toWord j ∧
+  have wb : WF alphaScanBit := (wf_alphaNIR N).2.2.2.2
+  have lb : LoK alphaScanBit := (loK_alphaNIR (N := N)).2.2
+  let P : ℕ → St → Prop := fun j s' => Inv s'.M ∧ rd s'.M uI = toWord (base / 2 ^ j) ∧
     rd s'.M rTa = toWord (ta + j) ∧ rd s'.M rBs = toWord base ∧
     (∀ x, regs ≤ x → rd s'.M x = rd s.M x) ∧
     rdK s'.M fAl = ∑ i ∈ range j, if base.testBit i then T i else 0
-  have step : ∀ j s', j < N → P j s' → P (j + 1) (decS rC2 (semXIR I alphaBody s')) := by
+  have step : ∀ j s', j < N → P j s' → P (j + 1) (decS rC2 (semXIR I alphaScanBit s')) := by
     rintro j s' hj ⟨q1, q2, q3, q4, q5, q6⟩
     have hTj : rdK s'.M (ta + j) = T j := by
       rw [← hT j hj]
       exact rdK_eq (q5 (ta + j) (by simp only [regs]; (clear * - hta; omega)))
-    obtain ⟨e1, e2, e3⟩ := alphaBody_semN I s' q1 (T := T) hb hj (by (clear * - hN hj; omega)) (by simp only [regs]; omega) hta2
+    obtain ⟨e1, e2, e3⟩ := alphaScanBit_semN I s' q1 (T := T) hb hj (by (clear * - hN hj; omega)) (by simp only [regs]; omega) hta2
       q4 q2 q3 hTj
     refine ⟨by (try dsimp only); exact inv_decS (inv_sem I wb q1) (by decide), ?_, ?_, ?_, fun x hx => ?_, ?_⟩
     · rw [rd_decS (by decide), e2]
     · rw [rd_decS (by decide), e3]
     · rw [rd_decS (by decide), frame I _ s' wb q1 _ (by decide) (by
-        simp +decide [alphaBody, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rBs,
+        simp +decide [alphaScanBit, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rBs,
           or_false]), q4]
     · rw [rd_decS (by simp only [rC2, regs] at *; (clear * - hx; omega)), hframeK I _ s' lb x hx, q5 x hx]
     · rw [rdK_decS _ (by decide), e1, q6, sum_range_succ]
   have hP0 : P 0 ⟨entryK rC2 rN2 (toWord N) s0.M, s0.o⟩ := by
     refine ⟨by dsimp only; exact hME, ?_, ?_, ?_, fun x hx => ?_, ?_⟩
-    · dsimp only; rw [hE _ (by decide) (by decide), i0]
+    · dsimp only; rw [hE _ (by decide) (by decide), i0]; try simp
     · dsimp only; rw [hE _ (by decide) (by decide), t0]
     · dsimp only; rw [hE _ (by decide) (by decide), b0]
     · dsimp only
@@ -185,7 +371,7 @@ theorem alphaNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {b
         hH0 x hx]
     · dsimp only
       rw [rdK_eq (hE _ (by decide) (by decide)), z0]; rfl
-  have := iterL_ind (f := semXIR I alphaBody) (c := rC2) (m := N) P step N 0 _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - N; omega))) hP0
+  have := iterL_ind (f := semXIR I alphaScanBit) (c := rC2) (m := N) P step N 0 _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - N; omega))) hP0
   rw [Nat.zero_add] at this
   exact this.2.2.2.2.2
 
@@ -204,7 +390,7 @@ private theorem pairNBody_nw_of {r : ℕ} (hr : r = rA0 ∨ r = rP2 ∨ r = rTr 
     r = rC3 ∨ r = rN3) : ¬ Writes (pairNBody N) r := by
   have h9 : 9 ≤ r ∧ r ≠ fT := by
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨by decide, by decide⟩
-  simp only [pairNBody, pairPs, arithIR, alphaNIR, alphaBody, addK, Writes, Prim.dst,
+  simp only [pairNBody, pairPs, arithIR, alphaNIR, alphaScanBit, addK, Writes, Prim.dst,
     mulK_writes_iff h9.1 h9.2, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff, or_false]
   rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [rQ, uX, uT1, uT2, rBs, rAL, rAH, rTa, rBit, uI, rC2, rN2, fAl, fU, fW, fH, fT, fN, fG, cTmp, rA0,
@@ -262,7 +448,7 @@ theorem pairNBody_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {
   have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR N) s1).M r = rd s1.M r :=
     fun r hr => frame I _ s1 (wf_alphaNIR N) hM1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
       rcases hr with rfl | rfl | rfl <;>
-      simp +decide [alphaNIR, alphaBody, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2,
+      simp +decide [alphaNIR, alphaScanBit, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2,
         rC2, cTmp, rAL, rAH, rQ, or_false])
   rw [semXIR_seq]
   generalize semXIR I (alphaNIR N) s1 = s2 at a2 hM2 hH2 nwA z2
@@ -751,7 +937,7 @@ theorem row0NIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {tb
   have hP0 : P 0 ⟨entryK rC2 rN2 (toWord N) s0.M, s0.o⟩ := by
     refine ⟨by dsimp only; exact hME, by simp only [size_entryK, z0], ?_, ?_, ?_, fun x hx _ => ?_,
       fun i hi => absurd hi (Nat.not_lt_zero _)⟩
-    · dsimp only; rw [hE _ (by decide) (by decide), i0]
+    · dsimp only; rw [hE _ (by decide) (by decide), i0]; try simp
     · dsimp only; rw [hE _ (by decide) (by decide), a0]
     · dsimp only; rw [hE _ (by decide) (by decide), t0]
     · dsimp only
@@ -1168,7 +1354,7 @@ theorem fwdRun_topN (N ℓ : ℕ) (Y : ℕ → BF64) :
       show ℓ - (j + 1) = ℓ - 1 - j by (clear * - ℓ j hj; omega)]
 
 theorem wf_fpairNBody (N : ℕ) : WF (fpairNBody N) := by
-  simp +decide [fpairNBody, pairPs, farithIR, alphaNIR, alphaBody, addK, WF, Writes, Prim.dst,
+  simp +decide [fpairNBody, pairPs, farithIR, alphaNIR, alphaScanBit, addK, WF, Writes, Prim.dst,
     rQ, uX, uT1, uT2, rBs, rAL, rAH, rTa, rBit, uI, rC2, rN2, fAl, fU, fW, fH, fT, fN, fG, cTmp,
     regs, mulK_wf_iff, mulK_writes_iff]
 
@@ -1177,7 +1363,7 @@ private theorem fpairNBody_nw_of {r : ℕ} (hr : r = rA0 ∨ r = rP2 ∨ r = rTr
     r = rC3 ∨ r = rN3 ∨ r = rKf ∨ r = rTbf) : ¬ Writes (fpairNBody N) r := by
   have h9 : 9 ≤ r ∧ r ≠ fT := by
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨by decide, by decide⟩
-  simp only [fpairNBody, pairPs, farithIR, alphaNIR, alphaBody, addK, Writes, Prim.dst,
+  simp only [fpairNBody, pairPs, farithIR, alphaNIR, alphaScanBit, addK, Writes, Prim.dst,
     mulK_writes_iff h9.1 h9.2, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff, or_false]
   rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [rQ, uX, uT1, uT2, rBs, rAL, rAH, rTa, rBit, uI, rC2, rN2, fAl, fU, fW, fH, fT, fN, fG, cTmp, rA0,
@@ -1235,7 +1421,7 @@ theorem fpairNBody_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) 
   have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR N) s1).M r = rd s1.M r :=
     fun r hr => frame I _ s1 (wf_alphaNIR N) hM1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
       rcases hr with rfl | rfl | rfl <;>
-      simp +decide [alphaNIR, alphaBody, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2,
+      simp +decide [alphaNIR, alphaScanBit, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2,
         rC2, cTmp, rAL, rAH, rQ, or_false])
   rw [semXIR_seq]
   generalize semXIR I (alphaNIR N) s1 = s2 at a2 hM2 hH2 nwA z2
