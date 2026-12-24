@@ -168,8 +168,8 @@ theorem sbIR_okW (I : Array Word) {N ℓ B colB str d tS K r : ℕ} (M₀ : Mem)
   · have hdE : sA B + (d + 3) ≤ fdEnd B ℓ := by simp only [sA, fdEnd]; omega
     rw [d3 x hx (by omega), g6 x hx hx', hS x hx hx']
 
-/-- A lane of the builder within `2^(ℓ + 13)` (`ℓ ≤ 21`, `N = ℓ + 1`). -/
-theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) : laneBCost (ℓ + 1) ℓ d + 3 ≤ 2 ^ (ℓ + 13) := by
+/-- A lane of the builder within `2^(ℓ + 13)` (`ℓ ≤ 23`, `N = ℓ + 1`). -/
+theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 23) (hd : d + 1 ≤ 2 ^ ℓ) : laneBCost (ℓ + 1) ℓ d + 3 ≤ 2 ^ (ℓ + 13) := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
   · unfold laneBCost
     norm_num at hd ⊢
@@ -182,20 +182,20 @@ theorem laneBCost_le {ℓ d : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) 
     rw [hH, hP, hP1]
     rw [hP1] at hd
     generalize 2 ^ k = H at hd ⊢
-    have h1 : (67 + 20 * (k + 1 + 1)) * H ≤ 507 * H := Nat.mul_le_mul_right H (by omega)
-    have h2 : (k + 1) * ((67 + 20 * (k + 1 + 1)) * H + 27) ≤ 21 * (507 * H + 27) :=
+    have h1 : (67 + 20 * (k + 1 + 1)) * H ≤ 547 * H := Nat.mul_le_mul_right H (by omega)
+    have h2 : (k + 1) * ((67 + 20 * (k + 1 + 1)) * H + 27) ≤ 23 * (547 * H + 27) :=
       Nat.mul_le_mul (by omega) (by omega)
     omega
 
-/-- **The builder within X9's affine cap** (`ℓ ≤ 21`, `N = ℓ + 1`, `d + 1 ≤ 2^ℓ`): `sbCost ≤ 2^27 + K·2^(ℓ + 13)`, so
+/-- **The builder within X9's affine cap** (`ℓ ≤ 23`, `N = ℓ + 1`, `d + 1 ≤ 2^ℓ`): `sbCost ≤ 2^29 + K·2^(ℓ + 13)`, so
 `cost (sbIR …) ≤ sbCap i n` at level `i` (`ℓ = ht6 i`) whenever its lane bound `K ≤ n`. -/
-theorem sbCost_le {ℓ d K : ℕ} (hℓ : ℓ ≤ 21) (hd : d + 1 ≤ 2 ^ ℓ) :
-    sbCost (ℓ + 1) ℓ d K ≤ 2 ^ 27 + K * 2 ^ (ℓ + 13) := by
+theorem sbCost_le {ℓ d K : ℕ} (hℓ : ℓ ≤ 23) (hd : d + 1 ≤ 2 ^ ℓ) :
+    sbCost (ℓ + 1) ℓ d K ≤ 2 ^ 29 + K * 2 ^ (ℓ + 13) := by
   have hL := laneBCost_le hℓ hd
-  have hP : 2 ^ ℓ ≤ 2097152 := (Nat.pow_le_pow_right (by norm_num) hℓ).trans (by norm_num)
-  have hF : (ℓ + 1 - 1) * (1077 + 45 * (ℓ + 1)) ≤ 21 * 2067 := Nat.mul_le_mul (by omega) (by omega)
+  have hP : 2 ^ ℓ ≤ 8388608 := (Nat.pow_le_pow_right (by norm_num) hℓ).trans (by norm_num)
+  have hF : (ℓ + 1 - 1) * (1077 + 45 * (ℓ + 1)) ≤ 23 * 2157 := Nat.mul_le_mul (by omega) (by omega)
   have := Nat.mul_le_mul_left K hL
-  have e : (2 : ℕ) ^ 27 = 134217728 := by norm_num
+  have e : (2 : ℕ) ^ 29 = 536870912 := by norm_num
   unfold sbCost
   rw [e]
   omega

@@ -162,13 +162,13 @@ theorem roundX_semB (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B colB str :
 /-- **Word `w` of every row** to the lane's values (`read6IR`'s layout: row `p` at `wB + occ·p`). -/
 def ldRow (wB occ w B ℓ : ℕ) : XIR := mcpIR (2 ^ ℓ) (wB + w) occ (yA B ℓ)
 
-/-- **`ldRow` is a part within `ldCap`** at every deployed level (`16 + 13·2^ℓ ≤ 2^26` for `ℓ ≤ 21`). -/
-theorem ldRow_part (wB occ w B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldRow wB occ w B ℓ) ldCap where
+/-- **`ldRow` is a part within `ldCap`** at every deployed level (`16 + 13·2^ℓ ≤ 2^27` for `ℓ ≤ 23`). -/
+theorem ldRow_part (wB occ w B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 23) : PartOk (ldRow wB occ w B ℓ) ldCap where
   wf := wf_mcpIR ..
   noLoopT := noLoopT_mcpIR ..
   outs t := outs_mcpIR _ _ _ _ t
   cost t := by
-    have hp : 2 ^ ℓ ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hℓ
+    have hp : 2 ^ ℓ ≤ 2 ^ 23 := Nat.pow_le_pow_right (by norm_num) hℓ
     rw [ldRow, cost_mcpIR _ _ _ _ t (lt_of_le_of_lt hp (by norm_num)), ldCap]
     omega
 
