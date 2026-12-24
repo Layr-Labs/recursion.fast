@@ -48,7 +48,7 @@ theorem final_good (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ
         | none => rw [h1] at hacc; simp at hacc
         | some e₁ =>
           rw [h1, Option.bind_some] at hacc
-          cases hr : (S.atS x).trun L (S.P x) e₁.2 [] [] body [] with
+          cases hr : S.trun L (S.P x) e₁.2 [] [] body [] with
           | none => rw [hr] at hacc; simp at hacc
           | some res =>
             rw [hr] at hacc
@@ -65,8 +65,8 @@ theorem final_good (K : KCert S R) (L : Log) (c : Digest) (π : Proof) (hμ : μ
               rw [List.getElem?_eq_some_iff]; exact ⟨hj₁, by rw [hLj₁, ← he1]⟩
             have hrj : r < j₁ := by
               by_contra hle
-              refine not_tgt_of_not_bad hb (i := j₁) (j := r) (by omega) hgj hgr ?_
-              refine Or.inl ⟨by rw [seedQ_size]; omega, by rw [seedQ_size]; exact hcap, ?_⟩
+              refine not_inWins_of_not_bad hb (i := j₁) (j := r) (by omega) hgj hgr ?_
+              refine ⟨by rw [seedQ_size]; exact hcap, 0, by rw [seedQ_size]; omega, ?_⟩
               unfold win seedQ
               rw [qb_toQ, List.drop_zero, dg_toList_append]
             have hN : S.IsNode L j₁ (S.seedNI x) := IsNode.seed x hrj hgr hgj hcap

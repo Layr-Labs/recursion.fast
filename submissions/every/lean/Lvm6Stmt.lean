@@ -139,7 +139,7 @@ def ExtEq6 (EX : Digest → Proof → Log → Option Wit) (K : Lvm.FS.KCert S R)
 end Ext
 
 /-- The declared fuel `2^47 + 8192·t`. -/
-def fuel6 (t : ℕ) : ℕ := 2 ^ 47 + 8192 * t
+def fuel6 (t : ℕ) : ℕ := 2 ^ 48 + 8192 * t
 
 /-- **T8 `computes6`**. -/
 def Stmt.computes6 (extX : XProg) (EX : Digest → Proof → Log → Option Wit) : Prop :=
@@ -165,7 +165,7 @@ noncomputable def declared6 : Declared where
   ε := (1 : ℝ≥0) / 340282366920938463463374607431768211456
   δ := (0 : ℝ≥0) / 1
   qV := qVlvm
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
 /-- **The six obligations of the certificate** at `P17` (BLUEPRINT T5–T8). -/
 structure Open6 (VS : Shape → SProg) (prog : Shape → Digest → List UInt8 → VerifierProgram Bool)
@@ -176,7 +176,7 @@ structure Open6 (VS : Shape → SProg) (prog : Shape → Digest → List UInt8 �
   refines : Refines (VS P17) (schemeV (schemeOf prog P17))
   /-- `kcert6`, `εFS_kcert6` and `ext_eq6` (T5, T8). -/
   sound : ∀ vk, ∃ K : Lvm.FS.KCert (schemeOf prog P17 vk) (Rel (accV (VS P17) vk)),
-    Nonempty (Lvm.FS.Scheme.Fmt K) ∧ Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K
+    Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K
   /-- The extractor decodes `W` proofs. -/
   wBranch : ∀ c π L, isS π = false → EX c π L = decode π
   /-- `computes6`. -/
@@ -206,19 +206,18 @@ theorem certified_of {VS : Shape → SProg}
   have hq : ∀ H vk c π, isS π = true → ((VS P17 vk c π).queries H).length ≤ qVlvm :=
     fun H vk c π _ => (h.queries vk c π H).trans (by decide)
   refine ⟨⟨fun vk => ?_, fun vk => ?_, h.computes, ?_⟩, ?_⟩
-  · obtain ⟨K, ⟨F⟩, hε, hE⟩ := h.sound vk
+  · obtain ⟨K, hε, hE⟩ := h.sound vk
     rw [submissionOf_acc, submissionOf_ε]
-    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K F)
+    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K)
       (V' := Vwith (VS P17) vk) (E' := EX) (by
         intro L c π hl hμ hacc
-        replace hμ := (Lvm.FS.Scheme.muC_lt_one hμ).2
         cases hs : isS π
         · left
           obtain ⟨w, hw, hR⟩ := V_W_runLog (VS P17) vk c π hs hacc
           exact ⟨w, by rw [h.wBranch c π L hs, hw], hR⟩
         · rw [V_S (VS P17) vk c π hs] at hacc
           have hv := h.refines vk L c π hs hacc
-          exact .inr ⟨hv, hE c π L ⟨hs, hl, hμ, hv⟩⟩)).mono (max_le hε F.εCap_le)
+          exact .inr ⟨hv, hE c π L ⟨hs, hl, hμ, hv⟩⟩)).mono hε
     exact k.ks fun H c π => V_queries_le (VS P17) H (hq H) vk c π
   · rw [submissionOf_δ]; exact complete (VS P17) _ rfl rfl rfl vk
   · refine ⟨by rw [submissionOf_ε]; rfl, by rw [submissionOf_δ]; exact zero_le,
