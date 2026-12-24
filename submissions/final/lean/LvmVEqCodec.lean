@@ -2,10 +2,10 @@
 -- LvmDriver) are the compiled verifier's byte decoders (`Lvm.FS.kOfBytes`, `eOfBytes`, `chalOf`,
 -- `rowOf`, LvmCompileCodec / LvmCompile) through `FK.toBF64`, `FE.toExt3`.
 import LvmDecideBase
-import LvmDriver
-import LvmCompileCodec
+import LvmXLayout
+import LvmLog
 import LvmFieldCorrect
-import LvmVCore
+import LvmKeccakRmfeLit
 
 /-!
 # The executable stream readers are the compiled verifier's byte decoders
