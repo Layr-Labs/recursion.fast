@@ -16,7 +16,7 @@ A node **leaves the frontier** when it continues its group (`Cont`: openings rea
 and its continuation, the query of its own answer, has been asked: its charge has passed to the
 child. **`μ L = 1`** on a bad log, else **`S L = Σ_j term L j`**, the charge of each node.
 
-Under a message format `F` (`Fmt`: the cap offsets of node messages, at most `N ≤ 253` per length),
+Under a message format `F` (`Fmt`: the cap offsets of node messages, at most `N ≤ 205` per length),
 **`μC`** is also `1` on a cap hit (`CapHit`: an answer equal to a digest at a cap offset of an earlier
 message). **`mu_step`** (the `step` law at `max (εFS K) F.εCap`): a fresh query is
 * the continuation of a frontier node: its charge `g` moves to the child, whose average over the
@@ -26,7 +26,7 @@ message). **`mu_step`** (the `step` law at `max (εFS K) F.εCap`): a fresh quer
 * anything else: no change;
 and at most `badCount` answers make the log bad (charge `1`). A 64-byte query starts no charged group
 (a seed opens with a move, `Fmt.start`; a 32-byte message is on an uncharged statement, `Fmt.short`), so
-its bad answers and cap hits, `(3 + N)·2^120`, fit `F.εCap`.
+its bad answers and cap hits, `capCount N = (3 + N)·2^120 + projCount`, fit `F.εCap`.
 -/
 
 namespace Lvm.FS
@@ -66,29 +66,29 @@ noncomputable def μ (K : KCert S R) (L : Log) : ℝ≥0 := if Bad L then 1 else
 noncomputable def εFS (K : KCert S R) : ℝ≥0 := K.ε + K.εB + (badCount : ℝ≥0) / 2 ^ 256
 
 /-- **The message format** of the scheme under a certificate: the cap offsets `offs` by message length
-(at most `N ≤ 253` each) of the commitments node messages append (`CapsOK`), programs that open with a
+(at most `N ≤ 205` each, so that `capCount N ≤ 2^128`, `capCount_le_iff`) of the commitments node messages append (`CapsOK`), programs that open with a
 move, and 32-byte node messages only on statements the certificate never charges. -/
 structure Fmt (K : KCert S R) where
   offs : ℕ → List ℕ
   N : ℕ
   offs_le : ∀ n, (offs n).length ≤ N
-  N_le : N ≤ 253
+  N_le : N ≤ 205
   capsOK : S.CapsOK offs
   start : ∀ x, ¬ ((∃ k, S.P x = .sample k) ∨ ∃ i ps k, S.P x = .query i ps k)
   short : ∀ {x : S.Stmt} {st : PS} {W : CapI → Word} {m : Bytes} {k : E → VerifierProgram Bool}
     {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p → NodeHist st.h →
-    (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) → m.length = 32 →
+    S.Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) → m.length = 32 →
     (∀ h, ¬ (K.cert x).D h) ∧ ∀ h, ¬ K.B x h
 
-/-- The error of a 64-byte query: `(3 + N)·2^120` bad answers or cap hits, no group. -/
+/-- The error of a 64-byte query: `capCount N` bad answers or cap hits, no group. -/
 noncomputable def Fmt.εCap {K : KCert S R} (F : Fmt K) : ℝ≥0 :=
-  (((3 + F.N) * 2 ^ 120 : ℕ) : ℝ≥0) / 2 ^ 256
+  ((capCount F.N : ℕ) : ℝ≥0) / 2 ^ 256
 
 theorem Fmt.εCap_le {K : KCert S R} (F : Fmt K) : F.εCap ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold Fmt.εCap
   rw [div_le_iff₀ (by positivity)]
-  calc (((3 + F.N) * 2 ^ 120 : ℕ) : ℝ≥0) ≤ ((256 * 2 ^ 120 : ℕ) : ℝ≥0) := by
-        exact_mod_cast Nat.mul_le_mul_right _ (by have := F.N_le; omega)
+  calc ((capCount F.N : ℕ) : ℝ≥0) ≤ ((2 ^ 128 : ℕ) : ℝ≥0) := by
+        exact_mod_cast (capCount_le_iff F.N).mpr F.N_le
     _ ≤ _ := by norm_num
 
 open Classical in
@@ -159,7 +159,7 @@ theorem node_inv {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) : Inv (S.P 
   | seed x hr h0 hq hcap => exact ⟨VerifierProgram.Reachable.nil, after_nil _⟩
   | child hI hij hi hq hcap hs ih =>
     rename_i i j I qi ai a msg k hs' hb caps
-    obtain ⟨⟨hr, ha⟩, -⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) ih _ hs
+    obtain ⟨⟨hr, ha⟩, -⟩ := S.steps_inv (S.wellShaped_wordOf L) ih _ hs
     have ha' := after_snoc ha (Ev.sample (S.chal a))
     simp only [VerifierProgram.after] at ha'
     exact ⟨VerifierProgram.Reachable.sample _ hr ha, ha'⟩
@@ -396,7 +396,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
       (∀ a, ¬ Bad (L ++ [(q, a)]) → ¬ CapHit F.offs (L ++ [(q, a)]) →
         term K (L ++ [(q, a)]) L.length ≤ newF a) →
       ∑ a, newF a ≤ 2 ^ 256 * (D + G) →
-      ((if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount : ℕ) : ℝ≥0) / 2 ^ 256 + G ≤
+      ((if q.size = 64 then capCount F.N else badCount : ℕ) : ℝ≥0) / 2 ^ 256 + G ≤
         max (εFS K) F.εCap →
       ∑ a : Digest, μC K F (L ++ [(q, a)]) ≤ (sumT K L + max (εFS K) F.εCap) * 2 ^ 256 by
     by_cases h64 : q.size = 64
@@ -416,7 +416,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
             exact gterm_free K hD₀ hB₀ _
         · rw [term_of_not_node K hn]
       · rw [if_pos h64, add_zero]; exact le_max_right _ _
-    have hG : ((if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount : ℕ) : ℝ≥0) / 2 ^ 256 +
+    have hG : ((if q.size = 64 then capCount F.N else badCount : ℕ) : ℝ≥0) / 2 ^ 256 +
         (K.ε + K.εB) ≤ max (εFS K) F.εCap := by
       rw [if_neg h64]; unfold εFS; rw [add_comm]; exact le_max_left _ _
     -- the cases of the fresh query
@@ -442,7 +442,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
           obtain ⟨hI, ⟨qi, ai, hi, hqeq⟩, hcap, hst⟩ := hC
           by_cases hm : msg = []
           · subst hm
-            obtain ⟨ho, hhb, -⟩ := ((S.atS _).steps_nil_iff _ _ _).mp hst
+            obtain ⟨ho, hhb, -⟩ := (S.steps_nil_iff _ _ _).mp hst
             simp only at ho hhb
             subst hhb
             have hg : gterm K I₀ ≤ D := by
@@ -465,7 +465,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
             refine le_trans (le_of_eq ?_) hg
             unfold gterm
             rw [← escR_opens' _ ho, ← escR_opens' _ ho]
-          · obtain ⟨-, hbd⟩ := (S.atS _).steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
+          · obtain ⟨-, hbd⟩ := S.steps_inv (S.wellShaped_wordOf L) (node_inv hI) _ hst
             obtain ⟨pb, h1, h2, h3, h4⟩ := hbd (by
               simp only [List.length_nil]; exact List.length_pos_of_ne_nil hm)
             simp only at h1 h2 h3 h4
@@ -481,7 +481,7 @@ theorem mu_step (K : KCert S R) (F : Fmt K) (L : Log) (q : ByteArray) (hl : L.le
         rw [term_of_not_node K hn]
   intro newF G h1 h2 h3
   have hbad := badCap_step_frac F.offs_le hbL hcL hq hl
-  set C : ℕ := if q.size = 64 then (3 + F.N) * 2 ^ 120 else badCount with hCdef
+  set C : ℕ := if q.size = 64 then capCount F.N else badCount with hCdef
   have hpt : ∀ a, μC K F (L ++ [(q, a)]) ≤
       (if Bad (L ++ [(q, a)]) ∨ CapHit F.offs (L ++ [(q, a)]) then 1 else 0) + (X + newF a) := by
     intro a
