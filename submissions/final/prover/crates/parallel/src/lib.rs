@@ -57,6 +57,7 @@ thread_local! {
 /// Only a worker that joined the open dispatch dereferences it, and the dispatcher waits for every such worker before returning, so the borrow outlives every call.
 /// Range-based (`f(start, end)`) so a reduction looks up its per-worker accumulator once per claim, not per item.
 struct Job {
+    subfield_domain: bool,
     f: NonNull<dyn Fn(usize, usize) + Sync>,
     n_tasks: usize,
 }
@@ -234,6 +235,7 @@ fn drain(pool: &Pool) {
     let job = unsafe { (*pool.job.get()).as_ref().expect("drain without a published job") };
     // SAFETY: `job.f` borrows a `&dyn Fn` the blocked dispatcher keeps alive.
     let f = unsafe { job.f.as_ref() };
+    let _domain = verifier::subdomain::enter(job.subfield_domain);
     let task_count = job.n_tasks;
     let worker_count = num_threads();
     // Catch a task panic so it cannot unwind across `worker_main` (skipping the
@@ -318,7 +320,7 @@ pub fn for_each_chunk<F: Fn(usize, usize) + Sync>(n_tasks: usize, f: F) {
 
     // SAFETY: sole writer: the dispatch lock excludes other dispatchers, `entry` is closed since the
     // previous dispatch, and every worker that joined that one has exited.
-    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks }) };
+    unsafe { *pool.job.get() = Some(Job { f: f_erased, n_tasks, subfield_domain: verifier::subdomain::active() }) };
     pool.counter.store(0, Ordering::Relaxed);
     pool.exited.store(0, Ordering::Relaxed);
     // Open the dispatch: Release publishes the three writes above to every worker that joins.
@@ -705,6 +707,34 @@ where
         for i in start..end {
             fold(state, acc, i);
         }
+    });
+    slots
+        .into_iter()
+        .filter_map(|s| s.0)
+        .map(|(_, acc)| acc)
+        .fold(init_acc(), &combine)
+}
+
+/// Like [`map_reduce_with_state`], passing each worker's claimed `[start, end)` range at once so the caller can
+/// amortize per-range setup/teardown (such as one streaming-store `sfence`) across the whole claimed range.
+pub fn map_reduce_chunks_with_state<S, A, IS, IA, F, C>(
+    n_tasks: usize,
+    init_state: IS,
+    init_acc: IA,
+    fold_chunk: F,
+    combine: C,
+) -> A
+where
+    S: Send,
+    A: Send,
+    IS: Fn() -> S + Sync,
+    IA: Fn() -> A + Sync,
+    F: Fn(&mut S, &mut A, usize, usize) + Sync,
+    C: Fn(A, A) -> A,
+{
+    let slots = drain_into_slots(n_tasks, |slot, start, end| {
+        let (state, acc) = slot.get_or_insert_with(|| (init_state(), init_acc()));
+        fold_chunk(state, acc, start, end);
     });
     slots
         .into_iter()
