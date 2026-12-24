@@ -111,6 +111,9 @@ mod basis;
 pub mod batch_bench;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
 mod clmul;
+pub mod darboux;
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "pclmulqdq"))]
+mod cycle;
 pub mod kernels;
 mod open;
 mod power;
@@ -134,6 +137,8 @@ pub mod witness;
 pub mod big;
 // lvm6 (PATCHES.md, R2): the tree batch of FORMAT6 §6.2, its two ends around the unchanged layers.
 pub mod tree;
+pub mod unpacked;
+pub mod four_checkpoint;
 
 #[cfg(test)]
 mod tests;
@@ -230,6 +235,37 @@ impl Witness {
         let outputs =
             (shape.segments() > 1).then(|| open::open_outputs(ps, shape, instance, &first, committed_value, folded));
         let inputs = open::open_inputs(ps, self, committed, &claim);
-        Openings { outputs, inputs }
+        Openings { outputs, inputs, input_end: None }
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction (`D = 3, S = 8`).
+    pub fn prove_unpacked(&self, ps: &mut ProverState, committed: &[F64], output: &OutputClaim) -> (Openings, Vec<F128>) {
+        unpacked::prove_unpacked(self, ps, committed, output)
+    }
+
+    /// Unpacked (`packBits = 0`, no RMFE) GKR reduction with an explicit runtime [`unpacked::UnpackedMode`].
+    pub fn prove_unpacked_with(
+        &self,
+        ps: &mut ProverState,
+        committed: &[F64],
+        output: &OutputClaim,
+        mode: unpacked::UnpackedMode,
+    ) -> (Openings, Vec<F128>) {
+        let (openings, lanes, _) = unpacked::prove_unpacked_with(self, ps, committed, output, mode, None);
+        (openings, lanes)
+    }
+
+    /// RF7: [`Self::prove_unpacked_with`] at shape B with `rider`'s two sumchecks riding the rounds of layers 1 and 2
+    /// and the slot rounds ([`unpacked::RideOut`]: what the verifier derives for the rider's end).
+    pub fn prove_unpacked_ride(
+        &self,
+        ps: &mut ProverState,
+        committed: &[F64],
+        output: &OutputClaim,
+        mode: unpacked::UnpackedMode,
+        rider: &mut dyn fiat_shamir::Rider<F128>,
+    ) -> (Openings, Vec<F128>, unpacked::RideOut) {
+        let (openings, lanes, ride) = unpacked::prove_unpacked_with(self, ps, committed, output, mode, Some(rider));
+        (openings, lanes, ride.expect("a ride's end"))
     }
 }
