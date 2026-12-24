@@ -10,7 +10,7 @@ import Lvm6QCRing6
   whose events match the slots gives an `afterV` return (`afterV_of_runs` for `OEv`).
 * **The `J₀` bound**: the stacked claims of the tree (`toS`, 13), the sponge (`spS`, 30) and the typed
   phases (`claimsOnStack ∘ typedClaimsE`, 4 + the mini-bus's 3) with claim 0 are 51, and with the two
-  slice sets 53 ≤ `J₀ = 1024` (`J0_P`, `stacked_len`, `typed_len`). No value enters.
+  slice sets 53 ≤ `J₀ = 64` (`J0_P`, `stacked_len`, `typed_len`). No value enters.
 * **The ring phase**: `ringPhase_runs` is CC-5′ at `P17` at a memory, for every `sl`, `st` at once
   (inside one `HsA`); `ring_afterV` turns it into `afterV (ringPhase6 P17 sl st) vr = ret cl` with
   `RingPhRep` (the claim is `claimOf6` at the cells' maps and `λ₀`, the value cell holds its value);
@@ -40,33 +40,27 @@ theorem afterV_of_runsO {β : Type} {M : Mem} {lay : List QC.OEv} {p : VerifierP
 
 /-! ## The `J₀` bound -/
 
-theorem treeCols_length (κ : ℕ) (h : Digest) (out : K.TreeOut) : (K.treeCols κ h out).length = 13 := by
+theorem treeCols_length (κ : ℕ) (h : Digest) (out : K.TreeOut) : (K.treeCols κ h out).length = 12 := by
   simp [K.treeCols]
 
 /-- The sponge phase's stacked claims: claims 16–45. -/
 theorem spS_claims_length (os : K.SpOut) (lk : SP.LinkOut) : (SP.spS os lk).claims.length = 30 := by
   simp [SP.spS]
 
-/-- The typed phases' stacked claims: the two `C_rec` claims, the two region claims and the mini-bus's
-claims (three for `mbClaimsG`). -/
-theorem typed_len (Ti : Lvm6.Ty.TInst6) (ry rv rr : List E2) (vR : E2) (cl : List Lvm6.Mb.ClaimE) :
-    (Lvm6.Ty.claimsOnStack (Lvm6.Ty.typedClaimsE Ti ry rv rr vR cl)).length = 4 + cl.length := by
+/-- The typed phases' stacked claims: the two `C_rec` region claims and the two `C_main` region claims. -/
+theorem typed_len (Ti : Lvm6.Ty.TInst6) (ry rv : List E2) :
+    (Lvm6.Ty.claimsOnStack (Lvm6.Ty.typedClaimsE Ti ry rv)).length = 4 := by
   simp [Lvm6.Ty.claimsOnStack, Lvm6.Ty.typedClaimsE]
-  omega
-
-theorem mbClaims_len (nu : ℕ) (tabs : List Lvm.M3.Tab) (b : Lvm6.Mb.LBusG) :
-    ((Lvm6.Mb.mbClaimsG nu tabs b).map (·.onStack)).length = 3 := by
-  simp [Lvm6.Mb.mbClaimsG]
 
 theorem stacked_len (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut)
-    (ty : List StackClaim6) : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).length = 44 + ty.length := by
-  have e1 : (K.toS 18 h ot).claims.length = 13 := by
+    (ty : List StackClaim6) : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).length = 43 + ty.length := by
+  have e1 : (K.toS 18 h ot).claims.length = 12 := by
     simp only [K.toS, List.length_map]
     exact treeCols_length 18 h ot
   simp only [stackedOf, List.length_cons, List.length_append, e1, spS_claims_length]
   omega
 
-theorem J0_eq : P17.J₀ = 1024 := rfl
+theorem J0_eq : P17.J₀ = 64 := rfl
 
 /-- **The `J₀` bound at `P17`** for the represented outputs (any typed list of at most 7 claims). -/
 theorem J0_P (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut)
@@ -79,16 +73,16 @@ theorem J0_P (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk
 /-! ## The ring phase -/
 
 /-- §6.5's static conditions at `P17` from the slice points' lengths. -/
-theorem ringOK_P {sl : List SliceClaim} (h2 : sl.length = 2) (hpt : ∀ c ∈ sl, c.pt.length = 24) :
+theorem ringOK_P {sl : List SliceClaim} (h2 : sl.length = 2) (hpt : ∀ c ∈ sl, c.pt.length = 22) :
     ringOK P17 sl :=
   ⟨by decide, by decide, hpt, h2⟩
 
 /-- **CC-5′ at `P17` at a memory**: where the ring gadget's rows and assertions hold, it re-executes
 `ringPhase6 P17 sl st` for every `sl`, `st` meeting `ringOK` and the claim bound. -/
 theorem ringPhase_runs {c : Ctx} {M : Mem} (svT svS vs : List C2) (a : ℕ) (gate : Cell) (hg : gate.val M = 1) :
-    HsA c M (QC.ringPhaseGen 17 svT svS vs a gate) fun o ↦ ∀ (sl : List SliceClaim) (st : List StackClaim6),
+    HsA c M (QC.ringPhaseGen P17.gRing svT svS vs a gate) fun o ↦ ∀ (sl : List SliceClaim) (st : List StackClaim6),
       ringOK P17 sl → st.length + 2 ≤ P17.J₀ →
-      QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+      QC.RunsO M (QC.layRing6 P17.gRing a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out := by
   intro p hh ha sl st hok hJ
@@ -97,11 +91,11 @@ theorem ringPhase_runs {c : Ctx} {M : Mem} (svT svS vs : List C2) (a : ℕ) (gat
 /-- **The ring phase returns on V1's values** (`RunsO → afterV` for CC-5′). -/
 theorem ring_afterV {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ} {sl : List SliceClaim}
     {st : List StackClaim6}
-    (hR : QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+    (hR : QC.RunsO M (QC.layRing6 P17.gRing a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out)
-    (hp : QC.PowLayO M (QC.layRing6 17 a)) {vr : List V.Val} (hn : NoRows vr)
-    (he : QC.OEvMatch M (QC.layRing6 17 a) (vr.map toEv))
+    (hp : QC.PowLayO M (QC.layRing6 P17.gRing a)) {vr : List V.Val} (hn : NoRows vr)
+    (he : QC.OEvMatch M (QC.layRing6 P17.gRing a) (vr.map toEv))
     (h1 : sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)])
     (h2 : st.map (·.2) = vs.map (ev2 M)) :
     ∃ cl, afterV (ringPhase6 P17 sl st) vr = some (.ret cl) ∧ QC.RingPhRep sl st M o cl := by
@@ -114,13 +108,13 @@ grinds and events, the outputs' slice points of 24 coordinates, and the cells ho
 the stacked claims' values. -/
 theorem tail_ring {M : Mem} {o : QC.RingPhC} {svT svS vs : List C2} {a : ℕ}
     (hR : ∀ (sl : List SliceClaim) (st : List StackClaim6), ringOK P17 sl → st.length + 2 ≤ P17.J₀ →
-      QC.RunsO M (QC.layRing6 17 a) (ringPhase6 P17 sl st) fun out ↦
+      QC.RunsO M (QC.layRing6 P17.gRing a) (ringPhase6 P17 sl st) fun out ↦
         sl.map (fun c ↦ List.ofFn c.s) = [svT.map (ev2 M), svS.map (ev2 M)] →
           st.map (·.2) = vs.map (ev2 M) → QC.RingPhRep sl st M o out)
-    (hp : QC.PowLayO M (QC.layRing6 17 a)) {vr : List V.Val} (hn : NoRows vr)
-    (he : QC.OEvMatch M (QC.layRing6 17 a) (vr.map toEv))
+    (hp : QC.PowLayO M (QC.layRing6 P17.gRing a)) {vr : List V.Val} (hn : NoRows vr)
+    (he : QC.OEvMatch M (QC.layRing6 P17.gRing a) (vr.map toEv))
     (c0 : StackClaim6) (h : Digest) (ot : K.TreeOut) (os : K.SpOut) (lk : SP.LinkOut) (ty : List StackClaim6)
-    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 6) (hps : os.2.2.2.pt.length = 13 + 6)
+    (hty : ty.length ≤ 7) (hpt : ot.en.pt.length = 18 + 4) (hps : os.2.2.2.pt.length = 12 + 8)
     (h1 : [List.ofFn (K.toS 18 h ot).slices.s, List.ofFn (SP.spS os lk).slices.s] =
       [svT.map (ev2 M), svS.map (ev2 M)])
     (h2 : (stackedOf c0 (K.toS 18 h ot) (SP.spS os lk) ty).map (·.2) = vs.map (ev2 M)) :
