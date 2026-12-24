@@ -11,6 +11,7 @@
 //!
 //! Lean (normative arithmetic): `Lvm6.Ty.typedProgE` (`lvm6-wip/lean/Lvm6TyProg.lean`).
 
+pub mod accsum;
 pub mod circuit;
 pub mod prove;
 pub mod qbin;
