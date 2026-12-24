@@ -783,12 +783,12 @@ theorem allBelow_ldF (tb B ℓ : ℕ) : AllBelow 248 (ldF tb B ℓ) := by
   · simp +decide [mcpLoop, mcpBody, AllBelow, Prim.dst, ySr, yDs, yV, yC, yN, cTmp]
 
 /-- **The loader is a part within `ldCap`** (`ℓ ≤ 21`). -/
-theorem ldF_part (tb B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldF tb B ℓ) ldCap where
+theorem ldF_part (tb B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 24) : PartOk (ldF tb B ℓ) ldCap where
   wf := wf_ldF ..
   noLoopT := noLoopT_ldF ..
   outs t := outs_ldF _ _ _ t
   cost t := by
-    have hp : 2 ^ ℓ ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hℓ
+    have hp : 2 ^ ℓ ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) hℓ
     rw [cost_ldF _ _ _ t (lt_of_le_of_lt hp (by norm_num)), ldCap]
     omega
 
