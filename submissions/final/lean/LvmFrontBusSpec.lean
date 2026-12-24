@@ -7,11 +7,11 @@
   oracle protocol's sumcheck components.
 -/
 import LvmSpecRulesLeaves
-import LvmFrontCommitDoom
+import PackedBundle0102
 import LvmSumcheckRound
 import LvmSpineInstance
 import LvmVCore
-import LvmProtoField
+import PackedBundle0041
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Set.Card
 import Mathlib.Basic.ENNReal.Inv

@@ -1,7 +1,7 @@
 -- New for lvm2 σ_LEAF (SLF-C, stage S2GS, lead decision D2 variant A): the node's own leaf signature walk. DEV (G0):
 -- the gadget and its `BITS` classes; the soundness lemma comes after G0.
-import LvmSigBits
-import LvmQSigLeafPerm
+import PackedBundle0151Part2
+import PackedBundle0010
 
 /-!
 # `Q_sig` at S2GS: no `σ_leaf'` check, and a second WOTS walk (the node's own `σ_leaf`)
