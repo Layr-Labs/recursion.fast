@@ -8,3 +8,6 @@ description = "Fixed-size heterogeneous thread pool for flat data-parallel kerne
 
 [lints]
 workspace = true
+
+[dependencies.verifier]
+workspace = true
