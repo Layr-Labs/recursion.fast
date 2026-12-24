@@ -2,10 +2,10 @@
 -- objects `lbusTableSpec` is stated at): the tables, the layout, the bus result (`busFinalV`, the
 -- `E` transcription of the executable `LvmDecideM3Real.busFinalR`, list for list), the global column
 -- numbering, and the fixed-column check (`tableCheckVB`, the program's version of `tableCheckR`).
-import LvmLoopTable
+import PackedBundle0063Part2
 import LvmBus
 import LvmGrandProductSecurity
-import LvmCpMultilinear
+import LvmCpAmbientStacking
 import LvmCpWeightedCube
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.Degrees
@@ -15,15 +15,15 @@ import Mathlib.Algebra.Polynomial.BigOperators
 import LvmFrontBusGkr
 import LvmSumcheckRound
 import Mathlib.LinearAlgebra.Lagrange
-import LvmSpineErrors
-import LvmSpineSeams
-import LvmCpPowerBatching
+import PackedBundle0095Part1
+
+import PackedBundle0059
 import Mathlib.Algebra.BigOperators.Fin
 import LvmFrontBusSpec
-import LvmBTableClaims
-import LvmClaims
-import LvmFrontCommitDoom
-import LvmM3Inst
+import PackedBundle0048Part1
+import PackedBundle0059Part1
+import PackedBundle0102
+
 
 -- (GOLF2: 34 declarations that `certified` does not use moved verbatim to `LvmM3MidOff`, outside its import closure.)
 

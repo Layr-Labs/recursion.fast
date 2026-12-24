@@ -11,8 +11,8 @@
 -/
 
 
-import Lvm6AffCore
-import Lvm6AffParams
+import PackedBundle0054
+
 import Mathlib.Algebra.MvPolynomial.Basic
 
 /-!

@@ -1,7 +1,7 @@
 -- New for H6 (L2, shape B): the accepting replay read against shape B's chain (`msgsB`): the twins of `Lvm6XChainRun`'s
 -- invariant `RS`, `Lvm6XFront6Run`'s `EvSrc`, `ChainHist`, `trun_front`, with `msgs6 sh` replaced by `msgsB` (B's schedule
 -- `sched6B P17B` is not any shape's `sched6`). Proofs verbatim.
-import Lvm6XBFront
+import PackedBundle0250
 
 /-!
 # The replay against shape B's chain

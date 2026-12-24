@@ -2,9 +2,9 @@
 -- (`LvmM3Inst`), and the bus hypotheses of WP-10's `loopir_sound` (`LvmLoopSound.lean:348`) from
 -- `M3Holds` through `mem_lookup` (`LvmBusIMem`).
 -- (DIET: `constraints_fixIn`, used nowhere, moved verbatim to `lean-s1-parked/LvmM3LoopOff.lean`.)
-import LvmLoopSound
-import LvmM3LoopTab
-import LvmM3Inst
+import LvmSelfEval
+import PackedBundle0090Part1
+import PackedBundle0095Part1
 
 -- (GOLF2: 38 declarations that `certified` does not use moved verbatim to `LvmMPCertOff`, outside its import closure.)
 
