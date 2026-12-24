@@ -146,6 +146,22 @@ theorem rcAt_mem {step seg : ℕ} (hs : step < 12) (hg : seg < 2) : rcAt step se
   rw [List.getD_eq_getElem _ _ (by rw [hlen]; omega)]
   exact List.getElem_mem _
 
+/-- The round constant of segment `seg` at layer `step` (`D = 3, S = 8`: 3 layers a segment). -/
+def rcAtB (step seg : ℕ) : UInt64 := Lvm.keccakRC.getD (3 * (seg + 1) - step - 1) 0
+
+theorem rcAtB_mem {step seg : ℕ} (hs : step < 3) (hg : seg < 8) : rcAtB step seg ∈ Lvm.keccakRC := by
+  have hlen : Lvm.keccakRC.length = 24 := rfl
+  unfold rcAtB
+  rw [List.getD_eq_getElem _ _ (by rw [hlen]; omega)]
+  exact List.getElem_mem _
+
+/-- **The multi-segment iota correction (`D = 3, S = 8`)**: the 8 segments' round constants,
+weighted by `eqKernelF (cl.point.drop P)`. -/
+theorem iotaSB_eq (P step : ℕ) (cl : KClaim F) :
+    Lvm6.KB.iotaSB P step cl =
+      sumF ((List.range 8).map fun seg ↦
+        (eqKernelF (cl.point.drop P)).getD seg 0 * iotaFG (rcAtB step seg) cl.weights) := rfl
+
 /-- **The iota correction at `Shape.v1`**: the two segments' round constants, weighted by the
 segment coordinate `r = point[κ − 4]`. -/
 theorem iotaSF_two (κ step : ℕ) (cl : KClaim F) (hκ : 5 ≤ κ) (hpt : cl.point.length = κ - 3) :
@@ -167,6 +183,19 @@ theorem iotaSF_two (κ step : ℕ) (cl : KClaim F) (hκ : 5 ≤ κ) (hpt : cl.po
         iotaFG (Lvm.keccakRC.getD (12 * (segment + 1) - step - 1) 0) cl.weights) = _
   rw [hd, sumF_map_range, Finset.sum_range_succ, Finset.sum_range_one]
   simp only [e0, e1, rcAt]
+
+/-- The round constant at layer `step` (zero-midstate `D = 24, S = 1`: round `23 - step`). -/
+def rcAtT (step : ℕ) : UInt64 := Lvm.keccakRC.getD (23 - step) 0
+
+theorem rcAtT_mem {step : ℕ} (hs : step < 24) : rcAtT step ∈ Lvm.keccakRC := by
+  have hlen : Lvm.keccakRC.length = 24 := rfl
+  unfold rcAtT
+  rw [List.getD_eq_getElem _ _ (by rw [hlen]; omega)]
+  exact List.getElem_mem _
+
+/-- **The iota correction for zero-midstate `D = 24, S = 1`**. -/
+theorem iotaST_eq (step : ℕ) (cl : KClaim F) :
+    Lvm6.K.iotaST step cl = iotaFG (rcAtT step) cl.weights := rfl
 
 theorem iotaPos_lt64 {i : ℕ} (hi : i < 7) : iotaPos i < 64 := iotaPos_ltG hi
 
