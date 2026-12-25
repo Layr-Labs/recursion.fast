@@ -215,6 +215,10 @@ structure Shape where
   qS : ℕ
   /-- The proof's length in bytes. -/
   piLen : ℕ
+  /-- Whether §6.3 uses multi-segment (`D = 3, S = 8`) sponge GKR. -/
+  spMulti : Bool := false
+  /-- Whether §6.2 uses zero-midstate `16:1` packed RMFE (`D = 24, S = 1`, `Shape.tape`) tree GKR. -/
+  treeTape : Bool := false
 
 /-- `n` copies of a list of items. -/
 def rep (n : ℕ) (l : List Item) : List Item := (List.replicate n l).flatten
@@ -257,15 +261,44 @@ def keccakCore (κ : ℕ) (top : Bool) : List Item :=
   [.G sh.gr.seg, .D 5, .E 1] ++ rep sh.layers (sh.layer κ) ++ rep 6 (rnd 2 sh.gr.outR) ++
     [.E 1] ++ rep (if top then 11 else 10) (rnd 2 sh.gr.inR) ++ [.E 64]
 
+/-- One multi-segment Keccak layer (S4: `D = 6, S = 4`, zero-RMFE): `κ + 2` eq-mode rounds (row + 2 seg bits). -/
+def spLayerMulti (κ : ℕ) : List Item :=
+  rep (κ + 2) (rnd 2 sh.gr.eqR) ++ rep sh.posRounds (rnd 3 sh.gr.posR) ++ [.E 3, .G sh.gr.beta]
+
+/-- The multi-segment Keccak reduction core (S4: `D = 6, S = 4`, zero-RMFE: six layers, 8 output rounds, 8 input
+rounds; the segment and lane point `r_seg ∈ E^2, r_lane ∈ E^5` is `G 4, D 6`). -/
+def spongeCoreMulti (κ : ℕ) : List Item :=
+  [.G 4, .D 6, .E 1] ++ rep 6 (sh.spLayerMulti κ) ++ rep 8 (rnd 2 sh.gr.outR) ++
+    [.E 1] ++ rep 8 (rnd 2 sh.gr.inR) ++ [.E 64]
+
+/-- One zero-midstate `16:1` packed RMFE tree Keccak layer (`D = 24, S = 1`, `Shape.tape`,
+`packBits = 4`): product (`E 47`), `s` (`G 6`), `κ − 4` eq-mode rounds (high row bits only),
+plain position rounds, `t₀ t₁ t₂`, `β`. -/
+def layerTape (κ : ℕ) : List Item :=
+  [.E sh.prodLen, .G sh.gr.layer] ++ rep (κ - 4) (rnd 2 sh.gr.eqR) ++
+    rep sh.posRounds (rnd 3 sh.gr.posR) ++ [.E 3, .G sh.gr.beta]
+
+/-- The zero-midstate `16:1` packed RMFE Keccak reduction of a batch of `2^κ` rows (`D = 24, S = 1`,
+no middle state): lane point (`G(3) D(4)`), 24 layers, input opening (`4` low row bits + top row
+bit if `top` + `3` input-slot bits for slots `0..7`; then 64 slices). -/
+def keccakCoreTape (κ : ℕ) (top : Bool) : List Item :=
+  [.G sh.gr.seg, .D 4] ++ rep sh.layers (sh.layerTape κ) ++
+    rep (if top then 8 else 7) (rnd 2 sh.gr.inR) ++ [.E 64]
+
+/-- The Keccak reduction core used by §6.3 (12-layer or 3-layer multi-segment). -/
+def spongeCore : List Item :=
+  if sh.spMulti then sh.spongeCoreMulti sh.κs else sh.keccakCore sh.κs false
+
 /-- §6.1: the stack's cap, a bind, its OOD point `z₀ ∈ E^M`, the value `y₀`. -/
 def commitPart : List Item := [.cap 0, .B, .G (sh.lvl 0).gOod, .D (sh.M - 1), .E 1]
 
 /-- §6.2 rows 1–5, then the reduction: `δ`, `ρ ∈ E^logN`, `D⁰ D¹`, `u`, `o₄ … o₂₄`. -/
 def treePart : List Item :=
-  [.K 4, .G sh.gr.rho, .D (sh.logN - 1), .E 8, .G sh.gr.u, .E 21] ++ sh.keccakCore sh.κ true
+  [.K 4, .G sh.gr.rho, .D (sh.logN - 1), .E 8, .G sh.gr.u, .E 21] ++
+    if sh.treeTape then sh.keccakCoreTape sh.κ true else sh.keccakCore sh.κ true
 
 /-- §6.3: caller (§T), the reduction core, link (§T). -/
-def spongePart : List Item := sh.subT.spCaller ++ sh.keccakCore sh.κs false ++ sh.subT.spLink
+def spongePart : List Item := sh.subT.spCaller ++ sh.spongeCore ++ sh.subT.spLink
 
 /-- §6.5: a bind, then one group: the two ring maps and `λ₀`. -/
 def ringPart : List Item := [.B, .G sh.gRing, .D 32]
@@ -277,10 +310,10 @@ the tail rounds. -/
 def levelPart (i : ℕ) : List Item :=
   rep (sh.lvl i).fold [.E 4, .G (sh.lvl i).gFold, .D 1] ++
     if i + 1 < sh.levels.length then
-      [.E (sh.lvl i).fold, .cap (i + 1), .B, .G (sh.lvl (i + 1)).gOod, .D (sh.nu (i + 1) - 1), .E 1,
+      [.E (sh.lvl i).fold, .B, .cap (i + 1), .B, .G (sh.lvl (i + 1)).gOod, .D (sh.nu (i + 1) - 1), .E 1,
         .pos i (sh.lvl i).gQuery, .D 1, .open i]
     else
-      [.E sh.finalLen, .pos i (sh.lvl i).gQuery, .open i] ++
+      [.E sh.finalLen, .B, .pos i (sh.lvl i).gQuery, .open i] ++
         rep sh.tail (rnd 2 sh.gr.tail)
 
 /-- §6.6, all levels. -/
@@ -322,7 +355,8 @@ variables, the final polynomial is `2^tail + ℓ_last` scalars, and the levels' 
 `(ht, row width)` find their level (V1's `levsOK`: the scheme's caps and occupied words are keyed by
 them; `T15` repeats a height). -/
 def shapeOK (sh : Shape) : Bool :=
-  decide (sh.lanes ≤ 64) && !sh.levels.isEmpty && decide ((sh.lvl 0).fold = 6) &&
+  !sh.levels.isEmpty && decide ((sh.lvl 0).fold = 5 ∨ (sh.lvl 0).fold = 6) &&
+    decide (sh.lanes ≤ 2 ^ (sh.lvl 0).fold) &&
     decide ((sh.lvl 0).leafB = 8 * sh.lanes) &&
     (sh.levels.drop 1).all (fun lv => decide (lv.leafB = 16 * 2 ^ lv.fold)) &&
     sh.levels.all (fun lv => decide (lv.lv ≤ lv.ht) && decide (lv.ht ≤ 128) && decide (0 < lv.ht)) &&
@@ -330,10 +364,11 @@ def shapeOK (sh : Shape) : Bool :=
     decide (sh.finalLen = 2 ^ sh.tail + (sh.lvl (sh.levels.length - 1)).fold) &&
     V.levsOK sh.levs
 
-/-- **The Keccak batches fit the stack**: `κ = logN + 1`, `M = κ + 6`, `4 ≤ κs ≤ κ`. -/
+/-- **The Keccak batches fit the stack**: `κ = logN + 1`, `M = κ + 4` (zero-midstate `M = 22`) or
+`M = κ + 6` (legacy 2-segment), `4 ≤ κs ≤ κ`. -/
 def stackOK (sh : Shape) : Bool :=
-  decide (sh.κ = sh.logN + 1) && decide (sh.M = sh.κ + 6) && decide (4 ≤ sh.κs) &&
-    decide (sh.κs ≤ sh.κ)
+  decide (sh.κ = sh.logN + 1) && decide (sh.M = sh.κ + (if sh.treeTape then 4 else 6)) &&
+    decide (4 ≤ sh.κs) && decide (sh.κs ≤ sh.κ)
 
 /-! ## The shapes -/
 
@@ -385,22 +420,22 @@ def T15 : Shape where
   logN := 18
   κ := 19
   κs := 13
-  M := 15
+  M := 17
   lanes := 46
   phiVars := 44
   layers := 12
   prodLen := 47
   posRounds := 11
-  levels := [⟨11, 3, 368, 13, 6, 8, 9, 10⟩, ⟨11, 2, 128, 7, 3, 8, 9, 10⟩, ⟨10, 2, 128, 14, 3, 8, 9, 10⟩]
-  finalLen := 11
+  levels := [⟨11, 3, 368, 13, 6, 8, 9, 10⟩, ⟨11, 2, 256, 7, 4, 8, 9, 10⟩, ⟨10, 2, 256, 14, 4, 8, 9, 10⟩]
+  finalLen := 12
   tail := 3
   gRing := 9
   J₀ := 1024
   L₀ := 111
   gr := { grinds18 with tail := 8 }
   subT := ⟨[], [], [], []⟩
-  qS := 1104
-  piLen := 69968
+  qS := 1116
+  piLen := 72832
 
 /-! ## The header parser -/
 

@@ -43,7 +43,8 @@ def ccLanesB : Bool :=
     (List.range (jF + 1)).all (fun j ↦ aO j == Dep.inpD.aL j)
 
 /-- The one kernel evaluation. -/
-theorem ccLanesB_true : ccLanesB = true := by decide +kernel
+theorem ccLanesB_true : ccLanesB = true := by
+  decide +kernel
 
 theorem ccLanesB_spec : CCLanes Dep.inpD ∧ ∀ j < jF + 1, aO j = Dep.inpD.aL j := by
   have h := ccLanesB_true
