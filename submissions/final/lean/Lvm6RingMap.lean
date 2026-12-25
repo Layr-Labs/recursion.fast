@@ -2,8 +2,8 @@
 -- `RingMap.lean` and `RingVerifier.lean`, at season 1's `E2 = Quad K g` (`LvmFieldE2`) instead of leanVM's
 -- CompPoly `E`; the `K` facts and the kernel check `g_frob_ne` follow season 1's 4.34.1 port (`LvmRingFidelity`).
 import Lvm6RingFrob
-import LvmFieldE2Correct
-import LvmE2VBaseLemmas
+import LvmE2QFieldCorrect
+import PackedBundle0144Part1
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 
