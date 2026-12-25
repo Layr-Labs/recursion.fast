@@ -3,8 +3,8 @@
 -- `lookup_sound`) for lvm (WP-9): namespaces `LeanVM.Parameters` / `LeanVM.Arithmetization`
 -- (WP-2's port), non-`module` file; new here: the transfer of the order to `Lvm.FK.x`
 -- (`orderOf_FKx`, `FKx_pow_inj`).
-import LvmFieldFacts
-import LvmFieldKCorrect
+import LvmKeccakRmfeLit
+import LvmBits
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.List.Perm.Basic

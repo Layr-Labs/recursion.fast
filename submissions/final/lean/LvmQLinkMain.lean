@@ -1,10 +1,10 @@
 -- New for lvm (WP-11b-QL): Q_link end to end — its static checks as one Boolean, replay from Q_link's
 -- rows, the bridge to WP-8's sponge hypotheses, and the instances at P20 and P8.
-import LvmQLinkSigma
-import LvmQBuildWf
-import LvmReplay
-import LvmSpongeTable
-import LvmPlanP20
+import PackedBundle0135
+import LvmSelfEval
+import PackedBundle0121
+import PackedBundle0132
+import PackedBundle0127
 
 -- (GOLF2: 13 declarations that `certified` does not use moved verbatim to `LvmE2QNodeFOff`, outside its import closure.)
 
