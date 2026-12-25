@@ -5,18 +5,18 @@
   The algebra of the program's ring switching on `q_keccak`: its staged map, its weight and its
   target, and the pairing of its claim with a stack, given where the layout places `q_keccak`.
 -/
-import LvmKeccakCandidate
-import LvmLayoutStack
+import PackedBundle0124Part1
+import PackedBundle0095Part2
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.CharP.Reduced
 import Mathlib.Algebra.Field.Basic
 import Mathlib.Data.Fintype.Card
 import LvmEqLemmas
-import LvmPolyLE
-import LvmVCore
-import LvmFieldFacts
-import LvmProtoField
-import LvmFieldKCorrect
+import PackedBundle0048Part1
+import LvmKeccakRmfeLit
+
+import PackedBundle0041
+import LvmBits
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 
