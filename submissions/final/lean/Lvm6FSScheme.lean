@@ -45,10 +45,10 @@ theorem seed_length (a₀ : Digest) {x : List UInt8} (hx : x.length = hdrLen sh)
 /-- **`P17`'s commitments** (§5; PORT17 C1; H7: at P17S (C4″), keys `(18, 32)` shared by levels 1 and 2): cap level,
 leaf bytes `8 · min(occ, w)`, siblings `ht − lv`. -/
 theorem leaf_P17 :
-    [(20, 64), (18, 32), (15, 32), (12, 32)].map (fun p : ℕ × ℕ ↦
+    [(20, 64), (16, 64), (15, 32), (13, 32)].map (fun p : ℕ × ℕ ↦
         (V.capOfL P17.levs p.1 p.2, 8 * min (V.occL P17.levs p.1 p.2) p.2,
           p.1 - V.capOfL P17.levs p.1 p.2)) =
-      [(7, 368, 13), (6, 256, 12), (6, 256, 9), (6, 256, 6)] := by decide +kernel
+      [(7, 368, 13), (6, 512, 10), (6, 256, 9), (5, 256, 8)] := by decide +kernel
 
 /-! ## No language-level grind -/
 
