@@ -2,6 +2,7 @@
 -- the rows, the glue's column factors) on MUL's `m2B`. Each twin is its original with the hot products as `m2B`.
 import Lvm6VM2K
 import Lvm6VS1Wh
+import Lvm6VWhirTerminal
 import Lvm6VS1Mb
 
 /-!
@@ -29,21 +30,24 @@ open Lvm6.Ring
 
 /-! ## The ring claims -/
 
+private theorem sq_mul (v : FE2) : FE2.sq v = v * v :=
+  FE2.toE2_injective (by rw [FE2.toE2_sq, FE2.fe2_mul_eq])
+
 /-- `frobenius8` on `m2B`. -/
 def frobenius8B (value : FE2) (p : ℕ) : FE2 :=
-  (List.range (ringMapWidth * p)).foldl (fun v _ ↦ m2B v v) value
+  (List.range (ringMapWidth * p)).foldl (fun v _ ↦ FE2.sq v) value
 
 theorem frobenius8B_eq : frobenius8B = frobenius8 := by
   funext value p
-  simp only [frobenius8B, frobenius8, m2B_mul]
+  simp only [frobenius8B, frobenius8, sq_mul]
 
 /-- `ringPsi` on `m2B`. -/
 def ringPsiB (value : FE2) (g : List FE2) : FE2 :=
-  (g.foldl (fun (acc : FE2 × FE2) gb ↦ (acc.1 + m2B gb acc.2, m2B acc.2 acc.2)) (0, value)).1
+  (g.foldl (fun (acc : FE2 × FE2) gb ↦ (acc.1 + m2B gb acc.2, FE2.sq acc.2)) (0, value)).1
 
 theorem ringPsiB_eq : ringPsiB = ringPsi := by
   funext value g
-  simp only [ringPsiB, ringPsi, m2B_mul]
+  simp only [ringPsiB, ringPsi, m2B_mul, sq_mul]
 
 /-- `ringTarget` on the twins. -/
 def ringTargetB (x : FE2) (s f g : List FE2) : FE2 :=
@@ -70,11 +74,11 @@ def ringWeightB (r rPrime coefficients : List FE2) : FE2 :=
   (coefficients.foldl (fun (acc : FE2 × List FE2) c ↦
     let product := (List.zip acc.2 rPrime).foldl
       (fun product (p : FE2 × FE2) ↦ m2B product (1 + p.1 + p.2)) c
-    (acc.1 + product, acc.2.map fun value ↦ m2B value value)) (0, r)).1
+    (acc.1 + product, acc.2.map fun value ↦ FE2.sq value)) (0, r)).1
 
 theorem ringWeightB_eq : ringWeightB = Lvm6.Ring.ringWeight := by
   funext r rPrime coefficients
-  simp only [ringWeightB, Lvm6.Ring.ringWeight, m2B_mul]
+  simp only [ringWeightB, Lvm6.Ring.ringWeight, m2B_mul, sq_mul]
 
 /-- `ringOfF` on the twins, the ring coefficients built once per claim (they do not depend on the point). -/
 def ringOfFB (c : SliceF) (f g : List FE2) : FClaim :=
@@ -109,101 +113,17 @@ theorem fRingPhase6B_eq : fRingPhase6B = fRingPhase6 := by
   funext sh sl st
   simp only [fRingPhase6B, fRingPhase6, claimOf6FB_eq]
 
-/-! ## The mini-bus claims -/
+/-! ## The typed phase -/
 
 section MB
 
-open Lvm.M3 Lvm6.Mb
-open Lvm6.Ty (TInst6 TyInst6)
+open Lvm6.Ty (TyInst6)
 
-/-- `eqEvalF` on `m2B`. -/
-def eqEvalFB (left right : List FE2) : FE2 :=
-  (List.zipWith (fun x z ↦ 1 + x + z) left right).foldl (fun a b ↦ m2B a b) 1
-
-theorem eqEvalFB_eq : eqEvalFB = eqEvalF := by
-  funext left right
-  simp only [eqEvalFB, eqEvalF, m2B_mul]
-
-/-- `eqAboveFH` over `eqAtFB`. -/
-def eqAboveFB (p : Plc) (pt : List FE2) : FE2 := eqAtFB (pt.drop p.variableCount) (p.index >>> p.variableCount)
-
-theorem eqAboveFB_eq : eqAboveFB = eqAboveFH := by
-  funext p pt
-  simp only [eqAboveFB, eqAboveFH, eqAtFB_eq]
-
-/-- `mbClaimFH` on the twins. -/
-def mbClaimFB (nu : ℕ) (parts : List (FE2 × Plc × List FE2)) (v : FE2) : FClaim :=
-  ⟨fun x =>
-    let xt := x.take nu
-    m2B (eqAboveFB ⟨nu, 0⟩ x) (parts.foldl (fun acc p =>
-      acc + m2B (m2B p.1 (eqAboveFB p.2.1 xt)) (eqEvalFB p.2.2 (xt.take p.2.1.variableCount))) 0), v⟩
-
-theorem mbClaimFB_eq : mbClaimFB = mbClaimFH := by
-  funext nu parts v
-  simp only [mbClaimFB, mbClaimFH, eqAboveFB_eq, eqEvalFB_eq, m2B_mul]
-
-/-- `sidesF` over `eqAboveFB`. -/
-def sidesFB (tabs : List Tab) (alphas : List FE2) (β : FE2) (ζ : List FE2) : List (List (VBlockF × FE2)) :=
-  (sideBlocksF tabs (eqKernelF alphas) β).map fun bs =>
-    (stackBlocksF bs).map fun (b, off) => (b, eqAboveFB ⟨b.κ, off⟩ ζ)
-
-theorem sidesFB_eq : sidesFB = sidesF := by
-  funext tabs alphas β ζ
-  simp only [sidesFB, sidesF, eqAboveFB_eq, eqAboveFH_eq]
-
-/-- `bucketF` on `m2B`. -/
-def bucketFB (s : List (VBlockF × FE2)) (j : ℕ) : FormF :=
-  ((s.filter fun bw => bw.1.tab == j).reverse).flatMap fun bw => bw.1.form.map fun t => (t.1, m2B bw.2 t.2)
-
-theorem bucketFB_eq : bucketFB = bucketF := by
-  funext s j
-  simp only [bucketFB, bucketF, m2B_mul]
-
-/-- `busFinalF` over `sidesFB`, `bucketFB`. -/
-def busFinalFB (tabs : List Tab) (alphas : List FE2) (β : FE2) (ζ values : List FE2) : BusResF :=
-  let sides := sidesFB tabs alphas β ζ
-  ⟨ζ, (List.range tabs.length).map (fun j => sides.map fun s => bucketFB s j),
-    (List.range 3).map fun k => values.getD k 0 + 1 + sumF ((sides.getD k []).map (·.2))⟩
-
-theorem busFinalFB_eq : busFinalFB = busFinalF := by
-  funext tabs alphas β ζ values
-  simp only [busFinalFB, busFinalF, sidesFB_eq, bucketFB_eq]
-
-/-- `mbClaimsFH` over `busFinalFB`, `mbClaimFB`. -/
-def mbClaimsFB (nu : ℕ) (tabs : List Tab) (b : LBusF) : List FClaim :=
-  let r := busFinalFB tabs b.alphas b.beta b.point b.values
-  let pre := mbPre tabs r
-  (List.range 3).map fun s => mbClaimFB nu (mbPartsF tabs r s) (mbValueFH r s pre)
-
-theorem mbClaimsFB_eq : mbClaimsFB = mbClaimsFH := by
-  funext nu tabs b
-  simp only [mbClaimsFB, mbClaimsFH, mbClaimFB_eq, busFinalFB_eq]
-
-/-- `fMiniBus6H` over `mbClaimsFB`. -/
-def fMiniBus6B (L : Lay) (tabs : List Tab) (μ : ℕ) : VF (List FClaim) :=
-  VF.bind (fLvmBus μ) fun b => VF.pure (mbClaimsFB L.nuMain tabs b)
-
-theorem fMiniBus6B_eq : fMiniBus6B = fMiniBus6H := by
-  funext L tabs μ
-  simp only [fMiniBus6B, fMiniBus6H, mbClaimsFB_eq]
-
-/-- `fTypedProgEXH` over `fMiniBus6B`. -/
-def fTypedProgEXB (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (tab : List FE2 → FE2) (accP : List FE2)
-    (accY : FE2) : VF (List FClaim × List FClaim) :=
-  VF.bind fZero fun z => VF.bind (fWire Ti pw z.2) fun w => VF.bind (fRelay Ti w.1 (w.2.2.getD 1 0)) fun r =>
-  VF.bind (fAcc tab accY accP (z.1 ++ w.1) w.2.1) fun _ =>
-  VF.bind (fMiniBus6B L Ti.mbT Lvm6.Mb.miniDepth) fun cl => VF.pure (typedClaimsFX Ti w.1 w.2.2 r.1 r.2 cl)
-
-/-- **`fTypedPhase6XH` over `fTypedProgEXB`.** -/
+/-- **`fTypedPhase6XH` pass-through** (no mini-bus). -/
 def fTypedPhase6XB (sh : Lvm6.Shape) (i : TyInst6) (tab : List FE2 → FE2) : VF (List FClaim) :=
-  if sh.M = Lvm6.Ty.L6.nuMain then
-    VF.bind (fTypedProgEXB i.Ti Lvm6.Ty.L6 i.pw tab (i.acc.1.map FE2.ofE2) (FE2.ofE2 i.acc.2)) fun out =>
-      VF.pure (out.1.map recClaimF ++ out.2)
-  else fun _ _ => none
+  fTypedPhase6XH sh i tab
 
-theorem fTypedPhase6XB_eq : fTypedPhase6XB = fTypedPhase6XH := by
-  funext sh i tab
-  simp only [fTypedPhase6XB, fTypedPhase6XH, fTypedProgEXB, fTypedProgEXH, fMiniBus6B_eq]
+theorem fTypedPhase6XB_eq : fTypedPhase6XB = fTypedPhase6XH := rfl
 
 end MB
 
@@ -267,26 +187,25 @@ theorem glueFB_eq : glueFB = glueFH := by
   simp only [glueFB, glueFH, colGoB_eq]
 
 /-- `fMidH` over `valsMidFB`, `glueFB`. -/
-def fMidB (gOd i ko ℓ h h' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
+def fMidB (i ko ℓ h h' ℓ' kq t c gQ : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
     (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRounds 10 ℓ) fun rs =>
-  VF.bind (fTail ℓ h' 32 i gOd ko gQ kq (posListF h c t) (valsMidFB z (ko + 1) ℓ h c t rs)) fun o =>
+  VF.bind (fRounds (Lvm6.Params17.foldGrindAt i) ℓ) fun rs =>
+  VF.bind (fTail ℓ h' (2 * 2 ^ ℓ') i (Lvm6.Params17.midOodGrind i) ko gQ kq (posListF h c t) (valsMidFB z (ko + 1) ℓ h c t rs)) fun o =>
   frest (glueFB ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv (o.qv.getD (kq + 1) 0) (posNF h c o.qv))
     (gluedCF (foldsCF ℓ rs σ) o.y (o.qv.getD (kq + 1) 0) t o.c)
 
 theorem fMidB_eq : fMidB = fMidH := by
-  funext gOd i ko ℓ h h' kq t c gQ z frest φ σ
+  funext i ko ℓ h h' ℓ' kq t c gQ z frest φ σ
   simp only [fMidB, fMidH, valsMidFB_eq, glueFB_eq]
 
 /-- **`fWhirH` over `fMidB`.** -/
 def fWhirB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 16 0 17 6 20 18 19 117 6 14 true
-    (fMidB 16 1 13 4 18 18 7 56 7 18 false
-      (fMidB 16 2 9 4 18 15 3 28 7 20 false (fMidB 13 3 5 4 15 12 3 28 8 12 false fFin)))
-    (fun y => f ((padF y).drop 6 ++ (padF y).take 6)) v
+  fMidB 0 16 5 24 23 4 6 31 5 22 true
+    (fMidB 1 12 4 23 23 5 4 22 5 20 false fFinArray)
+    (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 theorem fWhirB_eq : fWhirB = fWhirH := by
   funext f v
-  simp only [fWhirB, fWhirH, fMidB_eq]
+  simp only [fWhirB, fWhirH, fMidB_eq, fFinArray_eq]
 
 end Lvm6.V
