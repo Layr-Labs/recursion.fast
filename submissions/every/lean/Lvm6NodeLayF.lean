@@ -1,6 +1,5 @@
 -- New for lvm6 (SU2, start-up): `nodeLayB3`'s fast twin. Additive: no definition or statement changes; the guard
 -- (`staticOk6`) calls `nodeLayB3F`, and `nodeLayB3F_eq` makes its facts `nodeLayB3`'s.
-import Lvm6NodeMbF
 import Lvm6NodeMaps
 import Lvm6NodeAux
 import Lvm6NodeBuildF
@@ -29,7 +28,7 @@ namespace Lvm6.Node.Dep
 open Lvm Lvm.Loop Lvm.Typed Lvm.BitsTab Lvm.Bits Lvm.QSig Lvm.Q2 Lvm.QTyped Lvm.Loop.Build
 open Lvm6.Q (qsig6 qlink6 opensP17)
 open Lvm6.Ty (TInst6)
-open Lvm6.BF (FM St lift node6EF rep_node6E pushAll pushAll_p bind_def)
+open Lvm6.BF (FM St lift rideGF rep_rideG pushAll pushAll_p bind_def)
 
 /-! ## The QLT constants -/
 
@@ -43,7 +42,7 @@ theorem qltCstBF_eq (lay : Lay) : qltCstBF lay = qltCstB lay := by
 
 /-- `node6E`'s twin, then `Q_link`, from the state at `p` (no blocks). -/
 def preSF (lay : Lay) : FM Unit :=
-  node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun _ ↦ lift (qlink6 P6 opensP17 lay6)
+  rideGF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC Lvm6.Node2.aTree2 gateC >>= fun _ ↦ lift (layerLink)
 
 /-- **`Q_sig`'s pointer, fast**: the pointer of `preSF`'s final state. -/
 def pSF (lay : Lay) (p : Ptr) : Ptr := (preSF lay ⟨p, #[], []⟩).2.p
@@ -52,8 +51,8 @@ theorem lift_snd_p {α : Type} (m : BM α) (s : Lvm6.BF.St) : (lift m s).2.p = s
   pushAll_p s (m s.p).2
 
 theorem pSF_eq (lay : Lay) (p : Ptr) : pSF lay p = pS lay p := by
-  have h1 : (node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC ⟨p, #[], []⟩).2.p = pL lay p := by
-    rw [rep_node6E, pushAll_p]
+  have h1 : (rideGF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC Lvm6.Node2.aTree2 gateC ⟨p, #[], []⟩).2.p = pL lay p := by
+    rw [rep_rideG, pushAll_p]
     rfl
   rw [pSF, preSF, bind_def, lift_snd_p, h1]
   rfl
@@ -66,8 +65,7 @@ layout with the same regions (`pSC`). -/
 
 theorem ty6_congrY {Ti Ti' : TInst6} (h : Ti.lay.yregs = Ti'.lay.yregs) : Lvm6.QD.ty6 Ti = Lvm6.QD.ty6 Ti' := by
   funext pubC ain yIn own ownY a gate
-  simp only [Lvm6.QD.ty6, Lvm6.QD.wire6, Lvm6.QD.relay6, Lvm6.QD.pubBase, Lvm6.QD.sflatBase, Lvm6.QD.onesOf, h,
-    Lvm6.QD.qacc6]
+  simp only [Lvm6.QD.ty6, Lvm6.QD.wire6, Lvm6.QD.pubBase, Lvm6.QD.onesOf, h, Lvm6.QD.qacc6]
 
 theorem n6_congrY {lay lay' : Lay} (h : lay.yregs = lay'.yregs) : n6 lay = n6 lay' := by
   have hb : Lvm6.QD.pubBase (tiOf lay) = Lvm6.QD.pubBase (tiOf lay') := by
@@ -76,8 +74,8 @@ theorem n6_congrY {lay lay' : Lay} (h : lay.yregs = lay'.yregs) : n6 lay = n6 la
     funext y
     unfold pubCOf
     rw [hb]
-  have ht : Lvm6.QD.ty6 (tiOf lay) = Lvm6.QD.ty6 (tiOf lay') := ty6_congrY h
-  simp only [n6, Lvm6.Node.node6E, ht, hp]
+  have ht := node6E2_congr (Ti := tiOf lay) (Ti' := tiOf lay') h
+  simp only [n6, ht, hp]
 
 theorem pS_congrY {lay lay' : Lay} (h : lay.yregs = lay'.yregs) (p : Ptr) : pS lay p = pS lay' p := by
   simp only [pS, pL, n6_congrY h]
