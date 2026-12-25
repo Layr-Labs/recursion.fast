@@ -1,7 +1,7 @@
 -- New for lvm6 (WP V1c3, moved from WP NODE5b's `Lvm6NodeAsmR`/`Lvm6NodeAsmG`, text unchanged): the run-time check of the
 -- deployed node's `readd` instances (`readdChk6B`) and `AsmOk6`/`asmChk6`, below `Lvm6VGuard` so that the static guard
 -- can carry `asmChk6` as a field (`StaticOk6.asm`). NODE3 (G0 item 1): `readdChk6F`, its run-time twin (`asmB6` calls it).
-import Lvm6NodeMbT
+-- Δ6 swap: the leader modules named here as sources (`Lvm6NodeAsmG`) were removed in the swap.
 import Lvm6NodeDeploy
 import LvmQBuild
 import Lvm6Chk
@@ -20,7 +20,7 @@ namespace Lvm6.Node.Asm
 
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Typed LeanVM.Protocol
 open Lvm6.Ty (TInst6)
-open Lvm6.Node.Mb Lvm6.Node.Dep Lvm6.Node
+open Lvm6.Node.Dep Lvm6.Node
 
 /-! ## The check -/
 
@@ -45,27 +45,8 @@ def aliasInstB (Q : Program) (lay : Lay) (b jf a c e : ℕ) : Bool :=
   decide (e < Q.cells .K) && (lay.cst? e).isNone && (lay.cst? c).isNone && lay.wordK c == lay.wordK e &&
     (lay.cst? a == some (Build.gpow e) || linOk6B Q lay b jf a e)
 
-/-- **A cap read** at iteration `jf` (address cell `a`, result cell `c`): both cells committed words (no constant,
-source `com`), and some read table of `Ti.mbT` (after the seeds) has `jf` among its rows and its address and value
-columns at `a`'s and `c`'s `C_main` words minus `jf` (the words are looked up once, not per table). -/
-def capInstB (Ti : TInst6) (jf a c : ℕ) : Bool :=
-  let ya := Ti.lay.wordK a
-  let yc := Ti.lay.wordK c
-  let ca := Ti.comW ya
-  let cc := Ti.comW yc
-  (Ti.lay.cst? a).isNone && (Ti.lay.cst? c).isNone && decide (Ti.src? ya = some .com) &&
-    decide (Ti.src? yc = some .com) &&
-    (List.range capTaus6.length).any fun k ↦
-      match Ti.mbT[seedBlocks6.length + k]? with
-      | some T => decide (jf < 2 ^ T.τ) &&
-        match T.cols with
-        | [.com false wa, .com false wv, _] => decide (ca = wa + jf) && decide (cc = wv + jf)
-        | _ => false
-      | none => false
-
 /-- **A template row's `readd` instances** (block `B` = `Ti.Q`'s block `b`, row `r` = its template row `t`): a `K`
-row on a `K` address; aliased by the layout: every iteration a static read of its target; otherwise every iteration
-a cap read. -/
+row on a `K` address; aliased by the layout: every iteration a static read of its target (no dynamic cap reads). -/
 def rdRowB (Ti : TInst6) (B : Block) (b : ℕ) (r : Row) (t : ℕ) : Bool :=
   match r.op with
   | .readd _ _ =>
@@ -74,8 +55,7 @@ def rdRowB (Ti : TInst6) (B : Block) (b : ℕ) (r : Row) (t : ℕ) : Bool :=
       | .alias tgt => decide (tgt.length = B.size) && tgt.zipIdx.all fun x ↦
           aliasInstB Ti.Q Ti.lay b x.2 ((r.args.getD 0 default).at (unflat B.dims x.2))
             (Ti.Q.start .K b + B.tw .K * x.2 + B.rank .K t) x.1
-      | _ => (List.range B.size).all fun jf ↦
-          capInstB Ti jf ((r.args.getD 0 default).at (unflat B.dims jf)) (Ti.Q.start .K b + B.tw .K * jf + B.rank .K t)
+      | _ => false
   | _ => true
 
 /-- **Every `readd` instance reads its cell** (run time): one pass over the blocks' template rows. -/
@@ -109,31 +89,14 @@ def aliasInstP (cs : ℕ → Option FK) (wk : ℕ → ℕ) (cK : ℕ) (Bq : Bloc
   decide (e < cK) && (cs e).isNone && (cs c).isNone && wk c == wk e &&
     (cs a == some (Build.gpow e) || linOkP cs Bq st twq jf a e)
 
-/-- `capInstB`, the constants `cs` and the words `wk` given. -/
-def capInstP (Ti : TInst6) (cs : ℕ → Option FK) (wk : ℕ → ℕ) (jf a c : ℕ) : Bool :=
-  let ya := wk a
-  let yc := wk c
-  let ca := Ti.comW ya
-  let cc := Ti.comW yc
-  (cs a).isNone && (cs c).isNone && decide (Ti.src? ya = some .com) &&
-    decide (Ti.src? yc = some .com) &&
-    (List.range capTaus6.length).any fun k ↦
-      match Ti.mbT[seedBlocks6.length + k]? with
-      | some T => decide (jf < 2 ^ T.τ) &&
-        match T.cols with
-        | [.com false wa, .com false wv, _] => decide (ca = wa + jf) && decide (cc = wv + jf)
-        | _ => false
-      | none => false
-
 /-- `rdRowB`'s `readd` case, the row's source and rank and the block's values given. -/
-def rdReaddP (Ti : TInst6) (cs : ℕ → Option FK) (wk : ℕ → ℕ) (cK : ℕ) (B Bq : Block) (st tw twq rk : ℕ) (r : Row)
+def rdReaddP (_Ti : TInst6) (cs : ℕ → Option FK) (wk : ℕ → ℕ) (cK : ℕ) (B Bq : Block) (st tw twq rk : ℕ) (r : Row)
     (src : CSrc) : Bool :=
   r.ty == .K && (r.args.getD 0 default).ty == .K &&
     match src with
     | .alias tgt => decide (tgt.length = B.size) && tgt.zipIdx.all fun x ↦
         aliasInstP cs wk cK Bq st twq x.2 ((r.args.getD 0 default).at (unflat B.dims x.2)) (st + tw * x.2 + rk) x.1
-    | _ => (List.range B.size).all fun jf ↦
-        capInstP Ti cs wk jf ((r.args.getD 0 default).at (unflat B.dims jf)) (st + tw * jf + rk)
+    | _ => false
 
 /-- `rdRowB`, the block's values given (rank and source only on `readd` rows). -/
 def rdRowP (Ti : TInst6) (cs : ℕ → Option FK) (wk : ℕ → ℕ) (cK : ℕ) (B : Block) (b : ℕ) (Bq : Block)
@@ -260,12 +223,12 @@ theorem readdChk6F_eq : @readdChk6F = @readdChk6B := by
 `readd` instance checked (`readdChk6B`). -/
 structure AsmOk6 (Ti : TInst6) : Prop where
   cellsLt : Ti.Q.cells .K < 2 ^ 64 - 1
-  streamIn : sbC + 2 ^ 18 ≤ Ti.Q.cells .K
+  streamIn : sbC + 2 ^ 16 ≤ Ti.Q.cells .K
   readd : readdChk6B Ti = true
 
 /-- The Bool of `AsmOk6` (two comparisons over the block count, one pass over the template rows). -/
 def asmB6 (Ti : TInst6) : Bool :=
-  decide (Ti.Q.cells .K < 2 ^ 64 - 1) && decide (sbC + 2 ^ 18 ≤ Ti.Q.cells .K) && readdChk6F Ti
+  decide (Ti.Q.cells .K < 2 ^ 64 - 1) && decide (sbC + 2 ^ 16 ≤ Ti.Q.cells .K) && readdChk6F Ti
 
 theorem asmB6_sound {Ti : TInst6} (h : asmB6 Ti = true) : AsmOk6 Ti := by
   simp only [asmB6, Bool.and_eq_true, decide_eq_true_eq] at h
