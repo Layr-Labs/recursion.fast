@@ -3,11 +3,11 @@
 -- gadgets (`LvmQBusRound.scRunQ3/Q5_eq`, `LvmQBusGkr.gkrFinals_check`, `LvmQBusCount.countNZ_spec`)
 -- and QA1's reading lemmas (`LvmQSumcheck`, `LvmQLinkArithRead`). Searched leanerVM
 -- `Protocol/Bus.lean`, FR `FRSumcheck`: no circuit-level GKR replay to adapt.
-import LvmQAsmHarBase
-import LvmQBusGkr
-import LvmQLinkArithRead
-import LvmLoopPieces
-import LvmQBusBase
+import PackedBundle0135
+import PackedBundle0120
+import PackedBundle0121
+import LvmSelfEval
+
 
 -- (GOLF2: 10 declarations that `certified` does not use moved verbatim to `LvmQAsmArith2BusOff`, outside its import closure.)
 
@@ -786,7 +786,7 @@ def ldEsP (a st n : Nat) : BM (Nat × List Cell) := do
 theorem ldE_apply (a : Nat) (p : Ptr) : (ldE a p).1 = ec p.e := rfl
 
 theorem ldE_adv (a : Nat) (p : Ptr) : p.adv (ldE a p).2 = ⟨p.k, p.e + 1⟩ := by
-  simp [ldE, loadE, rowRes, Ptr.adv, segsW, Seg.w, Row.w, Row.writes]
+  simp [ldE, loadE, rowRes, Ptr.adv, segsW_eq_sum, Seg.w, Row.w, Row.writes]
 
 section
 variable {c : Ctx} {M : Mem} {sig : ByteArray} {T : Nat}
