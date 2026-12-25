@@ -1,17 +1,19 @@
 /-
-  The solution of the challenge (`harness/challenge/Challenge.lean.in`, rendered from this entry's
-  `claim.json` by `harness/render-challenge.py`) for lvm6. Everything except `submission`,
-  `certified` and the check `declared_eq` is the rendered stub, copied verbatim.
-
-  `submission` is `Lvm6.CompactB.submissionCompact`: the witness-sending branch and the final SNARK
-  branch `VScU3 VSBcompact` (version-3 headers, `MAGIC_B`: the pure-node final step's compact Shape B
-  with pruned 32-byte Merkle multiproofs, `lv = [0, 1, 0, 0]`, `|π| = 116,752 B`, decided by
-  `VSBcompact`; every other `S` proof: `VSc6` at `P17`) behind the guard `guard6`, run as the
-  byte-level twin behind the kind test (`VwithS`); its extractor `extXU3C` decodes `P17` and compact
-  Shape B (two signed children from the stack's stream slots 14 and 15).
+  The challenge stub (organiser data; TRUSTED). `harness/evaluate.py` renders it with
+  `harness/render-challenge.py` from the entry's `claim.json`; the entry supplies no stub.
+  Everything except `submission` and `certified` is the declared claim (`Declared`,
+  `Contract/Certificate.lean`): the knowledge error, the completeness error, the verifier query
+  bound and the affine extractor fuel. A solution defines `submission` and proves `certified`; the
+  comparator checks that it proves exactly this `certified` with `submission` its only changed
+  definition (`declared` copied verbatim).
 -/
 import RecursionFast.Contract
-import CompactBCert
+import PackedBands
+import BipartiteIndex
+import JointXBudget
+import SparsePack015
+import SparsePack029
+import SparsePack030
 
 namespace RecursionFast.Challenge
 open RecursionFast
@@ -23,17 +25,16 @@ noncomputable def declared : Declared where
   ε := ((1 : ℝ≥0) / 340282366920938463463374607431768211456)
   δ := ((0 : ℝ≥0) / 1)
   qV := 16384
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
-/-- The submission: compact Shape-B (`P17` + pruned-multiproof `P17B`). -/
-def submission : Submission := Lvm6.CompactB.submissionCompact
-
-/-- The rendered claim is `Lvm6.declared6`. -/
-theorem declared_eq : declared = Lvm6.declared6 := rfl
+/-- The submission (provided by the solution). -/
+def submission : Submission :=
+  Packed674.Unified.submission Packed674.Unified.Emit.terminal
 
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
 theorem certified : CertificateR declared submission := by
-  rw [declared_eq]
-  exact Lvm6.CompactB.certifiedCompact
+  have eq : declared = Lvm6.XB.declared6B := rfl
+  rw [eq]
+  exact Packed674.Unified.Emit.certificate_of_wiring Packed674.Unified.Terminal.wiring
 
 end RecursionFast.Challenge
