@@ -2,7 +2,7 @@
 -- `StackClaim6.Multiaffine` (W1 F-3), and `RetAll` (every value a program returns satisfies `Q`).
 import Lvm6StmtPhase
 import Lvm6MbProg
-import LvmE2VBaseLemmas
+import PackedBundle0144Part1
 
 /-!
 # Multiaffine weights
