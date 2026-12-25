@@ -173,6 +173,7 @@ noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : g
   unfold tailP
   refine ((readFsSpec I (Inv := fun cs ↦ cs.length = i + 1) (T := 0) h0 h0 L.nh).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).bind' fun hi ↦ ?_
+  refine (I.sepSpec (fun cs ↦ cs.length = i + 1) εmax 0).bind' fun _ ↦ ?_
   refine (Spec.commitP (Post := fun _ h ↦ D1 (commits h)) ht wd
     (fun h₀ word hP _ ↦ ?_) h0).bind' fun _ ↦ ?_
   · rw [commits_append_commit]
@@ -312,7 +313,7 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
       simp only [cur, Qf, take_commits_append hj.1 l]; exact hj.2⟩
     have hQ : ∀ cs : List (ℕ × ℕ × Word), cs.length = V.i + 1 → Qf cs = V.word cs := fun cs hl ↦ by
       simp only [Qf, List.take_of_length_le (le_of_eq hl)]
-    have Rem : Spec (I.grp V.gq V.Fv.kq >>= fun qv ↦
+    have Rem : Spec (I.sep >>= fun _ ↦ I.grp V.gq V.Fv.kq >>= fun qv ↦
         queryOpenings V.i (List.ofFn fun k ↦ (fPos V.Fv qv k : ℕ)) >>= fun rows ↦
         if ∀ k, V.fv rs (fPos V.Fv qv) rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (fPos V.Fv qv k)) then
           V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
@@ -320,6 +321,7 @@ noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : �
         (fun b h ↦ (b = true → V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ) ∧ Ag h)
         εmax 0 0 := by
       classical
+      refine (I.sepSpec (fun cs ↦ cs.length = V.i + 1) εmax 0).bind' fun _ ↦ ?_
       refine ((I.grpSpec V.gq V.Fv.kq hok.hgq (fun cs ↦ cs.length = V.i + 1)
         (fun u cs ↦ cs.length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
         (eFin V.Fv V.gq A) hok.heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) hok.heFT le_rfl
@@ -426,11 +428,11 @@ end Ladder
 
 /-- **The extractor's facts at a shape** (ASM's `GW` of `Stmt.openGood6`): at `P17`'s opening constants, the
 history splits at `N₀` after one commitment, the rest is an accepting run of `whirP cl` for some claim
-`cl`, and `OpenSem` holds on it (level 0 from W1's start agreement `528103 − 6`); elsewhere `True`. -/
+`cl`, and `OpenSem` holds on it (level 0 from W1's start agreement `750014 − 6`); elsewhere `True`. -/
 def GWD (sh : Shape) (h : List Ev) : Prop :=
   openKey sh = true → ∃ N₀ cl, (commits (h.take N₀)).length = 1 ∧
     (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) (commits h) (h.drop N₀)
+    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (1502856 - 5) (commits h) (h.drop N₀)
 
 /-- **`Stmt.openGood6 GWD (whirAt whirP)`** (unfolded; ASM's `Stmt.openGood6` is on `lvm6/W2-asm`): from
 one commitment the deployed opening accepts only on histories with `GWD`, each group's escape at most `εI`. -/
@@ -448,7 +450,7 @@ theorem openGood_W1 : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ 
         refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
         have hi : ladD.i + 1 = 1 := rfl
         rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
+    exact (((ladSpecU ladD (1502856 - 5) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
       le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
         (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
           (fun b h hp hb _ ↦ ⟨N, cl, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
@@ -461,7 +463,7 @@ extractor can match them with the ring phase's batched claim (ASM's `Stmt.openGo
 def GWDc (sh : Shape) (cl : StackClaim6) (h : List Ev) : Prop :=
   openKey sh = true → ∃ N₀, (commits (h.take N₀)).length = 1 ∧
     (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (528103 - 6) (commits h) (h.drop N₀)
+    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (1502856 - 5) (commits h) (h.drop N₀)
 
 theorem GWDc.gwD {sh : Shape} {cl : StackClaim6} {h : List Ev} (hc : GWDc sh cl h) : GWD sh h :=
   fun hk ↦ let ⟨N, h1, h2, h3⟩ := hc hk; ⟨N, cl, h1, h2, h3⟩
@@ -481,7 +483,7 @@ theorem openGood_W1C : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦
         refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
         have hi : ladD.i + 1 = 1 := rfl
         rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
+    exact (((ladSpecU ladD (1502856 - 5) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
       le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
         (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
           (fun b h hp hb _ ↦ ⟨N, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl

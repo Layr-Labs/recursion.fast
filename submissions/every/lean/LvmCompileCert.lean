@@ -28,11 +28,10 @@ Abandoned branches (several children of one node) are nodes too; the forest is t
 
 * `Opens`: openings only (the steps of an empty message).
 * **`isNode_unique`**: without bad events a node has one state.
-* **`isNode_append`**: without bad events or cap hits in `L ++ L₂` (caps at the offsets of a
-  `CapsOK` table), the nodes of `L` and their states are those of `L ++ L₂` below `|L|` (the
-  first-preimage words are stable, `wordOf_append`).
-* **`isNode_new`**: under the same conditions, the nodes at a fresh entry are seeds or children of
-  nodes of the old log, read with the old log's words.
+* **`isNode_append`**: without bad events in `L ++ L₂`, the nodes of `L` and their states are
+  those of `L ++ L₂` below `|L|` (the first-preimage words are stable, `wordOf_append`).
+* **`isNode_new`**: the nodes at a fresh entry are seeds or children of nodes of the old log, read
+  with the old log's words.
 * **`openAll_rows`** (Merkle): an opening the compiled verifier accepts on the log reads the rows
   of the log's word (no collision suffices).
 -/
@@ -41,6 +40,7 @@ namespace Lvm.FS
 
 open LeanVM.Parameters LeanVM.Protocol.Compile RecursionFast
 open scoped NNReal
+open Multiproof.TruncatedMerkle (trimDigest trimDigest_idempotent logicalAnswer referenced)
 
 /-- An interactive state: program, history, group start, commitments. -/
 structure PS where
@@ -112,7 +112,7 @@ inductive IsNode (L : Log) : ℕ → S.NI → Prop
       {k : E → VerifierProgram Bool} {hs hb : List Ev} {caps : List CapI} :
       IsNode L i I → i < j → L[i]? = some (qi, ai) →
       L[j]? = some (toQ (ai.toList ++ msg), a) → 32 + msg.length ≤ queryCap →
-      (S.atS I.x).Steps (S.wordOf L) (I.st, msg) (⟨.sample k, hs, hb, caps⟩, []) →
+      S.Steps (S.wordOf L) (I.st, msg) (⟨.sample k, hs, hb, caps⟩, []) →
       IsNode L j (S.childNI I.x k hs hb caps a)
 
 /-- The node continues its group: openings reach a challenge (its continuation query is its own
@@ -127,7 +127,7 @@ def SeedQ (L : Log) (q : ByteArray) (x : S.Stmt) : Prop :=
 def ChildQ (L : Log) (q : ByteArray) (i : ℕ) (I : S.NI) (msg : Bytes)
     (k : E → VerifierProgram Bool) (hs hb : List Ev) (caps : List CapI) : Prop :=
   S.IsNode L i I ∧ (∃ (qi : ByteArray) (ai : Digest), L[i]? = some (qi, ai) ∧ q = toQ (ai.toList ++ msg)) ∧
-    32 + msg.length ≤ queryCap ∧ (S.atS I.x).Steps (S.wordOf L) (I.st, msg) (⟨.sample k, hs, hb, caps⟩, [])
+    32 + msg.length ≤ queryCap ∧ S.Steps (S.wordOf L) (I.st, msg) (⟨.sample k, hs, hb, caps⟩, [])
 
 /-! ## Log helpers -/
 
@@ -151,34 +151,34 @@ theorem idx_eq_of_fst {L : Log} (hn : (L.map Prod.fst).Nodup) {i j : ℕ}
     (by simpa using h)
 
 theorem nodup_fst_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map Prod.fst).Nodup := by
-  by_contra h; exact hb (Or.inl h)
+  by_contra h; exact hb (Or.inl (Or.inl h))
 
-theorem nodup_snd_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map Prod.snd).Nodup := by
+theorem nodup_logical_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map logicalAnswer).Nodup := by
   by_contra h; exact hb (Or.inr (Or.inl h))
 
-/-- A target hit between an earlier-or-equal entry and a later one is bad. -/
-theorem not_tgt_of_not_bad {L : Log} (hb : ¬ Bad L) {i j : ℕ} (hij : i ≤ j)
+theorem nodup_snd_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map Prod.snd).Nodup := by
+  by_contra h; exact hb (Or.inl (Or.inr (Or.inl h)))
+
+/-- A window hit between an earlier-or-equal entry and a later one is bad. -/
+theorem not_inWins_of_not_bad {L : Log} (hb : ¬ Bad L) {i j : ℕ} (hij : i ≤ j)
     {e e' : ByteArray × Digest} (hi : L[i]? = some e) (hj : L[j]? = some e') :
-    ¬ InTgt e'.2 e.1 := by
+    ¬ InWins e'.2 e.1 := by
   intro hw
   obtain ⟨hj', rfl⟩ := List.getElem?_eq_some_iff.mp hj
   obtain ⟨hi', rfl⟩ := List.getElem?_eq_some_iff.mp hi
-  exact hb (Or.inr (Or.inr ⟨i, j, hij, hj', hw⟩))
+  exact hb (Or.inl (Or.inr (Or.inr ⟨i, j, hij, hj', hw⟩)))
 
-/-- No answer of the later block is a half of a 64-byte query of the earlier block. -/
-def HalfFree (L L₂ : Log) : Prop :=
-  ∀ e' ∈ L₂, ∀ e ∈ L, e.1.size = 64 → e'.2 ≠ win e.1 0 ∧ e'.2 ≠ win e.1 32
-
-theorem halfFree_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) : HalfFree L L₂ := by
-  intro e' he' e he h64
+/-- No answer of a later block is a window of a query of the earlier block. -/
+theorem noWin_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) :
+    ∀ e' ∈ L₂, ∀ e ∈ L, ¬ InWins e'.2 e.1 := by
+  intro e' he' e he
   obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp he
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp he'
   have hiL : i < L.length := (List.getElem?_eq_some_iff.mp hi).1
-  have hnt := not_tgt_of_not_bad hb (i := i) (j := L.length + j) (by (clear * - hiL; omega))
-    (by rw [List.getElem?_append_left hiL]; exact hi)
-    (by rw [List.getElem?_append_right (by (clear * - L j; omega))]; simpa using hj)
-  refine ⟨fun h => hnt (Or.inl ⟨by rw [h64]; norm_num, by rw [h64]; unfold queryCap; norm_num, h⟩),
-    fun h => hnt (Or.inr ⟨h64, h⟩)⟩
+  have hjL : j < L₂.length := (List.getElem?_eq_some_iff.mp hj).1
+  refine not_inWins_of_not_bad hb (i := i) (j := L.length + j) (by (clear * - hiL; omega)) ?_ ?_
+  · rw [List.getElem?_append_left hiL]; exact hi
+  · rw [List.getElem?_append_right (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - L j; omega)))]; simpa using hj
 
 /-- The first entry answering `v` is not changed by entries that do not answer `v`. -/
 theorem findA_append {L L₂ : Log} {v : Digest} (h : ∀ e' ∈ L₂, e'.2 ≠ v) :
@@ -207,110 +207,157 @@ theorem findA_of_mem {L : Log} (hn : (L.map Prod.snd).Nodup) {e : ByteArray × D
     obtain ⟨he', h2⟩ := findA_mem hf
     rw [List.inj_on_of_nodup_map hn he' he h2]
 
-/-- A descent of at least one level ends at a half of a 64-byte query of the log. -/
-theorem descend_succ_half {L : Log} : ∀ (n : ℕ) (v : Digest) (q : ℕ) (d : Digest),
-    descend L (n + 1) v q = some d → ∃ e ∈ L, e.1.size = 64 ∧ (d = win e.1 0 ∨ d = win e.1 32) := by
-  intro n
-  induction n with
-  | zero =>
-    intro v q d h
-    rw [descend] at h
-    cases hf : findA L v with
-    | none => rw [hf, Option.bind_none] at h; exact absurd h (by simp)
-    | some e =>
-      rw [hf, Option.bind_some] at h
-      by_cases h64 : e.1.size = 64
-      · rw [ite_eq_left h64, descend, Option.some.injEq] at h
-        refine ⟨e, (findA_mem hf).1, h64, ?_⟩
-        subst h
-        split_ifs <;> simp
-      · rw [ite_eq_right h64] at h; exact absurd h (by simp)
-  | succ n ih =>
-    intro v q d h
-    rw [descend] at h
-    cases hf : findA L v with
-    | none => rw [hf, Option.bind_none] at h; exact absurd h (by simp)
-    | some e =>
-      rw [hf, Option.bind_some] at h
-      by_cases h64 : e.1.size = 64
-      · rw [ite_eq_left h64] at h; exact ih _ q d h
-      · rw [ite_eq_right h64] at h; exact absurd h (by simp)
+theorem findProjected_mem {L : Log} {v : Digest} {e : ByteArray × Digest}
+    (h : findProjected L v = some e) :
+    e ∈ L ∧ logicalAnswer e = v :=
+  ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
-/-- **Stability of the descent** from a digest no later entry answers. -/
-theorem descend_append {L L₂ : Log} (hL : HalfFree L L₂) :
-    ∀ (n : ℕ) (v : Digest) (q : ℕ), (∀ e' ∈ L₂, e'.2 ≠ v) →
-      descend (L ++ L₂) n v q = descend L n v q := by
+theorem findProjected_of_mem {L : Log} (hn : (L.map logicalAnswer).Nodup)
+    {e : ByteArray × Digest} (he : e ∈ L) :
+    findProjected L (trimDigest e.2) = some e := by
+  have label : logicalAnswer e = trimDigest e.2 := rfl
+  cases hf : findProjected L (trimDigest e.2) with
+  | none =>
+    have h := List.find?_eq_none.mp hf e he
+    simp [label] at h
+  | some e' =>
+    have h := findProjected_mem hf
+    rw [List.inj_on_of_nodup_map hn h.1 he (h.2.trans label.symm)]
+
+theorem findProjected_append {L L₂ : Log} {v : Digest}
+    (h : ∀ e ∈ L₂, logicalAnswer e ≠ v) :
+    findProjected (L ++ L₂) v = findProjected L v := by
+  unfold findProjected
+  rw [List.find?_append]
+  cases hf : L.find? (fun e => decide (logicalAnswer e = v)) with
+  | some e => rfl
+  | none =>
+    simp only [Option.none_or]
+    exact List.find?_eq_none.mpr fun e he => by simp [h e he]
+
+theorem child_referenced {q : ByteArray} (h : q.size = 64) (b : Nat) :
+    child q b ∈ referenced q := by
+  simp only [referenced, ite_eq_left h, Finset.mem_insert, Finset.mem_singleton]
+  by_cases hb : b = 0 <;> simp [child, hb]
+
+theorem descendInner_append {L L₂ : Log}
+    (hL : ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1) :
+    ∀ (n : Nat) (v : Digest) (q : Nat), (∀ e' ∈ L₂, logicalAnswer e' ≠ v) →
+      descendInner (L ++ L₂) n v q = descendInner L n v q := by
   intro n
   induction n with
   | zero => intros; rfl
   | succ n ih =>
     intro v q hv
-    rw [descend, descend, findA_append hv]
-    cases hf : findA L v with
+    rw [descendInner, descendInner, findProjected_append hv]
+    cases hf : findProjected L v with
     | none => rfl
     | some e =>
-      rw [Option.bind_some, Option.bind_some]
+      simp only [Option.bind_some]
       by_cases h64 : e.1.size = 64
-      · rw [ite_eq_left h64, ite_eq_left h64]
+      · simp only [ite_eq_left h64]
         apply ih
         intro e' he' heq
-        have := hL e' he' e (findA_mem hf).1 h64
-        split_ifs at heq
-        exacts [this.1 heq, this.2 heq]
-      · rw [ite_eq_right h64, ite_eq_right h64]
+        apply hL e' he' e (findProjected_mem hf).1
+        rw [heq]
+        exact child_referenced h64 _
+      · simp [h64]
 
-/-- **Stability of a descent from a cap node** that no later 64-byte query answers. -/
-theorem descend_append_succ {L L₂ : Log} (hL : HalfFree L L₂) (n : ℕ) (v : Digest) (q : ℕ)
-    (hv : ∀ e' ∈ L₂, e'.2 = v → e'.1.size ≠ 64) :
-    descend (L ++ L₂) (n + 1) v q = descend L (n + 1) v q := by
-  rw [descend, descend]
-  unfold findA
-  rw [List.find?_append]
-  cases hf : L.find? (fun e => decide (e.2 = v)) with
-  | some e =>
-    simp only [Option.some_or, Option.bind_some]
-    by_cases h64 : e.1.size = 64
-    · rw [ite_eq_left h64, ite_eq_left h64]
-      apply descend_append hL
-      intro e' he' heq
-      have := hL e' he' e (List.mem_of_find?_eq_some hf) h64
-      split_ifs at heq
-      exacts [this.1 heq, this.2 heq]
-    · rw [ite_eq_right h64, ite_eq_right h64]
-  | none =>
-    simp only [Option.none_or, Option.bind_none]
-    cases hf₂ : L₂.find? (fun e => decide (e.2 = v)) with
-    | none => rfl
-    | some e' =>
-      have hv' : e'.2 = v := by simpa using List.find?_some hf₂
-      rw [Option.bind_some, ite_eq_right (hv e' (List.mem_of_find?_eq_some hf₂) hv')]
+/-- A projected child label referenced by a query cannot first appear later. -/
+theorem noChild_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) :
+    ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1 := by
+  intro e' he' e he hit
+  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp he'
+  have hiL := (List.getElem?_eq_some_iff.mp hi).1
+  have hjL := (List.getElem?_eq_some_iff.mp hj).1
+  have hpos : L.length + j < (L ++ L₂).length := by simp only [List.length_append]; omega
+  have hbefore : i ≤ L.length + j := by omega
+  have first : (L ++ L₂)[i]? = some e := by
+    rw [List.getElem?_append_left hiL]
+    exact hi
+  have second : (L ++ L₂)[L.length+j]? = some e' := by
+    rw [List.getElem?_append_right (show L.length ≤ L.length+j by omega), Nat.add_sub_cancel_left]
+    exact hj
+  have first' := (List.getElem?_eq_some_iff.mp first).2
+  have second' := (List.getElem?_eq_some_iff.mp second).2
+  refine hb (Or.inr (Or.inr ⟨i, L.length + j, hbefore, hpos, ?_⟩))
+  rwa [first',second']
 
-/-- **The first-preimage words are stable**: under a cap below its height whose nodes no later 64-byte
-query answers, the word is the same in both logs. -/
-theorem wordOf_append {L L₂ : Log} (hL : HalfFree L L₂) (ci : CapI) (hlt : ci.lv < ci.ht)
-    (hci : ∀ v ∈ ci.cap, ∀ e' ∈ L₂, e'.2 = v → e'.1.size ≠ 64) :
-    S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
+theorem descendInner_cases {L : Log} : ∀ (n : Nat) (v : Digest) (q : Nat) (d : Digest),
+    descendInner L n v q = some d → d = v ∨ ∃ e ∈ L, d ∈ referenced e.1 := by
+  intro n
+  induction n with
+  | zero => intro v q d run; exact Or.inl (Option.some.inj run).symm
+  | succ n ih =>
+    intro v q d run
+    rw [descendInner] at run
+    cases hf : findProjected L v with
+    | none => simp [hf] at run
+    | some e =>
+      by_cases h64 : e.1.size = 64
+      · simp only [hf, Option.bind_some, ite_eq_left h64] at run
+        rcases ih _ q d run with rfl | prev
+        · exact Or.inr ⟨e, (findProjected_mem hf).1, child_referenced h64 _⟩
+        · exact Or.inr prev
+      · simp [hf,h64] at run
+
+theorem projected_leaf_append {L L₂ : Log}
+    (hL : ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1)
+    {e : ByteArray × Digest} (he : e ∈ L) (h64 : e.1.size = 64) (b n q : Nat) :
+    (descendInner (L ++ L₂) n (child e.1 b) q).bind (findProjected (L ++ L₂)) =
+      (descendInner L n (child e.1 b) q).bind (findProjected L) := by
+  rw [descendInner_append hL _ _ _ (fun e' he' eq =>
+    hL e' he' e he (eq.symm ▸ child_referenced h64 b))]
+  cases hw : descendInner L n (child e.1 b) q with
+  | none => rfl
+  | some d =>
+    simp only [Option.bind_some]
+    apply findProjected_append
+    intro e' he' eq
+    rcases descendInner_cases _ _ _ _ hw with rfl | ⟨prior,hprior,hit⟩
+    · exact hL e' he' e he (eq.symm ▸ child_referenced h64 b)
+    · exact hL e' he' prior hprior (eq.symm ▸ hit)
+
+theorem wordOf_append' {L L₂ : Log}
+    (hL : ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1) (ci : CapI)
+    (hci : ∀ v ∈ ci.cap, ∀ e' ∈ L₂, e'.2 ≠ v) : S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
   funext p
   unfold wordOf leafBytes
   congr 1
-  obtain ⟨n, hn⟩ : ∃ n, ci.ht - ci.lv = n + 1 := ⟨ci.ht - ci.lv - 1, by (clear * - hlt; omega)⟩
   cases hv : ci.cap[p % 2 ^ ci.ht / 2 ^ (ci.ht - ci.lv)]? with
   | none => rfl
   | some v =>
     simp only [Option.bind_some]
-    rw [hn, descend_append_succ hL n v _ (hci v (List.mem_of_getElem? hv))]
-    cases hd : descend L (n + 1) v (p % 2 ^ ci.ht) with
-    | none => rfl
-    | some d =>
-      simp only [Option.bind_some]
-      rw [findA_append]
-      intro e' he' heq
-      obtain ⟨e, he, h64, hd'⟩ := descend_succ_half _ _ _ _ hd
-      have := hL e' he' e he h64
-      rcases hd' with rfl | rfl
-      exacts [this.1 heq, this.2 heq]
+    have noCap : ∀ e' ∈ L₂, e'.2 ≠ v := hci v (List.mem_of_getElem? hv)
+    cases depth : ci.ht - ci.lv with
+    | zero => simp [descend, findA_append noCap]
+    | succ n =>
+      simp only [descend, Nat.succ_ne_zero, ite_false, findA_append noCap]
+      cases hf : findA L v with
+      | none => rfl
+      | some e =>
+        by_cases h64 : e.1.size = 64
+        · simp only [Option.bind_some, ite_eq_left h64, ← Option.map_bind]
+          let b := p % 2 ^ ci.ht / 2 ^ n % 2
+          let q := p % 2 ^ ci.ht
+          have eq := projected_leaf_append hL (findA_mem hf).1 h64 b n q
+          have mapped := congrArg (fun a : Option (ByteArray × Digest) => (a.map fun e => qb e.1).getD []) eq
+          simpa only [Option.map_bind, Function.comp_def, b, q] using mapped
+        · simp [h64]
+
+/-- **The first-preimage words are stable**: without bad events in `L ++ L₂`, the word under caps
+whose nodes are windows of queries of `L` is the same in both logs. -/
+theorem wordOf_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) (ci : CapI)
+    (hci : ∀ v ∈ ci.cap, ∃ e ∈ L, InWins v e.1) : S.wordOf (L ++ L₂) ci = S.wordOf L ci :=
+  S.wordOf_append' (noChild_append hb) ci fun v hv e' he' heq => by
+    obtain ⟨e, he, hw⟩ := hci v hv
+    exact noWin_append hb e' he' e he (heq ▸ hw)
 
 /-! ## Reading messages -/
+
+/-- `v` is a 32-byte window of the byte string `m`. -/
+def InMsg (v : Digest) (m : Bytes) : Prop := ∃ k, k + 32 ≤ m.length ∧ v = dg (m.drop k)
 
 theorem dg_take_drop (b : Bytes) (n i : ℕ) (h : 32 * i + 32 ≤ n) :
     dg ((b.take n).drop (32 * i)) = dg (b.drop (32 * i)) := by
@@ -321,40 +368,60 @@ theorem dg_take_drop (b : Bytes) (n i : ℕ) (h : 32 * i + 32 ≤ n) :
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop,
     List.getElem?_drop, List.getElem?_take, ite_eq_left (show 32 * i + j.val < n by (clear * - i j n h hj; omega))]
 
-/-- Reading only appends commitments. -/
-theorem steps_caps {W : CapI → Word} {x y : PS × Bytes} (h : S.Steps W x y) :
-    ∃ new, y.1.caps = x.1.caps ++ new := by
-  induction h with
-  | refl => exact ⟨[], by simp⟩
-  | tail _ hst ih =>
-    obtain ⟨new, hn⟩ := ih
-    cases hst with
-    | read hl => exact ⟨new, hn⟩
-    | commit hl => exact ⟨new ++ [_], by simp only at hn ⊢; rw [hn, List.append_assoc]⟩
-    | «open» hr => exact ⟨new, hn⟩
+/-- The cap nodes of a commitment read from `m` are windows of `m`. -/
+theorem capI_inMsg {ht w : ℕ} {m : Bytes} (hm : S.capBytes ht w ≤ m.length) :
+    ∀ v ∈ (S.capI ht w m).cap, InMsg v m := by
+  intro v hv
+  simp only [capI, digestsOf, List.mem_map, List.mem_range] at hv
+  obtain ⟨i, hi, rfl⟩ := hv
+  have h1 : 32 * i + 32 ≤ S.capBytes ht w := by
+    unfold capBytes; have := Nat.succ_le_of_lt hi; (clear * - hi; omega)
+  exact ⟨32 * i, by (clear * - hm h1; omega), dg_take_drop m _ i h1⟩
 
-/-- **Words agreeing on the commitments a reading appends read it the same way.** -/
-theorem steps_congrW {W W' : CapI → Word} {x y : PS × Bytes} (h : S.Steps W x y)
-    (hW : ∀ ci ∈ y.1.caps.drop x.1.caps.length, W ci = W' ci) : S.Steps W' x y := by
+theorem inMsg_drop {v : Digest} {m : Bytes} {d : ℕ} (h : InMsg v (m.drop d)) : InMsg v m := by
+  obtain ⟨k, hk, rfl⟩ := h
+  refine ⟨d + k, by simp at hk; (clear * - d k m hk; omega), ?_⟩
+  rw [List.drop_drop]
+
+/-- Reading consumes a prefix: every message on the way is a suffix. -/
+theorem steps_suffix {W : CapI → Word} {m₀ : Bytes} {x y : PS × Bytes} (h : S.Steps W x y)
+    (hx : ∃ d, x.2 = m₀.drop d) : ∃ d, y.2 = m₀.drop d := by
+  induction h with
+  | refl => exact hx
+  | tail _ hst ih =>
+    obtain ⟨d, hd⟩ := ih
+    cases hst with
+    | read hl => exact ⟨d + _, by simp only at hd ⊢; rw [hd, List.drop_drop]⟩
+    | commit hl => exact ⟨d + S.capBytes _ _, by simp only at hd ⊢; rw [hd, List.drop_drop]⟩
+    | «open» hr => exact ⟨d, hd⟩
+
+/-- **Words agreeing on the caps a message holds read it the same way.** -/
+theorem steps_congrW {W W' : CapI → Word} {m₀ : Bytes}
+    (hW : ∀ ci, (∀ v ∈ ci.cap, InMsg v m₀) → W ci = W' ci) {x y : PS × Bytes}
+    (h : S.Steps W x y) (hx : ∃ d, x.2 = m₀.drop d) : S.Steps W' x y := by
   induction h with
   | refl => exact Relation.ReflTransGen.refl
   | tail hxy hyz ih =>
-    obtain ⟨new, hn⟩ := S.steps_caps hxy
-    obtain ⟨t, ht⟩ := S.steps_caps (Relation.ReflTransGen.single hyz)
-    refine Relation.ReflTransGen.tail (ih fun ci hci => hW ci ?_) ?_
-    · rw [ht, List.drop_append_of_le_length (by rw [hn]; simp)]
-      exact List.mem_append_left _ hci
-    · cases hyz with
-      | read hl => exact Step.read hl
-      | commit hl =>
-        rename_i ht' w k h hb caps msg
-        have heq : W (S.capI ht' w msg) = W' (S.capI ht' w msg) := by
-          apply hW
-          simp only at hn ⊢
-          rw [hn, List.append_assoc, List.drop_left]
-          simp
-        rw [heq]; exact Step.commit hl
-      | «open» hr => exact Step.open hr
+    refine Relation.ReflTransGen.tail ih ?_
+    obtain ⟨d, hd⟩ := S.steps_suffix hxy hx
+    cases hyz with
+    | read hl => exact Step.read hl
+    | commit hl =>
+      rename_i ht w k h hb caps msg
+      simp only at hd
+      have heq : W (S.capI ht w msg) = W' (S.capI ht w msg) := by
+        apply hW
+        intro v hv
+        have := S.capI_inMsg hl v hv
+        rw [hd] at this
+        exact inMsg_drop this
+      rw [heq]; exact Step.commit hl
+    | «open» hr => exact Step.open hr
+
+theorem steps_congrW' {W W' : CapI → Word} {m₀ : Bytes}
+    (hW : ∀ ci, (∀ v ∈ ci.cap, InMsg v m₀) → W ci = W' ci) {s t : PS} {m' : Bytes}
+    (h : S.Steps W (s, m₀) (t, m')) : S.Steps W' (s, m₀) (t, m') :=
+  S.steps_congrW hW h ⟨0, by simp⟩
 
 /-- An empty message reads openings only. -/
 theorem steps_nil_iff (W : CapI → Word) (s t : PS) :
@@ -496,185 +563,96 @@ theorem isNode_unique {L : Log} (hb : ¬ Bad L) {j : ℕ} {I I' : S.NI} :
       subst hii
       have hII := ih hI'
       subst hII hm
-      obtain ⟨rfl, rfl, rfl, rfl, -⟩ := (S.atS _).steps_sample_unique hs hs'
+      obtain ⟨rfl, rfl, rfl, rfl, -⟩ := S.steps_sample_unique hs hs'
       rw [hq'.2]
 
-/-! ## Stability of the forest -/
-
-theorem after_append {α : Type} (p : VerifierProgram α) (h l : List Ev) :
-    p.after (h ++ l) = (p.after h).bind fun p' => p'.after l := by
-  induction h generalizing p with
-  | nil => simp [VerifierProgram.after]
-  | cons e h ih =>
-    cases p <;> cases e <;> simp only [List.cons_append, VerifierProgram.after, ih,
-      Option.bind_none] <;> split_ifs <;> simp
-
-theorem after_nil {α : Type} (p : VerifierProgram α) : p.after [] = some p := by
-  cases p <;> rfl
-
-theorem after_snoc {P p : VerifierProgram Bool} {h : List Ev} (hp : P.after h = some p) (e : Ev) :
-    P.after (h ++ [e]) = p.after [e] := by
-  rw [after_append, hp, Option.bind_some]
-
-/-- Reading keeps the state's program the history's. -/
-theorem steps_after {P : VerifierProgram Bool} {W : CapI → Word} {s : PS} {m : Bytes}
-    (ha : P.after s.h = some s.p) : ∀ y : PS × Bytes, S.Steps W (s, m) y → P.after y.1.h = some y.1.p := by
-  intro y hy
-  induction hy with
-  | refl => exact ha
-  | tail hxy hst ih =>
-    cases hst with
-    | read hl =>
-      rename_i k h hb caps msg
-      have ha' := after_snoc ih (Ev.read (S.decE (msg.take (S.rw (nReads h)))))
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-    | commit hl =>
-      rename_i ht w k h hb caps msg
-      have ha' := after_snoc ih (Ev.commit ht w (W (S.capI ht w msg)))
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-    | «open» hr =>
-      rename_i i ps k h hb caps msg rows
-      have ha' := after_snoc ih (Ev.query rows)
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-
-/-- A node's history: empty (a seed) or ending at its challenge. -/
-def NodeHist (h : List Ev) : Prop := h = [] ∨ ∃ h' c, h = h' ++ [Ev.sample c]
-
-/-- **A node's state** is its program's after its history, which is a node history. -/
-theorem node_after {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) :
-    (S.P I.x).after I.st.h = some I.st.p ∧ NodeHist I.st.h := by
-  induction h with
-  | seed x hr h0 hq hcap => exact ⟨after_nil _, Or.inl rfl⟩
-  | child hI hij hi hq hcap hs ih =>
-    rename_i i j I qi ai a msg k hs' hb caps
-    have ha := (S.atS I.x).steps_after (P := S.P I.x) ih.1 _ hs
-    have ha' := after_snoc ha (Ev.sample (S.chal a))
-    simp only [VerifierProgram.after] at ha'
-    exact ⟨ha', Or.inr ⟨_, _, rfl⟩⟩
-
-/-- **The commitments a node's message appends** (`Fmt.capsOK`): below their height, with nodes at the
-offsets `offs` of the message's length. -/
-def CapsOK (offs : ℕ → List ℕ) : Prop :=
-  ∀ {x : S.Stmt} {st : PS} {W : CapI → Word} {m : Bytes} {k : E → VerifierProgram Bool}
-    {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p → NodeHist st.h →
-    (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) →
-    ∀ ci ∈ caps.drop st.caps.length, ci.lv < ci.ht ∧ ∀ v ∈ ci.cap, ∃ o ∈ offs m.length, v = dg (m.drop o)
-
-/-- A message's window at `o` is its query's at `32 + o`. -/
-theorem win_toQ (a : Digest) (m : Bytes) (o : ℕ) : win (toQ (a.toList ++ m)) (32 + o) = dg (m.drop o) := by
+/-- The caps a node's message holds are windows of the node's query. -/
+theorem inWins_of_inMsg {a : Digest} {m : Bytes} (hcap : 32 + m.length ≤ queryCap) {v : Digest}
+    (h : InMsg v m) : InWins v (toQ (a.toList ++ m)) := by
+  obtain ⟨k, hk, rfl⟩ := h
+  have hs : (toQ (a.toList ++ m)).size = 32 + m.length := by
+    rw [size_toQ, List.length_append, Vector.length_toList]
+  refine ⟨by rw [hs]; exact hcap, 32 + k, by rw [hs]; (clear * - hk hs; omega), ?_⟩
   unfold win
   rw [qb_toQ, List.drop_append,
-    List.drop_eq_nil_of_le (show a.toList.length ≤ 32 + o by rw [Vector.length_toList]; (clear * -; omega)),
-    List.nil_append, Vector.length_toList, show 32 + o - 32 = o by (clear * -; omega)]
+    List.drop_eq_nil_of_le (show a.toList.length ≤ 32 + k by rw [Vector.length_toList]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - k; omega))),
+    List.nil_append, Vector.length_toList, show 32 + k - 32 = k by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - k; omega))]
 
-/-- **A node's message reads the same in both logs** when no later 64-byte query answers a cap node it
-appends. -/
-theorem steps_stable {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L L₂ : Log} (hH : HalfFree L L₂)
-    {x : S.Stmt} {st : PS} {m : Bytes} {k : E → VerifierProgram Bool} {hs hb : List Ev} {caps : List CapI}
-    (ha : (S.P x).after st.h = some st.p) (hn : NodeHist st.h)
-    (hf : ∀ o ∈ offs m.length, ∀ e' ∈ L₂, e'.2 = dg (m.drop o) → e'.1.size ≠ 64) :
-    (S.atS x).Steps (S.wordOf (L ++ L₂)) (st, m) (⟨.sample k, hs, hb, caps⟩, []) ↔
-      (S.atS x).Steps (S.wordOf L) (st, m) (⟨.sample k, hs, hb, caps⟩, []) := by
-  have key : ∀ ci, (ci.lv < ci.ht ∧ ∀ v ∈ ci.cap, ∃ o ∈ offs m.length, v = dg (m.drop o)) →
-      S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
-    rintro ci ⟨hlt, hv⟩
-    refine S.wordOf_append hH ci hlt fun v hv' e' he' heq => ?_
-    obtain ⟨o, ho, rfl⟩ := hv v hv'
-    exact hf o ho e' he' heq
-  constructor
-  · intro h
-    exact (S.atS x).steps_congrW h fun ci hci => key ci (hC ha hn h ci hci)
-  · intro h
-    exact (S.atS x).steps_congrW h fun ci hci => (key ci (hC ha hn h ci hci)).symm
+theorem isNode_append_aux {L L₂ : Log} {j : ℕ} {I : S.NI}
+    (hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci) :
+    S.IsNode (L ++ L₂) j I → j < L.length → S.IsNode L j I := by
+  intro h
+  induction h with
+  | seed x hr h0 hq hcap =>
+    intro hj
+    rw [List.getElem?_append_left (by (clear * - hr hj; omega))] at h0
+    rw [List.getElem?_append_left hj] at hq
+    exact IsNode.seed x hr h0 hq hcap
+  | child hI hij hi hq hcap hs ih =>
+    intro hj
+    have hi' := hi
+    rw [List.getElem?_append_left (by (clear * - hij hj; omega))] at hi'
+    rw [List.getElem?_append_left hj] at hq
+    refine IsNode.child (ih (by (clear * - hij hj; omega))) hij hi' hq hcap ?_
+    exact S.steps_congrW' (fun ci hci =>
+      (hW _ _ _ (List.mem_of_getElem? hq) rfl hcap ci hci).symm) hs
 
-/-- An old node's cap nodes are answered by no 64-byte query of a later block without cap hits. -/
-theorem capFree_append {offs : ℕ → List ℕ} {L L₂ : Log} (hc : ¬ CapHit offs (L ++ L₂)) {j : ℕ}
-    {a ai : Digest} {m : Bytes} (hq : L[j]? = some (toQ (ai.toList ++ m), a)) :
-    ∀ o ∈ offs m.length, ∀ e' ∈ L₂, e'.2 = dg (m.drop o) → e'.1.size ≠ 64 := by
-  intro o ho e' he' heq h64
-  obtain ⟨j', hj'⟩ := List.mem_iff_getElem?.mp he'
-  have hjL : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-  have hj'L : j' < L₂.length := (List.getElem?_eq_some_iff.mp hj').1
-  have e1 : (L ++ L₂)[L.length + j']'(by simp; (clear * - hj'L; omega)) = e' := by
-    rw [List.getElem_append_right (by (clear * -; omega))]
-    simpa using (List.getElem?_eq_some_iff.mp hj').2
-  have e2 : (L ++ L₂)[j]'(by simp; (clear * - hjL; omega)) = (toQ (ai.toList ++ m), a) := by
-    rw [List.getElem_append_left hjL]
-    exact (List.getElem?_eq_some_iff.mp hq).2
-  apply hc
-  refine ⟨j, L.length + j', by (clear * - hjL; omega), by simp; (clear * - hj'L; omega), ?_, o, ?_, ?_⟩
-  · rw [e1]; exact h64
-  · rw [e2]; simpa using ho
-  · rw [e1, e2, win_toQ]; exact heq
-
-/-- A fresh child query's cap nodes are not its own answer without cap hits. -/
-theorem capFree_new {offs : ℕ → List ℕ} {L : Log} {q : ByteArray} {a ai : Digest} {m : Bytes}
-    (hc : ¬ CapHit offs (L ++ [(q, a)])) (hq : q = toQ (ai.toList ++ m)) :
-    ∀ o ∈ offs m.length, ∀ e' ∈ [(q, a)], e'.2 = dg (m.drop o) → e'.1.size ≠ 64 := by
-  intro o ho e' he' heq h64
-  simp only [List.mem_singleton] at he'
-  subst he'
-  have e1 : (L ++ [(q, a)])[L.length]'(by simp) = (q, a) := List.getElem_concat_length rfl _
-  apply hc
-  refine ⟨L.length, L.length, le_rfl, by simp, ?_, o, ?_, ?_⟩
-  · rw [e1]; exact h64
-  · rw [e1]; subst hq; simpa using ho
-  · rw [e1]; subst hq; rw [win_toQ]; exact heq
+theorem isNode_append_aux' {L L₂ : Log} {j : ℕ} {I : S.NI}
+    (hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci) :
+    S.IsNode L j I → S.IsNode (L ++ L₂) j I := by
+  intro h
+  induction h with
+  | @seed r j a₀ st x hr h0 hq hcap =>
+    have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
+    have h0' : (L ++ L₂)[r]? = some (toQ S.q0, a₀) := by
+      rw [List.getElem?_append_left (by (clear * - hr hj; omega))]; exact h0
+    have hq' : (L ++ L₂)[j]? = some (S.seedQ a₀ x, st) := by
+      rw [List.getElem?_append_left hj]; exact hq
+    exact IsNode.seed x hr h0' hq' hcap
+  | @child i j I qi ai a msg k hs' hb' caps hI hij hi hq hcap hs ih =>
+    have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
+    have hi' : (L ++ L₂)[i]? = some (qi, ai) := by
+      rw [List.getElem?_append_left (by (clear * - hij hj; omega))]; exact hi
+    have hq' : (L ++ L₂)[j]? = some (toQ (ai.toList ++ msg), a) := by
+      rw [List.getElem?_append_left hj]; exact hq
+    exact IsNode.child ih hij hi' hq' hcap (S.steps_congrW' (fun ci hci =>
+        hW _ _ _ (List.mem_of_getElem? hq) rfl hcap ci hci) hs)
 
 /-- **The nodes are stable**: below `|L|`, the nodes of `L ++ L₂` are those of `L`. -/
-theorem isNode_append {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L L₂ : Log} (hb : ¬ Bad (L ++ L₂))
-    (hc : ¬ CapHit offs (L ++ L₂)) {j : ℕ} (hj : j < L.length) (I : S.NI) :
+theorem isNode_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) {j : ℕ} (hj : j < L.length) (I : S.NI) :
     S.IsNode (L ++ L₂) j I ↔ S.IsNode L j I := by
-  have hH := halfFree_append hb
-  have h1 : ∀ {j I}, S.IsNode (L ++ L₂) j I → j < L.length → S.IsNode L j I := by
-    intro j I h
-    induction h with
-    | seed x hr h0 hq hcap =>
-      intro hj
-      rw [List.getElem?_append_left (by (clear * - hr hj; omega))] at h0
-      rw [List.getElem?_append_left hj] at hq
-      exact IsNode.seed x hr h0 hq hcap
-    | child hI hij hi hq hcap hs ih =>
-      intro hj
-      have hi' := hi
-      rw [List.getElem?_append_left (by (clear * - hij hj; omega))] at hi'
-      rw [List.getElem?_append_left hj] at hq
-      have hI' := ih (by (clear * - hij hj; omega))
-      obtain ⟨ha, hn⟩ := S.node_after hI'
-      exact IsNode.child hI' hij hi' hq hcap
-        ((S.steps_stable hC hH ha hn (capFree_append hc hq)).mp hs)
-  have h2 : ∀ {j I}, S.IsNode L j I → S.IsNode (L ++ L₂) j I := by
-    intro j I h
-    induction h with
-    | @seed r j a₀ st x hr h0 hq hcap =>
-      have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-      have h0' : (L ++ L₂)[r]? = some (toQ S.q0, a₀) := by
-        rw [List.getElem?_append_left (by (clear * - hr hj; omega))]; exact h0
-      have hq' : (L ++ L₂)[j]? = some (S.seedQ a₀ x, st) := by
-        rw [List.getElem?_append_left hj]; exact hq
-      exact IsNode.seed x hr h0' hq' hcap
-    | @child i j I qi ai a msg k hs' hb' caps hI hij hi hq hcap hs ih =>
-      have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-      have hi' : (L ++ L₂)[i]? = some (qi, ai) := by
-        rw [List.getElem?_append_left (by (clear * - hij hj; omega))]; exact hi
-      have hq' : (L ++ L₂)[j]? = some (toQ (ai.toList ++ msg), a) := by
-        rw [List.getElem?_append_left hj]; exact hq
-      obtain ⟨ha, hn⟩ := S.node_after hI
-      exact IsNode.child ih hij hi' hq' hcap
-        ((S.steps_stable hC hH ha hn (capFree_append hc hq)).mpr hs)
-  exact ⟨fun h => h1 h hj, h2⟩
+  have hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci := by
+    intro a m e he heq hcap ci hci
+    refine (S.wordOf_append hb ci fun v hv => ⟨e, he, ?_⟩).symm
+    rw [heq]; exact inWins_of_inMsg hcap (hci v hv)
+  exact ⟨fun h => S.isNode_append_aux hW h hj, S.isNode_append_aux' hW⟩
 
 /-- **The nodes at a fresh entry**: a seed or a child of an old node, with old words. -/
-theorem isNode_new {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L : Log} {q : ByteArray} {a : Digest}
-    (hb : ¬ Bad (L ++ [(q, a)])) (hc : ¬ CapHit offs (L ++ [(q, a)])) (I : S.NI) :
+theorem isNode_new {L : Log} {q : ByteArray} {a : Digest} (hb : ¬ Bad (L ++ [(q, a)])) (I : S.NI) :
     S.IsNode (L ++ [(q, a)]) L.length I ↔
       (∃ x, S.SeedQ L q x ∧ I = S.seedNI x) ∨
       (∃ i I₀ msg k hs hb' caps, S.ChildQ L q i I₀ msg k hs hb' caps ∧
         I = S.childNI I₀.x k hs hb' caps a) := by
-  have hH := halfFree_append hb
+  have hself : ¬ InWins a q := by
+    have := not_inWins_of_not_bad hb (i := L.length) (j := L.length) le_rfl
+      List.getElem?_concat_length List.getElem?_concat_length
+    simpa using this
+  have hW : ∀ (m : Bytes), (∃ ai : Digest, q = toQ (ai.toList ++ m)) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ [(q, a)]) ci := by
+    rintro m ⟨ai, rfl⟩ hcap ci hci
+    refine (S.wordOf_append' (noChild_append hb) ci fun v hv e' he' heq => ?_).symm
+    simp only [List.mem_singleton] at he'
+    subst he'
+    simp only at heq
+    apply hself
+    rw [heq]
+    exact inWins_of_inMsg hcap (hci v hv)
   constructor
   · intro h
     cases h with
@@ -691,50 +669,19 @@ theorem isNode_new {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L : Log} {q :
       obtain ⟨hq1, rfl⟩ := hq
       have hi' := hi
       rw [List.getElem?_append_left hij] at hi'
-      have hIL := (S.isNode_append hC hb hc hij _).mp hI
-      obtain ⟨ha, hn⟩ := S.node_after hIL
-      refine ⟨_, _, _, _, _, _, _, ⟨hIL, ⟨_, _, hi', hq1⟩, hcap,
-        (S.steps_stable hC hH ha hn (capFree_new hc hq1)).mp hs⟩, rfl⟩
+      refine ⟨_, _, _, _, _, _, _, ⟨(S.isNode_append hb hij _).mp hI, ⟨_, _, hi', hq1⟩, hcap,
+        S.steps_congrW' (fun ci hci => (hW _ ⟨_, hq1⟩ hcap ci hci).symm) hs⟩, rfl⟩
   · rintro (⟨x, ⟨r, a₀, h0, rfl, hcap⟩, rfl⟩ | ⟨i, I₀, msg, k, hs, hb', caps,
       ⟨hI, ⟨qi, ai, hi, rfl⟩, hcap, hst⟩, rfl⟩)
     · have hr : r < L.length := (List.getElem?_eq_some_iff.mp h0).1
       exact IsNode.seed x hr (by rw [List.getElem?_append_left hr]; exact h0)
         List.getElem?_concat_length hcap
     · have hi' : i < L.length := (List.getElem?_eq_some_iff.mp hi).1
-      obtain ⟨ha, hn⟩ := S.node_after hI
-      exact IsNode.child ((S.isNode_append hC hb hc hi' _).mpr hI) hi'
+      exact IsNode.child ((S.isNode_append hb hi' _).mpr hI) hi'
         (by rw [List.getElem?_append_left hi']; exact hi) List.getElem?_concat_length hcap
-        ((S.steps_stable hC hH ha hn (capFree_new hc rfl)).mpr hst)
+        (S.steps_congrW' (fun ci hci => hW _ ⟨_, rfl⟩ hcap ci hci) hst)
 
 /-! ## Merkle openings read the log's word -/
-
-/-- One level of descent, at the bottom. -/
-def stepDown (L : Log) (d : Digest) (b : ℕ) : Option Digest :=
-  (findA L d).bind fun e => if e.1.size = 64 then some (if b = 0 then win e.1 0 else win e.1 32)
-    else none
-
-/-- Peel the bottom level of a descent. -/
-theorem descend_succ_bottom (L : Log) : ∀ (n : ℕ) (v : Digest) (q : ℕ),
-    descend L (n + 1) v q = (descend L n v (q / 2)).bind fun d => stepDown L d (q % 2) := by
-  intro n
-  induction n with
-  | zero =>
-    intro v q
-    simp only [descend, Option.bind_some, stepDown, pow_zero, Nat.div_one]
-  | succ n ih =>
-    intro v q
-    have hdiv : q / 2 / 2 ^ n = q / 2 ^ (n + 1) := by
-      rw [Nat.div_div_eq_div_mul, pow_succ, mul_comm]
-    conv_lhs => rw [descend]
-    conv_rhs => rw [descend]
-    rw [hdiv]
-    cases findA L v with
-    | none => rfl
-    | some e =>
-      rw [Option.bind_some, Option.bind_some]
-      by_cases h64 : e.1.size = 64
-      · rw [ite_eq_left h64, ite_eq_left h64, ih]
-      · rw [ite_eq_right h64, ite_eq_right h64]; rfl
 
 theorem dg_toList_append (d : Digest) (s : Bytes) : dg (d.toList ++ s) = d := by
   unfold dg
@@ -751,48 +698,117 @@ theorem dg_drop_append (d : Digest) (s : Bytes) (hs : s.length = 32) :
     dg ((s ++ d.toList).drop 32) = d := by
   rw [List.drop_left' hs, dg_toList]
 
-/-- **The verifier's climb is the log's descent** (no collision). -/
-theorem climb_descend {L : Log} (hc : (L.map Prod.snd).Nodup) : ∀ (n : ℕ) (d : Digest) (q : ℕ)
-    (body : Bytes) (top : Digest) (rest : Bytes),
-    (climb n d q body).runLog L = some (some (top, rest)) → descend L n top q = some d := by
+@[simp] theorem pathQuery_child (d s : Digest) (b : Nat) :
+    child (pathQuery d s b) b = trimDigest d := by
+  unfold child pathQuery
+  by_cases h : b = 0
+  · rw [ite_eq_left h, ite_eq_left h, win, qb_toQ, List.drop_zero,
+      dg_toList_append, trimDigest_idempotent]
+  · rw [ite_eq_right h, ite_eq_right h, win, qb_toQ,
+      dg_drop_append _ _ (by simp), trimDigest_idempotent]
+
+def stepInner (L : Log) (v : Digest) (b : Nat) : Option Digest :=
+  (findProjected L v).bind fun e => if e.1.size = 64 then some (child e.1 b) else none
+
+theorem descendInner_bottom (L : Log) : ∀ (n : Nat) (v : Digest) (q : Nat),
+    descendInner L (n + 1) v q =
+      (descendInner L n v (q / 2)).bind fun d => stepInner L d (q % 2) := by
+  intro n
+  induction n with
+  | zero => intros; simp [descendInner, stepInner]
+  | succ n ih =>
+    intro v q
+    have hdiv : q / 2 / 2 ^ n = q / 2 ^ (n + 1) := by
+      rw [Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+    conv_lhs => rw [descendInner]
+    conv_rhs => rw [descendInner]
+    rw [hdiv]
+    cases findProjected L v with
+    | none => rfl
+    | some e =>
+      simp only [Option.bind_some]
+      by_cases w : e.1.size = 64 <;> simp [w, ih]
+
+theorem descend_bottom (L : Log) (n : Nat) (v : Digest) (q : Nat) :
+    descend L (n + 2) v q =
+      (descend L (n + 1) v (q / 2)).bind fun d => stepInner L d (q % 2) := by
+  have hdiv : q / 2 / 2 ^ n = q / 2 ^ (n + 1) := by
+    rw [Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+  rw [descend, descend, hdiv]
+  cases findA L v with
+  | none => rfl
+  | some e =>
+    simp only [Option.bind_some]
+    by_cases w : e.1.size = 64 <;> simp [w, descendInner_bottom]
+
+theorem stepInner_path {L : Log} (hn : (L.map logicalAnswer).Nodup)
+    {e : ByteArray × Digest} (he : e ∈ L) (d s : Digest) (b : Nat)
+    (hq : e.1 = pathQuery d s b) :
+    stepInner L (trimDigest e.2) b = some (trimDigest d) := by
+  simp [stepInner, findProjected_of_mem hn he, hq]
+
+theorem descend_path_one {L : Log} (hn : (L.map Prod.snd).Nodup)
+    {e : ByteArray × Digest} (he : e ∈ L) (d s : Digest) (q : Nat)
+    (hq : e.1 = pathQuery d s (q % 2)) :
+    descend L 1 e.2 q = some (trimDigest d) := by
+  simp [descend, findA_of_mem hn he, hq, descendInner]
+
+def pathDown (tag : Bool) (L : Log) (n : Nat) (top : Digest) (q : Nat) : Option Digest :=
+  if tag then descend L n top q else descendInner L n (trimDigest top) q
+
+theorem climb_inverse {L : Log} (hn : (L.map Prod.snd).Nodup)
+    (hp : (L.map logicalAnswer).Nodup) (tag : Bool) :
+    ∀ (n : Nat) (d : Digest) (q : Nat) (body : Bytes) (top : Digest) (rest : Bytes),
+      (climb (n + 1) d q body).runLog L = some (some (top, rest)) →
+      pathDown tag L (n + 1) top q = some (trimDigest d) := by
   intro n
   induction n with
   | zero =>
-    intro d q body top rest h
-    rw [climb, OProg.runLog, Option.some.injEq, Option.some.injEq, Prod.mk.injEq] at h
-    rw [descend, h.1]
-  | succ n ih =>
-    intro d q body top rest h
-    rw [climb] at h
-    by_cases hl : body.length < 32
-    · rw [ite_eq_left hl] at h; exact absurd h (by simp [OProg.runLog])
-    · rw [ite_eq_right hl, OProg.runLog] at h
-      cases hf : L.find? (fun e => decide (e.1 = toQ (if q % 2 = 0 then d.toList ++ body.take 32
-          else body.take 32 ++ d.toList))) with
-      | none => rw [hf] at h; exact absurd h (by simp)
+    intro d q body top rest run
+    rw [climb] at run
+    split at run
+    · simp [OProg.runLog] at run
+    · simp only [OProg.runLog] at run
+      let query := pathQuery d (dg body) (q % 2)
+      change ((L.find? fun e => decide (e.1 = query)).bind fun e =>
+        some (some (e.2, body.drop 32))) = some (some (top,rest)) at run
+      cases h : L.find? (fun e => decide (e.1 = query)) with
+      | none => simp [h] at run
       | some e =>
-        rw [hf, Option.bind_some] at h
-        have he : e ∈ L := List.mem_of_find?_eq_some hf
-        have heq : e.1 = toQ (if q % 2 = 0 then d.toList ++ body.take 32
-            else body.take 32 ++ d.toList) := by simpa using List.find?_some hf
-        have h1 := ih e.2 (q / 2) _ top rest h
-        rw [descend_succ_bottom, h1, Option.bind_some]
-        have hlen : (body.take 32).length = 32 := by simp; (clear * - hl; omega)
-        have hsz : e.1.size = 64 := by
-          rw [heq, size_toQ]
-          by_cases hq : q % 2 = 0
-          · rw [ite_eq_left hq, List.length_append, Vector.length_toList, hlen]
-          · rw [ite_eq_right hq, List.length_append, Vector.length_toList, hlen]
-        rw [stepDown, findA_of_mem hc he, Option.bind_some, ite_eq_left hsz]
-        congr 1
-        by_cases hq : q % 2 = 0
-        · rw [ite_eq_left hq]; unfold win; rw [heq, ite_eq_left hq, qb_toQ, List.drop_zero]
-          exact dg_toList_append d _
-        · rw [ite_eq_right hq]; unfold win; rw [heq, ite_eq_right hq, qb_toQ]
-          exact dg_drop_append d _ hlen
+        simp only [h, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at run
+        cases run.1
+        have he := List.mem_of_find?_eq_some h
+        have hq : e.1 = query := by simpa using List.find?_some h
+        cases tag
+        · simpa [pathDown, descendInner_bottom, descendInner, stepInner] using
+            stepInner_path hp he d (dg body) (q % 2) hq
+        · exact descend_path_one hn he d (dg body) q hq
+  | succ n ih =>
+    intro d q body top rest run
+    rw [climb] at run
+    split at run
+    · simp [OProg.runLog] at run
+    · simp only [OProg.runLog] at run
+      let query := pathQuery d (dg body) (q % 2)
+      change ((L.find? fun e => decide (e.1 = query)).bind fun e =>
+        (climb (n + 1) e.2 (q / 2) (body.drop 32)).runLog L) =
+        some (some (top, rest)) at run
+      cases h : L.find? (fun e => decide (e.1 = query)) with
+      | none => simp [h] at run
+      | some e =>
+        simp only [h, Option.bind_some] at run
+        have read := ih e.2 (q / 2) (body.drop 32) top rest run
+        have he := List.mem_of_find?_eq_some h
+        have hq : e.1 = query := by simpa using List.find?_some h
+        have step := stepInner_path hp he d (dg body) (q % 2) hq
+        cases tag
+        · simp only [pathDown, Bool.false_eq_true, ite_false] at read ⊢
+          rw [descendInner_bottom, read, Option.bind_some, step]
+        · simp only [pathDown, ite_true] at read ⊢
+          rw [descend_bottom, read, Option.bind_some, step]
 
 /-- **Merkle openings read the log's word**: one position. -/
-theorem openOne_row {L : Log} (hc : (L.map Prod.snd).Nodup) (ci : CapI) (p : ℕ)
+theorem openOne_row {L : Log} (hc : (L.map Prod.snd).Nodup) (hp : (L.map logicalAnswer).Nodup) (ci : CapI) (p : ℕ)
     (body rest : Bytes) (row : List K)
     (h : (S.openOne ci p body).runLog L = some (some (row, rest))) :
     row = S.wordOf L ci (p % 2 ^ ci.ht) := by
@@ -816,15 +832,24 @@ theorem openOne_row {L : Log} (hc : (L.map Prod.snd).Nodup) (ci : CapI) (p : ℕ
           by_cases hcap : ci.cap[p % 2 ^ ci.ht / 2 ^ (ci.ht - ci.lv)]? = some top
           · rw [ite_eq_left hcap, Option.some.injEq, Option.some.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, -⟩ := h
-            have hd := climb_descend hc _ _ _ _ _ _ hcl
             unfold wordOf leafBytes
-            rw [Nat.mod_mod, hcap, Option.bind_some, hd, Option.bind_some, findA_of_mem hc he,
-              Option.map_some, Option.getD_some, heq, qb_toQ]
+            rw [Nat.mod_mod, hcap, Option.bind_some]
+            cases dep : ci.ht - ci.lv with
+            | zero =>
+              rw [dep, climb, OProg.runLog, Option.some.injEq, Option.some.injEq, Prod.mk.injEq] at hcl
+              rw [descend, Option.bind_some, ite_eq_left rfl, ← hcl.1,
+                findA_of_mem hc he, Option.map_some, Option.getD_some, heq, qb_toQ]
+            | succ n =>
+              rw [dep] at hcl
+              have down := climb_inverse hc hp true _ _ _ _ _ _ hcl
+              simp only [pathDown, ite_true] at down
+              rw [down, Option.bind_some, ite_eq_right (Nat.succ_ne_zero n),
+                findProjected_of_mem hp he, Option.map_some, Option.getD_some, heq, qb_toQ]
           · rw [ite_eq_right hcap] at h; exact absurd h (by simp)
 
 /-- **Merkle openings read the log's word**: an opening the compiled verifier accepts on a log
 with no collision gives, at each position, the row the log's word holds there. -/
-theorem openAll_rows {L : Log} (hc : (L.map Prod.snd).Nodup) (ci : CapI) : ∀ (ps : List ℕ)
+theorem openAll_rows {L : Log} (hc : (L.map Prod.snd).Nodup) (hp : (L.map logicalAnswer).Nodup) (ci : CapI) : ∀ (ps : List ℕ)
     (body rest : Bytes) (rows : List (List K)),
     (S.openAll ci ps body).runLog L = some (some (rows, rest)) →
     rows = ps.map fun p => S.wordOf L ci (p % 2 ^ ci.ht) := by
@@ -854,7 +879,7 @@ theorem openAll_rows {L : Log} (hc : (L.map Prod.snd).Nodup) (ci : CapI) : ∀ (
           · simp [OProg.runLog] at h
           · simp only [OProg.runLog, Option.some.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, -⟩ := h
-            rw [List.map_cons, S.openOne_row hc ci p body rest₁ row h1, ih rest₁ rest₂ rs h2]
+            rw [List.map_cons, S.openOne_row hc hp ci p body rest₁ row h1, ih rest₁ rest₂ rs h2]
 
 end Scheme
 
@@ -889,6 +914,7 @@ namespace Lvm.FS
 
 open LeanVM.Parameters LeanVM.Protocol.Compile RecursionFast
 open scoped NNReal
+open Multiproof.TruncatedMerkle (trimDigest trimDigest_idempotent logicalAnswer referenced)
 
 /-- leanVM's `esc` in `ℝ≥0`. -/
 noncomputable def escR (D : List Ev → Prop) : List Ev → VerifierProgram Bool → ℝ≥0

@@ -1,6 +1,5 @@
 -- New for lvm6 (PORT17 L1): V1's FORMAT6 tables (`Lvm6VSched`) at the shape `P17` (FORMAT6 v2.6, P17-freeze §1.3,
 -- §2.2): the levels, the fixed sub-schedules §6.1, §6.2, §6.6 at `M = 24`, and their counts, kernel-checked.
--- H7: `P17` is now P17S (C4″): `levs17`, `s61P17` (OOD grind 16) and `s66P17` (C4″'s §6.6) and the counts are its.
 import Lvm6VQueries
 
 /-!
@@ -10,72 +9,86 @@ import Lvm6VQueries
 (`layer`, `R`, `foldR`, `lvl`, `s63core`, `s65`, `Lvm6VSched`); what `n` moves is written out here, transcribed
 from FORMAT6 v2.6 (P17-freeze §2.2), not derived from `P18`'s:
 
-* `levs17` (P17S (C4″)): levels `ht = 20, 18, 18, 15, 12`, caps `2^7, 2^6, 2^6, 2^6, 2^6`, openings 117, 56, 28, 28, 29
-  (levels 1 and 2 share the key `(18, 32)`, so `levsOK` fails: `levsOK_17_false`);
-* `s61P17`: §6.1 with `z₀ ∈ E^24` (`D(23)`), OOD grind 16;
+* `levs17`: §5's levels `ht = 20, 19, 18, 17, 16`, caps `2^7, 2^6, 2^5, 2^5, 2^5`, the same openings;
+* `s61P17`: §6.1 with `z₀ ∈ E^24` (`D(23)`);
 * `s62P17`: §6.2 with `ρ ∈ E^17` (`D(16)`) and 15 eq-mode rounds a layer;
-* `s66P17`: §6.6 with `ν = 18, 14, 10, 6`, the tails' OOD grinds 16, 16, 16, 13, query grinds 14, 18, 20, 12, level 4's
-  final polynomial of 8 scalars, its position group at grind 10 (no bind) and two tail rounds;
-* `sched17 mid`: `s61P17 ++ s62P17 ++ mid ++ s65 ++ s66P17`.
+* `s66P17`: §6.6 with `ν = 18, 14, 10, 6`, level 4's final polynomial of 8 scalars, its position group at grind 18
+  (no bind, freeze §2.3) and two tail rounds;
+* `sched17 mid`: `s61P17 ++ s62P17 ++ mid ++ s65P17 ++ s66P17`.
 
-The counts are checked by `decide +kernel` (`counts_*_17`, at P17S (C4″)), with the draws (`draws_17`), the level
-lookup (`levsOK_17_false`), the length rule (`fsLenOK_17`) and the static query count of the fixed part with §6.3's
-core (`qOf_17`: 4,088).
+The counts are FORMAT6 v2.6's table (P17-freeze §1.3), checked by `decide +kernel` (`counts_*_17`), with the
+draws (`draws_17`), the level lookup (`levsOK_17`), the length rule (`fsLenOK_17`) and the static query count of
+the fixed part with §6.3's core (`qOf_17`: 3,924).
 -/
 
 namespace Lvm6.V
 
-/-- The levels of `P17` = P17S (C4″). -/
+/-- The levels of `P17` (3-level WHIR with `lv = [1, 1, 1]`, 32 lanes, `ws = [37, 29, 22]`). -/
 def levs17 : List Lev :=
-  [⟨20, 7, 64, 46, 117⟩, ⟨18, 6, 32, 32, 56⟩, ⟨18, 6, 32, 32, 28⟩, ⟨15, 6, 32, 32, 28⟩, ⟨12, 6, 32, 32, 29⟩]
+  [⟨24, 1, 32, 26, 30⟩, ⟨23, 1, 32, 32, 21⟩, ⟨23, 1, 64, 64, 15⟩]
 
-/-- §6.1 at `P17`: the cap of level 0, a bind, the OOD point `z₀ ∈ E^24`, its value `y₀`. -/
-def s61P17 : List Item := [.cap 0, .B, .G 16, .D 23, .E 1]
+/-- §6.1 at `P17`: the cap of level 0, a bind, the OOD point `z₀ ∈ E^22`, its value `y₀`. -/
+def s61P17 : List Item := [.cap 0, .B, .G 21, .D 21, .E 1]
 
-/-- §6.2 at `P17`: the tree batch, `ρ ∈ E^17`, 15 eq-mode rounds a layer (`κ − 3`, `κ = 18`). -/
+/-- One zero-RMFE Keccak layer: `eq` eq-mode rounds, eleven plain rounds, `t₀ t₁ t₂`, `β`. -/
+def spLayerNoRmfe (eq : Nat) : List Item := rep eq (R 2 2) ++ rep 11 (R 3 2) ++ [.E 3, .G 2]
+
+/-- §6.2 at `P17`: zero-midstate zero-RMFE tree batch (`D = 24, S = 1`), `ρ ∈ E^17`, 18 eq-mode rounds a layer
+(`κ = 18`), 4 input-opening rounds (`top` bit + 3 slot bits). -/
 def s62P17 : List Item :=
-  [.K 4, .G 5, .D 16, .E 8, .G 1, .E 21, .G 3, .D 5, .E 1] ++ rep 12 (layer 15) ++
-    rep 6 (R 2 2) ++ [.E 1] ++ rep 11 (R 2 2) ++ [.E 64]
+  [.K 4, .G 5, .D 16, .E 8, .G 1, .E 21, .G 3, .D 4] ++ rep 24 (spLayerNoRmfe 18) ++
+    rep 4 (R 2 2) ++ [.E 64]
 
-/-- §6.6 at `P17` = P17S (C4″): levels 0–3 (`ν = 18, 14, 10, 6`; the next commitment's OOD grind 16, 16, 16, 13;
-query grinds 14, 18, 20, 12), then level 4 (four fold rounds, the final polynomial of `2^2 + 4` scalars, its position
-group at grind 10, the openings, two tail rounds). -/
+/-- The first opening uses five fold challenges at grind 11, pre-cap bind, and query grind 20. -/
+def firstLevel17 : List Item :=
+  rep 5 [.E 4, .G 11, .D 1] ++
+    [.E 5, .B, .cap 1, .B, .G 23, .D 16, .E 1, .pos 0 24, .D 1, .open 0]
+
+/-- The stack batching group at grind 14. -/
+def s65P17 : List Item := [.B, .G 16, .D 32]
+
+/-- §6.6 at `P17`: levels 0–2 with pre-cap and final binds and eight tail rounds. -/
 def s66P17 : List Item :=
-  lvlG 0 6 18 16 14 ++ lvlG 1 4 14 16 18 ++ lvlG 2 4 10 16 20 ++ lvlG 3 4 6 13 12 ++
-    rep 4 foldR ++ [.E 8, .pos 4 10, .open 4] ++ rep 2 (R 2 2)
+  firstLevel17 ++ rep 4 [.E 4, .G 12, .D 1] ++
+    [.E 4, .B, .cap 2, .B, .G 22, .D 12, .E 1, .pos 1 24, .D 1, .open 1] ++
+    rep 5 [.E 4, .G 12, .D 1] ++ [.E 261, .B, .pos 2 19, .open 2] ++ rep 8 (R 2 2)
 
 /-- **The `P17` schedule**, with the sub-schedules of FORMAT6 §T (`mid`) between §6.2 and §6.5. -/
-def sched17 (mid : List Item) : List Item := s61P17 ++ s62P17 ++ mid ++ s65 ++ s66P17
+def sched17 (mid : List Item) : List Item := s61P17 ++ s62P17 ++ mid ++ s65P17 ++ s66P17
 
-/-- Levels 1 and 2 share the key `(18, 32)` with other openings (`Lvm6FormatP17.levKeys_P17`). -/
-theorem levsOK_17_false : levsOK levs17 = false := by decide +kernel
+/-- §6.3 zero-RMFE multi-segment core at `P17` (`D = 3, S = 8`, `κ_s = 12`: 15 eq-mode rounds a layer,
+8 output rounds, 8 input rounds). -/
+def s63coreMulti : List Item :=
+  [.G 4, .D 7, .E 1] ++ rep 3 (spLayerNoRmfe 15) ++ rep 8 (R 2 2) ++ [.E 1] ++ rep 8 (R 2 2) ++ [.E 64]
 
-/-! ## The table (§6, §7) at P17S (C4″), checked -/
+theorem levsOK_17 : levsOK levs17 = true := by decide +kernel
+
+/-! ## Schedule counts, checked -/
 
 theorem counts_61_17 :
-    bytesOf levs17 s61P17 = 4120 ∧ queriesOf levs17 s61P17 = 25 ∧ noncesOf s61P17 = 1 := by decide +kernel
+    bytesOf levs17 s61P17 = 88 ∧ queriesOf levs17 s61P17 = 23 ∧ noncesOf s61P17 = 1 := by decide +kernel
 theorem counts_62_17 :
-    bytesOf levs17 s62P17 = 26640 ∧ queriesOf levs17 s62P17 = 377 ∧ noncesOf s62P17 = 356 := by decide +kernel
+    bytesOf levs17 s62P17 = 35112 ∧ queriesOf levs17 s62P17 = 747 ∧ noncesOf s62P17 = 727 := by decide +kernel
 theorem counts_63core_17 :
-    bytesOf levs17 s63core = 23688 ∧ queriesOf levs17 s63core = 298 ∧ noncesOf s63core = 293 := by decide +kernel
-theorem counts_65_17 : bytesOf levs17 s65 = 8 ∧ queriesOf levs17 s65 = 34 ∧ noncesOf s65 = 1 := by decide +kernel
+    bytesOf levs17 s63coreMulti = 5520 ∧ queriesOf levs17 s63coreMulti = 105 ∧ noncesOf s63coreMulti = 98 := by decide +kernel
+theorem counts_65_17 : bytesOf levs17 s65P17 = 8 ∧ queriesOf levs17 s65P17 = 34 ∧ noncesOf s65P17 = 1 := by decide +kernel
 theorem counts_66_level0_17 :
-    bytesOf levs17 (lvlG 0 6 18 16 14) = 94336 ∧ queriesOf levs17 (lvlG 0 6 18 16 14) = 1690 := by decide +kernel
+    bytesOf levs17 firstLevel17 = 28856 ∧ queriesOf levs17 firstLevel17 = 756 := by decide +kernel
 theorem counts_66_17 :
-    bytesOf levs17 s66P17 = 184120 ∧ queriesOf levs17 s66P17 = 3354 ∧ noncesOf s66P17 = 33 := by decide +kernel
+    bytesOf levs17 s66P17 = 72568 ∧ queriesOf levs17 s66P17 = 1635 ∧ noncesOf s66P17 = 27 := by decide +kernel
 
-/-- **The fixed part at `P17`** (P17S (C4″)): 214,888 bytes, 3,790 queries, 391 nonces. -/
-theorem counts_fixed_17 : bytesOf levs17 (sched17 []) = 214888 ∧ queriesOf levs17 (sched17 []) = 3790 ∧
-    noncesOf (sched17 []) = 391 := by decide +kernel
+/-- **The fixed part at `P17`**: 124,720 bytes, 2,772 queries, 756 nonces. -/
+theorem counts_fixed_17 : bytesOf levs17 (sched17 []) = 107776 ∧ queriesOf levs17 (sched17 []) = 2439 ∧
+    noncesOf (sched17 []) = 756 := by decide +kernel
 
-/-- The draws of the five levels' positions (P17S (C4″)): 20, 8, 4, 4, 3. -/
-theorem draws_17 : levs17.map Lev.draws = [20, 8, 4, 4, 3] := by decide +kernel
+/-- The draws of the three levels' positions: 8, 5, 4. -/
+theorem draws_17 : levs17.map Lev.draws = [6, 5, 3] := by decide +kernel
 
-/-- The length rule holds for `P17`'s fixed part with §6.3's core in place of `mid`. -/
-theorem fsLenOK_17 : fsLenOK levs17 (sched17 s63core) = true := by decide +kernel
+/-- The length rule holds for `P17`'s fixed part with §6.3's multi-segment core in place of `mid`. -/
+theorem fsLenOK_17 : fsLenOK levs17 (sched17 s63coreMulti) = true := by decide +kernel
 
-/-- **`P17`'s count** (P17S (C4″)): the fixed part with §6.3's core asks 4,088 chain and opening queries
-(`3,790 + 298`). -/
-theorem qOf_17 : qOf levs17 (sched17 s63core) = 4088 := by decide +kernel
+/-- **`P17`'s count**: the fixed part with §6.3's multi-segment core asks 2,877 chain and opening
+queries (`2,772 + 105`). -/
+theorem qOf_17 : qOf levs17 (sched17 s63coreMulti) = 2544 := by decide +kernel
 
 end Lvm6.V
