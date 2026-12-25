@@ -1,0 +1,60 @@
+import SparsePages
+import PackedBundle0338
+
+namespace Packed674.Machine.Sparse
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
+open Lvm6.Tower32 Lvm6.Ring32 Lvm6.NodeB LeanVM.Parameters Polynomial
+open LeanVM.Protocol.Whir LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
+open SparsePages
+set_option autoImplicit false
+set_option maxHeartbeats 550000
+set_option maxRecDepth 8000
+
+/-- Read a logical subfield limb from the physically transposed stack. -/
+def logical (q : Stack) : Stack := fun i => q (move dst 8192 i)
+
+theorem logical_low (z : Idx → E2) (i : Nat) :
+    logical (stackOf z) i ∈ Lvm6.Subfield32.low := stackOf_low _ _
+
+theorem restore_limb (q : Stack) (i : Nat) (hi : i < 2^21) :
+    logical (fun j => q (move src 8192 j)) i = q i := by
+  rw [logical,SparsePages.restore _ _ (by decide) hi]
+
+theorem unpack_logical (q : Stack) (i : Nat) :
+    unpackStack32 (logical q) i = unpackStack32 q (move dst 4096 i) := by
+  unfold unpackStack32 logical move
+  rw [show 2*i/8192 = i/4096 by omega, show (2*i+1)/8192 = i/4096 by omega,
+    show dst (i/4096)*8192 + 2*i%8192 = 2*(dst (i/4096)*4096+i%4096) by omega,
+    show dst (i/4096)*8192 + (2*i+1)%8192 = 2*(dst (i/4096)*4096+i%4096)+1 by omega]
+
+/-- Every K page consists of two interleaved components of one column.
+    The two low page bits determine the 2048-coefficient slice. -/
+def column (d b : Nat) := 2*(d/4%16)+b
+def row (d j : Nat) := 8192*(d%4)+d/64+4*j
+
+theorem at_page (T : Tup E2 4) (d b j : Nat) (hd : d < 256) (hb : b < 2) (hj : j < 2048) :
+    unpackStack32 (stackOf (stackPacked T)) (4096*d + 2*j + b) =
+      gridValue 0 (decoded 0 T) (column d b) (row d j) := by
+  let i : Idx := ⟨64*(2048*(d%4)+j)+d/4,by omega⟩
+  have e := stackOf_word (stackPacked T) i b hb
+  have a : i.val%64 = d/4 := by unfold i; simp only; omega
+  have c : i.val/64 = 2048*(d%4)+j := by unfold i; simp only; omega
+  have r : i.val%16 = d/4%16 := by unfold i; simp only; omega
+  have s : i.val/16 = row d j := by unfold i row; simp only; omega
+  rw [a,c,show 2*(8192*(d/4)+(2048*(d%4)+j))+b = 4096*d+2*j+b by omega] at e
+  rw [e]
+  simp only [stackPacked,interleaved,r,s,column]
+  split <;> congr 1 <;> omega
+
+/-- Slots 232 through 247 hold the two output buffers, in logical order. -/
+theorem child_page (T : Tup E2 4) (p b j : Nat) (hp : p < 16) (hb : b < 2) (hj : j < 2048) :
+    unpackStack32 (logical (stackOf (stackPacked T))) (29*32768+4096*p + 2*j + b) =
+      gridValue 0 (decoded 0 T) (column (dst (232+p)) b) (row (dst (232+p)) j) := by
+  have hd : dst (232+p) < 256 := (pages ⟨232+p,by omega⟩).1
+  rw [unpack_logical,move,
+    show (29*32768+4096*p+2*j+b)/4096 = 232+p by omega,
+    show (29*32768+4096*p+2*j+b)%4096 = 2*j+b by omega,
+    Nat.mul_comm,← Nat.add_assoc]
+  exact at_page T _ b j hd hb hj
+
+end Packed674.Machine.Sparse

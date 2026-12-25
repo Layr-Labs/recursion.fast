@@ -2,7 +2,7 @@
 -- the compiled evaluator's form. Ideas from B1-W's probe evaluator (v2/v3:
 -- grouped one-bit factors, the carry automaton, level tables), re-cut so that every part has a closed semantic
 -- statement (L-A proves them in wave L).
-import LvmWiringKT
+import LvmSelfEval
 import LvmFieldCorrect
 import Batteries.Tactic.OpenPrivate
 

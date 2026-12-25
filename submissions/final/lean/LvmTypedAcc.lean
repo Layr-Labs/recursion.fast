@@ -1,8 +1,8 @@
 -- New for lvm2 (roll 8 = B1, B1-S0 skeleton; B-DES §1.2 step 3): A23's accumulator at `Φ_Q`. `LvmAccSpec` is
 -- generic in `Φ` and is used unchanged: `Φ := PhiQ Q lay`, the fixed claims are the four matrix values, `κ` is
 -- the selector point `o`. Reuses `LvmAccSpec`'s `line`, `eqPoly`, `accProg`, `AccHyp`, `accSpecG`.
-import LvmTypedLHolds
-import LvmAccSpec
+import PackedBundle0128Part1
+import LvmKeccakCallerTape
 
 -- (GOLF2: 8 declarations that `certified` does not use moved verbatim to `LvmMPMidTOff`, outside its import closure.)
 
