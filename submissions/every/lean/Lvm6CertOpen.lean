@@ -51,7 +51,7 @@ structure XOpen6D (VS : SProg) (prog : Shape → Digest → List UInt8 → Verif
     (EX : Digest → Proof → Log → Option Wit) (extX : XProg) : Prop where
   /-- `kcert6`, `εFS_kcert6` and `ext_eq6` in the disjunctive form. -/
   sound : ∀ vk, ∃ K : Lvm.FS.KCert (schemeOf prog P17 vk) (Rel (accV VS vk)),
-    Nonempty (Lvm.FS.Scheme.Fmt K) ∧ Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEqD EX K
+    Lvm.FS.Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEqD EX K
   /-- The extractor decodes `W` proofs. -/
   wBranch : ∀ c π L, isS π = false → EX c π L = decode π
   /-- `computes6`. -/
@@ -72,7 +72,7 @@ structure Open6D (VS : Shape → SProg) (prog : Shape → Digest → List UInt8 
 theorem Open6.toD {VS : Shape → SProg} {prog : Shape → Digest → List UInt8 → VerifierProgram Bool}
     {EX : Digest → Proof → Log → Option Wit} {extX : XProg} (h : Open6 VS prog EX extX) :
     Open6D VS prog EX extX where
-  sound vk := (h.sound vk).imp fun _ hK => ⟨hK.1, hK.2.1, hK.2.2.toD⟩
+  sound vk := (h.sound vk).imp fun _ hK => ⟨hK.1, hK.2.toD⟩
   wBranch := h.wBranch
   computes := h.computes
   size := h.size
@@ -88,12 +88,11 @@ theorem certified_ofD {VS : Shape → SProg}
   have hq : ∀ H vk c π, isS π = true → ((VS P17 vk c π).queries H).length ≤ qVlvm :=
     fun H vk c π _ => (h.queries vk c π H).trans (by decide)
   refine ⟨⟨fun vk => ?_, fun vk => ?_, h.computes, ?_⟩, ?_⟩
-  · obtain ⟨K, ⟨F⟩, hε, hE⟩ := h.sound vk
+  · obtain ⟨K, hε, hE⟩ := h.sound vk
     rw [submissionOf_acc, submissionOf_ε]
-    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K F)
+    have k := (Lvm.FS.KState.congr (Lvm.FS.Scheme.kstate_of_kcert K)
       (V' := Vwith (VS P17) vk) (E' := EX) (by
         intro L c π hl hμ hacc
-        replace hμ := (Lvm.FS.Scheme.muC_lt_one hμ).2
         cases hs : isS π
         · left
           obtain ⟨w, hw, hR⟩ := V_W_runLog (VS P17) vk c π hs hacc
@@ -102,7 +101,7 @@ theorem certified_ofD {VS : Shape → SProg}
           have hv := h.refines vk L c π hs hacc
           rcases hE c π L ⟨hs, hl, hμ, hv⟩ with hw | he
           · exact .inl hw
-          · exact .inr ⟨hv, he⟩)).mono (max_le hε F.εCap_le)
+          · exact .inr ⟨hv, he⟩)).mono hε
     exact k.ks fun H c π => V_queries_le (VS P17) H (hq H) vk c π
   · rw [submissionOf_δ]; exact complete (VS P17) _ rfl rfl rfl vk
   · refine ⟨by rw [submissionOf_ε]; rfl, by rw [submissionOf_δ]; exact zero_le,
