@@ -1,7 +1,7 @@
 -- New for lvm6 (WP KSA, RV4 B2): the guard Bool on the `KS` alias cells, generic in the alias parameters
 -- (`Lvm6KSParams`), and its soundness lemma; on the deployed parameters `ksP` it gives N4-cells' `KSAlias`.
-import Lvm6NodeCells
-import Lvm6NodeGuardB
+import PackedBundle0250
+import PackedBundle0245Part1
 import Lvm6SpPhase
 import Lvm6Chk
 
