@@ -68,8 +68,8 @@ main:
 3:
 	# x86-64-v2: leaf 1 ecx SSE3 0, SSSE3 9, CX16 13, SSE4.1 19, SSE4.2 20, POPCNT 23; LAHF (ext ecx 0)
 	movl	%r10d, %eax
-	andl	$0x00982201, %eax
-	cmpl	$0x00982201, %eax
+	andl	$0x00982203, %eax
+	cmpl	$0x00982203, %eax
 	jne	.Lfeat_done
 	testl	$1, %r11d
 	jz	.Lfeat_done
@@ -111,6 +111,8 @@ main:
 	jne	.Lfeat_done
 	orl	$4, %r15d
 .Lfeat_done:
+	testl $4, %r15d
+	jz .Lunsupported_terminal
 
 	# LVM_CPU=… forces a variant
 	movq	%r14, %rbx
@@ -253,7 +255,7 @@ main:
 	jnz	.Lgo_v4p
 5:	testl	$1, %r15d
 	jnz	.Lgo_v2
-	# below x86-64-v2: say so and exit 1
+.Lunsupported_terminal:
 	movl	$1, %eax			# write
 	movl	$2, %edi
 	leaq	.Lnocpu(%rip), %rsi
@@ -298,7 +300,7 @@ main:
 .Lsetup:
 	.asciz	"setup"
 .Lnocpu:
-	.ascii	"lvm-prover: this CPU is below x86-64-v2 (SSE4.2, POPCNT, CMPXCHG16B, LAHF); no variant of the prover can run\n"
+	.ascii "unified terminal requires x86-64-v4 + PCLMULQDQ + VBMI + GFNI + VPCLMULQDQ\n"
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
