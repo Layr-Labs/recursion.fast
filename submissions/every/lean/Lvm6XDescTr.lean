@@ -421,8 +421,8 @@ theorem part_tabsIR (j m tb tS : ℕ) (bf : ℕ → ℕ) (t : ℕ) : ∀ n,
     · simp only [tabsIR, cost, a4, cost_wrsIR, tabL, List.length_cons, List.length_nil]
       ring
 
-/-- **The transition within `trCap`** (`h + (m + j) ≤ 27`, `j ≤ 6`: level 0 has `21 + 6`). -/
-theorem trIR_part (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m + j) ≤ 27) (hj : j ≤ 6) :
+/-- **The transition within `trCap`** (`h + (m + j) ≤ 28`, `j ≤ 6`: level 0 has `23 + 5`). -/
+theorem trIR_part (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m + j) ≤ 28) (hj : j ≤ 6) :
     PartOk (trIR h m j bf ch tb tS) trCap where
   wf := ⟨wf_foldsIR .., (part_tabsIR j m tb tS bf 0 j).1⟩
   noLoopT := ⟨noLoopT_foldsIR .., (part_tabsIR j m tb tS bf 0 j).2.1⟩
@@ -430,11 +430,11 @@ theorem trIR_part (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + (m
   cost t := by
     have c1 := cost_foldsIR_le h t m j bf ch (by omega)
     have c2 := (part_tabsIR j m tb tS bf t j).2.2.2
-    have hp : 2 ^ (h + (m + j)) ≤ 2 ^ 27 := Nat.pow_le_pow_right (by norm_num) hc
-    have := Nat.mul_le_mul hj (show 43 + 152 * 2 ^ (h + (m + j)) ≤ 43 + 152 * 2 ^ 27 by omega)
+    have hp : 2 ^ (h + (m + j)) ≤ 2 ^ 28 := Nat.pow_le_pow_right (by norm_num) hc
+    have := Nat.mul_le_mul hj (show 43 + 152 * 2 ^ (h + (m + j)) ≤ 43 + 152 * 2 ^ 28 by omega)
     simp only [trIR, cost, trCap]
-    have e : (2 : ℕ) ^ 38 = 274877906944 := by norm_num
-    have e' : (2 : ℕ) ^ 27 = 134217728 := by norm_num
+    have e : (2 : ℕ) ^ 39 = 549755813888 := by norm_num
+    have e' : (2 : ℕ) ^ 28 = 268435456 := by norm_num
     rw [e]; rw [e'] at this
     omega
 
