@@ -2,10 +2,10 @@
 -- constraints and bus forms over them, the final check) as one gadget `tabG` from the tables' static
 -- shapes and phase 2's output cells, its replay theorem, and the committed columns' claims as cells.
 -- Reuses QA2's `scRunP4_eq`, `tableW_eq`, `tableFinal_check`, `eqTab_eq`; the rest is this family's.
-import LvmQBusGkr
+import PackedBundle0120
 import LvmQAsmArith2Bus
 import LvmM3FidNative
-import LvmQWhirBatch
+import PackedBundle0138Part1
 import LvmBits
 
 -- ===== merged from `LvmQTable` (GOLF module merge: `LvmQTable.lean` is now a stub importing `LvmQAsmArith2Tab`) =====
