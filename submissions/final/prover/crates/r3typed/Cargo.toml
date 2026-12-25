@@ -21,5 +21,7 @@ verifier.workspace = true
 keccak256.workspace = true
 
 [features]
+p17 = ["fs6/p17", "r3core/p17"]
+every = ["fs6/every", "r3core/every"]
 # R8: the circuit `Q` is linked in (`qblob.s`, symbols `lvm6_qblob`/`lvm6_qblob_len`; `build-asm.sh --q`), see `qbin.rs`.
 embedded-q = []

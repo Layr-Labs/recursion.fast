@@ -171,4 +171,91 @@ theorem zeroE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ} 
       εmax 0 T) :=
   ⟨zeroSpecE2 hst hcard hg δ R hm he⟩
 
+/-! ## Vacuous rounds
+
+A plain round whose half at `1` is identically zero (`Fm q (acc ++ [1]) = 0`, e.g. layer 0's position bits
+`b₂ … b₄` under the first claim's lane point `(r₀, r₁, 0, 0, 0)`) keeps the claim: `Fm q acc = Fm q (acc ++ [0])`. The
+verifier still reads the round's message and draws its ground challenge (the transcript rows are unchanged) but
+ignores both: the next claim is the previous claim and the coordinate passed on is `0`. -/
+
+/-- **The vacuous round** (`Σ_b W·F = (W·F)|_{b=0}` when the half at `b = 1` is zero): a plain family's
+claim is its half at `0`. -/
+theorem PlainFamilyF.vacuous {F : Type} [Field F] {β : Type} {Fm : β → List F → F} {d N : ℕ}
+    (hF : PlainFamilyF Fm d N) (q : β) {acc : List F} (hacc : acc.length < N)
+    (h1 : Fm q (acc ++ [1]) = 0) : Fm q acc = Fm q (acc ++ [0]) := by
+  rw [(hF q acc hacc).2, h1, add_zero]
+
+/-- `m` vacuous rounds in a row: the claim at `acc` is the claim at `acc` followed by `m` zeros. -/
+theorem PlainFamilyF.vacuous_replicate {F : Type} [Field F] {β : Type} {Fm : β → List F → F}
+    {d N : ℕ} (hF : PlainFamilyF Fm d N) (q : β) :
+    ∀ (m : ℕ) (acc : List F), acc.length + m ≤ N →
+      (∀ b : List F, acc.length ≤ b.length → b.length < N → Fm q (b ++ [1]) = 0) →
+      Fm q acc = Fm q (acc ++ List.replicate m 0)
+  | 0, acc, _, _ => by simp
+  | m + 1, acc, hN, hv => by
+    rw [hF.vacuous q (by omega) (hv acc le_rfl (by omega)),
+      PlainFamilyF.vacuous_replicate hF q m (acc ++ [0]) (by simp; omega)
+        (fun b hb hbN ↦ hv b (by simp at hb; omega) hbN),
+      List.replicate_succ, List.append_assoc, List.singleton_append]
+
+/-- **`n` vacuous rounds at `E2`**: each reads a plain round's message (`roundPolyE2 count claim none`)
+and draws a ground challenge (`g` bits), then ignores both; the claim is kept and each coordinate is `0`. -/
+def vacRoundsE2 (g : ℕ) (claim : E2) (count : ℕ) : ℕ → VerifierProgram (List E2 × E2)
+  | 0 => pure ([], claim)
+  | n + 1 => roundPolyE2 count claim none >>= fun _ ↦ e2Sample g >>= fun _ ↦
+      vacRoundsE2 g claim count n >>= fun res ↦ pure (0 :: res.1, res.2)
+
+/-- **The vacuous rounds keep doom** of any predicate and return `n` zero coordinates with the claim.
+Lead `T`; each challenge escapes at `0` (group `T ≤ εmax`). -/
+noncomputable def vacRoundsSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (A : β → Prop)
+    {count : ℕ} (hc : 2 ≤ count) {g : ℕ} (hT : T ≤ εmax) :
+    (n : ℕ) → (claim : E2) →
+      Spec (vacRoundsE2 g claim count n) (Doomed C A)
+        (fun res h ↦ res = (List.replicate n 0, claim) ∧ Doomed C A h) εmax T T
+  | 0, claim =>
+    (Spec.ret (Post := fun (res : List E2 × E2) h ↦ res = (List.replicate 0 0, claim) ∧ Doomed C A h)
+      ([], claim)).mono (fun _ h ↦ ⟨rfl, h⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+  | n + 1, claim =>
+    ((roundSpecE2 (T := 0) hst A zero_le count hc claim none).mono (Post' := fun _ h ↦ Doomed C A h)
+      (fun _ h ↦ h) (fun _ _ hm ↦ hm.2.2) le_rfl zero_le le_rfl).bind' fun _ ↦
+    (doomE2SampleSpec (εmax := εmax) (T := T) hst hcard A (fun _ ↦ A) 0
+      (fun q hq ↦ (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hq h.2).trans
+        (avgE_le_of_le fun c ↦ (indE_of_not not_false).le)) (by simpa using hT)).bind' fun _ ↦
+    (vacRoundsSpec hst hcard A hc hT n claim).bind' fun res ↦
+    (Spec.ret (0 :: res.1, res.2)).mono (fun _ h ↦ ⟨by obtain ⟨rfl, -⟩ := h; rfl, h.2⟩) (fun _ _ h ↦ h)
+      le_rfl le_rfl le_rfl
+
+/-- **`k` plain rounds, then `m` vacuous ones** (layer 0's position rounds: `k = 8`, `m = 3`). -/
+def sumcheckVacE2 (g : ℕ) (claim : E2) (count k m : ℕ) : VerifierProgram (List E2 × E2) :=
+  sumcheckE2 g claim count (List.replicate k none) >>= fun r ↦
+    vacRoundsE2 g r.2 count m >>= fun v ↦ pure (r.1 ++ v.1, v.2)
+
+/-- **The position rounds with vacuous tail rounds**: from doom of `claim = Fm q acc` to doom of
+`final = Fm q (acc ++ point)`, the point's last `m` coordinates `0`, when every half at `1` past the first `k`
+rounds is zero. Same groups as `sumcheckGSpec` (the vacuous challenges escape at `0`). Lead `T`. -/
+noncomputable def sumcheckVacSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
+    {Fm : β → List E2 → E2} {d N : ℕ} (hF : PlainFamilyF Fm d N) {count : ℕ} (hc : 2 ≤ count)
+    (hcd : count - 1 ≤ d) {g : ℕ} (hg : g ≤ 64) (hT : T ≤ εmax)
+    (he : (L₀ : ℝ≥0∞) * errG g d + T ≤ εmax) (k m : ℕ) (acc : List E2) (claim : E2)
+    (hN : acc.length + k + m ≤ N)
+    (hvac : ∀ q (b : List E2), acc.length + k ≤ b.length → b.length < N → Fm q (b ++ [1]) = 0) :
+    Spec (sumcheckVacE2 g claim count k m)
+      (Doomed C (fun q ↦ claim = Fm q acc ∧ R q))
+      (fun res h ↦ res.1.length = k + m ∧ res.1.drop k = List.replicate m 0 ∧
+        Doomed C (fun q ↦ res.2 = Fm q (acc ++ res.1) ∧ R q) h) εmax T T :=
+  (sumcheckGSpec hst hcard R hF hc hcd hg he k acc claim (by omega)).bind' fun r ↦
+  if hr : r.1.length = k then
+    ((vacRoundsSpec hst hcard (fun q ↦ r.2 = Fm q (acc ++ r.1) ∧ R q) hc hT m r.2).mono
+      (fun _ h ↦ h.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun v ↦
+    (Spec.ret (r.1 ++ v.1, v.2)).mono (fun _ h ↦ by
+        obtain ⟨rfl, hd⟩ := h
+        dsimp only
+        refine ⟨by simp only [List.length_append, List.length_replicate, hr],
+          by rw [← hr]; simp, Doomed.mono hd fun q ⟨hq, hR⟩ ↦ ⟨?_, hR⟩⟩
+        rw [hq, ← List.append_assoc]
+        exact (hF.vacuous_replicate q m (acc ++ r.1) (by simp only [List.length_append, hr]; omega)
+          (fun b hb hbN ↦ hvac q b (by simp only [List.length_append, hr] at hb; omega) hbN)).symm)
+      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ h ↦ hr h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
+
 end Lvm.E2V

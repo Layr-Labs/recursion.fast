@@ -1,18 +1,5 @@
--- New for lvm6 (WP C3 of CERT, link 11's transport): NODE6's `node6V` moved from `phasesV` to the certificate's
--- phases `Φ6` along `VSasm_whirAtD`. (`open6XD_Φ6`, C4's `open6XD` at C3's terms, is in `Lvm6Cert` since
--- PORT17 C1, so that this module and `Lvm6CertExt` do not import the extractor's `Lvm6XDom`.)
 import Lvm6CertPhases
 import Lvm6NodeFinal
-
-/-!
-# `node6V` at `Φ6`
-
-* **`Stmt.node6V_of_eq`**: `Stmt.node6V` reads its verifier only at `P17`, so it moves along `VS P17 = VS' P17`.
-* **`node6V_phasesW`** (any layout `lay` and class table `P`), **`node6V_Φ6`** (the deployed `tiOf6 P`): NODE6's
-  `node6V_final` / `node6V_tiOf6` for `VSasm (phasesV …)`, transported along `VSasm_whirAtD`.
-
-`open6XD_Φ6` (`open6XD` at C3's terms) moved to `Lvm6Cert` (PORT17 C1).
--/
 
 set_option autoImplicit false
 
@@ -29,17 +16,30 @@ end Lvm6
 
 namespace Lvm6.V
 
-open RecursionFast Lvm.T Lvm6.Node Lvm6.Node.Asm Lvm6.Node.Ti
+open RecursionFast Lvm.T Lvm6.Node Lvm6.Node.Asm Lvm6.Node.Ti Multiproof.SmallCaps
 
-/-- **`node6V` at the shape-keyed phases** for any layout and class table (`node6V_final` along `VSasm_whirAtD`). -/
+theorem fallbackVS_whirAtD (inst : Hdr → Ty.TyInst6) :
+    fallbackVS (phasesV inst) = fallbackVS (phasesW inst) := by
+  funext vk c π
+  unfold fallbackVS F6
+  have h : prog6 (phasesW inst) P17 = prog6 (phasesV inst) P17 :=
+    prog6_whir (phasesV inst) (whirAt Whir.whirP) (whirAt_key openKey_P17)
+  rw [h]
+
+theorem fallbackVS_Φ6 (B : TyBase6) (h : staticOk6 B = true) :
+    fallbackVS (phasesV (inst6 B h)) = fallbackVS (Φ6 B h) :=
+  fallbackVS_whirAtD (inst6 B h)
+
+/-- **`node6V` at the shape-keyed phases** for `fallbackVS`, any layout and class table. -/
 theorem node6V_phasesW (lay : Lvm.Typed.Lay) (P : PT) (h : staticOk6 (tyBaseOf lay P) = true) :
-    Stmt.node6V (VSasm (phasesW (inst6 (tyBaseOf lay P) h))) (Node.Asm.rest6 (tyBaseOf lay P) h)
-      (childOf6 trOfS σOfS) σlOfS :=
-  Stmt.node6V_of_eq (VSasm_whirAtD _) (node6V_final lay P h)
+    Stmt.node6V (fun _ => fallbackVS (phasesW (inst6 (tyBaseOf lay P) h))) (Node.Asm.rest6 (tyBaseOf lay P) h)
+      (fun q => childFromPhysical (trOfS q) (σOfS q)) σlOfS :=
+  Stmt.node6V_of_eq (fallbackVS_whirAtD _) (node6V_final_fallback lay P h)
 
-/-- **`node6V` at `Φ6`** for the deployed base `tiOf6 P` (`node6V_tiOf6` along `VSasm_Φ6`). -/
+/-- **`node6V` at `Φ6`** for `fallbackVS` on the deployed base `tiOf6 P`. -/
 theorem node6V_Φ6 (P : PT) (h : staticOk6 (tiOf6 P) = true) :
-    Stmt.node6V (VSasm (Φ6 (tiOf6 P) h)) (Node.Asm.rest6 (tiOf6 P) h) (childOf6 trOfS σOfS) σlOfS :=
-  Stmt.node6V_of_eq (VSasm_Φ6 _ h) (node6V_tiOf6 P h)
+    Stmt.node6V (fun _ => fallbackVS (Φ6 (tiOf6 P) h)) (Node.Asm.rest6 (tiOf6 P) h)
+      (fun q => childFromPhysical (trOfS q) (σOfS q)) σlOfS :=
+  Stmt.node6V_of_eq (fallbackVS_Φ6 _ h) (node6V_tiOf6_fallback P h)
 
 end Lvm6.V
