@@ -7,7 +7,7 @@
 -/
 
 
-import LvmCpMultilinear
+import LvmCpAmbientStacking
 
 /-!
 # Weighted sums over the cube

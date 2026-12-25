@@ -2,9 +2,9 @@
 -- `cpsIR`, its semantics, cost and size) and `Lvm6XFill18` (`cpOf`, the `drop` lookups, `length_srcsOp`, the linear
 -- `Nodup` check `sortedLt`), so that a shape's fill instance needs neither `Lvm6XFront6` nor `P18`; and the request
 -- geometry over any shape (`FillGeo`, `reqsOf`, `fillTabOf`, `srcOKAt`, the opening's operations `openOpsOf`).
-import Lvm6XFront6Run
-import Lvm6WhirFollow
-import LvmXDecCost
+import PackedBundle0202
+import Lvm6PhBTyCheck
+import PackedBundle0092Part1
 
 /-!
 # The fill block's generic parts
@@ -231,6 +231,106 @@ theorem all_getD_drop {α : Type*} (l : List α) (d : α) (n : ℕ) (g : α → 
   | r :: rs, h => by
     simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
     rw [List.all_cons, List.all_cons, getD_eq_getD_drop l d h.1, all_getD_drop l d n g rs h.2]
+
+/-! ## Balanced binary tree for `O(log M)` kernel lookups -/
+
+/-- Balanced binary tree over a list prefix for `O(M + N log M)` kernel lookups (replacing `O(N · M)` `List.getD`). -/
+inductive BTree (α : Type*)
+  | leaf
+  | node (ls : ℕ) (l : BTree α) (v : α) (r : BTree α)
+
+/-- Build a balanced binary tree of the first `n` elements of `xs` in `O(n)` steps, returning `(tree, xs.drop n)`. -/
+def buildTree {α : Type*} : ℕ → List α → BTree α × List α
+  | 0, xs => (.leaf, xs)
+  | n + 1, xs =>
+    let half := n / 2
+    let p1 := buildTree half xs
+    match p1.2 with
+    | [] => (p1.1, [])
+    | v :: xs2 =>
+      let p2 := buildTree (n - half) xs2
+      (.node half p1.1 v p2.1, p2.2)
+
+/-- `O(log M)` indexed lookup in a `BTree`. -/
+def getTree {α : Type*} : BTree α → ℕ → α → α
+  | .leaf, _, d => d
+  | .node ls l v r, i, d =>
+    if i < ls then getTree l i d
+    else if i == ls then v
+    else getTree r (i - ls - 1) d
+
+private theorem drop_cons_getElem {α : Type*} {xs : List α} {k : ℕ} (hk : k < xs.length) :
+    xs.drop k = xs[k] :: xs.drop (k + 1) := by
+  induction k generalizing xs with
+  | zero => cases xs with | nil => simp at hk | cons _ _ => rfl
+  | succ k ih =>
+    cases xs with
+    | nil => simp at hk
+    | cons _ tl => exact ih (by simpa using hk)
+
+theorem buildTree_spec {α : Type*} :
+    ∀ (n : ℕ) (xs : List α), n ≤ xs.length →
+      (buildTree n xs).2 = xs.drop n ∧
+      ∀ (i : ℕ) (d : α), i < n → getTree (buildTree n xs).1 i d = xs.getD i d := by
+  intro n
+  refine Nat.strongRecOn n fun m ih xs hm => ?_
+  cases m with
+  | zero =>
+    refine ⟨by simp [buildTree], fun i _ hi => by omega⟩
+  | succ n =>
+    have hhalf_lt : n / 2 < n + 1 := by omega
+    have hrem_lt : n - n / 2 < n + 1 := by omega
+    obtain ⟨hd1, hg1⟩ := ih (n / 2) hhalf_lt xs (by omega)
+    have hhalf_len : n / 2 < xs.length := by omega
+    have hdrop1 : (buildTree (n / 2) xs).2 = xs[n / 2] :: xs.drop (n / 2 + 1) :=
+      hd1.trans (drop_cons_getElem hhalf_len)
+    have hlen2 : n - n / 2 ≤ (xs.drop (n / 2 + 1)).length := by simp; omega
+    obtain ⟨hd2, hg2⟩ := ih (n - n / 2) hrem_lt (xs.drop (n / 2 + 1)) hlen2
+    have hbt : buildTree (n + 1) xs =
+        (.node (n / 2) (buildTree (n / 2) xs).1 xs[n / 2] (buildTree (n - n / 2) (xs.drop (n / 2 + 1))).1,
+         (buildTree (n - n / 2) (xs.drop (n / 2 + 1))).2) := by
+      conv_lhs => unfold buildTree
+      dsimp only; rw [hdrop1]
+    rw [hbt]
+    refine ⟨?_, fun i d hi => ?_⟩
+    · dsimp only; rw [hd2, List.drop_drop]; congr 1; omega
+    · unfold getTree
+      by_cases hlt : i < n / 2
+      · rw [if_pos hlt]; exact hg1 i d hlt
+      · rw [if_neg hlt]
+        by_cases heq : i = n / 2
+        · subst heq; simp only [beq_self_eq_true, ↓reduceIte]
+          rw [List.getD_eq_getElem _ _ hhalf_len]
+        · have hbeq : (i == n / 2) = false := beq_false_of_ne heq
+          rw [if_neg (by simp [hbeq])]
+          rw [hg2 (i - n / 2 - 1) d (by omega), List.getD_eq_getElem?_getD, List.getElem?_drop,
+            List.getD_eq_getElem?_getD, show n / 2 + 1 + (i - n / 2 - 1) = i by omega]
+
+theorem flatMap_getD_tree {α β : Type*} (l : List α) (d : α) (f : α → ℕ → List β)
+    (rs : List (ℕ × ℕ)) (h : rs.all (fun r => decide (r.1 < l.length)) = true) :
+    rs.flatMap (fun r => f (l.getD r.1 d) r.2) =
+      let t := (buildTree l.length l).1
+      rs.flatMap (fun r => f (getTree t r.1 d) r.2) := by
+  have hspec := (buildTree_spec l.length l le_rfl).2
+  dsimp only
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
+    rw [List.flatMap_cons, List.flatMap_cons, hspec r.1 d h.1, ih h.2]
+
+theorem all_getD_tree {α : Type*} (l : List α) (d : α) (g : α → Bool)
+    (rs : List (ℕ × ℕ)) (h : rs.all (fun r => decide (r.1 < l.length)) = true) :
+    rs.all (fun r => g (l.getD r.1 d)) =
+      let t := (buildTree l.length l).1
+      rs.all (fun r => g (getTree t r.1 d)) := by
+  have hspec := (buildTree_spec l.length l le_rfl).2
+  dsimp only
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
+    rw [List.all_cons, List.all_cons, hspec r.1 d h.1, ih h.2]
 
 /-- **One source per operation.** -/
 theorem length_srcsOp (cO oc : ℕ → ℕ → ℕ) (t : ℕ → ℕ) :
