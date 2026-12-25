@@ -11,10 +11,10 @@
 -- `fromCMvPolynomial`, which preserves `eval` and `totalDegree`); `laneState`, `stateLanes`,
 -- `keccakSegment` restated from `LeanVM.Semantics.KeccakCells` (leanISA seam); `NoOracle`,
 -- `OneOracle` restated from `ToArkLib.Oracles` (ArkLib seam) as plain type families.
-import LvmDslProg
-import LvmFieldFacts
-import LvmProtoField
-import LvmCpMultilinear
+import PackedBundle0059
+import LvmKeccakRmfeLit
+import PackedBundle0041
+import LvmCpAmbientStacking
 import Mathlib.Algebra.MvPolynomial.Degrees
 
 /-!
