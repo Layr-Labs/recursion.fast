@@ -1,11 +1,11 @@
 -- lvm6 X4 (BLUEPRINT §3 step 2, X2 §4 item 2): one descent round as an extractor program: `lamIR` once,
 -- then per lane a loader, `laneIR` and a copy of the decoded coefficients out of `outA` (X1 §5); its
 -- semantics, exact cost, and the level cost against X2's `descLvl`. New.
-import Lvm6XDesc
-import Lvm6FDSem
+import PackedBundle0116
+import PackedBundle0131
 import Lvm6XCost
-import LvmXCopy
-import LvmXDecCost
+import PackedBundle0082
+import PackedBundle0092Part1
 
 /-!
 # One descent round on the machine
