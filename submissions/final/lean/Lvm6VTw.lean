@@ -2,8 +2,8 @@
 -- its value decodes (`d : β → α`) to the program's replayed value on every proof and transcript (`TwinF`).
 -- The season-1 DSL steps at `E2` (reads, ground draws, sumcheck rounds) get their word-field twins here, and
 -- the field-generic list functions commute with ring maps (`map_sumF`, `map_polyEvalF`, …).
-import Lvm6VFastW
-import LvmE2VSample
+import PackedBundle0134Part1
+import PackedBundle0149
 
 /-!
 # Functional twins and the `E2` DSL steps
