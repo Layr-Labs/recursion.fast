@@ -7,9 +7,9 @@
   `Typed.gkrSlot`. Definition and completeness. Candidate for ArkLib.
 -/
 import LvmSumcheckRound
-import LvmCpPowerBatching
+import PackedBundle0059
 import Mathlib.Algebra.Polynomial.BigOperators
-import LvmCpMultilinear
+import LvmCpAmbientStacking
 
 -- ===== merged from `LvmCpPartialSum` (GOLF module merge: `LvmCpPartialSum.lean` is now a stub importing `LvmGrandProduct`) =====
 section
