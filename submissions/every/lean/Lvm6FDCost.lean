@@ -112,7 +112,7 @@ theorem fd1_cost (N ℓ m B t : ℕ) (hN : ℓ + 1 ≤ N) (hN63 : N ≤ 63) (hm 
     ring
 
 /-- **`fd1_fuel0`**: level 0's six trees and 130 lane decodings fit `2^46` steps. -/
-theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 21) : 6 * lamCost 22 21 m + 130 * laneCost 22 21 m ≤ 2 ^ 46 := by
+theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 24) : 6 * lamCost 25 24 m + 130 * laneCost 25 24 m ≤ 2 ^ 48 := by
   simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
   norm_num
   omega
