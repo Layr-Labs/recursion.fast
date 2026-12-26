@@ -1,16 +1,377 @@
--- New for lvm (HAR): the rest of Q_arith (`qarithRest`): phases 2–3 (bus, table sumcheck), the ring
--- switches and the claims, phases 8–9 (the stacked WHIR openings of `C_rec` and `C_main`).
 import LvmQAsmArith2P47
 import LvmQAsmHarBase
 import LvmQAsmArith2Bus
-import LvmQAsmArith2WhirPD
+import LvmQAsmArith2WhirG
+import LvmQAsmArith2WhirBasis
+import LvmQShapeB
 import LvmQAsmArith2Tab
-import LvmQAccSound
+import LvmQBusBase
+import LvmQAcc
 import LvmQAsmTabs
 import LvmQRingG
 import LvmQAsmBorrow
 import LvmQSigDefs
 import LvmQWhirBatch
+
+section
+-- LvmQAsmArith2WhirPD
+section
+-- LvmQAsmArith2WhirD
+section
+-- LvmQAsmArith2WhirOk
+-- Moved out of `LvmQAsmArith2WhirLS` (`okb`) and `LvmQAsmArith2WhirGS` (`adv_e_le`) (lvm2 roll 8, wave L, L-W; a pure
+-- move): the two pointer/`Ok` lemmas that the typed HAR (`LvmQTypedHar*`) reads through the B program's definitions'
+-- path, so that path need not import `LvmQAsmArith2WhirLS` (a shorter build critical path).
+
+set_option autoImplicit false
+
+namespace Lvm.Har
+
+open Lvm Lvm.Loop Lvm.Loop.Build DM
+
+variable {c : Ctx} {M : Mem}
+
+theorem adv_e_le (p : Ptr) (δ : List Seg) : p.e ≤ (p.adv δ).e := Nat.le_add_right _ _
+
+theorem okb {α β : Type} {m : BM α} {f : α → BM β} {p : Ptr} (h : Lvm.QSig.Ok c M (m >>= f) p) :
+    Lvm.QSig.Ok c M m p ∧ Lvm.QSig.Ok c M (f (m p).1) (p.adv (m p).2) := by
+  obtain ⟨h1, h2⟩ := h
+  rw [hold_bind] at h1; rw [assert_bind] at h2
+  exact ⟨⟨h1.1, h2.1⟩, ⟨h1.2, h2.2⟩⟩
+
+end Lvm.Har
+
+end
+
+section
+-- LvmQAsmArith2WhirL
+-- New for lvm (HAR-WH): the levels of one stacked WHIR opening as one gadget (`levelsG`, the
+-- circuit's `whirLevels`) and its static checks (`lvOk`).
+
+/-!
+# The levels of a stacked opening
+
+`levelsG C pc zc oc g zk bas Ls i f V q gl` is `F`'s `whirLevels` on the levels `Ls` (level `i` of the
+opening, `f` fold challenges before it, first lane `V`, running quadratic `q`, glued claims `gl` as
+`(λ, W)` cells): per level the fold rounds (`roundsG`), `λ`, its powers, the fold `eq` table
+(reversed at level 0), the row folds and the enforced sum (`foldsG`), the intro polynomial and the
+glue, the roots/inverses and the column weight (`colWG`); at the final level the tail rounds, the
+residual's evaluation (`mleFold`), the weight `basis + Σ λ_i W_i` (`wsumG`) and the terminal check
+under the gate `g`. All fold and tail challenges are the `E` cells `pc + k` (`chLanes`' order).
+
+`lvOk C T Ls i f V` is the static side: message logs, row strides, at level 0 a fold `ℓ ≥ 1` and a
+leaf of at most `2^ℓ` words, position chunks covering `t`, coordinate chunks covering `κ`, lanes
+below `T`, final `κ ≥ 1`. (At `ℓ = 0` the reversed table is the existing one-cell table, so the
+window would not start after the level's zero cells; no shipped level folds 0 variables.)
+
+A level-0 leaf of `w < 2^ℓ` words (the stack's occupied lanes, `Level.row = 8w`) is folded against a
+window of the reversed `eq` table followed by `2^ℓ − w` zero cells (`lvPre`), so that the loop keeps
+its `2^ℓ` iterations and word `k` meets `eq[w − 1 − k]`, `F`'s `foldRow0` of `w` words.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.Har
+
+open Lvm Lvm.Loop Lvm.Loop.Build
+
+/-- The static configuration of one stacked opening. -/
+structure SCfg where
+  /-- The WHIR levels. -/
+  levels : List Level
+  /-- The stack's variables. -/
+  nu : Nat
+  /-- The first lane: the opening starts at position `8 U`. -/
+  U : Nat
+  /-- Level `i`'s positions are the `K` cells `pb i + j`. -/
+  pb : Nat → Nat
+  /-- Level `i`'s position chunks (logs). -/
+  pch : Nat → List Nat
+  /-- Level `i`'s coordinate chunks for its column weight (logs, `Σ 2^c = κ`). -/
+  cch : Nat → List Nat
+  /-- The PoW bits per level (PI-GRIND; `0`: no grinding). -/
+  g : Nat
+  /-- The OOD items after each next cap (JB-L §3; J1: `C_main`). -/
+  ood : Bool
+  /-- Level `i`'s PoW field: the `K` cell `pw i` holds lane 2 of its PoW challenge's answer below `2^(64−g)`
+  (a `BITS` field, `powSpec`). -/
+  pw : Nat → Nat
+
+/-- `Σ 2^a`. -/
+def pw (as : List Nat) : Nat := (as.map (2 ^ ·)).sum
+
+/-- The PoW check of level `i` (PI-GRIND): lane 2 of the PoW challenge's answer (lane `V2 − 2`) equals
+the `BITS` field `pw i` (gated); nothing without grinding. -/
+def powG (C : SCfg) (V2 i : Nat) (g : Cell) : BM Unit :=
+  if C.g = 0 then pure () else assertEq (kc (V2 - 2)) (kc (C.pw i)) g
+
+/-- **One level up to its column weight**: the fold rounds, `λ` and its powers, the fold `eq` table,
+the row folds and the enforced sum, the intro polynomial; with the OOD items (`C.ood`, a next level),
+the OOD point (`κ` loads), its answer and intro polynomial, `λ²`, and the glue `q + λ·intro_ood + λ²·intro`
+(else `q + λ·intro`); the roots/inverses and the column weight; the OOD weight `eq(z, ·)` at the point's
+suffix; with grinding (`C.g ≠ 0`), the PoW check: lane 2 of the PoW answer equals the `BITS` field `pw i`
+(gated). The running quadratic after the glue and the glued `(scalar, weight)` cells. -/
+def lvPre (C : SCfg) (pc : Nat) (zc oc g : Cell) (zk : Nat) (L : Level) (nxt : Option Level)
+    (i f V : Nat) (q : Cell × Cell × Cell) : BM ((Cell × Cell × Cell) × List (Cell × Cell)) := do
+  let ll := lvLanes C.g C.ood L nxt V
+  let q ← roundsG pc f V L.fold q
+  let lam ← ldEW (ll.V3 + 5)
+  let lp ← pows (Nat.clog 2 (pw (C.pch i))) lam oc zc
+  let er0 ← eqTab (fun j => ec (pc + f + j)) zc oc (decide (L.level = 0)) L.fold
+  -- A level-0 leaf of `w < 2^ℓ` words (the stack's occupied lanes) is folded by the window `er0 + z`
+  -- of the reversed table and the `z = 2^ℓ − w` zero cells after it: word `k < w` meets
+  -- `eq[w − 1 − k]`, and the `z` lanes the loop reads past the leaf meet zero cells.
+  let er ← if L.level = 0 ∧ L.row / 8 < 2 ^ L.fold then do
+      let _ ← seqAll ((List.range (2 ^ L.fold - L.row / 8)).map fun _ => lin .E 0 0 zc zc)
+      pure (er0 + (2 ^ L.fold - L.row / 8))
+    else pure er0
+  let enf ← foldsG (decide (L.level = 0)) L.fold (ll.V4 + 1) (oStr L) er lp L.t zc 0 (C.pch i)
+  let it ← rdQ ll.V5 enf
+  let cp ← getPtr
+  iwConsts L.kappa g
+  let W ← colWG (C.cch i) (pc + (f + L.fold)) (cp.k + L.kappa) cp.k lp (C.pb i) L.t zc zk 0 (C.pch i)
+  powG C ll.V2 i g
+  if C.ood && nxt.isSome then do
+    let zb ← preloadG ((List.range L.kappa).map fun j => ll.Vc + 9 * j + 5)
+    let y ← ldEW (ll.Vc + 9 * L.kappa + 5)
+    let io ← rdQ (ll.Vc + 9 * L.kappa + 3) y
+    let lam2 ← mulAdd .E lam lam zc
+    let q ← glueG lam q io
+    let q ← glueG lam2 q it
+    let Wo ← eqZG zc ((List.range L.kappa).map fun j => (ec (zb + j), ec (pc + (f + L.fold) + j))) oc
+    pure (q, [(lam, Wo), (lam2, W)])
+  else do
+    let q ← glueG lam q it
+    pure (q, [(lam, W)])
+
+/-- **The levels from level `i`** (see the module doc). -/
+def levelsG (C : SCfg) (pc : Nat) (zc oc g : Cell) (zk : Nat) (bas : Cell) :
+    List Level → Nat → Nat → Nat → Cell × Cell × Cell → List (Cell × Cell) → BM Unit
+  | [], _, _, _, _, _ => pure ()
+  | L :: rest, i, f, V, q, gl => do
+    let r ← lvPre C pc zc oc g zk L rest.head? i f V q
+    match rest with
+    | [] => do
+      let ll := lvLanes C.g C.ood L none V
+      let tgt ← tailG pc (f + L.fold) ll.V6 L.kappa r.1
+      let mle ← mleFold L.kappa (ll.V1 + 5) (fun j => ec (pc + (f + L.fold) + j))
+      let w ← wsumG bas (gl ++ r.2)
+      terminalCheck w mle tgt g
+    | N :: rest' =>
+      levelsG C pc zc oc g zk bas (N :: rest') (i + 1) (f + L.fold) (lvLanes C.g C.ood L (some N) V).V6 r.1
+        (gl ++ r.2)
+
+/-- **The static checks of the levels from level `i`.** -/
+def lvOk (C : SCfg) (T : Nat) : List Level → Nat → Nat → Nat → Bool
+  | [], _, _, _ => false
+  | L :: rest, i, f, V =>
+    let ll := lvLanes C.g C.ood L rest.head? V
+    decide (f + L.fold + L.kappa = C.nu) && decide (L.row % 8 = 0) &&
+    decide (L.level ≠ 0 ∨ (0 < L.fold ∧ L.row / 8 ≤ 2 ^ L.fold)) && decide (1 ≤ L.t) &&
+    decide (L.t ≤ pw (C.pch i)) &&
+    (List.range (C.pch i).length).all (fun k => decide (pw ((C.pch i).take k) < L.t)) &&
+    decide (csum (C.cch i) = L.kappa) &&
+    decide (ll.V4 + 1 + oStr L * (L.t - 1) + 3 * 2 ^ L.fold + 2 < T) &&
+    decide (ll.V6 + 15 * (L.kappa - 1) + 8 < T) && decide (1 ≤ L.kappa) && decide (C.g ≤ 64) &&
+    match rest with
+    | [] => true
+    | N :: rest' => lvOk C T (N :: rest') (i + 1) (f + L.fold) ll.V6
+
+/-- The values of the challenge cells: `F`'s point (`s.folds ++ tailFolds` at the end). -/
+def ptv (M : Mem) (pc ν : Nat) : List FE := (List.range ν).map fun k => M.e (pc + k)
+
+end Lvm.Har
+
+end
+
+-- Moved out of `LvmQAsmArith2Whir` (lvm2 roll 8, wave L, L-W; a pure move): the definitions of phases 8–9's gadgets
+-- (`stackGWG`, `stackGW`, `LayOk`, `StackOk`, `stackGZ`, `onCom`, `openG`, `claimsT`), so that the B program's
+-- definitions do not wait for `LvmQAsmArith2WhirLS`'s proofs (a shorter build critical path). The proofs stay in
+-- `LvmQAsmArith2Whir`. It imports `LvmQAsmArith2WhirOk` (`okb`, `adv_e_le`), which the typed HAR reads along this path.
+
+set_option autoImplicit false
+
+namespace Lvm.Har
+
+open Lvm Lvm.Loop Lvm.Loop.Build DM
+
+/-- The first level's fold (`whirLevels`' `laneFolds`). -/
+def SCfg.lf (C : SCfg) : Nat := (C.levels.head?.map (·.fold)).getD 0
+
+/-- **One stacked opening, generic in its batching** (roll 7, CR-Q): `pre` runs first (`C_main`'s shape cell
+and muxed claims), then the challenges, the batching powers (`n` claims), the target `tg`, the basis point's
+copies, the basis `bg`, the levels. -/
+def stackGWG {β : Type} (C : SCfg) (n : Nat) (pre : BM β) (tg : β → Nat → BM Cell)
+    (bg : β → Nat → Nat → BM Cell) (zc oc g : Cell) : BM Unit := do
+  let w ← pre
+  let pc ← preloadG (chLanes C.g C.ood C.levels (C.U + 15))
+  let sb ← ldEW (C.U + 5)
+  let sp ← pows (Nat.clog 2 n) sb oc zc
+  let tgt ← tg w sp
+  let pt := (List.range C.nu).map fun k => ec (pc + k)
+  let xb ← copiesG (pt.drop C.lf ++ pt.take C.lf)
+  let bas ← bg w sp xb
+  let zk ← const .K 0 g
+  let q ← rdQ (C.U + 9) tgt
+  levelsG C pc zc oc g zk.n bas C.levels 0 0 (C.U + 15) q []
+
+/-- **One stacked opening** (see the module doc). -/
+def stackGW (C : SCfg) (cl : List CClaim) (zc oc g : Cell) : BM Unit :=
+  stackGWG C cl.length (pure ()) (fun _ sp => targetG cl sp zc) (fun _ sp xb => basisG C.nu cl sp xb zc oc g) zc oc g
+
+/-- **The static layout checks of one stacked opening** (stream lanes below `T`). -/
+def LayOk (C : SCfg) (T : Nat) : Bool :=
+  lvOk C T C.levels 0 0 (C.U + 15) && (chLanes C.g C.ood C.levels (C.U + 15)).all (fun v => decide (v + 2 < T)) &&
+    decide (C.U + 20 < T) && decide (C.lf ≤ C.nu)
+
+/-- **The static checks of one stacked opening**: the layout and the claims' shapes. -/
+def StackOk (C : SCfg) (cl : List CClaim) (T : Nat) : Bool := LayOk C T && ClaimsWF C.nu cl
+
+section Z
+
+open Lvm.QShape Lvm.Shape
+
+/-- **`C_main`'s stacked opening in both shapes**: the shape cell `σ'` and the muxed claims (`pre`), the target
+over the muxed values, the basis over the muxed point `x^σ` (`basisZ`). -/
+def stackGZ (C : SCfg) (cl : List CClaim) (mb : List Cell) (zc oc g : Cell) : BM Unit :=
+  stackGWG C cl.length
+    (do
+      let σ ← sigmaG mb zc
+      let zs ← zClaimsG σ zc oc cl
+      pure (σ, zs))
+    (fun w sp => targetG (w.2.map (·.1)) sp zc)
+    (fun w sp xb => do
+      let ms ← muxPtG w.1 xb (List.range CMain.nu20)
+      let xs ← copiesG ms
+      basisZ w.2 sp xs zc oc w.1)
+    zc oc g
+
+end Z
+
+/-- The claims of one commitment. -/
+def onCom (cs : List CClaim) (com : Com) : List CClaim := cs.filter fun cc => cc.com == com
+
+/-- **Phase 9** (M′, lvm2 roll 11 `S2GM`: the child has no `C_rec`, so no `C_rec` opening): `C_main`'s stacked
+opening; with `zon` (the record has a small shape, `P20`) in both shapes (`stackGZ`, the child's shape cell from
+`n' − 1`'s bits `mb`). -/
+def openG (Cm : SCfg) (zon : Bool) (cs : List CClaim) (mb : List Cell) (zc oc g : Cell) : BM Unit := do
+  if zon then stackGZ Cm (onCom cs .main) mb zc oc g else stackGW Cm (onCom cs .main) zc oc g
+
+/-- The claims with their tails (the cells' closed forms, `tailC`). -/
+def claimsT (M : Mem) (cs : List CClaim) : List (Com × BlockClaim × FE) :=
+  cs.map fun cc => (cc.com, (cc.val M).2, Lvm.QShape.tailC M cc)
+
+end Lvm.Har
+
+end
+
+-- Moved out of `LvmQAsmArith2WhirP` (lvm2 roll 8, wave L, L-W; a pure move): the configurations of phases 8–9
+-- (`phByte`, `openU`, `pchOf`, `bitsDesc`, `cfgRec`, `cfgMain`), so that `LvmQAsmArith2` (the B program's Q_arith)
+-- does not import the openings' proofs. Their static checks stay in `LvmQAsmArith2WhirP`.
+
+set_option autoImplicit false
+
+namespace Lvm.Har
+
+open Lvm
+
+/-- The byte offset of phase `ph`'s first trace entry. -/
+def phByte (p : Params) (ph : Phase) : Nat := ((phaseFirst p).find? (·.1 == ph)).elim 0 (·.2.2)
+
+/-- The start lane of phase 9 (M′, lvm2 roll 11 `S2GM`: no `C_rec`, so `C_main`'s opening is the `openMain`
+phase, right after phase 7, which leaves four scalars pending). -/
+def openU (p : Params) : Nat := (phByte p .openMain + 96) / 8
+
+/-- Position chunks: `2^⌊log t⌋`, then the rest rounded up to a power of two. -/
+def pchOf (t : Nat) : List Nat :=
+  if 2 ^ Nat.log2 t = t then [Nat.log2 t] else [Nat.log2 t, Nat.clog 2 (t - 2 ^ Nat.log2 t)]
+
+/-- The binary digits of `n < 64`, high first. -/
+def bitsDesc (n : Nat) : List Nat := (List.range 6).reverse.filter fun b => n.testBit b
+
+/-- `C_rec`'s opening (B1; dead at M′, where `recLevels = []`: kept for the bus path's statements). -/
+def cfgRec (p : Params) (pb pw : Nat → Nat) : SCfg :=
+  ⟨p.recLevels, p.nuRec, openU p, pb, fun i => pchOf (p.recLevels.getD i default).t,
+    fun i => bitsDesc (p.recLevels.getD i default).kappa, p.grind, p.recOod, pw⟩
+
+/-- `C_main`'s opening (M′: the only one; opening `i` is `C_main`'s level `i`). -/
+def cfgMain (p : Params) (pb pw : Nat → Nat) : SCfg :=
+  ⟨p.mainLevels, p.nuMain, openU p, pb, fun i => pchOf (p.mainLevels.getD i default).t,
+    fun i => bitsDesc (p.mainLevels.getD i default).kappa, p.grind, p.mainOod, pw⟩
+
+end Lvm.Har
+
+end
+
+section
+-- LvmQAccSound
+-- New for lvm (AC-Q): Q_acc's soundness as a replay of phase 3b (`accFold`), HAR's `Replays` form,
+-- and the bridges from M3.real's `fixSent`/`pubCheck`/`tablePoint` to the table gadget's cells.
+
+-- (GOLF2: 15 declarations that `certified` does not use moved verbatim to `LvmQAccSoundOff`, outside its import closure.)
+
+-- ===== merged from `LvmQAccFacts` (GOLF module merge: `LvmQAccFacts.lean` is now a stub importing `LvmQAccSound`) =====
+section
+-- New for lvm (AC-Q): the proof of Q_acc's facts (`qacc_facts`).
+
+set_option autoImplicit false
+
+namespace Lvm.QAcc
+
+open Lvm Lvm.Loop Lvm.Loop.Build Lvm.QSig Lvm.Q1
+
+-- adapted from LvmQSigParts.ok_bind' (WP-12)
+theorem adv_e_le (p : Ptr) (δ : List Seg) : p.e ≤ (p.adv δ).e := by
+  simp only [Ptr.adv]; exact Nat.le_add_right _ _
+
+theorem kc_val_one {M : Mem} {n : Nat} (h : M.k n = 1) : (kc n).val M = 1 := by
+  show FE.ofK (M.k n) = 1; rw [h]; rfl
+
+-- `horner`'s recursion on the concrete coefficient list must not be unfolded by unification.
+end Lvm.QAcc
+end
+-- ===== end of `LvmQAccFacts` =====
+
+/-!
+# `qacc_sound`
+
+**`qacc_sound`** (BLUEPRINT §12.5, §12.6 node level; HAR's `Replays` unfolded): where Q_acc's rows
+and assertions hold with the gate on and the child's stream bound, `accFold` (phase 3b) run from
+position `8 L` with `ok` keeps `ok` (its four checks: `pubCheck`, `h₀ = acc_in'.y`, `Σh = y_own`, the
+zero scalar), ends at `8 z0 + 24` (phase 4's start), and its value is the current proof's `acc_in`
+(`accC M pb`, its `PUB` cells). With `decideProg` that is `accOutOf Σ' = accIn x` and the child's
+`pubCheck`. Hypotheses on `m` (`hfs`, `hpc`, `htp`) say that the evaluations `F` read are the table
+gadget's cells; for `M3.real` they follow from `evals = evV M evc` (`fixSentR_evV`, `pubCheckR_evV`,
+`tablePoint_evV`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.QAcc
+
+open Lvm Lvm.Loop Lvm.Loop.Build Lvm.QSig Lvm.Q1 DM
+
+variable {M : Mem}
+
+/-! ## `dot` with the `eq` table -/
+
+theorem sumE_eq (l : List FE) : sumE l = l.sum := by
+  rw [sumE, foldl_add_id, zero_add]
+
+/-! ## The soundness of Q_acc -/
+
+/-! ## M3.real's evaluations as the table gadget's cells -/
+
+/-- `tablePoint` on cells. -/
+def tablePointC (evc : List (List Cell × List Cell)) : List Cell :=
+  evc.foldl (fun r e => if r.length < e.1.length then e.1 else r) []
+
+end Lvm.QAcc
+
+end
+
+-- New for lvm (HAR): the rest of Q_arith (`qarithRest`): phases 2–3 (bus, table sumcheck), the ring
+-- switches and the claims, phases 8–9 (the stacked WHIR openings of `C_rec` and `C_main`).
 -- (GOLF2 import pruning: dropped LvmQAsmHar47: unused by this module.)
 
 -- (GOLF2: 37 declarations that `certified` does not use moved verbatim to `LvmQAsmArith2Off`, outside its import closure.)

@@ -1,8 +1,174 @@
+import LvmE2VPhiTEq
+import LvmE2VWireAlg
+import Lvm6VPhiR3
+
+section
+-- Lvm6PhiStr
+-- New for lvm6 (WP STR, PHI-decision v2 A4): the strided-read kind of `Φ_Q`'s class evaluator. A loop reads
+-- stream words at a stride that is not a power of two (Q_link's node checks: 13 per path level, `posStride6` per
+-- position); entry by entry each read costs about 3 products. A run sums every iteration of such reads with
+-- season 1's carry automaton (`LvmWiringK.runAuto_eq`, at `FE2` through `runAuto2`).
+
+/-!
+# Strided runs of `Φ_Q`
+
+* **`SRun`**: atoms `(c, o, x₀)` grouped by their initial word `s`; iteration `j < 2^n` of an atom is the entry
+  `(c, o, x₀ + 2^p·j, s + R·j)` (`SRun.ents`). The bits `[p, p + n)` of every `x₀` are zero (`SRun.okB`).
+* **`SRun.valW`**: the initial states `(s, Σ_atoms c·eq(κ, o)·eq(m_lo, x₀)·eq(m_hi, x₀))`, `n` automaton steps
+  (`runAuto2`: step `k` reads slot coordinate `p + k` and word coordinate `k`, stride `R`), then
+  `Σ_finals v·eq(b[n…], z)`.
+* **`SRun.valW_eq`**: with the weights the `eq` functions, the run's value is the sum of its entries' values
+  `c·eq(κ, o)·eq(m, x)·eq(b, y)` (PHIV's `qv`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.V
+
+open Lvm Lvm.E2V Lvm.Typed.K Lvm.Typed.KT
+
+/-- **A strided run**: `n` iteration bits at slot bit `p`, word stride `R`; per initial word `s` (strictly
+increasing) its atoms `(c, o, x₀)`. -/
+structure SRun where
+  p : ℕ
+  n : ℕ
+  R : ℕ
+  grp : Array (ℕ × Array (FE2 × ℕ × ℕ))
+  deriving Inhabited
+
+/-- **The run's entries** `(c, o, x, y)`. -/
+def SRun.ents (r : SRun) : List (FE2 × ℕ × ℕ × ℕ) :=
+  r.grp.toList.flatMap fun g => g.2.toList.flatMap fun a =>
+    (List.range (2 ^ r.n)).map fun j => (a.1, a.2.1, a.2.2 + 2 ^ r.p * j, g.1 + r.R * j)
+
+/-- **The run's check**: increasing initial words, free iteration bits, the bits inside the point. -/
+def SRun.okB (r : SRun) : Bool :=
+  decide (r.p + r.n ≤ 20) && decide (r.n ≤ 21) &&
+    decide ((r.grp.toList.map (·.1)).Pairwise (· < ·)) &&
+    r.grp.toList.all fun g => g.2.toList.all fun a => a.2.2 / 2 ^ r.p % 2 ^ r.n == 0
+
+/-- The automaton's slot coordinates `p, …, p + n − 1`. -/
+def SRun.xs (r : SRun) : Array ℕ := (Array.range r.n).map (r.p + ·)
+
+/-- The initial states: per group its word and its atoms' summed weight. -/
+def SRun.init (r : SRun) (fa fl fh : ℕ → FE2) : Array (ℕ × FE2) :=
+  r.grp.map fun g => (g.1, g.2.foldl (fun s a => s + a.1 * (fa a.2.1 *
+    (fl (a.2.2 % 2 ^ r.p) * fh (a.2.2 / 2 ^ (r.p + r.n))))) 0)
+
+/-- **The run's value** with its weights: `fa` the matrix's, `fl`/`fh` the slot bits below `p` and from
+`p + n`, `fy` the word bits from `n`; `m`, `b` the slot and word coordinates. -/
+def SRun.valW (r : SRun) (fa fl fh fy : ℕ → FE2) (m b : List FE2) : FE2 :=
+  (runAuto2 ⟨#[], m.toArray, b.toArray⟩ r.xs r.R (r.init fa fl fh)).foldl (fun s cv => s + cv.2 * fy cv.1) 0
+
+/-- **The run's value** at the point's parts (`eq` evaluated directly). -/
+def SRun.val (r : SRun) (fa : ℕ → FE2) (m b : List FE2) : FE2 :=
+  r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b
+
+/-! ## Correctness -/
+
+theorem foldl_sumF {α : Type} (f : α → FE2) : ∀ (l : List α) (s : FE2),
+    l.foldl (fun s c => s + f c) s = s + (l.map f).sum
+  | [], s => by simp
+  | c :: l, s => by rw [List.foldl_cons, foldl_sumF f l, List.map_cons, List.sum_cons, add_assoc]
+
+theorem sum_map_flatMapF {α β : Type} (l : List α) (f : α → List β) (g : β → FE2) :
+    ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => rw [List.flatMap_cons, List.map_append, List.sum_append, ih, List.map_cons, List.sum_cons]
+
+theorem eqWG_eqAtF : ∀ (l : List FE2) (x : ℕ), eqWG l x = eqAtF l x
+  | [], _ => rfl
+  | r :: rs, x => by
+    simp only [eqWG, eqAtF_succ, eqWG_eqAtF rs, kt_sub2]
+
+theorem xs_map (r : SRun) (m : List FE2) (h : r.p + r.n ≤ m.length) :
+    r.xs.toList.map (fun i => m.toArray.getD i 0) = (m.drop r.p).take r.n := by
+  apply List.ext_getElem (by simp [SRun.xs]; omega)
+  intro k h1 h2
+  simp only [SRun.xs, Array.toList_map, Array.toList_range, List.length_map, List.length_range] at h1
+  simp only [SRun.xs, Array.toList_map, Array.toList_range, List.getElem_map, List.getElem_range,
+    List.getElem_take, List.getElem_drop, Array.getD_eq_getD_getElem?, List.getElem?_toArray]
+  rw [List.getElem?_eq_getElem (by omega)]
+  rfl
+
+theorem sub_take (b : List FE2) (n : ℕ) (h : n ≤ b.length) : sub b.toArray 0 n = b.take n := by
+  apply List.ext_getElem (by simp [sub]; omega)
+  intro k h1 h2
+  simp only [sub, List.length_map, List.length_range] at h1
+  simp only [sub, List.getElem_map, List.getElem_range, Nat.zero_add, List.getElem_take,
+    Array.getD_eq_getD_getElem?, List.getElem?_toArray]
+  rw [List.getElem?_eq_getElem (by omega)]
+  rfl
+
+/-- The word point split at bit `n`. -/
+theorem eq_ysplit (b : List FE2) (n y : ℕ) (h : n ≤ b.length) :
+    eqAtF (b.take n) (y % 2 ^ n) * eqAtF (b.drop n) (y / 2 ^ n) = eqAtF b y := by
+  have hl : (b.take n).length = n := by simp [h]
+  conv_rhs => rw [← List.take_append_drop n b]
+  rw [eqAtF_append, hl, eqAtF_mod (b.take n) y, hl]
+
+/-- The slot point split at bits `p` and `p + n`, at an iteration `j` on free bits. -/
+theorem eq_xsplit (m : List FE2) (p n x₀ j : ℕ) (h : p + n ≤ m.length) (hx : x₀ / 2 ^ p % 2 ^ n = 0)
+    (hj : j < 2 ^ n) :
+    eqAtF (m.take p) (x₀ % 2 ^ p) * (eqAtF ((m.drop p).take n) j * eqAtF (m.drop (p + n)) (x₀ / 2 ^ (p + n))) =
+      eqAtF m (x₀ + 2 ^ p * j) := by
+  have hp : (m.take p).length = p := by simp; omega
+  have hn : ((m.drop p).take n).length = n := by simp; omega
+  have hd : (m.drop p).drop n = m.drop (p + n) := by rw [List.drop_drop]
+  have h2 : (x₀ + 2 ^ p * j) % 2 ^ p = x₀ % 2 ^ p := by rw [Nat.add_mul_mod_self_left]
+  have h3 : (x₀ + 2 ^ p * j) / 2 ^ p = x₀ / 2 ^ p + j := by
+    rw [Nat.add_mul_div_left _ _ (by positivity)]
+  obtain ⟨q, hq⟩ : 2 ^ n ∣ x₀ / 2 ^ p := Nat.dvd_of_mod_eq_zero hx
+  have h4 : (x₀ / 2 ^ p + j) % 2 ^ n = j := by
+    rw [hq, Nat.mul_comm (2 ^ n) q, Nat.mul_add_mod_of_lt hj]
+  have h5 : (x₀ / 2 ^ p + j) / 2 ^ n = x₀ / 2 ^ (p + n) := by
+    rw [pow_add, ← Nat.div_div_eq_div_mul, hq, Nat.mul_div_cancel_left q (by positivity),
+      Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hj, Nat.add_zero]
+  conv_rhs => rw [← List.take_append_drop p m, eqAtF_append, hp, eqAtF_mod (m.take p), hp, h2, h3,
+    ← List.take_append_drop n (m.drop p), eqAtF_append, hn, eqAtF_mod ((m.drop p).take n), hn, h4, h5, hd]
+
+section
+variable (r : SRun) (fa : ℕ → FE2) (m b : List FE2)
+
+/-- **A run is the sum of its entries.** -/
+theorem SRun.valW_eq (hok : r.okB = true) (hm : m.length = 20) (hb : b.length = 21) :
+    r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b =
+      (r.ents.map fun e => e.1 * (fa e.2.1 * (eqAtF m e.2.2.1 * eqAtF b e.2.2.2))).sum := by
+  simp only [SRun.okB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hok
+  obtain ⟨⟨⟨hpn, hn⟩, hsrt⟩, hfree⟩ := hok
+  have hs : (r.init fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n)))).toList.Pairwise
+      fun a b => a.1 < b.1 := by
+    simpa [SRun.init, List.pairwise_map] using hsrt
+  have hxs : r.xs.size = r.n := by simp [SRun.xs]
+  have hrx : (r.xs.toList.map fun i => (⟨#[], m.toArray, b.toArray⟩ : PtG FE2).rx.getD i 0) =
+      (m.drop r.p).take r.n := xs_map r m (by omega)
+  have hry : sub (⟨#[], m.toArray, b.toArray⟩ : PtG FE2).ry 0 r.xs.size = b.take r.n := by
+    rw [hxs]; exact sub_take b r.n (by omega)
+  unfold SRun.valW
+  rw [← Array.foldl_toList, foldl_sumF, zero_add, runAuto2_eqG, runAuto_eq _ _ _ _ hs, hrx, hry, hxs]
+  unfold SRun.ents SRun.init
+  rw [Array.toList_map, List.map_map, sum_map_flatMapF]
+  refine congrArg List.sum (List.map_congr_left fun g hg => ?_)
+  simp only [Function.comp_apply]
+  rw [← Array.foldl_toList, foldl_sumF, zero_add, ← List.sum_map_mul_right, sum_map_flatMapF]
+  refine congrArg List.sum (List.map_congr_left fun a ha => ?_)
+  rw [← List.sum_map_mul_left, List.map_map]
+  refine congrArg List.sum (List.map_congr_left fun j hj => ?_)
+  have hj' : j < 2 ^ r.n := List.mem_range.mp hj
+  simp only [Function.comp_apply, eqWG_eqAtF]
+  rw [← eq_xsplit m r.p r.n a.2.2 j (by omega) (hfree g hg a ha) hj', ← eq_ysplit b r.n (g.1 + r.R * j) (by omega)]
+  ring
+
+end
+
+end Lvm6.V
+
+end
+
 -- New for lvm6 (WP STR): the factored form of a strided run. Atoms share their template entry's weight
 -- `c·eq(κ, o)·eq(m_hi, row)` (rows off one small kernel) and their low slot bits off one kernel, so an atom costs
 -- one product; the finals read `eq(b[n…], ·)` off two kernels shared by every run with the same `n`.
-import Lvm6PhiStr
-import Lvm6VPhiR3
 
 /-!
 # Factored strided runs
@@ -175,6 +341,45 @@ theorem SRunF.initS_eq (F : SRunF) (hok : F.okB = true) (fa fx : ℕ → FE2) (m
 
 `KT.autoStepP2` and `KT.runAuto2` with `m2B` for `KT.m2` (`runAuto2B_eq`). -/
 
+/-- A fixed factor and its reversed coordinates for repeated quadratic extension products. -/
+structure PreparedField where
+  re : UInt64
+  im : UInt64
+  revRe : UInt64
+  revIm : UInt64
+
+@[inline] def prepareField (a : FE2) : PreparedField :=
+  ⟨a.re.val, a.im.val, rev64 a.re.val, rev64 a.im.val⟩
+
+@[inline] def m2Prepared (a : PreparedField) (b : FE2) : FE2 :=
+  let br := b.re.val
+  let bi := b.im.val
+  let rbr := rev64 br
+  let rbi := rev64 bi
+  let l0 := bmul64 a.re br
+  let l1 := bmul64 a.im bi
+  let lm := bmul64 (a.re ^^^ a.im) (br ^^^ bi)
+  let h0 := bmul64 a.revRe rbr
+  let h1 := bmul64 a.revIm rbi
+  let hm := bmul64 (a.revRe ^^^ a.revIm) (rbr ^^^ rbi)
+  let rl := l0 ^^^ l1
+  let rh := rev64 (h0 ^^^ h1) >>> 1
+  let p1h := rev64 h1 >>> 1
+  let mh := rev64 (hm ^^^ h0 ^^^ h1) >>> 1
+  ⟨⟨FK.reduce rl rh⟩,
+    ⟨FK.reduce (lm ^^^ rl ^^^ (l1 <<< 1)) (mh ^^^ ((p1h <<< 1) ||| (l1 >>> 63)))⟩⟩
+
+theorem m2Prepared_eq (a b : FE2) : m2Prepared (prepareField a) b = m2B a b := rfl
+
+theorem m2Prepared_comm (a b : FE2) : m2Prepared (prepareField a) b = m2B b a := by
+  rw [m2Prepared_eq, m2B_eq, m2B_eq, Lvm.Typed.KT.m2_eq, Lvm.Typed.KT.m2_eq, mul_comm]
+
+
+@[inline] def m2PreparedRight (a : FE2) (b : PreparedField) : FE2 := m2Prepared b a
+
+theorem m2PreparedRight_eq (a b : FE2) : m2PreparedRight a (prepareField b) = m2B a b :=
+  m2Prepared_comm b a
+
 /-- `KT.autoStepP2` on `m2B`. -/
 def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Array ℕ × Array FE2 := Id.run do
   let p := m2B rxk ryk
@@ -182,6 +387,12 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
   let e01 := a2 ryk p
   let e10 := a2 rxk p
   let e11 := p
+  let prepX := prepareField rxk
+  let prepY := prepareField ryk
+  let prep00 := prepareField e00
+  let prep01 := prepareField e01
+  let prep10 := prepareField e10
+  let prep11 := prepareField e11
   let n := cs.size
   let half (sh : ℕ) : Array ℕ × Array FE2 × Array ℕ := Id.run do
     let mut ts : Array ℕ := Array.mkEmpty n
@@ -195,7 +406,7 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
       if d % 2 == 0 then
         if i + 1 < n && cs.getD (i + 1) 0 == c + 1 then
           let v' := vs.getD (i + 1) 0
-          ts := ts.push (d / 2); xs := xs.push (a2 v (m2B ryk (a2 v v'))); ks := ks.push 2
+          ts := ts.push (d / 2); xs := xs.push (a2 v (m2Prepared prepY (a2 v v'))); ks := ks.push 2
           i := i + 2
         else
           ts := ts.push (d / 2); xs := xs.push v; ks := ks.push 0
@@ -206,7 +417,7 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
     return (ts, xs, ks)
   let (ta, va, ka) := half 0
   let (tb, vb, kb) := half R
-  let wy (val : FE2) (k : ℕ) : FE2 := if k == 2 then val else if k == 0 then a2 val (m2B ryk val) else m2B ryk val
+  let wy (val : FE2) (k : ℕ) : FE2 := if k == 2 then val else if k == 0 then a2 val (m2Prepared prepY val) else m2Prepared prepY val
   let mut oc : Array ℕ := Array.mkEmpty (ta.size + tb.size)
   let mut ov : Array FE2 := Array.mkEmpty (ta.size + tb.size)
   let mut i := 0
@@ -217,12 +428,12 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
     if j ≥ tb.size || (i < ta.size && a < b) then
       let x := va.getD i 0
       let k := ka.getD i 0
-      oc := oc.push a; ov := ov.push (if k == 2 then a2 x (m2B rxk x) else m2B x (if k == 0 then e00 else e01))
+      oc := oc.push a; ov := ov.push (if k == 2 then a2 x (m2Prepared prepX x) else m2PreparedRight x (if k == 0 then prep00 else prep01))
       i := i + 1
     else if i ≥ ta.size || b < a then
       let x := vb.getD j 0
       let k := kb.getD j 0
-      oc := oc.push b; ov := ov.push (if k == 2 then m2B rxk x else m2B x (if k == 0 then e10 else e11))
+      oc := oc.push b; ov := ov.push (if k == 2 then m2Prepared prepX x else m2PreparedRight x (if k == 0 then prep10 else prep11))
       j := j + 1
     else
       let x := va.getD i 0
@@ -231,11 +442,11 @@ def autoStepP2B (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) : Ar
       let k' := kb.getD j 0
       oc := oc.push a
       if k != 2 && k' != 2 then
-        ov := ov.push (a2 (m2B x (if k == 0 then e00 else e01)) (m2B y (if k' == 0 then e10 else e11)))
+        ov := ov.push (a2 (m2PreparedRight x (if k == 0 then prep00 else prep01)) (m2PreparedRight y (if k' == 0 then prep10 else prep11)))
       else
         let A := wy x k
         let B := wy y k'
-        ov := ov.push (a2 A (m2B rxk (a2 A B)))
+        ov := ov.push (a2 A (m2Prepared prepX (a2 A B)))
       i := i + 1
       j := j + 1
   return (oc, ov)
@@ -252,7 +463,8 @@ def runAuto2B (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) : A
 
 theorem autoStepP2B_eq (R : ℕ) (rxk ryk : FE2) (cs : Array ℕ) (vs : Array FE2) :
     autoStepP2B R rxk ryk cs vs = autoStepP2 R rxk ryk cs vs := by
-  unfold autoStepP2B autoStepP2; simp only [m2B_fun]
+  unfold autoStepP2B autoStepP2
+  simp only [m2Prepared_eq, ← apply_ite prepareField, m2PreparedRight_eq, m2B_fun]
 
 theorem runAuto2B_eq (P : Pt2) (xs : Array ℕ) (R : ℕ) (st : Array (ℕ × FE2)) :
     runAuto2B P xs R st = runAuto2 P xs R st := by
