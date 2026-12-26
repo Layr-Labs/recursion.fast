@@ -323,7 +323,7 @@ def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay ×
   let one := baseOf (idOf .one) 0
   let rows := nCon.foldl (· + ·) 0 + (aux.toList.map fun A ↦ A.rows.length * 2 ^ A.l).sum
   let slots := xsS.foldl (fun s c ↦ s + c.n * 2 ^ c.l) 0
-  (⟨Q.nInK, Q.nInE, inp, dense, blocks.toList, aux.toList, xsS.toList, one, ysS.toList, S.cst⟩,
+  (⟨Q.nInK, Q.nInE, inp, dense, blocks.toList, aux.toList, xsS.toList, one, ysS.toList, S.cst, []⟩,
     ⟨wDense, wPad, rows, slots, yext, comLog, xext, e⟩)
 
 /-! ## Dense intervals to a fixpoint -/

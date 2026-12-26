@@ -22,7 +22,7 @@ fn r6_outputs_and_output_claim() {
     for row in 0..tree.rows() {
         let mut s = tree.inputs[row];
         primitives::hash::keccak_f(&mut s);
-        assert_eq!(tree.outputs[row], s, "row {row}");
+        assert_eq!(tree.output_row(row), s, "row {row}");
         assert_eq!(tree.digests[row], [s[0], s[1], s[2], s[3]], "row {row}");
     }
     for row in 1..tree.rows() / 2 {
