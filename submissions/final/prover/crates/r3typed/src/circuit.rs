@@ -1,3 +1,5 @@
+// Modified for the R15/R16 final-size entry. See R15.md at the submission root.
+// Based on sean-regents 4643203695ce, GumbiiDigital 60f85f2ee59b.
 //! The circuit `Q` of the typed phases (FORMAT6 v2.4 §6.4a; Lean `Lvm6.Ty.TInst6`, `relE`, `PhiQE`, `virtE`,
 //! `relayKernE`, `regClaimE`): four matrices `M_0 … M_3` (`A`, `B`, `D`, `W`) over `2^20` slots × `2^21` words with
 //! `E` coefficients, and the word space's regions.
@@ -36,19 +38,20 @@ use r3core::layout;
 pub const X_VARS: usize = fs6::params::TY_X;
 /// `r_y`'s coordinates (words).
 pub const Y_VARS: usize = fs6::params::TY_Y;
-/// The relayout's rounds: `C_rec`'s window is `2^19` words (`P18`), `2^18` (`P17`): one stack slot.
-pub const REC_VARS: usize = fs6::params::TY_RELAYOUT;
-const _: () = assert!(REC_VARS == layout::ROW_LOG);
+/// `C_rec`'s window size in bits (`16` for Strike 2B `every`, `18` for P17, `19` for P18).
+pub const REC_VARS: usize = layout::STREAM_LOG;
+const _: () = assert!(REC_VARS == layout::STREAM_LOG);
 /// `Φ_Q`'s selector bits (`κ ∈ E^2`, four matrices).
 pub const SEL_BITS: usize = 2;
 /// `Φ_Q`'s variables: `2 + 20 + 21 = 43` (`HDR.accIn.pt ∈ E^43`).
 pub const PHI_VARS: usize = SEL_BITS + X_VARS + Y_VARS;
 const _: () = assert!(PHI_VARS == fs6::params::SHAPE.phi_vars);
 
-/// `C_rec`'s window on the stack: the block of `2^REC_VARS` words at block offset `REC_OFF` (slot 33, `STREAM`;
-/// STUB: CD fixes the window, FORMAT6 §6.4 "claims"). A `C_rec` word `w` is stack index `REC_BASE + w`.
-pub const REC_OFF: usize = layout::SLOT_STREAM;
-pub const REC_BASE: usize = REC_OFF << REC_VARS;
+/// `C_rec`'s window on the stack: the block of `2^REC_VARS` words at block offset `REC_OFF` (`45` at Strike 2B,
+/// `33` at legacy P17/P18). A `C_rec` word `w` is stack index `REC_BASE + w`.
+pub const REC_OFF: usize = layout::REC_OFF;
+pub const REC_BASE: usize = layout::STREAM_BASE;
+const _: () = assert!(REC_BASE == REC_OFF << REC_VARS);
 
 /// A region's source (Lean `YSrc`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -287,9 +290,19 @@ impl Circuit {
         0
     }
 
-    /// `Φ_Q(pt)` (Lean `PhiQE`), `pt ∈ E^43` (selector, `x`, `y`; low bit first): five small `eq` tables, five
-    /// products an entry.
+    /// `Φ_Q(pt)` (Lean `PhiQE`), `pt ∈ E^43` (selector, `x`, `y`; low bit first).
+    /// Dispatches through the cached diag-stripped 2-level plan when `LVM6_PHI_2L != 0` (default `7`),
+    /// or the legacy 5-table direct pass when `LVM6_PHI_2L = 0`.
     pub fn phi_q(&self, pt: &[F128]) -> F128 {
+        let mode = phi_2l_mode();
+        if mode != 0 {
+            return self.phi_q_2l(pt, mode);
+        }
+        self.phi_q_legacy(pt)
+    }
+
+    /// Legacy 5-table direct pass for `Φ_Q(pt)` (`LVM6_PHI_2L = 0`).
+    pub fn phi_q_legacy(&self, pt: &[F128]) -> F128 {
         assert_eq!(pt.len(), PHI_VARS);
         let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
         let (xh, yh) = (X_VARS / 2, Y_VARS / 2);
@@ -312,15 +325,576 @@ impl Circuit {
     }
 
     /// `Φ_Q` at every point of `pts` in one pass over the entries (R5, PATCHES.md): what [`Circuit::phi_q`] gives
-    /// point by point. The points go eight to a vector (`F128x8`): the five `eq` tables are laid out index-major,
-    /// the points' values of one index side by side. The entries are sorted by `(x, o, y)`: a run of one `(x, o)`
-    /// sums `c·eq(y)` (two vector products an entry per eight points) and multiplies by `eq(o)·eq(x)` once; the pool
-    /// takes chunks of entries (a run cut by a chunk boundary is summed in both parts).
+    /// point by point. Uses diag-stripped 2-level interning (`LVM6_PHI_2L=7|6`, default `7`) or 1-level `64×64`
+    /// tiling (`LVM6_PHI_2L=0`).
     pub fn phi_q_many(&self, pts: &[Vec<F128>]) -> Vec<F128> {
-        if std::env::var_os("LVM6_PHI").is_some_and(|v| v == "runs") {
-            return self.phi_q_many_runs(pts);
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum PhiOverride {
+            Default,
+            Runs,
+            ByY,
         }
-        self.phi_q_many_by_y(pts)
+        static PHI_OVERRIDE: OnceLock<PhiOverride> = OnceLock::new();
+        match *PHI_OVERRIDE.get_or_init(|| match std::env::var("LVM6_PHI").ok().as_deref() {
+            Some("runs") => PhiOverride::Runs,
+            Some("by_y") => PhiOverride::ByY,
+            _ => PhiOverride::Default,
+        }) {
+            PhiOverride::Runs => return self.phi_q_many_runs(pts),
+            PhiOverride::ByY => return self.phi_q_many_by_y(pts),
+            PhiOverride::Default => {}
+        }
+        let mode = phi_2l_mode();
+        if mode != 0 {
+            return self.phi_q_many_2l(pts, mode);
+        }
+        self.phi_q_many_tiles(pts)
+    }
+
+    /// Single-point `Φ_Q(pt)` evaluated on the diag-stripped 2-level [`PhiPlan2L`] (`mode = 6` or `7`).
+    pub fn phi_q_2l(&self, pt: &[F128], mode: u8) -> F128 {
+        assert_eq!(pt.len(), PHI_VARS);
+        let plan = self.phi_plan_2l(mode);
+        let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
+        let eo = eq_table(s);
+        let per_o = plan.eval_per_o(x, y);
+        (0..4).fold(F128::ZERO, |acc, o| acc + eo[o] * per_o[o])
+    }
+
+    /// Idea 071 Part A: evaluate `[M̃_0(rx, ry), M̃_1(rx, ry), M̃_3(rx, ry)]` (`o != 2`) directly using the
+    /// cached `NO-o2` `(6, 4, 10) × (6, 5, 10)` diag-stripped 2-level plan (`64 KiB` L2-hot, `~28.6k` muls,
+    /// `cm = 0` on real `Q` circuits), eliminating `col_vals` and `mats_from_columns_no_d`.
+    pub fn phi_eval_no_o2(&self, rx: &[F128], ry: &[F128]) -> [F128; 3] {
+        let plan = self.phi_plan_no_o2();
+        let per_o = plan.eval_per_o(rx, ry);
+        [per_o[0], per_o[1], per_o[3]]
+    }
+
+    /// Idea 071 Part A: evaluate all four `[M̃_0, M̃_1, M̃_2, M̃_3](rx, ry)` directly using the cached `ALL-o`
+    /// diag-stripped 2-level plan (reusing `PLAN2L`, `~68.9k` CLMULs with 0-CLMUL `mul_by_y`).
+    pub fn phi_eval_all_o(&self, rx: &[F128], ry: &[F128]) -> [F128; 4] {
+        let mode = match phi_2l_mode() {
+            6 => 6,
+            _ => 7,
+        };
+        let plan = self.phi_plan_2l(mode);
+        plan.eval_per_o(rx, ry)
+    }
+
+    /// Untimed prewarm of the `NO-o2` `(6, 4, 10) × (6, 5, 10)` 2-level plan (called from `prewarm_by_y`).
+    pub fn prewarm_no_o2(&self) {
+        let _ = self.phi_plan_no_o2();
+    }
+
+    /// Batched `Φ_Q` evaluation via diag-stripped 2-level structural interning (`mode = 6`: `(6,5,9)×(6,5,10)`,
+    /// `mode = 7`: `(7,4,9)×(7,5,9)`), using `F128x8` + `Prod8` unreduced accumulation.
+    pub fn phi_q_many_2l(&self, pts: &[Vec<F128>], mode: u8) -> Vec<F128> {
+        use primitives::field::{F128x8, F64x8, Prod8};
+        let n = pts.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let nv = n.div_ceil(8);
+        let plan = self.phi_plan_2l(mode);
+        let (bx0, bx1, by0, by1) = (plan.bx0 as usize, plan.bx1 as usize, plan.by0 as usize, plan.by1 as usize);
+        const { assert!(X_VARS == 20 && Y_VARS == 21) };
+
+        struct Tabs2L {
+            o: Vec<F128>,
+            x_lo: Vec<F128>,
+            x_mid: Vec<F128>,
+            x_hi: Vec<F128>,
+            y_lo: Vec<F128>,
+            y_mid: Vec<F128>,
+            y_hi: Vec<F128>,
+        }
+        let tabs: Vec<Tabs2L> = parallel::map_collect(n, |k| {
+            let pt = &pts[k];
+            assert_eq!(pt.len(), PHI_VARS);
+            let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
+            Tabs2L {
+                o: eq_table(s),
+                x_lo: eq_table(&x[..bx0]),
+                x_mid: eq_table(&x[bx0..bx0 + bx1]),
+                x_hi: eq_table(&x[bx0 + bx1..]),
+                y_lo: eq_table(&y[..by0]),
+                y_mid: eq_table(&y[by0..by0 + by1]),
+                y_hi: eq_table(&y[by0 + by1..]),
+            }
+        });
+        let pack = |get: &(dyn Fn(&Tabs2L) -> &[F128] + Sync)| -> Vec<Vec<F128x8>> {
+            let len = get(&tabs[0]).len();
+            (0..nv)
+                .map(|v| {
+                    (0..len)
+                        .map(|i| F128x8::from_array(&std::array::from_fn(|j| tabs.get(8 * v + j).map_or(F128::ZERO, |t| get(t)[i]))))
+                        .collect()
+                })
+                .collect()
+        };
+        let so = pack(&|t| &t.o);
+        let sx_lo = pack(&|t| &t.x_lo);
+        let sx_mid = pack(&|t| &t.x_mid);
+        let sx_hi = pack(&|t| &t.x_hi);
+        let sy_lo = pack(&|t| &t.y_lo);
+        let sy_mid = pack(&|t| &t.y_mid);
+        let sy_hi = pack(&|t| &t.y_hi);
+
+        let y_lo_mask = (1usize << by0) - 1;
+        let y_mid_mask = (1usize << by1) - 1;
+        let lo_table_len = 1usize << (bx0 + by0);
+        let mid_table_len = 1usize << (bx1 + by1);
+        let zero = F128x8::splat(F128::ZERO);
+
+        let w_lo: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (xl, yl) = (&sx_lo[v], &sy_lo[v]);
+            let mut w = vec![zero; lo_table_len];
+            for &xy in &plan.active_lo {
+                let idx = xy as usize;
+                w[idx] = xl[idx >> by0] * yl[idx & y_lo_mask];
+            }
+            w
+        });
+        let w_mid: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (xm, ym) = (&sx_mid[v], &sy_mid[v]);
+            let mut w = vec![zero; mid_table_len];
+            for &xy in &plan.active_mid {
+                let idx = xy as usize;
+                w[idx] = xm[idx >> by1] * ym[idx & y_mid_mask];
+            }
+            w
+        });
+
+        // Stage 1: evaluate all interned low patterns into flat `[nv][n_lo]` buffer.
+        let n_lo = plan.lo_pats.len();
+        let n_lo_ch = plan.lo_chunks.len().saturating_sub(1);
+        let mut lo_vals: Vec<F128x8> = if n_lo == 0 {
+            Vec::new()
+        } else {
+            // SAFETY: every `(v, i)` in `0..nv * n_lo` is written by exactly one chunk task below.
+            let mut v = Vec::with_capacity(nv * n_lo);
+            #[allow(clippy::uninit_vec)]
+            unsafe {
+                v.set_len(nv * n_lo);
+            }
+            v
+        };
+        if n_lo_ch > 0 {
+            let lo_ptr = parallel::SendPtr(lo_vals.as_mut_ptr());
+            parallel::for_each(nv * n_lo_ch, |task| {
+                let (v, c) = (task / n_lo_ch, task % n_lo_ch);
+                let wl = &w_lo[v];
+                let start = plan.lo_chunks[c];
+                let end = plan.lo_chunks[c + 1];
+                let base = v * n_lo;
+                for i in start..end {
+                    let pat = &plan.lo_pats[i];
+                    let mut inner = zero;
+                    for &xy in &pat.ones {
+                        inner = inner + unsafe { *wl.get_unchecked(xy as usize) };
+                    }
+                    if !pat.ys.is_empty() {
+                        let mut sy = zero;
+                        for &xy in &pat.ys {
+                            sy = sy + unsafe { *wl.get_unchecked(xy as usize) };
+                        }
+                        inner = inner + sy.mul_by_y();
+                    }
+                    if !pat.others.is_empty() {
+                        let mut acc = Prod8::ZERO;
+                        for (coef, xys) in &pat.others {
+                            let mut sc = zero;
+                            for &xy in xys {
+                                sc = sc + unsafe { *wl.get_unchecked(xy as usize) };
+                            }
+                            if coef.c1 == 0 {
+                                acc ^= sc.mul_base_unreduced(F64x8::splat(F64(coef.c0)));
+                            } else if coef.c0 == 0 {
+                                acc ^= sc.mul_by_y().mul_base_unreduced(F64x8::splat(F64(coef.c1)));
+                            } else {
+                                acc ^= F128x8::splat(*coef).mul_unreduced(sc);
+                            }
+                        }
+                        inner = inner + acc.reduce_lanes();
+                    }
+                    unsafe { lo_ptr.add(base + i).write(inner) };
+                }
+            });
+        }
+
+        // Precompute diagonal contributions per vector `v` (`SufTDiags` when `LVM6_PACK19_PHIQ=1`, else legacy `eq_bits`).
+        let diag_per_v: Vec<[F128; 8]> = if plan.diags.is_empty() {
+            vec![[F128::ZERO; 8]; nv]
+        } else if pack19_phiq_enabled() {
+            let x_split = bx0 + bx1;
+            let y_split = by0 + by1;
+            let sd = &plan.suf_diags;
+            let max_k = sd.max_k as usize;
+            let used_mask = sd.used_k_mask;
+            let eq_table_x8 = |vars: &[F128x8]| -> Vec<F128x8> {
+                let mut tab = vec![F128x8::splat(F128::ONE); 1usize << vars.len()];
+                for (bit, &val) in vars.iter().enumerate() {
+                    let half = 1usize << bit;
+                    for j in 0..half {
+                        let p = tab[j] * val;
+                        tab[j + half] = p;
+                        tab[j] = tab[j] + p;
+                    }
+                }
+                tab
+            };
+            parallel::map_collect(nv, |v| {
+                let one = F128x8::splat(F128::ONE);
+                let rx: [F128x8; X_VARS] = std::array::from_fn(|b| {
+                    F128x8::from_array(&std::array::from_fn(|j| {
+                        pts.get(8 * v + j).map_or(F128::ZERO, |p| p[SEL_BITS + b])
+                    }))
+                });
+                let ry: [F128x8; Y_VARS] = std::array::from_fn(|b| {
+                    F128x8::from_array(&std::array::from_fn(|j| {
+                        pts.get(8 * v + j).map_or(F128::ZERO, |p| p[SEL_BITS + X_VARS + b])
+                    }))
+                });
+                let mut d_pref = [one; X_VARS + 1];
+                for b in 0..max_k {
+                    d_pref[b + 1] = d_pref[b] * (one + rx[b] + ry[b]);
+                }
+                let ex_hi = &sx_hi[v];
+                let ey_hi = &sy_hi[v];
+                let mut x_vals: [Vec<F128x8>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+                let mut y_vals: [Vec<F128x8>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+                for k in 6..=max_k {
+                    if (used_mask >> k) & 1 == 0 {
+                        continue;
+                    }
+                    if k < x_split {
+                        let sh = x_split - k;
+                        let mask = (1usize << sh) - 1;
+                        let x_tab = eq_table_x8(&rx[k..x_split]);
+                        x_vals[k] = sd.uniq_xh[k]
+                            .iter()
+                            .map(|&xh| {
+                                let xh = xh as usize;
+                                x_tab[xh & mask] * ex_hi[xh >> sh]
+                            })
+                            .collect();
+                    } else if k > x_split {
+                        x_vals[k] = eq_table_x8(&rx[k..X_VARS]);
+                    }
+                    if k < y_split {
+                        let sh = y_split - k;
+                        let mask = (1usize << sh) - 1;
+                        let y_tab = eq_table_x8(&ry[k..y_split]);
+                        y_vals[k] = sd.uniq_yh[k]
+                            .iter()
+                            .map(|&yh| {
+                                let yh = yh as usize;
+                                y_tab[yh & mask] * ey_hi[yh >> sh]
+                            })
+                            .collect();
+                    } else if k > y_split {
+                        y_vals[k] = eq_table_x8(&ry[k..Y_VARS]);
+                    }
+                }
+                let mut per_o = [zero; 4];
+                for grp in &sd.groups {
+                    let k = grp.k as usize;
+                    let xs: &[F128x8] = if k == x_split { ex_hi } else { &x_vals[k] };
+                    let ys: &[F128x8] = if k == y_split { ey_hi } else { &y_vals[k] };
+                    let mut sum_u = Prod8::ZERO;
+                    for &(xi, y_start, y_len) in &grp.by_x {
+                        let mut y_acc = zero;
+                        for &yi in &grp.y_ids[y_start as usize..(y_start + y_len) as usize] {
+                            y_acc = y_acc + unsafe { *ys.get_unchecked(yi as usize) };
+                        }
+                        sum_u ^= unsafe { *xs.get_unchecked(xi as usize) }.mul_unreduced(y_acc);
+                    }
+                    let term = sum_u.reduce_lanes() * d_pref[k];
+                    let val = if grp.c == F128::ONE {
+                        term
+                    } else if grp.c == F128::Y {
+                        term.mul_by_y()
+                    } else if grp.c.c1 == 0 {
+                        term.mul_base_unreduced(F64x8::splat(F64(grp.c.c0))).reduce_lanes()
+                    } else {
+                        F128x8::splat(grp.c) * term
+                    };
+                    for o in 0..4 {
+                        if (grp.o_mask >> o) & 1 != 0 {
+                            per_o[o] = per_o[o] + val;
+                        }
+                    }
+                }
+                let eo = &so[v];
+                let mut sum = Prod8::ZERO;
+                for o in 0..4 {
+                    sum ^= eo[o].mul_unreduced(per_o[o]);
+                }
+                sum.reduce_lanes().to_array()
+            })
+        } else {
+            parallel::map_collect(nv, |v| {
+                let one = F128x8::splat(F128::ONE);
+                let rx: [F128x8; X_VARS] = std::array::from_fn(|b| {
+                    F128x8::from_array(&std::array::from_fn(|j| {
+                        pts.get(8 * v + j).map_or(F128::ZERO, |p| p[SEL_BITS + b])
+                    }))
+                });
+                let ry: [F128x8; Y_VARS] = std::array::from_fn(|b| {
+                    F128x8::from_array(&std::array::from_fn(|j| {
+                        pts.get(8 * v + j).map_or(F128::ZERO, |p| p[SEL_BITS + X_VARS + b])
+                    }))
+                });
+                let rx1: [F128x8; X_VARS] = std::array::from_fn(|b| one + rx[b]);
+                let ry1: [F128x8; Y_VARS] = std::array::from_fn(|b| one + ry[b]);
+                let mut d_pref = [one; X_VARS + 1];
+                for b in 0..X_VARS {
+                    d_pref[b + 1] = d_pref[b] * (one + rx[b] + ry[b]);
+                }
+                let mut per_o = [Prod8::ZERO; 4];
+                for db in &plan.diags {
+                    let k = db.k as usize;
+                    let mut ex = one;
+                    for b in k..X_VARS {
+                        ex = ex * if (db.xh >> (b - k)) & 1 == 1 { rx[b] } else { rx1[b] };
+                    }
+                    let mut ey = one;
+                    for b in k..Y_VARS {
+                        ey = ey * if (db.yh >> (b - k)) & 1 == 1 { ry[b] } else { ry1[b] };
+                    }
+                    let term = d_pref[k] * ex;
+                    let term = if db.c == F128::ONE {
+                        term
+                    } else if db.c == F128::Y {
+                        term.mul_by_y()
+                    } else if db.c.c1 == 0 {
+                        term.mul_base_unreduced(F64x8::splat(F64(db.c.c0))).reduce_lanes()
+                    } else {
+                        F128x8::splat(db.c) * term
+                    };
+                    per_o[db.o as usize] ^= term.mul_unreduced(ey);
+                }
+                let eo = &so[v];
+                let mut sum = Prod8::ZERO;
+                for o in 0..4 {
+                    sum ^= eo[o].mul_unreduced(per_o[o].reduce_lanes());
+                }
+                sum.reduce_lanes().to_array()
+            })
+        };
+
+        // Stage 2 + 3 fused: evaluate mid patterns and fold directly into per-`o` accumulators.
+        let n_mid_ch = plan.mid_chunks.len().saturating_sub(1);
+        let mut out = vec![F128::ZERO; n];
+        for (v, dp) in diag_per_v.into_iter().enumerate() {
+            for (j, x) in dp.into_iter().enumerate() {
+                if let Some(slot) = out.get_mut(8 * v + j) {
+                    *slot += x;
+                }
+            }
+        }
+        if n_mid_ch == 0 {
+            return out;
+        }
+        let parts = parallel::map_collect(nv * n_mid_ch, |task| {
+            let (v, c) = (task / n_mid_ch, task % n_mid_ch);
+            let wm = &w_mid[v];
+            let lv = &lo_vals[v * n_lo..(v + 1) * n_lo];
+            let exh = &sx_hi[v];
+            let eyh = &sy_hi[v];
+            let eo = &so[v];
+            let start = plan.mid_chunks[c];
+            let end = plan.mid_chunks[c + 1];
+            let mut per_o = [Prod8::ZERO; 4];
+            for mp in &plan.mid_pats[start..end] {
+                let mut m_acc = Prod8::ZERO;
+                for &(lo_id, m_start, m_len) in &mp.groups {
+                    let mut w_sum = zero;
+                    for &m_idx in &mp.mids[m_start as usize..(m_start + m_len) as usize] {
+                        w_sum = w_sum + unsafe { *wm.get_unchecked(m_idx as usize) };
+                    }
+                    m_acc ^= w_sum.mul_unreduced(unsafe { *lv.get_unchecked(lo_id as usize) });
+                }
+                let mv = m_acc.reduce_lanes();
+                let highs = &mp.highs;
+                let mut i = 0;
+                while i < highs.len() {
+                    let o = highs[i].o as usize;
+                    let mut hs = Prod8::ZERO;
+                    while i < highs.len() && highs[i].o as usize == o {
+                        let xh = highs[i].x as usize;
+                        let mut ys = zero;
+                        while i < highs.len() && highs[i].o as usize == o && highs[i].x as usize == xh {
+                            ys = ys + unsafe { *eyh.get_unchecked(highs[i].y as usize) };
+                            i += 1;
+                        }
+                        hs ^= unsafe { *exh.get_unchecked(xh) }.mul_unreduced(ys);
+                    }
+                    per_o[o] ^= mv.mul_unreduced(hs.reduce_lanes());
+                }
+            }
+            let mut sum = Prod8::ZERO;
+            for o in 0..4 {
+                sum ^= eo[o].mul_unreduced(per_o[o].reduce_lanes());
+            }
+            sum.reduce_lanes().to_array()
+        });
+        for (task, p) in parts.into_iter().enumerate() {
+            let v = task / n_mid_ch;
+            for (j, x) in p.into_iter().enumerate() {
+                if let Some(slot) = out.get_mut(8 * v + j) {
+                    *slot += x;
+                }
+            }
+        }
+        out
+    }
+
+    /// 64×64 tile-template deduplicated `Φ_Q` evaluation (combined with `line-top`, `n = 40`, `nv = 5`).
+    pub fn phi_q_many_tiles(&self, pts: &[Vec<F128>]) -> Vec<F128> {
+        use primitives::field::{F128x8, Prod8};
+        let n = pts.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let nv = n.div_ceil(8);
+        let plan = self.phi_plan();
+        struct TileTabs {
+            o: Vec<F128>,
+            xl: Vec<F128>,
+            xh0: Vec<F128>,
+            xh1: Vec<F128>,
+            yl: Vec<F128>,
+            yh0: Vec<F128>,
+            yh1: Vec<F128>,
+        }
+        const { assert!(X_VARS == 20 && Y_VARS == 21) };
+        let tabs: Vec<TileTabs> = parallel::map_collect(n, |k| {
+            let pt = &pts[k];
+            assert_eq!(pt.len(), PHI_VARS);
+            let (s, x, y) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
+            TileTabs {
+                o: eq_table(s),
+                xl: eq_table(&x[..6]),
+                xh0: eq_table(&x[6..13]),
+                xh1: eq_table(&x[13..20]),
+                yl: eq_table(&y[..6]),
+                yh0: eq_table(&y[6..14]),
+                yh1: eq_table(&y[14..21]),
+            }
+        });
+        let pack = |get: &(dyn Fn(&TileTabs) -> &[F128] + Sync)| -> Vec<Vec<F128x8>> {
+            let len = get(&tabs[0]).len();
+            (0..nv)
+                .map(|v| {
+                    (0..len)
+                        .map(|i| F128x8::from_array(&std::array::from_fn(|j| tabs.get(8 * v + j).map_or(F128::ZERO, |t| get(t)[i]))))
+                        .collect()
+                })
+                .collect()
+        };
+        let so = pack(&|t| &t.o);
+        let sxl = pack(&|t| &t.xl);
+        let sxh0 = pack(&|t| &t.xh0);
+        let sxh1 = pack(&|t| &t.xh1);
+        let syl = pack(&|t| &t.yl);
+        let syh0 = pack(&|t| &t.yh0);
+        let syh1 = pack(&|t| &t.yh1);
+
+        // Build per-vector L2-resident `w_low[4096]` and active `eq_xhi`, `eq_yhi`.
+        let w_low: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (xl, yl) = (&sxl[v], &syl[v]);
+            let mut w = Vec::with_capacity(4096);
+            for &ex in xl {
+                for &ey in yl {
+                    w.push(ex * ey);
+                }
+            }
+            w
+        });
+        let eq_xhi: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (h0, h1) = (&sxh0[v], &sxh1[v]);
+            plan.active_xhi.iter().map(|&xh| h0[(xh & 127) as usize] * h1[(xh >> 7) as usize]).collect()
+        });
+        let eq_yhi: Vec<Vec<F128x8>> = parallel::map_collect(nv, |v| {
+            let (h0, h1) = (&syh0[v], &syh1[v]);
+            plan.active_yhi.iter().map(|&yh| h0[(yh & 255) as usize] * h1[(yh >> 8) as usize]).collect()
+        });
+
+        let n_ch = plan.chunks.len().saturating_sub(1);
+        if n_ch == 0 {
+            return vec![F128::ZERO; n];
+        }
+        let zero = F128x8::splat(F128::ZERO);
+        let parts = parallel::map_collect(n_ch * nv, |task| {
+            let (v, c) = (task / n_ch, task % n_ch);
+            let wl = &w_low[v];
+            let exh = &eq_xhi[v];
+            let eyh = &eq_yhi[v];
+            let eo = &so[v];
+            let ts = &plan.templates[plan.chunks[c]..plan.chunks[c + 1]];
+            let mut per_o = [Prod8::ZERO; 4];
+            for t in ts {
+                let mut inner = zero;
+                for &xy in &t.ones {
+                    inner = inner + unsafe { *wl.get_unchecked(xy as usize) };
+                }
+                if !t.ys.is_empty() {
+                    let mut sy = zero;
+                    for &xy in &t.ys {
+                        sy = sy + unsafe { *wl.get_unchecked(xy as usize) };
+                    }
+                    inner = inner + sy.mul_by_y();
+                }
+                if !t.others.is_empty() {
+                    use primitives::field::F64x8;
+                    let mut acc = Prod8::ZERO;
+                    for (coef, xys) in &t.others {
+                        let mut sc = zero;
+                        for &xy in xys {
+                            sc = sc + unsafe { *wl.get_unchecked(xy as usize) };
+                        }
+                        if coef.c1 == 0 {
+                            acc ^= sc.mul_base_unreduced(F64x8::splat(F64(coef.c0)));
+                        } else if coef.c0 == 0 {
+                            acc ^= sc.mul_by_y().mul_base_unreduced(F64x8::splat(F64(coef.c1)));
+                        } else {
+                            acc ^= F128x8::splat(*coef).mul_unreduced(sc);
+                        }
+                    }
+                    inner = inner + acc.reduce_lanes();
+                }
+                let highs = &t.highs;
+                let mut i = 0;
+                while i < highs.len() {
+                    let o = highs[i].o as usize;
+                    let mut hs = Prod8::ZERO;
+                    while i < highs.len() && highs[i].o as usize == o {
+                        let h = highs[i];
+                        let x = unsafe { *exh.get_unchecked(h.x as usize) };
+                        let y = unsafe { *eyh.get_unchecked(h.y as usize) };
+                        hs ^= x.mul_unreduced(y);
+                        i += 1;
+                    }
+                    per_o[o] ^= inner.mul_unreduced(hs.reduce_lanes());
+                }
+            }
+            let mut sum = Prod8::ZERO;
+            for o in 0..4 {
+                sum ^= eo[o].mul_unreduced(per_o[o].reduce_lanes());
+            }
+            sum.reduce_lanes().to_array()
+        });
+        let mut out = vec![F128::ZERO; n];
+        for (task, p) in parts.into_iter().enumerate() {
+            let v = task / n_ch;
+            for (j, x) in p.into_iter().enumerate() {
+                if let Some(o) = out.get_mut(8 * v + j) {
+                    *o += x;
+                }
+            }
+        }
+        out
     }
 
     /// H4: [`Circuit::phi_q_many`] with the entries grouped by `y` ([`PhiByY`], built once before `ready` by
@@ -373,8 +947,11 @@ impl Circuit {
         use primitives::field::Prod8 as Acc8;
         const RCH: usize = 1 << 11;
         let n_ch = by.runs.len().div_ceil(RCH);
+        if n_ch == 0 {
+            return vec![F128::ZERO; n];
+        }
         let parts = parallel::map_collect(n_ch * nv, |t| {
-            let (c, v) = (t / nv, t % nv);
+            let (v, c) = (t / n_ch, t % n_ch);
             let (wox, wxh, wyl, wyh) = (&sox[v], &sxh[v], &syl[v], &syh[v]);
             let runs = &by.runs[c * RCH..((c + 1) * RCH).min(by.runs.len())];
             let mut acc = Acc8::ZERO;
@@ -402,6 +979,9 @@ impl Circuit {
                 while i < keys.len() {
                     let hk = keys[i] >> PhiByY::OX_BITS;
                     let mut sum_u = Acc8::ZERO;
+                    let mut sum_y = F128x8::splat(F128::ZERO);
+                    let mut has_y = false;
+                    let mut has_u = false;
                     while i < keys.len() && keys[i] >> PhiByY::OX_BITS == hk {
                         // the entries of one `c` (adjacent): `c·Σ eq(o, x_low)`
                         let c0 = cs[i];
@@ -411,9 +991,25 @@ impl Circuit {
                             sum = sum + wox[(keys[i] & PhiByY::OX_MASK) as usize];
                             i += 1;
                         }
-                        sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                        if c0 == F128::Y {
+                            sum_y = sum_y + sum;
+                            has_y = true;
+                        } else if c0.c1 == 0 {
+                            sum_u ^= sum.mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c0)));
+                            has_u = true;
+                        } else if c0.c0 == 0 {
+                            sum_u ^= sum.mul_by_y().mul_base_unreduced(primitives::field::F64x8::splat(F64(c0.c1)));
+                            has_u = true;
+                        } else {
+                            sum_u ^= F128x8::splat(c0).mul_unreduced(sum);
+                            has_u = true;
+                        }
                     }
-                    inner ^= sum_u.reduce_lanes().mul_unreduced(wxh[hk as usize]);
+                    let mut combined = if has_u { sum_u.reduce_lanes() } else { F128x8::splat(F128::ZERO) };
+                    if has_y {
+                        combined = combined + sum_y.mul_by_y();
+                    }
+                    inner ^= combined.mul_unreduced(wxh[hk as usize]);
                 }
                 // runs are in `y` order: sum `eq(y_low)·inner` over the runs of one `y_high`, then multiply by
                 // `eq(y_high)` once (exact)
@@ -434,7 +1030,7 @@ impl Circuit {
         });
         let mut out = vec![F128::ZERO; n];
         for (t, p) in parts.into_iter().enumerate() {
-            let v = t % nv;
+            let v = t / n_ch;
             for (j, x) in p.into_iter().enumerate() {
                 if let Some(o) = out.get_mut(8 * v + j) {
                     *o += x;
@@ -444,10 +1040,18 @@ impl Circuit {
         out
     }
 
-    /// H4: build [`PhiByY`] for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
+    /// H4 + Idea 070: build the active `Φ_Q` plan (`PhiPlan2L` when `LVM6_PHI_2L != 0`, else 1-level `PhiPlan`)
+    /// and caches for this circuit now (the stream calls it before `ready`, through `prove6::preload`).
     pub fn phi_prepare(&self) {
-        let _ = self.phi_by_y();
-        let _ = self.packed();
+        let mode = phi_2l_mode();
+        if mode != 0 {
+            let _ = self.phi_plan_2l(mode);
+        } else {
+            let _ = self.phi_plan();
+        }
+        if !(crate::prove::use_r3typed_paged() && crate::prove::use_zc_v2()) {
+            let _ = self.packed();
+        }
         let _ = self.phi_top();
     }
 
@@ -476,6 +1080,41 @@ impl Circuit {
         let id = (self.ents.as_ptr() as usize, self.ents.len());
         let (p, l, by) = BY.get_or_init(|| (id.0, id.1, PhiByY::new(&self.ents)));
         if (*p, *l) == id { std::borrow::Cow::Borrowed(by) } else { std::borrow::Cow::Owned(PhiByY::new(&self.ents)) }
+    }
+
+    /// 64×64 tile-template plan for `Φ_Q`, cached for the circuit in use (`LVM6_PHI_2L = 0`).
+    fn phi_plan(&self) -> std::borrow::Cow<'_, PhiPlan> {
+        let id = (self.ents.as_ptr() as usize, self.ents.len());
+        let (p, l, pl) = PLAN.get_or_init(|| (id.0, id.1, PhiPlan::new(&self.ents)));
+        if (*p, *l) == id { std::borrow::Cow::Borrowed(pl) } else { std::borrow::Cow::Owned(PhiPlan::new(&self.ents)) }
+    }
+
+    /// Diag-stripped 2-level structural `Φ_Q` plan, cached for the circuit in use (`LVM6_PHI_2L = 6` or `7`).
+    fn phi_plan_2l(&self, mode: u8) -> std::borrow::Cow<'_, PhiPlan2L> {
+        let id = (self.ents.as_ptr() as usize, self.ents.len(), mode);
+        let (p, l, m, pl) = PLAN2L.get_or_init(|| (id.0, id.1, id.2, PhiPlan2L::new(&self.ents, mode)));
+        if (*p, *l, *m) == id {
+            std::borrow::Cow::Borrowed(pl)
+        } else {
+            std::borrow::Cow::Owned(PhiPlan2L::new(&self.ents, mode))
+        }
+    }
+
+    /// Idea 071 + 083A: `NO-o2` diag-stripped 2-level plan (`(6,5,9)×(7,5,9)` + `SufTDiags` when
+    /// `LVM6_PACK19_PHIQ=1`, or legacy `(6,4,10)×(6,5,10)` when `=0`), cached for the circuit in use.
+    fn phi_plan_no_o2(&self) -> std::borrow::Cow<'_, PhiPlan2L> {
+        let (bx0, bx1, by0, by1) = if pack19_phiq_enabled() {
+            if phi_no_o2_64k() { (6, 5, 6, 5) } else { (6, 5, 7, 5) }
+        } else {
+            (6, 4, 6, 5)
+        };
+        let id = (self.ents.as_ptr() as usize, self.ents.len());
+        let (p, l, pl) = PLAN_NO_O2.get_or_init(|| (id.0, id.1, PhiPlan2L::new_split(&self.ents, bx0, bx1, by0, by1, true)));
+        if (*p, *l) == id {
+            std::borrow::Cow::Borrowed(pl)
+        } else {
+            std::borrow::Cow::Owned(PhiPlan2L::new_split(&self.ents, bx0, bx1, by0, by1, true))
+        }
     }
 
     /// R5's form of [`Circuit::phi_q_many`] (runs of one `(x, o)`), kept as the dev reference (`LVM6_PHI=runs`).
@@ -822,6 +1461,840 @@ impl PhiByY {
     }
 }
 
+#[derive(Clone, Copy)]
+struct PhiHigh {
+    x: u16,
+    y: u16,
+    o: u8,
+}
+
+#[derive(Clone)]
+struct PhiTemplate {
+    ones: Vec<u16>,
+    ys: Vec<u16>,
+    others: Vec<(F128, Vec<u16>)>,
+    highs: Vec<PhiHigh>,
+}
+
+/// 64×64 tile-template deduplicated plan for `Φ_Q`.
+#[derive(Clone)]
+pub struct PhiPlan {
+    active_xhi: Vec<u32>,
+    active_yhi: Vec<u32>,
+    templates: Vec<PhiTemplate>,
+    chunks: Vec<usize>,
+}
+
+impl PhiPlan {
+    fn new(ents: &[Ent]) -> Self {
+        let mut flat: Vec<(u64, u16, F128)> = Vec::with_capacity(ents.len());
+        for e in ents {
+            let xh = e.x >> 6;
+            let yh = e.y >> 6;
+            let key = (u64::from(e.o) << 32) | (u64::from(xh) << 16) | u64::from(yh);
+            let xy_lo = (((e.x & 63) << 6) | (e.y & 63)) as u16;
+            flat.push((key, xy_lo, e.c));
+        }
+        flat.sort_unstable_by_key(|&(k, xy, _)| (k, xy));
+
+        let mut xhi_map: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
+        let mut yhi_map: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
+        let mut active_xhi: Vec<u32> = Vec::new();
+        let mut active_yhi: Vec<u32> = Vec::new();
+        let mut tmap: std::collections::HashMap<Vec<(u16, u64, u64)>, usize> = std::collections::HashMap::new();
+        let mut templates: Vec<PhiTemplate> = Vec::new();
+
+        let mut i = 0;
+        let mut pat: Vec<(u16, u64, u64)> = Vec::new();
+        while i < flat.len() {
+            let key = flat[i].0;
+            pat.clear();
+            while i < flat.len() && flat[i].0 == key {
+                let xy = flat[i].1;
+                let mut c = F128::ZERO;
+                while i < flat.len() && flat[i].0 == key && flat[i].1 == xy {
+                    c += flat[i].2;
+                    i += 1;
+                }
+                if !c.is_zero() {
+                    pat.push((xy, c.c0, c.c1));
+                }
+            }
+            if pat.is_empty() {
+                continue;
+            }
+            let o = (key >> 32) as u8;
+            let xh = ((key >> 16) & 0xffff) as u32;
+            let yh = (key & 0xffff) as u32;
+            let xi = *xhi_map.entry(xh).or_insert_with(|| {
+                let id = active_xhi.len() as u16;
+                active_xhi.push(xh);
+                id
+            });
+            let yi = *yhi_map.entry(yh).or_insert_with(|| {
+                let id = active_yhi.len() as u16;
+                active_yhi.push(yh);
+                id
+            });
+            let tid = if let Some(&id) = tmap.get(&pat) {
+                id
+            } else {
+                let mut ones = Vec::new();
+                let mut ys = Vec::new();
+                let mut other_raw: Vec<(u64, u64, u16)> = Vec::new();
+                for &(xy, c0, c1) in &pat {
+                    let c = F128::new(c0, c1);
+                    if c == F128::ONE {
+                        ones.push(xy);
+                    } else if c == F128::Y {
+                        ys.push(xy);
+                    } else {
+                        other_raw.push((c0, c1, xy));
+                    }
+                }
+                other_raw.sort_unstable();
+                let mut others: Vec<(F128, Vec<u16>)> = Vec::new();
+                let mut j = 0;
+                while j < other_raw.len() {
+                    let (c0, c1, _) = other_raw[j];
+                    let mut xys = Vec::new();
+                    while j < other_raw.len() && other_raw[j].0 == c0 && other_raw[j].1 == c1 {
+                        xys.push(other_raw[j].2);
+                        j += 1;
+                    }
+                    others.push((F128::new(c0, c1), xys));
+                }
+                let id = templates.len();
+                tmap.insert(pat.clone(), id);
+                templates.push(PhiTemplate { ones, ys, others, highs: Vec::new() });
+                id
+            };
+            templates[tid].highs.push(PhiHigh { x: xi, y: yi, o });
+        }
+        for t in &mut templates {
+            t.highs.sort_unstable_by_key(|h| (h.o, h.x, h.y));
+        }
+        // Build balanced work chunks across templates.
+        let costs: Vec<usize> = templates
+            .iter()
+            .map(|t| {
+                let inner = t.ones.len() + t.ys.len() + t.others.iter().map(|(_, v)| v.len() + 2).sum::<usize>();
+                inner + 2 * t.highs.len() + 4
+            })
+            .collect();
+        let total: usize = costs.iter().sum();
+        let target_chunks = 64usize.min(templates.len().max(1));
+        let mut chunks = Vec::with_capacity(target_chunks + 1);
+        chunks.push(0);
+        let mut acc = 0usize;
+        for (idx, &cost) in costs.iter().enumerate() {
+            acc += cost;
+            let want = (chunks.len() * total) / target_chunks;
+            if acc >= want && chunks.len() < target_chunks && idx + 1 < templates.len() {
+                chunks.push(idx + 1);
+            }
+        }
+        chunks.push(templates.len());
+        Self { active_xhi, active_yhi, templates, chunks }
+    }
+}
+
+/// Hoisted mode for Idea 070 Part A1 diag-stripped 2-level structural `Φ_Q` interning (`LVM6_PHI_2L=0|6|7`):
+/// - `0`: legacy 1-level `64×64` [`PhiPlan`] (`phi_q_many_tiles`)
+/// - `6`: L2-hot 2-level `(6, 5, 9) × (6, 5, 10)` + aligned dyadic diagonal strip (`512 KiB` `w_lo`)
+/// - `7` (default): global min-mul 2-level `(7, 4, 9) × (7, 5, 9)` + aligned dyadic diagonal strip
+#[inline]
+pub fn phi_2l_mode() -> u8 {
+    static MODE: OnceLock<u8> = OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("LVM6_PHI_2L").ok().as_deref() {
+        Some("0") => 0,
+        Some("6") => 6,
+        _ => 7,
+    })
+}
+
+/// Idea 083 Part A (`pack-v19`): Hoisted toggle (`LVM6_PACK19_PHIQ=1|0`, default `1`).
+/// Enables `SufTDiags` (`8.3x-10.3x` fewer diagonal muls reusing `ex_hi`/`ey_hi`) and
+/// `+1`-shifted asymmetric 2L splits (`(6,5,9)×(7,5,9)` on `NO-o2` `-42.9%`, `(7,5,8)×(7,6,8)` on `ALL-o` `-28.6%`).
+#[inline]
+pub fn pack19_phiq_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LVM6_PACK19_PHIQ").is_none_or(|v| v != "0"))
+}
+
+/// Optional strict `64 KiB` `w_lo` cap for `NO-o2` (`LVM6_PHI_NOO2_64K=1` -> `(6,5,9)×(6,5,10)`).
+#[inline]
+fn phi_no_o2_64k() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LVM6_PHI_NOO2_64K").is_some_and(|v| v == "1"))
+}
+
+#[derive(Clone, Copy)]
+struct DiagBlock {
+    o: u8,
+    k: u8,
+    xh: u32,
+    yh: u32,
+    c: F128,
+}
+
+/// Idea 083 Part A: `o`-mask-merged, `xh`-grouped suffix-tabled diagonal evaluator reusing `ex_hi`/`ey_hi`.
+#[derive(Clone)]
+struct SufDiagGroup {
+    k: u8,
+    o_mask: u8,
+    c: F128,
+    /// `(x_id, y_start, y_len)` into `y_ids` (`x_id` indexes `x_cache[k]` for `k < x_split`, `ex_hi` for `k == x_split`, `x_tab[k]` for `k > x_split`).
+    by_x: Vec<(u32, u32, u32)>,
+    y_ids: Vec<u32>,
+}
+
+#[derive(Clone)]
+struct SufTDiags {
+    max_k: u8,
+    used_k_mask: u32,
+    uniq_xh: [Vec<u32>; X_VARS + 1],
+    uniq_yh: [Vec<u32>; X_VARS + 1],
+    groups: Vec<SufDiagGroup>,
+}
+
+impl SufTDiags {
+    fn build(diags: &[DiagBlock], x_split: usize, y_split: usize) -> Self {
+        let mut uniq_xh: [Vec<u32>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+        let mut uniq_yh: [Vec<u32>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+        if diags.is_empty() {
+            return Self { max_k: 0, used_k_mask: 0, uniq_xh, uniq_yh, groups: Vec::new() };
+        }
+        // 1. Merge identical `(k, xh, yh, c)` across `o in 0..4` into a single `o_mask: u8` entry.
+        let mut sorted: Vec<(u8, u32, u32, u64, u64, u8)> = diags
+            .iter()
+            .map(|d| (d.k, d.xh, d.yh, d.c.c0, d.c.c1, d.o))
+            .collect();
+        sorted.sort_unstable();
+        let mut merged: Vec<(u8, u8, F128, u32, u32)> = Vec::with_capacity(sorted.len());
+        let mut i = 0;
+        while i < sorted.len() {
+            let (k, xh, yh, c0, c1, _) = sorted[i];
+            let mut o_mask = 0u8;
+            while i < sorted.len()
+                && sorted[i].0 == k
+                && sorted[i].1 == xh
+                && sorted[i].2 == yh
+                && sorted[i].3 == c0
+                && sorted[i].4 == c1
+            {
+                o_mask ^= 1u8 << sorted[i].5;
+                i += 1;
+            }
+            if o_mask != 0 {
+                merged.push((k, o_mask, F128::new(c0, c1), xh, yh));
+            }
+        }
+        let mut max_k = 0u8;
+        let mut used_k_mask = 0u32;
+        for &(k, _, _, xh, yh) in &merged {
+            max_k = max_k.max(k);
+            used_k_mask |= 1u32 << k;
+            let ku = k as usize;
+            if ku < x_split {
+                uniq_xh[ku].push(xh);
+            }
+            if ku < y_split {
+                uniq_yh[ku].push(yh);
+            }
+        }
+        for k in 0..=X_VARS {
+            uniq_xh[k].sort_unstable();
+            uniq_xh[k].dedup();
+            uniq_yh[k].sort_unstable();
+            uniq_yh[k].dedup();
+        }
+        // 2. Map `xh`/`yh` to compact index ids and group by `(k, o_mask, c)` -> `by_x`.
+        let mut keyed: Vec<(u8, u8, u64, u64, u32, u32)> = merged
+            .into_iter()
+            .map(|(k, o_mask, c, xh, yh)| {
+                let ku = k as usize;
+                let xi = if ku < x_split {
+                    uniq_xh[ku].binary_search(&xh).expect("xh in uniq_xh") as u32
+                } else {
+                    xh
+                };
+                let yi = if ku < y_split {
+                    uniq_yh[ku].binary_search(&yh).expect("yh in uniq_yh") as u32
+                } else {
+                    yh
+                };
+                (k, o_mask, c.c0, c.c1, xi, yi)
+            })
+            .collect();
+        keyed.sort_unstable();
+        let mut groups = Vec::new();
+        let mut idx = 0;
+        while idx < keyed.len() {
+            let (k, o_mask, c0, c1, _, _) = keyed[idx];
+            let mut by_x = Vec::new();
+            let mut y_ids = Vec::new();
+            while idx < keyed.len()
+                && keyed[idx].0 == k
+                && keyed[idx].1 == o_mask
+                && keyed[idx].2 == c0
+                && keyed[idx].3 == c1
+            {
+                let xi = keyed[idx].4;
+                let y_start = y_ids.len() as u32;
+                while idx < keyed.len()
+                    && keyed[idx].0 == k
+                    && keyed[idx].1 == o_mask
+                    && keyed[idx].2 == c0
+                    && keyed[idx].3 == c1
+                    && keyed[idx].4 == xi
+                {
+                    y_ids.push(keyed[idx].5);
+                    idx += 1;
+                }
+                by_x.push((xi, y_start, y_ids.len() as u32 - y_start));
+            }
+            groups.push(SufDiagGroup { k, o_mask, c: F128::new(c0, c1), by_x, y_ids });
+        }
+        Self { max_k, used_k_mask, uniq_xh, uniq_yh, groups }
+    }
+}
+
+#[derive(Clone)]
+struct LoPat {
+    ones: Vec<u16>,
+    ys: Vec<u16>,
+    others: Vec<(F128, Vec<u16>)>,
+}
+
+#[derive(Clone)]
+struct MidPat {
+    /// Grouped by `lo_id`: `(lo_id, start_in_mids, len)` so identical `lo_id` entries XOR-sum `w_mid` once.
+    groups: Vec<(u32, u32, u32)>,
+    mids: Vec<u16>,
+    /// High placements `(o, x_hi, y_hi)` sorted by `(o, x_hi, y_hi)`.
+    highs: Vec<PhiHigh>,
+}
+
+/// Idea 070 Part A1 + Idea 083 Part A: diag-stripped 2-level structural `Φ_Q` evaluation plan.
+#[derive(Clone)]
+pub struct PhiPlan2L {
+    bx0: u8,
+    bx1: u8,
+    by0: u8,
+    by1: u8,
+    active_lo: Vec<u16>,
+    active_mid: Vec<u16>,
+    diags: Vec<DiagBlock>,
+    suf_diags: SufTDiags,
+    lo_pats: Vec<LoPat>,
+    lo_chunks: Vec<usize>,
+    mid_pats: Vec<MidPat>,
+    mid_chunks: Vec<usize>,
+}
+
+impl PhiPlan2L {
+    fn build_chunks(costs: &[usize], max_chunks: usize) -> Vec<usize> {
+        let len = costs.len();
+        if len == 0 {
+            return vec![0];
+        }
+        let total: usize = costs.iter().sum();
+        let target = max_chunks.min(len);
+        let mut chunks = Vec::with_capacity(target + 1);
+        chunks.push(0);
+        let mut acc = 0usize;
+        for (idx, &cost) in costs.iter().enumerate() {
+            acc += cost;
+            let want = (chunks.len() * total) / target;
+            if acc >= want && chunks.len() < target && idx + 1 < len {
+                chunks.push(idx + 1);
+            }
+        }
+        chunks.push(len);
+        chunks
+    }
+
+    fn new(ents: &[Ent], mode: u8) -> Self {
+        let (bx0, bx1, by0, by1): (u8, u8, u8, u8) = match (mode, pack19_phiq_enabled()) {
+            (6, _) => (6, 5, 6, 5),     // (6, 5, 9) x (6, 5, 10)
+            (_, true) => (7, 5, 7, 6),  // Idea 083A Plan 2: (7, 5, 8) x (7, 6, 8)
+            (_, false) => (7, 4, 7, 5), // Legacy (7, 4, 9) x (7, 5, 9)
+        };
+        Self::new_split(ents, bx0, bx1, by0, by1, false)
+    }
+
+    fn new_split(ents: &[Ent], bx0: u8, bx1: u8, by0: u8, by1: u8, skip_o2: bool) -> Self {
+        const { assert!(X_VARS == 20 && Y_VARS == 21) };
+        assert!((bx0 as usize) + (by0 as usize) <= 16);
+        assert!((bx1 as usize) + (by1 as usize) <= 16);
+        assert!(X_VARS - (bx0 as usize + bx1 as usize) <= 12);
+        assert!(Y_VARS - (by0 as usize + by1 as usize) <= 12);
+
+        // 1. Defensively deduplicate entries by `(o, x, y)` via XOR and drop zero coefficients
+        //    (when `skip_o2` is set, exclude `o == 2` upfront).
+        let mut dedup: Vec<Ent> = if skip_o2 {
+            ents.iter().copied().filter(|e| e.o != 2).collect()
+        } else {
+            ents.to_vec()
+        };
+        dedup.sort_unstable_by_key(|e| (e.o, e.x, e.y));
+        let mut clean: Vec<Ent> = Vec::with_capacity(dedup.len());
+        for e in dedup {
+            match clean.last_mut() {
+                Some(l) if (l.o, l.x, l.y) == (e.o, e.x, e.y) => l.c += e.c,
+                _ => clean.push(e),
+            }
+        }
+        clean.retain(|e| !e.c.is_zero());
+
+        // 2. Characteristic-2 aligned dyadic diagonal bit-strip (`k >= 6`, `((y - x) & 63) == 0`).
+        let mut ord: Vec<u32> = (0..clean.len() as u32).collect();
+        ord.sort_unstable_by_key(|&idx| {
+            let e = &clean[idx as usize];
+            (e.o, e.c.c0, e.c.c1, (e.y as i64) - (e.x as i64), e.x)
+        });
+        let mut stripped = vec![false; clean.len()];
+        let mut diags: Vec<DiagBlock> = Vec::new();
+        let mut i = 0usize;
+        while i < ord.len() {
+            let e0 = clean[ord[i] as usize];
+            let diff = (e0.y as i64) - (e0.x as i64);
+            let mut j = i + 1;
+            while j < ord.len() {
+                let ej = clean[ord[j] as usize];
+                if ej.o != e0.o || ej.c != e0.c || (ej.y as i64) - (ej.x as i64) != diff || ej.x != e0.x + (j - i) as u32 {
+                    break;
+                }
+                j += 1;
+            }
+            let run_len = j - i;
+            if run_len >= 64 && ((diff as u64) & 63) == 0 {
+                let lead = ((64 - (e0.x & 63)) & 63) as usize;
+                let mut pos = i + lead;
+                while pos + 64 <= j {
+                    let cur = clean[ord[pos] as usize];
+                    let rem = j - pos;
+                    let tz = (cur.x | cur.y).trailing_zeros().min(X_VARS as u32) as usize;
+                    let max_k = rem.ilog2() as usize;
+                    let k = tz.min(max_k);
+                    debug_assert!(k >= 6);
+                    let len = 1usize << k;
+                    diags.push(DiagBlock {
+                        o: cur.o,
+                        k: k as u8,
+                        xh: cur.x >> k,
+                        yh: cur.y >> k,
+                        c: cur.c,
+                    });
+                    for &idx in &ord[pos..pos + len] {
+                        stripped[idx as usize] = true;
+                    }
+                    pos += len;
+                }
+            }
+            i = j;
+        }
+
+        // 3. Stage 1: partition remaining non-diagonal entries into `(o, x_hi, y_hi, mid_idx, lo_idx)` and intern low patterns.
+        let x_lo_mask = (1u32 << bx0) - 1;
+        let x_mid_mask = (1u32 << bx1) - 1;
+        let y_lo_mask = (1u32 << by0) - 1;
+        let y_mid_mask = (1u32 << by1) - 1;
+        let x_hi_shift = bx0 + bx1;
+        let y_hi_shift = by0 + by1;
+
+        let mut flat: Vec<(u64, u16, F128)> = Vec::with_capacity(clean.len());
+        let mut lo_used = vec![false; 1usize << (bx0 + by0)];
+        let mut mid_used = vec![false; 1usize << (bx1 + by1)];
+        for (idx, e) in clean.iter().enumerate() {
+            if stripped[idx] {
+                continue;
+            }
+            let x_lo = e.x & x_lo_mask;
+            let y_lo = e.y & y_lo_mask;
+            let x_mid = (e.x >> bx0) & x_mid_mask;
+            let y_mid = (e.y >> by0) & y_mid_mask;
+            let x_hi = e.x >> x_hi_shift;
+            let y_hi = e.y >> y_hi_shift;
+            let lo_idx = ((x_lo << by0) | y_lo) as u16;
+            let mid_idx = ((x_mid << by1) | y_mid) as u16;
+            // `o`: 2 bits, `x_hi`: <= 9 bits, `y_hi`: <= 10 bits, `mid_idx`: <= 10 bits.
+            let tile_key = (u64::from(e.o) << 40)
+                | (u64::from(x_hi) << 28)
+                | (u64::from(y_hi) << 16)
+                | u64::from(mid_idx);
+            lo_used[lo_idx as usize] = true;
+            mid_used[mid_idx as usize] = true;
+            flat.push((tile_key, lo_idx, e.c));
+        }
+        flat.sort_unstable_by_key(|&(k, lo, _)| (k, lo));
+
+        let active_lo: Vec<u16> = lo_used
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &u)| u.then_some(i as u16))
+            .collect();
+        let active_mid: Vec<u16> = mid_used
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &u)| u.then_some(i as u16))
+            .collect();
+
+        let mut lo_map: std::collections::HashMap<Vec<(u16, u64, u64)>, u32> = std::collections::HashMap::new();
+        let mut lo_pats: Vec<LoPat> = Vec::new();
+        // `(hi_key, mid_idx, lo_id)` in exact sorted `(o, x_hi, y_hi, mid_idx)` order.
+        let mut mid_flat: Vec<(u64, u16, u32)> = Vec::new();
+        let mut pat: Vec<(u16, u64, u64)> = Vec::new();
+        let mut i = 0usize;
+        while i < flat.len() {
+            let key = flat[i].0;
+            pat.clear();
+            while i < flat.len() && flat[i].0 == key {
+                let xy = flat[i].1;
+                let mut c = F128::ZERO;
+                while i < flat.len() && flat[i].0 == key && flat[i].1 == xy {
+                    c += flat[i].2;
+                    i += 1;
+                }
+                if !c.is_zero() {
+                    pat.push((xy, c.c0, c.c1));
+                }
+            }
+            if pat.is_empty() {
+                continue;
+            }
+            let lo_id = if let Some(&id) = lo_map.get(&pat) {
+                id
+            } else {
+                let mut ones = Vec::new();
+                let mut ys = Vec::new();
+                let mut other_raw: Vec<(u64, u64, u16)> = Vec::new();
+                for &(xy, c0, c1) in &pat {
+                    let c = F128::new(c0, c1);
+                    if c == F128::ONE {
+                        ones.push(xy);
+                    } else if c == F128::Y {
+                        ys.push(xy);
+                    } else {
+                        other_raw.push((c0, c1, xy));
+                    }
+                }
+                other_raw.sort_unstable();
+                let mut others: Vec<(F128, Vec<u16>)> = Vec::new();
+                let mut j = 0usize;
+                while j < other_raw.len() {
+                    let (c0, c1, _) = other_raw[j];
+                    let mut xys = Vec::new();
+                    while j < other_raw.len() && other_raw[j].0 == c0 && other_raw[j].1 == c1 {
+                        xys.push(other_raw[j].2);
+                        j += 1;
+                    }
+                    others.push((F128::new(c0, c1), xys));
+                }
+                let id = lo_pats.len() as u32;
+                lo_map.insert(pat.clone(), id);
+                lo_pats.push(LoPat { ones, ys, others });
+                id
+            };
+            mid_flat.push((key >> 16, (key & 0xffff) as u16, lo_id));
+        }
+
+        // 4. Stage 2: intern mid patterns over `(o, x_hi, y_hi)` and attach fused high placements.
+        let mut mid_map: std::collections::HashMap<Vec<(u16, u32)>, u32> = std::collections::HashMap::new();
+        let mut mid_pats: Vec<MidPat> = Vec::new();
+        let mut mpat: Vec<(u16, u32)> = Vec::new();
+        let mut i = 0usize;
+        while i < mid_flat.len() {
+            let hi_key = mid_flat[i].0;
+            mpat.clear();
+            while i < mid_flat.len() && mid_flat[i].0 == hi_key {
+                mpat.push((mid_flat[i].1, mid_flat[i].2));
+                i += 1;
+            }
+            let mid_id = if let Some(&id) = mid_map.get(&mpat) {
+                id
+            } else {
+                // Group by `lo_id` so multiple `mid_idx` sharing the same `lo_id` XOR-sum `w_mid` once.
+                let mut by_lo: Vec<(u32, u16)> = mpat.iter().map(|&(m, l)| (l, m)).collect();
+                by_lo.sort_unstable();
+                let mut groups: Vec<(u32, u32, u32)> = Vec::new();
+                let mut mids: Vec<u16> = Vec::with_capacity(by_lo.len());
+                let mut j = 0usize;
+                while j < by_lo.len() {
+                    let lo_id = by_lo[j].0;
+                    let start = mids.len() as u32;
+                    while j < by_lo.len() && by_lo[j].0 == lo_id {
+                        mids.push(by_lo[j].1);
+                        j += 1;
+                    }
+                    groups.push((lo_id, start, mids.len() as u32 - start));
+                }
+                let id = mid_pats.len() as u32;
+                mid_map.insert(mpat.clone(), id);
+                mid_pats.push(MidPat { groups, mids, highs: Vec::new() });
+                id
+            };
+            let o = (hi_key >> 24) as u8;
+            let x_hi = ((hi_key >> 12) & 0xfff) as u16;
+            let y_hi = (hi_key & 0xfff) as u16;
+            mid_pats[mid_id as usize].highs.push(PhiHigh { x: x_hi, y: y_hi, o });
+        }
+        for mp in &mut mid_pats {
+            mp.highs.sort_unstable_by_key(|h| (h.o, h.x, h.y));
+        }
+
+        let lo_costs: Vec<usize> = lo_pats
+            .iter()
+            .map(|p| p.ones.len() + p.ys.len() + p.others.iter().map(|(_, v)| v.len() + 3).sum::<usize>() + 2)
+            .collect();
+        let mid_costs: Vec<usize> = mid_pats
+            .iter()
+            .map(|m| m.mids.len() + 2 * m.groups.len() + 2 * m.highs.len() + 4)
+            .collect();
+        let lo_chunks = Self::build_chunks(&lo_costs, 16);
+        let mid_chunks = Self::build_chunks(&mid_costs, 16);
+        let suf_diags = SufTDiags::build(&diags, (bx0 + bx1) as usize, (by0 + by1) as usize);
+
+        Self {
+            bx0,
+            bx1,
+            by0,
+            by1,
+            active_lo,
+            active_mid,
+            diags,
+            suf_diags,
+            lo_pats,
+            lo_chunks,
+            mid_pats,
+            mid_chunks,
+        }
+    }
+
+    /// Evaluate `[M̃_0(x, y), M̃_1(x, y), M̃_2(x, y), M̃_3(x, y)]` at a single `(x, y)` point
+    /// (0-CLMUL `mul_by_y`, unreduced accumulation across `others`, `groups`, and `highs`).
+    /// When built with `skip_o2 = true`, slot 2 is `F128::ZERO`.
+    fn eval_per_o(&self, x: &[F128], y: &[F128]) -> [F128; 4] {
+        use primitives::field::F128Unreduced;
+        assert_eq!((x.len(), y.len()), (X_VARS, Y_VARS));
+        let (bx0, bx1, by0, by1) = (self.bx0 as usize, self.bx1 as usize, self.by0 as usize, self.by1 as usize);
+        let ex_lo = eq_table(&x[..bx0]);
+        let ex_mid = eq_table(&x[bx0..bx0 + bx1]);
+        let ex_hi = eq_table(&x[bx0 + bx1..]);
+        let ey_lo = eq_table(&y[..by0]);
+        let ey_mid = eq_table(&y[by0..by0 + by1]);
+        let ey_hi = eq_table(&y[by0 + by1..]);
+
+        // Sparse-populated direct-indexed `w_lo` (64 KiB for NO-o2, 256 KiB for mode 7) and `w_mid` (8 KiB).
+        let y_lo_mask = (1usize << by0) - 1;
+        let y_mid_mask = (1usize << by1) - 1;
+        let mut w_lo = vec![F128::ZERO; 1usize << (bx0 + by0)];
+        for &xy in &self.active_lo {
+            let idx = xy as usize;
+            w_lo[idx] = ex_lo[idx >> by0] * ey_lo[idx & y_lo_mask];
+        }
+        let mut w_mid = vec![F128::ZERO; 1usize << (bx1 + by1)];
+        for &xy in &self.active_mid {
+            let idx = xy as usize;
+            w_mid[idx] = ex_mid[idx >> by1] * ey_mid[idx & y_mid_mask];
+        }
+
+        // Stage 1: evaluate all interned low patterns in parallel chunks.
+        let n_lo = self.lo_pats.len();
+        let n_lo_ch = self.lo_chunks.len().saturating_sub(1);
+        let mut lo_vals: Vec<F128> = if n_lo == 0 {
+            Vec::new()
+        } else {
+            // SAFETY: `F128` is plain and every index in `0..n_lo` is written by exactly one chunk.
+            unsafe { primitives::uninit_vec(n_lo) }
+        };
+        if n_lo_ch > 0 {
+            let lo_ptr = parallel::SendPtr(lo_vals.as_mut_ptr());
+            parallel::for_each(n_lo_ch, |c| {
+                let start = self.lo_chunks[c];
+                let end = self.lo_chunks[c + 1];
+                for i in start..end {
+                    let pat = &self.lo_pats[i];
+                    let mut inner = F128::ZERO;
+                    for &xy in &pat.ones {
+                        inner += unsafe { *w_lo.get_unchecked(xy as usize) };
+                    }
+                    if !pat.ys.is_empty() {
+                        let mut sy = F128::ZERO;
+                        for &xy in &pat.ys {
+                            sy += unsafe { *w_lo.get_unchecked(xy as usize) };
+                        }
+                        inner += sy.mul_by_y();
+                    }
+                    if !pat.others.is_empty() {
+                        let mut acc = F128Unreduced::ZERO;
+                        for (coef, xys) in &pat.others {
+                            let mut sc = F128::ZERO;
+                            for &xy in xys {
+                                sc += unsafe { *w_lo.get_unchecked(xy as usize) };
+                            }
+                            if coef.c1 == 0 {
+                                acc ^= sc.mul_base_unreduced(F64(coef.c0));
+                            } else if coef.c0 == 0 {
+                                acc ^= sc.mul_by_y().mul_base_unreduced(F64(coef.c1));
+                            } else {
+                                acc ^= coef.mul_unreduced(sc);
+                            }
+                        }
+                        inner += acc.reduce();
+                    }
+                    unsafe { *lo_ptr.add(i) = inner };
+                }
+            });
+        }
+
+        // Stage 2 + 3 fused: evaluate mid patterns and fold straight into per-`o` accumulators.
+        let n_mid_ch = self.mid_chunks.len().saturating_sub(1);
+        let mut per_o = [F128::ZERO; 4];
+        if n_mid_ch > 0 {
+            let parts = parallel::map_collect(n_mid_ch, |c| {
+                let start = self.mid_chunks[c];
+                let end = self.mid_chunks[c + 1];
+                let mut acc_o = [F128Unreduced::ZERO; 4];
+                for mp in &self.mid_pats[start..end] {
+                    let mut mv_u = F128Unreduced::ZERO;
+                    for &(lo_id, m_start, m_len) in &mp.groups {
+                        let mut w_sum = F128::ZERO;
+                        for &m_idx in &mp.mids[m_start as usize..(m_start + m_len) as usize] {
+                            w_sum += unsafe { *w_mid.get_unchecked(m_idx as usize) };
+                        }
+                        mv_u ^= w_sum.mul_unreduced(unsafe { *lo_vals.get_unchecked(lo_id as usize) });
+                    }
+                    let mv = mv_u.reduce();
+                    let highs = &mp.highs;
+                    let mut i = 0;
+                    while i < highs.len() {
+                        let o = highs[i].o as usize;
+                        let mut hs_u = F128Unreduced::ZERO;
+                        while i < highs.len() && highs[i].o as usize == o {
+                            let xh = highs[i].x as usize;
+                            let mut ys = F128::ZERO;
+                            while i < highs.len() && highs[i].o as usize == o && highs[i].x as usize == xh {
+                                ys += unsafe { *ey_hi.get_unchecked(highs[i].y as usize) };
+                                i += 1;
+                            }
+                            hs_u ^= unsafe { *ex_hi.get_unchecked(xh) }.mul_unreduced(ys);
+                        }
+                        acc_o[o] ^= mv.mul_unreduced(hs_u.reduce());
+                    }
+                }
+                [acc_o[0].reduce(), acc_o[1].reduce(), acc_o[2].reduce(), acc_o[3].reduce()]
+            });
+            for p in parts {
+                for o in 0..4 {
+                    per_o[o] += p[o];
+                }
+            }
+        }
+
+        // Add stripped dyadic diagonal blocks (`SufTDiags` reusing `ex_hi`/`ey_hi` when `LVM6_PACK19_PHIQ=1`).
+        if !self.diags.is_empty() {
+            if pack19_phiq_enabled() {
+                let x_split = bx0 + bx1;
+                let y_split = by0 + by1;
+                let sd = &self.suf_diags;
+                let max_k = sd.max_k as usize;
+                let used_mask = sd.used_k_mask;
+                let mut d_pref = [F128::ONE; X_VARS + 1];
+                for b in 0..max_k {
+                    d_pref[b + 1] = d_pref[b] * (F128::ONE + x[b] + y[b]);
+                }
+                let mut x_vals: [Vec<F128>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+                let mut y_vals: [Vec<F128>; X_VARS + 1] = std::array::from_fn(|_| Vec::new());
+                for k in 6..=max_k {
+                    if (used_mask >> k) & 1 == 0 {
+                        continue;
+                    }
+                    if k < x_split {
+                        let sh = x_split - k;
+                        let mask = (1usize << sh) - 1;
+                        let x_tab = eq_table(&x[k..x_split]);
+                        x_vals[k] = sd.uniq_xh[k]
+                            .iter()
+                            .map(|&xh| {
+                                let xh = xh as usize;
+                                x_tab[xh & mask] * ex_hi[xh >> sh]
+                            })
+                            .collect();
+                    } else if k > x_split {
+                        x_vals[k] = eq_table(&x[k..X_VARS]);
+                    }
+                    if k < y_split {
+                        let sh = y_split - k;
+                        let mask = (1usize << sh) - 1;
+                        let y_tab = eq_table(&y[k..y_split]);
+                        y_vals[k] = sd.uniq_yh[k]
+                            .iter()
+                            .map(|&yh| {
+                                let yh = yh as usize;
+                                y_tab[yh & mask] * ey_hi[yh >> sh]
+                            })
+                            .collect();
+                    } else if k > y_split {
+                        y_vals[k] = eq_table(&y[k..Y_VARS]);
+                    }
+                }
+                for grp in &sd.groups {
+                    let k = grp.k as usize;
+                    let xs: &[F128] = if k == x_split { &ex_hi } else { &x_vals[k] };
+                    let ys: &[F128] = if k == y_split { &ey_hi } else { &y_vals[k] };
+                    let mut sum_u = F128Unreduced::ZERO;
+                    for &(xi, y_start, y_len) in &grp.by_x {
+                        let mut y_acc = F128::ZERO;
+                        for &yi in &grp.y_ids[y_start as usize..(y_start + y_len) as usize] {
+                            y_acc += unsafe { *ys.get_unchecked(yi as usize) };
+                        }
+                        sum_u ^= unsafe { *xs.get_unchecked(xi as usize) }.mul_unreduced(y_acc);
+                    }
+                    let term = sum_u.reduce() * d_pref[k];
+                    let val = if grp.c == F128::ONE {
+                        term
+                    } else if grp.c == F128::Y {
+                        term.mul_by_y()
+                    } else if grp.c.c1 == 0 {
+                        term.mul_base(F64(grp.c.c0))
+                    } else {
+                        grp.c * term
+                    };
+                    for o in 0..4 {
+                        if (grp.o_mask >> o) & 1 != 0 {
+                            per_o[o] += val;
+                        }
+                    }
+                }
+            } else {
+                let mut d_pref = [F128::ONE; X_VARS + 1];
+                for b in 0..X_VARS {
+                    d_pref[b + 1] = d_pref[b] * (F128::ONE + x[b] + y[b]);
+                }
+                for db in &self.diags {
+                    let k = db.k as usize;
+                    let ex = eq_bits(&x[k..X_VARS], db.xh as usize);
+                    let ey = eq_bits(&y[k..Y_VARS], db.yh as usize);
+                    let term = d_pref[k] * ex * ey;
+                    per_o[db.o as usize] += if db.c == F128::ONE {
+                        term
+                    } else if db.c == F128::Y {
+                        term.mul_by_y()
+                    } else if db.c.c1 == 0 {
+                        term.mul_base(F64(db.c.c0))
+                    } else {
+                        db.c * term
+                    };
+                }
+            }
+        }
+
+        per_o
+    }
+}
+
 /// `line-top`: [`Circuit::phi_top`]'s sums.
 #[derive(Clone, Debug)]
 pub struct PhiTop {
@@ -852,6 +2325,59 @@ impl PhiTop {
             (c + pc, bits)
         });
         Self { c, bits }
+    }
+}
+
+/// `top3` (dev verifiers): `Q`'s constants for `Φ_Q∘ℓ`'s three leading coefficients, `M2_ij = Σ c·bit_i·bit_j`
+/// (`i < j`) beside [`PhiTop`]'s `Σ c` and `Σ c·bit_i` (Lean `Lvm6PhiTop3`).
+pub struct PhiTop3 {
+    pub c: F128,
+    pub bits: Vec<F128>,
+    pub pairs: Vec<Vec<F128>>,
+}
+
+impl PhiTop3 {
+    pub fn new(ents: &[Ent]) -> Self {
+        let n = PHI_VARS;
+        let (mut c, mut bits, mut pairs) = (F128::ZERO, vec![F128::ZERO; n], vec![vec![F128::ZERO; n]; n]);
+        for e in ents {
+            let w = u64::from(e.o) | u64::from(e.x) << SEL_BITS | u64::from(e.y) << (SEL_BITS + X_VARS);
+            c += e.c;
+            let on: Vec<usize> = (0..n).filter(|&i| w >> i & 1 == 1).collect();
+            for (k, &i) in on.iter().enumerate() {
+                bits[i] += e.c;
+                for &j in &on[k + 1..] {
+                    pairs[i][j] += e.c;
+                }
+            }
+        }
+        Self { c, bits, pairs }
+    }
+
+    /// `[h_(n−2), h_(n−1), h_n]` of `Φ_Q(a + t·(a + b))`.
+    pub fn top3(&self, a: &[F128], b: &[F128]) -> [F128; 3] {
+        let n = a.len();
+        let d: Vec<F128> = a.iter().zip(b).map(|(&x, &y)| x + y).collect();
+        let u: Vec<F128> = a.iter().map(|&x| F128::ONE + x).collect();
+        let (mut pre, mut suf) = (vec![F128::ONE; n + 1], vec![F128::ONE; n + 1]);
+        for i in 0..n {
+            pre[i + 1] = pre[i] * d[i];
+        }
+        for i in (0..n).rev() {
+            suf[i] = suf[i + 1] * d[i];
+        }
+        let (m0, m1) = (self.c, &self.bits);
+        let mut h1 = F128::ZERO;
+        let mut h2 = F128::ZERO;
+        for i in 0..n {
+            h1 += pre[i] * suf[i + 1] * (m0 * u[i] + m1[i]);
+            let mut mid = F128::ONE;
+            for j in i + 1..n {
+                h2 += pre[i] * mid * suf[j + 1] * (m0 * u[i] * u[j] + u[i] * m1[j] + u[j] * m1[i] + self.pairs[i][j]);
+                mid *= d[j];
+            }
+        }
+        [h2, h1, m0 * pre[n]]
     }
 }
 
@@ -1064,6 +2590,9 @@ type InUse = (Circuit, Vec<PowBits>, Vec<AuxBits>, Vec<BOut>);
 static TOP: OnceLock<(usize, usize, PhiTop)> = OnceLock::new();
 static PK: OnceLock<(usize, usize, PackedEnts)> = OnceLock::new();
 static BY: OnceLock<(usize, usize, PhiByY)> = OnceLock::new();
+static PLAN: OnceLock<(usize, usize, PhiPlan)> = OnceLock::new();
+static PLAN2L: OnceLock<(usize, usize, u8, PhiPlan2L)> = OnceLock::new();
+static PLAN_NO_O2: OnceLock<(usize, usize, PhiPlan2L)> = OnceLock::new();
 
 /// lvm6 `drop-q`: hand the buffers of `Q`'s big tables (its entries, their packed form, the entries by `y` of
 /// `Φ_Q`'s evaluations and of the wiring weight, the witness plan's rows) to `give`, as `(address, bytes)`. Only
@@ -1082,6 +2611,10 @@ pub unsafe fn release_tables(give: &dyn Fn(*mut u8, usize)) {
         g(&c.ents, give);
         g(&c.outs, give);
     }
+    if let Some(Some(r)) = REL.get() {
+        g(&r.c.ents, give);
+        g(&r.c.outs, give);
+    }
     if let Some((_, _, pk)) = PK.get() {
         g(&pk.w, give);
         g(&pk.coefs, give);
@@ -1090,6 +2623,20 @@ pub unsafe fn release_tables(give: &dyn Fn(*mut u8, usize)) {
         g(&by.runs, give);
         g(&by.keys, give);
         g(&by.cs, give);
+    }
+    if let Some((_, _, _, pl2)) = PLAN2L.get() {
+        g(&pl2.active_lo, give);
+        g(&pl2.active_mid, give);
+        g(&pl2.diags, give);
+        g(&pl2.lo_pats, give);
+        g(&pl2.mid_pats, give);
+    }
+    if let Some((_, _, pl_no)) = PLAN_NO_O2.get() {
+        g(&pl_no.active_lo, give);
+        g(&pl_no.active_mid, give);
+        g(&pl_no.diags, give);
+        g(&pl_no.lo_pats, give);
+        g(&pl_no.mid_pats, give);
     }
     crate::prove::release_by_y(give);
     crate::witness::release_plan(give);
@@ -1174,9 +2721,84 @@ fn load() -> InUse {
     (c, pow, bits, bout)
 }
 
-/// The circuit in use: [`install`]ed, else `$LVM6_Q_BLOB`, else the synthetic stub.
-pub fn circuit() -> &'static Circuit {
+/// v4c: the witness circuit, the base `Q`: [`install`]ed, else the embedded form or `$LVM6_Q_BLOB`, else the
+/// synthetic stub. The aux sections (PoW, `BITS`, `BOUT`, `CSUM`, `XSRC`, mini-bus) and the witness plan are its.
+pub fn wcircuit() -> &'static Circuit {
     &CIRCUIT.get_or_init(load).0
+}
+
+/// v4c: the relation circuit (the base `Q` with the inline set's entries substituted and its rows deleted, `OUT`
+/// less the inlined words), the inlined words (the base `OUT` words it does not define, sorted) and their `T` stack
+/// indices.
+struct Rel {
+    c: Circuit,
+    words: Vec<u32>,
+    at: Vec<usize>,
+}
+
+static REL: OnceLock<Option<Rel>> = OnceLock::new();
+
+/// The relation circuit: a build with an inline set reads `$RF_SETUP/lvm6-qrel.bin` (rebuilt by `prover setup` from the
+/// embedded delta, `qbin::rel_from_setup`) and panics if it is missing or not this build's (fail closed); else
+/// `$LVM6_Q_REL` (dev text blob), else none (no inline set: the base `Q` is the relation). Checked: the same regions as the base, its `OUT` a subset of the base's, no entry
+/// on an inlined word.
+fn load_rel() -> Option<Rel> {
+    let t = std::time::Instant::now();
+    let l = if let Some(b) = crate::qbin::rel_from_setup() {
+        // fail closed: a build with an inline set proves only against its own relation Q (`prover setup`'s file)
+        let b = b.unwrap_or_else(|e| panic!("the relation Q: {e}"));
+        let (_, l) = crate::qbin::decode(&b).unwrap_or_else(|e| panic!("the relation Q: {e}"));
+        l.check();
+        l
+    } else if let Some(p) = std::env::var_os("LVM6_Q_REL") {
+        load_text(&p)
+    } else {
+        return None;
+    };
+    let base = wcircuit();
+    let c = l.c;
+    assert!(c.regs == base.regs, "relation Q: regions differ from the base Q");
+    let kept: std::collections::HashSet<u32> = c.outs.iter().map(|o| o.1).collect();
+    let in_base: std::collections::HashSet<u32> = base.outs.iter().map(|o| o.1).collect();
+    assert!(kept.is_subset(&in_base), "relation Q: an OUT word the base does not define");
+    let mut words: Vec<u32> = base.outs.iter().map(|o| o.1).filter(|y| !kept.contains(y)).collect();
+    words.sort_unstable();
+    let ws: std::collections::HashSet<u32> = words.iter().copied().collect();
+    assert!(c.ents.iter().all(|e| !ws.contains(&e.y)), "relation Q: an entry on an inlined word");
+    let at = words
+        .iter()
+        .map(|&y| {
+            let r = base.regs_of(Src::Com).find(|r| (r.base..r.base + r.len()).contains(&(y as usize))).expect("an inlined word is a com word");
+            r.stack_idx(y as usize - r.base)
+        })
+        .collect();
+    eprintln!("r3typed: relation Q {} entries, {} OUT, {} inlined words ({:.3} s)", c.ents.len(), c.outs.len(), words.len(), t.elapsed().as_secs_f64());
+    Some(Rel { c, words, at })
+}
+
+/// The circuit in use for the proof (`Φ_Q`, the wiring weight, the accumulator, the relation check): the relation
+/// circuit if this build has an inline set, else [`wcircuit`].
+pub fn circuit() -> &'static Circuit {
+    match REL.get_or_init(load_rel) {
+        Some(r) => &r.c,
+        None => wcircuit(),
+    }
+}
+
+/// v4c: the inlined words (empty without an inline set).
+pub fn inlined_words() -> &'static [u32] {
+    REL.get_or_init(load_rel).as_ref().map_or(&[], |r| r.words.as_slice())
+}
+
+/// v4c: after the base witness, zero the inlined words in `z` and in `T` (`stack = &full_stack[base..]`): the
+/// relation reads none of them, and the prover commits zero there.
+pub fn zero_inlined(z: &mut [F64], stack: &mut [F64], base: usize) {
+    if let Some(r) = REL.get_or_init(load_rel) {
+        for (&y, &i) in r.words.iter().zip(&r.at) {
+            z[y as usize] = F64(0);
+            stack[i - base] = F64(0);
+        }
+    }
 }
 
 /// The BITS aux rows of the circuit in use.
@@ -1216,4 +2838,263 @@ pub fn bout_of(c: &Circuit) -> &'static [BOut] {
 /// `Φ_Q(pt)` of the circuit in use (the driver's `HDR.accIn = (0^43, Φ_Q(0^43))` at `b = 0`, FORMAT6 §2.1).
 pub fn phi_q(pt: &[F128]) -> F128 {
     circuit().phi_q(pt)
+}
+
+#[cfg(test)]
+mod phi_2l_tests {
+    use super::*;
+
+    fn next_u64(s: &mut u64) -> u64 {
+        *s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = *s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn ext(s: &mut u64) -> F128 {
+        F128::new(next_u64(s), next_u64(s))
+    }
+
+    #[test]
+    fn phi_2l_modes_6_and_7_match_tiles_and_direct_bit_exact() {
+        let mut seed = 0x070A_1001u64;
+        let mut ents: Vec<Ent> = Vec::new();
+
+        // 1. Aligned dyadic diagonal blocks (k = 6, 7, 8, 9) with leading & trailing unaligned fringes,
+        //    covering both unit (`c = 1`) and non-unit coefficients across multiple `o`.
+        //    - k = 6 aligned block at (x=128, y=256) with 3 leading + 5 trailing unaligned fringe rows
+        let c_base = F128::new(0x1234_5678_9abc_def0, 0);
+        let c_imag = F128::new(0, 0xfedc_ba98_7654_3210);
+        let c_full = ext(&mut seed);
+        for i in 0..72u32 {
+            ents.push(Ent { o: 0, x: 125 + i, y: 253 + i, c: F128::ONE });
+        }
+        //    - k = 8 aligned block at (x=1024, y=4096) on o = 1 with c = 1
+        for i in 0..256u32 {
+            ents.push(Ent { o: 1, x: 1024 + i, y: 4096 + i, c: F128::ONE });
+        }
+        //    - k = 7 + k = 6 greedy dyadic split (len = 192 starting at aligned 512, 16384) on o = 2 with c_full
+        for i in 0..192u32 {
+            ents.push(Ent { o: 2, x: 512 + i, y: 16384 + i, c: c_full });
+        }
+        //    - k = 9 aligned block at (x = 0, y = 1 << 20) (exercises y bit 20!) on o = 3 with c = 1
+        for i in 0..512u32 {
+            ents.push(Ent { o: 3, x: i, y: (1 << 20) + i, c: F128::ONE });
+        }
+
+        // 2. Non-aligned diagonal run (`(y - x) & 63 != 0`, len = 100 -> must NOT be stripped, stays in nondiag).
+        for i in 0..100u32 {
+            ents.push(Ent { o: 0, x: 2048 + i, y: 2051 + i, c: F128::ONE });
+        }
+
+        // 3. Repeated low templates across multiple `mid_idx` inside the same `MidPat` AND multiple `y_hi`
+        //    sharing the same `x_hi` inside the same `(o, mid_id)`, mixing `c = 1`, `c = Y`, `c1 == 0`,
+        //    `c0 == 0`, and general `F128`.
+        let pattern_offsets = [
+            (0u32, 0u32, F128::ONE),
+            (3, 5, F128::ONE),
+            (7, 11, F128::Y),
+            (19, 23, c_base),
+            (31, 41, c_imag),
+            (63, 62, c_full),
+            (95, 100, F128::ONE), // crosses 6-bit vs 7-bit low tile boundary!
+        ];
+        for &(xh, yh) in &[(1u32, 2u32), (1, 5), (1, 9), (3, 7), (400, 500)] {
+            for &(xm, ym) in &[(0u32, 0u32), (0, 3), (2, 1), (5, 7)] {
+                for &(xl, yl, coef) in &pattern_offsets {
+                    let x = (xh << 11) | (xm << 7) | xl;
+                    let y = (yh << 12) | (ym << 7) | yl;
+                    if (x as usize) < (1 << X_VARS) && (y as usize) < (1 << Y_VARS) {
+                        ents.push(Ent { o: ((xh + yh) & 3) as u8, x, y, c: coef });
+                    }
+                }
+            }
+        }
+
+        // 4. Random scattered entries across the entire 20x21 domain.
+        for _ in 0..500 {
+            ents.push(Ent {
+                o: (next_u64(&mut seed) & 3) as u8,
+                x: (next_u64(&mut seed) & ((1 << X_VARS) - 1)) as u32,
+                y: (next_u64(&mut seed) & ((1 << Y_VARS) - 1)) as u32,
+                c: ext(&mut seed),
+            });
+        }
+
+        // 5. Duplicate entry XOR cancellation (both exact cancel to 0 and merge to non-unit).
+        ents.push(Ent { o: 1, x: 77_777, y: 123_456, c: c_full });
+        ents.push(Ent { o: 1, x: 77_777, y: 123_456, c: c_full }); // cancels to 0!
+        ents.push(Ent { o: 2, x: 88_888, y: 234_567, c: F128::ONE });
+        ents.push(Ent { o: 2, x: 88_888, y: 234_567, c: c_base }); // merges to 1 ^ c_base
+
+        // Test un-normalized circuit (exercises PhiPlan2L deduplication directly) AND normalized circuit!
+        let circ_raw = Circuit { regs: Vec::new(), ents: ents.clone(), outs: Vec::new(), qlt: Vec::new() };
+        let mut circ_norm = circ_raw.clone();
+        circ_norm.normalize();
+
+        // Confirm diagonal stripping actually fired in both modes 6 and 7.
+        let p6 = PhiPlan2L::new(&circ_raw.ents, 6);
+        let p7 = PhiPlan2L::new(&circ_raw.ents, 7);
+        assert!(p6.diags.len() >= 5, "expected stripped dyadic blocks in mode 6, got {}", p6.diags.len());
+        assert!(p7.diags.len() >= 5, "expected stripped dyadic blocks in mode 7, got {}", p7.diags.len());
+
+        // Evaluate 40 random line points (`nv = 5` F128x8 vectors, matching real prover `n = 40`).
+        let pts: Vec<Vec<F128>> = (0..40).map(|_| (0..PHI_VARS).map(|_| ext(&mut seed)).collect()).collect();
+
+        let ref_direct: Vec<F128> = pts.iter().map(|p| circ_norm.phi_q_direct(p)).collect();
+        let ref_tiles = circ_norm.phi_q_many_tiles(&pts);
+        let got_many_6 = circ_raw.phi_q_many_2l(&pts, 6);
+        let got_many_7 = circ_raw.phi_q_many_2l(&pts, 7);
+        assert_eq!(ref_tiles, ref_direct, "1L tiles vs direct");
+        assert_eq!(got_many_6, ref_direct, "2L mode 6 many vs direct");
+        assert_eq!(got_many_7, ref_direct, "2L mode 7 many vs direct");
+
+        // Also test single-point `phi_q_2l` across multiple points (including non-multiple-of-8 batch size 13).
+        for (idx, pt) in pts.iter().take(5).enumerate() {
+            assert_eq!(circ_norm.phi_q_legacy(pt), ref_direct[idx], "legacy single pt {idx}");
+            assert_eq!(circ_raw.phi_q_2l(pt, 6), ref_direct[idx], "2L mode 6 single pt {idx}");
+            assert_eq!(circ_raw.phi_q_2l(pt, 7), ref_direct[idx], "2L mode 7 single pt {idx}");
+        }
+        assert_eq!(circ_raw.phi_q_many_2l(&pts[..13], 6), ref_direct[..13]);
+        assert_eq!(circ_raw.phi_q_many_2l(&pts[..13], 7), ref_direct[..13]);
+    }
+
+    #[test]
+    fn phi_eval_no_o2_and_all_o_match_direct_per_o_and_mul_by_y() {
+        let mut seed = 0x071A_2002u64;
+        // 1. Verify 0-CLMUL scalar `F128::mul_by_y()` matches `x * F128::Y` across 1,000 random elements.
+        for _ in 0..1000 {
+            let x = ext(&mut seed);
+            assert_eq!(x.mul_by_y(), x * F128::Y, "scalar mul_by_y mismatch");
+        }
+
+        // 2. Build a realistic circuit where all non-{1, Y} coefficients live in `o = 2`,
+        //    plus a second circuit that also has non-{1, Y} in `o != 2` (for general coverage).
+        let c_base = F128::new(0x1357_9bdf_2468_ace0, 0);
+        let c_imag = F128::new(0, 0xfdb9_7531_eca8_6420);
+        let c_full = ext(&mut seed);
+        let mut ents: Vec<Ent> = Vec::new();
+        // Aligned dyadic diagonals (PureBit o = 0,1,2 with c = 1, plus o = 3 with c = Y).
+        for i in 0..128u32 {
+            for o in 0..3u8 {
+                ents.push(Ent { o, x: 256 + i, y: 1024 + i, c: F128::ONE });
+            }
+            ents.push(Ent { o: 3, x: 512 + i, y: 2048 + i, c: F128::Y });
+        }
+        // Non-unit coeffs strictly in o = 2 (matches real Q invariant -> NO-o2 has cm = 0).
+        for i in 0..96u32 {
+            ents.push(Ent { o: 2, x: 1000 + i, y: 5000 + i, c: c_base });
+            ents.push(Ent { o: 2, x: 2000 + i, y: 6000 + i, c: c_imag });
+            ents.push(Ent { o: 2, x: 3000 + i, y: 7000 + i, c: c_full });
+        }
+        // Random c = 1 / c = Y across o = 0, 1, 3, and general coeffs on o = 2.
+        for _ in 0..400 {
+            let o = (next_u64(&mut seed) & 3) as u8;
+            let x = (next_u64(&mut seed) & ((1 << X_VARS) - 1)) as u32;
+            let y = (next_u64(&mut seed) & ((1 << Y_VARS) - 1)) as u32;
+            let c = if o == 2 {
+                ext(&mut seed)
+            } else if next_u64(&mut seed) & 1 == 0 {
+                F128::ONE
+            } else {
+                F128::Y
+            };
+            ents.push(Ent { o, x, y, c });
+        }
+        // Duplicate XOR cancellation on o = 1 and o = 2.
+        ents.push(Ent { o: 1, x: 4242, y: 9898, c: F128::Y });
+        ents.push(Ent { o: 1, x: 4242, y: 9898, c: F128::Y });
+        ents.push(Ent { o: 2, x: 4343, y: 9797, c: c_full });
+        ents.push(Ent { o: 2, x: 4343, y: 9797, c: c_full });
+
+        let circ = Circuit { regs: Vec::new(), ents, outs: Vec::new(), qlt: Vec::new() };
+
+        // Confirm NO-o2 `(6, 4, 10) x (6, 5, 10)` truly has `cm = 0` (`others` empty in every `LoPat`)!
+        let plan_no = PhiPlan2L::new_split(&circ.ents, 6, 4, 6, 5, true);
+        assert!(
+            plan_no.lo_pats.iter().all(|p| p.others.is_empty()),
+            "expected cm == 0 in NO-o2 plan when all non-{{1,Y}} live in o = 2"
+        );
+
+        let direct_per_o = |c: &Circuit, rx: &[F128], ry: &[F128]| -> [F128; 4] {
+            let mut out = [F128::ZERO; 4];
+            for e in &c.ents {
+                let ex = eq_bits(rx, e.x as usize);
+                let ey = eq_bits(ry, e.y as usize);
+                out[e.o as usize] += e.c * ex * ey;
+            }
+            out
+        };
+
+        for _ in 0..4 {
+            let rx: Vec<F128> = (0..X_VARS).map(|_| ext(&mut seed)).collect();
+            let ry: Vec<F128> = (0..Y_VARS).map(|_| ext(&mut seed)).collect();
+            let want = direct_per_o(&circ, &rx, &ry);
+            let got_no = circ.phi_eval_no_o2(&rx, &ry);
+            let got_all = circ.phi_eval_all_o(&rx, &ry);
+            assert_eq!(got_no, [want[0], want[1], want[3]], "NO-o2 eval mismatch");
+            assert_eq!(got_all, want, "ALL-o eval mismatch");
+        }
+    }
+
+    #[test]
+    fn pack19_suft_diags_and_shifted_splits_match_direct_across_all_k_regimes() {
+        let mut seed = 0x083A_1901u64;
+        let c_base = F128::new(0x1122_3344_5566_7788, 0);
+        let c_full = ext(&mut seed);
+        let mut ents: Vec<Ent> = Vec::new();
+        // Exercise ALL THREE diagonal k-regimes relative to x_split in {11, 12} and y_split in {12, 13}:
+        // - k = 6, 8 (< split)
+        // - k = 11, 12, 13 (== split)
+        // - k = 14 (> split)
+        // Including shared `(k, xh, yh, c)` across multiple `o` (o_mask merging) and shared `xh` across multiple `yh`.
+        for &(k, x0, y0, o_mask, c) in &[
+            (6usize, 0x0100u32, 0x0200u32, 0b0111u8, F128::ONE),
+            (6, 0x0100, 0x0600, 0b0111, F128::ONE),
+            (8, 0x1000, 0x3000, 0b1011, F128::Y),
+            (11, 0x08000, 0x10000, 0b0101, c_base),
+            (12, 0x10000, 0x20000, 0b1111, F128::ONE),
+            (13, 0x20000, 0x40000, 0b0100, c_full),
+            (14, 0x40000, 0x80000, 0b0011, F128::Y),
+        ] {
+            let len = 1u32 << k;
+            for o in 0..4u8 {
+                if (o_mask >> o) & 1 != 0 {
+                    for d in 0..len {
+                        ents.push(Ent { o, x: x0 + d, y: y0 + d, c });
+                    }
+                }
+            }
+        }
+        // Plus scattered non-diagonal entries across all 4 `o` selectors.
+        for _ in 0..600 {
+            let o = (next_u64(&mut seed) & 3) as u8;
+            let x = (next_u64(&mut seed) & ((1 << X_VARS) - 1)) as u32;
+            let y = (next_u64(&mut seed) & ((1 << Y_VARS) - 1)) as u32;
+            let c = if o == 2 { ext(&mut seed) } else if next_u64(&mut seed) & 1 == 0 { F128::ONE } else { F128::Y };
+            ents.push(Ent { o, x, y, c });
+        }
+        let circ = Circuit { regs: Vec::new(), ents, outs: Vec::new(), qlt: Vec::new() };
+
+        // Verify both Plan 1 (`(6,5,7,5)` NO-o2) and Plan 2 (`(7,5,7,6)` ALL-o) on single-point AND 17-point batch!
+        let plan_no = PhiPlan2L::new_split(&circ.ents, 6, 5, 7, 5, true);
+        let plan_all = PhiPlan2L::new_split(&circ.ents, 7, 5, 7, 6, false);
+        assert!(!plan_all.suf_diags.groups.is_empty(), "expected SufTDiags groups across k=6..14");
+
+        let pts: Vec<Vec<F128>> = (0..17).map(|_| (0..PHI_VARS).map(|_| ext(&mut seed)).collect()).collect();
+        let ref_batch = circ.phi_q_many_tiles(&pts);
+        let got_batch = circ.phi_q_many_2l(&pts, 7);
+        assert_eq!(got_batch, ref_batch, "pack19 SufTDiags + (7,5,8)x(7,6,8) phi_q_many_2l mismatch");
+
+        for (i, pt) in pts.iter().take(6).enumerate() {
+            let (s, rx, ry) = (&pt[..SEL_BITS], &pt[SEL_BITS..SEL_BITS + X_VARS], &pt[SEL_BITS + X_VARS..]);
+            let eo = eq_table(s);
+            let per_all = plan_all.eval_per_o(rx, ry);
+            let combined: F128 = (0..4).fold(F128::ZERO, |a, o| a + eo[o] * per_all[o]);
+            assert_eq!(combined, ref_batch[i], "pack19 Plan 2 eval_per_o mismatch at pt {i}");
+            let per_no = plan_no.eval_per_o(rx, ry);
+            assert_eq!([per_no[0], per_no[1], per_no[3]], [per_all[0], per_all[1], per_all[3]], "pack19 Plan 1 NO-o2 mismatch at pt {i}");
+        }
+    }
 }
