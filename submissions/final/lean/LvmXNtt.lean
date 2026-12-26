@@ -1,3 +1,6 @@
+import LvmXDec
+import LvmXLoop
+
 -- adapted from rf-k/submissions/flock-recursive/lean/FRXBaryDefs.lean@8bff272b (section
 -- G6_FRXBflyDefs) and rf-k/submissions/flock-recursive/lean/FRXFwd.lean@8bff272b (sections
 -- G6_FRXBfly: the pure pair lemmas; G6_FRXFwd: the forward programs, their costs, fwdLevel_lo/hi,
@@ -5,8 +8,6 @@
 -- New for lvm (WP-13b); namespace `FR.X` → `Lvm.X`. Re-targeted from FR's two-word
 -- `F = GF(2^128)` to lvm's one-word `K = BF64`: `ldF`/`stF` → `.load`/`.store`, `mulF` → `mulK`,
 -- `addF` → `addK`, `invF` → `invK`, element stride 2 → 1, table row stride 40 → 15, 20 bits → 15.
-import LvmXDec
-import LvmXLoop
 
 -- (GOLF2: 7 declarations that `certified` does not use moved verbatim to `LvmXSComputesOff`, outside its import closure.)
 
