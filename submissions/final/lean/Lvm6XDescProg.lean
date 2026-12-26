@@ -113,8 +113,8 @@ def levelX (i : ℕ) (L : LevelX) : XIR :=
 
 /-- **The descent**: levels 4 down to 0, then the level-0 map `fin`. -/
 def descX6 (L : ℕ → LevelX) (fin : XIR) : XIR :=
-  .seq (levelX 4 (L 4)) (.seq (levelX 3 (L 3)) (.seq (levelX 2 (L 2)) (.seq (levelX 1 (L 1))
-    (.seq (levelX 0 (L 0)) fin))))
+  .seq (levelX 3 (L 3)) (.seq (levelX 2 (L 2)) (.seq (levelX 1 (L 1))
+    (.seq (levelX 0 (L 0)) fin)))
 
 /-! ## The parts' obligations -/
 
@@ -239,7 +239,7 @@ theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr 
   have h21 := ht6_le i
   have hp : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) h21
   have hr6 : rds i ≤ 6 := by unfold rds; split <;> omega
-  have hl6 : lns i ≤ 256 := by unfold lns; split <;> omega
+  have hl6 : lns i ≤ 320 := by unfold lns; split <;> omega
   have hn := h.n
   have hmm := h.m
   rw [cost_groupX _ _ _ _ _ t g (by omega), cost_roundL _ _ _ _ _ t g le_rfl (by omega) (by omega) (by omega)
@@ -302,17 +302,17 @@ theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + exL 4 + finCap + 5 ≤ 2 ^ 
   norm_num
 
 /-- **`DescOk6` of the concrete descent**, from its parts' obligations. -/
-theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 5, LevelOk i (L i)) (hf : PartOk fin finCap) :
+theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk i (L i)) (hf : PartOk fin finCap) :
     DescOk6 (descX6 L fin) := by
-  obtain ⟨w4, n4, o4⟩ := levelX_struct (hL 4 (by norm_num))
+
   obtain ⟨w3, n3, o3⟩ := levelX_struct (hL 3 (by norm_num))
   obtain ⟨w2, n2, o2⟩ := levelX_struct (hL 2 (by norm_num))
   obtain ⟨w1, n1, o1⟩ := levelX_struct (hL 1 (by norm_num))
   obtain ⟨w0, n0, o0⟩ := levelX_struct (hL 0 (by norm_num))
-  refine ⟨⟨w4, w3, w2, w1, w0, hf.wf⟩, ⟨n4, n3, n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [descX6, outs, o4, o3, o2, o1, o0, hf.outs]
-  · have c4 := cost_levelX_le (hL 4 (by norm_num)) t
-    have c3 := cost_levelX_le (hL 3 (by norm_num)) t
+  refine ⟨⟨w3, w2, w1, w0, hf.wf⟩, ⟨n3, n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
+  · simp only [descX6, outs, o3, o2, o1, o0, hf.outs]
+  · have c3 := cost_levelX_le (hL 3 (by norm_num)) t
+
     have c2 := cost_levelX_le (hL 2 (by norm_num)) t
     have c1 := cost_levelX_le (hL 1 (by norm_num)) t
     have c0 := cost_levelX_le (hL 0 (by norm_num)) t
@@ -322,7 +322,7 @@ theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 5, LevelOk
     omega
 
 /-- **T8 `computes6` for the concrete descent** (X5's `computes6` at `descX6 L fin`). -/
-theorem computes6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 5, LevelOk i (L i))
+theorem computes6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 4, LevelOk i (L i))
     (hf : PartOk fin finCap) : Stmt.computes6 (extX6 (descX6 L fin)) (EX6 (descX6 L fin)) :=
   computes6 (descOk6_descX6 hL hf)
 
@@ -362,18 +362,18 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
       simp only [treeIR, tLevelIR, parentBody, sizeIR, bflyNIR, fwdNIR, ih, List.length_cons, List.length_nil]
   simp only [lamIR, sizeIR, leavesIR, dummiesIR, dummyBody, invsIR, wtabNIR, ht, List.length_cons, List.length_nil]
 
-/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,099, 14,099, 12,134,
-10,169 at `P17` = P17S (C4″), heights 20, 18, 18, 15, 12 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
+/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 12,789, 12,134,
+10,824 at P17S heights 20, 16, 15, 13 (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
 theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
   have e0 : sizeIR (lamIR 21 20 0 0) = 15409 := by decide +kernel
-  have e1 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
-  have e2 : sizeIR (lamIR 19 18 0 0) = 14099 := by decide +kernel
+
+  have e2 : sizeIR (lamIR 17 16 0 0) = 12789 := by decide +kernel
   have e3 : sizeIR (lamIR 16 15 0 0) = 12134 := by decide +kernel
-  have e4 : sizeIR (lamIR 13 12 0 0) = 10169 := by decide +kernel
+  have e4 : sizeIR (lamIR 14 13 0 0) = 10824 := by decide +kernel
   rw [sizeIR_lamIR_free]
-  rcases i with _ | _ | _ | _ | i
+  rcases i with _ | _ | _ | i
   · exact e0.le.trans (by norm_num)
-  · exact e1.le.trans (by norm_num)
+
   · exact e2.le.trans (by norm_num)
   · exact e3.le.trans (by norm_num)
   · exact e4.le.trans (by norm_num)
@@ -386,14 +386,14 @@ theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeI
 /-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
 theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
   have e0 : sizeIR (laneIR 21 20 0 0) = 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 19 18 0 0) = 1617 := by decide +kernel
+
+  have e2 : sizeIR (laneIR 17 16 0 0) = 1617 := by decide +kernel
   have e3 : sizeIR (laneIR 16 15 0 0) = 1617 := by decide +kernel
-  have e4 : sizeIR (laneIR 13 12 0 0) = 1617 := by decide +kernel
+  have e4 : sizeIR (laneIR 14 13 0 0) = 1617 := by decide +kernel
   rw [sizeIR_laneIR_free]
-  rcases i with _ | _ | _ | _ | i
+  rcases i with _ | _ | _ | i
   · exact e0.le
-  · exact e1.le
+
   · exact e2.le
   · exact e3.le
   · exact e4.le
@@ -424,14 +424,14 @@ theorem sizeIR_levelX_le {i : ℕ} {L : LevelX} (h : LevelSz i L) :
   omega
 
 /-- **The descent fits `2^19` statements** (X6a's `size_extX6`): `≤ 472,477`. -/
-theorem sizeIR_descX6_le {L : ℕ → LevelX} {fin : XIR} (hS : ∀ i < 5, LevelSz i (L i)) (hf : sizeIR fin ≤ finSz) :
+theorem sizeIR_descX6_le {L : ℕ → LevelX} {fin : XIR} (hS : ∀ i < 4, LevelSz i (L i)) (hf : sizeIR fin ≤ finSz) :
     sizeIR (descX6 L fin) ≤ 2 ^ 19 := by
-  have h4 := sizeIR_levelX_le (hS 4 (by norm_num))
+
   have h3 := sizeIR_levelX_le (hS 3 (by norm_num))
   have h2 := sizeIR_levelX_le (hS 2 (by norm_num))
   have h1 := sizeIR_levelX_le (hS 1 (by norm_num))
   have h0 := sizeIR_levelX_le (hS 0 (by norm_num))
-  simp only [gCap, trSz] at h4 h3 h2 h1 h0
+  simp only [gCap, trSz] at h3 h2 h1 h0
   simp only [finSz] at hf
   simp only [descX6, sizeIR]
   omega
