@@ -10,6 +10,7 @@ dependencies = [
  "experimental_pcs",
  "experimental_primitives",
  "fiat_shamir_prover",
+ "fs6",
  "tracing",
  "verifier",
 ]
@@ -17,6 +18,9 @@ dependencies = [
 [[package]]
 name = "experimental_parallel"
 version = "0.1.0"
+dependencies = [
+ "verifier",
+]
 
 [[package]]
 name = "experimental_pcs"
