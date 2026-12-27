@@ -43,6 +43,7 @@ main:
 	xorl	%ecx, %ecx
 	cpuid
 	movl	%ecx, %r10d			# leaf 1 ecx
+	movb	%cl, rf_v2_features(%rip)	# bit 1: PCLMULQDQ, including v2-only dispatch
 	xorl	%r11d, %r11d
 	cmpl	$0x80000001, %r9d
 	jb	1f
@@ -302,3 +303,12 @@ main:
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
+
+# Written once before any prover workers start. The v2 path only needs ECX[1].
+	.bss
+	.globl rf_v2_features
+	.hidden rf_v2_features
+	.type rf_v2_features,@object
+rf_v2_features:
+	.zero 1
+	.size rf_v2_features, 1
