@@ -128,25 +128,6 @@ theorem nq_sumcheckE2 (g : ℕ) (count : ℕ) : ∀ (modes : List (Option E2)) (
   | m :: ms, claim => nq_bind (nq_roundPolyE2 count claim m) fun _ ↦ nq_bind (nq_e2Sample g) fun _ ↦
       nq_bind (nq_sumcheckE2 g count ms _) fun _ ↦ trivial
 
-theorem nq_gkrStepG (gy step : ℕ) (s : GkrStateG) : NoQuery (gkrStepG gy step s) :=
-  nq_bind (nq_e2Sample _) fun _ ↦ nq_bind (nq_sumcheckE2 _ _ _ _) fun _ ↦ nq_bind (nq_e2Reads _) fun _ ↦
-    nq_bind (nq_e2Reads _) fun _ ↦ nq_bind (nq_e2Reads _) fun _ ↦ nq_bind (nq_require _) fun _ ↦
-      nq_bind (nq_e2SampleN _ _) fun _ ↦ trivial
-
-theorem nq_gkrLayersG : ∀ (n : ℕ) (s : GkrStateG), NoQuery (gkrLayersG n s)
-  | 0, _ => trivial
-  | 1, s => nq_gkrStepG _ _ s
-  | n + 2, s => by
-    unfold gkrLayersG
-    split
-    · exact nq_bind (nq_gkrStepG _ _ s) fun s' ↦ nq_gkrLayersG (n + 1) s'
-    · exact nq_bind (nq_gkrStepG _ _ s) fun s' ↦ nq_gkrLayersG n s'
-
-theorem nq_miniBusLProg6 (L : Lvm.M3.Lay) (tabs : List Lvm.M3.Tab) (μ : ℕ) : NoQuery (miniBusLProg6 L tabs μ) :=
-  nq_bind (nq_bind (nq_e2SampleN _ _) fun _ ↦
-    nq_bind (nq_bind nq_e2Read fun _ ↦ nq_bind nq_e2Read fun _ ↦ nq_bind (nq_gkrLayersG _ _) fun _ ↦ trivial)
-      fun _ ↦ nq_bind (nq_require _) fun _ ↦ trivial) fun _ ↦ trivial
-
 theorem nq_accShape (n : ℕ) (P : List E2 → List E2 → E2 → Prop) (dec : ∀ a b c, Decidable (P a b c)) :
     NoQuery (e2Samples gKappa selBitsE >>= fun κ ↦ e2Reads n >>= fun hs ↦ e2Sample gT >>= fun t ↦
       @VerifierProgram.require (P κ hs t) (dec κ hs t)) :=
@@ -159,9 +140,7 @@ theorem nq_typedProgE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc 
     nq_bind (nq_e2Reads _) fun _ ↦ nq_bind (nq_require _) fun _ ↦ trivial) fun _ ↦ ?_
   refine nq_bind (nq_bind (nq_e2Sample _) fun _ ↦ nq_bind (nq_sumcheckE2 _ _ _ _) fun _ ↦
     nq_bind (nq_e2Reads _) fun _ ↦ nq_bind (nq_e2Reads _) fun _ ↦ nq_bind (nq_require _) fun _ ↦ trivial) fun _ ↦ ?_
-  refine nq_bind (nq_bind (nq_sumcheckE2 _ _ _ _) fun _ ↦ nq_bind nq_e2Read fun _ ↦
-    nq_bind (nq_require _) fun _ ↦ trivial) fun _ ↦ ?_
-  exact nq_bind (nq_accShape (phiVarsE + 1) _ _) fun _ ↦ nq_bind (nq_miniBusLProg6 _ _ _) fun _ ↦ trivial
+  exact nq_bind (nq_accShape (phiVarsE + 1) _ _) fun _ ↦ trivial
 
 /-! ## A specification moved to another history -/
 
@@ -204,21 +183,21 @@ def toPairG (M r off : ℕ) (q : Lvm6.Stack) : Column M × Column r := (colOf M 
 def recClaimG (r off : ℕ) (c : ClaimE) : Lvm6.StackClaim6 :=
   (fun X ↦ eqAboveG ⟨r, off⟩ X * c.1 (X.take r), c.2)
 
-/-- The commitments' sizes: `C_main` the whole stack (`2^24` words), `C_rec` one slot (`2^18`). -/
-abbrev L6 : Lvm.M3.Lay := ⟨24, 18⟩
+/-- The commitments' sizes: `C_main` the whole stack (`2^22` words), `C_rec` the stream block (`2^16`). -/
+abbrev L6 : Lvm.M3.Lay := ⟨22, 16⟩
 
-/-- `C_rec`'s offset on the stack: slot 33 (slots of `2^18` words). -/
-abbrev recOff : ℕ := 33 * 2 ^ 18
+/-- `C_rec`'s offset on the stack: block 45 of `2^16` words (`2,949,120`). -/
+abbrev recOff : ℕ := 45 * 2 ^ 16
 
-/-- **The pair of windows of a stack**: `C_main` = words `[0, 2^24)`, `C_rec` = words `[33·2^18, 34·2^18)`
-(`toPairG 24 18 recOff`). -/
-def toPair (q : Lvm6.Stack) : Column 24 × Column 18 := (colOf 24 q, colOf 18 fun n ↦ q (recOff + n))
+/-- **The pair of windows of a stack**: `C_main` = words `[0, 2^22)`, `C_rec` = words `[45·2^16, 46·2^16)`
+(`toPairG 22 16 recOff`). -/
+def toPair (q : Lvm6.Stack) : Column 22 × Column 16 := (colOf 22 q, colOf 16 fun n ↦ q (recOff + n))
 
-/-- A `C_rec` claim placed on its window (`recClaimG 18 recOff`). -/
-def recClaim (c : ClaimE) : Lvm6.StackClaim6 := (fun X ↦ eqAboveG ⟨18, recOff⟩ X * c.1 (X.take 18), c.2)
+/-- A `C_rec` claim placed on its window (`recClaimG 16 recOff`). -/
+def recClaim (c : ClaimE) : Lvm6.StackClaim6 := (fun X ↦ eqAboveG ⟨16, recOff⟩ X * c.1 (X.take 16), c.2)
 
-theorem toPair_eq_G : toPair = toPairG 24 18 recOff := rfl
-theorem recClaim_eq_G : recClaim = recClaimG 18 recOff := rfl
+theorem toPair_eq_G : toPair = toPairG 22 16 recOff := rfl
+theorem recClaim_eq_G : recClaim = recClaimG 16 recOff := rfl
 
 /-- **The typed claims on the stack**: the `C_rec` claims (relayout point, `σ′`) on their window, then the `C_main`
 claims (committed block, `KS`, the mini-bus's three); FORMAT6-T §3's order. -/
@@ -311,15 +290,15 @@ theorem holds_recG (M r s : ℕ) (hr : r ≤ M) (hs : s < 2 ^ (M - r)) (c : Clai
     conv_lhs => rw [hx', bitsF_add_mul]
     rw [← hx']
 
-/-- A `C_main` claim is a stack claim (`holds_mainG` at `2^24` words). -/
+/-- A `C_main` claim is a stack claim (`holds_mainG` at `2^22` words). -/
 theorem holds_main (c : ClaimE) (q : Lvm6.Stack) :
-    Lvm6.StackClaim6.Holds 24 c q ↔ ClaimE.Holds 24 c (toPair q).1 :=
-  holds_mainG 24 18 recOff c q
+    Lvm6.StackClaim6.Holds 22 c q ↔ ClaimE.Holds 22 c (toPair q).1 :=
+  holds_mainG 22 16 recOff c q
 
-/-- A `C_rec` claim holds on its window iff it holds on `C_rec` (`holds_recG` at `⟨18, 33·2^18⟩`). -/
+/-- A `C_rec` claim holds on its window iff it holds on `C_rec` (`holds_recG` at `⟨16, 45·2^16⟩`). -/
 theorem holds_rec (c : ClaimE) (q : Lvm6.Stack) :
-    Lvm6.StackClaim6.Holds 24 (recClaim c) q ↔ ClaimE.Holds 18 c (toPair q).2 :=
-  holds_recG 24 18 33 (by norm_num) (by norm_num) c q
+    Lvm6.StackClaim6.Holds 22 (recClaim c) q ↔ ClaimE.Holds 16 c (toPair q).2 :=
+  holds_recG 22 16 45 (by norm_num) (by norm_num) c q
 
 /-! ## The instance and the phase -/
 
@@ -332,25 +311,18 @@ structure TyInst6 where
   pw : ℕ → Lvm.FK
   /-- The incoming accumulator. -/
   acc : List E2 × E2
-  hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L6.μ
   ok : Ti.Ok
   maps : Ti.MapsFit L6
   accLen : acc.1.length = phiVarsE
-  sc : Lvm.M3.AllSc Ti.mbT
-  lay : Lvm.M3.LayOk L6 Ti.mbT
-  keys : Lvm.M3.KeysOk Ti.mbT
-  fix : Lvm.M3.FixOk Ti.mbT
-  lin : mbLinB6 Ti.mbT = true
-  μBus : (Lvm.M3.inst L6 Ti.mbT hτ).μBus = miniDepth
 
-/-- **The typed phase on the stack** (FORMAT6 §6.4): `typedProgE`, then the seven claims on the stack; it rejects at
-a shape whose stack is not `C_main`'s `2^L6.nuMain` words (`L6`, the windows' one source). -/
+/-- **The typed phase on the stack** (FORMAT6 §6.4): `typedProgE`, then the four region claims on the stack; it
+rejects at a shape whose stack is not `C_main`'s `2^L6.nuMain` words (`L6`, the windows' one source). -/
 noncomputable def typedPhase6 (sh : Lvm6.Shape) (i : TyInst6) : VerifierProgram (List Lvm6.StackClaim6) :=
   if sh.M = L6.nuMain then typedProgE i.Ti L6 i.pw i.acc >>= fun out ↦ pure (claimsOnStack out)
   else VerifierProgram.fail
 
 /-- **The typed relation on a stack**: `TGoodE` on its windows, and the incoming accumulator. -/
-def TGood6 (i : TyInst6) (q : Lvm6.Stack) : Prop := TGoodE i.Ti L6 i.hτ i.pw (toPair q) ∧ AccOkE i.Ti i.acc
+def TGood6 (i : TyInst6) (q : Lvm6.Stack) : Prop := TGoodE i.Ti L6 i.pw (toPair q) ∧ AccOkE i.Ti i.acc
 
 theorem εI_eq : εI = Lvm6.εI := rfl
 
@@ -366,19 +338,17 @@ noncomputable def typedSpecOne (i : TyInst6) (R : Lvm6.Stack → Prop) (S : Set 
   have hcard : S'.ncard ≤ 1 := by
     have := hfin.to_subtype
     exact (Set.ncard_le_one_iff_subsingleton).mpr (hS.image toPair)
-  let f : List Ev → List Ev := fun h ↦ Ev.commit 0 0 default :: h
-  have spec := Classical.choice (typedSpecE i.Ti L6 i.pw i.acc i.hτ (fun _ ↦ S') R' (L₀ := 1) (εmax := εI) (T := 0)
-    (fun _ ↦ True) i.ok i.maps rfl i.accLen i.sc i.lay i.keys i.fix i.lin i.μBus (fun _ _ _ ↦ rfl)
-    (fun _ ↦ hfin) (fun _ ↦ hcard) εI_lt_one errsE_at)
-  refine (Spec.shiftNQ (nq_typedProgE _ _ _ _) f spec (Pre' := fun h ↦ Doomed (fun _ ↦ S) (fun q ↦ TGood6 i q ∧ R q) h)
-    (Post' := fun out h ↦ Doomed (fun _ ↦ S') (fun p ↦ TClaimsHoldE L6 out p ∧ R' p) h) ?_ ?_).bind' fun out ↦ ?_
+  have spec := Classical.choice (typedSpecE i.Ti L6 i.pw i.acc (fun _ ↦ S') R' (L₀ := 1) (εmax := εI)
+    (fun _ ↦ True) i.ok i.maps i.accLen (fun _ _ _ ↦ rfl)
+    (fun _ ↦ hfin) (fun _ ↦ hcard) errsE_at)
+  refine (spec.mono (Pre' := fun h ↦ Doomed (fun _ ↦ S) (fun q ↦ TGood6 i q ∧ R q) h)
+    (Post' := fun out h ↦ Doomed (fun _ ↦ S') (fun p ↦ TClaimsHoldE L6 out p ∧ R' p) h) ?_
+    (fun _ _ hP ↦ hP) le_rfl le_rfl le_rfl).bind' fun out ↦ ?_
   · intro h hD
-    refine ⟨trivial, ⟨default, rfl⟩, fun p hp hA ↦ ?_⟩
+    refine ⟨trivial, fun p hp hA ↦ ?_⟩
     obtain ⟨q', hq'S, hq'p, hRq'⟩ := hA.2.1
     obtain ⟨q, hqS, rfl⟩ := hp
     exact hD q' hq'S ⟨⟨by rw [hq'p]; exact hA.1, hA.2.2⟩, hRq'⟩
-  · intro a h₀ l hP
-    exact hP
   · refine (Spec.ret (Post := fun out h ↦
         Doomed (fun _ ↦ S) (fun q ↦ (∀ c ∈ out, Lvm6.StackClaim6.Holds L6.nuMain c q) ∧ R q) h)
       (claimsOnStack out)).mono (fun h hD q hqS hq ↦ ?_) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl
@@ -399,7 +369,7 @@ theorem typedSpec6 : Lvm6.Stmt.typedSpecE typedPhase6 TGood6 := by
         (fun out h ↦ Doomed (fun _ ↦ S) (fun q ↦ (∀ c ∈ out, Lvm6.StackClaim6.Holds L6.nuMain c q) ∧ R q) h) εI 0 0 :=
       fun S ↦ if hS : S.Subsingleton then (typedSpecOne i R S hS).mono (fun _ hp ↦ hp.2) (fun _ _ hp ↦ hp) le_rfl
         le_rfl le_rfl
-      else specOfFalseG fun _ hp ↦ hS hp.1
+      else Spec.dead.mono (fun _ hp ↦ hS hp.1) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl
     exact ⟨((Lvm.M3.Spec.glue C G hCG F).mono (fun h hp ↦ ⟨hp.1, hsub h hp.1, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl
       le_rfl le_rfl)⟩
   · have hp : typedPhase6 sh i = VerifierProgram.fail := by unfold typedPhase6; rw [if_neg hM]

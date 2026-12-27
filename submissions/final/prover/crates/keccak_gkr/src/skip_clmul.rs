@@ -95,6 +95,7 @@ pub struct SkipBlock {
     factors: [[V; 2]; MIXED],
     /// The weights by word: word `k` of position `j` at `weights[k][j]`.
     weights: [Vec<u64>; 2],
+    rows: Vec<usize>,
 }
 
 impl SkipBlock {
@@ -105,6 +106,9 @@ impl SkipBlock {
             packs: [[[0; L]; PACKS]; 5],
             cofactors: [[[V::zero(); GROUP]; WORDS]; 2],
             factors: [[V::zero(); 2]; MIXED],
+            rows: weights[..BITS].chunks_exact(BITS / 5).enumerate()
+                .filter_map(|(r, row)| row.iter().any(|&w| w != [0; 2]).then_some(r))
+                .collect(),
             weights: [0, 1].map(|k| weights[..BITS].iter().map(|w| w[k]).collect()),
         })
     }
@@ -112,7 +116,8 @@ impl SkipBlock {
     /// Sum a block.
     pub fn run(&mut self, block: &[u64]) {
         self.acc = [[V::zero(); WORDS]; 2 * MIXED];
-        for r in 0..5 {
+        for i in 0..self.rows.len() {
+            let r = self.rows[i];
             for z in (0..64).step_by(L) {
                 let js = row_positions(r, z);
                 // `L` positions from each `j`, transposed: a pack's slices side by side.
