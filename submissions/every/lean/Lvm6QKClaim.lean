@@ -39,11 +39,16 @@ inductive WRep where
   | first (rl : List C2)
   /-- After a layer: `linearTransposeF (batchWF pos β)`. -/
   | lt (pos : List C2) (β : C2)
+  /-- M-f4: after an H(0) layer: `linearTransposeF` of the lane-dense weights `eq(a, z)·B(ℓ)` at position
+  `64ℓ + z` (`a`: the 6 `z` challenges, `B`: the 25 pivot coefficients, `Lvm6.KH.pivotW`). -/
+  | ot (a : List C2) (B : List C2)
 
 /-- The weights the cells stand for. -/
 def wOf (M : Mem) : WRep → List E2
   | .first rl => firstWeightsF (rl.map (ev2 M))
   | .lt pos β => linearTransposeF (batchWF (pos.map (ev2 M)) (ev2 M β))
+  | .ot a B => linearTransposeF ((List.range LeanVM.Protocol.Verifier.keccakBits).map fun j ↦
+      (eqKernelF (a.map (ev2 M))).getD (j % 64) 0 * (B.map (ev2 M)).getD (j / 64) 0)
 
 /-- **A claim in the circuit.** -/
 structure ClaimC where
@@ -57,38 +62,46 @@ def ClaimRep (M : Mem) (o : ClaimC) (cl : KClaim E2) : Prop :=
   ev2 M o.value = cl.value ∧ o.mu.map (ev2 M) = cl.mu ∧ o.point.map (ev2 M) = cl.point ∧
     wOf M o.w = cl.weights
 
-/-- The items of the tree's input end (§6.2 row 10). -/
-def treeEndItems : List Item := rep 11 (rnd 2 2) ++ [.E 64]
+/-- The items of the tree's input end (`16:1` RMFE zero-midstate: 4 low + top bit + 3 slot bits + 64 slices). -/
+def treeEndItems : List Item := rep 8 (rnd 2 2) ++ [.E 64]
 
-/-- The items of the sponge's input end (§6.3). -/
-def spEndItems : List Item := rep 10 (rnd 2 2) ++ [.E 64]
-
-/-- **One layer** (statement): for `κ ≥ 5`, `step < 12`, with the gate on and the claim represented
-(point of `κ − 3` coordinates), the gadget re-executes `layer6 κ step` and represents the next claim
+/-- **One layer** (statement): for `κ ≥ 5`, `step < 24`, with the gate on and the claim represented
+(point of `κ − 4` coordinates), the gadget re-executes `layer6 κ step` and represents the next claim
 (with `lt` weights). -/
 def LayerHarStmt (G : ℕ → ℕ → ℕ → ClaimC → Cell → BM ClaimC) : Prop :=
-  ∀ κ, 5 ≤ κ → ∀ step, step < 12 → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
-    gate.val M = 1 → claim.point.length = κ - 3 → ∀ cl : KClaim E2, ClaimRep M claim cl →
+  ∀ κ, 5 ≤ κ → ∀ step, step < 24 → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
+    gate.val M = 1 → claim.point.length = κ - 4 → ∀ cl : KClaim E2, ClaimRep M claim cl →
       HsA c M (G κ step q claim gate) fun o ↦
-        Runs M (layItems (P18.layer κ) q) (layer6 κ step cl)
-          (fun cl' ↦ ClaimRep M o cl' ∧ o.point.length = κ - 3 ∧ ∃ pos β, o.w = .lt pos β)
+        Runs M (layItems (P18.layerTape κ) q) (layer6 κ step cl)
+          (fun cl' ↦ ClaimRep M o cl' ∧ o.point.length = κ - 4 ∧ ∃ pos β, o.w = .lt pos β)
 
 /-- **The tree's input end** (statement). -/
 def TreeEndHarStmt (G : ℕ → ℕ → ClaimC → Cell → BM (List C2 × List C2 × List C2)) : Prop :=
   ∀ κ, 5 ≤ κ → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
-    gate.val M = 1 → claim.point.length = κ - 3 → (∃ pos β, claim.w = .lt pos β ∧ pos.length = 11) →
+    gate.val M = 1 → claim.point.length = κ - 4 → (∃ pos β, claim.w = .lt pos β ∧ pos.length = 11) →
       ∀ cl : KClaim E2, ClaimRep M claim cl →
         HsA c M (G κ q claim gate) fun o ↦
-          Runs M (layItems treeEndItems q) (treeEnd6 (κ - 4) cl)
+          Runs M (layItems treeEndItems q) (treeEnd6 κ cl)
             (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s)
 
-/-- **The sponge's input end** (statement). -/
-def SpEndHarStmt (G : ℕ → ℕ → ClaimC → Cell → BM (List C2 × List C2 × List C2)) : Prop :=
+/-- The items of the multi-segment sponge's input end (zero-RMFE: 8 slot rounds + 64 slices). -/
+def spEndItemsMulti : List Item := rep 8 (rnd 2 2) ++ [.E 64]
+
+/-- **One multi-segment layer** (`D = 6, S = 4`, zero-RMFE, statement): `step < 6`, `point.length = κ + 2`. -/
+def LayerMultiHarStmt (G : ℕ → ℕ → ℕ → ClaimC → Cell → BM ClaimC) : Prop :=
+  ∀ κ, 5 ≤ κ → ∀ step, step < 6 → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
+    gate.val M = 1 → claim.point.length = κ + 2 → ∀ cl : KClaim E2, ClaimRep M claim cl →
+      HsA c M (G κ step q claim gate) fun o ↦
+        Runs M (layItems (Lvm6.KB.layerItemsB κ) q) (Lvm6.KB.layer6Multi κ step cl)
+          (fun cl' ↦ ClaimRep M o cl' ∧ o.point.length = κ + 2 ∧ ∃ pos β, o.w = .lt pos β)
+
+/-- **The multi-segment sponge's input end** (statement). -/
+def SpEndMultiHarStmt (G : ℕ → ℕ → ClaimC → Cell → BM (List C2 × List C2 × List C2)) : Prop :=
   ∀ h, 5 ≤ h → ∀ (q : ℕ) (claim : ClaimC) (gate : Cell) (c : Ctx) (M : Mem),
-    gate.val M = 1 → claim.point.length = h - 3 → (∃ pos β, claim.w = .lt pos β ∧ pos.length = 11) →
+    gate.val M = 1 → claim.point.length = h + 2 → (∃ pos β, claim.w = .lt pos β ∧ pos.length = 11) →
       ∀ cl : KClaim E2, ClaimRep M claim cl →
         HsA c M (G h q claim gate) fun o ↦
-          Runs M (layItems spEndItems q) (spongeEnd6 (h - 4) cl)
+          Runs M (layItems spEndItemsMulti q) (Lvm6.KB.spongeEnd6Multi h cl)
             (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s)
 
 end Lvm6.QK
