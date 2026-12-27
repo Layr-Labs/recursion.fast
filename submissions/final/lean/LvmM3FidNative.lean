@@ -1,9 +1,9 @@
 -- new for lvm (WP-9b): the executable M3 decision (`LvmDecideM3Real`: `busFinalR`, `nativeTable`,
 -- `tableCheckR`) is the table phase's program objects over `E` (`LvmM3Fid`: `busFinalV`,
 -- `vTable`, `tableCheckVB`) through the field isomorphism `FE.toExt3` (`FE.ringEquivExt3`).
-import LvmDecideM3Real
-import LvmM3FidFix
-import LvmM3FidFixC
+import PackedBundle0090Part2
+import PackedBundle0134
+
 
 /-!
 # The executable M3 decision over `E`

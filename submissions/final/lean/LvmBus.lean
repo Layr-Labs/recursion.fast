@@ -6,18 +6,18 @@
   grand-product argument down to their leaves, and the boundary columns' values, after which the
   leaf claims are owed by the tables' forms. Definition and perfect completeness.
 -/
-import LvmSpineErrors
-import LvmSpineSeams
+import PackedBundle0095Part1
+
 import LvmGrandProduct
-import LvmCpFingerprint
+import PackedBundle0059
 import Mathlib.Algebra.MvPolynomial.SchwartzZippel
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.Roots
-import LvmProtoField
-import LvmCpMultilinear
+import PackedBundle0041
+import LvmCpAmbientStacking
 import Mathlib.Basic.ENNReal.Inv
 import LvmSpineInstance
-import LvmCpAmbientStacking
+
 
 -- (GOLF2: 16 declarations that `certified` does not use moved verbatim to `LvmM3MidOff`, outside its import closure.)
 
