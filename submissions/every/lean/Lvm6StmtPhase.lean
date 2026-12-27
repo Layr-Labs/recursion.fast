@@ -83,8 +83,8 @@ def SliceClaim.Holds (μ : ℕ) (c : SliceClaim) (q : Stack) : Prop :=
 
 /-! ## The shape of a phase specification -/
 
-/-- PARAM's per-group escape cap `εI = 7·2^-131`. -/
-noncomputable def εI : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+/-- PARAM's per-group escape cap `εI = 25·2^-133`. -/
+noncomputable def εI : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 /-- **The doom transfer of a phase** (see the module docstring). -/
 def DoomSpec {α Cand : Type} (p : VerifierProgram α) (Good : Cand → Prop)
