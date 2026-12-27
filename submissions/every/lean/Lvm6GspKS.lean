@@ -26,7 +26,6 @@ namespace Lvm6.Gsp
 open Lvm.Typed Lvm6.Node.Dep Lvm6.Node.Asm
 open Lvm6.Ty (TInst6)
 open Lvm6.KSP (KSParams)
-open Lvm6.Node.Mb (MbPar regW6)
 
 /-! ## `ksAliasB` -/
 
@@ -53,17 +52,17 @@ theorem ksAliasBH_eq (Ti : TInst6) : ksAliasBH Ti = (ksAliasChk Ti).b := by
 
 /-! ## `regsOkB` -/
 
-theorem regAffB_regW6 (P : MbPar) {Ti : TInst6} (hd : yDisjB Ti.lay.yregs = true) (s : YSrc) :
-    Lvm6.V.regAffB Ti s (regW6 P Ti.lay s) = true := by
+theorem regAffB_regW6 (tgt : YReg → ℕ) {Ti : TInst6} (hd : yDisjB Ti.lay.yregs = true) (s : YSrc) :
+    Lvm6.V.regAffB Ti s (regW6 tgt Ti.lay s) = true := by
   simp only [Lvm6.V.regAffB, List.all_eq_true, List.mem_range, Bool.or_eq_true, bne_iff_ne, ne_eq,
     beq_iff_eq]
   intro reg hreg
   by_cases hs : reg.src = s
   · right
     intro i hi
-    have h0 := regW6_affine P hd hreg hs (i := 0) (Nat.two_pow_pos _)
+    have h0 := regW6_affine tgt hd hreg hs (i := 0) (Nat.two_pow_pos _)
     rw [Nat.add_zero, Nat.add_zero] at h0
-    rw [regW6_affine P hd hreg hs hi, h0]
+    rw [regW6_affine tgt hd hreg hs hi, h0]
   · exact Or.inl hs
 
 /-- **`regsOkB` on an instance with `regW6`'s maps**: the regions disjoint, `ks` checked word by word. -/
@@ -73,7 +72,7 @@ theorem regsOkB_of_regsOkBH {Ti : TInst6} (hM : MapsReg Ti) (h : regsOkBH Ti = t
     Lvm6.V.regsOkB Ti = true := by
   simp only [regsOkBH, Bool.and_eq_true] at h
   obtain ⟨hd, hk⟩ := h
-  rw [Lvm6.V.regsOkB, hM.1, hM.2.2, regAffB_regW6 _ hd, regAffB_regW6 _ hd, hk]
+  rw [Lvm6.V.regsOkB, hM.1, hM.2.1, hM.2.2, regAffB_regW6 _ hd, regAffB_regW6 _ hd, regAffB_regW6 _ hd, hk]
   rfl
 
 end Lvm6.Gsp
