@@ -3,7 +3,7 @@
 -- (`ring_switch`, step 7 of `walk`, `verify_stacked_opening`); the group escape follows leanVM's
 -- `formal/lean_vm/LeanVM/Protocol/EndToEnd/Front/RingSwitch.lean` (`escRet_ring_le`, `ringSpec`).
 import Lvm6RingMap
-import LvmE2VSample
+import PackedBundle0149
 
 /-!
 # Ring switching and the stacked claim (BLUEPRINT T4', `ringSpec6`)
