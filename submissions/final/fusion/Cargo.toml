@@ -1,0 +1,13 @@
+[package]
+name = "shared-front"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+experimental_primitives = {path = "../../../.lake/fusion/baseline/crates/primitives"}
+keccak256 = {path = "../../../.lake/fusion/baseline/crates/keccak256"}
+verifier = {path = "../../../.lake/fusion/baseline/crates/verifier"}
+
+[features]
+native = []
