@@ -10,9 +10,8 @@
   every affine line and candidate of high agreement. Candidate for ArkLib.
 -/
 
+import PackedBundle0054
 
-import Lvm6AffCore
-import Lvm6AffParams
 import Mathlib.Algebra.MvPolynomial.Basic
 
 /-!
