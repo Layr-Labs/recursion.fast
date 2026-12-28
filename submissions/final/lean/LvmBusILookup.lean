@@ -3,8 +3,8 @@
 -- `lookup_sound`) for lvm (WP-9): namespaces `LeanVM.Parameters` / `LeanVM.Arithmetization`
 -- (WP-2's port), non-`module` file; new here: the transfer of the order to `Lvm.FK.x`
 -- (`orderOf_FKx`, `FKx_pow_inj`).
-import LvmFieldFacts
-import LvmFieldKCorrect
+import LvmKeccakRmfeLit
+import LvmBits
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.List.Perm.Basic
@@ -147,11 +147,6 @@ theorem orderOf_g : orderOf g = 2 ^ 64 - 1 := by
     g_pow_div_257_ne_one, g_pow_div_641_ne_one, g_pow_div_65537_ne_one,
     g_pow_div_6700417_ne_one]
 
-/-- Distinct indices below `2^64 - 1` are distinct addresses. -/
-theorem gpow_injOn : Set.InjOn addressOfIndex (Set.Iio (2 ^ 64 - 1)) := by
-  rw [← orderOf_g]
-  exact pow_injOn_Iio_orderOf
-
 end LeanVM.Parameters
 
 namespace Lvm.FK
@@ -177,64 +172,5 @@ end Lvm.FK
 namespace LeanVM.Arithmetization
 
 open LeanVM.Parameters
-
-/-! ## Invariant count lists (leanerVM `Arithmetization/Bus`) -/
-
-/-- Specification Lemma 6.3 (invariant count multisets): a list of counts that is a permutation
-of itself multiplied by `g`, with fewer than `2^64 - 1` elements, holds only `0`. -/
-theorem eq_zero_of_perm_map_mul_g {C : List K} (h : (C.map (g * ·)).Perm C)
-    (hlen : C.length < 2 ^ 64 - 1) : ∀ c ∈ C, c = 0 := by
-  have hcount : ∀ x, C.count (g * x) = C.count x := fun x ↦ by
-    rw [← h.count_eq (g * x), List.count_map_of_injective _ _ (mul_right_injective₀ g_ne_zero)]
-  have hpow : ∀ k x, C.count (g ^ k * x) = C.count x := by
-    intro k
-    induction k with
-    | zero => intro x; rw [pow_zero, one_mul]
-    | succ k ih => intro x; rw [pow_succ', mul_assoc, hcount, ih]
-  intro c hc
-  by_contra hc0
-  have hnodup : ((List.range (2 ^ 64 - 1)).map fun k ↦ g ^ k * c).Nodup :=
-    List.Nodup.map_on (fun a ha b hb hab ↦ gpow_injOn (List.mem_range.mp ha)
-      (List.mem_range.mp hb) (mul_right_cancel₀ hc0 hab)) List.nodup_range
-  have hsub : ((List.range (2 ^ 64 - 1)).map fun k ↦ g ^ k * c) ⊆ C := by
-    intro y hy
-    obtain ⟨k, -, rfl⟩ := List.mem_map.mp hy
-    rw [← List.count_pos_iff, hpow]
-    exact List.count_pos_iff.mpr hc
-  have hle := (List.subperm_of_subset hnodup hsub).length_le
-  rw [List.length_map, List.length_range] at hle
-  omega
-
-/-! ## The generic lookup theorem -/
-
-/-- Specification Theorem 6.4 (lookup correctness), for any messages with a key, a count and a
-bump that keeps the key and multiplies the count by `g`: if the pushes (the bumped reads and
-the seeds) are a permutation of the pulls (the reads and the finalizes), every read count is
-nonzero, there are fewer than `2^64 - 1` reads, and every seed and finalize has a good key,
-then every read has a good key. -/
-theorem lookup_sound {M κ : Type} [DecidableEq κ] {key : M → κ} {count : M → K}
-    {bump : M → M} (key_bump : ∀ m, key (bump m) = key m)
-    (count_bump : ∀ m, count (bump m) = g * count m) {Good : κ → Prop}
-    {reads seeds fins : List M} (balanced : (reads.map bump ++ seeds).Perm (reads ++ fins))
-    (seeds_good : ∀ m ∈ seeds, Good (key m)) (fins_good : ∀ m ∈ fins, Good (key m))
-    (counts_ne : ∀ m ∈ reads, count m ≠ 0) (length_lt : reads.length < 2 ^ 64 - 1) :
-    ∀ m ∈ reads, Good (key m) := by
-  intro m hm
-  by_contra hbad
-  let p : M → Bool := fun m' ↦ decide (key m' = key m)
-  have hnil : ∀ l : List M, (∀ m' ∈ l, Good (key m')) → l.filter p = [] := fun l hl ↦
-    List.filter_eq_nil_iff.mpr fun m' hm' hpm ↦ hbad (by
-      rw [← of_decide_eq_true hpm]; exact hl m' hm')
-  have hbal := balanced.filter p
-  rw [List.filter_append, List.filter_append, hnil seeds seeds_good, hnil fins fins_good,
-    List.append_nil, List.append_nil, List.filter_map,
-    show p ∘ bump = p from funext fun m' ↦ by simp only [Function.comp_apply, p, key_bump]]
-    at hbal
-  have hC := hbal.map count
-  rw [List.map_map, show count ∘ bump = (g * ·) ∘ count from funext count_bump,
-    ← List.map_map] at hC
-  have hzero := eq_zero_of_perm_map_mul_g hC
-    (by rw [List.length_map]; exact lt_of_le_of_lt (List.length_filter_le _ _) length_lt)
-  exact counts_ne m hm (hzero _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simp [p]⟩)))
 
 end LeanVM.Arithmetization
