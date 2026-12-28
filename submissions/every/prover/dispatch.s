@@ -42,6 +42,7 @@ main:
 	movl	$1, %eax
 	xorl	%ecx, %ecx
 	cpuid
+	movb	%cl, rf_leaf1_ecx_lo(%rip)	# bit 1: optional PCLMULQDQ in the v2 tier
 	movl	%ecx, %r10d			# leaf 1 ecx
 	xorl	%r11d, %r11d
 	cmpl	$0x80000001, %r9d
@@ -302,3 +303,6 @@ main:
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
+
+	.hidden	rf_leaf1_ecx_lo
+	.comm	rf_leaf1_ecx_lo,1,1
