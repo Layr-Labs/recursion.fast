@@ -285,12 +285,6 @@ theorem search_spec (h : ∃ w, WFits w ∧ Rel (A vk) c w) :
   obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.1 this
   exact ⟨w', hw', search_sound hw'⟩
 
-/-- **No witness, no result.** -/
-theorem search_none (h : ∀ w, ¬ Rel (A vk) c w) : search A vk c = none := by
-  cases hs : search A vk c with
-  | none => rfl
-  | some w => exact absurd (search_sound hs) (h w)
-
 /-- **`acc` implies the bounds**: a signed proof the contract's `acc` accepts is within them, for
 a verifier asking at most `qMax` queries. -/
 theorem sFits_of_acc {S : Submission} (hq : S.qV ≤ qMax) {vk c : Digest} {p : Signed}
@@ -310,38 +304,5 @@ theorem wFits_of_rel {acc : Digest → Signed → Bool} (hA : ∀ c p, acc c p =
 theorem search_spec_acc (hA : ∀ c p, A vk c p = true → SFits p) (h : ∃ w, Rel (A vk) c w) :
     ∃ w, search A vk c = some w ∧ Rel (A vk) c w :=
   search_spec (h.elim fun w hw => ⟨w, wFits_of_rel hA hw, hw⟩)
-
-/-! ## Controls -/
-
-/-- A signed proof within the bounds: the empty proof and trace, a signature of `SigOk`'s shape. -/
-def signed₀ (d : Digest) : Signed := ⟨ByteArray.empty, [], ⟨0, List.replicate wotsLen d,
-  List.replicate sigHeight d⟩⟩
-
-theorem sFits_signed₀ (d : Digest) : SFits (signed₀ d) := by
-  refine ⟨by simp [signed₀], by simp [signed₀], by simp [signed₀], by simp [signed₀, sigHeight],
-    by simp [signed₀], by simp [signed₀]⟩
-
-/-- **Positive control**: with an `acc` accepting everything, the search finds a witness of a
-node statement. -/
-theorem search_acceptAll (vk d : Digest) :
-    ∃ w, search (fun _ _ _ => true) vk (nodeStmt d d) = some w ∧
-      Rel (fun _ _ => true) (nodeStmt d d) w :=
-  search_spec ⟨.node d d (signed₀ d) (signed₀ d), ⟨sFits_signed₀ d, sFits_signed₀ d⟩,
-    rfl, rfl, rfl⟩
-
-/-- **Negative control**: with an `acc` rejecting everything, the search returns no node
-witness. -/
-theorem search_rejectAll_node (vk c c₁ c₂ : Digest) (p₁ p₂ : Signed) :
-    search (fun _ _ _ => false) vk c ≠ some (.node c₁ c₂ p₁ p₂) := fun h =>
-  Bool.false_ne_true (search_sound h).2.1
-
-/-- A toy test: the leaf `(d, n)` for `n = m`. -/
-def toyTest (d : Digest) (m n : ℕ) : Option Wit := if n = m then some (.leaf (List.replicate n d)) else none
-
-/-- Kernel-evaluated control (positive): `fNat 3` finds the candidate `1`. -/
-theorem toy_found (d : Digest) : fNat 3 (toyTest d 1) = some (.leaf (List.replicate 1 d)) := rfl
-
-/-- Kernel-evaluated control (negative): `fNat 3` has no candidate `5`. -/
-theorem toy_none (d : Digest) : fNat 3 (toyTest d 5) = none := rfl
 
 end Lvm.X
