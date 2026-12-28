@@ -50,9 +50,6 @@ theorem positivePrefix_coeff (prior : ℕ → A) (n i : ℕ) :
   simp only [positivePrefix, finsetSum_coeff, coeff_monomial_apply, Finset.sum_ite_eq',
     Finset.mem_Ico, Nat.succ_le_iff]
 
-@[simp] theorem positivePrefix_zero (prior : ℕ → A) : positivePrefix prior 0 = 0 := by
-  simp [positivePrefix]
-
 @[simp] theorem positivePrefix_coeff_self (prior : ℕ → A) (n : ℕ) :
     (positivePrefix prior n).coeff n = 0 := by
   simp [positivePrefix_coeff]

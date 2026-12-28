@@ -42,8 +42,6 @@ open RecursionFast
 proof's packed words). -/
 def posL (pz : ℕ) : ℕ := 5 + (pz + 7) / 8
 
-/-! ## Registers (user registers `75 …`) -/
-
 /-- `|L|`. -/ def rN : ℕ := 75
 /-- Tape position. -/ def rP : ℕ := 76
 /-- Write address into `X`. -/ def rXA : ℕ := 77
@@ -367,17 +365,12 @@ def walkPre4 : XIR :=
   .seq (.blk [.const rP (BitVec.ofNat 64 (pL + 1)), .const rXA (BitVec.ofNat 64 bX)])
     (readAt rN pL)
 
-
 /-- **The walk.** -/
 def walkIR4 : XIR := .seq (walkPre4 bX pL) (.loopT rCW rN ⟨0, 1, 5⟩ walkBody)
-
 
 theorem wf_walkIR4 : WF (walkIR4 bX pL) := by
   simp +decide [walkIR4, walkPre4, walkBody, ceil8Ps, readAt, WF, Writes, Prim.dst, rP, rXA, rN, rA, rQL,
     rT1, rT2, rKc, rCW, cTmp, regs]
-
-
-
 
 variable {bX pL} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
@@ -391,7 +384,6 @@ theorem tape_getD_posL4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size +
   rw [tape_eq, ← hl]
   exact getD_append_length _ _ _
 
-
 omit hbX hbX2 hpL in
 theorem tape_count_le4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8 = pL)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
@@ -404,8 +396,6 @@ theorem tape_count_le4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 
     (clear * - hs this; omega)
   rw [getD_toArray, tape_getD_posL4 c π L hs, toNat_toWord (by (clear * - L pL c π hs ht hlen; omega))]
   (clear * - hs hlen; omega)
-
-
 
 omit hbX hbX2 hpL in
 /-- **The tape at entry `k`**: its query length. -/
@@ -424,7 +414,6 @@ theorem tape_entry4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) 
     Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD]
   exact entries_getD L k hk
 
-
 omit hbX hbX2 hpL in
 /-- The end of the log on the tape. -/
 theorem tape_entries_end4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8 = pL) :
@@ -435,7 +424,6 @@ theorem tape_entries_end4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size
     logWords, List.length_cons, Vector.length_toList, List.length_singleton,
     entries_length]
   (clear * - pL L π hs this; omega)
-
 
 /-- **The walk's loop**: `m` iterations from entry `j` write `pos j, …` into `X[j], …` and leave
 every other heap cell alone. -/
@@ -470,7 +458,6 @@ theorem walkLoop4 (I : Array Word) (n : ℕ) (pos : ℕ → ℕ)
     · by_cases h' : bX + (j + 1) ≤ i ∧ i < bX + n
       · rw [if_pos h', if_pos (by (clear * - hj h'; omega))]
       · rw [if_neg h', if_neg h, if_neg (by (clear * - hj h h'; omega))]
-
 
 /-- **`walk_spec4`**: on a domain tape of a SNARK proof, the walk leaves in `X[k]` the tape
 position of log entry `k`, for every `k < |L|`. -/
@@ -533,8 +520,6 @@ theorem walk_spec4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) /
     hEs hn hEp hEx (bX + k) (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega)), if_pos (by (clear * - hk hcnt; omega)),
     Nat.add_sub_cancel_left]
 
-
-
 end Idx
 
 /-! ## lvm's instance: `bX = memX`, `pL = posL pz` (WP-13 instantiates the parametric statements) -/
@@ -556,7 +541,6 @@ section
 -- `decOk_idx` (lvm's instance of FR's `decOk_logIR`) added.
 
 section LvmXSortSpec
-
 
 /-!
 # The sort's key comparison
@@ -739,7 +723,6 @@ end Lvm.X
 end LvmXSortSpec
 
 section LvmXMerge
-
 
 /-!
 # The merge pass, as a pure state machine
@@ -1179,7 +1162,6 @@ end LvmXMerge
 
 section LvmXSortSim
 
-
 /-!
 # Simulating the merge sort: `stepIR` by `mstep`, `passIR` by `passF`, `sortIR` by `passes_ok`
 
@@ -1240,7 +1222,6 @@ theorem ltW_toWord {a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
     XOp.ltu.eval (toWord a) (toWord b) = bW (decide (a < b)) := by
   simp only [XOp.eval, bW, toWord_lt_toWord ha hb]
   by_cases h : a < b <;> simp [h]
-
 
 /-! ## Word helpers -/
 
@@ -1412,7 +1393,6 @@ theorem blockIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {S D n w : ℕ} {σ
       if_pos bW_false]
     exact hR1
 
-
 /-! ## `stepIR`, piece by piece -/
 
 /-- The run flags. -/
@@ -1548,7 +1528,6 @@ theorem tail_sem (I : Array Word) (s : St) (hM : Inv s.M) {S D n w h : ℕ} {src
     · subst hak; rw [if_pos rfl]; simp [upd]
     · rw [if_neg (by (clear * - hak; omega)), hH2 _ (by simp only [regs]; (clear * - Ld; omega)), hdst a ha]
       simp [upd, hak]
-
 
 /-- **`advIR`** for a head register `r ∈ {rI, rJ}` holding `h`: `rAd := S + h`, `r := h + 1`. -/
 theorem adv_blk (I : Array Word) (s : St) (hM : Inv s.M) {S h : ℕ} {r : ℕ} (hr : r = rI ∨ r = rJ)
@@ -1697,7 +1676,6 @@ theorem stepIR_sem (I : Array Word) (s : St) {S D n w : ℕ} {src : ℕ → Word
         hdst3 a ha])
     exact ⟨⟨t1, t2, t3, t4, ⟨b1, by show τ.j + 1 ≤ τ.jE; (clear * - hj; omega), b3, b4⟩⟩, by simp only; (clear * - tk; omega)⟩
 
-
 /-! ## The pass -/
 
 theorem regL_ne {c : ℕ} (hc : c ∉ regL) : ∀ r ∈ regL, c ≠ r := fun _ hr he => hc (he ▸ hr)
@@ -1781,28 +1759,22 @@ def passPre4 : XIR :=
   .seq (.blk [.const rI 0, .const rIE 0, .const rJ 0, .const rJE 0, .const rKk 0])
     (readAt rNS pL)
 
-
 /-- **One merge pass.** -/
 def passIR4 : XIR := .seq (.seq (passPre4 pL) (.loopT rCS rNS ⟨0, 1, 5⟩ stepIR)) (.blk swapPs)
-
 
 /-- Before the sort: `n`, `w = 1`, the bases, the pass count. -/
 def sortPre4 : XIR :=
   .seq (readAt rN pL) (.blk [.const rW2 1, .const rSrc (BitVec.ofNat 64 bX),
     .op .add rDst rSrc rN, .const rNP 64])
 
-
 /-- **The sort**: 64 passes. -/
 def sortIR4 : XIR := .seq (sortPre4 bX pL) (.loopK rCP rNP 64 (passIR4 pL))
-
 
 /-- Walk and sort. -/
 def idxIR4 : XIR := .seq (walkIR4 bX pL) (sortIR4 bX pL)
 
-
 /-- The source base of pass `p`: `X` on even passes, `Y = X + n` on odd ones. -/
 def baseX4 (n p : ℕ) : ℕ := if p % 2 = 0 then bX else bX + n
-
 
 theorem baseX4_two (n p : ℕ) : baseX4 bX n (p + 1 + 1) = baseX4 bX n p := by
   unfold baseX4
@@ -1810,13 +1782,11 @@ theorem baseX4_two (n p : ℕ) : baseX4 bX n (p + 1 + 1) = baseX4 bX n p := by
   · rw [if_pos (by (clear * - p h; omega)), if_pos h]
   · rw [if_neg (by (clear * - p h; omega)), if_neg h]
 
-
 theorem wf_idxIR4 : WF (idxIR4 bX pL) := by
   simp +decide [idxIR4, walkIR4, walkPre4, walkBody, sortIR4, sortPre4, passIR4, passPre4, swapPs,
     stepIR, blockIR, cmpIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, WF, Writes, Prim.dst, rA, rN, rP,
     rXA, rQL, rT1, rT2, rKc, rCW, rW2, rSrc, rDst, rI, rIE, rJ, rJE, rKk, rAd, rX, rY, rPa, rPb, rKa,
     rKb, rF, rG, rH, rCP, rNP, rCS, rNS, rV, regs, cTmp, cOne]
-
 
 /-- The index's cost (3.x's `cost_logIR`: the constants do not change it). -/
 theorem cost_idxIR4 (t : ℕ) : cost (idxIR4 bX pL) t = 2592 + t / 5 * 11871 := by
@@ -1826,18 +1796,9 @@ theorem cost_idxIR4 (t : ℕ) : cost (idxIR4 bX pL) t = 2592 + t / 5 * 11871 := 
   norm_num
   (clear * - t; omega)
 
-
-theorem sizeIR_idxIR4 : sizeIR (idxIR4 bX pL) ≤ 2 ^ 19 := by
-  simp only [idxIR4, walkIR4, walkPre4, walkBody, sortIR4, sortPre4, passIR4, passPre4, swapPs,
-    stepIR, blockIR, cmpIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, sizeIR, blkSteps,
-    List.length_cons, List.length_nil, List.length_append]
-  norm_num
-
-
 theorem outs_idxIR4 (t : ℕ) : outs (idxIR4 bX pL) t = 0 := by
   simp [idxIR4, walkIR4, walkPre4, walkBody, sortIR4, sortPre4, passIR4, passPre4, swapPs, stepIR,
     blockIR, cmpIR, cmpWord, aposIR, readAt, outs]
-
 
 /-- **The index's loop bounds**, on a tape whose word `pL < 2^64` is a count of at most `t / 5`
 (3.x's `safe_logIR`). -/
@@ -1857,7 +1818,6 @@ theorem safe_idxIR4 {I : Array Word} {t : ℕ} (hp : pL < 2 ^ 64) (h : (I.getD p
         rJ, rJE, rKk])
       (by simp [rNS, regs])) (safe_of_noLoopT (by
         simp [stepIR, blockIR, cmpIR, cmpWord, aposIR, NoLoopT]))) (.blk _))))
-
 
 variable {bX pL} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
@@ -1928,7 +1888,6 @@ theorem passIR4_sem (I : Array Word) (s : St) (hM : Inv s.M) {S D n w : ℕ}
       only [rd_set_self, rd_set_ne]
     simp only [hR1.S, hR1.D, hR1.w, hR1.n, or_self_eval, add_toWord]
   rw [minP_toWord (by (clear * - Lbn Lbw; omega)) (by (clear * - Lbn; omega)), two_mul]
-
 
 /-- **The sort's semantics**: on a heap whose `X[0..n)` holds distinct words, `sortIR4` leaves in
 `X[0..n)` exactly those words, strictly sorted by `keyLt`. -/
@@ -2037,7 +1996,6 @@ theorem sortIR4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n : ℕ}
   · obtain ⟨a, ha, e⟩ := r3 c hc
     exact ⟨a, ha, by rw [e, hX0 c hc]⟩
 
-
 /-- **The log index** (`index_spec`, sort half): after `(idxIR4 bX pL)` (walk and sort) on a domain tape of a SNARK proof,
 `X[0..|L|)` holds exactly the tape positions of the log's entries, strictly sorted by the key
 (answer, position). -/
@@ -2078,21 +2036,7 @@ theorem idxIR4_sorted (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7
   · obtain ⟨a, ha, e⟩ := r3 k hk
     exact ⟨a, ha, e.trans (hW hk)⟩
 
-
-
 end Idx
-
-/-- **The log index at lvm's instance** (`bX = memX`, `pL = posL pz`) meets the SNARK branch's
-obligations (FR's `decOk_logIR`). -/
-theorem decOk_idx {pz : ℕ} (hpz : pz < 2 ^ 64) : DecOk pz (idxIR4 memX (posL pz)) where
-  pz_lt := hpz
-  wf := wf_idxIR4 _ _
-  safe := fun c π L hs _ ht => safe_idxIR4 _ _ (by unfold posL; (clear * - hpz hs; omega))
-    (tape_count_le4 c π L (hs_posL hs) ht)
-  cost := fun t => by
-    rw [cost_idxIR4]; simp only [decBudget, fuelBase, fuelPerWord]; (clear * -; omega)
-  outs := fun t => by rw [outs_idxIR4]; exact Nat.zero_le _
-  size := sizeIR_idxIR4 _ _
 
 end Lvm.X
 
@@ -2262,7 +2206,6 @@ theorem bsRun_spec {p : ℕ → Bool} {n : ℕ} (hn : n < 2 ^ 64)
   rw [h0, Nat.add_zero] at h1 h3
   exact ⟨h1, h2, h3⟩
 
-
 /-! ## The first preimage in the sorted index -/
 
 /-- The search predicate: the answer at slot `a` is below the target words `T`. -/
@@ -2415,7 +2358,6 @@ theorem ansLtIR_sem (I : Array Word) (s : St) (hM : Inv s.M) :
   rw [f0, ansW_eq I x]
   rfl
 
-
 theorem wf_ansLtIR : WF ansLtIR := by
   simp +decide only [ansLtIR, aposIR, ceil8Ps, cmpTWord, WF, Prim.dst, rQL, rKc, rT2, rPa, rAd, rKa,
     rG, rH, rF, and_true, List.cons_append, List.nil_append]
@@ -2493,8 +2435,6 @@ theorem entryKB {M : Mem} (hM : Inv M) (hN : rd M rNB = 64) :
   rw [h1, h2, rd_set_self (by simp only [size_set, cTmp]; (clear * - hs; omega))]
   rw [if_pos (by decide), rd_set_ne (by decide), h2]
 
-/-! ## A lookup after the log index -/
-
 /-! ## The lookup at a parametric base and log position
 
 The index base `bX` and the tape word `pL` of `|L|` are parameters; lvm's instance is
@@ -2511,13 +2451,11 @@ def bsBody4 : XIR :=
     (.seq ansLtIR (.ite rF (.blk [.op .add rLo rMd cOne, .op .sub rLn rLn rHf,
       .op .sub rLn rLn cOne]) (.blk [.op .or rLn rHf rHf]))))) (.blk [])
 
-
 /-- After the search: `rFd := lo < n ∧ answer(X[lo]) = target`. -/
 def foundIR4 : XIR :=
   .seq (.blk [.const rKc (BitVec.ofNat 64 bX), .op .add rAd rLo rKc]) (.seq (.load rX rAd)
     (.seq (aposIR rPa rX) (.seq (.blk [.op .ltu rFd rLo rN]) (.seq (eqTWord 0 rQ0)
       (.seq (eqTWord 1 rQ1) (.seq (eqTWord 2 rQ2) (eqTWord 3 rQ3)))))))
-
 
 /-- **The lookup** of the target `(rQ0 … rQ3)` in the sorted `X[0..n)`: `rLo :=` the first slot
 whose answer is not below the target (64 halvings), `rFd := 1` iff its answer is the target. -/
@@ -2525,15 +2463,11 @@ def lookIR4 : XIR :=
   .seq (.seq (readAt rN pL) (.blk [.const rLo 0, .op .or rLn rN rN, .const rNB 64]))
     (.seq (.loopK rCB rNB 64 (bsBody4 bX)) (foundIR4 bX))
 
-
-
 /-- Before the search: `n` from tape word `pL`, `lo := 0`, `len := n`, the step count `64`. -/
 def lookPre4 : XIR := .seq (readAt rN pL) (.blk [.const rLo 0, .op .or rLn rN rN, .const rNB 64])
 
-
 /-- The tape position of entry `k`. -/
 def posE4 (L : Log) (k : ℕ) : ℕ := pL + 1 + entryOff L k
-
 
 /-- What `idxIR4_sorted` gives: `X[0..|L|)` is the set of entry positions, strictly sorted. -/
 structure Sorted4 (I : Array Word) (L : Log) (X : ℕ → Word) : Prop where
@@ -2541,9 +2475,7 @@ structure Sorted4 (I : Array Word) (L : Log) (X : ℕ → Word) : Prop where
   cov : ∀ a < L.length, ∃ k < L.length, X a = toWord (posE4 pL L k)
   all : ∀ k < L.length, ∃ a < L.length, X a = toWord (posE4 pL L k)
 
-
 theorem lookIR4_eq : (lookIR4 bX pL) = .seq (lookPre4 pL) (.seq (.loopK rCB rNB 64 (bsBody4 bX)) (foundIR4 bX)) := rfl
-
 
 variable {bX pL} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
@@ -2567,7 +2499,6 @@ theorem tape_answer4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7)
       (clear * - hk; omega), ← hl, List.getElem?_append_right (by (clear * - hk hm; omega)), Nat.add_sub_cancel_left,
     ← List.getD_eq_getElem?_getD]
   exact entries_getD_ans L k hk m hm
-
 
 omit hbX hbX2 hpL in
 /-- **The answer read at entry `k`'s position is `packBytes L[k].2`.** -/
@@ -2605,7 +2536,6 @@ theorem ansW_entry4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) 
   · exact congrArg (fun i => I.getD i 0) (hap 2 (by decide))
   · exact congrArg (fun i => I.getD i 0) (hap 3 (by decide))
 
-
 omit hbX hbX2 hpL in
 theorem posE_lt4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8 = pL)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) {k : ℕ} (hk : k < L.length) :
@@ -2613,7 +2543,6 @@ theorem posE_lt4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7) / 8
   have := tape_entries_end4 c π L hs
   have := entryOff_lt L hk le_rfl
   simp only [posE4]; (clear hk hs; omega)
-
 
 omit hbX hbX2 hpL in
 /-- **The first preimage is the search's boundary.** On the sorted index, the predicate "the
@@ -2689,7 +2618,6 @@ theorem lookup_pure4 (c : Digest) (π : Proof) (L : Log) (hs : 5 + (π.size + 7)
     have := List.findIdx?_eq_none_iff.mp hn L[k] (List.getElem_mem hk)
     have e : L[k].2 = t := packBytes_digest_inj (by rw [← hA', he])
     simp [e] at this
-
 
 /-- **One halving step** of the machine is `bsStep` on the predicate `ltT`. -/
 theorem bsBody4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {T : List Word}
@@ -2798,18 +2726,15 @@ theorem bsBody4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {T
     · exact hR3.n
     · exact hR3.q
 
-
 omit hbX hbX2 hpL in
 theorem wf_bsBody4 : WF (bsBody4 bX) := by
   simp +decide [bsBody4, ansLtIR, aposIR, ceil8Ps, cmpTWord, WF, Prim.dst, rQL, rKc, rT2, rPa,
     rAd, rKa, rG, rH, rF, rHf, rMd, rX, rLo, rLn, and_true, List.cons_append, List.nil_append]
 
-
 omit hbX hbX2 hpL in
 theorem lo_bsBody4 : Lo (bsBody4 bX) := by
   simp +decide [bsBody4, ansLtIR, aposIR, ceil8Ps, cmpTWord, Lo, Prim.dst, regs, rQL, rKc, rT2,
     rPa, rAd, rKa, rG, rH, rF, rHf, rMd, rX, rLo, rLn, and_true, List.cons_append, List.nil_append]
-
 
 /-- **The search loop**: `m` iterations run `bsRun` and leave the heap alone. -/
 theorem bsLoop4 (I : Array Word) {n : ℕ} {T : List Word} {X : ℕ → Word} (hn : n < 2 ^ 62) :
@@ -2832,7 +2757,6 @@ theorem bsLoop4 (I : Array Word) {n : ℕ} {T : List Word} {X : ℕ → Word} (h
       (fun a ha => by rw [hH' _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega)), hX a ha])
     simp only [iterL, bsRun]
     exact ⟨a, b, fun x hx => (c x hx).trans (hH' x hx)⟩
-
 
 /-- **The found flag**: `rFd = [lo < n ∧ ansW(X[lo]) = T]`; `rLo` is kept. -/
 theorem foundIR4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {T : List Word}
@@ -2914,7 +2838,6 @@ theorem foundIR4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {
   refine ⟨?_, by rw [q3 rLo (by decide), hR2.lo]⟩
   rw [f3, ← hR2.q, decide_ansW _ (ansW_length I x)]
 
-
 /-- **The lookup's semantics**: `rLo` is the lower bound `bsRun` of the target `T` (the words in
 `rQ0 … rQ3`) on `X[0..n)`, `rFd` says whether that slot exists and its answer is `T`; the heap
 is unchanged. -/
@@ -2990,7 +2913,6 @@ theorem lookIR4_sem (I : Array Word) (s : St) (hM : Inv s.M) {n : ℕ} {T : List
     simp +decide [foundIR4, aposIR, ceil8Ps, eqTWord, Lo, Prim.dst, regs, rKc, rAd, rX, rQL,
       rT2, rPa, rFd, rKa, rH, and_true, List.cons_append, List.nil_append]) x hx).trans (hH1 x hx)⟩
   rw [f1, hH1 _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega))]
-
 
 end Idx
 
