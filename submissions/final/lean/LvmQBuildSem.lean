@@ -264,16 +264,8 @@ theorem groupAux_blk (B : Block) (δ : List Seg) :
 theorem groupAux_row (r : Row) (δ : List Seg) :
     groupAux (.row r :: δ) =
       if decide (glueCap ≤ (groupAux δ).1.length) then
-        ((cutRun r (groupAux δ).1).1, glueB (cutRun r (groupAux δ).1).2 (groupAux δ).2)
+        ([r], glueB (groupAux δ).1 (groupAux δ).2)
       else (r :: (groupAux δ).1, (groupAux δ).2) := rfl
-
-/-- **The cap split keeps the rows in order.** -/
-theorem cutRun_append (r : Row) (l : List Row) : (cutRun r l).1 ++ (cutRun r l).2 = r :: l := by
-  cases l with
-  | nil => rfl
-  | cons h t =>
-    simp only [cutRun]
-    cases h.op.isHi <;> rfl
 
 theorem rank_glue_succ (r : Row) (rs : List Row) (τ : Ty) (t : Nat) :
     Block.rank ⟨[], r :: rs⟩ τ (t + 1) = r.w τ + Block.rank ⟨[], rs⟩ τ t := by
@@ -355,10 +347,8 @@ theorem groupAux_hold (c : Ctx) (M : Mem) : ∀ (p : Ptr) (δ : List Seg),
   | p, .row r :: δ => by
     rw [groupAux_row]
     split
-    · rw [blocksHold_glueB, ← and_assoc, ← segsHold_append c M, ← Ptr.adv_append, ← List.map_append,
-        cutRun_append]
-      simp only [SegsHold, List.map_cons]
-      rw [groupAux_hold c M _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
+    · simp only [SegsHold, List.map_cons, List.map_nil, and_true]
+      rw [groupAux_hold c M _ δ, blocksHold_glueB]
     · simp only [SegsHold, List.map_cons]
       rw [groupAux_hold c M _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
   | p, .blk B :: δ => by
@@ -373,10 +363,8 @@ theorem groupAux_assert (M : Mem) : ∀ (p : Ptr) (δ : List Seg),
   | p, .row r :: δ => by
     rw [groupAux_row]
     split
-    · rw [blocksAssert_glueB, ← and_assoc, ← segsAssert_append M, ← Ptr.adv_append, ← List.map_append,
-        cutRun_append]
-      simp only [SegsAssert, List.map_cons]
-      rw [groupAux_assert M _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
+    · simp only [SegsAssert, List.map_cons, List.map_nil, and_true]
+      rw [groupAux_assert M _ δ, blocksAssert_glueB]
     · simp only [SegsAssert, List.map_cons]
       rw [groupAux_assert M _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
   | p, .blk B :: δ => by
