@@ -5,16 +5,15 @@
   The abstract instance the proof system is stated over, and the relation it proves knowledge of.
 -/
 
-
 -- lvm (WP-2) changes: constraint and flush polynomials are Mathlib's `MvPolynomial (Fin w) K`
 -- (leanVM: CompPoly's `CMvPolynomial w K`, outside the allowlist; the two are isomorphic by
 -- `fromCMvPolynomial`, which preserves `eval` and `totalDegree`); `laneState`, `stateLanes`,
 -- `keccakSegment` restated from `LeanVM.Semantics.KeccakCells` (leanISA seam); `NoOracle`,
 -- `OneOracle` restated from `ToArkLib.Oracles` (ArkLib seam) as plain type families.
-import LvmDslProg
-import LvmFieldFacts
-import LvmProtoField
-import LvmCpMultilinear
+import PackedBundle0059
+import LvmKeccakRmfeLit
+import PackedBundle0041
+import LvmCpAmbientStacking
 import Mathlib.Algebra.MvPolynomial.Degrees
 
 /-!
@@ -72,28 +71,10 @@ def laneState (L : Fin 25 → K) : KeccakState := Vector.ofFn fun l ↦ (L l).la
 /-- The lanes of a state, as `K` words. -/
 def stateLanes (S : KeccakState) (l : Fin 25) : K := K.ofLane (Keccak.lane S l)
 
-theorem laneState_stateLanes (S : KeccakState) : laneState (stateLanes S) = S := by
-  apply Vector.ext
-  intro i hi
-  simp [laneState, stateLanes, Keccak.lane, Array.getD_eq_getD_getElem?]
-  rfl
-
-theorem stateLanes_laneState (L : Fin 25 → K) : stateLanes (laneState L) = L := by
-  funext l
-  simp [laneState, stateLanes, Keccak.lane, Array.getD_eq_getD_getElem?]
-  rfl
-
 /-- Segment `m` of Keccak-f[1600]: its rounds `12m` to `12m + 11` (the Keccak reduction's
 `KECCAK_DEPTH = 12`, `crates/verifier/src/layout.rs:83`). -/
 def keccakSegment (m : ℕ) (a : KeccakState) : KeccakState :=
   ((keccakRC.drop (12 * m)).take 12).foldl Keccak.round a
-
-/-- **Keccak-f[1600] is its two segments.** -/
-theorem keccakF_eq_segments (a : KeccakState) :
-    keccakF1600 a = keccakSegment 1 (keccakSegment 0 a) := by
-  unfold keccakF1600 keccakSegment
-  rw [← List.foldl_append]
-  rfl
 
 end
 end LeanVM.Semantics
@@ -105,9 +86,6 @@ open LeanVM.Parameters LeanVM.Semantics CompPoly CMlPolynomialEval
 section
 
 /-! ## Restated from `ToArkLib.Oracles` (lvm, WP-2) -/
-
-/-- No oracle. -/
-abbrev NoOracle : Fin 0 → Type := fun i ↦ i.elim0
 
 /-- One oracle, of type `M`. -/
 abbrev OneOracle (M : Type) : Fin 1 → Type := fun _ ↦ M
@@ -200,14 +178,6 @@ structure PublicLine (S : Shape) where
   sent : Bool
   /-- The column has a cell 1. -/
   pos : 0 < S.τ col.1
-
-/-- Bit `i` of a cell, the coefficient of `x ^ i`, as `0` or `1` in `E`. -/
-def cellBit (a : K) (i : ℕ) : E := if a.toBitVec.getLsbD i then 1 else 0
-
-/-- The table of bit `i` of every cell of a column: the `i`-th of the `64` Boolean tables a
-column of `K` packs (Annex A, §A.1: `q(u) = Σ_i Q_i(u)·x^i`). -/
-def bitTable {n : ℕ} (c : Column n) (i : Fin 64) : CMlPolynomialEval E n :=
-  Vector.ofFn fun u ↦ cellBit (c.values.get u) i
 
 /-- Where the Keccak reduction's committed column sits: a column of height `2 ^ (h + 6)`, `64`
 slots of `2^h` words, slot `l < 25` lane `l` of each step's input state and slot `25 + l` lane `l`
@@ -306,30 +276,6 @@ def coordCell (q : Column I.μ) {κ : ℕ} : Coord I.toShape κ → Fin (2 ^ κ)
 def executed (j : Fin I.ntab) : List (Fin (2 ^ I.τ j)) :=
   (List.finRange (2 ^ I.τ j)).filter fun x ↦ decide (x.val < I.rows j)
 
-/-- The first `m` of `N` indices, by filtering or by casting. -/
-theorem filter_finRange_lt : ∀ {N m : ℕ} (h : m ≤ N),
-    (List.finRange N).filter (fun x ↦ decide (x.val < m)) = (List.finRange m).map (Fin.castLE h)
-  | 0, 0, _ => rfl
-  | N + 1, m, h => by
-    rw [List.finRange_succ_last, List.filter_append, List.filter_map]
-    by_cases hm : m ≤ N
-    · have hl : ¬ (Fin.last N).val < m := by simp; omega
-      rw [List.filter_cons_of_neg (by simpa using hl), List.filter_nil, List.append_nil]
-      have ih := filter_finRange_lt hm
-      rw [show (fun x : Fin (N + 1) ↦ decide (x.val < m)) ∘ Fin.castSucc =
-        fun x : Fin N ↦ decide (x.val < m) from rfl, ih, List.map_map]
-      rfl
-    · have hmN : m = N + 1 := by omega
-      subst hmN
-      rw [List.filter_cons_of_pos (by simp), List.filter_eq_self.mpr (fun x _ ↦ by simp),
-        List.finRange_succ_last, List.map_append, List.map_map, List.map_cons, List.map_nil]
-      rfl
-
-/-- The executed rows of table `j` are its first `rows j` rows. -/
-theorem executed_eq (j : Fin I.ntab) :
-    I.executed j = (List.finRange (I.rows j)).map (Fin.castLE (I.rows_le j)) :=
-  filter_finRange_lt (I.rows_le j)
-
 /-- The tuples of one side flushed by the tables: every table, every flush of that side, every
 executed row. A padding row flushes nothing (§8.3, Proposition `prop:pad`). -/
 def flushTuples (q : Column I.μ) (s : Side) : List (Vector K 16) :=
@@ -372,10 +318,6 @@ def τmax : ℕ := Finset.univ.sup fun j : I.SumcheckTables ↦ I.τ j.1
 theorem τ_le_τmax (j : I.SumcheckTables) : I.τ j.1 ≤ I.τmax :=
   Finset.le_sup (f := fun j : I.SumcheckTables ↦ I.τ j.1) (Finset.mem_univ j)
 
-/-- The number of constraints of the sumcheck tables: the batching challenge of the table
-sumcheck takes one power per constraint, then three for the bus sides. -/
-def B : ℕ := ∑ j : I.SumcheckTables, (I.constraints j.1).length
-
 /-- The number of leaves of the push side of the bus: one per row of every pushing boundary
 block and of every push flush of every table. -/
 def pushLeaves : ℕ :=
@@ -408,9 +350,6 @@ abbrev busClaims : ℕ := I.boundaryColumns.length
 /-- The claims pooled after the table sumcheck: the bus phase's and one per column of each
 sumcheck table. -/
 abbrev tableClaims : ℕ := I.busClaims + I.tableColumns
-
-/-- The claims pooled after the public-input phase: one more per public line. -/
-abbrev pubClaims : ℕ := I.tableClaims + I.nLines
 
 end M3Instance
 
@@ -466,23 +405,8 @@ def M3Holds (I : M3Instance) (input : I.Stmt) (q : Column I.μ) : Prop :=
 -- not computably).
 deriving noncomputable instance Decidable for M3Holds
 
-/-- The relation completeness starts from: `M3Holds`, and every padding row holds its public row.
-Knowledge soundness extracts `M3Holds` only, since a padding row is free (Proposition
-`prop:pad`). -/
-def M3Honest (I : M3Instance) (input : I.Stmt) (q : Column I.μ) : Prop :=
-  M3Holds I input q ∧ I.PaddingHonest q
-
 /-- The one oracle of the protocol from the commit phase on: the stack. -/
 abbrev TheOracle (I : M3Instance) : Fin 1 → Type := OneOracle (Column I.μ)
-
-/-- `M3Holds` as ArkLib states relations: the statement is the public input with no oracle, the
-witness is the stack. -/
-def M3Rel (I : M3Instance) : Set ((I.Stmt × (∀ i, NoOracle i)) × Column I.μ) :=
-  {p | M3Holds I p.1.1 p.2}
-
-/-- `M3Honest` as ArkLib states relations: the relation completeness starts from. -/
-def M3HonestRel (I : M3Instance) : Set ((I.Stmt × (∀ i, NoOracle i)) × Column I.μ) :=
-  {p | M3Honest I p.1.1 p.2}
 
 end
 end LeanVM.Protocol

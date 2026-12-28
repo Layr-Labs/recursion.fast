@@ -174,9 +174,6 @@ theorem keccakDigest_one (msg : List UInt8) (h : msg.length < rate) :
       outDigest (absorb (Vector.replicate 25 0) (pad msg) ((pad msg).length / rate)) := rfl
   rw [e, hst]
 
-theorem toList_getD (d : Digest) (q : ℕ) : d.toList.getD q 0 = d.toArray.getD q 0 := by
-  simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?]
-
 theorem byteOf_dLane (d : Digest) (j : ℕ) {k : ℕ} (hk : k < 8) :
     byteOf (dLane d j) k = d.toArray.getD (8 * j + k) 0 :=
   byteOf_blockLane _ _ hk
