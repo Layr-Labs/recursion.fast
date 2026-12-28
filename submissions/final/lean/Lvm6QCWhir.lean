@@ -110,7 +110,7 @@ answers), `λ` (its answer `kq + 1`), the values (`valsG` on the opened rows). -
 def tailGen {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell))
     (valsG : List C2 → List Cell → List (List (Option ℕ)) → Cell → BM (List C2))
     (lev : Level) (wdI lvN a : ℕ) (gate : Cell) : BM TailOutC :=
-  let a2 := a + 2 * nh + 4 * 2 ^ lvN
+  let a2 := a + 2 * nh + 9 + 4 * 2 ^ lvN
   let aq := a2 + 9 + 10 + 9 * ko + 2 * 1
   let hi := (List.range nh).map fun j ↦ ld2 (a + 2 * j)
   posG (fun j ↦ ansAt aq j) gate >>= fun ps ↦
@@ -120,11 +120,11 @@ def tailGen {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell �
 
 theorem layTail_eq (nh ko kq t : ℕ) (lev : Level) (wdI ht wd lvN gO gQ a : ℕ) :
     layTail nh ko kq t lev wdI ht wd lvN gO gQ a =
-      bl (layItems [.E nh] a) ++ ([.c ht wd] ++ ([.b (.d (a + 2 * nh + 4 * 2 ^ lvN) 0)] ++
-        (bl (layItems [.G gO, .D ko] (a + 2 * nh + 4 * 2 ^ lvN + 9)) ++
-        (bl (layItems [.E 1] (a + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko)) ++
-        (bl (layItems [.G gQ, .D (kq + 1)] (a + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1)) ++
-        ([.o (openRows lev wdI (tailOpenAt nh ko kq lvN a - 4) t)] ++ [])))))) := by
+      bl (layItems [.E nh] a) ++ ([.b (.d (a + 2 * nh) 0)] ++ ([.c ht wd] ++ ([.b (.d (a + 2 * nh + 9 + 4 * 2 ^ lvN) 0)] ++
+        (bl (layItems [.G gO, .D ko] (a + 2 * nh + 9 + 4 * 2 ^ lvN + 9)) ++
+        (bl (layItems [.E 1] (a + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko)) ++
+        (bl (layItems [.G gQ, .D (kq + 1)] (a + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1)) ++
+        ([.o (openRows lev wdI (tailOpenAt nh ko kq lvN a - 4) t)] ++ []))))))) := by
   simp only [layTail, List.append_assoc, List.append_nil, List.cons_append]
   rw [show [Lvm6.V.Item.G gO, Lvm6.V.Item.D ko, Lvm6.V.Item.E 1, Lvm6.V.Item.G gQ, Lvm6.V.Item.D (kq + 1)] =
     [Lvm6.V.Item.G gO, Lvm6.V.Item.D ko] ++ ([Lvm6.V.Item.E 1] ++ [Lvm6.V.Item.G gQ, Lvm6.V.Item.D (kq + 1)]) from rfl,
@@ -138,23 +138,24 @@ theorem runsO_tailP (M : Mem) (vals : List E2 → (Fin L.t → Fin n) → List (
     {ht wd i gO gQ : ℕ} (hgO : gO ≤ 64) (hgQ : gQ ≤ 64) (lev : Level) (wdI lvN a : ℕ)
     (ps : List Cell) (cs : List C2)
     (hps : posOf M ps = List.ofFn fun k ↦ (L.pos (fun j ↦ ev2 M
-      (ansAt (a + 2 * L.nh + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) j)) k : ℕ))
+      (ansAt (a + 2 * L.nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) j)) k : ℕ))
     (hcs : ∀ p : Fin L.t → Fin n, posOf M ps = List.ofFn (fun k ↦ (p k : ℕ)) →
       cs.map (ev2 M) = List.ofFn (vals (((List.range L.nh).map fun j ↦ ld2 (a + 2 * j)).map (ev2 M)) p
         (rowsOf M (openRows lev wdI (tailOpenAt L.nh L.ko L.kq lvN a - 4) L.t)))) :
     RunsO M (layTail L.nh L.ko L.kq L.t lev wdI ht wd lvN gO gQ a)
       (Whir.tailP L Whir.chalE2 ht wd i gO gQ vals)
       (TailRep M ⟨(List.range L.nh).map fun j ↦ ld2 (a + 2 * j),
-        List.ofFn (fun j : Fin (L.ko + 1) ↦ ansAt (a + 2 * L.nh + 4 * 2 ^ lvN + 9) j),
-        ld2 (a + 2 * L.nh + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko), ps,
-        ansAt (a + 2 * L.nh + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) (L.kq + 1), cs⟩) := by
+        List.ofFn (fun j : Fin (L.ko + 1) ↦ ansAt (a + 2 * L.nh + 9 + 4 * 2 ^ lvN + 9) j),
+        ld2 (a + 2 * L.nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko), ps,
+        ansAt (a + 2 * L.nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) (L.kq + 1), cs⟩) := by
   rw [layTail_eq]
-  refine runsO_bind (runsO_readFs M L.nh a) fun hi hhi ↦ runsO_bind (runsO_commit M ht wd)
+  refine runsO_bind (runsO_readFs M L.nh a) fun hi hhi ↦ runsO_bind (runsO_sep M _)
+    fun _ _ ↦ runsO_bind (runsO_commit M ht wd)
     fun _ _ ↦ runsO_bind (runsO_sep M _) fun _ _ ↦ runsO_bind (runsO_ground M hgO L.ko _)
     fun zv hzv ↦ runsO_bind (runsO_readF M _) fun y hy ↦ runsO_bind (runsO_ground M hgQ (L.kq + 1) _)
     fun qv hqv ↦ runsO_bind (runsO_query M i _ _) fun rows hrows ↦ runsO_pure ?_
   have hq : (fun j : Fin (L.kq + 1) ↦ ev2 M
-      (ansAt (a + 2 * L.nh + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) j)) =
+      (ansAt (a + 2 * L.nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * L.ko + 2 * 1) j)) =
       fun k : Fin (L.kq + 1) ↦ qv.getD k 0 := by
     funext j
     exact (ground_ans hqv (j := j) (by omega)).symm
