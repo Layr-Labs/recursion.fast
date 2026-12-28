@@ -22,3 +22,5 @@ verifier.workspace = true
 tracing.workspace = true
 
 [features]
+p17 = ["fs6/p17", "keccak_gkr/p17", "r3core/p17"]
+every = ["fs6/every", "keccak_gkr/every", "r3core/every"]

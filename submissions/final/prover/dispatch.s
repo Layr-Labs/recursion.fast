@@ -19,7 +19,7 @@
 	.text
 	.globl	main
 	.type	main,@function
-	.p2align	4
+	.p2align	6
 main:
 	pushq	%rbx
 	pushq	%r12
@@ -302,3 +302,34 @@ main:
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
+
+	.pushsection .rodata
+.Llvm6_m4_name:
+	.asciz "LVM6_MERKLE_4PKT"
+.Llvm6_m4_value:
+	.asciz "1"
+	.popsection
+	.pushsection .text
+	.p2align 4
+	.type .Llvm6_m4_init,@function
+.Llvm6_m4_init:
+	endbr64
+	subq $8, %rsp
+	leaq .Llvm6_m4_name(%rip), %rdi
+	leaq .Llvm6_m4_value(%rip), %rsi
+	movl $1, %edx
+	call setenv
+	testl %eax, %eax
+	jne .Llvm6_m4_failed
+	addq $8, %rsp
+	ret
+.Llvm6_m4_failed:
+	movl $125, %edi
+	call _exit
+	ud2
+	.size .Llvm6_m4_init, .-.Llvm6_m4_init
+	.popsection
+	.pushsection .init_array.00101,"aw",@init_array
+	.p2align 3
+	.quad .Llvm6_m4_init
+	.popsection

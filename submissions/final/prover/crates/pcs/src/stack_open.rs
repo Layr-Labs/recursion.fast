@@ -357,11 +357,11 @@ mod tests {
                         .map(|i| v(i % stride * lane_block + i / stride))
                         .collect()
                 };
-                let mut reference = Dense {
-                    f: transpose(&|i| stack.get(i).map_or(F128::ZERO, |&word| F128::from(word))),
-                    w: transpose(&|i| dense[i]),
+                let mut reference = Dense::new(
+                    transpose(&|i| stack.get(i).map_or(F128::ZERO, |&word| F128::from(word))),
+                    transpose(&|i| dense[i]),
                     stride,
-                };
+                );
                 for round in 0..LANE_ROUNDS {
                     let ch = FoldChallenges {
                         alpha: rng.ext(),
