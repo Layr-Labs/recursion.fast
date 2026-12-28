@@ -1,7 +1,460 @@
+import LvmSchedule
+import RecursionFast.Library.Fast
+import Mathlib.Data.List.GetD
+import Mathlib.Tactic.Ring
+import PackedBundle0043
+
+section BroadPackedBundle0062
+section ScopeLvmDriver
+
+/-!
+# `V_S`'s parse and query driver (BLUEPRINT §2.1, §2.2, §5 steps 1–2; §11 A1, A3)
+
+**Parse** (`parseOk`, before any query). The `S` proof is
+
+```
+'S' pad[7] | b u64 | vk[32] | c_L[32] | s[32] | n u64 | h[32] | σ_leaf (idx u64 ‖ 133×32 ‖ 16×32)
+| body: the prover messages in schedule order
+```
+(header 5,984 B, `headerBytes`). `V_S` rejects unless `|π| = piSize`, `π[0] = 'S'` and the pad is
+zero (bytes 0–7 are in no query, so `reassemble` needs them constant), `b ∈ {0, 1}` (A3), the
+copy of `vk` is the argument, `1 ≤ n ≤ 2^20` (A1) and `n ≤ 2^logN` (the chain table's height:
+the same bound at `P20`, the test set's smaller table at `P8`), and
+
+* `b = 0`: `c_L` and `σ_leaf` are zero bytes and `c = leafStmt h n`;
+* `b = 1`: `c = nodeStmt c_L (leafStmt h n)` and `SigOk vk (traceDigest []) σ_leaf`.
+
+The hashes are the Library's fast twins (`Library/Fast.lean`: `leafStmtF`, `nodeStmtF`,
+`SigOkF`, `traceDigestF`, each proved equal to the contract's function).
+
+**Drive** (`drive`). `q₀ = "lvm/1\0\0"`; the seed `a₀ ‖ header[8..]`; then the schedule
+(`LvmSchedule.schedule`): a `read`/`cap` item moves the body cursor, a `sample` asks `st ‖
+pending` (the pending bytes are the body bytes since the last FS query: one slice of π), a
+`positions` item asks `⌈t/8⌉` such queries (8 positions of `height` bits per answer, low
+first), an `opening` item asks per position the leaf query (the row) and the node queries
+`left ‖ right` (the current node is the left child iff the position's bit at that level is 0),
+then compares the top with the cap node `pos >> path` (a comparison, not a query). A cap mismatch
+rejects at once. A level whose leaf row exceeds the contract's `queryCap` is rejected (WP-11b, A15). Opened rows and siblings are never absorbed by an FS query (the next one starts
+after them). On every accepting path the driver asks exactly `qS p` queries
+(`LvmSchedule.qS`; the compiled test checks it).
+
+**The stream** (`streamOf`). The driver records its trace and hands the decision `F` the bytes
+`Σ = tagTrace ‖ traceBytes tr` (`Library/Fast.lean`'s `traceBytesB`, equal to
+`tagTrace :: traceBytes tr`): BLUEPRINT §2.2's stream, a whole number of lanes. `F` reads every
+message, challenge, position and row out of `Σ` at the offsets the schedule fixes (`LvmDecide*`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm
+
+open RecursionFast
+
+/-! ## Bytes -/
+
+/-- The number with the 8 little-endian bytes of `b` at `o` (`get!`: a byte beyond the end reads
+as 0; the callers check sizes first). -/
+def u64At (b : ByteArray) (o : Nat) : Nat :=
+  let g (i : Nat) : UInt64 := (b.get! (o + i)).toUInt64 <<< (8 * i).toUInt64
+  (g 0 ||| g 1 ||| g 2 ||| g 3 ||| g 4 ||| g 5 ||| g 6 ||| g 7).toNat
+
+/-- The 32 bytes of `b` at `o` as a digest (`get!`, as `u64At`). -/
+def digestAt (b : ByteArray) (o : Nat) : Digest := Vector.ofFn fun i => b.get! (o + i.val)
+
+/-- A digest's bytes as a byte array. -/
+def digestBytes (d : Digest) : ByteArray := ⟨d.toArray⟩
+
+/-- The all-zero digest. -/
+def zeroDigest : Digest := Vector.replicate 32 0
+
+/-! ## The driver -/
+
+/-- The challenge bits of an answer: lanes 0–2 as one 192-bit number, lane 0 lowest. -/
+def answerBits (a : Digest) : Nat :=
+  let b := digestBytes a
+  u64At b 0 + 2 ^ 64 * u64At b 8 + 2 ^ 128 * u64At b 16
+
+end Lvm
+
+end ScopeLvmDriver
+
+section ScopeLvmReassemble
+-- New for lvm (WP-11b-QL); the pattern is FR's A.5 `reassemble`
+-- (rf-k/submissions/flock-recursive/lean/FRFormat.lean@8bff272b: a walk over the item sequence that
+-- puts every absorbed message, opened row and sibling half back into the proof), re-cut for lvm's
+-- driver: no fields, the body is the concatenation of the entries' contributions in trace order.
+
+/-!
+# The trace plan, `reassemble`, and what Q_link asserts (BLUEPRINT §2.2, §4.6)
+
+The driver (`LvmDriver.drive`) asks a fixed sequence of queries. **The plan** (`plan p`) describes
+the trace entry by entry, statically (no trace, no oracle): its class, its query length, and what
+links it to earlier entries. It is computed by a walk over the schedule (`planItem`) that mirrors
+`driveItems` item for item:
+
+* `q0`: the 7 bytes `"lvm/1\0\0"`;
+* `fs st`: a Fiat–Shamir query (the seed too): it starts with the answer of entry `st` (the
+  current state; the seed's is `q₀`'s answer `a₀`), the rest is the message;
+* `leaf`: an opened row;
+* `node pe h j lvl cap`: the node query at level `lvl` of position `j` of an oracle whose positions
+  come from the answers of entries `pe, pe + 1, …` (`h` bits each, 8 per answer, low first:
+  `posVal`); the current node is its left half iff bit `lvl` of the position is `0`; on the last
+  level `cap = some (ce, co, path)`: the answer must be the cap node `pos >> path`, the 32 bytes
+  at `co + 32 · (pos >> path)` of entry `ce`'s query (the FS query that absorbed the cap).
+
+`planItems` also accumulates a static flag `ok` (`PlanOk`): every opening finds its cap, follows
+its own positions with nothing pending, has a path and a cap large enough for `pos >> path`, and
+a leaf row within `queryCap`; the schedule ends with nothing pending. `decide` checks it per
+parameter set.
+
+* **`Good tr i e`**: entry `i` of `tr` has the plan's length and link (what Q_link asserts on the
+  stream; `LinkOk p tr`: every entry is `Good`, and `tr` has the plan's length).
+* **`contrib tr i e`**: the proof bytes entry `i` carries: an FS query its message (`q[32..]`), a
+  leaf query the row, a node query the sibling (the right half iff the left half is the previous
+  answer: the *compare rule*, equal to the position bit's choice on every `Good` entry).
+* **`reassemble p tr`** = `'S' ‖ 0^7 ‖` the contributions in trace order (BLUEPRINT §2.2). The seed's
+  contribution is the header from byte 8, so π's first 8 bytes are the only ones in no query
+  (`parseOk` fixes them: `'S'`, zero padding).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.Replay
+
+open RecursionFast Lvm
+
+/-! ## Bytes and entries -/
+
+/-- The bytes of a byte array, as a list. -/
+def bl (b : ByteArray) : List UInt8 := b.data.toList
+
+/-- The empty entry (past the end of a trace). -/
+def dflt : ByteArray × Digest := (ByteArray.empty, zeroDigest)
+
+/-- Entry `i`'s query. -/
+def qOf (tr : Trace) (i : Nat) : ByteArray := (tr.getD i dflt).1
+
+/-- Entry `i`'s answer. -/
+def aOf (tr : Trace) (i : Nat) : Digest := (tr.getD i dflt).2
+
+/-! ## The plan -/
+
+/-- What an entry is and what links it to earlier entries. -/
+inductive EK where
+  /-- The first query. -/
+  | q0
+  /-- A Fiat–Shamir query (or the seed) starting with entry `st`'s answer. -/
+  | fs (st : Nat)
+  /-- An opened row. -/
+  | leaf
+  /-- A node query (level `lvl`, position `j`, positions from entry `pe` on, `h` bits); on the last
+  level the cap: entry, byte offset of the cap in its query, path length. -/
+  | node (pe h j lvl : Nat) (cap : Option (Nat × Nat × Nat))
+  deriving DecidableEq, Repr, Inhabited
+
+/-- A planned entry: what it is, its query length. -/
+structure PE where
+  /-- What the entry is. -/
+  k : EK
+  /-- Its query's length in bytes. -/
+  len : Nat
+  deriving DecidableEq, Repr, Inhabited
+
+end Lvm.Replay
+
+end ScopeLvmReassemble
+
+section ScopeLvmReplayBase
+-- New for lvm (WP-11b-QL). Byte-list helpers follow FR's `FRNodeReadCore` (`toList_extract`,
+-- `traceBytes_cons'`; rf-k/submissions/flock-recursive/lean@8bff272b); the plan lemmas are new.
+
+/-!
+# Replay, part 1: bytes, the body, the plan walk
+
+Proof-help lemmas for `LvmReplay`: byte arrays as lists (`bl`), the body as consecutive
+contributions (`bodyFrom_cons`), and the walk's bookkeeping (`planItems_i`, `ok` monotone, the
+plan as the walk's entries at their indices: `Al`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.Replay
+
+open RecursionFast Lvm
+
+/-! ## Byte arrays as lists -/
+
+theorem ba_ext {a b : ByteArray} (h : bl a = bl b) : a = b :=
+  ByteArray.ext (Array.ext' h)
+
+theorem bl_append (a b : ByteArray) : bl (a ++ b) = bl a ++ bl b := by
+  simp [bl, ByteArray.data_append]
+
+theorem bl_extract (b : ByteArray) (i j : Nat) : bl (b.extract i j) = ((bl b).drop i).take (j - i) := by
+  rw [bl, ByteArray.data_extract, Array.toList_extract, List.extract]; rfl
+
+theorem bl_digestBytes (d : Digest) : bl (digestBytes d) = d.toList := by
+  simp [bl, digestBytes, Vector.toList]
+
+theorem size_bl (b : ByteArray) : b.size = (bl b).length := by
+  rw [bl, Array.length_toList]; rfl
+
+theorem get!_bl (b : ByteArray) (i : Nat) : b.get! i = (bl b).getD i 0 := by
+  rw [ByteArray.get!, getElem!_def, List.getD_eq_getElem?_getD, bl, Array.getElem?_toList]
+  rfl
+
+theorem bl_mk (l : List UInt8) : bl ⟨l.toArray⟩ = l := rfl
+
+end Lvm.Replay
+
+end ScopeLvmReplayBase
+
+section ScopeLvm6QPlan
+-- New for lvm6 (WP CA). Re-targets season 1's trace plan (`LvmReassemble`: `plan`, `Good`, `contrib`,
+-- `reassemble`) to FORMAT6 v2.2 §3–§6: the `q₀` of lvm6, the seed `a₀ ‖ c ‖ HDR`, binds, grinds on the
+-- ground draws, positions `⌊128/ht⌋` per draw from `N = c₀ + 2^64·c₁`, caps absorbed and never hashed.
+
+/-!
+# The lvm6 trace plan (CA-1)
+
+`V_S` (FORMAT6 §6) asks a fixed sequence of oracle queries. **The plan** describes that sequence
+entry by entry, with no trace and no oracle: the entry's class (FORMAT6 §3), its query length, and
+what links it to earlier entries. It is computed by a walk (`walk`) over the schedule's items
+(`It`, FORMAT6 §S's `Item`) and the level geometry (`Lv`, FORMAT6 §5).
+
+* `q0`: the 7 bytes `"lvm6/1", 0`;
+* `seed`: `a₀ ‖ c ‖ HDR` (`vk` is a field of `HDR`, checked by `V_S`'s parse: `ChildHdr6`);
+* `fs st g`: a chain query `st ‖ buf` (§4), `st` the answer of entry `st`; `g ≥ 1` on a ground draw
+  (`PowOK6`: its PoW lane, bytes 16–23 of the answer, is `< 2^(64-g)`; checked by the decision `F`),
+  `g = 0` on a further draw or a bind `B`;
+* `leaf`: an opened leaf;
+* `node pd sh h lvl cap`: a node query `left ‖ right` at height `lvl` of the position
+  `(N(a_pd) >> sh) mod 2^h` (§5: `N` the draw's 128-bit value); the current node is the left half iff
+  bit `lvl` of the position is `0`; on the last height `cap = some (ce, co, path)`: the answer is the
+  cap node `pos >> path`, the 32 bytes at `co + 32·(pos >> path)` of entry `ce`'s query (the chain
+  query that absorbed the cap).
+
+**`Good6 c tr i e`** is what `Q_link` asserts of entry `i` (CA-1); **`LinkOk6`** says every entry
+is good and the trace has the plan's length. **`reassemble6`** is the proof the trace carries:
+the seed's `HDR`, then every message, leaf and sibling in trace order. **`drive6`** is the
+plan-driven query program: it builds every query from `π` and the earlier answers, checks every
+cap, and at the end returns the decision `F tr` if `π` is used up (`Lvm6QDrive`:
+`replay6`, a linked trace replays it).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.Q
+
+open RecursionFast Lvm Lvm.Replay
+
+/-! ## Bytes of an answer (FORMAT6 §1, §4, §5) -/
+
+/-- `q₀`: `"lvm6/1"`, 0 (FORMAT6 §3). -/
+def q06 : List UInt8 := [0x6C, 0x76, 0x6D, 0x36, 0x2F, 0x31, 0x00]
+
+/-- The draw value `N = c₀ + 2^64·c₁` of an answer (lanes 0–1; FORMAT6 §5 positions). -/
+def drawN (a : Digest) : ℕ := u64At (digestBytes a) 0 + 2 ^ 64 * u64At (digestBytes a) 8
+
+/-- The PoW lane of an answer (lane 2, FORMAT6 §4). -/
+def powLane (a : Digest) : ℕ := u64At (digestBytes a) 16
+
+/-- The positions per draw at `h` bits (FORMAT6 §5: `⌊128/h⌋`). -/
+def ppa (h : ℕ) : ℕ := 128 / h
+
+/-! ## The schedule's items and the level geometry -/
+
+/-- FORMAT6 §S's `Item` (CA's copy; WP-S's `Lvm6.Item` maps onto it constructor for constructor).
+`E k`: `k` scalars (16 B); `K k`: `k` words (8 B); `cap i`: level `i`'s cap; `G g`: a nonce (8 B)
+then one draw at grind `g`; `D k`: `k` further draws; `B`: a bind (one draw, value ignored; FORMAT6
+v2.2 §4); `open i`: level `i`'s openings. -/
+inductive It where
+  | E (k : ℕ)
+  | K (k : ℕ)
+  | cap (i : ℕ)
+  | G (g : ℕ)
+  | D (k : ℕ)
+  | B
+  | «open» (i : ℕ)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- A Merkle level (FORMAT6 §5): `2^ht` positions, a cap of `2^lv` nodes, leaves of `leaf` bytes,
+`t` openings; its positions are the `⌈t/⌊128/ht⌋⌉` draws that end `gap` draws before the opening
+(`gap = 1` at levels 0–3, where `λ` is drawn in between; `0` at level 4). -/
+structure Lv where
+  ht : ℕ
+  lv : ℕ
+  leaf : ℕ
+  t : ℕ
+  gap : ℕ
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The number of position draws of a level. -/
+def Lv.d (L : Lv) : ℕ := (L.t + ppa L.ht - 1) / ppa L.ht
+
+/-- The path length (node queries per opening). -/
+def Lv.path (L : Lv) : ℕ := L.ht - L.lv
+
+/-! ## The plan -/
+
+/-- What an entry is and what links it to earlier entries. -/
+inductive EK6 where
+  | q0
+  | seed
+  | fs (st g : ℕ)
+  | leaf
+  | node (pd sh h lvl : ℕ) (cap : Option (ℕ × ℕ × ℕ))
+  deriving DecidableEq, Repr, Inhabited
+
+/-- A planned entry: what it is, its query's length in bytes. -/
+structure PE6 where
+  k : EK6
+  len : ℕ
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The walk's state. -/
+structure WS6 where
+  /-- The next entry. -/
+  i : ℕ
+  /-- Bytes read since the last draw. -/
+  pend : ℕ
+  /-- The entry whose answer is the chain state. -/
+  st : ℕ
+  /-- Caps read, not yet absorbed: level, offset in the pending bytes, bytes. -/
+  pcaps : List (ℕ × ℕ × ℕ)
+  /-- Caps absorbed: level, entry, offset in its query, bytes. -/
+  caps : List (ℕ × ℕ × ℕ × ℕ)
+  /-- The draws of the current group so far (its ground draw `G` and the further draws after it; 0 after a
+  bind or an opening): the positions of an opening are exactly the last group's first `d` draws. -/
+  run : ℕ
+  /-- Every static condition so far. -/
+  ok : Bool
+  deriving Repr
+
+/-- A draw at entry `i` absorbs the pending caps. -/
+def WS6.settle (w : WS6) : WS6 :=
+  { w with caps := w.pcaps.map (fun c => (c.1, w.i, 32 + c.2.1, c.2.2)) ++ w.caps, pcaps := [] }
+
+/-- The entries of the openings of level `L`: positions from entry `pd0` on, cap `(ce, co)`. -/
+def openPlan6 (L : Lv) (pd0 ce co : ℕ) : List PE6 :=
+  (List.range L.t).flatMap fun j => ⟨.leaf, L.leaf⟩ :: (List.range L.path).map fun lvl =>
+    ⟨.node (pd0 + j / ppa L.ht) (j % ppa L.ht * L.ht) L.ht lvl
+      (if lvl + 1 = L.path then some (ce, co, L.path) else none), 64⟩
+
+/-- **One item of the walk**: its entries and the next state. -/
+def walkIt (lv : ℕ → Lv) (w : WS6) : It → List PE6 × WS6
+  | .E k => ([], { w with pend := w.pend + 16 * k })
+  | .K k => ([], { w with pend := w.pend + 8 * k })
+  | .cap i => ([], { w with pcaps := (i, w.pend, 32 * 2 ^ (lv i).lv) :: w.pcaps,
+                             pend := w.pend + 32 * 2 ^ (lv i).lv })
+  | .G g => ([⟨.fs w.st g, 40 + w.pend⟩],
+      { w.settle with i := w.i + 1, pend := 0, st := w.i, run := 1,
+                      ok := w.ok && decide (1 ≤ g) && decide (g ≤ 23) })
+  | .B => ([⟨.fs w.st 0, 32 + w.pend⟩],
+      { w.settle with i := w.i + 1, pend := 0, st := w.i, run := 0 })
+  | .D k => ((List.range k).map (fun m => ⟨.fs (if m = 0 then w.st else w.i + m - 1) 0, 32⟩),
+      { w with i := w.i + k, st := if k = 0 then w.st else w.i + k - 1, run := w.run + k,
+               ok := w.ok && w.pend == 0 && w.pcaps.isEmpty && decide (1 ≤ w.run) })
+  | .open i =>
+    let L := lv i
+    match w.caps.find? (·.1 == i) with
+    | none => ([], { w with ok := false })
+    | some (_, ce, co, nb) =>
+      (openPlan6 L (w.i - 1 - L.gap - (L.d - 1)) ce co,
+        { w with i := w.i + L.t * (1 + L.path), run := 0,
+                 ok := w.ok && w.pend == 0 && w.pcaps.isEmpty && decide (1 ≤ L.d) &&
+                   decide (L.d + L.gap = w.run) && decide (1 ≤ L.path) &&
+                   decide (L.lv ≤ L.ht) && decide (1 ≤ L.ht) && decide (L.ht ≤ 128) &&
+                   decide (nb = 32 * 2 ^ L.lv) })
+
+/-- The walk over a list of items. -/
+def walk (lv : ℕ → Lv) : WS6 → List It → List PE6 × WS6
+  | w, [] => ([], w)
+  | w, it :: its =>
+    let a := walkIt lv w it
+    let b := walk lv a.2 its
+    (a.1 ++ b.1, b.2)
+
+/-- The walk's start: entry 2 (after `q₀` and the seed), state = the seed's answer. -/
+def w06 : WS6 := ⟨2, 0, 1, [], [], 0, true⟩
+
+/-! ## What `Q_link` asserts, what an entry carries -/
+
+/-- The position of a node entry: `(N(a_pd) >> sh) mod 2^h`. -/
+def posOf (tr : Trace) (pd sh h : ℕ) : ℕ := (drawN (aOf tr pd) >>> sh) % 2 ^ h
+
+/-- **The proof bytes entry `i` carries**: the seed its `HDR`, a chain query its message, a leaf
+its bytes, a node query its sibling (the compare rule: the right half if the left half is the
+previous answer, else the left half). -/
+def contrib6 (tr : Trace) (i : ℕ) (e : PE6) : List UInt8 :=
+  match e.k with
+  | .q0 => []
+  | .seed => (bl (qOf tr i)).drop 64
+  | .fs _ _ => (bl (qOf tr i)).drop 32
+  | .leaf => bl (qOf tr i)
+  | .node .. =>
+    if (bl (qOf tr i)).take 32 = (Multiproof.TruncatedMerkle.trimDigest (aOf tr (i - 1))).toList then (bl (qOf tr i)).drop 32
+    else (bl (qOf tr i)).take 32
+
+/-- The contributions of the first `k` entries of `P`. -/
+def bodyTo (tr : Trace) (P : List PE6) (k : ℕ) : List UInt8 :=
+  (List.range k).flatMap fun i => contrib6 tr i (P.getD i default)
+
+/-- **`reassemble6 P tr`**: the proof the trace carries, `HDR ‖ BODY` (FORMAT6 §2). -/
+def reassemble6 (P : List PE6) (tr : Trace) : ByteArray := ⟨(bodyTo tr P P.length).toArray⟩
+
+end Lvm6.Q
+
+end ScopeLvm6QPlan
+
+section ScopeLvm6QDrive
+-- New for lvm6 (WP CA). The replay argument of season 1's `LvmReplay.drive_replayP`, re-done for the
+-- plan-driven program `drive6` (no schedule walk inside the program: the plan is data).
+
+/-!
+# A linked trace replays the plan-driven program (CA-1)
+
+**`replay6`**: if every link of the plan points backwards (`refsOK`, decided per `Shape`) and the
+trace meets its plan (`LinkOk6`, what `Q_link` asserts), then `drive6` on the proof the trace
+carries (`reassemble6`) asks exactly the trace's queries, in order, and returns `F tr`:
+`runSeq tr (drive6 P c (reassemble6 P tr) F) = some (F tr)`.
+
+The proof walks the plan with the cursor at the length of the contributions so far (`bodyTo`); at
+each entry the query `mkQ` builds is the trace's (`mkQ_eq`), and the cap check after it
+holds (`postOK_eq`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.Q
+
+open RecursionFast Lvm Lvm.Replay
+
+/-! ## Byte facts -/
+
+theorem bl_size (b : ByteArray) : (bl b).length = b.size := (size_bl b).symm
+
+theorem ba_of_bl {a b : ByteArray} (h : bl a = bl b) : a = b := ba_ext h
+
+/-- The bytes `[a, a + n)` of `π`, inside the body read at `a` (season 1's `bl_extract_body`). -/
+theorem bl_extract_body {π : ByteArray} {a : ℕ} {c rest : List UInt8} (h : (bl π).drop a = c ++ rest)
+    {n : ℕ} (hn : c.length = n) : bl (π.extract a (a + n)) = c := by
+  rw [bl_extract, h, Nat.add_sub_cancel_left, List.take_left' hn]
+
+section
+variable {P : List PE6} {c : Digest} {tr : Trace}
+
+end
+
+end Lvm6.Q
+
+end ScopeLvm6QDrive
+end BroadPackedBundle0062
+
+section BroadLvmXLayout
 -- New for lvm (WP-13a): the extractor's static layout, read off `V_S`'s schedule (`LvmSchedule`,
 -- `LvmDriver`). FR's counterpart is `FRXChainFlock`'s `fsMsgs` (adapted: lvm's FS queries are
 -- `st ‖ pending` with no tag, `LvmDriver.fsQuery`).
-import LvmDriver
 
 -- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmXOutSegOff`, outside its import closure.)
 
@@ -29,189 +482,9 @@ namespace Lvm.X
 
 open RecursionFast Lvm
 
-/-- The extractor's parameter set. -/
-abbrev pX : Params := P20
-
-/-! ## The Fiat–Shamir chain -/
-
-/-- The FS messages `(π offset, length)` of the items, from the body offset `off` with the pending
-bytes starting at `pend`, exactly as `LvmDriver.driveItems` moves them: a read or a cap advances `off`
-(the cap's bytes stay pending), an FS query absorbs `π[pend, off)`, a positions item is `nPosQ` queries
-(the first absorbs what is pending, the rest the state alone), and an opening skips its
-`t · (row + 32 · path)` bytes, which no query absorbs (`pend := off`). -/
-def fsPre (p : Params) : List Item → ℕ → ℕ → List (ℕ × ℕ)
-  | [], _, _ => []
-  | .read m :: r, off, pend => fsPre p r (off + eBytes * m) pend
-  | .readW m w :: r, off, pend => fsPre p r (off + w * m) pend
-  | .cap c _ :: r, off, pend => fsPre p r (off + nodeBytes * 2 ^ c) pend
-  | .sample :: r, off, pend => (pend, off - pend) :: fsPre p r off off
-  | .positions ref :: r, off, pend =>
-      (pend, off - pend) :: (List.replicate ((p.level ref).nPosQ - 1) (off, 0) ++ fsPre p r off off)
-  | .opening ref :: r, off, _ =>
-      fsPre p r (off + (p.level ref).t * ((p.level ref).row + nodeBytes * (p.level ref).path))
-        (off + (p.level ref).t * ((p.level ref).row + nodeBytes * (p.level ref).path))
-
-/-- **The chain's messages**: position `k ≥ 1` absorbs `fsMsgs p` entry `k − 1` (the seed first). -/
-def fsMsgs (p : Params) : List (ℕ × ℕ) :=
-  (8, headerBytes - 8) :: fsPre p (schedule p) headerBytes headerBytes
-
-/-- The FS queries before `C_rec`'s opening phase. -/
-def nPre (p : Params) : ℕ :=
-  (fsPre p (((phases p).take 7).flatMap (·.2)) headerBytes headerBytes).length
-
-/-- `C_rec`'s level `j`. -/
-def recL (p : Params) (j : ℕ) : Level := p.level ⟨.crec, j⟩
-
-/-- The FS queries of a level's proof of work (`LvmSchedule.grindI`): the separator and the PoW
-challenge, none without grinding. -/
-def gQs (p : Params) : ℕ := if p.grind = 0 then 0 else 2
-
-/-- The FS queries of level 0's out-of-domain point (lvm2 J2P-VQP, J2′: `κ₀` samples after level 1's cap,
-JB-L §3), none without OOD. -/
-def oQs (p : Params) : ℕ := if p.recOod then (recL p 0).kappa else 0
-
-/-- **The chain's targets** `0 … nChain p − 1`: `q₀`, the seed, the FS queries before `openRec`,
-`openRec`'s first sample (`ρ`), the fold samples of `C_rec`'s level 0 (`α₀`), its OOD point (J2′), its
-proof of work (separator, PoW challenge; S2J), its positions queries, its `λ`, and the fold samples of
-level 1 (`α₁`). -/
-def nChain (p : Params) : ℕ :=
-  nPre p + 4 + (recL p 0).fold + oQs p + gQs p + (recL p 0).nPosQ + (recL p 1).fold
-
-/-- The chain position of level 0's fold challenge `α_j` (`j < 6`). -/
-def alphaPos (p : Params) (j : ℕ) : ℕ := nPre p + 3 + j
-
-/-- The chain position of level 1's fold challenge `α₁_j` (`j < 4`): after level 0's OOD point, proof
-of work, positions queries and `λ`. -/
-def alpha1Pos (p : Params) (j : ℕ) : ℕ :=
-  nPre p + 4 + (recL p 0).fold + oQs p + gQs p + (recL p 0).nPosQ + j
-
-/-- The π offset of `C_rec`'s level-1 cap (after level 0's last fold round's 2 scalars; v1's `f₁`
-offset). -/
-def capRec1Off (p : Params) : ℕ :=
-  ((fsMsgs p).getD (nPre p + 2 + (recL p 0).fold) (0, 0)).1 + 2 * eBytes
-
-/-- The π offset of `C_rec`'s final `f₂` (`2^9` `E` scalars, after level 1's last fold round's 2
-scalars). -/
-def f2Off (p : Params) : ℕ := ((fsMsgs p).getD (nChain p - 1) (0, 0)).1 + 2 * eBytes
-
-/-- The π offset of `C_rec`'s cap (after `C_main`'s, BLUEPRINT §2.1 commit phase). -/
-def capRecOff (p : Params) : ℕ := headerBytes + nodeBytes * 2 ^ (p.level ⟨.main, 0⟩).cap
-
-/-! ## The child's stream -/
-
-/-- A run of trace entries: one query of class `c` and length `len`, or the openings of `t`
-positions (a leaf query of `row` bytes, then `path` node queries of 64 bytes each). -/
-inductive Blk where
-  | one (c : QClass) (len : ℕ)
-  | opn (t row path : ℕ)
-  deriving DecidableEq, Repr
-
-/-- The blocks of the items, with `pend` bytes pending (`LvmSchedule.itemQueries`). -/
-def itemBlks (p : Params) : List Item → ℕ → List Blk
-  | [], _ => []
-  | .read m :: r, pend => itemBlks p r (pend + eBytes * m)
-  | .readW m w :: r, pend => itemBlks p r (pend + w * m)
-  | .cap c _ :: r, pend => itemBlks p r (pend + nodeBytes * 2 ^ c)
-  | .sample :: r, pend => .one .fs (32 + pend) :: itemBlks p r 0
-  | .positions ref :: r, pend =>
-      .one .fs (32 + pend) :: (List.replicate ((p.level ref).nPosQ - 1) (.one .fs 32) ++
-        itemBlks p r 0)
-  | .opening ref :: r, _ =>
-      .opn (p.level ref).t (p.level ref).row (p.level ref).path :: itemBlks p r 0
-
-/-- **The trace after `q₀`**: the seed, then the schedule's blocks. -/
-def blocks (p : Params) : List Blk := .one .seed (seedLenP p) :: itemBlks p (schedule p) 0
-
-/-- A block's queries `(class, length)`. -/
-def Blk.queries : Blk → List (QClass × ℕ)
-  | .one c len => [(c, len)]
-  | .opn t row path => (List.replicate t ((.leaf, row) :: List.replicate path (.node, 64))).flatten
-
-/-- A block's lanes in the stream (an entry is `|q|`, `q`, the answer). -/
-def Blk.lanes : Blk → ℕ
-  | .one _ len => 5 + len / 8
-  | .opn t row path => t * (5 + row / 8 + 13 * path)
-
-/-- A block's bytes in the reassembled proof (BLUEPRINT §2.2: a seed contributes `header[8..]`, an FS
-query its message, an opening its rows and siblings). -/
-def Blk.pBytes : Blk → ℕ
-  | .one .seed len => len - 32
-  | .one .fs len => len - 32
-  | .one _ _ => 0
-  | .opn t row path => t * (row + 32 * path)
-
-/-- A block's `traceBytes` length: `8 + |q| + 32` per entry. -/
-def Blk.trBytes : Blk → ℕ
-  | .one _ len => 40 + len
-  | .opn t row path => t * (40 + row + 104 * path)
-
-/-- A block's entries. -/
-def Blk.count : Blk → ℕ
-  | .one _ _ => 1
-  | .opn t _ path => t * (1 + path)
-
-/-- A block's query lengths are lane-aligned and at least 32 bytes (`LvmXOut`'s `blkLensOk`). -/
-def blkLensOkL : Blk → Bool
-  | .one _ len => len % 8 == 0 && 32 ≤ len
-  | .opn _ row _ => row % 8 == 0 && 32 ≤ row
-
-/-- **The leaf lengths at `pX`**: the rows of both commitments' levels (`leafLens_rows`), a leaf
-carrying its row's occupied words (`C_main`'s root: 47 of 64, 376 B (lvm2 roll 11, M′ `S2GM`; no `C_rec`); the later
-levels' 48, 384 B; lvm2 PORT-17 and CR-Z2, Z2 after #17). The reassembly copies a query of one of
-these lengths whole (a leaf), and the length rule (`LvmSchedule.lengthRule`) keeps every FS query off them. -/
-def leafLens : List ℕ := [376, 384]
-
-/-- A leaf is not a node query. -/
-theorem ne64_of_leaf {len : ℕ} (h : len ∈ leafLens) : len ≠ 64 := by
-  simp only [leafLens, List.mem_cons, List.not_mem_nil, or_false] at h
-  omega
-
-/-- The words a query of `len` bytes contributes to the proof (`LvmXOut`'s `pieceLen`). -/
-def pieceLenL (len : ℕ) : ℕ :=
-  if len = 64 then 4 else if len ∈ leafLens then len / 8 else (len - 32) / 8
-
-/-- A block's contribution to the proof in words (`LvmXOut`'s `blkPieceLen`). -/
-def blkPieceLenL : Blk → ℕ
-  | .one _ len => pieceLenL len
-  | .opn t row path => t * (pieceLenL row + path * pieceLenL 64)
-
 /-! Per block, the measures of its output segments (`LvmXTop.segAll`): `segCost`, `segOuts` and
 `segSize` (`LvmXSeg`) of `blkPSeg 0 b` and `blkTSeg 0 b` (`LvmXOutSeg`), each `+ 1` for its `cat`
 where the measure counts it. -/
-
-/-- `segCost (blkPSeg 0 b) + 1`. -/
-def blkPCostL : Blk → ℕ
-  | .one .seed len | .one .fs len => 14 + 36 * ((len - 32) / 8) + 1
-  | .one _ _ => 1 + 1
-  | .opn t row path => 12 + t * (14 + 36 * (row / 8) + (12 + path * (457 + 7)) + 1 + 7) + 1
-
-/-- `segOuts (blkPSeg 0 b)`. -/
-def blkPOutsL : Blk → ℕ
-  | .one .seed len | .one .fs len => (len - 32) / 8
-  | .one _ _ => 0
-  | .opn t row path => t * (row / 8 + path * 4)
-
-/-- `segSize (blkPSeg 0 b) + 1`. -/
-def blkPSizeL : Blk → ℕ
-  | .one .seed _ | .one .fs _ => 50 + 1
-  | .one _ _ => 1 + 1
-  | .opn _ _ _ => 50 + (399 + 19) + 1 + 19 + 1
-
-/-- `segCost (blkTSeg 0 b) + 1`. -/
-def blkTCostL : Blk → ℕ
-  | .one _ len => 3 + (14 + 36 * (len / 8 + 4)) + 1 + 1
-  | .opn t row path =>
-    12 + t * (3 + (14 + 36 * (row / 8 + 4)) + 1 + (12 + path * (3 + (14 + 36 * 12) + 1 + 7)) + 1 + 7) + 1
-
-/-- `segOuts (blkTSeg 0 b)`. -/
-def blkTOutsL : Blk → ℕ
-  | .one _ len => 1 + (len / 8 + 4)
-  | .opn t row path => t * (1 + (row / 8 + 4) + path * (1 + 12))
-
-/-- `segSize (blkTSeg 0 b) + 1`. -/
-def blkTSizeL : Blk → ℕ
-  | .one _ _ => 3 + 50 + 1 + 1
-  | .opn _ _ _ => 3 + 50 + 1 + (3 + 50 + 1 + 19) + 1 + 19 + 1
 
 /-! ## All the static numbers at `P20`, in one kernel evaluation
 
@@ -222,166 +495,5 @@ one decision evaluates each of them once (separately they cost 1–3 s of kernel
 /-! Proof help (GOLF-DEC3): the fifteen block sums and checks of `layout_all_P20` in one walk of the blocks with
 `Nat.add` accumulators (`bW`), instead of fifteen `map`/`sum` walks (about 0.6 M kernel heartbeats each). -/
 
-/-- Fifteen sums over the blocks in one walk (proof help). -/
-private def bW (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 : Blk → ℕ) :
-    List Blk → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ
-  | [], a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 =>
-    [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15]
-  | b :: bs, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 =>
-    bW f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 bs (Nat.add a1 (f1 b)) (Nat.add a2 (f2 b))
-      (Nat.add a3 (f3 b)) (Nat.add a4 (f4 b)) (Nat.add a5 (f5 b)) (Nat.add a6 (f6 b)) (Nat.add a7 (f7 b))
-      (Nat.add a8 (f8 b)) (Nat.add a9 (f9 b)) (Nat.add a10 (f10 b)) (Nat.add a11 (f11 b)) (Nat.add a12 (f12 b))
-      (Nat.add a13 (f13 b)) (Nat.add a14 (f14 b)) (Nat.add a15 (f15 b))
-
-private theorem bW_eq (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 : Blk → ℕ) : ∀ (bs : List Blk)
-    (a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 : ℕ),
-    bW f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 bs a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 =
-      [a1 + (bs.map f1).sum, a2 + (bs.map f2).sum, a3 + (bs.map f3).sum, a4 + (bs.map f4).sum,
-        a5 + (bs.map f5).sum, a6 + (bs.map f6).sum, a7 + (bs.map f7).sum, a8 + (bs.map f8).sum,
-        a9 + (bs.map f9).sum, a10 + (bs.map f10).sum, a11 + (bs.map f11).sum, a12 + (bs.map f12).sum,
-        a13 + (bs.map f13).sum, a14 + (bs.map f14).sum, a15 + (bs.map f15).sum]
-  | [], _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => by simp only [bW, List.map_nil, List.sum_nil, Nat.add_zero]
-  | b :: bs, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => by
-    simp only [bW, bW_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bs, List.map_cons, List.sum_cons, Nat.add_eq, Nat.add_assoc]
-
-/-- A check as a count of failures (proof help). -/
-private theorem all_of_sum (p : Blk → Bool) : ∀ (bs : List Blk), (bs.map fun b => cond (p b) 0 1).sum = 0 →
-    bs.all p = true
-  | [], _ => rfl
-  | b :: bs, h => by
-    rw [List.map_cons, List.sum_cons] at h
-    cases hb : p b <;> rw [hb] at h
-    · exact absurd h (by simp)
-    · rw [List.all_cons, hb, Bool.true_and]; exact all_of_sum p bs (by simpa using h)
-
-/-- The FS messages' length and their two checks as failure counts, in one walk (proof help): every message
-within `queryCap`, and the first `k` lane-aligned and inside `π` of `pi` bytes. -/
-private def mW (pi : ℕ) : List (ℕ × ℕ) → ℕ → ℕ → ℕ → ℕ → List ℕ
-  | [], _, n, b1, b2 => [n, b1, b2]
-  | m :: l, k, n, b1, b2 => mW pi l (Nat.sub k 1) (Nat.add n 1)
-      (Nat.add b1 (cond (32 + m.2 ≤ queryCap) 0 1))
-      (Nat.add b2 (cond (Nat.beq k 0 || (m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ pi && 32 + m.2 ≤ queryCap)) 0 1))
-
-private theorem mW_eq (pi : ℕ) : ∀ (l : List (ℕ × ℕ)) (k n b1 b2 : ℕ), mW pi l k n b1 b2 =
-    [n + l.length, b1 + (l.map fun m => cond (32 + m.2 ≤ queryCap) 0 1).sum,
-      b2 + ((l.take k).map fun m => cond (m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ pi && 32 + m.2 ≤ queryCap)
-        0 1).sum]
-  | [], _, _, _, _ => by simp [mW]
-  | m :: l, 0, n, b1, b2 => by
-    rw [mW, show Nat.sub 0 1 = 0 from rfl, mW_eq pi l]
-    simp only [List.take_zero, List.map_nil, List.sum_nil, List.length_cons, List.map_cons, List.sum_cons,
-      Nat.beq_refl, Bool.true_or, Bool.cond_true, Nat.add_eq, Nat.add_zero, List.cons.injEq, and_true]
-    omega
-  | m :: l, k + 1, n, b1, b2 => by
-    rw [mW, show Nat.sub (k + 1) 1 = k from Nat.add_sub_cancel k 1, mW_eq pi l]
-    simp only [List.take_succ_cons, List.map_cons, List.sum_cons, List.length_cons,
-      Nat.add_eq, List.cons.injEq, and_true]
-    have : Nat.beq (k + 1) 0 = false := rfl
-    rw [this, Bool.false_or]
-    omega
-
-private theorem all_of_sumP {α : Type} (p : α → Bool) : ∀ (l : List α), (l.map fun b => cond (p b) 0 1).sum = 0 →
-    l.all p = true
-  | [], _ => rfl
-  | b :: bs, h => by
-    rw [List.map_cons, List.sum_cons] at h
-    cases hb : p b <;> rw [hb] at h
-    · exact absurd h (by simp)
-    · rw [List.all_cons, hb, Bool.true_and]; exact all_of_sumP p bs (by simpa using h)
-
-/-- `getD` past a prefix (proof help, as `LvmMPXLayout`'s). -/
-private theorem getD_drop_le' {α : Type} (l : List α) (n i : ℕ) (d : α) (h : n ≤ i) :
-    l.getD i d = (l.drop n).getD (i - n) d := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_sub_cancel' h]
-
-set_option maxRecDepth 100000 in
-/-- The layout, the blocks' tallies and sizes, `|π|`, and the FS messages' facts at `P20` (lvm2 roll 11, `S2GM`, R11-X:
-restated at M′'s schedule; there is no `openRec` phase: `nPre`, `alphaPos 0` and `capRecOff` are `C_main`'s
-`nPreM`, `foldPosM 0 0` and the end of its cap, while `nChain`, `alpha1Pos`, `capRec1Off`, `f2Off` are the schedule
-functions' values on `C_rec`'s absent levels; M′'s positions are `LvmMPXLayout`'s). -/
-theorem layout_all_P20 :
-    (nPre pX = 1241 ∧ nChain pX = 1247 ∧ alphaPos pX 0 = 1244 ∧ capRec1Off pX = 141568 ∧
-      capRecOff pX = 14176 ∧ (fsMsgs pX).length = 1338 ∧
-      (fsMsgs pX).getD 1246 (0, 0) = (141664, 48) ∧ alpha1Pos pX 0 = 1247 ∧ f2Off pX = 141712 ∧
-      (fsMsgs pX).getD 1243 (0, 0) = (141520, 48)) ∧
-    (1 + ((blocks pX).map Blk.count).sum = qS pX ∧
-      47 + ((blocks pX).map Blk.trBytes).sum = (tally pX).trace ∧
-      ((blocks pX).map fun b => match b with | .opn t _ _ => t | _ => 0).sum = (tally pX).nLeaf ∧
-      ((blocks pX).map fun b => match b with | .opn t _ p => t * p | _ => 0).sum = (tally pX).nNode) ∧
-    (6 + ((blocks pX).map Blk.lanes).sum = streamLanes pX ∧
-      8 + ((blocks pX).map Blk.pBytes).sum = piSize pX ∧
-      (blocks pX).all (fun b => match b with
-        | .one _ len => len % 8 == 0 && 32 ≤ len | .opn _ row _ => row % 8 == 0) = true) ∧
-    piSize pX = 332336 ∧
-    (fsMsgs pX).all (fun m => 32 + m.2 ≤ queryCap) = true ∧
-    ((fsMsgs pX).take (nChain pX - 1)).all (fun m =>
-      m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ piSize pX && 32 + m.2 ≤ queryCap) = true ∧
-    ((blocks pX).all blkLensOkL = true ∧ 8 + 8 * ((blocks pX).map blkPieceLenL).sum = piSize pX) ∧
-    ((blocks pX).map blkPCostL).sum = 2262005 ∧ ((blocks pX).map blkTCostL).sum = 2673559 ∧
-    ((blocks pX).map blkPOutsL).sum = 41541 ∧ ((blocks pX).map blkTOutsL).sum = 75587 ∧
-    ((blocks pX).map blkPSizeL).sum = 69705 ∧ ((blocks pX).map blkTSizeL).sum = 74034 := by
-  -- the block sums from one walk (`bW`), the rest as before; one kernel evaluation (GOLF-DEC3)
-  have h : nPre pX = 1241 ∧ nChain pX = 1247 ∧ alphaPos pX 0 = 1244 ∧ (recL pX 0).fold = 0 ∧
-      capRecOff pX = 14176 ∧ alpha1Pos pX 0 = 1247 ∧
-      ((fsMsgs pX).drop 1243).take 4 = [(141520, 48), (141568, 48), (141616, 48), (141664, 48)] ∧
-      qS pX = 3895 ∧ (tally pX).trace = 604743 ∧ (tally pX).nLeaf = 250 ∧ (tally pX).nNode = 2306 ∧
-      streamLanes pX = 75593 ∧ piSize pX = 332336 ∧
-      mW 332336 (fsMsgs pX) 1246 0 0 0 = [1338, 0, 0] ∧
-      bW Blk.count Blk.trBytes (fun b => match b with | .opn t _ _ => t | _ => 0)
-        (fun b => match b with | .opn t _ p => t * p | _ => 0) Blk.lanes Blk.pBytes
-        (fun b => cond (match b with
-          | .one _ len => len % 8 == 0 && 32 ≤ len | .opn _ row _ => row % 8 == 0) 0 1)
-        (fun b => cond (blkLensOkL b) 0 1) blkPieceLenL blkPCostL blkTCostL blkPOutsL blkTOutsL blkPSizeL
-        blkTSizeL (blocks pX) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 =
-        [3894, 604696, 250, 2306, 75587, 332328, 0, 0, 41541, 2262005, 2673559, 41541, 75587, 69705, 74034] := by
-    decide +kernel
-  obtain ⟨h1, h2, h3, h4, h5, h6, hd, hq, htr, hl, hn, hT, hpi, hm, hw⟩ := h
-  rw [mW_eq] at hm
-  simp only [Nat.zero_add, List.cons.injEq, and_true] at hm
-  obtain ⟨hlen, hc, hok⟩ := hm
-  have hg : ∀ i < 4, (fsMsgs pX).getD (1243 + i) (0, 0) = (((fsMsgs pX).drop 1243).take 4).getD i (0, 0) := by
-    intro i hi
-    rw [getD_drop_le' _ 1243 _ _ (Nat.le_add_right _ _), Nat.add_sub_cancel_left, List.getD_eq_getElem?_getD,
-      List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi]
-  have g0 : (fsMsgs pX).getD 1243 (0, 0) = (141520, 48) := by have := hg 0 (by omega); rw [hd] at this; exact this
-  have g3 : (fsMsgs pX).getD 1246 (0, 0) = (141664, 48) := by have := hg 3 (by omega); rw [hd] at this; exact this
-  have hA : nPre pX = 1241 ∧ nChain pX = 1247 ∧ alphaPos pX 0 = 1244 ∧ capRec1Off pX = 141568 ∧
-      capRecOff pX = 14176 ∧ (fsMsgs pX).length = 1338 ∧
-      (fsMsgs pX).getD 1246 (0, 0) = (141664, 48) ∧ alpha1Pos pX 0 = 1247 ∧ f2Off pX = 141712 ∧
-      (fsMsgs pX).getD 1243 (0, 0) = (141520, 48) := by
-    refine ⟨h1, h2, h3, ?_, h5, hlen, g3, h6, ?_, g0⟩
-    · rw [capRec1Off, h1, h4, show 1241 + 2 + 0 = 1243 from rfl, g0]; rfl
-    · rw [f2Off, h2, show 1247 - 1 = 1246 from rfl, g3]; rfl
-  have e : (1246 : ℕ) = nChain pX - 1 := by rw [h2]
-  rw [← hpi, e] at hok
-  rw [bW_eq] at hw
-  simp only [Nat.zero_add, List.cons.injEq, and_true] at hw
-  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15⟩ := hw
-  refine ⟨hA, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, all_of_sum _ _ w7⟩, hpi, all_of_sumP _ _ hc, all_of_sumP _ _ hok,
-    ⟨all_of_sum _ _ w8, ?_⟩,
-    w10, w11, w12, w13, w14, w15⟩
-  · rw [w1, hq]
-  · rw [w2, htr]
-  · rw [w3, hl]
-  · rw [w4, hn]
-  · rw [w5, hT]
-  · rw [w6, hpi]
-  · rw [w9, hpi]
-
-/-- **The layout numbers at `P20`** (re-decided at every freeze; lvm2 roll 11, `S2GM`: no `openRec`, so these `C_rec`
-functions take their values on absent levels; `C_main`'s opening is `LvmMPXLayout.layoutM_P20`). -/
-theorem layout_P20 : nPre pX = 1241 ∧ nChain pX = 1247 ∧ alphaPos pX 0 = 1244 ∧
-    capRec1Off pX = 141568 ∧ capRecOff pX = 14176 ∧ (fsMsgs pX).length = 1338 ∧
-    (fsMsgs pX).getD 1246 (0, 0) = (141664, 48) ∧ alpha1Pos pX 0 = 1247 ∧ f2Off pX = 141712 ∧
-    (fsMsgs pX).getD 1243 (0, 0) = (141520, 48) :=
-  layout_all_P20.1
-
-/-- **The blocks are `V_S`'s queries** (`LvmSchedule.tally`): `qS − 1` entries after `q₀`, the
-trace bytes, the leaf and node counts. -/
-theorem blocks_tally : 1 + ((blocks pX).map Blk.count).sum = qS pX ∧
-    47 + ((blocks pX).map Blk.trBytes).sum = (tally pX).trace ∧
-    ((blocks pX).map fun b => match b with | .opn t _ _ => t | _ => 0).sum = (tally pX).nLeaf ∧
-    ((blocks pX).map fun b => match b with | .opn t _ p => t * p | _ => 0).sum = (tally pX).nNode :=
-  layout_all_P20.2.1
-
 end Lvm.X
+end BroadLvmXLayout

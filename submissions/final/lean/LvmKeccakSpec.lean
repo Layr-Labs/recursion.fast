@@ -99,25 +99,11 @@ abbrev Digest := Vector UInt64 4
 
 namespace KeccakHash
 
-/-! ### Keccak-256 (its constants and `keccak_hash`, `hash.rs:8`, `:77-97`) -/
-
-/-- `RATE`: a block is `136` bytes, `17` lanes. -/
-def rate : ℕ := 136
-
 section With
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
 end With
-
-/-! ### Bytes of words and digests -/
-
-/-- The eight little-endian bytes of a 64-bit word. -/
-def wordBytes (w : UInt64) : List UInt8 :=
-  (List.range 8).map fun k ↦ (w >>> (8 * k).toUInt64).toUInt8
-
-/-- The 32 bytes of a digest: its words, little-endian (`hash.rs:92-96`). -/
-def digestBytes (digest : Digest) : List UInt8 := digest.toList.flatMap wordBytes
 
 end KeccakHash
 

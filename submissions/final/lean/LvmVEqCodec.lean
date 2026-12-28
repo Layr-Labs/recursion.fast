@@ -2,10 +2,10 @@
 -- LvmDriver) are the compiled verifier's byte decoders (`Lvm.FS.kOfBytes`, `eOfBytes`, `chalOf`,
 -- `rowOf`, LvmCompileCodec / LvmCompile) through `FK.toBF64`, `FE.toExt3`.
 import LvmDecideBase
-import LvmDriver
-import LvmCompileCodec
+import LvmXLayout
+import LvmLog
 import LvmFieldCorrect
-import LvmVCore
+import LvmKeccakRmfeLit
 
 /-!
 # The executable stream readers are the compiled verifier's byte decoders
@@ -26,20 +26,7 @@ namespace Lvm.VEq
 
 open LeanVM.Parameters
 
-/-- Bytes `[o, o + n)` of a byte array (fewer at the end). -/
-def sb (sig : ByteArray) (o n : ℕ) : List UInt8 := (sig.data.toList.drop o).take n
-
 /-! ## Bytes of windows and digests -/
-
-theorem getD_sb (sig : ByteArray) (o n i : ℕ) (hi : i < n) : (sb sig o n).getD i 0 = sig.get! (o + i) := by
-  obtain ⟨d⟩ := sig
-  simp only [sb, ByteArray.get!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
-    List.getD_eq_getElem?_getD, List.getElem?_take, hi, ite_true, List.getElem?_drop, Array.getElem?_toList]
-  rfl
-
-theorem getD_digestAt (sig : ByteArray) (o i : ℕ) (hi : i < 32) :
-    (digestAt sig o).toList.getD i 0 = sig.get! (o + i) := by
-  simp [digestAt, List.getD_eq_getElem?_getD, hi]
 
 theorem get!_digestBytes (a : RecursionFast.Digest) (i : ℕ) :
     (digestBytes a).get! i = a.toList.getD i 0 := by
@@ -122,16 +109,6 @@ theorem toExt3_feAt_of (sig : ByteArray) (o : ℕ) (l : List UInt8)
   · exact hk 1 (by (clear * - hj; omega))
   · exact hk 2 (by (clear * - hj; omega))
 
-theorem toBF64_kAt (sig : ByteArray) (o : ℕ) : FK.toBF64 (kAt sig o) = Lvm.FS.kOfBytes (sb sig o 8) :=
-  toBF64_kAt_of _ _ _ fun i hi => getD_sb sig o 8 i hi
-
-theorem toExt3_feAt (sig : ByteArray) (o : ℕ) : FE.toExt3 (feAt sig o) = Lvm.FS.eOfBytes (sb sig o 24) :=
-  toExt3_feAt_of _ _ _ fun i hi => getD_sb sig o 24 i hi
-
-theorem toExt3_feAt_chal (sig : ByteArray) (o : ℕ) :
-    FE.toExt3 (feAt sig o) = Lvm.FS.chalOf (digestAt sig o) :=
-  toExt3_feAt_of _ _ _ fun i hi => getD_digestAt sig o i (by (clear * - i hi; omega))
-
 theorem eToNat_toExt3 (x : FE) : LeanVM.Protocol.Verifier.eToNat (FE.toExt3 x) = Lvm.eToNat x := rfl
 
 theorem answerBits_eq (a : RecursionFast.Digest) :
@@ -139,15 +116,5 @@ theorem answerBits_eq (a : RecursionFast.Digest) :
   have h := toExt3_feAt_of (digestBytes a) 0 a.toList fun i _ => by rw [Nat.zero_add, get!_digestBytes]
   rw [Lvm.FS.chalOf, ← h, eToNat_toExt3]
   rfl
-
-/-- **A row's entries**: entry `j < wd` of the row `rowOf kOfBytes wd` of the window
-`[o, o + 8 wd)` is the executable word at `o + 8 j`. -/
-theorem rowOf_sb (sig : ByteArray) (o wd j : ℕ) (hj : j < wd) :
-    (Lvm.FS.rowOf Lvm.FS.kOfBytes wd (sb sig o (8 * wd))).getD j 0 = FK.toBF64 (kAt sig (o + 8 * j)) := by
-  rw [toBF64_kAt_of sig (o + 8 * j) (((sb sig o (8 * wd)).drop (8 * j)).take 8) fun i hi => by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hi, ← List.getD_eq_getElem?_getD, getD_drop_bytes,
-      getD_sb _ _ _ _ (by (clear * - j i wd hj hi; omega)), Nat.add_assoc]]
-  simp only [Lvm.FS.rowOf, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj,
-    Option.map_some, Option.getD_some]
 
 end Lvm.VEq
