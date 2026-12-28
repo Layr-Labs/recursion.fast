@@ -43,20 +43,6 @@ def all {α : Type} {p : α → Prop} (l : List α) (f : ∀ a, Chk (p a)) : Chk
 def below {p : Nat → Prop} (n : Nat) (f : ∀ i, Chk (p i)) : Chk (∀ i < n, p i) :=
   (all (List.range n) f).map fun h i hi ↦ h i (List.mem_range.mpr hi)
 
-@[simp] theorem dec_b (P : Prop) [Decidable P] : (dec P).b = decide P := rfl
-
-@[simp] theorem ofBool_b (b : Bool) (h : b = true → P) : (ofBool b h).b = b := rfl
-
-@[simp] theorem and_b (a : Chk P) (c : Chk Q) : (a.and c).b = (a.b && c.b) := rfl
-
-@[simp] theorem map_b (f : P → Q) (a : Chk P) : (a.map f).b = a.b := rfl
-
-@[simp] theorem all_b {α : Type} {p : α → Prop} (l : List α) (f : ∀ a, Chk (p a)) :
-    (all l f).b = l.all fun a ↦ (f a).b := rfl
-
-@[simp] theorem below_b {p : Nat → Prop} (n : Nat) (f : ∀ i, Chk (p i)) :
-    (below n f).b = (List.range n).all fun i ↦ (f i).b := rfl
-
 end Chk
 
 /-! ## Region tables: the instance by `decide`, the consequences once for every table -/
@@ -72,19 +58,10 @@ structure Reg where
 /-- Cell `n` lies in the region. -/
 def Reg.Has (r : Reg) (n : Nat) : Prop := r.base ≤ n ∧ n < r.base + r.size
 
-instance (r : Reg) (n : Nat) : Decidable (r.Has n) := inferInstanceAs (Decidable (_ ∧ _))
-
-theorem Reg.has_iff {r : Reg} {n : Nat} : r.Has n ↔ r.base ≤ n ∧ n < r.base + r.size := Iff.rfl
-
 /-- The regions follow each other in order from `lo` (gaps allowed) and the last one ends by `N`. -/
 def chainB : Nat → List Reg → Nat → Bool
   | lo, [], N => decide (lo ≤ N)
   | lo, r :: rs, N => decide (lo ≤ r.base) && chainB (r.base + r.size) rs N
-
-@[simp] theorem chainB_nil (lo N : Nat) : chainB lo [] N = decide (lo ≤ N) := rfl
-
-@[simp] theorem chainB_cons (lo N : Nat) (r : Reg) (rs : List Reg) :
-    chainB lo (r :: rs) N = (decide (lo ≤ r.base) && chainB (r.base + r.size) rs N) := rfl
 
 /-- A checked table starts no later than it ends. -/
 theorem chainB_le : ∀ {lo : Nat} {rs : List Reg} {N : Nat}, chainB lo rs N = true → lo ≤ N

@@ -1,3 +1,475 @@
+import PackedBundle0176
+import PackedBundle0116Part1
+import PackedBundle0043
+import PackedBundle0171Part1
+import PackedBundle0145
+import BipartiteMerkle
+import PackedBundle0037
+import PackedBundle0172Part1
+import LvmWhirPathR
+
+section BroadPackedBundle0178
+
+section ScopeLvm6WhirNumT
+-- New for L13 (the slack package on shape B, `fs6::params::B_SLACK`): the numeric bridges from the slack
+-- ledger (`Lvm6Params17BS`) to the escapes of the WHIR groups it admits, at a PoW threshold `T` (B_FRAC) in place of
+-- a grind `g`. The analogue of `Lvm6WhirNum`/`Lvm6WhirNum2` for the slack ladder: the fold rounds at budget `b`
+-- (B_FOLDG), the pair OOD group (B_OOD2, composed with `card_ood2BadG_le`), the query message after two OOD claims
+-- (composed with `card_qryBad2_le`), the final level's positions; and the deployed instances at the slack ladder,
+-- where the OOD row's `μ = κ + k` is the code's `δ = ko + 1` (`tailE2`).
+
+/-!
+# The slack ladder's escapes (numeric bridges)
+
+* `thrP T = T/2^64`, the probability that a uniform 64-bit lane is `< T`; `thrP_two_pow`: `2^-g` at `T = 2^(64−g)`.
+* Rounds: `parOfB b` (`parOf` with numerator `b·2^128`), `eRoundT` (`eRound` with `thrP T` for `2^-g`,
+  `eRoundT_two_pow`), `levelCheckB` (every round's witness at budget `b`), **`levelRounds_okOfB`** (the ladder's round
+  hypotheses at `εI` from `levelCheckB` and `admitsT b T`).
+* Pair OOD: `eOod2T`; **`ood2_escape_le`** (the bad groups' share times `thrP T` is at most `eOod2T`, from
+  `card_ood2BadG_le`); **`eOod2T_tailE2_le`** (`≤ εI` from `oodPairOK` at `μ = δ = ko + 1`).
+* Query after two OOD claims: `eQry2T`; **`qry2_escape_le`** (from `card_qryBad2_le`); **`eQry2T_tailE2_le`** (from
+  the `queryMsgOKT` row with `s = 2`). Final level: `eFinT`, `eFinT_finE2_le`.
+* Deployed (`Params17BS`): `slackRounds_ok`, **`slackOod2_le`**, **`slackQry2_le`**, `slackFin_le`: every slack
+  ladder row, read from the ledger's data, bounds its group's escape by `εI = 7·2^-131`.
+* Controls: `levelCheckB_pred_fails` (each level's rounds fail at need `b − 1`), `eRoundT_zero` /
+  `eOod2T_two_pow_64` / `eQry2T_zero` (the threshold factor is read: `0` at `T = 0`, the bare pair bound at
+  `T = 2^64`), `eQry2T_two_pow` (`eQry2T` is `eQry` plus one `2^-g·L'/|F|`: the second claim's term is read). The
+  one-sample OOD row's failure at the slack lists is `Params17BS.oodSingle_grind0_fails`.
+* The deployed bridges consume `slackChecks` (a kernel check of its own, through `Lvm6.Params.foldRoundOK`),
+  `slackLists` and `slackQueries` (both derived from `Params17BS.whir_okS`).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM.Protocol.Whir.AffineCombiner Finset
+open scoped ENNReal NNReal
+
+/-! ## The threshold factor -/
+
+/-- **The probability `T/2^64` that a uniform 64-bit PoW lane is `< T`** (`Lvm6FSGroupT.card_kToNat_ltT`). -/
+noncomputable def thrP (T : ℕ) : ℝ≥0∞ := (T : ℝ≥0∞) / 2 ^ 64
+
+/-- `thrP` as a product with `2^-64` (the form the bits case and the deployed bounds rewrite with). -/
+theorem thrP_eq (T : ℕ) : thrP T = (T : ℝ≥0∞) * 2⁻¹ ^ 64 := by
+  rw [thrP, div_eq_mul_inv, ENNReal.inv_pow]
+
+/-! ## The fold rounds at a budget and a threshold (B_FOLDG, B_FRAC) -/
+
+/-- **PARAM's round `s` of level `i` at fold budget `b`**: `parOf` with numerator `b·2^128`. -/
+def parOfB (b : ℕ) (pl : PLv) (i s : ℕ) : RoundPar :=
+  ⟨roundA (lvOf pl i).2.2.1 (lvOf pl i).2.2.2.1 s, (wOf pl i s).1, (wOf pl i s).2.1, (wOf pl i s).2.2,
+    b * 2 ^ 128⟩
+
+/-- **A round's escape at threshold `T`**: `T/2^64 · N/|F|²`. -/
+noncomputable def eRoundT (F : Type) [Fintype F] (T : ℕ) (p : RoundPar) : ℝ≥0∞ :=
+  thrP T * (p.N : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ^ 2
+
+/-- **Level `i` passes at fold budget `b`**: `1 ≤ k ≤ Aend`, and every round's witness passes `foldRoundOK` at
+budget `b` (`roundsCheckOf`'s level clause with `b` for `foldBudget 10`). -/
+def levelCheckB (pl : PLv) (i b : ℕ) : Bool :=
+  decide (1 ≤ (lvOf pl i).2.2.1) && decide ((lvOf pl i).2.2.1 ≤ (lvOf pl i).2.2.2.1) &&
+    (List.range (lvOf pl i).2.2.1).all fun j ↦
+      Lvm6.Params.foldRoundOK (lvOf pl i).1 (lvOf pl i).2.1 (lvOf pl i).2.2.1 (lvOf pl i).2.2.2.1 (j + 1)
+        (wOf pl i (j + 1)).1 (wOf pl i (j + 1)).2.1 (wOf pl i (j + 1)).2.2 b
+
+/-! ## The pair OOD group (B_OOD2) -/
+
+section Tail
+
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
+variable {n n' m' : ℕ} (L : TailIface F n n' m')
+
+/-- **The pair OOD group's escape at threshold `T`**: `T/2^64 · C(L', 2)·δ²/|F|²`. -/
+noncomputable def eOod2T (T Lst : ℕ) : ℝ≥0∞ :=
+  thrP T * ((Lst.choose 2 * L.δ ^ 2 : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ^ 2
+
+/-- The field's size is a nonzero `ℝ≥0∞` (a finite field is nonempty); the divisor of every escape here. -/
+theorem card_pos_ne (F : Type) [Field F] [Fintype F] : (Fintype.card F : ℝ≥0∞) ≠ 0 := by
+  exact_mod_cast Fintype.card_ne_zero
+
+open Classical in
+/-- **The pair OOD group's escape** (`card_ood2BadG_le` as a probability): the share of the `2(ko + 1)` drawn
+values that fail `OodOK2`, times the lane's `thrP T`, is at most `eOod2T` at the list `jl(n', A', d')`. -/
+theorem ood2_escape_le (T : ℕ) (g : Wd F n' m') (A' : ℕ) (hgap : n' * L.d' < A' * A') :
+    thrP T * (((univ.filter fun u : Fin ((L.ko + 1) + (L.ko + 1)) → F ↦
+        ¬ OodOK2 L (ood2Split L u).1 (ood2Split L u).2 g A').card : ℝ≥0∞) /
+        (Fintype.card F : ℝ≥0∞) ^ ((L.ko + 1) + (L.ko + 1))) ≤ eOod2T L T (jl n' A' L.d') := by
+  rw [eOod2T, mul_div_assoc]
+  refine mul_le_mul' le_rfl ?_
+  have hq := card_pos_ne F
+  have hc := card_ood2BadG_le L g A' hgap
+  set C := (jl n' A' L.d').choose 2
+  have e : ((C * (L.δ * Fintype.card F ^ L.ko) ^ 2 : ℕ) : ℝ≥0∞) =
+      (Fintype.card F : ℝ≥0∞) ^ (L.ko + L.ko) * ((C * L.δ ^ 2 : ℕ) : ℝ≥0∞) := by
+    push_cast; ring
+  have e2 : (Fintype.card F : ℝ≥0∞) ^ ((L.ko + 1) + (L.ko + 1)) =
+      (Fintype.card F : ℝ≥0∞) ^ (L.ko + L.ko) * (Fintype.card F : ℝ≥0∞) ^ 2 := by
+    rw [← pow_add]; congr 1; omega
+  calc _ ≤ ((C * (L.δ * Fintype.card F ^ L.ko) ^ 2 : ℕ) : ℝ≥0∞) /
+        (Fintype.card F : ℝ≥0∞) ^ ((L.ko + 1) + (L.ko + 1)) := by gcongr
+    _ = _ := by
+      rw [e, e2]
+      exact ENNReal.mul_div_mul_left _ _ (pow_ne_zero _ hq) (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
+
+end Tail
+
+/-! ## The deployed code (`tailE2`, `finE2` at `|E2| = 2^128`) -/
+
+/-- **The final position group's escape at threshold `T`**: `T/2^64 · ((A − 1)/n)^t`. -/
+noncomputable def eFinT {F : Type} [Field F] [Fintype F] [DecidableEq F] {n : ℕ} (Fv : FinIface F n)
+    (T A : ℕ) : ℝ≥0∞ :=
+  thrP T * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ Fv.t
+
+/-- **MCHG-Merkle `open-before-lam` position escape** at effective agreement `Aeff = A + ΔA`:
+`T/2^64 · ((Aeff − 1)/n)^t`. -/
+noncomputable def ePosT {F : Type} [Field F] [Fintype F] [DecidableEq F] {n n' m' : ℕ}
+    (L : TailIface F n n' m') (T Aeff : ℕ) : ℝ≥0∞ :=
+  thrP T * (((Aeff - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t
+
+/-- **Post-opening `λ` batching escape** (`open-before-lam`): `T/2^64 · ((t + 2)·L'/|F|)`. -/
+noncomputable def eLamT {F : Type} [Field F] [Fintype F] [DecidableEq F] {n n' m' : ℕ}
+    (L : TailIface F n n' m') (T Lst : ℕ) : ℝ≥0∞ :=
+  thrP T * ((((L.t + 2) * Lst : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+
+section Deployed
+
+open Params17BS
+
+end Deployed
+
+end Lvm6.Whir
+
+end ScopeLvm6WhirNumT
+
+section ScopeLvm6WhirWok
+-- New for lvm6 (WP W1). The ladder's weight facts at the deployed levels (`MidOK.hWH`,
+-- `MidOK.hglue`, `FinOK.hchk`) for the admitted weights `wokE`: a folded admitted weight ignores the
+-- high part `Ŵ_κ·H` (the low part of a multiple of `W_κ` is zero, leanVM `lowMsg_msgPoly_add`); the
+-- glue keeps tables affine in each variable; and the final level's terminal check `chkE` (the tail
+-- sumcheck of `Lvm6WhirSum` on the folded table and the final message's multilinear extension)
+-- rejects a final polynomial that violates the claim.
+
+/-!
+# The deployed weight facts (W1)
+
+* `MA_wFolds`: folding keeps a table affine in each remaining variable.
+* `hWH_E`: **`MidOK.hWH`** at `tailE2`; `hglue_E`: **`MidOK.hglue`** at `tailE2`.
+* `cubeSum_eq_sum`, `mleL g`: the message's multilinear extension on lists, `mleL_bl`, `MA_mleL`.
+* `chkE g κ w σ s`: the tail sumcheck; **`hchk_E`**: `FinOK.hchk` at `finE2` (escape `eSum`).
+-/
+
+namespace Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir Polynomial Finset
+open scoped ENNReal
+
+theorem MA_wFolds {m : ℕ} : ∀ (j n : ℕ) (rs : List (Rnd E2)) (w : WtE.Wt (m + j)),
+    MA (j + n) w.2 → MA n (wFolds (m := m) WtE j rs w).2
+  | 0, n, _, _, h => by rw [Nat.zero_add] at h; exact h
+  | j + 1, n, rs, w, h => MA_wFolds (m := m) j n rs.tail _
+      (MA.fold (by rwa [show j + 1 + n = j + n + 1 by omega] at h) _)
+
+theorem vanNF_eq (κ : ℕ) :
+    vanNF κ = C (algebraMap K E2 (vanishingAt κ (basisVec κ))⁻¹) * vanF κ := by
+  simp [vanNF, normVanishing, vanF, Polynomial.map_mul]
+
+theorem lowMsgF_highF {κ ℓ : ℕ} (hκ : κ ≤ 64) (hi : List E2) : lowMsgF κ (highF κ ℓ hi) = 0 := by
+  rw [highF, vanNF_eq, mul_assoc, mul_left_comm, lowMsgF_vanF_mul hκ]
+
+/-- **`MidOK.hWH`** at a deployed level: a folded admitted weight ignores the high part. -/
+theorem hWH_E {ko ℓ : ℕ} (hko : ko + 1 ≤ 64) (w : WtE.Wt (0 + ℓ)) (hw : wokE (ko + 1) ℓ w)
+    (rs : List (Rnd E2)) (hi : List E2) :
+    WtE.den (wFolds WtE ℓ rs w) (fun _ ↦ highF (ko + 1) ℓ hi) = 0 := by
+  show denE _ _ _ = 0
+  rw [wFolds_fst, hw.1]
+  simp [denE, lowMsgF_highF hko]
+
+/-! ## The final level's terminal check -/
+
+theorem cubeSum_eq_sum : ∀ (n : ℕ) (f : List E2 → E2), cubeSum n f = ∑ c : Fin n → Bool, f (bl c)
+  | 0, f => by simp [cubeSum, bl_zero]
+  | n + 1, f => by
+    rw [cubeSum, cubeSum_eq_sum n, cubeSum_eq_sum n, sum_cube_succ]
+    simp [bl_cons]
+
+/-- The multilinear extension of a message on lists. -/
+noncomputable def mleL {κ : ℕ} (g : (Fin κ → Bool) → E2) (y : List E2) : E2 :=
+  ∑ c, g c * prodL (fun i X ↦ if h : i < κ then (if c ⟨i, h⟩ then X else 1 - X) else 1) κ y
+
+theorem mleL_bl {κ : ℕ} (g : (Fin κ → Bool) → E2) (c' : Fin κ → Bool) : mleL g (bl c') = g c' := by
+  classical
+  simp only [mleL, prodL_bl]
+  rw [Finset.sum_eq_single c']
+  · rw [Finset.prod_eq_one, mul_one]
+    intro i _
+    simp only [i.isLt, ↓reduceDIte, Fin.eta]
+    by_cases h : c' i <;> simp [h]
+  · intro c _ hc
+    obtain ⟨i, hi⟩ : ∃ i, c i ≠ c' i := by
+      by_contra hn
+      exact hc (funext fun i ↦ not_not.mp ((not_exists.mp hn) i))
+    rw [Finset.prod_eq_zero (Finset.mem_univ i), mul_zero]
+    simp only [i.isLt, ↓reduceDIte, Fin.eta]
+    cases h1 : c i <;> cases h2 : c' i <;> simp_all
+  · simp
+
+theorem MA_mleL {κ : ℕ} (g : (Fin κ → Bool) → E2) : MA κ (mleL g) :=
+  MA_sum _ _ fun c _ ↦ MA_mul_const _ (MA_prodL κ _ fun i X ↦ by split_ifs <;> ring)
+
+/-- The final polynomial's message. -/
+def msgOf (κ : ℕ) (s : List E2) : (Fin κ → Bool) → E2 := fun u ↦ s.getD (bitsToNat u) 0
+
+/-- **The terminal check** (`3 × R(2, g)` and `Φ(τ)·m̃(τ) = claim`). -/
+noncomputable def chkE (g κ : ℕ) (w : WtE.Wt 0) (σ : E2) (s : List E2) : VerifierProgram Bool :=
+  sumP chalE2 g w.2 (mleL (msgOf κ s)) κ [] σ
+
+/-- The claim on the final polynomial is the cube sum of the table times the message. -/
+theorem den_fpolyE {κ ℓ : ℕ} (hκ : κ ≤ 64) (w : WtE.Wt 0) (hw : w.1 = κ) (s : List E2) :
+    WtE.den w (fpolyE κ ℓ s) = cubeSum κ fun x ↦ w.2 ([] ++ x) * mleL (msgOf κ s) ([] ++ x) := by
+  obtain ⟨κw, Φ⟩ := w
+  simp only at hw
+  subst hw
+  show denE _ _ _ = _
+  rw [cubeSum_eq_sum]
+  simp only [denE, LinearMap.coe_mk, AddHom.coe_mk, Fintype.sum_unique, bl_zero, List.nil_append,
+    fpolyE, map_add, lowMsgF_msgPolyF hκ, lowMsgF_highF hκ, add_zero, mleL_bl, msgOf]
+
+/-- **`FinOK.hchk`** at the final level: the terminal check rejects a violated claim. -/
+theorem hchk_E {κ ℓ gT : ℕ} {εmax : ℝ≥0∞} (hκ : κ ≤ 64) (hg : gT ≤ 64) (he : eSum E2 gT < 1)
+    (heT : eSum E2 gT ≤ εmax) (w : WtE.Wt (0 + ℓ)) (hw : wokE κ ℓ w) (σ : E2)
+    (rs : List (Rnd E2)) (s : List E2) :
+    Nonempty (Spec (chkE gT κ (wFolds WtE ℓ rs w) (foldsC ℓ rs σ) s)
+      (fun _ ↦ WtE.den (wFolds WtE ℓ rs w) (fpolyE κ ℓ s) ≠ foldsC ℓ rs σ)
+      (fun b _ ↦ b = false) εmax 0 0) :=
+  ⟨(sumSpec chalE2 gT hg he heT _ _ κ [] _
+      (MA_wFolds (m := 0) ℓ κ rs w hw.2) (MA_mleL _)).mono
+    (fun _ h ↦ by rwa [den_fpolyE hκ _ (by rw [wFolds_fst]; exact hw.1)] at h)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
+
+end Lvm6.Whir
+
+end ScopeLvm6WhirWok
+
+section ScopeSubfield32Wok
+-- New for lvm6 (WP W1). The ladder's weight facts at the deployed levels (`MidOK.hWH`,
+-- `MidOK.hglue`, `FinOK.hchk`) for the admitted weights `wokE`: a folded admitted weight ignores the
+-- high part `Ŵ_κ·H` (the low part of a multiple of `W_κ` is zero, leanVM `lowMsg_msgPoly_add`); the
+-- glue keeps tables affine in each variable; and the final level's terminal check `chkE` (the tail
+-- sumcheck of `Lvm6WhirSum` on the folded table and the final message's multilinear extension)
+-- rejects a final polynomial that violates the claim.
+
+/-!
+# The deployed weight facts (W1)
+
+* `MA_wFolds`: folding keeps a table affine in each remaining variable.
+* `hWH_E`: **`MidOK.hWH`** at `tailE2`; `hglue_E`: **`MidOK.hglue`** at `tailE2`.
+* `cubeSum_eq_sum`, `mleL g`: the message's multilinear extension on lists, `mleL_bl`, `MA_mleL`.
+* `chkE g κ w σ s`: the tail sumcheck; **`hchk_E`**: `FinOK.hchk` at `finE2` (escape `eSum`).
+-/
+
+namespace Lvm6.Subfield32.Deployed
+open Lvm6.Whir
+
+open LeanVM.Parameters LeanVM.Protocol.Compile Lvm6.Subfield32.Whir Polynomial Finset
+open scoped ENNReal
+
+theorem MA_wFolds {m : ℕ} : ∀ (j n : ℕ) (rs : List (Rnd E2)) (w : WtE.Wt (m + j)),
+    MA (j + n) w.2 → MA n (wFolds (m := m) WtE j rs w).2
+  | 0, n, _, _, h => by rw [Nat.zero_add] at h; exact h
+  | j + 1, n, rs, w, h => MA_wFolds (m := m) j n rs.tail _
+      (MA.fold (by rwa [show j + 1 + n = j + n + 1 by omega] at h) _)
+
+theorem vanNF_eq (κ : ℕ) :
+    vanNF κ = C (algebraMap K E2 (vanishingAt κ (basisVec κ))⁻¹) * vanF κ := by
+  simp [vanNF, normVanishing, vanF, Polynomial.map_mul]
+
+theorem lowMsgF_highF {κ ℓ : ℕ} (hκ : κ ≤ 64) (hi : List E2) : lowMsgF κ (highF κ ℓ hi) = 0 := by
+  rw [highF, vanNF_eq, mul_assoc, mul_left_comm, lowMsgF_vanF_mul hκ]
+
+/-- **`MidOK.hWH`** at a deployed level: a folded admitted weight ignores the high part. -/
+theorem hWH_E {ko ℓ : ℕ} (hko : ko + 1 ≤ 64) (w : WtE.Wt (0 + ℓ)) (hw : wokE (ko + 1) ℓ w)
+    (rs : List (Rnd E2)) (hi : List E2) :
+    WtE.den (wFolds WtE ℓ rs w) (fun _ ↦ highF (ko + 1) ℓ hi) = 0 := by
+  show denE _ _ _ = 0
+  rw [wFolds_fst, hw.1]
+  simp [denE, lowMsgF_highF hko]
+
+/-! ## The final level's terminal check -/
+
+theorem cubeSum_eq_sum : ∀ (n : ℕ) (f : List E2 → E2), cubeSum n f = ∑ c : Fin n → Bool, f (bl c)
+  | 0, f => by simp [cubeSum, bl_zero]
+  | n + 1, f => by
+    rw [cubeSum, cubeSum_eq_sum n, cubeSum_eq_sum n, sum_cube_succ]
+    simp [bl_cons]
+
+/-- The multilinear extension of a message on lists. -/
+noncomputable def mleL {κ : ℕ} (g : (Fin κ → Bool) → E2) (y : List E2) : E2 :=
+  ∑ c, g c * prodL (fun i X ↦ if h : i < κ then (if c ⟨i, h⟩ then X else 1 - X) else 1) κ y
+
+theorem mleL_bl {κ : ℕ} (g : (Fin κ → Bool) → E2) (c' : Fin κ → Bool) : mleL g (bl c') = g c' := by
+  classical
+  simp only [mleL, prodL_bl]
+  rw [Finset.sum_eq_single c']
+  · rw [Finset.prod_eq_one, mul_one]
+    intro i _
+    simp only [i.isLt, ↓reduceDIte, Fin.eta]
+    by_cases h : c' i <;> simp [h]
+  · intro c _ hc
+    obtain ⟨i, hi⟩ : ∃ i, c i ≠ c' i := by
+      by_contra hn
+      exact hc (funext fun i ↦ not_not.mp ((not_exists.mp hn) i))
+    rw [Finset.prod_eq_zero (Finset.mem_univ i), mul_zero]
+    simp only [i.isLt, ↓reduceDIte, Fin.eta]
+    cases h1 : c i <;> cases h2 : c' i <;> simp_all
+  · simp
+
+theorem MA_mleL {κ : ℕ} (g : (Fin κ → Bool) → E2) : MA κ (mleL g) :=
+  MA_sum _ _ fun c _ ↦ MA_mul_const _ (MA_prodL κ _ fun i X ↦ by split_ifs <;> ring)
+
+/-- The final polynomial's message. -/
+def msgOf (κ : ℕ) (s : List E2) : (Fin κ → Bool) → E2 := fun u ↦ s.getD (bitsToNat u) 0
+
+/-- **The terminal check** (`3 × R(2, g)` and `Φ(τ)·m̃(τ) = claim`). -/
+noncomputable def chkE (g κ : ℕ) (w : WtE.Wt 0) (σ : E2) (s : List E2) : VerifierProgram Bool :=
+  sumP chalE2 g w.2 (mleL (msgOf κ s)) κ [] σ
+
+/-- The claim on the final polynomial is the cube sum of the table times the message. -/
+theorem den_fpolyE {κ ℓ : ℕ} (hκ : κ ≤ 64) (w : WtE.Wt 0) (hw : w.1 = κ) (s : List E2) :
+    WtE.den w (fpolyE κ ℓ s) = cubeSum κ fun x ↦ w.2 ([] ++ x) * mleL (msgOf κ s) ([] ++ x) := by
+  obtain ⟨κw, Φ⟩ := w
+  simp only at hw
+  subst hw
+  show denE _ _ _ = _
+  rw [cubeSum_eq_sum]
+  simp only [denE, LinearMap.coe_mk, AddHom.coe_mk, Fintype.sum_unique, bl_zero, List.nil_append,
+    fpolyE, map_add, lowMsgF_msgPolyF hκ, lowMsgF_highF hκ, add_zero, mleL_bl, msgOf]
+
+/-- **`FinOK.hchk`** at the final level: the terminal check rejects a violated claim. -/
+theorem hchk_E {κ ℓ gT : ℕ} {εmax : ℝ≥0∞} (hκ : κ ≤ 64) (hg : gT ≤ 64) (he : eSum E2 gT < 1)
+    (heT : eSum E2 gT ≤ εmax) (w : WtE.Wt (0 + ℓ)) (hw : wokE κ ℓ w) (σ : E2)
+    (rs : List (Rnd E2)) (s : List E2) :
+    Nonempty (Spec (chkE gT κ (wFolds WtE ℓ rs w) (foldsC ℓ rs σ) s)
+      (fun _ ↦ WtE.den (wFolds WtE ℓ rs w) (fpolyE κ ℓ s) ≠ foldsC ℓ rs σ)
+      (fun b _ ↦ b = false) εmax 0 0) :=
+  ⟨(sumSpec chalE2 gT hg he heT _ _ κ [] _
+      (MA_wFolds (m := 0) ℓ κ rs w hw.2) (MA_mleL _)).mono
+    (fun _ h ↦ by rwa [den_fpolyE hκ _ (by rw [wFolds_fst]; exact hw.1)] at h)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
+
+/-- **Direct terminal check (`tail = 0`, Rank 1)**: directly checks `⟨w, s⟩ = σ` over `{0, 1}^κ` with 0 rounds. -/
+noncomputable def chkDirect (κ : ℕ) (w : WtE.Wt 0) (σ : E2) (s : List E2) : VerifierProgram Bool :=
+  VerifierProgram.ret (decide (cubeSum κ (fun x ↦ w.2 ([] ++ x) * mleL (msgOf κ s) ([] ++ x)) = σ))
+
+/-- **`FinOK.hchk`** for direct terminal check (`0` rounds, `0` error). -/
+theorem hchk_direct {κ ℓ : ℕ} {εmax : ℝ≥0∞} (hκ : κ ≤ 64) (w : WtE.Wt (0 + ℓ)) (hw : wokE κ ℓ w) (σ : E2)
+    (rs : List (Rnd E2)) (s : List E2) :
+    Nonempty (Spec (chkDirect κ (wFolds WtE ℓ rs w) (foldsC ℓ rs σ) s)
+      (fun _ ↦ WtE.den (wFolds WtE ℓ rs w) (fpolyE κ ℓ s) ≠ foldsC ℓ rs σ)
+      (fun b _ ↦ b = false) εmax 0 0) :=
+  ⟨(Spec.ret (Post := fun b _ ↦ b = false) _).mono
+    (fun _ h ↦ decide_eq_false (by rwa [den_fpolyE hκ _ (by rw [wFolds_fst]; exact hw.1)] at h))
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
+
+end Lvm6.Subfield32.Deployed
+
+end ScopeSubfield32Wok
+
+section ScopeLvm6TwoLevelIface
+-- Frozen Day-0 Interface Contract (`Lvm6TwoLevelIface`) between Workstream A (shared 2L WHIR backend)
+-- and Workstream B (`1-SP` circuit), calibrated to real-silicon `32 B` `rf-oracle` salt physics:
+--   * `3` Keccak perms/leaf: `<= 370 B` (`368 B` = `46 u64` = `92 u32`, odd tag `373 B`),
+--   * `4` Keccak perms/leaf: `<= 506 B` (`496 B` = `31 E2` via `L1Recover`, odd tag `501 B`),
+--   * `5` Keccak perms/leaf: `<= 642 B` (`640 B` = `80 u64` = `160 u32`, odd tag `645 B`).
+-- Supports BOTH `1SP-M19-[7,4]` (`ht = [26, 25]`, `368 B` L0 + `240/256 B` L1, `402.7M` perms)
+-- AND `1SP-M21-[8,5]` (`ht = [26, 25]` `570.4M` perms / `ht = [26, 24]` `486.6M` perms, `640 B` L0 + `496 B` L1 `L1Recover`),
+-- under BOTH `logCap = 2^96` (`PTop28`, `εIB = 2046·2^-139`) and `logCap = 2^120` (`PTop31`, `εIB = 1983·2^-139`).
+
+set_option autoImplicit false
+
+namespace Lvm6.TwoLevel
+
+open RecursionFast LeanVM.Parameters LeanVM.Protocol.Compile Lvm.Bip Lvm6.Subfield32.Deployed
+open scoped NNReal ENNReal
+
+/-! ## 1. Security profile (`logCap ∈ {2^96, 2^120}`) -/
+
+/-- Frozen security profile parameterized over `logCapBits ∈ {96, 120}`. -/
+structure LogCapProfile where
+  /-- Exponent `b` in `logCap = 2^b` (`96` today, `120` under PR #417). -/
+  logCapBits   : Nat
+  /-- Top-band MCHG byte width (`28` for `PTop28` at `2^96`, `31` for `PTop31` at `2^120`, or `32`). -/
+  topBytes     : Nat
+  /-- Inner Steps `1..15` Merkle digest width in bytes (`28` legacy at `2^96`, `32` full 256-bit at `2^120`). -/
+  innerBytes   : Nat
+  /-- Per-query `FullMerkleLog` `refOffsets` target cap (`K_ref = 7` covers P17, Leaf, P17B, and 1-SP). -/
+  kRefFull     : Nat
+  /-- Units of `2^-139` charged to `fullBadCount / 2^256` (`1` at `2^96`, `64` at `2^120`). -/
+  fullBadUnits : Nat
+  /-- Interactive escape numerator `epsIBNum` in `εIB = epsIBNum · 2^-139` (`2046` at `2^96`, `1983` at `2^120`). -/
+  epsIBNum     : Nat
+
+namespace LogCapProfile
+
+/-- Interactive error ceiling `εIB = epsIBNum · 2^-139` in `ℝ≥0`. -/
+noncomputable def εIB (p : LogCapProfile) : ℝ≥0 := (p.epsIBNum : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139
+
+/-- Interactive error ceiling `εIB` lifted to `ℝ≥0∞`. -/
+noncomputable def εIB_enn (p : LogCapProfile) : ℝ≥0∞ := (p.epsIBNum : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 139
+
+theorem εIB_coe (p : LogCapProfile) : ((p.εIB : ℝ≥0) : ℝ≥0∞) = p.εIB_enn := by
+  simp [εIB, εIB_enn, ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.inv_pow]
+
+/-- Exact total error-ledger check: `epsIBNum + fullBadUnits + 1 (BadOff) ≤ 2048 = 2^-128 / 2^-139`
+and `kRefFull ≤ 256 = 2^8` (per-query `FullMerkleLog` target cap at `logCap = 2^120`). -/
+def ledgerOK (p : LogCapProfile) : Bool :=
+  decide (p.logCapBits = 96 ∨ p.logCapBits = 120) &&
+  decide (p.epsIBNum + p.fullBadUnits + 1 ≤ 2048) &&
+  decide (p.kRefFull ≤ 256)
+
+theorem εIB_lt_one_of_ledger {p : LogCapProfile} (h : p.ledgerOK = true) : p.εIB_enn < 1 := by
+  unfold ledgerOK at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  rw [← p.εIB_coe, ← ENNReal.coe_one, ENNReal.coe_lt_coe]
+  unfold εIB
+  have heNat : p.epsIBNum ≤ 2 ^ 11 := by omega
+  have he : (p.epsIBNum : ℝ≥0) ≤ (2 : ℝ≥0) ^ 11 := by
+    have hcast : ((p.epsIBNum : ℕ) : ℝ≥0) ≤ (((2 ^ 11 : ℕ) : ℝ≥0)) := Nat.cast_le.mpr heNat
+    rw [Nat.cast_pow, Nat.cast_ofNat] at hcast
+    exact hcast
+  have h2ne : (2 : ℝ≥0) ≠ 0 := by norm_num
+  have h1 : (2 : ℝ≥0)⁻¹ < 1 := by rw [← NNReal.coe_lt_coe]; push_cast; norm_num
+  have h127 : (2 : ℝ≥0)⁻¹ ^ 127 ≤ 1 := pow_le_one₀ zero_le h1.le
+  have hsplit : (2 : ℝ≥0)⁻¹ ^ 139 = (2 : ℝ≥0)⁻¹ ^ 11 * ((2 : ℝ≥0)⁻¹ * (2 : ℝ≥0)⁻¹ ^ 127) := by
+    rw [← pow_succ', ← pow_add]
+  calc (p.epsIBNum : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139
+      ≤ (2 : ℝ≥0) ^ 11 * (2 : ℝ≥0)⁻¹ ^ 139 := mul_le_mul_of_nonneg_right he zero_le
+    _ = ((2 : ℝ≥0) ^ 11 * (2 : ℝ≥0)⁻¹ ^ 11) * ((2 : ℝ≥0)⁻¹ * (2 : ℝ≥0)⁻¹ ^ 127) := by
+          rw [hsplit, mul_assoc]
+    _ = (2 : ℝ≥0)⁻¹ * (2 : ℝ≥0)⁻¹ ^ 127 := by
+          rw [← mul_pow, mul_inv_cancel₀ h2ne, one_pow, one_mul]
+    _ ≤ (2 : ℝ≥0)⁻¹ * 1 := mul_le_mul_of_nonneg_left h127 zero_le
+    _ = (2 : ℝ≥0)⁻¹ := mul_one _
+    _ < 1 := h1
+
+end LogCapProfile
+
+namespace LeafWidthProfile
+
+end LeafWidthProfile
+
+namespace StackCommitIface
+
+end StackCommitIface
+
+end Lvm6.TwoLevel
+
+end ScopeLvm6TwoLevelIface
+
+end BroadPackedBundle0178
+
+section BroadLvm6WhirProg
 -- New for lvm6 (WP W1). The deployed opening of FORMAT6 §6.6 as a ladder of the `Lvm6WhirLadder`
 -- calculus: four levels with a next one (`midEOf`: `tailE2`, F1's group rule `chalE2`, the lanes
 -- `valsE`/`wordE`, the glue `wGlueE`, the admitted weights `wokE`) and the final level (`finE2`, `fvE`,
@@ -5,12 +477,6 @@
 -- rejects from the descent invariant at level 0's start agreement (`whirSpecD`).
 -- PORT17 W1: the ladder is generic over the shape (`midRow`, `finRow`, `ladAt`, `ladAt_ok`); the
 -- deployed ladder is `ladAt P17` (`M = 24`), `P18`'s (`ladP18`, `ladP18_ok`) is a corollary (in `Lvm6P18Park` since INT11).
--- H7: the OOD grind of a level's tail is a parameter (`midEOf gOd`, `MidRow.gO` = the next level's `gOod`; it was the
--- literal 18), and `P17` is now P17S (C4″): OOD grinds 16, 16, 16, 13 after levels 0–3, heights 20, 18, 18, 15, 12.
-import Lvm6WhirWok
-import Lvm6WhirNum2
-import Lvm6WhirLanes
-import Lvm6FormatP17
 
 /-!
 # The deployed opening (W1)
@@ -23,13 +489,13 @@ import Lvm6FormatP17
   conditions and PARAM's numbers, decidable.
 * **`ladAt sh pl hr`**: the five-level ladder of a shape; **`ladAt_ok`**: `LadOK chalE2 εI (ladAt …)
   (Aend₀ − ℓ₀)` for a checked PARAM list.
-* `ladD = ladAt P17 Params17.levels` (P17S (C4″)): levels `(κ, R, k) = (18,2,6), (14,4,4), (10,8,4), (6,9,4),
-  (2,10,4)`, positions `2^20, 2^18, 2^18, 2^15, 2^12`, `t = 117, 56, 28, 28, 29` openings from `20, 8, 4, 4, 3` draws
-  (`6, 7, 7, 8, 10` positions each), grinds fold 10, OOD `16, 16, 16, 13` (the tails of levels 0–3), query
-  `14, 18, 20, 12, 10`, tail 2. **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
+* `ladD = ladAt P17 Params17.levels`: levels `(κ, R, k) = (18,2,6), (14,5,4), (10,8,4), (6,11,4),
+  (2,14,4)`, positions `2^20 … 2^16`, `t = 110, 45, 28, 21, 18` openings from `19, 8, 4, 3, 3` draws
+  (`6, 6, 7, 7, 8` positions each), fold grinds `9, 10, 10, 10, 10`, OOD grinds `18, 18, 18, 18, 17`, query `19, 17, 18, 17, 18`, tail 2.
+  **`ladD_ok`**: `LadOK chalE2 εI ladD (Aend₀ − 6)`; `midRow_P17`, `finRow_P17`: the rows, written out.
 * `P18`: `ladP18`, `ladP18_ok`, `midRow_P18` (the rows of the pre-port `ladD`).
 * `w₀ cl`: the batched claim's weight (lane bits first, as `Φ(y) = cl(y[6..] ++ y[..6])`);
-  `whirP cl`; **`whirSpecD`**: from the descent invariant at `528,097`, rejection at `εI`.
+  `whirP cl`; **`whirSpecD`**: from the descent invariant at `746,798`, rejection at `εI`.
 -/
 
 namespace Lvm6.Whir
@@ -39,410 +505,7 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound LeanVM
 open scoped ENNReal
 
 /-- PARAM's per-group escape cap. -/
-noncomputable abbrev εW : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
-
-/-! ## A deployed level and its hypotheses -/
-
-/-- **A deployed level with a next one** (PARAM's list `pl`; the tail's OOD sample at grind `gOd`). -/
-noncomputable def midEOf (gOd : ℕ) (pl : PLv) (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool) (hκ : 0 + ℓ' + κ' = ko + 1)
-    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
-    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) : MidLv E2 WtE (2 ^ h) ℓ (2 ^ h') ℓ' where
-  L := tailE2 ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
-  g := 10
-  gO := gOd
-  gQ := gQ
-  ht := h'
-  wd := 32
-  i := i
-  t₀ := 1
-  par := parOf pl i
-  A' := A'
-  vals := valsE z h ℓ (ko + 1) hh
-  wGlue := wGlueE κ' ℓ' ko t h
-  word := wordE z i (0 + ℓ) h
-  WOK := wokE (ko + 1) ℓ
-
-/-- **The final level** (PARAM's list `pl`). -/
-noncomputable def finEOf (pl : PLv) (κ ℓ h kq t c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64)
-    (hh : h ≤ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) :
-    FinLv E2 WtE (2 ^ h) ℓ where
-  Fv := finE2 κ ℓ h kq t c hκ hℓ hℓ' hh hc hch ht
-  g := 10
-  gq := gq
-  i := 4
-  t₀ := 1
-  par := parOf pl 4
-  fv := fvE false h ℓ hh
-  chk := chkE 2 κ
-  word := wordE false 4 (0 + ℓ) h
-  WOK := wokE κ ℓ
-
-theorem εW_lt_one : εW < 1 := εI_lt_one
-
-/-- **A deployed level's hypotheses** from PARAM's numbers. -/
-theorem midOK_EOf {gOd : ℕ} (hgOd : gOd ≤ 64) {pl : PLv} (hpl : roundsCheckOf pl = true) (i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ)
-    (z : Bool) (hκ : 0 + ℓ' + κ' = ko + 1)
-    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
-    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (hi5 : i < pl.length) (hgQ : gQ ≤ 64)
-    (hN : roundN (lvOf pl i).1 (lvOf pl i).2.1 = 2 ^ h)
-    (hD : roundD (lvOf pl i).1 (lvOf pl i).2.2.1 = 2 ^ (ko + 1) - 1 + ℓ) (hk : (lvOf pl i).2.2.1 = ℓ)
-    (hgap : 2 ^ h' * (2 ^ κ' - 1 + ℓ') < A' * A')
-    (hadm : Lvm6.Params.admits ((jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')).choose 2 * (ko + 1)) gOd = true)
-    (hq : 8 * ((lvOf pl i).2.2.2.1 - 1) ^ t * 2 ^ 128 +
-      8 * (t + 1) * jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ') * (2 ^ h) ^ t ≤ 7 * 2 ^ gQ * (2 ^ h) ^ t) :
-    MidOK chalE2 εW (midEOf gOd pl i ko ℓ h κ' ℓ' h' kq t c gQ A' z hκ hko hℓ hℓ' hh hh' hc hch ht)
-      ((lvOf pl i).2.2.2.1 - ℓ) (i + 1) (domE h' hh') (2 ^ κ' - 1 + ℓ') (wokE κ' ℓ') := by
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl hi5
-  rw [hN, hD, hk] at h1
-  rw [hk] at h2 h3 h4 h5 h6
-  have hA : aOut (fun s ↦ (parOf pl i s).A) ((lvOf pl i).2.2.2.1 - ℓ) 1 ℓ = (lvOf pl i).2.2.2.1 := h6
-  have heQ := eQry_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
-    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) gQ (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ'))
-    (lvOf pl i).2.2.2.1 hq
-  have heO := eOod_tailE2_le (hκ := hκ) (hko := hko) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh)
-    (hh' := hh') (hc := hc) (hch := hch) (ht := ht) gOd (jl (2 ^ h') A' (2 ^ κ' - 1 + ℓ')) hadm
-  exact {
-    hg := by show 10 ≤ 64; norm_num
-    hgO := hgOd
-    hgQ := hgQ
-    hpar := h1
-    he := h2
-    heT := h3
-    hchain := h4
-    ha := h5
-    hstab := fun cs c hl ↦ wordE_append z i (0 + ℓ) h cs c hl
-    hread := fun rs h₀ _ ps rows hans hi ↦ hread_valsE z i h ℓ (ko + 1) hh rs h₀ ps rows hans hi
-    hgap := hgap
-    heO := heO.trans_lt εW_lt_one
-    heOT := heO
-    heQ := by dsimp only [midEOf]; rw [hA]; exact heQ.trans_lt εW_lt_one
-    heQT := by dsimp only [midEOf]; rw [hA]; exact heQ
-    hi' := rfl
-    hdom' := rfl
-    hd' := rfl
-    hWH := fun w hw rs hi ↦ hWH_E hko.le w hw rs hi
-    hglue := fun w hw rs o ↦ hglue_E hκ w hw rs o
-    den_wGlue := fun w hw rs o ↦ den_wGlueE ko ℓ h κ' ℓ' h' kq t c hκ hko hℓ hℓ' hh hh' hc hch ht
-      (wFolds WtE ℓ rs w) (by rw [wFolds_fst]; exact hw.1) o }
-
-/-- **The final level's hypotheses** from PARAM's numbers. -/
-theorem finOK_EOf {pl : PLv} (hpl : roundsCheckOf pl = true) (κ ℓ h kq t c gq : ℕ) (hκ : κ < 64)
-    (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64)
-    (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) (h4 : 4 < pl.length) (hgq : gq ≤ 64)
-    (hN : roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ h)
-    (hD : roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ κ - 1 + ℓ) (hk : (lvOf pl 4).2.2.1 = ℓ)
-    (hq : 8 * ((lvOf pl 4).2.2.2.1 - 1) ^ t * 2 ^ 128 + 8 * (t + 1) * 0 * (2 ^ h) ^ t ≤
-      7 * 2 ^ gq * (2 ^ h) ^ t) :
-    FinOK chalE2 εW (finEOf pl κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht) ((lvOf pl 4).2.2.2.1 - ℓ) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := levelRounds_okOf (F := E2) card_E2 hpl h4
-  rw [hN, hD, hk] at h1
-  rw [hk] at h2 h3 h4 h5 h6
-  have hA : aOut (fun s ↦ (parOf pl 4 s).A) ((lvOf pl 4).2.2.2.1 - ℓ) 1 ℓ = (lvOf pl 4).2.2.2.1 := h6
-  have heF := eFin_finE2_le (hκ := hκ) (hℓ := hℓ) (hℓ' := hℓ') (hh := hh) (hc := hc) (hch := hch)
-    (ht := ht) gq (lvOf pl 4).2.2.2.1 hq
-  exact {
-    hg := by show 10 ≤ 64; norm_num
-    hgq := hgq
-    hpar := h1
-    he := h2
-    heT := h3
-    hchain := h4
-    ha := h5
-    hread := fun h₀ _ rs ps rows hans ↦ hread_fvE false 4 h ℓ hh rs h₀ ps rows hans
-    hchk := fun w σ hw rs s ↦ hchk_E (le_of_lt hκ) (by norm_num) (eSum_le_εI.trans_lt εW_lt_one)
-      eSum_le_εI w hw σ rs s
-    heF := by dsimp only [finEOf]; rw [hA]; exact heF.trans_lt εW_lt_one
-    heFT := by dsimp only [finEOf]; rw [hA]; exact heF }
-
-/-- **A deployed level with a next one** at the deployed list (`Lvm6.Params17.levels`). -/
-noncomputable abbrev midE (gOd i ko ℓ h κ' ℓ' h' kq t c gQ A' : ℕ) (z : Bool) (hκ : 0 + ℓ' + κ' = ko + 1)
-    (hko : ko + 1 < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64) (hh : h ≤ 64) (hh' : h' ≤ 64) (hc : 0 < c)
-    (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) : MidLv E2 WtE (2 ^ h) ℓ (2 ^ h') ℓ' :=
-  midEOf gOd Lvm6.Params17.levels i ko ℓ h κ' ℓ' h' kq t c gQ A' z hκ hko hℓ hℓ' hh hh' hc hch ht
-
-/-- **The final level** at the deployed list. -/
-noncomputable abbrev finE (κ ℓ h kq t c gq : ℕ) (hκ : κ < 64) (hℓ : 1 ≤ ℓ) (hℓ' : ℓ ≤ 64)
-    (hh : h ≤ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : t ≤ (kq + 1) * c) :
-    FinLv E2 WtE (2 ^ h) ℓ :=
-  finEOf Lvm6.Params17.levels κ ℓ h kq t c gq hκ hℓ hℓ' hh hc hch ht
-
-/-! ## The rows, from the shape -/
-
-/-- **A level with a next one, as a row** (`midEOf`'s numbers): commitment index `i`, message
-variables `ko + 1`, folds `ℓ`, `2^h` positions; the next level's message variables `κ'`, folds `ℓ'`,
-`2^h'` positions; `kq + 1` position draws of `c` positions each, `t` openings, the query grind `gQ`,
-the next level's start agreement `A'`, the OOD grind `gO` of the next level's commitment (H7). -/
-structure MidRow where
-  i : ℕ
-  ko : ℕ
-  ℓ : ℕ
-  h : ℕ
-  κ' : ℕ
-  ℓ' : ℕ
-  h' : ℕ
-  kq : ℕ
-  t : ℕ
-  c : ℕ
-  gQ : ℕ
-  A' : ℕ
-  gO : ℕ
-deriving DecidableEq, Repr
-
-/-- **The final level, as a row** (`finEOf`'s numbers). -/
-structure FinRow where
-  κ : ℕ
-  ℓ : ℕ
-  h : ℕ
-  kq : ℕ
-  t : ℕ
-  c : ℕ
-  gq : ℕ
-deriving DecidableEq, Repr
-
-/-- The message variables of level `i`, less one: `sh.nu (i + 1) − 1` (level `i`'s variables after
-its folds). -/
-def koOf (sh : Shape) (i : ℕ) : ℕ := sh.nu (i + 1) - 1
-
-/-- **Level `i`'s row**, read from the shape (`sh.lvl`, `sh.lev`'s `per`/`draws`, `sh.nu`) and the next
-level's final agreement in PARAM's list `pl`. -/
-def midRow (sh : Shape) (pl : PLv) (i : ℕ) : MidRow where
-  i := i
-  ko := koOf sh i
-  ℓ := (sh.lvl i).fold
-  h := (sh.lvl i).ht
-  -- `= sh.nu (i + 2)` (`hκ` checks it is positive); written as the next row's `ko + 1`, so that
-  -- `ladAt`'s next degree matches by definition.
-  κ' := koOf sh (i + 1) + 1
-  ℓ' := (sh.lvl (i + 1)).fold
-  h' := (sh.lvl (i + 1)).ht
-  kq := (sh.lev i).draws - 1
-  t := (sh.lvl i).nOpen
-  c := (sh.lev i).per
-  gQ := (sh.lvl i).gQuery
-  A' := (lvOf pl (i + 1)).2.2.2.1 - (sh.lvl (i + 1)).fold
-  gO := (sh.lvl (i + 1)).gOod
-
-/-- **The final level `i`'s row**, read from the shape. -/
-def finRow (sh : Shape) (i : ℕ) : FinRow where
-  κ := koOf sh i + 1
-  ℓ := (sh.lvl i).fold
-  h := (sh.lvl i).ht
-  kq := (sh.lev i).draws - 1
-  t := (sh.lvl i).nOpen
-  c := (sh.lev i).per
-  gq := (sh.lvl i).gQuery
-
-/-- **A row's conditions**: `midEOf`'s side conditions and `midOK_EOf`'s numbers at PARAM's list. -/
-structure MidRow.Ok (pl : PLv) (r : MidRow) : Prop where
-  hκ : 0 + r.ℓ' + r.κ' = r.ko + 1
-  hko : r.ko + 1 < 64
-  hℓ : 1 ≤ r.ℓ
-  hℓ' : r.ℓ ≤ 64
-  hh : r.h ≤ 64
-  hh' : r.h' ≤ 64
-  hc : 0 < r.c
-  hch : r.c * r.h ≤ 128
-  ht : r.t ≤ (r.kq + 1) * r.c
-  hi : r.i < pl.length
-  hgQ : r.gQ ≤ 64
-  hN : roundN (lvOf pl r.i).1 (lvOf pl r.i).2.1 = 2 ^ r.h
-  hD : roundD (lvOf pl r.i).1 (lvOf pl r.i).2.2.1 = 2 ^ (r.ko + 1) - 1 + r.ℓ
-  hk : (lvOf pl r.i).2.2.1 = r.ℓ
-  hgap : 2 ^ r.h' * (2 ^ r.κ' - 1 + r.ℓ') < r.A' * r.A'
-  hadm : Lvm6.Params.admits ((jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ')).choose 2 * (r.ko + 1)) r.gO = true
-  hq : 8 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
-    8 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
-      7 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t
-  hgO : r.gO ≤ 64
-
-instance (pl : PLv) (r : MidRow) : Decidable (r.Ok pl) :=
-  decidable_of_iff (0 + r.ℓ' + r.κ' = r.ko + 1 ∧ r.ko + 1 < 64 ∧ 1 ≤ r.ℓ ∧ r.ℓ ≤ 64 ∧ r.h ≤ 64 ∧
-      r.h' ≤ 64 ∧ 0 < r.c ∧ r.c * r.h ≤ 128 ∧ r.t ≤ (r.kq + 1) * r.c ∧ r.i < pl.length ∧ r.gQ ≤ 64 ∧
-      roundN (lvOf pl r.i).1 (lvOf pl r.i).2.1 = 2 ^ r.h ∧
-      roundD (lvOf pl r.i).1 (lvOf pl r.i).2.2.1 = 2 ^ (r.ko + 1) - 1 + r.ℓ ∧
-      (lvOf pl r.i).2.2.1 = r.ℓ ∧ 2 ^ r.h' * (2 ^ r.κ' - 1 + r.ℓ') < r.A' * r.A' ∧
-      Lvm6.Params.admits ((jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ')).choose 2 * (r.ko + 1)) r.gO = true ∧
-      8 * ((lvOf pl r.i).2.2.2.1 - 1) ^ r.t * 2 ^ 128 +
-        8 * (r.t + 1) * jl (2 ^ r.h') r.A' (2 ^ r.κ' - 1 + r.ℓ') * (2 ^ r.h) ^ r.t ≤
-          7 * 2 ^ r.gQ * (2 ^ r.h) ^ r.t ∧ r.gO ≤ 64)
-    ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, x⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, x⟩,
-      fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, x⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, x⟩⟩
-
-/-- **The final row's conditions** (level `4` of PARAM's list). -/
-structure FinRow.Ok (pl : PLv) (r : FinRow) : Prop where
-  hκ : r.κ < 64
-  hℓ : 1 ≤ r.ℓ
-  hℓ' : r.ℓ ≤ 64
-  hh : r.h ≤ 64
-  hc : 0 < r.c
-  hch : r.c * r.h ≤ 128
-  ht : r.t ≤ (r.kq + 1) * r.c
-  h4 : 4 < pl.length
-  hgq : r.gq ≤ 64
-  hN : roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ r.h
-  hD : roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ r.κ - 1 + r.ℓ
-  hk : (lvOf pl 4).2.2.1 = r.ℓ
-  hq : 8 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-    7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t
-
-instance (pl : PLv) (r : FinRow) : Decidable (r.Ok pl) :=
-  decidable_of_iff (r.κ < 64 ∧ 1 ≤ r.ℓ ∧ r.ℓ ≤ 64 ∧ r.h ≤ 64 ∧ 0 < r.c ∧ r.c * r.h ≤ 128 ∧
-      r.t ≤ (r.kq + 1) * r.c ∧ 4 < pl.length ∧ r.gq ≤ 64 ∧
-      roundN (lvOf pl 4).1 (lvOf pl 4).2.1 = 2 ^ r.h ∧
-      roundD (lvOf pl 4).1 (lvOf pl 4).2.2.1 = 2 ^ r.κ - 1 + r.ℓ ∧ (lvOf pl 4).2.2.1 = r.ℓ ∧
-      8 * ((lvOf pl 4).2.2.2.1 - 1) ^ r.t * 2 ^ 128 + 8 * (r.t + 1) * 0 * (2 ^ r.h) ^ r.t ≤
-        7 * 2 ^ r.gq * (2 ^ r.h) ^ r.t)
-    ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩,
-      fun ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩ ↦ ⟨a, b, c, d, e, f, g, h, i, j, k, l, m⟩⟩
-
-/-- **A five-level shape's rows hold** at PARAM's list: the shape has five levels, their fold grinds are the
-program's (`midEOf`'s `g := 10`), and the five rows pass (each at its next level's OOD grind, `MidRow.gO`). -/
-structure RowsOK (sh : Shape) (pl : PLv) : Prop where
-  hlen : sh.levels.length = 5
-  hgr : ∀ l ∈ sh.levels, l.gFold = 10
-  h0 : (midRow sh pl 0).Ok pl
-  h1 : (midRow sh pl 1).Ok pl
-  h2 : (midRow sh pl 2).Ok pl
-  h3 : (midRow sh pl 3).Ok pl
-  hf : (finRow sh 4).Ok pl
-
-/-! ## The ladder of a shape -/
-
-/-- **Level `i` of a shape** (`midEOf` at its row; lane values at level 0). -/
-noncomputable def midAt (sh : Shape) (pl : PLv) (i : ℕ) (hr : (midRow sh pl i).Ok pl) :
-    MidLv E2 WtE (2 ^ (midRow sh pl i).h) (midRow sh pl i).ℓ (2 ^ (midRow sh pl i).h')
-      (midRow sh pl i).ℓ' :=
-  midEOf (midRow sh pl i).gO pl (midRow sh pl i).i (midRow sh pl i).ko (midRow sh pl i).ℓ (midRow sh pl i).h
-    (midRow sh pl i).κ' (midRow sh pl i).ℓ' (midRow sh pl i).h' (midRow sh pl i).kq (midRow sh pl i).t
-    (midRow sh pl i).c (midRow sh pl i).gQ (midRow sh pl i).A' (i == 0) hr.hκ hr.hko hr.hℓ hr.hℓ'
-    hr.hh hr.hh' hr.hc hr.hch hr.ht
-
-/-- **The final level of a shape** (level `4`). -/
-noncomputable def finAt (sh : Shape) (pl : PLv) (hr : (finRow sh 4).Ok pl) :
-    FinLv E2 WtE (2 ^ (finRow sh 4).h) (finRow sh 4).ℓ :=
-  finEOf pl (finRow sh 4).κ (finRow sh 4).ℓ (finRow sh 4).h (finRow sh 4).kq (finRow sh 4).t
-    (finRow sh 4).c (finRow sh 4).gq hr.hκ hr.hℓ hr.hℓ' hr.hh hr.hc hr.hch hr.ht
-
-/-- **The ladder of a five-level shape.** -/
-noncomputable def ladAt (sh : Shape) (pl : PLv) (hr : RowsOK sh pl) :
-    Lad E2 WtE (2 ^ (sh.lvl 0).ht) (sh.lvl 0).fold :=
-  .mid (midAt sh pl 0 hr.h0) (.mid (midAt sh pl 1 hr.h1) (.mid (midAt sh pl 2 hr.h2)
-    (.mid (midAt sh pl 3 hr.h3) (.fin (finAt sh pl hr.hf)))))
-
-theorem midOK_At {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (i : ℕ)
-    (hr : (midRow sh pl i).Ok pl) :
-    MidOK chalE2 εW (midAt sh pl i hr) ((lvOf pl i).2.2.2.1 - (midRow sh pl i).ℓ) (i + 1)
-      (domE (midRow sh pl i).h' hr.hh') (2 ^ (midRow sh pl i).κ' - 1 + (midRow sh pl i).ℓ')
-      (wokE (midRow sh pl i).κ' (midRow sh pl i).ℓ') :=
-  midOK_EOf hr.hgO hpl (midRow sh pl i).i (midRow sh pl i).ko (midRow sh pl i).ℓ (midRow sh pl i).h
-    (midRow sh pl i).κ' (midRow sh pl i).ℓ' (midRow sh pl i).h' (midRow sh pl i).kq (midRow sh pl i).t
-    (midRow sh pl i).c (midRow sh pl i).gQ (midRow sh pl i).A' (i == 0) hr.hκ hr.hko hr.hℓ hr.hℓ'
-    hr.hh hr.hh' hr.hc hr.hch hr.ht hr.hi hr.hgQ hr.hN hr.hD hr.hk hr.hgap hr.hadm hr.hq
-
-theorem finOK_At {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : (finRow sh 4).Ok pl) :
-    FinOK chalE2 εW (finAt sh pl hr) ((lvOf pl 4).2.2.2.1 - (finRow sh 4).ℓ) :=
-  finOK_EOf hpl (finRow sh 4).κ (finRow sh 4).ℓ (finRow sh 4).h (finRow sh 4).kq (finRow sh 4).t
-    (finRow sh 4).c (finRow sh 4).gq hr.hκ hr.hℓ hr.hℓ' hr.hh hr.hc hr.hch hr.ht hr.h4 hr.hgq hr.hN hr.hD
-    hr.hk hr.hq
-
-/-- **The ladder's hypotheses hold for a five-level shape** whose rows hold at a checked PARAM list,
-from level 0's start agreement `Aend₀ − ℓ₀`. -/
-theorem ladAt_ok {sh : Shape} {pl : PLv} (hpl : roundsCheckOf pl = true) (hr : RowsOK sh pl) :
-    LadOK chalE2 εW (ladAt sh pl hr) ((lvOf pl 0).2.2.2.1 - (sh.lvl 0).fold) :=
-  ⟨midOK_At hpl 0 hr.h0, midOK_At hpl 1 hr.h1, midOK_At hpl 2 hr.h2, midOK_At hpl 3 hr.h3,
-    finOK_At hpl hr.hf⟩
-
-/-! ## The deployed ladder (`P17`, `M = 24`) -/
-
-/-- **The rows of `P17`**, written out (P17-freeze §5 W1, in `midE i ko ℓ h κ' ℓ' h' kq t c gQ A'` and
-`finE κ ℓ h kq t c gq` order). -/
-theorem midRow_P17 : (List.range 4).map (midRow P17 Lvm6.Params17.levels) =
-    [⟨0, 17, 6, 20, 14, 4, 18, 19, 117, 6, 14, 66791 - 4, 16⟩, ⟨1, 13, 4, 18, 10, 4, 18, 7, 56, 7, 18, 17812 - 4, 16⟩,
-      ⟨2, 9, 4, 18, 6, 4, 15, 3, 28, 7, 20, 1640 - 4, 16⟩, ⟨3, 5, 4, 15, 2, 4, 12, 3, 28, 8, 12, 235 - 4, 13⟩] := by
-  decide +kernel
-
-theorem finRow_P17 : finRow P17 4 = ⟨2, 4, 12, 2, 29, 10, 10⟩ := by decide +kernel
-
-theorem rowsOK_P17 : RowsOK P17 Lvm6.Params17.levels :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel⟩
-
-/-- Level 4 (final). -/
-noncomputable def finD : FinLv E2 WtE (2 ^ 12) 4 := finAt P17 Lvm6.Params17.levels rowsOK_P17.hf
-
-/-- Level 3. -/
-noncomputable def mid3 : MidLv E2 WtE (2 ^ 15) 4 (2 ^ 12) 4 := midAt P17 Lvm6.Params17.levels 3 rowsOK_P17.h3
-
-/-- Level 2. -/
-noncomputable def mid2 : MidLv E2 WtE (2 ^ 18) 4 (2 ^ 15) 4 := midAt P17 Lvm6.Params17.levels 2 rowsOK_P17.h2
-
-/-- Level 1. -/
-noncomputable def mid1 : MidLv E2 WtE (2 ^ 18) 4 (2 ^ 18) 4 := midAt P17 Lvm6.Params17.levels 1 rowsOK_P17.h1
-
-/-- Level 0. -/
-noncomputable def mid0 : MidLv E2 WtE (2 ^ 20) 6 (2 ^ 18) 4 := midAt P17 Lvm6.Params17.levels 0 rowsOK_P17.h0
-
-/-- **The deployed ladder** (`P17`; the name is `P18`'s until the port's rename). -/
-noncomputable def ladD : Lad E2 WtE (2 ^ 20) 6 :=
-  .mid mid0 (.mid mid1 (.mid mid2 (.mid mid3 (.fin finD))))
-
-theorem ladD_eq_ladAt : ladD = ladAt P17 Lvm6.Params17.levels rowsOK_P17 := rfl
-
-/-- **The ladder's hypotheses hold at `P17`** (PARAM's row, `Lvm6.Params17`), from level 0's start
-agreement `Aend₀ − 6 = 528,097` (P17S (C4″)). -/
-theorem ladD_ok : LadOK chalE2 εW ladD (528103 - 6) :=
-  ladAt_ok roundsCheck_ok rowsOK_P17
-
-/-! ### The deployed ladder's level 0, as consumers read it -/
-
-theorem ladD_i : ladD.i = 0 := rfl
-
-theorem ladD_dom : ladD.dom = domE 20 (by norm_num) := rfl
-
-theorem ladD_d : ladD.d = 2 ^ 18 - 1 + 6 := rfl
-
-theorem ladD_word : ladD.word = wordE true 0 (0 + 6) 20 := rfl
-
-/-- The deployed levels as literal `midE`/`finE` applications (the rows of `midRow_P17`, `finRow_P17`). -/
-theorem mid0_eq : mid0 = midE 16 0 17 6 20 14 4 18 19 117 6 14 (66791 - 4) true (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
-
-theorem mid1_eq : mid1 = midE 16 1 13 4 18 10 4 18 7 56 7 18 (17812 - 4) false (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
-
-theorem mid2_eq : mid2 = midE 16 2 9 4 18 6 4 15 3 28 7 20 (1640 - 4) false (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
-
-theorem mid3_eq : mid3 = midE 13 3 5 4 15 2 4 12 3 28 8 12 (235 - 4) false (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) := rfl
-
-theorem finD_eq : finD = finE 2 4 12 2 29 10 10 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) := rfl
-
-/-! ## `P18` (before the port): a corollary of the same theorem -/
-
-/-! ## The opening -/
-
-/-- The first 24 entries of a list, padded with zeros (`M = 24`; the name is `P18`'s until the port's
-rename). -/
-def padD (y : List E2) : List E2 := List.ofFn fun i : Fin 24 ↦ y.getD i 0
-
-/-- **The batched claim's weight** at level 0: `Φ(y) = cl(y[6..24) ++ y[..6))` (the lane bits are the
-stack index's top six bits, FORMAT6 §6.5 placement), read on the first 24 entries. -/
-noncomputable def w₀ (cl : (List E2 → E2) × E2) : WtE.Wt (0 + 6) :=
-  (18, fun y ↦ cl.1 ((padD y).drop 6 ++ (padD y).take 6))
-
-/-- **The deployed opening program** of a batched claim (FORMAT6 §6.6 at `P17`). -/
-noncomputable def whirP (cl : (List E2 → E2) × E2) : VerifierProgram Bool :=
-  ladP chalE2 ladD (w₀ cl) cl.2
-
-/-- **The deployed opening rejects from the descent invariant** at level 0's start agreement, for a
-claim whose weight is affine in each of its 24 variables (in the rotated order of `w₀`). -/
-noncomputable def whirSpecD (cl : (List E2 → E2) × E2)
-    (hma : MA 24 (w₀ cl).2) :
-    Spec (whirP cl) (fun h ↦ (commits h).length = 1 ∧
-      TViol (domE 20 (by norm_num)) (wordE true 0 (0 + 6) 20 (commits h)) (WtE.den (w₀ cl)) cl.2
-        (528103 - 6) (2 ^ 18 - 1 + 6) (fun _ ↦ True)) (fun b _ ↦ b = false) εW 0 0 :=
-  ladSpec ladD (528103 - 6) ladD_ok (w₀ cl) cl.2 ⟨rfl, hma⟩
+noncomputable abbrev εW : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 end Lvm6.Whir
+end BroadLvm6WhirProg

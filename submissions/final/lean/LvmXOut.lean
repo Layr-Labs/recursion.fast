@@ -83,9 +83,6 @@ theorem wordsBytes_take (ws : List Word) (a : ℕ) : (wordsBytes ws).take (8 * a
         List.take_succ_cons]
       rfl
 
-theorem wordsBytes_inj {a b : List Word} (h : wordsBytes a = wordsBytes b) : a = b := by
-  rw [← packBytes_wordsBytes a, h, packBytes_wordsBytes]
-
 /-- A byte list as a byte array. -/
 def bArr (l : List UInt8) : ByteArray := ⟨l.toArray⟩
 
@@ -114,98 +111,18 @@ def entAt (W : ℕ → Word) (u len : ℕ) : ByteArray × Digest :=
 /-- `q₀`'s entry: stream bytes 9–15 (bytes 1–7 of lane 1), the answer at lanes 2–5. -/
 def q0Ent (W : ℕ → Word) : ByteArray × Digest := (bArr ((wordBytes (W 1)).drop 1), digW (wsAt W 2 4))
 
-/-- The query lengths of entries `1 … qS − 1` (the seed, then the schedule's queries). -/
-def lensL : List ℕ := (blocks pX).flatMap fun b => b.queries.map Prod.snd
-
 /-- Lanes and lengths of a run of entries from lane `u`. -/
 def walk : ℕ → List ℕ → List (ℕ × ℕ)
   | _, [] => []
   | u, len :: r => (u, len) :: walk (u + 5 + len / 8) r
 
-/-- **The entries after `q₀`**: lane and length (from lane 6). -/
-def entL : List (ℕ × ℕ) := walk 6 lensL
-
-/-- **The child's trace** read off its stream's lanes `W`. -/
-def readTraceL (W : ℕ → Word) : Trace := q0Ent W :: entL.map fun x => entAt W x.1 x.2
-
-/-- The words of an entry's contribution, by its length. -/
-def pieceLen (len : ℕ) : ℕ := if len = 64 then 4 else if len ∈ leafLens then len / 8 else (len - 32) / 8
-
 /-! The static facts of `lensL` per block: `blocks pX` has about a thousand blocks, `lensL` about
 twelve thousand entries, so the kernel checks closed forms over the blocks (`blocks_lens`, with
 `LvmXLayout`'s `blocks_tally`) instead of evaluating `lensL`. -/
 
-/-- A block's query lengths are lane-aligned and at least 32 bytes. -/
-private def blkLensOk : Blk → Bool
-  | .one _ len => len % 8 == 0 && 32 ≤ len
-  | .opn _ row _ => row % 8 == 0 && 32 ≤ row
-
-/-- A block's contribution to the proof in words. -/
-private def blkPieceLen : Blk → ℕ
-  | .one _ len => pieceLen len
-  | .opn t row path => t * (pieceLen row + path * pieceLen 64)
-
-private theorem qlens_opn (t row path : ℕ) : (Blk.opn t row path).queries.map Prod.snd =
-    (List.replicate t (row :: List.replicate path 64)).flatten := by
-  simp [Blk.queries, List.map_flatten, List.map_replicate]
-
-private theorem qlens_length (b : Blk) : (b.queries.map Prod.snd).length = b.count := by
-  cases b with
-  | one c len => rfl
-  | opn t row path =>
-    rw [qlens_opn, Blk.count]
-    simp [List.length_flatten, List.map_replicate, List.sum_replicate, Nat.mul_comm, Nat.add_comm]
-
-private theorem qlens_all (b : Blk) (h : blkLensOk b = true) :
-    (b.queries.map Prod.snd).all (fun l => l % 8 == 0 && 32 ≤ l) = true := by
-  cases b with
-  | one c len => simpa [Blk.queries, blkLensOk] using h
-  | opn t row path =>
-    rw [qlens_opn]
-    simp only [blkLensOk, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-    simp only [List.all_eq_true, List.mem_flatten, List.mem_replicate, Bool.and_eq_true, beq_iff_eq,
-      decide_eq_true_eq]
-    rintro x ⟨l, ⟨-, rfl⟩, hx⟩
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact h
-    · rw [(List.mem_replicate.mp hx).2]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-
-private theorem qlens_pieces (b : Blk) :
-    ((b.queries.map Prod.snd).map pieceLen).sum = blkPieceLen b := by
-  cases b with
-  | one c len => simp [Blk.queries, blkPieceLen]
-  | opn t row path =>
-    rw [qlens_opn, blkPieceLen]
-    simp [List.map_flatten, List.map_replicate, List.sum_flatten, List.sum_replicate]
-
-/-- The static facts at `pX`, per block (decided with `LvmXLayout`'s other numbers at `P20`,
-`layout_all_P20`). -/
-private theorem blocks_lens : (blocks pX).all blkLensOk = true ∧
-    8 + 8 * ((blocks pX).map blkPieceLen).sum = piSize pX := by
-  have e1 : blkLensOk = blkLensOkL := funext fun b => by cases b <;> rfl
-  have e2 : blkPieceLen = blkPieceLenL := funext fun b => by cases b <;> rfl
-  rw [e1, e2]
-  exact layout_all_P20.2.2.2.2.2.2.1
-
-private theorem lens_flatMap_length (bs : List Blk) :
-    (bs.flatMap fun b => b.queries.map Prod.snd).length = (bs.map Blk.count).sum := by
-  rw [List.length_flatMap]
-  simp only [qlens_length]
-
-/-- **The static facts**: `qS − 1` lengths, all lane-aligned, at least 32 bytes. -/
-theorem lensL_facts : lensL.length + 1 = qS pX ∧ lensL.all (fun l => l % 8 == 0 && 32 ≤ l) = true := by
-  refine ⟨?_, ?_⟩
-  · rw [lensL, lens_flatMap_length, Nat.add_comm]
-    exact blocks_tally.1
-  · rw [lensL, List.all_flatMap, List.all_eq_true]
-    exact fun b hb => qlens_all b (List.all_eq_true.mp blocks_lens.1 b hb)
-
 theorem length_walk : ∀ (u : ℕ) (l : List ℕ), (walk u l).length = l.length
   | _, [] => rfl
   | u, _ :: r => by simp [walk, length_walk _ r]
-
-theorem length_readTraceL (W : ℕ → Word) : (readTraceL W).length = qS pX := by
-  simp [readTraceL, entL, length_walk, lensL_facts.1.symm]
 
 /-- An entry's output words: its length word, its query's and answer's lanes. -/
 def entW (W : ℕ → Word) (u len : ℕ) : List Word := toWord len :: wsAt W (u + 1) (len / 8 + 4)
@@ -246,44 +163,5 @@ end Lvm.X
 namespace Lvm.X
 
 open RecursionFast Lvm
-
-/-! ## The reassembled proof -/
-
-/-- The proof's bytes 0–7: `'S' ‖ 0⁷` (`V_S` rejects anything else, `LvmDriver.parseOk`). -/
-def header0 : List UInt8 := [0x53, 0, 0, 0, 0, 0, 0, 0]
-
-/-- An entry's contribution to the proof, after the previous answer `prev` (BLUEPRINT §2.2, by the
-query's length: `q₀` nothing, a node its half that is not `prev`, a leaf its row (a length of
-`leafLens`), else the message after the 32-byte state). -/
-def piece (prev : Digest) (e : ByteArray × Digest) : List UInt8 :=
-  if e.1.data.toList.length = 7 then []
-  else if e.1.data.toList.length = 64 then
-    (if e.1.data.toList.take 32 = prev.toList then e.1.data.toList.drop 32 else e.1.data.toList.take 32)
-  else if e.1.data.toList.length ∈ leafLens then e.1.data.toList
-  else e.1.data.toList.drop 32
-
-/-- The contributions of a trace's entries, each after the previous entry's answer. -/
-def pieces : Digest → Trace → List UInt8
-  | _, [] => []
-  | prev, e :: tr => piece prev e ++ pieces e.2 tr
-
-/-- **`reassemble`**: the proof a trace of `V_S` spells. -/
-def reassembleL (tr : Trace) : ByteArray := bArr (header0 ++ pieces (Vector.replicate 32 0) tr)
-
-/-- A node entry's sibling lanes: its right half if its left half is the previous answer (lanes
-`x − 4 … x − 1`), else its left half. -/
-def sibWs (W : ℕ → Word) (x : ℕ) : List Word :=
-  if wsAt W (x + 1) 4 = wsAt W (x - 4) 4 then wsAt W (x + 5) 4 else wsAt W (x + 1) 4
-
-theorem header0_eq : header0 = wordBytes (toWord 0x53) := by decide
-
-private theorem pieces_flatMap (bs : List Blk) :
-    ((bs.flatMap fun b => b.queries.map Prod.snd).map pieceLen).sum = (bs.map blkPieceLen).sum := by
-  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
-  simp only [Function.comp_def, qlens_pieces]
-
-theorem lensL_pieces : 8 + 8 * (lensL.map pieceLen).sum = piSize pX := by
-  rw [lensL, pieces_flatMap]
-  exact blocks_lens.2
 
 end Lvm.X
