@@ -150,16 +150,16 @@ def entOk (e : PE6) : Bool :=
   | .node .. => e.len == 64
   | _ => false
 
-/-- `entOk` with `Nat.beq` (`leafLsD = [368, 256]`), for the kernel. -/
+/-- `entOk` with `Nat.beq` (`leafLsD = [368, 512, 256]`), for the kernel. -/
 def entOkF (e : PE6) : Bool :=
   Nat.beq (e.len % 8) 0 && match e.k with
-  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 368 || Nat.beq e.len 256)
-  | .leaf => (Nat.beq e.len 368 || Nat.beq e.len 256) && !(Nat.beq e.len 64)
+  | .fs _ _ => !(Nat.beq e.len 64) && !(Nat.beq e.len 368 || (Nat.beq e.len 512 || Nat.beq e.len 256))
+  | .leaf => (Nat.beq e.len 368 || (Nat.beq e.len 512 || Nat.beq e.len 256)) && !(Nat.beq e.len 64)
   | .node .. => Nat.beq e.len 64
   | _ => false
 
 theorem entOk_eq_F (e : PE6) : entOk e = entOkF e := by
-  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 368 || Nat.beq n 256) := fun n ↦ by
+  have hm : ∀ n : ℕ, decide (n ∈ leafLsD) = (Nat.beq n 368 || (Nat.beq n 512 || Nat.beq n 256)) := fun n ↦ by
     rw [Bool.eq_iff_iff]
     simp [leafLsD, Nat.beq_eq]
   rcases e with ⟨k, len⟩
