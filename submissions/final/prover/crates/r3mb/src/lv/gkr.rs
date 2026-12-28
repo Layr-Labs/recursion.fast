@@ -10,13 +10,41 @@
 //! (`vertical`), and skip the runs of rows known to be the identity.
 
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use crate::PAR_THRESHOLD;
 use crate::transcript::ProverState;
-use primitives::field::{F128, F128Unreduced, mul_unreduced4, mul2, mul4};
+use primitives::field::{F64, F128, F128Unreduced, mul_by_g, mul_unreduced4, mul2, mul4};
 use primitives::multilinear::{eq_table, interp};
 use primitives::stream::Stream;
 use verifier::N_BUS_TREES;
+
+/// Hoisted toggle (`LVM6_PACK21_R3MB=0|1|2`, default `0`) for Idea 098 Component 21A:
+/// - `0`: baseline `Sum8` Karatsuba (6 products, eager `times_x512`)
+/// - `1`: `Sum8Raw` Karatsuba (6 products, deferred `times_x512`)
+/// - `2`: Char-2 Toom-3 `{0, 1, x, x+1, inf}` + 4-acc `Sum8Raw` (5 products, `-6` CLMULs, zero-spill)
+#[inline]
+fn pack21_r3mb_mode() -> u8 {
+    static MODE: OnceLock<u8> = OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("LVM6_PACK21_R3MB").as_deref() {
+        Ok("1") => 1,
+        Ok("2") => 2,
+        _ => 0,
+    })
+}
+
+/// `(x^2 + x)^(-1)` in `GF(2^64) = GF(2)[x]/(x^64 + x^4 + x^3 + x + 1)`.
+const INV_X2_X: F64 = F64(0x7fff_ffff_ffff_fffb);
+
+/// Reconstruct `[Q(0) + Q(1), c2, c3, c4]` from the 4 char-2 Toom-3 `{0, 1, x, x+1, inf}`
+/// folded sums `[A0 = S0 + S1, A1 = Sx + S0, A2 = Sx + S_{x+1}, A3 = S_inf]`.
+#[inline]
+fn reconstruct_toom3([a0, a1, a2, a3]: [F128; 4]) -> [F128; 4] {
+    let c4 = a3;
+    let c3 = (a2 + a0).mul_base(INV_X2_X);
+    let c2 = (a1 + a0.mul_base(F64(0x02)) + c3.mul_base(F64(0x0A)) + c4.mul_base(F64(0x12))).mul_base(INV_X2_X);
+    [a0, c2, c3, c4]
+}
 
 /// Rows per parallel window: enough tasks to keep every thread fed, but not so few
 /// rows per task that dispatch dominates.
@@ -76,14 +104,21 @@ fn next_level(current: &[F128]) -> Vec<F128> {
     // SAFETY: the products below write `next[..full_rows]`, and the tail its last slot.
     let mut next = unsafe { level(current.len().div_ceil(4)) };
     if full_rows >= PAR_THRESHOLD {
-        // The next level and the GKR read the output long after this pass evicts it.
-        parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
-            let mut stage = [F128::ZERO; ROWS];
-            let stage = &mut stage[..destination.len()];
-            let start = 4 * ROWS * task;
-            products_into(&current[start..start + 4 * stage.len()], stage);
-            Stream::new().copy(destination, stage);
-        });
+        if full_rows * 16 < (8 << 20) {
+            parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
+                let start = 4 * ROWS * task;
+                products_into(&current[start..start + 4 * destination.len()], destination);
+            });
+        } else {
+            // The next level and the GKR read the output long after this pass evicts it.
+            parallel::chunks_mut(&mut next[..full_rows], ROWS, |task, destination| {
+                let mut stage = [F128::ZERO; ROWS];
+                let stage = &mut stage[..destination.len()];
+                let start = 4 * ROWS * task;
+                products_into(&current[start..start + 4 * stage.len()], stage);
+                Stream::new().copy(destination, stage);
+            });
+        }
     } else {
         products_into(&current[..4 * full_rows], &mut next[..full_rows]);
     }
@@ -221,6 +256,28 @@ fn quartic_summand(lines: [[F128; 2]; 4], equality: F128) -> [F128Unreduced; 4] 
     [c0 ^ at_one, cross_even ^ c0 ^ c4 ^ middle, cross_high ^ middle ^ c4, c4]
 }
 
+/// Char-2 Toom-3 `{0, 1, x, x+1, inf}` scalar summand (`13` muls vs `14`), returning folded
+/// accumulators `[S0 ^ S1, Sx ^ S0, Sx ^ S_{x+1}, S_inf]` for one-shot [`reconstruct_toom3`].
+#[inline(always)]
+fn quartic_summand_toom3(lines: [[F128; 2]; 4], equality: F128) -> [F128Unreduced; 4] {
+    #[inline(always)]
+    fn mul_x_f128(v: F128) -> F128 {
+        F128::new(mul_by_g(F64(v.c0)).0, mul_by_g(F64(v.c1)).0)
+    }
+    let [[g0, s0], [g1, s1], [g2, s2], [g3, s3]] = lines;
+    let [a0, d0, r0, rinf] = mul4([equality, equality, g2, s2], [g0, s0, g3, s3]);
+    let [l0, linf, l1, r1] = mul4([a0, d0, a0 + d0, g2 + s2], [g1, s1, g1 + s1, g3 + s3]);
+    let lc = l0 + l1 + linf;
+    let lx = l0 + mul_x_f128(lc + mul_x_f128(linf));
+    let lx1 = lx + l0 + l1;
+    let rc = r0 + r1 + rinf;
+    let rx = r0 + mul_x_f128(rc + mul_x_f128(rinf));
+    let rx1 = rx + r0 + r1;
+    let [q0, q1, qx, qx1] = mul_unreduced4([l0, l1, lx, lx1], [r0, r1, rx, rx1]);
+    let qinf = linf.mul_unreduced(rinf);
+    [q0 ^ q1, qx ^ q0, qx ^ qx1, qinf]
+}
+
 /// The rows of a level `shift` binary levels up whose children are all in `ones`.
 fn coarsen(ones: &[Range<usize>], shift: usize) -> Vec<Range<usize>> {
     ones.iter()
@@ -335,6 +392,11 @@ impl QuaternaryLayerState {
     }
 
     fn round_message_scalar(&self, eq: &SplitEq) -> [F128; 4] {
+        self.round_message_scalar_with_mode(eq, pack21_r3mb_mode())
+    }
+
+    fn round_message_scalar_with_mode(&self, eq: &SplitEq, mode: u8) -> [F128; 4] {
+        let toom3 = mode == 2;
         let stored_rows = self.values.len() / 4;
         let full_pairs = stored_rows / 2;
         let summand = |pair: usize, weight: F128| -> [F128Unreduced; 4] {
@@ -343,7 +405,11 @@ impl QuaternaryLayerState {
                 let at_zero = self.values[lo + child];
                 [at_zero, at_zero + self.values[hi + child]]
             });
-            quartic_summand(lines, weight)
+            if toom3 {
+                quartic_summand_toom3(lines, weight)
+            } else {
+                quartic_summand(lines, weight)
+            }
         };
         let identity = coarsen(&self.ones, 1);
         let rows = window_rows(full_pairs);
@@ -361,11 +427,15 @@ impl QuaternaryLayerState {
                     let at_zero = self.values[lo + child];
                     [at_zero, at_zero + F128::ONE]
                 });
-                quartic_summand(lines, weight)
+                if toom3 {
+                    quartic_summand_toom3(lines, weight)
+                } else {
+                    quartic_summand(lines, weight)
+                }
             });
             message = add4(message, tail);
         }
-        message
+        if toom3 { reconstruct_toom3(message) } else { message }
     }
 
     fn fold_scalar(&mut self, challenge: F128) {
@@ -439,6 +509,7 @@ impl QuaternaryLayerState {
     }
 
     fn fold_and_message_scalar(&mut self, challenge: F128, eq: &SplitEq) -> [F128; 4] {
+        let toom3 = pack21_r3mb_mode() == 2;
         let stored_rows = self.values.len() / 4;
         let rows = stored_rows.div_ceil(2);
         // SAFETY: the tasks below write every slot of `next[..4 * rows]` before anything reads it.
@@ -478,7 +549,11 @@ impl QuaternaryLayerState {
                     &[F128::ONE; 4]
                 };
                 let lines = std::array::from_fn(|i| [left[i], left[i] + right[i]]);
-                quartic_summand(lines, weight)
+                if toom3 {
+                    quartic_summand_toom3(lines, weight)
+                } else {
+                    quartic_summand(lines, weight)
+                }
             };
             let message = runs(first..end, &identity_pairs)
                 .filter(|(_, ones)| !ones)
@@ -494,7 +569,7 @@ impl QuaternaryLayerState {
         self.values = next;
         self.logical_rows /= 2;
         self.ones = identity;
-        message
+        if toom3 { reconstruct_toom3(message) } else { message }
     }
 
     fn children(&self) -> [F128; 4] {
@@ -536,13 +611,14 @@ fn fold_and_message(
 /// in [`Group`]s, until it is small enough for the scalar kernels.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "vpclmulqdq"))]
 mod vertical {
-    use super::{N_BUS_TREES, SplitEq, add4, coarsen, sum_tasks};
+    use super::{N_BUS_TREES, SplitEq, add4, coarsen, pack21_r3mb_mode, sum_tasks};
     use primitives::field::F128;
     // A message runs on `Lane`s: all eight lanes on AVX-512, and on AVX2 a four-lane half at a time, which
     // keeps its live set within the sixteen YMM registers.
     cfg_select! {
         target_feature = "avx512f" => {
-            use primitives::field::x8::{F128x8 as Lane, Sum8 as Sum};
+            use super::reconstruct_toom3;
+            use primitives::field::x8::{F128x8 as Lane, Sum8 as Sum, Sum8Raw};
             pub(super) use primitives::field::x8::F128x8;
         }
         _ => {
@@ -603,6 +679,128 @@ mod vertical {
         acc[3] ^= c4;
     }
 
+    /// Mode 1 (`LVM6_PACK21_R3MB=1`): 6-product Karatsuba using raw 3-ZMM `Sum8Raw` accumulators,
+    /// deferring all `12x times_x512` to `MessageRaw::flush`.
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    fn add_message_raw(g: [Lane; 8], eq: Lane, acc: &mut [Sum8Raw; 4]) {
+        let a0 = eq * g[0];
+        let d0 = eq * (g[0] + g[4]);
+        let left0 = a0 * g[1];
+        let left2 = d0 * (g[1] + g[5]);
+        let left_at_one = (a0 + d0) * g[5];
+        let left1 = Lane::xor3(left_at_one, left0, left2);
+        let right0 = g[2] * g[3];
+        let right2 = (g[2] + g[6]) * (g[3] + g[7]);
+        let right_at_one = g[6] * g[7];
+        let right1 = Lane::xor3(right_at_one, right0, right2);
+
+        let c0 = Sum8Raw::mul_presum(left0, left0.karatsuba_sum(), right0, right0.karatsuba_sum());
+        let c4 = Sum8Raw::mul_presum(left2, left2.karatsuba_sum(), right2, right2.karatsuba_sum());
+        let middle = Sum8Raw::mul_presum(left1, left1.karatsuba_sum(), right1, right1.karatsuba_sum());
+
+        acc[0] ^= c0;
+        acc[0].add_mul_presum(
+            left_at_one,
+            left_at_one.karatsuba_sum(),
+            right_at_one,
+            right_at_one.karatsuba_sum(),
+        );
+        let le = left0 + left2;
+        let re = right0 + right2;
+        acc[1] ^= c0 ^ c4 ^ middle;
+        acc[1].add_mul_presum(le, le.karatsuba_sum(), re, re.karatsuba_sum());
+        let lh = left1 + left2;
+        let rh = right1 + right2;
+        acc[2] ^= middle ^ c4;
+        acc[2].add_mul_presum(lh, lh.karatsuba_sum(), rh, rh.karatsuba_sum());
+        acc[3] ^= c4;
+    }
+
+    /// Mode 2 (`LVM6_PACK21_R3MB=2`, default): Char-2 Toom-3 `{0, 1, x, x+1, inf}` + 4-acc `Sum8Raw`.
+    /// Cuts quartic products `6 -> 5` (`84 -> 78` CLMULs/group) with zero-CLMUL Horner evaluation at `x`,
+    /// 1-op char-2 pairing `L(x+1) = L(x) ^ L(0) ^ L(1)`, and 12-ZMM zero-spill accumulators.
+    #[cfg(target_feature = "avx512f")]
+    #[inline(always)]
+    fn add_message_toom3(g: [Lane; 8], eq: Lane, acc: &mut [Sum8Raw; 4]) {
+        let a0 = eq * g[0];
+        let d0 = eq * (g[0] + g[4]);
+        let l0 = a0 * g[1];
+        let linf = d0 * (g[1] + g[5]);
+        let l1 = (a0 + d0) * g[5];
+        let r0 = g[2] * g[3];
+        let rinf = (g[2] + g[6]) * (g[3] + g[7]);
+        let r1 = g[6] * g[7];
+
+        let lc = Lane::xor3(l0, l1, linf);
+        let lx = l0 + (lc + linf.mul_x()).mul_x();
+        let lx1 = Lane::xor3(lx, l0, l1);
+
+        let rc = Lane::xor3(r0, r1, rinf);
+        let rx = r0 + (rc + rinf.mul_x()).mul_x();
+        let rx1 = Lane::xor3(rx, r0, r1);
+
+        let s0 = Sum8Raw::mul_presum(l0, l0.karatsuba_sum(), r0, r0.karatsuba_sum());
+        acc[0] ^= s0;
+        acc[1] ^= s0;
+        acc[0].add_mul_presum(l1, l1.karatsuba_sum(), r1, r1.karatsuba_sum());
+        let sx = Sum8Raw::mul_presum(lx, lx.karatsuba_sum(), rx, rx.karatsuba_sum());
+        acc[1] ^= sx;
+        acc[2] ^= sx;
+        acc[2].add_mul_presum(lx1, lx1.karatsuba_sum(), rx1, rx1.karatsuba_sum());
+        acc[3].add_mul_presum(linf, linf.karatsuba_sum(), rinf, rinf.karatsuba_sum());
+    }
+
+    #[cfg(target_feature = "avx512f")]
+    struct MessageRaw<'a, const TOOM3: bool> {
+        eq: &'a SplitEq,
+        block: usize,
+        sums: [Sum8Raw; 4],
+        total: [F128; 4],
+    }
+
+    #[cfg(target_feature = "avx512f")]
+    impl<'a, const TOOM3: bool> MessageRaw<'a, TOOM3> {
+        fn new(eq: &'a SplitEq, first: usize) -> Self {
+            Self {
+                eq,
+                block: first >> (eq.lo_bits - 3),
+                sums: [Sum8Raw::ZERO; 4],
+                total: [F128::ZERO; 4],
+            }
+        }
+
+        #[inline(always)]
+        fn add(&mut self, g: usize, group: &Group) {
+            let shift = self.eq.lo_bits - 3;
+            if g >> shift != self.block {
+                self.flush();
+                self.block = g >> shift;
+            }
+            let eq = self.eq.lo8[g & ((1 << shift) - 1)];
+            if TOOM3 {
+                add_message_toom3(*group, eq, &mut self.sums);
+            } else {
+                add_message_raw(*group, eq, &mut self.sums);
+            }
+        }
+
+        fn flush(&mut self) {
+            let sums = std::mem::replace(&mut self.sums, [Sum8Raw::ZERO; 4]).map(Sum8Raw::reduce);
+            let scaled = primitives::field::mul4([self.eq.hi[self.block]; 4], sums);
+            self.total = add4(self.total, scaled);
+        }
+
+        fn finish(mut self) -> [F128; 4] {
+            self.flush();
+            if TOOM3 {
+                reconstruct_toom3(self.total)
+            } else {
+                self.total
+            }
+        }
+    }
+
     /// A task's message: group sums under one high `eq` factor, flushed when it changes.
     struct Message<'a> {
         eq: &'a SplitEq,
@@ -654,7 +852,41 @@ mod vertical {
 
     /// The round message of a row table; identity pairs add nothing.
     pub(super) fn message(values: &[F128], ones: &[Range<usize>], eq: &SplitEq) -> [F128; 4] {
+        message_with_mode(values, ones, eq, pack21_r3mb_mode())
+    }
+
+    pub(super) fn message_with_mode(values: &[F128], ones: &[Range<usize>], eq: &SplitEq, mode: u8) -> [F128; 4] {
         let groups = values.len().div_ceil(64);
+        #[cfg(target_feature = "avx512f")]
+        match mode {
+            0 => {}
+            1 => {
+                return sum_tasks(groups.div_ceil(TASK), groups > TASK, |task| {
+                    let range = task * TASK..((task + 1) * TASK).min(groups);
+                    let mut message = MessageRaw::<false>::new(eq, range.start);
+                    for g in range {
+                        if !covered(ones, 16 * g..16 * g + 16) {
+                            message.add(g, &load(values, g));
+                        }
+                    }
+                    message.finish()
+                });
+            }
+            _ => {
+                return sum_tasks(groups.div_ceil(TASK), groups > TASK, |task| {
+                    let range = task * TASK..((task + 1) * TASK).min(groups);
+                    let mut message = MessageRaw::<true>::new(eq, range.start);
+                    for g in range {
+                        if !covered(ones, 16 * g..16 * g + 16) {
+                            message.add(g, &load(values, g));
+                        }
+                    }
+                    message.finish()
+                });
+            }
+        }
+        #[cfg(not(target_feature = "avx512f"))]
+        let _ = mode;
         sum_tasks(groups.div_ceil(TASK), groups > TASK, |task| {
             let range = task * TASK..((task + 1) * TASK).min(groups);
             let mut message = Message::new(eq, range.start);
@@ -719,6 +951,16 @@ mod vertical {
         eq: &SplitEq,
         outs: [&mut Vec<Group>; N_BUS_TREES],
     ) -> [[F128; 4]; N_BUS_TREES] {
+        fold_with_mode(inputs, challenge, eq, outs, pack21_r3mb_mode())
+    }
+
+    pub(super) fn fold_with_mode(
+        inputs: [Input; N_BUS_TREES],
+        challenge: F128,
+        eq: &SplitEq,
+        outs: [&mut Vec<Group>; N_BUS_TREES],
+        mode: u8,
+    ) -> [[F128; 4]; N_BUS_TREES] {
         /// Groups below which a dispatch costs more than it saves.
         const PARALLEL: usize = 8 * TASK;
         let n_out = inputs.each_ref().map(|input| input.len().div_ceil(2));
@@ -740,6 +982,46 @@ mod vertical {
             .collect();
         let r = F128x8::splat(challenge);
         let ones = inputs.each_ref().map(|input| coarsen(input.ones, 1));
+        let run_parallel = n_out.iter().sum::<usize>() > PARALLEL;
+        let add = |a: [[F128; 4]; N_BUS_TREES], b: [[F128; 4]; N_BUS_TREES]| std::array::from_fn(|t| add4(a[t], b[t]));
+
+        #[cfg(target_feature = "avx512f")]
+        macro_rules! dispatch_raw {
+            ($toom3:expr) => {{
+                let task = |i: usize| {
+                    let (t, first) = tasks[i];
+                    let stream = Stream::new();
+                    let mut message = MessageRaw::<$toom3>::new(eq, first);
+                    for g in first..(first + TASK).min(n_out[t]) {
+                        if covered(&ones[t], 16 * g..16 * g + 16) {
+                            continue;
+                        }
+                        let pairs = fold_pairs(&inputs[t].get(2 * g), &inputs[t].get(2 * g + 1), r);
+                        message.add(g, &pairs);
+                        // SAFETY: tasks own disjoint groups of the outputs.
+                        unsafe { stream.copy(dst[t].slice(g, 1), std::slice::from_ref(&pairs)) };
+                    }
+                    let mut messages = [[F128::ZERO; 4]; N_BUS_TREES];
+                    messages[t] = message.finish();
+                    messages
+                };
+                return if run_parallel {
+                    parallel::map_reduce(tasks.len(), || [[F128::ZERO; 4]; N_BUS_TREES], task, add)
+                } else {
+                    (0..tasks.len()).map(task).fold([[F128::ZERO; 4]; N_BUS_TREES], add)
+                };
+            }};
+        }
+
+        #[cfg(target_feature = "avx512f")]
+        match mode {
+            0 => {}
+            1 => dispatch_raw!(false),
+            _ => dispatch_raw!(true),
+        }
+        #[cfg(not(target_feature = "avx512f"))]
+        let _ = mode;
+
         let task = |i: usize| {
             let (t, first) = tasks[i];
             let stream = Stream::new();
@@ -760,8 +1042,7 @@ mod vertical {
             messages[t] = message.finish();
             messages
         };
-        let add = |a: [[F128; 4]; N_BUS_TREES], b: [[F128; 4]; N_BUS_TREES]| std::array::from_fn(|t| add4(a[t], b[t]));
-        if n_out.iter().sum::<usize>() > PARALLEL {
+        if run_parallel {
             parallel::map_reduce(tasks.len(), || [[F128::ZERO; 4]; N_BUS_TREES], task, add)
         } else {
             (0..tasks.len()).map(task).fold([[F128::ZERO; 4]; N_BUS_TREES], add)
@@ -1097,6 +1378,37 @@ mod tests {
             assert_eq!(dense_proved.point, proved.point);
             assert_eq!(dense_proved.values, proved.values);
             assert_eq!(dense_ps.into_proof().stream, proof.stream);
+        }
+    }
+
+    #[test]
+    fn pack21_r3mb_toom3_and_sum8raw_modes_match_baseline() {
+        assert_eq!(INV_X2_X * F64(0x06), F64::ONE, "INV_X2_X constant mismatch");
+        for width in [2usize, 4, 16, 1 << 11] {
+            for &n in &[1usize, 7, 15, 4 * width - 3, 4 * width] {
+                if n > 4 * width {
+                    continue;
+                }
+                let below: Vec<F128> = (0..n).map(|i| element(i, width ^ n)).collect();
+                let state = QuaternaryLayerState::new(below, width);
+                let point: Vec<F128> = (0..width.ilog2() - 1)
+                    .map(|i| element(29 * i as usize + 1, 11))
+                    .collect();
+                let eq = SplitEq::new(&point);
+                let m0 = state.round_message_scalar_with_mode(&eq, 0);
+                let m2 = state.round_message_scalar_with_mode(&eq, 2);
+                assert_eq!(m2, m0, "scalar Toom-3 mismatch at width={width} n={n}");
+
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "vpclmulqdq"))]
+                if width >= VERTICAL_ROWS {
+                    let v0 = vertical::message_with_mode(&state.values, &state.ones, &eq, 0);
+                    let v1 = vertical::message_with_mode(&state.values, &state.ones, &eq, 1);
+                    let v2 = vertical::message_with_mode(&state.values, &state.ones, &eq, 2);
+                    assert_eq!(v0, m0, "vertical mode 0 mismatch at width={width} n={n}");
+                    assert_eq!(v1, m0, "vertical mode 1 (Sum8Raw) mismatch at width={width} n={n}");
+                    assert_eq!(v2, m0, "vertical mode 2 (Toom-3) mismatch at width={width} n={n}");
+                }
+            }
         }
     }
 }
