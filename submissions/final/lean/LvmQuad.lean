@@ -62,10 +62,6 @@ theorem karatsuba [CharP R 2] (z w : Quad R t) :
   · rw [im_mul]
     linear_combination (-(z.re * w.re) - z.im * w.im) * h2
 
-/-- `X² = 1 + tX`. -/
-theorem omega_sq : (QuadraticAlgebra.omega : Quad R t) * QuadraticAlgebra.omega = ⟨1, t⟩ :=
-  QuadraticAlgebra.omega_mul_omega_eq_mk
-
 /-! ## The base ring inside `Quad R t` -/
 
 /-- `r ↦ r + 0·X` (Mathlib's `QuadraticAlgebra.C`, which is `algebraMap R (Quad R t)`). -/
@@ -78,26 +74,6 @@ theorem re_mul_C (z : Quad R t) (s : R) : (z * C s).re = z.re * s := by
 
 theorem im_mul_C (z : Quad R t) (s : R) : (z * C s).im = z.im * s := by
   simp [QuadraticAlgebra.re_C, QuadraticAlgebra.im_C]
-
-/-! ## Change of base ring -/
-
-/-- **Coefficientwise base change** `Quad R t →+* Quad S t'` along `φ : R →+* S` with `φ t = t'`
-(`E2 → Quad Ext3` for `φ = algebraMap K E`). -/
-def map {S : Type*} [CommRing S] (φ : R →+* S) (t' : S) (h : φ t = t') : Quad R t →+* Quad S t' where
-  toFun z := ⟨φ z.re, φ z.im⟩
-  map_one' := by ext <;> simp
-  map_mul' z w := by
-    ext
-    · simp only [re_mul, map_add, map_mul]
-    · simp only [im_mul, map_add, map_mul, h]
-  map_zero' := by ext <;> simp
-  map_add' z w := by ext <;> simp
-
-@[simp] theorem map_re {S : Type*} [CommRing S] (φ : R →+* S) (t' : S) (h : φ t = t') (z : Quad R t) :
-    (map φ t' h z).re = φ z.re := rfl
-
-@[simp] theorem map_im {S : Type*} [CommRing S] (φ : R →+* S) (t' : S) (h : φ t = t') (z : Quad R t) :
-    (map φ t' h z).im = φ z.im := rfl
 
 end Ring
 
