@@ -1,7 +1,189 @@
+import PackedBundle0149
+import PackedBundle0172Part2
+import PackedBundle0059Part1
+import Mathlib.Algebra.Algebra.ZMod
+import Mathlib.RingTheory.TensorProduct.Free
+import LvmKeccakCallerTape
+import LvmKeccakSymAdj
+
+section BroadLvmE2VSwitch
+-- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statements 8 and 9: the 128-row switch of the `E2` front's bit
+-- slices (`rowSwitch`, `rowSwitchSpec`, from E2-S's `switch_sound_E2`) and the `E2` word claims as two
+-- `K`-linear block claims (`wordClaimsE2`, `wordClaimE2`; the weights `tensorW`, `wordW` against
+-- `tensor_repr`/`tensorSwitch_E2`).
+
+-- (GOLF2 import pruning: dropped LvmTensorSwitch: unused by this module.)
+
+/-!
+# The row switch and the word claims at `E2`
+
+**Row switch** (E2-S-switch, `LvmTensorSwitch`'s D1 form). The front's slot phases leave 64 slice
+values `s_i ∈ E2` claimed to be `Σ_u [bit i of col(u)]·eq(z, u)` at an `E2` point `z` (`SlicesTrueE2`).
+`V`:
+* transposes them into 128 rows of `K` (`rowWord`, row `j = i + 64h` = bit `i` of coordinate `h`,
+  E2-S's pinned `eRow`), with no new proof bytes;
+* draws `r'' ∈ E3^7` (seven `E3` samples, no nonce, one group);
+* claims `Σ_u W(u)·col(u) = Σ_j eq(r'', j)·t_j` (`rowTarget`), `W(u) = Σ_j eq(r'', j) ε_j(u)`,
+  `ε_j(u)` the `j`-th `F₂`-coordinate of `eq(z, u)`; at a point `r ∈ E3^m` `V` evaluates `W`'s
+  extension as `Σ_j eq(r'', j)·tensorW z r j`, `tensorW` the coordinates of
+  `Π_l (1 + 1⊗z_l + r_l⊗1)` in `E3 ⊗_{F₂} E2` (`rowWeight`).
+
+* **`tensorW_eq`** (statement 9): `tensorW z r j = Σ_u eq(r, u)·ε_j(u)` (`tensor_repr`'s right side);
+* **`rowSwitchSpec`** (statement 8): from doom of the slice claims to doom of the switched claim on
+  the column (`RowColTrue`), the seven samples escaping at `L₀/|E3|` each (start: `slicesTrue_iff`;
+  per coordinate: a nonzero table folded by one coordinate vanishes for one value at most; end:
+  `claim_iff`, `weight_ext`; the joint form is `switch_sound_E2`).
+
+**Word claims** (NOTE-FIELD Prop 7.1). `f̃(z) = v` at `z ∈ E2^m` on a `K` column is the pair of
+`K`-linear claims with weights the two coordinates of `eq(z, ·)`; at `r ∈ E3^m` `V` reads both off
+`wordW z r = Π_l (z_l·r_l + (1 + z_l)(1 + r_l))` in `Quad Ext3` (`E6`):
+* **`wordClaimE2`** (statement 9): the word claim holds iff both block claims of
+  `wordClaimsE2 blk z v` hold on the block;
+* `wordW_eq`: `wordW z r = ⟨Σ_u eq(r, u)·(eq(z, u)).re, Σ_u eq(r, u)·(eq(z, u)).im⟩`
+  (`tensorSwitch_E2`); `isMultiaffine_wordW`, `isMultiaffine_rowWeight`: the weights are multiaffine
+  (the PCS's premise).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.E2V
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier LeanVM.Protocol.EndToEnd.Front
+open LeanVM.Protocol.KeccakGkr (errE eqAt)
+open LeanVM.Protocol.EndToEnd (boolPoint)
+open LeanVM.Protocol.Whir.Sound (IsMultiaffine)
+open Finset
+open scoped ENNReal
+
+section Doom
+
+variable {β : Type} {C : List Ev → Set β} [Finite β] {L₀ : ℕ} {εmax T : ℝ≥0∞}
+
+end Doom
+
+end Lvm.E2V
+end BroadLvmE2VSwitch
+
+section BroadLvmE2VProg
+-- New for lvm2 S1 (E2-F, E2F-V): the `E2` front's verifier programs (stage S2GF): the tape caller (T1–T4:
+-- zero test, 25 scalars, the `24 × 1` Keccak GKR, the chain wiring, `D`'s slot reduction, the row switch),
+-- written as the `E3` programs of `LvmVCore`/`LvmKeccakCandidate`/`LvmKeccakCallerTape`/`LvmWireSpec` with
+-- `E2` scalars (`e2Read`), ground challenges (`e2Sample`, `g` by the group numerator) and separators.
+
+/-!
+# The `E2` front's programs: the tape caller
+
+Every scalar is an `E2` read (16 B), every challenge a ground `E2` challenge with its own nonce,
+`g` by the group's numerator `c` (S2GF's `FRONT_G_MIN`): `gC1 = 1`, `gC2 = 2`, `gC3 = 2`, `gC46 = 6`.
+One separator before the first nonce (`tapeProgE2`'s start) and one after each layer's `U`. The
+row switch (seven `E3` samples) replaces the Frobenius ring switch.
+
+The algebra (claims, kernels, instance weights, the linear map's transpose, the wiring evaluators)
+is `LvmVCore`'s and `LvmWireKernel`'s over a field `F` with `K → F` (`algebraMap`), used at `E2`.
+
+| program | `E3` original | groups (`c`) |
+|---|---|---|
+| `verifyKeccakLayerE2` | `verifyKeccakLayerS` | `s` 46, pack rounds 3, position rounds 3, `β` 2 |
+| `tapeGkrE2` | `tapeGkr` | lanes 1 |
+| `slotProgE2` | `slotProg` | slot rounds 2; the row switch |
+| `wireChProgE2` | `wireChProg` | wire rounds 2 |
+| `tapeProgE2` | `tapeProg` | `r` 1 |
+-/
+
+set_option autoImplicit false
+
+namespace Lvm.E2V
+
+open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+
+/-! ## Grinding bits by numerator (S2GF `FRONT_G_MIN`) -/
+
+/-- `c = 1`: coordinates (`r`, lanes, instance, `ρ`, `λ`). -/
+abbrev gC1 : ℕ := 1
+/-- `c = 2`: degree-2 rounds and `β`. -/
+abbrev gC2 : ℕ := 2
+/-- `c = 3`: pack and position rounds. -/
+abbrev gC3 : ℕ := 2
+/-- `c = 46`: the RMFE point `s` (`ζ`). -/
+abbrev gC46 : ℕ := 6
+
+/-! ## The algebra over `F` -/
+
+section Alg
+
+variable {F : Type} [Field F] [Algebra K F]
+
+/-- A word of `K` in `F`. -/
+abbrev kF (a : K) : F := algebraMap K F a
+
+/-- `eOfNat` over `F`. -/
+abbrev nF (n : ℕ) : F := kF (K.ofBits n)
+
+/-- A bit in `F`. -/
+def bitF (b : Bool) : F := if b then 1 else 0
+
+/-- `Claim` (`keccak.rs:70-75`) over `F`. -/
+structure KClaim (F : Type) where
+  /-- The claimed value. -/
+  value : F
+  /-- The weight of each instance of a pack. -/
+  mu : List F
+  /-- The point: a pack index, then a segment index. -/
+  point : List F
+  /-- The weight of each bit position. -/
+  weights : List F
+
+/-- `instance_weights(s)` over `F` (`keccakInstanceWeights`): the RMFE embedding's unit vectors at `s`. -/
+def instWeightsF (s : F) : List F :=
+  let sPowers := powersF s embedBits
+  rmfeEmbed.map fun e ↦
+    sumF ((List.range embedBits).filterMap fun b ↦ if e.testBit b then some (sPowers.getD b 0) else none)
+
+/-- `linear_transpose(w)` over `F` (`keccakLinearTranspose`). -/
+def linearTransposeF (w : List F) : List F :=
+  let w := w.toArray
+  let g : Array F := (List.range 25).foldl (fun g lane ↦ (List.range 64).foldl (fun g z ↦
+    g.setIfInBounds (64 * lane + z)
+      (w.getD (64 * keccakPi lane + (z + keccakRho.getD lane 0) % 64) 0)) g)
+    (Array.replicate keccakBits 0)
+  let columns : Array F := ((List.range 5).flatMap fun x ↦ (List.range 64).map fun z ↦
+    sumF ((List.range 5).map fun y ↦ g.getD (64 * (x + 5 * y) + z) 0)).toArray
+  (List.range 25).flatMap fun lane ↦ (List.range 64).map fun z ↦
+    g.getD (64 * lane + z) 0 + columns.getD (64 * ((lane % 5 + 1) % 5) + z) 0 +
+      columns.getD (64 * ((lane % 5 + 4) % 5) + (z + 1) % 64) 0
+
+/-- The first claim's position weights (`firstWeights`): lane `j / 64`'s weight times `x^(j mod 64)`. -/
+def firstWeightsF (lanesPt : List F) : List F :=
+  (List.range keccakBits).map fun j ↦ (eqKernelF lanesPt).getD (j / 64) 0 * nF (2 ^ (j % 64))
+
+/-- The layer's projection of the product polynomial on the claim's instance weights. -/
+def projectedF (claim : KClaim F) (product : List F) : F :=
+  sumF ((List.range productBits).map fun c ↦
+    sumF ((List.zip claim.mu rmfeProject).filterMap fun (m, mask) ↦
+      if mask.testBit c then some m else none) * product.getD c 0)
+
+/-- The layer's `ι` correction at the shape `sh` (`verifyKeccakLayerS`: segment `m`'s round
+`depth·(m + 1) − step − 1`, weighted by `eq(point ≫ packBits, m)`). -/
+def iotaSF (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps step : ℕ) (claim : KClaim F) : F :=
+  let segments := eqKernelF (claim.point.drop (logSteps - 4))
+  sumF ((List.range sh.segments).map fun segment ↦
+    let constant := keccakRC.getD (sh.depth * (segment + 1) - step - 1) 0
+    segments.getD segment 0 * sumF ((List.range 64).filterMap fun z ↦
+      if constant.toNat.testBit z then some (claim.weights.getD z 0) else none))
+
+/-! ### The wiring kernels over `F` (`LvmWireKernel`, `LvmWireSpec`) -/
+
+/-- The equality weight of one bit. -/
+def eqBitF (a : F) (b : Bool) : F := if b then a else 1 + a
+
+end Alg
+
+end Lvm.E2V
+end BroadLvmE2VProg
+
+section BroadLvmE2VFastK
 -- New for lvm2 E2-FT (E2F-VP): roll 10's pending-weight Keccak layer identities (`LvmKeccakSymAdj`,
 -- `LvmKeccakSymCorr`, there on `FE`) over any field `F`, for V_S's `E2` front (`FE2`).
-import LvmE2VProg
-import LvmKeccakSymAdj
 
 /-!
 # The Keccak layer's weights against an outer product, over a field
@@ -44,7 +226,6 @@ def rcRefF (w : List F) (rc : UInt64) : F :=
   sumF ((List.range 64).filterMap fun z => if rc.toNat.testBit z then some (w.getD z 0) else none)
 
 /-! ## The symbolic forms -/
-
 
 /-- The reference correlation `corr(r) = Σ_{z<64} B_z·A_{(z + r) mod 64}`. -/
 def corrGF (A B : Array F) (r : Nat) : F :=
@@ -445,10 +626,7 @@ theorem rcOuterF_eq (A laneW : Array F) (rc : UInt64) :
   simp only [Finset.sum_add_distrib]
   rw [t1, t2, t3, add_assoc]
 
-
-
 /-! ## The correlation automaton -/
-
 
 /-- Per bit `k`: `(m₀₁, m₁₀, m₀₀ + m₁₁)` with `m_{zo} = eq(q_k, z)·eq(p_k, o)`. -/
 def corrTabF (q p : List F) : Array (F × F × F) :=
@@ -650,7 +828,7 @@ theorem corrAF_eq (q p : List F) (hq : q.length = 6) (hp : p.length = 6) (r : Na
   rcases (by (clear * - hz hm hc; omega) : (z + r % 64) / 64 = 0 ∨ (z + r % 64) / 64 = 1) with h | h <;> simp only [h,
       ↓reduceIte, Array.getD_eq_getD_getElem?, zero_ne_one, add_zero, one_ne_zero, zero_add]
 
-
 end
 
 end Lvm.E2V
+end BroadLvmE2VFastK

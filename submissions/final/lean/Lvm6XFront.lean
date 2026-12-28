@@ -1,13 +1,106 @@
+import PackedBundle0208
+import PackedBundle0156Part1
+import PackedBundle0123
+import Lvm6VHdr
+import PackedBundle0116
+import PackedBundle0116Part1
+import Lvm6StmtPhase
+import LvmVEqCodec
+
+section BroadLvm6XTop
+-- lvm6 X5 (BLUEPRINT v3 §3, §5 T8; X2 §4 item 3): the whole extractor program of lvm6, its specification `EX6`,
+-- `computes6` (fuel `2^47 + 8192 t`, memory `2^31 + 3t`) and `ext_eq6` against `ExtSpec6` (the pinned member of
+-- the opening's candidates). The frame is season 1's `LvmXComputes` (`extIRWith`, `Safe`, `den_of_run`) and
+-- `Lvm6WOnly.eden_W`, with lvm6's memory and fuel.
+
+/-!
+# The extractor `extX6`, `computes6`, `ext_eq6`
+
+**The program** (`extIRWith pz6 (dec6 descX)`, season 1's parse: the `W` branch on byte 0 `≠ 'S'`, which is
+`isS`; the `S` branch at `|π| = pz6 = piLenOf P17 = 230,424`; PORT17 X1):
+
+1. `frontIR6`: the log index (`idxIR4` at `bX6 = 2^31`), the chain scan `chain6 P17` (1,055 targets), the Merkle
+   inversion of the five commitments (`read6IR i` at `capW6 i`, rows from `wB6 i`);
+2. `descX`: the descent over FD1 per level (X4's `roundIR` per round, with the loaders and level transitions not yet
+   written): **a parameter** with the structural facts `DescOk6` (well formed, no `loopT`, no output, cost
+   `≤ descCost6 + 2^43`);
+3. `outIR6`: the tree inversion's output, by header word `b`: `leafOutIR 2^17 colB6 2^18` or `nodeOutIR`.
+
+**`computes6`** (`DescOk6 descX →`): `Computes (extX6 descX) (EX6 descX) fuel6`, through `budget6`.
+**`ext_eq6`** (`K.ext = ExtSpec6 I`, `SFront6 … →`): `ExtEq6 (EX6 descX) K`. `SFront6` holds the facts not
+proved here, as named fields: the accepted length (V1), the header words on the tape (V1/F1, pure bytes), the
+goodness of every level's challenges on accepting logs (`goodL`: W1's doom chain, X4's `GoodL`) and the descent's
+result under it (`descends`: X2's readers and chain, X4's `descD_correct`/`roundIR_sem`, W1's deployed instance
+`hdom`/`E2` basis/`TailIface`, the loaders, the level transitions). Everything else (dispatch, output stage,
+stack-to-witness bridge, decoding of the output words) is proved.
+
+**`size_extX6`** (X6a, F-X5 fixed: the left segment is `rep`s over runs and blocks, `leftSegD`, 16,223 statements
+instead of 1,525,793): `extX6 descX` is within `progCap = 2^20` statements whenever the descent has at most `2^19`
+(the rest is at most 112,285 statements: the chain scan at most 82,203, the node output 26,849; `P17`).
+-/
+
+namespace Lvm6.X
+
+open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T
+open RecursionFast.WitnessSending (decode)
+open LeanVM.Protocol.Compile (Ev)
+
+/-! The main size proofs below (`size_extX6`, and `sizeIR_F` downstream) rewrite with `rw` and generic equations
+only. A `simp only [def]` on a goal that holds a closed `sizeIR` of a large part (`chain6 P18`, `fillIR`) leaves
+a definitional step that the kernel's replay checks by evaluating that size (`Nat` addition reduces both arguments
+to literals): seconds to a minute of kernel time a proof. -/
+
+end Lvm6.X
+end BroadLvm6XTop
+
+section BroadLvm6XExt
+-- lvm6 X5 (BLUEPRINT v3 §3 step 3, §5 T8; X2 §1b; CAND-decision §3): the extraction map `ExtSpec6` (the witness of the
+-- pinned member of the opening's candidates), the output stage `outIR6_sem`, the stack-to-witness bridge and
+-- `ext_eq6` from the named facts `SFront6`; X4's `foldsQX` is W1's `foldsQ`.
+
+/-!
+# `ExtSpec6` and `ext_eq6`
+
+* **`ExtSpec6 I c x h`** `= witOf6 (hdrView P17 x) q (child6 q) (sigLeaf6 q)`, `q = pick6 I h` the member of
+  `I.cands h` (any, by choice: on a pinned history there is at most one, `pinned_sub`). The children are read off the
+  stack's slot 33 (`STREAM`, CD §0): `child6 q = leftOf6 lensD leafLsD (stW q) (33·2^18) (33·2^18 + 2^17)`,
+  `sigLeaf6 q = sigOf (stW q) (33·2^18 + 2^17 + 597)` (`P17`).
+* **`outIR6_sem`**: by header word `b` the program appends the leaf witness or the node witness (proved).
+* **`out_witOf6`**: when the heap holds the stack `q` from `colB6` (`HeapHolds`), that witness is
+  `witOf6 x q (child6 q) (sigLeaf6 q)` (X2's `xs6_blocksOf`, `leftOf6_congr`, `sigOf_congr`).
+* **`SFront6`**: the facts this WP does not prove, as fields: `len` (V1: an accepted proof has `piLenOf P17`
+  bytes), `hdrTape` (V1/F1, pure: tape words 6–15 are the parsed header's `b, n, h, c'`), `childFits` (pure: the
+  left child fits the output format), `goodL` (W1's doom chain: on an available log every level's challenges are
+  outside `excSet`, X4's `GoodL`, as the predicate `G`), `descends` (deterministic: under `G`, the state before the
+  output holds `pick6 I h`; X2's readers/chain, X4's `descD_correct`/`roundIR_sem`, W1's deployed `hdom`, lane reads,
+  level transitions and the loaders).
+* **`ext_eq6`** (`K.ext = ExtSpec6 I`): `ExtEq6 (EX6 descX) K`.
+* **`foldsQ_eq_foldsQX`**: X4 §4 item 5 (W1's `foldsQ` on `Rnd`s is X4's `foldsQX` on their `(α, β)`).
+-/
+
+namespace Lvm6.X
+
+open RecursionFast Lvm Lvm.X Lvm.FS Lvm.T
+open LeanVM.Protocol.Compile (Ev)
+open LeanVM.Parameters (K)
+
+/-! ## The extraction map -/
+
+/-- The stack as a word table: slot `s`'s word at row `r` is word `r + 2^17 s` (`P17`, `M = 22`). -/
+def stW (q : Stack) (w : ℕ) : Word := (K.lane (q w)).toBitVec
+
+end Lvm6.X
+end BroadLvm6XExt
+
+section BroadLvm6XFront
 -- lvm6 X6a: the pure fields of X5's `SFront6`, proved: `childFits6` (the left child of every stack fits the output
 -- format) and `hdrTape6` (the replayed header's `b, n, h, c'` are tape words 6, 7, 8–11, 12–15). New.
-import Lvm6XExt
-import LvmVEqCodec
 
 /-!
 # The pure fields of `SFront6`
 
-* **`childFits6`**: `(child6 q).Fits` for every stack `q`: the reassembled proof is `8 · 30,941` bytes (`pLen`, P17S (C4″)),
-  the trace has `4,270` entries (P17S (C4″)) of fewer than `2^32` bytes, the signature's counts are fixed.
+* **`childFits6`**: `(child6 q).Fits` for every stack `q`: the reassembled proof is `8 · 25,673` bytes (`pLen`, `P17`),
+  the trace has `3,685` entries of fewer than `2^32` bytes, the signature's counts are fixed.
 * **`hdrTape6`**: when the scheme's replay `Ex` returns the header bytes `x` (the first `hdrLen` bytes of `π`, V1's
   `hdr6`), the tape holds `hdrView P17 x`'s fields: `b` (offset 8) at word 6, `n` (16) at word 7, `h` (24) at words
   8–11, `c'` (56) at words 12–15 (the tape is `c`, `|π|`, then `π` packed from word 5).
@@ -19,37 +112,6 @@ set_option autoImplicit false
 namespace Lvm6.X
 
 open RecursionFast Lvm Lvm.X Lvm.FS
-
-/-! ## `childFits6` -/
-
-theorem length_lensD : lensD.length = 4269 := by
-  rw [lensD_blocks]; decide +kernel
-
-theorem walk_snd_mem : ∀ (u : ℕ) (l : List ℕ), ∀ x ∈ walk u l, x.2 ∈ l
-  | _, [], _, hx => by cases hx
-  | u, len :: r, x, hx => by
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (walk_snd_mem _ r x hx)
-
-/-- **The left child of every stack fits the output format.** -/
-theorem childFits6 (q : Stack) : (child6 q).Fits := by
-  unfold child6 leftOf6 Signed.Fits
-  refine ⟨?_, ?_, ?_, (stW q _).isLt, by simp [sigOf], by simp [sigOf]⟩
-  · show (reassemble6 leafLsD (readTrace6 lensD fun u => stW q (33 * stride6 + u))).data.size < 2 ^ 64
-    rw [← Array.length_toList, reassemble6_words _ leafLsD lensD (fun l h => (lensOK l h).1),
-      wordsBytes_length, segOut_length, pLen]
-    norm_num
-  · simp only [readTrace6, List.length_cons, List.length_map, length_walk, length_lensD]
-    norm_num
-  · intro e he
-    simp only [readTrace6, List.mem_cons, List.mem_map] at he
-    rcases he with rfl | ⟨x, hx, rfl⟩
-    · simp only [q0Ent, bArr_size, List.length_drop, wordBytes, enc64_length]
-      norm_num
-    · have := (lensOK _ (walk_snd_mem _ _ x hx)).2
-      simp only [entAt, bArr_size, wordsBytes_length, length_wsAt]
-      omega
 
 /-! ## `hdrTape6` -/
 
@@ -124,57 +186,5 @@ theorem tape_digest {o : ℕ} (ho : o % 8 = 0) (hoH : o + 32 ≤ H) (hH : H ≤ 
 
 end Tape
 
-/-- The header bytes `Ex` replays are the first `hdrLen` bytes of the proof. -/
-theorem Ex_hdr {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool} {vk : Digest}
-    {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List LeanVM.Protocol.Compile.Ev}
-    (hE : (schemeOf prog P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
-    x = π.data.toList.take (V.hdrLen (toV P17)) ∧ V.hdrLen (toV P17) ≤ π.size := by
-  unfold Scheme.Ex at hE
-  have hh : (schemeOf prog P17 vk).hdr π = V.hdr6 (toV P17) π := rfl
-  rw [hh] at hE
-  by_cases hs : V.hdrLen (toV P17) ≤ π.size
-  · rw [V.hdr6, if_pos hs] at hE
-    refine ⟨?_, hs⟩
-    try dsimp only at hE
-    split_ifs at hE
-    obtain ⟨e₀, -, hE⟩ := Option.bind_eq_some_iff.mp hE
-    obtain ⟨e₁, -, hE⟩ := Option.bind_eq_some_iff.mp hE
-    obtain ⟨r, -, hr⟩ := Option.bind_eq_some_iff.mp hE
-    split_ifs at hr
-    cases hr
-    rfl
-  · rw [V.hdr6, if_neg hs] at hE
-    cases hE
-
-/-- **`hdrTape6`**: the replayed header's fields are on the tape. -/
-theorem hdrTape6 {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool} {vk : Digest}
-    (c : Digest) (π : Proof) (L : Log) (x : List UInt8) (h : List LeanVM.Protocol.Compile.Ev)
-    (hE : (schemeOf prog P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
-    HdrTape (extractorInput c π L).toArray (hdrView P17 x) := by
-  obtain ⟨rfl, hH⟩ := Ex_hdr hE
-  have h136 : 136 ≤ V.hdrLen (toV P17) := by simp only [V.hdrLen]; omega
-  refine ⟨?_, ?_, fun i hi => ?_, ?_⟩
-  · exact tape_u64 (o := 8) (by norm_num) (by omega) hH
-  · exact tape_u64 (o := 16) (by norm_num) (by omega) hH
-  · exact tape_digest (o := 24) (by norm_num) (by omega) hH hi
-  · have hl : (packBytes (hdrView P17 (π.data.toList.take (V.hdrLen (toV P17)))).c'.toList).length = 4 := by
-      rw [packBytes_length, Vector.length_toList]
-    refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
-    rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
-    exact tape_digest (o := 56) (by norm_num) (by omega) hH (by simpa using h1)
-
-/-- **`SFront6` from its three non-pure fields**: `childFits6` and `hdrTape6` fill the pure ones. -/
-theorem SFront6.ofOpen {prog : Shape → Digest → List UInt8 → LeanVM.Protocol.Compile.VerifierProgram Bool}
-    {vk : Digest} {R : Digest → Wit → Prop} {K : KCert (schemeOf prog P17 vk) R} {I : OpeningIface} {descX : XIR}
-    {G : List UInt8 → List LeanVM.Protocol.Compile.Ev → Prop}
-    (len : ∀ c π L, Avail K c π L → π.size = pz6)
-    (goodL : ∀ c π L, Avail K c π L → ∀ x h, (schemeOf prog P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h) →
-      G x h)
-    (descends : ∀ c π L x h, (schemeOf prog P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h) →
-      π.size = pz6 → G x h → Inv (preOut6 descX (extractorInput c π L)).M ∧
-        (preOut6 descX (extractorInput c π L)).o = #[] ∧
-        HeapHolds (preOut6 descX (extractorInput c π L)).M (pick6 I h)) :
-    SFront6 K I descX G :=
-  ⟨len, fun c π L x h hE => hdrTape6 c π L x h hE, childFits6, goodL, descends⟩
-
 end Lvm6.X
+end BroadLvm6XFront
