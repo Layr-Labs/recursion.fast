@@ -2,7 +2,7 @@
 -- seven bit reversals, of which three turn the high words back; the reduction itself is a few `xor`s. Both are
 -- `GF(2)`-linear, so a sum of products can add the six raw words of each product (`m2U`) and finish once (`U6.fin`).
 import Lvm6VMulB
-import LvmE2VRingA
+import PackedBundle0169
 
 /-!
 # Unreduced `E2` product sums
@@ -108,6 +108,23 @@ theorem fin_m2U (a b : FE2) : (m2U a b).fin = m2B a b := by
 
 theorem fin_m2U_eq (a b : FE2) : (m2U a b).fin = a * b := by
   rw [fin_m2U, m2B_eq, Lvm.Typed.KT.m2_eq]
+
+private theorem bmul64_zero_left (y : UInt64) : bmul64 0 y = 0 := by
+  unfold bmul64
+  simp
+
+/-- **Unreduced `K × E2` product**: `ar * b` in `U6` (`4 × bmul64`, zero reductions, zero output reversals). -/
+@[inline] def m2UK (ar : UInt64) (b : FE2) : U6 :=
+  let br := b.re.val; let bi := b.im.val
+  let rar := rev64 ar; let rbr := rev64 br; let rbi := rev64 bi
+  ⟨bmul64 ar br, 0, bmul64 ar (br ^^^ bi), bmul64 rar rbr, 0, bmul64 rar (rbr ^^^ rbi)⟩
+
+theorem m2UK_eq_m2U (ar : UInt64) (b : FE2) : m2UK ar b = m2U ⟨⟨ar⟩, ⟨0⟩⟩ b := by
+  unfold m2UK m2U
+  simp only [rev64_zero, UInt64.xor_zero, bmul64_zero_left]
+
+theorem fin_m2UK_eq (ar : UInt64) (b : FE2) : (m2UK ar b).fin = ⟨⟨ar⟩, ⟨0⟩⟩ * b := by
+  rw [m2UK_eq_m2U, fin_m2U_eq]
 
 theorem fe2_ext_val (a b : FE2) (hr : a.re.val = b.re.val) (hi : a.im.val = b.im.val) : a = b := by
   obtain ⟨⟨_⟩, ⟨_⟩⟩ := a

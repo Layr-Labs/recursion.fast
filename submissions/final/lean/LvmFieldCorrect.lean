@@ -1,8 +1,8 @@
 -- Ported from `rf-pcs` `submissions/spartan-srom/lean/SpartanSromFieldExtCorrect.lean` (branch v4/flock-pcs, last changed at
 -- f07d028c), renamed `SpartanSrom.F` → `Lvm.FK`, `SpartanSrom.EF` → `Lvm.FE`. Spartan-srom's file was ported from
 -- v3 `spartan-chain` to the v4 contract.
-import LvmFieldE
-import LvmFieldKCorrect
+import PackedBundle0037
+import LvmBits
 import CompPoly.Fields.Binary.BF64.Ext3
 
 -- (GOLF2: 9 declarations that `certified` does not use moved verbatim to `LvmQAsmHar47Off`, outside its import closure.)
@@ -38,11 +38,6 @@ and `Matrix.det_mul`) and `x` has an inverse in the field `Ext3`.
 namespace Lvm.FE
 
 open CompPoly.Extension FK
-
-/-- A numeral in characteristic two is its parity. -/
-private theorem ofNat_char_two {R : Type*} [CommRing R] [CharP R 2] (n : ℕ) [n.AtLeastTwo] :
-    (OfNat.ofNat n : R) = ((n % 2 : ℕ) : R) := by
-  rw [← CharP.cast_eq_mod R 2 n]; rfl
 
 /-! ## The map to `Ext3` -/
 
@@ -94,7 +89,6 @@ theorem toExt3_eq (x : FE) :
   ring
 
 private theorem g_cube : g ^ 3 = g + 1 := BF64.ext3Gen_pow_three
-
 
 /-! ## Coefficients of the operations (proof helpers) -/
 
@@ -364,18 +358,6 @@ instance instField : Field FE where
   qsmul := (Rat.castRec · * ·)
   nnqsmul := (NNRat.castRec · * ·)
 
-/-- `toExt3` as a ring isomorphism. -/
-def ringEquivExt3 : FE ≃+* BF64.Ext3 where
-  toEquiv := equivExt3
-  map_mul' := toExt3_mul
-  map_add' := toExt3_add
-
-@[simp] theorem ringEquivExt3_apply (x : FE) : ringEquivExt3 x = toExt3 x := rfl
-
-@[simp] theorem toExt3_div (x y : FE) : toExt3 (x / y) = toExt3 x / toExt3 y := by
-  change toExt3 (x * y⁻¹) = _
-  rw [toExt3_mul, toExt3_inv, div_eq_mul_inv]
-
 /-- `ofK` is the embedding of `FK` into `FE`, `algebraMap` on the `CompPoly` side. -/
 def ofKRingHom : FK →+* FE where
   toFun := ofK
@@ -384,97 +366,9 @@ def ofKRingHom : FK →+* FE where
   map_zero' := rfl
   map_add' a b := toExt3_injective (by simp only [toExt3_ofK, toExt3_add, toBF64_add, map_add])
 
-/-- `FE` is an `FK`-algebra by `ofK`. -/
-instance instAlgebra : Algebra FK FE := ofKRingHom.toAlgebra
-
-theorem algebraMap_eq_ofK (c : FK) : algebraMap FK FE c = ofK c := rfl
-
-theorem smulBase_eq_mul (c : FK) (x : FE) : smulBase c x = ofK c * x :=
-  toExt3_injective (by rw [toExt3_smulBase, toExt3_mul, toExt3_ofK])
-
 instance : CharP FE 2 where
   cast_eq_zero_iff n := by
     rw [← toExt3_inj, toExt3_natCast, toExt3_zero]
     exact CharP.cast_eq_zero_iff BF64.Ext3 2 n
-
-/-! ## Cardinality -/
-
-instance : Finite FE := Finite.of_equiv BF64.Ext3 equivExt3.symm
-
-/-- `FE` has `2 ^ 192` elements. -/
-theorem nat_card_FE : Nat.card FE = 2 ^ 192 := by
-  rw [Nat.card_congr equivExt3, BF64.nat_card_ext3]
-
-/-- An enumeration of `FE`, for statements that need one; noncomputable on purpose, as for
-`FK`. -/
-noncomputable instance : Fintype FE := Fintype.ofFinite FE
-
-/-- Every enumeration of `FE` has `2 ^ 192` elements. -/
-theorem card_FE [Fintype FE] : Fintype.card FE = 2 ^ 192 := by
-  rw [← Nat.card_eq_fintype_card, nat_card_FE]
-
-/-! ## Frobenius powers and the bases `1, y^(2^k), y^(2^(k+1))` -/
-
-theorem sq_eq_mul (x : FE) : sq x = x * x :=
-  toExt3_injective (by rw [toExt3_sq, toExt3_mul])
-
-/-- `frob k` is the `2 ^ k`-th power. -/
-theorem frob_eq_pow (k : ℕ) (x : FE) : frob k x = x ^ (2 ^ k) := by
-  induction k generalizing x with
-  | zero => simp only [frob, pow_zero, pow_one]
-  | succ k ih => rw [frob, ih, sq_eq_mul, ← _root_.sq, ← pow_mul, pow_succ, mul_comm]
-
-@[simp] theorem y_c : y.c₀ = 0 ∧ y.c₁ = 1 ∧ y.c₂ = 0 := ⟨rfl, rfl, rfl⟩
-
-/-- The determinant of the `FK`-coordinates of `1, u, v` (as columns), expanded. -/
-def det3 (u v : FE) : FK := u.c₁ * v.c₂ - u.c₂ * v.c₁
-
-theorem det_coords (u v : FE) :
-    Matrix.det !![(1 : FE).c₀, u.c₀, v.c₀; (1 : FE).c₁, u.c₁, v.c₁; (1 : FE).c₂, u.c₂, v.c₂] =
-      det3 u v := by
-  simp only [Matrix.det_fin_three, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons,
-    Matrix.empty_val', Matrix.cons_val_fin_one, Matrix.head_fin_const, c_one, det3]
-  ring
-
-/-! ## Bytes -/
-
-private theorem slice0 (u v w : Vector UInt8 8) :
-    (Vector.ofFn fun i : Fin 8 => ((u ++ v) ++ w)[i.1]) = u := by
-  apply Vector.ext; intro i hi
-  simp only [Vector.getElem_ofFn]
-  rw [Vector.getElem_append_left (by omega), Vector.getElem_append_left (by omega)]
-
-private theorem slice1 (u v w : Vector UInt8 8) :
-    (Vector.ofFn fun i : Fin 8 => ((u ++ v) ++ w)[8 + i.1]) = v := by
-  apply Vector.ext; intro i hi
-  simp only [Vector.getElem_ofFn]
-  rw [Vector.getElem_append_left (by omega), Vector.getElem_append_right (by omega) (by omega)]
-  congr 1; omega
-
-private theorem slice2 (u v w : Vector UInt8 8) :
-    (Vector.ofFn fun i : Fin 8 => ((u ++ v) ++ w)[16 + i.1]) = w := by
-  apply Vector.ext; intro i hi
-  simp only [Vector.getElem_ofFn]
-  rw [Vector.getElem_append_right (by omega) (by omega)]
-  congr 1; omega
-
-/-- Decoding inverts encoding. -/
-@[simp] theorem ofBytes_toBytes (x : FE) : ofBytes (toBytes x) = x := by
-  simp only [FE.ofBytes, FE.toBytes, slice0, slice1, slice2, FK.ofBytes_toBytes]
-
-/-- Encoding inverts decoding: every 24-byte string is an encoding. -/
-@[simp] theorem toBytes_ofBytes (v : Vector UInt8 24) : toBytes (ofBytes v) = v := by
-  apply Vector.ext
-  intro i hi
-  simp only [toBytes, ofBytes, FK.toBytes_ofBytes]
-  by_cases h8 : i < 8
-  · rw [Vector.getElem_append_left (by omega), Vector.getElem_append_left h8, Vector.getElem_ofFn]
-  · by_cases h16 : i < 16
-    · rw [Vector.getElem_append_left (by omega),
-        Vector.getElem_append_right (by omega) (by omega), Vector.getElem_ofFn]
-      congr 1; dsimp only; omega
-    · rw [Vector.getElem_append_right (by omega) (by omega), Vector.getElem_ofFn]
-      congr 1; dsimp only; omega
 
 end Lvm.FE
