@@ -541,8 +541,6 @@ theorem kc_packBytes_tail (h : Digest) (n : ℕ) (k : ℕ) :
         · subst h7; simp
         · simp only [h6, h7, ↓reduceIte, show k - 4 - 1 ≠ 0 by omega, show k - 4 - 1 ≠ 11 by (clear * - h7; omega)]
 
-theorem kc_ofBitVec_zero : UInt64.ofBitVec 0 = 0 := rfl
-
 /-- **The absorbed block** of the leaf message is `kcS0` of the packed words. -/
 theorem kc_absorb_eq (h : Digest) (n : ℕ) :
     xorBlock zeroS (padB ⟨(tagLeaf :: h.toList ++ enc64 n).toArray⟩) 0 =
@@ -619,37 +617,9 @@ theorem wf_kcRoundsIR : ∀ l, WF (kcRoundsIR l)
     exact ⟨⟨fun p hp => by have := (kcRoundPs_dst p hp).1; (clear * - this; omega),
       fun p hp => by have := (kcIotaPs_dst c p hp).1; (clear * - this; omega)⟩, wf_kcRoundsIR l⟩
 
-theorem noLoopT_kcRoundsIR : ∀ l, NoLoopT (kcRoundsIR l)
-  | [] => trivial
-  | _ :: l => ⟨⟨trivial, trivial⟩, noLoopT_kcRoundsIR l⟩
-
 theorem outs_kcRoundsIR (t : ℕ) : ∀ l, outs (kcRoundsIR l) t = 0
   | [] => rfl
   | _ :: l => by simp only [kcRoundsIR, kcRoundIR, outs, outs_kcRoundsIR t l]
-
-theorem kcRoundPs_length : kcRoundPs.length = 213 := by
-  simp only [kcRoundPs, List.length_append]
-  rfl
-
-theorem cost_kcRoundsIR (t : ℕ) : ∀ l, cost (kcRoundsIR l) t = 430 * l.length + 1
-  | [] => rfl
-  | c :: l => by
-    simp only [kcRoundsIR, kcRoundIR, cost, cost_kcRoundsIR t l, kcRoundPs_length, kcIotaPs,
-      List.length_cons, List.length_nil, blkSteps]
-    simp
-    omega
-
-theorem sizeIR_kcRoundsIR : ∀ l, sizeIR (kcRoundsIR l) = 430 * l.length + 1
-  | [] => rfl
-  | c :: l => by
-    simp only [kcRoundsIR, kcRoundIR, sizeIR, sizeIR_kcRoundsIR l, kcRoundPs_length, kcIotaPs,
-      List.length_cons, List.length_nil, blkSteps]
-    simp
-    omega
-
-theorem kcInitPs_length : kcInitPs.length = 72 := rfl
-
-theorem rc_toList_length : rc.toList.length = 24 := rfl
 
 theorem lo_leafStmtIR (hW nW : ℕ) : Lo (leafStmtIR hW nW) := by
   simp only [leafStmtIR, readAt, Lo, List.mem_singleton, forall_eq, Prim.dst, rA, regs,
@@ -662,24 +632,6 @@ theorem wf_leafStmtIR (hW nW : ℕ) : WF (leafStmtIR hW nW) := by
     wf_kcRoundsIR, and_true]
   exact ⟨by decide, by decide, by decide, by decide, by decide,
     fun p hp => by have := (kcInitPs_dst p hp).1; show 4 ≤ p.dst; (clear * - this; omega)⟩
-
-theorem noLoopT_leafStmtIR (hW nW : ℕ) : NoLoopT (leafStmtIR hW nW) := by
-  simp only [leafStmtIR, readAt, NoLoopT, noLoopT_kcRoundsIR, and_self]
-
-theorem outs_leafStmtIR (hW nW : ℕ) : ∀ t, outs (leafStmtIR hW nW) t = 4 := by
-  intro t
-  simp only [leafStmtIR, readAt, outs, outs_kcRoundsIR]
-
-theorem cost_leafStmtIR (hW nW : ℕ) : ∀ t, cost (leafStmtIR hW nW) t = 10493 := by
-  intro t
-  simp only [leafStmtIR, readAt, cost, cost_kcRoundsIR, rc_toList_length, kcInitPs_length,
-    List.length_singleton, blkSteps]
-  simp
-
-theorem sizeIR_leafStmtIR (hW nW : ℕ) : sizeIR (leafStmtIR hW nW) = 10493 := by
-  simp only [leafStmtIR, readAt, sizeIR, sizeIR_kcRoundsIR, rc_toList_length, kcInitPs_length,
-    List.length_singleton, blkSteps]
-  simp
 
 /-! ## The headline -/
 
@@ -709,11 +661,6 @@ theorem kc_sem_seq (I : Array Word) (p q : XIR) (st : St) :
 
 theorem kc_sem_out (I : Array Word) (v : ℕ) (st : St) :
     semXIR I (.out v) st = ⟨st.M, st.o.push (rd st.M v)⟩ := rfl
-
-theorem kc_outs4 (I : Array Word) (st : St) (a b c d : ℕ) :
-    (semXIR I (.seq (.out a) (.seq (.out b) (.seq (.out c) (.out d)))) st).o.toList =
-      st.o.toList ++ [rd st.M a, rd st.M b, rd st.M c, rd st.M d] := by
-  simp [semXIR]
 
 /-- **The leaf statement on the machine**: from tape words `hW … hW+3` holding the packed `h` and
 tape word `nW` holding `n`, `leafStmtIR` outputs the four packed words of `leafStmt h n`, and leaves
@@ -762,35 +709,5 @@ theorem leafStmtIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {hW nW : ℕ} (h
     kc_packBytes_outBytes, List.append_assoc, List.cons_append, List.nil_append]
   obtain ⟨a0, a1, a2, a3, -⟩ := hR.1
   rw [a0, a1, a2, a3]
-
-/-- The registers the program writes: `rA = 64` and `128 … 250`. -/
-theorem writes_kcRoundsIR : ∀ (l : List UInt64) {y : ℕ}, Writes (kcRoundsIR l) y → 128 ≤ y ∧ y < 251
-  | [], _, h => by simp [kcRoundsIR, Writes] at h
-  | c :: l, y, h => by
-    simp only [kcRoundsIR, kcRoundIR, Writes] at h
-    rcases h with (⟨p, hp, rfl⟩ | ⟨p, hp, rfl⟩) | h
-    · have := kcRoundPs_dst p hp; omega
-    · have := kcIotaPs_dst c p hp; omega
-    · exact writes_kcRoundsIR l h
-
-theorem not_writes_leafStmtIR {hW nW y : ℕ} (h64 : y ≠ 64) (hy : y < 128 ∨ 251 ≤ y) :
-    ¬ Writes (leafStmtIR hW nW) y := by
-  have hI : ¬ ∃ p ∈ kcInitPs, p.dst = y := fun ⟨p, hp, he⟩ => by
-    have := kcInitPs_dst p hp; (clear h64 hp; omega)
-  have hR : ¬ Writes (kcRoundsIR rc.toList) y := fun h => by
-    have := writes_kcRoundsIR _ h; (clear * - hy this; omega)
-  have hc : ∀ (d : ℕ) (w : Word), (Prim.const d w).dst = d := fun _ _ => rfl
-  simp only [leafStmtIR, readAt, Writes, List.mem_singleton, exists_eq_left, hc, rA, hI, hR,
-    or_false, not_or]
-  (clear * - h64 hy; omega)
-
-/-- **Register frame**: every cell but `rA = 64` and the registers `128 … 250` is unchanged (the
-parse, walk, sort and lookup registers `65 … 127` included). -/
-theorem leafStmtIR_frame (I : Array Word) (s : St) (hM : Inv s.M) (hW nW : ℕ) :
-    ∀ y, y ≠ 64 → (y < 128 ∨ 251 ≤ y) → rd (semXIR I (leafStmtIR hW nW) s).M y = rd s.M y := by
-  intro y h64 hy
-  by_cases hr : y < regs
-  · exact frame I _ s (wf_leafStmtIR hW nW) hM y hr (not_writes_leafStmtIR h64 hy)
-  · exact hframe I _ s (lo_leafStmtIR hW nW) y (by (clear * - hr; omega))
 
 end Lvm.X

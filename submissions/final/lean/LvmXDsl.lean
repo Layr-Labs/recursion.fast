@@ -338,7 +338,6 @@ def toProg (mem mpw : ℕ) (P : XIR) : XProg := ⟨mem, mpw, compile (.seq (.blk
 /-- The state after the prologue on `m` zero words. -/
 def initSt (m : ℕ) : St := ⟨runPrims initPs (Array.replicate m 0), #[]⟩
 
-
 /-! ## Proof helpers: memory -/
 
 theorem rd_set (M : Mem) (j i : ℕ) (v : Word) :
@@ -539,25 +538,13 @@ theorem inv_sem (I : Array Word) {P : XIR} (hP : WF P) {s : St} (hM : Inv s.M) :
 
 @[simp] theorem eval_xor (a b : Word) : XOp.xor.eval a b = a ^^^ b := rfl
 @[simp] theorem eval_or (a b : Word) : XOp.or.eval a b = a ||| b := rfl
-@[simp] theorem eval_shl63 (a : Word) : XOp.shl.eval a 63 = a <<< 63 := by
-  simp only [XOp.eval, BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod, Nat.mod_succ]
-@[simp] theorem eval_shr1 (a : Word) : XOp.shr.eval a 1 = a >>> 1 := by
-  simp only [XOp.eval, BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.one_mod]
-
 theorem inv_runPrims {ps : List Prim} (h : ∀ p ∈ ps, 4 ≤ p.dst) {M : Mem} (hM : Inv M) :
     Inv (runPrims ps M) :=
   inv_of_frame hM (size_runPrims ..) fun i hi =>
     rd_runPrims_of_not_writes (fun p hp => by have := h p hp; (clear * - hi this; omega)) M
 
-theorem rd_xor_run {M : Mem} {d a b : ℕ} (hd : d < M.size) :
-    rd (runPrims [.op .xor d a b] M) d = rd M a ^^^ rd M b := rd_set_self hd
-
 theorem xorC_frame (d a b : ℕ) {i : ℕ} (hd : i ≠ d) (M : Mem) :
     rd (runPrims [.op .xor d a b] M) i = rd M i := rd_set_ne (Ne.symm hd)
-
-theorem xorC_inv (d a b : ℕ) (hd : 4 ≤ d) {M : Mem} (hM : Inv M) :
-    Inv (runPrims [.op .xor d a b] M) :=
-  inv_runPrims (by simp only [List.mem_cons, List.not_mem_nil, or_false, Prim.dst, forall_eq]; (clear * - hd; omega)) hM
 
 /-! ## The compiled code runs as `semXIR` says, in `steps` steps -/
 
@@ -812,14 +799,6 @@ theorem size_compile : ∀ P : XIR, (compile P).size = sizeIR P
 
 /-! ## Programs -/
 
-/-- **`compile_runs`** (BLUEPRINT §6.4): under the loop bounds, the compiled code halts within
-`cost P t` steps with at most `outs P t` more output words, at `semXIR`'s state. -/
-theorem compile_runs (t : ℕ) (P : XIR) (s : St) (hP : WF P) (hM : Inv s.M)
-    (hB : BoundsOk I t P s) : ∃ n ≤ cost P t,
-      Runs I (compile P) s.M s.o n (semXIR I P s).M (semXIR I P s).o ∧
-      (semXIR I P s).o.size ≤ s.o.size + outs P t :=
-  ⟨_, steps_le_cost t P s hP hM hB, compile_correct P s hP hM, outs_le t P s hP hM hB⟩
-
 /-- The prologue establishes the invariant. -/
 theorem initSt_M (m : ℕ) : (initSt m).M = runPrims initPs (Array.replicate m 0) := by
   simp only [initSt]
@@ -863,13 +842,5 @@ theorem run_toProg {mem mpw : ℕ} {P : XIR} {input : List Word} {f : ℕ} (hmem
   exact XProg.run_of_runs (p := toProg mem mpw P)
     (runs_body P (by simp only [XProg.memFor, toProg]; (clear * - hmem; omega)) hP)
     (by simp only [XProg.memFor, toProg]; (clear * - hf hc; omega))
-
-/-- The program's output has at most `outs P t` words. -/
-theorem toProg_outs {mem mpw : ℕ} {P : XIR} {input : List Word} (hmem : regs ≤ mem) (hP : WF P)
-    (hB : BoundsOk input.toArray input.length P (initSt (mem + mpw * input.length))) :
-    (semXIR input.toArray P (initSt (mem + mpw * input.length))).o.toList.length ≤
-      outs P input.length := by
-  have := outs_le input.length P _ hP (inv_initSt (by (clear * - hmem; omega))) hB
-  simpa only [initSt, BitVec.ofNat_eq_ofNat, Array.length_toList, ge_iff_le, List.size_toArray, List.length_nil, zero_add] using this
 
 end Lvm.X
