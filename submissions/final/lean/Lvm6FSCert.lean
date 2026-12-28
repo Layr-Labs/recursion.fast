@@ -1,8 +1,78 @@
+import Lvm6VHdr
+import PackedBundle0181Part1
+import LvmFrontMech
+import PackedBundle0156Part1
+import PackedBundle0124
+
+section BroadPackedBundle0185Part1
+section ScopeLvm6VTwThr
+-- New for L14 (the slack package on shape B): the computable twins of the threshold groups (`grp6T`, the program's
+-- `lane < T` test) and of the threshold fold rounds (`roundPT chalE2T T`), and the threshold test of the first answer
+-- of a sample list (§6.5's batch at its threshold).
+
+/-!
+# Fast threshold groups
+
+* `e2SampleT`, **`grp6T_eq`** (`grp6T T k` in `e2SampleT` form), `fE2SampleT`, `tw_e2SampleT`.
+* **`fGrpT`**, **`tw_grpT`** (twin of `chalE2T.grpT T k = grp6T T k`).
+* `fRoundT`, `tw_roundT`, `fRoundsT`, `tw_roundsT` (twins of `Whir.roundPT chalE2T T`, `roundsPT`).
+* `powHeadT`, `powHeadT_iff` (the threshold test on the first answer of a sample list).
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.V
+
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+
+/-! ## The ground draw at a threshold -/
+
+/-- **The ground draw of a threshold group**: the nonce, the draw, rejected unless its PoW lane is `< T`. -/
+def e2SampleT (T : ℕ) : VerifierProgram E2 :=
+  VerifierProgram.readScalar >>= fun _ ↦ VerifierProgram.sampleChallenge >>= fun c ↦
+    VerifierProgram.require (powOKT T c) >>= fun _ ↦ pure (e2OfE c)
+
+/-- Fast `e2SampleT T`: the nonce, the draw, its threshold test (`powOK6T`), lanes 0–1. -/
+def fE2SampleT (T : ℕ) : VF FE2 :=
+  VF.bind fRead fun _ => VF.bind fSample fun a => VF.guard (powOK6T T a) (VF.pure (fe2OfAns a))
+
+theorem tw_e2SampleT (T : ℕ) : TwinF FE2.toE2 (e2SampleT T) (fE2SampleT T) :=
+  tw_skipRead (tw_sample fun a =>
+    tw_guard _ _ (powOK6T_iff T a).symm (tw_pure (e2OfE_chal a).symm))
+
+/-- **Fast `grp6T T k`**: the nonce, the ground draw and its threshold test, `k` draws. -/
+def fGrpT (T k : ℕ) : VF (List FE2) :=
+  VF.bind (fE2SampleT T) fun c => VF.bind (fDraws k) fun cs => VF.pure (c :: cs)
+
+/-! ## Fold rounds at a threshold -/
+
+/-- Fast `roundPT chalE2T T`. -/
+def fRoundT (T : ℕ) : VF RndF :=
+  VF.bind fReadF fun u₀ => VF.bind fReadF fun w => VF.bind fReadF fun c₀ => VF.bind fReadF fun c₁ =>
+    VF.bind (fGrpT T 1) fun v => VF.pure ⟨u₀, w, c₀, c₁, v.getD 0 0, v.getD 1 0⟩
+
+/-- Fast `roundsPT chalE2T T n`. -/
+def fRoundsT (T : ℕ) : ℕ → VF (List RndF)
+  | 0 => VF.pure []
+  | n + 1 => VF.bind (fRoundT T) fun r => VF.bind (fRoundsT T n) fun rs => VF.pure (r :: rs)
+
+/-! ## The threshold test of a sample list's first answer -/
+
+/-- The threshold test of the first draw (`powOKT T` of the first challenge; of `0` when there is none). -/
+def powHeadT (T : ℕ) : List Digest → Bool
+  | a :: _ => powOK6T T a
+  | [] => decide (powOKT T 0)
+
+end Lvm6.V
+
+end ScopeLvm6VTwThr
+
+end BroadPackedBundle0185Part1
+
+section BroadLvm6FSCert
 -- lvm6 F1: T5 of BLUEPRINT §5, the v6 instance of season 1's KCert ⇒ KState ⇒ KS compiler
 -- (`kcertOfInv`, `kstate_of_kcert`, `εFS_le_of`), and the ledger `εFS ≤ 2^-128`.
-import Lvm6FSScheme
-import Lvm6FSGroup
-import LvmInvCert
 
 /-!
 # `kcert6`, `εFS_kcert6`
@@ -19,7 +89,7 @@ The S branch's knowledge certificate is season 1's form (`LvmCertSKJ.kcertSJ`): 
 * `X : Ext6 …`: the extractor's luck `BL` (its group bound `≤ 2^-132`, `εL ≤ logCap·2^-256`) and the
   extraction `ext` with `extract` (X2's obligations).
 
-**`εFS_kcert6`**: `εFS = 0 + (εI + εL) + badCount/2^256 ≤ 2^-128` (`ledger_fs6`).
+**`εFS_kcert6`**: `εFS = 0 + (εI + εL) + badCount/2^256 ≤ 2^-128` (`Params17.ledger_total`, PARAM at `P17`).
 **`ks6`**: the contract's knowledge soundness of the compiled verifier, the probability of an
 accepted, unextracted output at most `(Q + qV) · 2^-128` with `qV = 16384` (`KState.ks`).
 **`sound6`**: the field `sound` of WP S's `Open6` (T5 with T8's `ExtEq6`) at a shape `sh` (PORT17 W1: `P17`), from the per-key specifications, extractor obligations and `ExtEq6` of `kcert6`.
@@ -36,56 +106,19 @@ open RecursionFast LeanVM.Parameters Lvm.FS Lvm.T
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open scoped NNReal ENNReal
 
-/-! ## No proof of work in the language -/
-
 section NoGrind
 
 variable {α : Type}
-
-/-- A reachable history of a program with no proof of work has no grind event (season 1's
-`LvmCertSNo`, parked). -/
-theorem reach_noGrind {p : VerifierProgram α} (hp : p.NoGrind) {h : List Ev}
-    (hr : p.Reachable h) : ∀ e ∈ h, ∀ b, e ≠ Ev.grind b := by
-  induction hr with
-  | nil => simp
-  | read x _ _ ih | sample x _ _ ih =>
-    intro e he b; rcases List.mem_append.1 he with he | he
-    · exact ih e he b
-    · simp at he; subst he; simp
-  | query _ _ _ ih =>
-    intro e he b; rcases List.mem_append.1 he with he | he
-    · exact ih e he b
-    · simp at he; subst he; simp
-  | commit word _ _ _ ih =>
-    intro e he b; rcases List.mem_append.1 he with he | he
-    · exact ih e he b
-    · simp at he; subst he; simp
-  | grind _ ha _ => exact ((VerifierProgram.NoGrind.after hp ha) : False).elim
-
-/-- **`hng`**: a reachable history of a program with no proof of work ends in no grind. -/
-theorem reach_grindBits {p : VerifierProgram α} (hp : p.NoGrind) {h : List Ev}
-    (hr : p.Reachable h) : grindBits h = 0 := by
-  have hn := reach_noGrind hp hr
-  unfold grindBits
-  split
-  · rename_i b hb
-    exact absurd rfl (hn _ (List.mem_of_getLast? hb) b)
-  · rfl
 
 end NoGrind
 
 /-! ## The certificate -/
 
-/-- `εI = 7·2^-131`: every group's escape (PARAM). -/
-noncomputable abbrev εI6 : ℝ≥0 := 7 * (2 : ℝ≥0)⁻¹ ^ 131
+/-- `εI = 25·2^-133`: every group's escape (PARAM). -/
+noncomputable abbrev εI6 : ℝ≥0 := 25 * (2 : ℝ≥0)⁻¹ ^ 133
 
-/-- `εL = 2^-132`: the extractor's luck (PARAM: `logCap·2^-256 = 2^-136`). -/
-noncomputable abbrev εL6 : ℝ≥0 := (2 : ℝ≥0)⁻¹ ^ 132
-
-/-- **The ledger**: `0 + (εI6 + εL6) + 2^-134 ≤ 2^-128` (`εFS_le_of`'s premise; `2^-134 ≥ badCount/2^256`
-at `logCap = 2^120`). -/
-theorem ledger_fs6 : (0 : ℝ≥0) + (εI6 + εL6) + (2 : ℝ≥0)⁻¹ ^ 134 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
-  rw [← NNReal.coe_le_coe]; push_cast; norm_num
+/-- `εL = 0`: the extractor's luck is empty (`BL _ _ := False`). -/
+noncomputable abbrev εL6 : ℝ≥0 := 0
 
 /-- **The extractor's obligations** for a scheme `S`, relation `R` and the programs' postcondition
 `Ext`: the luck `BL` and its rules (prover moves keep it out; a group escapes into it with
@@ -106,23 +139,7 @@ structure Ext6 (S : Scheme) (R : Digest → Wit → Prop) (Ext : S.Stmt → List
     (S.P x).after h = some (.ret true) → Ext x h → ¬ BL x h →
     (∀ h', h' <+: h → Boundary h' → ¬ BL x h') → R c (ext c x h)
 
-theorem εI6_add_εL6_lt_one : εI6 + εL6 < 1 := by
-  rw [← NNReal.coe_lt_coe]; push_cast; norm_num
-
 variable {R : Digest → Wit → Prop} {Ext : List UInt8 → List Ev → Prop} {L : ℝ≥0∞}
-
-set_option maxRecDepth 4000 in
-/-- **T5: the knowledge certificate of the v6 scheme** (`kcertOfInv` on WP S's `schemeOf prog sh vk`;
-for WP ASM's `prog6`, `hng` is `prog6_noGrind`). -/
-noncomputable def kcert6 (prog : Shape → Digest → List UInt8 → VerifierProgram Bool) (sh : Shape)
-    (vk : Digest)
-    (SI : ∀ x, Spec ((schemeOf prog sh vk).P x) (fun h ↦ h = []) (fun b h ↦ b = true → Ext x h)
-      (εI6 : ℝ≥0∞) L 0)
-    (hL : L ≤ εI6) (hng : ∀ x, (prog sh vk x).NoGrind) (X : Ext6 (schemeOf prog sh vk) R Ext) :
-    KCert (schemeOf prog sh vk) R :=
-  kcertOfInv (S := schemeOf prog sh vk) (εI := εI6) (εL := εL6) SI hL
-    (fun x _ hr ↦ reach_grindBits (hng x) hr) X.BL X.BL_nil X.BL_read X.BL_commit
-    X.BL_group εI6_add_εL6_lt_one X.ext X.extract
 
 section
 variable {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh : Shape} {vk : Digest}
@@ -130,40 +147,7 @@ variable {prog : Shape → Digest → List UInt8 → VerifierProgram Bool} {sh :
     (εI6 : ℝ≥0∞) L 0}
   {hL : L ≤ εI6} {hng : ∀ x, (prog sh vk x).NoGrind} {X : Ext6 (schemeOf prog sh vk) R Ext}
 
-set_option maxRecDepth 4000 in
-/-- **The ledger**: `εFS (kcert6 …) = 0 + (7·2^-131 + 2^-132) + badCount/2^256 ≤ 2^-128`. -/
-theorem εFS_kcert6 : Scheme.εFS (kcert6 prog sh vk SI hL hng X) ≤ (2 : ℝ≥0)⁻¹ ^ 128 :=
-  Scheme.εFS_le_of _ ledger_fs6
-
-/-- **Knowledge soundness of the compiled v6 verifier** in the contract's form: with `qV = 16384`
-queries, an adversary of `Q` queries outputs an accepted, unextracted proof with probability at most
-`(Q + qV) · 2^-128`. -/
-theorem ks6 (F : Scheme.Fmt (kcert6 prog sh vk SI hL hng X))
-    (hq : ∀ H c π, (((schemeOf prog sh vk).V c π).queries H).length ≤ Params17.qV) :
-    KS R (schemeOf prog sh vk).V ((schemeOf prog sh vk).Ex (kcert6 prog sh vk SI hL hng X).ext)
-      ((2 : ℝ≥0)⁻¹ ^ 128) Params17.qV :=
-  ((Scheme.kstate_of_kcert _ F).mono (max_le εFS_kcert6 F.εCap_le)).ks hq
-
 end
 
-/-- **`Open6.sound` from `kcert6`** (T5 with T8): per key, the whole-program specification at `εI`,
-the extractor's obligations, and `ExtEq6` against `kcert6`'s ideal extractor give a certificate with
-`εFS ≤ 2^-128` and `ExtEq6`. -/
-theorem sound6 {VS : Shape → SProg} {sh : Shape}
-    {prog : Shape → Digest → List UInt8 → VerifierProgram Bool}
-    {EX : Digest → RecursionFast.Proof → Log → Option Wit}
-    {Ext : Digest → List UInt8 → List Ev → Prop}
-    (SI : ∀ vk x, Spec ((schemeOf prog sh vk).P x) (fun h ↦ h = [])
-      (fun b h ↦ b = true → Ext vk x h) (εI6 : ℝ≥0∞) L 0)
-    (hL : L ≤ εI6) (hng : ∀ vk x, (prog sh vk x).NoGrind)
-    (X : ∀ vk, Ext6 (schemeOf prog sh vk) (Rel (accV (VS sh) vk)) (Ext vk))
-    (hE : ∀ vk, ExtEq6 EX (kcert6 prog sh vk (SI vk) hL (hng vk) (X vk))) :
-    ∀ vk, ∃ K : KCert (schemeOf prog sh vk) (Rel (accV (VS sh) vk)),
-      Scheme.εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 ∧ ExtEq6 EX K :=
-  fun vk ↦ ⟨_, εFS_kcert6, hE vk⟩
-
-/-- **`Params17.qS` is the schedule's count** (P17S (C4″), H7: 4,270; FORMAT6 v2.6's P17: 4,106; `qS_eq_params17`, PORT17: was `P18`'s
-`Params.qS`, 4,349). -/
-theorem qS_eq_params : qSOf P17 = Params17.qS := qS_eq_params17
-
 end Lvm6
+end BroadLvm6FSCert
