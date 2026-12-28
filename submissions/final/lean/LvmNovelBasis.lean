@@ -7,7 +7,7 @@
   Reed-Solomon code of degree `2^κ` on `D_{κ,R}`.
 -/
 import LvmRS
-import LvmFieldFacts
+import LvmKeccakRmfeLit
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.Basic
@@ -69,12 +69,6 @@ section
 /-- `e_c = x^c`, the word with the single bit `c`. -/
 def basisVec (c : ℕ) : K := K.ofBits (2 ^ c)
 
-/-- `U_i = ⟨e_0, …, e_{i-1}⟩_{F₂}`, as the words whose bits lie below `i`. -/
-def subspace (i : ℕ) : Finset K := (Finset.range (2 ^ i)).image K.ofBits
-
-/-- `e_0 = 1`. -/
-theorem basisVec_zero : basisVec 0 = 1 := rfl
-
 /-- `K.ofBits 0 = 0`. -/
 @[simp] theorem ofBits_zero : K.ofBits 0 = 0 := rfl
 
@@ -115,47 +109,6 @@ theorem ofBits_two_pow_add {i v : ℕ} (hv : v < 2 ^ i) :
     K.ofBits (2 ^ i + v) = basisVec i + K.ofBits v := by
   rw [two_pow_add_eq_xor hv, ofBits_xor, basisVec]
 
-/-- The word with bits `v` is `Σ_c v_c e_c`: `U_i` is the span of `e_0, …, e_{i-1}`. -/
-theorem ofBits_eq_sum {i v : ℕ} (hv : v < 2 ^ i) :
-    K.ofBits v = ∑ c ∈ Finset.range i, if v.testBit c then basisVec c else 0 := by
-  induction i generalizing v with
-  | zero =>
-    obtain rfl : v = 0 := by simpa using hv
-    simp
-  | succ i ih =>
-    rw [Finset.sum_range_succ]
-    by_cases hb : v.testBit i
-    · have hlt : v - 2 ^ i < 2 ^ i := by
-        have := Nat.ge_two_pow_of_testBit hb
-        rw [pow_succ] at hv
-        (clear * - v i hv this; omega)
-      have hv' : v = 2 ^ i + (v - 2 ^ i) := by
-        have := Nat.ge_two_pow_of_testBit hb
-        (clear * - v i this; omega)
-      have hbits : ∀ c < i, v.testBit c = (v - 2 ^ i).testBit c := by
-        intro c hc
-        conv_lhs => rw [hv']
-        exact Nat.testBit_two_pow_add_gt hc _
-      have hb' : (2 ^ i + (v - 2 ^ i)).testBit i = true := by rw [← hv']; exact hb
-      rw [hv', ofBits_two_pow_add hlt, ih hlt, hb']
-      simp only [ite_true]
-      rw [add_comm]
-      congr 1
-      refine Finset.sum_congr rfl fun c hc ↦ ?_
-      rw [← hv', hbits c (Finset.mem_range.mp hc)]
-    · have hlt : v < 2 ^ i := by
-        by_contra h
-        have h1 : 2 ^ i ≤ v := not_lt.mp h
-        have : v.testBit i = true := by
-          have hv2 : v - 2 ^ i < 2 ^ i := by rw [pow_succ] at hv; (clear * - v i hv h; omega)
-          have := Nat.testBit_two_pow_add_eq (v - 2 ^ i) i
-          rw [Nat.add_sub_cancel' h1, Nat.testBit_lt_two_pow hv2] at this
-          simpa using this
-        exact hb this
-      simp only [Bool.not_eq_true] at hb
-      rw [ih hlt, hb]
-      simp
-
 /-! ## The vanishing polynomials -/
 
 /-- `W_i(X) = ∏_{u ∈ U_i} (X + u)`, the product over the words `v < 2^i`. -/
@@ -175,12 +128,6 @@ theorem natDegree_vanishing (i : ℕ) : (vanishing i).natDegree = 2 ^ i := by
 
 /-- `W_0 = X`. -/
 theorem vanishing_zero : vanishing 0 = X := by simp [vanishing]
-
-/-- The roots of `W_i` are exactly `U_i`. -/
-theorem vanishingAt_eq_zero_iff (i : ℕ) (a : K) : vanishingAt i a = 0 ↔ a ∈ subspace i := by
-  simp only [vanishingAt, Finset.prod_eq_zero_iff, subspace, Finset.mem_image]
-  refine exists_congr fun v ↦ and_congr_right fun _ ↦ ?_
-  rw [add_eq_zero_iff_eq_neg, CharTwo.neg_eq, eq_comm]
 
 /-- `W_i(X + e_i)` is the product over the coset `e_i + U_i`, the upper half of `U_{i+1}`. -/
 private theorem vanishing_succ_split (i : ℕ) :
@@ -219,11 +166,6 @@ private theorem vanishing_comp_add_and_succ (i : ℕ) :
       exact char_two_cross _ _ _
     exact ⟨hadd, step _ hadd⟩
 
-/-- Lemma `lem:subspace` (ii): `W_i(X + a) = W_i(X) + W_i(a)`, a polynomial identity in `X`. -/
-theorem vanishing_comp_add (i : ℕ) (a : K) :
-    (vanishing i).comp (X + C a) = vanishing i + C (vanishingAt i a) :=
-  (vanishing_comp_add_and_succ i).1 a
-
 /-- Lemma `lem:subspace` (i): `W_{i+1} = W_i·(W_i + W_i(e_i))`. -/
 theorem vanishing_succ (i : ℕ) :
     vanishing (i + 1) = vanishing i * (vanishing i + C (vanishingAt i (basisVec i))) :=
@@ -235,19 +177,6 @@ theorem vanishingAt_succ (i : ℕ) (a : K) :
     vanishingAt (i + 1) a = vanishingAt i a ^ 2 + vanishingAt i (basisVec i) * vanishingAt i a := by
   rw [← eval_vanishing, vanishing_succ, eval_mul, eval_add, eval_C, eval_vanishing]
   ring
-
-/-- `W_i` is additive on `K`, hence `F₂`-linear. -/
-theorem vanishingAt_add (i : ℕ) (a b : K) :
-    vanishingAt i (a + b) = vanishingAt i a + vanishingAt i b := by
-  have h := congrArg (eval a) (vanishing_comp_add i b)
-  rw [eval_comp, eval_add, eval_X, eval_C, eval_add, eval_C, eval_vanishing,
-    eval_vanishing] at h
-  exact h
-
-/-- `W_i(0) = 0`. -/
-@[simp] theorem vanishingAt_zero (i : ℕ) : vanishingAt i 0 = 0 :=
-  (vanishingAt_eq_zero_iff i 0).mpr
-    (Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr (Nat.two_pow_pos i), ofBits_zero⟩)
 
 /-- Lemma `lem:subspace`: `W_i(e_i) ≠ 0` for `i < 64`, since `e_i ∉ U_i`. -/
 theorem vanishingAt_basisVec_ne_zero {i : ℕ} (hi : i < 64) : vanishingAt i (basisVec i) ≠ 0 := by
@@ -276,10 +205,6 @@ def normVanishingAt (i : ℕ) (a : K) : K := vanishingAt i a * (vanishingAt i (b
     (normVanishing i).eval a = normVanishingAt i a := by
   rw [normVanishing, normVanishingAt, eval_mul, eval_C, eval_vanishing, mul_comm]
 
-/-- `Ŵ_i(e_i) = 1` for `i < 64`. -/
-theorem normVanishingAt_basisVec {i : ℕ} (hi : i < 64) : normVanishingAt i (basisVec i) = 1 :=
-  mul_inv_cancel₀ (vanishingAt_basisVec_ne_zero hi)
-
 /-- `deg Ŵ_i = 2^i` for `i < 64`. -/
 theorem natDegree_normVanishing {i : ℕ} (hi : i < 64) :
     (normVanishing i).natDegree = 2 ^ i := by
@@ -292,11 +217,6 @@ theorem normVanishing_ne_zero {i : ℕ} (hi : i < 64) : normVanishing i ≠ 0 :=
   have := natDegree_normVanishing hi
   rw [h, natDegree_zero] at this
   exact (Nat.two_pow_pos i).ne this
-
-/-- `Ŵ_i` is additive on `K`. -/
-theorem normVanishingAt_add (i : ℕ) (a b : K) :
-    normVanishingAt i (a + b) = normVanishingAt i a + normVanishingAt i b := by
-  rw [normVanishingAt, normVanishingAt, normVanishingAt, vanishingAt_add, add_mul]
 
 end
 end LeanVM.Protocol.Whir
@@ -466,167 +386,6 @@ def domain (κ R : ℕ) (h : κ + R ≤ 64) : Fin (2 ^ (κ + R)) ↪ E where
     have hle : 2 ^ (κ + R) ≤ 2 ^ 64 := Nat.pow_le_pow_right (by norm_num) h
     exact Fin.ext (ofBits_injOn (show (a : ℕ) < 2 ^ 64 from lt_of_lt_of_le a.isLt hle)
       (show (b : ℕ) < 2 ^ 64 from lt_of_lt_of_le b.isLt hle) (ofK_injective hab))
-
-/-- `Enc_{κ,R}(g) = (Σ_u g(u)·X_⟨u⟩(x_v))_{v < 2^(κ+R)}`. -/
-def enc (κ R : ℕ) : ((Fin κ → Bool) → E) →ₗ[E] (Fin (2 ^ (κ + R)) → E) where
-  toFun g v := ∑ u, g u * ofK (novelAt (bitsToNat u) (K.ofBits v))
-  map_add' g h := by
-    funext v
-    simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
-  map_smul' c g := by
-    funext v
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum, mul_assoc]
-
-/-- The defining sum of `enc`. -/
-theorem enc_apply (κ R : ℕ) (g : (Fin κ → Bool) → E) (v : Fin (2 ^ (κ + R))) :
-    enc κ R g v = ∑ u, g u * ofK (novelAt (bitsToNat u) (K.ofBits v)) := rfl
-
-/-- The encoder on a `K`-valued message. -/
-def encK (κ R : ℕ) (g : (Fin κ → Bool) → K) (v : Fin (2 ^ (κ + R))) : K :=
-  ∑ u, g u * novelAt (bitsToNat u) (K.ofBits v)
-
-/-- A `K`-valued message gives a `K`-valued word: `encK` lifted. -/
-theorem enc_ofK (κ R : ℕ) (g : (Fin κ → Bool) → K) :
-    enc κ R (fun u ↦ ofK (g u)) = fun v ↦ ofK (encK κ R g v) := by
-  funext v
-  rw [enc_apply, encK]
-  change _ = algebraMap K E _
-  rw [map_sum]
-  exact Finset.sum_congr rfl fun u _ ↦ (ofK_mul _ _).symm
-
-/-! ## The message polynomial and the range -/
-
-/-- `X_j` over `E`. -/
-noncomputable abbrev novelE (j : ℕ) : E[X] := (novel j).map (algebraMap K E)
-
-/-- `P_g = Σ_u g(u)·X_⟨u⟩`, the polynomial whose evaluations are the codeword. -/
-noncomputable def msgPoly (κ : ℕ) : ((Fin κ → Bool) → E) →ₗ[E] E[X] where
-  toFun g := ∑ u, g u • novelE (bitsToNat u)
-  map_add' g h := by simp only [Pi.add_apply, add_smul, Finset.sum_add_distrib]
-  map_smul' c g := by simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.smul_sum,
-    mul_smul]
-
-/-- `Enc_{κ,R}(g)` is `P_g` evaluated on `D_{κ,R}`. -/
-theorem enc_eq_evalOnPoints {κ R : ℕ} (h : κ + R ≤ 64) (g : (Fin κ → Bool) → E) :
-    enc κ R g = evalOnPoints (domain κ R h) (msgPoly κ g) := by
-  funext v
-  rw [enc_apply]
-  change _ = (∑ u : Fin κ → Bool, g u • novelE (bitsToNat u)).eval (ofK (K.ofBits v))
-  simp only [eval_finsetSum, eval_smul, smul_eq_mul]
-  refine Finset.sum_congr rfl fun u _ ↦ ?_
-  rw [eval_map]
-  change _ = g u * eval₂ (algebraMap K E) (algebraMap K E (K.ofBits (v : ℕ))) (novel (bitsToNat u))
-  rw [eval₂_hom, eval_novel]
-  rfl
-
-/-- `deg X_⟨u⟩ < 2^κ` for `κ ≤ 64`. -/
-private theorem novelE_mem_degreeLT {κ : ℕ} (hκ : κ ≤ 64) (u : Fin κ → Bool) :
-    novelE (bitsToNat u) ∈ degreeLT E (2 ^ κ) := by
-  have hlt : bitsToNat u < 2 ^ 64 :=
-    lt_of_lt_of_le (bitsToNat_lt u) (Nat.pow_le_pow_right (by norm_num) hκ)
-  rw [mem_degreeLT]
-  refine lt_of_le_of_lt degree_le_natDegree ?_
-  rw [natDegree_map, natDegree_novel hlt]
-  exact_mod_cast bitsToNat_lt u
-
-/-- `X_⟨u⟩` is the message polynomial of the indicator of `u`. -/
-private theorem msgPoly_single {κ : ℕ} (u : Fin κ → Bool) :
-    msgPoly κ (Pi.single u 1) = novelE (bitsToNat u) := by
-  simp only [msgPoly, LinearMap.coe_mk, AddHom.coe_mk, Pi.single_apply, ite_smul, one_smul,
-    zero_smul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-
-/-- The `X_j`, `j < 2^κ`, span exactly the polynomials of degree `< 2^κ` (for `κ ≤ 64`). -/
-theorem range_msgPoly {κ : ℕ} (hκ : κ ≤ 64) :
-    LinearMap.range (msgPoly κ) = degreeLT E (2 ^ κ) := by
-  apply le_antisymm
-  · rintro _ ⟨g, rfl⟩
-    exact Submodule.sum_mem _ fun u _ ↦ Submodule.smul_mem _ _ (novelE_mem_degreeLT hκ u)
-  · suffices H : ∀ n ≤ 2 ^ κ, degreeLT E n ≤ LinearMap.range (msgPoly κ) from H _ le_rfl
-    intro n
-    induction n with
-    | zero =>
-      intro _ p hp
-      rw [mem_degreeLT, degree_lt_iff_coeff_zero] at hp
-      have hp0 : p = 0 := Polynomial.ext fun m ↦ by simpa using hp m (Nat.zero_le m)
-      rw [hp0]
-      exact Submodule.zero_mem _
-    | succ n ih =>
-      intro hn p hp
-      set u := (bitsEquiv κ).symm ⟨n, hn⟩ with hu_def
-      have hu : bitsToNat u = n := by rw [← bitsEquiv_val, hu_def, Equiv.apply_symm_apply]
-      have hn64 : n < 2 ^ 64 :=
-        lt_of_lt_of_le hn (Nat.pow_le_pow_right (by norm_num) hκ)
-      set q := novelE n
-      have hqdeg : q.natDegree = n := by rw [natDegree_map, natDegree_novel hn64]
-      have hq0 : q ≠ 0 := by
-        rw [Ne, Polynomial.map_eq_zero_iff (algebraMap K E).injective]
-        exact novel_ne_zero n
-      have hlc : q.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr hq0
-      set c := p.coeff n / q.leadingCoeff
-      have hp' : p - c • q ∈ degreeLT E n := by
-        rw [mem_degreeLT, degree_lt_iff_coeff_zero]
-        intro m hm
-        rw [coeff_sub, Polynomial.coeff_smul, smul_eq_mul]
-        rcases eq_or_lt_of_le hm with hm | hm
-        · subst hm
-          rw [← hqdeg, coeff_natDegree, hqdeg, div_mul_cancel₀ _ hlc, sub_self]
-        · rw [mem_degreeLT, degree_lt_iff_coeff_zero] at hp
-          rw [hp m (by exact_mod_cast hm), coeff_eq_zero_of_natDegree_lt (by (clear * - hn hu hqdeg hm; omega)), mul_zero,
-            sub_zero]
-      have hq : q ∈ LinearMap.range (msgPoly κ) := ⟨Pi.single u 1, by rw [msgPoly_single, hu]⟩
-      have := Submodule.add_mem _ (ih (by (clear * - hn hu hqdeg; omega)) hp') (Submodule.smul_mem _ c hq)
-      rwa [sub_add_cancel] at this
-
-/-- The message polynomial is injective (for `κ ≤ 64`): the `X_j`, `j < 2^κ`, are linearly
-independent, by dimension count against `range_msgPoly`. -/
-theorem msgPoly_injective {κ : ℕ} (hκ : κ ≤ 64) : Function.Injective (msgPoly κ) := by
-  have hmem : ∀ g, msgPoly κ g ∈ degreeLT E (2 ^ κ) := fun g ↦
-    range_msgPoly hκ ▸ LinearMap.mem_range_self _ g
-  set f := (msgPoly κ).codRestrict (degreeLT E (2 ^ κ)) hmem
-  have hrank : Module.finrank E ((Fin κ → Bool) → E) = Module.finrank E (degreeLT E (2 ^ κ)) := by
-    rw [Module.finrank_fintype_fun_eq_card, (degreeLTEquiv E (2 ^ κ)).finrank_eq,
-      Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin]
-  have : FiniteDimensional E (degreeLT E (2 ^ κ)) :=
-    LinearEquiv.finiteDimensional (degreeLTEquiv E (2 ^ κ)).symm
-  have hsurj : Function.Surjective f := by
-    rintro ⟨p, hp⟩
-    rw [← range_msgPoly hκ] at hp
-    obtain ⟨g, rfl⟩ := hp
-    exact ⟨g, rfl⟩
-  have hinj := (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hrank).mpr hsurj
-  intro a b hab
-  exact hinj (Subtype.ext hab)
-
-/-- The range of `Enc_{κ,R}` is the Reed-Solomon code of degree `2^κ` on `D_{κ,R}`. -/
-theorem range_enc {κ R : ℕ} (h : κ + R ≤ 64) :
-    LinearMap.range (enc κ R) = rsCode (domain κ R h) (2 ^ κ) := by
-  have : enc κ R = (evalOnPoints (domain κ R h)).comp (msgPoly κ) :=
-    LinearMap.ext fun g ↦ enc_eq_evalOnPoints h g
-  rw [this, LinearMap.range_comp, range_msgPoly (by (clear * - h; omega)), rsCode]
-
-/-- `Enc_{κ,R}` is injective for `κ + R ≤ 64`: a polynomial of degree `< 2^κ` vanishing on the
-`2^(κ+R)` points of `D_{κ,R}` is zero. -/
-theorem enc_injective {κ R : ℕ} (h : κ + R ≤ 64) : Function.Injective (enc κ R) := by
-  rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
-  intro g hg
-  apply msgPoly_injective (show κ ≤ 64 by (clear * - h; omega))
-  rw [map_zero]
-  have hmem : msgPoly κ g ∈ degreeLT E (2 ^ κ) :=
-    range_msgPoly (show κ ≤ 64 by (clear * - h; omega)) ▸ LinearMap.mem_range_self _ g
-  refine eq_zero_of_natDegree_lt_card_of_eval_eq_zero _ (domain κ R h).injective
-    (fun v ↦ ?_) ?_
-  · have := congrFun (enc_eq_evalOnPoints h g) v
-    rw [hg] at this
-    exact this.symm
-  · rw [Fintype.card_fin]
-    rw [mem_degreeLT] at hmem
-    have hlt : (msgPoly κ g).natDegree < 2 ^ κ := by
-      by_cases h0 : msgPoly κ g = 0
-      · rw [h0, natDegree_zero]
-        exact Nat.two_pow_pos κ
-      · exact (natDegree_lt_iff_degree_lt h0).mpr hmem
-    exact lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - κ R; omega))))
 
 end
 end LeanVM.Protocol.Whir
