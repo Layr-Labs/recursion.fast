@@ -214,72 +214,94 @@ theorem fq_packRoundsN (g : ℕ) : ∀ (rs : List E2) (value : E2),
     exact ((fq_roundSome value r).bind fun msg _ ↦ (fq_e2Sample g).bind fun x _ ↦
       (fq_packRoundsN g rs _).bind_pure fun res h ↦ by simp [h]).cast (List.append_assoc _ _ _).symm
 
-theorem fq_layerTail (claim : KClaim E2) (s : E2) (point : List E2) (lv : List E2 × E2) (n : ℕ)
+theorem fq_layerTail (claim : KClaim E2) (point : List E2) (lv : List E2 × E2) (n : ℕ)
     (h : point.length = n) :
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = n) (layerTailE2N claim s point lv)
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = n) (layerTailT claim point lv)
       (List.replicate 3 .rd ++ [.rd, .smp]) := by
-  unfold layerTailE2N
+  unfold layerTailT
   exact (fq_e2Reads 3).bind fun _ _ ↦ (fq_require _).bind fun _ _ ↦
     (fq_e2Sample _).bind_pure fun _ _ ↦ h
 
-/-- The operations of one layer whose claim has an `n`-coordinate point. -/
+/-- The operations of one zero-RMFE layer whose claim has an `n`-coordinate point. -/
 def layerOps (n : ℕ) : List Op :=
-  List.replicate 47 .rd ++ ([.rd, .smp] ++ (prOps n ++ (scOps 2 11 ++ (List.replicate 3 .rd ++ [.rd, .smp]))))
+  prOps n ++ (scOps 2 11 ++ (List.replicate 3 .rd ++ [.rd, .smp]))
 
-theorem fq_layer6 (logSteps step : ℕ) (claim : KClaim E2) (n : ℕ) (h : claim.point.length = n) :
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = n) (layer6 logSteps step claim) (layerOps n) := by
+theorem fq_layer6 (step : ℕ) (claim : KClaim E2) (n : ℕ) (h : claim.point.length = n) :
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = n) (layer6 step claim) (layerOps n) := by
   subst h
   unfold layer6
-  exact (fq_e2Reads _).bind fun _ _ ↦ (fq_require _).bind fun _ _ ↦ (fq_e2Sample _).bind fun s _ ↦
-    (fq_packRoundsN _ claim.point _).bind fun vp hvp ↦ (fq_sumcheckE2 _ 2 11 vp.1).bind fun lv _ ↦
-      fq_layerTail claim s vp.2 lv _ hvp
+  exact (fq_packRoundsN _ claim.point _).bind fun vp hvp ↦ (fq_sumcheckE2 _ 2 11 vp.1).bind fun lv _ ↦
+    fq_layerTail claim vp.2 lv _ hvp
 
-theorem fq_layers6 (logSteps : ℕ) : ∀ (steps : List ℕ) (claim : KClaim E2) (n : ℕ),
+theorem fq_layers6 : ∀ (steps : List ℕ) (claim : KClaim E2) (n : ℕ),
     claim.point.length = n → FollowsQ (fun c : KClaim E2 ↦ c.point.length = n)
-      (layers6 logSteps steps claim) (List.replicate steps.length (layerOps n)).flatten
+      (layers6 steps claim) (List.replicate steps.length (layerOps n)).flatten
   | [], _, _, h => ⟨rfl, h⟩
   | step :: steps, claim, n, h => by
     simp only [layers6]
-    exact (fq_layer6 logSteps step claim n h).bind fun c hc ↦ fq_layers6 logSteps steps c n hc
+    exact (fq_layer6 step claim n h).bind fun c hc ↦ fq_layers6 steps c n hc
 
-/-- The operations of rows 6–9 (`kHead6 P`): `G(3) D(5)`, `c_st`, 12 layers, 6 rounds, `c_out`. -/
-def headOps (P : ℕ) : List Op :=
-  (.rd :: .smp :: List.replicate 5 .smp) ++ ([.rd] ++ ((List.replicate 12 (layerOps (P + 1))).flatten ++
-    (scOps 1 6 ++ ([.rd] ++ []))))
+/-- The operations of rows 6–8 (`kHead6`, zero-midstate `D = 24, S = 1`): `G(3) D(4)`, 24 layers. -/
+def headOps (κ : ℕ) : List Op :=
+  (.rd :: .smp :: List.replicate 4 .smp) ++ (List.replicate 24 (layerOps κ)).flatten
 
-theorem fq_kHead6 (P base : ℕ) (inst output : List E2) (hinst : inst.length = P + 4) :
-    FollowsQ (fun _ ↦ True) (kHead6 P base inst output) (headOps P) := by
-  have h12 := fq_layers6 (P + 4) (List.range 12)
-  simp only [List.length_range] at h12
+theorem scOps_add (c k m : ℕ) : scOps c (k + m) = scOps c k ++ scOps c m := by
+  simp only [scOps, List.replicate_add, List.flatten_append]
+
+/-- K1b: the vacuous rounds read and draw as plain rounds do. -/
+theorem fq_vacRoundsE2 (g c : ℕ) (claim : E2) : ∀ (n : ℕ),
+    FollowsQ (fun _ ↦ True) (vacRoundsE2 g claim (c + 2) n) (scOps c n)
+  | 0 => ⟨rfl, trivial⟩
+  | n + 1 => by
+    simp only [vacRoundsE2]
+    exact ((fq_roundNone c claim).bind fun msg _ ↦ (fq_e2Sample g).bind fun x _ ↦
+      (fq_vacRoundsE2 g c claim n).bind_pure fun _ _ ↦ trivial).cast (List.append_assoc _ _ _).symm
+
+theorem fq_sumcheckVacE2 (g c k m : ℕ) (claim : E2) :
+    FollowsQ (fun _ ↦ True) (sumcheckVacE2 g claim (c + 2) k m) (scOps c (k + m)) := by
+  unfold sumcheckVacE2
+  exact ((fq_sumcheckE2 g c k claim).bind fun r _ ↦
+    (fq_vacRoundsE2 g c r.2 m).bind_pure fun _ _ ↦ trivial).cast (scOps_add c k m).symm
+
+/-- K1b: `layer6K` has `layer6`'s operations. -/
+theorem fq_layer6K (step : ℕ) (claim : KClaim E2) (n : ℕ) (h : claim.point.length = n) :
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = n) (layer6K step claim) (layerOps n) := by
+  subst h
+  unfold layer6K
+  exact (fq_packRoundsN _ claim.point _).bind fun vp hvp ↦
+    (fq_sumcheckVacE2 _ 2 8 3 vp.1).bind fun lv _ ↦ fq_layerTail claim vp.2 lv _ hvp
+
+theorem fq_kHead6 (κ : ℕ) (inst output : List E2) (hinst : inst.length = κ) :
+    FollowsQ (fun _ ↦ True) (kHead6 inst output) (headOps κ) := by
+  have h23 := fq_layers6 (List.range' 1 23)
+  simp only [List.length_range'] at h23
   unfold kHead6
-  exact (fq_gPoint _ 5).bind fun sl hsl ↦ fq_e2Read.bind fun cst _ ↦
-    (h12 _ (P + 1) (by
-      simp only [firstClaimSF, List.length_append, List.length_drop, List.length_take]
-      omega)).bind fun claim _ ↦
-      (fq_sumcheckE2 _ 1 6 cst).bind fun om _ ↦ fq_e2Read.bind fun cout _ ↦
-        (fq_require _).bind_pure fun _ _ ↦ trivial
+  exact ((fq_gPoint _ 4).bind fun _ _ ↦
+    (fq_layer6K 0 _ κ (by simp only [firstClaimT, hinst])).bind fun c0 hc0 ↦
+      (h23 c0 κ hc0).bind_pure fun _ _ ↦ trivial).cast (by
+        simp only [headOps, List.replicate_succ, List.flatten_cons, List.append_assoc])
 
-/-- The operations of row 10 (`treeEnd6`): 11 rounds, 64 slices. -/
-def endOps : List Op := scOps 1 11 ++ (List.replicate 64 .rd ++ [])
+/-- The operations of row 10 (`treeEnd6`, zero-midstate): 4 rounds, 64 slices. -/
+def endOps : List Op := scOps 1 4 ++ (List.replicate 64 .rd ++ [])
 
-theorem fq_treeEnd6 (P : ℕ) (claim : KClaim E2) :
-    FollowsQ (fun _ ↦ True) (treeEnd6 P claim) endOps := by
+theorem fq_treeEnd6 (κ : ℕ) (claim : KClaim E2) :
+    FollowsQ (fun _ ↦ True) (treeEnd6 κ claim) endOps := by
   unfold treeEnd6
-  exact (fq_sumcheckE2 _ 1 11 _).bind fun lv _ ↦ (fq_e2Reads 64).bind fun s _ ↦
+  exact (fq_sumcheckE2 _ 1 4 _).bind fun lv _ ↦ (fq_e2Reads 64).bind fun s _ ↦
     (fq_require _).bind_pure fun _ _ ↦ trivial
 
-/-- The operations of `treeProg (P + 4)` (§6.2). -/
-def treeOps (P : ℕ) : List Op :=
-  List.replicate 4 .rd ++ ((.rd :: .smp :: List.replicate (P + 2) .smp) ++ (List.replicate 8 .rd ++
-    ([.rd, .smp] ++ (List.replicate 21 .rd ++ (headOps P ++ endOps)))))
+/-- The operations of `treeProg (N + 1)` (§6.2, zero-midstate, `1 ≤ N`). -/
+def treeOps (N : ℕ) : List Op :=
+  List.replicate 4 .rd ++ ((.rd :: .smp :: List.replicate (N - 1) .smp) ++ (List.replicate 8 .rd ++
+    ([.rd, .smp] ++ (List.replicate 21 .rd ++ (headOps (N + 1) ++ endOps)))))
 
-theorem fq_treeProg (P : ℕ) : FollowsQ (fun _ ↦ True) (treeProg (P + 4)) (treeOps P) := by
+theorem fq_treeProg (N : ℕ) (hN : 1 ≤ N) : FollowsQ (fun _ ↦ True) (treeProg (N + 1)) (treeOps N) := by
   unfold treeProg
-  rw [show P + 4 - 2 = P + 2 by omega, show P + 4 - 4 = P by omega]
-  exact (fq_kReads 4).bind fun _ _ ↦ (fq_gPoint _ (P + 2)).bind fun ρ hρ ↦
+  rw [show N + 1 - 2 = N - 1 by omega]
+  exact (fq_kReads 4).bind fun _ _ ↦ (fq_gPoint _ (N - 1)).bind fun ρ hρ ↦
     (fq_e2Reads 8).bind fun _ _ ↦ (fq_e2Sample _).bind fun u _ ↦ (fq_e2Reads 21).bind fun _ _ ↦
-      (fq_kHead6 P 8 (u :: ρ) _ (by simp only [List.length_cons]; omega)).bind fun hd _ ↦
-        (fq_treeEnd6 P hd.claim).bind_pure fun _ _ ↦ trivial
+      (fq_kHead6 (N + 1) (u :: ρ) _ (by simp only [List.length_cons]; omega)).bind fun hd _ ↦
+        (fq_treeEnd6 (N + 1) hd.claim).bind_pure fun _ _ ↦ trivial
 
 /-! ## The operations of `Shape.treePart` -/
 
@@ -302,14 +324,12 @@ theorem opsOf_rep (L : List Lvm6.V.Lev) (l : List Lvm6.V.Item) :
     show opsOf L (l ++ Lvm6.rep n l) = opsOf L l ++ (List.replicate n (opsOf L l)).flatten
     rw [opsOf_append, opsOf_rep L l n]
 
-/-- **`opsOf` of `Shape.treePart`** under the four shape facts (`logN = P + 3`). -/
-theorem treePart_ops (sh : Lvm6.Shape) (h : TreeShapeOK sh) (P : ℕ) (hP : sh.logN = P + 3) :
-    opsOf sh.levs sh.treePart = treeOps P := by
-  obtain ⟨hκ, hl, hp, hr⟩ := h
-  have e1 : P + 3 - 1 = P + 2 := by omega
-  have e2 : P + 3 + 1 - 3 = P + 1 := by omega
-  simp only [Lvm6.Shape.treePart, Lvm6.Shape.keccakCore, Lvm6.Shape.layer, hκ, hl, hp, hr, hP, e1,
-    e2, Lvm6.rnd, opsOf_append, opsOf_rep, opsOf_cons', opsOf_nil, item_E, item_K, item_G, item_D,
+/-- **`opsOf` of `Shape.treePart`** under the four zero-RMFE shape facts (`logN = N`). -/
+theorem treePart_ops (sh : Lvm6.Shape) (h : TreeShapeOK sh) :
+    opsOf sh.levs sh.treePart = treeOps sh.logN := by
+  obtain ⟨hκ, hl, hnr, hr⟩ := h
+  simp only [Lvm6.Shape.treePart, Lvm6.Shape.keccakCoreNoRmfe, Lvm6.Shape.layerNoRmfe, hκ, hl, hnr, hr,
+    Lvm6.rnd, opsOf_append, opsOf_rep, opsOf_cons', opsOf_nil, item_E, item_K, item_G, item_D,
     treeOps, headOps, endOps, layerOps, scOps, prOps, ↓reduceIte, List.replicate_one,
     List.append_assoc, List.cons_append, List.nil_append, List.append_nil]
 
@@ -318,9 +338,8 @@ theorem treeProgS6_follows (sh : Lvm6.Shape) (x : Lvm6.Hdr) :
     Follows (treeProgS6 sh x) (opsOf sh.levs sh.treePart) := by
   unfold treeProgS6
   split_ifs with h1 h2
-  · obtain ⟨P, hP⟩ : ∃ P, sh.logN = P + 3 := ⟨sh.logN - 3, by omega⟩
-    rw [treePart_ops sh h1 P hP, hP]
-    exact ((fq_treeProg P).bind_pure (R := fun _ ↦ True) fun _ _ ↦ trivial).follows
+  · rw [treePart_ops sh h1]
+    exact ((fq_treeProg sh.logN (by omega)).bind_pure (R := fun _ ↦ True) fun _ _ ↦ trivial).follows
   · trivial
   · trivial
 
