@@ -30,14 +30,6 @@ structure HeapOk (xs : List Digest) (H : ℕ → Digest) : Prop where
   /-- Rows `1 … n − 1`: the node of the two rows below. -/
   node : ∀ i, 1 ≤ i → i < xs.length → H i = dataNode (H (2 * i)) (H (2 * i + 1))
 
-/-- The heap of `xs` computed by its own rule (rows `≥ 2n` and row `0` are the zero digest). -/
-def heapOf (xs : List Digest) (i : ℕ) : Digest :=
-  if h : xs.length ≤ i then (xs.map leafItem).getD (i - xs.length) (Vector.replicate 32 0)
-  else if i = 0 then Vector.replicate 32 0
-  else dataNode (heapOf xs (2 * i)) (heapOf xs (2 * i + 1))
-termination_by xs.length - i
-decreasing_by all_goals omega
-
 /-! ## Proof helpers -/
 
 /-- The zero digest, the default of `getD` below. -/
@@ -85,30 +77,5 @@ theorem tree_sound {k : ℕ} {xs : List Digest} (hn : xs.length = 2 ^ k) {H : �
   rw [hx] at h1
   rw [dataRoot_eq, root_of_iterate dataNode k (by rw [← dataLevel_eq]; exact hx)]
   exact h1
-
-/-- The computed heap satisfies the relations. -/
-theorem heapOf_ok (xs : List Digest) : HeapOk xs (heapOf xs) where
-  leaf i hi := by
-    rw [heapOf, dite_eq_left (by omega), Nat.add_sub_cancel_left]
-    simp [List.getD_eq_getElem?_getD, hi]
-  node i h1 h2 := by
-    rw [heapOf, dite_eq_right (by omega), ite_eq_right (by omega)]
-
-/-- The relations determine rows `1 … 2n − 1`. -/
-theorem heap_unique {xs : List Digest} {H H' : ℕ → Digest} (hH : HeapOk xs H) (hH' : HeapOk xs H')
-    (i : ℕ) (h1 : 1 ≤ i) (h2 : i < 2 * xs.length) : H i = H' i := by
-  induction h : 2 * xs.length - i using Nat.strongRecOn generalizing i with
-  | _ m ih =>
-    by_cases hi : xs.length ≤ i
-    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hi
-      rw [hH.leaf j (by omega), hH'.leaf j (by omega)]
-    · rw [hH.node i h1 (by omega), hH'.node i h1 (by omega),
-        ih _ (by omega) (2 * i) (by omega) (by omega) rfl,
-        ih _ (by omega) (2 * i + 1) (by omega) (by omega) rfl]
-
-/-- Row 1 of the computed heap is the root. -/
-theorem heapOf_one {k : ℕ} {xs : List Digest} (hn : xs.length = 2 ^ k) :
-    heapOf xs 1 = dataRoot xs :=
-  tree_sound hn (heapOf_ok xs)
 
 end Lvm6
