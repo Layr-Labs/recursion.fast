@@ -1,8 +1,8 @@
 -- New for lvm2 roll 7 (WP E2-S, phase G0). The front field `E2 = K[X]/(X² + xX + 1)` = GF(2^128)
 -- and the verifier's ring `Quad Ext3 = E3[X]/(X² + xX + 1)` (ARCH-7 §2.1, NOTE-FIELD §8).
 import LvmQuad
-import LvmFieldFacts
-import LvmFieldKCorrect
+import LvmKeccakRmfeLit
+import LvmBits
 
 /-!
 # `E2 = K[X]/(X² + xX + 1)` and its `Quad Ext3` view
@@ -118,20 +118,5 @@ example : Field E2 := inferInstance
 theorem card_E2 : Fintype.card E2 = 2 ^ 128 := by
   rw [Quad.card_quad, BF64.card_bf64]
   norm_num
-
-/-! ## `Quad Ext3` -/
-
-/-- **`Quad Ext3 = E3[X]/(X² + xX + 1)`**, a commutative ring (no field proof is used). -/
-abbrev E6 : Type := Quad E (ofK g)
-
-/-- `E2 → Quad Ext3`, coefficientwise. -/
-def e2ToE6 : E2 →+* E6 := Quad.map (algebraMap K E) (ofK g) rfl
-
-theorem e2ToE6_injective : Function.Injective e2ToE6 := by
-  intro z w h
-  have h0 := congrArg QuadraticAlgebra.re h
-  have h1 := congrArg QuadraticAlgebra.im h
-  simp only [e2ToE6] at h0 h1
-  exact QuadraticAlgebra.ext ((algebraMap K E).injective h0) ((algebraMap K E).injective h1)
 
 end LeanVM.Parameters
