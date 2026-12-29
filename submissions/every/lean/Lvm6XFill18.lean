@@ -14,13 +14,13 @@ import Lvm6XFill17
 * **`ND`** (`= N17 = 4983`, the opening's first event), **`tlD i`** (tail `i`'s events, `tails17`), **`baseD i`**
   (level `i`'s offset in the opening). **`reqs`**: the requests `(event index, cell)`: round `k` of level `i` draws
   `α`, `β` at events `ND + baseD i + 7k + 5, + 6`; tail `i`'s high part `k` is event `ND + baseD i + 7 rndD i +
-  k`; the final scalar `k < 8` is event `ND + baseD 4 + 28 + k`. **`fillTab`**: two word copies a request, from
+  k`; the final scalar `k < 8` is event `ND + baseD 3 + 28 + k`. **`fillTab`**: two word copies a request, from
   the chain answer (`srcsD`'s `.smp p`) or from the tape (`.rd off 16`). **`fillIR := cpsIR fillTab`**.
 * **The ties to `Lvm6XFill17`**: `baseD_eq : baseD = fg17.base`, `reqs_eq : reqs = reqs17`,
   `fillTab_eq : fillTab = fillTab17`, `fillIR_eq : fillIR = fillIR17`, `reqOK_eq` (`srcOKAt` at `pz6` and
   the chain's 1,057 targets at P17S (C4″)).
 * **`fill_ok`** (`fill17_ok` through the ties): the copies' static facts, the requests' sources, the counts
-  (**140** copies). Kernel-cheap: `Lvm6XFill17` evaluates `srcs17` once (KDX's memo pattern).
+  (**178** copies). Kernel-cheap: `Lvm6XFill17` evaluates `srcs17` once (KDX's memo pattern).
 -/
 
 set_option autoImplicit false
@@ -50,11 +50,11 @@ def ND : ℕ := N17
 
 /-- **The requests**: `(event index, cell)`. -/
 def reqs : List (ℕ × ℕ) :=
-  ((List.range 5).flatMap fun i ↦ (List.range (rndD i)).flatMap fun k ↦
+  ((List.range 4).flatMap fun i ↦ (List.range (rndD i)).flatMap fun k ↦
     [(ND + baseD i + 7 * k + 5, FDep.ch i k), (ND + baseD i + 7 * k + 6, FDep.ch i k + 2)]) ++
-  ((List.range 4).flatMap fun i ↦ (List.range (rndD i)).map fun k ↦
+  ((List.range 3).flatMap fun i ↦ (List.range (rndD i)).map fun k ↦
     (ND + baseD i + 7 * rndD i + k, FDep.hi i + 2 * k)) ++
-  ((List.range 8).map fun k ↦ (ND + baseD 4 + 7 * 4 + k, FDep.s + 2 * k))
+  ((List.range 36).map fun k ↦ (ND + baseD 3 + 7 * 4 + k, FDep.s + 2 * k))
 
 /-- **The copies.** -/
 def fillTab : List (Bool × ℕ × ℕ) := reqs.flatMap fun r ↦ cpOf (srcsD.getD r.1 default) r.2
@@ -84,8 +84,8 @@ theorem ND_eq : ND = 4983 := srcs17_facts.1
 theorem reqs_eq : reqs = reqs17 := by
   have hN : fg17.N = ND := rfl
   have hr : fg17.rnd = rndD := rfl
-  have hn : fg17.nFin = 8 := rfl
-  have hr4 : rndD 4 = 4 := rfl
+  have hn : fg17.nFin = 36 := rfl
+  have hr4 : rndD 3 = 4 := rfl
   have hF : F17 = FDep := rfl
   rw [reqs17, reqsOf, ← baseD_eq, hN, hr, hn, hr4, hF]
   rfl
@@ -109,7 +109,7 @@ theorem reqOK_eq : reqOK = fun r => srcOKAt xg17.pz (nCh6 P17) (srcs17.getD r.1 
 /-- **The fill block's static facts** (`fill17_ok` through the ties). -/
 theorem fill_ok : fillTab.all (cpOK 33554432 67108864) = true ∧ (fillTab.map fun e ↦ e.2.2).Nodup ∧
     reqs.all reqOK = true ∧ srcsD.length = (opsOf P17.levs (sched6 P17)).length ∧
-    0 < opsD.length ∧ opsD.length ≤ (opsOf P17.levs (sched6 P17)).length ∧ fillTab.length = 140 := by
+    0 < opsD.length ∧ opsD.length ≤ (opsOf P17.levs (sched6 P17)).length ∧ fillTab.length = 178 := by
   rw [fillTab_eq, reqs_eq, reqOK_eq]
   exact fill17_ok
 
@@ -118,15 +118,15 @@ theorem noLoopT_fillIR : NoLoopT fillIR := by unfold fillIR; generalize fillTab 
 theorem outs_fillIR (t : ℕ) : outs fillIR t = 0 := by unfold fillIR; exact outs_cpsIR t fillTab
 theorem hasOut_fillIR : hasOut fillIR = false := by unfold fillIR; exact hasOut_cpsIR fillTab
 
-/-- **The fill block's cost**: at most `2,944` steps. -/
-theorem cost_fillIR (t : ℕ) : cost fillIR t ≤ 2944 := by
+/-- **The fill block's cost**: at most `3,742` steps. -/
+theorem cost_fillIR (t : ℕ) : cost fillIR t ≤ 3742 := by
   have h := cost_cpsIR t fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
   exact h
 
-/-- **The fill block's size**: at most `2,944` statements. -/
-theorem sizeIR_fillIR : sizeIR fillIR ≤ 2944 := by
+/-- **The fill block's size**: at most `3,742` statements. -/
+theorem sizeIR_fillIR : sizeIR fillIR ≤ 3742 := by
   have h := sizeIR_cpsIR fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
