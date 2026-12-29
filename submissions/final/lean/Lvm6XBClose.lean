@@ -1,179 +1,167 @@
--- New for H6 (L2, shape B): the shape-B descent, closed (twin of `Lvm6FXGClose`): the front's rows and cells are the
--- descent's `FrontHeapB`; a level-0 tuple of the shape-B list satisfying a claim tied to the candidates decodes to
--- the pinned candidate `pick6 IDB h`; the concrete descent `descBc = fillIRB ; descB FDep` and its heap fact
--- `descendsB`: on a `schemeBU` replay of a `pzB`-byte `S` proof on the domain, with no `Bad`, the B opening's facts
--- (`GWB`) at a multiaffine claim tied to `IDB`'s candidates on a pinned history, the state before the output holds the
--- slots 0–15 of `pick6 IDB h` (the two stream windows).
-import Lvm6XBFill
+import Lvm6XBHist
+import Lvm6VTwBReg
+import Subfield32TwinVTwBW
+import Lvm6XFillG
+import CombinedFollow
+import Lvm6PhBTyCheck
 
-/-!
-# The shape-B descent, closed
+section BroadPackedBundle0286
 
-* `rows0_bridgeB`, **`frontHeapB`**, `semXIR_descX6`.
-* **`BackB`**, **`back_holdsB`**, **`pick6_eq_decDB`**.
-* **`descBc`** `= fillIRB ; descB FDep`, **`descOkGBc`** (`DescOkG`), **`sizeIR_descBc`** (`≤ 300,000`),
-  **`descendsB`**.
--/
+section ScopeSubfield32TwinVTwBF
+-- Fast twin of `Subfield32.SpecB.progB` (`A3b`: `M_32 = 22`, zero `p_B`, `Phi_two` (`Ti0` + `Ti1`), `W = h31` `E(13)`, `Ring32`).
+
+set_option autoImplicit false
+
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Ty (TInst6 phiVarsE)
+open Lvm6.QD (TyLayOk StreamRegs6)
+
+/-! ## The decision -/
+
+/-- The header bytes of a shape-B proof. -/
+def hdrBytesB (π : ByteArray) : List UInt8 := bl (π.extract 0 (Lvm6.V.hdrLen (toVB P17B)))
+
+theorem hdrBytesB_eq (π : ByteArray) : hdrBytesB π = (bl π).take (Lvm6.V.hdrLen (toVB P17B)) := by
+  rw [hdrBytesB, bl_extract, List.drop_zero, Nat.sub_zero]
+
+end Lvm6.Subfield32.Fast
+
+end ScopeSubfield32TwinVTwBF
+end BroadPackedBundle0286
+
+section BroadLvm6XBFill
+-- Shape B (`M = 22`, `081-43L-23`): the fill block (`fillIRB`, 596 copies = 12,520 steps) and
+-- shared event/source/cell helpers (`ChFB`, `HiFB`, `SFB`, `NDB`, `reqsB`, `fillTabB`, `fill_okB`,
+-- `ev_atB`, `req_smpB`, `req_rdB`, `RowsDB`, `notin_dstsB`).
 
 set_option autoImplicit false
 
 namespace Lvm6.XB
 
-open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-  LeanVM.Protocol.Whir.AffineCombiner
-open LeanVM.Protocol.Compile (Ev VerifierProgram)
+open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir
+open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
+open LeanVM.Parameters (E E2 e2OfE)
 open Lvm6.X
 
-/-! ## The front's facts as the descent reads them -/
+/-! ## The fill block (`25x24x24-TIGHT-b228`) -/
 
-/-- **Level 0's rows at shape B**: the committed 64-word row with its 46 zero words made explicit. -/
-theorem rows0_bridgeB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} (h0 : 0 < cs.length)
-    (hc1 : (cs.getD 0 default).1 = 23) (hz : ∀ p, ∀ t < 46, ((cs.getD 0 default).2.2 p).getD t 0 = 0)
-    (hrow : ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = ((cs.getD 0 default).2.2 p).getD (46 + t) 0) :
-    ∃ (row : ℕ → List BF64) (c : ℕ × ℕ × LeanVM.Protocol.Compile.Word), c.1 = 23 ∧
-      (∀ p < 2 ^ 23, c.2.2 p = List.replicate 46 0 ++ row p) ∧
-      wordE true 0 (0 + 5) 23 [c] = wordE true 0 (0 + 5) 23 cs ∧
-      ∀ p < 2 ^ 23, ∀ t < 18, rdK M (XGB.wB6 0 + 18 * p + t) = (row p).getD t 0 := by
-  let row : ℕ → List BF64 := fun p ↦ ((cs.getD 0 default).2.2 p).drop 46
-  have hrow' : ∀ p, ∀ t < 18, (row p).getD t 0 = ((cs.getD 0 default).2.2 p).getD (46 + t) 0 := fun p t _ ↦ by
-    simp only [row, List.getD_eq_getElem?_getD, List.getElem?_drop]
-  have key : ∀ q, ∀ k < 64, (List.replicate 46 (0 : BF64) ++ row q).getD k 0 =
-      ((cs.getD 0 default).2.2 q).getD k 0 := by
-    intro q k hk
-    by_cases h46 : k < 46
-    · rw [hz q k h46, List.getD_append _ _ _ _ (by simp [h46]), List.getD_eq_getElem?_getD,
-        List.getElem?_replicate, if_pos h46]
-      rfl
-    · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_replicate, List.getD_eq_getElem?_getD,
-        show row q = ((cs.getD 0 default).2.2 q).drop 46 from rfl, List.getElem?_drop,
-        show 46 + (k - 46) = k by omega, ← List.getD_eq_getElem?_getD]
-  refine ⟨row, (23, (cs.getD 0 default).2.1, fun p ↦ List.replicate 46 0 ++ row p), rfl, fun _ _ ↦ rfl, ?_,
-    fun p hp t ht ↦ by rw [hrow p hp t ht, hrow' p t ht]⟩
-  have e : cs[0]? = some (cs.getD 0 default) := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0]; rfl
-  funext u p
-  have hs : bitsToNat u < 32 := bitsToNat_lt u
-  simp only [wordE, List.getElem?_cons_zero, e, laneVal, ↓reduceIte, hc1]
-  rw [key _ _ (by omega)]
+/-- The operations of a two-OOD-point mid-level tail (definitionally identical to `Subfield32.Deployed.tailOps2`). -/
+def tailOps2B (nh ht wd ko kq i nBind : ℕ) : List Op :=
+  (@List.append Op (List.replicate nh .rd)
+    (@List.append Op ([.cap ht wd])
+    (@List.append Op ([.smp])
+    (@List.append Op ((.rd :: List.replicate ((ko + 1) + ko + 1) .smp))
+    (@List.append Op ([.rd])
+    (@List.append Op ([.rd])
+    (@List.append Op (@List.append Op ((.rd :: List.replicate (kq + 1) .smp))
+    (@List.append Op ([.opn i])
+    ([])))
+    (@List.append Op (List.replicate nBind .rd)
+    (@List.append Op ([])
+    (@List.append Op ([.smp])
+    (@List.append Op ((.rd :: List.replicate (0 + 1) .smp))
+    ([]))))))))))))
 
-/-- **A level-`i ≥ 1` word from its committed rows** at shape B: 32 words a position, lane `s` = words `2s, 2s + 1`. -/
-theorem holdsW_rowsB {M : Mem} {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {i h : ℕ}
-    (hi : i < cs.length) (hc1 : (cs.getD i default).1 = h) (hz : zpB i = 0) (ho : occB i = 32)
-    (hrow : ∀ p < 2 ^ h, ∀ t < occB i, rdK M (XGB.wB6 i + occB i * p + t) =
-      ((cs.getD i default).2.2 p).getD (zpB i + t) 0) :
-    HoldsW M (XGB.wB6 i) h (0 + 4) (wordE false i (0 + 4) h (cs.take (i + 1))) := by
-  intro p u
-  have hu : bitsToNat u < 16 := bitsToNat_lt u
-  have e : (cs.take (i + 1))[i]? = some (cs.getD i default) := by
-    rw [List.getElem?_take, if_pos (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
-  have hp := p.isLt
-  have a0 := hrow p hp (2 * bitsToNat u) (by rw [ho]; omega)
-  have a1 := hrow p hp (2 * bitsToNat u + 1) (by rw [ho]; omega)
-  rw [ho, hz] at a0 a1
-  rw [Nat.zero_add (2 * bitsToNat u)] at a0
-  rw [Nat.zero_add (2 * bitsToNat u + 1)] at a1
-  have e16 : (2 : ℕ) ^ (0 + 4) = 16 := by norm_num
-  simp only [wordE, e, laneVal, Bool.false_eq_true, ↓reduceIte, hc1, Nat.mod_eq_of_lt hp]
-  rw [show XGB.wB6 i + 2 * (↑p * 2 ^ (0 + 4) + bitsToNat u) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u by rw [e16]; ring,
-    ← a0, ← a1, show XGB.wB6 i + 32 * ↑p + (2 * bitsToNat u + 1) = XGB.wB6 i + 32 * ↑p + 2 * bitsToNat u + 1 by omega]
-  rfl
+/-- **The two mid-level tails** (`T0-3L-S6D4-Mid` next heights 24, 24; widths 32, 32; `ko = [14, 10]`, `kq = [4, 3]`, `nBind = [352, 272]`). -/
+def tailsB : ℕ → List Op
+  | 0 => tailOps2B 6 24 32 14 4 0 352
+  | _ => tailOps2B 4 24 32 10 3 1 272
 
-/-- **The B front's rows and cells are the descent's `FrontHeapB`** on every decomposition of the opening's log. -/
-theorem frontHeapB {M : Mem} {h : List Ev} (hR : RowsDB M h) (hS : FrontSegB M h) :
-    ∀ rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc,
-      RunMid midB0 (h.drop NDB) rs0 o0 l1 → RunMid Lvm6.midB1 l1 rs1 o1 l2 → RunMid Lvm6.midB2 l2 rs2 o2 l3 →
-      RunFin Lvm6.finB l3 rs3 sc →
-      FrontHeapB FDep M (LeanVM.Protocol.Compile.commits h) rs0 o0 rs1 o1 rs2 o2 rs3 sc := by
-  intro rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
-  obtain ⟨c0, c1, c2, c3, i0, i1, i2, s0⟩ := hS rs0 o0 l1 rs1 o1 l2 rs2 o2 l3 rs3 sc r0 r1 r2 r3
-  obtain ⟨hlen, hrows⟩ := hR
-  obtain ⟨a1, -, a3, a4⟩ := hrows 0 (by norm_num)
-  obtain ⟨b1, -, -, b4⟩ := hrows 1 (by norm_num)
-  obtain ⟨d1, -, -, d4⟩ := hrows 2 (by norm_num)
-  obtain ⟨f1, -, -, f4⟩ := hrows 3 (by norm_num)
-  exact ⟨rows0_bridgeB (by omega) a1 a3 a4,
-    holdsW_rowsB (i := 1) (h := 22) (by omega) b1 rfl rfl b4,
-    holdsW_rowsB (i := 2) (h := 21) (by omega) d1 rfl rfl d4,
-    holdsW_rowsB (i := 3) (h := 20) (by omega) f1 rfl rfl f4,
-    c0, c1, c2, c3, i0, i1, i2, s0⟩
+/-- **The 3-level opening's operations** (fold `[6, 4, 4]`, 132 final scalars + `.smp` bind + 3 draws + `opn 2`, `tail = 0`). -/
+def opsB : List Op :=
+  (@List.append Op ((List.replicate 6 roundOps).flatten)
+    (@List.append Op (tailsB 0)
+    (@List.append Op ((List.replicate 4 roundOps).flatten)
+    (@List.append Op (tailsB 1)
+    (@List.append Op ((List.replicate 4 roundOps).flatten)
+    (@List.append Op (List.replicate (2 ^ 7 + 4) .rd)
+    (@List.append Op ([.smp])
+    (@List.append Op ((.rd :: List.replicate (2 + 1) .smp))
+    ([.opn 2])))))))))
 
-/-! ## The pinned candidate at shape B -/
+/-- The events of tail `i`. -/
+def tlDB (i : ℕ) : ℕ := (tailsB i).length
 
-/-- **A level-0 tuple of the shape-B list satisfying the claim `cl`** (the history's commitment 0). -/
-def BackB (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) : Prop :=
-  DegLE (2 ^ 18 - 1 + 5) U ∧
-    1507529 - 5 ≤ (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 (LeanVM.Protocol.Compile.commits h))).card ∧
-    WtE.den (w₀B cl) U = cl.2
+/-- Level `i`'s first event in the opening's log. -/
+def baseDB : ℕ → ℕ
+  | 0 => 0
+  | i + 1 => baseDB i + 7 * rndB i + tlDB i
 
-/-- **The tuple's stack is in the shape-B ball and satisfies the claim.** -/
-theorem back_holdsB (cl : StackClaim6) (h : List Ev) (U : Tup E2 (0 + 5)) (hU : DegLE (2 ^ 18 - 1 + 5) U)
-    (hA : 1507529 - 5 ≤
-      (agree (domE 23 (by norm_num)) U (wordE true 0 (0 + 5) 23 (LeanVM.Protocol.Compile.commits h))).card)
-    (hW : WtE.den (w₀B cl) U = cl.2) : decDB U ∈ ballDB h ∧ cl.Holds 23 (decDB U) := by
-  refine ⟨?_, hholdDB cl (LeanVM.Protocol.Compile.commits h) U hU hA hW⟩
-  rw [ballDB_eq]
-  exact ⟨U, (mem_tupleList _ _ _ _ _).mpr ⟨hU, hA⟩, rfl⟩
+/-- The opening's first event in the history at Shape B (`699`). -/
+def NDB : ℕ := 699
 
-/-- **The decoded tuple's stack is `pick6 IDB`**: on a pinned history, a level-0 tuple of the shape-B list satisfying a
-claim tied to the candidates decodes to the pinned candidate. -/
-theorem pick6_eq_decDB {h : List Ev} {cl : StackClaim6} {U : Tup E2 (0 + 5)} (hp : IDB.pinned h)
-    (ht : ∀ q ∈ IDB.ball h, cl.Holds 23 q → q ∈ IDB.cands h) (hU : BackB cl h U) :
-    pick6 IDB h = decDB U := by
-  obtain ⟨hb, hcl⟩ := back_holdsB cl h U hU.1 hU.2.1 hU.2.2
-  have hc : decDB U ∈ IDB.cands h := ht _ hb hcl
-  exact IDB.pinned_sub h hp (pick6_mem ⟨_, hc⟩) hc
+/-- **The requests**: 3 levels' `(6+4+4)*2 = 28` challenges + 2 mid levels' `(6+4) = 10` high parts + `132` final scalars. -/
+def reqsB : List (ℕ × ℕ) :=
+  ((List.range 3).flatMap fun i ↦ (List.range (rndB i)).flatMap fun k ↦
+    [(NDB + baseDB i + 7 * k + 5, FDep.ch i k), (NDB + baseDB i + 7 * k + 6, FDep.ch i k + 2)]) ++
+  ((List.range 2).flatMap fun i ↦ (List.range (rndB i)).map fun k ↦
+    (NDB + baseDB i + 7 * rndB i + k, FDep.hi i + 2 * k)) ++
+  ((List.range 132).map fun k ↦ (NDB + baseDB 2 + 7 * 4 + k, FDep.s + 2 * k))
 
-/-! ## The descent -/
+/-- **The copies** (`340` word copies). -/
+def fillTabB : List (Bool × ℕ × ℕ) := reqsB.flatMap fun r ↦ cpOf (srcsB.getD r.1 default) r.2
 
-/-- **The shape-B descent**: the fill block, the four levels, the level-0 map (16 slots). -/
-def descBc : XIR := .seq fillIRB (descB FDep)
+def reqOKB (r : ℕ × ℕ) : Bool :=
+  match srcsB.getD r.1 default with
+  | .smp p => decide (p < nChB)
+  | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pzB)
+  | _ => false
 
-/-- **The shape-B descent meets `DescOkGB`.** -/
-theorem descOkGBc : DescOkGB descBc := by
-  have hp : PartOk fillIRB 4834 := by
-    have hl := fill_okB.2.2.2.2.2.2
-    unfold fillIRB
-    generalize fillTabB = tab at hl ⊢
-    have h := partOk_cpsIR tab
-    rw [hl] at h
-    exact h
-  exact descOkGB FDep hp (by norm_num)
+theorem fillTab_factsB : fillTabB.all (cpOK 33554432 67108864) = true ∧
+    sortedLt (fillTabB.map fun e ↦ e.2.2) = true ∧ reqsB.all reqOKB = true ∧ fillTabB.length = 340 ∧
+    0 < opsB.length ∧ opsB.length ≤ (opsOf (levsB P17B) (sched6B P17B)).length := by
+  have hge : reqsB.all (fun r => decide (NDB ≤ r.1)) = true := by decide +kernel
+  have hlt : (reqsB.map fun r => (r.1 - NDB, r.2)).all
+      (fun r => decide (r.1 < (srcsB.drop NDB).length)) = true := by decide +kernel
+  have ht : fillTabB =
+      let t := (buildTree (srcsB.drop NDB).length (srcsB.drop NDB)).1
+      (reqsB.map fun r => (r.1 - NDB, r.2)).flatMap fun r => cpOf (getTree t r.1 default) r.2 := by
+    unfold fillTabB
+    rw [flatMap_getD_drop srcsB default NDB cpOf reqsB hge]
+    have hmap : reqsB.flatMap (fun r => cpOf ((srcsB.drop NDB).getD (r.1 - NDB) default) r.2) =
+        (reqsB.map fun r => (r.1 - NDB, r.2)).flatMap (fun r => cpOf ((srcsB.drop NDB).getD r.1 default) r.2) := by
+      rw [List.flatMap_map]
+    rw [hmap, flatMap_getD_tree (srcsB.drop NDB) default cpOf _ hlt]
+  have hr : reqsB.all reqOKB =
+      let t := (buildTree (srcsB.drop NDB).length (srcsB.drop NDB)).1
+      (reqsB.map fun r => (r.1 - NDB, r.2)).all fun r => srcOKAt pzB nChB (getTree t r.1 default) := by
+    change reqsB.all (fun r => srcOKAt pzB nChB (srcsB.getD r.1 default)) = _
+    rw [all_getD_drop srcsB default NDB (srcOKAt pzB nChB) reqsB hge]
+    have hmap : reqsB.all (fun r => srcOKAt pzB nChB ((srcsB.drop NDB).getD (r.1 - NDB) default)) =
+        (reqsB.map fun r => (r.1 - NDB, r.2)).all (fun r => srcOKAt pzB nChB ((srcsB.drop NDB).getD r.1 default)) := by
+      simp only [List.all_map, Function.comp_def]
+    rw [hmap, all_getD_tree (srcsB.drop NDB) default (srcOKAt pzB nChB) _ hlt]
+  rw [ht, hr]
+  decide +kernel
 
-/-- The shape-B levels and map's statements (kernel evaluation). -/
-theorem sizeIR_descB_FDep : sizeIR (descB FDep) ≤ 290000 := by decide +kernel
+theorem fill_okB : fillTabB.all (cpOK 33554432 67108864) = true ∧ (fillTabB.map fun e ↦ e.2.2).Nodup ∧
+    reqsB.all reqOKB = true ∧ srcsB.length = (opsOf (levsB P17B) (sched6B P17B)).length ∧
+    0 < opsB.length ∧ opsB.length ≤ (opsOf (levsB P17B) (sched6B P17B)).length ∧ fillTabB.length = 340 := by
+  obtain ⟨a, b, c, d, e, f⟩ := fillTab_factsB
+  exact ⟨a, nodup_of_sortedLt b, c, length_srcsOp _ _ _ _ _ _ _ _, e, f, d⟩
 
-/-- **The shape-B descent fits the size budget** of `sizeU3B` (`≤ 300,000`). -/
-theorem sizeIR_descBc : sizeIR descBc ≤ 300000 := by
-  have h1 := sizeIR_fillIRB
-  have h2 := sizeIR_descB_FDep
-  rw [descBc, sizeIR_seq]
-  generalize sizeIR fillIRB = a at h1 ⊢
-  generalize sizeIR (descB FDep) = b at h2 ⊢
-  omega
+section Values
 
-/-- **The shape-B heap fact**: on a `schemeBU` replay `(x, h)` of a `pzB`-byte `S` proof on the domain, with no `Bad`,
-for a program following B's operations, on a pinned history whose B opening ran on a claim multiaffine in 23
-variables tied to the candidates (`GWB`), the state before the output holds the slots 0–15 of `pick6 IDB h`. -/
-theorem descendsB (Φ : Phases) (vk : Digest) (P₂ : List UInt8 → VerifierProgram Bool)
-    (ok₂ : Digest → List UInt8 → Bool) {c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
-    (hF : Follows (P₂ x) (opsOf (levsB P17B) (sched6B P17B))) (hQ : QLen tPB (P₂ x))
-    (hE : (Lvm6.Cert.schemeBU Φ vk P₂ ok₂).Ex (fun _ x h => (x, h)) c π L = some (x, h)) (hl : π.size = pzB)
-    (hDom : W.InDomW c π L) (hBad : ¬ Lvm.FS.Bad L) (hp : IDB.pinned h) {cl : StackClaim6}
-    (hma : cl.Multiaffine 23) (ht : ∀ q ∈ IDB.ball h, cl.Holds 23 q → q ∈ IDB.cands h) (hgw : GWB cl h) :
-    Inv (preOutB frontIRB descBc (extractorInput c π L)).M ∧ (preOutB frontIRB descBc (extractorInput c π L)).o = #[] ∧
-      HeapHoldsB (preOutB frontIRB descBc (extractorInput c π L)).M (pick6 IDB h) := by
-  obtain ⟨N₀, -, h1, hs⟩ := hgw
-  obtain ⟨fI, fO, -, fR, fS, fN⟩ := frontInB Φ vk P₂ ok₂ hF hQ hE hl hDom.2.1 hDom.2.2 hBad
-  have hN := fN cl N₀ true h1
-  rw [hN] at hs
-  have hsz : 2 ^ 31 ≤ (fillStB c π L).M.size := by
-    simp only [fillStB, frontStB, size_sem, initSt, size_runPrims, Array.size_replicate, mem6]
-    omega
-  have hM := mach_ofB (extractorInput c π L).toArray FDep XG.cellsOK (fillStB c π L) fI hsz _ _ (frontHeapB fR fS)
-  obtain ⟨U, hU, hA, hW, hRep, hI', hO'⟩ := chainDB _ (LvB FDep) 32 XGB.bDep _ cl hma _ _ hs hM
-  obtain ⟨y1, y2, y3⟩ := finOutB FDep (extractorInput c π L).toArray _ U hRep hI' (hO'.trans fO)
-    (by rw [XGB.lvRun_size]; exact hsz)
-  rw [pick6_eq_decDB hp ht ⟨hU, hA, hW⟩, preOutB_eq, descBc, semXIR_seq, descB, XGB.semXIR_descX6]
-  exact ⟨y1, y2, y3⟩
+variable {I : Array Word} {Mf M : Mem} {S : Scheme} {c : Digest} {π : Proof} {L : Log} {h : List Ev}
+
+end Values
+
+/-! ## Rows and destination frame -/
+
+def RowsDB (M : Mem) (h : List Ev) : Prop :=
+  (commits h).length = 3 ∧
+    ∀ i < 3, ((commits h).getD i default).1 = htB i ∧ ((commits h).getD i default).2.1 = zpB i + occB i ∧
+      (∀ p, ∀ t < zpB i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
+      ∀ p < 2 ^ htB i, ∀ t < occB i, rdK M (wBB i + occB i * p + t) =
+        (((commits h).getD i default).2.2 p).getD (zpB i + t) 0
 
 end Lvm6.XB
+end BroadLvm6XBFill
+
+section BroadLvm6XBClose
+-- Shape B (`M = 22`, `CONV-SIZE-25b`): re-export of `Lvm6XBFill` (the live Subfield32 descent
+-- budget and semantic bridge live in `Subfield32Budget` and `Subfield32GlueXBClose`).
+end BroadLvm6XBClose
