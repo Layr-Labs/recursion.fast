@@ -8,7 +8,6 @@ import RecursionFast.Library.WitnessSending
 
 section LvmXProg
 
-
 /-!
 # The extractor program `ext`
 
@@ -88,8 +87,6 @@ theorem boundsOk_of_safe {I : Array Word} {t : ℕ} {P : XIR} (h : Safe I t P) :
     exact ihb hP2.2.2.2 _ (iterL_inv (Nat.le_of_lt hP2.1.1)
       (fun s' h' => inv_sem I hP2.2.2.2 h') j _ (by with_reducible exact h0))
 
-/-! ## Registers of the parse and the `W` branch (user registers, §6.4) -/
-
 /-- Address scratch. -/ def rA : ℕ := 64
 /-- `|π|`, tape word 4. -/ def rLen : ℕ := 65
 /-- Constant scratch. -/ def rK : ℕ := 66
@@ -128,102 +125,16 @@ def wIR : XIR := .seq wPre (.loopT rC rCnt ⟨0, 1, 1⟩ wBody)
 /-- The SNARK kind byte `'S'` (BLUEPRINT §1). -/
 def kindS : Word := 0x53
 
-/-- The kind flag (`rIsK := 1` iff the first byte is `'S'`) and the size flag
-(`rIsSz := 1` iff `|π| = pz`). -/
-def kindPs (pz : ℕ) : List Prim :=
-  [.const rK 0xFF, .op .and rB0 rB0 rK, .const rK kindS, .op .eq rIsK rB0 rK,
-   .const rK (BitVec.ofNat 64 pz), .op .eq rIsSz rLen rK]
-
-/-- The parse: `rLen := |π|`, `rB0 :=` the first proof byte, the flags `rIsK`, `rIsSz`. -/
-def parseIR (pz : ℕ) : XIR := .seq (readAt rLen 4) (.seq (readAt rB0 5) (.blk (kindPs pz)))
-
-/-- **The extractor's program**, with the SNARK proof size `pz` and the SNARK branch `dec`. -/
-def extIRWith (pz : ℕ) (dec : XIR) : XIR :=
-  .seq (parseIR pz) (.ite rIsK (.ite rIsSz dec (.blk [])) wIR)
-
 /-! ## The program, the fuel -/
 
-/-- The fixed memory: `2^25` words (BLUEPRINT §6.3). A literal, so that `omega` never unfolds it. -/
-def memX : ℕ := 33554432
 /-- The memory per tape word (§6.3). -/
 def mpwX : ℕ := 3
-
-/-- `claim.json`'s `fuel_base` (`2^46`, BLUEPRINT §0). -/
-def fuelBase : ℕ := 2 ^ 46
-/-- `claim.json`'s `fuel_per_word` (`2^13`). -/
-def fuelPerWord : ℕ := 2 ^ 13
-
-/-- **The declared fuel** `fuel t = fuel_base + fuel_per_word · t` (`claim.json`). -/
-def fuel (t : ℕ) : ℕ := fuelBase + fuelPerWord * t
-
-/-- What the SNARK branch may cost: the fuel less the memory, the parse and the `W` branch, with
-room to spare. -/
-def decBudget (t : ℕ) : ℕ := fuelBase - 2 ^ 26 + (fuelPerWord - 16) * t  -- a fuel margin; layout-lint: allow
-
-/-- **The obligations on the SNARK branch** for `Computes`, at the SNARK proof size `pz`. -/
-structure DecOk (pz : ℕ) (dec : XIR) : Prop where
-  /-- The proof size is a word. -/
-  pz_lt : pz < 2 ^ 64
-  /-- Well formed. -/
-  wf : WF dec
-  /-- Its loop bounds hold on every domain tape of a proof of `pz` bytes. -/
-  safe : ∀ c (π : Proof) (L : Log), π.size = pz → (∀ e ∈ L, e.1.size < 2 ^ 64) →
-    (extractorInput c π L).length ≤ 2 ^ 64 →
-    Safe (extractorInput c π L).toArray (extractorInput c π L).length dec
-  /-- Its cost is within `decBudget`. -/
-  cost : ∀ t, cost dec t ≤ decBudget t
-  /-- It outputs at most `outCap` words. -/
-  outs : ∀ t, outs dec t ≤ outCap
-  /-- It compiles to at most `2^19` statements. -/
-  size : sizeIR dec ≤ 2 ^ 19
-
-/-- The program with the SNARK proof size `pz` and the SNARK branch `dec`. -/
-def extWith (pz : ℕ) (dec : XIR) : XProg := toProg memX mpwX (extIRWith pz dec)
-
-/-! ## The fixed parts: well formed, cost, size -/
-
-theorem wf_extIRWith {pz : ℕ} {dec : XIR} (h : WF dec) : WF (extIRWith pz dec) := by
-  simp +decide only [extIRWith, parseIR, readAt, kindPs, wIR, wPre, wCntPs, wBody, WF, Writes, Prim.dst,
-    List.mem_cons, List.mem_nil_iff, rA, rLen, rK, rCnt, rT, rW, rPos, rC, rB0, rIsK, rIsSz, regs,
-    cTmp, cOne, h, forall_eq_or_imp, exists_eq_or_imp, forall_eq, exists_eq_left, or_false, and_true, true_and, false_or, or_self, IsEmpty.forall_iff, not_false_eq_true, implies_true]
-
-theorem cost_extIRWith (pz : ℕ) (dec : XIR) (t : ℕ) :
-    cost (extIRWith pz dec) t = 21 + max (max (cost dec t) 1 + 1) (23 + 8 * t) := by
-  simp +decide only [extIRWith, parseIR, readAt, kindPs, wIR, wPre, wCntPs, wBody, cost, blkSteps,
-    List.length_cons, List.length_nil, Aff.eval, Nat.div_one, ↓reduceIte, Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub,
-    Nat.zero_add, Nat.one_mul]
-  omega
-
-theorem sizeIR_extIRWith (pz : ℕ) (dec : XIR) : sizeIR (extIRWith pz dec) = 53 + sizeIR dec := by
-  simp only [extIRWith, parseIR, readAt, kindPs, wIR, wPre, wCntPs, wBody, sizeIR, blkSteps,
-    List.length_cons, List.length_nil]
-  norm_num; (clear * - dec; omega)
-
-/-- **The fuel covers the program** whenever the SNARK branch is within `decBudget`. -/
-theorem fuel_covers {pz : ℕ} {dec : XIR} (h : ∀ t, cost dec t ≤ decBudget t) (t : ℕ) :
-    memX + mpwX * t + cost (extIRWith pz dec) t + 8 ≤ fuel t := by
-  have := h t
-  rw [cost_extIRWith]
-  simp only [memX, mpwX, fuel, fuelBase, fuelPerWord, decBudget] at *
-  (clear * - this; omega)
-
-/-- The declared fuel is within the contract's budget `B t = 2^48 + 2^16 t`. -/
-theorem fuel_le_budget (t : ℕ) : fuel t ≤ extractorBudget t := by
-  simp only [fuel, fuelBase, fuelPerWord, extractorBudget]; (clear * - t; omega)
-
-/-- The program is within `progCap`. -/
-theorem size_extWith {pz : ℕ} {dec : XIR} (h : sizeIR dec ≤ 2 ^ 19) :
-    (extWith pz dec).body.size ≤ progCap := by
-  simp only [extWith, toProg, size_compile, sizeIR, sizeIR_extIRWith, initPs, blkSteps,
-    List.length_cons, List.length_nil, progCap]
-  norm_num; (clear * - dec h; omega)
 
 end Lvm.X
 
 end LvmXProg
 
 section LvmXComputesS
-
 
 /-!
 # `ext` halts within its fuel: `Computes`
@@ -279,18 +190,6 @@ theorem den_of_run {mem mpw : ℕ} {P : XIR} {inp : List Word} {f : ℕ} {o : Li
         (mem + mpw * inp.length + n) by (clear * - hm hle; omega), XStmt.exec_mono h] at h1
   exact Option.some.inj h1
 
-/-- **`Computes` for the denotation** (B-8, `compile_runs` + the fuel): it is halting within the
-fuel with at most `outCap` words on the domain, since a halting run's output is `den`. -/
-theorem computes_Eof {mem mpw : ℕ} {P : XIR} (fuel : ℕ → ℕ) (hmem : regs ≤ mem) (hP : WF P)
-    (h : ∀ c (π : Proof) (L : Log), π.size ≤ 8 * outCap → (∀ e ∈ L, e.1.size < 2 ^ 64) →
-      (extractorInput c π L).length ≤ 2 ^ 64 →
-      ∃ o, (toProg mem mpw P).run (extractorInput c π L) (fuel (extractorInput c π L).length) =
-        some o ∧ o.length ≤ outCap) :
-    Computes (toProg mem mpw P) (Eden mem mpw P) fuel := by
-  intro c π L h1 h2 h3
-  obtain ⟨o, ho, hl⟩ := h c π L h1 h2 h3
-  exact ⟨o, ho, hl, by rw [den_of_run hmem hP ho]; rfl⟩
-
 /-! ## Words -/
 
 theorem toNat_ceil8 {a : ℕ} (h : a < 2 ^ 64) : (ceil8 (toWord a)).toNat = (a + 7) / 8 := by
@@ -341,15 +240,6 @@ end Tape
 
 /-! ## The parse -/
 
-theorem parse_regs (pz : ℕ) (I : Array Word) (s : St) (hM : Inv s.M) :
-    rd (semXIR I (parseIR pz) s).M rIsSz =
-      (if I.getD 4 0 = BitVec.ofNat 64 pz then 1 else 0) := by
-  have hs := hM.1
-  simp only [regs] at hs
-  simp only [parseIR, readAt, kindPs, semXIR, runPrims, List.foldl, Prim.run, rA, rLen, rK, rB0,
-    rIsK, rT, rIsSz]
-  simp (disch := first | decide | (clear * - s hs; omega) | (simp only [size_set]; (clear * - s hs; omega))) only [rd_set_self, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod, BitVec.ofNat_eq_ofNat, Array.getD_eq_getD_getElem?, XOp.eval, rd_set_ne]
-
 /-- What `wPre` leaves: the count `⌈w/8⌉` (`w` tape word 4) and the start position `5`. -/
 theorem wPre_regs (I : Array Word) (s : St) (hM : Inv s.M) :
     rd (semXIR I wPre s).M rCnt = ceil8 (I.getD 4 0) ∧ rd (semXIR I wPre s).M rPos = 5 := by
@@ -365,9 +255,6 @@ theorem wf_wBody : WF wBody := by
 
 theorem wf_wPre : WF wPre := by
   simp only [wPre, readAt, rA, rLen, wCntPs, rK, BitVec.ofNat_eq_ofNat, rCnt, rT, rPos, WF, List.mem_cons, List.not_mem_nil, or_false, Prim.dst, forall_eq, Nat.reduceLeDiff, and_self, forall_eq_or_imp]
-
-theorem parse_o (pz : ℕ) (I : Array Word) (s : St) : (semXIR I (parseIR pz) s).o = s.o := by
-  simp only [parseIR, readAt, semXIR, BitVec.ofNat_eq_ofNat, Array.getD_eq_getD_getElem?]
 
 /-- **The `W` loop's run**: `k` iterations from position `p` output tape words `p … p + k − 1`. -/
 theorem wLoop (I : Array Word) : ∀ (k p : ℕ) (s : St), Inv s.M → rd s.M rPos = toWord p →
@@ -437,94 +324,6 @@ theorem safe_wIR {I : Array Word} {t a : ℕ} (ha : a < 2 ^ 64) (h4 : I.getD 4 0
     (.seq (.out _) (.blk _)))
   rw [(wPre_regs _ s hM).1, h4, toNat_ceil8 ha]
   simp only [Aff.eval, Nat.div_one]; (clear * - hlen; omega)
-
-theorem safe_parseIR (pz : ℕ) (I : Array Word) (t : ℕ) : Safe I t (parseIR pz) :=
-  .seq (.seq (.blk _) (.input _ _)) (.seq (.seq (.blk _) (.input _ _)) (.blk _))
-
-/-- **The program halts within the fuel with at most `outCap` words** on a tape whose word 4 is a
-length `a ≤ 8 · outCap` (the contract's domain since core PR #20) followed by at least `⌈a/8⌉`
-words, when the SNARK branch satisfies `DecOk` and its loop bounds hold on the tape whenever
-`a = pz`. -/
-theorem halts_of_tape {pz : ℕ} {dec : XIR} (hd : DecOk pz dec) (inp : List Word) (a : ℕ)
-    (ha : a ≤ 8 * outCap)
-    (h4 : inp.toArray.getD 4 0 = toWord a) (hlen : (a + 7) / 8 + 6 ≤ inp.length)
-    (hsafe : a = pz → Safe inp.toArray inp.length dec) :
-    ∃ o, (extWith pz dec).run inp (fuel inp.length) = some o ∧ o.length ≤ outCap := by
-  rw [outCap] at ha
-  have hwf := wf_extIRWith (pz := pz) hd.wf
-  have hreg : regs ≤ memX := by simp only [regs, memX]; norm_num
-  have h0 : Inv (initSt (memX + mpwX * inp.length)).M := inv_initSt (Nat.le_add_right_of_le hreg)
-  generalize hs0 : initSt (memX + mpwX * inp.length) = s0 at h0
-  generalize hI : inp.toArray = I at h4 hsafe
-  have h1 : Inv (semXIR I (parseIR pz) s0).M := inv_sem I hwf.1 h0
-  have hpi : rd (semXIR I (parseIR pz) s0).M rIsSz ≠ 0 → a = pz := by
-    intro h
-    rw [parse_regs pz I s0 h0, h4] at h
-    by_contra hne
-    refine h (if_neg fun he => hne ?_)
-    have := congrArg BitVec.toNat he
-    rwa [toNat_toWord (by (clear * - ha; omega)), BitVec.toNat_ofNat,
-      Nat.mod_eq_of_lt hd.pz_lt] at this
-  have hpo : (semXIR I (parseIR pz) s0).o = #[] := by rw [parse_o, ← hs0, initSt_o]
-  generalize hs1 : semXIR I (parseIR pz) s0 = s1 at h1 hpi hpo
-  -- the loop bounds
-  have hB : BoundsOk I inp.length (extIRWith pz dec) s0 := by
-    rw [extIRWith, boundsOk_seq]
-    refine ⟨boundsOk_of_safe (safe_parseIR pz _ _) hwf.1 _ h0, ?_⟩
-    rw [hs1, boundsOk_ite]
-    by_cases hk : rd s1.M rIsK = 0
-    · rw [if_pos hk]
-      exact boundsOk_of_safe (safe_wIR (by (clear * - ha; omega)) h4 (by (clear * - hlen; omega))) hwf.2.2 _ h1
-    · rw [if_neg hk, boundsOk_ite]
-      by_cases hz : rd s1.M rIsSz = 0
-      · rw [if_pos hz]; trivial
-      · rw [if_neg hz]
-        exact boundsOk_of_safe (hsafe (hpi hz)) hd.wf _ h1
-  have hrun := run_toProg (P := extIRWith pz dec) (input := inp) (f := fuel inp.length) hreg hwf
-    (by rw [hs0, hI]; exact hB) (fuel_covers hd.cost _)
-  rw [hs0, hI] at hrun
-  refine ⟨_, hrun, ?_⟩
-  -- the output
-  by_cases hk : rd s1.M rIsK = 0
-  · have e : semXIR I (extIRWith pz dec) s0 = semXIR I wIR s1 := by
-      rw [extIRWith, semXIR_seq, hs1, semXIR_ite, if_pos hk]
-    have hw : (ceil8 (I.getD 4 0)).toNat = (a + 7) / 8 := by rw [h4, toNat_ceil8 (by (clear * - ha; omega))]
-    have := congrArg List.length ((congrArg (fun s' : St => s'.o.toList) e).trans
-      (wIR_sem I _ h1 (by (clear * - ha hw; omega))))
-    simp only [hpo, hw, Array.toList_empty, List.nil_append, List.length_map,
-      List.length_range] at this
-    rw [this, outCap]
-    (clear * - ha hw this; omega)
-  · by_cases hz : rd s1.M rIsSz = 0
-    · have e : semXIR I (extIRWith pz dec) s0 = semXIR I (.blk []) s1 := by
-        rw [extIRWith, semXIR_seq, hs1, semXIR_ite, if_neg hk, semXIR_ite, if_pos hz]
-      have hl : (semXIR I (extIRWith pz dec) s0).o.toList.length = 0 := by
-        rw [e]; simp only [semXIR, runPrims_nil, hpo, Array.toList_empty, List.length_nil]
-      rw [hl]; exact Nat.zero_le _
-    · have e : semXIR I (extIRWith pz dec) s0 = semXIR I dec s1 := by
-        rw [extIRWith, semXIR_seq, hs1, semXIR_ite, if_neg hk, semXIR_ite, if_neg hz]
-      have := outs_le (I := I) inp.length dec _ hd.wf h1
-        (boundsOk_of_safe (hsafe (hpi hz)) hd.wf _ h1)
-      rw [hpo, ← e] at this
-      have h2 := hd.outs inp.length
-      simp only [Array.size_empty, Nat.zero_add] at this
-      rw [Array.length_toList]; exact this.trans h2
-
-/-- **The program halts within the fuel** with at most `outCap` words on every domain tape, for
-every SNARK branch satisfying `DecOk`. -/
-theorem halts_with {pz : ℕ} {dec : XIR} (hd : DecOk pz dec) (c : Digest) (π : Proof) (L : Log)
-    (hπ : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
-    (ht : (extractorInput c π L).length ≤ 2 ^ 64) :
-    ∃ o, (extWith pz dec).run (extractorInput c π L) (fuel (extractorInput c π L).length) =
-      some o ∧ o.length ≤ outCap :=
-  halts_of_tape hd _ π.size hπ (by rw [getD_toArray, tape_getD4]) (tape_length c π L)
-    fun h => hd.safe c π L h hq ht
-
-/-- **`Computes`** for every SNARK branch with `DecOk`. -/
-theorem computesWith {pz : ℕ} {dec : XIR} (hd : DecOk pz dec) :
-    Computes (extWith pz dec) (Eden memX mpwX (extIRWith pz dec)) fuel :=
-  computes_Eof fuel (by simp only [regs, memX]; norm_num) (wf_extIRWith (pz := pz) hd.wf)
-    fun c π L h1 h2 h3 => halts_with hd c π L h1 h2 h3
 
 end Lvm.X
 
