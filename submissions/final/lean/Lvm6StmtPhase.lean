@@ -33,10 +33,9 @@ instantiate it as RV3 §3 states (Johnson-radius candidates of the level-0 word 
 `commitSpec6` at the same `I`); the certificate itself does not depend on this choice (`kcert6`
 with `ext_eq6` binds extraction to the program extractor).
 -/
-import Lvm6Format
-import Lvm6FormatP17
-import Lvm6StmtTree
-import LvmSpecRulesBasic
+import LvmWhirPathR
+
+import PackedBundle0048
 import LvmFrontMech
 
 set_option autoImplicit false
@@ -83,8 +82,8 @@ def SliceClaim.Holds (μ : ℕ) (c : SliceClaim) (q : Stack) : Prop :=
 
 /-! ## The shape of a phase specification -/
 
-/-- PARAM's per-group escape cap `εI = 7·2^-131`. -/
-noncomputable def εI : ℝ≥0∞ := 7 * (2 : ℝ≥0∞)⁻¹ ^ 131
+/-- PARAM's per-group escape cap `εI = 25·2^-133`. -/
+noncomputable def εI : ℝ≥0∞ := 25 * (2 : ℝ≥0∞)⁻¹ ^ 133
 
 /-- **The doom transfer of a phase** (see the module docstring). -/
 def DoomSpec {α Cand : Type} (p : VerifierProgram α) (Good : Cand → Prop)
@@ -170,19 +169,6 @@ candidate. -/
 def OpeningIface.Tied (I : OpeningIface) (μ : ℕ) (c₀ : StackClaim6) (h : List Ev) : Prop :=
   ∀ q ∈ I.ball h, (c₀.Holds μ q ↔ q ∈ I.cands h)
 
-/-- **Doom moves from the candidates to the list** with claim 0 (the bridge before §6.5). -/
-theorem OpeningIface.doomed_ball {I : OpeningIface} {μ : ℕ} {c₀ : StackClaim6} {h : List Ev}
-    {A : Stack → Prop} (ht : I.Tied μ c₀ h) (hd : Doomed I.cands A h) :
-    Doomed I.ball (fun q => c₀.Holds μ q ∧ A q) h :=
-  fun q hq ⟨h0, ha⟩ => hd q ((ht q hq).1 h0) ha
-
-/-- `Tied` survives extension of a pinned history. -/
-theorem OpeningIface.Tied.append {I : OpeningIface} {μ : ℕ} {c₀ : StackClaim6} {h : List Ev}
-    (l : List Ev) (hp : I.pinned h) (ht : I.Tied μ c₀ h) : I.Tied μ c₀ (h ++ l) := by
-  intro q hq
-  rw [I.cands_append h l hp]
-  exact ht q (by rwa [I.ball_append h l hp] at hq)
-
 /-- **A phase commits nothing** (so frames carry the commitment count across it). -/
 def Stmt.noCommit {α : Type} (p : VerifierProgram α) : Prop :=
   ∀ h₀ l, p.Reach h₀ l → commits l = []
@@ -208,66 +194,5 @@ def Stmt.commitSpec6 (I : Shape → OpeningIface)
 def Stmt.openSpec6 (I : Shape → OpeningIface)
     (whirProg : Shape → StackClaim6 → VerifierProgram Bool) : Prop :=
   ∀ sh, (I sh).stackedSpec sh.M (whirProg sh)
-
-/-- A shape `sh` has the opening constants of `P` (stack, lanes, levels, final polynomial, tail, grinds, level-0
-list bound; C3: `L₀`, so that W1's seam meets `PhaseSpecs.listL`). -/
-def openKeyAt (P sh : Shape) : Bool :=
-  decide (sh.M = P.M) && decide (sh.lanes = P.lanes) && decide (sh.levels = P.levels) &&
-    decide (sh.finalLen = P.finalLen) && decide (sh.tail = P.tail) && decide (sh.gr = P.gr) &&
-    decide (sh.L₀ = P.L₀)
-
-/-- **What `openKeyAt P sh` says**: `sh` has `P`'s seven opening constants. -/
-theorem openKeyAt_iff {P sh : Shape} :
-    openKeyAt P sh = true ↔ sh.M = P.M ∧ sh.lanes = P.lanes ∧ sh.levels = P.levels ∧
-      sh.finalLen = P.finalLen ∧ sh.tail = P.tail ∧ sh.gr = P.gr ∧ sh.L₀ = P.L₀ := by
-  simp only [openKeyAt, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
-/-- Every shape has its own opening constants. -/
-theorem openKeyAt_self (P : Shape) : openKeyAt P P = true :=
-  openKeyAt_iff.mpr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- A shape has the opening constants of the port's shape `P17` (PORT17 L1; before the port: `P18`'s): `M = 24`,
-46 lanes, `P17`'s five levels, a final polynomial of 8 scalars, two tail rounds, `grinds18`, `L₀ = 111`. -/
-def openKey (sh : Shape) : Bool :=
-  decide (sh.M = P17.M) && decide (sh.lanes = P17.lanes) && decide (sh.levels = P17.levels) &&
-    decide (sh.finalLen = P17.finalLen) && decide (sh.tail = P17.tail) && decide (sh.gr = P17.gr) &&
-    decide (sh.L₀ = P17.L₀)
-
-/-- `openKey` is `openKeyAt P17` (its body is written out, so that `simp only [openKey, …]` keeps its consumers'
-left-nested conjunctions). -/
-theorem openKey_eq_openKeyAt (sh : Shape) : openKey sh = openKeyAt P17 sh := rfl
-
-/-- **What `openKey sh` says**: `sh` has `P17`'s seven opening constants. -/
-theorem openKey_iff {sh : Shape} :
-    openKey sh = true ↔ sh.M = P17.M ∧ sh.lanes = P17.lanes ∧ sh.levels = P17.levels ∧
-      sh.finalLen = P17.finalLen ∧ sh.tail = P17.tail ∧ sh.gr = P17.gr ∧ sh.L₀ = P17.L₀ := by
-  rw [openKey_eq_openKeyAt]
-  exact openKeyAt_iff
-
-theorem openKey_P17 : openKey P17 = true := by
-  rw [openKey_eq_openKeyAt]
-  exact openKeyAt_self P17
-
-/-- **The opening program at every shape** from the pinned shape's (W1 F-4): `whirP` (the program at
-`openKey`'s shape, `P17` since PORT17 L1; renamed at C1) on shapes with that shape's opening constants,
-rejection elsewhere. -/
-def whirAt (whirP : StackClaim6 → VerifierProgram Bool) (sh : Shape) :
-    StackClaim6 → VerifierProgram Bool :=
-  fun cl => if openKey sh = true then whirP cl else .fail
-
-/-- `openSpec6` for `whirAt` reduces to the shapes with the pinned opening constants (`openKey`; rejection meets
-every specification). -/
-theorem Stmt.openSpec6_whirAt {I : Shape → OpeningIface}
-    {whirP : StackClaim6 → VerifierProgram Bool}
-    (h : ∀ sh, openKey sh = true → (I sh).stackedSpec sh.M whirP) :
-    Stmt.openSpec6 I (whirAt whirP) := by
-  intro sh cl hcl
-  by_cases hk : openKey sh = true
-  · have e : whirAt whirP sh cl = whirP cl := ite_eq_left hk
-    rw [e]
-    exact h sh hk cl hcl
-  · have e : whirAt whirP sh cl = .fail := ite_eq_right hk
-    rw [e]
-    exact ⟨Spec.fail⟩
 
 end Lvm6

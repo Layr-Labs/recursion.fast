@@ -2,8 +2,8 @@
 -- `RingMap.lean` and `RingVerifier.lean`, at season 1's `E2 = Quad K g` (`LvmFieldE2`) instead of leanVM's
 -- CompPoly `E`; the `K` facts and the kernel check `g_frob_ne` follow season 1's 4.34.1 port (`LvmRingFidelity`).
 import Lvm6RingFrob
-import LvmFieldE2Correct
-import LvmE2VBaseLemmas
+import LvmE2QFieldCorrect
+import PackedBundle0144Part1
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 
@@ -208,23 +208,6 @@ theorem ringCoefficients_idxSum (f g : Fin 8 → F) (G : ℕ → F) :
   rw [hg, blockSum_ofFn g 8 f 0]
   simp [idxSum]
 
-/-- The drawn map's coefficients are sixty-four. -/
-theorem length_ringCoefficients (f g : Fin 8 → F) :
-    (ringCoefficients (List.ofFn f) (List.ofFn g)).length = 64 := by
-  have h : ∀ (fl acc pw : List F), (fl.foldl (fun (acc : List F × List F) fp ↦
-      (acc.1 ++ acc.2.map (fp * ·), acc.2.map (frobenius8 · 1))) (acc, pw)).1.length =
-      acc.length + fl.length * pw.length := by
-    intro fl
-    induction fl with
-    | nil => simp
-    | cons fp fl ih =>
-      intro acc pw
-      rw [List.foldl_cons, ih, List.length_append, List.length_map, List.length_map,
-        List.length_cons]
-      ring
-  rw [ringCoefficients, h]
-  simp
-
 /-- **`Φ` is the Frobenius sum with the verifier's coefficients**: `Φ(a) = Σ_k c_k a^(2^k)`. -/
 theorem frobPhi_eq_idxSum [CharP F 2] (f g : Fin 8 → F) (a : F) :
     frobPhi 8 f g a =
@@ -264,11 +247,6 @@ theorem zipWith_prod_ofFn {μ : ℕ} (a b : Fin μ → F) :
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp
-
-/-- `eq_eval` (season 1's `eqEvalF`) at two points of `μ` coordinates is `eqP`. -/
-theorem eqEvalF_ofFn {μ : ℕ} (a b : Fin μ → F) :
-    eqEvalF (List.ofFn a) (List.ofFn b) = eqP a b := by
-  rw [eqEvalF, ← List.prod_eq_foldl, zipWith_prod_ofFn]
 
 /-- The weight's outer fold from any start. -/
 private theorem ringWeight_fold (y : List F) :
@@ -329,17 +307,6 @@ theorem sum_eqP_mul_eqP {μ : ℕ} (a b : Fin μ → F) :
   simp only [↓reduceIte, Bool.false_eq_true, add_zero]
   have h2 : (2 : F) = 0 := CharTwo.two_eq_zero
   linear_combination (a n * b n + a n + b n + 2) * h2
-
-/-- **The ring weight is the extension of `u ↦ Φ(eq(r, u))`**: at `r'` it is
-`Σ_k c_k eq(r^(2^k), r')`, what `ring_weight` computes. -/
-theorem ringWeight_mle {μ : ℕ} (f g : Fin 8 → F) (r r' : Fin μ → F) :
-    ∑ u : Fin μ → Bool, frobPhi 8 f g (eqP r (bitV u)) * eqP (bitV u) r' =
-      ringWeight (List.ofFn r) (List.ofFn r') (ringCoefficients (List.ofFn f) (List.ofFn g)) := by
-  rw [ringWeight_ofFn]
-  simp only [frobPhi_eqP, idxSum_eq_sum_range, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun k _ ↦ ?_
-  simp only [mul_assoc, ← Finset.mul_sum, sum_eqP_mul_eqP]
 
 end GenericLemmas
 
