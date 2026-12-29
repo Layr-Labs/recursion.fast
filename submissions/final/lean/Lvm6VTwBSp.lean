@@ -1,16 +1,9 @@
--- New for H6 (shape B, helper L3): computable twins of the shape-B sponge body (`Lvm6PhBSp.spongeBodyB`): the
--- two-half link `ksLinkProgE2H` (selector `Π_{xl ≤ j < hh} ρ'_j`), claim 30 (link `M`, two stream slots) in the
--- closed form of `Lvm6VTwC` (`cmTabF`), and the sponge output `spSB` as fast claims.
-import Lvm6VTwC
+-- Fast computable twins of the Step-16 `1-SP` sponge body (`M_32 = 21`, `h = 12`, `29/32` `3,712` rows,
+-- `D = 4, S = 6` `080` `MITM-TOP` 3-layer GKR, `SP-NO-SEG0` zero `spLink`):
+-- `fSpongeBodyB`, `eqMask29`, `spFrobWtBF`, `xChunkFactor`, and joint `spFrobWtB_botF`.
+import PackedBundle0212
 import Lvm6PhBSp
-
-/-!
-# Fast twins: the shape-B sponge body
-
-* **`fLinkHalfB`**, **`tw_linkHalfB`**: `ksLinkProgE2H hh xl rows` (as `fKsLink` with `selXF xl (ρ'.take hh)`).
-* `cMB_weight` (claim 30's weight = `(Σ_t eq(ρ'_13, t)·eq(pt_{18..22}, 14 + t))·cmTab`), `cMBF`, `cMBF_dec`.
-* `spSBF`, **`spSBF_dec`**; **`fSpongeBodyB`**, **`tw_spongeBodyB : TwinF PhF.dec SPB.spongeBodyB fSpongeBodyB`**.
--/
+import Lvm6KMultiTwB
 
 set_option autoImplicit false
 
@@ -18,102 +11,221 @@ namespace Lvm6.V
 
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.VBMulti Lvm6.Tower32
 open Finset
 
-/-! ## The two-half link -/
+/-! ## Fast sponge body (`SP-NO-SEG0`: zero `spLink`!) -/
 
-/-- **Fast `ksLinkProgE2H hh xl rows`.** -/
-def fLinkHalfB (hh xl : ℕ) (rows : List ℕ) : VF (List FE2 × (List FE2 × FE2) × List FE2) :=
-  VF.bind (fE2Samples gC1 (hh + 1 + 5)) fun kchal =>
-  VF.bind (fSumcheck gC2 0 3 (List.replicate (hh + 1) none)) fun kshift =>
-  VF.bind (fE2Reads 4) fun vals =>
-  VF.guard (decide (kshift.2 = contShiftFast rows (kchal.take (hh + 1)) kshift.1 * vals.getD 0 0 +
-      eqEvalF (kchal.take (hh + 1)) kshift.1 *
-        (vals.getD 1 0 + vals.getD 2 0 + selXF xl (kshift.1.take hh) * vals.getD 3 0)))
-    (VF.pure (kchal, kshift, vals))
+/-- Shape-B sponge phase output in the word field: `(spBot, spTop)` `KClaimF` pair. -/
+abbrev PhF32 : Type := KClaimF × KClaimF
 
-theorem tw_linkHalfB (hh xl : ℕ) (rows : List ℕ) :
-    TwinF lkD (KsH.ksLinkProgE2H hh xl rows) (fLinkHalfB hh xl rows) := by
-  unfold KsH.ksLinkProgE2H
-  refine tw_bind (tw_e2Samples _ _) fun kchal => ?_
-  refine tw_bind (tw_sumcheckPlain gC2 3 (hh + 1) 0) fun kshift => ?_
-  refine tw_bind (tw_e2Reads 4) fun vals => ?_
-  refine tw_guard _ _ ?_ (tw_pure rfl)
-  refine Iff.trans (Eq.congr_right ?_) (toE2_eq_iff _ _)
-  rw [contShiftFast_eq]
-  simp only [scD, ← coe_tE, map_add, map_mul, map_contShiftF, map_eqEvalF, map_getD, KsH.selXHF, selXF,
-    map_prodF, List.map_take, List.map_drop]
+def PhF32.dec (p : PhF32) : SPB.TreeOut32 := (p.1.dec, p.2.dec)
 
-/-! ## Claim 30 in closed form -/
+/-- **Fast `SPB.spongeBodyB`**: `MITM-TOP` 3-layer Direct-Frobenius caller/core at `h = 12` (zero `spLink`). -/
+def fSpongeBodyB : VF PhF32 := VBMulti.fSpCaller6Multi 12
 
-theorem cMB_weight (lam ρ pt : List E2) :
-    ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 7168), eqAtF lam i.1 *
-      (eqAtF [ρ.getD 13 0] i.2.1 * eqAtF (ρ.take 13) i.2.2) *
-      eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 18 * (14 + i.2.1)) 23) pt =
-    (∑ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t)) *
-      C44.cmTab (ρ.take 13) lam ((pt.take 23).take 18) 7168 17 0 := by
-  rw [Finset.sum_mul]
-  have h : ∀ t ∈ range 2, eqAtF [ρ.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t) *
-      C44.cmTab (ρ.take 13) lam ((pt.take 23).take 18) 7168 17 0 =
-      eqAtF [ρ.getD 13 0] t * ∑ j ∈ range 17 ×ˢ range 7168, eqAtF lam j.1 * eqAtF (ρ.take 13) j.2 *
-        eqPt (bitsF (17 * j.2 + j.1 + 2 ^ 18 * (14 + t)) 23) pt := by
-    intro t _
-    rw [C44.cMW_eqW 23 18 (14 + t) 7168 (by norm_num), mul_assoc]
-  rw [Finset.sum_congr rfl h]
-  simp only [Finset.sum_product, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun l _ => Finset.sum_congr rfl fun x _ => ?_
+theorem tw_spongeBodyB : TwinF PhF32.dec SPB.spongeBodyB fSpongeBodyB :=
+  VBMulti.tw_spCaller6Multi 12
+
+/-! ## `eqMask29`, `eqPt_appendB`, and `encKF` -/
+
+/-- 29-of-32 5-bit row selector `Σ_{u < 29} eq(r5, u)·eq(x5, u)` (`3,712 = 29 * 128` active rows). -/
+def eqMask29 {F : Type} [Field F] (r5 x5 : List F) : F :=
+  ∑ u ∈ range 29, eqAtF r5 u * eqAtF x5 u
+
+theorem toE2_eqMask29 (r5 x5 : List FE2) :
+    FE2.toE2 (eqMask29 r5 x5) = eqMask29 (r5.map FE2.toE2) (x5.map FE2.toE2) := by
+  unfold eqMask29
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [map_mul, map_eqAtF, map_eqAtF]
+
+/-- `eqPt` of a concatenation (any lengths). -/
+theorem eqPt_appendB : ∀ (a b x : List E2),
+    eqPt (a ++ b) x = eqPt a (x.take a.length) * eqPt b (x.drop a.length)
+  | [], b, x => by simp [eqPt]
+  | _ :: _, _, [] => by simp [eqPt]
+  | a0 :: a, b, x0 :: x => by
+    rw [List.cons_append, C44.eqPt_cons', eqPt_appendB a b x, List.length_cons, List.take_succ_cons,
+      List.drop_succ_cons, C44.eqPt_cons', mul_assoc]
+
+/-- Fast `FE2` twin of `SPB.encK`. -/
+def encKF (wtK : List FE2) (l c : ℕ) : FE2 :=
+  ∑ b : Fin 32, tau32FE2 b * encodeTW (fun z ↦ wtK.getD (64 * l + z) 0) c b.1
+
+theorem toE2_encKF (wtK : List FE2) (l c : ℕ) :
+    FE2.toE2 (encKF wtK l c) = SPB.encK (wtK.map FE2.toE2) l c := by
+  unfold encKF SPB.encK
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [map_mul, coe_tE, toE2_tau32FE2]
+  congr 1
+  unfold encodeTW
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  split_ifs
+  · rw [coe_tE, toE2_getD]
+  · rw [map_zero]
+
+/-! ## Fast `spTop` weight (`spFrobWtB 0 12`) -/
+
+/-- Closed-form `spFrobWtB slotOff 12` factored into `(X[0], X[1..1+nLo], X[1+nLo..6+nLo], X[6+nLo..])`. -/
+theorem spFrobWtB_fst (slotOff : ℕ) (claim : KClaim E2) (k : Fin 32) (pt : List E2) :
+    KBB.spFrobWtB slotOff 12 claim k pt =
+      let ptK := claim.point.map (invFrobE2 k.1)
+      let wtK := claim.weights.map (invFrobE2 k.1)
+      let ptLo := ptK.take 7
+      let nLo := ptLo.length
+      eqPt ptLo ((pt.drop 1).take nLo) *
+        eqMask29 ((ptK.take 12).drop 7) ((pt.drop (1 + nLo)).take 5) *
+        ∑ c ∈ range 2, eqPt (bitsF c 1) (pt.take 1) *
+          ∑ m ∈ range 6, eqAtF (ptK.drop 12) m *
+            ∑ l ∈ range 25, eqPt (bitsF (slotOff + 25 * m + l) 8) (pt.drop (6 + nLo)) *
+              SPB.encK wtK l c := by
+  unfold KBB.spFrobWtB eqMask29 SPB.encK
+  dsimp only
+  set ptK := claim.point.map (invFrobE2 k.1)
+  set wtK := claim.weights.map (invFrobE2 k.1)
+  set ptLo := ptK.take 7
+  set nLo := ptLo.length
+  have hterm : ∀ c u m l,
+      eqPt (bitsF c 1 ++ ptLo ++ bitsF u 5 ++ bitsF (slotOff + 25 * m + l) 8) pt =
+        eqPt ptLo ((pt.drop 1).take nLo) * eqAtF ((pt.drop (1 + nLo)).take 5) u *
+          eqPt (bitsF c 1) (pt.take 1) * eqPt (bitsF (slotOff + 25 * m + l) 8) (pt.drop (6 + nLo)) := by
+    intro c u m l
+    have h1 : (bitsF c 1 ++ ptLo ++ bitsF u 5).length = 6 + nLo := by simp [nLo]; omega
+    have h2 : (bitsF c 1 ++ ptLo).length = 1 + nLo := by simp [nLo]
+    rw [eqPt_appendB, eqPt_appendB, eqPt_appendB, h1, h2, bitsF_length]
+    simp only [List.take_take, List.drop_take, Nat.min_eq_left (by omega : 1 ≤ 1 + nLo),
+      Nat.min_eq_left (by omega : 1 + nLo ≤ 6 + nLo), min_self,
+      show 1 + nLo - 1 = nLo by omega, show 6 + nLo - (1 + nLo) = 5 by omega, C44.eqPt_bitsF']
+    ring
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  rw [Finset.mul_sum, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  rw [show (12 - 5 : ℕ) = 7 from rfl, hterm c u m l]
   ring
 
-theorem cMB_fst (lk : SP.LinkOut) (pt : List E2) :
-    (SPB.cMB lk).1 pt = (∑ t ∈ range 2, eqAtF [lk.2.1.1.getD 13 0] t * eqAtF ((pt.take 23).drop 18) (14 + t)) *
-      C44.cmTab (lk.2.1.1.take 13) (lk.1.drop 14) ((pt.take 23).take 18) 7168 17 0 := by
-  rw [← cMB_weight]
-  unfold SPB.cMB
+/-- Computable `FE2` Direct-Frobenius weight of `KClaimF` at `slotOff`, `h = 12`, conjugate `k : Fin 32`. -/
+def spFrobWtBF (slotOff : ℕ) (claim : KClaimF) (k : Fin 32) (pt : List FE2) : FE2 :=
+  let ptK := claim.point.map (invFrobFE2 k.1)
+  let wtK := claim.weights.toList.map (invFrobFE2 k.1)
+  let ptLo := ptK.take 7
+  let nLo := ptLo.length
+  eqPtF ptLo ((pt.drop 1).take nLo) *
+    eqMask29 ((ptK.take 12).drop 7) ((pt.drop (1 + nLo)).take 5) *
+    ∑ c ∈ range 2, eqPtF (bitsF c 1) (pt.take 1) *
+      ∑ m ∈ range 6, eqAtF (ptK.drop 12) m *
+        ∑ l ∈ range 25, eqPtF (bitsF (slotOff + 25 * m + l) 8) (pt.drop (6 + nLo)) *
+          encKF wtK l c
+
+theorem toE2_spFrobWtBF (slotOff : ℕ) (claim : KClaimF) (k : Fin 32) (pt : List E2) :
+    FE2.toE2 (spFrobWtBF slotOff claim k (pt.map FE2.ofE2)) = KBB.spFrobWtB slotOff 12 claim.dec k pt := by
+  rw [spFrobWtB_fst slotOff claim.dec k pt]
+  unfold spFrobWtBF
   dsimp only
+  have hptK : (claim.point.map (invFrobFE2 k.1)).map FE2.toE2 = claim.dec.point.map (invFrobE2 k.1) := by
+    simp only [KClaimF.dec, List.map_map]
+    exact List.map_congr_left fun x _ => toE2_invFrobFE2 k.1 x
+  have hwtK : (claim.weights.toList.map (invFrobFE2 k.1)).map FE2.toE2 = claim.dec.weights.map (invFrobE2 k.1) := by
+    simp only [KClaimF.dec, List.map_map]
+    exact List.map_congr_left fun x _ => toE2_invFrobFE2 k.1 x
+  simp only [toE2_mul', toE2_eqPtF, toE2_eqMask29, List.map_take, List.map_drop, hptK, map_toE2_ofE2,
+    List.length_take, List.length_map, KClaimF.dec]
+  refine congrArg₂ (· * ·) rfl ?_
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  rw [map_mul, coe_tE, toE2_eqPtF, show (bitsF c 1 : List FE2).map FE2.toE2 = bitsF c 1 from by
+    simpa only [← coe_tE] using map_bitsF tE c 1, List.map_take, map_toE2_ofE2]
+  refine congrArg₂ (· * ·) rfl ?_
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [map_mul, coe_tE, toE2_eqAtF, List.map_drop, hptK]
+  refine congrArg₂ (· * ·) rfl ?_
+  rw [← coe_tE, map_sum]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  rw [map_mul, coe_tE, toE2_eqPtF, show (bitsF (slotOff + 25 * m + l) 8 : List FE2).map FE2.toE2 =
+    bitsF (slotOff + 25 * m + l) 8 from by simpa only [← coe_tE] using map_bitsF tE _ 8,
+    List.map_drop, map_toE2_ofE2, toE2_encKF, hwtK]
+  simp only [KClaimF.dec, List.length_map]
 
-/-- **Claim 30 as a fast claim** (`ρ'`, `λ`, value). -/
-def cMBF (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => (∑ t ∈ range 2, eqAtF [ρ'.getD 13 0] t * eqAtF ((x.take 23).drop 18) (14 + t)) *
-      (cmTabF (ρ'.take 13) lam ((x.take 23).take 18) 7168 17).getD 0 0, v⟩
+/-- Input rows for the signature and the two final statement hashes. -/
+def jointXWindow {F : Type} [Field F] (r12 y9 : List F) (row src n : ℕ) : F :=
+  ∑ j ∈ range n, eqAtF r12 (row + j) * eqAtF y9 (src + j)
 
-theorem cMBF_dec (lk : LkF) : (cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0)).dec = SPB.cMB (lkD lk) := by
-  simp only [FClaim.dec, cMBF]
-  refine Prod.ext (funext fun x => ?_) (toE2_getD _ _)
-  dsimp only
-  rw [cMB_fst, toE2_mul', cmTabF_spec _ _ _ _ _ _ (by norm_num), ← coe_tE, map_sum]
-  simp only [map_mul, map_eqAtF, List.map_cons, List.map_nil, map_getD, coe_tE, List.map_drop, List.map_take,
-    map_toE2_ofE2, lkD, scD, toE2_getD]
+def xChunkFactor {F : Type} [Field F] (r12 y9 : List F) (copyBit : ℕ) : F :=
+  if copyBit = 1 then jointXWindow r12 y9 3200 507 2 else jointXWindow r12 y9 2752 60 448
 
-/-! ## The sponge output -/
+/-- The two source words of a one-byte shift need different lane weights. -/
+def streamProjF (weights : List FE2) (l : ℕ) (next : Bool) : List FE2 :=
+  (List.range 64).map fun z =>
+    if next then (if z < 8 then weights.getD (64*l + (56+z)) 0 else 0)
+    else (if 8 ≤ z then weights.getD (64*l + (z-8)) 0 else 0)
 
-/-- **The shape-B sponge output** (`SPB.spSB`) in the word field. -/
-def spSBF (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) : PhF :=
-  (⟨o.2.2.2.pt ++ bitsF 2 3, o.2.2.2.s⟩,
-    pcF (o.1 ++ o.2.2.1.ϱm ++ bitsF 2 3, o.2.2.1.cout) ::
-      ((List.range 25).map (fun l => pcF (o.1 ++ bitsF (192 + l) 9, o.2.1.getD l 0)) ++
-        [laneSF (lk.1.drop 14) lk.2.1.1 192 25 9 (lk.2.2.getD 0 0),
-          laneSF (lk.1.drop 14) lk.2.1.1 128 25 9 (lk.2.2.getD 1 0),
-          cMBF lk.2.1.1 (lk.1.drop 14) (lk.2.2.getD 2 0),
-          laneSF (lk.1.drop 14) (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 13 0]) (2 ^ 11) 17 12 (lk.2.2.getD 3 0)]))
+/-- The two limb weights of one lane. They are invariant across rows. -/
+def streamScaleF (w : List FE2) (l : ℕ) (k : Fin 32) (pt : List FE2) : FE2 :=
+  let wt := w.map (invFrobFE2 k.1)
+  ∑ c ∈ range 2, encKF wt l c * eqAtF (pt.take 1) c
 
-theorem spSBF_dec (o : List FE2 × List FE2 × (HeadOutF × EndOutF)) (lk : LkF) :
-    PhF.dec (spSBF o lk) = SPB.spSB (spD o) (lkD lk) := by
-  simp only [PhF.dec, spSBF, SPB.spSB, SliceF.dec, List.map_cons, List.map_append, List.map_map,
-    Function.comp_def, List.map_nil, pcF_dec, pcDec, laneSF_dec, cMBF_dec, SPB.cOutB, SPB.cTiedB, SPB.cYB,
-    SPB.cInB, SPB.cXB, spD, coreD, lkD, scD, HeadOutF.dec, EndOutF.dec, toE2_getD, List.map_drop, List.map_take,
-    ← coe_tE, map_bitsF tE, map_getD]
-  all_goals rfl
+/-- Two ten-coordinate tables cover all 20-bit word addresses. -/
+def streamLookupF (p : List FE2) : ℕ → FE2 :=
+  let lo := eqKernelAF (p.take 10)
+  let hi := eqKernelAF (p.drop 10)
+  if p.length = 20 then fun w =>
+    lo.getD (w%1024) 0 * hi.getD (w/1024%1024) 0
+  else eqAtF p
 
-/-! ## The sponge body -/
+def streamMixF (plain shifted carry : FE2) (lookup : ℕ → FE2) (i : ℕ) : FE2 :=
+  if i < 19758 then plain * lookup (29*2^15+i)
+  else if i < 46782 then
+    let j := 30*2^15+(i-19758)
+    shifted * lookup j + carry * lookup (j+1)
+  else plain * lookup (29*2^15+(i-27013))
 
-/-- **Fast `SPB.spongeBodyB`**: the caller at `h = 14`, the two-half link, the placement. -/
-def fSpongeBodyB : VF PhF :=
-  VF.bind (fSpCaller6 14) fun o => VF.bind (fLinkHalfB 13 10 SPB.contRowsB) fun lk => VF.pure (spSBF o lk)
+def spBotWtStreamF (claim : KClaimF) (k : Fin 32) (pt : List FE2) : FE2 :=
+  let w := claim.weights.toList
+  let lookup := streamLookupF ((pt.drop 1).take 20)
+  ∑ l ∈ range 17,
+    let plain := streamScaleF w l k pt
+    let shifted := streamScaleF (streamProjF w l false) 0 k pt
+    let carry := streamScaleF (streamProjF w l true) 0 k pt
+    ∑ x ∈ range 2752, invFrobFE2 k.1
+      (eqAtF (claim.point.drop 12) 0 * eqAtF (claim.point.take 12) x) *
+      streamMixF plain shifted carry lookup (17*x+l)
 
-theorem tw_spongeBodyB : TwinF PhF.dec SPB.spongeBodyB fSpongeBodyB := by
-  unfold SPB.spongeBodyB fSpongeBodyB
-  exact tw_bind (tw_spCaller6 14) fun o => tw_bind (tw_linkHalfB 13 10 SPB.contRowsB) fun lk =>
-    tw_pure (spSBF_dec o lk)
+def spFrobWtB_botF (claim : KClaimF) (k : Fin 32) (pt : List FE2) : FE2 :=
+  let ptK := claim.point.map (invFrobFE2 k.1)
+  let wtK := claim.weights.toList.map (invFrobFE2 k.1)
+  let r12 := ptK.take 12
+  let m0 := eqAtF (ptK.drop 12) 0
+  let ptLo := ptK.take 7
+  let nLo := ptLo.length
+  let c0 := eqPtF (bitsF 0 1) (pt.take 1)
+  let c1 := eqPtF (bitsF 1 1) (pt.take 1)
+  -- 1. Hi5 (`m ∈ 1..5`, slots `0..124`, `u < 29`)
+  let tHi5 :=
+    eqPtF ptLo ((pt.drop 1).take nLo) * eqMask29 (r12.drop 7) ((pt.drop (1 + nLo)).take 5) *
+      ∑ c ∈ range 2, eqPtF (bitsF c 1) (pt.take 1) *
+        ∑ m ∈ range 5, eqAtF (ptK.drop 12) (m + 1) *
+          ∑ l ∈ range 25, eqPtF (bitsF (25 * m + l) 8) (pt.drop (6 + nLo)) * encKF wtK l c
+  -- 2. YCont (`m = 0`, `contRowsB`, slots `125..149`)
+  let tY :=
+    m0 * contShiftFast SPB.contRowsB r12 ((pt.drop 1).take 12) *
+      ∑ c ∈ range 2, eqPtF (bitsF c 1) (pt.take 1) *
+        ∑ l ∈ range 25, eqPtF (bitsF (125 + l) 8) (pt.drop 13) * encKF wtK l c
+
+  let lX :=
+    c0 * (∑ l ∈ range 17, eqPtF (bitsF (992 + l) 10) (pt.drop 11) * encKF wtK l 0) +
+    c1 * (∑ l ∈ range 17, eqPtF (bitsF (992 + l) 10) (pt.drop 11) * encKF wtK l 1)
+  let y9 := (pt.drop 1).take 9
+  let tX1 := m0 * xChunkFactor r12 y9 1 * eqPtF (bitsF 1 1) ((pt.drop 10).take 1) * lX
+  let tX0 := m0 * xChunkFactor r12 y9 0 * eqPtF (bitsF 0 1) ((pt.drop 10).take 1) * lX
+
+  tHi5 + tY + spBotWtStreamF claim k pt + tX0 + tX1
 
 end Lvm6.V
