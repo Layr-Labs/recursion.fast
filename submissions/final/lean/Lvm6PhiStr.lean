@@ -2,8 +2,8 @@
 -- stream words at a stride that is not a power of two (Q_link's node checks: 13 per path level, `posStride6` per
 -- position); entry by entry each read costs about 3 products. A run sums every iteration of such reads with
 -- season 1's carry automaton (`LvmWiringK.runAuto_eq`, at `FE2` through `runAuto2`).
-import LvmE2VPhiTEq
-import LvmE2VWireAlg
+import PackedBundle0169
+import PackedBundle0149
 
 /-!
 # Strided runs of `Φ_Q`
@@ -55,10 +55,6 @@ def SRun.init (r : SRun) (fa fl fh : ℕ → FE2) : Array (ℕ × FE2) :=
 `p + n`, `fy` the word bits from `n`; `m`, `b` the slot and word coordinates. -/
 def SRun.valW (r : SRun) (fa fl fh fy : ℕ → FE2) (m b : List FE2) : FE2 :=
   (runAuto2 ⟨#[], m.toArray, b.toArray⟩ r.xs r.R (r.init fa fl fh)).foldl (fun s cv => s + cv.2 * fy cv.1) 0
-
-/-- **The run's value** at the point's parts (`eq` evaluated directly). -/
-def SRun.val (r : SRun) (fa : ℕ → FE2) (m b : List FE2) : FE2 :=
-  r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b
 
 /-! ## Correctness -/
 
