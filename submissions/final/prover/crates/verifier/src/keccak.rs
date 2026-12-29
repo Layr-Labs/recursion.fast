@@ -107,6 +107,61 @@ pub fn linear_transpose<T: Copy + Default + Add<Output = T> + AddAssign>(w: &[T]
         .collect()
 }
 
+/// Transports weights in the opposite direction through the round's linear map.
+/// Column sums are indexed by (x, z). Each pass reads the previous pass in full.
+pub fn inverse_linear_transpose<T: Copy + Default + Add<Output = T> + AddAssign>(weights: &[T]) -> Vec<T> {
+    assert_eq!(weights.len(), BITS);
+    let mut columns = [T::default(); 5 * 64];
+    for (lane, row) in weights.chunks_exact(64).enumerate() {
+        for (z, &value) in row.iter().enumerate() {
+            columns[64 * (lane % 5) + z] += value;
+        }
+    }
+
+    let mut inverse_columns = columns;
+    for stride in [1, 2, 4, 8, 16, 32, 128] {
+        let previous = inverse_columns;
+        let dx = stride % 5;
+        for x in 0..5 {
+            for z in 0..64 {
+                let left = 64 * ((x + dx) % 5) + z;
+                let right = 64 * ((x + 5 - dx) % 5) + (z + stride) % 64;
+                inverse_columns[64 * x + z] += previous[left] + previous[right];
+            }
+        }
+    }
+
+    let mut output = vec![T::default(); BITS];
+    for (lane, row) in weights.chunks_exact(64).enumerate() {
+        for (z, &value) in row.iter().enumerate() {
+            let column = 64 * (lane % 5) + z;
+            let position = 64 * KECCAK_PI[lane] + (z + KECCAK_RHO[lane] as usize) % 64;
+            output[position] = value + columns[column] + inverse_columns[column];
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod four_checkpoint_weights {
+    use super::*;
+
+    #[test]
+    fn both_compositions_on_every_basis_position() {
+        for start in (0..BITS).step_by(128) {
+            let block: Vec<_> = (0..BITS)
+                .map(|j| match j.checked_sub(start) {
+                    Some(i @ 0..64) => E::new(1 << i, 0),
+                    Some(i @ 64..128) => E::new(0, 1 << (i - 64)),
+                    _ => ZERO,
+                })
+                .collect();
+            assert_eq!(linear_transpose(&inverse_linear_transpose(&block)), block);
+            assert_eq!(inverse_linear_transpose(&linear_transpose(&block)), block);
+        }
+    }
+}
+
 /// The instance weights of a claim made at the polynomial point `s`: each unit vector's embedding at `s`.
 fn instance_weights(s: E) -> Vec<E> {
     let mut powers = [ONE; EMBED_BITS];
