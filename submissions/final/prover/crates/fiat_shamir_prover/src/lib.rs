@@ -29,6 +29,55 @@ pub fn grinding_bits(numerator: u128) -> u32 {
     if fs6::v6() { fs6::params::grind_for(numerator) } else { verifier::grinding_bits(numerator) }
 }
 
+/// lvm6 patch (PATCHES.md, RF7): two sumchecks that ride a host's rounds. A round message is linear in its claim,
+/// so sumchecks that bind their variables to the same challenges can send the sum of their round polynomials; the
+/// host owns the transcript and asks the rider for each round's coefficients. Shape B's typed phase is the rider of
+/// its sponge core (`keccak_gkr::unpacked`): first a zerocheck in equality mode (its point `τ` given at
+/// [`Rider::start`]), then, from its three end values and a batching scalar `γ`, a plain quadratic sumcheck (the
+/// wiring).
+pub trait Rider<F> {
+    /// The zerocheck's equality point `τ`: the rider starts.
+    fn start(&mut self, tau: &[F]);
+    /// The zerocheck's next round: `(c₁, c₂)` of its normalised round polynomial `c₀ + c₁·T + c₂·T²` (the round's
+    /// equality factor left out; `c₀ = claim + τ_i·(c₁ + c₂)`).
+    fn zc_round(&mut self) -> [F; 2];
+    /// The challenge of the round last given (either sumcheck).
+    fn challenge(&mut self, c: F);
+    /// The zerocheck's three end values `A, B, C` (its end claim is `A·B + C`).
+    fn abc(&mut self) -> [F; 3];
+    /// `γ`: the second sumcheck starts on the claim `A + γ·B + γ²·C`.
+    fn gamma(&mut self, gamma: F);
+    /// The second sumcheck's next round: `(c₀, c₂)` of its plain quadratic (`c₁ = claim + c₂`).
+    fn wire_round(&mut self) -> [F; 2];
+    /// The second sumcheck's end value.
+    fn wire_end(&mut self) -> F;
+
+    // RF8 (PATCHES.md): a third rider, the accumulator sumcheck of 43 rounds (`Σ_x Φ'(x)·(eq(a', x) + λ·eq(b', x))`),
+    // and the product tree its end claim is reduced on (four layers of 3, 4, 5, 6 cubic rounds).
+
+    /// `λ`: the accumulator sumcheck starts; its claim `P₀ = Φ_Q(a) + λ·Φ_Q(b)`.
+    fn acc_start(&mut self, lam: F) -> F;
+    /// The accumulator sumcheck's next round `R = c₀ + c₁·T + c₂·T²`. `Some(τ)`: the host round is in equality mode at
+    /// the weight `τ` (`(1 + τ)·R(0) + τ·R(1)` is the rider's claim); `None`: plain (`R(0) + R(1)` is).
+    fn acc_round(&mut self, mode: Option<F>) -> [F; 3];
+    /// The challenge of the accumulator round last given.
+    fn acc_bind(&mut self, c: F);
+    /// After the last round: the product tree's eight node values (depth 3; even indices are copy A's).
+    fn acc_nodes(&mut self) -> [F; 8];
+    /// Dev: `Φ_Q(π(r))` at the accumulator sumcheck's point, evaluated directly.
+    fn acc_phi(&mut self) -> F;
+    /// The node point `z ∈ F^3`: the tree's first layer starts on the claim `mle8(n, z)`.
+    fn tree_start(&mut self, z: &[F]);
+    /// The current tree layer's next round, a plain cubic by its four coefficients.
+    fn tree_round(&mut self) -> [F; 4];
+    /// The challenge of the tree round last given.
+    fn tree_bind(&mut self, c: F);
+    /// A tree layer's two end values `t₀, t₁` (after its last round).
+    fn tree_ends(&mut self) -> [F; 2];
+    /// `ρ'`: the next layer starts at `s ‖ ρ'` on `(1 + ρ')·t₀ + ρ'·t₁` (after the last layer: the leaf claim).
+    fn tree_next(&mut self, rho: F);
+}
+
 use verifier::Digest;
 
 use keccak256::STATE_LANES;
