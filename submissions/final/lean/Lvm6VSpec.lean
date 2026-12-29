@@ -1,92 +1,157 @@
--- New for lvm6 (WP-V1, part 1): the specified verifier of FORMAT6 §1–§6 as a compiled scheme
--- (`Lvm.FS.Scheme`, season 1's FS compiler): the header and statement check, the seed, and the
--- program that walks the schedule (reads, draws with their proof of work and positions, caps,
--- openings) and hands its transcript to a decision.
-import Lvm6VSched
+import RecursionFast.Contract.Relation
 import LvmCompileCodec
 import LvmVCore
 import LvmDriver
 
-/-!
-# The specified `V_S`: FORMAT6 as a compiled scheme
-
-**The walk** (`Prims.walk`). The schedule is read through seven primitives (`Prims`): `skip`, `seq`,
-`rd w` (one read of `w` bytes, absorbed), `draw chk upd` (one draw; reject unless `chk N`, then update the
-positions with `upd ps N`, where `N` is the 192-bit number of the answer's lanes 0–2), `cap ht w`
-(a cap, absorbed), `reset` (forget the positions) and `opn i` (open commitment `i` at the positions).
-`Prims.item` expands one `Item`: `E k` is `k` reads of 16 bytes, `K k` is `k` reads of 8, `G g` is an 8-byte
-read (the nonce)
-and a draw with `pw g` (`N < 2^(192−g)`: lane 2 `< 2^(64−g)`, FORMAT6 §4), `D k` is `k` plain draws, `B` one plain draw (its value goes to the transcript; no decision reads it),
-`pos i g` is a reset, the nonce and `draws` draws whose `N mod 2^128` gives `⌊128/ht⌋` positions each
-(`posList`, FORMAT6 §5), the first with `pw g`. The same expansion serves the specification (`PS`,
-programs of the verifier language) and the executable driver (`Lvm6VDrive`), so they agree by
-construction on the order of items.
-
-**The specification** `PS`: a read is `read` (the scheme's width of the `n`-th read is `rwOf sched n`, as
-season 1's `rw`: an `E` scalar is one 16-byte read, `decE` puts `c₀, c₁` in limbs 0–1, the phase programs'
-`e2Read`), a draw is `sample` (the compiled verifier asks `st ‖ buf`), a cap is `commit`, an opening is
-`query`. The transcript (`Val`: reads, challenges, cap shapes, openings with their index and positions,
-newest first) goes to a decision `dec x tr` at the end, `x` the header bytes.
-
-**The scheme** `scheme6V sh vk dec`: the statement is the header `HDR` (`hdrLen = 136 + 16 v` bytes,
-FORMAT6 v2.2 §2); `ok c x` checks the magic, `b ∈ {0, 1}`, `n = N★`, `b = 0 ⟹ c' = 0`, `HDR.vk = vk` and the
-statement (`c = leafStmt h n` or `nodeStmt c' (leafStmt h n)`); the seed is `a₀ ‖ HDR` (v2.5, `enc = id`); `q₀ =
-"lvm6/1\0"`; caps and occupied words by height and width (`capOfL`, `occL`); read widths `rwOf sched`.
--/
-
-set_option autoImplicit false
-
+-- Lvm6VSched.lean
+section
 namespace Lvm6.V
+structure Lev where
+  ht:Nat
+  lv:Nat
+  wd:Nat
+  oc:Nat
+  t:Nat
+deriving Inhabited,DecidableEq,Repr
+namespace Lev
+def per (l:Lev):Nat:=128 / l.ht
+def draws (l:Lev):Nat:=max 1 ((l.t + l.per - 1) / l.per)
+def path (l:Lev):Nat:=l.ht - l.lv
+def lb (l:Lev):Nat:=8 * min l.oc l.wd
+def cnts (l:Lev):List Nat:=(List.range l.draws).map fun j => min l.per (l.t - j * l.per)
+end Lev
+inductive Item
+  | E (k:Nat)
+  | K (k:Nat)
+  | cap (i:Nat)
+  | G (g:Nat)
+  | D (k:Nat)
+  | B
+  | pos (i g:Nat)
+  | «open» (i:Nat)
+deriving Inhabited,DecidableEq,Repr
+def rep (m:Nat) (xs:List Item):List Item:=(List.replicate m xs).flatten
+def R (n g:Nat):List Item:=[.E n,.G g]
+def s61:List Item:=[.cap 0,.B,.G 18,.D 24,.E 1]
+def layer (eq:Nat):List Item:=[.E 47,.G 6] ++ rep eq (R 2 2) ++ rep 11 (R 3 2) ++ [.E 3,.G 2]
+def s62:List Item :=
+  [.K 4,.G 5,.D 17,.E 8,.G 1,.E 21,.G 3,.D 5,.E 1] ++ rep 12 (layer 16) ++
+    rep 6 (R 2 2) ++ [.E 1] ++ rep 11 (R 2 2) ++ [.E 64]
+def s63core:List Item :=
+  [.G 3,.D 5,.E 1] ++ rep 12 (layer 10) ++ rep 6 (R 2 2) ++ [.E 1] ++ rep 10 (R 2 2) ++ [.E 64]
+def s65:List Item:=[.B,.G 17,.D 32]
+def foldR:List Item:=[.E 4,.G 10,.D 1]
+def lvlG (i fold nu gOod gq:Nat):List Item :=
+  rep fold foldR ++ [.E fold,.cap (i + 1),.B,.G gOod,.D (nu - 1),.E 1,.pos i gq,.D 1,.open i]
+def lvl (i fold nu gq:Nat):List Item:=lvlG i fold nu 18 gq
+def s66:List Item :=
+  lvl 0 6 19 19 ++ lvl 1 4 15 17 ++ lvl 2 4 11 18 ++ lvl 3 4 7 17 ++
+    rep 4 foldR ++ [.E 12,.pos 4 13,.open 4] ++ rep 3 (R 2 2)
+def levOf (L:List Lev) (ht w:Nat):Option Lev:=L.find? fun l => l.ht == ht && l.wd == w
+def capOfL (L:List Lev) (ht w:Nat):Nat:=((levOf L ht w).map Lev.lv).getD 0
+def occL (L:List Lev) (ht w:Nat):Nat:=((levOf L ht w).map Lev.oc).getD w
+def widthsI:Item→List Nat
+  | .E k => (List.replicate k [16]).flatten
+  | .K k => (List.replicate k [8]).flatten
+  | .G _ => [8]
+  | .pos _ _ => [8]
+  | _ => []
+def widths:List Item→List Nat
+  | [] => []
+  | it :: r => widthsI it ++ widths r
+def rwOf (s:List Item) (n:Nat):Nat:=(widths s).getD n 8
+theorem mem_widths {s:List Item} {x:Nat} (h:x∈widths s):x=8∨x=16:=by
+  induction s with
+  | nil => simp [widths] at h
+  | cons it r ih =>
+    simp only [widths,List.mem_append] at h
+    rcases h with h | h
+    · cases it <;> simp [widthsI] at h <;> omega
+    · exact ih h
+theorem rwOf_pos (s:List Item) (n:Nat):0 < rwOf s n:=by
+  unfold rwOf
+  rw [List.getD_eq_getElem?_getD]
+  cases h:(widths s)[n]? with
+  | none => simp
+  | some x =>
+    have:=mem_widths (List.mem_of_getElem? h)
+    simp only [Option.getD_some]
+    omega
+def levsOK (L:List Lev):Bool:=L.all fun l => levOf L l.ht l.wd == some l
+section Counts
+variable (L:List Lev)
+def bytesI:Item→Nat
+  | .E k => 16 * k
+  | .K k => 8 * k
+  | .cap i => 32 * 2 ^ (L.getD i default).lv
+  | .G _ => 8
+  | .D _ => 0
+  | .B => 0
+  | .pos _ _ => 8
+  | .open i => (L.getD i default).t * ((L.getD i default).lb + 32 * (L.getD i default).path)
+def queriesI:Item→Nat
+  | .E _ => 0
+  | .K _ => 0
+  | .cap _ => 0
+  | .G _ => 1
+  | .D k => k
+  | .B => 1
+  | .pos i _ => (L.getD i default).draws
+  | .open i => (L.getD i default).t * (1 + (L.getD i default).path)
+def noncesI:Item→Nat
+  | .G _ => 1
+  | .pos _ _ => 1
+  | _ => 0
+def bytesOf (s:List Item):Nat:=(s.map (bytesI L)).sum
+def queriesOf (s:List Item):Nat:=(s.map (queriesI L)).sum
+def noncesOf (s:List Item):Nat:=(s.map noncesI).sum
+def fsLensAux:List Item→Nat→List Nat
+  | [],_ => []
+  | .E k :: r,b => fsLensAux r (b + 16 * k)
+  | .K k :: r,b => fsLensAux r (b + 8 * k)
+  | .cap i :: r,b => fsLensAux r (b + 32 * 2 ^ (L.getD i default).lv)
+  | .G _ :: r,b => (32 + b + 8) :: fsLensAux r 0
+  | .D 0 :: r,b => fsLensAux r b
+  | .D (k + 1) :: r,b => (32 + b) :: List.replicate k 32 ++ fsLensAux r 0
+  | .B :: r,b => (32 + b) :: fsLensAux r 0
+  | .pos i _ :: r,b => (32 + b + 8) :: List.replicate ((L.getD i default).draws - 1) 32 ++ fsLensAux r 0
+  | .open _ :: r,b => fsLensAux r b
+def fsLens (s:List Item):List Nat:=fsLensAux L s 0
+def fsLenOK (s:List Item):Bool :=
+  (fsLens L s).all (fun n => n != 64 && L.all (fun l => n != l.lb) && decide (n≤RecursionFast.queryCap)) &&
+    L.all fun l => l.lb != 64
+end Counts
+end Lvm6.V
+end
 
+-- Lvm6VSpec.lean
+section
+set_option autoImplicit false
+namespace Lvm6.V
 open RecursionFast LeanVM.Parameters Lvm.FS
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
-/-! ## Draws: proof of work and positions -/
-
-/-- The proof of work of `g` bits on the 192-bit number `N` of an answer's lanes 0–2: lane 2 has its top
-`g` bits zero. -/
-def pw (g N : Nat) : Bool := decide (N < 2 ^ (192 - g))
-
-/-- `cnt` positions of `ht` bits from `N`, low bits first (FORMAT6 §5). -/
-def posList (ht cnt N : Nat) : List Nat := (List.range cnt).map fun j => (N >>> (j * ht)) % 2 ^ ht
-
-/-- Accept every answer. -/
-def tt : Nat → Bool := fun _ => true
-
-/-- Keep the positions. -/
-def keepPs : List Nat → Nat → List Nat := fun ps _ => ps
-
-/-- Append `cnt` positions of `ht` bits from lanes 0–1 of the answer. -/
-def addPs (ht cnt : Nat) : List Nat → Nat → List Nat := fun ps N => ps ++ posList ht cnt (N % 2 ^ 128)
-
-/-! ## The schedule through seven primitives -/
-
-/-- The primitives a schedule is read through. -/
-structure Prims (σ : Type) where
-  skip : σ
-  seq : σ → σ → σ
-  rd : Nat → σ
-  draw : (Nat → Bool) → (List Nat → Nat → List Nat) → σ
-  cap : Nat → Nat → σ
-  reset : σ
-  opn : Nat → σ
-
+def pw (g N:Nat):Bool:=decide (N < 2 ^ (192 - g))
+def posList (ht cnt N:Nat):List Nat:=(List.range cnt).map fun j => (N >>> (j * ht)) % 2 ^ ht
+def tt:Nat→Bool:=fun _ => true
+def keepPs:List Nat→Nat→List Nat:=fun ps _ => ps
+def addPs (ht cnt:Nat):List Nat→Nat→List Nat:=fun ps N => ps ++ posList ht cnt (N % 2 ^ 128)
+structure Prims (σ:Type) where
+  skip:σ
+  seq:σ→σ→σ
+  rd:Nat→σ
+  draw:(Nat→Bool)→(List Nat→Nat→List Nat)→σ
+  cap:Nat→Nat→σ
+  reset:σ
+  opn:Nat→σ
 namespace Prims
-
-variable {σ : Type} (P : Prims σ) (L : List Lev)
-
-/-- `m` times `f`. -/
-def rep (f : σ) : Nat → σ
+variable {σ:Type} (P:Prims σ) (L:List Lev)
+def rep (f:σ):Nat→σ
   | 0 => P.skip
   | m + 1 => P.seq f (rep f m)
-
-/-- The further draws of a level's positions. -/
-def posRest (ht : Nat) : List Nat → σ
+def posRest (ht:Nat):List Nat→σ
   | [] => P.skip
   | c :: cs => P.seq (P.draw tt (addPs ht c)) (posRest ht cs)
-
-/-- **One item.** -/
-def item : Item → σ
+def item:Item→σ
   | .E k => P.rep (P.rd 16) k
   | .K k => P.rep (P.rd 8) k
   | .cap i => P.cap (L.getD i default).ht (L.getD i default).wd
@@ -97,120 +162,69 @@ def item : Item → σ
     P.seq P.reset (P.seq (P.rd 8) (P.seq (P.draw (pw g) (addPs (L.getD i default).ht ((L.getD i default).cnts.headD 0)))
       (P.posRest (L.getD i default).ht (L.getD i default).cnts.tail)))
   | .open i => P.opn i
-
-/-- **A schedule.** -/
-def walk : List Item → σ
+def walk:List Item→σ
   | [] => P.skip
   | it :: r => P.seq (P.item L it) (walk r)
-
 end Prims
-
-/-! ## The specification: programs of the verifier language -/
-
-/-- A value of the transcript. -/
 inductive Val
-  /-- One read (`decE` of its bytes: limbs 0–1 of a 16-byte scalar, limb 0 of an 8-byte word). -/
-  | e (x : E)
-  /-- One draw (`chalOf`: lanes 0–2 of the answer). -/
-  | c (x : E)
-  /-- A cap read for a commitment of `2^ht` rows of `w` words. -/
-  | cap (ht w : Nat)
-  /-- The rows of one opening of commitment `i` at the positions `ps`, in their order. -/
-  | rows (i : Nat) (ps : List Nat) (r : List (List K))
-
-/-- A continuation: positions and transcript (newest first) to a program. -/
-abbrev Kt : Type := List Nat → List Val → VerifierProgram Bool
-
-/-- A step of the specification. -/
-abbrev St : Type := List Nat → List Val → Kt → VerifierProgram Bool
-
-/-- **The specification's primitives.** -/
-def PS : Prims St where
-  skip := fun ps acc k => k ps acc
-  seq := fun f g ps acc k => f ps acc fun ps' acc' => g ps' acc' k
-  rd := fun _ ps acc k => .read fun x => k ps (.e x :: acc)
-  draw := fun chk upd ps acc k => .sample fun c =>
+  | e (x:E)
+  | c (x:E)
+  | cap (ht w:Nat)
+  | rows (i:Nat) (ps:List Nat) (r:List (List K))
+abbrev Kt:Type:=List Nat→List Val→VerifierProgram Bool
+abbrev St:Type:=List Nat→List Val→Kt→VerifierProgram Bool
+def PS:Prims St where
+  skip:=fun ps acc k => k ps acc
+  seq:=fun f g ps acc k => f ps acc fun ps' acc' => g ps' acc' k
+  rd:=fun _ ps acc k => .read fun x => k ps (.e x :: acc)
+  draw:=fun chk upd ps acc k => .sample fun c =>
     if chk (LeanVM.Protocol.Verifier.eToNat c) then k (upd ps (LeanVM.Protocol.Verifier.eToNat c)) (.c c :: acc)
     else .fail
-  cap := fun ht w ps acc k => .commit ht w (k ps (.cap ht w :: acc))
-  reset := fun _ acc k => k [] acc
-  opn := fun i ps acc k => .query i ps fun rows => k ps (.rows i ps rows :: acc)
-
-/-! ## The header (FORMAT6 §2) -/
-
-/-- The shape `V_S` is generic in. -/
+  cap:=fun ht w ps acc k => .commit ht w (k ps (.cap ht w :: acc))
+  reset:=fun _ acc k => k [] acc
+  opn:=fun i ps acc k => .query i ps fun rows => k ps (.rows i ps rows :: acc)
 structure VShape where
-  /-- The one leaf size `V_S` accepts. -/
-  nStar : Nat
-  /-- `v`: the accumulator point's coordinates. -/
-  phiVars : Nat
-  /-- The opened levels. -/
-  levs : List Lev
-  /-- The schedule of `BODY`. -/
-  sched : List Item
-
-/-- Bytes of the header (v2.2: `vk` at byte 88). -/
-def hdrLen (sh : VShape) : Nat := 136 + 16 * sh.phiVars
-
-/-- The magic `"Slvm6"`, 0, 0, version 1. -/
-def magic6 : List UInt8 := [0x53, 0x6C, 0x76, 0x6D, 0x36, 0x00, 0x00, 0x01]
-
-/-- The first query `"lvm6/1"`, 0. -/
-def q06 : List UInt8 := [0x6C, 0x76, 0x6D, 0x36, 0x2F, 0x31, 0x00]
-
-theorem q06_length : q06.length = 7 := rfl
-
-/-- The statement a header proves: `leafStmt h n` (`b = 0`) or `nodeStmt c' (leafStmt h n)`, with the
-hashes given. -/
-def stmtWith (leafS : Digest → Nat → Digest) (nodeS : Digest → Digest → Digest) (x : ByteArray) : Digest :=
-  if Lvm.u64At x 8 = 0 then leafS (Lvm.digestAt x 24) (Lvm.u64At x 16)
+  nStar:Nat
+  phiVars:Nat
+  levs:List Lev
+  sched:List Item
+def hdrLen (sh:VShape):Nat:=136 + 16 * sh.phiVars
+def magic6:List UInt8:=[0x53,0x6C,0x76,0x6D,0x36,0x00,0x00,0x01]
+def q06:List UInt8:=[0x6C,0x76,0x6D,0x36,0x2F,0x31,0x00]
+theorem q06_length:q06.length=7:=rfl
+def stmtWith (leafS:Digest→Nat→Digest) (nodeS:Digest→Digest→Digest) (x:ByteArray):Digest :=
+  if Lvm.u64At x 8=0 then leafS (Lvm.digestAt x 24) (Lvm.u64At x 16)
   else nodeS (Lvm.digestAt x 56) (leafS (Lvm.digestAt x 24) (Lvm.u64At x 16))
-
-/-- **The header check** (FORMAT6 v2.2 §2): the magic, `b ∈ {0, 1}`, `n = N★`, `b = 0 ⟹ c' = 0^32`, the key
-`vk` at byte 88, and the statement, with the hashes given. -/
-def hdrOkWith (leafS : Digest → Nat → Digest) (nodeS : Digest → Digest → Digest) (nStar : Nat) (vk c : Digest)
-    (x : ByteArray) : Bool :=
-  (List.range 8).all (fun i => x.get! i == magic6.getD i 0) && decide (Lvm.digestAt x 88 = vk) &&
+def hdrOkWith (leafS:Digest→Nat→Digest) (nodeS:Digest→Digest→Digest) (nStar:Nat) (vk c:Digest)
+    (x:ByteArray):Bool :=
+  (List.range 8).all (fun i => x.get! i == magic6.getD i 0) && decide (Lvm.digestAt x 88=vk) &&
     (Lvm.u64At x 8 == 0 || Lvm.u64At x 8 == 1) && Lvm.u64At x 16 == nStar &&
-    (Lvm.u64At x 8 != 0 || decide (Lvm.digestAt x 56 = Lvm.zeroDigest)) &&
-    decide (c = stmtWith leafS nodeS x)
-
-/-- The statement of header bytes (the contract's hashes). -/
-def stmtOf (x : List UInt8) : Digest := stmtWith leafStmt nodeStmt ⟨x.toArray⟩
-
-/-- The seed's bytes after `a₀` (v2.5): `HDR` itself (`c` is bound by the executable check `c = stmtOf HDR`). -/
-def enc6 (x : List UInt8) : List UInt8 := x
-
-theorem enc6_injective : Function.Injective enc6 := fun _ _ h => h
-
-/-- The header and the body of a proof. -/
-def hdr6 (sh : VShape) (π : Proof) : Option (List UInt8 × List UInt8) :=
-  if hdrLen sh ≤ π.size then some (π.data.toList.take (hdrLen sh), π.data.toList.drop (hdrLen sh)) else none
-
-/-! ## The scheme -/
-
-/-- **The specified scheme** of `V_S` for the decision `dec` (header bytes, transcript newest first). -/
-def scheme6V (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) : Scheme where
-  Stmt := List UInt8
-  P := fun x => PS.walk sh.levs sh.sched [] [] fun _ acc => .ret (dec x acc)
-  enc := enc6
-  enc_inj := enc6_injective
-  hdr := hdr6 sh
-  ok := fun c x => hdrOkWith leafStmt nodeStmt sh.nStar vk c ⟨x.toArray⟩
-  capOf := capOfL sh.levs
-  q0 := q06
-  q0_short := by decide
-  decE := eOfBytes
-  decK := kOfBytes
-  chal := chalOf
-  chal_sum := chalOf_sum
-  occ := occL sh.levs
-  rw := rwOf sh.sched
-  rw_pos := rwOf_pos sh.sched
-
-/-- H3: the specified scheme runs every statement at its own widths (`rwX` is the default). -/
-theorem scheme6V_atS (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (x : List UInt8) :
-    (scheme6V sh vk dec).atS x = scheme6V sh vk dec :=
+    (Lvm.u64At x 8 != 0 || decide (Lvm.digestAt x 56=Lvm.zeroDigest)) &&
+    decide (c=stmtWith leafS nodeS x)
+def stmtOf (x:List UInt8):Digest:=stmtWith leafStmt nodeStmt ⟨x.toArray⟩
+def enc6 (x:List UInt8):List UInt8:=x
+theorem enc6_injective:Function.Injective enc6:=fun _ _ h => h
+def hdr6 (sh:VShape) (π:Proof):Option (List UInt8 × List UInt8) :=
+  if hdrLen sh≤π.size then some (π.data.toList.take (hdrLen sh),π.data.toList.drop (hdrLen sh)) else none
+def scheme6V (sh:VShape) (vk:Digest) (dec:List UInt8→List Val→Bool):Scheme where
+  Stmt:=List UInt8
+  P:=fun x => PS.walk sh.levs sh.sched [] [] fun _ acc => .ret (dec x acc)
+  enc:=enc6
+  enc_inj:=enc6_injective
+  hdr:=hdr6 sh
+  ok:=fun c x => hdrOkWith leafStmt nodeStmt sh.nStar vk c ⟨x.toArray⟩
+  capOf:=capOfL sh.levs
+  q0:=q06
+  q0_short:=by decide
+  decE:=eOfBytes
+  decK:=kOfBytes
+  chal:=chalOf
+  chal_sum:=chalOf_sum
+  occ:=occL sh.levs
+  rw:=rwOf sh.sched
+  rw_pos:=rwOf_pos sh.sched
+theorem scheme6V_atS (sh:VShape) (vk:Digest) (dec:List UInt8→List Val→Bool) (x:List UInt8) :
+    (scheme6V sh vk dec).atS x=scheme6V sh vk dec :=
   Scheme.atS_eq _ rfl x
-
 end Lvm6.V
+end
