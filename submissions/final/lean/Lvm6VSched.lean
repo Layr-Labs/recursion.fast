@@ -81,45 +81,6 @@ deriving Inhabited, DecidableEq, Repr
 /-- `m` copies of `xs`. -/
 def rep (m : Nat) (xs : List Item) : List Item := (List.replicate m xs).flatten
 
-/-- A sumcheck round `R(n, g)`: `n` scalars, then a ground group. -/
-def R (n g : Nat) : List Item := [.E n, .G g]
-
-/-- §6.1: the cap of level 0, a bind, the OOD point `z₀ ∈ E^25`, its value `y₀`. -/
-def s61 : List Item := [.cap 0, .B, .G 18, .D 24, .E 1]
-
-/-- One layer of a Keccak reduction (§6.2 row 8): the product, `s`, `eq` eq-mode rounds, eleven plain
-rounds, `t₀ t₁ t₂`, `β`. -/
-def layer (eq : Nat) : List Item := [.E 47, .G 6] ++ rep eq (R 2 2) ++ rep 11 (R 3 2) ++ [.E 3, .G 2]
-
-/-- §6.2: the tree batch (BLUEPRINT §2.3 v3; frozen subject to TOY2). -/
-def s62 : List Item :=
-  [.K 4, .G 5, .D 17, .E 8, .G 1, .E 21, .G 3, .D 5, .E 1] ++ rep 12 (layer 16) ++
-    rep 6 (R 2 2) ++ [.E 1] ++ rep 11 (R 2 2) ++ [.E 64]
-
-/-- §6.3: the core of the sponge batch's reduction (rows 6–10 at `κ_s = 13`). -/
-def s63core : List Item :=
-  [.G 3, .D 5, .E 1] ++ rep 12 (layer 10) ++ rep 6 (R 2 2) ++ [.E 1] ++ rep 10 (R 2 2) ++ [.E 64]
-
-/-- §6.5: a bind, then the ring-switching group (`G(17)`, `D(32)`). -/
-def s65 : List Item := [.B, .G 17, .D 32]
-
-/-- A fold round of the opening: `v_G, v_F, t₀, t₁`, `α` (ground, 10 bits), `β`. -/
-def foldR : List Item := [.E 4, .G 10, .D 1]
-
-/-- §6.6, level `i < 4` (v2.2): `fold` rounds, the high part, the next cap, a bind, `z_{i+1} ∈ E^ν` (`g_ood`
-of level `i+1`), `y_{i+1}`, the positions (`g_q` of level `i`), `λ_{i+1}`, the openings of level `i`. -/
-def lvlG (i fold nu gOod gq : Nat) : List Item :=
-  rep fold foldR ++ [.E fold, .cap (i + 1), .B, .G gOod, .D (nu - 1), .E 1, .pos i gq, .D 1, .open i]
-
-/-- `lvlG` with `P18`'s OOD grind (18 at every level). -/
-def lvl (i fold nu gq : Nat) : List Item := lvlG i fold nu 18 gq
-
-/-- §6.6: levels 0–3, then level 4 (four fold rounds, the final polynomial, positions, openings, three
-tail rounds). -/
-def s66 : List Item :=
-  lvl 0 6 19 19 ++ lvl 1 4 15 17 ++ lvl 2 4 11 18 ++ lvl 3 4 7 17 ++
-    rep 4 foldR ++ [.E 12, .pos 4 13, .open 4] ++ rep 3 (R 2 2)
-
 /-! ## Commitment shapes: the cap level and the occupied words of a `(height, width)` -/
 
 /-- The level with this height and width. -/
@@ -168,24 +129,10 @@ theorem rwOf_pos (s : List Item) (n : Nat) : 0 < rwOf s n := by
     simp only [Option.getD_some]
     omega
 
-/-- Every level is found by its height and width. -/
-def levsOK (L : List Lev) : Bool := L.all fun l => levOf L l.ht l.wd == some l
-
 /-! ## Counts -/
 
 section Counts
 variable (L : List Lev)
-
-/-- Bytes of `BODY` an item takes. -/
-def bytesI : Item → Nat
-  | .E k => 16 * k
-  | .K k => 8 * k
-  | .cap i => 32 * 2 ^ (L.getD i default).lv
-  | .G _ => 8
-  | .D _ => 0
-  | .B => 0
-  | .pos _ _ => 8
-  | .open i => (L.getD i default).t * ((L.getD i default).lb + 32 * (L.getD i default).path)
 
 /-- Oracle queries an item asks. -/
 def queriesI : Item → Nat
@@ -198,43 +145,8 @@ def queriesI : Item → Nat
   | .pos i _ => (L.getD i default).draws
   | .open i => (L.getD i default).t * (1 + (L.getD i default).path)
 
-/-- Nonces an item reads. -/
-def noncesI : Item → Nat
-  | .G _ => 1
-  | .pos _ _ => 1
-  | _ => 0
-
-/-- Bytes of a schedule. -/
-def bytesOf (s : List Item) : Nat := (s.map (bytesI L)).sum
 /-- Queries of a schedule. -/
 def queriesOf (s : List Item) : Nat := (s.map (queriesI L)).sum
-/-- Nonces of a schedule. -/
-def noncesOf (s : List Item) : Nat := (s.map noncesI).sum
-
-/-- The lengths of the chain queries of a schedule, the buffer holding `b` bytes at the start. -/
-def fsLensAux : List Item → Nat → List Nat
-  | [], _ => []
-  | .E k :: r, b => fsLensAux r (b + 16 * k)
-  | .K k :: r, b => fsLensAux r (b + 8 * k)
-  | .cap i :: r, b => fsLensAux r (b + 32 * 2 ^ (L.getD i default).lv)
-  | .G _ :: r, b => (32 + b + 8) :: fsLensAux r 0
-  | .D 0 :: r, b => fsLensAux r b
-  | .D (k + 1) :: r, b => (32 + b) :: List.replicate k 32 ++ fsLensAux r 0
-  | .B :: r, b => (32 + b) :: fsLensAux r 0
-  | .pos i _ :: r, b => (32 + b + 8) :: List.replicate ((L.getD i default).draws - 1) 32 ++ fsLensAux r 0
-  | .open _ :: r, b => fsLensAux r b
-
-/-- The chain-query lengths of a schedule. -/
-def fsLens (s : List Item) : List Nat := fsLensAux L s 0
-
-/-- **The length rule** (FORMAT6 §3): no chain query has a node's (64) or a leaf's length, no leaf has a
-node's length, and every chain query fits `queryCap`. -/
-def fsLenOK (s : List Item) : Bool :=
-  (fsLens L s).all (fun n => n != 64 && L.all (fun l => n != l.lb) && decide (n ≤ RecursionFast.queryCap)) &&
-    L.all fun l => l.lb != 64
-
 end Counts
-
-/-! ## FORMAT6's table (§6, §7), checked -/
 
 end Lvm6.V
