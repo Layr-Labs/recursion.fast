@@ -1,7 +1,10 @@
 -- New for lvm6 (WP CD). The child's wiring sumcheck in the node circuit (`wire6`, CD-2): `γ`, the
 -- 21 plain rounds (CB's `sc2`), the matrix and region values, and `virt(r_y)` from the child's
 -- `PUB` cells (one region of `2^10` words, an `eq` table over 10 coordinates) and the `1` words.
-import Lvm6QDRelay
+import Lvm6QDTy
+import Lvm6TySpecP
+import LvmE2VKS
+import LvmE2VWireAlg
 
 /-!
 # The wiring (generator and HAR)
@@ -24,6 +27,75 @@ open Lvm6 (Item rep rnd)
 open Lvm6.QK
 open Lvm6.Ty (TInst6 wireProgE virtE wBatchE wGE regSumW regSumT gGamma gWire)
 open Lvm6.Mb (kG)
+
+/-! ## Region helpers and selector gadget -/
+
+theorem regSumW_filter {α : Type} [AddCommMonoid α] (Ti : TInst6) (S : YSrc → Bool) (f : ℕ → α) :
+    regSumW Ti S f = ((Ti.lay.yregs.filter fun r ↦ S r.src).map fun reg ↦
+      ((List.range (2 ^ reg.log)).map fun i ↦ f (reg.base + i)).sum).sum := by
+  unfold regSumW
+  induction Ti.lay.yregs with
+  | nil => rfl
+  | cons r l ih =>
+    by_cases h : S r.src = true
+    · simp [List.filter_cons, h, ih]
+    · simp [List.filter_cons, h, ih]
+
+theorem yregsSorted_aligned : ∀ (l : List YReg), yregsSorted l = true → ∀ r ∈ l, r.base % 2 ^ r.log = 0
+  | [], _, r, hr => by simp at hr
+  | [x], h, r, hr => by
+    simp only [yregsSorted, decide_eq_true_eq] at h
+    simp only [List.mem_singleton] at hr
+    exact hr ▸ h.1
+  | x :: y :: l, h, r, hr => by
+    simp only [yregsSorted, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases List.mem_cons.mp hr with rfl | hr
+    · exact h.1.1
+    · exact yregsSorted_aligned (y :: l) h.2 r hr
+
+theorem ok_aligned {Ti : TInst6} (hok : Ti.Ok) : ∀ r ∈ Ti.lay.yregs, r.base % 2 ^ r.log = 0 := by
+  have h := hok.1
+  simp only [Lay.Ok, Lay.okB, Bool.and_eq_true] at h
+  exact yregsSorted_aligned _ (by tauto)
+
+theorem find?_of_filter {α : Type} (p : α → Bool) : ∀ (l : List α) (x : α) (t : List α),
+    l.filter p = x :: t → l.find? p = some x
+  | [], _, _, h => by simp at h
+  | y :: l, x, t, h => by
+    by_cases hy : p y = true
+    · simp only [List.filter_cons, hy, if_true, List.cons.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      simp [List.find?_cons, hy]
+    · simp only [List.filter_cons, hy] at h
+      simp only [List.find?_cons, hy]
+      exact find?_of_filter p l x t (by simpa using h)
+
+/-- The base of the (first) `S_flat` region. -/
+def sflatBase (Ti : TInst6) : ℕ := ((Ti.lay.yregs.find? fun r ↦ r.src == .sflat).map (·.base)).getD 0
+
+/-- `eq(pt, w)` for a constant `w`: per coordinate `r` or `1 + r`. -/
+def g2Sel (z o : C2) : List C2 → ℕ → BM C2
+  | [], _ => pure o
+  | r :: rs, w => g2Sel z o rs (w / 2) >>= fun acc ↦
+      if w % 2 = 1 then g2Mul acc r z else g2One r >>= fun r1 ↦ g2Mul acc r1 z
+
+theorem hs_g2Sel {c : Ctx} {M : Mem} {z o : C2} (hz : z.val M = 0) (ho : o.val M = 1) :
+    ∀ (rs : List C2) (w : ℕ), Hs c M (g2Sel z o rs w) (fun s ↦ ev2 M s = E2V.eqAtF (rs.map (ev2 M)) w)
+  | [], w => hs_pure (by simp [ev2, ho])
+  | r :: rs, w => by
+    refine hs_bind (hs_g2Sel hz ho rs (w / 2)) fun acc hacc ↦ ?_
+    by_cases hw : w % 2 = 1
+    · simp only [hw, if_true]
+      exact hs_mono (hs_g2Mul _ _ _) fun s hs ↦ by
+        rw [ev2_mul hs, hacc, ev2_of_zero hz, List.map_cons, E2V.eqAtF]; simp [hw, mul_comm]
+    · simp only [hw, if_false]
+      exact hs_bind (hs_g2One r) fun r1 hr1 ↦ hs_mono (hs_g2Mul _ _ _) fun s hs ↦ by
+        rw [ev2_mul hs, hacc, ev2_of_zero hz, List.map_cons, E2V.eqAtF]
+        simp only [hw, if_false, add_zero]
+        rw [mul_comm]; congr 1; simp [ev2, hr1]
+
+theorem hs_and {c : Ctx} {M : Mem} {α : Type} {m : BM α} {P Q : α → Prop} (h1 : Hs c M m P)
+    (h2 : Hs c M m Q) : Hs c M m fun o ↦ P o ∧ Q o := fun p hp ↦ ⟨h1 p hp, h2 p hp⟩
 
 /-! ## `toE2` as a ring map -/
 

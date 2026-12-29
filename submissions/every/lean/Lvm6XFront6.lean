@@ -2,6 +2,8 @@
 -- `parseIR ; frontIR6` on the tape of an `S` proof whose replay `Ex` returns `(x, h)`, the heap holds W1's committed
 -- rows of `commits h` at `wB6 i` and the history's challenges at the chain's answer cells. New.
 import Lvm6XFront6P18
+import ProjectedReadScheme
+import ProjectedReadNoOut
 import Lvm6Len
 import Lvm6XDescFold
 
@@ -47,6 +49,10 @@ theorem kOfBytes_decLE (b : List UInt8) : Lvm.FS.kOfBytes b = decLE (b.take 8) :
   simp only [BitVec.toNat_ofFin, Fin.val_cast, finFunctionFinEquiv_apply]
   rfl
 
+
+
+
+
 /-- **A packed word read as `K`** is the scheme's word of its eight bytes. -/
 theorem wK_packBytes6 (l : List UInt8) {j : ℕ} (hj : j < (packBytes l).length) :
     wK ((packBytes l).getD j 0) = Lvm.FS.kOfBytes (l.drop (8 * j)) := by
@@ -54,23 +60,23 @@ theorem wK_packBytes6 (l : List UInt8) {j : ℕ} (hj : j < (packBytes l).length)
   simp only [packBytes, List.getElem_map, List.getElem_range]
   rfl
 
-theorem xDescend_eq6 (L : Log) : ∀ (n : ℕ) (v : Digest) (q : ℕ), xDescend L n v q = Scheme.descend L n v q
-  | 0, _, _ => rfl
-  | n + 1, v, q => by
-    simp only [xDescend, Scheme.descend, xDescend_eq6 L n]
-    rfl
+open Multiproof.TruncatedMerkle
 
-/-- **The generic reading is the scheme's word** (season 1's `readRowG_eq_wordOf`, `LvmMPXExtEq`, ported). -/
-theorem readRowG_wordOf6 (S : Scheme) (hK : S.decK = Lvm.FS.kOfBytes) {ht lv z occ : ℕ}
+theorem projectedRow_wordOf6 (S : Scheme) (hK : S.decK = Lvm.FS.kOfBytes) {ht lv z occ : ℕ}
     (hO : S.occ ht (z + occ) = occ) (L : Log) (cap : List Digest) (p : ℕ) :
-    readRowG ht lv z occ L cap p = S.wordOf L ⟨ht, z + occ, lv, cap⟩ p := by
-  have hl : xLeafBytesG ht lv L cap p = Scheme.leafBytes L ⟨ht, z + occ, lv, cap⟩ p := by
-    simp only [xLeafBytesG, Scheme.leafBytes, xDescend_eq6]
-    rfl
-  rw [readRowG, Scheme.wordOf, Scheme.padRow, hl, hK]
+    projectedRow ht lv z occ L cap p = S.wordOf L ⟨ht, z + occ, lv, cap⟩ p := by
+  have hl : projectedRead (ht-lv) L cap (p % 2 ^ ht) = Scheme.leafBytes L ⟨ht, z + occ, lv, cap⟩ p := by
+    simp only [projectedRead, Scheme.leafBytes, followPath_root, readFind]
+    by_cases hz : ht-lv = 0
+    · simp [hz,readFind,xFindA,Scheme.findA,xQb,Lvm.FS.qb,Option.map_bind]
+    · have hp : 0 < ht-lv := Nat.pos_of_ne_zero hz
+      simp [hz,hp,readFind,Scheme.findProjected,xQb,Lvm.FS.qb,Option.map_bind]
+  rw [projectedRow, Scheme.wordOf, Scheme.padRow, hl, hK]
   show _ = padRowOf Lvm.FS.kOfBytes (z + occ) (S.occ ht (z + occ)) _
   rw [hO, padRowOf, Nat.min_eq_left (Nat.le_add_left _ _), Nat.add_sub_cancel]
   simp only [xRowOf, rowOf, kOfBytes_decLE, List.take_take, Nat.min_self]
+
+
 
 /-- **The scheme's cap record** of the `2^lv` digests at π offset `off` is `capOf6`. -/
 theorem digestsOf_capOf6 (π : Proof) (off lv : ℕ) :
@@ -91,7 +97,7 @@ def cap6 (π : Proof) (i : ℕ) : List Digest := capOf6 π (8 * (capW6 i - 5)) (
 
 /-- **The history's record of commitment `i`**: W1's padded row, the leaf's words `rows6` after `zp6 i` zeros. -/
 theorem capEnt6 (prog : Shape → Digest → List UInt8 → VerifierProgram Bool) (vk : Digest) (L : Log)
-    (π : Proof) {i : ℕ} (hi : i < 5) :
+    (π : Proof) {i : ℕ} (hi : i < 3) :
     capEnt (schemeOf prog P17 vk) L π (ht6 i, zp6 i + occ6 i, 8 * (capW6 i - 5)) =
       (ht6 i, zp6 i + occ6 i, fun p => List.replicate (zp6 i) 0 ++ rows6 i L (cap6 π i) p) := by
   obtain ⟨hcO, hoc, -⟩ := levD hi
@@ -105,7 +111,7 @@ theorem capEnt6 (prog : Shape → Digest → List UInt8 → VerifierProgram Bool
   simp only [capEnt, hci]
   congr 2
   funext p
-  rw [← readRowG_wordOf6 _ rfl hoc', rows6, readRowG, readRowG, List.replicate_zero, List.nil_append]
+  rw [← projectedRow_wordOf6 _ rfl hoc', rows6, projectedRow, projectedRow, List.replicate_zero, List.nil_append]
 
 /-! ## The replay `Ex` returns -/
 
@@ -158,13 +164,13 @@ def srcsD : List Src :=
   srcsOp (V.capOfL P17.levs) (V.occL P17.levs) tPD [] (V.widths (sched6 P17)) (hdrLen P17) 1
     (opsOf P17.levs (sched6 P17))
 
-/-- **The replayed history at `P17`**: its challenges are the chain's, its five commitments are W1's padded rows of
+/-- **The replayed history at `P17`**: its challenges are the chain's, its four commitments are W1's padded rows of
 the five caps π carries, and every event is its source's (`srcsD`). -/
 theorem front6_hist {Φ : Phases} (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
     {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) :
     ChainHist P17 π L h ∧
-      commits h = (List.range 5).map (fun i =>
+      commits h = (List.range 3).map (fun i =>
         (ht6 i, zp6 i + occ6 i, fun p => List.replicate (zp6 i) 0 ++ rows6 i L (cap6 π i) p)) ∧
       List.Forall₂ (EvSrc (schemeOf (prog6 Φ) P17 vk) P17 π L) srcsD h := by
   obtain ⟨a₁, hfm, hT⟩ := ex_run hE
@@ -179,7 +185,7 @@ theorem front6_hist {Φ : Phases} (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen 
   rw [hcm, show commits ([] : List Ev) = [] from rfl, List.nil_append]
   have hcaps' : capsOp (schemeOf (prog6 Φ) P17 vk).capOf (schemeOf (prog6 Φ) P17 vk).occ tPD
       (([] : List CapI).map shp) (V.widths (sched6 P17)) (hdrLen P17) (opsOf P17.levs (sched6 P17)) =
-      (List.range 5).map (fun i => (ht6 i, zp6 i + occ6 i, 8 * (capW6 i - 5))) := hcaps
+      (List.range 3).map (fun i => (ht6 i, zp6 i + occ6 i, 8 * (capW6 i - 5))) := hcaps
   rw [hcaps', List.map_map]
   refine List.map_congr_left fun i hi => ?_
   exact capEnt6 (prog6 Φ) vk L π (List.mem_range.1 hi)
@@ -198,7 +204,8 @@ theorem hasOut_storesIR : ∀ (b : ℕ) (ws : List Word), hasOut (storesIR b ws)
   | b, _ :: ws => by simp only [storesIR, hasOut, hasOut_storesIR (b + 1) ws, Bool.or_false]
 
 theorem hasOut_frontIR6 : hasOut frontIR6 = false := by
-  simp only [frontIR6, chain6, chainIR, hasOut, hasOut_storesIR]
+  simp only [frontIR6, chain6, chainIR, hasOut, hasOut_storesIR, readsIR6,
+    read6IR, hasOut_projectedReadIR]
   decide
 
 theorem log_le_input (c : Digest) (π : Proof) (L : Log) : 5 * L.length ≤ (extractorInput c π L).length := by
@@ -212,9 +219,9 @@ section Machine
 variable {c : Digest} {π : Proof} {L : Log}
 
 /-- One level's reads from a state that holds the index: the rows, the frame, the index, `Inv`. -/
-theorem read6_step (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+theorem read6_step (hlabels : (L.map logicalAnswer).Nodup) (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (s : St) (hM : Inv s.M)
-    (hsz : bX6 + L.length + L.length ≤ s.M.size) {i : ℕ} (hi : i < 5) (s₂ : St) (hM₂ : Inv s₂.M)
+    (hsz : bX6 + L.length + L.length ≤ s.M.size) {i : ℕ} (hi : i < 3) (s₂ : St) (hM₂ : Inv s₂.M)
     (hsz₂ : s₂.M.size = s.M.size)
     (hX₂ : ∀ a < L.length, rd s₂.M (bX6 + a) =
       rd (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pL6) s).M (bX6 + a)) :
@@ -230,7 +237,7 @@ theorem read6_step (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   have h5 := (levD hi).2.2
   have hnum : 8 * (capW6 i - 5) + 32 * 2 ^ lv6 i ≤ pz6 ∧ capW6 i + 4 * 2 ^ lv6 i < 2 ^ 62 ∧ regs ≤ wB6 i ∧
       wB6 i + occ6 i * 2 ^ ht6 i ≤ bX6 := by
-    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;>
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl | rfl <;>
       simp only [capW6, lv6, ht6, occ6, wB6, bX6, pz6, regs] <;> norm_num
   obtain ⟨n1, n2, n3, n4⟩ := hnum
   have hcap : ∀ e (he : e < (cap6 π i).length), ∀ m < 4,
@@ -240,16 +247,16 @@ theorem read6_step (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     rw [show capW6 i = 5 + (capW6 i - 5) by omega]
     exact this
   obtain ⟨r1, r2, r3, r4⟩ := read6IR_sem (i := i) (bX := bX6) (pL := pL6) (by simp [regs, bX6])
-    (by simp [bX6]) (by simp [pL6]) c π L (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
+    (by simp [bX6]) (by simp [pL6]) c π L hlabels (by rw [hs]; rfl) hq ht s hM hsz s₂ hM₂ (by rw [hsz₂]; omega) hX₂
     (capOf6_length _ _ _) n2 hcap n3 n4
   exact ⟨r1, r2, fun a ha => (r3 a ha).trans (hX₂ a ha), r4, by rw [size_sem, hsz₂]⟩
 
-/-- **The front's machine facts**: after the parse and the front, `Inv`, no output, the five levels' rows at
+/-- **The front's machine facts**: after the parse and the front, `Inv`, no output, the four levels' rows at
 `wB6 i`, the chain's answers at `ansB + 4p`. -/
-theorem front6_sem (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+theorem front6_sem (hlabels : (L.map logicalAnswer).Nodup) (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) :
     Inv (frontSt6 (extractorInput c π L)).M ∧ (frontSt6 (extractorInput c π L)).o = #[] ∧
-    (∀ i < 5, ∀ p < 2 ^ ht6 i, ∀ t < occ6 i,
+    (∀ i < 3, ∀ p < 2 ^ ht6 i, ∀ t < occ6 i,
       rdK (frontSt6 (extractorInput c π L)).M (wB6 i + occ6 i * p + t) = (rows6 i L (cap6 π i) p).getD t 0) ∧
     (∀ p < nCh6 P17, ∀ a, fmAns (fsQ6 P17 π) zeroDL L p = some a → ∀ m < 4,
       rd (frontSt6 (extractorInput c π L)).M (ansB + 4 * p + m) = (packBytes a.toList).getD m 0) := by
@@ -260,7 +267,7 @@ theorem front6_sem (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
   have hO : (frontSt6 (extractorInput c π L)).o = #[] := by
     rw [frontSt6, sem_o _ _ _ hasOut_frontIR6, parse_o, initSt_o]
   suffices H : Inv (frontSt6 (extractorInput c π L)).M ∧
-      (∀ i < 5, ∀ p < 2 ^ ht6 i, ∀ t < occ6 i,
+      (∀ i < 3, ∀ p < 2 ^ ht6 i, ∀ t < occ6 i,
         rdK (frontSt6 (extractorInput c π L)).M (wB6 i + occ6 i * p + t) = (rows6 i L (cap6 π i) p).getD t 0) ∧
       (∀ p < nCh6 P17, ∀ a, fmAns (fsQ6 P17 π) zeroDL L p = some a → ∀ m < 4,
         rd (frontSt6 (extractorInput c π L)).M (ansB + 4 * p + m) = (packBytes a.toList).getD m 0) from
@@ -291,52 +298,38 @@ theorem front6_sem (hs : π.size = pz6) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     cK _ (by simp only [regs, bX6]; omega) (Or.inr (by simp only [chEnd, bX6]; omega))
   generalize semXIR (extractorInput c π L).toArray (chain6 P17)
     (semXIR (extractorInput c π L).toArray (idxIR4 bX6 pL6) s₀) = s₂ at cA cK hM₂ hz₂ hX₂ ⊢
-  -- the five reads
-  obtain ⟨a0, f0, x0, m0, z0⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 0) (by norm_num) s₂ hM₂ hz₂ hX₂
+  -- the four reads
+  obtain ⟨a0, f0, x0, m0, z0⟩ := read6_step hlabels hs hq ht s₀ hM₀ hsz (i := 0) (by norm_num) s₂ hM₂ hz₂ hX₂
   generalize semXIR (extractorInput c π L).toArray (read6IR 0 bX6 pL6 (capW6 0) (wB6 0)) s₂ = t0
     at a0 f0 x0 m0 z0 ⊢
-  obtain ⟨a1, f1, x1, m1, z1⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 1) (by norm_num) t0 m0 z0 x0
+  obtain ⟨a1, f1, x1, m1, z1⟩ := read6_step hlabels hs hq ht s₀ hM₀ hsz (i := 1) (by norm_num) t0 m0 z0 x0
   generalize semXIR (extractorInput c π L).toArray (read6IR 1 bX6 pL6 (capW6 1) (wB6 1)) t0 = t1
     at a1 f1 x1 m1 z1 ⊢
-  obtain ⟨a2, f2, x2, m2, z2⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 2) (by norm_num) t1 m1 z1 x1
+  obtain ⟨a2, f2, x2, m2, z2⟩ := read6_step hlabels hs hq ht s₀ hM₀ hsz (i := 2) (by norm_num) t1 m1 z1 x1
   generalize semXIR (extractorInput c π L).toArray (read6IR 2 bX6 pL6 (capW6 2) (wB6 2)) t1 = t2
     at a2 f2 x2 m2 z2 ⊢
-  obtain ⟨a3, f3, x3, m3, z3⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 3) (by norm_num) t2 m2 z2 x2
-  generalize semXIR (extractorInput c π L).toArray (read6IR 3 bX6 pL6 (capW6 3) (wB6 3)) t2 = t3
-    at a3 f3 x3 m3 z3 ⊢
-  obtain ⟨a4, f4, -, m4, -⟩ := read6_step hs hq ht s₀ hM₀ hsz (i := 4) (by norm_num) t3 m3 z3 x3
-  generalize semXIR (extractorInput c π L).toArray (read6IR 4 bX6 pL6 (capW6 4) (wB6 4)) t3 = t4
-    at a4 f4 m4 ⊢
-  -- below `wB6 k`, the later reads keep the heap
-  have k1 : ∀ y, regs ≤ y → y < wB6 1 → rd t4.M y = rd t0.M y := fun y hy hy' => by
-    rw [f4 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f3 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)),
-      f2 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
-  have k2 : ∀ y, regs ≤ y → y < wB6 2 → rd t4.M y = rd t1.M y := fun y hy hy' => by
-    rw [f4 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f3 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)),
-      f2 y hy (Or.inl hy')]
-  have k3 : ∀ y, regs ≤ y → y < wB6 3 → rd t4.M y = rd t2.M y := fun y hy hy' => by
-    rw [f4 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f3 y hy (Or.inl hy')]
-  have k4 : ∀ y, regs ≤ y → y < wB6 4 → rd t4.M y = rd t3.M y := fun y hy hy' => f4 y hy (Or.inl hy')
-  refine ⟨m4, fun i hi p hp t htt => ?_, fun p hp a ha m hm => ?_⟩
-  · have hy : ∀ k, i < k → k < 5 → wB6 i + occ6 i * p + t < wB6 k := by
+  have k1 : ∀ y, regs ≤ y → y < wB6 1 → rd t2.M y = rd t0.M y := fun y hy hy' => by
+    rw [f2 y hy (Or.inl (by simp only [wB6] at hy' ⊢; omega)), f1 y hy (Or.inl hy')]
+  have k2 : ∀ y, regs ≤ y → y < wB6 2 → rd t2.M y = rd t1.M y := fun y hy hy' => by
+    rw [f2 y hy (Or.inl hy')]
+  refine ⟨m2, fun i hi p hp t htt => ?_, fun p hp a ha m hm => ?_⟩
+  · have hy : ∀ k, i < k → k < 3 → wB6 i + occ6 i * p + t < wB6 k := by
       intro k hik hk
       have hpt : occ6 i * p + t < occ6 i * 2 ^ ht6 i := by
         calc occ6 i * p + t < occ6 i * p + occ6 i := by omega
           _ = occ6 i * (p + 1) := by ring
           _ ≤ occ6 i * 2 ^ ht6 i := Nat.mul_le_mul_left _ hp
-      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;>
-      rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4) with rfl | rfl | rfl | rfl <;>
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
+      rcases (by omega : k = 1 ∨ k = 2) with rfl | rfl <;>
         simp only [wB6, occ6, ht6] at hpt ⊢ <;> omega
     have hr : regs ≤ wB6 i + occ6 i * p + t := by
-      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;>
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
         simp only [wB6, regs] <;> omega
     unfold rdK
-    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
     · rw [k1 _ hr (hy 1 (by norm_num) (by norm_num))]; exact a0 p hp t htt
     · rw [k2 _ hr (hy 2 (by norm_num) (by norm_num))]; exact a1 p hp t htt
-    · rw [k3 _ hr (hy 3 (by norm_num) (by norm_num))]; exact a2 p hp t htt
-    · rw [k4 _ hr (hy 4 (by norm_num) (by norm_num))]; exact a3 p hp t htt
-    · exact a4 p hp t htt
+    · exact a2 p hp t htt
   · have hn := chainOK6_P17.nCh
     norm_num at hn
     have hy : ansB + 4 * p + m < wB6 0 := by simp only [ansB, wB6]; omega
@@ -352,24 +345,24 @@ end Machine
 (phases following `sched6 P17`, the opening opening `tPD i` positions), a log with no state hit and the tape's
 size facts, after `parseIR ; frontIR6`:
 * `Inv`, no output;
-* `h` has five commitments, `i`-th of shape `(ht6 i, zp6 i + occ6 i)`, its rows `zp6 i` zeros then words that
+* `h` has four commitments, `i`-th of shape `(ht6 i, zp6 i + occ6 i)`, its rows `zp6 i` zeros then words that
   the heap holds: word `zp6 i + t` of the row at `p` is `rdK` at `wB6 i + occ6 i · p + t`;
 * the history's `j`-th sample is inside the chain (`j + 2 < nCh6 P17`) and its `E2` lanes are `rdE2` at
   `ansB + 4 (j + 2)`. -/
 theorem front6_heap {Φ : Phases} (hF : PhasesFollow Φ P17) (hW : ∀ cl, QLen tPD (Φ.whir P17 cl))
     {vk c : Digest} {π : Proof} {L : Log} {x : List UInt8} {h : List Ev}
     (hE : (schemeOf (prog6 Φ) P17 vk).Ex (fun _ x h => (x, h)) c π L = some (x, h)) (hs : π.size = pz6)
-    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) :
+    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) (hlabels : (L.map logicalAnswer).Nodup) :
     Inv (frontSt6 (extractorInput c π L)).M ∧ (frontSt6 (extractorInput c π L)).o = #[] ∧
-    (commits h).length = 5 ∧
-    (∀ i < 5, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
+    (commits h).length = 3 ∧
+    (∀ i < 3, ((commits h).getD i default).1 = ht6 i ∧ ((commits h).getD i default).2.1 = zp6 i + occ6 i ∧
       (∀ p, ∀ t < zp6 i, (((commits h).getD i default).2.2 p).getD t 0 = 0) ∧
       ∀ p < 2 ^ ht6 i, ∀ t < occ6 i, rdK (frontSt6 (extractorInput c π L)).M (wB6 i + occ6 i * p + t) =
         (((commits h).getD i default).2.2 p).getD (zp6 i + t) 0) ∧
     (∀ j (hj : j < (samples h).length), j + 2 < nCh6 P17 ∧
       rdE2 (frontSt6 (extractorInput c π L)).M (ansB + 4 * (j + 2)) = e2OfE (samples h)[j]) := by
   obtain ⟨hc, hcm, -⟩ := front6_hist hF hW hE
-  obtain ⟨m1, m2, m3, m4⟩ := front6_sem (c := c) hs hq ht hS
+  obtain ⟨m1, m2, m3, m4⟩ := front6_sem (c := c) hlabels hs hq ht hS
   refine ⟨m1, m2, by rw [hcm]; simp, fun i hi => ?_, fun j hj => ?_⟩
   · have hg : (commits h).getD i default =
         (ht6 i, zp6 i + occ6 i, fun p => List.replicate (zp6 i) 0 ++ rows6 i L (cap6 π i) p) := by
