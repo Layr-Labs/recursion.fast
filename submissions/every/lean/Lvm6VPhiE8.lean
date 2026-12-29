@@ -290,11 +290,71 @@ theorem GK.colU_fin (g : GK) (xlo ylo : ℕ → FE2) (c : ℕ) :
   · rw [sumU_eq, goSum_zero]
     simp only [GK.lineU_fin]
 
+/-- The forward and reversed operands of the three carry-less products in a field multiplication. -/
+structure GatherFactor where
+  re : UInt64
+  im : UInt64
+  mix : UInt64
+  reversedRe : UInt64
+  reversedIm : UInt64
+  reversedMix : UInt64
+
+@[inline] def prepareGatherFactor (a : FE2) : GatherFactor :=
+  let r := a.re.val
+  let i := a.im.val
+  let rr := rev64 r
+  let ri := rev64 i
+  ⟨r, i, r ^^^ i, rr, ri, rr ^^^ ri⟩
+
+@[inline] def multiplyGatherFactors (a b : GatherFactor) : U6 :=
+  ⟨bmul64 a.re b.re, bmul64 a.im b.im, bmul64 a.mix b.mix,
+    bmul64 a.reversedRe b.reversedRe, bmul64 a.reversedIm b.reversedIm, bmul64 a.reversedMix b.reversedMix⟩
+
+theorem multiplyGatherFactors_eq (a b : FE2) :
+    multiplyGatherFactors (prepareGatherFactor a) (prepareGatherFactor b) = m2U a b := rfl
+
+@[inline] def prepareGather (n : ℕ) (f : ℕ → FE2) : Array GatherFactor :=
+  Array.ofFn (n := n) fun j => prepareGatherFactor (f j.val)
+
+@[inline] def gatherFactorAt (f : ℕ → FE2) (a : Array GatherFactor) (j : ℕ) : GatherFactor :=
+  if h : j < a.size then a[j] else prepareGatherFactor (f j)
+
+theorem gatherFactorAt_eq (n : ℕ) (f : ℕ → FE2) (j : ℕ) :
+    gatherFactorAt f (prepareGather n f) j = prepareGatherFactor (f j) := by
+  unfold gatherFactorAt
+  split
+  · simp [prepareGather]
+  · rfl
+
+@[inline] def GK.preparedColumn (g : GK) (xlo ylo : ℕ → FE2) (xp yp : Array GatherFactor) (c : ℕ) : U6 :=
+  let s := g.co.getD c 0
+  let e := g.co.getD (c + 1) 0
+  let y := gatherFactorAt ylo yp (g.cw.getD c 0)
+  let x := if s + 1 = e then
+    let j := g.lj.getD s 0
+    if g.lk.getD s 0 = 0 then gatherFactorAt xlo xp j else prepareGatherFactor (g.cmul s (xlo j))
+  else prepareGatherFactor (sumU (g.lineU xlo) s e)
+  multiplyGatherFactors y x
+
+theorem GK.preparedColumn_eq (g : GK) (xlo ylo : ℕ → FE2) (nx ny c : ℕ) :
+    g.preparedColumn xlo ylo (prepareGather nx xlo) (prepareGather ny ylo) c = g.colU xlo ylo c := by
+  unfold GK.preparedColumn GK.colU
+  dsimp only
+  simp only [gatherFactorAt_eq]
+  split
+  · split
+    · rename_i hz
+      rw [multiplyGatherFactors_eq, GK.cmul, if_pos hz]
+    · exact multiplyGatherFactors_eq _ _
+  · exact multiplyGatherFactors_eq _ _
+
 /-- **The gather kind's value, unreduced**: per row `fa(o)·xhi(x₀/2^l)·Σ_h yhi(gh[h])·Σ_c (column)`, each sum
 finished once. -/
 @[specialize] def GK.valW8 (g : GK) (fa xlo xhi ylo yhi : ℕ → FE2) : FE2 :=
+  let xp := prepareGather (2 ^ min g.l 12) xlo
+  let yp := prepareGather 2048 ylo
   sumArrU g.rows fun r => m2U (mulE (fa r.2.1) (xhi (r.1 / 2 ^ g.l)))
-    (sumU (fun h => m2U (yhi (g.gh.getD h 0)) (sumU (g.colU xlo ylo) (g.go.getD h 0) (g.go.getD (h + 1) 0)))
+    (sumU (fun h => m2U (yhi (g.gh.getD h 0)) (sumU (g.preparedColumn xlo ylo xp yp) (g.go.getD h 0) (g.go.getD (h + 1) 0)))
       r.2.2.1 r.2.2.2)
 
 theorem GK.valW8_eq (g : GK) (fa xlo xhi ylo yhi : ℕ → FE2) :
@@ -302,7 +362,7 @@ theorem GK.valW8_eq (g : GK) (fa xlo xhi ylo yhi : ℕ → FE2) :
   unfold GK.valW8 GK.valW
   rw [sumArrU_eq, ← Array.foldl_toList, foldl_add_eq, zero_add]
   refine congrArg List.sum (List.map_congr_left fun r _ => ?_)
-  simp only [fin_m2U_eq, sumU_eq, goSum_zero, GK.colU_fin, mulE_eq]
+  simp only [GK.preparedColumn_eq, fin_m2U_eq, sumU_eq, goSum_zero, GK.colU_fin, mulE_eq]
 
 /-! ## Strided runs -/
 
