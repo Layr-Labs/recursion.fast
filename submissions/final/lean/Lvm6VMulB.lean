@@ -508,4 +508,16 @@ theorem m2B_eq (a b : FE2) : m2B a b = Lvm.Typed.KT.m2 a b := by
 /-- `m2B` as a function, for rewriting under binders (`autoStepP2B_eq`). -/
 theorem m2B_fun : m2B = Lvm.Typed.KT.m2 := funext fun a => funext fun b => m2B_eq a b
 
+/-! ## The `K` product on `bmul64` -/
+
+/-- **`FK.mul` on `bmul64`**: the low word by `bmul64`, the high word by the reversal, one reduction (inline; two
+`bmul64` for `clmul64`'s three `clmul32`). -/
+@[inline] def kmulB (a b : FK) : FK :=
+  ⟨FK.reduce (bmul64 a.val b.val) (rev64 (bmul64 (rev64 a.val) (rev64 b.val)) >>> 1)⟩
+
+theorem kmulB_eq (a b : FK) : kmulB a b = a * b := by
+  show _ = FK.mul a b
+  unfold kmulB FK.mul
+  rw [bmul64_eq_lo, ← clmul64_hi_eq]
+
 end Lvm6.V
