@@ -19,7 +19,7 @@
 	.text
 	.globl	main
 	.type	main,@function
-	.p2align	4
+	.p2align	6
 main:
 	pushq	%rbx
 	pushq	%r12
@@ -302,3 +302,4 @@ main:
 .Lnocpu_end:
 
 	.section	.note.GNU-stack,"",@progbits
+
