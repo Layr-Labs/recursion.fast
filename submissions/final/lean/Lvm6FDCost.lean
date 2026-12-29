@@ -22,9 +22,9 @@ open RecursionFast Lvm.X Lvm.Nb
 /-! ## The closed forms -/
 
 /-- Season 1's inverse NTT cost (`cost_bflyNIR`). -/
-def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 23)
+def bflyC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 23)
 /-- Season 1's forward NTT cost (`cost_fwdNIR`). -/
-def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 20 * N) * 2 ^ (ℓ - 1) + 27)
+def fwdC (N ℓ : ℕ) : ℕ := 14 + ℓ * ((67 + 14 * N) * 2 ^ (ℓ - 1) + 27)
 /-- Season 1's basis table cost (`cost_wtabNIR`). -/
 def wtabC (N : ℕ) : ℕ := 29 + 13 * N + (N - 1) * (1077 + 45 * N)
 
