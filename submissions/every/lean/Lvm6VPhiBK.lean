@@ -128,10 +128,10 @@ theorem powPre_eq : ∀ (r : List FE2) (g : FE2) (e : ℕ), e ≤ 2 ^ r.length �
 
 /-- **The template's sum on the low tables, closed form**: `p`, `r` the slot and word low coordinates. -/
 def BKB.V0 (k : BKB) (fa : ℕ → FE2) (p r : List FE2) : FE2 :=
-  let zr := eqAtF (r.drop k.β) 0
-  let B := mulE (mulE (eqAtF (p.drop k.β) 0) zr) (wPreH (hzip (p.take k.β) (r.take k.β)) k.nb).1
+  let zr := eqAtM (r.drop k.β) 0
+  let B := mulE (mulE (eqAtM (p.drop k.β) 0) zr) (wPreH (hzip (p.take k.β) (r.take k.β)) k.nb).1
   let W := mulE zr (powPre k.g (r.take k.β) k.nb).1
-  mulE (k.bo.foldl (fun s o => s + fa o) 0) B + mulE (mulE (fa k.ow) (eqAtF p k.iw)) W
+  mulE (k.bo.foldl (fun s o => s + fa o) 0) B + mulE (mulE (fa k.ow) (eqAtM p k.iw)) W
 
 theorem BKB.V0_eq (k : BKB) (fa : ℕ → FE2) (p r : List FE2) (hp : k.β ≤ p.length) (hr : k.β ≤ r.length)
     (hnb : k.nb ≤ 2 ^ k.β) :
@@ -149,7 +149,7 @@ theorem BKB.V0_eq (k : BKB) (fa : ℕ → FE2) (p r : List FE2) (hp : k.β ≤ p
       ((List.range k.nb).map fun z => gpw k.g z * eqAtF (r.take k.β) z).sum := by
     rw [powPre_eq _ _ _ (by rw [hrt]; exact hnb)]
   unfold BKB.V0 BKB.tpl
-  simp only [mulE_eq]
+  simp only [mulE_eq, eqAtM_eq]
   rw [hB, hW, foldl_add_eq, zero_add, List.map_append, List.sum_append, sum_map_flatMap, List.map_map]
   congr 1
   · rw [← List.sum_map_mul_right]
@@ -167,8 +167,8 @@ theorem BKB.V0_eq (k : BKB) (fa : ℕ → FE2) (p r : List FE2) (hp : k.β ≤ p
     ring
 
 /-- The slot and word blocks' high weights (`CTpl.XH`, `CTpl.YH` of `toCTpl`, without building its template). -/
-def BKB.XH (k : BKB) (m : List FE2) : FE2 := eqAtF ((m.drop k.a).drop k.L) (k.xb / 2 ^ (k.a + k.L))
-def BKB.YH (k : BKB) (b : List FE2) : FE2 := eqAtF ((b.drop k.bb).drop k.L) (k.yb / 2 ^ (k.bb + k.L))
+def BKB.XH (k : BKB) (m : List FE2) : FE2 := eqAtM ((m.drop k.a).drop k.L) (k.xb >>> (k.a + k.L))
+def BKB.YH (k : BKB) (b : List FE2) : FE2 := eqAtM ((b.drop k.bb).drop k.L) (k.yb >>> (k.bb + k.L))
 
 /-- **The kind's value** (`fa` the matrices' weights, `m`, `b` the slot and word points). -/
 def BKB.valW (k : BKB) (fa : ℕ → FE2) (m b : List FE2) : FE2 :=
@@ -190,6 +190,6 @@ theorem BKB.valW_eq (k : BKB) (hok : k.okB = true) (fa : ℕ → FE2) (m b : Lis
     clsCombF_eq]
   simp only [BKB.toCTpl, sglCov_ents, List.map_nil, List.sum_nil]
   rw [k.V0_eq fa _ _ (by simp [hm]; omega) (by simp [hb]; omega) hnb]
-  rfl
+  simp only [BKB.XH, BKB.YH, CTpl.XH, CTpl.YH, CTpl.XM, CTpl.YM, eqAtM_eq, Nat.shiftRight_eq_div_pow]
 
 end Lvm6.V
