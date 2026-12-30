@@ -1,3 +1,4 @@
+//! Modified for TwinRows. Factor the next-round position weights by lane.
 //! The claims the layers pass along, and what forming the next one takes.
 //!
 //! A [`Claim`] is a weighted sum of the bits of one state per segment. With `bit(y, j, i)` the
@@ -32,7 +33,11 @@ pub struct Claim {
 /// The instance weights of a claim made at the polynomial point `s`: the value at `s` of each
 /// unit vector's embedding.
 pub fn mu_at(s: F128) -> [F128; PACK] {
-    let powers = powers(s, EMBED_BITS);
+    mu_from46(&powers(s, EMBED_BITS))
+}
+
+// R46. Reuse the same prefix when the caller has the full series.
+pub(crate) fn mu_from46(powers: &[F128]) -> [F128; PACK] {
     std::array::from_fn(|i| {
         (0..EMBED_BITS)
             .filter(|b| RMFE.emb[i] >> b & 1 == 1)
@@ -71,4 +76,65 @@ pub fn first_claim(shape: Shape, r_low: &[F128], point: Vec<F128>, r_lane: &[F12
         point,
         weights: (0..BITS).map(|j| lanes[j / 64] * F128::new(1 << (j % 64), 0)).collect(),
     }
+}
+
+/// Apply the same pullback as linear_transpose(chi_weights(...)), or
+/// linear_transpose(xy9_batch_weights(...)) for the nine-variable layout.
+/// The six low coordinates index z, so each lane uses one scalar times
+/// the same 64-entry table. Rho rotates the small table before expansion.
+pub(crate) fn next_weights(local: &[F128], beta: F128) -> Vec<F128> {
+    use primitives::field::F128x8;
+    use primitives::hash::{RHO, PI};
+    use primitives::multilinear::fill_eq_table;
+    let mut z = [F128::ZERO; 128];
+    fill_eq_table(&local[..6], F128::ONE, &mut z[..64]);
+    z.copy_within(..64, 64);
+    let mut high = [F128::ZERO; 32];
+    let b2 = beta.square();
+    let mut coeff = [F128::ZERO; 25];
+    match local.len() {
+        11 => {
+            fill_eq_table(&local[6..], F128::ONE, &mut high);
+            for y in 0..5 {
+                for x in 0..5 {
+                    let j = 5 * y;
+                    coeff[j + x] = high[j + x] + beta * high[j + (x + 4) % 5] + b2 * high[j + (x + 3) % 5];
+                }
+            }
+        }
+        9 => {
+            fill_eq_table(&local[6..], F128::ONE, &mut high[..8]);
+            let powers = [F128::ONE, beta, b2, beta * b2, b2.square()];
+            for i in 0..25 {
+                coeff[i] = high[i / 5] * powers[i % 5];
+            }
+        }
+        _ => unreachable!(),
+    }
+    let mut out = vec![F128::ZERO; BITS];
+    let mut columns = [[F128::ZERO; 64]; 5];
+    for (lane, dst) in out.chunks_exact_mut(64).enumerate() {
+        let scale = F128x8::splat(coeff[PI[lane]]);
+        let shift = RHO[lane] as usize;
+        let src = &z[shift..shift + 64];
+        for (r, block) in dst.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            let vals = (F128x8::from_array(&src.as_chunks::<8>().0[r]) * scale).to_array();
+            *block = vals;
+            for (k, v) in vals.into_iter().enumerate() {
+                columns[lane % 5][8 * r + k] += v;
+            }
+        }
+    }
+    for x in 0..5 {
+        let mut correction = [F128::ZERO; 64];
+        for i in 0..64 {
+            correction[i] = columns[(x + 1) % 5][i] + columns[(x + 4) % 5][(i + 1) % 64];
+        }
+        for row in out.chunks_exact_mut(5 * 64) {
+            for (dst, &delta) in row[64 * x..][..64].iter_mut().zip(&correction) {
+                *dst += delta;
+            }
+        }
+    }
+    out
 }
