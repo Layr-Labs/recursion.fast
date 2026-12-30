@@ -94,8 +94,8 @@ def HarO {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (l
 /-- CB's slots as opening slots. -/
 def bl (l : List LEv) : List OEv := l.map OEv.b
 
-/-- The row width of commitment `i` (FORMAT6 v2.2.1, F1): `64` at level 0, `32` at levels `1–4`. -/
-def wdOf (i : ℕ) : ℕ := if i = 0 then 64 else 32
+/-- The row width of commitment `i` (FORMAT6 `EV-KING-544`): `32` at all three levels `0, 1, 2`. -/
+def wdOf (_ : ℕ) : ℕ := 32
 
 /-- The lanes of one opening in the trace: the leaf entry and `ht − lv` node entries. -/
 def openStride (lev : Level) : ℕ := lev.leafB / 8 + 5 + 13 * (lev.ht - lev.lv)
@@ -104,7 +104,7 @@ def openStride (lev : Level) : ℕ := lev.leafB / 8 + 5 + 13 * (lev.ht - lev.lv)
 words, then the leaf's words. -/
 def openRow (lev : Level) (wd b k : ℕ) : List (Option ℕ) :=
   List.replicate (wd - lev.leafB / 8) none ++
-    (List.range (lev.leafB / 8)).map fun j ↦ some (b + k * openStride lev + j)
+    (List.range (lev.leafB / 8)).map fun j ↦ some (b + k * (5 + lev.leafB / 8) + j)
 
 /-- The rows of `t` openings. -/
 def openRows (lev : Level) (wd b t : ℕ) : List (List (Option ℕ)) :=
@@ -119,14 +119,15 @@ def layRounds (g : ℕ) : ℕ → ℕ → List OEv
   | ℓ + 1, a => layRound g a ++ layRounds g ℓ (a + 27)
 
 /-- The lane after the tail's query group (the openings' cursor). -/
-def tailOpenAt (nh ko kq lvN a : ℕ) : ℕ := a + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 + 10 + 9 * (kq + 1)
+def tailOpenAt (nh ko kq lvN a : ℕ) : ℕ := a + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 + 10 + 9 * (kq + 1)
 
 /-- **The level interface** from lane `a` (FORMAT6 v2.2.1 §6.6, W1's `tailP` order): the high part
-`E(nh)`, the next cap (`2^lvN` nodes, commitment `(ht, wd)`), the bind `B`, the OOD group `G(gO)`
+`E(nh)`, pre-cap bind `B`, the next cap (`2^lvN` nodes, commitment `(ht, wd)`), the bind `B`, the OOD group `G(gO)`
 `D(ko)`, `E(1)` (`y`), the query group `G(gQ)` `D(kq + 1)`, the `t` openings of `lev` at width `wdI`. -/
 def layTail (nh ko kq t : ℕ) (lev : Level) (wdI ht wd lvN gO gQ a : ℕ) : List OEv :=
-  let a2 := a + 2 * nh + 4 * 2 ^ lvN
-  bl (layItems [.E nh] a) ++ [.c ht wd] ++ [.b (.d a2 0)] ++
+  let a1 := a + 2 * nh
+  let a2 := a1 + 9 + 4 * 2 ^ lvN
+  bl (layItems [.E nh] a) ++ [.b (.d a1 0)] ++ [.c ht wd] ++ [.b (.d a2 0)] ++
     bl (layItems [.G gO, .D ko, .E 1, .G gQ, .D (kq + 1)] (a2 + 9)) ++
     [.o (openRows lev wdI (tailOpenAt nh ko kq lvN a - 4) t)]
 
