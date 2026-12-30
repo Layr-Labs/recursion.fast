@@ -17,5 +17,6 @@ parallel = { package = "experimental_parallel", path = "../parallel" }
 [features]
 # R9: build for the shape `P17` (n = 2^17) instead of `P18` (`params::SHAPE`).
 p17 = []
+every = ["p17", "keccak256/every"]
 # dev only (never in build-asm.sh): `final_shape` honours `LVM6_FINAL`
 dev-final = []
