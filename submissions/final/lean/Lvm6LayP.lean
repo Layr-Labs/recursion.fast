@@ -101,16 +101,18 @@ def auxBw (b : ABlk) : ℕ :=
     | _ => 0
   | none => 0
 
-/-- **The parameters of a layout.** -/
+/-- **The parameters of a layout.** The inline set `lay.inl` is not a parameter: it ships in its own data module
+(`Lvm6DataInl`) and is set on the deployed layout outermost (`Lvm6NodeLay.layQ6`). -/
 def LayP.ofLay (lay : Lay) : Except String LayP := do
   let bs ← match lay.blocks.mapM BlkP.ofBLay with
     | some bs => pure bs
     | none => throw "LayP.ofLay: a block has a load source"
   pure ⟨lay.nInK, lay.nInE, lay.one, lay.inp, lay.dense, lay.yregs, lay.xs, bs, lay.aux.map auxBw⟩
 
-/-- **The layout of the parameters**, with the auxiliary blocks and the constants from the generators. -/
+/-- **The layout of the parameters**, with the auxiliary blocks and the constants from the generators, and no inline
+set (`inl = []`). -/
 def layOfP (p : LayP) (aux : List ABlk) (cst : List (ℕ × List FK)) : Lay :=
-  ⟨p.nInK, p.nInE, p.inp, p.dense, p.blocks.map BlkP.toBLay, aux, p.xs, p.one, p.yregs, cst⟩
+  ⟨p.nInK, p.nInE, p.inp, p.dense, p.blocks.map BlkP.toBLay, aux, p.xs, p.one, p.yregs, cst, []⟩
 
 /-- Entry `k` of an array of word bases (`0` past it). -/
 def auxBaseArr (a : Array ℕ) (k : ℕ) : ℕ := a.getD k 0
@@ -119,7 +121,8 @@ def auxBaseArr (a : Array ℕ) (k : ℕ) : ℕ := a.getD k 0
 def auxBaseOfP (p : LayP) : ℕ → ℕ := auxBaseArr p.auxBase.toArray
 
 /-- **The exporter's roundtrip**: the layout rebuilt from `p` (with `lay`'s own auxiliary blocks and constants) is
-`lay`, field by field, and `p`'s bases are those of `lay`'s auxiliary blocks. -/
+`lay`, field by field, and `p`'s bases are those of `lay`'s auxiliary blocks. It does not compare `inl` (not a
+parameter; `layOfP` sets `[]`). -/
 def LayP.sameB (p : LayP) (lay : Lay) : Bool :=
   let l := layOfP p lay.aux lay.cst
   l.nInK == lay.nInK && l.nInE == lay.nInE && l.one == lay.one && l.inp == lay.inp && l.dense == lay.dense &&
