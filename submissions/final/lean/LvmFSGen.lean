@@ -15,13 +15,13 @@ section
 (`Fmt`: the cap offsets of node messages), gives the Library's knowledge state for the compiled verifier
 `S.V` and the specification extractor `S.Ex K.ext`, at the error `max (εFS K) F.εCap`:
 
-`εFS K = K.ε + K.εB + badCount / 2^256`  (`badCount / 2^256 < 2^-134`), a query that is no 64-byte one;
-`F.εCap = (3 + N)·2^120 / 2^256 ≤ 2^-128`, a 64-byte query (bad answers and cap hits, no group).
+`εFS K = K.ε + K.εB + badCount / 2^256`  (`badCount / 2^256 ≤ 7·2^-133`), a query that is no 64-byte one;
+`F.εCap = capCount N / 2^256 ≤ 2^-128` (`N ≤ 205`), a 64-byte query (bad answers and cap hits, no group).
 
 **`kstate_of_kcert`**: the knowledge state at `max (εFS K) F.εCap`; with the query bound `qV` of the compiled
 verifier, `KState.ks` gives the contract's knowledge soundness at that error.
 
-**`εFS_le_of`**: `ε + εB + 2^-134 ≤ 2^-128` gives `εFS K ≤ 2^-128` (the contract's cap);
+**`εFS_le_of`**: `ε + εB + 7·2^-133 ≤ 2^-128` gives `εFS K ≤ 2^-128` (the contract's cap);
 **`εFS_le`**: the special case `ε ≤ 2^-129`, `εB ≤ 2^-130`.
 
 **`KState.congrE`**: an extractor that agrees with the specification extractor on accepted proofs
@@ -56,7 +56,7 @@ noncomputable def kstate_of_kcert (K : KCert S R) (F : Fmt K) :
 
 /-- **The ε budget** (general form): the groups and the luck fit the contract's cap `2^-128` when
 they leave room for the hash term. -/
-theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + (2 : ℝ≥0)⁻¹ ^ 134 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
+theorem εFS_le_of (K : KCert S R) (h : K.ε + K.εB + 7 * (2 : ℝ≥0)⁻¹ ^ 133 ≤ (2 : ℝ≥0)⁻¹ ^ 128) :
     εFS K ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
   unfold εFS
   exact (add_le_add le_rfl badCount_div_le).trans h
