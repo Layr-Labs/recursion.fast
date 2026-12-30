@@ -1,5 +1,5 @@
 -- lvm6 X1 (BLUEPRINT §3 `FD1`): `lamIR` computes the product tree. New; on season 1's `wtabNIR_sem`,
--- `bflyNIR_sem`, `fwdNIR_sem` (`LvmMPXNtt4`).
+-- `bflyNIRT_sem`, `fwdNIRT_sem` (`LvmMPXNttT`: `LvmMPXNtt4`'s NTTs with α over the row's own `ℓ` bits).
 import Lvm6FDSemBase
 import Lvm6FDTree
 
@@ -760,6 +760,24 @@ theorem fwdNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
     rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
   omega
 
+theorem bflyNIRT_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIRT N ℓ tb) rA0 := by
+  intro hw
+  simp only [bflyNIRT, lvlNStepT, levelNIRT, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK, mulK,
+    mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false] at hw
+  simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
+  omega
+
+theorem fwdNIRT_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIRT N ℓ tb) rA0 := by
+  intro hw
+  simp only [fwdNIRT, fStepNT, fPreN, flevelNIRT, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
+    addK, mulK, mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false] at hw
+  simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
+  omega
+
 theorem NN_le {N : ℕ} (hN64 : N ≤ 64) : N * N ≤ 4096 := by
   have := Nat.mul_le_mul hN64 hN64; simpa using this
 
@@ -928,21 +946,21 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   have hE2 := hE1.trans_eq z2.symm
   have hrA : ∀ y, 256 ≤ y → y ≠ rA0 := fun y hy => Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide) hy)
   rw [semXIR_seq]
-  obtain ⟨x3, f3, hM3⟩ := bflyNIR_sem I s2 hM2 hN64 (A := B + 4096 + 7 * 2 ^ ℓ) (tb := B) (ℓ := h + 1)
+  obtain ⟨x3, f3, hM3⟩ := bflyNIRT_sem I s2 hM2 hN64 (A := B + 4096 + 7 * 2 ^ ℓ) (tb := B) (ℓ := h + 1)
     (Y := fun i => Tf (q + i)) hN1 hR3 pXc64 (le_trans pXcE hE2)
     hB pBNN (Or.inl pBNNX) hA1
     (fun v hv i hi => by rw [rdK_eq (k2 _ (hrA _ hR3)), tb1 v hv i hi])
     (fun i hi => by rw [rdK_eq (k2 _ (hrA _ hR4)), ch0 i hi])
-  have g3 := frame I (bflyNIR N (h + 1) B) s2 (wf_bflyNIR N _ _) hM2 zP (by decide)
-    (bflyNIR_nw_hi N _ _ (by decide))
-  have a3 := frame I (bflyNIR N (h + 1) B) s2 (wf_bflyNIR N _ _) hM2 rA0 (by decide)
-    (bflyNIR_nw_rA0 N _ _)
+  have g3 := frame I (bflyNIRT N (h + 1) B) s2 (wf_bflyNIRT N _ _) hM2 zP (by decide)
+    (bflyNIRT_nw_hi N _ _ (by decide))
+  have a3 := frame I (bflyNIRT N (h + 1) B) s2 (wf_bflyNIRT N _ _) hM2 rA0 (by decide)
+    (bflyNIRT_nw_rA0 N _ _)
   rw [hA1] at a3
-  have z3 := size_sem I (bflyNIR N (h + 1) B) s2
-  generalize semXIR I (bflyNIR N (h + 1) B) s2 = s3 at x3 f3 hM3 g3 z3 a3
+  have z3 := size_sem I (bflyNIRT N (h + 1) B) s2
+  generalize semXIR I (bflyNIRT N (h + 1) B) s2 = s3 at x3 f3 hM3 g3 z3 a3
   have hE3 := hE2.trans_eq z3.symm
   rw [semXIR_seq]
-  obtain ⟨x4, f4, hM4⟩ := fwdNIR_sem I s3 hM3 hN64 (A := B + 4096 + 7 * 2 ^ ℓ) (tb := B) (ℓ := h + 2)
+  obtain ⟨x4, f4, hM4⟩ := fwdNIRT_sem I s3 hM3 hN64 (A := B + 4096 + 7 * 2 ^ ℓ) (tb := B) (ℓ := h + 2)
     (Y := fun i => if i < c then bflyRun ptK N 0 (h + 1) (fun i => Tf (q + i)) i else 0)
     hN hR3 (by rw [hc2]; exact pX64) (by rw [hc2]; exact le_trans pXE hE3)
     hB pBNN (Or.inl pBNNX) a3
@@ -958,10 +976,10 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
           rdK_eq (k2 _ (hrA _ hR4)), show B + 4096 + 7 * 2 ^ ℓ + i =
             B + 4096 + 7 * 2 ^ ℓ + c + (i - c) by rw [Nat.add_assoc _ c (i - c), Nat.add_sub_cancel' hic'],
           hz _ _ (y2 _ (Nat.sub_lt_left_of_lt_add hic' (hi.trans_eq (Nat.two_mul c))))])
-  have g4 := frame I (fwdNIR N (h + 2) B) s3 (wf_fwdNIR N _ _) hM3 zP (by decide)
-    (fwdNIR_nw_hi N _ _ (by decide))
-  have z4 := size_sem I (fwdNIR N (h + 2) B) s3
-  generalize semXIR I (fwdNIR N (h + 2) B) s3 = s4 at x4 f4 hM4 g4 z4
+  have g4 := frame I (fwdNIRT N (h + 2) B) s3 (wf_fwdNIRT N _ _) hM3 zP (by decide)
+    (fwdNIRT_nw_hi N _ _ (by decide))
+  have z4 := size_sem I (fwdNIRT N (h + 2) B) s3
+  generalize semXIR I (fwdNIRT N (h + 2) B) s3 = s4 at x4 f4 hM4 g4 z4
   have hE4 := hE3.trans_eq z4.symm
   rw [hc2] at x4 f4
   -- the second child
@@ -983,20 +1001,20 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
   have tb5 : ∀ v < N, ∀ i < N, rdK s5.M (B + N * v + i) = (wRow ptK N v).getD i 0 := fun v hv i hi => by
     rw [rdK_eq (back5 _ hR3 (Or.inl (htX v hv i hi))), tb1 v hv i hi]
   rw [semXIR_seq]
-  obtain ⟨x6, f6, hM6⟩ := bflyNIR_sem I s5 hM5 hN64 (A := B + 4096 + 9 * 2 ^ ℓ) (tb := B) (ℓ := h + 1)
+  obtain ⟨x6, f6, hM6⟩ := bflyNIRT_sem I s5 hM5 hN64 (A := B + 4096 + 9 * 2 ^ ℓ) (tb := B) (ℓ := h + 1)
     (Y := fun i => Tf (q + c + i)) hN1 hR3 pWc64 (le_trans pWcE hE5)
     hB pBNN (Or.inl pBNNW) hA5 tb5
     (fun i hi => by rw [rdK_eq (back5 _ hR4 (Or.inr (le_trans pXW (Nat.le_add_right _ _)))), ch1 i hi])
-  have g6 := frame I (bflyNIR N (h + 1) B) s5 (wf_bflyNIR N _ _) hM5 zP (by decide)
-    (bflyNIR_nw_hi N _ _ (by decide))
-  have a6 := frame I (bflyNIR N (h + 1) B) s5 (wf_bflyNIR N _ _) hM5 rA0 (by decide)
-    (bflyNIR_nw_rA0 N _ _)
+  have g6 := frame I (bflyNIRT N (h + 1) B) s5 (wf_bflyNIRT N _ _) hM5 zP (by decide)
+    (bflyNIRT_nw_hi N _ _ (by decide))
+  have a6 := frame I (bflyNIRT N (h + 1) B) s5 (wf_bflyNIRT N _ _) hM5 rA0 (by decide)
+    (bflyNIRT_nw_rA0 N _ _)
   rw [hA5] at a6
-  have z6 := size_sem I (bflyNIR N (h + 1) B) s5
-  generalize semXIR I (bflyNIR N (h + 1) B) s5 = s6 at x6 f6 hM6 g6 z6 a6
+  have z6 := size_sem I (bflyNIRT N (h + 1) B) s5
+  generalize semXIR I (bflyNIRT N (h + 1) B) s5 = s6 at x6 f6 hM6 g6 z6 a6
   have hE6 := hE5.trans_eq z6.symm
   rw [semXIR_seq]
-  obtain ⟨x7, f7, hM7⟩ := fwdNIR_sem I s6 hM6 hN64 (A := B + 4096 + 9 * 2 ^ ℓ) (tb := B) (ℓ := h + 2)
+  obtain ⟨x7, f7, hM7⟩ := fwdNIRT_sem I s6 hM6 hN64 (A := B + 4096 + 9 * 2 ^ ℓ) (tb := B) (ℓ := h + 2)
     (Y := fun i => if i < c then bflyRun ptK N 0 (h + 1) (fun i => Tf (q + c + i)) i else 0)
     hN hR3 (by rw [hc2]; exact pW64) (by rw [hc2]; exact le_trans pWE hE6)
     hB pBNN (Or.inl pBNNW) a6
@@ -1012,10 +1030,10 @@ theorem parentBody_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B h p : �
           show B + 4096 + 9 * 2 ^ ℓ + i =
             B + 4096 + 9 * 2 ^ ℓ + c + (i - c) by rw [Nat.add_assoc _ c (i - c), Nat.add_sub_cancel' hic'],
           hz _ _ (y4 _ (Nat.sub_lt_left_of_lt_add hic' (hi.trans_eq (Nat.two_mul c))))])
-  have g7 := frame I (fwdNIR N (h + 2) B) s6 (wf_fwdNIR N _ _) hM6 zP (by decide)
-    (fwdNIR_nw_hi N _ _ (by decide))
-  have z7 := size_sem I (fwdNIR N (h + 2) B) s6
-  generalize semXIR I (fwdNIR N (h + 2) B) s6 = s7 at x7 f7 hM7 g7 z7
+  have g7 := frame I (fwdNIRT N (h + 2) B) s6 (wf_fwdNIRT N _ _) hM6 zP (by decide)
+    (fwdNIRT_nw_hi N _ _ (by decide))
+  have z7 := size_sem I (fwdNIRT N (h + 2) B) s6
+  generalize semXIR I (fwdNIRT N (h + 2) B) s6 = s7 at x7 f7 hM7 g7 z7
   have hE7 := hE6.trans_eq z7.symm
   rw [hc2] at x7 f7
   -- the `X` row is untouched by the second child's extension
@@ -1386,8 +1404,8 @@ theorem hasOutF_treeIR (N ℓ B : ℕ) : ∀ h, hasOutF (treeIR N ℓ B h) = fal
   | 0 => rfl
   | h + 1 => by
     simp [treeIR, hasOutF, hasOutF_treeIR N ℓ B h, tLevelIR, parentBody, copyBody, prodBody, mulK,
-      bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
-      flevelNIR, fpairNBody, farithIR]
+      bflyNIRT, lvlNStepT, levelNIRT, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIRT, fStepNT,
+      flevelNIRT, fpairNBody, farithIR]
 
 theorem lamIR_o (I : Array Word) (N ℓ m B : ℕ) (s : St) : (semXIR I (lamIR N ℓ m B) s).o = s.o := by
   refine sem_oF I _ s ?_
