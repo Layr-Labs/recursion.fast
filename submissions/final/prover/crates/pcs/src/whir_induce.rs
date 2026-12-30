@@ -33,7 +33,7 @@ pub fn eval_sk_at_vks(log_n: usize) -> Vec<F64> {
     if log_n == 0 {
         return sks_vks;
     }
-    let mut layer: Vec<F64> = (1..=log_n).map(|i| F64(1u64 << i)).collect();
+    let mut layer: Vec<F64> = (1..=log_n).map(|i| F64(verifier::subdomain::vector(i))).collect();
     let mut cur_len = log_n;
     for i in 0..log_n {
         for j in 0..cur_len {
@@ -88,7 +88,7 @@ pub(crate) fn induce_basis(log_msg_cols: usize, sks_vks: &[F64], queries: &[usiz
     let mut sks = vec![F64::ZERO; log_msg_cols];
     let mut tensor = Vec::with_capacity(1 << lo);
     for (i, &q) in queries.iter().enumerate() {
-        normalized_sks_at(F64(q as u64), sks_vks, &inv_sks_vks, &mut sks);
+        normalized_sks_at(F64(verifier::subdomain::point(q as u64)), sks_vks, &inv_sks_vks, &mut sks);
         tensor.clear();
         extend_tensor_k(&mut tensor, &sks[..lo]);
         for (j, &v) in tensor.iter().enumerate() {

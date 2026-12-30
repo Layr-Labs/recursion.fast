@@ -19,6 +19,8 @@ pub(super) enum Source<'a> {
     Rows(&'a [F64]),
     /// Each is this lane-major message transposed; the buffer holds the cosets from its `first_row` on.
     Lanes(Lanes<'a>),
+    /// Arbitrary subset of lane blocks in explicit row order (`row[j] = words[slots[j] * msg_rows + row]`).
+    SelectedLanes(SelectedLanes<'a>),
 }
 
 /// A lane-major message: `n_lanes` lane blocks, each as long as the message has rows.
@@ -26,6 +28,14 @@ pub(super) enum Source<'a> {
 pub(super) struct Lanes<'a> {
     pub(super) words: &'a [F64],
     pub(super) n_lanes: usize,
+}
+
+/// An explicitly selected subset of lane blocks from a lane-major stack (omitting identically-zero half-slots).
+#[derive(Clone, Copy)]
+pub(super) struct SelectedLanes<'a> {
+    pub(super) words: &'a [F64],
+    pub(super) msg_rows: usize,
+    pub(super) slots: &'a [usize],
 }
 
 impl<'a> Source<'a> {
@@ -40,6 +50,7 @@ impl<'a> Source<'a> {
     pub(super) fn log_d(&self, win: &Window, start: usize) -> usize {
         match self {
             Source::Lanes(lanes) => primitives::log2_strict_usize(lanes.words.len() / lanes.n_lanes) + start,
+            Source::SelectedLanes(sl) => primitives::log2_strict_usize(sl.msg_rows) + start,
             Source::Rows(msg) => primitives::log2_strict_usize(msg.len() / win.num_ntts()) + start,
             _ => primitives::log2_strict_usize(win.len() / win.num_ntts()),
         }
@@ -47,11 +58,33 @@ impl<'a> Source<'a> {
 
     /// Transpose a lane-major message into block 0 of the buffer, which then holds it in place.
     pub(super) fn transpose_into(self, win: &mut Window, log_rows: usize) -> Self {
-        let Source::Lanes(lanes) = self else { return self };
-        let num_ntts = win.num_ntts();
-        let out = &mut win.words_mut()[..num_ntts << log_rows];
-        transpose_lane_major(out, lanes.words, lanes.n_lanes, num_ntts, log_rows);
-        Source::InPlace
+        match self {
+            Source::Lanes(lanes) => {
+                let num_ntts = win.num_ntts();
+                let out = &mut win.words_mut()[..num_ntts << log_rows];
+                transpose_lane_major(out, lanes.words, lanes.n_lanes, num_ntts, log_rows);
+                Source::InPlace
+            }
+            Source::SelectedLanes(sl) => {
+                let num_ntts = win.num_ntts();
+                assert_eq!(num_ntts, sl.slots.len());
+                let rows = 1usize << log_rows;
+                assert_eq!(rows, sl.msg_rows);
+                let out = &mut win.words_mut()[..num_ntts << log_rows];
+                parallel::chunks_mut(out, 64 * num_ntts, |t, tile| {
+                    let r0 = t * 64;
+                    let k = tile.len() / num_ntts;
+                    for (j, &slot) in sl.slots.iter().enumerate() {
+                        let src = &sl.words[slot * rows + r0..][..k];
+                        for (i, &w) in src.iter().enumerate() {
+                            tile[i * num_ntts + j] = w;
+                        }
+                    }
+                });
+                Source::InPlace
+            }
+            other => other,
+        }
     }
 
     /// Fill every replica of the buffer, if a pass cannot build them itself.
