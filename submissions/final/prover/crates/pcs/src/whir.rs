@@ -26,7 +26,7 @@ use crate::merkle;
 use crate::ntt::{AdditiveNttF64, Codeword, Keep};
 use crate::stack_open::Terms;
 use fiat_shamir::merkle::{Hash, MerklePath};
-use primitives::field::{Acc8, F64, F128, F128Unreduced, F128x8, fold_pairs8_ext, msg_terms8_ext, powers};
+use primitives::field::{Acc8, Dot8, F64, F128, F128Unreduced, F128x8, fold_pairs8_ext, msg_terms8_ext, powers};
 use primitives::multilinear::{eq_table, interp};
 use primitives::transcript::ProverState;
 
@@ -569,18 +569,41 @@ pub(crate) fn fold_row(row: impl IntoIterator<Item = F128>, rounds: &[FoldChalle
     vals[0]
 }
 
+/// Hoisted ABBA toggle for Pack v19 WHIR8 (`087 P16-B`): 8-wide `Dense::table`/`fold` + `xf_cache` + `mul_x_f128`.
+#[inline]
+pub(crate) fn pack19_whir8_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LVM6_PACK19_WHIR8")
+            .ok()
+            .is_none_or(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+    })
+}
+
 /// Lanes in the clear, coefficient by coefficient: coefficient `c` of lane `l` at `c * stride + l`, the low ones
 /// then the high ones the level's folds have added, and the weight over the low ones in the same order.
 pub(crate) struct Dense {
     pub(crate) f: Vec<F128>,
     pub(crate) w: Vec<F128>,
     pub(crate) stride: usize,
+    /// Cached `X * f_even` of length `(n_cols + 1) * (stride / 2)` populated by [`Self::table`] and
+    /// consumed in-place by [`Self::fold`], eliminating the duplicate `mul_x` pass and `next` allocation.
+    xf_cache: std::cell::RefCell<Option<Vec<F128>>>,
 }
 
 /// Elements per task of a dense fold round.
 const DENSE_CHUNK: usize = 1 << 12;
 
 impl Dense {
+    pub(crate) fn new(f: Vec<F128>, w: Vec<F128>, stride: usize) -> Self {
+        Self {
+            f,
+            w,
+            stride,
+            xf_cache: std::cell::RefCell::new(None),
+        }
+    }
+
     /// Columns per task.
     fn cols_per_task(&self) -> usize {
         (DENSE_CHUNK / self.stride).max(1)
@@ -588,6 +611,14 @@ impl Dense {
 
     /// The round's table.
     pub(crate) fn table(&self) -> FoldTable {
+        if pack19_whir8_enabled() {
+            self.table_vec8()
+        } else {
+            self.table_scalar()
+        }
+    }
+
+    fn table_scalar(&self) -> FoldTable {
         let (s, pairs) = (self.stride, self.stride / 2);
         assert!(s >= 2 && s.is_power_of_two());
         let (f, w) = (&self.f, &self.w);
@@ -623,8 +654,91 @@ impl Dense {
         sums.map(F128Unreduced::reduce)
     }
 
+    /// 8-wide vectorized `Dense::table` fusing `mul_x_f128` + `Dot8` accumulation in one parallel pass
+    /// and caching `xf` (`(n_cols + 1) * pairs`) for in-place reuse by [`Self::fold`].
+    fn table_vec8(&self) -> FoldTable {
+        let (s, pairs) = (self.stride, self.stride / 2);
+        assert!(s >= 2 && s.is_power_of_two());
+        let (f, w) = (&self.f, &self.w);
+        let low = w.len() / s;
+        let n_cols = f.len() / s;
+        assert!(n_cols >= low);
+        let xf_cols = n_cols + 1;
+        let per = self.cols_per_task();
+        // SAFETY: the parallel map_reduce below writes every element of `xf` across disjoint ranges.
+        let mut xf: Vec<F128> = unsafe { primitives::uninit_vec(xf_cols * pairs) };
+        let xf_ptr = parallel::SendPtr(xf.as_mut_ptr());
+        let sums = parallel::map_reduce(
+            xf_cols.div_ceil(per),
+            || [F128::ZERO; 4],
+            |t| {
+                let c0 = t * per;
+                let c1 = ((t + 1) * per).min(xf_cols);
+                // SAFETY: disjoint range `c0..c1` owned exclusively by task `t`; written before read.
+                let xf_chunk = unsafe { xf_ptr.slice(c0 * pairs, (c1 - c0) * pairs) };
+                crate::xmul::mul_x_f128(f, s, 2, c0, xf_chunk);
+                if c0 >= low {
+                    return [F128::ZERO; 4];
+                }
+                let use_cols = c1.min(low) - c0;
+                let n_pairs = use_cols * pairs;
+                let f_slice = &f[c0 * s..(c0 + use_cols) * s];
+                let w_slice = &w[c0 * s..(c0 + use_cols) * s];
+                let xf_slice = &xf_chunk[..n_pairs];
+                let (f16s, f_rem) = f_slice.as_chunks::<16>();
+                let (w16s, w_rem) = w_slice.as_chunks::<16>();
+                let (xf8s, xf_rem) = xf_slice.as_chunks::<8>();
+                let (mut d0, mut d1, mut d2, mut d3) = (Dot8::ZERO, Dot8::ZERO, Dot8::ZERO, Dot8::ZERO);
+                for ((f16, w16), xf8) in f16s.iter().zip(w16s).zip(xf8s) {
+                    let (fa, fb) = f16.split_at(8);
+                    let (fv, gv) = F128x8::even_odd(
+                        F128x8::from_array(fa.try_into().unwrap()),
+                        F128x8::from_array(fb.try_into().unwrap()),
+                    );
+                    let (wa, wb) = w16.split_at(8);
+                    let (w0v, w1v) = F128x8::even_odd(
+                        F128x8::from_array(wa.try_into().unwrap()),
+                        F128x8::from_array(wb.try_into().unwrap()),
+                    );
+                    let xfv = F128x8::from_array(xf8);
+                    d0.add_mul(w0v, gv);
+                    d1.add_mul(w0v + w1v, fv);
+                    d2.add_mul(w0v, xfv);
+                    d3.add_mul(w1v, xfv);
+                }
+                let mut tail = [F128Unreduced::ZERO; 4];
+                for ((fp, wp), &xfv) in f_rem.as_chunks::<2>().0.iter().zip(w_rem.as_chunks::<2>().0).zip(xf_rem) {
+                    let (f0, g0) = (fp[0], fp[1]);
+                    let (w0, w1) = (wp[0], wp[1]);
+                    tail[0] ^= w0.mul_unreduced(g0);
+                    tail[1] ^= (w0 + w1).mul_unreduced(f0);
+                    tail[2] ^= w0.mul_unreduced(xfv);
+                    tail[3] ^= w1.mul_unreduced(xfv);
+                }
+                [
+                    d0.reduce() + tail[0].reduce(),
+                    d1.reduce() + tail[1].reduce(),
+                    d2.reduce() + tail[2].reduce(),
+                    d3.reduce() + tail[3].reduce(),
+                ]
+            },
+            |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]],
+        );
+        *self.xf_cache.borrow_mut() = Some(xf);
+        sums
+    }
+
     /// The round's fold: lanes `P = G + alpha F + beta X F`, one column longer, and the weight at `alpha`.
     pub(crate) fn fold(&mut self, ch: &FoldChallenges) {
+        if pack19_whir8_enabled() {
+            self.fold_vec8(ch);
+        } else {
+            self.fold_scalar(ch);
+        }
+    }
+
+    fn fold_scalar(&mut self, ch: &FoldChallenges) {
+        *self.xf_cache.get_mut() = None;
         let (s, pairs) = (self.stride, self.stride / 2);
         let n_cols = self.f.len() / s;
         let per = self.cols_per_task();
@@ -650,6 +764,71 @@ impl Dense {
                 })
             })
         };
+        let w = &self.w;
+        // SAFETY: the fill writes every element before it reads any.
+        let next_w = unsafe {
+            primitives::filled_vec(w.len() / 2, |out| {
+                parallel::chunks_mut(out, ROUND_CHUNK, |i, out| {
+                    let at = 2 * i * ROUND_CHUNK..2 * (i * ROUND_CHUNK + out.len());
+                    fold_adjacent(out, &w[at], alpha);
+                })
+            })
+        };
+        (self.f, self.w, self.stride) = (next, next_w, pairs);
+    }
+
+    /// 8-wide fused single-reduce `Dense::fold` reusing `xf_cache` in-place when populated by [`Self::table`].
+    fn fold_vec8(&mut self, ch: &FoldChallenges) {
+        let (s, pairs) = (self.stride, self.stride / 2);
+        let n_cols = self.f.len() / s;
+        let per = self.cols_per_task();
+        let FoldChallenges { alpha, beta } = *ch;
+        let cached = self
+            .xf_cache
+            .get_mut()
+            .take()
+            .filter(|v| v.len() == (n_cols + 1) * pairs);
+        let have_xf = cached.is_some();
+        // SAFETY: if not cached, `mul_x_f128` initializes every element before reading it.
+        let mut next = cached.unwrap_or_else(|| unsafe { primitives::uninit_vec((n_cols + 1) * pairs) });
+        let f = &self.f;
+        let (av, bv) = (F128x8::splat(alpha), F128x8::splat(beta));
+        parallel::chunks_mut(&mut next, per * pairs, |t, out| {
+            let first = t * per;
+            if !have_xf {
+                crate::xmul::mul_x_f128(f, s, 2, first, out);
+            }
+            let chunk_cols = out.len() / pairs;
+            let main_cols = n_cols.saturating_sub(first).min(chunk_cols);
+            let main_pairs = main_cols * pairs;
+            let (main_out, tail_out) = out.split_at_mut(main_pairs);
+            if main_pairs > 0 {
+                let f_slice = &f[first * s..(first + main_cols) * s];
+                let (o8s, o_rem) = main_out.as_chunks_mut::<8>();
+                let (f16s, f_rem) = f_slice.as_chunks::<16>();
+                for (o8, f16) in o8s.iter_mut().zip(f16s) {
+                    let (fa, fb) = f16.split_at(8);
+                    let (fv, gv) = F128x8::even_odd(
+                        F128x8::from_array(fa.try_into().unwrap()),
+                        F128x8::from_array(fb.try_into().unwrap()),
+                    );
+                    let xfv = F128x8::from_array(o8);
+                    ((av.mul_unreduced(fv) ^ bv.mul_unreduced(xfv)).reduce_lanes() + gv).store_into(o8);
+                }
+                for (o, fp) in o_rem.iter_mut().zip(f_rem.as_chunks::<2>().0) {
+                    *o = (alpha.mul_unreduced(fp[0]) ^ beta.mul_unreduced(*o)).reduce() + fp[1];
+                }
+            }
+            if !tail_out.is_empty() {
+                let (t8s, t_rem) = tail_out.as_chunks_mut::<8>();
+                for o8 in t8s {
+                    (bv * F128x8::from_array(o8)).store_into(o8);
+                }
+                for o in t_rem {
+                    *o = beta * *o;
+                }
+            }
+        });
         let w = &self.w;
         // SAFETY: the fill writes every element before it reads any.
         let next_w = unsafe {
@@ -815,11 +994,7 @@ pub(crate) fn recursive_prover_with_prepared_basis(
     for level in 0..=r {
         if level > 0 {
             // The level's message is the previous one's low part, its lanes the low `level_ks[level - 1]` variables.
-            let mut dense = Dense {
-                f: p,
-                w,
-                stride: 1 << config.level_ks[level - 1],
-            };
+            let mut dense = Dense::new(p, w, 1 << config.level_ks[level - 1]);
             rounds.clear();
             for j in 0..config.level_ks[level - 1] {
                 let _span = tracing::info_span!("Fold round", level, round = j).entered();
@@ -1092,11 +1267,7 @@ mod tests {
         ] {
             let (s, low) = (1usize << log_stride, 1usize << mu);
             let n_cols = low + high;
-            let mut dense = Dense {
-                f: rng.ext_vec(n_cols * s),
-                w: rng.ext_vec(low * s),
-                stride: s,
-            };
+            let mut dense = Dense::new(rng.ext_vec(n_cols * s), rng.ext_vec(low * s), s);
             let ch = challenges(&mut rng);
             let lane = |v: &[F128], l: usize, cols: usize| (0..cols).map(|c| v[c * s + l]).collect::<Vec<_>>();
             let mut want = [F128::ZERO; 4];
@@ -1138,6 +1309,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn pack19_dense_vec8_matches_scalar_multi_round_cached_and_uncached() {
+        let mut rng = Rng::new(0x19_0087_DE);
+        for &(k, mu) in &[(1usize, 0usize), (2, 3), (3, 5), (4, 8), (4, 11), (5, 7)] {
+            let s = 1usize << k;
+            let f0 = rng.ext_vec((1 << mu) * s);
+            let w0 = rng.ext_vec((1 << mu) * s);
+            let rounds: Vec<_> = (0..k).map(|_| challenges(&mut rng)).collect();
+
+            // 1. table -> fold (exercises `xf_cache` reuse on every round).
+            let mut d_ref = Dense::new(f0.clone(), w0.clone(), s);
+            let mut d_vec = Dense::new(f0.clone(), w0.clone(), s);
+            for (r, ch) in rounds.iter().enumerate() {
+                let t_ref = d_ref.table_scalar();
+                let t_vec = d_vec.table_vec8();
+                assert_eq!(t_vec, t_ref, "table mismatch k={k} mu={mu} round={r}");
+                assert!(d_vec.xf_cache.borrow().is_some(), "xf_cache must be populated");
+                d_ref.fold_scalar(ch);
+                d_vec.fold_vec8(ch);
+                assert!(d_vec.xf_cache.borrow().is_none(), "xf_cache must be consumed");
+                assert_eq!(d_vec.f, d_ref.f, "fold f mismatch k={k} mu={mu} round={r}");
+                assert_eq!(d_vec.w, d_ref.w, "fold w mismatch k={k} mu={mu} round={r}");
+            }
+
+            // 2. fold-only without prior table (exercises uncached fallback).
+            let mut d_ref2 = Dense::new(f0.clone(), w0.clone(), s);
+            let mut d_vec2 = Dense::new(f0, w0, s);
+            for (r, ch) in rounds.iter().enumerate() {
+                d_ref2.fold_scalar(ch);
+                d_vec2.fold_vec8(ch);
+                assert_eq!(d_vec2.f, d_ref2.f, "uncached fold f mismatch k={k} mu={mu} round={r}");
+                assert_eq!(d_vec2.w, d_ref2.w, "uncached fold w mismatch k={k} mu={mu} round={r}");
+            }
+        }
+    }
+
     /// `P(x) = sum_c p_c X_c(x)`.
     fn eval_at(p: &[F128], x: F64) -> F128 {
         let mu = (usize::BITS - p.len().leading_zeros()) as usize;
@@ -1152,11 +1359,7 @@ mod tests {
         for (k, mu, log_inv_rate) in [(1usize, 4usize, 1usize), (2, 6, 2), (4, 8, 1), (4, 10, 3)] {
             let f = rng.ext_vec(1 << (mu + k));
             let wtns = ligero_commit_ext(&f, mu, k, log_inv_rate);
-            let mut dense = Dense {
-                f,
-                w: rng.ext_vec(1 << (mu + k)),
-                stride: 1 << k,
-            };
+            let mut dense = Dense::new(f, rng.ext_vec(1 << (mu + k)), 1 << k);
             let rounds: Vec<_> = (0..k).map(|_| challenges(&mut rng)).collect();
             for ch in &rounds {
                 dense.fold(ch);
