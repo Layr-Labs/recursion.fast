@@ -25,6 +25,7 @@ pub mod gkr;
 pub mod leaf;
 
 pub mod export;
+pub mod hot;
 pub mod m3;
 pub mod prove;
 pub mod stub;
@@ -73,7 +74,7 @@ pub const G_Y_LAST: u32 = 3;
 
 /// The stack block every mini-bus column lies in (`r3core::layout`'s STUB region `MB_LO..MB_HI`): `2^MB_MU` words
 /// at block offset `MB_OFF`; the claims' weights are supported on it.
-pub const MB_MU: usize = 18;
+pub const MB_MU: usize = r3core::layout::MB_MU;
 pub const MB_OFF: usize = r3core::layout::MB_LO >> MB_MU;
 const _: () = assert!(MB_OFF << MB_MU == r3core::layout::MB_LO);
 const _: () = assert!((MB_OFF + 1) << MB_MU == r3core::layout::MB_HI);
