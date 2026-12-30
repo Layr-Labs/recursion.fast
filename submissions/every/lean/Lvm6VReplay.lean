@@ -271,10 +271,6 @@ end Congr
 def schemeP (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) : Scheme :=
   { scheme6V sh vk (fun x acc => replay (prog x) acc.reverse) with P := prog }
 
-/-- H3: `schemeP` runs every statement at its own widths. -/
-theorem schemeP_atS (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) (x : List UInt8) :
-    (schemeP sh vk prog).atS x = schemeP sh vk prog := Scheme.atS_eq _ rfl x
-
 /-- **The walk refines every program**: if the compiled walk with the decision `replay (prog x)` accepts
 on a log, the compiled `prog` accepts on it. -/
 theorem replay_refines (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) (Lg : Log)
@@ -306,7 +302,6 @@ theorem replay_refines (sh : VShape) (vk : Digest) (prog : List UInt8 → Verifi
         · rw [h1, Option.bind_some] at h
           have h1' : Lg.find? (fun e => decide (e.1 = (schemeP sh vk prog).seedQ e₀.2 x)) = some e₁ := h1
           rw [h1', Option.bind_some]
-          erw [Scheme.atS_eq (schemeP sh vk prog) rfl]; erw [Scheme.atS_eq (scheme6V sh vk (fun x acc => replay (prog x) acc.reverse)) rfl] at h
           rw [← Scheme.runLog_runW] at h ⊢
           rw [runW_congr (S := schemeP sh vk prog) (T := scheme6V sh vk (fun x acc => replay (prog x) acc.reverse))
             rfl rfl rfl rfl rfl rfl]
