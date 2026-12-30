@@ -101,7 +101,7 @@ fn sample_queries(transcript: &mut Transcript, block_length: u64, count: usize) 
 /// The subspace polynomials' normalizers. The subspaces are spanned by powers of x, so every one lies in K.
 pub fn subspace_roots(log_n: usize) -> Vec<K> {
     let mut roots = vec![K(1)];
-    let mut layer: Vec<K> = (1..=log_n).map(|i| K(1 << i)).collect();
+    let mut layer: Vec<K> = (1..=log_n).map(|i| K(crate::subdomain::vector(i))).collect();
     for _ in 0..log_n {
         let root = roots[roots.len() - 1];
         for value in &mut layer {

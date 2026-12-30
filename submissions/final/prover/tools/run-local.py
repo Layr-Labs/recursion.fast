@@ -90,7 +90,7 @@ def main():
 
     def stream(tag, key, threads):
         env = {"RF_ORACLE": sock, "PATH": "/nonexistent", "HOME": a.work, "LVM6_PI": a.pi}
-        for k in ("LVM_CPU", "LVM6_Q_BLOB"):  # dev pass-through: a forced tier (QEMU hides PCLMULQDQ), a circuit blob
+        for k in ("LVM_CPU", "LVM6_Q_BLOB", "LVM6_B_CHECK", "RF_SETUP"):  # dev pass-through: a forced tier (QEMU hides PCLMULQDQ), a circuit blob, shape B checks, the setup directory (`prover setup`; v4c: the relation Q is read from it)
             if k in os.environ:
                 env[k] = os.environ[k]
         if threads:
