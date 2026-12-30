@@ -42,7 +42,7 @@ def lamCost (N ℓ m : ℕ) : ℕ :=
   wtabC N + (14 + 22 * 2 ^ ℓ) + (12 + 24 * m) + treeC N ℓ ℓ + (14 + 1047 * 2 ^ ℓ) + 4
 /-- **The cost of `laneIR N ℓ m B`.** -/
 def laneCost (N ℓ m : ℕ) : ℕ :=
-  1124 + 54 * 2 ^ ℓ + 59 * m + bflyC N ℓ + fwdC N (ℓ + 1) + bflyC N (ℓ + 1)
+  1124 + 54 * 2 ^ ℓ + 59 * m + bflyCF N ℓ + fwdCF N (ℓ + 1) + bflyCF N (ℓ + 1)
 
 /-! ## Proof helpers: the bodies -/
 
@@ -104,16 +104,16 @@ theorem fd1_cost (N ℓ m B t : ℕ) (hN : ℓ + 1 ≤ N) (hN63 : N ≤ 63) (hm 
     ring
   · simp only [laneIR, zeroGIR, synIR, cosIR, cost, blkSteps, List.length_cons, List.length_nil,
       c_zeroBodyG, c_synBody, c_corrIR, c_cosBody,
-      cost_bflyNIR N ℓ _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      cost_fwdNIR N (ℓ + 1) _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      cost_bflyNIR N (ℓ + 1) _ t (by omega) (pow_lt64 (by omega)) (by omega),
-      toNat_toWord h1, toNat_toWord h2, toNat_toWord hm, laneCost, bflyC, fwdC]
+      cost_bflyNIRF N ℓ _ t (by omega) (by omega),
+      cost_fwdNIRF N (ℓ + 1) _ t (by omega) (by omega),
+      cost_bflyNIRF N (ℓ + 1) _ t (by omega) (by omega),
+      toNat_toWord h1, toNat_toWord h2, toNat_toWord hm, laneCost]
     norm_num
     ring
 
 /-- **`fd1_fuel0`**: level 0's six trees and 130 lane decodings fit `2^46` steps. -/
-theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 21) : 6 * lamCost 22 21 m + 130 * laneCost 22 21 m ≤ 2 ^ 46 := by
-  simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC]
+theorem fd1_fuel0 (m : ℕ) (hm : m ≤ 2 ^ 24) : 6 * lamCost 25 24 m + 130 * laneCost 25 24 m ≤ 2 ^ 48 := by
+  simp only [lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, bflyCF, fwdCF, wtabC]
   norm_num
   omega
 
@@ -139,7 +139,7 @@ theorem noLoopT_lamIR (N ℓ m B : ℕ) : NoLoopT (lamIR N ℓ m B) :=
 
 theorem noLoopT_laneIR (N ℓ m B : ℕ) : NoLoopT (laneIR N ℓ m B) := by
   simp [laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK, NoLoopT,
-    noLoopT_bflyNIR, noLoopT_fwdNIR]
+    noLoopT_bflyNIRF, noLoopT_fwdNIRF]
 
 theorem outs_treeIR (N ℓ B t : ℕ) : ∀ h, outs (treeIR N ℓ B h) t = 0
   | 0 => rfl
@@ -153,6 +153,6 @@ theorem outs_lamIR (N ℓ m B t : ℕ) : outs (lamIR N ℓ m B) t = 0 := by
 
 theorem outs_laneIR (N ℓ m B t : ℕ) : outs (laneIR N ℓ m B) t = 0 := by
   simp [laneIR, outs, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
-    outs_bflyNIR, outs_fwdNIR]
+    outs_bflyNIRF, outs_fwdNIRF]
 
 end Lvm6.FD

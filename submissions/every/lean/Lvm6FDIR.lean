@@ -1,6 +1,7 @@
 -- lvm6 X1 (BLUEPRINT §3 `FD1`): the decoder as an `XIR` program of season 1's extractor language.
 -- New; it calls season 1's NTT programs `wtabNIR`, `bflyNIR`, `fwdNIR` (`LvmMPXNtt`) unchanged.
 import Lvm6FDSpec
+import LvmMPXNttFast
 
 /-!
 # `FD1` as an extractor program
@@ -191,8 +192,8 @@ def cosIR (ℓ B : ℕ) : XIR :=
 /-- **`laneIR`**: one lane, the message's coefficients at `outA B ℓ`. -/
 def laneIR (N ℓ m B : ℕ) : XIR :=
   .seq (zeroGIR ℓ B) (.seq (synIR ℓ m B) (.seq (corrIR ℓ B)
-    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B)) (.seq (fwdNIR N (ℓ + 1) (tbA B))
-    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (bflyNIR N (ℓ + 1) (tbA B)))))))))
+    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIRF N ℓ (tbA B)) (.seq (fwdNIRF N (ℓ + 1) (tbA B))
+    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (bflyNIRF N (ℓ + 1) (tbA B)))))))))
 
 /-- One decoding: `lamIR`, then `laneIR`. -/
 def fd1IR (N ℓ m B : ℕ) : XIR := .seq (lamIR N ℓ m B) (laneIR N ℓ m B)
