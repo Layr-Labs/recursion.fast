@@ -115,8 +115,11 @@ def q06W : Word := toWord (ofLE V.q06)
 /-- **The seed block**: `H[0] := q₀`'s word. -/
 def sd6 : XIR := .seq (.blk [.const rAd4 (toWord hB), .const rKd q06W]) (.store rAd4 rKd)
 
+/-- **The chain program** at a shape, with log-count tape position `pL`. -/
+def chain6At (sh : Shape) (pL : ℕ) : XIR := chainIR pL (nCh6 sh) (tab6 sh) sd6
+
 /-- **The chain program** at a shape. -/
-def chain6 (sh : Shape) : XIR := chainIR (posL (piLenOf sh)) (nCh6 sh) (tab6 sh) sd6
+def chain6 (sh : Shape) : XIR := chain6At sh (posL (piLenOf sh))
 
 theorem q06W_eq : (packBytes (Lvm.FS.toQ V.q06).data.toList).getD 0 0 = q06W := by decide
 
@@ -225,8 +228,8 @@ theorem stateIn_fsQ6 (sh : Shape) (hok : ChainOK6 sh) (π : Proof) {p : ℕ} (hp
   rw [Vector.getElem_ofFn, List.getD_eq_getElem _ _ (by omega), List.getElem_of_eq hd,
     List.getElem_append_left (by simp; omega), Vector.getElem_toList]
 
-/-- **The table realises the chain's targets** on every proof of the shape's size. -/
-theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : π.size = piLenOf sh) :
+/-- **The table realises the chain's targets** on every proof of at least the shape's size. -/
+theorem tabW6_le (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : piLenOf sh ≤ π.size) :
     TabW (extractorInput c π L).toArray (fsQ6 sh π) (nCh6 sh) (tab6 sh) := by
   have hpz := hok.pz
   refine ⟨tab6_length sh, fun p hp0 hpN => ⟨?_, fun hpN' d => ?_⟩⟩
@@ -260,10 +263,58 @@ theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Lo
       rw [hn] at hj
       rw [toNat_toWord (by omega), getD_toArray,
         show 5 + 8 * a / 8 + (j - 4) = 5 + (a + (j - 4)) by omega,
-        tape_getD_proof c π L (by rw [hs]; omega), ← List.getD_eq_getElem _ 0,
-        extract_words π (by rw [hs]; omega) (by omega)]
+        tape_getD_proof c π L (by omega), ← List.getD_eq_getElem _ 0,
+        extract_words π (by omega) (by omega)]
+
+/-- **The table realises the chain's targets** on every proof of the shape's size. -/
+theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : π.size = piLenOf sh) :
+    TabW (extractorInput c π L).toArray (fsQ6 sh π) (nCh6 sh) (tab6 sh) :=
+  tabW6_le sh hok c π L hs.ge
+
+/-- **`fsQ6` on a prefix proof** agrees with `fsQ6` on the full proof at every valid chain position. -/
+theorem fsQ6_extract_eq (sh : Shape) (hok : ChainOK6 sh) {π : Proof} (hs : piLenOf sh ≤ π.size)
+    {p : ℕ} (hp : p < nCh6 sh) (a : Digest) :
+    fsQ6 sh π p a = fsQ6 sh (π.extract 0 (piLenOf sh)) p a := by
+  by_cases hp0 : p = 0
+  · subst hp0; simp [fsQ6]
+  · have hm := (msg6_ok sh hok (Nat.pos_of_ne_zero hp0) hp).2.2.1
+    simp only [fsQ6, if_neg hp0]
+    refine congrArg (digestBytes a ++ ·) ?_
+    apply ByteArray.ext
+    apply Array.ext
+    · simp only [ByteArray.data_extract, Array.size_extract]
+      change min ((msg6 sh p).1 + (msg6 sh p).2) π.size - (msg6 sh p).1 =
+        min ((msg6 sh p).1 + (msg6 sh p).2) (min (piLenOf sh) π.size - 0) - (msg6 sh p).1
+      omega
+    · intro i hi1 hi2
+      simp only [ByteArray.data_extract, Array.getElem_extract, Nat.zero_add]
 
 /-! ## The scan at a shape -/
+
+/-- **`chain6At_sem`**: on a proof of size `pz ≥ piLenOf sh` and a log with no state hit, the scan's answers at
+`ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
+theorem chain6At_sem (sh : Shape) (hok : ChainOK6 sh) {pz : ℕ} (hle : piLenOf sh ≤ pz)
+    (c : Digest) (π : Proof) (L : Log) (hs : π.size = pz) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) (s : St) (hM : Inv s.M)
+    (hsz : chEnd ≤ s.M.size) :
+    (∀ p < nCh6 sh, ∀ a, fmAns (fsQ6 sh π) zeroDL L p = some a → ∀ m < 4,
+      rd (semXIR (extractorInput c π L).toArray (chain6At sh (posL pz)) s).M (ansB + 4 * p + m) =
+        (packBytes a.toList).getD m 0) ∧
+    (∀ y, regs ≤ y → (y < chB ∨ chEnd ≤ y) →
+      rd (semXIR (extractorInput c π L).toArray (chain6At sh (posL pz)) s).M y = rd s.M y) := by
+  have hT : ∀ p d, 0 < p → stateIn (fsQ6 sh π p d) = some d := fun p d hp0 => stateIn_fsQ6 sh hok π hp0 d
+  obtain ⟨-, hans, hheap⟩ := chainIR_sem (pL := posL pz) c π L (hs_posL hs) hq ht (N := nCh6 sh)
+    hok.nCh (tabW6_le sh hok c π L (hs ▸ hle)) (seedOK_sd6 _) (st₀ := zeroDL)
+    (by rw [fsQ6, if_pos rfl]; rfl) s hM hsz
+  refine ⟨fun p hpN a ha m hm => ?_, hheap⟩
+  have hsc := scanC_answers (N := nCh6 sh) (st₀ := zeroDL) hT hS hpN
+  rw [ha] at hsc
+  have hlen := (scanC_fm (N := nCh6 sh) (st₀ := zeroDL) (L := L) (T := fsQ6 sh π) hT hS).1
+  have hpl : p < (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).1 := by
+    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hsc).1
+  have hg : (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).2.2.getD p default = a := by
+    rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
+  rw [chain6At, hans p hpl m hm, hg]
 
 /-- **`chain6_sem`**: on a proof of the shape's size and a log with no state hit, the scan's answers at
 `ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
@@ -274,26 +325,19 @@ theorem chain6_sem (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L
       rd (semXIR (extractorInput c π L).toArray (chain6 sh) s).M (ansB + 4 * p + m) =
         (packBytes a.toList).getD m 0) ∧
     (∀ y, regs ≤ y → (y < chB ∨ chEnd ≤ y) →
-      rd (semXIR (extractorInput c π L).toArray (chain6 sh) s).M y = rd s.M y) := by
-  have hT : ∀ p d, 0 < p → stateIn (fsQ6 sh π p d) = some d := fun p d hp0 => stateIn_fsQ6 sh hok π hp0 d
-  obtain ⟨-, hans, hheap⟩ := chainIR_sem (pL := posL (piLenOf sh)) c π L (hs_posL hs) hq ht (N := nCh6 sh)
-    hok.nCh (tabW6 sh hok c π L hs) (seedOK_sd6 _) (st₀ := zeroDL) (by rw [fsQ6, if_pos rfl]; rfl) s hM hsz
-  refine ⟨fun p hpN a ha m hm => ?_, hheap⟩
-  have hsc := scanC_answers (N := nCh6 sh) (st₀ := zeroDL) hT hS hpN
-  rw [ha] at hsc
-  have hlen := (scanC_fm (N := nCh6 sh) (st₀ := zeroDL) (L := L) (T := fsQ6 sh π) hT hS).1
-  have hpl : p < (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).1 := by
-    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hsc).1
-  have hg : (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).2.2.getD p default = a := by
-    rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
-  rw [chain6, hans p hpl m hm, hg]
+      rd (semXIR (extractorInput c π L).toArray (chain6 sh) s).M y = rd s.M y) :=
+  chain6At_sem sh hok le_rfl c π L hs hq ht hS s hM hsz
 
 theorem cost_sd6 (t : ℕ) : cost sd6 t = 8 := rfl
 
+theorem cost_chain6At (sh : Shape) (pL t : ℕ) :
+    cost (chain6At sh pL) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 := by
+  rw [chain6At, cost_chainIR, tab6_length]; ring
+
 /-- **The chain's exact cost.** -/
 theorem cost_chain6 (sh : Shape) (t : ℕ) :
-    cost (chain6 sh) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 := by
-  rw [chain6, cost_chainIR, tab6_length]; ring
+    cost (chain6 sh) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 :=
+  cost_chain6At sh (posL (piLenOf sh)) t
 
 /-! ## `P18` -/
 
@@ -306,8 +350,8 @@ theorem chainOK6_P17 : ChainOK6 P17 := by
   · unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
   · rw [piLen_P17]; decide
 
-/-- The chain has 1,057 targets at `P17` = P17S (C4″) (H7; the old P17's 1,055). -/
-theorem nCh6_P17 : nCh6 P17 = 1057 := by
+/-- The chain has 1046 targets at `P17`. -/
+theorem nCh6_P17 : nCh6 P17 = 1046 := by
   unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
 
 theorem contig6_P17 : contigAux (sched6 P17) 0 = true := by rw [sched6_P17_eq]; decide +kernel
