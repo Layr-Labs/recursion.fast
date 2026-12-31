@@ -44,7 +44,7 @@ def WBatchStmt (G : List (List C2 → Cell → BM C2) → C2 → List RndC → L
   ∀ (cs : List Ring.Claim) (Gs : List (List C2 → Cell → BM C2)) (lam : E2) (lc : C2)
     (Pre : Mem → Prop), List.Forall₂ (fun G cl ↦ ClaimAt Pre cl G) Gs cs →
     (∀ M, Pre M → ev2 M lc = lam) →
-    Whir.MA 24 (fun y ↦ (Ring.batch lam cs).1 (y.drop 6 ++ y.take 6)) →
+    Whir.MA 22 (fun y ↦ (Ring.batch lam cs).1 (y.drop 5 ++ y.take 5)) →
     WAt Pre (Whir.w₀ (Ring.batch lam cs)) (G Gs lc)
 
 /-! ## The batch -/
@@ -77,29 +77,29 @@ theorem MA_ofFn_getD : ∀ (n : ℕ) (f : List E2 → E2), Whir.MA n f →
     · simp only [hc]
       exact MA_ofFn_getD n (fun y ↦ f (X :: y)) (h.2 X)
 
-/-- `padD` is the identity on lists of length 24. -/
-theorem padD_self {y : List E2} (hy : y.length = 24) : Whir.padD y = y :=
+/-- `padD` is the identity on lists of length 22. -/
+theorem padD_self {y : List E2} (hy : y.length = 22) : Whir.padD y = y :=
   List.ext_getElem (by simp [Whir.padD, hy]) fun i h1 h2 ↦ by
     simp only [Whir.padD, List.getElem_ofFn]
     rw [List.getD_eq_getElem _ _ h2]
 
-/-- **CC-8b proved** (INT3: on W1's padded `w₀`, at points of `w₀`'s 18 variables). -/
+/-- **CC-8b proved** (on W1's padded `w₀`, at points of `w₀`'s 17 variables). -/
 theorem wBatchHar : WBatchStmt wBatchG := by
   intro cs Gs lam lc Pre hGs hlc hma c M hP rc rs hr hl τ hτ gate hgate
   unfold wBatchG
   refine hsA_bind (hsA_mapClaims hP _ hgate hGs) fun ws hws ↦
     hsA_bind (hsA_of_hs (hs_g2Zero lc)) fun z hz ↦ hsA_of_hs (hs_mono (hs_hornerG hz lc ws)
       fun o ho ↦ ?_)
-  have hα : (rs.map (·.α)).length = 6 := by rw [List.length_map, hl]
-  have hma' : Whir.MA ((rs.map (·.α)).length + 18) (Whir.w₀ (Ring.batch lam cs)).2 := by
+  have hα : (rs.map (·.α)).length = 5 := by rw [List.length_map, hl]
+  have hma' : Whir.MA ((rs.map (·.α)).length + 17) (Whir.w₀ (Ring.batch lam cs)).2 := by
     rw [hα]
-    exact MA_ofFn_getD 24 _ hma
-  rw [wFolds_snd 6 rs _ hl, foldsT_MA _ _ 18 hma']
-  have hτ' : τ.length = 18 := hτ
+    exact MA_ofFn_getD 22 _ hma
+  rw [wFolds_snd 5 rs _ hl, foldsT_MA _ _ 17 hma']
+  have hτ' : τ.length = 17 := hτ
   have hpad : Whir.padD ((rs.map (·.α)) ++ τ.map (ev2 M)) = (rs.map (·.α)) ++ τ.map (ev2 M) :=
     padD_self (by rw [List.length_append, hα, List.length_map, hτ'])
-  show ev2 M o = (Ring.batch lam cs).1 ((Whir.padD ((rs.map (·.α)) ++ τ.map (ev2 M))).drop 6 ++
-    (Whir.padD ((rs.map (·.α)) ++ τ.map (ev2 M))).take 6)
+  show ev2 M o = (Ring.batch lam cs).1 ((Whir.padD ((rs.map (·.α)) ++ τ.map (ev2 M))).drop 5 ++
+    (Whir.padD ((rs.map (·.α)) ++ τ.map (ev2 M))).take 5)
   rw [hpad, List.drop_left' hα, List.take_left' hα]
   have hx : (τ ++ rc.map (·.α)).map (ev2 M) = τ.map (ev2 M) ++ rs.map (·.α) := by
     rw [List.map_append, rndsRep_alpha hr]
