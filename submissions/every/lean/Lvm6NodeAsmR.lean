@@ -2,7 +2,6 @@
 -- cell. A static (QLT) read by the layout's alias target (season 1's `readdOk_of_chkL`, static branch); a cap read by
 -- the mini-bus (MBT's `mbRead_seeded6`, the bus half) and the stream cells (the seed half). The run-time part is one
 -- pass over the program's template rows (`readdChk6B`), per `readd` row its iterations; no `Φ_Q` entry is expanded.
-import Lvm6NodeMbR
 import Lvm6NodeAsmChk
 import Lvm6NodeTi
 import LvmE2TWiring
@@ -30,8 +29,6 @@ namespace Lvm6.Node.Asm
 
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Typed LeanVM.Protocol
 open Lvm6.Ty (TInst6 TGoodE NoE3 wiringRelE_iff)
-open Lvm6.Ty.TInst6 (comCell)
-open Lvm6.Node.Mb
 
 /-! ## Soundness -/
 
@@ -55,27 +52,9 @@ theorem cells_ge_nInK6 (Q : Program) : Q.nInK ≤ Q.cells .K := by
 section
 variable (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (qm : Column L.nuMain) (qr : Column L.nuRec)
 
-/-- A committed cell's value is its word's `C_main` cell. -/
-theorem comVal {n : ℕ} (hc : Ti.lay.cst? n = none) (hs : Ti.src? (Ti.lay.wordK n) = some .com) :
-    (memOf Ti.lay (Ti.zOf L pw qm qr)).k n = FK.ofBF64 (comCell L qm qr false (Ti.comW (Ti.lay.wordK n))) := by
-  rw [memOf_k6, hc, Option.getD_none]
-  unfold TInst6.zOf
-  rw [hs]
-
-/-- **`ReaddOk` from the check** (generic in the instance, the read tables' words and the pair): with the cap read
-rows reading seeds (`hbus`, `mbRead_seeded6`'s conclusion), the seeds' cells holding their stack words (`hseed`) and
-the non-`readd` rows (`hlin`), every `readd` instance has its `RowDef`. -/
-theorem readdOk_of_chk6 (P : MbPar) (wa wv : ℕ → ℕ) (hT : Ti.mbT = mbTOf6 P wa wv) (hchk : readdChk6B Ti = true)
-    (hbus : ∀ k (hk : k < capTaus6.length), ∀ x < 2 ^ capTaus6[k],
-      ∃ i, ∃ hi : i < seedBlocks6.length, ∃ x' < 2 ^ mbBlk6,
-        comCell L qm qr false (alignW P capTaus6[k] (wa k) + x) =
-          FK.toBF64 (FK.x ^ (P.sb + 2 ^ mbBlk6 * seedBlocks6[i] + 1 * x')) ∧
-        comCell L qm qr false (alignW P capTaus6[k] (wv k) + x) =
-          comCell L qm qr false (Lvm6.QD.streamIdx (2 ^ mbBlk6 * seedBlocks6[i]) + x'))
-    (hseed : ∀ i (hi : i < seedBlocks6.length), ∀ x' < 2 ^ mbBlk6,
-      P.sb + 2 ^ mbBlk6 * seedBlocks6[i] + 1 * x' < Ti.Q.cells .K ∧
-      (memOf Ti.lay (Ti.zOf L pw qm qr)).k (P.sb + 2 ^ mbBlk6 * seedBlocks6[i] + 1 * x') =
-        FK.ofBF64 (comCell L qm qr false (Lvm6.QD.streamIdx (2 ^ mbBlk6 * seedBlocks6[i]) + x')))
+/-- **`ReaddOk` from the check**: with `readdChk6B` passing (every `readd` instance is a static alias read) and the
+non-`readd` rows (`hlin`), every `readd` instance has its `RowDef`. -/
+theorem readdOk_of_chk6 (hchk : readdChk6B Ti = true)
     (hlin : NonReaddHolds Ti.Q (memOf Ti.lay (Ti.zOf L pw qm qr))) :
     ReaddOk Ti.Q (memOf Ti.lay (Ti.zOf L pw qm qr)) := by
   intro i hi lo m hop
@@ -147,43 +126,21 @@ theorem readdOk_of_chk6 (P : MbPar) (wa wv : ℕ → ℕ) (hT : Ti.mbT = mbTOf6 
     · rw [hres]
       show FE.ofK (M.k _) = FE.ofK (M.k _)
       rw [memOf_k6, memOf_k6, hcc, hce, hw]
-  · -- a cap read: the mini-bus
+  · -- no non-alias `readd` allowed
     intro hj
-    simp only [List.all_eq_true, List.mem_range] at hj
-    have hc := hj jf hjf
-    simp only [capInstB, Bool.and_eq_true, List.any_eq_true, List.mem_range, decide_eq_true_eq,
-      Option.isNone_iff_eq_none] at hc
-    obtain ⟨⟨⟨⟨hca, hcc⟩, hsa⟩, hsc⟩, k, hk, hk'⟩ := hc
-    rw [hT, mbTOf6_get_read P wa wv hk] at hk'
-    simp only [QTyped.readTab, Bool.and_eq_true, decide_eq_true_eq] at hk'
-    obtain ⟨hjτ, ha, hcv⟩ := hk'
-    have hjτ' : jf < 2 ^ capTaus6[k] := by first | exact of_decide_eq_true hjτ | simpa using hjτ
-    have ha' : Ti.comW (Ti.lay.wordK (A.at (unflat (Ti.Q.blk b).dims jf))) = alignW P capTaus6[k] (wa k) + jf := by
-      first | exact of_decide_eq_true ha | simpa using ha | exact ha
-    have hcv' : Ti.comW (Ti.lay.wordK (Ti.Q.start .K b + (Ti.Q.blk b).tw .K * jf + (Ti.Q.blk b).rank .K t)) =
-        alignW P capTaus6[k] (wv k) + jf := by
-      first | exact of_decide_eq_true hcv | simpa using hcv | exact hcv
-    obtain ⟨q, hq, x', hx', hAd, hV⟩ := hbus k hk jf hjτ'
-    obtain ⟨hlt, hse⟩ := hseed q hq x' hx'
-    refine ⟨_, hlt, ?_, ?_⟩
-    · rw [harg, comVal Ti L pw qm qr hca hsa, ha', hAd]
-      -- the round trip by its lemma (KDN: `rfl` made the kernel unfold `FK.x ^ (… seedBlocks6[q] …)`)
-      exact (FK.ofBF64_toBF64 _).symm
-    · rw [hres]
-      show FE.ofK (M.k _) = FE.ofK (M.k _)
-      rw [comVal Ti L pw qm qr hcc hsc, hcv', hV, hse]
+    simp at hj
 
 end
 
 /-- **The non-`readd` rows hold on a good pair's memory** (the wiring relation without `ReaddOk`). -/
-theorem nonReadd_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
+theorem nonReadd_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
     (p : Column L.nuMain × Column L.nuRec) (hwf : Ti.Q.wf = true) (htw : Ti.Q.twinsOk = true)
-    (hE3 : NoE3 Ti.Q Ti.lay) (hok : Ti.Ok) (hg : TGoodE Ti L hτ pw p) :
+    (hE3 : NoE3 Ti.Q Ti.lay) (hok : Ti.Ok) (hg : TGoodE Ti L pw p) :
     NonReaddHolds Ti.Q (memOf Ti.lay (Ti.zOf L pw p.1 p.2)) := by
   have hone : Ti.zOf L pw p.1 p.2 Ti.lay.one = 1 := by
     unfold TInst6.zOf
     rw [hok.2]
-  have hX := (wiringRelT_iff Ti.Q Ti.lay hok.1 _).mp ((wiringRelE_iff hok.1 hE3).mp hg.1)
+  have hX := (wiringRelT_iff Ti.Q Ti.lay hok.1 _).mp ((wiringRelE_iff hok.1 hE3).mp hg)
   intro i hi hnr
   exact (rowDef_of_wiringX Ti.Q Ti.lay _ hwf htw hok.1 hone hX hi fun lo m h ↦ absurd h (hnr lo m)).1
 
