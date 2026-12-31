@@ -148,8 +148,8 @@ theorem sz_escape_grind {g : ℕ} (hg : g ≤ 64) {p : E2[X]} (hp : p ≠ 0) {d 
 /-- A group's per-query bound: `L₀` candidates, numerator `c`, `g` grinding bits, over `|E2|`. -/
 def grpEps (L₀ c g : ℕ) : ℚ := L₀ * c / 2 ^ (128 + g)
 
-/-- The frozen `max_group`: `kcertSJ`'s `εI = εS = 7·2^-131` (`LvmCertSKJ`, `LvmCertSOpen.εS`). -/
-def epsS : ℚ := 7 / 2 ^ 131
+/-- The frozen `max_group`: `εI = εS = 25·2^-133`. -/
+def epsS : ℚ := 25 / 2 ^ 133
 
 /-- ARCH-7 §2.2's column (`g = 1, 2, 3, 7`): every row `≤ 2^-129` with one candidate. -/
 theorem table_arch7 :
@@ -196,8 +196,8 @@ theorem grpEpsE_eq (L₀ c g : ℕ) :
     ENNReal.mul_inv (by simp) (by simp), ENNReal.inv_pow, ENNReal.inv_pow]
   ring
 
-/-- `epsS` is `εS = 7·2^-131` (`LvmCertSOpen.εS`) in the certificate's units. -/
-theorem epsS_eq : (7 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 131 = ENNReal.ofReal epsS := by
+/-- `epsS` is `εS = 25·2^-133` in the certificate's units. -/
+theorem epsS_eq : (25 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 133 = ENNReal.ofReal epsS := by
   rw [epsS]
   push_cast
   rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_ofNat, ENNReal.ofReal_pow (by norm_num),
@@ -206,8 +206,8 @@ theorem epsS_eq : (7 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 131 = ENNReal.ofRea
 /-- **ARCH-7's rows at `εS`, in the certificate's units** (one candidate): every `E2` group's
 `sz_escape_grind` bound is `≤ εS`. -/
 theorem table_arch7_εS :
-    grpEpsE 1 1 1 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 ∧ grpEpsE 1 2 2 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 ∧
-      grpEpsE 1 3 3 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 ∧ grpEpsE 1 46 7 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
+    grpEpsE 1 1 1 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 ∧ grpEpsE 1 2 2 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 ∧
+      grpEpsE 1 3 3 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 ∧ grpEpsE 1 46 7 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
   simp only [grpEpsE_eq, epsS_eq]
   obtain ⟨h1, h2, h3, h4⟩ := (table_min).1
   exact ⟨ENNReal.ofReal_le_ofReal (by exact_mod_cast h1), ENNReal.ofReal_le_ofReal (by exact_mod_cast h2),
