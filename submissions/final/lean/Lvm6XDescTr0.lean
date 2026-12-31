@@ -21,23 +21,23 @@ namespace Lvm6.X
 
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
 
-/-- **Level 0's transition**: the expansion into buffer `0`, then `trIR` with `m = 0`, `j = 6`. -/
+/-- **Level 0's transition**: the expansion into buffer `0`, then `trIR` with `m = 0`, `j = 5`. -/
 def tr0IR (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (expIR h base (bf 0)) (trIR h 0 6 bf ch tb tS)
 
 theorem noLoopT_expIR (h base buf : ℕ) : NoLoopT (expIR h base buf) :=
-  ⟨noLoopT_zeroIR .., noLoopT_sIR _, by simp [expOut, expIn, NoLoopT, noLoopT_sIR]⟩
+  ⟨noLoopT_zeroIR .., noLoopT_sIR _, by simp [expOut, expSkip, expSeg, expIn, NoLoopT, noLoopT_sIR]⟩
 
 theorem outs_expIR (h base buf t : ℕ) : outs (expIR h base buf) t = 0 := by
-  simp [expIR, expOut, expIn, outs, outs_sIR, outs_zeroIR]
+  simp [expIR, expOut, expSkip, expSeg, expIn, outs, outs_sIR, outs_zeroIR]
 
 /-- **Level 0's transition within `trCap`.** -/
 theorem tr0IR_part (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h ≤ 21) :
     PartOk (tr0IR h base bf ch tb tS) trCap where
-  wf := ⟨wf_expIR .., (trIR_part h 0 6 bf ch tb tS (by omega) le_rfl).wf⟩
-  noLoopT := ⟨noLoopT_expIR .., (trIR_part h 0 6 bf ch tb tS (by omega) le_rfl).noLoopT⟩
+  wf := ⟨wf_expIR .., (trIR_part h 0 6 bf ch tb tS (by omega) (by decide)).wf⟩
+  noLoopT := ⟨noLoopT_expIR .., (trIR_part h 0 6 bf ch tb tS (by omega) (by decide)).noLoopT⟩
   outs t := by
-    simp only [tr0IR, outs, outs_expIR, (trIR_part h 0 6 bf ch tb tS (by omega) le_rfl).outs t, Nat.add_zero]
+    simp only [tr0IR, outs, outs_expIR, (trIR_part h 0 6 bf ch tb tS (by omega) (by decide)).outs t, Nat.add_zero]
   cost t := by
     have hp : 2 ^ h ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hh
     have hp' : 2 ^ (h + (0 + 6)) ≤ 2 ^ 27 := Nat.pow_le_pow_right (by norm_num) (by omega)
@@ -81,7 +81,10 @@ theorem sizeIR_trIR_le (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hj : j
   have : (2 : ℕ) ^ 13 = 8192 := by norm_num
   omega
 
-theorem sizeIR_expIR (h base buf : ℕ) : sizeIR (expIR h base buf) = 86 := rfl
+theorem sizeIR_expIR (h base buf : ℕ) : sizeIR (expIR h base buf) = 234 := by
+  simp only [expIR, expOut, expSkip, expSeg, expIn, expPre, zeroIR, zeroBody, sizeIR, sizeIR_sIR, sSize, blkSteps,
+    List.length_cons, List.length_nil]
+  decide
 
 /-- **Level 0's transition's size** (`LevelSz.tr`). -/
 theorem sizeIR_tr0IR_le (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : sizeIR (tr0IR h base bf ch tb tS) ≤ trSz := by
@@ -96,11 +99,11 @@ theorem sizeIR_tr0IR_le (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : siz
 tables, `Inv`, no output, the size, and the heap outside buffers `0..6` and the tables. -/
 theorem tr0IR_sem (I : Array Word) {h : ℕ} (hh : h ≤ 64) {base : ℕ} {bf ch : ℕ → ℕ} {tb tS : ℕ}
     (l : List (E2 × E2)) (s : St) (hM : Inv s.M)
-    (hb : regs ≤ base) (hb2 : base + 46 * 2 ^ h < 2 ^ 64)
-    (hdis0 : base + 46 * 2 ^ h ≤ bf 0 ∨ bf 0 + 128 * 2 ^ h ≤ base)
-    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 46, rdK s.M (base + 46 * p + t) = (row p).getD t 0)
+    (hb : regs ≤ base) (hb2 : base + 54 * 2 ^ h < 2 ^ 64)
+    (hdis0 : base + 54 * 2 ^ h ≤ bf 0 ∨ bf 0 + 128 * 2 ^ h ≤ base)
+    (row : ℕ → List BF64) (hrow : ∀ p < 2 ^ h, ∀ t < 54, rdK s.M (base + 54 * p + t) = (row p).getD t 0)
     {cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)} {c : ℕ × ℕ × LeanVM.Protocol.Compile.Word}
-    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 18 0 ++ row p)
+    (hc : cs[0]? = some c) (hc1 : c.1 = h) (hcr : ∀ p < 2 ^ h, c.2.2 p = List.replicate 10 0 ++ row p)
     (hB : ∀ k ≤ 6, regs ≤ bf k ∧ bf k + bsz h 0 6 k < 2 ^ 64 ∧ bf k + bsz h 0 6 k ≤ s.M.size)
     (hC : ∀ k < 6, regs ≤ ch k ∧ ch k + 4 < 2 ^ 64)
     (hD : ∀ k ≤ 6, ∀ k' ≤ 6, k ≠ k' → bf k + bsz h 0 6 k ≤ bf k' ∨ bf k' + bsz h 0 6 k' ≤ bf k)
