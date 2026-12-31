@@ -62,7 +62,7 @@ open Polynomial Lvm Lvm.FK
 /-- **The `E2` product on `bmul64`**: `KT.m2`'s three carry-less products, each low word by `bmul64`, each high
 word as the reversed low word of the reversed operands (`h0`, `h1`, `hm`; the reversal is `xor`-linear, so the
 high words' sums are reversed once). -/
-@[inline] def m2B (a b : FE2) : FE2 :=
+@[noinline] def m2B (a b : FE2) : FE2 :=
   let ar := a.re.val; let ai := a.im.val; let br := b.re.val; let bi := b.im.val
   let l0 := bmul64 ar br
   let l1 := bmul64 ai bi
