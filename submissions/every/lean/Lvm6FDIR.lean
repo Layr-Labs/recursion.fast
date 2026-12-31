@@ -1,6 +1,9 @@
 -- lvm6 X1 (BLUEPRINT §3 `FD1`): the decoder as an `XIR` program of season 1's extractor language.
--- New; it calls season 1's NTT programs `wtabNIR`, `bflyNIR`, `fwdNIR` (`LvmMPXNtt`) unchanged.
+-- New; it calls season 1's basis table `wtabNIR` (`LvmMPXNtt`) and the tree's NTTs `bflyNIRT`, `fwdNIRT`
+-- (`LvmMPXNttT`: α over the row's own `ℓ` bits; FABLE-2 Option J "Bitsparer").
 import Lvm6FDSpec
+import LvmMPXNttFast
+import LvmMPXNttT
 
 /-!
 # `FD1` as an extractor program
@@ -113,9 +116,9 @@ def parentBody (N ℓ B h : ℕ) : XIR :=
   .seq (.blk [.op .or zA zP zP, .const zD (toWord (2 ^ (h + 1))), .op .add zB zP zD,
       .const zC (toWord (xA B ℓ)), .const zE (toWord (wA B ℓ)), .const zN2 (toWord (2 ^ (h + 1)))])
     (.seq (.loopK zC2 zN2 (toWord (2 ^ (h + 1))) (copyBody (2 ^ (h + 1))))
-    (.seq (.blk [.const rA0 (toWord (xA B ℓ))]) (.seq (bflyNIR N (h + 1) (tbA B))
-    (.seq (fwdNIR N (h + 2) (tbA B)) (.seq (.blk [.const rA0 (toWord (wA B ℓ))])
-    (.seq (bflyNIR N (h + 1) (tbA B)) (.seq (fwdNIR N (h + 2) (tbA B))
+    (.seq (.blk [.const rA0 (toWord (xA B ℓ))]) (.seq (bflyNIRT N (h + 1) (tbA B))
+    (.seq (fwdNIRT N (h + 2) (tbA B)) (.seq (.blk [.const rA0 (toWord (wA B ℓ))])
+    (.seq (bflyNIRT N (h + 1) (tbA B)) (.seq (fwdNIRT N (h + 2) (tbA B))
     (.seq (.blk [.op .or zA zP zP, .const zC (toWord (xA B ℓ)), .const zE (toWord (wA B ℓ)),
       .const zN2 (toWord (2 ^ (h + 2)))])
     (.seq (.loopK zC2 zN2 (toWord (2 ^ (h + 2))) prodBody)
@@ -191,8 +194,8 @@ def cosIR (ℓ B : ℕ) : XIR :=
 /-- **`laneIR`**: one lane, the message's coefficients at `outA B ℓ`. -/
 def laneIR (N ℓ m B : ℕ) : XIR :=
   .seq (zeroGIR ℓ B) (.seq (synIR ℓ m B) (.seq (corrIR ℓ B)
-    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B)) (.seq (fwdNIR N (ℓ + 1) (tbA B))
-    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (bflyNIR N (ℓ + 1) (tbA B)))))))))
+    (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIRF N ℓ (tbA B)) (.seq (fwdNIRF N (ℓ + 1) (tbA B))
+    (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (bflyNIRF N (ℓ + 1) (tbA B)))))))))
 
 /-- One decoding: `lamIR`, then `laneIR`. -/
 def fd1IR (N ℓ m B : ℕ) : XIR := .seq (lamIR N ℓ m B) (laneIR N ℓ m B)

@@ -756,7 +756,7 @@ theorem cosIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {ℓ B : ℕ} {E Li :
 /-! ## One lane -/
 
 theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
-  refine ⟨?_, ?_, ?_, ?_, wf_bflyNIR N _ _, wf_fwdNIR N _ _, ?_, ?_, wf_bflyNIR N _ _⟩
+  refine ⟨?_, ?_, ?_, ?_, wf_bflyNIRF N _ _, wf_fwdNIRF N _ _, ?_, ?_, wf_bflyNIRF N _ _⟩
   · refine ⟨by simp +decide [WF, Prim.dst, zA, zV, zN1], ⟨by decide, by decide, by decide⟩, by decide,
       ?_, ?_⟩
     · exact nw_seq (fun h => by simp only [Writes, cTmp, zC1] at h; omega)
@@ -791,10 +791,23 @@ theorem wf_laneIR (N ℓ m B : ℕ) : WF (laneIR N ℓ m B) := by
         by simp [WF, zB, cTmp], by simp +decide [WF, Prim.dst, zA, zB, zC]⟩
   · simp +decide [WF, Prim.dst, rA0]
 
+
+private theorem hasOutL_bflyNIRFGo (N ℓ tb : ℕ) : ∀ k, hasOutL (bflyNIRFGo N ℓ tb k) = false
+  | 0 => rfl
+  | k + 1 => by
+      simp [bflyNIRFGo, hasOutL, hasOutL_bflyNIRFGo N ℓ tb k, fastLevelIR, fastBlkBody, alphaNIR,
+        alphaBody, fastPairBody, arithIR, addK, mulK]
+
+private theorem hasOutL_fwdNIRFGo (N ℓ tb : ℕ) : ∀ k, hasOutL (fwdNIRFGo N ℓ tb k) = false
+  | 0 => rfl
+  | k + 1 => by
+      simp [fwdNIRFGo, hasOutL, hasOutL_fwdNIRFGo N ℓ tb k, fastFLevelIR, fastFBlkBody, alphaNIR,
+        alphaBody, fastFPairBody, farithIR, addK, mulK]
+
 theorem hasOut_laneIRL (N ℓ m B : ℕ) : hasOutL (laneIR N ℓ m B) = false := by
   simp [hasOutL, laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, mulK, invK,
-    bflyNIR, lvlNStep, levelNIR, pairNBody, alphaNIR, alphaBody, arithIR, addK, fwdNIR, fStepN,
-    flevelNIR, fpairNBody, farithIR]
+    bflyNIRF, fwdNIRF, hasOutL_bflyNIRFGo, hasOutL_fwdNIRFGo]
+
 
 /-- The lane's front: zero, syndromes, correction leave `gIn` on `V` and `0` on the coset. -/
 theorem laneFrontL (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
@@ -859,16 +872,16 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
     (L4 : ∀ j < 2 ^ ℓ, rdK t.M (iA B ℓ + j) = (lam N S ℓ (2 ^ ℓ + j))⁻¹)
     (g3 : ∀ j < 2 ^ ℓ, rdK t.M (gA B ℓ + j) = gIn N ℓ S y j)
     (hi3 : ∀ j < 2 ^ ℓ, rd t.M (gA B ℓ + 2 ^ ℓ + j) = 0) :
-    (∀ x < 2 ^ ℓ, rdK (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B))
-      (.seq (fwdNIR N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
-      (bflyNIR N (ℓ + 1) (tbA B))))))) t).M (outA B ℓ + x) = fd1 N ℓ S y x) ∧
-    Inv (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B))
-      (.seq (fwdNIR N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
-      (bflyNIR N (ℓ + 1) (tbA B))))))) t).M ∧
+    (∀ x < 2 ^ ℓ, rdK (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIRF N ℓ (tbA B))
+      (.seq (fwdNIRF N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
+      (bflyNIRF N (ℓ + 1) (tbA B))))))) t).M (outA B ℓ + x) = fd1 N ℓ S y x) ∧
+    Inv (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIRF N ℓ (tbA B))
+      (.seq (fwdNIRF N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
+      (bflyNIRF N (ℓ + 1) (tbA B))))))) t).M ∧
     (∀ x, regs ≤ x → (x < gA B ℓ ∨ gA B ℓ + 2 ^ (ℓ + 1) ≤ x) →
-      rd (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIR N ℓ (tbA B))
-      (.seq (fwdNIR N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
-      (bflyNIR N (ℓ + 1) (tbA B))))))) t).M x = rd t.M x) := by
+      rd (semXIR I (.seq (.blk [.const rA0 (toWord (gA B ℓ))]) (.seq (bflyNIRF N ℓ (tbA B))
+      (.seq (fwdNIRF N (ℓ + 1) (tbA B)) (.seq (cosIR ℓ B) (.seq (.blk [.const rA0 (toWord (gA B ℓ))])
+      (bflyNIRF N (ℓ + 1) (tbA B))))))) t).M x = rd t.M x) := by
   have hB' : 256 ≤ B := hB
   have hp : 2 ^ (ℓ + 1) = 2 * 2 ^ ℓ := by rw [pow_succ]; ring
   have hsz' : B + 4096 + 11 * 2 ^ ℓ ≤ t.M.size := hsz
@@ -904,15 +917,15 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
       have := htab v hv i hi
       rw [rdK_eq (e4 _ (hrA _ hTr)), L1 v hv i hi]
   rw [semXIR_seq]
-  obtain ⟨n5, nf5, ni5⟩ := bflyNIR_sem (N := N) I s4 hM4 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ)
+  obtain ⟨n5, nf5, ni5⟩ := bflyNIRF_sem (N := N) I s4 hM4 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ)
     (Y := gIn N ℓ S y) (by omega) hGr (by rw [hG]; omega)
     (by rw [hG, q4]; omega) (by rw [hTb]; exact hB) (by rw [hTb]; omega)
     (Or.inl (by rw [hTb, hG]; omega)) a4 hW4
     (fun i hi => by rw [rdK_eq (e4 _ (hrA _ hGr')), g3 i hi])
-  have a5 : rd (semXIR I (bflyNIR N ℓ (tbA B)) s4).M rA0 = toWord (gA B ℓ) := by
-    rw [frame I _ s4 (wf_bflyNIR N ℓ _) hM4 rA0 (by decide) (bflyNIR_nwAL N ℓ _), a4]
-  have q5 := size_sem I (bflyNIR N ℓ (tbA B)) s4
-  generalize semXIR I (bflyNIR N ℓ (tbA B)) s4 = s5 at n5 nf5 ni5 a5 q5 ⊢
+  have a5 : rd (semXIR I (bflyNIRF N ℓ (tbA B)) s4).M rA0 = toWord (gA B ℓ) := by
+    rw [frame I _ s4 (wf_bflyNIRF N ℓ _) hM4 rA0 (by decide) (bflyNIRF_nwAL N ℓ _), a4]
+  have q5 := size_sem I (bflyNIRF N ℓ (tbA B)) s4
+  generalize semXIR I (bflyNIRF N ℓ (tbA B)) s4 = s5 at n5 nf5 ni5 a5 q5 ⊢
   have F5 : ∀ x, regs ≤ x → (x < gA B ℓ ∨ gA B ℓ + 2 ^ (ℓ + 1) ≤ x) → rd s5.M x = rd t.M x :=
     fun x hx hx2 => by
       rw [nf5 x hx (by rcases hx2 with h | h <;> [left; right] <;> omega), e4 _ (hrA x hx)]
@@ -921,7 +934,7 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
       have := htab v hv i hi
       rw [rdK_eq (F5 _ hTr (outG _ (by rw [hTb]; omega))), L1 v hv i hi]
   rw [semXIR_seq]
-  obtain ⟨n6, nf6, ni6⟩ := fwdNIR_sem (N := N) I s5 ni5 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ + 1)
+  obtain ⟨n6, nf6, ni6⟩ := fwdNIRF_sem (N := N) I s5 ni5 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ + 1)
     (Y := fun i => if i < 2 ^ ℓ then bflyRun ptK N 0 ℓ (gIn N ℓ S y) i else 0) hN
     hGr (by rw [hG, hp]; omega)
     (by rw [hG, hp, q5, q4]; omega) (by rw [hTb]; exact hB) (by rw [hTb]; omega)
@@ -934,8 +947,8 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
           rdK_eq (e4 _ (hrA _ hGr')), rdK, ← Nat.add_assoc,
           hi3 i' (by omega)]
         rfl)
-  have q6 := size_sem I (fwdNIR N (ℓ + 1) (tbA B)) s5
-  generalize semXIR I (fwdNIR N (ℓ + 1) (tbA B)) s5 = s6 at n6 nf6 ni6 q6 ⊢
+  have q6 := size_sem I (fwdNIRF N (ℓ + 1) (tbA B)) s5
+  generalize semXIR I (fwdNIRF N (ℓ + 1) (tbA B)) s5 = s6 at n6 nf6 ni6 q6 ⊢
   have F6 : ∀ x, regs ≤ x → (x < gA B ℓ ∨ gA B ℓ + 2 ^ (ℓ + 1) ≤ x) → rd s6.M x = rd t.M x :=
     fun x hx hx2 => by rw [nf6 x hx hx2, F5 x hx hx2]
   rw [semXIR_seq]
@@ -963,7 +976,7 @@ theorem laneTailL (I : Array Word) (t : St) (ht : Inv t.M) {N ℓ B : ℕ} {S : 
       have := htab v hv i hi
       rw [rdK_eq (e8 _ (hrA _ hTr)),
         rdK_eq (F7 _ hTr (outG _ (by rw [hTb]; omega))), L1 v hv i hi]
-  obtain ⟨n9, nf9, ni9⟩ := bflyNIR_sem (N := N) I s8 hM8 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ + 1)
+  obtain ⟨n9, nf9, ni9⟩ := bflyNIRF_sem (N := N) I s8 hM8 hN64 (A := gA B ℓ) (tb := tbA B) (ℓ := ℓ + 1)
     (Y := fCos N ℓ S y) hN hGr (by rw [hG, hp]; omega)
     (by rw [hG, hp, q8, q7, q6, q5, q4]; omega) (by rw [hTb]; exact hB) (by rw [hTb]; omega)
     (Or.inl (by rw [hTb, hG]; omega)) a8 hW8

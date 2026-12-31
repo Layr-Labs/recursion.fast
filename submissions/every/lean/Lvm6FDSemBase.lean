@@ -39,6 +39,24 @@ theorem bflyNIR_nw_hi (N ℓ tb : ℕ) {r : ℕ} (hr : 187 ≤ r) : ¬ Writes (b
     rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
   omega
 
+theorem fwdNIRT_nw_hi (N ℓ tb : ℕ) {r : ℕ} (hr : 187 ≤ r) : ¬ Writes (fwdNIRT N ℓ tb) r := by
+  intro hw
+  simp only [fwdNIRT, fStepNT, fPreN, flevelNIRT, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
+    addK, mulK, mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw
+  simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
+  omega
+
+theorem bflyNIRT_nw_hi (N ℓ tb : ℕ) {r : ℕ} (hr : 187 ≤ r) : ¬ Writes (bflyNIRT N ℓ tb) r := by
+  intro hw
+  simp only [bflyNIRT, lvlNStepT, levelNIRT, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK, mulK,
+    mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
+    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false, false_or] at hw
+  simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
+    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
+  omega
+
 theorem nw_seq {p q : XIR} {r : ℕ} (hp : ¬ Writes p r) (hq : ¬ Writes q r) : ¬ Writes (.seq p q) r :=
   fun h => h.elim hp hq
 
@@ -92,8 +110,8 @@ theorem nw_prodBody {r : ℕ} (hr : 198 ≤ r) (hr' : r ≤ 205) : ¬ Writes pro
        rintro p (rfl | rfl | rfl) <;> simp only [Prim.dst, zA, zC, zE] <;> omega)
 
 theorem wf_parentBody (N ℓ B h : ℕ) : WF (parentBody N ℓ B h) := by
-  refine ⟨?_, ⟨?_, ?_, nw_copyBody _ (by decide) (by decide), wf_copyBody _⟩, ?_, wf_bflyNIR N _ _, wf_fwdNIR N _ _, ?_,
-    wf_bflyNIR N _ _, wf_fwdNIR N _ _, ?_, ⟨?_, ?_, nw_prodBody (by decide) (by decide), wf_prodBody⟩, ?_⟩ <;>
+  refine ⟨?_, ⟨?_, ?_, nw_copyBody _ (by decide) (by decide), wf_copyBody _⟩, ?_, wf_bflyNIRT N _ _, wf_fwdNIRT N _ _, ?_,
+    wf_bflyNIRT N _ _, wf_fwdNIRT N _ _, ?_, ⟨?_, ?_, nw_prodBody (by decide) (by decide), wf_prodBody⟩, ?_⟩ <;>
     simp +decide [WF, Prim.dst, zA, zD, zB, zC, zE, zN2, zC2, zP, rA0, cTmp, regs]
 
 theorem nw_parentBody (N ℓ B h : ℕ) {r : ℕ} (hr : 201 ≤ r) (hr' : r ≤ 205) (h3 : r ≠ zC2) (h4 : r ≠ zN2)
@@ -101,8 +119,8 @@ theorem nw_parentBody (N ℓ B h : ℕ) {r : ℕ} (hr : 201 ≤ r) (hr' : r ≤ 
   have hT : r ≠ cTmp := by simp [cTmp]; omega
   simp only [parentBody]
   refine nw_seq (nw_blk ?_) (nw_seq (nw_loopK h3 hT (nw_copyBody _ (by omega) hr')) (nw_seq (nw_blk ?_)
-    (nw_seq (bflyNIR_nw_hi N _ _ (by omega)) (nw_seq (fwdNIR_nw_hi N _ _ (by omega)) (nw_seq (nw_blk ?_)
-    (nw_seq (bflyNIR_nw_hi N _ _ (by omega)) (nw_seq (fwdNIR_nw_hi N _ _ (by omega)) (nw_seq (nw_blk ?_)
+    (nw_seq (bflyNIRT_nw_hi N _ _ (by omega)) (nw_seq (fwdNIRT_nw_hi N _ _ (by omega)) (nw_seq (nw_blk ?_)
+    (nw_seq (bflyNIRT_nw_hi N _ _ (by omega)) (nw_seq (fwdNIRT_nw_hi N _ _ (by omega)) (nw_seq (nw_blk ?_)
     (nw_seq (nw_loopK h3 hT (nw_prodBody (by omega) hr')) (nw_blk ?_))))))))))
   all_goals simp only [List.mem_cons, List.mem_nil_iff, or_false]
   all_goals rintro p (rfl | rfl | rfl | rfl | rfl | rfl) <;>
