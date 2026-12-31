@@ -90,7 +90,7 @@ theorem rowsOk_of_treeOk {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
   leaf i hi := by
     have hi' : i < 2 ^ k := by rwa [length_blocksOfAt] at hi
     rw [getElem_blocksOfAt, length_blocksOfAt, rowIn, ite_eq_right (by omega)]
-    exact itemLanes_congr fun j hj => (dLane_ofWords _ hj).symm
+    exact itemLanes_congr fun j hj => (dLane_ofWords (fun m => slot k q (2 ^ k + i) m) hj).symm
 
 /-! ## Load-bearing lemmas -/
 
@@ -110,7 +110,7 @@ theorem treeOk_sound {q : Stack} {h : Digest} : TreeOk q h → dataRoot (blocksO
 /-! ## Non-vacuity: the honest stack -/
 
 /-- The honest words of row `r`, slot `s`, for the blocks `xs` (`2^k` of them): parent rows carry
-their children's digests (row 0: zero, then the root), leaf rows their block. -/
+their children's digests in slots 0–7 (row 0: zero, then the root), leaf rows their block in slots 0–3. -/
 def honestSlot (xs : List Digest) (r s : ℕ) : UInt64 :=
   if r < 2 ^ k then
     if s < 4 then (if r = 0 then 0 else dLane (heapOf xs (2 * r)) s)
@@ -138,10 +138,11 @@ theorem rowIn_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 :
   · rw [ite_eq_left hr, ite_eq_left hr]
     refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_)
     · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_left hj, ite_eq_right (by omega)]
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega), ite_eq_left (by omega),
-        Nat.add_sub_cancel_left]
+    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega),
+        ite_eq_left (by omega), Nat.add_sub_cancel_left]
   · rw [ite_eq_right hr, ite_eq_right hr]
-    exact itemLanes_congr fun j hj => by rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
+    refine itemLanes_congr fun j hj => ?_
+    rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
 
 theorem rowOut_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 : 1 ≤ r)
     (h2 : r < 2 ^ (k + 1)) {m : ℕ} (hm : m < 4) :
@@ -157,12 +158,13 @@ theorem honest_treeOk {xs : List Digest} (hn : xs.length = 2 ^ k) :
     rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_left hm,
       ite_eq_right (by omega), rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   right r h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left,
+    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2,
+      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
       rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
   root m hm := by
-    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity), ite_eq_right (by omega),
-      ite_eq_left (by omega), Nat.add_sub_cancel_left, Nat.mul_zero, Nat.zero_add, heapOf_one hn]
+    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity : 0 < 2 ^ k),
+      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
+      Nat.mul_zero, Nat.zero_add, heapOf_one hn]
 
 /-- The honest stack's blocks are `xs`. -/
 theorem blocksOf_honest {xs : List Digest} (hn : xs.length = 2 ^ k) :
