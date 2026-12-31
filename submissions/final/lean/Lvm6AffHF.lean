@@ -49,10 +49,6 @@ def sat {R : Type*} [CommSemiring R] (I : Ideal R) (f : R) : Ideal R where
     rintro c y ⟨N, hN⟩
     exact ⟨N, by rw [smul_eq_mul, mul_left_comm]; exact I.mul_mem_left c hN⟩
 
-theorem mem_sat {R : Type*} [CommSemiring R] {I : Ideal R} {f y : R} :
-    y ∈ sat I f ↔ ∃ N : ℕ, f ^ N * y ∈ I :=
-  Iff.rfl
-
 /-- A polynomial of degree `≤ S.card − 1` that is `1` at `p ∈ S` and `0` on the rest of `S`. -/
 theorem exists_indicator (S : Finset (σ → K)) {p : σ → K} (hp : p ∈ S) :
     ∃ f : MvPolynomial σ K, f.totalDegree ≤ S.card - 1 ∧ eval p f = 1 ∧
