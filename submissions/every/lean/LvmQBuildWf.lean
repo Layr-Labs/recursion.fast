@@ -114,9 +114,8 @@ theorem groupAux_ok : ∀ (p : Ptr) (δ : List Seg),
   | p, .row r :: δ => by
     rw [groupAux_row]
     split
-    · rw [blocksOk_glueB, ← and_assoc, ← segsOk_append, ← Ptr.adv_append, ← List.map_append, cutRun_append]
-      simp only [segsOk, List.map_cons, Bool.and_eq_true]
-      rw [groupAux_ok _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
+    · simp only [segsOk, List.map_cons, List.map_nil, Bool.and_eq_true, Bool.and_true]
+      rw [groupAux_ok _ δ, blocksOk_glueB]
     · simp only [segsOk, List.map_cons, Bool.and_eq_true]
       rw [groupAux_ok _ δ, Ptr.adv_cons p (.row r) ((groupAux δ).1.map .row), and_assoc]
   | p, .blk B :: δ => by

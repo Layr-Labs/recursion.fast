@@ -85,6 +85,20 @@ theorem allBelow_fwdNIR (N ℓ tb : ℕ) : AllBelow 187 (fwdNIR N ℓ tb) := by
     uT2, rBs, rAL, rAH, rA0, rBit, uI, rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf]
   decide
 
+theorem allBelow_bflyNIRT (N ℓ tb : ℕ) : AllBelow 187 (bflyNIRT N ℓ tb) := by
+  simp (disch := decide) only [bflyNIRT, lvlNStepT, levelNIRT, pairNBody, pairPs, alphaNIR, alphaBody, arithIR, addK,
+    AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide), allBelow_invK_iff (show 12 ≤ 187 by decide), List.mem_cons, List.mem_nil_iff, or_false,
+    forall_eq_or_imp, forall_eq, Prim.dst, rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs,
+    rAL, rAH, rA0, rBit, uI, rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp]
+  decide
+
+theorem allBelow_fwdNIRT (N ℓ tb : ℕ) : AllBelow 187 (fwdNIRT N ℓ tb) := by
+  simp (disch := decide) only [fwdNIRT, fStepNT, fPreN, flevelNIRT, fpairNBody, pairPs, alphaNIR, alphaBody, farithIR,
+    addK, AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide), allBelow_invK_iff (show 12 ≤ 187 by decide), List.mem_cons, List.mem_nil_iff,
+    or_false, forall_eq_or_imp, forall_eq, Prim.dst, rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX,
+    uT2, rBs, rAL, rAH, rA0, rBit, uI, rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf]
+  decide
+
 theorem allBelow_treeIR (N ℓ B : ℕ) : ∀ h, AllBelow 208 (treeIR N ℓ B h)
   | 0 => fun p hp => by simp at hp
   | h + 1 => by
@@ -93,8 +107,8 @@ theorem allBelow_treeIR (N ℓ B : ℕ) : ∀ h, AllBelow 208 (treeIR N ℓ B h)
       allBelow_mulK_iff (show 9 ≤ 208 by decide), allBelow_invK_iff (show 12 ≤ 208 by decide), List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Prim.dst, zA, zB, zC, zD, zE, zT, zU, zV, zW, zP, zC1, zN1, zC2,
       zN2, rA0, cTmp]
-    have b1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIR N (h + 1) (tbA B))
-    have f1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_fwdNIR N (h + 2) (tbA B))
+    have b1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIRT N (h + 1) (tbA B))
+    have f1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_fwdNIRT N (h + 2) (tbA B))
     simp only [b1, f1, and_true, true_and]
     decide
 
@@ -106,10 +120,39 @@ theorem allBelow_lamIR (N ℓ m B : ℕ) : AllBelow 208 (lamIR N ℓ m B) := by
     zD, zT, zU, zW, zI, zC1, zN1, cTmp]
   all_goals decide
 
+
+theorem allBelow_fastLevelIR (N ℓ tb l : ℕ) : AllBelow 187 (fastLevelIR N ℓ tb l) := by
+  simp (disch := decide) only [fastLevelIR, fastBlkBody, alphaNIR, alphaBody, fastPairBody, arithIR,
+    addK, AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide), List.mem_cons,
+    List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq, Prim.dst, rBs, rTr, rN3, rC3, rBit, uT1,
+    rTa, fG, fAl, uI, rN2, rC2, cTmp, rAL, rAH, rN1, rC1, fU, fW, fH, fT, fN]
+  decide
+
+theorem allBelow_fastFLevelIR (N ℓ tb l : ℕ) : AllBelow 187 (fastFLevelIR N ℓ tb l) := by
+  simp (disch := decide) only [fastFLevelIR, fastFBlkBody, alphaNIR, alphaBody, fastFPairBody,
+    farithIR, addK, AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide),
+    List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq, Prim.dst, rBs, rTr, rN3,
+    rC3, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp, rAL, rAH, rN1, rC1, fU, fW, fH, fT, fN]
+  decide
+
+theorem allBelow_bflyNIRFGo (N ℓ tb : ℕ) : ∀ k, AllBelow 187 (bflyNIRFGo N ℓ tb k)
+  | 0 => by simp [bflyNIRFGo, AllBelow]
+  | k + 1 => ⟨allBelow_bflyNIRFGo N ℓ tb k, allBelow_fastLevelIR N ℓ tb k⟩
+
+theorem allBelow_bflyNIRF (N ℓ tb : ℕ) : AllBelow 187 (bflyNIRF N ℓ tb) :=
+  allBelow_bflyNIRFGo N ℓ tb ℓ
+
+theorem allBelow_fwdNIRFGo (N ℓ tb : ℕ) : ∀ k, AllBelow 187 (fwdNIRFGo N ℓ tb k)
+  | 0 => by simp [fwdNIRFGo, AllBelow]
+  | k + 1 => ⟨allBelow_fwdNIRFGo N ℓ tb k, allBelow_fastFLevelIR N ℓ tb (ℓ - 1 - k)⟩
+
+theorem allBelow_fwdNIRF (N ℓ tb : ℕ) : AllBelow 187 (fwdNIRF N ℓ tb) :=
+  allBelow_fwdNIRFGo N ℓ tb ℓ
+
 theorem allBelow_laneIR (N ℓ m B : ℕ) : AllBelow 208 (laneIR N ℓ m B) := by
-  have b1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIR N ℓ (tbA B))
-  have b2 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIR N (ℓ + 1) (tbA B))
-  have f1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_fwdNIR N (ℓ + 1) (tbA B))
+  have b1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIRF N ℓ (tbA B))
+  have b2 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_bflyNIRF N (ℓ + 1) (tbA B))
+  have f1 := allBelow_mono (show 187 ≤ 208 by decide) (allBelow_fwdNIRF N (ℓ + 1) (tbA B))
   simp (disch := decide) only [laneIR, zeroGIR, zeroBodyG, synIR, synBody, corrIR, cosIR, cosBody, AllBelow,
     allBelow_mulK_iff (show 9 ≤ 208 by decide), allBelow_invK_iff (show 12 ≤ 208 by decide), List.mem_cons, List.mem_nil_iff, or_false,
     forall_eq_or_imp, forall_eq, Prim.dst, b1, b2, f1, and_true, false_implies, implies_true, true_and, zA, zB, zC, zD, zE,
