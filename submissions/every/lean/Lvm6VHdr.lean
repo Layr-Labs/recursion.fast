@@ -42,14 +42,10 @@ private theorem hdrView_stmt (sh : Shape) (x : List UInt8) :
     stmtOf (hdrView sh x) = V.stmtWith leafStmt nodeStmt ⟨x.toArray⟩ := by
   simp only [stmtOf, hdrView, V.stmtWith, rdU64_eq_zero, rdD_eq, toNat_rdU64, leafStmtF_eq, nodeStmtF_eq]
 
-theorem hdrView_of_checks (sh : Shape) (vk c : Digest) (x : List UInt8) {magicOK : Bool}
-    (h : let bytes : ByteArray := ⟨x.toArray⟩
-      (magicOK && decide (Lvm.digestAt bytes 88 = vk) &&
-        (Lvm.u64At bytes 8 == 0 || Lvm.u64At bytes 8 == 1) &&
-        Lvm.u64At bytes 16 == 2 ^ sh.logN &&
-        (Lvm.u64At bytes 8 != 0 || decide (Lvm.digestAt bytes 56 = Lvm.zeroDigest)) &&
-        decide (c = V.stmtWith leafStmt nodeStmt bytes)) = true) :
+theorem hdrView_of_ok (sh : Shape) (vk c : Digest) (x : List UInt8)
+    (h : V.hdrOkWith leafStmt nodeStmt (2 ^ sh.logN) vk c ⟨x.toArray⟩ = true) :
     HdrWF sh (hdrView sh x) ∧ stmtOk c (hdrView sh x) = true ∧ (hdrView sh x).vk = vk := by
+  unfold V.hdrOkWith at h
   obtain ⟨h, hc⟩ := Bool.and_eq_true_iff.mp h
   obtain ⟨h, hc'⟩ := Bool.and_eq_true_iff.mp h
   obtain ⟨h, hn⟩ := Bool.and_eq_true_iff.mp h
@@ -69,12 +65,6 @@ theorem hdrView_of_checks (sh : Shape) (vk c : Digest) (x : List UInt8) {magicOK
   · rw [stmtOk, hdrView_stmt]
     exact hc
   · simpa only [hdrView, rdD_eq] using of_decide_eq_true hvk
-
-theorem hdrView_of_ok (sh : Shape) (vk c : Digest) (x : List UInt8)
-    (h : V.hdrOkWith leafStmt nodeStmt (2 ^ sh.logN) vk c ⟨x.toArray⟩ = true) :
-    HdrWF sh (hdrView sh x) ∧ stmtOk c (hdrView sh x) = true ∧ (hdrView sh x).vk = vk := by
-  unfold V.hdrOkWith at h
-  exact hdrView_of_checks sh vk c x h
 
 /-- **`Stmt.hdrView_okV`** (S `5697db44`: the key read at offset 88 is the checked `vk`). -/
 theorem hdrView_okV : Stmt.hdrView_okV :=
