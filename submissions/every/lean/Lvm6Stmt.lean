@@ -138,8 +138,8 @@ def ExtEq6 (EX : Digest → Proof → Log → Option Wit) (K : Lvm.FS.KCert S R)
 
 end Ext
 
-/-- The declared fuel `2^47 + 8192·t`. -/
-def fuel6 (t : ℕ) : ℕ := 2 ^ 47 + 8192 * t
+/-- The declared fuel `2^48 + 8192·t`. -/
+def fuel6 (t : ℕ) : ℕ := 2 ^ 48 + 8192 * t
 
 /-- **T8 `computes6`**. -/
 def Stmt.computes6 (extX : XProg) (EX : Digest → Proof → Log → Option Wit) : Prop :=
@@ -165,7 +165,7 @@ noncomputable def declared6 : Declared where
   ε := (1 : ℝ≥0) / 340282366920938463463374607431768211456
   δ := (0 : ℝ≥0) / 1
   qV := qVlvm
-  fuel t := 140737488355328 + 8192 * t
+  fuel t := 281474976710656 + 8192 * t
 
 /-- **The six obligations of the certificate** at `P17` (BLUEPRINT T5–T8). -/
 structure Open6 (VS : Shape → SProg) (prog : Shape → Digest → List UInt8 → VerifierProgram Bool)
