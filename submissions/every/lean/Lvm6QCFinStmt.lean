@@ -48,12 +48,12 @@ open Lvm6 (Item Level rep rnd)
 /-! ## Geometry -/
 
 /-- The final level's openings' cursor: the lane after the query group. -/
-def finOpenAt (nf kq ℓ a : ℕ) : ℕ := a + 27 * ℓ + 2 * nf + 10 + 9 * kq
+def finOpenAt (nf kq ℓ a : ℕ) : ℕ := a + 27 * ℓ + 2 * nf + 9 + 10 + 9 * kq
 
-/-- **The final level's slots** from lane `a`: `ℓ` fold rounds, `E(nf)`, `G(gq) D(kq)`, the `t`
+/-- **The final level's slots** from lane `a`: `ℓ` fold rounds, `E(nf)`, `B`, `G(gq) D(kq)`, the `t`
 openings, the `κ` tail rounds `R(2, gT)`. -/
 def layFin (nf kq t κ : ℕ) (lev : Level) (wdI g gq gT ℓ a : ℕ) : List OEv :=
-  layRounds g ℓ a ++ bl (layItems [.E nf, .G gq, .D kq] (a + 27 * ℓ)) ++
+  layRounds g ℓ a ++ bl (layItems [.E nf, .B, .G gq, .D kq] (a + 27 * ℓ)) ++
     [.o (openRows lev wdI (finOpenAt nf kq ℓ a - 4) t)] ++
     bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev))
 

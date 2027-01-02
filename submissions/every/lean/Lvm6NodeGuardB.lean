@@ -128,10 +128,10 @@ theorem notPubRB_sound {Ti : TInst6} (hd : yDisjB Ti.lay.yregs = true) {c n : �
 
 /-- **The stream, `σ'` and `σ_leaf` cells carry no public word** (STARTUP ST-2: per region, no word loop). -/
 def noPubB (Ti : TInst6) : Bool :=
-  yDisjB Ti.lay.yregs && notPubRB Ti sbC (2 ^ 18) && notPubRB Ti sgC 597 && notPubRB Ti dstC 597
+  yDisjB Ti.lay.yregs && notPubRB Ti sbC (2 ^ 16) && notPubRB Ti sgC 597 && notPubRB Ti dstC 597
 
 theorem noPubB_sound {Ti : TInst6} (hlay : Ti.lay.okB Ti.Q = true) (h : noPubB Ti = true) :
-    (∀ j < 2 ^ 18, Ti.src? (Ti.lay.wordK (sbC + j)) ≠ some .pub) ∧
+    (∀ j < 2 ^ 16, Ti.src? (Ti.lay.wordK (sbC + j)) ≠ some .pub) ∧
       (∀ i < 597, Ti.src? (Ti.lay.wordK (sgC + i)) ≠ some .pub) ∧
       (∀ i < 597, Ti.src? (Ti.lay.wordK (dstC + i)) ≠ some .pub) := by
   have _ := hlay

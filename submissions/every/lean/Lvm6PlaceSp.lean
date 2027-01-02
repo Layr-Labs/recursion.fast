@@ -2,7 +2,7 @@
 -- phase's claims (`Lvm6SpProg`) read from the placement record (`Lvm6Place`); each equals the deployed definition
 -- (`P17`) at `place17`, and `place18` gives the INT10 claims.
 import Lvm6Place
-import Lvm6SpProg
+import Lvm6SpProgD3
 
 /-!
 # The sponge phase's placement over `Place` (PORT17 L2)
@@ -15,11 +15,11 @@ import Lvm6SpProg
 * the stream word `17x + ℓ` at `recOff` on `M` bits (`place17`: `33·2^18`, 24 bits);
 * `X`: the first `xLog` coordinates of `ρ'`, lane index `xIdx + ℓ` on `M − xLog` bits (`place17`, fallback:
   `42·2^8`, 14 bits);
-* the link's continuation rows at `B`, `K₁`, `K₂` (`place17`: `B = 4,020`).
+* the link's continuation rows at `B`, `K₁`, `K₂` (`place17`: `B = 3,217`).
 
-`spongePhase6` itself is not restated: it reads `SpShapeOK sh` (`sh.M = 24 ∧ sh.spongePart = P18.spongePart`,
-`P17`). Its generic form is `if SpShapeOK sh then spongeBodyP pl else fail` with the pin `sh.M = pl.M` (and
-`pl.Fits sh`); `Lvm6SpPhase`'s proofs (`block25`, `claims_of_holds` at `bitsF 35 6`) are V1's.
+`spongePhase6_d3` itself is not restated: it reads `SpShapeOK_d3 sh` (`sh.M = 24 ∧ sh.spongePart = P18.spongePart`,
+`P17`). Its generic form is `if SpShapeOK_d3 sh then spongeBodyP_d3 pl else fail` with the pin `sh.M = pl.M` (and
+`pl.Fits sh`); `Lvm6SpPhase`'s proofs (`block25`, `claims_of_holds_d3` at `bitsF 35 6`) are V1's.
 -/
 
 set_option autoImplicit false
@@ -45,23 +45,23 @@ def cTiedP (o : K.SpOut) (l : ℕ) : StackClaim6 :=
 
 /-- Claim 42: `Σ_{ℓ<25} eq(λ, ℓ)·Ỹ_ℓ(ρ') = Y`. -/
 def cYP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 13) l * eqPt (lk.2.1.1 ++ bitsF (pl.yIdx + l) (pl.M - pl.yLog)) pt,
+  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop pl.yLog) l * eqPt (lk.2.1.1 ++ bitsF (pl.yIdx + l) (pl.M - pl.yLog)) pt,
     lk.2.2.getD 0 0)
 
 /-- Claim 43: `Σ_{ℓ<25} eq(λ, ℓ)·sp̃(ρ', lane ℓ) = in` (lane `spIdx + ℓ`). -/
 def cInP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 13) l * eqPt (lk.2.1.1 ++ bitsF (pl.spIdx + l) (pl.M - pl.yLog)) pt,
+  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop pl.yLog) l * eqPt (lk.2.1.1 ++ bitsF (pl.spIdx + l) (pl.M - pl.yLog)) pt,
     lk.2.2.getD 1 0)
 
-/-- Claim 44: `Σ_{ℓ<17} eq(λ, ℓ)·Σ_{x<7168} eq(ρ', x)·M(x, ℓ) = M`, `M(x, ℓ)` the stream word `17x + ℓ`. -/
+/-- Claim 44: `Σ_{ℓ<17} eq(λ, ℓ)·Σ_{x<split} eq(ρ', x)·M(x, ℓ) = M`, `M(x, ℓ)` the stream word `17x + ℓ`. -/
 def cMP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ i ∈ range 17 ×ˢ range pl.split, eqAtF (lk.1.drop 13) i.1 * eqAtF lk.2.1.1 i.2 *
+  (fun pt ↦ ∑ i ∈ range 17 ×ˢ range pl.split, eqAtF (lk.1.drop pl.yLog) i.1 * eqAtF lk.2.1.1 i.2 *
       eqPt (bitsF (17 * i.2 + i.1 + pl.recOff) pl.M) pt,
     lk.2.2.getD 2 0)
 
 /-- Claim 45: `Σ_{ℓ<17} eq(λ, ℓ)·X̃_ℓ(ρ'_{<xLog}) = X` (lane `xIdx + ℓ` of `2^xLog` words). -/
 def cXP (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop 13) l *
+  (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop pl.yLog) l *
       eqPt (lk.2.1.1.take pl.xLog ++ bitsF (pl.xIdx + l) (pl.M - pl.xLog)) pt,
     lk.2.2.getD 3 0)
 
@@ -70,31 +70,10 @@ def spSP (o : K.SpOut) (lk : LinkOut) : TreeOut :=
   ⟨⟨o.2.2.2.pt ++ bitsF pl.spSel pl.spSelBits, fun z ↦ o.2.2.2.s.getD z 0⟩,
     cOutP pl o :: ((List.range 25).map (cTiedP pl o) ++ [cYP pl lk, cInP pl lk, cMP pl lk, cXP pl lk])⟩
 
-/-- The caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
-def spongeBodyP : VerifierProgram TreeOut :=
-  K.spCaller6 pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
+/-- The multi-segment caller and core (`2^yLog` rows), the link (`xl = xLog`), the placement. -/
+def spongeBodyP_d3 : VerifierProgram TreeOut :=
+  KB.spCaller6Multi_d3 pl.yLog >>= fun o ↦ ksLinkProgE2 pl.yLog pl.xLog (contRowsP pl) >>= fun lk ↦ pure (spSP pl o lk)
 
-/-! ## `place18` is today's sponge phase -/
-
-theorem contRows6_eq : contRows6 = contRowsP place17 := rfl
-theorem cOut_eq : cOut = cOutP place17 := rfl
-theorem cTied_eq : cTied = cTiedP place17 := rfl
-theorem cY_eq : cY = cYP place17 := rfl
-theorem cIn_eq : cIn = cInP place17 := rfl
-theorem cM_eq : cM = cMP place17 := rfl
-theorem cX_eq : cX = cXP place17 := rfl
-theorem spS_eq : spS = spSP place17 := rfl
-theorem spongeBody_eq : spongeBody = spongeBodyP place17 := rfl
-
-/-- **The `P17` constants** the sponge claims read (P17-freeze §2.2 §6.5, §3.3 with `X` at slot 42). -/
-theorem place17_sp : place17.spSel = 17 ∧ place17.spSelBits = 5 ∧ place17.yIdx = 40 * 32 ∧
-    place17.spIdx = 17 * 64 ∧ place17.M - place17.yLog = 11 ∧ place17.recOff = 2 ^ 18 * 33 ∧ place17.M = 24 ∧
-    place17.xLog = 10 ∧ place17.xIdx = 42 * 2 ^ 8 ∧ place17.M - place17.xLog = 14 ∧ place17.yLog = 13 ∧
-    contRowsP place17 = ((List.range (4020 - 1)).map (· + 1) ++ (List.range 31).map (7567 + 1 + ·)) ++
-      (List.range 31).map (8032 + 1 + ·) := by
-  refine ⟨by decide, rfl, by decide, by decide, rfl, by decide, rfl, rfl, by decide, rfl, rfl, rfl⟩
-
-/-- **The sponge phase serves `P17`** (`spongePhase6 P17` runs the body). -/
-theorem spShapeOK_P17 : SpShapeOK P17 := by decide +kernel
+/-! ## `place17` is today's sponge phase -/
 
 end Lvm6.SP

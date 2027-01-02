@@ -96,9 +96,9 @@ theorem nc_packRoundsN (g : ℕ) : ∀ (rs : List E2) (value : E2), (packRoundsN
     exact nc_bind' (nc_roundPolyE2 3 value (some r)) fun _ ↦ nc_bind' (nc_e2Sample g) fun _ ↦
       nc_bind' (nc_packRoundsN g rs _) fun _ ↦ nc_ret _
 
-theorem nc_layer6 (logSteps step : ℕ) (claim : KClaim E2) : (layer6 logSteps step claim).NoCommit := by
+theorem nc_layer6 (κ step : ℕ) (claim : KClaim E2) : (layer6 κ step claim).NoCommit := by
   unfold layer6 layerTailE2N
-  generalize productBits = a
+  generalize productBits = p
   generalize keccakLocalBits = b
   generalize (3 : ℕ) = c
   exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
@@ -106,8 +106,8 @@ theorem nc_layer6 (logSteps step : ℕ) (claim : KClaim E2) : (layer6 logSteps s
       nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
         nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
 
-theorem nc_layers6 (logSteps : ℕ) (steps : List ℕ) :
-    ∀ claim : KClaim E2, (layers6 logSteps steps claim).NoCommit := by
+theorem nc_layers6 (κ : ℕ) (steps : List ℕ) :
+    ∀ claim : KClaim E2, (layers6 κ steps claim).NoCommit := by
   induction steps with
   | nil => intro claim; exact nc_ret _
   | cons step steps ih =>
@@ -123,26 +123,55 @@ theorem nc_layers6 (logSteps : ℕ) (steps : List ℕ) :
         nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
           nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
 
-theorem nc_kHead6 (P base : ℕ) (inst output : List E2) : (kHead6 P base inst output).NoCommit := by
-  unfold kHead6
-  generalize List.range 12 = st
-  generalize (5 : ℕ) = a
-  generalize (6 : ℕ) = b
-  exact nc_bind' (nc_gPoint _ _) fun _ ↦ nc_bind' nc_e2Read fun _ ↦
-    nc_bind' (nc_layers6 _ _ _) fun _ ↦ nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦
-      nc_bind' nc_e2Read fun _ ↦ nc_bind' (nc_require _) fun _ ↦ nc_ret _
+/-- K1b: the vacuous rounds commit nothing. -/
+theorem nc_vacRoundsE2 (g count : ℕ) (claim : E2) : ∀ n, (vacRoundsE2 g claim count n).NoCommit
+  | 0 => nc_ret _
+  | n + 1 => by
+    unfold vacRoundsE2
+    exact nc_bind' (nc_roundPolyE2 count claim none) fun _ ↦ nc_bind' (nc_e2Sample g) fun _ ↦
+      nc_bind' (nc_vacRoundsE2 g count claim n) fun _ ↦ nc_ret _
 
-theorem nc_treeEnd6 (P : ℕ) (claim : KClaim E2) : (treeEnd6 P claim).NoCommit := by
+theorem nc_layer6K (κ step : ℕ) (claim : KClaim E2) : (layer6K κ step claim).NoCommit := by
+  unfold layer6K layerTailE2N sumcheckVacE2
+  generalize productBits = p
+  generalize (3 : ℕ) = c
+  exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
+    nc_bind' (nc_e2Sample _) fun _ ↦ nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
+      nc_bind' (nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_vacRoundsE2 _ _ _ _) fun _ ↦ nc_ret _)
+        fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
+        nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
+
+/-- K1b: `kHead6` after its lane point, with layer 0 (`L0`, i.e. `layer6K κ 0`) kept abstract (a folded `layer6K`
+under `>>=` sends the unifier into the layer's body). -/
+theorem nc_kHead6_rest (L0 : KClaim E2 → VerifierProgram (KClaim E2)) (hL : ∀ c, (L0 c).NoCommit) (κ : ℕ)
+    (st : List ℕ) (c : KClaim E2) (lanes : List E2) :
+    (L0 c >>= fun c0 ↦ layers6 κ st c0 >>= fun claim ↦
+      (pure ⟨lanes, claim⟩ : VerifierProgram TreeHeadOut)).NoCommit :=
+  nc_bind' (hL c) fun c0 ↦ nc_bind' (nc_layers6 κ st c0) fun claim ↦ nc_ret _
+
+theorem nc_kHead6 (κ : ℕ) (inst output : List E2) : (kHead6 κ inst output).NoCommit := by
+  unfold kHead6
+  generalize List.range' 1 23 = st
+  have hL : ∀ c, (layer6K κ 0 c).NoCommit := by
+    intro c
+    unfold layer6K layerTailE2N sumcheckVacE2
+    generalize productBits = p
+    generalize (3 : ℕ) = c'
+    exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
+      nc_bind' (nc_e2Sample _) fun _ ↦ nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
+        nc_bind' (nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_vacRoundsE2 _ _ _ _) fun _ ↦ nc_ret _)
+          fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
+          nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
+  generalize layer6K κ 0 = L0 at hL ⊢
+  generalize (4 : ℕ) = a
+  refine nc_bind' (nc_gPoint _ _) fun lanes ↦ ?_
+  beta_reduce
+  exact nc_kHead6_rest L0 hL κ st (firstClaimT inst (lanes.take 2 ++ [0, 0, 0]) output) lanes
+
+theorem nc_treeEnd6 (κ : ℕ) (claim : KClaim E2) : (treeEnd6 κ claim).NoCommit := by
   unfold treeEnd6
   generalize (64 : ℕ) = a
-  generalize (11 : ℕ) = b
-  exact nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
-    nc_bind' (nc_require _) fun _ ↦ nc_ret _
-
-theorem nc_spongeEnd6 (P : ℕ) (claim : KClaim E2) : (spongeEnd6 P claim).NoCommit := by
-  unfold spongeEnd6
-  generalize (64 : ℕ) = a
-  generalize (10 : ℕ) = b
+  generalize (8 : ℕ) = b
   exact nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
     nc_bind' (nc_require _) fun _ ↦ nc_ret _
 
@@ -153,32 +182,13 @@ theorem nc_treeProg (κ : ℕ) : (treeProg κ).NoCommit := by
   generalize (21 : ℕ) = c
   exact nc_bind' (nc_kReads _) fun _ ↦ nc_bind' (nc_gPoint _ _) fun _ ↦
     nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦
-      nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_kHead6 _ _ _ _) fun _ ↦
+      nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_kHead6 κ _ _) fun _ ↦
         nc_bind' (nc_treeEnd6 _ _) fun _ ↦ nc_ret _
-
-theorem nc_spongeCore6 (P : ℕ) (inst output : List E2) : (spongeCore6 P inst output).NoCommit := by
-  unfold spongeCore6
-  exact nc_bind' (nc_kHead6 _ _ _ _) fun _ ↦ nc_bind' (nc_spongeEnd6 _ _) fun _ ↦ nc_ret _
-
-theorem nc_spCaller6 (h : ℕ) : (spCaller6 h).NoCommit := by
-  unfold spCaller6
-  generalize (25 : ℕ) = a
-  exact nc_bind' (nc_e2Samples _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
-    nc_bind' (nc_spongeCore6 _ _ _) fun _ ↦ nc_ret _
 
 /-! ## The run form (`Stmt.noCommit`) -/
 
 /-- **The tree batch commits nothing.** -/
 theorem treeProg_noCommit (κ : ℕ) : Stmt.noCommit (treeProg κ) :=
   fun _ _ hl ↦ (nc_treeProg κ).reach_commits hl
-
-/-- **The sponge core commits nothing.** -/
-theorem spongeCore6_noCommit (P : ℕ) (inst output : List E2) :
-    Stmt.noCommit (spongeCore6 P inst output) :=
-  fun _ _ hl ↦ (nc_spongeCore6 P inst output).reach_commits hl
-
-/-- **The sponge caller commits nothing.** -/
-theorem spCaller6_noCommit (h : ℕ) : Stmt.noCommit (spCaller6 h) :=
-  fun _ _ hl ↦ (nc_spCaller6 h).reach_commits hl
 
 end Lvm6.K

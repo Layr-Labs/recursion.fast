@@ -302,7 +302,7 @@ theorem sigBits6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
   sigBits_of_outs _ _ _ (fun _ ↦ noPl) (bitsSpecs6 lay)
     (fun B hB ↦ by
       simp only [bitsSpecs6, sigSpecs6]
-      exact List.mem_append_left _ (List.mem_append_left _ hB))
+      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ hB)))
     ⟨by decide, by decide⟩ (bitsOuts6 h hrow)
 
 /-- **The leaf walk's `SigBitsC`** on the deployed layout's memory. -/
@@ -312,7 +312,7 @@ theorem sigBitsC6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
   sigBitsC_of_outs _ sigIl _ (fun _ ↦ noPl) (bitsSpecs6 lay)
     (fun B hB ↦ by
       simp only [bitsSpecs6, sigSpecs6]
-      exact List.mem_append_left _ (List.mem_append_right _ hB))
+      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ hB)))
     (bitsOuts6 h hrow)
 
 theorem posSpec6_oc (k l zz q : ℕ) : (posSpec6 k l).oc zz q = posOut k q (64 * l + zz) := by
@@ -331,7 +331,7 @@ theorem posOut6 {lay : Typed.Lay} {z : ℕ → FK} (h : bitsAuxInB lay = true)
       ⟨(BOut.bit zz).word ((memOf lay z).k (sbC + ansLane6 P6 ((opensP17.getD k default).pd0 + q) + l)).val⟩ := by
   have hS : posSpec6 k l ∈ bitsSpecs6 lay := by
     simp only [bitsSpecs6]
-    refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, ?_⟩)
+    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, ?_⟩))
     rcases (by omega : l = 0 ∨ l = 1) with rfl | rfl <;> simp
   obtain ⟨wv, h1, h2⟩ := bitsOuts6 h hrow _ hS q hq
   have hout : (posSpec6 k l).out zz = .bit zz := getD_bit hzz

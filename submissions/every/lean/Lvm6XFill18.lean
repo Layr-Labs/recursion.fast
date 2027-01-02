@@ -1,43 +1,44 @@
--- lvm6 EXF phase 2 (F-EXG-2): the fill block (at `P17` since PORT17 X2). After the front, `fillIR` copies the
--- round challenges (chain answers) and the high parts and final scalars (proof words on the tape) into EXG's `FrontA`
--- cells `FDep` in `[2^25, 2^26)`; `fill_front`/`frontIn` (in `Lvm6XFrontIn`): the heap then holds them as the
--- opening's runs return them. PORT17 X2: the deployed names are `Lvm6XFill17`'s `P17` fill (`F17`, `N17`,
--- `reqs17`, `fillTab17`), each tied by a proved equation; the facts are `fill17_ok`'s. New.
-import Lvm6XFill
-import Lvm6XFill17
-
-/-!
-# The fill block (at `P17`)
-
-* **`FDep`**: the `FrontA` cells (`F17`): `ch i k = 2^25 + 32i + 4k` (`α` at `+0`, `β` at `+2`),
-  `hi i = 2^25 + 256 + 16i`, `s = 2^25 + 512`.
-* **`ND`** (`= N17 = 4983`, the opening's first event), **`tlD i`** (tail `i`'s events, `tails17`), **`baseD i`**
-  (level `i`'s offset in the opening). **`reqs`**: the requests `(event index, cell)`: round `k` of level `i` draws
-  `α`, `β` at events `ND + baseD i + 7k + 5, + 6`; tail `i`'s high part `k` is event `ND + baseD i + 7 rndD i +
-  k`; the final scalar `k < 8` is event `ND + baseD 4 + 28 + k`. **`fillTab`**: two word copies a request, from
-  the chain answer (`srcsD`'s `.smp p`) or from the tape (`.rd off 16`). **`fillIR := cpsIR fillTab`**.
-* **The ties to `Lvm6XFill17`**: `baseD_eq : baseD = fg17.base`, `reqs_eq : reqs = reqs17`,
-  `fillTab_eq : fillTab = fillTab17`, `fillIR_eq : fillIR = fillIR17`, `reqOK_eq` (`srcOKAt` at `pz6` and
-  the chain's 1,057 targets at P17S (C4″)).
-* **`fill_ok`** (`fill17_ok` through the ties): the copies' static facts, the requests' sources, the counts
-  (**140** copies). Kernel-cheap: `Lvm6XFill17` evaluates `srcs17` once (KDX's memo pattern).
--/
+import Lvm6XFillG
+import SmallCapsWalk
+import Lvm6XLv18
+import Lvm6XFront6
 
 set_option autoImplicit false
 
 namespace Lvm6.X
 
-open RecursionFast Lvm Lvm.X Lvm.FS Lvm6.Whir
-open LeanVM.Protocol.Compile (Ev VerifierProgram commits)
-open LeanVM.Parameters (E E2 e2OfE)
+open RecursionFast Lvm Lvm.X Lvm6.Whir
 
-/-! ## The cells and the requests -/
+def FDep : FrontA := ⟨fun i k ↦ 33554432 + 32 * i + 4 * k, fun i ↦ 33554688 + 16 * i, 33554944⟩
 
-/-- **The cells the front fills** (EXG's `FrontA`), in `[2^25, 2^26)`: `F17`. -/
-def FDep : FrontA := F17
+/-! ## The fill block -/
 
-/-- The events of tail `i` (`tails17`: `(nh, ht, ko, kq)` = `(6, 19, 17, 18)`, `(4, 18, 13, 7)`, `(4, 17, 9, 3)`,
-`(4, 16, 5, 2)`). -/
+/-- **The tails at `P17`**: `(nh, ht, wd, ko, kq, i)` per level. -/
+def tails17 : ℕ → List Op
+  | 0 => tailOps 5 18 32 16 12 0
+  | 1 => tailOps 4 17 32 12 6 1
+  | _ => []
+
+/-- **The opening's operations of a four-level ladder** (`openOpsOf` with levels 0–2 then the final level 3, its
+openings at commitment 3). -/
+def openOpsOf4 (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ) : List Op :=
+  (List.replicate (rnd 0) roundOps).flatten ++ (tails 0 ++
+  ((List.replicate (rnd 1) roundOps).flatten ++ (tails 1 ++
+  ((List.replicate (rnd 2) roundOps).flatten ++ (tails 2 ++
+  ((List.replicate (rnd 3) roundOps).flatten ++ (List.replicate nFin .rd ++
+    ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 3] ++ sumOps nSum)))))))))
+
+/-- **The opening's operations at `P17`** (final polynomial 516 scalars, 5 position draws, 9 tail rounds). -/
+def opsG : List Op :=
+  (List.replicate (rndD 0) roundOps).flatten ++ (tails17 0 ++
+    ((List.replicate (rndD 1) roundOps).flatten ++ (tails17 1 ++
+      ((List.replicate (rndD 2) roundOps).flatten ++ (List.replicate 516 .rd ++
+        ([.smp] ++ ((.rd :: List.replicate 5 .smp) ++ ([.opn 2] ++ sumOps 9))))))))
+
+/-- **W1's opening at `P17` (`opsD`) is `opsG`.** -/
+theorem opsD_eq : opsD = opsG := rfl
+
+/-- The events of tail `i`. -/
 def tlD (i : ℕ) : ℕ := (tails17 i).length
 
 /-- Level `i`'s first event in the opening's log. -/
@@ -45,88 +46,813 @@ def baseD : ℕ → ℕ
   | 0 => 0
   | i + 1 => baseD i + 7 * rndD i + tlD i
 
-/-- The opening's first event in the history (`N17`). -/
-def ND : ℕ := N17
+/-- The opening's first event in the history at `P17`. -/
+def ND : ℕ := 5412
 
-/-- **The requests**: `(event index, cell)`. -/
+/-- `ND` is the history's events before the opening. -/
+theorem ND_eq' : ND = (opsOf P17.levs (sched6 P17)).length - opsG.length := by
+  rw [opsOf_P17]
+  decide +kernel
+
+/-- **The requests** at `P17`: `(event index, cell)`. -/
 def reqs : List (ℕ × ℕ) :=
-  ((List.range 5).flatMap fun i ↦ (List.range (rndD i)).flatMap fun k ↦
+  ((List.range 3).flatMap fun i ↦ (List.range (rndD i)).flatMap fun k ↦
     [(ND + baseD i + 7 * k + 5, FDep.ch i k), (ND + baseD i + 7 * k + 6, FDep.ch i k + 2)]) ++
-  ((List.range 4).flatMap fun i ↦ (List.range (rndD i)).map fun k ↦
+  ((List.range 2).flatMap fun i ↦ (List.range (rndD i)).map fun k ↦
     (ND + baseD i + 7 * rndD i + k, FDep.hi i + 2 * k)) ++
-  ((List.range 8).map fun k ↦ (ND + baseD 4 + 7 * 4 + k, FDep.s + 2 * k))
+  ((List.range 516).map fun k ↦ (ND + baseD 2 + 7 * 4 + k, FDep.s + 2 * k))
 
-/-- **The copies.** -/
+/-- **The copies** at `P17`. -/
 def fillTab : List (Bool × ℕ × ℕ) := reqs.flatMap fun r ↦ cpOf (srcsD.getD r.1 default) r.2
 
-/-- **The fill block.** -/
+/-- **The fill block** at `P17`. -/
 def fillIR : XIR := cpsIR fillTab
 
-/-- A request's source: a draw inside the chain, or a 16-byte read of π, word-aligned. -/
+/-- A request's source at `P17`: a draw inside the chain, or a 16-byte read of π, word-aligned. -/
 def reqOK (r : ℕ × ℕ) : Bool :=
   match srcsD.getD r.1 default with
   | .smp p => decide (p < nCh6 P17)
   | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pz6)
   | _ => false
 
-/-! ## The ties to `Lvm6XFill17` -/
+def fillSources : List Src := [
+  .rd 63768 16,
+  .rd 63784 16,
+  .rd 63800 16,
+  .rd 63816 16,
+  .rd 63832 8,
+  .smp 1023,
+  .smp 1024,
+  .rd 63840 16,
+  .rd 63856 16,
+  .rd 63872 16,
+  .rd 63888 16,
+  .rd 63904 8,
+  .smp 1025,
+  .smp 1026,
+  .rd 63912 16,
+  .rd 63928 16,
+  .rd 63944 16,
+  .rd 63960 16,
+  .rd 63976 8,
+  .smp 1027,
+  .smp 1028,
+  .rd 63984 16,
+  .rd 64000 16,
+  .rd 64016 16,
+  .rd 64032 16,
+  .rd 64048 8,
+  .smp 1029,
+  .smp 1030,
+  .rd 64056 16,
+  .rd 64072 16,
+  .rd 64088 16,
+  .rd 64104 16,
+  .rd 64120 8,
+  .smp 1031,
+  .smp 1032,
+  .rd 64128 16,
+  .rd 64144 16,
+  .rd 64160 16,
+  .rd 64176 16,
+  .rd 64192 16,
+  .smp 1033,
+  .cap,
+  .smp 1034,
+  .rd 64464 8,
+  .smp 1035,
+  .smp 1036,
+  .smp 1037,
+  .smp 1038,
+  .smp 1039,
+  .smp 1040,
+  .smp 1041,
+  .smp 1042,
+  .smp 1043,
+  .smp 1044,
+  .smp 1045,
+  .smp 1046,
+  .smp 1047,
+  .smp 1048,
+  .smp 1049,
+  .smp 1050,
+  .smp 1051,
+  .rd 64472 16,
+  .rd 64488 8,
+  .smp 1052,
+  .smp 1053,
+  .smp 1054,
+  .smp 1055,
+  .smp 1056,
+  .smp 1057,
+  .smp 1058,
+  .smp 1059,
+  .smp 1060,
+  .smp 1061,
+  .smp 1062,
+  .smp 1063,
+  .smp 1064,
+  .smp 1065,
+  .opn,
+  .rd 119696 16,
+  .rd 119712 16,
+  .rd 119728 16,
+  .rd 119744 16,
+  .rd 119760 8,
+  .smp 1066,
+  .smp 1067,
+  .rd 119768 16,
+  .rd 119784 16,
+  .rd 119800 16,
+  .rd 119816 16,
+  .rd 119832 8,
+  .smp 1068,
+  .smp 1069,
+  .rd 119840 16,
+  .rd 119856 16,
+  .rd 119872 16,
+  .rd 119888 16,
+  .rd 119904 8,
+  .smp 1070,
+  .smp 1071,
+  .rd 119912 16,
+  .rd 119928 16,
+  .rd 119944 16,
+  .rd 119960 16,
+  .rd 119976 8,
+  .smp 1072,
+  .smp 1073,
+  .rd 119984 16,
+  .rd 120000 16,
+  .rd 120016 16,
+  .rd 120032 16,
+  .smp 1074,
+  .cap,
+  .smp 1075,
+  .rd 120112 8,
+  .smp 1076,
+  .smp 1077,
+  .smp 1078,
+  .smp 1079,
+  .smp 1080,
+  .smp 1081,
+  .smp 1082,
+  .smp 1083,
+  .smp 1084,
+  .smp 1085,
+  .smp 1086,
+  .smp 1087,
+  .smp 1088,
+  .rd 120120 16,
+  .rd 120136 8,
+  .smp 1089,
+  .smp 1090,
+  .smp 1091,
+  .smp 1092,
+  .smp 1093,
+  .smp 1094,
+  .smp 1095,
+  .smp 1096,
+  .opn,
+  .rd 154000 16,
+  .rd 154016 16,
+  .rd 154032 16,
+  .rd 154048 16,
+  .rd 154064 8,
+  .smp 1097,
+  .smp 1098,
+  .rd 154072 16,
+  .rd 154088 16,
+  .rd 154104 16,
+  .rd 154120 16,
+  .rd 154136 8,
+  .smp 1099,
+  .smp 1100,
+  .rd 154144 16,
+  .rd 154160 16,
+  .rd 154176 16,
+  .rd 154192 16,
+  .rd 154208 8,
+  .smp 1101,
+  .smp 1102,
+  .rd 154216 16,
+  .rd 154232 16,
+  .rd 154248 16,
+  .rd 154264 16,
+  .rd 154280 8,
+  .smp 1103,
+  .smp 1104,
+  .rd 154288 16,
+  .rd 154304 16,
+  .rd 154320 16,
+  .rd 154336 16,
+  .rd 154352 16,
+  .rd 154368 16,
+  .rd 154384 16,
+  .rd 154400 16,
+  .rd 154416 16,
+  .rd 154432 16,
+  .rd 154448 16,
+  .rd 154464 16,
+  .rd 154480 16,
+  .rd 154496 16,
+  .rd 154512 16,
+  .rd 154528 16,
+  .rd 154544 16,
+  .rd 154560 16,
+  .rd 154576 16,
+  .rd 154592 16,
+  .rd 154608 16,
+  .rd 154624 16,
+  .rd 154640 16,
+  .rd 154656 16,
+  .rd 154672 16,
+  .rd 154688 16,
+  .rd 154704 16,
+  .rd 154720 16,
+  .rd 154736 16,
+  .rd 154752 16,
+  .rd 154768 16,
+  .rd 154784 16,
+  .rd 154800 16,
+  .rd 154816 16,
+  .rd 154832 16,
+  .rd 154848 16,
+  .rd 154864 16,
+  .rd 154880 16,
+  .rd 154896 16,
+  .rd 154912 16,
+  .rd 154928 16,
+  .rd 154944 16,
+  .rd 154960 16,
+  .rd 154976 16,
+  .rd 154992 16,
+  .rd 155008 16,
+  .rd 155024 16,
+  .rd 155040 16,
+  .rd 155056 16,
+  .rd 155072 16,
+  .rd 155088 16,
+  .rd 155104 16,
+  .rd 155120 16,
+  .rd 155136 16,
+  .rd 155152 16,
+  .rd 155168 16,
+  .rd 155184 16,
+  .rd 155200 16,
+  .rd 155216 16,
+  .rd 155232 16,
+  .rd 155248 16,
+  .rd 155264 16,
+  .rd 155280 16,
+  .rd 155296 16,
+  .rd 155312 16,
+  .rd 155328 16,
+  .rd 155344 16,
+  .rd 155360 16,
+  .rd 155376 16,
+  .rd 155392 16,
+  .rd 155408 16,
+  .rd 155424 16,
+  .rd 155440 16,
+  .rd 155456 16,
+  .rd 155472 16,
+  .rd 155488 16,
+  .rd 155504 16,
+  .rd 155520 16,
+  .rd 155536 16,
+  .rd 155552 16,
+  .rd 155568 16,
+  .rd 155584 16,
+  .rd 155600 16,
+  .rd 155616 16,
+  .rd 155632 16,
+  .rd 155648 16,
+  .rd 155664 16,
+  .rd 155680 16,
+  .rd 155696 16,
+  .rd 155712 16,
+  .rd 155728 16,
+  .rd 155744 16,
+  .rd 155760 16,
+  .rd 155776 16,
+  .rd 155792 16,
+  .rd 155808 16,
+  .rd 155824 16,
+  .rd 155840 16,
+  .rd 155856 16,
+  .rd 155872 16,
+  .rd 155888 16,
+  .rd 155904 16,
+  .rd 155920 16,
+  .rd 155936 16,
+  .rd 155952 16,
+  .rd 155968 16,
+  .rd 155984 16,
+  .rd 156000 16,
+  .rd 156016 16,
+  .rd 156032 16,
+  .rd 156048 16,
+  .rd 156064 16,
+  .rd 156080 16,
+  .rd 156096 16,
+  .rd 156112 16,
+  .rd 156128 16,
+  .rd 156144 16,
+  .rd 156160 16,
+  .rd 156176 16,
+  .rd 156192 16,
+  .rd 156208 16,
+  .rd 156224 16,
+  .rd 156240 16,
+  .rd 156256 16,
+  .rd 156272 16,
+  .rd 156288 16,
+  .rd 156304 16,
+  .rd 156320 16,
+  .rd 156336 16,
+  .rd 156352 16,
+  .rd 156368 16,
+  .rd 156384 16,
+  .rd 156400 16,
+  .rd 156416 16,
+  .rd 156432 16,
+  .rd 156448 16,
+  .rd 156464 16,
+  .rd 156480 16,
+  .rd 156496 16,
+  .rd 156512 16,
+  .rd 156528 16,
+  .rd 156544 16,
+  .rd 156560 16,
+  .rd 156576 16,
+  .rd 156592 16,
+  .rd 156608 16,
+  .rd 156624 16,
+  .rd 156640 16,
+  .rd 156656 16,
+  .rd 156672 16,
+  .rd 156688 16,
+  .rd 156704 16,
+  .rd 156720 16,
+  .rd 156736 16,
+  .rd 156752 16,
+  .rd 156768 16,
+  .rd 156784 16,
+  .rd 156800 16,
+  .rd 156816 16,
+  .rd 156832 16,
+  .rd 156848 16,
+  .rd 156864 16,
+  .rd 156880 16,
+  .rd 156896 16,
+  .rd 156912 16,
+  .rd 156928 16,
+  .rd 156944 16,
+  .rd 156960 16,
+  .rd 156976 16,
+  .rd 156992 16,
+  .rd 157008 16,
+  .rd 157024 16,
+  .rd 157040 16,
+  .rd 157056 16,
+  .rd 157072 16,
+  .rd 157088 16,
+  .rd 157104 16,
+  .rd 157120 16,
+  .rd 157136 16,
+  .rd 157152 16,
+  .rd 157168 16,
+  .rd 157184 16,
+  .rd 157200 16,
+  .rd 157216 16,
+  .rd 157232 16,
+  .rd 157248 16,
+  .rd 157264 16,
+  .rd 157280 16,
+  .rd 157296 16,
+  .rd 157312 16,
+  .rd 157328 16,
+  .rd 157344 16,
+  .rd 157360 16,
+  .rd 157376 16,
+  .rd 157392 16,
+  .rd 157408 16,
+  .rd 157424 16,
+  .rd 157440 16,
+  .rd 157456 16,
+  .rd 157472 16,
+  .rd 157488 16,
+  .rd 157504 16,
+  .rd 157520 16,
+  .rd 157536 16,
+  .rd 157552 16,
+  .rd 157568 16,
+  .rd 157584 16,
+  .rd 157600 16,
+  .rd 157616 16,
+  .rd 157632 16,
+  .rd 157648 16,
+  .rd 157664 16,
+  .rd 157680 16,
+  .rd 157696 16,
+  .rd 157712 16,
+  .rd 157728 16,
+  .rd 157744 16,
+  .rd 157760 16,
+  .rd 157776 16,
+  .rd 157792 16,
+  .rd 157808 16,
+  .rd 157824 16,
+  .rd 157840 16,
+  .rd 157856 16,
+  .rd 157872 16,
+  .rd 157888 16,
+  .rd 157904 16,
+  .rd 157920 16,
+  .rd 157936 16,
+  .rd 157952 16,
+  .rd 157968 16,
+  .rd 157984 16,
+  .rd 158000 16,
+  .rd 158016 16,
+  .rd 158032 16,
+  .rd 158048 16,
+  .rd 158064 16,
+  .rd 158080 16,
+  .rd 158096 16,
+  .rd 158112 16,
+  .rd 158128 16,
+  .rd 158144 16,
+  .rd 158160 16,
+  .rd 158176 16,
+  .rd 158192 16,
+  .rd 158208 16,
+  .rd 158224 16,
+  .rd 158240 16,
+  .rd 158256 16,
+  .rd 158272 16,
+  .rd 158288 16,
+  .rd 158304 16,
+  .rd 158320 16,
+  .rd 158336 16,
+  .rd 158352 16,
+  .rd 158368 16,
+  .rd 158384 16,
+  .rd 158400 16,
+  .rd 158416 16,
+  .rd 158432 16,
+  .rd 158448 16,
+  .rd 158464 16,
+  .rd 158480 16,
+  .rd 158496 16,
+  .rd 158512 16,
+  .rd 158528 16,
+  .rd 158544 16,
+  .rd 158560 16,
+  .rd 158576 16,
+  .rd 158592 16,
+  .rd 158608 16,
+  .rd 158624 16,
+  .rd 158640 16,
+  .rd 158656 16,
+  .rd 158672 16,
+  .rd 158688 16,
+  .rd 158704 16,
+  .rd 158720 16,
+  .rd 158736 16,
+  .rd 158752 16,
+  .rd 158768 16,
+  .rd 158784 16,
+  .rd 158800 16,
+  .rd 158816 16,
+  .rd 158832 16,
+  .rd 158848 16,
+  .rd 158864 16,
+  .rd 158880 16,
+  .rd 158896 16,
+  .rd 158912 16,
+  .rd 158928 16,
+  .rd 158944 16,
+  .rd 158960 16,
+  .rd 158976 16,
+  .rd 158992 16,
+  .rd 159008 16,
+  .rd 159024 16,
+  .rd 159040 16,
+  .rd 159056 16,
+  .rd 159072 16,
+  .rd 159088 16,
+  .rd 159104 16,
+  .rd 159120 16,
+  .rd 159136 16,
+  .rd 159152 16,
+  .rd 159168 16,
+  .rd 159184 16,
+  .rd 159200 16,
+  .rd 159216 16,
+  .rd 159232 16,
+  .rd 159248 16,
+  .rd 159264 16,
+  .rd 159280 16,
+  .rd 159296 16,
+  .rd 159312 16,
+  .rd 159328 16,
+  .rd 159344 16,
+  .rd 159360 16,
+  .rd 159376 16,
+  .rd 159392 16,
+  .rd 159408 16,
+  .rd 159424 16,
+  .rd 159440 16,
+  .rd 159456 16,
+  .rd 159472 16,
+  .rd 159488 16,
+  .rd 159504 16,
+  .rd 159520 16,
+  .rd 159536 16,
+  .rd 159552 16,
+  .rd 159568 16,
+  .rd 159584 16,
+  .rd 159600 16,
+  .rd 159616 16,
+  .rd 159632 16,
+  .rd 159648 16,
+  .rd 159664 16,
+  .rd 159680 16,
+  .rd 159696 16,
+  .rd 159712 16,
+  .rd 159728 16,
+  .rd 159744 16,
+  .rd 159760 16,
+  .rd 159776 16,
+  .rd 159792 16,
+  .rd 159808 16,
+  .rd 159824 16,
+  .rd 159840 16,
+  .rd 159856 16,
+  .rd 159872 16,
+  .rd 159888 16,
+  .rd 159904 16,
+  .rd 159920 16,
+  .rd 159936 16,
+  .rd 159952 16,
+  .rd 159968 16,
+  .rd 159984 16,
+  .rd 160000 16,
+  .rd 160016 16,
+  .rd 160032 16,
+  .rd 160048 16,
+  .rd 160064 16,
+  .rd 160080 16,
+  .rd 160096 16,
+  .rd 160112 16,
+  .rd 160128 16,
+  .rd 160144 16,
+  .rd 160160 16,
+  .rd 160176 16,
+  .rd 160192 16,
+  .rd 160208 16,
+  .rd 160224 16,
+  .rd 160240 16,
+  .rd 160256 16,
+  .rd 160272 16,
+  .rd 160288 16,
+  .rd 160304 16,
+  .rd 160320 16,
+  .rd 160336 16,
+  .rd 160352 16,
+  .rd 160368 16,
+  .rd 160384 16,
+  .rd 160400 16,
+  .rd 160416 16,
+  .rd 160432 16,
+  .rd 160448 16,
+  .rd 160464 16,
+  .rd 160480 16,
+  .rd 160496 16,
+  .rd 160512 16,
+  .rd 160528 16,
+  .rd 160544 16,
+  .rd 160560 16,
+  .rd 160576 16,
+  .rd 160592 16,
+  .rd 160608 16,
+  .rd 160624 16,
+  .rd 160640 16,
+  .rd 160656 16,
+  .rd 160672 16,
+  .rd 160688 16,
+  .rd 160704 16,
+  .rd 160720 16,
+  .rd 160736 16,
+  .rd 160752 16,
+  .rd 160768 16,
+  .rd 160784 16,
+  .rd 160800 16,
+  .rd 160816 16,
+  .rd 160832 16,
+  .rd 160848 16,
+  .rd 160864 16,
+  .rd 160880 16,
+  .rd 160896 16,
+  .rd 160912 16,
+  .rd 160928 16,
+  .rd 160944 16,
+  .rd 160960 16,
+  .rd 160976 16,
+  .rd 160992 16,
+  .rd 161008 16,
+  .rd 161024 16,
+  .rd 161040 16,
+  .rd 161056 16,
+  .rd 161072 16,
+  .rd 161088 16,
+  .rd 161104 16,
+  .rd 161120 16,
+  .rd 161136 16,
+  .rd 161152 16,
+  .rd 161168 16,
+  .rd 161184 16,
+  .rd 161200 16,
+  .rd 161216 16,
+  .rd 161232 16,
+  .rd 161248 16,
+  .rd 161264 16,
+  .rd 161280 16,
+  .rd 161296 16,
+  .rd 161312 16,
+  .rd 161328 16,
+  .rd 161344 16,
+  .rd 161360 16,
+  .rd 161376 16,
+  .rd 161392 16,
+  .rd 161408 16,
+  .rd 161424 16,
+  .rd 161440 16,
+  .rd 161456 16,
+  .rd 161472 16,
+  .rd 161488 16,
+  .rd 161504 16,
+  .rd 161520 16,
+  .rd 161536 16,
+  .rd 161552 16,
+  .rd 161568 16,
+  .rd 161584 16,
+  .rd 161600 16,
+  .rd 161616 16,
+  .rd 161632 16,
+  .rd 161648 16,
+  .rd 161664 16,
+  .rd 161680 16,
+  .rd 161696 16,
+  .rd 161712 16,
+  .rd 161728 16,
+  .rd 161744 16,
+  .rd 161760 16,
+  .rd 161776 16,
+  .rd 161792 16,
+  .rd 161808 16,
+  .rd 161824 16,
+  .rd 161840 16,
+  .rd 161856 16,
+  .rd 161872 16,
+  .rd 161888 16,
+  .rd 161904 16,
+  .rd 161920 16,
+  .rd 161936 16,
+  .rd 161952 16,
+  .rd 161968 16,
+  .rd 161984 16,
+  .rd 162000 16,
+  .rd 162016 16,
+  .rd 162032 16,
+  .rd 162048 16,
+  .rd 162064 16,
+  .rd 162080 16,
+  .rd 162096 16,
+  .rd 162112 16,
+  .rd 162128 16,
+  .rd 162144 16,
+  .rd 162160 16,
+  .rd 162176 16,
+  .rd 162192 16,
+  .rd 162208 16,
+  .rd 162224 16,
+  .rd 162240 16,
+  .rd 162256 16,
+  .rd 162272 16,
+  .rd 162288 16,
+  .rd 162304 16,
+  .rd 162320 16,
+  .rd 162336 16,
+  .rd 162352 16,
+  .rd 162368 16,
+  .rd 162384 16,
+  .rd 162400 16,
+  .rd 162416 16,
+  .rd 162432 16,
+  .rd 162448 16,
+  .rd 162464 16,
+  .rd 162480 16,
+  .rd 162496 16,
+  .rd 162512 16,
+  .rd 162528 16,
+  .smp 1105,
+  .rd 162544 8,
+  .smp 1106,
+  .smp 1107,
+  .smp 1108,
+  .smp 1109,
+  .smp 1110,
+  .opn,
+  .rd 184824 16,
+  .rd 184840 16,
+  .rd 184856 8,
+  .smp 1111,
+  .rd 184864 16,
+  .rd 184880 16,
+  .rd 184896 8,
+  .smp 1112,
+  .rd 184904 16,
+  .rd 184920 16,
+  .rd 184936 8,
+  .smp 1113,
+  .rd 184944 16,
+  .rd 184960 16,
+  .rd 184976 8,
+  .smp 1114,
+  .rd 184984 16,
+  .rd 185000 16,
+  .rd 185016 8,
+  .smp 1115,
+  .rd 185024 16,
+  .rd 185040 16,
+  .rd 185056 8,
+  .smp 1116,
+  .rd 185064 16,
+  .rd 185080 16,
+  .rd 185096 8,
+  .smp 1117,
+  .rd 185104 16,
+  .rd 185120 16,
+  .rd 185136 8,
+  .smp 1118,
+  .rd 185144 16,
+  .rd 185160 16,
+  .rd 185176 8,
+  .smp 1119
+]
 
-theorem baseD_eq : baseD = fg17.base := by
-  funext i
-  induction i with
-  | zero => rfl
-  | succ i ih => rw [baseD, FillGeo.base, ih]; rfl
+theorem fillSources_eq : srcsD.drop 5412 = fillSources := by
+  unfold srcsD
+  rw [opsOf_P17, sched6_P17_eq]
+  decide +kernel
 
-theorem ND_eq : ND = 4983 := srcs17_facts.1
+theorem reqs_ge : reqs.all (fun r => decide (5412 ≤ r.1)) = true := by decide +kernel
 
-/-- `reqs17`'s fields in `reqs`'s spelling, rewritten one by one: a bare `rfl` makes the elaborator evaluate
-`N17 = |ops| − |ops17|` (Nat offset unification) and exceed the recursion depth. -/
-theorem reqs_eq : reqs = reqs17 := by
-  have hN : fg17.N = ND := rfl
-  have hr : fg17.rnd = rndD := rfl
-  have hn : fg17.nFin = 8 := rfl
-  have hr4 : rndD 4 = 4 := rfl
-  have hF : F17 = FDep := rfl
-  rw [reqs17, reqsOf, ← baseD_eq, hN, hr, hn, hr4, hF]
-  rfl
+theorem fillTab_facts : fillTab.all (cpOK 33554432 67108864) = true ∧
+    sortedLt (fillTab.map fun e ↦ e.2.2) = true ∧ reqs.all reqOK = true ∧ fillTab.length = 1102 ∧
+    0 < opsG.length ∧ opsG.length ≤ (opsOf P17.levs (sched6 P17)).length := by
+  have ht : fillTab = reqs.flatMap (fun r => cpOf (fillSources.getD (r.1 - 5412) default) r.2) := by
+    unfold fillTab
+    rw [flatMap_getD_drop srcsD default 5412 cpOf reqs reqs_ge, fillSources_eq]
+  have hr : reqs.all reqOK =
+      reqs.all (fun r => srcOKAt pz6 (nCh6 P17) (fillSources.getD (r.1 - 5412) default)) := by
+    change reqs.all (fun r => srcOKAt pz6 (nCh6 P17) (srcsD.getD r.1 default)) = _
+    rw [all_getD_drop srcsD default 5412 (srcOKAt pz6 (nCh6 P17)) reqs reqs_ge, fillSources_eq]
+  -- M-c11: the lookups by one walk each (`Multiproof.Walk.flatMap_getD_walk`, `all_getD_walk`).
+  rw [ht, hr, Multiproof.Walk.flatMap_getD_walk fillSources default (fun r : ℕ × ℕ => r.1 - 5412)
+      (fun s r => cpOf s r.2) reqs,
+    Multiproof.Walk.all_getD_walk fillSources default (fun r : ℕ × ℕ => r.1 - 5412)
+      (fun s _ => srcOKAt pz6 (nCh6 P17) s) reqs, nCh6_P17, opsOf_P17]
+  decide +kernel
 
-theorem fillTab_eq : fillTab = fillTab17 := by
-  rw [fillTab, reqs_eq, fillTab17, fillTabOf, reqs17]
-  rfl
-
-theorem fillIR_eq : fillIR = fillIR17 := by
-  rw [fillIR, fillTab_eq]
-  unfold fillIR17
-  rfl
-
-theorem reqOK_eq : reqOK = fun r => srcOKAt xg17.pz (nCh6 P17) (srcs17.getD r.1 default) := by
-  funext r
-  unfold reqOK srcOKAt
-  rfl
-
-/-! ## The static facts -/
-
-/-- **The fill block's static facts** (`fill17_ok` through the ties). -/
+/-- **The fill block's static facts at `P17`.** -/
 theorem fill_ok : fillTab.all (cpOK 33554432 67108864) = true ∧ (fillTab.map fun e ↦ e.2.2).Nodup ∧
     reqs.all reqOK = true ∧ srcsD.length = (opsOf P17.levs (sched6 P17)).length ∧
-    0 < opsD.length ∧ opsD.length ≤ (opsOf P17.levs (sched6 P17)).length ∧ fillTab.length = 140 := by
-  rw [fillTab_eq, reqs_eq, reqOK_eq]
-  exact fill17_ok
+    0 < opsG.length ∧ opsG.length ≤ (opsOf P17.levs (sched6 P17)).length ∧ fillTab.length = 1102 := by
+  obtain ⟨a, b, c, d, e, f⟩ := fillTab_facts
+  exact ⟨a, nodup_of_sortedLt b, c, length_srcsOp _ _ _ _ _ _ _ _, e, f, d⟩
 
+/-- `wf_fillIR` (twin at `P17`). -/
 theorem wf_fillIR : WF fillIR := by unfold fillIR; generalize fillTab = tab; exact wf_cpsIR tab
+/-- `noLoopT_fillIR` (twin at `P17`). -/
 theorem noLoopT_fillIR : NoLoopT fillIR := by unfold fillIR; generalize fillTab = tab; exact noLoopT_cpsIR tab
+/-- `outs_fillIR` (twin at `P17`). -/
 theorem outs_fillIR (t : ℕ) : outs fillIR t = 0 := by unfold fillIR; exact outs_cpsIR t fillTab
+/-- `hasOut_fillIR` (twin at `P17`). -/
 theorem hasOut_fillIR : hasOut fillIR = false := by unfold fillIR; exact hasOut_cpsIR fillTab
 
-/-- **The fill block's cost**: at most `2,944` steps. -/
-theorem cost_fillIR (t : ℕ) : cost fillIR t ≤ 2944 := by
+/-- **The fill block's cost at `P17`**: at most `23146` steps. -/
+theorem cost_fillIR (t : ℕ) : cost fillIR t ≤ 23146 := by
   have h := cost_cpsIR t fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
   exact h
 
-/-- **The fill block's size**: at most `2,944` statements. -/
-theorem sizeIR_fillIR : sizeIR fillIR ≤ 2944 := by
+/-- **The fill block's size at `P17`**: at most `23146` statements. -/
+theorem sizeIR_fillIR : sizeIR fillIR ≤ 23146 := by
   have h := sizeIR_cpsIR fillTab
   rw [fill_ok.2.2.2.2.2.2] at h
   unfold fillIR
