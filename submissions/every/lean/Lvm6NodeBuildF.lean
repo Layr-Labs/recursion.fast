@@ -1,8 +1,8 @@
 -- New for lvm6 (WP ST-5, STARTUP). The deployed program built by the fast builder: `progQ6F lay`, with
 -- `progQ6F_eq : progQ6F lay = progQ6 lay`. Additive: `famQ6`, `progQ6` and every gadget are unchanged.
+import Lvm6NodeBK
 import Lvm6BuildF
 import Lvm6NodeDeploy
-import Lvm6NodeMbFG
 
 /-!
 # `progQ6F` (WP ST-5)
@@ -234,6 +234,14 @@ theorem rep_fpGen (κ ℓ : ℕ) (sc : List C2) (ps : List Cell) (gate : Cell) :
     Rep (fpGenF κ ℓ sc ps gate) (fpGen κ ℓ sc ps gate) :=
   rep_bind (rep_fpPre _ _ _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
 
+def fpGenHorner10F (sc : List C2) (ps : List Cell) (gate : Cell) : FM (List C2) :=
+  lift (fpPre10 gate) >>= fun e ↦
+    mapBF (fun k ↦ lift (fpAtHorner10 e.1 e.2 sc (ps.getD k gate))) (List.range ps.length)
+
+theorem rep_fpGenHorner10 (sc : List C2) (ps : List Cell) (gate : Cell) :
+    Rep (fpGenHorner10F sc ps gate) (fpGenHorner10 sc ps gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
+
 /-! ## Levels -/
 
 /-- **`levelGenW`'s twin**, over twins of its two gadget arguments. -/
@@ -243,13 +251,13 @@ def levelGenWF {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell
     (g ℓ : ℕ) (lev : Level) (wdI lvN a : ℕ) (gate : Cell) :
     FM (List RndC × TailOutC × List (List C2)) :=
   lift (roundsGen g ℓ a gate) >>= fun rc ↦
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
+  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
   valsGW rc ((List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)) ps
     (openRows lev wdI (tailOpenAt nh ko kq lvN (a + 27 * ℓ) - 4) t) gate >>= fun r ↦
   pure (rc, ⟨(List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j),
-    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9) j),
-    ld2 (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
-    ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
+    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9) j),
+    ld2 (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
+    ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
 
 theorem rep_levelGenW {kq : ℕ} (nh ko t : ℕ) {posGF : (Fin (kq + 1) → C2) → Cell → FM (List Cell)}
     {posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell)}
@@ -267,7 +275,7 @@ theorem rep_levelGenW {kq : ℕ} (nh ko t : ℕ) {posGF : (Fin (kq + 1) → C2) 
 /-- **`levCall`'s twin.** -/
 def levCallF (I : Inp) (B j : ℕ) (gate : Cell) : FM (List RndC × TailOutC × List (List C2)) :=
   let q := lp j
-  levelGenWF q.ℓ q.ko q.t (posGenF (bOf B j) q.h q.c q.kq q.t) (valsGenWF (j == 0) q.h q.ℓ (q.ko + 1)) 10 q.ℓ
+  levelGenWF q.ℓ q.ko q.t (posGenF (bOf B j) q.h q.c q.kq q.t) (valsGenWF (j == 0) q.h q.ℓ (q.ko + 1)) (P17.lvl j).gFold q.ℓ
     (P17.lvl j) (wdOf j) (P17.lvl (j + 1)).lv (I.aL j) gate
 
 theorem rep_levCall (I : Inp) (B j : ℕ) (gate : Cell) : Rep (levCallF I B j gate) (levCall I B j gate) := by
@@ -313,7 +321,7 @@ def finGenF {kq : ℕ} (nf t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → F
   let rc := roundsCells ℓ a
   let sc := (List.range nf).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)
   let ao := finOpenAt nf kq ℓ a
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nf) j) gate >>= fun ps ↦
+  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nf + 9) j) gate >>= fun ps ↦
   fvG rc ps (openRows lev wdI (ao - 4) t) gate >>= fun fs ↦
   fpG sc ps gate >>= fun es ↦
   lift (chkEqsG fs es gate) >>= fun _ ↦
@@ -352,94 +360,159 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open Lvm.Har Lvm.E2V Lvm6.K Lvm6.KPack Lvm6.QK
 open Lvm6 (Item rep rnd)
 
-/-- **`treeG6`'s twin.** -/
+/-- **`treeG6`'s twin** (`16:1` RMFE zero-midstate `D = 24, S = 1`). -/
 def treeG6F (κ a : ℕ) (gate : Cell) : FM TreeOutC :=
   let q1 := layEnd (headItems κ) a
-  let q2 := layEnd (rep 12 (P18.layer κ)) q1
+  let q2 := layEnd (rep 24 (P18.layerTape κ)) q1
   lift (treeHeadG κ a) >>= fun hd ↦
-  lift (layers6G κ q1 (claim0 hd.value hd.mu (hd.u :: hd.ρ) hd.sl) gate) >>= fun cl ↦
-  lift (treeMidG 8 q2 hd.cst (hd.sl.headD default) hd.lanes gate) >>= fun om ↦
-  lift (En.treeEndG κ (layEnd midItems q2) cl gate) >>= fun en ↦
-  pure ⟨hd.δ, hd.ρ, hd.dd, hd.u, om.1, om.2, en.2.1, en.2.2⟩
+  lift (layers6G κ q1 (claim0 hd.value hd.mu (hd.u :: hd.ρ) hd.rlane) gate) >>= fun cl ↦
+  lift (En.treeEndG κ q2 cl gate) >>= fun en ↦
+  pure ⟨hd.δ, hd.ρ, hd.dd, hd.u, en.2.1, en.2.2⟩
 
 theorem rep_treeG6 (κ a : ℕ) (gate : Cell) : Rep (treeG6F κ a gate) (treeG6 κ a gate) :=
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_pure _
+    rep_pure _
 
-/-- **`spG6`'s twin.** -/
-def spG6F (h a : ℕ) (gate : Cell) : FM SpOutC :=
-  let q1 := layEnd (spHeadItems h) a
-  let q2 := layEnd (rep 12 (P18.layer h)) q1
-  lift (spHeadG h a) >>= fun hd ↦
-  lift (layers6G h q1 (claim0 hd.value hd.mu hd.r hd.sl) gate) >>= fun cl ↦
-  lift (treeMidG 25 q2 hd.cst (hd.sl.headD default) hd.lanes gate) >>= fun om ↦
-  lift (En.spEndG h (layEnd midItems q2) cl gate) >>= fun en ↦
+/-- **`spG6Multi`'s twin.** -/
+def spG6MultiF (h a : ℕ) (gate : Cell) : FM SpOutC :=
+  let q1 := layEnd (spHeadItemsMulti h) a
+  let q2 := layEnd (rep 6 (Lvm6.KB.layerItemsB h)) q1
+  lift (spHeadGMulti h a) >>= fun hd ↦
+  lift (layers6MultiG h q1 (claim0Multi hd.value hd.mu hd.r hd.sl) gate) >>= fun cl ↦
+  lift (spMidGMulti q2 hd.cst (hd.sl.take 2) hd.lanes gate) >>= fun om ↦
+  lift (En.spEndMultiG h (layEnd midItemsMulti q2) cl gate) >>= fun en ↦
   pure ⟨hd.r, hd.v, om.1, om.2, en.2.1, en.2.2⟩
 
-theorem rep_spG6 (h a : ℕ) (gate : Cell) : Rep (spG6F h a gate) (spG6 h a gate) :=
+theorem rep_spG6Multi (h a : ℕ) (gate : Cell) : Rep (spG6MultiF h a gate) (spG6Multi h a gate) :=
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
 /-- **`node6E`'s twin.** -/
 def node6EF (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (gate : Cell) : FM NodeOutE :=
-  treeG6F 18 aTree gate >>= fun t ↦ spG6F 13 aSp gate >>= fun s ↦
-    lift (ksLinkG6 13 10 4020 7567 8032 aLink gate) >>= fun l ↦
+  treeG6F 18 aTree gate >>= fun t ↦ spG6MultiF 12 aSp gate >>= fun s ↦
+    lift (ksLinkG6 12 10 Lvm6.nodeB 3471 3936 aLink gate) >>= fun l ↦
       lift (Lvm6.QD.ty6 Ti pubC ain yIn own ownY aTy gate) >>= fun y ↦ pure ⟨t, s, l, y⟩
 
 theorem rep_node6E (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2)
     (ownY : C2) (gate : Cell) :
     Rep (node6EF Ti pubC ain yIn own ownY gate) (node6E Ti pubC ain yIn own ownY gate) :=
-  rep_bind (rep_treeG6 _ _ _) fun _ ↦ rep_bind (rep_spG6 _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
+  rep_bind (rep_treeG6 _ _ _) fun _ ↦ rep_bind (rep_spG6Multi _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
 end Node
 
 /-! ## CC and the families -/
 
-/-- **`ccGI`'s twin.** -/
+/-- The fast builder for the three-level recursive check. -/
 def ccGIF (I : Inp) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ringPhaseGen 17 I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
-  levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦ levCallF I B 2 gate >>= fun l2 ↦
-  levCallF I B 3 gate >>= fun l3 ↦
+  lift (ringPhaseGen P17.gRing I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
+  levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦
   lift (claimGlueG rp.val l0.1 l0.2.1) >>= fun s1 ↦ lift (claimGlueG s1 l1.1 l1.2.1) >>= fun s2 ↦
-  lift (claimGlueG s2 l2.1 l2.2.1) >>= fun s3 ↦ lift (claimGlueG s3 l3.1 l3.2.1) >>= fun s4 ↦
   let w0 := wBatchGF (claimGs I rp) rp.lam
-  let w4 := glueGWF (glueGWF (glueGWF (glueGWF w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2) l2.1 l2.2.1 l2.2.2)
-    l3.1 l3.2.1 l3.2.2
-  finGenF 8 29 (posGenF (bOf B 4) 12 10 2 29) (fun rc ↦ fvGenF 12 4 2 rc) (fpGenF 2 4) w4 10 2 2 4
-    (P17.lvl 4) 32 (I.aL 4) s4 gate >>= fun _ ↦ pure ()
+  let w2 := glueGWF (glueGWF w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2
+  let lev := P17.lvl 2
+  finGenF P17.finalLen lev.nOpen (posGenF (bOf B 2) lev.ht 7 4 lev.nOpen)
+    (fun rc ↦ fvGenF lev.ht lev.fold P17.tail rc)
+    fpGenHorner10F w2 lev.gFold 2 P17.tail lev.fold lev 32
+    (I.aL 2) s2 gate >>= fun _ ↦ pure ()
 
 theorem rep_ccGI (I : Inp) (B : ℕ) (gate : Cell) : Rep (ccGIF I B gate) (ccGI I B gate) :=
   rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
-    rep_bind (rep_levCall _ _ _ _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦
+    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
     rep_bind (rep_finGen _ _ (fun _ _ ↦ rep_posGen _ _ _ _ _ _ _) (fun _ _ _ _ ↦ rep_fvGen _ _ _ _ _ _ _)
-      (fun _ _ _ ↦ rep_fpGen _ _ _ _ _)
-      (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦
-        rep_glueGW (fun _ _ _ ↦ rep_wBatchG _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _) _ _ _ _ _ _)
+      (fun _ _ _ ↦ rep_fpGenHorner10 _ _ _)
+      (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_wBatchG _ _ _ _ _) _ _ _ _ _ _)
+        _ _ _ _ _ _)
       _ _ _ _ _ _ _ _ _) fun _ ↦ rep_pure _
 
-/-- **`ccGo`'s twin** (G0 merge fix: MBS added the tables `tabs` and `mbPre` to `ccGo`). -/
-def ccGoF (o : NodeOutE) (lay : Lay) (tabs : List Lvm.M3.Tab) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ccPre o) >>= fun pr ↦ lift (mbPre tabs o gate) >>= fun mo ↦
-    ccGIF (inpReal o lay pr.1 pr.2.1 pr.2.2 mo) B gate
+/-- **EV10 Level-1 H-PQ2 fast twin.** -/
+def levCall1PQ2F (B aL1 : ℕ) (gate : Cell) : FM (List RndC × Lvm6.QC.L1PQ2.PQ2TailOutC × List (List C2)) :=
+  let aTail := aL1 + 27 * 4
+  let aSmp := Lvm6.QC.L1PQ2.pq2SmpAt 4 1 aTail
+  let aq := Lvm6.QC.L1PQ2.pq2QAt 4 1 80 aTail
+  let hi := (List.range 4).map fun j ↦ ld2 (aTail + 2 * j)
+  let xi := (List.range 80).map fun j ↦ ansAt aSmp (2 * j)
+  let alpha := (List.range 80).map fun j ↦ ansAt aSmp (2 * j + 1)
+  let vs := (List.range 80).map fun j ↦ ld2 (aSmp + 10 + 9 * 159 + 2 * j)
+  lift (roundsGen 9 4 aL1 gate) >>= fun rc ↦
+  posGenF (bOf B 1) 18 7 6 46 (fun j ↦ ansAt aq j) gate >>= fun ps ↦
+  valsGenWF false 18 4 13 rc hi ps (openRows (P17.lvl 1) 32 (Lvm6.QC.L1PQ2.pq2TailOpenAt 4 1 80 6 aTail - 4) 46) gate >>= fun vw ↦
+  pure (rc, ⟨hi, xi, alpha, vs, ps, ansAt aq 7, vw.1⟩, vw.2)
 
-theorem rep_ccGo (o : NodeOutE) (lay : Lay) (tabs : List Lvm.M3.Tab) (B : ℕ) (gate : Cell) :
-    Rep (ccGoF o lay tabs B gate) (ccGo o lay tabs B gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_ccGI _ _ _
+theorem rep_levCall1PQ2 (B aL1 : ℕ) (gate : Cell) :
+    Rep (levCall1PQ2F B aL1 gate) (levCall1PQ2 B aL1 gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_posGen _ _ _ _ _ _ _) fun _ ↦
+    rep_bind (rep_valsGenW _ _ _ _ _ _ _ _ _) fun _ ↦ rep_pure _
 
-/-- **`famQ6`'s twin, at given tables `T`** (G0: `famQ6` reads `mbTD lay`; a caller passes a fast equal value). -/
-def famQ6FT (lay : Lay) (T : List Lvm.M3.Tab) : FM Unit :=
-  node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦ lift famR >>= fun _ ↦
-    ccGoF o lay T ccbC gateC
+/-- **EV10 CC fast twin** (exact mirror of `ProbeEVExport.ccGIEV`). -/
+def ccGIEVF (I : Inp) (vT vS : C2) (B : ℕ) (gate : Cell) : FM Unit :=
+  lift (Lvm6.QC.Frob6.frobPhaseGen P17.gRing vT vS I.vs I.aRing gate) >>= fun fp ↦
+  levCallF I B 0 gate >>= fun l0 ↦
+  levCall1PQ2F B (I.aL 1) gate >>= fun l1 ↦
+  lift (Lvm6.QC.PQ2.kLin 0 0 fp.lam.re fp.lam.re >>= fun _ ↦ pure ()) >>= fun _ ↦
+  lift (claimGlueG fp.batchVal l0.1 l0.2.1) >>= fun s1 ↦
+  lift (Lvm6.QC.PQ2.claimGlueNoOodG s1 l1.1 l1.2.1.lam l1.2.1.c) >>= fun s2 ↦
+  let w0 := wBatchG (claimGsEV I fp) fp.lam
+  let w1 := glueGW w0 l0.1 l0.2.1 l0.2.2
+  let w2 := Lvm6.QC.PQ2.glueGWNoOod w1 l1.1 l1.2.1.lam 13 l1.2.2
+  let smpC : Lvm6.QC.PQ2.PQ2SmpC := ⟨l1.2.1.xi, l1.2.1.alpha, l1.2.1.v⟩
+  let posG (ds : Fin 3 → C2) (g : Cell) : BM (List Cell) :=
+    Lvm6.QC.PQ2.posGenB32 (bOf B 2) 17 7 2 17 ds g >>= fun ps ↦
+    Lvm6.QC.PQ2.kLin 0 0 fp.lam.re fp.lam.re >>= fun _ ↦ pure ps
+  lift (Lvm6.QC.PQ2.pq2FinGen posG w2 lev2PQ2 32 (I.aL 2) smpC s2 gate) >>= fun _ ↦
+  pure ()
 
-/-- **`famQ6`'s twin.** -/
-def famQ6F (lay : Lay) : FM Unit := famQ6FT lay (mbTD lay)
+theorem rep_ccGIEV (I : Inp) (vT vS : C2) (B : ℕ) (gate : Cell) :
+    Rep (ccGIEVF I vT vS B gate) (ccGIEV I vT vS B gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
+    rep_bind (rep_levCall1PQ2 _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
+    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
+    rep_bind (rep_lift _) fun _ ↦ rep_pure _
+
+/-- **`ccGo`'s twin (EV10).** -/
+def ccGoF (r : Lvm6.QR.EV.RideOutEV) (lay : Lay) (B : ℕ) (gate : Cell) : FM Unit :=
+  lift (ccPre (outOfRideEV r)) >>= fun pr ↦
+  ccGIEVF (inpReal (outOfRideEV r) lay pr.1 pr.2.1 pr.2.2) r.vT (r.d.enS.getD 64 pr.1) B gate
+
+theorem rep_ccGo (r : Lvm6.QR.EV.RideOutEV) (lay : Lay) (B : ℕ) (gate : Cell) :
+    Rep (ccGoF r lay B gate) (ccGo r lay B gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_ccGIEV _ _ _ _ _
+
+open Lvm.Har Lvm.E2V Lvm6.QR Lvm6.QR.EV Lvm6.K Lvm6.KPack Lvm6.QK
+
+/-- **The deployed EV10 tree gadget's twin** (`rideGFEV`; exact match to `ProbeEVExport.rideGFEV`). -/
+def rideGF (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2) (a : ℕ)
+    (gate : Cell) : FM RideOutEV :=
+  let q0 := layEnd (headItems 18) a
+  let q1 := layEnd (Lvm6.Ride.itemsOf RideP.preE) q0
+  let q23 := layEnd ((List.range 23).flatMap (RideP.hostItemsRK Lvm6.Ride.kdH Lvm6.Ride.PH 18)) q1
+  let qEnd := layEnd ([.E 47, .G 6] ++ Lvm6.rep 14 (Lvm6.rnd 2 2) ++ roundsItemsHEV Lvm6.Ride.kdH Lvm6.Ride.PH 23 ++ [.E 2, .G 2]) q23
+  lift (treeHeadG 18 a) >>= fun hd ↦
+  lift (g2Zero hd.u) >>= fun z ↦ lift (g2One z) >>= fun one ↦
+  lift (preG q0 z) >>= fun d0 ↦
+  let dg := drvGEV Ti pubC ain yIn own ownY (aWireK Lvm6.Ride.kdH Lvm6.Ride.PH a) z one
+  lift (laysRGK dg Lvm6.Ride.kdH Lvm6.Ride.PH 18 (List.range 23) q1
+    (claim0 hd.value hd.mu (hd.u :: hd.ρ) hd.rlane) ⟨d0, fun _ ↦ [], fun _ ↦ z⟩ gate) >>= fun o22 ↦
+  lift (layer23EV dg q23 o22.1 gate o22.2) >>= fun o ↦
+  lift (if o.2.d.wired = true ∧ endB (Lvm6.Ride.kdH 23) o.1.w = true then
+    Lvm6.QRideFrob6.treeEndFrobGK 18 qEnd o.1 gate >>= fun en ↦
+    pure ⟨⟨hd.δ, hd.ρ, hd.dd, hd.u, en.pt, en.om⟩, en.v, o.2.d⟩
+  else failE ⟨⟨hd.δ, hd.ρ, hd.dd, hd.u, [], []⟩, z, o.2.d⟩ one gate)
+
+theorem rep_rideG (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (yIn : C2) (own : List C2)
+    (ownY : C2) (a : ℕ) (gate : Cell) :
+    Rep (rideGF Ti pubC ain yIn own ownY a gate) (rideGFEV Ti pubC ain yIn own ownY a gate) :=
+  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
+    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_lift _
+
+/-- **`famQ6`'s twin** (EV10 node: `rideGF` then `famR` then `ccGoF`). -/
+def famQ6F (lay : Lay) : FM Unit :=
+  rideGF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC Lvm6.Node2.aTree2 gateC >>= fun r ↦ lift famR >>= fun _ ↦
+    ccGoF r lay ccbC gateC
 
 theorem rep_famQ6 (lay : Lay) : Rep (famQ6F lay) (famQ6 lay) :=
-  rep_bind (rep_node6E _ _ _ _ _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_ccGo _ _ _ _ _
+  rep_bind (rep_rideG _ _ _ _ _ _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_ccGo _ _ _ _
 
 /-- **The deployed program, built fast.** -/
 def progQ6F (lay : Lay) : Program := toProgramB nK 0 (famQ6F lay)
@@ -448,27 +521,9 @@ def progQ6F (lay : Lay) : Program := toProgramB nK 0 (famQ6F lay)
 theorem progQ6F_eq (lay : Lay) : progQ6F lay = progQ6 lay :=
   toProgramB_eq (rep_famQ6 lay) nK 0
 
-/-! ## The start-up path's fast builds (NODE3 wiring: ST-5 + MBF) -/
+/-- Alias kept for compatibility. -/
+def progQ6Q (lay : Lay) : Program := progQ6F lay
 
-/-- **`progR`'s twin**: the families before CC, built fast. -/
-def progRF (lay : Lay) : Program :=
-  toProgramB nK 0 (node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun _ ↦ lift famR)
-
-theorem progRF_eq (lay : Lay) : progRF lay = progR lay :=
-  toProgramB_eq (rep_bind (rep_node6E _ _ _ _ _ _ _) fun _ ↦ rep_lift _) nK 0
-
-/-- **The deployed mini-bus tables, fast**: MBF's linear cap-cell pass (`mbTLF`) on the fast prefix build. -/
-def mbTDQ (lay : Lay) : List Lvm.M3.Tab := Lvm6.Node.Mb.mbTLF (mbPar6 lay) (progRF lay) lay
-
-theorem mbTDQ_eq (lay : Lay) : mbTDQ lay = mbTD lay := by
-  rw [mbTDQ, progRF_eq, Lvm6.Node.Mb.mbTLF_eq]
-  rfl
-
-/-- **The deployed program, built fast, with fast tables.** -/
-def progQ6Q (lay : Lay) : Program := toProgramB nK 0 (famQ6FT lay (mbTDQ lay))
-
-theorem progQ6Q_eq (lay : Lay) : progQ6Q lay = progQ6 lay := by
-  rw [progQ6Q, mbTDQ_eq]
-  exact progQ6F_eq lay
+theorem progQ6Q_eq (lay : Lay) : progQ6Q lay = progQ6 lay := progQ6F_eq lay
 
 end Lvm6.BF
