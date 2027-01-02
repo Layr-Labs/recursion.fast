@@ -62,8 +62,9 @@ def climbN (π : ByteArray) : Nat → Digest → Nat → Nat → (Digest → Nat
   | 0, d, _, off, k => k d off
   | n + 1, d, q, off, k =>
     if π.size < off + 32 then .ret false else
-    .query (if q % 2 = 0 then Lvm.digestBytes d ++ π.extract off (off + 32)
-      else π.extract off (off + 32) ++ Lvm.digestBytes d)
+    let cur := Lvm.digestBytes (Multiproof.TruncatedMerkle.trimDigest d)
+    .query (if q % 2 = 0 then cur ++ π.extract off (off + 32)
+      else π.extract off (off + 32) ++ cur)
       fun d' => climbN π n d' (q / 2) (off + 32) k
 
 /-- The cap entry above position `p` is `top`. -/
