@@ -251,6 +251,9 @@ structure Lay where
   /-- **Constant input cells** (B1-Q/B-DES §1.3: QLT's public table in `Φ_Q`): `K` cells `[lo, lo + |vs|)` with
   the values `vs`. They have no word: an operand naming one is the word `1` with the value as weight. -/
   cst : List (ℕ × List FK) := []
+  /-- **The inline set** (v4c R2): items `(x, w, k)`, slot `x`'s row defines word `w` on limb `k`, in dependency
+  order (`Lvm6.Inl.plan` checks them; empty: no inlining). -/
+  inl : List (ℕ × ℕ × Bool) := []
   deriving Inhabited
 
 namespace Lay

@@ -121,8 +121,9 @@ theorem tailP_hi {n n' m' : ℕ} (L : TailIface E2 n n' m') (ht wd i gO gQ : ℕ
     obtain ⟨_, _, l₆, rfl, -, hE⟩ := after_bind_ret hD
     obtain ⟨_, _, l₇, rfl, -, hF⟩ := after_bind_ret hE
     obtain ⟨_, _, l₈, rfl, -, hG⟩ := after_bind_ret hF
-    obtain ⟨-, hH⟩ := after_ret_eq hG
-    rw [VerifierProgram.ret.inj hH]
+    obtain ⟨_, _, l₉, rfl, -, hH⟩ := after_bind_ret hG
+    obtain ⟨-, hI⟩ := after_ret_eq hH
+    rw [VerifierProgram.ret.inj hI]
   intro k hk
   obtain ⟨x, h1, h2⟩ := hv k hk
   exact ⟨x, by rw [List.getElem?_append_left (by omega)]; exact h1, by rw [ho]; exact h2⟩

@@ -446,9 +446,9 @@ end SZ
 
 /-! ## The ledger's unit -/
 
-/-- **An admitted group is within `εI`**: `8c ≤ 7·2^g` gives `errG g c ≤ 7·2^-131`. -/
+/-- **An admitted group is within `εI`**: `32c ≤ 25·2^g` gives `errG g c ≤ 25·2^-133`. -/
 theorem errG_le_εI {c g : ℕ} (h : Params.admits c g = true) :
-    errG g c ≤ ((7 * (2 : ℝ≥0)⁻¹ ^ 131 : ℝ≥0) : ℝ≥0∞) := by
+    errG g c ≤ ((25 * (2 : ℝ≥0)⁻¹ ^ 133 : ℝ≥0) : ℝ≥0∞) := by
   have h1 := Params.group_le_εI h
   have e : errG g c = (((c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) : ℝ≥0) : ℝ≥0∞) := by
     rw [errG, ENNReal.inv_pow]

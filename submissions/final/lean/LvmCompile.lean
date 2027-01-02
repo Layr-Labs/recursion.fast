@@ -5,6 +5,7 @@ import RecursionFast.Library.Security
 import LvmDslProg
 import LvmFieldFacts
 import RecursionFast.Contract.Relation
+import TruncatedDigest
 
 -- ===== merged from `LvmProg` (GOLF module merge: `LvmProg.lean` is now a stub importing `LvmCompile`) =====
 section
@@ -63,6 +64,7 @@ namespace Lvm.FS
 open LeanVM.Parameters RecursionFast
 open LeanVM.Protocol.Compile hiding Proof  -- INT-1: WP-2's DSL also has a `Proof`; here it is `RecursionFast.Proof`
 open scoped NNReal
+open Multiproof.TruncatedMerkle
 
 /-- Byte strings. -/
 abbrev Bytes : Type := List UInt8
@@ -92,6 +94,16 @@ def dg (b : Bytes) : Digest := Vector.ofFn fun i => b.getD i 0
 
 /-- The 32-byte window of a query at offset `k`. -/
 def win (q : ByteArray) (k : ℕ) : Digest := dg ((qb q).drop k)
+
+/-- The queried edge is projected. The unused sibling is supplied as bytes;
+packed openings supply its canonical projected representation. -/
+def pathQuery (d sibling : Digest) (b : Nat) : ByteArray :=
+  if b = 0 then toQ ((trimDigest d).toList ++ sibling.toList)
+  else toQ (sibling.toList ++ (trimDigest d).toList)
+
+@[simp] theorem pathQuery_size (d s : Digest) (b : Nat) :
+    (pathQuery d s b).size = 64 := by
+  by_cases h : b = 0 <;> simp [pathQuery, h]
 
 /-- `n` digests from consecutive 32-byte blocks. -/
 def digestsOf (b : Bytes) (n : ℕ) : List Digest := (List.range n).map fun i => dg (b.drop (32 * i))
@@ -168,8 +180,7 @@ structure Scheme where
   rw_pos : ∀ n, 0 < rw n := by intro _; decide
   /-- H3: **the read widths of a statement's run** (`rw` at every statement by default). The compiled verifier, the
   replay and the extractor run the program of the statement `x` at `S.atS x`, the scheme whose widths are `rwX x`'s
-  (`rw` when `none`, the default); a scheme
-  that keeps the default runs every statement at `rw` (`atS_eq`). -/
+  (`rw` when `none`, the default); a scheme that keeps the default runs every statement at `rw` (`atS_eq`). -/
   rwX : Stmt → Option (ℕ → ℕ) := fun _ => none
 
 /-- The number of reads of a history: the index of the next read. -/
@@ -244,7 +255,7 @@ def climb : ℕ → Digest → ℕ → Bytes → OProg (Option (Digest × Bytes)
   | 0, d, _, body => .ret (some (d, body))
   | n + 1, d, q, body =>
     if body.length < 32 then .ret none else
-    .query (toQ (if q % 2 = 0 then d.toList ++ body.take 32 else body.take 32 ++ d.toList))
+    .query (pathQuery d (dg body) (q % 2))
       fun d' => climb n d' (q / 2) (body.drop 32)
 
 /-- The bytes a leaf of `ci` carries: its row's occupied words. -/
@@ -353,19 +364,28 @@ def V (c : Digest) (π : Proof) : OProg Bool :=
 /-- The first entry of the log whose answer is `v`. -/
 def findA (L : Log) (v : Digest) : Option (ByteArray × Digest) := L.find? fun e => e.2 = v
 
-/-- Walk down `n` levels from the node `v` towards position `q` (bit `n - 1` of `q` first): the
-first entry answering the node must be a 64-byte query; its left half on bit `0`, else its right. -/
-def descend (L : Log) : ℕ → Digest → ℕ → Option Digest
+/-- Search the projected labels of internal nodes and rows. -/
+def findProjected (L : Log) (v : Digest) : Option (ByteArray × Digest) :=
+  L.find? fun e => decide (logicalAnswer e = v)
+
+def child (q : ByteArray) (b : Nat) : Digest :=
+  trimDigest (if b = 0 then win q 0 else win q 32)
+
+def descendInner (L : Log) : Nat → Digest → Nat → Option Digest
+  | 0, v, _ => some v
+  | n + 1, v, q => (findProjected L v).bind fun e =>
+    if e.1.size = 64 then descendInner L n (child e.1 (q / 2 ^ n % 2)) q else none
+
+def descend (L : Log) : Nat → Digest → Nat → Option Digest
   | 0, v, _ => some v
   | n + 1, v, q => (findA L v).bind fun e =>
-    if e.1.size = 64 then
-      descend L n (if q / 2 ^ n % 2 = 0 then win e.1 0 else win e.1 32) q
-    else none
+    if e.1.size = 64 then descendInner L n (child e.1 (q / 2 ^ n % 2)) q else none
 
 /-- The leaf bytes the log holds under a commitment at a position (`none`: an erasure). -/
 def leafBytes (L : Log) (ci : CapI) (p : ℕ) : Option Bytes :=
   (ci.cap[p % 2 ^ ci.ht / 2 ^ (ci.ht - ci.lv)]?).bind fun v =>
-    (descend L (ci.ht - ci.lv) v (p % 2 ^ ci.ht)).bind fun d => (findA L d).map fun e => qb e.1
+    (descend L (ci.ht - ci.lv) v (p % 2 ^ ci.ht)).bind fun d =>
+      (if ci.ht - ci.lv = 0 then findA L d else findProjected L d).map fun e => qb e.1
 
 /-- **The word a log holds under a commitment**: the first-preimage reading of the leaf, read by
 `padRow`; an erasure reads as the row of the empty byte string. Every row has `wd` words. -/

@@ -314,9 +314,9 @@ theorem highEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (hi : List
 
 /-- The final polynomial `P_{s[0..2^κ)} + Ŵ_κ·Σ_{j<ℓ} s_{2^κ+j} X_j` at `a`, from the table `W = nwF a`. -/
 def fpolyEvalF (κ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
-  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j 3)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
+  sumR (fun j => s.getD j 0 * FE2.ofK (novN W j κ)) (2 ^ κ) + highEvalF κ ℓ (s.drop (2 ^ κ)) W
 
-theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
+theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
     (Whir.fpolyE κ ℓ (s.map FE2.toE2) Whir.lane0).eval (FE2.toE2 (FE2.ofK a)) =
       FE2.toE2 (fpolyEvalF κ ℓ s (nwF a)) := by
   show (Whir.msgPolyF κ (fun u => (s.map FE2.toE2).getD (bitsToNat u) 0) +
@@ -335,10 +335,8 @@ theorem fpolyEval_eq (κ ℓ : ℕ) (hκ : κ ≤ 3) (hℓ : ℓ ≤ 8) (s : Lis
   simp only [Polynomial.eval_smul, smul_eq_mul]
   rw [hre (fun j => (s.map FE2.toE2).getD j 0 * (Whir.novelF (F := E2) j).eval (FE2.toE2 (FE2.ofK a)))]
   refine Finset.sum_congr rfl fun j hj => ?_
-  have hj8 : j < 2 ^ 3 :=
-    lt_of_lt_of_le (Finset.mem_range.mp hj) (Nat.pow_le_pow_right (by norm_num) hκ)
   rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, LeanVM.Protocol.Whir.eval_novel,
-    novN_eq a j 3 (by norm_num) hj8]
+    novN_eq a j κ hκ.le (Finset.mem_range.mp hj)]
 
 /-! ## Lanes of an opened row -/
 
@@ -374,12 +372,12 @@ theorem toBF64_rowWordF (π : ByteArray) (r : RowsF) (o j : ℕ) :
         List.getElem?_eq_none (by simp; omega)
       simp [h1, h2, h3]
 
-/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `63 − s`, later levels
-the `E2` value of words `2s, 2s + 1`. -/
+/-- Lane `s` of the opened row at `oo` (`none`: the empty row): level 0 reads word `Whir.rowIdx s`,
+later levels the `E2` value of words `2s, 2s + 1`. -/
 @[inline] def laneF (z : Bool) (π : ByteArray) (r : RowsF) (oo : Option ℕ) (s : ℕ) : FE2 :=
   match oo with
   | none => 0
-  | some o => if z then FE2.ofK (rowWordF π r o (63 - s))
+  | some o => if z then FE2.ofK (rowWordF π r o (Whir.rowIdx s))
       else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
 
 theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
@@ -390,7 +388,7 @@ theorem laneVal_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
     rw [hrow]
     cases z
     · exact QuadraticAlgebra.ext rfl rfl
-    · show algebraMap K E2 (([] : List K).getD (63 - s) 0) = FE2.toE2 0
+    · show algebraMap K E2 (([] : List K).getD (Whir.rowIdx s) 0) = FE2.toE2 0
       rw [List.getD_nil, map_zero]
       rfl
   · have hrow : (r.dec π).getD k [] = padRowOf kOfBytes r.wd r.oc (((bl π).drop o).take r.lb) := by

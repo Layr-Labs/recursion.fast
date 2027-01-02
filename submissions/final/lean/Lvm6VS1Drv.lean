@@ -150,4 +150,47 @@ theorem VS6H_eq : VS6H = VS6 := by
   funext sh F vk c π
   simp only [VS6H, VS6, driveN, walkH_eq]
 
+/-- **The header check at the magic `m`**. -/
+def hdrOkWithM (m : List UInt8) (leafS : Digest → Nat → Digest) (nodeS : Digest → Digest → Digest) (nStar : Nat)
+    (vk c : Digest) (x : ByteArray) : Bool :=
+  (List.range 8).all (fun i => x.get! i == m.getD i 0) && decide (Lvm.digestAt x 88 = vk) &&
+    (Lvm.u64At x 8 == 0 || Lvm.u64At x 8 == 1) && Lvm.u64At x 16 == nStar &&
+    (Lvm.u64At x 8 != 0 || decide (Lvm.digestAt x 56 = Lvm.zeroDigest)) &&
+    decide (c = stmtWith leafS nodeS x)
+
+theorem hdrOkWithM_magic6 : hdrOkWithM magic6 = hdrOkWith := rfl
+
+/-- **The fast driver at the magic `m`**. -/
+def VS6M (m : List UInt8) (sh : VShape) (F : ByteArray → List NV → Bool) (vk c : Digest) (π : Proof) :
+    OProg Bool :=
+  if hdrLen sh ≤ π.size then
+    if hdrOkWithM m leafStmtF nodeStmtF sh.nStar vk c (π.extract 0 (hdrLen sh)) &&
+        decide (32 + hdrLen sh ≤ queryCap) then
+      .query q0Q fun a₀ =>
+        .query (Lvm.digestBytes a₀ ++ π.extract 0 (hdrLen sh))
+          fun st => walkH π sh.levs sh.sched ⟨hdrLen sh, ByteArray.empty, st, [], [], [], 0⟩ fun ns =>
+            .ret (F π ns.acc && decide (π.size ≤ ns.off))
+    else .ret false
+  else .ret false
+
+theorem VS6M_magic6 : VS6M magic6 = VS6H := rfl
+
+theorem get7_extract (π : ByteArray) (n : Nat) (hn : 8 ≤ n) (hs : n ≤ π.size) :
+    (π.extract 0 n).get! 7 = π.data.getD 7 0 := by
+  have h7 : 7 < π.data.size := by rw [ByteArray.size] at hs; omega
+  have e : (π.extract 0 n).get! 7 = (π.extract 0 n).data[7]! := rfl
+  rw [e, ByteArray.data_extract]
+  rw [getElem!_pos _ _ (by simp; omega), Array.getElem_extract, Array.getD_eq_getD_getElem?,
+    Array.getElem?_eq_getElem h7]
+  rfl
+
+theorem hdrOkWithM_ver (m : List UInt8) (leafS : Digest → Nat → Digest) (nodeS : Digest → Digest → Digest)
+    (nStar : Nat) (vk c : Digest) (π : ByteArray) (n : Nat) (hn : 8 ≤ n) (hs : n ≤ π.size)
+    (hv : π.data.getD 7 0 ≠ m.getD 7 0) :
+    hdrOkWithM m leafS nodeS nStar vk c (π.extract 0 n) = false := by
+  have h : ((List.range 8).all fun i => (π.extract 0 n).get! i == m.getD i 0) = false := by
+    rw [List.all_eq_false]
+    exact ⟨7, by simp, by rw [get7_extract π n hn hs]; simpa using hv⟩
+  simp only [hdrOkWithM, h, Bool.false_and]
+
 end Lvm6.V

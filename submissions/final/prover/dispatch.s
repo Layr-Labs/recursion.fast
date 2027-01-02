@@ -19,7 +19,7 @@
 	.text
 	.globl	main
 	.type	main,@function
-	.p2align	4
+	.p2align	5
 main:
 	pushq	%rbx
 	pushq	%r12

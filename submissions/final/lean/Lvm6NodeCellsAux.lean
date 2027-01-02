@@ -1,6 +1,6 @@
 -- New for lvm6 (WP N4-cells). The auxiliary rows under the `E2` relation: season 1's `lh_auxRow` (K-only,
 -- `WiringRel`) lifted to the coordinate-split relation `WiringRelX`, hence (through `wiringRelT_iff` and
--- `wiringRelE_iff`) to `TGoodE`; then NODE3's `PowRowsHold` from `TGoodE` and the layout's PoW blocks.
+-- `wiringRelE0_iff`, on the extended words `zX`) to `TGoodE`; then NODE3's `PowRowsHold` from `TGoodE` and the layout's PoW blocks.
 import Lvm6NodeSlots
 
 /-!
@@ -13,7 +13,7 @@ import Lvm6NodeSlots
 * **`auxRow_of_tgoodE`**: the same from `TGoodE` (with `Ti.Ok`, `NoE3`).
 * **`PowAuxIn lay`** (layout fact; the exporter's `specOf` puts `powBlk a.2 (base k) a.1` for every
   `a ∈ powAns` into `lay.aux`): every PoW answer has a block in the layout.
-* **`powRowsHold_of_tgoodE`**: `PowRowsHold Ti.lay (Ti.zOf …)` from `TGoodE` and `PowAuxIn Ti.lay`.
+* **`powRowsHold_of_tgoodE`**: `PowRowsHold Ti.lay (Ti.zX …)` from `TGoodE` and `PowAuxIn Ti.lay`.
 -/
 
 set_option autoImplicit false
@@ -96,30 +96,28 @@ end Lvm.Typed
 namespace Lvm6.Node.Dep
 
 open Lvm Lvm.Loop Lvm.Typed Lvm.Q2 LeanVM.Protocol
-open Lvm6.Ty (TInst6 TGoodE NoE3 wiringRelE_iff)
+open Lvm6.Ty (TInst6 TGoodE NoE3 wiringRelE0_iff)
 
 /-- **The auxiliary rows hold on a good pair** (`TGoodE` at `E2`, the instance check, no `E3` row). -/
-theorem auxRow_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L hτ pw p)
+theorem auxRow_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
+    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
     {k r j : ℕ} (hk : k < Ti.lay.aux.length) (hj : j < 2 ^ (Ti.lay.aux.getD k default).l)
     (hr : r < (Ti.lay.aux.getD k default).rows.length) :
-    ARowHolds Ti.lay (Ti.zOf L pw p.1 p.2) j ((Ti.lay.aux.getD k default).rows.getD r default) := by
-  have hone : Ti.zOf L pw p.1 p.2 Ti.lay.one = 1 := by
-    unfold TInst6.zOf
-    rw [hok.2]
-  have hT := (wiringRelE_iff hok.1 hE3).mp hg.1
+    ARowHolds Ti.lay (Ti.zX L pw p.1 p.2) j ((Ti.lay.aux.getD k default).rows.getD r default) := by
+  have hone := Ti.zX_one L pw p.1 p.2 hok
+  have hT := (wiringRelE0_iff hok.1 hE3).mp (Ti.wiringRelE0_zX L pw p hg)
   exact lhx_auxRow Ti.Q Ti.lay _ hok.1 hone ((wiringRelT_iff Ti.Q Ti.lay hok.1 _).mp hT) hk hj hr
 
 /-- Every row of an auxiliary block of the layout holds at iteration `0`. -/
-theorem blkRows_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L hτ pw p)
-    {b : ABlk} (hb : b ∈ Ti.lay.aux) : ∀ r ∈ b.rows, ARowHolds Ti.lay (Ti.zOf L pw p.1 p.2) 0 r := by
+theorem blkRows_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
+    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
+    {b : ABlk} (hb : b ∈ Ti.lay.aux) : ∀ r ∈ b.rows, ARowHolds Ti.lay (Ti.zX L pw p.1 p.2) 0 r := by
   intro r hr
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hr
   have hgk : Ti.lay.aux.getD k default = Ti.lay.aux[k] := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-  have h := auxRow_of_tgoodE Ti L hτ pw p hok hE3 hg (k := k) (r := i) (j := 0) hk (by positivity)
+  have h := auxRow_of_tgoodE Ti L pw p hok hE3 hg (k := k) (r := i) (j := 0) hk (by positivity)
     (by rw [hgk]; exact hi)
   rw [hgk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at h
   exact h
@@ -129,11 +127,11 @@ answer of `powAns`). A static fact of the deployed layout. -/
 def PowAuxIn (lay : Lay) : Prop := ∀ a ∈ powAns, ∃ bw, powBlk a.2 bw a.1 ∈ lay.aux
 
 /-- **`PowRowsHold` from the relation** and the layout's PoW blocks. -/
-theorem powRowsHold_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L hτ pw p)
-    (hpow : PowAuxIn Ti.lay) : PowRowsHold Ti.lay (Ti.zOf L pw p.1 p.2) := by
+theorem powRowsHold_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
+    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
+    (hpow : PowAuxIn Ti.lay) : PowRowsHold Ti.lay (Ti.zX L pw p.1 p.2) := by
   intro a ha
   obtain ⟨bw, hb⟩ := hpow a ha
-  exact ⟨bw, blkRows_of_tgoodE Ti L hτ pw p hok hE3 hg hb⟩
+  exact ⟨bw, blkRows_of_tgoodE Ti L pw p hok hE3 hg hb⟩
 
 end Lvm6.Node.Dep

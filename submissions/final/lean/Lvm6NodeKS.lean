@@ -52,8 +52,8 @@ theorem ksCellB_sound {n t : ℕ} (h : ksCellB Ti n t = true) :
     (memTi Ti L pw p).k n = FK.ofBF64 (comCell L p.1 p.2 false t) := by
   simp only [ksCellB, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨hc, hs⟩, hw⟩ := h
-  show (Ti.lay.cst? n).getD (Ti.zOf L pw p.1 p.2 (Ti.lay.wordK n)) = _
-  rw [hc, Option.getD_none]
+  show (Ti.lay.cst? n).getD (Ti.zX L pw p.1 p.2 (Ti.lay.wordK n)) = _
+  rw [hc, Option.getD_none, Ti.zX_eq_zOf L pw p.1 p.2 (by rw [hs]; simp)]
   unfold TInst6.zOf
   rw [hs, hw]
 

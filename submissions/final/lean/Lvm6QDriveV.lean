@@ -910,7 +910,8 @@ theorem climb_core {ht lv ce co pd sh0 o : ℕ} (hlv : lv ≤ ht)
     obtain ⟨IH1, IH2, IH3⟩ := climb_core hlv hcap n (l + 1) (aOf tr i) (off + 32) (i + 1) es (by omega) (by omega)
       (by omega) (by omega) (by simp) hF'
     have hq' : qOf tr i = if posOf tr pd sh0 ht % 2 ^ ht / 2 ^ l % 2 = 0 then
-        digestBytes d ++ π.extract off (off + 32) else π.extract off (off + 32) ++ digestBytes d := by
+        digestBytes (Multiproof.TruncatedMerkle.trimDigest d) ++ π.extract off (off + 32)
+        else π.extract off (off + 32) ++ digestBytes (Multiproof.TruncatedMerkle.trimDigest d) := by
       rw [hq, posOf_mod, hd]
       simp only [mkQ, nodeE, posOf_take tr hpd, aOf_take tr (show i - 1 < i by omega), Nat.shiftRight_eq_div_pow]
     refine ⟨fun K => ?_, ?_, fun _ => ?_⟩
