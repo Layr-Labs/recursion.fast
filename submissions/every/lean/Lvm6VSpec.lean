@@ -208,9 +208,4 @@ def scheme6V (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool
   rw := rwOf sh.sched
   rw_pos := rwOf_pos sh.sched
 
-/-- H3: the specified scheme runs every statement at its own widths (`rwX` is the default). -/
-theorem scheme6V_atS (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (x : List UInt8) :
-    (scheme6V sh vk dec).atS x = scheme6V sh vk dec :=
-  Scheme.atS_eq _ rfl x
-
 end Lvm6.V

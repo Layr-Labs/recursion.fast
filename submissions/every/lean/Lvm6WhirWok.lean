@@ -105,7 +105,7 @@ theorem den_fpolyE {κ ℓ : ℕ} (hκ : κ ≤ 64) (w : WtE.Wt 0) (hw : w.1 = �
   simp only [denE, LinearMap.coe_mk, AddHom.coe_mk, Fintype.sum_unique, bl_zero, List.nil_append,
     fpolyE, map_add, lowMsgF_msgPolyF hκ, lowMsgF_highF hκ, add_zero, mleL_bl, msgOf]
 
-theorem eSum_le_εI : eSum E2 2 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
+theorem eSum_le_εI : eSum E2 2 ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by
   unfold eSum
   rw [card_E2]
   have h2 : ((2 ^ 128 : ℕ) : ℝ≥0∞) = 2 ^ 128 := by norm_num
@@ -113,9 +113,9 @@ theorem eSum_le_εI : eSum E2 2 ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by
   have hx : (2 : ℝ≥0∞)⁻¹ * 2 = 1 := ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
   calc (2 : ℝ≥0∞)⁻¹ ^ 2 * 2 * 2⁻¹ ^ 128 = ((2 : ℝ≥0∞)⁻¹ * 2) * 2⁻¹ ^ 129 := by ring
     _ = (2 : ℝ≥0∞)⁻¹ ^ 129 := by rw [hx, one_mul]
-    _ = ((2 : ℝ≥0∞) ^ 2 * 2⁻¹ ^ 2) * 2⁻¹ ^ 129 := by rw [two_pow_mul_inv_pow, one_mul]
-    _ = 4 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by ring
-    _ ≤ 7 * (2 : ℝ≥0∞)⁻¹ ^ 131 := by gcongr; norm_num
+    _ = ((2 : ℝ≥0∞) ^ 4 * 2⁻¹ ^ 4) * 2⁻¹ ^ 129 := by rw [two_pow_mul_inv_pow, one_mul]
+    _ = 16 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by ring
+    _ ≤ 25 * (2 : ℝ≥0∞)⁻¹ ^ 133 := by gcongr; norm_num
 
 /-- **`FinOK.hchk`** at the final level: the terminal check rejects a violated claim. -/
 theorem hchk_E {κ ℓ gT : ℕ} {εmax : ℝ≥0∞} (hκ : κ ≤ 64) (hg : gT ≤ 64) (he : eSum E2 gT < 1)

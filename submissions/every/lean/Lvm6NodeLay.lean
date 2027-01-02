@@ -28,7 +28,8 @@ open Lvm Lvm.Loop Lvm.Typed Lvm.QSig Lvm6.Node.Dep Lvm6.LayData
 open Lvm6.Q (qsig6)
 
 /-- **The deployed layout's parameters**, decoded. -/
-def layP6 : Option LayP := LayP.ofHex Lvm6.Data.layHex
+def layP6 : Option LayP :=
+  LayP.ofHex Lvm6.Data.layHex
 
 /-- The decoded layout without its auxiliary blocks. -/
 def layR6 : Lay := match layP6 with

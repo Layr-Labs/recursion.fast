@@ -210,13 +210,13 @@ def levelGenW {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell 
     (g ℓ : ℕ) (lev : Level) (wdI lvN a : ℕ) (gate : Cell) :
     BM (List RndC × TailOutC × List (List C2)) :=
   roundsGen g ℓ a gate >>= fun rc ↦
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
+  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
   valsGW rc ((List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)) ps
     (openRows lev wdI (tailOpenAt nh ko kq lvN (a + 27 * ℓ) - 4) t) gate >>= fun r ↦
   pure (rc, ⟨(List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j),
-    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9) j),
-    ld2 (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
-    ansAt (a + 27 * ℓ + 2 * nh + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
+    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9) j),
+    ld2 (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
+    ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
 
 /-- **CC-4 with the shared `Ŵ` cells proved.** -/
 theorem levelHarW {n n' m' : ℕ} (L : Whir.TailIface E2 n n' m') (nw : ℕ) :

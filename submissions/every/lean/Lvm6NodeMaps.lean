@@ -1,7 +1,6 @@
 -- New for lvm6 (WP NODE3, STARTUP ST-2, coordinator's decision 1). The deployed word maps are region-affine by
 -- construction (`regW6`, MBT): `regW6_affine` on pairwise disjoint regions, the instance shape `MapsReg`, and CC's
 -- region claims (`RegAff com`) checked per region (`ccRegsRB`), the `KS` regions word by word (29 small regions).
-import Lvm6NodeMbT
 import Lvm6NodeYRegs
 import Lvm6NodeBits
 
@@ -22,11 +21,10 @@ namespace Lvm6.Node.Dep
 
 open Lvm.Typed
 open Lvm6.Ty (TInst6)
-open Lvm6.Node.Mb (MbPar regW6)
 
 /-- **`regW6` is affine on each region** of its source. -/
-theorem regW6_affine (P : MbPar) {lay : Lay} (hd : yDisjB lay.yregs = true) {r : YReg} (hr : r ∈ lay.yregs)
-    {s : YSrc} (hs : r.src = s) {i : ℕ} (hi : i < 2 ^ r.log) : regW6 P lay s (r.base + i) = P.tgt r + i := by
+theorem regW6_affine (tgt : YReg → ℕ) {lay : Lay} (hd : yDisjB lay.yregs = true) {r : YReg} (hr : r ∈ lay.yregs)
+    {s : YSrc} (hs : r.src = s) {i : ℕ} (hi : i < 2 ^ r.log) : regW6 tgt lay s (r.base + i) = tgt r + i := by
   have hp : (fun r' : YReg ↦ r'.src == s && decide (r'.base ≤ r.base + i ∧ r.base + i < r'.base + 2 ^ r'.log)) r
       = true := by simp [hs, hi]
   obtain ⟨r', hr'⟩ : ∃ r', lay.yregs.find? (fun r' : YReg ↦ r'.src == s &&
@@ -48,10 +46,10 @@ theorem regW6_affine (P : MbPar) {lay : Lay} (hd : yDisjB lay.yregs = true) {r :
   rw [hr', he]
   simp
 
-/-- **The instance's word maps are `regW6`'s** (MBT's `tiOfL`, by `rfl`). -/
+/-- **The instance's word maps are `regW6`'s** (`tiOfL`, by `rfl`). -/
 def MapsReg (Ti : TInst6) : Prop :=
-  Ti.comW = regW6 (mbPar6 Ti.lay) Ti.lay .com ∧ Ti.sflatW = regW6 (mbPar6 Ti.lay) Ti.lay .sflat ∧
-    Ti.sigmaW = regW6 (mbPar6 Ti.lay) Ti.lay .sigma
+  Ti.comW = regW6 (regTgt Ti.lay) Ti.lay .com ∧ Ti.sflatW = regW6 (regTgt Ti.lay) Ti.lay .sflat ∧
+    Ti.sigmaW = regW6 (regTgt Ti.lay) Ti.lay .sigma
 
 theorem regsOf_fst (lay : Lay) (s : YSrc) :
     (lay.yregs.filter fun r ↦ r.src == s) = (regsOf lay s).map Prod.fst := by
@@ -74,7 +72,6 @@ theorem ccRegsRB_sound {Ti : TInst6} (hM : MapsReg Ti) (h : ccRegsRB Ti = true) 
     simpa [regsOf] using hp
   rw [List.mem_filter] at hr
   rw [hM.1, regW6_affine _ hd hr.1 (by simpa using hr.2) hi]
-  rfl
 
 /-- **The node layout's facts with F2 and B1, region form** (`nodeLayB`, the `BITS` classes, `ccRegsRB`). -/
 def nodeLayB3 (Ti : TInst6) : Bool := nodeLayB Ti && bitsAuxInB Ti.lay && ccRegsRB Ti

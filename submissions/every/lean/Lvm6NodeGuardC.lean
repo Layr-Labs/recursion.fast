@@ -459,13 +459,13 @@ theorem grdB_sound {Ti : TInst6} {c : CellPar} (hlay : Ti.lay.okB Ti.Q = true) (
   obtain ⟨⟨⟨⟨hw, ht⟩, hn⟩, hs⟩, hg⟩ := h
   exact ⟨wfB_sound hw, twinsOkB_sound ht, noE3B_sound hn, streamCellsB_sound hlay hs, sigCellsB_sound hlay hg⟩
 
-/-- The deployed cells (`Lvm6NodeDeploy`): `2^18` stream cells from `sbC`; `σ'` then `σ_leaf` as stored (`597`
+/-- The deployed cells (`Lvm6NodeDeploy`): `2^16` stream cells from `sbC`; `σ'` then `σ_leaf` as stored (`597`
 each) from `sgC`; `bs`, `bg` are `TyBase6`'s (`StreamRegs6`'s witnesses). -/
-def cellPar6 (bs bg : ℕ) : CellPar := ⟨sbC, 2 ^ 18, bs, sgC, 2 * 597, bg⟩
+def cellPar6 (bs bg : ℕ) : CellPar := ⟨sbC, 2 ^ 16, bs, sgC, 2 * 597, bg⟩
 
 /-- **The cells at the deployed parameters**, spelled out (the forms of `hM`, the readers and `ExtEq6`). -/
 theorem cells6 {Ti : TInst6} {bs bg : ℕ} (h : GrdFacts Ti (cellPar6 bs bg)) :
-    (∀ j < 2 ^ 18, Ti.lay.cst? (sbC + j) = none ∧ Ti.lay.wordK (sbC + j) = bs + j) ∧
+    (∀ j < 2 ^ 16, Ti.lay.cst? (sbC + j) = none ∧ Ti.lay.wordK (sbC + j) = bs + j) ∧
       (∀ i < 2 * 597, Ti.lay.cst? (sgC + i) = none ∧ Ti.lay.wordK (sgC + i) = bg + i) :=
   ⟨fun j hj ↦ h.streamCells j hj, fun i hi ↦ h.sigCells i hi⟩
 
@@ -483,11 +483,11 @@ theorem sigLeaf_of_ok {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (f
   Lvm6.QD.sigLeafCopy6_spec (famQ6_parts h).2.2.2.1 hg
 
 /-- **The same from the typed relation** (the wiring bridge `segs_of_tgoodE` at the deployed program). -/
-theorem sigLeaf_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (hτ : ∀ t ∈ Ti.mbT, t.τ ≤ L.μ) (pw : ℕ → FK)
+theorem sigLeaf_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
     (p : Column L.nuMain × Column L.nuRec) (hQ : Ti.Q = progQ6 Ti.lay) (hwf : Ti.Q.wf = true)
     (htw : Ti.Q.twinsOk = true) (hE3 : NoE3 Ti.Q Ti.lay) (hok : Ti.Ok) (hrd : ReaddOk Ti.Q (memTi Ti L pw p))
-    (hg : TGoodE Ti L hτ pw p) (hfl : (memTi Ti L pw p).k (pbC + 1) = 1) :
+    (hg : TGoodE Ti L pw p) (hfl : (memTi Ti L pw p).k (pbC + 1) = 1) :
     sigAtP (memTi Ti L pw p).k sigIl.sg = sigAt' (memTi Ti L pw p).k (sgC + 597) :=
-  sigLeaf_of_ok (segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L hτ pw p hQ hwf htw hE3 hok hrd hg) hfl
+  sigLeaf_of_ok (segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L pw p hQ hwf htw hE3 hok hrd hg) hfl
 
 end Lvm6.Node.Dep
