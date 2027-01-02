@@ -1,101 +1,130 @@
--- New for H6 (shape B, helper L3): shape B's region claims in factored form (as P17's `regClaimFF`, `Lvm6VPhiReg`):
--- copy `t`'s word map `y ↦ vB t (pW s y)` is a shift on every region (start-up check `regAffB`) and defined there
--- (`someB`), so each copy's region weight is `eq(r_hi)·eq(X_hi)·wPre` (about `3l` products) instead of a sum over
--- `2^l` words.
-import Lvm6VTwBMA
-import Lvm6VPhiReg
-
-/-!
-# Factored region claims at shape B
-
-* `wB Ti s t`, `someB Ti s t`, `regChkB Ti` (the start-up checks of the three sources at both copies).
-* `regClaimBFF`, **`regClaimBFF_eq`** (`= regClaimBF` under the checks), `claimsBFF`, **`claimsBFF_eq`**.
-* **`VSBfast := VSBc (guard6 && PhBTab.capInB && regChkB base6.Ti) iBdep base6.P.eval8 tyFfast`**, **`VSBfast_eq : VSBfast =
-  VSBspec (guard6 && PhBTab.capInB && regChkB base6.Ti) iBdep tyCdep`**.
--/
-
+import CombinedFollow
+import Lvm6KMultiTwB
+import PackedBundle0266
+import Lvm6Inner4Rel
+import PackedBundle0220Part1
+section BroadLvm6VTwBInst
 set_option autoImplicit false
-
 namespace Lvm6.V
-
+open RecursionFast LeanVM.Parameters Lvm Lvm.E2V
+open Lvm6.Inner4Ary.Asm (tiPure4 tiLeaf4Copy1 tiPure4Of tiLeaf4Of tiLeaf4At layLeaf4 layPure4
+  guardInner4All guardInner4All_ok tiPure4Of_ok tiLeaf4Of_ok regBase6
+  StaticOkLeaf4At StaticOkPure4At)
+private theorem tiPure4_eq_of : tiPure4 = tiPure4Of layLeaf4 layPure4 := rfl
+private theorem tiLeaf4Copy1_lay : tiLeaf4Copy1.lay = (tiLeaf4Of layLeaf4).lay := rfl
+private theorem tiLeaf4Copy1_Q : tiLeaf4Copy1.Q = (tiLeaf4Of layLeaf4).Q := rfl
+private theorem pubBase_eq_of_lay {a b : Lvm6.Ty.TInst6} (h : a.lay = b.lay) :
+    Lvm6.QD.pubBase a = Lvm6.QD.pubBase b := by
+  unfold Lvm6.QD.pubBase; rw [h]
+private theorem src?_eq_of_lay {a b : Lvm6.Ty.TInst6} (h : a.lay = b.lay) (y : ℕ) :
+    a.src? y = b.src? y := by
+  unfold Lvm6.Ty.TInst6.src?; rw [h]
+structure InstOkB (i : ProgB.InstB) (ev0 ev1 : List FE2 → FE2) : Prop where
+  ok0 : i.Ti0.Ok
+  lay0 : PubLayOk i.Ti0
+  kc0 : ksConstChkB i.Ti0 = true
+  phi0 : PhiOk ev0 i.Ti0.Q i.Ti0.lay
+  ok1 : i.Ti1.Ok
+  lay1 : PubLayOk i.Ti1
+  kc1 : ksConstChkB i.Ti1 = true
+  phi1 : PhiOk ev1 i.Ti1.Q i.Ti1.lay
+def iBdep (x : Hdr) : ProgB.InstB :=
+  ⟨tiPure4, tiLeaf4Copy1, PhB.pwAOf tiPure4 x, PhB.pwBOf tiLeaf4Copy1 x, x.accIn⟩
+def regBoundsChkB (copy : ℕ) (Ti : Lvm6.Ty.TInst6) : Bool :=
+  decide (Ti.lay.yregs.filter (fun r ↦ r.src == .com) = [⟨0, 19, .com⟩]) &&
+  (List.range (2 ^ 19)).all (fun y ↦ Ti.comW y == (if copy = 0 then 1 else 2) * 2 ^ 19 + y) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .sflat || (List.range (2 ^ reg.log)).all fun i ↦
+      !(reg.base + i - regBase6 Ti.lay .sflat < 2 ^ 15) ||
+        decide (75 * 2 ^ 12 ≤ Ti.sflatW (reg.base + i) ∧
+          ¬ (1 * 2 ^ 19 ≤ Ti.sflatW (reg.base + i) ∧ Ti.sflatW (reg.base + i) < 3 * 2 ^ 19) ∧
+          ¬ (96 * 2 ^ 12 ≤ Ti.sflatW (reg.base + i) ∧ Ti.sflatW (reg.base + i) < 121 * 2 ^ 12))) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .sigma || (List.range (2 ^ reg.log)).all fun i ↦
+      decide (75 * 2 ^ 12 ≤ Ti.sigmaW (reg.base + i) ∧
+        ¬ (1 * 2 ^ 19 ≤ Ti.sigmaW (reg.base + i) ∧ Ti.sigmaW (reg.base + i) < 3 * 2 ^ 19) ∧
+        ¬ (96 * 2 ^ 12 ≤ Ti.sigmaW (reg.base + i) ∧ Ti.sigmaW (reg.base + i) < 121 * 2 ^ 12))) &&
+  Ti.lay.yregs.all (fun reg ↦
+    reg.src != .ks || (List.range (2 ^ reg.log)).all fun i ↦
+      decide (75 * 2 ^ 12 ≤ Ti.ksW (reg.base + i) ∧
+        ¬ (1 * 2 ^ 19 ≤ Ti.ksW (reg.base + i) ∧ Ti.ksW (reg.base + i) < 3 * 2 ^ 19)))
+theorem instOkB_dep_fast (hG : guardInner4All = true)
+    (hkc0 : ksConstChkB tiPure4 = true) (hkc1 : ksConstChkB tiLeaf4Copy1 = true) (x : Hdr) :
+    InstOkB (iBdep x) phiFastPure4 phiFastLeaf4 := by
+  have hSL := (guardInner4All_ok hG).1
+  have hSP := (guardInner4All_ok hG).2.1
+  have hOk0 : tiPure4.Ok := by rw [tiPure4_eq_of]; exact tiPure4Of_ok hSP
+  have hLay0 : PubLayOk tiPure4 := by
+    rw [tiPure4_eq_of]
+    exact ⟨⟨regBase6 layPure4 .sflat, hSP.sflatReg⟩, ⟨regBase6 layPure4 .sigma, hSP.sigmaReg⟩, hSP.pubReg, hSP.noQlt⟩
+  have hPhi0 : PhiOk phiFastPure4 tiPure4.Q tiPure4.lay := by
+    rw [tiPure4_eq_of, phiFastPure4_eq]
+    exact phiChk_ok hSP.lay hSP.phi
+  have hOk1 : tiLeaf4Copy1.Ok := by
+    refine ⟨?_, ?_⟩
+    · rw [tiLeaf4Copy1_lay, tiLeaf4Copy1_Q]; exact hSL.lay
+    · rw [src?_eq_of_lay tiLeaf4Copy1_lay, tiLeaf4Copy1_lay]; exact hSL.one
+  have hLay1 : PubLayOk tiLeaf4Copy1 :=
+    ⟨⟨regBase6 layLeaf4 .sflat, by rw [tiLeaf4Copy1_lay]; exact hSL.sflatReg⟩,
+     ⟨regBase6 layLeaf4 .sigma, by rw [tiLeaf4Copy1_lay]; exact hSL.sigmaReg⟩,
+     by rw [pubBase_eq_of_lay tiLeaf4Copy1_lay, tiLeaf4Copy1_lay]; exact hSL.pubReg,
+     by rw [tiLeaf4Copy1_lay]; exact hSL.noQlt⟩
+  have hPhi1 : PhiOk phiFastLeaf4 tiLeaf4Copy1.Q tiLeaf4Copy1.lay := by
+    rw [tiLeaf4Copy1_Q, tiLeaf4Copy1_lay, phiFastLeaf4_eq]
+    exact phiChk_ok hSL.lay hSL.phi
+  exact ⟨hOk0, hLay0, hkc0, hPhi0, hOk1, hLay1, hkc1, hPhi1⟩
+end Lvm6.V
+end BroadLvm6VTwBInst
+section BroadLvm6VTwBReg
+set_option autoImplicit false
+namespace Lvm6.V
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.Ty (TInst6 regSumW)
+open Lvm6.Tower32 (liftTowerF)
+open Lvm6.Inner4Ary.Asm (tiPure4 tiLeaf4Copy1)
 open Finset
-
-/-- Copy `t`'s B-stack word of region word `y` of source `s` (`0` off the view). -/
-def wB (Ti : TInst6) (s : YSrc) (t y : ℕ) : ℕ := (NodeB.vB t (PhB.pW Ti s y)).getD 0
-
-/-- **Start-up check**: copy `t`'s word map is defined on every region word of source `s`. -/
-def someB (Ti : TInst6) (s : YSrc) (t : ℕ) : Bool :=
-  Ti.lay.yregs.all fun reg => reg.src != s ||
-    (List.range (2 ^ reg.log)).all fun i => (NodeB.vB t (PhB.pW Ti s (reg.base + i))).isSome
-
-/-- **The start-up checks** of shape B's region claims (three sources, two copies). -/
-def regChkB (Ti : TInst6) : Bool :=
-  [YSrc.sigma, YSrc.com, YSrc.ks].all fun s => [0, 1].all fun t => someB Ti s t && regAffB Ti s (wB Ti s t)
-
-/-- **A shape-B region claim, factored.** -/
-def regClaimBFF (Ti : TInst6) (s : YSrc) (ry2 : List FE2) (v : FE2) : FClaim :=
-  ⟨fun X => ∑ t ∈ range 2, eqAtF [ry2.getD yVars 0] t * regSumF Ti s (wB Ti s t) (ry2.take yVars) X, v⟩
-
-theorem regSum_someB (Ti : TInst6) (s : YSrc) (t : ℕ) (h : someB Ti s t = true) (r X : List FE2) :
-    regSumW Ti (· == s) (fun y => eqAtF r y * eqAtF X (wB Ti s t y)) =
-      regSumW Ti (· == s) (fun y => eqAtF r y * (NodeB.vB t (PhB.pW Ti s y)).elim 0 fun i => eqAtF X i) := by
-  unfold regSumW
-  simp only [someB, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, List.mem_range] at h
-  refine congrArg List.sum (List.map_congr_left fun reg hreg => ?_)
-  split
-  · rename_i hs
-    have hs' : reg.src = s := by simpa using hs
-    rcases h reg hreg with h1 | h1
-    · exact absurd hs' h1
-    · refine congrArg List.sum (List.map_congr_left fun i hi => ?_)
-      have hsome := h1 i (List.mem_range.mp hi)
-      unfold wB
-      cases hv : NodeB.vB t (PhB.pW Ti s (reg.base + i)) with
-      | none => rw [hv] at hsome; cases hsome
-      | some j => simp only [hv, Option.getD_some, Option.elim]
-  · rfl
-
-theorem regClaimBFF_eq (Ti : TInst6) (s : YSrc) (h : ∀ t ∈ [0, 1], someB Ti s t && regAffB Ti s (wB Ti s t))
-    (ry2 : List FE2) (v : FE2) : regClaimBFF Ti s ry2 v = regClaimBF Ti s ry2 v := by
-  unfold regClaimBFF regClaimBF
-  congr 1
-  funext X
-  refine Finset.sum_congr rfl fun t ht => ?_
-  have ht' : t ∈ [0, 1] := by
-    have := Finset.mem_range.mp ht
-    interval_cases t <;> simp
-  have h' := h t ht'
-  simp only [Bool.and_eq_true] at h'
-  rw [regSumF_eq Ti s _ h'.2, regSum_someB Ti s t h'.1]
-
-/-- Shape B's typed claims with the factored region claims. -/
-def claimsBFF (Ti : TInst6) (o : OutBF) : List FClaim :=
-  [recClaimBF 0 o.r.1 (o.r.2.getD 0 0), recClaimBF 1 o.r.1 (o.r.2.getD 1 0),
-    regClaimBFF Ti .sigma o.ry2 (o.rv.getD 2 0), regClaimBFF Ti .com o.ry2 (o.rv.getD 0 0),
-    regClaimBFF Ti .ks o.ry2 (o.rv.getD 3 0)] ++ o.cl
-
-theorem claimsBFF_eq (Ti : TInst6) (h : regChkB Ti = true) (o : OutBF) : claimsBFF Ti o = claimsBF Ti o := by
-  simp only [regChkB, List.all_eq_true, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
-    forall_eq] at h
-  obtain ⟨hs, hc, hk⟩ := h
-  have e : ∀ s : YSrc, (∀ t ∈ [0, 1], (someB Ti s t && regAffB Ti s (wB Ti s t)) = true) →
-      ∀ ry2 v, regClaimBFF Ti s ry2 v = regClaimBF Ti s ry2 v := fun s hs ry2 v => regClaimBFF_eq Ti s hs ry2 v
-  simp only [claimsBFF, claimsBF,
-    e .sigma (by simpa using hs), e .com (by simpa using hc), e .ks (by simpa using hk)]
-
-/-- The fast typed claims at the deployed base. -/
-def tyFfast (_x : Hdr) (o : OutBF) : List FClaim := claimsBFF base6.Ti o
-
-/-- **The deployed computable shape-B runner with factored region claims.** -/
-def VSBfast : Lvm.T.SProg := VSBc (guard6 && PhBTab.capInB && regChkB base6.Ti) iBdep base6.P.eval8 tyFfast
-
-/-- **`VSBfast` is the specified runner** at the flag `guard6 && regChkB base6.Ti`. -/
-theorem VSBfast_eq : VSBfast = VSBspec (guard6 && PhBTab.capInB && regChkB base6.Ti) iBdep tyCdep :=
-  VSBc_eq _ _ _ _ _ fun h => by
-    simp only [Bool.and_eq_true] at h
-    exact ⟨maokB iBdep, instOkB_dep h.1.1, fun x o => by rw [tyFfast, claimsBFF_eq _ h.2]; exact tyFdep_dec x o⟩
-
+def wB (Ti : TInst6) (s : YSrc) (y : ℕ) : ℕ := ((PhB.pW Ti s y).bind NodeB.jointV).getD 0
+def piecesW (m : ℕ) (reg : YReg) : List YReg :=
+  if reg.log ≤ m then [reg] else (List.range (2 ^ (reg.log - m))).map fun k => ⟨reg.base + 2 ^ m * k, m, reg.src⟩
+def pagesContigB (t p0 len : ℕ) : Bool :=
+  match NodeB.comPage t p0 with
+  | none => (List.range len).all fun k => (NodeB.comPage t (p0 + k)).isNone
+  | some d0 => decide (d0 % len = 0) &&
+      (List.range len).all fun k => NodeB.comPage t (p0 + k) == some (d0 + k)
+def splitComB (t : ℕ) : ℕ → YReg → List YReg
+  | 0, reg => [reg]
+  | fuel + 1, reg =>
+    if reg.log ≤ 6 ∨ reg.base % 64 ≠ 0 then [reg]
+    else if pagesContigB t (reg.base / 64) (2 ^ (reg.log - 6)) then [reg]
+    else
+      splitComB t fuel ⟨reg.base, reg.log - 1, reg.src⟩ ++
+        splitComB t fuel ⟨reg.base + 2 ^ (reg.log - 1), reg.log - 1, reg.src⟩
+def pieceOkB (Ti : TInst6) (s : YSrc) (p : YReg) : Bool :=
+  match (PhB.pW Ti s p.base).bind NodeB.jointV with
+  | none => (List.range (2 ^ p.log)).all fun i => ((PhB.pW Ti s (p.base + i)).bind NodeB.jointV).isNone
+  | some w0 => (List.range (2 ^ p.log)).all fun i => (PhB.pW Ti s (p.base + i)).bind NodeB.jointV == some (w0 + i)
+def splitAlignB (Ti : TInst6) (s : YSrc) (minLog : ℕ) : ℕ → YReg → List YReg
+  | 0, reg => [reg]
+  | fuel + 1, reg =>
+    let aligned : Bool :=
+      match (PhB.pW Ti s reg.base).bind NodeB.jointV with
+      | none => true
+      | some w0 => decide (w0 % 2 ^ reg.log = 0)
+    if reg.log ≤ minLog ∨ (aligned && pieceOkB Ti s reg) then [reg]
+    else
+      splitAlignB Ti s minLog fuel ⟨reg.base, reg.log - 1, reg.src⟩ ++
+      splitAlignB Ti s minLog fuel ⟨reg.base + 2 ^ (reg.log - 1), reg.log - 1, reg.src⟩
+def regSplitB (Ti : TInst6) (s : YSrc) (t : ℕ) (reg : YReg) : List YReg :=
+  match s with
+  | .com   => splitComB t 15 reg
+  | .sflat => splitAlignB Ti .sflat 0 16 reg
+  | .sigma => piecesW 10 reg
+  | .ks    => splitAlignB Ti .ks 0 12 reg
+  | _      => piecesW 16 reg
+def regPiecesB (Ti : TInst6) (s : YSrc) (t : ℕ) : Bool :=
+  Ti.lay.yregs.all fun reg => reg.src != s || (regSplitB Ti s t reg).all (pieceOkB Ti s)
+def regChkB (Ti0 Ti1 : TInst6) : Bool :=
+  [YSrc.sigma, YSrc.com, YSrc.sflat, YSrc.ks].all fun s => regPiecesB Ti0 s 0 && regPiecesB Ti1 s 1
 end Lvm6.V
+end BroadLvm6VTwBReg

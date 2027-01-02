@@ -1,369 +1,454 @@
--- New for lvm6 (WP-V1, part 1): the executable `V_S` front (`Lvm6VDrive`) is the specified compiled
--- verifier (`Lvm6VSpec`, season 1's `Scheme.V`): equality of the two query programs, for every decision
--- whose executable form agrees with its specification on the transcript.
-import Lvm6VDrive
+import LvmWhirWeights
 import LvmVEqCodec
-import LvmReplayBase
+import LvmXLayout
 import RecursionFast.Library.Oracle
-
-/-!
-# `VS6` is the compiled scheme's verifier
-
-**`VS6_eq`**: for every decision `dec` on (header bytes, transcript) and every executable `F` with
-`F π acc = dec (HDR of π) (acc read off π)` (`NV.val`: a read is `eOfBytes` of its bytes, an
-answer is `chalOf` of it, a leaf offset is the row `padRowOf kOfBytes` of its bytes),
-`VS6 sh F vk c π = (scheme6V sh vk dec).V c π` as query programs. So the two agree under every oracle,
-every log (`runLog`) and every trace (`runSeq`, `VS6_runSeq`): the compiled `V` is the specified one.
-
-The proof is a simulation (`Sim nf f`: from every driver state, the driver step `nf` and the compiled run
-of the specification step `f` are the same program, given the same of their continuations), shown for
-each of the seven primitives (`sim_rd`, `sim_draw`, `sim_cap`, `sim_open`, …) and closed under `seq`;
-the schedule's expansion is shared (`Prims.walk`), so `sim_walk` is an induction.
-
-* `sim_rd`: the `w` bytes `π[off, off + w)` are `body.take w` (`w` the scheme's width of the read, `WOk`) and the
-  absorbed bytes `buf ++ …`.
-* `sim_draw`: the query `st ‖ buf` is `toQ (st.toList ++ buf)`; `answerBits a = eToNat (chalOf a)`
-  (`Lvm.VEq.answerBits_eq`), so the proof of work and the positions agree.
-* `sim_cap`: the cap bytes and the cap record (`Scheme.capI`) of the body at the cap's offset.
-* `sim_open`: `climbN` is `Scheme.climb` (`climb_eq`), `openN` is `Scheme.openAll` (`openAll_eq`), and
-  `capHit` is the cap lookup `ci.cap[idx]? = some top` (`capHit_iff`).
--/
-
+import PackedBundle0102
+import LvmE2QFieldCorrect
+import Lvm6LeafBlock
+import PackedBundle0149
+section
 set_option autoImplicit false
-
 namespace Lvm6.V
-
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
-
-/-! ## The transcript read off `π` -/
-
-/-- **A driver entry as a value of the specification's transcript.** -/
 def NV.val (π : ByteArray) : NV → Val
   | .rd o w => .e (eOfBytes (((bl π).drop o).take w))
   | .draw a => .c (chalOf a)
   | .cap ht w => .cap ht w
   | .rows i ps wd oc lb os => .rows i ps (os.map fun o => padRowOf kOfBytes wd oc (((bl π).drop o).take lb))
-
 section Sim
-
 variable (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (π : ByteArray)
-
-/-- The cap records of the driver's caps. -/
-def capsV (cs : List (Nat × Nat × Nat)) : List CapI :=
-  cs.map fun c => (scheme6V sh vk dec).capI c.2.1 c.2.2 ((bl π).drop c.1)
-
-/-- The compiled run of `p` from the driver state `ns` (the read index is the driver's count). -/
-def specAt (ns : NS) (p : VerifierProgram Bool) : OProg Bool :=
-  (scheme6V sh vk dec).runW ns.nr p ns.st (bl ns.buf) (capsV sh vk dec π ns.caps) ((bl π).drop ns.off)
-
-/-- The scheme's next reads from `ns` have the widths `w`. -/
-def WOk (w : List Nat) (ns : NS) : Prop :=
-  ∀ j (hj : j < w.length), (scheme6V sh vk dec).rw (ns.nr + j) = w[j]
-
-/-- Two continuations agree on the states whose next reads have the widths `w`. -/
-def Hk (w : List Nat) (kN : NS → OProg Bool) (ks : Kt) : Prop :=
-  ∀ ns, WOk sh vk dec w ns → kN ns = specAt sh vk dec π ns (ks ns.ps (ns.acc.map (NV.val π)))
-
-/-- **Simulation**: a step whose reads have the widths `wf`; the driver step and the specification step
-agree whenever their continuations do. -/
-def Sim (wf : List Nat) (nf : NStep) (f : St) : Prop :=
-  ∀ w kN ks, Hk sh vk dec π w kN ks → ∀ ns, WOk sh vk dec (wf ++ w) ns →
-    nf ns kN = specAt sh vk dec π ns (f ns.ps (ns.acc.map (NV.val π)) ks)
-
-theorem Sim.congr {wf wf' : List Nat} {nf : NStep} {f : St} (h : wf = wf') (hs : Sim sh vk dec π wf nf f) :
-    Sim sh vk dec π wf' nf f := h ▸ hs
-
-theorem WOk.same {w : List Nat} {ns ns' : NS} (h : WOk sh vk dec w ns) (hn : ns'.nr = ns.nr) :
-    WOk sh vk dec w ns' := fun j hj => by rw [hn]; exact h j hj
-
-theorem WOk.drop {a w : List Nat} {ns ns' : NS} (h : WOk sh vk dec (a ++ w) ns) (hn : ns'.nr = ns.nr + a.length) :
-    WOk sh vk dec w ns' := fun j hj => by
-  have := h (a.length + j) (by simp; omega)
-  rw [hn, Nat.add_assoc, this, List.getElem_append_right (by omega)]
-  simp
-
-theorem sim_skip : Sim sh vk dec π [] (PN π sh.levs).skip PS.skip := fun _ _ _ hH ns hw => hH ns hw
-
-theorem sim_seq {wf wg : List Nat} {nf ng : NStep} {f g : St} (hf : Sim sh vk dec π wf nf f)
-    (hg : Sim sh vk dec π wg ng g) : Sim sh vk dec π (wf ++ wg) ((PN π sh.levs).seq nf ng) (PS.seq f g) :=
-  fun w kN ks hH ns hw =>
-    hf (wg ++ w) (fun ns' => ng ns' kN) (fun ps acc => g ps acc ks) (fun ns' hw' => hg w kN ks hH ns' hw') ns
-      (by rwa [List.append_assoc] at hw)
-
-theorem sim_reset : Sim sh vk dec π [] (PN π sh.levs).reset PS.reset := fun _ _ _ hH ns hw => hH _ hw
-
-/-! ## Bytes -/
-
-theorem bl_toQ (l : List UInt8) : bl (toQ l) = l := rfl
-
-theorem length_drop_bl (o : Nat) : ((bl π).drop o).length = π.size - o := by
-  rw [List.length_drop, ← size_bl]
-
-theorem bl_extract' {o w : Nat} : bl (π.extract o (o + w)) = ((bl π).drop o).take w := by
-  rw [bl_extract, Nat.add_sub_cancel_left]
-
-theorem extract_toQ (o w : Nat) : π.extract o (o + w) = toQ (((bl π).drop o).take w) :=
-  ba_ext (by rw [bl_extract', bl_toQ])
-
-/-! ## Reads -/
-
-theorem sim_rd (w : Nat) : Sim sh vk dec π [w] ((PN π sh.levs).rd w) (PS.rd w) := by
-  intro wr kN ks hH ns hw
-  simp only [PN, PS, specAt, Scheme.runW]
-  have hrw : (scheme6V sh vk dec).rw ns.nr = w := by simpa using hw 0 (by simp)
-  rw [hrw, length_drop_bl]
-  by_cases h : π.size - ns.off < w
-  · rw [if_pos h, if_pos h]
-  · rw [if_neg h, if_neg h, hH]
-    · simp only [specAt, bl_append, bl_extract', List.drop_drop, List.map_cons, NV.val] <;> rfl
-    · exact WOk.drop sh vk dec (a := [w]) hw rfl
-
-/-! ## Draws -/
-
-theorem sim_draw (chk : Nat → Bool) (upd : List Nat → Nat → List Nat) :
-    Sim sh vk dec π [] ((PN π sh.levs).draw chk upd) (PS.draw chk upd) := by
-  intro wr kN ks hH ns hw
-  simp only [PN, PS, specAt, Scheme.runW]
-  rw [size_bl]
-  by_cases h : 32 + (bl ns.buf).length ≤ queryCap
-  · rw [if_pos h, if_pos h]
-    have hq : Lvm.digestBytes ns.st ++ ns.buf = toQ (ns.st.toList ++ bl ns.buf) :=
-      ba_ext (by rw [bl_append, bl_digestBytes, bl_toQ])
-    rw [hq]
-    congr 1
-    funext a
-    have hN : LeanVM.Protocol.Verifier.eToNat ((scheme6V sh vk dec).chal a) = Lvm.answerBits a :=
-      (Lvm.VEq.answerBits_eq a).symm
-    rw [hN]
-    by_cases hc : chk (Lvm.answerBits a) = true
-    · simp only [hc, if_true]
-      rw [hH] <;> first | rfl | exact WOk.same sh vk dec hw rfl
-    · simp only [hc]
-      rfl
-  · rw [if_neg h, if_neg h]
-
-/-! ## Caps -/
-
-theorem sim_cap (ht w : Nat) : Sim sh vk dec π [] ((PN π sh.levs).cap ht w) (PS.cap ht w) := by
-  intro wr kN ks hH ns hw
-  simp only [PN, PS, specAt, Scheme.runW]
-  have hcb : (scheme6V sh vk dec).capBytes ht w = 32 * 2 ^ capOfL sh.levs ht w := rfl
-  rw [hcb, length_drop_bl]
-  have hp := Nat.two_pow_pos (capOfL sh.levs ht w)
-  by_cases h : π.size < ns.off + 32 * 2 ^ capOfL sh.levs ht w
-  · rw [if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg (by omega), hH]
-    · simp only [specAt, bl_append, bl_extract', List.drop_drop, capsV, List.map_append, List.map_cons,
-        List.map_nil, NV.val]
-    · exact WOk.same sh vk dec hw rfl
-
-/-! ## Openings -/
-
-/-- The cap entry above a position. -/
-theorem capHit_iff (co ht w p : Nat) (top : Digest) :
-    ((scheme6V sh vk dec).capI ht w ((bl π).drop co)).cap[p % 2 ^ ht / 2 ^ (ht - capOfL sh.levs ht w)]? =
-      some top ↔ capHit π co ht (capOfL sh.levs ht w) p top = true := by
-  simp only [capHit, Bool.and_eq_true, decide_eq_true_eq]
-  have hcap : ((scheme6V sh vk dec).capI ht w ((bl π).drop co)).cap =
-      digestsOf (((bl π).drop co).take (32 * 2 ^ capOfL sh.levs ht w)) (2 ^ capOfL sh.levs ht w) := rfl
-  rw [hcap, digestsOf]
-  generalize capOfL sh.levs ht w = lv
-  generalize p % 2 ^ ht / 2 ^ (ht - lv) = idx
-  by_cases hi : idx < 2 ^ lv
-  · have hd : dg ((((bl π).drop co).take (32 * 2 ^ lv)).drop (32 * idx)) = Lvm.digestAt π (co + 32 * idx) := by
-      apply Vector.ext
-      intro i hi32
-      simp only [dg, Lvm.digestAt, Vector.getElem_ofFn]
-      rw [get!_bl, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop, List.getElem?_take,
-        if_pos (by omega), List.getElem?_drop, Nat.add_assoc]
-    rw [List.getElem?_map, List.getElem?_range hi, Option.map_some, Option.some.injEq, hd]
-    exact ⟨fun h => ⟨hi, h⟩, fun h => h.2⟩
-  · rw [List.getElem?_eq_none (by simp only [List.length_map, List.length_range]; omega)]
-    exact ⟨fun h => absurd h (by simp), fun h => absurd h.1 hi⟩
-
-theorem climb_eq : ∀ (m : Nat) (d : Digest) (q off : Nat) (g : Option (Digest × Bytes) → OProg Bool),
-    g none = .ret false →
-    (Scheme.climb m d q ((bl π).drop off)).bind g =
-      climbN π m d q off fun top off' => g (some (top, (bl π).drop off')) := by
-  intro m
-  induction m with
-  | zero => intro d q off g _; rfl
-  | succ m ih =>
-    intro d q off g hg
-    simp only [Scheme.climb, climbN]
-    rw [length_drop_bl]
-    by_cases h : π.size < off + 32
-    · rw [if_pos (by omega), if_pos h]
-      exact hg
-    · rw [if_neg (by omega), if_neg h]
-      have hq : toQ (if q % 2 = 0 then d.toList ++ ((bl π).drop off).take 32
-          else ((bl π).drop off).take 32 ++ d.toList) =
-          (if q % 2 = 0 then Lvm.digestBytes d ++ π.extract off (off + 32)
-            else π.extract off (off + 32) ++ Lvm.digestBytes d) := by
-        apply ba_ext
-        split <;> simp only [bl_toQ, bl_append, bl_digestBytes, bl_extract']
-      simp only [OProg.bind]
-      rw [hq]
-      refine congrArg (OProg.query _) (funext fun d' => ?_)
-      rw [List.drop_drop]
-      exact ih d' (q / 2) (off + 32) g hg
-
-theorem openAll_eq (co ht w : Nat) :
-    ∀ (ps : List Nat) (off : Nat) (g : Option (List (List K) × Bytes) → OProg Bool) (kN : Nat → List Nat → OProg Bool),
-    g none = .ret false →
-    (∀ off' os, kN off' os = g (some (os.map fun o => padRowOf kOfBytes w (occL sh.levs ht w)
-        (((bl π).drop o).take (8 * min (occL sh.levs ht w) w)), (bl π).drop off'))) →
-    ((scheme6V sh vk dec).openAll ((scheme6V sh vk dec).capI ht w ((bl π).drop co)) ps ((bl π).drop off)).bind g =
-      openN π co ht (capOfL sh.levs ht w) (8 * min (occL sh.levs ht w) w) ps off kN := by
-  intro ps
-  induction ps with
-  | nil =>
-    intro off g kN _ hk
-    show _ = kN off []
-    rw [hk]
-    rfl
-  | cons p ps ih =>
-    intro off g kN hg hk
-    simp only [Scheme.openAll, openN]
-    rw [OProg.bind_assoc]
-    simp only [Scheme.openOne]
-    have hlb : (scheme6V sh vk dec).lb ((scheme6V sh vk dec).capI ht w ((bl π).drop co)) =
-        8 * min (occL sh.levs ht w) w := rfl
-    rw [hlb, length_drop_bl]
-    by_cases h : π.size - off < 8 * min (occL sh.levs ht w) w
-    · rw [if_pos h, if_pos h]
-      exact hg
-    · rw [if_neg h, if_neg h, ← extract_toQ]
-      simp only [OProg.bind]
-      refine congrArg (OProg.query _) (funext fun d₀ => ?_)
-      rw [OProg.bind_assoc, List.drop_drop]
-      have hci : ((scheme6V sh vk dec).capI ht w ((bl π).drop co)).ht = ht := rfl
-      have hcl : ((scheme6V sh vk dec).capI ht w ((bl π).drop co)).lv = capOfL sh.levs ht w := rfl
-      rw [hci, hcl]
-      refine (climb_eq π _ d₀ _ _ _ hg).trans ?_
-      refine congrArg (climbN π (ht - capOfL sh.levs ht w) d₀ (p % 2 ^ ht) (off + 8 * min (occL sh.levs ht w) w))
-        (funext fun top => funext fun off' => ?_)
-      simp only [OProg.bind]
-      by_cases hc : capHit π co ht (capOfL sh.levs ht w) p top = true
-      · rw [if_pos ((capHit_iff sh vk dec π co ht w p top).mpr hc), if_pos hc]
-        simp only
-        rw [OProg.bind_assoc]
-        refine ih off' _ _ hg ?_
-        intro off'' os
-        rw [hk]
-        rfl
-      · rw [if_neg (fun h' => hc ((capHit_iff sh vk dec π co ht w p top).mp h')), if_neg hc]
-        exact hg
-
-theorem sim_open (i : Nat) : Sim sh vk dec π [] ((PN π sh.levs).opn i) (PS.opn i) := by
-  intro wr kN ks hH ns hw
-  simp only [PN, PS, specAt, Scheme.runW, capsV, List.getElem?_map]
-  rcases hc : ns.caps[i]? with _ | ⟨co, ht, w⟩
-  · rfl
-  · simp only [Option.map_some]
-    refine (openAll_eq sh vk dec π co ht w ns.ps ns.off _ _ rfl ?_).symm
-    intro off' os
-    rw [hH] <;> first | rfl | exact WOk.same sh vk dec hw rfl
-
-/-! ## The schedule -/
-
-theorem sim_rep {wf : List Nat} {nf : NStep} {f : St} (hf : Sim sh vk dec π wf nf f) :
-    ∀ m, Sim sh vk dec π (List.replicate m wf).flatten ((PN π sh.levs).rep nf m) (PS.rep f m)
-  | 0 => sim_skip sh vk dec π
-  | m + 1 => sim_seq sh vk dec π hf (sim_rep hf m)
-
-theorem sim_posRest (ht : Nat) :
-    ∀ cs, Sim sh vk dec π [] ((PN π sh.levs).posRest ht cs) (PS.posRest ht cs)
-  | [] => sim_skip sh vk dec π
-  | _ :: cs => sim_seq sh vk dec π (sim_draw sh vk dec π _ _) (sim_posRest ht cs)
-
-theorem sim_item (it : Item) :
-    Sim sh vk dec π (widthsI it) ((PN π sh.levs).item sh.levs it) (PS.item sh.levs it) := by
-  cases it with
-  | E k => exact sim_rep sh vk dec π (sim_rd sh vk dec π 16) _
-  | K k => exact sim_rep sh vk dec π (sim_rd sh vk dec π 8) _
-  | cap i => exact sim_cap sh vk dec π _ _
-  | G g => exact sim_seq sh vk dec π (sim_rd sh vk dec π 8) (sim_draw sh vk dec π _ _)
-  | D k => exact Sim.congr sh vk dec π (by simp [widthsI]) (sim_rep sh vk dec π (sim_draw sh vk dec π _ _) k)
-  | B => exact sim_draw sh vk dec π _ _
-  | pos i g =>
-    exact sim_seq sh vk dec π (sim_reset sh vk dec π) (sim_seq sh vk dec π (sim_rd sh vk dec π 8)
-      (sim_seq sh vk dec π (sim_draw sh vk dec π _ _) (sim_posRest sh vk dec π _ _)))
-  | «open» i => exact sim_open sh vk dec π i
-
-theorem sim_walk : ∀ s, Sim sh vk dec π (widths s) (driveN π sh.levs s) (PS.walk sh.levs s)
-  | [] => sim_skip sh vk dec π
-  | it :: s => sim_seq sh vk dec π (sim_item sh vk dec π it) (sim_walk s)
-
 end Sim
-
-/-! ## The verifier -/
-
-/-- **The executable `V_S` front is the specified compiled verifier**, for every decision whose
-executable form agrees with it on the transcript read off `π`. -/
-theorem isEmpty_drop_bl (π : ByteArray) (o : Nat) : ((bl π).drop o).isEmpty = decide (π.size ≤ o) := by
-  rw [Bool.eq_iff_iff, List.isEmpty_iff, List.drop_eq_nil_iff, ← size_bl, decide_eq_true_iff]
-
-theorem VS6_eq (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (F : ByteArray → List NV → Bool)
-    (hF : ∀ π acc, F π acc = dec ((bl π).take (hdrLen sh)) (acc.map (NV.val π))) (c : Digest) (π : Proof) :
-    VS6 sh F vk c π = (scheme6V sh vk dec).V c π := by
-  unfold VS6 Scheme.V
-  rw [show (scheme6V sh vk dec).hdr π = hdr6 sh π from rfl]
-  unfold hdr6
-  by_cases h : hdrLen sh ≤ π.size
-  · rw [if_pos h, if_pos h]
-    dsimp only
-    have hx : π.extract 0 (hdrLen sh) = ⟨((bl π).take (hdrLen sh)).toArray⟩ :=
-      ba_ext (by rw [bl_extract, List.drop_zero, Nat.sub_zero]; rfl)
-    have hlen : ((bl π).take (hdrLen sh)).length = hdrLen sh := by
-      rw [List.length_take, ← size_bl]; omega
-    have henc : (enc6 ((bl π).take (hdrLen sh))).length = hdrLen sh := hlen
-    have hpre : (scheme6V sh vk dec).preOk c (π.data.toList.take (hdrLen sh)) =
-        (hdrOkWith leafStmtF nodeStmtF sh.nStar vk c (π.extract 0 (hdrLen sh)) &&
-          decide (32 + hdrLen sh ≤ queryCap)) := by
-      show (hdrOkWith leafStmt nodeStmt sh.nStar vk c ⟨((bl π).take (hdrLen sh)).toArray⟩ &&
-          decide (32 + (enc6 ((bl π).take (hdrLen sh))).length ≤ queryCap)) = _
-      rw [henc, leafStmtF_eq, nodeStmtF_eq, hx]
-    rw [hpre]
-    by_cases hok : (hdrOkWith leafStmtF nodeStmtF sh.nStar vk c (π.extract 0 (hdrLen sh)) &&
-        decide (32 + hdrLen sh ≤ queryCap)) = true
-    · rw [if_pos hok, if_pos hok]
-      refine congrArg (OProg.query q0Q) (funext fun a₀ => ?_)
-      have hseed : Lvm.digestBytes a₀ ++ π.extract 0 (hdrLen sh) =
-          (scheme6V sh vk dec).seedQ a₀ (π.data.toList.take (hdrLen sh)) := by
-        apply ba_ext
-        rw [bl_append, bl_digestBytes, hx]
-        rfl
-      rw [hseed]
-      refine congrArg (OProg.query _) (funext fun st => ?_)
-      rw [scheme6V_atS]
-      refine sim_walk sh vk dec π sh.sched [] (fun ns => .ret (F π ns.acc && decide (π.size ≤ ns.off)))
-        (fun _ acc => .ret (dec ((bl π).take (hdrLen sh)) acc)) ?_ ⟨hdrLen sh, ByteArray.empty, st, [], [], [], 0⟩ ?_
-      rotate_left
-      · intro j hj
-        simp only [List.append_nil] at hj ⊢
-        show (widths sh.sched).getD (0 + j) 8 = _
-        rw [Nat.zero_add, List.getD_eq_getElem _ _ hj]
-      intro ns _
-      show OProg.ret (F π ns.acc && decide (π.size ≤ ns.off)) =
-        OProg.ret (dec ((bl π).take (hdrLen sh)) (ns.acc.map (NV.val π)) && ((bl π).drop ns.off).isEmpty)
-      rw [hF, isEmpty_drop_bl]
-    · rw [if_neg hok, if_neg hok]
-  · (rw [if_neg h, if_neg h]) <;> rfl
-
-/-- **On every trace** the executable `V_S` front and the specified compiled verifier give the same
-verdict (the badge's `runSeq`, `Certificate.lean`'s `acc`). -/
-theorem VS6_runSeq (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (F : ByteArray → List NV → Bool)
-    (hF : ∀ π acc, F π acc = dec ((bl π).take (hdrLen sh)) (acc.map (NV.val π))) (c : Digest) (π : Proof)
-    (tr : Trace) : (VS6 sh F vk c π).runSeq tr = ((scheme6V sh vk dec).V c π).runSeq tr := by
-  rw [VS6_eq sh vk dec F hF]
-
-/-- **On every log** (`SSound`'s refinement condition, `LvmCertSGen`): acceptance of the executable
-`V_S` front is acceptance of the specified compiled verifier. -/
-theorem VS6_refines (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) (F : ByteArray → List NV → Bool)
-    (hF : ∀ π acc, F π acc = dec ((bl π).take (hdrLen sh)) (acc.map (NV.val π))) (L : Log) (c : Digest)
-    (π : Proof) : (VS6 sh F vk c π).runLog L = ((scheme6V sh vk dec).V c π).runLog L := by
-  rw [VS6_eq sh vk dec F hF]
-
 end Lvm6.V
+end
+section
+set_option autoImplicit false
+namespace Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+def replay : VerifierProgram Bool → List Val → Bool
+  | .ret b, [] => b
+  | .read k, .e x :: tr => replay (k x) tr
+  | .sample k, .c c :: tr => replay (k c) tr
+  | .commit ht w k, .cap ht' w' :: tr => (ht == ht' && w == w') && replay k tr
+  | .query i ps k, .rows i' ps' r :: tr => (i == i' && ps == ps') && replay (k r) tr
+  | _, _ => false
+@[simp] theorem replay_fail (tr : List Val) : replay .fail tr = false := by cases tr <;> rfl
+section RSim
+variable (S : Scheme) (Lg : Log) (p0 : VerifierProgram Bool)
+variable (L : List Lev)
+end RSim
+section Congr
+variable {S T : Scheme} (hrw : S.rw = T.rw) (hE : S.decE = T.decE) (hc : S.chal = T.chal)
+  (hcap : S.capOf = T.capOf) (hocc : S.occ = T.occ) (hK : S.decK = T.decK)
+include hrw hE hc hcap hocc hK
+end Congr
+def schemeP (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) : Scheme :=
+  { scheme6V sh vk (fun x acc => replay (prog x) acc.reverse) with P := prog }
+def scheme6VM (m : List UInt8) (sh : VShape) (vk : Digest) (dec : List UInt8 → List Val → Bool) : Scheme :=
+  { scheme6V sh vk dec with ok := fun c x => hdrOkWithM m leafStmt nodeStmt sh.nStar vk c ⟨x.toArray⟩ }
+def schemePM (m : List UInt8) (sh : VShape) (vk : Digest) (prog : List UInt8 → VerifierProgram Bool) : Scheme :=
+  { scheme6VM m sh vk (fun x acc => replay (prog x) acc.reverse) with P := prog }
+end Lvm6.V
+end
+section
+section ScopeLvm6VFast
+set_option autoImplicit false
+namespace Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+def replayP {α : Type} : VerifierProgram α → List Val → Option (α × List Val)
+  | .ret a, tr => some (a, tr)
+  | .read k, .e x :: tr => replayP (k x) tr
+  | .sample k, .c c :: tr => replayP (k c) tr
+  | .commit ht w k, .cap ht' w' :: tr => if ht = ht' ∧ w = w' then replayP k tr else none
+  | .query i ps k, .rows i' ps' r :: tr => if i = i' ∧ ps = ps' then replayP (k r) tr else none
+  | _, _ => none
+theorem replay_eq (p : VerifierProgram Bool) : ∀ tr, replay p tr = match replayP p tr with
+    | some (b, []) => b
+    | _ => false := by
+  induction p with
+  | ret b => intro tr; cases tr <;> rfl
+  | fail => intro tr; cases tr <;> rfl
+  | grind _ _ _ => intro tr; cases tr <;> rfl
+  | read k ih =>
+    intro tr
+    rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v <;> first | rfl | exact ih _ _
+  | sample k ih =>
+    intro tr
+    rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v <;> first | rfl | exact ih _ _
+  | commit ht w k ih =>
+    intro tr; rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v with
+      | cap ht' w' =>
+        simp only [replay, replayP]
+        by_cases h : ht = ht' ∧ w = w'
+        · obtain ⟨rfl, rfl⟩ := h; simp [ih]
+        · rw [if_neg h]
+          have : (ht == ht' && w == w') = false := by
+            simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]; tauto
+          rw [this, Bool.false_and]
+      | _ => rfl
+  | query i ps k ih =>
+    intro tr; rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v with
+      | rows i' ps' r =>
+        simp only [replay, replayP]
+        by_cases h : i = i' ∧ ps = ps'
+        · obtain ⟨rfl, rfl⟩ := h; simp [ih]
+        · rw [if_neg h]
+          have : (i == i' && ps == ps') = false := by
+            simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]; tauto
+          rw [this, Bool.false_and]
+      | _ => rfl
+theorem replayP_bind {α β : Type} (p : VerifierProgram α) (f : α → VerifierProgram β) :
+    ∀ tr, replayP (p.bind f) tr = (replayP p tr).bind fun r => replayP (f r.1) r.2 := by
+  induction p with
+  | ret a => intro tr; rfl
+  | fail => intro tr; cases tr <;> rfl
+  | grind _ _ _ => intro tr; cases tr <;> rfl
+  | read k ih =>
+    intro tr
+    rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v <;> first | rfl | exact ih _ _
+  | sample k ih =>
+    intro tr
+    rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v <;> first | rfl | exact ih _ _
+  | commit ht w k ih =>
+    intro tr; rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v with
+      | cap ht' w' =>
+        simp only [VerifierProgram.bind, replayP]
+        split
+        · exact ih _
+        · rfl
+      | _ => rfl
+  | query i ps k ih =>
+    intro tr; rcases tr with _ | ⟨v, tr⟩
+    · rfl
+    · cases v with
+      | rows i' ps' r =>
+        simp only [VerifierProgram.bind, replayP]
+        split
+        · exact ih _ _
+        · rfl
+      | _ => rfl
+def Twin {α β : Type} (R : ByteArray → β → α → Prop) (p : VerifierProgram α)
+    (fp : ByteArray → List NV → Option (β × List NV)) : Prop :=
+  ∀ π tr, Option.Rel (fun (b : β × List NV) (a : α × List Val) => R π b.1 a.1 ∧ a.2 = b.2.map (NV.val π))
+    (fp π tr) (replayP p (tr.map (NV.val π)))
+theorem twin_ret {α β : Type} (R : ByteArray → β → α → Prop) {a : α} {b : ByteArray → β} (h : ∀ π, R π (b π) a) :
+    Twin R (.ret a) (fun π tr => some (b π, tr)) := fun π _ => Option.Rel.some ⟨h π, rfl⟩
+theorem twin_bind {α β α' β' : Type} {R : ByteArray → β → α → Prop} {R' : ByteArray → β' → α' → Prop}
+    {p : VerifierProgram α} {fp : ByteArray → List NV → Option (β × List NV)} {f : α → VerifierProgram α'}
+    {fg : β → ByteArray → List NV → Option (β' × List NV)} (hp : Twin R p fp)
+    (hf : ∀ π b a, R π b a → ∀ tr, Option.Rel (fun (b : β' × List NV) (a : α' × List Val) =>
+      R' π b.1 a.1 ∧ a.2 = b.2.map (NV.val π)) (fg b π tr) (replayP (f a) (tr.map (NV.val π)))) :
+    Twin R' (p.bind f) (fun π tr => (fp π tr).bind fun r => fg r.1 π r.2) := by
+  intro π tr
+  dsimp only
+  rw [replayP_bind]
+  have h := hp π tr
+  rcases hf1 : fp π tr with _ | b <;> rcases hr1 : replayP p (tr.map (NV.val π)) with _ | a <;>
+    rw [hf1, hr1] at h
+  · exact Option.Rel.none
+  · cases h
+  · cases h
+  · cases h with
+    | some h =>
+      obtain ⟨hR, hrest⟩ := h
+      simp only [Option.bind_some]
+      rw [hrest]
+      exact hf π b.1 a.1 hR b.2
+def fRead : ByteArray → List NV → Option ((Nat × Nat) × List NV)
+  | _, .rd o w :: tr => some ((o, w), tr)
+  | _, _ => none
+def readR (π : ByteArray) (ow : Nat × Nat) (x : E) : Prop := eOfBytes (((bl π).drop ow.1).take ow.2) = x
+theorem twin_read : Twin readR VerifierProgram.readScalar fRead := by
+  intro π tr
+  rcases tr with _ | ⟨v, tr⟩
+  · exact Option.Rel.none
+  · cases v with
+    | rd o w => exact Option.Rel.some ⟨rfl, rfl⟩
+    | _ => exact Option.Rel.none
+def fSample : ByteArray → List NV → Option (Digest × List NV)
+  | _, .draw a :: tr => some (a, tr)
+  | _, _ => none
+def chalR (_ : ByteArray) (a : Digest) (c : E) : Prop := chalOf a = c
+theorem twin_sample : Twin chalR VerifierProgram.sampleChallenge fSample := by
+  intro π tr
+  rcases tr with _ | ⟨v, tr⟩
+  · exact Option.Rel.none
+  · cases v with
+    | draw a => exact Option.Rel.some ⟨rfl, rfl⟩
+    | _ => exact Option.Rel.none
+theorem limb_eOfBytes (l : List UInt8) (j : Fin 3) : (eOfBytes l).limb j = kOfBytes (l.drop (8 * j.val)) :=
+  congrFun (Equiv.apply_symm_apply (CompPoly.Extension.Ext.equivFn BF64.ext3Params)
+    (fun j : Fin BF64.ext3Params.d => kOfBytes (l.drop (8 * j.val)))) j
+@[inline] def fe2At (π : ByteArray) (o : Nat) : FE2 := ⟨Lvm.kAt π o, Lvm.kAt π (o + 8)⟩
+@[inline] def fe2OfAns (a : Digest) : FE2 := fe2At (Lvm.digestBytes a) 0
+theorem e2OfE_read16 (π : ByteArray) (o : Nat) :
+    e2OfE (eOfBytes (((bl π).drop o).take 16)) = FE2.toE2 (fe2At π o) := by
+  simp only [e2OfE, limb_eOfBytes, FE2.toE2, fe2At]
+  congr 1
+  · refine (Lvm.VEq.toBF64_kAt_of π o _ fun i hi => ?_).symm
+    rw [show 8 * (0 : Fin 3).val = 0 from rfl, List.drop_zero, get!_bl, List.getD_eq_getElem?_getD,
+      List.getD_eq_getElem?_getD, List.getElem?_take, if_pos (by omega), List.getElem?_drop]
+  · refine (Lvm.VEq.toBF64_kAt_of π (o + 8) _ fun i hi => ?_).symm
+    rw [show 8 * (1 : Fin 3).val = 8 from rfl, get!_bl, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_drop, List.getElem?_take, if_pos (by omega), List.getElem?_drop, Nat.add_assoc]
+theorem e2OfE_chal (a : Digest) : e2OfE (chalOf a) = FE2.toE2 (fe2OfAns a) := by
+  simp only [e2OfE, chalOf, limb_eOfBytes, FE2.toE2, fe2OfAns, fe2At]
+  congr 1
+  · refine (Lvm.VEq.toBF64_kAt_of _ 0 _ fun i hi => ?_).symm
+    rw [Lvm.VEq.get!_digestBytes, Nat.zero_add]; rfl
+  · refine (Lvm.VEq.toBF64_kAt_of _ 8 _ fun i hi => ?_).symm
+    rw [Lvm.VEq.get!_digestBytes, show 8 * (1 : Fin 3).val = 8 from rfl, Lvm.VEq.getD_drop_bytes]
+end Lvm6.V
+end ScopeLvm6VFast
+section ScopeLvm6VFastW
+set_option autoImplicit false
+namespace Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+@[inline] def decRd (π : ByteArray) (o w : Nat) : FE2 :=
+  if w = 16 then fe2At π o else FE2.ofE2 (e2OfE (eOfBytes (((bl π).drop o).take w)))
+theorem toE2_decRd (π : ByteArray) (o w : Nat) :
+    FE2.toE2 (decRd π o w) = e2OfE (eOfBytes (((bl π).drop o).take w)) := by
+  unfold decRd
+  split
+  · subst_vars; exact (e2OfE_read16 π o).symm
+  · rfl
+theorem twin_map {α β α' β' : Type} {R : ByteArray → β → α → Prop} {R' : ByteArray → β' → α' → Prop}
+    {p : VerifierProgram α} {fp : ByteArray → List NV → Option (β × List NV)} (f : α → α') (g : ByteArray → β → β')
+    (hp : Twin R p fp) (hg : ∀ π b a, R π b a → R' π (g π b) (f a)) :
+    Twin R' (p.bind fun a => .ret (f a)) (fun π tr => (fp π tr).map fun r => (g π r.1, r.2)) := by
+  have := twin_bind (R' := R') (f := fun a => VerifierProgram.ret (f a)) (fg := fun b π tr => some (g π b, tr)) hp
+    (fun π b a hR tr => Option.Rel.some ⟨hg π b a hR, rfl⟩)
+  intro π tr
+  have h := this π tr
+  dsimp only at h ⊢
+  rcases hf : fp π tr with _ | r
+  · rw [hf] at h; simpa using h
+  · rw [hf] at h; simpa using h
+theorem twin_bind' {α β α' β' : Type} {R : ByteArray → β → α → Prop} {R' : ByteArray → β' → α' → Prop}
+    {p : VerifierProgram α} {fp : ByteArray → List NV → Option (β × List NV)} {f : α → VerifierProgram α'}
+    {fg : β → ByteArray → List NV → Option (β' × List NV)} (hp : Twin R p fp)
+    (hf : ∀ π b a, R π b a → ∀ tr, Option.Rel (fun (b : β' × List NV) (a : α' × List Val) =>
+      R' π b.1 a.1 ∧ a.2 = b.2.map (NV.val π)) (fg b π tr) (replayP (f a) (tr.map (NV.val π)))) :
+    Twin R' (p >>= f) (fun π tr => (fp π tr).bind fun r => fg r.1 π r.2) := twin_bind hp hf
+theorem twin_map' {α β α' β' : Type} {R : ByteArray → β → α → Prop} {R' : ByteArray → β' → α' → Prop}
+    {p : VerifierProgram α} {fp : ByteArray → List NV → Option (β × List NV)} (f : α → α') (g : ByteArray → β → β')
+    (hp : Twin R p fp) (hg : ∀ π b a, R π b a → R' π (g π b) (f a)) :
+    Twin R' (p >>= fun a => pure (f a)) (fun π tr => (fp π tr).map fun r => (g π r.1, r.2)) := twin_map f g hp hg
+def fReadF (π : ByteArray) (tr : List NV) : Option (FE2 × List NV) :=
+  (fRead π tr).map fun r => (decRd π r.1.1 r.1.2, r.2)
+def fSamples : Nat → ByteArray → List NV → Option (List Digest × List NV)
+  | 0, _, tr => some ([], tr)
+  | k + 1, π, tr => (fSample π tr).bind fun r => (fSamples k π r.2).map fun s => (r.1 :: s.1, s.2)
+theorem twin_samples : ∀ k, Twin (fun _ (as : List Digest) cs => as.map chalOf = cs)
+    (VerifierProgram.sampleChallenges k) (fSamples k)
+  | 0 => twin_ret _ (b := fun _ => []) fun _ => rfl
+  | k + 1 => by
+    have h := twin_bind' (R' := fun _ (as : List Digest) cs => as.map chalOf = cs)
+      (f := fun x => VerifierProgram.sampleChallenges k >>= fun xs => pure (x :: xs))
+      (fg := fun a π tr => (fSamples k π tr).map fun s => (a :: s.1, s.2)) twin_sample
+      (fun π a c hc tr => by
+        simp only [chalR] at hc
+        have h2 := twin_map' (R' := fun _ (as : List Digest) cs => as.map chalOf = cs) (fun xs => c :: xs)
+          (fun _ s => a :: s) (twin_samples k) (fun π s cs hs => by simp [hs, hc]) π tr
+        exact h2)
+    intro π tr
+    exact h π tr
+end Lvm6.V
+end ScopeLvm6VFastW
+end
+section
+set_option autoImplicit false
+namespace Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+abbrev VF (β : Type) : Type := ByteArray → List NV → Option (β × List NV)
+@[inline] def VF.bind {β γ : Type} (fp : VF β) (fg : β → VF γ) : VF γ :=
+  fun π tr => (fp π tr).bind fun r => fg r.1 π r.2
+@[inline] def VF.pure {β : Type} (b : β) : VF β := fun _ tr => some (b, tr)
+@[inline] def VF.guard {β : Type} (c : Bool) (fk : VF β) : VF β := fun π tr => if c then fk π tr else none
+abbrev TwinF {α β : Type} (d : β → α) (p : VerifierProgram α) (fp : VF β) : Prop :=
+  Twin (fun _ b a => d b = a) p fp
+theorem tw_bind {α β α' β' : Type} {d : β → α} {d' : β' → α'} {p : VerifierProgram α} {fp : VF β}
+    {f : α → VerifierProgram α'} {fg : β → VF β'} (hp : TwinF d p fp)
+    (hf : ∀ b, TwinF d' (f (d b)) (fg b)) : TwinF d' (p >>= f) (VF.bind fp fg) :=
+  twin_bind hp fun π b a h tr => by subst h; exact hf b π tr
+theorem tw_bindR {α β α' β' : Type} {R : ByteArray → β → α → Prop} {d' : β' → α'} {p : VerifierProgram α}
+    {fp : VF β} {f : α → VerifierProgram α'} {fg : β → VF β'} (hp : Twin R p fp)
+    (hf : ∀ π b a, R π b a → ∀ tr, Option.Rel (fun (b : β' × List NV) (a : α' × List Val) =>
+      d' b.1 = a.1 ∧ a.2 = b.2.map (NV.val π)) (fg b π tr) (replayP (f a) (tr.map (NV.val π)))) :
+    TwinF d' (p >>= f) (VF.bind fp fg) :=
+  twin_bind hp hf
+theorem tw_pure {α β : Type} {d : β → α} {a : α} {b : β} (h : d b = a) :
+    TwinF d (pure a) (VF.pure b) :=
+  twin_ret _ (b := fun _ => b) fun _ => h
+theorem replayP_fail {α : Type} (tr : List Val) : replayP (VerifierProgram.fail : VerifierProgram α) tr = none := by
+  cases tr <;> rfl
+theorem tw_guard {α β : Type} {d : β → α} (c : Prop) [Decidable c] (fc : Bool) (hc : c ↔ fc = true)
+    {k : VerifierProgram α} {fk : VF β} (hk : TwinF d k fk) :
+    TwinF d (VerifierProgram.require c >>= fun _ => k) (VF.guard fc fk) := by
+  intro π tr
+  by_cases h : fc = true
+  · have e : (VerifierProgram.require c >>= fun _ => k) = k := by
+      show (VerifierProgram.require c).bind _ = _
+      rw [VerifierProgram.require, if_pos (hc.mpr h)]
+      rfl
+    rw [e]
+    show Option.Rel _ (if fc then fk π tr else none) _
+    rw [if_pos h]
+    exact hk π tr
+  · have e : (VerifierProgram.require c >>= fun _ => k) = VerifierProgram.fail := by
+      show (VerifierProgram.require c).bind _ = _
+      rw [VerifierProgram.require, if_neg (fun h' => h (hc.mp h'))]
+      rfl
+    rw [e, replayP_fail]
+    show Option.Rel _ (if fc then fk π tr else none) none
+    rw [if_neg h]
+    exact Option.Rel.none
+theorem tw_sample {α' β' : Type} {d' : β' → α'} {f : E → VerifierProgram α'} {fg : Digest → VF β'}
+    (hf : ∀ a, TwinF d' (f (chalOf a)) (fg a)) :
+    TwinF d' (VerifierProgram.sampleChallenge >>= f) (VF.bind fSample fg) :=
+  tw_bindR twin_sample fun π a c h tr => by
+    simp only [chalR] at h
+    subst h
+    exact hf a π tr
+theorem tw_skipRead {α' β' : Type} {d' : β' → α'} {k : VerifierProgram α'} {fk : VF β'} (hk : TwinF d' k fk) :
+    TwinF d' (VerifierProgram.readScalar >>= fun _ => k) (VF.bind fRead fun _ => fk) :=
+  tw_bindR twin_read fun π _ _ _ tr => hk π tr
+def tE : FE2 →+* E2 := FE2.ringEquivE2.toRingHom
+theorem coe_tE : (⇑tE : FE2 → E2) = FE2.toE2 := rfl
+section MapLemmas
+variable {F F' : Type} [Field F] [Field F'] (φ : F →+* F')
+theorem map_foldl_add (l : List F) (acc : F) :
+    φ (l.foldl (· + ·) acc) = (l.map φ).foldl (· + ·) (φ acc) := by
+  induction l generalizing acc with
+  | nil => rfl
+  | cons a l ih => simp only [List.foldl_cons, List.map_cons]; rw [ih, map_add]
+theorem map_sumF (l : List F) : φ (sumF l) = sumF (l.map φ) := by
+  unfold sumF; rw [map_foldl_add, map_zero]
+theorem map_polyEvalF (l : List F) (x : F) : φ (polyEvalF l x) = polyEvalF (l.map φ) (φ x) := by
+  unfold polyEvalF
+  induction l with
+  | nil => simp
+  | cons c l ih => simp only [List.foldr_cons, List.map_cons, map_add, map_mul, ih]
+theorem map_foldPairsF (r : F) : ∀ l : List F, (foldPairsF r l).map φ = foldPairsF (φ r) (l.map φ)
+  | a :: b :: rest => by
+    simp only [foldPairsF, List.map_cons, map_add, map_mul, map_one, map_foldPairsF r rest]
+  | [_] => rfl
+  | [] => rfl
+theorem map_foldl_foldPairs (pt : List F) : ∀ mle : List F,
+    (pt.foldl (fun cur r => foldPairsF r cur) mle).map φ =
+      (pt.map φ).foldl (fun cur r => foldPairsF r cur) (mle.map φ) := by
+  induction pt with
+  | nil => intro mle; rfl
+  | cons r pt ih => intro mle; simp only [List.foldl_cons, List.map_cons]; rw [ih, map_foldPairsF]
+theorem map_headD (l : List F) : φ (l.headD 0) = (l.map φ).headD 0 := by
+  cases l <;> simp
+theorem map_multilinearEvalF (mle pt : List F) :
+    φ (multilinearEvalF mle pt) = multilinearEvalF (mle.map φ) (pt.map φ) := by
+  unfold multilinearEvalF; rw [map_headD, map_foldl_foldPairs]
+theorem map_eqAtF : ∀ (pt : List F) (w : ℕ), φ (eqAtF pt w) = eqAtF (pt.map φ) w
+  | [], _ => map_one φ
+  | r :: rs, w => by
+    simp only [eqAtF, List.map_cons, map_mul, apply_ite (⇑φ), map_add, map_one, map_eqAtF rs]
+theorem map_getD (l : List F) (i : ℕ) : φ (l.getD i 0) = (l.map φ).getD i 0 := by
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases l[i]? <;> simp
+end MapLemmas
+theorem toE2_sumF (l : List FE2) : FE2.toE2 (sumF l) = sumF (l.map FE2.toE2) := map_sumF tE l
+theorem toE2_polyEvalF (l : List FE2) (x : FE2) :
+    FE2.toE2 (polyEvalF l x) = polyEvalF (l.map FE2.toE2) (FE2.toE2 x) := map_polyEvalF tE l x
+theorem toE2_multilinearEvalF (mle pt : List FE2) :
+    FE2.toE2 (multilinearEvalF mle pt) = multilinearEvalF (mle.map FE2.toE2) (pt.map FE2.toE2) :=
+  map_multilinearEvalF tE mle pt
+theorem toE2_eqAtF (pt : List FE2) (w : ℕ) : FE2.toE2 (eqAtF pt w) = eqAtF (pt.map FE2.toE2) w :=
+  map_eqAtF tE pt w
+theorem toE2_getD (l : List FE2) (i : ℕ) : FE2.toE2 (l.getD i 0) = (l.map FE2.toE2).getD i 0 :=
+  map_getD tE l i
+theorem toE2_add' (a b : FE2) : FE2.toE2 (a + b) = FE2.toE2 a + FE2.toE2 b := map_add tE a b
+theorem toE2_mul' (a b : FE2) : FE2.toE2 (a * b) = FE2.toE2 a * FE2.toE2 b := map_mul tE a b
+theorem toE2_one' : FE2.toE2 1 = 1 := map_one tE
+theorem toE2_zero' : FE2.toE2 0 = 0 := map_zero tE
+theorem toE2_eq_iff (a b : FE2) : FE2.toE2 a = FE2.toE2 b ↔ decide (a = b) = true := by
+  rw [decide_eq_true_iff]
+  exact ⟨fun h => FE2.toE2_injective h, fun h => h ▸ rfl⟩
+theorem tw_e2Read : TwinF FE2.toE2 e2Read fReadF :=
+  twin_map' (R := readR) (fun x => e2OfE x) (fun π ow => decRd π ow.1 ow.2) twin_read fun π ow x hR => by
+    simp only [readR] at hR
+    rw [toE2_decRd, hR]
+def fE2Reads : ℕ → VF (List FE2)
+  | 0 => VF.pure []
+  | n + 1 => VF.bind fReadF fun x => VF.bind (fE2Reads n) fun xs => VF.pure (x :: xs)
+theorem tw_e2Reads : ∀ n, TwinF (List.map FE2.toE2) (e2Reads n) (fE2Reads n)
+  | 0 => tw_pure rfl
+  | n + 1 => tw_bind (f := fun x => e2Reads n >>= fun xs => pure (x :: xs)) tw_e2Read fun x =>
+      tw_bind (tw_e2Reads n) fun xs => tw_pure rfl
+theorem powOK_iff (g : ℕ) (a : Digest) :
+    LeanVM.Protocol.Verifier.powOK g (chalOf a) ↔ pw g (answerBits a) = true := by
+  rw [LeanVM.Protocol.Verifier.powOK, pw, decide_eq_true_iff, Lvm.VEq.answerBits_eq]
+def fE2Sample (g : ℕ) : VF FE2 :=
+  VF.bind fRead fun _ => VF.bind fSample fun a => VF.guard (pw g (answerBits a)) (VF.pure (fe2OfAns a))
+theorem tw_e2Sample (g : ℕ) : TwinF FE2.toE2 (e2Sample g) (fE2Sample g) :=
+  tw_skipRead (tw_sample fun a =>
+    tw_guard _ _ (powOK_iff g a) (tw_pure (e2OfE_chal a).symm))
+def fRoundPoly (count : ℕ) (claim : FE2) : Option FE2 → VF (List FE2)
+  | none => VF.bind fReadF fun c0 => VF.bind (fE2Reads (count - 2)) fun tail =>
+      VF.pure (c0 :: (claim + sumF tail) :: tail)
+  | some r => VF.bind (fE2Reads (count - 1)) fun tail => VF.pure ((claim + r * sumF tail) :: tail)
+theorem tw_roundPoly (count : ℕ) (claim : FE2) : ∀ mode : Option FE2,
+    TwinF (List.map FE2.toE2) (roundPolyE2 count (FE2.toE2 claim) (mode.map FE2.toE2))
+      (fRoundPoly count claim mode)
+  | none => by
+    show TwinF (List.map FE2.toE2) (e2Read >>= fun c0 => e2Reads (count - 2) >>= fun tail =>
+      pure (c0 :: (FE2.toE2 claim + sumF tail) :: tail)) (VF.bind fReadF fun c0 =>
+        VF.bind (fE2Reads (count - 2)) fun tail => VF.pure (c0 :: (claim + sumF tail) :: tail))
+    refine tw_bind tw_e2Read fun c0 => tw_bind (tw_e2Reads _) fun tail => tw_pure ?_
+    simp only [List.map_cons, toE2_add', toE2_sumF]
+  | some r => by
+    show TwinF (List.map FE2.toE2) (e2Reads (count - 1) >>= fun tail =>
+      pure ((FE2.toE2 claim + FE2.toE2 r * sumF tail) :: tail))
+        (VF.bind (fE2Reads (count - 1)) fun tail => VF.pure ((claim + r * sumF tail) :: tail))
+    refine tw_bind (tw_e2Reads _) fun tail => tw_pure ?_
+    simp only [List.map_cons, toE2_add', toE2_mul', toE2_sumF]
+def fSumcheck (g : ℕ) (claim : FE2) (count : ℕ) : List (Option FE2) → VF (List FE2 × FE2)
+  | [] => VF.pure ([], claim)
+  | mode :: modes => VF.bind (fRoundPoly count claim mode) fun msg => VF.bind (fE2Sample g) fun c =>
+      VF.bind (fSumcheck g (polyEvalF msg c) count modes) fun res => VF.pure (c :: res.1, res.2)
+def scD (r : List FE2 × FE2) : List E2 × E2 := (r.1.map FE2.toE2, FE2.toE2 r.2)
+theorem tw_sumcheck (g count : ℕ) : ∀ (modes : List (Option FE2)) (claim : FE2),
+    TwinF scD (sumcheckE2 g (FE2.toE2 claim) count (modes.map (Option.map FE2.toE2)))
+      (fSumcheck g claim count modes)
+  | [], _ => tw_pure rfl
+  | mode :: modes, claim =>
+    tw_bind (f := fun msg => e2Sample g >>= fun c => sumcheckE2 g (polyEvalF msg c) count
+        (modes.map (Option.map FE2.toE2)) >>= fun res => pure (c :: res.1, res.2))
+      (tw_roundPoly count claim mode) fun msg =>
+      tw_bind (f := fun c => sumcheckE2 g (polyEvalF (msg.map FE2.toE2) c) count
+          (modes.map (Option.map FE2.toE2)) >>= fun res => pure (c :: res.1, res.2))
+        (tw_e2Sample g) fun c => by
+        try dsimp only
+        rw [← toE2_polyEvalF]
+        exact tw_bind (tw_sumcheck g count modes _) fun res => tw_pure rfl
+theorem tw_sumcheckPlain (g count n : ℕ) (claim : FE2) :
+    TwinF scD (sumcheckE2 g (FE2.toE2 claim) count (List.replicate n none))
+      (fSumcheck g claim count (List.replicate n none)) := by
+  have h := tw_sumcheck g count (List.replicate n none) claim
+  rwa [List.map_replicate] at h
+end Lvm6.V
+end
